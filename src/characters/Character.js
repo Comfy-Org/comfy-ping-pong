@@ -117,6 +117,9 @@ export class Character {
     this._reach = new THREE.Vector3(); // learned body offset so the hand can reach the paddle
     /** Free-roam state while walking around the office (null = at the table). */
     this.walk = null;
+    /** Big head mode (the Konami code): the head bone eases toward this scale. */
+    this.headScale = 1;
+    this._headNow = 1;
 
     this.ready = def.model
       ? this.loadModel(def.model).catch((e) => console.warn(`[${def.name}] model failed to load, keeping placeholder`, e))
@@ -162,6 +165,7 @@ export class Character {
     this.feet = { l: find('LeftFoot'), r: find('RightFoot') };
     this.toes = { l: find('LeftToeBase'), r: find('RightToeBase') };
     this.chest = find('Spine02');
+    this.head = find('Head');
     // Standing measurements the walk cycle keeps to: ankle height and the foot's angle (body frame).
     if (this.feet.l && this.toes.l) {
       this.root.updateMatrixWorld(true);
@@ -514,6 +518,7 @@ export class Character {
   // ---------------------------------------------------------------- update
 
   update(dt) {
+    this._updateHead(dt);
     if (this.walk) return this._updateWalk(dt);
     const p = this.paddle.position;
     // Body stands beside the paddle on the side opposite the racket hand.
@@ -537,6 +542,20 @@ export class Character {
 
     if (this.model) this._poseModel(dt);
     else if (this.arm.visible) this._updateArm();
+  }
+
+  /** Ease the head toward `headScale`, with a little wobble on the way. */
+  _updateHead(dt) {
+    const d = this.headScale - this._headNow;
+    if (Math.abs(d) < 1e-3 && !this._headVel) return;
+    this._headVel = ((this._headVel ?? 0) + d * 120 * dt) * Math.exp(-9 * dt);
+    this._headNow += this._headVel * dt;
+    if (Math.abs(d) < 1e-3 && Math.abs(this._headVel) < 1e-3) {
+      this._headNow = this.headScale;
+      this._headVel = 0;
+    }
+    this.head?.scale.setScalar(this._headNow);
+    this._placeholderHead?.scale.setScalar(this._headNow);
   }
 
   _poseModel(dt) {
@@ -597,6 +616,7 @@ export class Character {
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 20, 16), skin);
     head.position.y = 1.56;
     g.add(head);
+    this._placeholderHead = head;
     const nose = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), skin);
     nose.position.set(0, 1.56, 0.12);
     g.add(nose);

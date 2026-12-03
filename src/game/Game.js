@@ -15,6 +15,7 @@ import { HUD } from '../ui/HUD.js';
 import { Sfx } from '../audio/Sfx.js';
 import { Explore } from '../world/Explore.js';
 import { zoneAt } from '../world/Floor.js';
+import { listenForKonami, Confetti } from './Konami.js';
 
 /** Split a spin vector into topspin (+) / backspin (−) and sidespin, relative to travel. */
 function spinParts(vel, spin) {
@@ -98,6 +99,12 @@ export class Game {
 
     this._applyViewpoint();
     this._bindKeys();
+    this.bigHeads = false;
+    this.confetti = new Confetti(this.scene);
+    listenForKonami(() => {
+      this.setBigHeads(!this.bigHeads);
+      this.net?.send({ t: 'bighead', on: this.bigHeads });
+    });
     window.addEventListener('resize', () => this._resize());
     this._resize();
   }
@@ -356,6 +363,7 @@ export class Game {
     });
     net.on('chess', (m) => this.explore.chess?.receive(m));
     net.on('away', (m) => this._setAway(remote, m.on));
+    net.on('bighead', (m) => this.setBigHeads(!!m.on, true));
     net.on('peer-left', () => this._peerLeft());
     // A reload can replace their connection without a 'peer-left' first.
     net.on('peer-joined', () => this.net === net && this._welcomeBack());
@@ -656,6 +664,7 @@ export class Game {
     }
     for (const p of this.players) p.update(dt);
     this.ball.update(dt);
+    this.confetti.update(dt);
     if (this.explore.active) this.marker.visible = false;
     else {
       this._updateAssist(dt);
@@ -745,6 +754,21 @@ export class Game {
     }
     const d = this.controllers[1 - this.localSide].cfg?.label ?? this.difficulty;
     this.hud.setStatus(`${this.paused ? 'Exploring · ' : ''}${d}${this.demo ? ' · AI vs AI' : ''}${this.assist ? '' : ' · assist off'}${this.sfx.muted ? ' · muted' : ''}`);
+  }
+
+  /** Konami code: everyone gets a giant head (and confetti). Typing it again puts them back. */
+  setBigHeads(on, fromPeer = false) {
+    if (on === this.bigHeads) return;
+    this.bigHeads = on;
+    for (const p of this.players) p.headScale = on ? 2.4 : 1;
+    this.sfx.fanfare(on);
+    this.hud.message(on ? 'BIG HEAD MODE' : 'Heads back to normal', on ? (fromPeer ? 'Your opponent found the secret' : '↑↑↓↓←→←→BA again to undo') : '', 2.2);
+    if (on) {
+      // Pop it in front of the camera so you always see it.
+      const at = new THREE.Vector3(0, -0.4, -2.2).applyQuaternion(this.camera.quaternion).add(this.camera.position);
+      at.y = Math.max(at.y, 1.2);
+      this.confetti.burst(at);
+    }
   }
 
   _bindKeys() {
