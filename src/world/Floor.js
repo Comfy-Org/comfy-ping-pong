@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { loadBayView } from './BayView.js';
 
 /**
  * The rest of the office floor, beyond the game room's door (mapped from photos of the
@@ -124,7 +125,11 @@ export function buildFloor(scene, shell, arena) {
   windowWall('x', HALL.minX, HALL.maxX, HALL.minZ, 1);
   windowWall('z', HALL.minZ, HALL.maxZ, HALL.minX, 1);
   windowWall('z', HALL.minZ, HALL.maxZ, HALL.maxX, -1);
-  addViews(g);
+  // The real view from 201 Spear (3D, from OpenStreetMap); the painted backdrops if it can't load.
+  loadBayView(g).catch((e) => {
+    console.warn('bay view unavailable, using painted backdrops', e);
+    addViews(g);
+  });
 
   // ---- ceilings (from the office photos)
   // Desks, lounge, meeting rooms: a drop ceiling of 2'x2' acoustic tiles (speckled and fissured)
@@ -631,7 +636,7 @@ function carpetTexture() {
   return t;
 }
 
-/** What you see out of the windows: the bay to the north and west, a brick building to the east. */
+/** Fallback backdrops (if bayview.json is missing): the bay to the north and west, a brick building to the east. */
 function addViews(g) {
   const view = (draw, w, h, x, y, z, rotY) => {
     const c = document.createElement('canvas');
