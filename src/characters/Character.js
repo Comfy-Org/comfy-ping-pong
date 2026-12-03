@@ -30,6 +30,60 @@ const _fwd = new THREE.Vector3();
 const _dir = new THREE.Vector3();
 const _cur = new THREE.Vector3();
 
+/**
+ * One gait cycle per leg, from heel strike (u = 0) to the next. Angles in degrees: hip
+ * (thigh forward of vertical), knee (bend), foot (toes up from flat). Shaped on normal human
+ * gait data: walking spends ~60% of the cycle on the ground (a loading bend of the knee after
+ * the heel lands, heel rise, push-off at ~62%, then a quick ~60° swing bend so the foot clears);
+ * jogging has a shorter stance, a bigger swing and more knee all through.
+ */
+/** Stride (m per two steps) = a + b·min(speed, 1.6) + c·(speed − 1.6), tuned so planted feet don't slide. */
+const STRIDE = [0.85, 0.3, 0.35];
+
+const GAIT = {
+  walk: [
+    [0.0, 30, 4, 14],
+    [0.1, 25, 15, 2],
+    [0.3, 8, 8, 0],
+    [0.48, -10, 6, -6],
+    [0.56, -15, 22, -22],
+    [0.64, -6, 42, -30],
+    [0.74, 12, 60, -10],
+    [0.87, 29, 30, 6],
+  ],
+  jog: [
+    [0.0, 34, 18, 8],
+    [0.14, 22, 38, 0],
+    [0.3, -2, 24, -8],
+    [0.4, -18, 26, -32],
+    [0.55, 4, 88, -16],
+    [0.72, 32, 98, 0],
+    [0.86, 36, 50, 8],
+  ],
+};
+
+/** Gait angles at cycle position u (0..1), blended walk → jog. Catmull-Rom between the keys. */
+function gaitAt(u, jog) {
+  const w = sampleGait(GAIT.walk, u);
+  if (jog <= 0) return w;
+  const j = sampleGait(GAIT.jog, u);
+  return { hip: w.hip + (j.hip - w.hip) * jog, knee: w.knee + (j.knee - w.knee) * jog, foot: w.foot + (j.foot - w.foot) * jog };
+}
+
+function sampleGait(keys, u) {
+  const n = keys.length;
+  let i = n - 1;
+  for (let k = 0; k < n; k++) if (keys[k][0] <= u) i = k;
+  const at = (k) => {
+    const key = keys[((k % n) + n) % n];
+    return [key[0] + Math.floor(k / n) * 1, key[1], key[2], key[3]];
+  };
+  const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+  const t = (u - p1[0]) / (p2[0] - p1[0] || 1);
+  const cr = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t);
+  return { hip: cr(p0[1], p1[1], p2[1], p3[1]), knee: cr(p0[2], p1[2], p2[2], p3[2]), foot: cr(p0[3], p1[3], p2[3], p3[3]) };
+}
+
 /** Turn `bone` (in world space) so the direction from it to `child` points along `dir`. */
 function alignBone(bone, child, dir) {
   if (!bone || !child) return;
@@ -316,22 +370,45 @@ export class Character {
     this._standAt = { x: w.pos.x, z: w.pos.z, yaw: w.yaw };
     // Out of the match the paddle is put away.
     this.paddle.group.visible = false;
-    // Longer strides at higher speed: ~1.5 m per cycle (two steps) walking, ~2.1 m jogging.
-    const stride = 1.2 + 0.27 * w.speed;
-    w.phase += (w.speed * Math.PI * 2 * dt) / stride;
+    // Stride (two steps) grows with speed. It's matched to how far the gait curves below carry
+    // the body while a foot is planted, so the feet don't skate. Each person walks a little
+    // differently (stride and swing vary by a few percent).
+    this._gaitVar ??= 0.95 + Math.random() * 0.1;
+    const stride = (STRIDE[0] + STRIDE[1] * Math.min(w.speed, 1.6) + STRIDE[2] * Math.max(0, w.speed - 1.6)) * (this.def.height / 1.78) * this._gaitVar;
+    // Kinetics: the gait doesn't switch on and off with the speed. Its strength (env) springs
+    // toward the speed: starting, it builds over a couple of steps; stopping, the legs keep
+    // cycling a little while the stride shrinks, so you finish the step and settle onto both feet.
+    const envTarget = THREE.MathUtils.clamp(w.speed / 1.5, 0, 1);
+    w._env = w._env ?? envTarget;
+    w._env += (envTarget - w._env) * Math.min(1, dt * (envTarget > w._env ? 6 : 4));
+    if (w._env < 0.01) w._env = 0;
+    const cycleSpeed = Math.max(w.speed, w._env * 0.9);
+    // Acceleration (smoothed): the body leans into speeding up and rocks back when stopping.
+    w._acc = (w._acc ?? 0) + (((w.speed - (w._lastSpeed ?? w.speed)) / Math.max(dt, 1e-3)) - (w._acc ?? 0)) * Math.min(1, dt * 8);
+    w._lastSpeed = w.speed;
+    w.phase += (cycleSpeed * Math.PI * 2 * dt) / stride;
     // A heel lands each time a leg reaches the front of its swing (phase π/2, 3π/2, ...).
     const stepK = Math.floor((w.phase - Math.PI / 2) / Math.PI);
     if (w._stepK !== undefined && stepK !== w._stepK && w.speed > 0.5) this.onStep?.(w.pos, w.speed);
     w._stepK = stepK;
     w.t = (w.t ?? 0) + dt;
-    const moving = THREE.MathUtils.clamp(w.speed / 1.5, 0, 1); // 0 standing → 1 walking
+    const moving = w._env; // 0 standing → 1 walking (eased: see the kinetics note above)
     const jog = THREE.MathUtils.clamp((w.speed - 1.6) / 1.7, 0, 1); // 0 walking → 1 jogging
-    const amp = moving * (0.36 + 0.22 * jog); // hip swing (radians)
     const ph = w.phase;
-    // The body shifts a touch toward the planted leg (its height comes from planting the feet below).
-    const side = Math.sin(ph) * 0.022 * moving * (1 - jog * 0.5);
+    // Turning: how fast the heading changes (smoothed), for leaning into turns.
+    const dYaw = Math.atan2(Math.sin(w.yaw - (w._lastYaw ?? w.yaw)), Math.cos(w.yaw - (w._lastYaw ?? w.yaw)));
+    w._lastYaw = w.yaw;
+    w._yawRate = (w._yawRate ?? 0) + (dYaw / Math.max(dt, 1e-3) - (w._yawRate ?? 0)) * Math.min(1, dt * 6);
+    // The body shifts over the planted leg (peak at mid-stance; less when jogging). Standing
+    // still, a slow weight shift from foot to foot. (Height comes from planting the feet below.)
+    const idle = 1 - moving;
+    const side = Math.cos(ph - 1.1 * Math.PI) * 0.032 * moving * (1 - jog * 0.6) + Math.sin(w.t * 0.45) * 0.012 * idle;
     this.root.position.set(w.pos.x + Math.cos(w.yaw) * side, 0, w.pos.z - Math.sin(w.yaw) * side);
-    this.root.rotation.y = w.yaw;
+    this.root.rotation.set(0, w.yaw, 0);
+    // Lean into turns, more at speed (left turn = positive yaw rate = lean left).
+    _fwd.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
+    const bank = THREE.MathUtils.clamp(-w._yawRate * w.speed * 0.025, -0.13, 0.13);
+    this.root.rotateOnWorldAxis(_fwd, bank);
     this.root.updateMatrixWorld(true);
 
     if (!this.model) return;
@@ -347,57 +424,71 @@ export class Character {
     if (this.legs) {
       const L = this.legs;
       const D = Math.PI / 180;
-      // Pelvis turns with the forward leg; the chest turns back the other way.
-      rotateBoneWorld(L.hips, UP_W, -Math.sin(ph) * 0.09 * moving);
-      // Legs are posed with absolute angles from a normal gait (the rig's rest pose has bent
-      // knees, so adding to it looked stiff and crouched). Angles are in the body's forward plane.
+      // Pelvis: turns with the forward leg, and drops a little on the swinging leg's side
+      // (the planted side stays up). The chest turns back the other way below.
+      rotateBoneWorld(L.hips, UP_W, -Math.sin(ph) * (0.08 + 0.04 * jog) * moving * this._gaitVar);
+      rotateBoneWorld(L.hips, _fwd, Math.cos(ph - 1.1 * Math.PI) * 0.055 * moving * (1 - 0.4 * jog));
+      // Legs follow measured gait curves (hip, knee and foot angle through one cycle; see GAIT).
+      // u = 0 is this leg's heel strike; the left heel lands at phase π/2, the right at 3π/2.
       _fwd.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
-      const legAngles = (sgn) => {
-        const sw = Math.sin(ph) * sgn; // +1 = this leg forward
-        const vel = Math.cos(ph) * sgn; // > 0 while this leg swings forward (foot in the air)
-        const reach = 22 + 10 * jog; // degrees of hip swing either side
-        const thigh = (4 + reach * sw) * moving;
-        // Knee: nearly straight while planted, a small give as the heel lands,
-        // and a big bend early in the swing so the foot clears the floor.
-        const swingK = (58 + 32 * jog) * Math.max(0, vel) ** 1.2 * (0.7 + 0.3 * Math.max(0, -sw));
-        const loadK = 12 * Math.max(0, sw) * Math.max(0, -vel) * 1.6;
-        const knee = 4 + (swingK + loadK + 6 * jog) * moving;
-        // Push off: the heel lifts as the leg trails behind.
-        const toe = Math.max(0, -sw) * Math.max(0, -vel) * 30 * moving;
-        return { thigh: thigh * D, shin: (thigh - knee) * D, toe: toe * D };
+      const uL = (((ph - Math.PI / 2) / (Math.PI * 2)) % 1 + 1) % 1;
+      const legAngles = (u) => {
+        const g = gaitAt(u, jog);
+        const thigh = (2 + g.hip * this._gaitVar) * moving + 3 * idle;
+        const knee = 4 + (g.knee - 4) * moving;
+        return { thigh: thigh * D, shin: (thigh - knee) * D, toe: -g.foot * moving * D };
       };
-      const poseLeg = (up, low, foot, toeBone, sgn) => {
-        const a = legAngles(sgn);
+      const poseLeg = (up, low, foot, toeBone, u) => {
+        const a = legAngles(u);
         alignBone(up, low, _dir.copy(_fwd).multiplyScalar(Math.sin(a.thigh)).setY(-Math.cos(a.thigh)));
         alignBone(low, foot, _dir.copy(_fwd).multiplyScalar(Math.sin(a.shin)).setY(-Math.cos(a.shin)));
-        // Foot: back to its standing angle, tipped onto the toes at push-off.
+        // Foot: its standing angle, pitched by the gait (toes up at heel strike, heel up at push-off).
         if (foot && toeBone && this._footDir) {
           _dir.copy(this._footDir).applyAxisAngle(UP_W, w.yaw);
           _dir.applyAxisAngle(_axis, a.toe);
           alignBone(foot, toeBone, _dir);
         }
       };
-      poseLeg(L.lUp, L.lLow, this.feet?.l, this.toes?.l, 1);
-      poseLeg(L.rUp, L.rLow, this.feet?.r, this.toes?.r, -1);
+      poseLeg(L.lUp, L.lLow, this.feet?.l, this.toes?.l, uL);
+      poseLeg(L.rUp, L.rLow, this.feet?.r, this.toes?.r, (uL + 0.5) % 1);
       // Plant the lower foot on the floor: this is what makes the body rise and fall naturally.
       if (this.feet?.l && this.feet?.r && this._ankleRestY !== undefined) {
         const low = Math.min(this.feet.l.getWorldPosition(_a).y, this.feet.r.getWorldPosition(_b).y);
         this.root.position.y += this._ankleRestY - low;
         this.root.updateMatrixWorld(true);
       }
-      if (this.bones) rotateBoneWorld(this.bones.spine, _axis, -0.05 * moving - 0.12 * jog); // lean into a jog
-      if (this.chest) rotateBoneWorld(this.chest, UP_W, Math.sin(ph) * 0.12 * moving);
-      // Standing still: breathe.
-      if (this.chest && moving < 0.2) rotateBoneWorld(this.chest, _axis, Math.sin(w.t * 1.7) * 0.015);
+      // Upper body: a slight forward lean (more jogging), level shoulders against the pelvis
+      // drop, the chest counter-turning against the pelvis, and a small bounce of the torso on
+      // each heel strike. Standing still: breathe.
+      if (this.bones) {
+        const bounce = Math.max(0, Math.cos(ph * 2 - Math.PI)) * 0.03 * moving;
+        const inertia = THREE.MathUtils.clamp(w._acc * 0.03, -0.14, 0.1);
+        rotateBoneWorld(this.bones.spine, _axis, -0.04 * moving - 0.12 * jog - bounce - inertia);
+        rotateBoneWorld(this.bones.spine, _fwd, -Math.cos(ph - 1.1 * Math.PI) * 0.04 * moving);
+      }
+      if (this.chest) rotateBoneWorld(this.chest, UP_W, Math.sin(ph - 0.2) * (0.15 + 0.05 * jog) * moving);
+      if (this.chest) rotateBoneWorld(this.chest, _axis, Math.sin(w.t * 1.6) * 0.012 * (0.4 + idle));
+      // Head: steady while the body twists, and looks a little into a turn.
+      if (this.head) {
+        rotateBoneWorld(this.head, UP_W, -Math.sin(ph - 0.2) * 0.07 * moving + THREE.MathUtils.clamp(w._yawRate * 0.12, -0.3, 0.3));
+        rotateBoneWorld(this.head, _fwd, -bank * 0.6);
+      }
     }
 
     if (this.bones) {
       const b = this.bones;
-      // Arms swing opposite the legs, elbows a little bent (more when jogging); the forward hand rises.
-      const swing = Math.sin(ph) * (0.17 + 0.1 * jog) * moving;
+      // Arms swing opposite the legs like loose pendulums: a beat behind the legs, further
+      // forward than back, the forward hand rising (elbow bends) and drifting toward the body's
+      // middle, the back hand straighter and out a little. Jogging: elbows bent ~90°, faster.
+      const lag = 0.35 - 0.2 * jog;
+      const swing = Math.sin(ph - lag) * (0.2 + 0.1 * jog) * moving * this._gaitVar;
       const hand = (sideX, sgn) => {
-        const f = swing * sgn;
-        this._ikTarget.set(sideX * s, (0.86 + Math.max(0, f) * 0.35 + 0.1 * jog) * s, (f + 0.04 + 0.06 * jog) * s).applyMatrix4(this.root.matrixWorld);
+        const raw = swing * sgn;
+        const f = raw > 0 ? raw : raw * 0.7;
+        const fwdK = Math.max(0, f) / 0.3;
+        const x = sideX * (1 - 0.22 * fwdK + 0.08 * Math.max(0, -f) / 0.2 - 0.12 * jog);
+        const y = 0.86 + Math.max(0, f) * 0.42 + 0.14 * jog + Math.sin(w.t * 1.6) * 0.004 * idle;
+        this._ikTarget.set(x * s, y * s, (f + 0.03 + 0.1 * jog) * s).applyMatrix4(this.root.matrixWorld);
       };
       hand(0.21, -1); // left hand forward with the right leg (sin < 0)
       solveCCD([b.leftArm, b.leftForeArm], b.leftHand, this._ikTarget);
