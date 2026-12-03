@@ -258,6 +258,7 @@ export class Character {
     this.toes = { l: find('LeftToeBase'), r: find('RightToeBase') };
     this.chest = find('Spine02');
     this.head = find('Head');
+    this._measureHead(model);
     // Standing measurements the walk cycle keeps to: ankle height and the foot's angle (body frame).
     if (this.feet.l && this.toes.l) {
       this.root.updateMatrixWorld(true);
@@ -282,6 +283,55 @@ export class Character {
 
     if (this._opacity !== undefined) this.setOpacity(this._opacity);
     return model;
+  }
+
+  /**
+   * Fit a sphere to the head (hair and glasses included) from the vertices the Head bone
+   * mostly drives, in the rest pose. The centre is kept in the bone's own frame so it follows
+   * the head as it turns and grows; the radius is in metres at normal head size.
+   */
+  _measureHead(model) {
+    this._headSphere = null;
+    if (!this.head) return;
+    this.root.updateMatrixWorld(true);
+    const heads = new Set();
+    this.head.traverse((o) => o.isBone && heads.add(o));
+    const pts = [];
+    model.traverse((m) => {
+      if (!m.isSkinnedMesh) return;
+      const pos = m.geometry.attributes.position;
+      const ji = m.geometry.attributes.skinIndex;
+      const wi = m.geometry.attributes.skinWeight;
+      const bones = m.skeleton.bones;
+      for (let i = 0; i < pos.count; i++) {
+        let best = 0;
+        let bw = -1;
+        for (let k = 0; k < 4; k++) {
+          const w = wi.getComponent(i, k);
+          if (w > bw) (bw = w), (best = ji.getComponent(i, k));
+        }
+        if (!heads.has(bones[best])) continue;
+        const v = new THREE.Vector3().fromBufferAttribute(pos, i);
+        pts.push(m.applyBoneTransform(i, v).applyMatrix4(m.matrixWorld));
+      }
+    });
+    if (pts.length < 20) return;
+    const c = pts.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(pts.length);
+    // 95th percentile, so a stray vertex can't blow the sphere up.
+    const d = pts.map((p) => p.distanceTo(c)).sort((a, b) => a - b);
+    const radius = d[Math.floor(d.length * 0.95)];
+    this._headSphere = { local: this.head.worldToLocal(c.clone()), radius };
+  }
+
+  /**
+   * The head as a sphere in world space (big head mode included): writes the centre into
+   * `out` and returns the radius, or 0 if this character has no measured head.
+   */
+  headSphere(out) {
+    const h = this._headSphere;
+    if (!h || !this.root.visible) return 0;
+    this.head.localToWorld(out.copy(h.local));
+    return h.radius * this._headNow;
   }
 
   // ------------------------------------------------------------- reactions
