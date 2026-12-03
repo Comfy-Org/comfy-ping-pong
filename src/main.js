@@ -32,7 +32,8 @@ function consumeAutoEnter() {
 }
 
 // Handy for debugging from the console.
-// TODO(dev): debug dev view + `window.__dev` test/benchmark hooks. See TODO.md (Dev tooling).
+// TODO(dev): the rest of the dev view + `window.__dev` test/benchmark hooks. See TODO.md (Dev tooling).
+// The debug view (collision boxes, seat hulls, FPS) is in src/dev/DebugView.js: press ` or add ?debug.
 window.game = game;
 window.lobby = lobby;
 window.tv = tv;

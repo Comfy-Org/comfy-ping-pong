@@ -16,6 +16,7 @@ import { Sfx } from '../audio/Sfx.js';
 import { Explore } from '../world/Explore.js';
 import { zoneAt } from '../world/Floor.js';
 import { listenForKonami, Confetti } from './Konami.js';
+import { DebugView } from '../dev/DebugView.js';
 
 /** Split a spin vector into topspin (+) / backspin (−) and sidespin, relative to travel. */
 function spinParts(vel, spin) {
@@ -101,6 +102,7 @@ export class Game {
     this._bindKeys();
     this.bigHeads = false;
     this.confetti = new Confetti(this.scene);
+    this.debug = new DebugView(this); // ` or ?debug
     listenForKonami(() => {
       this.setBigHeads(!this.bigHeads);
       this.net?.send({ t: 'bighead', on: this.bigHeads });
@@ -674,6 +676,7 @@ export class Game {
     this.camera.updateMatrixWorld();
     this.sfx.setListener(this.camera);
     this.renderer.render(this.scene, this.camera);
+    this.debug.update(dt);
   }
 
   _updateAssist(dt) {

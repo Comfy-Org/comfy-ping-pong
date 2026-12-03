@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ConvexHull } from 'three/addons/math/ConvexHull.js';
 import { Terminal } from '../computer/Terminal.js';
 
 /**
@@ -25,6 +26,8 @@ export class Seats {
     this.game = game;
     this.explore = explore;
     this.list = [];
+    /** One convex hull per seatable item (world space), for the debug view and seat fitting. */
+    this.hulls = [];
     this.current = null;
     this._camPos = new THREE.Vector3();
     this._camLook = new THREE.Vector3();
@@ -63,16 +66,35 @@ export class Seats {
       // Benches: one seat per ~0.7 m of the backrest's length (an L-sofa's chaise is left alone).
       const n = kind.bench ? Math.max(1, Math.floor((width - 0.3) / 0.7)) : 1;
       const lx = kind.flip ? -midX : midX;
+      // The item's real shape: its vertices in the seated person's frame
+      // (f = forward from the prop's origin, a = to their left, y = height).
+      const pts = worldPoints(obj);
+      const hull = new ConvexHull().setFromPoints(pts);
+      this.hulls.push({ file, hull });
+      const local = pts.map((v) => {
+        const dx = v.x - obj.position.x;
+        const dz = v.z - obj.position.z;
+        return { f: dx * fx + dz * fz, a: dx * rx + dz * rz, y: v.y };
+      });
       for (let i = 0; i < n; i++) {
         const along = lx + (n === 1 ? 0 : (i - (n - 1) / 2) * 0.7);
-        const x = obj.position.x + fx * cushion + rx * along;
-        const z = obj.position.z + fz * cushion + rz * along;
+        // Fit the seat to its own slice of the item: the convex hull of the vertices within
+        // ~a hip's width of this seat gives the cushion's front edge, so the hips go a thigh's
+        // length behind it (knees just over the edge, shins hanging in front of the cushion).
+        const front = frontEdge(local, along);
+        let f = cushion;
+        // (An L-sofa's chaise reaches ~2 m forward: there you sit against the back as before.)
+        if (front !== null && front - back < 1.15 && (kind.bench || /lounge_chair/.test(file))) {
+          f = Math.min(front - 0.12, Math.max(back + 0.28, front - KNEE_REACH + OVERHANG));
+        }
+        const x = obj.position.x + fx * f + rx * along;
+        const z = obj.position.z + fz * f + rz * along;
         ray.set(new THREE.Vector3(x, 2.5, z), down);
         // The first hit from above should be the seat cushion; skip spots that miss or hit the backrest.
         const hit = ray.intersectObject(obj, true)[0];
         if (!hit || hit.point.y < 0.2 || hit.point.y > 0.75) continue;
         // Sofas and booths: the ray lands on the cushion's base, below its soft top.
-        const seat = { x, z, yaw, fx, fz, seatY: hit.point.y + (kind.bench ? 0.1 : 0), file, depth };
+        const seat = { x, z, yaw, fx, fz, seatY: hit.point.y + (kind.bench ? 0.1 : 0), file, depth, front, f };
         if (/office_chair_mesh/.test(file)) seat.monitor = facingMonitor(seat, monitors);
         this.list.push(seat);
       }
@@ -182,6 +204,63 @@ export class Seats {
     cam.lookAt(this._camLook);
     if (this._zoomT >= 0.85 && !this.terminal.open) this.terminal.show();
   }
+}
+
+/** How far in front of the hips the knees end up in the seated pose (measured on the ~1.78 m rig). */
+const KNEE_REACH = 0.31; // from the seat point (the hips sit ~7 cm behind it)
+/** How far the knees go past the cushion's front edge, so the shins hang clear of it. */
+const OVERHANG = 0.1;
+
+/** Every vertex of a prop in world space (thinned out for very dense models). */
+function worldPoints(obj) {
+  const pts = [];
+  obj.updateMatrixWorld(true);
+  obj.traverse((o) => {
+    const pos = o.isMesh && o.geometry?.attributes.position;
+    if (!pos) return;
+    const stride = Math.max(1, Math.floor(pos.count / 6000));
+    for (let i = 0; i < pos.count; i += stride) pts.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld));
+  });
+  return pts;
+}
+
+/**
+ * The cushion's front edge for a seat at `along`: the 2D convex hull of the item's cross-section
+ * (forward × height) under this seat, read at seat height. Null if there's nothing there.
+ */
+function frontEdge(local, along) {
+  const slice = local.filter((p) => Math.abs(p.a - along) < 0.22 && p.y > 0.05 && p.y < 1.3).map((p) => [p.f, p.y]);
+  if (slice.length < 3) return null;
+  const hull = hull2d(slice);
+  // Furthest-forward point of the hull's outline between knee and cushion height.
+  let best = -Infinity;
+  for (let i = 0; i < hull.length; i++) {
+    const [f0, y0] = hull[i];
+    const [f1, y1] = hull[(i + 1) % hull.length];
+    for (const y of [0.3, 0.38, 0.46]) {
+      if ((y0 - y) * (y1 - y) > 0 || y0 === y1) continue;
+      best = Math.max(best, f0 + ((y - y0) / (y1 - y0)) * (f1 - f0));
+    }
+  }
+  return Number.isFinite(best) ? best : null;
+}
+
+/** Andrew's monotone chain: the convex hull of [x, y] points, counter-clockwise. */
+function hull2d(points) {
+  const p = points.slice().sort((u, v) => u[0] - v[0] || u[1] - v[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [];
+  for (const q of p) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop();
+    lower.push(q);
+  }
+  const upper = [];
+  for (let i = p.length - 1; i >= 0; i--) {
+    const q = p[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop();
+    upper.push(q);
+  }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
 }
 
 /** The monitor on the desk in front of a chair, as the point at the middle of its screen. */
