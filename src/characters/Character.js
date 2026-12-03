@@ -466,7 +466,26 @@ export class Character {
       for (const [up, low] of [[L.lUp, L.lLow], [L.rUp, L.rLow]]) {
         const feet = up === L.lUp ? this.feet?.l : this.feet?.r;
         alignBone(up, low, _dir.copy(_fwd).multiplyScalar(Math.sin(thigh)).setY(-Math.cos(thigh)));
-        alignBone(low, feet, _dir.copy(_fwd).multiplyScalar(Math.sin(shin)).setY(-Math.cos(shin)));
+        // On a low seat (lounge chair, beanbag) shins hanging straight down would go through the
+        // floor: swing them forward just enough that the ankle stays at its standing height.
+        let a = shin;
+        if (feet) {
+          low.getWorldPosition(_a);
+          const len = _a.distanceTo(feet.getWorldPosition(_b));
+          if (this._ankleRestY !== undefined) {
+            const drop = _a.y - this._ankleRestY;
+            if (len > 1e-3 && drop < len * Math.cos(a)) a = Math.max(a, Math.acos(Math.max(-1, Math.min(1, drop / len))));
+          }
+          // Couches and booths are solid down to the floor: on the way down (and back up) the
+          // shins mustn't swing back under the seat, so the ankles stay in front of its edge.
+          if (st.edge != null && len > 1e-3) {
+            const kneeF = (_a.x - st.x) * _fwd.x + (_a.z - st.z) * _fwd.z;
+            const need = (st.edge + 0.06 - kneeF) / len;
+            if (need > -1) a = Math.max(a, Math.asin(Math.min(1, need)));
+          }
+          a = Math.min(a, 80 * D);
+        }
+        alignBone(low, feet, _dir.copy(_fwd).multiplyScalar(Math.sin(a)).setY(-Math.cos(a)));
       }
     }
     // Arms: hang at the sides while moving; on the table (or lap) once seated.

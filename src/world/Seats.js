@@ -151,7 +151,9 @@ export class Seats {
     me.walk.yaw = seat.yaw;
     // No table in front: hands rest on the lap.
     const table = seat.monitor ? { top: 0.74 } : { top: seat.seatY + 0.1 };
-    me.walk.sit = { y: seat.seatY, x: seat.x, z: seat.z, yaw: seat.yaw, table };
+    // edge: how far in front of the seat point its front edge is (the feet stay in front of it).
+    const edge = seat.front != null && !seat.monitor ? seat.front - seat.f : null;
+    me.walk.sit = { y: seat.seatY, x: seat.x, z: seat.z, yaw: seat.yaw, table, edge };
     this._camPos.copy(g.camera.position);
     this._camLook.copy(g._lookAt ?? new THREE.Vector3(seat.x, 1, seat.z));
     g.hud.setPrompt(seat.monitor ? '' : '<kbd>F</kbd> Stand up');
