@@ -230,6 +230,14 @@ export class Sfx {
     osc.stop(t + dur + 0.02);
   }
 
+  /** Konami code: a quick chiptune arpeggio, up for on and down for off. */
+  fanfare(up = true) {
+    const notes = [523, 659, 784, 1047, 1319];
+    (up ? notes : [...notes].reverse()).forEach((f, i) =>
+      setTimeout(() => this._blip(f, i === notes.length - 1 ? 0.35 : 0.09, { type: 'square', gain: 0.07, slide: 1 }), i * 75),
+    );
+  }
+
   /** Meter filled. */
   ready() {
     this._blip(880, 0.12, { type: 'triangle', gain: 0.12, slide: 1.5 });
