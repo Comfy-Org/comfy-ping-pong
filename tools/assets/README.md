@@ -26,7 +26,7 @@ GT=tools/assets/node/node_modules/.bin/gltf-transform
 |---|---|
 | `workflows/<name>_tpose_reference.json` | Comfy workflow: photo(s) of the person → full-body T-pose reference (Gemini, 2K). Matt's and Steven's runs also pass Deep's finished reference as the style and pose image so the cast matches. |
 | `workflows/<name>_rig.json` | Comfy workflow: T-pose reference → Meshy model (30k triangles, `pose_mode: T-pose`) → Meshy rig. It saves the rigged GLB and FBX plus an unrigged GLB. |
-| `workflows/matt_hy3d36.json` | Comfy workflow: T-pose reference → Hy3D 3.6 model (about 500k triangles, 2k texture, unrigged). Matt's current model comes from this run; see "Moving a character to a new mesh" below. |
+| `workflows/{matt,deep,steven}_hy3d36.json` | Comfy workflows: T-pose reference → Hy3D 3.6 model (about 500k triangles, 2k texture, unrigged). All three current character models come from these runs; see "Moving a character to a new mesh" below. |
 | `emotes.py` | Bakes the celebration clips (`point_fist_pump`, `point_flex`, `win_victory_jump`, `win_floss`) onto a Meshy rig as glTF animations. |
 | `animate_preview.py` | GLB parser, skinning and moderngl renderer that `emotes.py` reuses. It also renders turntable or preview frames. |
 

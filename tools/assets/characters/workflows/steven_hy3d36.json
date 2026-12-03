@@ -1,0 +1,18 @@
+{
+  "2": { "class_type": "LoadImage", "inputs": { "image": "<upload: Steven T-pose reference>" }, "_meta": { "title": "Steven T-pose" } },
+  "3": {
+    "class_type": "TencentHunyuan3D36ImageToModelNode",
+    "inputs": {
+      "image": ["2", 0],
+      "face_count": 500000,
+      "generate_type": "Normal",
+      "generate_type.texture_resolution": "2k",
+      "generate_type.pbr": false,
+      "generate_type.bake_lighting": false,
+      "seed": 42
+    },
+    "_meta": { "title": "Hy3D 3.6: Image to Model" }
+  },
+  "4": { "class_type": "SaveGLB", "inputs": { "mesh": ["3", 0], "filename_prefix": "3d/steven_hy3d36" }, "_meta": { "title": "Save GLB" } },
+  "6": { "class_type": "SaveImage", "inputs": { "images": ["3", 2], "filename_prefix": "3d/steven_hy3d36_texture" }, "_meta": { "title": "Save texture" } }
+}
