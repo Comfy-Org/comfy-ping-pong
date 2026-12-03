@@ -53,6 +53,18 @@ node tools/assets/node/validate.mjs public/models/matt.glb
 
 `transfer_skin.mjs` scales and centres the new mesh onto the old one, gives each new vertex the blended skin weights of its nearest old vertices, and replaces the base colour texture. Run it on the rigged file that still has the old mesh.
 
+### Face morphs (blink and jaw)
+
+The rig has no face bones, so the face moves with two morph targets that `add_face_morphs.mjs` bakes into each character: `blink` (the upper lid slides down over the eye) and `jawOpen` (the chin and lower lip turn down about a jaw pivot; a colour morph on a white `COLOR_0` darkens the gap between the lips). The eye and mouth positions are per character, in `LANDMARKS` at the top of the script; the lip seam is found from the texture. Run it after any mesh or texture change, since a new mesh moves the landmarks:
+
+```bash
+node tools/assets/node/add_face_morphs.mjs public/models/steven.glb public/models/steven.glb steven
+node tools/assets/node/face_preview.mjs public/models/steven.glb blink.png 1 0   # front view, blink=1, jawOpen=0
+node tools/assets/node/validate.mjs public/models/steven.glb
+```
+
+`face_preview.mjs` renders the face straight on, 0.5 mm per pixel with a 1 cm grid, which is also how to read new landmarks (`X0 X1 Y0 Y1` pick the window in metres, `PPM` the zoom, `WIRE=0.8` draws the triangles). `Character.js` blinks every 2–6 s and opens the jaw on cheers and emotes.
+
 ## Office (`office/`)
 
 | File | What it does |

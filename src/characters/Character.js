@@ -138,6 +138,13 @@ function alignBone(bone, child, dir) {
 const _IDENT = new THREE.Quaternion();
 const _axis = new THREE.Vector3();
 const _rq = new THREE.Quaternion();
+// Scratch for the face (look-at, blinks, jaw).
+const _fq = new THREE.Quaternion();
+const _fv = new THREE.Vector3();
+const _fp = new THREE.Vector3();
+const _fUp = new THREE.Vector3();
+const _fAx = new THREE.Vector3();
+const _lookP = new THREE.Vector3();
 
 /** Rotate a bone by `angle` about a WORLD-space axis (works whatever the bone's local frame is). */
 function rotateBoneWorld(bone, axis, angle) {
@@ -258,7 +265,9 @@ export class Character {
     this.toes = { l: find('LeftToeBase'), r: find('RightToeBase') };
     this.chest = find('Spine02');
     this.head = find('Head');
+    this.neck = find('neck') ?? find('Neck');
     this._measureHead(model);
+    this._initFace(model);
     // Standing measurements the walk cycle keeps to: ankle height and the foot's angle (body frame).
     if (this.feet.l && this.toes.l) {
       this.root.updateMatrixWorld(true);
@@ -368,6 +377,7 @@ export class Character {
   /** Won a point. */
   celebrate() {
     this._mood = 1.2;
+    this.react('nod');
     const options = this.def.emotes?.point ?? [];
     if (options.length) this.emote(options[Math.floor(Math.random() * options.length)]);
   }
@@ -375,11 +385,13 @@ export class Character {
   /** Won the game. */
   celebrateWin() {
     this._mood = 3;
+    this.react('cheer');
     if (this.def.emotes?.win) this.emote(this.def.emotes.win, { loop: true });
   }
 
   sulk() {
     this._mood = -1.2;
+    this.react('shake');
   }
 
   /** Fade the body (used for the near-camera player so they don't block the view). */
@@ -745,7 +757,10 @@ export class Character {
 
   update(dt) {
     this._updateHead(dt);
-    if (this.walk) return this._updateWalk(dt);
+    if (this.walk) {
+      this._updateWalk(dt);
+      return this._updateFace(dt);
+    }
     const p = this.paddle.position;
     // Body stands beside the paddle on the side opposite the racket hand.
     const targetX = p.x + this.facing * this.hand * 0.24 + this._reach.x;
@@ -768,6 +783,7 @@ export class Character {
 
     if (this.model) this._poseModel(dt);
     else if (this.arm.visible) this._updateArm();
+    this._updateFace(dt);
   }
 
   /** Ease the head toward `headScale`, with a little wobble on the way. */
@@ -821,6 +837,257 @@ export class Character {
     // Off hand hangs relaxed by the hip (local +X is the character's left).
     this._ikTarget.set(0.24 * s * this.hand, 0.86 * s, 0.08 * s).applyMatrix4(this.root.matrixWorld);
     solveCCD([off[0], off[1]], off[2], this._ikTarget);
+  }
+
+  // ------------------------------------------------------------------ face
+
+  /**
+   * The rig has no face bones, so the face is the head and neck (look-at, idle motion,
+   * gestures) plus two morph targets baked by tools/assets/node/add_face_morphs.mjs: `blink`
+   * and `jawOpen`. Models without the morphs just skip the blink and jaw.
+   */
+  _initFace(model) {
+    this._face = null;
+    if (!this.head) return;
+    this.root.updateMatrixWorld(true);
+    // The body's forward (+Z of the root) in the head bone's own frame, rest pose.
+    const inv = this.head.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(this.root.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(inv);
+    const morphs = [];
+    model.traverse((o) => {
+      const d = o.isMesh && o.morphTargetDictionary;
+      if (d && ('blink' in d || 'jawOpen' in d)) morphs.push(o);
+    });
+    this._face = {
+      fwd,
+      yaw: 0, pitch: 0, roll: 0, // eased look offset on top of the body's pose (rad)
+      vYaw: 0, vPitch: 0, vRoll: 0,
+      t: Math.random() * 100,
+      wander: { yaw: 0, pitch: 0, roll: 0, t: 0 }, // small drifts of attention
+      glance: null, // { point | char | camera, t } a short look at something else
+      glanceIn: 3 + Math.random() * 5,
+      forced: null, forcedT: 0,
+      react: null,
+      morphs,
+      blink: { next: 1 + Math.random() * 3, t: -1, double: false },
+      jaw: 0, jawAmt: 0, jawT: 0,
+    };
+  }
+
+  /** A small head gesture: 'nod' (won a point), 'cheer' (won the game), 'shake' (lost a point). */
+  react(kind) {
+    if (!this._face) return;
+    this._face.react = { kind, t: 0 };
+    if (kind === 'nod') this.openJaw(0.55, 0.45);
+    if (kind === 'cheer') this.openJaw(1, 1.3);
+  }
+
+  /** Open the mouth (0..1) for `seconds`, then let it close. */
+  openJaw(amount, seconds) {
+    if (!this._face) return;
+    this._face.jawAmt = amount;
+    this._face.jawT = seconds;
+  }
+
+  /** Look at a world point for a while, overriding the automatic choice. */
+  lookAt(point, seconds = 1.5) {
+    if (!this._face) return;
+    this._face.forced = point.clone();
+    this._face.forcedT = seconds;
+  }
+
+  /** Angle (rad) from the body's forward to a world point, in the horizontal plane. */
+  _bearing(point) {
+    _fv.copy(point).sub(this.root.position);
+    const yaw = this.walk ? this.walk.yaw : this.root.rotation.y;
+    const a = Math.atan2(_fv.x, _fv.z) - yaw;
+    return Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+  }
+
+  /** Where another character's eyes are (world). */
+  _eyesOf(o, out) {
+    return o.headSphere(out) ? out : out.copy(o.root.position).setY(o.root.position.y + o.def.height * 0.93);
+  }
+
+  /** What the head should look at this frame (world point), or null to look ahead. */
+  _lookTarget(dt) {
+    const f = this._face;
+    const g = this.game;
+    if (f.forcedT > 0) {
+      f.forcedT -= dt;
+      return f.forced;
+    }
+    // Now and then a short glance at someone else, or at the camera, if they're in view.
+    f.glanceIn -= dt;
+    if (f.glance) {
+      f.glance.t -= dt;
+      if (f.glance.t <= 0) f.glance = null;
+    } else if (f.glanceIn <= 0 && g) {
+      f.glanceIn = 3 + Math.random() * 6;
+      const busy = !this.walk && g.ball?.mesh.visible && !g.explore?.active && this._rallying();
+      if (!busy) {
+        const others = g.players.filter((o) => o !== this && o.root.visible);
+        const opts = [];
+        if (g.camera && this._bearing(g.camera.position) < 1.2) opts.push({ camera: true });
+        for (const o of others) if (this._bearing(o.root.position) < 1.4) opts.push({ char: o });
+        if (opts.length) f.glance = { ...opts[Math.floor(Math.random() * opts.length)], t: 1 + Math.random() * 1.5 };
+      }
+    }
+    if (f.glance?.camera) return g.camera.position;
+    if (f.glance?.char) return this._eyesOf(f.glance.char, _lookP);
+    // At the table in a match: follow the ball. (Waiting while the other player walks
+    // about: watch them instead.)
+    if (!this.walk && g?.ball?.mesh.visible && !g.explore?.active) return g.ball.pos;
+    const w = this.walk;
+    if (w) {
+      // Reaching (moving a chess piece): watch the hand's target. Seated: the table.
+      if (w.reach && w.reach.t > 0) return w.reach.point;
+      const st = this._seatAnim?.st;
+      if (w.sit && st?.table) return _lookP.set(st.table.x ?? st.x, st.table.top ?? 0.75, st.table.z ?? st.z);
+    }
+    {
+      // Walking about (or waiting at the table): the nearest person close by and in front.
+      let best = null;
+      let bd = w ? 4 : 8;
+      for (const o of g?.players ?? []) {
+        if (o === this || !o.root.visible) continue;
+        const d = o.root.position.distanceTo(this.root.position);
+        if (d < bd && this._bearing(o.root.position) < 1.3) (best = o), (bd = d);
+      }
+      if (best) return this._eyesOf(best, _lookP);
+    }
+    return null;
+  }
+
+  /** The ball is in play (so no glancing away). */
+  _rallying() {
+    const ph = this.game?.phase ?? this.game?.state;
+    return ph === undefined || ph === 'rally' || ph === 'serve' || ph === 'toss';
+  }
+
+  /** Head and neck look-at, idle motion and gestures; then blinks and the jaw. Runs after the body is posed. */
+  _updateFace(dt) {
+    const f = this._face;
+    if (!f || !this.model || !this.root.visible) return;
+    dt = Math.min(dt, 0.05);
+    f.t += dt;
+    const clamp = THREE.MathUtils.clamp;
+
+    // Where the head points now (after the body's pose), in the body's frame.
+    this.root.getWorldQuaternion(_fq).invert();
+    _fv.copy(f.fwd).applyQuaternion(this.head.getWorldQuaternion(_bq)).applyQuaternion(_fq);
+    const yaw0 = Math.atan2(_fv.x, _fv.z);
+    const pitch0 = Math.asin(clamp(_fv.y, -1, 1));
+
+    // Attention drifts a little every couple of seconds.
+    const wd = f.wander;
+    wd.t -= dt;
+    if (wd.t <= 0) {
+      wd.t = 1.2 + Math.random() * 3;
+      wd.yaw = (Math.random() - 0.5) * 0.5;
+      wd.pitch = (Math.random() - 0.5) * 0.18;
+      wd.roll = (Math.random() - 0.5) * 0.12;
+    }
+    const target = this._lookTarget(dt);
+    let ty = wd.yaw;
+    let tp = wd.pitch;
+    let stiff = 45;
+    if (target) {
+      this.headSphere(_fp) || this.head.getWorldPosition(_fp);
+      _fv.subVectors(target, _fp).applyQuaternion(_fq);
+      // Necks turn about 70° each way and look up and down less.
+      ty = clamp(Math.atan2(_fv.x, _fv.z), -1.2, 1.2) + wd.yaw * 0.15;
+      tp = clamp(Math.atan2(_fv.y, Math.hypot(_fv.x, _fv.z)), -0.6, 0.4) + wd.pitch * 0.2;
+      ty -= yaw0;
+      tp -= pitch0;
+      if (target === this.game?.ball?.pos) stiff = 110; // tracking the ball: quicker
+    }
+    ty = clamp(ty, -1.3, 1.3);
+    tp = clamp(tp, -0.7, 0.5);
+    // A big change of gaze often comes with a blink.
+    if (Math.abs(ty - f.yaw) > 0.6 && f.blink.t < 0 && Math.random() < dt * 20) f.blink.next = 0;
+    // Critically damped springs: the head follows with a slight lag and settles without overshoot.
+    const spring = (x, v, to, k) => v + ((to - x) * k - 2 * Math.sqrt(k) * v) * dt;
+    f.vYaw = spring(f.yaw, f.vYaw, ty, stiff);
+    f.vPitch = spring(f.pitch, f.vPitch, tp, stiff);
+    f.vRoll = spring(f.roll, f.vRoll, wd.roll - ty * 0.08, 20); // heads tilt a touch into a turn
+    f.yaw += f.vYaw * dt;
+    f.pitch += f.vPitch * dt;
+    f.roll += f.vRoll * dt;
+
+    // Micro-motion: never quite still.
+    const t = f.t;
+    let Y = f.yaw + 0.012 * Math.sin(t * 0.73) + 0.006 * Math.sin(t * 1.91 + 1);
+    let P = f.pitch + 0.01 * Math.sin(t * 0.97 + 2) + 0.005 * Math.sin(t * 2.3);
+    let R = f.roll + 0.015 * Math.sin(t * 0.41 + 0.5);
+    // Emotes animate the head themselves: keep only a little of the look on top.
+    if (this._emote) (Y *= 0.3), (P *= 0.3), (R *= 0.3);
+
+    // Gestures, layered on top.
+    const r = f.react;
+    if (r) {
+      r.t += dt;
+      const u = r.t;
+      if (r.kind === 'nod') {
+        P -= 0.2 * Math.max(0, Math.sin((u / 0.36) * Math.PI * 2)) * Math.max(0, 1 - u / 0.75);
+        if (u > 0.75) f.react = null;
+      } else if (r.kind === 'cheer') {
+        P += 0.32 * Math.sin(Math.PI * Math.min(1, u / 1.4)) - 0.12 * Math.max(0, Math.sin(u * 14)) * Math.max(0, 1 - u / 1.4);
+        if (u > 1.4) f.react = null;
+      } else if (r.kind === 'shake') {
+        Y += 0.2 * Math.sin((u / 0.42) * Math.PI * 2) * Math.max(0, 1 - u / 0.9);
+        P -= 0.28 * THREE.MathUtils.smoothstep(u, 0.5, 1.0) * (1 - THREE.MathUtils.smoothstep(u, 2.0, 2.8));
+        if (u > 2.8) f.react = null;
+      }
+    }
+
+    // Turn the neck and head (40/60): yaw about the body's up, then pitch about the
+    // body's left as turned by the yaw, then roll about where the face now points.
+    this.root.getWorldQuaternion(_fq);
+    _fUp.set(0, 1, 0).applyQuaternion(_fq);
+    const parts = this.neck ? [[this.neck, 0.4], [this.head, 0.6]] : [[this.head, 1]];
+    for (const [bone, k] of parts) {
+      rotateBoneWorld(bone, _fUp, Y * k);
+      rotateBoneWorld(bone, _fAx.set(Math.cos(Y), 0, -Math.sin(Y)).applyQuaternion(_fq), -P * k);
+      rotateBoneWorld(bone, _fAx.set(Math.sin(Y), 0, Math.cos(Y)).applyQuaternion(_fq), R * k);
+    }
+
+    this._updateMorphs(dt);
+  }
+
+  /** Random blinks (every 2–6 s, sometimes twice) and the jaw. */
+  _updateMorphs(dt) {
+    const f = this._face;
+    if (!f.morphs.length) return;
+    const b = f.blink;
+    b.next -= dt;
+    if (b.next <= 0 && b.t < 0) {
+      b.t = 0;
+      b.double = Math.random() < 0.2;
+      b.next = 2 + Math.random() * 4;
+    }
+    // One blink: shut in 60 ms, open again over 110 ms.
+    const one = (u) => (u < 0 ? 0 : u < 0.06 ? u / 0.06 : u < 0.08 ? 1 : u < 0.19 ? 1 - (u - 0.08) / 0.11 : 0);
+    let lid = 0;
+    if (b.t >= 0) {
+      b.t += dt;
+      lid = Math.max(one(b.t), b.double ? one(b.t - 0.26) : 0);
+      if (b.t > (b.double ? 0.46 : 0.2)) b.t = -1;
+    }
+    // Lost a point: eyelids a little heavy for a moment.
+    if (this._mood < 0) lid = Math.max(lid, 0.3);
+
+    f.jawT -= dt;
+    let jaw = f.jawT > 0 ? f.jawAmt : 0;
+    // Celebrating (emotes): mouth open, moving with the cheer.
+    if (this._emote) jaw = Math.max(jaw, 0.45 + 0.3 * Math.sin(f.t * 9) * Math.sin(f.t * 3.1));
+    f.jaw += (jaw - f.jaw) * Math.min(1, dt * (jaw > f.jaw ? 18 : 10));
+
+    for (const m of f.morphs) {
+      const d = m.morphTargetDictionary;
+      if (d.blink !== undefined) m.morphTargetInfluences[d.blink] = lid;
+      if (d.jawOpen !== undefined) m.morphTargetInfluences[d.jawOpen] = f.jaw;
+    }
   }
 
   // ----------------------------------------------------------- placeholder
