@@ -84,6 +84,44 @@ function sampleGait(keys, u) {
   return { hip: cr(p0[1], p1[1], p2[1], p3[1]), knee: cr(p0[2], p1[2], p2[2], p3[2]), foot: cr(p0[3], p1[3], p2[3], p3[3]) };
 }
 
+/** Where in the gait cycle the foot leaves the ground: ~62% walking, ~42% jogging. */
+function stanceEnd(jog) {
+  return 0.6 - 0.18 * jog;
+}
+
+const _ikH = new THREE.Vector3();
+const _ikK = new THREE.Vector3();
+const _ikT = new THREE.Vector3();
+const _ikV = new THREE.Vector3();
+const _ikP = new THREE.Vector3();
+
+/**
+ * Two-bone leg IK: turn the thigh (`up`) and shin (`low`) so the ankle (`foot`) reaches
+ * `target`, with the knee bending forward (`fwd`). Out of reach: the leg goes straight toward it.
+ */
+function solveLeg(up, low, foot, target, fwd) {
+  up.getWorldPosition(_ikH);
+  low.getWorldPosition(_ikK);
+  foot.getWorldPosition(_ikP);
+  const l1 = _ikH.distanceTo(_ikK);
+  const l2 = _ikK.distanceTo(_ikP);
+  _ikV.subVectors(target, _ikH);
+  const dist = _ikV.length();
+  if (dist < 1e-4 || l1 < 1e-4 || l2 < 1e-4) return;
+  _ikV.divideScalar(dist);
+  const d = THREE.MathUtils.clamp(dist, Math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-4);
+  const cosB = THREE.MathUtils.clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
+  const sinB = Math.sqrt(1 - cosB * cosB);
+  // Bend direction: forward, made perpendicular to the hip→ankle line.
+  _ikP.copy(fwd).addScaledVector(_ikV, -fwd.dot(_ikV));
+  if (_ikP.lengthSq() < 1e-8) return;
+  _ikP.normalize();
+  _ikK.copy(_ikH).addScaledVector(_ikV, l1 * cosB).addScaledVector(_ikP, l1 * sinB);
+  alignBone(up, low, _dir.subVectors(_ikK, _ikH));
+  _ikT.copy(_ikH).addScaledVector(_ikV, d);
+  alignBone(low, foot, _dir.subVectors(_ikT, _ikK));
+}
+
 /** Turn `bone` (in world space) so the direction from it to `child` points along `dir`. */
 function alignBone(bone, child, dir) {
   if (!bone || !child) return;
@@ -452,10 +490,36 @@ export class Character {
       poseLeg(L.lUp, L.lLow, this.feet?.l, this.toes?.l, uL);
       poseLeg(L.rUp, L.rLow, this.feet?.r, this.toes?.r, (uL + 0.5) % 1);
       // Plant the lower foot on the floor: this is what makes the body rise and fall naturally.
+      // Jogging has a moment with both feet off the ground between steps: a small hop there.
       if (this.feet?.l && this.feet?.r && this._ankleRestY !== undefined) {
         const low = Math.min(this.feet.l.getWorldPosition(_a).y, this.feet.r.getWorldPosition(_b).y);
-        this.root.position.y += this._ankleRestY - low;
+        const end = stanceEnd(jog);
+        const flight = (u) => (u >= end && u < 0.5 ? Math.sin((Math.PI * (u - end)) / (0.5 - end)) : 0);
+        const hop = jog * moving * 0.045 * Math.max(flight(uL), flight((uL + 0.5) % 1));
+        this.root.position.y += this._ankleRestY - low + hop;
         this.root.updateMatrixWorld(true);
+      }
+      // Planted feet stay put: from heel strike to push-off, each foot is pinned to where it
+      // landed and the leg bends and straightens to keep it there (two-bone IK), so the feet
+      // never skate whatever the speed. The pin lets go smoothly just before the toe leaves.
+      if (this.feet?.l && this.feet?.r) {
+        const locks = (w._locks ??= {});
+        const end = stanceEnd(jog);
+        const lock = (key, up, low, foot, toeBone, u) => {
+          if (u >= end || moving < 0.25) return void (locks[key] = null);
+          foot.getWorldPosition(_a);
+          const lk = (locks[key] ??= { x: _a.x, z: _a.z });
+          const k = 1 - THREE.MathUtils.smoothstep(u, end - 0.1, end);
+          _ikT.set(_a.x + (lk.x - _a.x) * k, _a.y, _a.z + (lk.z - _a.z) * k);
+          solveLeg(up, low, foot, _ikT, _fwd);
+          if (toeBone && this._footDir) {
+            _dir.copy(this._footDir).applyAxisAngle(UP_W, w.yaw);
+            _dir.applyAxisAngle(_axis, legAngles(u).toe);
+            alignBone(foot, toeBone, _dir);
+          }
+        };
+        lock('l', L.lUp, L.lLow, this.feet.l, this.toes?.l, uL);
+        lock('r', L.rUp, L.rLow, this.feet.r, this.toes?.r, (uL + 0.5) % 1);
       }
       // Upper body: a slight forward lean (more jogging), level shoulders against the pelvis
       // drop, the chest counter-turning against the pelvis, and a small bounce of the torso on
