@@ -286,16 +286,26 @@ export class Explore {
       const target = Math.atan2(this._move.x, this._move.z);
       w.yaw += wrapAngle(target - w.yaw) * Math.min(1, dt * TURN);
     }
-    w.speed += (speed - w.speed) * Math.min(1, dt * 8);
+    // Momentum: velocity eases toward where you're steering (~0.3 s to get going, a little
+    // quicker to stop). Changing direction goes through it too, so a reversal slows, turns, goes.
+    this._vel ??= new THREE.Vector3();
+    const want = this._move.clone().multiplyScalar(speed);
+    this._vel.lerp(want, Math.min(1, dt * (speed > 0 ? 5.5 : 7)));
+    if (this._vel.lengthSq() < 1e-4 && !moving) this._vel.set(0, 0, 0);
+    const before = { x: w.pos.x, z: w.pos.z };
     // Like most open-world games: walking forward, the camera swings in behind you unless
     // you've just moved it yourself.
     if (moving && f > 0 && performance.now() - this._lastLook > 1200) {
       const behind = w.yaw + Math.PI;
       this.yaw += wrapAngle(behind - this.yaw) * Math.min(1, dt * 1.6 * (w.speed / WALK));
     }
-    w.pos.x += this._move.x * w.speed * dt;
-    w.pos.z += this._move.z * w.speed * dt;
+    w.pos.x += this._vel.x * dt;
+    w.pos.z += this._vel.z * dt;
     this.collide(w.pos);
+    // The legs follow how fast you actually moved (pushing into a wall slows them down).
+    const moved = Math.hypot(w.pos.x - before.x, w.pos.z - before.z) / Math.max(dt, 1e-3);
+    w.speed += (moved - w.speed) * Math.min(1, dt * 12);
+    if (this._hitWall) this._vel.multiplyScalar(Math.max(0, 1 - dt * 6));
     // Pushing into a wall for a moment counts as a bump (the narrator keeps score).
     this._wallPush = moving && this._hitWall ? (this._wallPush ?? 0) + dt : 0;
     if (this._wallPush > 0.6 && !this._bumped) g.emit('bumpWall');
