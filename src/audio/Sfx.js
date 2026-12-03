@@ -274,6 +274,14 @@ export class Sfx {
   // Arcade hoops: a rubber basketball, a metal rim, a hollow backboard (no ping-pong clips).
 
   /** Ball through the net (`clean`: nothing but net, a fuller swish). */
+  /** A squeaky-toy squeak (the office pet). `gain` 0–1 by distance, `pitch` ~1. */
+  squeak(gain = 1, pitch = 1) {
+    if (gain <= 0.02) return;
+    const f = 950 * pitch * (0.95 + Math.random() * 0.1);
+    this._blip(f, 0.07, { type: 'sine', gain: 0.16 * gain, slide: 1.5 });
+    setTimeout(() => this._blip(f * 1.35, 0.09, { type: 'sine', gain: 0.13 * gain, slide: 0.75 }), 60);
+  }
+
   swish(clean = true) {
     this._noise(0.32, { gain: clean ? 0.32 : 0.22, freq: 1800, q: 0.5 });
     this._noise(0.18, { gain: clean ? 0.12 : 0.08, freq: 4200, q: 0.9 });

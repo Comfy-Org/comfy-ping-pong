@@ -5,6 +5,7 @@ import { ChessTable } from '../chess/ChessTable.js';
 import { zoneAt } from './Floor.js';
 import { Seats } from './Seats.js';
 import { Basketball } from './Basketball.js';
+import { Pet } from './Pet.js';
 
 /**
  * Free-roam ("explore") mode: walk your avatar around the office.
@@ -118,6 +119,12 @@ export class Explore {
       this.hoops = new Basketball(this.game, this, arcade.obj);
       this.spots.push(this.hoops.spot());
     }
+    // Glary, the duck plush, comes to life as the office pet.
+    const plush = props.find((p) => p.file === 'duck_plush.glb');
+    if (plush) {
+      this.pet = new Pet(this.game, this, plush.obj);
+      this.spots.push(this.pet.spot);
+    }
     // Every chair, stool, sofa, booth and beanbag (the chess chairs belong to chess).
     this.seats = new Seats(this.game, this, props, this.chess?.seats ?? []);
     this.spots.push(...this.seats.spots());
@@ -196,6 +203,7 @@ export class Explore {
     else if (spot.id === 'chess' && this.chess) this.chess.sit();
     else if (spot.id === 'hoops' && this.hoops) this.hoops.sit();
     else if (spot.id === 'seat') this.seats.sit(spot.seat);
+    else if (spot.id === 'pet') this.pet.pat();
     else {
       if (spot.locked) g.hud.message('Locked', 'Nice try', 1.5);
       else if (!g.narrator?.on) g.hud.message(spot.label, spot.soon ? 'Coming soon — we’re building this next' : '', 1.8);
@@ -246,6 +254,7 @@ export class Explore {
     if (this._dom && document.pointerLockElement === this._dom && !this._canLook()) document.exitPointerLock();
     this.hoops?.update(dt);
     this._leanSeatedHeads(dt);
+    this.pet?.update(dt);
     // Doors swing for everyone walking (you can be stopped by one; the other player only pushes).
     const walkers = this.game.players
       .filter((p) => p.walk && !p.walk.sit)
