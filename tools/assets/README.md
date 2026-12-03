@@ -26,6 +26,7 @@ GT=tools/assets/node/node_modules/.bin/gltf-transform
 |---|---|
 | `workflows/<name>_tpose_reference.json` | Comfy workflow: photo(s) of the person → full-body T-pose reference (Gemini, 2K). Matt's and Steven's runs also pass Deep's finished reference as the style and pose image so the cast matches. |
 | `workflows/<name>_rig.json` | Comfy workflow: T-pose reference → Meshy model (30k triangles, `pose_mode: T-pose`) → Meshy rig. It saves the rigged GLB and FBX plus an unrigged GLB. |
+| `workflows/matt_hy3d36.json` | Comfy workflow: T-pose reference → Hy3D 3.6 model (about 500k triangles, 2k texture, unrigged). Matt's current model comes from this run; see "Moving a character to a new mesh" below. |
 | `emotes.py` | Bakes the celebration clips (`point_fist_pump`, `point_flex`, `win_victory_jump`, `win_floss`) onto a Meshy rig as glTF animations. |
 | `animate_preview.py` | GLB parser, skinning and moderngl renderer that `emotes.py` reuses. It also renders turntable or preview frames. |
 
@@ -37,6 +38,20 @@ GT=tools/assets/node/node_modules/.bin/gltf-transform
 $GT resize steven_emotes_raw.glb tmp.glb --width 1024 --height 1024 && $GT webp tmp.glb public/models/steven.glb
 node tools/assets/node/validate.mjs public/models/steven.glb
 ```
+
+### Moving a character to a new mesh
+
+Meshy can only rig models Meshy made. To give an existing character a new mesh from another generator (Matt's comes from Hy3D 3.6), keep the old skeleton and animations and move the skin onto the new mesh. Both meshes must be in a T-pose facing +Z.
+
+```bash
+$GT weld matt_hy3d36.glb welded.glb
+$GT simplify welded.glb simple.glb --ratio 0.085 --error 0.002     # ~500k → ~42k triangles
+node tools/assets/node/transfer_skin.mjs public/models/matt.glb simple.glb rigged.glb
+$GT resize rigged.glb tmp.glb --width 1024 --height 1024 && $GT webp tmp.glb public/models/matt.glb
+node tools/assets/node/validate.mjs public/models/matt.glb
+```
+
+`transfer_skin.mjs` scales and centres the new mesh onto the old one, gives each new vertex the blended skin weights of its nearest old vertices, and replaces the base colour texture. Run it on the rigged file that still has the old mesh.
 
 ## Office (`office/`)
 
