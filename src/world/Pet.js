@@ -456,6 +456,7 @@ export class Pet {
       h.s.material.opacity = 1 - h.t / 1.4;
       if (h.t < 1.4) return true;
       this.game.scene.remove(h.s);
+      h.s.material.dispose(); // the shared heart texture stays
       return false;
     });
   }
