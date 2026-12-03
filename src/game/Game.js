@@ -40,7 +40,7 @@ export class Game {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(50, 1, 0.05, 60);
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.05, 450); // far: the view out of the windows reaches ~400 m
     this.camera.position.set(0, 2.25, 3.45);
     this._lookAt = new THREE.Vector3(0, 0.78, -0.35);
 
