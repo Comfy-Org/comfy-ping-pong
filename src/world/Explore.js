@@ -316,6 +316,56 @@ export class Explore {
     this._updateCamera(dt, w.pos);
   }
 
+  /**
+   * Heads are spheres (they get much wider than the body in big head mode): if ours would
+   * overlap someone else's, step back horizontally until they just touch. Walls get the same
+   * treatment, so a big head doesn't poke through them either. `p` is where the body is going;
+   * the head keeps its current offset from the body.
+   */
+  _collideHeads(p, self) {
+    if (!self?.headSphere) return;
+    const body = self.walk?.pos ?? self.root.position;
+    const r = self.headSphere(_head);
+    if (!r) return;
+    const ox = _head.x - body.x;
+    const oz = _head.z - body.z;
+    for (const other of this.game.players) {
+      if (other === self || !other.headSphere) continue;
+      const ro = other.headSphere(_otherHead);
+      if (!ro) continue;
+      const min = r + ro;
+      const dy = _head.y - _otherHead.y;
+      if (Math.abs(dy) >= min) continue;
+      const flat = Math.sqrt(min * min - dy * dy); // horizontal gap at which the spheres touch
+      const hx = p.x + ox - _otherHead.x;
+      const hz = p.z + oz - _otherHead.z;
+      const d2 = hx * hx + hz * hz;
+      if (d2 >= flat * flat) continue;
+      const d = Math.sqrt(d2);
+      const nx = d > 1e-6 ? hx / d : 1;
+      const nz = d > 1e-6 ? hz / d : 0;
+      p.x += nx * (flat - d);
+      p.z += nz * (flat - d);
+    }
+    // Walls: only matters once the head sticks out past the body's own radius.
+    const reach = r + Math.hypot(ox, oz);
+    if (reach <= RADIUS) return;
+    for (const c of this.colliders) {
+      if (c.name !== 'wall') continue;
+      const hx = p.x + ox;
+      const hz = p.z + oz;
+      const cx = THREE.MathUtils.clamp(hx, c.minX, c.maxX);
+      const cz = THREE.MathUtils.clamp(hz, c.minZ, c.maxZ);
+      const dx = hx - cx;
+      const dz = hz - cz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= r * r || d2 < 1e-8) continue; // centre inside a wall: leave it to the body pass
+      const d = Math.sqrt(d2);
+      p.x += (dx / d) * (r - d);
+      p.z += (dz / d) * (r - d);
+    }
+  }
+
   /** Push a point out of furniture and keep it in the room. */
   collide(p, self = this.game.players[this.game.localSide]) {
     // Other characters are circles too: walking into someone stops you (and they shove you if they walk into you).
@@ -333,6 +383,7 @@ export class Explore {
         p.z = o.z + (dz / d) * min;
       } else p.x = o.x + min;
     }
+    this._collideHeads(p, self);
     for (const c of this.colliders) {
       const cx = THREE.MathUtils.clamp(p.x, c.minX, c.maxX);
       const cz = THREE.MathUtils.clamp(p.z, c.minZ, c.maxZ);
@@ -428,6 +479,8 @@ export class Explore {
 
 const _ray = new THREE.Vector3();
 const _probe = new THREE.Vector3();
+const _head = new THREE.Vector3();
+const _otherHead = new THREE.Vector3();
 
 /** Moves `p` toward `from` so the segment between them stays inside the camera's space. */
 Explore.prototype._clampToView = function (from, p) {
