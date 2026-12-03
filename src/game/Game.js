@@ -51,6 +51,7 @@ export class Game {
     // Footsteps: the floor under each step decides the sound.
     // A step on the other side of the game room's walls from the camera sounds muffled.
     for (const p of this.players) {
+      p.game = this; // the face looks at the ball, the camera and the other player
       p.onStep = (pos, speed) => {
         const cam = this.camera.position;
         const inRoom = (x, z) => zoneAt(x, z)?.id === 'game';
