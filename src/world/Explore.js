@@ -245,6 +245,7 @@ export class Explore {
     // The chess board, the arcade and the computer need a free cursor.
     if (this._dom && document.pointerLockElement === this._dom && !this._canLook()) document.exitPointerLock();
     this.hoops?.update(dt);
+    this._leanSeatedHeads(dt);
     // Doors swing for everyone walking (you can be stopped by one; the other player only pushes).
     const walkers = this.game.players
       .filter((p) => p.walk && !p.walk.sit)
@@ -314,6 +315,50 @@ export class Explore {
     this._updateZone(w.pos);
     this._updateSpots(w.pos);
     this._updateCamera(dt, w.pos);
+  }
+
+  /**
+   * Seated people can't step away, so when big heads would overlap (two people side by side
+   * on a sofa), each seated one leans their upper body away until the heads just touch. A small
+   * feedback loop on `headLean` (radians, + = toward their own left) that Character applies to
+   * the spine; it eases back upright once there's room.
+   */
+  _leanSeatedHeads(dt) {
+    const ps = this.game.players;
+    for (const p of ps) {
+      const a = p._seatAnim;
+      const settled = a?.mode === 'sit' && a.t >= a.dur; // the lean only applies once seated
+      if (!p.walk?.sit || !settled || !p.headSphere) {
+        if (p.headLean) p.headLean *= Math.max(0, 1 - dt * 6);
+        continue;
+      }
+      const r = p.headSphere(_head);
+      if (!r) continue;
+      // The seated person's left, flat.
+      const lx = Math.cos(p.walk.sit.yaw ?? p.walk.yaw);
+      const lz = -Math.sin(p.walk.sit.yaw ?? p.walk.yaw);
+      let push = 0; // metres to move the head sideways (+ = left)
+      for (const o of ps) {
+        if (o === p || !o.headSphere) continue;
+        const ro = o.headSphere(_otherHead);
+        if (!ro) continue;
+        const need = r + ro + 0.02;
+        const dx = _head.x - _otherHead.x;
+        const dy = _head.y - _otherHead.y;
+        const dz = _head.z - _otherHead.z;
+        const d = Math.hypot(dx, dy, dz);
+        if (d >= need) continue;
+        // Away from them along our sideways axis (both lean when both are seated, so share it).
+        const side = dx * lx + dz * lz;
+        const dir = Math.abs(side) > 1e-3 ? Math.sign(side) : p.side === 0 ? 1 : -1;
+        push += dir * (need - d) * (o.walk?.sit ? 0.5 : 1);
+      }
+      // Head height over the hips sets how much angle a sideways move takes.
+      const h = Math.max(0.3, _head.y - (p.walk.sit.y ?? 0.45));
+      const lean = p.headLean ?? 0;
+      const want = push !== 0 ? lean + push / h : lean * Math.max(0, 1 - dt * 1.5);
+      p.headLean = THREE.MathUtils.clamp(lean + (want - lean) * Math.min(1, dt * 10), -0.6, 0.6);
+    }
   }
 
   /**

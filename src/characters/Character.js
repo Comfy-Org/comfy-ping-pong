@@ -717,6 +717,8 @@ export class Character {
     rotateBoneWorld(b.spine, _axis, reaching ? 0.3 : 0.12);
     const fx = Math.sin(w.yaw);
     const fz = Math.cos(w.yaw);
+    // Leaning away from a neighbour's big head (set by Explore._leanSeatedHeads; + = left).
+    if (this.headLean) rotateBoneWorld(b.spine, _fwd.set(fx, 0, fz), -this.headLean);
     const cx = w.pos.x + fx * 0.3;
     const cz = w.pos.z + fz * 0.3;
     const y = (st.table?.top ?? 0.75) + 0.035;
