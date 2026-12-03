@@ -361,6 +361,9 @@ export class Game {
     net.on('rtt', () => this._updateStatus());
     net.on('walk', (m) => {
       this.players[remote].setWalkTarget(m.x, m.z, m.yaw, m.s);
+      // A chair or sofa comes with its seat; a bare sit flag is the chess table.
+      if (m.seat) return this.explore.seats?.applyRemoteSit(remote, m.seat);
+      this.explore.seats?.applyRemoteSit(remote, null);
       this.explore.chess?.applyRemoteSit(remote, !!m.sit);
     });
     net.on('chess', (m) => this.explore.chess?.receive(m));
@@ -642,7 +645,8 @@ export class Game {
       const w = this.players[this.localSide].walk;
       if (this._netSendT <= 0 && w) {
         this._netSendT = 1 / 20;
-        this.net.send({ t: 'walk', x: +w.pos.x.toFixed(3), z: +w.pos.z.toFixed(3), yaw: +w.yaw.toFixed(3), s: +w.speed.toFixed(2), sit: w.sit ? 1 : 0 });
+        const seat = this.explore.seats?.netSeat();
+        this.net.send({ t: 'walk', x: +w.pos.x.toFixed(3), z: +w.pos.z.toFixed(3), yaw: +w.yaw.toFixed(3), s: +w.speed.toFixed(2), sit: w.sit ? 1 : 0, ...(seat && { seat }) });
       } else if (this._netSendT <= 0) {
         this._netSendT = 1 / 30;
         const p = this.players[this.localSide].paddle.position;

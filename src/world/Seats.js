@@ -153,7 +153,7 @@ export class Seats {
     const table = seat.monitor ? { top: 0.74 } : { top: seat.seatY + 0.1 };
     // edge: how far in front of the seat point its front edge is (the feet stay in front of it).
     const edge = seat.front != null && !seat.monitor ? seat.front - seat.f : null;
-    me.walk.sit = { y: seat.seatY, x: seat.x, z: seat.z, yaw: seat.yaw, table, edge };
+    me.walk.sit = { y: seat.seatY, x: seat.x, z: seat.z, yaw: seat.yaw, table, edge, chair: true };
     this._camPos.copy(g.camera.position);
     this._camLook.copy(g._lookAt ?? new THREE.Vector3(seat.x, 1, seat.z));
     g.hud.setPrompt(seat.monitor ? '' : '<kbd>F</kbd> Stand up');
@@ -179,6 +179,31 @@ export class Seats {
     this.explore.yaw = seat.yaw + Math.PI; // camera behind you
     g.hud.el.classList.remove('seated');
     g.hud.setPrompt('');
+  }
+
+  /**
+   * What the other player needs to show us sitting here (sent with each 'walk' message):
+   * [x, z, yaw, seat height, front edge or -1, table/lap height]. Null unless we're on a seat.
+   */
+  netSeat() {
+    const sit = this.current && this.game.players[this.game.localSide].walk?.sit;
+    if (!sit?.chair) return null;
+    const r = (v) => +v.toFixed(3);
+    return [r(sit.x), r(sit.z), r(sit.yaw), r(sit.y), sit.edge == null ? -1 : r(sit.edge), r(sit.table.top)];
+  }
+
+  /** The remote player is sitting on a chair, sofa, stool, … (from netSeat()), or got up (null). */
+  applyRemoteSit(side, a) {
+    const ch = this.game.players[side];
+    if (!ch.walk) return;
+    if (!a) {
+      if (ch.walk.sit?.chair) ch.walk.sit = null;
+      return;
+    }
+    const [x, z, yaw, y, edge, top] = a;
+    const cur = ch.walk.sit;
+    if (cur?.chair && Math.hypot(cur.x - x, cur.z - z) < 0.05) return; // already there
+    ch.walk.sit = { y, x, z, yaw, table: { top }, edge: edge < 0 ? null : edge, chair: true };
   }
 
   /** Per frame while seated. */
