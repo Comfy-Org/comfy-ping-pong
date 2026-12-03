@@ -402,17 +402,41 @@ export class Explore {
       Math.max(0.35, lookY + Math.sin(this.pitch) * this.dist),
       pos.z + Math.cos(this.yaw) * this.dist * cp
     );
-    // Don't let the camera leave the building: pull it in along the view ray.
-    const within = (v, r) => v.x > r.minX && v.x < r.maxX && v.z > r.minZ && v.z < r.maxZ;
-    const inside = (v) => this.camRects.some((r) => within(v, r) && v.y < r.top) && !this.camBlocks?.some((r) => within(v, r));
-    for (let i = 0; i < 20 && !inside(want); i++) want.lerp(look, 0.12);
+    // Keep a clear line from the player to the camera: walk out along the view ray and stop in
+    // front of the first wall (or ceiling). Checking only the end point let the camera sit on the
+    // far side of a wall, e.g. still in the game room while you walked out through the doorway.
     const a = Math.min(1, dt * 8);
+    this._clampToView(look, want);
     this._camPos.lerp(want, a);
+    // The eased position can lag behind a wall too: pull it in at once (it eases back out).
+    this._clampToView(look, this._camPos);
     this._camLook.lerp(look, a);
     cam.position.copy(this._camPos);
     cam.lookAt(this._camLook);
   }
 }
+
+const _ray = new THREE.Vector3();
+const _probe = new THREE.Vector3();
+
+/** Moves `p` toward `from` so the segment between them stays inside the camera's space. */
+Explore.prototype._clampToView = function (from, p) {
+  const within = (v, r) => v.x > r.minX && v.x < r.maxX && v.z > r.minZ && v.z < r.maxZ;
+  const inside = (v) => this.camRects.some((r) => within(v, r) && v.y < r.top) && !this.camBlocks?.some((r) => within(v, r));
+  _ray.subVectors(p, from);
+  const len = _ray.length();
+  if (len < 1e-4) return;
+  const STEP = 0.06; // well under the 0.4 m gap a wall leaves between the camera rects
+  let clear = len;
+  for (let d = STEP; d < len + STEP; d += STEP) {
+    _probe.copy(from).addScaledVector(_ray, Math.min(d, len) / len);
+    if (!inside(_probe)) {
+      clear = Math.max(0.25, d - STEP - 0.12); // stop a little short so the near plane doesn't clip it
+      break;
+    }
+  }
+  if (clear < len) p.copy(from).addScaledVector(_ray, clear / len);
+};
 
 function wrapAngle(a) {
   return Math.atan2(Math.sin(a), Math.cos(a));
