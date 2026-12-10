@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WALL_X, ELEVATOR_CAM_RECTS } from './Elevator.js';
 import { Gulls } from './Gulls.js';
 import { Seats } from './Seats.js';
+import { withInteriors } from './interiorWindows.js';
 
 /**
  * The ground floor of 201 Spear: the lobby, and out through its glass doors, the corner of Spear
@@ -169,6 +170,7 @@ export class Lobby {
     this._street();
     this._streetFurniture();
     this._signals();
+    this._details();
     this._cars();
     this.gulls = new Gulls(this.game, this.group, this._perches, { count: 6, center: new THREE.Vector3(-6, 0, 18), radius: 26 });
     this.group.updateMatrixWorld(true);
@@ -496,7 +498,11 @@ export class Lobby {
       const t = map.clone();
       t.repeat.set(Math.max(1, Math.round(w / 4.6)), 1);
       t.needsUpdate = true;
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, LOBBY.h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.2, metalness: 0.2, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: emissive }));
+      const mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.2, metalness: 0.2, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: emissive });
+      // Shops and offices behind the glass, deep rooms with the lights on.
+      if (map === glazing) mat.emissiveIntensity = 0;
+      if (map === glazing) withInteriors(mat, { size: [4.6, 4.6], rect: [0.004, 0.035, 0.996, 0.75], mull: [2, 1], pad: [0, 0.16, 0.9], depth: 8, lit: 0.9, seed: Math.round(x * 7 + z * 3) });
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, LOBBY.h), mat);
       m.position.set(x, LOBBY.h / 2, z);
       m.rotation.y = ry;
       m.receiveShadow = true;
@@ -568,13 +574,14 @@ export class Lobby {
    * One mesh per look, the walls' UVs in metres so the windows come out the right size.
    */
   _buildings(street, bay) {
+    // `win`: where the windows are in each tile, for the rooms behind them (interiorWindows.js).
     const looks = {
-      spear: { tex: spearTexture(), w: 2.9, h: 4.46, cast: true },
+      spear: { tex: spearTexture(), w: 2.9, h: 4.46, win: { size: [2.9, 4.46], rect: [0.198, 0.19, 0.802, 0.762], mull: [2, 1], pad: [0.55, 0.85, 0.85], lit: 0.5, seed: 1 } },
       folger: { tex: folgerTexture(), w: 4.6, h: 18 },
-      ribbon: { tex: ribbonTexture(), w: 3, h: 3.3 },
-      precast: { tex: towerTexture('#cdc5b6', '#4a545e'), w: 12, h: 17.6 },
-      glass: { tex: curtainTexture(), w: 9, h: 12 },
-      brick: { tex: brickWindowsTexture(), w: 9, h: 12 },
+      ribbon: { tex: ribbonTexture(), w: 3, h: 3.3, win: { size: [3, 3.3], rect: [0, 0.303, 1, 0.788], mull: [2, 1], pad: [0, 1.0, 0.6], seed: 2 } },
+      precast: { tex: towerTexture('#cdc5b6', '#4a545e'), w: 12, h: 17.6, win: { cells: [4, 4], size: [3, 4.4], rect: [0.156, 0.219, 0.844, 0.75], mull: [2, 1], pad: [0.5, 1.0, 0.9], seed: 3 } },
+      glass: { tex: curtainTexture(), w: 9, h: 12, win: { cells: [3, 4], size: [3, 3], rect: [0, 0.04, 1, 1], mull: [2, 1], pad: [0, 0.1, 0.4], lit: 0.55, seed: 4 } },
+      brick: { tex: brickWindowsTexture(), w: 9, h: 12, win: { cells: [3, 4], size: [3, 3], rect: [0.258, 0.219, 0.75, 0.781], mull: [2, 1], pad: [0.7, 0.7, 0.6], seed: 5 } },
     };
     const walls = Object.fromEntries(Object.keys(looks).map((k) => [k, []]));
     const roofs = [];
@@ -646,7 +653,10 @@ export class Lobby {
       m.receiveShadow = true;
       this.group.add(m);
     };
-    for (const [k, arr] of Object.entries(walls)) mesh(arr, new THREE.MeshStandardMaterial({ map: looks[k].tex, roughness: 0.82 }));
+    for (const [k, arr] of Object.entries(walls)) {
+      const mat = new THREE.MeshStandardMaterial({ map: looks[k].tex, roughness: 0.82 });
+      mesh(arr, looks[k].win ? withInteriors(mat, looks[k].win) : mat);
+    }
     mesh(roofs, new THREE.MeshStandardMaterial({ color: '#6f6c68', roughness: 0.95 }));
     mesh(soffits, new THREE.MeshStandardMaterial({ color: '#6b3d30', roughness: 0.9 }), false);
   }
@@ -785,11 +795,21 @@ export class Lobby {
     inst(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#7f9a55', roughness: 0.9, flatShading: true }), leaves.plane);
     inst(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#3f6a38', roughness: 0.9, flatShading: true }), leaves.ficus);
     // Tree grates.
-    const grate = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.2, 1.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2a2928', metalness: 0.5, roughness: 0.7 }), list.length);
+    // Square cast-iron grates (radial slots round the trunk) in a granite-edged well.
+    const gt = grateTexture();
+    const grate = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.3, 1.3).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ alphaMap: gt, alphaTest: 0.5, color: '#3d3a37', metalness: 0.55, roughness: 0.6 }), list.length);
+    const soil = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.3, 1.3).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#3a2e24', roughness: 1 }), list.length);
+    const edge = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.6, 1.6).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#9b978f', roughness: 0.8 }), list.length);
     const mm = new THREE.Matrix4();
-    list.forEach(([x, z], i) => grate.setMatrixAt(i, mm.makeTranslation(x, 0.005, z)));
-    grate.receiveShadow = true;
-    this.group.add(grate);
+    list.forEach(([x, z], i) => {
+      edge.setMatrixAt(i, mm.makeTranslation(x, 0.004, z));
+      soil.setMatrixAt(i, mm.makeTranslation(x, 0.006, z));
+      grate.setMatrixAt(i, mm.makeTranslation(x, 0.009, z));
+    });
+    for (const m of [edge, soil, grate]) {
+      m.receiveShadow = true;
+      this.group.add(m);
+    }
   }
 
   _streetFurniture() {
@@ -850,7 +870,7 @@ export class Lobby {
     const bus = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3, 8), pole);
     bus.position.set(HOWARD.near + 0.45, 1.5, -13.5);
     g.add(bus);
-    const busSign = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.6), new THREE.MeshBasicMaterial({ map: textTexture('BUS', '#1a1a1a', '#f2c230', 128, 170, 44, 2), side: THREE.DoubleSide }));
+    const busSign = blade(textTexture('BUS', '#1a1a1a', '#f2c230', 128, 170, 44, 2), 0.45, 0.6);
     busSign.position.set(HOWARD.near + 0.45, 2.6, -13.5);
     busSign.rotation.y = Math.PI / 2;
     g.add(busSign);
@@ -906,13 +926,24 @@ export class Lobby {
     this._lamps = {};
     for (const ph of ['S', 'H']) this._lamps[ph] = { r: new THREE.MeshBasicMaterial(), y: new THREE.MeshBasicMaterial(), g: new THREE.MeshBasicMaterial() };
     const disc = new THREE.CircleGeometry(0.11, 16);
+    // An open-bottomed visor over each lamp (half a tube, its axis towards the traffic).
+    const hoodGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.13, 14, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2);
+    const hoodMat = new THREE.MeshStandardMaterial({ color: '#2d312c', roughness: 0.6, side: THREE.DoubleSide });
+    const backplate = new THREE.MeshStandardMaterial({ color: '#1d1f1c', roughness: 0.7 });
     const head = (x, y, z, fx, fz, ph) => {
       const h = new THREE.Group();
-      this._box(0.36, 1.05, 0.28, housing, 0, -0.52, 0, { parent: h });
+      // The housing hangs from the arm (its top at the head's origin), a lamp in each third,
+      // each under a hood, on a yellow-edged backplate.
+      this._box(0.36, 1.05, 0.28, housing, 0, -1.05, 0, { parent: h });
+      this._box(0.56, 1.25, 0.02, backplate, 0, -1.15, -0.15, { parent: h, cast: false });
       ['r', 'y', 'g'].forEach((k, i) => {
+        const y = -0.19 - i * 0.335;
         const d = new THREE.Mesh(disc, this._lamps[ph][k]);
-        d.position.set(0, 0.32 - i * 0.33 - 0.52, 0.145);
+        d.position.set(0, y, 0.142);
         h.add(d);
+        const hood = new THREE.Mesh(hoodGeo, hoodMat);
+        hood.position.set(0, y, 0.2);
+        h.add(hood);
       });
       h.position.set(x, y, z);
       h.rotation.y = Math.atan2(fx, fz);
@@ -953,12 +984,101 @@ export class Lobby {
     }
     // Street-name blades on our corner's pole: each parallel to the street it names.
     for (const [txt, ry, y] of [['SPEAR ST', 0, 3.2], ['HOWARD ST', Math.PI / 2, 3.5]]) {
-      const s = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.28), new THREE.MeshBasicMaterial({ map: textTexture(txt, '#ffffff', '#1f6b3a', 512, 110, 64, 6), side: THREE.DoubleSide }));
+      const s = blade(textTexture(txt, '#ffffff', '#1f6b3a', 512, 110, 64, 6), 1.3, 0.28);
       s.position.set(cx + (ry ? 0 : 0.7), y, cz + (ry ? 0.7 : 0));
       s.rotation.y = ry;
       g.add(s);
     }
     this._setLamps(0);
+  }
+
+  /**
+   * The small stuff from Street View: red-brick pavers along 201 Spear's frontage, big planters
+   * by the doors, parking meters on Spear, red curbs at the corners, pedestrian signals and push
+   * buttons on the crossings, a utility box, a fire-department connection.
+   */
+  _details() {
+    const g = this.group;
+    // Brick pavers in a band along the building on both streets (a darker soldier course at the edge).
+    const pav = paverTexture();
+    const band = (w, d, x, z) => {
+      const t = pav.clone();
+      t.repeat.set(w / 1.2, d / 1.2);
+      t.needsUpdate = true;
+      this._flat(w, d, new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1 }), x, z, 0.002);
+    };
+    band(EAST_X - CORNER_X + 0.4, 2.1, (CORNER_X + EAST_X) / 2, FRONT_Z + 1.05);
+    band(2.1, FRONT_Z - BACK_Z, CORNER_X - 1.05, (FRONT_Z + BACK_Z) / 2);
+    // Two big dark planters with clipped shrubs either side of the doors.
+    const pot = new THREE.MeshStandardMaterial({ color: '#2b2c2e', roughness: 0.55, metalness: 0.15 });
+    const shrub = new THREE.MeshStandardMaterial({ color: '#4c6b3a', roughness: 0.9, flatShading: true });
+    for (const x of [DOOR_MID - 2.6, DOOR_MID + 2.6, 15.0]) {
+      const z = FRONT_Z + 0.9;
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.36, 0.85, 24), pot);
+      p.position.set(x, 0.425, z);
+      p.castShadow = p.receiveShadow = true;
+      const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), shrub);
+      b.position.set(x, 1.15, z);
+      b.scale.set(1, 0.8, 1);
+      b.castShadow = true;
+      g.add(p, b);
+      this.colliders.push({ minX: x - 0.45, maxX: x + 0.45, minZ: z - 0.45, maxZ: z + 0.45, name: 'planter' });
+    }
+    // Parking meters along Spear's curb, one per space.
+    const meterPost = new THREE.MeshStandardMaterial({ color: '#5d6266', metalness: 0.5, roughness: 0.5 });
+    const meterHead = new THREE.MeshStandardMaterial({ color: '#2f3336', metalness: 0.4, roughness: 0.4 });
+    const screen = new THREE.MeshBasicMaterial({ color: '#9fd6a0' });
+    for (const [x, z, f] of [...[-7, 5, 18, 24, 36, 48].map((x) => [x, SPEAR.near - 0.35, 1]), ...[-1, 12, 26, 33, 46].map((x) => [x, SPEAR.far + 0.35, -1])]) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 1.05, 8), meterPost);
+      p.position.set(x, 0.525, z);
+      p.castShadow = true;
+      g.add(p);
+      this._box(0.2, 0.34, 0.16, meterHead, x, 1.05, z);
+      const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.07), screen);
+      sc.position.set(x, 1.3, z + f * 0.081);
+      sc.rotation.y = f > 0 ? 0 : Math.PI;
+      g.add(sc);
+      this.colliders.push({ minX: x - 0.1, maxX: x + 0.1, minZ: z - 0.1, maxZ: z + 0.1, name: 'meter' });
+    }
+    // Red curbs (no stopping) either side of each crossing.
+    const red = new THREE.MeshStandardMaterial({ color: '#b2382f', roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 });
+    for (const [x0, x1, z] of [[HOWARD.near, -9, SPEAR.near - 0.125], [HOWARD.near, -9, SPEAR.far + 0.125], [-50, HOWARD.far, SPEAR.near - 0.125], [-50, HOWARD.far, SPEAR.far + 0.125]]) this._flat(x1 - x0, 0.26, red, (x0 + x1) / 2, z, 0.006);
+    for (const [z0, z1, x] of [[4, SPEAR.near, HOWARD.near + 0.125], [SPEAR.far, 40, HOWARD.near + 0.125], [4, SPEAR.near, HOWARD.far - 0.125], [SPEAR.far, 40, HOWARD.far - 0.125]]) this._flat(0.26, z1 - z0, red, x, (z0 + z1) / 2, 0.006);
+    // Pedestrian signals on the corner poles, facing across each crossing; push buttons below.
+    this._peds = [];
+    const pedHousing = new THREE.MeshStandardMaterial({ color: '#2d312c', roughness: 0.6 });
+    const ped = (x, z, fx, fz, ph) => {
+      const h = new THREE.Group();
+      this._box(0.36, 0.36, 0.2, pedHousing, 0, -0.18, 0, { parent: h });
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), new THREE.MeshBasicMaterial({ map: (this._pedTex ??= pedTextures()).hand }));
+      face.position.set(0, 0, 0.101);
+      h.add(face);
+      h.position.set(x, 3.0, z);
+      h.rotation.y = Math.atan2(fx, fz);
+      g.add(h);
+      this._peds.push({ face, ph });
+      const btn = new THREE.Group();
+      this._box(0.1, 0.16, 0.06, new THREE.MeshStandardMaterial({ color: '#c9a227', roughness: 0.5 }), 0, -0.08, 0, { parent: btn });
+      btn.position.set(x + fx * 0.15, 1.1, z + fz * 0.15);
+      btn.rotation.y = Math.atan2(fx, fz);
+      g.add(btn);
+    };
+    // Walking across Howard goes with Spear's green, across Spear with Howard's.
+    const corners = [[HOWARD.near + 0.55, SPEAR.near - 0.55], [HOWARD.far - 0.55, SPEAR.near - 0.55], [HOWARD.far - 0.55, SPEAR.far + 0.55], [HOWARD.near + 0.55, SPEAR.far + 0.55]];
+    for (const [x, z] of corners) {
+      const acrossHoward = x > HOWARD.yellow ? -1 : 1; // which way the far side of Howard is
+      const acrossSpear = z < 20 ? 1 : -1;
+      ped(x + 0.18 * -acrossHoward, z, -acrossHoward, 0, 'S');
+      ped(x, z + 0.18 * -acrossSpear, 0, -acrossSpear, 'H');
+    }
+    // A green utility cabinet and a fire-department standpipe on the Howard side.
+    this._box(0.7, 1.3, 0.45, new THREE.MeshStandardMaterial({ color: '#4d5a4a', roughness: 0.6 }), CORNER_X - 2.6, 0, -16.4);
+    this.colliders.push({ minX: CORNER_X - 2.95, maxX: CORNER_X - 2.25, minZ: -16.65, maxZ: -16.15, name: 'cabinet' });
+    const brass = new THREE.MeshStandardMaterial({ color: '#b08a3e', metalness: 0.85, roughness: 0.3 });
+    const fdc = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.3, 12), brass);
+    fdc.rotation.z = Math.PI / 2;
+    fdc.position.set(CORNER_X - 0.6, 0.6, 1.4);
+    g.add(fdc);
   }
 
   /** Which phase the lights are in at time t: { S: 'g'|'y'|'r', H: … }. */
@@ -976,6 +1096,14 @@ export class Lobby {
     const on = { r: '#ff3b2f', y: '#ffb52e', g: '#3cff8a' };
     const off = { r: '#3a1412', y: '#3a2a10', g: '#123a22' };
     for (const ph of ['S', 'H']) for (const k of ['r', 'y', 'g']) this._lamps[ph][k].color.set(p[ph] === k ? on[k] : off[k]);
+    // Walk while that street's light is green; a flashing hand on its yellow.
+    if (this._peds && this._pedTex) {
+      for (const pd of this._peds) {
+        const c = p[pd.ph];
+        const map = c === 'g' ? this._pedTex.walk : c === 'y' && Math.floor(t * 2) % 2 ? this._pedTex.off : this._pedTex.hand;
+        if (pd.face.material.map !== map) pd.face.material.map = map;
+      }
+    }
   }
 
   _carModel(color, len) {
@@ -1279,6 +1407,19 @@ function extrude(ring, y0, y1, tw, th, walls, roofs, soffits) {
       for (const q of [i, j, k]) out.push(pts[q][0], y, pts[q][1], 0, up ? 1 : -1, 0, 0, 0);
     }
   }
+}
+
+/** A two-faced sign: the same face on both sides, each reading the right way round. */
+function blade(map, w, h) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ map });
+  for (const ry of [0, Math.PI]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    m.rotation.y = ry;
+    m.position.z = ry ? -0.006 : 0.006;
+    g.add(m);
+  }
+  return g;
 }
 
 function mulberry(a) {
@@ -1649,6 +1790,89 @@ function asphaltTexture() {
     x.stroke();
   }
   return tex(c);
+}
+
+/** A cast-iron tree grate: a square frame, concentric rings of radial slots, the trunk hole (alpha). */
+function grateTexture() {
+  const [c, x] = canvas(256);
+  x.fillStyle = '#000';
+  x.fillRect(0, 0, 256, 256);
+  x.fillStyle = '#fff'; // iron (the alpha map: slots and the trunk hole are black)
+  x.fillRect(0, 0, 256, 256);
+  x.fillStyle = '#000';
+  for (let r = 40; r < 120; r += 16) {
+    const n = Math.round((r * 2 * Math.PI) / 14);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      x.save();
+      x.translate(128 + Math.cos(a) * (r + 6), 128 + Math.sin(a) * (r + 6));
+      x.rotate(a);
+      x.fillRect(-5, -2, 10, 4);
+      x.restore();
+    }
+  }
+  x.beginPath();
+  x.arc(128, 128, 30, 0, Math.PI * 2);
+  x.fill();
+  // Seams between the halves.
+  x.fillRect(126, 0, 4, 98);
+  x.fillRect(126, 158, 4, 98);
+  const t = tex(c, false);
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+
+/** Red clay pavers in a running bond (one tile = 1.2 m). */
+function paverTexture() {
+  const [c, x] = canvas(256);
+  x.fillStyle = '#7d5a4a';
+  x.fillRect(0, 0, 256, 256);
+  const h = 256 / 12;
+  for (let r = 0; r < 12; r++)
+    for (let u = (r % 2) * -21; u < 256; u += 42) {
+      x.fillStyle = `hsl(${10 + Math.random() * 10}, ${28 + Math.random() * 12}%, ${38 + Math.random() * 10}%)`;
+      x.fillRect(u + 1, r * h + 1, 40, h - 2);
+    }
+  return tex(c);
+}
+
+/** Pedestrian signal faces: the orange hand, the white walking person, and dark. */
+function pedTextures() {
+  const face = (draw) => {
+    const [c, x] = canvas(128);
+    x.fillStyle = '#121212';
+    x.fillRect(0, 0, 128, 128);
+    draw?.(x);
+    return tex(c, false);
+  };
+  const hand = face((x) => {
+    x.fillStyle = '#ff8a1e';
+    x.fillRect(46, 58, 38, 40);
+    for (let i = 0; i < 4; i++) x.fillRect(46 + i * 10, 26 + Math.abs(i - 1.5) * 4, 7, 36);
+    x.fillRect(80, 64, 18, 8);
+  });
+  const walk = face((x) => {
+    x.fillStyle = '#f4f4ee';
+    x.beginPath();
+    x.arc(64, 26, 9, 0, Math.PI * 2);
+    x.fill();
+    x.lineWidth = 9;
+    x.lineCap = 'round';
+    x.strokeStyle = '#f4f4ee';
+    x.beginPath();
+    x.moveTo(64, 40);
+    x.lineTo(60, 72);
+    x.moveTo(60, 72);
+    x.lineTo(46, 104);
+    x.moveTo(60, 72);
+    x.lineTo(76, 104);
+    x.moveTo(62, 48);
+    x.lineTo(46, 66);
+    x.moveTo(62, 48);
+    x.lineTo(80, 62);
+    x.stroke();
+  });
+  return { hand, walk, off: face() };
 }
 
 function stripeTexture() {
