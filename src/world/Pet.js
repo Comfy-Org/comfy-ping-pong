@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 
 /**
- * Glary, the office pet: the duck plush from its table, on two stubby legs. It waddles around
+ * Glary, the office pet: the duck plush from its table, on two stubby legs (the plush is
+ * modelled sitting with its legs out in front; those are cut off and it stands on walking
+ * legs under its middle). It waddles around
  * the office on its own (wanders, naps, chases its tail, follows people), reacts to players
  * (turns to look, perks up, gets startled if you jog into it) and likes being patted (F).
  *
@@ -11,6 +13,16 @@ import * as THREE from 'three';
 const R = 0.2; // footprint radius
 const SCALE = 0.8; // of the plush as it sits on the table
 const LEG = 0.17; // leg length below the body (before SCALE)
+/**
+ * The plush's own (sitting) legs, in its mesh's units: each grows up and forward out of the
+ * bottom front of the body, |x| 0.17–0.62, below y −0.45 and in front of z ≈ 0.29–0.37.
+ */
+const SIT_LEG = { x0: 0.17, x1: 0.62, top: -0.45 };
+const inSitLeg = (x, y, z) => {
+  const ax = Math.abs(x);
+  const front = 0.37 - 0.08 * THREE.MathUtils.smoothstep(-y, 0.75, 0.95); // lower down, they join further back
+  return ax > SIT_LEG.x0 && ax < SIT_LEG.x1 && y < SIT_LEG.top && z > front;
+};
 const WALK = 0.55;
 const TROT = 1.35;
 const TURN = 5;
@@ -39,6 +51,7 @@ export class Pet {
     prop.rotation.set(0, 0, 0); // the plush faces +Z
     this.plush = prop;
     this.body.add(prop);
+    this._cutSittingLegs();
     this._buildLegs();
     this.root.scale.setScalar(SCALE);
     game.scene.add(this.root);
@@ -68,12 +81,188 @@ export class Pet {
 
   // ---------------------------------------------------------------- model
 
+  /**
+   * Cut the plush's sitting legs (pointing forward) out of its mesh and close each opening with
+   * a fan of triangles.
+   */
+  _cutSittingLegs() {
+    let mesh = null;
+    this.plush.traverse((o) => {
+      if (!mesh && o.isMesh && o.geometry.index) mesh = o;
+    });
+    if (!mesh) return;
+    const src = mesh.geometry;
+    const pos = src.attributes.position;
+    const old = src.index.array;
+    // Vertices are split along UV seams: weld by position for the topology.
+    const key = new Map();
+    const weld = new Int32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) {
+      const k = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
+      if (!key.has(k)) key.set(k, i);
+      weld[i] = key.get(k);
+    }
+    const keep = [];
+    let cut = 0;
+    for (let t = 0; t < old.length; t += 3) {
+      let cx = 0, cy = 0, cz = 0;
+      for (let k = 0; k < 3; k++) (cx += pos.getX(old[t + k])), (cy += pos.getY(old[t + k])), (cz += pos.getZ(old[t + k]));
+      if (inSitLeg(cx / 3, cy / 3, cz / 3)) cut++;
+      else keep.push(old[t], old[t + 1], old[t + 2]);
+    }
+    if (!cut) return;
+    const near = (i) => Math.abs(pos.getX(i)) > SIT_LEG.x0 - 0.06 && Math.abs(pos.getX(i)) < SIT_LEG.x1 + 0.06 && pos.getY(i) < SIT_LEG.top + 0.06;
+    // Slivers of leg the cut left hanging (no longer joined to the body) go too.
+    const root = new Int32Array(pos.count).map((_, i) => i);
+    const find = (x) => {
+      while (root[x] !== x) x = root[x] = root[root[x]];
+      return x;
+    };
+    for (let t = 0; t < keep.length; t += 3) {
+      const a = find(weld[keep[t]]);
+      root[find(weld[keep[t + 1]])] = a;
+      root[find(weld[keep[t + 2]])] = a;
+    }
+    const loose = new Map(); // piece → all its vertices near the legs?
+    for (const i of keep) {
+      const r = find(weld[i]);
+      loose.set(r, (loose.get(r) ?? true) && near(i));
+    }
+    for (let t = keep.length - 3; t >= 0; t -= 3) if (loose.get(find(weld[keep[t]]))) keep.splice(t, 3);
+    // Open edges near the cut: used by one remaining triangle only (welded).
+    const count = new Map();
+    const ek = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
+    for (let t = 0; t < keep.length; t += 3) {
+      for (let k = 0; k < 3; k++) {
+        const e = ek(weld[keep[t + k]], weld[keep[t + (k + 1) % 3]]);
+        count.set(e, (count.get(e) ?? 0) + 1);
+      }
+    }
+    const open = []; // [a, b] in the remaining triangle's winding
+    for (let t = 0; t < keep.length; t += 3) {
+      for (let k = 0; k < 3; k++) {
+        const a = keep[t + k], b = keep[t + (k + 1) % 3];
+        if (count.get(ek(weld[a], weld[b])) === 1 && near(a) && near(b)) open.push([a, b]);
+      }
+    }
+    // Walk the open edges into loops (one per opening).
+    const next = new Map(); // welded start → [a, b]
+    for (const e of open) next.set(weld[e[0]], e);
+    const loops = [];
+    const seen = new Set();
+    for (const w0 of next.keys()) {
+      const loop = [];
+      for (let w = w0; next.has(w) && !seen.has(w); w = weld[next.get(w)[1]]) {
+        seen.add(w);
+        loop.push(next.get(w)[0]);
+      }
+      if (loop.length >= 3) loops.push(loop);
+    }
+    // Patch each opening with rings that close in on its centre and bulge out like the belly
+    // around it, normals easing from the rim's to the bulge's, so it shades as one surface.
+    const RINGS = 4;
+    const nrmAt = src.attributes.normal;
+    const add = []; // { p, n, from } for the new vertices
+    const patch = [];
+    const v = (i, at) => new THREE.Vector3().fromBufferAttribute(at, i);
+    for (const loop of loops) {
+      const L = loop.length;
+      const c = new THREE.Vector3();
+      const up = new THREE.Vector3();
+      for (const i of loop) c.add(v(i, pos)), nrmAt && up.add(v(i, nrmAt));
+      c.divideScalar(L);
+      if (!nrmAt || up.lengthSq() < 1e-8) up.set(0, -0.5, 1);
+      up.normalize();
+      let r = 0;
+      for (const i of loop) r += v(i, pos).distanceTo(c);
+      const bulge = (0.12 * r) / L;
+      const base = pos.count + add.length;
+      for (let k = 0; k < RINGS; k++) {
+        const t = k / RINGS;
+        const lift = bulge * (1 - (1 - t) * (1 - t));
+        for (const i of loop) {
+          const p = v(i, pos).lerp(c, t).addScaledVector(up, lift);
+          const nn = (nrmAt ? v(i, nrmAt) : up.clone()).lerp(up, t).normalize();
+          add.push({ p, n: nn, from: i });
+        }
+      }
+      add.push({ p: c.clone().addScaledVector(up, bulge), n: up.clone(), from: loop[0] });
+      const at = (k, i) => base + k * L + (i % L);
+      const mid = base + RINGS * L;
+      for (let k = 0; k < RINGS; k++) {
+        for (let i = 0; i < L; i++) {
+          // Wound against the rim's edges (a → b), so the patch faces out.
+          if (k === RINGS - 1) patch.push(at(k, i + 1), at(k, i), mid);
+          else patch.push(at(k, i + 1), at(k, i), at(k + 1, i), at(k, i + 1), at(k + 1, i), at(k + 1, i + 1));
+        }
+      }
+    }
+    const n = pos.count;
+    const geo = new THREE.BufferGeometry();
+    for (const name of Object.keys(src.attributes)) {
+      const at = src.attributes[name];
+      const arr = new Float32Array((n + add.length) * at.itemSize); // getX & co. return de-normalized values
+      const get = ['getX', 'getY', 'getZ', 'getW'];
+      // Copy per component: glTF attributes may be interleaved (at.array is the shared buffer).
+      for (let i = 0; i < n; i++) for (let k = 0; k < at.itemSize; k++) arr[i * at.itemSize + k] = at[get[k]](i);
+      add.forEach((a, j) => {
+        const o = (n + j) * at.itemSize;
+        if (name === 'position') a.p.toArray(arr, o);
+        else if (name === 'normal') a.n.toArray(arr, o);
+        else for (let k = 0; k < at.itemSize; k++) arr[o + k] = at[get[k]](a.from);
+      });
+      geo.setAttribute(name, new THREE.BufferAttribute(arr, at.itemSize));
+    }
+    geo.setIndex([...keep, ...patch]);
+    // The patches' UVs would smear the texture across them: they get the fur's average colour.
+    geo.addGroup(0, keep.length, 0);
+    geo.addGroup(keep.length, patch.length, 1);
+    mesh.geometry = geo; // the original stays with the loader's cache
+    const mat = mesh.material;
+    const rimUVs = src.attributes.uv ? loops.flat().map((i) => new THREE.Vector2().fromBufferAttribute(src.attributes.uv, i)) : [];
+    const fur = new THREE.MeshStandardMaterial({
+      color: this._averageColour(mat.map, rimUVs) ?? FUR,
+      roughness: mat.roughness ?? 0.95,
+      metalness: mat.metalness ?? 0,
+    });
+    mesh.material = [mat, fur];
+  }
+
+  /** The texture's average colour at these UVs (sRGB), or null if it can't be read. */
+  _averageColour(map, uvs) {
+    const img = map?.image;
+    if (!img?.width || !uvs.length) return null;
+    const W = 128;
+    const H = Math.max(1, Math.round((W * img.height) / img.width));
+    const cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    const cx = cv.getContext('2d', { willReadFrequently: true });
+    try {
+      cx.drawImage(img, 0, 0, W, H);
+      const px = cx.getImageData(0, 0, W, H).data;
+      let r = 0, g = 0, b = 0;
+      for (const uv of uvs) {
+        const u = ((uv.x % 1) + 1) % 1;
+        const w = ((uv.y % 1) + 1) % 1;
+        const y = map.flipY ? 1 - w : w;
+        const k = (Math.min(H - 1, Math.floor(y * H)) * W + Math.min(W - 1, Math.floor(u * W))) * 4;
+        r += px[k], g += px[k + 1], b += px[k + 2];
+      }
+      const m = uvs.length * 255;
+      return new THREE.Color().setRGB(r / m, g / m, b / m, THREE.SRGBColorSpace);
+    } catch {
+      return null;
+    }
+  }
+
   _buildLegs() {
     const fur = new THREE.MeshStandardMaterial({ color: FUR, roughness: 0.95 });
     const feet = new THREE.MeshStandardMaterial({ color: FEET, roughness: 0.6 });
+    // Under the middle of the body, like a duck's: not out front where the sitting legs were.
     this.legs = [-1, 1].map((sx) => {
       const hip = new THREE.Group();
-      hip.position.set(sx * 0.1, LEG + 0.04, 0.02);
+      hip.position.set(sx * 0.09, LEG + 0.04, -0.01);
       const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, LEG - 0.03, 4, 10), fur);
       leg.position.y = -LEG / 2 - 0.02;
       leg.castShadow = true;
