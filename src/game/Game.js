@@ -54,8 +54,11 @@ export class Game {
       p.game = this; // the face looks at the ball, the camera and the other player
       p.onStep = (pos, speed) => {
         const cam = this.camera.position;
-        const inRoom = (x, z) => zoneAt(x, z)?.id === 'game';
-        this.sfx.step(pos, speed, surfaceAt(pos.x, pos.z), inRoom(pos.x, pos.z) !== inRoom(cam.x, cam.z));
+        const ex = this.explore;
+        // Up on the roof (another world in the same coordinates) there are no walls to muffle.
+        const inRoom = (x, z) => ex?.world === 'office' && zoneAt(x, z)?.id === 'game';
+        const surface = ex?.surfaceAt?.(pos.x, pos.z) ?? surfaceAt(pos.x, pos.z);
+        this.sfx.step(pos, speed, surface, inRoom(pos.x, pos.z) !== inRoom(cam.x, cam.z));
       };
     }
     this.players.forEach((p) => p.addTo(this.scene));
