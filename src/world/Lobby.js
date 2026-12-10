@@ -3,6 +3,7 @@ import { WALL_X, ELEVATOR_CAM_RECTS } from './Elevator.js';
 import { Gulls } from './Gulls.js';
 import { Seats } from './Seats.js';
 import { withInteriors } from './interiorWindows.js';
+import { loadCars, makeCar } from './Cars.js';
 
 /**
  * The ground floor of 201 Spear: the lobby, and out through its glass doors, the corner of Spear
@@ -131,7 +132,7 @@ export class Lobby {
 
   /** Builds it the first time; resolves when it's ready. */
   ready() {
-    return (this._built ??= Promise.all([loadJson('/assets/view/street.json').catch((e) => (console.warn('lobby', e), null)), loadJson('/assets/view/bayview.json').catch(() => null)])
+    return (this._built ??= Promise.all([loadJson('/assets/view/street.json').catch((e) => (console.warn('lobby', e), null)), loadJson('/assets/view/bayview.json').catch(() => null), loadCars()])
       .then(([street, bay]) => this._build(street, bay))
       .catch((e) => {
         console.error('lobby', e);
@@ -1106,48 +1107,28 @@ export class Lobby {
     }
   }
 
-  _carModel(color, len) {
-    const car = new THREE.Group();
-    const m = (this._carMats ??= {
-      glass: new THREE.MeshStandardMaterial({ color: '#1c252c', roughness: 0.1, metalness: 0.6 }),
-      tyre: new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.9 }),
-      tail: new THREE.MeshBasicMaterial({ color: '#c3121c' }),
-      head: new THREE.MeshBasicMaterial({ color: '#fff7e0' }),
-      wheel: new THREE.CylinderGeometry(0.33, 0.33, 0.22, 16).rotateZ(Math.PI / 2),
-    });
-    const body = new THREE.MeshStandardMaterial({ color, metalness: 0.55, roughness: 0.32 });
-    this._box(1.8, 0.7, len, body, 0, 0.3, 0, { parent: car });
-    this._box(1.62, 0.55, len * 0.5, m.glass, 0, 1.0, -len * 0.04, { parent: car });
-    this._box(1.64, 0.06, len * 0.46, body, 0, 1.55, -len * 0.04, { parent: car });
-    for (const sx of [-0.8, 0.8])
-      for (const sz of [-1, 1]) {
-        const w = new THREE.Mesh(m.wheel, m.tyre);
-        w.position.set(sx, 0.33, sz * len * 0.33);
-        w.castShadow = true;
-        w.userData.wheel = true;
-        car.add(w);
-      }
-    for (const sx of [-0.6, 0.6]) {
-      this._box(0.32, 0.12, 0.02, m.head, sx, 0.72, len / 2 + 0.01, { parent: car, cast: false });
-      this._box(0.32, 0.12, 0.02, m.tail, sx, 0.72, -len / 2 - 0.01, { parent: car, cast: false });
-    }
-    this.group.add(car);
-    return car;
+  /** One of Cars.js's models, added to the street; its wheels listed for spinning. */
+  _carModel(i, opts) {
+    const c = makeCar(i, opts);
+    c.wheels = [];
+    c.obj.traverse((o) => o.userData.wheel && c.wheels.push(o));
+    this.group.add(c.obj);
+    return c;
   }
 
   _cars() {
-    const colors = ['#c8ccd0', '#1e2a3a', '#8c1d20', '#f2f2ee', '#2d2f33', '#3d6b8f', '#d9b13b', '#5b5f63'];
     this._carList = [];
     // Moving: two on each of Spear's lanes, Howard's three lanes between them.
     const plan = [[0, -90], [0, 30], [1, -20], [1, 110], [2, 60], [2, -70], [3, -40], [4, 80]];
     plan.forEach(([li, s], i) => {
       const lane = LANES[li];
-      const len = 4.2 + (i % 3) * 0.3;
-      const car = this._carModel(colors[i % colors.length], len);
+      // A Muni bus on Howard's outbound lane; everyday cars elsewhere.
+      const m = this._carModel(i, li === 4 ? { kind: 'bus' } : { parked: true });
+      const { obj: car, len, wheels } = m;
       car.rotation.y = lane.axis === 'x' ? (lane.dir * Math.PI) / 2 : lane.dir > 0 ? 0 : Math.PI;
       if (lane.axis === 'x') car.position.set(s, 0, lane.c);
       else car.position.set(lane.c, 0, s);
-      this._carList.push({ car, lane, len, speed: 8, max: 8 + (i % 3) * 1.5, honked: 0 });
+      this._carList.push({ car, wheels, lane, len, speed: 8, max: m.kind === 'bus' ? 7 : 8 + (i % 3) * 1.5, honked: 0 });
     });
     // Parked, along both curbs (as in Street View), clear of the entrance and the corners.
     const parked = [
@@ -1156,11 +1137,11 @@ export class Lobby {
       ...[-26, -8, 2].map((z) => [HOWARD.near - 1.0, z, Math.PI]),
     ];
     parked.forEach(([x, z, ry], i) => {
-      const car = this._carModel(colors[(i * 3 + 1) % colors.length], 4.4);
+      const { obj: car, len, width, height } = this._carModel(i * 3 + 20, { parked: true });
       car.position.set(x, 0, z);
       car.rotation.y = ry;
-      const [hx, hz] = ry === Math.PI / 2 ? [2.25, 0.95] : [0.95, 2.25];
-      this.colliders.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, top: 1.5, name: 'car' });
+      const [hx, hz] = ry === Math.PI / 2 ? [len / 2, width / 2] : [width / 2, len / 2];
+      this.colliders.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, top: height, name: 'car' });
     });
   }
 
@@ -1311,7 +1292,7 @@ export class Lobby {
       if (ns < lo) ns += hi - lo;
       if (axis === 'x') p.x = ns;
       else p.z = ns;
-      for (const w of c.car.children) if (w.userData.wheel) w.rotation.x += (c.speed * dt) / 0.33;
+      for (const w of c.wheels) w.rotation.x += (c.speed * dt) / (w.userData.radius ?? 0.33);
       // A whoosh as one goes by close to you.
       if (pos) {
         const close = Math.hypot(p.x - pos.x, p.z - pos.z) < 4.5 && c.speed > 4;
