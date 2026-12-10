@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import { CSS3DObject, CSS3DRenderer } from 'three/addons/renderers/CSS3DRenderer.js';
 
 /**
  * The elevator in the game room's east wall. F in front of it calls the car: the doors open, you
@@ -30,6 +31,9 @@ const FLOORS = { roof: 'R', office: '17', lobby: '1' };
 const LEVEL = { roof: 19, office: 17, lobby: 1 };
 const NAMES = { roof: 'Roof', office: 'Office', lobby: 'Lobby' };
 const ORDER = ['roof', 'office', 'lobby'];
+/** The car's TV: the official "Never Gonna Give You Up" video, from its first chorus. */
+const RICK = 'dQw4w9WgXcQ';
+const CHORUS = 43;
 /** Which button is lit when you step in, by where you are. */
 const DEFAULT_TO = { office: 'roof', roof: 'office', lobby: 'office' };
 
@@ -182,6 +186,7 @@ export class Elevator {
     news.position.set(CAR.minX + 0.036, 1.55, tvZ);
     news.rotation.y = Math.PI / 2;
     g.add(news);
+    this.news = news;
     box(0.01, 0.3, 0.44, seam, CAR.minX + 0.029, 1.4, tvZ);
     // The ring is a big, soft source round the edges, not a bulb over your head: one area light the
     // size of the ceiling, facing down, gives that even light with no hotspot and no hard shading
@@ -356,6 +361,7 @@ export class Elevator {
     this._pulse = this._buttonFor(this._choices[this._choice]);
     this._prompt = this._choosePrompt();
     g.hud.setPrompt(this._prompt);
+    this._startVideo();
     await new Promise((res) => (this._onF = res));
     this._onF = null;
     const to = this._choices[this._choice];
@@ -366,13 +372,14 @@ export class Elevator {
     this._pulse = null;
     this._glow(this.buttons[target], true);
     g.sfx._blip(1400, 0.06, { type: 'square', gain: 0.04 });
+    const rolling = this._playVideo();
     await this._wait(0.6);
     g.sfx.doorSlide();
     this._doorWant = 0;
     await this._wait(1.15);
 
     // The ride.
-    const stopMusic = g.sfx.elevatorMusic();
+    const stopMusic = rolling ? () => this._stopVideo() : g.sfx.elevatorMusic();
     g.sfx._blip(48, 1.4, { type: 'sine', gain: 0.12, slide: 1.3 }); // the motor taking the weight
     this._shake = 1;
     const dir = up ? 1 : -1;
@@ -438,6 +445,7 @@ export class Elevator {
     const e = this.doorT * this.doorT * (3 - 2 * this.doorT);
     const leafW = (DOOR.z1 - DOOR.z0) / 2;
     for (const l of this.leaves) l.position.z = MID_Z + (l.userData.side * leafW) / 2 + l.userData.side * leafW * 0.98 * e;
+    if (this._video) this._renderVideo();
     // The car's light is on whenever you can see in: doors opening, or you're inside.
     this.light.intensity = this._busy || this.doorT > 0.001 ? this._lightOn : 0;
     if (this._pulse) this._pulse.material.color.setHSL(0.1, 0.9, 0.35 + 0.25 * (0.5 + 0.5 * Math.sin(performance.now() / 160)));
@@ -531,9 +539,72 @@ export class Elevator {
 
   /** Called back to the match from another floor: home to the office, doors shut. */
   goHome() {
+    this._stopVideo();
     if (this.world !== 'office') this.worlds[this.world]?.leave();
     this.world = 'office';
     this.indicator.set(FLOORS.office, 0);
+  }
+
+  /**
+   * The car's screen plays the official music video while you ride (from YouTube, so nothing of it
+   * is in this repo). WebGL can't draw a YouTube player, so the player is an iframe laid over the
+   * screen in 3D by a CSS3DRenderer, on its own layer between the canvas and the HUD. It starts
+   * muted at the chorus while you pick a floor; pressing the button turns the sound on.
+   */
+  _startVideo() {
+    if (this._video || !navigator.onLine) return;
+    const canvas = this.game.renderer.domElement;
+    if (!this._css) {
+      this._css = new CSS3DRenderer();
+      Object.assign(this._css.domElement.style, { position: 'absolute', top: '0', left: '0', pointerEvents: 'none' });
+      this._cssScene = new THREE.Scene();
+    }
+    canvas.after(this._css.domElement);
+    const PX = 640, PY = 416; // the screen's 0.4 × 0.26 m, at 1600 px a metre
+    const frame = document.createElement('iframe');
+    frame.src = `https://www.youtube-nocookie.com/embed/${RICK}?enablejsapi=1&autoplay=1&mute=1&start=${CHORUS}&controls=0&playsinline=1&rel=0&disablekb=1&iv_load_policy=3`;
+    frame.allow = 'autoplay; encrypted-media';
+    frame.title = 'Elevator TV';
+    Object.assign(frame.style, { width: PX + 'px', height: PY + 'px', border: '0', background: '#000', backfaceVisibility: 'hidden' });
+    const obj = new CSS3DObject(frame);
+    this.news.getWorldPosition(obj.position);
+    obj.position.x += 0.002;
+    this.news.getWorldQuaternion(obj.quaternion);
+    obj.scale.setScalar(0.4 / PX);
+    this._cssScene.add(obj);
+    this._video = { frame, obj };
+    this._renderVideo();
+  }
+
+  /** The button's pressed: from the chorus, with the sound on (unless the game's muted). Returns whether it's rolling. */
+  _playVideo() {
+    if (!this._video) return false;
+    const say = (func, args = []) => this._video?.frame.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
+    say('seekTo', [CHORUS, true]);
+    // The player may still be loading; these are safe to repeat until it's listening.
+    for (const ms of [0, 250, 700, 1500, 2500]) {
+      setTimeout(() => {
+        if (!this.game.sfx.muted) say('unMute');
+        say('setVolume', [70]);
+        say('playVideo');
+      }, ms);
+    }
+    return true;
+  }
+
+  _stopVideo() {
+    if (!this._video) return;
+    this._cssScene.remove(this._video.obj);
+    this._video.frame.remove();
+    this._video = null;
+    this._css?.domElement.remove();
+  }
+
+  _renderVideo() {
+    const c = this.game.renderer.domElement;
+    const w = c.clientWidth, h = c.clientHeight;
+    if (this._css.domElement.style.width !== w + 'px' || this._css.domElement.style.height !== h + 'px') this._css.setSize(w, h);
+    this._css.render(this._cssScene, this.game.camera);
   }
 
   _glow(button, on) {
