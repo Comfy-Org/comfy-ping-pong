@@ -82,11 +82,13 @@ export class Elevator {
   _build() {
     const g = this.group;
     const steel = new THREE.MeshStandardMaterial({ color: '#b8bdc2', metalness: 0.75, roughness: 0.32 });
-    const darkSteel = new THREE.MeshStandardMaterial({ color: '#5d6166', metalness: 0.7, roughness: 0.4 });
     const doorMat = new THREE.MeshStandardMaterial({ color: '#c9ccd0', metalness: 0.85, roughness: 0.22, map: brushedTexture() });
-    const wood = new THREE.MeshStandardMaterial({ color: '#6b4429', roughness: 0.5 });
-    const carWall = new THREE.MeshStandardMaterial({ color: '#d9d4ca', metalness: 0.35, roughness: 0.38, map: brushedTexture() });
-    const floorMat = new THREE.MeshStandardMaterial({ color: '#2b2a2c', roughness: 0.35, metalness: 0.1, map: terrazzoTexture() });
+    // As in the real cars: brushed stainless all round, round rails on standoffs, a grey ceiling
+    // ringed with LED strips, the same pale limestone as the lobby underfoot.
+    const carWall = new THREE.MeshStandardMaterial({ color: '#cfd1d4', metalness: 0.5, roughness: 0.3, map: brushedTexture() });
+    const rail = new THREE.MeshStandardMaterial({ color: '#dfe2e5', metalness: 0.9, roughness: 0.2 });
+    const seam = new THREE.MeshStandardMaterial({ color: '#2a2b2d', roughness: 0.6 });
+    const floorMat = new THREE.MeshStandardMaterial({ roughness: 0.4, map: stoneTexture() });
     const box = (w, h, d, mat, x, y, z, parent = g) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
       m.position.set(x, y + h / 2, z);
@@ -100,20 +102,53 @@ export class Elevator {
     const D = CAR.maxZ - CAR.minZ;
     // The car: floor, ceiling, three walls and the front returns either side of the doors.
     box(W, 0.02, D, floorMat, cx, -0.012, cz); // just proud of the floor outside, so they never fight
-    box(W, 0.04, D, darkSteel, cx, CAR.h, cz);
+    box(W, 0.04, D, new THREE.MeshStandardMaterial({ color: '#4a4b4e', roughness: 0.7 }), cx, CAR.h, cz);
     box(0.04, CAR.h, D, carWall, CAR.maxX + 0.02, 0, cz);
     box(W, CAR.h, 0.04, carWall, cx, 0, CAR.minZ - 0.02);
     box(W, CAR.h, 0.04, carWall, cx, 0, CAR.maxZ + 0.02);
-    // Handrails on the three walls.
-    box(0.05, 0.05, D - 0.3, wood, CAR.maxX - 0.06, 0.92, cz);
-    box(W - 0.3, 0.05, 0.05, wood, cx, 0.92, CAR.minZ + 0.06);
-    box(W - 0.3, 0.05, 0.05, wood, cx, 0.92, CAR.maxZ - 0.06);
-    // A warm light panel in the ceiling, and the light itself.
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.5, D - 0.5), new THREE.MeshBasicMaterial({ color: '#fff1d6' }));
-    panel.rotation.x = Math.PI / 2;
-    panel.position.set(cx, CAR.h - 0.005, cz);
-    g.add(panel);
-    this.light = new THREE.PointLight('#ffe2b8', 2.2, 4.5, 1.6);
+    // The front returns either side of the doors and the header over them, inside.
+    const rx = CAR.minX + 0.012;
+    box(0.024, CAR.h, DOOR.z0 - CAR.minZ, carWall, rx, 0, (CAR.minZ + DOOR.z0) / 2);
+    box(0.024, CAR.h, CAR.maxZ - DOOR.z1, carWall, rx, 0, (DOOR.z1 + CAR.maxZ) / 2);
+    box(0.024, CAR.h - DOOR.h, DOOR.z1 - DOOR.z0, carWall, rx, DOOR.h, MID_Z);
+    // Panel seams: the walls are tall sheets with a joint low down and two up the back.
+    for (const y of [0.1, 2.0]) {
+      box(0.006, 0.008, D, seam, CAR.maxX - 0.001, y, cz);
+      for (const z of [CAR.minZ + 0.001, CAR.maxZ - 0.001]) box(W, 0.008, 0.006, seam, cx, y, z);
+    }
+    for (const dz of [-0.36, 0.36]) box(0.006, CAR.h, 0.008, seam, CAR.maxX - 0.001, 0, cz + dz);
+    for (const z of [CAR.minZ + 0.001, CAR.maxZ - 0.001]) box(0.008, CAR.h, 0.006, seam, cx + 0.2, 0, z);
+    // Round stainless rails on standoffs, along the three walls.
+    const tube = (len, x, z, alongZ) => {
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, len, 14), rail);
+      t.rotation[alongZ ? 'x' : 'z'] = Math.PI / 2;
+      t.position.set(x, 0.92, z);
+      g.add(t);
+      for (const s of [-1, 1]) {
+        const o = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.07, 8), rail);
+        o.rotation[alongZ ? 'z' : 'x'] = Math.PI / 2;
+        const k = s * (len / 2 - 0.12);
+        o.position.set(alongZ ? x + 0.035 : x + k, 0.92, alongZ ? z + k : z + (z < cz ? -0.035 : 0.035));
+        g.add(o);
+      }
+    };
+    tube(D - 0.4, CAR.maxX - 0.075, cz, true);
+    tube(W - 0.5, cx + 0.1, CAR.minZ + 0.075, false);
+    tube(W - 0.5, cx + 0.1, CAR.maxZ - 0.075, false);
+    // Black grab strips on the returns, either side of the doorway.
+    for (const z of [DOOR.z0 - 0.06, DOOR.z1 + 0.06]) box(0.03, 1.1, 0.035, seam, CAR.minX + 0.03, 0.75, z);
+    // LED strips round the ceiling's edge, and a cooler light.
+    const led = new THREE.MeshBasicMaterial({ color: '#f4f7ff' });
+    box(0.035, 0.012, D - 0.1, led, CAR.maxX - 0.06, CAR.h - 0.02, cz);
+    box(0.035, 0.012, D - 0.1, led, CAR.minX + 0.08, CAR.h - 0.02, cz);
+    for (const z of [CAR.minZ + 0.06, CAR.maxZ - 0.06]) box(W - 0.1, 0.012, 0.035, led, cx, CAR.h - 0.02, z);
+    // A screen on the side wall: the building's news and the weather.
+    const news = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.32), new THREE.MeshBasicMaterial({ map: newsTexture() }));
+    news.position.set(CAR.minX + 0.55, 1.62, CAR.maxZ - 0.012);
+    news.rotation.y = Math.PI;
+    g.add(news);
+    box(0.54, 0.36, 0.01, seam, CAR.minX + 0.55, 1.44, CAR.maxZ - 0.002);
+    this.light = new THREE.PointLight('#f2f4ff', 2.4, 4.5, 1.6);
     this.light.position.set(cx, CAR.h - 0.3, cz);
     g.add(this.light);
 
@@ -133,7 +168,7 @@ export class Elevator {
 
     // Floor indicators, outside above the doors and inside over them.
     this.indicator = makeIndicator();
-    for (const [x, ry] of [[WALL_X - 0.02, -Math.PI / 2], [CAR.minX + 0.01, Math.PI / 2]]) {
+    for (const [x, ry] of [[WALL_X - 0.02, -Math.PI / 2], [CAR.minX + 0.026, Math.PI / 2]]) {
       const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.2), this.indicator.material);
       plate.position.set(x, DOOR.h + 0.28, MID_Z);
       plate.rotation.y = ry;
@@ -146,17 +181,18 @@ export class Elevator {
     this.callButton.rotation.z = Math.PI / 2;
     this.callButton.position.set(WALL_X - 0.025, 1.1, DOOR.z0 - 0.3);
     g.add(this.callButton);
-    // The panel inside, on the front wall beside the doors.
-    box(0.02, 0.6, 0.22, plateMat, CAR.minX + 0.01, 0.85, DOOR.z1 + 0.3);
+    // The panel inside: a tall stainless column on the front return, a black screen at the top.
+    box(0.02, 1.75, 0.22, plateMat, CAR.minX + 0.03, 0.4, DOOR.z1 + 0.3);
+    box(0.004, 0.16, 0.14, seam, CAR.minX + 0.041, 1.85, DOOR.z1 + 0.3);
     this.buttons = {};
     const labels = [['R', 1.32], ['18', 1.22], ['17', 1.12], ['1', 1.0]];
     for (const [label, y] of labels) {
       const b = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 20), new THREE.MeshBasicMaterial({ color: '#4a4136' }));
       b.rotation.z = Math.PI / 2;
-      b.position.set(CAR.minX + 0.025, y, DOOR.z1 + 0.33);
+      b.position.set(CAR.minX + 0.045, y, DOOR.z1 + 0.33);
       g.add(b);
       const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.05), new THREE.MeshBasicMaterial({ map: labelTexture(label), transparent: true }));
-      tag.position.set(CAR.minX + 0.022, y, DOOR.z1 + 0.25);
+      tag.position.set(CAR.minX + 0.042, y, DOOR.z1 + 0.25);
       tag.rotation.y = Math.PI / 2;
       g.add(tag);
       this.buttons[label] = b;
@@ -203,6 +239,29 @@ export class Elevator {
     add(WALL_T, H - DOOR.h, DOOR.z1 - DOOR.z0, wallMat, x, DOOR.h, MID_Z);
     add(0.02, 0.09, DOOR.z0 + 6.5, baseMat, WALL_X - 0.01, 0, (-6.5 + DOOR.z0) / 2);
     add(0.02, 0.09, 6.5 - DOOR.z1, baseMat, WALL_X - 0.01, 0, (DOOR.z1 + 6.5) / 2);
+    // As on the real 17th floor: a deep stainless portal round the doors, the black 17 / E plaque.
+    const steel = new THREE.MeshStandardMaterial({ color: '#b9bcbf', metalness: 0.85, roughness: 0.28 });
+    for (const z of [DOOR.z0 - 0.08, DOOR.z1 + 0.08]) add(0.08, DOOR.h + 0.16, 0.16, steel, WALL_X - 0.04, 0, z);
+    add(0.08, 0.16, DOOR.z1 - DOOR.z0 + 0.32, steel, WALL_X - 0.04, DOOR.h, MID_Z);
+    const cv = document.createElement('canvas');
+    cv.width = 64;
+    cv.height = 112;
+    const c = cv.getContext('2d');
+    c.fillStyle = '#121214';
+    c.fillRect(0, 0, 64, 112);
+    c.fillStyle = '#f1f1ee';
+    c.font = '30px ui-sans-serif, Helvetica, sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText('17', 32, 30);
+    c.fillRect(14, 56, 36, 2);
+    c.fillText('E', 32, 82);
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.2), new THREE.MeshBasicMaterial({ map: t }));
+    plaque.position.set(WALL_X - 0.081, 1.55, DOOR.z1 + 0.08);
+    plaque.rotation.y = -Math.PI / 2;
+    parent.add(plaque);
     scene.add(parent);
   }
 
@@ -438,7 +497,7 @@ function wrap(a) {
 
 // ------------------------------------------------------------------ textures
 
-/** Amber LED floor indicator: set(label, dir) with dir 1 up, -1 down, 0 still. */
+/** The floor display, white on black as in the real cars: set(label, dir) with dir 1 up, -1 down, 0 still. */
 function makeIndicator() {
   const cv = document.createElement('canvas');
   cv.width = 256;
@@ -450,11 +509,11 @@ function makeIndicator() {
   return {
     material,
     set(label, dir) {
-      x.fillStyle = '#120c08';
+      x.fillStyle = '#0b0c0e';
       x.fillRect(0, 0, 256, 112);
-      x.fillStyle = '#ffae3d';
-      x.shadowColor = '#ff8a00';
-      x.shadowBlur = 14;
+      x.fillStyle = '#eef2f6';
+      x.shadowColor = '#9fb6d0';
+      x.shadowBlur = 6;
       x.font = 'bold 76px ui-monospace, Menlo, monospace';
       x.textAlign = 'center';
       x.textBaseline = 'middle';
@@ -506,22 +565,54 @@ function brushedTexture() {
   return t;
 }
 
-function terrazzoTexture() {
+/** Pale limestone, two big tiles across the car, with fine fossil flecks. */
+function stoneTexture() {
   const cv = document.createElement('canvas');
   cv.width = cv.height = 256;
   const x = cv.getContext('2d');
-  x.fillStyle = '#3a383b';
+  x.fillStyle = '#ddd5c6';
   x.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 900; i++) {
-    const v = 90 + Math.random() * 140;
-    x.fillStyle = `rgb(${v},${v * 0.97},${v * 0.92})`;
-    x.beginPath();
-    x.arc(Math.random() * 256, Math.random() * 256, 0.6 + Math.random() * 2.2, 0, Math.PI * 2);
-    x.fill();
+  for (let i = 0; i < 1400; i++) {
+    const v = 180 + Math.random() * 60;
+    x.fillStyle = `rgba(${v},${v * 0.96},${v * 0.9},0.5)`;
+    x.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2, 1);
   }
+  x.fillStyle = 'rgba(150,140,125,0.7)';
+  x.fillRect(0, 127, 256, 2);
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(2, 2);
+  return t;
+}
+
+/** The car's screen: the building's news, the weather, the time. Generic, made up here. */
+function newsTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = 320;
+  cv.height = 200;
+  const x = cv.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 320, 200);
+  g.addColorStop(0, '#16366b');
+  g.addColorStop(1, '#2b6cb0');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 320, 200);
+  x.fillStyle = '#ffffff';
+  x.font = 'bold 26px ui-sans-serif, Helvetica, sans-serif';
+  x.fillText('Good afternoon', 16, 40);
+  x.font = '17px ui-sans-serif, Helvetica, sans-serif';
+  x.fillText('Lobby café open till 5', 16, 72);
+  x.fillText('Bike room: level B1', 16, 96);
+  x.fillStyle = 'rgba(255,255,255,0.15)';
+  x.fillRect(0, 140, 320, 60);
+  x.fillStyle = '#ffd36a';
+  x.beginPath();
+  x.arc(40, 170, 16, 0, Math.PI * 2);
+  x.fill();
+  x.fillStyle = '#ffffff';
+  x.font = 'bold 24px ui-sans-serif, Helvetica, sans-serif';
+  x.fillText('64°  Sunny', 68, 179);
+  x.font = '18px ui-monospace, Menlo, monospace';
+  x.fillText('3:42 PM', 228, 179);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
