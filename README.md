@@ -51,12 +51,13 @@ replayed), and you can explore the office in third person:
 The floor is laid out from a walkthrough video of the real office (17th floor, 201 Spear St), following the
 route the video walks. Each area's name pops up as you walk in:
 
-- **Lift lobby**: where the elevator lets you out, with more elevators down both sides, a dark runner, and
-  Comfy's wooden double doors at one end. A side door at the other end leads to the desks.
-- **Reception**: the slatted desk, the black cabinet with the Comfy sign, the cream sofa and green swivel
-  chairs, a round table by the window. From here a corridor runs to the game room, with closet doors and
-  posters on its right. On its left is the **conference room**, behind slanted glass, with windows on its far
-  wall and a wooden slat ceiling. The game room opens off the corridor's left side at its end, by the coat rack.
+- **Lift lobby**: where the elevator lets you out, with more elevators down both sides and a dark runner.
+  Comfy's wooden double doors are in its side wall at the far end; a side door at the other end leads to the desks.
+- **Reception**: through Comfy's doors, with the glass **conference room** straight ahead (slanted glass,
+  windows on its far wall, a wooden slat ceiling). The corridor to the game room is just on your right; to your
+  left are the slatted desk, the black cabinet with the Comfy sign, the cream sofa and green swivel chairs, and a
+  round table by the window. The corridor has closet doors and posters on its right and the conference room on
+  its left. At its end the game room opens on the left, by the coat rack.
 - **Game room**: ping pong in the middle. Along the west windows (bays between white piers) are the foosball
   table, the duck portrait, the weight rack, the drinks fridge, and the arcade basketball. Chess and cards are
   at the café tables by the foosball. The orange sofa under the TV is on the east wall, and a glass meeting

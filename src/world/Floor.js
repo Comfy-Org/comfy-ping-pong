@@ -35,20 +35,23 @@ export const HALL = { minX: -4.2, maxX: 17, minZ: -20.5, maxZ: -6.6 };
 /** The glass meeting room in the game room's north-west corner (the whiteboard in front of it). */
 const NWROOM = { minX: -4.2, maxX: -0.9, minZ: -9.8, maxZ: -6.6, door: [-9.0, -8.0] };
 /** The lift lobby: the real car's doors in its east wall (Elevator.js), more down both sides. */
-export const LIFT = { minX: 4.6, maxX: 7.5, minZ: -6.6, maxZ: 3.0, ceil: 2.8 };
-/** Comfy's double doors (lift lobby → reception) and the side door (lift lobby → desks). */
-const FRONT_DOOR = [5.7, 7.1];
-const SIDE_DOOR = [5.55, 6.65];
-const RECEPTION = { minX: 4.4, maxX: 13, minZ: 3.0, maxZ: 9.6 };
+export const LIFT = { minX: 4.6, maxX: 7.5, minZ: -6.6, maxZ: 9.0, ceil: 2.8 };
 /**
- * From reception you look up the corridor: closet doors down its right side, the conference room's
- * glass (set at a slant) on its left, then it opens on the left into the game room, by the coat rack.
+ * Comfy's double doors, in the lift lobby's west wall at its south end (z span), and the side door
+ * (lift lobby → desks, x span). Through the double doors you're in reception: the conference room
+ * straight ahead, the corridor to the game room just on your right, the sofa and desk to your left.
  */
-const CORRIDOR = { minX: GAME.maxX, maxX: RECEPTION.minX, minZ: 3.4, maxZ: RECEPTION.maxZ };
-/** The closets behind the corridor's doors (reception's north-west corner). */
-const CLOSETS = { minX: RECEPTION.minX, maxX: 5.5, minZ: RECEPTION.minZ, maxZ: 7.6 };
+const FRONT_DOOR = [7.2, 8.6];
+const SIDE_DOOR = [5.55, 6.65];
+const RECEPTION = { minX: 2.45, maxX: 13, minZ: LIFT.maxZ, maxZ: 14.0 };
+/**
+ * The corridor runs north from reception to the game room: closet doors down its right side (the
+ * lift lobby's wall), the conference room's slanted glass on its left, then it opens on the left
+ * into the game room, by the coat rack.
+ */
+const CORRIDOR = { minX: GAME.maxX, maxX: LIFT.minX - 0.1, minZ: 3.4, maxZ: LIFT.maxZ };
 /** The conference room, south of the game room: its glass front runs on a slant, (n, 6.0) to (s, 9.6). */
-const CONF = { minX: GAME.minX, maxX: 3.15, minZ: GAME.maxZ, maxZ: RECEPTION.maxZ };
+const CONF = { minX: GAME.minX, maxX: 3.15, minZ: GAME.maxZ, maxZ: 9.6 };
 const CONF_GLASS = { n: 3.15, s: 2.45 };
 /** Where the elevators are in the lift lobby (door centres, z), each side. */
 const LIFT_DOORS = { east: [-4.25, -1.85], west: [-4.25, -1.85, 0.55] };
@@ -77,6 +80,8 @@ export const GAME_LIGHTS = { x: [-2.4, 0, 2.2], z: [-3.2, -0.5, 2.2], y: 2.95 };
 /** Named areas, for the HUD, the narrator and the footsteps. The first that contains a point wins. */
 export const ZONES = [
   { id: 'game', name: 'Game room', surface: 'wood', ...GAME },
+  // (Comfy's doors open straight into reception, at the corridor's south end.)
+  { id: 'reception', name: 'Reception', surface: 'wood', minX: CONF_GLASS.s, maxX: LIFT.minX, minZ: 6.8, maxZ: RECEPTION.minZ },
   { id: 'corridor', name: 'Corridor', surface: 'wood', ...CORRIDOR },
   { id: 'elevators', name: 'Lift lobby', surface: 'concrete', ...LIFT },
   { id: 'reception', name: 'Reception', surface: 'wood', ...RECEPTION },
@@ -145,11 +150,14 @@ export function buildFloor(scene, shell, arena) {
   };
 
   hideShell(shell);
+  // Reception's sitting area (the sofa faces north, across the coffee table).
+  const RC = { x: 7.6, z: 12.1 };
 
   // ---- floors
   oakFloor(GAME);
   oakFloor({ ...CORRIDOR, maxZ: GAME.maxZ });
   oakFloor({ ...CORRIDOR, minX: CONF_GLASS.s, minZ: GAME.maxZ });
+  oakFloor({ ...CORRIDOR, minX: CONF_GLASS.s, maxX: LIFT.minX, minZ: CORRIDOR.maxZ, maxZ: RECEPTION.minZ + 0.01 });
   oakFloor(RECEPTION);
   const carpetTex = carpetTexture();
   const carpet = mat(0xffffff, { map: carpetTex, bumpMap: carpetTex, bumpScale: 0.6, roughness: 1 });
@@ -173,7 +181,7 @@ export function buildFloor(scene, shell, arena) {
   plane(GAME.maxX - NWROOM.maxX, 0.2, carpet, (NWROOM.maxX + GAME.maxX) / 2, 0.001, GAME.minZ - 0.1);
   // Rugs: the lounge's, and reception's under the sofa.
   plane(4.0, 3.2, mat(0x2f3338, { roughness: 1 }), -1.9, 0.006, -18.75);
-  plane(3.6, 2.8, mat(0x8d9284, { roughness: 1 }), 8.7, 0.006, 6.7);
+  plane(3.6, 2.8, mat(0x8d9284, { roughness: 1 }), RC.x, 0.006, RC.z + 0.2);
 
   // ---- outer walls: window bays between white piers on the west, north and south.
   const glass = new THREE.MeshStandardMaterial({ color: 0xcfe3ea, transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0.1, depthWrite: false });
@@ -212,7 +220,10 @@ export function buildFloor(scene, shell, arena) {
   };
   windowWall('z', HALL.minZ, CONF.maxZ, GAME.minX, 1, every3(HALL.minZ, CONF.maxZ, -18));
   windowWall('x', HALL.minX, KITCHEN_X, HALL.minZ, 1, every3(HALL.minX, KITCHEN_X, -1.2));
-  windowWall('x', CONF.minX, RECEPTION.maxX, CONF.maxZ, -1, [-1.2, CONF_GLASS.s, 4.6, 7.6, 10.6]);
+  windowWall('x', CONF.minX, CONF_GLASS.s, CONF.maxZ, -1, [-1.2]);
+  // Reception juts out past the conference room: windows on its west and south.
+  windowWall('z', CONF.maxZ, RECEPTION.maxZ, CONF_GLASS.s, 1, []);
+  windowWall('x', CONF_GLASS.s, RECEPTION.maxX, RECEPTION.maxZ, -1, [5.6, 8.6, 11.0]);
   // The kitchen's north and east walls are solid (it's inside, against the core).
   wall('x', KITCHEN_X, HALL.maxX, HALL.minZ - 0.1);
   wall('z', HALL.minZ, HALL.maxZ, HALL.maxX + 0.1);
@@ -220,7 +231,8 @@ export function buildFloor(scene, shell, arena) {
   const purple = mat(0x6f5fc4, { roughness: 0.9, emissive: 0x2a2266 });
   box(0.02, KITCHEN_CEIL, PURPLE.maxZ - PURPLE.minZ, purple, HALL.maxX - 0.01, 0, (PURPLE.minZ + PURPLE.maxZ) / 2, { cast: false });
   // The real view from 201 Spear (3D, from OpenStreetMap); the painted backdrops if it can't load.
-  loadBayView(g).catch((e) => {
+  // (Nearest buildings 31 m out from the hall's centre: clear of reception, the floor's far corner.)
+  loadBayView(g, { near: 31 }).catch((e) => {
     console.warn('bay view unavailable, using painted backdrops', e);
     addViews(g);
   });
@@ -242,36 +254,32 @@ export function buildFloor(scene, shell, arena) {
   wall('z', GAME.minZ, CORRIDOR.minZ, GAME.maxX);
   wall('x', GAME.maxX, CORRIDOR.maxX, CORRIDOR.minZ);
   wall('x', GAME.minX, CONF_GLASS.n, GAME.maxZ);
-  // The closets: three doors down the corridor's east side.
-  wall('z', CLOSETS.minZ, CLOSETS.maxZ, CLOSETS.minX);
-  wall('x', CLOSETS.minX, CLOSETS.maxX, CLOSETS.maxZ);
-  wall('z', CLOSETS.minZ, CLOSETS.maxZ, CLOSETS.maxX);
-  for (const z of [4.0, 5.05, 6.1]) closetDoor(g, CLOSETS.minX - 0.11, z, mat, 'x');
+  // Closet doors down the corridor's east side (on the lift lobby's wall).
+  for (const z of [4.1, 5.15, 6.2]) closetDoor(g, LIFT.minX - 0.21, z, mat, 'x');
   // A steel bin at the corridor's end.
   const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.15, 0.62, 20), mat(0xa9acae, { metalness: 0.6, roughness: 0.35 }));
   bin.position.set(CORRIDOR.maxX - 0.3, 0.31, CORRIDOR.minZ + 0.28);
   g.add(bin);
   solid(CORRIDOR.maxX - 0.5, CORRIDOR.maxX, CORRIDOR.minZ, CORRIDOR.minZ + 0.5, 'bin');
   // The lift lobby's west wall, and reception's north and east walls.
-  wall('z', LIFT.minZ, LIFT.maxZ, LIFT.minX - 0.1);
-  wall('x', LIFT.maxX, RECEPTION.maxX, RECEPTION.minZ);
+  // (Its west wall has Comfy's doors at the south end; the lift lobby's south wall is reception's.)
+  wall('z', LIFT.minZ, FRONT_DOOR[0], LIFT.minX - 0.1);
+  wall('z', FRONT_DOOR[1], LIFT.maxZ, LIFT.minX - 0.1);
+  box(0.2, WALL_H - 2.3, FRONT_DOOR[1] - FRONT_DOOR[0], wallMat, LIFT.minX - 0.1, 2.3, (FRONT_DOOR[0] + FRONT_DOOR[1]) / 2, { cast: false });
+  wall('x', LIFT.minX, RECEPTION.maxX, RECEPTION.minZ);
   wall('z', RECEPTION.minZ, RECEPTION.maxZ, RECEPTION.maxX + 0.1);
-  // The lift lobby's south end: Comfy's double doors, open onto reception.
-  wall('x', LIFT.minX, FRONT_DOOR[0], LIFT.maxZ);
-  wall('x', FRONT_DOOR[1], LIFT.maxX, LIFT.maxZ);
-  box(FRONT_DOOR[1] - FRONT_DOOR[0], WALL_H - 2.3, 0.2, wallMat, (FRONT_DOOR[0] + FRONT_DOOR[1]) / 2, 2.3, LIFT.maxZ, { cast: false });
   const oakDoor = mat(0xc9a171, { roughness: 0.55 });
   const doorGlass = new THREE.MeshStandardMaterial({ color: 0xd8e8ee, transparent: true, opacity: 0.3, roughness: 0.05, depthWrite: false });
   const leafW = (FRONT_DOOR[1] - FRONT_DOOR[0]) / 2;
   for (const s of [-1, 1]) {
-    // Swung open into reception, flat against the wall.
+    // Held open, back into the lift lobby.
     const hinge = s < 0 ? FRONT_DOOR[0] : FRONT_DOOR[1];
-    door(g, oakDoor, doorGlass, hinge + -s * 0.05, LIFT.maxZ + 0.1 + leafW / 2, 2.3, leafW, 'z');
+    door(g, oakDoor, doorGlass, LIFT.minX + leafW / 2, hinge - s * 0.05, 2.3, leafW, 'x');
   }
   door(g, oakDoor, doorGlass, SIDE_DOOR[0] + 0.05, HALL.maxZ + 0.1 + (SIDE_DOOR[1] - SIDE_DOOR[0]) / 2 - 0.05, 2.2, SIDE_DOOR[1] - SIDE_DOOR[0] - 0.1, 'z');
   // The open leaves stand out into the room: keep the walker off them.
-  solid(FRONT_DOOR[0] + 0.02, FRONT_DOOR[0] + 0.08, LIFT.maxZ + 0.1, LIFT.maxZ + 0.1 + leafW);
-  solid(FRONT_DOOR[1] - 0.08, FRONT_DOOR[1] - 0.02, LIFT.maxZ + 0.1, LIFT.maxZ + 0.1 + leafW);
+  solid(LIFT.minX, LIFT.minX + leafW, FRONT_DOOR[0] + 0.02, FRONT_DOOR[0] + 0.08);
+  solid(LIFT.minX, LIFT.minX + leafW, FRONT_DOOR[1] - 0.08, FRONT_DOOR[1] - 0.02);
   solid(SIDE_DOOR[0] + 0.02, SIDE_DOOR[0] + 0.08, HALL.maxZ + 0.1, HALL.maxZ + SIDE_DOOR[1] - SIDE_DOOR[0]);
 
   // ---- glass rooms
@@ -353,9 +361,10 @@ export function buildFloor(scene, shell, arena) {
   const sprayTex = sprayTexture();
   const whiteDeck = new THREE.MeshStandardMaterial({ color: 0xf6f5f2, map: sprayTex, bumpMap: sprayTex, bumpScale: 1.5, emissive: 0xd6d4cf, emissiveMap: sprayTex, roughness: 1, side: THREE.DoubleSide });
   whiteDeck.map.repeat.set(9, 8);
-  plane(RECEPTION.maxX - GAME.minX, RECEPTION.maxZ - GAME.minZ, whiteDeck, (GAME.minX + RECEPTION.maxX) / 2, OPEN_CEIL, (GAME.minZ + RECEPTION.maxZ) / 2, true);
+  plane(RECEPTION.maxX - GAME.minX, CONF.maxZ - GAME.minZ, whiteDeck, (GAME.minX + RECEPTION.maxX) / 2, OPEN_CEIL, (GAME.minZ + CONF.maxZ) / 2, true);
+  plane(RECEPTION.maxX - RECEPTION.minX, RECEPTION.maxZ - CONF.maxZ, whiteDeck, (RECEPTION.minX + RECEPTION.maxX) / 2, OPEN_CEIL, (CONF.maxZ + RECEPTION.maxZ) / 2, true);
   const duct = mat(0xf2f1ee, { roughness: 0.55, metalness: 0.1 });
-  for (const [x0, x1, z] of [[GAME.minX, RECEPTION.maxX, -4.6], [GAME.minX, GAME.maxX, 3.8], [RECEPTION.minX, RECEPTION.maxX, 7.4]]) {
+  for (const [x0, x1, z] of [[GAME.minX, RECEPTION.maxX, -4.6], [GAME.minX, GAME.maxX, 3.8], [RECEPTION.minX, RECEPTION.maxX, 12.2]]) {
     const d = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, x1 - x0, 18), duct);
     d.rotation.z = Math.PI / 2;
     d.position.set((x0 + x1) / 2, OPEN_CEIL - 0.3, z);
@@ -372,7 +381,8 @@ export function buildFloor(scene, shell, arena) {
     for (const z of [z0 + 0.2, z1 - 0.2]) box(0.006, OPEN_CEIL - GAME_LIGHTS.y - 0.06, 0.006, cable, x, GAME_LIGHTS.y + 0.06, z, { cast: false });
   };
   for (const x of GAME_LIGHTS.x) linear(x, -5.4, 4.6);
-  linear(10.6, 3.8, 8.8);
+  linear(10.6, 9.6, 13.4);
+  linear(5.0, 9.6, 13.4);
   // Sprinklers on the exposed ceiling.
   const chrome = mat(0xd8dadc, { roughness: 0.25, metalness: 0.9 });
   const white = mat(0xf4f3f0, { roughness: 0.6 });
@@ -475,10 +485,11 @@ export function buildFloor(scene, shell, arena) {
   weightRack(g, -3.72, 1.5);
   solid(-4.05, -3.35, 0.85, 2.15, 'weight_rack');
   // ---- reception: the curved, slatted desk and the Comfy sign on its tall black cabinet
-  receptionDesk(g, 11.3, 4.5);
-  solid(10.35, 12.25, 3.55, 5.25, 'reception_desk');
-  comfyCabinet(g, 7.9, RECEPTION.maxZ - 0.32);
-  solid(7.4, 8.4, RECEPTION.maxZ - 0.62, RECEPTION.maxZ, 'cabinet');
+  receptionDesk(g, 11.3, 10.3);
+  solid(10.35, 12.25, 9.35, 11.05, 'reception_desk');
+  // (Straight ahead-left through Comfy's doors, against the south windows.)
+  comfyCabinet(g, 4.2, RECEPTION.maxZ - 0.32);
+  solid(3.7, 4.7, RECEPTION.maxZ - 0.62, RECEPTION.maxZ, 'cabinet');
 
   // The real game room has no doors; Explore still calls this.
   function updateDoors() {}
@@ -498,10 +509,10 @@ export function buildFloor(scene, shell, arena) {
   spot(6.4, -15.8, DROP_CEIL - 0.05, 0xfff6ea, 7, 8, 1.3); // meeting rooms
   spot(-2.5, -8.2, DROP_CEIL - 0.05, 0xfff6ea, 5, 6, 1.3); // the north-west meeting room
   spot(12.5, -15.5, KITCHEN_CEIL - 0.1, 0xffe9cc, 14, 13, 1.3); // kitchen + dining
-  for (const z of [-4.4, -1.0, 2.2]) spot(6.05, z, LIFT.ceil - 0.05, 0xfff3e2, 6, 6, 1.3); // lift lobby
-  for (const [x, z] of [[6.6, 5.4], [10.6, 5.4], [8.6, 8.0]]) spot(x, z, OPEN_CEIL - 0.4, 0xfff3e0, 9, 9, 1.3); // reception
+  for (const z of [-4.4, -1.0, 2.2, 5.4, 8.0]) spot(6.05, z, LIFT.ceil - 0.05, 0xfff3e2, 6, 6, 1.3); // lift lobby
+  for (const [x, z] of [[4.4, 11.6], [7.6, 11.6], [11.0, 11.8]]) spot(x, z, OPEN_CEIL - 0.4, 0xfff3e0, 9, 9, 1.3); // reception
   spot(0.2, 7.8, OPEN_CEIL - 0.4, 0xfff3e0, 7, 8, 1.3); // conference room
-  spot(3.8, 6.6, OPEN_CEIL - 0.4, 0xfff3e0, 5, 7, 1.2); // corridor
+  spot(3.8, 5.6, OPEN_CEIL - 0.4, 0xfff3e0, 5, 7, 1.2); // corridor
   const follow = spot(0, -12, DROP_CEIL - 0.1, 0xfff3e0, 0, 7, 1.0);
   follow.castShadow = true;
   follow.shadow.mapSize.set(1024, 1024);
@@ -513,18 +524,20 @@ export function buildFloor(scene, shell, arena) {
   // ---- where the walker's centre may go: rooms, and the doorways between them
   const wallIn = 0.1 + M;
   const winIn = PIER.d + 0.05 + M; // clear of the piers
-  const midLift = (FRONT_DOOR[0] + FRONT_DOOR[1]) / 2;
+  const midDoor = (FRONT_DOOR[0] + FRONT_DOOR[1]) / 2;
   const rects = [
     { minX: GAME.minX + winIn, maxX: GAME.maxX - wallIn, minZ: GAME.minZ + wallIn, maxZ: GAME.maxZ - wallIn },
     { minX: NWROOM.maxX + 0.05 + M, maxX: GAME.maxX - wallIn, minZ: HALL.maxZ - 0.8, maxZ: GAME.minZ + 1 },
     { minX: HALL.minX + winIn, maxX: HALL.maxX - 0.2 - M, minZ: HALL.minZ + winIn, maxZ: HALL.maxZ - wallIn },
     // the corridor: its mouth into the game room, down past the glass, along reception's south side
     { minX: GAME.maxX - 0.7, maxX: CORRIDOR.maxX - wallIn, minZ: CORRIDOR.minZ + wallIn, maxZ: GAME.maxZ - wallIn },
-    { minX: CONF_GLASS.n + 0.1 + M, maxX: CORRIDOR.maxX - wallIn, minZ: GAME.maxZ - 0.6, maxZ: CORRIDOR.maxZ - winIn },
-    { minX: CONF_GLASS.n + 0.1 + M, maxX: RECEPTION.maxX - wallIn, minZ: CLOSETS.maxZ + wallIn, maxZ: RECEPTION.maxZ - winIn },
-    { minX: CLOSETS.maxX + wallIn, maxX: RECEPTION.maxX - wallIn, minZ: RECEPTION.minZ + wallIn, maxZ: RECEPTION.maxZ - winIn },
+    { minX: CONF_GLASS.n + 0.1 + M, maxX: CORRIDOR.maxX - wallIn, minZ: GAME.maxZ - 0.6, maxZ: RECEPTION.minZ + 0.6 },
+    // reception: the bit in front of Comfy's doors (beside the conference room's glass), the rest
+    { minX: 2.85 + 0.1 + M, maxX: CORRIDOR.maxX - wallIn, minZ: 7.4, maxZ: CONF.maxZ + 0.3 },
+    { minX: RECEPTION.minX + winIn, maxX: RECEPTION.maxX - wallIn, minZ: Math.max(RECEPTION.minZ, CONF.maxZ) + wallIn, maxZ: RECEPTION.maxZ - winIn },
+    { minX: RECEPTION.minX + 0.6, maxX: RECEPTION.maxX - wallIn, minZ: RECEPTION.minZ + wallIn, maxZ: RECEPTION.maxZ - winIn },
     { minX: LIFT.minX + wallIn, maxX: LIFT.maxX - wallIn, minZ: LIFT.minZ + wallIn, maxZ: LIFT.maxZ - wallIn },
-    { minX: midLift - 0.45, maxX: midLift + 0.45, minZ: LIFT.maxZ - 0.8, maxZ: LIFT.maxZ + 0.8 },
+    { minX: LIFT.minX - 0.9, maxX: LIFT.minX + 0.8, minZ: midDoor - 0.4, maxZ: midDoor + 0.4 },
     { minX: SIDE_DOOR[0] + M, maxX: SIDE_DOOR[1] - M, minZ: HALL.maxZ - 0.8, maxZ: HALL.maxZ + 0.8 },
   ];
   // …and the camera (with the ceiling height of each part).
@@ -534,10 +547,10 @@ export function buildFloor(scene, shell, arena) {
     { minX: HALL.minX + 0.1, maxX: KITCHEN_X - 0.1, minZ: HALL.minZ + 0.1, maxZ: HALL.maxZ - 0.1, top: DROP_CEIL - 0.15 },
     { minX: KITCHEN_X - 0.1, maxX: HALL.maxX - 0.1, minZ: HALL.minZ + 0.1, maxZ: HALL.maxZ - 0.1, top: KITCHEN_CEIL - 0.4 },
     { minX: CORRIDOR.minX - 0.1, maxX: CORRIDOR.maxX - 0.1, minZ: CORRIDOR.minZ + 0.1, maxZ: CORRIDOR.maxZ - 0.1, top: GAME_LIGHTS.y - 0.1 },
-    { minX: CORRIDOR.minX, maxX: RECEPTION.maxX - 0.1, minZ: CLOSETS.maxZ + 0.1, maxZ: RECEPTION.maxZ - 0.1, top: GAME_LIGHTS.y - 0.1 },
-    { minX: CLOSETS.maxX + 0.1, maxX: RECEPTION.maxX - 0.1, minZ: RECEPTION.minZ + 0.1, maxZ: RECEPTION.maxZ - 0.1, top: GAME_LIGHTS.y - 0.1 },
+    { minX: CONF_GLASS.s, maxX: CORRIDOR.maxX - 0.1, minZ: GAME.maxZ, maxZ: RECEPTION.minZ + 0.2, top: GAME_LIGHTS.y - 0.1 },
+    { minX: RECEPTION.minX + 0.1, maxX: RECEPTION.maxX - 0.1, minZ: RECEPTION.minZ + 0.1, maxZ: RECEPTION.maxZ - 0.1, top: GAME_LIGHTS.y - 0.1 },
     { minX: LIFT.minX + 0.1, maxX: LIFT.maxX - 0.1, minZ: LIFT.minZ + 0.1, maxZ: LIFT.maxZ - 0.1, top: LIFT.ceil - 0.15 },
-    { minX: FRONT_DOOR[0] + 0.05, maxX: FRONT_DOOR[1] - 0.05, minZ: LIFT.maxZ - 0.3, maxZ: LIFT.maxZ + 0.3, top: 2.2 },
+    { minX: LIFT.minX - 0.4, maxX: LIFT.minX + 0.2, minZ: FRONT_DOOR[0] + 0.05, maxZ: FRONT_DOOR[1] - 0.05, top: 2.2 },
     { minX: SIDE_DOOR[0] + 0.05, maxX: SIDE_DOOR[1] - 0.05, minZ: HALL.maxZ - 0.3, maxZ: HALL.maxZ + 0.3, top: 2.1 },
   ];
 
@@ -1044,5 +1057,5 @@ function addViews(g) {
   const Y = 1.6 - H * 0.02; // canvas 52% from the top lands at ~eye height
   view(bay(1), 64, H, 2, Y, HALL.minZ - 14, 0);
   view(bay(4), 64, H, HALL.minX - 14, Y, -7, Math.PI / 2);
-  view(bay(7), 48, H, 0, Y, GAME.maxZ + 14, Math.PI);
+  view(bay(7), 48, H, 0, Y, RECEPTION.maxZ + 14, Math.PI);
 }
