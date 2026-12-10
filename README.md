@@ -48,14 +48,18 @@ replayed), and you can explore the office in third person:
 
 ### The office floor
 
-The game room's double doors stand open onto the rest of the floor, laid out from photos of the real
-office. Each area's name pops up as you walk in:
+The floor is laid out from a walkthrough video of the real office (17th floor, 201 Spear St). The game
+room is a corner of the building, with windows on two sides, and opens straight onto the desks (no doors).
+Each area's name pops up as you walk in:
 
-- **Game room**: ping pong, chess and cards, foosball, the arcade basketball, the drinks fridge, and the grey booth nook by the door.
-- **Desks**: three rows of standing desks under a tiled drop ceiling, with windows on the bay.
+- **Game room**: ping pong in the middle, the drinks fridge and the arcade basketball by the west windows,
+  chess and cards at the café tables in the corner with the foosball table and the duck portrait, and the
+  orange sofa under the TV.
+- **Desks**: three rows of standing desks under a tiled drop ceiling, with windows on two sides.
 - **Lora Lounge** (north-west corner): the sectional, coffee tables, a TV on a rolling stand, and windows on two sides.
-- **Meeting rooms**: two glass rooms you can see into.
-- **Kitchen + dining** (east): the island and pendants, a steel fridge, the green booths, and the dining table. The windows face the brick building next door.
+- **Meeting rooms**: two glass rooms along the walkway, which you can see into.
+- **Kitchen + dining** (east, no windows): the island and pendants, a steel fridge, the grey booth under the #
+  neon on the purple wall, the green booths, and the dining table.
 
 The floor's shell (walls, windows, ceilings, glass, cabinets) is built in `src/world/Floor.js`. The
 furniture positions are in `office_layout.json`, written by `node scripts/layout-floor.mjs` (re-run it after changing the script).
