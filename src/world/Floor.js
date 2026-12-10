@@ -2,45 +2,56 @@ import * as THREE from 'three';
 import { loadBayView } from './BayView.js';
 
 /**
- * The rest of the office floor, beyond the game room's door (mapped from photos of the
- * real office). Built procedurally: floors, walls, windows, ceilings, the glass meeting
+ * The rest of the office floor, around the game room (laid out from a walkthrough video of
+ * the real office). Built procedurally: floors, walls, windows, ceilings, the glass meeting
  * rooms and the kitchen cabinets. The furniture comes from office_layout.json like the
  * game room's (see scripts/layout-floor.mjs).
  *
- *        x -13            -6                 8                17
- *   z -20.5 ┌──────────────┬──────────────────┬────────────────┐  windows (water)
- *           │  Lora Lounge │                  │                │
- *     -13   ├──────────────┤    Desk area     │ Kitchen+dining │  windows (brick)
- *           │   corridor   │   (drop ceiling) │ (exposed ceil.)│
- *    -11.5  ├──────┬───────┤                  │                │
- *           │ meet │ meet  │                  │                │
- *    -6.7   └──────┴───────┴──door──┬─────────┴────────────────┘
- *                         │      game room (x ±7.5, z ±6.5)     │
+ * The game room is a corner of the building: windows on its west and south sides, the
+ * elevator core to the east, and no wall to the north, where it opens onto the desks (wood
+ * floor meets carpet). Only a short wall is left there, for the TV and the orange sofa.
  *
- * Walking space is a set of rectangles for the walker's centre (rooms plus the doorway);
+ *        x -7.5          -2.5          3.2  4.8   8                  17
+ *   z -20.5 ┌─windows─────────────────────────────┬──────────────────┐
+ *           │ Lora Lounge │                │walk│ meet │              │
+ *   -16.5   ├─────────────┘   Desk area    │way │──────│  Kitchen +   │
+ *           │                (drop ceiling)│    │ meet │  dining (no  │
+ *    -11    │ windows                      │    ├──────┘  windows,    │
+ *           │                                         purple # wall) │
+ *    -6.7   ├──────── open ─────────┬──sofa/TV──┴──────────────────────┘
+ *           │  game room (x ±7.5, z ±6.5), windows W + S │ elevator
+ *
+ * Walking space is a set of rectangles for the walker's centre (rooms plus the opening);
  * walls inside the floor are collider boxes like the furniture.
  */
 
 /** The hall beyond the game room: inside faces of its outer walls. */
-export const HALL = { minX: -13, maxX: 17, minZ: -20.5, maxZ: -6.7 };
+export const HALL = { minX: -7.5, maxX: 17, minZ: -20.5, maxZ: -6.7 };
 const GAME = { minX: -7.5, maxX: 7.5, minZ: -6.5, maxZ: 6.5 };
-const DOOR = { minX: -3.9, maxX: -1.9, h: 2.36 }; // the game room's double doors, in its -Z wall
+/** The wide opening between the game room and the desks (its -Z side); a wall stub east of it. */
+const OPEN = { minX: -7.5, maxX: 0.4, h: 2.62 };
+/** The pillar between the game room's south windows (the duck portrait hangs on it). */
+const PILLAR = { x: -3.6, z: 6.2, w: 0.5 };
 const WALL_H = 3.6;
 const DROP_CEIL = 2.9; // tiles over the desks, lounge and meeting rooms
 const KITCHEN_X = 8; // the kitchen starts here (exposed ceiling at the game room's 3.2)
 const KITCHEN_CEIL = 3.2;
-const KITCHEN_GAP = [-17, -11]; // the wide opening between the desks and the kitchen
-const MEET = { minX: -13, maxX: -8.5, minZ: -11.5, split: -10.75 };
-const COLUMNS = [[-5.3, -12.6], [-5.3, -16.6], [7.0, -12.6], [7.0, -16.6]];
+const KITCHEN_GAP = [-10.8, -6.7]; // the opening between the desks and the kitchen (its south end)
+// Glass meeting rooms in a strip between the desks' walkway and the kitchen wall, glass on the
+// walkway side and the south end, a glass partition between the two rooms.
+const MEET = { minX: 4.8, maxX: KITCHEN_X, minZ: HALL.minZ, maxZ: -11, split: -15.75 };
+const COLUMNS = [[-4.8, -11.8], [1.6, -11.8], [-2.0, -15.8], [1.6, -15.8]];
+/** The kitchen's purple feature wall (east), where the grey booth and the # neon are. */
+const PURPLE = { minZ: -14.2, maxZ: -10.2 };
 const M = 0.26; // the walker's radius, plus a hair
 
 /** Named areas, for the HUD and the narrator. The first that contains a point wins. */
 export const ZONES = [
   { id: 'game', name: 'Game room', minX: GAME.minX, maxX: GAME.maxX, minZ: GAME.minZ, maxZ: GAME.maxZ },
-  { id: 'lounge', name: 'Lora Lounge', minX: -13, maxX: -6, minZ: -20.5, maxZ: -13 },
-  { id: 'meeting', name: 'Meeting rooms', minX: -13, maxX: -6, minZ: -13, maxZ: -6.7 },
-  { id: 'kitchen', name: 'Kitchen', minX: KITCHEN_X, maxX: 17, minZ: -20.5, maxZ: -6.7 },
-  { id: 'desks', name: 'Desks', minX: -6, maxX: KITCHEN_X, minZ: -20.5, maxZ: -6.7 },
+  { id: 'lounge', name: 'Lora Lounge', minX: HALL.minX, maxX: -2.5, minZ: HALL.minZ, maxZ: -16.5 },
+  { id: 'meeting', name: 'Meeting rooms', minX: MEET.minX, maxX: MEET.maxX, minZ: MEET.minZ, maxZ: MEET.maxZ },
+  { id: 'kitchen', name: 'Kitchen', minX: KITCHEN_X, maxX: HALL.maxX, minZ: HALL.minZ, maxZ: HALL.maxZ },
+  { id: 'desks', name: 'Desks', minX: HALL.minX, maxX: KITCHEN_X, minZ: HALL.minZ, maxZ: HALL.maxZ },
 ];
 
 export function zoneAt(x, z) {
@@ -84,22 +95,24 @@ export function buildFloor(scene, shell, arena) {
   const concrete = mat(0xffffff, { map: tileTexture('#c9c2b6', '#bdb5a8', 1, 0.6), roughness: 0.7 });
   concrete.map.repeat.set((HALL.maxX - KITCHEN_X) / 1.2, (HALL.maxZ - HALL.minZ) / 1.2);
   plane(HALL.maxX - KITCHEN_X, HALL.maxZ - HALL.minZ, concrete, (KITCHEN_X + HALL.maxX) / 2, 0.001, (HALL.minZ + HALL.maxZ) / 2);
-  // Doorway threshold (the wall is 0.2 thick).
-  plane(DOOR.maxX - DOOR.minX, 0.2, carpet, (DOOR.minX + DOOR.maxX) / 2, 0.001, GAME.minZ - 0.1);
+  // Where the game room's wood floor meets the carpet (under the old wall line).
+  plane(OPEN.maxX - OPEN.minX, 0.2, carpet, (OPEN.minX + OPEN.maxX) / 2, 0.001, GAME.minZ - 0.1);
   // The lounge rug.
-  plane(4.8, 3.8, mat(0x2f3338, { roughness: 1 }), -9.6, 0.006, -17.3);
+  plane(4.6, 3.4, mat(0x2f3338, { roughness: 1 }), -5.0, 0.006, -18.75);
 
-  // ---- the wall shared with the game room (z -6.7 … -6.5), with the doorway cut out
+  // ---- the wall shared with the game room (z -6.7 … -6.5): open over the desks, a stub for the
+  // TV and the sofa, then the core's wall behind the kitchen. A bulkhead over the opening.
   const sz = GAME.minZ - 0.1;
-  box(DOOR.minX - HALL.minX, WALL_H, 0.2, wallMat, (HALL.minX + DOOR.minX) / 2, 0, sz);
-  box(HALL.maxX - DOOR.maxX, WALL_H, 0.2, wallMat, (DOOR.maxX + HALL.maxX) / 2, 0, sz);
-  box(DOOR.maxX - DOOR.minX, WALL_H - DOOR.h, 0.2, wallMat, (DOOR.minX + DOOR.maxX) / 2, DOOR.h, sz);
-  // Hall-side door frame.
-  const frame = mat(0x3b3b3b, { roughness: 0.5, metalness: 0.4 });
-  for (const x of [DOOR.minX - 0.03, DOOR.maxX + 0.03]) box(0.06, DOOR.h, 0.06, frame, x, 0, HALL.maxZ - 0.03, { cast: false });
-  box(DOOR.maxX - DOOR.minX + 0.12, 0.06, 0.06, frame, (DOOR.minX + DOOR.maxX) / 2, DOOR.h - 0.03, HALL.maxZ - 0.03, { cast: false });
+  box(HALL.maxX - OPEN.maxX, WALL_H, 0.2, wallMat, (OPEN.maxX + HALL.maxX) / 2, 0, sz);
+  box(OPEN.maxX - OPEN.minX, WALL_H - OPEN.h, 0.2, wallMat, (OPEN.minX + OPEN.maxX) / 2, OPEN.h, sz, { cast: false });
+  solid(OPEN.maxX, HALL.maxX, sz - 0.1, sz + 0.1);
 
-  // ---- outer walls: windows on the north, west and east
+  // ---- the pillar between the game room's south windows (the duck portrait hangs on it)
+  box(PILLAR.w, 3.2, PILLAR.w, wallMat, PILLAR.x, 0, PILLAR.z);
+  solid(PILLAR.x - PILLAR.w / 2, PILLAR.x + PILLAR.w / 2, PILLAR.z - PILLAR.w / 2, PILLAR.z + PILLAR.w / 2, 'column');
+
+  // ---- outer walls: windows on the north and west (and the game room's west and south);
+  // the kitchen's north and east walls are solid (it's inside, against the core)
   const glass = new THREE.MeshStandardMaterial({ color: 0xcfe3ea, transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0.1, depthWrite: false });
   const mullion = mat(0x2a2d31, { roughness: 0.4, metalness: 0.6 });
   const windowWall = (ax, from, to, at, inward) => {
@@ -122,9 +135,15 @@ export function buildFloor(scene, shell, arena) {
       box(0.06, 2.3, 0.06, mullion, x, 0.45, z, { cast: false });
     }
   };
-  windowWall('x', HALL.minX, HALL.maxX, HALL.minZ, 1);
+  windowWall('x', HALL.minX, KITCHEN_X, HALL.minZ, 1);
   windowWall('z', HALL.minZ, HALL.maxZ, HALL.minX, 1);
-  windowWall('z', HALL.minZ, HALL.maxZ, HALL.maxX, -1);
+  windowWall('z', GAME.minZ - 0.2, GAME.maxZ, GAME.minX, 1);
+  windowWall('x', GAME.minX, GAME.maxX, GAME.maxZ, -1);
+  box(HALL.maxX - KITCHEN_X, WALL_H, 0.2, wallMat, (KITCHEN_X + HALL.maxX) / 2, 0, HALL.minZ - 0.1);
+  box(0.2, WALL_H, HALL.maxZ - HALL.minZ, wallMat, HALL.maxX + 0.1, 0, (HALL.minZ + HALL.maxZ) / 2);
+  // The purple feature wall behind the booth (a painted panel on the east wall).
+  const purple = mat(0x6f5fc4, { roughness: 0.9, emissive: 0x2a2266 });
+  box(0.02, KITCHEN_CEIL, PURPLE.maxZ - PURPLE.minZ, purple, HALL.maxX - 0.01, 0, (PURPLE.minZ + PURPLE.maxZ) / 2, { cast: false });
   // The real view from 201 Spear (3D, from OpenStreetMap); the painted backdrops if it can't load.
   loadBayView(g).catch((e) => {
     console.warn('bay view unavailable, using painted backdrops', e);
@@ -143,18 +162,18 @@ export function buildFloor(scene, shell, arena) {
   const troffer = (x, z, w, d) => {
     plane(w, d, panel, x, DROP_CEIL - 0.006, z, true);
   };
-  for (let x = -4; x <= 6; x += 2.4) for (let z = -8.6; z >= -19.4; z -= 2.4) troffer(x, z, 0.6, 1.2);
-  for (const [x, z] of [[-11, -15], [-8.2, -15], [-11, -18.4], [-8.2, -18.4], [-11.9, -9], [-9.6, -9], [-9.6, -12.2]]) troffer(x, z, 0.6, 0.6);
+  for (let x = -6.4; x <= 3.3; x += 2.4) for (let z = -8.6; z >= -19.4; z -= 2.4) troffer(x, z, 0.6, 1.2);
+  for (const [x, z] of [[6.4, -12.8], [6.4, -14.6], [6.4, -17.4], [6.4, -19.2], [6.4, -8.6]]) troffer(x, z, 0.6, 0.6);
   // Return-air grilles: darker slotted 2'x2' panels between the lights.
   const grille = new THREE.MeshStandardMaterial({ map: grilleTexture(), roughness: 0.8, side: THREE.DoubleSide });
-  for (const [x, z] of [[-2.8, -12.2], [3.2, -12.2], [-2.8, -16.8], [3.2, -16.8], [0.2, -19.6], [-10.4, -13.6], [-10.4, -7.6]])
+  for (const [x, z] of [[-5.2, -12.2], [2.0, -12.2], [-5.2, -16.8], [2.0, -16.8], [-1.6, -19.6], [6.4, -9.8], [-2.8, -7.6]])
     plane(0.6, 0.6, grille, x, DROP_CEIL - 0.004, z, true);
   // Sprinkler heads (chrome) on a ~3 m grid, and a few smoke detectors (white).
   const chrome = mat(0xd8dadc, { roughness: 0.25, metalness: 0.9 });
   const white = mat(0xf4f3f0, { roughness: 0.6 });
   const sprinklerGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.012, 14);
   const stemGeo = new THREE.CylinderGeometry(0.01, 0.012, 0.05, 8);
-  for (let x = -12.1; x < KITCHEN_X - 0.5; x += 3) {
+  for (let x = HALL.minX + 0.9; x < KITCHEN_X - 0.5; x += 3) {
     for (let z = -7.9; z > HALL.minZ + 0.5; z -= 3) {
       const rose = new THREE.Mesh(sprinklerGeo, chrome);
       rose.position.set(x, DROP_CEIL - 0.008, z);
@@ -164,7 +183,7 @@ export function buildFloor(scene, shell, arena) {
     }
   }
   const detGeo = new THREE.CylinderGeometry(0.065, 0.07, 0.035, 20);
-  for (const [x, z] of [[-1.6, -11.4], [4.0, -15.8], [-9.4, -16.0], [-10.6, -10.4]]) {
+  for (const [x, z] of [[-1.6, -11.4], [4.0, -15.8], [-5.0, -17.4], [6.4, -16.0]]) {
     const det = new THREE.Mesh(detGeo, white);
     det.position.set(x, DROP_CEIL - 0.02, z);
     g.add(det);
@@ -219,12 +238,14 @@ export function buildFloor(scene, shell, arena) {
     roomCeil.needsUpdate = true;
   }
 
-  // ---- the partition between desks and kitchen (open in the middle), and its bulkhead
+  // ---- the partition between desks and kitchen (open at its south end), and its bulkhead
   const [g0, g1] = KITCHEN_GAP;
-  box(0.2, WALL_H, HALL.maxZ - g1, wallMat, KITCHEN_X, 0, (g1 + HALL.maxZ) / 2);
+  if (HALL.maxZ - g1 > 0.01) {
+    box(0.2, WALL_H, HALL.maxZ - g1, wallMat, KITCHEN_X, 0, (g1 + HALL.maxZ) / 2);
+    solid(KITCHEN_X - 0.1, KITCHEN_X + 0.1, g1, HALL.maxZ);
+  }
   box(0.2, WALL_H, g0 - HALL.minZ, wallMat, KITCHEN_X, 0, (HALL.minZ + g0) / 2);
   box(0.2, WALL_H - DROP_CEIL, g1 - g0, wallMat, KITCHEN_X, DROP_CEIL, (g0 + g1) / 2, { cast: false });
-  solid(KITCHEN_X - 0.1, KITCHEN_X + 0.1, g1, HALL.maxZ);
   solid(KITCHEN_X - 0.1, KITCHEN_X + 0.1, HALL.minZ, g0);
 
   // ---- columns (wall planters hang on them)
@@ -242,82 +263,24 @@ export function buildFloor(scene, shell, arena) {
     box(w + 0.02, 0.05, d + 0.02, alu, x, DROP_CEIL - 0.05, z, { cast: false });
     box(w + 0.02, 0.05, d + 0.02, alu, x, 0, z, { cast: false });
   };
-  glassWall(MEET.maxX - MEET.minX, 0.04, (MEET.minX + MEET.maxX) / 2, MEET.minZ);
-  glassWall(0.04, HALL.maxZ - MEET.minZ, MEET.maxX, (MEET.minZ + HALL.maxZ) / 2);
-  glassWall(0.04, HALL.maxZ - MEET.minZ, MEET.split, (MEET.minZ + HALL.maxZ) / 2);
-  for (const x of [MEET.minX + 1.1, MEET.split + 1.1]) box(0.05, DROP_CEIL, 0.06, alu, x, 0, MEET.minZ, { cast: false }); // door frames
-  solid(MEET.minX, MEET.maxX + 0.05, MEET.minZ - 0.05, MEET.minZ + 0.05, 'glass');
-  solid(MEET.maxX - 0.05, MEET.maxX + 0.05, MEET.minZ, HALL.maxZ, 'glass');
+  // Along the walkway (x = MEET.minX), across the south end, and between the two rooms.
+  glassWall(0.04, MEET.maxZ - MEET.minZ, MEET.minX, (MEET.minZ + MEET.maxZ) / 2);
+  glassWall(MEET.maxX - MEET.minX, 0.04, (MEET.minX + MEET.maxX) / 2, MEET.maxZ);
+  glassWall(MEET.maxX - MEET.minX - 0.1, 0.04, (MEET.minX + MEET.maxX) / 2, MEET.split);
+  for (const z of [MEET.split + 1.1, MEET.minZ + 1.1]) box(0.06, DROP_CEIL, 0.05, alu, MEET.minX, 0, z, { cast: false }); // door frames
+  solid(MEET.minX - 0.05, MEET.minX + 0.05, MEET.minZ, MEET.maxZ, 'glass');
+  solid(MEET.minX, MEET.maxX, MEET.maxZ - 0.05, MEET.maxZ + 0.05, 'glass');
 
-  // ---- kitchen cabinets along the south wall
-  const wood = mat(0x9a6b43, { roughness: 0.6 });
+  // ---- kitchen cabinets along the south wall (pale oak, as in the photos)
+  const wood = mat(0xc4a27a, { roughness: 0.6 });
   const stone = mat(0xf1efea, { roughness: 0.25 });
   box(6.4, 0.88, 0.62, wood, 12.25, 0, HALL.maxZ - 0.31);
   box(6.44, 0.04, 0.66, stone, 12.25, 0.88, HALL.maxZ - 0.33);
   box(6.4, 0.8, 0.36, wood, 12.25, 1.5, HALL.maxZ - 0.18);
   solid(9.05, 15.45, HALL.maxZ - 0.66, HALL.maxZ, 'cabinets');
 
-  // ---- the game room's double doors: they rest closed, swing open when someone walks into
-  // them (either way), and drift shut again. A door that can't swing any further blocks you.
-  const doorMat = findMaterial(shell, 'door') ?? mat(0x6b5a48);
-  const LEAF = 0.91;
-  const doors = [];
-  for (const [hx, dir] of [[-3.83, 1], [-1.97, -1]]) {
-    const pivot = new THREE.Group();
-    const hz = GAME.minZ - 0.1; // in the middle of the wall's thickness
-    pivot.position.set(hx, 0, hz);
-    box(LEAF, 2.3, 0.04, doorMat, (dir * LEAF) / 2, 0, -0.02, { parent: pivot });
-    g.add(pivot);
-    // angle: pivot.rotation.y; the leaf points along (cos, -sin) of (angle + off).
-    doors.push({ pivot, hx, hz, off: dir > 0 ? 0 : Math.PI, angle: 0, vel: 0 });
-  }
-  const DOOR_LIMIT = Math.PI / 2 + 0.9; // nearly back against the wall either way
-  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-  /** Swing the doors for these walkers ([{pos, push}]); `push` walkers can be shoved back. */
-  function updateDoors(dt, walkers) {
-    const R = 0.3;
-    for (const d of doors) {
-      let pushed = false;
-      for (const { pos, push } of walkers) {
-        const dx = pos.x - d.hx;
-        const dz = pos.z - d.hz;
-        const dist = Math.hypot(dx, dz);
-        if (dist < 0.05 || dist > LEAF + R) continue;
-        const leaf = d.angle + d.off;
-        const phi = Math.atan2(-dz, dx);
-        const diff = wrap(phi - leaf);
-        const need = Math.asin(Math.min(1, R / dist));
-        if (Math.abs(diff) >= need || Math.abs(diff) > Math.PI / 2) continue;
-        // Swing the leaf just clear of the walker, away from them.
-        const want = wrap(phi - Math.sign(diff || 1) * need - d.off);
-        const clamped = Math.max(-DOOR_LIMIT, Math.min(DOOR_LIMIT, want));
-        d.vel = (clamped - d.angle) / Math.max(dt, 1e-3) * 0.3;
-        d.angle = clamped;
-        pushed = true;
-        if (clamped !== want && push) {
-          // Against its stop: the door holds, so the walker is pushed back off it.
-          const lx = Math.cos(clamped + d.off);
-          const lz = -Math.sin(clamped + d.off);
-          const along = Math.max(0, Math.min(LEAF, dx * lx + dz * lz));
-          const cx = d.hx + lx * along;
-          const cz = d.hz + lz * along;
-          const ox = pos.x - cx;
-          const oz = pos.z - cz;
-          const o = Math.hypot(ox, oz) || 1;
-          if (o < R) {
-            pos.x = cx + (ox / o) * R;
-            pos.z = cz + (oz / o) * R;
-          }
-        }
-      }
-      if (!pushed) {
-        // A gentle closer: springs back with a little overshoot.
-        d.vel += (-d.angle * 3.5 - d.vel * 2.6) * dt;
-        d.angle = Math.max(-DOOR_LIMIT, Math.min(DOOR_LIMIT, d.angle + d.vel * dt));
-      }
-      d.pivot.rotation.y = d.angle;
-    }
-  }
+  // The real game room has no doors (it opens straight onto the desks); Explore still calls this.
+  function updateDoors() {}
 
   // ---- lighting: a few broad fixtures per area, plus one shadow light that follows you
   const lights = [];
@@ -329,9 +292,9 @@ export function buildFloor(scene, shell, arena) {
     lights.push(l);
     return l;
   };
-  for (const x of [-1.2, 4.6]) for (const z of [-10.4, -17.2]) spot(x, z, DROP_CEIL - 0.05, 0xfff6ea, 14, 13, 1.3);
-  spot(-9.6, -16.4, DROP_CEIL - 0.05, 0xffe2bd, 10, 9, 1.3); // lounge
-  spot(-9.6, -9.4, DROP_CEIL - 0.05, 0xfff6ea, 7, 8, 1.3); // meeting rooms / corridor
+  for (const x of [-3.6, 2.0]) for (const z of [-10.4, -15.0]) spot(x, z, DROP_CEIL - 0.05, 0xfff6ea, 14, 13, 1.3);
+  spot(-5.0, -18.4, DROP_CEIL - 0.05, 0xffe2bd, 10, 9, 1.3); // lounge
+  spot(6.4, -15.8, DROP_CEIL - 0.05, 0xfff6ea, 7, 8, 1.3); // meeting rooms
   spot(12.5, -15.5, KITCHEN_CEIL - 0.1, 0xffe9cc, 14, 13, 1.3); // kitchen + dining
   const follow = spot(0, -12, DROP_CEIL - 0.1, 0xfff3e0, 0, 7, 1.0);
   follow.castShadow = true;
@@ -344,19 +307,19 @@ export function buildFloor(scene, shell, arena) {
   // ---- where the walker's centre may go
   const rects = [
     { minX: GAME.minX + 0.25 + M, maxX: GAME.maxX - 0.25 - M, minZ: GAME.minZ + 0.25 + M, maxZ: GAME.maxZ - 0.25 - M },
-    { minX: DOOR.minX + 0.2 + M, maxX: DOOR.maxX - 0.2 - M, minZ: HALL.maxZ - 0.8, maxZ: GAME.minZ + 1 },
+    { minX: OPEN.minX + 0.25 + M, maxX: OPEN.maxX - M, minZ: HALL.maxZ - 0.8, maxZ: GAME.minZ + 1 },
     { minX: HALL.minX + 0.2 + M, maxX: HALL.maxX - 0.2 - M, minZ: HALL.minZ + 0.2 + M, maxZ: HALL.maxZ - M },
   ];
   // …and the camera (with the ceiling height of each part).
   const camRects = [
     { minX: GAME.minX + 0.1, maxX: GAME.maxX - 0.1, minZ: GAME.minZ + 0.1, maxZ: GAME.maxZ - 0.1, top: 2.7 },
-    { minX: DOOR.minX + 0.05, maxX: DOOR.maxX - 0.05, minZ: HALL.maxZ - 0.2, maxZ: GAME.minZ + 0.3, top: DOOR.h - 0.1 },
+    { minX: OPEN.minX + 0.1, maxX: OPEN.maxX - 0.05, minZ: HALL.maxZ - 0.2, maxZ: GAME.minZ + 0.3, top: OPEN.h - 0.1 },
     { minX: HALL.minX + 0.1, maxX: KITCHEN_X - 0.1, minZ: HALL.minZ + 0.1, maxZ: HALL.maxZ - 0.1, top: DROP_CEIL - 0.15 },
     { minX: KITCHEN_X - 0.1, maxX: HALL.maxX - 0.1, minZ: HALL.minZ + 0.1, maxZ: HALL.maxZ - 0.1, top: KITCHEN_CEIL - 0.4 },
   ];
 
   // Places the camera must not go even though they're inside (behind the meeting rooms' glass).
-  const camBlocks = [{ minX: MEET.minX, maxX: MEET.maxX + 0.15, minZ: MEET.minZ - 0.15, maxZ: HALL.maxZ }];
+  const camBlocks = [{ minX: MEET.minX - 0.15, maxX: MEET.maxX, minZ: MEET.minZ, maxZ: MEET.maxZ + 0.15 }];
 
   let wasInGame = true;
   return {
@@ -388,23 +351,33 @@ export function buildFloor(scene, shell, arena) {
   };
 }
 
-/** Take out the game room's back wall (a single quad in the shell) and the closed doors. */
+/**
+ * Take out the game room's walls that the real room doesn't have: the back (-Z) wall, open onto
+ * the desks, and the west and south walls, which are windows (Floor builds those). Also the
+ * shell's closed doors.
+ */
 function openDoorway(shell, g) {
-  const walls = shell.getObjectByName('walls_white');
-  if (walls?.geometry) {
-    const geo = walls.geometry;
+  // Drop the triangles of a shell mesh that lie wholly on one of the removed sides.
+  const cut = (name, drop) => {
+    const mesh = shell.getObjectByName(name);
+    if (!mesh?.geometry) return;
+    const geo = mesh.geometry;
     const pos = geo.attributes.position;
     const idx = geo.index ? Array.from(geo.index.array) : [...Array(pos.count).keys()];
     const keep = [];
     for (let i = 0; i < idx.length; i += 3) {
-      const back = [0, 1, 2].every((k) => pos.getZ(idx[i + k]) < GAME.minZ + 0.01);
-      if (!back) keep.push(idx[i], idx[i + 1], idx[i + 2]);
+      const all = (f) => [0, 1, 2].every((k) => f(pos.getX(idx[i + k]), pos.getZ(idx[i + k])));
+      if (!drop(all)) keep.push(idx[i], idx[i + 1], idx[i + 2]);
     }
     const clone = geo.clone();
     clone.setIndex(keep);
-    walls.geometry = clone;
-  }
-  for (const name of ['doors', 'door_handles']) {
+    mesh.geometry = clone;
+  };
+  cut('walls_white', (all) => all((x, z) => z < GAME.minZ + 0.01) || all((x) => x < GAME.minX + 0.01) || all((x, z) => z > GAME.maxZ - 0.01));
+  // The baseboard along the open side would run across the opening.
+  cut('baseboards', (all) => all((x, z) => z < GAME.minZ + 0.03));
+  // The real wall behind the sofa is plain white (Floor's stub wall), not the shell's grey accent.
+  for (const name of ['doors', 'door_handles', 'door_frame', 'feature_wall']) {
     const o = shell.getObjectByName(name);
     if (o) o.visible = false;
   }
@@ -694,30 +667,6 @@ function addViews(g) {
   const H = 24;
   const Y = 1.6 - H * 0.02; // canvas 52% from the top lands at ~eye height
   view(bay(1), 64, H, 2, Y, HALL.minZ - 14, 0);
-  view(bay(4), 40, H, HALL.minX - 14, Y, -13.5, Math.PI / 2);
-  // East: the old brick building across the street, close.
-  view(
-    (x, w, h) => {
-      x.fillStyle = '#9a5a43';
-      x.fillRect(0, 0, w, h);
-      for (let yy = 0; yy < h; yy += 10)
-        for (let xx = (yy / 10) % 2 ? -14 : 0; xx < w; xx += 28) {
-          x.fillStyle = `rgb(${140 + Math.random() * 30},${74 + Math.random() * 20},${56 + Math.random() * 16})`;
-          x.fillRect(xx + 1, yy + 1, 26, 8);
-        }
-      for (let row = 0; row < 4; row++)
-        for (let col = 0; col < 9; col++) {
-          x.fillStyle = '#2b3138';
-          x.fillRect(80 + col * 220, 90 + row * 240, 110, 150);
-          x.fillStyle = '#d9d2c4';
-          x.fillRect(74 + col * 220, 240 + row * 240, 122, 10);
-        }
-    },
-    40,
-    24,
-    HALL.maxX + 9,
-    Y - 4,
-    -13.5,
-    -Math.PI / 2
-  );
+  view(bay(4), 64, H, HALL.minX - 14, Y, -7, Math.PI / 2);
+  view(bay(7), 48, H, 0, Y, GAME.maxZ + 14, Math.PI);
 }
