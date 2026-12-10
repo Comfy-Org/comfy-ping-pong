@@ -93,7 +93,8 @@ export class Explore {
 
     // Activity spots. Ping pong is live; the café tables get chess and cards (coming next).
     const scene = this.game.scene;
-    const back = tables.filter((t) => t.z < 0).sort((a, b) => a.x - b.x);
+    // The two café tables in the game room's south-west corner: the nearer the table is chess.
+    const back = tables.sort((a, b) => a.z - b.z);
     if (back[0]) {
       const t = back[0];
       // The two chairs facing this table, with their seat height (raycast down onto the seat).
