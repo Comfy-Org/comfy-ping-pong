@@ -42,8 +42,12 @@ add('game', 'ladder_shelf.glb', 2.85, 0, -4.55, -90);
 add('game', 'paddle_rack.glb', 3.08, 1.2, -0.4, -90, flat);
 add('game', 'fire_extinguisher_sign.glb', 3.09, 1.3, 0.6, -90, flat);
 add('game', 'wall_posters.glb', 3.08, 1.6, 2.1, -90, flat);
-add('game', 'coat_rack.glb', 2.7, 0, 3.85);
-add('game', 'exit_sign.glb', 3.08, 2.55, 5.2, -90, flat); // over the way out to the corridor
+add('game', 'coat_rack.glb', 2.8, 0, 3.75); // at the corridor's mouth
+add('corridor', 'wall_posters.glb', 4.28, 1.6, 7.08, -90, flat); // by the closet doors
+// Mustard lounge chairs just inside, by the conference room's wall.
+add('game', 'lounge_chair.glb', 2.3, 0, 5.35, 200, { tint: '#b08a3a' });
+add('game', 'lounge_chair.glb', 1.3, 0, 5.4, 165, { tint: '#b08a3a' });
+add('game', 'exit_sign.glb', 3.8, 2.55, 3.52, 0, flat); // at the corridor's end
 
 // The north-west meeting room: a round table, two chairs.
 add('meeting', 'cafe_table.glb', -2.6, 0, -8.2);
@@ -58,12 +62,12 @@ add('reception', 'marble_coffee_table.glb', 8.7, 0, 6.55);
 add('reception', 'lounge_chair.glb', 7.6, 0, 5.5, 150, { tint: '#46684f' }); // green velvet
 add('reception', 'lounge_chair.glb', 9.8, 0, 5.5, -150, { tint: '#46684f' });
 for (const x of [8.2, 9.2]) add('reception', 'pendant_light.glb', x, 2.85, 6.55);
-add('reception', 'cafe_table.glb', 5.7, 0, 8.6);
-add('reception', 'dining_chair_black.glb', 5.7, 0, 7.95, 0);
-add('reception', 'dining_chair_black.glb', 6.35, 0, 8.6, -90);
+add('reception', 'cafe_table.glb', 12.1, 0, 7.4); // in the corner by the window, clear of the way to the corridor
+add('reception', 'dining_chair_black.glb', 12.1, 0, 6.75, 0);
+add('reception', 'dining_chair_black.glb', 11.45, 0, 7.4, 90);
 add('reception', 'floor_lamp_paper.glb', 10.4, 0, 8.95);
 add('reception', 'potted_tree.glb', 12.5, 0, 8.9);
-add('reception', 'exit_sign.glb', 6.05, 2.55, 3.12, 0, flat); // over the doors to the lift lobby
+add('reception', 'exit_sign.glb', 6.4, 2.55, 3.12, 0, flat); // over the doors to the lift lobby
 
 // The conference room behind the game room: a long table (two pushed together), chairs.
 for (const x of [-1.9, 0.5]) add('conference', 'dining_table_wood.glb', x, 0, 7.8, 0);
@@ -73,7 +77,7 @@ for (const x of [-2.6, -1.3, 0, 1.2]) {
 }
 
 // The lift lobby: exit signs at both ends.
-add('elevators', 'exit_sign.glb', 6.05, 2.5, 2.88, 180, flat);
+add('elevators', 'exit_sign.glb', 6.4, 2.5, 2.88, 180, flat);
 add('elevators', 'exit_sign.glb', 6.05, 2.5, -6.48, 0, flat);
 
 // Open desk area: back-to-back rows of standing desks between the west windows and the walkway

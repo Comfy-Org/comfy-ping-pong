@@ -226,21 +226,54 @@
  {
   "file": "coat_rack.glb",
   "position": [
-   2.7,
+   2.8,
    0,
-   3.85
+   3.75
   ],
   "rotY": 0,
   "zone": "game"
  },
  {
-  "file": "exit_sign.glb",
+  "file": "wall_posters.glb",
   "position": [
-   3.08,
-   2.55,
-   5.2
+   4.28,
+   1.6,
+   7.08
   ],
   "rotY": -90,
+  "zone": "corridor",
+  "castShadow": false
+ },
+ {
+  "file": "lounge_chair.glb",
+  "position": [
+   2.3,
+   0,
+   5.35
+  ],
+  "rotY": 200,
+  "zone": "game",
+  "tint": "#b08a3a"
+ },
+ {
+  "file": "lounge_chair.glb",
+  "position": [
+   1.3,
+   0,
+   5.4
+  ],
+  "rotY": 165,
+  "zone": "game",
+  "tint": "#b08a3a"
+ },
+ {
+  "file": "exit_sign.glb",
+  "position": [
+   3.8,
+   2.55,
+   3.52
+  ],
+  "rotY": 0,
   "zone": "game",
   "castShadow": false
  },
@@ -339,9 +372,9 @@
  {
   "file": "cafe_table.glb",
   "position": [
-   5.7,
+   12.1,
    0,
-   8.6
+   7.4
   ],
   "rotY": 0,
   "zone": "reception"
@@ -349,9 +382,9 @@
  {
   "file": "dining_chair_black.glb",
   "position": [
-   5.7,
+   12.1,
    0,
-   7.95
+   6.75
   ],
   "rotY": 0,
   "zone": "reception"
@@ -359,11 +392,11 @@
  {
   "file": "dining_chair_black.glb",
   "position": [
-   6.35,
+   11.45,
    0,
-   8.6
+   7.4
   ],
-  "rotY": -90,
+  "rotY": 90,
   "zone": "reception"
  },
  {
@@ -389,7 +422,7 @@
  {
   "file": "exit_sign.glb",
   "position": [
-   6.05,
+   6.4,
    2.55,
    3.12
   ],
@@ -500,7 +533,7 @@
  {
   "file": "exit_sign.glb",
   "position": [
-   6.05,
+   6.4,
    2.5,
    2.88
   ],
