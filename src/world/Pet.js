@@ -111,6 +111,24 @@ export class Pet {
       else keep.push(old[t], old[t + 1], old[t + 2]);
     }
     if (!cut) return;
+    const near = (i) => Math.abs(pos.getX(i)) > SIT_LEG.x0 - 0.06 && Math.abs(pos.getX(i)) < SIT_LEG.x1 + 0.06 && pos.getY(i) < SIT_LEG.top + 0.06;
+    // Slivers of leg the cut left hanging (no longer joined to the body) go too.
+    const root = new Int32Array(pos.count).map((_, i) => i);
+    const find = (x) => {
+      while (root[x] !== x) x = root[x] = root[root[x]];
+      return x;
+    };
+    for (let t = 0; t < keep.length; t += 3) {
+      const a = find(weld[keep[t]]);
+      root[find(weld[keep[t + 1]])] = a;
+      root[find(weld[keep[t + 2]])] = a;
+    }
+    const loose = new Map(); // piece → all its vertices near the legs?
+    for (const i of keep) {
+      const r = find(weld[i]);
+      loose.set(r, (loose.get(r) ?? true) && near(i));
+    }
+    for (let t = keep.length - 3; t >= 0; t -= 3) if (loose.get(find(weld[keep[t]]))) keep.splice(t, 3);
     // Open edges near the cut: used by one remaining triangle only (welded).
     const count = new Map();
     const ek = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
@@ -120,7 +138,6 @@ export class Pet {
         count.set(e, (count.get(e) ?? 0) + 1);
       }
     }
-    const near = (i) => Math.abs(pos.getX(i)) > SIT_LEG.x0 - 0.06 && Math.abs(pos.getX(i)) < SIT_LEG.x1 + 0.06 && pos.getY(i) < SIT_LEG.top + 0.06;
     const open = []; // [a, b] in the remaining triangle's winding
     for (let t = 0; t < keep.length; t += 3) {
       for (let k = 0; k < 3; k++) {
@@ -128,44 +145,115 @@ export class Pet {
         if (count.get(ek(weld[a], weld[b])) === 1 && near(a) && near(b)) open.push([a, b]);
       }
     }
-    // One cap per side: a fan from the opening's centre, wound against the edges so it faces out.
-    const n = pos.count;
-    const caps = [-1, 1].map((sx) => open.filter(([a]) => Math.sign(pos.getX(a)) === sx));
-    const centres = caps.map((edges) => {
-      const c = { p: new THREE.Vector3(), nrm: new THREE.Vector3(), uv: new THREE.Vector2(), m: 0 };
-      for (const [a] of edges) {
-        c.p.add(new THREE.Vector3().fromBufferAttribute(pos, a));
-        if (src.attributes.normal) c.nrm.add(new THREE.Vector3().fromBufferAttribute(src.attributes.normal, a));
-        if (src.attributes.uv) c.uv.add(new THREE.Vector2().fromBufferAttribute(src.attributes.uv, a));
-        c.m++;
+    // Walk the open edges into loops (one per opening).
+    const next = new Map(); // welded start → [a, b]
+    for (const e of open) next.set(weld[e[0]], e);
+    const loops = [];
+    const seen = new Set();
+    for (const w0 of next.keys()) {
+      const loop = [];
+      for (let w = w0; next.has(w) && !seen.has(w); w = weld[next.get(w)[1]]) {
+        seen.add(w);
+        loop.push(next.get(w)[0]);
       }
-      if (c.m) c.p.divideScalar(c.m), c.uv.divideScalar(c.m), c.nrm.normalize();
-      return c;
-    });
+      if (loop.length >= 3) loops.push(loop);
+    }
+    // Patch each opening with rings that close in on its centre and bulge out like the belly
+    // around it, normals easing from the rim's to the bulge's, so it shades as one surface.
+    const RINGS = 4;
+    const nrmAt = src.attributes.normal;
+    const add = []; // { p, n, from } for the new vertices
+    const patch = [];
+    const v = (i, at) => new THREE.Vector3().fromBufferAttribute(at, i);
+    for (const loop of loops) {
+      const L = loop.length;
+      const c = new THREE.Vector3();
+      const up = new THREE.Vector3();
+      for (const i of loop) c.add(v(i, pos)), nrmAt && up.add(v(i, nrmAt));
+      c.divideScalar(L);
+      if (!nrmAt || up.lengthSq() < 1e-8) up.set(0, -0.5, 1);
+      up.normalize();
+      let r = 0;
+      for (const i of loop) r += v(i, pos).distanceTo(c);
+      const bulge = (0.12 * r) / L;
+      const base = pos.count + add.length;
+      for (let k = 0; k < RINGS; k++) {
+        const t = k / RINGS;
+        const lift = bulge * (1 - (1 - t) * (1 - t));
+        for (const i of loop) {
+          const p = v(i, pos).lerp(c, t).addScaledVector(up, lift);
+          const nn = (nrmAt ? v(i, nrmAt) : up.clone()).lerp(up, t).normalize();
+          add.push({ p, n: nn, from: i });
+        }
+      }
+      add.push({ p: c.clone().addScaledVector(up, bulge), n: up.clone(), from: loop[0] });
+      const at = (k, i) => base + k * L + (i % L);
+      const mid = base + RINGS * L;
+      for (let k = 0; k < RINGS; k++) {
+        for (let i = 0; i < L; i++) {
+          // Wound against the rim's edges (a → b), so the patch faces out.
+          if (k === RINGS - 1) patch.push(at(k, i + 1), at(k, i), mid);
+          else patch.push(at(k, i + 1), at(k, i), at(k + 1, i), at(k, i + 1), at(k + 1, i), at(k + 1, i + 1));
+        }
+      }
+    }
+    const n = pos.count;
     const geo = new THREE.BufferGeometry();
     for (const name of Object.keys(src.attributes)) {
       const at = src.attributes[name];
-      const arr = new Float32Array((n + 2) * at.itemSize); // getX & co. return de-normalized values
+      const arr = new Float32Array((n + add.length) * at.itemSize); // getX & co. return de-normalized values
       const get = ['getX', 'getY', 'getZ', 'getW'];
       // Copy per component: glTF attributes may be interleaved (at.array is the shared buffer).
       for (let i = 0; i < n; i++) for (let k = 0; k < at.itemSize; k++) arr[i * at.itemSize + k] = at[get[k]](i);
-      centres.forEach((c, j) => {
+      add.forEach((a, j) => {
         const o = (n + j) * at.itemSize;
-        if (name === 'position') c.p.toArray(arr, o);
-        else if (name === 'normal') c.nrm.toArray(arr, o);
-        else if (name === 'uv') c.uv.toArray(arr, o);
-        else if (caps[j].length) for (let k = 0; k < at.itemSize; k++) arr[o + k] = at[get[k]](caps[j][0][0]);
+        if (name === 'position') a.p.toArray(arr, o);
+        else if (name === 'normal') a.n.toArray(arr, o);
+        else for (let k = 0; k < at.itemSize; k++) arr[o + k] = at[get[k]](a.from);
       });
       geo.setAttribute(name, new THREE.BufferAttribute(arr, at.itemSize));
     }
-    const tris = keep.slice();
-    caps.forEach((edges, j) => edges.forEach(([a, b]) => tris.push(b, a, n + j)));
-    geo.setIndex(tris);
-    // The caps' UVs would smear the texture across the opening: plain fur instead.
+    geo.setIndex([...keep, ...patch]);
+    // The patches' UVs would smear the texture across them: they get the fur's average colour.
     geo.addGroup(0, keep.length, 0);
-    geo.addGroup(keep.length, tris.length - keep.length, 1);
+    geo.addGroup(keep.length, patch.length, 1);
     mesh.geometry = geo; // the original stays with the loader's cache
-    mesh.material = [mesh.material, new THREE.MeshStandardMaterial({ color: FUR, roughness: 0.95 })];
+    const mat = mesh.material;
+    const rimUVs = src.attributes.uv ? loops.flat().map((i) => new THREE.Vector2().fromBufferAttribute(src.attributes.uv, i)) : [];
+    const fur = new THREE.MeshStandardMaterial({
+      color: this._averageColour(mat.map, rimUVs) ?? FUR,
+      roughness: mat.roughness ?? 0.95,
+      metalness: mat.metalness ?? 0,
+    });
+    mesh.material = [mat, fur];
+  }
+
+  /** The texture's average colour at these UVs (sRGB), or null if it can't be read. */
+  _averageColour(map, uvs) {
+    const img = map?.image;
+    if (!img?.width || !uvs.length) return null;
+    const W = 128;
+    const H = Math.max(1, Math.round((W * img.height) / img.width));
+    const cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    const cx = cv.getContext('2d', { willReadFrequently: true });
+    try {
+      cx.drawImage(img, 0, 0, W, H);
+      const px = cx.getImageData(0, 0, W, H).data;
+      let r = 0, g = 0, b = 0;
+      for (const uv of uvs) {
+        const u = ((uv.x % 1) + 1) % 1;
+        const w = ((uv.y % 1) + 1) % 1;
+        const y = map.flipY ? 1 - w : w;
+        const k = (Math.min(H - 1, Math.floor(y * H)) * W + Math.min(W - 1, Math.floor(u * W))) * 4;
+        r += px[k], g += px[k + 1], b += px[k + 2];
+      }
+      const m = uvs.length * 255;
+      return new THREE.Color().setRGB(r / m, g / m, b / m, THREE.SRGBColorSpace);
+    } catch {
+      return null;
+    }
   }
 
   _buildLegs() {
