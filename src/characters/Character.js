@@ -961,7 +961,9 @@ export class Character {
       if (this.bones) {
         const bounce = Math.max(0, Math.cos(ph * 2 - Math.PI)) * 0.03 * moving;
         const inertia = THREE.MathUtils.clamp(w._acc * 0.03, -0.14, 0.1);
-        rotateBoneWorld(this.bones.spine, _axis, -0.04 * moving - 0.12 * jog - bounce - inertia - 0.015 * drift(w.t, this._seed + 5) * moving);
+        // (Positive about the left axis is forward, as leaning over the table below. These were
+        // negated, which had him walking leaning back with his head behind his hips.)
+        rotateBoneWorld(this.bones.spine, _axis, 0.13 * moving + 0.08 * jog + bounce + inertia + 0.015 * drift(w.t, this._seed + 5) * moving);
         rotateBoneWorld(this.bones.spine, _fwd, -Math.cos(ph - 1.1 * Math.PI) * 0.04 * moving);
       }
       // Turning is layered through the body: the head and eyes lead (the look-at turns toward
@@ -976,6 +978,8 @@ export class Character {
       if (this.head) {
         rotateBoneWorld(this.head, UP_W, -Math.sin(ph - 0.2) * 0.07 * moving + THREE.MathUtils.clamp(w._yawRate * 0.12, -0.3, 0.3));
         rotateBoneWorld(this.head, _fwd, -bank * 0.6);
+        // The head rides forward with the lean but keeps the eyes up on where he's going.
+        rotateBoneWorld(this.head, _axis, -(0.13 * moving + 0.08 * jog) * 0.6);
       }
     }
 
