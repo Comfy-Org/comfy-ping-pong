@@ -4,6 +4,7 @@ import { Gulls } from './Gulls.js';
 import { Seats } from './Seats.js';
 import { withInteriors } from './interiorWindows.js';
 import { loadCars, makeCar } from './Cars.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
  * The ground floor of 201 Spear: the lobby, and out through its glass doors, the corner of Spear
@@ -196,9 +197,10 @@ export class Lobby {
     this._entrance();
     this._reception();
     this._lounge();
+    this._merged(() => this._lobbyDetail());
     this._elevatorBank();
     this._groundFloor();
-    this._cafe();
+    this._merged(() => this._cafe());
     this._buildings(street, bay);
     this._street();
     this._streetFurniture();
@@ -481,10 +483,114 @@ export class Lobby {
     this.colliders.push({ minX: x - 0.5, maxX: x + 0.5, minZ: z - 0.35, maxZ: z + 0.65, top: 0.45, name: 'table' });
     // A building directory on the west wall.
     const dir = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.5), new THREE.MeshBasicMaterial({ map: directoryTexture() }));
-    dir.position.set(LOBBY.minX + 0.005, 1.55, 1.6);
+    dir.position.set(LOBBY.minX + 0.075, 1.55, 1.6);
     dir.rotation.y = Math.PI / 2;
     g.add(dir);
     this.spots.push({ id: 'directory', label: 'Read the directory', x: LOBBY.minX + 0.9, z: 1.6, r: 0.8, act: () => this.game.hud.message('Directory', 'Comfy Org — 17th floor. The roof is “staff only”, which nobody has ever enforced.', 2.8) });
+  }
+
+  /**
+   * Runs `build` with a scratch group as `this.group`, then bakes every plain mesh it made into
+   * one mesh per material (and shadow setting): dozens of chairs and cups cost a few draw calls.
+   * Lights, instanced meshes and anything else are moved over as they are.
+   */
+  _merged(build) {
+    const real = this.group;
+    const tmp = (this.group = new THREE.Group());
+    try {
+      build();
+    } finally {
+      this.group = real;
+    }
+    tmp.updateMatrixWorld(true);
+    const buckets = new Map();
+    const others = [];
+    tmp.traverse((o) => {
+      if (o === tmp) return;
+      if (o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material)) {
+        const key = `${o.material.uuid}|${o.castShadow}`;
+        let geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+        geo = new THREE.BufferGeometry().copy(geo);
+        for (const name of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(name)) geo.deleteAttribute(name);
+        if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((geo.attributes.position.count) * 2), 2));
+        if (!geo.attributes.normal) geo.computeVertexNormals();
+        geo.applyMatrix4(o.matrixWorld);
+        (buckets.get(key) ?? buckets.set(key, { mat: o.material, cast: o.castShadow, geos: [] }).get(key)).geos.push(geo);
+      } else if (o.isLight || o.isInstancedMesh) others.push(o);
+    });
+    for (const o of others) real.attach(o);
+    for (const { mat, cast, geos } of buckets.values()) {
+      const m = new THREE.Mesh(mergeGeometries(geos, false), mat);
+      m.castShadow = cast;
+      m.receiveShadow = true;
+      real.add(m);
+    }
+  }
+
+  /**
+   * The lobby's finish: a warm oak slat wall down the west side with a light line along its top,
+   * a big painting and a bench in front of it, a ring of light over the lounge, olive trees in
+   * tall planters by the glass.
+   */
+  _lobbyDetail() {
+    const g = this.group;
+    const L = LOBBY;
+    const z0 = -4.9;
+    const z1 = 7.9;
+    const top = L.h - 0.35;
+    this._box(0.03, top, z1 - z0, new THREE.MeshStandardMaterial({ color: '#2a2019', roughness: 0.8 }), L.minX + 0.015, 0, (z0 + z1) / 2, { cast: false });
+    const n = Math.floor((z1 - z0) / 0.1);
+    const slats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.04, top, 0.05), new THREE.MeshStandardMaterial({ color: '#a8774b', roughness: 0.55 }), n);
+    const m = new THREE.Matrix4();
+    for (let i = 0; i < n; i++) slats.setMatrixAt(i, m.makeTranslation(L.minX + 0.05, top / 2, z0 + 0.05 + i * 0.1));
+    slats.receiveShadow = true;
+    g.add(slats);
+    this._box(0.03, 0.03, z1 - z0, new THREE.MeshBasicMaterial({ color: '#fff3dc' }), L.minX + 0.06, top + 0.02, (z0 + z1) / 2, { cast: false });
+    // The painting, in a thin black frame, over a bench.
+    const art = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.6), new THREE.MeshStandardMaterial({ map: paintingTexture(), roughness: 0.85 }));
+    art.rotation.y = Math.PI / 2;
+    art.position.set(L.minX + 0.11, 2.15, 5.3);
+    this._box(0.04, 1.7, 2.7, new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.4 }), L.minX + 0.085, 1.3, 5.3, { cast: false });
+    g.add(art);
+    const oak = new THREE.MeshStandardMaterial({ color: '#8a6040', roughness: 0.5 });
+    this._box(0.5, 0.06, 2.8, oak, L.minX + 0.45, 0.42, 5.3);
+    for (const dz of [-1.25, 1.25]) this._box(0.44, 0.42, 0.06, new THREE.MeshStandardMaterial({ color: '#1c1c1c', roughness: 0.4, metalness: 0.4 }), L.minX + 0.45, 0, 5.3 + dz, { cast: false });
+    this.colliders.push({ minX: L.minX, maxX: L.minX + 0.72, minZ: 3.85, maxZ: 6.75, top: 0.48, name: 'bench' });
+    // A ring of light over the lounge.
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.045, 10, 64), new THREE.MeshBasicMaterial({ color: '#fff1d6' }));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(RUG.x, L.h - 1.05, RUG.z);
+    const housingRing = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.06, 6, 64, Math.PI * 2), new THREE.MeshStandardMaterial({ color: '#1d1d1d', metalness: 0.6, roughness: 0.4 }));
+    housingRing.rotation.x = Math.PI / 2;
+    housingRing.position.set(RUG.x, L.h - 1.0, RUG.z);
+    housingRing.scale.set(1, 1, 0.6);
+    g.add(ring, housingRing);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.98, 4), new THREE.MeshBasicMaterial({ color: '#222' }));
+      c.position.set(RUG.x + Math.cos(a) * 1.3, L.h - 0.5, RUG.z + Math.sin(a) * 1.3);
+      g.add(c);
+    }
+    // Olive trees in tall planters, either side of the glass.
+    const planter = new THREE.MeshStandardMaterial({ color: '#d9d5cc', roughness: 0.6 });
+    const leaves = new THREE.MeshStandardMaterial({ color: '#7d8f63', roughness: 0.9, flatShading: true });
+    const bark = new THREE.MeshStandardMaterial({ color: '#5b4a3b', roughness: 0.9 });
+    for (const [x, z] of [[5.9, 7.9]]) {
+      this._box(0.75, 0.8, 0.75, planter, x, 0, z);
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 1.6, 7), bark);
+      t.position.set(x, 1.6, z);
+      t.rotation.z = 0.08;
+      t.castShadow = true;
+      g.add(t);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34 + (k % 3) * 0.06, 1), leaves);
+        b.position.set(x + Math.cos(a) * 0.35, 2.45 + (k % 2) * 0.3, z + Math.sin(a) * 0.3);
+        b.castShadow = true;
+        g.add(b);
+      }
+      this.colliders.push({ minX: x - 0.4, maxX: x + 0.4, minZ: z - 0.4, maxZ: z + 0.4, name: 'planter' });
+    }
   }
 
   /** The other lifts in the bank: doors that stay shut, their own buttons and indicators. */
@@ -793,7 +899,7 @@ export class Lobby {
           if (b - a < 1e-6 || d - c < 1e-6) continue;
           if (notches.some(([n0, n1, n2, n3]) => mx > n0 && mx < n1 && mz > n2 && mz < n3)) continue;
           for (const [x, z] of [[a, c], [a, d], [b, d], [a, c], [b, d], [b, c]]) {
-            pos.push(x, 0, z);
+            pos.push(x, -0.003, z); // a hair below the floors laid at 0 (lobby, café)
             uv.push(x, -z);
           }
         }
@@ -2272,6 +2378,29 @@ function pedTextures() {
     x.stroke();
   });
   return { hand, walk, off: face() };
+}
+
+/** The lobby's painting: soft overlapping fields of colour, like a big abstract canvas. */
+function paintingTexture() {
+  const [c, x] = canvas(512, 316);
+  x.fillStyle = '#ece6da';
+  x.fillRect(0, 0, 512, 316);
+  const fields = [['#d9653b', 40, 30, 230, 180], ['#2f4f6f', 210, 90, 260, 190], ['#e9b949', 330, 20, 150, 120], ['#7d9b84', 60, 190, 200, 110]];
+  for (const [col, fx, fy, fw, fh] of fields) {
+    x.globalAlpha = 0.82;
+    x.fillStyle = col;
+    x.beginPath();
+    x.roundRect(fx, fy, fw, fh, 18);
+    x.fill();
+  }
+  x.globalAlpha = 1;
+  x.strokeStyle = '#1d1d1d';
+  x.lineWidth = 5;
+  x.beginPath();
+  x.moveTo(30, 260);
+  x.bezierCurveTo(160, 120, 300, 300, 480, 70);
+  x.stroke();
+  return tex(c, false);
 }
 
 /** Dark oak planks, staggered (one tile = 2.4 m). */
