@@ -8,6 +8,7 @@ import { Basketball } from './Basketball.js';
 import { Pet } from './Pet.js';
 import { Elevator, ELEVATOR_CAM_RECTS } from './Elevator.js';
 import { Rooftop } from './Rooftop.js';
+import { Lobby } from './Lobby.js';
 
 /**
  * Free-roam ("explore") mode: walk your avatar around the office.
@@ -56,7 +57,7 @@ export class Explore {
     this._move = new THREE.Vector3();
     this._dragging = false;
     this._nearSpot = null;
-    /** Which world you're in ('office' or 'roof'); the elevator swaps them. */
+    /** Which world you're in ('office', 'roof' or 'lobby'); the elevator swaps them. */
     this.world = 'office';
     /** Something scripted (the elevator ride, the telescope) that has the walker and camera. */
     this.cinematic = null;
@@ -133,9 +134,11 @@ export class Explore {
     // Every chair, stool, sofa, booth and beanbag (the chess chairs belong to chess).
     this.seats = new Seats(this.game, this, props, this.chess?.seats ?? []);
     this.spots.push(...this.seats.spots());
-    // The elevator in the game room's east wall, and where it goes.
+    // The elevator in the game room's east wall, and where it goes: up to the roof, or down to
+    // the lobby and out onto the street.
     this.rooftop = new Rooftop(this.game, this);
-    this.elevator = new Elevator(this.game, this, { office: { enter() {}, leave() {} }, roof: this.rooftop });
+    this.lobby = new Lobby(this.game, this);
+    this.elevator = new Elevator(this.game, this, { office: { enter() {}, leave() {} }, roof: this.rooftop, lobby: this.lobby });
     this.spots.push(this.elevator.spot());
     this.camRects = [...this.camRects, ...ELEVATOR_CAM_RECTS];
   }
@@ -249,11 +252,7 @@ export class Explore {
     const g = this.game;
     const me = g.players[g.localSide];
     // Called back to the match from somewhere else: come home first.
-    if (this.world !== 'office') {
-      this.rooftop.leave();
-      this.elevator.world = 'office';
-      this.elevator.indicator.set('17', 0);
-    }
+    if (this.world !== 'office') this.elevator.goHome();
     this.cinematic = null;
     this.active = false;
     this.chess?.onMatchResume();
@@ -284,6 +283,7 @@ export class Explore {
     this.game.arena.floor?.update(office && this.active && !this.chess?.seated && !this.seats?.terminal.open ? this.game.players[this.game.localSide].walk?.pos : null);
     this.elevator?.tick(dt);
     this.rooftop?.update(dt);
+    this.lobby?.update(dt);
     if (!this.active) return;
     const g = this.game;
     const me = g.players[g.localSide];
