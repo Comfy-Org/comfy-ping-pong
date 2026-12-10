@@ -313,13 +313,18 @@ export function buildFloor(scene, shell, arena) {
   // …and the camera (with the ceiling height of each part).
   const camRects = [
     { minX: GAME.minX + 0.1, maxX: GAME.maxX - 0.1, minZ: GAME.minZ + 0.1, maxZ: GAME.maxZ - 0.1, top: 2.7 },
-    { minX: OPEN.minX + 0.1, maxX: OPEN.maxX - 0.05, minZ: HALL.maxZ - 0.2, maxZ: GAME.minZ + 0.3, top: OPEN.h - 0.1 },
+    { minX: OPEN.minX + 0.1, maxX: OPEN.maxX - 0.15, minZ: HALL.maxZ - 0.2, maxZ: GAME.minZ + 0.3, top: OPEN.h - 0.1 },
     { minX: HALL.minX + 0.1, maxX: KITCHEN_X - 0.1, minZ: HALL.minZ + 0.1, maxZ: HALL.maxZ - 0.1, top: DROP_CEIL - 0.15 },
     { minX: KITCHEN_X - 0.1, maxX: HALL.maxX - 0.1, minZ: HALL.minZ + 0.1, maxZ: HALL.maxZ - 0.1, top: KITCHEN_CEIL - 0.4 },
   ];
 
-  // Places the camera must not go even though they're inside (behind the meeting rooms' glass).
-  const camBlocks = [{ minX: MEET.minX - 0.15, maxX: MEET.maxX, minZ: MEET.minZ, maxZ: MEET.maxZ + 0.15 }];
+  // Places the camera must not go even though they're inside: behind the meeting rooms' glass,
+  // and into the pillar between the game room's south windows.
+  const P = PILLAR.w / 2 + 0.15;
+  const camBlocks = [
+    { minX: MEET.minX - 0.15, maxX: MEET.maxX, minZ: MEET.minZ, maxZ: MEET.maxZ + 0.15 },
+    { minX: PILLAR.x - P, maxX: PILLAR.x + P, minZ: PILLAR.z - P, maxZ: GAME.maxZ + 0.2 },
+  ];
 
   let wasInGame = true;
   return {
