@@ -112,6 +112,8 @@ export class TV {
     this.video.addEventListener('playing', () => (this.failures = 0));
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || !this.items.length) return;
+      // The TV is on the office floor: elsewhere (the roof, the lobby) T and Y belong to that floor.
+      if (this.game.explore?.active && this.game.explore.world !== 'office') return;
       if (e.code === 'KeyT') {
         this.soundOn = !this.soundOn;
         this.video.muted = !this.soundOn;
