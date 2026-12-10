@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { buildFloor } from '../world/Floor.js';
+import { buildFloor, GAME_LIGHTS } from '../world/Floor.js';
 
 const BASE = '/assets/office/';
 const LAYOUT_URL = BASE + 'office_layout.json';
@@ -9,7 +9,8 @@ const LAYOUT_URL = BASE + 'office_layout.json';
  * Office set dressing — visual only; ball physics never reads these meshes.
  *
  * Layout comes from public/assets/office/office_layout.json (written by the asset pipeline):
- *   [{ file, position?: [x,y,z], rotY?: degrees, castShadow?: bool }, ...]
+ *   [{ file, position?: [x,y,z], rotY?: degrees, castShadow?: bool, tint?: '#rrggbb' }, ...]
+ * `tint` recolours that copy's upholstery (its largest material) — e.g. reception's green chairs.
  * No position = placed at the origin. Props are bottom-center origin, front facing +Z.
  * Repeat an entry for multiple copies (each file downloads once and is cloned).
  */
@@ -33,17 +34,15 @@ const PRACTICAL_LIGHTS = {
 };
 
 /**
- * The room shell's ceiling LED strips: three runs along Z (x = -3.2, 0, 3.2), each in three
- * segments, at y 2.82. Every segment gets a downward spotlight. Shadows come from these
+ * The game room's linear ceiling lights (Floor.js GAME_LIGHTS): three runs along Z. Every run
+ * gets three downward spotlights. Shadows come from these
  * fixtures (not one far-off sun), so each shadow points away from the nearest light and
  * softens and fades as you walk away from it. Only the middle run, over the ping-pong table
  * and the walkway, casts shadows, to keep the shadow passes cheap; the side runs are fill.
  */
-const LED_X = [-3.2, 0, 3.2];
-const LED_Z = [-3.2, -0.5, 2.2];
-/** The side wings' strips (x ±6.2) get two fill lights each. */
-const WING_LIGHTS = [[-6.2, -2.5], [-6.2, 2.5], [6.2, -2.5], [6.2, 2.5]];
-const LED_Y = 2.78;
+const LED_X = GAME_LIGHTS.x;
+const LED_Z = GAME_LIGHTS.z;
+const LED_Y = GAME_LIGHTS.y - 0.05;
 const SHADOW_MAP = 1024;
 
 /** Used only if office_layout.json is missing. */
@@ -70,8 +69,9 @@ export async function loadOffice(scene, arena, layout) {
       if (!cache.has(item.file)) cache.set(item.file, { promise: loader.loadAsync(BASE + item.file), used: false });
       const entry = cache.get(item.file);
       const gltf = await entry.promise;
-      const obj = entry.used ? gltf.scene.clone(true) : gltf.scene;
-      entry.used = true;
+      // A tinted copy is always a clone, so the original (the template for later copies) keeps its colours.
+      const obj = entry.used || item.tint ? gltf.scene.clone(true) : gltf.scene;
+      if (!item.tint) entry.used = true;
 
       // Always set both: later copies are cloned from the first one, which may already have
       // been moved and turned (a rotY of 0 used to inherit the first copy's turn).
@@ -86,6 +86,7 @@ export async function loadOffice(scene, arena, layout) {
           if (/led_glow|exit_face/i.test(m.name)) m.emissiveIntensity = Math.max(m.emissiveIntensity ?? 1, 2);
         }
       });
+      if (item.tint) tint(obj, item.tint);
       scene.add(obj);
       (arena.props ??= []).push({ file: item.file, obj });
 
@@ -120,8 +121,6 @@ export async function loadOffice(scene, arena, layout) {
         });
         if (x === 0) (arena.roomShadowLights ??= []).push(l);
       }
-    for (const [x, z] of WING_LIGHTS)
-      addCeilingSpot(scene, new THREE.Vector3(x, LED_Y, z), { color: 0xfff3e0, intensity: 4.5, distance: 9, angle: 1.25 });
     // The rest of the floor, through the game room's door.
     const shell = arena.props.find((p) => p.file === 'room_shell.glb')?.obj;
     if (shell) arena.floor = buildFloor(scene, shell, arena);
@@ -134,6 +133,24 @@ export async function loadOffice(scene, arena, layout) {
     scene.background = new THREE.Color(0xe9e4dc);
   }
   return results;
+}
+
+/** Recolour the material covering the most triangles (the upholstery), on this copy only. */
+function tint(obj, color) {
+  const count = new Map();
+  obj.traverse((o) => {
+    if (!o.isMesh || Array.isArray(o.material)) return;
+    const n = (o.geometry.index ?? o.geometry.attributes.position).count;
+    count.set(o.material, (count.get(o.material) ?? 0) + n);
+  });
+  const main = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (!main) return;
+  const m = main.clone();
+  m.map = null; // the fabric's own colour would multiply the tint
+  m.color.set(color);
+  obj.traverse((o) => {
+    if (o.isMesh && o.material === main) o.material = m;
+  });
 }
 
 /**

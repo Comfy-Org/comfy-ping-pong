@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { CSS3DObject, CSS3DRenderer } from 'three/addons/renderers/CSS3DRenderer.js';
+import { LIFT } from './Floor.js';
 
 /**
  * The elevator in the game room's east wall. F in front of it calls the car: the doors open, you
@@ -258,8 +259,8 @@ export class Elevator {
   }
 
   /**
-   * The game room's walls are one mesh in the shell: drop its east wall (two triangles) and the
-   * baseboard along it, and build them again around the elevator's doorway.
+   * The lift lobby's east wall, around the elevator's doorway (Floor.js builds the rest of the
+   * lobby). The old game-room shell had a wall here too: drop it if it's still there.
    */
   _cutGameRoomWall() {
     const scene = this.game.scene;
@@ -291,11 +292,12 @@ export class Elevator {
       parent.add(m);
     };
     const x = WALL_X + WALL_T / 2;
-    add(WALL_T, H, DOOR.z0 + 6.5, wallMat, x, 0, (-6.5 + DOOR.z0) / 2);
-    add(WALL_T, H, 6.5 - DOOR.z1, wallMat, x, 0, (DOOR.z1 + 6.5) / 2);
+    const [z0, z1] = [LIFT.minZ - 0.1, LIFT.maxZ + 0.1];
+    add(WALL_T, H, DOOR.z0 - z0, wallMat, x, 0, (z0 + DOOR.z0) / 2);
+    add(WALL_T, H, z1 - DOOR.z1, wallMat, x, 0, (DOOR.z1 + z1) / 2);
     add(WALL_T, H - DOOR.h, DOOR.z1 - DOOR.z0, wallMat, x, DOOR.h, MID_Z);
-    add(0.02, 0.09, DOOR.z0 + 6.5, baseMat, WALL_X - 0.01, 0, (-6.5 + DOOR.z0) / 2);
-    add(0.02, 0.09, 6.5 - DOOR.z1, baseMat, WALL_X - 0.01, 0, (DOOR.z1 + 6.5) / 2);
+    add(0.02, 0.09, DOOR.z0 - z0, baseMat, WALL_X - 0.01, 0, (z0 + DOOR.z0) / 2);
+    add(0.02, 0.09, z1 - DOOR.z1, baseMat, WALL_X - 0.01, 0, (DOOR.z1 + z1) / 2);
     // As on the real 17th floor: a deep stainless portal round the doors, the black 17 / E plaque.
     const steel = new THREE.MeshStandardMaterial({ color: '#b9bcbf', metalness: 0.85, roughness: 0.28 });
     for (const z of [DOOR.z0 - 0.08, DOOR.z1 + 0.08]) add(0.08, DOOR.h + 0.16, 0.16, steel, WALL_X - 0.04, 0, z);
@@ -344,7 +346,7 @@ export class Elevator {
 
     this._glow(this.callButton, true);
     g.sfx.ding(true);
-    this._camGoal(new THREE.Vector3(WALL_X - 2.6, 1.75, MID_Z - 1.1), new THREE.Vector3(WALL_X + 1, 1.15, MID_Z), 1.6);
+    this._camGoal(new THREE.Vector3(WALL_X - 2.1, 1.75, MID_Z - 1.9), new THREE.Vector3(WALL_X + 1, 1.15, MID_Z), 1.6);
     await this._wait(0.35);
     g.sfx.doorSlide();
     this._doorWant = 1;
@@ -413,11 +415,15 @@ export class Elevator {
     g.sfx.doorSlide();
     this._doorWant = 1;
     await this._wait(1.2);
-    // Out you go.
-    this._camGoal(new THREE.Vector3(CAR.minX + 0.5, 1.7, MID_Z + 0.35), new THREE.Vector3(WALL_X - 6, 1.2, MID_Z - 1), 1.4);
+    // Out you go. On the 17th floor that's into the lift lobby, facing the elevators across it:
+    // turn towards Comfy's doors and reception.
+    const office = to === 'office';
+    const look = office ? new THREE.Vector3(ELEVATOR_SPOT.x - 0.9, 1.2, MID_Z + 6) : new THREE.Vector3(WALL_X - 6, 1.2, MID_Z - 1);
+    this._camGoal(new THREE.Vector3(CAR.minX + 0.5, 1.7, MID_Z + (office ? -0.35 : 0.35)), look, 1.4);
     await this._walkTo(w, ELEVATOR_SPOT.x - 0.9, MID_Z, 1.3);
+    if (office) await this._turnTo(w, 0);
     // Hand the camera back, behind you.
-    ex.yaw = Math.PI / 2;
+    ex.yaw = office ? Math.PI : Math.PI / 2;
     ex.pitch = 0.25;
     ex._camPos.copy(g.camera.position);
     ex._camLook.copy(this._look);
