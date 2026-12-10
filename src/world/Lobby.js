@@ -4,36 +4,86 @@ import { Gulls } from './Gulls.js';
 import { Seats } from './Seats.js';
 
 /**
- * The ground floor of 201 Spear: the lobby, and out through its glass doors, Spear Street on a
- * sunny afternoon. Like the roof, it shares the game's coordinates with the office (the elevator
- * car is in the same place on every floor) and is swapped in while the elevator's doors are shut.
+ * The ground floor of 201 Spear: the lobby, and out through its glass doors, the corner of Spear
+ * and Howard on a sunny afternoon. Like the roof, it shares the game's coordinates with the office
+ * (the elevator car is in the same place on every floor) and is swapped in while the elevator's
+ * doors are shut.
  *
  * The lobby follows the real one after its renovation: white marble with dark stone bands, a
  * charcoal rug and pale lounge chairs, a white reception desk in front of a wall of black fins.
- * Outside: a red-brick base under a glass canopy, the tan precast tower above, the street.
  *
- *  x -28      -23        -13       -6                    7.5
- *    far walk │  road (2  │ sidewalk │ glass   lobby      │ lifts
- *             │  lanes)   │ + trees  │ doors →  desk      │
- *                                     z -1.1 … 2.2 = the doors (on the elevator's axis)
+ * Outside is the real block, laid out from OpenStreetMap (public/assets/view/street.json, made by
+ * scripts/fetch-street.mjs; © OpenStreetMap contributors, ODbL) in the same frame as the roof's
+ * bay view: game −z is compass bearing 44°, +x is 134°, 1 unit = 1 m. Every building stands on
+ * its real footprint at its real height; how each one looks (201 Spear's red-brown brick bays
+ * over a brick-and-glass ground floor, the Folger building's arches across Spear, the white
+ * bands of the Rincon towers across Howard) follows Google Street View, redrawn here.
+ *
+ *            Folger bldg (brick)            z 35
+ *   ─────────────── far sidewalk ────────── z 30
+ *   Spear St (one way, +x) ── 2 lanes, bike lane, parking both sides
+ *   ─────────────── sidewalk, trees ─────── z 15
+ *   Howard │ corner │ 201 Spear: café │ lobby glass, doors under the canopy │ shops   z 8.8
+ *   St     │ x −13.7                  x −6                      x 12.6        x 42.6 │ plaza
+ *   (two way, x −35 … −17)
  */
 const RADIUS = 0.26;
-const LOBBY = { minX: -6, maxX: WALL_X, minZ: -5.5, maxZ: 6.5, h: 4.6 };
-const DOORS = { x: LOBBY.minX, z0: -0.65, z1: 1.75, h: 2.6 };
-const DOOR_MID = (DOORS.z0 + DOORS.z1) / 2;
-const TOWER = { minZ: -18, maxZ: 22, h: 81 };
-const CURB_X = -13;
-const ROAD = { minX: -23, maxX: CURB_X };
-const FAR_X = -28;
-const WALK_Z = 27; // the street is open this far each way (the sidewalks are closed beyond)
+const GROUND = 5.2; // the ground floor's height outside: the brick bays start above it
+const FRONT_Z = 8.8; // 201 Spear's glass line along Spear St
+const CORNER_X = -13.7; // its Howard St face
+const EAST_X = 42.6; // its east end, on the plaza
+const BACK_Z = -21.5; // its back, on the alley
+const LOBBY = { minX: -6, maxX: WALL_X, minZ: -5.5, maxZ: FRONT_Z, h: 4.6 };
+// East of the lifts, a vestibule runs along the glass to the doors (where the real entrance is).
+const VEST = { minX: WALL_X, maxX: 12.6, minZ: 4.2, maxZ: FRONT_Z };
+const DOORS = { x0: 9.1, x1: 11.5, h: 2.6 };
+const DOOR_MID = (DOORS.x0 + DOORS.x1) / 2;
+// Spear St runs along x: curb lines and the building line across the street.
+const SPEAR = { near: 15.0, far: 30.0, farWall: 34.5 };
+// Howard St runs along z: curb lines, the building line across it, its double yellow.
+const HOWARD = { near: -17.1, far: -35.2, farWall: -40, yellow: -22.8 };
+// You can walk this far each way (the sidewalks are barricaded beyond).
+const WALK = { west: -44, east: 58, south: -28, north: 37.5 };
 const DESK = { x: 0.6, z: -3.1, len: 3.8 };
-const RUG = { x: 1.2, z: 3.3, w: 4.4, d: 3.4 };
+const RUG = { x: 1.2, z: 4.4, w: 4.4, d: 3.4 };
+// Traffic lanes. Spear is one way towards +x; Howard is two way (drive on the right).
+// `stop` is the stop line before the intersection, `phase` which signal it obeys.
 const LANES = [
-  { x: -15.6, dir: 1 },
-  { x: -20.4, dir: -1 },
+  { axis: 'x', c: 19.2, dir: 1, stop: -40.2, phase: 'S' },
+  { axis: 'x', c: 22.8, dir: 1, stop: -40.2, phase: 'S' },
+  { axis: 'z', c: -20.8, dir: -1, stop: 34.9, phase: 'H' },
+  { axis: 'z', c: -24.65, dir: 1, stop: 10.1, phase: 'H' },
+  { axis: 'z', c: -27.95, dir: 1, stop: 10.1, phase: 'H' },
 ];
-const STREET_ZONE = { id: 'street', name: 'Spear St' };
+// The signal cycle (s): Spear green, yellow, all red, Howard green, yellow, all red.
+const CYCLE = [
+  ['S', 'g', 16],
+  ['S', 'y', 3],
+  ['-', 'r', 2],
+  ['H', 'g', 14],
+  ['H', 'y', 3],
+  ['-', 'r', 2],
+];
+const CYCLE_T = CYCLE.reduce((s, c) => s + c[2], 0);
+const SPEAR_ZONE = { id: 'street', name: 'Spear St' };
+const HOWARD_ZONE = { id: 'howard', name: 'Howard St' };
 const LOBBY_ZONE = { id: 'lobby', name: 'Lobby' };
+
+// Real metres east/north of the data's origin → game x/z (the frame BayView uses).
+const BEARING = (44 * Math.PI) / 180;
+const toGame = ([e, n]) => {
+  const de = e + 3.8;
+  const dn = n - 14.2;
+  const fwd = de * Math.sin(BEARING) + dn * Math.cos(BEARING);
+  const right = de * Math.cos(BEARING) - dn * Math.sin(BEARING);
+  return [2 + right, -13.6 - fwd];
+};
+
+const loadJson = (url) =>
+  fetch(url).then((res) => {
+    if (!res.ok) throw new Error(`${url}: ${res.status}`);
+    return res.json();
+  });
 
 export class Lobby {
   constructor(game, explore) {
@@ -44,17 +94,32 @@ export class Lobby {
     this.group.visible = false;
     this.colliders = [];
     this.spots = [];
+    const R = RADIUS;
     this.rects = [
-      { minX: LOBBY.minX + 0.08 + RADIUS, maxX: LOBBY.maxX - RADIUS, minZ: LOBBY.minZ + RADIUS, maxZ: LOBBY.maxZ - RADIUS },
-      { minX: LOBBY.minX - 0.6, maxX: LOBBY.minX + 0.6, minZ: DOORS.z0 + RADIUS, maxZ: DOORS.z1 - RADIUS },
-      { minX: FAR_X + 0.3 + RADIUS, maxX: LOBBY.minX - 0.08 - RADIUS, minZ: -WALK_Z, maxZ: WALK_Z },
+      { minX: LOBBY.minX + R, maxX: LOBBY.maxX - R, minZ: LOBBY.minZ + R, maxZ: FRONT_Z - 0.08 - R },
+      { minX: LOBBY.maxX - R - 0.2, maxX: VEST.maxX - R, minZ: VEST.minZ + R, maxZ: FRONT_Z - 0.08 - R },
+      { minX: DOORS.x0 + R, maxX: DOORS.x1 - R, minZ: FRONT_Z - 0.6, maxZ: FRONT_Z + 0.6 },
+      // Spear St, Howard St, the plaza at the east end.
+      { minX: WALK.west, maxX: WALK.east, minZ: FRONT_Z + 0.08 + R, maxZ: SPEAR.farWall - R },
+      { minX: HOWARD.farWall + R, maxX: CORNER_X - R, minZ: WALK.south, maxZ: WALK.north },
+      { minX: EAST_X + R, maxX: WALK.east, minZ: BACK_Z - 0.5, maxZ: FRONT_Z + 0.6 },
     ];
     this.camRects = [
-      { minX: LOBBY.minX + 0.02, maxX: LOBBY.maxX - 0.1, minZ: LOBBY.minZ + 0.1, maxZ: LOBBY.maxZ - 0.1, top: LOBBY.h - 0.15 },
-      { minX: FAR_X - 2, maxX: LOBBY.minX - 0.02, minZ: -WALK_Z - 6, maxZ: WALK_Z + 6, top: 30 },
-      { minX: LOBBY.minX - 0.6, maxX: LOBBY.minX + 0.6, minZ: DOORS.z0 + 0.05, maxZ: DOORS.z1 - 0.05, top: DOORS.h - 0.1 },
+      { minX: LOBBY.minX + 0.02, maxX: LOBBY.maxX - 0.1, minZ: LOBBY.minZ + 0.1, maxZ: FRONT_Z - 0.1, top: LOBBY.h - 0.15 },
+      { minX: LOBBY.maxX - 0.3, maxX: VEST.maxX - 0.1, minZ: VEST.minZ + 0.1, maxZ: FRONT_Z - 0.1, top: LOBBY.h - 0.15 },
+      { minX: DOORS.x0 + 0.05, maxX: DOORS.x1 - 0.05, minZ: FRONT_Z - 0.6, maxZ: FRONT_Z + 0.6, top: DOORS.h - 0.1 },
+      { minX: WALK.west - 2, maxX: WALK.east + 3, minZ: FRONT_Z + 0.6, maxZ: SPEAR.farWall - 0.2, top: 40 },
+      { minX: HOWARD.farWall + 0.3, maxX: CORNER_X - 0.6, minZ: WALK.south - 4, maxZ: WALK.north + 3, top: 40 },
+      { minX: EAST_X + 0.3, maxX: WALK.east + 3, minZ: BACK_Z - 1, maxZ: FRONT_Z + 1, top: 17 },
       ...ELEVATOR_CAM_RECTS,
     ];
+    // The buildings across both streets (their real footprints are in the data; these are the
+    // walkable edges of them).
+    this.colliders.push(
+      { minX: -200, maxX: HOWARD.farWall, minZ: -200, maxZ: 9.4, name: 'building' },
+      { minX: -200, maxX: -39.8, minZ: SPEAR.farWall, maxZ: 200, name: 'building' },
+      { minX: -15.4, maxX: 200, minZ: 35.1, maxZ: 200, name: 'building' }
+    );
     this.camBlocks = [];
     this.doorT = 0;
     this._t = 0;
@@ -65,16 +130,23 @@ export class Lobby {
 
   /** Builds it the first time; resolves when it's ready. */
   ready() {
-    return (this._built ??= Promise.resolve()
-      .then(() => this._build())
+    return (this._built ??= Promise.all([loadJson('/assets/view/street.json').catch((e) => (console.warn('lobby', e), null)), loadJson('/assets/view/bayview.json').catch(() => null)])
+      .then(([street, bay]) => this._build(street, bay))
       .catch((e) => {
         console.error('lobby', e);
         this._built = null;
       }));
   }
 
-  zoneAt(x) {
-    return x < LOBBY.minX ? STREET_ZONE : LOBBY_ZONE;
+  _inLobby(x, z) {
+    return z < FRONT_Z && x > LOBBY.minX - 0.5 && x < VEST.maxX + 0.5;
+  }
+
+  zoneAt(x, z) {
+    if (this._inLobby(x, z)) return LOBBY_ZONE;
+    // Beside the building on Howard, or up Howard past the Folger building; else Spear St.
+    const howard = (z < FRONT_Z && x < EAST_X) || (z > SPEAR.farWall && x < -15);
+    return howard ? HOWARD_ZONE : SPEAR_ZONE;
   }
 
   surfaceAt(x, z) {
@@ -84,7 +156,7 @@ export class Lobby {
 
   // ------------------------------------------------------------------ build
 
-  _build() {
+  _build(street, bay) {
     this._lights();
     this._sky();
     this._lobbyShell();
@@ -92,12 +164,13 @@ export class Lobby {
     this._reception();
     this._lounge();
     this._elevatorBank();
-    this._tower();
+    this._groundFloor();
+    this._buildings(street, bay);
     this._street();
     this._streetFurniture();
-    this._farSide();
+    this._signals();
     this._cars();
-    this.gulls = new Gulls(this.game, this.group, this._perches, { count: 5, center: new THREE.Vector3(-16, 0, 0), radius: 18 });
+    this.gulls = new Gulls(this.game, this.group, this._perches, { count: 6, center: new THREE.Vector3(-6, 0, 18), radius: 26 });
     this.group.updateMatrixWorld(true);
     this.seats = new Seats(this.game, this.explore, this._seatProps ?? [], []);
     this.spots.push(...this.seats.spots());
@@ -112,22 +185,34 @@ export class Lobby {
     return m;
   }
 
+  /** A flat rectangle on the ground, w along x and d along z. */
+  _flat(w, d, mat, x, z, y = 0) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, y, z);
+    m.receiveShadow = true;
+    this.group.add(m);
+    return m;
+  }
+
   _lights() {
     const g = this.group;
     this.hemi = new THREE.HemisphereLight('#cfe0f2', '#8a8378', 1.1);
     g.add(this.hemi);
-    // Afternoon sun from the west-south-west, over the street and in through the lobby's glass.
+    // Afternoon sun from the south-west (bearing ~240°): straight down Spear St's sidewalk, onto
+    // 201 Spear's face and in through the lobby's glass.
     const sun = (this.sun = new THREE.DirectionalLight('#fff1dc', 2.8));
-    sun.position.set(-34, 30, -16);
-    sun.target.position.set(-10, 0, 0);
+    this._sunDir = new THREE.Vector3(-0.3, 0.62, 0.72).normalize();
+    sun.target.position.set(4, 0, 6);
+    sun.position.copy(sun.target.position).addScaledVector(this._sunDir, 130);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 110 });
+    Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 300 });
     sun.shadow.bias = -0.0004;
-    sun.shadow.normalBias = 0.03;
+    sun.shadow.normalBias = 0.04;
     g.add(sun, sun.target);
     // Inside: warm downlight from the ceiling (no shadows; the sun does those).
-    for (const [x, z] of [[-3, 0.5], [1.5, -2.5], [1.5, 3.2], [5.2, 0.5]]) {
+    for (const [x, z] of [[-3, 1], [1.5, -2.5], [1.5, 4.8], [5.2, 0.5], [10, 6.4]]) {
       const l = new THREE.PointLight('#fff0dc', 3.2, 9, 1.4);
       l.position.set(x, LOBBY.h - 0.5, z);
       g.add(l);
@@ -139,7 +224,7 @@ export class Lobby {
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { uSun: { value: new THREE.Vector3(-34, 30, -16).normalize() } },
+      uniforms: { uSun: { value: this._sunDir.clone() } },
       vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `
         varying vec3 vDir; uniform vec3 uSun;
@@ -151,7 +236,8 @@ export class Lobby {
           gl_FragColor = vec4(c, 1.0);
         }`,
     });
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(420, 32, 16), mat);
+    // It follows the camera (see update), inside the camera's 450 m far plane.
+    const sky = (this._skyMesh = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 16), mat));
     sky.renderOrder = -1;
     sky.frustumCulled = false;
     this.group.add(sky);
@@ -166,92 +252,103 @@ export class Lobby {
     const D = L.maxZ - L.minZ;
     const cx = (L.minX + L.maxX) / 2;
     const cz = (L.minZ + L.maxZ) / 2;
-    // Marble with dark stone bands running towards the doors.
-    const marble = marbleTexture();
-    marble.repeat.set(W / 3, D / 3);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: marble, roughness: 0.18, metalness: 0.05 }));
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(cx, 0, cz);
-    floor.receiveShadow = true;
-    g.add(floor);
+    const VW = VEST.maxX - VEST.minX;
+    const VD = VEST.maxZ - VEST.minZ;
+    const vx = (VEST.minX + VEST.maxX) / 2;
+    const vz = (VEST.minZ + VEST.maxZ) / 2;
+    // Marble with dark stone bands.
+    const floorMat = (w, d) => {
+      const t = marbleTexture();
+      t.repeat.set(w / 3, d / 3);
+      return new THREE.MeshStandardMaterial({ map: t, roughness: 0.18, metalness: 0.05 });
+    };
+    this._flat(W, D, floorMat(W, D), cx, cz);
+    this._flat(VW, VD, floorMat(VW, VD), vx, vz, 0.001);
     // Ceiling, solid to the sun so only what comes through the glass lands inside.
     const ceilMat = new THREE.MeshStandardMaterial({ color: '#f4f3ef', roughness: 0.9, side: THREE.DoubleSide });
     this._box(W + 0.4, 0.3, D + 0.4, ceilMat, cx, L.h, cz);
+    this._box(VW + 0.4, 0.3, VD + 0.4, ceilMat, vx, L.h, vz);
     // Recessed downlights.
     const spots = [];
     for (let x = L.minX + 1.2; x < L.maxX - 0.6; x += 1.8) for (let z = L.minZ + 1.2; z < L.maxZ - 0.6; z += 1.8) spots.push([x, z]);
+    for (let x = VEST.minX + 0.9; x < VEST.maxX - 0.5; x += 1.8) for (let z = VEST.minZ + 0.9; z < VEST.maxZ - 0.5; z += 1.8) spots.push([x, z]);
     const dl = new THREE.InstancedMesh(new THREE.CircleGeometry(0.09, 16), new THREE.MeshBasicMaterial({ color: '#fff6e6' }), spots.length);
     const m = new THREE.Matrix4().makeRotationX(Math.PI / 2);
     spots.forEach(([x, z], i) => dl.setMatrixAt(i, m.clone().setPosition(x, L.h - 0.005, z)));
     g.add(dl);
-    // Walls: north and south plain white, a linear light cove along the top of each.
+    // Walls: plain white with a linear light cove along the top.
     const wall = (this._wallMat = new THREE.MeshStandardMaterial({ color: '#efede8', roughness: 0.85 }));
     this._box(W, L.h, 0.2, wall, cx, 0, L.minZ - 0.1);
-    this._box(W, L.h, 0.2, wall, cx, 0, L.maxZ + 0.1);
-    const cove = new THREE.MeshBasicMaterial({ color: '#fff3df' });
-    for (const z of [L.minZ + 0.02, L.maxZ - 0.02]) this._box(W - 0.4, 0.04, 0.02, cove, cx, L.h - 0.22, z, { cast: false });
+    this._box(0.2, L.h, D, wall, L.minX - 0.1, 0, cz);
     // East wall, round the elevator's doorway (z 0 … 1.1, 2.2 high) — the car sits behind it.
     const ex = WALL_X + 0.1;
     this._box(0.2, L.h, 0 - L.minZ, wall, ex, 0, (L.minZ + 0) / 2);
-    this._box(0.2, L.h, L.maxZ - 1.1, wall, ex, 0, (1.1 + L.maxZ) / 2);
+    this._box(0.2, L.h, VEST.minZ - 1.1, wall, ex, 0, (1.1 + VEST.minZ) / 2);
     this._box(0.2, L.h - 2.2, 1.1, wall, ex, 2.2, 0.55);
+    // The vestibule's back and end walls.
+    this._box(VW, L.h, 0.2, wall, vx, 0, VEST.minZ - 0.1);
+    this._box(0.2, L.h, VD, wall, VEST.maxX + 0.1, 0, vz);
+    const cove = new THREE.MeshBasicMaterial({ color: '#fff3df' });
+    this._box(W - 0.4, 0.04, 0.02, cove, cx, L.h - 0.22, L.minZ + 0.02, { cast: false });
+    this._box(0.02, 0.04, D - 0.4, cove, L.minX + 0.02, L.h - 0.22, cz, { cast: false });
+    this._box(VW - 0.4, 0.04, 0.02, cove, vx, L.h - 0.22, VEST.minZ + 0.02, { cast: false });
     // Baseboards in dark stone.
     const base = new THREE.MeshStandardMaterial({ color: '#3d3d3f', roughness: 0.4 });
     this._box(W, 0.1, 0.02, base, cx, 0, L.minZ + 0.01, { cast: false });
-    this._box(W, 0.1, 0.02, base, cx, 0, L.maxZ - 0.01, { cast: false });
+    this._box(0.02, 0.1, D, base, L.minX + 0.01, 0, cz, { cast: false });
+    this._box(VW, 0.1, 0.02, base, vx, 0, VEST.minZ + 0.01, { cast: false });
     this.colliders.push({ minX: L.minX - 1, maxX: L.maxX + 1, minZ: L.minZ - 1, maxZ: L.minZ, name: 'wall' });
-    this.colliders.push({ minX: L.minX - 1, maxX: L.maxX + 1, minZ: L.maxZ, maxZ: L.maxZ + 1, name: 'wall' });
+    this.colliders.push({ minX: L.minX - 1, maxX: L.minX, minZ: L.minZ - 1, maxZ: L.maxZ, name: 'wall' });
+    this.colliders.push({ minX: WALL_X, maxX: VEST.maxX + 1, minZ: VEST.minZ - 1, maxZ: VEST.minZ, name: 'wall' });
+    this.colliders.push({ minX: VEST.maxX, maxX: VEST.maxX + 1, minZ: VEST.minZ - 1, maxZ: FRONT_Z, name: 'wall' });
     // Planters in the corners (the office's potted trees).
-    for (const [x, z] of [[-5.2, -4.7], [-5.2, 5.7], [6.7, -4.7], [6.7, 5.7]]) this._prop('potted_tree.glb', x, z, Math.random() * 6, true);
+    for (const [x, z] of [[-5.2, -4.7], [-5.2, 7.9], [6.7, -4.7], [6.6, 7.9], [11.9, 4.9]]) this._prop('potted_tree.glb', x, z, Math.random() * 6, true);
   }
 
-  /** The glass front onto the street, with sliding doors on the elevator's axis. */
+  /** The glass front onto Spear St, with sliding doors where the real entrance is. */
   _entrance() {
     const g = this.group;
     const L = LOBBY;
     const glass = (this._glass = new THREE.MeshPhysicalMaterial({ color: '#d6e6ec', roughness: 0.04, metalness: 0, transmission: 0.9, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
     const steel = (this._steel = new THREE.MeshStandardMaterial({ color: '#8f969c', metalness: 0.8, roughness: 0.35 }));
-    const x = L.minX;
-    const pane = (z0, z1, y0, y1) => {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.02, y1 - y0, z1 - z0), glass);
-      p.position.set(x, (y0 + y1) / 2, (z0 + z1) / 2);
+    const z = FRONT_Z;
+    const pane = (x0, x1, y0, y1) => {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, 0.02), glass);
+      p.position.set((x0 + x1) / 2, (y0 + y1) / 2, z);
       g.add(p);
     };
     // Fixed glass either side of the doors, and a transom over them.
-    pane(L.minZ, DOORS.z0, 0, L.h);
-    pane(DOORS.z1, L.maxZ, 0, L.h);
-    pane(DOORS.z0, DOORS.z1, DOORS.h, L.h);
+    pane(L.minX, DOORS.x0, 0, L.h);
+    pane(DOORS.x1, VEST.maxX, 0, L.h);
+    pane(DOORS.x0, DOORS.x1, DOORS.h, L.h);
     // Mullions every ~1.5 m, a transom bar, a sill.
-    const mull = [L.minZ, DOORS.z0, DOORS.z1, L.maxZ];
-    for (let z = L.minZ + 1.55; z < DOORS.z0 - 0.3; z += 1.55) mull.push(z);
-    for (let z = DOORS.z1 + 1.55; z < L.maxZ - 0.3; z += 1.55) mull.push(z);
-    for (const z of mull) this._box(0.1, L.h, 0.06, steel, x, 0, z);
-    this._box(0.1, 0.08, DOORS.z1 - DOORS.z0, steel, x, DOORS.h, DOOR_MID);
-    this._box(0.14, 0.03, L.maxZ - L.minZ, steel, x, 0, (L.minZ + L.maxZ) / 2, { cast: false });
+    const mull = [L.minX, DOORS.x0, DOORS.x1, VEST.maxX];
+    for (let x = L.minX + 1.55; x < DOORS.x0 - 0.3; x += 1.55) mull.push(x);
+    for (let x = DOORS.x1 + 1.1; x < VEST.maxX - 0.3; x += 1.1) mull.push(x);
+    for (const x of mull) this._box(0.06, L.h, 0.1, steel, x, 0, z);
+    this._box(DOORS.x1 - DOORS.x0, 0.08, 0.1, steel, DOOR_MID, DOORS.h, z);
+    this._box(VEST.maxX - L.minX, 0.03, 0.14, steel, (L.minX + VEST.maxX) / 2, 0, z, { cast: false });
     // Two sliding leaves (framed glass) that part when someone walks up.
-    const leafW = (DOORS.z1 - DOORS.z0) / 2;
+    const leafW = (DOORS.x1 - DOORS.x0) / 2;
     this._leaves = [-1, 1].map((s) => {
       const leaf = new THREE.Group();
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.02, DOORS.h - 0.06, leafW - 0.04), glass);
+      const p = new THREE.Mesh(new THREE.BoxGeometry(leafW - 0.04, DOORS.h - 0.06, 0.02), glass);
       p.position.y = DOORS.h / 2;
       leaf.add(p);
-      for (const dz of [-1, 1]) this._box(0.05, DOORS.h, 0.04, steel, 0, 0, (dz * (leafW - 0.04)) / 2, { parent: leaf });
-      for (const y of [0, DOORS.h - 0.06]) this._box(0.05, 0.06, leafW, steel, 0, y, 0, { parent: leaf });
-      this._box(0.08, 0.9, 0.025, steel, -0.05, 0.6, -s * (leafW / 2 - 0.12), { parent: leaf }); // pull handle
-      leaf.position.set(x - 0.06, 0, DOOR_MID + (s * leafW) / 2);
+      for (const dx of [-1, 1]) this._box(0.04, DOORS.h, 0.05, steel, (dx * (leafW - 0.04)) / 2, 0, 0, { parent: leaf });
+      for (const y of [0, DOORS.h - 0.06]) this._box(leafW, 0.06, 0.05, steel, 0, y, 0, { parent: leaf });
+      this._box(0.025, 0.9, 0.08, steel, -s * (leafW / 2 - 0.12), 0.6, 0.05, { parent: leaf }); // pull handle
+      leaf.position.set(DOOR_MID + (s * leafW) / 2, 0, z - 0.06);
       leaf.userData.side = s;
       g.add(leaf);
       return leaf;
     });
     // The glass wall blocks walking (except the doorway).
-    this.colliders.push({ minX: x - 0.08, maxX: x + 0.08, minZ: L.minZ, maxZ: DOORS.z0, name: 'wall' });
-    this.colliders.push({ minX: x - 0.08, maxX: x + 0.08, minZ: DOORS.z1, maxZ: L.maxZ, name: 'wall' });
+    this.colliders.push({ minX: L.minX, maxX: DOORS.x0, minZ: z - 0.08, maxZ: z + 0.08, name: 'wall' });
+    this.colliders.push({ minX: DOORS.x1, maxX: VEST.maxX, minZ: z - 0.08, maxZ: z + 0.08, name: 'wall' });
     // A rug mat inside the doors.
-    const mat = new THREE.Mesh(new THREE.PlaneGeometry(1.6, DOORS.z1 - DOORS.z0 + 0.4), new THREE.MeshStandardMaterial({ color: '#2a2a2c', roughness: 1 }));
-    mat.rotation.x = -Math.PI / 2;
-    mat.position.set(x + 1.0, 0.004, DOOR_MID);
-    mat.receiveShadow = true;
-    g.add(mat);
+    const mat = this._flat(DOORS.x1 - DOORS.x0 + 0.4, 1.6, new THREE.MeshStandardMaterial({ color: '#2a2a2c', roughness: 1 }), DOOR_MID, z - 1.0, 0.004);
+    void mat;
   }
 
   _reception() {
@@ -259,7 +356,7 @@ export class Lobby {
     const { x, z, len } = DESK;
     const white = new THREE.MeshStandardMaterial({ color: '#f1f0ec', roughness: 0.35 });
     const top = new THREE.MeshStandardMaterial({ color: '#fafaf8', roughness: 0.15 });
-    // The desk: a white block with a raised transaction ledge facing the doors' axis (north).
+    // The desk: a white block with a raised transaction ledge facing the doors' side (north).
     this._box(len, 1.08, 0.5, white, x, 0, z + 0.25);
     this._box(len + 0.06, 0.04, 0.6, top, x, 1.08, z + 0.27);
     this._box(len, 0.76, 0.75, white, x, 0, z - 0.35);
@@ -320,11 +417,8 @@ export class Lobby {
   /** A charcoal rug, pale lounge chairs and a low table, like the real lobby's sitting area. */
   _lounge() {
     const g = this.group;
-    const rug = new THREE.Mesh(new THREE.PlaneGeometry(RUG.w, RUG.d), new THREE.MeshStandardMaterial({ map: rugTexture(), roughness: 1 }));
-    rug.rotation.x = -Math.PI / 2;
-    rug.position.set(RUG.x, 0.005, RUG.z);
-    rug.receiveShadow = true;
-    g.add(rug);
+    const rug = this._flat(RUG.w, RUG.d, new THREE.MeshStandardMaterial({ map: rugTexture(), roughness: 1 }), RUG.x, RUG.z, 0.005);
+    void rug;
     const { x, z } = RUG;
     this._seatClone('lounge_chair.glb', x - 1.15, z - 0.45, Math.PI / 2, true);
     this._seatClone('lounge_chair.glb', x - 1.15, z + 0.75, Math.PI / 2, true);
@@ -350,15 +444,12 @@ export class Lobby {
       g.add(f);
     }
     this.colliders.push({ minX: x - 0.5, maxX: x + 0.5, minZ: z - 0.35, maxZ: z + 0.65, top: 0.45, name: 'table' });
-    // A building directory by the lifts.
-    const dir = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.1, 1.5),
-      new THREE.MeshBasicMaterial({ map: directoryTexture() })
-    );
-    dir.position.set(5.3, 1.55, LOBBY.maxZ - 0.005);
-    dir.rotation.y = Math.PI;
+    // A building directory on the west wall.
+    const dir = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.5), new THREE.MeshBasicMaterial({ map: directoryTexture() }));
+    dir.position.set(LOBBY.minX + 0.005, 1.55, 1.6);
+    dir.rotation.y = Math.PI / 2;
     g.add(dir);
-    this.spots.push({ id: 'directory', label: 'Read the directory', x: 5.3, z: LOBBY.maxZ - 0.9, r: 0.8, act: () => this.game.hud.message('Directory', 'Comfy Org — 17th floor. The roof is “staff only”, which nobody has ever enforced.', 2.8) });
+    this.spots.push({ id: 'directory', label: 'Read the directory', x: LOBBY.minX + 0.9, z: 1.6, r: 0.8, act: () => this.game.hud.message('Directory', 'Comfy Org — 17th floor. The roof is “staff only”, which nobody has ever enforced.', 2.8) });
   }
 
   /** The other lifts in the bank: doors that stay shut, their own buttons and indicators. */
@@ -386,219 +477,351 @@ export class Lobby {
 
   // ---------------------------------------------------------------- outside
 
-  /** 201 Spear from the street: a red-brick base, the tan precast tower above. */
-  _tower() {
+  /**
+   * 201 Spear's ground floor from outside, as in Street View: tall glass between brick piers, a
+   * brick band over it (the tower's brick bays overhang it, from the data), a glass canopy on
+   * steel arms over the entrance, a café on the Howard St side.
+   */
+  _groundFloor() {
     const g = this.group;
-    const x = LOBBY.minX;
-    const tan = towerTexture();
     const brick = brickTexture();
-    const face = (map, w, h, y0, z0, rw, rh, cast = true) => {
-      const t = map.clone();
+    const brickMat = (rw, rh) => {
+      const t = brick.clone();
       t.repeat.set(rw, rh);
       t.needsUpdate = true;
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 }));
-      m.rotation.y = -Math.PI / 2;
-      m.position.set(x - 0.001, y0 + h / 2, z0 + w / 2);
-      m.castShadow = cast;
+      return new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 });
+    };
+    const glazing = glazingTexture();
+    const glassFace = (w, map, x, z, ry, emissive = 0.18) => {
+      const t = map.clone();
+      t.repeat.set(Math.max(1, Math.round(w / 4.6)), 1);
+      t.needsUpdate = true;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, LOBBY.h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.2, metalness: 0.2, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: emissive }));
+      m.position.set(x, LOBBY.h / 2, z);
+      m.rotation.y = ry;
       m.receiveShadow = true;
       g.add(m);
       return m;
     };
-    const base = 5.2;
-    // Brick either side of the lobby glass, and a brick band above it.
-    face(brick, LOBBY.minZ - TOWER.minZ, base, 0, TOWER.minZ, (LOBBY.minZ - TOWER.minZ) / 3, base / 3);
-    face(brick, TOWER.maxZ - LOBBY.maxZ, base, 0, LOBBY.maxZ, (TOWER.maxZ - LOBBY.maxZ) / 3, base / 3);
-    face(brick, LOBBY.maxZ - LOBBY.minZ, base - LOBBY.h, LOBBY.h, LOBBY.minZ, (LOBBY.maxZ - LOBBY.minZ) / 3, (base - LOBBY.h) / 3);
-    // The tower, a 4.4 m floor at a time; one texture tile is 4 bays × 4 floors.
-    const W = TOWER.maxZ - TOWER.minZ;
-    face(tan, W, TOWER.h - base, base, TOWER.minZ, W / 12, (TOWER.h - base) / 17.6);
-    // The tower's ends, going back from the street.
-    for (const z of [TOWER.minZ, TOWER.maxZ]) {
-      const t = tan.clone();
-      t.repeat.set(30 / 12, TOWER.h / 17.6);
-      t.needsUpdate = true;
-      const side = new THREE.Mesh(new THREE.PlaneGeometry(30, TOWER.h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 }));
-      side.position.set(x + 15, TOWER.h / 2, z);
-      side.rotation.y = z < 0 ? Math.PI : 0;
-      side.castShadow = true;
-      g.add(side);
+    // Spear St: the corner café's glass and the shops east of the lobby.
+    glassFace(LOBBY.minX - CORNER_X, glazing, (CORNER_X + LOBBY.minX) / 2, FRONT_Z + 0.01, 0);
+    glassFace(EAST_X - VEST.maxX, glazing, (VEST.maxX + EAST_X) / 2, FRONT_Z + 0.01, 0);
+    // Howard St: the café's storefront near the corner, glass beyond.
+    const cafe = glassFace(8.4, shopfrontTexture(), CORNER_X - 0.01, -6, -Math.PI / 2, 0.3);
+    void cafe;
+    glassFace(FRONT_Z - -1.8, glazing, CORNER_X - 0.01, (FRONT_Z - 1.8) / 2, -Math.PI / 2);
+    glassFace(-10.2 - BACK_Z, glazing, CORNER_X - 0.01, (BACK_Z - 10.2) / 2, -Math.PI / 2);
+    const awning = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 0.7), new THREE.MeshBasicMaterial({ map: textTexture('COFFEE', '#f6f1e6', '#1f5a43', 512, 56, 36, 10) }));
+    awning.position.set(CORNER_X - 0.04, 4.15, -6);
+    awning.rotation.y = -Math.PI / 2;
+    g.add(awning);
+    // The brick band over the glass, all round the two street faces.
+    this._box(EAST_X - CORNER_X, GROUND - LOBBY.h, 0.35, brickMat((EAST_X - CORNER_X) / 3, 0.2), (CORNER_X + EAST_X) / 2, LOBBY.h, FRONT_Z + 0.17);
+    this._box(0.35, GROUND - LOBBY.h, FRONT_Z - BACK_Z, brickMat((FRONT_Z - BACK_Z) / 3, 0.2), CORNER_X - 0.17, LOBBY.h, (FRONT_Z + BACK_Z) / 2);
+    // The plain ends: the plaza side and the alley side.
+    const plain = (w, x, z, ry) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, GROUND), brickMat(w / 3, GROUND / 3));
+      m.position.set(x, GROUND / 2, z);
+      m.rotation.y = ry;
+      m.receiveShadow = true;
+      g.add(m);
+    };
+    plain(FRONT_Z - BACK_Z, EAST_X, (FRONT_Z + BACK_Z) / 2, Math.PI / 2);
+    plain(EAST_X - CORNER_X, (CORNER_X + EAST_X) / 2, BACK_Z, Math.PI);
+    // Brick piers between the bays of glass.
+    const pierMat = brickMat(0.3, 1.7);
+    for (const x of [-12.9, -9.5, -6.0, -1.4, 3.2, 7.8, 12.9, 17.5, 22.1, 26.7, 31.3, 35.9, 40.5]) {
+      const w = x === -12.9 ? 1.6 : 0.8;
+      this._box(w, LOBBY.h, 0.45, pierMat, x, 0, FRONT_Z + 0.22);
+      this.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: FRONT_Z, maxZ: FRONT_Z + 0.45, name: 'pier' });
     }
-    // A dark cornice at the top.
-    this._box(0.6, 1.2, W + 0.6, new THREE.MeshStandardMaterial({ color: '#4a3a30', roughness: 0.7 }), x - 0.2, TOWER.h, (TOWER.minZ + TOWER.maxZ) / 2);
-    // The glass canopy over the entrance, on steel brackets.
-    const glass = this._glass;
+    for (const z of [7.6, 3.4, -1.8, -10.2, -14.6, -19.0]) {
+      this._box(0.45, LOBBY.h, 0.8, pierMat, CORNER_X - 0.22, 0, z);
+      this.colliders.push({ minX: CORNER_X - 0.45, maxX: CORNER_X, minZ: z - 0.4, maxZ: z + 0.4, name: 'pier' });
+    }
+    // The glass canopy over the entrance, on steel arms with tie rods back to the brick.
     const steel = this._steel;
-    const cz0 = DOORS.z0 - 1.6;
-    const cz1 = DOORS.z1 + 1.6;
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.03, cz1 - cz0), new THREE.MeshPhysicalMaterial({ color: '#cfe3e8', roughness: 0.1, transmission: 0.8, transparent: true, opacity: 0.35, depthWrite: false }));
-    canopy.position.set(x - 1.6, 3.55, (cz0 + cz1) / 2);
-    canopy.rotation.z = -0.05;
+    const cx0 = DOOR_MID - 2.1;
+    const cx1 = DOOR_MID + 2.1;
+    const depth = 3.0;
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(cx1 - cx0, 0.03, depth), new THREE.MeshPhysicalMaterial({ color: '#cfe3e8', roughness: 0.1, transmission: 0.8, transparent: true, opacity: 0.35, depthWrite: false }));
+    canopy.position.set(DOOR_MID, 3.62, FRONT_Z + 0.45 + depth / 2);
     g.add(canopy);
-    for (let z = cz0 + 0.2; z <= cz1 - 0.1; z += (cz1 - cz0 - 0.4) / 3) {
-      const arm = this._box(3.1, 0.08, 0.08, steel, x - 1.55, 3.43, z);
-      arm.rotation.z = -0.05;
-      // A tie rod from the arm's tip back up to the wall.
-      const tie = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, Math.hypot(2.9, 1.3), 6), steel);
-      tie.position.set(x - 1.45, 4.12, z);
-      tie.rotation.z = -Math.atan2(2.9, 1.3);
+    for (let x = cx0 + 0.15; x <= cx1 - 0.1; x += (cx1 - cx0 - 0.3) / 3) {
+      this._box(0.08, 0.08, depth, steel, x, 3.5, FRONT_Z + 0.45 + depth / 2);
+      const tie = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, Math.hypot(depth, 1.3), 6), steel);
+      tie.position.set(x, 4.2, FRONT_Z + 0.45 + depth / 2);
+      tie.rotation.x = -Math.atan2(depth, 1.3);
       g.add(tie);
     }
-    void glass;
-    // Address numerals on the canopy's edge, and up on the brick.
-    const num = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.36), new THREE.MeshBasicMaterial({ map: textTexture('201 SPEAR', '#2b2420', '#00000000', 512, 124, 78, 14), transparent: true }));
-    num.position.set(x - 0.01, 4.85, DOOR_MID);
-    num.rotation.y = -Math.PI / 2;
-    g.add(num);
-    // Brick planters with trees in the courtyard either side of the entrance.
-    const brickMat = new THREE.MeshStandardMaterial({ map: brick.clone(), roughness: 0.9 });
-    brickMat.map.repeat.set(1.4, 0.25);
-    brickMat.map.needsUpdate = true;
-    for (const z of [-11, 12]) {
-      this._box(3.6, 0.55, 2.4, brickMat, x - 2.2, 0, z);
-      const soil = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.2), new THREE.MeshStandardMaterial({ color: '#3c2c20', roughness: 1 }));
-      soil.rotation.x = -Math.PI / 2;
-      soil.position.set(x - 2.2, 0.53, z);
-      g.add(soil);
-      this._tree(x - 2.2, z, 5.2, 0.55);
-      this.colliders.push({ minX: x - 4, maxX: x - 0.4, minZ: z - 1.2, maxZ: z + 1.2, top: 0.55, name: 'planter' });
-      (this._perches ??= []).push({ pos: new THREE.Vector3(x - 4.0, 0.56, z + 0.6), yaw: Math.PI / 2 });
+    // The address: big numerals on the brick over the canopy, and on the corner.
+    for (const [x, w] of [[DOOR_MID, 1.3], [-11.2, 1.1]]) {
+      const num = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.48), new THREE.MeshBasicMaterial({ map: textTexture('201', '#efe6d4', '#00000000', 256, 96, 84, 8), transparent: true }));
+      num.position.set(x, 4.9, FRONT_Z + 0.36);
+      g.add(num);
     }
+  }
+
+  /**
+   * Every building around the corner on its real footprint and at its real height (OSM), each
+   * dressed by kind; and beyond them, the rest of the neighbourhood from the bay view's data.
+   * One mesh per look, the walls' UVs in metres so the windows come out the right size.
+   */
+  _buildings(street, bay) {
+    const looks = {
+      spear: { tex: spearTexture(), w: 2.9, h: 4.46, cast: true },
+      folger: { tex: folgerTexture(), w: 4.6, h: 18 },
+      ribbon: { tex: ribbonTexture(), w: 3, h: 3.3 },
+      precast: { tex: towerTexture('#cdc5b6', '#4a545e'), w: 12, h: 17.6 },
+      glass: { tex: curtainTexture(), w: 9, h: 12 },
+      brick: { tex: brickWindowsTexture(), w: 9, h: 12 },
+    };
+    const walls = Object.fromEntries(Object.keys(looks).map((k) => [k, []]));
+    const roofs = [];
+    const soffits = [];
+    const bbox = (ring) => {
+      const xs = ring.map((p) => p[0]);
+      const zs = ring.map((p) => p[1]);
+      return { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs), cx: xs.reduce((a, b) => a + b) / xs.length, cz: zs.reduce((a, b) => a + b) / zs.length };
+    };
+    const inside = (b, x, z) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ;
+    const add = (look, ring, y0, y1, soffit = false) => {
+      const L = looks[look];
+      extrude(ring, y0, y1, L.w, L.h, walls[look], roofs, soffit ? soffits : null);
+    };
+    if (street) {
+      const own = bbox(street.own.p.map(toGame));
+      const list = street.buildings.map((b) => ({ ...b, ring: b.p.map(toGame) })).map((b) => ({ ...b, box: bbox(b.ring) }));
+      const parts = list.filter((b) => b.part);
+      for (const b of list) {
+        // 201 Spear itself: its parts, from the ground floor's top up.
+        if (inside({ ...own, minX: own.minX - 0.5, maxX: own.maxX + 0.5, minZ: own.minZ - 0.5, maxZ: own.maxZ + 0.5 }, b.box.cx, b.box.cz)) {
+          if (b.part) add('spear', b.ring, GROUND, b.h, true);
+          continue;
+        }
+        // An outline drawn over by its own parts: just the parts.
+        if (!b.part && parts.some((p) => p !== b && inside(b.box, p.box.cx, p.box.cz))) continue;
+        const name = b.name ?? '';
+        const folger = /Folger/.test(name) || (b.box.cz > 30 && b.box.cz < 80 && b.box.cx > -20 && b.box.cx < 36 && b.h < 25);
+        // The Rincon towers and their podium across Howard are white concrete bands.
+        const rincon = /Rincon|MIRA/.test(name) || (b.box.cx < -34 && b.box.cz < 12);
+        const look = folger ? 'folger' : rincon ? 'ribbon' : /Steuart/.test(name) ? 'glass' : b.h >= 60 ? (b.id % 2 ? 'glass' : 'precast') : b.h >= 25 ? 'precast' : 'brick';
+        add(look, b.ring, b.m ?? 0, b.h);
+      }
+    }
+    // The skyline beyond, out to the edge of the haze.
+    if (bay) {
+      const far = [];
+      for (const b of bay.buildings) {
+        if (b.h < 15) continue;
+        const ring = b.p.map(toGame);
+        const box = bbox(ring);
+        const d = Math.hypot(box.cx - 14.6, box.cz + 6);
+        if (d > 232 && d < 420) far.push({ ...b, ring, box });
+      }
+      const farParts = far.filter((b) => b.part);
+      for (const b of far) {
+        if (!b.part && farParts.some((p) => inside(b.box, p.box.cx, p.box.cz))) continue;
+        add(b.h >= 60 && b.n?.length % 2 ? 'glass' : 'precast', b.ring, b.m ?? 0, b.h);
+      }
+    }
+    const mesh = (arr, mat, cast = true) => {
+      if (!arr.length) return;
+      const geo = new THREE.BufferGeometry();
+      const n = arr.length / 8;
+      const pos = new Float32Array(n * 3);
+      const nor = new Float32Array(n * 3);
+      const uv = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) {
+        pos.set(arr.slice(i * 8, i * 8 + 3), i * 3);
+        nor.set(arr.slice(i * 8 + 3, i * 8 + 6), i * 3);
+        uv.set(arr.slice(i * 8 + 6, i * 8 + 8), i * 2);
+      }
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      geo.computeBoundingSphere();
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = cast;
+      m.receiveShadow = true;
+      this.group.add(m);
+    };
+    for (const [k, arr] of Object.entries(walls)) mesh(arr, new THREE.MeshStandardMaterial({ map: looks[k].tex, roughness: 0.82 }));
+    mesh(roofs, new THREE.MeshStandardMaterial({ color: '#6f6c68', roughness: 0.95 }));
+    mesh(soffits, new THREE.MeshStandardMaterial({ color: '#6b3d30', roughness: 0.9 }), false);
   }
 
   _street() {
-    const g = this.group;
-    const Z = 130;
-    const flat = (w, d, mat, x, z, y = 0) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(x, y, z);
-      m.receiveShadow = true;
-      g.add(m);
+    const Z = 300;
+    // Concrete sidewalks everywhere, the streets laid over them.
+    const pave = pavingTexture();
+    pave.repeat.set((2 * Z) / 1.5, (2 * Z) / 1.5);
+    this._flat(2 * Z, 2 * Z, new THREE.MeshStandardMaterial({ map: pave, roughness: 0.92 }), 0, 0);
+    const road = (w, d, x, z, y) => {
+      const t = asphaltTexture();
+      t.repeat.set(w / 10, d / 10);
+      const m = this._flat(w, d, new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), x, z, y);
       return m;
     };
-    const pave = pavingTexture();
-    const near = pave.clone();
-    near.repeat.set((LOBBY.minX - CURB_X) / 1.5, (2 * Z) / 1.5);
-    near.needsUpdate = true;
-    flat(LOBBY.minX - CURB_X, 2 * Z, new THREE.MeshStandardMaterial({ map: near, roughness: 0.9 }), (LOBBY.minX + CURB_X) / 2, 0);
-    const far = pave.clone();
-    far.repeat.set((ROAD.minX - FAR_X) / 1.5, (2 * Z) / 1.5);
-    far.needsUpdate = true;
-    flat(ROAD.minX - FAR_X, 2 * Z, new THREE.MeshStandardMaterial({ map: far, roughness: 0.9 }), (ROAD.minX + FAR_X) / 2, 0);
-    const asphalt = asphaltTexture();
-    asphalt.repeat.set(2, (2 * Z) / 10);
-    flat(ROAD.maxX - ROAD.minX, 2 * Z, new THREE.MeshStandardMaterial({ map: asphalt, roughness: 0.95 }), (ROAD.minX + ROAD.maxX) / 2, 0);
-    // Granite curbs (flush: the street is one level here), a gutter line.
+    const sw = SPEAR.far - SPEAR.near;
+    const sz = (SPEAR.near + SPEAR.far) / 2;
+    road(HOWARD.far + Z, sw, (HOWARD.far - Z) / 2, sz, 0.002);
+    road(Z - HOWARD.near, sw, (HOWARD.near + Z) / 2, sz, 0.002);
+    road(HOWARD.near - HOWARD.far, 2 * Z, (HOWARD.near + HOWARD.far) / 2, 0, 0.003);
+    // Granite curbs, flush (the whole street is one level here).
     const granite = new THREE.MeshStandardMaterial({ color: '#a8a59e', roughness: 0.7 });
-    flat(0.25, 2 * Z, granite, CURB_X - 0.125, 0, 0.004);
-    flat(0.25, 2 * Z, granite, ROAD.minX + 0.125, 0, 0.004);
-    // Double yellow down the middle; white edge lines; a zebra crossing at the corner.
-    const yellow = new THREE.MeshBasicMaterial({ color: '#e5b23a' });
-    const white = new THREE.MeshStandardMaterial({ color: '#ecebe6', roughness: 0.8 });
-    const mid = (ROAD.minX + ROAD.maxX) / 2;
-    flat(0.12, 2 * Z, yellow, mid - 0.12, 0, 0.006);
-    flat(0.12, 2 * Z, yellow, mid + 0.12, 0, 0.006);
-    for (let k = 0; k < 7; k++) flat(0.6, 3.2, white, ROAD.minX + 0.9 + k * 1.33, 22.8, 0.006);
-    for (const z of [21, 24.6]) flat(ROAD.maxX - ROAD.minX - 0.5, 0.2, white, mid, z, 0.006);
+    for (const z of [SPEAR.near - 0.125, SPEAR.far + 0.125]) {
+      this._flat(HOWARD.far + Z, 0.25, granite, (HOWARD.far - Z) / 2, z, 0.004);
+      this._flat(Z - HOWARD.near, 0.25, granite, (HOWARD.near + Z) / 2, z, 0.004);
+    }
+    for (const x of [HOWARD.near + 0.125, HOWARD.far - 0.125]) {
+      this._flat(0.25, SPEAR.near + Z, granite, x, (SPEAR.near - Z) / 2, 0.004);
+      this._flat(0.25, Z - SPEAR.far, granite, x, (SPEAR.far + Z) / 2, 0.004);
+    }
+    // Paint: collected as [x, z, w, d] and drawn as one instanced mesh per colour.
+    const white = [];
+    const yellow = [];
+    const green = [];
+    const notX = (x0, x1) => x1 < HOWARD.far || x0 > HOWARD.near; // clear of the intersection
+    const notZ = (z0, z1) => z1 < SPEAR.near || z0 > SPEAR.far;
+    // Spear: a dashed line between its two lanes, the bike lane's two lines, parking lines.
+    for (let x = -Z; x < Z; x += 9) if (notX(x, x + 3)) white.push([x + 1.5, 21.0, 3, 0.12]);
+    for (const [x0, x1] of [[-Z, HOWARD.far - 4.2], [HOWARD.near + 4, Z]]) {
+      for (const z of [17.4, 24.6, 26.4, 27.6]) white.push([(x0 + x1) / 2, z, x1 - x0, 0.12]);
+      green.push([(x0 + x1) / 2, 25.5, x1 - x0, 1.68]);
+    }
+    // Howard: a double yellow, a dashed line between the northbound lanes, the green bike track
+    // behind its concrete island on the far side.
+    for (const [z0, z1] of [[-Z, SPEAR.near - 4.4], [SPEAR.far + 4.4, Z]]) {
+      for (const x of [HOWARD.yellow + 0.1, HOWARD.yellow - 0.1]) yellow.push([x, (z0 + z1) / 2, 0.11, z1 - z0]);
+      for (const x of [-19.0, -29.6]) white.push([x, (z0 + z1) / 2, 0.12, z1 - z0]);
+      green.push([-33.85, (z0 + z1) / 2, 2.1, z1 - z0]);
+      this._box(0.8, 0.12, z1 - z0, new THREE.MeshStandardMaterial({ color: '#b8b4ab', roughness: 0.85 }), -32.4, 0, (z0 + z1) / 2, { cast: false });
+    }
+    for (let z = -Z; z < Z; z += 9) if (notZ(z, z + 3)) white.push([-26.3, z + 1.5, 0.12, 3]);
+    // Crosswalks on all four legs (continental stripes), and stop lines before them.
+    for (const xc of [-14.7, -37.5]) for (let z = SPEAR.near + 0.5; z < SPEAR.far - 0.3; z += 1.0) white.push([xc, z + 0.25, 3.8, 0.5]);
+    for (const zc of [12.7, 32.3]) for (let x = HOWARD.far + 0.5; x < HOWARD.near - 0.3; x += 1.0) white.push([x + 0.25, zc, 0.5, 3.8]);
+    white.push([-40.2, 21.9, 0.4, 9]);
+    white.push([(HOWARD.yellow - 0.2 + -29.6) / 2, 10.1, HOWARD.yellow - 0.2 - -29.6, 0.4]);
+    white.push([(-19.0 + HOWARD.yellow + 0.2) / 2, 34.9, -19.0 - (HOWARD.yellow + 0.2), 0.4]);
+    const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const paint = (list, color, y) => {
+      const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), list.length);
+      const mat = new THREE.Matrix4();
+      list.forEach(([x, z, w, d], i) => m.setMatrixAt(i, mat.makeScale(w, 1, d).setPosition(x, y, z)));
+      m.receiveShadow = true;
+      this.group.add(m);
+    };
+    paint(green, '#4a8f5c', 0.005);
+    paint(white, '#ecebe6', 0.006);
+    paint(yellow, '#e5b23a', 0.006);
     // Manhole covers.
     const iron = new THREE.MeshStandardMaterial({ color: '#3a3836', metalness: 0.6, roughness: 0.6 });
-    for (const [x, z] of [[-17, -8], [-21, 12], [-15, 30]]) {
+    for (const [x, z] of [[4, 20], [-21, 4], [-26, 24], [30, 23.5], [-24, -18]]) {
       const c = new THREE.Mesh(new THREE.CircleGeometry(0.4, 24), iron);
       c.rotation.x = -Math.PI / 2;
       c.position.set(x, 0.007, z);
-      g.add(c);
+      this.group.add(c);
     }
-    // The cross street (Howard) beyond the corner.
-    const cross = asphalt.clone();
-    cross.repeat.set(12, 1);
-    cross.needsUpdate = true;
-    flat(160, 11, new THREE.MeshStandardMaterial({ map: cross, roughness: 0.95 }), -20, -38, 0.002);
-    // The ground beyond everything, under the fog.
-    flat(600, 600, new THREE.MeshStandardMaterial({ color: '#8d8a84', roughness: 1 }), 0, 0, -0.02);
-    // The sidewalks are closed past the corner: barricades, so the edge of the world has a reason.
-    for (const s of [-1, 1]) for (const [x0, x1] of [[CURB_X + 0.4, LOBBY.minX - 0.4], [FAR_X + 0.4, ROAD.minX - 0.4]]) this._barricade((x0 + x1) / 2, s * (WALK_Z + 0.6), x1 - x0);
+    // The sidewalks are closed past the block: barricades, so the edge of the world has a reason.
+    this._barricade(WALK.east + 0.6, (BACK_Z + SPEAR.near) / 2, SPEAR.near - BACK_Z, true);
+    this._barricade(WALK.east + 0.6, (SPEAR.far + 35) / 2, 35 - SPEAR.far, true);
+    this._barricade(WALK.west - 0.6, (9.4 + SPEAR.near) / 2, SPEAR.near - 9.4, true);
+    this._barricade(WALK.west - 0.6, (SPEAR.far + SPEAR.farWall) / 2, SPEAR.farWall - SPEAR.far, true);
+    this._barricade((HOWARD.near + CORNER_X) / 2, WALK.south - 0.6, CORNER_X - HOWARD.near);
+    this._barricade((HOWARD.farWall + HOWARD.far) / 2, WALK.south - 0.6, HOWARD.far - HOWARD.farWall);
+    this._barricade((HOWARD.near + -15.4) / 2, WALK.north + 0.6, -15.4 - HOWARD.near);
+    this._barricade((HOWARD.farWall + HOWARD.far) / 2, WALK.north + 0.6, HOWARD.far - HOWARD.farWall);
+    this._barricade(CORNER_X + 0.3, (BACK_Z + -25.7) / 2, BACK_Z - -25.7, true); // the alley
   }
 
-  /** A row of sawhorse barricades across [x ± w/2] at z. */
-  _barricade(x, z, w) {
-    const stripe = new THREE.MeshStandardMaterial({ map: stripeTexture(), roughness: 0.7 });
-    const legMat = new THREE.MeshStandardMaterial({ color: '#d8d8d2', roughness: 0.7 });
+  /** A row of sawhorse barricades w long, centred on x/z, across x (or along z). */
+  _barricade(x, z, w, alongZ = false) {
+    const stripe = (this._stripe ??= new THREE.MeshStandardMaterial({ map: stripeTexture(), roughness: 0.7 }));
+    const legMat = (this._legMat ??= new THREE.MeshStandardMaterial({ color: '#d8d8d2', roughness: 0.7 }));
     const n = Math.max(1, Math.round(w / 2.2));
     for (let i = 0; i < n; i++) {
-      const bx = x - w / 2 + (w / n) * (i + 0.5);
-      this._box(1.9, 0.22, 0.04, stripe, bx, 0.82, z);
-      for (const dx of [-0.8, 0.8]) this._box(0.05, 1.05, 0.45, legMat, bx + dx, 0, z);
+      const o = -w / 2 + (w / n) * (i + 0.5);
+      const [bx, bz] = alongZ ? [x, z + o] : [x + o, z];
+      const rail = this._box(1.9, 0.22, 0.04, stripe, bx, 0.82, bz);
+      if (alongZ) rail.rotation.y = Math.PI / 2;
+      for (const d of [-0.8, 0.8]) {
+        const leg = this._box(0.05, 1.05, 0.45, legMat, alongZ ? bx : bx + d, 0, alongZ ? bz + d : bz);
+        if (alongZ) leg.rotation.y = Math.PI / 2;
+      }
     }
   }
 
-  _tree(x, z, h = 6, y0 = 0) {
-    const g = this.group;
-    const bark = (this._bark ??= new THREE.MeshStandardMaterial({ color: '#5b4636', roughness: 0.95 }));
-    const leaf = (this._leaf ??= new THREE.MeshStandardMaterial({ color: '#5f8a4a', roughness: 0.9, flatShading: true }));
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, h * 0.55, 8), bark);
-    trunk.position.set(x, y0 + h * 0.275, z);
-    trunk.castShadow = true;
-    g.add(trunk);
-    for (let i = 0; i < 6; i++) {
-      const r = h * (0.13 + Math.random() * 0.07);
-      const b = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), leaf);
-      const a = (i / 6) * Math.PI * 2;
-      b.position.set(x + Math.cos(a) * h * 0.12, y0 + h * (0.62 + Math.random() * 0.18), z + Math.sin(a) * h * 0.12);
-      b.castShadow = true;
-      b.receiveShadow = true;
-      g.add(b);
+  /** Street trees: thin-trunked planes along 201 Spear and Howard, dense round ficus across Spear. */
+  _trees(list) {
+    const trunks = [];
+    const leaves = { plane: [], ficus: [] };
+    const rnd = mulberry(7);
+    for (const [x, z, kind] of list) {
+      const h = kind === 'ficus' ? 6.2 : 8.5;
+      const th = kind === 'ficus' ? 3.0 : h * 0.6;
+      trunks.push([x, th / 2, z, kind === 'ficus' ? 1.3 : 1, th, kind === 'ficus' ? 1.3 : 1]);
+      const n = kind === 'ficus' ? 9 : 6;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + rnd();
+        const r = kind === 'ficus' ? 1.1 + rnd() * 0.4 : 0.8 + rnd() * 0.5;
+        const spread = kind === 'ficus' ? 1.0 : 1.4;
+        const y = kind === 'ficus' ? 3.6 + rnd() * 1.4 : h * (0.6 + rnd() * 0.3);
+        leaves[kind].push([x + Math.cos(a) * spread * (0.5 + rnd() * 0.5), y, z + Math.sin(a) * spread * (0.5 + rnd() * 0.5), r, r * 0.85, r]);
+      }
+      this.colliders.push({ minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2, name: 'tree' });
     }
+    const inst = (geo, mat, arr) => {
+      const m = new THREE.InstancedMesh(geo, mat, arr.length);
+      const q = new THREE.Quaternion();
+      const mm = new THREE.Matrix4();
+      arr.forEach(([x, y, z, sx, sy, sz], i) => m.setMatrixAt(i, mm.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz))));
+      m.castShadow = true;
+      m.receiveShadow = true;
+      this.group.add(m);
+    };
+    inst(new THREE.CylinderGeometry(0.08, 0.13, 1, 8), new THREE.MeshStandardMaterial({ color: '#6b5a4a', roughness: 0.95 }), trunks);
+    inst(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#7f9a55', roughness: 0.9, flatShading: true }), leaves.plane);
+    inst(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#3f6a38', roughness: 0.9, flatShading: true }), leaves.ficus);
+    // Tree grates.
+    const grate = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.2, 1.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2a2928', metalness: 0.5, roughness: 0.7 }), list.length);
+    const mm = new THREE.Matrix4();
+    list.forEach(([x, z], i) => grate.setMatrixAt(i, mm.makeTranslation(x, 0.005, z)));
+    grate.receiveShadow = true;
+    this.group.add(grate);
   }
 
   _streetFurniture() {
     const g = this.group;
-    const sx = CURB_X + 0.8; // the furniture line, just in from the curb
-    const grate = new THREE.MeshStandardMaterial({ color: '#2a2928', metalness: 0.5, roughness: 0.7 });
-    // Street trees in grates.
-    for (const z of [-21, -9, 9, 19]) {
-      const w = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), grate);
-      w.rotation.x = -Math.PI / 2;
-      w.position.set(sx, 0.005, z);
-      g.add(w);
-      this._tree(sx, z, 6.5);
-      this.colliders.push({ minX: sx - 0.18, maxX: sx + 0.18, minZ: z - 0.18, maxZ: z + 0.18, name: 'tree' });
-    }
-    // Streetlights (with a gull or two on their arms) and street signs on the corner one.
-    const pole = new THREE.MeshStandardMaterial({ color: '#3d4247', metalness: 0.6, roughness: 0.5 });
+    // Trees, where Street View has them.
+    const trees = [];
+    for (const x of [-10.5, -4, 2.5, 15.5, 22, 28.5, 35, 41.5, 48, 54.5]) trees.push([x, SPEAR.near - 0.9, 'plane']);
+    for (const x of [-12, -5, 2, 9, 16, 23, 30, 37, 44, 51]) trees.push([x, SPEAR.far + 0.9, 'ficus']);
+    for (const z of [-24, -17.5, -6, 0.5]) trees.push([HOWARD.near + 0.75, z, 'plane']);
+    for (const z of [-24, -17, -10, -3]) trees.push([HOWARD.far - 0.8, z, 'plane']);
+    this._trees(trees);
+    // Streetlights: grey poles with cobra heads out over the road (gulls sit on the arms).
+    const pole = (this._poleMat = new THREE.MeshStandardMaterial({ color: '#80868a', metalness: 0.6, roughness: 0.5 }));
     const lampMat = new THREE.MeshStandardMaterial({ color: '#f0ead8', emissive: '#fff1c8', emissiveIntensity: 0.15 });
-    for (const [x, z, dir] of [[sx, -15, -1], [sx, 3.6, -1], [sx, 25, -1], [FAR_X + 0.8, -6, 1], [FAR_X + 0.8, 14, 1]]) {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 7, 10), pole);
-      p.position.set(x, 3.5, z);
+    this._perches = [];
+    const light = (x, z, dx, dz) => {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 8.5, 10), pole);
+      p.position.set(x, 4.25, z);
       p.castShadow = true;
       g.add(p);
-      const arm = this._box(1.8, 0.07, 0.07, pole, x + dir * 0.9, 6.85, z);
-      void arm;
-      const head = this._box(0.6, 0.14, 0.3, lampMat, x + dir * 1.7, 6.72, z, { cast: false });
-      void head;
-      this.colliders.push({ minX: x - 0.12, maxX: x + 0.12, minZ: z - 0.12, maxZ: z + 0.12, name: 'pole' });
-      (this._perches ??= []).push({ pos: new THREE.Vector3(x + dir * 1.1, 6.89, z), yaw: dir > 0 ? Math.PI / 2 : -Math.PI / 2 });
-    }
-    for (const [txt, ry, y] of [['SPEAR ST', Math.PI / 2, 3.1], ['HOWARD ST', 0, 3.4]]) {
-      const s = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.26), new THREE.MeshBasicMaterial({ map: textTexture(txt, '#ffffff', '#1f6b3a', 512, 110, 64, 6), side: THREE.DoubleSide }));
-      s.position.set(sx + (ry === 0 ? 0.6 : 0), y, 25 + (ry === 0 ? 0 : 0.6));
-      s.rotation.y = ry;
-      g.add(s);
-    }
-    // A bench (gulls like it), a bin, a hydrant, a bike rack, a newspaper box.
-    const wood = new THREE.MeshStandardMaterial({ color: '#7a5537', roughness: 0.8 });
-    const black = new THREE.MeshStandardMaterial({ color: '#25272a', roughness: 0.5, metalness: 0.4 });
-    const bz = -3.2;
-    for (let k = 0; k < 3; k++) this._box(0.12, 0.04, 1.8, wood, sx - 0.2 + k * 0.15, 0.44, bz);
-    this._box(0.04, 0.4, 1.8, wood, sx + 0.18, 0.5, bz);
-    for (const dz of [-0.75, 0.75]) this._box(0.48, 0.44, 0.06, black, sx, 0, bz + dz);
-    this.colliders.push({ minX: sx - 0.3, maxX: sx + 0.25, minZ: bz - 0.95, maxZ: bz + 0.95, top: 0.5, name: 'bench' });
-    this._perches.push({ pos: new THREE.Vector3(sx + 0.18, 0.92, bz + 0.5), yaw: -Math.PI / 2 }, { pos: new THREE.Vector3(sx + 0.18, 0.92, bz - 0.6), yaw: -Math.PI / 2 });
-    const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.28, 0.95, 16), new THREE.MeshStandardMaterial({ color: '#2f4f3e', roughness: 0.6 }));
-    bin.position.set(sx, 0.475, -6.2);
-    bin.castShadow = true;
-    g.add(bin);
-    this.colliders.push({ minX: sx - 0.3, maxX: sx + 0.3, minZ: -6.5, maxZ: -5.9, name: 'bin' });
-    // SF hydrants are white, with a coloured bonnet.
+      const arm = this._box(0.07, 0.07, 2.6, pole, x + dx * 1.3, 8.3, z + dz * 1.3);
+      arm.rotation.y = Math.atan2(dx, dz);
+      const head = this._box(0.32, 0.16, 0.7, lampMat, x + dx * 2.7, 8.18, z + dz * 2.7, { cast: false });
+      head.rotation.y = Math.atan2(dx, dz);
+      this.colliders.push({ minX: x - 0.14, maxX: x + 0.14, minZ: z - 0.14, maxZ: z + 0.14, name: 'pole' });
+      this._perches.push({ pos: new THREE.Vector3(x + dx * 1.6, 8.37, z + dz * 1.6), yaw: Math.atan2(dz, -dx) });
+    };
+    for (const x of [-7.2, 18.8, 45]) light(x, SPEAR.near - 0.5, 0, 1);
+    for (const x of [-8.5, 19.5, 47]) light(x, SPEAR.far + 0.5, 0, -1);
+    for (const z of [-21, -2.6]) light(HOWARD.near + 0.5, z, -1, 0);
+    for (const z of [-21, -1.5]) light(HOWARD.far - 0.5, z, 1, 0);
+    // SF hydrants are white, with a coloured bonnet (one's mapped on this corner).
     const hyd = new THREE.Group();
     const hw = new THREE.MeshStandardMaterial({ color: '#efefe9', roughness: 0.5 });
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.62, 14), hw);
@@ -606,28 +829,59 @@ export class Lobby {
     const cap = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2f6fcf', roughness: 0.5 }));
     cap.position.y = 0.62;
     const noz = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.4, 10), hw);
-    noz.rotation.z = Math.PI / 2;
+    noz.rotation.x = Math.PI / 2;
     noz.position.y = 0.42;
     hyd.add(body, cap, noz);
     hyd.traverse((o) => (o.castShadow = true));
-    hyd.position.set(sx - 0.1, 0, 14);
+    hyd.position.set(-11.6, 0, SPEAR.near - 0.45);
     g.add(hyd);
-    this.colliders.push({ minX: sx - 0.35, maxX: sx + 0.15, minZ: 13.8, maxZ: 14.2, name: 'hydrant' });
+    this.colliders.push({ minX: -11.8, maxX: -11.4, minZ: SPEAR.near - 0.7, maxZ: SPEAR.near - 0.2, name: 'hydrant' });
+    // A red newspaper box on the corner (read the headline).
+    const nx = HOWARD.near + 0.55;
+    const nz = 6.4;
+    this._box(0.45, 1.05, 0.5, new THREE.MeshStandardMaterial({ color: '#c33a2e', roughness: 0.5 }), nx, 0, nz);
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.38), new THREE.MeshBasicMaterial({ map: textTexture('NEWS', '#1a1a1a', '#f3efe4', 256, 200, 70, 0) }));
+    pane.position.set(nx + 0.23, 0.75, nz);
+    pane.rotation.y = Math.PI / 2;
+    g.add(pane);
+    this.colliders.push({ minX: nx - 0.23, maxX: nx + 0.23, minZ: nz - 0.25, maxZ: nz + 0.25, name: 'newsbox' });
+    this.spots.push({ id: 'news', label: 'Read the headline', x: nx + 0.9, z: nz, r: 0.75, act: () => this._news() });
+    // The Muni stop on Howard ("Howard Street & Spear Street"): a pole with its sign.
+    const bus = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3, 8), pole);
+    bus.position.set(HOWARD.near + 0.45, 1.5, -13.5);
+    g.add(bus);
+    const busSign = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.6), new THREE.MeshBasicMaterial({ map: textTexture('BUS', '#1a1a1a', '#f2c230', 128, 170, 44, 2), side: THREE.DoubleSide }));
+    busSign.position.set(HOWARD.near + 0.45, 2.6, -13.5);
+    busSign.rotation.y = Math.PI / 2;
+    g.add(busSign);
+    this.colliders.push({ minX: HOWARD.near + 0.35, maxX: HOWARD.near + 0.55, minZ: -13.6, maxZ: -13.4, name: 'pole' });
+    // Bike racks across Howard (mapped there).
+    const black = new THREE.MeshStandardMaterial({ color: '#25272a', roughness: 0.5, metalness: 0.4 });
     for (let k = 0; k < 4; k++) {
       const loop = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.03, 8, 20, Math.PI), black);
-      loop.position.set(LOBBY.minX - 1.4 - k * 0.9, 0, -15.5);
+      loop.position.set(HOWARD.far - 1.3, 0, 0.6 + k * 0.9);
+      loop.rotation.y = Math.PI / 2;
       loop.castShadow = true;
       g.add(loop);
     }
-    this.colliders.push({ minX: LOBBY.minX - 4.4, maxX: LOBBY.minX - 1.0, minZ: -15.6, maxZ: -15.4, top: 0.4, name: 'bikerack' });
-    const news = this._box(0.5, 1.05, 0.45, new THREE.MeshStandardMaterial({ color: '#c33a2e', roughness: 0.5 }), sx, 0, 6.4);
-    void news;
-    const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.3), new THREE.MeshBasicMaterial({ map: textTexture('NEWS', '#1a1a1a', '#f3efe4', 256, 200, 70, 0) }));
-    pane.position.set(sx - 0.255, 0.75, 6.4);
-    pane.rotation.y = -Math.PI / 2;
-    g.add(pane);
-    this.colliders.push({ minX: sx - 0.25, maxX: sx + 0.25, minZ: 6.17, maxZ: 6.63, name: 'newsbox' });
-    this.spots.push({ id: 'news', label: 'Read the headline', x: sx - 0.85, z: 6.4, r: 0.75, act: () => this._news() });
+    this.colliders.push({ minX: HOWARD.far - 1.7, maxX: HOWARD.far - 0.9, minZ: 0.5, maxZ: 3.4, top: 0.4, name: 'bikerack' });
+    // The plaza at the east end: two benches against the wall and bins (all mapped).
+    const wood = new THREE.MeshStandardMaterial({ color: '#7a5537', roughness: 0.8 });
+    for (const bz of [-3.7, -12.3]) {
+      const sx = EAST_X + 0.55;
+      for (let k = 0; k < 3; k++) this._box(0.12, 0.04, 1.8, wood, sx - 0.15 + k * 0.15, 0.44, bz);
+      this._box(0.04, 0.4, 1.8, wood, sx - 0.26, 0.5, bz);
+      for (const dz of [-0.75, 0.75]) this._box(0.48, 0.44, 0.06, black, sx, 0, bz + dz);
+      this.colliders.push({ minX: sx - 0.3, maxX: sx + 0.25, minZ: bz - 0.95, maxZ: bz + 0.95, top: 0.5, name: 'bench' });
+      this._perches.push({ pos: new THREE.Vector3(sx - 0.26, 0.92, bz + 0.5), yaw: Math.PI / 2 }, { pos: new THREE.Vector3(sx - 0.26, 0.92, bz - 0.6), yaw: Math.PI / 2 });
+    }
+    for (const [bx, bz] of [[EAST_X + 2.9, -5.6], [EAST_X + 0.7, -17.1], [-1.0, SPEAR.near - 0.6]]) {
+      const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.28, 0.95, 16), new THREE.MeshStandardMaterial({ color: '#2f4f3e', roughness: 0.6 }));
+      bin.position.set(bx, 0.475, bz);
+      bin.castShadow = true;
+      g.add(bin);
+      this.colliders.push({ minX: bx - 0.3, maxX: bx + 0.3, minZ: bz - 0.3, maxZ: bz + 0.3, name: 'bin' });
+    }
   }
 
   _news() {
@@ -641,121 +895,145 @@ export class Lobby {
     this.game.emit('spot', { id: 'news' });
   }
 
-  /** The buildings across the street and down the block. */
-  _farSide() {
+  /**
+   * The traffic signals at Spear and Howard (mapped): mast arms from two corners with a head over
+   * each approach, and street-name blades on ours. Lamps are shared materials, switched in update.
+   */
+  _signals() {
     const g = this.group;
-    const looks = [
-      { tex: curtainTexture(), tile: [9, 12], color: '#ffffff' },
-      { tex: towerTexture('#c9c1b2', '#4f5963'), tile: [12, 17.6], color: '#ffffff' },
-      { tex: brickWindowsTexture(), tile: [9, 12], color: '#ffffff' },
-      { tex: towerTexture('#9aa3a8', '#30383f'), tile: [12, 17.6], color: '#ffffff' },
-    ];
-    const shops = ['CAFÉ', 'DELI', 'FLOWERS', 'DRY CLEAN', 'PHARMACY', 'BAKERY', 'BIKES', 'NOODLES', 'BOOKS', 'YOGA'];
-    let si = 0;
-    const building = (x0, z0, w, d, h, look, faceX) => {
-      // One box per building; its street face gets windows and a shopfront band with a sign.
-      const mats = [0, 1, 2, 3, 4, 5].map((i) => {
-        const t = look.tex.clone();
-        const across = i < 2 ? d : w;
-        t.repeat.set(across / look.tile[0], h / look.tile[1]);
-        t.needsUpdate = true;
-        return new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 });
+    const housing = new THREE.MeshStandardMaterial({ color: '#2d312c', roughness: 0.6 });
+    const pole = this._poleMat;
+    this._lamps = {};
+    for (const ph of ['S', 'H']) this._lamps[ph] = { r: new THREE.MeshBasicMaterial(), y: new THREE.MeshBasicMaterial(), g: new THREE.MeshBasicMaterial() };
+    const disc = new THREE.CircleGeometry(0.11, 16);
+    const head = (x, y, z, fx, fz, ph) => {
+      const h = new THREE.Group();
+      this._box(0.36, 1.05, 0.28, housing, 0, -0.52, 0, { parent: h });
+      ['r', 'y', 'g'].forEach((k, i) => {
+        const d = new THREE.Mesh(disc, this._lamps[ph][k]);
+        d.position.set(0, 0.32 - i * 0.33 - 0.52, 0.145);
+        h.add(d);
       });
-      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats);
-      b.position.set(x0 + w / 2, h / 2, z0 + d / 2);
-      b.castShadow = true;
-      b.receiveShadow = true;
-      g.add(b);
-      if (faceX === undefined) return;
-      // Shopfront: a dark glazed band with a lit sign.
-      const shop = (this._shopTex ??= shopfrontTexture()).clone();
-      shop.repeat.set(Math.max(1, Math.round((d - 0.6) / 3.2)), 1);
-      shop.needsUpdate = true;
-      const front = new THREE.Mesh(new THREE.PlaneGeometry(d - 0.6, 3.4), new THREE.MeshStandardMaterial({ map: shop, roughness: 0.25, metalness: 0.1, emissive: '#ffffff', emissiveMap: shop, emissiveIntensity: 0.25 }));
-      const dir = faceX > x0 + w / 2 ? 1 : -1;
-      front.position.set(faceX + dir * 0.02, 1.7, z0 + d / 2);
-      front.rotation.y = (dir * Math.PI) / 2;
-      g.add(front);
-      const name = shops[si++ % shops.length];
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(d - 1, 3.6), 0.6), new THREE.MeshBasicMaterial({ map: textTexture(name, '#fff7e8', ['#8c2f39', '#2f5d8c', '#3b6e4f', '#6a4c93'][si % 4], 512, 86, 54, 4) }));
-      sign.position.set(faceX + dir * 0.04, 3.85, z0 + d / 2);
-      sign.rotation.y = (dir * Math.PI) / 2;
-      g.add(sign);
+      h.position.set(x, y, z);
+      h.rotation.y = Math.atan2(fx, fz);
+      g.add(h);
     };
-    // Across Spear St (their fronts face east, at FAR_X).
-    let z = -130;
-    let k = 0;
-    while (z < 130) {
-      let d = 14 + ((k * 7) % 11);
-      // Leave a gap for Howard St (z -43 … -32).
-      if (z + d > -43 && z < -32) {
-        if (-43 - z >= 6) d = -43 - z;
-        else {
-          z = -32;
-          continue;
-        }
+    const mast = (x, z, arms) => {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 7, 12), pole);
+      p.position.set(x, 3.5, z);
+      p.castShadow = true;
+      g.add(p);
+      this.colliders.push({ minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2, name: 'pole' });
+      for (const { dx, dz, len, heads } of arms) {
+        const arm = this._box(0.1, 0.1, len, pole, x + (dx * len) / 2, 6.4, z + (dz * len) / 2);
+        arm.rotation.y = Math.atan2(dx, dz);
+        for (const [at, fx, fz, ph] of heads) head(x + dx * at, 6.4, z + dz * at, fx, fz, ph);
       }
-      const h = 14 + ((k * 23) % 50);
-      building(FAR_X - 22, z, 22, d - 0.4, h, looks[k % looks.length], FAR_X);
-      z += d;
-      k++;
+      // A pedestal head at eye level too, for the cross street.
+    };
+    // Our corner: an arm over Spear for traffic coming from the west, one over Howard's
+    // southbound lane.
+    const cx = HOWARD.near + 0.55;
+    const cz = SPEAR.near - 0.55;
+    mast(cx, cz, [
+      { dx: 0, dz: 1, len: 9, heads: [[19.2 - cz, -1, 0, 'S'], [22.8 - cz, -1, 0, 'S']] },
+      { dx: -1, dz: 0, len: 5, heads: [[cx - -20.8, 0, 1, 'H']] },
+    ]);
+    // The north-west corner: an arm over Howard's northbound lanes.
+    const nx = HOWARD.far - 0.55;
+    const nz = SPEAR.far + 0.55;
+    mast(nx, nz, [{ dx: 1, dz: 0, len: 10, heads: [[-24.65 - nx, 0, -1, 'H'], [-27.95 - nx, 0, -1, 'H']] }]);
+    // Near-side heads on the other two corners.
+    for (const [x, z, fx, fz, ph] of [[HOWARD.far - 0.55, SPEAR.near - 0.55, -1, 0, 'S'], [HOWARD.near + 0.55, SPEAR.far + 0.55, 0, 1, 'H']]) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.6, 10), pole);
+      p.position.set(x, 1.8, z);
+      g.add(p);
+      this.colliders.push({ minX: x - 0.12, maxX: x + 0.12, minZ: z - 0.12, maxZ: z + 0.12, name: 'pole' });
+      head(x, 4.6, z, fx, fz, ph);
     }
-    // Our side, up and down the block from 201 Spear.
-    for (const [z0, z1] of [[-130, -43], [TOWER.maxZ + 0.5, 130]]) {
-      let zz = z0;
-      while (zz < z1 - 6) {
-        const d = Math.min(z1 - zz, 16 + ((k * 5) % 9));
-        const h = 18 + ((k * 31) % 46);
-        building(LOBBY.minX, zz, 30, d - 0.4, h, looks[(k + 1) % looks.length], LOBBY.minX);
-        zz += d;
-        k++;
+    // Street-name blades on our corner's pole: each parallel to the street it names.
+    for (const [txt, ry, y] of [['SPEAR ST', 0, 3.2], ['HOWARD ST', Math.PI / 2, 3.5]]) {
+      const s = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.28), new THREE.MeshBasicMaterial({ map: textTexture(txt, '#ffffff', '#1f6b3a', 512, 110, 64, 6), side: THREE.DoubleSide }));
+      s.position.set(cx + (ry ? 0 : 0.7), y, cz + (ry ? 0.7 : 0));
+      s.rotation.y = ry;
+      g.add(s);
+    }
+    this._setLamps(0);
+  }
+
+  /** Which phase the lights are in at time t: { S: 'g'|'y'|'r', H: … }. */
+  _phase(t) {
+    let k = t % CYCLE_T;
+    for (const [who, col, len] of CYCLE) {
+      if (k < len) return { S: who === 'S' ? col : 'r', H: who === 'H' ? col : 'r' };
+      k -= len;
+    }
+    return { S: 'r', H: 'r' };
+  }
+
+  _setLamps(t) {
+    const p = (this._lightState = this._phase(t));
+    const on = { r: '#ff3b2f', y: '#ffb52e', g: '#3cff8a' };
+    const off = { r: '#3a1412', y: '#3a2a10', g: '#123a22' };
+    for (const ph of ['S', 'H']) for (const k of ['r', 'y', 'g']) this._lamps[ph][k].color.set(p[ph] === k ? on[k] : off[k]);
+  }
+
+  _carModel(color, len) {
+    const car = new THREE.Group();
+    const m = (this._carMats ??= {
+      glass: new THREE.MeshStandardMaterial({ color: '#1c252c', roughness: 0.1, metalness: 0.6 }),
+      tyre: new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.9 }),
+      tail: new THREE.MeshBasicMaterial({ color: '#c3121c' }),
+      head: new THREE.MeshBasicMaterial({ color: '#fff7e0' }),
+      wheel: new THREE.CylinderGeometry(0.33, 0.33, 0.22, 16).rotateZ(Math.PI / 2),
+    });
+    const body = new THREE.MeshStandardMaterial({ color, metalness: 0.55, roughness: 0.32 });
+    this._box(1.8, 0.7, len, body, 0, 0.3, 0, { parent: car });
+    this._box(1.62, 0.55, len * 0.5, m.glass, 0, 1.0, -len * 0.04, { parent: car });
+    this._box(1.64, 0.06, len * 0.46, body, 0, 1.55, -len * 0.04, { parent: car });
+    for (const sx of [-0.8, 0.8])
+      for (const sz of [-1, 1]) {
+        const w = new THREE.Mesh(m.wheel, m.tyre);
+        w.position.set(sx, 0.33, sz * len * 0.33);
+        w.castShadow = true;
+        w.userData.wheel = true;
+        car.add(w);
       }
+    for (const sx of [-0.6, 0.6]) {
+      this._box(0.32, 0.12, 0.02, m.head, sx, 0.72, len / 2 + 0.01, { parent: car, cast: false });
+      this._box(0.32, 0.12, 0.02, m.tail, sx, 0.72, -len / 2 - 0.01, { parent: car, cast: false });
     }
-    // Between the tower and Howard St: a low pavilion so the corner isn't empty.
-    building(LOBBY.minX, -32, 30, TOWER.minZ - -32, 7, looks[2]);
-    // A bay of skyline far behind, in the haze.
-    for (let i = 0; i < 18; i++) {
-      const a = -1.2 + (i / 17) * 2.4;
-      const r = 150 + (i % 4) * 25;
-      const h = 40 + ((i * 37) % 90);
-      building(-60 - Math.cos(a) * r, Math.sin(a) * r * 1.4, 24, 24, h, looks[i % looks.length]);
-    }
+    this.group.add(car);
+    return car;
   }
 
   _cars() {
-    const g = this.group;
-    const colors = ['#c8ccd0', '#1e2a3a', '#8c1d20', '#f2f2ee', '#2d2f33', '#3d6b8f', '#d9b13b'];
+    const colors = ['#c8ccd0', '#1e2a3a', '#8c1d20', '#f2f2ee', '#2d2f33', '#3d6b8f', '#d9b13b', '#5b5f63'];
     this._carList = [];
-    const glass = new THREE.MeshStandardMaterial({ color: '#1c252c', roughness: 0.1, metalness: 0.6 });
-    const tyre = new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.9 });
-    const tail = new THREE.MeshBasicMaterial({ color: '#c3121c' });
-    const head = new THREE.MeshBasicMaterial({ color: '#fff7e0' });
-    const wheelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.22, 16);
-    wheelGeo.rotateZ(Math.PI / 2);
-    for (let i = 0; i < 6; i++) {
-      const lane = LANES[i % 2];
-      const car = new THREE.Group();
-      const body = new THREE.MeshStandardMaterial({ color: colors[i % colors.length], metalness: 0.55, roughness: 0.32 });
+    // Moving: two on each of Spear's lanes, Howard's three lanes between them.
+    const plan = [[0, -90], [0, 30], [1, -20], [1, 110], [2, 60], [2, -70], [3, -40], [4, 80]];
+    plan.forEach(([li, s], i) => {
+      const lane = LANES[li];
       const len = 4.2 + (i % 3) * 0.3;
-      this._box(1.8, 0.7, len, body, 0, 0.3, 0, { parent: car });
-      this._box(1.62, 0.55, len * 0.5, glass, 0, 1.0, -len * 0.04, { parent: car });
-      this._box(1.64, 0.06, len * 0.46, body, 0, 1.55, -len * 0.04, { parent: car });
-      for (const sx of [-0.8, 0.8])
-        for (const sz of [-1, 1]) {
-          const w = new THREE.Mesh(wheelGeo, tyre);
-          w.position.set(sx, 0.33, sz * len * 0.33);
-          w.castShadow = true;
-          car.add(w);
-        }
-      for (const sx of [-0.6, 0.6]) {
-        this._box(0.32, 0.12, 0.02, head, sx, 0.72, len / 2 + 0.01, { parent: car, cast: false });
-        this._box(0.32, 0.12, 0.02, tail, sx, 0.72, -len / 2 - 0.01, { parent: car, cast: false });
-      }
-      car.rotation.y = lane.dir > 0 ? 0 : Math.PI;
-      car.position.set(lane.x, 0, -120 + ((i * 83) % 240));
-      g.add(car);
-      this._carList.push({ car, lane, len, speed: 9, max: 8 + (i % 3) * 1.5, honked: 0 });
-    }
+      const car = this._carModel(colors[i % colors.length], len);
+      car.rotation.y = lane.axis === 'x' ? (lane.dir * Math.PI) / 2 : lane.dir > 0 ? 0 : Math.PI;
+      if (lane.axis === 'x') car.position.set(s, 0, lane.c);
+      else car.position.set(lane.c, 0, s);
+      this._carList.push({ car, lane, len, speed: 8, max: 8 + (i % 3) * 1.5, honked: 0 });
+    });
+    // Parked, along both curbs (as in Street View), clear of the entrance and the corners.
+    const parked = [
+      ...[2, 15.2, 21, 33, 39.5].map((x) => [x, SPEAR.near + 1.2, Math.PI / 2]),
+      ...[-6, 4, 16, 28.5, 41].map((x) => [x, SPEAR.far - 1.2, Math.PI / 2]),
+      ...[-26, -8, 2].map((z) => [HOWARD.near - 1.0, z, Math.PI]),
+    ];
+    parked.forEach(([x, z, ry], i) => {
+      const car = this._carModel(colors[(i * 3 + 1) % colors.length], 4.4);
+      car.position.set(x, 0, z);
+      car.rotation.y = ry;
+      const [hx, hz] = ry === Math.PI / 2 ? [2.25, 0.95] : [0.95, 2.25];
+      this.colliders.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, top: 1.5, name: 'car' });
+    });
   }
 
   _prop(file, x, z, rot, solid) {
@@ -809,7 +1087,7 @@ export class Lobby {
     this.group.visible = true;
     this._fog = g.scene.fog;
     this._bg = g.scene.background;
-    g.scene.fog = new THREE.Fog('#d3dde4', 45, 260);
+    g.scene.fog = new THREE.Fog('#d3dde4', 70, 430);
     g.scene.background = new THREE.Color('#cfdbe4');
     this._office = { colliders: ex.colliders, rects: ex.rects, camRects: ex.camRects, camBlocks: ex.camBlocks, spots: ex.spots, seats: ex.seats };
     Object.assign(ex, { colliders: this.colliders, rects: this.rects, camRects: this.camRects, camBlocks: this.camBlocks, spots: [...this.spots, ex.elevator.spot()], seats: this.seats });
@@ -848,10 +1126,11 @@ export class Lobby {
     const me = g.players[g.localSide];
     const pos = me.walk?.pos;
     this._t += dt;
+    this._skyMesh?.position.copy(g.camera.position);
     // The glass doors part for anyone close (a little before you reach them).
     const near = g.players.some((p) => {
       const q = p.walk?.pos;
-      return q && Math.abs(q.x - DOORS.x) < 2.4 && q.z > DOORS.z0 - 1.2 && q.z < DOORS.z1 + 1.2;
+      return q && Math.abs(q.z - FRONT_Z) < 2.4 && q.x > DOORS.x0 - 1.2 && q.x < DOORS.x1 + 1.2;
     });
     const want = near ? 1 : 0;
     if (want !== this._doorWant) {
@@ -860,40 +1139,54 @@ export class Lobby {
     }
     this.doorT += Math.sign(want - this.doorT) * Math.min(Math.abs(want - this.doorT), dt / 0.55);
     const e = this.doorT * this.doorT * (3 - 2 * this.doorT);
-    const leafW = (DOORS.z1 - DOORS.z0) / 2;
-    for (const l of this._leaves) l.position.z = DOOR_MID + (l.userData.side * leafW) / 2 + l.userData.side * leafW * 0.95 * e;
-    // Traffic: each car keeps its lane, slows behind the one in front, stops for people.
-    for (const c of this._carList) {
+    const leafW = (DOORS.x1 - DOORS.x0) / 2;
+    for (const l of this._leaves) l.position.x = DOOR_MID + (l.userData.side * leafW) / 2 + l.userData.side * leafW * 0.95 * e;
+    // The lights, and the traffic: each car keeps its lane, slows behind the one in front, stops
+    // at a red (or a yellow it can still stop for) and for people in the road.
+    if (this._lamps) this._setLamps(this._t);
+    const light = this._lightState ?? { S: 'g', H: 'g' };
+    for (const c of this._carList ?? []) {
       const p = c.car.position;
-      const d = c.lane.dir;
+      const { axis, dir, c: lc, stop: line, phase } = c.lane;
+      const s = axis === 'x' ? p.x : p.z;
       let gap = Infinity;
       for (const o of this._carList) {
         if (o === c || o.lane !== c.lane) continue;
-        const ahead = (o.car.position.z - p.z) * d;
+        const os = axis === 'x' ? o.car.position.x : o.car.position.z;
+        const ahead = (os - s) * dir;
         if (ahead > 0) gap = Math.min(gap, ahead - (o.len + c.len) / 2);
       }
       let person = Infinity;
       for (const pl of g.players) {
         const q = pl.walk?.pos;
-        if (!q || Math.abs(q.x - c.lane.x) > 1.6) continue;
-        const ahead = (q.z - p.z) * d - c.len / 2;
+        if (!q) continue;
+        const across = axis === 'x' ? q.z : q.x;
+        const along = axis === 'x' ? q.x : q.z;
+        if (Math.abs(across - lc) > 1.6) continue;
+        const ahead = (along - s) * dir - c.len / 2;
         if (ahead > -0.5) person = Math.min(person, ahead);
       }
-      const stop = Math.min(gap - 2.5, person - 1.5);
+      let red = Infinity;
+      const toLine = (line - s) * dir - c.len / 2;
+      const col = light[phase];
+      if (toLine > -0.2 && (col === 'r' || (col === 'y' && toLine > 5))) red = toLine - 0.3;
+      const stop = Math.min(gap - 2.5, person - 1.5, red);
       const target = stop < 0 ? 0 : Math.min(c.max, stop * 1.2);
       c.speed += (target - c.speed) * Math.min(1, dt * (target < c.speed ? 4 : 1.2));
       if (person < 6 && c.speed < 1 && this._t - c.honked > 4) {
         c.honked = this._t;
         g.sfx.honk?.();
       }
-      p.z += d * c.speed * dt;
-      if (p.z > 135) p.z -= 270;
-      if (p.z < -135) p.z += 270;
-      for (const w of c.car.children) if (w.geometry?.type === 'CylinderGeometry') w.rotation.x += (c.speed * dt) / 0.33;
+      let ns = s + dir * c.speed * dt;
+      const [lo, hi] = axis === 'x' ? [-170, 170] : [-160, 160];
+      if (ns > hi) ns -= hi - lo;
+      if (ns < lo) ns += hi - lo;
+      if (axis === 'x') p.x = ns;
+      else p.z = ns;
+      for (const w of c.car.children) if (w.userData.wheel) w.rotation.x += (c.speed * dt) / 0.33;
       // A whoosh as one goes by close to you.
       if (pos) {
-        const dz = Math.abs(p.z - pos.z);
-        const close = dz < 3 && Math.abs(p.x - pos.x) < 9 && c.speed > 4;
+        const close = Math.hypot(p.x - pos.x, p.z - pos.z) < 4.5 && c.speed > 4;
         if (close && !c.passing) g.sfx._noise?.(0.9, { gain: 0.05 * Math.min(1, c.speed / 8), freq: 700, q: 0.5 });
         c.passing = close;
       }
@@ -904,17 +1197,98 @@ export class Lobby {
       this._bell.position.y = this._bellT > 0 ? 0.066 : 0.075;
     }
     // The city's hum: loud outside, through the glass when you're in.
+    const outside = pos && !this._inLobby(pos.x, pos.z);
     if (pos && this._city) {
-      const outside = pos.x < LOBBY.minX ? 1 : this.doorT > 0.3 ? 0.55 : 0.2;
-      this._cityK += (outside - this._cityK) * Math.min(1, dt * 2);
+      const k = outside ? 1 : this.doorT > 0.3 ? 0.55 : 0.2;
+      this._cityK += (k - this._cityK) * Math.min(1, dt * 2);
       this._city.set(this._cityK);
     }
     this.gulls?.update(dt, pos, g.camera.position);
-    if (pos && !this._outside && pos.x < LOBBY.minX - 1.5) {
+    if (pos && !this._outside && pos.z > FRONT_Z + 1.5) {
       this._outside = true;
       g.emit('streetFirstSteps');
     }
   }
+}
+
+// ------------------------------------------------------------------ geometry
+
+/**
+ * Walls from y0 to y1 round a footprint (game x/z), plus its roof (and a soffit underneath, when
+ * `soffits` is given). Appends [x y z nx ny nz u v] per vertex. Wall UVs count tiles of tw × th
+ * metres, each face's centred so windows sit in the middle of the narrow bays.
+ */
+function extrude(ring, y0, y1, tw, th, walls, roofs, soffits) {
+  const pts = [];
+  for (const p of ring) {
+    const l = pts[pts.length - 1];
+    if (!l || Math.hypot(p[0] - l[0], p[1] - l[1]) > 0.05) pts.push(p);
+  }
+  if (pts.length > 2 && Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < 0.05) pts.pop();
+  const n = pts.length;
+  if (n < 3 || y1 <= y0) return;
+  let A = 0;
+  for (let i = 0; i < n; i++) {
+    const [x0, z0] = pts[i];
+    const [x1, z1] = pts[(i + 1) % n];
+    A += x0 * z1 - x1 * z0;
+  }
+  const sgn = A > 0 ? 1 : -1;
+  const v1 = (y1 - y0) / th;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % n];
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    if (len < 0.01) continue;
+    const nx = (sgn * dz) / len;
+    const nz = (-sgn * dx) / len;
+    // Seen from outside, which end is on the left.
+    const [L, R] = dx * nz - dz * nx > 0 ? [a, b] : [b, a];
+    const u0 = 0.5 - len / (2 * tw);
+    const u1 = 0.5 + len / (2 * tw);
+    const v = (p, y, u, vv) => walls.push(p[0], y, p[1], nx, 0, nz, u, vv);
+    v(L, y0, u0, 0);
+    v(R, y0, u1, 0);
+    v(R, y1, u1, v1);
+    v(L, y0, u0, 0);
+    v(R, y1, u1, v1);
+    v(L, y1, u0, v1);
+  }
+  let tris;
+  try {
+    tris = THREE.ShapeUtils.triangulateShape(
+      pts.map((p) => new THREE.Vector2(p[0], p[1])),
+      []
+    );
+  } catch {
+    return;
+  }
+  for (const out of [roofs, soffits]) {
+    if (!out) continue;
+    const up = out === roofs;
+    const y = up ? y1 : y0;
+    for (let [i, j, k] of tris) {
+      const [ax, az] = pts[i];
+      const [bx, bz] = pts[j];
+      const [cx, cz] = pts[k];
+      // The cross product's y: positive faces up.
+      const cy = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+      if (cy > 0 !== up) [j, k] = [k, j];
+      for (const q of [i, j, k]) out.push(pts[q][0], y, pts[q][1], 0, up ? 1 : -1, 0, 0, 0);
+    }
+  }
+}
+
+function mulberry(a) {
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 // ------------------------------------------------------------------ textures
@@ -932,6 +1306,15 @@ function tex(c, repeat = true) {
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
   return t;
+}
+
+/** Brick courses over a whole canvas (hue/lightness ranges give the brick its colour). */
+function bricks(x, w, h, course, hue, light) {
+  for (let r = 0; r < h; r += course)
+    for (let u = ((r / course) % 2) * -(course * 1.5); u < w; u += course * 3) {
+      x.fillStyle = `hsl(${hue + Math.random() * 8}, ${36 + Math.random() * 14}%, ${light + Math.random() * 9}%)`;
+      x.fillRect(u + 0.5, r + 0.5, course * 3 - 1, course - 1);
+    }
 }
 
 /** One 3 m tile of the lobby floor: white marble slabs, a dark stone band along x. */
@@ -966,9 +1349,7 @@ function marbleTexture() {
     x.fillStyle = `rgba(255,255,255,${Math.random() * 0.06})`;
     x.fillRect(Math.random() * 512, 440 + Math.random() * 66, 2, 2);
   }
-  const t = tex(c);
-  t.rotation = 0;
-  return t;
+  return tex(c);
 }
 
 function rugTexture() {
@@ -1007,7 +1388,141 @@ function directoryTexture() {
   return tex(c, false);
 }
 
-/** The tower's precast facade: tan panels and punched windows (one tile = 4 bays × 4 floors). */
+/** 201 Spear above the ground floor: red-brown brick, one deep-set window per bay per floor (2.9 × 4.46 m). */
+function spearTexture() {
+  const W = 128;
+  const H = 197;
+  const px = W / 2.9;
+  const [c, x] = canvas(W, H);
+  x.fillStyle = '#7a4232';
+  x.fillRect(0, 0, W, H);
+  bricks(x, W, H, 3, 8, 27);
+  const ww = 1.75 * px;
+  const wh = 2.55 * px;
+  const wx = (W - ww) / 2;
+  const wy = H - (0.85 + 2.55) * px;
+  x.fillStyle = 'rgba(20,10,8,0.45)';
+  x.fillRect(wx - 4, wy - 4, ww + 8, wh + 6);
+  const gl = x.createLinearGradient(0, wy, 0, wy + wh);
+  gl.addColorStop(0, '#6f8698');
+  gl.addColorStop(0.45, '#3a4752');
+  gl.addColorStop(1, '#252d34');
+  x.fillStyle = gl;
+  x.fillRect(wx, wy, ww, wh);
+  x.fillStyle = '#1d2226';
+  x.fillRect(wx + ww / 2 - 1, wy, 2, wh);
+  x.fillRect(wx, wy + wh * 0.22, ww, 2);
+  x.fillStyle = '#a08f7c';
+  x.fillRect(wx - 4, wy + wh, ww + 8, 4);
+  return tex(c);
+}
+
+/** The Folger Coffee Company Building's brick, one bay (4.6 m) its whole height (18 m). */
+function folgerTexture() {
+  const W = 128;
+  const H = 500;
+  const px = H / 18;
+  const [c, x] = canvas(W, H);
+  const Y = (m) => H - m * px;
+  x.fillStyle = '#8a4834';
+  x.fillRect(0, 0, W, H);
+  bricks(x, W, H, 3, 10, 30);
+  // A stone base and the arched ground-floor openings (doors and old loading bays).
+  x.fillStyle = '#b8b0a3';
+  x.fillRect(0, Y(0.7), W, 0.7 * px);
+  const aw = 3.0 * px;
+  const ax = (W - aw) / 2;
+  x.fillStyle = '#3b332d';
+  x.fillRect(ax, Y(3.6), aw, 3.6 * px);
+  x.beginPath();
+  x.arc(W / 2, Y(3.6), aw / 2, Math.PI, 0);
+  x.fill();
+  x.strokeStyle = '#c9bfae';
+  x.lineWidth = 3;
+  x.beginPath();
+  x.arc(W / 2, Y(3.6), aw / 2 + 2, Math.PI, 0);
+  x.stroke();
+  // A stone band, three floors of tall windows with arched heads and white sills, a cornice.
+  x.fillStyle = '#cfc6b6';
+  x.fillRect(0, Y(5.6), W, 0.3 * px);
+  const ww = 1.5 * px;
+  for (const y0 of [6.4, 10.2, 14.0]) {
+    const wx = (W - ww) / 2;
+    x.fillStyle = '#e6dfd2';
+    x.fillRect(wx - 3, Y(y0 + 2.5), ww + 6, 2.5 * px + 4);
+    x.fillStyle = '#323a41';
+    x.fillRect(wx, Y(y0 + 2.4), ww, 2.4 * px);
+    x.beginPath();
+    x.arc(W / 2, Y(y0 + 2.4), ww / 2, Math.PI, 0);
+    x.fill();
+    x.fillStyle = '#e6dfd2';
+    x.fillRect(wx, Y(y0 + 1.2), ww, 2);
+  }
+  x.fillStyle = '#cfc6b6';
+  x.fillRect(0, 0, W, 0.8 * px);
+  x.fillStyle = 'rgba(0,0,0,0.25)';
+  x.fillRect(0, 0.8 * px, W, 3);
+  return tex(c);
+}
+
+/** White concrete bands and ribbon windows (the Rincon towers, MIRA): 3 m × one 3.3 m floor. */
+function ribbonTexture() {
+  const W = 128;
+  const H = 141;
+  const px = H / 3.3;
+  const [c, x] = canvas(W, H);
+  x.fillStyle = '#e4e1da';
+  x.fillRect(0, 0, W, H);
+  for (let i = 0; i < 400; i++) {
+    x.fillStyle = `rgba(120,115,105,${Math.random() * 0.06})`;
+    x.fillRect(Math.random() * W, Math.random() * H, 2, 2);
+  }
+  const gl = x.createLinearGradient(0, H - 2.6 * px, 0, H - 1.0 * px);
+  gl.addColorStop(0, '#7f97a8');
+  gl.addColorStop(1, '#3d4b56');
+  x.fillStyle = gl;
+  x.fillRect(0, H - 2.6 * px, W, 1.6 * px);
+  x.fillStyle = '#cfd4d6';
+  for (let u = 0; u < W; u += W / 2) x.fillRect(u, H - 2.6 * px, 2, 1.6 * px);
+  x.fillStyle = 'rgba(0,0,0,0.18)';
+  x.fillRect(0, H - 2.6 * px - 3, W, 3);
+  return tex(c);
+}
+
+/** A ground-floor bay of glass (4.6 m square): dark glass, a transom bar, planters inside. */
+function glazingTexture() {
+  const [c, x] = canvas(256);
+  const gl = x.createLinearGradient(0, 0, 0, 256);
+  gl.addColorStop(0, '#74889a');
+  gl.addColorStop(0.5, '#3f4c57');
+  gl.addColorStop(1, '#4a4338');
+  x.fillStyle = gl;
+  x.fillRect(0, 0, 256, 256);
+  // Warm light and planters inside.
+  x.fillStyle = 'rgba(255,226,180,0.18)';
+  x.fillRect(0, 120, 256, 136);
+  for (let i = 0; i < 14; i++) {
+    x.fillStyle = `rgba(${30 + Math.random() * 20},${48 + Math.random() * 20},${34},0.55)`;
+    x.beginPath();
+    x.arc(8 + i * 18 + Math.random() * 8, 236 - Math.random() * 10, 7 + Math.random() * 6, 0, Math.PI * 2);
+    x.fill();
+  }
+  x.fillStyle = 'rgba(255,255,255,0.12)';
+  x.beginPath();
+  x.moveTo(30, 0);
+  x.lineTo(110, 0);
+  x.lineTo(40, 256);
+  x.lineTo(0, 256);
+  x.fill();
+  x.fillStyle = '#25282b';
+  x.fillRect(0, 0, 256, 5);
+  x.fillRect(0, 58, 256, 5);
+  x.fillRect(0, 248, 256, 8);
+  x.fillRect(126, 0, 4, 256);
+  return tex(c);
+}
+
+/** Generic precast facade: panels and punched windows (one tile = 4 bays × 4 floors). */
 function towerTexture(panel = '#c98b5e', glass = '#3f4a52') {
   const [c, x] = canvas(256);
   x.fillStyle = panel;
@@ -1030,15 +1545,9 @@ function towerTexture(panel = '#c98b5e', glass = '#3f4a52') {
 
 function brickTexture() {
   const [c, x] = canvas(256);
-  x.fillStyle = '#b9aea2';
+  x.fillStyle = '#9a8e82';
   x.fillRect(0, 0, 256, 256);
-  const rows = 32;
-  const h = 256 / rows;
-  for (let r = 0; r < rows; r++)
-    for (let u = (r % 2) * -16; u < 256; u += 32) {
-      x.fillStyle = `hsl(${8 + Math.random() * 10}, ${45 + Math.random() * 15}%, ${30 + Math.random() * 10}%)`;
-      x.fillRect(u + 1, r * h + 1, 30, h - 2);
-    }
+  bricks(x, 256, 256, 8, 8, 27);
   return tex(c);
 }
 
