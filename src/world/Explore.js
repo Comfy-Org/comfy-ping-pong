@@ -6,6 +6,8 @@ import { zoneAt } from './Floor.js';
 import { Seats } from './Seats.js';
 import { Basketball } from './Basketball.js';
 import { Pet } from './Pet.js';
+import { Elevator, ELEVATOR_CAM_RECTS } from './Elevator.js';
+import { Rooftop } from './Rooftop.js';
 
 /**
  * Free-roam ("explore") mode: walk your avatar around the office.
@@ -55,6 +57,10 @@ export class Explore {
     this._move = new THREE.Vector3();
     this._dragging = false;
     this._nearSpot = null;
+    /** Which world you're in ('office' or 'roof'); the elevator swaps them. */
+    this.world = 'office';
+    /** Something scripted (the elevator ride, the telescope) that has the walker and camera. */
+    this.cinematic = null;
 
     game.officeReady.then(() => this._buildWorld());
     this._bindInput(game.renderer.domElement);
@@ -128,6 +134,11 @@ export class Explore {
     // Every chair, stool, sofa, booth and beanbag (the chess chairs belong to chess).
     this.seats = new Seats(this.game, this, props, this.chess?.seats ?? []);
     this.spots.push(...this.seats.spots());
+    // The elevator in the game room's east wall, and where it goes.
+    this.rooftop = new Rooftop(this.game, this);
+    this.elevator = new Elevator(this.game, this, { office: { enter() {}, leave() {} }, roof: this.rooftop });
+    this.spots.push(this.elevator.spot());
+    this.camRects = [...this.camRects, ...ELEVATOR_CAM_RECTS];
   }
 
   /** The place you stand to play, for each side. */
@@ -175,7 +186,7 @@ export class Explore {
     dom.addEventListener(
       'wheel',
       (e) => {
-        if (!this.active || this.chess?.seated || this.hoops?.playing) return;
+        if (!this.active || this.chess?.seated || this.hoops?.playing || this.cinematic) return;
         this.dist = THREE.MathUtils.clamp(this.dist + e.deltaY * 0.003, 1.4, 6);
         e.preventDefault();
       },
@@ -185,6 +196,7 @@ export class Explore {
 
   /** Mouse steers the camera: exploring, not at the chess board, the arcade or the computer. */
   _canLook() {
+    if (this.cinematic) return this.active && !!this.cinematic.allowLook;
     return this.active && !this.chess?.seated && !this.hoops?.playing && !this.seats?.terminal.open;
   }
 
@@ -194,6 +206,7 @@ export class Explore {
       if (g.canWalkAway()) this.enter();
       return;
     }
+    if (this.cinematic) return this.cinematic.onF?.();
     if (this.chess?.seated) return this.chess.stand();
     if (this.seats?.current) return this.seats.stand();
     if (this.hoops?.playing) return this.hoops.stand();
@@ -204,6 +217,7 @@ export class Explore {
     else if (spot.id === 'hoops' && this.hoops) this.hoops.sit();
     else if (spot.id === 'seat') this.seats.sit(spot.seat);
     else if (spot.id === 'pet') this.pet.pat();
+    else if (spot.act) spot.act();
     else {
       if (spot.locked) g.hud.message('Locked', 'Nice try', 1.5);
       else if (!g.narrator?.on) g.hud.message(spot.label, spot.soon ? 'Coming soon — we’re building this next' : '', 1.8);
@@ -235,6 +249,13 @@ export class Explore {
   exit() {
     const g = this.game;
     const me = g.players[g.localSide];
+    // Called back to the match from somewhere else: come home first.
+    if (this.world !== 'office') {
+      this.rooftop.leave();
+      this.elevator.world = 'office';
+      this.elevator.indicator.set('17', 0);
+    }
+    this.cinematic = null;
     this.active = false;
     this.chess?.onMatchResume();
     me.stopWalking();
@@ -260,11 +281,19 @@ export class Explore {
       .filter((p) => p.walk && !p.walk.sit)
       .map((p) => ({ pos: p.walk.pos, push: p.side === this.game.localSide }));
     this.game.arena.floor?.updateDoors(dt, walkers);
-    this.game.arena.floor?.update(this.active && !this.chess?.seated && !this.seats?.terminal.open ? this.game.players[this.game.localSide].walk?.pos : null);
+    const office = this.world === 'office';
+    this.game.arena.floor?.update(office && this.active && !this.chess?.seated && !this.seats?.terminal.open ? this.game.players[this.game.localSide].walk?.pos : null);
+    this.elevator?.tick(dt);
+    this.rooftop?.update(dt);
     if (!this.active) return;
     const g = this.game;
     const me = g.players[g.localSide];
     const w = me.walk;
+    if (this.cinematic) {
+      this._nearSpot = null;
+      this.cinematic.update(dt);
+      return;
+    }
     if (this.chess?.seated) {
       this._nearSpot = null;
       this.chess.updateCamera(dt);
@@ -480,7 +509,7 @@ export class Explore {
 
   /** Which part of the office you're in: its name shows briefly as you walk in (GTA-style). */
   _updateZone(pos) {
-    const z = zoneAt(pos.x, pos.z);
+    const z = (this.zoneAt ?? zoneAt)(pos.x, pos.z);
     if (!z || z.id === this.zone) return;
     const initial = this.zone === null; // where you start doesn't get announced
     const first = !this.visited.has(z.id);
@@ -494,7 +523,7 @@ export class Explore {
   _updateSpots(pos) {
     const g = this.game;
     const home = this.tableSpot(g.localSide);
-    const all = [{ id: 'pingpong', label: 'Play ping pong', x: home.x, z: home.z, r: 1.2 }, ...this.spots];
+    const all = this.world === 'office' ? [{ id: 'pingpong', label: 'Play ping pong', x: home.x, z: home.z, r: 1.2 }, ...this.spots] : this.spots;
     let best = null;
     let bestD = Infinity;
     for (const s of all) {

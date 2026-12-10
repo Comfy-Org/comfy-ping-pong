@@ -312,6 +312,221 @@ export class Sfx {
     this._blip(150, 0.9, { type: 'sawtooth', gain: 0.12, slide: 0.98 });
     this._blip(154, 0.9, { type: 'square', gain: 0.06, slide: 0.98 });
   }
+
+  // ------------------------------------------------------------------ the elevator and beyond
+
+  /** One decaying sine partial at time `t` (seconds from now), into `dest` (default: master). */
+  _partial(freq, t, dur, gain, { type = 'sine', dest = null, attack = 0.005, detune = 0 } = {}) {
+    if (!this._on) return;
+    const ctx = this.ctx;
+    const at = ctx.currentTime + t;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.value = freq;
+    o.detune.value = detune;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(gain, at + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    o.connect(g).connect(dest ?? this.master);
+    o.start(at);
+    o.stop(at + dur + 0.05);
+  }
+
+  /** The elevator's arrival chime: two soft bell tones (down a third when going down). */
+  ding(up = true) {
+    const [a, b] = up ? [1046.5, 1318.5] : [1318.5, 1046.5];
+    for (const [f, t] of [[a, 0], [b, 0.32]]) {
+      this._partial(f, t, 1.6, 0.09);
+      this._partial(f * 2.76, t, 0.5, 0.025);
+      this._partial(f * 5.4, t, 0.18, 0.01);
+    }
+  }
+
+  /** Steel doors sliding in their track. */
+  doorSlide() {
+    this._noise(1.1, { gain: 0.05, freq: 260, q: 0.6 });
+    this._blip(70, 0.25, { type: 'sine', gain: 0.06, slide: 0.8 });
+  }
+
+  /**
+   * Elevator music: a soft bossa nova (ii–V–I–VI in C) on a little electric piano, upright bass
+   * and brushes, squeezed through a cheap ceiling speaker. Plays until the returned stop().
+   */
+  elevatorMusic() {
+    if (!this._on) return () => {};
+    const ctx = this.ctx;
+    const speaker = ctx.createBiquadFilter();
+    speaker.type = 'bandpass';
+    speaker.frequency.value = 1100;
+    speaker.Q.value = 0.45;
+    const bus = ctx.createGain();
+    bus.gain.value = 0.0001;
+    bus.gain.exponentialRampToValueAtTime(0.9, ctx.currentTime + 0.4);
+    bus.connect(speaker).connect(this.master);
+    const wet = ctx.createGain();
+    wet.gain.value = 0.25;
+    speaker.connect(wet).connect(this.reverb);
+    const beat = 60 / 112;
+    const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    // [bass root, chord tones] per bar.
+    const bars = [
+      [50, [65, 69, 72, 76]], // Dm9
+      [43, [65, 69, 71, 76]], // G13
+      [48, [64, 67, 71, 74]], // Cmaj9
+      [45, [61, 67, 70, 73]], // A7b9
+    ];
+    const melody = [76, 74, 72, 74, 76, 79, 77, 76, 74, 72, 71, 72, 74, 76, 73, 69];
+    let bar = 0;
+    let alive = true;
+    const startAt = ctx.currentTime + 0.05;
+    const schedule = () => {
+      if (!alive) return;
+      const t0 = startAt + bar * 4 * beat - ctx.currentTime;
+      const [root, chord] = bars[bar % 4];
+      // Bossa comping: the chord on 1, the "and" of 2, and 4.
+      for (const b of [0, 1.5, 3]) chord.forEach((m, i) => this._partial(hz(m), t0 + b * beat + i * 0.012, beat * 1.4, 0.028, { dest: bus, attack: 0.01, detune: i * 3 }));
+      // Bass: root on 1, fifth on 3 (with the little pickup).
+      this._partial(hz(root), t0, beat * 1.6, 0.16, { dest: bus, type: 'triangle' });
+      this._partial(hz(root + 7), t0 + 2 * beat, beat * 1.2, 0.13, { dest: bus, type: 'triangle' });
+      this._partial(hz(root + 7), t0 + 3.5 * beat, beat * 0.5, 0.09, { dest: bus, type: 'triangle' });
+      // A lazy melody line, two notes a bar.
+      for (const k of [0, 1]) {
+        const m = melody[(bar * 2 + k) % melody.length];
+        this._partial(hz(m), t0 + k * 2 * beat + 0.02, beat * 1.9, 0.05, { dest: bus, type: 'triangle', attack: 0.03 });
+        this._partial(hz(m + 12), t0 + k * 2 * beat + 0.02, beat * 0.6, 0.012, { dest: bus, attack: 0.01 });
+      }
+      bar++;
+      setTimeout(schedule, Math.max(0, (t0 + 4 * beat - 0.6) * 1000));
+    };
+    schedule();
+    // Brushes: a soft swish on every eighth, louder on the off-beats.
+    const brushT = setInterval(() => alive && this._noise(0.09, { gain: 0.012, freq: 6500, q: 0.7 }), (beat / 2) * 1000);
+    return () => {
+      alive = false;
+      clearInterval(brushT);
+      const t = ctx.currentTime;
+      bus.gain.cancelScheduledValues(t);
+      bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), t);
+      bus.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+      setTimeout(() => bus.disconnect(), 1500);
+    };
+  }
+
+  /** Wind across an open roof: looping filtered noise that breathes. Returns stop(). */
+  wind() {
+    if (!this._on) return () => {};
+    const ctx = this.ctx;
+    const n = ctx.sampleRate * 4;
+    const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let b = 0;
+    for (let i = 0; i < n; i++) {
+      b = 0.985 * b + 0.015 * (Math.random() * 2 - 1); // brown-ish
+      d[i] = b * 6;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 420;
+    const g = ctx.createGain();
+    g.gain.value = 0.0001;
+    g.gain.exponentialRampToValueAtTime(0.16, ctx.currentTime + 2.5);
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.09;
+    const lfoG = ctx.createGain();
+    lfoG.gain.value = 160;
+    lfo.connect(lfoG).connect(lp.frequency);
+    src.connect(lp).connect(g).connect(this.master);
+    src.start();
+    lfo.start();
+    return () => {
+      const t = ctx.currentTime;
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1);
+      src.stop(t + 1.1);
+      lfo.stop(t + 1.1);
+    };
+  }
+
+  /** A gull's cry (`gain` 0–1 by distance). */
+  gull(gain = 1) {
+    if (!this._on || gain < 0.02) return;
+    const ctx = this.ctx;
+    const calls = 1 + Math.floor(Math.random() * 3);
+    const base = 1500 + Math.random() * 500;
+    for (let i = 0; i < calls; i++) {
+      const at = ctx.currentTime + i * 0.22;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(base * 1.2, at);
+      o.frequency.exponentialRampToValueAtTime(base * 0.75, at + 0.18);
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = 2200;
+      f.Q.value = 3;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(0.07 * gain, at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
+      o.connect(f).connect(g).connect(this.master);
+      o.start(at);
+      o.stop(at + 0.25);
+    }
+  }
+
+  /** A firework: the whistle going up, then (after the sound has crossed the bay) the boom. */
+  fireworkLaunch(gain = 1) {
+    if (!this._on) return;
+    const ctx = this.ctx;
+    const at = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.frequency.setValueAtTime(900, at);
+    o.frequency.exponentialRampToValueAtTime(2400, at + 1.4);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(0.018 * gain, at + 0.2);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 1.5);
+    o.connect(g).connect(this.master);
+    o.start(at);
+    o.stop(at + 1.6);
+  }
+  fireworkBoom(gain = 1) {
+    if (!this._on) return;
+    this._blip(55, 1.1, { type: 'sine', gain: 0.32 * gain, slide: 0.6 });
+    this._noise(1.4, { gain: 0.22 * gain, freq: 180, q: 0.5 });
+    // The crackle as the stars burn.
+    for (let i = 0; i < 14; i++) setTimeout(() => this._noise(0.03, { gain: 0.05 * gain * Math.random(), freq: 3500, q: 1 }), 300 + Math.random() * 1400);
+  }
+
+  /** The robot's chirpy voice: a few square-wave syllables. */
+  robot(syllables = 4) {
+    for (let i = 0; i < syllables; i++) {
+      const f = 500 + Math.random() * 700;
+      setTimeout(() => this._blip(f, 0.07, { type: 'square', gain: 0.035, slide: 0.7 + Math.random() * 0.8 }), i * 85);
+    }
+  }
+
+  /** Lights coming on: a heavy relay clunk and a hum settling in. */
+  clunk() {
+    this._blip(90, 0.18, { type: 'square', gain: 0.08, slide: 0.5 });
+    this._noise(0.08, { gain: 0.1, freq: 500, q: 1 });
+  }
+
+  /** Ice in a shaker, then a clink. */
+  shaker() {
+    for (let i = 0; i < 10; i++) setTimeout(() => this._noise(0.05, { gain: 0.06, freq: 2600 + Math.random() * 1500, q: 2 }), i * 70);
+    setTimeout(() => this._blip(2600, 0.25, { type: 'sine', gain: 0.05, slide: 1 }), 850);
+  }
+
+  /** A big rubber ball: boing. */
+  boing(speed = 2) {
+    const k = Math.min(1, speed / 5);
+    this._blip(170, 0.22, { type: 'sine', gain: 0.06 + 0.16 * k, slide: 1.6 });
+  }
 }
 
 /**
