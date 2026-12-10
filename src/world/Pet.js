@@ -384,6 +384,7 @@ export class Pet {
     this.game.sfx?.squeak?.(this._listenGain(), 1.2);
     this._wiggle = 1.2;
     if (!fromNet && this.game.net) this.game.net.send({ t: 'petpat', side: this.game.localSide });
+    if (!fromNet) this.game.emit('petPat');
     if (this._authority() && this.state !== 'perch' && this.state !== 'hop') {
       this.friend = this.game.players[fromNet ? 1 - this.game.localSide : this.game.localSide];
       this._go('follow', 15);

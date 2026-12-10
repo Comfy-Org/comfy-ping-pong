@@ -29,7 +29,6 @@
   {"id": "wall_bump", "egg": true, "per": true, "text": "[patiently] {name} walked into the wall. Then walked into it again. The wall, to its credit, did not move."},
   {"id": "tv_stare", "egg": true, "per": true, "text": "[mildly hurt] {name} stood and watched the television. Apparently, whatever was on it was more interesting than the story. Fair enough."},
   {"id": "cards_soon", "egg": true, "per": true, "text": "[conspiratorially] {name} approached the card table. Cards had not been invented yet. Please... come back later."},
-  {"id": "sofa_soon", "egg": true, "per": true, "text": "[dry] {name} considered the sofa. The sofa considered {name}. Neither was quite ready for that sort of commitment."},
   {"id": "door", "egg": true, "per": true, "text": "[alarmed, then composed] {name} reached for the door. No. Absolutely not. There is a perfectly good office right here, and a story to finish."},
   {"id": "lose_streak", "egg": true, "per": true, "text": "[gently] {name} lost another point. And another. The narrator has decided, out of kindness, to stop counting."},
   {"id": "chess_quit", "egg": true, "per": true, "text": "[disappointed] {name} stood up from the chess game, unfinished. The pieces will simply wait there. Forever, if necessary."},
@@ -40,5 +39,14 @@
   {"id": "zone_kitchen", "per": true, "text": "[conspiratorial] The kitchen. {name} opened nothing, ate nothing, and yet somehow left feeling it had been a productive visit."},
   {"id": "zone_meeting", "text": "[hushed] Behind the glass, a meeting was very nearly about to begin. It had been very nearly about to begin since Tuesday."},
   {"id": "pc_sit", "per": true, "text": "[dry] {name} sat down at the computer and began sorting numbers by how they felt. Nobody had explained why. {name} found, to some alarm, that this was fine."},
-  {"id": "file_done", "per": true, "text": "[warm, faintly unsettling] The file was complete. {name} felt a small glow of accomplishment, and decided very firmly not to wonder where it had come from."}
+  {"id": "file_done", "per": true, "text": "[warm, faintly unsettling] The file was complete. {name} felt a small glow of accomplishment, and decided very firmly not to wonder where it had come from."},
+  {"id": "hoops_start", "text": "[dry, sports-commentator] The arcade basketball machine. Forty-five seconds, a handful of balls, and absolutely no transferable skills."},
+  {"id": "hoops_good", "per": true, "text": "[impressed despite himself] A respectable score. The narrator has updated his opinion of {name}. Slightly."},
+  {"id": "hoops_bad", "per": true, "text": "[gently] {name} missed. Repeatedly. The hoop, it should be noted, did not move."},
+  {"id": "pet_pat", "per": true, "text": "[softening] {name} patted Glary. Glary, a duck made almost entirely of plush, decided to follow {name} everywhere. The narrator is not emotional. The narrator has something in his eye."},
+  {"id": "pet_sleep", "text": "[whispering] Glary is asleep. Please walk quietly. He has had a long day of being a duck."},
+  {"id": "sofa_sit", "per": true, "text": "[approving] {name} finally sat on the sofa. The sofa had been waiting for this for some time."},
+  {"id": "window_view", "per": true, "text": "[wistful] {name} gazed out across the bay from the seventeenth floor. The Bay Bridge gazed back. Neither of them had shipped anything today."},
+  {"id": "big_heads", "text": "[alarmed, then resigned] Everyone's heads have become enormous. The narrator will not be commenting on this. [pause] They look ridiculous."},
+  {"id": "zone_game", "per": true, "text": "[knowing] {name} drifted back into the game room. The ping pong table did not say anything. It didn't have to."}
 ]

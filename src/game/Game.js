@@ -772,6 +772,7 @@ export class Game {
     if (on === this.bigHeads) return;
     this.bigHeads = on;
     for (const p of this.players) p.headScale = on ? 2.4 : 1;
+    this.emit('bigHeads', { on, fromPeer });
     this.sfx.fanfare(on);
     this.hud.message(on ? 'BIG HEAD MODE' : 'Heads back to normal', on ? (fromPeer ? 'Your opponent found the secret' : '↑↑↓↓←→←→BA again to undo') : '', 2.2);
     if (on) {

@@ -15,6 +15,7 @@
  */
 
 import LINES from '../../scripts/narrator-lines.json';
+import { HALL } from '../world/Floor.js';
 
 const BY_ID = new Map(LINES.map((l) => [l.id, l]));
 /** Spoken caption: the script minus ElevenLabs performance tags like [whispers]. */
@@ -26,6 +27,9 @@ const MIN_GAP = 3.5; // seconds between ordinary lines, so it doesn't talk over 
 const IDLE_AFTER = 30; // seconds standing still in the office before he remarks on it
 const TV_STARE = 12; // seconds standing still near the TV
 const LOSE_STREAK = 5; // points lost in a row
+const GAZE = 6; // seconds standing still at a window before he notices the view
+const HOOPS_GOOD = 30; // a basketball round worth remarking on (points)
+const HOOPS_BAD = 4; // ... and one worth consoling
 
 export class Narrator {
   constructor(game) {
@@ -196,8 +200,20 @@ export class Narrator {
       const tv = g.tv?.screen?.position;
       const nearTV = tv && g.tv.items.length && Math.hypot(pos.x - tv.x, pos.z - tv.z) < 3.2;
       if (nearTV && still === TV_STARE) this.say('tv_stare');
+      // (Waits until he's free, so another line can't swallow it.)
+      else if (atWindow(pos) && still >= GAZE && !gazed && !this.speaking && g.explore.world === 'office') (gazed = true), this.say('window_view', { force: true });
       else if (still === IDLE_AFTER) this.say('idle');
+      // Glary asleep nearby: once per nap.
+      const pet = g.explore.pet;
+      const napping = pet?.state === 'sleep' && Math.hypot(pos.x - pet.root.position.x, pos.z - pet.root.position.z) < 3;
+      if (napping && !shushed && !this.speaking) (shushed = true), this.say('pet_sleep', { force: true });
+      if (pet?.state !== 'sleep') shushed = false;
     }, 1000);
+    // Close to the glass on the floor's window walls (north, west and east).
+    const atWindow = (p) =>
+      p.z > HALL.minZ - 0.5 && p.z < HALL.maxZ && (p.z < HALL.minZ + 1.4 || p.x < HALL.minX + 1.4 || p.x > HALL.maxX - 1.4);
+    let gazed = false;
+    let shushed = false;
 
     // Easter eggs in the office.
     let bumps = [];
@@ -211,13 +227,26 @@ export class Narrator {
     });
     g.on('spot', ({ id }) => {
       if (id === 'cards') this.say('cards_soon', { force: true });
-      else if (id === 'sofa') this.say('sofa_soon', { force: true });
       else if (id === 'door') this.say('door', { force: true });
     });
     // The computers' work program.
     let usedPC = false;
     g.on('computerOn', () => !usedPC && (usedPC = true) && this.say('pc_sit', { force: true }));
     g.on('fileComplete', () => this.say('file_done', { force: true }));
+    // Sitting on a sofa (any chair works, but the sofa gets a remark, once).
+    let sofa = false;
+    g.on('sit', ({ file }) => /sofa/.test(file ?? '') && !sofa && (sofa = true) && this.say('sofa_sit', { force: true }));
+    // The arcade basketball machine.
+    let hooped = false;
+    g.on('hoopsStart', () => !hooped && (hooped = true) && this.say('hoops_start', { force: true }));
+    g.on('hoopsEnd', ({ score }) => {
+      if (score >= HOOPS_GOOD) this.say('hoops_good', { force: true });
+      else if (score <= HOOPS_BAD) this.say('hoops_bad', { force: true });
+    });
+    // Glary, the office duck.
+    let patted = false;
+    g.on('petPat', () => !patted && (patted = true) && this.say('pet_pat', { force: true }));
+    g.on('bigHeads', ({ on }) => on && this.say('big_heads', { force: true }));
     // First visit to each part of the floor.
     g.on('zoneEnter', ({ id, first }) => first && this.say(`zone_${id}`));
     g.on('chessQuit', () => this.say('chess_quit', { force: true }));
