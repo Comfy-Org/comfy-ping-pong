@@ -28,7 +28,6 @@ const RADIUS = 0.26;
 const BODY_RADIUS = 0.24;
 const WALK = 1.5;
 const JOG = 3.3;
-const TURN = 10; // rad/s heading slew
 
 /** Furniture that blocks walking (wall art, lights and signs don't). */
 const SOLID =
@@ -319,11 +318,20 @@ export class Explore {
     const fz = -Math.cos(this.yaw);
     this._move.set(fx * f - fz * r, 0, fz * f + fx * r);
     const moving = this._move.lengthSq() > 0;
-    const speed = moving ? (k.has('ShiftLeft') || k.has('ShiftRight') ? JOG : WALK) : 0;
+    let speed = moving ? (k.has('ShiftLeft') || k.has('ShiftRight') ? JOG : WALK) : 0;
     if (moving) {
       this._move.normalize();
-      const target = Math.atan2(this._move.x, this._move.z);
-      w.yaw += wrapAngle(target - w.yaw) * Math.min(1, dt * TURN);
+      // Input moves the root target (walk.yaw points at it); the body turns toward it itself
+      // (Character._solveRoot), stepping round on the spot for a big turn.
+      w.yaw = Math.atan2(this._move.x, this._move.z);
+      // Travel follows the body round, so a change of direction is a curve, not a crab. Facing
+      // well away from where you're heading, slow right down (a reversal turns, then goes).
+      const body = w._body ?? w.yaw;
+      const align = Math.cos(wrapAngle(w.yaw - body));
+      const going = THREE.MathUtils.clamp((w.speed ?? 0) / WALK, 0, 1);
+      speed *= THREE.MathUtils.smoothstep(align, THREE.MathUtils.lerp(0.35, -0.6, going), 0.92);
+      this._move.multiplyScalar(0.4).add(_bodyFwd.set(Math.sin(body), 0, Math.cos(body)).multiplyScalar(0.6));
+      if (this._move.lengthSq() > 1e-4) this._move.normalize();
     }
     // Momentum: velocity eases toward where you're steering (~0.3 s to get going, a little
     // quicker to stop). Changing direction goes through it too, so a reversal slows, turns, goes.
@@ -561,6 +569,7 @@ export class Explore {
 }
 
 const _ray = new THREE.Vector3();
+const _bodyFwd = new THREE.Vector3();
 const _probe = new THREE.Vector3();
 const _head = new THREE.Vector3();
 const _otherHead = new THREE.Vector3();
