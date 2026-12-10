@@ -31,9 +31,13 @@ const FLOORS = { roof: 'R', office: '17', lobby: '1' };
 const LEVEL = { roof: 19, office: 17, lobby: 1 };
 const NAMES = { roof: 'Roof', office: 'Office', lobby: 'Lobby' };
 const ORDER = ['roof', 'office', 'lobby'];
-/** The car's TV: the official "Never Gonna Give You Up" video, from its first chorus. */
-const RICK = 'dQw4w9WgXcQ';
-const CHORUS = 43;
+/** The car's TV takes turns, a ride each: official videos, from the bit everyone knows. */
+const TV_ROTATION = [
+  { id: 'dQw4w9WgXcQ', start: 43 }, // Rick Astley, "Never Gonna Give You Up": the first chorus
+  { id: 'XqZsoesa55w', start: 6 }, // Pinkfong, "Baby Shark Dance": straight into the song
+];
+/** Background, not a blast: the TV sits under the ride's own sounds. */
+const TV_VOLUME = 30;
 /** Which button is lit when you step in, by where you are. */
 const DEFAULT_TO = { office: 'roof', roof: 'office', lobby: 'office' };
 
@@ -546,10 +550,10 @@ export class Elevator {
   }
 
   /**
-   * The car's screen plays the official music video while you ride (from YouTube, so nothing of it
-   * is in this repo). WebGL can't draw a YouTube player, so the player is an iframe laid over the
+   * The car's screen plays an official music video while you ride, taking turns through
+   * TV_ROTATION (from YouTube, so nothing of them is in this repo). WebGL can't draw a YouTube player, so the player is an iframe laid over the
    * screen in 3D by a CSS3DRenderer, on its own layer between the canvas and the HUD. It starts
-   * muted at the chorus while you pick a floor; pressing the button turns the sound on.
+   * muted while you pick a floor; pressing the button turns the sound on, quietly.
    */
   _startVideo() {
     if (this._video || !navigator.onLine) return;
@@ -561,8 +565,10 @@ export class Elevator {
     }
     canvas.after(this._css.domElement);
     const PX = 640, PY = 416; // the screen's 0.4 × 0.26 m, at 1600 px a metre
+    this._tvNext = ((this._tvNext ?? -1) + 1) % TV_ROTATION.length;
+    const clip = TV_ROTATION[this._tvNext];
     const frame = document.createElement('iframe');
-    frame.src = `https://www.youtube-nocookie.com/embed/${RICK}?enablejsapi=1&autoplay=1&mute=1&start=${CHORUS}&controls=0&playsinline=1&rel=0&disablekb=1&iv_load_policy=3`;
+    frame.src = `https://www.youtube-nocookie.com/embed/${clip.id}?enablejsapi=1&autoplay=1&mute=1&start=${clip.start}&controls=0&playsinline=1&rel=0&disablekb=1&iv_load_policy=3`;
     frame.allow = 'autoplay; encrypted-media';
     frame.title = 'Elevator TV';
     Object.assign(frame.style, { width: PX + 'px', height: PY + 'px', border: '0', background: '#000', backfaceVisibility: 'hidden' });
@@ -572,20 +578,20 @@ export class Elevator {
     this.news.getWorldQuaternion(obj.quaternion);
     obj.scale.setScalar(0.4 / PX);
     this._cssScene.add(obj);
-    this._video = { frame, obj };
+    this._video = { frame, obj, clip };
     this._renderVideo();
   }
 
-  /** The button's pressed: from the chorus, with the sound on (unless the game's muted). Returns whether it's rolling. */
+  /** The button's pressed: back to the clip's start, with the sound on (unless the game's muted). Returns whether it's rolling. */
   _playVideo() {
     if (!this._video) return false;
     const say = (func, args = []) => this._video?.frame.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
-    say('seekTo', [CHORUS, true]);
+    say('seekTo', [this._video.clip.start, true]);
     // The player may still be loading; these are safe to repeat until it's listening.
     for (const ms of [0, 250, 700, 1500, 2500]) {
       setTimeout(() => {
         if (!this.game.sfx.muted) say('unMute');
-        say('setVolume', [70]);
+        say('setVolume', [TV_VOLUME]);
         say('playVideo');
       }, ms);
     }
