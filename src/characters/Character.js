@@ -865,8 +865,39 @@ export class Character {
           const h2 = (t.x - _a.x) ** 2 + (t.z - _a.z) ** 2;
           if (h2 < reach * reach) drop = Math.max(drop, _a.y - t.y - Math.sqrt(reach * reach - h2));
         }
-        if (drop > 0) {
-          this.root.position.y -= drop;
+        // ...and a swinging foot about to land: the hips come down over the end of the swing so
+        // the heel reaches the floor as it lands, instead of the body dropping all at once (a hard,
+        // stompy step) when the heel is pinned.
+        if (soles && moving >= 0.12) {
+          for (const key of ['l', 'r']) {
+            const u = key === 'l' ? uL : uR;
+            if (locks[key] || targets[key] || u < end) continue;
+            const k = THREE.MathUtils.smoothstep(u, end + 0.45 * (1 - end), 1);
+            if (k <= 0) continue;
+            const [up, low] = legsOf[key];
+            const foot = this.feet[key];
+            up.getWorldPosition(_a);
+            low.getWorldPosition(_b);
+            const reach = (_a.distanceTo(_b) + _b.distanceTo(foot.getWorldPosition(_ikP))) * 0.998;
+            foot.localToWorld(_ikK.copy(soles[key].heel));
+            const ty = this.groundAt(_ikK.x, _ikK.z) + soles[key].floor + _ikP.y - _ikK.y;
+            const h2 = (_ikP.x - _a.x) ** 2 + (_ikP.z - _a.z) ** 2;
+            if (h2 < reach * reach) drop = Math.max(drop, k * (_a.y - ty - Math.sqrt(reach * reach - h2)));
+          }
+        }
+        // Soften the bob: vaulting over a straight stance leg lifts the hips ~6 cm. Keep about
+        // 60% of the rise above the bottom of the stride (the stance knee bends a touch more).
+        // Only ever lowered, so a planted foot always stays in reach.
+        const rawY = this.root.position.y - drop;
+        w._yBase = Math.min(rawY, (w._yBase ?? rawY) + dt * 0.08);
+        const soften = Math.max(0, rawY - w._yBase) * 0.4 * moving * (1 - jog);
+        // The hips go down at once when a foot needs them to. Stopping (the feet letting go of
+        // their pins), they come back up over ~0.1 s rather than popping up in a frame; walking,
+        // they follow the stride.
+        const sink = drop + soften;
+        w._sink = Math.max(sink, (w._sink ?? sink) + (sink - (w._sink ?? sink)) * Math.min(1, dt * (10 + 50 * moving)));
+        if (w._sink > 0) {
+          this.root.position.y -= w._sink;
           this.root.updateMatrixWorld(true);
         }
         // The IK foot solver. Each foot has a world-space ankle target (from its pinned contact
