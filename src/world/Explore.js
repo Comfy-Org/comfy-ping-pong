@@ -22,8 +22,8 @@ import { Lobby } from './Lobby.js';
  * furniture (taken from the office GLBs once they load) and the room walls.
  */
 
-/** The game room (walls at x ±7.5, z ±6.5). Used when the rest of the floor isn't built. */
-export const ROOM = { minX: -7.25, maxX: 7.25, minZ: -6.25, maxZ: 6.25, ceiling: 2.7 };
+/** The game room (walls at x -4.2 … 3.2, z -6.6 … 6). Used when the rest of the floor isn't built. */
+export const ROOM = { minX: -3.6, maxX: 2.95, minZ: -6.35, maxZ: 5.75, ceiling: 2.85 };
 const RADIUS = 0.26;
 /** Other characters' footprint (shoulders are wider than the walker's feet circle, but this feels fair). */
 const BODY_RADIUS = 0.24;
@@ -135,7 +135,7 @@ export class Explore {
     // Every chair, stool, sofa, booth and beanbag (the chess chairs belong to chess).
     this.seats = new Seats(this.game, this, props, this.chess?.seats ?? []);
     this.spots.push(...this.seats.spots());
-    // The elevator in the game room's east wall, and where it goes: up to the roof, or down to
+    // The elevator in the lift lobby, and where it goes: up to the roof, or down to
     // the lobby and out onto the street.
     this.rooftop = new Rooftop(this.game, this);
     this.lobby = new Lobby(this.game, this);

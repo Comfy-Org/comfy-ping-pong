@@ -48,13 +48,18 @@ replayed), and you can explore the office in third person:
 
 ### The office floor
 
-The floor is laid out from a walkthrough video of the real office (17th floor, 201 Spear St). The game
-room is a corner of the building, with windows on two sides, and opens straight onto the desks (no doors).
-Each area's name pops up as you walk in:
+The floor is laid out from a walkthrough video of the real office (17th floor, 201 Spear St), following the
+route the video walks. Each area's name pops up as you walk in:
 
-- **Game room**: ping pong in the middle, the drinks fridge and the arcade basketball by the west windows,
-  chess and cards at the café tables in the corner with the foosball table and the duck portrait, and the
-  orange sofa under the TV.
+- **Lift lobby**: where the elevator lets you out, with more elevators down both sides, a dark runner, and
+  Comfy's wooden double doors at one end. A side door at the other end leads to the desks.
+- **Reception**: the slatted desk, the black cabinet with the Comfy sign, the cream sofa and green swivel
+  chairs, a round table by the window. A short corridor leads from here to the game room, past the glass
+  **conference room**.
+- **Game room**: ping pong in the middle. Along the west windows (bays between white piers) are the foosball
+  table, the duck portrait, the weight rack, the drinks fridge, and the arcade basketball. Chess and cards are
+  at the café tables by the foosball. The orange sofa under the TV is on the east wall, and a glass meeting
+  room with a whiteboard is in the north-west corner. The room opens onto the desks at its north-east.
 - **Desks**: three rows of standing desks under a tiled drop ceiling, with windows on two sides.
 - **Lora Lounge** (north-west corner): the sectional, coffee tables, a TV on a rolling stand, and windows on two sides.
 - **Meeting rooms**: two glass rooms along the walkway, which you can see into.
@@ -120,7 +125,7 @@ made with ElevenLabs Sound Effects through the Comfy API router. Each clip holds
 hits or steps; `src/audio/Sfx.js` cuts them apart when it loads and picks one at random each time,
 with small changes in pitch and level. Sounds are placed in 3D around the camera (quieter with
 distance, panned left/right) with a little room reverb. Footsteps change with the floor: wood in
-the game room, carpet on the office floor, concrete in the kitchen.
+the game room and reception, carpet on the office floor, concrete in the kitchen and the lift lobby.
 
 ```bash
 node scripts/generate-sfx.mjs              # needs COMFY_API_KEY; only makes missing clips

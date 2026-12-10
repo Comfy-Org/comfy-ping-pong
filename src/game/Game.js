@@ -808,8 +808,7 @@ export class Game {
   }
 }
 
-/** What the floor is made of at (x, z): wood in the game room, concrete in the kitchen, carpet elsewhere. */
+/** What the floor is made of at (x, z): wood, concrete (the kitchen, the lift lobby's stone) or carpet. */
 function surfaceAt(x, z) {
-  const id = zoneAt(x, z)?.id;
-  return id === 'game' ? 'wood' : id === 'kitchen' ? 'concrete' : 'carpet';
+  return zoneAt(x, z)?.surface ?? 'carpet';
 }
