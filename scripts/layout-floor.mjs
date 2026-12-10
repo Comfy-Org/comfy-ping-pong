@@ -4,7 +4,7 @@
 // three base entries), so the file always matches this script.
 // Laid out from a walkthrough video of the real office (17th floor, 201 Spear St); the rooms
 // themselves are Floor.js's. The game room has windows on the west (bays between white piers
-// every 3 m, at z … -3, 0, 3 …), the corridor from reception at its south-east, the closets and
+// every 3 m, at z … -3, 0, 3 …), the corridor from reception at its south-east (Comfy's doors open into reception from the lift lobby's west side), the closets and
 // the lift lobby east, and opens onto the desks at its north-east.
 // Positions are metres, bottom-centre origin, rotY in degrees (0 = front faces +Z).
 import { readFile, writeFile } from 'node:fs/promises';
@@ -57,17 +57,17 @@ add('meeting', 'office_chair_mesh.glb', -1.9, 0, -8.2, -90);
 // Reception, through Comfy's doors: the cream sofa and two green swivel chairs round a coffee
 // table on a rug, globe pendants, a round table with black chairs by the window, a floor lamp,
 // a tree. (Floor.js: the slatted desk, the black cabinet with the Comfy sign.)
-add('reception', 'sectional_sofa.glb', 8.7, 0, 7.75, 180);
-add('reception', 'marble_coffee_table.glb', 8.7, 0, 6.55);
-add('reception', 'lounge_chair.glb', 7.6, 0, 5.5, 150, { tint: '#46684f' }); // green velvet
-add('reception', 'lounge_chair.glb', 9.8, 0, 5.5, -150, { tint: '#46684f' });
-for (const x of [8.2, 9.2]) add('reception', 'pendant_light.glb', x, 2.85, 6.55);
-add('reception', 'cafe_table.glb', 12.1, 0, 7.4); // in the corner by the window, clear of the way to the corridor
-add('reception', 'dining_chair_black.glb', 12.1, 0, 6.75, 0);
-add('reception', 'dining_chair_black.glb', 11.45, 0, 7.4, 90);
-add('reception', 'floor_lamp_paper.glb', 10.4, 0, 8.95);
-add('reception', 'potted_tree.glb', 12.5, 0, 8.9);
-add('reception', 'exit_sign.glb', 6.4, 2.55, 3.12, 0, flat); // over the doors to the lift lobby
+add('reception', 'sectional_sofa.glb', 7.6, 0, 13.0, 180);
+add('reception', 'marble_coffee_table.glb', 7.6, 0, 11.85);
+add('reception', 'lounge_chair.glb', 6.5, 0, 10.85, 150, { tint: '#46684f' }); // green velvet
+add('reception', 'lounge_chair.glb', 8.7, 0, 10.85, -150, { tint: '#46684f' });
+for (const x of [7.1, 8.1]) add('reception', 'pendant_light.glb', x, 2.85, 11.85);
+add('reception', 'cafe_table.glb', 3.45, 0, 12.2); // by the west window
+add('reception', 'dining_chair_black.glb', 3.45, 0, 11.55, 0);
+add('reception', 'dining_chair_black.glb', 4.1, 0, 12.2, -90);
+add('reception', 'floor_lamp_paper.glb', 9.7, 0, 13.55);
+add('reception', 'potted_tree.glb', 12.5, 0, 13.5);
+add('reception', 'exit_sign.glb', 4.38, 2.55, 7.9, -90, flat); // over Comfy's doors
 
 // The conference room behind the game room: a long table (two pushed together), chairs.
 for (const x of [-1.9, 0.5]) add('conference', 'dining_table_wood.glb', x, 0, 7.8, 0);
@@ -77,7 +77,7 @@ for (const x of [-2.6, -1.3, 0, 1.2]) {
 }
 
 // The lift lobby: exit signs at both ends.
-add('elevators', 'exit_sign.glb', 6.4, 2.5, 2.88, 180, flat);
+add('elevators', 'exit_sign.glb', 4.62, 2.5, 7.9, 90, flat);
 add('elevators', 'exit_sign.glb', 6.05, 2.5, -6.48, 0, flat);
 
 // Open desk area: back-to-back rows of standing desks between the west windows and the walkway
