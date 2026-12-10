@@ -236,9 +236,9 @@
  {
   "file": "foosball_table.glb",
   "position": [
-   -1.2,
+   -2.1,
    0,
-   5.5
+   6
   ],
   "rotY": 0,
   "zone": "game"

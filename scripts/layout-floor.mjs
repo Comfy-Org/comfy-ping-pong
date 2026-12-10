@@ -40,7 +40,7 @@ for (const z of [2.9, 4.9]) {
   add('game', 'cafe_chair.glb', -4.95, 0, z, -90);
   add('game', 'pendant_light.glb', -5.6, 2.6, z);
 }
-add('game', 'foosball_table.glb', -1.2, 0, 5.5, 0);
+add('game', 'foosball_table.glb', -2.1, 0, 6.0, 0); // right against the glass, clear of the table's south end
 add('game', 'duck_portrait.glb', -3.6, 1.2, 5.94, 180, flat);
 
 // Open desk area: back-to-back rows of standing desks between the west windows and the walkway
