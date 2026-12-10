@@ -4,6 +4,7 @@ import { Gulls } from './Gulls.js';
 import { Seats } from './Seats.js';
 import { withInteriors } from './interiorWindows.js';
 import { loadCars, makeCar } from './Cars.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
  * The ground floor of 201 Spear: the lobby, and out through its glass doors, the corner of Spear
@@ -67,9 +68,25 @@ const CYCLE = [
   ['-', 'r', 2],
 ];
 const CYCLE_T = CYCLE.reduce((s, c) => s + c[2], 0);
+// The roadway sits a curb's height below the sidewalks.
+const ROAD_Y = -0.15;
+const CURB_W = 0.25;
+const RAMP_D = 1.2;
+// Curb ramps where the crosswalks meet the curbs, kept clear of each corner's flat landing:
+// [axis the curb runs along, curb line, the sidewalk's side (+1/−1), span along the curb].
+const RAMPS = [
+  ['x', 15.0, -1, -15.6, -12.8], ['x', 30.0, 1, -15.6, -12.8],
+  ['x', 15.0, -1, -39.4, -36.7], ['x', 30.0, 1, -39.4, -36.7],
+  ['z', -17.1, 1, 10.8, 13.6], ['z', -35.2, -1, 10.8, 13.6],
+  ['z', -17.1, 1, 31.4, 34.2], ['z', -35.2, -1, 31.4, 34.2],
+];
 const SPEAR_ZONE = { id: 'street', name: 'Spear St' };
 const HOWARD_ZONE = { id: 'howard', name: 'Howard St' };
 const LOBBY_ZONE = { id: 'lobby', name: 'Lobby' };
+const CAFE_ZONE = { id: 'cafe', name: 'Corner Café' };
+// The café in the corner bays, behind the glass on both streets; its door on Howard.
+const CAFE = { minX: -13.7, maxX: -6.25, minZ: -10.2, maxZ: 8.8, h: 4.6 };
+const CAFE_DOOR = { z0: -6.2, z1: -4.6 };
 
 // Real metres east/north of the data's origin → game x/z (the frame BayView uses).
 const BEARING = (44 * Math.PI) / 180;
@@ -146,12 +163,27 @@ export class Lobby {
 
   zoneAt(x, z) {
     if (this._inLobby(x, z)) return LOBBY_ZONE;
+    if (x > CAFE.minX + 0.05 && x < CAFE.maxX && z > CAFE.minZ && z < CAFE.maxZ) return CAFE_ZONE;
     // Beside the building on Howard, or up Howard past the Folger building; else Spear St.
     const howard = (z < FRONT_Z && x < EAST_X) || (z > SPEAR.farWall && x < -15);
     return howard ? HOWARD_ZONE : SPEAR_ZONE;
   }
 
+  /** Ground height: sidewalks at 0, the roadway a curb below, ramps between at the crosswalks. */
+  groundAt(x, z) {
+    for (const [ax, c, side, a0, a1] of RAMPS) {
+      const [u, v] = ax === 'x' ? [x, z] : [z, x];
+      const t = ((v - c) * side) / RAMP_D;
+      if (u > a0 && u < a1 && t > 0 && t < 1) return ROAD_Y * (1 - t);
+    }
+    const inSpear = z > SPEAR.near && z < SPEAR.far;
+    const inHoward = x > HOWARD.far && x < HOWARD.near;
+    if (inHoward && !inSpear && x > -32.8 && x < -32.0 && (z < SPEAR.near - 4.4 || z > SPEAR.far + 4.4)) return ROAD_Y + 0.12;
+    return inSpear || inHoward ? ROAD_Y : 0;
+  }
+
   surfaceAt(x, z) {
+    if (x > CAFE.minX && x < CAFE.maxX && z > CAFE.minZ && z < CAFE.maxZ) return 'wood';
     if (Math.abs(x - RUG.x) < RUG.w / 2 && Math.abs(z - RUG.z) < RUG.d / 2) return 'carpet';
     return 'concrete';
   }
@@ -165,8 +197,10 @@ export class Lobby {
     this._entrance();
     this._reception();
     this._lounge();
+    this._merged(() => this._lobbyDetail());
     this._elevatorBank();
     this._groundFloor();
+    this._merged(() => this._cafe());
     this._buildings(street, bay);
     this._street();
     this._streetFurniture();
@@ -449,10 +483,114 @@ export class Lobby {
     this.colliders.push({ minX: x - 0.5, maxX: x + 0.5, minZ: z - 0.35, maxZ: z + 0.65, top: 0.45, name: 'table' });
     // A building directory on the west wall.
     const dir = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.5), new THREE.MeshBasicMaterial({ map: directoryTexture() }));
-    dir.position.set(LOBBY.minX + 0.005, 1.55, 1.6);
+    dir.position.set(LOBBY.minX + 0.075, 1.55, 1.6);
     dir.rotation.y = Math.PI / 2;
     g.add(dir);
     this.spots.push({ id: 'directory', label: 'Read the directory', x: LOBBY.minX + 0.9, z: 1.6, r: 0.8, act: () => this.game.hud.message('Directory', 'Comfy Org — 17th floor. The roof is “staff only”, which nobody has ever enforced.', 2.8) });
+  }
+
+  /**
+   * Runs `build` with a scratch group as `this.group`, then bakes every plain mesh it made into
+   * one mesh per material (and shadow setting): dozens of chairs and cups cost a few draw calls.
+   * Lights, instanced meshes and anything else are moved over as they are.
+   */
+  _merged(build) {
+    const real = this.group;
+    const tmp = (this.group = new THREE.Group());
+    try {
+      build();
+    } finally {
+      this.group = real;
+    }
+    tmp.updateMatrixWorld(true);
+    const buckets = new Map();
+    const others = [];
+    tmp.traverse((o) => {
+      if (o === tmp) return;
+      if (o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material)) {
+        const key = `${o.material.uuid}|${o.castShadow}`;
+        let geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+        geo = new THREE.BufferGeometry().copy(geo);
+        for (const name of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(name)) geo.deleteAttribute(name);
+        if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((geo.attributes.position.count) * 2), 2));
+        if (!geo.attributes.normal) geo.computeVertexNormals();
+        geo.applyMatrix4(o.matrixWorld);
+        (buckets.get(key) ?? buckets.set(key, { mat: o.material, cast: o.castShadow, geos: [] }).get(key)).geos.push(geo);
+      } else if (o.isLight || o.isInstancedMesh) others.push(o);
+    });
+    for (const o of others) real.attach(o);
+    for (const { mat, cast, geos } of buckets.values()) {
+      const m = new THREE.Mesh(mergeGeometries(geos, false), mat);
+      m.castShadow = cast;
+      m.receiveShadow = true;
+      real.add(m);
+    }
+  }
+
+  /**
+   * The lobby's finish: a warm oak slat wall down the west side with a light line along its top,
+   * a big painting and a bench in front of it, a ring of light over the lounge, olive trees in
+   * tall planters by the glass.
+   */
+  _lobbyDetail() {
+    const g = this.group;
+    const L = LOBBY;
+    const z0 = -4.9;
+    const z1 = 7.9;
+    const top = L.h - 0.35;
+    this._box(0.03, top, z1 - z0, new THREE.MeshStandardMaterial({ color: '#2a2019', roughness: 0.8 }), L.minX + 0.015, 0, (z0 + z1) / 2, { cast: false });
+    const n = Math.floor((z1 - z0) / 0.1);
+    const slats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.04, top, 0.05), new THREE.MeshStandardMaterial({ color: '#a8774b', roughness: 0.55 }), n);
+    const m = new THREE.Matrix4();
+    for (let i = 0; i < n; i++) slats.setMatrixAt(i, m.makeTranslation(L.minX + 0.05, top / 2, z0 + 0.05 + i * 0.1));
+    slats.receiveShadow = true;
+    g.add(slats);
+    this._box(0.03, 0.03, z1 - z0, new THREE.MeshBasicMaterial({ color: '#fff3dc' }), L.minX + 0.06, top + 0.02, (z0 + z1) / 2, { cast: false });
+    // The painting, in a thin black frame, over a bench.
+    const art = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.6), new THREE.MeshStandardMaterial({ map: paintingTexture(), roughness: 0.85 }));
+    art.rotation.y = Math.PI / 2;
+    art.position.set(L.minX + 0.11, 2.15, 5.3);
+    this._box(0.04, 1.7, 2.7, new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.4 }), L.minX + 0.085, 1.3, 5.3, { cast: false });
+    g.add(art);
+    const oak = new THREE.MeshStandardMaterial({ color: '#8a6040', roughness: 0.5 });
+    this._box(0.5, 0.06, 2.8, oak, L.minX + 0.45, 0.42, 5.3);
+    for (const dz of [-1.25, 1.25]) this._box(0.44, 0.42, 0.06, new THREE.MeshStandardMaterial({ color: '#1c1c1c', roughness: 0.4, metalness: 0.4 }), L.minX + 0.45, 0, 5.3 + dz, { cast: false });
+    this.colliders.push({ minX: L.minX, maxX: L.minX + 0.72, minZ: 3.85, maxZ: 6.75, top: 0.48, name: 'bench' });
+    // A ring of light over the lounge.
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.045, 10, 64), new THREE.MeshBasicMaterial({ color: '#fff1d6' }));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(RUG.x, L.h - 1.05, RUG.z);
+    const housingRing = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.06, 6, 64, Math.PI * 2), new THREE.MeshStandardMaterial({ color: '#1d1d1d', metalness: 0.6, roughness: 0.4 }));
+    housingRing.rotation.x = Math.PI / 2;
+    housingRing.position.set(RUG.x, L.h - 1.0, RUG.z);
+    housingRing.scale.set(1, 1, 0.6);
+    g.add(ring, housingRing);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.98, 4), new THREE.MeshBasicMaterial({ color: '#222' }));
+      c.position.set(RUG.x + Math.cos(a) * 1.3, L.h - 0.5, RUG.z + Math.sin(a) * 1.3);
+      g.add(c);
+    }
+    // Olive trees in tall planters, either side of the glass.
+    const planter = new THREE.MeshStandardMaterial({ color: '#d9d5cc', roughness: 0.6 });
+    const leaves = new THREE.MeshStandardMaterial({ color: '#7d8f63', roughness: 0.9, flatShading: true });
+    const bark = new THREE.MeshStandardMaterial({ color: '#5b4a3b', roughness: 0.9 });
+    for (const [x, z] of [[5.9, 7.9]]) {
+      this._box(0.75, 0.8, 0.75, planter, x, 0, z);
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 1.6, 7), bark);
+      t.position.set(x, 1.6, z);
+      t.rotation.z = 0.08;
+      t.castShadow = true;
+      g.add(t);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34 + (k % 3) * 0.06, 1), leaves);
+        b.position.set(x + Math.cos(a) * 0.35, 2.45 + (k % 2) * 0.3, z + Math.sin(a) * 0.3);
+        b.castShadow = true;
+        g.add(b);
+      }
+      this.colliders.push({ minX: x - 0.4, maxX: x + 0.4, minZ: z - 0.4, maxZ: z + 0.4, name: 'planter' });
+    }
   }
 
   /** The other lifts in the bank: doors that stay shut, their own buttons and indicators. */
@@ -511,17 +649,9 @@ export class Lobby {
       return m;
     };
     // Spear St: the corner café's glass and the shops east of the lobby.
-    glassFace(LOBBY.minX - CORNER_X, glazing, (CORNER_X + LOBBY.minX) / 2, FRONT_Z + 0.01, 0);
     glassFace(EAST_X - VEST.maxX, glazing, (VEST.maxX + EAST_X) / 2, FRONT_Z + 0.01, 0);
     // Howard St: the café's storefront near the corner, glass beyond.
-    const cafe = glassFace(8.4, shopfrontTexture(), CORNER_X - 0.01, -6, -Math.PI / 2, 0.3);
-    void cafe;
-    glassFace(FRONT_Z - -1.8, glazing, CORNER_X - 0.01, (FRONT_Z - 1.8) / 2, -Math.PI / 2);
     glassFace(-10.2 - BACK_Z, glazing, CORNER_X - 0.01, (BACK_Z - 10.2) / 2, -Math.PI / 2);
-    const awning = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 0.7), new THREE.MeshBasicMaterial({ map: textTexture('COFFEE', '#f6f1e6', '#1f5a43', 512, 56, 36, 10) }));
-    awning.position.set(CORNER_X - 0.04, 4.15, -6);
-    awning.rotation.y = -Math.PI / 2;
-    g.add(awning);
     // The brick band over the glass, all round the two street faces.
     this._box(EAST_X - CORNER_X, GROUND - LOBBY.h, 0.35, brickMat((EAST_X - CORNER_X) / 3, 0.2), (CORNER_X + EAST_X) / 2, LOBBY.h, FRONT_Z + 0.17);
     this._box(0.35, GROUND - LOBBY.h, FRONT_Z - BACK_Z, brickMat((FRONT_Z - BACK_Z) / 3, 0.2), CORNER_X - 0.17, LOBBY.h, (FRONT_Z + BACK_Z) / 2);
@@ -665,9 +795,7 @@ export class Lobby {
   _street() {
     const Z = 300;
     // Concrete sidewalks everywhere, the streets laid over them.
-    const pave = pavingTexture();
-    pave.repeat.set((2 * Z) / 1.5, (2 * Z) / 1.5);
-    this._flat(2 * Z, 2 * Z, new THREE.MeshStandardMaterial({ map: pave, roughness: 0.92 }), 0, 0);
+    this._sidewalks(Z);
     const road = (w, d, x, z, y) => {
       const t = asphaltTexture();
       t.repeat.set(w / 10, d / 10);
@@ -676,19 +804,10 @@ export class Lobby {
     };
     const sw = SPEAR.far - SPEAR.near;
     const sz = (SPEAR.near + SPEAR.far) / 2;
-    road(HOWARD.far + Z, sw, (HOWARD.far - Z) / 2, sz, 0.002);
-    road(Z - HOWARD.near, sw, (HOWARD.near + Z) / 2, sz, 0.002);
-    road(HOWARD.near - HOWARD.far, 2 * Z, (HOWARD.near + HOWARD.far) / 2, 0, 0.003);
-    // Granite curbs, flush (the whole street is one level here).
-    const granite = new THREE.MeshStandardMaterial({ color: '#a8a59e', roughness: 0.7 });
-    for (const z of [SPEAR.near - 0.125, SPEAR.far + 0.125]) {
-      this._flat(HOWARD.far + Z, 0.25, granite, (HOWARD.far - Z) / 2, z, 0.004);
-      this._flat(Z - HOWARD.near, 0.25, granite, (HOWARD.near + Z) / 2, z, 0.004);
-    }
-    for (const x of [HOWARD.near + 0.125, HOWARD.far - 0.125]) {
-      this._flat(0.25, SPEAR.near + Z, granite, x, (SPEAR.near - Z) / 2, 0.004);
-      this._flat(0.25, Z - SPEAR.far, granite, x, (SPEAR.far + Z) / 2, 0.004);
-    }
+    road(HOWARD.far + Z, sw, (HOWARD.far - Z) / 2, sz, ROAD_Y + 0.002);
+    road(Z - HOWARD.near, sw, (HOWARD.near + Z) / 2, sz, ROAD_Y + 0.002);
+    road(HOWARD.near - HOWARD.far, 2 * Z, (HOWARD.near + HOWARD.far) / 2, 0, ROAD_Y + 0.003);
+    this._curbs(Z);
     // Paint: collected as [x, z, w, d] and drawn as one instanced mesh per colour.
     const white = [];
     const yellow = [];
@@ -707,7 +826,7 @@ export class Lobby {
       for (const x of [HOWARD.yellow + 0.1, HOWARD.yellow - 0.1]) yellow.push([x, (z0 + z1) / 2, 0.11, z1 - z0]);
       for (const x of [-19.0, -29.6]) white.push([x, (z0 + z1) / 2, 0.12, z1 - z0]);
       green.push([-33.85, (z0 + z1) / 2, 2.1, z1 - z0]);
-      this._box(0.8, 0.12, z1 - z0, new THREE.MeshStandardMaterial({ color: '#b8b4ab', roughness: 0.85 }), -32.4, 0, (z0 + z1) / 2, { cast: false });
+      this._box(0.8, 0.12, z1 - z0, new THREE.MeshStandardMaterial({ color: '#b8b4ab', roughness: 0.85 }), -32.4, ROAD_Y, (z0 + z1) / 2, { cast: false });
     }
     for (let z = -Z; z < Z; z += 9) if (notZ(z, z + 3)) white.push([-26.3, z + 1.5, 0.12, 3]);
     // Crosswalks on all four legs (continental stripes), and stop lines before them.
@@ -724,15 +843,15 @@ export class Lobby {
       m.receiveShadow = true;
       this.group.add(m);
     };
-    paint(green, '#4a8f5c', 0.005);
-    paint(white, '#ecebe6', 0.006);
-    paint(yellow, '#e5b23a', 0.006);
+    paint(green, '#4a8f5c', ROAD_Y + 0.005);
+    paint(white, '#ecebe6', ROAD_Y + 0.006);
+    paint(yellow, '#e5b23a', ROAD_Y + 0.006);
     // Manhole covers.
     const iron = new THREE.MeshStandardMaterial({ color: '#3a3836', metalness: 0.6, roughness: 0.6 });
     for (const [x, z] of [[4, 20], [-21, 4], [-26, 24], [30, 23.5], [-24, -18]]) {
       const c = new THREE.Mesh(new THREE.CircleGeometry(0.4, 24), iron);
       c.rotation.x = -Math.PI / 2;
-      c.position.set(x, 0.007, z);
+      c.position.set(x, ROAD_Y + 0.007, z);
       this.group.add(c);
     }
     // The sidewalks are closed past the block: barricades, so the edge of the world has a reason.
@@ -748,6 +867,437 @@ export class Lobby {
   }
 
   /** A row of sawhorse barricades w long, centred on x/z, across x (or along z). */
+  /**
+   * The sidewalks: everything outside the two roadways, in four blocks, with the curb strip left
+   * for the granite and notches where the curb ramps go down.
+   */
+  _sidewalks(Z) {
+    const pave = pavingTexture();
+    pave.repeat.set(1 / 1.5, 1 / 1.5);
+    const mat = new THREE.MeshStandardMaterial({ map: pave, roughness: 0.92 });
+    const notches = RAMPS.map(([ax, c, side, a0, a1]) => {
+      const [v0, v1] = [c + side * CURB_W * 0, c + side * (RAMP_D + 0.001)].sort((a, b) => a - b);
+      return ax === 'x' ? [a0, a1, v0, v1] : [v0, v1, a0, a1];
+    });
+    const pos = [];
+    const uv = [];
+    const block = (x0, x1, z0, z1) => {
+      // Cut the block into a grid at every notch edge; keep the cells outside the notches.
+      const xs = [x0, x1];
+      const zs = [z0, z1];
+      for (const [a, b, c, d] of notches) {
+        for (const x of [a, b]) if (x > x0 && x < x1) xs.push(x);
+        for (const z of [c, d]) if (z > z0 && z < z1) zs.push(z);
+      }
+      xs.sort((a, b) => a - b);
+      zs.sort((a, b) => a - b);
+      for (let i = 0; i < xs.length - 1; i++)
+        for (let j = 0; j < zs.length - 1; j++) {
+          const [a, b, c, d] = [xs[i], xs[i + 1], zs[j], zs[j + 1]];
+          const mx = (a + b) / 2;
+          const mz = (c + d) / 2;
+          if (b - a < 1e-6 || d - c < 1e-6) continue;
+          if (notches.some(([n0, n1, n2, n3]) => mx > n0 && mx < n1 && mz > n2 && mz < n3)) continue;
+          for (const [x, z] of [[a, c], [a, d], [b, d], [a, c], [b, d], [b, c]]) {
+            pos.push(x, -0.003, z); // a hair below the floors laid at 0 (lobby, café)
+            uv.push(x, -z);
+          }
+        }
+    };
+    const w = CURB_W;
+    block(-Z, HOWARD.far - w, -Z, SPEAR.near - w);
+    block(HOWARD.near + w, Z, -Z, SPEAR.near - w);
+    block(-Z, HOWARD.far - w, SPEAR.far + w, Z);
+    block(HOWARD.near + w, Z, SPEAR.far + w, Z);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, mat);
+    m.receiveShadow = true;
+    this.group.add(m);
+  }
+
+  /** Granite curbs a curb's height above the road, a concrete gutter, and the curb ramps. */
+  _curbs(Z) {
+    const granite = new THREE.MeshStandardMaterial({ color: '#a9a69f', roughness: 0.72 });
+    const gutter = new THREE.MeshStandardMaterial({ color: '#8d8a84', roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    const h = -ROAD_Y + 0.03;
+    // Each curb line: [axis, line, sidewalk side, from, to].
+    const lines = [
+      ['x', SPEAR.near, -1, -Z, HOWARD.far], ['x', SPEAR.near, -1, HOWARD.near, Z],
+      ['x', SPEAR.far, 1, -Z, HOWARD.far], ['x', SPEAR.far, 1, HOWARD.near, Z],
+      ['z', HOWARD.near, 1, -Z, SPEAR.near], ['z', HOWARD.near, 1, SPEAR.far, Z],
+      ['z', HOWARD.far, -1, -Z, SPEAR.near], ['z', HOWARD.far, -1, SPEAR.far, Z],
+    ];
+    for (const [ax, c, side, a, b] of lines) {
+      // Split around the ramps on this line.
+      const cuts = RAMPS.filter((r) => r[0] === ax && r[1] === c).map((r) => [r[3], r[4]]);
+      let from = a;
+      const spans = [];
+      for (const [r0, r1] of cuts.sort((p, q) => p[0] - q[0])) if (r1 > a && r0 < b) (spans.push([from, r0]), (from = r1));
+      spans.push([from, b]);
+      for (const [u0, u1] of spans) {
+        if (u1 - u0 < 0.01) continue;
+        const mid = (u0 + u1) / 2;
+        const v = c + (side * CURB_W) / 2;
+        if (ax === 'x') this._box(u1 - u0, h, CURB_W, granite, mid, ROAD_Y - 0.03, v, { cast: false });
+        else this._box(CURB_W, h, u1 - u0, granite, v, ROAD_Y - 0.03, mid, { cast: false });
+      }
+      // The gutter: a band of concrete along the road's edge.
+      const gv = c - side * 0.22;
+      if (ax === 'x') this._flat(b - a, 0.44, gutter, (a + b) / 2, gv, ROAD_Y + 0.004);
+      else this._flat(0.44, b - a, gutter, gv, (a + b) / 2, ROAD_Y + 0.004);
+    }
+    // Ramps: a slope from the sidewalk down to the road, closed at the sides, a yellow tactile
+    // pad at the bottom.
+    const rampMat = new THREE.MeshStandardMaterial({ color: '#b9b6af', roughness: 0.9, side: THREE.DoubleSide });
+    const padMat = new THREE.MeshStandardMaterial({ map: domesTexture(), roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const P = (ax, u, y, v) => (ax === 'x' ? [u, y, v] : [v, y, u]);
+    const pos = [];
+    const pad = [];
+    const padUv = [];
+    for (const [ax, c, side, a0, a1] of RAMPS) {
+      const top = c + side * RAMP_D;
+      const q = (arr, pts) => [0, 1, 2, 0, 2, 3].forEach((i) => arr.push(...pts[i]));
+      q(pos, [P(ax, a0, ROAD_Y, c), P(ax, a1, ROAD_Y, c), P(ax, a1, 0, top), P(ax, a0, 0, top)]);
+      for (const u of [a0, a1]) pos.push(...P(ax, u, ROAD_Y, c), ...P(ax, u, 0, top), ...P(ax, u, 0, c));
+      // The pad: the lowest 0.6 m of the slope.
+      const pv = c + side * 0.6;
+      const py = ROAD_Y * (1 - 0.6 / RAMP_D);
+      q(pad, [P(ax, a0 + 0.1, ROAD_Y, c + side * 0.05), P(ax, a1 - 0.1, ROAD_Y, c + side * 0.05), P(ax, a1 - 0.1, py, pv), P(ax, a0 + 0.1, py, pv)]);
+      const n = (a1 - a0 - 0.2) / 0.3;
+      [[0, 0], [n, 0], [n, 2], [0, 0], [n, 2], [0, 2]].forEach((t) => padUv.push(...t));
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.computeVertexNormals();
+    const ramps = new THREE.Mesh(geo, rampMat);
+    ramps.receiveShadow = true;
+    const pg = new THREE.BufferGeometry();
+    pg.setAttribute('position', new THREE.Float32BufferAttribute(pad, 3));
+    pg.setAttribute('uv', new THREE.Float32BufferAttribute(padUv, 2));
+    pg.computeVertexNormals();
+    const pads = new THREE.Mesh(pg, padMat);
+    pads.receiveShadow = true;
+    this.group.add(ramps, pads);
+  }
+
+  /**
+   * The corner café, as Street View shows it through the glass: dark and warm, a long counter
+   * down the back with the espresso machines and a lit pastry case, menu boards over it, pendant
+   * lights, a window bar with stools along both streets, little tables and a communal one. The
+   * door is on Howard; you can walk in and order.
+   */
+  _cafe() {
+    const g = this.group;
+    const C = CAFE;
+    const R = RADIUS;
+    const wood = (c, r = 0.6) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
+    const darkWood = wood('#3b2a20');
+    const midWood = wood('#6e4c33', 0.5);
+    const black = new THREE.MeshStandardMaterial({ color: '#1b1b1c', roughness: 0.45, metalness: 0.3 });
+    const chrome = new THREE.MeshStandardMaterial({ color: '#d7dade', roughness: 0.18, metalness: 0.95 });
+    const stone = new THREE.MeshStandardMaterial({ color: '#d8d4cc', roughness: 0.35 });
+    const green = new THREE.MeshStandardMaterial({ color: '#1f4d3b', roughness: 0.5 });
+    const block = (x0, x1, z0, z1, name, top = 1.1) => this.colliders.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, top, name });
+
+    // Floor, ceiling, the two inner walls.
+    const fl = plankTexture();
+    fl.repeat.set((C.maxX - C.minX) / 2.4, (C.maxZ - C.minZ) / 2.4);
+    this._flat(C.maxX - C.minX, C.maxZ - C.minZ, new THREE.MeshStandardMaterial({ map: fl, roughness: 0.55 }), (C.minX + C.maxX) / 2, (C.minZ + C.maxZ) / 2, 0.004);
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(C.maxX - C.minX, C.maxZ - C.minZ), new THREE.MeshStandardMaterial({ color: '#232120', roughness: 0.9 }));
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.set((C.minX + C.maxX) / 2, C.h - 0.02, (C.minZ + C.maxZ) / 2);
+    g.add(ceil);
+    // Exposed ducts along the ceiling.
+    const duct = new THREE.MeshStandardMaterial({ color: '#3a3a3a', roughness: 0.5, metalness: 0.6 });
+    for (const x of [-11.6, -8.8]) {
+      const d = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, C.maxZ - C.minZ - 0.4, 16), duct);
+      d.rotation.x = Math.PI / 2;
+      d.position.set(x, C.h - 0.35, (C.minZ + C.maxZ) / 2);
+      g.add(d);
+    }
+    const tile = subwayTileTexture();
+    tile.repeat.set((C.maxZ - C.minZ) / 2, C.h / 2);
+    const east = new THREE.Mesh(new THREE.PlaneGeometry(C.maxZ - C.minZ, C.h), new THREE.MeshStandardMaterial({ map: tile, roughness: 0.3 }));
+    east.rotation.y = -Math.PI / 2;
+    east.position.set(C.maxX, C.h / 2, (C.minZ + C.maxZ) / 2);
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(C.maxX - C.minX, C.h), new THREE.MeshStandardMaterial({ map: muralTexture(), roughness: 0.8 }));
+    back.position.set((C.minX + C.maxX) / 2, C.h / 2, C.minZ);
+    g.add(east, back);
+
+    // The glass, both streets, mullions and a transom; the door's bay left open.
+    const glass = this._glass;
+    const pane = (w, x, z, ry, y0 = 0, h = LOBBY.h) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glass);
+      m.position.set(x, y0 + h / 2, z);
+      m.rotation.y = ry;
+      g.add(m);
+    };
+    const mull = (x, z, alongZ) => this._box(alongZ ? 0.06 : 0.06, LOBBY.h, alongZ ? 0.06 : 0.06, black, x, 0, z, { cast: false });
+    pane(C.maxX - C.minX, (C.minX + C.maxX) / 2, FRONT_Z + 0.02, 0);
+    for (const x of [-11.0, -7.75]) mull(x, FRONT_Z + 0.02);
+    this._box(C.maxX - C.minX, 0.06, 0.07, black, (C.minX + C.maxX) / 2, 3.1, FRONT_Z + 0.02, { cast: false });
+    const D = CAFE_DOOR;
+    pane(D.z0 - C.minZ, CORNER_X - 0.02, (C.minZ + D.z0) / 2, -Math.PI / 2);
+    pane(C.maxZ - D.z1, CORNER_X - 0.02, (D.z1 + C.maxZ) / 2, -Math.PI / 2);
+    pane(D.z1 - D.z0, CORNER_X - 0.02, (D.z0 + D.z1) / 2, -Math.PI / 2, 2.45, LOBBY.h - 2.45);
+    for (const z of [-8.2, 0.8, 5.5]) mull(CORNER_X - 0.02, z);
+    for (const z of [D.z0, D.z1]) this._box(0.09, 2.45, 0.09, black, CORNER_X - 0.02, 0, z, { cast: false });
+    this._box(0.07, 0.06, C.maxZ - C.minZ, black, CORNER_X - 0.02, 3.1, (C.minZ + C.maxZ) / 2, { cast: false });
+    this._box(0.09, 0.09, D.z1 - D.z0, black, CORNER_X - 0.02, 2.45, (D.z0 + D.z1) / 2, { cast: false });
+    // The door, swung open inward, a long pull handle.
+    const door = new THREE.Group();
+    const leaf = new THREE.Mesh(new THREE.PlaneGeometry(D.z1 - D.z0 - 0.08, 2.36), glass);
+    leaf.position.set((D.z1 - D.z0 - 0.08) / 2, 1.2, 0);
+    door.add(leaf);
+    this._box(D.z1 - D.z0 - 0.08, 0.1, 0.05, black, (D.z1 - D.z0 - 0.08) / 2, 0.02, 0, { parent: door, cast: false });
+    this._box(0.03, 1.1, 0.03, chrome, D.z1 - D.z0 - 0.25, 0.6, 0.08, { parent: door, cast: false });
+    door.position.set(CORNER_X + 0.02, 0, D.z1 - 0.04);
+    door.rotation.y = Math.PI / 2 - 1.25;
+    g.add(door);
+
+    // Signs: the green band over the corner bays on Spear and over the door on Howard, and a
+    // round blade at the corner with a cup on it.
+    const band = (w, x, z, ry) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.62), new THREE.MeshBasicMaterial({ map: textTexture('COFFEE', '#f6f1e6', '#1f5a43', 512, 56, 36, 10) }));
+      m.position.set(x, 4.15, z);
+      m.rotation.y = ry;
+      g.add(m);
+    };
+    band(5.6, -9.6, FRONT_Z + 0.36, 0);
+    band(5.2, CORNER_X - 0.36, (D.z0 + D.z1) / 2, -Math.PI / 2);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.06, 32), new THREE.MeshBasicMaterial({ map: cupTexture() }));
+    disc.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 1).normalize());
+    disc.position.set(CORNER_X - 0.75, 3.55, FRONT_Z + 0.75);
+    this._box(0.04, 0.04, 0.9, black, CORNER_X - 0.42, 4.05, FRONT_Z + 0.42, { cast: false }).rotation.y = -Math.PI / 4;
+    g.add(disc);
+
+    // The counter: down the east side, dark wood front, stone top; a back counter on the wall.
+    const cx = -8.6; // the customers' face of the counter
+    const cz0 = -9.4;
+    const cz1 = -1.2;
+    this._box(0.75, 1.0, cz1 - cz0, darkWood, cx + 0.375, 0, (cz0 + cz1) / 2);
+    this._box(0.85, 0.05, cz1 - cz0 + 0.1, stone, cx + 0.38, 1.0, (cz0 + cz1) / 2);
+    // Vertical slats on the counter's face.
+    for (let z = cz0 + 0.1; z < cz1; z += 0.18) this._box(0.03, 0.9, 0.08, midWood, cx - 0.015, 0.05, z, { cast: false });
+    block(cx, cx + 0.75, cz0, cz1, 'counter');
+    this._box(0.6, 0.92, cz1 - cz0 + 2, darkWood, C.maxX - 0.3, 0, (cz0 + cz1) / 2 - 0.5);
+    this._box(0.62, 0.04, cz1 - cz0 + 2, stone, C.maxX - 0.3, 0.92, (cz0 + cz1) / 2 - 0.5);
+    block(C.maxX - 0.6, C.maxX, cz0 - 1.5, cz1 + 0.5, 'back counter');
+    // Two espresso machines on the counter, facing the customers.
+    for (const z of [-7.6, -5.6]) {
+      const m = new THREE.Group();
+      this._box(0.55, 0.45, 0.95, chrome, 0, 0, 0, { parent: m });
+      this._box(0.56, 0.08, 0.96, black, 0, 0.45, 0, { parent: m });
+      for (const dz of [-0.28, 0, 0.28]) {
+        this._box(0.1, 0.06, 0.1, black, -0.3, 0.2, dz, { parent: m, cast: false });
+        this._box(0.04, 0.12, 0.04, chrome, -0.3, 0.08, dz, { parent: m, cast: false });
+      }
+      // Cups warming on top.
+      for (let i = 0; i < 6; i++) {
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.08, 10), stone);
+        cup.position.set(0.05 + (i % 2) * 0.1, 0.57, -0.3 + Math.floor(i / 2) * 0.3);
+        m.add(cup);
+      }
+      m.position.set(cx + 0.45, 1.05, z);
+      g.add(m);
+    }
+    // Grinders and blenders on the back counter.
+    for (const z of [-8.8, -6.6, -4.4]) {
+      this._box(0.22, 0.45, 0.22, black, C.maxX - 0.3, 0.96, z);
+      const hopper = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.06, 0.25, 12), new THREE.MeshStandardMaterial({ color: '#5a3a24', transparent: true, opacity: 0.85, roughness: 0.2 }));
+      hopper.position.set(C.maxX - 0.3, 1.54, z);
+      g.add(hopper);
+    }
+    for (const z of [-3.2, -2.8]) {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.3, 12), new THREE.MeshStandardMaterial({ color: '#cfe3e6', transparent: true, opacity: 0.5, roughness: 0.1 }));
+      b.position.set(C.maxX - 0.3, 1.25, z);
+      g.add(b);
+    }
+    // Shelves of beans and mugs over the back counter, menu boards above them.
+    for (const y of [1.55, 1.95]) this._box(0.3, 0.04, 6.4, midWood, C.maxX - 0.15, y, -5.0, { cast: false });
+    const goods = [new THREE.MeshStandardMaterial({ color: '#2f5d47', roughness: 0.6 }), new THREE.MeshStandardMaterial({ color: '#7a2f28', roughness: 0.6 }), new THREE.MeshStandardMaterial({ color: '#e9e2d3', roughness: 0.4 })];
+    for (let i = 0; i < 26; i++) {
+      const y = i < 13 ? 1.59 : 1.99;
+      const z = -8.0 + (i % 13) * 0.48;
+      this._box(0.14, 0.22, 0.12, goods[(i * 7) % 3], C.maxX - 0.15, y, z, { cast: false });
+    }
+    const menus = [
+      ['ESPRESSO', ['Espresso  3.25', 'Americano  3.95', 'Cappuccino  4.95', 'Latte  5.25', 'Flat White  5.45', 'Mocha  5.65']],
+      ['BREWED', ['Drip  2.95', 'Cold Brew  4.75', 'Pour Over  4.50', 'Nitro  5.25', 'Iced Coffee  3.95']],
+      ['TEA & MORE', ['Chai Latte  4.95', 'Matcha  5.45', 'Green Tea  3.25', 'Hot Cocoa  3.95', 'Lemonade  3.50']],
+    ];
+    menus.forEach(([title, items], i) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.15), new THREE.MeshBasicMaterial({ map: menuTexture(title, items) }));
+      m.rotation.y = -Math.PI / 2;
+      m.position.set(C.maxX - 0.02, 2.95, -8.2 + i * 2.1);
+      g.add(m);
+    });
+    // The pastry case at the counter's near end: lit glass shelves of little cakes.
+    const pz = cz1 - 0.75;
+    this._box(0.8, 0.82, 1.3, darkWood, cx + 0.4, 0, pz);
+    const caseGlass = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.5, 1.28), new THREE.MeshStandardMaterial({ color: '#e6f0f2', transparent: true, opacity: 0.18, roughness: 0.05, depthWrite: false }));
+    caseGlass.position.set(cx + 0.4, 1.32, pz);
+    g.add(caseGlass);
+    const glow = new THREE.MeshBasicMaterial({ color: '#ffe8c2' });
+    this._box(0.74, 0.02, 1.24, glow, cx + 0.4, 1.07, pz, { cast: false });
+    this._box(0.74, 0.02, 1.24, glow, cx + 0.4, 1.3, pz, { cast: false });
+    const pastry = [wood('#c9883f', 0.7), wood('#e8d3a8', 0.7), wood('#6a3b22', 0.6), wood('#d9a3b8', 0.6)];
+    for (let i = 0; i < 16; i++) {
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 6), pastry[i % 4]);
+      p.scale.y = 0.6;
+      p.position.set(cx + 0.22 + (i % 4) * 0.12, i < 8 ? 1.12 : 1.35, pz - 0.45 + (Math.floor(i / 4) % 2) * 0.5 + (i % 3) * 0.12);
+      g.add(p);
+    }
+    block(cx, cx + 0.8, pz - 0.65, pz + 0.65, 'pastry case');
+    // The register and a tip jar.
+    this._box(0.3, 0.22, 0.35, black, cx + 0.3, 1.05, -3.3, { cast: false });
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.18), new THREE.MeshBasicMaterial({ color: '#7fb7a0' }));
+    screen.position.set(cx + 0.14, 1.35, -3.3);
+    screen.rotation.y = -Math.PI / 2;
+    g.add(screen);
+    // Pendants: dark cones with warm bulbs, over the counter and the communal table.
+    const shade = new THREE.MeshStandardMaterial({ color: '#202020', roughness: 0.4, metalness: 0.6, side: THREE.DoubleSide });
+    const bulb = new THREE.MeshBasicMaterial({ color: '#ffd29a' });
+    const cord = new THREE.MeshBasicMaterial({ color: '#111111' });
+    const pendant = (x, z, y = 2.75) => {
+      const s = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.26, 20, 1, true), shade);
+      s.position.set(x, y + 0.13, z);
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), bulb);
+      b.position.set(x, y + 0.02, z);
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, C.h - y - 0.26, 4), cord);
+      c.position.set(x, (C.h + y + 0.26) / 2, z);
+      g.add(s, b, c);
+    };
+    for (const z of [-8.4, -6.6, -4.8, -3.0]) pendant(cx - 0.2, z);
+    for (const z of [0.6, 2.2, 3.8]) pendant(-11.0, z, 2.5);
+    // Warm light: two lamps over the room (no shadows), so it glows from the street.
+    for (const [x, z] of [[-9.5, -5.5], [-10.5, 3.5]]) {
+      const l = new THREE.PointLight('#ffc98a', 9, 11, 1.6);
+      l.position.set(x, 3.3, z);
+      g.add(l);
+    }
+
+    // The window bars, along Spear and along Howard, with stools.
+    const stoolMat = black;
+    const seat = wood('#4a3427', 0.5);
+    const stool = (x, z) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.72, 8), stoolMat);
+      leg.position.set(x, 0.36, z);
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.05, 16), seat);
+      top.position.set(x, 0.75, z);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.012, 6, 16), stoolMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(x, 0.3, z);
+      top.castShadow = true;
+      g.add(leg, top, ring);
+    };
+    this._box(C.maxX - C.minX - 1.6, 0.05, 0.45, midWood, (C.minX + 0.6 + C.maxX - 1.0) / 2, 1.05, FRONT_Z - 0.3);
+    for (let x = -12.6; x < -7.4; x += 0.85) {
+      this._box(0.04, 1.05, 0.04, stoolMat, x, 0, FRONT_Z - 0.38, { cast: false });
+      stool(x + 0.4, FRONT_Z - 0.95);
+    }
+    block(C.minX, C.maxX - 1.0, FRONT_Z - 0.55, FRONT_Z, 'window bar');
+    this._box(0.45, 0.05, 6.2, midWood, CORNER_X + 0.3, 1.05, 4.6);
+    for (let z = 1.8; z < 7.6; z += 0.85) stool(CORNER_X + 0.95, z);
+    block(C.minX, C.minX + 0.55, 1.4, 7.8, 'window bar');
+
+    // Little round tables with two chairs each, and a long communal table.
+    const chair = (x, z, ry) => {
+      const c = new THREE.Group();
+      this._box(0.42, 0.04, 0.42, seat, 0, 0.45, 0, { parent: c });
+      this._box(0.42, 0.42, 0.04, seat, 0, 0.49, -0.2, { parent: c });
+      for (const [lx, lz] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]]) this._box(0.03, 0.45, 0.03, stoolMat, lx, 0, lz, { parent: c, cast: false });
+      c.position.set(x, 0, z);
+      c.rotation.y = ry;
+      g.add(c);
+    };
+    const round = (x, z) => {
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.04, 24), stone);
+      t.position.set(x, 0.74, z);
+      t.castShadow = true;
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.72, 8), stoolMat);
+      leg.position.set(x, 0.36, z);
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.03, 16), stoolMat);
+      foot.position.set(x, 0.015, z);
+      g.add(t, leg, foot);
+      chair(x - 0.6, z, Math.PI / 2);
+      chair(x + 0.6, z, -Math.PI / 2);
+      // A cup on each.
+      {
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.11, 12), new THREE.MeshStandardMaterial({ color: '#f4efe4', roughness: 0.5 }));
+        cup.position.set(x + 0.1, 0.815, z - 0.05);
+        g.add(cup);
+      }
+      block(x - 0.85, x + 0.85, z - 0.45, z + 0.45, 'table', 0.8);
+    };
+    for (const [x, z] of [[-11.9, -8.6], [-11.9, -6.0], [-11.9, -3.0], [-10.0, -7.3], [-10.0, -4.4]]) round(x, z);
+    this._box(0.95, 0.06, 4.2, midWood, -11.0, 0.72, 2.2);
+    for (const z of [0.6, 3.8]) this._box(0.8, 0.72, 0.06, black, -11.0, 0, z, { cast: false });
+    for (let z = 0.6; z < 4.2; z += 0.9) {
+      chair(-11.75, z, Math.PI / 2);
+      chair(-10.25, z, -Math.PI / 2);
+    }
+    block(-12.0, -10.0, 0.0, 4.4, 'communal table', 0.8);
+    // A big potted fig in the corner, and a condiment bar.
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.5, 16), black);
+    pot.position.set(-8.0, 0.25, 6.9);
+    const fig = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 1), new THREE.MeshStandardMaterial({ color: '#3d5f34', roughness: 0.9, flatShading: true }));
+    fig.position.set(-8.0, 1.6, 6.9);
+    fig.scale.set(1, 1.5, 1);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 1.0, 6), wood('#4b3a2a'));
+    trunk.position.set(-8.0, 0.8, 6.9);
+    g.add(pot, fig, trunk);
+    block(-8.35, -7.65, 6.55, 7.25, 'plant');
+    this._box(0.55, 0.95, 1.4, darkWood, C.maxX - 0.3, 0, 2.2);
+    this._box(0.57, 0.04, 1.42, stone, C.maxX - 0.3, 0.95, 2.2);
+    for (let i = 0; i < 4; i++) this._box(0.09, 0.2, 0.09, i % 2 ? chrome : stone, C.maxX - 0.35, 0.99, 1.7 + i * 0.32, { cast: false });
+    block(C.maxX - 0.6, C.maxX, 1.5, 2.9, 'condiments');
+    // A barista behind the counter, a customer at the bar.
+    this._person(cx + 1.05, -6.6, -Math.PI / 2, '#2f5d47');
+    this._person(-12.2, FRONT_Z - 0.95, 0, '#7b5a8a', true);
+
+    // Walking in: the café's floor and the doorway; the camera can follow you in.
+    this.rects.push(
+      { minX: C.minX + 0.1 + R, maxX: C.maxX - R, minZ: C.minZ + R, maxZ: C.maxZ - 0.1 - R },
+      { minX: CORNER_X - 0.6, maxX: CORNER_X + 0.6, minZ: D.z0 + R, maxZ: D.z1 - R }
+    );
+    this.camRects.push(
+      { minX: C.minX + 0.05, maxX: C.maxX - 0.05, minZ: C.minZ + 0.05, maxZ: C.maxZ - 0.1, top: C.h - 0.2 },
+      { minX: CORNER_X - 0.6, maxX: CORNER_X + 0.6, minZ: D.z0 + 0.05, maxZ: D.z1 - 0.05, top: 2.35 }
+    );
+    this.spots.push({ id: 'order', label: 'Order a coffee', x: cx - 0.5, z: -3.3, r: 0.9, act: () => this._order() });
+  }
+
+  /** A simple standing (or sitting) figure in an apron colour, for life behind the glass. */
+  _person(x, z, ry, color, sitting = false) {
+    const p = new THREE.Group();
+    const skin = new THREE.MeshStandardMaterial({ color: '#c99a78', roughness: 0.7 });
+    const body = new THREE.MeshStandardMaterial({ color, roughness: 0.8 });
+    const legs = new THREE.MeshStandardMaterial({ color: '#2b2d33', roughness: 0.8 });
+    const y0 = sitting ? 0.8 : 0.82; // hips
+    if (!sitting) for (const dx of [-0.09, 0.09]) this._box(0.13, 0.82, 0.15, legs, dx, 0, 0, { parent: p });
+    else this._box(0.32, 0.14, 0.45, legs, 0, 0.72, 0.18, { parent: p });
+    this._box(0.4, 0.62, 0.24, body, 0, y0, 0, { parent: p });
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), skin);
+    head.position.set(0, y0 + 0.78, 0);
+    head.castShadow = true;
+    p.add(head);
+    p.position.set(x, 0, z);
+    p.rotation.y = ry;
+    this.group.add(p);
+    return p;
+  }
+
+  _order() {
+    const drinks = ['a flat white', 'a cold brew', 'an oat latte', 'a cortado', 'a drip coffee, black', 'a matcha latte'];
+    const d = drinks[Math.floor(Math.random() * drinks.length)];
+    this.game.hud.message('Corner Café', `One ${d.replace(/^an? /, '')} for you. The barista spells your name almost right.`, 2.8);
+    this.game.sfx.ding?.();
+  }
+
   _barricade(x, z, w, alongZ = false) {
     const stripe = (this._stripe ??= new THREE.MeshStandardMaterial({ map: stripeTexture(), roughness: 0.7 }));
     const legMat = (this._legMat ??= new THREE.MeshStandardMaterial({ color: '#d8d8d2', roughness: 0.7 }));
@@ -1043,8 +1593,8 @@ export class Lobby {
     }
     // Red curbs (no stopping) either side of each crossing.
     const red = new THREE.MeshStandardMaterial({ color: '#b2382f', roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 });
-    for (const [x0, x1, z] of [[HOWARD.near, -9, SPEAR.near - 0.125], [HOWARD.near, -9, SPEAR.far + 0.125], [-50, HOWARD.far, SPEAR.near - 0.125], [-50, HOWARD.far, SPEAR.far + 0.125]]) this._flat(x1 - x0, 0.26, red, (x0 + x1) / 2, z, 0.006);
-    for (const [z0, z1, x] of [[4, SPEAR.near, HOWARD.near + 0.125], [SPEAR.far, 40, HOWARD.near + 0.125], [4, SPEAR.near, HOWARD.far - 0.125], [SPEAR.far, 40, HOWARD.far - 0.125]]) this._flat(0.26, z1 - z0, red, x, (z0 + z1) / 2, 0.006);
+    for (const [x0, x1, z] of [[-12.6, -9, SPEAR.near - 0.125], [-12.6, -9, SPEAR.far + 0.125], [-50, -39.6, SPEAR.near - 0.125], [-50, -39.6, SPEAR.far + 0.125]]) this._flat(x1 - x0, 0.26, red, (x0 + x1) / 2, z, 0.006);
+    for (const [z0, z1, x] of [[4, 10.6, HOWARD.near + 0.125], [34.4, 40, HOWARD.near + 0.125], [4, 10.6, HOWARD.far - 0.125], [34.4, 40, HOWARD.far - 0.125]]) this._flat(0.26, z1 - z0, red, x, (z0 + z1) / 2, 0.006);
     // Pedestrian signals on the corner poles, facing across each crossing; push buttons below.
     this._peds = [];
     const pedHousing = new THREE.MeshStandardMaterial({ color: '#2d312c', roughness: 0.6 });
@@ -1126,8 +1676,8 @@ export class Lobby {
       const m = this._carModel(i, li === 4 ? { kind: 'bus' } : { parked: true });
       const { obj: car, len, wheels } = m;
       car.rotation.y = lane.axis === 'x' ? (lane.dir * Math.PI) / 2 : lane.dir > 0 ? 0 : Math.PI;
-      if (lane.axis === 'x') car.position.set(s, 0, lane.c);
-      else car.position.set(lane.c, 0, s);
+      if (lane.axis === 'x') car.position.set(s, ROAD_Y, lane.c);
+      else car.position.set(lane.c, ROAD_Y, s);
       this._carList.push({ car, wheels, lane, len, speed: 8, max: m.kind === 'bus' ? 7 : 8 + (i % 3) * 1.5, honked: 0 });
     });
     // Parked, along both curbs (as in Street View), clear of the entrance and the corners.
@@ -1138,7 +1688,7 @@ export class Lobby {
     ];
     parked.forEach(([x, z, ry], i) => {
       const { obj: car, len, width, height } = this._carModel(i * 3 + 20, { parked: true });
-      car.position.set(x, 0, z);
+      car.position.set(x, ROAD_Y, z);
       car.rotation.y = ry;
       const [hx, hz] = ry === Math.PI / 2 ? [len / 2, width / 2] : [width / 2, len / 2];
       this.colliders.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, top: height, name: 'car' });
@@ -1203,6 +1753,9 @@ export class Lobby {
     ex.world = 'lobby';
     ex.zoneAt = (x, z) => this.zoneAt(x, z);
     ex.surfaceAt = (x, z) => this.surfaceAt(x, z);
+    // Feet step down off the curbs and onto the ramps.
+    this._groundFn = (x, z) => this.groundAt(x, z);
+    for (const p of g.players) if (p) p.groundAt = this._groundFn;
     ex.zone = 'lobby';
     this.active = true;
     this._city = g.sfx.city?.();
@@ -1221,6 +1774,7 @@ export class Lobby {
     ex.world = 'office';
     ex.zoneAt = null;
     ex.surfaceAt = null;
+    for (const p of g.players) if (p && p.groundAt === this._groundFn) p.groundAt = () => 0;
     ex.zone = 'elevator';
     this.active = false;
     this._city?.stop();
@@ -1708,36 +2262,6 @@ function curtainTexture() {
 }
 
 /** A shop window: dark frames, glass with a warm-lit interior showing through, a door on one side. */
-function shopfrontTexture() {
-  const [c, x] = canvas(256, 272);
-  const grad = x.createLinearGradient(0, 0, 0, 272);
-  grad.addColorStop(0, '#8b9aa3');
-  grad.addColorStop(0.55, '#c9b89a');
-  grad.addColorStop(1, '#6d6152');
-  x.fillStyle = grad;
-  x.fillRect(0, 0, 256, 272);
-  // Shelves and things inside.
-  for (let i = 0; i < 14; i++) {
-    x.fillStyle = `hsla(${Math.random() * 360}, 35%, ${35 + Math.random() * 25}%, 0.55)`;
-    x.fillRect(20 + Math.random() * 200, 120 + Math.random() * 110, 10 + Math.random() * 30, 12 + Math.random() * 30);
-  }
-  x.fillStyle = 'rgba(255,255,255,0.18)';
-  x.beginPath();
-  x.moveTo(0, 0);
-  x.lineTo(90, 0);
-  x.lineTo(20, 272);
-  x.lineTo(0, 272);
-  x.fill();
-  x.fillStyle = '#26282b';
-  x.fillRect(0, 0, 256, 10);
-  x.fillRect(0, 252, 256, 20);
-  x.fillRect(0, 0, 8, 272);
-  x.fillRect(176, 0, 8, 272);
-  x.fillRect(248, 0, 8, 272);
-  x.fillRect(184, 80, 64, 6);
-  return tex(c);
-}
-
 function pavingTexture() {
   const [c, x] = canvas(256);
   x.fillStyle = '#bdb8ae';
@@ -1854,6 +2378,182 @@ function pedTextures() {
     x.stroke();
   });
   return { hand, walk, off: face() };
+}
+
+/** The lobby's painting: soft overlapping fields of colour, like a big abstract canvas. */
+function paintingTexture() {
+  const [c, x] = canvas(512, 316);
+  x.fillStyle = '#ece6da';
+  x.fillRect(0, 0, 512, 316);
+  const fields = [['#d9653b', 40, 30, 230, 180], ['#2f4f6f', 210, 90, 260, 190], ['#e9b949', 330, 20, 150, 120], ['#7d9b84', 60, 190, 200, 110]];
+  for (const [col, fx, fy, fw, fh] of fields) {
+    x.globalAlpha = 0.82;
+    x.fillStyle = col;
+    x.beginPath();
+    x.roundRect(fx, fy, fw, fh, 18);
+    x.fill();
+  }
+  x.globalAlpha = 1;
+  x.strokeStyle = '#1d1d1d';
+  x.lineWidth = 5;
+  x.beginPath();
+  x.moveTo(30, 260);
+  x.bezierCurveTo(160, 120, 300, 300, 480, 70);
+  x.stroke();
+  return tex(c, false);
+}
+
+/** Dark oak planks, staggered (one tile = 2.4 m). */
+function plankTexture() {
+  const [c, x] = canvas(512);
+  const rows = 12;
+  const h = 512 / rows;
+  for (let r = 0; r < rows; r++) {
+    let u = -((r * 173) % 512);
+    while (u < 512) {
+      const len = 180 + ((r * 97 + u) % 160);
+      const l = 20 + ((r * 31 + u * 7) % 9);
+      x.fillStyle = `hsl(24, 35%, ${l}%)`;
+      x.fillRect(u, r * h, len, h);
+      x.strokeStyle = 'rgba(0,0,0,0.12)';
+      for (let k = 0; k < 4; k++) {
+        x.beginPath();
+        x.moveTo(u, r * h + 6 + k * 9);
+        x.bezierCurveTo(u + len / 3, r * h + 4 + k * 9, u + (2 * len) / 3, r * h + 9 + k * 9, u + len, r * h + 6 + k * 9);
+        x.stroke();
+      }
+      x.fillStyle = 'rgba(0,0,0,0.5)';
+      x.fillRect(u, r * h, 2, h);
+      u += len;
+    }
+    x.fillStyle = 'rgba(0,0,0,0.45)';
+    x.fillRect(0, r * h, 512, 1.5);
+  }
+  return tex(c);
+}
+
+/** Dark green subway tile behind the bar (one tile = 2 m). */
+function subwayTileTexture() {
+  const [c, x] = canvas(256);
+  x.fillStyle = '#d8d2c4';
+  x.fillRect(0, 0, 256, 256);
+  const th = 256 / 26;
+  const tw = 256 / 13;
+  for (let r = 0; r < 26; r++)
+    for (let u = (r % 2) * -tw / 2; u < 256; u += tw) {
+      x.fillStyle = `hsl(155, 38%, ${17 + ((r * 13 + u) % 5)}%)`;
+      x.fillRect(u + 1, r * th + 1, tw - 2, th - 2);
+    }
+  return tex(c);
+}
+
+/** The back wall: a big painted mural of coffee country, in the café's greens and creams. */
+function muralTexture() {
+  const [c, x] = canvas(1024, 512);
+  x.fillStyle = '#efe6d2';
+  x.fillRect(0, 0, 1024, 512);
+  const hills = ['#a8b88f', '#6f8f63', '#3f6a4c', '#1f4d3b'];
+  hills.forEach((col, i) => {
+    x.fillStyle = col;
+    x.beginPath();
+    x.moveTo(0, 512);
+    for (let u = 0; u <= 1024; u += 16) x.lineTo(u, 180 + i * 70 + Math.sin(u / (90 + i * 30) + i * 2) * (40 - i * 6));
+    x.lineTo(1024, 512);
+    x.fill();
+  });
+  x.fillStyle = '#e8b04a';
+  x.beginPath();
+  x.arc(780, 120, 56, 0, Math.PI * 2);
+  x.fill();
+  // Coffee cherries on branches in the foreground.
+  x.strokeStyle = '#2c3a25';
+  x.lineWidth = 6;
+  for (const [bx, by] of [[120, 470], [880, 480]]) {
+    x.beginPath();
+    x.moveTo(bx, by);
+    x.quadraticCurveTo(bx + 60, by - 160, bx + 170, by - 220);
+    x.stroke();
+    for (let k = 0; k < 7; k++) {
+      x.fillStyle = k % 2 ? '#b2312b' : '#d0453a';
+      x.beginPath();
+      x.arc(bx + 40 + k * 18, by - 80 - k * 20, 11, 0, Math.PI * 2);
+      x.fill();
+    }
+  }
+  return tex(c, false);
+}
+
+/** A chalky menu board: a title and lines of items. */
+function menuTexture(title, items) {
+  const [c, x] = canvas(512, 310);
+  x.fillStyle = '#161816';
+  x.fillRect(0, 0, 512, 310);
+  x.strokeStyle = '#8c7a55';
+  x.lineWidth = 8;
+  x.strokeRect(4, 4, 504, 302);
+  x.fillStyle = '#efe7d4';
+  x.font = 'bold 40px Georgia, serif';
+  x.textAlign = 'center';
+  x.fillText(title, 256, 56);
+  x.font = '26px Georgia, serif';
+  items.forEach((it, i) => {
+    const [name, price] = it.split(/\s{2,}/);
+    x.textAlign = 'left';
+    x.fillText(name, 34, 104 + i * 36);
+    x.textAlign = 'right';
+    x.fillText(price, 478, 104 + i * 36);
+  });
+  return tex(c, false);
+}
+
+/** The round blade sign: a white cup with steam, on the café's green. */
+function cupTexture() {
+  const [c, x] = canvas(256);
+  x.fillStyle = '#1f5a43';
+  x.fillRect(0, 0, 256, 256);
+  x.strokeStyle = '#f6f1e6';
+  x.lineWidth = 10;
+  x.beginPath();
+  x.arc(128, 128, 112, 0, Math.PI * 2);
+  x.stroke();
+  x.fillStyle = '#f6f1e6';
+  x.beginPath();
+  x.moveTo(78, 120);
+  x.lineTo(170, 120);
+  x.lineTo(160, 190);
+  x.lineTo(88, 190);
+  x.closePath();
+  x.fill();
+  x.lineWidth = 9;
+  x.beginPath();
+  x.arc(176, 145, 18, -Math.PI / 2, Math.PI / 2);
+  x.stroke();
+  x.lineWidth = 6;
+  for (const sx of [104, 124, 144]) {
+    x.beginPath();
+    x.moveTo(sx, 108);
+    x.bezierCurveTo(sx - 10, 92, sx + 10, 80, sx, 62);
+    x.stroke();
+  }
+  return tex(c, false);
+}
+
+/** Truncated domes on a yellow tactile pad (one tile = 0.3 m square, 6 × 6 domes). */
+function domesTexture() {
+  const [c, x] = canvas(128);
+  x.fillStyle = '#d9a92a';
+  x.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 6; i++)
+    for (let j = 0; j < 6; j++) {
+      const g = x.createRadialGradient(11 + i * 21 - 2, 11 + j * 21 - 2, 1, 11 + i * 21, 11 + j * 21, 7);
+      g.addColorStop(0, '#f6d264');
+      g.addColorStop(1, '#a87d14');
+      x.fillStyle = g;
+      x.beginPath();
+      x.arc(11 + i * 21, 11 + j * 21, 6.5, 0, Math.PI * 2);
+      x.fill();
+    }
+  return tex(c);
 }
 
 function stripeTexture() {
