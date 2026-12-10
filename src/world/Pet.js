@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 
 /**
- * Glary, the office pet: the duck plush from its table, on two stubby legs. It waddles around
+ * Glary, the office pet: the duck plush from its table, on two stubby legs (the plush is
+ * modelled sitting with its legs out in front; those are cut off and the walking legs come
+ * out where they were). It waddles around
  * the office on its own (wanders, naps, chases its tail, follows people), reacts to players
  * (turns to look, perks up, gets startled if you jog into it) and likes being patted (F).
  *
@@ -11,6 +13,16 @@ import * as THREE from 'three';
 const R = 0.2; // footprint radius
 const SCALE = 0.8; // of the plush as it sits on the table
 const LEG = 0.17; // leg length below the body (before SCALE)
+/**
+ * The plush's own (sitting) legs, in its mesh's units: each grows up and forward out of the
+ * bottom front of the body, |x| 0.17–0.62, below y −0.45 and in front of z ≈ 0.29–0.37.
+ */
+const SIT_LEG = { x0: 0.17, x1: 0.62, top: -0.45 };
+const inSitLeg = (x, y, z) => {
+  const ax = Math.abs(x);
+  const front = 0.37 - 0.08 * THREE.MathUtils.smoothstep(-y, 0.75, 0.95); // lower down, they join further back
+  return ax > SIT_LEG.x0 && ax < SIT_LEG.x1 && y < SIT_LEG.top && z > front;
+};
 const WALK = 0.55;
 const TROT = 1.35;
 const TURN = 5;
@@ -39,7 +51,8 @@ export class Pet {
     prop.rotation.set(0, 0, 0); // the plush faces +Z
     this.plush = prop;
     this.body.add(prop);
-    this._buildLegs();
+    const hips = this._cutSittingLegs(); // where they joined: the walking legs come out there
+    this._buildLegs(hips);
     this.root.scale.setScalar(SCALE);
     game.scene.add(this.root);
 
@@ -68,12 +81,105 @@ export class Pet {
 
   // ---------------------------------------------------------------- model
 
-  _buildLegs() {
+  /**
+   * Cut the plush's sitting legs (pointing forward) out of its mesh and close each opening with
+   * a fan of triangles. Returns where each opening is, in the body's frame ([left, right], or
+   * null if the plush has no such legs).
+   */
+  _cutSittingLegs() {
+    let mesh = null;
+    this.plush.traverse((o) => {
+      if (!mesh && o.isMesh && o.geometry.index) mesh = o;
+    });
+    if (!mesh) return null;
+    const src = mesh.geometry;
+    const pos = src.attributes.position;
+    const old = src.index.array;
+    // Vertices are split along UV seams: weld by position for the topology.
+    const key = new Map();
+    const weld = new Int32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) {
+      const k = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
+      if (!key.has(k)) key.set(k, i);
+      weld[i] = key.get(k);
+    }
+    const keep = [];
+    let cut = 0;
+    for (let t = 0; t < old.length; t += 3) {
+      let cx = 0, cy = 0, cz = 0;
+      for (let k = 0; k < 3; k++) (cx += pos.getX(old[t + k])), (cy += pos.getY(old[t + k])), (cz += pos.getZ(old[t + k]));
+      if (inSitLeg(cx / 3, cy / 3, cz / 3)) cut++;
+      else keep.push(old[t], old[t + 1], old[t + 2]);
+    }
+    if (!cut) return null;
+    // Open edges near the cut: used by one remaining triangle only (welded).
+    const count = new Map();
+    const ek = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
+    for (let t = 0; t < keep.length; t += 3) {
+      for (let k = 0; k < 3; k++) {
+        const e = ek(weld[keep[t + k]], weld[keep[t + (k + 1) % 3]]);
+        count.set(e, (count.get(e) ?? 0) + 1);
+      }
+    }
+    const near = (i) => Math.abs(pos.getX(i)) > SIT_LEG.x0 - 0.06 && Math.abs(pos.getX(i)) < SIT_LEG.x1 + 0.06 && pos.getY(i) < SIT_LEG.top + 0.06;
+    const open = []; // [a, b] in the remaining triangle's winding
+    for (let t = 0; t < keep.length; t += 3) {
+      for (let k = 0; k < 3; k++) {
+        const a = keep[t + k], b = keep[t + (k + 1) % 3];
+        if (count.get(ek(weld[a], weld[b])) === 1 && near(a) && near(b)) open.push([a, b]);
+      }
+    }
+    // One cap per side: a fan from the opening's centre, wound against the edges so it faces out.
+    const n = pos.count;
+    const caps = [-1, 1].map((sx) => open.filter(([a]) => Math.sign(pos.getX(a)) === sx));
+    const centres = caps.map((edges) => {
+      const c = { p: new THREE.Vector3(), nrm: new THREE.Vector3(), uv: new THREE.Vector2(), m: 0 };
+      for (const [a] of edges) {
+        c.p.add(new THREE.Vector3().fromBufferAttribute(pos, a));
+        if (src.attributes.normal) c.nrm.add(new THREE.Vector3().fromBufferAttribute(src.attributes.normal, a));
+        if (src.attributes.uv) c.uv.add(new THREE.Vector2().fromBufferAttribute(src.attributes.uv, a));
+        c.m++;
+      }
+      if (c.m) c.p.divideScalar(c.m), c.uv.divideScalar(c.m), c.nrm.normalize();
+      return c;
+    });
+    const geo = new THREE.BufferGeometry();
+    for (const name of Object.keys(src.attributes)) {
+      const at = src.attributes[name];
+      const arr = new Float32Array((n + 2) * at.itemSize); // getX & co. return de-normalized values
+      const get = ['getX', 'getY', 'getZ', 'getW'];
+      // Copy per component: glTF attributes may be interleaved (at.array is the shared buffer).
+      for (let i = 0; i < n; i++) for (let k = 0; k < at.itemSize; k++) arr[i * at.itemSize + k] = at[get[k]](i);
+      centres.forEach((c, j) => {
+        const o = (n + j) * at.itemSize;
+        if (name === 'position') c.p.toArray(arr, o);
+        else if (name === 'normal') c.nrm.toArray(arr, o);
+        else if (name === 'uv') c.uv.toArray(arr, o);
+        else if (caps[j].length) for (let k = 0; k < at.itemSize; k++) arr[o + k] = at[get[k]](caps[j][0][0]);
+      });
+      geo.setAttribute(name, new THREE.BufferAttribute(arr, at.itemSize));
+    }
+    const tris = keep.slice();
+    caps.forEach((edges, j) => edges.forEach(([a, b]) => tris.push(b, a, n + j)));
+    geo.setIndex(tris);
+    // The caps' UVs would smear the texture across the opening: plain fur instead.
+    geo.addGroup(0, keep.length, 0);
+    geo.addGroup(keep.length, tris.length - keep.length, 1);
+    mesh.geometry = geo; // the original stays with the loader's cache
+    mesh.material = [mesh.material, new THREE.MeshStandardMaterial({ color: FUR, roughness: 0.95 })];
+    // Opening centres → body frame (the plush sits at y = LEG in the body).
+    mesh.updateMatrix();
+    return centres.map((c) => (c.m ? c.p.clone().applyMatrix4(mesh.matrix).add(new THREE.Vector3(0, LEG, 0)) : null));
+  }
+
+  _buildLegs(hips) {
     const fur = new THREE.MeshStandardMaterial({ color: FUR, roughness: 0.95 });
     const feet = new THREE.MeshStandardMaterial({ color: FEET, roughness: 0.6 });
-    this.legs = [-1, 1].map((sx) => {
+    this._hipZ = hips?.[0] && hips?.[1] ? (hips[0].z + hips[1].z) / 2 : 0.02;
+    this.legs = [-1, 1].map((sx, i) => {
       const hip = new THREE.Group();
-      hip.position.set(sx * 0.1, LEG + 0.04, 0.02);
+      // Where the plush's own legs were (a little in from the edge of the opening).
+      hip.position.set(hips?.[i] ? hips[i].x * 0.8 : sx * 0.1, LEG + 0.04, this._hipZ);
       const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, LEG - 0.03, 4, 10), fur);
       leg.position.y = -LEG / 2 - 0.02;
       leg.castShadow = true;
