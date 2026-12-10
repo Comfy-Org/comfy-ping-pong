@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 
 /**
  * The elevator in the game room's east wall. F in front of it calls the car: the doors open, you
@@ -102,7 +103,8 @@ export class Elevator {
     const D = CAR.maxZ - CAR.minZ;
     // The car: floor, ceiling, three walls and the front returns either side of the doors.
     box(W, 0.02, D, floorMat, cx, -0.012, cz); // just proud of the floor outside, so they never fight
-    box(W, 0.04, D, new THREE.MeshStandardMaterial({ color: '#4a4b4e', roughness: 0.7 }), cx, CAR.h, cz);
+    // One flat taupe ceiling panel, no fixture in it: the light is the LED ring round its edge.
+    box(W, 0.04, D, new THREE.MeshStandardMaterial({ color: '#57524c', roughness: 0.85 }), cx, CAR.h, cz);
     box(0.04, CAR.h, D, carWall, CAR.maxX + 0.02, 0, cz);
     box(W, CAR.h, 0.04, carWall, cx, 0, CAR.minZ - 0.02);
     box(W, CAR.h, 0.04, carWall, cx, 0, CAR.maxZ + 0.02);
@@ -137,11 +139,43 @@ export class Elevator {
     tube(W - 0.5, cx + 0.1, CAR.maxZ - 0.075, false);
     // Black grab strips on the returns, either side of the doorway.
     for (const z of [DOOR.z0 - 0.06, DOOR.z1 + 0.06]) box(0.03, 1.1, 0.035, seam, CAR.minX + 0.03, 0.75, z);
-    // LED strips round the ceiling's edge, and a cooler light.
-    const led = new THREE.MeshBasicMaterial({ color: '#f4f7ff' });
-    box(0.035, 0.012, D - 0.1, led, CAR.maxX - 0.06, CAR.h - 0.02, cz);
-    box(0.035, 0.012, D - 0.1, led, CAR.minX + 0.08, CAR.h - 0.02, cz);
-    for (const z of [CAR.minZ + 0.06, CAR.maxZ - 0.06]) box(W - 0.1, 0.012, 0.035, led, cx, CAR.h - 0.02, z);
+    // The light is a ring: one unbroken cool-white LED line in a black reveal where the ceiling
+    // meets the walls, all the way round (over the doors too). It washes the top of the steel walls
+    // in soft fans and leaves the ceiling itself dark, as in the real car.
+    const led = new THREE.MeshBasicMaterial({ color: '#f6f9ff', toneMapped: false });
+    const reveal = new THREE.MeshBasicMaterial({ color: '#0b0b0c' });
+    const inX0 = CAR.minX + 0.024, inX1 = CAR.maxX, inZ0 = CAR.minZ, inZ1 = CAR.maxZ;
+    const ringY = CAR.h - 0.045;
+    const ring = (alongZ, at, len) => {
+      // LED line tight to the wall, then the black reveal inboard of it.
+      const s = alongZ ? -Math.sign(at - cx) : -Math.sign(at - cz); // which way is into the car
+      const strip = (w, h, off, y, mat) =>
+        alongZ ? box(w, h, len, mat, at + s * off, y, cz) : box(len, h, w, mat, cx, y, at + s * off);
+      strip(0.03, 0.028, 0.016, ringY, led);
+      strip(0.05, 0.05, 0.055, CAR.h - 0.05, reveal);
+    };
+    ring(true, inX1, D);
+    ring(true, inX0, D);
+    ring(false, inZ0, W);
+    ring(false, inZ1, W);
+    // The fans of light the ring throws down the walls (additive, so the steel shows through).
+    const washTex = washTexture();
+    const wash = (len, x, z, rotY) => {
+      const t = washTex.clone();
+      t.repeat.set(Math.max(1, Math.round(len / 0.5)), 1);
+      t.needsUpdate = true;
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(len, 0.95),
+        new THREE.MeshBasicMaterial({ map: t, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0.85 }),
+      );
+      m.position.set(x, ringY - 0.475, z);
+      m.rotation.y = rotY;
+      g.add(m);
+    };
+    wash(D, inX1 - 0.003, cz, -Math.PI / 2);
+    wash(W - 0.03, cx + 0.012, inZ0 + 0.003, 0);
+    wash(W - 0.03, cx + 0.012, inZ1 - 0.003, Math.PI);
+    for (const [z0, z1] of [[CAR.minZ, DOOR.z0], [DOOR.z1, CAR.maxZ]]) wash(z1 - z0, inX0 + 0.003, (z0 + z1) / 2, Math.PI / 2);
     // A screen on the front return left of the doors (facing out): the building's news, the weather.
     const tvZ = (DOOR.z1 + 0.06 + CAR.maxZ) / 2;
     const news = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.26), new THREE.MeshBasicMaterial({ map: newsTexture() }));
@@ -149,8 +183,16 @@ export class Elevator {
     news.rotation.y = Math.PI / 2;
     g.add(news);
     box(0.01, 0.3, 0.44, seam, CAR.minX + 0.029, 1.4, tvZ);
-    this.light = new THREE.PointLight('#f2f4ff', 2.4, 4.5, 1.6);
-    this.light.position.set(cx, CAR.h - 0.3, cz);
+    // The ring is a big, soft source round the edges, not a bulb over your head: one area light the
+    // size of the ceiling, facing down, gives that even light with no hotspot and no hard shading
+    // on the rider (and leaves the ceiling dark, as it sits behind it). Still one light; it's
+    // dimmed to nothing while the doors are shut and nobody's riding, so it never lights the
+    // office through the wall.
+    RectAreaLightUniformsLib.init();
+    this.light = new THREE.RectAreaLight('#eef2ff', 0, W - 0.08, D - 0.08);
+    this.light.position.set(cx, CAR.h - 0.06, cz);
+    this.light.rotation.x = -Math.PI / 2;
+    this._lightOn = 2.6;
     g.add(this.light);
 
     // Doors: two leaves in the wall's thickness that slide apart into it.
@@ -396,6 +438,8 @@ export class Elevator {
     const e = this.doorT * this.doorT * (3 - 2 * this.doorT);
     const leafW = (DOOR.z1 - DOOR.z0) / 2;
     for (const l of this.leaves) l.position.z = MID_Z + (l.userData.side * leafW) / 2 + l.userData.side * leafW * 0.98 * e;
+    // The car's light is on whenever you can see in: doors opening, or you're inside.
+    this.light.intensity = this._busy || this.doorT > 0.001 ? this._lightOn : 0;
     if (this._pulse) this._pulse.material.color.setHSL(0.1, 0.9, 0.35 + 0.25 * (0.5 + 0.5 * Math.sin(performance.now() / 160)));
     for (let i = this._tasks.length - 1; i >= 0; i--) if (this._tasks[i](dt)) this._tasks.splice(i, 1);
   }
@@ -550,6 +594,41 @@ function labelTexture(label) {
   x.fillText(label, 32, 34);
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/**
+ * One tile of the LED ring's wash down a wall: a bright line along the top that spreads into a
+ * soft fan and fades out about two-thirds of the way down. Tiled every half metre or so.
+ */
+function washTexture() {
+  const w = 128, h = 256;
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const x = cv.getContext('2d');
+  // The even glow right under the line.
+  const top = x.createLinearGradient(0, 0, 0, h);
+  top.addColorStop(0, 'rgba(235,242,255,0.9)');
+  top.addColorStop(0.08, 'rgba(225,233,255,0.35)');
+  top.addColorStop(0.3, 'rgba(220,228,255,0.06)');
+  top.addColorStop(1, 'rgba(220,228,255,0)');
+  x.fillStyle = top;
+  x.fillRect(0, 0, w, h);
+  // The fan: an ellipse of light, tall and narrow, hung from the line.
+  x.save();
+  x.translate(w / 2, 0);
+  x.scale(1, 2.4);
+  const fan = x.createRadialGradient(0, 0, 0, 0, 0, w * 0.62);
+  fan.addColorStop(0, 'rgba(240,245,255,0.8)');
+  fan.addColorStop(0.45, 'rgba(230,238,255,0.3)');
+  fan.addColorStop(1, 'rgba(230,238,255,0)');
+  x.fillStyle = fan;
+  x.fillRect(-w / 2, 0, w, h);
+  x.restore();
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
   return t;
 }
 
