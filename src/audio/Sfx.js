@@ -452,6 +452,56 @@ export class Sfx {
     };
   }
 
+  /**
+   * The street: a low traffic rumble with a little hiss on top. Returns { set(k), stop() }, where
+   * k (0–1) is how much of it you hear (all of it outside, some through the lobby glass).
+   */
+  city() {
+    if (!this._on) return { set() {}, stop() {} };
+    const ctx = this.ctx;
+    const n = ctx.sampleRate * 5;
+    const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let b = 0;
+    for (let i = 0; i < n; i++) {
+      b = 0.97 * b + 0.03 * (Math.random() * 2 - 1);
+      d[i] = b * 4 + (Math.random() * 2 - 1) * 0.02;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 700;
+    const g = ctx.createGain();
+    g.gain.value = 0.0001;
+    src.connect(lp).connect(g).connect(this.master);
+    src.start();
+    return {
+      set(k) {
+        const t = ctx.currentTime;
+        g.gain.setTargetAtTime(0.0001 + 0.13 * k, t, 0.25);
+        lp.frequency.setTargetAtTime(300 + 600 * k, t, 0.25);
+      },
+      stop() {
+        const t = ctx.currentTime;
+        g.gain.cancelScheduledValues(t);
+        g.gain.setTargetAtTime(0.0001, t, 0.3);
+        src.stop(t + 1.5);
+      },
+    };
+  }
+
+  /** A car horn: two short beeps on a reedy chord. */
+  honk() {
+    for (const t of [0, 0.22]) {
+      setTimeout(() => {
+        this._blip(392, 0.16, { type: 'sawtooth', gain: 0.035, slide: 1 });
+        this._blip(494, 0.16, { type: 'sawtooth', gain: 0.03, slide: 1 });
+      }, t * 1000);
+    }
+  }
+
   /** A gull's cry (`gain` 0–1 by distance). */
   gull(gain = 1) {
     if (!this._on || gain < 0.02) return;

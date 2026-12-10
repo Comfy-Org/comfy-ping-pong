@@ -2,10 +2,11 @@ import * as THREE from 'three';
 
 /**
  * The elevator in the game room's east wall. F in front of it calls the car: the doors open, you
- * walk in and turn round, press the button, the doors close and the music plays while it rides
- * up; then the doors open on another world (see Rooftop.js) and you walk out. The same car (and
- * its doors, frame and panels) serves both worlds: they share the game's coordinates and only
- * one of them is shown at a time, so the ride needs no teleport.
+ * walk in and turn round, pick a floor (W/S) and press its button, the doors close and the music
+ * plays while it rides; then the doors open on another world (the roof, Rooftop.js, or the lobby
+ * and the street, Lobby.js) and you walk out. The same car (and its doors, frame and panels)
+ * serves every world: they share the game's coordinates and only one of them is shown at a time,
+ * so the ride needs no teleport.
  *
  *            x 7.5 7.7                9.9
  *   game room  │ ▒ │  car (2.2 × 2.2)  │   doors at z 0 … 1.1, in the wall's thickness
@@ -23,13 +24,19 @@ export const ELEVATOR_CAM_RECTS = [
   { minX: CAR.minX, maxX: CAR.maxX - 0.08, minZ: CAR.minZ + 0.08, maxZ: CAR.maxZ - 0.08, top: CAR.h - 0.1 },
 ];
 
-const FLOORS = { office: '17', roof: 'R' };
+/** The panel's label for each world, its floor number, its name, and the panel from the top. */
+const FLOORS = { roof: 'R', office: '17', lobby: '1' };
+const LEVEL = { roof: 19, office: 17, lobby: 1 };
+const NAMES = { roof: 'Roof', office: 'Office', lobby: 'Lobby' };
+const ORDER = ['roof', 'office', 'lobby'];
+/** Which button is lit when you step in, by where you are. */
+const DEFAULT_TO = { office: 'roof', roof: 'office', lobby: 'office' };
 
 export class Elevator {
   constructor(game, explore, worlds) {
     this.game = game;
     this.explore = explore;
-    /** { office: {enter, leave}, roof: {ready(), enter, leave} } */
+    /** { office: {enter, leave}, roof: {ready(), enter, leave}, lobby: {ready(), enter, leave} } */
     this.worlds = worlds;
     this.world = 'office';
     this.group = new THREE.Group();
@@ -41,6 +48,29 @@ export class Elevator {
     this._build();
     this._cutGameRoomWall();
     game.scene.add(this.group);
+    // Choosing a floor in the car: W/S (or the arrows) move the lit button up and down the panel.
+    window.addEventListener('keydown', (e) => {
+      if (!this._onF || !this._choices) return;
+      const d = ['KeyW', 'ArrowUp'].includes(e.code) ? -1 : ['KeyS', 'ArrowDown'].includes(e.code) ? 1 : 0;
+      if (!d) return;
+      const i = THREE.MathUtils.clamp(this._choice + d, 0, this._choices.length - 1);
+      if (i === this._choice) return;
+      this._buttonFor(this._choices[this._choice]).material.color.set('#4a4136');
+      this._choice = i;
+      this._pulse = this._buttonFor(this._choices[i]);
+      this._prompt = this._choosePrompt();
+      game.sfx._blip(900, 0.03, { type: 'square', gain: 0.02 });
+    });
+  }
+
+  _buttonFor(world) {
+    return this.buttons[FLOORS[world]];
+  }
+
+  _choosePrompt() {
+    const to = this._choices[this._choice];
+    const pick = this._choices.length > 1 ? '<kbd>W</kbd><kbd>S</kbd> Choose floor · ' : '';
+    return `${pick}<kbd>F</kbd> Press ${FLOORS[to]} — ${NAMES[to]}`;
   }
 
   spot() {
@@ -191,13 +221,13 @@ export class Elevator {
     ex.cinematic = this;
     g.hud.setPrompt('');
     this._cam = { pos: g.camera.position.clone(), look: ex._camLook.clone(), fov: g.camera.fov };
-    const up = this.world === 'office';
-    const to = up ? 'roof' : 'office';
-    // Start building the other world now, while the doors open and you walk in.
-    const ready = this.worlds[to].ready?.();
+    const from = this.world;
+    // Start building the other worlds now, while the doors open and you walk in.
+    const ready = {};
+    for (const k of ORDER) if (k !== from && this.worlds[k]) ready[k] = this.worlds[k].ready?.();
 
     this._glow(this.callButton, true);
-    g.sfx.ding(up);
+    g.sfx.ding(true);
     this._camGoal(new THREE.Vector3(WALL_X - 2.6, 1.75, MID_Z - 1.1), new THREE.Vector3(WALL_X + 1, 1.15, MID_Z), 1.6);
     await this._wait(0.35);
     g.sfx.doorSlide();
@@ -213,12 +243,18 @@ export class Elevator {
     this._camCut(new THREE.Vector3(CAR.maxX - 0.18, 2.25, CAR.minZ + 0.2), new THREE.Vector3(WALL_X, 1.05, MID_Z + 0.25));
     await this._turnTo(w, -Math.PI / 2);
 
-    // Your move: press the button.
-    const target = up ? 'R' : '17';
-    this._pulse = this.buttons[target];
-    g.hud.setPrompt('<kbd>F</kbd> Press the button');
+    // Your move: pick a floor and press its button.
+    this._choices = ORDER.filter((k) => k !== from && this.worlds[k]);
+    this._choice = Math.max(0, this._choices.indexOf(DEFAULT_TO[from]));
+    this._pulse = this._buttonFor(this._choices[this._choice]);
+    this._prompt = this._choosePrompt();
+    g.hud.setPrompt(this._prompt);
     await new Promise((res) => (this._onF = res));
     this._onF = null;
+    const to = this._choices[this._choice];
+    this._choices = null;
+    const up = LEVEL[to] > LEVEL[from];
+    const target = FLOORS[to];
     g.hud.setPrompt('');
     this._pulse = null;
     this._glow(this.buttons[target], true);
@@ -232,22 +268,23 @@ export class Elevator {
     const stopMusic = g.sfx.elevatorMusic();
     g.sfx._blip(48, 1.4, { type: 'sine', gain: 0.12, slide: 1.3 }); // the motor taking the weight
     this._shake = 1;
-    this.indicator.set(FLOORS[this.world], up ? 1 : -1);
+    const dir = up ? 1 : -1;
+    this.indicator.set(FLOORS[from], dir);
     await this._wait(0.6);
     // Swap the worlds behind the closed doors.
-    this.worlds[this.world].leave();
-    await ready;
+    this.worlds[from].leave();
+    await ready[to];
     this.worlds[to].enter();
     this.world = to;
-    if (up) {
-      await this._wait(1.4);
-      this.indicator.set('18', 1);
-      await this._wait(1.6);
-    } else {
-      await this._wait(1.4);
-      this.indicator.set('18', -1);
-      await this._wait(1.6);
+    // Count the floors going by: a short hop takes ~3 s, the whole building ~4.5 s.
+    const passing = [];
+    for (let f = LEVEL[from] + dir; f !== LEVEL[to]; f += dir) passing.push(f === 19 ? 'R' : String(f));
+    const step = (3 + 0.08 * passing.length) / (passing.length + 1);
+    for (const label of passing) {
+      await this._wait(step);
+      this.indicator.set(label, dir);
     }
+    await this._wait(step);
     this.indicator.set(FLOORS[to], 0);
     this._shake = 0;
     this._glow(this.buttons[target], false);
@@ -315,7 +352,7 @@ export class Elevator {
       cam.position.y += Math.sin(t * 23) * 0.006;
     }
     cam.lookAt(this._look);
-    this.game.hud.setPrompt(this._onF ? '<kbd>F</kbd> Press the button' : '');
+    this.game.hud.setPrompt(this._onF ? this._prompt : '');
   }
 
   _camGoal(pos, look, dur) {
@@ -381,6 +418,13 @@ export class Elevator {
         return false;
       });
     });
+  }
+
+  /** Called back to the match from another floor: home to the office, doors shut. */
+  goHome() {
+    if (this.world !== 'office') this.worlds[this.world]?.leave();
+    this.world = 'office';
+    this.indicator.set(FLOORS.office, 0);
   }
 
   _glow(button, on) {
