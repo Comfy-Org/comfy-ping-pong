@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 
 /**
  * The elevator in the game room's east wall. F in front of it calls the car: the doors open, you
@@ -182,10 +183,16 @@ export class Elevator {
     news.rotation.y = Math.PI / 2;
     g.add(news);
     box(0.01, 0.3, 0.44, seam, CAR.minX + 0.029, 1.4, tvZ);
-    // A single soft fill stands in for the ring's bounce: low in the car, so there's no hotspot
-    // on the ceiling and the walls light evenly (one light, as four would cost every material).
-    this.light = new THREE.PointLight('#eef2ff', 1.9, 4.2, 1.2);
-    this.light.position.set(cx, 1.25, cz);
+    // The ring is a big, soft source round the edges, not a bulb over your head: one area light the
+    // size of the ceiling, facing down, gives that even light with no hotspot and no hard shading
+    // on the rider (and leaves the ceiling dark, as it sits behind it). Still one light; it's
+    // dimmed to nothing while the doors are shut and nobody's riding, so it never lights the
+    // office through the wall.
+    RectAreaLightUniformsLib.init();
+    this.light = new THREE.RectAreaLight('#eef2ff', 0, W - 0.08, D - 0.08);
+    this.light.position.set(cx, CAR.h - 0.06, cz);
+    this.light.rotation.x = -Math.PI / 2;
+    this._lightOn = 2.6;
     g.add(this.light);
 
     // Doors: two leaves in the wall's thickness that slide apart into it.
@@ -431,6 +438,8 @@ export class Elevator {
     const e = this.doorT * this.doorT * (3 - 2 * this.doorT);
     const leafW = (DOOR.z1 - DOOR.z0) / 2;
     for (const l of this.leaves) l.position.z = MID_Z + (l.userData.side * leafW) / 2 + l.userData.side * leafW * 0.98 * e;
+    // The car's light is on whenever you can see in: doors opening, or you're inside.
+    this.light.intensity = this._busy || this.doorT > 0.001 ? this._lightOn : 0;
     if (this._pulse) this._pulse.material.color.setHSL(0.1, 0.9, 0.35 + 0.25 * (0.5 + 0.5 * Math.sin(performance.now() / 160)));
     for (let i = this._tasks.length - 1; i >= 0; i--) if (this._tasks[i](dt)) this._tasks.splice(i, 1);
   }
