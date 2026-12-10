@@ -156,6 +156,8 @@ export class Explore {
       if (e.target instanceof HTMLInputElement) return;
       this.keys.add(e.code);
       if (e.code === 'KeyF') this._onF();
+      // A spot's second action (e.g. the fire pit: F warms your hands, T touches the fire).
+      else if (this.active && !this.cinematic && e.code === this._nearSpot?.alt?.code) this._nearSpot.alt.act();
       if (this.active && e.code.startsWith('Arrow')) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -542,7 +544,8 @@ export class Explore {
       }
     }
     this._nearSpot = best;
-    g.hud.setPrompt(best ? `<kbd>F</kbd> ${best.label}${best.soon ? ' <em>soon</em>' : ''}` : '');
+    const alt = best?.alt ? ` · <kbd>${best.alt.code.replace('Key', '')}</kbd> ${best.alt.label}` : '';
+    g.hud.setPrompt(best ? `<kbd>F</kbd> ${best.label}${best.soon ? ' <em>soon</em>' : ''}${alt}` : '');
   }
 
   _updateCamera(dt, pos, lookY = 1.45) {

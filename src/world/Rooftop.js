@@ -5,6 +5,7 @@ import { Robot } from './Robot.js';
 import { Gulls } from './Gulls.js';
 import { Fireworks } from './Fireworks.js';
 import { Seats } from './Seats.js';
+import { BURN } from '../characters/Character.js';
 
 /**
  * The roof of 201 Spear, at sunset. It shares the game's coordinates with the office (the
@@ -375,7 +376,10 @@ export class Rooftop {
     this._fireLight.position.set(x, 1.1, z);
     g.add(this._fireLight);
     this.colliders.push({ minX: x - 1.05, maxX: x + 1.05, minZ: z - 1.05, maxZ: z + 1.05, name: 'firepit' });
-    this.spots.push({ id: 'fire', label: 'Warm your hands', x, z: z + 1.6, r: 1.0, act: () => this._warm() });
+    this.spots.push({
+      id: 'fire', label: 'Warm your hands', x, z: z + 1.6, r: 1.0, act: () => this._warm(),
+      alt: { code: 'KeyT', label: 'Touch the fire', act: () => this._touchFire() },
+    });
   }
 
   _warm() {
@@ -383,6 +387,79 @@ export class Rooftop {
     this.game.hud.message('Fire pit', lines[(this._warmN = (this._warmN ?? -1) + 1) % lines.length], 2.2);
     this.game.sfx._noise(0.6, { gain: 0.08, freq: 1800, q: 0.6 });
     this._fireBoost = 1;
+  }
+
+  /**
+   * Touch the fire. Why would you. Step up to the pit, reach in, scream, then the burnt-hand
+   * routine (Character.touchFire): yank it back with a hop away, shake it out, blow on it.
+   * Movement is held for the few seconds it takes; the camera keeps following.
+   */
+  _touchFire() {
+    const g = this.game;
+    const ex = g.explore;
+    const me = g.players[g.localSide];
+    const w = me.walk;
+    if (!w || ex.cinematic || me.burning) return;
+    const out = new THREE.Vector3(w.pos.x - FIRE.x, 0, w.pos.z - FIRE.z);
+    if (out.lengthSq() < 1e-4) out.set(0, 0, 1);
+    out.normalize();
+    const at = (d) => ({ x: FIRE.x + out.x * d, z: FIRE.z + out.z * d });
+    const stand = at(1.22);
+    const recoil = at(1.65);
+    const face = Math.atan2(-out.x, -out.z);
+    const flame = new THREE.Vector3(FIRE.x + out.x * 0.5, 0.85, FIRE.z + out.z * 0.5);
+    ex._vel?.set(0, 0, 0);
+    g.hud.setPrompt('');
+    let phase = 'approach';
+    let t = 0;
+    const lines = ['Ow. OW. Yes, it was hot.', 'Fire: still hot. Science confirmed.', 'You touched the fire. The fire won.', 'Who could have seen that coming.'];
+    const moveToward = (dt, p, maxSpeed) => {
+      const dx = p.x - w.pos.x;
+      const dz = p.z - w.pos.z;
+      const d = Math.hypot(dx, dz);
+      const step = Math.min(d, maxSpeed * dt);
+      if (d > 1e-4) {
+        w.pos.x += (dx / d) * step;
+        w.pos.z += (dz / d) * step;
+      }
+      w.speed += (step / Math.max(dt, 1e-3) - w.speed) * Math.min(1, dt * 12);
+      return d - step;
+    };
+    ex.cinematic = {
+      update: (dt) => {
+        t += dt;
+        w.yaw = face;
+        if (phase === 'approach') {
+          const left = moveToward(dt, stand, 1.1);
+          const turned = Math.abs(Math.atan2(Math.sin(face - (w._body ?? face)), Math.cos(face - (w._body ?? face)))) < 0.12;
+          if ((left < 0.02 && turned && w.speed < 0.2) || t > 3) {
+            phase = 'burn';
+            t = 0;
+            me.touchFire(flame);
+          }
+        } else {
+          // The scream on contact, a flare and a hiss from the pit, a hop back off the heat.
+          if (t >= BURN.touch && !this._screamed) {
+            this._screamed = true;
+            g.sfx.scream(flame);
+            g.sfx._noise(0.5, { gain: 0.07, freq: 4500, q: 0.7 });
+            this._fireBoost = 1.4;
+          }
+          if (t >= BURN.yank - 0.04 && t < BURN.yank + 0.45) moveToward(dt, recoil, 2.4);
+          else moveToward(dt, w.pos, 0);
+          if (t >= BURN.blow && !this._burnLine) {
+            this._burnLine = true;
+            g.hud.message('Fire pit', lines[(this._burnN = (this._burnN ?? -1) + 1) % lines.length], 2.4);
+          }
+          if (!me.burning) {
+            this._screamed = this._burnLine = false;
+            ex.cinematic = null;
+            g.emit('touchFire');
+          }
+        }
+        ex._updateCamera(dt, w.pos);
+      },
+    };
   }
 
   _hotTub() {

@@ -573,6 +573,33 @@ export class Sfx {
   }
 
   /** A big rubber ball: boing. */
+  /**
+   * A Wilhelm-style scream, synthesized (the famous film recording is a studio's sample, so it
+   * isn't shipped): a sawtooth voice through "ah" vowel formants that shoots up, holds, then
+   * a second shorter yelp that falls away to "uh". `pos` places it in the world.
+   */
+  scream(pos = null) {
+    if (!this._on) return;
+    scream(this.ctx, this._at(pos, 0.7), this.ctx.currentTime + 0.02, this.reverb);
+  }
+
+  /** A gain node to play into: panned to `pos` in 3D (with the room's falloff) or straight out. */
+  _at(pos, gain) {
+    const g = this.ctx.createGain();
+    g.gain.value = gain;
+    if (!pos) {
+      g.connect(this.master);
+      return g;
+    }
+    const p = this.ctx.createPanner();
+    Object.assign(p, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 2.5, rolloffFactor: 0.8 });
+    p.positionX.value = pos.x;
+    p.positionY.value = pos.y;
+    p.positionZ.value = pos.z;
+    g.connect(p).connect(this.master);
+    return g;
+  }
+
   boing(speed = 2) {
     const k = Math.min(1, speed / 5);
     this._blip(170, 0.22, { type: 'sine', gain: 0.06 + 0.16 * k, slide: 1.6 });
@@ -656,4 +683,84 @@ function roomImpulse(ctx, seconds) {
     }
   }
   return ir;
+}
+
+/**
+ * The scream's voice, into `dest` from time `t0` (also used offline to check its level). A
+ * sawtooth with vibrato and a little pitch jitter, through four parallel formant band-passes,
+ * plus breath noise; `wet` gets a share for the room. About 1.1 s long.
+ */
+export function scream(ctx, dest, t0, wet = null) {
+  const end = t0 + 1.15;
+  const out = ctx.createGain();
+  out.gain.setValueAtTime(0.0001, t0);
+  // "AAAAH" ... "uhhh": a hard onset, a held cry, a quick dip, a shorter falling yelp.
+  out.gain.exponentialRampToValueAtTime(1, t0 + 0.05);
+  out.gain.exponentialRampToValueAtTime(0.85, t0 + 0.46);
+  out.gain.exponentialRampToValueAtTime(0.06, t0 + 0.58);
+  out.gain.exponentialRampToValueAtTime(0.8, t0 + 0.64);
+  out.gain.exponentialRampToValueAtTime(0.0001, end);
+  out.connect(dest);
+  if (wet) {
+    const send = ctx.createGain();
+    send.gain.value = 0.35;
+    out.connect(send).connect(wet);
+  }
+  const voice = ctx.createOscillator();
+  voice.type = 'sawtooth';
+  const f = voice.frequency;
+  f.setValueAtTime(330, t0);
+  f.exponentialRampToValueAtTime(780, t0 + 0.08);
+  f.exponentialRampToValueAtTime(700, t0 + 0.42);
+  f.exponentialRampToValueAtTime(540, t0 + 0.56);
+  f.setValueAtTime(620, t0 + 0.6);
+  f.exponentialRampToValueAtTime(710, t0 + 0.67);
+  f.exponentialRampToValueAtTime(300, end);
+  const vib = ctx.createOscillator();
+  vib.frequency.value = 6.8;
+  const vibAmt = ctx.createGain();
+  vibAmt.gain.value = 16;
+  vib.connect(vibAmt).connect(f);
+  const jit = ctx.createOscillator();
+  jit.type = 'square';
+  jit.frequency.value = 23;
+  const jitAmt = ctx.createGain();
+  jitAmt.gain.value = 5;
+  jit.connect(jitAmt).connect(f);
+  // Formants: "ah" for the cry, sliding toward "uh" for the yelp.
+  const formants = [
+    [850, 650, 90, 3.2],
+    [1250, 1100, 110, 2.0],
+    [2800, 2600, 170, 1.2],
+    [3600, 3400, 250, 0.6],
+  ];
+  for (const [ah, uh, bw, gain] of formants) {
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = ah / bw;
+    bp.frequency.setValueAtTime(ah, t0);
+    bp.frequency.setValueAtTime(ah, t0 + 0.6);
+    bp.frequency.exponentialRampToValueAtTime(uh, end);
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    voice.connect(bp).connect(g).connect(out);
+  }
+  // Breath: high noise riding along under the voice.
+  const n = Math.floor(ctx.sampleRate * (end - t0));
+  const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  const breath = ctx.createBufferSource();
+  breath.buffer = buf;
+  const hp = ctx.createBiquadFilter();
+  hp.type = 'bandpass';
+  hp.frequency.value = 3000;
+  hp.Q.value = 0.6;
+  const bg = ctx.createGain();
+  bg.gain.value = 0.06;
+  breath.connect(hp).connect(bg).connect(out);
+  for (const o of [voice, vib, jit, breath]) {
+    o.start(t0);
+    o.stop(end + 0.05);
+  }
 }

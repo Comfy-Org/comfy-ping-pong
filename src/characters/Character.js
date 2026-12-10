@@ -179,6 +179,16 @@ const _fp = new THREE.Vector3();
 const _fUp = new THREE.Vector3();
 const _fAx = new THREE.Vector3();
 const _lookP = new THREE.Vector3();
+const _burnF = new THREE.Vector3();
+const _burnR = new THREE.Vector3();
+const _burnL = new THREE.Vector3();
+const _burnW = new THREE.Vector3();
+
+/**
+ * Touching the fire, in seconds: a careful reach, the touch, the yank back, shaking the hand
+ * out (the other hand holding the wrist), blowing on the fingers, then back to normal.
+ */
+export const BURN = { touch: 0.72, yank: 0.84, shake: [0.95, 2.45], blow: 2.75, end: 4.1 };
 
 /** Rotate a bone by `angle` about a WORLD-space axis (works whatever the bone's local frame is). */
 function rotateBoneWorld(bone, axis, angle) {
@@ -990,6 +1000,16 @@ export class Character {
       // Two-bone IK with the elbow aimed back and a little out, so it bends like an elbow
       // whatever the swing (a free CCD solve lets it flare sideways).
       _fwd.set(Math.sin(yaw), 0, Math.cos(yaw));
+      const burn = this._burn ? this._burnPose(dt, s) : null;
+      if (burn) {
+        // Elbows point down and out while the hands are up by the chest and face.
+        this._ikTarget.copy(_burnL).multiplyScalar(s).applyMatrix4(this.root.matrixWorld);
+        solveLeg(b.leftArm, b.leftForeArm, b.leftHand, this._ikTarget, _a.set(0, -1, 0).addScaledVector(_fwd, -0.4).addScaledVector(_axis, 0.5));
+        this._ikTarget.copy(_burnR).multiplyScalar(s).applyMatrix4(this.root.matrixWorld);
+        solveLeg(b.rightArm, b.rightForeArm, b.rightHand, this._ikTarget, _a.set(0, -1, 0).addScaledVector(_fwd, -0.4).addScaledVector(_axis, -0.5));
+        rotateBoneWorld(b.rightHand, _axis, burn.flap);
+        return;
+      }
       hand(0.21, -1); // left hand forward with the right leg (sin < 0)
       solveLeg(b.leftArm, b.leftForeArm, b.leftHand, this._ikTarget, _a.copy(_fwd).negate().addScaledVector(_axis, 0.35));
       hand(-0.21, 1);
@@ -999,6 +1019,84 @@ export class Character {
       rotateBoneWorld(b.leftHand, _axis, -trail);
       rotateBoneWorld(b.rightHand, _axis, trail);
     }
+  }
+
+  /**
+   * Touch the fire at world point `at` (the flame's edge): reach, burn, yank, shake it out,
+   * blow on it. Walking only; the caller holds the body still meanwhile. Returns its length (s).
+   */
+  touchFire(at) {
+    if (!this.walk) return 0;
+    this._burn = { t: 0, at: at.clone(), screamed: false };
+    this.lookAt(at, BURN.touch + 0.1);
+    return BURN.end;
+  }
+
+  get burning() {
+    return !!this._burn;
+  }
+
+  /**
+   * One frame of the burn: leans the spine and leaves the hand targets (body space, unscaled:
+   * +x the character's left, +z forward) in _burnL / _burnR. Returns { flap }, or null when done.
+   */
+  _burnPose(dt, s) {
+    const B = this._burn;
+    const t = (B.t += dt);
+    if (t >= BURN.end) {
+      this._burn = null;
+      return null;
+    }
+    // The flame in body space, and how far the right hand can get toward it from the shoulder.
+    const flame = this.root.worldToLocal(_burnF.copy(B.at)).divideScalar(s);
+    const shoulder = _burnW.set(-0.18, 1.4, 0.02);
+    const toward = flame.sub(shoulder);
+    toward.setLength(Math.min(toward.length(), 0.72));
+    const touch = toward.clone().add(shoulder);
+    const near = toward.clone().multiplyScalar(0.72).add(shoulder);
+    const rest = { r: [-0.21, 0.86, 0.03], l: [0.21, 0.86, 0.03] };
+    const shakeAt = [-0.1, 1.14, 0.3];
+    const mouth = [-0.03, 1.47, 0.2];
+    // Keys: time, right hand, left hand (null: holds the right wrist), spine lean (+ = back).
+    const keys = [
+      [0, rest.r, rest.l, 0],
+      [BURN.touch - 0.2, near.toArray(), rest.l, -0.42],
+      [BURN.touch, touch.toArray(), [0.24, 0.9, 0.05], -0.5],
+      [BURN.yank, [-0.15, 1.3, 0.1], [0.26, 1.0, 0.02], 0.2],
+      [BURN.shake[0], shakeAt, null, 0.08],
+      [BURN.shake[1], shakeAt, null, 0.04],
+      [BURN.blow, mouth, null, -0.04],
+      [BURN.end - 0.65, mouth, null, -0.04],
+      [BURN.end, rest.r, rest.l, 0],
+    ];
+    let i = 0;
+    while (i < keys.length - 2 && t >= keys[i + 1][0]) i++;
+    const [t0, r0, l0, lean0] = keys[i];
+    const [t1, r1, l1, lean1] = keys[i + 1];
+    const k = THREE.MathUtils.smoothstep(t, t0, t1);
+    _burnR.fromArray(r0).lerp(_burnW.fromArray(r1), k);
+    // Shaking it out: fast up-down flicks with a floppy wrist, fading in and out.
+    const [s0, s1] = BURN.shake;
+    const e = t > s0 && t < s1 ? Math.sqrt(Math.sin((Math.PI * (t - s0)) / (s1 - s0))) : 0;
+    _burnR.y += Math.sin(t * 40) * 0.06 * e;
+    _burnR.x += Math.sin(t * 20 + 0.7) * 0.025 * e;
+    // The left hand goes to the right wrist when its key says null.
+    const grab = (l) => (l ? _burnW.fromArray(l) : _burnW.copy(_burnR).add(_burnF.set(0.08, -0.06, -0.01)));
+    _burnL.copy(grab(l0));
+    _burnL.lerp(grab(l1), k);
+    const lean = THREE.MathUtils.lerp(lean0, lean1, k);
+    if (this.bones) {
+      _axis.set(1, 0, 0).transformDirection(this.model.matrixWorld);
+      rotateBoneWorld(this.bones.spine, _axis, lean);
+    }
+    // Eyes on the hand once it's hurt; the mouth opens for the scream.
+    if (t > BURN.touch && !B.screamed) {
+      B.screamed = true;
+      this.openJaw(1, 1.0);
+    }
+    if (t > BURN.yank && t < BURN.end - 0.5) this.lookAt(_burnW.copy(_burnR).multiplyScalar(s).applyMatrix4(this.root.matrixWorld), 0.3);
+    if (t > BURN.blow && t < BURN.end - 0.6) this.openJaw(0.35, 0.15);
+    return { flap: Math.sin(t * 40 + 1.2) * 0.7 * e };
   }
 
   /**
