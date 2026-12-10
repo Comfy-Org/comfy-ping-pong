@@ -142,12 +142,13 @@ export class Elevator {
     box(0.035, 0.012, D - 0.1, led, CAR.maxX - 0.06, CAR.h - 0.02, cz);
     box(0.035, 0.012, D - 0.1, led, CAR.minX + 0.08, CAR.h - 0.02, cz);
     for (const z of [CAR.minZ + 0.06, CAR.maxZ - 0.06]) box(W - 0.1, 0.012, 0.035, led, cx, CAR.h - 0.02, z);
-    // A screen on the side wall: the building's news and the weather.
-    const news = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.32), new THREE.MeshBasicMaterial({ map: newsTexture() }));
-    news.position.set(CAR.minX + 0.55, 1.62, CAR.maxZ - 0.012);
-    news.rotation.y = Math.PI;
+    // A screen on the front return left of the doors (facing out): the building's news, the weather.
+    const tvZ = (DOOR.z1 + 0.06 + CAR.maxZ) / 2;
+    const news = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.26), new THREE.MeshBasicMaterial({ map: newsTexture() }));
+    news.position.set(CAR.minX + 0.036, 1.55, tvZ);
+    news.rotation.y = Math.PI / 2;
     g.add(news);
-    box(0.54, 0.36, 0.01, seam, CAR.minX + 0.55, 1.44, CAR.maxZ - 0.002);
+    box(0.01, 0.3, 0.44, seam, CAR.minX + 0.029, 1.4, tvZ);
     this.light = new THREE.PointLight('#f2f4ff', 2.4, 4.5, 1.6);
     this.light.position.set(cx, CAR.h - 0.3, cz);
     g.add(this.light);
@@ -168,12 +169,16 @@ export class Elevator {
 
     // Floor indicators, outside above the doors and inside over them.
     this.indicator = makeIndicator();
-    for (const [x, ry] of [[WALL_X - 0.02, -Math.PI / 2], [CAR.minX + 0.026, Math.PI / 2]]) {
-      const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.2), this.indicator.material);
-      plate.position.set(x, DOOR.h + 0.28, MID_Z);
-      plate.rotation.y = ry;
-      g.add(plate);
-    }
+    const outside = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.2), this.indicator.material);
+    outside.position.set(WALL_X - 0.02, DOOR.h + 0.28, MID_Z);
+    outside.rotation.y = -Math.PI / 2;
+    g.add(outside);
+    // Inside, the display sits at the top of the button column, right of the doors facing out.
+    const PANEL_Z = DOOR.z0 - 0.3;
+    const inside = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.075), this.indicator.material);
+    inside.position.set(CAR.minX + 0.043, 1.86, PANEL_Z);
+    inside.rotation.y = Math.PI / 2;
+    g.add(inside);
     // Call button outside, to the left of the doors.
     const plateMat = new THREE.MeshStandardMaterial({ color: '#9aa0a6', metalness: 0.8, roughness: 0.3 });
     box(0.015, 0.26, 0.12, plateMat, WALL_X - 0.01, 0.97, DOOR.z0 - 0.3);
@@ -181,18 +186,19 @@ export class Elevator {
     this.callButton.rotation.z = Math.PI / 2;
     this.callButton.position.set(WALL_X - 0.025, 1.1, DOOR.z0 - 0.3);
     g.add(this.callButton);
-    // The panel inside: a tall stainless column on the front return, a black screen at the top.
-    box(0.02, 1.75, 0.22, plateMat, CAR.minX + 0.03, 0.4, DOOR.z1 + 0.3);
-    box(0.004, 0.16, 0.14, seam, CAR.minX + 0.041, 1.85, DOOR.z1 + 0.3);
+    // The panel inside: a tall stainless column on the front return right of the doors (facing
+    // out), the floor display at its top.
+    box(0.02, 1.75, 0.22, plateMat, CAR.minX + 0.03, 0.4, PANEL_Z);
+    box(0.004, 0.1, 0.2, seam, CAR.minX + 0.041, 1.81, PANEL_Z);
     this.buttons = {};
     const labels = [['R', 1.32], ['18', 1.22], ['17', 1.12], ['1', 1.0]];
     for (const [label, y] of labels) {
       const b = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 20), new THREE.MeshBasicMaterial({ color: '#4a4136' }));
       b.rotation.z = Math.PI / 2;
-      b.position.set(CAR.minX + 0.045, y, DOOR.z1 + 0.33);
+      b.position.set(CAR.minX + 0.045, y, PANEL_Z + 0.03);
       g.add(b);
       const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.05), new THREE.MeshBasicMaterial({ map: labelTexture(label), transparent: true }));
-      tag.position.set(CAR.minX + 0.042, y, DOOR.z1 + 0.25);
+      tag.position.set(CAR.minX + 0.042, y, PANEL_Z - 0.05);
       tag.rotation.y = Math.PI / 2;
       g.add(tag);
       this.buttons[label] = b;
