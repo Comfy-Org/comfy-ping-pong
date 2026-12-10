@@ -2,8 +2,8 @@ import * as THREE from 'three';
 
 /**
  * Glary, the office pet: the duck plush from its table, on two stubby legs (the plush is
- * modelled sitting with its legs out in front; those are cut off and the walking legs come
- * out where they were). It waddles around
+ * modelled sitting with its legs out in front; those are cut off and it stands on walking
+ * legs under its middle). It waddles around
  * the office on its own (wanders, naps, chases its tail, follows people), reacts to players
  * (turns to look, perks up, gets startled if you jog into it) and likes being patted (F).
  *
@@ -51,8 +51,8 @@ export class Pet {
     prop.rotation.set(0, 0, 0); // the plush faces +Z
     this.plush = prop;
     this.body.add(prop);
-    const hips = this._cutSittingLegs(); // where they joined: the walking legs come out there
-    this._buildLegs(hips);
+    this._cutSittingLegs();
+    this._buildLegs();
     this.root.scale.setScalar(SCALE);
     game.scene.add(this.root);
 
@@ -83,15 +83,14 @@ export class Pet {
 
   /**
    * Cut the plush's sitting legs (pointing forward) out of its mesh and close each opening with
-   * a fan of triangles. Returns where each opening is, in the body's frame ([left, right], or
-   * null if the plush has no such legs).
+   * a fan of triangles.
    */
   _cutSittingLegs() {
     let mesh = null;
     this.plush.traverse((o) => {
       if (!mesh && o.isMesh && o.geometry.index) mesh = o;
     });
-    if (!mesh) return null;
+    if (!mesh) return;
     const src = mesh.geometry;
     const pos = src.attributes.position;
     const old = src.index.array;
@@ -111,7 +110,7 @@ export class Pet {
       if (inSitLeg(cx / 3, cy / 3, cz / 3)) cut++;
       else keep.push(old[t], old[t + 1], old[t + 2]);
     }
-    if (!cut) return null;
+    if (!cut) return;
     // Open edges near the cut: used by one remaining triangle only (welded).
     const count = new Map();
     const ek = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
@@ -167,19 +166,15 @@ export class Pet {
     geo.addGroup(keep.length, tris.length - keep.length, 1);
     mesh.geometry = geo; // the original stays with the loader's cache
     mesh.material = [mesh.material, new THREE.MeshStandardMaterial({ color: FUR, roughness: 0.95 })];
-    // Opening centres → body frame (the plush sits at y = LEG in the body).
-    mesh.updateMatrix();
-    return centres.map((c) => (c.m ? c.p.clone().applyMatrix4(mesh.matrix).add(new THREE.Vector3(0, LEG, 0)) : null));
   }
 
-  _buildLegs(hips) {
+  _buildLegs() {
     const fur = new THREE.MeshStandardMaterial({ color: FUR, roughness: 0.95 });
     const feet = new THREE.MeshStandardMaterial({ color: FEET, roughness: 0.6 });
-    this._hipZ = hips?.[0] && hips?.[1] ? (hips[0].z + hips[1].z) / 2 : 0.02;
-    this.legs = [-1, 1].map((sx, i) => {
+    // Under the middle of the body, like a duck's: not out front where the sitting legs were.
+    this.legs = [-1, 1].map((sx) => {
       const hip = new THREE.Group();
-      // Where the plush's own legs were (a little in from the edge of the opening).
-      hip.position.set(hips?.[i] ? hips[i].x * 0.8 : sx * 0.1, LEG + 0.04, this._hipZ);
+      hip.position.set(sx * 0.09, LEG + 0.04, -0.01);
       const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, LEG - 0.03, 4, 10), fur);
       leg.position.y = -LEG / 2 - 0.02;
       leg.castShadow = true;
