@@ -798,6 +798,9 @@ export class Game {
         this.sfx.muted = !this.sfx.muted;
         this._updateStatus();
       } else if (k === 'r') {
+        // Restarting is a table action: out exploring (the elevator, the office) R does nothing,
+        // rather than wiping the paused match's score.
+        if (this.away[this.localSide]) return;
         this.net?.send({ t: 'restart' });
         this.resetMatch();
       }
