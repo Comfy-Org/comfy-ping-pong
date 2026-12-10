@@ -84,6 +84,27 @@ function sampleGait(keys, u) {
   return { hip: cr(p0[1], p1[1], p2[1], p3[1]), knee: cr(p0[2], p1[2], p2[2], p3[2]), foot: cr(p0[3], p1[3], p2[3], p3[3]) };
 }
 
+/**
+ * Turning. `walk.yaw` is where the character wants to face (input or AI steering); a root
+ * target sits `lead` m ahead of them along it. The body (root) yaw follows that target on a
+ * critically damped spring with angular velocity and acceleration limits, so turns ease in and
+ * out instead of snapping. Standing still, small changes are taken by the head and chest alone;
+ * past `start` rad the body commits to the turn and the feet step round (see _planFeet).
+ */
+const TURN = {
+  lead: 0.8,
+  start: 0.6, // ~35°: standing, smaller turns are head and chest only
+  kStand: 26, kWalk: 70, // spring stiffness (1/s²)
+  vStand: 3.0, vWalk: 5.5, vJog: 7.5, // max angular speed (rad/s)
+  aStand: 16, aWalk: 45, // max angular acceleration (rad/s²)
+  twist: 0.75, // how far the hips may turn past the planted feet before a step catches up (rad)
+  pivot: 2.1, // ~120°: the first step of a bigger turn pivots on the other foot's ball
+};
+
+function wrap(a) {
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}
+
 /** Where in the gait cycle the foot leaves the ground: ~62% walking, ~42% jogging. */
 function stanceEnd(jog) {
   return 0.6 - 0.18 * jog;
@@ -103,6 +124,7 @@ const _ikK = new THREE.Vector3();
 const _ikT = new THREE.Vector3();
 const _ikV = new THREE.Vector3();
 const _ikP = new THREE.Vector3();
+const _knee = new THREE.Vector3();
 
 /**
  * Two-bone leg IK: turn the thigh (`up`) and shin (`low`) so the ankle (`foot`) reaches
@@ -291,6 +313,17 @@ export class Character {
         this._footDirs.r = this.root.worldToLocal(this.toes.r.getWorldPosition(new THREE.Vector3())).sub(ankR).normalize();
       }
       this._soles = this._measureSoles(model);
+      // Where each ankle stands (body frame, flat) and the ball of the foot relative to it: the
+      // standing feet are planted at these and pivot about the ball.
+      this._ankleHome = {};
+      this._ballOff = {};
+      for (const key of ['l', 'r']) {
+        if (!this.feet[key] || !this.toes[key]) continue;
+        const a = this.root.worldToLocal(this.feet[key].getWorldPosition(new THREE.Vector3()));
+        const t = this.root.worldToLocal(this.toes[key].getWorldPosition(new THREE.Vector3()));
+        this._ankleHome[key] = { x: a.x, z: a.z };
+        this._ballOff[key] = { x: t.x - a.x, z: t.z - a.z };
+      }
     }
     // Hip height in the body's own frame (rest pose) — used to seat the character on a chair.
     if (this.legs) {
@@ -489,7 +522,9 @@ export class Character {
     this._mood = 0;
     this.walk = {
       pos: new THREE.Vector3(this.root.position.x, 0, this.root.position.z),
-      yaw: this.root.rotation.y,
+      yaw: this.root.rotation.y, // where they want to face (the root target's direction)
+      _body: this.root.rotation.y, // where the body faces now (follows yaw; see _solveRoot)
+      _bodyVel: 0,
       speed: 0,
       phase: 0,
       target: null, // remote players: latest network state to ease toward
@@ -531,6 +566,9 @@ export class Character {
         const instant = anim?.mode === 'sit' && Math.hypot(anim.st.x - w.sit.x, anim.st.z - w.sit.z) < 0.05;
         this._seatAnim = { mode: 'sit', t: instant ? 9 : 0, dur: 0.95, st: w.sit, from };
       }
+      // The seat animation turns the body itself: start the turning solver afresh after it.
+      w._body = undefined;
+      w._stand = null;
       return this._updateSit(dt);
     }
     if (anim?.mode === 'sit') this._seatAnim = { mode: 'stand', t: 0, dur: 0.75, st: anim.st };
@@ -538,7 +576,9 @@ export class Character {
       if (this._seatAnim.t < this._seatAnim.dur) return this._updateSit(dt);
       this._seatAnim = null;
     }
-    this._standAt = { x: w.pos.x, z: w.pos.z, yaw: w.yaw };
+    // Where the body faces this frame (the root solver eases it toward walk.yaw).
+    const yaw = this._solveRoot(dt);
+    this._standAt = { x: w.pos.x, z: w.pos.z, yaw };
     // Out of the match the paddle is put away.
     this.paddle.group.visible = false;
     // Stride (two steps) grows with speed. It's matched to how far the gait curves below carry
@@ -552,7 +592,9 @@ export class Character {
     this._armBias ??= (Math.random() - 0.5) * 0.16;
     const t = (w.t ?? 0) + dt;
     const stepVar = 1 + 0.025 * drift(t, this._seed);
-    const stride = (STRIDE[0] + STRIDE[1] * Math.min(w.speed, 1.6) + STRIDE[2] * Math.max(0, w.speed - 1.6)) * (this.def.height / 1.78) * this._gaitVar * stepVar;
+    // Tight turns take shorter, quicker steps (the same speed, more of them).
+    const tight = 1 - THREE.MathUtils.clamp(Math.abs(w._yawRate ?? 0) * 0.07, 0, 0.22);
+    const stride = (STRIDE[0] + STRIDE[1] * Math.min(w.speed, 1.6) + STRIDE[2] * Math.max(0, w.speed - 1.6)) * (this.def.height / 1.78) * this._gaitVar * stepVar * tight;
     // Kinetics: the gait doesn't switch on and off with the speed. Its strength (env) springs
     // toward the speed: starting, it builds over a couple of steps; stopping, the legs keep
     // cycling a little while the stride shrinks, so you finish the step and settle onto both feet.
@@ -573,18 +615,19 @@ export class Character {
     const moving = w._env; // 0 standing → 1 walking (eased: see the kinetics note above)
     const jog = THREE.MathUtils.clamp((w.speed - 1.6) / 1.7, 0, 1); // 0 walking → 1 jogging
     const ph = w.phase;
-    // Turning: how fast the heading changes (smoothed), for leaning into turns.
-    const dYaw = Math.atan2(Math.sin(w.yaw - (w._lastYaw ?? w.yaw)), Math.cos(w.yaw - (w._lastYaw ?? w.yaw)));
-    w._lastYaw = w.yaw;
-    w._yawRate = (w._yawRate ?? 0) + (dYaw / Math.max(dt, 1e-3) - (w._yawRate ?? 0)) * Math.min(1, dt * 6);
+    // Turning: how fast the body's heading changes (smoothed), for leaning into turns.
+    w._yawRate = (w._yawRate ?? 0) + (w._bodyVel - (w._yawRate ?? 0)) * Math.min(1, dt * 6);
+    // Standing feet: planted, and stepping round when the body turns (or settling after a walk).
+    const plan = this._planFeet(dt, yaw, moving);
     // The body shifts over the planted leg (peak at mid-stance; less when jogging). Standing
-    // still, a slow weight shift from foot to foot. (Height comes from planting the feet below.)
+    // still, a slow weight shift from foot to foot, and over the supporting foot while the other
+    // steps. (Height comes from planting the feet below.)
     const idle = 1 - moving;
-    const side = Math.cos(ph - 1.1 * Math.PI) * 0.032 * moving * (1 - jog * 0.6) * (1 + 0.2 * drift(w.t, this._seed + 1)) + Math.sin(w.t * 0.45) * 0.012 * idle;
-    this.root.position.set(w.pos.x + Math.cos(w.yaw) * side, 0, w.pos.z - Math.sin(w.yaw) * side);
-    this.root.rotation.set(0, w.yaw, 0);
+    const side = Math.cos(ph - 1.1 * Math.PI) * 0.032 * moving * (1 - jog * 0.6) * (1 + 0.2 * drift(w.t, this._seed + 1)) + Math.sin(w.t * 0.45) * 0.012 * idle * (plan?.step ? 0 : 1);
+    this.root.position.set(w.pos.x + Math.cos(yaw) * side + (plan?.shiftX ?? 0), 0, w.pos.z - Math.sin(yaw) * side + (plan?.shiftZ ?? 0));
+    this.root.rotation.set(0, yaw, 0);
     // Lean into turns, more at speed (left turn = positive yaw rate = lean left).
-    _fwd.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
+    _fwd.set(Math.sin(yaw), 0, Math.cos(yaw));
     const bank = THREE.MathUtils.clamp(-w._yawRate * w.speed * 0.025, -0.13, 0.13);
     this.root.rotateOnWorldAxis(_fwd, bank);
     this.root.updateMatrixWorld(true);
@@ -610,7 +653,7 @@ export class Character {
       rotateBoneWorld(L.hips, _axis, Math.sin(ph * 2 + 0.6) * 0.025 * moving);
       // Legs follow measured gait curves (hip, knee and foot angle through one cycle; see GAIT).
       // u = 0 is this leg's heel strike; the left heel lands at phase π/2, the right at 3π/2.
-      _fwd.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
+      _fwd.set(Math.sin(yaw), 0, Math.cos(yaw));
       const uL = (((ph - Math.PI / 2) / (Math.PI * 2)) % 1 + 1) % 1;
       const legAngles = (u) => {
         const g = gaitAt(u, jog);
@@ -632,13 +675,23 @@ export class Character {
       };
       // Foot: its standing angle pitched by the gait (toes up at heel strike, heel up at push-off),
       // then the toes. Set in world space, so the ankle flexes as the shin rolls over the foot.
+      // A planted foot keeps the heading it landed with while the body turns over it (walking,
+      // until it lets go; standing, until it steps), instead of swivelling on the floor.
+      const footYaw = (key) => {
+        let fy = yaw;
+        const lk = w._locks?.[key] ?? w._lifted?.[key];
+        if (lk?.yaw !== undefined) fy += wrap(lk.yaw - yaw) * lk.hold;
+        if (plan?.feet[key]) fy += wrap(plan.feet[key].yaw - fy) * plan.w;
+        return fy;
+      };
       const setFoot = (key, u, pitch) => {
         const foot = this.feet[key];
         const toeBone = this.toes[key];
         const rest = this._footDirs?.[key] ?? this._footDir;
         if (!foot || !toeBone || !rest) return;
+        if (plan?.feet[key]) pitch += (plan.feet[key].pitch - pitch) * plan.w;
         if (soles) toeBone.quaternion.copy(soles[key].toeRest);
-        _dir.copy(rest).applyAxisAngle(UP_W, w.yaw);
+        _dir.copy(rest).applyAxisAngle(UP_W, footYaw(key));
         _dir.applyAxisAngle(_axis, pitch);
         alignBone(foot, toeBone, _dir);
         if (!soles) return;
@@ -648,7 +701,9 @@ export class Character {
         if (_ikV.dot(_b) < 0) _ikV.negate();
         _b.addScaledVector(_dir, -_b.dot(_dir)).normalize();
         rotateBoneWorld(foot, _dir, Math.atan2(_ikP.crossVectors(_b, _ikV).dot(_dir), _b.dot(_ikV)));
-        rotateBoneWorld(toeBone, _axis, toeBend(u, pitch));
+        // Standing, the toes stay flat on the floor whenever the heel is up (pivots, steps).
+        const tb = toeBend(u, pitch);
+        rotateBoneWorld(toeBone, _axis, plan?.feet[key] ? tb + (-Math.max(0, pitch) - tb) * plan.w : tb);
       };
       const poseLeg = (key, up, low, u) => {
         const a = legAngles(u);
@@ -688,24 +743,47 @@ export class Character {
       if (this.feet?.l && this.feet?.r) {
         const locks = (w._locks ??= {});
         const targets = {};
-        const release = (u) => 1 - THREE.MathUtils.smoothstep(u, end - 0.08, end);
+        // When a foot lets go it keeps the offset between where it was pinned and where the gait
+        // has it (and its heading), fading that out over the first part of the swing, once the
+        // toes are off the floor, instead of sliding it away while they're still down.
+        const lifted = (w._lifted ??= {});
+        const fadeIn = (u) => 1 - THREE.MathUtils.smoothstep(u, end, end + 0.35 * (1 - end));
         const aim = (key, u) => {
-          if (u >= end || moving < 0.25) return void (locks[key] = null);
+          if (u >= end || moving < 0.12) {
+            const lk = locks[key];
+            if (lk?.off && moving >= 0.12) lifted[key] = { off: lk.off.clone(), yaw: footYaw(key), hold: 1 };
+            locks[key] = null;
+            const lf = lifted[key];
+            if (!lf) return;
+            lf.hold = u >= end && moving >= 0.12 ? fadeIn(u) : 0;
+            if (lf.hold <= 0) return void (lifted[key] = null);
+            const pitch = legAngles(u).toe;
+            setFoot(key, u, pitch);
+            return void (targets[key] = _pin[key].copy(this.feet[key].getWorldPosition(_a)).addScaledVector(lf.off, lf.hold));
+          }
+          lifted[key] = null;
+          if (locks[key]) locks[key].hold = 1;
           const foot = this.feet[key];
           const pitch = legAngles(u).toe;
           setFoot(key, u, pitch);
           foot.getWorldPosition(_a);
           if (!soles) {
             const lk = (locks[key] ??= { x: _a.x, z: _a.z });
-            const k = release(u);
-            return void (targets[key] = _pin[key].set(_a.x + (lk.x - _a.x) * k, _a.y, _a.z + (lk.z - _a.z) * k));
+            targets[key] = _pin[key].set(lk.x, _a.y, lk.z);
+            return void (lk.off ??= new THREE.Vector3()).subVectors(targets[key], _a);
           }
           const sl = soles[key];
           let lk = locks[key];
           if (!lk) {
             const mode = pitch > 0 ? 'ball' : 'heel';
             foot.localToWorld(_b.copy(sl[mode]));
-            lk = locks[key] = { x: _b.x, z: _b.z, mode };
+            lk = locks[key] = { x: _b.x, z: _b.z, mode, yaw: footYaw(key), hold: 1 };
+            // Setting off from standing: the foot is where it was planted, not where the gait has it.
+            const ov = plan?.feet[key];
+            if (ov && !plan.step) {
+              lk.x += ov.x - _a.x;
+              lk.z += ov.z - _a.z;
+            }
           } else if (lk.mode === 'heel' && pitch > 0) {
             // The heel starts to lift: hand the pin over to the ball of the (flat) foot.
             foot.localToWorld(_b.copy(sl.ball));
@@ -716,12 +794,39 @@ export class Character {
           }
           // Ankle = pinned contact point + (ankle − contact point) for the foot at this angle.
           foot.localToWorld(_b.copy(sl[lk.mode]));
-          const k = release(u);
-          targets[key] = _pin[key].set(lk.x + _a.x - _b.x, sl.floor + _a.y - _b.y, lk.z + _a.z - _b.z).lerp(_a, 1 - k);
+          targets[key] = _pin[key].set(lk.x + _a.x - _b.x, sl.floor + _a.y - _b.y, lk.z + _a.z - _b.z);
+          (lk.off ??= new THREE.Vector3()).subVectors(targets[key], _a);
         };
         const legsOf = { l: [L.lUp, L.lLow], r: [L.rUp, L.rLow] };
         aim('l', uL);
         aim('r', uR);
+        // Standing: the feet go where _planFeet has planted them (or along a step), blending in
+        // as the walk winds down.
+        if (plan) {
+          for (const key of ['l', 'r']) {
+            const ov = plan.feet[key];
+            if (!ov) continue;
+            const u = key === 'l' ? uL : uR;
+            setFoot(key, u, legAngles(u).toe);
+            const planted = !!locks[key];
+            const ww = planted ? plan.w : plan.w ** 2;
+            // Where the ankle goes: the ball of the foot stays on its spot on the floor (so a heel
+            // peeling up or a pivot rolls over the ball), lifted by however far the foot is in the air.
+            const bo = this._ballOff[key];
+            const c = Math.cos(ov.yaw), n = Math.sin(ov.yaw);
+            const ballX = ov.x + c * bo.x + n * bo.z;
+            const ballZ = ov.z - n * bo.x + c * bo.z;
+            if (soles) {
+              this.feet[key].getWorldPosition(_ikH);
+              this.feet[key].localToWorld(_ikK.copy(soles[key].ball));
+              _ikT.set(ballX + _ikH.x - _ikK.x, soles[key].floor + _ikH.y - _ikK.y + ov.lift, ballZ + _ikH.z - _ikK.z);
+            } else _ikT.set(ov.x, this._ankleRestY + ov.lift, ov.z);
+            // A foot the gait has in the air lets go of its plant sooner, and lifts as it goes.
+            if (!planted) _ikT.y += 0.04 * s * Math.sin(Math.PI * (1 - ww)) * (1 - plan.w);
+            const from = planted ? _b.copy(targets[key]) : this.feet[key].getWorldPosition(_b);
+            targets[key] = _pin[key].copy(from).lerp(_ikT, ww);
+          }
+        }
         // A planted foot out of the leg's reach (long strides, the heel up at push-off): sink
         // the hips just enough that it reaches, rather than leaving the foot hovering.
         let drop = 0;
@@ -738,26 +843,33 @@ export class Character {
           this.root.position.y -= drop;
           this.root.updateMatrixWorld(true);
         }
+        // Knees point between where the body and the foot face (a turned-out foot turns its knee).
+        const kneeDir = (key) => {
+          const m = yaw + wrap(footYaw(key) - yaw) * 0.6;
+          return _knee.set(Math.sin(m), 0, Math.cos(m));
+        };
         for (const key in targets) {
           const [up, low] = legsOf[key];
           const u = key === 'l' ? uL : uR;
-          solveLeg(up, low, this.feet[key], targets[key], _fwd);
+          solveLeg(up, low, this.feet[key], targets[key], kneeDir(key));
           setFoot(key, u, legAngles(u).toe);
         }
-        // Sinking the hips mustn't drag the swinging foot through the floor: lift it clear.
-        if (drop > 0 && soles) {
+        // The swinging foot clears the floor: sinking the hips mustn't drag it through, and a
+        // short slow step (setting off, stopping) still lifts it a little rather than scuffing.
+        if (soles) {
           for (const key of ['l', 'r']) {
-            if (targets[key]) continue;
+            if (locks[key] || (plan?.feet[key] && plan.w > 0.5)) continue;
             const sl = soles[key];
             const foot = this.feet[key];
-            const under = sl.floor - Math.min(
+            const u = key === 'l' ? uL : uR;
+            const clear = u >= end ? (0.008 + 0.02 * Math.sin((Math.PI * (u - end)) / (1 - end))) * s * Math.min(1, moving * 4) : 0;
+            const under = sl.floor + clear - Math.min(
               foot.localToWorld(_a.copy(sl.heel)).y,
               foot.localToWorld(_a.copy(sl.ball)).y,
               this.toes[key].localToWorld(_a.copy(sl.tip)).y,
             );
             if (under <= 0) continue;
-            const u = key === 'l' ? uL : uR;
-            solveLeg(...legsOf[key], foot, foot.getWorldPosition(_b).setY(_b.y + Math.min(under, drop)), _fwd);
+            solveLeg(...legsOf[key], foot, foot.getWorldPosition(_b).setY(_b.y + under), kneeDir(key));
             setFoot(key, u, legAngles(u).toe);
           }
         }
@@ -771,6 +883,12 @@ export class Character {
         rotateBoneWorld(this.bones.spine, _axis, -0.04 * moving - 0.12 * jog - bounce - inertia - 0.015 * drift(w.t, this._seed + 5) * moving);
         rotateBoneWorld(this.bones.spine, _fwd, -Math.cos(ph - 1.1 * Math.PI) * 0.04 * moving);
       }
+      // Turning is layered through the body: the head and eyes lead (the look-at turns toward
+      // the root target), then the chest and spine twist toward it, and the hips (the root) come
+      // round last. While stepping round in place the pelvis winds up a touch against the turn.
+      const lead = THREE.MathUtils.clamp(wrap(w.yaw - yaw), -1.1, 1.1);
+      if (this.bones) rotateBoneWorld(this.bones.spine, UP_W, lead * 0.2 - (plan?.step ? w._bodyVel * 0.03 : 0));
+      if (this.chest) rotateBoneWorld(this.chest, UP_W, lead * 0.28);
       if (this.chest) rotateBoneWorld(this.chest, UP_W, Math.sin(ph - 0.2) * (0.15 + 0.05 * jog) * moving * (1 + 0.15 * drift(w.t, this._seed + 6)));
       if (this.chest) rotateBoneWorld(this.chest, _axis, Math.sin(w.t * 1.6) * 0.012 * (0.4 + idle));
       // Head: steady while the body twists, and looks a little into a turn.
@@ -800,7 +918,7 @@ export class Character {
       };
       // Two-bone IK with the elbow aimed back and a little out, so it bends like an elbow
       // whatever the swing (a free CCD solve lets it flare sideways).
-      _fwd.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
+      _fwd.set(Math.sin(yaw), 0, Math.cos(yaw));
       hand(0.21, -1); // left hand forward with the right leg (sin < 0)
       solveLeg(b.leftArm, b.leftForeArm, b.leftHand, this._ikTarget, _a.copy(_fwd).negate().addScaledVector(_axis, 0.35));
       hand(-0.21, 1);
@@ -810,6 +928,171 @@ export class Character {
       rotateBoneWorld(b.leftHand, _axis, -trail);
       rotateBoneWorld(b.rightHand, _axis, trail);
     }
+  }
+
+  /**
+   * Root solver: ease the body's yaw toward the root target (a point TURN.lead m ahead along
+   * walk.yaw) on a critically damped spring, with angular speed and acceleration limits.
+   * Standing, turns under TURN.start are left to the head and chest, and the hips can't twist
+   * more than TURN.twist past the planted feet: the steps have to catch up. Returns the yaw.
+   */
+  _solveRoot(dt) {
+    const w = this.walk;
+    const clamp = THREE.MathUtils.clamp;
+    const lerp = THREE.MathUtils.lerp;
+    // Fresh start, or a teleport (sitting down, the arcade, chess): face the target at once.
+    const jumped = w._lastPos && Math.hypot(w.pos.x - w._lastPos.x, w.pos.z - w._lastPos.z) > 0.6;
+    if (w._body === undefined || jumped) {
+      w._body = w.yaw;
+      w._bodyVel = 0;
+      w._turning = false;
+      w._stand = null;
+    }
+    (w._lastPos ??= new THREE.Vector3()).copy(w.pos);
+    const lead = TURN.lead * (this.def.height / 1.78);
+    (w.rootTarget ??= new THREE.Vector3()).set(w.pos.x + Math.sin(w.yaw) * lead, 0, w.pos.z + Math.cos(w.yaw) * lead);
+    const err = wrap(Math.atan2(w.rootTarget.x - w.pos.x, w.rootTarget.z - w.pos.z) - w._body);
+    const moving = w._env ?? 0;
+    const jog = clamp((w.speed - 1.6) / 1.7, 0, 1);
+    // Walking, the body always follows. Standing, it commits once the target is far enough
+    // round, then finishes the turn.
+    if (moving > 0.3 || Math.abs(err) > TURN.start) w._turning = true;
+    else if (Math.abs(err) < 0.03 && Math.abs(w._bodyVel) < 0.2) w._turning = false;
+    const goal = w._turning ? err : 0;
+    const k = lerp(TURN.kStand, TURN.kWalk, moving);
+    const maxV = lerp(TURN.vStand, TURN.vWalk, moving) + (TURN.vJog - TURN.vWalk) * jog;
+    const maxA = lerp(TURN.aStand, TURN.aWalk, moving);
+    const acc = clamp(k * goal - 2 * Math.sqrt(k) * w._bodyVel, -maxA, maxA);
+    w._bodyVel = clamp(w._bodyVel + acc * dt, -maxV, maxV);
+    let next = w._body + w._bodyVel * dt;
+    // Planted feet hold the hips back: past TURN.twist from where the feet point, wait for a step.
+    const st = w._stand;
+    if (st?.l && st?.r && moving < 0.3) {
+      const feet = Math.atan2(Math.sin(st.l.yaw) + Math.sin(st.r.yaw), Math.cos(st.l.yaw) + Math.cos(st.r.yaw));
+      const off = wrap(next - feet);
+      if (Math.abs(off) > TURN.twist) {
+        next += (Math.sign(off) * TURN.twist - off) * Math.min(1, dt * 20);
+        w._bodyVel *= Math.max(0, 1 - dt * 10);
+      }
+    }
+    w._body = wrap(next);
+    return w._body;
+  }
+
+  /**
+   * Standing feet. Each foot is planted (ankle x/z and heading, world) and stays put while the
+   * body turns over it. When a foot is too far from where it would stand under the body (moved
+   * more than ~7 cm or turned more than ~25°), it steps there: heel peels up, the foot lifts and
+   * swings round, and plants flat, aiming a little ahead of the body so a big turn takes 2–3
+   * steps. The inside foot leads. Past TURN.pivot the first step is a pivot: the supporting
+   * foot spins on its ball, heel up, as the other foot swings round. The body shifts its weight
+   * over the supporting foot while the other is in the air.
+   * Returns null while walking, else { w: blend weight, feet: { l, r }, step, shiftX, shiftZ }.
+   */
+  _planFeet(dt, yaw, moving) {
+    const w = this.walk;
+    const homeL = this._ankleHome;
+    const sw = 1 - THREE.MathUtils.smoothstep(moving, 0.08, 0.22);
+    if (!this.model || !homeL?.l || !homeL?.r || sw <= 0) return void (w._stand = null);
+    const s = this.def.height / 1.78;
+    const home = (key, hy, out) => {
+      const h = homeL[key];
+      const c = Math.cos(hy), n = Math.sin(hy);
+      out.x = w.pos.x + c * h.x + n * h.z;
+      out.z = w.pos.z - n * h.x + c * h.z;
+      out.yaw = hy;
+      return out;
+    };
+    let st = w._stand;
+    if (!st) {
+      // Start from where the feet are now (the end of a walk, say), not where they ought to be.
+      st = w._stand = { l: null, r: null, step: null, last: null, count: 0 };
+      for (const key of ['l', 'r']) {
+        const foot = this.feet[key];
+        foot.getWorldPosition(_fp);
+        const known = Math.hypot(_fp.x - w.pos.x, _fp.z - w.pos.z) < 0.6;
+        st[key] = known ? { x: _fp.x, z: _fp.z, yaw } : home(key, yaw, {});
+      }
+    }
+    const err = wrap(w.yaw - yaw);
+    // Steps aim where the body is about to face, up to ~35° beyond where it faces now.
+    const aimYaw = yaw + (w._turning ? THREE.MathUtils.clamp(err, -0.6, 0.6) : 0);
+    const h = { l: home('l', aimYaw, {}), r: home('r', aimYaw, {}) };
+    // (No new steps once they're setting off: the walk takes over the feet.)
+    if (!st.step && sw > 0.5 && w.speed < 0.3) {
+      const score = (key) => Math.hypot(st[key].x - h[key].x, st[key].z - h[key].z) / (0.07 * s) + Math.abs(wrap(h[key].yaw - st[key].yaw)) / 0.42;
+      const sl = score('l');
+      const sr = score('r');
+      if (Math.max(sl, sr) > 1) {
+        // The foot on the inside of the turn goes first (left turn: left foot), then alternate.
+        const inside = err > 0 ? 'l' : 'r';
+        let key = sl > sr + 0.4 ? 'l' : sr > sl + 0.4 ? 'r' : w._turning && st.count === 0 ? inside : sl >= sr ? 'l' : 'r';
+        const other = key === 'l' ? 'r' : 'l';
+        if (st.last === key && (key === 'l' ? sr : sl) > 0.5) key = other;
+        const turnLeft = Math.abs(wrap(w.yaw - st[key].yaw));
+        st.step = {
+          key,
+          t: 0,
+          dur: 0.3 + 0.08 * Math.min(1, turnLeft / 1.5),
+          from: { ...st[key] },
+          pivot: st.count === 0 && Math.abs(err) > TURN.pivot,
+          pivotFrom: st[key === 'l' ? 'r' : 'l'].yaw,
+        };
+      } else if (!w._turning) st.count = 0;
+    }
+    const feet = { l: { ...st.l, lift: 0, pitch: 0 }, r: { ...st.r, lift: 0, pitch: 0 } };
+    let shiftX = 0;
+    let shiftZ = 0;
+    const step = st.step;
+    if (step) {
+      step.t = Math.min(1, step.t + dt / step.dur);
+      const u = step.t;
+      // The heel peels up about the ball first (the ball stays put), then the foot lifts clear,
+      // swings round and lands flat.
+      const k = THREE.MathUtils.smootherstep(u, 0.2, 0.82);
+      // Track where the body is turning to until the foot comes down, then commit to the spot.
+      if (u < 0.7 || !step.to) step.to = { ...h[step.key] };
+      const to = step.to;
+      const f = feet[step.key];
+      f.x = step.from.x + (to.x - step.from.x) * k;
+      f.z = step.from.z + (to.z - step.from.z) * k;
+      f.yaw = step.from.yaw + wrap(to.yaw - step.from.yaw) * k;
+      f.pitch = 0.32 * Math.sin(Math.PI * Math.min(1, u / 0.5)) * (1 - THREE.MathUtils.smoothstep(u, 0.4, 0.75));
+      const air = THREE.MathUtils.clamp((u - 0.15) / 0.8, 0, 1); // in the air a little past the swing: lands, then settles
+      f.lift = 0.05 * s * Math.sin(Math.PI * air) ** 1.2;
+      // The supporting foot: a pivot step spins it on its ball (heel up) toward the new heading.
+      const supKey = step.key === 'l' ? 'r' : 'l';
+      const sup = st[supKey];
+      if (step.pivot) {
+        const want = step.pivotFrom + THREE.MathUtils.clamp(wrap(aimYaw - step.pivotFrom), -0.9, 0.9) * THREE.MathUtils.smoothstep(u, 0.05, 0.85);
+        const bo = this._ballOff[supKey];
+        const rot = (a, out) => {
+          const c = Math.cos(a), n = Math.sin(a);
+          out.x = c * bo.x + n * bo.z;
+          out.z = -n * bo.x + c * bo.z;
+          return out;
+        };
+        // Keep the ball where it is: ankle = ball − (ball offset at the new heading).
+        const o0 = rot(sup.yaw, {});
+        const o1 = rot(want, {});
+        sup.x += o0.x - o1.x;
+        sup.z += o0.z - o1.z;
+        sup.yaw = want;
+        const heel = 0.2 * Math.sin(Math.PI * u);
+        feet[supKey] = { ...sup, lift: 0, pitch: heel };
+      }
+      // Weight over the supporting foot while the other is up.
+      const lean = 0.55 * Math.sin(Math.PI * Math.min(1, u * 1.15));
+      shiftX = (sup.x - w.pos.x) * lean;
+      shiftZ = (sup.z - w.pos.z) * lean;
+      if (u >= 1) {
+        st[step.key] = { x: to.x, z: to.z, yaw: to.yaw };
+        st.last = step.key;
+        st.count++;
+        st.step = null;
+      }
+    }
+    return { w: sw, feet, step, shiftX: shiftX * sw, shiftZ: shiftZ * sw };
   }
 
   /**
@@ -1088,7 +1371,7 @@ export class Character {
   /** Angle (rad) from the body's forward to a world point, in the horizontal plane. */
   _bearing(point) {
     _fv.copy(point).sub(this.root.position);
-    const yaw = this.walk ? this.walk.yaw : this.root.rotation.y;
+    const yaw = this.walk ? this.walk._body ?? this.walk.yaw : this.root.rotation.y;
     const a = Math.atan2(_fv.x, _fv.z) - yaw;
     return Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
   }
@@ -1133,6 +1416,10 @@ export class Character {
       if (w.reach && w.reach.t > 0) return w.reach.point;
       const st = this._seatAnim?.st;
       if (w.sit && st?.table) return _lookP.set(st.table.x ?? st.x, st.table.top ?? 0.75, st.table.z ?? st.z);
+      // Turning: the head leads, looking toward the root target (a little further out, at eye level).
+      if (!w.sit && w.rootTarget && w._body !== undefined && Math.abs(wrap(w.yaw - w._body)) > 0.3) {
+        return _lookP.set(w.pos.x + Math.sin(w.yaw) * 3, this.def.height * 0.9, w.pos.z + Math.cos(w.yaw) * 3);
+      }
     }
     {
       // Walking about (or waiting at the table): the nearest person close by and in front.
