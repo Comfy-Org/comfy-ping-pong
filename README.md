@@ -53,11 +53,14 @@ route the video walks. Each area's name pops up as you walk in:
 
 - **Lift lobby**: where the elevator lets you out, with more elevators down both sides and a dark runner.
   Comfy's wooden double doors are in its side wall at the far end; a side door at the other end leads to the desks.
-- **Reception**: through Comfy's doors you're right in it. The slatted desk is just on your right, against the doors' wall, and the sitting
-  area is straight ahead by the windows: the cream sofa, green swivel chairs, the black cabinet with the Comfy
-  sign, and a round table. The corridor to the game room starts behind the desk. It is long and runs beside
-  the glass **conference room** (slanted glass, windows on its far wall, a wooden slat ceiling, its long table parallel to the corridor), with closet
-  doors and posters on its right. At its end the game room opens on the left, by the coat rack.
+- **Reception**: through Comfy's doors (the Comfy sign is on the door) you're right in it. The slatted desk is on
+  your left, against the doors' wall, with the VAE room's dark glass doors behind it and the glass Pixel room
+  next to that. Ahead-left, the cream sofa faces you across two round coffee tables, with green swivel chairs,
+  TVs on stands and globe lamps. Straight ahead are the black cabinet and a round table by the windows. Ahead-right
+  is the small glass Latent Space, then the glass **conference room** (slanted glass on the corridor, windows on
+  its far wall, a wooden slat ceiling, its long table parallel to the corridor). The corridor runs off on your
+  right along the conference room's glass, past a row of mustard chairs, with closet doors and posters on its
+  right. At its end the game room opens on the left, by the coat rack.
 - **Game room**: ping pong in the middle. Along the west windows (bays between white piers) are the foosball
   table, the duck portrait, the weight rack, the drinks fridge, and the arcade basketball. Chess and cards are
   at the café tables by the foosball. The orange sofa under the TV is on the east wall, and a glass meeting

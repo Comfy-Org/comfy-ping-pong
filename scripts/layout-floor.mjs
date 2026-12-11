@@ -4,7 +4,7 @@
 // three base entries), so the file always matches this script.
 // Laid out from a walkthrough video of the real office (17th floor, 201 Spear St); the rooms
 // themselves are Floor.js's. The game room has windows on the west (bays between white piers
-// every 3 m, at z … -3, 0, 3 …), the corridor from reception at its south-east (Comfy's doors open into reception from the lift lobby's west side), the closets and
+// every 3 m, at z … -3, 0, 3 …), the corridor from reception at its south-east (Comfy's doors open into reception from the lift lobby's west side; the desk on your left), the closets and
 // the lift lobby east, and opens onto the desks at its north-east.
 // Positions are metres, bottom-centre origin, rotY in degrees (0 = front faces +Z).
 import { readFile, writeFile } from 'node:fs/promises';
@@ -44,9 +44,8 @@ add('game', 'fire_extinguisher_sign.glb', 3.09, 1.3, 0.6, -90, flat);
 add('game', 'wall_posters.glb', 3.08, 1.6, 2.1, -90, flat);
 add('game', 'coat_rack.glb', 2.8, 0, 3.75); // at the corridor's mouth
 add('corridor', 'wall_posters.glb', 4.28, 1.6, 7.08, -90, flat); // by the closet doors
-// Mustard lounge chairs just inside, by the conference room's wall.
-add('game', 'lounge_chair.glb', 2.3, 0, 5.35, 200, { tint: '#b08a3a' });
-add('game', 'lounge_chair.glb', 1.3, 0, 5.4, 165, { tint: '#b08a3a' });
+// Mustard swivel chairs in a row down the corridor, against the conference room's glass.
+for (const [x, z] of [[3.07, 7.6], [2.93, 8.5], [2.78, 9.4]]) add('corridor', 'lounge_chair.glb', x, 0, z, 160, { tint: '#b08a3a' });
 add('game', 'exit_sign.glb', 3.8, 2.55, 3.52, 0, flat); // at the corridor's end
 
 // The north-west meeting room: a round table, two chairs.
@@ -54,20 +53,27 @@ add('meeting', 'cafe_table.glb', -2.6, 0, -8.2);
 add('meeting', 'office_chair_mesh.glb', -3.3, 0, -8.2, 90);
 add('meeting', 'office_chair_mesh.glb', -1.9, 0, -8.2, -90);
 
-// Reception, through Comfy's doors: the cream sofa and two green swivel chairs round a coffee
-// table on a rug, globe pendants, a round table with black chairs by the window, a floor lamp,
-// a tree. (Floor.js: the slatted desk, the black cabinet with the Comfy sign.)
-// The sitting area, straight ahead through Comfy's doors, by the west and south windows.
-add('reception', 'sectional_sofa.glb', -1.6, 0, 14.5, 180);
-add('reception', 'marble_coffee_table.glb', -1.6, 0, 13.3);
-add('reception', 'lounge_chair.glb', -2.75, 0, 12.25, 150, { tint: '#46684f' }); // green velvet
-add('reception', 'lounge_chair.glb', -0.45, 0, 12.25, -150, { tint: '#46684f' });
-for (const x of [-2.1, -1.1]) add('reception', 'pendant_light.glb', x, 2.85, 13.3);
-add('reception', 'cafe_table.glb', -3.3, 0, 11.15); // by the west window
-add('reception', 'dining_chair_black.glb', -2.65, 0, 11.15, -90);
-add('reception', 'floor_lamp_paper.glb', -3.55, 0, 14.95);
-add('reception', 'potted_tree.glb', 2.1, 0, 15.0);
+// Reception, through Comfy's doors (Floor.js: the slatted desk on your left, the black cabinet,
+// the glass rooms). Ahead-left, the cream sofa faces the doors across two round coffee tables on a
+// rug, two green swivel chairs on its right, TVs on stands and globe lamps behind it, globe
+// pendants over it. Straight ahead, a round table with black chairs in the window nook.
+add('reception', 'sectional_sofa.glb', -2.2, 0, 16.3, 160);
+add('reception', 'marble_coffee_table.glb', -1.8, 0, 15.2);
+add('reception', 'lounge_chair.glb', -0.5, 0, 14.7, -47, { tint: '#46684f' }); // green velvet
+add('reception', 'lounge_chair.glb', -0.3, 0, 16.0, -81, { tint: '#46684f' });
+for (const [x, z] of [[-2.3, 15.0], [-1.7, 15.5], [-1.2, 15.0]]) add('reception', 'pendant_light.glb', x, 2.85, z);
+for (const x of [-2.9, -1.5]) add('reception', 'tv_rolling_stand.glb', x, 0, 16.95, 180);
+add('reception', 'floor_lamp_paper.glb', -3.75, 0, 16.7);
+add('reception', 'floor_lamp_paper.glb', -0.8, 0, 16.85);
+add('reception', 'cafe_table.glb', -3.3, 0, 12.95); // the window nook
+add('reception', 'dining_chair_black.glb', -2.7, 0, 12.95, -90);
+add('reception', 'dining_chair_black.glb', -3.4, 0, 13.55, 180);
 add('reception', 'exit_sign.glb', 4.38, 2.55, 14.1, -90, flat); // over Comfy's doors
+// The Latent Space, the small glass room by the windows: a round table, two chairs, a whiteboard.
+add('reception', 'cafe_table.glb', -3.1, 0, 11.3);
+add('reception', 'office_chair_mesh.glb', -3.1, 0, 10.75, 0);
+add('reception', 'office_chair_mesh.glb', -2.5, 0, 11.5, -90);
+add('reception', 'rolling_whiteboard.glb', -1.35, 0, 11.2, -90);
 
 // The conference room behind the game room: a long table (two pushed together) running parallel
 // to the corridor, chairs down both sides.
