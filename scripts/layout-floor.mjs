@@ -57,27 +57,28 @@ add('meeting', 'office_chair_mesh.glb', -1.9, 0, -8.2, -90);
 // Reception, through Comfy's doors: the cream sofa and two green swivel chairs round a coffee
 // table on a rug, globe pendants, a round table with black chairs by the window, a floor lamp,
 // a tree. (Floor.js: the slatted desk, the black cabinet with the Comfy sign.)
-add('reception', 'sectional_sofa.glb', 7.6, 0, 13.0, 180);
-add('reception', 'marble_coffee_table.glb', 7.6, 0, 11.85);
-add('reception', 'lounge_chair.glb', 6.5, 0, 10.85, 150, { tint: '#46684f' }); // green velvet
-add('reception', 'lounge_chair.glb', 8.7, 0, 10.85, -150, { tint: '#46684f' });
-for (const x of [7.1, 8.1]) add('reception', 'pendant_light.glb', x, 2.85, 11.85);
-add('reception', 'cafe_table.glb', 3.45, 0, 12.2); // by the west window
-add('reception', 'dining_chair_black.glb', 3.45, 0, 11.55, 0);
-add('reception', 'dining_chair_black.glb', 4.1, 0, 12.2, -90);
-add('reception', 'floor_lamp_paper.glb', 9.7, 0, 13.55);
-add('reception', 'potted_tree.glb', 12.5, 0, 13.5);
-add('reception', 'exit_sign.glb', 4.38, 2.55, 7.9, -90, flat); // over Comfy's doors
+// The sitting area, straight ahead through Comfy's doors, by the west and south windows.
+add('reception', 'sectional_sofa.glb', -1.6, 0, 14.5, 180);
+add('reception', 'marble_coffee_table.glb', -1.6, 0, 13.3);
+add('reception', 'lounge_chair.glb', -2.75, 0, 12.25, 150, { tint: '#46684f' }); // green velvet
+add('reception', 'lounge_chair.glb', -0.45, 0, 12.25, -150, { tint: '#46684f' });
+for (const x of [-2.1, -1.1]) add('reception', 'pendant_light.glb', x, 2.85, 13.3);
+add('reception', 'cafe_table.glb', 2.7, 0, 14.6); // by the south window
+add('reception', 'dining_chair_black.glb', 2.7, 0, 13.95, 0);
+add('reception', 'dining_chair_black.glb', 3.35, 0, 14.6, -90);
+add('reception', 'floor_lamp_paper.glb', -3.55, 0, 14.95);
+add('reception', 'potted_tree.glb', -3.55, 0, 11.5);
+add('reception', 'exit_sign.glb', 4.38, 2.55, 12.1, -90, flat); // over Comfy's doors
 
 // The conference room behind the game room: a long table (two pushed together), chairs.
-for (const x of [-1.9, 0.5]) add('conference', 'dining_table_wood.glb', x, 0, 7.8, 0);
+for (const x of [-1.9, 0.5]) add('conference', 'dining_table_wood.glb', x, 0, 8.5, 0);
 for (const x of [-2.6, -1.3, 0, 1.2]) {
-  add('conference', 'office_chair_mesh.glb', x, 0, 7.05, 0);
-  add('conference', 'office_chair_mesh.glb', x, 0, 8.55, 180);
+  add('conference', 'office_chair_mesh.glb', x, 0, 7.75, 0);
+  add('conference', 'office_chair_mesh.glb', x, 0, 9.25, 180);
 }
 
 // The lift lobby: exit signs at both ends.
-add('elevators', 'exit_sign.glb', 4.62, 2.5, 7.9, 90, flat);
+add('elevators', 'exit_sign.glb', 4.62, 2.5, 12.1, 90, flat);
 add('elevators', 'exit_sign.glb', 6.05, 2.5, -6.48, 0, flat);
 
 // Open desk area: back-to-back rows of standing desks between the west windows and the walkway

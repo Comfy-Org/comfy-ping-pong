@@ -310,9 +310,9 @@
  {
   "file": "sectional_sofa.glb",
   "position": [
-   7.6,
+   -1.6,
    0,
-   13
+   14.5
   ],
   "rotY": 180,
   "zone": "reception"
@@ -320,9 +320,9 @@
  {
   "file": "marble_coffee_table.glb",
   "position": [
-   7.6,
+   -1.6,
    0,
-   11.85
+   13.3
   ],
   "rotY": 0,
   "zone": "reception"
@@ -330,9 +330,9 @@
  {
   "file": "lounge_chair.glb",
   "position": [
-   6.5,
+   -2.75,
    0,
-   10.85
+   12.25
   ],
   "rotY": 150,
   "zone": "reception",
@@ -341,9 +341,9 @@
  {
   "file": "lounge_chair.glb",
   "position": [
-   8.7,
+   -0.45,
    0,
-   10.85
+   12.25
   ],
   "rotY": -150,
   "zone": "reception",
@@ -352,9 +352,9 @@
  {
   "file": "pendant_light.glb",
   "position": [
-   7.1,
+   -2.1,
    2.85,
-   11.85
+   13.3
   ],
   "rotY": 0,
   "zone": "reception"
@@ -362,9 +362,9 @@
  {
   "file": "pendant_light.glb",
   "position": [
-   8.1,
+   -1.1,
    2.85,
-   11.85
+   13.3
   ],
   "rotY": 0,
   "zone": "reception"
@@ -372,9 +372,9 @@
  {
   "file": "cafe_table.glb",
   "position": [
-   3.45,
+   2.7,
    0,
-   12.2
+   14.6
   ],
   "rotY": 0,
   "zone": "reception"
@@ -382,9 +382,9 @@
  {
   "file": "dining_chair_black.glb",
   "position": [
-   3.45,
+   2.7,
    0,
-   11.55
+   13.95
   ],
   "rotY": 0,
   "zone": "reception"
@@ -392,9 +392,9 @@
  {
   "file": "dining_chair_black.glb",
   "position": [
-   4.1,
+   3.35,
    0,
-   12.2
+   14.6
   ],
   "rotY": -90,
   "zone": "reception"
@@ -402,9 +402,9 @@
  {
   "file": "floor_lamp_paper.glb",
   "position": [
-   9.7,
+   -3.55,
    0,
-   13.55
+   14.95
   ],
   "rotY": 0,
   "zone": "reception"
@@ -412,9 +412,9 @@
  {
   "file": "potted_tree.glb",
   "position": [
-   12.5,
+   -3.55,
    0,
-   13.5
+   11.5
   ],
   "rotY": 0,
   "zone": "reception"
@@ -424,7 +424,7 @@
   "position": [
    4.38,
    2.55,
-   7.9
+   12.1
   ],
   "rotY": -90,
   "zone": "reception",
@@ -435,7 +435,7 @@
   "position": [
    -1.9,
    0,
-   7.8
+   8.5
   ],
   "rotY": 0,
   "zone": "conference"
@@ -445,7 +445,7 @@
   "position": [
    0.5,
    0,
-   7.8
+   8.5
   ],
   "rotY": 0,
   "zone": "conference"
@@ -455,7 +455,7 @@
   "position": [
    -2.6,
    0,
-   7.05
+   7.75
   ],
   "rotY": 0,
   "zone": "conference"
@@ -465,7 +465,7 @@
   "position": [
    -2.6,
    0,
-   8.55
+   9.25
   ],
   "rotY": 180,
   "zone": "conference"
@@ -475,7 +475,7 @@
   "position": [
    -1.3,
    0,
-   7.05
+   7.75
   ],
   "rotY": 0,
   "zone": "conference"
@@ -485,7 +485,7 @@
   "position": [
    -1.3,
    0,
-   8.55
+   9.25
   ],
   "rotY": 180,
   "zone": "conference"
@@ -495,7 +495,7 @@
   "position": [
    0,
    0,
-   7.05
+   7.75
   ],
   "rotY": 0,
   "zone": "conference"
@@ -505,7 +505,7 @@
   "position": [
    0,
    0,
-   8.55
+   9.25
   ],
   "rotY": 180,
   "zone": "conference"
@@ -515,7 +515,7 @@
   "position": [
    1.2,
    0,
-   7.05
+   7.75
   ],
   "rotY": 0,
   "zone": "conference"
@@ -525,7 +525,7 @@
   "position": [
    1.2,
    0,
-   8.55
+   9.25
   ],
   "rotY": 180,
   "zone": "conference"
@@ -535,7 +535,7 @@
   "position": [
    4.62,
    2.5,
-   7.9
+   12.1
   ],
   "rotY": 90,
   "zone": "elevators",
