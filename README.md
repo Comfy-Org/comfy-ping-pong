@@ -53,11 +53,11 @@ route the video walks. Each area's name pops up as you walk in:
 
 - **Lift lobby**: where the elevator lets you out, with more elevators down both sides and a dark runner.
   Comfy's wooden double doors are in its side wall at the far end; a side door at the other end leads to the desks.
-- **Reception**: through Comfy's doors, with the glass **conference room** straight ahead (slanted glass,
-  windows on its far wall, a wooden slat ceiling). The corridor to the game room is just on your right; to your
-  left are the slatted desk, the black cabinet with the Comfy sign, the cream sofa and green swivel chairs, and a
-  round table by the window. The corridor has closet doors and posters on its right and the conference room on
-  its left. At its end the game room opens on the left, by the coat rack.
+- **Reception**: through Comfy's doors you're right in it. The slatted desk is on your right, and the sitting
+  area is straight ahead by the windows: the cream sofa, green swivel chairs, the black cabinet with the Comfy
+  sign, and a round table. The corridor to the game room starts just past the desk. It is long and runs beside
+  the glass **conference room** (slanted glass, windows on its far wall, a wooden slat ceiling), with closet
+  doors and posters on its right. At its end the game room opens on the left, by the coat rack.
 - **Game room**: ping pong in the middle. Along the west windows (bays between white piers) are the foosball
   table, the duck portrait, the weight rack, the drinks fridge, and the arcade basketball. Chess and cards are
   at the café tables by the foosball. The orange sofa under the TV is on the east wall, and a glass meeting
