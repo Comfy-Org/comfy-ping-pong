@@ -63,22 +63,22 @@ add('reception', 'marble_coffee_table.glb', -1.6, 0, 13.3);
 add('reception', 'lounge_chair.glb', -2.75, 0, 12.25, 150, { tint: '#46684f' }); // green velvet
 add('reception', 'lounge_chair.glb', -0.45, 0, 12.25, -150, { tint: '#46684f' });
 for (const x of [-2.1, -1.1]) add('reception', 'pendant_light.glb', x, 2.85, 13.3);
-add('reception', 'cafe_table.glb', 2.7, 0, 14.6); // by the south window
-add('reception', 'dining_chair_black.glb', 2.7, 0, 13.95, 0);
-add('reception', 'dining_chair_black.glb', 3.35, 0, 14.6, -90);
+add('reception', 'cafe_table.glb', -3.3, 0, 11.15); // by the west window
+add('reception', 'dining_chair_black.glb', -2.65, 0, 11.15, -90);
 add('reception', 'floor_lamp_paper.glb', -3.55, 0, 14.95);
-add('reception', 'potted_tree.glb', -3.55, 0, 11.5);
-add('reception', 'exit_sign.glb', 4.38, 2.55, 12.1, -90, flat); // over Comfy's doors
+add('reception', 'potted_tree.glb', 2.1, 0, 15.0);
+add('reception', 'exit_sign.glb', 4.38, 2.55, 14.1, -90, flat); // over Comfy's doors
 
-// The conference room behind the game room: a long table (two pushed together), chairs.
-for (const x of [-1.9, 0.5]) add('conference', 'dining_table_wood.glb', x, 0, 8.5, 0);
-for (const x of [-2.6, -1.3, 0, 1.2]) {
-  add('conference', 'office_chair_mesh.glb', x, 0, 7.75, 0);
-  add('conference', 'office_chair_mesh.glb', x, 0, 9.25, 180);
+// The conference room behind the game room: a long table (two pushed together) running parallel
+// to the corridor, chairs down both sides.
+for (const z of [7.25, 9.15]) add('conference', 'dining_table_wood.glb', -0.7, 0, z, 90);
+for (const z of [6.9, 8.2, 9.5]) {
+  add('conference', 'office_chair_mesh.glb', -1.55, 0, z, 90);
+  add('conference', 'office_chair_mesh.glb', 0.15, 0, z, -90);
 }
 
 // The lift lobby: exit signs at both ends.
-add('elevators', 'exit_sign.glb', 4.62, 2.5, 12.1, 90, flat);
+add('elevators', 'exit_sign.glb', 4.62, 2.5, 14.1, 90, flat);
 add('elevators', 'exit_sign.glb', 6.05, 2.5, -6.48, 0, flat);
 
 // Open desk area: back-to-back rows of standing desks between the west windows and the walkway

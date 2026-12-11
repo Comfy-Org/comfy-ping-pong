@@ -35,15 +35,15 @@ export const HALL = { minX: -4.2, maxX: 17, minZ: -20.5, maxZ: -6.6 };
 /** The glass meeting room in the game room's north-west corner (the whiteboard in front of it). */
 const NWROOM = { minX: -4.2, maxX: -0.9, minZ: -9.8, maxZ: -6.6, door: [-9.0, -8.0] };
 /** The lift lobby: the real car's doors in its east wall (Elevator.js), more down both sides. */
-export const LIFT = { minX: 4.6, maxX: 7.5, minZ: -6.6, maxZ: 13.2, ceil: 2.8 };
+export const LIFT = { minX: 4.6, maxX: 7.5, minZ: -6.6, maxZ: 15.3, ceil: 2.8 };
 /**
  * Comfy's double doors, in the lift lobby's west wall at its south end (z span), and the side door
- * (lift lobby → desks, x span). Through the double doors you're right in reception: the sitting area
- * ahead by the windows, the desk on your right, the corridor to the game room just past it.
+ * (lift lobby → desks, x span). Through the double doors you're right in reception: the desk just on
+ * your right against the doors' wall, the sitting area ahead by the windows, the corridor past the desk.
  */
-const FRONT_DOOR = [11.4, 12.8];
+const FRONT_DOOR = [13.4, 14.8];
 const SIDE_DOOR = [5.55, 6.65];
-const RECEPTION = { minX: GAME.minX, maxX: LIFT.minX - 0.1, minZ: 11.0, maxZ: 15.5 };
+const RECEPTION = { minX: GAME.minX, maxX: LIFT.minX - 0.1, minZ: 10.4, maxZ: 15.5 };
 /**
  * The corridor runs north from reception to the game room: closet doors down its right side (the
  * lift lobby's wall), the conference room's slanted glass on its left, then it opens on the left
@@ -51,7 +51,7 @@ const RECEPTION = { minX: GAME.minX, maxX: LIFT.minX - 0.1, minZ: 11.0, maxZ: 15
  */
 const CORRIDOR = { minX: GAME.maxX, maxX: LIFT.minX - 0.1, minZ: 3.4, maxZ: RECEPTION.minZ };
 /** The conference room, a long room between the game room and reception, along the west windows; its
- * glass front runs on a slant beside the corridor, (n, 6.0) to (s, 11.0). */
+ * glass front runs on a slant beside the corridor, (n, 6.0) to (s, 10.4). */
 const CONF = { minX: GAME.minX, maxX: 3.15, minZ: GAME.maxZ, maxZ: RECEPTION.minZ };
 const CONF_GLASS = { n: 3.15, s: 2.6 };
 /** Where the elevators are in the lift lobby (door centres, z), each side. */
@@ -378,8 +378,8 @@ export function buildFloor(scene, shell, arena) {
     for (const z of [z0 + 0.2, z1 - 0.2]) box(0.006, OPEN_CEIL - GAME_LIGHTS.y - 0.06, 0.006, cable, x, GAME_LIGHTS.y + 0.06, z, { cast: false });
   };
   for (const x of GAME_LIGHTS.x) linear(x, -5.4, 4.6);
-  linear(-2.4, 11.6, 15.0);
-  linear(2.4, 11.6, 15.0);
+  linear(-2.4, 11.0, 15.0);
+  linear(1.2, 11.0, 15.0);
   // Sprinklers on the exposed ceiling.
   const chrome = mat(0xd8dadc, { roughness: 0.25, metalness: 0.9 });
   const white = mat(0xf4f3f0, { roughness: 0.6 });
@@ -482,9 +482,9 @@ export function buildFloor(scene, shell, arena) {
   weightRack(g, -3.72, 1.5);
   solid(-4.05, -3.35, 0.85, 2.15, 'weight_rack');
   // ---- reception: the curved, slatted desk and the Comfy sign on its tall black cabinet
-  // (On your right through Comfy's doors, against the conference room's wall.)
-  receptionDesk(g, 1.5, 11.95);
-  solid(0.55, 2.45, 11.0, 12.75, 'reception_desk');
+  // (Just on your right through Comfy's doors, against their wall; the way to the corridor is behind it.)
+  receptionDesk(g, 3.45, 12.45);
+  solid(2.5, LIFT.minX - 0.1, 11.6, 13.2, 'reception_desk');
   // (Against the south windows, past the sitting area.)
   comfyCabinet(g, 0.9, RECEPTION.maxZ - 0.32);
   solid(0.4, 1.4, RECEPTION.maxZ - 0.62, RECEPTION.maxZ, 'cabinet');
@@ -507,9 +507,9 @@ export function buildFloor(scene, shell, arena) {
   spot(6.4, -15.8, DROP_CEIL - 0.05, 0xfff6ea, 7, 8, 1.3); // meeting rooms
   spot(-2.5, -8.2, DROP_CEIL - 0.05, 0xfff6ea, 5, 6, 1.3); // the north-west meeting room
   spot(12.5, -15.5, KITCHEN_CEIL - 0.1, 0xffe9cc, 14, 13, 1.3); // kitchen + dining
-  for (const z of [-4.4, -1.0, 2.2, 5.4, 8.0, 10.6]) spot(6.05, z, LIFT.ceil - 0.05, 0xfff3e2, 6, 6, 1.3); // lift lobby
-  for (const [x, z] of [[-1.6, 13.4], [1.8, 13.2], [3.6, 12.2]]) spot(x, z, OPEN_CEIL - 0.4, 0xfff3e0, 9, 9, 1.3); // reception
-  spot(0.2, 8.5, OPEN_CEIL - 0.4, 0xfff3e0, 8, 9, 1.3); // conference room
+  for (const z of [-4.4, -1.0, 2.2, 5.4, 8.0, 10.6, 13.4]) spot(6.05, z, LIFT.ceil - 0.05, 0xfff3e2, 6, 6, 1.3); // lift lobby
+  for (const [x, z] of [[-1.6, 13.4], [1.4, 14.0], [3.4, 12.0]]) spot(x, z, OPEN_CEIL - 0.4, 0xfff3e0, 9, 9, 1.3); // reception
+  spot(-0.7, 8.2, OPEN_CEIL - 0.4, 0xfff3e0, 8, 9, 1.3); // conference room
   spot(3.8, 5.6, OPEN_CEIL - 0.4, 0xfff3e0, 5, 7, 1.2); // corridor
   const follow = spot(0, -12, DROP_CEIL - 0.1, 0xfff3e0, 0, 7, 1.0);
   follow.castShadow = true;
