@@ -45,9 +45,10 @@ export const LIFT = { minX: 4.6, maxX: 7.5, minZ: -6.6, maxZ: 15.3, ceil: 2.8 };
  */
 const FRONT_DOOR = [13.4, 14.8];
 const SIDE_DOOR = [5.55, 6.65];
-const RECEPTION = { minX: GAME.minX, maxX: LIFT.minX - 0.1, minZ: 10.4, maxZ: 17.2 };
-/** The small glass room by the west windows, between reception and the conference room. */
-const LATENT = { minX: GAME.minX, maxX: -0.8, minZ: 10.4, maxZ: 12.2, door: [-2.3, -1.3] };
+const RECEPTION = { minX: GAME.minX, maxX: LIFT.minX - 0.1, minZ: 9.4, maxZ: 17.2 };
+/** The small glass room in reception's far corner, by the west windows (on its own, clear of the
+ * conference room). */
+const LATENT = { minX: GAME.minX, maxX: -1.6, minZ: 10.6, maxZ: 12.4, door: [-2.7, -1.8] };
 /** The rooms along reception's south side: Pixel (glass) and VAE (dark glass, behind the desk). */
 const SOUTH = { minZ: 17.2, maxZ: 20.4, pixel: [-0.4, 2.3] };
 /**
@@ -346,13 +347,16 @@ export function buildFloor(scene, shell, arena) {
     box(0.22, 0.5, 0.01, mat(0x2b2b2e, { roughness: 0.8 }), 0.42, 1.38, CONF.minZ + 0.135, { cast: false });
     void poster;
   }
-  // The conference room's glass onto reception, east of the Latent Space.
+  // The conference room's glass onto reception, east of its solid west end.
   glassWall(CONF_GLASS.s - LATENT.maxX, 0.04, (LATENT.maxX + CONF_GLASS.s) / 2, CONF.maxZ, 2.7);
   box(CONF_GLASS.s - LATENT.maxX, WALL_H - 2.7, 0.2, wallMat, (LATENT.maxX + CONF_GLASS.s) / 2, 2.7, CONF.maxZ, { cast: false });
   solid(LATENT.maxX, CONF_GLASS.s, CONF.maxZ - 0.05, CONF.maxZ + 0.05, 'glass');
-  // The Latent Space: a white wall by the window, then glass and its door, glass on its east side.
+  // The Latent Space: a white wall by the window, then glass and its door, glass on its east side,
+  // a solid back wall (open floor between it and the conference room).
   {
     const L = LATENT;
+    box(L.maxX - L.minX, WALL_H, 0.12, wallMat, (L.minX + L.maxX) / 2, 0, L.minZ);
+    solid(L.minX, L.maxX, L.minZ - 0.06, L.minZ + 0.06, 'wall');
     const wallEnd = L.door[0] - 0.3;
     box(wallEnd - L.minX, WALL_H, 0.12, wallMat, (L.minX + wallEnd) / 2, 0, L.maxZ);
     glassWall(L.door[0] - wallEnd, 0.04, (wallEnd + L.door[0]) / 2, L.maxZ, 2.7);
@@ -563,7 +567,7 @@ export function buildFloor(scene, shell, arena) {
   spot(12.5, -15.5, KITCHEN_CEIL - 0.1, 0xffe9cc, 14, 13, 1.3); // kitchen + dining
   for (const z of [-4.4, -1.0, 2.2, 5.4, 8.0, 10.6, 13.4]) spot(6.05, z, LIFT.ceil - 0.05, 0xfff3e2, 6, 6, 1.3); // lift lobby
   for (const [x, z] of [[-1.8, 15.4], [1.4, 13.4], [-2.6, 12.9]]) spot(x, z, OPEN_CEIL - 0.4, 0xfff3e0, 9, 9, 1.3); // reception
-  spot(-0.7, 8.2, OPEN_CEIL - 0.4, 0xfff3e0, 8, 9, 1.3); // conference room
+  spot(-0.7, 7.7, OPEN_CEIL - 0.4, 0xfff3e0, 8, 9, 1.3); // conference room
   spot(3.8, 5.6, OPEN_CEIL - 0.4, 0xfff3e0, 5, 7, 1.2); // corridor
   const follow = spot(0, -12, DROP_CEIL - 0.1, 0xfff3e0, 0, 7, 1.0);
   follow.castShadow = true;
@@ -586,6 +590,7 @@ export function buildFloor(scene, shell, arena) {
     { minX: CONF_GLASS.n + 0.1 + M, maxX: CORRIDOR.maxX - wallIn, minZ: GAME.maxZ - 0.6, maxZ: RECEPTION.minZ + 0.6 },
     { minX: LATENT.maxX + 0.05 + M, maxX: RECEPTION.maxX - wallIn, minZ: RECEPTION.minZ + wallIn, maxZ: RECEPTION.maxZ - wallIn },
     { minX: RECEPTION.minX + winIn, maxX: RECEPTION.maxX - wallIn, minZ: LATENT.maxZ + 0.06 + M, maxZ: RECEPTION.maxZ - wallIn },
+    { minX: RECEPTION.minX + winIn, maxX: RECEPTION.maxX - wallIn, minZ: RECEPTION.minZ + wallIn, maxZ: LATENT.minZ - 0.06 - M },
     { minX: LIFT.minX + wallIn, maxX: LIFT.maxX - wallIn, minZ: LIFT.minZ + wallIn, maxZ: LIFT.maxZ - wallIn },
     { minX: LIFT.minX - 0.9, maxX: LIFT.minX + 0.8, minZ: midDoor - 0.4, maxZ: midDoor + 0.4 },
     { minX: SIDE_DOOR[0] + M, maxX: SIDE_DOOR[1] - M, minZ: HALL.maxZ - 0.8, maxZ: HALL.maxZ + 0.8 },
@@ -609,7 +614,7 @@ export function buildFloor(scene, shell, arena) {
     { minX: MEET.minX - 0.15, maxX: MEET.maxX, minZ: MEET.minZ, maxZ: MEET.maxZ + 0.15 },
     { minX: NWROOM.minX, maxX: NWROOM.maxX + 0.15, minZ: NWROOM.minZ - 0.15, maxZ: NWROOM.maxZ + 0.15 },
     { minX: CONF.minX, maxX: CONF_GLASS.s + 0.1, minZ: CONF.minZ + 0.05, maxZ: CONF.maxZ },
-    { minX: LATENT.minX, maxX: LATENT.maxX + 0.15, minZ: LATENT.minZ, maxZ: LATENT.maxZ + 0.15 },
+    { minX: LATENT.minX, maxX: LATENT.maxX + 0.15, minZ: LATENT.minZ - 0.15, maxZ: LATENT.maxZ + 0.15 },
   ];
 
   const ceilAt = (x, z) => {
