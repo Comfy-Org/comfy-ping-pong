@@ -57,7 +57,7 @@ route the video walks. Each area's name pops up as you walk in:
   your left, against the doors' wall, with the VAE room's dark glass doors behind it and the glass Pixel room
   next to that. Ahead-left, the cream sofa faces you across two round coffee tables, with green swivel chairs,
   TVs on stands and globe lamps. Straight ahead are the black cabinet and a round table by the windows. Ahead-right
-  is the small glass Latent Space, then the glass **conference room** (slanted glass on the corridor, windows on
+  is the small glass Latent Space, on its own in the far corner by the windows, and past open floor the glass **conference room** (slanted glass on the corridor, windows on
   its far wall, a wooden slat ceiling, its long table parallel to the corridor). The corridor runs off on your
   right along the conference room's glass, past a row of mustard chairs, with closet doors and posters on its
   right. At its end the game room opens on the left, by the coat rack.

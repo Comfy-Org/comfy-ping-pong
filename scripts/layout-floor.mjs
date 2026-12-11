@@ -45,7 +45,7 @@ add('game', 'wall_posters.glb', 3.08, 1.6, 2.1, -90, flat);
 add('game', 'coat_rack.glb', 2.8, 0, 3.75); // at the corridor's mouth
 add('corridor', 'wall_posters.glb', 4.28, 1.6, 7.08, -90, flat); // by the closet doors
 // Mustard swivel chairs in a row down the corridor, against the conference room's glass.
-for (const [x, z] of [[3.07, 7.6], [2.93, 8.5], [2.78, 9.4]]) add('corridor', 'lounge_chair.glb', x, 0, z, 160, { tint: '#b08a3a' });
+for (const [x, z] of [[3.07, 7.2], [2.91, 8.0], [2.74, 8.8]]) add('corridor', 'lounge_chair.glb', x, 0, z, 160, { tint: '#b08a3a' });
 add('game', 'exit_sign.glb', 3.8, 2.55, 3.52, 0, flat); // at the corridor's end
 
 // The north-west meeting room: a round table, two chairs.
@@ -69,16 +69,17 @@ add('reception', 'cafe_table.glb', -3.3, 0, 12.95); // the window nook
 add('reception', 'dining_chair_black.glb', -2.7, 0, 12.95, -90);
 add('reception', 'dining_chair_black.glb', -3.4, 0, 13.55, 180);
 add('reception', 'exit_sign.glb', 4.38, 2.55, 14.1, -90, flat); // over Comfy's doors
-// The Latent Space, the small glass room by the windows: a round table, two chairs, a whiteboard.
-add('reception', 'cafe_table.glb', -3.1, 0, 11.3);
-add('reception', 'office_chair_mesh.glb', -3.1, 0, 10.75, 0);
-add('reception', 'office_chair_mesh.glb', -2.5, 0, 11.5, -90);
-add('reception', 'rolling_whiteboard.glb', -1.35, 0, 11.2, -90);
+// The Latent Space, the small glass room in the far corner by the windows: a round table, two
+// chairs, a whiteboard.
+add('reception', 'cafe_table.glb', -3.2, 0, 11.5);
+add('reception', 'office_chair_mesh.glb', -3.2, 0, 10.95, 0);
+add('reception', 'office_chair_mesh.glb', -2.6, 0, 11.7, -90);
+add('reception', 'rolling_whiteboard.glb', -1.95, 0, 11.4, -90);
 
 // The conference room behind the game room: a long table (two pushed together) running parallel
 // to the corridor, chairs down both sides.
-for (const z of [7.25, 9.15]) add('conference', 'dining_table_wood.glb', -0.7, 0, z, 90);
-for (const z of [6.9, 8.2, 9.5]) {
+for (const z of [6.85, 8.55]) add('conference', 'dining_table_wood.glb', -0.7, 0, z, 90);
+for (const z of [6.7, 7.7, 8.7]) {
   add('conference', 'office_chair_mesh.glb', -1.55, 0, z, 90);
   add('conference', 'office_chair_mesh.glb', 0.15, 0, z, -90);
 }
