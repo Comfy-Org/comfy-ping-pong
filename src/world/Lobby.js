@@ -1,5 +1,5 @@
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { captureRoomReflections } from './RoomReflections.js';
+import { captureEnvironment } from './ReflectionProbe.js';
 import { SproCafe, SPRO_ENTRY, SPRO_REGISTER, loadSproChair } from './SproCafe.js';
 import { StreetReflections } from './StreetReflections.js';
 import { HowardFrontage, HOWARD_JOIN } from './HowardFrontage.js';
@@ -41,6 +41,8 @@ const RADIUS = 0.26;
 const PODIUM_H = 8.95; // two-story base below the sawtooth tower
 const BRICK_TILE = 2.56; // 32 brick courses at 80 mm in a repeat
 const SPEAR_PIERS = [-12.9, -5.5, 1.9, 9.3, 16.7, 24.1, 31.5, 38.9, 42.25];
+// Below the canopy the plaque sits on a broad brick cheek with a deep return into the entry.
+const ENTRY_PIER = { minX: 0.14, maxX: 2.53, back: -0.24, front: 0.98 };
 const FRONT_Z = 8.8; // 201 Spear's glass line along Spear St
 const CORNER_X = -13.7; // its Howard St face
 const EAST_X = 42.6; // its east end, on the plaza
@@ -249,7 +251,7 @@ export class Lobby {
     this._merged(() => this._groundFloor());
     this._merged(() => this._cafe(chair));
     if (this.game.renderer) {
-      this._roomReflection = captureRoomReflections(this.game.renderer, this.group, new THREE.Vector3(4.9, 1.6, 2.65));
+      this._roomReflection = captureEnvironment(this.game.renderer, this.group, new THREE.Vector3(4.9, 1.6, 2.65));
       for (const mat of [this._whiteGlass, this._satin, this._liftSteel]) {
         mat.envMap = this._roomReflection.texture;
         mat.needsUpdate = true;
@@ -262,6 +264,16 @@ export class Lobby {
     this._signals();
     this._details();
     this._cars();
+    if (this.game.renderer) {
+      // Capture the parked cars, trees and opposite brick facade at pedestrian height.
+      const movingCars = this._carList.map(({ car }) => car);
+      this._doorReflection = captureEnvironment(this.game.renderer, this.group,
+        new THREE.Vector3(DOOR_MID, 1.65, FRONT_Z + 0.15), {
+          resolution: 256, far: 160, exclude: [this._entranceGlass, ...movingCars],
+        });
+      this._entranceGlass.envMap = this._doorReflection.texture;
+      this._entranceGlass.needsUpdate = true;
+    }
     this.gulls = new Gulls(this.game, this.group, this._perches, { count: 6, center: new THREE.Vector3(-6, 0, 18), radius: 26 });
     this.group.updateMatrixWorld(true);
     this.seats = new Seats(this.game, this.explore, this._seatProps ?? [], []);
@@ -305,7 +317,7 @@ export class Lobby {
     g.add(sun, sun.target);
     // Inside: warm downlight from the ceiling (no shadows; the sun does those).
     for (const [x, z] of [[-3.2, 6.2], [0.6, 2.6], [1.2, 6.4], [6.05, -1.6], [6.05, -5.4], [8.4, 5.2], [11.2, 4.6]]) {
-      const l = new THREE.SpotLight('#fff3e3', 9, 12, 1.21, 0.85, 1.35);
+      const l = new THREE.SpotLight('#ffcf8e', 21, 10, 1.21, 0.85, 1.35);
       l.position.set(x, LOBBY.h - 0.18, z);
       l.target.position.set(x, 0.3, z);
       g.add(l, l.target);
@@ -351,7 +363,7 @@ export class Lobby {
     fl.repeat.set((FRONT_Z - Z0) / 3, (X1 - X0) / 3);
     this._flat(X1 - X0, FRONT_Z - Z0, new THREE.MeshStandardMaterial({ map: fl, roughness: 0.68, metalness: 0.02 }), (X0 + X1) / 2, (Z0 + FRONT_Z) / 2);
     // Ceiling, solid to the sun so only what comes through the glass lands inside.
-    const ceilMat = new THREE.MeshStandardMaterial({ color: '#f4f3ef', emissive: '#55544e', roughness: 0.9, side: THREE.DoubleSide });
+    const ceilMat = new THREE.MeshStandardMaterial({ color: '#f5edda', emissive: '#796340', roughness: 0.9, side: THREE.DoubleSide });
     this._box(X1 - X0 + 0.4, 0.3, FRONT_Z - Z0 + 0.4, ceilMat, (X0 + X1) / 2, L.h, (Z0 + FRONT_Z) / 2);
     // Recessed lights: square trims with three heads, and round pinholes between.
     const spots = [];
@@ -376,9 +388,9 @@ export class Lobby {
 
     const wall = (this._wallMat = new THREE.MeshStandardMaterial({ color: '#efede8', roughness: 0.85 }));
     this._satin = new THREE.MeshStandardMaterial({ color: '#c6c9cc', emissive: '#41413f', metalness: 0.52, roughness: 0.31, envMapIntensity: 0.90, map: brushedTexture() });
-    const whiteGlass = (this._whiteGlass = new THREE.MeshStandardMaterial({ color: '#e9ece6', emissive: '#545852', roughness: 0.15, metalness: 0.055, envMapIntensity: 0.48 }));
+    const whiteGlass = (this._whiteGlass = new THREE.MeshStandardMaterial({ color: '#efe8d7', emissive: '#67593e', roughness: 0.15, metalness: 0.055, envMapIntensity: 0.48 }));
     const joint = new THREE.MeshStandardMaterial({ color: '#b9bcbc', roughness: 0.4 });
-    const cove = new THREE.MeshBasicMaterial({ color: '#fff3df' });
+    const cove = new THREE.MeshBasicMaterial({ color: '#ffe4ae' });
     const base = new THREE.MeshStandardMaterial({ color: '#3d3d3f', roughness: 0.4 });
     const C0 = CAFE_LINK.z0;
     const C1 = CAFE_LINK.z1;
@@ -502,8 +514,9 @@ export class Lobby {
     const L = LOBBY, z = FRONT_Z;
     this._glass = new THREE.MeshPhysicalMaterial({ color: '#d6e6ec', roughness: 0.04, transmission: 0.9,
       transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false });
-    const glass = this.reflections.glass('spear', { color: '#b8a57f', reflectivity: 0.64,
-      transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
+    const glass = this._entranceGlass = this.reflections.clearGlass('spear', {
+      color: '#b79d6c', reflectivity: 0.94, opacity: 0.28,
+    });
     const steel = this._satin;
     const bronze = new THREE.MeshStandardMaterial({ color: '#302e2b', metalness: 0.36, roughness: 0.43 });
     const left = SPEAR_PIERS[2], right = SPEAR_PIERS[3];
@@ -1148,14 +1161,24 @@ export class Lobby {
     box(width + 0.7, 0.14, depth + 0.7, soffit, xMid, PODIUM_H - 0.14, zMid);
     // The corner pier is shared by the two streets. The other piers extend to
     // the soffit and stand proud of both levels of glass.
+    const pier = (w, h, d, x, z) => {
+      stone(w, h, d, x, 0, z);
+      this.colliders.push({ minX: x - w / 2, maxX: x + w / 2,
+        minZ: z - d / 2, maxZ: z + d / 2, name: 'pier' });
+    };
     const piers = (centres, alongSpear) => {
       for (const c of centres) {
         const first = alongSpear && c === SPEAR_PIERS[0];
         const w = alongSpear ? (first ? 1.8 : 1.26) : 0.92;
         const d = alongSpear ? (first ? 1.05 : 0.88) : 1.20;
         const x = alongSpear ? c : CORNER_X - 0.18, z = alongSpear ? FRONT_Z + 0.20 : c;
-        stone(w, PODIUM_H, d, x, 0, z);
-        this.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, name: 'pier' });
+        if (alongSpear && c === SPEAR_PIERS[2]) {
+          const { minX, maxX, front, back } = ENTRY_PIER;
+          pier(maxX - minX, LOBBY.h, front - back, (minX + maxX) / 2, FRONT_Z + (front + back) / 2);
+          stone(w, PODIUM_H - LOBBY.h, d, x, LOBBY.h, z);
+        } else {
+          pier(w, PODIUM_H, d, x, z);
+        }
       }
     };
     piers(SPEAR_PIERS, true);
@@ -1222,7 +1245,7 @@ export class Lobby {
       sign.rotation.y = angle; sign.position.set(x, base + w * 0.25, z);
       sign.castShadow = true; this.group.add(sign);
     };
-    const plaqueX = SPEAR_PIERS[2], plaqueZ = FRONT_Z + 0.66;
+    const plaqueX = ENTRY_PIER.maxX - 0.72, plaqueZ = FRONT_Z + ENTRY_PIER.front + 0.02;
     box(0.65, 0.31, 0.036, steel, plaqueX, 1.68, plaqueZ);
     const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.625, 0.287),
       new THREE.MeshStandardMaterial({ map: textTexture('wework', '#f1eee9', '#1b1c1c', 512, 224, 85), roughness: 0.56 }));
