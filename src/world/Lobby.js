@@ -1,4 +1,4 @@
-import { makeEntranceTree } from './EntranceTree.js';
+import { EntranceTrees } from './EntranceTree.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { captureEnvironment } from './ReflectionProbe.js';
 import { SproCafe, SPRO_ENTRY, SPRO_REGISTER, loadSproChair } from './SproCafe.js';
@@ -1742,14 +1742,16 @@ export class Lobby {
       branches.push(new THREE.Matrix4().compose(a.clone().lerp(b, 0.5),
         new THREE.Quaternion().setFromUnitVectors(up, direction.normalize()), scale));
     };
-    for (const [x, z, kind] of list) {
-      this.colliders.push({ minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2, name: 'tree' });
+    const entranceTrees = new EntranceTrees(mulberry(201));
+    for (const [x, z, kind, side] of list) {
+      const radius = kind === 'entrancePlane' ? (side === 'right' ? 0.30 : 0.24) : 0.2;
+      this.colliders.push({ minX: x - radius, maxX: x + radius, minZ: z - radius, maxZ: z + radius, name: 'tree' });
       if (kind === 'ficus') {
         addPrunedFicus(x, z, mulberry(808 + Math.round(x)), wood, crowns, colors, limb);
         continue;
       }
       if (kind === 'entrancePlane') {
-        const tree = makeEntranceTree(mulberry(201));
+        const tree = entranceTrees.create(side, mulberry(side === 'right' ? 201 : 208));
         tree.position.set(x, 0, z);
         this.group.add(tree);
         continue;
@@ -1831,7 +1833,8 @@ export class Lobby {
     // Trees, where Street View has them.
     const trees = [];
     for (const x of [-10.5, -4, 2.5, 7.6, 15.5, 22, 28.5, 35, 41.5, 48, 54.5]) {
-      trees.push([x, SPEAR.near - 0.9, x === 7.6 ? 'entrancePlane' : 'plane']);
+      const side = x === 2.5 ? 'left' : x === 7.6 ? 'right' : null;
+      trees.push([x, SPEAR.near - 0.9, side ? 'entrancePlane' : 'plane', side]);
     }
     for (const x of [-12, -5, 2, 9, 16, 23, 30, 37, 44, 51]) trees.push([x, SPEAR.far + 0.9, 'ficus']);
     for (const z of [-24, -17.5, -6, 0.5]) trees.push([HOWARD.near + 0.75, z, 'plane']);
