@@ -122,6 +122,7 @@ export class DebugView {
     this.hud.textContent = [
       `${this._fps.toFixed(0)} fps  ${this._ft.toFixed(1)} ms`,
       `${info.render.calls} draws  ${(info.render.triangles / 1000).toFixed(0)}k tris`,
+      `${this.game.renderer.getPixelRatio().toFixed(2)}x pixels`,
       `${info.memory.geometries} geo  ${info.memory.textures} tex`,
       pos ? `x ${pos.x.toFixed(2)}  z ${pos.z.toFixed(2)}  yaw ${w.yaw.toFixed(2)}${zone ? '  ' + zone : ''}` : 'at the table',
       w?.sit ? `seated  y ${w.sit.y.toFixed(2)}` : '',

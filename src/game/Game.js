@@ -17,6 +17,7 @@ import { Explore } from '../world/Explore.js';
 import { zoneAt } from '../world/Floor.js';
 import { listenForKonami, Confetti } from './Konami.js';
 import { DebugView } from '../dev/DebugView.js';
+import { DynamicResolution } from '../render/DynamicResolution.js';
 
 /** Split a spin vector into topspin (+) / backspin (−) and sidespin, relative to travel. */
 function spinParts(vel, spin) {
@@ -33,7 +34,7 @@ export class Game {
   constructor(container, { characters = [ROSTER.matt, ROSTER.deep], difficulty = 'medium' } = {}) {
     this.container = container;
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.resolution = new DynamicResolution(this.renderer); // sets the pixel ratio
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -683,6 +684,8 @@ export class Game {
     this.hud.update(dt);
     this.camera.updateMatrixWorld();
     this.sfx.setListener(this.camera);
+    if (this.explore.world === 'office') this.arena.lightBudget?.update(this.camera, dt);
+    this.resolution.update();
     this.renderer.render(this.scene, this.camera);
     this.debug.update(dt);
   }
@@ -723,6 +726,7 @@ export class Game {
   _resize() {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
+    this.resolution.refresh();
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     // Keep the whole table in view on narrow (portrait) screens.
