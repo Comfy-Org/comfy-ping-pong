@@ -27,6 +27,10 @@ export const ROOM = { minX: -3.6, maxX: 2.95, minZ: -6.35, maxZ: 5.75, ceiling: 
 const RADIUS = 0.26;
 /** Other characters' footprint (shoulders are wider than the walker's feet circle, but this feels fair). */
 const BODY_RADIUS = 0.24;
+/** How far off a doorway's clear width you can be and still slip round its edge (m). */
+const CORNER = 0.2;
+/** The furthest a walker moves between collision checks (m). */
+const STRIDE = 0.1;
 const WALK = 1.5;
 const JOG = 3.3;
 
@@ -307,6 +311,9 @@ export class Explore {
     const w = me.walk;
     if (this.cinematic) {
       this._nearSpot = null;
+      // It may leave you somewhere else: the follow camera sizes up the walls afresh.
+      this._close = undefined;
+      this._over = 0;
       this.cinematic.update(dt);
       return;
     }
@@ -349,7 +356,7 @@ export class Explore {
     // quicker to stop). Changing direction goes through it too, so a reversal slows, turns, goes.
     this._vel ??= new THREE.Vector3();
     const want = this._move.clone().multiplyScalar(speed);
-    this._vel.lerp(want, Math.min(1, dt * (speed > 0 ? 5.5 : 7)));
+    this._vel.lerp(want, ease(speed > 0 ? 5.8 : 7.5, dt));
     if (this._vel.lengthSq() < 1e-4 && !moving) this._vel.set(0, 0, 0);
     const before = { x: w.pos.x, z: w.pos.z };
     // Like most open-world games: walking forward, the camera swings in behind you unless
@@ -358,12 +365,19 @@ export class Explore {
       const behind = w.yaw + Math.PI;
       this.yaw += wrapAngle(behind - this.yaw) * Math.min(1, dt * 1.6 * (w.speed / WALK));
     }
-    w.pos.x += this._vel.x * dt;
-    w.pos.z += this._vel.z * dt;
-    this.collide(w.pos);
+    // In short steps, so a slow frame can't carry you right through a wall.
+    const steps = Math.max(1, Math.ceil((this._vel.length() * dt) / STRIDE));
+    let hit = false;
+    for (let i = 0; i < steps; i++) {
+      w.pos.x += (this._vel.x * dt) / steps;
+      w.pos.z += (this._vel.z * dt) / steps;
+      this.collide(w.pos);
+      hit ||= this._hitWall;
+    }
+    this._hitWall = hit;
     // The legs follow how fast you actually moved (pushing into a wall slows them down).
     const moved = Math.hypot(w.pos.x - before.x, w.pos.z - before.z) / Math.max(dt, 1e-3);
-    w.speed += (moved - w.speed) * Math.min(1, dt * 12);
+    w.speed += (moved - w.speed) * ease(13.4, dt);
     if (this._hitWall) this._vel.multiplyScalar(Math.max(0, 1 - dt * 6));
     // Pushing into a wall for a moment counts as a bump (the narrator keeps score).
     this._wallPush = moving && this._hitWall ? (this._wallPush ?? 0) + dt : 0;
@@ -523,8 +537,29 @@ export class Explore {
       }
       p.x = best.x;
       p.z = best.z;
+      this._roundCorner(p, bx - p.x, bz - p.z);
     }
     if (self === this.game.players[this.game.localSide]) this._hitWall = bx !== p.x || bz !== p.z;
+  }
+
+  /**
+   * Stopped by a wall right next to a doorway: slip round its edge instead of standing against it.
+   * (ox, oz) is how far into the wall you were heading.
+   */
+  _roundCorner(p, ox, oz) {
+    const far = Math.hypot(ox, oz);
+    if (far < 1e-5) return;
+    const tx = -oz / far, tz = ox / far; // along the wall
+    for (let d = 0.04; d <= CORNER; d += 0.04)
+      for (const s of [1, -1]) {
+        const x = p.x + tx * s * d, z = p.z + tz * s * d;
+        // Open floor a little past the wall there (not just another corner of this room).
+        if (!this.rects.some((r) => x + (ox / far) * 0.2 >= r.minX && x + (ox / far) * 0.2 <= r.maxX && z + (oz / far) * 0.2 >= r.minZ && z + (oz / far) * 0.2 <= r.maxZ)) continue;
+        const go = Math.min(d, far * (1.2 - d / CORNER)); // quicker the nearer you are, like sliding round a post
+        p.x += tx * s * go;
+        p.z += tz * s * go;
+        return;
+      }
   }
 
   /** Which part of the office you're in: its name shows briefly as you walk in (GTA-style). */
@@ -571,40 +606,91 @@ export class Explore {
     // front of the first wall (or ceiling). Checking only the end point let the camera sit on the
     // far side of a wall, e.g. still in the game room while you walked out through the doorway.
     const a = Math.min(1, dt * 8);
+    this._closeIn(look, want, dt);
     this._clampToView(look, want);
     this._camPos.lerp(want, a);
     // The eased position can lag behind a wall too: pull it in at once (it eases back out).
     this._clampToView(look, this._camPos);
     this._camLook.lerp(look, a);
     cam.position.copy(this._camPos);
-    cam.lookAt(this._camLook);
+    // Squeezed up against you (your back to a wall): over your head instead of into your shirt.
+    const near = 1 - THREE.MathUtils.smoothstep(this._camPos.distanceTo(look), 0.35, 1.2);
+    this._over = THREE.MathUtils.lerp(this._over ?? near, near, ease(10, dt));
+    if (this._over > 0.001) {
+      const { x, z } = this._camPos;
+      const top = Math.max(0, ...this.camRects.filter((r) => !r.closed && x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ).map((r) => r.top));
+      cam.position.y += Math.max(0, Math.min(0.8 * this._over, top - 0.05 - cam.position.y));
+      look.copy(this._camLook);
+      look.x -= Math.sin(this.yaw) * 0.65 * this._over;
+      look.z -= Math.cos(this.yaw) * 0.65 * this._over;
+      cam.lookAt(look);
+    } else cam.lookAt(this._camLook);
   }
 }
 
 const _ray = new THREE.Vector3();
 const _bodyFwd = new THREE.Vector3();
 const _probe = new THREE.Vector3();
+const _feel = new THREE.Vector3();
 const _head = new THREE.Vector3();
 const _otherHead = new THREE.Vector3();
 
+/** Feelers either side of the camera: how far round (rad), and how much they matter (1 = as much as a wall in the way). */
+const FEELERS = [[0.22, 0.75], [0.45, 0.5], [0.75, 0.25]];
+
+/**
+ * With a wall edge coming up beside the line to the camera (rounding a corner, going through a
+ * doorway), brings `want` closer ahead of time, so that the camera has less far to jump once
+ * the wall is between you.
+ */
+Explore.prototype._closeIn = function (from, want, dt) {
+  _ray.subVectors(want, from);
+  const { x, y, z } = _ray;
+  const full = _ray.length();
+  let near = full;
+  for (const [turn, weight] of FEELERS)
+    for (const t of [turn, -turn]) {
+      _feel.set(from.x + x * Math.cos(t) + z * Math.sin(t), from.y + y, from.z + z * Math.cos(t) - x * Math.sin(t));
+      near = Math.min(near, full + (this._clearTo(from, _feel) - full) * weight);
+    }
+  const ratio = near / full;
+  this._close = THREE.MathUtils.lerp(this._close ?? ratio, ratio, ease(ratio < (this._close ?? 1) ? 9 : 3, dt));
+  want.copy(from).addScaledVector(_ray.set(x, y, z), this._close);
+};
+
 /** Moves `p` toward `from` so the segment between them stays inside the camera's space. */
 Explore.prototype._clampToView = function (from, p) {
+  const clear = this._clearTo(from, p);
+  _ray.subVectors(p, from);
+  const len = _ray.length();
+  if (clear < len) p.copy(from).addScaledVector(_ray, clear / len);
+};
+
+/** How far you can see from `from` toward `p` (the whole way if nothing's between them). */
+Explore.prototype._clearTo = function (from, p) {
   const within = (v, r) => v.x > r.minX && v.x < r.maxX && v.z > r.minZ && v.z < r.maxZ;
   const inside = (v) => this.camRects.some((r) => !r.closed && within(v, r) && v.y < r.top) && !this.camBlocks?.some((r) => within(v, r));
   _ray.subVectors(p, from);
   const len = _ray.length();
-  if (len < 1e-4) return;
+  if (len < 1e-4) return len;
   const STEP = 0.06; // well under the 0.4 m gap a wall leaves between the camera rects
   let clear = len;
+  // Standing in a gap between two of the camera's spaces (a doorway, say): that isn't a wall in the way.
+  let gap = inside(from) ? 0 : 0.6;
   for (let d = STEP; d < len + STEP; d += STEP) {
     _probe.copy(from).addScaledVector(_ray, Math.min(d, len) / len);
-    if (!inside(_probe)) {
+    const open = inside(_probe);
+    if (open) gap = 0;
+    else if (d > gap) {
       clear = Math.max(0.25, d - STEP - 0.12); // stop a little short so the near plane doesn't clip it
       break;
     }
   }
-  if (clear < len) p.copy(from).addScaledVector(_ray, clear / len);
+  return clear;
 };
+
+/** How much of the way to go this frame, easing at `rate` per second: the same at any frame rate. */
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 function wrapAngle(a) {
   return Math.atan2(Math.sin(a), Math.cos(a));

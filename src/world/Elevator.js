@@ -427,10 +427,14 @@ export class Elevator {
     // The camera follows you right out, so the doors don't shut with it still in the car.
     this._camGoal(new THREE.Vector3(WALL_X - 0.6, 1.8, MID_Z + (office ? -0.15 : 0.35)), look, 2.3);
     await this._walkTo(w, ELEVATOR_SPOT.x - 0.9, MID_Z, 1.3);
-    if (office) await this._turnTo(w, 0);
-    // Hand the camera back, behind you.
+    // Hand the camera back, behind you (swinging round there as you turn, not once you're walking).
     ex.yaw = office ? Math.PI : Math.PI / 2;
     ex.pitch = 0.25;
+    if (office) {
+      const back = ex.dist * Math.cos(ex.pitch);
+      this._camGoal(new THREE.Vector3(w.pos.x, 1.45 + Math.sin(ex.pitch) * ex.dist, w.pos.z - back), new THREE.Vector3(w.pos.x, 1.45, w.pos.z), 0.7);
+      await this._turnTo(w, 0);
+    }
     ex._camPos.copy(g.camera.position);
     ex._camLook.copy(this._look);
     ex.cinematic = null;
