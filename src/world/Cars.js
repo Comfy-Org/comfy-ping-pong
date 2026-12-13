@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
@@ -74,7 +76,7 @@ const KINDS = {
   // The short overhangs and cab-forward roof of the Jaguar I-PACE.
   waymo: {
     L: 4.68, W: 1.90, H: 1.56, wb: 2.99, fo: 0.83, r: 0.36, tw: 0.24, clr: 0.21,
-    nose: 0.73, belt: 1.02, deck: 1.08, cowl: 1.28, roofF: 2.03, roofR: 3.68,
+    nose: 0.83, belt: 1.04, deck: 1.17, cowl: 1.25, roofF: 2.13, roofR: 3.63,
     deckZ: 4.38, bpillar: 0.49, lights: 'slim', hatch: true, autonomous: true,
   },
   // Mercedes Sprinter / Ford Transit-ish high-roof delivery van.
@@ -151,7 +153,8 @@ export function makeCar(i, opts = {}) {
   const body = new THREE.Mesh(g.body, cache.get(key));
   body.castShadow = true;
   body.receiveShadow = true;
-  const glass = new THREE.Mesh(g.glass, k.bus ? (finishes?.busGlass ?? mats.glass) : (finishes?.glass ?? mats.cabinGlass));
+  const cabinGlass = k.autonomous ? finishes?.tintedGlass : finishes?.glass;
+  const glass = new THREE.Mesh(g.glass, k.bus ? (finishes?.busGlass ?? mats.glass) : (cabinGlass ?? mats.cabinGlass));
   const occupied = opts.driver && !k.bus && !k.autonomous;
   if (occupied && !g.occupiedTrim) g.occupiedTrim = merge([g.trim, driverGeometry(k)]);
   const trim = new THREE.Mesh(occupied ? g.occupiedTrim : g.trim, mats.trim);
@@ -179,7 +182,7 @@ export function makeCar(i, opts = {}) {
     obj.add(w);
   }
   return {
-    obj, len: k.L, width: k.W, height: k.H + (k.autonomous ? 0.56 : 0), kind,
+    obj, len: k.L, width: k.W, height: k.H + (k.autonomous ? 0.62 : 0), kind,
     setBraking(active) {
       lights.geometry = active ? g.brakingLights : g.lights;
     },
@@ -193,13 +196,16 @@ export class VehicleFinishes {
     this.glass = reflections.clearGlass(viewpoint, {
       color: '#677479', reflectivity: 0.83, opacity: 0.49, side: THREE.FrontSide,
     });
+    this.tintedGlass = reflections.clearGlass(viewpoint, {
+      color: '#293545', reflectivity: 0.34, opacity: 0.86, side: THREE.FrontSide,
+    });
     this.busGlass = reflections.glass(viewpoint, { color: '#26343d', reflectivity: 0.45 });
     this.paints = new Map();
   }
 
   setEnvironment(texture) {
     this.envMap = texture;
-    for (const material of [this.glass, this.busGlass, ...this.paints.values()]) {
+    for (const material of [this.glass, this.tintedGlass, this.busGlass, ...this.paints.values()]) {
       material.envMap = texture;
       material.needsUpdate = true;
     }
@@ -595,7 +601,7 @@ function blobGeo(k) {
  * The wheel, axis along x with its rim face on +x: a lathed tyre with rounded sidewalls, a dark
  * rim well, a brake disc, five silver spokes, a rim lip and a centre cap.
  */
-function wheelGeo(r, tw, insetRim = false) {
+function wheelGeo(r, tw, insetRim = false, graphite = false) {
   const ri = r * 0.68, h = tw / 2;
   const parts = [];
   const shoulder = [
@@ -620,14 +626,15 @@ function wheelGeo(r, tw, insetRim = false) {
   const ring = new THREE.RingGeometry(ri - 0.022, ri + 0.004, 28, 1);
   ring.rotateX(-Math.PI / 2);
   ring.translate(0, h * 0.82, 0);
-  parts.push(tint(ring, '#c3c7cb'));
-  for (let spoke = 0; spoke < 5; spoke++) {
-    const angle = spoke * Math.PI * 2 / 5;
+  parts.push(tint(ring, graphite ? '#41454a' : '#c3c7cb'));
+  const spokeCount = graphite ? 10 : 5;
+  for (let spoke = 0; spoke < spokeCount; spoke++) {
+    const angle = spoke * Math.PI * 2 / spokeCount;
     for (const side of [-1, 1]) {
-      const branch = new THREE.BoxGeometry(r * 0.084, 0.024, ri * 0.84);
+      const branch = new THREE.BoxGeometry(r * (graphite ? 0.06 : 0.084), 0.024, ri * 0.84);
       branch.rotateY(side * 0.18).translate(side * ri * 0.11, h * 0.65, ri * 0.57);
       branch.rotateY(angle);
-      parts.push(tint(branch, '#bec4c8'));
+      parts.push(tint(branch, graphite ? '#383d42' : '#bec4c8'));
     }
     const bolt = new THREE.CylinderGeometry(0.012, 0.012, 0.013, 6);
     bolt.translate(0, h * 0.82, ri * 0.25).rotateY(angle);
@@ -635,7 +642,7 @@ function wheelGeo(r, tw, insetRim = false) {
   }
   const cap = new THREE.CylinderGeometry(r * 0.14, r * 0.16, 0.04, 10);
   cap.translate(0, h * 0.68, 0);
-  parts.push(tint(cap, '#9a9ea3'));
+  parts.push(tint(cap, graphite ? '#383b3f' : '#9a9ea3'));
   if (insetRim) {
     for (const rim of parts.slice(1)) rim.translate(0, -0.023, 0);
   }
@@ -914,19 +921,20 @@ function buildCar(k) {
 
   // Grille: frame, slats, a lower intake and a generic badge. EVs get a smooth nose instead.
   const gy = k.nose - 0.27;
-  if (!ev) {
+  if (k.autonomous) addIPaceFascia(k, trim, lights);
+  else if (!ev) {
     trim.push(cbox(W * 0.48, 0.17, 0.05, 0, gy, F - 0.005, dark));
     for (let j = -1; j <= 1; j++) trim.push(cbox(W * 0.46, 0.014, 0.02, 0, gy + j * 0.05, F + 0.02, '#2c2e31'));
     trim.push(cbox(W * 0.5, 0.012, 0.02, 0, gy + 0.09, F + 0.005, chrome));
   }
   trim.push(cbox(W * 0.6, 0.11, 0.06, 0, k.clr + 0.11, F - 0.02, dark));
   for (let j = 0; j < 2; j++) trim.push(cbox(W * 0.58, 0.012, 0.02, 0, k.clr + 0.08 + j * 0.05, F + 0.012, '#2c2e31'));
-  trim.push(badge(0, ev ? k.nose - 0.12 : gy, F + 0.03, 1, chrome));
+  trim.push(badge(0, ev && !k.autonomous ? k.nose - 0.12 : gy, F + 0.03, 1, chrome));
   trim.push(badge(0, k.van ? 1.45 : k.deck - 0.2, B - 0.012, -1, chrome));
 
   // Bumper lips, plates with a dark legend, exhaust.
   trim.push(cbox(W * 0.86, 0.08, 0.06, 0, k.clr + 0.08, B + 0.04, dark));
-  for (const [y, zz, f] of [[k.clr + 0.27, F + 0.012, 1], [k.van ? 0.75 : k.deck - 0.36, B - (k.hatch ? 0.036 : 0.012), -1]]) {
+  for (const [y, zz, f] of [[k.clr + (k.autonomous ? 0.10 : 0.27), F + (k.autonomous ? 0.05 : 0.012), 1], [k.van ? 0.75 : k.deck - 0.36, B - (k.hatch ? 0.036 : 0.012), -1]]) {
     trim.push(cbox(0.31, 0.155, 0.015, 0, y, zz, plate));
     trim.push(cbox(0.105, 0.008, 0.003, 0, y + 0.052, zz + f * 0.010, '#9f4241'));
     // Small stamped characters share the trim batch. Read them from outside either bumper.
@@ -950,7 +958,7 @@ function buildCar(k) {
   // Handles follow the two door openings shaded by vehiclePaint.
   for (const s of [-1, 1]) {
     const handles = k.van ? [cowl - 0.55] : [bz + 0.22, bz - 0.75];
-    for (const dz of handles) trim.push(cbox(0.025, 0.035, 0.18, s * (W / 2 + 0.008), k.belt - 0.09, dz, chrome));
+    for (const dz of handles) trim.push(cbox(k.autonomous ? 0.012 : 0.025, k.autonomous ? 0.024 : 0.035, 0.18, s * (W / 2 + 0.008), k.belt - 0.09, dz, k.autonomous ? '#c3c2bd' : chrome));
   }
   if (k.lights === 'suv' || k.van) {
     // Black arch cladding and side sills, the SUV/van tell.
@@ -972,6 +980,7 @@ function buildCar(k) {
   // Head-light clusters: dark housing, two projector lenses, an LED running-light strip, indicator.
   const hy = k.nose - (k.van ? 0.12 : 0.18);
   for (const s of [-1, 1]) {
+    if (k.autonomous) continue; // I-PACE lamps follow the grille and wings.
     const hx = s * (W / 2 - (ev ? 0.3 : 0.28));
     if (!k.van) {
       const lens = [[-0.21,-0.015],[-0.15,-0.063],[0.16,-0.046],[0.195,0.052],[0.125,0.063],[-0.21,0.034]];
@@ -1032,7 +1041,7 @@ function buildCar(k) {
     lights.push(cbox(0.06, th, k.van ? 0.06 : 0.18, s * (W / 2 - 0.07), ty, B + (k.van ? 0.03 : 0.2), tail));
     lights.push(cbox(0.02, 0.035, 0.07, s * (W / 2 + 0.002), k.clr + 0.3, F - 0.35, '#ff9b2e'));
   }
-  if (ev) lights.push(cbox(W * 0.5, 0.025, 0.03, 0, k.deck - 0.08, B + 0.02, tail)); // full-width light bar
+  if (ev && !k.autonomous) lights.push(cbox(W * 0.5, 0.025, 0.03, 0, k.deck - 0.08, B + 0.02, tail)); // full-width light bar
   if (k.van) stops.push(cbox(0.3, 0.04, 0.03, 0, H - 0.1, B - 0.01, tailHi)); // third brake light
 
   const parts = { body: merge(body), glass: merge(glass), trim: merge(trim) };
@@ -1042,60 +1051,116 @@ function buildCar(k) {
     ...parts,
     ...lampGeometry(lights, stops, k),
     shadow: blobGeo(k),
-    wheel: wheelGeo(k.r, k.tw, true),
+    wheel: wheelGeo(k.r, k.tw, true, k.autonomous),
     wheelAt: [-1, 1].flatMap((s) => [zf, zr].map((zz) => [s * (W / 2 - k.tw / 2 - 0.04), zz])),
   };
 }
 
-// The roof pod and fender sensors share the car's existing coloured trim draw.
-function waymoSensors(k) {
-  const hardware = [];
-  const shell = '#f0eeea', lens = '#172d37';
-  const oval = (x, y, z, rx, ry, rz, color) => {
-    const part = new THREE.SphereGeometry(1, 24, 14).scale(rx, ry, rz);
-    hardware.push(tint(part.translate(x, y, z), color));
+// Skin details are formed in the same coordinate system as the body and bent
+// with it, so the rocker and lamps follow the curvature into the wheel arches.
+function addIPaceFascia(k, trim, lights) {
+  const nose = k.L / 2;
+  const tessellator = new TessellateModifier(0.10, 8);
+  const front = (outline, offset, color) => {
+    const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
+    // Interior vertices follow the bumper sweep as well as the perimeter.
+    const surface = tessellator.modify(new THREE.ShapeGeometry(shape));
+    return tint(surface.translate(0, 0, nose + offset), color);
   };
-  const drum = (baseY, height, bottomRadius, topRadius, color) => {
-    const shape = new THREE.CylinderGeometry(topRadius, bottomRadius, height, 36);
-    hardware.push(tint(shape.translate(0, k.H + baseY + height / 2, -0.12), color));
-  };
-  oval(0, k.H + 0.085, -0.12, 0.49, 0.10, 0.68, '#323b40');
-  oval(0, k.H + 0.15, -0.12, 0.55, 0.13, 0.70, shell);
-  drum(0.19, 0.12, 0.34, 0.33, shell);
-  drum(0.31, 0.17, 0.33, 0.32, lens);
-  drum(0.48, 0.055, 0.333, 0.307, shell);
-  oval(0, k.H + 0.527, -0.12, 0.31, 0.033, 0.31, shell);
-  for (const side of [-1, 1]) {
-    for (const z of [1.42, -1.72]) {
-      const x = side * (k.W * 0.5 - 0.025);
-      oval(x, k.belt - 0.07, z, 0.135, 0.16, 0.16, shell);
-      oval(x + side * 0.07, k.belt - 0.06, z, 0.081, 0.095, 0.12, lens);
+  const grille = [[-.43,.68],[-.39,.72],[.39,.72],[.43,.68],[.39,.48],
+    [.32,.43],[-.32,.43],[-.39,.48]];
+  trim.push(front(grille, .012, '#43474b'));
+  trim.push(front(grille.map(([x,y]) => [x*.96,.57+(y-.57)*.91]), .019, '#101316'));
+  // Broken rows catch light in the recessed grille mesh.
+  for (let row = 0; row < 6; row++) {
+    for (let col = -6; col <= 6; col++) {
+      const x = col*.054 + (row%2)*.025, y = .46+row*.044;
+      trim.push(front([[x-.018,y+.009],[x,y],[x+.018,y+.009],[x,y+.005]], .023, '#54595b'));
     }
   }
-  return merge(hardware);
+  for (const side of [-1, 1]) {
+    const mirror = points => points.map(([x,y]) => [side*x,y]);
+    trim.push(front(mirror([[.455,.695],[.74,.71],[.86,.764],[.80,.675],[.66,.642],[.50,.65]]), .021, '#252e35'));
+    lights.push(front(mirror([[.48,.678],[.67,.674],[.82,.732],[.78,.699],[.67,.656],[.50,.66]]), .030, '#e2edf2'));
+    trim.push(front(mirror([[.68,.59],[.79,.61],[.75,.40],[.69,.37]]), .021, '#181d21'));
+    trim.push(tint(sidePanel([[1.90,.69],[2.27,.70],[2.31,.76],[2.12,.78],[1.85,.77]],
+      side*(k.W/2+.006),side), '#31393e'));
+    const rocker = [[-1.10,.36],[-.78,.47],[-.32,.46],[.73,.36],[1.03,.35],[1.03,.32],[-1.10,.30]];
+    trim.push(tint(sidePanel(rocker,side*(k.W/2+.010),side), '#272b2e'));
+  }
+}
+
+// Rack, roof cameras, lidar and corner modules are static pieces of the same
+// trim mesh. The dark gap under the carrier is visible at street level.
+function waymoSensors(k) {
+  const parts = [];
+  const white = '#eef0ee', black = '#171d23', optical = '#25394b';
+  const box = (w,h,d,r,x,y,z,color) => {
+    const shell = new RoundedBoxGeometry(w,h,d,2,r);
+    parts.push(tint(shell.translate(x,y,z), color));
+  };
+  const drum = (x,y,z,base,top,h,color) => {
+    parts.push(tint(new THREE.CylinderGeometry(top,base,h,40).translate(x,y+h/2,z),color));
+  };
+  const roof = k.H, center = -.16;
+  const carrier = (width,length,y,height,color) => {
+    // A broad oval in plan with a short bevel at each lip.
+    const outline = new THREE.Shape();
+    outline.absellipse(0,0,width/2,length/2,0,Math.PI*2,false,0);
+    const shell = new THREE.ExtrudeGeometry(outline,{depth:height,bevelEnabled:true,
+      bevelSegments:3,bevelSize:.018,bevelThickness:.015,curveSegments:32});
+    shell.rotateX(-Math.PI/2).translate(0,roof+y,center);
+    parts.push(tint(shell,color));
+  };
+  for (const x of [-.49,.49]) for (const z of [-.67,.32]) {
+    box(.105,.15,.20,.042,x,roof+.068,z,black);
+  }
+  carrier(1.33,1.56,.13,.057,black);
+  carrier(1.35,1.59,.197,.072,black);
+  carrier(1.36,1.60,.279,.025,white);
+  for (const angle of [-2.65,-1.70,-.57,0,.57,1.70,2.65,Math.PI]) {
+    const cam = new RoundedBoxGeometry(.14,.06,.024,2,.01);
+    cam.rotateY(angle).translate(.685*Math.sin(angle),roof+.238,center+.80*Math.cos(angle));
+    parts.push(tint(cam,optical));
+  }
+  drum(0,roof+.30,center,.386,.345,.072,'#292e35');
+  drum(0,roof+.372,center,.345,.34,.019,'#4686af');
+  drum(0,roof+.391,center,.335,.267,.083,black);
+  drum(0,roof+.474,center,.135,.12,.132,'#141a20');
+  drum(0,roof+.606,center,.127,.12,.014,'#5f666c');
+  for (const side of [-1,1]) {
+    const x=side*(k.W/2+.012);
+    box(.20,.153,.27,.055,x,k.belt+.028,1.43,black);
+    box(.274,.247,.446,.085,x,k.belt+.177,1.46,white);
+    box(.045,.171,.344,.056,x+side*.13,k.belt+.172,1.46,black);
+    box(.197,.153,.033,.016,x,k.belt+.176,1.675,black);
+    box(.071,.069,.020,.010,x+side*.035,k.belt+.176,1.695,optical);
+    box(.044,.089,.12,.032,x+side*.145,k.belt+.176,1.53,optical);
+    box(.226,.176,.33,.064,side*(k.W/2-.015),k.deck-.17,-1.98,black);
+    box(.236,.075,.33,.036,side*(k.W/2-.015),k.deck-.065,-1.98,white);
+  }
+  return merge(parts);
 }
 
 function addWaymoLettering(obj, k) {
   if (!mats.waymoLettering) {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
-    canvas.height = 144;
+    canvas.height = 96;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#176f78';
+    ctx.fillStyle = '#364047';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '600 108px sans-serif';
-    ctx.fillText('Waymo', 256, 75);
+    ctx.font = '600 70px sans-serif';
+    Array.from('WAYMO').forEach((letter,i) => ctx.fillText(letter,100+i*78,49));
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     mats.waymoLettering = new THREE.MeshBasicMaterial({map, transparent:true, depthWrite:false});
   }
-  const panel = new THREE.PlaneGeometry(0.59, 0.166);
   for (const side of [-1, 1]) {
-    const label = new THREE.Mesh(panel, mats.waymoLettering);
-    label.rotation.y = side * Math.PI / 2;
-    label.position.set(side * (k.W / 2 + 0.01), 0.78, 0.32);
-    obj.add(label);
+    const panel = new THREE.PlaneGeometry(.53,.10,8,3);
+    panel.rotateY(side*Math.PI/2).translate(side*(k.W/2+.006),.61,-.77);
+    obj.add(new THREE.Mesh(deform(panel,k),mats.waymoLettering));
   }
 }
 
