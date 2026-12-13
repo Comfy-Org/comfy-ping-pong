@@ -629,6 +629,8 @@ export function buildFloor(scene, shell, arena) {
     camRects,
     camBlocks,
     updateDoors,
+    lights: lights.filter((l) => l !== follow),
+    follow,
     /** Per frame, with the local walker's position (or null when nobody is walking). */
     update(pos) {
       const inGame = !pos || zoneAt(pos.x, pos.z)?.id === 'game';

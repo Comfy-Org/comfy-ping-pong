@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildFloor, GAME_LIGHTS } from '../world/Floor.js';
+import { LightBudget } from '../render/LightBudget.js';
 
 const BASE = '/assets/office/';
 const LAYOUT_URL = BASE + 'office_layout.json';
@@ -63,6 +64,7 @@ export async function loadOffice(scene, arena, layout) {
   layout ??= await fetchLayout();
   const loader = new GLTFLoader();
   const cache = new Map();
+  const fixtures = []; // every fixed light, for the LightBudget
 
   const results = await Promise.allSettled(
     layout.map(async (item) => {
@@ -96,11 +98,13 @@ export async function loadOffice(scene, arena, layout) {
         if (light.spot) {
           const l = addCeilingSpot(scene, pos, { ...light, ...light.spot });
           if (light.spot.shadow) (arena.roomShadowLights ??= []).push(l);
+          fixtures.push(l);
         }
         else {
           const l = new THREE.PointLight(light.color, light.intensity, light.distance, 1.8);
           l.position.copy(pos);
           scene.add(l);
+          fixtures.push(l);
         }
       }
       for (const key of REPLACES[item.file] ?? []) arena.parts[key]?.forEach((m) => (m.visible = false));
@@ -120,10 +124,13 @@ export async function loadOffice(scene, arena, layout) {
           shadow: x === 0,
         });
         if (x === 0) (arena.roomShadowLights ??= []).push(l);
+        fixtures.push(l);
       }
     // The rest of the floor, through the game room's door.
     const shell = arena.props.find((p) => p.file === 'room_shell.glb')?.obj;
     if (shell) arena.floor = buildFloor(scene, shell, arena);
+    // Only the lights that matter from where you're looking are on (the rest cost frame rate).
+    if (arena.floor) arena.lightBudget = new LightBudget([...fixtures, ...arena.floor.lights], [arena.floor.follow]);
     // The ceiling fixtures do the shadows now; the "sun" stays as a faint, shadowless top fill.
     arena.hemi.intensity = 0.5;
     arena.hemi.groundColor.set(0x8a7863); // light bouncing off the wood floor keeps the ceiling from going black

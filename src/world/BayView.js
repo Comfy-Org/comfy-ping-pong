@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pixelRatio } from '../render/DynamicResolution.js';
 
 /**
  * The real view out of the office windows at 201 Spear St, San Francisco, as a 3D miniature.
@@ -860,9 +861,9 @@ function buildNight(group, coast, data, lights, sky) {
 
   const pointsShader = (size) =>
     new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uOn: { value: 0 }, uSize: { value: size * Math.min(window.devicePixelRatio, 2) } },
+      uniforms: { uTime: { value: 0 }, uOn: { value: 0 }, uSize: { value: size }, uPixelRatio: pixelRatio },
       vertexShader: `
-        uniform float uTime; uniform float uOn; uniform float uSize;
+        uniform float uTime; uniform float uOn; uniform float uSize; uniform float uPixelRatio;
         attribute vec3 color; attribute float aKind; attribute float aA; attribute float aB;
         varying vec3 vC; varying float vB;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -881,7 +882,7 @@ function buildNight(group, coast, data, lights, sky) {
           }
           vB = b * uOn; vC = color;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = uSize * (aKind > 0.5 && aKind < 1.5 ? 1.6 : 1.0) * (0.6 + 0.4 * aB * step(aKind, 0.5) + step(0.5, aKind) * 0.4);
+          gl_PointSize = uSize * uPixelRatio * (aKind > 0.5 && aKind < 1.5 ? 1.6 : 1.0) * (0.6 + 0.4 * aB * step(aKind, 0.5) + step(0.5, aKind) * 0.4);
         }`,
       fragmentShader: `
         varying vec3 vC; varying float vB;

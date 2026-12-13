@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pixelRatio } from '../render/DynamicResolution.js';
 
 /**
  * Fireworks over the bay: shells go up from barges on the water, burst into stars (peonies,
@@ -25,9 +26,8 @@ export class Fireworks {
     geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
     geo.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1));
     this.geo = geo;
-    const dpr = Math.min(window.devicePixelRatio, 2);
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uScale: { value: dpr } },
+      uniforms: { uScale: pixelRatio },
       vertexShader: `
         attribute vec3 color; attribute float aSize; uniform float uScale; varying vec3 vC;
         void main() {
