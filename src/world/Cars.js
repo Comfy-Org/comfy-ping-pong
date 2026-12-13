@@ -163,7 +163,12 @@ export function makeCar(i, opts = {}) {
     w.userData.radius = k.r;
     obj.add(w);
   }
-  return { obj, len: k.L, width: k.W, height: k.H, kind };
+  return {
+    obj, len: k.L, width: k.W, height: k.H, kind,
+    setBraking(active) {
+      lights.geometry = active ? g.brakingLights : g.lights;
+    },
+  };
 }
 
 function finishesFor(reflections) {
@@ -385,6 +390,46 @@ function merge(list) {
   return out;
 }
 
+// Running and braking share one draw and the same shaped lamp surfaces. Only
+// the color buffer differs, so queued cars can brake independently.
+function lampGeometry(fixed, stops, k) {
+  const lenses = merge(stops);
+  const lights = deform(merge([...fixed, lenses]), k);
+  const colors = lights.attributes.color.clone();
+  const on = new THREE.Color('#ff4636');
+  for (let i = colors.count - lenses.attributes.position.count; i < colors.count; i++) {
+    colors.setXYZ(i, on.r, on.g, on.b);
+  }
+  const brakingLights = new THREE.BufferGeometry();
+  brakingLights.setAttribute('position', lights.attributes.position);
+  brakingLights.setAttribute('normal', lights.attributes.normal);
+  brakingLights.setAttribute('color', colors);
+  brakingLights.boundingSphere = lights.boundingSphere;
+  return { lights, brakingLights };
+}
+
+// Lay narrow strips on the same curved surface as the windshield. Splitting
+// across its crown keeps the wiper blades and heater wires against the glass.
+function glassStrip(point, from, to, thickness, lift, color) {
+  const vertices = [], indices = [];
+  for (let i = 0; i <= 6; i++) {
+    const [u, v] = lerp2(from, to, i / 6);
+    for (const offset of [-thickness / 2, thickness / 2]) {
+      const [x, y, z] = point(u, v + offset);
+      vertices.push(x, y + 0.003, z + lift);
+    }
+    if (i > 0) {
+      const n = i * 2;
+      indices.push(n - 2, n, n - 1, n, n + 1, n - 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return tint(geometry, color);
+}
+
 /** Subdivides a polygon's edges so later bending (deform) has vertices to work with. */
 function densify(pts, step = 0.22) {
   const out = [];
@@ -563,6 +608,7 @@ function buildCar(k) {
   const glass = [];
   const trim = [];
   const lights = [];
+  const stops = [];
 
   // Greenhouse: cowl → up the windshield → roof → down the back glass to the deck.
   const gw = W * (k.van ? 0.95 : 0.9);
@@ -601,6 +647,24 @@ function buildCar(k) {
       const crown = 0.055 * (1 - u*u) * Math.max(0, (y - k.belt) / (H - k.belt));
       return [u * sideX, y + crown, z];
     };
+    if (edge === 1) {
+      for (const anchor of [-0.53, 0.31]) {
+        trim.push(glassStrip(point, [anchor - 0.19, 0.075], [anchor + 0.09, 0.16], 0.028, 0.016, '#35393a'));
+        trim.push(glassStrip(point, [anchor - 0.22, 0.13], [anchor + 0.42, 0.19], 0.029, 0.021, '#202324'));
+      }
+    } else if (glazed) {
+      for (let row = 0; row < 6; row++) {
+        const v = 0.22 + row * 0.105;
+        trim.push(glassStrip(point, [-0.83, v], [0.83, v], 0.005, -0.009, '#67564e'));
+      }
+      if (k.hatch) {
+        trim.push(glassStrip(point, [-0.08, 0.89], [0.28, 0.77], 0.032, -0.024, '#373a3c'));
+        trim.push(glassStrip(point, [0.01, 0.80], [0.64, 0.73], 0.038, -0.027, '#232627'));
+      }
+      // Just inside the upper edge of the rear glass, including fastbacks.
+      const [x, y, zz] = point(0, 0.09);
+      stops.push(cbox(0.35, 0.032, 0.026, x, y, zz - 0.012, '#641723'));
+    }
     const cuts = [-1, -0.89, -0.45, 0, 0.45, 0.89, 1];
     for (let i = 1; i < cuts.length; i++) {
       const left = cuts[i-1], right = cuts[i];
@@ -679,7 +743,7 @@ function buildCar(k) {
 
   // Bumper lips, plates with a dark legend, exhaust.
   trim.push(cbox(W * 0.86, 0.08, 0.06, 0, k.clr + 0.08, B + 0.04, dark));
-  for (const [y, zz, f] of [[k.clr + 0.27, F + 0.012, 1], [k.van ? 0.75 : k.deck - 0.36, B - 0.012, -1]]) {
+  for (const [y, zz, f] of [[k.clr + 0.27, F + 0.012, 1], [k.van ? 0.75 : k.deck - 0.36, B - (k.hatch ? 0.036 : 0.012), -1]]) {
     trim.push(cbox(0.31, 0.155, 0.015, 0, y, zz, plate));
     trim.push(cbox(0.105, 0.008, 0.003, 0, y + 0.052, zz + f * 0.010, '#9f4241'));
     // Small stamped characters share the trim batch. Read them from outside either bumper.
@@ -750,32 +814,58 @@ function buildCar(k) {
     lights.push(cbox(0.08, 0.035, 0.03, s * (W / 2 - 0.08), hy - 0.07, F + 0.025, '#ff9b2e'));
   }
 
+  // Rear-facing stamps use the same bumper sweep as their surrounding sheet metal.
+  const rearPanel = (outline, zz, color) =>
+    tint(sidePanel(outline, -zz, 1).rotateY(Math.PI / 2), color);
+  if (k.hatch) {
+    const rr = z(k.roofR);
+    const lip = [[rr + 0.08, H - 0.02], [rr + 0.06, H + 0.036],
+      [rr - 0.13, H + 0.025], [rr - 0.15, H - 0.003]];
+    body.push(extrudeProfile(lip, gw * 0.93, 0.018));
+    const floor = k.clr + 0.22, top = k.deck - 0.16, half = W * 0.32;
+    for (const side of [-1, 1]) {
+      const path = [[half, top], [half * 0.99, floor + 0.085], [half * 0.89, floor],
+        [half * 0.89 - 0.005, floor + 0.011], [half * 0.99 - 0.011, floor + 0.089], [half - 0.011, top]];
+      trim.push(rearPanel(path.map(([x,y]) => [side*x,y]), B - 0.014, '#363a3c'));
+    }
+    trim.push(cbox(half * 1.78, 0.012, 0.01, 0, floor + 0.005, B - 0.016, '#363a3c'));
+    const py = k.deck - 0.36;
+    trim.push(rearPanel([[-0.255,py+0.096], [0.255,py+0.096], [0.209,py-0.098],
+      [-0.209,py-0.098]], B - 0.019, '#5b6061'));
+    trim.push(cbox(0.21, 0.022, 0.045, 0, py + 0.11, B - 0.025, '#343739'));
+  }
   // Tail-light clusters: red outer, brighter inner bar, white reverse lamp, side markers.
-  const tail = '#a8101a', tailHi = '#ff2a2a', rev = '#d6d6d6';
+  const tail = '#a8101a', tailHi = '#821a25', rev = '#d6d6d6';
   const ty = k.van ? 1.1 : k.deck - 0.1;
   const th = k.van ? 0.55 : 0.12;
   for (const s of [-1, 1]) {
     const tx = s * (W / 2 - (ev ? 0.3 : 0.22));
-    lights.push(cbox(ev ? 0.5 : 0.36, th, 0.04, tx, ty, B + 0.01, tail));
+    if (k.van) lights.push(cbox(0.36, th, 0.04, tx, ty, B + 0.01, tail));
+    else {
+      const hw = ev ? 0.25 : 0.19;
+      const lens = [[-hw, 0.036], [hw - 0.015, 0.078], [hw, 0.058],
+        [hw - 0.016, -0.065], [-hw + 0.044, -0.049]];
+      lights.push(rearPanel(lens.map(([x,y]) => [tx + s*x, ty+y]), B - 0.008, tail));
+    }
     if (!k.van) {
       // The rear lenses turn the corner onto the quarter panel.
       const side = s * (W / 2 + 0.005);
       trim.push(tint(sidePanel([[B+0.09,ty-0.025],[B+0.32,ty],[B+0.49,ty+0.087],[B+0.11,ty+0.069]],side,s), '#842f39'));
       lights.push(tint(sidePanel([[B+0.12,ty+0.025],[B+0.30,ty+0.037],[B+0.42,ty+0.074],[B+0.12,ty+0.05]],side+s*0.004,s), '#db4650'));
     }
-    lights.push(cbox(ev ? 0.44 : 0.28, 0.022, 0.02, tx, ty + th * 0.18, B - 0.015, tailHi));
+    stops.push(cbox(ev ? 0.44 : 0.28, 0.045, 0.02, tx, ty + th * 0.18, B - 0.015, tailHi));
     lights.push(cbox(0.1, k.van ? 0.12 : 0.04, 0.02, tx - s * (ev ? 0.12 : 0.08), ty - th * 0.3, B - 0.015, rev));
     lights.push(cbox(0.06, th, k.van ? 0.06 : 0.18, s * (W / 2 - 0.07), ty, B + (k.van ? 0.03 : 0.2), tail));
     lights.push(cbox(0.02, 0.035, 0.07, s * (W / 2 + 0.002), k.clr + 0.3, F - 0.35, '#ff9b2e'));
   }
   if (ev) lights.push(cbox(W * 0.5, 0.025, 0.03, 0, k.deck - 0.08, B + 0.02, tail)); // full-width light bar
-  if (k.van) lights.push(cbox(0.3, 0.04, 0.03, 0, H - 0.1, B - 0.01, tailHi)); // third brake light
-  else lights.push(cbox(0.3, 0.025, 0.03, 0, H - 0.07, z(k.roofR) - 0.06, tailHi));
+  if (k.van) stops.push(cbox(0.3, 0.04, 0.03, 0, H - 0.1, B - 0.01, tailHi)); // third brake light
 
-  const parts = { body: merge(body), glass: merge(glass), trim: merge(trim), lights: merge(lights) };
+  const parts = { body: merge(body), glass: merge(glass), trim: merge(trim) };
   for (const key in parts) deform(parts[key], k);
   return {
     ...parts,
+    ...lampGeometry(lights, stops, k),
     shadow: blobGeo(k),
     wheel: wheelGeo(k.r, k.tw),
     wheelAt: [-1, 1].flatMap((s) => [zf, zr].map((zz) => [s * (W / 2 - k.tw / 2 - 0.04), zz])),
@@ -823,6 +913,7 @@ function buildBus(k) {
   const glass = [];
   const trim = [];
   const lights = [];
+  const stops = [];
   const red = MUNI_RED, dark = '#17181a', seam = '#0e0f10';
 
   // The window band in a black surround, front door to the engine bay, broken by posts.
@@ -891,13 +982,14 @@ function buildBus(k) {
     lights.push(cbox(0.16, 0.12, 0.03, s * (W / 2 - 0.24), 0.55, F + 0.035, '#fffaf0'));
     lights.push(cbox(0.12, 0.08, 0.04, s * (W / 2 - 0.1), 0.75, F + 0.03, '#ff9b2e'));
     lights.push(cbox(0.2, 0.42, 0.04, s * (W / 2 - 0.18), 0.9, B - 0.01, '#a8101a'));
-    lights.push(cbox(0.16, 0.12, 0.02, s * (W / 2 - 0.18), 1.2, B - 0.025, '#ff2a2a'));
+    stops.push(cbox(0.16, 0.12, 0.02, s * (W / 2 - 0.18), 1.2, B - 0.025, '#821a25'));
   }
 
-  const parts = { body: merge(body), glass: merge(glass), trim: merge(trim), lights: merge(lights) };
+  const parts = { body: merge(body), glass: merge(glass), trim: merge(trim) };
   for (const key in parts) deform(parts[key], k);
   return {
     ...parts,
+    ...lampGeometry(lights, stops, k),
     shadow: blobGeo(k),
     wheel: wheelGeo(k.r, k.tw),
     wheelAt: [-1, 1].flatMap((s) => [zf, zr].map((zz) => [s * (W / 2 - k.tw / 2 - 0.08), zz])),
