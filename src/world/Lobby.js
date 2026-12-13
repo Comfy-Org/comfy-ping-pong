@@ -1,3 +1,4 @@
+import { makeEntranceTree } from './EntranceTree.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { captureEnvironment } from './ReflectionProbe.js';
 import { SproCafe, SPRO_ENTRY, SPRO_REGISTER, loadSproChair } from './SproCafe.js';
@@ -1734,21 +1735,26 @@ export class Lobby {
     const colors = [];
     const rnd = mulberry(7);
     const up = new THREE.Vector3(0, 1, 0);
-    const limb = (a, b, radius) => {
+    const limb = (branches, a, b, radius) => {
       const direction = b.clone().sub(a);
       const scale = new THREE.Vector3(radius, direction.length(), radius);
-      wood.push(new THREE.Matrix4().compose(a.clone().lerp(b, 0.5),
+      branches.push(new THREE.Matrix4().compose(a.clone().lerp(b, 0.5),
         new THREE.Quaternion().setFromUnitVectors(up, direction.normalize()), scale));
     };
     for (const [x, z, kind] of list) {
-      const plane = kind === 'plane';
+      const entrance = kind === 'entrancePlane';
+      const plane = entrance || kind === 'plane';
+      // Sample the same seeded variations for every slot so the other trees keep their shapes.
+      const branches = entrance ? [] : wood;
+      const foliage = entrance ? [] : crowns;
+      const tints = entrance ? [] : colors;
       const frontage = plane && x > HOWARD.near && x <= EAST_X && z < SPEAR.near && z >= BACK_Z;
       const crownHeight = frontage ? 10.5 + rnd() * 3.2 : 0;
       const lean = (rnd() - 0.5) * 0.7;
       const fork = new THREE.Vector3(x + (rnd() - 0.5) * 0.35, (plane ? 3.0 : 2.0) + rnd(), z);
-      limb(new THREE.Vector3(x, 0, z), fork, frontage ? 0.23 : plane ? 0.19 : 0.17);
+      limb(branches, new THREE.Vector3(x, 0, z), fork, frontage ? 0.23 : plane ? 0.19 : 0.17);
       const leader = fork.clone().add(new THREE.Vector3(lean, crownHeight * 0.46, -lean * 0.55));
-      if (frontage) limb(fork, leader, 0.15);
+      if (frontage) limb(branches, fork, leader, 0.15);
       const start = rnd() * Math.PI;
       const count = plane ? 7 : 8;
       for (let i = 0; i < count; i++) {
@@ -1759,13 +1765,18 @@ export class Lobby {
         const elbow = origin.clone().add(new THREE.Vector3(dx * spread * 0.65, 0.8 + rnd(), dz * spread * 0.65));
         const tip = new THREE.Vector3(x + dx * spread, frontage ? crownHeight - 3 + i * 0.43 + rnd()
           : fork.y + (plane ? 3.3 : 2.3) + rnd() * 1.4, z + dz * spread);
-        limb(origin, elbow, frontage ? 0.112 : 0.089); limb(elbow, tip, 0.058);
+        limb(branches, origin, elbow, frontage ? 0.112 : 0.089); limb(branches, elbow, tip, 0.058);
         const radius = (plane ? 1.85 : 1.65) + rnd() * 0.45;
         for (let layer = 0; layer < 3; layer++) {
           const rot = new THREE.Quaternion().setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.8, angle + layer * Math.PI / 3, (rnd() - 0.5) * 0.6, 'YXZ'));
-          crowns.push(new THREE.Matrix4().compose(tip, rot, new THREE.Vector3(2 * radius, 1.65 * radius, 1)));
-          colors.push(new THREE.Color().setHSL(plane ? 0.222 : 0.254, 0.31 + rnd() * 0.08, (plane ? 0.37 : 0.27) + rnd() * 0.09, THREE.SRGBColorSpace));
+          foliage.push(new THREE.Matrix4().compose(tip, rot, new THREE.Vector3(2 * radius, 1.65 * radius, 1)));
+          tints.push(new THREE.Color().setHSL(plane ? 0.222 : 0.254, 0.31 + rnd() * 0.08, (plane ? 0.37 : 0.27) + rnd() * 0.09, THREE.SRGBColorSpace));
         }
+      }
+      if (entrance) {
+        const tree = makeEntranceTree(mulberry(201));
+        tree.position.set(x,0,z);
+        this.group.add(tree);
       }
       this.colliders.push({ minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2, name: 'tree' });
     }
@@ -1819,7 +1830,9 @@ export class Lobby {
     const g = this.group;
     // Trees, where Street View has them.
     const trees = [];
-    for (const x of [-10.5, -4, 2.5, 9.0, 15.5, 22, 28.5, 35, 41.5, 48, 54.5]) trees.push([x, SPEAR.near - 0.9, 'plane']);
+    for (const x of [-10.5, -4, 2.5, 7.6, 15.5, 22, 28.5, 35, 41.5, 48, 54.5]) {
+      trees.push([x, SPEAR.near - 0.9, x === 7.6 ? 'entrancePlane' : 'plane']);
+    }
     for (const x of [-12, -5, 2, 9, 16, 23, 30, 37, 44, 51]) trees.push([x, SPEAR.far + 0.9, 'ficus']);
     for (const z of [-24, -17.5, -6, 0.5]) trees.push([HOWARD.near + 0.75, z, 'plane']);
     for (const z of [-24, -17, -10, -3]) trees.push([HOWARD.far - 0.8, z, 'plane']);
