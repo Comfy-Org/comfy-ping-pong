@@ -631,7 +631,7 @@ export function buildFloor(scene, shell, arena) {
   const cabinetBox = (w, h, d, material, x, y, z, options) =>
     box(w, h, d, material, x, y, z, { ...options, parent: cabinets });
   const cabinetStart = 0.22;
-  const cabinetEnd = KITCHEN.maxZ - KITCHEN.minZ - 0.94;
+  const cabinetEnd = cabinetStart + 5.14; // fitted run from the return-wing end of the kitchen
   const run = cabinetEnd - cabinetStart;
   const center = (cabinetStart + cabinetEnd) / 2;
   const back = 0.11;
@@ -776,7 +776,7 @@ export function buildFloor(scene, shell, arena) {
   g = floor;
   spot(6.05, 12.4, OPEN_CEIL - 0.4, 0xfff6e7, 12, 9, 1.2); // window seating
   g = wing;
-  spot((lastMeeting.minX + lastMeeting.maxX) / 2, -17.8, DROP_CEIL - 0.05, 0xfff6ea, 7, 8, 1.3); // meeting rooms
+  spot((lastMeeting.minX + lastMeeting.maxX) / 2, (lastMeeting.minZ + lastMeeting.maxZ) / 2, DROP_CEIL - 0.05, 0xfff6ea, 7, 8, 1.3); // meeting rooms
   spot(-10.25, -7.8, DROP_CEIL - 0.05, 0xfffaf5, 23, 8, 1.3); // window desks
   spot(-6.5, -8.2, DROP_CEIL - 0.05, 0xfff6ea, 5, 6, 1.3); // the north-west meeting room
   spot(KITCHEN.minX + 4.0, KITCHEN.minZ + 3.2, KITCHEN_CEIL - 0.1, 0xffe9cc, 14, 13, 1.3); // kitchen + dining

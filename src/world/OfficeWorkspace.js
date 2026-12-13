@@ -1,15 +1,19 @@
 // Game-space metres. The sketch fixes adjacencies, while the table and working lift
 // anchor the dimensions. The long desk wing turns at the lounge into the return wing.
 export const HALL = { minX: -15.45, maxX: 8.2, minZ: -38.4, maxZ: -6.6 };
-export const KITCHEN = { minX: -8.3, maxX: -1.1, minZ: -27.8, maxZ: -21.5 };
+export const DESK_WIDTH = 1.50; // standing_desk.glb, unscaled
+const firstDividerZ = HALL.maxZ - 6.2;
+// Centre-to-centre pitch includes the 20 cm partition and 3 cm clearance at each desk end.
+const privateOfficePitch = DESK_WIDTH + 0.20 + 2 * 0.03;
+const secondDividerZ = firstDividerZ - privateOfficePitch;
+export const KITCHEN = { minX: -8.3, maxX: -1.1, minZ: -27.8, maxZ: secondDividerZ - privateOfficePitch };
 export const RETURN_WING = { ...HALL, maxZ: KITCHEN.minZ };
 // These two spaces face the return desks between the kitchen and the rear lift door.
 export const RETURN_MEETING = { minX: KITCHEN.maxX, maxX: 2.15, minZ: RETURN_WING.maxZ, maxZ: RETURN_WING.maxZ + 3.45 };
 export const RETURN_SPACE = { ...RETURN_MEETING, minX: RETURN_MEETING.maxX, maxX: 5.2 };
 export const LOUNGE = { ...RETURN_WING, maxX: -8.8 };
 // The first room starts at the sofa wall. The three doors share the kitchen's aisle line.
-const firstDividerZ = HALL.maxZ - 6.2;
-export const GLASS_ROOMS = [[firstDividerZ, HALL.maxZ], [-17.65, firstDividerZ], [KITCHEN.maxZ, -17.65]].map(([minZ, maxZ]) => ({
+export const GLASS_ROOMS = [[firstDividerZ, HALL.maxZ], [secondDividerZ, firstDividerZ], [KITCHEN.maxZ, secondDividerZ]].map(([minZ, maxZ]) => ({
   minX: KITCHEN.minX, maxX: KITCHEN.minX + 3.4, minZ, maxZ,
 }));
 export const [TEAM_OFFICE, ...SINGLE_OFFICES] = GLASS_ROOMS;

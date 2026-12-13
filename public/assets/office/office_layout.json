@@ -2099,7 +2099,7 @@
  {
   "file": "standing_desk.glb",
   "position": [
-   11.825,
+   10.28,
    0,
    -6.3
   ],
@@ -2109,7 +2109,7 @@
  {
   "file": "monitor_black.glb",
   "position": [
-   11.825,
+   10.28,
    0.74,
    -6.09
   ],
@@ -2120,7 +2120,7 @@
  {
   "file": "office_chair_mesh.glb",
   "position": [
-   11.825,
+   10.28,
    0,
    -7.21
   ],
@@ -2130,7 +2130,7 @@
  {
   "file": "standing_desk.glb",
   "position": [
-   16.175,
+   12.04,
    0,
    -6.3
   ],
@@ -2140,7 +2140,7 @@
  {
   "file": "monitor_black.glb",
   "position": [
-   16.175,
+   12.04,
    0.74,
    -6.09
   ],
@@ -2151,7 +2151,7 @@
  {
   "file": "office_chair_mesh.glb",
   "position": [
-   16.175,
+   12.04,
    0,
    -7.21
   ],
@@ -2201,7 +2201,7 @@
  {
   "file": "cafe_table.glb",
   "position": [
-   19.25,
+   14.07,
    0,
    -8
   ],
@@ -2211,7 +2211,7 @@
  {
   "file": "cafe_chair_beige.glb",
   "position": [
-   19.25,
+   14.07,
    0,
    -7.35
   ],
@@ -2221,7 +2221,7 @@
  {
   "file": "booth_table.glb",
   "position": [
-   18.98,
+   13.8,
    0,
    -5.7
   ],
@@ -2231,7 +2231,7 @@
  {
   "file": "booth_bench_grey.glb",
   "position": [
-   18.98,
+   13.8,
    0,
    -6.54
   ],
@@ -2241,7 +2241,7 @@
  {
   "file": "booth_bench_grey.glb",
   "position": [
-   18.98,
+   13.8,
    0,
    -4.86
   ],
@@ -2261,7 +2261,7 @@
  {
   "file": "fridge_steel.glb",
   "position": [
-   18.71,
+   13.53,
    0,
    -3.08
   ],

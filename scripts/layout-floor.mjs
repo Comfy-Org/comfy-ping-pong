@@ -8,7 +8,7 @@
 // the lift lobby east, and opens onto the desks at its north-east.
 // Positions are metres, bottom-centre origin, rotY in degrees (0 = front faces +Z).
 import { readFile, writeFile } from 'node:fs/promises';
-import { WINDOW_AISLE, END_MEETING, deskWing, BOOTH_X, COLUMNS, GLASS_ROOMS, TEAM_OFFICE, SINGLE_OFFICES, KITCHEN, RETURN_MEETING } from '../src/world/OfficeWorkspace.js';
+import { DESK_WIDTH, WINDOW_AISLE, END_MEETING, deskWing, BOOTH_X, COLUMNS, GLASS_ROOMS, TEAM_OFFICE, SINGLE_OFFICES, KITCHEN, RETURN_MEETING } from '../src/world/OfficeWorkspace.js';
 
 const path = new URL('../public/assets/office/office_layout.json', import.meta.url);
 const BASE = /^(room_shell|pingpong_table|pingpong_net)\.glb$/;
@@ -103,19 +103,18 @@ const windowDeskZ = WINDOW_AISLE.minZ + 1.12;
 workstation(carpetEdge + 0.54, windowDeskZ, -90, { dual: true });
 workstation(carpetEdge + 0.54, windowDeskZ + 1.52, -90, { whiteBack: true });
 // The three tops share a straight edge in plan, including the raised one at the sofa end.
-const deskWidth = 1.50; // standing_desk.glb tabletop, in metres
 const raisedDeskRowX = carpetEdge + 1.32;
 workstation(raisedDeskRowX, windowDeskZ, 90);
-workstation(raisedDeskRowX, windowDeskZ + deskWidth, 90);
-workstation(raisedDeskRowX, windowDeskZ + 2 * deskWidth, 90, { whiteBack: true, standing: true });
+workstation(raisedDeskRowX, windowDeskZ + DESK_WIDTH, 90);
+workstation(raisedDeskRowX, windowDeskZ + 2 * DESK_WIDTH, 90, { whiteBack: true, standing: true });
 add('desks', 'walking_pad.glb', carpetEdge + 0.11, 0, windowDeskZ + 3.69, 90);
 
 // The remaining banks use the long wing's local axes.
 const wingStart = out.length;
 // From 0:37 to 0:43 the aisle runs along the ends of paired rows, beside the glass.
 const aisleWidth = 1.75;
-const aisleDeskX = GLASS_ROOMS[0].minX - aisleWidth - deskWidth / 2;
-const windowDeskX = aisleDeskX - 2 * deskWidth;
+const aisleDeskX = GLASS_ROOMS[0].minX - aisleWidth - DESK_WIDTH / 2;
+const windowDeskX = aisleDeskX - 2 * DESK_WIDTH;
 const rowsToKitchen = [
   { z: -11.85, count: 3, raised: 2, whiteBack: 1 },
   { z: -15.85, count: 3, raised: 1, whiteBack: 2 },
@@ -124,7 +123,7 @@ const rowsToKitchen = [
 ];
 for (const { z, count, raised, whiteBack } of rowsToKitchen) {
   for (let seat = 0; seat < count; seat++) {
-    const x = windowDeskX + seat * deskWidth;
+    const x = windowDeskX + seat * DESK_WIDTH;
     workstation(x, z + 0.40, 0, { dual: seat === 0, standing: seat === raised });
     workstation(x, z - 0.40, 180, { whiteBack: seat === whiteBack });
   }
