@@ -90,7 +90,10 @@ Online, each player can walk off on their own; the other player sees them wander
 stays paused until both are back at the table.
 
 Code: `src/world/Explore.js` (movement, camera, collisions, spots), `src/chess/` (rules engine, AI, pieces, the table), `src/world/Props.js` (cards),
-and the procedural walk cycle in `Character._updateWalk` (the rig has no walk clip).
+and the walk in `Character._updateWalk`. The idle, walk and jog are recordings of real people
+(`src/characters/MocapPose.js`), fitted to each character's legs, with the feet planted on the floor
+by IK. Sources and credits: `tools/assets/mocap/README.md` (CMU Graphics Lab Motion Capture Database;
+100STYLE by Mason, Starke and Komura, CC BY 4.0).
 
 ## The narrator
 
