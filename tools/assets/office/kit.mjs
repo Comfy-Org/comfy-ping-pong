@@ -17,6 +17,7 @@
 import { writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export { THREE };
@@ -112,6 +113,50 @@ export function disc(r, sides = 12) {
 /** A profile of [radius, height] points turned about the upright axis. */
 export function lathe(profile, sides = 12) {
   return new THREE.LatheGeometry(v2(profile), sides);
+}
+
+/** The solid stretched round a set of corners [x, y, z]: a tapering leg from its eight. */
+export function hull(corners) {
+  return new ConvexGeometry(corners.map((q) => new THREE.Vector3(...q)));
+}
+
+/**
+ * A curved panel `thick` through: a chair's back, a visor. `at(u, v)` gives the point [x, y, z]
+ * in the middle of its thickness for u and v from 0 to 1, and it's made of `cols` by `rows`
+ * flat pieces. Its front is the side that u-then-v turns anticlockwise on.
+ */
+export function sheet(at, cols, rows, thick) {
+  const grid = [];
+  for (let i = 0; i <= cols; i++) grid.push(Array.from({ length: rows + 1 }, (_, j) => new THREE.Vector3(...at(i / cols, j / rows))));
+  const [du, dv] = [new THREE.Vector3(), new THREE.Vector3()];
+  const faces = [[], []]; // the front's corners, and the back's
+  for (let i = 0; i <= cols; i++) {
+    for (const side of faces) side.push([]);
+    for (let j = 0; j <= rows; j++) {
+      du.subVectors(grid[Math.min(i + 1, cols)][j], grid[Math.max(i - 1, 0)][j]);
+      dv.subVectors(grid[i][Math.min(j + 1, rows)], grid[i][Math.max(j - 1, 0)]);
+      const out = du.cross(dv).normalize().multiplyScalar(thick / 2);
+      faces[0][i].push(grid[i][j].clone().add(out));
+      faces[1][i].push(grid[i][j].clone().sub(out));
+    }
+  }
+  const [front, back] = faces;
+  const corners = [];
+  const quad = (a, b, c, d) => corners.push(a, b, c, a, c, d);
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < rows; j++) {
+      quad(front[i][j], front[i + 1][j], front[i + 1][j + 1], front[i][j + 1]);
+      quad(back[i][j], back[i][j + 1], back[i + 1][j + 1], back[i + 1][j]);
+    }
+    // The bottom edge and the top one.
+    quad(front[i][0], back[i][0], back[i + 1][0], front[i + 1][0]);
+    quad(front[i][rows], front[i + 1][rows], back[i + 1][rows], back[i][rows]);
+  }
+  for (let j = 0; j < rows; j++) {
+    quad(front[0][j], front[0][j + 1], back[0][j + 1], back[0][j]);
+    quad(front[cols][j], back[cols][j], back[cols][j + 1], front[cols][j + 1]);
+  }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(corners.flatMap((q) => q.toArray()), 3));
 }
 
 /** Where to put something modelled at the origin: turned about Y (degrees), then X, then moved. */
