@@ -71,6 +71,12 @@ const KINDS = {
     cowl: 1.56, roofF: 2.3, roofR: 4.66, deckZ: 4.94, bpillar: 0.6,
     lights: 'suv', hatch: true,
   },
+  // The short overhangs and cab-forward roof of the Jaguar I-PACE.
+  waymo: {
+    L: 4.68, W: 1.90, H: 1.56, wb: 2.99, fo: 0.83, r: 0.36, tw: 0.24, clr: 0.21,
+    nose: 0.73, belt: 1.02, deck: 1.08, cowl: 1.28, roofF: 2.03, roofR: 3.68,
+    deckZ: 4.38, bpillar: 0.49, lights: 'slim', hatch: true, autonomous: true,
+  },
   // Mercedes Sprinter / Ford Transit-ish high-roof delivery van.
   van: {
     L: 5.93, W: 2.02, H: 2.72, wb: 3.66, fo: 1.0, r: 0.37, tw: 0.24, clr: 0.34,
@@ -134,7 +140,7 @@ export function makeCar(i, opts = {}) {
   const k = KINDS[kind];
   const g = geoFor(kind);
 
-  const color = opts.color ?? (k.bus ? BUS_SILVER : k.van && i % 3 !== 0 ? VAN_WHITE : PAINT[(i * 5 + 3) % PAINT.length]);
+  const color = opts.color ?? (k.autonomous ? '#fafaf7' : k.bus ? BUS_SILVER : k.van && i % 3 !== 0 ? VAN_WHITE : PAINT[(i * 5 + 3) % PAINT.length]);
   const obj = new THREE.Group();
   obj.name = `car:${kind}`;
 
@@ -146,8 +152,9 @@ export function makeCar(i, opts = {}) {
   body.castShadow = true;
   body.receiveShadow = true;
   const glass = new THREE.Mesh(g.glass, k.bus ? (finishes?.busGlass ?? mats.glass) : (finishes?.glass ?? mats.cabinGlass));
-  if (opts.driver && !k.bus && !g.occupiedTrim) g.occupiedTrim = merge([g.trim, driverGeometry(k)]);
-  const trim = new THREE.Mesh(opts.driver && !k.bus ? g.occupiedTrim : g.trim, mats.trim);
+  const occupied = opts.driver && !k.bus && !k.autonomous;
+  if (occupied && !g.occupiedTrim) g.occupiedTrim = merge([g.trim, driverGeometry(k)]);
+  const trim = new THREE.Mesh(occupied ? g.occupiedTrim : g.trim, mats.trim);
   trim.castShadow = true;
   trim.receiveShadow = true;
   const lights = new THREE.Mesh(g.lights, opts.parked && !opts.driver ? mats.trim : mats.lights);
@@ -160,6 +167,7 @@ export function makeCar(i, opts = {}) {
   blob.renderOrder = -1;
   obj.add(blob, body, glass, trim, lights);
 
+  if (k.autonomous) addWaymoLettering(obj, k);
   for (const [x, z] of g.wheelAt) {
     const w = new THREE.Mesh(g.wheel, mats.wheel);
     w.position.set(x, k.r, z);
@@ -171,7 +179,7 @@ export function makeCar(i, opts = {}) {
     obj.add(w);
   }
   return {
-    obj, len: k.L, width: k.W, height: k.H, kind,
+    obj, len: k.L, width: k.W, height: k.H + (k.autonomous ? 0.56 : 0), kind,
     setBraking(active) {
       lights.geometry = active ? g.brakingLights : g.lights;
     },
@@ -1029,6 +1037,7 @@ function buildCar(k) {
 
   const parts = { body: merge(body), glass: merge(glass), trim: merge(trim) };
   for (const key in parts) deform(parts[key], k);
+  if (k.autonomous) parts.trim = merge([parts.trim, waymoSensors(k)]);
   return {
     ...parts,
     ...lampGeometry(lights, stops, k),
@@ -1036,6 +1045,58 @@ function buildCar(k) {
     wheel: wheelGeo(k.r, k.tw, true),
     wheelAt: [-1, 1].flatMap((s) => [zf, zr].map((zz) => [s * (W / 2 - k.tw / 2 - 0.04), zz])),
   };
+}
+
+// The roof pod and fender sensors share the car's existing coloured trim draw.
+function waymoSensors(k) {
+  const hardware = [];
+  const shell = '#f0eeea', lens = '#172d37';
+  const oval = (x, y, z, rx, ry, rz, color) => {
+    const part = new THREE.SphereGeometry(1, 24, 14).scale(rx, ry, rz);
+    hardware.push(tint(part.translate(x, y, z), color));
+  };
+  const drum = (baseY, height, bottomRadius, topRadius, color) => {
+    const shape = new THREE.CylinderGeometry(topRadius, bottomRadius, height, 36);
+    hardware.push(tint(shape.translate(0, k.H + baseY + height / 2, -0.12), color));
+  };
+  oval(0, k.H + 0.085, -0.12, 0.49, 0.10, 0.68, '#323b40');
+  oval(0, k.H + 0.15, -0.12, 0.55, 0.13, 0.70, shell);
+  drum(0.19, 0.12, 0.34, 0.33, shell);
+  drum(0.31, 0.17, 0.33, 0.32, lens);
+  drum(0.48, 0.055, 0.333, 0.307, shell);
+  oval(0, k.H + 0.527, -0.12, 0.31, 0.033, 0.31, shell);
+  for (const side of [-1, 1]) {
+    for (const z of [1.42, -1.72]) {
+      const x = side * (k.W * 0.5 - 0.025);
+      oval(x, k.belt - 0.07, z, 0.135, 0.16, 0.16, shell);
+      oval(x + side * 0.07, k.belt - 0.06, z, 0.081, 0.095, 0.12, lens);
+    }
+  }
+  return merge(hardware);
+}
+
+function addWaymoLettering(obj, k) {
+  if (!mats.waymoLettering) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 144;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#176f78';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 108px sans-serif';
+    ctx.fillText('Waymo', 256, 75);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    mats.waymoLettering = new THREE.MeshBasicMaterial({map, transparent:true, depthWrite:false});
+  }
+  const panel = new THREE.PlaneGeometry(0.59, 0.166);
+  for (const side of [-1, 1]) {
+    const label = new THREE.Mesh(panel, mats.waymoLettering);
+    label.rotation.y = side * Math.PI / 2;
+    label.position.set(side * (k.W / 2 + 0.01), 0.78, 0.32);
+    obj.add(label);
+  }
 }
 
 /** A small oval chrome badge facing +z (f = 1) or −z (f = −1). */
