@@ -6,7 +6,7 @@ import { zoneAt } from './Floor.js';
 import { Seats } from './Seats.js';
 import { Basketball } from './Basketball.js';
 import { Pet } from './Pet.js';
-import { Elevator, ELEVATOR_CAM_RECTS } from './Elevator.js';
+import { Elevator } from './Elevator.js';
 import { Rooftop } from './Rooftop.js';
 import { Lobby } from './Lobby.js';
 
@@ -148,7 +148,7 @@ export class Explore {
     this.lobby = new Lobby(this.game, this);
     this.elevator = new Elevator(this.game, this, { office: { enter() {}, leave() {} }, roof: this.rooftop, lobby: this.lobby });
     this.spots.push(this.elevator.spot());
-    this.camRects = [...this.camRects, ...ELEVATOR_CAM_RECTS];
+    this.camRects = [...this.camRects, ...this.elevator.officeCamRects];
   }
 
   /** The place you stand to play, for each side. */
