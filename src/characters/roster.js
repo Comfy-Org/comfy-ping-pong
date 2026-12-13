@@ -32,7 +32,7 @@ export const ROSTER = {
     color: 0x22c55e,
     rubberColor: 0xd32f2f,
     height: 1.75,
-    handedness: 'right',
+    handedness: 'left',
     model: '/models/steven.glb',
     modelYaw: 0,
     emotes: { point: ['point_fist_pump', 'point_flex'], win: 'win_victory_jump' },
