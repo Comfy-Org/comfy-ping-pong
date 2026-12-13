@@ -31,10 +31,16 @@ export class DynamicResolution {
   refresh() {
     const full = Math.min(window.devicePixelRatio, 2);
     if (full !== this._full) {
-      // A new screen: judge it afresh, without a hold or a starting speed left over from the old one.
+      // A new screen: judge it afresh from full density, with nothing left over from the old one
+      // (no hold, samples, starting speed or retry backoff).
       this._full = full;
+      this.level = 0;
+      this._restart();
+      this._good = 0;
+      this._retry = RETRY_MS[0];
       this._hold = 0;
       this._startMs = 0;
+      this._raised = false;
     }
     // Never below 1 on dense screens, nor below 0.75 otherwise; full density itself always survives.
     const floor = full > 1 ? 1 : Math.min(full, 0.75);
