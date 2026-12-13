@@ -12,6 +12,7 @@ const LAYOUT_URL = BASE + 'office_layout.json';
  * Layout comes from public/assets/office/office_layout.json (written by the asset pipeline):
  *   [{ file, position?: [x,y,z], rotY?: degrees, castShadow?: bool, tint?: '#rrggbb' }, ...]
  * `tint` recolours that copy's upholstery (its largest material) — e.g. reception's green chairs.
+ * Optional scaleY sets the height of an adjustable desk from its floor-level origin.
  * No position = placed at the origin. Props are bottom-center origin, front facing +Z.
  * Repeat an entry for multiple copies (each file downloads once and is cloned).
  */
@@ -77,6 +78,7 @@ export async function loadOffice(scene, arena, layout) {
 
       // Always set both: later copies are cloned from the first one, which may already have
       // been moved and turned (a rotY of 0 used to inherit the first copy's turn).
+      obj.scale.y = item.scaleY ?? 1;
       obj.position.fromArray(item.position ?? [0, 0, 0]);
       obj.rotation.set(0, THREE.MathUtils.degToRad(item.rotY ?? 0), 0);
       const castShadow = item.castShadow ?? item.file !== 'room_shell.glb'; // the ceiling would shadow everything

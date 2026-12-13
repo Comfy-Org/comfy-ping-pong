@@ -4,10 +4,11 @@
 // three base entries), so the file always matches this script.
 // Laid out from a walkthrough video of the real office (17th floor, 201 Spear St); the rooms
 // themselves are Floor.js's. The game room has windows on the west (bays between white piers
-// every 3 m, at z … -3, 0, 3 …), the corridor from reception at its south-east (Comfy's doors open into reception from the lift lobby's west side; the desk on your left), the closets and
+// every 3 m, at z … -3, 0, 3 …), the corridor from reception at its south-east (Comfy's doors open into reception at the end of the elevator banks; the desk on your left), the closets and
 // the lift lobby east, and opens onto the desks at its north-east.
 // Positions are metres, bottom-centre origin, rotY in degrees (0 = front faces +Z).
 import { readFile, writeFile } from 'node:fs/promises';
+import { COLUMNS, GLASS_ROOMS, KITCHEN } from '../src/world/OfficeWorkspace.js';
 
 const path = new URL('../public/assets/office/office_layout.json', import.meta.url);
 const BASE = /^(room_shell|pingpong_table|pingpong_net)\.glb$/;
@@ -36,9 +37,9 @@ for (const [x, z] of [[-2.6, 3.9], [-0.7, 5.0]]) {
 add('game', 'floor_lamp_paper.glb', -3.55, 0, 5.55);
 // The east wall: the orange sofa facing the table, the TV over it, the ladder shelf at its north
 // end; the paddles, the posters and the coat rack towards the corridor.
-add('game', 'sofa.glb', 2.68, 0, -2.6, -90);
-add('game', 'wall_tv.glb', 3.08, 1.3, -2.6, -90, flat);
-add('game', 'ladder_shelf.glb', 2.85, 0, -4.55, -90);
+add('game', 'sofa.glb', 2.68, 0, -3.15, -90);
+add('game', 'wall_tv.glb', 3.08, 1.3, -3.15, -90, flat);
+add('game', 'ladder_shelf.glb', 2.85, 0, -5.15, -90);
 add('game', 'paddle_rack.glb', 3.08, 1.2, -0.4, -90, flat);
 add('game', 'fire_extinguisher_sign.glb', 3.09, 1.3, 0.6, -90, flat);
 add('game', 'wall_posters.glb', 3.08, 1.6, 2.1, -90, flat);
@@ -51,24 +52,24 @@ add('game', 'exit_sign.glb', 3.8, 2.55, 3.52, 0, flat); // at the corridor's end
 // The north-west meeting room: a round table, two chairs.
 add('meeting', 'cafe_table.glb', -2.6, 0, -8.2);
 add('meeting', 'office_chair_mesh.glb', -3.3, 0, -8.2, 90);
-add('meeting', 'office_chair_mesh.glb', -1.9, 0, -8.2, -90);
+add('meeting', 'office_chair_mesh.glb', -2.6, 0, -7.54, 180);
 
 // Reception, through Comfy's doors (Floor.js: the slatted desk on your left, the black cabinet,
 // the glass rooms). Ahead-left, the cream sofa faces the doors across two round coffee tables on a
 // rug, two green swivel chairs on its right, TVs on stands and globe lamps behind it, globe
 // pendants over it. Straight ahead, a round table with black chairs in the window nook.
-add('reception', 'sectional_sofa.glb', -2.2, 0, 16.3, 160);
-add('reception', 'marble_coffee_table.glb', -1.8, 0, 15.2);
-add('reception', 'lounge_chair.glb', -0.5, 0, 14.7, -47, { tint: '#46684f' }); // green velvet
-add('reception', 'lounge_chair.glb', -0.3, 0, 16.0, -81, { tint: '#46684f' });
-for (const [x, z] of [[-2.3, 15.0], [-1.7, 15.5], [-1.2, 15.0]]) add('reception', 'pendant_light.glb', x, 2.85, z);
-for (const x of [-2.9, -1.5]) add('reception', 'tv_rolling_stand.glb', x, 0, 16.95, 180);
-add('reception', 'floor_lamp_paper.glb', -3.75, 0, 16.7);
-add('reception', 'floor_lamp_paper.glb', -0.8, 0, 16.85);
-add('reception', 'cafe_table.glb', -3.3, 0, 12.95); // the window nook
-add('reception', 'dining_chair_black.glb', -2.7, 0, 12.95, -90);
-add('reception', 'dining_chair_black.glb', -3.4, 0, 13.55, 180);
-add('reception', 'exit_sign.glb', 4.38, 2.55, 14.1, -90, flat); // over Comfy's doors
+add('reception', 'sectional_sofa.glb', 9.5, 0, 11.5, -110);
+add('reception', 'marble_coffee_table.glb', 8.5, 0, 10.55);
+add('reception', 'lounge_chair.glb', 7.15, 0, 9.15, 35, { tint: '#365b48' });
+add('reception', 'lounge_chair.glb', 7.45, 0, 11.0, 90, { tint: '#365b48' });
+for (const [x, z] of [[8.0, 10.1], [8.65, 10.7], [9.2, 10.2]])
+  add('reception', 'pendant_light.glb', x, 2.85, z);
+for (const z of [10.65, 12.15]) add('reception', 'tv_rolling_stand.glb', 10.78, 0, z, -90);
+add('reception', 'floor_lamp_paper.glb', 10.53, 0, 13.45);
+add('reception', 'floor_lamp_paper.glb', 10.6, 0, 9.15);
+add('reception', 'cafe_table.glb', 5.85, 0, 13.05);
+add('reception', 'dining_chair_black.glb', 5.1, 0, 13.05, 90);
+add('reception', 'dining_chair_black.glb', 6.5, 0, 13.15, -90);
 // The Latent Space, the small glass room in the far corner by the windows: a round table, two
 // chairs, a whiteboard.
 add('reception', 'cafe_table.glb', -3.2, 0, 11.5);
@@ -84,80 +85,79 @@ for (const z of [6.7, 7.7, 8.7]) {
   add('conference', 'office_chair_mesh.glb', 0.15, 0, z, -90);
 }
 
-// The lift lobby: exit signs at both ends.
-add('elevators', 'exit_sign.glb', 4.62, 2.5, 14.1, 90, flat);
-add('elevators', 'exit_sign.glb', 6.05, 2.5, -6.48, 0, flat);
 
-// Open desk area: back-to-back rows of standing desks between the west windows and the walkway
-// along the meeting rooms; the first and third rows stop short of the north-west meeting room and
-// the lounge.
-// (Rows 4 m apart leave an aisle between the chairs; pillars stand in it, Floor.js COLUMNS.)
-const DESK_X = [-2.4, -0.8, 0.8, 2.4];
-for (const [rz, xs] of [[-9.8, DESK_X.slice(2)], [-13.8, DESK_X], [-17.8, DESK_X.slice(2)]]) {
-  for (const x of xs) {
-    const i = DESK_X.indexOf(x);
-    for (const side of [1, -1]) {
-      const z = rz + side * 0.4; // the desk's centre; it faces away from the spine
-      const rot = side > 0 ? 0 : 180; // desk and screen face the person, who faces the spine
-      add('desks', 'standing_desk.glb', x, 0, z, rot);
-      add('desks', (i + (side > 0 ? 0 : 1)) % 3 ? 'monitor_black.glb' : 'monitor_white.glb', x, 0.74, rz + side * 0.12, rot, flat);
-      // The chair sits on the spine side of the desk and turns to face it (its seat faces +Z like the other props).
-      add('desks', 'office_chair_mesh.glb', x, 0, rz + side * 1.3, side > 0 ? 180 : 0);
-    }
+// Furniture uses the desk's local axes, so a rotated desk carries its screens and chair with it.
+function workstation(x, z, heading, dual = false, whiteBack = false, standing = false) {
+  const radians = heading * Math.PI / 180;
+  const place = (file, across, forward, height, rotation, extra) => {
+    const px = x + across * Math.cos(radians) + forward * Math.sin(radians);
+    const pz = z - across * Math.sin(radians) + forward * Math.cos(radians);
+    add('desks', file, px, height, pz, heading + rotation, extra);
+  };
+  const top = standing ? 1.06 : 0.74;
+  place('standing_desk.glb', 0, 0, 0, 0, standing ? { scaleY: top / 0.74 } : {});
+  for (const across of dual ? [-0.33, 0.33] : [0]) {
+    place(whiteBack ? 'monitor_white.glb' : 'monitor_black.glb', across, -0.21, top, 0, flat);
+  }
+  place('office_chair_mesh.glb', 0, 0.91, 0, 180);
+}
+
+// The first desks run lengthwise alongside the wood landing. The carpeted aisle stays open
+// on the right, past the whiteboard and the back of the dining banquette.
+workstation(0.06, -9.52, 0, false, true);
+for (const z of [-8.88, -10.49]) workstation(3.43, z, 90, z < -10, false, z > -10);
+workstation(5.85, -9.44, 0, false, true);
+workstation(5.85, -10.24, 180, true);
+for (const [z, xs] of [[-13.55, [3.05, 4.62, 6.19]], [-17.7, [6.45]]]) {
+  for (const [i, x] of xs.entries()) {
+    workstation(x, z + 0.40, 0, i % 2 === 0, false, i === 2);
+    workstation(x, z - 0.40, 180, false, i % 3 === 1);
   }
 }
-// Planters on the east faces of the pillars (Floor.js COLUMNS), signs, a whiteboard in the walkway.
-for (const [x, z] of [[-2.7, -11.8], [2.1, -11.8], [-1.5, -15.8], [2.1, -15.8]]) add('desks', 'wall_planter.glb', x, 1.5, z, 90, flat);
-add('desks', 'rolling_whiteboard.glb', 4.35, 0, -19.4, -90);
-add('desks', 'exit_sign.glb', 1.2, 3.05, -6.72, 180, flat); // on the bulkhead over the opening
-add('desks', 'fire_extinguisher_sign.glb', -3.46, 1.3, -11.8, -90, flat);
+for (const [x, z] of COLUMNS) add('desks', 'wall_planter.glb', x + 0.27, 1.65, z, 90, flat);
+add('desks', 'rolling_whiteboard.glb', KITCHEN.minX - 0.40, 0, -10.45, -90);
+add('desks', 'exit_sign.glb', 1.2, 3.05, -6.72, 180, flat);
+add('desks', 'fire_extinguisher_sign.glb', 2.62, 1.3, -11.8, 90, flat);
 
 // Lora Lounge, the north-west corner (windows on two sides): the sofa faces the TV on its
 // rolling stand, the 3D printer by the west windows.
-add('lounge', 'sectional_sofa.glb', -1.9, 0, -17.3, 180);
-add('lounge', 'marble_coffee_table.glb', -2.6, 0, -19.0);
-add('lounge', 'marble_coffee_table.glb', -1.2, 0, -19.0);
-add('lounge', 'tv_rolling_stand.glb', -1.9, 0, -20.1);
-add('lounge', 'potted_tree.glb', -0.3, 0, -20.0);
-add('lounge', 'floor_lamp_paper.glb', -3.6, 0, -20.0);
-add('lounge', 'printer_bench.glb', -3.55, 0, -17.0, 90); // the 3D printer
+add('lounge', 'sectional_sofa.glb', 4.12, 0, -17.53, 180);
+add('lounge', 'marble_coffee_table.glb', 3.64, 0, -19.0);
+add('lounge', 'marble_coffee_table.glb', 4.66, 0, -19.0);
+for (const x of [3.38, 5.13]) add('lounge', 'tv_rolling_stand.glb', x, 0, -19.98);
+add('lounge', 'beanbag.glb', 6.49, 0, -19.7);
+add('lounge', 'printer_bench.glb', 2.66, 0, -16.35, 90);
 
-// Two glass meeting rooms off the walkway (x 4.8 … 8; Floor.js MEET).
-for (const cz of [-13.4, -18.1]) {
-  add('meeting', 'cafe_table.glb', 6.4, 0, cz);
-  add('meeting', 'cafe_chair.glb', 5.75, 0, cz, 90);
-  add('meeting', 'cafe_chair.glb', 7.05, 0, cz, -90);
+// Glass rooms along the desk aisle, one on each side of the open kitchen.
+for (const room of GLASS_ROOMS) {
+  const z = (room.minZ + room.maxZ) / 2;
+  add('meeting', 'dining_table_wood.glb', (room.minX + room.maxX) / 2, 0, z);
+  for (const x of [KITCHEN.minX + 3.0, KITCHEN.minX + 4.1]) {
+    add('meeting', 'office_chair_mesh.glb', x, 0, z + 0.78, 180);
+    add('meeting', 'office_chair_mesh.glb', x, 0, z - 0.78);
+  }
 }
 
-// Kitchen + dining (x 8 … 17): inside, against the core, no windows. The island and pendants,
-// the counter along the south wall (Floor.js), the grey booth under the # neon on the purple wall.
-add('kitchen', 'kitchen_island.glb', 12.25, 0, -9.4);
-add('kitchen', 'fridge_steel.glb', 16.15, 0, -7.12, 180);
-for (const x of [11.25, 12.25, 13.25]) add('kitchen', 'pendant_cylinder.glb', x, 2.6, -9.4, 0, flat);
-add('kitchen', 'booth_bench_grey.glb', 16.25, 0, -12.95, 0);
-add('kitchen', 'booth_table.glb', 16.25, 0, -12.2);
-add('kitchen', 'booth_bench_grey.glb', 16.25, 0, -11.45, 180);
-add('kitchen', 'duck_plush.glb', 16.1, 0.75, -12.2, -90);
-add('kitchen', 'hashtag_neon.glb', 16.97, 1.45, -12.2, -90, flat);
-add('kitchen', 'green_booth.glb', 10.3, 0, -13.65, 0);
-add('kitchen', 'green_booth.glb', 10.3, 0, -14.35, 180);
-add('kitchen', 'booth_table.glb', 10.3, 0, -12.75);
-add('kitchen', 'booth_table.glb', 10.3, 0, -15.25);
-add('kitchen', 'dining_table_wood.glb', 13.4, 0, -15.0, 90);
-for (const z of [-15.6, -15.0, -14.4]) {
-  add('kitchen', 'dining_chair_black.glb', 12.6, 0, z, 90);
-  add('kitchen', 'dining_chair_black.glb', 14.2, 0, z, -90);
-}
-for (const x of [11.0, 14.2]) {
-  add('kitchen', 'cafe_table.glb', x, 0, -18.4);
-  add('kitchen', 'cafe_chair_beige.glb', x - 0.65, 0, -18.4, 90);
-  add('kitchen', 'cafe_chair_beige.glb', x + 0.65, 0, -18.4, -90);
-}
-add('kitchen', 'coffee_bar.glb', 12.6, 0, -20.17);
-add('kitchen', 'high_top_table.glb', 15.9, 0, -17.6);
-add('kitchen', 'shop_stool.glb', 15.9, 0, -18.2);
-add('kitchen', 'shop_stool.glb', 15.9, 0, -17.0, 180);
-add('kitchen', 'shop_stool.glb', 15.3, 0, -17.6, 90);
+// The sage bench backs onto the desk aisle. Either end gives access to the kitchen.
+const diningZ = -14.1;
+const kitchenProp = (file, inset, y, z, rot = 0, extra) =>
+  add('kitchen', file, KITCHEN.minX + inset, y, z, rot, extra);
+kitchenProp('green_booth.glb', 0.36, 0, diningZ, 90);
+kitchenProp('dining_table_wood.glb', 1.26, 0, diningZ, 90);
+for (const z of [diningZ - 0.48, diningZ + 0.48])
+  kitchenProp('dining_chair_black.glb', 2.08, 0, z, -90);
+kitchenProp('cafe_table.glb', 2.05, 0, -12.25);
+kitchenProp('cafe_chair_beige.glb', 2.75, 0, -12.25, -90);
+
+const boothZ = KITCHEN.maxZ - 0.88;
+kitchenProp('booth_table.glb', 5.02, 0, boothZ, 90);
+kitchenProp('booth_bench_grey.glb', 4.18, 0, boothZ, 90);
+kitchenProp('booth_bench_grey.glb', 5.86, 0, boothZ, -90);
+// The illuminated hashtag and its wall wash are part of the booth in Floor.js.
+kitchenProp('kitchen_island.glb', 4.55, 0, -15.25);
+kitchenProp('fridge_steel.glb', 6.55, 0, KITCHEN.minZ + 0.59);
+for (const inset of [3.65, 4.55, 5.45])
+  kitchenProp('pendant_cylinder.glb', inset, 2.6, -15.25, 0, flat);
 
 const round = (v) => (Array.isArray(v) ? v.map((n) => Math.round(n * 1000) / 1000) : v);
 await writeFile(path, JSON.stringify([...layout, ...out.map((e) => ({ ...e, position: round(e.position) }))], null, 1) + '\n');
