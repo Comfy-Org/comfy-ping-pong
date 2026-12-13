@@ -59,6 +59,17 @@ const TURN = {
   setOff: 0.06, // how far into its swing the first foot starts, setting off (of the gait cycle)
   slip: 0.3, // how far a planted foot may be from where the walk has it before it slips (m)
 };
+/**
+ * Pushing off: a planted foot the leg can't reach (the body well past it, late in the step) lifts
+ * its heel further to make up the distance, rolling over the ball of the foot. `reach` is how
+ * straight the leg may get first (of its full length), `most` how far the heel lifts beyond the
+ * recording (rad), `rate` how fast (rad/s).
+ */
+const PUSH = { reach: 0.997, most: 0.6, rate: 12 };
+/** How quickly a foot that has let go of the floor takes up the swing (1/s): most of it in 0.15 s. */
+const LIFT_OFF = 22;
+/** How far through its swing a foot starts coming down to land (0 → 1). */
+const LAND = 0.6;
 
 /** How long it takes to flow between the walking and sitting poses (s). */
 const POSE_EASE = 0.25;
@@ -692,7 +703,9 @@ export class Character {
       w.phase = Math.PI / 2 + (u + (first === 'l' ? 0 : 0.5)) * Math.PI * 2;
       w._stepK = undefined;
     }
-    w._env += (envTarget - w._env) * Math.min(1, dt * (envTarget > w._env ? 6 : w._toSit ? 9 : 4));
+    // (Winding down, it goes quicker once the body has all but stopped: no lingering mid-stride.)
+    const settle = 4 + 4 * (1 - THREE.MathUtils.smoothstep(w.speed, 0.1, 0.6));
+    w._env += (envTarget - w._env) * Math.min(1, dt * (envTarget > w._env ? 6 : w._toSit ? 9 : settle));
     if (w._env < 0.01) w._env = 0;
     const moving = w._env; // 0 standing → 1 walking
     const pace = paceAt(w.speed); // 0 walking → 1 jogging → 2 sprinting
@@ -738,8 +751,15 @@ export class Character {
     const plan = this._planFeet(dt, yaw, moving, rising);
     const setOff = stood && !plan && moving >= 0.12; // this frame, the walk takes the feet over
     w._flat = setOff ? 1 : Math.max(0, (w._flat ?? 0) - dt / 0.15);
-    w._shift ??= { x: 0, z: 0 };
-    for (const [axis, to] of [['x', plan?.shiftX ?? 0], ['z', plan?.shiftZ ?? 0]]) w._shift[axis] += (to - w._shift[axis]) * Math.min(1, dt * 9);
+    // (On a spring: the weight comes back off a foot as smoothly as it went onto it, even when a
+    // step is cut short by setting off.)
+    w._shift ??= { x: 0, z: 0, vx: 0, vz: 0 };
+    for (const [axis, to] of [['x', plan?.shiftX ?? 0], ['z', plan?.shiftZ ?? 0]]) {
+      const v = `v${axis}`, k = 16, off = w._shift[axis] - to;
+      const c = w._shift[v] + k * off, e = Math.exp(-k * dt);
+      w._shift[axis] = to + (off + c * dt) * e;
+      w._shift[v] = (w._shift[v] - c * k * dt) * e;
+    }
     // Standing still, the weight shifts slowly from foot to foot, and over the supporting foot
     // while the other steps. (Walking, the recorded hips do this.)
     const idle = 1 - moving;
@@ -824,6 +844,9 @@ export class Character {
         M.foot(key, _footQ).premultiply(_headQ.setFromAxisAngle(UP_W, fy));
         _toeQ.copy(_footQ).multiply(this._toeRest[key]);
         if (lk?.peel) _footQ.premultiply(_headQ.setFromAxisAngle(_footLeft.set(Math.cos(fy), 0, -Math.sin(fy)), lk.peel * lk.hold * (lk.mode === 'heel' ? -0.18 : 0.3)));
+        // Pushing off, the heel lifts as far as the leg needs to reach (see `rise` in the foot locks).
+        const rise = lk ? lk.rise : (w._lifted?.[key]?.rise ?? 0) * (w._lifted?.[key]?.hold ?? 0);
+        if (rise > 1e-4) _footQ.premultiply(_headQ.setFromAxisAngle(_footLeft.set(Math.cos(fy), 0, -Math.sin(fy)), rise));
         if (w._flat > 0) {
           // Just set off: still flat on the floor, peeling up from there.
           M.restFoot(key, _standQ).premultiply(_headQ.setFromAxisAngle(UP_W, fy));
@@ -859,10 +882,10 @@ export class Character {
         const locks = (w._locks ??= {});
         const targets = {};
         // When a foot lets go it keeps the offset between where it was pinned and where the gait
-        // has it (and its heading), fading that out over the first part of the swing, once the
-        // toes are off the floor, instead of sliding it away while they're still down.
+        // has it (and its heading), and how fast that was changing: it leaves the floor from rest,
+        // picking up the swing's speed over the first tenth of a second or two (the offset runs
+        // down on a spring), instead of taking it on all at once, which snaps the knee.
         const lifted = (w._lifted ??= {});
-        const fadeIn = (u, from = end) => 1 - THREE.MathUtils.smoothstep(u, from, from + 0.35 * (1 - end));
         // Where the swinging foot is, swung ahead round the body with its heading, and going round
         // the foot on the floor rather than through it.
         const swung = (key, out) => {
@@ -898,7 +921,7 @@ export class Character {
             const was = w._ankles[key];
             const off = new THREE.Vector3().subVectors(was.at, this.feet[key].getWorldPosition(_a));
             const u = key === 'l' ? uL : uR;
-            lifted[key] = { off, yaw: was.yaw, hold: 1, from: Math.max(u, end) };
+            lifted[key] = { off, vel: new THREE.Vector3(), yaw: was.yaw, hold: 1, t: 0 };
             locks[key] = null;
             if (u >= end || !soles) continue;
             locks[key] = { yaw: was.yaw, mode: 'heel', hold: 1 };
@@ -910,24 +933,64 @@ export class Character {
             locks[key].z = was.at.z + _b.z - _a.z;
           }
         }
+        const legsOf = { l: [L.lUp, L.lLow], r: [L.rUp, L.rLow] };
+        // Whether a foot pinned by its heel is behind the body and further than the leg reaches
+        // (setting off, say, or a step cut short): time for its heel to come up.
+        const leftBehind = (key, lk) => {
+          const foot = this.feet[key];
+          foot.getWorldPosition(_ikP);
+          foot.localToWorld(_ikK.copy(soles[key].heel));
+          legsOf[key][0].getWorldPosition(_ikH);
+          const dx = lk.x + _ikP.x - _ikK.x - _ikH.x, dz = lk.z + _ikP.z - _ikK.z - _ikH.z;
+          if (dx * Math.sin(yaw) + dz * Math.cos(yaw) > -0.05 * s) return false;
+          return Math.hypot(dx, this.groundAt(lk.x, lk.z) + soles[key].floor + _ikP.y - _ikK.y - _ikH.y, dz) > M.straight[key] * PUSH.reach;
+        };
         const aim = (key, u) => {
           if (u >= end || moving < 0.12) {
             const lk = locks[key];
-            if (lk?.off && moving >= 0.12) lifted[key] = { off: lk.off.clone(), yaw: footYaw(key), hold: 1 };
+            if (lk?.off && moving >= 0.12) lifted[key] = { off: lk.off.clone(), vel: (lk.vel ?? _a.set(0, 0, 0)).clone().clampLength(0, 8), yaw: footYaw(key), hold: 1, rise: lk.rise ?? 0, t: 0 };
             locks[key] = null;
             const lf = lifted[key];
             if (lf) {
-              lf.hold = u >= end && moving >= 0.12 ? fadeIn(u, lf.from) : 0;
-              if (lf.hold <= 0) lifted[key] = null;
+              if (u >= end && moving >= 0.12) {
+                const k = LIFT_OFF, e = Math.exp(-k * dt);
+                for (const axis of ['x', 'y', 'z']) {
+                  const c = lf.vel[axis] + k * lf.off[axis];
+                  lf.off[axis] = (lf.off[axis] + c * dt) * e;
+                  lf.vel[axis] = (lf.vel[axis] - c * k * dt) * e;
+                }
+                lf.t += dt;
+                lf.hold = (1 + k * lf.t) * Math.exp(-k * lf.t);
+              } else lf.hold = 0;
+              if (lf.hold < 0.01) lifted[key] = null;
             }
-            if (!lifted[key] && !ahead(key) && !turn) return;
+            // Coming in to land: the foot is brought down onto the floor over the end of its swing,
+            // so the heel is there as it's pinned rather than being snapped down to it (a stomp).
+            // (The recordings have it a little above: the hips ride higher on these straighter legs.)
+            const land = soles && u >= end && moving >= 0.12 ? THREE.MathUtils.smoothstep((u - end) / (1 - end), LAND, 1) : 0;
+            if (!lifted[key] && !ahead(key) && !turn && !land) return;
             setFoot(key);
             swung(key, _pin[key]);
-            if (lifted[key]) _pin[key].addScaledVector(lf.off, lf.hold);
+            if (lifted[key]) _pin[key].add(lf.off);
+            if (land) {
+              const foot = this.feet[key];
+              foot.getWorldPosition(_a);
+              let gap = Infinity;
+              for (const part of ['heel', 'ball']) {
+                foot.localToWorld(_b.copy(soles[key][part])).add(_pin[key]).sub(_a);
+                gap = Math.min(gap, _b.y - this.groundAt(_b.x, _b.z) - soles[key].floor);
+              }
+              if (gap > 0) _pin[key].y -= gap * land;
+            }
             return void (targets[key] = _pin[key]);
           }
           lifted[key] = null;
-          if (locks[key]) locks[key].hold = 1;
+          // (The heel's extra lift is worked out afresh from the foot as recorded: see below.)
+          const risen = locks[key]?.rise ?? 0;
+          if (locks[key]) {
+            locks[key].hold = 1;
+            locks[key].rise = 0;
+          }
           const foot = this.feet[key];
           const heelUp = M.heelUp(key);
           setFoot(key);
@@ -943,8 +1006,9 @@ export class Character {
             const mode = heelUp ? 'ball' : 'heel';
             foot.localToWorld(_b.copy(sl[mode])).add(swung(key, _ikP).sub(_a));
             lk = locks[key] = { x: _b.x, z: _b.z, mode, yaw: footYaw(key), hold: 1 };
-          } else if (lk.mode === 'heel' && (heelUp || (lk.peel > 0.05 && u > 0.1))) {
-            // The heel starts to lift (or the foot to pivot, which it does on its ball): hand the pin over to the ball of the (flat) foot.
+          } else if (lk.mode === 'heel' && (heelUp || (lk.peel > 0.05 && u > 0.1) || leftBehind(key, lk))) {
+            // The heel starts to lift (or the foot to pivot, which it does on its ball, or the body
+            // has gone on further than the leg reaches): hand the pin over to the ball of the (flat) foot.
             foot.localToWorld(_b.copy(sl.ball));
             foot.localToWorld(_ikP.copy(sl.heel));
             lk.x += _b.x - _ikP.x;
@@ -953,7 +1017,52 @@ export class Character {
           }
           // Ankle = pinned contact point + (ankle − contact point) for the foot at this angle.
           foot.localToWorld(_b.copy(sl[lk.mode]));
-          targets[key] = _pin[key].set(lk.x + _a.x - _b.x, this.groundAt(lk.x, lk.z) + sl.floor + _a.y - _b.y, lk.z + _a.z - _b.z);
+          const floorY = this.groundAt(lk.x, lk.z) + sl.floor;
+          // Pushing off, a leg at full stretch gets its extra reach the way a real one does: the heel
+          // lifts further, rolling the foot over its ball, which brings the ankle up and forward
+          // toward the hip. The knee meanwhile stays as bent as it was recorded, give or take what
+          // it was out by when the foot came up onto its ball (`slack`)…
+          let rise = 0, away = null, reach = 0;
+          if (lk.mode === 'ball') {
+            legsOf[key][0].getWorldPosition(_ikH);
+            const most = M.straight[key] * PUSH.reach;
+            const fy = footYaw(key);
+            // (the ankle from the ball: `ay` up, `az` along the foot, `ax` across it)
+            const dx = _a.x - _b.x, dz = _a.z - _b.z, ay = _a.y - _b.y;
+            const az = dx * Math.sin(fy) + dz * Math.cos(fy), ax = dx * Math.cos(fy) - dz * Math.sin(fy);
+            away = (e) => {
+              const c = Math.cos(e), n = Math.sin(e);
+              const z = ay * n + az * c;
+              return Math.hypot(lk.x + ax * Math.cos(fy) + z * Math.sin(fy) - _ikH.x, floorY + ay * c - az * n - _ikH.y, lk.z - ax * Math.sin(fy) + z * Math.cos(fy) - _ikH.z);
+            };
+            const recorded = _ikH.distanceTo(_a);
+            if (lk.slack === undefined) {
+              lk.slack = Math.max(0, Math.min(away(0), most) - recorded);
+              lk.from = u;
+            }
+            // (…which it makes up by the time it lets go, so the knee is already giving as it does.)
+            reach = Math.min(recorded + lk.slack * (1 - THREE.MathUtils.smoothstep(u, lk.from, end)), most);
+            if (away(0) > reach) {
+              // (Up to where the ankle is right over the ball: past that it only comes down again.)
+              let lo = 0, hi = THREE.MathUtils.clamp(1.4 - Math.atan2(ay, -az), 0, PUSH.most);
+              if (away(hi) > reach) lo = hi;
+              else for (let i = 0; i < 10; i++) away((lo + hi) / 2) > reach ? (lo = (lo + hi) / 2) : (hi = (lo + hi) / 2);
+              rise = hi;
+            }
+          }
+          // (No faster than a heel really comes up or goes down, so it can't pop.)
+          lk.rise = risen + THREE.MathUtils.clamp(rise - risen, -PUSH.rate * dt, PUSH.rate * dt);
+          if (lk.rise > 1e-4) {
+            setFoot(key);
+            foot.localToWorld(_b.copy(sl[lk.mode]));
+          }
+          targets[key] = _pin[key].set(lk.x + _a.x - _b.x, floorY + _a.y - _b.y, lk.z + _a.z - _b.z);
+          // A leg still short of its spot, the heel as high as it goes, leaves the floor: that's
+          // the toes coming off at the end of the step. (It doesn't pull the hips down after it.)
+          if (away) {
+            const d = away(lk.rise);
+            if (d > reach) targets[key].sub(_ikH).multiplyScalar(reach / d).add(_ikH);
+          }
           (lk.off ??= new THREE.Vector3()).subVectors(targets[key], _a);
           // Turning sharply, the body can leave a planted foot far behind: past a point it slips
           // along after it, rather than stretching the leg or dragging the hips down.
@@ -966,10 +1075,13 @@ export class Character {
               lk.off[axis] *= 1 - k;
             }
           }
+          // (How fast the foot as recorded is leaving the pinned one: see `lifted`.)
+          lk.vel ??= new THREE.Vector3();
+          if (lk.was) lk.vel.subVectors(lk.off, lk.was).divideScalar(Math.max(dt, 1e-3));
+          (lk.was ??= new THREE.Vector3()).copy(lk.off);
           (lk.at ??= new THREE.Vector3()).copy(targets[key]);
           w._strain = Math.max(w._strain, far / (TURN.slip * s), Math.abs(wrap(lk.yaw - yaw)) / TURN.footLag);
         };
-        const legsOf = { l: [L.lUp, L.lLow], r: [L.rUp, L.rLow] };
         aim('l', uL);
         aim('r', uR);
         // Standing: the feet go where _planFeet has planted them (or along a step), blending in
@@ -1002,34 +1114,13 @@ export class Character {
         // the hips just enough that it reaches, rather than leaving the foot hovering.
         let drop = 0;
         for (const key in targets) {
-          const [up, low] = legsOf[key];
-          up.getWorldPosition(_a);
-          low.getWorldPosition(_b);
-          const reach = (_a.distanceTo(_b) + _b.distanceTo(this.feet[key].getWorldPosition(_ikP))) * 0.998;
+          legsOf[key][0].getWorldPosition(_a);
+          const reach = M.straight[key];
           const t = targets[key];
           const h2 = (t.x - _a.x) ** 2 + (t.z - _a.z) ** 2;
           if (h2 < reach * reach) drop = Math.max(drop, _a.y - t.y - Math.sqrt(reach * reach - h2));
         }
-        // ...and a swinging foot about to land: the hips come down over the end of the swing so
-        // the heel reaches the floor as it lands, instead of the body dropping all at once (a hard,
-        // stompy step) when the heel is pinned.
-        if (soles && moving >= 0.12) {
-          for (const key of ['l', 'r']) {
-            const u = key === 'l' ? uL : uR;
-            if (locks[key] || targets[key] || u < end) continue;
-            const k = THREE.MathUtils.smoothstep(u, end + 0.75 * (1 - end), 1);
-            if (k <= 0) continue;
-            const [up, low] = legsOf[key];
-            const foot = this.feet[key];
-            up.getWorldPosition(_a);
-            low.getWorldPosition(_b);
-            const reach = (_a.distanceTo(_b) + _b.distanceTo(foot.getWorldPosition(_ikP))) * 0.998;
-            foot.localToWorld(_ikK.copy(soles[key].heel));
-            const ty = this.groundAt(_ikK.x, _ikK.z) + soles[key].floor + _ikP.y - _ikK.y;
-            const h2 = (_ikP.x - _a.x) ** 2 + (_ikP.z - _a.z) ** 2;
-            if (h2 < reach * reach) drop = Math.max(drop, k * (_a.y - ty - Math.sqrt(reach * reach - h2)));
-          }
-        }
+        // (That goes for a swinging foot coming in to land too, so the hips are already down for it.)
         // On a spring, so the hips never jolt: down quickly, back up more slowly.
         drop = Math.min(drop, 0.09 * s);
         w._sink ??= drop;
@@ -1056,6 +1147,10 @@ export class Character {
           const [up, low] = legsOf[key];
           const foot = this.feet[key];
           const u = key === 'l' ? uL : uR;
+          // Never past straight: these knees bend backwards if asked to (the bones of a straight
+          // leg aren't in line), so a foot the hips haven't yet sunk to comes off its spot instead.
+          const far = up.getWorldPosition(_ikH).distanceTo(target);
+          if (far > M.straight[key]) target.sub(_ikH).multiplyScalar(M.straight[key] / far).add(_ikH);
           solveLeg(up, low, foot, target, kneeDir(key));
           setFoot(key);
           if (!soles) return;
@@ -1063,7 +1158,9 @@ export class Character {
           const planted = !!locks[key] || (plan?.feet[key] && plan.w > 0.5);
           const swing = (u - end) / (1 - end);
           const high = Math.max(0.02, TURN.lift * turn) * Math.sin(Math.PI * swing) + 0.03 * jog * THREE.MathUtils.smoothstep(swing, 0, 0.1) * (1 - THREE.MathUtils.smoothstep(swing, 0.6, 0.9));
-          const clear = planted || u < end ? 0 : (0.008 + high) * s * Math.min(1, moving * 4);
+          // (The clearance comes in over the start of the swing and goes again as the foot lands: all
+          // at once, those few millimetres snap a nearly straight knee.)
+          const clear = planted || u < end ? 0 : (0.008 * THREE.MathUtils.smoothstep(swing, 0, 0.25) * (1 - THREE.MathUtils.smoothstep(swing, LAND, 1)) + high) * s * Math.min(1, moving * 4);
           const under = (bone, pt) => {
             bone.localToWorld(_gc.copy(pt));
             return this.groundAt(_gc.x, _gc.z) + sl.floor + clear - _gc.y;
