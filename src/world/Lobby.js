@@ -115,6 +115,14 @@ const RAMPS = [
   ['z', -17.1, 1, 31.4, 34.2], ['z', -35.2, -1, 31.4, 34.2],
 ];
 const SPEAR_ZONE = { id: 'street', name: 'Spear St' };
+// Poles at the ends of the bayward crossings. Signal heads and walk signs
+// share the same phases and materials as the Spear intersection.
+const HOWARD_CROSSINGS = [
+  { x: -35.4, z: -80.0, direction: -1, streetName: 'Steuart' },
+  { x: -15.0, z: -94.0, direction: 1, streetName: 'Steuart' },
+  { x: -34.4, z: -130.0, direction: -1, streetName: 'Embarcadero' },
+  { x: -13.1, z: -178.4, direction: 1, streetName: 'Embarcadero' },
+];
 const HOWARD_ZONE = { id: 'howard', name: 'Howard St' };
 const EMBARCADERO_ZONE = { id: 'embarcadero', name: 'The Embarcadero' };
 const PROMENADE_ZONE = { id: 'waterfront', name: 'Waterfront Promenade' };
@@ -275,7 +283,7 @@ export class Lobby {
     this.frontage = new HowardFrontage(this.group, this.reflections, waterfrontPaving, waterfrontAsphalt);
     this.frontage.build(street, bay, toGame);
     this.frontage.addWalkingArea(this.rects, this.camRects, this.colliders, WALK.south);
-    this._streetFurniture();
+    this._streetFurniture(street);
     this._signals();
     this._details();
     this._cars();
@@ -1792,7 +1800,7 @@ export class Lobby {
     }
   }
 
-  _streetFurniture() {
+  _streetFurniture(street) {
     const g = this.group;
     // Trees, where Street View has them.
     const trees = [];
@@ -1800,6 +1808,12 @@ export class Lobby {
     for (const x of [-12, -5, 2, 9, 16, 23, 30, 37, 44, 51]) trees.push([x, SPEAR.far + 0.9, 'ficus']);
     for (const z of [-24, -17.5, -6, 0.5]) trees.push([HOWARD.near + 0.75, z, 'plane']);
     for (const z of [-24, -17, -10, -3]) trees.push([HOWARD.far - 0.8, z, 'plane']);
+    // Street survey points for the Steuart corners and the triangular waterfront block.
+    for (const point of street?.points ?? []) {
+      if (point.natural !== 'tree' || point.leaf_type !== 'broadleaved') continue;
+      const [x, z] = toGame(point.at);
+      if (x > -85 && x < 70 && z < -65 && z > this.frontage.shore(x) + 2) trees.push([x, z, 'plane']);
+    }
     this._trees(trees);
     // Streetlights: grey poles with cobra heads out over the road (gulls sit on the arms).
     const pole = (this._poleMat = new THREE.MeshStandardMaterial({ color: '#80868a', metalness: 0.6, roughness: 0.5 }));
@@ -1935,7 +1949,7 @@ export class Lobby {
       p.castShadow = true;
       g.add(p);
       this.colliders.push({ minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2, name: 'pole' });
-      for (const { dx, dz, len, heads } of arms) {
+      for (const { dx, dz, len, heads, streetName } of arms) {
         const atHeight = t => 5.28 + 1.25 * (1 - (1 - t) ** 2);
         const path = new THREE.QuadraticBezierCurve3(new THREE.Vector3(x, atHeight(0), z),
           new THREE.Vector3(x + dx * len / 2, atHeight(1), z + dz * len / 2),
@@ -1945,7 +1959,7 @@ export class Lobby {
         for (const [at, fx, fz, ph] of heads) head(x + dx * at, atHeight(at / len), z + dz * at, fx, fz, ph);
         if (len >= 9) {
           const bladeX = x + dx * len * 0.52, bladeZ = z + dz * len * 0.52;
-          const street = blade(textTexture(dz ? 'Howard' : 'Spear', '#ffffff', '#24684b', 512, 112, 76, 2), 1.64, 0.36);
+          const street = blade(textTexture(streetName ?? (dz ? 'Howard' : 'Spear'), '#ffffff', '#24684b', 512, 112, 76, 2), streetName === 'Embarcadero' ? 2.4 : 1.64, 0.36);
           street.rotation.y = Math.atan2(dz, dx);
           street.position.set(bladeX, atHeight(0.52) - 0.24, bladeZ);
           g.add(street);
@@ -1965,6 +1979,11 @@ export class Lobby {
     const nx = HOWARD.far - 0.55;
     const nz = SPEAR.far + 0.55;
     mast(nx, nz, [{ dx: 1, dz: 0, len: 10, heads: [[-24.65 - nx, 0, -1, 'H'], [-27.95 - nx, 0, -1, 'H']] }]);
+    for (const { x, z, direction, streetName } of HOWARD_CROSSINGS) {
+      const dx = x < -24 ? 1 : -1;
+      mast(x, z, [{ dx, dz: 0, len: 9, streetName, heads: [[6.9, 0, direction, 'H']] }]);
+      head(x, 4.65, z, dx, 0, 'S');
+    }
     // Near-side heads on the other two corners.
     for (const [x, z, fx, fz, ph] of [[HOWARD.far - 0.55, SPEAR.near - 0.55, -1, 0, 'S'], [HOWARD.near + 0.55, SPEAR.far + 0.55, 0, 1, 'H']]) {
       const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.6, 10), pole);
@@ -2074,6 +2093,9 @@ export class Lobby {
       const acrossSpear = z < 20 ? 1 : -1;
       ped(x + 0.18 * -acrossHoward, z, -acrossHoward, 0, 'S');
       ped(x, z + 0.18 * -acrossSpear, 0, -acrossSpear, 'H');
+    }
+    for (const { x, z, direction } of HOWARD_CROSSINGS) {
+      ped(x, z + 0.17 * direction, 0, direction, 'H');
     }
     // A green utility cabinet and a fire-department standpipe on the Howard side.
     this._box(0.7, 1.3, 0.45, new THREE.MeshStandardMaterial({ color: '#4d5a4a', roughness: 0.6 }), CORNER_X - 2.6, 0, -16.4);
