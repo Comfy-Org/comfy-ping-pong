@@ -306,6 +306,8 @@ export class Game {
     // The paddle is its own scene child: at the table it would float on the other floors. (Walking
     // or sitting, the character keeps it put away itself.)
     if (!p.walk) p.paddle.group.visible = here;
+    // So is the placeholder's stick arm, shown only while the model hasn't loaded.
+    p.arm.visible = here && !p.model;
   }
 
   _setAway(side, on) {
