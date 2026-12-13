@@ -54,6 +54,7 @@ export class Game {
     for (const p of this.players) {
       p.game = this; // the face looks at the ball, the camera and the other player
       p.onStep = (pos, speed) => {
+        if (!p.root.visible) return; // on another floor
         const cam = this.camera.position;
         const ex = this.explore;
         // Up on the roof (another world in the same coordinates) there are no walls to muffle.
@@ -296,6 +297,13 @@ export class Game {
     this._setAway(this.localSide, false);
   }
 
+  /** You only see the other player when you're on the same floor (the lobby, the office and the roof share coordinates). */
+  _showOpponent() {
+    const p = this.players[1 - this.localSide];
+    if (!p.walk) this._theirWorld = 'office'; // at the table
+    p.root.visible = (this._theirWorld ?? 'office') === this.explore.world;
+  }
+
   _setAway(side, on) {
     if (this.away[side] === on) return;
     this.away[side] = on;
@@ -366,6 +374,9 @@ export class Game {
     net.on('rtt', () => this._updateStatus());
     net.on('walk', (m) => {
       this.players[remote].setWalkTarget(m.x, m.z, m.yaw, m.s);
+      this._theirWorld = m.w ?? 'office';
+      // On another floor, their chairs aren't ours.
+      if (this._theirWorld !== this.explore.world) return this.explore.seats?.applyRemoteSit(remote, null);
       this.explore.seats?.applyRemotePull(m.pull);
       // A chair or sofa comes with its seat; a bare sit flag is the chess table.
       if (m.seat) return this.explore.seats?.applyRemoteSit(remote, m.seat);
@@ -631,6 +642,7 @@ export class Game {
       for (const c of this.controllers) c.update(dt, this);
     }
     this.explore.update(dt);
+    this._showOpponent();
 
     // Hit-stop on a smash: the sim crawls for a moment (real time, not game time).
     let scale = 1;
@@ -653,7 +665,8 @@ export class Game {
         this._netSendT = 1 / 20;
         const seat = this.explore.seats?.netSeat();
         const pull = this.explore.seats?.netPull();
-        this.net.send({ t: 'walk', x: +w.pos.x.toFixed(3), z: +w.pos.z.toFixed(3), yaw: +w.yaw.toFixed(3), s: +w.speed.toFixed(2), sit: w.sit ? 1 : 0, ...(seat && { seat }), ...(pull && { pull }) });
+        const world = this.explore.world;
+        this.net.send({ t: 'walk', ...(world !== 'office' && { w: world }), x: +w.pos.x.toFixed(3), z: +w.pos.z.toFixed(3), yaw: +w.yaw.toFixed(3), s: +w.speed.toFixed(2), sit: w.sit ? 1 : 0, ...(seat && { seat }), ...(pull && { pull }) });
       } else if (this._netSendT <= 0) {
         this._netSendT = 1 / 30;
         const p = this.players[this.localSide].paddle.position;
