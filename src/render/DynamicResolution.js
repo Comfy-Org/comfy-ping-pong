@@ -29,9 +29,10 @@ export class DynamicResolution {
   /** Call on resize too: the window may have moved to a screen with a different density. */
   refresh() {
     const full = Math.min(window.devicePixelRatio, 2);
-    const floor = full > 1 ? 1 : 0.75;
+    // Never below 1 on dense screens, nor below 0.75 otherwise; full density itself always survives.
+    const floor = full > 1 ? 1 : Math.min(full, 0.75);
     this.ratios = SCALES.map((s) => full * s).filter((r) => r >= floor - 1e-6);
-    this._set(Math.min(this.level, this.ratios.length - 1));
+    this._set(Math.max(0, Math.min(this.level, this.ratios.length - 1)));
   }
 
   get ratio() {
