@@ -730,9 +730,144 @@
  {
   "file": "standing_desk.glb",
   "position": [
-   8.8,
+   8.05,
    0,
-   -11.8
+   -14.5
+  ],
+  "rotY": -90,
+  "zone": "desks"
+ },
+ {
+  "file": "monitor_black.glb",
+  "position": [
+   8.26,
+   0.74,
+   -14.83
+  ],
+  "rotY": -90,
+  "zone": "desks",
+  "castShadow": false
+ },
+ {
+  "file": "monitor_black.glb",
+  "position": [
+   8.26,
+   0.74,
+   -14.17
+  ],
+  "rotY": -90,
+  "zone": "desks",
+  "castShadow": false
+ },
+ {
+  "file": "office_chair_mesh.glb",
+  "position": [
+   7.14,
+   0,
+   -14.5
+  ],
+  "rotY": 90,
+  "zone": "desks"
+ },
+ {
+  "file": "standing_desk.glb",
+  "position": [
+   8.85,
+   0,
+   -14.5
+  ],
+  "rotY": 90,
+  "zone": "desks"
+ },
+ {
+  "file": "monitor_black.glb",
+  "position": [
+   8.64,
+   0.74,
+   -14.5
+  ],
+  "rotY": 90,
+  "zone": "desks",
+  "castShadow": false
+ },
+ {
+  "file": "office_chair_mesh.glb",
+  "position": [
+   9.76,
+   0,
+   -14.5
+  ],
+  "rotY": 270,
+  "zone": "desks"
+ },
+ {
+  "file": "standing_desk.glb",
+  "position": [
+   8.05,
+   0,
+   -13
+  ],
+  "rotY": -90,
+  "zone": "desks"
+ },
+ {
+  "file": "monitor_black.glb",
+  "position": [
+   8.26,
+   0.74,
+   -13
+  ],
+  "rotY": -90,
+  "zone": "desks",
+  "castShadow": false
+ },
+ {
+  "file": "office_chair_mesh.glb",
+  "position": [
+   7.14,
+   0,
+   -13
+  ],
+  "rotY": 90,
+  "zone": "desks"
+ },
+ {
+  "file": "standing_desk.glb",
+  "position": [
+   8.85,
+   0,
+   -13
+  ],
+  "rotY": 90,
+  "zone": "desks"
+ },
+ {
+  "file": "monitor_white.glb",
+  "position": [
+   8.64,
+   0.74,
+   -13
+  ],
+  "rotY": 90,
+  "zone": "desks",
+  "castShadow": false
+ },
+ {
+  "file": "office_chair_mesh.glb",
+  "position": [
+   9.76,
+   0,
+   -13
+  ],
+  "rotY": 270,
+  "zone": "desks"
+ },
+ {
+  "file": "standing_desk.glb",
+  "position": [
+   8.05,
+   0,
+   -11.5
   ],
   "rotY": -90,
   "zone": "desks",
@@ -741,20 +876,9 @@
  {
   "file": "monitor_black.glb",
   "position": [
-   9.01,
+   8.26,
    1.06,
-   -12.13
-  ],
-  "rotY": -90,
-  "zone": "desks",
-  "castShadow": false
- },
- {
-  "file": "monitor_black.glb",
-  "position": [
-   9.01,
-   1.06,
-   -11.47
+   -11.5
   ],
   "rotY": -90,
   "zone": "desks",
@@ -763,9 +887,9 @@
  {
   "file": "office_chair_mesh.glb",
   "position": [
-   7.89,
+   7.14,
    0,
-   -11.8
+   -11.5
   ],
   "rotY": 90,
   "zone": "desks"
@@ -773,9 +897,9 @@
  {
   "file": "standing_desk.glb",
   "position": [
-   9.6,
+   8.85,
    0,
-   -11.8
+   -11.5
   ],
   "rotY": 90,
   "zone": "desks"
@@ -783,9 +907,9 @@
  {
   "file": "monitor_black.glb",
   "position": [
-   9.39,
+   8.64,
    0.74,
-   -11.8
+   -11.5
   ],
   "rotY": 90,
   "zone": "desks",
@@ -794,9 +918,9 @@
  {
   "file": "office_chair_mesh.glb",
   "position": [
-   10.51,
+   9.76,
    0,
-   -11.8
+   -11.5
   ],
   "rotY": 270,
   "zone": "desks"
@@ -804,9 +928,82 @@
  {
   "file": "standing_desk.glb",
   "position": [
-   8.8,
+   12.05,
    0,
-   -10.23
+   -14.5
+  ],
+  "rotY": -90,
+  "zone": "desks"
+ },
+ {
+  "file": "monitor_black.glb",
+  "position": [
+   12.26,
+   0.74,
+   -14.83
+  ],
+  "rotY": -90,
+  "zone": "desks",
+  "castShadow": false
+ },
+ {
+  "file": "monitor_black.glb",
+  "position": [
+   12.26,
+   0.74,
+   -14.17
+  ],
+  "rotY": -90,
+  "zone": "desks",
+  "castShadow": false
+ },
+ {
+  "file": "office_chair_mesh.glb",
+  "position": [
+   11.14,
+   0,
+   -14.5
+  ],
+  "rotY": 90,
+  "zone": "desks"
+ },
+ {
+  "file": "standing_desk.glb",
+  "position": [
+   12.85,
+   0,
+   -14.5
+  ],
+  "rotY": 90,
+  "zone": "desks"
+ },
+ {
+  "file": "monitor_black.glb",
+  "position": [
+   12.64,
+   0.74,
+   -14.5
+  ],
+  "rotY": 90,
+  "zone": "desks",
+  "castShadow": false
+ },
+ {
+  "file": "office_chair_mesh.glb",
+  "position": [
+   13.76,
+   0,
+   -14.5
+  ],
+  "rotY": 270,
+  "zone": "desks"
+ },
+ {
+  "file": "standing_desk.glb",
+  "position": [
+   12.05,
+   0,
+   -13
   ],
   "rotY": -90,
   "zone": "desks",
@@ -815,9 +1012,9 @@
  {
   "file": "monitor_black.glb",
   "position": [
-   9.01,
+   12.26,
    1.06,
-   -10.23
+   -13
   ],
   "rotY": -90,
   "zone": "desks",
@@ -826,9 +1023,9 @@
  {
   "file": "office_chair_mesh.glb",
   "position": [
-   7.89,
+   11.14,
    0,
-   -10.23
+   -13
   ],
   "rotY": 90,
   "zone": "desks"
@@ -836,9 +1033,9 @@
  {
   "file": "standing_desk.glb",
   "position": [
-   9.6,
+   12.85,
    0,
-   -10.23
+   -13
   ],
   "rotY": 90,
   "zone": "desks"
@@ -846,9 +1043,9 @@
  {
   "file": "monitor_black.glb",
   "position": [
-   9.39,
+   12.64,
    0.74,
-   -10.23
+   -13
   ],
   "rotY": 90,
   "zone": "desks",
@@ -857,9 +1054,9 @@
  {
   "file": "office_chair_mesh.glb",
   "position": [
-   10.51,
+   13.76,
    0,
-   -10.23
+   -13
   ],
   "rotY": 270,
   "zone": "desks"
@@ -867,9 +1064,9 @@
  {
   "file": "standing_desk.glb",
   "position": [
-   13,
+   12.05,
    0,
-   -11.8
+   -11.5
   ],
   "rotY": -90,
   "zone": "desks"
@@ -877,20 +1074,9 @@
  {
   "file": "monitor_black.glb",
   "position": [
-   13.21,
+   12.26,
    0.74,
-   -12.13
-  ],
-  "rotY": -90,
-  "zone": "desks",
-  "castShadow": false
- },
- {
-  "file": "monitor_black.glb",
-  "position": [
-   13.21,
-   0.74,
-   -11.47
+   -11.5
   ],
   "rotY": -90,
   "zone": "desks",
@@ -899,9 +1085,9 @@
  {
   "file": "office_chair_mesh.glb",
   "position": [
-   12.09,
+   11.14,
    0,
-   -11.8
+   -11.5
   ],
   "rotY": 90,
   "zone": "desks"
@@ -909,9 +1095,9 @@
  {
   "file": "standing_desk.glb",
   "position": [
-   13.8,
+   12.85,
    0,
-   -11.8
+   -11.5
   ],
   "rotY": 90,
   "zone": "desks"
@@ -919,9 +1105,9 @@
  {
   "file": "monitor_white.glb",
   "position": [
-   13.59,
+   12.64,
    0.74,
-   -11.8
+   -11.5
   ],
   "rotY": 90,
   "zone": "desks",
@@ -930,9 +1116,9 @@
  {
   "file": "office_chair_mesh.glb",
   "position": [
-   14.71,
+   13.76,
    0,
-   -11.8
+   -11.5
   ],
   "rotY": 270,
   "zone": "desks"
@@ -940,9 +1126,9 @@
  {
   "file": "standing_desk.glb",
   "position": [
-   13,
+   16.55,
    0,
-   -10.23
+   -14.5
   ],
   "rotY": -90,
   "zone": "desks"
@@ -950,9 +1136,20 @@
  {
   "file": "monitor_black.glb",
   "position": [
-   13.21,
+   16.76,
    0.74,
-   -10.23
+   -14.83
+  ],
+  "rotY": -90,
+  "zone": "desks",
+  "castShadow": false
+ },
+ {
+  "file": "monitor_black.glb",
+  "position": [
+   16.76,
+   0.74,
+   -14.17
   ],
   "rotY": -90,
   "zone": "desks",
@@ -961,9 +1158,9 @@
  {
   "file": "office_chair_mesh.glb",
   "position": [
-   12.09,
+   15.64,
    0,
-   -10.23
+   -14.5
   ],
   "rotY": 90,
   "zone": "desks"
@@ -971,9 +1168,134 @@
  {
   "file": "standing_desk.glb",
   "position": [
-   13.8,
+   17.35,
    0,
-   -10.23
+   -14.5
+  ],
+  "rotY": 90,
+  "zone": "desks"
+ },
+ {
+  "file": "monitor_black.glb",
+  "position": [
+   17.14,
+   0.74,
+   -14.5
+  ],
+  "rotY": 90,
+  "zone": "desks",
+  "castShadow": false
+ },
+ {
+  "file": "office_chair_mesh.glb",
+  "position": [
+   18.26,
+   0,
+   -14.5
+  ],
+  "rotY": 270,
+  "zone": "desks"
+ },
+ {
+  "file": "standing_desk.glb",
+  "position": [
+   16.55,
+   0,
+   -13
+  ],
+  "rotY": -90,
+  "zone": "desks",
+  "scaleY": 1.4324324324324325
+ },
+ {
+  "file": "monitor_black.glb",
+  "position": [
+   16.76,
+   1.06,
+   -13
+  ],
+  "rotY": -90,
+  "zone": "desks",
+  "castShadow": false
+ },
+ {
+  "file": "office_chair_mesh.glb",
+  "position": [
+   15.64,
+   0,
+   -13
+  ],
+  "rotY": 90,
+  "zone": "desks"
+ },
+ {
+  "file": "standing_desk.glb",
+  "position": [
+   17.35,
+   0,
+   -13
+  ],
+  "rotY": 90,
+  "zone": "desks"
+ },
+ {
+  "file": "monitor_black.glb",
+  "position": [
+   17.14,
+   0.74,
+   -13
+  ],
+  "rotY": 90,
+  "zone": "desks",
+  "castShadow": false
+ },
+ {
+  "file": "office_chair_mesh.glb",
+  "position": [
+   18.26,
+   0,
+   -13
+  ],
+  "rotY": 270,
+  "zone": "desks"
+ },
+ {
+  "file": "standing_desk.glb",
+  "position": [
+   16.55,
+   0,
+   -11.5
+  ],
+  "rotY": -90,
+  "zone": "desks"
+ },
+ {
+  "file": "monitor_black.glb",
+  "position": [
+   16.76,
+   0.74,
+   -11.5
+  ],
+  "rotY": -90,
+  "zone": "desks",
+  "castShadow": false
+ },
+ {
+  "file": "office_chair_mesh.glb",
+  "position": [
+   15.64,
+   0,
+   -11.5
+  ],
+  "rotY": 90,
+  "zone": "desks"
+ },
+ {
+  "file": "standing_desk.glb",
+  "position": [
+   17.35,
+   0,
+   -11.5
   ],
   "rotY": 90,
   "zone": "desks"
@@ -981,9 +1303,9 @@
  {
   "file": "monitor_white.glb",
   "position": [
-   13.59,
+   17.14,
    0.74,
-   -10.23
+   -11.5
   ],
   "rotY": 90,
   "zone": "desks",
@@ -992,144 +1314,9 @@
  {
   "file": "office_chair_mesh.glb",
   "position": [
-   14.71,
+   18.26,
    0,
-   -10.23
-  ],
-  "rotY": 270,
-  "zone": "desks"
- },
- {
-  "file": "standing_desk.glb",
-  "position": [
-   17.2,
-   0,
-   -11.8
-  ],
-  "rotY": -90,
-  "zone": "desks"
- },
- {
-  "file": "monitor_black.glb",
-  "position": [
-   17.41,
-   0.74,
-   -12.13
-  ],
-  "rotY": -90,
-  "zone": "desks",
-  "castShadow": false
- },
- {
-  "file": "monitor_black.glb",
-  "position": [
-   17.41,
-   0.74,
-   -11.47
-  ],
-  "rotY": -90,
-  "zone": "desks",
-  "castShadow": false
- },
- {
-  "file": "office_chair_mesh.glb",
-  "position": [
-   16.29,
-   0,
-   -11.8
-  ],
-  "rotY": 90,
-  "zone": "desks"
- },
- {
-  "file": "standing_desk.glb",
-  "position": [
-   18,
-   0,
-   -11.8
-  ],
-  "rotY": 90,
-  "zone": "desks"
- },
- {
-  "file": "monitor_black.glb",
-  "position": [
-   17.79,
-   0.74,
-   -11.8
-  ],
-  "rotY": 90,
-  "zone": "desks",
-  "castShadow": false
- },
- {
-  "file": "office_chair_mesh.glb",
-  "position": [
-   18.91,
-   0,
-   -11.8
-  ],
-  "rotY": 270,
-  "zone": "desks"
- },
- {
-  "file": "standing_desk.glb",
-  "position": [
-   17.2,
-   0,
-   -10.23
-  ],
-  "rotY": -90,
-  "zone": "desks"
- },
- {
-  "file": "monitor_black.glb",
-  "position": [
-   17.41,
-   0.74,
-   -10.23
-  ],
-  "rotY": -90,
-  "zone": "desks",
-  "castShadow": false
- },
- {
-  "file": "office_chair_mesh.glb",
-  "position": [
-   16.29,
-   0,
-   -10.23
-  ],
-  "rotY": 90,
-  "zone": "desks"
- },
- {
-  "file": "standing_desk.glb",
-  "position": [
-   18,
-   0,
-   -10.23
-  ],
-  "rotY": 90,
-  "zone": "desks"
- },
- {
-  "file": "monitor_black.glb",
-  "position": [
-   17.79,
-   0.74,
-   -10.23
-  ],
-  "rotY": 90,
-  "zone": "desks",
-  "castShadow": false
- },
- {
-  "file": "office_chair_mesh.glb",
-  "position": [
-   18.91,
-   0,
-   -10.23
+   -11.5
   ],
   "rotY": 270,
   "zone": "desks"
@@ -1139,7 +1326,7 @@
   "position": [
    21.4,
    0,
-   -11.8
+   -14.5
   ],
   "rotY": -90,
   "zone": "desks"
@@ -1149,7 +1336,7 @@
   "position": [
    21.61,
    0.74,
-   -12.13
+   -14.83
   ],
   "rotY": -90,
   "zone": "desks",
@@ -1160,7 +1347,7 @@
   "position": [
    21.61,
    0.74,
-   -11.47
+   -14.17
   ],
   "rotY": -90,
   "zone": "desks",
@@ -1171,7 +1358,7 @@
   "position": [
    20.49,
    0,
-   -11.8
+   -14.5
   ],
   "rotY": 90,
   "zone": "desks"
@@ -1181,7 +1368,7 @@
   "position": [
    22.2,
    0,
-   -11.8
+   -14.5
   ],
   "rotY": 90,
   "zone": "desks"
@@ -1191,7 +1378,7 @@
   "position": [
    21.99,
    0.74,
-   -11.8
+   -14.5
   ],
   "rotY": 90,
   "zone": "desks",
@@ -1202,7 +1389,7 @@
   "position": [
    23.11,
    0,
-   -11.8
+   -14.5
   ],
   "rotY": 270,
   "zone": "desks"
@@ -1212,7 +1399,7 @@
   "position": [
    21.4,
    0,
-   -10.23
+   -13
   ],
   "rotY": -90,
   "zone": "desks"
@@ -1222,7 +1409,7 @@
   "position": [
    21.61,
    0.74,
-   -10.23
+   -13
   ],
   "rotY": -90,
   "zone": "desks",
@@ -1233,7 +1420,7 @@
   "position": [
    20.49,
    0,
-   -10.23
+   -13
   ],
   "rotY": 90,
   "zone": "desks"
@@ -1243,17 +1430,17 @@
   "position": [
    22.2,
    0,
-   -10.23
+   -13
   ],
   "rotY": 90,
   "zone": "desks"
  },
  {
-  "file": "monitor_black.glb",
+  "file": "monitor_white.glb",
   "position": [
    21.99,
    0.74,
-   -10.23
+   -13
   ],
   "rotY": 90,
   "zone": "desks",
@@ -1264,7 +1451,7 @@
   "position": [
    23.11,
    0,
-   -10.23
+   -13
   ],
   "rotY": 270,
   "zone": "desks"
@@ -1668,7 +1855,7 @@
   "position": [
    8.8,
    1.65,
-   -12.93
+   -15.48
   ],
   "rotY": 0,
   "zone": "desks",
@@ -1679,7 +1866,7 @@
   "position": [
    14,
    1.65,
-   -12.93
+   -15.48
   ],
   "rotY": 0,
   "zone": "desks",
@@ -1690,7 +1877,7 @@
   "position": [
    19.2,
    1.65,
-   -12.93
+   -15.48
   ],
   "rotY": 0,
   "zone": "desks",
@@ -1710,9 +1897,9 @@
  {
   "file": "rolling_whiteboard.glb",
   "position": [
-   8.9,
+   8.32,
    0,
-   -4.45
+   -9.32
   ],
   "rotY": -180,
   "zone": "desks"
@@ -1733,7 +1920,7 @@
   "position": [
    8.8,
    1.3,
-   -12.93
+   -15.48
   ],
   "rotY": 0,
   "zone": "desks",
@@ -1814,7 +2001,7 @@
   "position": [
    9,
    0,
-   -0.75
+   -7.3
   ],
   "rotY": -90,
   "zone": "meeting"
@@ -1824,7 +2011,7 @@
   "position": [
    8.22,
    0,
-   -1.3
+   -7.85
   ],
   "rotY": 90,
   "zone": "meeting"
@@ -1834,7 +2021,7 @@
   "position": [
    9.78,
    0,
-   -1.3
+   -7.85
   ],
   "rotY": -90,
   "zone": "meeting"
@@ -1844,7 +2031,7 @@
   "position": [
    8.22,
    0,
-   -0.2
+   -6.75
   ],
   "rotY": 90,
   "zone": "meeting"
@@ -1854,7 +2041,7 @@
   "position": [
    9.78,
    0,
-   -0.2
+   -6.75
   ],
   "rotY": -90,
   "zone": "meeting"
@@ -1864,7 +2051,7 @@
   "position": [
    12.525,
    0,
-   -0.75
+   -7.3
   ],
   "rotY": -90,
   "zone": "meeting"
@@ -1874,7 +2061,7 @@
   "position": [
    11.745,
    0,
-   -1.3
+   -7.85
   ],
   "rotY": 90,
   "zone": "meeting"
@@ -1884,7 +2071,7 @@
   "position": [
    13.305,
    0,
-   -1.3
+   -7.85
   ],
   "rotY": -90,
   "zone": "meeting"
@@ -1894,7 +2081,7 @@
   "position": [
    11.745,
    0,
-   -0.2
+   -6.75
   ],
   "rotY": 90,
   "zone": "meeting"
@@ -1904,7 +2091,7 @@
   "position": [
    13.305,
    0,
-   -0.2
+   -6.75
   ],
   "rotY": -90,
   "zone": "meeting"
@@ -1914,7 +2101,7 @@
   "position": [
    16.175,
    0,
-   -0.75
+   -7.3
   ],
   "rotY": -90,
   "zone": "meeting"
@@ -1924,7 +2111,7 @@
   "position": [
    15.395,
    0,
-   -1.3
+   -7.85
   ],
   "rotY": 90,
   "zone": "meeting"
@@ -1934,7 +2121,7 @@
   "position": [
    16.955,
    0,
-   -1.3
+   -7.85
   ],
   "rotY": -90,
   "zone": "meeting"
@@ -1944,7 +2131,7 @@
   "position": [
    15.395,
    0,
-   -0.2
+   -6.75
   ],
   "rotY": 90,
   "zone": "meeting"
@@ -1954,7 +2141,7 @@
   "position": [
    16.955,
    0,
-   -0.2
+   -6.75
   ],
   "rotY": -90,
   "zone": "meeting"

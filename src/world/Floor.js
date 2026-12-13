@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { loadBayView } from './BayView.js';
 import {
-  HALL, KITCHEN, GLASS_ROOMS, COLUMNS, LANDING, DESK_AREAS, ENTRY_DESKS,
+  HALL, KITCHEN, GLASS_ROOMS, COLUMNS, LANDING, DESK_AREAS, ENTRY_DESKS, HEAD_AISLE,
   RETURN_WING, LOUNGE, RETURN_MEETING, RETURN_SPACE, deskWing, liftHall,
   BOOTH_X, TURN, END_MEETING, WINDOW_AISLE,
 } from './OfficeWorkspace.js';
@@ -373,13 +373,15 @@ export function buildFloor(scene, shell, arena) {
     if (axis === 'x') solid(start, end, at - 0.1, at + 0.1);
     else solid(at - 0.1, at + 0.1, start, end);
   };
-  partition('x', KITCHEN.minX, GLASS_ROOMS[0].maxX, KITCHEN.maxZ);
+  const lastMeeting = GLASS_ROOMS.at(-1);
+  partition('z', lastMeeting.minZ, GLASS_ROOMS[0].maxZ, lastMeeting.maxX);
+  partition('x', lastMeeting.maxX, HEAD_AISLE.maxX, GLASS_ROOMS[0].maxZ);
+  partition('x', KITCHEN.minX, KITCHEN.maxX, KITCHEN.maxZ);
   // The closet is enclosed behind the fridge wall. Its flush door faces the kitchen.
-  const closetEnd = GLASS_ROOMS.at(-1).minX, closetBack = KITCHEN.maxZ + 2.15;
-  partition('z', KITCHEN.maxZ, closetBack, KITCHEN.minX);
-  partition('z', KITCHEN.maxZ, closetBack, closetEnd);
-  partition('x', KITCHEN.minX, closetEnd, closetBack);
-  const closetX = KITCHEN.minX + 0.82;
+  const closetBack = KITCHEN.maxZ + 2.15;
+  partition('z', KITCHEN.maxZ, closetBack, KITCHEN.maxX);
+  partition('x', lastMeeting.maxX, KITCHEN.maxX, closetBack);
+  const closetX = (lastMeeting.maxX + KITCHEN.maxX) / 2;
   box(0.89, 2.13, 0.042, mat(0xe9e6df), closetX, 0, KITCHEN.maxZ - 0.116);
   box(0.13, 0.025, 0.055, alu, closetX + 0.28, 1.02, KITCHEN.maxZ - 0.153);
   partition('z', KITCHEN.minZ, KITCHEN.maxZ, KITCHEN.maxX);
@@ -770,14 +772,17 @@ export function buildFloor(scene, shell, arena) {
     return l;
   };
   g = wing;
-  for (const z of [-11.4, -17, -24, -30]) spot(-8.6, z, DROP_CEIL - 0.05, 0xfff6ea, 14, 13, 1.3);
+  // The troffers serve the window banks and their walking aisle.
+  for (const z of [-11.85, -15.85, -20.35, -25.20]) {
+    spot(-11.4, z, DROP_CEIL - 0.05, 0xfffaf4, 32, 12, 1.35);
+  }
   spot(BOOTH_X, KITCHEN.maxZ - 0.75, KITCHEN_CEIL - 0.28, 0x9085ff, 4, 4, 1.15); // booth glow
   spot(-11.8, -32.5, DROP_CEIL - 0.05, 0xffe2bd, 10, 9, 1.3); // lounge
   spot(-0.5, -33.5, DROP_CEIL - 0.1, 0xfff6ea, 12, 14, 1.35); // return desks
   g = floor;
   spot(6.05, 12.4, OPEN_CEIL - 0.4, 0xfff6e7, 12, 9, 1.2); // window seating
   g = wing;
-  spot(1.8, -17.8, DROP_CEIL - 0.05, 0xfff6ea, 7, 8, 1.3); // meeting rooms
+  spot((lastMeeting.minX + lastMeeting.maxX) / 2, -17.8, DROP_CEIL - 0.05, 0xfff6ea, 7, 8, 1.3); // meeting rooms
   spot(-10.25, -7.8, DROP_CEIL - 0.05, 0xfffaf5, 23, 8, 1.3); // window desks
   spot(-6.5, -8.2, DROP_CEIL - 0.05, 0xfff6ea, 5, 6, 1.3); // the north-west meeting room
   spot(KITCHEN.minX + 4.0, KITCHEN.minZ + 3.2, KITCHEN_CEIL - 0.1, 0xffe9cc, 14, 13, 1.3); // kitchen + dining

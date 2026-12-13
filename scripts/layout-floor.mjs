@@ -112,12 +112,21 @@ add('desks', 'walking_pad.glb', carpetEdge + 0.11, 0, windowDeskZ + 3.69, 90);
 
 // The remaining banks use the long wing's local axes.
 const wingStart = out.length;
-// Two banks run down the outer arm. The clear inner aisle turns past the kitchen
-// into the return arm, where a shorter row leads back to the elevator doors.
-for (const z of [-12.6, -16.8, -21.0, -25.2]) {
-  for (const x of [-11.1, -9.53]) {
-    workstation(x, z + 0.40, 0, x < -10, false, z === -12.6);
-    workstation(x, z - 0.40, 180, false, z === -16.8);
+// From 0:37 to 0:43 the aisle runs along the ends of paired rows, beside the glass.
+const aisleWidth = 1.75;
+const aisleDeskX = GLASS_ROOMS[0].minX - aisleWidth - deskWidth / 2;
+const windowDeskX = aisleDeskX - 2 * deskWidth;
+const rowsToKitchen = [
+  { z: -11.85, count: 3, raised: 2, whiteBack: 1 },
+  { z: -15.85, count: 3, raised: 1, whiteBack: 2 },
+  { z: -20.35, count: 3, raised: 1, whiteBack: 2 },
+  { z: -25.20, count: 2, raised: -1, whiteBack: 1 },
+];
+for (const { z, count, raised, whiteBack } of rowsToKitchen) {
+  for (let seat = 0; seat < count; seat++) {
+    const x = windowDeskX + seat * deskWidth;
+    workstation(x, z + 0.40, 0, seat === 0, false, seat === raised);
+    workstation(x, z - 0.40, 180, false, seat === whiteBack);
   }
 }
 // Two facing banks of three in the return wing, parallel to the long-wing desks.
@@ -128,9 +137,10 @@ for (const bankX of [-5.4, 1.15]) {
   }
 }
 for (const [x, z] of COLUMNS) add('desks', 'wall_planter.glb', x + 0.27, 1.65, z, 90, flat);
-add('desks', 'rolling_whiteboard.glb', -3.75, 0, -12.3, -90);
+// Along the fixed pane between the doorways, wheels just inside the aisle.
+add('desks', 'rolling_whiteboard.glb', GLASS_ROOMS[0].minX - 0.32, 0, -11.72, -90);
 add('desks', 'exit_sign.glb', 1.2, 3.05, -6.72, 180, flat);
-add('desks', 'fire_extinguisher_sign.glb', -12.23, 1.3, -12.2, 90, flat);
+add('desks', 'fire_extinguisher_sign.glb', COLUMNS[0][0] + 0.27, 1.3, COLUMNS[0][1], 90, flat);
 
 // Lounge seating faces the bay windows at the outside of the turn.
 add('lounge', 'sectional_sofa.glb', -12.0, 0, -30.95, 180);
