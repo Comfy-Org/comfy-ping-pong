@@ -4,7 +4,7 @@
  *
  * Usage (from the repo root): node tools/assets/office/build_drinks_fridge.mjs [out.glb]
  */
-import { THREE, column, cyl, lathe, prop, random, rod, roundRect, span } from './kit.mjs';
+import { column, cyl, disc, lathe, prop, random, rod, roundRect, span } from './kit.mjs';
 
 const OUT = process.argv[2] ?? 'public/assets/office/drinks_fridge.glb';
 
@@ -62,7 +62,6 @@ for (const x of [-0.24, 0.24]) for (const z of [-0.25, 0.16]) p.add('satin', '#1
 
 // The drinks. Each kind is turned from a profile of [radius, height] points, in bands of colour
 // from the bottom up; a `plain` one, for the rows nobody sees the front of, has fewer of both.
-const disc = (r, sides) => new THREE.CircleGeometry(r, sides).rotateX(-Math.PI / 2);
 const DRINKS = {
   can: {
     across: 7, pitch: 0.072, deep: 3,
