@@ -500,7 +500,7 @@ export class Character {
   setOpacity(opacity) {
     this._opacity = opacity;
     const apply = (o) => {
-      if (!o.isMesh) return;
+      if (!o.isMesh || o === this._shell) return;
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
         m.transparent = opacity < 1;
         m.opacity = opacity;
@@ -510,6 +510,36 @@ export class Character {
     this.root.traverse(apply);
     this.arm.traverse(apply);
     this.label.material.opacity = 1;
+    this._showShell(opacity < 1);
+  }
+
+  /**
+   * Seen through, a body shows all its layers: the inside of the face from behind, the far arm
+   * through the chest. So first draw it into the depth buffer alone; then only the surface nearest
+   * the camera is left to fade.
+   */
+  _showShell(on) {
+    if (on && !this._shell && this.model) {
+      let mesh = null;
+      this.model.traverse((o) => o.isSkinnedMesh && !mesh && (mesh = o));
+      if (!mesh) return;
+      // (A copy of the same material, so that both come out at exactly the same depth.)
+      const material = mesh.material.clone();
+      Object.assign(material, { colorWrite: false, depthWrite: true });
+      const shell = (this._shell = new THREE.SkinnedMesh(mesh.geometry, material));
+      shell.bind(mesh.skeleton, mesh.bindMatrix);
+      shell.morphTargetDictionary = mesh.morphTargetDictionary;
+      shell.morphTargetInfluences = mesh.morphTargetInfluences; // shared: they change together
+      shell.frustumCulled = false;
+      shell.raycast = () => {};
+      this._shellOf = mesh;
+      mesh.add(shell);
+    }
+    if (!this._shell) return;
+    this._shell.visible = on;
+    // After everything else that's see-through (the ball's trail, glass), or it would hide that.
+    this._shell.renderOrder = on ? 4 : 0;
+    this._shellOf.renderOrder = on ? 5 : 0;
   }
 
   // ---------------------------------------------------------------- walking
