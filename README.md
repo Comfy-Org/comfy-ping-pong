@@ -42,7 +42,7 @@ replayed), and you can explore the office in third person:
 - **The computers:** sit at a desk and the camera flies into the screen. *Numeric Tending* by Pellucid Systems is an original
   game-within-the-game: digits that feel off move in one of four ways (HUSH breathes, SPARK flickers, KNOT trembles,
   DRIFT sways). Drag a box around a cluster and send it to its bin (click, or **1–4**). Fill all four bins to finish
-  the file. Code: `src/computer/Terminal.js`, seating: `src/world/Seats.js`.
+  the file. Code: `src/computer/Terminal.js`, seating: `src/world/Seats.js` (the way to a seat and into it: `SeatRoute.js`, `Sitting.js`).
 - **H** hides or shows the control hints (remembered).
 - The paddle stays at the table: it only appears while you're playing ping pong.
 

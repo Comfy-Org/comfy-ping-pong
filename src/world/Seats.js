@@ -1,11 +1,17 @@
 import * as THREE from 'three';
 import { ConvexHull } from 'three/addons/math/ConvexHull.js';
 import { Terminal } from '../computer/Terminal.js';
+import { SeatRoute } from './SeatRoute.js';
+import { Sitting } from './Sitting.js';
 
 /**
  * Sitting down anywhere: every chair, stool, sofa, booth and beanbag in the office.
  * Walk up, press F, and your character sits (the same seated pose as chess). Sofas,
  * benches and booths have a seat per person. Any movement key, F or Esc stands you up.
+ *
+ * You walk round to the front of the seat, pull the chair out if it's tucked in, sit down and
+ * slide in; getting up is the same in reverse (Sitting.js; SeatRoute.js finds the way).
+ * `seat.ox, seat.oz` is how far the seat is from its place meanwhile.
  *
  * Desk chairs with a monitor in front are computers: sitting there flies the camera
  * into the screen and starts the work program (src/computer/Terminal.js).
@@ -13,14 +19,16 @@ import { Terminal } from '../computer/Terminal.js';
 
 /** Seatable props (their seats face +Z; `flip` is for a model whose seat faces -Z). */
 const SEATABLE = [
-  { re: /office_chair_mesh|cafe_chair|dining_chair_black|shop_stool/ },
+  { re: /office_chair_mesh|cafe_chair|dining_chair_black|shop_stool/, movable: true },
   { re: /^sofa\.glb|sectional_sofa|green_booth|booth_bench_grey/, bench: true },
   { re: /lounge_chair|beanbag/ },
 ];
 
+const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+
 export class Seats {
   /**
-   * @param skip seats already used by something else (the chess chairs): [{x, z}]
+   * @param skip seats already used by something else (the chess chairs): [{x, z, yaw, fx, fz, seatY}]
    */
   constructor(game, explore, props, skip = []) {
     this.game = game;
@@ -29,6 +37,9 @@ export class Seats {
     /** One convex hull per seatable item (world space), for the debug view and seat fitting. */
     this.hulls = [];
     this.current = null;
+    this.route = new SeatRoute(explore);
+    /** Where you've got to with the current seat. */
+    this._sitting = null;
     this._camPos = new THREE.Vector3();
     this._camLook = new THREE.Vector3();
     this.terminal = new Terminal(game, () => this.stand());
@@ -36,10 +47,17 @@ export class Seats {
     const ray = new THREE.Raycaster();
     const down = new THREE.Vector3(0, -1, 0);
 
+    const homeOf = (obj) => ({ obj, ox: 0, oz: 0, home: { x: obj.position.x, z: obj.position.z } });
+    /** The chess chairs, in the same order as `skip`: ChessTable decides who sits there and how. */
+    this.chess = skip.map((s) => {
+      const near = props.filter((p) => /cafe_chair/.test(p.file)).map((p) => ({ obj: p.obj, d: Math.hypot(s.x - p.obj.position.x, s.z - p.obj.position.z) }));
+      return { ...s, file: 'cafe_chair.glb', movable: true, ...homeOf(near.sort((a, b) => a.d - b.d)[0].obj) };
+    });
+
     for (const { file, obj } of props) {
       const kind = SEATABLE.find((k) => k.re.test(file));
       if (!kind) continue;
-      if (skip.some((s) => Math.hypot(s.x - obj.position.x, s.z - obj.position.z) < 0.3)) continue;
+      if (this.chess.some((s) => s.obj === obj)) continue;
       // The prop's footprint in its own frame.
       // (Read the heading from the matrix: the Euler angles can come back as an equivalent
       // x/z-flipped triplet, where .rotation.y alone is wrong.)
@@ -94,7 +112,9 @@ export class Seats {
         const hit = ray.intersectObject(obj, true)[0];
         if (!hit || hit.point.y < 0.2 || hit.point.y > 0.75) continue;
         // Sofas and booths: the ray lands on the cushion's base, below its soft top.
-        const seat = { x, z, yaw, fx, fz, seatY: hit.point.y + (kind.bench ? 0.1 : 0), file, depth, front, f };
+        const seat = { x, z, yaw, fx, fz, seatY: hit.point.y + (kind.bench ? 0.1 : 0), file, depth, front, f, movable: !!kind.movable, ...homeOf(obj) };
+        // Where a bench ends either side of this seat (an L-sofa's chaise side is as good as closed).
+        if (kind.bench) seat.ends = [lx - width / 2 - along, lx + width / 2 - along];
         if (/office_chair_mesh/.test(file)) seat.monitor = facingMonitor(seat, monitors);
         this.list.push(seat);
       }
@@ -105,7 +125,7 @@ export class Seats {
   spots() {
     for (const seat of this.list) seat.stand = this._standSpot(seat);
     // Boxed-in seats (no open spot right next to them) answer from a little further away.
-    return this.list.map((seat) => ({
+    const spots = this.list.map((seat) => ({
       id: 'seat',
       label: seat.monitor ? 'Use the computer' : 'Sit down',
       x: seat.stand.open ? seat.stand.x : seat.x,
@@ -113,6 +133,7 @@ export class Seats {
       r: seat.stand.open ? 0.65 : 1.15,
       seat,
     }));
+    return spots.filter((s) => this.route.reachable(s.seat, s));
   }
 
   /**
@@ -145,41 +166,104 @@ export class Seats {
     // Someone else already there?
     const taken = g.players.some((p) => p !== me && p.walk?.pos && Math.hypot(p.walk.pos.x - seat.x, p.walk.pos.z - seat.z) < 0.35);
     if (taken) return g.hud.message('Taken', '', 1);
+    // A key you're already holding as you press F doesn't count as walking off until you let go.
+    this._held = new Set(MOVE_KEYS.filter((c) => this.explore.keys.has(c)));
+    g.hud.setPrompt('');
     this.current = seat;
-    Object.assign(me.walk, { speed: 0, target: null });
-    me.walk.pos.set(seat.x, 0, seat.z);
-    me.walk.yaw = seat.yaw;
+    this._sitting = new Sitting(this.route, me, seat, () => this._sitInfo(seat));
+  }
+
+  /** You're in front of it: how to sit on it, unless someone beat you to it. */
+  _sitInfo(seat) {
+    const g = this.game;
+    const me = g.players[g.localSide];
+    if (g.players.some((p) => p !== me && p.walk?.sit && Math.hypot(p.walk.sit.x - seat.x, p.walk.sit.z - seat.z) < 0.5)) {
+      g.hud.message('Taken', '', 1);
+      return null;
+    }
     // No table in front: hands rest on the lap.
     const table = seat.monitor ? { top: 0.74 } : { top: seat.seatY + 0.1 };
     // edge: how far in front of the seat point its front edge is (the feet stay in front of it).
     const edge = seat.front != null && !seat.monitor ? seat.front - seat.f : null;
-    // look: the screen in front of you, if any.
-    me.walk.sit = { y: seat.seatY, x: seat.x, z: seat.z, yaw: seat.yaw, table, edge, chair: true, look: seat.monitor };
     this._camPos.copy(g.camera.position);
-    this._camLook.copy(g._lookAt ?? new THREE.Vector3(seat.x, 1, seat.z));
+    this._camLook.copy(this.explore._camLook);
     g.hud.setPrompt(seat.monitor ? '' : '<kbd>F</kbd> Stand up');
     g.emit('sit', { file: seat.file, computer: !!seat.monitor });
     if (seat.monitor) {
       g.hud.el.classList.add('seated');
       this._zoomT = 0;
     }
+    // look: the screen in front of you, if any.
+    return { y: seat.seatY, table, edge, chair: true, look: seat.monitor };
   }
 
   stand() {
     const seat = this.current;
     if (!seat) return;
-    const g = this.game;
-    const me = g.players[g.localSide];
-    this.terminal.close();
+    if (this._sitting.phase === 'sit') {
+      this.terminal.close();
+      this.explore.yaw = seat.yaw + Math.PI; // camera behind you
+      if (seat.monitor) {
+        // Back out of the screen from where the camera is.
+        this.explore._camPos.copy(this._camPos);
+        this.explore._camLook.copy(this._camLook);
+      }
+      this.game.hud.el.classList.remove('seated');
+      this.game.hud.setPrompt('');
+    }
+    this._sitting.stand();
+    if (this._sitting.done) this._leave();
+  }
+
+  /** See you off a seat you sat on some other way (the chess table). */
+  finish(sitting) {
+    this.current = sitting.seat;
+    this._sitting = sitting;
+    if (sitting.done) this._leave();
+  }
+
+  /** Clear of the seat: you're free to walk, at the pace you were going. */
+  _leave() {
+    const { way, phase } = this._sitting;
+    const w = this.game.players[this.game.localSide].walk;
+    const v = w && phase === 'out' ? way.v : 0;
+    this.explore._vel?.set(v ? Math.sin(w.yaw) * v : 0, 0, v ? Math.cos(w.yaw) * v : 0);
     this.current = null;
-    me.walk.sit = null;
-    me.walk.reach = null;
-    const out = seat.stand ?? { x: seat.x + seat.fx * 0.55, z: seat.z + seat.fz * 0.55 };
-    me.walk.pos.set(out.x, 0, out.z);
-    me.walk.yaw = seat.yaw;
-    this.explore.yaw = seat.yaw + Math.PI; // camera behind you
-    g.hud.el.classList.remove('seated');
-    g.hud.setPrompt('');
+    this._sitting = null;
+  }
+
+  /** Off the seat at once (called back to the match). */
+  reset() {
+    if (!this.current) return;
+    this.terminal.close();
+    this.game.hud.el.classList.remove('seated');
+    this._sitting.release();
+    this.current = null;
+    this._sitting = null;
+  }
+
+  /** Every frame, whether or not you're exploring: seats (and whoever's on them) slide to where they're wanted. */
+  tick(dt) {
+    for (const seats of [this.list, this.chess]) for (const seat of seats) {
+      let x = 0, z = 0;
+      const pulled = this._remote?.seat === seat ? this._remote : null;
+      if (seat.user) ({ x, z } = seat.user.offset);
+      else if (pulled) {
+        const a = Math.min(1, dt * 14);
+        x = seat.ox + (pulled.x - seat.ox) * a;
+        z = seat.oz + (pulled.z - seat.oz) * a;
+      } else if (seat.movable && (seat.ox || seat.oz)) {
+        // Nobody's using it: the chair goes back to its place.
+        const left = Math.max(0, 1 - (dt * 0.9) / Math.hypot(seat.ox, seat.oz));
+        x = seat.ox * left;
+        z = seat.oz * left;
+      }
+      if (x === seat.ox && z === seat.oz) continue;
+      seat.ox = x;
+      seat.oz = z;
+      if (seat.movable) seat.obj.position.set(seat.home.x + x, seat.obj.position.y, seat.home.z + z);
+      for (const { walk } of this.game.players) if (walk?.sit?.seat === seat) Object.assign(walk.sit, { x: seat.x + x, z: seat.z + z });
+    }
   }
 
   /**
@@ -187,10 +271,29 @@ export class Seats {
    * [x, z, yaw, seat height, front edge or -1, table/lap height]. Null unless we're on a seat.
    */
   netSeat() {
-    const sit = this.current && this.game.players[this.game.localSide].walk?.sit;
+    const seat = this.current;
+    const sit = seat && this.game.players[this.game.localSide].walk?.sit;
     if (!sit?.chair) return null;
     const r = (v) => +v.toFixed(3);
-    return [r(sit.x), r(sit.z), r(sit.yaw), r(sit.y), sit.edge == null ? -1 : r(sit.edge), r(sit.table.top)];
+    return [r(seat.x), r(seat.z), r(sit.yaw), r(sit.y), sit.edge == null ? -1 : r(sit.edge), r(sit.table.top)];
+  }
+
+  /** …and how far the seat we're using is from its place: [x, z, dx, dz]. Null if it's in its place. */
+  netPull() {
+    const me = this.game.players[this.game.localSide];
+    const seat = [...this.list, ...this.chess].find((s) => s.user?.who === me);
+    if (!seat || (!seat.ox && !seat.oz)) return null;
+    return [seat.x, seat.z, seat.ox, seat.oz].map((v) => +v.toFixed(3));
+  }
+
+  /** The remote player's chair is pulled out (from netPull()), or back in its place (null). */
+  applyRemotePull(a) {
+    const seat = a && this._at(a[0], a[1]);
+    this._remote = seat ? { seat, x: a[2], z: a[3] } : null;
+  }
+
+  _at(x, z) {
+    return [...this.list, ...this.chess].find((s) => Math.hypot(s.x - x, s.z - z) < 0.05);
   }
 
   /** The remote player is sitting on a chair, sofa, stool, … (from netSeat()), or got up (null). */
@@ -203,28 +306,38 @@ export class Seats {
     }
     const [x, z, yaw, y, edge, top] = a;
     const cur = ch.walk.sit;
-    if (cur?.chair && Math.hypot(cur.x - x, cur.z - z) < 0.05) return; // already there
-    const seat = this.list.find((s) => Math.hypot(s.x - x, s.z - z) < 0.05);
-    ch.walk.sit = { y, x, z, yaw, table: { top }, edge: edge < 0 ? null : edge, chair: true, look: seat?.monitor };
+    const seat = this._at(x, z);
+    if (cur?.chair && (seat ? cur.seat === seat : Math.hypot(cur.x - x, cur.z - z) < 0.05)) return; // already there
+    const at = { x: x + (seat?.ox ?? 0), z: z + (seat?.oz ?? 0) };
+    ch.walk.sit = { y, ...at, yaw, table: { top }, edge: edge < 0 ? null : edge, chair: true, look: seat?.monitor, seat };
   }
 
-  /** Per frame while seated. */
+  /** Per frame on the way to a seat, on it, and getting up from it. */
   update(dt) {
     const seat = this.current;
-    const k = this.explore.keys;
-    if (!this.terminal.open && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some((c) => k.has(c))) {
-      return this.stand();
+    const keys = this.explore.keys;
+    const me = this.game.players[this.game.localSide];
+    const on = this._sitting;
+    if (this._held) for (const c of this._held) if (!keys.has(c)) this._held.delete(c);
+    const moving = MOVE_KEYS.some((c) => keys.has(c) && !this._held?.has(c));
+    if (moving && !this.terminal.open && (on.phase === 'go' || on.phase === 'sit')) this.stand();
+    else {
+      this.explore.steer(_steer);
+      on.steer = moving && _steer.lengthSq() > 0 ? _steer.normalize() : null;
+      on.update(dt);
+      if (on.done) this._leave();
     }
-    if (!seat.monitor) {
-      this.explore._updateCamera(dt, seat, seat.seatY + 0.75);
+    if (!this.current || (on.phase !== 'sit' && on.phase !== 'back')) return this.explore._updateCamera(dt, me.walk.pos);
+    if (!seat.monitor || on.phase === 'back') {
+      this.explore._updateCamera(dt, { x: seat.x + seat.ox, z: seat.z + seat.oz }, seat.seatY + 0.75);
       return;
     }
     // Fly into the screen, then hand over to the program.
-    const m = seat.monitor;
+    const screen = seat.monitor;
     this._zoomT = Math.min(1, this._zoomT + dt / 1.1);
     const e = this._zoomT * this._zoomT * (3 - 2 * this._zoomT);
-    const want = new THREE.Vector3(m.x + m.fx * (0.95 - 0.62 * e), m.y + 0.12 * (1 - e), m.z + m.fz * (0.95 - 0.62 * e));
-    const look = new THREE.Vector3(m.x, m.y, m.z);
+    const want = new THREE.Vector3(screen.x + screen.fx * (0.95 - 0.62 * e), screen.y + 0.12 * (1 - e), screen.z + screen.fz * (0.95 - 0.62 * e));
+    const look = new THREE.Vector3(screen.x, screen.y, screen.z);
     const a = Math.min(1, dt * 7);
     this._camPos.lerp(want, a);
     this._camLook.lerp(look, a);
@@ -234,6 +347,8 @@ export class Seats {
     if (this._zoomT >= 0.85 && !this.terminal.open) this.terminal.show();
   }
 }
+
+const _steer = new THREE.Vector3();
 
 /** How far in front of the hips the knees end up in the seated pose (measured on the ~1.78 m rig). */
 const KNEE_REACH = 0.31; // from the seat point (the hips sit ~7 cm behind it)

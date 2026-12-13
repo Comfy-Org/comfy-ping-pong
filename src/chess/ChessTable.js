@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { Chess, colorOf, typeOf, fileOf, rankOf } from './ChessEngine.js';
 import { chooseMove } from './ChessAI.js';
 import { buildPiece } from './pieces.js';
+import { Sitting, Way, walkAlong } from '../world/Sitting.js';
 
 const S = 0.05; // square size (m) → 0.4 m board
 const BOARD_T = 0.018;
 const ANIM = 0.32; // seconds per piece move
-const WALK_SPEED = 1.4;
 
 /**
  * Board views, cycled with V. Positions are relative to your seat: `back` is how far behind the
@@ -41,7 +41,9 @@ export class ChessTable {
     this.hover = -1;
     this.lastMove = null;
     this._aiToken = 0;
-    this._autopilot = null;
+    /** Offline: Deep on the way to his chair, in it or getting up (Sitting), and then on the way home (Way). */
+    this._deep = null;
+    this._home = null;
 
     // Seats from the two chairs that face this table: west = white, east = black.
     const [west, east] = [...chairs].sort((a, b) => a.x - b.x);
@@ -345,19 +347,23 @@ export class ChessTable {
 
   sitInfo(side) {
     const s = this.seats[side];
-    return { y: s.seatY, x: s.x, z: s.z, yaw: s.yaw, table: this.table };
+    const seat = this.explore.seats.chess[side]; // its chair, which may be pulled out
+    return { y: s.seatY, x: s.x + seat.ox, z: s.z + seat.oz, yaw: s.yaw, table: this.table, seat };
+  }
+
+  /** Round to the front of their chair and into it (see Sitting). */
+  _sitting(ch, side) {
+    const { route, chess } = this.explore.seats;
+    return new Sitting(route, ch, chess[side], () => this.sitInfo(side));
   }
 
   sit() {
     const g = this.game;
     const side = g.localSide;
     const me = g.players[side];
-    const s = this.seats[side];
     this.seated = true;
-    Object.assign(me.walk, { speed: 0, target: null });
-    me.walk.pos.set(s.x, 0, s.z);
-    me.walk.yaw = s.yaw;
-    me.walk.sit = this.sitInfo(side);
+    // You're looking over the board already; your body walks round to its chair meanwhile.
+    this._mine = this._sitting(me, side);
     me.root.visible = false; // first person over the board
     this._camPos.copy(g.camera.position);
     this._camLook.set(this.table.x, this.top, this.table.z);
@@ -380,13 +386,12 @@ export class ChessTable {
     this.seated = false;
     this.selected = -1;
     this.hover = -1;
-    me.walk.sit = null;
     me.walk.reach = null;
     me.root.visible = true;
     me.paddle.group.visible = true;
-    // Step back from the chair.
-    me.walk.pos.set(s.x - s.fx * 0.55, 0, s.z - s.fz * 0.55);
-    me.walk.yaw = s.yaw + Math.PI;
+    this._mine.stand();
+    this.explore.seats.finish(this._mine);
+    this._mine = null;
     this.explore.yaw = Math.atan2(s.fx, s.fz); // camera behind you, looking away from the table
     this.panel.hidden = true;
     g.hud.el.classList.remove('seated');
@@ -398,70 +403,48 @@ export class ChessTable {
 
   /** Offline: Deep walks from the ping-pong table to his chair. */
   _summonDeep() {
-    const deep = this.game.players[1 - this.game.localSide];
-    if (deep.walk?.sit) return;
+    const side = 1 - this.game.localSide;
+    const deep = this.game.players[side];
+    if (this._deep) return; // in it already, or still getting up (then he comes back: see _tickDeep)
     if (!deep.walk) deep.startWalking();
-    const s = this.seats[1 - this.game.localSide];
-    const approach = { x: s.x - s.fx * 0.7, z: s.z - s.fz * 0.7 + 0.6 };
-    this._autopilot = { ch: deep, path: [approach, { x: s.x, z: s.z }], onArrive: () => this._seat(deep, 1 - this.game.localSide) };
+    this._home = null;
+    this._deep = this._sitting(deep, side);
   }
 
-  /** Offline: Deep heads back to the ping-pong table. */
+  /** Offline: Deep gets up and heads back to the ping-pong table. */
   _dismissDeep() {
-    const deep = this.game.players[1 - this.game.localSide];
-    if (!deep.walk) return;
-    deep.walk.sit = null;
-    deep.walk.reach = null;
-    deep.paddle.group.visible = true;
-    const s = this.seats[1 - this.game.localSide];
-    const home = this.explore.tableSpot(1 - this.game.localSide);
-    const back = { x: s.x - s.fx * 0.7, z: s.z - s.fz * 0.7 + 0.6 };
-    deep.walk.pos.set(s.x - s.fx * 0.4, 0, s.z - s.fz * 0.4);
-    this._autopilot = { ch: deep, path: [back, home], onArrive: () => deep.stopWalking() };
-  }
-
-  _seat(ch, side) {
-    const s = this.seats[side];
-    ch.walk.pos.set(s.x, 0, s.z);
-    ch.walk.yaw = s.yaw;
-    ch.walk.speed = 0;
-    ch.walk.sit = this.sitInfo(side);
+    if (!this._deep) return;
+    this._deep.who.walk.reach = null;
+    this._deep.stand();
   }
 
   /** Called when the local player goes back to ping pong. */
   onMatchResume() {
     if (this.game.net) return;
     const deep = this.game.players[1 - this.game.localSide];
-    this._autopilot = null;
+    this._deep?.release();
+    this._deep = this._home = null;
     if (deep.walk) deep.stopWalking();
   }
 
-  _tickAutopilot(dt) {
-    const ap = this._autopilot;
-    if (!ap) return;
-    const w = ap.ch.walk;
-    if (!w) return (this._autopilot = null);
-    const wp = ap.path[0];
-    const dx = wp.x - w.pos.x;
-    const dz = wp.z - w.pos.z;
-    const d = Math.hypot(dx, dz);
-    const step = WALK_SPEED * dt;
-    if (d <= step) {
-      w.pos.x = wp.x;
-      w.pos.z = wp.z;
-      ap.path.shift();
-      if (!ap.path.length) {
-        this._autopilot = null;
-        w.speed = 0;
-        ap.onArrive?.();
-      }
-      return;
+  _tickDeep(dt) {
+    const side = 1 - this.game.localSide;
+    const deep = this.game.players[side];
+    if (this._deep) {
+      this._deep.update(dt);
+      if (!this._deep.done) return;
+      this._deep = null;
+      if (!deep.walk) return;
+      if (this.seated) return this._summonDeep(); // you sat down again before he'd gone
+      const from = { x: deep.walk.pos.x, z: deep.walk.pos.z };
+      const home = this.explore.tableSpot(side);
+      this._home = new Way(this.explore.seats.route.to(from, home, deep) ?? [from, home]);
     }
-    w.pos.x += (dx / d) * step;
-    w.pos.z += (dz / d) * step;
-    const yaw = Math.atan2(dx, dz);
-    w.yaw += Math.atan2(Math.sin(yaw - w.yaw), Math.cos(yaw - w.yaw)) * Math.min(1, dt * 10);
-    w.speed = WALK_SPEED;
+    if (!this._home) return;
+    if (!deep.walk) return (this._home = null);
+    if (!walkAlong(deep, this._home, dt)) return;
+    this._home = null;
+    deep.stopWalking();
   }
 
   // ----------------------------------------------------------------- input
@@ -602,7 +585,8 @@ export class ChessTable {
 
   update(dt) {
     this._tickAnims(dt);
-    this._tickAutopilot(dt);
+    if (this.seated) this._mine?.update(dt);
+    this._tickDeep(dt);
     if (this._panelT === undefined || (this._panelT -= dt) <= 0) {
       this._panelT = 0.25;
       if (this.seated) this._updatePanel();

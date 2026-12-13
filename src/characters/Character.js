@@ -1192,7 +1192,7 @@ export class Character {
     const jog = clamp((w.speed - 1.6) / 1.7, 0, 1);
     // Walking, the body always follows. Standing, it commits once the target is far enough
     // round, then finishes the turn.
-    if (moving > 0.3 || Math.abs(err) > TURN.start) w._turning = true;
+    if (moving > 0.3 || Math.abs(err) > TURN.start || w._toSit) w._turning = true;
     else if (Math.abs(err) < 0.03 && Math.abs(w._bodyVel) < 0.2) w._turning = false;
     const goal = w._turning ? err : 0;
     const brisk = w._toSit ? SEAT.brisk : 1;
@@ -1339,6 +1339,7 @@ export class Character {
    * down. From beside or behind, where something may be in front, you squeeze in closer.
    */
   _seatFront(st, spot) {
+    if (st.front) return { ...st.front, room: true }; // worked out on the way here (Seats)
     const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);
     const dx = spot.x - st.x, dz = spot.z - st.z;
     const room = dx * fx + dz * fz > 0.3 && Math.abs(dx * fz - dz * fx) < 0.4;

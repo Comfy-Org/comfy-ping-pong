@@ -76,7 +76,7 @@ export class Explore {
       if (!SOLID.test(file)) continue;
       obj.updateMatrixWorld(true);
       box.setFromObject(obj);
-      const c = { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, top: box.max.y, name: file.replace('.glb', '') };
+      const c = { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, top: box.max.y, name: file.replace('.glb', ''), obj };
       if (file === 'pingpong_table.glb') this.colliders[0] = { ...c, name: 'pingpong' };
       else this.colliders.push(c);
       // Only the game room's café tables host chess and cards.
@@ -156,7 +156,7 @@ export class Explore {
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement) return;
       this.keys.add(e.code);
-      if (e.code === 'KeyF') this._onF();
+      if (e.code === 'KeyF') e.repeat || this._onF(); // (holding it down isn't pressing it again)
       // A spot's second action (e.g. the fire pit: F warms your hands, T touches the fire).
       else if (this.active && !this.cinematic && e.code === this._nearSpot?.alt?.code) this._nearSpot.alt.act();
       if (this.active && e.code.startsWith('Arrow')) e.preventDefault();
@@ -258,6 +258,7 @@ export class Explore {
     if (this.world !== 'office') this.elevator.goHome();
     this.cinematic = null;
     this.active = false;
+    this.seats?.reset();
     this.chess?.onMatchResume();
     me.stopWalking();
     g.renderer.domElement.style.cursor = '';
@@ -270,11 +271,24 @@ export class Explore {
 
   // ----------------------------------------------------------------- update
 
+  /** Which way the keys point, on the floor, as the camera looks at it. Returns forward (1), back (-1) or neither (0). */
+  steer(out) {
+    const k = this.keys;
+    const f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+    const r = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+    // Camera looks along -(sin yaw, cos yaw) toward the player… forward = away from camera.
+    const fx = -Math.sin(this.yaw);
+    const fz = -Math.cos(this.yaw);
+    out.set(fx * f - fz * r, 0, fz * f + fx * r);
+    return f;
+  }
+
   update(dt) {
     this.chess?.update(dt);
     // The chess board, the arcade and the computer need a free cursor.
     if (this._dom && document.pointerLockElement === this._dom && !this._canLook()) document.exitPointerLock();
     this.hoops?.update(dt);
+    this.seats?.tick(dt);
     this._leanSeatedHeads(dt);
     this.pet?.update(dt);
     // Doors swing for everyone walking (you can be stopped by one; the other player only pushes).
@@ -314,12 +328,7 @@ export class Explore {
 
     // Input → desired direction, relative to the camera's yaw.
     const k = this.keys;
-    const f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
-    const r = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
-    // Camera looks along -(sin yaw, cos yaw) toward the player… forward = away from camera.
-    const fx = -Math.sin(this.yaw);
-    const fz = -Math.cos(this.yaw);
-    this._move.set(fx * f - fz * r, 0, fz * f + fx * r);
+    const f = this.steer(this._move);
     const moving = this._move.lengthSq() > 0;
     let speed = moving ? (k.has('ShiftLeft') || k.has('ShiftRight') ? JOG : WALK) : 0;
     if (moving) {
