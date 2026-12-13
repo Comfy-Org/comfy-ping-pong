@@ -414,6 +414,7 @@ export class Game {
 
   /** The opponent (re)joined mid-session: they arrive as a fresh client waiting for 'start' (see Lobby.connect). */
   _welcomeBack() {
+    this.explore.chess?.onOpponentBack(); // the computer stops walking their character for them
     this.net.send({ t: 'start' });
     this.resetMatch();
     this.net.send({ t: 'away', on: !!this.away[this.localSide] });

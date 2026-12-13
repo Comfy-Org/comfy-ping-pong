@@ -413,9 +413,24 @@ export class ChessTable {
 
   /** Offline: Deep gets up and heads back to the ping-pong table. */
   _dismissDeep() {
-    if (!this._deep) return;
+    if (!this._deep) {
+      // Already in their chair when the online player left (see onOpponentLeft): nothing walked
+      // them there, so get them up out of it the same way.
+      const side = 1 - this.game.localSide;
+      const deep = this.game.players[side];
+      if (!deep.walk?.sit) return;
+      this._home = null;
+      this._deep = this._sitting(deep, side);
+      this._deep.phase = 'sit';
+    }
     this._deep.who.walk.reach = null;
     this._deep.stand();
+  }
+
+  /** The online opponent is back: their own walk packets move their character again. */
+  onOpponentBack() {
+    this._deep?.release();
+    this._deep = this._home = null;
   }
 
   /** Called when the local player goes back to ping pong. */
