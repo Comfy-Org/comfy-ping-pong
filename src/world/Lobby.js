@@ -1,3 +1,4 @@
+import { addEntrancePlanters } from './EntrancePlanters.js';
 import { EntranceTrees } from './EntranceTree.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { captureEnvironment } from './ReflectionProbe.js';
@@ -286,6 +287,7 @@ export class Lobby {
     this.frontage = new HowardFrontage(this.group, this.reflections, waterfrontPaving, waterfrontAsphalt);
     this.frontage.build(street, bay, toGame);
     this.frontage.addWalkingArea(this.rects, this.camRects, this.colliders, WALK.south);
+    addEntrancePlanters(this.group, this.colliders, this.reflections.environment('spear'), mulberry(208));
     this._streetFurniture(street);
     this._signals();
     this._details();
