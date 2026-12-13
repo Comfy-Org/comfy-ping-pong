@@ -175,12 +175,15 @@ Matt and Deep are rigged Meshy humanoids in `public/models/` (`matt.glb`, `deep.
 from the asset session's `*_emotes.glb`). They're configured in `src/characters/roster.js`:
 model path, auto-scale height, and which emote clips to play.
 
-- **In play:** the rig has no idle/swing clips, so posing is procedural. CCD IK puts the right hand
-  on the paddle grip (the spine joins at low weight so they lean for low balls), the body steps
-  toward the paddle when the arm can't reach, and the left arm hangs by the hip.
-- **Emotes:** a random `point_fist_pump` / `point_flex` on each point won, and a looping
-  `win_floss` (Matt) / `win_victory_jump` (Deep) on winning the game. During an emote the
-  paddle rides in the right hand (visual only).
+- **In play:** posed by code (`src/characters/TablePose.js`). The racket sits in a shakehand grip
+  (the closed hand is a morph target made in `hands.js`, as the rig has no finger bones), both arms
+  are two-bone IK with a limit on how far the wrist bends, and the feet shuffle along under the body.
+  Forehand or backhand depends on which side of the body the paddle is on; the backswing starts
+  from the time left until contact, and the blade is on the ball when they meet. It's all for show:
+  hits only depend on the paddle's position, and online each side works the poses out for itself.
+- **Emotes:** a fist pump or the racket in the air (`CHEERS` in `TablePose.js`) on each point won,
+  and a looping `win_floss` (Matt) / `win_victory_jump` (Deep, Steven) clip on winning the game. The
+  racket stays in the hand throughout.
 - Set `model: null` to fall back to the capsule placeholder.
 - **Portraits:** the grinning faces on the character select are drawn from the models into
   `public/portraits/`. After changing a model or adding a character, run `node scripts/render-portraits.mjs`

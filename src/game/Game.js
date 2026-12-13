@@ -499,7 +499,7 @@ export class Game {
     this.rally.hitCount++;
     this.rally.time = 0;
     this.rally.touchedNet = false;
-    this.players[side].swing();
+    this.players[side].swing(power);
     this.sfx.hit(power, this.ball.pos);
     this.emit('hit', { side, power });
   }
@@ -700,6 +700,7 @@ export class Game {
         this._updateMeters();
       }
     }
+    this._cuePlayers();
     for (const p of this.players) p.update(dt);
     this.ball.update(dt);
     this.confetti.update(dt);
@@ -715,6 +716,24 @@ export class Game {
     this.resolution.update();
     this.renderer.render(this.scene, this.camera);
     this.debug.update(dt);
+  }
+
+  /** Tells each player at the table what's going on, for how they hold and swing the racket. */
+  _cuePlayers() {
+    const { ball, phase } = this;
+    for (const p of this.players) {
+      const serving = this.match.server === p.side && this.match.winner === null;
+      const toss = serving && phase === 'toss';
+      // Seconds until they hit it: the ball coming back down from the toss, or reaching their end.
+      let hitIn = Infinity;
+      if (toss) hitIn = (ball.vel.y + PLAY.tossSpeed) / PHYSICS.gravity;
+      else if (this.isLive() && ball.vel.z * p.facing < -0.5) hitIn = (ball.pos.z - p.hitPlaneZ) / -ball.vel.z;
+      if (!(hitIn >= 0)) hitIn = Infinity; // (past them already)
+      // Where the ball will be then, if it's in the air all the way there.
+      const meets = hitIn < 0.5 ? (p.meets ??= new THREE.Vector3()).copy(ball.pos).addScaledVector(ball.vel, hitIn) : null;
+      if (meets) meets.y -= 0.5 * PHYSICS.gravity * hitIn * hitIn;
+      p.cue = { meets, hitIn: hitIn / PHYSICS.timeScale, toss, serving: serving && phase === 'serveReady', ball: serving ? ball.pos : null, paused: this.paused };
+    }
   }
 
   _updateAssist(dt) {

@@ -2,6 +2,20 @@ import * as THREE from 'three';
 
 const _tmp = new THREE.Vector3();
 
+/** A blade's outline: round, slightly taller than wide, and (the wood) running down into the handle. */
+function bladeShape(r, neck) {
+  const s = new THREE.Shape();
+  const a = 0.5; // where the round part ends, either side of the bottom (rad)
+  const x = r * Math.sin(a), y = -r * 1.04 * Math.cos(a);
+  s.absellipse(0, 0, r, r * 1.04, -Math.PI / 2 + a, (3 * Math.PI) / 2 - a, false);
+  if (neck) {
+    s.quadraticCurveTo(-0.016, y - 0.012, -0.0125, -0.095);
+    s.lineTo(0.0125, -0.095);
+    s.quadraticCurveTo(0.016, y - 0.012, x, y);
+  } else s.lineTo(x, y);
+  return s;
+}
+
 /**
  * A paddle whose world position is driven directly by a controller.
  * `position` is the center of the blade (the contact point).
@@ -13,24 +27,19 @@ export class Paddle {
     this.pivot = new THREE.Group(); // swing rotation happens here
     this.group.add(this.pivot);
 
-    const front = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.076, 0.076, 0.005, 32),
-      new THREE.MeshStandardMaterial({ color: rubberColor, roughness: 0.7 })
-    );
-    front.rotation.x = Math.PI / 2;
-    front.position.z = 0.004 * facing;
-    const back = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.076, 0.076, 0.005, 32),
-      new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.7 })
-    );
-    back.rotation.x = Math.PI / 2;
-    back.position.z = -0.004 * facing;
-    const handle = new THREE.Mesh(
-      new THREE.BoxGeometry(0.026, 0.1, 0.022),
-      new THREE.MeshStandardMaterial({ color: 0xc89b6a, roughness: 0.6 })
-    );
-    handle.position.y = -0.12;
-    for (const m of [front, back, handle]) {
+    // Wooden blade, a rubber on each side (coloured for the forehand, black for the backhand), and
+    // a rounded handle that flares at the end. The middle of the blade is the origin.
+    const wood = new THREE.MeshStandardMaterial({ color: 0xc89b6a, roughness: 0.6 });
+    const slab = (shape, depth, material, z) => {
+      const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 20 });
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.position.z = z - depth / 2;
+      return mesh;
+    };
+    const rubber = (color, side) => slab(bladeShape(0.0745, false), 0.002, new THREE.MeshStandardMaterial({ color, roughness: 0.7 }), 0.004 * side);
+    const handle = new THREE.Mesh(new THREE.LatheGeometry([[0, -0.178], [0.0155, -0.177], [0.0165, -0.172], [0.0138, -0.14], [0.0132, -0.1], [0.0138, -0.076], [0, -0.075]].map(([x, y]) => new THREE.Vector2(x, y)), 18), wood);
+    handle.scale.z = 0.82;
+    for (const m of [slab(bladeShape(0.0765, true), 0.006, wood, 0), rubber(rubberColor, facing), rubber(0x151515, -facing), handle]) {
       m.castShadow = true;
       this.pivot.add(m);
     }

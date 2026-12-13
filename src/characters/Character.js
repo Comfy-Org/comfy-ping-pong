@@ -3,6 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PLAY } from '../config.js';
 import { Paddle } from '../entities/Paddle.js';
 import { MocapPose, paceAt } from './MocapPose.js';
+import { shapeHands } from './hands.js';
+import { CHEER, CHEERS, TablePose } from './TablePose.js';
 
 /** Bone names on the Meshy humanoid rig (shared by Matt & Deep). */
 export const RIG = {
@@ -98,7 +100,7 @@ const _gc = new THREE.Vector3();
  * Two-bone leg IK: turn the thigh (`up`) and shin (`low`) so the ankle (`foot`) reaches
  * `target`, with the knee bending forward (`fwd`). Out of reach: the leg goes straight toward it.
  */
-function solveLeg(up, low, foot, target, fwd) {
+export function solveLeg(up, low, foot, target, fwd) {
   up.getWorldPosition(_ikH);
   low.getWorldPosition(_ikK);
   foot.getWorldPosition(_ikP);
@@ -194,8 +196,8 @@ function solveCCD(chain, effector, target, iterations = 8, weights = null) {
 
 /**
  * A player avatar. The paddle is the gameplay object (driven by a controller);
- * the body follows it. With a rigged model, the right hand is IK'd onto the
- * paddle grip every frame and emote clips take over during celebrations.
+ * the body follows it. With a rigged model, the racket hand grips it and plays the
+ * strokes (see TablePose), and emote clips take over during celebrations.
  */
 export class Character {
   constructor(def, side) {
@@ -227,7 +229,9 @@ export class Character {
     this._bob = Math.random() * 10;
     this._mood = 0; // placeholder only: >0 celebrate, <0 sad (seconds remaining)
     this._ikTarget = new THREE.Vector3();
-    this._reach = new THREE.Vector3(); // learned body offset so the hand can reach the paddle
+    /** At the table, what the game has going on for this player (see Game._cuePlayers). */
+    this.cue = { hitIn: Infinity };
+    this.table = null; // how they hold and swing the racket, once there's a rigged model
     /** Free-roam state while walking around the office (null = at the table). */
     this.walk = null;
     /** Height of the ground at (x, z), world: the feet plant on it. Flat floor unless a world sets one. */
@@ -284,7 +288,7 @@ export class Character {
     this.neck = find('neck') ?? find('Neck');
     this._measureHead(model);
     this._initFace(model);
-    this._addHandCurl(model);
+    this._hands = shapeHands(model);
     // Standing measurements the walk keeps to (body frame).
     if (this.feet.l && this.toes.l) {
       this.root.updateMatrixWorld(true);
@@ -312,6 +316,7 @@ export class Character {
     model.traverse((o) => {
       if (o.isBone) this._rest.push([o, o.position.clone(), o.quaternion.clone()]);
     });
+    if (this.bones && this._hands?.l && this._hands.r) this.table = new TablePose(this, this._hands);
     // The recorded idle, walk, jog and sprint, fitted to this skeleton.
     this.mocap = this._soles ? MocapPose.create(this.root, model) : null;
     if (this.mocap) {
@@ -435,17 +440,24 @@ export class Character {
 
   // ------------------------------------------------------------- reactions
 
-  swing() {
+  swing(power) {
     this.paddle.swing();
+    this.table?.swing(power);
   }
 
-  /** Play a named clip; `loop` repeats until stopEmote(). Returns false if missing. */
-  emote(name, { loop = false, fade = 0.2 } = {}) {
+  /** Play a named clip, or one of CHEERS; `loop` repeats until stopEmote(). Returns false if missing. */
+  emote(name, { loop = false } = {}) {
+    if (CHEERS[name] && this.table) {
+      this.stopEmote();
+      this._emote = { cheer: name, t: 0, loop: THREE.LoopOnce, stop() {} };
+      return true;
+    }
     const clip = this.clips?.[name];
     if (!clip) return false;
     this._emote?.stop();
     // Fresh mixer per emote: three's PropertyMixer skips writes when a value is
-    // unchanged since its last apply, which fights our per-frame IK pose reset.
+    // unchanged since its last apply, which fights our per-frame pose reset.
+    this._clipPose = null;
     this.mixer = new THREE.AnimationMixer(this.model);
     this.mixer.addEventListener('finished', (e) => {
       if (e.action === this._emote) this.stopEmote();
@@ -453,7 +465,7 @@ export class Character {
     const action = this.mixer.clipAction(clip);
     action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
     action.clampWhenFinished = false;
-    action.fadeIn(fade).play();
+    action.play(); // (_easePose fades it in and out)
     this._emote = action;
     return true;
   }
@@ -505,6 +517,7 @@ export class Character {
   /** Leave the table: the body is now driven by `walk` (position, heading, speed). */
   startWalking() {
     this.stopEmote();
+    this.table?.letGo();
     this._mood = 0;
     this.walk = {
       pos: new THREE.Vector3(this.root.position.x, 0, this.root.position.z),
@@ -528,7 +541,8 @@ export class Character {
     this.root.rotation.set(0, this.side === 0 ? Math.PI : 0, 0);
     this.root.position.y = 0;
     this.paddle.pivot.position.set(0, 0, 0);
-    this._reach.set(0, 0, 0);
+    this._mode = null;
+    this.table?.reset();
   }
 
   /** Network update for a remote walker. */
@@ -1520,16 +1534,15 @@ export class Character {
     this._rest.forEach(([bone], i) => (last.q[i] ??= new THREE.Quaternion()).copy(this._bare?.get(bone) ?? bone.quaternion));
   }
 
-  /** Sitting down from mid-step, or walking off from getting up: flow from one pose to the other. */
+  /** Sitting down from mid-step, walking off from getting up, celebrating a point: flow from one pose to the other. */
   _easePose(dt) {
     if (!this.model) return;
-    const w = this.walk;
-    const mode = this._seatAnim ? 'seat' : 'walk';
+    const mode = this._emote ?? (!this.walk ? 'table' : this._seatAnim ? 'seat' : 'walk');
     const last = this._lastPose;
-    if (w._mode && mode !== w._mode && last.root.distanceTo(this.root.position) < 0.5) {
+    if (this._mode && mode !== this._mode && last.root.distanceTo(this.root.position) < 0.5) {
       this._ease = { t: 0, root: last.root.clone().sub(this.root.position), pos: last.pos.clone(), q: last.q.map((q) => q.clone()) };
     }
-    w._mode = mode;
+    this._mode = mode;
     const e = this._ease;
     if (!e) return;
     e.t += dt;
@@ -1551,11 +1564,14 @@ export class Character {
       this._easePose(dt);
       return this._updateFace(dt);
     }
-    const p = this.paddle.position;
-    // Body stands beside the paddle on the side opposite the racket hand.
-    const targetX = p.x + this.facing * this.hand * 0.24 + this._reach.x;
-    this.root.position.x += (targetX - this.root.position.x) * Math.min(1, dt * 8);
-    this.root.position.z = this.hitPlaneZ - this.facing * 0.3 + this._reach.z;
+    this._savePose();
+    if (this.table) this.table.move(dt, this.cue);
+    else {
+      // Body stands beside the paddle on the side opposite the racket hand.
+      const targetX = this.paddle.position.x + this.facing * this.hand * 0.24;
+      this.root.position.x += (targetX - this.root.position.x) * Math.min(1, dt * 8);
+      this.root.position.z = this.hitPlaneZ - this.facing * 0.3;
+    }
 
     this._bob += dt;
     this._mood = Math.sign(this._mood) * Math.max(0, Math.abs(this._mood) - dt);
@@ -1591,42 +1607,29 @@ export class Character {
   }
 
   _poseModel(dt) {
-    if (this._emote) this.mixer.update(dt);
-    else {
-      for (const [bone, pos, quat] of this._rest) {
-        bone.position.copy(pos);
-        bone.quaternion.copy(quat);
+    const e = this._emote;
+    if (e?.cheer && (e.t += dt) > CHEER) this.stopEmote();
+    // Start from a clean pose, without last frame's easing, looking around and so on: the mixer
+    // doesn't write a bone its clip is holding still, so those would add up.
+    for (const [bone, pos, quat] of (this.mixer && this._clipPose) || this._rest) {
+      bone.position.copy(pos);
+      bone.quaternion.copy(quat);
+    }
+    if (this.mixer) {
+      this.mixer.update(dt);
+      this._clipPose ??= this._rest.map(([bone]) => [bone, new THREE.Vector3(), new THREE.Quaternion()]);
+      for (const [bone, pos, quat] of this._clipPose) {
+        pos.copy(bone.position);
+        quat.copy(bone.quaternion);
       }
     }
     this.model.updateMatrixWorld(true);
-    if (!this.bones) return;
-    const b = this.bones;
-
-    if (this._emote) {
-      // Paddle rides in the hand during emotes (visual only — gameplay position is untouched).
-      (this.hand > 0 ? b.rightHand : b.leftHand).getWorldPosition(_a);
-      this.paddle.pivot.position.copy(_a.sub(this.paddle.position));
-      this.paddle.group.updateMatrixWorld(true);
-      return;
-    }
-
-    const s = this.def.height / 1.78;
-    // Racket hand on the paddle grip (swing rotation included via the pivot).
-    // The spine joins the chain at low weight, so low balls make them lean in.
-    const [racket, off] = this.hand > 0
-      ? [[b.rightArm, b.rightForeArm, b.rightHand], [b.leftArm, b.leftForeArm, b.leftHand]]
-      : [[b.leftArm, b.leftForeArm, b.leftHand], [b.rightArm, b.rightForeArm, b.rightHand]];
-    this.paddle.getGripWorld(this._ikTarget, -0.12);
-    solveCCD([b.spine, racket[0], racket[1]], racket[2], this._ikTarget, 8, [0.35, 1, 1]);
-    // Still short? Step the body toward the paddle over the next frames (xz only).
-    racket[2].getWorldPosition(_a);
-    _b.subVectors(this._ikTarget, _a);
-    this._reach.x += _b.x * Math.min(1, dt * 6);
-    this._reach.z += _b.z * Math.min(1, dt * 6);
-    this._reach.multiplyScalar(1 - Math.min(1, dt * 0.5)).clampLength(0, 0.45);
-    // Off hand hangs relaxed by the hip (local +X is the character's left).
-    this._ikTarget.set(0.24 * s * this.hand, 0.86 * s, 0.08 * s).applyMatrix4(this.root.matrixWorld);
-    solveCCD([off[0], off[1]], off[2], this._ikTarget);
+    if (!this.table) return;
+    if (this._emote?.cheer) this.table.cheer(dt, this._emote.cheer, this._emote.t);
+    else if (this._emote) this.table.dance();
+    else this.table.pose(dt, this.cue);
+    this._easePose(dt);
+    this.table.hold();
   }
 
   // ------------------------------------------------------------------ face
@@ -1662,105 +1665,6 @@ export class Character {
       blink: { next: 1 + Math.random() * 3, t: -1, double: false },
       jaw: 0, jawAmt: 0, jawT: 0,
     };
-  }
-
-  /**
-   * The rig has no finger bones, so the hands were modelled flat with the fingers straight.
-   * Bake a morph target per hand that curls the fingers, from the knuckles to the tips, toward
-   * the palm in a smooth arc (a relaxed hand), and set it: hands hang loosely curled, not open.
-   * Bind space: the hand's direction is wrist → fingertips, the palm side its thinnest axis.
-   */
-  _addHandCurl(model, { knuckle = 0.5, curl = 1.75, amount = 1 } = {}) {
-    let mesh = null;
-    model.traverse((o) => o.isSkinnedMesh && !mesh && (mesh = o));
-    const geo = mesh?.geometry;
-    if (!geo?.attributes.skinIndex || geo.userData.handCurl) return;
-    const bones = mesh.skeleton.bones;
-    const idx = (n) => bones.findIndex((b) => b.name === n);
-    const P = geo.attributes.position, SI = geo.attributes.skinIndex, SW = geo.attributes.skinWeight;
-    // (Not bindMatrixInverse: in 'attached' mode three keeps that as the mesh's current world inverse.)
-    const bind = mesh.bindMatrix, unbind = mesh.bindMatrix.clone().invert();
-    const origin = (i) => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(mesh.skeleton.boneInverses[i]).invert());
-    const v = new THREE.Vector3();
-    const relative = geo.morphTargetsRelative || !geo.morphAttributes.position?.length;
-    const targets = {};
-    for (const [key, hand, fore] of [['handCurlL', 'LeftHand', 'LeftForeArm'], ['handCurlR', 'RightHand', 'RightForeArm']]) {
-      const h = idx(hand), f = idx(fore);
-      if (h < 0 || f < 0) continue;
-      const W = origin(h);
-      const d = W.clone().sub(origin(f)).normalize();
-      // The hand's vertices (bind space) and how much of each the hand bone carries.
-      const pts = [];
-      for (let i = 0; i < P.count; i++) {
-        let wh = 0;
-        for (let k = 0; k < 4; k++) if (SI.getComponent(i, k) === h) wh += SW.getComponent(i, k);
-        if (wh > 0.05) pts.push([i, wh, v.fromBufferAttribute(P, i).applyMatrix4(bind).clone()]);
-      }
-      if (pts.length < 20) continue;
-      let len = 0;
-      for (const [, , p] of pts) len = Math.max(len, p.clone().sub(W).dot(d));
-      // Refine the direction toward the middle of the fingers.
-      const tip = new THREE.Vector3();
-      let nt = 0;
-      for (const [, , p] of pts) if (p.clone().sub(W).dot(d) > 0.75 * len) tip.add(p), nt++;
-      if (nt) d.copy(tip.divideScalar(nt).sub(W).normalize());
-      len = 0;
-      for (const [, , p] of pts) len = Math.max(len, p.clone().sub(W).dot(d));
-      // Palm normal: the thinnest direction across the fingers (2D PCA perpendicular to d).
-      const e1 = new THREE.Vector3(0, 1, 0).cross(d);
-      if (e1.lengthSq() < 1e-6) e1.set(1, 0, 0).cross(d);
-      e1.normalize();
-      const e2 = d.clone().cross(e1).normalize();
-      let sxx = 0, syy = 0, sxy = 0, mx = 0, my = 0, n = 0;
-      const fing = pts.filter(([, , p]) => p.clone().sub(W).dot(d) > knuckle * len);
-      for (const [, , p] of fing) { const q = p.clone().sub(W); mx += q.dot(e1); my += q.dot(e2); n++; }
-      mx /= n; my /= n;
-      for (const [, , p] of fing) { const q = p.clone().sub(W); const x = q.dot(e1) - mx, y = q.dot(e2) - my; sxx += x * x; syy += y * y; sxy += x * y; }
-      const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy) + Math.PI / 2; // minor axis
-      const nrm = e1.clone().multiplyScalar(Math.cos(ang)).addScaledVector(e2, Math.sin(ang)).normalize();
-      // The palm faces in toward the body (and down) at rest.
-      const inward = new THREE.Vector3(-Math.sign(W.x || 1), -0.3, 0);
-      if (nrm.dot(inward) < 0) nrm.negate();
-      const lat = d.clone().cross(nrm).normalize();
-      const mid = fing.reduce((sum, [, , p]) => sum + p.clone().sub(W).dot(nrm), 0) / fing.length;
-      const a0 = knuckle * len, fl = len - a0, c = curl / fl, R = 1 / c;
-      const delta = new Float32Array(P.count * 3);
-      for (const [i, wh, p] of pts) {
-        const q = p.clone().sub(W);
-        const a = q.dot(d);
-        if (a <= a0) continue;
-        const nn = q.dot(nrm) - mid, l = q.dot(lat);
-        const th = c * (a - a0);
-        const na = a0 + (R - nn) * Math.sin(th);
-        const nn2 = R - (R - nn) * Math.cos(th);
-        const np = W.clone().addScaledVector(d, na).addScaledVector(nrm, nn2 + mid).addScaledVector(lat, l);
-        // Back to geometry space; weighted by how much the hand bone carries the vertex.
-        const g0 = p.clone().applyMatrix4(unbind), g1 = np.applyMatrix4(unbind);
-        g1.sub(g0).multiplyScalar(Math.min(1, wh));
-        delta[i * 3] = g1.x; delta[i * 3 + 1] = g1.y; delta[i * 3 + 2] = g1.z;
-      }
-      if (!relative) for (let i = 0; i < P.count; i++) for (let k = 0; k < 3; k++) delta[i * 3 + k] += P.array[i * 3 + k];
-      targets[key] = new THREE.BufferAttribute(delta, 3);
-    }
-    if (!Object.keys(targets).length) return;
-    geo.morphAttributes.position ??= [];
-    geo.morphTargetsRelative = relative;
-    const normals = geo.morphAttributes.normal;
-    mesh.morphTargetDictionary ??= {};
-    mesh.morphTargetInfluences ??= [];
-    for (const [key, attr] of Object.entries(targets)) {
-      mesh.morphTargetDictionary[key] = geo.morphAttributes.position.length;
-      geo.morphAttributes.position.push(attr);
-      if (normals) normals.push(new THREE.BufferAttribute(new Float32Array(P.count * 3), 3));
-      mesh.morphTargetInfluences.push(amount);
-    }
-    // Other morph attributes (the jaw's colour) need an entry per target too.
-    for (const [name, list] of Object.entries(geo.morphAttributes)) {
-      if (name === 'position' || name === 'normal') continue;
-      while (list.length < geo.morphAttributes.position.length) list.push(new THREE.BufferAttribute(new Float32Array(list[0].count * list[0].itemSize), list[0].itemSize));
-    }
-    geo.userData.handCurl = true;
-    this._hands = { mesh, amount };
   }
 
   /** A small head gesture: 'nod' (won a point), 'cheer' (won the game), 'shake' (lost a point). */
