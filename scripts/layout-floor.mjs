@@ -8,7 +8,7 @@
 // the lift lobby east, and opens onto the desks at its north-east.
 // Positions are metres, bottom-centre origin, rotY in degrees (0 = front faces +Z).
 import { readFile, writeFile } from 'node:fs/promises';
-import { COLUMNS, GLASS_ROOMS, KITCHEN } from '../src/world/OfficeWorkspace.js';
+import { COLUMNS, GLASS_ROOMS, KITCHEN, RETURN_MEETING } from '../src/world/OfficeWorkspace.js';
 
 const path = new URL('../public/assets/office/office_layout.json', import.meta.url);
 const BASE = /^(room_shell|pingpong_table|pingpong_net)\.glb$/;
@@ -105,29 +105,35 @@ function workstation(x, z, heading, dual = false, whiteBack = false, standing = 
 // Two banks run down the outer arm. The clear inner aisle turns past the kitchen
 // into the return arm, where a shorter row leads back to the elevator doors.
 for (const z of [-12.6, -16.8, -21.0, -25.2]) {
-  for (const x of [-6.15, -4.58]) {
-    workstation(x, z + 0.40, 0, x < -5, false, z === -12.6);
+  for (const x of [-11.1, -9.53]) {
+    workstation(x, z + 0.40, 0, x < -10, false, z === -12.6);
     workstation(x, z - 0.40, 180, false, z === -16.8);
   }
 }
-for (const x of [-1.0, 0.65, 2.3, 3.95]) workstation(x, -31.1, 0, x < 1);
+// Looking toward the lounge, each bank spans the width of the return wing.
+for (const x of [-5.4, 1.15]) {
+  for (const z of [-31.55, -33.15, -34.75]) {
+    workstation(x - 0.4, z, -90, z === -33.15);
+    workstation(x + 0.4, z, 90, false, z === -34.75);
+  }
+}
 for (const [x, z] of COLUMNS) add('desks', 'wall_planter.glb', x + 0.27, 1.65, z, 90, flat);
-add('desks', 'rolling_whiteboard.glb', -0.45, 0, -12.3, -90);
+add('desks', 'rolling_whiteboard.glb', -3.75, 0, -12.3, -90);
 add('desks', 'exit_sign.glb', 1.2, 3.05, -6.72, 180, flat);
-add('desks', 'fire_extinguisher_sign.glb', -6.63, 1.3, -12.2, 90, flat);
+add('desks', 'fire_extinguisher_sign.glb', -12.23, 1.3, -12.2, 90, flat);
 
-// The lounge occupies the outside corner where the two desk areas meet.
-add('lounge', 'sectional_sofa.glb', -6.9, 0, -28.95, 180);
-add('lounge', 'marble_coffee_table.glb', -7.36, 0, -30.5);
-add('lounge', 'marble_coffee_table.glb', -6.38, 0, -30.5);
-for (const x of [-7.57, -5.92]) add('lounge', 'tv_rolling_stand.glb', x, 0, -32.4);
-add('lounge', 'beanbag.glb', -4.9, 0, -32.1);
-add('lounge', 'printer_bench.glb', -8.09, 0, -27.38, 90);
+// Lounge seating faces the bay windows at the outside of the turn.
+add('lounge', 'sectional_sofa.glb', -12.0, 0, -30.95, 180);
+add('lounge', 'marble_coffee_table.glb', -12.46, 0, -32.5);
+add('lounge', 'marble_coffee_table.glb', -11.48, 0, -32.5);
+for (const x of [-12.67, -11.02]) add('lounge', 'tv_rolling_stand.glb', x, 0, -34.4);
+add('lounge', 'beanbag.glb', -10.0, 0, -34.1);
+add('lounge', 'printer_bench.glb', -13.5, 0, -29.4, 90);
 
-for (const room of GLASS_ROOMS) {
+for (const room of [...GLASS_ROOMS, RETURN_MEETING]) {
   const z = (room.minZ + room.maxZ) / 2;
   add('meeting', 'dining_table_wood.glb', (room.minX + room.maxX) / 2, 0, z);
-  for (const x of [room.minX + 1.1, room.minX + 2.2]) {
+  for (const x of [(room.minX + room.maxX) / 2 - 0.55, (room.minX + room.maxX) / 2 + 0.55]) {
     add('meeting', 'office_chair_mesh.glb', x, 0, z + 0.78, 180);
     add('meeting', 'office_chair_mesh.glb', x, 0, z - 0.78);
   }
@@ -150,7 +156,7 @@ kitchenProp('booth_bench_grey.glb', 4.18, 0, boothZ, 90);
 kitchenProp('booth_bench_grey.glb', 5.86, 0, boothZ, -90);
 // The illuminated hashtag and its wall wash are part of the booth in Floor.js.
 kitchenProp('kitchen_island.glb', 4.55, 0, KITCHEN.minZ + 2.15);
-kitchenProp('fridge_steel.glb', 6.55, 0, KITCHEN.minZ + 0.59);
+kitchenProp('fridge_steel.glb', 6.65, 0, KITCHEN.minZ + 0.56, -90);
 for (const inset of [3.65, 4.55, 5.45])
   kitchenProp('pendant_cylinder.glb', inset, 2.6, KITCHEN.minZ + 2.15, 0, flat);
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { loadBayView } from './BayView.js';
-import { HALL, KITCHEN, GLASS_ROOMS, COLUMNS, LANDING, DESK_AREAS, CORNER_ROOM as NWROOM, RETURN_WING, LOUNGE } from './OfficeWorkspace.js';
+import { HALL, KITCHEN, GLASS_ROOMS, COLUMNS, LANDING, DESK_AREAS, CORNER_ROOM as NWROOM, RETURN_WING, LOUNGE, RETURN_MEETING, RETURN_SPACE } from './OfficeWorkspace.js';
 
 export { HALL };
 
@@ -71,6 +71,8 @@ export const ZONES = [
   ...[FRONT_ROOM, RECEPTION].map(bounds => ({ id: 'reception', name: 'Reception', surface: 'wood', ...bounds })),
   { id: 'conference', name: 'Conference room', surface: 'carpet', ...CONF },
   { id: 'meeting', name: 'Meeting room', surface: 'carpet', ...NWROOM },
+  { id: 'meeting', name: 'Meeting room', surface: 'carpet', ...RETURN_MEETING },
+  { id: 'office', name: 'Office space', surface: 'carpet', ...RETURN_SPACE },
   { id: 'lounge', name: 'Lora Lounge', surface: 'carpet', ...LOUNGE },
   ...GLASS_ROOMS.map(room => ({ id: 'meeting', name: 'Meeting rooms', surface: 'carpet', ...room })),
   { id: 'kitchen', name: 'Kitchen', surface: 'concrete', ...KITCHEN },
@@ -159,7 +161,7 @@ export function buildFloor(scene, shell, arena) {
         ((ceiling ? area.minZ : -area.maxZ) + uv.getY(i) * depth) / repeatMeters);
     }
   };
-  const carpetAreas = [...DESK_AREAS, NWROOM, ...GLASS_ROOMS];
+  const carpetAreas = [...DESK_AREAS, NWROOM, ...GLASS_ROOMS, RETURN_MEETING, RETURN_SPACE];
   for (const area of carpetAreas) finish(area, carpet, 1.2);
   oakFloor(LANDING);
   const confCarpet = carpet.clone();
@@ -180,7 +182,7 @@ export function buildFloor(scene, shell, arena) {
   for (const z of [LIFT.minZ + 0.63, LIFT.maxZ - 0.63])
     plane(LIFT.maxX - LIFT.minX - 0.05, 1.22, runnerMat, LIFT_CENTER, 0.006, z);
   // Rugs: the lounge's, and reception's under the sofa.
-  plane(4.0, 3.2, mat(0x2f3338, { roughness: 1 }), -6.7, 0.006, -30.5);
+  plane(4.0, 3.2, mat(0x2f3338, { roughness: 1 }), -11.8, 0.006, -32.5);
   plane(3.8, 2.8, mat(0x8d9284, { roughness: 1 }), RC.x + 0.3, 0.006, RC.z);
 
   // ---- outer walls: window bays between white piers on the west, north and south.
@@ -219,8 +221,10 @@ export function buildFloor(scene, shell, arena) {
     return out;
   };
   windowWall('z', GAME.minZ, SOUTH.maxZ, GAME.minX, 1, every3(GAME.minZ, SOUTH.maxZ, -6));
-  windowWall('x', HALL.minX, GAME.minX, GAME.minZ, -1);
-  windowWall('z', HALL.minZ, GAME.minZ, HALL.minX, 1, every3(HALL.minZ, GAME.minZ, -31.5));
+  windowWall('x', NWROOM.minX, GAME.minX, GAME.minZ, -1);
+  windowWall('z', NWROOM.minZ, GAME.minZ, NWROOM.minX, 1);
+  windowWall('x', HALL.minX, NWROOM.minX, NWROOM.minZ, -1);
+  windowWall('z', HALL.minZ, NWROOM.minZ, HALL.minX, 1, every3(HALL.minZ, NWROOM.minZ, HALL.minZ + 1.5));
   windowWall('x', HALL.minX, HALL.maxX, HALL.minZ, 1, every3(HALL.minX, HALL.maxX, -7.5));
   windowWall('x', RECEPTION.minX, RECEPTION.maxX, SOUTH.maxZ, -1, [-0.4, 2.3]);
   windowWall('x', FRONT_ROOM.minX, FRONT_ROOM.maxX, FRONT_ROOM.maxZ, -1, [7.55]);
@@ -241,10 +245,10 @@ export function buildFloor(scene, shell, arena) {
   box(GAME.maxX - GAME.minX, WALL_H - DROP_CEIL, 0.2, wallMat, (GAME.minX + GAME.maxX) / 2, DROP_CEIL, GAME.minZ, { cast: false });
   // Only the return wing meets the rear lift door. The inner walls close off the core.
   wall('z', KITCHEN.maxZ, GAME.minZ, GAME.maxX);
-  wall('x', KITCHEN.maxX, SIDE_DOOR[0], LIFT.minZ);
+  wall('x', RETURN_SPACE.maxX, SIDE_DOOR[0], LIFT.minZ);
   wall('x', SIDE_DOOR[1], HALL.maxX, LIFT.minZ);
   box(SIDE_DOOR[1] - SIDE_DOOR[0], WALL_H - 2.2, 0.2, wallMat, LIFT_CENTER, 2.2, LIFT.minZ, { cast: false });
-  solid(KITCHEN.maxX, SIDE_DOOR[0], LIFT.minZ - 0.1, LIFT.minZ + 0.1);
+  solid(RETURN_SPACE.maxX, SIDE_DOOR[0], LIFT.minZ - 0.1, LIFT.minZ + 0.1);
   solid(SIDE_DOOR[1], HALL.maxX, LIFT.minZ - 0.1, LIFT.minZ + 0.1);
   // The game room's east wall (the sofa's), the wall at the corridor's end, the game room's south
   // wall (the conference room is behind it). The game room is open to the corridor between.
@@ -320,10 +324,21 @@ export function buildFloor(scene, shell, arena) {
     }
   }
   for (const room of GLASS_ROOMS) officePane(room.minX, room.maxX, room.maxZ, room.maxZ);
-  // Opaque end walls carry the kitchen cabinets and booth, flush with the open dining edge.
-  for (const z of [KITCHEN.minZ, KITCHEN.maxZ]) {
-    wall('x', KITCHEN.minX, KITCHEN.maxX, z);
-    solid(KITCHEN.minX, KITCHEN.maxX, z - 0.1, z + 0.1);
+  // The meeting rooms and the core provide the kitchen's two backing walls.
+  // Its other edges open directly onto the long desks and the return lounge.
+  const partition = (axis, start, end, at) => {
+    wall(axis, start, end, at);
+    if (axis === 'x') solid(start, end, at - 0.1, at + 0.1);
+    else solid(at - 0.1, at + 0.1, start, end);
+  };
+  partition('x', GLASS_ROOMS[0].minX, GLASS_ROOMS[0].maxX, KITCHEN.maxZ);
+  partition('z', KITCHEN.minZ, KITCHEN.maxZ, KITCHEN.maxX);
+  partition('x', RETURN_MEETING.minX, RETURN_SPACE.maxX, RETURN_SPACE.maxZ);
+  partition('z', RETURN_SPACE.minZ, RETURN_SPACE.maxZ, RETURN_SPACE.minX);
+  for (const room of [RETURN_MEETING, RETURN_SPACE]) {
+    const z = room.minZ;
+    officePane(room.minX + 1.25, room.maxX, z, z);
+    box(0.055, DROP_CEIL, 0.05, alu, room.minX + 1.25, 0, z, { cast: false });
   }
   // The meeting room in the game room's north-west corner: glass on the game room's side and the
   // desks' side, its door off the desks.
@@ -554,33 +569,35 @@ export function buildFloor(scene, shell, arena) {
   const wood = mat(0xc7aa80, { roughness: 0.65 });
   const quartz = mat(0xf2eee3, { roughness: 0.35 });
   const brushed = mat(0x9b9990, { roughness: 0.4, metalness: 0.45 });
-  const cabinetStart = KITCHEN.minX + 0.14;
-  const cabinetEnd = KITCHEN.maxX - 1.18;
+  const cabinets = new THREE.Group();
+  cabinets.position.set(KITCHEN.maxX, 0, KITCHEN.minZ);
+  cabinets.rotation.y = -Math.PI / 2;
+  g.add(cabinets);
+  const cabinetBox = (w, h, d, material, x, y, z, options) =>
+    box(w, h, d, material, x, y, z, { ...options, parent: cabinets });
+  const cabinetStart = 1.05;
+  const cabinetEnd = KITCHEN.maxZ - KITCHEN.minZ - 0.25;
   const run = cabinetEnd - cabinetStart;
   const center = (cabinetStart + cabinetEnd) / 2;
-  const back = KITCHEN.minZ + 0.11;
-  box(run, 0.82, 0.61, wood, center, 0, back + 0.30);
-  box(run + 0.04, 0.055, 0.66, quartz, center, 0.82, back + 0.32);
-  box(run, 0.57, 0.045, quartz, center, 0.875, back + 0.025, { cast: false });
+  const back = 0.11;
+  cabinetBox(run, 0.82, 0.61, wood, center, 0, back + 0.30);
+  cabinetBox(run + 0.04, 0.055, 0.66, quartz, center, 0.82, back + 0.32);
+  cabinetBox(run, 0.57, 0.045, quartz, center, 0.875, back + 0.025, { cast: false });
   const panels = 8;
   const step = run / panels;
   for (let i = 0; i < panels; i++) {
     const x = cabinetStart + (i + 0.5) * step;
-    box(step - 0.015, 0.77, 0.027, wood, x, 0.045, back + 0.62);
-    box(step - 0.012, 0.84, 0.36, wood, x, 1.44, back + 0.18);
-    box(0.145, 0.017, 0.037, brushed, x, 0.715, back + 0.65, { cast: false });
+    cabinetBox(step - 0.015, 0.77, 0.027, wood, x, 0.045, back + 0.62);
+    cabinetBox(step - 0.012, 0.84, 0.36, wood, x, 1.44, back + 0.18);
+    cabinetBox(0.145, 0.017, 0.037, brushed, x, 0.715, back + 0.65, { cast: false });
   }
-  solid(cabinetStart, cabinetEnd, back, back + 0.65, 'cabinets');
-  // The blue hashtag stands on the booth table against a pale blue-violet alcove wall.
-  box(1.88, 2.52, 0.08, mat(0xcac4d5, { emissive: 0x29243b }), KITCHEN.maxX - 2.18, 0,
-    KITCHEN.maxZ - 0.15, { cast: false });
-  boothSign(g, KITCHEN.maxX - 2.18, KITCHEN.maxZ - 0.42);
-  box(run, 0.018, 0.04, new THREE.MeshBasicMaterial({ color: 0xfff0c8 }),
+  solid(KITCHEN.maxX - back - 0.65, KITCHEN.maxX - back, KITCHEN.minZ + cabinetStart, KITCHEN.minZ + cabinetEnd, 'cabinets');
+  cabinetBox(run, 0.018, 0.04, new THREE.MeshBasicMaterial({ color: 0xfff0c8 }),
     center, 1.43, back + 0.32, { cast: false });
   const appliance = mat(0x333538, { roughness: 0.42 });
   for (const x of [cabinetStart + 0.55, cabinetStart + 0.93]) {
-    box(0.255, 0.31, 0.28, appliance, x, 0.875, back + 0.29);
-    box(0.16, 0.085, 0.035, brushed, x, 1.04, back + 0.44, { cast: false });
+    cabinetBox(0.255, 0.31, 0.28, appliance, x, 0.875, back + 0.29);
+    cabinetBox(0.16, 0.085, 0.035, brushed, x, 1.04, back + 0.44, { cast: false });
   }
   // Snack dispensers along the backsplash and the tray on the island seen from the aisle.
   const jar = new THREE.CylinderGeometry(0.069, 0.071, 0.22, 12);
@@ -591,8 +608,12 @@ export function buildFloor(scene, shell, arena) {
     body.position.set(x, 0.99, back + 0.33);
     const cap = new THREE.Mesh(lid, brushed);
     cap.position.set(x, 1.11, back + 0.33);
-    g.add(body, cap);
+    cabinets.add(body, cap);
   }
+  // The blue hashtag stands on the booth table against a pale blue-violet alcove wall.
+  box(1.88, 2.52, 0.08, mat(0xcac4d5, { emissive: 0x29243b }), KITCHEN.maxX - 2.18, 0,
+    KITCHEN.maxZ - 0.15, { cast: false });
+  boothSign(g, KITCHEN.maxX - 2.18, KITCHEN.maxZ - 0.42);
   const island = arena.props.find(prop => prop.file === 'kitchen_island.glb');
   if (island) {
     const surface = new THREE.Box3().setFromObject(island.obj).max.y;
@@ -640,9 +661,10 @@ export function buildFloor(scene, shell, arena) {
     lights.push(l);
     return l;
   };
-  for (const z of [-11.4, -17, -24, -30]) spot(-4.6, z, DROP_CEIL - 0.05, 0xfff6ea, 14, 13, 1.3);
+  for (const z of [-11.4, -17, -24, -30]) spot(-8.6, z, DROP_CEIL - 0.05, 0xfff6ea, 14, 13, 1.3);
   spot(KITCHEN.maxX - 2.18, KITCHEN.maxZ - 0.75, KITCHEN_CEIL - 0.28, 0x9085ff, 4, 4, 1.15); // booth glow
-  spot(-6.7, -30.2, DROP_CEIL - 0.05, 0xffe2bd, 10, 9, 1.3); // lounge
+  spot(-11.8, -32.5, DROP_CEIL - 0.05, 0xffe2bd, 10, 9, 1.3); // lounge
+  spot(-0.5, -33.5, DROP_CEIL - 0.1, 0xfff6ea, 12, 14, 1.35); // return desks
   spot(6.05, 12.4, OPEN_CEIL - 0.4, 0xfff6e7, 12, 9, 1.2); // window seating
   spot(1.8, -17.8, DROP_CEIL - 0.05, 0xfff6ea, 7, 8, 1.3); // meeting rooms
   spot(0.4, -8.65, DROP_CEIL - 0.05, 0xfff9ef, 10, 8, 1.2); // window desk
@@ -673,9 +695,10 @@ export function buildFloor(scene, shell, arena) {
       minZ: 6.85 + inset, maxZ: RECEPTION.maxZ - inset, top: roomTop },
   ];
   const workspaceAccess = (inset, top) => [
-    { minX: HALL.minX + inset, maxX: GAME.maxX - inset, minZ: GLASS_ROOMS[0].maxZ, maxZ: GAME.minZ - inset, top },
+    { minX: NWROOM.minX + inset, maxX: GAME.maxX - inset, minZ: GLASS_ROOMS[0].maxZ, maxZ: GAME.minZ - inset, top },
     { minX: HALL.minX + inset, maxX: GLASS_ROOMS[0].maxX - inset, minZ: KITCHEN.maxZ, maxZ: NWROOM.minZ, top },
     { minX: HALL.minX + inset, maxX: KITCHEN.maxX - inset, minZ: KITCHEN.minZ, maxZ: KITCHEN.maxZ, top },
+    { minX: RETURN_MEETING.minX, maxX: RETURN_SPACE.maxX - inset, minZ: RETURN_MEETING.minZ - 0.5, maxZ: RETURN_MEETING.maxZ - inset, top },
     { ...RETURN_WING, minX: HALL.minX + inset, maxX: HALL.maxX - inset, minZ: HALL.minZ + inset, top },
     { minX: LANDING.minX + inset, maxX: GAME.maxX - inset, minZ: LANDING.minZ, maxZ: GAME.minZ + 0.8, top },
   ];
