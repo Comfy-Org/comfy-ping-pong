@@ -2183,6 +2183,7 @@ export class Lobby {
     this._bg = g.scene.background;
     g.scene.fog = new THREE.Fog('#d3dde4', 70, 430);
     g.scene.background = new THREE.Color('#cfdbe4');
+    ex.seats?.dropRemote(); // their pulled-out chair here is stale by the time we're back
     this._office = { colliders: ex.colliders, rects: ex.rects, camRects: ex.camRects, camBlocks: ex.camBlocks, spots: ex.spots, seats: ex.seats };
     Object.assign(ex, { colliders: this.colliders, rects: this.rects, camRects: this.camRects, camBlocks: this.camBlocks, spots: [...this.spots, ex.elevator.spot()], seats: this.seats });
     ex.world = 'lobby';
@@ -2205,6 +2206,7 @@ export class Lobby {
     this.group.visible = false;
     g.scene.fog = this._fog;
     g.scene.background = this._bg;
+    this.seats?.dropRemote();
     if (this._office) Object.assign(ex, this._office);
     ex.world = 'office';
     ex.zoneAt = null;

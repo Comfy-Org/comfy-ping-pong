@@ -407,6 +407,7 @@ export class ChessTable {
     const deep = this.game.players[side];
     if (this._deep) return; // in it already, or still getting up (then he comes back: see _tickDeep)
     if (!deep.walk) deep.startWalking();
+    this.game._theirWorld = 'office'; // the chess table's in the office, wherever they dropped from
     this._home = null;
     this._deep = this._sitting(deep, side);
   }

@@ -378,6 +378,7 @@ export class Game {
       // On another floor, their chairs aren't ours.
       if (this._theirWorld !== this.explore.world) {
         this.explore.chess?.applyRemoteSit(remote, false);
+        this.explore.seats?.dropRemote(); // a chair they'd pulled out here goes back
         return this.explore.seats?.applyRemoteSit(remote, null);
       }
       this.explore.seats?.applyRemotePull(m.pull);
