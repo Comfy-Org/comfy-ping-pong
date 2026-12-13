@@ -610,7 +610,7 @@ export class Lobby {
     this.colliders.push({ minX: L.minX, maxX: DOORS.x0, minZ: z - 0.08, maxZ: z + 0.08, name: 'wall' });
     this.colliders.push({ minX: DOORS.x1, maxX: VEST.maxX, minZ: z - 0.08, maxZ: z + 0.08, name: 'wall' });
     // The entrance mat inside the doors, with the building's 201 SPEAR mark woven in.
-    this._flat(DOORS.x1 - DOORS.x0 + 0.6, 2.4, new THREE.MeshStandardMaterial({ map: entryMatTexture(), roughness: 1 }), DOOR_MID, z - 1.45, 0.004);
+    this._flat(DOORS.x1 - DOORS.x0 + 0.6, 2.4, entryMatMaterial(), DOOR_MID, z - 1.45, 0.004);
     // A hand-sanitiser stand by the doors.
     const stand = new THREE.MeshStandardMaterial({ color: '#c3c7cb', metalness: 0.7, roughness: 0.3 });
     this._box(0.3, 0.02, 0.24, stand, DOORS.x1 + 0.45, 0, z - 1.0);
@@ -2673,31 +2673,55 @@ function tripleTexture() {
   return tex(c, false);
 }
 
-/** The entrance mat: charcoal ribbed, the 201 SPEAR · SAN FRANCISCO mark in tan. */
-function entryMatTexture() {
-  const [c, x] = canvas(512, 400);
-  x.fillStyle = '#38393b';
-  x.fillRect(0, 0, 512, 400);
-  for (let i = 0; i < 400; i += 3) {
-    x.fillStyle = 'rgba(0,0,0,0.12)';
-    x.fillRect(0, i, 512, 1);
+/** Charcoal loop pile with the sand-coloured entrance mark worked into the same yarn. */
+function entryMatMaterial() {
+  const width = 1536, depth = 816, tile = 192;
+  const [c, ctx] = canvas(width, depth);
+  const [pile, brush] = canvas(tile);
+  const pixels = brush.createImageData(tile, tile);
+  const random = mulberry(201);
+  // Each tuft has its own yarn value. Offset adjacent rows to break up long stripes.
+  const yarn = Float32Array.from({ length: 64 * 48 }, () => random());
+  for (let y = 0; y < tile; y++) {
+    const row = Math.floor(y / 4);
+    for (let x = 0; x < tile; x++) {
+      const offset = x + (row % 2) * 1.5;
+      const loop = yarn[row * 64 + Math.floor(offset / 3) % 64];
+      const ridge = Math.sin(Math.PI * (offset % 3 + 0.5) / 3) * Math.sin(Math.PI * (y % 4 + 0.5) / 4);
+      const shade = 49 + loop * 82 + ridge * 86 + (random() - 0.5) * 58;
+      const i = (y * tile + x) * 4;
+      pixels.data[i] = pixels.data[i+1] = pixels.data[i+2] = shade;
+      pixels.data[i+3] = 255;
+    }
   }
-  x.strokeStyle = '#1d1d1e';
-  x.lineWidth = 14;
-  x.strokeRect(7, 7, 498, 386);
-  // Readable as you come in off the street, as on the real one.
-  x.save();
-  x.translate(256, 198);
-  x.fillStyle = '#aba083';
-  x.textAlign = 'center';
-  x.font = '200 138px Helvetica Neue, Helvetica, sans-serif';
-  x.fillText('201', 0, 3);
-  x.font = '46px Helvetica Neue, Helvetica, sans-serif';
-  x.fillText('S P E A R', 0, 57);
-  x.font = '17px Helvetica Neue, Helvetica, sans-serif';
-  x.fillText('S A N   F R A N C I S C O', 0, 85);
-  x.restore();
-  return tex(c, false);
+  brush.putImageData(pixels, 0, 0);
+  ctx.fillStyle = '#515557';
+  ctx.fillRect(0, 0, width, depth);
+  ctx.save();
+  ctx.translate(width/2, depth*0.52);
+  ctx.scale(1.50, 1.05);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#a29c86';
+  ctx.font = '200 270px "Helvetica Neue", Helvetica, sans-serif';
+  ctx.fillText('201', 0, 0);
+  ctx.font = '88px "Helvetica Neue", Helvetica, sans-serif';
+  ctx.fillText('S P E A R', 0, 98);
+  ctx.font = '30px "Helvetica Neue", Helvetica, sans-serif';
+  ctx.fillText('S A N   F R A N C I S C O', 0, 148);
+  ctx.restore();
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.fillStyle = ctx.createPattern(pile, 'repeat');
+  ctx.fillRect(0, 0, width, depth);
+  ctx.globalCompositeOperation = 'source-over';
+  // A narrow rubber binding runs around the fabric, about two centimetres wide.
+  ctx.lineWidth = 14;
+  ctx.strokeStyle = '#2d3030';
+  ctx.strokeRect(0, 0, width, depth);
+  const relief = tex(pile);
+  relief.colorSpace = THREE.NoColorSpace;
+  relief.repeat.set(width / tile, depth / tile);
+  return new THREE.MeshStandardMaterial({ map: tex(c, false), roughness: 0.99,
+    bumpMap: relief, bumpScale: 0.0008 });
 }
 
 /** The tenant lounge's carpet: blue-grey, a fine broken stripe. */

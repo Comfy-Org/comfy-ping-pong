@@ -141,10 +141,7 @@ export function makeCar(i, opts = {}) {
   obj.name = `car:${kind}`;
 
   const finishes = opts.reflections ? finishesFor(opts.reflections) : null;
-  const coat = detailed ? new THREE.MeshPhysicalMaterial({
-    color, roughness: 0.26, metalness: 0.50, clearcoat: 1, clearcoatRoughness: 0.082,
-    envMap: finishes?.envMap ?? null, envMapIntensity: 1.55,
-  }) : paint(color, finishes);
+  const coat = detailed ? curbsidePaint(color, finishes?.envMap, k) : paint(color, finishes);
   const body = new THREE.Mesh(g.body, coat);
   body.castShadow = true;
   body.receiveShadow = true;
@@ -196,6 +193,49 @@ function finishesFor(reflections) {
     });
   }
   return streetFinishes.get(reflections);
+}
+
+// Shade the shut lines directly on the curved paint. The pixel footprint
+// softens a 3.5 mm gap into a partial pixel when viewed from across the sidewalk.
+function curbsidePaint(color, envMap, k) {
+  const material = new THREE.MeshPhysicalMaterial({
+    color, roughness: 0.26, metalness: 0.50, clearcoat: 1, clearcoatRoughness: 0.082,
+    envMap: envMap ?? null, envMapIntensity: 1.55,
+  });
+  const front = k.L / 2 - k.cowl - 0.08;
+  const pillar = (k.L - k.roofF - k.roofR) / 2 + 0.1;
+  const rear = axles(k)[1] + k.r + 0.12;
+  material.onBeforeCompile = shader => {
+    shader.uniforms.doorEdges = { value: new THREE.Vector3(rear, pillar, front) };
+    shader.uniforms.doorHeights = { value: new THREE.Vector2(k.clr + 0.14, k.belt) };
+    shader.vertexShader = 'varying vec3 panelPosition;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\n panelPosition = position;');
+    shader.fragmentShader = `
+      varying vec3 panelPosition;
+      uniform vec3 doorEdges;
+      uniform vec2 doorHeights;
+
+      float doorGap(vec2 p, float lo, float hi) {
+        // Rounded lower corners; the top ends at the window sill.
+        float mid = 0.5 * (lo + hi);
+        vec2 q = vec2(abs(p.x - mid) - (hi-lo)*0.5, doorHeights.x - p.y) + 0.045;
+        float dist = length(max(q,0.0)) + min(max(q.x,q.y),0.0) - 0.045;
+        float pixel = max(fwidth(dist),0.0001);
+        float halfGap = 0.00175;
+        return clamp((min(dist+pixel*0.5,halfGap)-max(dist-pixel*0.5,-halfGap))/pixel,0.0,1.0);
+      }
+    ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float rise = smoothstep(doorHeights.x, doorHeights.y, panelPosition.y);
+      float rear = doorEdges.x - 0.28*rise;
+      vec2 p = panelPosition.zy;
+      float gap = max(doorGap(p,rear,doorEdges.y),doorGap(p,doorEdges.y,doorEdges.z));
+      gap *= smoothstep(0.76,0.84,abs(panelPosition.x))
+           * (1.0-smoothstep(doorHeights.y-0.028,doorHeights.y,p.y));
+      outgoingLight *= 1.0 - 0.80*gap;
+      #include <opaque_fragment>
+    `);
+  };
+  return material;
 }
 
 function paint(color, finishes) {
@@ -905,14 +945,16 @@ function buildCar(k) {
   const rearArchFront = zr + k.r + 0.12;
   const seams = k.van ? [cowl - 0.08, deckZ - 0.02] : [cowl - 0.08, bz, Math.max(rearArchFront, deckZ + 0.15)];
   for (const s of [-1, 1]) {
-    const x = s * (W / 2 + 0.002);
-    for (const sz of seams) {
-      const height = (doorTop - doorBot) / 5;
-      for (let j = 0; j < 5; j++) {
-        trim.push(cbox(0.012, height, 0.010, x, doorBot + (j + 0.5) * height, sz, '#36383a'));
+    if (!k.sculpted) {
+      const x = s * (W / 2 + 0.002);
+      for (const sz of seams) {
+        const height = (doorTop - doorBot) / 5;
+        for (let j = 0; j < 5; j++) {
+          trim.push(cbox(0.012, height, 0.010, x, doorBot + (j + 0.5) * height, sz, '#36383a'));
+        }
       }
+      trim.push(cbox(0.012, 0.012, (seams[0] - seams[seams.length - 1]), x, doorBot, (seams[0] + seams[seams.length - 1]) / 2, seam));
     }
-    trim.push(cbox(0.012, 0.012, (seams[0] - seams[seams.length - 1]), x, doorBot, (seams[0] + seams[seams.length - 1]) / 2, seam));
     const handles = k.van ? [cowl - 0.55] : [bz + 0.22, bz - 0.75];
     for (const dz of handles) trim.push(cbox(0.025, 0.035, 0.18, s * (W / 2 + 0.008), k.belt - 0.09, dz, chrome));
   }
