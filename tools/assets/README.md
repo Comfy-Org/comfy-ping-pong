@@ -89,16 +89,17 @@ node tools/assets/node/validate.mjs public/assets/office/coffee_bar.glb
 
 ### Scripted props
 
-Hard-surfaced props (cabinets, benches, shelving, machines) are built from code instead of being generated: they come out at exact sizes, a fraction of the file size, and are changed by editing a number. Soft or organic things (sofas, plants, people) still come from Comfy Cloud.
+Hard-surfaced props (cabinets, benches, shelving, desks, task chairs, machines) are built from code instead of being generated: they come out at exact sizes, a fraction of the file size, and are changed by editing a number. Soft or organic things (sofas, plants, people) still come from Comfy Cloud.
 
 | File | What it does |
 |---|---|
-| `kit.mjs` | The shared kit: boxes with cut edges, extrusions, turned profiles, and `prop()`, which collects coloured parts and writes the GLB. Colours are stored per vertex, so a prop is one mesh per finish (matte, satin, gloss, metal, glass, glow) rather than one per colour. |
+| `kit.mjs` | The shared kit: boxes with cut edges, extrusions, turned profiles, curved panels, and `prop()`, which collects coloured parts and writes the GLB. Colours are stored per vertex, so a prop is one mesh per finish (matte, satin, gloss, metal, glass, glow) rather than one per colour. |
 | `build_drinks_fridge.mjs` | The glass-door drinks fridge, stocked with cans and bottles. |
 | `build_ladder_shelf.mjs` | The beech ladder shelf with the games kit on it: paddle cases, balls, a dartboard and darts, board games. |
 | `build_printer_bench.mjs` | The maker bench: plywood table on a steel frame, an enclosed 3D printer with a boat on the bed, spools of filament. |
 | `build_monitor.mjs` | The desk monitors, black and white: the same shape in two colours. |
 | `build_standing_desk.mjs` | The sit-stand desk: a birch top on two telescopic legs. The layout stretches it upwards for the raised ones. |
+| `build_office_chair.mjs` | The task chair at every desk: a mesh back on a five-spoke base with casters. Its cushion is at the height people sit at. |
 | `build_walking_pad.mjs` | The walking pad (written before the kit, so it stands alone). |
 
 ```bash
