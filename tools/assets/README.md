@@ -96,6 +96,7 @@ Hard-surfaced props (cabinets, benches, shelving, machines) are built from code 
 | `kit.mjs` | The shared kit: boxes with cut edges, extrusions, turned profiles, and `prop()`, which collects coloured parts and writes the GLB. Colours are stored per vertex, so a prop is one mesh per finish (matte, satin, gloss, metal, glass, glow) rather than one per colour. |
 | `build_drinks_fridge.mjs` | The glass-door drinks fridge, stocked with cans and bottles. |
 | `build_ladder_shelf.mjs` | The beech ladder shelf with the games kit on it: paddle cases, balls, a dartboard and darts, board games. |
+| `build_printer_bench.mjs` | The maker bench: plywood table on a steel frame, an enclosed 3D printer with a boat on the bed, spools of filament. |
 | `build_walking_pad.mjs` | The walking pad (written before the kit, so it stands alone). |
 
 ```bash

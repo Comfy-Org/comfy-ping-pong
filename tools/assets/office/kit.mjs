@@ -99,6 +99,11 @@ export function rod(a, b, r, sides = 6) {
   return geo.translate(...from.add(to).multiplyScalar(0.5).toArray());
 }
 
+/** A round hose or cable curving smoothly through a list of points. */
+export function tube(points, r, sides = 6, steps = 24) {
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((q) => new THREE.Vector3(...q))), steps, r, sides);
+}
+
 /** A flat disc lying on y = 0, facing up. */
 export function disc(r, sides = 12) {
   return new THREE.CircleGeometry(r, sides).rotateX(-Math.PI / 2);
