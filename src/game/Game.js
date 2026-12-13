@@ -301,7 +301,11 @@ export class Game {
   _showOpponent() {
     const p = this.players[1 - this.localSide];
     if (!p.walk) this._theirWorld = 'office'; // at the table
-    p.root.visible = (this._theirWorld ?? 'office') === this.explore.world;
+    const here = (this._theirWorld ?? 'office') === this.explore.world;
+    p.root.visible = here;
+    // The paddle is its own scene child: at the table it would float on the other floors. (Walking
+    // or sitting, the character keeps it put away itself.)
+    if (!p.walk) p.paddle.group.visible = here;
   }
 
   _setAway(side, on) {
