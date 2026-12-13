@@ -14,7 +14,8 @@ import { Match } from './Match.js';
 import { HUD } from '../ui/HUD.js';
 import { Sfx } from '../audio/Sfx.js';
 import { Explore } from '../world/Explore.js';
-import { zoneAt } from '../world/Floor.js';
+import { ZONES, zoneAt } from '../world/Floor.js';
+import { ContactShadows } from '../world/ContactShadows.js';
 import { listenForKonami, Confetti } from './Konami.js';
 import { DebugView } from '../dev/DebugView.js';
 import { DynamicResolution } from '../render/DynamicResolution.js';
@@ -713,9 +714,34 @@ export class Game {
     this.camera.updateMatrixWorld();
     this.sfx.setListener(this.camera);
     if (this.explore.world === 'office') this.arena.lightBudget?.update(this.camera, dt);
+    if (this.contactShadows === undefined && this.arena.floor && this.explore.seats && this.explore.world === 'office') this._bakeContactShadows();
+    this.contactShadows?.update();
     this.resolution.update();
     this.renderer.render(this.scene, this.camera);
     this.debug.update(dt);
+  }
+
+  /**
+   * The soft shadows where everything in the office meets the floor: worked out once, when it has
+   * all loaded and is showing (see ContactShadows). Null if that failed: without them the office
+   * only looks a little flatter.
+   */
+  _bakeContactShadows() {
+    const { arena, scene, explore } = this;
+    const edge = (side, pick) => pick(...ZONES.map((zone) => zone[side]));
+    const bounds = { minX: edge('minX', Math.min) - 0.5, maxX: edge('maxX', Math.max) + 0.5, minZ: edge('minZ', Math.min) - 0.5, maxZ: edge('maxZ', Math.max) + 0.5 };
+    const built = [arena.floor.group, scene.getObjectByName('elevator-wall')].filter(Boolean);
+    const standing = [...arena.props.map((p) => p.obj), ...built];
+    // What gets moved: the chairs you pull out to sit on, and the front doors' two leaves.
+    const chairs = new Map([...explore.seats.list, ...explore.seats.chess].filter((seat) => seat.movable).map((seat) => [seat.obj, seat.file]));
+    const moving = [...chairs].map(([obj, kind]) => ({ obj, kind }));
+    arena.floor.group.traverse((o) => /hinge/i.test(o.name) && moving.push({ obj: o, kind: o.uuid }));
+    try {
+      this.contactShadows = new ContactShadows(this.renderer, scene, { bounds, standing, sound: built, moving });
+    } catch (e) {
+      console.warn('[office] no contact shadows', e);
+      this.contactShadows = null;
+    }
   }
 
   /** Tells each player at the table what's going on, for how they hold and swing the racket. */
