@@ -291,6 +291,17 @@ export class Lobby {
     if (this.game.renderer) {
       // Capture the parked cars, trees and opposite brick facade at pedestrian height.
       const movingCars = this._carList.map(({ car }) => car);
+      const sedan = this._curbSedan;
+      const curbPosition = sedan.position.clone();
+      curbPosition.y += 1.0;
+      this._curbReflection = captureEnvironment(this.game.renderer, this.group, curbPosition, {
+        resolution: 256, far: 160, exclude: [sedan, ...movingCars],
+      });
+      for (const part of sedan.children) {
+        if (!part.material?.envMap) continue;
+        part.material.envMap = this._curbReflection.texture;
+        part.material.needsUpdate = true;
+      }
       this._doorReflection = captureEnvironment(this.game.renderer, this.group,
         new THREE.Vector3(DOOR_MID, 1.65, FRONT_Z + 0.15), {
           resolution: 256, far: 160, exclude: [this._entranceGlass, ...movingCars],
@@ -2158,12 +2169,14 @@ export class Lobby {
     });
     // Parked, along both curbs (as in Street View), clear of the entrance and the corners.
     const parked = [
-      ...[2, 15.2, 21, 33, 39.5].map((x) => [x, SPEAR.near + 1.2, Math.PI / 2]),
+      ...[5.2, 15.2, 21, 33, 39.5].map((x) => [x, SPEAR.near + 1.2, Math.PI / 2]),
       ...[-6, 4, 16, 28.5, 41].map((x) => [x, SPEAR.far - 1.2, Math.PI / 2]),
       ...[-26, -8, 2].map((z) => [HOWARD.near - 1.0, z, Math.PI]),
     ];
     parked.forEach(([x, z, ry], i) => {
-      const { obj: car, len, width, height } = this._carModel(i * 3 + 20, { parked: true });
+      const options = i === 0 ? { parked: true, curbside: true, kind: 'sedan', color: '#74807f' } : { parked: true };
+      const { obj: car, len, width, height } = this._carModel(i * 3 + 20, options);
+      if (options.curbside) this._curbSedan = car;
       car.position.set(x, ROAD_Y, z);
       car.rotation.y = ry;
       const [hx, hz] = ry === Math.PI / 2 ? [len / 2, width / 2] : [width / 2, len / 2];
