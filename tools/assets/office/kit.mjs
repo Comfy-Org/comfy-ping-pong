@@ -80,6 +80,11 @@ export function column(points, y0, y1, bevel = 0, steps = 1) {
   return extrude(points.map(([x, z]) => [x, -z]), y0, y1, bevel, steps).rotateX(-Math.PI / 2);
 }
 
+/** A closed outline in (z, y), as seen from the side, drawn out along x from x0 to x1. */
+export function profile(points, x0, x1, bevel = 0, steps = 1) {
+  return extrude(points, -Math.max(x0, x1), -Math.min(x0, x1), bevel, steps).rotateY(-Math.PI / 2);
+}
+
 /** An upright cylinder standing on y = 0 (`r` at the bottom, `top` at the top if it tapers). */
 export function cyl(r, h, sides = 12, top = r) {
   return new THREE.CylinderGeometry(top, r, h, sides).translate(0, h / 2, 0);
@@ -94,9 +99,20 @@ export function rod(a, b, r, sides = 6) {
   return geo.translate(...from.add(to).multiplyScalar(0.5).toArray());
 }
 
+/** A flat disc lying on y = 0, facing up. */
+export function disc(r, sides = 12) {
+  return new THREE.CircleGeometry(r, sides).rotateX(-Math.PI / 2);
+}
+
 /** A profile of [radius, height] points turned about the upright axis. */
 export function lathe(profile, sides = 12) {
   return new THREE.LatheGeometry(v2(profile), sides);
+}
+
+/** Where to put something modelled at the origin: turned about Y (degrees), then X, then moved. */
+export function place([x, y, z], turn = 0, tip = 0) {
+  const rad = THREE.MathUtils.degToRad;
+  return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(tip), rad(turn), 0, 'YXZ')), new THREE.Vector3(1, 1, 1));
 }
 
 /** A repeatable random number source (0 to 1): the same prop comes out of the same script every time. */
@@ -134,9 +150,11 @@ export function prop(name, finishes = {}) {
   return {
     /**
      * Add a shape. Faces meeting at less than `crease` degrees are shaded as one curved surface
-     * (so a 12-sided cylinder looks round), sharper ones as an edge.
+     * (so a 12-sided cylinder looks round), sharper ones as an edge. `at` (see place()) moves it
+     * from where it was modelled to where it goes.
      */
-    add(finish, hex, geo, { crease = 35 } = {}) {
+    add(finish, hex, geo, { crease = 35, at } = {}) {
+      if (at) geo.applyMatrix4(at);
       if (!FINISHES[finish] && !finishes[finish]) throw new Error(`${name}: no finish called ${finish}`);
       const g = toCreasedNormals(solid(geo.index ? geo.toNonIndexed() : geo), THREE.MathUtils.degToRad(crease));
       const n = g.attributes.position.count;
