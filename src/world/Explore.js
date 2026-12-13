@@ -356,7 +356,12 @@ export class Explore {
     // quicker to stop). Changing direction goes through it too, so a reversal slows, turns, goes.
     this._vel ??= new THREE.Vector3();
     const want = this._move.clone().multiplyScalar(speed);
-    this._vel.lerp(want, ease(speed > 0 ? 5.8 : 7.5, dt));
+    const rate = speed > 0 ? 5.8 : 7.5;
+    // How far that carries you this frame, eased all the way through it (not at the end speed
+    // throughout), so you stop in the same distance however slow the frame.
+    const a = ease(rate, dt);
+    const step = this._vel.clone().sub(want).multiplyScalar(a / rate).addScaledVector(want, dt);
+    this._vel.lerp(want, a);
     if (this._vel.lengthSq() < 1e-4 && !moving) this._vel.set(0, 0, 0);
     const before = { x: w.pos.x, z: w.pos.z };
     // Like most open-world games: walking forward, the camera swings in behind you unless
@@ -366,11 +371,11 @@ export class Explore {
       this.yaw += wrapAngle(behind - this.yaw) * Math.min(1, dt * 1.6 * (w.speed / WALK));
     }
     // In short steps, so a slow frame can't carry you right through a wall.
-    const steps = Math.max(1, Math.ceil((this._vel.length() * dt) / STRIDE));
+    const steps = Math.max(1, Math.ceil(step.length() / STRIDE));
     let hit = false;
     for (let i = 0; i < steps; i++) {
-      w.pos.x += (this._vel.x * dt) / steps;
-      w.pos.z += (this._vel.z * dt) / steps;
+      w.pos.x += step.x / steps;
+      w.pos.z += step.z / steps;
       this.collide(w.pos);
       hit ||= this._hitWall;
     }

@@ -35,7 +35,10 @@ export class Sitting {
     this.steer = null;
     const w = who.walk;
     const from = { x: w.pos.x, z: w.pos.z };
-    this.plan = route.plan(seat, from, who) ?? {};
+    this.plan = route.plan(seat, from, who);
+    /** No way there (someone's stood in it since you were offered the seat): up to the caller (chess sits you down regardless). */
+    this.failed = !this.plan;
+    this.plan ??= {};
     const { slide, front, path } = this.plan;
     this.slides = !!slide && (slide.x !== 0 || slide.z !== 0);
     /** How far the seat is along its slide: 0 in its place, 1 where you sit down. A bench stays put; only you slide. */
@@ -139,6 +142,11 @@ export function walkAlong(who, way, dt, hold) {
   if (hold !== undefined) v = Math.min(v, Math.sqrt(2 * GO.brake * Math.max(0, hold - way.s)));
   way.v += THREE.MathUtils.clamp(v - way.v, -GO.gain * 2 * dt, GO.gain * dt);
   way.s = Math.min(way.length, way.s + way.v * dt);
+  // Waiting for the chair: no further than that, and stood still there until it's out.
+  if (hold !== undefined && way.s > hold) {
+    way.s = Math.max(hold, way.s - way.v * dt);
+    way.v = 0;
+  }
   const p = way.at(way.s);
   const to = way.at(Math.min(way.length, way.s + GO.ahead));
   if (turning) w.yaw = way.face;

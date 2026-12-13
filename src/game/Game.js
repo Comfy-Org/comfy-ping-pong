@@ -54,7 +54,7 @@ export class Game {
     for (const p of this.players) {
       p.game = this; // the face looks at the ball, the camera and the other player
       p.onStep = (pos, speed) => {
-        if (!p.root.visible) return; // on another floor
+        if (p !== this.players[this.localSide] && !p.root.visible) return; // on another floor (yours is only hidden over the chess board)
         const cam = this.camera.position;
         const ex = this.explore;
         // Up on the roof (another world in the same coordinates) there are no walls to muffle.
@@ -376,7 +376,10 @@ export class Game {
       this.players[remote].setWalkTarget(m.x, m.z, m.yaw, m.s);
       this._theirWorld = m.w ?? 'office';
       // On another floor, their chairs aren't ours.
-      if (this._theirWorld !== this.explore.world) return this.explore.seats?.applyRemoteSit(remote, null);
+      if (this._theirWorld !== this.explore.world) {
+        this.explore.chess?.applyRemoteSit(remote, false);
+        return this.explore.seats?.applyRemoteSit(remote, null);
+      }
       this.explore.seats?.applyRemotePull(m.pull);
       // A chair or sofa comes with its seat; a bare sit flag is the chess table.
       if (m.seat) return this.explore.seats?.applyRemoteSit(remote, m.seat);
@@ -423,6 +426,7 @@ export class Game {
     if (!keepRoom) net?.close();
     const remote = 1 - this.localSide;
     this.controllers[remote] = new AIController(remote, this.difficulty);
+    this.explore?.seats?.dropRemote();
     if (this.away[remote]) {
       if (this.away[this.localSide]) {
         // We're off in the office (hoops, chess, a computer...): leave all of that alone. Their

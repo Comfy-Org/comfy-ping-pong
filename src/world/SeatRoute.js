@@ -124,8 +124,11 @@ export class SeatRoute {
   /** Whether the chair itself has room to come out that far. */
   _canPull(grid, seat, slide) {
     const pts = this._points(seat.obj, seat);
+    // All the way out, not just where it ends up: it mustn't pass through anything on the way.
+    const steps = Math.max(1, Math.ceil(Math.hypot(slide.x, slide.z) / CELL));
     for (let i = 0; i < pts.length; i += 3) {
-      if (grid.at(grid.others, pts[i] + slide.x, pts[i + 2] + slide.z) < CELL && grid.at(grid.others, pts[i], pts[i + 2]) >= CELL) return false;
+      if (grid.at(grid.others, pts[i], pts[i + 2]) < CELL) continue;
+      for (let k = 1; k <= steps; k++) if (grid.at(grid.others, pts[i] + (slide.x * k) / steps, pts[i + 2] + (slide.z * k) / steps) < CELL) return false;
     }
     return true;
   }

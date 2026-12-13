@@ -536,7 +536,10 @@ export class ChessTable {
   /** Online opponent disconnected: the computer finishes the game for them. */
   onOpponentLeft() {
     this.remoteSeated = false;
+    // They hadn't got to their chair yet: the computer's character walks over and sits there instead.
+    if (this.seated && !this.game.players[1 - this.game.localSide].walk?.sit) this._summonDeep();
     if (this.seated && this.opponent === 'ai' && this.chess.turn !== this.myColor) this._scheduleAI();
+    this._updatePanel();
   }
 
   applyRemoteSit(side, sitting) {

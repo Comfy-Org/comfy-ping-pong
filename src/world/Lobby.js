@@ -38,6 +38,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
  *   (two way, x −35 … −17)
  */
 const RADIUS = 0.26;
+/** An optional asset that hasn't come after `ms` isn't worth holding up the lobby for. */
+const withDeadline = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`not loaded after ${ms} ms`)), ms))]);
 const PODIUM_H = 8.95; // two-story base below the sawtooth tower
 const BRICK_TILE = 2.56; // 32 brick courses at 80 mm in a repeat
 const SPEAR_PIERS = [-12.9, -5.5, 1.9, 9.3, 16.7, 24.1, 31.5, 38.9, 42.25];
@@ -77,6 +79,10 @@ const CAFE_LINK = { z0: 1.8, z1: 3.4 };
 const TENANT = { minX: 9.9, maxX: VEST.maxX, minZ: 1.9, maxZ: FRONT_Z, door0: 2.35, door1: 3.45 };
 // A dark runner down the lift lobby.
 const RUNNER = { x: 6.05, z: -1.9, w: 1.58, d: 6.42 };
+const REAR_RUNNER = { x: (LIFTS.minX + LIFTS.maxX) / 2, z: LIFTS.minZ + 0.74, w: 2.0, d: 1.08 }; // in front of the back lifts
+// The tenant lounge's rug, across the front half of the room.
+const TENANT_RUG = { x: (TENANT.minX + TENANT.maxX) / 2, z: TENANT.maxZ - (TENANT.maxZ - TENANT.minZ) * 0.265, w: TENANT.maxX - TENANT.minX - 0.45, d: (TENANT.maxZ - TENANT.minZ) * 0.53 };
+const onRug = (r, x, z) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2;
 // Traffic lanes. Spear is one way towards +x; Howard is two way (drive on the right).
 // `stop` is the stop line before the intersection, `phase` which signal it obeys.
 const LANES = [
@@ -186,7 +192,7 @@ export class Lobby {
 
   /** Builds it the first time; resolves when it's ready. */
   ready() {
-    return (this._built ??= Promise.all([loadJson('/assets/view/street.json').catch((e) => (console.warn('lobby', e), null)), loadJson('/assets/view/bayview.json').catch(() => null), loadCars(), loadSproChair().catch(e => (console.warn('SPRO chair', e), null))])
+    return (this._built ??= Promise.all([loadJson('/assets/view/street.json').catch((e) => (console.warn('lobby', e), null)), loadJson('/assets/view/bayview.json').catch(() => null), loadCars(), withDeadline(loadSproChair(), 8000).catch(e => (console.warn('SPRO chair', e), null))])
       .then(([street, bay, , chair]) => this._build(street, bay, chair))
       .catch((e) => {
         console.error('lobby', e);
@@ -221,9 +227,7 @@ export class Lobby {
 
   surfaceAt(x, z) {
     if (x > CAFE.minX && x < CAFE.maxX && z > CAFE.minZ && z < CAFE.maxZ) return 'concrete';
-    if (Math.abs(x - RUG.x) < RUG.w / 2 && Math.abs(z - RUG.z) < RUG.d / 2) return 'carpet';
-    if (Math.abs(x - RUNNER.x) < RUNNER.w / 2 && Math.abs(z - RUNNER.z) < RUNNER.d / 2) return 'carpet';
-    if (x > TENANT.minX && x < TENANT.maxX && z > TENANT.minZ && z < TENANT.maxZ) return 'carpet';
+    if ([RUG, RUNNER, REAR_RUNNER, TENANT_RUG].some((r) => onRug(r, x, z))) return 'carpet';
     return 'concrete';
   }
 
@@ -278,7 +282,7 @@ export class Lobby {
     this.gulls = new Gulls(this.game, this.group, this._perches, { count: 6, center: new THREE.Vector3(-6, 0, 18), radius: 26 });
     this.group.updateMatrixWorld(true);
     this.seats = new Seats(this.game, this.explore, this._seatProps ?? [], []);
-    this.spots.push(...this.seats.spots());
+    this.spots.push(...this.seats.spots({ rects: this.rects, colliders: this.colliders }));
   }
 
   _box(w, h, d, mat, x, y, z, { cast = true, parent = this.group } = {}) {
@@ -506,8 +510,8 @@ export class Lobby {
       cluster.position.copy(tip);
       g.add(branch, cluster);
     }
-    this._flat(2.0, 1.08, new THREE.MeshStandardMaterial({map: runnerTexture(), roughness: 1}),
-      lm, Z0 + 0.74, 0.004);
+    this._flat(REAR_RUNNER.w, REAR_RUNNER.d, new THREE.MeshStandardMaterial({map: runnerTexture(), roughness: 1}),
+      REAR_RUNNER.x, REAR_RUNNER.z, 0.004);
   }
 
   /** Two pairs of frameless doors share a fixed mullion under the glazed transom. */
@@ -982,7 +986,7 @@ export class Lobby {
     const h = 2.9;
     const ct = carpetTexture();
     ct.repeat.set(W / 1.2, D / 1.2);
-    this._flat(W - 0.45, D * 0.53, new THREE.MeshStandardMaterial({ map: ct, roughness: 1 }), cx, T.maxZ - D * 0.265, 0.002);
+    this._flat(TENANT_RUG.w, TENANT_RUG.d, new THREE.MeshStandardMaterial({ map: ct, roughness: 1 }), TENANT_RUG.x, TENANT_RUG.z, 0.002);
     this._box(W, 0.05, D, new THREE.MeshStandardMaterial({ color: '#f4f3ef', roughness: 0.9 }), cx, h, cz, { cast: false });
     for (let x = T.minX + 0.7; x < T.maxX; x += 1.3) for (let z = T.minZ + 0.9; z < T.maxZ; z += 1.6) this._box(0.12, 0.005, 0.12, new THREE.MeshBasicMaterial({ color: '#fff6e6' }), x, h - 0.006, z, { cast: false });
     // The glass front (along z, facing the desk), its stainless header, the door parked open.

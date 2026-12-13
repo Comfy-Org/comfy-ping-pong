@@ -369,8 +369,8 @@ export class SproCafe {
       this.block(x - width / 2, x + width / 2, z - depth / 2, z + depth / 2, 0.77, 'café table');
     };
     const chair = (x, z, yaw, stool = false) => {
-      this.seating.push({ x, z, yaw, stool });
       this.block(x - 0.21, x + 0.21, z - 0.22, z + 0.22, stool ? 1.08 : 0.8, 'café chair');
+      this.seating.push({ x, z, yaw, stool, collider: this.lobby.colliders.at(-1) });
     };
     this.box(0.58, 0.43, 3.48, this.cork, -6.66, 0, 6.0);
     this.box(0.15, 0.52, 3.48, this.cork, -6.45, 0.43, 6.0);
@@ -392,7 +392,8 @@ export class SproCafe {
   placeChairs() {
     if (!this.chair) {
       // A missing optional prop should still leave the café usable.
-      for (const p of this.seating) this.lobby._prop('cafe_chair.glb', p.x, p.z, p.yaw, false);
+      // No chair at all: no invisible one to bump into either.
+      for (const p of this.seating) if (!this.lobby._prop('cafe_chair.glb', p.x, p.z, p.yaw, false)) this.lobby.colliders.splice(this.lobby.colliders.indexOf(p.collider), 1);
       return;
     }
     const matrix = new THREE.Object3D();

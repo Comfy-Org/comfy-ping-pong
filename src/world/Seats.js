@@ -121,8 +121,21 @@ export class Seats {
     }
   }
 
-  /** Spots for Explore's F prompt. */
-  spots() {
+  /**
+   * Spots for Explore's F prompt. `floor` ({ rects, colliders }): the floor these seats are on, if
+   * that isn't the one you're on now (the roof and lobby are built while you're still in the office).
+   */
+  spots(floor) {
+    const ex = this.explore;
+    if (floor && (floor.rects !== ex.rects || floor.colliders !== ex.colliders)) {
+      const was = { rects: ex.rects, colliders: ex.colliders };
+      Object.assign(ex, { rects: floor.rects, colliders: floor.colliders });
+      try {
+        return this.spots();
+      } finally {
+        Object.assign(ex, was);
+      }
+    }
     for (const seat of this.list) seat.stand = this._standSpot(seat);
     // Boxed-in seats (no open spot right next to them) answer from a little further away.
     const spots = this.list.map((seat) => ({
@@ -171,6 +184,12 @@ export class Seats {
     g.hud.setPrompt('');
     this.current = seat;
     this._sitting = new Sitting(this.route, me, seat, () => this._sitInfo(seat));
+    if (this._sitting.failed) {
+      this._sitting.release();
+      this.current = null;
+      this._sitting = null;
+      g.hud.message("Can't get to it", '', 1);
+    }
   }
 
   /** You're in front of it: how to sit on it, unless someone beat you to it. */
@@ -261,7 +280,15 @@ export class Seats {
       if (x === seat.ox && z === seat.oz) continue;
       seat.ox = x;
       seat.oz = z;
-      if (seat.movable) seat.obj.position.set(seat.home.x + x, seat.obj.position.y, seat.home.z + z);
+      if (seat.movable) {
+        seat.obj.position.set(seat.home.x + x, seat.obj.position.y, seat.home.z + z);
+        // Its box for bumping into goes with it.
+        const c = this.explore.colliders?.find((c) => c.obj === seat.obj);
+        if (c) {
+          seat.box ??= { minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ };
+          Object.assign(c, { minX: seat.box.minX + x, maxX: seat.box.maxX + x, minZ: seat.box.minZ + z, maxZ: seat.box.maxZ + z });
+        }
+      }
       for (const { walk } of this.game.players) if (walk?.sit?.seat === seat) Object.assign(walk.sit, { x: seat.x + x, z: seat.z + z });
     }
   }
@@ -284,6 +311,11 @@ export class Seats {
     const seat = [...this.list, ...this.chess].find((s) => s.user?.who === me);
     if (!seat || (!seat.ox && !seat.oz)) return null;
     return [seat.x, seat.z, seat.ox, seat.oz].map((v) => +v.toFixed(3));
+  }
+
+  /** The other player's gone: whatever chair they'd pulled out goes back by itself. */
+  dropRemote() {
+    this._remote = null;
   }
 
   /** The remote player's chair is pulled out (from netPull()), or back in its place (null). */

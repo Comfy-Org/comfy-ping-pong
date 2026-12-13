@@ -432,8 +432,11 @@ export class Elevator {
     ex.pitch = 0.25;
     if (office) {
       const back = ex.dist * Math.cos(ex.pitch);
-      this._camGoal(new THREE.Vector3(w.pos.x, 1.45 + Math.sin(ex.pitch) * ex.dist, w.pos.z - back), new THREE.Vector3(w.pos.x, 1.45, w.pos.z), 0.7);
-      await this._turnTo(w, 0);
+      // Zoomed right out, that's above the lift lobby's ceiling: keep under it, as the follow camera does.
+      const up = Math.min(1.45 + Math.sin(ex.pitch) * ex.dist, LIFT.ceil - 0.1);
+      this._camGoal(new THREE.Vector3(w.pos.x, up, w.pos.z - back), new THREE.Vector3(w.pos.x, 1.45, w.pos.z), 0.7);
+      // Both the turn and the camera's swing finish before you've control again.
+      await Promise.all([this._turnTo(w, 0), this._wait(0.7)]);
     }
     ex._camPos.copy(g.camera.position);
     ex._camLook.copy(this._look);

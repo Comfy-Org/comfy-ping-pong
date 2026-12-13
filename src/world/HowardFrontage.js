@@ -47,6 +47,7 @@ class SurfaceBatch {
   }
 
   strip(mat, path, width, h) {
+    let last = null;
     for (let i = 1; i < path.length; i++) {
       const [x, z] = path[i - 1],
         [u, v] = path[i];
@@ -54,7 +55,21 @@ class SurfaceBatch {
       if (len < 0.01) continue;
       const dx = ((v - z) * width) / (2 * len),
         dz = ((x - u) * width) / (2 * len);
-      this.quad(mat, [x - dx, h, z - dz], [x + dx, h, z + dz], [u + dx, h, v + dz], [u - dx, h, v - dz]);
+      const a = [x - dx, h, z - dz],
+        b = [x + dx, h, z + dz];
+      this.quad(mat, a, b, [u + dx, h, v + dz], [u - dx, h, v - dz]);
+      // A bend: fill the wedge between this segment's end and the last one's on the outside
+      // (both sides, as either can be the outside), wound the same way up as the quads.
+      if (last) {
+        const up = Math.sign((b[2] - a[2]) * (u + dx - a[0]) - (b[0] - a[0]) * (v + dz - a[2]));
+        for (const [p, q] of [[last[0], a], [last[1], b]]) {
+          const s = (p[2] - z) * (q[0] - x) - (p[0] - x) * (q[2] - z);
+          if (Math.abs(s) < 1e-9) continue;
+          if (Math.sign(s) === up) this.triangle(mat, [x, h, z], p, q);
+          else this.triangle(mat, [x, h, z], q, p);
+        }
+      }
+      last = [[u - dx, h, v - dz], [u + dx, h, v + dz]];
     }
   }
 

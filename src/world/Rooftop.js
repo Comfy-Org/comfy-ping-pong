@@ -104,7 +104,7 @@ export class Rooftop {
     this.fireworks = new Fireworks(this.game, g);
     g.updateMatrixWorld(true);
     this.seats = new Seats(this.game, this.explore, this._seatProps, []);
-    this.spots.push(...this.seats.spots());
+    this.spots.push(...this.seats.spots({ rects: this.rects, colliders: this.colliders }));
     this.setNight(0);
   }
 
