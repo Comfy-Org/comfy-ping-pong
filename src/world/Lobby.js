@@ -8,7 +8,7 @@ import { WALL_X, ELEVATOR_CAM_RECTS } from './Elevator.js';
 import { Gulls } from './Gulls.js';
 import { Seats } from './Seats.js';
 import { withInteriors } from './interiorWindows.js';
-import { loadCars, makeCar } from './Cars.js';
+import { loadCars, makeCar, VehicleFinishes } from './Cars.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
@@ -251,7 +251,8 @@ export class Lobby {
     this._sky();
     this._merged(() => this._lobbyShell());
     this.reflections = new StreetReflections(street, toGame, {
-      traffic: { position: { x: -18.3, y: 1.2, z: -17 } },
+      traffic: { position: { x: HOWARD.near - 1, y: ROAD_Y + 1, z: -17 } },
+      spearTraffic: { position: { x: 5.2, y: ROAD_Y + 1, z: SPEAR.near + 1.2 } },
       spear: { position: { x: DOOR_MID, y: 8, z: FRONT_Z + 1 }, exclude: [288645263, 1550628438, 1550628439, 1550628440] },
       rincon: { position: { x: -38, y: 15, z: -10 }, exclude: HowardFrontage.rinconIds },
       steuart: { position: { x: -14, y: 13, z: -51 }, exclude: [667097308] },
@@ -287,21 +288,23 @@ export class Lobby {
     this._streetFurniture(street);
     this._signals();
     this._details();
-    this._cars();
+    const finishes = {
+      spearTraffic: new VehicleFinishes(this.reflections, 'spearTraffic'),
+      traffic: new VehicleFinishes(this.reflections, 'traffic'),
+    };
+    this._cars(finishes);
     if (this.game.renderer) {
       // Capture the parked cars, trees and opposite brick facade at pedestrian height.
       const movingCars = this._carList.map(({ car }) => car);
-      const sedan = this._curbSedan;
-      const curbPosition = sedan.position.clone();
-      curbPosition.y += 1.0;
-      this._curbReflection = captureEnvironment(this.game.renderer, this.group, curbPosition, {
-        resolution: 256, far: 160, exclude: [sedan, ...movingCars],
+      // Both probes are static. Keep traffic and the car at the Spear probe out of the captures.
+      this._trafficProbes = Object.entries(finishes).map(([viewpoint, surface]) => {
+        const position = this.reflections.viewpoints[viewpoint].position;
+        const probe = captureEnvironment(this.game.renderer, this.group, new THREE.Vector3().copy(position), {
+          resolution: 256, far: 160, exclude: viewpoint === 'spearTraffic' ? [this._curbSedan, ...movingCars] : movingCars,
+        });
+        surface.setEnvironment(probe.texture);
+        return probe;
       });
-      for (const part of sedan.children) {
-        if (!part.material?.envMap) continue;
-        part.material.envMap = this._curbReflection.texture;
-        part.material.needsUpdate = true;
-      }
       this._doorReflection = captureEnvironment(this.game.renderer, this.group,
         new THREE.Vector3(DOOR_MID, 1.65, FRONT_Z + 0.15), {
           resolution: 256, far: 160, exclude: [this._entranceGlass, ...movingCars],
@@ -2153,14 +2156,15 @@ export class Lobby {
     return c;
   }
 
-  _cars() {
+  _cars(finishes) {
     this._carList = [];
     // Moving: two on each of Spear's lanes, Howard's three lanes between them.
     const plan = [[0, -90], [0, 30], [1, -20], [1, 110], [2, 60], [2, -70], [3, -40], [4, 80]];
     plan.forEach(([li, s], i) => {
       const lane = LANES[li];
       // A Muni bus on Howard's outbound lane; everyday cars elsewhere.
-      const m = this._carModel(i, li === 4 ? { kind: 'bus' } : { parked: true, driver: true });
+      const m = this._carModel(i, { kind: li === 4 ? 'bus' : undefined,
+        driver: true, finishes: lane.axis === 'x' ? finishes.spearTraffic : finishes.traffic });
       const { obj: car, len, wheels, setBraking } = m;
       car.rotation.y = lane.axis === 'x' ? (lane.dir * Math.PI) / 2 : lane.dir > 0 ? 0 : Math.PI;
       if (lane.axis === 'x') car.position.set(s, ROAD_Y, lane.c);
@@ -2174,9 +2178,10 @@ export class Lobby {
       ...[-26, -8, 2].map((z) => [HOWARD.near - 1.0, z, Math.PI]),
     ];
     parked.forEach(([x, z, ry], i) => {
-      const options = i === 0 ? { parked: true, curbside: true, kind: 'sedan', color: '#74807f' } : { parked: true };
-      const { obj: car, len, width, height } = this._carModel(i * 3 + 20, options);
-      if (options.curbside) this._curbSedan = car;
+      const options = i === 0 ? { kind: 'sedan', color: '#74807f' } : {};
+      const { obj: car, len, width, height } = this._carModel(i * 3 + 20, { ...options, parked: true,
+        finishes: ry === Math.PI ? finishes.traffic : finishes.spearTraffic });
+      if (i === 0) this._curbSedan = car;
       car.position.set(x, ROAD_Y, z);
       car.rotation.y = ry;
       const [hx, hz] = ry === Math.PI / 2 ? [len / 2, width / 2] : [width / 2, len / 2];
