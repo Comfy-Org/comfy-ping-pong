@@ -1971,28 +1971,51 @@ export class Lobby {
     this._setLamps(0);
   }
 
+  /** The three rows of stone outside the doors end against a continuous slotted drain. */
+  _entrancePaving() {
+    const left = SPEAR_PIERS[1], right = SPEAR_PIERS[4];
+    const tileWidth = (DOORS.x1 - DOORS.x0) / 12;
+    const repeatWidth = tileWidth * 7;
+    const drainWidth = 0.075;
+    const paving = [], drain = [], border = [];
+    const depthAt = (x) => {
+      const halfSpan = x < DOOR_MID ? DOOR_MID - LEFT_ENTRY[0][0] : RIGHT_ENTRY[2][0] - DOOR_MID;
+      const t = Math.min(1, Math.abs(x - DOOR_MID) / halfSpan);
+      return 1.06 + 0.96 * (1 - t * t) ** 2;
+    };
+    const sections = Math.ceil((right - left) / tileWidth);
+    let length = 0;
+    for (let i = 0; i < sections; i++) {
+      const x0 = THREE.MathUtils.lerp(left, right, i / sections);
+      const x1 = THREE.MathUtils.lerp(left, right, (i + 1) / sections);
+      const d0 = depthAt(x0), d1 = depthAt(x1);
+      const nextLength = length + Math.hypot(x1 - x0, d1 - d0);
+      // One shared boundary keeps the iron tight to the stone at every point on the curve.
+      for (const [x, depth, along, outer] of [
+        [x0, d0, length, 0], [x0, d0, length, 1], [x1, d1, nextLength, 1],
+        [x0, d0, length, 0], [x1, d1, nextLength, 1], [x1, d1, nextLength, 0],
+      ]) {
+        paving.push(x, 0.003, FRONT_Z + depth * outer, 0, 1, 0, (x - DOOR_MID) / repeatWidth, 1 - outer);
+        drain.push(x, 0.003, FRONT_Z + depth + drainWidth * outer, 0, 1, 0, along / 1.5, 1 - outer);
+        border.push(x, 0.003, FRONT_Z + depth + drainWidth + 0.19 * outer, 0, 1, 0, along / 1.2, 1 - outer);
+      }
+      length = nextLength;
+    }
+    this._facadeMesh(paving, new THREE.MeshStandardMaterial({ name: 'Entrance paving',
+      map: entrancePavingTexture(), roughness: 0.81 }), false);
+    this._facadeMesh(drain, new THREE.MeshStandardMaterial({ name: 'Entrance channel drain',
+      map: drainTexture(), roughness: 0.69, metalness: 0.25 }), false);
+    // A single row of granite blocks is laid end-on against the grate.
+    this._facadeMesh(border, new THREE.MeshStandardMaterial({ map: paverTexture(true), roughness: 0.88 }), false);
+  }
+
   /**
    * The limestone threshold and drain at 201 Spear, parking meters, red curbs, pedestrian signals and push
    * buttons on the crossings, a utility box, a fire-department connection.
    */
   _details() {
     const g = this.group;
-    // In Brereton's sidewalk view the lobby floor continues out past all three
-    // glass bays. A narrow drain marks the joint with the gray granite setts.
-    const left = SPEAR_PIERS[1], right = SPEAR_PIERS[4], w = right - left;
-    const apron = limestoneTexture(false), reach = 1.62;
-    apron.repeat.set(w / 3, reach / 3);
-    this._flat(w, reach, new THREE.MeshStandardMaterial({ map: apron, roughness: 0.76 }),
-      (left + right) / 2, FRONT_Z + reach / 2, 0.003);
-    const basalt = new THREE.MeshStandardMaterial({ color: '#444547', roughness: 0.76 });
-    for (let i = -6; i <= 8; i++) {
-      const long = i % 2 === 0;
-      const depth = long ? 1.06 : 0.5;
-      this._flat(0.27, depth, basalt, DOOR_MID + i * 1.13,
-        FRONT_Z + (long ? depth / 2 : reach - depth / 2), 0.005);
-    }
-    const drain = new THREE.MeshStandardMaterial({ map: drainTexture(w), roughness: 0.65, metalness: 0.22 });
-    this._flat(w, 0.085, drain, (left + right) / 2, FRONT_Z + reach + 0.0425, 0.003);
+    this._entrancePaving();
     // Parking meters along Spear's curb, one per space.
     const meterPost = new THREE.MeshStandardMaterial({ color: '#5d6266', metalness: 0.5, roughness: 0.5 });
     const meterHead = new THREE.MeshStandardMaterial({ color: '#2f3336', metalness: 0.4, roughness: 0.4 });
@@ -2420,7 +2443,7 @@ function bricks(x, w, h, course, hue, light) {
 
 /** One 3 m tile of the lobby floor: white marble slabs, a dark stone band along x. */
 /** Pale limestone in 0.75 × 0.5 m tiles, with dark granite bars set in pairs across it (3 m a tile). */
-function limestoneTexture(inlays = true) {
+function limestoneTexture() {
   const [c, x] = canvas(512);
   const px = 512 / 3;
   x.fillStyle = '#c9bea9';
@@ -2454,7 +2477,6 @@ function limestoneTexture(inlays = true) {
       x.fillRect(u * px + Math.random() * 0.75 * px, v * px + Math.random() * 0.25 * px, 1.5, 1.5);
     }
   };
-  if (!inlays) return tex(c);
   bar(0, 0.5);
   bar(0.75, 0.5);
   bar(1.5, 2.0);
@@ -2711,15 +2733,43 @@ function tvTexture() {
 }
 
 /** A trench drain's slotted steel grate, 0.12 m wide, along a run of `len` metres. */
-function drainTexture(len) {
-  const [c, x] = canvas(512, 16);
-  x.fillStyle = '#5c5f62';
-  x.fillRect(0, 0, 512, 16);
-  x.fillStyle = '#1a1b1c';
-  for (let u = 2; u < 512; u += 6) x.fillRect(u, 3, 3, 10);
-  const t = tex(c);
-  t.repeat.set(len / 1.5, 1);
-  return t;
+/** Seven columns repeat from the center mullion. The long basalt inlays occupy
+ * two courses from the sill and the short ones occupy the course beside the drain. */
+function entrancePavingTexture() {
+  const tileW = 96, tileH = 176;
+  const [c, ctx] = canvas(7 * tileW, 3 * tileH);
+  const rnd = mulberry(208);
+  ctx.fillStyle = '#a69f90';
+  ctx.fillRect(0, 0, c.width, c.height);
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 7; col++) {
+      const dark = row < 2 ? col === 2 : col === 5;
+      const shade = Math.floor(rnd() * (dark ? 5 : 13));
+      const rgb = dark ? [61, 60, 58] : [207, 198, 179];
+      ctx.fillStyle = 'rgb(' + rgb.map(channel => channel + shade).join(',') + ')';
+      const x = col * tileW, y = row * tileH;
+      ctx.fillRect(x + 0.6, y + 0.6, tileW - 1.2, tileH - 1.2);
+      for (let grain = 0; grain < 1650; grain++) {
+        ctx.fillStyle = rnd() < 0.55 ? 'rgba(50,44,37,0.11)' : 'rgba(255,251,238,0.18)';
+        ctx.fillRect(x + rnd() * tileW, y + rnd() * tileH, 0.6 + rnd() * 1.5, 0.8);
+      }
+    }
+  }
+  const texture = tex(c);
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  return texture;
+}
+
+function drainTexture() {
+  const [c, x] = canvas(512, 32);
+  x.fillStyle = '#515252';
+  x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = '#252628';
+  for (let u = 0; u < c.width; u += 8) x.fillRect(u + 1, 4, 5, 24);
+  x.fillStyle = '#888784';
+  x.fillRect(0, 1, c.width, 1);
+  x.fillRect(0, 30, c.width, 1);
+  return tex(c);
 }
 
 function directoryTexture() {
@@ -3154,21 +3204,24 @@ function grateTexture() {
 }
 
 /** A 1.2 m module of small, cool gray granite setts in running bond. */
-function paverTexture() {
-  const [c, ctx] = canvas(384);
+function paverTexture(border = false) {
+  const height = border ? 64 : 384;
+  const [c, ctx] = canvas(384, height);
   const rnd = mulberry(204);
-  ctx.fillStyle = '#777875'; ctx.fillRect(0, 0, 384, 384);
-  for (let row = 0; row < 12; row++) {
-    for (let col = 0; col < 6; col++) {
-      const x = col * 64 - (row % 2) * 32, y = row * 32;
-      const tone = 144 + Math.floor(rnd() * 16);
+  ctx.fillStyle = '#777875'; ctx.fillRect(0, 0, c.width, height);
+  const w = border ? 32 : 64, h = border ? 64 : 32;
+  for (let row = 0; row < height / h; row++) {
+    for (let col = 0; col < c.width / w; col++) {
+      const x = col * w - (row % 2) * w / 2, y = row * h;
+      const tone = (border ? 153 : 144) + Math.floor(rnd() * 16);
       ctx.fillStyle = 'rgb(' + [tone, tone + 1, tone + 2].join(',') + ')';
-      for (const u of [x, x + 384]) ctx.fillRect(u + 0.9, y + 0.8, 62.3, 30.4);
+      for (const u of [x, x + c.width]) ctx.fillRect(u + 0.9, y + 0.8, w - 1.7, h - 1.6);
     }
   }
-  for (let j = 0; j < 9500; j++) {
+  const grains = border ? 8000 : 9500;
+  for (let j = 0; j < grains; j++) {
     ctx.fillStyle = rnd() < 0.55 ? 'rgba(50,55,56,0.15)' : 'rgba(238,237,233,0.21)';
-    ctx.fillRect(rnd() * 384, rnd() * 384, 1 + rnd(), 1 + rnd());
+    ctx.fillRect(rnd() * c.width, rnd() * height, 1 + rnd(), 1 + rnd());
   }
   return tex(c);
 }
