@@ -55,7 +55,7 @@ const LOBBY = { minX: -6, maxX: WALL_X, minZ: 1.6, maxZ: FRONT_Z, h: 4.6 };
 const LIFTS = { minX: 4.6, maxX: WALL_X, minZ: -7.0, maxZ: 1.6 };
 // East of the lifts' line in front of the car: the reception desk and the tenant lounge.
 const VEST = { minX: WALL_X, maxX: SPEAR_PIERS[4], minZ: 1.9, maxZ: FRONT_Z };
-const DOORS = { x0: 3.64, x1: 7.56, h: 2.76 };
+const DOORS = { x0: 3.64, x1: 7.56, h: 2.90 };
 const DOOR_MID = (DOORS.x0 + DOORS.x1) / 2;
 // Spear St runs along x: curb lines and the building line across the street.
 const SPEAR = { near: 15.0, far: 30.0, farWall: 34.5 };
@@ -64,10 +64,10 @@ const HOWARD = { near: -17.1, far: -35.2, farWall: -40, yellow: -22.8 };
 // You can walk this far each way (the sidewalks are barricaded beyond).
 const WALK = { west: -44, east: 58, south: -28, north: 37.5 };
 // The reception desk (it runs along z and faces west, the way in), in front of walnut fins.
-const DESK = { x: 8.35, z: 4.9, len: 3.2 };
-const RUG = { x: -1.4, z: 6.3, w: 6.4, d: 3.0 };
+const DESK = { x: 8.25, z: 5.65, len: 3.2 };
+const RUG = { x: 0.82, z: 6.28, w: 4.35, d: 3.0 };
 // The walnut divider between the sitting area and the corridor to the café.
-const DIVIDER = { x0: -3.3, x1: 4.0, z: 4.17, d: 0.39 };
+const DIVIDER = { x0: -3.3, x1: 2.05, z: 4.17, d: 0.39 };
 // Frameless glass doors through the west wall into the café, at the corridor's end.
 const CAFE_LINK = { z0: 1.8, z1: 3.4 };
 // The tenant lounge, behind glass beyond the desk; its door near the lifts.
@@ -230,6 +230,11 @@ export class Lobby {
     this._lights();
     this._sky();
     this._merged(() => this._lobbyShell());
+    this.reflections = new StreetReflections(street, toGame, {
+      spear: { position: { x: DOOR_MID, y: 8, z: FRONT_Z + 1 }, exclude: [288645263, 1550628438, 1550628439, 1550628440] },
+      rincon: { position: { x: -38, y: 15, z: -10 }, exclude: HowardFrontage.rinconIds },
+      steuart: { position: { x: -14, y: 13, z: -51 }, exclude: [667097308] },
+    }, { isBrick: b => /Folger/.test(b.name ?? '') || b.id === 192305907 });
     this._entrance();
     this._reception();
     this._lounge();
@@ -240,11 +245,6 @@ export class Lobby {
     this._tenantChairs();
     this._merged(() => this._elevatorBank());
     this._spearBrick = new THREE.MeshStandardMaterial({ map: spearBrickTexture(), roughness: 0.91 });
-    this.reflections = new StreetReflections(street, toGame, {
-      spear: { position: { x: DOOR_MID, y: 8, z: FRONT_Z + 1 }, exclude: [288645263, 1550628438, 1550628439, 1550628440] },
-      rincon: { position: { x: -38, y: 15, z: -10 }, exclude: HowardFrontage.rinconIds },
-      steuart: { position: { x: -14, y: 13, z: -51 }, exclude: [667097308] },
-    }, { isBrick: b => /Folger/.test(b.name ?? '') || b.id === 192305907 });
     this._solarGlass = this.reflections.glass('spear');
     this._merged(() => this._groundFloor());
     this._merged(() => this._cafe(chair));
@@ -477,59 +477,84 @@ export class Lobby {
       g.add(b);
     }
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 2.6, 7), new THREE.MeshStandardMaterial({ color: '#6b5a48', roughness: 0.9 }));
-    trunk.position.set(lm + 0.4, 1.3, back - 2.4);
-    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1, 1), leaves);
-    crown.position.set(lm + 0.4, 3.2, back - 2.4);
-    crown.scale.set(0.78, 1.12, 0.63);
-    g.add(trunk, crown);
+    trunk.position.set(lm + 1.38, 1.3, back - 2.4);
+    g.add(trunk);
+    const twig = trunk.material, crown = new THREE.IcosahedronGeometry(0.36, 1);
+    for (let i = 0; i < 9; i++) {
+      const angle = i * 2.4, spread = 0.4 + (i % 3) * 0.13;
+      const base = trunk.position.clone();
+      base.y = 1.45 + i * 0.13;
+      const tip = base.clone().add(new THREE.Vector3(Math.cos(angle) * spread, 0.88, Math.sin(angle) * spread));
+      const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.032, tip.distanceTo(base), 6), twig);
+      branch.position.copy(base).lerp(tip, 0.5);
+      branch.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tip.clone().sub(base).normalize());
+      const cluster = new THREE.Mesh(crown, leaves);
+      cluster.scale.set(1.25, 0.86, 1.05);
+      cluster.position.copy(tip);
+      g.add(branch, cluster);
+    }
     this._flat(2.0, 1.08, new THREE.MeshStandardMaterial({map: runnerTexture(), roughness: 1}),
       lm, Z0 + 0.74, 0.004);
   }
 
-  /** The glass front onto Spear St, with sliding doors where the real entrance is. */
+  /** Two pairs of frameless doors share a fixed mullion under the glazed transom. */
   _entrance() {
-    const g = this.group;
-    const L = LOBBY;
-    const glass = (this._glass = new THREE.MeshPhysicalMaterial({ color: '#d6e6ec', roughness: 0.04, metalness: 0, transmission: 0.9, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+    const L = LOBBY, z = FRONT_Z;
+    this._glass = new THREE.MeshPhysicalMaterial({ color: '#d6e6ec', roughness: 0.04, transmission: 0.9,
+      transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false });
+    const glass = this.reflections.glass('spear', { color: '#b8a57f', reflectivity: 0.64,
+      transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
     const steel = this._satin;
-    const z = FRONT_Z;
-    const pane = (x0, x1, y0, y1) => {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, 0.02), glass);
-      p.position.set((x0 + x1) / 2, (y0 + y1) / 2, z);
-      g.add(p);
-    };
-    // Fixed glass either side of the doors, and a transom over them.
-    pane(L.minX, DOORS.x0, 0, L.h);
-    pane(DOORS.x1, VEST.maxX, 0, L.h);
-    pane(DOORS.x0, DOORS.x1, DOORS.h, L.h);
-    // Dark transoms and fine vertical joints frame the broad lounge windows.
-    const bronze = new THREE.MeshStandardMaterial({ color: '#282726', metalness: 0.36, roughness: 0.43 });
-    for (const x of [L.minX, -3.25, -0.35, DOORS.x0, DOORS.x1, 11.6, 14.3, VEST.maxX]) {
-      this._box(0.065, L.h, 0.10, bronze, x, 0, z + 0.032);
-    }
-    for (const [left, right] of [[L.minX, 1.9], [9.3, VEST.maxX]]) {
-      this._box(right - left, 0.19, 0.10, bronze, (left + right) / 2, 2.35, z + 0.04);
-    }
-    this._box(DOORS.x1 - DOORS.x0 + 0.08, 0.20, 0.16, steel, DOOR_MID, DOORS.h, z);
-    this._box(VEST.maxX - L.minX, 0.07, 0.14, bronze, (L.minX + VEST.maxX) / 2, 0, z, { cast: false });
-    // Two sliding leaves (framed glass) that part when someone walks up.
-    const leafW = (DOORS.x1 - DOORS.x0) / 2;
-    this._leaves = [-1, 1].map((s) => {
-      const leaf = new THREE.Group();
-      const p = new THREE.Mesh(new THREE.BoxGeometry(leafW - 0.04, DOORS.h - 0.06, 0.02), glass);
-      p.position.y = DOORS.h / 2;
-      leaf.add(p);
-      for (const dx of [-1, 1]) this._box(0.04, DOORS.h, 0.05, steel, (dx * (leafW - 0.04)) / 2, 0, 0, { parent: leaf });
-      this._box(leafW, 0.19, 0.06, steel, 0, 0, 0, { parent: leaf });
-      this._box(leafW, 0.09, 0.06, steel, 0, DOORS.h - 0.09, 0, { parent: leaf });
-      for (const u of [-0.075, 0.075]) {
-        this._box(0.025, DOORS.h - 0.40, 0.033, steel, u, 0.21, -0.052, { parent: leaf });
+    const bronze = new THREE.MeshStandardMaterial({ color: '#302e2b', metalness: 0.36, roughness: 0.43 });
+    const left = SPEAR_PIERS[2], right = SPEAR_PIERS[3];
+    const portalTop = 4.28;
+    const width = DOORS.x1 - DOORS.x0;
+    this._merged(() => {
+      const pane = (x0, x1, y0, y1) => {
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), glass);
+        mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, z);
+        this.group.add(mesh);
+      };
+      pane(L.minX, DOORS.x0, 0, L.h);
+      pane(DOORS.x1, VEST.maxX, 0, L.h);
+      pane(DOORS.x0, DOORS.x1, DOORS.h, portalTop);
+      for (const x of [L.minX, -3.25, -0.35, 11.6, 14.3, VEST.maxX]) {
+        this._box(0.065, L.h, 0.1, bronze, x, 0, z);
       }
-      leaf.position.set(DOOR_MID + (s * leafW) / 2, 0, z - 0.06);
-      leaf.userData.side = s;
-      g.add(leaf);
-      return leaf;
+      for (const [lo, hi] of [[L.minX, left], [right, VEST.maxX]]) {
+        this._box(hi - lo, 0.19, 0.10, bronze, (lo + hi) / 2, 2.35, z + 0.04);
+      }
+      this._box(right - left, L.h - portalTop, 0.68, bronze, DOOR_MID, portalTop, z + 0.24);
+      this._box(right - left, 0.048, 0.105, steel, DOOR_MID, portalTop - 0.05, z);
+      for (const x of [DOORS.x0, DOORS.x1]) {
+        this._box(0.048, portalTop, 0.08, steel, x, 0, z);
+      }
+      this._box(0.072, DOORS.h, 0.11, steel, DOOR_MID, 0, z);
+      this._box(0.014, portalTop - DOORS.h, 0.022, bronze, DOOR_MID, DOORS.h, z);
+      this._box(width + 0.06, 0.17, 0.13, steel, DOOR_MID, DOORS.h - 0.065, z);
+      this._box(width, 0.014, 0.18, steel, DOOR_MID, 0, z);
+      for (const [lo, hi] of [[L.minX, DOORS.x0], [DOORS.x1, VEST.maxX]]) {
+        this._box(hi - lo, 0.055, 0.095, steel, (lo + hi) / 2, 0, z);
+      }
     });
+    this._leaves = [];
+    const leafWidth = (width - 0.072) / 4;
+    const template = this._entranceLeaf(leafWidth, DOORS.h - 0.08, glass, steel);
+    for (const [hingeX, direction] of [[DOORS.x0, 1], [DOOR_MID - 0.036, -1],
+      [DOOR_MID + 0.036, 1], [DOORS.x1, -1]]) {
+      const hinge = template.clone();
+      hinge.scale.x = direction;
+      hinge.position.set(hingeX, 0, z);
+      this.group.add(hinge);
+      const blocks = Array.from({ length: 4 }, () => ({ name: 'door' }));
+      this.colliders.push(...blocks);
+      this._leaves.push({ hinge, direction, width: leafWidth, blocks });
+    }
+    this._poseEntrance(0);
+    const mullion = { minX: DOOR_MID - 0.036, maxX: DOOR_MID + 0.036,
+      minZ: z - 0.055, maxZ: z + 0.055, name: 'mullion' };
+    this.colliders.push(mullion);
+    this.camBlocks.push(mullion);
     // The glass wall blocks walking (except the doorway).
     this.colliders.push({ minX: L.minX, maxX: DOORS.x0, minZ: z - 0.08, maxZ: z + 0.08, name: 'wall' });
     this.colliders.push({ minX: DOORS.x1, maxX: VEST.maxX, minZ: z - 0.08, maxZ: z + 0.08, name: 'wall' });
@@ -537,10 +562,45 @@ export class Lobby {
     this._flat(DOORS.x1 - DOORS.x0 + 0.6, 2.4, new THREE.MeshStandardMaterial({ map: entryMatTexture(), roughness: 1 }), DOOR_MID, z - 1.45, 0.004);
     // A hand-sanitiser stand by the doors.
     const stand = new THREE.MeshStandardMaterial({ color: '#c3c7cb', metalness: 0.7, roughness: 0.3 });
-    this._box(0.3, 0.02, 0.24, stand, DOORS.x0 - 0.55, 0, z - 1.0);
-    this._box(0.08, 1.15, 0.05, stand, DOORS.x0 - 0.55, 0, z - 1.0);
-    this._box(0.12, 0.22, 0.08, new THREE.MeshStandardMaterial({ color: '#f2f2ef', roughness: 0.4 }), DOORS.x0 - 0.55, 1.15, z - 1.0);
-    this.colliders.push({ minX: DOORS.x0 - 0.72, maxX: DOORS.x0 - 0.38, minZ: z - 1.14, maxZ: z - 0.86, name: 'stand' });
+    this._box(0.3, 0.02, 0.24, stand, DOORS.x1 + 0.45, 0, z - 1.0);
+    this._box(0.08, 1.15, 0.05, stand, DOORS.x1 + 0.45, 0, z - 1.0);
+    this._box(0.12, 0.22, 0.08, new THREE.MeshStandardMaterial({ color: '#f2f2ef', roughness: 0.4 }), DOORS.x1 + 0.45, 1.15, z - 1.0);
+    this.colliders.push({ minX: DOORS.x1 + 0.28, maxX: DOORS.x1 + 0.62, minZ: z - 1.14, maxZ: z - 0.86, name: 'stand' });
+  }
+
+  _entranceLeaf(width, height, glass, steel) {
+    const leaf = new THREE.Group();
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.012, height - 0.02), glass);
+    sheet.position.set(width / 2, height / 2, 0);
+    leaf.add(sheet);
+    this._box(width - 0.008, 0.21, 0.043, steel, width / 2, 0.012, 0, { parent: leaf });
+    this._box(width - 0.008, 0.065, 0.049, steel, width / 2, height - 0.065, 0, { parent: leaf });
+    const x = width - 0.078;
+    const rod = new THREE.CylinderGeometry(0.014, 0.014, height - 0.50, 12);
+    for (const side of [-1, 1]) {
+      const pull = new THREE.Mesh(rod, steel);
+      pull.position.set(x, height / 2 + 0.02, side * 0.068);
+      leaf.add(pull);
+      for (const y of [0.37, height - 0.35]) {
+        this._box(0.024, 0.024, 0.068, steel, x, y, side * 0.034, { parent: leaf });
+      }
+    }
+    return leaf;
+  }
+
+  /** Keep the walking colliders aligned with each swinging leaf. */
+  _poseEntrance(open) {
+    const angle = open * Math.PI * 0.48;
+    for (const { hinge, direction, width, blocks } of this._leaves) {
+      hinge.rotation.y = -direction * angle;
+      const dx = direction * Math.cos(angle) * width / blocks.length;
+      const dz = Math.sin(angle) * width / blocks.length;
+      blocks.forEach((block, i) => {
+        const x = hinge.position.x + i * dx, z = hinge.position.z + i * dz;
+        Object.assign(block, { minX: Math.min(x, x + dx) - 0.018, maxX: Math.max(x, x + dx) + 0.018,
+          minZ: z - 0.022, maxZ: z + dz + 0.022 });
+      });
+    }
   }
 
   /** The reception desk on the right as you come in, along the lifts' line, facing the way in. */
@@ -562,7 +622,9 @@ export class Lobby {
     this._box(len, 0.76, 0.75, white, x, 0, z - 0.35);
     this._box(len, 0.03, 0.8, top, x, 0.76, z - 0.35);
     // The gray recessed panel at the desk's front end, as in the real one.
-    this._box(len * 0.72, 0.58, 0.032, new THREE.MeshStandardMaterial({ color: '#6c6e70', roughness: 0.5, metalness: 0.2 }), x + len * 0.14 - 0.03, 0.055, z + 0.507, { cast: false });
+    const inset = new THREE.MeshStandardMaterial({ color: '#6c6e70', roughness: 0.5, metalness: 0.2 });
+    this._box(0.024, 0.66, 1.20, inset, x + len / 2, 0.05, z - 0.10, { cast: false });
+    this._box(len * 0.72, 0.58, 0.032, inset, x + len * 0.14 - 0.03, 0.055, z + 0.507, { cast: false });
     this._box(len - 0.1, 0.07, 0.48, new THREE.MeshStandardMaterial({ color: '#8b8d8f', roughness: 0.5 }), x, 0, z + 0.25, { cast: false });
     // A white orchid in a white vase on the ledge.
     const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.08, 0.26, 18), white);
@@ -1143,9 +1205,9 @@ export class Lobby {
     box(canopyW, 0.40, 0.35, steel, DOOR_MID, y - 0.28, rootZ);
     for (let j = 0; j < panels; j++) {
       const x = left + (j + 0.5) * step;
-      box(step - 0.018, 0.035, reach, canopyGlass, x, y, rootZ + reach / 2);
+      box(step - 0.018, 0.035, reach, canopyGlass, x, y, rootZ + reach / 2).castShadow = false;
       box(step - 0.018, 0.027, 0.025, edge, x, y, tipZ);
-      box(step - 0.018, 0.32, 0.023, canopyGlass, x, y + 0.035, tipZ);
+      box(step - 0.018, 0.32, 0.023, canopyGlass, x, y + 0.035, tipZ).castShadow = false;
       box(step - 0.018, 0.014, 0.028, edge, x, y + 0.355, tipZ);
     }
     for (let j = 0; j <= panels; j++) {
@@ -1160,6 +1222,12 @@ export class Lobby {
       sign.rotation.y = angle; sign.position.set(x, base + w * 0.25, z);
       sign.castShadow = true; this.group.add(sign);
     };
+    const plaqueX = SPEAR_PIERS[2], plaqueZ = FRONT_Z + 0.66;
+    box(0.65, 0.31, 0.036, steel, plaqueX, 1.68, plaqueZ);
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.625, 0.287),
+      new THREE.MeshStandardMaterial({ map: textTexture('wework', '#f1eee9', '#1b1c1c', 512, 224, 85), roughness: 0.56 }));
+    plaque.position.set(plaqueX, 1.835, plaqueZ + 0.019);
+    this.group.add(plaque);
     address(left + 0.73, y + 0.37, tipZ + 0.035, 1.03);
     address(SPEAR_PIERS[0], 3.83, FRONT_Z + 0.736, 1.33);
   }
@@ -1829,10 +1897,17 @@ export class Lobby {
     // In Brereton's sidewalk view the lobby floor continues out past all three
     // glass bays. A narrow drain marks the joint with the gray granite setts.
     const left = SPEAR_PIERS[1], right = SPEAR_PIERS[4], w = right - left;
-    const apron = limestoneTexture(), reach = 1.13;
+    const apron = limestoneTexture(false), reach = 1.62;
     apron.repeat.set(w / 3, reach / 3);
     this._flat(w, reach, new THREE.MeshStandardMaterial({ map: apron, roughness: 0.76 }),
       (left + right) / 2, FRONT_Z + reach / 2, 0.003);
+    const basalt = new THREE.MeshStandardMaterial({ color: '#444547', roughness: 0.76 });
+    for (let i = -6; i <= 8; i++) {
+      const long = i % 2 === 0;
+      const depth = long ? 1.06 : 0.5;
+      this._flat(0.27, depth, basalt, DOOR_MID + i * 1.13,
+        FRONT_Z + (long ? depth / 2 : reach - depth / 2), 0.005);
+    }
     const drain = new THREE.MeshStandardMaterial({ map: drainTexture(w), roughness: 0.65, metalness: 0.22 });
     this._flat(w, 0.085, drain, (left + right) / 2, FRONT_Z + reach + 0.0425, 0.003);
     // Parking meters along Spear's curb, one per space.
@@ -2050,10 +2125,10 @@ export class Lobby {
       this._doorWant = want;
       g.sfx._noise?.(0.7, { gain: 0.025, freq: 380, q: 0.6 });
     }
-    this.doorT += Math.sign(want - this.doorT) * Math.min(Math.abs(want - this.doorT), dt / 0.55);
-    const e = this.doorT * this.doorT * (3 - 2 * this.doorT);
-    const leafW = (DOORS.x1 - DOORS.x0) / 2;
-    for (const l of this._leaves) l.position.x = DOOR_MID + (l.userData.side * leafW) / 2 + l.userData.side * leafW * 0.95 * e;
+    if (want !== this.doorT) {
+      this.doorT += Math.sign(want - this.doorT) * Math.min(Math.abs(want - this.doorT), dt / 0.55);
+      this._poseEntrance(this.doorT * this.doorT * (3 - 2 * this.doorT));
+    }
     // Other sliding glass doors (the café's from the lobby).
     for (const d of this._slides ?? []) {
       const open = g.players.some((p) => p.walk?.pos && d.near(p.walk.pos)) ? 1 : 0;
@@ -2262,7 +2337,7 @@ function bricks(x, w, h, course, hue, light) {
 
 /** One 3 m tile of the lobby floor: white marble slabs, a dark stone band along x. */
 /** Pale limestone in 0.75 × 0.5 m tiles, with dark granite bars set in pairs across it (3 m a tile). */
-function limestoneTexture() {
+function limestoneTexture(inlays = true) {
   const [c, x] = canvas(512);
   const px = 512 / 3;
   x.fillStyle = '#c9bea9';
@@ -2296,6 +2371,7 @@ function limestoneTexture() {
       x.fillRect(u * px + Math.random() * 0.75 * px, v * px + Math.random() * 0.25 * px, 1.5, 1.5);
     }
   };
+  if (!inlays) return tex(c);
   bar(0, 0.5);
   bar(0.75, 0.5);
   bar(1.5, 2.0);
