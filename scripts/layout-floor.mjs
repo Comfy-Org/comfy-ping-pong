@@ -103,7 +103,7 @@ const windowDeskZ = WINDOW_AISLE.minZ + 1.12;
 workstation(carpetEdge + 0.54, windowDeskZ, -90, true);
 workstation(carpetEdge + 0.54, windowDeskZ + 1.52, -90, false, true);
 workstation(carpetEdge + 1.32, windowDeskZ, 90);
-workstation(carpetEdge + 1.40, windowDeskZ + 3.28, 180, false, true, true);
+workstation(carpetEdge + 1.40, windowDeskZ + 3.28, 90, false, true, true);
 add('desks', 'walking_pad.glb', carpetEdge + 0.11, 0, windowDeskZ + 3.69, 90);
 
 // The remaining banks use the long wing's local axes.
@@ -116,11 +116,11 @@ for (const z of [-12.6, -16.8, -21.0, -25.2]) {
     workstation(x, z - 0.40, 180, false, z === -16.8);
   }
 }
-// Looking toward the lounge, each bank spans the width of the return wing.
-for (const x of [-5.4, 1.15]) {
-  for (const z of [-31.55, -33.15, -34.75]) {
-    workstation(x - 0.4, z, -90, z === -33.15);
-    workstation(x + 0.4, z, 90, false, z === -34.75);
+// Two facing banks of three in the return wing, parallel to the long-wing desks.
+for (const bankX of [-5.4, 1.15]) {
+  for (const offset of [-1.60, 0, 1.60]) {
+    workstation(bankX + offset, -33.15 + 0.40, 0, offset === 0);
+    workstation(bankX + offset, -33.15 - 0.40, 180, false, offset === 1.60);
   }
 }
 for (const [x, z] of COLUMNS) add('desks', 'wall_planter.glb', x + 0.27, 1.65, z, 90, flat);
