@@ -23,12 +23,19 @@ export class DynamicResolution {
     this._hold = 0;
     this._startMs = 0; // frame time when we began stepping down
     this._raised = false;
+    this._full = 0; // the screen density the ratios were built for
     this.refresh();
   }
 
   /** Call on resize too: the window may have moved to a screen with a different density. */
   refresh() {
     const full = Math.min(window.devicePixelRatio, 2);
+    if (full !== this._full) {
+      // A new screen: judge it afresh, without a hold or a starting speed left over from the old one.
+      this._full = full;
+      this._hold = 0;
+      this._startMs = 0;
+    }
     // Never below 1 on dense screens, nor below 0.75 otherwise; full density itself always survives.
     const floor = full > 1 ? 1 : Math.min(full, 0.75);
     this.ratios = SCALES.map((s) => full * s).filter((r) => r >= floor - 1e-6);
