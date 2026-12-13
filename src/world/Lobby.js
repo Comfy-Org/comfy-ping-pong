@@ -41,8 +41,9 @@ const RADIUS = 0.26;
 const PODIUM_H = 8.95; // two-story base below the sawtooth tower
 const BRICK_TILE = 2.56; // 32 brick courses at 80 mm in a repeat
 const SPEAR_PIERS = [-12.9, -5.5, 1.9, 9.3, 16.7, 24.1, 31.5, 38.9, 42.25];
-// Below the canopy the plaque sits on a broad brick cheek with a deep return into the entry.
-const ENTRY_PIER = { minX: 0.14, maxX: 2.53, back: -0.24, front: 0.98 };
+// Ground-level brick faces, left to right as seen from Spear. Depth is measured out from the glass.
+const LEFT_ENTRY = [[0.36, 1.06], [2.02, 0.56], [2.52, 0.90], [2.56, 0.0]];
+const RIGHT_ENTRY = [[8.66, 0.0], [9.04, 1.08], [9.39, 1.08], [9.65, 0.02]];
 const FRONT_Z = 8.8; // 201 Spear's glass line along Spear St
 const CORNER_X = -13.7; // its Howard St face
 const EAST_X = 42.6; // its east end, on the plaza
@@ -539,6 +540,9 @@ export class Lobby {
       }
       this._box(right - left, L.h - portalTop, 0.68, bronze, DOOR_MID, portalTop, z + 0.24);
       this._box(right - left, 0.048, 0.105, steel, DOOR_MID, portalTop - 0.05, z);
+      for (const x of [LEFT_ENTRY.at(-1)[0] + 0.024, RIGHT_ENTRY[0][0] - 0.024]) {
+        this._box(0.048, portalTop, 0.09, steel, x, 0, z + 0.025);
+      }
       for (const x of [DOORS.x0, DOORS.x1]) {
         this._box(0.048, portalTop, 0.08, steel, x, 0, z);
       }
@@ -1135,6 +1139,55 @@ export class Lobby {
 
   // ---------------------------------------------------------------- outside
 
+  _facadeMesh(arr, mat, cast = true) {
+    if (!arr.length) return;
+    const geo = new THREE.BufferGeometry();
+    const n = arr.length / 8;
+    const pos = new Float32Array(n * 3);
+    const nor = new Float32Array(n * 3);
+    const uv = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      pos.set(arr.slice(i * 8, i * 8 + 3), i * 3);
+      nor.set(arr.slice(i * 8 + 3, i * 8 + 6), i * 3);
+      uv.set(arr.slice(i * 8 + 6, i * 8 + 8), i * 2);
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = cast;
+    m.receiveShadow = true;
+    this.group.add(m);
+  }
+
+  _entryBrickwork(profile) {
+    const back = FRONT_Z - 0.24;
+    const ring = profile.map(([x, depth]) => [x, FRONT_Z + depth]);
+    ring.push([profile.at(-1)[0], back], [profile[0][0], back]);
+    const walls = [], base = [], cap = [];
+    const soldierHeight = 0.21;
+    extrude(ring, soldierHeight, LOBBY.h, BRICK_TILE, BRICK_TILE, walls, cap);
+    extrude(ring, 0, soldierHeight, BRICK_TILE, BRICK_TILE, base, []);
+    // Turn the bricks upright along the plinth. Both bands use the same real-world brick size.
+    for (let i = 6; i < base.length; i += 8) {
+      const u = base[i];
+      base[i] = base[i + 1];
+      base[i + 1] = -u;
+    }
+    this._facadeMesh([...base, ...walls, ...cap], this._spearBrick);
+    // Explore resolves axis-aligned boxes. Narrow strips follow each diagonal up to the glass.
+    for (let i = 1; i < profile.length; i++) {
+      const [x0, z0] = profile[i - 1], [x1, z1] = profile[i];
+      const steps = Math.max(1, Math.ceil(Math.abs(z1 - z0) / 0.08));
+      for (let j = 0; j < steps; j++) {
+        const t0 = j / steps, t1 = (j + 1) / steps;
+        this.colliders.push({ minX: x0 + (x1 - x0) * t0, maxX: x0 + (x1 - x0) * t1,
+          minZ: back, maxZ: FRONT_Z + Math.max(z0 + (z1 - z0) * t0, z0 + (z1 - z0) * t1), name: 'pier' });
+      }
+    }
+  }
+
   // The street photographs show a two-story base. Broad, flat office windows
   // sit over the storefronts; the tower's narrow sawtooth bays start above them.
   _groundFloor() {
@@ -1172,9 +1225,8 @@ export class Lobby {
         const w = alongSpear ? (first ? 1.8 : 1.26) : 0.92;
         const d = alongSpear ? (first ? 1.05 : 0.88) : 1.20;
         const x = alongSpear ? c : CORNER_X - 0.18, z = alongSpear ? FRONT_Z + 0.20 : c;
-        if (alongSpear && c === SPEAR_PIERS[2]) {
-          const { minX, maxX, front, back } = ENTRY_PIER;
-          pier(maxX - minX, LOBBY.h, front - back, (minX + maxX) / 2, FRONT_Z + (front + back) / 2);
+        if (alongSpear && (c === SPEAR_PIERS[2] || c === SPEAR_PIERS[3])) {
+          this._entryBrickwork(c === SPEAR_PIERS[2] ? LEFT_ENTRY : RIGHT_ENTRY);
           stone(w, PODIUM_H - LOBBY.h, d, x, LOBBY.h, z);
         } else {
           pier(w, PODIUM_H, d, x, z);
@@ -1245,12 +1297,28 @@ export class Lobby {
       sign.rotation.y = angle; sign.position.set(x, base + w * 0.25, z);
       sign.castShadow = true; this.group.add(sign);
     };
-    const plaqueX = ENTRY_PIER.maxX - 0.72, plaqueZ = FRONT_Z + ENTRY_PIER.front + 0.02;
-    box(0.65, 0.31, 0.036, steel, plaqueX, 1.68, plaqueZ);
+    const mount = (a, b, t, height) => {
+      const panel = new THREE.Group();
+      panel.rotation.y = Math.atan2(a[1] - b[1], b[0] - a[0]);
+      panel.position.set(THREE.MathUtils.lerp(a[0], b[0], t), height, FRONT_Z + THREE.MathUtils.lerp(a[1], b[1], t));
+      this.group.add(panel);
+      return panel;
+    };
+    const plaqueMount = mount(LEFT_ENTRY[0], LEFT_ENTRY[1], 0.68, 1.76);
+    this._box(0.65, 0.31, 0.024, steel, 0, -0.155, 0.014, { parent: plaqueMount });
     const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.625, 0.287),
       new THREE.MeshStandardMaterial({ map: textTexture('wework', '#f1eee9', '#1b1c1c', 512, 224, 85), roughness: 0.56 }));
-    plaque.position.set(plaqueX, 1.835, plaqueZ + 0.019);
-    this.group.add(plaque);
+    plaque.position.z = 0.027;
+    plaqueMount.add(plaque);
+    const noticeMaterial = new THREE.MeshStandardMaterial({ color: '#dbd7cd', roughness: 0.75 });
+    const mark = new THREE.Mesh(new THREE.RingGeometry(0.024, 0.029, 16),
+      new THREE.MeshBasicMaterial({ color: '#99493f' }));
+    mark.position.set(0, 0.045, 0.016);
+    for (const face of [LEFT_ENTRY, RIGHT_ENTRY]) {
+      const notice = mount(face[1], face[2], 0.5, 1.55);
+      this._box(0.18, 0.23, 0.012, noticeMaterial, 0, -0.115, 0.009, { parent: notice });
+      notice.add(mark.clone());
+    }
     address(left + 0.73, y + 0.37, tipZ + 0.035, 1.03);
     address(SPEAR_PIERS[0], 3.83, FRONT_Z + 0.736, 1.33);
   }
@@ -1341,34 +1409,13 @@ export class Lobby {
         add(b.h >= 60 && b.n?.length % 2 ? 'glass' : 'precast', b.ring, b.m ?? 0, b.h);
       }
     }
-    const mesh = (arr, mat, cast = true) => {
-      if (!arr.length) return;
-      const geo = new THREE.BufferGeometry();
-      const n = arr.length / 8;
-      const pos = new Float32Array(n * 3);
-      const nor = new Float32Array(n * 3);
-      const uv = new Float32Array(n * 2);
-      for (let i = 0; i < n; i++) {
-        pos.set(arr.slice(i * 8, i * 8 + 3), i * 3);
-        nor.set(arr.slice(i * 8 + 3, i * 8 + 6), i * 3);
-        uv.set(arr.slice(i * 8 + 6, i * 8 + 8), i * 2);
-      }
-      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      geo.computeBoundingSphere();
-      const m = new THREE.Mesh(geo, mat);
-      m.castShadow = cast;
-      m.receiveShadow = true;
-      this.group.add(m);
-    };
     for (const [k, arr] of Object.entries(walls)) {
       const mat = k === 'spear' ? this._spearBrick : new THREE.MeshStandardMaterial({ map: looks[k].tex, roughness: 0.82 });
-      mesh(arr, looks[k].win ? withInteriors(mat, looks[k].win) : mat);
+      this._facadeMesh(arr, looks[k].win ? withInteriors(mat, looks[k].win) : mat);
     }
-    mesh(tower.glass, this._solarGlass);
-    mesh(roofs, new THREE.MeshStandardMaterial({ color: '#6f6c68', roughness: 0.95 }));
-    mesh(soffits, new THREE.MeshStandardMaterial({ color: '#c7bca9', roughness: 0.9 }), false);
+    this._facadeMesh(tower.glass, this._solarGlass);
+    this._facadeMesh(roofs, new THREE.MeshStandardMaterial({ color: '#6f6c68', roughness: 0.95 }));
+    this._facadeMesh(soffits, new THREE.MeshStandardMaterial({ color: '#c7bca9', roughness: 0.9 }), false);
   }
 
   _street() {
