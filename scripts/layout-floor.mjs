@@ -8,7 +8,7 @@
 // the lift lobby east, and opens onto the desks at its north-east.
 // Positions are metres, bottom-centre origin, rotY in degrees (0 = front faces +Z).
 import { readFile, writeFile } from 'node:fs/promises';
-import { WINDOW_AISLE, END_MEETING, deskWing, BOOTH_X, COLUMNS, GLASS_ROOMS, KITCHEN, RETURN_MEETING } from '../src/world/OfficeWorkspace.js';
+import { WINDOW_AISLE, END_MEETING, deskWing, BOOTH_X, COLUMNS, GLASS_ROOMS, TEAM_OFFICE, SINGLE_OFFICES, KITCHEN, RETURN_MEETING } from '../src/world/OfficeWorkspace.js';
 
 const path = new URL('../public/assets/office/office_layout.json', import.meta.url);
 const BASE = /^(room_shell|pingpong_table|pingpong_net)\.glb$/;
@@ -82,12 +82,12 @@ for (const z of [6.7, 7.7, 8.7]) {
 
 
 // Furniture uses the desk's local axes, so a rotated desk carries its screens and chair with it.
-function workstation(x, z, heading, dual = false, whiteBack = false, standing = false) {
+function workstation(x, z, heading, { dual = false, whiteBack = false, standing = false, zone = 'desks' } = {}) {
   const radians = heading * Math.PI / 180;
   const place = (file, across, forward, height, rotation, extra) => {
     const px = x + across * Math.cos(radians) + forward * Math.sin(radians);
     const pz = z - across * Math.sin(radians) + forward * Math.cos(radians);
-    add('desks', file, px, height, pz, heading + rotation, extra);
+    add(zone, file, px, height, pz, heading + rotation, extra);
   };
   const top = standing ? 1.06 : 0.74;
   place('standing_desk.glb', 0, 0, 0, 0, standing ? { scaleY: top / 0.74 } : {});
@@ -100,14 +100,14 @@ function workstation(x, z, heading, dual = false, whiteBack = false, standing = 
 // From the sofa the paired low worktops sit at the carpet edge, end-on to the windows.
 const carpetEdge = WINDOW_AISLE.maxX;
 const windowDeskZ = WINDOW_AISLE.minZ + 1.12;
-workstation(carpetEdge + 0.54, windowDeskZ, -90, true);
-workstation(carpetEdge + 0.54, windowDeskZ + 1.52, -90, false, true);
+workstation(carpetEdge + 0.54, windowDeskZ, -90, { dual: true });
+workstation(carpetEdge + 0.54, windowDeskZ + 1.52, -90, { whiteBack: true });
 // The three tops share a straight edge in plan, including the raised one at the sofa end.
 const deskWidth = 1.50; // standing_desk.glb tabletop, in metres
 const raisedDeskRowX = carpetEdge + 1.32;
 workstation(raisedDeskRowX, windowDeskZ, 90);
 workstation(raisedDeskRowX, windowDeskZ + deskWidth, 90);
-workstation(raisedDeskRowX, windowDeskZ + 2 * deskWidth, 90, false, true, true);
+workstation(raisedDeskRowX, windowDeskZ + 2 * deskWidth, 90, { whiteBack: true, standing: true });
 add('desks', 'walking_pad.glb', carpetEdge + 0.11, 0, windowDeskZ + 3.69, 90);
 
 // The remaining banks use the long wing's local axes.
@@ -125,15 +125,15 @@ const rowsToKitchen = [
 for (const { z, count, raised, whiteBack } of rowsToKitchen) {
   for (let seat = 0; seat < count; seat++) {
     const x = windowDeskX + seat * deskWidth;
-    workstation(x, z + 0.40, 0, seat === 0, false, seat === raised);
-    workstation(x, z - 0.40, 180, false, seat === whiteBack);
+    workstation(x, z + 0.40, 0, { dual: seat === 0, standing: seat === raised });
+    workstation(x, z - 0.40, 180, { whiteBack: seat === whiteBack });
   }
 }
 // Two facing banks of three in the return wing, parallel to the long-wing desks.
 for (const bankX of [-5.4, 1.15]) {
   for (const offset of [-1.60, 0, 1.60]) {
-    workstation(bankX + offset, -33.15 + 0.40, 0, offset === 0);
-    workstation(bankX + offset, -33.15 - 0.40, 180, false, offset === 1.60);
+    workstation(bankX + offset, -33.15 + 0.40, 0, { dual: offset === 0 });
+    workstation(bankX + offset, -33.15 - 0.40, 180, { whiteBack: offset === 1.60 });
   }
 }
 for (const [x, z] of COLUMNS) add('desks', 'wall_planter.glb', x + 0.27, 1.65, z, 90, flat);
@@ -151,13 +151,18 @@ for (const x of [-12.67, -11.02]) add('lounge', 'tv_rolling_stand.glb', x, 0, -3
 add('lounge', 'beanbag.glb', -10.0, 0, -34.1);
 add('lounge', 'printer_bench.glb', -13.5, 0, -29.4, 90);
 
-for (const room of [...GLASS_ROOMS, RETURN_MEETING]) {
+for (const room of [TEAM_OFFICE, RETURN_MEETING]) {
   const z = (room.minZ + room.maxZ) / 2;
   add('meeting', 'dining_table_wood.glb', (room.minX + room.maxX) / 2, 0, z);
   for (const x of [(room.minX + room.maxX) / 2 - 0.55, (room.minX + room.maxX) / 2 + 0.55]) {
     add('meeting', 'office_chair_mesh.glb', x, 0, z + 0.78, 180);
     add('meeting', 'office_chair_mesh.glb', x, 0, z - 0.78);
   }
+}
+
+// A single workstation faces the back wall, leaving the aisle-side doorway clear.
+for (const room of SINGLE_OFFICES) {
+  workstation(room.maxX - 0.70, (room.minZ + room.maxZ) / 2, -90, { zone: 'office' });
 }
 
 // The sage bench backs onto the desk aisle. Either end gives access to the kitchen.

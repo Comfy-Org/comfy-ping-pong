@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { loadBayView } from './BayView.js';
 import {
-  HALL, KITCHEN, GLASS_ROOMS, COLUMNS, DESK_AREAS,
+  HALL, KITCHEN, GLASS_ROOMS, TEAM_OFFICE, SINGLE_OFFICES, COLUMNS, DESK_AREAS,
   RETURN_WING, LOUNGE, RETURN_MEETING, RETURN_SPACE, deskWing, liftHall,
   BOOTH_X, TURN, END_MEETING, WINDOW_AISLE,
 } from './OfficeWorkspace.js';
@@ -79,7 +79,8 @@ export const ZONES = [
   { id: 'meeting', name: 'Meeting room', surface: 'carpet', ...deskWing.bounds(RETURN_MEETING) },
   { id: 'office', name: 'Office space', surface: 'carpet', ...deskWing.bounds(RETURN_SPACE) },
   { id: 'lounge', name: 'Lora Lounge', surface: 'carpet', ...deskWing.bounds(LOUNGE) },
-  ...GLASS_ROOMS.map(room => ({ id: 'meeting', name: 'Meeting rooms', surface: 'carpet', ...deskWing.bounds(room) })),
+  { id: 'meeting', name: 'Team office', surface: 'carpet', ...deskWing.bounds(TEAM_OFFICE) },
+  ...SINGLE_OFFICES.map(room => ({ id: 'office', name: 'Private office', surface: 'carpet', ...deskWing.bounds(room) })),
   { id: 'kitchen', name: 'Kitchen', surface: 'concrete', ...deskWing.bounds(KITCHEN) },
   ...DESK_AREAS.map(area => ({ id: 'desks', name: 'Desks', surface: 'carpet', ...deskWing.bounds(area) })),
 ];
@@ -360,8 +361,6 @@ export function buildFloor(scene, shell, arena) {
       box(0.065, DROP_CEIL, 0.05, alu, room.minX, 0, z, { cast: false });
     }
   }
-  // The first room shares the solid sofa wall. Only the internal dividers are glass.
-  for (const room of GLASS_ROOMS.slice(1)) officePane(room.minX, room.maxX, room.maxZ, room.maxZ);
   // The meeting rooms and the core provide the kitchen's two backing walls.
   // Its other edges open directly onto the long desks and the return lounge.
   const partition = (axis, start, end, at) => {
@@ -369,6 +368,8 @@ export function buildFloor(scene, shell, arena) {
     if (axis === 'x') solid(start, end, at - 0.1, at + 0.1);
     else solid(at - 0.1, at + 0.1, start, end);
   };
+  // Each private office shares one full-height wall with its neighbor toward ping-pong.
+  for (const room of SINGLE_OFFICES) partition('x', room.minX, room.maxX, room.maxZ);
   const lastMeeting = GLASS_ROOMS.at(-1);
   partition('z', lastMeeting.minZ, GLASS_ROOMS[0].maxZ, lastMeeting.maxX);
   partition('x', KITCHEN.minX, KITCHEN.maxX, KITCHEN.maxZ);

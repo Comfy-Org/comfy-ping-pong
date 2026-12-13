@@ -2049,106 +2049,6 @@
  {
   "file": "dining_table_wood.glb",
   "position": [
-   11.825,
-   0,
-   -7.3
-  ],
-  "rotY": -90,
-  "zone": "meeting"
- },
- {
-  "file": "office_chair_mesh.glb",
-  "position": [
-   11.045,
-   0,
-   -7.85
-  ],
-  "rotY": 90,
-  "zone": "meeting"
- },
- {
-  "file": "office_chair_mesh.glb",
-  "position": [
-   12.605,
-   0,
-   -7.85
-  ],
-  "rotY": -90,
-  "zone": "meeting"
- },
- {
-  "file": "office_chair_mesh.glb",
-  "position": [
-   11.045,
-   0,
-   -6.75
-  ],
-  "rotY": 90,
-  "zone": "meeting"
- },
- {
-  "file": "office_chair_mesh.glb",
-  "position": [
-   12.605,
-   0,
-   -6.75
-  ],
-  "rotY": -90,
-  "zone": "meeting"
- },
- {
-  "file": "dining_table_wood.glb",
-  "position": [
-   16.175,
-   0,
-   -7.3
-  ],
-  "rotY": -90,
-  "zone": "meeting"
- },
- {
-  "file": "office_chair_mesh.glb",
-  "position": [
-   15.395,
-   0,
-   -7.85
-  ],
-  "rotY": 90,
-  "zone": "meeting"
- },
- {
-  "file": "office_chair_mesh.glb",
-  "position": [
-   16.955,
-   0,
-   -7.85
-  ],
-  "rotY": -90,
-  "zone": "meeting"
- },
- {
-  "file": "office_chair_mesh.glb",
-  "position": [
-   15.395,
-   0,
-   -6.75
-  ],
-  "rotY": 90,
-  "zone": "meeting"
- },
- {
-  "file": "office_chair_mesh.glb",
-  "position": [
-   16.955,
-   0,
-   -6.75
-  ],
-  "rotY": -90,
-  "zone": "meeting"
- },
- {
-  "file": "dining_table_wood.glb",
-  "position": [
    22.675,
    0,
    -0.175
@@ -2195,6 +2095,68 @@
   ],
   "rotY": -90,
   "zone": "meeting"
+ },
+ {
+  "file": "standing_desk.glb",
+  "position": [
+   11.825,
+   0,
+   -6.3
+  ],
+  "rotY": -180,
+  "zone": "office"
+ },
+ {
+  "file": "monitor_black.glb",
+  "position": [
+   11.825,
+   0.74,
+   -6.09
+  ],
+  "rotY": -180,
+  "zone": "office",
+  "castShadow": false
+ },
+ {
+  "file": "office_chair_mesh.glb",
+  "position": [
+   11.825,
+   0,
+   -7.21
+  ],
+  "rotY": 0,
+  "zone": "office"
+ },
+ {
+  "file": "standing_desk.glb",
+  "position": [
+   16.175,
+   0,
+   -6.3
+  ],
+  "rotY": -180,
+  "zone": "office"
+ },
+ {
+  "file": "monitor_black.glb",
+  "position": [
+   16.175,
+   0.74,
+   -6.09
+  ],
+  "rotY": -180,
+  "zone": "office",
+  "castShadow": false
+ },
+ {
+  "file": "office_chair_mesh.glb",
+  "position": [
+   16.175,
+   0,
+   -7.21
+  ],
+  "rotY": 0,
+  "zone": "office"
  },
  {
   "file": "green_booth.glb",

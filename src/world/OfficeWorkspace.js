@@ -12,6 +12,7 @@ const firstDividerZ = HALL.maxZ - 6.2;
 export const GLASS_ROOMS = [[firstDividerZ, HALL.maxZ], [-17.65, firstDividerZ], [KITCHEN.maxZ, -17.65]].map(([minZ, maxZ]) => ({
   minX: KITCHEN.minX, maxX: KITCHEN.minX + 3.4, minZ, maxZ,
 }));
+export const [TEAM_OFFICE, ...SINGLE_OFFICES] = GLASS_ROOMS;
 export const LONG_WING = { minX: HALL.minX, maxX: KITCHEN.minX, minZ: KITCHEN.maxZ, maxZ: HALL.maxZ };
 export const KITCHEN_AISLE = { ...LONG_WING, minZ: KITCHEN.minZ, maxZ: KITCHEN.maxZ };
 export const DESK_AREAS = [LONG_WING, KITCHEN_AISLE, RETURN_WING];
