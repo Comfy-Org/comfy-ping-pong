@@ -14,7 +14,7 @@ import { Lobby } from './Lobby.js';
  * Free-roam ("explore") mode: walk your avatar around the office.
  *
  *   F at the table  → walk away (the match pauses; a live point is replayed)
- *   WASD / arrows   → walk, relative to the camera · Shift → jog
+ *   WASD / arrows   → walk, relative to the camera · Shift → jog · double-tap Shift and hold → sprint
  *   drag mouse      → orbit camera · wheel → zoom
  *   F near a spot   → interact (ping pong = back to the match)
  *
@@ -33,6 +33,9 @@ const CORNER = 0.2;
 const STRIDE = 0.1;
 const WALK = 1.5;
 const JOG = 3.3;
+const SPRINT = 5.2;
+/** How soon after one press of Shift the next makes it a double tap (ms). */
+const DOUBLE_TAP = 350;
 
 /** Furniture that blocks walking (wall art, lights and signs don't). */
 const SOLID =
@@ -160,6 +163,10 @@ export class Explore {
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement) return;
       this.keys.add(e.code);
+      if (e.code.startsWith('Shift') && !e.repeat) {
+        this._sprint = e.timeStamp - this._shiftAt < DOUBLE_TAP;
+        this._shiftAt = e.timeStamp;
+      }
       if (e.code === 'KeyF') e.repeat || this._onF(); // (holding it down isn't pressing it again)
       // A spot's second action (e.g. the fire pit: F warms your hands, T touches the fire).
       else if (this.active && !this.cinematic && e.code === this._nearSpot?.alt?.code) this._nearSpot.alt.act();
@@ -314,6 +321,7 @@ export class Explore {
       // It may leave you somewhere else: the follow camera sizes up the walls afresh.
       this._close = undefined;
       this._over = 0;
+      this._coast(dt, w);
       this.cinematic.update(dt);
       return;
     }
@@ -337,7 +345,8 @@ export class Explore {
     const k = this.keys;
     const f = this.steer(this._move);
     const moving = this._move.lengthSq() > 0;
-    let speed = moving ? (k.has('ShiftLeft') || k.has('ShiftRight') ? JOG : WALK) : 0;
+    const shift = k.has('ShiftLeft') || k.has('ShiftRight');
+    let speed = moving ? (shift ? (this._sprint ? SPRINT : JOG) : WALK) : 0;
     if (moving) {
       this._move.normalize();
       // Input moves the root target (walk.yaw points at it); the body turns toward it itself
@@ -353,10 +362,12 @@ export class Explore {
       if (this._move.lengthSq() > 1e-4) this._move.normalize();
     }
     // Momentum: velocity eases toward where you're steering (~0.3 s to get going, a little
-    // quicker to stop). Changing direction goes through it too, so a reversal slows, turns, goes.
+    // quicker to stop; a sprint takes longer, both ways). Changing direction goes through it too,
+    // so a reversal slows, turns, goes.
     this._vel ??= new THREE.Vector3();
     const want = this._move.clone().multiplyScalar(speed);
-    const rate = speed > 0 ? 5.8 : 7.5;
+    const fast = THREE.MathUtils.clamp(((speed > 0 ? speed : this._vel.length()) - JOG) / (SPRINT - JOG), 0, 1);
+    const rate = speed > 0 ? 5.8 - 2.4 * fast : 7.5 - 2 * fast;
     // How far that carries you this frame, eased all the way through it (not at the end speed
     // throughout), so you stop in the same distance however slow the frame.
     const a = ease(rate, dt);
@@ -370,16 +381,7 @@ export class Explore {
       const behind = w.yaw + Math.PI;
       this.yaw += wrapAngle(behind - this.yaw) * Math.min(1, dt * 1.6 * (w.speed / WALK));
     }
-    // In short steps, so a slow frame can't carry you right through a wall.
-    const steps = Math.max(1, Math.ceil(step.length() / STRIDE));
-    let hit = false;
-    for (let i = 0; i < steps; i++) {
-      w.pos.x += step.x / steps;
-      w.pos.z += step.z / steps;
-      this.collide(w.pos);
-      hit ||= this._hitWall;
-    }
-    this._hitWall = hit;
+    this._carry(w.pos, step);
     // The legs follow how fast you actually moved (pushing into a wall slows them down).
     const moved = Math.hypot(w.pos.x - before.x, w.pos.z - before.z) / Math.max(dt, 1e-3);
     w.speed += (moved - w.speed) * ease(13.4, dt);
@@ -392,6 +394,29 @@ export class Explore {
     this._updateZone(w.pos);
     this._updateSpots(w.pos);
     this._updateCamera(dt, w.pos);
+  }
+
+  /** Moves the walker by `step`, in short steps so that a slow frame can't carry you right through a wall. */
+  _carry(pos, step) {
+    const steps = Math.max(1, Math.ceil(step.length() / STRIDE));
+    let hit = false;
+    for (let i = 0; i < steps; i++) {
+      pos.x += step.x / steps;
+      pos.z += step.z / steps;
+      this.collide(pos);
+      hit ||= this._hitWall;
+    }
+    this._hitWall = hit;
+  }
+
+  /** Something took over while you were on the move (the elevator, say): slow to a stop, rather than run on the spot. */
+  _coast(dt, w) {
+    if (!this._vel?.lengthSq()) return;
+    const a = ease(8, dt);
+    this._carry(w.pos, this._vel.clone().multiplyScalar(a / 8));
+    this._vel.multiplyScalar(1 - a);
+    if (this._vel.lengthSq() < 4e-4) this._vel.set(0, 0, 0);
+    w.speed = this._vel.length();
   }
 
   /**

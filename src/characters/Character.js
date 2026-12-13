@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PLAY } from '../config.js';
 import { Paddle } from '../entities/Paddle.js';
-import { MocapPose } from './MocapPose.js';
+import { MocapPose, paceAt } from './MocapPose.js';
 
 /** Bone names on the Meshy humanoid rig (shared by Matt & Deep). */
 export const RIG = {
@@ -42,7 +42,7 @@ const TURN = {
   lead: 0.8,
   start: 0.6, // ~35°: standing, smaller turns are head and chest only
   kStand: 26, kWalk: 70, // spring stiffness (1/s²)
-  vStand: 3.0, vWalk: 4.2, vJog: 5.5, // max angular speed (rad/s)
+  vStand: 3.0, vWalk: 4.2, vJog: 5.5, vSprint: 4.4, // max angular speed (rad/s)
   aStand: 16, aWalk: 28, // max angular acceleration (rad/s²)
   twist: 0.75, // how far the hips may turn past the planted feet before a step catches up (rad)
   pivot: 2.1, // ~120°: the first step of a bigger turn pivots on the other foot's ball
@@ -312,7 +312,7 @@ export class Character {
     model.traverse((o) => {
       if (o.isBone) this._rest.push([o, o.position.clone(), o.quaternion.clone()]);
     });
-    // The recorded idle, walk and jog, fitted to this skeleton.
+    // The recorded idle, walk, jog and sprint, fitted to this skeleton.
     this.mocap = this._soles ? MocapPose.create(this.root, model) : null;
     if (this.mocap) {
       this._toeRest = { l: this.toes.l.quaternion.clone(), r: this.toes.r.quaternion.clone() };
@@ -612,8 +612,8 @@ export class Character {
   }
 
   /**
-   * Standing, walking, jogging and turning: the whole body, for where `walk` is now, or with the
-   * body at (x, z) instead.
+   * Standing, walking, jogging, sprinting and turning: the whole body, for where `walk` is now, or
+   * with the body at (x, z) instead.
    */
   _poseWalk(dt, x, z) {
     const w = this.walk;
@@ -651,7 +651,8 @@ export class Character {
     w._env += (envTarget - w._env) * Math.min(1, dt * (envTarget > w._env ? 6 : w._toSit ? 9 : 4));
     if (w._env < 0.01) w._env = 0;
     const moving = w._env; // 0 standing → 1 walking
-    const jog = THREE.MathUtils.clamp((w.speed - 1.6) / 1.7, 0, 1); // 0 walking → 1 jogging
+    const pace = paceAt(w.speed); // 0 walking → 1 jogging → 2 sprinting
+    const jog = Math.min(1, pace);
     const cycleSpeed = Math.max(w.speed, w._env * 0.9);
     // Acceleration (smoothed): the body leans into speeding up and rocks back when stopping.
     w._acc = (w._acc ?? 0) + (((w.speed - (w._lastSpeed ?? w.speed)) / Math.max(dt, 1e-3)) - (w._acc ?? 0)) * Math.min(1, dt * 8);
@@ -660,7 +661,7 @@ export class Character {
     // the square root of the speed; tight turns take shorter, quicker ones. The recordings are
     // toned down to match, so the stride is always the ground covered and the feet don't skate.
     const s = this.def.height / 1.78;
-    const full = this.mocap?.stride(jog) ?? 1.5 * s;
+    const full = this.mocap?.stride(pace) ?? 1.5 * s;
     const tight = 1 - THREE.MathUtils.clamp(Math.abs(w._yawRate ?? 0) * 0.07, 0, 0.22);
     const natural = THREE.MathUtils.lerp(Math.min(1, (1.53 * s) / full), 1, jog);
     const gait = Math.sqrt(moving) * natural * tight;
@@ -668,7 +669,7 @@ export class Character {
     // Steps come from turning as well as from covering ground: often enough that no foot has to
     // swivel on the floor as the body comes round over it. Those steps are as short as the ground
     // really covered, down to stepping round on the spot.
-    const turnSteps = moving > 0.12 ? (Math.abs(w._bodyVel) * Math.PI * 2 * (this.mocap?.stance(jog) ?? 0.57)) / TURN.perStep : 0;
+    const turnSteps = moving > 0.12 ? (Math.abs(w._bodyVel) * Math.PI * 2 * (this.mocap?.stance(pace) ?? 0.57)) / TURN.perStep : 0;
     // (And sooner still if the foot on the floor is being left behind: see `strain` in the foot locks.)
     const straight = (cycleSpeed * Math.PI * 2) / stride;
     const round = Math.max(straight, Math.min(TURN.cadence, turnSteps)) * (1 + 0.6 * turn * THREE.MathUtils.smoothstep(w._strain ?? 0, 0.6, 1));
@@ -704,7 +705,7 @@ export class Character {
     this.root.rotation.set(0, yaw, 0);
     // Lean into turns, more at speed (left turn = positive yaw rate = lean left).
     _fwd.set(Math.sin(yaw), 0, Math.cos(yaw));
-    const bank = THREE.MathUtils.clamp(-w._yawRate * w.speed * 0.025, -0.13, 0.13);
+    const bank = THREE.MathUtils.clamp(-w._yawRate * w.speed * 0.025, -0.13 - 0.07 * (pace - jog), 0.13 + 0.07 * (pace - jog));
     this.root.rotateOnWorldAxis(_fwd, bank);
     this.root.updateMatrixWorld(true);
 
@@ -717,19 +718,19 @@ export class Character {
     _axis.set(1, 0, 0).transformDirection(this.model.matrixWorld); // the character's left
     UP_W.set(0, 1, 0);
     if (!this.mocap) return;
-    // The whole body, from the recorded idle, walk and jog (see MocapPose). Below, the feet are
+    // The whole body, from the recorded idle, walk, jog and sprint (see MocapPose). Below, the feet are
     // fitted to the floor and a few reactions (turning, speeding up) are layered on top.
     // u = 0 is each leg's heel strike; the left heel lands at phase π/2, the right at 3π/2.
     const M = this.mocap;
     const uL = (((ph - Math.PI / 2) / (Math.PI * 2)) % 1 + 1) % 1;
     const uR = (uL + 0.5) % 1;
-    M.blend(uL, w.t + (this._seed ??= Math.random() * 100), reach, jog);
+    M.blend(uL, w.t + (this._seed ??= Math.random() * 100), reach, pace);
     M.apply();
 
     if (this.legs) {
       const L = this.legs;
       _fwd.set(Math.sin(yaw), 0, Math.cos(yaw));
-      const end = M.stance(jog);
+      const end = M.stance(pace);
       const soles = this._soles;
       // A planted foot keeps the heading it landed with while the body turns over it (walking,
       // until it lets go; standing, until it steps), instead of swivelling on the floor.
@@ -1189,7 +1190,7 @@ export class Character {
     (w.rootTarget ??= new THREE.Vector3()).set(w.pos.x + Math.sin(w.yaw) * lead, 0, w.pos.z + Math.cos(w.yaw) * lead);
     const err = wrap(Math.atan2(w.rootTarget.x - w.pos.x, w.rootTarget.z - w.pos.z) - w._body);
     const moving = w._env ?? 0;
-    const jog = clamp((w.speed - 1.6) / 1.7, 0, 1);
+    const pace = paceAt(w.speed);
     // Walking, the body always follows. Standing, it commits once the target is far enough
     // round, then finishes the turn.
     if (moving > 0.3 || Math.abs(err) > TURN.start || w._toSit) w._turning = true;
@@ -1197,7 +1198,7 @@ export class Character {
     const goal = w._turning ? err : 0;
     const brisk = w._toSit ? SEAT.brisk : 1;
     const k = lerp(TURN.kStand * brisk, TURN.kWalk, moving);
-    const maxV = lerp(TURN.vStand * brisk, TURN.vWalk, moving) + (TURN.vJog - TURN.vWalk) * jog;
+    const maxV = lerp(TURN.vStand * brisk, TURN.vWalk, moving) + (TURN.vJog - TURN.vWalk) * Math.min(1, pace) + (TURN.vSprint - TURN.vJog) * Math.max(0, pace - 1);
     const maxA = lerp(TURN.aStand * brisk, TURN.aWalk, moving);
     const acc = clamp(k * goal - 2 * Math.sqrt(k) * w._bodyVel, -maxA, maxA);
     w._bodyVel = clamp(w._bodyVel + acc * dt, -maxV, maxV);

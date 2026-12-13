@@ -33,7 +33,7 @@ Online, each player gets the character they picked if it's free (the relay falls
 The game opens in the office. Press **F** during a match to walk away from the table. The match pauses (a point in progress is
 replayed), and you can explore the office in third person:
 
-- **WASD / arrows** walk (relative to the camera) · **Shift** jog · **wheel** to zoom
+- **WASD / arrows** walk (relative to the camera) · **Shift** jog · **double-tap Shift and hold** sprint · **wheel** to zoom
 - **Camera:** click once and the mouse steers it, like most open-world games (Esc frees the cursor; dragging also works). Walking forward, it swings in behind you on its own.
 - Furniture and walls block you. Walk up to something and a prompt appears: **F** to interact.
 - Back at your end of the ping-pong table, **F** resumes the match.
@@ -90,7 +90,7 @@ Online, each player can walk off on their own; the other player sees them wander
 stays paused until both are back at the table.
 
 Code: `src/world/Explore.js` (movement, camera, collisions, spots), `src/chess/` (rules engine, AI, pieces, the table), `src/world/Props.js` (cards),
-and the walk in `Character._updateWalk`. The idle, walk and jog are recordings of real people
+and the walk in `Character._updateWalk`. The idle, walk, jog and sprint are recordings of real people
 (`src/characters/MocapPose.js`), fitted to each character's legs, with the feet planted on the floor
 by IK. Sources and credits: `tools/assets/mocap/README.md` (CMU Graphics Lab Motion Capture Database;
 100STYLE by Mason, Starke and Komura, CC BY 4.0).

@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import data from './walkClips.json';
 
 /**
- * Plays the recorded idle, walk and jog (walkClips.json, baked from motion capture by
+ * Plays the recorded idle, walk, jog and sprint (walkClips.json, baked from motion capture by
  * tools/assets/mocap/bake.mjs) on a character's skeleton, blended by weight.
  *
  * The clips say how far each joint is turned from a standard T-pose, in the body's frame, so
  * each character only needs its own rest pose lined up with that T-pose, done once here. The
- * walk and the jog are one stride each, starting at the left heel strike.
+ * walk, the jog and the sprint are one stride each, starting as the left foot lands.
  */
 const J = Object.fromEntries(data.joints.map((n, i) => [n, i]));
 const CLIPS = Object.fromEntries(
@@ -25,6 +25,14 @@ const PARENT = {
   RightUpLeg: 'Hips', RightLeg: 'RightUpLeg', RightFoot: 'RightLeg',
 };
 const NEXT = { Arm: 'ForeArm', ForeArm: 'Hand', UpLeg: 'Leg', Leg: 'Foot' };
+
+/** The ways of getting about, slowest first. A `pace` says how far along them you are: 0 walking, 1 jogging, 2 sprinting. */
+const GAITS = ['walk', 'jog', 'sprint'];
+/** The pace that goes with a speed (m/s). */
+export function paceAt(speed) {
+  const { clamp } = THREE.MathUtils;
+  return clamp((speed - 1.6) / 1.7, 0, 1) + clamp((speed - 3.4) / 1.5, 0, 1);
+}
 
 /** How much of the recorded knee bend to take out of a leg that's carrying weight. */
 const STRAIGHTEN = 0.35;
@@ -87,22 +95,25 @@ export class MocapPose {
   }
 
   /** Stride in metres at full weight, and how much of it a foot is on the floor. */
-  stride(jog) {
-    return THREE.MathUtils.lerp(this.fits.walk.stride, this.fits.jog.stride, jog);
+  stride(pace) {
+    return this._between('stride', pace);
   }
-  stance(jog) {
-    return THREE.MathUtils.lerp(this.fits.walk.stance, this.fits.jog.stance, jog);
+  stance(pace) {
+    return this._between('stance', pace);
+  }
+  _between(what, pace) {
+    const i = pace > 1 ? 1 : 0;
+    return THREE.MathUtils.lerp(this.fits[GAITS[i]][what], this.fits[GAITS[i + 1]][what], pace - i);
   }
 
   /**
    * Work out the pose: `u` is how far through the stride (0..1, 0 = left heel strike), `t` the
-   * time for the idle (s), `moving` 0 standing → 1 walking, `jog` 0 walking → 1 jogging.
+   * time for the idle (s), `moving` 0 standing → 1 on the move, `pace` which way of moving.
    */
-  blend(u, t, moving, jog) {
+  blend(u, t, moving, pace) {
     const parts = [
       ['idle', t / CLIPS.idle.seconds, 1 - moving],
-      ['walk', u, moving * (1 - jog)],
-      ['jog', u, moving * jog],
+      ...GAITS.map((name, i) => [name, u, moving * Math.max(0, 1 - Math.abs(pace - i))]),
     ].filter((p) => p[2] > 1e-3);
     for (const q of this.q) q.set(0, 0, 0, 0);
     this.hips.set(0, 0, 0);
@@ -156,7 +167,7 @@ export class MocapPose {
     const N = 48;
     const on = (bone, pt) => this.root.worldToLocal(bone.localToWorld(new THREE.Vector3().copy(pt)));
     const pose = (name, u) => {
-      this.blend(u, u * CLIPS[name].seconds, name === 'idle' ? 0 : 1, name === 'jog' ? 1 : 0);
+      this.blend(u, u * CLIPS[name].seconds, name === 'idle' ? 0 : 1, Math.max(0, GAITS.indexOf(name)));
       this.apply();
     };
     const look = (key) => {

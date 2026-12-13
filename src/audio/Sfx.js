@@ -187,7 +187,7 @@ export class Sfx {
    * @param surface 'wood' (game room), 'carpet' (desks, lounge, meeting rooms) or 'concrete' (kitchen)
    */
   step(pos, speed = 1.4, surface = 'carpet', muffled = false) {
-    const jog = Math.min(1, Math.max(0, (speed - 1.6) / 1.7));
+    const jog = Math.min(2, Math.max(0, (speed - 1.6) / 1.7)); // 0 walking, 1 jogging, 2 sprinting
     const gain = (surface === 'carpet' ? 0.12 : 0.1) * (0.75 + 0.45 * jog);
     // Steep fall-off: your own steps (about 3 m from the camera) are clear, someone across
     // the room is faint, and the far end of the office is silent.
