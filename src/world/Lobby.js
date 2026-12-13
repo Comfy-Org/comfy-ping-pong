@@ -1269,27 +1269,40 @@ export class Lobby {
     ribbon(true, CORNER_X, EAST_X);
     ribbon(false, BACK_Z, FRONT_Z);
 
-    // Photographs show a steel-and-glass marquee across the full central bay,
-    // with the address mounted at the leading edge. The glass has open joints.
+    // Flush folded-metal panels line the recess above the doors. A separate glass
+    // canopy projects past their fascia toward the street.
     const steel = new THREE.MeshStandardMaterial({ color: '#bdc7c9', metalness: 0.30, roughness: 0.34 });
+    const panelMetal = new THREE.MeshStandardMaterial({ name: 'Spear canopy soffit', color: '#ada397',
+      metalness: 0.50, roughness: 0.49, emissive: '#3a3229',
+      envMap: this.reflections.environment('spear'), envMapIntensity: 0.50 });
+    const joint = new THREE.MeshStandardMaterial({ color: '#393631', roughness: 0.82 });
     const edge = new THREE.MeshStandardMaterial({ color: '#739397', roughness: 0.25 });
     const canopyGlass = this.reflections.glass('spear', { color: '#bad1d3',
       reflectivity: 0.38, transparent: true, opacity: 0.43, depthWrite: false, side: THREE.DoubleSide });
-    const canopyW = 7.45, reach = 2.55, rootZ = FRONT_Z + 0.10, tipZ = rootZ + reach, y = 4.48;
-    const panels = 5, step = canopyW / panels, left = DOOR_MID - canopyW / 2;
-    box(canopyW, 0.40, 0.35, steel, DOOR_MID, y - 0.28, rootZ);
-    for (let j = 0; j < panels; j++) {
-      const x = left + (j + 0.5) * step;
-      box(step - 0.018, 0.035, reach, canopyGlass, x, y, rootZ + reach / 2).castShadow = false;
+    const canopyW = 7.45, left = DOOR_MID - canopyW / 2;
+    const backZ = FRONT_Z - 0.04, fasciaZ = FRONT_Z + 1.40, tipZ = FRONT_Z + 2.65;
+    const underside = 4.255, y = 4.48, seam = 0.014;
+    const soffitDepth = fasciaZ - backZ, soffitZ = (backZ + fasciaZ) / 2;
+    const panelCount = 4, panelWidth = canopyW / panelCount;
+    box(canopyW, 0.14, soffitDepth, joint, DOOR_MID, underside + 0.025, soffitZ);
+    for (let i = 0; i < panelCount; i++) {
+      const x = left + (i + 0.5) * panelWidth;
+      box(panelWidth - seam, 0.025, soffitDepth, panelMetal, x, underside, soffitZ);
+      box(panelWidth - seam, y - underside, 0.045, panelMetal, x, underside, fasciaZ + 0.0225);
+    }
+    const glassDepth = tipZ - fasciaZ, paneCount = 5, step = canopyW / paneCount;
+    for (let i = 0; i < paneCount; i++) {
+      const x = left + (i + 0.5) * step;
+      box(step - 0.018, 0.035, glassDepth, canopyGlass, x, y, fasciaZ + glassDepth / 2).castShadow = false;
       box(step - 0.018, 0.027, 0.025, edge, x, y, tipZ);
       box(step - 0.018, 0.32, 0.023, canopyGlass, x, y + 0.035, tipZ).castShadow = false;
       box(step - 0.018, 0.014, 0.028, edge, x, y + 0.355, tipZ);
     }
-    for (let j = 0; j <= panels; j++) {
-      const x = left + j * step;
-      box(0.047, 0.17, reach - 0.09, steel, x, y - 0.18, rootZ + (reach - 0.09) / 2);
-      box(0.115, 0.029, reach - 0.09, steel, x, y - 0.20, rootZ + (reach - 0.09) / 2);
-      for (const z of [rootZ + 0.38, tipZ - 0.28]) box(0.16, 0.042, 0.11, steel, x, y + 0.01, z);
+    for (let i = 0; i <= paneCount; i++) {
+      const x = left + i * step;
+      box(0.021, 0.12, glassDepth, canopyGlass, x, y + 0.035, fasciaZ + glassDepth / 2).castShadow = false;
+      box(0.08, 0.13, 0.16, steel, x, y + 0.018, fasciaZ + 0.08);
+      box(0.11, 0.029, 0.12, steel, x, y + 0.015, tipZ - 0.22);
     }
     const address = (x, base, z, w, angle = 0) => {
       const mat = new THREE.MeshPhongMaterial({ map: textTexture('201', '#e0dbd2', null, 256, 128, 112, 0), alphaTest: 0.42, shininess: 24 });
