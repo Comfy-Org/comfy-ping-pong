@@ -98,6 +98,7 @@ Hard-surfaced props (cabinets, benches, shelving, machines) are built from code 
 | `build_ladder_shelf.mjs` | The beech ladder shelf with the games kit on it: paddle cases, balls, a dartboard and darts, board games. |
 | `build_printer_bench.mjs` | The maker bench: plywood table on a steel frame, an enclosed 3D printer with a boat on the bed, spools of filament. |
 | `build_monitor.mjs` | The desk monitors, black and white: the same shape in two colours. |
+| `build_standing_desk.mjs` | The sit-stand desk: a birch top on two telescopic legs. The layout stretches it upwards for the raised ones. |
 | `build_walking_pad.mjs` | The walking pad (written before the kit, so it stands alone). |
 
 ```bash
