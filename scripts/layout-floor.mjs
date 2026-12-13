@@ -139,7 +139,8 @@ for (const bankX of [-5.4, 1.15]) {
 for (const [x, z] of COLUMNS) add('desks', 'wall_planter.glb', x + 0.27, 1.65, z, 90, flat);
 // Along the fixed pane between the doorways, wheels just inside the aisle.
 add('desks', 'rolling_whiteboard.glb', GLASS_ROOMS[0].minX - 0.32, 0, -11.72, -90);
-add('desks', 'exit_sign.glb', 1.2, 3.05, -6.72, 180, flat);
+// The exit sign hangs on the shared sofa wall just before the turn.
+add('desks', 'exit_sign.glb', GLASS_ROOMS[0].minX + 0.55, 2.48, GLASS_ROOMS[0].maxZ + 0.12, 0, flat);
 add('desks', 'fire_extinguisher_sign.glb', COLUMNS[0][0] + 0.27, 1.3, COLUMNS[0][1], 90, flat);
 
 // Lounge seating faces the bay windows at the outside of the turn.
