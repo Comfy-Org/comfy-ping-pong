@@ -8,7 +8,7 @@
 // the lift lobby east, and opens onto the desks at its north-east.
 // Positions are metres, bottom-centre origin, rotY in degrees (0 = front faces +Z).
 import { readFile, writeFile } from 'node:fs/promises';
-import { deskWing, BOOTH_X, COLUMNS, GLASS_ROOMS, KITCHEN, RETURN_MEETING } from '../src/world/OfficeWorkspace.js';
+import { END_MEETING, deskWing, BOOTH_X, COLUMNS, GLASS_ROOMS, KITCHEN, RETURN_MEETING } from '../src/world/OfficeWorkspace.js';
 
 const path = new URL('../public/assets/office/office_layout.json', import.meta.url);
 const BASE = /^(room_shell|pingpong_table|pingpong_net)\.glb$/;
@@ -26,7 +26,7 @@ add('game', 'duck_portrait.glb', -3.9, 1.2, 3.0, 90, flat);
 add('game', 'drinks_fridge.glb', -3.62, 0, 0.0, 90);
 add('game', 'arcade_basketball.glb', -2.75, 0, -2.0, 90);
 add('game', 'potted_tree.glb', -3.55, 0, -4.4, 40);
-add('game', 'rolling_whiteboard.glb', -2.2, 0, -6.25, 0);
+add('game', 'rolling_whiteboard.glb', END_MEETING.maxX - 0.95, 0, END_MEETING.maxZ + 0.45, 0);
 // Two round café tables (chess and cards) by the foosball, a paper floor lamp by the window.
 for (const [x, z] of [[-2.6, 3.9], [-0.7, 5.0]]) {
   add('game', 'cafe_table.glb', x, 0, z);
@@ -165,9 +165,11 @@ for (const prop of out.slice(wingStart)) {
   prop.position = [world.x, y, world.z];
   prop.rotY -= 90;
 }
-add('meeting', 'cafe_table.glb', -0.55, 0, -11.7);
-add('meeting', 'office_chair_mesh.glb', -1.31, 0, -11.7, 90);
-add('meeting', 'office_chair_mesh.glb', 0.22, 0, -11.7, -90);
+const meetingX = (END_MEETING.minX + END_MEETING.maxX) / 2 - 0.20;
+const meetingZ = (END_MEETING.minZ + END_MEETING.maxZ) / 2;
+add('meeting', 'cafe_table.glb', meetingX, 0, meetingZ);
+add('meeting', 'office_chair_mesh.glb', meetingX - 0.7, 0, meetingZ + 0.23, 110);
+add('meeting', 'office_chair_mesh.glb', meetingX + 0.15, 0, meetingZ - 0.78, -10);
 
 const round = (v) => (Array.isArray(v) ? v.map((n) => Math.round(n * 1000) / 1000) : v);
 await writeFile(path, JSON.stringify([...layout, ...out.map((e) => ({ ...e, position: round(e.position) }))], null, 1) + '\n');

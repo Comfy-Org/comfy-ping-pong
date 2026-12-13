@@ -62,9 +62,9 @@
  {
   "file": "rolling_whiteboard.glb",
   "position": [
-   -2.2,
+   -2,
    0,
-   -6.25
+   -6.75
   ],
   "rotY": 0,
   "zone": "game"
@@ -2051,9 +2051,9 @@
  {
   "file": "cafe_table.glb",
   "position": [
-   -0.55,
+   -2.825,
    0,
-   -11.7
+   -8.625
   ],
   "rotY": 0,
   "zone": "meeting"
@@ -2061,21 +2061,21 @@
  {
   "file": "office_chair_mesh.glb",
   "position": [
-   -1.31,
+   -3.525,
    0,
-   -11.7
+   -8.395
   ],
-  "rotY": 90,
+  "rotY": 110,
   "zone": "meeting"
  },
  {
   "file": "office_chair_mesh.glb",
   "position": [
-   0.22,
+   -2.675,
    0,
-   -11.7
+   -9.405
   ],
-  "rotY": -90,
+  "rotY": -10,
   "zone": "meeting"
  }
 ]

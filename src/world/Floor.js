@@ -176,9 +176,10 @@ export function buildFloor(scene, shell, arena) {
     }
   };
   const carpetAreas = [...DESK_AREAS, ENTRY_DESKS, ...GLASS_ROOMS, RETURN_MEETING, RETURN_SPACE];
-  g = wing;
-  oakFloor(TURN);
+  oakFloor({ ...TURN, minX: END_MEETING.maxX });
+  oakFloor({ ...TURN, maxX: END_MEETING.maxX, minZ: END_MEETING.maxZ });
   finish(END_MEETING, carpet, 1.2);
+  g = wing;
   for (const area of carpetAreas) finish(area, carpet, 1.2);
   oakFloor(LANDING);
   g = floor;
@@ -243,8 +244,10 @@ export function buildFloor(scene, shell, arena) {
     return out;
   };
   windowWall('z', GAME.minZ, SOUTH.maxZ, GAME.minX, 1, every3(GAME.minZ, SOUTH.maxZ, -6));
-  windowWall('z', END_MEETING.minZ, GAME.minZ, GAME.minX, 1);
-  windowWall('x', GAME.minX, GAME.maxX, END_MEETING.minZ, 1);
+  windowWall('z', TURN.minZ, GAME.minZ, GAME.minX, 1);
+  windowWall('x', TURN.minX, TURN.maxX, TURN.minZ, 1, [END_MEETING.maxX]);
+  // The window line steps outward where the desk wing begins.
+  windowWall('z', deskWing.bounds(ENTRY_DESKS).minZ, TURN.minZ, TURN.maxX, 1);
   g = wing;
   windowWall('z', ENTRY_DESKS.minZ, ENTRY_DESKS.maxZ, ENTRY_DESKS.minX, 1);
   windowWall('x', HALL.minX, ENTRY_DESKS.minX, ENTRY_DESKS.minZ, -1);
@@ -386,12 +389,14 @@ export function buildFloor(scene, shell, arena) {
     box(0.055, DROP_CEIL, 0.05, alu, room.minX + 1.25, 0, z, { cast: false });
   }
   g = floor;
-  officePane(GAME.minX, GAME.maxX, END_MEETING.maxZ, END_MEETING.maxZ);
-  const endDoor = END_MEETING.minZ + 0.8;
-  officePane(GAME.maxX, GAME.maxX, END_MEETING.minZ, endDoor);
-  officePane(GAME.maxX, GAME.maxX, endDoor + 1.2, TURN.minZ);
-  for (const x of [GAME.minX + 1.6, GAME.minX + 4, GAME.maxX]) {
-    box(0.046, DROP_CEIL, 0.045, alu, x, 0, END_MEETING.maxZ, { cast: false });
+  // The room sits in the left window bay. The glass ends before the open desk aisle.
+  const endRoom = END_MEETING;
+  const endDoor = endRoom.minZ + 0.58;
+  officePane(endRoom.minX, endRoom.maxX, endRoom.maxZ, endRoom.maxZ);
+  officePane(endRoom.maxX, endRoom.maxX, endRoom.minZ, endDoor);
+  officePane(endRoom.maxX, endRoom.maxX, endDoor + 1.05, endRoom.maxZ);
+  for (const x of [endRoom.minX, (endRoom.minX + endRoom.maxX) / 2, endRoom.maxX]) {
+    box(0.045, DROP_CEIL, 0.045, alu, x, 0, endRoom.maxZ, { cast: false });
   }
 
   // The conference room south of the game room: its glass front onto the corridor runs on a slant,
@@ -559,7 +564,6 @@ export function buildFloor(scene, shell, arena) {
   const tileMap = acousticTileTexture();
   const tiles = new THREE.MeshStandardMaterial({ color: 0xffffff, map: tileMap, bumpMap: tileMap, bumpScale: 1.2, emissive: 0x8a8781, emissiveMap: tileMap, roughness: 1, side: THREE.DoubleSide });
   finish(TURN, tiles, 0.6, DROP_CEIL, true);
-  finish(END_MEETING, tiles, 0.6, DROP_CEIL, true);
   g = wing;
   for (const area of carpetAreas) finish(area, tiles, 0.6, DROP_CEIL, true);
   finish(LANDING, tiles, 0.6, DROP_CEIL, true);
@@ -573,8 +577,8 @@ export function buildFloor(scene, shell, arena) {
     }
   }
   g = floor;
-  troffer(-0.5, -7.9, 0.6, 1.2);
-  troffer(0.6, -11.9, 0.6, 1.2);
+  troffer((endRoom.minX + endRoom.maxX) / 2, (endRoom.minZ + endRoom.maxZ) / 2, 0.6, 1.2);
+  troffer(1.25, -8.35, 0.6, 1.2);
   g = wing;
   troffer(1.6, -7.6, 0.6, 1.2);
   const grille = new THREE.MeshStandardMaterial({ map: grilleTexture(), roughness: 0.8, side: THREE.DoubleSide });
@@ -787,8 +791,8 @@ export function buildFloor(scene, shell, arena) {
     { minX: LANDING.minX + inset, maxX: GAME.maxX - inset, minZ: LANDING.minZ, maxZ: GAME.minZ, top },
   ].map(deskWing.bounds);
   const workspaceAccess = (inset, top) => [
-    { minX: GAME.minX + inset, maxX: GAME.maxX + 0.8, minZ: END_MEETING.minZ + inset, maxZ: GAME.minZ, top },
-    { minX: GAME.minX + inset, maxX: GAME.maxX - inset, minZ: TURN.minZ, maxZ: GAME.minZ + 0.8, top },
+    { minX: GAME.minX + inset, maxX: GAME.maxX + 0.8, minZ: TURN.minZ + inset, maxZ: GAME.minZ, top },
+    { minX: GAME.minX + inset, maxX: GAME.maxX - inset, minZ: GAME.minZ - 0.8, maxZ: GAME.minZ + 0.8, top },
     ...wingAccess(inset, top),
   ];
   const rects = [
