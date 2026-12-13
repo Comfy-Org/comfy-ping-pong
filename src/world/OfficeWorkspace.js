@@ -8,7 +8,8 @@ export const RETURN_MEETING = { minX: KITCHEN.maxX, maxX: 2.15, minZ: RETURN_WIN
 export const RETURN_SPACE = { ...RETURN_MEETING, minX: RETURN_MEETING.maxX, maxX: 5.2 };
 export const LOUNGE = { ...RETURN_WING, maxX: -8.8 };
 // The first room starts at the sofa wall. The three doors share the kitchen's aisle line.
-export const GLASS_ROOMS = [[-14.2, HALL.maxZ], [-17.65, -14.2], [KITCHEN.maxZ, -17.65]].map(([minZ, maxZ]) => ({
+const firstDividerZ = HALL.maxZ - 6.2;
+export const GLASS_ROOMS = [[firstDividerZ, HALL.maxZ], [-17.65, firstDividerZ], [KITCHEN.maxZ, -17.65]].map(([minZ, maxZ]) => ({
   minX: KITCHEN.minX, maxX: KITCHEN.minX + 3.4, minZ, maxZ,
 }));
 export const LONG_WING = { minX: HALL.minX, maxX: KITCHEN.minX, minZ: KITCHEN.maxZ, maxZ: HALL.maxZ };
