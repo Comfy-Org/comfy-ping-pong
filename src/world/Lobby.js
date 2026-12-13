@@ -1440,7 +1440,8 @@ export class Lobby {
         }
         // The Rincon towers and their podium across Howard are white concrete bands.
         const rincon = /Rincon|MIRA/.test(name);
-        const look = rincon ? 'ribbon' : /Steuart/.test(name) ? 'glass' : b.h >= 60 ? (b.id % 2 ? 'glass' : 'precast') : b.h >= 25 ? 'precast' : 'brick';
+        const spearRibbon = b.id === 288714525; // pale horizontal bands beyond the Folger wing
+        const look = rincon || spearRibbon ? 'ribbon' : /Steuart/.test(name) ? 'glass' : b.h >= 60 ? (b.id % 2 ? 'glass' : 'precast') : b.h >= 25 ? 'precast' : 'brick';
         add(look, b.ring, b.m ?? 0, b.h);
       }
     }
@@ -1742,43 +1743,42 @@ export class Lobby {
         new THREE.Quaternion().setFromUnitVectors(up, direction.normalize()), scale));
     };
     for (const [x, z, kind] of list) {
-      const entrance = kind === 'entrancePlane';
-      const plane = entrance || kind === 'plane';
-      // Sample the same seeded variations for every slot so the other trees keep their shapes.
-      const branches = entrance ? [] : wood;
-      const foliage = entrance ? [] : crowns;
-      const tints = entrance ? [] : colors;
-      const frontage = plane && x > HOWARD.near && x <= EAST_X && z < SPEAR.near && z >= BACK_Z;
+      this.colliders.push({ minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2, name: 'tree' });
+      if (kind === 'ficus') {
+        addPrunedFicus(x, z, mulberry(808 + Math.round(x)), wood, crowns, colors, limb);
+        continue;
+      }
+      if (kind === 'entrancePlane') {
+        const tree = makeEntranceTree(mulberry(201));
+        tree.position.set(x, 0, z);
+        this.group.add(tree);
+        continue;
+      }
+      const frontage = x > HOWARD.near && x <= EAST_X && z < SPEAR.near && z >= BACK_Z;
       const crownHeight = frontage ? 10.5 + rnd() * 3.2 : 0;
       const lean = (rnd() - 0.5) * 0.7;
-      const fork = new THREE.Vector3(x + (rnd() - 0.5) * 0.35, (plane ? 3.0 : 2.0) + rnd(), z);
-      limb(branches, new THREE.Vector3(x, 0, z), fork, frontage ? 0.23 : plane ? 0.19 : 0.17);
+      const fork = new THREE.Vector3(x + (rnd() - 0.5) * 0.35, 3.0 + rnd(), z);
+      limb(wood, new THREE.Vector3(x, 0, z), fork, frontage ? 0.23 : 0.19);
       const leader = fork.clone().add(new THREE.Vector3(lean, crownHeight * 0.46, -lean * 0.55));
-      if (frontage) limb(branches, fork, leader, 0.15);
+      if (frontage) limb(wood, fork, leader, 0.15);
       const start = rnd() * Math.PI;
-      const count = plane ? 7 : 8;
+      const count = 7;
       for (let i = 0; i < count; i++) {
         const angle = start + i * Math.PI * 2 / count + rnd() * 0.6;
         const dx = Math.cos(angle), dz = Math.sin(angle);
-        const spread = (plane ? 2.2 : 1.55) * (0.50 + rnd() * 0.50);
+        const spread = 2.2 * (0.50 + rnd() * 0.50);
         const origin = frontage ? fork.clone().lerp(leader, i / count) : fork;
         const elbow = origin.clone().add(new THREE.Vector3(dx * spread * 0.65, 0.8 + rnd(), dz * spread * 0.65));
         const tip = new THREE.Vector3(x + dx * spread, frontage ? crownHeight - 3 + i * 0.43 + rnd()
-          : fork.y + (plane ? 3.3 : 2.3) + rnd() * 1.4, z + dz * spread);
-        limb(branches, origin, elbow, frontage ? 0.112 : 0.089); limb(branches, elbow, tip, 0.058);
-        const radius = (plane ? 1.85 : 1.65) + rnd() * 0.45;
+          : fork.y + 3.3 + rnd() * 1.4, z + dz * spread);
+        limb(wood, origin, elbow, frontage ? 0.112 : 0.089); limb(wood, elbow, tip, 0.058);
+        const radius = 1.85 + rnd() * 0.45;
         for (let layer = 0; layer < 3; layer++) {
           const rot = new THREE.Quaternion().setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.8, angle + layer * Math.PI / 3, (rnd() - 0.5) * 0.6, 'YXZ'));
-          foliage.push(new THREE.Matrix4().compose(tip, rot, new THREE.Vector3(2 * radius, 1.65 * radius, 1)));
-          tints.push(new THREE.Color().setHSL(plane ? 0.222 : 0.254, 0.31 + rnd() * 0.08, (plane ? 0.37 : 0.27) + rnd() * 0.09, THREE.SRGBColorSpace));
+          crowns.push(new THREE.Matrix4().compose(tip, rot, new THREE.Vector3(2 * radius, 1.65 * radius, 1)));
+          colors.push(new THREE.Color().setHSL(0.222, 0.31 + rnd() * 0.08, 0.37 + rnd() * 0.09, THREE.SRGBColorSpace));
         }
       }
-      if (entrance) {
-        const tree = makeEntranceTree(mulberry(201));
-        tree.position.set(x,0,z);
-        this.group.add(tree);
-      }
-      this.colliders.push({ minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2, name: 'tree' });
     }
     const batch = (geo, mat, matrices, tint) => {
       const mesh = new THREE.InstancedMesh(geo, mat, matrices.length);
@@ -2947,6 +2947,37 @@ function spearBrickTexture() {
   return tex(c);
 }
 
+// Clipped street ficus along the opposite curb. Keep the stems in the existing
+// wood batch and the small leaf sprays in the same atlas as the other street trees.
+function addPrunedFicus(x, z, random, wood, foliage, colors, limb) {
+  const foot = new THREE.Vector3(x, 0, z);
+  const fork = foot.clone().add(new THREE.Vector3(random() * 0.30 - 0.15, 1.35 + random() * 0.55, 0));
+  limb(wood, foot, fork, 0.18);
+  const angle = random() * Math.PI * 2;
+  const height = 5.05 + random() * 0.40;
+  const width = 1.98 + random() * 0.48;
+  for (let arm = 0; arm < 6; arm++) {
+    const yaw = angle + arm * Math.PI / 3 + 0.28 * random();
+    const dx = Math.cos(yaw), dz = Math.sin(yaw);
+    const elbow = new THREE.Vector3(x + dx * 0.72, 3.05 + random() * 0.35, z + dz * 0.54);
+    limb(wood, fork, elbow, 0.11 + random() * 0.025);
+    for (const offset of [-0.45, 0.45]) {
+      const tip = new THREE.Vector3(x + dx * width - dz * offset, height + random() * 0.45, z + dz * 1.48 + dx * offset);
+      limb(wood, elbow, tip, 0.07);
+      for (let layer = 0; layer < 4; layer++) {
+        const center = tip.clone().lerp(elbow, layer === 3 ? 0.29 : 0.10 * random());
+        const sunlit = layer === 2;
+        if (sunlit) center.y += 0.48 + 0.24 * random();
+        const rot = new THREE.Quaternion().setFromEuler(new THREE.Euler(
+          0.38 * random() - 0.19, yaw + layer * 0.87, random() * 0.30 - 0.15, 'YXZ'));
+        foliage.push(new THREE.Matrix4().compose(center, rot, new THREE.Vector3(sunlit ? 2.5 : 3.55, sunlit ? 1.52 : 2.55, 1)));
+        colors.push(new THREE.Color().setHSL(0.277 + random() * 0.025, 0.25 + random() * 0.09,
+          (sunlit ? 0.54 : 0.33) + random() * 0.13, THREE.SRGBColorSpace));
+      }
+    }
+  }
+}
+
 // The National Register survey (96000679, section 7) describes six bays on Spear,
 // nine on Howard, and a lower warehouse with a single opening per floor.
 function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
@@ -2964,9 +2995,9 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
   // Draw in metres with y up. The entire elevation shares one sheet, including
   // its projecting brickwork, so joints stay aligned at the edges of the bays.
   ctx.setTransform(W / width, 0, 0, -H / height, 0, H);
-  ctx.fillStyle = '#825547';
+  ctx.fillStyle = onSpear ? '#c8ac9f' : '#825547';
   ctx.fillRect(0, 0, width, height);
-  const brickColors = ['#914f3c', '#8c4938', '#864634', '#985740', '#884b3a', '#93533e'];
+  const brickColors = onSpear ? ['#b9776d', '#c08a7c', '#aa6d64', '#b77d73', '#a6645e', '#bb8178'] : ['#914f3c', '#8c4938', '#864634', '#985740', '#884b3a', '#93533e'];
   for (let row = 0; row * 0.086 < height; row++) {
     for (let x = row % 2 ? -0.16 : 0; x < width; x += 0.34) {
       ctx.fillStyle = brickColors[Math.floor(random() * brickColors.length)];
@@ -2976,11 +3007,21 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
     }
   }
 
+  // Deep horizontal joints cross the street-level masonry, including the
+  // solid panels of the lower wing. Openings painted below interrupt each band.
+  if (onSpear) {
+    for (let y = 1.16; y < height * 0.47; y += 0.516) {
+      ctx.fillStyle = '#795650';
+      ctx.fillRect(0, y, width, 0.083);
+      ctx.fillStyle = '#deb7ac';
+      ctx.fillRect(0, y + 0.083, width, 0.037);
+    }
+  }
   const atlas = tex(sheet, false);
   const masonry = new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.89 });
   const iron = new THREE.MeshStandardMaterial({ color: '#2c2927', roughness: 0.64 });
   const terra = new THREE.MeshStandardMaterial({ color: '#9a604c', roughness: 0.82 });
-  const granite = new THREE.MeshStandardMaterial({ color: '#998e82', roughness: 0.91 });
+  const granite = new THREE.MeshStandardMaterial({ color: onSpear ? '#cbcbca' : '#998e82', roughness: 0.91 });
   const trim = (x, y, z, w, h, d, mat) => lobby._box(w, h, d, mat, x, y, z, { parent: root });
 
   // The back plane carries the glass. Real openings cut into each forward
@@ -3000,11 +3041,12 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
     // On the warehouse frontage only the middle panel has openings.
     if (!warehouse || i === Math.floor(bays / 2)) {
       for (let floor = 0; floor < levels.length; floor++) {
-        const bottom = height * levels[floor];
-        const top = height * (levels[floor + 1] ?? 0.961) - (floor === 0 ? 0.5 : 0.36);
-        const span = bay * (floor === 0 ? 0.79 : warehouse ? 0.46 : 0.69);
+        const service = warehouse && floor === 0;
+        const bottom = service ? 0.025 : height * levels[floor];
+        const top = service ? 2.38 : height * (levels[floor + 1] ?? 0.961) - (floor === 0 ? 0.5 : 0.36);
+        const span = service ? 1.40 : bay * (floor === 0 ? 0.79 : warehouse ? 0.46 : 0.69);
         const radius = span / 2;
-        const rise = floor === levels.length - 1 ? radius * 0.91 : floor < 2 ? radius * 0.32 : 0;
+        const rise = service ? 0 : floor === levels.length - 1 ? radius * 0.91 : floor < 2 ? radius * 0.32 : 0;
         const spring = top - rise;
         const opening = new THREE.Path();
         opening.moveTo(mid - radius, bottom);
@@ -3016,10 +3058,11 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
 
         // Splayed bricks over each arch. Their mortar lines follow the arch.
         if (rise) {
+          const ring = onSpear && !floor ? 0.46 : 0.27;
           for (let j = 0; j < 19; j++) {
             const t0 = j * Math.PI / 19, t1 = (j + 0.94) * Math.PI / 19;
             ctx.beginPath();
-            ctx.ellipse(mid, spring, radius + 0.27, rise + 0.28, 0, t0, t1);
+            ctx.ellipse(mid, spring, radius + ring, rise + ring, 0, t0, t1);
             ctx.ellipse(mid, spring, radius, rise, 0, t1, t0, true);
             ctx.closePath();
             ctx.fillStyle = brickColors[j % brickColors.length]; ctx.fill();
@@ -3061,6 +3104,24 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
             for (const side of [-1, 1]) ctx.fillRect(mid + side * 0.11, bottom + 0.82, 0.035, 0.48);
           }
         }
+        if (onSpear && !warehouse && floor === 0 && recessed) {
+          // Behind the trees these arched bays have broad, dark inset panels.
+          ctx.fillStyle = '#514a48';
+          ctx.fillRect(mid - radius, bottom, span, top - bottom);
+          ctx.fillStyle = '#3d3938';
+          ctx.fillRect(mid - radius, spring - 0.06, span, 0.09);
+          ctx.fillRect(mid - radius, bottom + 1.22, span, 0.032);
+          ctx.fillRect(mid - radius, bottom, 0.115, top - bottom);
+        }
+        if (service) {
+          ctx.fillStyle = '#655d50';
+          ctx.fillRect(mid - radius, bottom, span, top - bottom);
+          ctx.fillStyle = '#34332e';
+          ctx.fillRect(mid - radius, bottom, 0.085, top - bottom);
+          ctx.fillRect(mid - radius, top - 0.11, span, 0.11);
+          ctx.fillStyle = '#b5b1a0';
+          ctx.fillRect(mid + radius - 0.16, 0.93, 0.055, 0.19);
+        }
         ctx.restore();
         if (floor) trim(mid, bottom - 0.105, relief, span + 0.22, 0.105, 0.22, terra);
       }
@@ -3087,10 +3148,21 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
       surround.lineTo(left + bay, cap); surround.lineTo(left, cap); surround.closePath();
       addRelief(surround, 0.13, relief + 0.025);
     }
+    if (onSpear) {
+      // Only solid masonry gets a plinth. Stop the mouldings at the door jambs.
+      const gap = warehouse ? (i === Math.floor(bays / 2) ? 1.40 : 0) : bay * 0.79;
+      const intervals = gap ? [[left, mid - gap / 2], [mid + gap / 2, left + bay]] : [[left, left + bay]];
+      for (const [lo, hi] of intervals) {
+        const cx = (lo + hi) / 2;
+        trim(cx, 0, relief + 0.09, hi - lo, 0.85, 0.23, granite);
+        trim(cx, 0.15, relief + 0.12, hi - lo, 0.11, 0.31, granite);
+        trim(cx, 0.82, relief + 0.14, hi - lo, 0.10, 0.35, granite);
+      }
+    }
     // Rusticated pilasters rise from a light granite plinth. Fine grooves keep
     // their courses distinct from the recessed spandrels between the windows.
     for (const x of [left + 0.02, left + bay - 0.29]) {
-      trim(x + 0.135, 0, relief, 0.27, 1.05, 0.18, granite);
+      if (!onSpear) trim(x + 0.135, 0, relief, 0.27, 1.05, 0.18, granite);
       ctx.fillStyle = 'rgba(49,30,25,0.44)';
       for (let y = 1.05; y < height - 0.5; y += 0.52) ctx.fillRect(x, y, 0.27, 0.035);
     }
