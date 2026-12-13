@@ -251,6 +251,7 @@ export class Lobby {
     this._sky();
     this._merged(() => this._lobbyShell());
     this.reflections = new StreetReflections(street, toGame, {
+      traffic: { position: { x: -18.3, y: 1.2, z: -17 } },
       spear: { position: { x: DOOR_MID, y: 8, z: FRONT_Z + 1 }, exclude: [288645263, 1550628438, 1550628439, 1550628440] },
       rincon: { position: { x: -38, y: 15, z: -10 }, exclude: HowardFrontage.rinconIds },
       steuart: { position: { x: -14, y: 13, z: -51 }, exclude: [667097308] },
@@ -2134,7 +2135,7 @@ export class Lobby {
 
   /** One of Cars.js's models, added to the street; its wheels listed for spinning. */
   _carModel(i, opts) {
-    const c = makeCar(i, opts);
+    const c = makeCar(i, { ...opts, reflections: this.reflections });
     c.wheels = [];
     c.obj.traverse((o) => o.userData.wheel && c.wheels.push(o));
     this.group.add(c.obj);
@@ -2148,7 +2149,7 @@ export class Lobby {
     plan.forEach(([li, s], i) => {
       const lane = LANES[li];
       // A Muni bus on Howard's outbound lane; everyday cars elsewhere.
-      const m = this._carModel(i, li === 4 ? { kind: 'bus' } : { parked: true });
+      const m = this._carModel(i, li === 4 ? { kind: 'bus' } : { parked: true, driver: true });
       const { obj: car, len, wheels } = m;
       car.rotation.y = lane.axis === 'x' ? (lane.dir * Math.PI) / 2 : lane.dir > 0 ? 0 : Math.PI;
       if (lane.axis === 'x') car.position.set(s, ROAD_Y, lane.c);
