@@ -2150,11 +2150,11 @@ export class Lobby {
       const lane = LANES[li];
       // A Muni bus on Howard's outbound lane; everyday cars elsewhere.
       const m = this._carModel(i, li === 4 ? { kind: 'bus' } : { parked: true, driver: true });
-      const { obj: car, len, wheels } = m;
+      const { obj: car, len, wheels, setBraking } = m;
       car.rotation.y = lane.axis === 'x' ? (lane.dir * Math.PI) / 2 : lane.dir > 0 ? 0 : Math.PI;
       if (lane.axis === 'x') car.position.set(s, ROAD_Y, lane.c);
       else car.position.set(lane.c, ROAD_Y, s);
-      this._carList.push({ car, wheels, lane, len, speed: 8, max: m.kind === 'bus' ? 7 : 8 + (i % 3) * 1.5, honked: 0 });
+      this._carList.push({ car, wheels, setBraking, lane, len, speed: 8, max: m.kind === 'bus' ? 7 : 8 + (i % 3) * 1.5, honked: 0 });
     });
     // Parked, along both curbs (as in Street View), clear of the entrance and the corners.
     const parked = [
@@ -2315,6 +2315,7 @@ export class Lobby {
       if (toLine > -0.2 && (col === 'r' || (col === 'y' && toLine > 5))) red = toLine - 0.3;
       const stop = Math.min(gap - 2.5, person - 1.5, red);
       const target = stop < 0 ? 0 : Math.min(c.max, stop * 1.2);
+      c.setBraking(target < c.speed - 0.15 || target < 0.45);
       c.speed += (target - c.speed) * Math.min(1, dt * (target < c.speed ? 4 : 1.2));
       if (person < 6 && c.speed < 1 && this._t - c.honked > 4) {
         c.honked = this._t;
