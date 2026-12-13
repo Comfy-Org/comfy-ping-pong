@@ -21,7 +21,11 @@ const CAR = { minX: WALL_X + WALL_T, maxX: WALL_X + WALL_T + 2.2, minZ: -0.55, m
 const MID_Z = (DOOR.z0 + DOOR.z1) / 2;
 /** Where you stand to call it, and where you end up when you walk out. */
 export const ELEVATOR_SPOT = { x: WALL_X - 0.75, z: MID_Z };
-/** Space the camera may use inside the car and the doorway (added to each world's camRects). */
+/**
+ * Space the camera may use inside the car and the doorway (added to each world's camRects).
+ * `closed` ones don't count: the doorway is only open to it during a ride (see tick), or it would
+ * follow you through shut doors and look at their inside.
+ */
 export const ELEVATOR_CAM_RECTS = [
   { minX: WALL_X - 0.4, maxX: CAR.minX + 0.1, minZ: DOOR.z0 + 0.05, maxZ: DOOR.z1 - 0.05, top: DOOR.h - 0.1 },
   { minX: CAR.minX, maxX: CAR.maxX - 0.08, minZ: CAR.minZ + 0.08, maxZ: CAR.maxZ - 0.08, top: CAR.h - 0.1 },
@@ -228,7 +232,8 @@ export class Elevator {
     // Inside, the display sits at the top of the button column, right of the doors facing out.
     const PANEL_Z = DOOR.z0 - 0.3;
     const inside = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.075), this.indicator.material);
-    inside.position.set(CAR.minX + 0.043, 1.86, PANEL_Z);
+    // (1.5 mm proud of its dark housing: level with it, the two flicker through each other.)
+    inside.position.set(CAR.minX + 0.0445, 1.86, PANEL_Z);
     inside.rotation.y = Math.PI / 2;
     g.add(inside);
     // Call button outside, to the left of the doors.
@@ -419,7 +424,8 @@ export class Elevator {
     // turn towards Comfy's doors and reception.
     const office = to === 'office';
     const look = office ? new THREE.Vector3(ELEVATOR_SPOT.x - 0.9, 1.2, MID_Z + 6) : new THREE.Vector3(WALL_X - 6, 1.2, MID_Z - 1);
-    this._camGoal(new THREE.Vector3(CAR.minX + 0.5, 1.7, MID_Z + (office ? -0.35 : 0.35)), look, 1.4);
+    // The camera follows you right out, so the doors don't shut with it still in the car.
+    this._camGoal(new THREE.Vector3(WALL_X - 0.6, 1.8, MID_Z + (office ? -0.15 : 0.35)), look, 2.3);
     await this._walkTo(w, ELEVATOR_SPOT.x - 0.9, MID_Z, 1.3);
     if (office) await this._turnTo(w, 0);
     // Hand the camera back, behind you.
@@ -455,6 +461,7 @@ export class Elevator {
     const e = this.doorT * this.doorT * (3 - 2 * this.doorT);
     const leafW = (DOOR.z1 - DOOR.z0) / 2;
     for (const l of this.leaves) l.position.z = MID_Z + (l.userData.side * leafW) / 2 + l.userData.side * leafW * 0.98 * e;
+    ELEVATOR_CAM_RECTS[0].closed = !this._busy;
     if (this._video) this._renderVideo();
     // The car's light is on whenever you can see in: doors opening, or you're inside.
     this.light.intensity = this._busy || this.doorT > 0.001 ? this._lightOn : 0;

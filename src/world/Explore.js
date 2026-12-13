@@ -581,7 +581,7 @@ const _otherHead = new THREE.Vector3();
 /** Moves `p` toward `from` so the segment between them stays inside the camera's space. */
 Explore.prototype._clampToView = function (from, p) {
   const within = (v, r) => v.x > r.minX && v.x < r.maxX && v.z > r.minZ && v.z < r.maxZ;
-  const inside = (v) => this.camRects.some((r) => within(v, r) && v.y < r.top) && !this.camBlocks?.some((r) => within(v, r));
+  const inside = (v) => this.camRects.some((r) => !r.closed && within(v, r) && v.y < r.top) && !this.camBlocks?.some((r) => within(v, r));
   _ray.subVectors(p, from);
   const len = _ray.length();
   if (len < 1e-4) return;
