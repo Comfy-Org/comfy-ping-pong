@@ -3,7 +3,7 @@ import { loadBayView } from './BayView.js';
 import {
   HALL, KITCHEN, GLASS_ROOMS, COLUMNS, LANDING, DESK_AREAS, ENTRY_DESKS,
   RETURN_WING, LOUNGE, RETURN_MEETING, RETURN_SPACE, deskWing, liftHall,
-  BOOTH_X, TURN, END_MEETING,
+  BOOTH_X, TURN, END_MEETING, WINDOW_AISLE,
 } from './OfficeWorkspace.js';
 
 export { HALL };
@@ -75,7 +75,7 @@ export const ZONES = [
   ...[FRONT_ROOM, RECEPTION].map(bounds => ({ id: 'reception', name: 'Reception', surface: 'wood', ...bounds })),
   { id: 'conference', name: 'Conference room', surface: 'carpet', ...CONF },
   { id: 'meeting', name: 'Meeting room', surface: 'carpet', ...END_MEETING },
-  { id: 'desks', name: 'Desk aisle', surface: 'wood', ...TURN },
+  ...[TURN, WINDOW_AISLE].map(area => ({ id: 'desks', name: 'Desk aisle', surface: 'wood', ...area })),
   { id: 'desks', name: 'Desks', surface: 'carpet', ...deskWing.bounds(ENTRY_DESKS) },
   { id: 'meeting', name: 'Meeting room', surface: 'carpet', ...deskWing.bounds(RETURN_MEETING) },
   { id: 'office', name: 'Office space', surface: 'carpet', ...deskWing.bounds(RETURN_SPACE) },
@@ -176,7 +176,7 @@ export function buildFloor(scene, shell, arena) {
     }
   };
   const carpetAreas = [...DESK_AREAS, ENTRY_DESKS, ...GLASS_ROOMS, RETURN_MEETING, RETURN_SPACE];
-  oakFloor({ ...TURN, minX: END_MEETING.maxX });
+  oakFloor({ ...WINDOW_AISLE, maxZ: TURN.maxZ });
   oakFloor({ ...TURN, maxX: END_MEETING.maxX, minZ: END_MEETING.maxZ });
   finish(END_MEETING, carpet, 1.2);
   g = wing;
@@ -245,9 +245,11 @@ export function buildFloor(scene, shell, arena) {
   };
   windowWall('z', GAME.minZ, SOUTH.maxZ, GAME.minX, 1, every3(GAME.minZ, SOUTH.maxZ, -6));
   windowWall('z', TURN.minZ, GAME.minZ, GAME.minX, 1);
-  windowWall('x', TURN.minX, TURN.maxX, TURN.minZ, 1, [END_MEETING.maxX]);
-  // The window line steps outward where the desk wing begins.
-  windowWall('z', deskWing.bounds(ENTRY_DESKS).minZ, TURN.minZ, TURN.maxX, 1);
+  windowWall('x', TURN.minX, END_MEETING.maxX, TURN.minZ, 1);
+  windowWall('z', WINDOW_AISLE.minZ, WINDOW_AISLE.maxZ, WINDOW_AISLE.minX, 1);
+  windowWall('x', WINDOW_AISLE.minX, WINDOW_AISLE.maxX, WINDOW_AISLE.minZ, 1);
+  box(0.53, WALL_H, 0.30, wallMat, WINDOW_AISLE.maxX, 0, WINDOW_AISLE.minZ + 0.09);
+
   g = wing;
   windowWall('z', ENTRY_DESKS.minZ, ENTRY_DESKS.maxZ, ENTRY_DESKS.minX, 1);
   windowWall('x', HALL.minX, ENTRY_DESKS.minX, ENTRY_DESKS.minZ, -1);
@@ -563,6 +565,7 @@ export function buildFloor(scene, shell, arena) {
   // grilles. Lights point down, so the tiles get a little glow of their own (bounce light).
   const tileMap = acousticTileTexture();
   const tiles = new THREE.MeshStandardMaterial({ color: 0xffffff, map: tileMap, bumpMap: tileMap, bumpScale: 1.2, emissive: 0x8a8781, emissiveMap: tileMap, roughness: 1, side: THREE.DoubleSide });
+  finish(WINDOW_AISLE, tiles, 0.6, DROP_CEIL, true);
   finish(TURN, tiles, 0.6, DROP_CEIL, true);
   g = wing;
   for (const area of carpetAreas) finish(area, tiles, 0.6, DROP_CEIL, true);
@@ -578,6 +581,7 @@ export function buildFloor(scene, shell, arena) {
   }
   g = floor;
   troffer((endRoom.minX + endRoom.maxX) / 2, (endRoom.minZ + endRoom.maxZ) / 2, 0.6, 1.2);
+  troffer(1.25, -11.65, 0.6, 1.2);
   troffer(1.25, -8.35, 0.6, 1.2);
   g = wing;
   troffer(1.6, -7.6, 0.6, 1.2);
@@ -704,6 +708,27 @@ export function buildFloor(scene, shell, arena) {
     }
   }
   addDesktopDetails(g, arena.props);
+  // The white monitor carton sits directly behind the walking pad at the wood/carpet seam.
+  const cartonX = WINDOW_AISLE.maxX + 0.26, cartonZ = WINDOW_AISLE.minZ + 4.34;
+  box(0.67, 0.47, 0.16, mat(0xebe9e3), cartonX, 0, cartonZ);
+  const cartonArt = document.createElement('canvas');
+  cartonArt.width = 120;
+  cartonArt.height = 80;
+  const print = cartonArt.getContext('2d');
+  print.fillStyle = '#dedcd5';
+  print.fillRect(0, 0, 120, 80);
+  print.fillStyle = '#292e33';
+  print.fillRect(21, 14, 78, 49);
+  print.fillRect(57, 63, 6, 6);
+  print.fillRect(47, 69, 26, 2);
+  const ink = print.createLinearGradient(24, 52, 96, 21);
+  for (const [i, color] of ['#e89541', '#d14a63', '#6959b6', '#3268ac'].entries()) ink.addColorStop(i / 3, color);
+  print.fillStyle = ink;
+  print.fillRect(24, 17, 72, 42);
+  const label = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.43), mat(0xffffff, { map: canvasTex(cartonArt) }));
+  label.position.set(cartonX, 0.25, cartonZ + 0.081);
+  g.add(label);
+  solid(cartonX - 0.335, cartonX + 0.335, cartonZ - 0.08, cartonZ + 0.08, 'carton');
 
   // ---- the game room's weight rack (between the windows, by the table's south end)
   weightRack(g, -3.72, 1.5);
@@ -753,7 +778,7 @@ export function buildFloor(scene, shell, arena) {
   spot(6.05, 12.4, OPEN_CEIL - 0.4, 0xfff6e7, 12, 9, 1.2); // window seating
   g = wing;
   spot(1.8, -17.8, DROP_CEIL - 0.05, 0xfff6ea, 7, 8, 1.3); // meeting rooms
-  spot(0.4, -8.65, DROP_CEIL - 0.05, 0xfff9ef, 10, 8, 1.2); // window desk
+  spot(-10.25, -7.8, DROP_CEIL - 0.05, 0xfffaf5, 23, 8, 1.3); // window desks
   spot(-6.5, -8.2, DROP_CEIL - 0.05, 0xfff6ea, 5, 6, 1.3); // the north-west meeting room
   spot(KITCHEN.minX + 4.0, KITCHEN.minZ + 3.2, KITCHEN_CEIL - 0.1, 0xffe9cc, 14, 13, 1.3); // kitchen + dining
   g = lifts;
@@ -791,6 +816,8 @@ export function buildFloor(scene, shell, arena) {
     { minX: LANDING.minX + inset, maxX: GAME.maxX - inset, minZ: LANDING.minZ, maxZ: GAME.minZ, top },
   ].map(deskWing.bounds);
   const workspaceAccess = (inset, top) => [
+    { minX: WINDOW_AISLE.minX + inset, maxX: WINDOW_AISLE.maxX + 0.8,
+      minZ: WINDOW_AISLE.minZ + inset, maxZ: WINDOW_AISLE.maxZ + 0.8, top },
     { minX: GAME.minX + inset, maxX: GAME.maxX + 0.8, minZ: TURN.minZ + inset, maxZ: GAME.minZ, top },
     { minX: GAME.minX + inset, maxX: GAME.maxX - inset, minZ: GAME.minZ - 0.8, maxZ: GAME.minZ + 0.8, top },
     ...wingAccess(inset, top),

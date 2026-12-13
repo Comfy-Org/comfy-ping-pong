@@ -553,74 +553,147 @@
  {
   "file": "standing_desk.glb",
   "position": [
-   5.6,
+   3.74,
    0,
-   -11.4
+   -12.38
   ],
-  "rotY": 0,
+  "rotY": -90,
   "zone": "desks"
  },
  {
   "file": "monitor_black.glb",
   "position": [
-   5.27,
+   3.95,
    0.74,
-   -11.61
+   -12.71
   ],
-  "rotY": 0,
+  "rotY": -90,
   "zone": "desks",
   "castShadow": false
  },
  {
   "file": "monitor_black.glb",
   "position": [
-   5.93,
+   3.95,
    0.74,
-   -11.61
+   -12.05
   ],
-  "rotY": 0,
+  "rotY": -90,
   "zone": "desks",
   "castShadow": false
  },
  {
   "file": "office_chair_mesh.glb",
   "position": [
-   5.6,
+   2.83,
    0,
-   -10.49
+   -12.38
   ],
-  "rotY": 180,
+  "rotY": 90,
   "zone": "desks"
  },
  {
   "file": "standing_desk.glb",
   "position": [
-   4.05,
+   3.74,
    0,
-   -11.4
+   -10.86
   ],
-  "rotY": 0,
+  "rotY": -90,
   "zone": "desks"
  },
  {
-  "file": "monitor_black.glb",
+  "file": "monitor_white.glb",
   "position": [
-   4.05,
+   3.95,
    0.74,
-   -11.61
+   -10.86
   ],
-  "rotY": 0,
+  "rotY": -90,
   "zone": "desks",
   "castShadow": false
  },
  {
   "file": "office_chair_mesh.glb",
   "position": [
-   4.05,
+   2.83,
    0,
-   -10.49
+   -10.86
+  ],
+  "rotY": 90,
+  "zone": "desks"
+ },
+ {
+  "file": "standing_desk.glb",
+  "position": [
+   4.52,
+   0,
+   -12.38
+  ],
+  "rotY": 90,
+  "zone": "desks"
+ },
+ {
+  "file": "monitor_black.glb",
+  "position": [
+   4.31,
+   0.74,
+   -12.38
+  ],
+  "rotY": 90,
+  "zone": "desks",
+  "castShadow": false
+ },
+ {
+  "file": "office_chair_mesh.glb",
+  "position": [
+   5.43,
+   0,
+   -12.38
+  ],
+  "rotY": 270,
+  "zone": "desks"
+ },
+ {
+  "file": "standing_desk.glb",
+  "position": [
+   4.6,
+   0,
+   -9.1
   ],
   "rotY": 180,
+  "zone": "desks",
+  "scaleY": 1.4324324324324325
+ },
+ {
+  "file": "monitor_white.glb",
+  "position": [
+   4.6,
+   1.06,
+   -8.89
+  ],
+  "rotY": 180,
+  "zone": "desks",
+  "castShadow": false
+ },
+ {
+  "file": "office_chair_mesh.glb",
+  "position": [
+   4.6,
+   0,
+   -10.01
+  ],
+  "rotY": 360,
+  "zone": "desks"
+ },
+ {
+  "file": "walking_pad.glb",
+  "position": [
+   3.31,
+   0,
+   -8.69
+  ],
+  "rotY": 90,
   "zone": "desks"
  },
  {

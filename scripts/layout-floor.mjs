@@ -8,7 +8,7 @@
 // the lift lobby east, and opens onto the desks at its north-east.
 // Positions are metres, bottom-centre origin, rotY in degrees (0 = front faces +Z).
 import { readFile, writeFile } from 'node:fs/promises';
-import { END_MEETING, deskWing, BOOTH_X, COLUMNS, GLASS_ROOMS, KITCHEN, RETURN_MEETING } from '../src/world/OfficeWorkspace.js';
+import { WINDOW_AISLE, END_MEETING, deskWing, BOOTH_X, COLUMNS, GLASS_ROOMS, KITCHEN, RETURN_MEETING } from '../src/world/OfficeWorkspace.js';
 
 const path = new URL('../public/assets/office/office_layout.json', import.meta.url);
 const BASE = /^(room_shell|pingpong_table|pingpong_net)\.glb$/;
@@ -97,10 +97,17 @@ function workstation(x, z, heading, dual = false, whiteBack = false, standing = 
   place('office_chair_mesh.glb', 0, 0.91, 0, 180);
 }
 
-// Everything from here on uses the long wing's local axes.
+// From the sofa the paired low worktops sit at the carpet edge, end-on to the windows.
+const carpetEdge = WINDOW_AISLE.maxX;
+const windowDeskZ = WINDOW_AISLE.minZ + 1.12;
+workstation(carpetEdge + 0.54, windowDeskZ, -90, true);
+workstation(carpetEdge + 0.54, windowDeskZ + 1.52, -90, false, true);
+workstation(carpetEdge + 1.32, windowDeskZ, 90);
+workstation(carpetEdge + 1.40, windowDeskZ + 3.28, 180, false, true, true);
+add('desks', 'walking_pad.glb', carpetEdge + 0.11, 0, windowDeskZ + 3.69, 90);
+
+// The remaining banks use the long wing's local axes.
 const wingStart = out.length;
-workstation(-10.7, -9.0, 90, true);
-workstation(-10.7, -7.45, 90);
 // Two banks run down the outer arm. The clear inner aisle turns past the kitchen
 // into the return arm, where a shorter row leads back to the elevator doors.
 for (const z of [-12.6, -16.8, -21.0, -25.2]) {

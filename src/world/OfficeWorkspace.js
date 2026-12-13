@@ -40,4 +40,8 @@ export const liftHall = quarterTurn(14.6, 0);
 export const TURN = { minX: -4.2, maxX: 3.2, minZ: -10.05, maxZ: -6.6 };
 // At 0:30 in the walkthrough the whiteboard stands against a single small glass room.
 export const END_MEETING = { ...TURN, maxX: TURN.minX + 3.15, maxZ: TURN.minZ + 2.85 };
+// The wood aisle continues past the small glass room to the same window line as the desks.
+export const WINDOW_AISLE = {
+  minX: END_MEETING.maxX, maxX: TURN.maxX, minZ: deskWing.bounds(ENTRY_DESKS).minZ, maxZ: TURN.minZ,
+};
 export const BOOTH_X = -5.0;
