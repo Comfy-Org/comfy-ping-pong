@@ -39,7 +39,7 @@ export class Lobby {
         <div class="chars">${PICKS.map((id) => ROSTER[id])
           .map(
             (d) => `<button type="button" class="char${d.id === this.pick ? ' on' : ''}" data-id="${d.id}" style="--c:#${d.color.toString(16).padStart(6, '0')}">
-              <i>${d.name[0]}</i><b>${d.name}</b><small>${d.handedness}-handed</small></button>`
+              <i><img src="/portraits/${d.id}.webp" alt="" width="84" height="84" draggable="false" /></i><b>${d.name}</b><small>${d.handedness}-handed</small></button>`
           )
           .join('')}</div>
         <button data-a="ai" class="primary">Enter the office</button>
