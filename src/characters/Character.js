@@ -67,7 +67,18 @@ const SEAT = {
   kneesUp: 0.55, kneesDown: 0.4, // limits on the thighs' slope, as sines
   feetApart: 0.03, // how much wider than standing each foot goes (m)
   kneesApart: 0.16,
+  turnFirst: 0.7, turned: 0.5, // further than this from facing out of the seat, turn first, until within this (rad)
+  brisk: 1.5, // how much quicker than usual that turn is
+  out: 0.4, // how far in front of the seat you stand to sit down (m)
+  shuffle: 0.6, // how fast you step back to there (m/s)
+  pace: 1.4, // how fast you get between where you stand and the front of the seat (m/s)
+  twist: 0.3, // how much of a look to the side comes from the chest (as a share of the neck's)
 };
+
+/** When, as a share of the way through sitting down, the pose is at `k` (0 standing → 1 seated; see _updateSit). */
+function seatTime(k, split) {
+  return k < 0.35 ? (split * k) / 0.35 : split + ((1 - split) * (k - 0.35)) / 0.65;
+}
 
 function wrap(a) {
   return Math.atan2(Math.sin(a), Math.cos(a));
@@ -543,17 +554,75 @@ export class Character {
         const from = this._standAt ?? { x: w.pos.x, z: w.pos.z, yaw: w.yaw };
         // Already seated and just switching seat info (chess re-sync): no new animation.
         const instant = anim?.mode === 'sit' && Math.hypot(anim.st.x - w.sit.x, anim.st.z - w.sit.z) < 0.05;
-        this._seatAnim = { mode: 'sit', t: instant ? 9 : 0, dur: 0.95, st: w.sit, from };
+        // Facing the seat (you walk up to it that way): step round on the spot first, like any
+        // other turn, and sit once your back is to it. (walk.pos is the seat already.)
+        const left = Math.abs(wrap(w.sit.yaw - from.yaw));
+        // (Or halfway up from that same seat: just go back down.)
+        const again = anim?.mode === 'stand' && Math.hypot(anim.st.x - w.sit.x, anim.st.z - w.sit.z) < 0.05;
+        if (!instant && !again && this._standAt && w._body !== undefined && left > (w._toSit ? SEAT.turned : SEAT.turnFirst)) {
+          w._toSit = true;
+          this._seatAnim = null;
+          // (Backing up to the seat as you turn, if you're in front of it.)
+          const to = this._seatFront(w.sit, from);
+          const far = to.room ? Math.hypot(to.x - from.x, to.z - from.z) : 0;
+          const step = far > 0 ? Math.min(1, (SEAT.shuffle * dt) / far) : 0;
+          const face = w.yaw;
+          // Still walking up to it: come to a stop before turning.
+          w.yaw = w._env > 0.12 ? from.yaw : w.sit.yaw;
+          w.speed = 0;
+          this._poseWalk(dt, from.x + (to.x - from.x) * step, from.z + (to.z - from.z) * step);
+          w.yaw = face;
+          return;
+        }
+        const start = again ? anim.end : from;
+        const next = { mode: 'sit', t: 0, st: w.sit, from: start, ...this._seatPath(w.sit, start, 0.95) };
+        next.t = instant ? 9 : again ? next.dur * seatTime(anim.k, next.split) : 0;
+        this._seatAnim = next;
       }
       // The seat animation turns the body itself: start the turning solver afresh after it.
+      w._toSit = false;
       w._body = undefined;
       w._stand = null;
       return this._updateSit(dt);
     }
-    if (anim?.mode === 'sit') this._seatAnim = { mode: 'stand', t: 0, dur: 0.75, st: anim.st };
+    // Changed your mind while still turning round: carry on from where you are.
+    if (w._toSit && this._standAt) w._behind = { x: this._standAt.x - w.pos.x, z: this._standAt.z - w.pos.z };
+    w._toSit = false;
+    if (anim?.mode === 'sit') {
+      // (From wherever sitting down had got to.)
+      const next = { mode: 'stand', st: anim.st, ...this._seatPath(anim.st, w.pos, 0.75) };
+      next.t = next.dur * (1 - seatTime(anim.k ?? 1, next.split));
+      this._seatAnim = next;
+    }
     if (this._seatAnim?.mode === 'stand') {
       if (this._seatAnim.t < this._seatAnim.dur) return this._updateSit(dt);
+      // Up, right in front of the seat: walk.pos is a step further out, so take that step.
+      const { front } = this._seatAnim;
+      w._behind = front.room ? { x: front.x - w.pos.x, z: front.z - w.pos.z } : null;
       this._seatAnim = null;
+    }
+    const b = w._behind;
+    if (!b) return this._poseWalk(dt);
+    const far = Math.hypot(b.x, b.z);
+    const left = Math.max(0, 1 - (SEAT.shuffle * dt) / Math.max(far, 1e-6));
+    b.x *= left;
+    b.z *= left;
+    if (left === 0 || far > 0.8) w._behind = null;
+    this._poseWalk(dt, w.pos.x + b.x, w.pos.z + b.z);
+  }
+
+  /**
+   * Standing, walking, jogging and turning: the whole body, for where `walk` is now, or with the
+   * body at (x, z) instead.
+   */
+  _poseWalk(dt, x, z) {
+    const w = this.walk;
+    if (x !== undefined) {
+      const at = { x: w.pos.x, z: w.pos.z };
+      w.pos.set(x, 0, z);
+      this._poseWalk(dt);
+      w.pos.set(at.x, 0, at.z);
+      return;
     }
     // Where the body faces this frame (the root solver eases it toward walk.yaw).
     const yaw = this._solveRoot(dt);
@@ -579,7 +648,7 @@ export class Character {
       w.phase = Math.PI / 2 + (u + (first === 'l' ? 0 : 0.5)) * Math.PI * 2;
       w._stepK = undefined;
     }
-    w._env += (envTarget - w._env) * Math.min(1, dt * (envTarget > w._env ? 6 : 4));
+    w._env += (envTarget - w._env) * Math.min(1, dt * (envTarget > w._env ? 6 : w._toSit ? 9 : 4));
     if (w._env < 0.01) w._env = 0;
     const moving = w._env; // 0 standing → 1 walking
     const jog = THREE.MathUtils.clamp((w.speed - 1.6) / 1.7, 0, 1); // 0 walking → 1 jogging
@@ -1126,9 +1195,10 @@ export class Character {
     if (moving > 0.3 || Math.abs(err) > TURN.start) w._turning = true;
     else if (Math.abs(err) < 0.03 && Math.abs(w._bodyVel) < 0.2) w._turning = false;
     const goal = w._turning ? err : 0;
-    const k = lerp(TURN.kStand, TURN.kWalk, moving);
-    const maxV = lerp(TURN.vStand, TURN.vWalk, moving) + (TURN.vJog - TURN.vWalk) * jog;
-    const maxA = lerp(TURN.aStand, TURN.aWalk, moving);
+    const brisk = w._toSit ? SEAT.brisk : 1;
+    const k = lerp(TURN.kStand * brisk, TURN.kWalk, moving);
+    const maxV = lerp(TURN.vStand * brisk, TURN.vWalk, moving) + (TURN.vJog - TURN.vWalk) * jog;
+    const maxA = lerp(TURN.aStand * brisk, TURN.aWalk, moving);
     const acc = clamp(k * goal - 2 * Math.sqrt(k) * w._bodyVel, -maxA, maxA);
     w._bodyVel = clamp(w._bodyVel + acc * dt, -maxV, maxV);
     let next = w._body + w._bodyVel * dt;
@@ -1201,7 +1271,7 @@ export class Character {
         st.step = {
           key,
           t: 0,
-          dur: 0.3 + 0.08 * Math.min(1, turnLeft / 1.5),
+          dur: (0.3 + 0.08 * Math.min(1, turnLeft / 1.5)) / (w._toSit ? SEAT.brisk : 1),
           from: { ...st[key] },
           pivot: st.count === 0 && Math.abs(err) > TURN.pivot,
           pivotFrom: st[key === 'l' ? 'r' : 'l'].yaw,
@@ -1264,6 +1334,28 @@ export class Character {
   }
 
   /**
+   * Where you stand to sit down, coming from (or getting up to) `spot`. In front of the seat
+   * (`room`), it's where your feet rest once seated, so they stay put as the hips go back and
+   * down. From beside or behind, where something may be in front, you squeeze in closer.
+   */
+  _seatFront(st, spot) {
+    const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);
+    const dx = spot.x - st.x, dz = spot.z - st.z;
+    const room = dx * fx + dz * fz > 0.3 && Math.abs(dx * fz - dz * fx) < 0.4;
+    const out = room ? SEAT.out * (this.def.height / 1.78) : 0.2;
+    return { x: st.x + fx * out, z: st.z + fz * out, room };
+  }
+
+  /** Where sitting down or standing up goes through, and how long it takes (getting round a chair takes longer). */
+  _seatPath(st, spot, base) {
+    const front = this._seatFront(st, spot);
+    const far = Math.hypot(spot.x - front.x, spot.z - front.z);
+    const move = THREE.MathUtils.clamp(far / SEAT.pace, 0.35 * base, 0.8);
+    const dur = 0.65 * base + move;
+    return { front, dur, split: move / dur };
+  }
+
+  /**
    * Seated at a table: walk.sit = { y: seat height, table: { x, z, top } }.
    * Thighs forward, shins down, hands resting on the table; walk.reach = { point, t }
    * sends the racket hand to a point for t seconds (e.g. moving a chess piece).
@@ -1278,12 +1370,14 @@ export class Character {
     const smooth = (v) => v * v * (3 - 2 * v);
     // k: 0 standing → 1 seated. Sitting runs it forward, standing up runs it backward.
     const lin = clamp01(anim.t / anim.dur);
-    const k = anim.mode === 'sit' ? lin : 1 - lin;
+    let k = anim.mode === 'sit' ? lin : 1 - lin;
+    k = anim.k = k < anim.split ? (0.35 * k) / anim.split : 0.35 + (0.65 * (k - anim.split)) / (1 - anim.split);
     // Path: the standing spot → just in front of the seat (turning to face away from the
     // chair) → back and down onto the seat. Standing up ends wherever walk.pos now is.
-    const frontX = st.x + Math.sin(st.yaw) * 0.2;
-    const frontZ = st.z + Math.cos(st.yaw) * 0.2;
-    const end = anim.mode === 'sit' ? anim.from : { x: w.pos.x, z: w.pos.z, yaw: w.yaw };
+    const { x: frontX, z: frontZ, room } = anim.front;
+    const end = (anim.end = anim.mode === 'sit' ? anim.from : { x: room ? frontX : w.pos.x, z: room ? frontZ : w.pos.z, yaw: w.yaw });
+    // Lowering happens in the second half; standing up rises a little quicker (a push-off).
+    const down = smooth(clamp01((k - 0.35) / 0.6));
     let x, z, yaw;
     if (k < 0.35) {
       const u = smooth(k / 0.35);
@@ -1292,13 +1386,10 @@ export class Character {
       const dy = Math.atan2(Math.sin(st.yaw - end.yaw), Math.cos(st.yaw - end.yaw));
       yaw = end.yaw + dy * u;
     } else {
-      const u = smooth((k - 0.35) / 0.65);
-      x = frontX + (st.x - frontX) * u;
-      z = frontZ + (st.z - frontZ) * u;
+      x = frontX + (st.x - frontX) * down;
+      z = frontZ + (st.z - frontZ) * down;
       yaw = st.yaw;
     }
-    // Lowering happens in the second half; standing up rises a little quicker (a push-off).
-    const down = smooth(clamp01((k - 0.3) / 0.62));
     const bump = Math.sin(Math.PI * clamp01((k - 0.25) / 0.75)); // most bent / leaning mid-way
     const hipsY = this._hipsRestY ?? 0.95 * (this.def.height / 1.78);
     this.root.position.set(x, (st.y + 0.08 - hipsY) * down, z);
@@ -1314,15 +1405,40 @@ export class Character {
     this.model.updateMatrixWorld(true);
     _axis.set(1, 0, 0).transformDirection(this.model.matrixWorld);
     if (this.legs) this._seatLegs(st, yaw, down);
-    // Arms: hang at the sides while moving; on the table (or lap) once seated.
+    // Where the hands rest once seated: on the table, or with none in front, each on its own
+    // thigh. (_axis is the character's left.)
+    const onX = st.x + Math.sin(st.yaw) * 0.3;
+    const onZ = st.z + Math.cos(st.yaw) * 0.3;
+    const onY = (st.table?.top ?? 0.75) + 0.035;
+    const lap = st.table && st.table.top - st.y < 0.15 && this.legs;
+    const place = (side) => {
+      if (!lap) return this._ikTarget.set(onX + _axis.x * 0.17 * side, onY, onZ + _axis.z * 0.17 * side);
+      const L = this.legs;
+      (side > 0 ? L.lUp : L.rUp).getWorldPosition(_a);
+      (side > 0 ? L.lLow : L.rLow).getWorldPosition(_b);
+      this._ikTarget.lerpVectors(_a, _b, 0.6).y += 0.105;
+      return this._ikTarget;
+    };
+    // Arms: hang at the sides while moving, and come to rest as you settle.
     const seated = k >= 0.999;
+    const rest = THREE.MathUtils.smoothstep(k, 0.6, 1);
+    // Looking to the side, the chest comes round a little too (the hands stay where they are).
+    // And leaning away from a neighbour's big head (set by Explore._leanSeatedHeads; + = left).
+    const settle = (spine) => {
+      if (this._face) rotateBoneWorld(spine, UP_W, this._face.yaw * SEAT.twist * rest);
+      if (this.headLean) rotateBoneWorld(spine, _fwd.set(Math.sin(st.yaw), 0, Math.cos(st.yaw)), -this.headLean * rest);
+    };
     if (!seated) {
       if (this.bones) {
         const b = this.bones;
         rotateBoneWorld(b.spine, _axis, 0.05 + 0.5 * bump + 0.07 * down);
+        settle(b.spine);
         const s = this.def.height / 1.78;
         // Hands drift forward as you lean (reaching for the armrests / pushing off them).
-        const hand = (sideX) => this._ikTarget.set(sideX * s, (0.84 - 0.12 * bump) * s, (0.06 + 0.22 * bump) * s).applyMatrix4(this.root.matrixWorld);
+        const hand = (sideX) => {
+          _gc.set(sideX * s, (0.84 - 0.12 * bump) * s, (0.06 + 0.22 * bump) * s).applyMatrix4(this.root.matrixWorld);
+          place(Math.sign(sideX)).lerp(_gc, 1 - rest);
+        };
         hand(0.22);
         solveCCD([b.leftArm, b.leftForeArm], b.leftHand, this._ikTarget);
         hand(-0.22);
@@ -1336,23 +1452,7 @@ export class Character {
     // Lean in over the table; a little more while reaching.
     const reaching = w.reach && w.reach.t > 0;
     rotateBoneWorld(b.spine, _axis, reaching ? 0.3 : 0.12);
-    const fx = Math.sin(w.yaw);
-    const fz = Math.cos(w.yaw);
-    // Leaning away from a neighbour's big head (set by Explore._leanSeatedHeads; + = left).
-    if (this.headLean) rotateBoneWorld(b.spine, _fwd.set(fx, 0, fz), -this.headLean);
-    const cx = w.pos.x + fx * 0.3;
-    const cz = w.pos.z + fz * 0.3;
-    const y = (st.table?.top ?? 0.75) + 0.035;
-    // _axis is the character's left. With no table in front, each hand rests on its own thigh.
-    const lap = st.table && st.table.top - st.y < 0.15 && this.legs;
-    const place = (side) => {
-      if (!lap) return this._ikTarget.set(cx + _axis.x * 0.17 * side, y, cz + _axis.z * 0.17 * side);
-      const L = this.legs;
-      (side > 0 ? L.lUp : L.rUp).getWorldPosition(_a);
-      (side > 0 ? L.lLow : L.rLow).getWorldPosition(_b);
-      this._ikTarget.lerpVectors(_a, _b, 0.6).y += 0.105;
-      return this._ikTarget;
-    };
+    settle(b.spine);
     const racketIsRight = this.hand > 0;
     const [racket, off] = racketIsRight
       ? [[b.rightArm, b.rightForeArm, b.rightHand], [b.leftArm, b.leftForeArm, b.leftHand]]
@@ -1414,7 +1514,8 @@ export class Character {
     const last = (this._lastPose ??= { root: new THREE.Vector3(), pos: new THREE.Vector3(), q: [] });
     last.root.copy(this.root.position);
     if (this.legs) last.pos.copy(this.legs.hips.position);
-    this._rest.forEach(([bone], i) => (last.q[i] ??= new THREE.Quaternion()).copy(bone.quaternion));
+    // (The neck and head without the look: _updateFace adds that on top again.)
+    this._rest.forEach(([bone], i) => (last.q[i] ??= new THREE.Quaternion()).copy(this._bare?.get(bone) ?? bone.quaternion));
   }
 
   /** Sitting down from mid-step, or walking off from getting up: flow from one pose to the other. */
@@ -1706,7 +1807,7 @@ export class Character {
     // Now and then a short glance at someone else, or at the camera, if they're in view.
     f.glanceIn -= dt;
     // (Not while turning: you look where you're going.)
-    const heading = this.walk && !this.walk.sit && this.walk._body !== undefined ? wrap(this.walk.yaw - this.walk._body) : 0;
+    const heading = this.walk && !this._seatAnim && this.walk._body !== undefined ? wrap(this.walk.yaw - this.walk._body) : 0;
     if (Math.abs(heading) > 0.35) {
       f.glance = null;
       f.glanceIn = Math.max(f.glanceIn, 1);
@@ -1732,12 +1833,16 @@ export class Character {
     if (!this.walk && g?.ball?.mesh.visible && !g.explore?.active) return g.ball.pos;
     const w = this.walk;
     if (w) {
-      // Reaching (moving a chess piece): watch the hand's target. Seated: the table.
+      // Reaching (moving a chess piece): watch the hand's target. Seated: the screen or the board
+      // in front of you. (Other seats' `table` is only a height for the hands, with no place.)
       if (w.reach && w.reach.t > 0) return w.reach.point;
-      const st = this._seatAnim?.st;
-      if (w.sit && st?.table) return _lookP.set(st.table.x ?? st.x, st.table.top ?? 0.75, st.table.z ?? st.z);
+      // Getting into or out of a seat: ahead.
+      if (this._seatAnim && this._seatAnim.t < this._seatAnim.dur) return null;
+      const st = this._seatAnim && w.sit;
+      if (st?.look) return _lookP.copy(st.look);
+      if (st?.table?.x !== undefined) return _lookP.set(st.table.x, st.table.top ?? 0.75, st.table.z);
       // On the move, or turning on the spot: look where you're going, so the head leads each turn.
-      if (!w.sit && w._body !== undefined && (w.speed > 0.4 || Math.abs(heading) > 0.3)) return null;
+      if (w._body !== undefined && (w.speed > 0.4 || Math.abs(heading) > 0.3)) return null;
     }
     {
       // Standing about (or waiting at the table): the nearest person close by and in front.
@@ -1746,7 +1851,7 @@ export class Character {
       for (const o of g?.players ?? []) {
         if (o === this || !o.root.visible) continue;
         const d = o.root.position.distanceTo(this.root.position);
-        if (d < bd && this._bearing(o.root.position) < 1.3) (best = o), (bd = d);
+        if (d < bd && this._bearing(o.root.position) < (w?.sit ? 1 : 1.3)) (best = o), (bd = d);
       }
       if (best) return this._eyesOf(best, _lookP);
     }
@@ -1785,16 +1890,23 @@ export class Character {
     const target = this._lookTarget(dt);
     const w = this.walk;
     // Nothing in particular to look at: ahead, or walking, where you're heading.
-    const ahead = w && !w.sit && !this._seatAnim && w._body !== undefined ? clamp(wrap(w.yaw - w._body), -1.2, 1.2) : null;
+    const ahead = w && !this._seatAnim && w._body !== undefined ? clamp(wrap(w.yaw - w._body), -1.2, 1.2) : null;
     let ty = ahead === null ? wd.yaw : ahead + wd.yaw * 0.5 - yaw0;
     let tp = wd.pitch;
     let stiff = ahead === null ? 45 : 130; // quick enough to lead the body into a turn
+    if (this._seatAnim) {
+      // Seated, or on the way: eyes stay nearly level while the body leans.
+      ty -= yaw0;
+      tp -= pitch0 * 0.75;
+    }
     if (target) {
       this.headSphere(_fp) || this.head.getWorldPosition(_fp);
       _fv.subVectors(target, _fp).applyQuaternion(_fq);
       // Necks turn about 70° each way and look up and down less.
       ty = clamp(Math.atan2(_fv.x, _fv.z), -1.2, 1.2) + wd.yaw * 0.15;
       tp = clamp(Math.atan2(_fv.y, Math.hypot(_fv.x, _fv.z)), -0.6, 0.4) + wd.pitch * 0.2;
+      // Turned to the side, a neck can't look down as far: the chin would be on the shoulder.
+      if (w) tp = Math.max(tp, -0.6 * (1 - 0.6 * Math.min(1, Math.abs(ty) / 1.2)));
       ty -= yaw0;
       tp -= pitch0;
       if (target === this.game?.ball?.pos) stiff = 110; // tracking the ball: quicker
@@ -1850,6 +1962,8 @@ export class Character {
     this.root.getWorldQuaternion(_fq);
     _fUp.set(0, 1, 0).applyQuaternion(_fq);
     const parts = this.neck ? [[this.neck, 0.4], [this.head, 0.6]] : [[this.head, 1]];
+    this._bare ??= new Map(parts.map(([bone]) => [bone, new THREE.Quaternion()]));
+    for (const [bone] of parts) this._bare.get(bone)?.copy(bone.quaternion);
     for (const [bone, k] of parts) {
       rotateBoneWorld(bone, _fUp, Y * k);
       rotateBoneWorld(bone, _fAx.set(Math.cos(Y), 0, -Math.sin(Y)).applyQuaternion(_fq), -P * k);
