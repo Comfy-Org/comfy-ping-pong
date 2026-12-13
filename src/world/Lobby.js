@@ -32,7 +32,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
  *
  *            Folger bldg (brick)            z 35
  *   ─────────────── far sidewalk ────────── z 30
- *   Spear St (one way, +x) ── 2 lanes, bike lane, parking both sides
+ *   Spear St (two way) ── 2 lanes, bike lane, parking both sides
  *   ─────────────── sidewalk, trees ─────── z 15
  *   Howard │ corner │ 201 Spear: café │ lobby glass, doors under the canopy │ shops   z 8.8
  *   St     │ x −13.7                  x −6                      x 12.6        x 42.6 │ plaza
@@ -84,11 +84,11 @@ const REAR_RUNNER = { x: (LIFTS.minX + LIFTS.maxX) / 2, z: LIFTS.minZ + 0.74, w:
 // The tenant lounge's rug, across the front half of the room.
 const TENANT_RUG = { x: (TENANT.minX + TENANT.maxX) / 2, z: TENANT.maxZ - (TENANT.maxZ - TENANT.minZ) * 0.265, w: TENANT.maxX - TENANT.minX - 0.45, d: (TENANT.maxZ - TENANT.minZ) * 0.53 };
 const onRug = (r, x, z) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2;
-// Traffic lanes. Spear is one way towards +x; Howard is two way (drive on the right).
+// Traffic lanes. Both streets carry two-way traffic.
 // `stop` is the stop line before the intersection, `phase` which signal it obeys.
 const LANES = [
   { axis: 'x', c: 19.2, dir: 1, stop: -40.2, phase: 'S' },
-  { axis: 'x', c: 22.8, dir: 1, stop: -40.2, phase: 'S' },
+  { axis: 'x', c: 22.8, dir: -1, stop: -12.2, phase: 'S' },
   { axis: 'z', c: -20.8, dir: -1, stop: 34.9, phase: 'H' },
   { axis: 'z', c: -24.65, dir: 1, stop: 10.1, phase: 'H' },
   { axis: 'z', c: -27.95, dir: 1, stop: 10.1, phase: 'H' },
@@ -1490,11 +1490,10 @@ export class Lobby {
     const white = [];
     const yellow = [];
     const green = [];
-    const notX = (x0, x1) => x1 < HOWARD.far || x0 > HOWARD.near; // clear of the intersection
     const notZ = (z0, z1) => z1 < SPEAR.near || z0 > SPEAR.far;
-    // Spear: a dashed line between its two lanes, the bike lane's two lines, parking lines.
-    for (let x = -Z; x < Z; x += 9) if (notX(x, x + 3)) white.push([x + 1.5, 21.0, 3, 0.12]);
+    // Spear's centreline, bike lane and parking lines.
     for (const [x0, x1] of [[-Z, HOWARD.far - 4.2], [HOWARD.near + 4, Z]]) {
+      for (const z of [20.9, 21.1]) yellow.push([(x0 + x1) / 2, z, x1 - x0, 0.11]);
       for (const z of [17.4, 24.6, 26.4, 27.6]) white.push([(x0 + x1) / 2, z, x1 - x0, 0.12]);
       green.push([(x0 + x1) / 2, 25.5, x1 - x0, 1.68]);
     }
@@ -1510,7 +1509,7 @@ export class Lobby {
     // Crosswalks on all four legs (continental stripes), and stop lines before them.
     for (const xc of [-14.7, -37.5]) for (let z = SPEAR.near + 0.5; z < SPEAR.far - 0.3; z += 1.0) white.push([xc, z + 0.25, 3.8, 0.5]);
     for (const zc of [12.7, 32.3]) for (let x = HOWARD.far + 0.5; x < HOWARD.near - 0.3; x += 1.0) white.push([x + 0.25, zc, 0.5, 3.8]);
-    white.push([-40.2, 21.9, 0.4, 9]);
+    for (const lane of LANES.filter(lane => lane.axis === 'x')) white.push([lane.stop, lane.c, 0.4, 3.6]);
     white.push([(HOWARD.yellow - 0.2 + -29.6) / 2, 10.1, HOWARD.yellow - 0.2 - -29.6, 0.4]);
     white.push([(-19.0 + HOWARD.yellow + 0.2) / 2, 34.9, -19.0 - (HOWARD.yellow + 0.2), 0.4]);
     const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -2003,13 +2002,14 @@ export class Lobby {
     const cx = HOWARD.near + 0.55;
     const cz = SPEAR.near - 0.55;
     mast(cx, cz, [
-      { dx: 0, dz: 1, len: 9, heads: [[19.2 - cz, -1, 0, 'S'], [22.8 - cz, -1, 0, 'S']] },
+      { dx: 0, dz: 1, len: 9, heads: [[19.2 - cz, -1, 0, 'S'], [22.8 - cz, 1, 0, 'S']] },
       { dx: -1, dz: 0, len: 5, heads: [[cx - -20.8, 0, 1, 'H']] },
     ]);
     // The north-west corner: an arm over Howard's northbound lanes.
     const nx = HOWARD.far - 0.55;
     const nz = SPEAR.far + 0.55;
     mast(nx, nz, [{ dx: 1, dz: 0, len: 10, heads: [[-24.65 - nx, 0, -1, 'H'], [-27.95 - nx, 0, -1, 'H']] }]);
+    head(nx + 0.22, 4.8, nz, 1, 0, 'S');
     for (const { x, z, direction, streetName } of HOWARD_CROSSINGS) {
       const dx = x < -24 ? 1 : -1;
       mast(x, z, [{ dx, dz: 0, len: 9, streetName, heads: [[6.9, 0, direction, 'H']] }]);
@@ -2175,11 +2175,11 @@ export class Lobby {
   _cars(finishes) {
     this._carList = [];
     // Moving: two on each of Spear's lanes, Howard's three lanes between them.
-    const plan = [[0, -90], [0, 30], [1, -20], [1, 110], [2, 60], [2, -70], [3, -40], [4, 80]];
-    plan.forEach(([li, s], i) => {
+    const plan = [[0, -90], [0, 30], [1, -20], [1, 160, 'waymo'], [2, 60], [2, -70], [3, -40], [4, 80, 'bus']];
+    plan.forEach(([li, s, kind], i) => {
       const lane = LANES[li];
       // A Muni bus on Howard's outbound lane; everyday cars elsewhere.
-      const m = this._carModel(i, { kind: li === 4 ? 'bus' : undefined,
+      const m = this._carModel(i, { kind,
         driver: true, finishes: lane.axis === 'x' ? finishes.spearTraffic : finishes.traffic });
       const { obj: car, len, wheels, setBraking } = m;
       car.rotation.y = lane.axis === 'x' ? (lane.dir * Math.PI) / 2 : lane.dir > 0 ? 0 : Math.PI;
@@ -2190,7 +2190,7 @@ export class Lobby {
     // Parked, along both curbs (as in Street View), clear of the entrance and the corners.
     const parked = [
       ...[5.2, 15.2, 21, 33, 39.5].map((x) => [x, SPEAR.near + 1.2, Math.PI / 2]),
-      ...[-6, 4, 16, 28.5, 41].map((x) => [x, SPEAR.far - 1.2, Math.PI / 2]),
+      ...[-6, 4, 16, 28.5, 41].map((x) => [x, SPEAR.far - 1.2, -Math.PI / 2]),
       ...[-26, -8, 2].map((z) => [HOWARD.near - 1.0, z, Math.PI]),
     ];
     parked.forEach(([x, z, ry], i) => {
