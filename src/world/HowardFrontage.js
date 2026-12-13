@@ -6,6 +6,8 @@ const RINCON_OUTLINE = 32862406;
 const TOWERS = [944891683, 944891684];
 const RINCON_IDS = [RINCON_OUTLINE, ...TOWERS, 944891685, 944891686, 944891687, 944891688, 1301393950, 1301393951];
 const STEUART = 667097308;
+const EMBARCADERO_188 = 32862467;
+const YMCA = 32862485;
 const PODIUM = 21.6;
 
 function openRing(points) {
@@ -16,6 +18,29 @@ function openRing(points) {
 
 function solid(color, roughness = 0.82) {
   return new THREE.MeshStandardMaterial({ color, roughness, side: THREE.DoubleSide });
+}
+
+function* stripPolygons(path, width) {
+  let previousEnd;
+  for (let i = 1; i < path.length; i++) {
+    const [x, z] = path[i - 1],
+      [u, v] = path[i];
+    const len = Math.hypot(u - x, v - z);
+    if (len < 0.01) continue;
+    const dx = ((v - z) * width) / (2 * len),
+      dz = ((x - u) * width) / (2 * len);
+    const start = [[x - dx, z - dz], [x + dx, z + dz]];
+    const end = [[u - dx, v - dz], [u + dx, v + dz]];
+    yield [start[0], start[1], end[1], end[0]];
+    // Close the wedges at bends for both the visible pavement and its walking surface.
+    if (previousEnd) {
+      for (let side = 0; side < 2; side++) {
+        const p = previousEnd[side], q = start[side];
+        if (Math.abs((p[0] - x) * (q[1] - z) - (p[1] - z) * (q[0] - x)) > 1e-9) yield [[x, z], p, q];
+      }
+    }
+    previousEnd = end;
+  }
 }
 
 // Bake fixed surfaces by material. A balcony, a window jamb, or a stone joint
@@ -47,30 +72,7 @@ class SurfaceBatch {
   }
 
   strip(mat, path, width, h) {
-    let last = null;
-    for (let i = 1; i < path.length; i++) {
-      const [x, z] = path[i - 1],
-        [u, v] = path[i];
-      const len = Math.hypot(u - x, v - z);
-      if (len < 0.01) continue;
-      const dx = ((v - z) * width) / (2 * len),
-        dz = ((x - u) * width) / (2 * len);
-      const a = [x - dx, h, z - dz],
-        b = [x + dx, h, z + dz];
-      this.quad(mat, a, b, [u + dx, h, v + dz], [u - dx, h, v - dz]);
-      // A bend: fill the wedge between this segment's end and the last one's on the outside
-      // (both sides, as either can be the outside), wound the same way up as the quads.
-      if (last) {
-        const up = Math.sign((b[2] - a[2]) * (u + dx - a[0]) - (b[0] - a[0]) * (v + dz - a[2]));
-        for (const [p, q] of [[last[0], a], [last[1], b]]) {
-          const s = (p[2] - z) * (q[0] - x) - (p[0] - x) * (q[2] - z);
-          if (Math.abs(s) < 1e-9) continue;
-          if (Math.sign(s) === up) this.triangle(mat, [x, h, z], p, q);
-          else this.triangle(mat, [x, h, z], q, p);
-        }
-      }
-      last = [[u - dx, h, v - dz], [u + dx, h, v + dz]];
-    }
+    for (const ring of stripPolygons(path, width)) this.floor(mat, ring, h);
   }
 
   finish(parent, name, shadow = true) {
@@ -79,6 +81,11 @@ class SurfaceBatch {
     for (const [mat, positions] of this.parts) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      if (mat.map && mat.userData.groundTiling) {
+        const uv = [];
+        for (let i = 0; i < positions.length; i += 3) uv.push(positions[i], -positions[i + 2]);
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      }
       geo.computeVertexNormals();
       const mesh = new THREE.Mesh(geo, mat);
       mesh.castShadow = shadow;
@@ -87,6 +94,38 @@ class SurfaceBatch {
       group.add(mesh);
     }
     parent.add(group);
+  }
+}
+
+// Rendering and foot placement share the same outlines, including the angled carriageways.
+class WaterfrontGround {
+  constructor(batch) {
+    this.batch = batch;
+    this.surfaces = [];
+  }
+
+  floor(mat, ring, height) {
+    this.batch.floor(mat, ring, height);
+    const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]);
+    this.surfaces.push({ ring, height, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) });
+  }
+
+  strip(mat, path, width, height) {
+    for (const ring of stripPolygons(path, width)) this.floor(mat, ring, height);
+  }
+
+  heightAt(x, z) {
+    let height = -0.17;
+    for (const s of this.surfaces) {
+      if (s.height <= height || x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue;
+      let inside = false;
+      for (let i = 0, j = s.ring.length - 1; i < s.ring.length; j = i++) {
+        const [ax, az] = s.ring[j], [bx, bz] = s.ring[i];
+        if ((az > z) !== (bz > z) && x < ax + (bx - ax) * (z - az) / (bz - az)) inside = !inside;
+      }
+      if (inside) height = s.height;
+    }
+    return height;
   }
 }
 
@@ -133,10 +172,12 @@ function inset(ring, scale) {
 export class HowardFrontage {
   static rinconIds = RINCON_IDS;
   static models(id) {
-    return RINCON_IDS.includes(id) || id === STEUART;
+    return RINCON_IDS.includes(id) || id === STEUART || id === EMBARCADERO_188 || id === YMCA;
   }
 
-  constructor(parent, reflections) {
+  constructor(parent, reflections, paving, asphalt) {
+    this.paving = paving;
+    this.asphalt = asphalt;
     this.parent = parent;
     this.stone = solid('#ccc7b9');
     this.trim = solid('#dad6ca');
@@ -170,6 +211,10 @@ export class HowardFrontage {
     }
     const steuart = byId.get(STEUART);
     if (steuart) this.steuart(footprint(steuart), steuart.h);
+    const offices = byId.get(EMBARCADERO_188);
+    if (offices) this.embarcaderoOffices(footprint(offices), offices.h);
+    const ymca = byId.get(YMCA);
+    if (ymca) this.ymca(footprint(ymca), ymca.h);
     this.waterfront(street, bay, project);
   }
 
@@ -368,15 +413,117 @@ export class HowardFrontage {
     batch.finish(this.parent, 'One Steuart Lane');
   }
 
+  embarcaderoOffices(ring, height) {
+    const batch = new SurfaceBatch();
+    // The four-storey rounded base carries successively smaller office terraces.
+    // Subdivide each surveyed facet independently so mullions land on the corners.
+    for (let level = 0; level < 8; level++) {
+      const outline = inset(ring, 1 - Math.max(0, level - 3) * 0.048);
+      const y = height * level / 8, top = height * (level + 1) / 8;
+      for (const w of walls(batch, outline)) {
+        const L = w.length, bays = Math.max(1, Math.round(L / (level ? 1.6 : 3.2)));
+        w.panel(this.blueGlass, 0, L, y, top);
+        w.box(this.travertine, 0, L, top - 0.92, top, -0.06, 0.13);
+        w.panel(this.joint, 0, L, top - 0.19, top - 0.16, 0.135);
+        w.box(this.stone, 0, L, y, y + (level ? 0.14 : 0.28), -0.02, 0.09);
+        for (let i = 0; i < bays; i++) {
+          const u = i * L / bays;
+          w.panel(level ? this.frame : this.travertineShade, u, u + Math.min(level ? 0.055 : 0.23, L / bays), y, top - 0.92, 0.045);
+        }
+        if (!level) w.panel(this.frame, 0, L, 2.15, 2.22, 0.05);
+      }
+      if (level >= 3) batch.floor(this.travertineShade, outline, top);
+    }
+    batch.finish(this.parent, '188 The Embarcadero');
+  }
+
+  ymca(ring, height) {
+    const batch = new SurfaceBatch();
+    const brick = solid('#9b5944'), clay = solid('#cfaf8b'), sash = solid('#464945');
+    for (const w of walls(batch, ring)) {
+      const L = w.length, bays = Math.max(1, Math.round(L / 3.7)), span = L / bays;
+      w.panel(brick, 0, L, -0.18, height);
+      for (const y of [0.3, 6.25, height - 6.5]) w.box(clay, 0, L, y, y + 0.24, 0, 0.17);
+      w.box(clay, 0, L, height - 0.9, height - 0.54, 0, 0.21);
+      w.box(clay, 0, L, height - 0.53, height, 0, 0.46);
+      for (let i = 0; i < bays; i++) {
+        const mid = (i + 0.5) * span, half = span * 0.31;
+        w.panel(this.glass, mid - half, mid + half, 0.5, 4.2, 0.04);
+        // Brick piers between the arched ground-floor bays, with a terra-cotta surround.
+        for (let j = 0; j < 10; j++) {
+          const arch = (step, r) => {
+            const angle = Math.PI * step / 10;
+            return w.point(mid + Math.cos(angle) * r, 4.2 + Math.sin(angle) * r, 0.05);
+          };
+          batch.triangle(this.glass, w.point(mid, 4.2, 0.05), arch(j, half), arch(j + 1, half));
+          batch.quad(clay, arch(j, half), arch(j, half + 0.16), arch(j + 1, half + 0.16), arch(j + 1, half));
+        }
+        for (let level = 0; level < 8; level++) {
+          const y = 7.15 + level * (height - 8.3) / 8;
+          w.panel(this.glass, mid - half, mid + half, y, y + 2.05, 0.04);
+          w.panel(sash, mid - 0.055, mid + 0.055, y, y + 2.05, 0.06);
+          w.panel(sash, mid - half, mid + half, y + 1.32, y + 1.38, 0.06);
+          w.box(clay, mid - half - 0.1, mid + half + 0.1, y - 0.13, y, 0, 0.13);
+        }
+      }
+    }
+    batch.floor(this.joint, ring, height);
+    batch.finish(this.parent, 'Embarcadero YMCA');
+  }
+
+  addWalkingArea(rects, cameras, colliders, start) {
+    const extend = (minX, maxX, minZ, maxZ) => {
+      rects.push({ minX, maxX, minZ, maxZ });
+      cameras.push({ minX: minX - 0.32, maxX: maxX + 0.32, minZ: minZ - 0.6, maxZ: maxZ + 0.6, top: 40 });
+    };
+    extend(-36.9, -14.0, HOWARD_JOIN - 1, start + 1);
+    extend(-36.7, -13.5, Math.max(this.shore(-36.7), this.shore(-13.5)) + 4, HOWARD_JOIN + 1);
+    // Follow the surveyed slope of the seawall with overlapping strips of walkable pavement.
+    for (let x = -65; x < 55; x += 4) {
+      const a = this.shore(x), b = this.shore(x + 4);
+      extend(x, x + 4, Math.max(a, b) + 0.86, Math.min(a, b) + 6.9);
+    }
+    colliders.push(...this.streetFurniture);
+  }
+
   waterfront(street, bay, project) {
     const batch = new SurfaceBatch();
     const roads = solid('#555758'),
       concrete = solid('#b2afa5'),
       walk = solid('#c2b7a6');
+    for (const [mat, map, tint] of [[roads, this.asphalt, '#f9fafb'], [concrete, this.paving, '#eeeae3'], [walk, this.paving, '#f5dfc5']]) {
+      mat.map = map;
+      mat.color.set(tint);
+      mat.userData.groundTiling = true;
+    }
     const white = solid('#e0ded6'),
       yellow = solid('#dcae4e'),
       green = solid('#62916b');
-    const sea = new THREE.MeshBasicMaterial({ color: '#668b9a', side: THREE.DoubleSide, fog: false });
+    const sea = new THREE.ShaderMaterial({
+      uniforms: { time: { value: 0 } },
+      side: THREE.DoubleSide,
+      vertexShader: `
+        varying vec3 world;
+        void main() {
+          world = (modelMatrix * vec4(position, 1.0)).xyz;
+          gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+        }`,
+      fragmentShader: `
+        uniform float time;
+        varying vec3 world;
+        void main() {
+          vec2 p = world.xz;
+          float d = length(cameraPosition - world);
+          float swell = sin(dot(p,vec2(0.31,1.16)) + 2.0*sin(p.x*0.23) + time*0.74);
+          float chop = sin(p.y*5.8 + p.x*0.77 + 2.5*swell + time*1.23);
+          float crests = pow(max(0.0, chop), 4.0) * (0.5 + 0.5*sin(p.x*1.63 - swell));
+          vec3 water = mix(vec3(0.066,0.177,0.195), vec3(0.24,0.38,0.45), smoothstep(4.0,170.0,d));
+          float light = (0.029*swell + 0.12*crests) * (1.0-smoothstep(24.0,115.0,d));
+          gl_FragColor = vec4(water + vec3(light),1.0);
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.waterTime = sea.uniforms.time;
     // Locate the section of mapped seawall directly in front of Howard.
     let edge = [
       [-138.2, -196.2],
@@ -392,8 +539,10 @@ export class HowardFrontage {
         if (z < -170 && z > -215) edge = [a, b];
       }
     }
-    const shore = (x) => edge[0][1] + ((x - edge[0][0]) * (edge[1][1] - edge[0][1])) / (edge[1][0] - edge[0][0]);
-    batch.floor(
+    const shore = this.shore = (x) => edge[0][1] + ((x - edge[0][0]) * (edge[1][1] - edge[0][1])) / (edge[1][0] - edge[0][0]);
+    this.streetFurniture = [];
+    this.ground = new WaterfrontGround(batch);
+    this.ground.floor(
       concrete,
       [
         [-310, HOWARD_JOIN],
@@ -403,8 +552,8 @@ export class HowardFrontage {
       ],
       -0.17,
     );
-    batch.quad(sea, [-360, -2.2, shore(-360)], [360, -2.2, shore(360)], [360, -0.45, -386], [-360, -0.45, -386]);
-    batch.strip(
+    batch.quad(sea, [-650, -2.2, shore(-650)], [650, -2.2, shore(650)], [650, -2.2, -660], [-650, -2.2, -660]);
+    this.ground.strip(
       walk,
       [
         [-300, shore(-300) + 3.5],
@@ -418,20 +567,20 @@ export class HowardFrontage {
     for (const road of street?.streets ?? []) {
       const path = road.p.map(project);
       if (road.name === 'The Embarcadero' && road.kind === 'primary') {
-        batch.strip(roads, path, 10.8, -0.085);
+        this.ground.strip(roads, path, 10.8, -0.085);
       } else if (road.name === 'Steuart Street' || road.name === 'Steuart Lane') {
-        if (path.some((p) => p[1] < HOWARD_JOIN)) batch.strip(roads, path, 8.8, -0.1);
+        if (path.some((p) => p[1] < HOWARD_JOIN)) this.ground.strip(roads, path, 8.8, -0.1);
       } else if (road.name?.startsWith('Herb Caen')) {
-        batch.strip(walk, path, 4.1, 0.025);
+        this.ground.strip(walk, path, 4.1, 0.025);
       }
     }
     for (const area of street?.areas ?? []) {
-      if (area.name === 'Rincon Park') batch.floor(solid('#8a9a66'), area.p.map(project), -0.015);
+      if (area.name === 'Rincon Park') this.ground.floor(solid('#8a9a66'), area.p.map(project), -0.015);
     }
     // Match the full-width foreground street at the join and taper slightly
     // toward the centreline mapped through the Embarcadero intersection.
     const end = -172.0;
-    batch.floor(
+    this.ground.floor(
       roads,
       [
         [-35.2, HOWARD_JOIN],
@@ -478,6 +627,12 @@ export class HowardFrontage {
           -0.035,
         );
     }
+    // Cross Howard at the corners or continue bayward across the two intersecting streets.
+    for (const [start, end, x] of [[-92, -81, -15.0], [-176, -133, -14.4]]) {
+      for (let z = start; z <= end; z += 1.25) {
+        batch.strip(white, [[x - 1.35, z], [x + 1.35, z]], 0.55, -0.029);
+      }
+    }
     // The median narrows away from Howard. The palm positions nearest it are
     // from the mapped tree points; trunks, fronds and lights are batched.
     const palmSites = (street?.points ?? [])
@@ -488,6 +643,7 @@ export class HowardFrontage {
       leaf = solid('#5c7251'),
       litLeaf = solid('#829061');
     for (const [x, z] of palmSites) {
+      this.streetFurniture.push({ minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2, name: 'tree' });
       const seed = Math.abs(Math.sin(x * 1.31 + z * 3.15)),
         h = 7.4 + seed * 3.3;
       const ring = Array.from({ length: 7 }, (_, i) => [
@@ -500,11 +656,16 @@ export class HowardFrontage {
           r = 2.2 + 0.65 * Math.cos(i),
           dx = Math.cos(a),
           dz = Math.sin(a);
-        const mid = [x + dx * r * 0.55, h + 1.0 + (i % 3) * 0.2, z + dz * r * 0.55],
-          tip = [x + dx * r, h - 0.5 + (i % 4) * 0.22, z + dz * r];
-        const l = [mid[0] - dz * 0.4, mid[1], mid[2] + dx * 0.4],
-          rt = [mid[0] + dz * 0.4, mid[1], mid[2] - dx * 0.4];
-        batch.quad(i % 3 === 0 ? litLeaf : leaf, [x, h, z], l, tip, rt);
+        const spine = t => [x + dx * r * t, h + 3.8*t*(1-t) - 0.8*t, z + dz * r * t];
+        for (let j = 0; j < 7; j++) {
+          const t = j / 7, next = (j + 1) / 7;
+          const base = spine(t), tip = spine(next);
+          const width = 0.08 + 0.40 * Math.sin(Math.PI * (t + next) / 2);
+          for (const sign of [-1, 1]) {
+            const flank = [tip[0] - sign*dz*width, tip[1] - width*0.65, tip[2] + sign*dx*width];
+            batch.triangle((i + j) % 4 ? leaf : litLeaf, base, flank, tip);
+          }
+        }
       }
     }
     const metal = solid('#697473'),
@@ -524,10 +685,20 @@ export class HowardFrontage {
       [-36, -168],
       [-10, -178],
     ]) {
+      this.streetFurniture.push({ minX: x, maxX: x + 0.15, minZ: z - 0.08, maxZ: z + 0.08, name: 'signal' });
       const post = new Wall(batch, [x, z], [x + 1, z]);
       post.box(metal, 0, 0.15, 0, 6.25, -0.08, 0.08);
       post.box(this.dark, -0.15, 0.26, 4.4, 5.25, -0.19, 0.18);
       post.box(lamp, -0.54, 0.05, 6.19, 6.32, -0.11, 0.12);
+    }
+    const timber = solid('#997354');
+    for (const x of [-60, -44, -7, 12, 36, 50]) {
+      const z = shore(x) + 5.3;
+      const bench = new Wall(batch, [x, z], [x + 2.25, z]);
+      for (const u of [0.3, 1.9]) bench.box(metal, u, u + 0.11, 0.01, 0.76, -0.19, 0.22);
+      for (let i = 0; i < 4; i++) bench.box(timber, 0, 2.25, 0.41, 0.47, -0.29 + i * 0.14, -0.17 + i * 0.14);
+      for (const y of [0.59, 0.76]) bench.box(timber, 0, 2.25, y, y + 0.13, 0.22, 0.29);
+      this.streetFurniture.push({ minX: x, maxX: x + 2.25, minZ: z - 0.29, maxZ: z + 0.29, name: 'bench' });
     }
     batch.finish(this.parent, 'Howard at Steuart and the Embarcadero', false);
     if (bay) this.bayHorizon(bay, project);
@@ -538,7 +709,7 @@ export class HowardFrontage {
       radius = 342;
     const distant = (color) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, fog: false });
     const hills = distant('#a8b8bd'),
-      bridge = distant('#9aaab1');
+      bridge = distant('#74868e');
     const eyeX = -23,
       eyeZ = 1.5;
     const peaks = bay.peaks

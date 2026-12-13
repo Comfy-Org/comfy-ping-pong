@@ -116,6 +116,8 @@ const RAMPS = [
 ];
 const SPEAR_ZONE = { id: 'street', name: 'Spear St' };
 const HOWARD_ZONE = { id: 'howard', name: 'Howard St' };
+const EMBARCADERO_ZONE = { id: 'embarcadero', name: 'The Embarcadero' };
+const PROMENADE_ZONE = { id: 'waterfront', name: 'Waterfront Promenade' };
 const LOBBY_ZONE = { id: 'lobby', name: 'Lobby' };
 const CAFE_ZONE = { id: 'cafe', name: 'SPRO Coffee Lab' };
 // The café in the corner bays, behind the glass on both streets; entrances on Spear and Howard.
@@ -178,7 +180,7 @@ export class Lobby {
     // The buildings across both streets (their real footprints are in the data; these are the
     // walkable edges of them).
     this.colliders.push(
-      { minX: -200, maxX: HOWARD.farWall, minZ: -200, maxZ: 9.4, name: 'building' },
+      { minX: -200, maxX: HOWARD.farWall, minZ: HOWARD_JOIN, maxZ: 9.4, name: 'building' },
       { minX: -200, maxX: -39.8, minZ: SPEAR.farWall, maxZ: 200, name: 'building' },
       { minX: -15.4, maxX: 200, minZ: 35.1, maxZ: 200, name: 'building' }
     );
@@ -201,12 +203,14 @@ export class Lobby {
   }
 
   _inLobby(x, z) {
-    return z < FRONT_Z && x > LOBBY.minX - 0.5 && x < VEST.maxX + 0.5;
+    return z >= LIFTS.minZ - 0.5 && z < FRONT_Z && x > LOBBY.minX - 0.5 && x < VEST.maxX + 0.5;
   }
 
   zoneAt(x, z) {
     if (x > CAFE.minX + 0.05 && x < CAFE.maxX && z > CAFE.minZ && z < CAFE.maxZ) return CAFE_ZONE;
     if (this._inLobby(x, z)) return LOBBY_ZONE;
+    if (this.frontage && z <= this.frontage.shore(x) + 7.1) return PROMENADE_ZONE;
+    if (z < -131.6) return EMBARCADERO_ZONE;
     // Beside the building on Howard, or up Howard past the Folger building; else Spear St.
     const howard = (z < FRONT_Z && x < EAST_X) || (z > SPEAR.farWall && x < -15);
     return howard ? HOWARD_ZONE : SPEAR_ZONE;
@@ -214,6 +218,7 @@ export class Lobby {
 
   /** Ground height: sidewalks at 0, the roadway a curb below, ramps between at the crosswalks. */
   groundAt(x, z) {
+    if (this.frontage && z < HOWARD_JOIN) return this.frontage.ground.heightAt(x, z);
     for (const [ax, c, side, a0, a1] of RAMPS) {
       const [u, v] = ax === 'x' ? [x, z] : [z, x];
       const t = ((v - c) * side) / RAMP_D;
@@ -264,7 +269,12 @@ export class Lobby {
     }
     this._buildings(street, bay);
     this._street();
-    new HowardFrontage(this.group, this.reflections).build(street, bay, toGame);
+    const waterfrontPaving = pavingTexture(), waterfrontAsphalt = asphaltTexture();
+    waterfrontPaving.repeat.setScalar(1 / 1.5);
+    waterfrontAsphalt.repeat.setScalar(1 / 10);
+    this.frontage = new HowardFrontage(this.group, this.reflections, waterfrontPaving, waterfrontAsphalt);
+    this.frontage.build(street, bay, toGame);
+    this.frontage.addWalkingArea(this.rects, this.camRects, this.colliders, WALK.south);
     this._streetFurniture();
     this._signals();
     this._details();
@@ -1502,8 +1512,6 @@ export class Lobby {
     this._barricade(WALK.east + 0.6, (SPEAR.far + 35) / 2, 35 - SPEAR.far, true);
     this._barricade(WALK.west - 0.6, (9.4 + SPEAR.near) / 2, SPEAR.near - 9.4, true);
     this._barricade(WALK.west - 0.6, (SPEAR.far + SPEAR.farWall) / 2, SPEAR.farWall - SPEAR.far, true);
-    this._barricade((HOWARD.near + CORNER_X) / 2, WALK.south - 0.6, CORNER_X - HOWARD.near);
-    this._barricade((HOWARD.farWall + HOWARD.far) / 2, WALK.south - 0.6, HOWARD.far - HOWARD.farWall);
     this._barricade((HOWARD.near + -15.4) / 2, WALK.north + 0.6, -15.4 - HOWARD.near);
     this._barricade((HOWARD.farWall + HOWARD.far) / 2, WALK.north + 0.6, HOWARD.far - HOWARD.farWall);
     this._barricade(CORNER_X + 0.3, (BACK_Z + -25.7) / 2, BACK_Z - -25.7, true); // the alley
@@ -2226,6 +2234,7 @@ export class Lobby {
     const me = g.players[g.localSide];
     const pos = me.walk?.pos;
     this._t += dt;
+    if (this.frontage?.waterTime) this.frontage.waterTime.value = this._t;
     this._skyMesh?.position.copy(g.camera.position);
     // The glass doors part for anyone close (a little before you reach them).
     const near = g.players.some((p) => {
