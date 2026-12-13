@@ -102,8 +102,12 @@ const carpetEdge = WINDOW_AISLE.maxX;
 const windowDeskZ = WINDOW_AISLE.minZ + 1.12;
 workstation(carpetEdge + 0.54, windowDeskZ, -90, true);
 workstation(carpetEdge + 0.54, windowDeskZ + 1.52, -90, false, true);
-workstation(carpetEdge + 1.32, windowDeskZ, 90);
-workstation(carpetEdge + 1.40, windowDeskZ + 3.28, 90, false, true, true);
+// The three tops share a straight edge in plan, including the raised one at the sofa end.
+const deskWidth = 1.50; // standing_desk.glb tabletop, in metres
+const raisedDeskRowX = carpetEdge + 1.32;
+workstation(raisedDeskRowX, windowDeskZ, 90);
+workstation(raisedDeskRowX, windowDeskZ + deskWidth, 90);
+workstation(raisedDeskRowX, windowDeskZ + 2 * deskWidth, 90, false, true, true);
 add('desks', 'walking_pad.glb', carpetEdge + 0.11, 0, windowDeskZ + 3.69, 90);
 
 // The remaining banks use the long wing's local axes.
