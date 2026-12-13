@@ -552,7 +552,9 @@ export class Character {
     this._seatAnim = null;
     this.root.visible = true;
     this.paddle.group.visible = true;
-    this.root.rotation.y = this.side === 0 ? Math.PI : 0;
+    // All three angles: leaning into turns (_updateWalk) can leave x and z at π, which on its own
+    // turns the body right round.
+    this.root.rotation.set(0, this.side === 0 ? Math.PI : 0, 0);
     this.root.position.y = 0;
     this.paddle.pivot.position.set(0, 0, 0);
     this._reach.set(0, 0, 0);
@@ -1308,7 +1310,7 @@ export class Character {
     const bump = Math.sin(Math.PI * clamp01((k - 0.25) / 0.75)); // most bent / leaning mid-way
     const hipsY = this._hipsRestY ?? 0.95 * (this.def.height / 1.78);
     this.root.position.set(x, (st.y + 0.08 - hipsY) * down, z);
-    this.root.rotation.y = yaw;
+    this.root.rotation.set(0, yaw, 0); // all three: see stopWalking
     this.root.updateMatrixWorld(true);
     this.paddle.group.visible = false;
     w.speed = 0;

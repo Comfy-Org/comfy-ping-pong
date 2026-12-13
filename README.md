@@ -179,6 +179,9 @@ model path, auto-scale height, and which emote clips to play.
   `win_floss` (Matt) / `win_victory_jump` (Deep) on winning the game. During an emote the
   paddle rides in the right hand (visual only).
 - Set `model: null` to fall back to the capsule placeholder.
+- **Portraits:** the grinning faces on the character select are drawn from the models into
+  `public/portraits/`. After changing a model or adding a character, run `node scripts/render-portraits.mjs`
+  (needs Chrome). The grin itself is in `tools/portraits/portraits.js`.
 
 The **paddle is the gameplay object**, positioned by the controller; the body only follows it.
 

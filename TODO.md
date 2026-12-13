@@ -31,7 +31,7 @@ Running list of what's next. Newest asks at the top of each section; tick them o
 
 ## Features (queued)
 
-- [ ] Character select: each character's face (with a cheesy smile) instead of the initial.
+- [x] Character select: each character's face (with a cheesy smile) instead of the initial.
 - [ ] Desk chairs you can roll around in without standing up.
 - [ ] Office chair race mode: start it from a spot in the office; the main floor is rearranged
   into a course, and everything goes back when the race ends.
