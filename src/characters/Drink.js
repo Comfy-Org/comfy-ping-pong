@@ -25,8 +25,13 @@ const WIDTH = data.joints.length * 4;
 const ADDED = new Set(['Spine02', 'Spine01', 'Spine', 'neck', 'Head', 'RightShoulder']);
 const FIRST = data.joints.map((_, j) => new THREE.Quaternion().fromArray(CLIP.rot, j * 4).normalize().invert());
 
-/** A drinks can (m): how tall, how wide, the opening in its top, and how far up it's held. */
-export const CAN = { height: 0.122, radius: 0.033, rim: 0.024, heldAt: 0.058 };
+/**
+ * A drinks can (m): how tall, how far from its middle the lip you drink from is (the opening in
+ * a can's top; the rim of a cup), and how far up it's held. Anything else that's drunk from is
+ * described the same way, and should be about as wide where it's held (hands.js shapes the
+ * fingers round a can).
+ */
+export const CAN = { height: 0.122, rim: 0.024, heldAt: 0.058 };
 /** How far a can is tipped (rad) as it reaches the mouth, and at the end of a long sip. */
 const TIP = [0.6, 1.15];
 /** The mouth, from the middle of the head: ahead and down, in head radii. */
@@ -70,6 +75,7 @@ export class Drink {
 
     /** The can in the hand (an Object3D with its origin under its middle), or null. */
     this.can = null;
+    this.shape = CAN;
     this.holder = new THREE.Group();
     this.holder.name = 'drink in hand';
     this.carry = 0; // how much the arm is in the carrying pose (0..1)
@@ -98,9 +104,11 @@ export class Drink {
     return this.to ? _v.copy(this.middle).applyMatrix4(this.arm.hand.matrixWorld).distanceTo(this.to) : Infinity;
   }
 
-  /** Take hold of `can` (it's put in the hand, wherever it was). */
-  take(can) {
+  /** Take hold of `can` (it's put in the hand, wherever it was). `shape`: see CAN. */
+  take(can, shape = CAN) {
+    if (this.can && this.can !== can) this.can.removeFromParent();
     this.can = can;
+    this.shape = shape;
     this.holder.add(can);
     can.position.set(0, 0, 0);
     can.quaternion.identity();
@@ -240,7 +248,7 @@ export class Drink {
         mouth.addScaledVector(_v.copy(this.crown).applyQuaternion(headQ), -r * MOUTH.down);
         const back = fwd.clone().multiplyScalar(-1);
         back.addScaledVector(axis, -back.dot(axis)).normalize();
-        const lip = held(fit).addScaledVector(axis, CAN.height - CAN.heldAt).addScaledVector(back, CAN.rim);
+        const lip = held(fit).addScaledVector(axis, this.shape.height - this.shape.heldAt).addScaledVector(back, this.shape.rim);
         wrist.lerp(mouth.sub(lip), this.near * this.carry);
       }
       const tucked = _v.set(0, -1, 0).addScaledVector(left, -0.3).addScaledVector(fwd, -0.25).normalize();
@@ -256,7 +264,7 @@ export class Drink {
     }
     // Sitting down, the can is held up off your lap and whatever table is in front.
     if (this.over !== null && this.carry) {
-      const base = wrist.y + held(handQ).y - CAN.heldAt * _v.copy(this.axis).applyQuaternion(handQ).y;
+      const base = wrist.y + held(handQ).y - this.shape.heldAt * _v.copy(this.axis).applyQuaternion(handQ).y;
       wrist.y += Math.max(0, this.over + 0.004 - base) * this.carry;
     }
     arm.reach(wrist, handQ, pole);
@@ -269,7 +277,7 @@ export class Drink {
     const { arm, holder } = this;
     arm.hand.updateWorldMatrix(true, false);
     const q = arm.hand.getWorldQuaternion(_q);
-    holder.position.copy(this.middle).applyMatrix4(arm.hand.matrixWorld).addScaledVector(_v.copy(this.axis).applyQuaternion(q), -CAN.heldAt);
+    holder.position.copy(this.middle).applyMatrix4(arm.hand.matrixWorld).addScaledVector(_v.copy(this.axis).applyQuaternion(q), -this.shape.heldAt);
     holder.quaternion.copy(q).multiply(this.stood);
     const parent = holder.parent;
     if (parent && parent.parent) {
