@@ -18,6 +18,7 @@ import {allowAlcatrazLanding,buildAlcatrazLanding,landingZone} from './AlcatrazL
 import landing from './AlcatrazLandingPlan.json';
 import {shedMaterials,freightWall,freightRoof} from './PierFreightShed.js';
 import plazaPlan from './CruisePlazaPlan.json';
+import {allowBayStop,buildBayStop,bayStopZone} from './BayStreetStop.js';
 import {surveyedTracks} from './ChestnutStreetcar.js';
 import {beam,turned,muniShelter} from './WaterfrontFixtures.js';
 
@@ -60,6 +61,11 @@ function site35(station,depth){
   return [(north35[0]+south35[0])/2+along35*station+across35*depth,
     (north35[1]+south35[1])/2+across35*station-along35*depth];
 }
+const point35=(s,d)=>xy(site35(s,d));
+function relative35(u,v){
+  const a=u-(north35[0]+south35[0])/2,b=v-(north35[1]+south35[1])/2;
+  return [along35*a+across35*b,across35*a-along35*b];
+}
 // Join the new frontage to the measured face of the bulkhead, including its north corner.
 const sidewalk=[...curb,[path.at(-1)[0],path.at(-1)[1]+4.05],
   [north35[0],north35[1]-.12],[south35[0],south35[1]-.12],
@@ -73,6 +79,10 @@ const zone29={id:'pier-29-front',name:'Pier 29 · The Embarcadero'};
 const zone31={id:'pier-31-front',name:'Pier 31 · The Embarcadero'};
 export function northPointFrontZone(x,z){
   const [u,v]=pierCoordinates(x,z);
+  if(u< -1448 && u> -1530 && v< -96){
+    const stop=bayStopZone(...relative35(u,v));
+    if(stop)return stop;
+  }
   if(u< -1464.1 && u>=path.at(-1)[0]-.1 && v< -88 && v> -15.39+(u+1179.97)*.38-62)return zone35;
   if(u< -1327.95)return landingZone(u,v);
   if(u> -1055.4 || u< -1331 || v< -15.39+(u+1179.97)*.198-55)return null;
@@ -88,6 +98,7 @@ export const northPointCut=[p=>pierCoordinates(p[0],p[2])[0]+1332,p=>-1056-pierC
   p=>50-pierCoordinates(p[0],p[2])[1]];
 
 export function allowNorthPointFront(extend,colliders){
+  allowBayStop(point35,extend,colliders);
   allowBeltOffice(extend,colliders);
   allowAlcatrazLanding(extend,colliders);
   allowFootprint(portico35.map(xy),extend,.18,.25);
@@ -436,6 +447,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     const painted=landingCurb.includes(a) && landingCurb.includes(b) && a[0]<=-1342.4;
     f.box(painted?redCurb:m.lip,0,f.length,-.09,.056,-.07,painted ? .31 : .06);
   }
+  buildBayStop(batch,ground,wall,point35,(x,z)=>relative35(...pierCoordinates(x,z)),parent,solid,{concrete,roads,trim:m.trim});
   buildNorthPointMedian(ground,wall,paving,solid('#9b978e'));
   // Twin-arm median light and paired waterfront banners, September 2026 Street View.
   const pole=site(-134.55,-19.56);
