@@ -1,3 +1,4 @@
+import { buildHarryBridgesPlaza, allowHarryBridgesPlaza, onHarryBridgesPlaza } from './HarryBridgesPlaza.js';
 // © OpenStreetMap contributors (ODbL). Local metres. Herb Caen Way 162324916,
 // signalized crossing 779448260–263 / 196662105 and plaza walks 196662077–110.
 // Carriageway widths, path widths, court edging and lamp dimensions are estimates.
@@ -8,9 +9,9 @@ import { turned } from './WaterfrontFixtures.js';
 const promenade = [[-294.6,-207.7],[-300.9,-208.7],[-312.7,-207.3],[-346.7,-213.0],[-367.4,-216.5],[-416.1,-224.3]];
 const crossing = [[-312.7,-207.3],[-315.7,-202.2],[-315.9,-199.9],[-316.3,-193.7],[-316.6,-189.7],[-317.0,-186.4],[-317.1,-185.4],[-317.4,-183.2],[-317.7,-180.9],[-318.1,-178.1],[-317.1,-175.3],[-316.3,-173.0],[-314.1,-166.8],[-310.9,-156.5]];
 const plazaEntry = [[-310.9,-156.5],[-309.1,-156.9],[-306.4,-157.4],[-306.7,-136.0]];
-const courtWalk = [[-306.7,-136.0],[-327.7,-136.5],[-382.7,-137.7],[-405.3,-138.3]];
+const courtWalk = [[-306.7,-136.0],[-327.7,-136.5],[-382.7,-137.7],[-405.3,-138.3],[-414.0,-138.5]];
 const courtWest = [[-405.3,-138.3],[-405.2,-136.8],[-405.2,-135.3],[-391.2,-134.7],[-388.6,-134.5],[-388.4,-120.0],[-388.5,-104.8]];
-const steuartWalk = [[-400.2,-105.1],[-391.9,-105.1],[-388.5,-104.8],[-359.2,-104.4],[-332.2,-104.1],[-309.9,-103.7]];
+const steuartWalk = [[-414.7,-105.4],[-400.2,-105.1],[-391.9,-105.1],[-388.5,-104.8],[-359.2,-104.4],[-332.2,-104.1],[-309.9,-103.7]];
 const steuartCrossing = [[-400.2,-103.5],[-400.3,-97.7],[-400.4,-94.9],[-400.4,-92.5],[-400.6,-83.9]];
 const buildingWalk = [[-400.6,-83.9],[-229.0,-80.5]];
 const southWalk = [[-388.6,-134.5],[-359.2,-134.1],[-331.6,-133.8]];
@@ -20,13 +21,17 @@ const eastLink = [[-334.4,-119.0],[-331.9,-119.0]];
 const courtEast = [[-331.6,-133.8],[-331.9,-119],[-332.2,-104.1]];
 const marketWalk = [[-400.6,-83.9],[-400.6,-79.9],[-401.9,1.3],[-402.0,4.4]];
 
+const marketPromenade = [[-414.7,-105.4],[-414.4,-121.1],[-414.1,-137.1],[-414.0,-138.5],[-414.0,-141.1],[-414.2,-149.1],[-414.3,-152.9]];
+const ferryLanding = [[-417.3,-217.2],[-416.1,-224.3],[-415.1,-229.2]];
+const marketCrossings = [[[-414.3,-152.9],[-413.6,-161.7],[-413.3,-165.8]],[[-420.3,-192.1],[-419.8,-194.9],[-419.6,-196.5],[-419.3,-198.6],[-419.0,-200.5],[-418.5,-206.9],[-418.2,-209.1],[-417.5,-215.0],[-417.3,-217.2]]];
+
 const roads = [
   [[-235,-186.8],[-261.5,-188.4],[-292.6,-191.1],[-295.9,-191.4],[-301.1,-192.0],[-316.3,-193.7],
    [-331.1,-195.2],[-345.4,-196.5],[-365.9,-199.4],[-374.4,-200.9],[-391.0,-203.8],[-403.4,-206.3],
-   [-418.2,-209.1]],
+   [-418.2,-209.1],[-433.2,-211.5],[-448.3,-214.2],[-500.9,-223.5],[-535,-229.4]],
   [[-236,-168],[-252.2,-169.9],[-269.4,-170.4],[-285.4,-170.0],[-289.9,-169.6],[-294.3,-169.2],
    [-298.3,-168.8],[-300.6,-168.6],[-301.6,-168.5],[-303.9,-168.1],[-314.1,-166.8],[-320.6,-166.0],
-   [-344.0,-163.5],[-374.7,-160.1],[-387.9,-160.1],[-401.3,-160.7],[-413.6,-161.7]],
+   [-344.0,-163.5],[-374.7,-160.1],[-387.9,-160.1],[-401.3,-160.7],[-413.6,-161.7],[-422.2,-162.9],[-428.1,-163.7],[-442.4,-166.6],[-453.8,-169.7],[-465.4,-173.4],[-498,-186.9],[-510.3,-190.9],[-523.7,-195.7],[-539.6,-200.2]],
   [[-413.8,-88.2],[-412.0,-90.5],[-409.9,-92.2],[-406.4,-93.9],[-400.4,-94.9],[-399.6,-95.1],
    [-395.3,-94.8],[-331.2,-93.4],[-319.2,-93.1],[-310.9,-92.9],[-307.2,-92.8],[-301.3,-92.5],
    [-296.3,-92.4],[-295.1,-92.4],[-288.2,-92.3],[-234.9,-91.6]],
@@ -35,10 +40,10 @@ const roads = [
 ];
 const tracks = [
   [[-235,-178.6],[-276.2,-182.15],[-285.0,-182.9],[-300.9,-184.3],[-307.8,-184.7],[-313.4,-185.0],
-   [-317.1,-185.4],[-343.4,-186.3],[-353.0,-187.4],[-363.4,-188.9],[-419.3,-198.6],[-430.6,-200.7]],
+   [-317.1,-185.4],[-343.4,-186.3],[-353.0,-187.4],[-363.4,-188.9],[-419.3,-198.6],[-430.6,-200.7],[-459.4,-205.7],[-472.8,-207.9],[-519.2,-215.8],[-533,-217.9]],
   [[-235,-174.7],[-276.2,-178.8],[-281.9,-179.1],[-294.5,-179.7],[-294.9,-179.7],[-302.0,-180.0],
    [-304.5,-180.2],[-308.3,-180.3],[-309.9,-180.4],[-317.0,-180.7],[-317.7,-180.9],[-320.2,-181.2],
-   [-341.0,-182.9],[-364.8,-185.2],[-366.8,-185.5],[-383.0,-188.2],[-401.7,-191.7]],
+   [-341.0,-182.9],[-364.8,-185.2],[-366.8,-185.5],[-383.0,-188.2],[-401.7,-191.7],[-419.8,-194.9],[-422.9,-195.5],[-480,-205.6],[-518.4,-211.5],[-533.8,-213.7]],
   [[-317.0,-180.7],[-313.0,-179.1],[-310.8,-177.9],[-309.9,-177.3],[-308.5,-176.1],[-307.5,-175.0],
    [-306.2,-173.4],[-305.2,-171.6],[-304.0,-168.9],[-303.9,-168.1],[-303.6,-166.3],[-303.3,-164.0],
    [-303.3,-162.2],[-303.2,-157.8],[-303.1,-153.5],[-303.5,-121.6],[-303.8,-116.8],[-304.1,-109.6],
@@ -55,16 +60,18 @@ const courts = [
 ];
 
 const walks = [promenade, plazaEntry, courtWalk, courtWest, steuartWalk, buildingWalk,
-  southWalk, courtLoop, westLink, eastLink, courtEast, marketWalk];
-const crossings = [crossing, steuartCrossing];
+  southWalk, courtLoop, westLink, eastLink, courtEast, marketWalk, marketPromenade, ferryLanding];
+const crossings = [crossing, steuartCrossing, ...marketCrossings];
 const lamps = [[-360,-103],[-378,-103.3],[-397,-103.7],[-340,-102.6],[-319,-102.3]];
 
 const oneMarketZone = {id:'one-market',name:'One Market Plaza'};
+const islandZone = {id:'harry-bridges-plaza',name:'Harry Bridges Plaza'};
 const courtZone = {id:'embarcadero-plaza',name:'Embarcadero Plaza'};
 
 export function marketApproachZone(x,z) {
+  if (onHarryBridgesPlaza(x,z)) return islandZone;
   if (x >= -405 && x <= -228 && z >= -88 && z <= 7) return oneMarketZone;
-  if (x >= -409 && x <= -303 && z >= -158 && z <= -102) return courtZone;
+  if (x >= -419 && x <= -303 && z >= -158 && z <= -102) return courtZone;
   return null;
 }
 
@@ -84,6 +91,7 @@ export function allowMarketApproach(extend, colliders) {
     }
   }
   allowBocceTerrace(extend,colliders);
+  allowHarryBridgesPlaza(extend,colliders);
   for(const [x,z] of lamps) colliders.push({minX:x-.13,maxX:x+.13,minZ:z-.13,maxZ:z+.13});
 }
 
@@ -99,7 +107,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   const roadbed=solid('#8b8982'),rail=solid('#7d7c77',.43),groove=solid('#514f49');
   const courtMat=solid('#ad9c7e'),curb=solid('#98948c');
   // Tie into the two existing ground meshes at x=-310 and the inland side of the plaza.
-  ground.floor(concrete,[[-310,-218.8],[-416.1,-227.4],[-435,-230.7],[-435,8],[-310,8]],-.18);
+  ground.floor(concrete,[[-310,-218.8],[-416.1,-237.4],[-522.6,-255.8],[-540,-258.8],[-540,-100],[-435,-80],[-435,8],[-310,8]],-.18);
   for(const [i,path] of roads.entries()) ground.strip(asphalt,path,i<2?10.8:i===2?10:8.4,-.081);
   for(const path of tracks) {
     ground.strip(roadbed,path,3.15,-.075);
@@ -110,10 +118,11 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
     }
   }
   ground.floor(concrete,[[-309,-103],[-402,-105],[-405,-138.5],[-397,-147.2],[-358,-148.3],[-310.9,-156.5]],-.035);
-  for(const path of walks)ground.strip(path===promenade||path===buildingWalk?paving:walk,path,4.3,.012);
+  for(const path of walks)ground.strip(path===promenade||path===buildingWalk||path===marketPromenade?paving:walk,path,path===marketPromenade?8:4.3,.012);
   for(const path of crossings) ground.strip(asphalt,path,4.0,-.062);
   for(const [a,b] of [[crossing[1],crossing[4]],[crossing.at(-3),crossing.at(-1)],
-    [steuartCrossing[0],steuartCrossing.at(-1)]])paintCrossing(batch,white,a,b);
+    [steuartCrossing[0],steuartCrossing.at(-1)],[marketCrossings[0][0],marketCrossings[0].at(-1)],[marketCrossings[1][5],marketCrossings[1][8]]])paintCrossing(batch,white,a,b);
+  buildHarryBridgesPlaza(batch,ground,wall,solid);
   buildBocceTerrace(batch,ground,wall,solid,lawn);
   for(const outline of courts) {
     ground.floor(courtMat,outline,.075);
