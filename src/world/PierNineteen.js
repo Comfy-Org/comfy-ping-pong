@@ -5,7 +5,7 @@
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { buildFreightBulkhead, streetLamp } from './PierBulkhead.js';
-import { beam, turned, pierGuardrail } from './WaterfrontFixtures.js';
+import { beam, turned, pierGuardrail, bikeHoop } from './WaterfrontFixtures.js';
 import { StreetReflections } from './StreetReflections.js';
 import { makeCar } from './Cars.js';
 import { palmMedianPaving } from './WaterfrontPalms.js';
@@ -19,7 +19,14 @@ const landSide=[...westPath.map(([u,v])=>[u,v-1.94]),...westPath.toReversed().ma
 const frontage=[[south,curb(south)],[north,curb(north)],[north,faceAt(north)],
   [center-4.52,faceAt(center-4.52)],[center-4.52,face+gateDepth-.13],[center+4.52,face+gateDepth-.13],
   [center+4.52,faceAt(center+4.52)],[-723.05,12.58],[-717.4,10.22],[south,8.22]];
-const lamp=[-735.2,3.05],outerLamp=[-730.8,-19.69],yardLights=[[-756.57,11.5],[-734.78,11.36]],hydrant=[-761.8,11.35],post=[-743.12,2.86];
+// January 2025 panorama (16GUOif0Kqcbt_r4pfM1Ww). The two lanterns,
+// bin and pay station stand at the curb, leaving an open driveway to the arch.
+const atCurb = (u, offset) => [u, curb(u) + offset];
+const outerLamp=[-730.8,-19.69];
+const lanterns=[atCurb(center-10.8,.8),atCurb(center+11.1,.8)];
+const bin=atCurb(center-12.1,.85),meter=atCurb(center+13.1,.82);
+const block=[center-9.68,10.82],hydrant=[-761.8,11.35];
+const bikeStands=[[center+15.98,11.75],[center+20.82,11.72]];
 const palms=[[-777.31,-8.40],[-778.76,-19.14],[-751.51,-9.07],[-751.89,-19.45],
   [-724.03,-9.45],[-723.94,-20.02],[-695.36,-10.58],[-695.96,-20.9],[-667.31,-11.02],[-666.98,-21.78]];
 export const pierNineteenPalms=palms.map(xy);
@@ -32,9 +39,14 @@ export function pierNineteenZone(x,z){
 }
 export function allowPierNineteen(extend,colliders){
   for(const ring of [frontage,landSide])allowFootprint(ring.map(xy),extend,.19,.30);
-  for(const [site,r,name] of [[lamp,.32,'streetlight'],[post,.40,'promenade marker'],[hydrant,.25,'hydrant'],...yardLights.map(site=>[site,.15,'entrance lamp'])]){
-    const [x,z]=xy(site);
-    colliders.push({name:'Pier 19 '+name,minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r});
+  const fixtures = [[bin,.35,.35,'litter bin'], [meter,.25,.21,'pay station'],
+    [block,1.22,.49,'concrete seat'], [hydrant,.25,.25,'hydrant'],
+    ...lanterns.map(site => [site,.27,.27,'curb lantern']),
+    ...bikeStands.map(site => [site,.47,.06,'bicycle stand'])];
+  for (const [[u,v],halfU,halfV,name] of fixtures) {
+    const corners = [[-halfU,-halfV],[-halfU,halfV],[halfU,-halfV],[halfU,halfV]].map(([du,dv]) => xy([u+du,v+dv]));
+    const xs = corners.map(([x]) => x), zs = corners.map(([,z]) => z);
+    colliders.push({name:'Pier 19 '+name,minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs)});
   }
 }
 // Follow the roadway and pier face when cutting the coarse skyline terrain.
@@ -139,16 +151,36 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
     }
     previous=cut+1.82;
   }
-  streetLamp(batch,wall,m,...lamp,10.75);
   streetLamp(batch,wall,m,...outerLamp,11.55);
-  for(const site of yardLights){
+  const frameAt = ([u,v]) => wall(xy([u,v]),xy([u+1,v]));
+  const enamel=solid('#435750'),lip=solid('#707873'),dark=solid('#272e30');
+  for (const site of lanterns) {
     const [x,z]=xy(site);
-    turned(batch,m.iron,x,z,[[.055,.23],[.19,.23],[.24,.17],[.88,.095],[4.95,.059],[5.10,.13]],12);
-    turned(batch,m.lamp,x,z,[[5.1,.085],[5.26,.163],[5.49,.128],[5.54,.06]],10);
-    turned(batch,m.iron,x,z,[[5.48,.14],[5.55,.11],[5.63,.026]],10);
+    turned(batch,enamel,x,z,[[.055,.29],[.16,.29],[.20,.24],[.46,.19],[.59,.21],
+      [.70,.15],[1.12,.115],[1.17,.145],[1.25,.103],[5.86,.071],[6.01,.13],[6.09,.17]],16);
+    turned(batch,m.lamp,x,z,[[6.09,.12],[6.20,.20],[6.47,.22],[6.60,.16]],12);
+    turned(batch,enamel,x,z,[[6.60,.23],[6.65,.23],[6.75,.10],[6.86,.028]],16);
   }
-  const [sx,sz]=xy(outerLamp),[ex,ez]=xy(lamp);
-  beam(batch,m.iron,[sx,9.47,sz],[ex,7.32,ez],.019);
+  const [binX,binZ]=xy(bin);
+  turned(batch,dark,binX,binZ,[[.06,.31],[.13,.32],[1.03,.32]],20);
+  for (let i=0;i<20;i++) {
+    const angle=i*Math.PI/10;
+    const dx=Math.cos(angle)*.328,dz=Math.sin(angle)*.328;
+    beam(batch,enamel,[binX+dx,.12,binZ+dz],[binX+dx,1.01,binZ+dz],.039);
+  }
+  turned(batch,enamel,binX,binZ,[[.91,.34],[1.02,.37],[1.08,.34],[1.08,.20],[.97,.18]],20);
+  const kiosk=frameAt(meter);
+  kiosk.box(dark,-.25,.25,.06,1.48,-.20,.20);
+  kiosk.box(lip,-.27,.27,1.46,1.54,-.22,.22);
+  kiosk.panel(m.sash,-.15,.15,.92,1.27,.21);
+  kiosk.panel(m.frame,-.10,.10,.75,.85,.21);
+  const parking=frameAt(lanterns[1]);
+  parking.box(m.trim,-.20,.20,2.75,3.21,-.02,.15);
+  parking.panel(solid('#445d85'),-.18,.18,2.77,3.19,.155);
+  const seat=frameAt(block);
+  seat.box(concrete,-1.22,1.22,.06,.54,-.49,.49);
+  seat.box(m.trim,-1.22,1.22,.54,.58,-.49,.49);
+  for (const site of bikeStands) bikeHoop(batch,frameAt(site),lip);
   const tangent=wall(xy([center,curb(center)]),xy([center+1,curb(center+1)]));
   const [bx,bz]=xy([center,curb(center)-1.2]);
   const frontOutline=[[-768.07,faceAt(-768.07)],[-723.05,12.58],[-723.19,22.9],[-768.07,23.2],[-768.07,faceAt(-768.07)]];
@@ -163,8 +195,6 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
     car.rotation.y=-Math.atan2(tangent.tz,tangent.tx);
     car.position.set(x,.054,z);parent.add(car);
   }
-  const [x,z]=xy(post);
-  turned(batch,m.trim,x,z,[[.06,.45],[.23,.42],[1.10,.23],[1.45,.12],[5.06,.10],[5.13,.19],[5.23,.25],[5.42,.19],[5.5,.04]],16);
   const [hx,hz]=xy(hydrant);
   turned(batch,solid('#aa4d48'),hx,hz,[[.06,.20],[.15,.22],[.20,.16],[.57,.17],[.64,.22],[.74,.14],[.85,.04]],12);
 }
