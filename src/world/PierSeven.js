@@ -1,0 +1,252 @@
+// Pier 7 in local metres. © OpenStreetMap contributors, pier 23605169, path 91913156
+// and bench survey nodes. Railing, deck and fittings follow Mike Peel’s 2015 photographs.
+import * as THREE from 'three';
+import { pierCoordinates, pierPoint as xy } from './PierOne.js';
+import { allowFootprint } from './WalkableFootprint.js';
+import { beam, turned } from './WaterfrontFixtures.js';
+
+const deck=[
+  [-241.91,14.77],[-241.96,16.8],[-242.04,20.23],[-242.24,24.36],[-242.46,25.03],
+  [-242.86,25.57],[-243.34,25.99],[-243.82,26.42],[-244.48,26.71],[-245.1,26.81],
+  [-246.32,26.8],[-246.52,121.13],[-245.29,123.38],[-244.38,123.43],[-241.87,127.72],
+  [-241.83,138.68],[-244.42,143.11],[-245.34,143.15],[-246.5,145.19],[-246.55,256.29],
+  [-244.32,256.27],[-241.73,260.67],[-236.86,260.7],[-236.72,267.52],[-244.48,271.97],
+  [-256.25,271.97],[-263.73,267.64],[-263.76,260.73],[-258.89,260.76],[-256.1,256.37],
+  [-253.98,256.43],[-254.02,145.21],[-255.17,143.08],[-256.19,143.11],[-258.6,138.84],
+  [-258.49,127.6],[-256.15,123.43],[-255.13,123.41],[-253.97,121.37],[-253.95,26.91],
+  [-256.33,26.6],[-256.89,26.3],[-257.49,25.69],[-257.78,25.03],[-257.98,24.39],
+  [-258.2,19.78],[-262.65,19.73],[-262.69,14.65],[-250.74,14.78]
+];
+const benches=[
+  [-244.42,268.63],[-255.84,269.0],[-255.93,265.94],[-256.08,263.27],[-244.93,266.31],
+  [-245.18,263.63],[-252.64,251.59],[-248.03,251.87],[-252.59,248.35],[-247.94,248.44],
+  [-252.24,228.01],[-247.7,228.19],[-252.61,224.3],[-247.88,224.5],[-252.56,219.84],
+  [-247.76,220.26],[-252.51,211.93],[-247.81,217.01],[-252.46,208.09],[-247.68,212.16],
+  [-247.89,208.67],[-252.64,185.53],[-247.69,185.67],[-252.31,182.44],[-247.74,182.42],
+  [-252.37,176.34],[-248.03,176.48],[-252.43,173.69],[-247.72,173.49],[-252.24,167.33],
+  [-247.72,167.6],[-252.1,164.11],[-247.38,164.42],[-253.77,139.06],[-246.01,138.78],
+  [-253.8,135.71],[-246.13,135.92],[-253.8,131.55],[-246.3,131.62],[-253.8,128.61],
+  [-246.1,128.71],[-252.64,84.77],[-252.69,82.12],[-248.07,84.74],[-248.03,82.11],
+  [-252.63,75.84],[-252.61,72.8],[-247.94,75.73],[-247.98,72.99],[-252.66,66.6],
+  [-252.66,63.66],[-247.91,66.71],[-247.88,63.57]
+];
+
+const apron=[[-233,-5.74],[-263,-5.50],[-263,19.72],[-241.96,19.8],
+  [-237.70,19.76],[-237.76,21.86],[-233,21.84]];
+// Only the waterside portion of each edge carries a railing. The landward flare
+// overlaps the promenade, which crosses the pier mouth at v = 16.8 m.
+const railEdges=[];
+for(let i=0;i<deck.length;i++){
+  const a=deck[i],b=deck[(i+1)%deck.length],shore=19.76;
+  if(Math.max(a[1],b[1])<=shore)continue;
+  const edgePoint=(p,q)=>p[1]>=shore ? p : [p[0]+(q[0]-p[0])*(shore-p[1])/(q[1]-p[1]),shore];
+  railEdges.push([edgePoint(a,b),edgePoint(b,a)]);
+}
+const zone={id:'pier-seven',name:'Pier 7 · Fishing Pier'};
+const axisAngle=Math.atan2(11,63.9);
+const lampSites=[];
+for(let station=30.45;station<=257;station+=7.70) {
+  const spans=[];
+  for(let i=0;i<deck.length;i++){
+    const [x,y]=deck[i],[u,v]=deck[(i+1)%deck.length];
+    if((y>station)!==(v>station))spans.push(x+(u-x)*(station-y)/(v-y));
+  }
+  lampSites.push([Math.min(...spans)+.46,station],[Math.max(...spans)-.46,station]);
+}
+lampSites.push([-263.16,265],[-237.31,265]);
+
+export function pierSevenZone(x,z){
+  const [u,v]=pierCoordinates(x,z);
+  return u< -235 && u> -264 && v>=-5.74 && v<=272 ? zone:null;
+}
+
+export function allowPierSeven(extend,colliders){
+  allowFootprint(apron.map(xy),extend,.15);
+  allowFootprint(deck.map(xy),extend,.27);
+  const obstacle=(site,halfU,halfV,name)=>{
+    const [x,z]=xy(site),c=Math.cos(axisAngle),s=Math.sin(axisAngle);
+    const dx=halfU*c+halfV*s,dz=halfU*s+halfV*c;
+    colliders.push({name,minX:x-dx,maxX:x+dx,minZ:z-dz,maxZ:z+dz});
+  };
+  benches.forEach(p=>obstacle(p,.25,.98,'Pier 7 bench'));
+  lampSites.forEach(p=>obstacle(p,.16,.16,'Pier 7 lamp'));
+}
+
+function placement([x,z],yaw=0,scaleX=1){
+  return new THREE.Matrix4().makeRotationY(yaw).scale(new THREE.Vector3(scaleX,1,1)).setPosition(x,.083,z);
+}
+
+function lantern(batch,m){
+  turned(batch,m.stone,0,0,[[0,.255],[.055,.255],[.13,.22],[.16,.21]]);
+  turned(batch,m.iron,0,0,[[.15,.21],[.20,.21],[.22,.18],[.29,.18],[.32,.15],[.57,.125],
+    [.65,.11],[.68,.145],[.735,.14],[.76,.092],[2.92,.066],[2.96,.09],[3.02,.09],
+    [3.07,.135],[3.12,.14],[3.16,.108]]);
+  for(let i=0;i<12;i++){
+    const a=2*Math.PI*i/12,at=(r,y)=>[Math.cos(a)*r,y,Math.sin(a)*r];
+    beam(batch,m.patina,at(.087,.78),at(.065,2.92),.014);
+    beam(batch,m.patina,at(.151,.32),at(.111,.66),.025);
+  }
+  turned(batch,m.globe,0,0,[[3.12,.09],[3.19,.137],[3.36,.177],[3.47,.18],[3.49,.168]]);
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4,at=(r,y)=>[Math.cos(a)*r,y,Math.sin(a)*r];
+    beam(batch,m.iron,at(.103,3.12),at(.18,3.37),.014);
+    beam(batch,m.iron,at(.18,3.37),at(.18,3.5),.014);
+  }
+  turned(batch,m.iron,0,0,[[3.48,.18],[3.50,.207],[3.53,.194],[3.54,.16],
+    [3.58,.162],[3.615,.10],[3.638,.045],[3.675,.032],[3.693,0]]);
+}
+
+function railingPanel(batch,w,m){
+  w.box(m.patina,0,1.8,.075,.11,-.028,.028);
+  w.box(m.patina,0,1.8,.806,.847,-.032,.032);
+  w.box(m.patina,0,1.8,1.02,1.062,-.036,.036);
+  w.box(m.cap,0,1.8,1.059,1.079,-.043,.043);
+  for(let i=0;i<12;i++){
+    const x=(i+.5)*.15;
+    w.box(m.iron,x-.009,x+.009,.103,.815,-.011,.011);
+    beam(batch,m.patina,[x-.075,.839,0],[x+.075,1.027,0],.016);
+    beam(batch,m.patina,[x-.075,1.027,0],[x+.075,.839,0],.016);
+  }
+}
+
+function parkBench(batch,w,m){
+  for(let i=0;i<6;i++){
+    const d=-.21+i*.089,y=.422+.044*((i-2.1)/3)**2;
+    w.box(m.slats[i%3],-1.01,1.01,y,y+.049,d,d+.078);
+  }
+  for(let i=0;i<5;i++){
+    const y=.51+i*.088,d=-.21-i*.021;
+    w.box(m.slats[(i+1)%3],-1.01,1.01,y,y+.076,d-.034,d);
+  }
+  for(const x of [-.85,.85]){
+    const path=[[.21,.035],[.165,.26],[.155,.43],[.227,.52],[.22,.64],[.17,.67],
+      [-.12,.67],[-.225,.61],[-.31,.936],[-.27,.94],[-.156,.44],[-.21,.26],[-.245,.035]];
+    path.slice(1).forEach(([d,h],i)=>beam(batch,m.iron,[x,path[i][1],path[i][0]],[x,h,d],.042));
+    w.box(m.iron,x-.041,x+.041,.385,.435,-.22,.25);
+    for(const d of [-.25,.21])w.box(m.iron,x-.068,x+.068,.008,.04,d-.055,d+.055);
+  }
+}
+
+// The deck uses world-space UVs. Bake the narrow shadows once in pier coordinates
+// so they stay attached to the surveyed furniture as the player walks.
+function deckShade(){
+  const canvas=document.createElement('canvas');
+  canvas.width=512; canvas.height=4096;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.setTransform(canvas.width/30,0,0,-canvas.height/260,265*canvas.width/30,274*canvas.height/260);
+  function stroke(a,b,thickness,gray){
+    ctx.strokeStyle=gray;ctx.lineWidth=thickness;ctx.beginPath();
+    ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();
+  }
+  const shadow=(u,v,h)=>[u+.84*h,v-.67*h];
+  for(const [[u,v],[x,y]] of railEdges){
+    stroke(shadow(u,v,1.07),shadow(x,y,1.07),.078,'#aaa');
+    stroke(shadow(u,v,.84),shadow(x,y,.84),.050,'#bbb');
+    const n=Math.max(1,Math.round(Math.hypot(x-u,y-v)/1.8))*12;
+    for(let j=0;j<n;j++){
+      const t=j/n,a=u+(x-u)*t,b=v+(y-v)*t;
+      stroke(shadow(a,b,.04),shadow(a,b,j%12===0?1.24:.83),j%12===0?.096:.035,'#aaa');
+    }
+  }
+  ctx.lineCap='round';
+  for(const [u,v] of lampSites){
+    stroke([u,v],shadow(u,v,.62),.31,'#999');
+    stroke(shadow(u,v,.59),shadow(u,v,3.12),.125,'#aaa');
+    stroke(shadow(u,v,3.12),shadow(u,v,3.54),.32,'#999');
+  }
+  for(const [u,v] of benches){
+    const back=u+(u< -250.3?.23:-.23);
+    stroke(shadow(back,v-.95,.81),shadow(back,v+.95,.81),.22,'#aaa');
+    stroke(shadow(u,v-.92,.44),shadow(u,v+.92,.44),.51,'#999');
+    for(const end of [-.85,.85])stroke([u,v+end],shadow(u,v+end,.44),.12,'#aaa');
+  }
+  const map=new THREE.CanvasTexture(canvas),c=Math.cos(axisAngle),s=Math.sin(axisAngle);
+  const [originX,originZ]=xy([-265,14]);
+  map.matrixAutoUpdate=false;
+  map.matrix.set(c/30,-s/30,-(c*originX+s*originZ)/30,
+    s/260,c/260,(-s*originX+c*originZ)/260,0,0,1);
+  map.anisotropy=8;
+  return map;
+}
+
+function railBasket(batch,m){
+  const r=.29;
+  for(const [y,radius] of [[.12,.235],[.26,.247],[.34,.25],[.83,r],[1.035,r+.023]]){
+    turned(batch,m.iron,0,0,[[y-.018,radius],[y-.016,radius+.015],[y+.016,radius+.015],[y+.018,radius]],24);
+  }
+  for(let i=0;i<22;i++){
+    const a=2*Math.PI*i/22,c=Math.cos(a),s=Math.sin(a);
+    beam(batch,m.cap,[.235*c,.115,.235*s],[r*c,1.045,r*s],.013);
+  }
+  turned(batch,m.fascia,0,0,[[.11,.232],[.145,.235],[.146,0]],24);
+}
+
+function pierNine(batch,wall,solid,buildings,project){
+  const shed=buildings.find(b=>b.n==='Pier 9' && !b.part);
+  if(!shed)return;
+  const ring=shed.p.slice(0,-1).map(project);
+  const shell=solid('#d9d2bc'),sash=solid('#566268'),roof=solid('#99988d'),door=solid('#606660');
+  shell.emissive.set('#bbb5a1');shell.emissiveIntensity=.48;
+  const waterline=solid('#665b4c');
+  batch.floor(roof,ring,7.95);
+  for(let i=0;i<ring.length;i++){
+    const w=wall(ring[i],ring[(i+1)%ring.length]),len=w.length;
+    w.box(shell,0,len,.2,7.95,-.15,0);
+    w.box(waterline,0,len,-.54,.3,-1.8,1.8);
+    for(let u=1;u<len;u+=4.2){
+      const [x,,z]=w.point(u,0,1.42);
+      turned(batch,waterline,x,z,[[-2.8,.19],[.2,.19]],8);
+    }
+    if(len<85)continue;
+    w.box(shell,4,len-4,7.94,9.05,-4.7,-4);
+    w.box(roof,3.7,len-3.7,9.04,9.24,-7.8,-3.75);
+    for(let u=2;u+2.65<len;u+=3.12){
+      w.panel(sash,u,u+2.65,5.49,6.32,.055);
+      w.box(shell,u+1.25,u+1.34,5.49,6.32,.056,.076);
+      w.panel(sash,u+3,u+5,8.08,8.72,-3.98);
+    }
+    for(let u=7;u+4<len;u+=18)w.box(door,u,u+3.9,.3,3.68,0,.07);
+  }
+}
+
+export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,buildings,project,instanceFixture){
+  const m={iron:solid('#435558',.57),patina:solid('#718780',.62),cap:solid('#776957',.54),
+    fascia:solid('#6b5442'),stone:solid('#b6a38f'),globe:solid('#e1d6b8',.38),
+    slats:['#97704b','#ad825a','#8c694d'].map(col=>solid(col))};
+  const wood=new THREE.TextureLoader().load(new URL('./textures/pier-seven-deck.webp',import.meta.url).href);
+  wood.wrapS=wood.wrapT=THREE.RepeatWrapping;wood.colorSpace=THREE.SRGBColorSpace;wood.anisotropy=8;
+  const c=Math.cos(axisAngle),s=Math.sin(axisAngle);
+  wood.matrixAutoUpdate=false;wood.matrix.set(c/7.68,-s/7.68,0,s/4.8,c/4.8,0,0,0,1);
+  const timber=new THREE.MeshStandardMaterial({map:wood,aoMap:deckShade(),aoMapIntensity:.88,roughness:.93,side:THREE.DoubleSide});
+  timber.userData.groundTiling=true;
+  ground.floor(concrete,apron.map(xy),.054);
+  ground.floor(roads,[[-235,-5.75],[-263,-5.51],[-263,-12.35],[-235,-12.8]].map(xy),.049);
+  ground.floor(timber,deck.map(xy),.083);
+  const panels=[],posts=[];
+  for(const [a,b] of railEdges){
+    const left=xy(a),right=xy(b),w=wall(left,right);
+    w.box(m.fascia,0,w.length,-.40,.08,-.10,.10);
+    const n=Math.max(1,Math.round(w.length/1.8)),span=w.length/n,yaw=-Math.atan2(w.tz,w.tx);
+    for(let j=0;j<n;j++){
+      const pos=[left[0]+w.tx*span*j,left[1]+w.tz*span*j];
+      panels.push(placement(pos,yaw,span/1.8));
+      posts.push(placement(pos));
+    }
+  }
+  instanceFixture(parent,'Pier 7 lattice rail',panels,(b,w)=>railingPanel(b,w,m));
+  instanceFixture(parent,'Pier 7 railing post',posts,b=>turned(b,m.patina,0,0,[[0,.065],[.033,.07],
+    [.06,.046],[1.064,.043],[1.086,.055],[1.106,.05],[1.119,.032],[1.146,.032],
+    [1.167,.052],[1.20,.06],[1.23,.049],[1.253,.023],[1.26,0]],10));
+  instanceFixture(parent,'Pier 7 lamps',lampSites.map(p=>placement(xy(p))),b=>lantern(b,m));
+  instanceFixture(parent,'Pier 7 benches',benches.map(p=>placement(xy(p),Math.PI/2-axisAngle+(p[0]<-250.3?Math.PI:0))),
+    (b,w)=>parkBench(b,w,m));
+  const baskets=[[-254.27,53.39],[-254.31,99.59],[-254.33,191.99],[-254.32,238.19]];
+  instanceFixture(parent,'Pier 7 rail baskets',baskets.map(p=>placement(xy(p))),b=>railBasket(b,m));
+  for(let v=26;v<=266;v+=5.4){
+    for(const u of [-253.32,-247.04]){
+      const [x,z]=xy([u,v]);turned(batch,m.fascia,x,z,[[-3.1,.19],[-.21,.22]],8);
+    }
+  }
+  pierNine(batch,wall,solid,buildings,project);
+}

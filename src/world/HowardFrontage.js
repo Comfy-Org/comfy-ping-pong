@@ -1,3 +1,4 @@
+import { buildPierSeven } from './PierSeven.js';
 import { buildPierFive } from './PierFive.js';
 import { buildPierThree, pierThreePalms } from './PierThree.js';
 import { waterfrontReflectionUniforms, waterfrontReflectionShader } from './WaterfrontReflections.js';
@@ -228,6 +229,21 @@ class Wall {
     q(p(a, lo, back), p(b, lo, back), p(b, lo, front), p(a, lo, front));
     q(p(a, lo, back), p(a, lo, front), p(a, hi, front), p(a, hi, back));
     q(p(b, lo, front), p(b, lo, back), p(b, hi, back), p(b, hi, front));
+  }
+}
+
+// Batch the faces of a fixture once, then share them across all placements.
+function instanceFixture(parent, name, placements, build) {
+  const batch = new SurfaceBatch(), template = new THREE.Group();
+  build(batch, new Wall(batch, [0,0], [1,0]));
+  batch.finish(template, name, false);
+  for (const part of template.children[0].children) {
+    const mesh = new THREE.InstancedMesh(part.geometry, part.material, placements.length);
+    mesh.name = name;
+    placements.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
+    mesh.computeBoundingSphere();
+    mesh.receiveShadow = true;
+    parent.add(mesh);
   }
 }
 
@@ -788,6 +804,7 @@ export class HowardFrontage {
     buildPierHalf(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete);
     buildPierThree(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,roads);
     buildPierFive(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,roads,bay?.buildings ?? [],project);
+    buildPierSeven(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,instanceFixture);
     buildSouthFerryTerminal(this.parent,batch,this.ground,waterfrontWall,solid,paving);
     buildPier14(batch,this.ground,waterfrontWall,{frame:this.frame,concrete,dark:this.dark,paving});
     buildMissionCrossing(batch, this.ground, shore, {roads,concrete,walk,white,yellow,green,dark:this.dark,frame:this.frame,joint:this.joint});
