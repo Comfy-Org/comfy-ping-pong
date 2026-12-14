@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { allowMissionCrossing, buildMissionCrossing, MISSION_PALMS, PROMENADE_START, promenadeZ } from './MissionCrossing.js';
 import { buildAudiffred } from './AudiffredBuilding.js';
 import { HarborCourt } from './HarborCourt.js';
 import { buildHotelGriffon } from './HotelGriffon.js';
@@ -573,9 +574,10 @@ export class HowardFrontage {
     extend(-36.9, -14.0, HOWARD_JOIN - 1, start + 1);
     extend(-36.7, -13.5, Math.max(this.shore(-36.7), this.shore(-13.5)) + 4, HOWARD_JOIN + 1);
     // Follow the surveyed slope of the seawall with overlapping strips of walkable pavement.
-    for (let x = -65; x < 55; x += 4) {
+    for (let x = PROMENADE_START; x < 55; x += 4) {
       const a = this.shore(x), b = this.shore(x + 4);
-      extend(x, x + 4, Math.max(a, b) + 0.86, Math.min(a, b) + 6.9);
+      const inland = x < -26 ? Math.max(Math.min(a,b)+6.9, Math.min(promenadeZ(x),promenadeZ(x+4))+1.82) : Math.min(a,b)+6.9;
+      extend(x, x + 4, Math.max(a, b) + 0.86, inland);
     }
     // Small overlapping rectangles follow the slant of the hotel block without
     // admitting the player behind the building line.
@@ -589,6 +591,7 @@ export class HowardFrontage {
       const end = Math.min(z+3,-102.5);
       extend(missionCurbX(z)+.24, missionWallX(end)-.35, z, end);
     }
+    allowMissionCrossing(extend);
     this.harborCourt?.addWalkingArea(rects, cameras, colliders);
     colliders.push(...this.streetFurniture);
   }
@@ -721,6 +724,7 @@ export class HowardFrontage {
         this.ground.strip(walk, path, 4.1, 0.025);
       }
     }
+    buildMissionCrossing(batch, this.ground, shore, {roads,concrete,walk,white,yellow,green,dark:this.dark,frame:this.frame,joint:this.joint});
     this.steuartSidewalk(batch, concrete);
     const west = STEUART_END_X, east = STEUART_START_X;
     const curbEdge = x => [x, steuartCurbZ(x)];
@@ -834,7 +838,7 @@ export class HowardFrontage {
     const bark = solid('#867d68'),
       leaf = solid('#5c7251'),
       litLeaf = solid('#829061');
-    for (const [x, z] of palmSites) {
+    for (const [x, z] of [...palmSites,...MISSION_PALMS]) {
       this.streetFurniture.push({ minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2, name: 'tree' });
       const seed = Math.abs(Math.sin(x * 1.31 + z * 3.15)),
         h = 7.4 + seed * 3.3;
@@ -861,7 +865,7 @@ export class HowardFrontage {
       }
     }
     const metal = solid('#697473');
-    for (let x = -105; x < 110; x += 12) {
+    for (let x = -213; x < 110; x += 12) {
       const z = shore(x) + 0.5,
         rail = new Wall(batch, [x, z], [x + 12, shore(x + 12) + 0.5]);
       rail.box(metal, 0, 12, 0.92, 0.99, -0.035, 0.035);
