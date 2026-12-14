@@ -2,6 +2,7 @@
 // wharf 281428976, float 224658487, promenade 281255140, passage 1178140751.
 // Above-deck heights are estimated from the March 2019 Tideline photograph and
 // Cass Calder Smith's La Mar plan and waterside elevations.
+import { allowLaMar, buildLaMar, laMarFront, laMarZone } from './LaMar.js';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { beam, turned } from './WaterfrontFixtures.js';
@@ -22,6 +23,8 @@ const rect=(a,b,c,d)=>[[a,c],[b,c],[b,d],[a,d]];
 const zone={id:'pier-half',name:'Pier 1½ · Bayside promenade'};
 export function pierHalfZone(x,z){
   const [u,v]=pierCoordinates(x,z);
+  const room=laMarZone(u,v);
+  if(room)return room;
   return u< -30.8 && u>=-71 && v>=-7 && v<=55 ? zone:null;
 }
 
@@ -42,6 +45,7 @@ export function allowPierHalf(extend,colliders){
     const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[1]);
     colliders.push({minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs),name});
   }
+  allowLaMar(xy,extend,obstacle);
   for(const [u,v] of benchCenters)obstacle(u,v,.71,.26,'waterfront bench');
   for(const [u,v] of lampCenters)obstacle(u,v,.11,.11,'promenade lamp');
   for(const [u,v] of binCenters)obstacle(u,v,.24,.24,'pier litter bin');
@@ -206,15 +210,18 @@ export function buildPierHalf(batch,ground,wall,solid,parent,reflection,concrete
   dock(batch,wall,m);
 
   const front=wall(xy([0,.7]),xy([1,.7])),passage=-67.43,half=1.92;
-  for(const [a,b] of [[-73,passage-half],[passage+half,-29.73]]){
-    front.box(m.stone,a,b,.05,9.20,-12.6,.01);
+  const [lobbyLeft,barRight]=laMarFront;
+  for(const [a,b] of [[-73,passage-half],[passage+half,lobbyLeft],[lobbyLeft,barRight],[barRight,-29.73]]){
+    const aboveRestaurant=a===lobbyLeft;
+    front.box(m.stone,a,b,aboveRestaurant ? 5.32 : .05,9.20,-12.6,.01);
     for(let u=a+1.3;u<b-.6;u+=2.28){
       front.panel(m.glass,u-.54,u+.54,5.62,7.44,.028);
       front.panel(m.iron,u-.026,u+.026,5.62,7.44,.043);
       front.box(m.trim,u-.65,u+.65,5.50,5.61,.01,.11);
-      if(u+1.8<b)front.panel(m.glass,u-.73,u+.73,.58,3.76,.028);
+      if(!aboveRestaurant && u+1.8<b)front.panel(m.glass,u-.73,u+.73,.58,3.76,.028);
     }
   }
+  buildLaMar(batch,ground,wall,solid,parent,m,xy);
   const rise=.60,spring=3.74;
   for(let i=0;i<20;i++){
     const x=i/10-1,next=(i+1)/10-1;
