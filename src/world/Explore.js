@@ -7,6 +7,7 @@ import { Seats } from './Seats.js';
 import { Basketball } from './Basketball.js';
 import { Pet } from './Pet.js';
 import { CoffeeMachine } from './CoffeeMachine.js';
+import { Surfaces } from './Surfaces.js';
 import { Fridge, FRIDGES } from './Fridge.js';
 import { Elevator } from './Elevator.js';
 import { Rooftop } from './Rooftop.js';
@@ -150,6 +151,8 @@ export class Explore {
     }
     // The coffee machine in the kitchen (it adds its own spot once it's loaded and stood there).
     this.coffee = new CoffeeMachine(this.game, this);
+    // The tables a drink can be stood on (not the two that are for chess and cards).
+    this.surfaces = new Surfaces(this.game, this, { skip: back.slice(0, 2) });
     // Every chair, stool, sofa, booth and beanbag (the chess chairs belong to chess).
     this.seats = new Seats(this.game, this, props, this.chess?.seats ?? []);
     this.spots.push(...this.seats.spots());
@@ -179,6 +182,7 @@ export class Explore {
         this._shiftAt = e.timeStamp;
       }
       if (e.code === 'KeyF') e.repeat || this._onF(); // (holding it down isn't pressing it again)
+      else if (e.code === 'KeyQ') e.repeat || this.surfaces?.onKey();
       // A spot's second action (e.g. the fire pit: F warms your hands, T touches the fire).
       else if (this.active && !this.cinematic && e.code === this._nearSpot?.alt?.code) {
         this.putDrinkBack();
@@ -340,6 +344,7 @@ export class Explore {
     this.fridge?.update(dt);
     this.kitchenFridge?.update(dt);
     this.coffee?.update(dt);
+    this.surfaces?.update(dt);
     if (!this.active) return;
     const g = this.game;
     const me = g.players[g.localSide];
@@ -648,7 +653,10 @@ export class Explore {
     }
     this._nearSpot = best;
     const alt = best?.alt ? ` · <kbd>${best.alt.code.replace('Key', '')}</kbd> ${best.alt.label}` : '';
-    g.hud.setPrompt(best ? `<kbd>F</kbd> ${best.label}${best.soon ? ' <em>soon</em>' : ''}${alt}` : '');
+    const f = best ? `<kbd>F</kbd> ${best.label}${best.soon ? ' <em>soon</em>' : ''}${alt}` : '';
+    // And what Q would do, if there's a drink to put down or pick up here.
+    const q = this.surfaces?.hint;
+    g.hud.setPrompt(f && q ? `${f} · ${q}` : f || q || '');
   }
 
   _updateCamera(dt, pos, lookY = 1.45) {

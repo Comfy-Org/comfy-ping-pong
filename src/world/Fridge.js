@@ -24,7 +24,7 @@ const BOTTLE = { height: 0.2, rim: 0.011, heldAt: 0.092 };
 /**
  * What's different about each, by the prop's file.
  *
- * `take` and `back` are what F is labelled, `lines` what's said as you walk off with one, and
+ * `take` and `back` are what F is labelled, `noun` what the drink's called, `lines` what's said as you walk off with one, and
  * `opened` the sound of opening it (in Sfx).
  * `stand` is where you stand, in the fridge's frame (m: +x its right as you face it, +z out from
  * its middle): by the handle to open it, back out of the door's way as it swings, in to take the
@@ -38,6 +38,7 @@ export const FRIDGES = {
     id: 'fridge',
     title: 'Drinks fridge',
     take: 'Grab a drink',
+    noun: 'can',
     back: 'Put the drink back',
     done: 'Finished. That hit the spot.',
     lines: ['Ice cold.', 'On the house.', 'Hydration: handled.', 'Perk of the job.'],
@@ -53,6 +54,7 @@ export const FRIDGES = {
     id: 'kitchen-fridge',
     title: 'Kitchen fridge',
     take: 'Grab a water',
+    noun: 'water',
     back: 'Put the water back',
     done: 'Finished. Refreshed.',
     lines: ['Still, not sparkling.', 'Eight glasses a day.', 'Nobody labelled it. Fair game.', 'Cold and free.'],
@@ -119,11 +121,12 @@ export class Fridge extends DrinkSource {
     return this.door.localToWorld(new THREE.Vector3(x, y, z));
   }
 
-  /** One into a hand, with its cap off. */
-  _give(player) {
-    super._give(player);
-    const cap = this.given.get(player).getObjectByName('cap');
+  /** Once it's been taken, a bottle's cap is off. */
+  _copy() {
+    const drink = super._copy();
+    const cap = drink.getObjectByName('cap');
     if (cap) cap.visible = false;
+    return drink;
   }
 
   /** The one on the shelf is gone while any are out: the shelf is full once they're all back. */

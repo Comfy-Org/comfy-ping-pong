@@ -798,6 +798,9 @@ export class Character {
     if (this.legs) {
       const L = this.legs;
       _fwd.set(Math.sin(yaw), 0, Math.cos(yaw));
+      // Bending right over to reach a table (see Drink): at the hips, and the feet stay where they are.
+      const hip = this.drink?.hip;
+      if (hip) rotateBoneWorld(L.hips, _a.set(Math.cos(yaw), 0, -Math.sin(yaw)), hip);
       const end = M.stance(pace);
       const soles = this._soles;
       // A planted foot keeps the heading it landed with while the body turns over it (walking,
@@ -1127,6 +1130,8 @@ export class Character {
         // (That goes for a swinging foot coming in to land too, so the hips are already down for it.)
         // On a spring, so the hips never jolt: down quickly, back up more slowly.
         drop = Math.min(drop, 0.09 * s);
+        // (And the knees give for a hand reaching down.)
+        drop += this.drink?.dip ?? 0;
         w._sink ??= drop;
         const kSink = drop > w._sink ? 500 : 120;
         w._sinkVel = (w._sinkVel ?? 0) + ((drop - w._sink) * kSink - 2 * Math.sqrt(kSink) * (w._sinkVel ?? 0)) * Math.min(dt, 0.02);

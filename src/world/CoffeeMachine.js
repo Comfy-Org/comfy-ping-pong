@@ -40,7 +40,7 @@ const LINES = ['Fresh off the bean.', 'Careful, it’s hot.', 'Fuel for the next
 
 export class CoffeeMachine extends DrinkSource {
   constructor(game, explore) {
-    super(game, explore, { title: 'Coffee machine', done: 'Finished. Back to work.', shape: CUP });
+    super(game, explore, { title: 'Coffee machine', done: 'Finished. Back to work.', noun: 'coffee', shape: CUP });
     this.reaching = 0; // what your hand is on: 0 nothing, 1 the button, 2 the cup
     this.brew = -1; // how far into making a cup (s), or -1
     this.level = 0; // how full the cup under the spout is (0..1)
@@ -140,8 +140,16 @@ export class CoffeeMachine extends DrinkSource {
 
   /** The cup that's taken is a full one, whatever the one under the spout had got to. */
   _give(player) {
-    this._fill(1);
     super._give(player);
+  }
+
+  /** A cup that's been taken is a full one, however full the one under the spout is. */
+  _copy() {
+    const level = this.level;
+    this._fill(1);
+    const cup = super._copy();
+    this._fill(level);
+    return cup;
   }
 
   /** A cup was taken: the one left under the spout is empty. */
