@@ -1,0 +1,65 @@
+import * as THREE from 'three';
+
+/** Reproject one baked room panorama onto its walls so highlights follow a walking viewer.
+ * The horizontal axis is the room's local +X in world XZ. Local +Z is its left normal.
+ * Supply bounds and capture position in those local room coordinates, in metres. */
+export class RoomReflectionProbe {
+  constructor(url, { origin, axis, min, max, capture }) {
+    const panorama = new THREE.TextureLoader().load(url);
+    panorama.colorSpace = THREE.SRGBColorSpace;
+    panorama.wrapS = THREE.RepeatWrapping;
+    this.uniforms = {
+      roomPanorama: { value: panorama },
+      roomOrigin: { value: new THREE.Vector2(...origin) },
+      roomAxis: { value: new THREE.Vector2(...axis).normalize() },
+      roomMin: { value: new THREE.Vector3(...min) },
+      roomMax: { value: new THREE.Vector3(...max) },
+      roomCapture: { value: new THREE.Vector3(...capture) },
+    };
+  }
+
+  apply(material, { strength, blur }) {
+    material.onBeforeCompile = shader => {
+      Object.assign(shader.uniforms, this.uniforms, {
+        roomFinish: { value: new THREE.Vector2(strength, blur) },
+      });
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vRoomWorld;')
+        .replace('#include <project_vertex>', `
+          #include <project_vertex>
+          vRoomWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        `);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `
+          #include <common>
+          varying vec3 vRoomWorld;
+          uniform sampler2D roomPanorama;
+          uniform vec2 roomOrigin, roomAxis, roomFinish;
+          uniform vec3 roomMin, roomMax, roomCapture;
+          vec3 roomVector(vec3 world) {
+            return vec3(dot(world.xz, roomAxis), world.y, dot(world.xz, vec2(-roomAxis.y, roomAxis.x)));
+          }
+        `)
+        .replace('#include <opaque_fragment>', `
+          vec3 roomPos = roomVector(vRoomWorld - vec3(roomOrigin.x, 0.0, roomOrigin.y));
+          vec3 eyeRay = normalize(vRoomWorld - cameraPosition);
+          vec3 surfaceNormal = inverseTransformDirection(normal, viewMatrix);
+          vec3 ray = roomVector(reflect(eyeRay, surfaceNormal));
+          // The first forward box plane is the wall or ceiling seen in reflection.
+          vec3 side = step(vec3(0.0), ray);
+          vec3 distanceToWall = mix(roomMin - roomPos, roomMax - roomPos, side);
+          vec3 times = distanceToWall * (2.0 * side - 1.0) / max(abs(ray), vec3(.00001));
+          float travel = max(0.0, min(min(times.x, times.y), times.z));
+          vec3 direction = normalize(roomPos + travel * ray - roomCapture);
+          vec2 uv = vec2(atan(direction.z,direction.x) / (2.0 * PI) + .5, asin(clamp(direction.y,-1.0,1.0)) / PI + .5);
+          vec3 reflected = textureLod(roomPanorama, uv, roomFinish.y).rgb;
+          float grazing = 1.0 - clamp(dot(-eyeRay, surfaceNormal), 0.0, 1.0);
+          float weight = roomFinish.x * (.15 + .85 * pow(grazing, 2.0));
+          outgoingLight = mix(outgoingLight, reflected, weight);
+          #include <opaque_fragment>
+        `);
+    };
+    material.needsUpdate = true;
+    return material;
+  }
+}
