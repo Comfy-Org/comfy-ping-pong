@@ -4,7 +4,7 @@
 // 43008440. Heights and street fixtures are fitted to Michael Rivera's view.
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
-import { buildFreightBulkhead, streetLamp } from './PierBulkhead.js';
+import { buildFreightBulkhead, streetLamp, curbLantern } from './PierBulkhead.js';
 import { beam, turned, pierGuardrail, bikeHoop } from './WaterfrontFixtures.js';
 import { StreetReflections } from './StreetReflections.js';
 import { makeCar } from './Cars.js';
@@ -154,13 +154,7 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
   streetLamp(batch,wall,m,...outerLamp,11.55);
   const frameAt = ([u,v]) => wall(xy([u,v]),xy([u+1,v]));
   const enamel=solid('#435750'),lip=solid('#707873'),dark=solid('#272e30');
-  for (const site of lanterns) {
-    const [x,z]=xy(site);
-    turned(batch,enamel,x,z,[[.055,.29],[.16,.29],[.20,.24],[.46,.19],[.59,.21],
-      [.70,.15],[1.12,.115],[1.17,.145],[1.25,.103],[5.86,.071],[6.01,.13],[6.09,.17]],16);
-    turned(batch,m.lamp,x,z,[[6.09,.12],[6.20,.20],[6.47,.22],[6.60,.16]],12);
-    turned(batch,enamel,x,z,[[6.60,.23],[6.65,.23],[6.75,.10],[6.86,.028]],16);
-  }
+  for (const site of lanterns) curbLantern(batch,xy(site),enamel,m.lamp);
   const [binX,binZ]=xy(bin);
   turned(batch,dark,binX,binZ,[[.06,.31],[.13,.32],[1.03,.32]],20);
   for (let i=0;i<20;i++) {

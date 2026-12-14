@@ -76,6 +76,13 @@ export function buildPierPavilion(batch,front,parent,m,number){
   }
 }
 
+export function curbLantern(batch,[x,z],enamel,glass){
+  turned(batch,enamel,x,z,[[.055,.29],[.16,.29],[.20,.24],[.46,.19],[.59,.21],
+      [.70,.15],[1.12,.115],[1.17,.145],[1.25,.103],[5.86,.071],[6.01,.13],[6.09,.17]],16);
+  turned(batch,glass,x,z,[[6.09,.12],[6.20,.20],[6.47,.22],[6.60,.16]],12);
+  turned(batch,enamel,x,z,[[6.60,.23],[6.65,.23],[6.75,.10],[6.86,.028]],16);
+}
+
 export function streetLamp(batch,wall,m,u,v,height){
   const w=wall(xy([u,v]),xy([u+1,v])),[x,z]=xy([u,v]);
   turned(batch,m.iron,x,z,[[0,.34],[.19,.36],[.25,.29],[.48,.24],[.54,.27],[.68,.20],
@@ -96,7 +103,7 @@ const pier19Cornice = [[-10.65, 11.45], [-6.44, 11.45], [-6.44, 10.83],
 
 // Sweep a closed moulding section along the elevation, including its underside
 // and end returns, so a pedestrian sees the projection when approaching obliquely.
-function corniceMoulding(batch, wall, edge, section, materials) {
+export function corniceMoulding(batch, wall, edge, section, materials) {
   const ring = ([u, height]) => section.map(([dy, depth]) => wall.point(u, height + dy, depth));
   for (let i = 1; i < edge.length; i++) {
     const a = ring(edge[i - 1]), b = ring(edge[i]);

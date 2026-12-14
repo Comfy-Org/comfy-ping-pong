@@ -1,3 +1,4 @@
+import {northPointSignals} from './PierTwentyNine.js';
 import { broadwaySignals } from './BroadwayWaterfront.js';
 import { marketApproachZone } from './MarketApproach.js';
 import { AGRICULTURE_BUILDING } from './AgricultureBuilding.js';
@@ -2109,9 +2110,9 @@ export class Lobby {
       h.rotation.y = Math.atan2(fx, fz);
       g.add(h);
     };
-    const mast = (x, z, arms) => {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 7, 12), pole);
-      p.position.set(x, 3.5, z);
+    const mast = (x, z, arms, height = 7) => {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, height, 12), pole);
+      p.position.set(x, height / 2, z);
       p.castShadow = true;
       g.add(p);
       this.colliders.push({ minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2, name: 'pole' });
@@ -2155,6 +2156,7 @@ export class Lobby {
       mast(x,z,[{dx:0,dz:direction,len:9,streetName:'Mission',heads:[[6.5,-direction,0,'S']]}]);
     }
     broadwaySignals(mast,head);
+    northPointSignals(mast,head);
     // Near-side heads on the other two corners.
     for (const [x, z, fx, fz, ph] of [[HOWARD.far - 0.55, SPEAR.near - 0.55, -1, 0, 'S'], [HOWARD.near + 0.55, SPEAR.far + 0.55, 0, 1, 'H']]) {
       const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.6, 10), pole);
