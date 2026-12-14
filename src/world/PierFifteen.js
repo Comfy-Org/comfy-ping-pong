@@ -3,6 +3,7 @@
 // 2024 street photograph (slide 18). NPS district nomination, section 7, p.133,
 // records two bays per wing, the gabled pavilion and the industrial sash.
 import { allowMuseumEntrance, buildMuseumEntrance, museumEntranceZone } from './ExploratoriumEntrance.js';
+import { addBuckyballColliders, buildBuckyball } from './Buckyball.js';
 import { allowFogBridge, buildFogBridge, fogBridgeZone } from './FogBridge.js';
 import { allowSeaglass, seaglassZone } from './Seaglass.js';
 import { bayEndEdge, bayEndReturn, northHead, harpBase, buildNorthHead, buildBayObservatory, lagoonFixtures } from './BayObservatory.js';
@@ -58,6 +59,7 @@ export function pierFifteenZone(x,z){
 export function allowPierFifteen(extend,colliders){
   allowSeaglass(extend,colliders);
   allowFogBridge(extend);
+  addBuckyballColliders(colliders);
   allowMuseumEntrance(extend,colliders);
   for(const ring of [quay,southApron,northHead,sidewalk,cross,island])allowFootprint(ring.map(xy),extend,.13,.24);
   allowFootprint([[-599,259],[-596.8,259],[-596.8,262.5],[-599,262.5]].map(xy),extend,.13);
@@ -301,6 +303,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   // Floor and walking bounds share the same surveyed outlines at their seam.
   const wharfConcrete=concrete.clone();
   wharfConcrete.color.set('#e6eaf4');
+  buildBuckyball(parent,waterTime);
   buildFogBridge(batch,ground,wall,solid,parent,m,wharfConcrete,waterTime);
   buildNorthHead(batch,ground,wall,solid,m,wharfConcrete);
   fill(wharfConcrete,quay,.055);fill(wharfConcrete,southApron,.055);fill(wharfConcrete,sidewalk,.052);
