@@ -6,11 +6,12 @@ import * as THREE from 'three';
 import {pierPoint as xy,pierCoordinates,archedBay,reflectionBox} from './PierOne.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {facadeLettering} from './FacadeLettering.js';
-import {corniceMoulding,curbLantern} from './PierBulkhead.js';
+import {corniceMoulding,curbLantern,streetLamp} from './PierBulkhead.js';
 import {CurtainWallGlazing} from './CurtainWallGlazing.js';
 import {StreetReflections} from './StreetReflections.js';
 import {allowBeltOffice,beltOfficeZone,buildBeltOffice} from './BeltRailroadOffice.js';
 import {pedestrianDoor,entranceLantern,entranceObstacles,entranceFixtures,sidewalkCovers} from './Pier29Sidewalk.js';
+import {buildNorthPointMedian} from './NorthPointMedian.js';
 import {shedMaterials,freightWall,freightRoof} from './PierFreightShed.js';
 import plazaPlan from './CruisePlazaPlan.json';
 import {surveyedTracks} from './ChestnutStreetcar.js';
@@ -39,7 +40,7 @@ const westCurb=path.map(([u,v])=>[u,v-40.95]);
 const westWalk=[...westCurb,...westCurb.toReversed().map(([u,v])=>[u,v-3.50])];
 const crossing=[[-1154.34,-30.76],[-1157.02,-31.33],[-1151.45,-58.85],[-1148.64,-58.36]];
 const turnPole=site(-5.25,-25.6);
-const lanterns=[[-1077.3,-1.55],[-1090.6,-4.03],site(...entranceLantern),site(-107.9,-5.3)];
+const lanterns=[[-1077.3,-1.55],[-1090.6,-4.03],site(...entranceLantern),site(-121.05-8.95,-6.9),site(-121.05+10.1,-6.9)];
 const zone29={id:'pier-29-front',name:'Pier 29 · The Embarcadero'};
 const zone31={id:'pier-31-front',name:'Pier 31 · The Embarcadero'};
 export function northPointFrontZone(x,z){
@@ -159,12 +160,10 @@ function pavilion(batch,wall,parent,m,x,number){
     }
   }
   facadeLettering(parent,w,'· P I E R · '+number+' ·',0,13.38,.043,4.83,1.22,'#454541','Georgia',{archRise:.19,weight:500});
-  if(number===29){
-    w.box(m.reveal,-7.66,-5.94,2.15,2.77,.143,.184);
-    w.box(m.lip,-7.60,-6.00,2.20,2.71,.184,.197);
-    w.panel(m.iron,-7.54,-6.06,2.25,2.66,.205);
-    facadeLettering(parent,w,'PIER·29',-6.8,2.46,.211,1.32,.34,'#eee8d9');
-  }else facadeLettering(parent,w,'PIER '+number,-6.72,2.55,.152,1.08,.28,'#494a47');
+  w.box(m.reveal,-7.66,-5.94,2.15,2.77,.143,.184);
+  w.box(m.lip,-7.60,-6.00,2.20,2.71,.184,.197);
+  w.panel(m.iron,-7.54,-6.06,2.25,2.66,.205);
+  facadeLettering(parent,w,'PIER·'+number,-6.8,2.46,.211,1.32,.34,'#eee8d9');
   // Recess the shutter behind the arch. At 31 the left leaf is lifted over a grille.
   w.panel(m.iron,-radius,radius,.055,11.1,-2.51);
   const top=6.05;
@@ -271,6 +270,23 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     if(oppositeArch)fill(band(-1.82,-1.70),-.067,m.trim);
     const f=wall(xy(a),xy(b));f.box(m.lip,0,f.length,-.09,.055,-.07,.06);
   }
+  buildNorthPointMedian(ground,wall,paving,solid('#9b978e'));
+  // Twin-arm median light and paired waterfront banners, September 2026 Street View.
+  const pole=site(-134.55,-19.56);
+  const post=wall(xy(pole),xy(site(-133.55,-19.56)));
+  streetLamp(batch,wall,{iron:solid('#809694'),lamp:m.lamp},...pole,8.98);
+  const [postX,postZ]=xy(pole);
+  turned(batch,solid('#41689a'),postX,postZ,[[.13,.43],[.24,.46],[.35,.39],[.91,.28],[1.18,.20],[1.54,.15]],16);
+  const navy=solid('#364b69'),vermillion=solid('#a44b32');
+  for(const [a,b,cloth] of [[-.89,-.11,navy],[.11,.89,vermillion]]){
+    post.box(cloth,a,b,4.23,6.15,-.018,.018);
+    for(const h of [4.21,6.15])post.box(m.frame,a-.03,b+.03,h,h+.035,-.025,.025);
+  }
+  for(let j=0;j<3;j++){
+    const y=5.16+.28*j;
+    batch.quad(m.trim,post.point(-.89,y,.021),post.point(-.11,y+.29,.021),
+      post.point(-.11,y+.42,.021),post.point(-.89,y+.13,.021));
+  }
   for(const line of surveyedTracks(curb.at(-1)[0],curb[0][0])){
     for(let i=1;i<line.length;i++){
       const track=wall(line[i-1],line[i]);
@@ -335,7 +351,8 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   entranceBlue.emissive.set('#204053');
   for(const p of lanterns){
     const atDoor=p===lanterns[2];
-    curbLantern(batch,xy(p),atDoor?entranceBlue:m.enamel,m.lamp,atDoor ? .85 : 1);
+    const atPier31=p===lanterns[3] || p===lanterns[4];
+    curbLantern(batch,xy(p),atDoor?entranceBlue:m.enamel,m.lamp,atDoor || atPier31 ? .85 : 1);
   }
   const facade=wall(xy(site(0,0)),xy(site(1,0)));
   const glass=new CurtainWallGlazing([reflectionBox(shed29.map(xy),9.8)],{steelSash:true,waterLevel:-2.2});
