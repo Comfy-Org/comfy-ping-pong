@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { quality } from '../render/Quality.js';
 
 /**
  * The office wall TV plays purz.tv — the same channel and clips the site plays,
@@ -7,6 +8,9 @@ import * as THREE from 'three';
  *
  *   T → TV sound on/off (volume follows how close the camera is to the TV)
  *   Y → next clip
+ *
+ * On a phone it's off until one of those is pressed (render/Quality.js): the clips are ten
+ * megabytes apiece, which is a lot to pull down a thin connection behind everything else.
  */
 
 const BASE = '/purz';
@@ -19,12 +23,14 @@ export class TV {
     this.index = 0;
     this.soundOn = false;
     this.failures = 0;
+    this.asleep = !quality.profile.tv;
+    this.waking = false;
     this.video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' });
     this.video.addEventListener('ended', () => this.next());
     this.video.addEventListener('error', () => this._onError());
     this.texture = new THREE.VideoTexture(this.video);
     this.texture.colorSpace = THREE.SRGBColorSpace;
-    this.ready = game.officeReady.then(() => this._mount()).then(() => this._load());
+    this.ready = game.officeReady.then(() => this._mount()).then(() => this.asleep || this._load());
     this._bindKeys();
     setInterval(() => this.update(), 200);
   }
@@ -64,6 +70,14 @@ export class TV {
     this.glow = new THREE.PointLight(0x9fb7ff, 0, 3.5, 2);
     this.glow.position.copy(at(center.x, center.y, box.max.z + 0.6));
     this.game.scene.add(this.glow);
+  }
+
+  /** Switches it on, if it was left off for a phone. */
+  wake() {
+    if (!this.asleep) return;
+    this.asleep = false;
+    this.waking = true; // (its list of clips is on its way)
+    return this.ready.then(() => this._load()).finally(() => (this.waking = false));
   }
 
   async _load() {
@@ -119,9 +133,14 @@ export class TV {
   _bindKeys() {
     this.video.addEventListener('playing', () => (this.failures = 0));
     window.addEventListener('keydown', (e) => {
-      if (e.target instanceof HTMLInputElement || !this.items.length) return;
+      if (e.target instanceof HTMLInputElement || !(this.items.length || this.asleep)) return;
       // The TV is on the office floor: elsewhere (the roof, the lobby) T and Y belong to that floor.
       if (this.game.explore?.active && this.game.explore.world !== 'office') return;
+      if (this.asleep) {
+        if (e.code !== 'KeyT' && e.code !== 'KeyY') return;
+        this.wake();
+        return this.game.hud.message('TV on', 'purz.tv', 1.2);
+      }
       if (e.code === 'KeyT') {
         this.soundOn = !this.soundOn;
         this.video.muted = !this.soundOn;

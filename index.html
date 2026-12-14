@@ -2,7 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- A phone: no pinch or double-tap zoom, and the picture runs to the edges (src/ui/touch.css keeps the controls clear of the notch). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <!-- Added to the home screen, it opens without the browser's bars. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#10131a" />
     <title>Matt vs Deep — Ping Pong</title>
     <style>
       html, body { margin: 0; height: 100%; background: #10131a; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; }
@@ -118,6 +124,10 @@
       @media (prefers-reduced-motion: reduce) { .narration span { transition: none; opacity: 1; filter: none; } }
       @media (max-width: 600px) { .narration { font-size: 18px; top: 10%; } }
       .lobby .wait { opacity: 0.8; animation: pulse 1.4s ease-in-out infinite; }
+      .lobby .loading .wait { animation: none; }
+      .lobby .loading .wait b { font-variant-numeric: tabular-nums; }
+      .lobby .bar { height: 6px; margin: 4px 0 14px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+      .lobby .bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: #3b82f6; transition: width 0.2s ease-out; }
       @keyframes pulse { 50% { opacity: 0.35; } }
       @media (max-width: 600px) { .help, .hud.exploring .explore-help { display: none; } .status { top: auto; bottom: 12px; } }
 

@@ -21,6 +21,9 @@ import { Lobby } from './Lobby.js';
  *   drag mouse      → orbit camera · wheel → zoom
  *   F near a spot   → interact (ping pong = back to the match)
  *
+ * On a touch screen the same things come from src/ui/TouchControls.js: a thumb stick (`stick`),
+ * a drag to look (`look()`), a pinch for the wheel, and a button for each key.
+ *
  * Collision is 2D: a circle for the walker against axis-aligned boxes for the
  * furniture (taken from the office GLBs once they load) and the room walls.
  */
@@ -54,6 +57,11 @@ export class Explore {
     this.game = game;
     this.active = false;
     this.keys = new Set();
+    /**
+     * The touch stick (ui/TouchControls.js): x to your right and y ahead, −1…1 each, and how hard
+     * it's pushed: 0 walk, 1 jog, 2 sprint.
+     */
+    this.stick = { x: 0, y: 0, run: 0 };
     this.colliders = [
       // Ping-pong table (procedural fallback; replaced by the GLB's box when it loads).
       { minX: -TABLE.width / 2, maxX: TABLE.width / 2, minZ: -TABLE.length / 2, maxZ: TABLE.length / 2, name: 'pingpong' },
@@ -202,7 +210,9 @@ export class Explore {
     this._dom = dom;
     this._lastLook = -Infinity;
     dom.addEventListener('pointerdown', (e) => {
-      if (!this._canLook()) return;
+      // (Fingers are TouchControls' to sort out: one may be walking while another looks, and
+      // there's no pointer to lock.)
+      if (e.pointerType === 'touch' || !this._canLook()) return;
       if (document.pointerLockElement !== dom && e.button === 0) dom.requestPointerLock?.()?.catch?.(() => {});
       this._dragging = true;
       this._lastX = e.clientX;
@@ -210,17 +220,15 @@ export class Explore {
     });
     window.addEventListener('pointerup', () => (this._dragging = false));
     window.addEventListener('pointermove', (e) => {
-      if (!this._canLook()) return;
+      if (e.pointerType === 'touch' || !this._canLook()) return;
       let dx;
       let dy;
       if (document.pointerLockElement === dom) [dx, dy] = [e.movementX * 0.42, e.movementY * 0.42];
       else if (this._dragging) [dx, dy] = [e.clientX - this._lastX, e.clientY - this._lastY];
       else return;
-      this.yaw -= dx * 0.006;
-      this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.004, -0.15, 1.1);
+      this.look(dx, dy);
       this._lastX = e.clientX;
       this._lastY = e.clientY;
-      this._lastLook = performance.now();
     });
     dom.addEventListener(
       'wheel',
@@ -231,6 +239,14 @@ export class Explore {
       },
       { passive: false }
     );
+  }
+
+  /** Turn the camera by a drag of (dx, dy) pixels: the mouse's, or a finger's (TouchControls). */
+  look(dx, dy) {
+    if (!this._canLook()) return;
+    this.yaw -= dx * 0.006;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.004, -0.15, 1.1);
+    this._lastLook = performance.now();
   }
 
   /** Mouse steers the camera: exploring, not at the chess board, the arcade or the computer. */
@@ -352,11 +368,15 @@ export class Explore {
 
   // ----------------------------------------------------------------- update
 
-  /** Which way the keys point, on the floor, as the camera looks at it. Returns forward (1), back (-1) or neither (0). */
+  /**
+   * Which way the keys (or the touch stick) point, on the floor, as the camera looks at it.
+   * Returns how far forward that is: 1 ahead, -1 back, 0 neither (the stick: anything between).
+   */
   steer(out) {
     const k = this.keys;
-    const f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
-    const r = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+    const s = this.stick;
+    const f = THREE.MathUtils.clamp((k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + s.y, -1, 1);
+    const r = THREE.MathUtils.clamp((k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + s.x, -1, 1);
     // Camera looks along -(sin yaw, cos yaw) toward the player… forward = away from camera.
     const fx = -Math.sin(this.yaw);
     const fz = -Math.cos(this.yaw);
@@ -417,10 +437,12 @@ export class Explore {
 
     // Input → desired direction, relative to the camera's yaw.
     const k = this.keys;
-    const f = this.steer(this._move);
+    this.steer(this._move);
     const moving = this._move.lengthSq() > 0;
     const shift = k.has('ShiftLeft') || k.has('ShiftRight');
-    let speed = moving ? (shift ? (this._sprint ? SPRINT : JOG) : WALK) : 0;
+    // Shift decides the pace, or else how far the touch stick's pushed (and its run button).
+    const pace = shift ? (this._sprint ? 2 : 1) : this.stick.run;
+    let speed = moving ? [WALK, JOG, SPRINT][pace] : 0;
     if (moving) {
       this._move.normalize();
       // Input moves the root target (walk.yaw points at it); the body turns toward it itself
@@ -451,9 +473,12 @@ export class Explore {
     const before = { x: w.pos.x, z: w.pos.z };
     // Like most open-world games: walking forward, the camera swings in behind you unless
     // you've just moved it yourself.
-    if (moving && f > 0 && performance.now() - this._lastLook > 1200) {
-      const behind = w.yaw + Math.PI;
-      this.yaw += wrapAngle(behind - this.yaw) * Math.min(1, dt * 1.6 * (w.speed / WALK));
+    if (moving && performance.now() - this._lastLook > 1200) {
+      const off = wrapAngle(w.yaw + Math.PI - this.yaw);
+      // Only heading forward (W, or W with A or D). Sideways is a strafe, and the camera stays
+      // put; the touch stick can point anywhere between, so it shades from one to the other.
+      const ahead = THREE.MathUtils.smoothstep(Math.cos(off), 0.15, 0.65);
+      this.yaw += off * ahead * Math.min(1, dt * 1.6 * (w.speed / WALK));
     }
     this._carry(w.pos, step);
     // The legs follow how fast you actually moved (pushing into a wall slows them down).

@@ -43,9 +43,9 @@ export class Lobby {
   }
 
   showMenu(error = '') {
-    this.el.hidden = false;
+    this._show();
     this.el.innerHTML = `
-      <div class="card">
+      <div class="card menu">
         <h1>Matt <span>vs</span> Deep</h1>
         ${error ? `<p class="err">${error}</p>` : ''}
         <p class="label">Choose your character</p>
@@ -99,6 +99,56 @@ export class Lobby {
 
   hide() {
     this.el.hidden = true;
+    this.game.warmup.hurry = false;
+  }
+
+  /** A card is over the game: a good time for it to get things ready (render/Warmup.js). */
+  _show() {
+    this.el.hidden = false;
+    this.game.warmup.hurry = true;
+  }
+
+  /**
+   * Waits for the office and its people to be here and ready to draw (game/Loading.js), with a
+   * count, so you aren't walking about while they land. Straight through if they already are.
+   * Resolves false if you went back to the menu instead.
+   */
+  _whenLoaded() {
+    const loading = this.game.loading;
+    if (!loading || loading.done) return Promise.resolve(true);
+    this._show();
+    this.el.innerHTML = `
+      <div class="card loading">
+        <p class="wait">Setting up the office… <b></b></p>
+        <div class="bar"><i></i></div>
+        <button data-a="go" class="ghost" hidden>Start anyway</button>
+        <button data-a="back" class="ghost">Back</button>
+      </div>`;
+    const pct = this.el.querySelector('.wait b');
+    const bar = this.el.querySelector('.bar i');
+    const go = this.el.querySelector('[data-a=go]');
+    return new Promise((resolve) => {
+      const since = performance.now();
+      const end = (ok) => {
+        clearInterval(timer);
+        resolve(ok);
+      };
+      const tick = () => {
+        if (loading.done) return end(true);
+        const f = loading.fraction;
+        pct.textContent = `${Math.round(f * 100)}%`;
+        bar.style.width = `${f * 100}%`;
+        // A slow connection: you can go in now, and have things turn up round you as they used to.
+        if (performance.now() - since > 8000) go.hidden = false;
+      };
+      const timer = setInterval(tick, 120);
+      tick();
+      go.onclick = () => end(true);
+      this.el.querySelector('[data-a=back]').onclick = () => {
+        end(false);
+        this.showMenu();
+      };
+    });
   }
 
   /** True if the table already has your pick's two players; otherwise reloads with them. */
@@ -112,9 +162,10 @@ export class Lobby {
     return null;
   }
 
-  playAI() {
+  async playAI() {
     const side = this._ensureLineup();
     if (side === null) return;
+    if (!(await this._whenLoaded())) return;
     this.hide();
     history.replaceState(null, '', location.pathname);
     const g = this.game;
@@ -131,21 +182,28 @@ export class Lobby {
   _intoOffice() {
     const g = this.game;
     const you = `You're ${g.players[g.localSide].def.name}`;
-    const office = () => g.hud.message(you, 'Walk with WASD · F at a table to play', 3);
+    // (On a touch screen there's a stick under your left thumb: ui/TouchControls.js.)
+    const touch = document.body.classList.contains('touch');
+    const walk = touch ? 'Left thumb walks · right thumb looks' : 'Walk with WASD';
+    const office = () => g.hud.message(you, touch ? walk : `${walk} · F at a table to play`, 3);
     if (this.start !== 'street') {
       g.explore.enter({ start: true });
       return office();
     }
     g.explore.enter({ start: 'street' });
     // The street takes a moment to put up: this stays over the office until it's there.
-    this.el.hidden = false;
+    this._show();
     this.el.innerHTML = '<div class="card"><p class="wait">Heading down to Spear St…</p></div>';
-    g.explore.startOnStreet().then((there) => {
-      this.hide();
-      if (!there) return office();
-      // (Once the street's said its name.)
-      setTimeout(() => g.explore.world === 'lobby' && g.hud.message(you, 'Walk with WASD · the office is up the elevator, on 17', 4), 1700);
-    });
+    g.explore
+      .startOnStreet()
+      // (…and until what's down there is ready to draw: the first look round isn't the time to find out.)
+      .then((there) => (there ? g.warmup.settled(6000).then(() => there) : there))
+      .then((there) => {
+        this.hide();
+        if (!there) return office();
+        // (Once the street's said its name.)
+        setTimeout(() => g.explore.world === 'lobby' && g.hud.message(you, `${walk} · the office is up the elevator, on 17`, 4), 1700);
+      });
   }
 
   connect(code, tries = 0) {
@@ -207,7 +265,7 @@ export class Lobby {
   }
 
   _panel(html) {
-    this.el.hidden = false;
+    this._show();
     this.el.innerHTML = `<div class="card">${html}<button data-a="back" class="ghost">Back</button></div>`;
     this.el.querySelector('[data-a=back]').onclick = () => {
       this.game.goOffline();

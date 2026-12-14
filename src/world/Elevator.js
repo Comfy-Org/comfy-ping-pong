@@ -635,7 +635,9 @@ export class Elevator {
    * muted while you pick a floor; pressing the button turns the sound on, quietly.
    */
   _startVideo() {
-    if (this._video || !navigator.onLine) return;
+    // (With the TV left off, as on a phone, the car's screen stays dark too and the ride has its music:
+    // a video player is a lot to pull down a thin connection, and to draw over the picture.)
+    if (this._video || !navigator.onLine || this.game.tv?.asleep) return;
     const canvas = this.game.renderer.domElement;
     if (!this._css) {
       this._css = new CSS3DRenderer();

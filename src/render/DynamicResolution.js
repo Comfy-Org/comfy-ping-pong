@@ -5,15 +5,21 @@
 /** The current pixel ratio, as a uniform to share with shaders that size things in pixels (gl_PointSize). */
 export const pixelRatio = { value: 1 };
 
-const SCALES = [1, 0.85, 0.7, 0.6, 0.5]; // of the screen's own density (capped at 2)
+const SCALES = [1, 0.85, 0.7, 0.6, 0.5]; // of the screen's own density (capped: at 2, or lower on a phone)
 const SLOW_MS = 1000 / 52; // under ~52 fps: step down
 const WINDOW_MS = 700; // judge this much time at once
 const RETRY_MS = [6000, 60000]; // wait before trying a sharper step; doubles each time it's too slow
 const GIVE_UP_MS = 30000;
 
 export class DynamicResolution {
-  constructor(renderer) {
+  /**
+   * @param pixelRatio the most device pixels per point it will ever draw
+   * @param floor      the fewest, when frames run slow (null: 1 on a dense screen, 0.75 on a plain one)
+   */
+  constructor(renderer, { pixelRatio = 2, floor = null } = {}) {
     this.renderer = renderer;
+    this.cap = pixelRatio;
+    this.floor = floor;
     this.level = 0;
     this._last = 0;
     this._frames = [];
@@ -23,13 +29,26 @@ export class DynamicResolution {
     this._hold = 0;
     this._startMs = 0; // frame time when we began stepping down
     this._raised = false;
+    this._gaveUp = 0;
+    this.refresh();
+  }
+
+  /** A new most and fewest (the quality setting changed): starts again from the sharpest. */
+  configure({ pixelRatio = 2, floor = null } = {}) {
+    this.cap = pixelRatio;
+    this.floor = floor;
+    this.level = 0;
+    this._hold = this._good = this._startMs = this._gaveUp = 0;
+    this._retry = RETRY_MS[0];
+    this._raised = false;
+    this._restart();
     this.refresh();
   }
 
   /** Call on resize too: the window may have moved to a screen with a different density. */
   refresh() {
-    const full = Math.min(window.devicePixelRatio, 2);
-    const floor = full > 1 ? 1 : 0.75;
+    const full = Math.min(window.devicePixelRatio, this.cap);
+    const floor = this.floor ?? (full > 1 ? 1 : 0.75);
     this.ratios = SCALES.map((s) => full * s).filter((r) => r >= floor - 1e-6);
     this._set(Math.min(this.level, this.ratios.length - 1));
   }
@@ -63,7 +82,9 @@ export class DynamicResolution {
       else if (this._startMs && median > this._startMs * 0.9) {
         // Pixels aren't the problem (a 30 Hz screen, a busy CPU): don't stay blurry for nothing.
         this._set(0);
-        this._hold = GIVE_UP_MS;
+        // (A phone that's saving its battery draws 30 frames a second whatever it's given: each
+        // time that turns out to be so again, it's longer before the next look.)
+        this._hold = GIVE_UP_MS * (this.floor === null ? 1 : 2 ** Math.min(this._gaveUp++, 4));
       }
       return;
     }

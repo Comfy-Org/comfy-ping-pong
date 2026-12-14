@@ -46,6 +46,41 @@ replayed), and you can explore the office in third person:
 - **H** hides or shows the control hints (remembered).
 - The paddle stays at the table: it only appears while you're playing ping pong.
 
+### On a phone
+
+Where there's a finger instead of keys (a phone, a tablet, or a laptop's touch screen from the first touch), the same
+things have controls on screen (`src/ui/TouchControls.js`, `src/ui/touch.css`). A mouse and keyboard see none of it.
+
+- **Left thumb:** a stick appears under it. Push it to walk, and to the rim to jog; with **RUN** on, the rim is a sprint.
+- **Right thumb:** drag anywhere else to look around. Two fingers pinch to zoom.
+- **The pills on the right** are whatever the prompt is offering: sit, play, stand up, put a drink down, the elevator's
+  floors. Each one presses its key, so a prompt added later has its button without any touch code.
+- **⋯** has the narrator, sound and the TV, and at the table the difficulty, aim assist and restart. **SUPER** appears
+  there when the meter's full, and **Walk away** is the table's F.
+- Added to the home screen, it opens without the browser's bars.
+
+A phone also gets a lighter picture than a desk (`src/render/Quality.js`): fewer of the office's lights lit at once,
+one shadow light in a room (the one nearest you), the street's see-through door glass drawn as plain glass, fewer
+pixels, the furniture's pictures at half size, and the TV (and the elevator's screen) left off until you ask for
+it. **⋯ → Picture** is Low / Auto / High: Auto is that lighter picture, High is what a desktop draws, Low drops
+shadows and edge smoothing too. `?quality=low|auto|high` in the address does the same anywhere. A desktop is
+untouched unless you ask.
+
+On any device, the menu's Enter button waits (with a count) until the office and its people have arrived and are
+ready to draw (`src/game/Loading.js`, `src/render/Warmup.js`), so nothing lands around you or stops the picture
+the first time you turn to look at it.
+
+**For a phone on a slow connection, serve the built game,** not the dev server (which sends the source as some
+300 separate files, uncompressed):
+
+```
+npm run build
+npx vite preview --host <this machine's tailnet address> --port 5181
+```
+
+That's one script instead of 160, models gzipped, and everything kept by the browser so a second visit is a
+handful of requests. The room relay and the TV's `/purz` proxy work there as they do in dev.
+
 ### The office floor
 
 The floor is laid out from a walkthrough video of the real office (17th floor, 201 Spear St), following the
@@ -246,6 +281,10 @@ src/
   controllers/              HumanController (mouse), AIController (predict + error)
   entities/                 Arena, Ball, Paddle
   ui/HUD.js, audio/Sfx.js   scoreboard/messages, sound effects
+  ui/TouchControls.js       the stick, drag-to-look and a button per key, on a touch screen
+  render/Quality.js         how rich a picture to draw: a phone's is lighter (Low / Auto / High)
+  render/Warmup.js          shaders built and pictures sent before you first look at a thing
+  game/Loading.js           what the menu waits for before it lets you in
 ```
 
 Hooks: `game.on('hit' | 'point' | 'pointStart' | 'gameOver', fn)` for camera shake, replays,
