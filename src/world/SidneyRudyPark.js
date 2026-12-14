@@ -7,11 +7,19 @@ import plan from './EastMarinaPlan.json';
 import {pierPoint as xy} from './PierOne.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {beam,turned} from './WaterfrontFixtures.js';
+import {cutFacePoint,cutTimberGeometry} from './CutTimber.js';
 import {GroundSunMask} from './GroundSunMask.js';
 import {mooredSailboat} from './MarinaBoat.js';
 
 const floor=.055,centre=[-1720.6,-189.01],angle=.49;
 const at=(u,d)=>[centre[0]+u*Math.cos(angle)+d*Math.sin(angle),centre[1]+u*Math.sin(angle)-d*Math.cos(angle)];
+// Approximate metres fitted to the rim and foot of each timber in the
+// October 2013 photograph. Slopes are rise per metre in the memorial frame.
+const dedicationTimbers=[
+  {x:-.017,z:-.368,radius:.234,height:1.315,slopeX:.005,slopeZ:-1.235},
+  {x:-.244,z:.049,radius:.211,height:.559,slopeX:.788,slopeZ:-1.04},
+  {x:.184,z:.081,radius:.211,height:.738,slopeX:-.685,slopeZ:-.898},
+];
 const bitts=Array.from({length:5},(_,i)=>{
   const a=-Math.PI/2-.80+i*2*Math.PI/5;
   return {p:at(2.78*Math.cos(a),2.78*Math.sin(a)),tangent:i===0?angle+.20:angle-a-Math.PI/2};
@@ -34,7 +42,7 @@ export function allowMarinaPark(extend,colliders){
   const block=(p,r,name)=>{
     const [x,z]=xy(p);colliders.push({name,minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r});
   };
-  block(centre,.42,'Dedication timbers');
+  for(const pile of dedicationTimbers)block(at(pile.x,pile.z),pile.radius*.88,'Dedication timber');
   for(const {p,tangent} of bitts)for(const x of [-.44,0,.44]){
     block([p[0]+x*Math.cos(tangent),p[1]+x*Math.sin(tangent)],.21,'Mooring bitt');
   }
@@ -51,32 +59,34 @@ function materialMap(mat,url,repeat,vertical=false){
 function memorial(batch,wall,solid,parent,stones){
   const w=wall(xy(centre),xy(at(1,0)));
   batch.floor(stones,plan.circle.map(xy),floor+.009);
-  const wood=materialMap(solid('#f4f2ec'),new URL('./textures/marina-piling.webp',import.meta.url).href,[1.8,.42],true);
-  const end=materialMap(solid('#cfcbc0'),new URL('./textures/marina-piling.webp',import.meta.url).href,[1.7,.55]),bronze=solid('#766957',.48),patina=solid('#e4e1d6',.53);
-  for(const [u,d,r,h,slope] of [[0,-.12,.245,1.575,-.38],[-.22,.17,.197,.98,-1.18],[.19,.19,.205,1.08,-1.22]]){
-    for(let j=0;j<20;j++){
-      const pt=(k,top)=>{
-        const a=k*Math.PI/10,depth=r*Math.sin(a);
-        return w.point(u+r*Math.cos(a),top?floor+h+slope*depth:floor,d+depth);
-      };
-      batch.quad(wood,pt(j,0),pt(j+1,0),pt(j+1,1),pt(j,1));
-      batch.triangle(end,w.point(u,floor+h,d),pt(j,1),pt(j+1,1));
-    }
+  const wood=solid('#f4efea',.96);
+  wood.map=new THREE.TextureLoader().load(new URL('./textures/marina-cut-timbers.webp',import.meta.url).href);
+  wood.map.colorSpace=THREE.SRGBColorSpace;wood.map.anisotropy=8;
+  wood.bumpMap=wood.map;wood.bumpScale=.007;
+  const timbers=cutTimberGeometry(w,floor,dedicationTimbers);
+  const sculpture=new THREE.Mesh(timbers,wood);
+  sculpture.name='Sidney Rudy dedication timbers';
+  sculpture.receiveShadow=true;parent.add(sculpture);
+
+  // Both the dark bronze surround and the engraved panel lie on the rear cut.
+  const rear=dedicationTimbers[0],bronze=solid('#685a54',.48);
+  const face=(x,z,lift)=>cutFacePoint(w,floor,rear,x,z,lift);
+  const positions=[],uvs=[];
+  const ringPoint=(angle,lift)=>face(.229*Math.cos(angle),.228*Math.sin(angle),lift);
+  const segments=48;
+  for(let i=0;i<segments;i++){
+    const a=i*2*Math.PI/segments,b=(i+1)*2*Math.PI/segments;
+    positions.push(...face(0,0,.008),...ringPoint(b,.008),...ringPoint(a,.008));
+    uvs.push(.5,.5,.5+.5*Math.cos(b),.5-.5*Math.sin(b),.5+.5*Math.cos(a),.5-.5*Math.sin(a));
+    batch.quad(bronze,ringPoint(a,.001),ringPoint(b,.001),ringPoint(b,.008),ringPoint(a,.008));
   }
-  // Rounded mounting plate follows the tall timber, above the two lower cuts.
-  const outline=[];
-  for(const [cy,start] of [[1.46,0],[1.11,Math.PI]])for(let i=0;i<=14;i++){
-    const a=start+i*Math.PI/14;outline.push([.217*Math.cos(a),cy+.12*Math.sin(a)]);
-  }
-  for(let i=0;i<outline.length;i++){
-    const [a,b]=outline[i],[c,d]=outline[(i+1)%outline.length];
-    batch.triangle(bronze,w.point(0,1.28,.152),w.point(a,b,.152),w.point(c,d,.152));
-  }
+  const patina=solid('#f4f2f0',.49);
   patina.map=new THREE.TextureLoader().load(new URL('./textures/marina-dedication.webp',import.meta.url).href);
   patina.map.colorSpace=THREE.SRGBColorSpace;patina.map.anisotropy=8;
-  const badge=new THREE.Mesh(new THREE.PlaneGeometry(.34,.477),patina);
-  badge.position.fromArray(w.point(0,1.272,.156));
-  badge.rotation.y=-Math.atan2(w.tz,w.tx);parent.add(badge);
+  const panel=new THREE.BufferGeometry();
+  panel.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  panel.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));panel.computeVertexNormals();
+  const badge=new THREE.Mesh(panel,patina);badge.name='Sidney Rudy dedication plaque';parent.add(badge);
   const iron=solid('#34393c',.32);
   for(const {p,tangent} of bitts){
     const f=wall(xy(p),xy([p[0]+Math.cos(tangent),p[1]+Math.sin(tangent)]));
@@ -91,10 +101,12 @@ function memorial(batch,wall,solid,parent,stones){
   }
   const localOrigin=xy(at(-4.5,-4.5));
   const axis=(u,d)=>xy(at(u,d)).map((v,i)=>v-localOrigin[i]);
-  const mask=GroundSunMask.fromTriangles([wood,end,iron].map(mat=>[batch.parts.get(mat),'#fff']),{
+  const timberTriangles=timbers.toNonIndexed();
+  const mask=GroundSunMask.fromTriangles([[timberTriangles.attributes.position.array,'#fff'],[batch.parts.get(iron),'#fff']],{
     origin:localOrigin,axisU:axis(-3.5,-4.5),axisV:axis(-4.5,-3.5),size:[9,9],
     throwPerMetre:[.66,-.69],referenceHeight:floor,shade:[.22,.27,.35],
   },52);
+  timberTriangles.dispose();
   mask.apply(stones,new THREE.Vector3(1,0,0));
 }
 
