@@ -546,55 +546,127 @@ export class Lobby {
     // The hall runs on through the lift lobby to glass doors out the back, onto a planted court.
     const back = Z0;
     const lm = (LIFTS.minX + LIFTS.maxX) / 2;
-    const glass = new THREE.MeshPhysicalMaterial({ color: '#d6e6ec', roughness: 0.04, metalness: 0, transmission: 0.9, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false });
-    const bp = new THREE.Mesh(new THREE.BoxGeometry(LIFTS.maxX - LIFTS.minX, L.h, 0.02), glass);
-    bp.position.set(lm, L.h / 2, back);
-    g.add(bp);
-    for (const x of [LIFTS.minX + 0.04, lm - 1.1, lm, lm + 1.1, LIFTS.maxX - 0.04]) this._box(0.06, L.h, 0.08, this._satin, x, 0, back);
-    this._box(LIFTS.maxX - LIFTS.minX, 0.08, 0.08, this._satin, lm, 2.6, back);
-    this._box(2.22, 0.14, 0.10, this._satin, lm, 2.18, back + 0.015);
-    this._box(2.22, 0.15, 0.05, this._satin, lm, 0, back + 0.025);
-    for (const dx of [-0.09, 0.09]) this._box(0.025, 0.86, 0.04, this._satin, lm + dx, 0.53, back + 0.05, { cast: false });
+    const width = LIFTS.maxX - LIFTS.minX;
+    const glass = new THREE.MeshBasicMaterial({
+      color: '#bbcde7', transparent: true, opacity: 0.065, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(width, L.h), glass);
+    pane.position.set(lm, L.h / 2, back);
+    g.add(pane);
+    const bronze = new THREE.MeshStandardMaterial({ color: '#534a3e', emissive: '#383434', metalness: 0.5, roughness: 0.34 });
+    const gasket = new THREE.MeshBasicMaterial({ color: '#363a41' });
+    const head = 2.12;
+    // Butt-glazed sidelights and clear transom above the full-width bronze rail.
+    this._box(width, 0.18, 0.095, bronze, lm, head, back + 0.015);
+    this._box(1.68, 0.095, 0.15, this._satin, lm, head - 0.06, back + 0.04);
+    for (const x of [lm - 0.83, lm, lm + 0.83]) {
+      this._box(0.013, head, 0.022, gasket, x, 0, back);
+    }
+    this._box(0.012, L.h - head - 0.18, 0.022, gasket, lm, head + 0.18, back);
+    for (const side of [-1, 1]) {
+      const x = lm + side * 0.415;
+      this._box(0.82, 0.17, 0.045, this._satin, x, 0.012, back + 0.015);
+      this._box(0.16, 0.062, 0.006, gasket, x, 1.30, back + 0.02, { cast: false });
+      const pullX = lm + side * 0.065;
+      this._box(0.023, 1.12, 0.029, this._satin, pullX, 0.17, back + 0.08);
+      for (const y of [0.25, 1.19]) this._box(0.023, 0.025, 0.072, this._satin, pullX, y, back + 0.053);
+    }
     block(LIFTS.minX - 1, LIFTS.maxX + 1, Z0 - 1, Z0 + 0.05);
-    const pz = back - 3.6;
-    this._flat(9, 7.2, new THREE.MeshBasicMaterial({ color: '#c3c5bd' }), lm, pz);
-    this._box(9, 0.9, 0.7, new THREE.MeshStandardMaterial({ color: '#d9d2c4', roughness: 0.8 }), lm, 0, pz - 2.4);
-    const stoneWall = new THREE.MeshBasicMaterial({ color: '#dadbd9' });
-    this._box(9, 5.6, 0.3, new THREE.MeshBasicMaterial({ color: '#b3b5b3' }), lm, 0, pz - 3.0);
-    for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++)
-      this._box(1.49, 1.10, 0.02, stoneWall, lm - 3.75 + 1.5*i, j * 1.115, pz - 2.84, { cast: false });
-    for (const sx of [-1, 1]) this._box(0.3, 4.2, 7.2, new THREE.MeshStandardMaterial({ color: '#c9c1b2', roughness: 0.85 }), lm + sx * 4.5, 0, pz);
-    const leaves = new THREE.MeshStandardMaterial({ color: '#5d7a45', roughness: 0.9, flatShading: true });
+    this._rearCourt(lm, back);
+    this._entryMat = entryMatMaterial();
+    const mat = this._flat(REAR_RUNNER.w, REAR_RUNNER.d, this._entryMat, lm, REAR_RUNNER.z, 0.005);
+    mat.rotateZ(Math.PI);
+  }
+
+  /** Visible planting and pale cladding beyond the rear glazing, estimated from the lift-hall view. */
+  _rearCourt(x, sill) {
+    const wallZ = sill - 5.9;
+    const pavement = new THREE.MeshBasicMaterial({ color: '#d1d9e3' });
+    const coping = new THREE.MeshBasicMaterial({ color: '#535d70' });
+    const joint = new THREE.MeshBasicMaterial({ color: '#a3adc2' });
+    const [stone, brush] = canvas(192);
+    const fleck = mulberry(325);
+    brush.fillStyle = '#c6ccdc';
+    brush.fillRect(0, 0, stone.width, stone.height);
+    for (let i = 0; i < 2800; i++) {
+      brush.fillStyle = i % 3 ? 'rgba(248,246,238,0.16)' : 'rgba(69,75,94,0.19)';
+      brush.fillRect(fleck() * 192, fleck() * 192, 0.6 + fleck() * 3, 0.5 + fleck() * 1.6);
+    }
+    const panel = new THREE.MeshBasicMaterial({ map: tex(stone) });
+    const upperWall = new THREE.MeshBasicMaterial({ color: '#353c49' });
+    this._flat(9, 6.1, pavement, x, sill - 3.05);
+    this._box(9, 5.8, 0.16, upperWall, x, 0, wallZ - 0.52);
+    this._box(9, 3.58, 0.15, joint, x, 0, wallZ);
+    for (let col = 0; col < 8; col++) {
+      for (const [y, h] of [[0, 1.45], [1.466, 1.52], [3.0, 0.58]]) {
+        this._box(1.116, h, 0.035, panel, x - 3.9375 + 1.125 * col, y, wallZ + 0.08, { cast: false });
+      }
+    }
+    this._box(9, 0.44, 0.68, coping, x, 0, wallZ + 0.47);
+    for (const side of [-1, 1]) this._box(0.18, 4.5, 6.2, panel, x + side * 4.5, 0, sill - 3.0);
+
     const random = mulberry(215);
-    const foliage = new THREE.IcosahedronGeometry(1, 0);
-    const cluster = (x, y, z, radius, count) => {
-      for (let i = 0; i < count; i++) {
-        const a = random() * Math.PI * 2, r = radius * Math.sqrt(random());
-        const tuft = new THREE.Mesh(foliage, leaves);
-        tuft.position.set(x + r * Math.cos(a), y + radius * (random() - 0.45), z + r * Math.sin(a));
-        const size = radius * (0.1 + 0.16 * random());
-        tuft.scale.set(size * 1.25, size, size * 0.85);
-        tuft.rotation.y = a;
-        g.add(tuft);
+    const wood = new THREE.MeshStandardMaterial({ color: '#736e62', emissive: '#4f514b', roughness: 0.95 });
+    const up = new THREE.Vector3(0, 1, 0);
+    const limb = (from, to, radius) => {
+      const delta = to.clone().sub(from);
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.58, radius, delta.length(), 5), wood);
+      mesh.quaternion.setFromUnitVectors(up, delta.normalize());
+      mesh.position.copy(from).lerp(to, 0.5);
+      this.group.add(mesh);
+    };
+    const sprays = [];
+    const plant = (cx, cz, height, spread, leafCount, drooping = false) => {
+      const base = new THREE.Vector3(cx, 0.43, cz);
+      const fork = base.clone().add(new THREE.Vector3(-0.045, height * 0.36, 0.04));
+      limb(base, fork, 0.012 * height);
+      for (let i = 0; i < 13; i++) {
+        const angle = i * 2.40 + random() * 0.4;
+        const elbow = fork.clone().add(new THREE.Vector3(Math.cos(angle) * spread * 0.4, height * (0.13 + random() * 0.24), Math.sin(angle) * spread * 0.4));
+        const tip = elbow.clone().add(new THREE.Vector3(Math.cos(angle) * spread * 0.62,
+          height * (0.10 + random() * 0.21), Math.sin(angle) * spread * 0.62));
+        limb(fork, elbow, 0.007 * height);
+        limb(elbow, tip, 0.004 * height);
+        const bud = elbow.clone().lerp(tip, 0.74);
+        bud.x += (random() - 0.5) * 0.22;
+        bud.y += 0.17;
+        limb(elbow, bud, 0.002 * height);
+        sprays.push({ tip, radius: spread * 0.45, count: leafCount });
+        if (drooping) {
+          const forkTip = elbow.clone().lerp(tip, 0.6);
+          forkTip.y -= 0.22 + random() * 0.20;
+          limb(elbow, forkTip, 0.009);
+          sprays.push({ tip: forkTip, radius: spread * 0.48, count: leafCount });
+        }
       }
     };
-    for (let i = 0; i < 10; i++) cluster(lm - 4 + i * 0.88, 1.04, pz - 2.4, 0.44, 28);
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 2.6, 7), new THREE.MeshStandardMaterial({ color: '#6b5a48', roughness: 0.9 }));
-    trunk.position.set(lm + 0.38, 1.3, back - 2.4);
-    g.add(trunk);
-    const twig = trunk.material;
-    for (let i = 0; i < 9; i++) {
-      const angle = i * 2.4, spread = 0.4 + (i % 3) * 0.13;
-      const base = trunk.position.clone();
-      base.y = 1.45 + i * 0.13;
-      const tip = base.clone().add(new THREE.Vector3(Math.cos(angle) * spread, 0.88, Math.sin(angle) * spread));
-      const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.032, tip.distanceTo(base), 6), twig);
-      branch.position.copy(base).lerp(tip, 0.5);
-      branch.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tip.clone().sub(base).normalize());
-      g.add(branch);
-      cluster(tip.x, tip.y, tip.z, 0.38, 34);
+    plant(x - 0.32, wallZ + 0.93, 2.66, 0.79, 134, true);
+    for (const offset of [-3.15, -1.85, 1.55, 2.65]) plant(x + offset, wallZ + 0.48, 2.58, 0.55, 22);
+    // A broken line of foliage on the raised ledge is visible above the stone courses.
+    for (let i = 0; i < 18; i++) {
+      const tip = new THREE.Vector3(x - 4.25 + i * 0.50, 3.59, wallZ - 0.12);
+      sprays.push({ tip, radius: 0.18 + 0.17 * random(), count: 24 });
     }
-    this._boundRunner(REAR_RUNNER);
+    const leaflet = new THREE.CircleGeometry(1, 5);
+    const leaves = new THREE.InstancedMesh(leaflet, new THREE.MeshStandardMaterial({
+      side: THREE.DoubleSide, emissive: '#182d29', roughness: 0.95,
+    }), sprays.reduce((n, spray) => n + spray.count, 0));
+    const pose = new THREE.Object3D();
+    const shade = new THREE.Color();
+    let index = 0;
+    for (const { tip, radius, count } of sprays) {
+      for (let i = 0; i < count; i++) {
+        const angle = 2 * Math.PI * random(), r = radius * Math.sqrt(random());
+        pose.position.set(tip.x + r * Math.cos(angle), tip.y + radius * (random() - 0.5), tip.z + r * Math.sin(angle));
+        pose.rotation.set(random() * 1.6, random() * Math.PI, angle);
+        const size = 0.022 + random() * 0.040;
+        pose.scale.set(size, size * 0.48, 1);
+        pose.updateMatrix();
+        leaves.setMatrixAt(index, pose.matrix);
+        leaves.setColorAt(index++, shade.setHSL(0.32 + random() * 0.045, 0.17 + random() * 0.15, 0.19 + random() * 0.22));
+      }
+    }
+    this.group.add(leaves);
   }
 
   /** Two pairs of frameless doors share a fixed mullion under the glazed transom. */
@@ -668,7 +740,7 @@ export class Lobby {
     this.colliders.push({ minX: L.minX, maxX: DOORS.x0, minZ: z - 0.08, maxZ: z + 0.08, name: 'wall' });
     this.colliders.push({ minX: DOORS.x1, maxX: VEST.maxX, minZ: z - 0.08, maxZ: z + 0.08, name: 'wall' });
     // The entrance mat inside the doors, with the building's 201 SPEAR mark woven in.
-    this._flat(DOORS.x1 - DOORS.x0 + 0.6, 2.4, entryMatMaterial(), DOOR_MID, z - 1.45, 0.004);
+    this._flat(DOORS.x1 - DOORS.x0 + 0.6, 2.4, this._entryMat, DOOR_MID, z - 1.45, 0.004);
     // A hand-sanitiser stand by the doors.
     const stand = new THREE.MeshStandardMaterial({ color: '#c3c7cb', metalness: 0.7, roughness: 0.3 });
     this._box(0.3, 0.02, 0.24, stand, DOORS.x1 + 0.45, 0, z - 1.0);
@@ -1211,12 +1283,24 @@ export class Lobby {
     const coveReturn = new THREE.MeshBasicMaterial({ map: tex(washCanvas, false) });
     const P = 0.055;
     const face = LIFTS.face;
-    const length = LIFTS.maxZ - LIFTS.minZ;
-    const centerZ = (LIFTS.maxZ + LIFTS.minZ) / 2;
+    const vestibuleEnd = -4.55;
+    const rearCeiling = 3.36;
+    const length = LIFTS.maxZ - vestibuleEnd;
+    const centerZ = (LIFTS.maxZ + vestibuleEnd) / 2;
+    const rearLength = vestibuleEnd - LIFTS.minZ;
+    const rearCenter = (vestibuleEnd + LIFTS.minZ) / 2;
     this._box(LIFTS.maxX - LIFTS.minX - 0.64, 0.19, length, soffit, RUNNER.x, top, centerZ);
     this._box(LIFTS.maxX - LIFTS.minX, LOBBY.h - top - 0.18, length, soffit, RUNNER.x, top + 0.18, centerZ);
+    const daylit = new THREE.MeshStandardMaterial({ color: '#dce3f2', emissive: '#a6b4cd', roughness: 0.9 });
+    this._box(LIFTS.maxX - LIFTS.minX, LOBBY.h - rearCeiling, rearLength, daylit, RUNNER.x, rearCeiling, rearCenter);
+    for (const side of [-1, 1]) {
+      this._box(face, rearCeiling - top, rearLength, daylit, RUNNER.x + side * (LIFTS.maxX - LIFTS.minX - face) / 2,
+        top, rearCenter);
+    }
+    const strip = new THREE.MeshBasicMaterial({ color: '#fffaf0' });
+    this._box(0.07, 0.014, 1.54, strip, LIFTS.maxX - 0.51, rearCeiling - 0.012, rearCenter);
     const lamps = new THREE.MeshBasicMaterial({ map: tripleTexture() });
-    for (let z = LIFTS.minZ + 0.9; z < LIFTS.maxZ; z += 2.45) {
+    for (let z = vestibuleEnd + 0.9; z < LIFTS.maxZ; z += 2.45) {
       const trim = this._flat(0.27, 0.09, lamps, RUNNER.x, z, top - 0.002);
       trim.rotation.x = Math.PI / 2;
     }
