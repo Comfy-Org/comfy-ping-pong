@@ -1,3 +1,5 @@
+import { buildMarketApproach, allowMarketApproach } from './MarketApproach.js';
+import { buildOneMarketPlaza } from './OneMarketPlaza.js';
 import { buildAgricultureBuilding } from './AgricultureBuilding.js';
 import { buildSouthFerryTerminal, allowFerryWalk } from './SouthFerryTerminal.js';
 import { apronEdge, allowPierWalk, buildPier14, waterfrontPavers } from './Pier14.js';
@@ -235,6 +237,15 @@ function inset(ring, scale) {
 
 export class HowardFrontage {
   static rinconIds = RINCON_IDS;
+  static buildOneMarket(parent, buildings, project, reflections, brickMap) {
+    const batch = new SurfaceBatch();
+    const glass = reflections.glass('oneMarket', { color: '#1c374e', specular: '#1b3042', reflectivity: .105, side: THREE.DoubleSide });
+    const modeled = buildOneMarketPlaza(buildings, b => openRing(b.p.map(project)), batch,
+      ring => walls(batch, ring), solid, glass, brickMap);
+    if (modeled.size) batch.finish(parent, 'One Market Plaza');
+    return modeled;
+  }
+
   static models(id) {
     return id === EPIC_ID || RINCON_IDS.includes(id) || id === STEUART || id === EMBARCADERO_188 || id === YMCA || id === GRIFFON || id === HARBOR_COURT;
   }
@@ -608,6 +619,7 @@ export class HowardFrontage {
     allowMissionCrossing(extend);
     allowPierWalk(extend,colliders);
     allowFerryWalk(extend,colliders);
+    allowMarketApproach(extend,colliders);
     allowParkWalk(extend);
     this.harborCourt?.addWalkingArea(rects, cameras, colliders);
     colliders.push(...this.streetFurniture);
@@ -748,6 +760,7 @@ export class HowardFrontage {
     const waterfrontWall=(a,b)=>new Wall(batch,a,b);
     buildAgricultureBuilding(batch,waterfrontWall,solid);
     const paving=waterfrontPavers();
+    buildMarketApproach(batch,this.ground,waterfrontWall,solid,{roads,concrete,walk,white,paving});
     buildSouthFerryTerminal(this.parent,batch,this.ground,waterfrontWall,solid,paving);
     buildPier14(batch,this.ground,waterfrontWall,{frame:this.frame,concrete,dark:this.dark,paving});
     buildMissionCrossing(batch, this.ground, shore, {roads,concrete,walk,white,yellow,green,dark:this.dark,frame:this.frame,joint:this.joint});

@@ -1,3 +1,4 @@
+import { marketApproachZone } from './MarketApproach.js';
 import { AGRICULTURE_BUILDING } from './AgricultureBuilding.js';
 import { ferryZone } from './SouthFerryTerminal.js';
 import { pierZone } from './Pier14.js';
@@ -228,6 +229,8 @@ export class Lobby {
   zoneAt(x, z) {
     if (x > CAFE.minX + 0.05 && x < CAFE.maxX && z > CAFE.minZ && z < CAFE.maxZ) return CAFE_ZONE;
     if (this._inLobby(x, z)) return LOBBY_ZONE;
+    const market = marketApproachZone(x,z);
+    if (market) return market;
     if (z < -206) {
       const pier = pierZone(x,z) || ferryZone(x,z);
       if (pier) return pier;
@@ -247,7 +250,7 @@ export class Lobby {
 
   /** Ground height: sidewalks at 0, the roadway a curb below, ramps between at the crosswalks. */
   groundAt(x, z) {
-    if (this.frontage && z < HOWARD_JOIN) {
+    if (this.frontage && (z < HOWARD_JOIN || marketApproachZone(x,z))) {
       const hotel = this.frontage.harborCourt;
       if (hotel?.zoneAt(x, z)) return hotel.heightAt(x, z);
       return this.frontage.ground.heightAt(x, z);
@@ -279,6 +282,7 @@ export class Lobby {
       traffic: { position: { x: HOWARD.near - 1, y: ROAD_Y + 1, z: -17 } },
       spearTraffic: { position: { x: 5.2, y: ROAD_Y + 1, z: SPEAR.near + 1.2 } },
       spear: { position: { x: DOOR_MID, y: 8, z: FRONT_Z + 1 }, exclude: [288645263, 1550628438, 1550628439, 1550628440] },
+      oneMarket: { position: { x: -294, y: 58, z: -81 } },
       rincon: { position: { x: -38, y: 15, z: -10 }, exclude: HowardFrontage.rinconIds },
       steuart: { position: { x: -14, y: 13, z: -51 }, exclude: [667097308] },
     }, { isBrick: b => /Folger/.test(b.name ?? '') || b.id === 192305907 });
@@ -1494,9 +1498,10 @@ export class Lobby {
     }
     // The skyline beyond, out to the edge of the haze.
     if (bay) {
+      const oneMarket = HowardFrontage.buildOneMarket(this.group, bay.buildings, toGame, this.reflections, looks.masonry.tex);
       const far = [];
       for (const b of bay.buildings) {
-        if (b.h < 15 || b.n === AUDIFFRED || b.n === AGRICULTURE_BUILDING) continue;
+        if (oneMarket.has(b) || b.h < 15 || b.n === AUDIFFRED || b.n === AGRICULTURE_BUILDING) continue;
         const ring = b.p.map(toGame);
         const box = bbox(ring);
         const d = Math.hypot(box.cx - 14.6, box.cz + 6);
@@ -1820,6 +1825,14 @@ export class Lobby {
         const tip = new THREE.Vector3(x + dx * spread, frontage ? crownHeight - 3 + i * 0.43 + rnd()
           : fork.y + 3.3 + rnd() * 1.4, z + dz * spread);
         limb(wood, origin, elbow, frontage ? 0.112 : 0.089); limb(wood, elbow, tip, 0.058);
+        if(kind === 'pollarded'){
+          for(let shoot=0;shoot<5;shoot++){
+            const theta=angle+shoot*1.9;
+            const end=tip.clone().add(new THREE.Vector3(Math.cos(theta)*.8,1+rnd(),Math.sin(theta)*.8));
+            limb(wood,tip,end,.024);
+          }
+          continue;
+        }
         const radius = 1.85 + rnd() * 0.45;
         for (let layer = 0; layer < 3; layer++) {
           const rot = new THREE.Quaternion().setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.8, angle + layer * Math.PI / 3, (rnd() - 0.5) * 0.6, 'YXZ'));
@@ -1894,6 +1907,9 @@ export class Lobby {
     // Two curbside trees frame the Griffon canopy in the hotel's Steuart photo.
     trees.push([-131.1,-95.2,'ficus'], [-122.3,-95.0,'ficus']);
     trees.push([-207.3,-111.7,'ficus'], [-206.95,-129.2,'ficus'], [-196.8,-96.75,'ficus']);
+    // Steuart curb trees in the 2021 One Market street photograph; spacing estimated.
+    for(const x of [-390,-378,-366,-354,-342,-330,-318,-306,-294,-282,-270,-258])
+      trees.push([x,-86.7+(x+390)*.020,'pollarded']);
     this._trees(trees);
     // Streetlights: grey poles with cobra heads out over the road (gulls sit on the arms).
     const pole = (this._poleMat = new THREE.MeshStandardMaterial({ color: '#80868a', metalness: 0.6, roughness: 0.5 }));
