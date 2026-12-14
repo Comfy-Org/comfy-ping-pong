@@ -1,3 +1,4 @@
+import { addWaterfrontPalms } from './WaterfrontPalms.js';
 import { plazaPalms } from './HarryBridgesPlaza.js';
 import { buildMarketApproach, allowMarketApproach } from './MarketApproach.js';
 import { buildOneMarketPlaza } from './OneMarketPlaza.js';
@@ -886,35 +887,11 @@ export class HowardFrontage {
       .filter((p) => p.natural === 'tree' && p.leaf_type !== 'broadleaved')
       .map((p) => project(p.at))
       .filter(([x, z]) => x > -85 && x < 70 && z < -114 && z > shore(x) + 2);
-    const bark = solid('#867d68'),
-      leaf = solid('#5c7251'),
-      litLeaf = solid('#829061');
-    for (const [x, z] of [...palmSites,...MISSION_PALMS,...plazaPalms]) {
-      this.streetFurniture.push({ minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2, name: 'tree' });
-      const seed = Math.abs(Math.sin(x * 1.31 + z * 3.15)),
-        h = 7.4 + seed * 3.3;
-      const ring = Array.from({ length: 7 }, (_, i) => [
-        x + 0.2 * Math.cos((i * 2 * Math.PI) / 7),
-        z + 0.2 * Math.sin((i * 2 * Math.PI) / 7),
-      ]);
-      for (const wall of walls(batch, ring)) wall.panel(bark, 0, wall.length, 0, h);
-      for (let i = 0; i < 13; i++) {
-        const a = i * 2.399 + seed * 6.28,
-          r = 2.2 + 0.65 * Math.cos(i),
-          dx = Math.cos(a),
-          dz = Math.sin(a);
-        const spine = t => [x + dx * r * t, h + 3.8*t*(1-t) - 0.8*t, z + dz * r * t];
-        for (let j = 0; j < 7; j++) {
-          const t = j / 7, next = (j + 1) / 7;
-          const base = spine(t), tip = spine(next);
-          const width = 0.08 + 0.40 * Math.sin(Math.PI * (t + next) / 2);
-          for (const sign of [-1, 1]) {
-            const flank = [tip[0] - sign*dz*width, tip[1] - width*0.65, tip[2] + sign*dx*width];
-            batch.triangle((i + j) % 4 ? leaf : litLeaf, base, flank, tip);
-          }
-        }
-      }
-    }
+    addWaterfrontPalms(this.parent, this.ground, this.streetFurniture, [
+      ['Howard median palms', palmSites],
+      ['Mission median palms', MISSION_PALMS],
+      ['Harry Bridges Plaza palms', plazaPalms],
+    ]);
     const metal = solid('#697473');
     const quayRail = (a,b) => {
       const rail = new Wall(batch,a,b);

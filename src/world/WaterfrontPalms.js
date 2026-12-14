@@ -1,0 +1,146 @@
+// Shared mesh for the feather palms along the Embarcadero. Crown spread,
+// arch and trunk diameter are estimates from ground and aerial plaza photos.
+import * as THREE from 'three';
+
+// A single cutout follows the bend of every frond. Leaflets overlap along the
+// midrib so the crown holds its outline when the texture is mipmapped.
+function frondTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const rib = 64;
+  for (let i = 0; i < 49; i++) {
+    const u = i / 49, x = u * 484;
+    for (const side of [-1, 1]) {
+      const length = (16 + 45*Math.sin(Math.PI*u)**.65) * (.94 + .06*Math.sin(i*4.6+side));
+      const rake = (18 + 15*u) * (1-u**6);
+      const brightness = Math.round(203 + 40*Math.sin(i*.93+side)**2);
+      ctx.fillStyle = 'rgb(' + [brightness,brightness,brightness].join(',') + ')';
+      ctx.beginPath();
+      ctx.moveTo(x,rib);
+      ctx.quadraticCurveTo(x+3,rib+side*length*.48,x+rake,rib+side*length);
+      ctx.quadraticCurveTo(x+18,rib+side*length*.39,x+14,rib);
+      ctx.fill();
+    }
+  }
+  ctx.fillStyle = '#ede9bd';
+  ctx.beginPath();
+  ctx.moveTo(0,rib-2.5);
+  ctx.lineTo(512,rib);
+  ctx.lineTo(0,rib+2.5);
+  ctx.fill();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function palmGeometry() {
+  const positions = [], colors = [], uvs = [];
+  function triangle(a, b, c, color) {
+    positions.push(...a, ...b, ...c);
+    for (let i = 0; i < 3; i++) colors.push(color.r, color.g, color.b);
+  }
+  function quad(a, b, c, d, color) {
+    triangle(a, b, c, color);
+    triangle(a, c, d, color);
+  }
+  const bark = new THREE.Color('#766958'), oldLeaf = new THREE.Color('#766849');
+  const trunk = [[0,.47],[.25,.53],[.8,.39],[5.7,.32],[7.65,.36],[8.10,.53],[8.60,.60],[8.93,.40]];
+  const trunkPoint = (side,[y,r]) => {
+    const a = side * Math.PI / 6;
+    return [r * Math.cos(a), y, r * Math.sin(a)];
+  };
+  const soil = new THREE.Color('#594d39'), stone = new THREE.Color('#a59d88');
+  for (let i = 0; i < 12; i++) {
+    triangle([0,.016,0],trunkPoint(i+1,[.016,.78]),trunkPoint(i,[.016,.78]),soil);
+    quad(trunkPoint(i,[.016,.78]),trunkPoint(i+1,[.016,.78]),
+      trunkPoint(i+1,[.022,.87]),trunkPoint(i,[.022,.87]),stone);
+  }
+  for (let row = 1; row < trunk.length; row++) {
+    for (let i = 0; i < 12; i++) {
+      const tone = bark.clone().multiplyScalar(.87 + .21 * Math.pow(Math.sin(i * 7.1), 2));
+      quad(trunkPoint(i,trunk[row-1]),trunkPoint(i,trunk[row]),trunkPoint(i+1,trunk[row]),trunkPoint(i+1,trunk[row-1]),tone);
+    }
+  }
+  // The retained leaf bases give the neck its rough, pineapple-shaped collar.
+  for (let row = 0; row < 6; row++) for (let i = 0; i < 12; i++) {
+    const side = i + (row % 2) * .5, y = 7.77 + row * .17, r = .47 + .14 * Math.sin(row * .56);
+    quad(trunkPoint(side,[y-.11,r]),trunkPoint(side-.49,[y+.10,r]),
+      trunkPoint(side,[y+.22,r+.1]),trunkPoint(side+.49,[y+.10,r]),oldLeaf);
+  }
+
+  const barkVertices = positions.length / 3;
+  for (let i = 0; i < barkVertices; i++) uvs.push(0,0);
+  const foliage = ['#777146','#586234','#627539','#829044','#9ba44e'].map(c => new THREE.Color(c));
+  // Drooping old fronds form a skirt. The middle tier spreads sideways while
+  // the newer growth rises from the centre. Each blade folds about its midrib.
+  const tiers = [
+    {count:10, reach:3.20, lift:.90, drop:2.40, tone:0},
+    {count:15, reach:4.35, lift:1.45, drop:1.65, tone:1},
+    {count:12, reach:3.80, lift:1.35, drop:.32, tone:2},
+    {count:8, reach:2.68, lift:.82, drop:-2.16, tone:3}
+  ];
+  for (const [layer,tier] of tiers.entries()) {
+    for (let i = 0; i < tier.count; i++) {
+      const angle = 2*Math.PI*i/tier.count + layer*.77 + .07*Math.sin(i*3.32);
+      const dx = Math.cos(angle), dz = Math.sin(angle);
+      const reach = tier.reach*(1+.10*Math.sin(i*7.3+layer));
+      const point = (t, lateral=0, sag=0) => {
+        const curl = .18*t*t*Math.sin(i*5.6+layer) + lateral;
+        return [dx*reach*t-dz*curl, 8.50 + layer*.14 + 4*tier.lift*t*(1-t) - tier.drop*t*t - sag,
+          dz*reach*t+dx*curl];
+      };
+      const green = foliage[tier.tone + (i%3===0 ? 1 : 0)];
+      const underside = green.clone().multiplyScalar(.77);
+      const edge = (t, side) => {
+        const width = (.24 + .54*Math.sin(Math.PI*t)**.6) * (1 - .09*layer);
+        return point(t, side*width, width*.45);
+      };
+      for (let j = 0; j < 6; j++) {
+        const t = j/6, end = (j+1)/6;
+        for (const side of [-1,1]) {
+          const v = (1+side)/2;
+          quad(point(t),edge(t,side),edge(end,side),point(end),side>0 ? green : underside);
+          uvs.push(t,.5,t,v,end,v,t,.5,end,v,end,.5);
+        }
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+  geometry.addGroup(0,barkVertices,0);
+  geometry.addGroup(barkVertices,positions.length/3-barkVertices,1);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+export function addWaterfrontPalms(parent, ground, colliders, rows) {
+  const geometry = palmGeometry();
+  const material = new THREE.MeshLambertMaterial({vertexColors:true, side:THREE.DoubleSide});
+  const leaves = new THREE.MeshLambertMaterial({
+    vertexColors:true, side:THREE.DoubleSide, map:frondTexture(), alphaTest:.32, alphaToCoverage:true
+  });
+  const transform = new THREE.Object3D();
+  for (const [name,sites] of rows) {
+    if (!sites.length) continue;
+    const trees = new THREE.InstancedMesh(geometry,[material,leaves],sites.length);
+    trees.name = name;
+    sites.forEach(([x,z],i) => {
+      const seed = Math.sin(x*1.31+z*3.15);
+      const girth = 1 + .10*seed;
+      transform.position.set(x,ground.heightAt(x,z),z);
+      transform.rotation.y = x*.7+z*.4;
+      transform.scale.set(girth,1+.12*Math.sin(x*.34-z*.22),girth);
+      transform.updateMatrix();
+      trees.setMatrixAt(i,transform.matrix);
+      const r = .45*girth;
+      colliders.push({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,name:'tree'});
+    });
+    trees.computeBoundingSphere();
+    parent.add(trees);
+  }
+}
