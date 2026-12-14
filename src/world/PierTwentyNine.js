@@ -9,6 +9,7 @@ import {facadeLettering} from './FacadeLettering.js';
 import {corniceMoulding,curbLantern} from './PierBulkhead.js';
 import {CurtainWallGlazing} from './CurtainWallGlazing.js';
 import {StreetReflections} from './StreetReflections.js';
+import {allowBeltOffice,beltOfficeZone,buildBeltOffice} from './BeltRailroadOffice.js';
 import {surveyedTracks} from './ChestnutStreetcar.js';
 import {beam,turned,muniShelter} from './WaterfrontFixtures.js';
 
@@ -40,7 +41,12 @@ const zone29={id:'pier-29-front',name:'Pier 29 · The Embarcadero'};
 const zone31={id:'pier-31-front',name:'Pier 31 · The Embarcadero'};
 export function northPointFrontZone(x,z){
   const [u,v]=pierCoordinates(x,z);
-  if(u> -1055.4 || u< -1331 || v< -15.39+(u+1179.97)*.198-55 || v>17)return null;
+  if(u> -1055.4 || u< -1331 || v< -15.39+(u+1179.97)*.198-55)return null;
+  if(u> -1091 && u< -1070){
+    const annex=beltOfficeZone(x,z);
+    if(annex)return annex;
+  }
+  if(v>17)return null;
   return u< -1240?zone31:zone29;
 }
 export const northPointCut=[p=>pierCoordinates(p[0],p[2])[0]+1332,p=>-1056-pierCoordinates(p[0],p[2])[0],
@@ -48,6 +54,7 @@ export const northPointCut=[p=>pierCoordinates(p[0],p[2])[0]+1332,p=>-1056-pierC
   p=>50-pierCoordinates(p[0],p[2])[1]];
 
 export function allowNorthPointFront(extend,colliders){
+  allowBeltOffice(extend,colliders);
   for(const ring of [sidewalk,platformWalk,platform,inboundPlatform,inboundRamp,westWalk,crossing])allowFootprint(ring.map(xy),extend,.13,.32);
   for(const {x} of portals){
     const ring=[[x-5.42,-1.2],[x+5.42,-1.2],[x+5.42,2.20],[x-5.42,2.20]].map(([u,d])=>site(u,d));
@@ -208,35 +215,10 @@ function windowWing(w,m,glass,left,right,count){
     w.box(m.trim,left,right,lo,hi,-.1,d);
 }
 
-function gatehouse(batch,wall,m){
-  const ring=[[-1076.98,19.06],[-1076,14.61],[-1077.25,14.35],[-1075.55,5.05],[-1088.01,2.65],[-1090.92,16.31]];
-  for(let i=0;i<ring.length;i++){
-    const w=wall(xy(ring[i]),xy(ring[(i+1)%ring.length]));
-    w.box(m.stucco,0,w.length,.055,7.0,-.11,.11);
-  }
-  const w=wall(xy(ring[4]),xy(ring[3]));
-  for(let j=0;j<5;j++){
-    const x=3.0+j*1.27;
-    for(const [lo,hi] of [[2.10,3.90],[5.22,6.83]]){
-      w.box(m.iron,x,x+1,lo,hi,.105,.16);
-      w.panel(m.glass,x+.066,x+.934,lo+.09,hi-.1,.166);
-      w.panel(m.frame,x,x+1,lo+.71,lo+.75,.174);
-    }
-    const cx=x+.5,cy=4.60;
-    for(const [r,d,mat] of [[.33,.15,m.tile],[.18,.157,m.enamel]]){
-      batch.quad(mat,w.point(cx-r,cy,d),w.point(cx,cy+r,d),w.point(cx+r,cy,d),w.point(cx,cy-r,d));
-    }
-  }
-  const span=w.length,p=(a,h,d)=>w.point(a,h,d);
-  batch.quad(m.tile,p(-.34,7.05,.45),p(span+.34,7.05,.45),p(span*.61,8.48,-6.7),p(span*.39,8.48,-6.7));
-  batch.quad(m.tile,p(span+.34,7.05,-14.2),p(-.34,7.05,-14.2),p(span*.39,8.48,-6.7),p(span*.61,8.48,-6.7));
-  for(const a of [-.34,span+.34])batch.triangle(m.tile,p(a,7.05,.45),p(a,7.05,-14.2),p(a<0?span*.39:span*.61,8.48,-6.7));
-}
-
 export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concrete,paving}){
   const m={stucco:solid('#e1e4e9'),trim:solid('#eff0f0'),lip:solid('#ced1d6'),reveal:solid('#696d74'),vault:solid('#cacbd0'),
     shutter:solid('#6e706c'),iron:solid('#444642'),frame:solid('#535950'),glass:solid('#758078'),
-    roof:solid('#9d9e98'),tile:solid('#9f6f54'),enamel:solid('#3e5663'),lamp:solid('#dce1d6')};
+    roof:solid('#9d9e98'),enamel:solid('#3e5663'),lamp:solid('#dce1d6')};
   for(const mat of [m.stucco,m.trim]){mat.emissive.set('#c0cddd');mat.emissiveIntensity=.31;}
   // Lightly scored plaster reads across broad walls; the narrow, recessed
   // joints leave the arch stones and cornice as the strongest lines.
@@ -285,7 +267,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   // The cruise driveway leads past the small tile-roofed building. This
   // ground is outside the walking strip, as is the working yard behind it.
   fill([[-1055.5,8.1],[-1142.54,-7.53],[-1156.48,31.86],[-1189.45,199.11],[-1055.44,87.88],[-1055.5,41]],.035,paving);
-  gatehouse(batch,wall,m);
+  buildBeltOffice(batch,ground,wall,solid,concrete);
   const asphalt=solid('#807e79'),yellow=solid('#d7ad57');
   fill(inboundRamp,(x,z)=>{
     const [u]=pierCoordinates(x,z);
