@@ -3,6 +3,9 @@
 // drawing and USGS OFR 89-568 give the main sections. Other roof setbacks, window
 // spacing and brace spacing are estimated from the June 2019 ferry photograph.
 import * as THREE from 'three';
+import { buildCoitTower, buildTelegraphCanopy } from './TelegraphHill.js';
+import hillsideBuildings from './TelegraphHillBuildings.json';
+import hillHeights from './TelegraphHillTerrain.json';
 import heights from './FinancialDistrictTerrain.json';
 
 function finish(color) {
@@ -100,15 +103,25 @@ function maritime(batch, ring, base, height, m, wall, inset) {
 // USGS 3DEP bare-earth DEM. Samples are 50 m apart, west to east and north
 // to south, relative to the bayview.json origin. The local quay is about 2 m NAVD88.
 const west = -2400, north = 1500, step = 50;
-function terrainAt(e,n) {
-  const x = THREE.MathUtils.clamp((e-west)/step,0,heights[0].length-1);
-  const z = THREE.MathUtils.clamp((north-n)/step,0,heights.length-1);
+const hillWest=-1400, hillNorth=1450, hillStep=10;
+const hillEast=hillWest+hillStep*(hillHeights[0].length-1);
+const hillSouth=hillNorth-hillStep*(hillHeights.length-1);
+function sampleGrid(grid,col,row) {
+  const x=THREE.MathUtils.clamp(col,0,grid[0].length-1);
+  const z=THREE.MathUtils.clamp(row,0,grid.length-1);
   const i = Math.floor(x), j = Math.floor(z);
-  const k = Math.min(i+1, heights[0].length-1), l = Math.min(j+1,heights.length-1);
-  return THREE.MathUtils.lerp(THREE.MathUtils.lerp(heights[j][i], heights[j][k], x-i),
-    THREE.MathUtils.lerp(heights[l][i], heights[l][k], x-i), z-j) - 2;
+  const k=Math.min(i+1,grid[0].length-1), l=Math.min(j+1,grid.length-1);
+  return THREE.MathUtils.lerp(THREE.MathUtils.lerp(grid[j][i],grid[j][k],x-i),
+    THREE.MathUtils.lerp(grid[l][i],grid[l][k],x-i), z-j) - 2;
 }
 
+function terrainAt(e,n) {
+  const coarse=sampleGrid(heights,(e-west)/step,(north-n)/step);
+  const edge=Math.min(e-hillWest,hillEast-e,n-hillSouth,hillNorth-n);
+  if(edge<=0)return coarse;
+  const fine=sampleGrid(hillHeights,(e-hillWest)/hillStep,(hillNorth-n)/hillStep);
+  return THREE.MathUtils.lerp(coarse,fine,Math.min(1,edge/hillStep));
+}
 function buildHills(batch, project, material) {
   function vertex(col,row) {
     const [x,z] = project([west+col*step,north-row*step]);
@@ -116,12 +129,24 @@ function buildHills(batch, project, material) {
   }
   for (let row=1; row<heights.length; row++) {
     for (let col=1; col<heights[row].length; col++) {
+      const e=west+(col-.5)*step, n=north-(row-.5)*step;
+      if(e>hillWest && e<hillEast && n>hillSouth && n<hillNorth)continue;
       batch.quad(material,vertex(col-1,row-1),vertex(col,row-1),vertex(col,row),vertex(col-1,row));
     }
   }
+  // USGS 3DEP 10 m sampling resolves the bluff and stepped foundations along
+  // Montgomery. On the perimeter, vertices follow the neighboring 50 m edges.
+  const fine=hillHeights.map((row,j)=>row.map((_,i)=>{
+    const e=hillWest+i*hillStep, n=hillNorth-j*hillStep;
+    const [x,z]=project([e,n]);
+    return [x,terrainAt(e,n),z];
+  }));
+  for(let j=1;j<fine.length;j++)for(let i=1;i<fine[j].length;i++){
+    batch.quad(material,fine[j-1][i-1],fine[j-1][i],fine[j][i],fine[j][i-1]);
+  }
 }
 
-export function buildFinancialDistrict(batch, buildings, project, wall, inset, quayCut) {
+export function buildFinancialDistrict(batch, buildings, project, wall, inset, quayCut, parent) {
   const m = {
     quartz: finish('#c8c9c8'), aluminum: finish('#c5cfdb'), steel: finish('#43515c'),
     roof: finish('#868b92'),
@@ -135,6 +160,22 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, q
   batch.cutPlanes(quayCut);
   const blockFinishes = ['#aeb3b9','#bdc0ba','#c3b6a9','#96a4ac'].map(frame =>
     windowFinish(frame,['#8f9ca7','#7e8c99','#98a4ad'],2.25,3.3,6,9));
+  buildTelegraphCanopy(parent,project,terrainAt);
+  // The bay-facing homes alternate punched openings with broad horizontal
+  // windows and light stucco spandrels visible in the Pier 7 reference.
+  const hillsideWhite=windowFinish('#e7e4da',['#657783','#94a8ab','#415461','#778995'],3.65,3.05,2,12);
+  hillsideWhite.emissive.set('#7b7e7c');
+  function houseFinish(e,n) {
+    const k=Math.abs(Math.round(e*.37+n*.91));
+    return k%5<3 ? hillsideWhite : blockFinishes[k%blockFinishes.length];
+  }
+  // Supplement the sparse northern edge of bayview.json with mapped OSM houses
+  // around Telegraph Hill. Untagged heights use three storeys (about 9 m).
+  for (const [height,points] of hillsideBuildings) {
+    const [e,n]=centroid(points), ring=points.map(project);
+    const low=Math.min(...points.map(p=>terrainAt(...p)))-.4, top=terrainAt(e,n)+height;
+    shell(batch,ring,ring,low,top,houseFinish(e,n),m.roof);
+  }
   const parts = buildings.filter(b=>b.part).map(b=>({building:b,center:centroid(b.p.slice(0,-1))}));
   for (const building of buildings) {
     if (building.part) continue;
@@ -147,7 +188,8 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, q
     const inland = e >= west+50 && e <= -490 && n >= 275 && n <= north-25;
     if (!inland && !gateway && !embarcadero && name !== 'Transamerica Pyramid' && name !== 'One Maritime Plaza') continue;
     const ring = points.map(project), base = terrainAt(e,n), h = building.h;
-    if (name === 'Transamerica Pyramid') pyramid(batch, ring, base,h,m,inset);
+    if (name === 'Coit Tower') buildCoitTower(batch,project,m.quartz,m.steel,m.roof);
+    else if (name === 'Transamerica Pyramid') pyramid(batch, ring, base,h,m,inset);
     else if (name === 'One Maritime Plaza') maritime(batch,ring,base,h,m,wall,inset);
     else if (embarcadero) {
       // The mapped building parts carry the separate heights of the stepped wings.
@@ -183,7 +225,9 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, q
       // into the mesh so a steep block never leaves a floating corner.
       const low = Math.min(...points.map(p=>terrainAt(...p)))-.4;
       const palette = Math.abs(Math.round(e+n))%blockFinishes.length;
-      shell(batch,ring,ring,low,base+h,h>33 ? m.housing : blockFinishes[palette],m.roof);
+      const hillHouse=e>hillWest && e<hillEast && n>hillSouth && n<hillNorth && h<23;
+      const facade=hillHouse ? houseFinish(e,n) : h>33 ? m.housing : blockFinishes[palette];
+      shell(batch,ring,ring,low,base+h,facade,m.roof);
     }
   }
 }
