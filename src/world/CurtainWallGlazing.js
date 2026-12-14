@@ -10,16 +10,26 @@ export class CurtainWallGlazing {
     this.cells = [];
     this.normals = [];
     this.shadeBays = [];
+    this.glassFinishes = [];
     this.indices = [];
   }
 
   addWall(w, bays, base, cap, pitch, shadeBank) {
-    const start = this.positions.length / 3;
     const firstRow = Math.round(base / pitch);
-    for (const [u,y] of [[0,base],[w.length,base],[w.length,cap],[0,cap]]) {
-      this.positions.push(...w.point(u,y,-.34));
-      this.cells.push(u / w.length * bays * 5, firstRow + (y-base)/pitch);
+    this.addPanel(w, [0,w.length], [base,cap], {
+      columns: [0,bays*5], rows: [firstRow,firstRow+(cap-base)/pitch], shadeBank,
+    });
+  }
+
+  // A recessed ribbon or storefront can share the tower material and draw call.
+  // Cell coordinates stay continuous across adjacent bays at different depths.
+  addPanel(w, span, heights, {columns, rows, depth = -.34, shadeBank, filter = [1,1,1], interiorGlow = 0}) {
+    const start = this.positions.length / 3;
+    for (const [i,j] of [[0,0],[1,0],[1,1],[0,1]]) {
+      this.positions.push(...w.point(span[i],heights[j],depth));
+      this.cells.push(columns[i],rows[j]);
       this.shadeBays.push(...(shadeBank ?? [0,0,0]));
+      this.glassFinishes.push(...filter,interiorGlow);
       this.normals.push(-w.tz, 0, w.tx);
     }
     this.indices.push(start,start+1,start+2,start,start+2,start+3);
@@ -32,6 +42,7 @@ export class CurtainWallGlazing {
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals,3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(this.cells,2));
     geometry.setAttribute('shadeBank', new THREE.Float32BufferAttribute(this.shadeBays,3));
+    geometry.setAttribute('glassFinish', new THREE.Float32BufferAttribute(this.glassFinishes,4));
     geometry.setIndex(this.indices);
     const material = new THREE.ShaderMaterial({
       side: THREE.DoubleSide, fog: true,
@@ -54,9 +65,12 @@ varying vec3 world;
 varying vec3 face;
 varying vec2 cell;
 varying vec3 cornerShades;
+varying vec4 finishColor;
 attribute vec3 shadeBank;
+attribute vec4 glassFinish;
 void main() {
   cornerShades = shadeBank;
+  finishColor = glassFinish;
   world = (modelMatrix * vec4(position,1.)).xyz;
   face = normalize(mat3(modelMatrix) * normal);
   cell = uv;
@@ -74,6 +88,7 @@ varying vec3 world;
 varying vec3 face;
 varying vec2 cell;
 varying vec3 cornerShades;
+varying vec4 finishColor;
 
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * vec3(.1031,.1030,.0973));
@@ -150,6 +165,9 @@ void main() {
   if(cell.x<cornerShades.x && world.y>cornerShades.y && world.y<cornerShades.z) drop=max(drop,.78+.17*pane);
   float blind=smoothstep(1.-drop,1.-drop+.02,local.y);
   color=mix(color,vec3(.28,.36,.43)*(.60+.32*pane)+reflected*.09,blind*.74);
+  // A warmly lit room behind the lower glazing remains visible face-on.
+  color *= finishColor.rgb;
+  color += vec3(.56,.28,.06)*finishColor.a*(.55+.45*pane)*(1.-grazing);
   gl_FragColor=vec4(color,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
