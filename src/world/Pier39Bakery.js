@@ -2,6 +2,7 @@
 // seating, timber posts, shop windows and bridge. Porch depths are estimates.
 import * as THREE from 'three';
 import {beam,turned,finishPierTimber} from './WaterfrontFixtures.js';
+import {buildBakerySign} from './Pier39BakerySign.js';
 import {curbLantern} from './PierBulkhead.js';
 import {facadeLettering} from './FacadeLettering.js';
 
@@ -9,8 +10,10 @@ const north=[21.31,-54.54],south=[20.42,-42.83];
 const span=Math.hypot(south[0]-north[0],south[1]-north[1]);
 const ux=(south[0]-north[0])/span,ud=(south[1]-north[1])/span;
 const local=(u,d)=>[north[0]+ux*u-ud*d,north[1]+ud*u+ux*d];
-const posts=[.15,3.94,7.94,span-.12];
+const posts=[.15,3.94,9.68,span-.12];
 const tables=[2.08,6.02,9.92];
+const menuStands=[4.37,10.99];
+const menuDepth=3.79;
 const lamp=local(10.10,4.43);
 const patio=3.95;
 export const bakeryBalcony=[[.03,.55],[span-.03,.55],[span-.03,patio-.10],[.03,patio-.10]].map(([u,d])=>local(u,d));
@@ -31,15 +34,47 @@ export function bakeryObstacles(toWorld,colliders){
   for(const u of posts)block(local(u,patio-.19),.115,'Bakery porch post');
   for(const u of tables)block(local(u,1.12),.64,'Bakery café table and chairs');
   block(local(8.60,1.62),.23,'Bakery planter');
+  for(const u of menuStands)block(local(u,menuDepth),.24,'Bakery menu stand');
   block(lamp,.20,'Bakery lamp');
+}
+
+function shadePorch(parent,f){
+  const canvas=document.createElement('canvas');
+  canvas.width=384;canvas.height=128;
+  const ctx=canvas.getContext('2d');
+  const back=.28,front=patio+.24,depth=front-back;
+  const shade=ctx.createLinearGradient(0,0,0,128);
+  shade.addColorStop(0,'rgba(35,27,21,.51)');
+  shade.addColorStop(.64,'rgba(35,27,21,.31)');
+  shade.addColorStop(1,'rgba(35,27,21,0)');
+  ctx.fillStyle=shade;ctx.fillRect(0,0,384,128);
+  const contact=(u,d,rx,rd)=>{
+    ctx.save();
+    ctx.translate(u/span*384,(d-back)/depth*128);ctx.scale(rx/span*384,rd/depth*128);
+    const blob=ctx.createRadialGradient(0,0,0,0,0,1);
+    blob.addColorStop(0,'rgba(19,14,11,.58)');blob.addColorStop(1,'rgba(19,14,11,0)');
+    ctx.fillStyle=blob;ctx.fillRect(-1,-1,2,2);ctx.restore();
+  };
+  for(const u of tables)contact(u,1.12,1.09,.64);
+  for(const u of posts)contact(u,patio-.19,.39,.33);
+  for(const u of menuStands)contact(u,menuDepth,.30,.21);
+  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
+  const geo=new THREE.BufferGeometry();
+  const points=[[0,front],[span,front],[span,back],[0,back]];
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(points.flatMap(([u,d])=>f.point(u,.096,d)),3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));
+  geo.setIndex([0,1,2,0,2,3]);
+  const shadow=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false}));
+  shadow.name='Bakery porch shade';parent.add(shadow);
 }
 
 export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving){
   const f=wall(xy(north),xy(south)),p=(u,y,d)=>f.point(u,y,d);
-  const timber=solid('#756552'),dark=solid('#413e39'),rail=solid('#a38b69');
-  const red=solid('#aa3041'),scarlet=solid('#ca4654'),cream=solid('#e9dcc0');
-  const sash=solid('#51453e'),siding=solid('#78766d'),iron=solid('#525c59',.49);
+  const timber=solid('#8b8075'),dark=solid('#413e39'),rail=solid('#aea089');
+  const cream=solid('#e9dcc0');
+  const sash=solid('#51453e'),siding=solid('#b9a998'),iron=solid('#525c59',.49);
   finishPierTimber(f,timber,rail);
+  const mullion=solid('#e2d9c9'), transom=solid('#3c3a38');
   const gold=solid('#caab69'),light=solid('#fff0c6'),slate=solid('#625c54');
   light.emissive.set('#f7d899');light.emissiveIntensity=.65;
   const text=(str,u,y,d,width,height,col='#f4e9ca',font='Georgia, serif',options)=>
@@ -47,11 +82,16 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
   const patioPavers=paving.clone();
   patioPavers.color.set('#988a7e');patioPavers.map=paving.map.clone();patioPavers.map.repeat.multiplyScalar(1.7);
   ground.floor(patioPavers,porchRing(.28).map(xy),.092);
+  shadePorch(parent,f);
   f.box(siding,0,span,.09,3.49,.01,.26);
   for(let y=.26;y<3.41;y+=.19)f.panel(rail,0,span,y,y+.014,.267);
   const displayGlass=glass.clone();
   displayGlass.transparent=true;displayGlass.depthWrite=false;displayGlass.opacity=.17;
-  const rack=solid('#704a35'),wallPaint=solid('#725439'),crust=solid('#c38b48'),cut=solid('#e4c699');
+  const rack=solid('#453b32'),wallPaint=solid('#8c6346'),crust=solid('#ffffff');
+  crust.map=new THREE.TextureLoader().load(new URL('./textures/pier-39-bread-crust.webp',import.meta.url).href);
+  crust.map.colorSpace=THREE.SRGBColorSpace;
+  const tile=solid('#eee3cb'),card=solid('#f5dfaf'),paper=solid('#e7dfcb');
+  const windowLight=solid('#f4cc7c');windowLight.emissive.set('#ffb54e');windowLight.emissiveIntensity=.64;
   const loaves=[];
   for(let i=0;i<5;i++){
     const a=.29+i*2.29,b=a+2.02,bottom=i===3?.10:.53,face=i===3?.40:.74;
@@ -59,31 +99,80 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
     f.box(sash,b,b+.07,bottom,2.98,.27,face);
     f.box(sash,a,b,bottom,bottom+.066,.27,face);
     f.box(sash,a,b,2.63,2.98,.27,face);
-    if(i!==3){
-      f.panel(wallPaint,a,b,bottom+.06,2.62,.275);
-      for(const h of [.77,1.24,1.71]){
-        f.box(rack,a+.02,b-.02,h-.04,h,.28,face-.045);
-        for(let j=0;j<5;j++){
-          const u=a+.21+j*.39+.018*Math.sin(i+j+h),d=.498+.034*Math.cos(2*j+i);
-          loaves.push([u,h+.074,d,.149+.025*Math.sin(2*j+h+i),.093,.112]);
-          for(const off of [-.047,.04]){
-            batch.quad(cut,p(u+off-.024,h+.14,d+.057),p(u+off+.013,h+.164,d+.01),
-              p(u+off+.036,h+.157,d-.023),p(u+off+.003,h+.139,d+.037));
-          }
+    if(i===2){
+      f.panel(tile,a,b,bottom+.06,2.62,.275);
+      for(let y=.67;y<2.59;y+=.15)f.panel(siding,a,b,y,y+.008,.279);
+      for(const [row,h] of [.76,1.25,1.74].entries()){
+        f.box(rack,a+.02,b-.02,h-.045,h,.28,face-.045);
+        const upright=row===1, count=upright?10:6, width=(b-a-.10)/count;
+        for(let j=0;j<count;j++){
+          const u=a+.05+(j+.5)*width, tall=upright?.20:.106+.017*Math.cos(j*1.7);
+          loaves.push([u,h+tall-.007,.518+.035*Math.sin(j),width*(upright?.43:.47),tall,
+            upright?.085:.102,(upright?-.22:.08)+.07*Math.cos(j*2.6)]);
+        }
+        for(const du of [.36,1.24,1.75]){
+          f.box(card,a+du-.087,a+du+.087,h-.075,h+.014,face-.055,face-.033);
         }
       }
+      f.box(windowLight,a+.04,b-.04,2.49,2.52,.30,.40);
+    }else{
+      // Only the visible shop fittings are placed behind the porch glass.
+      f.panel(i===3?transom:wallPaint,a,b,bottom+.05,2.62,.275);
+      if(i===1||i===4){
+        // Takeaway counter and a taller espresso machine in the end bay.
+        f.box(rack,a+.05,b-.05,.72,1.02,.28,.46);
+        f.box(cream,a+.04,b-.04,1.02,1.06,.28,.51);
+        if(i===1){
+          for(let j=0;j<3;j++){
+            const u=a+.13+j*.60;
+            f.box(dark,u,u+.50,1.64,2.09,.28,.32);
+            f.panel(j===1?card:paper,u+.04,u+.46,1.68,2.04,.324);
+            for(let k=0;k<4;k++)f.panel(sash,u+.09,u+.34-.016*k,1.94-k*.045,1.95-k*.045,.326);
+          }
+          text('PICK UP',a+1.01,1.45,.355,.56,.10,'#fff3ce','Arial, sans-serif');
+        }else{
+          f.box(iron,a+.28,a+1.03,1.06,1.37,.30,.51);
+          f.box(dark,a+.22,a+1.08,1.34,1.43,.28,.54);
+          for(let j=0;j<4;j++){
+            const [cx,,cz]=p(a+1.20+j*.16,1.06,.40);
+            turned(batch,paper,cx,cz,[[1.06,.036],[1.22+.028*(j%3),.051]],10);
+          }
+        }
+      }else if(i===3){
+        for(const y of [.94,1.20,1.46]){
+          f.box(rack,a+1.10,b-.06,y-.025,y,.29,.39);
+          for(let j=0;j<4;j++){
+            const u=a+1.14+j*.18;
+            f.box(j%2?paper:card,u,u+.13,y,y+.12+.025*j,.30,.38);
+          }
+        }
+      }else{
+        f.panel(cream,a+.17,b-.20,1.93,2.31,.28);
+        text('EXIT ONLY',a+1,2.10,.29,.70,.13,'#a24136','Arial, sans-serif');
+      }
+      f.box(windowLight,a+.04,b-.04,2.36,2.40,.29,.40);
     }
-    f.panel(i===3?glass:displayGlass,a,b,bottom+.066,2.63,face+.008);
-    f.panel(red,a,b,2.66,2.90,face+.013);
-    for(let u=a+.16;u<b-.12;u+=.29)f.panel(gold,u,u+.18,2.69,2.85,face+.018);
+    f.panel(displayGlass,a,b,bottom+.066,2.63,face+.008);
+    f.panel(transom,a,b,2.67,2.92,face+.013);
+    for(let u=a+.07;u<b-.10;u+=.225){
+      f.panel(glass,u,u+.18,2.70,2.80,face+.018);
+      f.panel(glass,u,u+.18,2.82,2.89,face+.018);
+    }
+    f.box(mullion,a-.08,a+.015,bottom,3.02,face+.015,face+.05);
+    f.box(mullion,b-.015,b+.08,bottom,3.02,face+.015,face+.05);
+    f.box(mullion,a-.08,b+.08,2.93,3.02,face+.015,face+.05);
     f.box(sash,(a+b)/2-.025,(a+b)/2+.025,bottom,2.65,face+.012,face+.034);
     f.box(sash,a,b,1.12,1.16,face+.014,face+.038);
-    if(i===3)f.box(gold,b-.22,b-.18,.79,1.05,face+.015,face+.09);
+    if(i===3){
+      f.box(mullion,a,b,.10,.27,face+.015,face+.06);
+      f.box(mullion,(a+b)/2-.035,(a+b)/2+.035,.10,2.43,face+.015,face+.060);
+      f.box(gold,(a+b)/2-.11,(a+b)/2-.085,.89,1.19,face+.060,face+.114);
+    }
   }
-  const baked=new THREE.InstancedMesh(new THREE.SphereGeometry(1,12,8),crust,loaves.length);
+  const baked=new THREE.InstancedMesh(new THREE.SphereGeometry(1,18,14),crust,loaves.length);
   const instance=new THREE.Object3D();
-  loaves.forEach(([u,h,d,rx,ry,rz],i)=>{
-    instance.position.fromArray(p(u,h,d));instance.rotation.y=-Math.atan2(f.tz,f.tx);
+  loaves.forEach(([u,h,d,rx,ry,rz,lean],i)=>{
+    instance.position.fromArray(p(u,h,d));instance.rotation.set(0,-Math.atan2(f.tz,f.tx),lean,'YXZ');
     instance.scale.set(rx,ry,rz);instance.updateMatrix();baked.setMatrixAt(i,instance.matrix);
     baked.setColorAt(i,new THREE.Color().setScalar(.84+.15*(i%7)/6));
   });
@@ -123,42 +212,52 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
   text('THE FLYER',span*.83,6.68,.637,3.76,.70,'#b64439');
   text('SAN FRANCISCO',span*.83,5.39,1.01,3.57,.33,'#383737','Arial, sans-serif');
   for(let u=.48;u<span;u+=.65)f.box(timber,u,u+.08,3.42,3.56,.29,patio-.10);
-  const outside=patio+.53;
-  batch.quad(red,p(0,3.56,patio+.08),p(span,3.56,patio+.08),p(span,2.98,outside),p(0,2.98,outside));
-  f.box(red,0,span,2.67,2.985,outside-.055,outside);
-  for(const y of [2.69,2.96])f.box(dark,0,span,y,y+.028,outside,outside+.032);
-  const mid=span*.51;
-  // Rounded red marquee with a dark metal surround and face-mounted letters.
-  function marquee(cx,y,half,height,depth,mat){
-    const radius=Math.min(.38,height);
-    f.box(mat,cx-half+radius,cx+half-radius,y,y+height,depth-.06,depth);
-    for(const sign of [-1,1]){
-      const pivot=cx+sign*(half-radius);
-      f.box(mat,Math.min(pivot,pivot+sign*radius),Math.max(pivot,pivot+sign*radius),y,y+height-radius,depth-.06,depth);
-      for(let j=0;j<10;j++){
-        const a=j*Math.PI/20,b=(j+1)*Math.PI/20;
-        const arc=q=>p(pivot+sign*radius*Math.cos(q),y+height-radius+radius*Math.sin(q),depth);
-        batch.triangle(mat,p(pivot,y+height-radius,depth),arc(a),arc(b));
+  // The operator's photograph shows the sign hanging from exposed timbers,
+  // with the deck fascia and its through-bolts visible above the cabinet.
+  const zinc=solid('#acafb0',.44);
+  for(const y of [3.47,3.66,3.84])f.box(timber,-.12,span+.12,y-.162,y,patio+.10,patio+.16);
+  for(let i=0;i<=8;i++){
+    const u=.05+(span-.10)*i/8;
+    f.box(rail,u-.075,u+.075,3.33,4.90,patio+.158,patio+.24);
+    for(const y of [3.42,3.70,4.82]){
+      const center=p(u,y,patio+.256);
+      for(let j=0;j<8;j++){
+        const edge=k=>p(u+.030*Math.cos(k*Math.PI/4),y+.030*Math.sin(k*Math.PI/4),patio+.257);
+        batch.triangle(zinc,center,edge(j),edge(j+1));
       }
     }
   }
-  marquee(mid,3.48,2.55,.94,outside+.07,dark);
-  marquee(mid,3.54,2.48,.80,outside+.081,scarlet);
-  f.box(dark,mid-1.64,mid+1.64,3.54,4.39,outside+.088,outside+.14);
-  text('BOUDIN',mid,3.97,outside+.15,3.06,.76,'#dc5960','Arial, sans-serif',{weight:800,strokeColor:'#f6ddcf',strokeWidth:.046});
-  marquee(mid,2.68,1.31,.75,outside+.05,dark);
-  function badge(radius,depth,mat){
-    for(let i=0;i<30;i++){
-      const point=j=>p(mid+radius*Math.cos(j*Math.PI/15),3.08+radius*Math.sin(j*Math.PI/15),depth);
-      batch.triangle(mat,p(mid,3.08,depth),point(i),point(i+1));
+  const seal=buildBakerySign(batch,parent,f,solid,span*.51,patio+.42);
+  f.box(mullion,7.10,9.38,2.43,3.29,.80,.89);
+  f.panel(siding,7.18,9.30,2.50,3.22,.896);
+  seal(8.24,2.86,.91,.70);
+  // Black pendant shades and warm lenses under the open front of the deck.
+  for(const u of [.80,3.06,5.80,8.94,10.99]){
+    const [x,,z]=p(u,0,2.05);
+    beam(batch,dark,p(u,3.51,2.05),p(u,2.90,2.05),.021);
+    turned(batch,dark,x,z,[[2.75,.227],[2.78,.223],[2.82,.175],[2.86,.094],[2.90,.039]],16);
+    turned(batch,light,x,z,[[2.753,.004],[2.753,.204]],16);
+  }
+  for(const u of menuStands){
+    const depth=menuDepth;
+    for(const off of [-.185,.185])f.box(iron,u+off-.022,u+off+.022,.092,1.32,depth-.045,depth+.045);
+    f.box(dark,u-.242,u+.242,.54,1.53,depth-.036,depth+.05);
+    f.panel(paper,u-.202,u+.202,.60,1.41,depth+.057);
+    text('BOUDIN',u,1.30,depth+.061,.34,.082,'#91383b');
+    for(let i=0;i<9;i++){
+      const y=1.18-i*.051;
+      f.panel(i===0||i===5?sash:siding,u-.154,u+.151-.025*(i%3),y,y+.010,depth+.064);
     }
   }
-  badge(.36,outside+.06,cream);badge(.32,outside+.068,scarlet);badge(.215,outside+.076,gold);
-  text('B',mid,3.10,outside+.082,.32,.39,'#fff2cd');
-  text('BOUDIN',mid,3.333,outside+.084,.38,.105);
-  text('SOURDOUGH',mid,2.84,outside+.084,.40,.09);
-  text('BREAKFAST · LUNCH',mid-2.7,2.83,outside+.05,2.43,.19);
-  text('DINNER · SOURDOUGH',mid+2.72,2.83,outside+.05,2.47,.19);
+  const umbrella=solid('#ad343b'),fold=solid('#85282e');
+  const parasol=(j,y,r)=>p(10.52+r*Math.cos(j*Math.PI/8),y,1.41+r*Math.sin(j*Math.PI/8));
+  beam(batch,iron,p(10.52,.09,1.41),p(10.52,2.87,1.41),.035);
+  for(let j=0;j<16;j++){
+    const r=j%2?.14:.25,next=j%2?.25:.14;
+    batch.triangle(j%2?umbrella:fold,parasol(j,2.77,.018),parasol(j,1.82,r),parasol(j+1,1.82,next));
+    batch.quad(j%2?umbrella:fold,parasol(j,1.82,r),parasol(j+1,1.82,next),
+      parasol(j+1,1.37-(j%2)*.11,next*.57),parasol(j,1.37-((j+1)%2)*.11,r*.57));
+  }
   // Round bistro tables and curved-back chairs stay clear of the through aisle.
   for(const u of tables){
     const [x,,z]=p(u,0,1.12);
@@ -186,9 +285,9 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
       prev=here;
     }
   }
-  // Galvanized pots beside the windows and flowers hanging from the awning.
-  const foliage=solid('#506c37'),sunlit=solid('#79914f'),petals=solid('#e2d9c1');
-  function plant(u,d,base,size,hanging){
+  // The window pot is galvanized. The lamp carries a wire basket lined with coir.
+  const foliage=solid('#506c37'),sunlit=solid('#79914f');
+  function plant(u,d,base,size){
     const [x,,z]=p(u,base,d),radius=size*.46;
     turned(batch,iron,x,z,[[base,.59*radius],[base+.18*size,.73*radius],
       [base+.54*size,radius],[base+.56*size,radius*1.04]],16);
@@ -196,17 +295,44 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
     for(let j=0;j<90;j++){
       const a=j*2.399963,r=Math.sqrt((j+.5)/90)*radius*1.15;
       const lx=u+r*Math.cos(a),dz=d+r*Math.sin(a);
-      const h=centre+size*(hanging?.23:.62)*Math.sqrt(1-(j+.5)/90);
+      const h=centre+size*.62*Math.sqrt(1-(j+.5)/90);
       const length=size*(.11+.045*Math.sin(j*3.19));
-      const leaf=j%7===0&&hanging?petals:j%3===0?sunlit:foliage;
+      const leaf=j%3===0?sunlit:foliage;
       batch.quad(leaf,p(lx,h-length*.85,dz),p(lx-.48*length,h,dz),
         p(lx+length*Math.cos(a),h+.42*length,dz+length*Math.sin(a)),p(lx+.55*length,h,dz));
     }
-    if(hanging)for(let j=0;j<3;j++){
-      const a=j*Math.PI*2/3;
-      beam(batch,sash,p(u+radius*Math.cos(a),centre,d+radius*Math.sin(a)),p(u,3.47,d),.012);
+  }
+  plant(8.60,1.62,.092,.59);
+  const basketU=9.90,basketD=4.58;
+  const [bx,,bz]=p(basketU,0,basketD);
+  const coir=solid('#bc8954'),wire=solid('#4b443b'),tips=solid('#a4b960');
+  const basketProfile=[[2.65,.092],[2.71,.166],[2.83,.255],[3.01,.327],[3.10,.343]];
+  turned(batch,coir,bx,bz,basketProfile,24);
+  const radial=(a,r,h)=>[bx+r*Math.cos(a),h,bz+r*Math.sin(a)];
+  for(let j=0;j<12;j++){
+    const a=j*Math.PI/6;
+    for(let k=1;k<basketProfile.length;k++){
+      const [h,r]=basketProfile[k-1],[y,s]=basketProfile[k];
+      beam(batch,wire,radial(a,r+.007,h),radial(a,s+.007,y),.012);
+    }
+    if(j%4===0)beam(batch,wire,radial(a,.344,3.10),p(10.10,3.79,4.43),.011);
+  }
+  for(const [h,r] of [basketProfile[2],basketProfile[4]])turned(batch,wire,bx,bz,[[h-.012,r+.010],[h+.010,r+.010]],24);
+  for(let j=0;j<125;j++){
+    const angle=j*2.399963,spread=Math.sqrt((j+.5)/125),reach=.42*spread;
+    const length=.105+.12*(.5+.5*Math.cos(j*1.19));
+    const start=radial(angle,reach*.80,3.12+.17*(1-spread));
+    const bend=radial(angle,reach+.045,start[1]+.10);
+    const end=radial(angle,reach+length*.78,bend[1]-(.02+spread*spread*length*1.56));
+    for(let k=0;k<7;k++){
+      const t=(k+.45)/7,point=start.map((n,i)=>(1-t)**2*n+2*t*(1-t)*bend[i]+t*t*end[i]);
+      const wid=.008+.005*(1-t),sep=.034*(1-t*.55);
+      for(const sign of [-1,1]){
+        const tip=[point[0]+sign*sep*Math.sin(angle)+.021*Math.cos(angle),point[1]+.012,point[2]-sign*sep*Math.cos(angle)+.021*Math.sin(angle)];
+        batch.triangle(j%5===0?tips:j%3===0?foliage:sunlit,point,
+          [point[0]+wid*Math.cos(angle),point[1]-.009,point[2]+wid*Math.sin(angle)],tip);
+      }
     }
   }
-  plant(8.60,1.62,.092,.59,false);plant(1.24,patio+.15,2.05,.52,true);plant(10.52,patio+.15,2.05,.52,true);
-  curbLantern(batch,xy(lamp),sash,cream,.79);
+  curbLantern(batch,xy(lamp),solid('#246168',.48),cream,.79);
 }
