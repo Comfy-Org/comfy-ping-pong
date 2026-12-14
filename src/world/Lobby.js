@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { captureEnvironment } from './ReflectionProbe.js';
 import { SproCafe, SPRO_ENTRY, SPRO_REGISTER, loadSproChair } from './SproCafe.js';
 import { StreetReflections } from './StreetReflections.js';
+import { MISSION_SIGNALS, PROMENADE_START, promenadeZ } from './MissionCrossing.js';
 import { AUDIFFRED, HowardFrontage, HOWARD_JOIN } from './HowardFrontage.js';
 import * as THREE from 'three';
 import { WALL_X, ELEVATOR_CAM_RECTS } from './Elevator.js';
@@ -223,6 +224,7 @@ export class Lobby {
     if (x > CAFE.minX + 0.05 && x < CAFE.maxX && z > CAFE.minZ && z < CAFE.maxZ) return CAFE_ZONE;
     if (this._inLobby(x, z)) return LOBBY_ZONE;
     if (this.frontage && z <= this.frontage.shore(x) + 7.1) return PROMENADE_ZONE;
+    if (x >= PROMENADE_START && x < -26 && z < promenadeZ(x)+1.95) return PROMENADE_ZONE;
     const restaurant = this.frontage?.harborCourt?.zoneAt(x, z);
     if (restaurant) return restaurant;
     if (x < -203.2 && z < -99.1 && z > -146) return MISSION_ZONE;
@@ -2053,6 +2055,9 @@ export class Lobby {
       mast(x, z, [{ dx, dz: 0, len: 9, streetName, heads: [[6.9, 0, direction, 'H']] }]);
       head(x, 4.65, z, dx, 0, 'S');
     }
+    for (const {x,z,direction} of MISSION_SIGNALS) {
+      mast(x,z,[{dx:0,dz:direction,len:9,streetName:'Mission',heads:[[6.5,-direction,0,'S']]}]);
+    }
     // Near-side heads on the other two corners.
     for (const [x, z, fx, fz, ph] of [[HOWARD.far - 0.55, SPEAR.near - 0.55, -1, 0, 'S'], [HOWARD.near + 0.55, SPEAR.far + 0.55, 0, 1, 'H']]) {
       const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.6, 10), pole);
@@ -2166,6 +2171,7 @@ export class Lobby {
     for (const { x, z, direction } of HOWARD_CROSSINGS) {
       ped(x, z + 0.17 * direction, 0, direction, 'H');
     }
+    for (const {x,z,direction} of MISSION_SIGNALS) ped(x,z+.17*direction,0,direction,'H');
     // A green utility cabinet and a fire-department standpipe on the Howard side.
     this._box(0.7, 1.3, 0.45, new THREE.MeshStandardMaterial({ color: '#4d5a4a', roughness: 0.6 }), CORNER_X - 2.6, 0, -16.4);
     this.colliders.push({ minX: CORNER_X - 2.95, maxX: CORNER_X - 2.25, minZ: -16.65, maxZ: -16.15, name: 'cabinet' });
