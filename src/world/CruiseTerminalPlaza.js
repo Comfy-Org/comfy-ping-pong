@@ -3,6 +3,7 @@
 // Elevations, roof breaks and furniture sizes estimated from the Port's
 // Cruise Terminal Plaza photograph and SF Public Works' Cruise Ship Terminal gallery.
 import * as THREE from 'three';
+import {buildArrivalPlaza,allowArrivalPlaza,arrivalZone} from './CruiseArrivalPlaza.js';
 import {GroundSunMask} from './GroundSunMask.js';
 import {buildCruiseTerminal, allowTerminalArcade, terminalZone} from './CruiseTerminalFacade.js';
 import {buildOrnamentalBeds} from './OrnamentalBeds.js';
@@ -36,6 +37,10 @@ export function cruisePlazaZone(x,z) {
   const [u,v]=pierCoordinates(x,z);
   const terminal=terminalZone(u,v,zone);
   if(terminal)return terminal;
+  if(u< -1064){
+    const arrival=arrivalZone(u,v);
+    if(arrival)return arrival;
+  }
   return u < -908 && u > -1066 && v>0 && v<104 ? zone : null;
 }
 export const cruiseTerrainCut=[p=>pierCoordinates(p[0],p[2])[0]+1066,p=>-908-pierCoordinates(p[0],p[2])[0],
@@ -70,6 +75,7 @@ const litterBin=[-943.68,30.90];
 const pylon=[-925.4,17.05];
 export function allowCruisePlaza(extend,colliders){
   allowTerminalArcade(extend,colliders);
+  allowArrivalPlaza(extend,colliders);
   for(const ring of [lower,upper,entry,ramp])allowFootprint(ring.map(xy),extend,.15,.42);
   function block(p,radius,name){
     const [x,z]=xy(p);colliders.push({name,minX:x-radius,maxX:x+radius,minZ:z-radius,maxZ:z+radius});
@@ -92,7 +98,7 @@ export function allowCruisePlaza(extend,colliders){
 function plazaPlants(batch,solid,parent){
   let seed=27231;
   const rand=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
-  buildOrnamentalBeds(parent,plants,xy,deck+.145);
+  buildOrnamentalBeds(parent,[...plants,...plan.arrivalBeds.map((ring,i)=>({ring,kind:'green',accent:i%2?'straw':'bronze',spacing:i%2?.67:.73,height:1.61}))],xy,deck+.145);
   const bark=solid('#68594c'),needles=['#394f3b','#495e41','#55694b'].map(c=>solid(c));
   for(const p of plan.trees){
     const [x,z]=xy(p),h=5.4+rand()*1.6;
@@ -268,6 +274,7 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
   }
   const flags=new THREE.InstancedMesh(printPlane,pierSignFace(true),banners.length);
   banners.forEach((matrix,i)=>flags.setMatrixAt(i,matrix));parent.add(flags);
+  buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil});
   plazaPlants(batch,solid,parent);
   buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck);
 }
