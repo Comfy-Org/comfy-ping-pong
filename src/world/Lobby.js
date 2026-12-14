@@ -1,3 +1,4 @@
+import { broadwaySignals } from './BroadwayWaterfront.js';
 import { marketApproachZone } from './MarketApproach.js';
 import { AGRICULTURE_BUILDING } from './AgricultureBuilding.js';
 import { ferryZone } from './SouthFerryTerminal.js';
@@ -2101,6 +2102,7 @@ export class Lobby {
     for (const {x,z,direction} of MISSION_SIGNALS) {
       mast(x,z,[{dx:0,dz:direction,len:9,streetName:'Mission',heads:[[6.5,-direction,0,'S']]}]);
     }
+    broadwaySignals(mast,head);
     // Near-side heads on the other two corners.
     for (const [x, z, fx, fz, ph] of [[HOWARD.far - 0.55, SPEAR.near - 0.55, -1, 0, 'S'], [HOWARD.near + 0.55, SPEAR.far + 0.55, 0, 1, 'H']]) {
       const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.6, 10), pole);

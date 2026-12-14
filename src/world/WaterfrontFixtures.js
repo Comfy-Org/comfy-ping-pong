@@ -18,3 +18,21 @@ export function beam(batch,mat,a,b,width) {
   const lo=points(a),hi=points(b);
   for(let i=0;i<4;i++)batch.quad(mat,lo[i],hi[i],hi[(i+1)%4],lo[(i+1)%4]);
 }
+
+export function parkBench(batch,w,m){
+  for(let i=0;i<6;i++){
+    const d=-.21+i*.089,y=.422+.044*((i-2.1)/3)**2;
+    w.box(m.slats[i%3],-1.01,1.01,y,y+.049,d,d+.078);
+  }
+  for(let i=0;i<5;i++){
+    const y=.51+i*.088,d=-.21-i*.021;
+    w.box(m.slats[(i+1)%3],-1.01,1.01,y,y+.076,d-.034,d);
+  }
+  for(const x of [-.85,.85]){
+    const path=[[.21,.035],[.165,.26],[.155,.43],[.227,.52],[.22,.64],[.17,.67],
+      [-.12,.67],[-.225,.61],[-.31,.936],[-.27,.94],[-.156,.44],[-.21,.26],[-.245,.035]];
+    path.slice(1).forEach(([d,h],i)=>beam(batch,m.iron,[x,path[i][1],path[i][0]],[x,h,d],.042));
+    w.box(m.iron,x-.041,x+.041,.385,.435,-.22,.25);
+    for(const d of [-.25,.21])w.box(m.iron,x-.068,x+.068,.008,.04,d-.055,d+.055);
+  }
+}
