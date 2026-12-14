@@ -102,32 +102,14 @@ function islandShelter(batch,w,parent,{metal,roof,seat,glass}){
 // Bake the two fixed shelters into one small ground mask. The same triangles
 // that form the canopy, seats and screens determine their shadows. Projection
 // and glass transmission are estimated from the March street-level photo.
-function shelterSun(batch,point,coordinates,{glass,roof,metal,seat}){
-  const start=12,near=18,width=16,depth=22,scale=24;
-  const canvas=document.createElement('canvas');
-  canvas.width=width*scale;canvas.height=depth*scale;
-  const ctx=canvas.getContext('2d');
-  ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);
-  const throwS=-.33,throwD=-1.1;
-  for(const [material,ink] of [[glass,'#353535'],[roof,'#e7e7e7'],[seat,'#fcfcfc'],[metal,'#ffffff']]){
-    const vertices=batch.parts.get(material)??[];
-    ctx.fillStyle=ctx.strokeStyle=ink;
-    ctx.lineWidth=.45;
-    for(let i=0;i<vertices.length;i+=9){
-      ctx.beginPath();
-      for(let j=i;j<i+9;j+=3){
-        const [s,d]=coordinates(vertices[j],vertices[j+2]),h=vertices[j+1]-floor;
-        const x=(s+throwS*h-start)*scale,y=(near+depth-d-throwD*h)*scale;
-        if(j===i)ctx.moveTo(x,y);else ctx.lineTo(x,y);
-      }
-      ctx.closePath();ctx.fill();ctx.stroke();
-    }
-  }
-  const origin=point(start,near);
+function shelterSun(batch,point,{glass,roof,metal,seat}){
+  const origin=point(12,18);
   const axis=(s,d)=>point(s,d).map((v,i)=>v-origin[i]);
-  return new GroundSunMask(new THREE.CanvasTexture(canvas),{
-    origin,axisU:axis(start+1,near),axisV:axis(start,near+1),size:[width,depth],
-    throwPerMetre:[throwS,throwD],referenceHeight:floor,shade:[.22,.26,.33],
+  const layers=[[glass,'#353535'],[roof,'#e7e7e7'],[seat,'#fcfcfc'],[metal,'#ffffff']]
+    .map(([material,ink])=>[batch.parts.get(material)??[],ink]);
+  return GroundSunMask.fromTriangles(layers,{
+    origin,axisU:axis(13,18),axisV:axis(12,19),size:[16,22],
+    throwPerMetre:[-.33,-1.1],referenceHeight:floor,shade:[.22,.26,.33],
   });
 }
 
@@ -230,7 +212,7 @@ export function buildBayStop(batch,ground,wall,point,coordinates,parent,solid,ma
       }
     }
   }
-  const mask=shelterSun(batch,point,coordinates,{glass,roof,metal,seat});
+  const mask=shelterSun(batch,point,{glass,roof,metal,seat});
   const receive=mat=>mask.apply(mat,new THREE.Vector3(1,0,0));
   for(const mat of [...slabs,cover,curb,yellow,joint])receive(mat);
   return {road:receive(roads.clone()),median:receive(paving.clone())};
