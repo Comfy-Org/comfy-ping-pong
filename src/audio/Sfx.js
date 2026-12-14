@@ -584,6 +584,26 @@ export class Sfx {
     setTimeout(() => this._noise(0.32, { gain: 0.07, freq: 6500, q: 0.6 }), 40);
   }
 
+  /**
+   * A cup of coffee from the machine, `far` metres off: the button, the grinder for `grind`
+   * seconds, then the pump and the trickle into the cup for `pour`.
+   */
+  coffee({ grind, pour }, far = 0) {
+    const gain = 1 / (1 + (far / 4) ** 2);
+    this._blip(1250, 0.05, { type: 'sine', gain: 0.05 * gain, slide: 1 });
+    // The grinder: a motor's drone with the beans rattling through it.
+    setTimeout(() => this._blip(172, grind - 0.2, { type: 'sawtooth', gain: 0.035 * gain, slide: 0.94 }), 120);
+    for (let t = 0.14; t < grind - 0.1; t += 0.045) {
+      setTimeout(() => this._noise(0.05, { gain: (0.035 + Math.random() * 0.03) * gain, freq: 1500 + Math.random() * 1800, q: 1.6 }), t * 1000);
+    }
+    // The pump's hum, and the coffee running into the cup, dying away as it fills.
+    setTimeout(() => {
+      this._blip(98, pour, { type: 'triangle', gain: 0.05 * gain, slide: 1 });
+      this._noise(pour, { gain: 0.03 * gain, freq: 2300, q: 0.9 });
+      this._noise(pour, { gain: 0.022 * gain, freq: 650, q: 1.4 });
+    }, grind * 1000);
+  }
+
   /** Ice in a shaker, then a clink. */
   shaker() {
     for (let i = 0; i < 10; i++) setTimeout(() => this._noise(0.05, { gain: 0.06, freq: 2600 + Math.random() * 1500, q: 2 }), i * 70);

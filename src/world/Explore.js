@@ -6,6 +6,7 @@ import { zoneAt } from './Floor.js';
 import { Seats } from './Seats.js';
 import { Basketball } from './Basketball.js';
 import { Pet } from './Pet.js';
+import { CoffeeMachine } from './CoffeeMachine.js';
 import { Fridge } from './Fridge.js';
 import { Elevator } from './Elevator.js';
 import { Rooftop } from './Rooftop.js';
@@ -146,6 +147,8 @@ export class Explore {
       this.fridge = new Fridge(this.game, this, fridge.obj);
       if (this.fridge.ok) this.spots.push(this.fridge.spot());
     }
+    // The coffee machine in the kitchen (it adds its own spot once it's loaded and stood there).
+    this.coffee = new CoffeeMachine(this.game, this);
     // Every chair, stool, sofa, booth and beanbag (the chess chairs belong to chess).
     this.seats = new Seats(this.game, this, props, this.chess?.seats ?? []);
     this.spots.push(...this.seats.spots());
@@ -177,7 +180,7 @@ export class Explore {
       if (e.code === 'KeyF') e.repeat || this._onF(); // (holding it down isn't pressing it again)
       // A spot's second action (e.g. the fire pit: F warms your hands, T touches the fire).
       else if (this.active && !this.cinematic && e.code === this._nearSpot?.alt?.code) {
-        this.fridge?.putBack();
+        this.putDrinkBack();
         this._nearSpot.alt.act();
       }
       if (this.active && e.code.startsWith('Arrow')) e.preventDefault();
@@ -239,7 +242,7 @@ export class Explore {
     const spot = this._nearSpot;
     if (!spot) return;
     // Unless it's a seat, it takes both hands: a drink you're carrying goes back.
-    if (spot.id !== 'fridge' && spot.id !== 'seat') this.fridge?.putBack();
+    if (spot.id !== 'seat') this.putDrinkBack(spot.id);
     if (spot.id === 'pingpong') this.exit();
     else if (spot.id === 'chess' && this.chess) this.chess.sit();
     else if (spot.id === 'hoops' && this.hoops) this.hoops.sit();
@@ -274,13 +277,21 @@ export class Explore {
     g.emit(start ? 'officeStart' : 'walkAway');
   }
 
+  /**
+   * A drink you're carrying goes back where it came from. (Not at the spot with the id `at`, if
+   * it's the one it came from: what F does there is its own business.)
+   */
+  putDrinkBack(at) {
+    for (const from of [this.fridge, this.coffee]) if (from?.held && from.spot().id !== at) from.putBack();
+  }
+
   exit() {
     const g = this.game;
     const me = g.players[g.localSide];
     // Called back to the match from somewhere else: come home first.
     if (this.world !== 'office') this.elevator.goHome();
     this.cinematic = null;
-    this.fridge?.putBack();
+    this.putDrinkBack();
     this.active = false;
     this.seats?.reset();
     this.chess?.onMatchResume();
@@ -326,6 +337,7 @@ export class Explore {
     this.rooftop?.update(dt);
     this.lobby?.update(dt);
     this.fridge?.update(dt);
+    this.coffee?.update(dt);
     if (!this.active) return;
     const g = this.game;
     const me = g.players[g.localSide];

@@ -84,6 +84,15 @@ The sip is a recording of a real person (`src/characters/Drink.js`), with the ca
 character's own mouth. Online, the other player sees all of it, and you can both have one. Code:
 `src/world/Fridge.js`.
 
+### The coffee machine
+
+On the kitchen worktop, under the open shelves. Press **F**: you walk up and press its button, it grinds
+and pours into the paper cup under the spout, and you take the cup away. It's drunk the way a can from
+the fridge is: a sip whenever you stand or sit about, finished after three, put down by doing anything
+else with your hands. You carry one drink at a time, so taking a coffee puts a can back and the other way
+round. Online, the other player sees and hears it too. Code: `src/world/CoffeeMachine.js`; what the two
+drinks share is `src/world/DrinkSource.js`.
+
 ### Chess
 
 Walk to the café table with the chess set and press **F** to sit down. Offline, Deep gets up from the
