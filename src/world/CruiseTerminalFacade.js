@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import plan from './CruisePlazaPlan.json';
 import {pierPoint as xy} from './PierOne.js';
 import {registrationDoor, registrationZone, allowRegistration, buildRegistration} from './CruiseTerminalLobby.js';
+import {allowPassengerWalk,buildPassengerWalk,passengerZone,passengerEnd} from './CruisePassengerWalk.js';
 import {RoomReflectionProbe} from './RoomReflectionProbe.js';
 import {facadeLettering} from './FacadeLettering.js';
 import {allowFootprint} from './WalkableFootprint.js';
@@ -22,13 +23,14 @@ const arcade=[[-.82,-1.4],[glassLine,-1.4],[glassLine,westDepth],[-.82,westDepth
 export function terminalZone(u,v,plazaZone){
   const x=(u-origin[0])*across[0]+(v-origin[1])*across[1];
   const d=(u-origin[0])*along[0]+(v-origin[1])*along[1];
-  return registrationZone(x,d) || (x>=-.90 && x<=glassLine && d>=-1.5 && d<=westDepth ? plazaZone : null);
+  return registrationZone(x,d) || passengerZone(x,d) || (x>=-.90 && x<=glassLine && d>=-1.5 && d<=westDepth ? plazaZone : null);
 }
 export function allowTerminalArcade(extend,colliders){
   allowFootprint(arcade.map(xy),extend,.17,.35);
   function obstacle(x,d,r,name){
     const [cx,cz]=xy(site(x,d));colliders.push({name,minX:cx-r,maxX:cx+r,minZ:cz-r,maxZ:cz+r});
   }
+  allowPassengerWalk(extend,(x,d)=>xy(site(x,d)),obstacle);
   allowRegistration(extend,(x,d)=>xy(site(x,d)),obstacle);
   for(const d of posts)obstacle(.13,d,.19,'Terminal canopy column');
   for(let x=flowerBed.minX+.32;x<flowerBed.maxX;x+=.52)
@@ -104,13 +106,13 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   const rearRoof=[];
   for(let i=0;i<shell.length;i++){
     const a=shell[i],b=shell[(i+1)%shell.length],da=depthAt(a),db=depthAt(b);
-    if(da>=70)rearRoof.push(a);
+    if(da>=70 && i!==4)rearRoof.push(i===3 ? site(6.9,da) : a);
     if((da>=70)!==(db>=70)){
-      const t=(70-da)/(db-da);rearRoof.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);
+      const t=(70-da)/(db-da);rearRoof.push(i===2 ? site(6.9,70) : [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);
     }
   }
   batch.floor(metal,rearRoof.map(xy),11.55);
-  for(let i=1;i<=14;i++){
+  for(let i=5;i<=14;i++){
     const f=i===14 ? local(39.0,21.5,39.0,71.2) : edge(shell[i],shell[i+1]);
     const head=i===14 ? 13.85 : 11.55;
     f.panel(i===14?glazing:upperGlass,0,f.length,deck,head);
@@ -138,6 +140,9 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   ribs.wrapS=ribs.wrapT=THREE.RepeatWrapping;ribs.repeat.set(1,13.4);
   ribs.generateMipmaps=true;ribs.minFilter=THREE.LinearMipmapLinearFilter;ribs.magFilter=THREE.LinearFilter;ribs.needsUpdate=true;
   const sidingMetal=solid('#c3cdd0',.48);sidingMetal.map=ribs;sidingMetal.userData.wallTiling=true;
+  buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,sidingMetal,plaza,deck,westDepth);
+  frame.box(sidingMetal,glassLine,6.9,deck,11.70,-29.26,-29.22);
+  frame.box(sidingMetal,6.9,9.40,deck,11.70,-passengerEnd-.07,-passengerEnd+.07);
   const westFront=local(glassLine,.25,15,.25);
   glassWall(westFront,materials,{sill:deck+.04,head:11.53,pitch:2.05});
   const {start,end}=registrationDoor;
@@ -148,7 +153,6 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   glassWall(lintel,materials,{sill:3.58,head:11.53,pitch:2.45});
   lintel.box(shade,0,lintel.length,3.46,3.58,-.19,.11);
   buildRegistration(batch,ground,frame,(x,d)=>xy(site(x,d)),solid,deck);
-  local(0,westDepth,glassLine,westDepth).panel(shade,0,glassLine,deck,11.75);
   local(glassLine,29.05,glassLine,westDepth).panel(shade,0,29.05-westDepth,deck,11.75);
   frame.box(sidingMetal,14.98,19.25,deck,12.04,-3.5,-.28);
   const eastFront=local(19.1,1.06,39.0,1.06),eastSide=local(39.0,1.06,39.0,21.5);
@@ -163,7 +167,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   frame.box(shade,18.99,39.18,5.83,6.43,-3.76,-.94);
   frame.box(dark,18.97,39.22,5.8,5.90,-3.79,-.91);
   for(const d of posts)frame.box(metal,-.06,.32,deck,11.74,-d-.18,-d+.18);
-  for(const [a,b,back,front,y,rise] of [[-1.25,15.7,-117.8,2.05,11.78,.14],[15.7,19.1,-70.5,-2.9,11.9,.24],[19.1,40.7,-70.5,-.15,13.96,.12]]){
+  for(const [a,b,back,front,y,rise] of [[-1.25,15.7,-westDepth,2.05,11.78,.14],[6.9,15.7,-117.8,-westDepth,11.85,.07],[15.7,19.1,-70.5,-2.9,11.9,.24],[19.1,40.7,-70.5,-.15,13.96,.12]]){
     const corners=[[a,back],[b,back],[b,front],[a,front]];
     const roof=(i,h)=>frame.point(corners[i][0],y+rise*(corners[i][0]-a)/(b-a)+h,corners[i][1]);
     batch.quad(metal,roof(3,.24),roof(2,.24),roof(1,.24),roof(0,.24));
