@@ -44,6 +44,7 @@ const RADIUS = 0.26;
 const withDeadline = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`not loaded after ${ms} ms`)), ms))]);
 const PODIUM_H = 8.95; // two-story base below the sawtooth tower
 const BRICK_TILE = 2.56; // 32 brick courses at 80 mm in a repeat
+const ENTRY_BRICK_WIDTH = 0.864; // four stretchers across the entrance texture
 const SPEAR_PIERS = [-12.9, -5.5, 1.9, 9.3, 16.7, 24.1, 31.5, 38.9, 42.25];
 // Ground-level brick faces, left to right as seen from Spear. Depth is measured out from the glass.
 const LEFT_ENTRY = [[0.36, 1.06], [2.02, 0.56], [2.52, 0.90], [2.56, 0.0]];
@@ -269,6 +270,7 @@ export class Lobby {
     this._tenantChairs();
     this._merged(() => this._elevatorBank());
     this._spearBrick = new THREE.MeshStandardMaterial({ map: spearBrickTexture(), roughness: 0.91 });
+    this._entryBrick = entryPierMaterial();
     this._solarGlass = this.reflections.glass('spear');
     this._merged(() => this._groundFloor());
     this._merged(() => this._cafe(chair));
@@ -1205,17 +1207,18 @@ export class Lobby {
     const back = FRONT_Z - 0.24;
     const ring = profile.map(([x, depth]) => [x, FRONT_Z + depth]);
     ring.push([profile.at(-1)[0], back], [profile[0][0], back]);
-    const walls = [], base = [], cap = [];
-    const soldierHeight = 0.21;
-    extrude(ring, soldierHeight, LOBBY.h, BRICK_TILE, BRICK_TILE, walls, cap);
-    extrude(ring, 0, soldierHeight, BRICK_TILE, BRICK_TILE, base, []);
-    // Turn the bricks upright along the plinth. Both bands use the same real-world brick size.
-    for (let i = 6; i < base.length; i += 8) {
-      const u = base[i];
-      base[i] = base[i + 1];
-      base[i + 1] = -u;
+    const walls = [], cap = [];
+    extrude(ring, 0, LOBBY.h, ENTRY_BRICK_WIDTH, LOBBY.h, walls, cap);
+    // Unroll the perimeter. A cut brick carries on around the corner and the
+    // only UV seam falls on the buried back edge.
+    let distance = 0;
+    for (let i = 0; i < walls.length; i += 6 * 8) {
+      const faceWidth = Math.hypot(walls[i + 8] - walls[i], walls[i + 10] - walls[i + 2]);
+      const offset = distance / ENTRY_BRICK_WIDTH - walls[i + 6];
+      for (let v = 0; v < 6; v++) walls[i + v * 8 + 6] += offset;
+      distance += faceWidth;
     }
-    this._facadeMesh([...base, ...walls, ...cap], this._spearBrick);
+    this._facadeMesh([...walls, ...cap], this._entryBrick);
     // Explore resolves axis-aligned boxes. Narrow strips follow each diagonal up to the glass.
     for (let i = 1; i < profile.length; i++) {
       const [x0, z0] = profile[i - 1], [x1, z1] = profile[i];
@@ -2928,6 +2931,73 @@ function spearTowerFace(left, right, nx, nz, bottom, top, surfaces) {
       panel(x0, x1, sill, head, depth, surfaces.glass);
     }
   }
+}
+
+// One full-height strip for both entrance piers. Low upright courses share
+// their joints around the returns, then the wall switches to running bond.
+function entryPierMaterial() {
+  const [color, paint] = canvas(512, 2048);
+  const [height, relief] = canvas(color.width, color.height);
+  const random = mulberry(20108);
+  const width = color.width, pixelsPerMetre = color.height / LOBBY.h;
+  const jointX = width * 0.008 / ENTRY_BRICK_WIDTH;
+  const jointY = pixelsPerMetre * 0.008;
+  paint.fillStyle = '#c6b8a7';
+  paint.fillRect(0, 0, width, color.height);
+  relief.fillStyle = '#555';
+  relief.fillRect(0, 0, width, color.height);
+
+  const course = 0.072, length = ENTRY_BRICK_WIDTH / 4;
+  const palette = ['#a76e4e', '#aa7354', '#b17a57', '#9e674e', '#aa7050', '#ad795e', '#a27359'];
+  function row(bottom, rowHeight, count, stagger) {
+    const pitch = width / count;
+    const top = color.height - (bottom + rowHeight) * pixelsPerMetre;
+    for (let i = 0; i < count; i++) {
+      const x = (i - stagger) * pitch + jointX / 2;
+      const y = top + jointY / 2;
+      const w = pitch - jointX, h = rowHeight * pixelsPerMetre - jointY;
+      const clay = palette[Math.floor(random() * palette.length)];
+      // Wrap the split end brick with the same clay and bevel on both halves.
+      for (const start of x < 0 ? [x, x + width] : [x]) {
+        paint.fillStyle = clay;
+        paint.fillRect(start, y, w, h);
+        paint.fillStyle = 'rgba(62,42,33,0.33)';
+        paint.fillRect(start, y + h - 1, w, 1.5);
+        relief.fillStyle = '#aaa';
+        relief.fillRect(start, y, w, h);
+        relief.fillStyle = '#d5d5d5';
+        relief.fillRect(start + 1, y + 1, w - 2, h - 2);
+      }
+    }
+  }
+  row(0, length, 12, 0);
+  row(length, length, 12, 0);
+  for (let n = 0; 2 * length + n * course < LOBBY.h; n++) {
+    row(2 * length + n * course, course, 4, (n % 2) / 2);
+  }
+  // The movement joint divides the two upright courses just above the paving.
+  const plinthJoint = color.height - length * pixelsPerMetre - jointY / 2;
+  paint.fillStyle = '#554a43';
+  paint.fillRect(0, plinthJoint, width, jointY * 1.3);
+  // Sparse inclusions break up the smoother clay between the joints.
+  for (let fleck = 0; fleck < 44000; fleck++) {
+    const x = random() * width, y = random() * color.height;
+    paint.fillStyle = random() < 0.55 ? 'rgba(52,38,29,0.40)' : 'rgba(242,218,187,0.38)';
+    paint.fillRect(x, y, 1 + random() * 2, 1 + random() * 2.5);
+  }
+  // Fine fired-clay speckle survives close viewing and averages out at a distance.
+  const pixels = paint.getImageData(0, 0, width, color.height);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const grain = (random() - 0.5) * 21;
+    pixels.data[i] += grain;
+    pixels.data[i + 1] += grain;
+    pixels.data[i + 2] += grain;
+  }
+  paint.putImageData(pixels, 0, 0);
+  const map = tex(color), bumpMap = tex(height);
+  map.wrapT = bumpMap.wrapT = THREE.ClampToEdgeWrapping;
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  return new THREE.MeshStandardMaterial({ map, bumpMap, bumpScale: 0.0025, roughness: 0.94 });
 }
 
 function spearBrickTexture() {
