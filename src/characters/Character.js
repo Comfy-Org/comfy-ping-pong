@@ -4,6 +4,7 @@ import { PLAY } from '../config.js';
 import { Paddle } from '../entities/Paddle.js';
 import { MocapPose, paceAt } from './MocapPose.js';
 import { shapeHands } from './hands.js';
+import { Drink } from './Drink.js';
 import { CHEER, CHEERS, TablePose } from './TablePose.js';
 
 /** Bone names on the Meshy humanoid rig (shared by Matt & Deep). */
@@ -243,6 +244,7 @@ export class Character {
     /** At the table, what the game has going on for this player (see Game._cuePlayers). */
     this.cue = { hitIn: Infinity };
     this.table = null; // how they hold and swing the racket, once there's a rigged model
+    this.drink = null; // a drink in the right hand: reaching for it, carrying it, sipping it
     /** Free-roam state while walking around the office (null = at the table). */
     this.walk = null;
     /** Height of the ground at (x, z), world: the feet plant on it. Flat floor unless a world sets one. */
@@ -328,6 +330,7 @@ export class Character {
       if (o.isBone) this._rest.push([o, o.position.clone(), o.quaternion.clone()]);
     });
     if (this.bones && this._hands?.l && this._hands.r) this.table = new TablePose(this, this._hands);
+    if (this.bones && this.head && this._hands?.r) this.drink = new Drink(this, this._hands);
     // The recorded idle, walk, jog and sprint, fitted to this skeleton.
     this.mocap = this._soles ? MocapPose.create(this.root, model) : null;
     if (this.mocap) {
@@ -789,6 +792,7 @@ export class Character {
     const uL = (((ph - Math.PI / 2) / (Math.PI * 2)) % 1 + 1) % 1;
     const uR = (uL + 0.5) % 1;
     M.blend(uL, w.t + (this._seed ??= Math.random() * 100), reach, pace);
+    this.drink?.overlay(M, dt);
     M.apply();
 
     if (this.legs) {
@@ -1689,7 +1693,10 @@ export class Character {
       this._savePose();
       this._updateWalk(dt);
       this._easePose(dt);
-      return this._updateFace(dt);
+      this._updateFace(dt);
+      // (After the head has turned: a sip goes to where the mouth has ended up.)
+      if (this.drink && !this.drink.idle && !this._burn) this.drink.pose(dt);
+      return;
     }
     this._savePose();
     if (this.table) this.table.move(dt, this.cue);

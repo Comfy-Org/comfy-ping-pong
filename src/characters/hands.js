@@ -6,17 +6,22 @@ const HANDLE = 0.0125;
 export const SLANT = 0.5;
 /** The tightest the fingers close round it (rad, knuckles to tips). */
 const CLOSED = 4.6;
+/** How thick a drinks can is, from its middle (m), and how far round one the fingers go (rad). */
+const CAN = 0.033;
+const ROUND = 2.6;
 
 /**
  * The rig has no finger bones, so the hands were modelled flat with the fingers straight. Bakes
- * two morph targets per hand that bend the fingers toward the palm in an arc, from the knuckles
- * to the tips: `curl`, loosely (a relaxed hand, the way they start out), and `grip`, right round a
- * racket's handle. Also measures each hand, so that things can be put in it.
+ * three morph targets per hand that bend the fingers toward the palm in an arc, from the knuckles
+ * to the tips: `curl`, loosely (a relaxed hand, the way they start out), `grip`, right round a
+ * racket's handle, and `hold`, round a drinks can. Also measures each hand, so that things can be
+ * put in it.
  *
  * Returns { set(side, shape, amount), l, r }, with side 'l' | 'r', or null if the model has no
  * hands. Each hand, in its bone's own frame:
  *   fingers, palm, thumb   which way the fingers point, the palm faces and the thumb is (unit vectors)
  *   handle                 the middle of a gripped handle
+ *   hold                   the middle of a can that's held (it stands along the thumb)
  *   cup                    where something lies in the open palm
  */
 export function shapeHands(model, { knuckle = 0.5, curl = 1.75 } = {}) {
@@ -86,6 +91,7 @@ export function shapeHands(model, { knuckle = 0.5, curl = 1.75 } = {}) {
 
     const a0 = knuckle * len;
     const round = HANDLE * metre + half; // middle of the handle to the middle of the fingers
+    const around = CAN * metre + half; // and of a can
     const along = lat.clone().multiplyScalar(Math.cos(SLANT)).addScaledVector(d, Math.sin(SLANT)); // the handle, toward the blade
     const wraps = d.clone().multiplyScalar(Math.cos(SLANT)).addScaledVector(lat, -Math.sin(SLANT)); // across it, the way the fingers go round
     const knuckles = W.clone().addScaledVector(d, a0).addScaledVector(lat, across);
@@ -93,6 +99,7 @@ export function shapeHands(model, { knuckle = 0.5, curl = 1.75 } = {}) {
       bone: bones[h],
       fingers: dirToBone(d), palm: dirToBone(nrm), thumb: dirToBone(lat),
       handle: toBone(knuckles.clone().addScaledVector(nrm, mid + round)),
+      hold: toBone(knuckles.clone().addScaledVector(nrm, mid + around)),
       cup: toBone(knuckles.clone().addScaledVector(nrm, mid + half)),
     };
 
@@ -121,6 +128,7 @@ export function shapeHands(model, { knuckle = 0.5, curl = 1.75 } = {}) {
     };
     bend(`curl_${side}`, d, lat, knuckles, (len - a0) / curl, curl);
     bend(`grip_${side}`, wraps, along, knuckles, round, CLOSED);
+    bend(`hold_${side}`, d, lat, knuckles, around, ROUND);
   }
   if (!Object.keys(targets).length) return null;
   geo.morphAttributes.position ??= [];
@@ -141,9 +149,9 @@ export function shapeHands(model, { knuckle = 0.5, curl = 1.75 } = {}) {
   }
   return {
     ...hands,
-    /** Shape a hand: 'curl' | 'grip', the rest of the way open (`amount` 0..1). */
+    /** Shape a hand: 'curl' | 'grip' | 'hold', the rest of the way open (`amount` 0..1). */
     set(side, shape, amount = 1) {
-      for (const s of ['curl', 'grip']) {
+      for (const s of ['curl', 'grip', 'hold']) {
         const i = mesh.morphTargetDictionary[`${s}_${side}`];
         if (i !== undefined) mesh.morphTargetInfluences[i] = s === shape ? amount : 0;
       }
