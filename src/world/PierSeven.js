@@ -193,6 +193,9 @@ export function pierNineReflectors(buildings,project){
 function pierNine(batch,wall,solid,buildings,project){
   const ring=pierNineRing(buildings,project);
   if(!ring.length)return;
+  // The street bulkhead occupies the front ten metres of the mapped shed.
+  ring[0]=xy([-450.96,17.24]);
+  ring[1]=xy([-405.83,16.79]);
   const shell=solid('#d9d2bc'),sash=solid('#566268'),roof=solid('#99988d'),door=solid('#606660');
   shell.emissive.set('#bbb5a1');shell.emissiveIntensity=.48;
   const waterline=solid('#665b4c'),underdock=solid('#494b45');

@@ -36,6 +36,26 @@ function frondTexture() {
   return texture;
 }
 
+// Old leaf scars form irregular horizontal ridges around a mature palm trunk.
+function barkTexture() {
+  const canvas=document.createElement('canvas');
+  canvas.width=256;canvas.height=256;
+  const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(256,256);
+  let seed=17;
+  for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const angle=x*Math.PI/128,phase=y+2.8*Math.sin(angle*2+y*.049)+1.3*Math.sin(angle*7);
+    const ridge=Math.sin(phase*Math.PI/8);
+    const tone=169+23*ridge-43*Math.max(ridge,0)**8+27*(seed/4294967296-.5);
+    const offset=(y*256+x)*4;
+    pixels.data.set([tone,tone,tone+2,255],offset);
+  }
+  ctx.putImageData(pixels,0,0);
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;map.anisotropy=8;
+  return map;
+}
+
 function palmGeometry() {
   const positions = [], colors = [], uvs = [];
   function triangle(a, b, c, color) {
@@ -58,10 +78,13 @@ function palmGeometry() {
     quad(trunkPoint(i,[.016,.78]),trunkPoint(i+1,[.016,.78]),
       trunkPoint(i+1,[.022,.87]),trunkPoint(i,[.022,.87]),stone);
   }
+  while(uvs.length<positions.length*2/3)uvs.push(0,0);
   for (let row = 1; row < trunk.length; row++) {
     for (let i = 0; i < 12; i++) {
       const tone = bark.clone().multiplyScalar(.87 + .21 * Math.pow(Math.sin(i * 7.1), 2));
       quad(trunkPoint(i,trunk[row-1]),trunkPoint(i,trunk[row]),trunkPoint(i+1,trunk[row]),trunkPoint(i+1,trunk[row-1]),tone);
+      const u=i/12,end=(i+1)/12,lo=trunk[row-1][0],hi=trunk[row][0];
+      uvs.push(u,lo,u,hi,end,hi,u,lo,end,hi,end,lo);
     }
   }
   // The retained leaf bases give the neck its rough, pineapple-shaped collar.
@@ -72,7 +95,7 @@ function palmGeometry() {
   }
 
   const barkVertices = positions.length / 3;
-  for (let i = 0; i < barkVertices; i++) uvs.push(0,0);
+  while(uvs.length<barkVertices*2)uvs.push(0,0);
   const foliage = ['#777146','#586234','#627539','#829044','#9ba44e'].map(c => new THREE.Color(c));
   // Drooping old fronds form a skirt. The middle tier spreads sideways while
   // the newer growth rises from the centre. Each blade folds about its midrib.
@@ -120,7 +143,7 @@ function palmGeometry() {
 
 export function addWaterfrontPalms(parent, ground, colliders, rows) {
   const geometry = palmGeometry();
-  const material = new THREE.MeshLambertMaterial({vertexColors:true, side:THREE.DoubleSide});
+  const material = new THREE.MeshLambertMaterial({vertexColors:true, side:THREE.DoubleSide, map:barkTexture()});
   const leaves = new THREE.MeshLambertMaterial({
     vertexColors:true, side:THREE.DoubleSide, map:frondTexture(), alphaTest:.32, alphaToCoverage:true
   });

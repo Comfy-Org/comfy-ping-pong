@@ -1,3 +1,4 @@
+import { buildPierNine, pierNinePalms } from './PierNine.js';
 import { broadwayTerrainCut, buildBroadwayWaterfront } from './BroadwayWaterfront.js';
 import { buildPierSeven, pierSevenReflectors, pierNineReflectors } from './PierSeven.js';
 import { buildPierFive } from './PierFive.js';
@@ -780,6 +781,7 @@ export class HowardFrontage {
     buildPierFive(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,roads,bay?.buildings ?? [],project);
     buildPierSeven(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,instanceFixture);
     buildBroadwayWaterfront(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,instanceFixture);
+    buildPierNine(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,paving);
     buildSouthFerryTerminal(this.parent,batch,this.ground,waterfrontWall,solid,paving);
     buildPier14(batch,this.ground,waterfrontWall,{frame:this.frame,concrete,dark:this.dark,paving});
     buildMissionCrossing(batch, this.ground, shore, {roads,concrete,walk,white,yellow,green,dark:this.dark,frame:this.frame,joint:this.joint});
@@ -907,6 +909,7 @@ export class HowardFrontage {
     addWaterfrontPalms(this.parent, this.ground, this.streetFurniture, [
       ['Howard median palms', palmSites],
       ['Pier 3 median palms', pierThreePalms, 1.28],
+      ['Pier 9 median palms', pierNinePalms, 1.42],
       ['Mission median palms', MISSION_PALMS],
       ['Harry Bridges Plaza palms', plazaPalms],
     ]);
