@@ -38,8 +38,17 @@ export function parkBench(batch,w,m){
 }
 
 // Galvanized rail along the Exploratorium's pile-supported aprons.
-export function pierGuardrail(w,metal){
+export function pierGuardrail(w,metal,verticalPickets=false){
   w.box(metal,0,w.length,1.0,1.064,-.041,.041);
   for(let x=.12;x<w.length;x+=1.57)w.box(metal,x-.031,x+.031,.05,1.03,-.04,.04);
+  if(verticalPickets){
+    w.box(metal,0,w.length,.13,.164,-.025,.025);
+    const count=Math.ceil(w.length/.135);
+    for(let i=0;i<count;i++){
+      const x=(i+.5)*w.length/count;
+      w.box(metal,x-.010,x+.010,.16,1.0,-.010,.010);
+    }
+    return;
+  }
   for(const y of [.24,.46,.67,.85])w.box(metal,0,w.length,y,y+.019,-.023,.023);
 }

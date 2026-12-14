@@ -76,6 +76,7 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
     {id:25478444,h:7.47,p:[[-564.3,37],[-561.28,219.36],[-518,219],[-521,37],[-564.3,37]]}];
   const reflections=new StreetReflections({buildings:sheds},xy,{observatory:{position:{x:gx,y:4.9,z:gz}}});
   const glass=reflections.clearGlass('observatory',{color:'#b7cacc',opacity:.21,reflectivity:.46});
+  const bayGlass=reflections.clearGlass('observatory',{color:'#d3dfdd',opacity:.09,reflectivity:.36});
   buildGyroid(parent,solid('#ab784f'));
   const warm=solid('#f0dfba'),ceiling=solid('#dcd8c8');
   ceiling.emissive.set('#f3e2b7');ceiling.emissiveIntensity=.31;
@@ -94,18 +95,18 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
   const core=face(12,9,18,9);
   buildSeaglass(batch,ground,wall,solid,glass);
   core.box(slab,2.0,5.9,4.46,8.52,-.15,.15);
-  function glazed(w,upper,bays,door=null,base=.08){
+  function glazed(w,upper,bays,door=null,base=.08,panes=glass){
     const h=upper?10.17:4.46,pitch=w.length/bays;
     const spans=door?[[0,door[0]],[door[1],w.length]]:[[0,w.length]];
-    for(const [a,b] of spans)w.panel(glass,a,b,base+.03,h-.15,-.05);
+    for(const [a,b] of spans)w.panel(panes,a,b,base+.03,h-.15,-.05);
     if(door){
-      w.panel(glass,...door,2.40,h-.15,-.05);
+      w.panel(panes,...door,2.40,h-.15,-.05);
       w.box(frame,...door,2.34,2.40,-.10,.035);
       for(const [i,jamb] of door.entries()){
         w.box(frame,jamb-.035,jamb+.035,.08,2.40,-.10,.035);
         // The two leaves are held open along their jambs.
         const side=i?-1:1,leaf=jamb+side*.07;
-        w.box(glass,leaf-.009,leaf+.009,.12,2.32,-1.01,-.075);
+        w.box(panes,leaf-.009,leaf+.009,.12,2.32,-1.01,-.075);
         w.box(frame,leaf-.022,leaf+.022,.10,.18,-1.03,-.06);
         w.box(cap,leaf+side*.075-.017,leaf+side*.075+.017,.84,1.53,-.87,-.82);
       }
@@ -122,7 +123,7 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
     if(upper)w.panel(cap,0,w.length,8.88,9.87,-.065);
   }
   glazed(front,true,16,patioDoor);
-  glazed(face(width,depth,0,depth),true,16,[width-bayDoor[1],width-bayDoor[0]]);
+  glazed(face(width,depth,0,depth),true,16,[width-bayDoor[1],width-bayDoor[0]],.08,bayGlass);
   glazed(face(0,depth,0,0),true,17);
   glazed(face(width,0,width,depth),true,17,null,4.46);
   glazed(face(width,0,30.5,0),false,6);

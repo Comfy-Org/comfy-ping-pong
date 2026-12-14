@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { waterfrontReflectionUniforms, waterfrontReflectionShader } from './WaterfrontReflections.js';
 
 // Shared by the surface and the distant strip below the surveyed hills.
-export const bayHorizonColor=new THREE.Color('#577899');
+export const bayHorizonColor=new THREE.Color('#94afbf');
 
 export function createBayWater(reflectionGroups){
   const groups=reflectionGroups.filter(group=>group.faces.length);
@@ -53,7 +53,10 @@ export function createBayWater(reflectionGroups){
         float facet=facing*inversesqrt(1.+facing*facing);
         vec3 water=mix(vec3(.074,.146,.229),vec3(.099,.182,.290),smoothstep(8.,56.,d));
         water+=vec3(.085,.120,.163)*facet+vec3(.032,.040,.054)*facet*facet;
-        water=mix(water,horizon,smoothstep(160.,550.,d));
+        float horizonMix=smoothstep(85.,620.,d);
+        water=mix(water,horizon,horizonMix);
+        // Even near the horizon, resolved wave slopes break up the skylight.
+        water+=vec3(.048,.053,.055)*facet*horizonMix*(1.-smoothstep(370.,950.,d));
         water=waterfrontReflection(world,viewRay,normal,water);
         // Short crosswind facets catch sky light even across the shed reflection.
         float sparkle=wind.b*.75+chop.b*.82;

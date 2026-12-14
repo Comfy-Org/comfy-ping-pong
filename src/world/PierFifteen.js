@@ -332,7 +332,8 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
       const [x,,z]=w.point(at,0,.015);
       turned(batch,m.pile,x,z,[[-2.8,.23],[-.68,.25]],8);
     }
-    pierGuardrail(w,m.iron);
+    // The bay-facing rail seen through Seaglass has close vertical infill.
+    pierGuardrail(w,m.iron,b===bayEndEdge[0]);
   }
   for(const [u,v,h] of lamps){
     const [x,z]=xy([u,v]);
