@@ -5,7 +5,9 @@
 import { allowFootprint } from './WalkableFootprint.js';
 import { facadeLettering } from './FacadeLettering.js';
 import { promenadeZone, allowBaysideWalk, buildBaysideWalk } from './FerryPromenade.js';
-import { addMarketCartCollisions, buildMarketplace, marketBounds, marketZone } from './FerryMarketplace.js';
+import { addMarketCartCollisions, buildMarketplace, marketFinish, marketBounds, marketZone } from './FerryMarketplace.js';
+import { northArcadeZone, allowNorthArcade, buildNorthArcade } from './FerryNorthArcade.js';
+import { sidePassages, allowSidePassages, buildSidePassages, outsideOpenings, passageZone } from './FerrySidePassages.js';
 import { turned } from './WaterfrontFixtures.js';
 
 const origin = [-415.1,-229.2];
@@ -29,6 +31,8 @@ export function ferryBuildingZone(x,z) {
   const outside = promenadeZone(u,v);
   if (outside) return outside;
   if (u>=marketBounds[0] && u<=marketBounds[1] && v>=marketBounds[2] && v<=marketBounds[3]) return marketZone;
+  const side=passageZone(u,v) || northArcadeZone(u,v);
+  if(side)return side;
   if (Math.abs(u)>22 || v<0 || v>58) return null;
   return publicAreas.some(([a,b,c,d])=>u>=a && u<=b && v>=c && v<=d) ? (v<9 ? portico : passage) : null;
 }
@@ -37,6 +41,8 @@ function block(colliders,ring,name) {
   colliders.push({minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs),name});
 }
 export function allowFerryBuilding(extend,colliders) {
+  allowNorthArcade(rectangle,extend);
+  allowSidePassages(rectangle,point,extend,colliders,block);
   addMarketCartCollisions(rectangle,block,colliders);
   allowFootprint(rectangle(...marketBounds),extend,.15);
   for(const u of [marketBounds[0],marketBounds[1]]){
@@ -114,7 +120,7 @@ function fanlightGrid(batch,w,m,u,y,r) {
 
 function westWing(batch,w,materials,a,b) {
   const m=materials, count=18, pitch=(b-a)/count, d=8.9;
-  w.box(m.shade,a,b,0,6,-17.5,-17.2);
+  for(const [l,r] of outsideOpenings(a,b,sidePassages.map(p=>p.west))) w.box(m.shade,l,r,0,6,-17.5,-17.2);
   w.box(m.stone,a,b,5.18,6.35,-d-.62,-d);
   w.box(m.trim,a-.12,b+.12,5.48,5.76,-d-.6,-d+.21);
   for(let i=0;i<count;i++) {
@@ -214,6 +220,7 @@ function baysideElevation(parent,batch,wall,solid,m,glass) {
   shadedGlass.color.set('#29343a');
   shadedGlass.reflectivity=.16;
   const windowMaterials={...m,glass,sash:trim};
+  const openings=sidePassages.map(p=>[-p.hall[1],-p.hall[0]]).reverse();
   const halfWidth=100.8, pitch=halfWidth/11;
   for(let i=0;i<22;i++) {
     const a=-halfWidth+i*pitch, b=a+pitch, mid=(a+b)/2, r=pitch*.423;
@@ -232,13 +239,15 @@ function baysideElevation(parent,batch,wall,solid,m,glass) {
         east.box(trim,u,end,4.62,4.68,3.01,3.19);
       }
       if (u>=2.72 || end<=-2.72) {
-        east.panel(shadedGlass,u,end,.43,4.22,-.08);
-        east.box(shop,u-.054,u+.054,.05,4.25,-.12,.07);
-        east.panel(shop,u,end,.045,.44,0);
-        east.panel(trim,u,end,2.64,2.71,.012);
+        for(const [l,r] of outsideOpenings(u,end,openings)){
+          east.panel(shadedGlass,l,r,.43,4.22,-.08);
+          east.box(shop,l-.054,l+.054,.05,4.25,-.12,.07);
+          east.panel(shop,l,r,.045,.44,0);
+          east.panel(trim,l,r,2.64,2.71,.012);
+        }
       }
     }
-    east.box(shop,a-.12,a+.12,.045,4.28,-.04,.24);
+    for(const [l,r] of outsideOpenings(a-.12,a+.12,openings))east.box(shop,l,r,.045,4.28,-.04,.24);
     east.box(trim,a,b,4.28,4.64,-.16,3.05);
     east.box(trim,a,b,8.07,8.24,-.10,3.08);
     east.box(trim,a,b,14.78,14.96,-.24,.17);
@@ -289,7 +298,10 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
     wallAt(u,23.85,26.75,3.15,4.62,baysideGlass);
     for(const v of [23.85,26.75]) wallAt(u,v-.052,v+.052,0,4.62,m.sash);
   }
-  buildMarketplace(batch,ground,wall,solid,point,rectangle,parent);
+  const marketFloor=marketFinish(solid,false);
+  buildNorthArcade(batch,ground,solid,wall,point,rectangle,parent,marketFloor);
+  buildSidePassages(parent,batch,ground,solid,wall,point,rectangle,baysideGlass,marketFloor);
+  buildMarketplace(batch,ground,wall,solid,point,rectangle,parent,marketFloor);
   baysideElevation(parent,batch,wall,solid,m,baysideGlass);
   buildBaysideWalk(batch,ground,wall,solid,point,rectangle);
   slab(m.roof,-100.8,100.8,8.85,19,14.78);
