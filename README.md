@@ -154,6 +154,11 @@ with small changes in pitch and level. Sounds are placed in 3D around the camera
 distance, panned left/right) with a little room reverb. Footsteps change with the floor: wood in
 the game room and reception, carpet on the office floor, concrete in the kitchen and the lift lobby.
 
+The 17th floor also has a room tone, so it isn't silent between sounds: the rush of the air handling,
+the hiss of the vents, the computers where the desks are, and a hum by each fridge that fades as you
+walk away. It's synthesized, kept well under the street's traffic and the roof's wind, changes a little
+from room to room, and stops with **M**. Code: `src/audio/RoomTone.js`.
+
 ```bash
 node scripts/generate-sfx.mjs              # needs COMFY_API_KEY; only makes missing clips
 node scripts/generate-sfx.mjs steps_wood   # redo specific clips
