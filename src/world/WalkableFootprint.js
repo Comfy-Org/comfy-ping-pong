@@ -1,6 +1,6 @@
 // Fit the walking controller's rectangles inside a surveyed polygon. Split at each
 // vertex so even a concave wharf can have several disjoint spans within one row.
-export function allowFootprint(ring,extend,clearance=.35) {
+export function allowFootprint(ring,extend,clearance=.35,maxStep=.65) {
   const area=ring.reduce((sum,[x,z],i)=>{
     const [u,v]=ring[(i+1)%ring.length];return sum+x*v-u*z;
   },0);
@@ -24,7 +24,7 @@ export function allowFootprint(ring,extend,clearance=.35) {
   }
   for(let i=1;i<levels.length;i++){
     const start=levels[i-1],end=levels[i];
-    const steps=Math.ceil((end-start)/.65);
+    const steps=Math.ceil((end-start)/maxStep);
     for(let j=0;j<steps;j++){
       const low=start+(end-start)*j/steps,high=start+(end-start)*(j+1)/steps;
       const a=edges(low+.00001),b=edges(high-.00001);

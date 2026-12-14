@@ -125,7 +125,7 @@ export function addWaterfrontPalms(parent, ground, colliders, rows) {
     vertexColors:true, side:THREE.DoubleSide, map:frondTexture(), alphaTest:.32, alphaToCoverage:true
   });
   const transform = new THREE.Object3D();
-  for (const [name,sites] of rows) {
+  for (const [name,sites,heightScale=1] of rows) {
     if (!sites.length) continue;
     const trees = new THREE.InstancedMesh(geometry,[material,leaves],sites.length);
     trees.name = name;
@@ -134,7 +134,7 @@ export function addWaterfrontPalms(parent, ground, colliders, rows) {
       const girth = 1 + .10*seed;
       transform.position.set(x,ground.heightAt(x,z),z);
       transform.rotation.y = x*.7+z*.4;
-      transform.scale.set(girth,1+.12*Math.sin(x*.34-z*.22),girth);
+      transform.scale.set(girth,(1+.12*Math.sin(x*.34-z*.22))*heightScale,girth);
       transform.updateMatrix();
       trees.setMatrixAt(i,transform.matrix);
       const r = .45*girth;

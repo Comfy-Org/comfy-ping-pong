@@ -67,7 +67,7 @@ export function allowPierOne(extend,colliders){
   }
 }
 
-function archedBay(batch,w,m,u,r,rise,spring,top,depth,trim){
+export function archedBay(batch,w,m,u,r,rise,spring,top,depth,trim){
   const pos=(t,rad,lift,d)=>w.point(u+rad*Math.cos(t),spring+lift*Math.sin(t),d);
   for(let i=0;i<24;i++){
     const a=i*Math.PI/24,b=(i+1)*Math.PI/24,A=pos(a,r,rise,0),B=pos(b,r,rise,0);
