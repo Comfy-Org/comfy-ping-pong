@@ -2,6 +2,9 @@
  * Builds the glass-door drinks fridge in the game room: a black cabinet, 0.60 wide, 1.80 high and
  * 0.60 deep, lit inside and stocked with cans and bottles. The door is the front (+Z).
  *
+ * Two pieces are nodes of their own, for the game to move: `door`, which turns about its hinge
+ * (its origin; -Y opens it), and `drink`, the can you take out (its origin is under its middle).
+ *
  * Usage (from the repo root): node tools/assets/office/build_drinks_fridge.mjs [out.glb]
  */
 import { column, cyl, disc, lathe, prop, random, rod, roundRect, span } from './kit.mjs';
@@ -51,13 +54,14 @@ for (const x of [-0.24, 0.24]) for (const z of [-0.25, 0.16]) p.add('satin', '#1
 // The door: a black frame round the glass, hinged on the left, with a bar handle on the right.
 {
   const { back, front, bottom, top, stile, rail, kick } = DOOR;
-  for (const side of [-1, 1]) p.add('gloss', BLACK, span([side * (W - stile), bottom, back], [side * W, top, front], 0.004));
-  p.add('gloss', BLACK, span([-W + stile, top - rail, back], [W - stile, top, front], 0.004));
-  p.add('gloss', BLACK, span([-W + stile, bottom, back], [W - stile, bottom + kick, front], 0.004));
-  p.add('glass', '#d5e6ee', span([-W + stile - 0.004, bottom + kick - 0.004, 0.243], [W - stile + 0.004, top - rail + 0.004, 0.249]));
+  const door = p.part('door', [-W, 0, (back + front) / 2]);
+  for (const side of [-1, 1]) door.add('gloss', BLACK, span([side * (W - stile), bottom, back], [side * W, top, front], 0.004));
+  door.add('gloss', BLACK, span([-W + stile, top - rail, back], [W - stile, top, front], 0.004));
+  door.add('gloss', BLACK, span([-W + stile, bottom, back], [W - stile, bottom + kick, front], 0.004));
+  door.add('glass', '#d5e6ee', span([-W + stile - 0.004, bottom + kick - 0.004, 0.243], [W - stile + 0.004, top - rail + 0.004, 0.249]));
   const x = W - stile / 2;
-  p.add('metal', STEEL, rod([x, 0.82, 0.29], [x, 1.27, 0.29], 0.01, 10));
-  for (const y of [0.86, 1.23]) p.add('metal', STEEL, rod([x, y, front - 0.002], [x, y, 0.29], 0.007, 8));
+  door.add('metal', STEEL, rod([x, 0.82, 0.29], [x, 1.27, 0.29], 0.01, 10));
+  for (const y of [0.86, 1.23]) door.add('metal', STEEL, rod([x, y, front - 0.002], [x, y, 0.29], 0.007, 8));
 }
 
 // The drinks. Each kind is turned from a profile of [radius, height] points, in bands of colour
@@ -101,6 +105,10 @@ const DRINKS = {
   },
 };
 
+// The can that gets taken: at the front of this row (from the bottom) and column (from the left).
+const TAKE = { row: 4, col: 5 };
+let drink = null;
+
 const rnd = random(17);
 let y = INSIDE.floor;
 ROWS.forEach(([kind, height], row) => {
@@ -119,11 +127,13 @@ ROWS.forEach(([kind, height], row) => {
     for (let k = taken ? 1 : 0; k < deep; k++) {
       const { sides, turned, lid } = make(flavour, k > 0 && !taken);
       const at = [(col - (across - 1) / 2) * pitch, y, INSIDE.front - 0.022 - pitch / 2 - k * pitch];
-      for (const [finish, hex, profile] of turned) p.add(finish, hex, lathe(profile, sides).translate(...at), { crease: 65 });
-      p.add(lid[0], lid[1], disc(lid[2], sides).translate(at[0], at[1] + lid[3], at[2]));
+      const into = row === TAKE.row && col === TAKE.col && k === 0 ? (drink = p.part('drink', at)) : p;
+      for (const [finish, hex, profile] of turned) into.add(finish, hex, lathe(profile, sides).translate(...at), { crease: 65 });
+      into.add(lid[0], lid[1], disc(lid[2], sides).translate(at[0], at[1] + lid[3], at[2]));
     }
   }
   y += height ?? 0;
 });
 
+if (!drink) throw new Error('drinks_fridge: no can at the front of the row and column in TAKE');
 await p.save(OUT, { size: [0.6, 1.8, 0.6] });
