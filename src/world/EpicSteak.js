@@ -1,40 +1,17 @@
 import * as THREE from 'three';
 import { facadeLettering } from './FacadeLettering.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { restaurantBatch } from './RinconPiazza.js';
 
 // OSM way 188401113. Local u runs along the street and v points toward the bay.
 // Heights and terrace furniture are estimated from MBH Architects' project photos.
 export const EPIC_ID = 188401113;
-const bearing = Math.atan2(0.318, 0.948);
-const tx = Math.cos(bearing), tz = Math.sin(bearing);
-const origin = [193.9,-129.6];
-
-export function epicPoint(u,v) {
-  return [origin[0]+tx*u+tz*v, origin[1]+tz*u-tx*v];
-}
-
 export function buildEpicSteak(parent, materials, solid) {
-  const building = new THREE.Group();
-  building.name = 'EPIC Steak';
-  building.position.set(origin[0],0,origin[1]);
-  building.rotation.y = -bearing;
-  const parts = new Map();
+  const {building, place, box, cylinder, finish} = restaurantBatch('EPIC Steak');
   const limestone = ['#d2ba95','#d8c5a7','#cbb493','#dac5a3'].map(color=>solid(color));
   const white = solid('#dad7c9'), metal = solid('#444748'), steel = solid('#838481',.42);
   const timber = solid('#896348'), textile = solid('#e7dcc6'), leaf = solid('#617644');
   const glass = materials.glass;
 
-  function place(material, geometry, u,y,v) {
-    geometry.translate(u,y,-v);
-    if (!parts.has(material)) parts.set(material,[]);
-    parts.get(material).push(geometry);
-  }
-  function box(mat,u,v,y,width,depth,height) {
-    place(mat,new THREE.BoxGeometry(width,height,depth),u,y+height/2,v);
-  }
-  function cylinder(mat,u,v,y,top,bottom,height,sides=16) {
-    place(mat,new THREE.CylinderGeometry(top,bottom,height,sides),u,y+height/2,v);
-  }
   // Lower terrace enclosure with staggered honed stone courses.
   box(limestone[0],27.55,6.65,.03,19.5,11.45,3.38);
   for(let row=0;row<6;row++) {
@@ -129,13 +106,5 @@ export function buildEpicSteak(parent, materials, solid) {
       place(leaf,crown,u-1.7+i*.309,.71+.06*Math.sin(i*6.94),v+.10*Math.sin(i*1.8));
     }
   }
-  for(const [mat,geometries] of parts){
-    // Mix flat-shaded foliage and indexed architectural pieces in one batch per finish.
-    const buffers=geometries.map(g=>g.index?g.toNonIndexed():g);
-    const combined=mergeGeometries(buffers);
-    const mesh=new THREE.Mesh(combined,mat);
-    building.add(mesh);
-    for(const geometry of new Set([...geometries,...buffers]))geometry.dispose();
-  }
-  parent.add(building);
+  finish(parent);
 }
