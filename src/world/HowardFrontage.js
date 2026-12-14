@@ -701,6 +701,10 @@ export class HowardFrontage {
           float crests = pow(max(0.0, chop), 4.0) * (0.5 + 0.5*sin(p.x*1.63 - swell));
           vec3 water = mix(vec3(0.066,0.177,0.195), vec3(0.24,0.38,0.45), smoothstep(4.0,170.0,d));
           float light = (0.029*swell + 0.12*crests) * (1.0-smoothstep(24.0,115.0,d));
+          // Broader wind ripples stay legible from the ferry after the fine chop fades.
+          float phase = dot(p,vec2(0.47,1.28)) + 1.8*sin(p.x*0.38 + p.y*0.11) + time*0.65;
+          float resolved = 1.0-smoothstep(0.35,2.8,fwidth(phase));
+          light += 0.036*sin(phase)*resolved*smoothstep(20.0,95.0,d);
           gl_FragColor = vec4(water + vec3(light),1.0);
           #include <colorspace_fragment>
         }`,
