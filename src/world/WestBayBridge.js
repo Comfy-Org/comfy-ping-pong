@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bayProjection } from './DistantBay.js';
 
 // Tower centroids in metres east/north of 201 Spear. © OpenStreetMap contributors,
 // ways 432712476 (W2) and 432712477 (W3). The paired suspension spans follow the
@@ -14,21 +15,14 @@ function steelMaterial() {
     vertexColors: false,
     vertexShader: `
       varying vec3 finish;
+      ${bayProjection}
       void main() {
         vec4 eye = modelViewMatrix * instanceMatrix * vec4(position,1.);
         float d = length(eye.xyz);
         vec3 n = normalize(mat3(modelMatrix * instanceMatrix) * normal);
         float light = .68 + .32 * max(0.,dot(n,normalize(vec3(-.55,.8,.3))));
         finish = mix(instanceColor * light, vec3(.52,.61,.68), 1.-exp(-d/6800.));
-        gl_Position = projectionMatrix * eye;
-        float farPlane = projectionMatrix[3][2] / (projectionMatrix[2][2]+1.);
-        float start = farPlane*.86;
-        float z = -eye.z;
-        if (z > start) {
-          float range = farPlane*.13;
-          float depth = start + range*(1.-exp(-(z-start)/range));
-          gl_Position.z = gl_Position.w * (-projectionMatrix[2][2] + projectionMatrix[3][2]/depth);
-        }
+        gl_Position = projectBay(eye);
       }`,
     fragmentShader: `
       varying vec3 finish;

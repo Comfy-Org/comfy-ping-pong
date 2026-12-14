@@ -18,6 +18,7 @@ import { apronEdge, allowPierWalk, buildPier14, waterfrontPavers } from './Pier1
 import { buildWaterbar, waterbarPaving } from './Waterbar.js';
 import { piazzaPoint } from './RinconPiazza.js';
 import { buildFinancialDistrict } from './FinancialDistrict.js';
+import { buildBayIslands } from './DistantBay.js';
 import { buildWestBayBridge } from './WestBayBridge.js';
 import { buildEpicSteak, EPIC_ID } from './EpicSteak.js';
 import { allowParkWalk, buildRinconPark, PARK_PROMENADE_END } from './RinconPark.js';
@@ -1004,7 +1005,7 @@ export class HowardFrontage {
     }
     batch.finish(this.parent, 'Distant bay horizon', false);
     this.parent.getObjectByName('Distant bay horizon').children.forEach(mesh=>{ mesh.frustumCulled=false; });
-    this.parent.add(buildWestBayBridge(project));
+    this.parent.add(buildBayIslands(project), buildWestBayBridge(project));
     const skyline = new SurfaceBatch();
     buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset, [broadwayTerrainCut,lagoonTerrainCut], this.parent);
     skyline.finish(this.parent, 'Financial District skyline', false);
