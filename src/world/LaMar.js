@@ -2,6 +2,7 @@
 // Furnishings follow La Mar's November 2025 events packet, p. 3. Dimensions are
 // estimates scaled to the mapped pier width: lobby 6.2 x 8.7 m, bar ~14 x 8.7 m.
 import * as THREE from 'three';
+import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { facadeLettering } from './FacadeLettering.js';
 import { beam, turned } from './WaterfrontFixtures.js';
@@ -123,7 +124,12 @@ export function buildLaMar(batch,ground,wall,solid,parent,m,xy){
     ceiling=solid('#514b43'),edge=solid('#3d3831'),brass=solid('#aa895c',.37),linen=solid('#e0c69f');
   linen.emissive.set('#cbb18a');linen.emissiveIntensity=.50;
   const warm=solid('#e7cb93');warm.emissive.set('#f1ae60');warm.emissiveIntensity=.8;
-  const darkFloor=solid('#766b60',.47);
+  // Six daylight views baked at standing height, between the tables and bar.
+  const probe=new RoomReflectionProbe(new URL('./textures/la-mar-bar-probe.webp',import.meta.url).href,{
+    origin:plan(0,0),axis:[frame.tx,frame.tz],min:[partition,.055,-back],max:[end,5.22,0],
+    capture:[9.85,1.60,-4.08],
+  });
+  const darkFloor=probe.apply(solid('#65584d',.45),{strength:.56,blur:4.2});
   const clear=m.glass.clone();clear.transparent=true;clear.opacity=.17;clear.depthWrite=false;
   const ceramic=scallopTile(solid,[frame.tx,frame.tz]);
   // Subtle mottling in the polished concrete, visible between the seat rows.
@@ -139,7 +145,7 @@ export function buildLaMar(batch,ground,wall,solid,parent,m,xy){
   darkFloor.map.wrapS=darkFloor.map.wrapT=THREE.RepeatWrapping;
   darkFloor.map.repeat.set(.58,.58);darkFloor.map.colorSpace=THREE.SRGBColorSpace;
   darkFloor.userData.groundTiling=true;
-  ground.floor(darkFloor,floor(left,end,0,back),.064);
+  ground.floor(darkFloor,floor(partition,end,0,back),.064);
   ground.floor(m.stone,floor(left,partition,0,back),.071);
   batch.floor(ceiling,floor(partition,end,0,back),5.22);
   batch.floor(plaster,floor(left,partition,0,back),5.22);
@@ -189,8 +195,26 @@ export function buildLaMar(batch,ground,wall,solid,parent,m,xy){
   }
   // Splayed counter, its row of upholstered stools, and the illuminated back bar.
   const counter=wall(plan(firstBar,barFace(firstBar)),plan(lastBar,barFace(lastBar)));
+  const lacquer=probe.apply(solid('#865738',.26),{strength:.75,blur:2.1});
+  const grain=document.createElement('canvas');
+  grain.width=512;grain.height=128;
+  const grainContext=grain.getContext('2d'),veneer=grainContext.createImageData(grain.width,grain.height);
+  for(let y=0;y<grain.height;y++)for(let x=0;x<grain.width;x++){
+    const along=x*2*Math.PI/grain.width,across=y*2*Math.PI/grain.height;
+    const fibres=Math.sin(43*across+.9*Math.sin(2*along+3*across));
+    const growth=Math.sin(8*across+1.8*Math.cos(along)+.4*Math.sin(3*along+across));
+    const tone=238+7*fibres+9*growth;
+    veneer.data.set([tone,tone,tone,255],4*(y*grain.width+x));
+  }
+  grainContext.putImageData(veneer,0,0);
+  lacquer.map=new THREE.CanvasTexture(grain);
+  lacquer.map.colorSpace=THREE.SRGBColorSpace;
+  lacquer.map.wrapS=lacquer.map.wrapT=THREE.RepeatWrapping;
+  lacquer.map.repeat.set(.43,1.15);
+  lacquer.map.rotation=Math.atan2(-counter.tz,counter.tx);
+  lacquer.userData.groundTiling=true;
   counter.box(ceramic,0,counter.length,.09,1.04,-.77,0);
-  counter.box(oak,-.08,counter.length+.08,1.04,1.15,-.83,.16);
+  counter.box(lacquer,-.08,counter.length+.08,1.04,1.15,-.83,.16);
   counter.box(warm,0,counter.length,.98,1.005,.005,.027);
   counter.box(brass,0,counter.length,.23,.26,.13,.17);
   function stool(x,b){
