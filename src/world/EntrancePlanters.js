@@ -120,6 +120,32 @@ function shrub(origin, radius, random, foliage, twigs, cores) {
   }
 }
 
+// The same clipped shrub can be planted along another frontage without
+// rebuilding its leaves or issuing a separate draw call for every pot.
+export function addPottedShrubs(group, sites) {
+  const leaves = new Foliage(), twigs = [], cores = [];
+  let seed = 23;
+  const random = () => (seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 4294967296;
+  shrub(new THREE.Vector3(), .39, random, leaves, twigs, cores);
+  const template = leaves.mesh();
+  const parts = [[template.geometry,template.material],
+    [mergeGeometries(twigs),new THREE.MeshLambertMaterial({color:'#564739'})],
+    [cores[0],new THREE.MeshLambertMaterial({color:'#384531'})]];
+  for (const [geometry,material] of parts) {
+    const instances = new THREE.InstancedMesh(geometry,material,sites.length);
+    const pose = new THREE.Object3D();
+    sites.forEach(([x,y,z],i) => {
+      pose.position.set(x,y,z);
+      pose.rotation.y = 2.4*i;
+      pose.scale.setScalar(.9+.13*Math.sin(i*4.1));
+      pose.updateMatrix();
+      instances.setMatrixAt(i,pose.matrix);
+    });
+    instances.name = 'Potted broadleaf shrubs';
+    group.add(instances);
+  }
+}
+
 function fern(origin, radius, random, foliage, underplanting) {
   const tint = new THREE.Color();
   for (let n=0;n<39;n++) {

@@ -3,7 +3,6 @@
 // drawing and USGS OFR 89-568 give the main sections. Other roof setbacks, window
 // spacing and brace spacing are estimated from the June 2019 ferry photograph.
 import * as THREE from 'three';
-import { pierPoint as pierXY } from './PierOne.js';
 import { buildCoitTower, buildTelegraphCanopy } from './TelegraphHill.js';
 import hillsideBuildings from './TelegraphHillBuildings.json';
 import hillHeights from './TelegraphHillTerrain.json';
@@ -189,14 +188,11 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, t
     const [e,n] = centroid(points);
     const inland = e >= west+50 && e <= -490 && n >= 275 && n <= north-25;
     if (!inland && !gateway && !embarcadero && name !== 'Transamerica Pyramid' && name !== 'One Maritime Plaza') continue;
-    // The bayview extract stores Piers 19 and 23 as one unnamed polygon
-    // (OSM 91913152). Keep the northern shed beyond the new frontage.
-    const combinedPiers=!name && points[0][0]===-491.1 && points[0][1]===1363.1;
-    const ring=combinedPiers ? [
-      [-780,72.75],[-828.13,72.92],[-830.07,266.01],[-864.99,266.19],
-      [-861.39,67.78],[-861.28,58.35],[-858.05,47.22],[-865.45,47.09],
-      [-865.55,23.67],[-868.59,23.68],[-868.8,13.17],[-780,12.81]
-    ].map(pierXY) : points.map(project);
+    // OSM 91913152 (both freight sheds) and 91913151 (Pier 23 Café)
+    // now have surveyed ground-level shells along the promenade.
+    if (!name && ((points[0][0]===-491.1 && points[0][1]===1363.1) ||
+        (points[0][0]===-782.6 && points[0][1]===1336.8))) continue;
+    const ring=points.map(project);
     const base=terrainAt(e,n),h=building.h;
     if (name === 'Coit Tower') buildCoitTower(batch,project,m.quartz,m.steel,m.roof);
     else if (name === 'Transamerica Pyramid') pyramid(batch, ring, base,h,m,inset);
