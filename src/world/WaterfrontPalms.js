@@ -1,6 +1,7 @@
 // Shared mesh for the feather palms along the Embarcadero. Crown spread,
 // arch and trunk diameter are estimates from ground and aerial plaza photos.
 import * as THREE from 'three';
+import { pierCoordinates } from './PierOne.js';
 
 // A single cutout follows the bend of every frond. Leaflets overlap along the
 // midrib so the crown holds its outline when the texture is mipmapped.
@@ -166,4 +167,55 @@ export function addWaterfrontPalms(parent, ground, colliders, rows) {
     trees.computeBoundingSphere();
     parent.add(trees);
   }
+}
+
+// Lay the same paving image across the planting strips and the lower track bed.
+export function palmMedianPaving(paving,palms,{left,right,near,far}){
+  const canvas=document.createElement('canvas');
+  canvas.width=2048;canvas.height=512;
+  const ctx=canvas.getContext('2d');
+  const x=u=>(u-left)*canvas.width/(right-left),y=v=>(far-v)*canvas.height/(far-near);
+  const tile=paving.map.image,step=18;
+  for(let j=0;j<canvas.height;j+=step)for(let i=0;i<canvas.width;i+=step){
+    ctx.drawImage(tile,i,j,step,step);
+    ctx.fillStyle='rgba(72,73,75,.24)';
+    for(let row=0;row<4;row++){
+      const yy=j+row*step/4;
+      ctx.fillRect(i,yy,step,.8);
+      for(let xx=i+(row%2)*step/4;xx<i+step;xx+=step/2)ctx.fillRect(xx,yy,.8,step/4);
+    }
+  }
+  const shade=document.createElement('canvas');
+  shade.width=shade.height=256;
+  const pen=shade.getContext('2d');
+  pen.translate(128,128);pen.fillStyle='#202431';pen.strokeStyle=pen.fillStyle;
+  // One silhouette per crown so overlapping leaflets do not accumulate opacity.
+  for(let i=0;i<39;i++){
+    const angle=i*2.40,reach=74+39*Math.sin(i*8.1)**2,curve=17*Math.sin(i*2.7);
+    pen.save();pen.rotate(angle);
+    pen.beginPath();pen.moveTo(0,0);pen.quadraticCurveTo(reach*.5,0,reach,curve);pen.lineWidth=1.2;pen.stroke();
+    for(let j=0;j<25;j++){
+      const t=j/25,base=t*reach,mid=curve*t*t;
+      for(const side of [-1,1]){
+        pen.beginPath();pen.moveTo(base,mid);
+        pen.lineTo(base+10,mid+side*(2+10*Math.sin(t*Math.PI)));
+        pen.lineTo(base+5,mid);pen.fill();
+      }
+    }
+    pen.restore();
+  }
+  for(const world of palms){
+    const [u,v]=pierCoordinates(...world),cx=x(u),cy=y(v),crownX=x(u-6.1),crownY=y(v+.5);
+    ctx.save();ctx.globalAlpha=.65;ctx.strokeStyle='#282932';ctx.lineWidth=8;
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(crownX,crownY);ctx.stroke();
+    ctx.drawImage(shade,crownX-97,crownY-83,194,166);ctx.restore();
+    ctx.fillStyle='#958a77';ctx.beginPath();ctx.ellipse(cx,cy,23,22,0,0,2*Math.PI);ctx.fill();
+  }
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;map.matrixAutoUpdate=false;
+  const [u0,v0]=pierCoordinates(0,0),[ux,vx]=pierCoordinates(1,0),[uz,vz]=pierCoordinates(0,-1);
+  map.matrix.set((ux-u0)/(right-left),(uz-u0)/(right-left),(u0-left)/(right-left),
+    (vx-v0)/(far-near),(vz-v0)/(far-near),(v0-near)/(far-near),0,0,1);
+  const material=paving.clone();material.color.set('#e0dfdd');material.map=map;
+  return material;
 }
