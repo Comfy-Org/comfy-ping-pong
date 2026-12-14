@@ -8,7 +8,7 @@
 // the lift lobby east, and opens onto the desks at its north-east.
 // Positions are metres, bottom-centre origin, rotY in degrees (0 = front faces +Z).
 import { readFile, writeFile } from 'node:fs/promises';
-import { DESK_WIDTH, WINDOW_AISLE, END_MEETING, deskWing, BOOTH_X, COLUMNS, GLASS_ROOMS, TEAM_OFFICE, SINGLE_OFFICES, KITCHEN, RETURN_MEETING } from '../src/world/OfficeWorkspace.js';
+import { DESK_WIDTH, FIRST_DESK_BANK, END_MEETING, deskWing, BOOTH_X, COLUMNS, GLASS_ROOMS, TEAM_OFFICE, SINGLE_OFFICES, KITCHEN, RETURN_MEETING } from '../src/world/OfficeWorkspace.js';
 
 const path = new URL('../public/assets/office/office_layout.json', import.meta.url);
 const BASE = /^(room_shell|pingpong_table|pingpong_net)\.glb$/;
@@ -37,9 +37,12 @@ for (const [x, z] of [[-2.6, 3.9], [-0.7, 5.0]]) {
 add('game', 'floor_lamp_paper.glb', -3.55, 0, 5.55);
 // The east wall: the orange sofa facing the table, the TV over it, the ladder shelf at its north
 // end; the paddles, the posters and the coat rack towards the corridor.
-add('game', 'sofa.glb', 2.68, 0, -3.15, -90);
-add('game', 'wall_tv.glb', 3.08, 1.3, -3.15, -90, flat);
-add('game', 'ladder_shelf.glb', 2.85, 0, -5.15, -90);
+// From the table the sofa leads straight past the shelf to the end of the wall.
+const shelfZ = deskWing.bounds(TEAM_OFFICE).minZ + 0.82;
+const sofaZ = shelfZ + 2.0;
+add('game', 'sofa.glb', 2.68, 0, sofaZ, -90);
+add('game', 'wall_tv.glb', 3.08, 1.3, sofaZ, -90, flat);
+add('game', 'ladder_shelf.glb', 2.85, 0, shelfZ, -90);
 add('game', 'paddle_rack.glb', 3.08, 1.2, -0.4, -90, flat);
 add('game', 'fire_extinguisher_sign.glb', 3.09, 1.3, 0.6, -90, flat);
 add('game', 'wall_posters.glb', 3.08, 1.6, 2.1, -90, flat);
@@ -98,16 +101,15 @@ function workstation(x, z, heading, { dual = false, whiteBack = false, standing 
 }
 
 // From the sofa the paired low worktops sit at the carpet edge, end-on to the windows.
-const carpetEdge = WINDOW_AISLE.maxX;
-const windowDeskZ = WINDOW_AISLE.minZ + 1.12;
-workstation(carpetEdge + 0.54, windowDeskZ, -90, { dual: true });
-workstation(carpetEdge + 0.54, windowDeskZ + 1.52, -90, { whiteBack: true });
+const { x: firstBankX, z: windowDeskZ } = FIRST_DESK_BANK;
+workstation(firstBankX, windowDeskZ, -90, { dual: true });
+workstation(firstBankX, windowDeskZ + DESK_WIDTH, -90, { whiteBack: true });
 // The three tops share a straight edge in plan, including the raised one at the sofa end.
-const raisedDeskRowX = carpetEdge + 1.32;
+const raisedDeskRowX = firstBankX + 0.78;
 workstation(raisedDeskRowX, windowDeskZ, 90);
 workstation(raisedDeskRowX, windowDeskZ + DESK_WIDTH, 90);
 workstation(raisedDeskRowX, windowDeskZ + 2 * DESK_WIDTH, 90, { whiteBack: true, standing: true });
-add('desks', 'walking_pad.glb', carpetEdge + 0.11, 0, windowDeskZ + 3.69, 90);
+add('desks', 'walking_pad.glb', firstBankX - 0.42, 0, windowDeskZ + 2.5 * DESK_WIDTH, 90);
 
 // The remaining banks use the long wing's local axes.
 const wingStart = out.length;
