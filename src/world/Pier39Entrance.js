@@ -8,6 +8,7 @@ import {allowFootprint} from './WalkableFootprint.js';
 import {StreetReflections} from './StreetReflections.js';
 import {facadeLettering} from './FacadeLettering.js';
 import {beam,finishPierTimber,weatheredDecking} from './WaterfrontFixtures.js';
+import {buildCrepeCafe,cafeBoardwalk,cafeEntry} from './Pier39CrepeCafe.js';
 import {buildDonutWindow} from './Pier39Donuts.js';
 import {buildPier39UpperWalk} from './Pier39UpperWalk.js';
 import {curbLantern} from './PierBulkhead.js';
@@ -44,7 +45,7 @@ const bend=[[4.4,-62.75],[16.5,-61.64],[19.1,-68],[17.7,-74.7],
   [16.5,-78.8],[17.5,-83.8],[16.2,-86.5],[10.2,-96.85],[6.0,-100.45],
   [2.85,-98.2],[2.70,-95.1],[4.12,-94.01],[7.28,-88.12],[7.31,-87.53],
   [2.60,-85.0],[5.93,-78.58],[3.93,-72.55],[1.20,-69.3],[1.28,-65.18],[4.4,-65.05]];
-export const pier39PlazaWalks=[plaza,stairRing(-3.18,run+2.02),deckRing,boardwalk,bend,bakeryFloor,eastApproach,eastRing(-1.70,eastRun+2.0)].map(ring=>ring.map(toAquarium));
+export const pier39PlazaWalks=[plaza,stairRing(-3.18,run+2.02),deckRing,boardwalk,bend,cafeBoardwalk,cafeEntry,bakeryFloor,eastApproach,eastRing(-1.70,eastRun+2.0)].map(ring=>ring.map(toAquarium));
 const plazaLamp=[7.7,-11.9];
 export function allowTopiary(point,colliders){
   bakeryObstacles(q=>point(toAquarium(q)),colliders);
@@ -85,6 +86,7 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   ground.floor(decking,boardwalk.map(xy),.084);
   const weatheredBoards=weatheredDecking(decking,xy([11.2,-65.0]),xy([12.4,-84.0]));
   ground.floor(weatheredBoards,bend.map(xy),.086);
+  ground.floor(weatheredBoards,cafeBoardwalk.map(xy),.087);
   buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,pave);
   buildCrabTopiary(batch,w,solid,parent,environment);
   curbLantern(batch,xy(plazaLamp),solid('#3b4743'),solid('#e3d0a4',.48),.84);
@@ -132,6 +134,15 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   // The centre lane bends beyond the bakery. Buildings B and P frame the
   // view under the bridge (OSM 128240115 and 128240146).
   const cedar=solid('#8a7161'),paint=solid('#bca789');
+  shell(plan.buildingC,6.67,cedar);shell(plan.buildingD,6.82,cedar,4);
+  const dFront=wall(xy(plan.buildingD[4]),xy(plan.buildingD[5]));
+  const shopStart=dFront.length-8.64;
+  dFront.panel(cedar,0,shopStart,.05,6.82);
+  for(let u=.21;u+2.0<shopStart;u+=2.28){
+    windows(dFront,u,u+2.02,.42,2.64,.06);
+    windows(dFront,u+.13,u+1.90,4.16,5.85,.06);
+  }
+  buildCrepeCafe(batch,parent,wall,xy,solid,glass,ground);
   shell(plan.buildingB,6.74,cedar,9);shell(plan.buildingP,7.52,paint);
   slab([[-17,-69],[26,-69],[25,-87],[17,-112],[7,-135],[-17,-134],[-19,-102]],.052,weatheredBoards);
   const trishWall=wall(xy(plan.buildingB[9]),xy(plan.buildingB[10]));
