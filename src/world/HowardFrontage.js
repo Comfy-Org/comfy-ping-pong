@@ -1,3 +1,4 @@
+import { allowParkWalk, buildRinconPark, PARK_PROMENADE_END } from './RinconPark.js';
 import * as THREE from 'three';
 import { allowMissionCrossing, buildMissionCrossing, MISSION_PALMS, PROMENADE_START, promenadeZ } from './MissionCrossing.js';
 import { buildAudiffred } from './AudiffredBuilding.js';
@@ -574,7 +575,7 @@ export class HowardFrontage {
     extend(-36.9, -14.0, HOWARD_JOIN - 1, start + 1);
     extend(-36.7, -13.5, Math.max(this.shore(-36.7), this.shore(-13.5)) + 4, HOWARD_JOIN + 1);
     // Follow the surveyed slope of the seawall with overlapping strips of walkable pavement.
-    for (let x = PROMENADE_START; x < 55; x += 4) {
+    for (let x = PROMENADE_START; x < PARK_PROMENADE_END; x += 4) {
       const a = this.shore(x), b = this.shore(x + 4);
       const inland = x < -26 ? Math.max(Math.min(a,b)+6.9, Math.min(promenadeZ(x),promenadeZ(x+4))+1.82) : Math.min(a,b)+6.9;
       extend(x, x + 4, Math.max(a, b) + 0.86, inland);
@@ -592,6 +593,7 @@ export class HowardFrontage {
       extend(missionCurbX(z)+.24, missionWallX(end)-.35, z, end);
     }
     allowMissionCrossing(extend);
+    allowParkWalk(extend);
     this.harborCourt?.addWalkingArea(rects, cameras, colliders);
     colliders.push(...this.streetFurniture);
   }
@@ -725,6 +727,10 @@ export class HowardFrontage {
       }
     }
     buildMissionCrossing(batch, this.ground, shore, {roads,concrete,walk,white,yellow,green,dark:this.dark,frame:this.frame,joint:this.joint});
+    buildRinconPark(this.parent,batch,this.ground,{
+      stone: solid('#bfb596'), gravel: solid('#ffffff'), lawn: solid('#ffffff'),
+      straw: solid('#b6a16b'), concrete,
+    });
     this.steuartSidewalk(batch, concrete);
     const west = STEUART_END_X, east = STEUART_START_X;
     const curbEdge = x => [x, steuartCurbZ(x)];
@@ -865,7 +871,7 @@ export class HowardFrontage {
       }
     }
     const metal = solid('#697473');
-    for (let x = -213; x < 110; x += 12) {
+    for (let x = -213; x < PARK_PROMENADE_END; x += 12) {
       const z = shore(x) + 0.5,
         rail = new Wall(batch, [x, z], [x + 12, shore(x + 12) + 0.5]);
       rail.box(metal, 0, 12, 0.92, 0.99, -0.035, 0.035);

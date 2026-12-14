@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildCupidsSpan } from './CupidsSpan.js';
 import { pixelRatio } from '../render/DynamicResolution.js';
 
 /**
@@ -98,7 +99,7 @@ export async function loadBayView(parent, opts = {}) {
   const bridge = buildBridge(data.bridge, coast);
   group.add(bridge);
   group.add(buildCranes(data.cranes));
-  for (const a of data.art) if (/cupid/i.test(a.name)) group.add(buildCupidsSpan(a.e, a.n));
+  for (const a of data.art) if (/cupid/i.test(a.name)) group.add(parkSculpture(a.e, a.n));
   const boats = buildBoats(coast);
   group.add(boats.group);
   const night = view.dusk ? buildNight(group, coast, data, bridge.userData.lights, sky) : null;
@@ -649,19 +650,11 @@ function buildCranes(list) {
   return out;
 }
 
-/** Cupid's Span in Rincon Park: a 18 m red bow and arrow half-buried in the grass. */
-function buildCupidsSpan(e, n) {
-  const pts = [];
-  const v = new THREE.Vector3();
-  const arc = [];
-  for (let t = 0; t <= 1.0001; t += 1 / 20) {
-    const a = Math.PI * (0.15 + 0.7 * t);
-    arc.push([e + Math.cos(a) * 12, n + Math.cos(a) * 4, GROUND + Math.sin(a) * 18]);
-  }
-  for (let i = 1; i < arc.length; i++) pts.push(toGame(...arc[i - 1], v).clone(), toGame(...arc[i], v).clone());
-  pts.push(toGame(arc[0][0], arc[0][1], arc[0][2], v).clone(), toGame(arc[arc.length - 1][0], arc[arc.length - 1][1], arc[arc.length - 1][2], v).clone()); // string
-  pts.push(toGame(e - 14, n + 2, GROUND + 3, v).clone(), toGame(e + 12, n - 2, GROUND + 14, v).clone()); // arrow
-  return new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#c0392b' }));
+function parkSculpture(e,n) {
+  const sculpture = buildCupidsSpan(), d = realDist(e,n);
+  sculpture.position.copy(toGame(e,n,GROUND+1.25,new THREE.Vector3()));
+  sculpture.scale.setScalar(squash(d)/d);
+  return sculpture;
 }
 
 /** A few sailboats and a ferry, drifting across the water (positions in real metres). */

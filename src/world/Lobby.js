@@ -5,6 +5,7 @@ import { captureEnvironment } from './ReflectionProbe.js';
 import { SproCafe, SPRO_ENTRY, SPRO_REGISTER, loadSproChair } from './SproCafe.js';
 import { StreetReflections } from './StreetReflections.js';
 import { MISSION_SIGNALS, PROMENADE_START, promenadeZ } from './MissionCrossing.js';
+import { PARK_ZONE } from './RinconPark.js';
 import { AUDIFFRED, HowardFrontage, HOWARD_JOIN } from './HowardFrontage.js';
 import * as THREE from 'three';
 import { WALL_X, ELEVATOR_CAM_RECTS } from './Elevator.js';
@@ -225,6 +226,7 @@ export class Lobby {
     if (this._inLobby(x, z)) return LOBBY_ZONE;
     if (this.frontage && z <= this.frontage.shore(x) + 7.1) return PROMENADE_ZONE;
     if (x >= PROMENADE_START && x < -26 && z < promenadeZ(x)+1.95) return PROMENADE_ZONE;
+    if (x >= 54 && x <= 172 && z < -135) return PARK_ZONE;
     const restaurant = this.frontage?.harborCourt?.zoneAt(x, z);
     if (restaurant) return restaurant;
     if (x < -203.2 && z < -99.1 && z > -146) return MISSION_ZONE;
