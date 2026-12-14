@@ -8,8 +8,9 @@ import {pierPoint as xy} from './PierOne.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {beam,turned} from './WaterfrontFixtures.js';
 import {cutFacePoint,cutTimberGeometry} from './CutTimber.js';
+import {StreetReflections} from './StreetReflections.js';
 import {GroundSunMask} from './GroundSunMask.js';
-import {mooredSailboat} from './MarinaBoat.js';
+import {mooredCabinCruiser,mooredSailboat} from './MarinaBoat.js';
 
 const floor=.055,centre=[-1720.6,-189.01],angle=.49;
 const at=(u,d)=>[centre[0]+u*Math.cos(angle)+d*Math.sin(angle),centre[1]+u*Math.sin(angle)-d*Math.cos(angle)];
@@ -112,8 +113,20 @@ function memorial(batch,wall,solid,parent,stones){
 
 function buildSlips(batch,wall,solid){
   const dock=solid('#a59a89'),piles=solid('#6f6659');
-  const m={hull:solid('#f3f2e9'),deck:solid('#d8d2c0'),window:solid('#495d69'),mast:solid('#d2d4ce'),rig:solid('#737b80')};
+  const harbor=new THREE.TextureLoader().load(new URL('./textures/east-marina-glass.webp',import.meta.url).href);
+  harbor.colorSpace=THREE.SRGBColorSpace;harbor.mapping=THREE.EquirectangularReflectionMapping;
+  const glazing=StreetReflections.tintedGlass(harbor,{
+    color:'#25333c',reflectivity:.21,specular:'#4c5e69',side:THREE.DoubleSide,
+  });
+  const m={hull:solid('#f3f2e9'),deck:solid('#d8d2c0'),window:glazing,mast:solid('#eff0ea'),rig:solid('#b1b5b5')};
   const textiles=['#284970','#3a688c','#637e85','#c5c1b5'].map(c=>solid(c));
+  const blueCanvas=solid('#2877a9',.91);
+  // Broad sky and water fill on the white fiberglass and marine canvas.
+  m.hull.emissive.set('#a9afb0');
+  m.deck.emissive.set('#9fa5a4');
+  blueCanvas.emissive.set('#114671');
+  m.mast.emissive.set('#81878a');
+  m.rig.emissive.set('#575d61');
   for(const [i,line] of plan.docks.entries()){
     for(let j=1;j<line.length;j++){
       const f=wall(xy(line[j-1]),xy(line[j])),wide=line.length>5?1.65:.96;
@@ -122,10 +135,23 @@ function buildSlips(batch,wall,solid){
     const a=line[0],b=line.at(-1),len=Math.hypot(b[0]-a[0],b[1]-a[1]);
     if(line.length>3 || len<11 || len>33)continue;
     const [x,z]=xy(b);turned(batch,piles,x,z,[[-2.28,.12],[-.68,.12],[-.60,.06]],8);
-    if(i%6===0)continue;
-    const f=wall(xy(a),xy(b)),length=Math.min(len*.80,8.6+(i%9)*.71);
-    const berth=(t)=>{const [x,,z]=f.point(t,-1.63,2.55);return [x,z];};
-    mooredSailboat(batch,wall(berth(len*.53),berth(len*.53+1)),m,length,textiles[i%4],i%3!==0);
+  }
+  // Root and tip distinguish each half of a finger crossing a main walkway.
+  // Offsets and hull lengths keep each occupied slip clear of docks and neighbors.
+  for(const [index,berth] of plan.berths.entries()){
+    const line=plan.docks[berth.dock];
+    const finger=wall(xy(line[berth.root]),xy(line[berth.tip]));
+    const center=finger.length*.53;
+    const point=distance=>{
+      const [x,,z]=finger.point(distance,0,berth.offset);
+      return [x,z];
+    };
+    const boatFrame=wall(point(center),point(center+1));
+    if(berth.model==='flybridge'){
+      mooredCabinCruiser(batch,boatFrame,m,berth.length,blueCanvas);
+    }else{
+      mooredSailboat(batch,boatFrame,m,berth.length,textiles[index%4],index%3!==0);
+    }
   }
 }
 
