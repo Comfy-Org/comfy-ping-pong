@@ -275,7 +275,7 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
   const bannerMaterial=pierSignFace(true);
   const flags=new THREE.InstancedMesh(printPlane,bannerMaterial,banners.length);
   banners.forEach((matrix,i)=>flags.setMatrixAt(i,matrix));parent.add(flags);
-  buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil});
+  const apronAsphalt=buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil});
   plazaPlants(batch,solid,parent);
-  buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck,instanceFixture,bannerMaterial);
+  buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck,instanceFixture,bannerMaterial,apronAsphalt);
 }

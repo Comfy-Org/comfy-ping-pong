@@ -335,6 +335,16 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
           w.box(m.reveal,x-3.27,x+3.27,.12,5.84,.091,.13);
           w.panel(freightDoor,x-3.12,x+3.12,.17,5.69,.15);
           for(let y=.42;y<5.65;y+=.22)w.panel(slat,x-3.10,x+3.10,y,y+.016,.153);
+          // Several roll-ups stop over a white-framed glazed entrance facing
+          // the parking rows. Leave the adjacent bays shuttered as in the view.
+          if(i===2 && [1,3,4,7].includes(j)){
+            w.box(m.trim,x-2.98,x+2.98,.11,3.17,.154,.210);
+            for(let sash=0;sash<4;sash++){
+              const left=x-2.91+1.46*sash;
+              w.panel(m.glass,left+.043,left+1.407,.19,2.61,.217);
+              w.panel(m.glass,left+.043,left+1.407,2.68,3.08,.217);
+            }
+          }
           for(const side of [-1,1]){
             const c=x+side*pitch*.356;
             w.box(m.frame,c-1.34,c+1.34,4.05,5.83,.09,.14);

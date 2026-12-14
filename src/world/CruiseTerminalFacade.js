@@ -7,6 +7,7 @@ import {pierPoint as xy} from './PierOne.js';
 import {registrationDoor, registrationZone, allowRegistration, buildRegistration} from './CruiseTerminalLobby.js';
 import {allowPassengerWalk,buildPassengerWalk,passengerZone,passengerEnd} from './CruisePassengerWalk.js';
 import {allowWaitingCourt,buildWaitingCourt,waitingCourtZone} from './CruiseWaitingCourt.js';
+import {allowParkingWalk,buildParkingWalk,parkingWalkZone} from './CruiseParkingWalk.js';
 import {RoomReflectionProbe} from './RoomReflectionProbe.js';
 import {facadeLettering} from './FacadeLettering.js';
 import {allowFootprint} from './WalkableFootprint.js';
@@ -24,13 +25,14 @@ const arcade=[[-.82,-1.4],[glassLine,-1.4],[glassLine,westDepth],[-.82,westDepth
 export function terminalZone(u,v,plazaZone){
   const x=(u-origin[0])*across[0]+(v-origin[1])*across[1];
   const d=(u-origin[0])*along[0]+(v-origin[1])*along[1];
-  return registrationZone(x,d) || passengerZone(x,d) || waitingCourtZone(x,d) || (x>=-.90 && x<=glassLine && d>=-1.5 && d<=westDepth ? plazaZone : null);
+  return registrationZone(x,d) || passengerZone(x,d) || waitingCourtZone(x,d) || parkingWalkZone(x,d) || (x>=-.90 && x<=glassLine && d>=-1.5 && d<=westDepth ? plazaZone : null);
 }
 export function allowTerminalArcade(extend,colliders){
   allowFootprint(arcade.map(xy),extend,.17,.35);
   function obstacle(x,d,r,name){
     const [cx,cz]=xy(site(x,d));colliders.push({name,minX:cx-r,maxX:cx+r,minZ:cz-r,maxZ:cz+r});
   }
+  allowParkingWalk(extend,(x,d)=>xy(site(x,d)),obstacle);
   allowWaitingCourt(extend,(x,d)=>xy(site(x,d)),obstacle);
   allowPassengerWalk(extend,(x,d)=>xy(site(x,d)),obstacle);
   allowRegistration(extend,(x,d)=>xy(site(x,d)),obstacle);
@@ -81,7 +83,7 @@ function flaxBed(batch,frame,solid,deck){
   }
 }
 
-export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck,instanceFixture,banner){
+export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck,instanceFixture,banner,apronAsphalt){
   const edge=(a,b)=>wall(xy(a),xy(b));
   const local=(x,d,u,v)=>edge(site(x,d),site(u,v));
   const frame=local(0,0,1,0);
@@ -128,8 +130,8 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   // corner; the actual steel columns are set inside the glass.
   // The western arcade opens onto the paved passenger drop-off. The
   // nearest drive aisle and its turn follow OSM ways 562991038/562991041.
-  const forecourt=[[-1034.69,71.92],[-1120.62,152.23],site(-19.40,117.58),site(-19.40,39),
-    [-1096.47,64.13],[-1090.06,58.15],[-1061.05,30.35],[-1052.43,42.58],[-1037.34,64]];
+  const forecourt=[[-1034.69,71.92],[-1120.62,152.23],site(-19.40,117.58),site(-19.40,32.05),
+    site(-12,29.4),site(-12,-6.2),[-1037.34,64]];
   ground.floor(concrete,forecourt.map(xy),deck-.008);
   // Fine horizontal aluminum ribs shrink to a single brushed surface
   // in the lawn view. A mipmapped tile avoids shimmer and extra fins.
@@ -142,9 +144,10 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   ribs.wrapS=ribs.wrapT=THREE.RepeatWrapping;ribs.repeat.set(1,13.4);
   ribs.generateMipmaps=true;ribs.minFilter=THREE.LinearMipmapLinearFilter;ribs.magFilter=THREE.LinearFilter;ribs.needsUpdate=true;
   const sidingMetal=solid('#c3cdd0',.48);sidingMetal.map=ribs;sidingMetal.userData.wallTiling=true;
-  buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,sidingMetal,plaza,deck,westDepth);
+  const tactile=buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,sidingMetal,plaza,deck,westDepth);
   frame.box(sidingMetal,glassLine,6.9,deck,11.70,-29.26,-29.22);
   frame.box(sidingMetal,6.9,9.40,deck,11.70,-passengerEnd-.07,-passengerEnd+.07);
+  buildParkingWalk(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,apronAsphalt,tactile);
   buildWaitingCourt(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,parent,instanceFixture,banner,deck);
   const westFront=local(glassLine,.25,15,.25);
   glassWall(westFront,materials,{sill:deck+.04,head:11.53,pitch:2.05});

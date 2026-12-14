@@ -265,4 +265,5 @@ export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil}
     }
   }
   shadow.apply([pavement,sidewalk,asphalt,edge]);
+  return asphalt;
 }
