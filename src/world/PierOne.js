@@ -192,23 +192,29 @@ function washingtonSignal(batch,wall,solid,parent,m){
 
 // The 2019 ferry photo shows steel sash recessed behind deep concrete jambs.
 // Build each reveal once so the sill and glass stay continuous through corners.
-function shedWindow(w,m,left,right,lo,hi,cols,rows,arch=0){
-  const depth=.19, mid=(left+right)/2, half=(right-left)/2;
+const sashDepth=.19;
+function shedWindow(w,m,left,right,lo,hi,cols,rows,arch=0,groupSize=cols){
+  const depth=sashDepth, mid=(left+right)/2, half=(right-left)/2;
   const head = u => hi+arch*(1-((u-mid)/half)**2);
   const quad=(mat,a,b,c,d)=>w.batch.quad(mat,...[a,b,c,d].map(([u,y,z])=>w.point(u,y,z)));
   const pitch=(right-left)/cols;
   for(let j=0;j<cols;j++){
     const a=left+j*pitch,b=left+(j+1)*pitch;
-    const column = Math.round(left/pitch)+j, row = lo>4.5 ? 2 : 0;
-    m.glazing.addPanel(w,[a,b],[lo,hi],{columns:[column,column+1],rows:[row,row+1],
-      head:[head(a),head(b)],depth:-depth,filter:row ? [.72,.78,.79] : [.43,.52,.55]});
+    const column=Math.round(left/pitch)+j, upper=lo>4.5, row=upper?5:0;
+    m.glazing.addPanel(w,[a,b],[lo,hi],{columns:[column,column+1],rows:[row,row+rows],
+      head:[head(a),head(b)],depth:-depth,filter:upper ? [.28,.43,.59] : [.23,.24,.29]});
     quad(m.soffit,[a,head(a),-depth],[b,head(b),-depth],[b,head(b),0],[a,head(a),0]);
     if(arch)quad(m.endWall,[a,head(a),0],[b,head(b),0],[b,hi+arch+.03,0],[a,hi+arch+.03,0]);
-    if(j)w.box(m.sash,a-.028,a+.028,lo,head(a)-.012,-depth,-depth+.058);
+    if(j){
+      // Three steel frames make up each pier-head opening. The putty bars
+      // within a frame have a much narrower face than its meeting stiles.
+      const stile=j%groupSize===0, halfWidth=stile ? .027 : .009;
+      w.panel(m.sash,a-halfWidth,a+halfWidth,lo,head(a)-.012,-depth+(stile ? .048 : .018));
+    }
   }
   for(let j=1;j<rows;j++){
     const y=lo+(hi-lo)*j/rows;
-    w.box(m.sash,left,right,y-.022,y+.022,-depth,-depth+.05);
+    w.panel(m.sash,left,right,y-.011,y+.011,-depth+.022);
   }
   for(const x of [left,right]){
     quad(m.soffit,[x,lo,0],[x,lo,-depth],[x,hi,-depth],[x,hi,0]);
@@ -223,7 +229,7 @@ function apronDoor(w,m,u,width,top,frame){
   w.box(frame,a,b,hi,top,-.21,.04);
   w.panel(m.door,a,b,.06,hi,-.09);
   m.glazing.addPanel(w,[a+.095,b-.095],[.44,hi-.11],{columns:[u,u+.89],rows:[0,1],
-    depth:-.075,filter:[.34,.43,.50]});
+    depth:-.075,filter:[.22,.25,.26]});
   w.box(m.sill,a+.10,a+.145,.91,1.22,-.076,-.012);
   w.box(m.sill,a,b,.05,.085,-.22,.048);
 }
@@ -239,8 +245,8 @@ function shedEnd(w,m,parent){
     w.panel(m.endWall,right,b,.035,8.24);
     w.panel(m.endWall,left,right,3.52,5.04);
     w.panel(m.endWall,left,right,6.72+(arch ? arch+.03 : 0),8.24);
-    shedWindow(w,m,left,right,5.04,6.72,8,3,arch);
-    shedWindow(w,m,left,right,1.00,3.52,8,3);
+    shedWindow(w,m,left,right,5.04,6.72,15,3,arch,5);
+    shedWindow(w,m,left,right,1.00,3.52,15,4,0,5);
     if(door){
       const width=1.23,top=2.48;
       w.panel(m.endWall,left,mid-width/2-.13,.035,1);
@@ -285,6 +291,11 @@ function shedSide(w,m,segment){
     w.panel(m.sideWall,left,right,7.42,8.23);
     shedWindow(w,m,left,right,6.08,7.42,4,2);
     shedWindow(w,m,left,right,low,4.38,4,high?2:3);
+    // These windows just inside the two corners can be seen through the
+    // seaward end. Supply their actual openings to the glass material.
+    if((segment===3 && i<3) || (segment===5 && i>=count-3)){
+      m.glazing.addDaylightOpening(w,left,right,low,4.38,4,high?2:3,-sashDepth);
+    }
     if(door)apronDoor(w,m,mid,1.04,2.43,m.sash);
     if(door){
       w.box(m.sill,a,mid-.68,.26,.31,-.03,.06);
@@ -348,11 +359,11 @@ export function buildPierOne(batch,ground,wall,solid,parent,reflection,concrete,
   const neighbors=new Set(['San Francisco Ferry Building','Pier 5','Pier 9']);
   const bounds=buildings.filter(b=>neighbors.has(b.n)).map(b=>reflectionBox(b.p.map(project),b.h));
   bounds.push(reflectionBox(rect(-29.73,35.11,0,12.8),12.35));
-  const m={glazing:new CurtainWallGlazing(bounds,{waterLevel:-2.2}),stucco:solid('#e1d9c9'),trim:solid('#efe8d8'),reveal:solid('#aca89e'),
-    endWall:solid('#9da9a8'),sideWall:solid('#cbc9bd'),soffit:solid('#666e6d'),
+  const m={glazing:new CurtainWallGlazing(bounds,{waterLevel:-2.2,steelSash:true}),stucco:solid('#e1d9c9'),trim:solid('#efe8d8'),reveal:solid('#aca89e'),
+    endWall:solid('#849398'),sideWall:solid('#cbc9bd'),soffit:solid('#666e6d'),
     monitor:solid('#657679',.62),sash:solid('#384650',.42),sill:solid('#8a9390',.56),door:solid('#364750'),enamel:solid('#3e89a9'),
     metal:solid('#464a46',.43),glass:reflection.clone(),roof:solid('#8e908b')};
-  m.endWall.emissive.set('#71899a');m.endWall.emissiveIntensity=.16;
+  m.endWall.emissive.set('#566c7c');m.endWall.emissiveIntensity=.12;
   m.sideWall.emissive.set('#b7b4a6');m.sideWall.emissiveIntensity=.24;
   m.glass.color.set('#242f31');
   m.glass.reflectivity=.14;

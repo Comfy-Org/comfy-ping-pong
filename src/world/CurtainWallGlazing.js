@@ -4,8 +4,9 @@ import * as THREE from 'three';
 // Nearby reflected buildings use their footprint bounds and roof heights.
 // The floor grid, blinds and ceiling lights stay in the facade's local coordinates.
 export class CurtainWallGlazing {
-  constructor(buildings, { waterLevel } = {}) {
+  constructor(buildings, { waterLevel, steelSash = false } = {}) {
     this.waterLevel = waterLevel;
+    this.steelSash = steelSash;
     this.buildings = buildings;
     this.positions = [];
     this.cells = [];
@@ -13,6 +14,7 @@ export class CurtainWallGlazing {
     this.shadeBays = [];
     this.glassFinishes = [];
     this.indices = [];
+    this.daylightOpenings = [];
   }
 
   addWall(w, bays, base, cap, pitch, shadeBank) {
@@ -36,6 +38,17 @@ export class CurtainWallGlazing {
     this.indices.push(start,start+1,start+2,start,start+2,start+3);
   }
 
+  // A second window visible through a corner admits light along a different
+  // ray from the sky reflected on the near pane. Store its real sill and jambs.
+  addDaylightOpening(w, left, right, sill, head, columns, rows, depth) {
+    const [x,,z] = w.point(left,sill,depth);
+    this.daylightOpenings.push({
+      frame: new THREE.Vector4(x,z,w.tx,w.tz),
+      bounds: new THREE.Vector4(right-left,sill,head,columns),
+      rows,
+    });
+  }
+
   finish(parent,name='Tower curtain glass') {
     if (!this.indices.length) return;
     const geometry = new THREE.BufferGeometry();
@@ -47,11 +60,16 @@ export class CurtainWallGlazing {
     geometry.setIndex(this.indices);
     const material = new THREE.ShaderMaterial({
       side: THREE.DoubleSide, fog: true,
-      defines: { BUILDING_COUNT: this.buildings.length, ...(this.waterLevel == null ? {} : { WATERFRONT: 1 }) },
+      defines: { BUILDING_COUNT: this.buildings.length, DAYLIGHT_OPENINGS: this.daylightOpenings.length,
+        ...(this.steelSash ? { STEEL_SASH: 1 } : {}),
+        ...(this.waterLevel == null ? {} : { WATERFRONT: 1 }) },
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
         waterLevel: { value: this.waterLevel ?? 0 },
         footprint: { value: this.buildings.map(b => new THREE.Vector4(b.min.x,b.min.z,b.max.x,b.max.z)) },
         roofHeight: { value: this.buildings.map(b => b.max.y) },
+        openingFrame: { value: this.daylightOpenings.map(o => o.frame) },
+        openingBounds: { value: this.daylightOpenings.map(o => o.bounds) },
+        openingRows: { value: this.daylightOpenings.map(o => o.rows) },
       },
       vertexShader: vertex, fragmentShader: fragment,
     });
@@ -86,6 +104,11 @@ const fragment = /* glsl */ `
 #include <fog_pars_fragment>
 uniform vec4 footprint[BUILDING_COUNT];
 uniform float roofHeight[BUILDING_COUNT];
+#if DAYLIGHT_OPENINGS > 0
+uniform vec4 openingFrame[DAYLIGHT_OPENINGS];
+uniform vec4 openingBounds[DAYLIGHT_OPENINGS];
+uniform float openingRows[DAYLIGHT_OPENINGS];
+#endif
 #ifdef WATERFRONT
 uniform float waterLevel;
 #endif
@@ -137,12 +160,37 @@ vec3 skyline(vec3 direction) {
       vec2 p=origin.xz+toWater*direction.xz;
       float phase=dot(p,vec2(.39,1.21))+1.4*sin(p.x*.26);
       float resolved=1.-smoothstep(.3,2.4,fwidth(phase));
-      return vec3(.075,.19,.24)+vec3(.026)*sin(phase)*resolved;
+      vec3 water=vec3(.075,.19,.24)+vec3(.026)*sin(phase)*resolved;
+      // Distant water picks up the sky at the horizon. Ease the cutoff
+      // so a small change in the pane angle does not switch a whole light.
+      return mix(water,nearest<450. ? reflected : sky,smoothstep(nearest*.25,nearest,toWater));
     }
   }
   #endif
   return nearest<450. ? reflected : sky;
 }
+
+#if DAYLIGHT_OPENINGS > 0
+float transmittedDaylight(vec3 ray) {
+  float light=0.;
+  for(int i=0;i<DAYLIGHT_OPENINGS;i++) {
+    vec4 frame=openingFrame[i], box=openingBounds[i];
+    vec2 tangent=frame.zw, outward=vec2(-tangent.y,tangent.x);
+    float distance=dot(frame.xy-world.xz,outward)/max(dot(ray.xz,outward),.001);
+    vec3 hit=world+ray*clamp(distance,0.,32.);
+    vec2 uv=vec2(dot(hit.xz-frame.xy,tangent)/box.x,(hit.y-box.y)/(box.z-box.y));
+    vec2 aa=clamp(fwidth(uv),vec2(.001),vec2(.08));
+    vec2 opening=smoothstep(-aa,aa,uv)*(1.-smoothstep(1.-aa,1.+aa,uv));
+    float sash=max(band(uv.x*box.w,.022),band(uv.y*openingRows[i],.028));
+    float visible=step(.1,dot(ray.xz,outward))*step(.35,distance)*(1.-smoothstep(7.,24.,distance));
+    // The cross-light is strongest in the unobstructed central part of the
+    // opening. Both recessed heads and sills are dim in the ferry view.
+    float litBand=smoothstep(.03,.30,uv.y)*(1.-smoothstep(.54,.85,uv.y));
+    light=max(light,visible*opening.x*opening.y*(1.-sash)*litBand);
+  }
+  return light;
+}
+#endif
 
 void main() {
   vec3 viewRay=normalize(world-cameraPosition);
@@ -152,10 +200,22 @@ void main() {
   float pane=hash(id+room), suite=hash(room);
   // Small differences in mounting angle break a reflected line at a pane seam.
   vec2 bend=(local-.5)*vec2(.013,.009);
-  vec3 n=normalize(face + tangent*((pane-.5)*.023+bend.x) + vec3(0.,(hash(id+13.)-.5)*.018+bend.y,0.));
+  vec3 tilt=tangent*((pane-.5)*.023+bend.x) + vec3(0.,(hash(id+13.)-.5)*.018+bend.y,0.);
+  #ifdef STEEL_SASH
+  tilt*=.32;
+  #endif
+  vec3 n=normalize(face+tilt);
   vec3 direction=reflect(viewRay,n);
   vec3 reflected=skyline(direction);
   float grazing=pow(1.-abs(dot(viewRay,n)),3.);
+  #ifdef STEEL_SASH
+  // Dark steel-sash glass: the sky and water span many lights, while each
+  // small pane varies slightly in angle and the nearer jamb shades its edge.
+  float edge=min(min(local.x,1.-local.x),min(local.y,1.-local.y));
+  float reveal=mix(.73,1.,smoothstep(0.,.13,edge));
+  float reflection=mix(.14,.235,pane)+.20*grazing;
+  vec3 color=(reflected*reflection+vec3(.003,.006,.008))*finishColor.rgb*reveal;
+  #else
   vec3 tint=mix(vec3(.15,.31,.51),vec3(.24,.43,.64),pane);
   float strength=.48+.18*suite+.30*grazing;
   vec3 color=reflected*tint*strength + vec3(.009,.018,.026);
@@ -184,6 +244,10 @@ void main() {
   // A warmly lit room behind the lower glazing remains visible face-on.
   color *= finishColor.rgb;
   color += vec3(.56,.28,.06)*finishColor.a*(.55+.45*pane)*(1.-grazing);
+  #endif
+  #if DAYLIGHT_OPENINGS > 0
+  color+=vec3(.24,.35,.39)*finishColor.rgb*transmittedDaylight(viewRay)*(1.-grazing);
+  #endif
   gl_FragColor=vec4(color,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
