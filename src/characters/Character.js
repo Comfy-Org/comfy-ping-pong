@@ -1692,6 +1692,9 @@ export class Character {
     if (this.walk) {
       this._savePose();
       this._updateWalk(dt);
+      // Sitting isn't posed from the recordings, so a drink in hand is put on afterwards.
+      const st = this._seatAnim?.st;
+      if (st && this.drink && this.mocap && this.model) this.drink.settle(this.mocap, dt, st.y, st.table?.top);
       this._easePose(dt);
       this._updateFace(dt);
       // (After the head has turned: a sip goes to where the mouth has ended up.)
@@ -1937,7 +1940,7 @@ export class Character {
     if (this._seatAnim) {
       // Seated, or on the way: eyes stay nearly level while the body leans.
       ty -= yaw0;
-      tp -= pitch0 * 0.75;
+      tp -= (pitch0 - (this.drink?.back ?? 0)) * 0.75; // (but the head goes back for a sip)
     }
     if (target) {
       this.headSphere(_fp) || this.head.getWorldPosition(_fp);
