@@ -7,7 +7,7 @@ import { allowLaMar, buildLaMar, laMarEntry, breezewayFront, laMarFront, laMarZo
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { beam, turned } from './WaterfrontFixtures.js';
-import { facadeLettering } from './FacadeLettering.js';
+import * as THREE from 'three';
 
 const quay=[[-61.28,54.19],[-50.14,54.89],[-39.30,54.42],[-39.57,48.90],[-36.64,48.99],
   [-36.80,22.18],[-34.53,19.02],[-31.33,15.20],[-68.60,15.38],[-63.43,22.46],
@@ -187,6 +187,56 @@ function terrace(batch,wall,m){
 
 }
 
+// Stepped cap and broad brass handrail in BrokenSphere's Pier 1½ railing photograph.
+// Each outline is [half-width, height] in metres, estimated from the handrail.
+function overlookRail(batch,wall,iron,brass,sealPoses) {
+  const length=wall.length;
+  const railProfile=[[-.054,1.047],[.054,1.047],[.064,1.067],[.060,1.09],
+    [.036,1.103],[-.036,1.103],[-.060,1.09],[-.064,1.067]];
+  for(let i=0;i<railProfile.length;i++){
+    const [d,y]=railProfile[i],[nd,ny]=railProfile[(i+1)%railProfile.length];
+    batch.quad(brass,wall.point(0,y,d),wall.point(length,y,d),wall.point(length,ny,nd),wall.point(0,ny,nd));
+  }
+  const pickets=Math.ceil(length/.15);
+  for(let j=0;j<pickets;j+=12){
+    const u=j*length/pickets;
+    wall.box(iron,u-.035,u+.035,.06,1.07,-.035,.035);
+    const profile=[[.117,1.067],[.123,1.079],[.120,1.093],[.105,1.101],
+      [.100,1.103],[.078,1.123],[.053,1.127],[.046,1.131]];
+    let prev;
+    for(const [r,y] of profile){
+      const edge=r-.006;
+      const ring=[[-edge,-r],[edge,-r],[r,-edge],[r,edge],[edge,r],[-edge,r],[-r,edge],[-r,-edge]]
+        .map(([x,d])=>wall.point(u+x,y,d));
+      if(prev)for(let k=0;k<ring.length;k++){
+        const next=(k+1)%ring.length;
+        batch.quad(brass,prev[k],ring[k],ring[next],prev[next]);
+      }
+      prev=ring;
+    }
+    const center=wall.point(u,1.131,0);
+    for(let k=0;k<prev.length;k++)batch.triangle(brass,prev[k],prev[(k+1)%prev.length],center);
+    sealPoses.push({position:wall.point(u,1.1316,0),yaw:-Math.atan2(wall.tz,wall.tx)});
+  }
+}
+
+function addOverlookSeals(parent,poses){
+  // Relief adapted from the public-domain Great Seal of California.svg (Wikimedia Commons).
+  const map=new THREE.TextureLoader().load(new URL('./textures/pier-seal.webp',import.meta.url).href);
+  map.colorSpace=THREE.SRGBColorSpace;
+  const material=new THREE.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.28,bumpMap:map,bumpScale:.00035,roughness:.54,metalness:.28});
+  const seals=new THREE.InstancedMesh(new THREE.CircleGeometry(.045,32),material,poses.length);
+  seals.name='Pier 1½ overlook railing seals';
+  const pose=new THREE.Object3D();
+  poses.forEach(({position,yaw},i)=>{
+    pose.position.fromArray(position);
+    pose.rotation.set(-Math.PI/2,yaw,0,'YXZ');
+    pose.updateMatrix();
+    seals.setMatrixAt(i,pose.matrix);
+  });
+  parent.add(seals);
+}
+
 export function buildPierHalf(batch,ground,wall,solid,parent,reflection,concrete){
   const m={stone:solid('#ded6c4'),trim:solid('#eee6d2'),roof:solid('#817d73'),canvas:solid('#ede6cf'),
     iron:solid('#333c3e',.46),wood:solid('#9b7955'),alloy:solid('#abb3b4',.43),white:solid('#e5e5dc'),
@@ -196,6 +246,8 @@ export function buildPierHalf(batch,ground,wall,solid,parent,reflection,concrete
   m.alloy.emissive.set('#778896');m.alloy.emissiveIntensity=.20;
   ground.floor(concrete,[[-72,-8],[-27,-8],[-27,17.9],[-34.53,19.02],[-68.6,15.38],[-72,15.2]].map(xy),.048);
   ground.floor(concrete,quay.map(xy),.052);
+  const brass=solid('#b89564',.40),sealPoses=[];
+  brass.metalness=.30;
   // Cast edge, slender black pickets and a continuous warm metal handrail.
   for(let i=0;i<quay.length;i++){
     if(i===7)continue;
@@ -204,11 +256,13 @@ export function buildPierHalf(batch,ground,wall,solid,parent,reflection,concrete
     const piles=Math.ceil(len/3.7);
     for(let j=0;j<piles;j++)w.box(m.pile,j*len/piles,j*len/piles+.24,-2.6,-.58,-.26,.02);
     if(i===3 || i===6 || i===8)continue;
-    w.box(m.wood,0,len,1.06,1.125,-.053,.053);
+    if(i===0 || i===1)overlookRail(batch,w,m.iron,brass,sealPoses);
+    else w.box(m.wood,0,len,1.06,1.125,-.053,.053);
     w.box(m.iron,0,len,.14,.19,-.03,.03);
     const n=Math.ceil(len/.15);
     for(let j=0;j<n;j++)w.panel(m.iron,j*len/n,j*len/n+(j%12===0 ? .055 : .015),.17,1.065);
   }
+  addOverlookSeals(parent,sealPoses);
   for(const [u,v] of benchCenters){
     const w=wall(xy([u,v]),xy([u+1,v]));
     for(let j=0;j<5;j++)w.box(m.wood,-.73,.73,.445,.50,-.23+j*.10,-.15+j*.10);
@@ -255,8 +309,25 @@ export function buildPierHalf(batch,ground,wall,solid,parent,reflection,concrete
   for(const x of [passage-half,passage+half])front.box(m.stone,x-.035,x+.035,.05,spring,-12.6,0);
   // The National Register plaque is mounted inside the public passage.
   const plaque=wall(xy([passage+half,2.85]),xy([passage+half,1.85]));
-  plaque.box(m.wood,.62,1.52,1.22,1.90,-.03,.047);
-  plaque.panel(m.iron,.65,1.49,1.25,1.87,.048);
-  facadeLettering(parent,plaque,'PIERS 1½, 3 & 5',1.07,1.71,.05,.70,.102,'#c2ad7c');
-  facadeLettering(parent,plaque,'NATIONAL REGISTER',1.07,1.48,.05,.65,.085,'#c2ad7c');
+  // Estimated 90 × 70 cm casting. The inscription follows Benoît Prieur's July 2022 photo.
+  const bronze=solid('#947555',.57);
+  plaque.box(bronze,.62,1.52,1.21,1.91,-.02,.050);
+  const inscription=new THREE.TextureLoader().load(new URL('./textures/pier-historic-plaque.webp',import.meta.url).href);
+  inscription.colorSpace=THREE.SRGBColorSpace;
+  inscription.anisotropy=4;
+  const plate=new THREE.Mesh(new THREE.PlaneGeometry(.90,.70),
+    new THREE.MeshStandardMaterial({map:inscription,emissiveMap:inscription,emissive:0xffffff,emissiveIntensity:.59,
+      bumpMap:inscription,bumpScale:.0012,roughness:.67,metalness:.20}));
+  plate.name='Central Embarcadero Piers historic district plaque';
+  plate.position.fromArray(plaque.point(1.07,1.56,.051));
+  plate.rotation.y=-Math.atan2(plaque.tz,plaque.tx);
+  parent.add(plate);
+  for(const u of [.668,1.472])for(const y of [1.263,1.857]){
+    // Revolved into the wall plane so each domed head catches the passage light.
+    const rim=(i,r,depth)=>plaque.point(u+r*Math.cos(i*Math.PI/6),y+r*Math.sin(i*Math.PI/6),depth);
+    for(let i=0;i<12;i++){
+      batch.quad(bronze,rim(i,.016,.052),rim(i+1,.016,.052),rim(i+1,.012,.061),rim(i,.012,.061));
+      batch.triangle(bronze,rim(i,.012,.061),rim(i+1,.012,.061),plaque.point(u,y,.066));
+    }
+  }
 }
