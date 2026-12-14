@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export function facadeLettering(parent, wall, text, u, y, depth, width, height, color = '#e2cba0', family = 'Georgia, serif', {archRise = 0, weight = 600} = {}) {
+export function facadeLettering(parent, wall, text, u, y, depth, width, height, color = '#e2cba0', family = 'Georgia, serif', {archRise = 0, weight = 600, strokeColor, strokeWidth = 0} = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = Math.max(56, Math.round(512 * height / width));
@@ -27,6 +27,12 @@ export function facadeLettering(parent, wall, text, u, y, depth, width, height, 
       angle += step;
     });
   } else {
+    if (strokeColor && strokeWidth > 0) {
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = canvas.height * strokeWidth;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(text, canvas.width / 2, canvas.height / 2, canvas.width * .96);
+    }
     ctx.fillText(text, canvas.width / 2, canvas.height / 2, canvas.width * .96);
   }
   const map = new THREE.CanvasTexture(canvas);

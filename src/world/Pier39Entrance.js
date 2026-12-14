@@ -8,6 +8,8 @@ import {allowFootprint} from './WalkableFootprint.js';
 import {StreetReflections} from './StreetReflections.js';
 import {facadeLettering} from './FacadeLettering.js';
 import {beam} from './WaterfrontFixtures.js';
+import {curbLantern} from './PierBulkhead.js';
+import {bakeryFloor,bakeryObstacles,buildPier39Bakery} from './Pier39Bakery.js';
 import {benchRadius,buildCrabTopiary,crabBedRing} from './CrabTopiary.js';
 
 const bearing=Math.atan2(23.05,12.27),c=Math.cos(bearing),s=Math.sin(bearing);
@@ -22,8 +24,18 @@ const stairXY=(across,up)=>[foot[0]+(8.57*across+.74*up)/run,foot[1]+(.74*across
 const stairRing=(start,end)=>[stairXY(-1.39,start),stairXY(1.39,start),stairXY(1.39,end),stairXY(-1.39,end)];
 const landingPath=[[-5.37,-34.25],[-5.37,-34.84],[-7.79,-33.43],[-8.50,-25.50]];
 const deckRing=[...offsetPath(landingPath,.93),...offsetPath(landingPath,-.93).reverse()];
-export const pier39PlazaWalks=[plaza,stairRing(-3.18,run+2.02),deckRing].map(ring=>ring.map(toAquarium));
+// Ground-level way 28518695 continues under the bridge to the cross path
+// 1232081313. The wider apron joins the covered bakery seating from the lane.
+const boardwalk=[[2.64,-21.79],[8.35,-21.79],[9.47,-34.96],[14.96,-38.07],
+  [18.67,-40.77],[18.94,-42.91],[19.69,-53.87],[16.20,-55.64],
+  [16.68,-60.41],[19.83,-60.28],[19.97,-62.80],[3.72,-64.28],
+  [3.34,-54.84],[-.16,-54.93],[-.63,-43.86],[-2.92,-43.94],[-2.96,-34.88],[.63,-28.15]];
+export const pier39PlazaWalks=[plaza,stairRing(-3.18,run+2.02),deckRing,boardwalk,bakeryFloor].map(ring=>ring.map(toAquarium));
+const plazaLamp=[7.7,-11.9];
 export function allowTopiary(point,colliders){
+  bakeryObstacles(q=>point(toAquarium(q)),colliders);
+  const [x,z]=point(toAquarium(plazaLamp));
+  colliders.push({name:'Pier 39 plaza lantern',minX:x-.19,maxX:x+.19,minZ:z-.19,maxZ:z+.19});
   // The octagonal seating projects farther than the flower box on every face.
   const ring=crabBedRing(benchRadius).map(q=>point(toAquarium(q)));
   allowFootprint(ring,(minX,maxX,minZ,maxZ)=>colliders.push({name:'Crab Topiary bench',minX,maxX,minZ,maxZ}),0,.20);
@@ -50,8 +62,16 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   slab([[-33.0,-3.2],[49,2.4],...curb.toReversed()],.045,pave);
   ground.floor(pave,plaza.map(xy),.077);
   slab([[-28,1.25],[49,9.31],[50,-6],[-8,-31],[-29,-17]],.048,pave);
-  slab([[-30,-14],[48,-6],[49,-38],[19,-53],[14,-71],[-20,-71]],.047,wood);
+  const decking=solid('#ebe7e1');
+  const boards=new THREE.TextureLoader().load(new URL('./textures/pier-39-deck-boards.webp',import.meta.url).href);
+  boards.colorSpace=THREE.SRGBColorSpace;boards.wrapS=boards.wrapT=THREE.RepeatWrapping;
+  boards.repeat.set(1/4.6,1/2.0);boards.rotation=Math.atan2(-w.tz,w.tx);boards.anisotropy=8;
+  decking.map=boards;decking.userData.groundTiling=true;
+  slab([[-30,-14],[48,-6],[49,-38],[27,-69],[14,-90],[-20,-90]],.047,decking);
+  ground.floor(decking,boardwalk.map(xy),.084);
+  buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,pave);
   buildCrabTopiary(batch,w,solid,parent,environment);
+  curbLantern(batch,xy(plazaLamp),solid('#3b4743'),solid('#e3d0a4',.48),.84);
 
   function shell(ring,height,mat){
     slab(ring,height,roof);
@@ -93,6 +113,23 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
       beam(batch,cream,f.point(x,base,.15),f.point(y,base+rise,.15),.12);
     }
   }
+  // The centre lane bends beyond the bakery. Buildings B and P frame the
+  // view under the bridge (OSM 128240115 and 128240146).
+  const cedar=solid('#8a7161'),paint=solid('#bca789');
+  shell(plan.buildingB,6.74,cedar);shell(plan.buildingP,7.52,paint);
+  slab([[-17,-69],[26,-69],[25,-87],[17,-112],[7,-135],[-17,-134],[-19,-102]],.052,decking);
+  for(const [ring,indices] of [[plan.buildingB,[3,4,5,6,7,8,9]],[plan.buildingP,[15,16,17,18]]]){
+    for(const i of indices){
+      const f=wall(xy(ring[(i+1)%ring.length]),xy(ring[i]));
+      if(f.length<1.65)continue;
+      balcony(f,0,f.length,3.49,.52);
+      const bays=Math.max(1,Math.round(f.length/2.74)),bay=f.length/bays;
+      for(let j=0;j<bays;j++){
+        windows(f,j*bay+.13,(j+1)*bay-.13,.43,2.86,.065);
+        windows(f,j*bay+.25,(j+1)*bay-.25,4.28,6.26,.065);
+      }
+    }
+  }
   shell(plan.eagle,6.15,cream);
   shell(plan.east,6.85,honey);
   shell(plan.west,7.75,cream);
@@ -103,6 +140,8 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
     windows(eagle,u,u+2.12,3.99,5.68,.08);
   }
   balcony(eagle,-.10,eagle.length+.08,3.50,1.10);
+  eagle.box(cream,1.48,eagle.length-1.48,2.88,3.43,.09,.30);
+  letters(eagle,'Only in San Francisco',eagle.length*.50,3.17,.31,8.71,.42,'#71392e');
   letters(eagle,'EAGLE CAFE',eagle.length*.53,6.56,.17,5.32,.64,'#425154');
   const west=wall(xy([-11.01,-16]),xy([-10.04,-30.46]));
   for(let u=.31;u<west.length-2;u+=2.55){
@@ -140,6 +179,27 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   const shop=wall(xy([15.54,-29.75]),xy([14.28,-13.15]));
   for(let u=.22;u+2.28<shop.length;u+=2.61)windows(shop,u,u+2.40,.34,2.96,.075);
   balcony(shop,.1,shop.length-.08,3.45,.85);
+  // The lane side of Building Q has pale siding and blue trim over a dark
+  // balcony. Its short hipped roof breaks the silhouette beside the escalator.
+  const siding=solid('#d9ddd1'),lap=solid('#b9c2b8'),teal=solid('#427b85');
+  shop.box(siding,0,shop.length,3.60,6.96,.05,.12);
+  for(let y=3.73;y<6.91;y+=.19)shop.panel(lap,0,shop.length,y,y+.014,.129);
+  const roofStart=.30,roofEnd=10.7;
+  const roofPoint=(u,y,d)=>shop.point(u,y,d);
+  const hip=[roofPoint(roofStart,6.98,.31),roofPoint(roofEnd,6.98,.31),
+    roofPoint(roofEnd,6.98,-5.0),roofPoint(roofStart,6.98,-5.0)];
+  const ridgeA=roofPoint(roofStart+2.2,8.47,-2.33),ridgeB=roofPoint(roofEnd-2.2,8.47,-2.33);
+  batch.quad(roof,hip[0],hip[1],ridgeB,ridgeA);batch.triangle(roof,hip[1],hip[2],ridgeB);
+  batch.quad(roof,hip[2],hip[3],ridgeA,ridgeB);batch.triangle(roof,hip[3],hip[0],ridgeA);
+  shop.box(teal,0,shop.length,6.85,7.0,.09,.27);
+  for(let u=.75;u<9;u+=2.65)windows(shop,u,u+2.04,4.38,5.95,.15);
+  for(const u of [.41,5.72,10.51]){
+    shop.box(cream,u-.06,u+.06,3.61,6.83,.12,.20);
+  }
+  shop.box(navy,.43,9.93,4.29,4.49,.22,1.19);
+  for(const u of [.62,5.10,9.78]){
+    beam(batch,frame,shop.point(u,4.96,.21),shop.point(u,4.45,1.16),.032);
+  }
   letters(shop,'ROCK SHOP',shop.length*.70,3.17,.13,4.55,.38,'#54412b');
   const stairs=wall(xy(foot),xy(stairXY(1,0))),st=(x,y,up)=>stairs.point(x,y,-up);
   ground.floor(pave,stairRing(-3.18,.12).map(xy),.077);
@@ -188,11 +248,17 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
     for(let u=.05;u<bridge.length;u+=.18)bridge.box(wood,u,u+.042,3.83,4.77,d-.035,d+.035);
   }
   for(const u of [.35,bridge.length-.35])bridge.box(edge,u-.10,u+.10,.065,3.62,-.78,.75);
-  for(const [a,b] of [[[19.4,-42.01],[17,-57]], [[-4.91,-44.83],[-5.56,-36.56]]]){
-    const f=wall(xy(a),xy(b));
-    balcony(f,0,f.length,3.50,1.02);
-    for(let u=.25;u+1.8<f.length;u+=2.26)windows(f,u,u+2.04,.51,2.99,.07);
+  const westShops=wall(xy([-5.56,-36.56]),xy([-4.91,-44.83]));
+  balcony(westShops,0,westShops.length,3.50,1.02);
+  for(let u=.25;u+1.8<westShops.length;u+=2.26)windows(westShops,u,u+2.04,.51,2.99,.07);
+  const chowders=wall(xy([-2.25,-44.62]),xy([-.97,-60.83]));
+  balcony(chowders,0,chowders.length,3.54,1.05);
+  for(let u=.33;u+2.24<chowders.length;u+=2.66){
+    windows(chowders,u,u+2.24,.40,2.78,.13);
+    windows(chowders,u+.11,u+2.14,4.21,5.91,.16);
   }
+  chowders.box(cream,7.02,13.71,2.78,3.30,.15,.39);
+  letters(chowders,'CHOWDERS',10.37,3.03,.403,5.94,.46,'#453733');
   // The neighboring ground-floor frontage and enclosed escalator establish
   // the view down the centre lane. Its canopy follows mapped stair 1232081306.
   const e=wall(xy([11.70,-23.14]),xy([14.28,-22.99]));
@@ -201,7 +267,11 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   for(let i=0;i<16;i++){
     const a=i*2.6/16,b=(i+1)*2.6/16;
     batch.quad(enamel,crown(a,0),crown(b,0),crown(b,1),crown(a,1));
+    batch.quad(enamel,e.point(a,2.46,.012),e.point(b,2.46,.012),crown(b,0),crown(a,0));
   }
+  e.box(shade,-.04,2.64,2.36,2.62,-.10,.08);
+  letters(e,'ENTRANCE',1.30,2.97,.029,2.15,.42,'#fbf6e1','Arial, sans-serif');
+  letters(e,'AQUARIUM OF THE BAY',1.30,2.50,.085,2.51,.17,'#f3ebcd','Arial, sans-serif');
   for(const u of [.1,2.5])for(const t of [.08,.48,.93])
     beam(batch,frame,e.point(u,.07+t*3.64,-t*10.9),crown(u,t),.065);
   for(let i=0;i<35;i++)e.box(shade,.12,2.48,.065+i*.104,.17+i*.104,-(i+1)*.311,-i*.311);
@@ -210,7 +280,15 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   kiosk.box(enamel,0,2.29,.08,2.72,-2.07,.0);
   windows(kiosk,.095,2.19,.88,2.22,.03);
   kiosk.box(enamel,-.12,2.41,2.34,2.84,-2.20,.19);
-  letters(kiosk,'PIER 39',1.14,2.60,.207,1.91,.38,'#f2e8cf');
+  letters(kiosk,'AQUARIUM',1.14,2.66,.207,2.10,.26,'#f2f3e6');
+  letters(kiosk,'OF THE BAY',1.14,2.44,.207,1.84,.20,'#f2f3e6');
+  kiosk.box(cream,-.09,2.38,.85,.94,-.03,.21);
+  for(let i=0;i<3;i++){
+    const u=.15+i*.71;
+    kiosk.box(shade,u,u+.59,1.01,1.76,.079,.10);
+    kiosk.panel(i===1?teal:navy,u+.045,u+.55,1.08,1.68,.109);
+    kiosk.panel(cream,u+.09,u+.50,1.16,1.20,.113);
+  }
   for(const x of [-.03,2.29])beam(batch,frame,kiosk.point(x,.08,.055),kiosk.point(x,2.33,.055),.06);
   const booth=wall(xy([-4.60,-25.44]),xy([-2.21,-25.28]));
   booth.box(wood,0,booth.length,.07,2.69,-2.1,0);
