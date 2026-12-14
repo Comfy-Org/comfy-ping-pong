@@ -389,15 +389,12 @@ export function buildFloor(scene, shell, arena) {
     box(0.055, DROP_CEIL, 0.05, alu, room.minX + 1.25, 0, z, { cast: false });
   }
   g = floor;
-  // The room sits in the left window bay. The glass ends before the open desk aisle.
+  // The small office has a solid wall toward the table and a glazed doorway on the aisle.
   const endRoom = END_MEETING;
   const endDoor = endRoom.minZ + 0.58;
-  officePane(endRoom.minX, endRoom.maxX, endRoom.maxZ, endRoom.maxZ);
+  partition('x', endRoom.minX, endRoom.maxX, endRoom.maxZ);
   officePane(endRoom.maxX, endRoom.maxX, endRoom.minZ, endDoor);
   officePane(endRoom.maxX, endRoom.maxX, endDoor + 1.05, endRoom.maxZ);
-  for (const x of [endRoom.minX, (endRoom.minX + endRoom.maxX) / 2, endRoom.maxX]) {
-    box(0.045, DROP_CEIL, 0.045, alu, x, 0, endRoom.maxZ, { cast: false });
-  }
 
   // The conference room south of the game room: its glass front onto the corridor runs on a slant,
   // with a bulkhead over it; a wooden slat ceiling and a poster inside.
