@@ -7,7 +7,7 @@ import {offsetPath} from './MissionCrossing.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {StreetReflections} from './StreetReflections.js';
 import {facadeLettering} from './FacadeLettering.js';
-import {beam,finishPierTimber} from './WaterfrontFixtures.js';
+import {beam,finishPierTimber,weatheredDecking} from './WaterfrontFixtures.js';
 import {buildDonutWindow} from './Pier39Donuts.js';
 import {buildPier39UpperWalk} from './Pier39UpperWalk.js';
 import {curbLantern} from './PierBulkhead.js';
@@ -83,7 +83,8 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   decking.map=boards;decking.userData.groundTiling=true;
   slab([[-30,-14],[48,-6],[49,-38],[27,-69],[14,-90],[-20,-90]],.047,decking);
   ground.floor(decking,boardwalk.map(xy),.084);
-  ground.floor(decking,bend.map(xy),.086);
+  const weatheredBoards=weatheredDecking(decking,xy([11.2,-65.0]),xy([12.4,-84.0]));
+  ground.floor(weatheredBoards,bend.map(xy),.086);
   buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,pave);
   buildCrabTopiary(batch,w,solid,parent,environment);
   curbLantern(batch,xy(plazaLamp),solid('#3b4743'),solid('#e3d0a4',.48),.84);
@@ -132,8 +133,9 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   // view under the bridge (OSM 128240115 and 128240146).
   const cedar=solid('#8a7161'),paint=solid('#bca789');
   shell(plan.buildingB,6.74,cedar,9);shell(plan.buildingP,7.52,paint);
-  slab([[-17,-69],[26,-69],[25,-87],[17,-112],[7,-135],[-17,-134],[-19,-102]],.052,decking);
-  buildDonutWindow(batch,parent,wall(xy(plan.buildingB[9]),xy(plan.buildingB[10])),solid,glass);
+  slab([[-17,-69],[26,-69],[25,-87],[17,-112],[7,-135],[-17,-134],[-19,-102]],.052,weatheredBoards);
+  const trishWall=wall(xy(plan.buildingB[9]),xy(plan.buildingB[10]));
+  buildDonutWindow(batch,parent,trishWall,solid,glass);
   for(const [ring,indices] of [[plan.buildingB,[3,4,5,6,7,8,11]],[plan.buildingP,[15,16,17,18]]]){
     for(const i of indices){
       const a=xy(ring[i]),b=xy(ring[(i+1)%ring.length]);
@@ -149,15 +151,21 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   }
   // The recessed bay immediately beyond the donut marquee has the red Golden Gate
   // storefront visible in the same exterior photograph. Its red surround runs across the display bay.
-  const gifts=wall(xy(plan.buildingB[11]),xy(plan.buildingB[12]));
-  const oxide=solid('#a33d33'),display=solid('#3f423b');
-  gifts.box(oxide,.04,3.20,.09,3.40,.10,.315);
-  gifts.box(display,.33,2.91,.15,2.69,.315,.33);
-  for(let u=.48;u<2.83;u+=.46){
-    gifts.panel(glass,u,u+.38,.35,2.49,.342);
+  const end=trishWall.length,portal=end+2.27;
+  const oxide=solid('#b84036'),display=solid('#393731');
+  oxide.emissive.set('#692926');
+  // The footprint steps back here. Set the display inside that recess and
+  // span its mouth with the sign, as seen past the last serving window.
+  trishWall.box(display,end+.04,portal,.09,2.84,-1.65,-1.55);
+  for(let u=end+.12;u<portal-.16;u+=.48){
+    trishWall.panel(glass,u,u+.43,.35,2.44,-1.54);
   }
-  gifts.box(oxide,.02,3.22,2.70,3.33,.32,.46);
-  letters(gifts,'GOLDEN GATE',1.62,3.035,.47,2.97,.57,'#f5e8ce','Georgia, serif',{archRise:.069});
+  for(const [a,b] of [[end+.02,end+.16],[portal-.21,portal]]){
+    trishWall.box(display,a,b,.09,3.01,-1.55,-.12);
+    trishWall.box(oxide,a,b,.09,3.01,-.12,.08);
+  }
+  trishWall.box(oxide,end+.02,portal,2.52,3.08,-1.55,.08);
+  letters(trishWall,'GOLDEN GATE',end+1.14,2.83,.10,2.08,.48,'#ffefd6','Georgia, serif',{archRise:.11});
   shell(plan.eagle,6.15,cream);
   shell(plan.east,6.85,honey);
   shell(plan.west,7.75,cream);

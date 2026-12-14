@@ -18,6 +18,26 @@ export function finishPierTimber(frame, ...materials) {
   }
 }
 
+// Blend an older finish into the same continuous plank texture along a walk.
+export function weatheredDecking(decking,start,end){
+  const material=decking.clone();
+  const direction=new THREE.Vector2(end[0]-start[0],end[1]-start[1]);
+  direction.divideScalar(direction.lengthSq());
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.deckStart={value:new THREE.Vector2(...start)};
+    shader.uniforms.deckDirection={value:direction};
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nuniform vec2 deckStart, deckDirection; varying float deckWear;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\ndeckWear = clamp(dot(position.xz-deckStart,deckDirection),0.0,1.0);');
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nvarying float deckWear;')
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        float grey = dot(diffuseColor.rgb, vec3(.2126,.7152,.0722));
+        diffuseColor.rgb = mix(diffuseColor.rgb, grey*vec3(.132,.140,.151), smoothstep(0.,1.,deckWear));`);
+  };
+  return material;
+}
+
 // Revolve a [height, radius] profile directly into a static waterfront surface batch.
 export function turned(batch,mat,x,z,profile,sides=16) {
   const point=(i,[y,r])=>[x+r*Math.cos(i*2*Math.PI/sides),y,z+r*Math.sin(i*2*Math.PI/sides)];
