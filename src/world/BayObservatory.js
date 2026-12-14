@@ -1,0 +1,233 @@
+// EHDD first-floor plan and sections B/C (Architect, June 2013, pp. 286–289),
+// registered to the Pier 15 slip and east corners on OSM way 1390720125.
+// Heights, window spacing and gallery furnishings are estimated from Bruce
+// Damonte's lagoon and upper-gallery photographs on the architect's project page.
+import * as THREE from 'three';
+import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
+import { StreetReflections } from './StreetReflections.js';
+import { pierPoint as xy, pierCoordinates } from './PierOne.js';
+import { uprightReflection } from './WaterfrontReflections.js';
+import { beam, turned, pierGuardrail } from './WaterfrontFixtures.js';
+
+export const bayEndEdge=[[-597.79,264.82],[-597.91,256.08],[-595.69,256.15],
+  [-595.85,237.05],[-595.76,231.79],[-592.56,207.89],[-588.04,174.57],
+  [-579.08,174.39],[-578.96,186.69],[-575.61,186.65]];
+// One continuous ring from the south walkway, around the pavilion and onto
+// the western overlook. The two concave corners bound the enclosed rooms.
+export const bayEndReturn=[...bayEndEdge,[-575.24,207.64],[-571.12,207.56],
+  [-570.73,218.92],[-561.28,218.76],[-561.03,231.12],[-582.56,231.44],
+  [-582.20,256.22],[-552.33,255.78],[-552.29,258.65],[-514.87,258.20]];
+
+const northShed=[[-655.22,23.69],[-611.97,23.01],[-608.2,255.12],[-621.73,255.33],
+    [-621.69,261.01],[-651.4,261.48]];
+const west=[-582.56,231.44];
+const depth=24.78,width=21.53;
+const site=(x,d)=>[west[0]+x+.0145*d,west[1]+d-.0145*x];
+// Only remove the coarse land cells east of the pier bulkheads. The water
+// surface and the individual pile-supported aprons render at their own grades.
+const u=([x,,z])=>pierCoordinates(x,z)[0], v=([x,,z])=>pierCoordinates(x,z)[1];
+export const lagoonTerrainCut=[p=>u(p)+659,p=>-501-u(p),p=>v(p)-21,p=>282-v(p)];
+export const northHead=[[-597.79,264.82],[-604.52,264.99],[-657.87,266.05],
+  [-657.96,261.59],[-651.40,261.48],[-621.69,261.01],[-621.73,255.33],
+  [-608.20,255.12],[-604.73,256.22],[-597.91,256.08]];
+export const harpBase=[-600.9,263.30];
+export function lagoonReflectors(){
+  const face=(a,b,bottom,top,colour)=>uprightReflection(xy(a),xy(b),bottom,top,colour);
+  return [face(site(0,0),site(width,0),.09,4.4,'#a29b87'),
+    face(site(0,0),site(width,0),4.4,8.87,'#afc2be'),
+    face(site(0,0),site(width,0),8.87,10.2,'#545b59'),
+    face([-561.48,207.4],[-564.30,37],-.65,6.8,'#8b8880'),
+    face([-608.20,255.12],[-611.97,23.01],-.65,6.50,'#9b9990')];
+}
+
+const gyroidBase=[-582.6,181.8];
+const terraceTables=[[-578.8,225.4],[-573.2,225.3],[-567.2,225.2]];
+const lagoonLamps=[[-594.2,239,4.3],[-590.4,209.7,4.3],[-585.5,179,4.3],[-565.4,220.4,8.55]];
+export const lagoonFixtures=[[...gyroidBase,1.55],...terraceTables.map(([u,v])=>[u,v,1.23]),...lagoonLamps.map(([u,v])=>[u,v,.15])];
+
+// The Exploratorium's Geometry Playground exhibit is a thick gyroid clipped
+// to a cube. Sampling the periodic surface leaves genuine sightlines through it.
+function buildGyroid(parent,wood){
+  const resolution=28;
+  const field=new MarchingCubes(resolution,wood,false,false,7500);
+  field.isolation=0;
+  const coordinate=i=>i*2/resolution-1;
+  for(let k=0;k<resolution;k++)for(let j=0;j<resolution;j++)for(let i=0;i<resolution;i++){
+    const x=coordinate(i),y=coordinate(j),z=coordinate(k);
+    const a=x*3.80+.45,b=y*3.80+.90,c=z*3.80+.16;
+    const sheet=Math.sin(a)*Math.cos(b)+Math.sin(b)*Math.cos(c)+Math.sin(c)*Math.cos(a);
+    const shell=.25-Math.abs(sheet),boundary=.84-Math.max(Math.abs(x),Math.abs(y),Math.abs(z));
+    field.setCell(i,j,k,Math.min(shell,boundary*4));
+  }
+  field.update();
+  const shape=new THREE.BufferGeometry();
+  for(const name of ['position','normal']){
+    const buffer=field.geometry.getAttribute(name);
+    shape.setAttribute(name,new THREE.BufferAttribute(buffer.array.slice(0,3*field.count),3));
+  }
+  const model=new THREE.Mesh(shape,wood),[x,z]=xy(gyroidBase);
+  model.name='Geometry Playground gyroid';model.scale.setScalar(1.55);
+  model.position.set(x,1.38,z);model.rotation.y=.36;parent.add(model);
+  field.geometry.dispose();
+}
+
+export function buildBayObservatory(batch,wall,solid,m,parent){
+  const frame=solid('#434844'), cap=solid('#626562'), slab=solid('#c3c1b7');
+  const [gx,gz]=xy(site(width/2,depth/2));
+  const sheds=[{id:25489458,h:6.65,p:[...northShed,northShed[0]]},
+    {id:25478444,h:7.47,p:[[-564.3,37],[-561.28,219.36],[-518,219],[-521,37],[-564.3,37]]}];
+  const reflections=new StreetReflections({buildings:sheds},xy,{observatory:{position:{x:gx,y:4.9,z:gz}}});
+  const glass=reflections.clearGlass('observatory',{color:'#b7cacc',opacity:.21,reflectivity:.46});
+  buildGyroid(parent,solid('#ab784f'));
+  const warm=solid('#f0dfba'),ceiling=solid('#dcd8c8');
+  ceiling.emissive.set('#f3e2b7');ceiling.emissiveIntensity=.31;
+  warm.emissive.set('#ffebc1');warm.emissiveIntensity=.28;
+  const floor=(mat,x1,x2,d1,d2,y)=>batch.floor(mat,[[x1,d1],[x2,d1],[x2,d2],[x1,d2]].map(([x,d])=>xy(site(x,d))),y);
+  const face=(x,d,endX,endD)=>wall(xy(site(x,d)),xy(site(endX,endD)));
+  const front=face(0,0,width,0);
+  // The two glazed stories share an exposed slab. The low glazed connector
+  // beside them has a separate flat terrace roof in EHDD's transverse section.
+  for(const [x1,x2,d1,d2,high,mat] of [[0,width,0,depth,.075,slab],[0,width,0,depth,4.46,slab],
+    [0,width,0,depth,10.17,m.roof],[width,30.5,0,depth,.075,slab],[width,30.5,0,depth,4.46,slab]]){
+    floor(mat,x1,x2,d1,d2,high);
+  }
+  floor(ceiling,.04,width-.04,.04,depth-.04,9.85);
+  floor(ceiling,.04,width-.04,.04,depth-.04,4.17);
+  const core=face(12,9,18,9);
+  core.box(slab,0,6,.09,4.18,-.15,.15);
+  core.box(slab,2.0,5.9,4.46,8.52,-.15,.15);
+  function glazed(w,upper,bays){
+    const h=upper?10.17:4.46,pitch=w.length/bays;
+    w.panel(glass,0,w.length,.11,h-.15,-.05);
+    for(const [lo,hi] of [[.08,.18],[3.42,3.48],[4.19,4.48],...(upper?[[4.70,4.76],[7.96,8.02],[8.80,8.85],[9.89,10.18]]:[])]){
+      w.box(frame,0,w.length,lo,hi,-.15,.033);
+    }
+    for(let i=0;i<=bays;i++){
+      const x=i*pitch;
+      w.box(frame,x-.028,x+.028,.12,h-.13,-.10,.035);
+      if(i%4===0)w.box(cap,x-.075,x+.075,.09,h-.13,-.37,-.17);
+    }
+    if(upper)w.panel(cap,0,w.length,8.88,9.87,-.065);
+  }
+  glazed(front,true,16);
+  glazed(face(width,depth,0,depth),true,16);
+  glazed(face(0,depth,0,0),true,17);
+  glazed(face(width,0,width,depth),true,17);
+  glazed(face(width,0,30.5,0),false,6);
+  glazed(face(30.5,depth,width,depth),false,6);
+  const eastRoom=face(30.5,depth,30.5,0);
+  eastRoom.box(slab,0,depth,.07,4.45,-.16,0);
+  // Visible structure and furniture give the viewer actual parallax through
+  // the near pane and the opposite bay-facing windows.
+  for(let x=1.15;x<width;x+=5.15){
+    const line=face(x,0,x,depth);
+    line.box(slab,.20,depth-.20,9.62,10.12,-.085,.085);
+    for(const d of [.75,depth-.75]){
+      const [a,b]=xy(site(x,d));turned(batch,cap,a,b,[[.09,.11],[9.88,.11]],8);
+    }
+    for(const d of [5,11,18])line.box(warm,d,d+2.4,9.49,9.53,-.09,.09);
+  }
+  for(const d of [3.7,9.2,15.5,21.2])for(const x of [3.4,8.6,14.7]){
+    const [a,b]=xy(site(x,d));turned(batch,m.iron,a,b,[[.08,.31],[.15,.31],[.17,.065],[.78,.065]],10);
+    turned(batch,slab,a,b,[[.76,.56],[.81,.56],[.814,.001]],18);
+    for(const dx of [-.88,.88]){
+      const w=face(x+dx,d,x+dx,d+1);
+      w.box(m.iron,-.14,.14,.10,.43,-.025,.025);
+      w.box(m.green,-.19,.19,.43,.48,-.18,.18);
+      w.box(m.green,-.19,.19,.47,.78,dx>0?.14:-.18,dx>0?.18:-.14);
+    }
+  }
+  // Shallow exhibit tables on the upper level as seen through the glass.
+  for(const [x,d] of [[3.6,5.7],[8.8,12.3],[16,4.8],[5.8,19]]){
+    const w=face(x,d,x+1,d);
+    w.box(m.pile,-1.02,1.02,5.41,5.50,-.49,.49);
+    for(const u of [-.79,.79])w.box(frame,u-.04,u+.04,4.46,5.41,-.34,.34);
+  }
+  front.box(cap,3.2,7.05,10.18,10.72,-9.4,-6.6);
+  front.box(m.roof,4.1,5.6,10.72,11.25,-8.8,-7.4);
+  const patioSeat=solid('#b5ad45'),wood=solid('#a88053');
+  for(const [u,v] of terraceTables){
+    const [x,z]=xy([u,v]);
+    turned(batch,m.iron,x,z,[[.06,.31],[.12,.31],[.15,.06],[.77,.06]],12);
+    turned(batch,wood,x,z,[[.76,.64],[.81,.64],[.813,.001]],24);
+    for(let k=0;k<4;k++){
+      const t=Math.PI*k/2,dx=Math.cos(t),dz=Math.sin(t);
+      const pos=(offset,side)=>xy([u+dx*offset-dz*side,v+dz*offset+dx*side]);
+      const chair=wall(pos(.91,0),pos(.91,1));
+      chair.box(patioSeat,-.2,.2,.44,.48,-.19,.20);
+      chair.box(patioSeat,-.2,.2,.48,.79,-.20,-.16);
+      for(const j of [-.16,.16])for(const k of [-.14,.14])chair.box(cap,j-.015,j+.015,.06,.44,k-.015,k+.015);
+    }
+  }
+  for(const [u,v,h] of lagoonLamps){
+    const [x,z]=xy([u,v]),arm=wall(xy([u,v]),xy([u+1,v]));
+    turned(batch,cap,x,z,[[.055,.15],[.13,.15],[.21,.085],[h,.069]],10);
+    arm.box(cap,-.45,h>6?2.83:.53,h-.12,h,-.075,.075);
+    arm.box(warm,h>6?1.55:-.37,h>6?2.8:.43,h-.17,h-.12,-.09,.09);
+  }
+  // Instrument buoy seen in the lagoon photograph.
+  const [bx,bz]=xy([-590.72,164.4]);
+  turned(batch,m.roof,bx,bz,[[-2.47,.42],[-2.21,.59],[-2.01,.56],[-1.91,.43],[-1.90,.01]],18);
+  turned(batch,m.red,bx,bz,[[-2.20,.60],[-2.10,.60]],18);
+  turned(batch,cap,bx,bz,[[-1.90,.12],[-1.38,.12],[-1.37,.095],[-.57,.04]],10);
+  // Rows of cut-off piles remain visible in the open slip west of the plaza.
+  for(let u=-593.6;u<=-577;u+=4.6)for(let v=119;v<189;v+=5.3){
+    if(v>174 && u> -588)continue;
+    const [x,z]=xy([u+(v-120)*.014,v]);
+    const top=-1.63+.09*Math.sin(u*2.1+v*.62);
+    turned(batch,m.pile,x,z,[[-3.1,.20],[top,.205],[top+.003,.001]],10);
+  }
+  // The north wall of the old shed has a low projecting service canopy.
+  const shed=wall(xy([-561.48,207.4]),xy([-564.30,37]));
+  shed.box(m.shadow,0,shed.length,-.63,.051,-.15,8.46);
+  for(let s=1.2;s<shed.length;s+=3.25){
+    const [x,,z]=shed.point(s,0,8.12);
+    turned(batch,m.pile,x,z,[[-3.3,.22],[-.63,.25]],8);
+  }
+  shed.box(m.roof,0,shed.length,6.08,6.27,-.08,7.85);
+  shed.box(cap,0,shed.length,.44,.57,8.30,8.45);
+  for(let s=1.5;s<shed.length;s+=5.4){
+    shed.box(ceiling,s,s+.09,5.96,6.07,0,7.73);
+    shed.box(warm,s+.14,s+.89,4.20,4.29,.21,.29);
+    beam(batch,cap,shed.point(s,6.92,0),shed.point(s,6.12,7.62),.052);
+  }
+}
+
+// Only the lagoon-facing shed and bay head are visible on this approach.
+// OSM 25489458 and 1390720126 locate the step in the Pier 17 roof and apron.
+export function buildNorthHead(batch,ground,wall,solid,m,concrete){
+  ground.floor(concrete,northHead.map(xy),.055);
+  for(let i=0;i<northShed.length;i++){
+    const w=wall(xy(northShed[i]),xy(northShed[(i+1)%northShed.length]));
+    w.box(m.shed,0,w.length,.04,6.65,-.12,.02);
+    w.box(m.roof,-.05,w.length+.05,6.58,6.79,-.16,.13);
+    if(i===1)for(let k=4;k<w.length-3;k+=9.5){
+      w.box(m.shadow,k-2.64,k+2.64,.1,3.60,-.07,.09);
+      w.panel(m.door,k-2.52,k+2.52,.12,3.49,.10);
+      w.panel(m.industrial,k-2.5,k+2.5,5.18,5.95,.06);
+    }
+  }
+  batch.floor(m.roof,northShed.map(xy),6.65);
+  const apron=wall(xy(northShed[1]),xy(northShed[2]));
+  apron.box(m.roof,0,apron.length,-.66,.055,0,3.45);
+  for(let x=1;x<apron.length;x+=3.4){
+    const [a,,b]=apron.point(x,0,3.04);
+    turned(batch,m.pile,a,b,[[-3,.22],[-.65,.25]],8);
+  }
+  for(const [a,b] of [[northHead[0],northHead[2]],[northHead[2],northHead[3]],
+    [northHead[8],northHead[9]]]){
+    const edge=wall(xy(a),xy(b));
+    edge.box(m.shadow,0,edge.length,-.67,.055,-.10,.10);
+    pierGuardrail(edge,m.iron);
+  }
+  const [u,v]=harpBase,w=wall(xy([u,v]),xy([u+1,v]));
+  // Douglas Hollis's wind harp, 27 ft and seven strings per the museum.
+  const steel=solid('#a3a8a3');
+  w.box(m.iron,-.76,.76,.055,.15,-.43,.43);
+  for(const side of [-1,1]){
+    beam(batch,steel,w.point(side*.46,.14,0),w.point(side*.33,3.52,0),.095);
+    beam(batch,steel,w.point(side*.33,3.52,0),w.point(side*1.94,8.23,0),.079);
+  }
+  beam(batch,steel,w.point(-1.94,8.23,0),w.point(1.94,8.23,0),.086);
+  for(let i=-3;i<=3;i++)beam(batch,m.iron,w.point(i*.085,3.4,0),w.point(i*.53,8.19,0),.016);
+}

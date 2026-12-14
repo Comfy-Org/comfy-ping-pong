@@ -1,3 +1,4 @@
+import { lagoonTerrainCut, lagoonReflectors } from './BayObservatory.js';
 import { buildPierFifteen, pierFifteenPalms } from './PierFifteen.js';
 import { buildPierNine, pierNinePalms } from './PierNine.js';
 import { broadwayTerrainCut, buildBroadwayWaterfront } from './BroadwayWaterfront.js';
@@ -715,6 +716,7 @@ export class HowardFrontage {
     const sea=createBayWater([
       {faces:pierHalfReflectors(),distance:110},
       {faces:pierSevenReflectors(),distance:55},
+      {faces:lagoonReflectors(),distance:94},
       {faces:pierNineReflectors(bay?.buildings ?? [],project),distance:150},
     ]);
     this.waterTime = sea.uniforms.time;
@@ -749,8 +751,8 @@ export class HowardFrontage {
       ],
       -0.17,
     );
-    batch.quad(sea, [-1200,-2.2,HOWARD_JOIN], [1200,-2.2,HOWARD_JOIN],
-      [1200,-2.2,-1200], [-1200,-2.2,-1200]);
+    batch.quad(sea, [-1350,-2.2,HOWARD_JOIN], [1200,-2.2,HOWARD_JOIN],
+      [1200,-2.2,-1200], [-1350,-2.2,-1200]);
     this.ground.strip(
       walk,
       [
@@ -1004,7 +1006,7 @@ export class HowardFrontage {
     this.parent.getObjectByName('Distant bay horizon').children.forEach(mesh=>{ mesh.frustumCulled=false; });
     this.parent.add(buildWestBayBridge(project));
     const skyline = new SurfaceBatch();
-    buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset, broadwayTerrainCut, this.parent);
+    buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset, [broadwayTerrainCut,lagoonTerrainCut], this.parent);
     skyline.finish(this.parent, 'Financial District skyline', false);
   }
 }
