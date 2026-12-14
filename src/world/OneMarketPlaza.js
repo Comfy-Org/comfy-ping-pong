@@ -1,17 +1,21 @@
+import * as THREE from 'three';
+import { CurtainWallGlazing } from './CurtainWallGlazing.js';
+
 // OSM footprints from bayview.json. SF Planning's 1 Market determination (2017)
 // gives 43 and 27 stories on a six-story podium. Its 75 Howard draft EIR gives
 // approximate heights of 583 and 400 feet. Bay divisions are estimated from
 // Dead.rabbit's April 2021 street photographs and the 2010 aerial by Craig Howell.
 const towers = [
-  { name: 'Steuart Tower', height: 121.9, floors: 27, longBays: 5 },
+  { name: 'Steuart Tower', height: 121.9, floors: 27, longBays: 5, cornerShades: [5, 32, 113] },
   { name: 'Spear Tower', height: 177.7, floors: 43, longBays: 6 },
 ];
 const podiumHeight = 25;
 
-function curtainWall(w, materials, bays, floors, base, cap, floorPitch) {
+function curtainWall(w, materials, bays, floors, base, cap, floorPitch, glazing, shadeBank) {
   const { frame, glass, sash, blinds } = materials;
   const bay = w.length / bays;
-  w.panel(glass, 0, w.length, base, cap, -.34);
+  if (glazing) glazing.addWall(w,bays,base,cap,floorPitch,shadeBank);
+  else w.panel(glass, 0, w.length, base, cap, -.34);
   // Continuous dark mullions disappear behind the pale floor bands and columns.
   for (let i = 1; i < bays * 5; i++) {
     if (i % 5) w.panel(sash, i * bay / 5 - .03, i * bay / 5 + .03, base, cap, -.30);
@@ -23,6 +27,7 @@ function curtainWall(w, materials, bays, floors, base, cap, floorPitch) {
   for (let row = 0; row < floors; row++) {
     const y = base + row * floorPitch;
     w.box(frame, 0, w.length, y, y + .63, -.36, .06);
+    if (glazing) continue;
     for (let i = 0; i < bays; i++) {
       const code = (i*73+row*37+Math.floor(w.length)*11) % 23;
       if(code<7) {
@@ -40,13 +45,15 @@ function curtainWall(w, materials, bays, floors, base, cap, floorPitch) {
   w.box(frame, 0, w.length, base + floors * floorPitch, cap, -.36, .12);
 }
 
-function towerExterior(ring, spec, batch, sides, materials) {
+function towerExterior(ring, spec, batch, sides, materials, glazing) {
   const { height, floors, longBays } = spec;
   const pitch = (height - 2.7 - podiumHeight) / (floors - 6);
   for (const w of sides(ring)) {
     const bays = w.length > 39 ? longBays : 4;
-    curtainWall(w, materials, bays, 6, 0, podiumHeight, (podiumHeight - .85) / 6);
-    curtainWall(w, materials, bays, floors - 6, podiumHeight, height, pitch);
+    curtainWall(w, materials, bays, 6, 0, podiumHeight, (podiumHeight - .85) / 6, glazing);
+    // The first bay on Steuart's northwest return has a vertical stack of silver shades.
+    const shadeBank = w.tz > .98 ? spec.cornerShades : undefined;
+    curtainWall(w, materials, bays, floors - 6, podiumHeight, height, pitch, glazing, shadeBank);
   }
   batch.floor(materials.roof, ring, height);
   // The aerial shows a separate rectangular mechanical enclosure inside each parapet.
@@ -130,7 +137,7 @@ function railwayBuilding(ring, totalHeight, batch, sides, mats) {
   }
 }
 
-export function buildOneMarketPlaza(buildings, footprint, batch, sides, solid, glass, brickMap) {
+export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, solid, glass, brickMap) {
   const modeled = new Set();
   const outline = buildings.find(b => b.n === 'One Market Plaza');
   if (!outline) return modeled;
@@ -160,10 +167,23 @@ export function buildOneMarketPlaza(buildings, footprint, batch, sides, solid, g
   podiumExterior(podiumRing, batch, sides, materials);
   modeled.add(outline);
   modeled.add(podium);
+  // Reflect the two towers and their nearest distinctive office blocks in the same
+  // world coordinates as the visible scene. Use the railway building's main eave.
+  const heights = new Map(towers.map(t => [t.name,t.height]));
+  heights.set('Southern Pacific Building',44);
+  const neighbors = ['The Spear','Federal Reserve Bank of San Francisco'];
+  const bounds = buildings.filter(b => heights.has(b.n) || neighbors.includes(b.n)).map(b => {
+    const box = new THREE.Box3();
+    for(const [x,z] of footprint(b)) box.expandByPoint(new THREE.Vector3(x,0,z));
+    box.max.y = heights.get(b.n) ?? b.h;
+    return box;
+  });
+  const glazing = new CurtainWallGlazing(bounds);
   for (const [i, b] of matches.entries()) {
-    towerExterior(footprint(b), towers[i], batch, sides, materials);
+    towerExterior(footprint(b), towers[i], batch, sides, materials, glazing);
     modeled.add(b);
   }
+  glazing.finish(parent);
   const landmark = buildings.find(b => b.n === 'Southern Pacific Building');
   if (landmark) {
     railwayBuilding(footprint(landmark), landmark.h, batch, sides, materials);
