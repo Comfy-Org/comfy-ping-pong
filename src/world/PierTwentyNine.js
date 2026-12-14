@@ -435,11 +435,14 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   const basis=wall(xy(site(0,0)),xy(site(1,0)));
   m.stucco.map=map;m.stucco.userData.wallTiling=true;m.stucco.userData.wallBasis=[basis.tx,basis.tz];
   const fill=(ring,y,mat)=>ground.floor(mat,ring.map(xy),y);
+  const baySurface=buildBayStop(batch,ground,wall,point35,(x,z)=>relative35(...pierCoordinates(x,z)),parent,solid,{concrete,roads,paving,trim:m.trim});
   const cycleway=solid('#789782'),redCurb=solid('#a45347');
   for(let i=1;i<curb.length;i++){
     const a=curb[i-1],b=curb[i];
     const band=(lo,hi)=>[[a[0],a[1]+lo],[b[0],b[1]+lo],[b[0],b[1]+hi],[a[0],a[1]+hi]];
-    fill(band(-48,0),-.09,roads);fill(band(-23,-10.9),-.08,paving);
+    const besidePier35=a[0]<=south35[0] && b[0]>=north35[0]-8;
+    fill(band(-48,0),-.09,besidePier35?baySurface.road:roads);
+    fill(band(-23,-10.9),-.08,besidePier35?baySurface.median:paving);
     const oppositeArch=a[0]>=-1181 && a[0]<=-1158;
     fill(band(-1.72,-.16),-.077,oppositeArch?roads:cycleway);
     if(oppositeArch)fill(band(-1.82,-1.70),-.067,m.trim);
@@ -447,7 +450,6 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     const painted=landingCurb.includes(a) && landingCurb.includes(b) && a[0]<=-1342.4;
     f.box(painted?redCurb:m.lip,0,f.length,-.09,.056,-.07,painted ? .31 : .06);
   }
-  buildBayStop(batch,ground,wall,point35,(x,z)=>relative35(...pierCoordinates(x,z)),parent,solid,{concrete,roads,trim:m.trim});
   buildNorthPointMedian(ground,wall,paving,solid('#9b978e'));
   // Twin-arm median light and paired waterfront banners, September 2026 Street View.
   const pole=site(-134.55,-19.56);

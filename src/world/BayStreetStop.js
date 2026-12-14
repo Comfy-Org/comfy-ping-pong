@@ -3,12 +3,13 @@
 // The March 2026 street-level photograph fixes the seaward shelter elevation.
 import * as THREE from 'three';
 import {allowFootprint} from './WalkableFootprint.js';
+import {GroundSunMask} from './GroundSunMask.js';
 import {beam,turned} from './WaterfrontFixtures.js';
 import {facadeLettering} from './FacadeLettering.js';
 
 const stops=[
-  {end:34.15,north:11.67,pad:.70,depth:25.15,sign:1,centre:18.1,junction:41.14},
-  {end:32.97,north:-.30,pad:-10.86,depth:35.74,sign:-1,centre:24.0,junction:39.72},
+  {end:34.15,north:11.67,pad:.70,depth:25.15,rear:-1.33,edge:2.22,sign:1,centre:18.1,junction:41.14},
+  {end:32.97,north:-.30,pad:-10.86,depth:35.74,rear:-1.98,edge:1.52,sign:-1,centre:24.0,junction:39.72},
 ];
 const crossAt=d=>44.19-(d-3.63)*.1467;
 const crossing=[[crossAt(3.6)-1.9,3.6],[crossAt(3.6)+1.9,3.6],
@@ -18,17 +19,22 @@ const zone={id:'bay-street-stop',name:'The Embarcadero & Bay · F Market & Wharv
 
 export function bayStopZone(s,d){
   if(Math.abs(s-crossAt(d))<2.1 && d>=7 && d<=43)return zone;
-  return stops.some(t=>s>=t.pad-2.8 && s<t.junction && Math.abs(d-depthAt(t,s))<1.96)?zone:null;
+  return stops.some(t=>s>=t.pad-2.8 && s<t.junction && (d-depthAt(t,s))*t.sign>t.rear-.12 && (d-depthAt(t,s))*t.sign<t.edge+.12)?zone:null;
 }
 
 function depthAt(t,s){return t.depth-(s-t.north)*.015;}
 function strip(t,a,b,half){
   return [[a,depthAt(t,a)-half],[b,depthAt(t,b)-half],[b,depthAt(t,b)+half],[a,depthAt(t,a)+half]];
 }
+// Offsets are relative to the shelter line, positive towards the tracks.
+function band(t,a,b,lo,hi){
+  const corner=(s,offset)=>[s,depthAt(t,s)+offset*t.sign];
+  return [corner(a,lo),corner(b,lo),corner(b,hi),corner(a,hi)];
+}
 function outlines(t){
   return {
     approach:strip(t,t.end-.4,t.junction+1,.84),
-    platform:strip(t,t.north-.2,t.end,1.73),
+    platform:band(t,t.north,t.end,t.rear,t.edge),
     ramp:strip(t,t.pad-.22,t.north+.42,1.10),
     pad:strip(t,t.pad-2.64,t.pad+.14,1.27),
   };
@@ -38,7 +44,7 @@ function fixtureLines(t){
   // Each shelter has an open centre, end screens and a double seat on one side.
   for(const x of [-1.93,1.93])lines.push([[t.centre+x,d-.80],[t.centre+x,d+.80],'Shelter end']);
   lines.push([[t.centre+.38*t.sign,d-.32*t.sign],[t.centre+1.5*t.sign,d+.14*t.sign],'Shelter seats']);
-  for(const [a,b,offset,name] of [[t.north+.18,t.end-.35,-1.50,'Island rail'],
+  for(const [a,b,offset,name] of [[t.north+.18,t.end-.35,t.rear+.15,'Island rail'],
     [t.pad-2.48,t.north-.15,-1.03,'Boarding ramp rail']]){
     lines.push([[a,depthAt(t,a)+offset*t.sign],[b,depthAt(t,b)+offset*t.sign],name]);
   }
@@ -62,7 +68,7 @@ export function allowBayStop(point,extend,colliders){
 
 function islandShelter(batch,w,parent,{metal,roof,seat,glass}){
   const point=(u,y,d)=>w.point(u,floor+y,d);
-  const top=u=>3.04-.063*u*u;
+  const top=u=>3.18-.063*u*u;
   for(let i=0;i<8;i++){
     const a=-2.88+i*.72,b=a+.72;
     batch.quad(roof,point(a,top(a),-.99),point(b,top(b),-.99),point(b,top(b),.99),point(a,top(a),.99));
@@ -80,8 +86,8 @@ function islandShelter(batch,w,parent,{metal,roof,seat,glass}){
     for(const h of [.16,.76,2.12])beam(batch,metal,point(u,h,-.8),point(u,h,.8),.058);
     beam(batch,metal,point(u,2.15,-.72),point(u*.53,top(u*.53),-.72),.040);
   }
-  w.box(metal,-1.88,1.88,2.05+floor,2.21+floor,-.79,-.71);
-  facadeLettering(parent,w,'BAY & THE EMBARCADERO',0,2.127+floor,-.70,2.46,.105,'#505754','Arial');
+  w.box(metal,-1.88,1.88,2.18+floor,2.34+floor,-.79,-.71);
+  facadeLettering(parent,w,'BAY & THE EMBARCADERO',0,2.26+floor,-.70,2.46,.105,'#505754','Arial');
   w.box(metal,.42,1.47,floor+.29,floor+.35,-.20,.06);
   for(const u of [.66,1.23]){
     w.box(metal,u-.038,u+.038,floor,floor+.45,-.14,-.045);
@@ -93,9 +99,84 @@ function islandShelter(batch,w,parent,{metal,roof,seat,glass}){
   }
 }
 
+// Bake the two fixed shelters into one small ground mask. The same triangles
+// that form the canopy, seats and screens determine their shadows. Projection
+// and glass transmission are estimated from the March street-level photo.
+function shelterSun(batch,point,coordinates,{glass,roof,metal,seat}){
+  const start=12,near=18,width=16,depth=22,scale=24;
+  const canvas=document.createElement('canvas');
+  canvas.width=width*scale;canvas.height=depth*scale;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);
+  const throwS=-.33,throwD=-1.1;
+  for(const [material,ink] of [[glass,'#353535'],[roof,'#e7e7e7'],[seat,'#fcfcfc'],[metal,'#ffffff']]){
+    const vertices=batch.parts.get(material)??[];
+    ctx.fillStyle=ctx.strokeStyle=ink;
+    ctx.lineWidth=.45;
+    for(let i=0;i<vertices.length;i+=9){
+      ctx.beginPath();
+      for(let j=i;j<i+9;j+=3){
+        const [s,d]=coordinates(vertices[j],vertices[j+2]),h=vertices[j+1]-floor;
+        const x=(s+throwS*h-start)*scale,y=(near+depth-d-throwD*h)*scale;
+        if(j===i)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+      }
+      ctx.closePath();ctx.fill();ctx.stroke();
+    }
+  }
+  const origin=point(start,near);
+  const axis=(s,d)=>point(s,d).map((v,i)=>v-origin[i]);
+  return new GroundSunMask(new THREE.CanvasTexture(canvas),{
+    origin,axisU:axis(start+1,near),axisV:axis(start,near+1),size:[width,depth],
+    throwPerMetre:[throwS,throwD],referenceHeight:floor,shade:[.22,.26,.33],
+  });
+}
+
+function deckFinish(batch,ground,t,point,slabs,joint,yellow,cover){
+  const layer=(material,ring,h)=>batch.floor(material,ring.map(p=>point(...p)),h);
+  // Anchor one joint between the two photographed stencils. Leave the paint
+  // broken at each sawcut and the utility frames flush with the walking deck.
+  const pitch=2.12,anchor=t.centre+.02*t.sign,cuts=[t.north];
+  for(let s=anchor+Math.ceil((t.north-anchor)/pitch)*pitch;s<t.end;s+=pitch)cuts.push(s);
+  cuts.push(t.end);
+  for(let i=1;i<cuts.length;i++){
+    const a=cuts[i-1],b=cuts[i];
+    ground.floor(slabs[(i*7+Math.floor(i/3))%slabs.length],band(t,a,b,t.rear,t.edge).map(p=>point(...p)),floor);
+    if(i>1){
+      layer(joint,band(t,a-.009,a+.009,t.rear,t.edge),floor+.002);
+      const lip=s=>point(s,depthAt(t,s)+(t.edge+.002)*t.sign);
+      const [x,z]=lip(a-.008),[u,v]=lip(a+.008);
+      batch.quad(joint,[x,road,z],[u,road,v],[u,floor,v],[x,floor,z]);
+    }
+    if(b-a>.05)layer(yellow,band(t,a+.015,b-.015,t.edge-.245,t.edge-.095),floor+.004);
+  }
+  for(const [u,offset,w,h] of [[.65,1.17,.48,.34],[.06,.22,.34,.31],[2.95,.89,.57,.37]]){
+    const s=t.centre+u*t.sign;
+    layer(joint,band(t,s-w/2,s+w/2,offset-h/2,offset+h/2),floor+.003);
+    layer(cover,band(t,s-w/2+.016,s+w/2-.016,offset-h/2+.016,offset+h/2-.016),floor+.005);
+    for(const side of [-1,1]){
+      const latch=s+side*(w/2-.047);
+      layer(joint,band(t,latch-.014,latch+.014,offset-.008,offset+.008),floor+.007);
+    }
+  }
+}
+
 export function buildBayStop(batch,ground,wall,point,coordinates,parent,solid,materials){
-  const {concrete,roads,trim}=materials;
-  const metal=solid('#a4a5a0'),roof=solid('#abbcb4'),seat=solid('#b9b8a7'),yellow=solid('#d7b65e'),rail=solid('#557779');
+  const {concrete,roads,trim,paving}=materials;
+  const grain=new THREE.TextureLoader().load(new URL('./textures/transit-concrete.webp',import.meta.url).href);
+  grain.colorSpace=THREE.SRGBColorSpace;grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
+  grain.repeat.setScalar(1/1.6);grain.anisotropy=8;
+  const surface=color=>{
+    const mat=solid(color,.94);mat.map=grain;mat.userData.groundTiling=true;return mat;
+  };
+  const slabs=['#e4dacf','#d3c5b8','#e0d4c7','#cbbfb2'].map(surface);
+  const curb=solid('#ede9df'),joint=solid('#6b655f'),cover=surface('#d2ccc2');
+  const metal=solid('#a4a5a0'),roof=solid('#abbcb4'),seat=solid('#b9b8a7'),yellow=surface('#ffe37a'),rail=solid('#557779');
+  const edgeAxis=point(1,0),origin=point(0,0);
+  curb.map=new THREE.TextureLoader().load(new URL('./textures/transit-curb.webp',import.meta.url).href);
+  curb.map.colorSpace=THREE.SRGBColorSpace;curb.map.wrapS=THREE.RepeatWrapping;
+  curb.map.repeat.set(1/1.5,1/(floor-road));curb.map.offset.y=-road/(floor-road);
+  curb.map.anisotropy=8;curb.userData.wallTiling=true;
+  curb.userData.wallBasis=edgeAxis.map((v,i)=>v-origin[i]);
   roof.emissive.set('#899b8e');roof.emissiveIntensity=.54;
   const glass=new THREE.MeshBasicMaterial({color:'#bcc5bb',transparent:true,opacity:.31,depthWrite:false,side:THREE.DoubleSide});
   const draw=(polygon,h,mat)=>ground.floor(mat,polygon.map(p=>point(...p)),h);
@@ -122,21 +203,20 @@ export function buildBayStop(batch,ground,wall,point,coordinates,parent,solid,ma
     const climb=s=>THREE.MathUtils.lerp(floor,raised,THREE.MathUtils.clamp((t.north-s)/(t.north-t.pad),0,1));
     for(const [poly,height] of [[platform,()=>floor],[ramp,climb],[pad,()=>raised],
       [approach,s=>THREE.MathUtils.lerp(floor,road,(THREE.MathUtils.clamp(s,t.end,t.junction)-t.end)/(t.junction-t.end))]]){
-      draw(poly,(x,z)=>height(coordinates(x,z)[0]),concrete);
+      if(poly===platform){
+        deckFinish(batch,ground,t,point,slabs,joint,yellow,cover);
+      }else draw(poly,(x,z)=>height(coordinates(x,z)[0]),slabs[0]);
       for(let j=0;j<4;j++){
         const a=poly[j],b=poly[(j+1)%4],A=point(...a),B=point(...b);
-        batch.quad(concrete,[A[0],road,A[1]],[B[0],road,B[1]],[B[0],height(b[0]),B[1]],[A[0],height(a[0]),A[1]]);
+        batch.quad(poly===platform?curb:concrete,[A[0],road,A[1]],[B[0],road,B[1]],[B[0],height(b[0]),B[1]],[A[0],height(a[0]),A[1]]);
       }
     }
-    const edge=(a,b,offset,h)=>{
-      const stripe=strip(t,a,b,.055).map(([s,d])=>[s,d+offset*t.sign]);draw(stripe,h+.004,yellow);
-    };
-    edge(t.north+.08,t.end-.08,1.45,floor);edge(t.pad-2.58,t.pad,1.13,raised);
+    batch.floor(yellow,band(t,t.pad-2.58,t.pad,1.075,1.185).map(p=>point(...p)),raised+.004);
     const frame=wall(point(t.centre,depthAt(t,t.centre)+.14*t.sign),point(t.centre+t.sign,depthAt(t,t.centre+t.sign)+.14*t.sign));
     islandShelter(batch,frame,parent,{metal,roof,seat,glass});
-    for(const [x,text] of [[-.90,'STAY BEHIND YELLOW LINE'],[1.05,'S.F. MUNICIPAL RAILWAY']]){
-      const stopMark=facadeLettering(parent,frame,text,x,floor+.009,1.31,1.74,.101,'#37362c','Arial');
-      stopMark.rotateX(-Math.PI/2);
+    for(const [x,text] of [[-1.32,'STAY BEHIND YELLOW LINE'],[1.02,'USE X-WALK TO CROSS STREET']]){
+      const stopMark=facadeLettering(parent,frame,text,x,floor+.009,t.edge-.31,x<0?1.16:1.42,.13,'#37362c','Arial');
+      stopMark.rotateX(-Math.PI/2);stopMark.rotateZ(Math.PI);
     }
     for(const [a,b,name] of fixtureLines(t).filter(line=>line[2].endsWith('rail'))){
       const n=Math.ceil((b[0]-a[0])/2.6);
@@ -150,4 +230,8 @@ export function buildBayStop(batch,ground,wall,point,coordinates,parent,solid,ma
       }
     }
   }
+  const mask=shelterSun(batch,point,coordinates,{glass,roof,metal,seat});
+  const receive=mat=>mask.apply(mat,new THREE.Vector3(1,0,0));
+  for(const mat of [...slabs,cover,curb,yellow,joint])receive(mat);
+  return {road:receive(roads.clone()),median:receive(paving.clone())};
 }
