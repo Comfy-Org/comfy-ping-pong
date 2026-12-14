@@ -2,7 +2,7 @@
 // wharf 281428976, float 224658487, promenade 281255140, passage 1178140751.
 // Above-deck heights are estimated from the March 2019 Tideline photograph and
 // Cass Calder Smith's La Mar plan and waterside elevations.
-import { allowLaMar, buildLaMar, laMarFront, laMarZone } from './LaMar.js';
+import { allowLaMar, buildLaMar, breezewayFront, laMarFront, laMarZone } from './LaMar.js';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { beam, turned } from './WaterfrontFixtures.js';
@@ -139,8 +139,8 @@ function dock(batch,wall,m){
 
 function terrace(batch,wall,m){
   batch.floor(m.roof,pavilion.map(xy),5.44);
-  for(let i=0;i<pavilion.length;i++){
-    const w=wall(xy(pavilion[i]),xy(pavilion[(i+1)%pavilion.length])),len=w.length;
+  function facade(start,finish){
+    const w=wall(xy(start),xy(finish)),len=w.length;
     w.box(m.stone,0,len,.045,.53,-.13,.08);
     w.panel(m.glass,0,len,.53,4.25);
     w.box(m.stone,0,len,4.25,5.48,-.18,.1);
@@ -153,6 +153,12 @@ function terrace(batch,wall,m){
     }
     w.box(m.iron,0,len,3.55,3.63,-.04,.06);
   }
+  for(let i=0;i<pavilion.length-1;i++)facade(pavilion[i],pavilion[i+1]);
+  // The former open gap between ferry buildings is now the enclosed lounge.
+  const a=pavilion.at(-1),b=pavilion[0];
+  const at=u=>[u,a[1]+(u-a[0])*(b[1]-a[1])/(b[0]-a[0])];
+  facade(a,at(breezewayFront[0]));
+  facade(at(breezewayFront[1]),b);
   const face=wall(xy([-40,40.36]),xy([-60.6,40.31]));
   batch.quad(m.canvas,face.point(0,4.0,0),face.point(face.length,4.0,0),
     face.point(face.length,3.25,5),face.point(0,3.25,5));
@@ -213,7 +219,12 @@ export function buildPierHalf(batch,ground,wall,solid,parent,reflection,concrete
   const [lobbyLeft,barRight]=laMarFront;
   for(const [a,b] of [[-73,passage-half],[passage+half,lobbyLeft],[lobbyLeft,barRight],[barRight,-29.73]]){
     const aboveRestaurant=a===lobbyLeft;
-    front.box(m.stone,a,b,aboveRestaurant ? 5.32 : .05,9.20,-12.6,.01);
+    front.box(m.stone,a,b,5.32,9.20,-12.6,.01);
+    if(!aboveRestaurant){
+      const meetsLounge=b===lobbyLeft;
+      front.box(m.stone,a,b,.05,5.32,meetsLounge ? -8.70 : -12.6,.01);
+      if(meetsLounge)front.box(m.stone,a,breezewayFront[0],.05,5.32,-12.6,-8.70);
+    }
     for(let u=a+1.3;u<b-.6;u+=2.28){
       front.panel(m.glass,u-.54,u+.54,5.62,7.44,.028);
       front.panel(m.iron,u-.026,u+.026,5.62,7.44,.043);
