@@ -146,7 +146,7 @@ function buildHills(batch, project, material) {
   }
 }
 
-export function buildFinancialDistrict(batch, buildings, project, wall, inset, quayCut, parent) {
+export function buildFinancialDistrict(batch, buildings, project, wall, inset, terrainCuts, parent) {
   const m = {
     quartz: finish('#c8c9c8'), aluminum: finish('#c5cfdb'), steel: finish('#43515c'),
     roof: finish('#868b92'),
@@ -157,7 +157,7 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, q
   };
   buildHills(batch,project,finish('#828c82'));
   // Replace the coarse 50 m terrain cells wherever the surveyed quay meets the street.
-  batch.cutPlanes(quayCut);
+  for(const cut of terrainCuts)batch.cutPlanes(cut);
   const blockFinishes = ['#aeb3b9','#bdc0ba','#c3b6a9','#96a4ac'].map(frame =>
     windowFinish(frame,['#8f9ca7','#7e8c99','#98a4ad'],2.25,3.3,6,9));
   buildTelegraphCanopy(parent,project,terrainAt);

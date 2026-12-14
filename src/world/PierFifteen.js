@@ -2,12 +2,13 @@
 // 659132373 and 405280553. Heights and setbacks are fitted to the Port's June
 // 2024 street photograph (slide 18). NPS district nomination, section 7, p.133,
 // records two bays per wing, the gabled pavilion and the industrial sash.
+import { bayEndEdge, bayEndReturn, northHead, harpBase, buildNorthHead, buildBayObservatory, lagoonFixtures } from './BayObservatory.js';
 import * as THREE from 'three';
 import { pierPoint as xy, pierCoordinates, archedBay, reflectionBox } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { facadeLettering } from './FacadeLettering.js';
-import { turned, beam } from './WaterfrontFixtures.js';
+import { turned, beam, pierGuardrail } from './WaterfrontFixtures.js';
 
 const north=-572.18, join=-464.8;
 const curb=u=>-1.90-(u+466)*.015;
@@ -16,8 +17,8 @@ const rightCorner=[-511.15,7.29],center=[-539.78,8.55],leftCorner=[-565.60,8.27]
 const frontAt=u=>center[1]+(u-center[0])*(u>center[0]?-.044:.0108);
 const archWidth=4.42,doorDepth=1.42;
 const southEdge=[[-502.68,19.40],[-502.07,49.44],[-509.60,49.57],[-512.93,49.50],
-  [-510.41,205.18],[-503.47,204.96],[-502.81,263.01],[-522.8,263.45]];
-const southApron=[...southEdge,[-522.8,258.29],[-514.87,258.20],[-518.11,58.35],[-520,48.69],[-523.67,37],[-516.04,36.89],[-516.22,19.10],[-510.25,18.61]];
+  [-510.41,205.18],[-503.47,204.96],[-502.81,263.01]];
+const southApron=[...southEdge,...bayEndReturn,[-518.11,58.35],[-520,48.69],[-523.67,37],[-516.04,36.89],[-516.22,19.10],[-510.25,18.61]];
 const quay=[[join,curb(join)],[north,curb(north)],[north,16.5],[-565.7,16.5],leftCorner,
   [center[0]-archWidth,frontAt(center[0]-archWidth)],[center[0]-archWidth,center[1]+doorDepth-.16],
   [center[0]+archWidth,center[1]+doorDepth-.16],[center[0]+archWidth,frontAt(center[0]+archWidth)],
@@ -33,18 +34,23 @@ const lamps=[[-522.29,-1.96,7.65],[-511.80,-.73,5.50],[-497.86,-.18,5.69]];
 const covers=[[-471.8,12.8,1.95],[-478.7,16.4,2.18],[-485.1,11.4,1.15],
   [-492.0,15.4,1.75],[-497.8,12.9,2.03]];
 const pylon=[-502.41,7.95];
+const headZone={id:'pier-seventeen',name:'Pier 17 · Bay walk'};
 const zone={id:'pier-fifteen',name:'Pier 15 · Exploratorium'};
 export const pierFifteenPalms=[[-481.17,-14.74],[-481.48,-25.35],[-512.68,-13.88]].map(xy);
 
 export function pierFifteenZone(x,z){
   const [u,v]=pierCoordinates(x,z);
-  return u>=north && u< -466 && v>=-44 && v<=263.5 ? zone:null;
+  if(u< -597.79 && u>=-658 && v>=255 && v<=266.1)return headZone;
+  const frontage=u>=north && u< -466 && v>=-44 && v<=263.5;
+  const bayEnd=u>=-598 && u< -502 && v>=174 && v<=265;
+  return frontage || bayEnd ? zone:null;
 }
 export function allowPierFifteen(extend,colliders){
-  for(const ring of [quay,southApron,sidewalk,cross,island])allowFootprint(ring.map(xy),extend,.13,.24);
+  for(const ring of [quay,southApron,northHead,sidewalk,cross,island])allowFootprint(ring.map(xy),extend,.13,.24);
+  allowFootprint([[-599,259],[-596.8,259],[-596.8,262.5],[-599,262.5]].map(xy),extend,.13);
   // Bridge the two paving polygons across their coincident survey edge.
   allowFootprint([[-509,17.5],[-504,17.5],[-504,21.0],[-509,21.0]].map(xy),extend,.14);
-  for(const [u,v,r] of [...lamps.map(([u,v])=>[u,v,.27]),[...pylon,.50],...covers.map(([u,v,r])=>[u,v,r*.78])]){
+  for(const [u,v,r] of [...lamps.map(([u,v])=>[u,v,.27]),[...pylon,.50],[...harpBase,.62],...lagoonFixtures,...covers.map(([u,v,r])=>[u,v,r*.78])]){
     const [x,z]=xy([u,v]);
     colliders.push({name:'Pier 15 promenade fixture',minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r});
   }
@@ -199,9 +205,9 @@ function renderBulkhead(batch,wall,parent,m,buildings,project){
 function transitShed(batch,wall,m){
   // Surveyed shoreline and shed perimeter. The stepped south wall and glass
   // sash are visible across the open slip from the approach at Pier 9.
-  const ring=[[-565.62,15.47],[-564.31,15.49],[-555.95,36.51],[-573.37,36.86],
-    [-570.41,219.51],[-565.82,219.39],[-565.46,232.64],[-571.27,232.76],[-570.76,254.56],
-    [-552.33,254.18],[-552.29,258.65],[-514.87,258.20],[-518.11,58.35],[-520,48.69],
+  const ring=[[-565.62,15.47],[-564.31,15.49],[-555.95,36.51],[-564.32,36.86],
+    [-561.28,219.36],[-561.10,231.15],[-552.67,231.03],
+    [-552.33,255.78],[-552.29,258.65],[-514.87,258.20],[-518.11,58.35],[-520,48.69],
     [-523.67,37],[-516.04,36.89],[-516.22,19.10],[-510.25,18.61]];
   batch.floor(m.roof,ring.map(xy),7.47);
   for(let i=0;i<ring.length;i++){
@@ -272,12 +278,14 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   }
   renderBulkhead(batch,wall,parent,m,buildings,project);
   transitShed(batch,wall,m);
+  buildBayObservatory(batch,wall,solid,m,parent);
   southQuay(batch,ground,wall,m,roads);
   const fill=(mat,ring,y)=>ground.floor(mat,ring.map(xy),y);
   const strip=(mat,a,b,width,h)=>batch.strip(mat,[xy(a),xy(b)],width,h);
   // Floor and walking bounds share the same surveyed outlines at their seam.
   const wharfConcrete=concrete.clone();
   wharfConcrete.color.set('#e6eaf4');
+  buildNorthHead(batch,ground,wall,solid,m,wharfConcrete);
   fill(wharfConcrete,quay,.055);fill(wharfConcrete,southApron,.055);fill(wharfConcrete,sidewalk,.052);
   fill(roads,[[-466,-56],[north,-56],[north,curb(north)+.08],[-466,curb(-466)+.08]],-.09);
   fill(concrete,island,.121);
@@ -308,9 +316,10 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   strip(m.green,[-466,-4.76],[-559.83,-3.33],1.44,-.079);
   for(const v of [-.79,.79])strip(m.white,[-466,-4.76+v],[-559.83,-3.33+v],.08,-.074);
   for(const [a,b] of [[[-466,-26.10],[-516,-24.59]],[[-466,-15.08],[-516,-13.62]]])ground.strip(paving,[xy(a),xy(b)],3.72,.082);
-  const shore=[[join,18.81],...southEdge];
+  const shore=[[join,18.81],...southEdge,...bayEndEdge];
   for(let i=1;i<shore.length;i++){
     const a=shore[i-1],b=shore[i];
+    if(a===bayEndEdge[0])continue; // The cross-pier walk meets this edge at grade.
     const w=wall(xy(a),xy(b));
     w.box(m.shadow,0,w.length,-.68,.054,-.16,.16);
     // Pile-supported apron and timber fenders show through the guardrail.
@@ -318,9 +327,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
       const [x,,z]=w.point(at,0,.015);
       turned(batch,m.pile,x,z,[[-2.8,.23],[-.68,.25]],8);
     }
-    w.box(m.iron,0,w.length,1.0,1.064,-.041,.041);
-    for(let x=.12;x<w.length;x+=1.57)w.box(m.iron,x-.031,x+.031,.05,1.03,-.04,.04);
-    for(const y of [.24,.46,.67,.85])w.box(m.iron,0,w.length,y,y+.019,-.023,.023);
+    pierGuardrail(w,m.iron);
   }
   for(const [u,v,h] of lamps){
     const [x,z]=xy([u,v]);
