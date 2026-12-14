@@ -2,6 +2,7 @@
 // signalized crossing 779448260–263 / 196662105 and plaza walks 196662077–110.
 // Carriageway widths, path widths, court edging and lamp dimensions are estimates.
 import { offsetPath } from './MissionCrossing.js';
+import { allowBocceTerrace, buildBocceTerrace } from './BocceTerrace.js';
 import { turned } from './WaterfrontFixtures.js';
 
 const promenade = [[-294.6,-207.7],[-300.9,-208.7],[-312.7,-207.3],[-346.7,-213.0],[-367.4,-216.5],[-416.1,-224.3]];
@@ -82,6 +83,7 @@ export function allowMarketApproach(extend, colliders) {
       }
     }
   }
+  allowBocceTerrace(extend,colliders);
   for(const [x,z] of lamps) colliders.push({minX:x-.13,maxX:x+.13,minZ:z-.13,maxZ:z+.13});
 }
 
@@ -95,7 +97,7 @@ function paintCrossing(batch, material, a, b) {
 
 export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concrete,walk,white,paving}) {
   const roadbed=solid('#8b8982'),rail=solid('#7d7c77',.43),groove=solid('#514f49');
-  const lawnMat=solid('#849169'),courtMat=solid('#ad9c7e'),curb=solid('#98948c');
+  const courtMat=solid('#ad9c7e'),curb=solid('#98948c');
   // Tie into the two existing ground meshes at x=-310 and the inland side of the plaza.
   ground.floor(concrete,[[-310,-218.8],[-416.1,-227.4],[-435,-230.7],[-435,8],[-310,8]],-.18);
   for(const [i,path] of roads.entries()) ground.strip(asphalt,path,i<2?10.8:i===2?10:8.4,-.081);
@@ -112,7 +114,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   for(const path of crossings) ground.strip(asphalt,path,4.0,-.062);
   for(const [a,b] of [[crossing[1],crossing[4]],[crossing.at(-3),crossing.at(-1)],
     [steuartCrossing[0],steuartCrossing.at(-1)]])paintCrossing(batch,white,a,b);
-  ground.floor(lawnMat,lawn,.045);
+  buildBocceTerrace(batch,ground,wall,solid,lawn);
   for(const outline of courts) {
     ground.floor(courtMat,outline,.075);
     for(let i=1;i<outline.length;i++){
