@@ -28,3 +28,31 @@ export function captureEnvironment(renderer, group, position, { resolution = 128
   }
   return target;
 }
+
+/** Sample a room probe at the intersection of the reflected ray and its enclosing walls.
+ * This keeps a doorway or a cove in its own bay as the viewer walks along the hall.
+ * For static architecture and rigid meshes with standard or physical materials.
+ */
+export function applyRoomProbe(material, texture, center, bounds) {
+  material.envMap = texture;
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, {
+      probeCenter: { value: center }, probeMin: { value: bounds.min }, probeMax: { value: bounds.max },
+    });
+    shader.vertexShader = 'varying vec3 vProbePosition;\n' + shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n vProbePosition = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    const sample = THREE.ShaderChunk.envmap_physical_pars_fragment.replace('envMapRotation * reflectVec',
+      'envMapRotation * roomReflection(reflectVec)');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <envmap_physical_pars_fragment>', `
+      varying vec3 vProbePosition;
+      uniform vec3 probeCenter, probeMin, probeMax;
+      vec3 roomReflection(vec3 ray) {
+        vec3 start = clamp(vProbePosition, probeMin + 0.001, probeMax - 0.001);
+        vec3 toWall = mix(start - probeMin, probeMax - start, step(vec3(0.0), ray));
+        vec3 travel = toWall / max(abs(ray), vec3(0.00001));
+        return normalize(start + ray * min(min(travel.x, travel.y), travel.z) - probeCenter);
+      }
+      ${sample}`);
+  };
+  material.needsUpdate = true;
+}
