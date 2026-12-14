@@ -1795,10 +1795,14 @@ export class Lobby {
     };
     const entranceTrees = new EntranceTrees(mulberry(201));
     for (const [x, z, kind, side] of list) {
-      const radius = kind === 'entrancePlane' ? (side === 'right' ? 0.30 : 0.24) : 0.2;
+      const radius = kind === 'entrancePlane' ? (side === 'right' ? 0.30 : 0.24) : kind === 'steuartBroadleaf' ? .29 : .2;
       this.colliders.push({ minX: x - radius, maxX: x + radius, minZ: z - radius, maxZ: z + radius, name: 'tree' });
-      if (kind === 'ficus') {
-        addPrunedFicus(x, z, mulberry(808 + Math.round(x)), wood, crowns, colors, limb);
+      if (kind === 'ficus' || kind === 'steuartBroadleaf') {
+        const random = mulberry(808 + Math.round(x));
+        const scale = kind === 'steuartBroadleaf'
+          ? new THREE.Vector3(1.32 + random()*.27, 1.46 + random()*.18, 1.14)
+          : undefined;
+        addPrunedFicus(x, z, random, wood, crowns, colors, limb, scale);
         continue;
       }
       if (kind === 'entrancePlane') {
@@ -1819,17 +1823,24 @@ export class Lobby {
       for (let i = 0; i < count; i++) {
         const angle = start + i * Math.PI * 2 / count + rnd() * 0.6;
         const dx = Math.cos(angle), dz = Math.sin(angle);
-        const spread = 2.2 * (0.50 + rnd() * 0.50);
+        const spread = (kind === 'pollarded' ? 3.8 : 2.2) * (0.50 + rnd() * 0.50);
         const origin = frontage ? fork.clone().lerp(leader, i / count) : fork;
         const elbow = origin.clone().add(new THREE.Vector3(dx * spread * 0.65, 0.8 + rnd(), dz * spread * 0.65));
         const tip = new THREE.Vector3(x + dx * spread, frontage ? crownHeight - 3 + i * 0.43 + rnd()
           : fork.y + 3.3 + rnd() * 1.4, z + dz * spread);
         limb(wood, origin, elbow, frontage ? 0.112 : 0.089); limb(wood, elbow, tip, 0.058);
-        if(kind === 'pollarded'){
-          for(let shoot=0;shoot<5;shoot++){
+        if (kind === 'pollarded') {
+          // Above each pruning head, lift fine shoots off a curving scaffold.
+          for (let shoot=0; shoot<5; shoot++) {
             const theta=angle+shoot*1.9;
-            const end=tip.clone().add(new THREE.Vector3(Math.cos(theta)*.8,1+rnd(),Math.sin(theta)*.8));
-            limb(wood,tip,end,.024);
+            const lift=1+rnd(), spread=1.05+.20*shoot;
+            const dxShoot = Math.cos(theta), dzShoot = Math.sin(theta);
+            const bend = tip.clone().add(new THREE.Vector3(dxShoot*spread, .65 + lift*.3, dzShoot*spread));
+            const end = bend.clone().add(new THREE.Vector3(dxShoot*.55 + dx*.25, lift, dzShoot*.55 + dz*.25));
+            limb(wood,tip,bend,.039);
+            limb(wood,bend,end,.025);
+            const twig=end.clone().add(new THREE.Vector3(Math.cos(theta+.72)*.51,.56,Math.sin(theta+.72)*.51));
+            limb(wood,end,twig,.014);
           }
           continue;
         }
@@ -1907,9 +1918,14 @@ export class Lobby {
     // Two curbside trees frame the Griffon canopy in the hotel's Steuart photo.
     trees.push([-131.1,-95.2,'ficus'], [-122.3,-95.0,'ficus']);
     trees.push([-207.3,-111.7,'ficus'], [-206.95,-129.2,'ficus'], [-196.8,-96.75,'ficus']);
-    // Steuart curb trees in the 2021 One Market street photograph; spacing estimated.
-    for(const x of [-390,-378,-366,-354,-342,-330,-318,-306,-294,-282,-270,-258])
-      trees.push([x,-86.7+(x+390)*.020,'pollarded']);
+    // In Dead.rabbit's April 2021 court view the pruned trees stand in front
+    // of the greener building-side canopy. Positions and heights are estimates.
+    for (const x of [-390,-378,-366,-354,-342,-331,-320,-309,-296,-282,-270,-258]) {
+      trees.push([x,-102.1+(x+390)*.020,'pollarded']);
+    }
+    for (const x of [-393,-383,-373,-362,-352,-342,-333,-323,-313,-303,-290,-280,-271,-262,-252,-242]) {
+      trees.push([x,-86.7+(x+390)*.020,'steuartBroadleaf']);
+    }
     this._trees(trees);
     // Streetlights: grey poles with cobra heads out over the road (gulls sit on the arms).
     const pole = (this._poleMat = new THREE.MeshStandardMaterial({ color: '#80868a', metalness: 0.6, roughness: 0.5 }));
@@ -3089,28 +3105,50 @@ function spearBrickTexture() {
 
 // Clipped street ficus along the opposite curb. Keep the stems in the existing
 // wood batch and the small leaf sprays in the same atlas as the other street trees.
-function addPrunedFicus(x, z, random, wood, foliage, colors, limb) {
+function addPrunedFicus(x, z, random, wood, foliage, colors, limb, scale) {
+  const broadCrown = Boolean(scale);
+  scale ??= new THREE.Vector3(1,1,1);
   const foot = new THREE.Vector3(x, 0, z);
-  const fork = foot.clone().add(new THREE.Vector3(random() * 0.30 - 0.15, 1.35 + random() * 0.55, 0));
-  limb(wood, foot, fork, 0.18);
+  const fork = foot.clone().add(new THREE.Vector3(random() * 0.30 - 0.15, (1.35 + random() * 0.55)*scale.y, 0));
+  limb(wood, foot, fork, 0.18*scale.x);
   const angle = random() * Math.PI * 2;
-  const height = 5.05 + random() * 0.40;
-  const width = 1.98 + random() * 0.48;
+  const height = (5.05 + random() * 0.40)*scale.y;
+  const width = (1.98 + random() * 0.48)*scale.x;
   for (let arm = 0; arm < 6; arm++) {
     const yaw = angle + arm * Math.PI / 3 + 0.28 * random();
     const dx = Math.cos(yaw), dz = Math.sin(yaw);
-    const elbow = new THREE.Vector3(x + dx * 0.72, 3.05 + random() * 0.35, z + dz * 0.54);
+    const elbow = new THREE.Vector3(x + dx * 0.72, (3.05 + random() * 0.35)*scale.y, z + dz * 0.54);
     limb(wood, fork, elbow, 0.11 + random() * 0.025);
     for (const offset of [-0.45, 0.45]) {
-      const tip = new THREE.Vector3(x + dx * width - dz * offset, height + random() * 0.45, z + dz * 1.48 + dx * offset);
+      const tip = new THREE.Vector3(x + dx * width - dz * offset, height + random() * 0.45, z + dz * 1.48 * scale.z + dx * offset);
       limb(wood, elbow, tip, 0.07);
+      if (broadCrown) {
+        // Overlapping leaf sprays follow each limb from the shaded interior
+        // to its drooping tip. Smaller outer sprays break up the crown edge.
+        for (let spray=0; spray<10; spray++) {
+          const t = .4 + .74*random();
+          const center = elbow.clone().lerp(tip, t);
+          const across = (random()-.5)*1.9;
+          center.x += dx*.48 - dz*across;
+          center.z += dz*.48 + dx*across;
+          center.y += 1.0 - 1.7*Math.abs(t-.83) + (random()-.5)*1.65;
+          const sun = Math.max(0, (center.y-height)/2);
+          const rot = new THREE.Quaternion().setFromEuler(new THREE.Euler(
+            .3 + random()*.85, yaw + spray*2.4, (random()-.5)*.9, 'YXZ'));
+          const size = 1.9 + random()*1.65;
+          foliage.push(new THREE.Matrix4().compose(center,rot,new THREE.Vector3(size*scale.x,size*.85,1)));
+          colors.push(new THREE.Color().setHSL(.29 + random()*.034, .22 + random()*.10,
+            .28 + sun*.24 + random()*.12, THREE.SRGBColorSpace));
+        }
+        continue;
+      }
       for (let layer = 0; layer < 4; layer++) {
         const center = tip.clone().lerp(elbow, layer === 3 ? 0.29 : 0.10 * random());
         const sunlit = layer === 2;
         if (sunlit) center.y += 0.48 + 0.24 * random();
         const rot = new THREE.Quaternion().setFromEuler(new THREE.Euler(
           0.38 * random() - 0.19, yaw + layer * 0.87, random() * 0.30 - 0.15, 'YXZ'));
-        foliage.push(new THREE.Matrix4().compose(center, rot, new THREE.Vector3(sunlit ? 2.5 : 3.55, sunlit ? 1.52 : 2.55, 1)));
+        foliage.push(new THREE.Matrix4().compose(center, rot, new THREE.Vector3((sunlit ? 2.5 : 3.55)*scale.x, (sunlit ? 1.52 : 2.55)*scale.y, 1)));
         colors.push(new THREE.Color().setHSL(0.277 + random() * 0.025, 0.25 + random() * 0.09,
           (sunlit ? 0.54 : 0.33) + random() * 0.13, THREE.SRGBColorSpace));
       }
