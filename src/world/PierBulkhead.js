@@ -444,7 +444,7 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
   }
   for(const x of [-10.55,10.55])w.box(m.stucco,x-.04,x+.04,shoulder,12.12,-3.5,0);
   if (rollerDoor) {
-    facadeLettering(parent,w,'· P I E R · 1 9 ·',0,11.57,.29,4.95,1.46,'#353637','Georgia, serif',{archRise:.37, weight:500});
+    facadeLettering(parent,w,'· P I E R · '+String(number).split('').join(' ')+' ·',0,11.57,.29,4.95,1.46,'#353637','Georgia, serif',{archRise:.37, weight:500});
   } else {
     facadeLettering(parent,w,'P I E R  '+number,0,11.46,.29,4.30,1.22,'#444441');
   }

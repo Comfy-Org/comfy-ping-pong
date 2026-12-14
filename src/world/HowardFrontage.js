@@ -1,3 +1,4 @@
+import { buildPier23, cafeGardenPalms, pier23Palms, pier23TerrainCut } from './PierTwentyThree.js';
 import { buildPierNineteen, pierNineteenPalms, pier19TerrainCuts } from './PierNineteen.js';
 import { pier17TerrainCut } from './PierSeventeen.js';
 import { museumPlazaTerrainCut } from './ExploratoriumEntrance.js';
@@ -789,6 +790,7 @@ export class HowardFrontage {
     buildPierSeven(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,instanceFixture);
     buildBroadwayWaterfront(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,instanceFixture);
     buildPierNine(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,paving);
+    buildPier23(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project);
     buildPierNineteen(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project);
     buildPierFifteen(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project,this.waterTime);
     buildSouthFerryTerminal(this.parent,batch,this.ground,waterfrontWall,solid,paving);
@@ -918,6 +920,8 @@ export class HowardFrontage {
     addWaterfrontPalms(this.parent, this.ground, this.streetFurniture, [
       ['Howard median palms', palmSites],
       ['Pier 3 median palms', pierThreePalms, 1.28],
+      ['Pier 23 Café potted palms', cafeGardenPalms, .43, .43, .77],
+      ['Greenwich median palms', pier23Palms, 1.42],
       ['Pier 19 median palms', pierNineteenPalms, 1.42],
       ['Pier 15 median palms', pierFifteenPalms, 1.42],
       ['Pier 9 median palms', pierNinePalms, 1.42],
@@ -1012,7 +1016,7 @@ export class HowardFrontage {
     this.parent.getObjectByName('Distant bay horizon').children.forEach(mesh=>{ mesh.frustumCulled=false; });
     this.parent.add(buildBayIslands(project), buildWestBayBridge(project));
     const skyline = new SurfaceBatch();
-    buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset, [broadwayTerrainCut,lagoonTerrainCut,museumPlazaTerrainCut,pier17TerrainCut,...pier19TerrainCuts], this.parent);
+    buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset, [broadwayTerrainCut,lagoonTerrainCut,museumPlazaTerrainCut,pier17TerrainCut,...pier19TerrainCuts,pier23TerrainCut], this.parent);
     skyline.finish(this.parent, 'Financial District skyline', false);
   }
 }
