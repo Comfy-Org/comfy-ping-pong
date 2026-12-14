@@ -786,7 +786,7 @@ export class HowardFrontage {
     buildPierSeven(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,instanceFixture);
     buildBroadwayWaterfront(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,instanceFixture);
     buildPierNine(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,paving);
-    buildPierFifteen(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project);
+    buildPierFifteen(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project,this.waterTime);
     buildSouthFerryTerminal(this.parent,batch,this.ground,waterfrontWall,solid,paving);
     buildPier14(batch,this.ground,waterfrontWall,{frame:this.frame,concrete,dark:this.dark,paving});
     buildMissionCrossing(batch, this.ground, shore, {roads,concrete,walk,white,yellow,green,dark:this.dark,frame:this.frame,joint:this.joint});

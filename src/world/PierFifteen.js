@@ -2,6 +2,7 @@
 // 659132373 and 405280553. Heights and setbacks are fitted to the Port's June
 // 2024 street photograph (slide 18). NPS district nomination, section 7, p.133,
 // records two bays per wing, the gabled pavilion and the industrial sash.
+import { allowFogBridge, buildFogBridge, fogBridgeZone } from './FogBridge.js';
 import { allowSeaglass, seaglassZone } from './Seaglass.js';
 import { bayEndEdge, bayEndReturn, northHead, harpBase, buildNorthHead, buildBayObservatory, lagoonFixtures } from './BayObservatory.js';
 import * as THREE from 'three';
@@ -45,12 +46,14 @@ export function pierFifteenZone(x,z){
     const room=seaglassZone(u,v);if(room)return room;
   }
   if(u< -597.79 && u>=-658 && v>=255 && v<=266.1)return headZone;
+  if(v<257 && u< -570){const fog=fogBridgeZone(u,v);if(fog)return fog;}
   const frontage=u>=north && u< -466 && v>=-44 && v<=263.5;
   const bayEnd=u>=-598 && u< -502 && v>=174 && v<=265;
   return frontage || bayEnd ? zone:null;
 }
 export function allowPierFifteen(extend,colliders){
   allowSeaglass(extend,colliders);
+  allowFogBridge(extend);
   for(const ring of [quay,southApron,northHead,sidewalk,cross,island])allowFootprint(ring.map(xy),extend,.13,.24);
   allowFootprint([[-599,259],[-596.8,259],[-596.8,262.5],[-599,262.5]].map(xy),extend,.13);
   // Bridge the two paving polygons across their coincident survey edge.
@@ -274,7 +277,7 @@ function southQuay(batch,ground,wall,m,roads){
   }
 }
 
-export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,paving,buildings,project){
+export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,paving,buildings,project,waterTime){
   const mats={stucco:'#c6c6c8',trim:'#deddd8',reveal:'#88898c',shadow:'#74767a',iron:'#4b646b',sash:'#323e42',roof:'#9b9b96',
     banner:'#222833',lamp:'#e4e4d8',white:'#dedfd7',green:'#518c78',shed:'#adae9f',industrial:'#73817d',solar:'#354863',glassPaver:'#8eaa98',joint:'#93928a',navy:'#454e68',red:'#a95553',door:'#5b686a',pile:'#6a5c4d',posterBlue:'#317290',posterInk:'#c6c5c1'};
   const m=Object.fromEntries(Object.entries(mats).map(([k,c])=>[k,solid(c)]));
@@ -290,6 +293,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   // Floor and walking bounds share the same surveyed outlines at their seam.
   const wharfConcrete=concrete.clone();
   wharfConcrete.color.set('#e6eaf4');
+  buildFogBridge(batch,ground,wall,solid,parent,m,wharfConcrete,waterTime);
   buildNorthHead(batch,ground,wall,solid,m,wharfConcrete);
   fill(wharfConcrete,quay,.055);fill(wharfConcrete,southApron,.055);fill(wharfConcrete,sidewalk,.052);
   fill(roads,[[-466,-56],[north,-56],[north,curb(north)+.08],[-466,curb(-466)+.08]],-.09);
