@@ -25,6 +25,8 @@ const SEATABLE = [
 ];
 
 const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+/** The walk keys that are down right now; the touch stick, pushed, counts as one more ('stick'). */
+const steering = (explore) => [...MOVE_KEYS.filter((c) => explore.keys.has(c)), ...(explore.stick.x || explore.stick.y ? ['stick'] : [])];
 
 export class Seats {
   /**
@@ -180,7 +182,7 @@ export class Seats {
     const taken = g.players.some((p) => p !== me && p.walk?.pos && Math.hypot(p.walk.pos.x - seat.x, p.walk.pos.z - seat.z) < 0.35);
     if (taken) return g.hud.message('Taken', '', 1);
     // A key you're already holding as you press F doesn't count as walking off until you let go.
-    this._held = new Set(MOVE_KEYS.filter((c) => this.explore.keys.has(c)));
+    this._held = new Set(steering(this.explore));
     g.hud.setPrompt('');
     this.current = seat;
     this._sitting = new Sitting(this.route, me, seat, () => this._sitInfo(seat));
@@ -347,11 +349,11 @@ export class Seats {
   /** Per frame on the way to a seat, on it, and getting up from it. */
   update(dt) {
     const seat = this.current;
-    const keys = this.explore.keys;
+    const keys = steering(this.explore);
     const me = this.game.players[this.game.localSide];
     const on = this._sitting;
-    if (this._held) for (const c of this._held) if (!keys.has(c)) this._held.delete(c);
-    const moving = MOVE_KEYS.some((c) => keys.has(c) && !this._held?.has(c));
+    if (this._held) for (const c of this._held) if (!keys.includes(c)) this._held.delete(c);
+    const moving = keys.some((c) => !this._held?.has(c));
     if (moving && !this.terminal.open && (on.phase === 'go' || on.phase === 'sit')) this.stand();
     else {
       this.explore.steer(_steer);

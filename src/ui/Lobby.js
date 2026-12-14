@@ -45,7 +45,7 @@ export class Lobby {
   showMenu(error = '') {
     this.el.hidden = false;
     this.el.innerHTML = `
-      <div class="card">
+      <div class="card menu">
         <h1>Matt <span>vs</span> Deep</h1>
         ${error ? `<p class="err">${error}</p>` : ''}
         <p class="label">Choose your character</p>
@@ -131,7 +131,10 @@ export class Lobby {
   _intoOffice() {
     const g = this.game;
     const you = `You're ${g.players[g.localSide].def.name}`;
-    const office = () => g.hud.message(you, 'Walk with WASD · F at a table to play', 3);
+    // (On a touch screen there's a stick under your left thumb: ui/TouchControls.js.)
+    const touch = document.body.classList.contains('touch');
+    const walk = touch ? 'Left thumb walks · right thumb looks' : 'Walk with WASD';
+    const office = () => g.hud.message(you, touch ? walk : `${walk} · F at a table to play`, 3);
     if (this.start !== 'street') {
       g.explore.enter({ start: true });
       return office();
@@ -144,7 +147,7 @@ export class Lobby {
       this.hide();
       if (!there) return office();
       // (Once the street's said its name.)
-      setTimeout(() => g.explore.world === 'lobby' && g.hud.message(you, 'Walk with WASD · the office is up the elevator, on 17', 4), 1700);
+      setTimeout(() => g.explore.world === 'lobby' && g.hud.message(you, `${walk} · the office is up the elevator, on 17`, 4), 1700);
     });
   }
 

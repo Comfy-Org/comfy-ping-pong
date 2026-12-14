@@ -46,6 +46,19 @@ replayed), and you can explore the office in third person:
 - **H** hides or shows the control hints (remembered).
 - The paddle stays at the table: it only appears while you're playing ping pong.
 
+### On a phone
+
+Where there's a finger instead of keys (a phone, a tablet, or a laptop's touch screen from the first touch), the same
+things have controls on screen (`src/ui/TouchControls.js`, `src/ui/touch.css`). A mouse and keyboard see none of it.
+
+- **Left thumb:** a stick appears under it. Push it to walk, and to the rim to jog; with **RUN** on, the rim is a sprint.
+- **Right thumb:** drag anywhere else to look around. Two fingers pinch to zoom.
+- **The pills on the right** are whatever the prompt is offering: sit, play, stand up, put a drink down, the elevator's
+  floors. Each one presses its key, so a prompt added later has its button without any touch code.
+- **⋯** has the narrator, sound and the TV, and at the table the difficulty, aim assist and restart. **SUPER** appears
+  there when the meter's full, and **Walk away** is the table's F.
+- Added to the home screen, it opens without the browser's bars.
+
 ### The office floor
 
 The floor is laid out from a walkthrough video of the real office (17th floor, 201 Spear St), following the
@@ -246,6 +259,7 @@ src/
   controllers/              HumanController (mouse), AIController (predict + error)
   entities/                 Arena, Ball, Paddle
   ui/HUD.js, audio/Sfx.js   scoreboard/messages, sound effects
+  ui/TouchControls.js       the stick, drag-to-look and a button per key, on a touch screen
 ```
 
 Hooks: `game.on('hit' | 'point' | 'pointStart' | 'gameOver', fn)` for camera shake, replays,

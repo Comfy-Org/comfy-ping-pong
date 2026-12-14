@@ -262,8 +262,13 @@ export class Basketball {
 
   _bindInput(dom) {
     this.dom = dom;
+    const aimAt = (e) => {
+      const r = dom.getBoundingClientRect();
+      this.aim.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    };
     dom.addEventListener('pointerdown', (e) => {
       if (!this.playing || e.button !== 0) return;
+      aimAt(e); // (a finger hasn't moved there first, as a mouse has)
       if (this.state === 'over') {
         if (performance.now() - this._overAt < 1200) return;
         this._newRound();
@@ -279,11 +284,7 @@ export class Basketball {
       if (!this.playing || e.button !== 0 || !this.charging) return;
       this._shoot();
     });
-    window.addEventListener('pointermove', (e) => {
-      if (!this.playing) return;
-      const r = dom.getBoundingClientRect();
-      this.aim.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-    });
+    window.addEventListener('pointermove', (e) => this.playing && aimAt(e));
   }
 
   // ------------------------------------------------------------- sit / stand

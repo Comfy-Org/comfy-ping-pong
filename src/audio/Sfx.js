@@ -36,8 +36,8 @@ export class Sfx {
       if (!this.ctx) this._setup(new (window.AudioContext || window.webkitAudioContext)());
       this.ctx.resume?.();
     };
-    window.addEventListener('pointerdown', unlock);
-    window.addEventListener('keydown', unlock);
+    // (A finger coming down isn't a gesture browsers start sound from; lifting it is.)
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) window.addEventListener(type, unlock);
   }
 
   _setup(ctx) {

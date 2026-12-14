@@ -4,6 +4,7 @@ import { TV } from './world/TV.js';
 import { Narrator } from './audio/Narrator.js';
 import { lineupFor } from './characters/roster.js';
 import { loadPick } from './ui/Lobby.js';
+import { TouchControls } from './ui/TouchControls.js';
 
 const app = document.getElementById('app');
 const lineup = lineupFor(loadPick());
@@ -16,6 +17,7 @@ game.tv = tv;
 game.narrator = new Narrator(game); // C toggles the dramatic narrator
 
 const lobby = new Lobby(document.body, game);
+const touch = new TouchControls(game, lobby); // a stick and buttons, where there's a finger and no keys
 const room = new URLSearchParams(location.search).get('room');
 if (room) lobby.connect(room.toUpperCase());
 else if (consumeAutoEnter()) lobby.playAI(); // picked someone not at the table yet: we reloaded with them
@@ -37,3 +39,4 @@ function consumeAutoEnter() {
 window.game = game;
 window.lobby = lobby;
 window.tv = tv;
+window.touch = touch;
