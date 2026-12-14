@@ -1,3 +1,4 @@
+import {buildNorthPointFront,northPointCut} from './PierTwentyNine.js';
 import { buildCruisePlaza, cruiseMedianPalms, cruiseTerrainCut } from './CruiseTerminalPlaza.js';
 import { buildPier23, cafeGardenPalms, pier23Palms, pier23TerrainCut } from './PierTwentyThree.js';
 import { buildPierNineteen, pierNineteenPalms, pier19TerrainCuts } from './PierNineteen.js';
@@ -791,6 +792,7 @@ export class HowardFrontage {
     buildPierSeven(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,instanceFixture);
     buildBroadwayWaterfront(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,instanceFixture);
     buildPierNine(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,paving);
+    buildNorthPointFront(batch,this.ground,waterfrontWall,solid,this.parent,{roads,concrete,paving});
     buildCruisePlaza(batch,this.ground,waterfrontWall,solid,this.parent,instanceFixture,{concrete,roads,paving});
     buildPier23(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project);
     buildPierNineteen(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project);
@@ -1019,7 +1021,7 @@ export class HowardFrontage {
     this.parent.getObjectByName('Distant bay horizon').children.forEach(mesh=>{ mesh.frustumCulled=false; });
     this.parent.add(buildBayIslands(project), buildWestBayBridge(project));
     const skyline = new SurfaceBatch();
-    buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset, [broadwayTerrainCut,lagoonTerrainCut,museumPlazaTerrainCut,pier17TerrainCut,...pier19TerrainCuts,pier23TerrainCut,cruiseTerrainCut], this.parent);
+    buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset, [broadwayTerrainCut,lagoonTerrainCut,museumPlazaTerrainCut,pier17TerrainCut,...pier19TerrainCuts,pier23TerrainCut,cruiseTerrainCut,northPointCut], this.parent);
     skyline.finish(this.parent, 'Financial District skyline', false);
   }
 }

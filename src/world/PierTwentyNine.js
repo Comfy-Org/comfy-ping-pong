@@ -1,0 +1,292 @@
+// Port historic district nomination, section 7: Piers 29 and 31 share a
+// 610-foot bulkhead. OSM 91913149 fixes its footprint, 659132373 the walk.
+// The entry elevations are estimated from Zach Bruce's CAST photograph
+// and the December/August 2024 street panoramas of the two pavilions.
+import * as THREE from 'three';
+import {pierPoint as xy,pierCoordinates,archedBay,reflectionBox} from './PierOne.js';
+import {allowFootprint} from './WalkableFootprint.js';
+import {facadeLettering} from './FacadeLettering.js';
+import {corniceMoulding,curbLantern} from './PierBulkhead.js';
+import {CurtainWallGlazing} from './CurtainWallGlazing.js';
+import {beam,turned} from './WaterfrontFixtures.js';
+
+const axis=[.98091,.19448];
+const site=(x,depth)=>[-1179.97+x*axis[0]-depth*axis[1],-15.39+x*axis[1]+depth*axis[0]];
+const portals=[{x:0,number:29},{x:-121.05,number:31}];
+const path=[[-1055.4,3.69],[-1087.26,-1.64],[-1108.02,-4.69],[-1118.83,-6.3],
+  [-1133.6,-9.60],[-1158.98,-15.33],[-1179.10,-19.63],[-1216.55,-27.02],
+  [-1268.17,-37.22],[-1297.76,-43.01],[-1328.65,-49.29]];
+const curb=path.map(([u,v],i)=>[u,v-(i===0?2.9:3.75)]);
+const sidewalk=[...curb,...path.toReversed().map(([u,v])=>[u,Math.min(v+4.05,-15.39+(u+1179.97)*axis[1]/axis[0]-.18)])];
+const platform=[[-1149.01,-32.02],[-1128.03,-27.78],[-1128.64,-24.72],[-1149.63,-28.98]];
+const platformWalk=[[-1160.3,-15.0],[-1157.2,-30.8],[-1156.9,-33.2],[-1148.1,-31.6],
+  [-1148.6,-29.15],[-1154.5,-30.29],[-1157.4,-14.8]];
+// Chestnut Street's turn island and the two legs of the marked crossing.
+// The island outline and pole are estimated against the aerial and street view.
+const turnIsland=[[-1172.45,-48.95],[-1173.38,-43.86],[-1183.62,-36.8],[-1183.41,-39.55],[-1177.08,-46.96],[-1174.16,-49.3]];
+const westCurb=path.map(([u,v])=>[u,v-40.95]);
+const westWalk=[...westCurb,...westCurb.toReversed().map(([u,v])=>[u,v-3.50])];
+const crossing=[[-1154.34,-30.76],[-1157.02,-31.33],[-1151.45,-58.85],[-1148.64,-58.36]];
+const turnPole=site(-5.25,-25.6);
+const lanterns=[[-1077.3,-1.55],[-1090.6,-4.03],[-1167.97,-19.70],site(-107.9,-5.3)];
+const zone29={id:'pier-29-front',name:'Pier 29 · The Embarcadero'};
+const zone31={id:'pier-31-front',name:'Pier 31 · The Embarcadero'};
+export function northPointFrontZone(x,z){
+  const [u,v]=pierCoordinates(x,z);
+  if(u> -1055.4 || u< -1331 || v< -15.39+(u+1179.97)*.198-55 || v>17)return null;
+  return u< -1240?zone31:zone29;
+}
+export const northPointCut=[p=>pierCoordinates(p[0],p[2])[0]+1332,p=>-1056-pierCoordinates(p[0],p[2])[0],
+  p=>{const [u,v]=pierCoordinates(p[0],p[2]);return v-(u+1179.97)*.198+69;},
+  p=>50-pierCoordinates(p[0],p[2])[1]];
+
+export function allowNorthPointFront(extend,colliders){
+  for(const ring of [sidewalk,platformWalk,platform,westWalk,crossing])allowFootprint(ring.map(xy),extend,.13,.32);
+  for(const {x} of portals){
+    const ring=[[x-5.42,-1.2],[x+5.42,-1.2],[x+5.42,2.20],[x-5.42,2.20]].map(([u,d])=>site(u,d));
+    allowFootprint(ring.map(xy),extend,.27,.23);
+  }
+  for(const p of lanterns){
+    const [x,z]=xy(p);
+    colliders.push({name:'North Point curb lantern',minX:x-.23,maxX:x+.23,minZ:z-.23,maxZ:z+.23});
+  }
+}
+export function northPointSignals(mast,head){
+  const [x,z]=xy(turnPole),[ax,az]=xy(site(0,0)),[bx,bz]=xy(site(1,0));
+  const dx=bx-ax,dz=bz-az;
+  // A post with heads in both directions stands on the yellow-edged island.
+  mast(x,z,[],4.22);head(x+.24,4.18,z,-dz,dx,'H');head(x-.24,4.18,z,-dx,-dz,'S');
+  const [cx,cz]=xy([-1156.85,-32.28]);
+  mast(cx,cz,[],4.72);head(cx,4.65,cz,dx,dz,'S');
+}
+const shed29=[[-1146.88,14.8],[-1149.93,14.48],[-1156.48,31.86],[-1184.17,174.54],
+  [-1189.45,199.11],[-1207.31,216.01],[-1212.43,215.06],[-1242,209.24],[-1206.41,36.29],[-1201.9,14.4]];
+const shed31=[[-1290.65,19.2],[-1361.96,207.64],[-1394.07,195.66],[-1312.96,-17.54],[-1317.06,-19.34],[-1312.88,-30.97]];
+function pavilion(batch,wall,parent,m,x,number){
+  const w=wall(xy(site(x,0)),xy(site(x+1,0)));
+  const radius=5.83,rise=6.05,spring=4.85,shoulder=12.88;
+  archedBay(batch,w,m,0,radius,rise,spring,shoulder,.14,0);
+  // The light outer arch tapers into the smaller, shaded roll-up opening.
+  const section=[[0,-.01,m.trim],[.12,-.21,m.lip],[.22,-.38,m.trim],[.60,-2.47,m.vault]];
+  for(let j=1;j<section.length;j++){
+    const [a,d]=section[j-1],[b,e,mat]=section[j];
+    const pt=(angle,t,depth)=>w.point((radius-t)*Math.cos(angle),spring+(rise-t)*Math.sin(angle),depth);
+    for(let k=0;k<40;k++){
+      const lo=k*Math.PI/40,hi=(k+1)*Math.PI/40;
+      batch.quad(mat,pt(lo,a,d),pt(hi,a,d),pt(hi,b,e),pt(lo,b,e));
+    }
+    for(const side of [-1,1])batch.quad(mat,w.point(side*(radius-a),.055,d),w.point(side*(radius-a),spring,d),
+      w.point(side*(radius-b),spring,e),w.point(side*(radius-b),.055,e));
+  }
+  for(let j=0;j<31;j++){
+    const a=Math.PI*j/31+.004,b=Math.PI*(j+1)/31-.004;
+    const rim=(t,off,d)=>w.point((radius+off)*Math.cos(t),spring+(rise+off)*Math.sin(t),d);
+    batch.quad(m.reveal,rim(a-.004,.09,.045),rim(b+.004,.09,.045),rim(b+.004,1.57,.045),rim(a-.004,1.57,.045));
+    batch.quad(m.trim,rim(a,.09,.14),rim(b,.09,.14),rim(b,1.57,.14),rim(a,1.57,.14));
+    batch.quad(m.lip,rim(a,0,-.04),rim(b,0,-.04),rim(b,.09,.14),rim(a,.09,.14));
+  }
+  for(const side of [-1,1]){
+    const span=(a,b)=>[Math.min(side*a,side*b),Math.max(side*a,side*b)];
+    w.box(m.stucco,...span(radius,12.55),.055,shoulder,-3,0);
+    for(let y=.22;y<spring;y+=.67)w.box(m.trim,...span(radius+.09,radius+1.57),y,Math.min(y+.626,spring),0,.14);
+    for(const [y,h,d] of [[.06,.29,.33],[.32,.88,.23],[.97,1.18,.26],[1.77,1.93,.22],[10.68,10.82,.19]])
+      w.box(m.trim,...span(8.22,12.55),y,h,-.016,d);
+    w.panel(m.iron,...span(9.95,10.72),2.13,4.07,.013);
+    w.panel(m.glass,...span(10.03,10.64),2.21,3.98,.020);
+
+    w.box(m.iron,...span(radius-.18,radius+.05),.055,.49,-2.47,.12);
+  }
+  const crest=[[-12.62,14.04],[-8.15,14.04],[-7.92,13.58],[-1.50,16.05],[-1.50,16.59],
+    [1.50,16.59],[1.50,16.05],[7.92,13.58],[8.15,14.04],[12.62,14.04]];
+  for(let j=1;j<crest.length;j++){
+    const [a,h]=crest[j-1],[b,k]=crest[j];
+    batch.quad(m.stucco,w.point(a,shoulder,0),w.point(b,shoulder,0),w.point(b,k,0),w.point(a,h,0));
+    batch.quad(m.roof,w.point(a,h,0),w.point(b,k,0),w.point(b,k,-3.3),w.point(a,h,-3.3));
+  }
+  for(const [u,h] of [crest[0],crest.at(-1)])w.box(m.stucco,u-.08,u+.08,10.9,h,-3.30,-.015);
+  const gable=[[-12.82,12.91],[-7.96,12.91],[-7.96,12.59],[0,15.72],[7.96,12.59],[7.96,12.91],[12.82,12.91]];
+  corniceMoulding(batch,w,gable,[[.045,-.04],[.045,.43],[-.14,.44],[-.24,.33],[-.37,.16],[-.37,-.04]],
+    [m.trim,m.lip,m.trim,m.trim,m.reveal,m.stucco]);
+  for(let i=1;i<gable.length;i++){
+    const [a,h]=gable[i-1],[b,k]=gable[i],n=Math.round((b-a)/.32);
+    for(let j=0;j<n;j++){
+      const t=(j+.5)/n,u=a+(b-a)*t,y=h+(k-h)*t;
+      w.box(m.trim,u-.085,u+.085,y-.60,y-.35,.025,.19);
+    }
+  }
+  facadeLettering(parent,w,'· P I E R · '+number+' ·',0,13.38,.043,4.83,1.22,'#454541','Georgia',{archRise:.19,weight:500});
+  facadeLettering(parent,w,'PIER '+number,-6.72,2.55,.152,1.08,.28,'#494a47');
+  // Recess the shutter behind the arch. At 31 the left leaf is lifted over a grille.
+  w.panel(m.iron,-radius,radius,.055,11.1,-2.51);
+  const top=6.05;
+  for(let y=.1;y<11.0;y+=.11){
+    const extent=y<spring?radius:radius*Math.sqrt(Math.max(0,1-((y-spring)/(rise+.10))**2));
+    const a=number===31 && y<4.54 ? 0:-extent;
+    w.panel(m.shutter,a,extent,y,y+.10,-2.46);
+  }
+  if(number===31){
+    for(let u=-5.73;u<0;u+=.31)w.box(m.frame,u,u+.027,.11,4.55,-2.43,-2.39);
+    for(const y of [.82,2.47,4.43])w.box(m.frame,-5.72,0,y,y+.052,-2.42,-2.38);
+  }
+  w.box(m.iron,-.055,.055,.08,top,-2.46,-2.35);
+  w.box(m.iron,-5.66,5.66,top,top+.085,-2.46,-2.29);
+  const [fx,,fz]=w.point(0,0,-1.03);
+  turned(batch,m.lip,fx,fz,[[16.0,.068],[23.55,.035],[23.61,.07],[23.72,.018]],10);
+  if(number===29){
+    const flag=(u,h)=>w.point(u,h,-1.03+Math.sin(u*4.5)*.14);
+    for(let j=0;j<8;j++){
+      const a=.04+j*.177,b=a+.177;
+      batch.quad(m.trim,flag(a,23.18-.14*a),flag(b,23.18-.14*b),flag(b,22.33-.14*b),flag(a,22.33-.14*a));
+    }
+  }
+}
+function windowWing(w,m,glass,left,right,count){
+  const width=(right-left)/count;
+  w.box(m.stucco,left,right,.055,11.12,-10.8,-.34);
+  function sashRow(a,b,bottom,top,n,aperture,bay,lower){
+    const pitch=(b-a)/n;
+    let previous=a;
+    for(let j=0;j<n;j++){
+      const x=a+(j+.5)*pitch,l=x-aperture/2,r=x+aperture/2;
+      w.box(m.stucco,previous,l,bottom,top,-.34,0);
+      w.panel(m.iron,l,r,bottom,top,-.332);
+      glass.addPanel(w,[l+.06,r-.06],[bottom+.07,top-.07],{
+        columns:[bay*4+j,bay*4+j+1],rows:[0,1],depth:-.318,filter:[.40,.43,.43],interiorGlow:.025});
+      const cols=lower?4:2,rows=lower?8:3;
+      for(let k=1;k<cols;k++){const u=l+k*aperture/cols;w.panel(m.frame,u-.017,u+.017,bottom,top,-.307);}
+      for(let k=1;k<rows;k++){const y=bottom+(top-bottom)*k/rows;w.panel(m.frame,l,r,y,y+.032,-.305);}
+      w.box(m.lip,l-.06,r+.06,bottom-.06,bottom,-.31,.07);
+      previous=r;
+    }
+    w.box(m.stucco,previous,b,bottom,top,-.34,0);
+  }
+  for(let i=0;i<count;i++){
+    const a=left+i*width,b=a+width;
+    if(count===11 && (i===7 || i===6)){
+      w.box(m.stucco,a,a+.51,.055,8.69,-.34,0);w.box(m.stucco,b-.51,b,.055,8.69,-.34,0);
+      w.box(m.stucco,a,b,8.69,11.1,-.34,0);
+      w.panel(m.iron,a+.51,b-.51,.12,8.6,-.32);
+      for(let y=.2;y<8.56;y+=.21)w.panel(m.shutter,a+.58,b-.58,y,y+.17,-.31);
+      continue;
+    }
+    for(const [lo,hi] of [[.055,1.0],[4.68,6.55],[8.69,11.1]])w.box(m.stucco,a,b,lo,hi,-.34,0);
+    sashRow(a,b,1,4.68,2,1.82,i,true);sashRow(a,b,6.55,8.69,4,1.02,i,false);
+    for(let y=1.35;y<8.61;y+=.69)w.box(m.trim,a-.31,a+.31,y,Math.min(y+.64,8.67),-.006,.06);
+  }
+  for(const [lo,hi,d] of [[8.86,9.02,.12],[9.62,9.85,.21],[9.86,10.13,.35],[10.99,11.17,.20]])
+    w.box(m.trim,left,right,lo,hi,-.1,d);
+}
+
+function gatehouse(batch,wall,m){
+  const ring=[[-1076.98,19.06],[-1076,14.61],[-1077.25,14.35],[-1075.55,5.05],[-1088.01,2.65],[-1090.92,16.31]];
+  for(let i=0;i<ring.length;i++){
+    const w=wall(xy(ring[i]),xy(ring[(i+1)%ring.length]));
+    w.box(m.stucco,0,w.length,.055,7.0,-.11,.11);
+  }
+  const w=wall(xy(ring[4]),xy(ring[3]));
+  for(let j=0;j<5;j++){
+    const x=3.0+j*1.27;
+    for(const [lo,hi] of [[2.10,3.90],[5.22,6.83]]){
+      w.box(m.iron,x,x+1,lo,hi,.105,.16);
+      w.panel(m.glass,x+.066,x+.934,lo+.09,hi-.1,.166);
+      w.panel(m.frame,x,x+1,lo+.71,lo+.75,.174);
+    }
+    const cx=x+.5,cy=4.60;
+    for(const [r,d,mat] of [[.33,.15,m.tile],[.18,.157,m.enamel]]){
+      batch.quad(mat,w.point(cx-r,cy,d),w.point(cx,cy+r,d),w.point(cx+r,cy,d),w.point(cx,cy-r,d));
+    }
+  }
+  const span=w.length,p=(a,h,d)=>w.point(a,h,d);
+  batch.quad(m.tile,p(-.34,7.05,.45),p(span+.34,7.05,.45),p(span*.61,8.48,-6.7),p(span*.39,8.48,-6.7));
+  batch.quad(m.tile,p(span+.34,7.05,-14.2),p(-.34,7.05,-14.2),p(span*.39,8.48,-6.7),p(span*.61,8.48,-6.7));
+  for(const a of [-.34,span+.34])batch.triangle(m.tile,p(a,7.05,.45),p(a,7.05,-14.2),p(a<0?span*.39:span*.61,8.48,-6.7));
+}
+
+export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concrete,paving}){
+  const m={stucco:solid('#e1e4e9'),trim:solid('#eff0f0'),lip:solid('#ced1d6'),reveal:solid('#696d74'),vault:solid('#cacbd0'),
+    shutter:solid('#6e706c'),iron:solid('#444642'),frame:solid('#535950'),glass:solid('#758078'),
+    roof:solid('#9d9e98'),tile:solid('#9f6f54'),enamel:solid('#3e5663'),lamp:solid('#dce1d6')};
+  for(const mat of [m.stucco,m.trim]){mat.emissive.set('#c0cddd');mat.emissiveIntensity=.31;}
+  // Lightly scored plaster reads across broad walls; the narrow, recessed
+  // joints leave the arch stones and cornice as the strongest lines.
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;
+  const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(512,256);
+  let seed=2931;
+  for(let y=0;y<256;y++)for(let x=0;x<512;x++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const row=Math.floor(y/32),joint=y%32===0 || (x+row%2*35)%70===0;
+    const value=(joint?211:246)+(seed/4294967296-.5)*11+2.4*Math.sin(x*.035+Math.cos(y*.071));
+    const i=(y*512+x)*4;pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=value;pixels.data[i+3]=255;
+  }
+  ctx.putImageData(pixels,0,0);
+  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;map.repeat.set(1/12.8,1/6.4);map.anisotropy=8;
+  const basis=wall(xy(site(0,0)),xy(site(1,0)));
+  m.stucco.map=map;m.stucco.userData.wallTiling=true;m.stucco.userData.wallBasis=[basis.tx,basis.tz];
+  const fill=(ring,y,mat)=>ground.floor(mat,ring.map(xy),y);
+  const cycleway=solid('#789782');
+  for(let i=1;i<curb.length;i++){
+    const a=curb[i-1],b=curb[i];
+    const band=(lo,hi)=>[[a[0],a[1]+lo],[b[0],b[1]+lo],[b[0],b[1]+hi],[a[0],a[1]+hi]];
+    fill(band(-48,0),-.09,roads);fill(band(-23,-10.9),-.08,paving);
+    fill(band(-1.72,-.16),-.077,cycleway);
+    const f=wall(xy(a),xy(b));f.box(m.lip,0,f.length,-.09,.055,-.07,.06);
+    for(const offset of [-15.06,-18.74]){
+      const track=wall(xy([a[0],a[1]+offset]),xy([b[0],b[1]+offset]));
+      for(const s of [-.7175,.7175])track.box(m.iron,0,track.length,-.079,-.050,s-.035,s+.035);
+      beam(batch,m.frame,track.point(0,5.78,0),track.point(track.length,5.78,0),.016);
+    }
+  }
+  fill(sidewalk,.055,concrete);fill(westWalk,.055,concrete);
+  fill(crossing,-.081,roads);fill(turnIsland,.14,paving);
+  const trafficPaint=solid('#d5ad62');
+  for(let i=0;i<turnIsland.length;i++){
+    const f=wall(xy(turnIsland[i]),xy(turnIsland[(i+1)%turnIsland.length]));
+    f.box(trafficPaint,0,f.length,-.07,.14,-.06,.06);
+  }
+  for(let j=0;j<6;j++){
+    const v=-43.67-j*1.7,u=-1153.84+j*.36;
+    const f=wall(xy([u-1.55,v-.31]),xy([u+1.55,v+.31]));
+    f.box(m.trim,0,f.length,.019,.022,-.23,.23);
+  }
+  // The cruise driveway leads past the small tile-roofed building. This
+  // ground is outside the walking strip, as is the working yard behind it.
+  fill([[-1055.5,8.1],[-1142.54,-7.53],[-1156.48,31.86],[-1189.45,199.11],[-1055.44,87.88],[-1055.5,41]],.035,paving);
+  gatehouse(batch,wall,m);
+  const asphalt=solid('#807e79'),yellow=solid('#d7ad57');
+  fill(platform,.125,concrete);fill(platformWalk,.02,asphalt);
+  for(let j=0;j<7;j++){
+    const v=-19.75-j*1.48,u=-1158.22+j*.31;
+    const w=wall(xy([u-1.48,v-.29]),xy([u+1.48,v+.29]));
+    w.box(m.trim,0,w.length,.021,.027,-.21,.21);
+  }
+  for(let i=0;i<platform.length;i++){
+    const w=wall(xy(platform[i]),xy(platform[(i+1)%platform.length]));
+    w.box(yellow,0,w.length,-.075,.125,-.07,.07);
+  }
+  for(let j=0;j<4;j++){
+    const [x,z]=xy([-1157.1+j*.22,-32.45-j*.42]);
+    turned(batch,yellow,x,z,[[.03,.075],[.96,.058]],8);
+  }
+  for(const p of lanterns)curbLantern(batch,xy(p),m.enamel,m.lamp);
+  const facade=wall(xy(site(0,0)),xy(site(1,0)));
+  const glass=new CurtainWallGlazing([reflectionBox(shed29.map(xy),9.8)],{steelSash:true,waterLevel:-2.2});
+  windowWing(facade,m,glass,-149.29,-133.6,2);
+  windowWing(facade,m,glass,-108.50,-12.55,11);
+  windowWing(facade,m,glass,12.55,38.17,3);
+  glass.finish(parent,'North Point bulkhead sash');
+  for(const {x,number} of portals){
+    pavilion(batch,wall,parent,m,x,number);
+    fill([[x-5.85,-.42],[x+5.85,-.42],[x+5.85,2.50],[x-5.85,2.50]].map(([u,d])=>site(u,d)),.057,concrete);
+  }
+  const roofPlan=[site(-149.29,10.8),site(38.17,10.8),site(38.17,.38),site(-149.29,.38)];
+  for(const [ring,h] of [[roofPlan,10.95],[shed29,9.82],[shed31,9.82]]){
+    batch.floor(m.roof,ring.map(xy),h);
+    for(let i=0;i<ring.length;i++){
+      if(ring===roofPlan && i===2)continue;
+      const w=wall(xy(ring[i]),xy(ring[(i+1)%ring.length]));
+      w.box(m.stucco,0,w.length,.055,h,-.09,.09);
+      w.box(m.lip,0,w.length,h-.20,h+.08,-.15,.15);
+    }
+  }
+}
