@@ -312,10 +312,12 @@ export class Lobby {
       });
       this._doorReflection = captureEnvironment(this.game.renderer, this.group,
         new THREE.Vector3(DOOR_MID, 1.65, FRONT_Z + 0.15), {
-          resolution: 256, far: 160, exclude: [this._entranceGlass, ...movingCars],
+          resolution: 256, far: 160, exclude: [this._entranceGlass, this._windowGlass, ...movingCars],
         });
-      this._entranceGlass.envMap = this._doorReflection.texture;
-      this._entranceGlass.needsUpdate = true;
+      for (const glass of [this._entranceGlass, this._windowGlass]) {
+        glass.envMap = this._doorReflection.texture;
+        glass.needsUpdate = true;
+      }
     }
     this.gulls = new Gulls(this.game, this.group, this._perches, { count: 6, center: new THREE.Vector3(-6, 0, 18), radius: 26 });
     this.group.updateMatrixWorld(true);
@@ -560,19 +562,24 @@ export class Lobby {
     const glass = this._entranceGlass = this.reflections.clearGlass('spear', {
       color: '#b79d6c', reflectivity: 0.94, opacity: 0.28,
     });
+    const sideGlass = this._windowGlass = this.reflections.clearGlass('spear', {
+      color: '#d0d6ca', shininess: 96, reflectivity: 0.83, opacity: 0.16,
+    });
     const steel = this._satin;
     const bronze = new THREE.MeshStandardMaterial({ color: '#302e2b', metalness: 0.36, roughness: 0.43 });
     const left = SPEAR_PIERS[2], right = SPEAR_PIERS[3];
     const portalTop = 4.28;
     const width = DOORS.x1 - DOORS.x0;
     this._merged(() => {
-      const pane = (x0, x1, y0, y1) => {
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), glass);
+      const pane = (x0, x1, y0, y1, material = glass) => {
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), material);
         mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, z);
         this.group.add(mesh);
       };
-      pane(L.minX, DOORS.x0, 0, L.h);
-      pane(DOORS.x1, VEST.maxX, 0, L.h);
+      pane(L.minX, left, 0, L.h, sideGlass);
+      pane(left, DOORS.x0, 0, L.h);
+      pane(DOORS.x1, right, 0, L.h);
+      pane(right, VEST.maxX, 0, L.h, sideGlass);
       pane(DOORS.x0, DOORS.x1, DOORS.h, portalTop);
       for (const x of [L.minX, -3.25, -0.35, 11.6, 14.3, VEST.maxX]) {
         this._box(0.065, L.h, 0.1, bronze, x, 0, z);
@@ -889,7 +896,7 @@ export class Lobby {
   _lobbyDetail() {
     const g = this.group;
     const L = LOBBY;
-    const trough = new THREE.MeshStandardMaterial({ color: '#4a4b4d', roughness: 0.45, metalness: 0.35 });
+    const trough = new THREE.MeshStandardMaterial({ color: '#484a49', roughness: 0.37, metalness: 0.32 });
     const pebble = new THREE.MeshStandardMaterial({ color: '#f1efea', roughness: 0.5 });
     // A folded, pointed leaf with the olive edge and dark horizontal bands of
     // the snake plants. Vary its height and angle within each rooted cluster.
@@ -910,31 +917,42 @@ export class Lobby {
     blade.setIndex(indices); blade.computeVertexNormals();
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const stone = new THREE.IcosahedronGeometry(1, 1);
     const snakeTrough = (x, z, len, alongX = true) => {
-      const [w, d] = alongX ? [len, 0.5] : [0.5, len];
-      this._box(w, 0.60, d, trough, x, 0, z);
-      this._box(w - 0.035, 0.012, d - 0.035, pebble, x, 0.60, z, { cast: false });
-      const count = Math.ceil(len * 35);
-      const stones = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), pebble, count);
+      const [w, d] = alongX ? [len, 0.50] : [0.50, len];
+      this._box(w, 0.57, d, trough, x, 0, z);
+      const rim = 0.018;
+      for (const side of [-1, 1]) {
+        this._box(w, 0.055, rim, trough, x, 0.57, z + side * (d - rim) / 2);
+        this._box(rim, 0.055, d - 2 * rim, trough, x + side * (w - rim) / 2, 0.57, z);
+      }
+      this._box(w - 2 * rim, 0.01, d - 2 * rim, pebble, x, 0.57, z, { cast: false });
+      const cols = Math.floor((w - 0.08) / 0.074), rows = Math.floor((d - 0.08) / 0.064);
+      const stones = new THREE.InstancedMesh(stone, pebble, cols * rows);
       const pose = new THREE.Object3D();
-      for (let i = 0; i < count; i++) {
-        pose.position.set(x + (rnd()-0.5)*(w-0.13), 0.622, z + (rnd()-0.5)*(d-0.13));
-        pose.scale.set(0.035+rnd()*0.025, 0.022+rnd()*0.013, 0.04+rnd()*0.025);
-        pose.rotation.set(rnd()*0.3, rnd()*Math.PI, 0);
-        pose.updateMatrix(); stones.setMatrixAt(i, pose.matrix);
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        pose.position.set(x + ((i + 0.5 + (rnd() - 0.5) * 0.48) / cols - 0.5) * (w - 0.09),
+          0.582 + rnd() * 0.007, z + ((j + 0.5 + (rnd() - 0.5) * 0.48) / rows - 0.5) * (d - 0.07));
+        pose.scale.set(0.041 + rnd() * 0.015, 0.021 + rnd() * 0.010, 0.030 + rnd() * 0.012);
+        pose.rotation.set(rnd() * 0.34, rnd() * Math.PI, 0);
+        pose.updateMatrix();
+        stones.setMatrixAt(j * cols + i, pose.matrix);
+        const shade = 0.77 + rnd() * 0.23;
+        stones.setColorAt(j * cols + i, new THREE.Color(shade, shade * 0.99, shade * 0.96));
       }
       g.add(stones);
       const clumps = Math.round(len * 5);
       const leaves = new THREE.InstancedMesh(blade, leaf, clumps*7);
       for (let i = 0; i < clumps; i++) {
         const root = (i + 0.5) / clumps - 0.5;
-        const offset = (rnd()-0.5)*0.20;
+        const offset = (i % 2 ? 0.09 : -0.09) + (rnd() - 0.5) * 0.05;
+        const height = 0.89 + rnd() * 0.24;
         for (let j = 0; j < 7; j++) {
-          pose.position.set(x + (alongX ? root*(len-0.15) : offset), 0.62,
+          pose.position.set(x + (alongX ? root*(len-0.15) : offset), 0.582,
             z + (alongX ? offset : root*(len-0.15)));
           pose.rotation.order = 'YXZ';
-          pose.rotation.set(0.04+rnd()*0.32, j*2.40+i*0.82, (rnd()-0.5)*0.23);
-          pose.scale.set(0.85+rnd()*0.35, 0.48+rnd()*0.59, 0.75+rnd()*0.45);
+          pose.rotation.set(j < 2 ? rnd() * 0.12 : 0.16 + rnd() * 0.34, j * 2.40 + i * 0.82, (rnd() - 0.5) * 0.18);
+          pose.scale.set(0.80 + rnd() * 0.42, height * (j < 2 ? 0.98 : 0.46 + rnd() * 0.42), 0.75 + rnd() * 0.45);
           pose.updateMatrix(); leaves.setMatrixAt(7*i+j, pose.matrix);
         }
       }
@@ -943,6 +961,8 @@ export class Lobby {
     };
     // Along the Spear St glass by the chairs, and along the corridor's white wall.
     for (const x of [-4.6, -2.6]) snakeTrough(x, FRONT_Z - 0.42, 1.8);
+    // The right window has a pair of end-to-end troughs behind the sidewalk fern.
+    for (const x of [11.25, 13.36]) snakeTrough(x, FRONT_Z - 0.39, 2.05);
     for (const x of [-2.4, 0.4, 2.9]) snakeTrough(x, L.minZ + 0.27, 1.8);
     // Spiral topiaries in tall tapered black planters either side of the way into the lifts.
     const potMat = new THREE.MeshStandardMaterial({ color: '#202022', roughness: 0.5 });
@@ -2645,8 +2665,8 @@ function makeLobbyChair() {
 function snakeLeafTexture() {
   const [c, x] = canvas(64, 256);
   const grad = x.createLinearGradient(0, 0, 64, 0);
-  for (const [at, color] of [[0,'#c3b656'],[0.055,'#b9b45d'],[0.085,'#475735'],[0.45,'#364c31'],
-    [0.54,'#607047'],[0.92,'#405738'],[0.96,'#a4a854'],[1,'#c4b55d']]) grad.addColorStop(at,color);
+  for (const [at, color] of [[0,'#dec45e'],[0.045,'#c8b653'],[0.068,'#455a38'],[0.45,'#364c31'],
+    [0.54,'#607047'],[0.92,'#405738'],[0.955,'#bca542'],[1,'#d5bd55']]) grad.addColorStop(at,color);
   x.fillStyle=grad; x.fillRect(0,0,64,256);
   for(let i=0;i<38;i++) {
     const y=i*7;
@@ -3058,13 +3078,17 @@ function addPrunedFicus(x, z, random, wood, foliage, colors, limb) {
 function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
   const width = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const bay = width / bays;
+  const streetArch = onSpear && !warehouse;
+  const openingFraction = streetArch ? 0.68 : 0.79;
+  const groundSpring = height * 0.285 - 0.5 - bay * openingFraction * 0.10;
   const root = new THREE.Group();
   // a → b runs left to right as seen from the sidewalk.
   root.rotation.y = Math.atan2(a[1] - b[1], b[0] - a[0]);
   root.position.set(a[0], 0, a[1]);
   lobby.group.add(root);
 
-  const W = Math.ceil(width * 40), H = Math.ceil(height * 40);
+  const pixelsPerMetre = onSpear ? 64 : 40;
+  const W = Math.ceil(width * pixelsPerMetre), H = Math.ceil(height * pixelsPerMetre);
   const [sheet, ctx] = canvas(W, H);
   const random = mulberry(onSpear ? 101 : 201);
   // Draw in metres with y up. The entire elevation shares one sheet, including
@@ -3094,9 +3118,19 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
   }
   const atlas = tex(sheet, false);
   const masonry = new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.89 });
+  // Cool daylight bounced onto the north-facing brick and deep window reveals.
+  if (onSpear) {
+    masonry.emissiveMap = atlas;
+    masonry.emissive.set('#e1e4ee');
+    masonry.emissiveIntensity = 0.44;
+  }
   const iron = new THREE.MeshStandardMaterial({ color: '#2c2927', roughness: 0.64 });
   const terra = new THREE.MeshStandardMaterial({ color: '#9a604c', roughness: 0.82 });
   const granite = new THREE.MeshStandardMaterial({ color: onSpear ? '#cbcbca' : '#998e82', roughness: 0.91 });
+  if (onSpear) {
+    granite.emissive.set('#bebfc2');
+    granite.emissiveIntensity = 0.25;
+  }
   const trim = (x, y, z, w, h, d, mat) => lobby._box(w, h, d, mat, x, y, z, { parent: root });
 
   // The back plane carries the glass. Real openings cut into each forward
@@ -3119,9 +3153,9 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
         const service = warehouse && floor === 0;
         const bottom = service ? 0.025 : height * levels[floor];
         const top = service ? 2.38 : height * (levels[floor + 1] ?? 0.961) - (floor === 0 ? 0.5 : 0.36);
-        const span = service ? 1.40 : bay * (floor === 0 ? 0.79 : warehouse ? 0.46 : 0.69);
+        const span = service ? 1.40 : bay * (floor === 0 ? openingFraction : warehouse ? 0.46 : 0.69);
         const radius = span / 2;
-        const rise = service ? 0 : floor === levels.length - 1 ? radius * 0.91 : floor < 2 ? radius * 0.32 : 0;
+        const rise = streetArch && floor === 0 ? top - groundSpring : service ? 0 : floor === levels.length - 1 ? radius * 0.91 : floor < 2 ? radius * 0.32 : 0;
         const spring = top - rise;
         const opening = new THREE.Path();
         opening.moveTo(mid - radius, bottom);
@@ -3183,6 +3217,8 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
           // Behind the trees these arched bays have broad, dark inset panels.
           ctx.fillStyle = '#514a48';
           ctx.fillRect(mid - radius, bottom, span, top - bottom);
+          ctx.fillStyle = '#726b63';
+          ctx.fillRect(mid - radius, bottom, span, 1.21);
           ctx.fillStyle = '#3d3938';
           ctx.fillRect(mid - radius, spring - 0.06, span, 0.09);
           ctx.fillRect(mid - radius, bottom + 1.22, span, 0.032);
@@ -3225,13 +3261,24 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
     }
     if (onSpear) {
       // Only solid masonry gets a plinth. Stop the mouldings at the door jambs.
-      const gap = warehouse ? (i === Math.floor(bays / 2) ? 1.40 : 0) : bay * 0.79;
+      const gap = warehouse ? (i === Math.floor(bays / 2) ? 1.40 : 0) : bay * openingFraction;
       const intervals = gap ? [[left, mid - gap / 2], [mid + gap / 2, left + bay]] : [[left, left + bay]];
       for (const [lo, hi] of intervals) {
         const cx = (lo + hi) / 2;
         trim(cx, 0, relief + 0.09, hi - lo, 0.85, 0.23, granite);
         trim(cx, 0.15, relief + 0.12, hi - lo, 0.11, 0.31, granite);
         trim(cx, 0.82, relief + 0.14, hi - lo, 0.10, 0.35, granite);
+        trim(cx, 0.92, relief + 0.15, hi - lo, 0.045, 0.39, granite);
+        // A projecting brick lip casts a narrow shadow between each band.
+        // Use the elevation UVs so its brickwork registers with the wall.
+        const stop = warehouse ? height * levels[1] - 0.5 : groundSpring;
+        for (let y = 1.16; y < stop; y += 0.516) {
+          const lip = trim(cx, y + 0.083, relief + 0.04, hi - lo, 0.065, 0.095, masonry);
+          const { position, uv } = lip.geometry.attributes;
+          for (let n = 0; n < position.count; n++) {
+            uv.setXY(n, (position.getX(n) + cx) / width, (position.getY(n) + lip.position.y) / height);
+          }
+        }
       }
     }
     // Rusticated pilasters rise from a light granite plinth. Fine grooves keep

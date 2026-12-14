@@ -2,7 +2,7 @@
 // anchor the dimensions. The long desk wing turns at the lounge into the return wing.
 export const HALL = { minX: -15.45, maxX: 8.2, minZ: -38.4, maxZ: -6.6 };
 export const DESK_WIDTH = 1.50; // standing_desk.glb, unscaled
-const firstDividerZ = HALL.maxZ - 6.2;
+const firstDividerZ = HALL.maxZ - 4.95;
 // Centre-to-centre pitch includes the 20 cm partition and 3 cm clearance at each desk end.
 const privateOfficePitch = DESK_WIDTH + 0.20 + 2 * 0.03;
 const secondDividerZ = firstDividerZ - privateOfficePitch;
@@ -48,3 +48,9 @@ export const WINDOW_AISLE = {
   minX: END_MEETING.maxX, maxX: TURN.maxX, minZ: deskWing.bounds(LONG_WING).minZ, maxZ: TURN.minZ,
 };
 export const BOOTH_X = -5.0;
+
+// Anchor the first bank and its walking pad to the same wood/carpet seam seen past the sofa.
+export const FIRST_DESK_BANK = {
+  x: WINDOW_AISLE.maxX + 0.47,
+  z: WINDOW_AISLE.minZ + DESK_WIDTH / 2 + 0.14,
+};

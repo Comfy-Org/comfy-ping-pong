@@ -3,7 +3,7 @@ import { loadBayView } from './BayView.js';
 import {
   HALL, KITCHEN, GLASS_ROOMS, TEAM_OFFICE, SINGLE_OFFICES, COLUMNS, DESK_AREAS,
   RETURN_WING, LOUNGE, RETURN_MEETING, RETURN_SPACE, deskWing, liftHall,
-  BOOTH_X, TURN, END_MEETING, WINDOW_AISLE,
+  BOOTH_X, TURN, END_MEETING, WINDOW_AISLE, FIRST_DESK_BANK, DESK_WIDTH,
 } from './OfficeWorkspace.js';
 
 export { HALL };
@@ -705,7 +705,7 @@ export function buildFloor(scene, shell, arena) {
   }
   addDesktopDetails(g, arena.props);
   // The white monitor carton sits directly behind the walking pad at the wood/carpet seam.
-  const cartonX = WINDOW_AISLE.maxX + 0.26, cartonZ = WINDOW_AISLE.minZ + 4.34;
+  const cartonX = FIRST_DESK_BANK.x - 0.23, cartonZ = FIRST_DESK_BANK.z + 2.15 * DESK_WIDTH;
   box(0.67, 0.47, 0.16, mat(0xebe9e3), cartonX, 0, cartonZ);
   const cartonArt = document.createElement('canvas');
   cartonArt.width = 120;
