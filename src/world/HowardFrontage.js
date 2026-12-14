@@ -1,3 +1,5 @@
+import { waterfrontReflectionUniforms, waterfrontReflectionShader } from './WaterfrontReflections.js';
+import { buildPierHalf, pierHalfReflectors } from './PierHalf.js';
 import { buildPierOne } from './PierOne.js';
 import { addWaterfrontPalms } from './WaterfrontPalms.js';
 import { plazaPalms } from './HarryBridgesPlaza.js';
@@ -684,8 +686,10 @@ export class HowardFrontage {
     const white = solid('#e0ded6'),
       yellow = solid('#dcae4e'),
       green = solid('#62916b');
+    const reflectors = pierHalfReflectors();
     const sea = new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 } },
+      defines: { REFLECTION_FACES: reflectors.length },
+      uniforms: { time: { value: 0 }, ...waterfrontReflectionUniforms(reflectors) },
       side: THREE.DoubleSide,
       vertexShader: `
         varying vec3 world;
@@ -696,6 +700,7 @@ export class HowardFrontage {
       fragmentShader: `
         uniform float time;
         varying vec3 world;
+        ${waterfrontReflectionShader}
         void main() {
           vec2 p = world.xz;
           float d = length(cameraPosition - world);
@@ -712,6 +717,8 @@ export class HowardFrontage {
           float windMix = .5 + .5*sin(dot(p,vec2(.073,-.086))+swell*.47);
           light += (.022*windMix*sin(phase)*resolved + .023*(1.-.65*windMix)*sin(crossing)*crossResolved)
                     * smoothstep(20.0,95.0,d);
+          vec2 slope=vec2(.038*sin(phase)+.013*chop,.045*sin(crossing)+.02*swell);
+          water=waterfrontReflection(world,normalize(world-cameraPosition),slope,water);
           gl_FragColor = vec4(water + vec3(light),1.0);
           #include <colorspace_fragment>
         }`,
@@ -776,6 +783,7 @@ export class HowardFrontage {
     const paving=waterfrontPavers();
     buildMarketApproach(batch,this.ground,waterfrontWall,solid,{roads,concrete,walk,white,paving,parent:this.parent,baysideGlass:this.baysideGlass});
     buildPierOne(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,bay?.buildings ?? [],project);
+    buildPierHalf(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete);
     buildSouthFerryTerminal(this.parent,batch,this.ground,waterfrontWall,solid,paving);
     buildPier14(batch,this.ground,waterfrontWall,{frame:this.frame,concrete,dark:this.dark,paving});
     buildMissionCrossing(batch, this.ground, shore, {roads,concrete,walk,white,yellow,green,dark:this.dark,frame:this.frame,joint:this.joint});
