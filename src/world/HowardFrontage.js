@@ -1,7 +1,7 @@
-import { buildPierSeven } from './PierSeven.js';
+import { buildPierSeven, pierSevenReflectors, pierNineReflectors } from './PierSeven.js';
 import { buildPierFive } from './PierFive.js';
 import { buildPierThree, pierThreePalms } from './PierThree.js';
-import { waterfrontReflectionUniforms, waterfrontReflectionShader } from './WaterfrontReflections.js';
+import { createBayWater, bayHorizonColor } from './BayWater.js';
 import { buildPierHalf, pierHalfReflectors } from './PierHalf.js';
 import { buildPierOne } from './PierOne.js';
 import { addWaterfrontPalms } from './WaterfrontPalms.js';
@@ -704,43 +704,11 @@ export class HowardFrontage {
     const white = solid('#e0ded6'),
       yellow = solid('#dcae4e'),
       green = solid('#62916b');
-    const reflectors = pierHalfReflectors();
-    const sea = new THREE.ShaderMaterial({
-      defines: { REFLECTION_FACES: reflectors.length },
-      uniforms: { time: { value: 0 }, ...waterfrontReflectionUniforms(reflectors) },
-      side: THREE.DoubleSide,
-      vertexShader: `
-        varying vec3 world;
-        void main() {
-          world = (modelMatrix * vec4(position, 1.0)).xyz;
-          gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
-        }`,
-      fragmentShader: `
-        uniform float time;
-        varying vec3 world;
-        ${waterfrontReflectionShader}
-        void main() {
-          vec2 p = world.xz;
-          float d = length(cameraPosition - world);
-          float swell = sin(dot(p,vec2(0.31,1.16)) + 2.0*sin(p.x*0.23) + time*0.74);
-          float chop = sin(p.y*5.8 + p.x*0.77 + 2.5*swell + time*1.23);
-          float crests = pow(max(0.0, chop), 4.0) * (0.5 + 0.5*sin(p.x*1.63 - swell));
-          vec3 water = mix(vec3(0.066,0.177,0.195), vec3(0.17,0.34,0.45), smoothstep(4.0,170.0,d));
-          float light = (0.029*swell + 0.12*crests) * (1.0-smoothstep(24.0,115.0,d));
-          // Broader wind ripples stay legible from the ferry after the fine chop fades.
-          float phase = dot(p,vec2(0.47,1.28)) + 1.8*sin(p.x*0.38 + p.y*0.11) + time*0.65;
-          float crossing = dot(p,vec2(-1.37,1.08)) + 2.7*sin(p.y*.33 - p.x*.18) - time*.92;
-          float resolved = 1.0-smoothstep(0.35,2.8,fwidth(phase));
-          float crossResolved = 1.0-smoothstep(.35,2.8,fwidth(crossing));
-          float windMix = .5 + .5*sin(dot(p,vec2(.073,-.086))+swell*.47);
-          light += (.022*windMix*sin(phase)*resolved + .023*(1.-.65*windMix)*sin(crossing)*crossResolved)
-                    * smoothstep(20.0,95.0,d);
-          vec2 slope=vec2(.038*sin(phase)+.013*chop,.045*sin(crossing)+.02*swell);
-          water=waterfrontReflection(world,normalize(world-cameraPosition),slope,water);
-          gl_FragColor = vec4(water + vec3(light),1.0);
-          #include <colorspace_fragment>
-        }`,
-    });
+    const sea=createBayWater([
+      {faces:pierHalfReflectors(),distance:110},
+      {faces:pierSevenReflectors(),distance:55},
+      {faces:pierNineReflectors(bay?.buildings ?? [],project),distance:150},
+    ]);
     this.waterTime = sea.uniforms.time;
     // Locate the section of mapped seawall directly in front of Howard.
     let edge = [
@@ -1003,7 +971,7 @@ export class HowardFrontage {
       })
       .filter((p) => Math.abs(p.angle) < 1.65 && p.rise > 0);
     const waterline = hills.clone();
-    waterline.color.setRGB(.17,.34,.45);
+    waterline.color.copy(bayHorizonColor);
     waterline.onBeforeCompile = hills.onBeforeCompile;
     let prev;
     for (let i = 0; i <= 180; i++) {

@@ -1,6 +1,7 @@
 // Pier 7 in local metres. © OpenStreetMap contributors, pier 23605169, path 91913156
 // and bench survey nodes. Railing, deck and fittings follow Mike Peel’s 2015 photographs.
 import * as THREE from 'three';
+import { uprightReflection } from './WaterfrontReflections.js';
 import { pierCoordinates, pierPoint as xy } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { beam, turned } from './WaterfrontFixtures.js';
@@ -182,18 +183,45 @@ function railBasket(batch,m){
   turned(batch,m.fascia,0,0,[[.11,.232],[.145,.235],[.146,0]],24);
 }
 
-function pierNine(batch,wall,solid,buildings,project){
+export function pierSevenReflectors(){
+  // The long timber fascia and the fishing platform dominate the reflected silhouette.
+  return railEdges.filter(([a,b])=>Math.hypot(b[0]-a[0],b[1]-a[1])>4)
+    .map(([a,b])=>uprightReflection(xy(a),xy(b),-.40,.08,'#5f4e42'));
+}
+
+function pierNineRing(buildings,project){
   const shed=buildings.find(b=>b.n==='Pier 9' && !b.part);
-  if(!shed)return;
-  const ring=shed.p.slice(0,-1).map(project);
+  return shed ? shed.p.slice(0,-1).map(project) : [];
+}
+
+export function pierNineReflectors(buildings,project){
+  const ring=pierNineRing(buildings,project),faces=[];
+  // Water-facing side and the end wall seen past the Pier 7 rail.
+  if(ring.length<5)return faces;
+  for(const i of [2,3]){
+    const a=ring[i],b=ring[i+1];
+    for(const [lo,hi,color] of [[-2.2,-.54,'#414746'],[-.54,.30,'#554c40'],[.30,5.49,'#999d96'],
+      [5.49,6.32,i===2?'#667375':'#999d96'],[6.32,7.95,'#999d96']]){
+      faces.push(uprightReflection(a,b,lo,hi,color));
+    }
+  }
+  return faces;
+}
+
+function pierNine(batch,wall,solid,buildings,project){
+  const ring=pierNineRing(buildings,project);
+  if(!ring.length)return;
   const shell=solid('#d9d2bc'),sash=solid('#566268'),roof=solid('#99988d'),door=solid('#606660');
   shell.emissive.set('#bbb5a1');shell.emissiveIntensity=.48;
-  const waterline=solid('#665b4c');
+  const waterline=solid('#665b4c'),underdock=solid('#494b45');
   batch.floor(roof,ring,7.95);
   for(let i=0;i<ring.length;i++){
     const w=wall(ring[i],ring[(i+1)%ring.length]),len=w.length;
     w.box(shell,0,len,.2,7.95,-.15,0);
     w.box(waterline,0,len,-.54,.3,-1.8,1.8);
+    // Shadow beneath the apron shows between the outside row of timber piles.
+    w.box(waterline,0,len,-1.23,-.52,-1.8,1.14);
+    w.panel(underdock,0,len,-2.18,-.70,-1.75);
     for(let u=1;u<len;u+=4.2){
       const [x,,z]=w.point(u,0,1.42);
       turned(batch,waterline,x,z,[[-2.8,.19],[.2,.19]],8);
