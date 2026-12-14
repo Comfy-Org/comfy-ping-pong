@@ -1,3 +1,4 @@
+import { buildPierFive } from './PierFive.js';
 import { buildPierThree, pierThreePalms } from './PierThree.js';
 import { waterfrontReflectionUniforms, waterfrontReflectionShader } from './WaterfrontReflections.js';
 import { buildPierHalf, pierHalfReflectors } from './PierHalf.js';
@@ -786,6 +787,7 @@ export class HowardFrontage {
     buildPierOne(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,bay?.buildings ?? [],project);
     buildPierHalf(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete);
     buildPierThree(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,roads);
+    buildPierFive(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,roads,bay?.buildings ?? [],project);
     buildSouthFerryTerminal(this.parent,batch,this.ground,waterfrontWall,solid,paving);
     buildPier14(batch,this.ground,waterfrontWall,{frame:this.frame,concrete,dark:this.dark,paving});
     buildMissionCrossing(batch, this.ground, shore, {roads,concrete,walk,white,yellow,green,dark:this.dark,frame:this.frame,joint:this.joint});

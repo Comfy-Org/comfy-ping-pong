@@ -355,7 +355,7 @@ function transitShed(batch,wall,parent,m){
   }
 }
 
-function reflectionBox(ring,height){
+export function reflectionBox(ring,height){
   const xs=ring.map(([x])=>x), zs=ring.map(([,z])=>z);
   return {min:{x:Math.min(...xs),z:Math.min(...zs)},max:{x:Math.max(...xs),z:Math.max(...zs),y:height}};
 }
