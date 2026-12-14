@@ -8,6 +8,7 @@ import {allowFootprint} from './WalkableFootprint.js';
 import {StreetReflections} from './StreetReflections.js';
 import {facadeLettering} from './FacadeLettering.js';
 import {beam,finishPierTimber} from './WaterfrontFixtures.js';
+import {buildDonutWindow} from './Pier39Donuts.js';
 import {buildPier39UpperWalk} from './Pier39UpperWalk.js';
 import {curbLantern} from './PierBulkhead.js';
 import {bakeryBalcony,bakeryFloor,bakeryObstacles,buildPier39Bakery} from './Pier39Bakery.js';
@@ -37,7 +38,13 @@ const boardwalk=[[2.64,-21.79],[8.35,-21.79],[9.47,-34.96],[14.96,-38.07],
   [18.67,-40.77],[18.94,-42.91],[19.69,-53.87],[16.20,-55.64],
   [16.68,-60.41],[19.83,-60.28],[19.97,-62.80],[3.72,-64.28],
   [3.34,-54.84],[-.16,-54.93],[-.63,-43.86],[-2.92,-43.94],[-2.96,-34.88],[.63,-28.15]];
-export const pier39PlazaWalks=[plaza,stairRing(-3.18,run+2.02),deckRing,boardwalk,bakeryFloor,eastApproach,eastRing(-1.70,eastRun+2.0)].map(ring=>ring.map(toAquarium));
+// Continuation of ways 28518695 and 128240121 around Building B. The inner
+// edge follows the shopfronts with clearance for the projecting counter sill.
+const bend=[[4.4,-62.75],[16.5,-61.64],[19.1,-68],[17.7,-74.7],
+  [16.5,-78.8],[17.5,-83.8],[16.2,-86.5],[10.2,-96.85],[6.0,-100.45],
+  [2.85,-98.2],[2.70,-95.1],[4.12,-94.01],[7.28,-88.12],[7.31,-87.53],
+  [2.60,-85.0],[5.93,-78.58],[3.93,-72.55],[1.20,-69.3],[1.28,-65.18],[4.4,-65.05]];
+export const pier39PlazaWalks=[plaza,stairRing(-3.18,run+2.02),deckRing,boardwalk,bend,bakeryFloor,eastApproach,eastRing(-1.70,eastRun+2.0)].map(ring=>ring.map(toAquarium));
 const plazaLamp=[7.7,-11.9];
 export function allowTopiary(point,colliders){
   bakeryObstacles(q=>point(toAquarium(q)),colliders);
@@ -76,15 +83,16 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   decking.map=boards;decking.userData.groundTiling=true;
   slab([[-30,-14],[48,-6],[49,-38],[27,-69],[14,-90],[-20,-90]],.047,decking);
   ground.floor(decking,boardwalk.map(xy),.084);
+  ground.floor(decking,bend.map(xy),.086);
   buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,pave);
   buildCrabTopiary(batch,w,solid,parent,environment);
   curbLantern(batch,xy(plazaLamp),solid('#3b4743'),solid('#e3d0a4',.48),.84);
 
-  function shell(ring,height,mat){
+  function shell(ring,height,mat,openFace=-1){
     slab(ring,height,roof);
     for(let i=0;i<ring.length;i++){
       const f=wall(xy(ring[i]),xy(ring[(i+1)%ring.length]));
-      f.panel(mat,0,f.length,.048,height);
+      if(i!==openFace)f.panel(mat,0,f.length,.048,height);
       f.box(cream,0,f.length,height-.15,height+.025,-.05,.065);
     }
   }
@@ -123,11 +131,13 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   // The centre lane bends beyond the bakery. Buildings B and P frame the
   // view under the bridge (OSM 128240115 and 128240146).
   const cedar=solid('#8a7161'),paint=solid('#bca789');
-  shell(plan.buildingB,6.74,cedar);shell(plan.buildingP,7.52,paint);
+  shell(plan.buildingB,6.74,cedar,9);shell(plan.buildingP,7.52,paint);
   slab([[-17,-69],[26,-69],[25,-87],[17,-112],[7,-135],[-17,-134],[-19,-102]],.052,decking);
-  for(const [ring,indices] of [[plan.buildingB,[3,4,5,6,7,8,9]],[plan.buildingP,[15,16,17,18]]]){
+  buildDonutWindow(batch,parent,wall(xy(plan.buildingB[9]),xy(plan.buildingB[10])),solid,glass);
+  for(const [ring,indices] of [[plan.buildingB,[3,4,5,6,7,8,11]],[plan.buildingP,[15,16,17,18]]]){
     for(const i of indices){
-      const f=wall(xy(ring[(i+1)%ring.length]),xy(ring[i]));
+      const a=xy(ring[i]),b=xy(ring[(i+1)%ring.length]);
+      const f=ring===plan.buildingB?wall(a,b):wall(b,a);
       if(f.length<1.65)continue;
       balcony(f,0,f.length,3.49,.52);
       const bays=Math.max(1,Math.round(f.length/2.74)),bay=f.length/bays;
@@ -137,6 +147,17 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
       }
     }
   }
+  // The recessed bay immediately beyond the donut marquee has the red Golden Gate
+  // storefront visible in the same exterior photograph. Its red surround runs across the display bay.
+  const gifts=wall(xy(plan.buildingB[11]),xy(plan.buildingB[12]));
+  const oxide=solid('#a33d33'),display=solid('#3f423b');
+  gifts.box(oxide,.04,3.20,.09,3.40,.10,.315);
+  gifts.box(display,.33,2.91,.15,2.69,.315,.33);
+  for(let u=.48;u<2.83;u+=.46){
+    gifts.panel(glass,u,u+.38,.35,2.49,.342);
+  }
+  gifts.box(oxide,.02,3.22,2.70,3.33,.32,.46);
+  letters(gifts,'GOLDEN GATE',1.62,3.035,.47,2.97,.57,'#f5e8ce','Georgia, serif',{archRise:.069});
   shell(plan.eagle,6.15,cream);
   shell(plan.east,6.85,honey);
   shell(plan.west,7.75,cream);
