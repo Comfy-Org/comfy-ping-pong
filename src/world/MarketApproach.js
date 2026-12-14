@@ -1,3 +1,4 @@
+import { allowPierThree, pierThreeZone } from './PierThree.js';
 import { allowFerryBuilding, buildFerryBuilding, ferryBuildingZone } from './FerryBuilding.js';
 import { buildHarryBridgesPlaza, allowHarryBridgesPlaza, onHarryBridgesPlaza } from './HarryBridgesPlaza.js';
 // © OpenStreetMap contributors (ODbL). Local metres. Herb Caen Way 162324916,
@@ -74,7 +75,7 @@ const courtZone = {id:'embarcadero-plaza',name:'Embarcadero Plaza'};
 export function marketApproachZone(x,z) {
   const terminal = ferryBuildingZone(x,z);
   if (terminal) return terminal;
-  const pier=pierHalfZone(x,z) || pierOneZone(x,z);
+  const pier=pierHalfZone(x,z) || pierThreeZone(x,z) || pierOneZone(x,z);
   if (pier) return pier;
   if (onHarryBridgesPlaza(x,z)) return islandZone;
   if (x >= -405 && x <= -228 && z >= -88 && z <= 7) return oneMarketZone;
@@ -102,6 +103,7 @@ export function allowMarketApproach(extend, colliders) {
   allowFerryBuilding(extend,colliders);
   allowPierOne(extend,colliders);
   allowPierHalf(extend,colliders);
+  allowPierThree(extend);
   for(const [x,z] of lamps) colliders.push({minX:x-.13,maxX:x+.13,minZ:z-.13,maxZ:z+.13});
 }
 

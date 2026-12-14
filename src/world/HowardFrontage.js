@@ -1,3 +1,4 @@
+import { buildPierThree, pierThreePalms } from './PierThree.js';
 import { waterfrontReflectionUniforms, waterfrontReflectionShader } from './WaterfrontReflections.js';
 import { buildPierHalf, pierHalfReflectors } from './PierHalf.js';
 import { buildPierOne } from './PierOne.js';
@@ -784,6 +785,7 @@ export class HowardFrontage {
     buildMarketApproach(batch,this.ground,waterfrontWall,solid,{roads,concrete,walk,white,paving,parent:this.parent,baysideGlass:this.baysideGlass});
     buildPierOne(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,bay?.buildings ?? [],project);
     buildPierHalf(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete);
+    buildPierThree(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,roads);
     buildSouthFerryTerminal(this.parent,batch,this.ground,waterfrontWall,solid,paving);
     buildPier14(batch,this.ground,waterfrontWall,{frame:this.frame,concrete,dark:this.dark,paving});
     buildMissionCrossing(batch, this.ground, shore, {roads,concrete,walk,white,yellow,green,dark:this.dark,frame:this.frame,joint:this.joint});
@@ -910,6 +912,7 @@ export class HowardFrontage {
       .filter(([x, z]) => x > -85 && x < 70 && z < -114 && z > shore(x) + 2);
     addWaterfrontPalms(this.parent, this.ground, this.streetFurniture, [
       ['Howard median palms', palmSites],
+      ['Pier 3 median palms', pierThreePalms, 1.28],
       ['Mission median palms', MISSION_PALMS],
       ['Harry Bridges Plaza palms', plazaPalms],
     ]);
