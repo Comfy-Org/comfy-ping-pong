@@ -1,3 +1,4 @@
+import { broadwayTerrainCut, buildBroadwayWaterfront } from './BroadwayWaterfront.js';
 import { buildPierSeven, pierSevenReflectors, pierNineReflectors } from './PierSeven.js';
 import { buildPierFive } from './PierFive.js';
 import { buildPierThree, pierThreePalms } from './PierThree.js';
@@ -115,19 +116,24 @@ class SurfaceBatch {
   // outside the room retain their vertices; intersecting faces keep their winding.
   cutBox({minX,maxX,minZ,maxZ}, bottom, top) {
     const planes = [[0,minX,1],[0,maxX,-1],[2,minZ,1],[2,maxZ,-1],[1,bottom,1],[1,top,-1]];
+    this.cutPlanes(planes.map(([axis,edge,sign])=>p=>sign*(p[axis]-edge)));
+  }
+
+  // Each plane returns a positive signed distance on the side to subtract.
+  cutPlanes(planes) {
     for (const [material, vertices] of this.parts) {
       const kept = [];
       for (let i=0; i<vertices.length; i+=9) {
         let polygon = [vertices.slice(i,i+3),vertices.slice(i+3,i+6),vertices.slice(i+6,i+9)];
-        if (planes.some(([axis,edge,sign]) => polygon.every(p => sign*(p[axis]-edge)<=0))) {
+        if (planes.some(distance => polygon.every(p => distance(p)<=0))) {
           kept.push(...polygon[0],...polygon[1],...polygon[2]);
           continue;
         }
-        for (const [axis,edge,sign] of planes) {
+        for (const distance of planes) {
           const inside = [], outside = [];
           for (let j=0; j<polygon.length; j++) {
             const a=polygon[j], b=polygon[(j+1)%polygon.length];
-            const da=sign*(a[axis]-edge), db=sign*(b[axis]-edge);
+            const da=distance(a), db=distance(b);
             (da>=0 ? inside : outside).push(a);
             if ((da>0 && db<0) || (da<0 && db>0)) {
               const t=da/(da-db);
@@ -773,6 +779,7 @@ export class HowardFrontage {
     buildPierThree(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,roads);
     buildPierFive(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,roads,bay?.buildings ?? [],project);
     buildPierSeven(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,instanceFixture);
+    buildBroadwayWaterfront(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,instanceFixture);
     buildSouthFerryTerminal(this.parent,batch,this.ground,waterfrontWall,solid,paving);
     buildPier14(batch,this.ground,waterfrontWall,{frame:this.frame,concrete,dark:this.dark,paving});
     buildMissionCrossing(batch, this.ground, shore, {roads,concrete,walk,white,yellow,green,dark:this.dark,frame:this.frame,joint:this.joint});
@@ -991,7 +998,7 @@ export class HowardFrontage {
     this.parent.getObjectByName('Distant bay horizon').children.forEach(mesh=>{ mesh.frustumCulled=false; });
     this.parent.add(buildWestBayBridge(project));
     const skyline = new SurfaceBatch();
-    buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset);
+    buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset, broadwayTerrainCut);
     skyline.finish(this.parent, 'Financial District skyline', false);
   }
 }

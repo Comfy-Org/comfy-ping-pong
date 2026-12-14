@@ -17,4 +17,5 @@ export function facadeLettering(parent, wall, text, u, y, depth, width, height, 
   sign.position.fromArray(wall.point(u, y, depth));
   sign.rotation.y = -Math.atan2(wall.tz, wall.tx);
   parent.add(sign);
+  return sign;
 }

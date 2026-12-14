@@ -121,7 +121,7 @@ function buildHills(batch, project, material) {
   }
 }
 
-export function buildFinancialDistrict(batch, buildings, project, wall, inset) {
+export function buildFinancialDistrict(batch, buildings, project, wall, inset, quayCut) {
   const m = {
     quartz: finish('#c8c9c8'), aluminum: finish('#c5cfdb'), steel: finish('#43515c'),
     roof: finish('#868b92'),
@@ -131,6 +131,8 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset) {
     housing: windowFinish('#b4bec9',['#576a7c','#6e8597','#7e8e99','#5b7084'],3.2,3.15,5,8),
   };
   buildHills(batch,project,finish('#828c82'));
+  // Replace the coarse 50 m terrain cells wherever the surveyed quay meets the street.
+  batch.cutPlanes(quayCut);
   const blockFinishes = ['#aeb3b9','#bdc0ba','#c3b6a9','#96a4ac'].map(frame =>
     windowFinish(frame,['#8f9ca7','#7e8c99','#98a4ad'],2.25,3.3,6,9));
   const parts = buildings.filter(b=>b.part).map(b=>({building:b,center:centroid(b.p.slice(0,-1))}));
