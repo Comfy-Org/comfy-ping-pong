@@ -1,6 +1,23 @@
 import * as THREE from 'three';
 import { facadeLettering } from './FacadeLettering.js';
 
+let pierTimberGrain;
+export function finishPierTimber(frame, ...materials) {
+  if (!pierTimberGrain) {
+    pierTimberGrain = new THREE.TextureLoader().load(new URL('./textures/marina-cut-timbers.webp', import.meta.url).href);
+    pierTimberGrain.colorSpace = THREE.SRGBColorSpace;
+    pierTimberGrain.wrapS = pierTimberGrain.wrapT = THREE.RepeatWrapping;
+    pierTimberGrain.repeat.set(.9, 1.9);
+    pierTimberGrain.anisotropy = 4;
+  }
+  for (const material of materials) {
+    material.map = pierTimberGrain;
+    material.userData.wallTiling = true;
+    material.userData.wallBasis = [frame.tx - frame.tz, frame.tz + frame.tx];
+    material.color.multiplyScalar(1.65);
+  }
+}
+
 // Revolve a [height, radius] profile directly into a static waterfront surface batch.
 export function turned(batch,mat,x,z,profile,sides=16) {
   const point=(i,[y,r])=>[x+r*Math.cos(i*2*Math.PI/sides),y,z+r*Math.sin(i*2*Math.PI/sides)];

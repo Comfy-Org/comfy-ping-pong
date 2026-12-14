@@ -639,6 +639,9 @@ export class HowardFrontage {
       rects.push({ minX, maxX, minZ, maxZ });
       cameras.push({ minX: minX - 0.32, maxX: maxX + 0.32, minZ: minZ - 0.6, maxZ: maxZ + 0.6, top: 40 });
     };
+    for (const r of this.ground.raisedWalk?.rects ?? []) {
+      cameras.push({minX:r.minX-.32,maxX:r.maxX+.32,minZ:r.minZ-.6,maxZ:r.maxZ+.6,top:40});
+    }
     extend(-36.9, -14.0, HOWARD_JOIN - 1, start + 1);
     extend(-36.7, -13.5, Math.max(this.shore(-36.7), this.shore(-13.5)) + 4, HOWARD_JOIN + 1);
     // Follow the surveyed slope of the seawall with overlapping strips of walkable pavement.

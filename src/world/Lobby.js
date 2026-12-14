@@ -253,7 +253,9 @@ export class Lobby {
   }
 
   /** Ground height: sidewalks at 0, the roadway a curb below, ramps between at the crosswalks. */
-  groundAt(x, z) {
+  groundAt(x, z, character = this.game.players[this.game.localSide]) {
+    const upperHeight = this.frontage?.ground.raisedWalk?.heightFor(character,x,z);
+    if (upperHeight !== undefined) return upperHeight;
     if (this.frontage && (z < HOWARD_JOIN || marketApproachZone(x,z))) {
       const hotel = this.frontage.harborCourt;
       if (hotel?.zoneAt(x, z)) return hotel.heightAt(x, z);
@@ -2498,11 +2500,18 @@ export class Lobby {
     this._office = { colliders: ex.colliders, rects: ex.rects, camRects: ex.camRects, camBlocks: ex.camBlocks, spots: ex.spots, seats: ex.seats };
     Object.assign(ex, { colliders: this.colliders, rects: this.rects, camRects: this.camRects, camBlocks: this.camBlocks, spots: [...this.spots, ex.elevator.spot('lobby')], seats: this.seats });
     ex.world = 'lobby';
-    ex.zoneAt = (x, z) => this.zoneAt(x, z);
+    ex.zoneAt = (x, z) => {
+      const upper=this.frontage?.ground.raisedWalk;
+      return upper?.walkers.has(g.players[g.localSide]) ? upper.zone : this.zoneAt(x,z);
+    };
     ex.surfaceAt = (x, z) => this.surfaceAt(x, z);
     // Feet step down off the curbs and onto the ramps.
-    this._groundFn = (x, z) => this.groundAt(x, z);
-    for (const p of g.players) if (p) p.groundAt = this._groundFn;
+    this._groundFns = new Map();
+    for (const p of g.players) if (p) {
+      const sample = (x,z) => this.groundAt(x,z,p);
+      this._groundFns.set(p,sample);
+      p.groundAt = sample;
+    }
     ex.zone = 'lobby';
     this.active = true;
     this._city = g.sfx.city?.();
@@ -2524,7 +2533,10 @@ export class Lobby {
     ex.world = 'office';
     ex.zoneAt = null;
     ex.surfaceAt = null;
-    for (const p of g.players) if (p && p.groundAt === this._groundFn) p.groundAt = () => 0;
+    for (const [p,sample] of this._groundFns ?? []) {
+      this.frontage?.ground.raisedWalk?.walkers.delete(p);
+      if (p.groundAt === sample) p.groundAt = () => 0;
+    }
     ex.zone = 'elevator';
     this.active = false;
     this._city?.stop();

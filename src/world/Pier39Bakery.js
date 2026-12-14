@@ -1,7 +1,7 @@
 // Q-04/05, level 1. BrokenSphere's Pier 39 exterior views show the covered
 // seating, timber posts, shop windows and bridge. Porch depths are estimates.
 import * as THREE from 'three';
-import {beam,turned} from './WaterfrontFixtures.js';
+import {beam,turned,finishPierTimber} from './WaterfrontFixtures.js';
 import {curbLantern} from './PierBulkhead.js';
 import {facadeLettering} from './FacadeLettering.js';
 
@@ -13,6 +13,7 @@ const posts=[.15,3.94,7.94,span-.12];
 const tables=[2.08,6.02,9.92];
 const lamp=local(10.10,4.43);
 const patio=3.95;
+export const bakeryBalcony=[[.03,.55],[span-.03,.55],[span-.03,patio-.10],[.03,patio-.10]].map(([u,d])=>local(u,d));
 const porchRing=back=>[[0,back],[span,back],[span,patio+.24],[0,patio+.24]].map(([u,d])=>local(u,d));
 // Leave the furniture side of the aisle out of the floor mask. The player
 // can walk up to the display glass through the gaps between table groups.
@@ -38,13 +39,7 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
   const timber=solid('#756552'),dark=solid('#413e39'),rail=solid('#a38b69');
   const red=solid('#aa3041'),scarlet=solid('#ca4654'),cream=solid('#e9dcc0');
   const sash=solid('#51453e'),siding=solid('#78766d'),iron=solid('#525c59',.49);
-  const grain=new THREE.TextureLoader().load(new URL('./textures/marina-cut-timbers.webp',import.meta.url).href);
-  grain.colorSpace=THREE.SRGBColorSpace;grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
-  grain.repeat.set(.9,1.9);grain.anisotropy=4;
-  for(const material of [timber,rail]){
-    material.map=grain;material.userData.wallTiling=true;
-    material.userData.wallBasis=[f.tx-f.tz,f.tz+f.tx];material.color.multiplyScalar(1.65);
-  }
+  finishPierTimber(f,timber,rail);
   const gold=solid('#caab69'),light=solid('#fff0c6'),slate=solid('#625c54');
   light.emissive.set('#f7d899');light.emissiveIntensity=.65;
   const text=(str,u,y,d,width,height,col='#f4e9ca',font='Georgia, serif',options)=>
@@ -101,6 +96,12 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
     f.box(dark,u-.07,u+.07,3.31,3.53,.31,patio+.01);
   }
   f.box(timber,-.12,span+.12,3.55,3.84,.11,patio+.10);
+  // The outside rail follows the balcony edge. Short returns guard the exposed
+  // corners while leaving the upper boardwalk open at both ends.
+  for(const u of [0,span])for(const [a,b] of [[.32,1.45],[3.67,patio]]){
+    f.box(rail,u-.04,u+.04,4.80,4.88,a,b);
+    for(let depth=a;depth<b;depth+=.15)f.box(rail,u-.027,u+.027,3.84,4.81,depth,depth+.034);
+  }
   for(let y of [3.98,4.82])f.box(rail,-.12,span+.12,y,y+.085,patio-.08,patio+.06);
   for(let i=0;i<=64;i++){
     const u=span*i/64,r=i%8===0?.046:.024;
