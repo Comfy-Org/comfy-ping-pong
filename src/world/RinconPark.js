@@ -11,7 +11,10 @@ const RETURN = [[170.1,-153.3],[163.4,-162.5],[158.9,-167.1],[145.2,-177.5]];
 // OSM footways 548762877 and 104600001 and the bend of Herb Caen Way (196662074).
 const PARK_TO_BAY = [RETURN[0],[193.6,-172.6]];
 const SOUTH_PROMENADE = [RETURN.at(-1),[159.7,-176.7],[181.8,-175.2],PARK_TO_BAY[1],[207.8,-167.4]];
-const RESTAURANT_WALK = [SOUTH_PROMENADE.at(-1),[210.9,-161.1],[216.1,-155.2],
+const PIAZZA_JUNCTION = SOUTH_PROMENADE.at(-1);
+// The promenade turns southeast at the projecting seawall (OSM 196662074).
+const BAY_WALK = [PIAZZA_JUNCTION,[213.4,-165],[271,-140.6]];
+const RESTAURANT_WALK = [PIAZZA_JUNCTION,[210.9,-161.1],[216.1,-155.2],
   [221.7,-150.2],[228.2,-146.2],[239.9,-141.7],[232,-113.3]];
 const EPIC_ENTRY = [RESTAURANT_WALK.at(-1),epicPoint(35,-3.5),epicPoint(13,-3.5),epicPoint(13,-2.76)];
 export const PARK_PROMENADE_END = 149;
@@ -23,7 +26,7 @@ function pathHeight(x,z) {
 }
 
 export function allowParkWalk(extend) {
-  for (const path of [ARC,RETURN,PARK_TO_BAY,SOUTH_PROMENADE,RESTAURANT_WALK,EPIC_ENTRY]) {
+  for (const path of [ARC,RETURN,PARK_TO_BAY,SOUTH_PROMENADE,BAY_WALK,RESTAURANT_WALK,EPIC_ENTRY]) {
     for(let i=1;i<path.length;i++) {
       const [x,z]=path[i-1], [u,v]=path[i];
       const n=Math.ceil(Math.hypot(u-x,v-z)/1.1);
@@ -60,12 +63,12 @@ export function buildRinconPark(parent,batch,ground,materials) {
   const {stone,gravel,lawn,concrete}=materials;
   groundGrain(gravel,[163,161,148],9105);
   groundGrain(lawn,[121,143,77],405);
-  for(const path of [SOUTH_PROMENADE,RESTAURANT_WALK])ground.strip(concrete,path,4.9,.052);
+  for(const path of [SOUTH_PROMENADE,RESTAURANT_WALK,BAY_WALK])ground.strip(concrete,path,4.9,.052);
   ground.strip(concrete,EPIC_ENTRY,3.8,.051);
   // Descend from the sculpture landing to the flat waterside promenade.
   const spurHeight=(x,z)=>.05+.65*Math.min(1,Math.max(0,(193.6-x)/23.5));
   ground.strip(concrete,PARK_TO_BAY,3.9,spurHeight);
-  for(const [x,z] of [PARK_TO_BAY[1],SOUTH_PROMENADE.at(-1),RESTAURANT_WALK.at(-1)]){
+  for(const [x,z] of [PARK_TO_BAY[1],PIAZZA_JUNCTION,BAY_WALK.at(-1),RESTAURANT_WALK.at(-1)]){
     const ring=Array.from({length:12},(_,i)=>[x+2.45*Math.cos(i*Math.PI/6),z+2.45*Math.sin(i*Math.PI/6)]);
     ground.floor(concrete,ring,.054);
   }

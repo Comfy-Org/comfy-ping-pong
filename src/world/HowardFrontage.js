@@ -1,3 +1,4 @@
+import { buildWestBayBridge } from './WestBayBridge.js';
 import { buildEpicSteak, EPIC_ID, epicPoint } from './EpicSteak.js';
 import { allowParkWalk, buildRinconPark, PARK_PROMENADE_END } from './RinconPark.js';
 import * as THREE from 'three';
@@ -696,22 +697,26 @@ export class HowardFrontage {
     const shore = this.shore = (x) => edge[0][1] + ((x - edge[0][0]) * (edge[1][1] - edge[0][1])) / (edge[1][0] - edge[0][0]);
     this.streetFurniture = [];
     this.ground = new WaterfrontGround(batch);
+    // OSM coastline 207781141 includes a short projecting finger beside the park.
+    const bend = [[232.9,-177.5],[232.8,-175.7],[216.6,-175.9],[216.3,-169],
+      [295.6,-135.9],[298,-134.9],[305.7,-153],[311.6,-150.4]];
     this.ground.floor(
       concrete,
       [
         [-310, HOWARD_JOIN],
         [310, HOWARD_JOIN],
-        [310, shore(310)],
+        ...bend.slice().reverse(),
         [-310, shore(-310)],
       ],
       -0.17,
     );
-    batch.quad(sea, [-650, -2.2, shore(-650)], [650, -2.2, shore(650)], [650, -2.2, -660], [-650, -2.2, -660]);
+    batch.quad(sea, [-1200,-2.2,HOWARD_JOIN], [1200,-2.2,HOWARD_JOIN],
+      [1200,-2.2,-1200], [-1200,-2.2,-1200]);
     this.ground.strip(
       walk,
       [
         [-300, shore(-300) + 3.5],
-        [300, shore(300) + 3.5],
+        [215, shore(215) + 3.5],
       ],
       7.0,
       0.02,
@@ -733,6 +738,10 @@ export class HowardFrontage {
       stone: solid('#bfb596'), gravel: solid('#ffffff'), lawn: solid('#ffffff'),
       straw: solid('#b6a16b'), concrete,
     });
+    // Pavement fills the waterfront side of Herb Caen Way, up to the rail.
+    this.ground.floor(walk,[[145.2,-176],[159.7,-175.2],[181.8,-173.7],
+      [193.6,-171.1],[207.8,-165.9],[213.4,-163.5],[271,-139.1],
+      [272.5,-145.3],[216.3,-169],[216.6,-175.9],[216.6,shore(216.6)],[145.2,shore(145.2)]],.037);
     // The public passage skirts the bay terrace and turns inland between the restaurants.
     this.ground.floor(walk,[[16.8,10],[36.8,1],[43.2,-4.2],[42,27.4],[27.2,28],[19.8,29.8],[16.8,30.5]].map(([u,v])=>epicPoint(u,v)),.041);
     this.steuartSidewalk(batch, concrete);
@@ -882,6 +891,20 @@ export class HowardFrontage {
       rail.box(metal, 0, 12, 0.46, 0.5, -0.025, 0.025);
       for (let i = 0; i < 12; i += 3) rail.box(metal, i, i + 0.065, 0, 0.97, -0.035, 0.035);
     }
+    // Cast concrete posts, slotted guard panels and continuous coping seen from the piazza.
+    const parapet = solid('#a8a399'), pickets = solid('#7c817a');
+    const edgePath = [[159,shore(159)+.48],[215.9,shore(215.9)+.48],[215.9,-168.65],[295.5,-135.4]];
+    for (let i=1;i<edgePath.length;i++) {
+      const w = new Wall(batch,edgePath[i-1],edgePath[i]);
+      const count = Math.max(1,Math.round(w.length/3.4)), pitch=w.length/count;
+      w.box(parapet,0,w.length,-.18,.19,-.15,.15);
+      w.box(parapet,0,w.length,.88,1.05,-.13,.13);
+      for(let j=0;j<count;j++) {
+        const a=j*pitch;
+        w.box(parapet,a,a+.22,.19,.88,-.14,.14);
+        for(let k=1;k<11;k++)w.box(pickets,a+pitch*k/11,a+pitch*k/11+.068,.19,.88,-.055,.055);
+      }
+    }
     const timber = solid('#997354');
     for (const x of [-60, -44, -7, 12, 36, 50]) {
       const z = shore(x) + 5.3;
@@ -898,9 +921,15 @@ export class HowardFrontage {
   bayHorizon(bay, project) {
     const batch = new SurfaceBatch(),
       radius = 342;
-    const distant = (color) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, fog: false });
-    const hills = distant('#a8b8bd'),
-      bridge = distant('#74868e');
+    const hills = new THREE.MeshBasicMaterial({ color: '#a8b8bd', side: THREE.DoubleSide, fog: false });
+    // Distant ridgelines retain their surveyed bearings along the promenade.
+    hills.onBeforeCompile = shader => {
+      shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
+        vec3 direction = transformed - vec3(-23.,1.65,1.5);
+        gl_Position = projectionMatrix * vec4(mat3(viewMatrix * modelMatrix) * direction,1.);
+        gl_Position.z = gl_Position.w * .99999994;
+      `);
+    };
     const eyeX = -23,
       eyeZ = 1.5;
     const peaks = bay.peaks
@@ -910,61 +939,25 @@ export class HowardFrontage {
         return { angle: Math.atan2(x - eyeX, eyeZ - z), rise: (p.ele - (d * d) / 12742000) / d };
       })
       .filter((p) => Math.abs(p.angle) < 1.65 && p.rise > 0);
+    const waterline = hills.clone();
+    waterline.color.setRGB(.24,.38,.45);
+    waterline.onBeforeCompile = hills.onBeforeCompile;
     let prev;
     for (let i = 0; i <= 180; i++) {
-      const a = -1.45 + (i * 2.9) / 180;
+      const a = -Math.PI + i * 2*Math.PI/180;
       let h = 0.004;
       for (const p of peaks) h = Math.max(h, p.rise * Math.exp(-(((p.angle - a) / 0.073) ** 2)));
       const x = eyeX + Math.sin(a) * radius,
         z = eyeZ - Math.cos(a) * radius,
         top = 1.65 + h * radius;
-      if (prev) batch.quad(hills, [prev.x, -0.65, prev.z], [x, -0.65, z], [x, top, z], [prev.x, prev.top, prev.z]);
+      if (prev) {
+        batch.quad(hills, [prev.x, 1.65, prev.z], [x, 1.65, z], [x, top, z], [prev.x, prev.top, prev.z]);
+        batch.quad(waterline,[prev.x,-8,prev.z],[x,-8,z],[x,1.65,z],[prev.x,1.65,prev.z]);
+      }
       prev = { x, z, top };
     }
-    // Project the west span along its surveyed axis. The central Howard
-    // sightline is open bay; the suspension span falls to its right.
-    const line = bay.bridge
-      .flatMap((w) => w.pts.slice(1).map((v, i) => [project(w.pts[i]), project(v)]))
-      .find(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]) > 2800 && Math.max(a[1], b[1]) > 0);
-    if (line) {
-      const [near, far] = line.sort((a, b) => b[1] - a[1]);
-      const dx = far[0] - near[0],
-        dz = far[1] - near[1],
-        len = Math.hypot(dx, dz);
-      const pos = (s, height, offset = 0) => {
-        const x = near[0] + (dx * s - dz * offset) / len,
-          z = near[1] + (dz * s + dx * offset) / len;
-        const k = (radius - 5) / Math.hypot(x - eyeX, z - eyeZ);
-        return [eyeX + (x - eyeX) * k, 1.65 + (height - 1.65) * k, eyeZ + (z - eyeZ) * k];
-      };
-      const spans = [0, 354, 1058, 1412, 1766, 2470, 2824],
-        heights = [50, 160, 160, 88, 160, 160, 70];
-      for (let i = 1; i < spans.length; i++) {
-        const a = spans[i - 1],
-          b = spans[i];
-        for (let j = 0; j < 28; j++) {
-          const t = j / 28,
-            t1 = (j + 1) / 28,
-            u = a + (b - a) * t,
-            v = a + (b - a) * t1;
-          const cable = (f) =>
-            (1 - f) * heights[i - 1] +
-            f * heights[i] -
-            4 * f * (1 - f) * (Math.min(heights[i - 1], heights[i]) - 65) * 0.92;
-          batch.quad(bridge, pos(u, 56), pos(v, 56), pos(v, 64), pos(u, 64));
-          batch.quad(bridge, pos(u, cable(t)), pos(v, cable(t1)), pos(v, cable(t1) + 1.3), pos(u, cable(t) + 1.3));
-          if (j % 2 === 0) batch.quad(bridge, pos(u, 63), pos(u + 1.2, 63), pos(u + 1.2, cable(t)), pos(u, cable(t)));
-        }
-        for (const offset of [-12, 12])
-          batch.quad(
-            bridge,
-            pos(b - 4, 0, offset),
-            pos(b + 4, 0, offset),
-            pos(b + 3, heights[i], offset),
-            pos(b - 3, heights[i], offset),
-          );
-      }
-    }
     batch.finish(this.parent, 'Distant bay horizon', false);
+    this.parent.getObjectByName('Distant bay horizon').children.forEach(mesh=>{ mesh.frustumCulled=false; });
+    this.parent.add(buildWestBayBridge(project));
   }
 }
