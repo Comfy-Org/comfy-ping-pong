@@ -282,6 +282,7 @@ export class Lobby {
       traffic: { position: { x: HOWARD.near - 1, y: ROAD_Y + 1, z: -17 } },
       spearTraffic: { position: { x: 5.2, y: ROAD_Y + 1, z: SPEAR.near + 1.2 } },
       spear: { position: { x: DOOR_MID, y: 8, z: FRONT_Z + 1 }, exclude: [288645263, 1550628438, 1550628439, 1550628440] },
+      ferryEast: { position: { x: -405.0, y: 7, z: -286.5 } },
       oneMarket: { position: { x: -294, y: 58, z: -81 } },
       rincon: { position: { x: -38, y: 15, z: -10 }, exclude: HowardFrontage.rinconIds },
       steuart: { position: { x: -14, y: 13, z: -51 }, exclude: [667097308] },
