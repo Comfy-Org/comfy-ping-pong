@@ -2,6 +2,7 @@
 // 659132373 and 405280553. Heights and setbacks are fitted to the Port's June
 // 2024 street photograph (slide 18). NPS district nomination, section 7, p.133,
 // records two bays per wing, the gabled pavilion and the industrial sash.
+import { allowMuseumEntrance, buildMuseumEntrance, museumEntranceZone } from './ExploratoriumEntrance.js';
 import { allowFogBridge, buildFogBridge, fogBridgeZone } from './FogBridge.js';
 import { allowSeaglass, seaglassZone } from './Seaglass.js';
 import { bayEndEdge, bayEndReturn, northHead, harpBase, buildNorthHead, buildBayObservatory, lagoonFixtures } from './BayObservatory.js';
@@ -42,6 +43,9 @@ export const pierFifteenPalms=[[-481.17,-14.74],[-481.48,-25.35],[-512.68,-13.88
 
 export function pierFifteenZone(x,z){
   const [u,v]=pierCoordinates(x,z);
+  if(v>35 && v<42 && u> -571 && u< -558){
+    const entry=museumEntranceZone(u,v);if(entry)return entry;
+  }
   if(v>230 && v<257 && u> -583 && u< -551){
     const room=seaglassZone(u,v);if(room)return room;
   }
@@ -54,6 +58,7 @@ export function pierFifteenZone(x,z){
 export function allowPierFifteen(extend,colliders){
   allowSeaglass(extend,colliders);
   allowFogBridge(extend);
+  allowMuseumEntrance(extend,colliders);
   for(const ring of [quay,southApron,northHead,sidewalk,cross,island])allowFootprint(ring.map(xy),extend,.13,.24);
   allowFootprint([[-599,259],[-596.8,259],[-596.8,262.5],[-599,262.5]].map(xy),extend,.13);
   // Bridge the two paving polygons across their coincident survey edge.
@@ -219,7 +224,9 @@ function transitShed(batch,wall,m){
     [-523.67,37],[-516.04,36.89],[-516.22,19.10],[-510.25,18.61]];
   batch.floor(m.roof,ring.map(xy),7.47);
   for(let i=0;i<ring.length;i++){
-    const a=ring[i],b=ring[(i+1)%ring.length],w=wall(xy(b),xy(a)),len=w.length;
+    if(i===2)continue; // The public portal replaces this short end of the shed.
+    const a=i===3?[-564.17,46.0]:ring[i],b=ring[(i+1)%ring.length];
+    const w=wall(xy(b),xy(a)),len=w.length;
     w.box(m.shed,0,len,.055,7.47,-.12,.015);
     w.box(m.roof,-.04,len+.04,7.42,7.63,-.29,.13);
     if(len<10)continue;
@@ -285,6 +292,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
     mat.emissive.set('#b9c0ca');mat.emissiveIntensity=.23;
   }
   renderBulkhead(batch,wall,parent,m,buildings,project);
+  buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project);
   transitShed(batch,wall,m);
   buildBayObservatory(batch,ground,wall,solid,m,parent);
   southQuay(batch,ground,wall,m,roads);
