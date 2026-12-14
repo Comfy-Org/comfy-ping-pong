@@ -78,10 +78,11 @@ furniture positions are in `office_layout.json`, written by `node scripts/layout
 
 Walk up to the glass-door fridge by the game room's windows and press **F**: you open the door, take a
 can and step back as the door swings shut. The can goes where you go. You take a sip whenever you stand
-about for a few seconds, and it's finished after three. Doing anything else with your hands (sitting down,
-a game, the elevator), or **F** at the fridge again, puts it back. The sip is a recording of a real person
-(`src/characters/Drink.js`), with the can brought to each character's own mouth. Online, the other player
-sees all of it, and you can both have one. Code: `src/world/Fridge.js`.
+about for a few seconds, and it's finished after three. You can sit down with it, on a sofa or at a desk.
+Doing anything else with your hands (a game, the elevator), or **F** at the fridge again, puts it back.
+The sip is a recording of a real person (`src/characters/Drink.js`), with the can brought to each
+character's own mouth. Online, the other player sees all of it, and you can both have one. Code:
+`src/world/Fridge.js`.
 
 ### Chess
 

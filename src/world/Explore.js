@@ -238,8 +238,8 @@ export class Explore {
     if (this.hoops?.playing) return this.hoops.stand();
     const spot = this._nearSpot;
     if (!spot) return;
-    // Whatever it is, it takes both hands: a drink you're carrying goes back.
-    if (spot.id !== 'fridge') this.fridge?.putBack();
+    // Unless it's a seat, it takes both hands: a drink you're carrying goes back.
+    if (spot.id !== 'fridge' && spot.id !== 'seat') this.fridge?.putBack();
     if (spot.id === 'pingpong') this.exit();
     else if (spot.id === 'chess' && this.chess) this.chess.sit();
     else if (spot.id === 'hoops' && this.hoops) this.hoops.sit();

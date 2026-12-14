@@ -100,7 +100,7 @@ export function frame(a, b, out) {
   return out.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
 }
 
-function setWorldQuat(bone, q) {
+export function setWorldQuat(bone, q) {
   bone.parent.getWorldQuaternion(_q2).invert();
   bone.quaternion.copy(_q2.multiply(q));
   bone.updateMatrixWorld(true);

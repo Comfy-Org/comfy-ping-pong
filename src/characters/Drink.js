@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import data from './actionClips.json';
 import { JOINT } from './MocapPose.js';
-import { Arm, frame, turnBone } from './TablePose.js';
+import { Arm, frame, setWorldQuat, turnBone } from './TablePose.js';
 
 /**
  * A drink in the right hand: reaching out to take one, carrying it about, and sipping from it.
  *
  * The sip is a recording (actionClips.json, baked from motion capture by
  * tools/assets/mocap/bake_actions.mjs) of the trunk, the head and the right arm, laid over
- * whatever the rest of the body is doing, so a character can drink standing or on the move. The
- * recording starts and ends in the pose the can is carried in.
+ * whatever the rest of the body is doing, so a character can drink standing, on the move or
+ * sitting down. The recording starts and ends in the pose the can is carried in.
  *
  * The actor's arm isn't the character's, so two things are put right afterwards, the way feet
  * are put on the floor: the can is kept upright however the hand came out, and during a sip it's
@@ -34,8 +34,9 @@ const MOUTH = { ahead: 0.78, down: 0.52 };
 /**
  * Carried, the can is held lower and the elbow closer in than the actor had them between sips:
  * how far down (m, for a body 1.75 m tall), and how much of the way the elbow is brought down.
+ * Sitting, its foot stays at least `overSeat` (m) above the seat.
  */
-const CARRIED = { lower: 0.09, tuck: 0.55 };
+const CARRIED = { lower: 0.09, tuck: 0.55, overSeat: 0.27 };
 /** A sip lifts the elbow less than the actor's did: how much of the way down it's kept. */
 const SIPPED = 0.3;
 /** The actor drained a bottle, head right back. A sip from a can takes this much of that. */
@@ -74,6 +75,8 @@ export class Drink {
     this.carry = 0; // how much the arm is in the carrying pose (0..1)
     this.t = -1; // how far into a sip (s), or -1
     this.near = this.tilt = 0;
+    this.back = 0; // how far a sip has the head tipped back just now (rad)
+    this.over = null; // sitting down: the height the can is kept above (m)
     this.to = null; // what the hand is reaching for (world), and how much it is (0..1)
     this.at = new THREE.Vector3();
     this.out = 0;
@@ -136,14 +139,15 @@ export class Drink {
   }
 
   /**
-   * Lay the carrying arm, and a sip, over the pose `M` (a MocapPose) has blended, before it's
-   * applied.
+   * Move the carrying and the sip on by `dt`. Then, for each recorded joint, `each(name, q, added)`
+   * gets where the recording has it now: as it is (the arm), or `added`, how far it's turned
+   * since the recording began (the trunk and the head). Nothing in hand: nothing's called.
    */
-  overlay(M, dt) {
+  _play(dt, each) {
     this.carry += ((this.can ? 1 : 0) - this.carry) * ease(7, dt);
     if (!this.can && this.carry < 1e-3) this.carry = 0;
     if (this.t >= 0 && (this.t += dt) >= CLIP.seconds) this.t = -1;
-    this.near = this.tilt = 0;
+    this.near = this.tilt = this.back = 0;
     if (!this.carry) return;
     const x = this.t < 0 ? 0 : (this.t / CLIP.seconds) * (CLIP.frames - 1);
     const f = Math.min(Math.floor(x), CLIP.frames - 2);
@@ -155,10 +159,44 @@ export class Drink {
       _b.fromArray(CLIP.rot, (f + 1) * WIDTH + j * 4);
       if (_a.dot(_b) < 0) _b.set(-_b.x, -_b.y, -_b.z, -_b.w);
       _a.set(_a.x + (_b.x - _a.x) * k, _a.y + (_b.y - _a.y) * k, _a.z + (_b.z - _a.z) * k, _a.w + (_b.w - _a.w) * k).normalize();
-      const q = M.q[JOINT[name]];
-      // (How it's turned since the recording began, on top of how it is now.)
-      if (ADDED.has(name)) _a.copy(_b.identity().slerp(_a.multiply(FIRST[j]), BACK)).multiply(q);
-      q.slerp(_a, this.carry);
+      const added = ADDED.has(name);
+      if (added) _a.copy(_b.identity().slerp(_a.multiply(FIRST[j]), BACK));
+      if (name === 'Head') this.back = Math.asin(THREE.MathUtils.clamp(_v.set(0, 0, 1).applyQuaternion(_a).y, -1, 1)) * this.carry;
+      each(name, _a, added);
+    });
+  }
+
+  /**
+   * Lay the carrying arm, and a sip, over the pose `M` (a MocapPose) has blended, before it's
+   * applied.
+   */
+  overlay(M, dt) {
+    this.over = null;
+    this._play(dt, (name, q, added) => {
+      const now = M.q[JOINT[name]];
+      now.slerp(added ? q.multiply(now) : q, this.carry);
+    });
+  }
+
+  /**
+   * The same on a body that was posed some other way (sitting down): straight onto its bones,
+   * through `M` (its MocapPose), which knows how they line up with the recording. `seat` is how
+   * high the seat is (m), and `table` the top of a desk in front, if there is one.
+   */
+  settle(M, dt, seat, table = 0) {
+    // Clear of your lap, and of a table you've pulled up to.
+    this.over = Math.max(seat + CARRIED.overSeat, table);
+    const turn = this.p.root.getWorldQuaternion(new THREE.Quaternion());
+    const unturn = turn.clone().invert();
+    // (How each joint is before any of them is touched: turning one carries the rest with it.)
+    const was = (this._was ??= data.joints.map(() => new THREE.Quaternion()));
+    data.joints.forEach((name, j) => M.bones[JOINT[name]].getWorldQuaternion(was[j]));
+    let j = 0;
+    this._play(dt, (name, q, added) => {
+      const i = JOINT[name];
+      if (added) _q.copy(turn).multiply(q).multiply(unturn).multiply(was[j]);
+      else _q.copy(turn).multiply(q).multiply(M.rest[i]);
+      setWorldQuat(M.bones[i], was[j++].slerp(_q, this.carry));
     });
   }
 
@@ -215,6 +253,11 @@ export class Drink {
       wrist.lerp(_v.copy(this.at).sub(held(grip)), this.out);
       handQ.slerp(grip, this.out);
       pole.lerp(_v.set(0, -1, 0).addScaledVector(left, -0.7).addScaledVector(fwd, -0.3), this.out).normalize();
+    }
+    // Sitting down, the can is held up off your lap and whatever table is in front.
+    if (this.over !== null && this.carry) {
+      const base = wrist.y + held(handQ).y - CAN.heldAt * _v.copy(this.axis).applyQuaternion(handQ).y;
+      wrist.y += Math.max(0, this.over + 0.004 - base) * this.carry;
     }
     arm.reach(wrist, handQ, pole);
     this._place();

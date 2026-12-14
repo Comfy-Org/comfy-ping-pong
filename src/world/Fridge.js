@@ -7,7 +7,8 @@ import { CAN } from '../characters/Drink.js';
  * The prop (tools/assets/office/build_drinks_fridge.mjs) has two pieces that move: `door`, which
  * turns about its hinge, and `drink`, the can that's taken. The door shuts itself, as they do on
  * shop fridges. Once it's in hand the can goes where you go: you sip whenever you stand about,
- * and it's finished after a few. Doing anything else that needs your hands puts it back.
+ * and it's finished after a few. You can sit down with it; doing anything else that needs your
+ * hands puts it back.
  *
  * Online, the other player sees it too: what you're doing here goes out with your walking as one
  * small number (netState), and their game opens the door, moves your hand and gives you a can to
