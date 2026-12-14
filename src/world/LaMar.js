@@ -2,6 +2,7 @@
 // Furnishings follow La Mar's November 2025 events packet, p. 3. Dimensions are
 // estimates scaled to the mapped pier width: lobby 6.2 x 8.7 m, bar ~14 x 8.7 m.
 import * as THREE from 'three';
+import { allowCebiche, buildCebiche, cebicheZone, lounge } from './CebicheLounge.js';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { facadeLettering } from './FacadeLettering.js';
@@ -10,6 +11,7 @@ import { beam, turned } from './WaterfrontFixtures.js';
 export const laMarEntry=-46.85;
 const frontage=.70, left=-3.12, partition=3.08, end=16.83, back=8.72;
 export const laMarFront=[laMarEntry+left,laMarEntry+end];
+export const breezewayFront=[laMarEntry+lounge.left,laMarEntry+lounge.right];
 const firstBar=3.85, lastBar=13.35;
 const barFace=x=>4.65+(x-firstBar)*.118;
 const tables=[[5.05,1.48],[8.12,1.48],[11.19,1.48]];
@@ -19,6 +21,8 @@ const barZone={id:'la-mar-bar',name:'La Mar Bar'};
 const rect=(a,b,c,d)=>[[a,c],[b,c],[b,d],[a,d]];
 export function laMarZone(u,v){
   const x=u-laMarEntry,b=v-frontage;
+  const breezeway=cebicheZone(x,b);
+  if(breezeway)return breezeway;
   if(b<=0 || b>=back || x<=left || x>=end)return null;
   return x<partition ? lobbyZone : barZone;
 }
@@ -31,6 +35,7 @@ export function allowLaMar(xy,extend,obstacle){
      [lastBar+.42,barFace(lastBar)-.07],[firstBar,barFace(firstBar)-.07],[partition+.10,barFace(firstBar)-.07]]];
   for(const region of regions)allowFootprint(region.map(plan),extend,.18);
   const block=(x,b,dx,db,label)=>obstacle(laMarEntry+x,frontage+b,dx,db,label);
+  allowCebiche((x,b)=>plan([x,b]),extend,block);
   block(...host,.42,.87,'La Mar host stand');
   for(const [x,b] of tables)block(x,b,1.04,.81,'La Mar high table and stools');
   for(let i=0;i<10;i++){
@@ -150,7 +155,8 @@ export function buildLaMar(batch,ground,wall,solid,parent,m,xy){
   batch.floor(ceiling,floor(partition,end,0,back),5.22);
   batch.floor(plaster,floor(left,partition,0,back),5.22);
   for(const [a,b] of [[left-.1,left],[end,end+.12]])box(plaster,a,b,.05,5.28,0,back);
-  box(plaster,left,end,.055,5.25,back,back+.13);
+  for(const [a,b] of [[left,-1.04],[1.04,end]])box(plaster,a,b,.055,5.25,back,back+.13);
+  box(plaster,-1.04,1.04,3.23,5.25,back,back+.13);
   for(const [c,d] of [[0,2.75],[5.98,back]])box(plaster,partition-.1,partition,.055,5.22,c,d);
   box(wood,partition-.10,partition,.05+3.05,5.22,2.75,5.98);
   for(const b of [2.75,5.98])box(wood,partition-.17,partition+.075,.055,3.17,b-.055,b+.055);
@@ -182,8 +188,11 @@ export function buildLaMar(batch,ground,wall,solid,parent,m,xy){
   box(wood,left,partition,3.84,4.02,back-.13,back);
   for(const x of [left+.17,-1.04,1.04,partition-.17])box(wood,x-.065,x+.065,.065,4.87,back-.14,back);
   for(const [a,b] of [[left+.20,-1.04],[1.04,partition-.22]])box(m.glass,a,b,1.17,3.83,back-.11,back-.08);
-  box(m.glass,-.99,.99,.12,3.09,back-.11,back-.08);
-  for(const x of [-.94,0,.94])box(wood,x-.04,x+.04,.09,3.18,back-.15,back-.075);
+  for(const x of [-.99,.99]){
+    box(clear,x-.014,x+.014,.12,3.08,back-.84,back-.12);
+    for(const v of [back-.84,back-.12])box(wood,x-.033,x+.033,.09,3.13,v-.026,v+.026);
+    for(const h of [.12,.92,3.06])box(wood,x-.033,x+.033,h,h+.045,back-.84,back-.12);
+  }
   box(wood,-1.04,1.04,3.10,3.23,back-.15,back-.07);
   box(ceramic,host[0]-.39,host[0]+.39,.18,1.04,host[1]-.85,host[1]+.85);
   box(oak,host[0]-.45,host[0]+.45,1.04,1.11,host[1]-.90,host[1]+.90);
@@ -283,4 +292,5 @@ export function buildLaMar(batch,ground,wall,solid,parent,m,xy){
   }
   const shade=solid('#ce9b62');shade.emissive.set('#e9a45c');shade.emissiveIntensity=.52;
   wovenLights(batch,parent,point,{linen,cane:oak,shade});
+  buildCebiche(batch,ground,wall,solid,plan,m);
 }
