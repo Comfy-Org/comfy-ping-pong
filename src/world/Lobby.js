@@ -1,3 +1,4 @@
+import { waterbarZone } from './Waterbar.js';
 import { addEntrancePlanters } from './EntrancePlanters.js';
 import { EntranceTrees } from './EntranceTree.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -227,7 +228,7 @@ export class Lobby {
     if (this.frontage && z <= this.frontage.shore(x) + 7.1) return PROMENADE_ZONE;
     if (x >= PROMENADE_START && x < -26 && z < promenadeZ(x)+1.95) return PROMENADE_ZONE;
     if (x >= 54 && x <= 172 && z < -135) return PARK_ZONE;
-    const restaurant = this.frontage?.harborCourt?.zoneAt(x, z);
+    const restaurant = this.frontage?.harborCourt?.zoneAt(x, z) || (x>230 && waterbarZone(x,z));
     if (restaurant) return restaurant;
     if (x < -203.2 && z < -99.1 && z > -146) return MISSION_ZONE;
     if (x < -36.7 && z < HOWARD_JOIN && z > -104) return STEUART_ZONE;

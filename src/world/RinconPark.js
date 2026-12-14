@@ -1,7 +1,9 @@
+import { PATIO_AISLE, WATERBAR_PATHS } from './Waterbar.js';
+import { piazzaPoint } from './RinconPiazza.js';
 // © OpenStreetMap contributors, ODbL. Compacted footway 25560254 and concrete
 // return 548762878 meet Herb Caen Way at both ends. Widths and rise are estimated.
 import * as THREE from 'three';
-import { epicPoint } from './EpicSteak.js';
+
 import { buildCupidsSpan } from './CupidsSpan.js';
 
 const ARC = [[55.4,-181.6],[59.1,-175.1],[64,-169.8],[74.8,-160.9],[89.1,-150.4],
@@ -16,7 +18,7 @@ const PIAZZA_JUNCTION = SOUTH_PROMENADE.at(-1);
 const BAY_WALK = [PIAZZA_JUNCTION,[213.4,-165],[271,-140.6]];
 const RESTAURANT_WALK = [PIAZZA_JUNCTION,[210.9,-161.1],[216.1,-155.2],
   [221.7,-150.2],[228.2,-146.2],[239.9,-141.7],[232,-113.3]];
-const EPIC_ENTRY = [RESTAURANT_WALK.at(-1),epicPoint(35,-3.5),epicPoint(13,-3.5),epicPoint(13,-2.76)];
+const EPIC_ENTRY = [RESTAURANT_WALK.at(-1),piazzaPoint(35,-3.5),piazzaPoint(13,-3.5),piazzaPoint(13,-2.76)];
 export const PARK_PROMENADE_END = 149;
 export const PARK_ZONE = {id:'rincon-park',name:'Rincon Park'};
 
@@ -26,16 +28,20 @@ function pathHeight(x,z) {
 }
 
 export function allowParkWalk(extend) {
-  for (const path of [ARC,RETURN,PARK_TO_BAY,SOUTH_PROMENADE,BAY_WALK,RESTAURANT_WALK,EPIC_ENTRY]) {
+  function allowPath(path,halfWidth) {
     for(let i=1;i<path.length;i++) {
       const [x,z]=path[i-1], [u,v]=path[i];
-      const n=Math.ceil(Math.hypot(u-x,v-z)/1.1);
+      const n=Math.ceil(Math.hypot(u-x,v-z)/halfWidth);
       for(let j=0;j<=n;j++){
         const cx=x+(u-x)*j/n, cz=z+(v-z)*j/n;
-        extend(cx-1.1,cx+1.1,cz-1.1,cz+1.1);
+        extend(cx-halfWidth,cx+halfWidth,cz-halfWidth,cz+halfWidth);
       }
     }
   }
+  for (const path of [ARC,RETURN,PARK_TO_BAY,SOUTH_PROMENADE,BAY_WALK,RESTAURANT_WALK,EPIC_ENTRY,...WATERBAR_PATHS]) {
+    allowPath(path,1.1);
+  }
+  allowPath(PATIO_AISLE,.54);
 }
 
 // One small repeat tile per surface. Mipmaps smooth the fine grains at walking distance.
