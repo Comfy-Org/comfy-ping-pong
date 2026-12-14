@@ -1,3 +1,4 @@
+import {northPointPalms} from './NorthPointMedian.js';
 import {buildNorthPointFront,northPointCut} from './PierTwentyNine.js';
 import { buildCruisePlaza, cruiseMedianPalms, cruiseTerrainCut } from './CruiseTerminalPlaza.js';
 import { buildPier23, cafeGardenPalms, pier23Palms, pier23TerrainCut } from './PierTwentyThree.js';
@@ -925,6 +926,7 @@ export class HowardFrontage {
       ['Howard median palms', palmSites],
       ['Pier 3 median palms', pierThreePalms, 1.28],
       ['Pier 23 Café potted palms', cafeGardenPalms, .43, .43, .77],
+      ['Pier 31 median palms',northPointPalms,1.19,1.08,0,true],
       ['Cruise plaza median palms',cruiseMedianPalms,1.42],
       ['Greenwich median palms', pier23Palms, 1.42],
       ['Pier 19 median palms', pierNineteenPalms, 1.42],
