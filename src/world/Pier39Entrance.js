@@ -9,7 +9,8 @@ import {StreetReflections} from './StreetReflections.js';
 import {facadeLettering} from './FacadeLettering.js';
 import {beam,finishPierTimber,weatheredDecking} from './WaterfrontFixtures.js';
 import {buildCrepeCafe,cafeBoardwalk,cafeEntry} from './Pier39CrepeCafe.js';
-import {addMagicIsland,buildMagicShop,magicFrontWidth,magicWalk} from './Pier39MagicShop.js';
+import {addMagicIsland,buildMagicShop,magicWalk} from './Pier39MagicShop.js';
+import {addLolaFixtures,buildLola,lolaWalk} from './Pier39Lola.js';
 import {buildDonutWindow} from './Pier39Donuts.js';
 import {buildPier39UpperWalk} from './Pier39UpperWalk.js';
 import {curbLantern} from './PierBulkhead.js';
@@ -46,9 +47,10 @@ const bend=[[4.4,-62.75],[16.5,-61.64],[19.1,-68],[17.7,-74.7],
   [16.5,-78.8],[17.5,-83.8],[16.2,-86.5],[10.2,-96.85],[6.0,-100.45],
   [2.85,-98.2],[2.70,-95.1],[4.12,-94.01],[7.28,-88.12],[7.31,-87.53],
   [2.60,-85.0],[5.93,-78.58],[3.93,-72.55],[1.20,-69.3],[1.28,-65.18],[4.4,-65.05]];
-export const pier39PlazaWalks=[plaza,stairRing(-3.18,run+2.02),deckRing,boardwalk,bend,cafeBoardwalk,cafeEntry,magicWalk,bakeryFloor,eastApproach,eastRing(-1.70,eastRun+2.0)].map(ring=>ring.map(toAquarium));
+export const pier39PlazaWalks=[plaza,stairRing(-3.18,run+2.02),deckRing,boardwalk,bend,cafeBoardwalk,cafeEntry,magicWalk,lolaWalk,bakeryFloor,eastApproach,eastRing(-1.70,eastRun+2.0)].map(ring=>ring.map(toAquarium));
 const plazaLamp=[7.7,-11.9];
 export function allowTopiary(point,colliders){
+  addLolaFixtures(q=>point(toAquarium(q)),colliders);
   addMagicIsland(q=>point(toAquarium(q)),colliders);
   bakeryObstacles(q=>point(toAquarium(q)),colliders);
   const [x,z]=point(toAquarium(plazaLamp));
@@ -148,15 +150,15 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   for(const i of [1,2,3,4]){
     const f=wall(xy(plan.buildingE[i+1]),xy(plan.buildingE[i]));
     if(i===3){
-      f.panel(paint,magicFrontWidth,f.length,.048,3.04);
       f.panel(paint,0,f.length,3.04,6.91);
     }
     const bays=Math.max(1,Math.round(f.length/2.4)),bay=f.length/bays;
     for(let j=0;j<bays;j++){
-      if(i!==3 || j*bay>=magicFrontWidth)windows(f,j*bay+.12,(j+1)*bay-.12,.23,2.56,.065);
+      if(i!==3)windows(f,j*bay+.12,(j+1)*bay-.12,.23,2.56,.065);
       windows(f,j*bay+.20,(j+1)*bay-.20,4.16,6.19,.07);
     }
   }
+  buildLola(batch,parent,ground,wall,xy,solid,glass,courtBoards);
   buildMagicShop(batch,parent,ground,wall,xy,solid,glass,courtBoards);
   buildCrepeCafe(batch,parent,wall,xy,solid,glass,ground,courtBoards);
   shell(plan.buildingB,6.74,cedar,9);shell(plan.buildingP,7.52,paint);
