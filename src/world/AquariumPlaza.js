@@ -3,6 +3,7 @@
 // The 2018 Aquarium of the Bay exterior photo supplies the balcony and finishes.
 import * as THREE from 'three';
 import plan from './AquariumPlazaPlan.json';
+import {allowTopiary,buildPier39Entrance,pier39PlazaWalks} from './Pier39Entrance.js';
 import {pierPoint} from './PierOne.js';
 import {offsetPath} from './MissionCrossing.js';
 import {allowFootprint} from './WalkableFootprint.js';
@@ -17,7 +18,8 @@ const strip=(line,half)=>offsetPath(line,half).concat(offsetPath(line,-half).rev
 const grade=.065,entry=.745,landing=3.295,halfLanding=4.375,balcony=5.635;
 const apron=[[27.9,-39.7],[26.5,-28.3],[27.6,-23.0],[19.6,-9.1],[16.4,-6.4],
   [12.7,-7.1],[2.25,-7.1],[2.25,2.47],[-3.22,2.47],[-3.22,-4.7],[-14.4,-4.7],
-  [-18,-6.9],[-22,1.6],[-7.9,16.7],[-.20,36.2],[17.0,18.4],[33.5,-9.5],[46,-19.8],[34.5,-32.2]];
+  [-18,-6.9],[-20.23,-1.01],[-20.92,1.14],[-12.03,6.60],[-11.64,7.8],
+  [.76,16.09],[-.49,19.68],[-4.26,25.39],[-.20,36.2],[17.0,18.4],[33.5,-9.5],[46,-19.8],[34.5,-32.2]];
 const approaches=[strip(plan.park,2.05),strip(plan.sidewalk.slice(0,3),2.22),strip([[44.43,-21.25],[53.85,-25.11],[60.28,-31.46]],1.55),apron];
 const flights=[
   {start:[0,2.37],end:[0,1.01],width:5.7,count:4,base:grade,top:entry},
@@ -53,13 +55,16 @@ function connectedFlight(f){
   const t=.47/Math.hypot(dx,dd);
   return flightOutline({...f,start:[x-dx*t,d-dd*t],end:[f.end[0]+dx*t,f.end[1]+dd*t]});
 }
-const walk=[...approaches,...landings.map(p=>p.ring),...flights.map(connectedFlight)];
-const corners=walk.flat().map(site);
+// Overlap the apron and first tread across the full stair mouth.
+const walk=[...approaches,rect(-2.84,2.84,2.12,3.85),...landings.map(p=>p.ring),...flights.map(connectedFlight)];
+const entranceZone={id:'pier-39-entrance',name:'Pier 39 · Entrance Plaza'};
+const corners=[...walk,...pier39PlazaWalks].flat().map(site);
 const bounds=new THREE.Box2().setFromPoints(corners.map(([u,v])=>new THREE.Vector2(u,v)));
 export function aquariumZone(u,v){
   if(u<bounds.min.x || u>bounds.max.x || v<bounds.min.y || v>bounds.max.y)return null;
   const a=u-foot[0],b=v-foot[1],local=[a*c-b*s,-a*s-b*c];
-  return walk.some(ring=>within(local,ring))?zone:null;
+  if(walk.some(ring=>within(local,ring)))return zone;
+  return pier39PlazaWalks.some(ring=>within(local,ring))?entranceZone:null;
 }
 export function allowAquarium(extend,colliders){
   const [x,z]=point([4.38,-4.3]);
@@ -73,7 +78,8 @@ export function allowAquarium(extend,colliders){
     colliders.push({name:'Aquarium stair divider',minX:Math.min(x0,x1)-.027,maxX:Math.max(x0,x1)+.027,
       minZ:Math.min(z0,z1)-.027,maxZ:Math.max(z0,z1)+.027});
   }
-  for(const ring of walk)allowFootprint(ring.map(point),extend,.095,.34);
+  allowTopiary(point,colliders);
+  for(const ring of [...walk,...pier39PlazaWalks])allowFootprint(ring.map(point),extend,.095,.34);
 }
 
 function graphic(parent,frame,url,x0,x1,lo,hi,d,transparent=false){
@@ -87,6 +93,7 @@ function graphic(parent,frame,url,x0,x1,lo,hi,d,transparent=false){
 }
 
 export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
+  buildPier39Entrance(batch,ground,wall,solid,parent,point,roads);
   const w=wall(point([0,0]),point([1,0]));
   const p=(x,y,d)=>w.point(x,y,d);
   const floor=(ring,y,m)=>ground.floor(m,ring.map(point),y);
