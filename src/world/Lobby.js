@@ -7,7 +7,7 @@ import { waterbarZone } from './Waterbar.js';
 import { addEntrancePlanters } from './EntrancePlanters.js';
 import { EntranceTrees } from './EntranceTree.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { captureEnvironment } from './ReflectionProbe.js';
+import { captureEnvironment, applyRoomProbe } from './ReflectionProbe.js';
 import { SproCafe, SPRO_ENTRY, SPRO_REGISTER, loadSproChair } from './SproCafe.js';
 import { StreetReflections } from './StreetReflections.js';
 import { MISSION_SIGNALS, PROMENADE_START, promenadeZ } from './MissionCrossing.js';
@@ -68,7 +68,7 @@ const BACK_Z = -21.5; // its back, on the alley
 const LOBBY = { minX: -6, maxX: WALL_X, minZ: 1.6, maxZ: FRONT_Z, h: 4.6 };
 // The lift lobby: a hall straight back from the doors, lifts on both sides, then a few metres more
 // of hall to glass doors out the back.
-const LIFTS = { minX: 4.6, maxX: WALL_X, minZ: -7.0, maxZ: 1.6 };
+const LIFTS = { minX: 4.6, maxX: WALL_X, minZ: -7.0, maxZ: 1.6, ceiling: 3.12 };
 // East of the lifts' line in front of the car: the reception desk and the tenant lounge.
 const VEST = { minX: WALL_X, maxX: SPEAR_PIERS[4], minZ: 1.9, maxZ: FRONT_Z };
 const DOORS = { x0: 3.64, x1: 7.56, h: 2.90 };
@@ -89,7 +89,7 @@ const CAFE_LINK = { z0: 1.8, z1: 3.4 };
 // The tenant lounge, behind glass beyond the desk; its door near the lifts.
 const TENANT = { minX: 9.9, maxX: VEST.maxX, minZ: 1.9, maxZ: FRONT_Z, door0: 2.35, door1: 3.45 };
 // A dark runner down the lift lobby.
-const RUNNER = { x: 6.05, z: -1.9, w: 1.58, d: 6.42 };
+const RUNNER = { x: 6.05, z: -1.34, w: 1.62, d: 7.54 };
 const REAR_RUNNER = { x: (LIFTS.minX + LIFTS.maxX) / 2, z: LIFTS.minZ + 0.74, w: 2.0, d: 1.08 }; // in front of the back lifts
 // The tenant lounge's rug, across the front half of the room.
 const TENANT_RUG = { x: (TENANT.minX + TENANT.maxX) / 2, z: TENANT.maxZ - (TENANT.maxZ - TENANT.minZ) * 0.265, w: TENANT.maxX - TENANT.minX - 0.45, d: (TENANT.maxZ - TENANT.minZ) * 0.53 };
@@ -187,7 +187,7 @@ export class Lobby {
     ];
     this.camRects = [
       { minX: LOBBY.minX + 0.02, maxX: LOBBY.maxX - 0.1, minZ: LOBBY.minZ + 0.1, maxZ: FRONT_Z - 0.1, top: LOBBY.h - 0.15 },
-      { minX: LIFTS.minX + 0.1, maxX: LIFTS.maxX - 0.1, minZ: LIFTS.minZ + 0.1, maxZ: LOBBY.minZ + 0.3, top: LOBBY.h - 0.15 },
+      { minX: LIFTS.minX + 0.1, maxX: LIFTS.maxX - 0.1, minZ: LIFTS.minZ + 0.1, maxZ: LOBBY.minZ + 0.3, top: LIFTS.ceiling - 0.15 },
       { minX: LOBBY.maxX - 0.3, maxX: TENANT.minX - 0.1, minZ: VEST.minZ + 0.1, maxZ: FRONT_Z - 0.1, top: LOBBY.h - 0.15 },
       { minX: DOORS.x0 + 0.05, maxX: DOORS.x1 - 0.05, minZ: FRONT_Z - 0.6, maxZ: FRONT_Z + 0.6, top: DOORS.h - 0.1 },
       { minX: LOBBY.minX - 0.7, maxX: LOBBY.minX + 0.6, minZ: CAFE_LINK.z0 + 0.05, maxZ: CAFE_LINK.z1 - 0.05, top: 2.5 },
@@ -304,10 +304,15 @@ export class Lobby {
     this._merged(() => this._cafe(chair));
     if (this.game.renderer) {
       this._roomReflection = captureEnvironment(this.game.renderer, this.group, new THREE.Vector3(4.9, 1.6, 2.65));
-      for (const mat of [this._whiteGlass, this._satin, this._liftSteel]) {
+      for (const mat of [this._whiteGlass, this._satin]) {
         mat.envMap = this._roomReflection.texture;
         mat.needsUpdate = true;
       }
+      const center = new THREE.Vector3(RUNNER.x, 1.5, -1.5);
+      const bounds = new THREE.Box3(new THREE.Vector3(LIFTS.minX, 0, LIFTS.minZ),
+        new THREE.Vector3(LIFTS.maxX + 0.2, LIFTS.ceiling, LIFTS.maxZ + 1.2));
+      this._bankProbe = captureEnvironment(this.game.renderer, this.group, center);
+      for (const finish of this._liftFinishes) applyRoomProbe(finish, this._bankProbe.texture, center, bounds);
     }
     this._buildings(street, bay);
     this._street();
@@ -390,8 +395,9 @@ export class Lobby {
     g.add(sun, sun.target);
     // Inside: warm downlight from the ceiling (no shadows; the sun does those).
     for (const [x, z] of [[-3.2, 6.2], [0.6, 2.6], [1.2, 6.4], [6.05, -1.6], [6.05, -5.4], [8.4, 5.2], [11.2, 4.6]]) {
-      const l = new THREE.SpotLight('#ffcf8e', 21, 10, 1.21, 0.85, 1.35);
-      l.position.set(x, LOBBY.h - 0.18, z);
+      const inBank = z < LOBBY.minZ;
+      const l = new THREE.SpotLight(inBank ? '#f4f3e9' : '#ffcf8e', inBank ? 14 : 21, 10, 1.21, 0.85, 1.35);
+      l.position.set(x, (inBank ? LIFTS.ceiling : LOBBY.h) - 0.12, z);
       l.target.position.set(x, 0.3, z);
       g.add(l, l.target);
     }
@@ -445,7 +451,6 @@ export class Lobby {
       spots.push([x, 2.84], [x, 6.72]);
       pins.push([x + 0.6, 5.10]);
     }
-    for (let z = LIFTS.minZ + 1.1; z < LIFTS.maxZ; z += 2.5) spots.push([RUNNER.x, z]);
     const dl = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.34, 0.13), new THREE.MeshBasicMaterial({ map: tripleTexture() }), spots.length);
     const m = new THREE.Matrix4().makeRotationX(Math.PI / 2);
     spots.forEach(([x, z], i) => dl.setMatrixAt(i, m.clone().setPosition(x, L.h - 0.005, z)));
@@ -548,23 +553,37 @@ export class Lobby {
     g.add(bp);
     for (const x of [LIFTS.minX + 0.04, lm - 1.1, lm, lm + 1.1, LIFTS.maxX - 0.04]) this._box(0.06, L.h, 0.08, this._satin, x, 0, back);
     this._box(LIFTS.maxX - LIFTS.minX, 0.08, 0.08, this._satin, lm, 2.6, back);
-    for (const dx of [-0.1, 0.1]) this._box(0.025, 1.3, 0.04, this._satin, lm + dx, 0.5, back + 0.05, { cast: false });
+    this._box(2.22, 0.14, 0.10, this._satin, lm, 2.18, back + 0.015);
+    this._box(2.22, 0.15, 0.05, this._satin, lm, 0, back + 0.025);
+    for (const dx of [-0.09, 0.09]) this._box(0.025, 0.86, 0.04, this._satin, lm + dx, 0.53, back + 0.05, { cast: false });
     block(LIFTS.minX - 1, LIFTS.maxX + 1, Z0 - 1, Z0 + 0.05);
     const pz = back - 3.6;
     this._flat(9, 7.2, new THREE.MeshBasicMaterial({ color: '#c3c5bd' }), lm, pz);
     this._box(9, 0.9, 0.7, new THREE.MeshStandardMaterial({ color: '#d9d2c4', roughness: 0.8 }), lm, 0, pz - 2.4);
-    this._box(9, 5.6, 0.3, new THREE.MeshBasicMaterial({ color: '#c9cac2' }), lm, 0, pz - 3.0);
+    const stoneWall = new THREE.MeshBasicMaterial({ color: '#dadbd9' });
+    this._box(9, 5.6, 0.3, new THREE.MeshBasicMaterial({ color: '#b3b5b3' }), lm, 0, pz - 3.0);
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++)
+      this._box(1.49, 1.10, 0.02, stoneWall, lm - 3.75 + 1.5*i, j * 1.115, pz - 2.84, { cast: false });
     for (const sx of [-1, 1]) this._box(0.3, 4.2, 7.2, new THREE.MeshStandardMaterial({ color: '#c9c1b2', roughness: 0.85 }), lm + sx * 4.5, 0, pz);
     const leaves = new THREE.MeshStandardMaterial({ color: '#5d7a45', roughness: 0.9, flatShading: true });
-    for (let i = 0; i < 10; i++) {
-      const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 0), leaves);
-      b.position.set(lm - 4 + i * 0.9, 1.0, pz - 2.4);
-      g.add(b);
-    }
+    const random = mulberry(215);
+    const foliage = new THREE.IcosahedronGeometry(1, 0);
+    const cluster = (x, y, z, radius, count) => {
+      for (let i = 0; i < count; i++) {
+        const a = random() * Math.PI * 2, r = radius * Math.sqrt(random());
+        const tuft = new THREE.Mesh(foliage, leaves);
+        tuft.position.set(x + r * Math.cos(a), y + radius * (random() - 0.45), z + r * Math.sin(a));
+        const size = radius * (0.1 + 0.16 * random());
+        tuft.scale.set(size * 1.25, size, size * 0.85);
+        tuft.rotation.y = a;
+        g.add(tuft);
+      }
+    };
+    for (let i = 0; i < 10; i++) cluster(lm - 4 + i * 0.88, 1.04, pz - 2.4, 0.44, 28);
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 2.6, 7), new THREE.MeshStandardMaterial({ color: '#6b5a48', roughness: 0.9 }));
-    trunk.position.set(lm + 1.38, 1.3, back - 2.4);
+    trunk.position.set(lm + 0.38, 1.3, back - 2.4);
     g.add(trunk);
-    const twig = trunk.material, crown = new THREE.IcosahedronGeometry(0.36, 1);
+    const twig = trunk.material;
     for (let i = 0; i < 9; i++) {
       const angle = i * 2.4, spread = 0.4 + (i % 3) * 0.13;
       const base = trunk.position.clone();
@@ -573,13 +592,10 @@ export class Lobby {
       const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.032, tip.distanceTo(base), 6), twig);
       branch.position.copy(base).lerp(tip, 0.5);
       branch.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tip.clone().sub(base).normalize());
-      const cluster = new THREE.Mesh(crown, leaves);
-      cluster.scale.set(1.25, 0.86, 1.05);
-      cluster.position.copy(tip);
-      g.add(branch, cluster);
+      g.add(branch);
+      cluster(tip.x, tip.y, tip.z, 0.38, 34);
     }
-    this._flat(REAR_RUNNER.w, REAR_RUNNER.d, new THREE.MeshStandardMaterial({map: runnerTexture(), roughness: 1}),
-      REAR_RUNNER.x, REAR_RUNNER.z, 0.004);
+    this._boundRunner(REAR_RUNNER);
   }
 
   /** Two pairs of frameless doors share a fixed mullion under the glazed transom. */
@@ -992,6 +1008,7 @@ export class Lobby {
     // The right window has a pair of end-to-end troughs behind the sidewalk fern.
     for (const x of [11.25, 13.36]) snakeTrough(x, FRONT_Z - 0.39, 2.05);
     for (const x of [-2.4, 0.4, 2.9]) snakeTrough(x, L.minZ + 0.27, 1.8);
+    snakeTrough(LIFTS.maxX - 0.30, LIFTS.minZ + 0.92, 1.15, false);
     // Spiral topiaries in tall tapered black planters either side of the way into the lifts.
     const potMat = new THREE.MeshStandardMaterial({ color: '#202022', roughness: 0.5 });
     const green = new THREE.MeshStandardMaterial({ color: '#465831', roughness: 0.93 });
@@ -1163,12 +1180,36 @@ export class Lobby {
    */
   _elevatorBank() {
     const g = this.group;
-    const steel = this._satin;
-    const doorMat = this._liftSteel = new THREE.MeshStandardMaterial({ color: '#adaea9', emissive: '#353736', metalness: 0.54, roughness: 0.34, envMapIntensity: 0.7, map: brushedTexture() });
-    const white = this._whiteGlass;
-    const reveal = new THREE.MeshStandardMaterial({ color: '#9fa3a5', roughness: 0.5 });
-    const black = new THREE.MeshStandardMaterial({ color: '#141416', roughness: 0.4 });
-    const P = 0.16;
+    const top = LIFTS.ceiling;
+    const steel = new THREE.MeshStandardMaterial({ color: '#dddcd2', emissive: '#96938a', metalness: 0.68, roughness: 0.27, envMapIntensity: 1.15 });
+    const doorMat = new THREE.MeshStandardMaterial({ color: '#b3b3ae', emissive: '#666866', metalness: 0.71, roughness: 0.34 });
+    this.landingDoorMaterial = doorMat;
+    const white = new THREE.MeshPhysicalMaterial({ color: '#e3e7dc', emissive: '#888d83', roughness: 0.24,
+      clearcoat: 0.72, clearcoatRoughness: 0.13 });
+    this._liftFinishes = [steel, doorMat, white];
+    const reveal = new THREE.MeshStandardMaterial({ color: '#aaaca5', roughness: 0.48 });
+    const signEdge = new THREE.MeshStandardMaterial({ color: '#eae8e1', roughness: 0.58 });
+    const soffit = new THREE.MeshStandardMaterial({ color: '#edece6', emissive: '#767672', roughness: 0.94 });
+    const cove = new THREE.MeshBasicMaterial({ color: '#fff3d7' });
+    const [washCanvas, washCtx] = canvas(8, 64);
+    const gradient = washCtx.createLinearGradient(0, 0, 0, 64);
+    gradient.addColorStop(0, '#fff6df');
+    gradient.addColorStop(0.32, '#f3edce');
+    gradient.addColorStop(1, '#c5c5ae');
+    washCtx.fillStyle = gradient;
+    washCtx.fillRect(0, 0, 8, 64);
+    const coveReturn = new THREE.MeshBasicMaterial({ map: tex(washCanvas, false) });
+    const P = 0.055;
+    const face = 0.21;
+    const length = LIFTS.maxZ - LIFTS.minZ;
+    const centerZ = (LIFTS.maxZ + LIFTS.minZ) / 2;
+    this._box(LIFTS.maxX - LIFTS.minX - 0.64, 0.19, length, soffit, RUNNER.x, top, centerZ);
+    this._box(LIFTS.maxX - LIFTS.minX, LOBBY.h - top - 0.18, length, soffit, RUNNER.x, top + 0.18, centerZ);
+    const lamps = new THREE.MeshBasicMaterial({ map: tripleTexture() });
+    for (let z = LIFTS.minZ + 0.9; z < LIFTS.maxZ; z += 2.45) {
+      const trim = this._flat(0.27, 0.09, lamps, RUNNER.x, z, top - 0.002);
+      trim.rotation.x = Math.PI / 2;
+    }
     // Each row: the wall's x, which way it faces (+1: towards +x), where it ends, its lifts.
     const rows = [
       { x: WALL_X, s: -1, z1: VEST.minZ, lifts: [[0, 'F', true], [-2.13, 'E'], [-4.26, 'D']] },
@@ -1180,24 +1221,23 @@ export class Lobby {
         const z1 = z0 + 1.1;
         const mid = (z0 + z1) / 2;
         if (!real) for (const k of [-1, 1]) this._box(0.04, 2.2, 0.54, doorMat, at(0.02), 0, mid + k * 0.275);
-        // Full-height metal facing folds down into the darker door reveals.
-        this._box(0.12, LOBBY.h - 2.38, z1 - z0 + 2 * P, steel, at(0.061), 2.38, mid);
-        // The portal: jambs and a head, standing proud of the wall.
-        for (const zz of [z0 - P / 2, z1 + P / 2]) this._box(0.1, 2.38, P, steel, at(0.05), 0, zz);
-        this._box(0.1, 0.18, z1 - z0 + 2 * P, steel, at(0.05), 2.2, mid);
-        // The letter on a white blade, both faces, and the black ★1 plaque on the jamb.
-        const lt = textTexture(label, '#2a2a2c', '#f6f6f4', 128, 160, 110, 0);
+        // The continuous head and narrow folded edges stand forward of the leaves.
+        const depth = face - 0.04;
+        this._box(depth, top + 0.18 - 2.2, 1.1 + 2 * P, steel, at(face - depth / 2), 2.2, mid);
+        for (const zz of [z0 - P / 2, z1 + P / 2]) this._box(depth, 2.2, P, steel, at(face - depth / 2), 0, zz);
+        const signY = 2.53;
+        const signX = at(face + 0.125);
+        this._box(0.05, 0.23, 0.035, steel, at(face + 0.025), signY - 0.115, mid, { cast: false });
+        this._box(0.16, 0.22, 0.029, signEdge, signX, signY - 0.11, mid, { cast: false });
+        const letter = new THREE.MeshBasicMaterial({ map: textTexture(label, '#575752', '#eae8e1', 128, 160, 105, 0) });
         for (const k of [-1, 1]) {
-          const b = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.25), new THREE.MeshBasicMaterial({ map: lt }));
-          b.position.set(at(0.2), 2.82, z1 + P + 0.01 * k);
-          b.rotation.y = k > 0 ? 0 : Math.PI;
-          g.add(b);
+          const blade = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.22), letter);
+          blade.position.set(signX, signY, mid + 0.015 * k);
+          blade.rotation.y = k > 0 ? 0 : Math.PI;
+          g.add(blade);
         }
-        this._box(0.24, 0.27, 0.015, new THREE.MeshStandardMaterial({ color: '#f6f6f4', roughness: 0.4 }), at(0.2), 2.685, z1 + P, { cast: false });
-        this._box(0.08, 0.03, 0.03, steel, at(0.06), 2.8, z1 + P, { cast: false });
         const pq = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.2), new THREE.MeshBasicMaterial({ map: plaqueTexture('★1', label) }));
-        pq.position.set(at(0.101), 1.55, z1 + P / 2);
-        pq.rotation.y = s * (Math.PI / 2);
+        pq.position.set(at(0.128), 1.47, z0 + 0.001);
         g.add(pq);
       }
       // White glass between the portals (and either end), with two horizontal reveals.
@@ -1206,25 +1246,37 @@ export class Lobby {
       for (let i = 0; i < zs.length; i++) spans.push([zs[i] + 1.1 + P, i + 1 < zs.length ? zs[i + 1] - P : end]);
       for (const [a, b] of spans) {
         if (b - a < 0.05) continue;
-        this._box(0.02, LOBBY.h - 0.25, b - a, white, at(0.012), 0.08, (a + b) / 2, { cast: false });
-        for (const y of [1.08, 2.62]) this._box(0.024, 0.012, b - a, reveal, at(0.012), y, (a + b) / 2, { cast: false });
-        this._box(0.024, 0.08, b - a, reveal, at(0.012), 0, (a + b) / 2, { cast: false });
+        this._box(face, top + 0.18, b - a, white, at(face / 2), 0, (a + b) / 2, { cast: false });
+        for (const y of [0.69, 2.2]) this._box(0.003, 0.005, b - a, reveal, at(face), y, (a + b) / 2, { cast: false });
       }
       // A destination keypad on a bracket near the front of the row: a tilted dark tablet.
       const kz = (1.1 + P + end) / 2;
-      this._box(0.05, 0.3, 0.06, steel, at(0.035), 1.05, kz, { cast: false });
-      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.28, 0.17), new THREE.MeshBasicMaterial({ map: keypadTexture() }));
-      pad.position.set(at(0.1), 1.28, kz);
-      pad.rotation.z = -s * 0.35;
-      g.add(pad);
-      // A light cove along the top of the row.
-      this._box(0.23, 0.045, end - LIFTS.minZ - 0.4, new THREE.MeshBasicMaterial({ color: '#fff3df' }), at(0.14), LOBBY.h - 0.13, (LIFTS.minZ + end) / 2, { cast: false });
+      this._box(0.095, 0.14, 0.065, steel, at(face + 0.047), 1.05, kz, { cast: false });
+      const tablet = new THREE.Group();
+      tablet.position.set(at(face + 0.105), 1.20, kz);
+      tablet.rotation.set(0, s * Math.PI / 2, 0);
+      tablet.rotateX(-0.25);
+      g.add(tablet);
+      this._box(0.18, 0.32, 0.023, steel, 0, -0.16, 0, { parent: tablet, cast: false });
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.165, 0.27), new THREE.MeshBasicMaterial({ map: keypadTexture() }));
+      screen.position.set(0, 0.016, 0.012);
+      tablet.add(screen);
+      const wash = new THREE.Mesh(new THREE.PlaneGeometry(length, 0.20), coveReturn);
+      wash.rotation.y = s * Math.PI / 2;
+      wash.position.set(at(face + 0.002), top + 0.02, centerZ);
+      g.add(wash);
+      this._box(0.11, 0.012, length, cove, at(0.265), top + 0.16, centerZ, { cast: false });
     }
-    // The runner, with a black binding.
+    this._boundRunner(RUNNER);
+  }
+
+  _boundRunner(rug) {
+    const binding = 0.022;
+    this._flat(rug.w, rug.d, new THREE.MeshStandardMaterial({ color: '#313334', roughness: 0.88 }), rug.x, rug.z, 0.004);
     const rt = runnerTexture();
-    rt.repeat.set(RUNNER.w / 1.3, RUNNER.d / 1.3);
-    this._flat(RUNNER.w, RUNNER.d, new THREE.MeshStandardMaterial({ map: rt, roughness: 1 }), RUNNER.x, RUNNER.z, 0.004);
-    for (const k of [-1, 1]) this._box(0.035, 0.01, RUNNER.d, black, RUNNER.x + (k * RUNNER.w) / 2, 0, RUNNER.z, { cast: false });
+    rt.repeat.set(rug.w / 0.39, rug.d / 0.39);
+    this._flat(rug.w - 2 * binding, rug.d - 2 * binding,
+      new THREE.MeshStandardMaterial({ map: rt, roughness: 1 }), rug.x, rug.z, 0.005);
   }
 
   // ---------------------------------------------------------------- outside
@@ -2788,10 +2840,9 @@ function tripleTexture() {
   return tex(c, false);
 }
 
-/** Charcoal loop pile with the sand-coloured entrance mark worked into the same yarn. */
-function entryMatMaterial() {
-  const width = 1536, depth = 816, tile = 192;
-  const [c, ctx] = canvas(width, depth);
+/** Seamless tile of staggered loops shared by the ground-floor mats. */
+function loopPileCanvas() {
+  const tile = 192;
   const [pile, brush] = canvas(tile);
   const pixels = brush.createImageData(tile, tile);
   const random = mulberry(201);
@@ -2810,6 +2861,14 @@ function entryMatMaterial() {
     }
   }
   brush.putImageData(pixels, 0, 0);
+  return pile;
+}
+
+function entryMatMaterial() {
+  const width = 1536, depth = 816;
+  const [c, ctx] = canvas(width, depth);
+  const pile = loopPileCanvas();
+  const tile = pile.width;
   ctx.fillStyle = '#515557';
   ctx.fillRect(0, 0, width, depth);
   ctx.save();
@@ -2853,13 +2912,12 @@ function carpetTexture() {
 
 /** The lift runner: near-black with a fine broken vertical texture. */
 function runnerTexture() {
-  const [c, x] = canvas(128);
-  x.fillStyle = '#2a2b2e';
-  x.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 700; i++) {
-    x.fillStyle = `rgba(${Math.random() < 0.6 ? '12,12,14' : '90,92,98'},0.5)`;
-    x.fillRect(Math.random() * 128, Math.random() * 128, 1, 2 + Math.random() * 7);
-  }
+  const pile = loopPileCanvas();
+  const [c, x] = canvas(pile.width);
+  x.fillStyle = '#424440';
+  x.fillRect(0, 0, c.width, c.height);
+  x.globalCompositeOperation = 'overlay';
+  x.drawImage(pile, 0, 0);
   return tex(c);
 }
 

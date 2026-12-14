@@ -95,6 +95,8 @@ export class Elevator {
     this.group.position.set(0, 0, 0);
     this.group.rotation.y = 0;
     if (this.world === 'office') liftHall.place(this.group);
+    const landingFinish = this.worlds[this.world]?.landingDoorMaterial ?? this.carDoorMaterial;
+    for (const leaf of this.leaves) leaf.material = landingFinish;
     if (this._video) this._alignScreen(this._video.obj);
   }
 
@@ -119,7 +121,7 @@ export class Elevator {
   _build() {
     const g = this.group;
     const steel = new THREE.MeshStandardMaterial({ color: '#b8bdc2', metalness: 0.75, roughness: 0.32 });
-    const doorMat = new THREE.MeshStandardMaterial({ color: '#c9ccd0', metalness: 0.85, roughness: 0.22, map: brushedTexture() });
+    const doorMat = this.carDoorMaterial = new THREE.MeshStandardMaterial({ color: '#c9ccd0', metalness: 0.85, roughness: 0.22, map: brushedTexture() });
     // As in the real cars: brushed stainless all round, round rails on standoffs, a grey ceiling
     // ringed with LED strips, the same pale limestone as the lobby underfoot.
     const carWall = new THREE.MeshStandardMaterial({ color: '#cfd1d4', metalness: 0.5, roughness: 0.3, map: brushedTexture() });
