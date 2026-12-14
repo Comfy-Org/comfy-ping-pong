@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HarborCourt } from './HarborCourt.js';
 import { buildHotelGriffon } from './HotelGriffon.js';
 
 // At Steuart the close-up street meshes meet the mapped waterfront streets.
@@ -9,6 +10,7 @@ const RINCON_IDS = [RINCON_OUTLINE, ...TOWERS, 944891685, 944891686, 944891687, 
 const STEUART = 667097308;
 const EMBARCADERO_188 = 32862467;
 const YMCA = 32862485;
+const HARBOR_COURT = 193054138;
 const GRIFFON = 193054133;
 // The building line and curb both angle gently northward along Steuart.
 const STEUART_START_X = -36.4;
@@ -183,7 +185,7 @@ function inset(ring, scale) {
 export class HowardFrontage {
   static rinconIds = RINCON_IDS;
   static models(id) {
-    return RINCON_IDS.includes(id) || id === STEUART || id === EMBARCADERO_188 || id === YMCA || id === GRIFFON;
+    return RINCON_IDS.includes(id) || id === STEUART || id === EMBARCADERO_188 || id === YMCA || id === GRIFFON || id === HARBOR_COURT;
   }
 
   constructor(parent, reflections, paving, asphalt) {
@@ -231,6 +233,13 @@ export class HowardFrontage {
     if (griffon) {
       const ring = footprint(griffon), batch = new SurfaceBatch();
       buildHotelGriffon(this.parent, batch, walls(batch, ring), ring, griffon.h, this);
+    }
+    const harbor = byId.get(HARBOR_COURT);
+    if (harbor) {
+      const ring = footprint(harbor), batch = new SurfaceBatch(), sides = walls(batch, ring);
+      const front = sides.reduce((best, wall) => wall.length > best.length ? wall : best);
+      this.harborCourt = new HarborCourt(front, this);
+      this.harborCourt.build(this.parent, sides, ring, harbor.h);
     }
     this.waterfront(street, bay, project);
   }
@@ -530,6 +539,7 @@ export class HowardFrontage {
       const end = Math.min(x + 3, STEUART_START_X);
       extend(x, end, steuartWallZ(end) + .29, steuartCurbZ(x) - .12);
     }
+    this.harborCourt?.addWalkingArea(rects, cameras, colliders);
     colliders.push(...this.streetFurniture);
   }
 

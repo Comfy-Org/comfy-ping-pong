@@ -222,6 +222,8 @@ export class Lobby {
     if (x > CAFE.minX + 0.05 && x < CAFE.maxX && z > CAFE.minZ && z < CAFE.maxZ) return CAFE_ZONE;
     if (this._inLobby(x, z)) return LOBBY_ZONE;
     if (this.frontage && z <= this.frontage.shore(x) + 7.1) return PROMENADE_ZONE;
+    const restaurant = this.frontage?.harborCourt?.zoneAt(x, z);
+    if (restaurant) return restaurant;
     if (x < -36.7 && z < HOWARD_JOIN && z > -104) return STEUART_ZONE;
     if (z < -131.6) return EMBARCADERO_ZONE;
     // Beside the building on Howard, or up Howard past the Folger building; else Spear St.
@@ -231,7 +233,11 @@ export class Lobby {
 
   /** Ground height: sidewalks at 0, the roadway a curb below, ramps between at the crosswalks. */
   groundAt(x, z) {
-    if (this.frontage && z < HOWARD_JOIN) return this.frontage.ground.heightAt(x, z);
+    if (this.frontage && z < HOWARD_JOIN) {
+      const hotel = this.frontage.harborCourt;
+      if (hotel?.zoneAt(x, z)) return hotel.heightAt(x, z);
+      return this.frontage.ground.heightAt(x, z);
+    }
     for (const [ax, c, side, a0, a1] of RAMPS) {
       const [u, v] = ax === 'x' ? [x, z] : [z, x];
       const t = ((v - c) * side) / RAMP_D;
