@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildHotelGriffon } from './HotelGriffon.js';
 
 // At Steuart the close-up street meshes meet the mapped waterfront streets.
 export const HOWARD_JOIN = -78;
@@ -8,6 +9,13 @@ const RINCON_IDS = [RINCON_OUTLINE, ...TOWERS, 944891685, 944891686, 944891687, 
 const STEUART = 667097308;
 const EMBARCADERO_188 = 32862467;
 const YMCA = 32862485;
+const GRIFFON = 193054133;
+// The building line and curb both angle gently northward along Steuart.
+const STEUART_START_X = -36.4;
+const STEUART_END_X = -138;
+const steuartWallZ = x => -99.35 + (x + 37.4) * .022;
+const steuartCurbZ = x => -91.1 + (x + 36.8) * .025;
+
 const PODIUM = 21.6;
 
 function openRing(points) {
@@ -175,7 +183,7 @@ function inset(ring, scale) {
 export class HowardFrontage {
   static rinconIds = RINCON_IDS;
   static models(id) {
-    return RINCON_IDS.includes(id) || id === STEUART || id === EMBARCADERO_188 || id === YMCA;
+    return RINCON_IDS.includes(id) || id === STEUART || id === EMBARCADERO_188 || id === YMCA || id === GRIFFON;
   }
 
   constructor(parent, reflections, paving, asphalt) {
@@ -191,6 +199,7 @@ export class HowardFrontage {
     this.travertine = solid('#d8d3c7');
     this.travertineShade = solid('#bcb8ab');
     this.glass = reflections.glass('rincon', { color: '#263239', reflectivity: 0.18, side: THREE.DoubleSide });
+    this.storefrontGlass = reflections.clearGlass('steuart', { color: '#66716d', opacity: .19, reflectivity: .30 });
     this.blueGlass = reflections.glass('rincon', { color: '#3f5567', reflectivity: 0.44, side: THREE.DoubleSide });
     this.clearGlass = reflections.glass('steuart', { color: '#53605d', reflectivity: 0.6, side: THREE.DoubleSide });
   }
@@ -218,6 +227,11 @@ export class HowardFrontage {
     if (offices) this.embarcaderoOffices(footprint(offices), offices.h);
     const ymca = byId.get(YMCA);
     if (ymca) this.ymca(footprint(ymca), ymca.h);
+    const griffon = byId.get(GRIFFON);
+    if (griffon) {
+      const ring = footprint(griffon), batch = new SurfaceBatch();
+      buildHotelGriffon(this.parent, batch, walls(batch, ring), ring, griffon.h, this);
+    }
     this.waterfront(street, bay, project);
   }
 
@@ -510,6 +524,12 @@ export class HowardFrontage {
       const a = this.shore(x), b = this.shore(x + 4);
       extend(x, x + 4, Math.max(a, b) + 0.86, Math.min(a, b) + 6.9);
     }
+    // Small overlapping rectangles follow the slant of the hotel block without
+    // admitting the player behind the building line.
+    for (let x = STEUART_END_X; x < STEUART_START_X; x += 3) {
+      const end = Math.min(x + 3, STEUART_START_X);
+      extend(x, end, steuartWallZ(end) + .29, steuartCurbZ(x) - .12);
+    }
     colliders.push(...this.streetFurniture);
   }
 
@@ -642,6 +662,17 @@ export class HowardFrontage {
       }
     }
     this.steuartSidewalk(batch, concrete);
+    const west = STEUART_END_X, east = STEUART_START_X;
+    const curbEdge = x => [x, steuartCurbZ(x)];
+    const pavingRing = [[west, steuartWallZ(west)-.35],[east,steuartWallZ(east)-.35],curbEdge(east),curbEdge(west)];
+    this.ground.floor(concrete, pavingRing, 0);
+    const curb = solid('#b3b0a8'), seam = solid('#a29f96');
+    batch.quad(curb, [west,-.17,steuartCurbZ(west)], [east,-.17,steuartCurbZ(east)],
+      [east,0,steuartCurbZ(east)], [west,0,steuartCurbZ(west)]);
+    batch.strip(curb, [curbEdge(west),curbEdge(east)], .22, .003);
+    for (let x = west+.8; x < east; x += 2.05) {
+      batch.strip(seam, [[x,steuartWallZ(x)],[x,steuartCurbZ(x)-.12]], .014,.004);
+    }
     for (const area of street?.areas ?? []) {
       if (area.name === 'Rincon Park') this.ground.floor(solid('#8a9a66'), area.p.map(project), -0.015);
     }
