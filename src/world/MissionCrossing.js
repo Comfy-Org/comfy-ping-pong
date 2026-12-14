@@ -14,7 +14,7 @@ const TRACKS = [
 export const MISSION_PALMS = [[-106,-172.4],[-134.5,-163.8],[-133.4,-173.9],[-160,-164.7],[-159.8,-174.7],[-186.4,-176.4],[-186.2,-166.9]];
 export const MISSION_SIGNALS = [{x:-205.9,z:-157.6,direction:-1}, {x:-200.85,z:-191.6,direction:1}];
 
-function offsetPath(path, offset) {
+export function offsetPath(path, offset) {
   return path.map(([x,z],i) => {
     const a=path[Math.max(0,i-1)], b=path[Math.min(i+1,path.length-1)];
     const length=Math.hypot(b[0]-a[0], b[1]-a[1]);

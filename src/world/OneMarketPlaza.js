@@ -1,0 +1,173 @@
+// OSM footprints from bayview.json. SF Planning's 1 Market determination (2017)
+// gives 43 and 27 stories on a six-story podium. Its 75 Howard draft EIR gives
+// approximate heights of 583 and 400 feet. Bay divisions are estimated from
+// Dead.rabbit's April 2021 street photographs and the 2010 aerial by Craig Howell.
+const towers = [
+  { name: 'Steuart Tower', height: 121.9, floors: 27, longBays: 5 },
+  { name: 'Spear Tower', height: 177.7, floors: 43, longBays: 6 },
+];
+const podiumHeight = 25;
+
+function curtainWall(w, materials, bays, floors, base, cap, floorPitch) {
+  const { frame, glass, sash, blinds } = materials;
+  const bay = w.length / bays;
+  w.panel(glass, 0, w.length, base, cap, -.34);
+  // Continuous dark mullions disappear behind the pale floor bands and columns.
+  for (let i = 1; i < bays * 5; i++) {
+    if (i % 5) w.panel(sash, i * bay / 5 - .03, i * bay / 5 + .03, base, cap, -.30);
+  }
+  for (let i = 0; i <= bays; i++) {
+    const u = i * bay;
+    w.box(frame, Math.max(0, u - .49), Math.min(w.length, u + .49), base, cap, -.37, .12);
+  }
+  for (let row = 0; row < floors; row++) {
+    const y = base + row * floorPitch;
+    w.box(frame, 0, w.length, y, y + .63, -.36, .06);
+    for (let i = 0; i < bays; i++) {
+      const code = (i*73+row*37+Math.floor(w.length)*11) % 23;
+      if(code<7) {
+        const pane = code%5, u = (i+pane/5)*bay;
+        w.panel(materials.coolGlass, u+.08, u+bay/5-.08, y+.65, y+floorPitch-.03,-.325);
+      }
+      // A few partly drawn blinds break up the glass without interrupting the grid.
+      const n = (row * 29 + i * 53 + Math.floor(w.length)) % 17;
+      if (n > 4) continue;
+      const u = (i + .22) * bay;
+      w.panel(blinds, u, u + .36 * bay, y + floorPitch - .45 - .22 * n,
+        y + floorPitch - .04, -.32);
+    }
+  }
+  w.box(frame, 0, w.length, base + floors * floorPitch, cap, -.36, .12);
+}
+
+function towerExterior(ring, spec, batch, sides, materials) {
+  const { height, floors, longBays } = spec;
+  const pitch = (height - 2.7 - podiumHeight) / (floors - 6);
+  for (const w of sides(ring)) {
+    const bays = w.length > 39 ? longBays : 4;
+    curtainWall(w, materials, bays, 6, 0, podiumHeight, (podiumHeight - .85) / 6);
+    curtainWall(w, materials, bays, floors - 6, podiumHeight, height, pitch);
+  }
+  batch.floor(materials.roof, ring, height);
+  // The aerial shows a separate rectangular mechanical enclosure inside each parapet.
+  const cx = ring.reduce((sum, p) => sum + p[0], 0) / ring.length;
+  const cz = ring.reduce((sum, p) => sum + p[1], 0) / ring.length;
+  const core = ring.map(([x, z]) => [cx + (x - cx) * .58, cz + (z - cz) * .50]);
+  for (const w of sides(core)) w.panel(materials.frame, 0, w.length, height, height + 2.2);
+  batch.floor(materials.roof, core, height + 2.2);
+}
+
+function podiumExterior(ring, batch, sides, materials) {
+  const entryHeight = 8.35;
+  for(const w of sides(ring)) {
+    const bays = Math.max(1,Math.round(w.length/8.5)), width = w.length/bays;
+    w.panel(materials.glass,0,w.length,0,entryHeight,-2.3);
+    w.box(materials.frame,0,w.length,entryHeight-.4,entryHeight,-2.4,.12);
+    for(let i=0;i<=bays;i++) {
+      const u=i*width;
+      w.box(materials.frame,Math.max(0,u-.56),Math.min(w.length,u+.56),0,entryHeight,-.9,.12);
+    }
+    curtainWall(w,materials,bays,4,entryHeight,podiumHeight,(podiumHeight-entryHeight-.85)/4);
+  }
+  batch.floor(materials.roof,ring,podiumHeight);
+}
+
+function railwayBuilding(ring, totalHeight, batch, sides, mats) {
+  // The map height includes rooftop construction. The street photograph places
+  // the eave near 44 m; the 2010 aerial shows a distinct central roof lantern.
+  const height=44;
+  const { brick, terraCotta, reveal, glass, sash } = mats;
+  const base = height * .19, crown = height * .76;
+  for (const w of sides(ring)) {
+    const bays = Math.max(1, Math.round(w.length / 7.7)), bay = w.length / bays;
+    w.panel(terraCotta, 0, w.length, 0, height);
+    w.panel(brick, 0, w.length, base, crown, .03);
+    for (let i = 0; i < bays; i++) {
+      const mid = (i + .5) * bay, radius = bay * .34, spring = base - radius - .75;
+      w.panel(glass, mid - radius, mid + radius, .2, spring, .08);
+      for (let j = 0; j < 12; j++) {
+        const arc = (step, r) => w.point(mid + r * Math.cos(step * Math.PI / 12),
+          spring + r * Math.sin(step * Math.PI / 12), .10);
+        batch.triangle(glass, w.point(mid, spring, .10), arc(j, radius), arc(j + 1, radius));
+        batch.quad(reveal, arc(j, radius), arc(j, radius + .30), arc(j + 1, radius + .30), arc(j + 1, radius));
+      }
+      // Street-level glazing follows the arch spring line and the central door jamb.
+      w.panel(sash,mid-.075,mid+.075,.2,spring+radius,.14);
+      for(const y of [2.6,spring])w.panel(sash,mid-radius,mid+radius,y,y+.13,.14);
+      for (const offset of [-.21, .21]) {
+        const u = mid + offset * bay, half = bay * .11;
+        for (let j = 0; j < 7; j++) {
+          const pitch = (crown - base) / 7, sill = base + (j + .17) * pitch;
+          w.panel(glass, u - half, u + half, sill, sill + .60 * pitch, .08);
+          w.panel(sash, u - half, u + half, sill + .32 * pitch, sill + .32 * pitch + .10, .09);
+          w.panel(terraCotta, u - half - .12, u + half + .12, sill - .15, sill, .10);
+        }
+        w.panel(glass, u - half, u + half, crown + .65, height - 2.25, .08);
+        w.panel(sash,u-.05,u+.05,crown+.65,height-2.25,.105);
+        w.panel(terraCotta, u - half, u + half, (crown + height) / 2, (crown + height) / 2 + .47, .10);
+      }
+      w.box(terraCotta, i * bay, i * bay + .57, crown, height - 1.55, .04, .43);
+    }
+    for (const [y, thickness, projection] of [[base - .18,.35,.38],[crown - .30,.48,.47],
+      [height - 1.9,.45,.49],[height - 1.1,.37,.78],[height - .55,.55,1.08]]) {
+      w.box(terraCotta, -.15, w.length + .15, y, y + thickness, 0, projection);
+    }
+    const teeth = Math.round(w.length / 1.1);
+    for (let i = 0; i < teeth; i++) {
+      const u = i * w.length / teeth;
+      w.box(terraCotta, u, u + .42, height - 1.53, height - 1.05, .38, .77);
+    }
+  }
+  batch.floor(mats.roof, ring, height);
+  const center=ring.reduce(([x,z],[a,b])=>[x+a/ring.length,z+b/ring.length],[0,0]);
+  const lantern=ring.map(([x,z])=>[center[0]+(x-center[0])*.21,center[1]+(z-center[1])*.18]);
+  const shoulders=totalHeight-3.2;
+  for(const w of sides(lantern)) {
+    w.panel(brick,0,w.length,height,shoulders);
+    for(let j=0;j<4;j++)w.panel(glass,(j+.15)*w.length/4,(j+.85)*w.length/4,shoulders-3.5,shoulders-.7,.06);
+    w.box(terraCotta,0,w.length,shoulders-.6,shoulders,0,.26);
+    batch.triangle(mats.roof,w.point(0,shoulders,0),w.point(w.length,shoulders,0),[center[0],totalHeight,center[1]]);
+  }
+}
+
+export function buildOneMarketPlaza(buildings, footprint, batch, sides, solid, glass, brickMap) {
+  const modeled = new Set();
+  const outline = buildings.find(b => b.n === 'One Market Plaza');
+  if (!outline) return modeled;
+  const matches = towers.map(spec => buildings.find(b => b.n === spec.name));
+  // The low mapped part shares the tower recesses and the outline's outer corners.
+  const corners = new Set(outline.p.map(p => p.join(',')));
+  const podium = buildings.find(b => b.part && !b.n && b.p.length > 6 &&
+    b.p.filter(p => corners.has(p.join(','))).length >= 4);
+  if (!podium || matches.some(b => !b)) return modeled;
+
+  const materials = {
+    frame: solid('#dddcd5'), roof: solid('#858580'), sash: solid('#485054'),
+    blinds: solid('#697d89'), glass, brick: solid('#ae7863'), terraCotta: solid('#c3b39c'),
+    reveal: solid('#a59986'),
+  };
+  materials.coolGlass = glass.clone();
+  materials.coolGlass.color.set('#41607b');
+  materials.coolGlass.reflectivity = .16;
+  materials.brick.map = brickMap;
+  materials.brick.color.set('#ffdcbd');
+  materials.brick.userData.wallTiling = true;
+  materials.brick.emissive.set('#58392a');
+  materials.terraCotta.emissive.set('#695e53');
+  materials.frame.emissive.set('#8f959a');
+  materials.frame.emissiveIntensity = .68;
+  const podiumRing = footprint(podium);
+  podiumExterior(podiumRing, batch, sides, materials);
+  modeled.add(outline);
+  modeled.add(podium);
+  for (const [i, b] of matches.entries()) {
+    towerExterior(footprint(b), towers[i], batch, sides, materials);
+    modeled.add(b);
+  }
+  const landmark = buildings.find(b => b.n === 'Southern Pacific Building');
+  if (landmark) {
+    railwayBuilding(footprint(landmark), landmark.h, batch, sides, materials);
+    modeled.add(landmark);
+  }
+  return modeled;
+}

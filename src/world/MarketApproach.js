@@ -1,0 +1,127 @@
+// © OpenStreetMap contributors (ODbL). Local metres. Herb Caen Way 162324916,
+// signalized crossing 779448260–263 / 196662105 and plaza walks 196662077–110.
+// Carriageway widths, path widths, court edging and lamp dimensions are estimates.
+import { offsetPath } from './MissionCrossing.js';
+import { turned } from './WaterfrontFixtures.js';
+
+const promenade = [[-294.6,-207.7],[-300.9,-208.7],[-312.7,-207.3],[-346.7,-213.0],[-367.4,-216.5],[-416.1,-224.3]];
+const crossing = [[-312.7,-207.3],[-315.7,-202.2],[-315.9,-199.9],[-316.3,-193.7],[-316.6,-189.7],[-317.0,-186.4],[-317.1,-185.4],[-317.4,-183.2],[-317.7,-180.9],[-318.1,-178.1],[-317.1,-175.3],[-316.3,-173.0],[-314.1,-166.8],[-310.9,-156.5]];
+const plazaEntry = [[-310.9,-156.5],[-309.1,-156.9],[-306.4,-157.4],[-306.7,-136.0]];
+const courtWalk = [[-306.7,-136.0],[-327.7,-136.5],[-382.7,-137.7],[-405.3,-138.3]];
+const courtWest = [[-405.3,-138.3],[-405.2,-136.8],[-405.2,-135.3],[-391.2,-134.7],[-388.6,-134.5],[-388.4,-120.0],[-388.5,-104.8]];
+const steuartWalk = [[-400.2,-105.1],[-391.9,-105.1],[-388.5,-104.8],[-359.2,-104.4],[-332.2,-104.1],[-309.9,-103.7]];
+const steuartCrossing = [[-400.2,-103.5],[-400.3,-97.7],[-400.4,-94.9],[-400.4,-92.5],[-400.6,-83.9]];
+const buildingWalk = [[-400.6,-83.9],[-229.0,-80.5]];
+const southWalk = [[-388.6,-134.5],[-359.2,-134.1],[-331.6,-133.8]];
+const courtLoop = [[-383.1,-110.0],[-382.8,-119.7],[-382.5,-129.4],[-359.2,-129.0],[-334.1,-128.6],[-334.4,-119.0],[-334.6,-109.3],[-359.2,-109.7],[-383.1,-110.0]];
+const westLink = [[-388.4,-120.0],[-382.8,-119.7]];
+const eastLink = [[-334.4,-119.0],[-331.9,-119.0]];
+const courtEast = [[-331.6,-133.8],[-331.9,-119],[-332.2,-104.1]];
+const marketWalk = [[-400.6,-83.9],[-400.6,-79.9],[-401.9,1.3],[-402.0,4.4]];
+
+const roads = [
+  [[-235,-186.8],[-261.5,-188.4],[-292.6,-191.1],[-295.9,-191.4],[-301.1,-192.0],[-316.3,-193.7],
+   [-331.1,-195.2],[-345.4,-196.5],[-365.9,-199.4],[-374.4,-200.9],[-391.0,-203.8],[-403.4,-206.3],
+   [-418.2,-209.1]],
+  [[-236,-168],[-252.2,-169.9],[-269.4,-170.4],[-285.4,-170.0],[-289.9,-169.6],[-294.3,-169.2],
+   [-298.3,-168.8],[-300.6,-168.6],[-301.6,-168.5],[-303.9,-168.1],[-314.1,-166.8],[-320.6,-166.0],
+   [-344.0,-163.5],[-374.7,-160.1],[-387.9,-160.1],[-401.3,-160.7],[-413.6,-161.7]],
+  [[-413.8,-88.2],[-412.0,-90.5],[-409.9,-92.2],[-406.4,-93.9],[-400.4,-94.9],[-399.6,-95.1],
+   [-395.3,-94.8],[-331.2,-93.4],[-319.2,-93.1],[-310.9,-92.9],[-307.2,-92.8],[-301.3,-92.5],
+   [-296.3,-92.4],[-295.1,-92.4],[-288.2,-92.3],[-234.9,-91.6]],
+  [[-301.3,-92.5],[-301.2,-96.9],[-301.2,-98.6],[-301.1,-103.5],[-301.0,-121.6],[-300.9,-132.1],
+   [-300.8,-152.4],[-300.7,-158.1],[-300.6,-168.6]],
+];
+const tracks = [
+  [[-235,-178.6],[-276.2,-182.15],[-285.0,-182.9],[-300.9,-184.3],[-307.8,-184.7],[-313.4,-185.0],
+   [-317.1,-185.4],[-343.4,-186.3],[-353.0,-187.4],[-363.4,-188.9],[-419.3,-198.6],[-430.6,-200.7]],
+  [[-235,-174.7],[-276.2,-178.8],[-281.9,-179.1],[-294.5,-179.7],[-294.9,-179.7],[-302.0,-180.0],
+   [-304.5,-180.2],[-308.3,-180.3],[-309.9,-180.4],[-317.0,-180.7],[-317.7,-180.9],[-320.2,-181.2],
+   [-341.0,-182.9],[-364.8,-185.2],[-366.8,-185.5],[-383.0,-188.2],[-401.7,-191.7]],
+  [[-317.0,-180.7],[-313.0,-179.1],[-310.8,-177.9],[-309.9,-177.3],[-308.5,-176.1],[-307.5,-175.0],
+   [-306.2,-173.4],[-305.2,-171.6],[-304.0,-168.9],[-303.9,-168.1],[-303.6,-166.3],[-303.3,-164.0],
+   [-303.3,-162.2],[-303.2,-157.8],[-303.1,-153.5],[-303.5,-121.6],[-303.8,-116.8],[-304.1,-109.6],
+   [-305.5,-103.6],[-308.2,-99.7],[-312.3,-96.6],[-316.0,-95.4],[-321.9,-95.1],[-324.6,-95.2]],
+  [[-313.4,-185.0],[-310.0,-183.9],[-307.8,-182.8],[-304.5,-180.2],[-302.8,-178.6],[-302.0,-177.6],
+   [-300.5,-175.6],[-299.7,-174.0],[-299.5,-173.6],[-299.0,-172.4],[-298.4,-169.6],[-298.3,-168.8],
+   [-298.1,-166.4],[-298.2,-159.8],[-298.2,-158.4],[-298.3,-153.2],[-298.3,-152.4],[-298.3,-142.7],
+   [-298.3,-132.1],[-299.0,-106.9],[-299.5,-103.5],[-299.6,-102.9],[-300.6,-99.7]],
+];
+const lawn = [[-381.3,-128.1],[-381.4,-123.7],[-378.9,-123.6],[-379.1,-116.0],[-381.7,-116.0],[-381.8,-112.0],[-336.2,-111.6],[-336.1,-126.7],[-381.3,-128.1]];
+const courts = [
+  [[-378.8,-119.7],[-378.9,-123.6],[-378.9,-124.9],[-350.0,-124.3],[-350.0,-119.3],[-378.8,-119.7]],
+  [[-350.0,-119.3],[-350.4,-113.6],[-379.0,-114.4],[-378.8,-119.7],[-350.0,-119.3]],
+];
+
+const walks = [promenade, plazaEntry, courtWalk, courtWest, steuartWalk, buildingWalk,
+  southWalk, courtLoop, westLink, eastLink, courtEast, marketWalk];
+const crossings = [crossing, steuartCrossing];
+const lamps = [[-360,-103],[-378,-103.3],[-397,-103.7],[-340,-102.6],[-319,-102.3]];
+
+const oneMarketZone = {id:'one-market',name:'One Market Plaza'};
+const courtZone = {id:'embarcadero-plaza',name:'Embarcadero Plaza'};
+
+export function marketApproachZone(x,z) {
+  if (x >= -405 && x <= -228 && z >= -88 && z <= 7) return oneMarketZone;
+  if (x >= -409 && x <= -303 && z >= -158 && z <= -102) return courtZone;
+  return null;
+}
+
+export function allowMarketApproach(extend, colliders) {
+  for (const path of [...walks, ...crossings]) {
+    // Keep the player on the surveyed paths, including the two pedestrian refuges.
+    const radius = 1.38;
+    for (let i = 1; i < path.length; i++) {
+      const [x,z] = path[i-1], dx = path[i][0]-x, dz = path[i][1]-z;
+      const count = Math.max(1, Math.ceil(Math.min(Math.abs(dx),Math.abs(dz))/.48));
+      for (let j=0; j<count; j++) {
+        const ax=x+dx*j/count, az=z+dz*j/count;
+        const bx=x+dx*(j+1)/count, bz=z+dz*(j+1)/count;
+        extend(Math.min(ax,bx)-radius,Math.max(ax,bx)+radius,
+          Math.min(az,bz)-radius,Math.max(az,bz)+radius);
+      }
+    }
+  }
+  for(const [x,z] of lamps) colliders.push({minX:x-.13,maxX:x+.13,minZ:z-.13,maxZ:z+.13});
+}
+
+function paintCrossing(batch, material, a, b) {
+  const length=Math.hypot(b[0]-a[0],b[1]-a[1]), dx=(b[0]-a[0])/length, dz=(b[1]-a[1])/length;
+  for(let u=.5;u<length-.3;u+=1.25) {
+    const x=a[0]+dx*u,z=a[1]+dz*u;
+    batch.strip(material,[[x-dz*1.75,z+dx*1.75],[x+dz*1.75,z-dx*1.75]],.53,-.044);
+  }
+}
+
+export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concrete,walk,white,paving}) {
+  const roadbed=solid('#8b8982'),rail=solid('#7d7c77',.43),groove=solid('#514f49');
+  const lawnMat=solid('#849169'),courtMat=solid('#ad9c7e'),curb=solid('#98948c');
+  // Tie into the two existing ground meshes at x=-310 and the inland side of the plaza.
+  ground.floor(concrete,[[-310,-218.8],[-416.1,-227.4],[-435,-230.7],[-435,8],[-310,8]],-.18);
+  for(const [i,path] of roads.entries()) ground.strip(asphalt,path,i<2?10.8:i===2?10:8.4,-.081);
+  for(const path of tracks) {
+    ground.strip(roadbed,path,3.15,-.075);
+    for(const side of [-.7175,.7175]) {
+      const center=offsetPath(path,side);
+      batch.strip(groove,center,.14,-.05);
+      batch.strip(rail,center,.066,-.047);
+    }
+  }
+  ground.floor(concrete,[[-309,-103],[-402,-105],[-405,-138.5],[-397,-147.2],[-358,-148.3],[-310.9,-156.5]],-.035);
+  for(const path of walks)ground.strip(path===promenade||path===buildingWalk?paving:walk,path,4.3,.012);
+  for(const path of crossings) ground.strip(asphalt,path,4.0,-.062);
+  for(const [a,b] of [[crossing[1],crossing[4]],[crossing.at(-3),crossing.at(-1)],
+    [steuartCrossing[0],steuartCrossing.at(-1)]])paintCrossing(batch,white,a,b);
+  ground.floor(lawnMat,lawn,.045);
+  for(const outline of courts) {
+    ground.floor(courtMat,outline,.075);
+    for(let i=1;i<outline.length;i++){
+      const w=wall(outline[i-1],outline[i]);w.box(curb,0,w.length,.04,.18,-.065,.065);
+    }
+  }
+  const post=solid('#485253'), globe=solid('#dfded1');
+  for(const [x,z] of lamps){
+    turned(batch,post,x,z,[[0,.19],[.38,.19],[.58,.105],[4.6,.08],[4.77,.21]],12);
+    turned(batch,globe,x,z,[[4.75,.17],[4.84,.27],[5.03,.32],[5.23,.25],[5.33,.035]],16);
+  }
+}
