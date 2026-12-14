@@ -584,6 +584,12 @@ export class Sfx {
     setTimeout(() => this._noise(0.32, { gain: 0.07, freq: 6500, q: 0.6 }), 40);
   }
 
+  /** The cap of a bottle twisted off: the seal cracking, twice. */
+  capOff() {
+    this._blip(1500, 0.02, { type: 'square', gain: 0.03, slide: 0.7 });
+    setTimeout(() => this._blip(1700, 0.02, { type: 'square', gain: 0.025, slide: 0.7 }), 70);
+  }
+
   /**
    * A cup of coffee from the machine, `far` metres off: the button, the grinder for `grind`
    * seconds, then the pump and the trickle into the cup for `pour`.
