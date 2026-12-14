@@ -1,16 +1,13 @@
 // E-102-1 on the Pier 39 first-floor leasing plan. Distances along the Building E
 // frontage and to the back of the retail floor are estimates from the doorway.
 import * as THREE from 'three';
-import plan from './Pier39EntrancePlan.json';
+import {buildingEPoint as xy} from './Pier39BuildingE.js';
+import {printedDisplay,shopFloorboards} from './ShopFixtures.js';
 import {facadeLettering} from './FacadeLettering.js';
 import {finishPierTimber} from './WaterfrontFixtures.js';
 import {allowFootprint} from './WalkableFootprint.js';
 
 const width=5.55,depth=7.75;
-const start=plan.buildingE[4],end=plan.buildingE[3];
-const length=Math.hypot(end[0]-start[0],end[1]-start[1]);
-const tx=(end[0]-start[0])/length,tz=(end[1]-start[1])/length;
-const xy=(u,d)=>[start[0]+u*tx-d*tz,start[1]+u*tz+d*tx];
 const ring=points=>points.map(([u,d])=>xy(u,d));
 export const magicFrontWidth=width;
 export const magicWalk=ring([[2.57,1.65],[4.47,1.65],[4.47,-.57],[5.12,-.69],
@@ -38,25 +35,7 @@ function packageFaces(parent){
     ctx.font='42px Georgia';ctx.fillText(suits[i%4],x+48,y+66);
     ctx.fillRect(x+25,y+74,46,1);ctx.font='8px Georgia';ctx.fillText('EDITION',x+48,y+84);
   }
-  const positions=[],uv=[];
-  return {
-    add(frame,u,y,d,w,h,id){
-      const column=id%6,row=Math.floor(id/6);
-      for(const [a,b] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
-        positions.push(...frame.point(u+a*w,y+b*h,d));
-        uv.push((column+.012+a*.976)/6,1-(row+.988-b*.976)/2);
-      }
-    },
-    finish(){
-      const geo=new THREE.BufferGeometry();
-      geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-      geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
-      const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
-      const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map,emissiveMap:map,
-        emissive:0xaca092,roughness:.64,side:THREE.DoubleSide}));
-      mesh.name='Magic shop printed merchandise';parent.add(mesh);
-    }
-  };
+  return printedDisplay(parent,canvas,6,2,'Magic shop printed merchandise');
 }
 
 export function buildMagicShop(batch,parent,ground,wall,project,solid,streetGlass,decking){
@@ -78,36 +57,8 @@ export function buildMagicShop(batch,parent,ground,wall,project,solid,streetGlas
   // joints and three board tones remain visible between the display cases.
   ground.floor(decking,ring([[0,-.04],[width,-.04],[width,1.14],[0,1.14]]).map(project),.089);
   const tones=['#9f7249','#b37e4c','#a6774b'].map(c=>solid(c));
-  // Align the fine grain with the long axis of the floorboards.
-  const grain=document.createElement('canvas');grain.width=128;grain.height=256;
-  const brush=grain.getContext('2d');
-  brush.fillStyle='#dbc3a1';brush.fillRect(0,0,128,256);
-  for(let i=0;i<190;i++){
-    const x=(i*57.17)%128;
-    brush.strokeStyle=i%5?'rgba(102,62,35,.15)':'rgba(255,235,193,.31)';
-    brush.lineWidth=.4+i%3*.24;brush.beginPath();
-    for(let step=0;step<=16;step++){
-      const y=step*16,xx=x+1.22*Math.sin(i+step*Math.PI/8)+.54*Math.sin(i*.57+step*Math.PI/4);
-      if(step)brush.lineTo(xx,y);else brush.moveTo(xx,y);
-    }
-    brush.stroke();
-  }
-  const grainMap=new THREE.CanvasTexture(grain);grainMap.colorSpace=THREE.SRGBColorSpace;
-  grainMap.wrapS=grainMap.wrapT=THREE.RepeatWrapping;grainMap.anisotropy=8;
-  grainMap.matrixAutoUpdate=false;
-  grainMap.matrix.set(front.tx/.38,-front.tz/.38,0,-front.tz/2.35,-front.tx/2.35,0,0,0,1);
-  for(const mat of tones){
-    mat.userData.groundTiling=true;mat.map=grainMap;mat.roughness=.46;
-    mat.envMap=streetGlass.envMap;mat.envMapIntensity=.31;
-  }
+  shopFloorboards(front,tones,streetGlass.envMap,width,depth,floor);
   const prints=packageFaces(parent);
-  for(let row=0;row<29;row++){
-    const u=row*width/29,w=width/29;
-    for(let j=-1;j<5;j++){
-      const a=Math.max(-depth,-depth+1.98*j+row%3*.61),b=Math.min(.02,-depth+1.98*(j+1)+row%3*.61);
-      if(b>a+.01)floor(tones[(row*7+j+9)%3],[[u,a],[u+w-.003,a],[u+w-.003,b],[u,b]],.106);
-    }
-  }
   ground.floor(mahogany,ring([[0,-depth],[width,-depth],[width,.035],[0,.035]]).map(project),.104);
   front.box(metal,2.50,4.54,.087,.109,-.06,.08);
   floor(coal,[[0,0],[width,0],[width,-depth],[0,-depth]],3.04);
