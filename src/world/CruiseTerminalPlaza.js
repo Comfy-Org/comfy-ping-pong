@@ -4,6 +4,7 @@
 // Cruise Terminal Plaza photograph and SF Public Works' Cruise Ship Terminal gallery.
 import * as THREE from 'three';
 import {buildCruiseTerminal, allowTerminalArcade, terminalZone} from './CruiseTerminalFacade.js';
+import {buildOrnamentalBeds} from './OrnamentalBeds.js';
 import plan from './CruisePlazaPlan.json';
 import {pierPoint as xy, pierCoordinates} from './PierOne.js';
 import {allowFootprint} from './WalkableFootprint.js';
@@ -34,6 +35,27 @@ function strip(a,b,half,from=0,to=1){
   return [[from,1],[to,1],[to,-1],[from,-1]].map(([t,k])=>[a[0]+dx*t-dz*scale*k,a[1]+dz*t+dx*scale*k]);
 }
 const entry=strip(...steps,2.7,-2.7,2),ramp=strip(...northRamp,2.05,-.1,1.17);
+// The terminal and Embarcadero beds follow OSM. The low silver wedge
+// and benches at the south tip are estimated from the Public Works view
+// along the fence and the aerial outline relative to the first narrow bed.
+const silverBed=[[-941.2,23.35],[-941.3,26.32],[-942.0,27.72],[-949.72,37.42],
+  [-952.1,35.65],[-952.62,32.70],[-945.24,23.45]];
+const raisedBeds=[silverBed,...plan.beds];
+const plants=[
+  {ring:bed,kind:'green',spacing:1.24},
+  {ring:silverBed,kind:'silver',spacing:.63},
+  {ring:plan.beds[0],kind:'bronze',spacing:.78},
+  {ring:plan.beds[1],kind:'bronze',spacing:.85},
+  {ring:plan.beds[2],kind:'straw',spacing:1.12},
+  {ring:plan.beds[3],kind:'straw',spacing:1.02},
+  {ring:plan.beds[4],kind:'green',spacing:1.07},
+];
+const walkBenches=[[-945.52,32.89],[-947.49,35.22],[-976.3,60.97],[-978.31,62.83]];
+const benchGroups=[
+  {sites:plan.benches,along:[-1,0]},
+  {sites:walkBenches,along:[-.73,.683]},
+];
+const litterBin=[-943.68,30.90];
 const pylon=[-925.4,17.05];
 export function allowCruisePlaza(extend,colliders){
   allowTerminalArcade(extend,colliders);
@@ -44,65 +66,22 @@ export function allowCruisePlaza(extend,colliders){
   for(const p of plan.lamps)block(p,.17,'Pier 27 light standard');
   for(const p of plan.trees)block(p,.32,'Plaza cypress');
   block(pylon,.43,'Pier 27 wayfinding');
-  for(const p of plan.benches)for(const dx of [-.76,-.25,.25,.76])block([p[0]+dx,p[1]],.28,'Plaza bench');
+  for(const {sites,along} of benchGroups)for(const [u,v] of sites){
+    for(const d of [-1.16,-.76,-.38,0,.38,.76,1.16])block([u+d*along[0],v+d*along[1]],.28,'Plaza bench');
+  }
+  block(litterBin,.28,'Plaza litter bin');
   // The low beds stand above the paving. Follow each perimeter through the
   // L-shaped corner bed so its adjacent paved routes remain open.
-  for(const ring of plan.beds)for(let i=0;i<ring.length;i++){
+  for(const ring of raisedBeds)for(let i=0;i<ring.length;i++){
     const a=ring[i],b=ring[(i+1)%ring.length],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.60);
     for(let k=0;k<n;k++)block([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n],.16,'Raised planting bed');
   }
 }
 
 function plazaPlants(batch,solid,parent){
-
   let seed=27231;
   const rand=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
-  function inside(p,ring){
-    let inRing=false;
-    for(let i=0,j=ring.length-1;i<ring.length;j=i++){
-      const [a,b]=ring[i],[c,d]=ring[j];
-      if((b>p[1])!==(d>p[1]) && p[0]<(c-a)*(p[1]-b)/(d-b)+a)inRing=!inRing;
-    }
-    return inRing;
-  }
-  // Build a tuft once. Broad basal leaves arch down while seed heads
-  // catch the light above them. Variation is deterministic per clump.
-  const canvas=document.createElement('canvas');canvas.width=256;canvas.height=192;
-  const ctx=canvas.getContext('2d');
-  for(let i=0;i<230;i++){
-    const tip=rand(),spread=rand()**.75,sign=rand()<.5?-1:1;
-    const root=128+sign*rand()*29,end=128+sign*spread*125;
-    const h=37+rand()*59+(1-spread)*75;
-    ctx.fillStyle=['#677534','#7b853c','#909042','#aca253','#999a45','#b8aa68'][i%6];
-    ctx.beginPath();ctx.moveTo(root-2.6,192);
-    ctx.quadraticCurveTo(root+(end-root)*.48,192-h*1.44,end,192-h*(.54+.42*tip));
-    ctx.quadraticCurveTo(root+(end-root)*.40,192-h*1.27,root+2.1,192);ctx.fill();
-  }
-  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
-  const positions=[],uv=[];
-  for(let j=0;j<3;j++){
-    const a=j*Math.PI/3,c=Math.cos(a)*.56,s=Math.sin(a)*.56;
-    for(const [k,h] of [[-1,0],[1,0],[1,1],[-1,0],[1,1],[-1,1]]){
-      positions.push(k*c,h*.82,k*s);uv.push((k+1)/2,h);
-    }
-  }
-  const transforms=[],dummy=new THREE.Object3D();
-  for(const ring of [bed,...plan.beds]){
-    const us=ring.map(p=>p[0]),vs=ring.map(p=>p[1]);
-    for(let u=Math.min(...us);u<Math.max(...us);u+=.78)for(let v=Math.min(...vs);v<Math.max(...vs);v+=.76){
-      const p=[u+rand()*.62,v+rand()*.59];if(!inside(p,ring))continue;
-      const [x,z]=xy(p),scale=.74+.60*rand();
-      dummy.position.set(x,deck+.14,z);dummy.rotation.y=rand()*6.28;
-      dummy.scale.set(scale,scale*(.8+.66*rand()),scale);dummy.updateMatrix();
-      transforms.push(dummy.matrix.clone());
-    }
-  }
-  const geometry=new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-  const sedges=new THREE.InstancedMesh(geometry,new THREE.MeshBasicMaterial({map,alphaTest:.40,side:THREE.DoubleSide}),transforms.length);
-  transforms.forEach((matrix,i)=>sedges.setMatrixAt(i,matrix));
-  sedges.name='Pier 27 ornamental grasses';sedges.computeBoundingSphere();parent.add(sedges);
+  buildOrnamentalBeds(parent,plants,xy,deck+.145);
   const bark=solid('#68594c'),needles=['#394f3b','#495e41','#55694b'].map(c=>solid(c));
   for(const p of plan.trees){
     const [x,z]=xy(p),h=5.4+rand()*1.6;
@@ -117,9 +96,32 @@ function plazaPlants(batch,solid,parent){
   }
 }
 
+// The south approach signs share a printed face. Draw the typography once,
+// preserving the narrow proportions of the lettering in the Public Works view.
+function pierSignFace(banner){
+  const canvas=document.createElement('canvas');
+  canvas.width=256;canvas.height=banner?640:1024;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle=banner?'#19609d':'#89919d';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle=banner?'#e3eef1':'#2177be';ctx.fillRect(0,0,banner?256:8,banner?155:1024);
+  ctx.fillStyle='#104e96';ctx.textAlign='right';
+  ctx.save();ctx.translate(banner?18:175,banner?126:302);ctx.rotate(Math.PI/2);
+  ctx.font='bold '+(banner?37:67)+'px Arial';ctx.fillText('PIER',0,0,banner?111:149);ctx.restore();
+  ctx.font='bold '+(banner?124:177)+'px Arial';ctx.fillText('27',banner?244:242,banner?120:456,banner?176:206);
+  ctx.fillStyle='#f4f5f4';ctx.textAlign='center';
+  const y=banner?238:705;
+  ctx.font='bold 21px Arial';ctx.fillText('JAMES R. HERMAN',128,y,214);
+  ctx.fillText('CRUISE TERMINAL',128,y+28,214);
+  ctx.fillRect(22,y+44,212,2);
+  ctx.font='16px Arial';ctx.fillText('PORT OF SAN FRANCISCO',128,y+67,212);
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  return new THREE.MeshStandardMaterial({map,roughness:.72,side:THREE.DoubleSide});
+}
+
 export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,{concrete,roads,paving}){
   const w=(a,b)=>wall(xy(a),xy(b)),fill=(ring,y,mat=concrete)=>ground.floor(mat,ring.map(xy),y);
-  const iron=solid('#76817f'),edge=solid('#aaa99c'),blue=solid('#2f6893'),soil=solid('#757549');
+  const iron=solid('#76817f'),edge=solid('#aaa99c'),blue=solid('#2f6893'),soil=solid('#ffffff');
   const grass=solid('#ffffff');
   const size=256,pixels=new Uint8Array(size*size*4);
   let seed=27005;
@@ -134,6 +136,36 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
   turf.generateMipmaps=true;turf.minFilter=THREE.LinearMipmapLinearFilter;turf.magFilter=THREE.LinearFilter;
   turf.repeat.setScalar(.11);turf.anisotropy=8;turf.needsUpdate=true;
   grass.map=turf;grass.userData.groundTiling=true;
+  // Dark gravel shows between the separated crowns. Use a different
+  // scale from the lawn so the aggregate is legible at the player's feet.
+  const gravelPixels=new Uint8Array(128*128*4);
+  for(let i=0;i<128*128;i++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const value=55+42*(seed/4294967296)**2;
+    gravelPixels.set([value,value-2,value-6,255],i*4);
+  }
+  const gravel=new THREE.DataTexture(gravelPixels,128,128);
+  gravel.colorSpace=THREE.SRGBColorSpace;gravel.wrapS=gravel.wrapT=THREE.RepeatWrapping;
+  gravel.generateMipmaps=true;gravel.minFilter=THREE.LinearMipmapLinearFilter;gravel.magFilter=THREE.LinearFilter;
+  gravel.repeat.setScalar(1.6);gravel.anisotropy=4;gravel.needsUpdate=true;
+  soil.map=gravel;soil.userData.groundTiling=true;
+  // Broad cool-grey pavers run with the bayside fence. Keep their joints
+  // and fine aggregate in one repeating texture across the upper plaza.
+  const pavement=solid('#ffffff'),paverSize=256,paverPixels=new Uint8Array(paverSize*paverSize*4);
+  for(let y=0;y<paverSize;y++)for(let x=0;x<paverSize;x++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const row=Math.floor(y/64),offset=row%2*64,col=Math.floor((x+offset)/128);
+    const joint=y%64===0 || (x+offset)%128===0;
+    const shade=joint?112:167+3*Math.sin(row*7+(col%2)*3)+(seed/4294967296-.5)*14;
+    paverPixels.set([shade-6,shade-2,shade+2,255],(y*paverSize+x)*4);
+  }
+  const pavers=new THREE.DataTexture(paverPixels,paverSize,paverSize);
+  pavers.colorSpace=THREE.SRGBColorSpace;pavers.wrapS=pavers.wrapT=THREE.RepeatWrapping;
+  pavers.generateMipmaps=true;pavers.minFilter=THREE.LinearMipmapLinearFilter;pavers.magFilter=THREE.LinearFilter;
+  const axis=w(plan.fence[0],plan.fence[1]);
+  pavers.rotation=-Math.atan2(axis.tz,axis.tx);
+  pavers.repeat.setScalar(1/4.8);pavers.anisotropy=8;pavers.needsUpdate=true;
+  pavement.map=pavers;pavement.userData.groundTiling=true;
   // Match the Pier 23 carriageway at the southern joint and follow the bend.
   for(let i=1;i<curb.length;i++){
     const a=curb[i-1],b=curb[i];
@@ -150,9 +182,9 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
     const edgeWall=w(plan.apron[i],plan.apron[(i+1)%plan.apron.length]);
     edgeWall.box(iron,0,edgeWall.length,-1.92,street-.01,-.12,.12);
   }
-  fill(plan.apron,street-.01);fill(entry,street);fill(lower,street);fill(upper,deck);
+  fill(plan.apron,street-.01);fill(entry,street);fill(lower,street);fill(upper,deck,pavement);
   fill(plan.grass,deck+.014,grass);
-  for(const ring of [bed,...plan.beds]){
+  for(const ring of [bed,...raisedBeds]){
     fill(ring,deck+.14,soil);
     ring.forEach((a,i)=>{const f=w(a,ring[(i+1)%ring.length]);f.box(edge,0,f.length,ring===bed?street:deck,deck+.16,-.055,.055);});
   }
@@ -176,21 +208,41 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
     for(let x=0;x<fence.length;x+=2.42)fence.box(edge,x,x+.064,deck,deck+2.72,-.04,.04);
   }
   const sign=w(pylon,[pylon[0]+.68,pylon[1]+.73]);
-  sign.box(edge,-.49,.49,deck,deck+4.28,-.12,.12);
-  facadeLettering(parent,sign,'27',0,deck+3.05,.135,.85,.87,'#17539b','Arial');
+  sign.box(iron,-.50,.50,deck,deck+.33,-.14,.14);
+  sign.box(blue,-.485,.485,deck+.33,deck+4.28,-.12,.12);
+  const printedFace=(frame,along,y,depth,width,height)=>{
+    const pose=new THREE.Matrix4().makeRotationY(-Math.atan2(frame.tz,frame.tx));
+    return pose.scale(new THREE.Vector3(width,height,1)).setPosition(...frame.point(along,y,depth));
+  };
+  const printPlane=new THREE.PlaneGeometry(1,1);
+  const signFace=new THREE.Mesh(printPlane,pierSignFace(false));
+  signFace.applyMatrix4(printedFace(sign,0,deck+2.31,.123,.966,3.94));parent.add(signFace);
   const benchM={iron,slats:['#91755a','#9f8061','#b29370'].map(c=>solid(c))};
-  const matrices=plan.benches.map(([u,v])=>{
-    const [x,z]=xy([u,v]),f=w([u,v],[u+1,v]);
-    return new THREE.Matrix4().makeRotationY(-Math.atan2(f.tz,f.tx)).setPosition(x,deck,z);
-  });
+  const matrices=[];
+  for(const {sites,along} of benchGroups)for(const [u,v] of sites){
+    const [x,z]=xy([u,v]),f=w([u,v],[u+along[0],v+along[1]]);
+    const pose=new THREE.Matrix4().makeRotationY(-Math.atan2(f.tz,f.tx)).setPosition(x,deck,z);
+    pose.scale(new THREE.Vector3(1.27,1,1));matrices.push(pose);
+  }
   instanceFixture(parent,'Cruise plaza benches',matrices,(b,f)=>parkBench(b,f,benchM));
+  const [bx,bz]=xy(litterBin);
+  const profile=[[0,.22],[.08,.26],[.10,.30],[.85,.30],[.87,.31]].map(([h,r])=>[deck+h,r]);
+  turned(batch,iron,bx,bz,profile,20);
+  const cap=[[.85,.305],[.88,.23],[.88,.17],[1.04,.16],[1.06,.32],[1.09,.32],[1.15,.10],[1.15,0]];
+  turned(batch,edge,bx,bz,cap.map(([h,r])=>[deck+h,r]),20);
+  const banners=[],reverseBanner=solid('#759dc1');
   for(const [u,v] of plan.lamps){
     const f=w([u,v],[u+.68,v+.73]);f.box(edge,-.075,.075,deck,deck+7.3,-.065,.065);
     for(const s of [-1,1]){
       f.box(iron,Math.min(0,s*.87),Math.max(0,s*.87),deck+7.22,deck+7.32,-.16,.16);
     }
-    if(v>24)f.box(blue,.10,.64,deck+4.32,deck+6.58,-.031,.031);
+    if(v>23){
+      banners.push(printedFace(f,-.42,deck+5.66,.03,.64,2.4));
+      f.panel(reverseBanner,.10,.74,deck+4.91,deck+6.86,.03);
+    }
   }
+  const flags=new THREE.InstancedMesh(printPlane,pierSignFace(true),banners.length);
+  banners.forEach((matrix,i)=>flags.setMatrixAt(i,matrix));parent.add(flags);
   plazaPlants(batch,solid,parent);
   buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck);
 }
