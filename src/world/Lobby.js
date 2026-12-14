@@ -8,7 +8,8 @@ import { waterbarZone } from './Waterbar.js';
 import { addEntrancePlanters } from './EntrancePlanters.js';
 import { EntranceTrees } from './EntranceTree.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { captureEnvironment, applyRoomProbe } from './ReflectionProbe.js';
+import { captureEnvironment } from './ReflectionProbe.js';
+import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 import { SproCafe, SPRO_ENTRY, SPRO_REGISTER, loadSproChair } from './SproCafe.js';
 import { StreetReflections } from './StreetReflections.js';
 import { MISSION_SIGNALS, PROMENADE_START, promenadeZ } from './MissionCrossing.js';
@@ -70,7 +71,7 @@ const BACK_Z = -21.5; // its back, on the alley
 const LOBBY = { minX: -6, maxX: WALL_X, minZ: 1.6, maxZ: FRONT_Z, h: 4.6 };
 // The lift lobby: a hall straight back from the doors, lifts on both sides, then a few metres more
 // of hall to glass doors out the back.
-const LIFTS = { minX: 4.6, maxX: WALL_X, minZ: -7.0, maxZ: 1.6, ceiling: 3.12 };
+const LIFTS = { minX: 4.6, maxX: WALL_X, minZ: -7.0, maxZ: 1.6, ceiling: 3.12, face: 0.26 };
 // East of the lifts' line in front of the car: the reception desk and the tenant lounge.
 const VEST = { minX: WALL_X, maxX: SPEAR_PIERS[4], minZ: 1.9, maxZ: FRONT_Z };
 const DOORS = { x0: 3.64, x1: 7.56, h: 2.90 };
@@ -175,7 +176,7 @@ export class Lobby {
     const R = RADIUS;
     this.rects = [
       { minX: LOBBY.minX + R, maxX: LOBBY.maxX - R, minZ: LOBBY.minZ + R, maxZ: FRONT_Z - 0.08 - R },
-      { minX: LIFTS.minX + R, maxX: LIFTS.maxX - R, minZ: LIFTS.minZ + R, maxZ: LOBBY.minZ + R + 0.1 },
+      { minX: LIFTS.minX + LIFTS.face + R, maxX: LIFTS.maxX - LIFTS.face - R, minZ: LIFTS.minZ + R, maxZ: LOBBY.minZ + R + 0.1 },
       { minX: LOBBY.maxX - R - 0.2, maxX: TENANT.minX - R, minZ: VEST.minZ + R, maxZ: FRONT_Z - 0.08 - R },
       { minX: DOORS.x0 + R, maxX: DOORS.x1 - R, minZ: FRONT_Z - 0.6, maxZ: FRONT_Z + 0.6 },
       // Through the glass doors to the café; the tenant lounge and its door.
@@ -189,7 +190,7 @@ export class Lobby {
     ];
     this.camRects = [
       { minX: LOBBY.minX + 0.02, maxX: LOBBY.maxX - 0.1, minZ: LOBBY.minZ + 0.1, maxZ: FRONT_Z - 0.1, top: LOBBY.h - 0.15 },
-      { minX: LIFTS.minX + 0.1, maxX: LIFTS.maxX - 0.1, minZ: LIFTS.minZ + 0.1, maxZ: LOBBY.minZ + 0.3, top: LIFTS.ceiling - 0.15 },
+      { minX: LIFTS.minX + LIFTS.face + 0.1, maxX: LIFTS.maxX - LIFTS.face - 0.1, minZ: LIFTS.minZ + 0.1, maxZ: LOBBY.minZ + 0.3, top: LIFTS.ceiling - 0.15 },
       { minX: LOBBY.maxX - 0.3, maxX: TENANT.minX - 0.1, minZ: VEST.minZ + 0.1, maxZ: FRONT_Z - 0.1, top: LOBBY.h - 0.15 },
       { minX: DOORS.x0 + 0.05, maxX: DOORS.x1 - 0.05, minZ: FRONT_Z - 0.6, maxZ: FRONT_Z + 0.6, top: DOORS.h - 0.1 },
       { minX: LOBBY.minX - 0.7, maxX: LOBBY.minX + 0.6, minZ: CAFE_LINK.z0 + 0.05, maxZ: CAFE_LINK.z1 - 0.05, top: 2.5 },
@@ -310,11 +311,6 @@ export class Lobby {
         mat.envMap = this._roomReflection.texture;
         mat.needsUpdate = true;
       }
-      const center = new THREE.Vector3(RUNNER.x, 1.5, -1.5);
-      const bounds = new THREE.Box3(new THREE.Vector3(LIFTS.minX, 0, LIFTS.minZ),
-        new THREE.Vector3(LIFTS.maxX + 0.2, LIFTS.ceiling, LIFTS.maxZ + 1.2));
-      this._bankProbe = captureEnvironment(this.game.renderer, this.group, center);
-      for (const finish of this._liftFinishes) applyRoomProbe(finish, this._bankProbe.texture, center, bounds);
     }
     this._buildings(street, bay);
     this._street();
@@ -1184,12 +1180,23 @@ export class Lobby {
   _elevatorBank() {
     const g = this.group;
     const top = LIFTS.ceiling;
-    const steel = new THREE.MeshStandardMaterial({ color: '#dddcd2', emissive: '#96938a', metalness: 0.68, roughness: 0.27, envMapIntensity: 1.15 });
-    const doorMat = new THREE.MeshStandardMaterial({ color: '#b3b3ae', emissive: '#666866', metalness: 0.71, roughness: 0.34 });
+    // Baked from the rendered corridor. One capture serves all six portals, including the moving leaves of F.
+    const probe = new RoomReflectionProbe(new URL('./textures/lift-hall-probe.webp', import.meta.url).href, {
+      origin: [0, 0], axis: [1, 0], min: [LIFTS.minX, 0, LIFTS.minZ],
+      max: [LIFTS.maxX + 0.20, top, LIFTS.maxZ + 1.2], capture: [RUNNER.x, 1.5, -1.5],
+    });
+    const grain = brushedTexture();
+    grain.repeat.y = 2;
+    const steel = probe.apply(new THREE.MeshStandardMaterial({
+      map: grain, color: '#dcd1bc', emissive: '#817966', metalness: 0.68, roughness: 0.29,
+    }), { strength: 0.81, normalWeight: 0.59, blur: 3.25 });
+    const doorMat = probe.apply(new THREE.MeshStandardMaterial({
+      map: grain, color: '#938d82', emissive: '#393632', metalness: 0.8, roughness: 0.36,
+    }), { strength: 0.63, normalWeight: 0.47, blur: 3.85 });
     this.landingDoorMaterial = doorMat;
-    const white = new THREE.MeshPhysicalMaterial({ color: '#e3e7dc', emissive: '#888d83', roughness: 0.24,
-      clearcoat: 0.72, clearcoatRoughness: 0.13 });
-    this._liftFinishes = [steel, doorMat, white];
+    const white = probe.apply(new THREE.MeshPhysicalMaterial({
+      color: '#dce0d5', emissive: '#888d83', roughness: 0.24, clearcoat: 0.72, clearcoatRoughness: 0.13,
+    }), { strength: 0.48, normalWeight: 0.18, blur: 1.8 });
     const reveal = new THREE.MeshStandardMaterial({ color: '#aaaca5', roughness: 0.48 });
     const signEdge = new THREE.MeshStandardMaterial({ color: '#eae8e1', roughness: 0.58 });
     const soffit = new THREE.MeshStandardMaterial({ color: '#edece6', emissive: '#767672', roughness: 0.94 });
@@ -1203,7 +1210,7 @@ export class Lobby {
     washCtx.fillRect(0, 0, 8, 64);
     const coveReturn = new THREE.MeshBasicMaterial({ map: tex(washCanvas, false) });
     const P = 0.055;
-    const face = 0.21;
+    const face = LIFTS.face;
     const length = LIFTS.maxZ - LIFTS.minZ;
     const centerZ = (LIFTS.maxZ + LIFTS.minZ) / 2;
     this._box(LIFTS.maxX - LIFTS.minX - 0.64, 0.19, length, soffit, RUNNER.x, top, centerZ);
@@ -1229,12 +1236,12 @@ export class Lobby {
         this._box(depth, top + 0.18 - 2.2, 1.1 + 2 * P, steel, at(face - depth / 2), 2.2, mid);
         for (const zz of [z0 - P / 2, z1 + P / 2]) this._box(depth, 2.2, P, steel, at(face - depth / 2), 0, zz);
         const signY = 2.53;
-        const signX = at(face + 0.125);
+        const signX = at(face + 0.13);
         this._box(0.05, 0.23, 0.035, steel, at(face + 0.025), signY - 0.115, mid, { cast: false });
-        this._box(0.16, 0.22, 0.029, signEdge, signX, signY - 0.11, mid, { cast: false });
+        this._box(0.20, 0.26, 0.029, signEdge, signX, signY - 0.13, mid, { cast: false });
         const letter = new THREE.MeshBasicMaterial({ map: textTexture(label, '#575752', '#eae8e1', 128, 160, 105, 0) });
         for (const k of [-1, 1]) {
-          const blade = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.22), letter);
+          const blade = new THREE.Mesh(new THREE.PlaneGeometry(0.20, 0.26), letter);
           blade.position.set(signX, signY, mid + 0.015 * k);
           blade.rotation.y = k > 0 ? 0 : Math.PI;
           g.add(blade);
@@ -1252,18 +1259,25 @@ export class Lobby {
         this._box(face, top + 0.18, b - a, white, at(face / 2), 0, (a + b) / 2, { cast: false });
         for (const y of [0.69, 2.2]) this._box(0.003, 0.005, b - a, reveal, at(face), y, (a + b) / 2, { cast: false });
       }
-      // A destination keypad on a bracket near the front of the row: a tilted dark tablet.
+      // Place the dispatch terminal on the glass beside the first lift on each bank.
       const kz = (1.1 + P + end) / 2;
       this._box(0.095, 0.14, 0.065, steel, at(face + 0.047), 1.05, kz, { cast: false });
       const tablet = new THREE.Group();
       tablet.position.set(at(face + 0.105), 1.20, kz);
-      tablet.rotation.set(0, s * Math.PI / 2, 0);
+      tablet.rotation.y = s * Math.PI / 2;
       tablet.rotateX(-0.25);
       g.add(tablet);
-      this._box(0.18, 0.32, 0.023, steel, 0, -0.16, 0, { parent: tablet, cast: false });
-      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.165, 0.27), new THREE.MeshBasicMaterial({ map: keypadTexture() }));
-      screen.position.set(0, 0.016, 0.012);
+      this._box(0.18, 0.35, 0.029, steel, 0, -0.175, 0, { parent: tablet, cast: false });
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.337), new THREE.MeshBasicMaterial({ map: keypadTexture() }));
+      screen.position.z = 0.015;
       tablet.add(screen);
+      if (s < 0) {
+        const notice = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.38),
+          new THREE.MeshBasicMaterial({ map: liftNoticeTexture() }));
+        notice.position.set(at(face + 0.006), 1.47, -0.53);
+        notice.rotation.y = s * Math.PI / 2;
+        g.add(notice);
+      }
       const wash = new THREE.Mesh(new THREE.PlaneGeometry(length, 0.20), coveReturn);
       wash.rotation.y = s * Math.PI / 2;
       wash.position.set(at(face + 0.002), top + 0.02, centerZ);
@@ -1277,7 +1291,7 @@ export class Lobby {
     const binding = 0.022;
     this._flat(rug.w, rug.d, new THREE.MeshStandardMaterial({ color: '#313334', roughness: 0.88 }), rug.x, rug.z, 0.004);
     const rt = runnerTexture();
-    rt.repeat.set(rug.w / 0.39, rug.d / 0.39);
+    rt.repeat.set(rug.w / 0.28, rug.d / 0.28);
     this._flat(rug.w - 2 * binding, rug.d - 2 * binding,
       new THREE.MeshStandardMaterial({ map: rt, roughness: 1 }), rug.x, rug.z, 0.005);
   }
@@ -2919,7 +2933,7 @@ function carpetTexture() {
 function runnerTexture() {
   const pile = loopPileCanvas();
   const [c, x] = canvas(pile.width);
-  x.fillStyle = '#424440';
+  x.fillStyle = '#33332f';
   x.fillRect(0, 0, c.width, c.height);
   x.globalCompositeOperation = 'overlay';
   x.drawImage(pile, 0, 0);
@@ -2943,15 +2957,48 @@ function plaqueTexture(top, bottom) {
 
 /** A destination-dispatch keypad: a dark screen with a blue grid of floor numbers. */
 function keypadTexture() {
-  const [c, x] = canvas(64, 112);
-  x.fillStyle = '#16181c';
-  x.fillRect(0, 0, 64, 112);
-  x.fillStyle = '#1d3f8a';
-  x.fillRect(6, 10, 52, 86);
-  x.fillStyle = '#e8eefc';
-  x.font = '9px ui-sans-serif, Helvetica, sans-serif';
+  const [c, x] = canvas(128, 256);
+  const bg = x.createLinearGradient(0, 0, 112, 210);
+  bg.addColorStop(0, '#080b11');
+  bg.addColorStop(1, '#172c49');
+  x.fillStyle = bg;
+  x.fillRect(0, 0, 128, 256);
+  x.fillStyle = '#8fb1cb';
+  x.font = '9px Helvetica, sans-serif';
   x.textAlign = 'center';
-  for (let r = 0; r < 6; r++) for (let k = 0; k < 3; k++) x.fillText(String(18 - r * 3 - k), 18 + k * 14, 24 + r * 13);
+  x.fillText('Select floor', 64, 59);
+  x.fillStyle = '#eef3f6';
+  x.font = '16px Helvetica, sans-serif';
+  for (let r = 0; r < 6; r++) for (let k = 0; k < 3; k++)
+    x.fillText(String(16 - 3 * r + k), 28 + k * 36, 81 + r * 24);
+  x.fillStyle = '#b9b9b4';
+  x.fillRect(0, 218, 128, 38);
+  x.strokeStyle = '#333739';
+  x.lineWidth = 3;
+  x.beginPath();
+  x.arc(64, 237, 11, 0, 2 * Math.PI);
+  x.stroke();
+  return tex(c, false);
+}
+
+/** Brushed portrait-format notice plate between E and F. The small print is represented by rules. */
+function liftNoticeTexture() {
+  const [c, x] = canvas(128, 192);
+  x.fillStyle = '#676966';
+  x.fillRect(0, 0, 128, 192);
+  x.fillStyle = '#b5b6b0';
+  x.fillRect(3, 3, 122, 186);
+  x.fillStyle = '#414644';
+  x.fillRect(3, 3, 122, 27);
+  x.fillStyle = '#d8d9d4';
+  x.font = '11px Helvetica, sans-serif';
+  x.fillText('ELEVATORS', 10, 21);
+  x.fillStyle = '#747773';
+  for (let row = 0; row < 12; row++) {
+    x.fillRect(12, 44 + row * 9, 24 + row % 4 * 6, 2);
+    x.fillRect(68, 44 + row * 9, 35 - row % 3 * 5, 2);
+  }
+  x.fillRect(12, 163, 101, 2);
   return tex(c, false);
 }
 
