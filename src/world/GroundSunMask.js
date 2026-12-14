@@ -8,6 +8,31 @@ import * as THREE from 'three';
  * along those two axes. Colour textures and their repeating UVs stay intact.
  */
 export class GroundSunMask {
+  // Orthographically project a small set of static, batched triangles. Layer
+  // opacity models the difference between a translucent screen and solid metal.
+  static fromTriangles(layers,frame,pixelsPerMetre=24){
+    const {origin,axisU,axisV,size,throwPerMetre,referenceHeight}=frame;
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.ceil(size[0]*pixelsPerMetre);canvas.height=Math.ceil(size[1]*pixelsPerMetre);
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.lineWidth=.45;
+    const unit=axis=>new THREE.Vector2(...axis).normalize(),u=unit(axisU),v=unit(axisV);
+    for(const [vertices,ink] of layers){
+      ctx.fillStyle=ctx.strokeStyle=ink;
+      for(let i=0;i<vertices.length;i+=9){
+        ctx.beginPath();
+        for(let j=i;j<i+9;j+=3){
+          const x=vertices[j]-origin[0],z=vertices[j+2]-origin[1],h=vertices[j+1]-referenceHeight;
+          const a=(x*u.x+z*u.y+throwPerMetre[0]*h)/size[0]*canvas.width;
+          const b=(1-(x*v.x+z*v.y+throwPerMetre[1]*h)/size[1])*canvas.height;
+          if(j===i)ctx.moveTo(a,b);else ctx.lineTo(a,b);
+        }
+        ctx.closePath();ctx.fill();ctx.stroke();
+      }
+    }
+    return new GroundSunMask(new THREE.CanvasTexture(canvas),frame);
+  }
+
   constructor(source, {origin, axisU, axisV, size, throwPerMetre, referenceHeight, shade}) {
     const mask = source.isTexture ? source : new THREE.TextureLoader().load(source);
     mask.anisotropy = 8;
