@@ -70,7 +70,8 @@ export function buildCebiche(batch,ground,wall,solid,plan,m){
   for(const x of [left,right])box(ivory,x-.07,x+.07,.05,5.20,front,back);
   for(const [a,b] of [[left,-1.04],[1.04,right]])box(ivory,a,b,.075,5.19,front,front+.08);
   box(ivory,left,right,3.23,5.19,front,front+.08);
-  box(ivory,left,right,.05,5.20,back,back+.12);
+  for(const [a,b] of [[left,1.22],[5.70,right]])box(ivory,a,b,.05,5.20,back,back+.12);
+  box(ivory,1.22,5.70,2.68,5.20,back,back+.12);
   // The dining-room transom above the side return has a dark frame and deep reveals.
   for(let x=1.12;x<right-.65;x+=1.18){
     box(m.glass,x,x+1.08,2.74,4.13,back-.12,back-.08);

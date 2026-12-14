@@ -2,7 +2,8 @@
 // wharf 281428976, float 224658487, promenade 281255140, passage 1178140751.
 // Above-deck heights are estimated from the March 2019 Tideline photograph and
 // Cass Calder Smith's La Mar plan and waterside elevations.
-import { allowLaMar, buildLaMar, breezewayFront, laMarFront, laMarZone } from './LaMar.js';
+import { patioDoor } from './LaMarDining.js';
+import { allowLaMar, buildLaMar, laMarEntry, breezewayFront, laMarFront, laMarZone } from './LaMar.js';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { beam, turned } from './WaterfrontFixtures.js';
@@ -139,21 +140,45 @@ function dock(batch,wall,m){
 
 function terrace(batch,wall,m){
   batch.floor(m.roof,pavilion.map(xy),5.44);
-  function facade(start,finish){
+  const clear=m.glass.clone();
+  clear.transparent=true;clear.opacity=.135;clear.depthWrite=false;
+  clear.color.set('#a9c5cd');clear.forceSinglePass=true;
+  function facade(start,finish,inside=false){
     const w=wall(xy(start),xy(finish)),len=w.length;
     w.box(m.stone,0,len,.045,.53,-.13,.08);
-    w.panel(m.glass,0,len,.53,4.25);
+    w.panel(inside ? clear : m.glass,0,len,.53,4.25);
     w.box(m.stone,0,len,4.25,5.48,-.18,.1);
     w.box(m.trim,0,len,5.17,5.38,-.16,.25);
-    const bays=Math.max(1,Math.round(len/3.5));
+    const bays=Math.max(1,Math.round(len/(inside ? 2.85 : 3.5)));
     for(let j=0;j<=bays;j++){
       const a=j*len/bays;
       w.box(m.stone,a-.16,a+.16,.25,5.16,-.15,.16);
-      if(j<bays)w.panel(m.iron,a+len/bays*.5-.03,a+len/bays*.5+.03,.53,4.25,.04);
+      if(j<bays){
+        w.panel(m.iron,a+len/bays*.5-.03,a+len/bays*.5+.03,.53,4.25,.04);
+        if(inside){
+          w.box(m.trim,a+.16,a+len/bays-.16,.51,.63,-.13,.13);
+          w.box(m.trim,a+.16,a+len/bays-.16,2.15,2.19,-.03,.06);
+        }
+      }
     }
     w.box(m.iron,0,len,3.55,3.63,-.04,.06);
   }
-  for(let i=0;i<pavilion.length-1;i++)facade(pavilion[i],pavilion[i+1]);
+  for(let i=0;i<pavilion.length-1;i++){
+    if(i!==2){facade(pavilion[i],pavilion[i+1],i===1);continue;}
+    // Patio double doors sit in the rear cross aisle of the former waiting room.
+    const [a,b]=[pavilion[i],pavilion[i+1]],center=laMarEntry+patioDoor,half=1.1;
+    const at=u=>[u,a[1]+(u-a[0])*(b[1]-a[1])/(b[0]-a[0])];
+    facade(a,at(center+half),true);facade(at(center-half),b,true);
+    const portal=wall(xy(at(center+half)),xy(at(center-half)));
+    portal.box(m.stone,0,portal.length,4.25,5.48,-.18,.10);
+    portal.panel(clear,0,portal.length,2.72,4.25);
+    portal.box(m.trim,0,portal.length,2.61,2.72,-.13,.13);
+    for(const u of [.06,portal.length-.06]){
+      portal.box(clear,u-.01,u+.01,.10,2.60,-.92,-.03);
+      for(const h of [.09,1.0,2.53])portal.box(m.trim,u-.027,u+.027,h,h+.06,-.95,0);
+      portal.box(m.trim,u-.029,u+.029,.09,2.60,-.95,-.90);
+    }
+  }
   // The former open gap between ferry buildings is now the enclosed lounge.
   const a=pavilion.at(-1),b=pavilion[0];
   const at=u=>[u,a[1]+(u-a[0])*(b[1]-a[1])/(b[0]-a[0])];
