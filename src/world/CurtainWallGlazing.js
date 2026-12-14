@@ -4,7 +4,8 @@ import * as THREE from 'three';
 // Nearby reflected buildings use their footprint bounds and roof heights.
 // The floor grid, blinds and ceiling lights stay in the facade's local coordinates.
 export class CurtainWallGlazing {
-  constructor(buildings) {
+  constructor(buildings, { waterLevel } = {}) {
+    this.waterLevel = waterLevel;
     this.buildings = buildings;
     this.positions = [];
     this.cells = [];
@@ -23,10 +24,10 @@ export class CurtainWallGlazing {
 
   // A recessed ribbon or storefront can share the tower material and draw call.
   // Cell coordinates stay continuous across adjacent bays at different depths.
-  addPanel(w, span, heights, {columns, rows, depth = -.34, shadeBank, filter = [1,1,1], interiorGlow = 0}) {
+  addPanel(w, span, heights, {columns, rows, depth = -.34, shadeBank, filter = [1,1,1], interiorGlow = 0, head}) {
     const start = this.positions.length / 3;
     for (const [i,j] of [[0,0],[1,0],[1,1],[0,1]]) {
-      this.positions.push(...w.point(span[i],heights[j],depth));
+      this.positions.push(...w.point(span[i],j && head ? head[i] : heights[j],depth));
       this.cells.push(columns[i],rows[j]);
       this.shadeBays.push(...(shadeBank ?? [0,0,0]));
       this.glassFinishes.push(...filter,interiorGlow);
@@ -35,7 +36,7 @@ export class CurtainWallGlazing {
     this.indices.push(start,start+1,start+2,start,start+2,start+3);
   }
 
-  finish(parent) {
+  finish(parent,name='Tower curtain glass') {
     if (!this.indices.length) return;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.positions,3));
@@ -46,15 +47,16 @@ export class CurtainWallGlazing {
     geometry.setIndex(this.indices);
     const material = new THREE.ShaderMaterial({
       side: THREE.DoubleSide, fog: true,
-      defines: { BUILDING_COUNT: this.buildings.length },
+      defines: { BUILDING_COUNT: this.buildings.length, ...(this.waterLevel == null ? {} : { WATERFRONT: 1 }) },
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+        waterLevel: { value: this.waterLevel ?? 0 },
         footprint: { value: this.buildings.map(b => new THREE.Vector4(b.min.x,b.min.z,b.max.x,b.max.z)) },
         roofHeight: { value: this.buildings.map(b => b.max.y) },
       },
       vertexShader: vertex, fragmentShader: fragment,
     });
     const mesh = new THREE.Mesh(geometry,material);
-    mesh.name = 'Tower curtain glass';
+    mesh.name = name;
     parent.add(mesh);
   }
 }
@@ -84,6 +86,9 @@ const fragment = /* glsl */ `
 #include <fog_pars_fragment>
 uniform vec4 footprint[BUILDING_COUNT];
 uniform float roofHeight[BUILDING_COUNT];
+#ifdef WATERFRONT
+uniform float waterLevel;
+#endif
 varying vec3 world;
 varying vec3 face;
 varying vec2 cell;
@@ -125,6 +130,17 @@ vec3 skyline(vec3 direction) {
   vec3 reflected=mix(vec3(.07,.12,.17),vec3(.55,.62,.65),structure);
   float sun=clamp(dot(direction,normalize(vec3(-.30,.62,.72))),0.,1.);
   sky+=vec3(1.15,.85,.42)*pow(sun,24.);
+  #ifdef WATERFRONT
+  if(direction.y<-.001) {
+    float toWater=(waterLevel-origin.y)/direction.y;
+    if(toWater>0. && toWater<nearest) {
+      vec2 p=origin.xz+toWater*direction.xz;
+      float phase=dot(p,vec2(.39,1.21))+1.4*sin(p.x*.26);
+      float resolved=1.-smoothstep(.3,2.4,fwidth(phase));
+      return vec3(.075,.19,.24)+vec3(.026)*sin(phase)*resolved;
+    }
+  }
+  #endif
   return nearest<450. ? reflected : sky;
 }
 
