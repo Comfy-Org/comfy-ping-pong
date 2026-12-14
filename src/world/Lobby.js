@@ -127,6 +127,7 @@ const HOWARD_CROSSINGS = [
   { x: -13.1, z: -178.4, direction: 1, streetName: 'Embarcadero' },
 ];
 const HOWARD_ZONE = { id: 'howard', name: 'Howard St' };
+const STEUART_ZONE = { id: 'steuart', name: 'Steuart St' };
 const EMBARCADERO_ZONE = { id: 'embarcadero', name: 'The Embarcadero' };
 const PROMENADE_ZONE = { id: 'waterfront', name: 'Waterfront Promenade' };
 const LOBBY_ZONE = { id: 'lobby', name: 'Lobby' };
@@ -221,6 +222,7 @@ export class Lobby {
     if (x > CAFE.minX + 0.05 && x < CAFE.maxX && z > CAFE.minZ && z < CAFE.maxZ) return CAFE_ZONE;
     if (this._inLobby(x, z)) return LOBBY_ZONE;
     if (this.frontage && z <= this.frontage.shore(x) + 7.1) return PROMENADE_ZONE;
+    if (x < -36.7 && z < HOWARD_JOIN && z > -104) return STEUART_ZONE;
     if (z < -131.6) return EMBARCADERO_ZONE;
     // Beside the building on Howard, or up Howard past the Folger building; else Spear St.
     const howard = (z < FRONT_Z && x < EAST_X) || (z > SPEAR.farWall && x < -15);
@@ -1869,6 +1871,8 @@ export class Lobby {
       const [x, z] = toGame(point.at);
       if (x > -85 && x < 70 && z < -65 && z > this.frontage.shore(x) + 2) trees.push([x, z, 'plane']);
     }
+    // Two curbside trees frame the Griffon canopy in the hotel's Steuart photo.
+    trees.push([-131.1,-95.2,'ficus'], [-122.3,-95.0,'ficus']);
     this._trees(trees);
     // Streetlights: grey poles with cobra heads out over the road (gulls sit on the arms).
     const pole = (this._poleMat = new THREE.MeshStandardMaterial({ color: '#80868a', metalness: 0.6, roughness: 0.5 }));
