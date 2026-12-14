@@ -1,3 +1,4 @@
+import { receptionOrchid } from './ReceptionOrchid.js';
 import {chestnutCarGlass,northPointSignals} from './PierTwentyNine.js';
 import { broadwaySignals } from './BroadwayWaterfront.js';
 import { marketApproachZone } from './MarketApproach.js';
@@ -799,40 +800,26 @@ export class Lobby {
     const { len } = DESK;
     const white = new THREE.MeshStandardMaterial({ color: '#f1f0ec', roughness: 0.35 });
     const top = new THREE.MeshStandardMaterial({ color: '#fafaf8', roughness: 0.15 });
-    // The desk: a white block with a raised transaction ledge facing the doors' side (north).
-    this._box(len, 1.08, 0.5, white, x, 0, z + 0.25);
-    this._box(len + 0.06, 0.04, 0.6, top, x, 1.08, z + 0.27);
-    this._box(len, 0.76, 0.75, white, x, 0, z - 0.35);
-    this._box(len, 0.03, 0.8, top, x, 0.76, z - 0.35);
-    // The gray recessed panel at the desk's front end, as in the real one.
-    const inset = new THREE.MeshStandardMaterial({ color: '#6c6e70', roughness: 0.5, metalness: 0.2 });
-    this._box(0.024, 0.66, 1.20, inset, x + len / 2, 0.05, z - 0.10, { cast: false });
-    this._box(len * 0.72, 0.58, 0.032, inset, x + len * 0.14 - 0.03, 0.055, z + 0.507, { cast: false });
-    this._box(len - 0.1, 0.07, 0.48, new THREE.MeshStandardMaterial({ color: '#8b8d8f', roughness: 0.5 }), x, 0, z + 0.25, { cast: false });
-    // A white orchid in a white vase on the ledge.
-    const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.08, 0.26, 18), white);
-    vase.position.set(x + len / 2 - 0.35, 1.25, z + 0.32);
-    g.add(vase);
-    const petal = new THREE.MeshStandardMaterial({ color: '#fbfaf6', roughness: 0.6 });
-    const stem = new THREE.MeshStandardMaterial({ color: '#4d6b3a', roughness: 0.8 });
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2;
-      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.45, 4), stem);
-      st.position.set(vase.position.x + Math.cos(a) * 0.04, 1.6, vase.position.z + Math.sin(a) * 0.04);
-      st.rotation.set(Math.sin(a) * 0.2, 0, -Math.cos(a) * 0.2);
-      g.add(st);
-      for (let j = 0; j < 4; j++) {
-        const f = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 5), petal);
-        f.scale.set(1, 0.55, 1);
-        f.position.set(vase.position.x + Math.cos(a) * (0.09 + j * 0.035), 1.72 - j * 0.04, vase.position.z + Math.sin(a) * (0.09 + j * 0.035));
-        g.add(f);
-      }
-    }
-    // A light strip under the ledge.
-    this._box(len - 0.1, 0.015, 0.015, new THREE.MeshBasicMaterial({ color: '#fff4e0' }), x, 1.02, z + 0.56, { cast: false });
+    // A continuous plinth carries a white transaction counter and a lower
+    // graphite display shelf at its street end (IMG_0209 and IMG_0213).
+    const shelfWidth = .78, counterLength = len - shelfWidth;
+    const counterX = -shelfWidth / 2, shelfX = counterLength / 2;
+    const inset = new THREE.MeshStandardMaterial({ color: '#64615b', roughness: .47, metalness: .23 });
+    this._box(len - .06, .056, 1.16, inset, x, 0, z - .095);
+    this._box(counterLength, 1.032, .5, white, counterX, .056, z + .25);
+    this._box(counterLength, .032, .54, top, counterX, 1.088, z + .25);
+    this._box(counterLength, .704, .75, white, counterX, .056, z - .35);
+    this._box(counterLength, .03, .79, top, counterX, .76, z - .35);
+    this._box(shelfWidth, .695, 1.23, inset, shelfX, .056, z - .105);
+    this._box(shelfWidth, .025, 1.24, inset, shelfX, .751, z - .105);
+    this._box(len * .46, .49, .016, inset, shelfX - shelfWidth/2 - len*.23,
+      .056, z + .50, { cast:false });
+    const orchid = receptionOrchid();
+    orchid.position.set(shelfX, .776, z + .17);
+    g.add(orchid);
     // Monitors and a service bell.
     const black = new THREE.MeshStandardMaterial({ color: '#1b1c1e', roughness: 0.4 });
-    for (const dx of [-0.9, 0.9]) {
+    for (const dx of [-0.9, 0.48]) {
       this._box(0.5, 0.32, 0.03, black, x + dx, 0.95, z - 0.25);
       this._box(0.06, 0.18, 0.06, black, x + dx, 0.78, z - 0.3);
     }
