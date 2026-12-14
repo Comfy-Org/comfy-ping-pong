@@ -7,7 +7,7 @@ import { Seats } from './Seats.js';
 import { Basketball } from './Basketball.js';
 import { Pet } from './Pet.js';
 import { CoffeeMachine } from './CoffeeMachine.js';
-import { Fridge } from './Fridge.js';
+import { Fridge, FRIDGES } from './Fridge.js';
 import { Elevator } from './Elevator.js';
 import { Rooftop } from './Rooftop.js';
 import { Lobby } from './Lobby.js';
@@ -141,11 +141,12 @@ export class Explore {
       this.pet = new Pet(this.game, this, plush.obj);
       this.spots.push(this.pet.spot);
     }
-    // The drinks fridge: open it and take a can.
-    const fridge = props.find((p) => p.file === 'drinks_fridge.glb');
-    if (fridge) {
-      this.fridge = new Fridge(this.game, this, fridge.obj);
-      if (this.fridge.ok) this.spots.push(this.fridge.spot());
+    // The fridges, the drinks one in the game room and the kitchen's: open one and take a drink.
+    for (const [file, as] of [['drinks_fridge.glb', 'fridge'], ['fridge_steel.glb', 'kitchenFridge']]) {
+      const placed = props.find((p) => p.file === file);
+      if (!placed) continue;
+      this[as] = new Fridge(this.game, this, placed.obj, FRIDGES[file]);
+      if (this[as].ok) this.spots.push(this[as].spot());
     }
     // The coffee machine in the kitchen (it adds its own spot once it's loaded and stood there).
     this.coffee = new CoffeeMachine(this.game, this);
@@ -282,7 +283,7 @@ export class Explore {
    * it's the one it came from: what F does there is its own business.)
    */
   putDrinkBack(at) {
-    for (const from of [this.fridge, this.coffee]) if (from?.held && from.spot().id !== at) from.putBack();
+    for (const from of [this.fridge, this.kitchenFridge, this.coffee]) if (from?.held && from.spot().id !== at) from.putBack();
   }
 
   exit() {
@@ -337,6 +338,7 @@ export class Explore {
     this.rooftop?.update(dt);
     this.lobby?.update(dt);
     this.fridge?.update(dt);
+    this.kitchenFridge?.update(dt);
     this.coffee?.update(dt);
     if (!this.active) return;
     const g = this.game;
