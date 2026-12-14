@@ -74,6 +74,15 @@ route the video walks. Each area's name pops up as you walk in:
 The floor's shell (walls, windows, ceilings, glass, cabinets) is built in `src/world/Floor.js`. The
 furniture positions are in `office_layout.json`, written by `node scripts/layout-floor.mjs` (re-run it after changing the script).
 
+### The drinks fridge
+
+Walk up to the glass-door fridge by the game room's windows and press **F**: you open the door, take a
+can and step back as the door swings shut. The can goes where you go. You take a sip whenever you stand
+about for a few seconds, and it's finished after three. Doing anything else with your hands (sitting down,
+a game, the elevator), or **F** at the fridge again, puts it back. The sip is a recording of a real person
+(`src/characters/Drink.js`), with the can brought to each character's own mouth. Other players don't see
+any of it yet. Code: `src/world/Fridge.js`.
+
 ### Chess
 
 Walk to the café table with the chess set and press **F** to sit down. Offline, Deep gets up from the

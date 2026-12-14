@@ -566,6 +566,24 @@ export class Sfx {
     this._noise(0.08, { gain: 0.1, freq: 500, q: 1 });
   }
 
+  /** A fridge door: the seal letting go as it opens, or the thud of it shutting, `far` metres off. */
+  fridge(open = true, far = 0) {
+    const gain = 1 / (1 + (far / 4) ** 2);
+    if (open) {
+      this._noise(0.12, { gain: 0.05, freq: 900, q: 0.7 });
+      this._blip(140, 0.09, { type: 'sine', gain: 0.07, slide: 0.6 });
+    } else {
+      this._blip(85, 0.14, { type: 'sine', gain: 0.1 * gain, slide: 0.5 });
+      this._noise(0.06, { gain: 0.05 * gain, freq: 400, q: 1 });
+    }
+  }
+
+  /** A can cracked open: the click of the tab, then the hiss. */
+  canOpen() {
+    this._blip(2100, 0.03, { type: 'square', gain: 0.04, slide: 0.5 });
+    setTimeout(() => this._noise(0.32, { gain: 0.07, freq: 6500, q: 0.6 }), 40);
+  }
+
   /** Ice in a shaker, then a clink. */
   shaker() {
     for (let i = 0; i < 10; i++) setTimeout(() => this._noise(0.05, { gain: 0.06, freq: 2600 + Math.random() * 1500, q: 2 }), i * 70);
