@@ -9,6 +9,7 @@ import {allowFootprint} from './WalkableFootprint.js';
 import {facadeLettering} from './FacadeLettering.js';
 import {corniceMoulding,curbLantern,streetLamp} from './PierBulkhead.js';
 import {CurtainWallGlazing} from './CurtainWallGlazing.js';
+import {RoomReflectionProbe} from './RoomReflectionProbe.js';
 import {StreetReflections} from './StreetReflections.js';
 import {allowBeltOffice,beltOfficeZone,buildBeltOffice} from './BeltRailroadOffice.js';
 import {pedestrianDoor,entranceLantern,entranceObstacles,entranceFixtures,sidewalkCovers} from './Pier29Sidewalk.js';
@@ -297,24 +298,66 @@ function windowWing(w,m,glass,left,right,count,entrance=false,backingDepth=10.8)
 
 // Third bay on either side of the arch was a rail portal. The southern one
 // now has glazed cruise-terminal doors (Morales 2015 and March 2026 street photographs).
-function terminalOpening(w,m,glass,parent,a,b,passenger){
+function terminalOpening(w,m,parent,a,b,passenger){
   w.box(m.stucco,a,a+.65,.055,11.12,-.45,0);
   w.box(m.stucco,b-.65,b,.055,11.12,-.45,0);
   w.box(m.stucco,a+.65,b-.65,8.68,11.12,-.45,0);
   const left=a+.65,right=b-.65,mid=(a+b)/2;
   w.box(m.lip,left,right,7.64,8.68,-.44,-.14);
-  w.panel(m.iron,left,right,.06,7.64,-.42);
   if(passenger){
-    glass.addPanel(w,[left+.07,right-.07],[.12,7.6],{columns:[0,5],rows:[0,4],depth:-.40,filter:[.58,.66,.62]});
-    for(let j=0;j<=5;j++){
-      const u=left+(right-left)*j/5;
-      w.box(m.trim,u-.038,u+.038,.08,7.62,-.42,-.31);
+    // The back of the entrance is visible through the outer transom. Its depth
+    // and the frame sections are photo estimates. The doors stay at the public walk boundary.
+    const [x,,z]=w.point(mid,0,0);
+    const probe=new RoomReflectionProbe(new URL('./textures/pier-35-street-probe.webp',import.meta.url).href,{
+      origin:[x,z],axis:[w.tx,w.tz],min:[-72,-.2,-9],max:[72,27,42],capture:[0,3.3,0],
+    });
+    const outer=probe.apply(new THREE.MeshStandardMaterial({
+      color:'#162226',roughness:.2,transparent:true,opacity:.62,depthWrite:false,side:THREE.DoubleSide,
+    }),{strength:.90,normalWeight:.56,blur:.40});
+    outer.forceSinglePass=true;
+    w.panel(m.entryShade,left,right,.06,7.64,-2.75);
+    w.box(m.reveal,left,left+.09,.06,7.64,-2.74,-.39);
+    w.box(m.reveal,right-.09,right,.06,7.64,-2.74,-.39);
+    w.box(m.reveal,left,right,7.48,7.64,-2.74,-.39);
+    // The inner sidelights and their narrower mullions show through the left bay.
+    const third=(right-left)/3;
+    w.panel(m.lip,left,left+third,.13,7.25,-2.56);
+    for(const u of [left+.2,left+third*.48,left+third])w.box(m.frame,u-.031,u+.031,.13,7.28,-2.57,-2.49);
+    for(const h of [2.35,4.05,5.79])w.box(m.frame,left,left+third,h,h+.054,-2.57,-2.49);
+    // A few millimetres of mounting variation shift reflected edges at the mullions.
+    const pane=(a,b,lo,hi,offset)=>{
+      w.batch.quad(outer,w.point(a,lo,-.39-offset),w.point(b,lo,-.39+offset),
+        w.point(b,hi,-.39+offset),w.point(a,hi,-.39-offset));
+    };
+    for(let j=0;j<3;j++){
+      const a=left+j*third,b=a+third,offset=[.004,-.006,.003][j];
+      pane(a,b,2.76,5.24,offset);pane(a,b,5.24,7.46,-offset*.7);
     }
-    for(const h of [2.36,4.03,5.84])w.box(m.trim,left,right,h,h+.082,-.42,-.31);
-    w.panel(m.trim,left,right,2.36,2.77,-.28);
-    facadeLettering(parent,w,'CRUISE  TERMINAL',mid,2.565,-.26,right-left-.75,.38,'#303535','Arial');
-    for(const u of [mid-.13,mid+.13])w.box(m.frame,u-.025,u+.025,.8,1.18,-.40,-.265);
+    pane(left,right,.12,2.38,0);
+    for(let j=0;j<=3;j++){
+      const u=left+j*third;
+      w.box(m.trim,u-.048,u+.048,2.56,7.50,-.43,-.29);
+    }
+    w.box(m.trim,left,right,5.20,5.27,-.43,-.29);
+    w.box(m.trim,left,right,2.38,2.78,-.43,-.25);
+    facadeLettering(parent,w,'CRUISE  TERMINAL',mid,2.58,-.23,right-left-1.15,.49,'#343535','Arial',{weight:700});
+    // Stiles, kick plates and horizontal push bars are set into each pair of leaves.
+    for(let j=0;j<6;j++){
+      const a=left+j*third/2,b=a+third/2;
+      w.box(m.trim,a,a+.075,.07,2.38,-.43,-.28);
+      w.box(m.lip,a,b,.07,.19,-.43,-.30);
+      w.box(m.lip,a+.09,b-.06,.93,.973,-.39,-.22);
+      if(j===0 || j===5){
+        w.panel(m.lip,a+.23,b-.2,1.17,1.44,-.28);
+        // Fine print on the pale door notices reads as fine gray rules from the sidewalk.
+        for(let line=0;line<3;line++)w.panel(m.reveal,a+.31,b-.29-line*.06,1.34-line*.038,1.35-line*.038,-.277);
+      }
+      const handle=j%2===0?b-.14:a+.14;
+      w.box(m.frame,handle-.022,handle+.022,.89,1.15,-.38,-.19);
+    }
+    w.box(m.trim,right-.075,right,.07,2.38,-.43,-.28);
   }else{
+    w.panel(m.iron,left,right,.06,7.64,-.42);
     for(let h=.1;h<7.60;h+=.17)w.panel(m.shutter,left+.08,right-.08,h,h+.15,-.40);
   }
 }
@@ -336,7 +379,7 @@ function buildPier35(batch,ground,wall,parent,m,glass,concrete){
     const span=(a,b)=>sign>0?[a,b]:[-b,-a];
     windowWing(face,m,glass,...span(12.55,17.5),1,false,.45);
     windowWing(face,m,glass,...span(17.5,29.0),1,false,.45);
-    terminalOpening(face,m,glass,parent,...span(29.0,38.35),sign>0);
+    terminalOpening(face,m,parent,...span(29.0,38.35),sign>0);
     windowWing(face,m,glass,...span(38.35,width35/2),1,false,.45);
   }
   const half=width35/2;
@@ -360,7 +403,7 @@ function buildPier35(batch,ground,wall,parent,m,glass,concrete){
 }
 
 export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concrete,paving,sea}){
-  const m={stucco:solid('#e1e4e9'),trim:solid('#eff0f0'),lip:solid('#ced1d6'),reveal:solid('#696d74'),vault:solid('#cacbd0'),
+  const m={entryShade:solid('#20272a'),stucco:solid('#e1e4e9'),trim:solid('#eff0f0'),lip:solid('#ced1d6'),reveal:solid('#696d74'),vault:solid('#cacbd0'),
     flagRed:solid('#966368'),shutter:solid('#6e706c'),iron:solid('#444642'),frame:solid('#535950'),glass:solid('#758078'),
     roof:solid('#9d9e98'),enamel:solid('#3e5663'),lamp:solid('#dce1d6')};
   for(const mat of [m.stucco,m.trim]){mat.emissive.set('#c0cddd');mat.emissiveIntensity=.31;}
