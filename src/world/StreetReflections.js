@@ -28,6 +28,11 @@ export class StreetReflections {
   }
 
   glass(name, options = {}) {
+    return StreetReflections.tintedGlass(this.environment(name), options);
+  }
+
+  /** Share the same glass finish with a panorama captured from the built scene. */
+  static tintedGlass(environment, options = {}) {
     return new THREE.MeshPhongMaterial({
       color: '#2c373d',
       combine: THREE.MixOperation,
@@ -35,7 +40,7 @@ export class StreetReflections {
       specular: '#45545a',
       shininess: 78,
       ...options,
-      envMap: this.environment(name),
+      envMap: environment,
     });
   }
 
