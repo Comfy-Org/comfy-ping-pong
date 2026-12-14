@@ -8,7 +8,7 @@ const pots = [
   { x:-3.80, z:9.30, radius:.37, height:.83 },
   { x:-.15, z:9.46, fern:true, radius:.39, height:.61 },
   { x:9.81, z:9.91, fern:true, trailing:true, radius:.40, height:.62 },
-  { x:10.26, z:9.29, radius:.40, height:.87 },
+  { x:10.50, z:9.29, radius:.43, height:1.00 },
   { x:13.03, z:9.39, radius:.36, height:.82 },
 ];
 
@@ -33,6 +33,27 @@ class Foliage {
       this.colors.push(tint.r,tint.g,tint.b);
     }
     for (const i of [0,2,1, 0,3,2, 1,2,4, 2,3,4]) this.indices.push(offset+i);
+  }
+
+  // Lobed, cupped leaflets on the vines. The midrib curls toward the ground,
+  // so the faces of the hanging leaves can be seen from the sidewalk.
+  trailingLeaf(base, outward, across, length, width, tilt, tint) {
+    const outline = [[0,0],[-.66,.14],[-1,.32],[-.72,.44],[-.91,.56],
+      [-.75,.70],[-.48,.72],[-.43,.85],[0,1],[.43,.85],[.48,.72],
+      [.75,.70],[.91,.56],[.72,.44],[1,.32],[.66,.14]];
+    const center = this.positions.length/3;
+    const vertex = (u,v,ridge) => {
+      const point = base.clone().addScaledVector(across,u*width)
+        .addScaledVector(outward,length*v*(1-.35*v)+ridge*.25);
+      point.y += length*v*(tilt-.45*v)+ridge;
+      this.positions.push(point.x,point.y,point.z);
+      this.colors.push(tint.r,tint.g,tint.b);
+    };
+    vertex(0,.46,width*.27);
+    for (const [u,v] of outline) vertex(u,v,0);
+    for (let i=0;i<outline.length;i++) {
+      this.indices.push(center,center+i+1,center+(i+1)%outline.length+1);
+    }
   }
 
   frondStem(points, across) {
@@ -99,19 +120,19 @@ function shrub(origin, radius, random, foliage, twigs, cores) {
   }
 }
 
-function fern(origin, radius, random, foliage) {
+function fern(origin, radius, random, foliage, underplanting) {
   const tint = new THREE.Color();
   for (let n=0;n<39;n++) {
     const a = n*2.39996+random()*.28;
     const dir=radial(a), across=radial(a+Math.PI/2);
     const outer = n%4!==0;
-    const spread = radius*(outer ? 1.04+.44*random() : .29+.50*random());
+    const spread = (underplanting ? .76 : 1)*radius*(outer ? 1.04+.44*random() : .29+.50*random());
     const lift = outer ? .23+.13*random() : .30+.18*random();
     const drop = outer ? .11+.24*random() : -.10;
     const bend = (random()-.5)*.28;
     const rootOffset=radius*(.09+random()*.40);
     const point = t => origin.clone().addScaledVector(dir,rootOffset+t*spread*.87)
-      .addScaledVector(across,bend*t*t).addScaledVector(up,4*lift*t*(1-t)-drop*t*t);
+      .addScaledVector(across,bend*t*t).addScaledVector(up,(underplanting ? 2.0 : 4.0)*lift*t*(1-t)-drop*t*t);
     const points = [point(0)];
     const light=.27+random()*.16;
     for(let j=1;j<=14;j++) {
@@ -144,35 +165,43 @@ function fern(origin, radius, random, foliage) {
 // compact trailing sprays. They hang in clumps over the street-facing lip.
 function trailingSprays(origin,radius,random,foliage) {
   const tint=new THREE.Color();
-  for(let spray=0;spray<5;spray++) {
-    const dir=radial(.45+spray*.61);
-    const side=new THREE.Vector3(-dir.z,0,dir.x);
-    for(let strand=0;strand<6;strand++) {
-      const offset=(random()-.5)*.15;
-      const fall=.21+random()*.22;
-      for(let j=0;j<13;j++) {
+  // Angles are measured around the pot. Leave stripes of charcoal showing
+  // between the long centre cascade and the wider one spilling down its right.
+  const clumps = [
+    { angle:.60, width:.11, fall:.22 }, { angle:1.05, width:.21, fall:.39 },
+    { angle:2.01, width:.15, fall:.45 }, { angle:2.82, width:.13, fall:.23 },
+    { angle:3.54, width:.11, fall:.15 },
+  ];
+  for (const {angle,width,fall} of clumps) {
+    const dir=radial(angle), tangent=radial(angle+Math.PI/2);
+    for (let strand=0;strand<6;strand++) {
+      const offset=((strand+.4*random())/5.4-.5)*width;
+      const drop=fall*(1.0-.21*Math.abs(offset)/(width*.5)+.07*random());
+      for (let j=0;j<13;j++) {
         const t=j/12;
-        const at=origin.clone().addScaledVector(dir,radius*(.44+.63*Math.sin(t*Math.PI*.58)))
-          .addScaledVector(side,offset+.017*Math.sin(5*t+strand))
-          .addScaledVector(up,.15+.11*Math.sin(t*Math.PI)-fall*t*t);
-        for(const hand of [-1,1]) {
-          const length=.041+.032*random();
-          const axis=side.clone().multiplyScalar(hand*length).addScaledVector(dir,length*.38);
-          axis.y=length*(.23-.7*t);
-          tint.setHSL(.206+.044*random(),.32+.14*random(),.32+.16*random(),THREE.SRGBColorSpace);
-          foliage.leaf(at,axis,length*.46,tint);
+        // Sweep out past the widest part of the pot before turning down.
+        const reach=radius*(.50+.61*Math.sin(Math.min(t/.51,1)*Math.PI/2))+.015*Math.sin(6*t+strand);
+        const at=origin.clone().addScaledVector(dir,reach)
+          .addScaledVector(tangent,offset*(1-.44*t)+.014*Math.sin(4*t+strand))
+          .addScaledVector(up,.19+.065*Math.sin(t*Math.PI)-drop*t**1.35);
+        for (const hand of [-1,1]) {
+          const length=(.054+.026*random())*(1-.22*t);
+          const direction=dir.clone().multiplyScalar(.63).addScaledVector(tangent,hand*.77);
+          const across=new THREE.Vector3(-direction.z,0,direction.x);
+          tint.setHSL(.215+.047*random(),.31+.19*random(),.29+.22*random(),THREE.SRGBColorSpace);
+          foliage.trailingLeaf(at,direction,across,length,length*.49,.28-.98*t,tint);
         }
       }
     }
   }
   for(let j=0;j<20;j++) {
-    const dir=radial(2.4*j);
-    const base=origin.clone().addScaledVector(dir,.12+random()*.13).addScaledVector(up,.16+random()*.10);
+    const dir=radial(2.4+.94*Math.sin(2.4*j));
+    const base=origin.clone().addScaledVector(dir,.10+random()*.17).addScaledVector(up,.16+random()*.09);
     tint.setHSL(.24,.25,.29+random()*.13,THREE.SRGBColorSpace);
     for(const angle of [-.63,0,.63]) {
       const blade=dir.clone().applyAxisAngle(up,angle).multiplyScalar(.09+.06*random());
       blade.y=.014-random()*.052;
-      foliage.leaf(base,blade,.035,tint);
+      foliage.leaf(base,blade,.049,tint);
     }
   }
 }
@@ -214,7 +243,7 @@ export function addEntrancePlanters(group,colliders,environment,random) {
     vessels.push(vessel.translate(x,foot,z));
     soil.push(new THREE.CircleGeometry(.75*radius,32).rotateX(-Math.PI/2).translate(x,foot+.93*height,z));
     const plant = new THREE.Vector3(x,foot+height*.93,z);
-    if(pot.fern) fern(plant,radius,random,foliage);
+    if(pot.fern) fern(plant,radius,random,foliage,pot.trailing);
     else shrub(plant,radius,random,foliage,wood,cores);
     if(pot.trailing) trailingSprays(plant,radius,random,foliage);
     colliders.push({minX:x-radius,maxX:x+radius,minZ:z-radius,maxZ:z+radius,top:height,name:'sidewalk planter'});
