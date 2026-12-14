@@ -1,4 +1,4 @@
-import {northPointSignals} from './PierTwentyNine.js';
+import {chestnutCarGlass,northPointSignals} from './PierTwentyNine.js';
 import { broadwaySignals } from './BroadwayWaterfront.js';
 import { marketApproachZone } from './MarketApproach.js';
 import { AGRICULTURE_BUILDING } from './AgricultureBuilding.js';
@@ -13,6 +13,7 @@ import { SproCafe, SPRO_ENTRY, SPRO_REGISTER, loadSproChair } from './SproCafe.j
 import { StreetReflections } from './StreetReflections.js';
 import { MISSION_SIGNALS, PROMENADE_START, promenadeZ } from './MissionCrossing.js';
 import { PARK_ZONE } from './RinconPark.js';
+import { ChestnutStreetcar } from './ChestnutStreetcar.js';
 import { AUDIFFRED, HowardFrontage, HOWARD_JOIN } from './HowardFrontage.js';
 import * as THREE from 'three';
 import { WALL_X, ELEVATOR_CAM_RECTS } from './Elevator.js';
@@ -324,6 +325,7 @@ export class Lobby {
     this.frontage.build(street, bay, toGame);
     this.frontage.addWalkingArea(this.rects, this.camRects, this.colliders, WALK.south);
     addEntrancePlanters(this.group, this.colliders, this.reflections.environment('spear'), mulberry(208));
+    this.chestnutStreetcar = new ChestnutStreetcar(this.group, chestnutCarGlass(), this.colliders);
     this._streetFurniture(street);
     this._signals();
     this._details();
@@ -2439,6 +2441,7 @@ export class Lobby {
     const me = g.players[g.localSide];
     const pos = me.walk?.pos;
     this._t += dt;
+    this.chestnutStreetcar?.update(dt,g.players,me);
     if (this.frontage?.waterTime) this.frontage.waterTime.value = this._t;
     this._skyMesh?.position.copy(g.camera.position);
     // The glass doors part for anyone close (a little before you reach them).

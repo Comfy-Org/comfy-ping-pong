@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { facadeLettering } from './FacadeLettering.js';
 
 // Revolve a [height, radius] profile directly into a static waterfront surface batch.
 export function turned(batch,mat,x,z,profile,sides=16) {
@@ -58,4 +59,30 @@ export function pierGuardrail(w,metal,verticalPickets=false){
     return;
   }
   for(const y of [.24,.46,.67,.85])w.box(metal,0,w.length,y,y+.019,-.023,.023);
+}
+
+// Back screen, bench and route fascia used at Embarcadero island stops.
+// The smaller Greenwich canopy is pitched. The Chestnut roof has curved ribs.
+export function muniShelter(batch,w,parent,{iron,rail,screen,roof},name,vaulted=false) {
+  for(const t of [-1.95,1.95])w.box(iron,t-.043,t+.043,.13,2.56,-.35,-.26);
+  w.box(iron,-2.07,2.07,.47,.55,-.30,.30);
+  for(const x of [-1.95,-.65,.65,1.95])w.box(rail,x-.029,x+.029,.19,2.47,-.34,-.28);
+  w.panel(screen,-1.93,1.93,.30,2.4,-.315);
+  w.box(rail,-1.98,1.98,1.04,1.09,-.36,-.27);
+  w.box(rail,-1.99,1.99,2.35,2.53,-.36,-.26);
+  facadeLettering(parent,w,'F   '+name,0,2.438,-.25,2.5,.115,'#faf5e4');
+  if(!vaulted){
+    for(const side of [-1,1])batch.quad(roof,w.point(-2.38,2.47,side*1.02),w.point(2.38,2.47,side*1.02),
+      w.point(2.38,2.85,0),w.point(-2.38,2.85,0));
+    return;
+  }
+  const rib=(x,i)=>{const a=Math.PI*i/14;return w.point(x,2.51+.57*Math.sin(a),1.05*Math.cos(a));};
+  for(let i=0;i<14;i++) {
+    batch.quad(roof,rib(-2.58,i),rib(2.58,i),rib(2.58,i+1),rib(-2.58,i+1));
+    for(const x of [-2.58,-.86,.86,2.58])beam(batch,iron,rib(x,i),rib(x,i+1),.048);
+  }
+  for(const t of [-1.95,1.95]){
+    beam(batch,iron,w.point(t,2.41,-.31),w.point(t,2.64,.77),.064);
+    w.box(iron,t-.048,t+.048,.13,.48,-.12,.16);
+  }
 }
