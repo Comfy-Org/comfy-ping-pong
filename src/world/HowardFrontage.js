@@ -1,3 +1,4 @@
+import { buildEpicSteak, EPIC_ID, epicPoint } from './EpicSteak.js';
 import { allowParkWalk, buildRinconPark, PARK_PROMENADE_END } from './RinconPark.js';
 import * as THREE from 'three';
 import { allowMissionCrossing, buildMissionCrossing, MISSION_PALMS, PROMENADE_START, promenadeZ } from './MissionCrossing.js';
@@ -225,7 +226,7 @@ function inset(ring, scale) {
 export class HowardFrontage {
   static rinconIds = RINCON_IDS;
   static models(id) {
-    return RINCON_IDS.includes(id) || id === STEUART || id === EMBARCADERO_188 || id === YMCA || id === GRIFFON || id === HARBOR_COURT;
+    return id === EPIC_ID || RINCON_IDS.includes(id) || id === STEUART || id === EMBARCADERO_188 || id === YMCA || id === GRIFFON || id === HARBOR_COURT;
   }
 
   constructor(parent, reflections, paving, asphalt) {
@@ -286,6 +287,7 @@ export class HowardFrontage {
       const batch = new SurfaceBatch();
       buildAudiffred(this.parent, batch, walls(batch, footprint(landmark)), this, landmark.h);
     }
+    buildEpicSteak(this.parent, this, solid);
     this.waterfront(street, bay, project);
   }
 
@@ -731,6 +733,8 @@ export class HowardFrontage {
       stone: solid('#bfb596'), gravel: solid('#ffffff'), lawn: solid('#ffffff'),
       straw: solid('#b6a16b'), concrete,
     });
+    // The public passage skirts the bay terrace and turns inland between the restaurants.
+    this.ground.floor(walk,[[16.8,10],[36.8,1],[43.2,-4.2],[42,27.4],[27.2,28],[19.8,29.8],[16.8,30.5]].map(([u,v])=>epicPoint(u,v)),.041);
     this.steuartSidewalk(batch, concrete);
     const west = STEUART_END_X, east = STEUART_START_X;
     const curbEdge = x => [x, steuartCurbZ(x)];

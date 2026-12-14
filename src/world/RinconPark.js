@@ -1,12 +1,19 @@
 // © OpenStreetMap contributors, ODbL. Compacted footway 25560254 and concrete
 // return 548762878 meet Herb Caen Way at both ends. Widths and rise are estimated.
 import * as THREE from 'three';
+import { epicPoint } from './EpicSteak.js';
 import { buildCupidsSpan } from './CupidsSpan.js';
 
 const ARC = [[55.4,-181.6],[59.1,-175.1],[64,-169.8],[74.8,-160.9],[89.1,-150.4],
   [99.5,-144.9],[107.5,-141.8],[116.2,-139.9],[125.8,-138.6],[132.5,-138.7],
   [140.4,-139.5],[148.7,-141.5],[157.4,-144.7],[164.8,-148.9],[170.1,-153.3]];
 const RETURN = [[170.1,-153.3],[163.4,-162.5],[158.9,-167.1],[145.2,-177.5]];
+// OSM footways 548762877 and 104600001 and the bend of Herb Caen Way (196662074).
+const PARK_TO_BAY = [RETURN[0],[193.6,-172.6]];
+const SOUTH_PROMENADE = [RETURN.at(-1),[159.7,-176.7],[181.8,-175.2],PARK_TO_BAY[1],[207.8,-167.4]];
+const RESTAURANT_WALK = [SOUTH_PROMENADE.at(-1),[210.9,-161.1],[216.1,-155.2],
+  [221.7,-150.2],[228.2,-146.2],[239.9,-141.7],[232,-113.3]];
+const EPIC_ENTRY = [RESTAURANT_WALK.at(-1),epicPoint(35,-3.5),epicPoint(13,-3.5),epicPoint(13,-2.76)];
 export const PARK_PROMENADE_END = 149;
 export const PARK_ZONE = {id:'rincon-park',name:'Rincon Park'};
 
@@ -16,7 +23,7 @@ function pathHeight(x,z) {
 }
 
 export function allowParkWalk(extend) {
-  for (const path of [ARC,RETURN]) {
+  for (const path of [ARC,RETURN,PARK_TO_BAY,SOUTH_PROMENADE,RESTAURANT_WALK,EPIC_ENTRY]) {
     for(let i=1;i<path.length;i++) {
       const [x,z]=path[i-1], [u,v]=path[i];
       const n=Math.ceil(Math.hypot(u-x,v-z)/1.1);
@@ -53,6 +60,15 @@ export function buildRinconPark(parent,batch,ground,materials) {
   const {stone,gravel,lawn,concrete}=materials;
   groundGrain(gravel,[163,161,148],9105);
   groundGrain(lawn,[121,143,77],405);
+  for(const path of [SOUTH_PROMENADE,RESTAURANT_WALK])ground.strip(concrete,path,4.9,.052);
+  ground.strip(concrete,EPIC_ENTRY,3.8,.051);
+  // Descend from the sculpture landing to the flat waterside promenade.
+  const spurHeight=(x,z)=>.05+.65*Math.min(1,Math.max(0,(193.6-x)/23.5));
+  ground.strip(concrete,PARK_TO_BAY,3.9,spurHeight);
+  for(const [x,z] of [PARK_TO_BAY[1],SOUTH_PROMENADE.at(-1),RESTAURANT_WALK.at(-1)]){
+    const ring=Array.from({length:12},(_,i)=>[x+2.45*Math.cos(i*Math.PI/6),z+2.45*Math.sin(i*Math.PI/6)]);
+    ground.floor(concrete,ring,.054);
+  }
   const span=buildCupidsSpan();
   span.position.set(116.1,1.25,-147.9);
   parent.add(span);
