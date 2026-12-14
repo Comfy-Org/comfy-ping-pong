@@ -9,7 +9,7 @@ import { Pet } from './Pet.js';
 import { CoffeeMachine } from './CoffeeMachine.js';
 import { Surfaces } from './Surfaces.js';
 import { Fridge, FRIDGES } from './Fridge.js';
-import { Elevator } from './Elevator.js';
+import { Elevator, ELEVATOR_SPOT } from './Elevator.js';
 import { Rooftop } from './Rooftop.js';
 import { Lobby } from './Lobby.js';
 
@@ -28,6 +28,11 @@ import { Lobby } from './Lobby.js';
 /** The game room (walls at x -4.2 … 3.2, z -6.6 … 6). Used when the rest of the floor isn't built. */
 export const ROOM = { minX: -3.6, maxX: 2.95, minZ: -6.35, maxZ: 5.75, ceiling: 2.85 };
 const RADIUS = 0.26;
+/**
+ * Where a street-level start puts you (startOnStreet): the Spear St sidewalk in front of the
+ * building's doors, facing them. In the street's own frame (Lobby.js: DOORS, FRONT_Z).
+ */
+const STREET_START = { x: 5.6, z: 12.3, yaw: Math.PI };
 /** Other characters' footprint (shoulders are wider than the walker's feet circle, but this feels fair). */
 const BODY_RADIUS = 0.24;
 /** How far off a doorway's clear width you can be and still slip round its edge (m). */
@@ -264,6 +269,7 @@ export class Explore {
   // ---------------------------------------------------------------- enter/exit
 
   /** `start`: the game opens in the office (not a walk-away from a match). */
+  /** `start`: the game's just begun (true, or 'street' to begin down there: see startOnStreet). */
   enter({ start = false } = {}) {
     const g = this.game;
     const me = g.players[g.localSide];
@@ -279,7 +285,42 @@ export class Explore {
     g.renderer.domElement.style.cursor = 'grab';
     g.hud.setMode('explore');
     g.onWalkAway();
-    g.emit(start ? 'officeStart' : 'walkAway');
+    g.emit(start === 'street' ? 'streetStart' : start ? 'officeStart' : 'walkAway');
+  }
+
+  /**
+   * Begin at street level instead of on the 17th floor: on the Spear St sidewalk, facing the
+   * building's doors. Call it straight after enter(). Resolves true once you're there, and
+   * false if the street couldn't be put up (you're in the office, as usual).
+   */
+  async startOnStreet() {
+    const me = this.game.players[this.game.localSide];
+    // Nothing moves while the street's built.
+    const hold = (this.cinematic = { update() {} });
+    let there = false;
+    try {
+      there = await this.elevator.startOn('lobby');
+    } catch (e) {
+      console.warn('street start', e);
+    }
+    if (this.cinematic === hold) this.cinematic = null;
+    const w = me.walk;
+    if (!there || !w || !this.active || this.world !== 'lobby') return false;
+    // Outside the doors, if that's still open sidewalk; else where the elevator lets you out.
+    const { x, z } = STREET_START;
+    const clear = this.lobby.zoneAt(x, z)?.id === 'street' && !this.colliders.some((c) => x > c.minX - 0.4 && x < c.maxX + 0.4 && z > c.minZ - 0.4 && z < c.maxZ + 0.4);
+    const at = clear ? STREET_START : { x: ELEVATOR_SPOT.x - 0.9, z: ELEVATOR_SPOT.z, yaw: -Math.PI / 2 };
+    w.pos.x = at.x;
+    w.pos.z = at.z;
+    w.yaw = at.yaw;
+    w._body = undefined;
+    // The camera's behind you already, not on its way down from the 17th floor.
+    this.yaw = at.yaw + Math.PI;
+    this.pitch = 0.25;
+    const back = this.dist * Math.cos(this.pitch);
+    this._camLook.set(at.x, 1.45, at.z);
+    this._camPos.set(at.x + Math.sin(this.yaw) * back, 1.45 + Math.sin(this.pitch) * this.dist, at.z + Math.cos(this.yaw) * back);
+    return true;
   }
 
   /**

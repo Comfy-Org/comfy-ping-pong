@@ -9,7 +9,7 @@ npm run dev      # http://localhost:5173
 swipe sideways through contact to aim · hold the button at contact for a power shot ·
 `1 2 3` difficulty · `P` AI vs AI · `G` aim-assist ring · `M` mute · `C` narrator · `R` restart.
 
-The start screen is a character select: pick **Matt**, **Deep** or **Steven** (remembered), then **Enter the office**.
+The start screen is a character select: pick **Matt**, **Deep** or **Steven** (remembered) and where you start (also remembered): **The office**, on the 17th floor, or **Street level**, on the Spear St sidewalk outside the building's doors, with the elevator inside to come up by. Then **Enter the office** (or **Start on the street**).
 Steven plays against Deep; online games are Matt vs Deep for now.
 You start out walking around the office; the ping-pong table is one of the spots (walk up and press **F**).
 Online, each player gets the character they picked if it's free (the relay falls back to the other one).
