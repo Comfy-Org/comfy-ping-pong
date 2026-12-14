@@ -20,6 +20,9 @@ import { ContactShadows } from '../world/ContactShadows.js';
 import { listenForKonami, Confetti } from './Konami.js';
 import { DebugView } from '../dev/DebugView.js';
 import { DynamicResolution } from '../render/DynamicResolution.js';
+import { quality, tune, fitTextures } from '../render/Quality.js';
+import { Warmup } from '../render/Warmup.js';
+import { Loading } from './Loading.js';
 
 /** Split a spin vector into topspin (+) / backspin (−) and sidespin, relative to travel. */
 function spinParts(vel, spin) {
@@ -35,8 +38,9 @@ function spinParts(vel, spin) {
 export class Game {
   constructor(container, { characters = [ROSTER.matt, ROSTER.deep], difficulty = 'medium' } = {}) {
     this.container = container;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.resolution = new DynamicResolution(this.renderer); // sets the pixel ratio
+    // (A phone draws a lighter picture than a desk: render/Quality.js.)
+    this.renderer = new THREE.WebGLRenderer({ antialias: quality.profile.antialias });
+    this.resolution = new DynamicResolution(this.renderer, quality.profile); // sets the pixel ratio
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -49,6 +53,10 @@ export class Game {
 
     this.arena = buildArena(this.scene);
     this.officeReady = loadOffice(this.scene, this.arena);
+    this.officeReady.then(() => this._officeIn());
+    this.warmup = new Warmup(this.renderer, this.scene, this.camera);
+    // (On a phone, whatever's added has its pictures sized before it's first drawn.)
+    this.scene.addEventListener('childadded', (e) => quality.name !== 'high' && fitTextures(e.child));
     this.ball = new Ball(this.scene);
     this.players = characters.map((def, side) => new Character(def, side));
     // Footsteps: the floor under each step decides the sound.
@@ -118,6 +126,7 @@ export class Game {
     });
     window.addEventListener('resize', () => this._resize());
     this._resize();
+    this.loading = new Loading(this); // what the menu waits for before it lets you in
   }
 
   on(name, fn) {
@@ -731,10 +740,16 @@ export class Game {
     // The office's background sound, for the room you're in (at the table: the game room).
     const { world, active, zone } = this.explore;
     this.roomTone.update(world === 'office' ? (active && zone) || 'game' : null, this.arena.props);
+    this._fitQuality();
+    this._shadowNearYou();
     if (this.explore.world === 'office') this.arena.lightBudget?.update(this.camera, dt);
     if (this.contactShadows === undefined && this.arena.floor && this.explore.seats && this.explore.world === 'office') this._bakeContactShadows();
     this.contactShadows?.update();
-    this.resolution.update();
+    // Shaders and pictures for what you haven't looked at yet: a little a frame, more behind a menu or a ride
+    // (and those frames, slow because of it, say nothing about what resolution the picture can be drawn at).
+    const behind = this.warmup.hurry || !this.explore.active || !!this.explore.cinematic;
+    if (!(behind && this.warmup.pending)) this.resolution.update();
+    this.warmup.update(behind ? 12 : 3);
     this.renderer.render(this.scene, this.camera);
     this.debug.update(dt);
   }
@@ -822,6 +837,72 @@ export class Game {
     // Keep the whole table in view on narrow (portrait) screens.
     this.camera.fov = w / h < 1 ? 70 : 50;
     this.camera.updateProjectionMatrix();
+  }
+
+  // -------------------------------------------------------------- quality
+
+  /** The office has arrived: from here its lights and glass can be fitted to the quality setting. */
+  _officeIn() {
+    // The game room's shadow lights, the one that matters most first: the brightest, nearest the table.
+    const far = (l) => l.position.x ** 2 + l.position.z ** 2;
+    this._roomLights = [...(this.arena.roomShadowLights ?? [])].sort((a, b) => b.intensity - a.intensity || far(a) - far(b));
+    this._fitQuality(true);
+  }
+
+  /**
+   * 'low', 'auto' or 'high' (render/Quality.js). Takes effect at once, except edge smoothing,
+   * which the picture is made with or without: that follows the setting from the next load.
+   */
+  setQuality(setting) {
+    quality.set(setting);
+    this.resolution.configure(quality.profile);
+    this._fitQuality(true);
+    if (quality.profile.tv) this.tv?.wake();
+  }
+
+  /**
+   * Per frame. Does nothing at all at full quality that's never been changed (a desktop); else
+   * fits the lights and the glass when the setting changes, when you arrive in another world,
+   * and now and then for whatever's been built since.
+   */
+  _fitQuality(now = false) {
+    if (!this._roomLights) return; // (the office's own lights aren't in yet)
+    const name = quality.name;
+    if (name === 'high' && this._fitted === undefined) return;
+    const world = this.explore?.world;
+    const t = performance.now();
+    if (!now && name === this._fitted && world === this._fittedWorld && t < this._fitAt) return;
+    const changed = name !== this._fitted;
+    this._fitted = name;
+    this._fittedWorld = world;
+    this._fitAt = t + 5000;
+    const touched = tune(this.scene, this._roomLights);
+    if (changed) this.arena.lightBudget?.configure(quality.profile.lights);
+    if (changed || touched) this.warmup.reset();
+  }
+
+  /**
+   * Where only one of the game room's ceiling lights may cast shadows (a phone), it's the one
+   * nearest you, so your own shadow is always under your feet. Swapping which one it is costs
+   * nothing: the number of lights of each kind stays the same.
+   */
+  _shadowNearYou() {
+    const lights = this._roomLights;
+    if (this._fitted === undefined || quality.profile.roomShadows !== 1 || !(lights?.length > 1) || this.explore.world !== 'office') return;
+    const at = this.players[this.localSide].root.position;
+    const far = (l) => Math.hypot(l.position.x - at.x, l.position.z - at.z);
+    let best = lights[0];
+    let d = far(best) - 1; // (the one that has it keeps it until another is a good metre nearer)
+    for (const l of lights) if (far(l) < d) [best, d] = [l, far(l)];
+    if (best === lights[0]) return;
+    const was = lights[0];
+    lights.splice(lights.indexOf(best), 1);
+    lights.unshift(best);
+    was.castShadow = false;
+    best.castShadow = true;
+    best.shadow.autoUpdate = was.shadow.autoUpdate;
+    best.shadow.needsUpdate = true;
+    this.arena.lightBudget?.configure(quality.profile.lights);
   }
 
   // ------------------------------------------------------------- settings

@@ -33,13 +33,21 @@ export class LightBudget {
    * @param moving lights whose position and brightness something else controls (never faded here)
    */
   constructor(fixed, moving = []) {
-    this.groups = { shadow: [], spot: [], point: [] };
-    const add = (light, owned) => {
-      const kind = light.isPointLight ? 'point' : light.castShadow ? 'shadow' : 'spot';
-      this.groups[kind].push({ light, owned, base: light.intensity, k: 1, on: false, inView: false, score: 0, box: new THREE.Box3() });
-    };
+    this.entries = [];
+    const add = (light, owned) => this.entries.push({ light, owned, base: light.intensity, k: 1, on: false, inView: false, score: 0, box: new THREE.Box3() });
     for (const l of fixed) add(l, true);
     for (const l of moving) add(l, false);
+    this.configure();
+  }
+
+  /**
+   * How many of each kind may be on at once (a phone gets fewer: see render/Quality.js). Sorts
+   * the lights into their kinds again too, since which of them cast shadows may have changed.
+   */
+  configure(budget = BUDGET) {
+    this.budget = budget;
+    this.groups = { shadow: [], spot: [], point: [] };
+    for (const e of this.entries) this.groups[e.light.isPointLight ? 'point' : e.light.castShadow ? 'shadow' : 'spot'].push(e);
   }
 
   /** Per frame, once the camera is final and only while the office is showing. */
@@ -47,7 +55,7 @@ export class LightBudget {
     _frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     camera.getWorldDirection(_focus).multiplyScalar(3).add(camera.position);
     const inLift = inLiftLobby(camera.position);
-    for (const kind in this.groups) this._assign(this.groups[kind], BUDGET[kind], dt, inLift);
+    for (const kind in this.groups) this._assign(this.groups[kind], this.budget[kind], dt, inLift);
   }
 
   _assign(all, budget, dt, inLift) {

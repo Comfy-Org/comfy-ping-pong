@@ -1,4 +1,5 @@
 import './touch.css';
+import { quality } from '../render/Quality.js';
 
 /**
  * Thumbs instead of keys, on a phone or a tablet. Laid out first for the iPhone Duo, open and
@@ -138,6 +139,12 @@ export class TouchControls {
           <button type="button" data-key="P" data-is="demo">The computer plays for me <b></b></button>
           <button type="button" data-key="R" data-is="restart">Restart the match</button>
           <button type="button" data-is="full">Full screen <b></b></button>
+          <div class="seg" data-is="quality" role="group" aria-label="Picture quality">
+            <span>Picture</span>
+            <button type="button" data-quality="low">Low</button>
+            <button type="button" data-quality="auto">Auto</button>
+            <button type="button" data-quality="high">High</button>
+          </div>
           <p class="tc-status"></p>
           <button type="button" class="close">Close</button>
         </div>
@@ -172,6 +179,12 @@ export class TouchControls {
     for (const b of this.sheetEl.querySelectorAll('[data-key]'))
       onTap(b, () => {
         this.press(b.dataset.key);
+        this._readSheet();
+      });
+    // How rich a picture to draw (render/Quality.js): Auto is the lighter one a phone gets.
+    for (const b of this.sheetEl.querySelectorAll('[data-quality]'))
+      onTap(b, () => {
+        this.game.setQuality(b.dataset.quality);
         this._readSheet();
       });
     onTap(this.$('[data-is=full]'), () => {
@@ -350,6 +363,8 @@ export class TouchControls {
     const side = g.localSide;
     this.el.classList.toggle('super', mode === 'match' && !!g.controllers[side].isHuman && g.meters[side] >= 1 && !g.armed[side]);
     this._pillsFor(mode);
+    // An open sheet keeps up with what changes under it (the TV takes a moment to come on).
+    if (!this.sheetEl.hidden && performance.now() > this._sheetAt + 400) this._readSheet();
   }
 
   /** The pills: one for each key the HUD is offering right now. */
@@ -445,6 +460,7 @@ export class TouchControls {
 
   /** What each option is set to, and which of them mean anything here. */
   _readSheet() {
+    this._sheetAt = performance.now();
     const g = this.game;
     const ex = g.explore;
     const row = (is) => this.sheetEl.querySelector(`[data-is=${is}]`);
@@ -455,20 +471,25 @@ export class TouchControls {
     };
     const atTable = !ex.active;
     // The TV's on the office floor: on the roof and the street its keys belong to whatever's there.
-    const tv = !!g.tv?.items.length && (atTable || ex.world === 'office');
+    // (A phone leaves it off until it's asked for: the first press of either switches it on.)
+    const asleep = !!g.tv?.asleep;
+    const tv = (asleep || g.tv?.waking || !!g.tv?.items.length) && (atTable || ex.world === 'office');
     // The computer's settings are for a game against it, at the table.
     const ai = atTable && !g.net;
     set('narrator', g.narrator?.on);
     set('sound', !g.sfx.muted);
     set('tv', g.tv?.soundOn);
+    row('tv').firstChild.textContent = asleep ? 'TV ' : 'TV sound ';
     set('assist', g.assist);
     set('demo', g.demo);
     set('full', document.fullscreenElement || document.webkitFullscreenElement);
-    row('tv').hidden = row('clip').hidden = !tv;
+    row('tv').hidden = !tv;
+    row('clip').hidden = !tv || !g.tv.items.length;
     row('level').hidden = row('demo').hidden = !ai;
     row('assist').hidden = row('restart').hidden = !atTable;
     row('full').hidden = !(document.fullscreenEnabled || document.webkitFullscreenEnabled);
     for (const b of row('level').children) b.classList.toggle('on', b.dataset.level === g.difficulty);
+    for (const b of row('quality').querySelectorAll('button')) b.classList.toggle('on', b.dataset.quality === quality.setting);
     // The HUD's status line (who you are online, the lag) has no corner of its own on a phone.
     this.$('.tc-status').textContent = g.hud.$('.status').textContent;
   }

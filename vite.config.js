@@ -1,5 +1,9 @@
 import { defineConfig } from 'vite';
 import { execFile } from 'node:child_process';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { gzip } from 'node:zlib';
+import { promisify } from 'node:util';
 import { attachRelay } from './server/relay.js';
 
 // Extra hostnames the dev server answers to: Tailscale (tailnet-only HTTPS via `npm run tailnet`)
@@ -41,6 +45,68 @@ const proxy = {
   },
 };
 
+/**
+ * For `vite preview` (the built game, which is what to give a phone on a slow connection):
+ *
+ *  - Models go out gzipped. They're two thirds of the download and mostly plain numbers, which
+ *    squeeze to about 60%; the preview server only compresses text by itself.
+ *  - Files are kept by the browser, so coming back doesn't ask for a hundred of them again. Built
+ *    files have their contents in their names and keep for good; the rest keep for ten minutes
+ *    and are then used while a fresh copy is fetched behind.
+ */
+function slowLinks(server) {
+  const root = path.resolve(server.config.root, server.config.build.outDir);
+  const zip = promisify(gzip);
+  const zipped = new Map(); // file → { mtimeMs, body }
+  const KEEP = 'public, max-age=600, stale-while-revalidate=604800';
+  server.middlewares.use(async (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    let name;
+    try {
+      name = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    } catch {
+      return next();
+    }
+    if (name.startsWith('/purz/') || name.startsWith('/__')) return next();
+    const hashed = /^\/assets\/[^/]+-[\w-]{8,}\.\w+$/.test(name);
+    const kept = hashed ? 'public, max-age=31536000, immutable' : /\.(glb|mp3|webp|png|jpe?g|json|woff2?)$/.test(name) ? KEEP : null;
+    if (!kept) return next();
+
+    if (name.endsWith('.glb') && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) {
+      const file = path.join(root, name);
+      if (!file.startsWith(root + path.sep)) return next();
+      try {
+        const { mtimeMs } = await fs.stat(file);
+        let entry = zipped.get(file);
+        if (entry?.mtimeMs !== mtimeMs) zipped.set(file, (entry = { mtimeMs, body: await zip(await fs.readFile(file), { level: 6 }) }));
+        res.writeHead(200, {
+          'Content-Type': 'model/gltf-binary',
+          'Content-Encoding': 'gzip',
+          'Content-Length': entry.body.length,
+          'Cache-Control': kept,
+          Vary: 'Accept-Encoding',
+        });
+        return res.end(req.method === 'HEAD' ? undefined : entry.body);
+      } catch {
+        return next(); // (not there, or unreadable: the usual 404)
+      }
+    }
+    // Everything else is served as usual, but with our say on how long it keeps.
+    const writeHead = res.writeHead;
+    res.writeHead = function (code, ...rest) {
+      const headers = rest.find((r) => r && typeof r === 'object');
+      // (A file that isn't there is answered with the page itself: that's not to be kept as the file.)
+      const type = String((headers && Object.entries(headers).find(([k]) => /^content-type$/i.test(k))?.[1]) ?? this.getHeader('Content-Type') ?? '');
+      if ((code === 200 || code === 304) && !type.includes('text/html')) {
+        if (headers) for (const k of Object.keys(headers)) /^cache-control$/i.test(k) && delete headers[k];
+        this.setHeader('Cache-Control', kept);
+      }
+      return writeHead.call(this, code, ...rest);
+    };
+    next();
+  });
+}
+
 export default defineConfig({
   // IPv4 loopback explicitly: `tailscale serve` proxies to 127.0.0.1, and plain "localhost" can bind ::1 only.
   server: { host: '127.0.0.1', allowedHosts: tunnelHosts, proxy },
@@ -55,6 +121,7 @@ export default defineConfig({
       configurePreviewServer(server) {
         attachRelay(server.httpServer);
         shareOrigin(server);
+        slowLinks(server);
       },
     },
   ],

@@ -173,6 +173,7 @@ body.touch .terminal .crt { padding: max(14px, env(safe-area-inset-top, 0px)) ma
   background: rgba(255, 255, 255, 0.06); border: 1px solid transparent; touch-action: pan-y; }
 .tc-sheet .seg button.on { background: rgba(59, 130, 246, 0.22); border-color: var(--blue); }
 .tc-sheet .seg button.down { transform: none; }
+.tc-sheet .seg span { flex: none; min-width: 58px; padding-left: 4px; font-size: 15px; font-weight: 600; }
 
 /* A phone on its side has the width and not the height: two to a row, so nothing's below the fold. */
 @media (max-height: 520px) {
