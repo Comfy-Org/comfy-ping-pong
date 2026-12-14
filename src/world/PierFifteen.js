@@ -2,6 +2,7 @@
 // 659132373 and 405280553. Heights and setbacks are fitted to the Port's June
 // 2024 street photograph (slide 18). NPS district nomination, section 7, p.133,
 // records two bays per wing, the gabled pavilion and the industrial sash.
+import { allowSeaglass, seaglassZone } from './Seaglass.js';
 import { bayEndEdge, bayEndReturn, northHead, harpBase, buildNorthHead, buildBayObservatory, lagoonFixtures } from './BayObservatory.js';
 import * as THREE from 'three';
 import { pierPoint as xy, pierCoordinates, archedBay, reflectionBox } from './PierOne.js';
@@ -40,12 +41,16 @@ export const pierFifteenPalms=[[-481.17,-14.74],[-481.48,-25.35],[-512.68,-13.88
 
 export function pierFifteenZone(x,z){
   const [u,v]=pierCoordinates(x,z);
+  if(v>230 && v<257 && u> -583 && u< -551){
+    const room=seaglassZone(u,v);if(room)return room;
+  }
   if(u< -597.79 && u>=-658 && v>=255 && v<=266.1)return headZone;
   const frontage=u>=north && u< -466 && v>=-44 && v<=263.5;
   const bayEnd=u>=-598 && u< -502 && v>=174 && v<=265;
   return frontage || bayEnd ? zone:null;
 }
 export function allowPierFifteen(extend,colliders){
+  allowSeaglass(extend,colliders);
   for(const ring of [quay,southApron,northHead,sidewalk,cross,island])allowFootprint(ring.map(xy),extend,.13,.24);
   allowFootprint([[-599,259],[-596.8,259],[-596.8,262.5],[-599,262.5]].map(xy),extend,.13);
   // Bridge the two paving polygons across their coincident survey edge.
@@ -278,7 +283,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   }
   renderBulkhead(batch,wall,parent,m,buildings,project);
   transitShed(batch,wall,m);
-  buildBayObservatory(batch,wall,solid,m,parent);
+  buildBayObservatory(batch,ground,wall,solid,m,parent);
   southQuay(batch,ground,wall,m,roads);
   const fill=(mat,ring,y)=>ground.floor(mat,ring.map(xy),y);
   const strip=(mat,a,b,width,h)=>batch.strip(mat,[xy(a),xy(b)],width,h);
