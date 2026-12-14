@@ -1,0 +1,306 @@
+// West elevation and ground-floor public passage. Local metres follow the
+// terminal outline (OSM 558731934) and indoor corridor (1189071474).
+// Port of SF, Ferry Building SOIS memorandum (2024), fig. 2, gives the bay uses.
+// Cornice, arch and glazing dimensions are estimates from the west elevation.
+import { allowFootprint } from './WalkableFootprint.js';
+import { turned } from './WaterfrontFixtures.js';
+
+const origin = [-415.1,-229.2];
+const angle = Math.atan2(34.3,198.6);
+const cs = Math.cos(angle), sn = Math.sin(angle);
+function point(u,v) {
+  return [origin[0]+u*cs+v*sn, origin[1]+u*sn-v*cs];
+}
+function rectangle(a,b,front,back) {
+  return [point(a,front),point(b,front),point(b,back),point(a,back)];
+}
+const bays = [-21.9,-14.2,-4.9,4.9,14.2,21.9];
+const portico = {id:'ferry-portico',name:'Ferry Building · West Entrance'};
+const passage = {id:'ferry-passage',name:'Ferry Building · Central Passage'};
+const publicAreas = [
+  [-22,22,-5.6,8.95],[-3.95,4.1,8.5,21.85],[-13.4,13.35,21.45,29.25],
+  [-3.6,2.45,29,47.6],[-13.4,12.9,47.25,55.95],[-2.8,2.8,55.5,58.0]
+];
+export function ferryBuildingZone(x,z) {
+  const dx=x-origin[0], dz=z-origin[1], u=dx*cs+dz*sn, v=dx*sn-dz*cs;
+  if (Math.abs(u)>22 || v<0 || v>58) return null;
+  return publicAreas.some(([a,b,c,d])=>u>=a && u<=b && v>=c && v<=d) ? (v<9 ? portico : passage) : null;
+}
+function block(colliders,ring,name) {
+  const xs=ring.map(p=>p[0]), zs=ring.map(p=>p[1]);
+  colliders.push({minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs),name});
+}
+export function allowFerryBuilding(extend,colliders) {
+  for (const area of publicAreas) allowFootprint(rectangle(...area),extend,.16);
+  // Span the stepped ends of the controller's axis-aligned walk rectangles.
+  // Each connector fits inside both adjoining rooms at their shared doorway.
+  for (const [u0,u1,v] of [[-1,1,9],[-3.5,3.5,21.7],[-3.2,2.2,29.2],[-3.2,2.2,47.4],[-2.6,2.6,55.9]]) {
+    allowFootprint(rectangle(u0,u1,v-2,v+2),extend,.05);
+  }
+  for (const u of bays) block(colliders,rectangle(u-.63,u+.63,-.6,.65),'portico pier');
+  // Split the jamb collision along the rotated frame, leaving the centre doors open.
+  for (const [a,b] of [[-21.8,-1.12],[1.12,21.8]]) {
+    for (let u=a;u<b;u+=.7) block(colliders,rectangle(u,Math.min(b,u+.7),8.88,9.02),'entrance glazing');
+  }
+  // The office stairs and the bank of lifts have their own entrance bays.
+  block(colliders,rectangle(5.7,13.3,2.8,8.95),'office stairs');
+}
+
+function arch(batch,w,m,u,base,spring,r,top,depth,glazed) {
+  // True opening with a recessed reveal. Upper windows have fanlights.
+  const p=(x,y,d)=>w.point(x,y,-d);
+  const arc=(a,radius,d)=>p(u+radius*Math.cos(a),spring+radius*Math.sin(a),d);
+  const segments=16;
+  for(let i=0;i<segments;i++) {
+    const a=i*Math.PI/segments,b=(i+1)*Math.PI/segments;
+    const A=arc(a,r,depth), B=arc(b,r,depth);
+    batch.quad(m.stone,A,B,p(u+r*Math.cos(b),top,depth),p(u+r*Math.cos(a),top,depth));
+    batch.quad(m.reveal,A,B,arc(b,r,depth+.43),arc(a,r,depth+.43));
+    batch.quad(m.trim,arc(a,r,depth-.06),arc(b,r,depth-.06),arc(b,r+.16,depth-.06),arc(a,r+.16,depth-.06));
+    if(glazed) {
+      batch.triangle(m.glass,p(u,spring,depth+.36),arc(a,r,depth+.36),arc(b,r,depth+.36));
+      if(i%2===0) batch.triangle(m.sash,p(u,spring,depth+.33),arc(a,r,depth+.33),arc(a+.025,r,depth+.33));
+    }
+  }
+  if(glazed) {
+    w.panel(m.glass,u-r,u+r,base,spring,-depth-.35);
+    for(const x of [-.5,0,.5]) w.panel(m.sash,u+x*r-.028,u+x*r+.028,base,spring,-depth-.32);
+    w.panel(m.sash,u-r,u+r,spring-.09,spring,-depth-.32);
+  }
+}
+
+// The entrance fanlights have cast metal clathri screens. Clip intersecting
+// bars to the semicircle so the pattern terminates at the stone surround.
+function fanlightGrid(batch,w,m,u,y,r) {
+  function bar(x1,y1,x2,y2) {
+    const len=Math.hypot(x2-x1,y2-y1);
+    if (len<.03) return;
+    const dx=-(y2-y1)*.028/len, dy=(x2-x1)*.028/len;
+    const p=(x,h)=>w.point(u+x,y+h,-.29);
+    batch.quad(m.sash,p(x1+dx,y1+dy),p(x2+dx,y2+dy),p(x2-dx,y2-dy),p(x1-dx,y1-dy));
+  }
+  for (let x=-r+.3;x<r;x+=.53) bar(x,0,x,Math.sqrt(r*r-x*x));
+  for (let h=.48;h<r;h+=.56) {
+    const span=Math.sqrt(r*r-h*h);bar(-span,h,span,h);
+  }
+  for (const slope of [-1,1]) for (let k=-r;k<r*1.42;k+=.80) {
+    const root=Math.sqrt(2*r*r-k*k);
+    let a=(-slope*k-root)/2, b=(-slope*k+root)/2;
+    if (slope>0) a=Math.max(a,-k); else b=Math.min(b,k);
+    if (b>a) bar(a,slope*a+k,b,slope*b+k);
+  }
+}
+
+function westWing(batch,w,materials,a,b) {
+  const m=materials, count=18, pitch=(b-a)/count, d=8.9;
+  w.box(m.shade,a,b,0,6,-17.5,-17.2);
+  w.box(m.stone,a,b,5.18,6.35,-d-.62,-d);
+  w.box(m.trim,a-.12,b+.12,5.48,5.76,-d-.6,-d+.21);
+  for(let i=0;i<count;i++) {
+    const u=a+(i+.5)*pitch, r=pitch*.40;
+    for(const [base,spring,radius,top,glazed] of [[0,2.7,r,5.18,false],[6.35,10.55,r*.92,13.55,true]]) {
+      w.box(m.stone,u-pitch/2,u-radius,base,top,-d-.66,-d);
+      w.box(m.stone,u+radius,u+pitch/2,base,top,-d-.66,-d);
+      arch(batch,w,m,u,base,spring,radius,top,d,glazed);
+    }
+    w.box(m.trim,u-pitch/2,u+pitch/2,6.36,6.55,-d-.5,-d+.08);
+  }
+  w.box(m.trim,a-.24,b+.24,13.55,14.0,-d-1,-d+.32);
+  w.box(m.stone,a,b,14,14.8,-d-.7,-d);
+}
+
+function drawClock(batch,face,m) {
+  const centerY=36.25, radius=3.29;
+  const polar=(r,a,d)=>face.point(r*Math.sin(a),centerY+r*Math.cos(a),d);
+  for(let i=0;i<60;i++) {
+    const a=i*Math.PI/30,b=(i+1)*Math.PI/30;
+    batch.triangle(m.dial,face.point(0,centerY,.14),polar(radius,a,.14),polar(radius,b,.14));
+    batch.quad(m.iron,polar(radius,a,.18),polar(radius,b,.18),polar(radius+.14,b,.18),polar(radius+.14,a,.18));
+    batch.quad(m.sash,polar(2.33,a,.18),polar(2.33,b,.18),polar(2.42,b,.18),polar(2.42,a,.18));
+    const major=i%5===0;
+    batch.quad(m.iron,polar(major?2.60:3.06,a-.013,.19),polar(3.19,a-.02,.19),
+      polar(3.19,a+.02,.19),polar(major?2.60:3.06,a+.013,.19));
+  }
+  const numerals=['XII','I','II','III','IIII','V','VI','VII','VIII','IX','X','XI'];
+  numerals.forEach((label,n)=>{
+    const a=n*Math.PI/6, sc=.19;
+    function ink(x1,y1,x2,y2) {
+      const at=(x,y)=>face.point((2.83+y)*Math.sin(a)+x*Math.cos(a),
+        centerY+(2.83+y)*Math.cos(a)-x*Math.sin(a),.207);
+      batch.quad(m.iron,at(x1-.028,y1),at(x1+.028,y1),at(x2+.028,y2),at(x2-.028,y2));
+    }
+    [...label].forEach((ch,j)=>{
+      const x=(j-(label.length-1)/2)*sc;
+      if(ch==='I') ink(x,-.19,x,.19);
+      else {
+        ink(x-.08,.19,ch==='V'?x:x+.08,-.19);
+        ink(x+.08,.19,ch==='V'?x:x-.08,-.19);
+      }
+    });
+  });
+  for(const [bearing,len,width] of [[-.92,1.75,.15],[1.05,2.54,.09]]) {
+    const hand=(r,s)=>face.point(r*Math.sin(bearing)+s*Math.cos(bearing),centerY+r*Math.cos(bearing)-s*Math.sin(bearing),.23);
+    batch.quad(m.iron,hand(-.34,0),hand(.38,width),hand(len,0),hand(.38,-width));
+  }
+}
+
+function clockTower(batch,wall,m) {
+  const v=13.93;
+  const ring=r=>rectangle(-r,r,v-r,v+r);
+  const tier=(r,lo,hi,mat)=>{
+    const corners=ring(r);
+    for(let i=0;i<4;i++) {
+      const w=wall(corners[i],corners[(i+1)%4]);w.panel(mat,0,w.length,lo,hi);
+    }
+    batch.floor(mat,corners,hi);
+  };
+  tier(5.55,14.6,42.5,m.stone);
+  for(const [r,lo,hi] of [[5.68,18.45,18.80],[5.68,41.60,41.88],[5.95,42.5,43.5],[5.62,43.5,45.0],
+    [5.95,45.0,45.55],[5.73,50.15,50.65],[5.26,50.65,51.42],[4.55,51.42,52.25],
+    [3.75,52.25,53.55],[3.85,53.55,54.1],[3.10,58.9,59.55],[2.64,59.55,60.45],
+    [2.13,63.8,64.3]]) tier(r,lo,hi,m.trim);
+  const corners=ring(5.55);
+  for(let i=0;i<4;i++) {
+    const a=corners[i],b=corners[(i+1)%4], mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    const w=wall(mid,b);
+    drawClock(batch,w,m);
+    for(const x of [-3.6,0,3.6]) w.panel(m.sash,x-.21,x+.21,x===0?29:24,x===0?30.9:25.5,.06);
+  }
+  for(const [r,lo,hi,count] of [[5.04,45.55,50.15,5],[3.06,54.1,58.9,3],[2.03,60.45,63.8,3]]) {
+    tier(r*.72,lo,hi,m.shade);
+    const corners=ring(r);
+    for(let i=0;i<4;i++) {
+      const w=wall(corners[i],corners[(i+1)%4]);
+      for(let j=0;j<count;j++) {
+        const u=(j+.5)*w.length/count;
+        w.box(m.stone,u-.24,u+.24,lo,hi,-.25,.12);
+      }
+    }
+  }
+  const [x,z]=point(0,v);
+  turned(batch,m.cap,x,z,[[64.2,1.73],[65,1.76],[66.6,1.25],[67.65,1.42],[68.4,.88],[69,.12]],20);
+  turned(batch,m.iron,x,z,[[69,.08],[74.7,.035]],8);
+  const flag=wall([x,z],point(2.35,v+.18));
+  batch.quad(m.flag,flag.point(0,74.4,0),flag.point(2.3,74,.13),flag.point(2.2,73.05,.09),flag.point(0,73.48,0));
+}
+
+export function buildFerryBuilding(batch,ground,wall,solid,paving) {
+  const m={stone:solid('#cbc8ba'),trim:solid('#dcd9cc'),reveal:solid('#a5a497'),shade:solid('#555951'),
+    glass:solid('#687777',.35),sash:solid('#505952'),iron:solid('#414641'),dial:solid('#f0e6c9'),
+    roof:solid('#767671'),cap:solid('#887c67'),flag:solid('#a34f48'),light:solid('#f6e6c1')};
+  m.stone.color.set('#b9babc');m.stone.emissive.set('#63686b');m.stone.emissiveIntensity=.32;
+  m.trim.emissive.set('#8a887b');m.trim.emissiveIntensity=.43;
+  m.light.emissive.set('#fff0c4');m.light.emissiveIntensity=.75;
+  const w=wall(point(0,0),point(1,0));
+  const slab=(material,a,b,front,back,y)=>batch.floor(material,rectangle(a,b,front,back),y);
+  const wallAt=(u,a,b,lo,hi,mat)=>{
+    const side=wall(point(u,a),point(u,b));side.panel(mat,0,side.length,lo,hi);
+  };
+  ground.floor(paving,rectangle(-103,103,-6.7,9.2),.035);
+  ground.floor(paving,rectangle(-14,14,8.7,58.5),.045);
+  westWing(batch,w,m,-100.8,bays[0]);
+  westWing(batch,w,m,bays.at(-1),100.8);
+  // Rear shell, raised centre roof and the long gabled skylight of the nave.
+  for(const u of [-100.8,100.8]) wallAt(u,8.9,56.2,0,14.85,m.stone);
+  w.panel(m.stone,-100.8,-2.75,0,14.8,-56.2);
+  w.panel(m.stone,2.75,100.8,0,14.8,-56.2);
+  w.panel(m.stone,-2.75,2.75,4.25,14.8,-56.2);
+  slab(m.roof,-100.8,100.8,8.85,19,14.78);
+  slab(m.roof,-100.8,100.8,32,56.2,14.78);
+  for(const [v,h,d,k] of [[19,14.8,19,17.45],[19,17.45,25.5,19.45],[25.5,19.45,32,17.45],[32,17.45,32,14.8]]) {
+    batch.quad(v===d?m.glass:m.roof,w.point(-100,h,-v),w.point(100,h,-v),w.point(100,k,-d),w.point(-100,k,-d));
+  }
+  for(const u of bays) {
+    w.box(m.stone,u-.72,u+.72,0,13.85,-.77,.54);
+    for(const offset of [-.34,.34]) {
+      const [x,z]=point(u+offset,-.61);
+      turned(batch,m.trim,x,z,[[0,.32],[1.10,.32],[1.16,.40],[1.32,.34],[1.5,.29],[12.55,.24],[12.71,.32],[12.98,.40],[13.26,.37]],12);
+    }
+  }
+  for(let i=0;i<5;i++) {
+    const a=bays[i]+.70,b=bays[i+1]-.70,u=(a+b)/2,r=(b-a)/2;
+    if (i===0 || i===4) {
+      arch(batch,w,m,u,0,3.4,r,8.35,.02,false);
+      w.panel(m.glass,a,b,8.35,13.85,-.22);
+      for(let j=0;j<=3;j++) w.box(m.trim,a+j*(b-a)/3-.13,a+j*(b-a)/3+.13,8.35,13.85,-.30,.02);
+    } else {
+      arch(batch,w,m,u,5.0,8.8,r,13.85,.02,true);
+      fanlightGrid(batch,w,m,u,8.8,r);
+      w.panel(m.stone,a,b,5.18,8.77,-.18);
+      for(let j=1;j<5;j++) {
+        const x=a+(b-a)*j/5;
+        w.panel(m.reveal,x-.07,x+.07,5.55,8.65,-.12);
+      }
+      w.box(m.trim,a,b,4.80,5.20,-.73,.14);
+      w.box(m.trim,a,b,5.49,5.63,-.37,.08);
+    }
+  }
+  w.box(m.stone,-22.5,22.5,13.85,16.05,-9.15,.25);
+  w.box(m.trim,-22.7,22.7,15.56,15.94,-9.35,.48);
+  slab(m.reveal,-21.9,21.9,.1,9.1,4.79);
+  slab(m.roof,-22.45,22.45,-.25,9.2,16.09);
+  for (const u of [-21.9,21.9]) wallAt(u,0,8.95,0,13.85,m.stone);
+  // Lift and stair bays flank the central opening. Set the outboard doorways
+  // back at the second column line per the Port's existing-conditions plan.
+  const entryGlass=solid('#738781',.25);
+  entryGlass.transparent=true;entryGlass.opacity=.27;entryGlass.depthWrite=false;
+  for(const [a,b] of [[-21.9,-1.12],[1.12,21.9]]) {
+    w.panel(entryGlass,a,b,0,4.79,-8.96);
+    w.panel(m.shade,a<0?a:4.12,a<0?-4:b,0,4.78,-14.0);
+    slab(m.reveal,a,b,8.96,14.0,4.78);
+    slab(m.reveal,a,b,8.96,14.0,.046);
+  }
+  for(const u of [-10.9,-7.7]) {
+    w.box(m.sash,u-1.13,u+1.13,0,2.65,-13.95,-13.87);
+    for(const sign of [-1,1]) {
+      const center=u+sign*.50;
+      w.panel(m.glass,center-.48,center+.48,.04,2.53,-13.83);
+    }
+  }
+  for(const u of [-20,-17,-14.2,-11,-8,-4.6,-1.16,1.16,4.6,8,11,14.2,17,20])
+    w.box(m.sash,u-.046,u+.046,0,4.79,-9.05,-8.90);
+  w.panel(m.glass,-1.12,1.12,2.72,4.79,-8.96);
+  w.box(m.sash,-21.9,21.9,2.64,2.75,-9.06,-8.90);
+  for(let j=0;j<13;j++) w.box(m.reveal,5.7,13.3,0,(j+1)*.15,-3.1-(j+1)*.42,-3.10-j*.42);
+
+  // Open the central passage onto the marketplace aisle and east vestibule.
+  const interior=solid('#d8d1bc'), soffit=solid('#c7c3b5'), floorTrim=solid('#868076');
+  for(const [a,b,front,back] of publicAreas.slice(1,-1)) {
+    if (front===21.45) {
+      // The centre bay carries the historic second-floor mosaic. Cutouts in
+      // adjacent bays admit light from the restored nave above the market.
+      slab(soffit,-4.4,4.4,front,back,4.62);
+      const highGlass=solid('#b4c7c8',.37);
+      highGlass.emissive.set('#bad2d1');highGlass.emissiveIntensity=.55;
+      for(const [left,right] of [[a,-4.4],[4.4,b]]) {
+        for(const v of [front,back]) {
+          w.panel(m.stone,left,right,4.62,6.55,-v);
+          w.panel(highGlass,left,right,6.55,14.15,-v);
+          for(let u=left+.5;u<right;u+=1.2) w.box(m.sash,u-.055,u+.055,6.55,14.2,-v-.06,-v+.06);
+        }
+        for(const u of [left,right]) wallAt(u,front,back,4.62,17.55,m.stone);
+        for(let u=left;u<right;u+=1.54) w.box(m.sash,u-.048,u+.048,17.37,17.5,-back,-front);
+        slab(highGlass,left,right,front,back,17.53);
+      }
+    } else slab(soffit,a,b,front,back,4.62);
+    for(const u of [a,b]) {
+      wallAt(u,front,back,0,4.62,interior);
+      const lining=wall(point(u,front),point(u,back));
+      for(let t=1;t<lining.length-1;t+=3.7) {
+        const end=Math.min(t+2.9,lining.length-.35);
+        lining.box(m.sash,t,end,.60,3.18,-.04,.04);
+        lining.box(m.glass,t+.08,end-.08,.69,3.08,-.06,.06);
+      }
+    }
+  }
+  for(const [v,left,right,innerL,innerR] of [[21.65,-13.4,13.35,-3.95,4.1],[29.18,-13.4,13.35,-3.6,2.45],[47.42,-13.4,12.9,-3.6,2.45]]) {
+    w.panel(interior,left,innerL,0,4.62,-v);
+    w.panel(interior,innerR,right,0,4.62,-v);
+  }
+  for(let v=2;v<55;v+=3.65) {
+    slab(m.light,-.45,.45,v,v+.14,v<8.8?4.765:4.60);
+    slab(floorTrim,-2.4,2.4,v,v+.032,.052);
+  }
+  ground.floor(paving,rectangle(-14,14,55.8,62.8),.041);
+  clockTower(batch,wall,m);
+}

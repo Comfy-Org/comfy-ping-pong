@@ -1,3 +1,4 @@
+import { allowFerryBuilding, buildFerryBuilding, ferryBuildingZone } from './FerryBuilding.js';
 import { buildHarryBridgesPlaza, allowHarryBridgesPlaza, onHarryBridgesPlaza } from './HarryBridgesPlaza.js';
 // © OpenStreetMap contributors (ODbL). Local metres. Herb Caen Way 162324916,
 // signalized crossing 779448260–263 / 196662105 and plaza walks 196662077–110.
@@ -6,7 +7,7 @@ import { offsetPath } from './MissionCrossing.js';
 import { allowBocceTerrace, buildBocceTerrace } from './BocceTerrace.js';
 import { turned } from './WaterfrontFixtures.js';
 
-const promenade = [[-294.6,-207.7],[-300.9,-208.7],[-312.7,-207.3],[-346.7,-213.0],[-367.4,-216.5],[-416.1,-224.3]];
+const promenade = [[-294.6,-207.7],[-300.9,-208.7],[-312.7,-207.3],[-346.7,-213.0],[-367.4,-216.5],[-416.1,-224.3],[-445.3,-229.5],[-485.0,-236.6],[-517.3,-242.3]];
 const crossing = [[-312.7,-207.3],[-315.7,-202.2],[-315.9,-199.9],[-316.3,-193.7],[-316.6,-189.7],[-317.0,-186.4],[-317.1,-185.4],[-317.4,-183.2],[-317.7,-180.9],[-318.1,-178.1],[-317.1,-175.3],[-316.3,-173.0],[-314.1,-166.8],[-310.9,-156.5]];
 const plazaEntry = [[-310.9,-156.5],[-309.1,-156.9],[-306.4,-157.4],[-306.7,-136.0]];
 const courtWalk = [[-306.7,-136.0],[-327.7,-136.5],[-382.7,-137.7],[-405.3,-138.3],[-414.0,-138.5]];
@@ -69,6 +70,8 @@ const islandZone = {id:'harry-bridges-plaza',name:'Harry Bridges Plaza'};
 const courtZone = {id:'embarcadero-plaza',name:'Embarcadero Plaza'};
 
 export function marketApproachZone(x,z) {
+  const terminal = ferryBuildingZone(x,z);
+  if (terminal) return terminal;
   if (onHarryBridgesPlaza(x,z)) return islandZone;
   if (x >= -405 && x <= -228 && z >= -88 && z <= 7) return oneMarketZone;
   if (x >= -419 && x <= -303 && z >= -158 && z <= -102) return courtZone;
@@ -92,6 +95,7 @@ export function allowMarketApproach(extend, colliders) {
   }
   allowBocceTerrace(extend,colliders);
   allowHarryBridgesPlaza(extend,colliders);
+  allowFerryBuilding(extend,colliders);
   for(const [x,z] of lamps) colliders.push({minX:x-.13,maxX:x+.13,minZ:z-.13,maxZ:z+.13});
 }
 
@@ -122,6 +126,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   for(const path of crossings) ground.strip(asphalt,path,4.0,-.062);
   for(const [a,b] of [[crossing[1],crossing[4]],[crossing.at(-3),crossing.at(-1)],
     [steuartCrossing[0],steuartCrossing.at(-1)],[marketCrossings[0][0],marketCrossings[0].at(-1)],[marketCrossings[1][5],marketCrossings[1][8]]])paintCrossing(batch,white,a,b);
+  buildFerryBuilding(batch,ground,wall,solid,paving);
   buildHarryBridgesPlaza(batch,ground,wall,solid);
   buildBocceTerrace(batch,ground,wall,solid,lawn);
   for(const outline of courts) {
