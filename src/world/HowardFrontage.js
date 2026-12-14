@@ -253,6 +253,7 @@ export class HowardFrontage {
   }
 
   constructor(parent, reflections, paving, asphalt) {
+    this.baysideGlass = reflections.glass('ferryEast', { color: '#415968', reflectivity: .39, side: THREE.DoubleSide });
     this.paving = paving;
     this.asphalt = asphalt;
     this.parent = parent;
@@ -762,7 +763,7 @@ export class HowardFrontage {
     const waterfrontWall=(a,b)=>new Wall(batch,a,b);
     buildAgricultureBuilding(batch,waterfrontWall,solid);
     const paving=waterfrontPavers();
-    buildMarketApproach(batch,this.ground,waterfrontWall,solid,{roads,concrete,walk,white,paving});
+    buildMarketApproach(batch,this.ground,waterfrontWall,solid,{roads,concrete,walk,white,paving,parent:this.parent,baysideGlass:this.baysideGlass});
     buildSouthFerryTerminal(this.parent,batch,this.ground,waterfrontWall,solid,paving);
     buildPier14(batch,this.ground,waterfrontWall,{frame:this.frame,concrete,dark:this.dark,paving});
     buildMissionCrossing(batch, this.ground, shore, {roads,concrete,walk,white,yellow,green,dark:this.dark,frame:this.frame,joint:this.joint});

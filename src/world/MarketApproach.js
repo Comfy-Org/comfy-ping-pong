@@ -107,7 +107,7 @@ function paintCrossing(batch, material, a, b) {
   }
 }
 
-export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concrete,walk,white,paving}) {
+export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concrete,walk,white,paving,parent,baysideGlass}) {
   const roadbed=solid('#8b8982'),rail=solid('#7d7c77',.43),groove=solid('#514f49');
   const courtMat=solid('#ad9c7e'),curb=solid('#98948c');
   // Tie into the two existing ground meshes at x=-310 and the inland side of the plaza.
@@ -126,7 +126,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   for(const path of crossings) ground.strip(asphalt,path,4.0,-.062);
   for(const [a,b] of [[crossing[1],crossing[4]],[crossing.at(-3),crossing.at(-1)],
     [steuartCrossing[0],steuartCrossing.at(-1)],[marketCrossings[0][0],marketCrossings[0].at(-1)],[marketCrossings[1][5],marketCrossings[1][8]]])paintCrossing(batch,white,a,b);
-  buildFerryBuilding(batch,ground,wall,solid,paving);
+  buildFerryBuilding(batch,ground,wall,solid,paving,parent,baysideGlass);
   buildHarryBridgesPlaza(batch,ground,wall,solid);
   buildBocceTerrace(batch,ground,wall,solid,lawn);
   for(const outline of courts) {
