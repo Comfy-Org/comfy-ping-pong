@@ -4,22 +4,23 @@ import plan from './Pier39EntrancePlan.json';
 import {facadeLettering} from './FacadeLettering.js';
 import {beam,finishPierTimber,turned} from './WaterfrontFixtures.js';
 
-const width=8.64,end=plan.buildingD[5],start=plan.buildingD[4];
+const width=8.64,start=plan.buildingD[5],end=plan.buildingD[0];
 const length=Math.hypot(end[0]-start[0],end[1]-start[1]);
 const tx=(end[0]-start[0])/length,tz=(end[1]-start[1])/length;
-const xy=(u,d)=>[end[0]+(u-width)*tx-d*tz,end[1]+(u-width)*tz+d*tx];
+const xy=(u,d)=>[start[0]+u*tx-d*tz,start[1]+u*tz+d*tx];
 const ring=points=>points.map(([u,d])=>xy(u,d));
-// Way 128240121 runs between buildings D and P. Its north end opens
-// beside the café. Wrap around the projecting cooking window on approach.
-export const cafeBoardwalk=ring([[-27.1,5.7],[-26.5,8.5],[-20.1,8.8],[-15.2,7.46],
-  [.75,7.48],[1.24,5.57],[6.8,5.50],[9.9,6.15],[11.0,5.93],[11.0,.73],
-  [8.59,.64],[4.78,.65],[4.34,1.11],[.82,1.11],[.16,.66],[-13.2,.61],
-  [-17.2,1.21],[-19.1,1.29],[-23.7,3.51]]);
+// Ground-level way 128240121 passes the left of D-03 before the crosswalk
+// under high-level bridge 1232081322. The west edge follows Building P.
+export const cafeBoardwalk=ring([[-5.7,-35.7],[-8.5,-35.1],[-8.8,-28.7],[-7.46,-23.8],
+  [-7.45,-7.64],[-5.55,-7.19],[-5.48,2.82],[-7.85,2.83],[-7.86,14.87],
+  [-9.25,15.72],[-9.22,18.21],[7.79,18.19],[7.77,17.14],[10.24,17.12],
+  [10.21,3.45],[12.09,3.44],[12.10,.45],[5.38,.44],[4.80,.54],[4.18,1.11],
+  [.82,1.11],[-.29,.36],[-.32,-21.88],[-1.21,-25.8],[-1.29,-27.7],[-3.51,-32.3]]);
 // Only the documented front ordering space is represented behind the public door.
 export const cafeEntry=ring([[5.44,1.64],[7.79,1.64],[7.79,-.49],[8.36,-.52],
   [8.36,-3.14],[4.92,-3.14],[4.92,-.53],[5.44,-.53]]);
 
-export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,ground){
+export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,ground,boardMaterial){
   const f=wall(project(xy(0,0)),project(xy(width,0)));
   const p=(u,y,d)=>f.point(u,y,d);
   const burgundy=solid('#8c302e'),cream=solid('#f4e1bb'),gold=solid('#d8bd80');
@@ -78,7 +79,7 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
     seg.box(cream,0,seg.length,3.40,3.98,.01,.16);
     seg.box(teal,-.02,seg.length+.02,3.97,4.06,-.03,.21);
     seg.box(gold,0,seg.length,3.42,3.47,.12,.18);
-    if(i===2)text(seg,'FRENCH CRÊPES     FINE COFFEES',seg.length/2,3.69,.174,seg.length-.15,.22);
+    text(seg,['FRENCH CRÊPES','FINE COFFEES','CRÊPES'][i-1],seg.length/2,3.69,.174,seg.length-.15,.22);
     for(let u=.12;u<seg.length;u+=.32)seg.box(burgundy,u-.042,u+.042,3.84,3.99,.16,.27);
     batch.quad(blue,p(a[0],3.42,a[1]),p(b[0],3.42,b[1]),p(d[0],2.57,d[1]),p(c[0],2.57,c[1]));
     const edge=wall(project(xy(...c)),project(xy(...d))),count=Math.ceil(edge.length/.21);
@@ -89,10 +90,12 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
       batch.quad(blue,edge.point(l,2.47,0),edge.point(r,2.47,0),edge.point(r-.02,2.426,0),edge.point(l+.02,2.426,0));
       batch.triangle(blue,edge.point(l+.02,2.427,0),edge.point(r-.02,2.427,0),edge.point(m,2.416,0));
     }
-    if(i===2)text(edge,'BREAKFAST             LUNCH',edge.length/2,2.515,.012,edge.length-.24,.147);
+    text(edge,['BREAKFAST','LUNCH','DINNER'][i-1],edge.length/2,2.535,.012,Math.min(1.34,edge.length-.15),.19);
   }
   // Public threshold, ordering bay and staff-side cooking counter.
   const floor=(mat,coords,y)=>batch.floor(mat,ring(coords).map(project),y);
+  // The pier deck continues below the shop thresholds and upper gallery.
+  floor(boardMaterial,[[-8,-9],[14,-9],[14,18.4],[-8,18.4]],.057);
   ground.floor(porcelain,ring([[5.44,.09],[7.79,.09],[7.79,-.49],[8.36,-.52],
     [8.36,-3.14],[4.92,-3.14],[4.92,-.53],[5.44,-.53]]).map(project),.099);
   floor(porcelain,[[.05,.04],[8.57,.04],[8.57,-4.98],[.05,-4.98]],.093);
@@ -179,6 +182,28 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   f.box(cream,7.83,b-.18,.10,2.41,-.17,.08);
   f.box(burgundy,a+.12,b-.13,2.37,2.62,-.18,.28);
   gable(a+.15,b-.15,2.61,1.0,-.12,.44,true);
+  // The entry fan sits between two red corbels with painted scrolls.
+  // Stack the narrow curved fascia pieces so their stepped edges catch light.
+  const trimBlue=solid('#49899e'),trimWhite=solid('#f5edda');
+  trimBlue.emissive.set('#497789');
+  for(let i=0;i<24;i++){
+    const edge=(j,dy,depth)=>{
+      const t=j/24,arch=.21*Math.sin(Math.PI*t);
+      return p(a+.33+t*(b-a-.66),2.40+arch+dy,depth);
+    };
+    for(const [mat,lo,hi,d] of [[trimBlue,0,.052,.405],[cream,.052,.16,.385],[trimWhite,.16,.207,.397]]){
+      batch.quad(mat,edge(i,lo,d),edge(i+1,lo,d),edge(i+1,hi,d),edge(i,hi,d));
+    }
+  }
+  for(const u of [a+.25,b-.25]){
+    f.box(burgundy,u-.17,u+.17,2.50,2.98,.21,.46);
+    const direction=u<mid?-1:1;
+    const scroll=t=>{
+      const angle=t*1.60*Math.PI,r=.16*(1-t)+.022;
+      return p(u+direction*r*Math.cos(angle),2.73+r*Math.sin(angle),.47);
+    };
+    for(let k=0;k<21;k++)beam(batch,cream,scroll(k/21),scroll((k+1)/21),.028);
+  }
   gable(a-.36,b+.34,5.84,.83,-.62,.62);
   const oval=[];
   for(let i=0;i<=48;i++)oval.push([Math.cos(i*Math.PI/24),Math.sin(i*Math.PI/24)]);
@@ -197,27 +222,63 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   }
   beam(batch,panInk,p(mid+.05,4.78,.368),p(mid+.51,4.84,.368),.035);
   for(const u of [5.05,8.04]){
+    for(let i=1;i<oval.length;i++){
+      const pt=(v,r,d)=>p(u+v[0]*.245*r,1.91+v[1]*.135*r,d);
+      batch.triangle(gold,p(u,1.91,.218),pt(oval[i-1],1,.218),pt(oval[i],1,.218));
+      batch.triangle(teal,p(u,1.91,.22),pt(oval[i-1],.90,.22),pt(oval[i],.90,.22));
+    }
     f.box(gold,u-.21,u+.20,.28,1.71,.10,.20);
     f.panel(dark,u-.18,u+.17,.32,1.67,.203);
     text(f,'CRÊPES',u,1.52,.208,.34,.10,'#f5e9b4');
     for(let j=0;j<9;j++)f.panel(cream,u-.14,u+.095+(j%3)*.02,1.35-j*.087,1.36-j*.087,.207);
   }
-  // Timber gallery at the end return. Its underside and braces are visible
-  // from the first-floor entrance, along the right of the boardwalk photo.
-  const timber=solid('#887766');finishPierTimber(f,timber);
-  f.box(timber,8.47,10.18,3.29,3.53,-5.85,1.09);
-  for(const u of [8.56,10.08]){
-    for(const d of [-5.67,-2.53,.93]){
-      beam(batch,timber,p(u,3.49,d),p(u,4.54,d),.116);
+  // OSM upper way 555717466 turns at the right pilaster, then runs along
+  // Building E. Bridge 1232081322 crosses the lane beyond its far corner.
+  const timber=solid('#927d65'),fascia=solid('#685b4e');
+  finishPierTimber(f,timber,fascia);
+  const deckHeight=3.53;
+  function gallerySpan(start,end,halfWidth,rails){
+    const span=wall(project(xy(...start)),project(xy(...end)));
+    const length=span.length;
+    span.box(timber,0,length,deckHeight-.18,deckHeight,-halfWidth,halfWidth);
+    const bays=Math.ceil(length/2.4);
+    for(const side of rails){
+      const edge=side*halfWidth;
+      span.box(fascia,0,length,3.17,3.52,edge-.078,edge+.078);
+      span.box(timber,0,length,4.55,4.65,edge-.080,edge+.080);
+      span.box(timber,0,length,3.63,3.71,edge-.05,edge+.05);
+      for(let j=0;j<=bays;j++){
+        const u=length*j/bays;
+        span.box(fascia,u-.063,u+.063,3.18,4.64,edge-.069,edge+.069);
+      }
+      const slats=Math.ceil(length/.149);
+      for(let j=0;j<slats;j++){
+        const u=(j+.5)*length/slats;
+        span.box(timber,u-.023,u+.023,3.70,4.55,edge-.028,edge+.028);
+      }
     }
+    for(let u=.15;u<length;u+=.54)span.box(fascia,u-.045,u+.045,3.22,3.35,-halfWidth,halfWidth);
   }
-  const rail=(a,b)=>{
-    const seg=wall(project(xy(...a)),project(xy(...b)));
-    seg.box(timber,0,seg.length,4.48,4.59,-.064,.064);
-    seg.box(timber,0,seg.length,3.62,3.69,-.040,.04);
-    const n=Math.ceil(seg.length/.167);
-    for(let j=0;j<=n;j++)seg.box(timber,j*seg.length/n-.021,j*seg.length/n+.021,3.67,4.49,-.024,.024);
-  };
-  rail([8.48,1.03],[10.14,1.03]);rail([10.14,1.03],[10.14,-5.85]);
-  for(const d of [-4.65,-1.90,.57])beam(batch,timber,p(8.49,2.25,d),p(10.05,3.34,d),.12);
+  gallerySpan([13.74,-15.77],[13.74,1.68],.85,[-1,1]);
+  gallerySpan([13.74,1.68],[9.28,1.61],.86,[-1,1]);
+  gallerySpan([9.28,1.61],[8.75,15.41],.93,[-1,1]);
+  gallerySpan([8.75,15.41],[6.51,16.73],.92,[-1,1]);
+  gallerySpan([6.51,16.73],[-7.0,17.01],.92,[-1,1]);
+  // The photographed knee brace rises above head height. The supports along
+  // E sit against its wall, outside the public lower walkway.
+  timber.emissive.set('#302a22');fascia.emissive.set('#211d19');
+  for(const d of [4.38,7.6,10.83,14.03]){
+    f.box(fascia,10.68,10.88,.065,3.32,d-.10,d+.10);
+    beam(batch,timber,p(10.73,2.11,d),p(8.46,3.26,d),.145);
+  }
+  beam(batch,timber,p(8.45,2.03,.11),p(8.46,3.25,1.62),.14);
+  // Blue-banded transom and glazed leaves under the gallery in the
+  // boardwalk photograph, set against the remaining end wall of Building D.
+  f.box(cream,width,12.62,.09,3.41,-.17,0);
+  f.box(teal,width,12.62,2.52,2.64,.015,.105);
+  for(const u of [8.92,9.91,10.90,11.85]){
+    f.panel(streetGlass,u,u+.68,.23,2.45,.025);
+    f.box(cream,u-.06,u,.10,2.49,.04,.12);
+    f.box(cream,u+.68,u+.74,.10,2.49,.04,.12);
+  }
 }
