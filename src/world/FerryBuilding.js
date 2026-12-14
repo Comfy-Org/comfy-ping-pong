@@ -5,6 +5,7 @@
 import { allowFootprint } from './WalkableFootprint.js';
 import { facadeLettering } from './FacadeLettering.js';
 import { promenadeZone, allowBaysideWalk, buildBaysideWalk } from './FerryPromenade.js';
+import { addMarketCartCollisions, buildMarketplace, marketBounds, marketZone } from './FerryMarketplace.js';
 import { turned } from './WaterfrontFixtures.js';
 
 const origin = [-415.1,-229.2];
@@ -27,6 +28,7 @@ export function ferryBuildingZone(x,z) {
   const dx=x-origin[0], dz=z-origin[1], u=dx*cs+dz*sn, v=dx*sn-dz*cs;
   const outside = promenadeZone(u,v);
   if (outside) return outside;
+  if (u>=marketBounds[0] && u<=marketBounds[1] && v>=marketBounds[2] && v<=marketBounds[3]) return marketZone;
   if (Math.abs(u)>22 || v<0 || v>58) return null;
   return publicAreas.some(([a,b,c,d])=>u>=a && u<=b && v>=c && v<=d) ? (v<9 ? portico : passage) : null;
 }
@@ -35,6 +37,14 @@ function block(colliders,ring,name) {
   colliders.push({minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs),name});
 }
 export function allowFerryBuilding(extend,colliders) {
+  addMarketCartCollisions(rectangle,block,colliders);
+  allowFootprint(rectangle(...marketBounds),extend,.15);
+  for(const u of [marketBounds[0],marketBounds[1]]){
+    allowFootprint(rectangle(u-2.2,u+2.2,23.85,26.75),extend,.12);
+    for(const [a,b] of [[21.3,23.85],[26.75,29.35]]){
+      for(let v=a;v<b;v+=.65) block(colliders,rectangle(u-.1,u+.1,v,Math.min(b,v+.65)),'market entry sidelight');
+    }
+  }
   allowBaysideWalk(rectangle,extend,colliders,block);
   for (const area of publicAreas) allowFootprint(rectangle(...area),extend,.16);
   // Span the stepped ends of the controller's axis-aligned walk rectangles.
@@ -271,7 +281,15 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   westWing(batch,w,m,-100.8,bays[0]);
   westWing(batch,w,m,bays.at(-1),100.8);
   // Rear shell, raised centre roof and the long gabled skylight of the nave.
-  for(const u of [-100.8,100.8]) wallAt(u,8.9,56.2,0,14.85,m.stone);
+  for(const u of [marketBounds[0],marketBounds[1]]){
+    wallAt(u,8.9,marketBounds[2],0,14.85,m.stone);
+    wallAt(u,marketBounds[3],56.2,0,14.85,m.stone);
+    wallAt(u,marketBounds[2],marketBounds[3],4.62,14.85,m.stone);
+    for(const [a,b] of [[marketBounds[2],23.85],[26.75,marketBounds[3]]]) wallAt(u,a,b,0,4.62,baysideGlass);
+    wallAt(u,23.85,26.75,3.15,4.62,baysideGlass);
+    for(const v of [23.85,26.75]) wallAt(u,v-.052,v+.052,0,4.62,m.sash);
+  }
+  buildMarketplace(batch,ground,wall,solid,point,rectangle,parent);
   baysideElevation(parent,batch,wall,solid,m,baysideGlass);
   buildBaysideWalk(batch,ground,wall,solid,point,rectangle);
   slab(m.roof,-100.8,100.8,8.85,19,14.78);
@@ -335,23 +353,8 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   // Open the central passage onto the marketplace aisle and east vestibule.
   const interior=solid('#d8d1bc'), soffit=solid('#c7c3b5'), floorTrim=solid('#868076');
   for(const [a,b,front,back] of publicAreas.slice(1,-1)) {
-    if (front===21.45) {
-      // The centre bay carries the historic second-floor mosaic. Cutouts in
-      // adjacent bays admit light from the restored nave above the market.
-      slab(soffit,-4.4,4.4,front,back,4.62);
-      const highGlass=solid('#b4c7c8',.37);
-      highGlass.emissive.set('#bad2d1');highGlass.emissiveIntensity=.55;
-      for(const [left,right] of [[a,-4.4],[4.4,b]]) {
-        for(const v of [front,back]) {
-          w.panel(m.stone,left,right,4.62,6.55,-v);
-          w.panel(highGlass,left,right,6.55,14.15,-v);
-          for(let u=left+.5;u<right;u+=1.2) w.box(m.sash,u-.055,u+.055,6.55,14.2,-v-.06,-v+.06);
-        }
-        for(const u of [left,right]) wallAt(u,front,back,4.62,17.55,m.stone);
-        for(let u=left;u<right;u+=1.54) w.box(m.sash,u-.048,u+.048,17.37,17.5,-back,-front);
-        slab(highGlass,left,right,front,back,17.53);
-      }
-    } else slab(soffit,a,b,front,back,4.62);
+    if (front===21.45) continue; // The long marketplace now spans this crossing.
+    slab(soffit,a,b,front,back,4.62);
     for(const u of [a,b]) {
       wallAt(u,front,back,0,4.62,interior);
       const lining=wall(point(u,front),point(u,back));
@@ -362,7 +365,7 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
       }
     }
   }
-  for(const [v,left,right,innerL,innerR] of [[21.65,-13.4,13.35,-3.95,4.1],[29.18,-13.4,13.35,-3.6,2.45],[47.42,-13.4,12.9,-3.6,2.45]]) {
+  for(const [v,left,right,innerL,innerR] of [[21.45,-7.75,7.75,-3.95,4.1],[29.15,-7.75,7.75,-3.6,2.45],[47.42,-13.4,12.9,-3.6,2.45]]) {
     w.panel(interior,left,innerL,0,4.62,-v);
     w.panel(interior,innerR,right,0,4.62,-v);
   }
