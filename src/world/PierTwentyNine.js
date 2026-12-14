@@ -19,6 +19,7 @@ import landing from './AlcatrazLandingPlan.json';
 import {shedMaterials,freightWall,freightRoof} from './PierFreightShed.js';
 import plazaPlan from './CruisePlazaPlan.json';
 import {allowBayStop,buildBayStop,bayStopZone} from './BayStreetStop.js';
+import {allowAquarium,aquariumZone,buildAquarium} from './AquariumPlaza.js';
 import {allowMarinaPark,buildMarinaPark,marinaParkZone} from './SidneyRudyPark.js';
 import {surveyedTracks} from './ChestnutStreetcar.js';
 import {beam,turned,muniShelter} from './WaterfrontFixtures.js';
@@ -80,7 +81,7 @@ const zone29={id:'pier-29-front',name:'Pier 29 · The Embarcadero'};
 const zone31={id:'pier-31-front',name:'Pier 31 · The Embarcadero'};
 export function northPointFrontZone(x,z){
   const [u,v]=pierCoordinates(x,z);
-  if(u< -1553.30)return marinaParkZone(u,v);
+  if(u< -1553.30)return marinaParkZone(u,v) ?? aquariumZone(u,v);
   if(u< -1448 && u> -1530 && v< -96){
     const stop=bayStopZone(...relative35(u,v));
     if(stop)return stop;
@@ -101,6 +102,7 @@ export const northPointCut=[p=>pierCoordinates(p[0],p[2])[0]+1332,p=>-1056-pierC
 
 export function allowNorthPointFront(extend,colliders){
   allowMarinaPark(extend,colliders);
+  allowAquarium(extend,colliders);
   allowBayStop(point35,extend,colliders);
   allowBeltOffice(extend,colliders);
   allowAlcatrazLanding(extend,colliders);
@@ -439,6 +441,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   m.stucco.map=map;m.stucco.userData.wallTiling=true;m.stucco.userData.wallBasis=[basis.tx,basis.tz];
   const fill=(ring,y,mat)=>ground.floor(mat,ring.map(xy),y);
   buildMarinaPark(batch,ground,wall,solid,parent,{roads,concrete,sea});
+  buildAquarium(batch,ground,wall,solid,parent,{roads,concrete});
   const baySurface=buildBayStop(batch,ground,wall,point35,(x,z)=>relative35(...pierCoordinates(x,z)),parent,solid,{concrete,roads,paving,trim:m.trim});
   const cycleway=solid('#789782'),redCurb=solid('#a45347');
   for(let i=1;i<curb.length;i++){
