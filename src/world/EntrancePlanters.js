@@ -81,9 +81,9 @@ class Foliage {
   }
 }
 
-function stem(start,end,radius,taper) {
+function stem(start,end,radius,taper,segments=6,open=false) {
   const axis = end.clone().sub(start);
-  const g = new THREE.CylinderGeometry(radius*taper,radius,axis.length(),6);
+  const g = new THREE.CylinderGeometry(radius*taper,radius,axis.length(),segments,1,open);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up,axis.normalize()));
   const mid = start.clone().lerp(end,.5);
   return g.translate(mid.x,mid.y,mid.z);
@@ -120,30 +120,93 @@ function shrub(origin, radius, random, foliage, twigs, cores) {
   }
 }
 
-// The same clipped shrub can be planted along another frontage without
-// rebuilding its leaves or issuing a separate draw call for every pot.
+// Loose paired leaves on arching branches, instanced along the café frontage.
 export function addPottedShrubs(group, sites) {
-  const leaves = new Foliage(), twigs = [], cores = [];
-  let seed = 23;
-  const random = () => (seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 4294967296;
-  shrub(new THREE.Vector3(), .39, random, leaves, twigs, cores);
-  const template = leaves.mesh();
-  const parts = [[template.geometry,template.material],
-    [mergeGeometries(twigs),new THREE.MeshLambertMaterial({color:'#564739'})],
-    [cores[0],new THREE.MeshLambertMaterial({color:'#384531'})]];
-  for (const [geometry,material] of parts) {
-    const instances = new THREE.InstancedMesh(geometry,material,sites.length);
-    const pose = new THREE.Object3D();
-    sites.forEach(([x,y,z],i) => {
-      pose.position.set(x,y,z);
-      pose.rotation.y = 2.4*i;
-      pose.scale.setScalar(.9+.13*Math.sin(i*4.1));
-      pose.updateMatrix();
-      instances.setMatrixAt(i,pose.matrix);
-    });
-    instances.name = 'Potted broadleaf shrubs';
-    group.add(instances);
+  if(!sites.length)return;
+  const positions=[],uvs=[],colors=[],indices=[],twigs=[];
+  let seed=23;
+  const random=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+  // Each tapered leaf has a raised midrib, a turned tip and one of four
+  // variegated leaf samples from the CC0 Pier 23 photograph.
+  function addLeaf(base,axis,width,sample,brightness){
+    const side=new THREE.Vector3().crossVectors(axis,up).normalize();
+    const start=positions.length/3;
+    function vertex(t,span,hand){
+      const point=base.clone().addScaledVector(axis,t).addScaledVector(side,span*width*hand);
+      point.y+=width*(1.3*Math.sin(t*Math.PI)-.74*t*t+(hand===0?.18*span:0));
+      positions.push(point.x,point.y,point.z);
+      uvs.push((sample+.5+hand*.47)/4,.02+.96*t);
+      colors.push(brightness,brightness,brightness);
+    }
+    vertex(0,0,0);
+    for(const [t,span] of [[.37,1],[.71,.79]])for(const hand of [-1,0,1])vertex(t,span,hand);
+    vertex(1,0,0);
+    for(const n of [0,2,1,0,3,2,1,2,4,2,5,4,2,3,5,3,6,5,4,5,7,5,6,7])indices.push(start+n);
   }
+  for(let i=0;i<148;i++){
+    const angle=i*2.39996+random()*.55,outward=radial(angle),across=radial(angle+Math.PI/2);
+    const spread=Math.sqrt(random()),reach=.06+.40*spread,lift=.17+.50*(1-spread)+.27*random();
+    const curl=(random()-.5)*.23,drop=.02+.54*spread*random();
+    const root=outward.clone().multiplyScalar(random()*.16);
+    const point=t=>root.clone().addScaledVector(outward,reach*t).addScaledVector(across,curl*t*t)
+      .addScaledVector(up,lift*Math.sin(t*1.84)-drop*t*t);
+    let last=point(0);
+    const warm=random()>.64;
+    for(let j=1;j<=7;j++){
+      const t=j/7,at=point(t);
+      if(j===2 || j===4 || j===7){
+        twigs.push(stem(last,at,.0038*(1-t*.6),.69,3,true));last=at;
+      }
+      for(const hand of [-1,1]){
+        const axis=outward.clone().multiplyScalar(.038+.045*random())
+          .addScaledVector(across,hand*(.038+.040*random()));
+        axis.y=.034+.077*(1-spread)-.077*t+.030*random();
+        const sample=warm && t>.67 ? 0 : 1+Math.floor(random()*3);
+        addLeaf(at,axis,.014+.012*random(),sample,.47+.43*t+.10*random());
+      }
+    }
+  }
+  const foliage=new THREE.BufferGeometry();
+  foliage.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  foliage.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+  foliage.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  foliage.setIndex(indices);
+  foliage.computeVertexNormals();
+  const map=new THREE.TextureLoader().load(new URL('./textures/pier-23-leaves.webp',import.meta.url).href);
+  map.colorSpace=THREE.SRGBColorSpace;
+  const parts=[[foliage,new THREE.MeshLambertMaterial({map,vertexColors:true,side:THREE.DoubleSide})],
+    [mergeGeometries(twigs),new THREE.MeshLambertMaterial({color:'#61513c'})]];
+  const detail=new THREE.Group(),distanceModel=new THREE.Group(),lod=new THREE.LOD();
+  const center=new THREE.Vector3();
+  for(const site of sites)center.add(new THREE.Vector3(...site));
+  center.divideScalar(sites.length);
+  lod.position.copy(center);
+  function place(geometry,material,parent){
+    const instances=new THREE.InstancedMesh(geometry,material,sites.length);
+    const pose=new THREE.Object3D();
+    sites.forEach(([x,y,z],i)=>{
+      pose.position.set(x,y,z).sub(center);
+      pose.rotation.y=2.4*i;
+      pose.scale.setScalar(i<2 ? 1.12 : .84+.12*Math.sin(i*4.1));
+      pose.updateMatrix();instances.setMatrixAt(i,pose.matrix);
+    });
+    instances.name='Potted broadleaf shrubs';parent.add(instances);
+  }
+  for(const [geometry,material] of parts)place(geometry,material,detail);
+  // Two orthogonal renders of the detailed plant replace the leaves and
+  // twigs beyond the façade. Both are normalised to the prototype's scale.
+  const cards=[0,1].map(i=>{
+    const g=new THREE.PlaneGeometry(1.99,1.99);
+    const uv=g.getAttribute('uv');
+    for(let j=0;j<uv.count;j++)uv.setX(j,.5*(uv.getX(j)+i));
+    return g.rotateY(i*Math.PI/2).translate(0,.304,0);
+  });
+  const silhouette=new THREE.TextureLoader().load(new URL('./textures/pier-23-shrubs.webp',import.meta.url).href);
+  silhouette.colorSpace=THREE.SRGBColorSpace;
+  place(mergeGeometries(cards),new THREE.MeshBasicMaterial({map:silhouette,alphaTest:.37,
+    alphaToCoverage:true,side:THREE.DoubleSide}),distanceModel);
+  lod.name='Pier 23 café shrubs';
+  lod.addLevel(detail,0);lod.addLevel(distanceModel,34,.12);group.add(lod);
 }
 
 function fern(origin, radius, random, foliage, underplanting) {

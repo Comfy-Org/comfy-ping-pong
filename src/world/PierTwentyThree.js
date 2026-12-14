@@ -9,6 +9,7 @@ import {beam, turned, pierGuardrail} from './WaterfrontFixtures.js';
 import {CurtainWallGlazing} from './CurtainWallGlazing.js';
 import {facadeLettering} from './FacadeLettering.js';
 import {RoomReflectionProbe} from './RoomReflectionProbe.js';
+import {addPromenadeRibbon} from './PromenadeRibbon.js';
 import {addPottedShrubs} from './EntrancePlanters.js';
 import {palmMedianPaving} from './WaterfrontPalms.js';
 
@@ -30,7 +31,7 @@ const platformEast=[[-862.54,-8.98],[-885.12,-8.59],[-885.06,-4.93],[-862.48,-5.
 const platformWest=[[-856.28,-19.22],[-879.17,-18.81],[-879.1,-15.37],[-856.22,-15.77]];
 const crossing=[[-855.48,9.87],[-855.77,-6.47],[-849.78,-6.58],[-849.96,-17.05],[-843.37,-17.16],[-843.68,-31.90]];
 const seating=[[-895.4,17.2],[-899.1,17.6],[-895.6,22.0],[-901.9,22.8]];
-const shrubs=[[-872.55,13.35],[-877.58,13.36],[-881.81,13.33],[-885.61,13.32],[-888.42,13.36]];
+const shrubs=[[-872.68,13.04],[-877.58,13.36],[-881.81,13.33],[-885.61,13.32],[-888.42,13.36]];
 const palmPots=[[-905,21.4],[-894.70,24.78]];
 export const cafeGardenPalms=palmPots.map(xy);
 const lanterns=[[-794.4,4.01],[-813.2,4.45],[-835.5,4.80],[-899.9,6.17]];
@@ -84,14 +85,14 @@ export function allowPier23(extend,colliders) {
   for (const p of palmPots) obstacle(p,.60,.60,'Beer garden palm pot');
   obstacle([-905.15,22.4],.045,.045,'Beer garden light post');
   for(let u=-904.7;u<=-894.2;u+=1.0)obstacle([u,26.14-(u+905)*.035],.50,.24,'Waterside counter');
-  obstacle([-875.62,13.57],1.56,.22,'Café window bench');
+  obstacle([-875.16,13.64],2.15,.26,'Café window bench');
 }
 
 function cafeSign(batch,w,parent,metal) {
   // The circular neon cabinet faces along the sidewalk. Its cantilever is
   // open steelwork, so the gap between the sign and fascia shows from below.
-  const axis=-878.75,base=3.57,y=4.89,d=2.04,r=.78;
-  for (const side of [-.11,.11]) {
+  const axis=-878.75,base=3.52,y=4.89,d=2.15,r=.78;
+  for (const side of [-.071,.071]) {
     const u=axis+side;
     beam(batch,metal,w.point(u,3.08,.05),w.point(u,y+.06,.05),.070);
     beam(batch,metal,w.point(u,base,.05),w.point(u,base+.42,d),.064);
@@ -99,15 +100,11 @@ function cafeSign(batch,w,parent,metal) {
     beam(batch,metal,w.point(u,base+.37,.05),w.point(u,y+.74,d),.055);
     beam(batch,metal,w.point(u,y+.06,.05),w.point(u,y+.74,d),.048);
   }
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
-  const c=canvas.getContext('2d');
-  c.fillStyle='#173a32';c.beginPath();c.arc(128,128,127,0,2*Math.PI);c.fill();
-  c.strokeStyle='#859489';c.lineWidth=3;c.stroke();
-  c.textAlign='center';c.fillStyle='#eee2cf';c.font='bold 46px Georgia';c.fillText('PIER',128,82);
-  c.font='600 142px Trebuchet MS, sans-serif';c.lineWidth=5;c.strokeStyle='#262721';
-  c.strokeText('23',129,198,193);c.fillText('23',128,196,193);
-  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
-  const enamel=new THREE.MeshStandardMaterial({map,roughness:.60,emissive:'#52483b',emissiveIntensity:.13});
+  // The weathered lettering and neon tubes are rectified from Benoît
+  // Prieur's CC0 photograph. Both directions use the same readable face.
+  const map=new THREE.TextureLoader().load(new URL('./textures/pier-23-enamel.webp',import.meta.url).href);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  const enamel=new THREE.MeshStandardMaterial({map,roughness:.54,emissiveMap:map,emissive:0x666666});
   for (const sign of [-1,1]) {
     const front=new THREE.Mesh(new THREE.CircleGeometry(r,48),enamel);
     front.position.fromArray(w.point(axis+sign*.135,y,d));
@@ -117,13 +114,22 @@ function cafeSign(batch,w,parent,metal) {
     const rim=(j,u)=>w.point(u,y+r*Math.sin(j*Math.PI/24),d+r*Math.cos(j*Math.PI/24));
     batch.quad(metal,rim(i,axis-.133),rim(i,axis+.133),rim(i+1,axis+.133),rim(i+1,axis-.133));
   }
+  const cable=new THREE.MeshStandardMaterial({color:'#424642'});
+  for(const lift of [-.46,.64]){
+    beam(batch,cable,w.point(axis+.14,y+lift,d-.5),w.point(axis+4.8,3.48,-.35),.008);
+  }
   const cream=new THREE.MeshStandardMaterial({color:'#d6d0bd'});
   for(const h of [-.19,0,.19])w.box(cream,axis-.105,axis+.105,y+h-.045,y+h+.045,d+.62,d+1.11);
 }
 
 function buildCafe(batch,ground,wall,solid,parent,m,buildings,project) {
   const wallAt=(a,b)=>wall(xy(a),xy(b));
-  const w=wallAt([0,cafeFace(0)],[1,cafeFace(1)]);
+  const south=cafe[0],north=cafe.at(-1);
+  const w=wallAt(north,south);
+  // Facade stations below are pier coordinates, measured from the survey
+  // origin. Move the frame back along its own axis to keep the ends aligned.
+  const [x,z]=xy(south);
+  w.origin=[x-w.tx*south[0],z-w.tz*south[0]];
   const stucco=solid('#f1ebd6'),blue=solid('#194c77'),red=solid('#87453e'),roof=solid('#4b4a45');
   const frame=solid('#27383b'),cream=solid('#d7cfb7');
   ground.floor(m.concrete,cafe.map(xy),.056);
@@ -143,7 +149,13 @@ function buildCafe(batch,ground,wall,solid,parent,m,buildings,project) {
   for(const u of [frontNorth,frontSouth]){
     batch.triangle(stucco,w.point(u,3.08,0),w.point(u,4.05,-3.6),w.point(u,3.08,-8.9));
   }
-  w.box(blue,frontNorth-.08,frontSouth+.09,3.03,3.18,-.075,.19);
+  w.box(frame,frontNorth-.06,frontSouth+.06,2.98,3.11,-.06,.29);
+  w.box(blue,frontNorth-.08,frontSouth+.09,3.10,3.18,-.075,.32);
+  const shade=solid('#ebe7d5');
+  for(const u of [-873.67,-880.09,-886.21]){
+    const [x,,z]=w.point(u,2.98,.16);
+    turned(batch,shade,x,z,[[2.88,.035],[2.90,.070],[2.98,.079]],12);
+  }
   for(let h=.18;h<3.04;h+=.145)w.panel(cream,-893.30,-873.21,h,h+.009,.024);
   const glass=new CurtainWallGlazing(buildings.filter(b=>!b.part && b.p?.length).filter(b=>{
     const [u,v]=pierCoordinates(...project(b.p[0]));return Math.abs(u+883)<130 && v<0;
@@ -178,8 +190,18 @@ function buildCafe(batch,ground,wall,solid,parent,m,buildings,project) {
   for(const s of [-1,1])beam(batch,blue,w.point(door+s*.78,2.30,.10),w.point(door+s*.78,2.65,.88),.046);
   w.box(cream,door-1.04,door+1.04,3.29,3.71,-.07,.08);
   facadeLettering(parent,w,'PIER 23 CAFE',door,3.49,.091,1.92,.29,'#413e37','Georgia, serif');
-  w.box(blue,-877.20,-874.07,.46,.55,.08,.52);
-  for(const u of [-876.98,-875.65,-874.29])w.box(stucco,u-.05,u+.05,.06,.47,.08,.46);
+  // A painted plank seat sits between the planters. Its blue nosing and
+  // diagonal brackets are visible along the sidewalk in the July photograph.
+  const seatPaint=solid('#dfdecb'),bracket=solid('#abaea1');
+  w.box(blue,-877.53,-873.23,.435,.503,.045,.57);
+  for(let j=0;j<4;j++){
+    const back=.058+.125*j;
+    w.box(seatPaint,-877.52,-873.24,.504,.517,back,back+.119);
+  }
+  for(const u of [-877.38,-876.38,-875.38,-874.38,-873.36]){
+    w.box(bracket,u-.024,u+.024,.14,.439,.035,.076);
+    beam(batch,bracket,w.point(u,.16,.065),w.point(u,.433,.50),.038);
+  }
   cafeSign(batch,w,parent,frame);
   for(const [u,color,lift] of [[-882.2,'#d1a52d',.84],[-885.4,'#9c6554',1.06],[-888.2,'#d1cabb',.64]]) {
     beam(batch,frame,w.point(u,3.13,.04),w.point(u,3.15+lift,.04),.027);
@@ -192,15 +214,59 @@ function buildCafe(batch,ground,wall,solid,parent,m,buildings,project) {
   w.box(blue,-892.9,-889.22,2.19,2.99,.02,.12);
   w.panel(cream,-892.83,-889.29,2.25,2.93,.128);
   facadeLettering(parent,w,'PIER 23   CAFE',-891.06,2.65,.14,3.25,.39,'#373b36');
-  const terracotta=solid('#995c48'),soil=solid('#4b4134');
-  for(const [u,v] of shrubs){
+  const clay=solid('#9a674e'),stone=solid('#d2cccc'),soil=solid('#403b30');
+  const mottling=new THREE.TextureLoader().load(new URL('./textures/pier-23-planter.webp',import.meta.url).href);
+  mottling.colorSpace=THREE.SRGBColorSpace;
+  mottling.wrapS=mottling.wrapT=THREE.RepeatWrapping;
+  mottling.repeat.set(2,2);
+  stone.map=mottling;stone.userData.wallTiling=true;
+  const plantSites=[];
+  shrubs.forEach(([u,v],i)=>{
     const [x,z]=xy([u,v]);
-    turned(batch,terracotta,x,z,[[.06,.25],[.13,.25],[.61,.365],[.68,.38],[.70,.32]],14);
-    turned(batch,soil,x,z,[[.68,.32],[.68,.01]],14);
-  }
-  addPottedShrubs(parent,shrubs.map(site=>{
-    const [x,z]=xy(site); return [x,.69,z];
-  }));
+    const square=i<2;
+    const rim=square ? .55 : .52;
+    if(square){
+      const pot=wallAt([u,v],[u+1,v]),foot=.28,lip=.37;
+      const profile=[[-1,-1],[-1,1],[1,1],[1,-1]];
+      profile.forEach(([a,b],j)=>{
+        const [c,d]=profile[(j+1)%4];
+        batch.quad(stone,pot.point(a*foot,.062,b*foot),pot.point(c*foot,.062,d*foot),
+          pot.point(c*lip,rim,d*lip),pot.point(a*lip,rim,b*lip));
+      });
+      pot.box(stone,-lip,lip,rim-.022,rim,-lip,lip);
+      pot.box(soil,-lip+.021,lip-.021,rim,rim+.003,-lip+.021,lip-.021);
+    }else{
+      turned(batch,clay,x,z,[[.06,.24],[.13,.24],[rim-.06,.34],[rim,.35],[rim,.30]],18);
+      turned(batch,soil,x,z,[[rim-.01,.30],[rim-.01,.01]],18);
+    }
+    plantSites.push([x,rim,z]);
+  });
+  addPottedShrubs(parent,plantSites);
+  const [benchX,,benchZ]=w.point(-875.38,.06,.28);
+  addContactPatches(parent,[
+    [benchX,benchZ,5.40,1.36,-Math.atan2(w.tz,w.tx)],
+    ...plantSites.map(([x,,z])=>[x,z,1.54,1.39,0]),
+  ]);
+}
+
+// One shared draw for the soft occlusion at the foot of the bench and pots.
+function addContactPatches(parent,sites){
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
+  const ctx=canvas.getContext('2d');
+  const fade=ctx.createRadialGradient(32,32,5,32,32,32);
+  fade.addColorStop(0,'rgba(28,25,18,.46)');
+  fade.addColorStop(.53,'rgba(28,25,18,.23)');
+  fade.addColorStop(1,'rgba(28,25,18,0)');
+  ctx.fillStyle=fade;ctx.fillRect(0,0,64,64);
+  const material=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(canvas),
+    transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  const patches=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),material,sites.length);
+  const pose=new THREE.Object3D();
+  sites.forEach(([x,z,width,depth,yaw],i)=>{
+    pose.position.set(x,.069,z);pose.rotation.y=yaw;pose.scale.set(width,1,depth);
+    pose.updateMatrix();patches.setMatrixAt(i,pose.matrix);
+  });
+  patches.name='Café bench and planter contact shadows';parent.add(patches);
 }
 
 function beerGarden(batch,ground,wall,solid,m) {
@@ -332,12 +398,27 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
   }
   buildCafe(batch,ground,wall,solid,parent,m,buildings,project);
   beerGarden(batch,ground,wall,solid,m);
-  const apron=concrete.clone();apron.color.multiplyScalar(.59);
-  fill(apron,quad(-893.2,-868.95,u=>cafeFace(u)-3.24,cafeFace),.058);
-  for(let u=-906;u<-870;u+=3.05)stripe(m.edge,[u,curb(u)],[u,cafeFace(u)],.019,.059);
-  const glassBlocks=solid('#a8c6be');
-  stripe(m.iron,[-893,cafeFace(-893)-4.46],[-868.95,cafeFace(-868.95)-4.46],.236,.063);
-  for(let u=-893;u<-868.93;u+=.24) {
-    const x=cafeFace(u)-4.46;stripe(glassBlocks,[u,x],[u+.214,x],.205,.068);
+  // The artwork carries across the freight frontage. Its bearings use the
+  // mapped promenade and the near edge photographed beside the café bench.
+  const ribbon=[[-780,7.90],[-843.87,9.37],[-868.95,10.39],[-893.34,9.98],[-908,9.89]];
+  addPromenadeRibbon(parent,ribbon.map(xy),.067);
+  const innerEdge=u=>10.39+(u+868.95)*.01681+.762;
+  const aggregate=new THREE.TextureLoader().load(new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href);
+  aggregate.colorSpace=THREE.SRGBColorSpace;
+  aggregate.wrapS=aggregate.wrapT=THREE.RepeatWrapping;
+  aggregate.repeat.setScalar(1/1.65);
+  aggregate.anisotropy=8;
+  const apron=solid('#f8f9f8',.94);
+  apron.map=aggregate;
+  apron.userData.groundTiling=true;
+  fill(apron,quad(-893.34,-868.95,innerEdge,cafeFace),.061);
+  const joint=solid('#44453d');
+  function expansionJoint(a,b,width){
+    const edge=wall(xy(a),xy(b)),p=(s,d)=>edge.point(s,.064,d);
+    batch.quad(joint,p(0,-width/2),p(edge.length,-width/2),p(edge.length,width/2),p(0,width/2));
+  }
+  expansionJoint([-893.34,innerEdge(-893.34)],[-868.95,innerEdge(-868.95)],.015);
+  for(let u=-892.55;u<-869;u+=1.524){
+    expansionJoint([u,innerEdge(u)],[u-.048,cafeFace(u)],.009);
   }
 }
