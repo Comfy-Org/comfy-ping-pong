@@ -1,6 +1,7 @@
 // OSM 25489482 (building), 43008440 (quay), 91911714 (apron walk) and
 // 132238426 (north passage). Local metres, centred on the main west doorway.
 // Vertical dimensions and facade details are estimated from the street and bay photos.
+import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { facadeLettering } from './FacadeLettering.js';
 import { turned } from './WaterfrontFixtures.js';
@@ -10,11 +11,8 @@ const xy=([u,v])=>[-618.8+u*cs+v*sn,-262.1+u*sn-v*cs];
 const rect=(a,b,v,z)=>[[a,v],[b,v],[b,z],[a,z]].map(xy);
 const frontWalk=[[104.03,-2.49],[92.64,-2.32],[79.34,-2.27],[58.62,-2.19],
   [48.77,-2.16],[39.75,-2.19],[34.91,-4.14],[12.53,-4.44],[8.18,-4.48],[-23.83,-4.81],[-30.8,-4.5]];
-// Keep the walking line clear of the row of bayside benches at the pier head.
-const apron=[[39.75,-2.19],[40.09,17.05],[29.51,17.76],[29.42,54.28],[22.59,54.42],
-  [23.33,122.64],[18.49,145.45],[13.66,172.32],[13.26,178.23],[13.45,187.09],
-  [12.99,227.9],[11.95,228.88],[-20.77,228.80],[-21.2,228.97],[-20.2,227.33],
-  [-19.75,104.25],[-21.7,24.68],[-26.11,16.71],[-26.02,13.79],[-25.85,.42],[-23.83,-4.81]];
+const southApproach=[[39.75,-2.19],[40.09,17.05]];
+const northPassage=[[-21.7,24.68],[-26.11,16.71],[-26.02,13.79],[-25.85,.42],[-23.83,-4.81]];
 const shoreline=[[104,13.1],[78,13.12],[57.68,13.28],[45.22,13.3],[45.22,20.26],[36.83,20.04],
   [36.58,58.05],[26.14,57.98],[26.42,123.57],[16.99,174.82],[17.05,228.71],[16.66,230.37],
   [15.95,231.56],[15.04,232.72],[13.82,233.33],[12.22,233.76],[9.28,233.76],[9.22,232.94],
@@ -27,24 +25,37 @@ const benches=[[-13.26,230.9],[-8.54,230.59],[-4.51,230.17],[.34,230.30],[3.85,2
   [21.36,141.78],[16.72,164.01],[15.92,168.65],[14.78,191.18],[15.14,195.60],[14.62,218.65],
   [14.84,223.25],[-22.49,222.61],[-22.29,217.88],[-22.47,191.26],[-22.53,195.71],
   [-22.10,168.49],[-22.29,163.69],[-22.58,136.45],[-21.80,113.65],[-22.14,108.01]];
+const bins=[[-10.81,230.81],[7.70,230.55],[36.05,10.47],[35.99,2.54],[28.26,56.31],
+  [25.07,110.76],[16.43,166.30],[-22.40,166.11],[-22.14,110.95],[-22.21,43.56]];
 const zone={id:'pier-one',name:'Pier 1 · Bayside History Walk'};
 export function pierOneZone(x,z){
   const dx=x+618.8,dz=z+262.1,u=dx*cs+dz*sn,v=dx*sn-dz*cs;
   return u>=-35 && u<104 && v>-9 && v<234 ? zone:null;
 }
 function benchEnds(u,v){
-  return v>229 ? [[u-1.02,v],[u+1.02,v]] : [[u,v-1.02],[u,v+1.02]];
+  // OSM marks four seats facing 55° on the end and two seats on the flanks.
+  if(v>229)return [[u+1.12,v],[u-1.12,v]];
+  const half = u>0 ? .64 : -.64;
+  return [[u,v-half],[u,v+half]];
 }
 export function allowPierOne(extend,colliders){
-  for(const path of [frontWalk,apron]){
+  for(const path of [frontWalk,southApproach,northPassage]){
     for(let j=1;j<path.length;j++){
       const [a,b]=path[j-1],[c,d]=path[j],len=Math.hypot(c-a,d-b);
       const x=(c-a)/len,z=(d-b)/len,r=1.32;
       allowFootprint([[-.72,-r],[len+.72,-r],[len+.72,r],[-.72,r]].map(([s,t])=>xy([a+x*s-z*t,b+z*s+x*t])),extend,.08);
     }
   }
+  // The open apron follows the full shed, including the steps in the
+  // southern seawall. Connect the inner boundary back along the shed faces.
+  const outerWalk=[[25.51,14],[45.22,14],...shoreline.slice(4,24),...shed.slice(2,10)];
+  allowFootprint(outerWalk.map(xy),extend,.48);
   // Walk from the promenade to the main doors beneath the bronze canopy.
   allowFootprint(rect(-3.95,3.95,-6.2,1.44),extend,.13);
+  for(const [u,v] of bins){
+    const [x,z]=xy([u,v]);
+    colliders.push({minX:x-.29,maxX:x+.29,minZ:z-.29,maxZ:z+.29,name:'pier litter bin'});
+  }
   for(const [u,v] of benches){
     const [[x,z],[a,b]]=benchEnds(u,v).map(xy);
     colliders.push({minX:Math.min(x,a)-.25,maxX:Math.max(x,a)+.25,minZ:Math.min(z,b)-.25,maxZ:Math.max(z,b)+.25,name:'pier bench'});
@@ -179,53 +190,175 @@ function washingtonSignal(batch,wall,solid,parent,m){
   facadeLettering(parent,w,'The Embarcadero',label,y,.061,1.84,.31,'#faf7e8','Arial, sans-serif');
 }
 
+// The 2019 ferry photo shows steel sash recessed behind deep concrete jambs.
+// Build each reveal once so the sill and glass stay continuous through corners.
+function shedWindow(w,m,left,right,lo,hi,cols,rows,arch=0){
+  const depth=.19, mid=(left+right)/2, half=(right-left)/2;
+  const head = u => hi+arch*(1-((u-mid)/half)**2);
+  const quad=(mat,a,b,c,d)=>w.batch.quad(mat,...[a,b,c,d].map(([u,y,z])=>w.point(u,y,z)));
+  const pitch=(right-left)/cols;
+  for(let j=0;j<cols;j++){
+    const a=left+j*pitch,b=left+(j+1)*pitch;
+    const column = Math.round(left/pitch)+j, row = lo>4.5 ? 2 : 0;
+    m.glazing.addPanel(w,[a,b],[lo,hi],{columns:[column,column+1],rows:[row,row+1],
+      head:[head(a),head(b)],depth:-depth,filter:row ? [.72,.78,.79] : [.43,.52,.55]});
+    quad(m.soffit,[a,head(a),-depth],[b,head(b),-depth],[b,head(b),0],[a,head(a),0]);
+    if(arch)quad(m.endWall,[a,head(a),0],[b,head(b),0],[b,hi+arch+.03,0],[a,hi+arch+.03,0]);
+    if(j)w.box(m.sash,a-.028,a+.028,lo,head(a)-.012,-depth,-depth+.058);
+  }
+  for(let j=1;j<rows;j++){
+    const y=lo+(hi-lo)*j/rows;
+    w.box(m.sash,left,right,y-.022,y+.022,-depth,-depth+.05);
+  }
+  for(const x of [left,right]){
+    quad(m.soffit,[x,lo,0],[x,lo,-depth],[x,hi,-depth],[x,hi,0]);
+  }
+  w.box(m.sill,left-.035,right+.035,lo-.055,lo,-depth,.045);
+}
+
+function apronDoor(w,m,u,width,top,frame){
+  const a=u-width/2,b=u+width/2,hi=top-.17;
+  w.box(frame,a-.13,a,.045,top,-.21,.04);
+  w.box(frame,b,b+.13,.045,top,-.21,.04);
+  w.box(frame,a,b,hi,top,-.21,.04);
+  w.panel(m.door,a,b,.06,hi,-.09);
+  m.glazing.addPanel(w,[a+.095,b-.095],[.44,hi-.11],{columns:[u,u+.89],rows:[0,1],
+    depth:-.075,filter:[.34,.43,.50]});
+  w.box(m.sill,a+.10,a+.145,.91,1.22,-.076,-.012);
+  w.box(m.sill,a,b,.05,.085,-.22,.048);
+}
+
+function shedEnd(w,m,parent){
+  const pitch=w.length/3;
+  for(let bay=0;bay<3;bay++){
+    const a=bay*pitch,b=a+pitch,mid=(a+b)/2;
+    const left=mid-2.68,right=mid+2.68;
+    const arch = bay===1 ? .48 : 0;
+    const door=bay!==1;
+    w.panel(m.endWall,a,left,.035,8.24);
+    w.panel(m.endWall,right,b,.035,8.24);
+    w.panel(m.endWall,left,right,3.52,5.04);
+    w.panel(m.endWall,left,right,6.72+(arch ? arch+.03 : 0),8.24);
+    shedWindow(w,m,left,right,5.04,6.72,8,3,arch);
+    shedWindow(w,m,left,right,1.00,3.52,8,3);
+    if(door){
+      const width=1.23,top=2.48;
+      w.panel(m.endWall,left,mid-width/2-.13,.035,1);
+      w.panel(m.endWall,mid+width/2+.13,right,.035,1);
+      // Broad concrete surround embedded in the lower steel window.
+      w.box(m.endWall,mid-1.02,mid-width/2,.035,top,-.18,.065);
+      w.box(m.endWall,mid+width/2,mid+1.02,.035,top,-.18,.065);
+      w.box(m.endWall,mid-1.02,mid+1.02,top,top+.33,-.18,.065);
+      apronDoor(w,m,mid,width,top,m.sash);
+    }else w.panel(m.endWall,left,right,.035,1);
+    w.box(m.endWall,a-.21,a+.22,.045,8.42,-.15,.19);
+  }
+  const mid=w.length/2;
+  for(const [a,h,b,k] of [[pitch,8.24,mid,9.48],[mid,9.48,pitch*2,8.24]]){
+
+    w.batch.quad(m.endWall,w.point(a,8.22,0),w.point(b,8.22,0),w.point(b,k,0),w.point(a,h,0));
+    w.batch.quad(m.sill,w.point(a,h,.09),w.point(b,k,.09),w.point(b,k+.11,.09),w.point(a,h+.11,.09));
+    w.batch.quad(m.roof,w.point(a,h,-2.8),w.point(b,k,-2.8),w.point(b,k,0),w.point(a,h,0));
+  }
+  for(const u of [pitch,pitch*2])w.box(m.endWall,u-.32,u+.32,.05,8.59,-.21,.24);
+  facadeLettering(parent,w,'· P I E R · 1 ·',mid,8.54,.10,3.4,.56,'#303b40');
+  facadeLettering(parent,w,'PROLOGIS',mid+.30,4.23,.10,3.22,.69,'#203345','Arial, sans-serif');
+  const cx=mid-1.61,cy=4.23;
+  for(let i=0;i<16;i++){
+    const pos=(j,r)=>w.point(cx+r*Math.cos(j*Math.PI/8),cy+r*Math.sin(j*Math.PI/8),.09);
+    w.batch.quad(i<7?m.enamel:m.sash,pos(i,.23),pos(i,.42),pos(i+1,.42),pos(i+1,.23));
+  }
+}
+
+function shedSide(w,m,segment){
+  // On the exposed southern arm the last wall run has eleven clerestories.
+  // Bays count landward to seaward along each wall segment.
+  const count=Math.max(2,Math.round(w.length/4.85)),pitch=w.length/count;
+  for(let i=0;i<count;i++){
+    const a=i*pitch,b=a+pitch,left=a+.27,right=b-.27,mid=(left+right)/2;
+    const door=i%5===4, high=i%7===0 && !door;
+    const low = door ? .24 : high ? 3.03 : 1.18;
+    w.panel(m.sideWall,a,left,.035,8.23);
+    w.panel(m.sideWall,right,b,.035,8.23);
+    w.panel(m.sideWall,left,right,.035,low);
+    w.panel(m.sideWall,left,right,4.38,6.08);
+    w.panel(m.sideWall,left,right,7.42,8.23);
+    shedWindow(w,m,left,right,6.08,7.42,4,2);
+    shedWindow(w,m,left,right,low,4.38,4,high?2:3);
+    if(door)apronDoor(w,m,mid,1.04,2.43,m.sash);
+    if(door){
+      w.box(m.sill,a,mid-.68,.26,.31,-.03,.06);
+      w.box(m.sill,mid+.68,b,.26,.31,-.03,.06);
+    }else w.box(m.sill,a,b,.26,.31,-.03,.06);
+    // Cast concrete pilasters have sloped shoulders beneath the eaves.
+    w.box(m.sideWall,a-.10,a+.13,.04,7.05,-.035,.18);
+    const top=7.93;
+    for(const x of [a-.10,a+.13])
+      w.batch.triangle(m.soffit,w.point(x,7.05,.18),w.point(x,top,0),w.point(x,7.05,0));
+    w.batch.quad(m.sideWall,w.point(a-.10,7.05,.18),w.point(a+.13,7.05,.18),
+      w.point(a+.13,top,0),w.point(a-.10,top,0));
+    if(segment>=5 && segment<=7 && i%2===1){
+      w.box(m.sash,mid-.045,mid+.045,5.24,5.43,.01,.27);
+      w.box(m.sill,mid-.14,mid+.14,5.30,5.43,.20,.40);
+    }
+  }
+}
+
 function transitShed(batch,wall,parent,m){
   const ring=shed.map(xy);
   batch.floor(m.roof,ring,8.13);
   for(let j=1;j<ring.length;j++){
     const w=wall(ring[j],ring[j-1]),len=w.length;
-    w.panel(m.stucco,0,len,.04,8.26);
-    w.box(m.trim,0,len,8.16,8.36,-.15,.12);
     if(j===4){
-      const third=len/3;
-      for(let k=0;k<3;k++){
-        const u=(k+.5)*third;
-        w.box(m.trim,k*third-.13,k*third+.14,.06,8.50,-.13,.18);
-        for(const [lo,hi] of [[1.00,3.54],[5.11,6.69]]){
-          w.panel(m.glass,u-2.68,u+2.68,lo,hi,.022);
-          for(let n=-2;n<=2;n++)w.panel(m.metal,u+n*.89-.03,u+n*.89+.03,lo,hi,.037);
-          w.panel(m.metal,u-2.68,u+2.68,hi-.57,hi-.52,.04);
-        }
-      }
-      batch.triangle(m.stucco,w.point(third,8.27,0),w.point(2*third,8.27,0),w.point(len/2,9.81,0));
-      for(const [a,h,b,k] of [[third,8.27,len/2,9.81],[len/2,9.81,2*third,8.27]]){
-        batch.quad(m.trim,w.point(a,h,.1),w.point(b,k,.1),w.point(b,k+.20,.1),w.point(a,h+.20,.1));
-        batch.quad(m.roof,w.point(a,h,-3),w.point(b,k,-3),w.point(b,k,0),w.point(a,h,0));
-      }
-      facadeLettering(parent,w,'· PIER 1 ·',len/2,8.00,.07,4.4,.78,'#55544b');
-    }else if(len>10){
-      const n=Math.max(2,Math.round(len/5.0)),pitch=len/n;
-      for(let k=0;k<n;k++){
-        const u=k*pitch;
-        w.box(m.trim,u,u+.21,.08,8.28,-.18,.16);
-        for(const [lo,hi] of [[1.45,4.36],[6.10,7.30]]){
-          w.panel(m.glass,u+.56,u+pitch-.27,lo,hi,.025);
-          for(let h=1;h<4;h++)w.panel(m.metal,u+h*pitch/4,u+h*pitch/4+.045,lo,hi,.039);
-          w.panel(m.metal,u+.56,u+pitch-.27,hi-.63,hi-.57,.041);
-        }
-      }
+      for(const [a,b] of [[0,len/3],[len*2/3,len]])w.box(m.sill,a,b,8.19,8.33,-.14,.12);
+      shedEnd(w,m,parent);
+    }else{
+      w.box(m.sill,0,len,8.19,8.33,-.14,.12);
+      if(len>10) shedSide(w,m,j);
+      else w.panel(m.sideWall,0,len,.035,8.23);
     }
+  }
+  // The ferry view shows a long, low roof monitor ending short of the gable.
+  // Its width, height and ridge position are estimated against the mapped shed.
+  const monitor=[[18.5,27],[7.8,150],[-5.8,150],[4.9,27]].map(xy);
+  for(let i=0;i<monitor.length;i++){
+    const side=wall(monitor[i],monitor[(i+1)%monitor.length]);
+    side.panel(m.monitor,0,side.length,8.12,9.36);
+    side.box(m.sill,0,side.length,9.32,9.45,-.05,.09);
+    const n=Math.ceil(side.length/(i%2 ? .44 : 1.1));
+    for(let j=1;j<n;j++){
+      const u=side.length*j/n;
+      side.panel(m.sash,u-.025,u+.025,8.15,9.32,.025);
+    }
+  }
+  batch.floor(m.roof,monitor,9.37);
+  for(const [u,v,base] of [[13.1,44,9.37],[11.2,66,9.37],[8.3,88,9.37],[5.9,110,9.37],
+    [4.1,130,9.37],[1.1,146,9.37],[3.7,169,8.13],[2.3,182,8.13]]){
+    const [x,z]=xy([u,v]);
+    turned(batch,m.sill,x,z,[[base,.42],[base+.67,.42],[base+.67,.70],[base+.79,.70],[base+1.1,.07]],12);
   }
 }
 
-export function buildPierOne(batch,ground,wall,solid,parent,reflection){
-  const m={stucco:solid('#e1d9c9'),trim:solid('#efe8d8'),reveal:solid('#aca89e'),
+function reflectionBox(ring,height){
+  const xs=ring.map(([x])=>x), zs=ring.map(([,z])=>z);
+  return {min:{x:Math.min(...xs),z:Math.min(...zs)},max:{x:Math.max(...xs),z:Math.max(...zs),y:height}};
+}
+
+export function buildPierOne(batch,ground,wall,solid,parent,reflection,concrete,buildings,project){
+  const neighbors=new Set(['San Francisco Ferry Building','Pier 5','Pier 9']);
+  const bounds=buildings.filter(b=>neighbors.has(b.n)).map(b=>reflectionBox(b.p.map(project),b.h));
+  bounds.push(reflectionBox(rect(-29.73,35.11,0,12.8),12.35));
+  const m={glazing:new CurtainWallGlazing(bounds,{waterLevel:-2.2}),stucco:solid('#e1d9c9'),trim:solid('#efe8d8'),reveal:solid('#aca89e'),
+    endWall:solid('#9da9a8'),sideWall:solid('#cbc9bd'),soffit:solid('#666e6d'),
+    monitor:solid('#657679',.62),sash:solid('#384650',.42),sill:solid('#8a9390',.56),door:solid('#364750'),enamel:solid('#3e89a9'),
     metal:solid('#464a46',.43),glass:reflection.clone(),roof:solid('#8e908b')};
+  m.endWall.emissive.set('#71899a');m.endWall.emissiveIntensity=.16;
+  m.sideWall.emissive.set('#b7b4a6');m.sideWall.emissiveIntensity=.24;
   m.glass.color.set('#242f31');
   m.glass.reflectivity=.14;
   m.stucco.emissive.set('#c7beae');m.stucco.emissiveIntensity=.28;
   m.trim.emissive.set('#e3dbca');m.trim.emissiveIntensity=.28;
-  const deck=solid('#b8b8ad'),edge=solid('#8a9087'),pile=solid('#514f45'),wood=solid('#887359');
+  const edge=solid('#8a9087'),pile=solid('#514f45'),iron=solid('#343d3d',.5);
   const underDeck=solid('#383a34');
   // A recessed fascia and a second line of timber piles sit in shade below the
   // outer apron. Leave the spaces between bents open to the water.
@@ -239,7 +372,7 @@ export function buildPierOne(batch,ground,wall,solid,parent,reflection){
       seg.box(underDeck,u-.26,u+.26,-3.1,-.65,-1.84,-1.3);
     }
   }
-  ground.floor(deck,[...shoreline,[-34.5,-9],[104,-8.5]].map(xy),.036);
+  ground.floor(concrete,[...shoreline,[-34.5,-9],[104,-8.5]].map(xy),.036);
   // The quayside and timber piles follow the surveyed coastline through the bends.
   for(let i=1;i<shoreline.length;i++){
     const seg=wall(xy(shoreline[i-1]),xy(shoreline[i]));
@@ -252,13 +385,32 @@ export function buildPierOne(batch,ground,wall,solid,parent,reflection){
     }
     for(const h of [.28,.54,.80,1.10])seg.box(m.metal,0,seg.length,h-.019,h+.019,-.023,.023);
   }
+  for(const [u,v] of bins){
+    const [x,z]=xy([u,v]);
+    turned(batch,iron,x,z,[[.04,.28],[.13,.32],[.87,.32],[.94,.35],[.99,.29],[.99,.20],[.70,.20]],16);
+  }
   for(const [u,v] of benches){
-    const [a,b]=benchEnds(u,v),w=wall(xy(a),xy(b));
-    for(const x of [.23,1.81])w.box(m.metal,x-.052,x+.052,.04,.88,-.22,.23);
-    for(let j=0;j<4;j++)w.box(wood,0,2.04,.445,.495,-.25+j*.12,-.15+j*.12);
-    for(const y of [.60,.75])w.box(wood,0,2.04,y,y+.11,-.23,-.17);
+    const [a,b]=benchEnds(u,v).map(xy);
+    const w=wall(a,b),len=w.length;
+    for(const x of [.18,len-.18]){
+      for(const d of [-.22,.22]){
+        const [px,,pz]=w.point(x,0,d);
+        turned(batch,iron,px,pz,[[.04,.051],[.075,.051],[.075,.031],[.46,.031]],8);
+      }
+      w.box(iron,x-.043,x+.043,.412,.455,-.27,.25);
+      w.box(iron,x-.03,x+.03,.43,.81,-.285,-.235);
+    }
+    for(let j=0;j<7;j++){
+      const d=-.24+j*.071;
+      w.box(iron,0,len,.45,.48,d,d+.056);
+    }
+    for(let j=0;j<5;j++){
+      const y=.51+j*.072,d=-.245-j*.014;
+      w.box(iron,0,len,y,y+.058,d-.034,d);
+    }
   }
   bulkhead(batch,wall,parent,m);
   transitShed(batch,wall,parent,m);
+  m.glazing.finish(parent,'Pier 1 shed glazing');
   washingtonSignal(batch,wall,solid,parent,m);
 }

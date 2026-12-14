@@ -1,3 +1,4 @@
+import { buildPierOne } from './PierOne.js';
 import { addWaterfrontPalms } from './WaterfrontPalms.js';
 import { plazaPalms } from './HarryBridgesPlaza.js';
 import { buildMarketApproach, allowMarketApproach } from './MarketApproach.js';
@@ -774,6 +775,7 @@ export class HowardFrontage {
     buildAgricultureBuilding(batch,waterfrontWall,solid);
     const paving=waterfrontPavers();
     buildMarketApproach(batch,this.ground,waterfrontWall,solid,{roads,concrete,walk,white,paving,parent:this.parent,baysideGlass:this.baysideGlass});
+    buildPierOne(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,bay?.buildings ?? [],project);
     buildSouthFerryTerminal(this.parent,batch,this.ground,waterfrontWall,solid,paving);
     buildPier14(batch,this.ground,waterfrontWall,{frame:this.frame,concrete,dark:this.dark,paving});
     buildMissionCrossing(batch, this.ground, shore, {roads,concrete,walk,white,yellow,green,dark:this.dark,frame:this.frame,joint:this.joint});

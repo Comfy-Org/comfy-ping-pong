@@ -3,7 +3,7 @@ import { buildHarryBridgesPlaza, allowHarryBridgesPlaza, onHarryBridgesPlaza } f
 // © OpenStreetMap contributors (ODbL). Local metres. Herb Caen Way 162324916,
 // signalized crossing 779448260–263 / 196662105 and plaza walks 196662077–110.
 // Carriageway widths, path widths, court edging and lamp dimensions are estimates.
-import { allowPierOne, buildPierOne, pierOneZone } from './PierOne.js';
+import { allowPierOne, pierOneZone } from './PierOne.js';
 import { offsetPath } from './MissionCrossing.js';
 import { allowBocceTerrace, buildBocceTerrace } from './BocceTerrace.js';
 import { turned } from './WaterfrontFixtures.js';
@@ -131,7 +131,6 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   for(const path of crossings) ground.strip(asphalt,path,4.0,-.062);
   for(const [a,b] of [[crossing[1],crossing[4]],[crossing.at(-3),crossing.at(-1)],
     [steuartCrossing[0],steuartCrossing.at(-1)],[marketCrossings[0][0],marketCrossings[0].at(-1)],[marketCrossings[1][5],marketCrossings[1][8]]])paintCrossing(batch,white,a,b);
-  buildPierOne(batch,ground,wall,solid,parent,baysideGlass);
   buildFerryBuilding(batch,ground,wall,solid,paving,parent,baysideGlass);
   buildHarryBridgesPlaza(batch,ground,wall,solid);
   buildBocceTerrace(batch,ground,wall,solid,lawn);
