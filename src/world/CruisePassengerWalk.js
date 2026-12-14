@@ -9,7 +9,7 @@ import {facadeLettering} from './FacadeLettering.js';
 const curb=-2.15,wallX=6.9;
 export const passengerEnd=117.55;
 const posts=Array.from({length:15},(_,i)=>28.8+6*i);
-const bollards=Array.from({length:49},(_,i)=>29.55+1.78*i);
+const bollards=Array.from({length:49},(_,i)=>29.55+1.78*i).filter(d=>d<43 || d>46.3);
 const zone={id:'pier-27-passenger-walk',name:'Pier 27 · Passenger pick-up and drop-off'};
 const apron=[[-8.6,22],[-6.5,22],[1.3,27.9],[1.3,29.9],[curb,30.6],[-4.6,27.2],[-8.6,24.5]];
 const walk=[[curb,27.6],[3.05,27.6],[3.05,29.26],[wallX,29.26],[wallX,passengerEnd],[curb,passengerEnd]];
@@ -40,7 +40,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,siding,
   const end=passengerEnd,base=deck+.05,canopy=deck+6.75;
   const steel=solid('#77899e'),soffit=solid('#627489'),joint=solid('#586575'),trim=solid('#b9c2d0');
   soffit.emissive.set('#252e39');
-  const sign=solid('#374250'),slabs=solid('#78869a'),road=solid('#9fadc4'),paint=solid('#dadad5');
+  const sign=solid('#374250'),slabs=solid('#78869a'),road=solid('#a5b9d7'),paint=solid('#dadad5');
   const asphalt=new THREE.TextureLoader().load(new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href);
   asphalt.colorSpace=THREE.SRGBColorSpace;asphalt.wrapS=asphalt.wrapT=THREE.RepeatWrapping;
   asphalt.repeat.setScalar(.26);asphalt.anisotropy=4;road.map=asphalt;road.userData.groundTiling=true;
@@ -66,11 +66,28 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,siding,
   slabs.map=grain;slabs.userData.groundTiling=true;
   floor(slabs,apron,base);
   floor(slabs,walk,base);
-  box(road,-22,curb,start,end,deck-.14,deck+.004);
+  road.emissive.set('#1e2634');
+  // The one-way drive continues past the terminal to its turning apron.
+  floor(road,[[-15.45,start],[curb,start],[curb,156],[-5.6,164.2],[-9.5,167],
+    [-17.3,168.1],[-17.3,162.4],[-13.8,159.6],[-15.45,152]],deck+.004);
   box(solid('#a6aeb9'),curb-1.05,curb,start,end,deck+.005,deck+.015);
   box(trim,curb-.09,curb+.04,start,end,deck+.013,base+.004);
-  box(warningTile(solid),curb+.10,curb+.80,start+.3,end-.3,base,base+.009);
-  for(let x=-14;x<-4;x+=3.65)box(paint,x,x+.085,start,end,deck+.005,deck+.009);
+  const tactile=warningTile(solid);
+  box(tactile,curb+.10,curb+.80,start+.3,end-.3,base,base+.009);
+  box(tactile,-14.16,-13.47,43.12,46.03,base,base+.009);
+  for(const [a,b] of [[start,42.7],[46.6,end]])box(paint,-10.69,-10.60,a,b,deck+.005,deck+.009);
+  for(let d=48;d<end-2;d+=6.1)box(paint,-5.42,-5.33,d,d+2.1,deck+.005,deck+.009);
+  for(let d=48;d<end-2;d+=6.1)box(paint,-13.75,-13.66,d,d+2.1,deck+.005,deck+.009);
+  const roadMark=local(0,0,1,0);
+  for(const [word,x,d] of [['ONLY',-12.85,72],['MERGE',-12.85,52.6]]){
+    const label=facadeLettering(parent,roadMark,word,x,deck+.023,-d,1.43,3.54,'#dfdfd9','Arial',{weight:800});
+    label.rotateX(-Math.PI/2);
+  }
+  for(const d of [52.3,94.2])for(const x of [-4.03,-8.31]){
+    const w=local(x,d,x,d+1);
+    w.box(paint,0,1.65,deck+.006,deck+.014,-.116,.116);
+    w.batch.triangle(paint,w.point(1.56,deck+.014,-.42),w.point(1.56,deck+.014,.42),w.point(2.65,deck+.014,0));
+  }
   for(let d=start;d<end;d+=1.82)box(joint,curb+.82,wallX,d,d+.012,base,base+.004);
   for(let x=curb+2.25;x<wallX;x+=2.25)box(joint,x,x+.012,start,end,base,base+.004);
 

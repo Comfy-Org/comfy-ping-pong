@@ -272,9 +272,10 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
       f.panel(reverseBanner,.10,.74,deck+4.91,deck+6.86,.03);
     }
   }
-  const flags=new THREE.InstancedMesh(printPlane,pierSignFace(true),banners.length);
+  const bannerMaterial=pierSignFace(true);
+  const flags=new THREE.InstancedMesh(printPlane,bannerMaterial,banners.length);
   banners.forEach((matrix,i)=>flags.setMatrixAt(i,matrix));parent.add(flags);
   buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil});
   plazaPlants(batch,solid,parent);
-  buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck);
+  buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck,instanceFixture,bannerMaterial);
 }

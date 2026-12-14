@@ -86,13 +86,13 @@ export function buildOrnamentalBeds(parent,beds,project,height){
   const models=new Map();
   for(const name of names)models.set(name,[ornamentalGeometry(name),cardGeometry(name)]);
   const rand=randomStream(9163),dummy=new THREE.Object3D(),groups=new Map();
-  for(const {ring,kind:baseKind,accent,spacing,height:soilHeight=height} of beds){
+  for(const {ring,kind:baseKind,accent,spacing,scale=1,height:soilHeight=height} of beds){
     const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]),maxX=Math.max(...xs),maxY=Math.max(...ys);
     for(let u=Math.min(...xs);u<maxX;u+=spacing)for(let v=Math.min(...ys);v<maxY;v+=spacing){
       const x=u+rand()*spacing*.83,y=v+rand()*spacing*.84;
       if(!inside(x,y,ring))continue;
       const kind=accent && Math.sin(x*.85+y*.41)+Math.cos(y*1.4)>1.05?accent:baseKind;
-      const [wx,wz]=project([x,y]),size=kind==='silver'?.92+.40*rand():.71+.71*rand();
+      const [wx,wz]=project([x,y]),size=scale*(kind==='silver'?.92+.40*rand():.71+.71*rand());
       const cellX=Math.floor(wx/12)*12+6,cellZ=Math.floor(wz/12)*12+6;
       const key=cellX+','+cellZ;
       if(!groups.has(key))groups.set(key,{cellX,cellZ,plants:new Map()});

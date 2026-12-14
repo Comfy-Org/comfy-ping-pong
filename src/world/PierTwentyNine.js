@@ -316,6 +316,8 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     pavilion(batch,wall,parent,m,x,number);
     fill([[x-5.85,-.42],[x+5.85,-.42],[x+5.85,2.50],[x-5.85,2.50]].map(([u,d])=>site(u,d)),.057,concrete);
   }
+  const freightDoor=solid('#9e9b87'),slat=solid('#858470');
+  freightDoor.emissive.set('#46473b');
   const roofPlan=[site(-149.29,10.8),site(38.17,10.8),site(38.17,.38),site(-149.29,.38)];
   for(const [ring,h] of [[roofPlan,10.95],[shed29,9.82],[shed31,9.82]]){
     batch.floor(m.roof,ring.map(xy),h);
@@ -324,6 +326,25 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       const w=wall(xy(ring[i]),xy(ring[(i+1)%ring.length]));
       w.box(m.stucco,0,w.length,.055,h,-.09,.09);
       w.box(m.lip,0,w.length,h-.20,h+.08,-.15,.15);
+      // Court-facing freight doors alternate with high steel-sash windows.
+      // Bay widths follow the April 2022 pickup-lane view of the long shed.
+      if(ring===shed29 && (i===2 || i===3)){
+        const bays=Math.max(1,Math.round(w.length/14.3)),pitch=w.length/bays;
+        for(let j=0;j<bays;j++){
+          const x=(j+.5)*pitch;
+          w.box(m.reveal,x-3.27,x+3.27,.12,5.84,.091,.13);
+          w.panel(freightDoor,x-3.12,x+3.12,.17,5.69,.15);
+          for(let y=.42;y<5.65;y+=.22)w.panel(slat,x-3.10,x+3.10,y,y+.016,.153);
+          for(const side of [-1,1]){
+            const c=x+side*pitch*.356;
+            w.box(m.frame,c-1.34,c+1.34,4.05,5.83,.09,.14);
+            w.panel(m.glass,c-1.25,c+1.25,4.15,5.73,.15);
+            for(const dx of [-.64,0,.64])w.box(m.frame,c+dx-.018,c+dx+.018,4.15,5.73,.15,.17);
+            w.panel(m.frame,c-1.26,c+1.26,4.92,4.96,.17);
+          }
+          w.box(m.trim,x-pitch/2,x-pitch/2+.29,.10,h-.22,.09,.17);
+        }
+      }
     }
   }
 }

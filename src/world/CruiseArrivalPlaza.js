@@ -208,8 +208,8 @@ export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil}
     for(let i=0;i<count;i++)w.box(paint,(i+.13)*pitch,(i+.68)*pitch,roadY+.004,roadY+.012,-span/2,span/2);
   }
   const bays=f([-1118.6,39.12],[-1080.65,78.74]);
-  const parkingY=roadY-.014;
-  batch.floor(asphalt,[[-1141.97,50.37],[-1125.07,35],[-1079.3,83.12],[-1098.51,102.3]].map(xy),parkingY);
+  const parkingY=.10; // The parking stalls meet the lower waiting walk.
+  batch.floor(asphalt,[[-1165.05,163.13],[-1141.97,50.37],[-1125.07,35],[-1080.20,82.49],[-1103.78,104.94],[-1125.50,125.56],[-1146.97,145.96]].map(xy),parkingY);
   for(let x=1.40;x<bays.length-2.7;x+=2.88)bays.box(paint,x,x+.08,parkingY+.003,parkingY+.008,-5.45,-.38);
   const divider=f([-1114.3,34.47],[-1068.64,80.6]);
   for(let x=3.4;x<divider.length-3;x+=6)divider.box(paint,x,x+2.2,roadY+.002,roadY+.009,-.055,.055);
