@@ -19,10 +19,10 @@ const shore=[[-262.69,14.65],[-317.84,15.5],[-317.87,19.25],[-329.19,19.54],
   [-364.62,16.69],[-373.5,16.85]];
 const curb=u=>-5.52-(u+263)*.016;
 const rect=(a,b,v,w)=>[[a,v],[b,v],[b,w],[a,w]];
-const quayOrigin=xy([-466,-56]),along=xy([-465,-56]),out=xy([-466,-55]);
+const quayOrigin=xy([-572.18,-56]),along=xy([-571.18,-56]),out=xy([-572.18,-55]);
 const quayU=([x,,z])=>(x-quayOrigin[0])*(along[0]-quayOrigin[0])+(z-quayOrigin[1])*(along[1]-quayOrigin[1]);
 const quayV=([x,,z])=>(x-quayOrigin[0])*(out[0]-quayOrigin[0])+(z-quayOrigin[1])*(out[1]-quayOrigin[1]);
-export const broadwayTerrainCut=[quayU,p=>205.2-quayU(p),quayV,p=>96-quayV(p)];
+export const broadwayTerrainCut=[quayU,p=>311.38-quayU(p),quayV,p=>96-quayV(p)];
 // Keep the front sidewalk and both public bayside pockets in one polygon.
 const promenadeWalk=[[-260.8,curb(-260.8)],[-374,curb(-374)],[-374,16.82],[-364.62,16.69],
   [-364.49,20.66],[-357.25,20.42],[-357.25,3.35],[-305.5,3.29],[-305.5,15.31],

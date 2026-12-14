@@ -1,0 +1,348 @@
+// Exploratorium frontage. Ground plan in metres from OSM 25478444, 1390720125,
+// 659132373 and 405280553. Heights and setbacks are fitted to the Port's June
+// 2024 street photograph (slide 18). NPS district nomination, section 7, p.133,
+// records two bays per wing, the gabled pavilion and the industrial sash.
+import * as THREE from 'three';
+import { pierPoint as xy, pierCoordinates, archedBay, reflectionBox } from './PierOne.js';
+import { allowFootprint } from './WalkableFootprint.js';
+import { CurtainWallGlazing } from './CurtainWallGlazing.js';
+import { facadeLettering } from './FacadeLettering.js';
+import { turned, beam } from './WaterfrontFixtures.js';
+
+const north=-572.18, join=-464.8;
+const curb=u=>-1.90-(u+466)*.015;
+const west=u=>-40.79-(u+466)*.0195;
+const rightCorner=[-511.15,7.29],center=[-539.78,8.55],leftCorner=[-565.60,8.27];
+const frontAt=u=>center[1]+(u-center[0])*(u>center[0]?-.044:.0108);
+const archWidth=4.42,doorDepth=1.42;
+const southEdge=[[-502.68,19.40],[-502.07,49.44],[-509.60,49.57],[-512.93,49.50],
+  [-510.41,205.18],[-503.47,204.96],[-502.81,263.01],[-522.8,263.45]];
+const southApron=[...southEdge,[-522.8,258.29],[-514.87,258.20],[-518.11,58.35],[-520,48.69],[-523.67,37],[-516.04,36.89],[-516.22,19.10],[-510.25,18.61]];
+const quay=[[join,curb(join)],[north,curb(north)],[north,16.5],[-565.7,16.5],leftCorner,
+  [center[0]-archWidth,frontAt(center[0]-archWidth)],[center[0]-archWidth,center[1]+doorDepth-.16],
+  [center[0]+archWidth,center[1]+doorDepth-.16],[center[0]+archWidth,frontAt(center[0]+archWidth)],
+  rightCorner,[-510.25,18.61],[-502.68,19.40],[join,18.81]];
+const sidewalk=[[join,west(join)-2.15],[-561.09,-41.31],[-565.3,-41.9],[-565.3,-37.4],[-561.09,-36.9],[join,west(join)+2.15]];
+const cross=[[-562.7,3.8],[-560.40,3.8],[-559.99,-39.45],[-562.32,-39.45]];
+const island=[[-561.82,-22.04],[-556.03,-22.12],[-555.71,-21.49],[-532.82,-21.81],
+  [-532.85,-23.22],[-522,-23.40],[-521.97,-22.38],[-519.42,-22.44],[-519.49,-24.99],
+  [-522.02,-25.02],[-522,-24.57],[-532.9,-24.44],[-532.92,-24.77],[-555.81,-24.45],
+  [-556.04,-23.4],[-561.82,-23.38]];
+const lamps=[[-522.29,-1.96,7.65],[-511.80,-.73,5.50],[-497.86,-.18,5.69]];
+// Low faceted covers on the paved quay, estimated from the Port's two 2024 views.
+const covers=[[-471.8,12.8,1.95],[-478.7,16.4,2.18],[-485.1,11.4,1.15],
+  [-492.0,15.4,1.75],[-497.8,12.9,2.03]];
+const pylon=[-502.41,7.95];
+const zone={id:'pier-fifteen',name:'Pier 15 · Exploratorium'};
+export const pierFifteenPalms=[[-481.17,-14.74],[-481.48,-25.35],[-512.68,-13.88]].map(xy);
+
+export function pierFifteenZone(x,z){
+  const [u,v]=pierCoordinates(x,z);
+  return u>=north && u< -466 && v>=-44 && v<=263.5 ? zone:null;
+}
+export function allowPierFifteen(extend,colliders){
+  for(const ring of [quay,southApron,sidewalk,cross,island])allowFootprint(ring.map(xy),extend,.13,.24);
+  // Bridge the two paving polygons across their coincident survey edge.
+  allowFootprint([[-509,17.5],[-504,17.5],[-504,21.0],[-509,21.0]].map(xy),extend,.14);
+  for(const [u,v,r] of [...lamps.map(([u,v])=>[u,v,.27]),[...pylon,.50],...covers.map(([u,v,r])=>[u,v,r*.78])]){
+    const [x,z]=xy([u,v]);
+    colliders.push({name:'Pier 15 promenade fixture',minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r});
+  }
+}
+
+// An original light display for the arched transom. Its outline follows the
+// vault and the image stays behind the masonry as the viewer moves past.
+function archedDisplay(parent,front,r,spring,rise){
+  const canvas=document.createElement('canvas');
+  canvas.width=512;canvas.height=384;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#373644';ctx.fillRect(0,0,512,384);
+  let seed=52311;
+  function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
+  const hues=['#c18950','#9db064','#a7ad67','#bf788a','#81758e','#539889','#a7764d'];
+  for(let i=0;i<1150;i++){
+    const x=random()*545-16,y=random()*430-20,length=8+random()*80;
+    ctx.strokeStyle=hues[Math.floor((x/72+random()*2+hues.length)%hues.length)];
+    ctx.globalAlpha=.20+random()*.54;ctx.lineWidth=1+random()*4;
+    ctx.beginPath();ctx.moveTo(x,y);
+    ctx.quadraticCurveTo(x+9,y-length*.68,x+(x-250)*length/310,y-length);ctx.stroke();
+  }
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+  const positions=[],uv=[],indices=[],base=3.55,top=spring+rise;
+  for(let i=0;i<=48;i++){
+    const t=i/48,x=r*(2*t-1),h=spring+rise*Math.sqrt(Math.max(0,1-(x/r)**2));
+    positions.push(...front.point(x,base,-doorDepth),...front.point(x,h,-doorDepth));
+    uv.push(t,0,t,(h-base)/(top-base));
+    if(i){const k=i*2;indices.push(k-2,k,k+1,k-2,k+1,k-1);}
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const panel=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({map,side:THREE.DoubleSide,roughness:.75}));
+  panel.name='Pier 15 arched display';parent.add(panel);
+}
+
+function renderBulkhead(batch,wall,parent,m,buildings,project){
+  const glass=new CurtainWallGlazing(buildings.filter(b=>!b.part && b.p.length).filter(b=>{
+    const [u,v]=pierCoordinates(...project(b.p[0]));return v<0 && Math.hypot(u-center[0],v)<190;
+  }).map(b=>reflectionBox(b.p.map(project),b.h)),{steelSash:true});
+  const front=wall(xy(center),xy([center[0]+1,center[1]]));
+  // Build the wall around each opening. The return faces give the sash depth
+  // when viewed obliquely from the south sidewalk.
+  function windowRow(w,openings,lo,hi,bars){
+    let last=0;
+    for(const [index,[at,width]] of openings.entries()){
+      const a=at-width/2,b=at+width/2;
+      w.box(m.stucco,last,a,lo,hi,-.31,0);
+      w.panel(m.sash,a,b,lo,hi,-.30);
+      glass.addPanel(w,[a+.03,b-.03],[lo+.04,hi-.04],{columns:[0,bars],rows:[0,bars],
+        depth:-.26,filter:[.50,.57,.62],interiorGlow:.035});
+      for(let i=1;i<bars;i++){
+        const x=a+width*i/bars,y=lo+(hi-lo)*i/bars;
+        w.box(m.sash,x-.018,x+.018,lo,hi,-.26,-.21);
+        w.box(m.sash,a,b,y-.018,y+.018,-.26,-.21);
+      }
+      if(lo<2 && index%3!==0){
+        const wide=width*.72,mat=index%3===1?m.posterBlue:m.banner;
+        w.panel(mat,at-wide/2,at+wide/2,lo+.49,hi-.46,-.184);
+        const y=(lo+hi)/2;
+        for(let j=0;j<24;j++){
+          const arc=(k,rad)=>w.point(at+rad*Math.cos(k*Math.PI/12),y+rad*Math.sin(k*Math.PI/12),-.177);
+          batch.quad(m.posterInk,arc(j,.32),arc(j+1,.32),arc(j+1,.332),arc(j,.332));
+        }
+        w.panel(m.posterInk,at-wide*.23,at+wide*.23,y-.48,y-.448,-.17);
+      }
+      w.box(m.trim,a-.04,b+.04,lo-.095,lo,-.32,.055);
+      last=b;
+    }
+    w.box(m.stucco,last,w.length,lo,hi,-.31,0);
+  }
+  function wing(w,bays){
+    const pitch=w.length/bays;
+    const openings=count=>Array.from({length:bays*count},(_,i)=>{
+      const col=i%count,mid=Math.floor(i/count)*pitch;
+      return [mid+pitch*(.12+.76*(col+.5)/count),pitch*.58/count];
+    });
+    for(const [lo,hi] of [[.04,1.08],[3.99,5.38],[7.34,8.55]])w.box(m.stucco,0,w.length,lo,hi,-.31,0);
+    windowRow(w,openings(3),1.08,3.99,5);windowRow(w,openings(4),5.38,7.34,3);
+    for(const [lo,hi,d,mat] of [[.14,.23,.07,m.trim],[5.22,5.31,.09,m.trim],[8.12,8.22,.15,m.shadow],
+      [8.22,8.48,.22,m.trim],[8.48,8.77,.11,m.stucco]])w.box(mat,-.07,w.length+.07,lo,hi,-.40,d);
+  }
+  const half=8.47,shoulder=11.52,spring=5.24,rise=4.24;
+  wing(wall(xy(leftCorner),xy([center[0]-half,frontAt(center[0]-half)])),2);
+  wing(wall(xy([center[0]+half,frontAt(center[0]+half)]),xy(rightCorner)),2);
+  wing(wall(xy(rightCorner),xy([-510.25,18.61])),1);
+  wing(wall(xy([-565.62,15.47]),xy(leftCorner)),1);
+  for(const outline of [[leftCorner,[-548.25,8.45],[-548.25,16],[-565.62,15.47]],
+    [[-531.31,8.18],rightCorner,[-510.25,18.61],[-531.31,18.9]]]){
+    batch.floor(m.roof,outline.map(xy),8.51);
+  }
+  front.box(m.stucco,-half,half,10.15,shoulder,-6.95,-.07);
+  const r=archWidth;
+  archedBay(batch,front,m,0,r,rise,spring,shoulder,doorDepth,.65);
+  for(const side of [-1,1]){
+    const interval=(a,b)=>side<0?[-b,-a]:[a,b];
+    front.box(m.stucco,...interval(r,half),.04,shoulder,-6.94,0);
+    front.box(m.trim,...interval(r,r+.65),.05,spring,-.08,.11);
+    for(const [lo,hi,d] of [[.10,.39,.29],[.50,.71,.24],[1.55,1.66,.20]]){
+      front.box(m.trim,...interval(r,half),lo,hi,-.06,d);
+    }
+    const x=side*6.63;
+    front.panel(m.shadow,x-.56,x+.56,2,2.63,.06);
+    front.box(m.iron,x-.15,x+.15,3.11,8.16,.07,.59);
+    front.box(m.iron,x-.85,x+.85,8.08,8.16,.48,.60);
+    front.panel(m.banner,x-.69,x+.69,3.62,8.03,.60);
+    facadeLettering(parent,front,'◯',x,5.66,.618,1.02,1.25,'#ecebe8','Arial, sans-serif');
+  }
+  const crest=[[-half,12.72],[-4.95,12.72],[-4.61,12.50],[-.49,14.24],[.49,14.36],[4.61,12.50],[4.95,12.72],[half,12.72]];
+  for(let i=1;i<crest.length;i++){
+    const [a,h]=crest[i-1],[b,k]=crest[i];
+    for(const depth of [0,-6.95])batch.quad(m.stucco,front.point(a,shoulder,depth),front.point(b,shoulder,depth),front.point(b,k,depth),front.point(a,h,depth));
+    batch.quad(m.trim,front.point(a,h,0),front.point(b,k,0),front.point(b,k,-6.95),front.point(a,h,-6.95));
+    for(const [dy,height,depth,mat] of [[-.76,.16,.21,m.shadow],[-.60,.24,.27,m.trim],[-.10,.12,.19,m.trim]]){
+      batch.quad(mat,front.point(a,h+dy,depth),front.point(b,k+dy,depth),front.point(b,k+dy+height,depth),front.point(a,h+dy+height,depth));
+    }
+  }
+  for(const x of [-half,half]){
+    front.box(m.stucco,x-.05,x+.05,8.44,12.72,-6.95,0);
+    for(const [lo,hi,d,mat] of [[11.96,12.12,.21,m.shadow],[12.12,12.36,.27,m.trim],[12.61,12.73,.19,m.trim]]){
+      front.box(mat,x-d,x+d,lo,hi,-6.99,.12);
+    }
+  }
+  {
+    const rim=t=>front.point((r+.63)*Math.cos(t),spring+(rise+.63)*Math.sin(t),.15);
+    for(let j=0;j<40;j++){
+      const a=Math.PI*j/40,b=a+Math.PI/40;
+      const inner=t=>front.point((r+.45)*Math.cos(t),spring+(rise+.45)*Math.sin(t),.17);
+      batch.quad(m.trim,inner(a),inner(b),rim(b),rim(a));
+    }
+  }
+  batch.quad(m.trim,front.point(-.33,9.72,.19),front.point(.33,9.72,.19),front.point(.45,10.52,.19),front.point(-.45,10.52,.19));
+  facadeLettering(parent,front,'· PIER · 15 ·',0,11.31,.18,4.9,1.12,'#403f43');
+  const [fx,,fz]=front.point(0,0,-2.45);
+  turned(batch,m.iron,fx,fz,[[14.12,.065],[21.10,.04],[21.18,.069]],10);
+  const flag=(t,y)=>front.point(t*.9,21.04-.43*t-y*.75,-2.45+.12*Math.sin(8*t+y));
+  for(let i=0;i<9;i++)for(let j=0;j<7;j++){
+    const a=i/9,b=(i+1)/9,lo=j/7,hi=(j+1)/7;
+    const cloth=i<4 && j<4?m.navy:j%2?m.trim:m.red;
+    batch.quad(cloth,flag(a,lo),flag(b,lo),flag(b,hi),flag(a,hi));
+  }
+  front.panel(m.sash,-r,r,.05,spring,-doorDepth-.05);
+  glass.addPanel(front,[-r+.04,r-.04],[.12,3.45],{columns:[0,6],rows:[0,1],depth:-doorDepth,filter:[.32,.39,.40]});
+  for(const x of [-3,-1.5,0,1.5,3])front.box(m.iron,x-.036,x+.036,.10,3.55,-doorDepth,-doorDepth+.045);
+  archedDisplay(parent,front,r,spring,rise);
+  glass.finish(parent,'Pier 15 recessed industrial sash');
+}
+
+function transitShed(batch,wall,m){
+  // Surveyed shoreline and shed perimeter. The stepped south wall and glass
+  // sash are visible across the open slip from the approach at Pier 9.
+  const ring=[[-565.62,15.47],[-564.31,15.49],[-555.95,36.51],[-573.37,36.86],
+    [-570.41,219.51],[-565.82,219.39],[-565.46,232.64],[-571.27,232.76],[-570.76,254.56],
+    [-552.33,254.18],[-552.29,258.65],[-514.87,258.20],[-518.11,58.35],[-520,48.69],
+    [-523.67,37],[-516.04,36.89],[-516.22,19.10],[-510.25,18.61]];
+  batch.floor(m.roof,ring.map(xy),7.47);
+  for(let i=0;i<ring.length;i++){
+    const a=ring[i],b=ring[(i+1)%ring.length],w=wall(xy(b),xy(a)),len=w.length;
+    w.box(m.shed,0,len,.055,7.47,-.12,.015);
+    w.box(m.roof,-.04,len+.04,7.42,7.63,-.29,.13);
+    if(len<10)continue;
+    const bays=Math.max(1,Math.round(len/10.8)),pitch=len/bays;
+    for(let j=0;j<bays;j++){
+      const x=pitch*(j+.5),span=Math.min(2.5,pitch*.28);
+      w.box(m.shadow,j*pitch,j*pitch+.05,.15,7.4,.016,.037);
+      if(len>80){
+        w.box(m.shadow,x-span-.14,x+span+.14,.06,4.04,.017,.07);
+        w.box(m.door,x-span+.05,x+span-.05,.08,3.31,.072,.095);
+        w.box(m.sash,x-.045,x+.045,.08,3.31,.096,.12);
+        w.box(m.roof,x-span-.20,x+span+.20,4.04,4.21,.0,.45);
+      }
+      for(const [lo,hi] of [[len>80?2.53:1.13,3.76],[5.93,6.58]]){
+        w.panel(m.industrial,x-span,x+span,lo,hi,.05);
+        for(let k=1;k<7;k++){
+          const at=x-span+span*k/3.5;
+          w.box(m.sash,at-.027,at+.027,lo,hi,.051,.071);
+        }
+        w.box(m.sash,x-span,x+span,(hi+lo)/2,(hi+lo)/2+.04,.05,.072);
+      }
+    }
+  }
+  // The aerial photograph shows dark PV fields in parallel rows with clear
+  // maintenance strips. They sit on the long sloping shed roofs.
+  for(const [lo,hi] of [[-562,-551],[-549,-538],[-536,-525]]){
+    for(let v=48;v<247;v+=10.4){
+      const x=(u,z)=>u+(z-48)*.014;
+      const corner=(u,z,y)=>{const [a,b]=xy([x(u,z),z]);return [a,y,b];};
+      batch.quad(m.solar,corner(lo,v,7.58),corner(hi,v,7.92),corner(hi,v+9.98,7.92),corner(lo,v+9.98,7.58));
+    }
+  }
+}
+
+function southQuay(batch,ground,wall,m,roads){
+  const paved=[[-506.1,7.98],[join,7.30],[join,18.81],[-502.68,19.40],[-506.1,19.24]];
+  ground.floor(roads,paved.map(xy),.057);
+  const w=wall(xy([join,5.48]),xy([-506.1,4.83]));
+  w.box(m.shadow,0,w.length,.055,.067,-.31,.31);
+  for(let i=0;i<w.length;i+=.68){
+    w.box(m.glassPaver,i,Math.min(i+.65,w.length),.067,.076,-.28,.28);
+    if(Math.floor(i/.68)%3===0){
+      for(const d of [-1.68,1.68])w.box(m.iron,i,Math.min(i+.23,w.length),.055,.16,d,d+.15);
+    }
+  }
+  for(const [u,v,r] of covers){
+    const [x,z]=xy([u,v]),n=12;
+    const point=(i,scale,h)=>[x+r*scale*Math.cos(i*2*Math.PI/n),h,z+r*scale*Math.sin(i*2*Math.PI/n)];
+    for(let i=0;i<n;i++){
+      const face=i%3===1?m.trim:m.stucco;
+      batch.quad(face,point(i,1,.059),point(i+1,1,.059),point(i+1,.75,.53),point(i,.75,.53));
+      batch.triangle(m.trim,point(i,.75,.53),point(i+1,.75,.53),[x,.72,z]);
+      beam(batch,m.joint,point(i,1,.067),point(i,.75,.53),.015);
+    }
+  }
+}
+
+export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,paving,buildings,project){
+  const mats={stucco:'#c6c6c8',trim:'#deddd8',reveal:'#88898c',shadow:'#74767a',iron:'#4b646b',sash:'#323e42',roof:'#9b9b96',
+    banner:'#222833',lamp:'#e4e4d8',white:'#dedfd7',green:'#518c78',shed:'#adae9f',industrial:'#73817d',solar:'#354863',glassPaver:'#8eaa98',joint:'#93928a',navy:'#454e68',red:'#a95553',door:'#5b686a',pile:'#6a5c4d',posterBlue:'#317290',posterInk:'#c6c5c1'};
+  const m=Object.fromEntries(Object.entries(mats).map(([k,c])=>[k,solid(c)]));
+  for(const mat of [m.stucco,m.trim,m.shed]){
+    mat.emissive.set('#b9c0ca');mat.emissiveIntensity=.23;
+  }
+  renderBulkhead(batch,wall,parent,m,buildings,project);
+  transitShed(batch,wall,m);
+  southQuay(batch,ground,wall,m,roads);
+  const fill=(mat,ring,y)=>ground.floor(mat,ring.map(xy),y);
+  const strip=(mat,a,b,width,h)=>batch.strip(mat,[xy(a),xy(b)],width,h);
+  // Floor and walking bounds share the same surveyed outlines at their seam.
+  const wharfConcrete=concrete.clone();
+  wharfConcrete.color.set('#e6eaf4');
+  fill(wharfConcrete,quay,.055);fill(wharfConcrete,southApron,.055);fill(wharfConcrete,sidewalk,.052);
+  fill(roads,[[-466,-56],[north,-56],[north,curb(north)+.08],[-466,curb(-466)+.08]],-.09);
+  fill(concrete,island,.121);
+  // Each curb drops to road grade at the Green Street crosswalk.
+  for(const [a,b] of [[-466,-560.2],[-562.9,north]]){
+    const w=wall(xy([a,curb(a)]),xy([b,curb(b)]));
+    w.box(m.trim,0,w.length,-.11,.055,-.065,.065);
+  }
+  for(const [a,b] of [[-519.1,-511.0],[-501.9,-494.3]]){
+    const w=wall(xy([a,curb(a)-.72]),xy([b,curb(b)-.72]));
+    w.box(m.trim,0,w.length,-.09,.092,-.32,.32);
+    if(a< -510){
+      for(let x=.43;x<w.length-.1;x+=1.62)w.box(m.iron,x-.030,x+.030,.09,.94,-.035,.035);
+      for(const h of [.48,.94])w.box(m.iron,.42,w.length-.35,h,h+.045,-.035,.035);
+    }
+  }
+  const road=wall(xy([-561.57,-2.20]),xy([-561.12,-36.62]));
+  for(let d=.4;d<road.length-.38;d+=1.18)road.box(m.white,d,d+.54,-.088,-.074,-1.22,1.22);
+  for(const v of [-24.84,-21.22]){
+    const a=[-466,v],b=[north,v+3.5];
+    for(const off of [-.7175,.7175]){
+      strip(m.shadow,[a[0],a[1]+off],[b[0],b[1]+off],.145,-.067);
+      strip(m.iron,[a[0],a[1]+off],[b[0],b[1]+off],.06,-.059);
+    }
+    beam(batch,m.iron,[xy(a)[0],5.75,xy(a)[1]],[xy(b)[0],5.75,xy(b)[1]],.017);
+  }
+  // Painted cycle lane beside the boarding refuge visible in the Port photograph.
+  strip(m.green,[-466,-4.76],[-559.83,-3.33],1.44,-.079);
+  for(const v of [-.79,.79])strip(m.white,[-466,-4.76+v],[-559.83,-3.33+v],.08,-.074);
+  for(const [a,b] of [[[-466,-26.10],[-516,-24.59]],[[-466,-15.08],[-516,-13.62]]])ground.strip(paving,[xy(a),xy(b)],3.72,.082);
+  const shore=[[join,18.81],...southEdge];
+  for(let i=1;i<shore.length;i++){
+    const a=shore[i-1],b=shore[i];
+    const w=wall(xy(a),xy(b));
+    w.box(m.shadow,0,w.length,-.68,.054,-.16,.16);
+    // Pile-supported apron and timber fenders show through the guardrail.
+    for(let at=1.45;at<w.length;at+=3.2){
+      const [x,,z]=w.point(at,0,.015);
+      turned(batch,m.pile,x,z,[[-2.8,.23],[-.68,.25]],8);
+    }
+    w.box(m.iron,0,w.length,1.0,1.064,-.041,.041);
+    for(let x=.12;x<w.length;x+=1.57)w.box(m.iron,x-.031,x+.031,.05,1.03,-.04,.04);
+    for(const y of [.24,.46,.67,.85])w.box(m.iron,0,w.length,y,y+.019,-.023,.023);
+  }
+  for(const [u,v,h] of lamps){
+    const [x,z]=xy([u,v]);
+    turned(batch,m.iron,x,z,[[.05,.27],[.16,.29],[.22,.23],[.65,.17],[.79,.20],[.86,.13],[h-.57,.073],[h-.53,.14]],12);
+    turned(batch,m.lamp,x,z,[[h-.53,.09],[h-.40,.18],[h-.14,.19],[h-.095,.12]],10);
+    turned(batch,m.iron,x,z,[[h-.17,.201],[h-.09,.18],[h,.048],[h+.12,.026]],10);
+  }
+  const [u,v]=pylon;
+  const sign=wall(xy(pylon),xy([u+1,v]));
+  sign.box(m.banner,-.59,.59,.055,4.35,-.58,.58);
+  // The marker reads from the street and from the promenade to the south.
+  const side=wall(xy([u+.59,v]),xy([u+.59,v+1]));
+  for(const [face,d] of [[sign,.59],[side,.01]]){
+    facadeLettering(parent,face,'PIERS 15/17',0,4.06,d,1.08,.30,'#f4f4f0','Arial, sans-serif');
+    const label=(text,y,width,height)=>{
+      const word=facadeLettering(parent,face,text,0,y,d,width,height,'#f4f4f0','Arial, sans-serif');
+      word.rotateZ(Math.PI/2);
+    };
+    label('expl',.53,.78,.39);label('ratorium',2.87,1.85,.44);
+    for(let j=0;j<40;j++){
+      const point=(k,r)=>face.point(Math.cos(k*Math.PI/20)*r,1.39+Math.sin(k*Math.PI/20)*r,d+.009);
+      batch.quad(m.trim,point(j,.33),point(j+1,.33),point(j+1,.44),point(j,.44));
+    }
+  }
+}
