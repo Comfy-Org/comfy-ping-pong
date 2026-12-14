@@ -2331,6 +2331,9 @@ export class Lobby {
     this._hidden = g.scene.children.filter((c) => c.visible && !keep.has(c));
     for (const c of this._hidden) c.visible = false;
     this.group.visible = true;
+    this._officeFar = g.camera.far;
+    g.camera.far = Math.max(this._officeFar, 2200);
+    g.camera.updateProjectionMatrix();
     this._fog = g.scene.fog;
     this._bg = g.scene.background;
     g.scene.fog = new THREE.Fog('#d3dde4', 70, 430);
@@ -2356,6 +2359,8 @@ export class Lobby {
     for (const c of this._hidden ?? []) c.visible = true;
     this._hidden = null;
     this.group.visible = false;
+    g.camera.far = this._officeFar;
+    g.camera.updateProjectionMatrix();
     g.scene.fog = this._fog;
     g.scene.background = this._bg;
     this.seats?.dropRemote();

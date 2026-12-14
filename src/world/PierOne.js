@@ -226,6 +226,19 @@ export function buildPierOne(batch,ground,wall,solid,parent,reflection){
   m.stucco.emissive.set('#c7beae');m.stucco.emissiveIntensity=.28;
   m.trim.emissive.set('#e3dbca');m.trim.emissiveIntensity=.28;
   const deck=solid('#b8b8ad'),edge=solid('#8a9087'),pile=solid('#514f45'),wood=solid('#887359');
+  const underDeck=solid('#383a34');
+  // A recessed fascia and a second line of timber piles sit in shade below the
+  // outer apron. Leave the spaces between bents open to the water.
+  const outerApron=shoreline.slice(6,-1);
+  for(let i=1;i<outerApron.length;i++){
+    const seg=wall(xy(outerApron[i-1]),xy(outerApron[i]));
+    seg.box(underDeck,0,seg.length,-1.04,-.48,-.77,-.30);
+    const bents=Math.ceil(seg.length/3.2);
+    for(let j=0;j<bents;j++){
+      const u=(j+.5)*seg.length/bents;
+      seg.box(underDeck,u-.26,u+.26,-3.1,-.65,-1.84,-1.3);
+    }
+  }
   ground.floor(deck,[...shoreline,[-34.5,-9],[104,-8.5]].map(xy),.036);
   // The quayside and timber piles follow the surveyed coastline through the bends.
   for(let i=1;i<shoreline.length;i++){
