@@ -1,3 +1,4 @@
+import { buildPierNineteen, pierNineteenPalms, pier19TerrainCuts } from './PierNineteen.js';
 import { pier17TerrainCut } from './PierSeventeen.js';
 import { museumPlazaTerrainCut } from './ExploratoriumEntrance.js';
 import { lagoonTerrainCut, lagoonReflectors } from './BayObservatory.js';
@@ -754,8 +755,8 @@ export class HowardFrontage {
       ],
       -0.17,
     );
-    batch.quad(sea, [-1350,-2.2,HOWARD_JOIN], [1200,-2.2,HOWARD_JOIN],
-      [1200,-2.2,-1200], [-1350,-2.2,-1200]);
+    batch.quad(sea, [-1550,-2.2,HOWARD_JOIN], [1200,-2.2,HOWARD_JOIN],
+      [1200,-2.2,-1200], [-1550,-2.2,-1200]);
     this.ground.strip(
       walk,
       [
@@ -788,6 +789,7 @@ export class HowardFrontage {
     buildPierSeven(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,instanceFixture);
     buildBroadwayWaterfront(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,instanceFixture);
     buildPierNine(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,paving);
+    buildPierNineteen(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project);
     buildPierFifteen(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project,this.waterTime);
     buildSouthFerryTerminal(this.parent,batch,this.ground,waterfrontWall,solid,paving);
     buildPier14(batch,this.ground,waterfrontWall,{frame:this.frame,concrete,dark:this.dark,paving});
@@ -916,6 +918,7 @@ export class HowardFrontage {
     addWaterfrontPalms(this.parent, this.ground, this.streetFurniture, [
       ['Howard median palms', palmSites],
       ['Pier 3 median palms', pierThreePalms, 1.28],
+      ['Pier 19 median palms', pierNineteenPalms, 1.42],
       ['Pier 15 median palms', pierFifteenPalms, 1.42],
       ['Pier 9 median palms', pierNinePalms, 1.42],
       ['Mission median palms', MISSION_PALMS],
@@ -1009,7 +1012,7 @@ export class HowardFrontage {
     this.parent.getObjectByName('Distant bay horizon').children.forEach(mesh=>{ mesh.frustumCulled=false; });
     this.parent.add(buildBayIslands(project), buildWestBayBridge(project));
     const skyline = new SurfaceBatch();
-    buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset, [broadwayTerrainCut,lagoonTerrainCut,museumPlazaTerrainCut,pier17TerrainCut], this.parent);
+    buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset, [broadwayTerrainCut,lagoonTerrainCut,museumPlazaTerrainCut,pier17TerrainCut,...pier19TerrainCuts], this.parent);
     skyline.finish(this.parent, 'Financial District skyline', false);
   }
 }

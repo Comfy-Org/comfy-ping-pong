@@ -1,3 +1,4 @@
+import { allowPierNineteen, pierNineteenZone } from './PierNineteen.js';
 import { allowPierFifteen, pierFifteenZone } from './PierFifteen.js';
 import { allowPierNine, pierNineZone } from './PierNine.js';
 import { allowBroadwayWaterfront, broadwayWaterfrontZone } from './BroadwayWaterfront.js';
@@ -80,7 +81,7 @@ const courtZone = {id:'embarcadero-plaza',name:'Embarcadero Plaza'};
 export function marketApproachZone(x,z) {
   const terminal = ferryBuildingZone(x,z);
   if (terminal) return terminal;
-  const pier=pierHalfZone(x,z) || pierSevenZone(x,z) || pierFifteenZone(x,z) || pierNineZone(x,z) || broadwayWaterfrontZone(x,z) || pierFiveZone(x,z) || pierThreeZone(x,z) || pierOneZone(x,z);
+  const pier=pierNineteenZone(x,z) || pierHalfZone(x,z) || pierSevenZone(x,z) || pierFifteenZone(x,z) || pierNineZone(x,z) || broadwayWaterfrontZone(x,z) || pierFiveZone(x,z) || pierThreeZone(x,z) || pierOneZone(x,z);
   if (pier) return pier;
   if (onHarryBridgesPlaza(x,z)) return islandZone;
   if (x >= -405 && x <= -228 && z >= -88 && z <= 7) return oneMarketZone;
@@ -113,6 +114,7 @@ export function allowMarketApproach(extend, colliders) {
   allowPierSeven(extend,colliders);
   allowBroadwayWaterfront(extend,colliders);
   allowPierNine(extend,colliders);
+  allowPierNineteen(extend,colliders);
   allowPierFifteen(extend,colliders);
   for(const [x,z] of lamps) colliders.push({minX:x-.13,maxX:x+.13,minZ:z-.13,maxZ:z+.13});
 }
