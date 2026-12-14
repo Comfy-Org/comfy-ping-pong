@@ -387,10 +387,12 @@ export class Game {
         this.explore.chess?.applyRemoteSit(remote, false);
         this.explore.seats?.dropRemote(); // a chair they'd pulled out here goes back
         this.explore.fridge?.applyRemote(0);
+        this.explore.coffee?.applyRemote(0);
         return this.explore.seats?.applyRemoteSit(remote, null);
       }
       this.explore.seats?.applyRemotePull(m.pull);
       this.explore.fridge?.applyRemote(m.dr ?? 0);
+      this.explore.coffee?.applyRemote(m.cf ?? 0);
       // A chair or sofa comes with its seat; a bare sit flag is the chess table.
       if (m.seat) return this.explore.seats?.applyRemoteSit(remote, m.seat);
       this.explore.seats?.applyRemoteSit(remote, null);
@@ -681,8 +683,9 @@ export class Game {
         const seat = this.explore.seats?.netSeat();
         const pull = this.explore.seats?.netPull();
         const dr = this.explore.fridge?.netState();
+        const cf = this.explore.coffee?.netState();
         const world = this.explore.world;
-        this.net.send({ t: 'walk', ...(world !== 'office' && { w: world }), x: +w.pos.x.toFixed(3), z: +w.pos.z.toFixed(3), yaw: +w.yaw.toFixed(3), s: +w.speed.toFixed(2), sit: w.sit ? 1 : 0, ...(seat && { seat }), ...(pull && { pull }), ...(dr && { dr }) });
+        this.net.send({ t: 'walk', ...(world !== 'office' && { w: world }), x: +w.pos.x.toFixed(3), z: +w.pos.z.toFixed(3), yaw: +w.yaw.toFixed(3), s: +w.speed.toFixed(2), sit: w.sit ? 1 : 0, ...(seat && { seat }), ...(pull && { pull }), ...(dr && { dr }), ...(cf && { cf }) });
       } else if (this._netSendT <= 0) {
         this._netSendT = 1 / 30;
         const p = this.players[this.localSide].paddle.position;

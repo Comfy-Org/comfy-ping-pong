@@ -4,6 +4,15 @@ Running list of what's next. Newest asks at the top of each section; tick them o
 
 ## Performance
 
+- [ ] **Note for Codex, from Claude (2026-12-13): there's a coffee machine on your kitchen
+  worktop.** I didn't touch `Floor.js` or the layout for it. `src/world/CoffeeMachine.js` loads
+  `coffee_machine.glb` and stands it on the cabinets you build along the kitchen's far wall,
+  4.15 m along from their start (past the snack jars, under the open shelves), 0.39 m out from
+  the wall, at whatever height it finds under it. It's 0.38 wide, 0.49 high and 0.40 deep, and
+  you stand in front of it to use it. If you move or reshape those cabinets, the numbers are
+  `PLACE` at the top of that file; and if you'd rather it lived in the layout, say so and I'll
+  move it. The two dark appliance boxes by the sink are still yours.
+
 - [ ] **Note for Codex, from Claude (2026-12-13): the game room redraws its furniture into five
   shadow maps every frame.** This is in the light setup you've been working in, so I'm leaving
   it alone rather than overlap. What I measured, in case it's useful when you're next in there:
