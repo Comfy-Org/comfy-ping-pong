@@ -10,6 +10,7 @@ import {corniceMoulding,curbLantern} from './PierBulkhead.js';
 import {CurtainWallGlazing} from './CurtainWallGlazing.js';
 import {StreetReflections} from './StreetReflections.js';
 import {allowBeltOffice,beltOfficeZone,buildBeltOffice} from './BeltRailroadOffice.js';
+import {pedestrianDoor,entranceLantern,entranceObstacles,entranceFixtures,sidewalkCovers} from './Pier29Sidewalk.js';
 import {shedMaterials,freightWall,freightRoof} from './PierFreightShed.js';
 import plazaPlan from './CruisePlazaPlan.json';
 import {surveyedTracks} from './ChestnutStreetcar.js';
@@ -38,7 +39,7 @@ const westCurb=path.map(([u,v])=>[u,v-40.95]);
 const westWalk=[...westCurb,...westCurb.toReversed().map(([u,v])=>[u,v-3.50])];
 const crossing=[[-1154.34,-30.76],[-1157.02,-31.33],[-1151.45,-58.85],[-1148.64,-58.36]];
 const turnPole=site(-5.25,-25.6);
-const lanterns=[[-1077.3,-1.55],[-1090.6,-4.03],[-1167.97,-19.70],site(-107.9,-5.3)];
+const lanterns=[[-1077.3,-1.55],[-1090.6,-4.03],site(...entranceLantern),site(-107.9,-5.3)];
 const zone29={id:'pier-29-front',name:'Pier 29 · The Embarcadero'};
 const zone31={id:'pier-31-front',name:'Pier 31 · The Embarcadero'};
 export function northPointFrontZone(x,z){
@@ -62,11 +63,14 @@ export function allowNorthPointFront(extend,colliders){
     const ring=[[x-5.42,-1.2],[x+5.42,-1.2],[x+5.42,2.20],[x-5.42,2.20]].map(([u,d])=>site(u,d));
     allowFootprint(ring.map(xy),extend,.27,.23);
   }
+  const threshold=[[pedestrianDoor-.52,-.98],[pedestrianDoor+.52,-.98],[pedestrianDoor+.52,.20],[pedestrianDoor-.52,.20]];
+  allowFootprint(threshold.map(([u,d])=>xy(site(u,d))),extend,.07,.12);
   const block=(a,b,pad,name)=>{
     const [x,z]=xy(a),[u,v]=xy(b);
     colliders.push({name,minX:Math.min(x,u)-pad,maxX:Math.max(x,u)+pad,
       minZ:Math.min(z,v)-pad,maxZ:Math.max(z,v)+pad});
   };
+  for(const [u,d,r,name] of entranceObstacles)block(site(u,d),site(u,d),r,name);
   for(const {centre:[u,v]} of shelters)
     block([u-1.99,v-.40],[u+1.99,v+.40],.32,'Chestnut shelter bench');
   for(const [a,b] of roadsideRails){
@@ -155,7 +159,12 @@ function pavilion(batch,wall,parent,m,x,number){
     }
   }
   facadeLettering(parent,w,'· P I E R · '+number+' ·',0,13.38,.043,4.83,1.22,'#454541','Georgia',{archRise:.19,weight:500});
-  facadeLettering(parent,w,'PIER '+number,-6.72,2.55,.152,1.08,.28,'#494a47');
+  if(number===29){
+    w.box(m.reveal,-7.66,-5.94,2.15,2.77,.143,.184);
+    w.box(m.lip,-7.60,-6.00,2.20,2.71,.184,.197);
+    w.panel(m.iron,-7.54,-6.06,2.25,2.66,.205);
+    facadeLettering(parent,w,'PIER·29',-6.8,2.46,.211,1.32,.34,'#eee8d9');
+  }else facadeLettering(parent,w,'PIER '+number,-6.72,2.55,.152,1.08,.28,'#494a47');
   // Recess the shutter behind the arch. At 31 the left leaf is lifted over a grille.
   w.panel(m.iron,-radius,radius,.055,11.1,-2.51);
   const top=6.05;
@@ -180,28 +189,35 @@ function pavilion(batch,wall,parent,m,x,number){
     }
   }
 }
-function windowWing(w,m,glass,left,right,count){
+function windowWing(w,m,glass,left,right,count,entrance=false){
   const width=(right-left)/count;
   w.box(m.stucco,left,right,.055,11.12,-10.8,-.34);
   function sashRow(a,b,bottom,top,n,aperture,bay,lower){
     const pitch=(b-a)/n;
     let previous=a;
     for(let j=0;j<n;j++){
-      const x=a+(j+.5)*pitch,l=x-aperture/2,r=x+aperture/2;
+      const centre=a+(j+.5)*pitch;
+      const x=entrance ? (a+b)/2+(centre-(a+b)/2)*.73 : centre;
+      const l=x-aperture/2,r=x+aperture/2;
       w.box(m.stucco,previous,l,bottom,top,-.34,0);
       w.panel(m.iron,l,r,bottom,top,-.332);
       glass.addPanel(w,[l+.06,r-.06],[bottom+.07,top-.07],{
-        columns:[bay*4+j,bay*4+j+1],rows:[0,1],depth:-.318,filter:[.40,.43,.43],interiorGlow:.025});
+        columns:[bay*4+j,bay*4+j+1],rows:[0,1],depth:-.318,filter:entrance?[1.31,1.28,1.0]:[.40,.43,.43],interiorGlow:.025});
       const cols=lower?4:2,rows=lower?8:3;
       for(let k=1;k<cols;k++){const u=l+k*aperture/cols;w.panel(m.frame,u-.017,u+.017,bottom,top,-.307);}
       for(let k=1;k<rows;k++){const y=bottom+(top-bottom)*k/rows;w.panel(m.frame,l,r,y,y+.032,-.305);}
-      w.box(m.lip,l-.06,r+.06,bottom-.06,bottom,-.31,.07);
+      if(entrance && lower && n===1){
+        for(const [u,v] of [[l-.06,x-.54],[x+.54,r+.06]])w.box(m.lip,u,v,bottom-.06,bottom,-.31,.07);
+      }else w.box(m.lip,l-.06,r+.06,bottom-.06,bottom,-.31,.07);
       previous=r;
     }
     w.box(m.stucco,previous,b,bottom,top,-.34,0);
   }
+  // The south wing starts with one narrow bay, then two pairs of windows.
+  const edges=entrance ? [left,2*pedestrianDoor-left,27.86,right] : null;
   for(let i=0;i<count;i++){
-    const a=left+i*width,b=a+width;
+    const a=entrance?edges[i]:left+i*width,b=entrance?edges[i+1]:a+width;
+    const doorBay=entrance && i===0;
     if(count===11 && (i===7 || i===6)){
       w.box(m.stucco,a,a+.51,.055,8.69,-.34,0);w.box(m.stucco,b-.51,b,.055,8.69,-.34,0);
       w.box(m.stucco,a,b,8.69,11.1,-.34,0);
@@ -209,8 +225,14 @@ function windowWing(w,m,glass,left,right,count){
       for(let y=.2;y<8.56;y+=.21)w.panel(m.shutter,a+.58,b-.58,y,y+.17,-.31);
       continue;
     }
-    for(const [lo,hi] of [[.055,1.0],[4.68,6.55],[8.69,11.1]])w.box(m.stucco,a,b,lo,hi,-.34,0);
-    sashRow(a,b,1,4.68,2,1.82,i,true);sashRow(a,b,6.55,8.69,4,1.02,i,false);
+    for(const [lo,hi] of [[.055,1.0],[4.68,6.55],[8.69,11.1]]){
+      if(doorBay && lo===.055){
+        w.box(m.stucco,a,pedestrianDoor-.54,lo,hi,-.34,0);
+        w.box(m.stucco,pedestrianDoor+.54,b,lo,hi,-.34,0);
+      }else w.box(m.stucco,a,b,lo,hi,-.34,0);
+    }
+    sashRow(a,b,1,4.68,doorBay?1:2,1.82,i,true);
+    sashRow(a,b,6.55,8.69,doorBay?2:4,1.02,i,false);
     for(let y=1.35;y<8.61;y+=.69)w.box(m.trim,a-.31,a+.31,y,Math.min(y+.64,8.67),-.006,.06);
   }
   for(const [lo,hi,d] of [[8.86,9.02,.12],[9.62,9.85,.21],[9.86,10.13,.35],[10.99,11.17,.20]])
@@ -244,7 +266,9 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     const a=curb[i-1],b=curb[i];
     const band=(lo,hi)=>[[a[0],a[1]+lo],[b[0],b[1]+lo],[b[0],b[1]+hi],[a[0],a[1]+hi]];
     fill(band(-48,0),-.09,roads);fill(band(-23,-10.9),-.08,paving);
-    fill(band(-1.72,-.16),-.077,cycleway);
+    const oppositeArch=a[0]>=-1181 && a[0]<=-1158;
+    fill(band(-1.72,-.16),-.077,oppositeArch?roads:cycleway);
+    if(oppositeArch)fill(band(-1.82,-1.70),-.067,m.trim);
     const f=wall(xy(a),xy(b));f.box(m.lip,0,f.length,-.09,.055,-.07,.06);
   }
   for(const line of surveyedTracks(curb.at(-1)[0],curb[0][0])){
@@ -307,12 +331,36 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     const [x,z]=xy([-1157.1+j*.22,-32.45-j*.42]);
     turned(batch,yellow,x,z,[[.03,.075],[.96,.058]],8);
   }
-  for(const p of lanterns)curbLantern(batch,xy(p),m.enamel,m.lamp);
+  const entranceBlue=solid('#427589');
+  entranceBlue.emissive.set('#204053');
+  for(const p of lanterns){
+    const atDoor=p===lanterns[2];
+    curbLantern(batch,xy(p),atDoor?entranceBlue:m.enamel,m.lamp,atDoor ? .85 : 1);
+  }
   const facade=wall(xy(site(0,0)),xy(site(1,0)));
   const glass=new CurtainWallGlazing([reflectionBox(shed29.map(xy),9.8)],{steelSash:true,waterLevel:-2.2});
   windowWing(facade,m,glass,-149.29,-133.6,2);
   windowWing(facade,m,glass,-108.50,-12.55,11);
-  windowWing(facade,m,glass,12.55,38.17,3);
+  windowWing(facade,m,glass,12.55,38.17,3,true);
+  const door=wall(xy(site(pedestrianDoor,0)),xy(site(pedestrianDoor+1,0)));
+  const metal=solid('#a6a395'),gasket=solid('#5f6158');
+  metal.emissive.set('#615f50');
+  door.box(gasket,-.54,.54,.055,2.54,-.326,-.265);
+  door.box(metal,-.484,.484,.076,2.49,-.261,-.242);
+  door.box(gasket,-.344,.344,1.06,2.30,-.241,-.228);
+  glass.addPanel(door,[-.315,.315],[1.10,2.26],{columns:[0,1],rows:[0,1],depth:-.218,filter:[.76,.80,.71]});
+  door.box(m.lip,-.418,-.365,.88,1.08,-.242,-.171);
+  door.panel(gasket,-.365,.365,.19,.91,-.238);
+  door.panel(metal,-.345,.345,.21,.89,-.231);
+  door.box(m.lip,-.53,.53,.056,.067,-.27,.035);
+  fill([[-.54,-1],[.54,-1],[.54,.28],[-.54,.28]].map(([u,d])=>site(pedestrianDoor+u,d)),.058,concrete);
+  // Bent gooseneck above the steel sash.
+  const arm=[[4.72,.21],[5.05,.20],[5.16,.15],[5.19,.045],[5.13,-.014],[4.99,-.025]];
+  for(let j=1;j<arm.length;j++)beam(batch,m.iron,door.point(0,...arm[j-1]),door.point(0,...arm[j]),.032);
+  const [lx,,lz]=door.point(0,0,.21);
+  turned(batch,m.frame,lx,lz,[[4.71,.15],[4.76,.13],[4.81,.073],[4.84,.045]],14);
+  entranceFixtures(batch,facade,solid,parent);
+  sidewalkCovers(facade,solid);
   glass.finish(parent,'North Point bulkhead sash');
   for(const {x,number} of portals){
     pavilion(batch,wall,parent,m,x,number);
