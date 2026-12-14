@@ -180,7 +180,7 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, t
   for (const building of buildings) {
     if (building.part) continue;
     const name = building.n || '';
-    if(name==='Pier 15') continue; // Detailed shed and bulkhead in PierFifteen.
+    if(name==='Pier 15' || name==='Pier 17') continue; // Both detailed sheds are built by PierFifteen.
     // The northernmost Gateway tower is unnamed in this OSM extract.
     const gateway = name.startsWith('the Gateway ') || (!name && building.p[0][0] === -645.9 && building.p[0][1] === 627.1);
     const embarcadero = /^Embarcadero Center [1-4]$/.test(name);

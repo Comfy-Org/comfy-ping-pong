@@ -3,6 +3,7 @@
 // 2024 street photograph (slide 18). NPS district nomination, section 7, p.133,
 // records two bays per wing, the gabled pavilion and the industrial sash.
 import { allowMuseumEntrance, buildMuseumEntrance, museumEntranceZone } from './ExploratoriumEntrance.js';
+import { allowPier17Front, buildPier17Front, pier17FrontZone } from './PierSeventeen.js';
 import { addBuckyballColliders, buildBuckyball } from './Buckyball.js';
 import { allowFogBridge, buildFogBridge, fogBridgeZone } from './FogBridge.js';
 import { allowSeaglass, seaglassZone } from './Seaglass.js';
@@ -44,6 +45,7 @@ export const pierFifteenPalms=[[-481.17,-14.74],[-481.48,-25.35],[-512.68,-13.88
 
 export function pierFifteenZone(x,z){
   const [u,v]=pierCoordinates(x,z);
+  const forecourt=pier17FrontZone(u,v);if(forecourt)return forecourt;
   if(v>35 && v<42 && u> -571 && u< -558){
     const entry=museumEntranceZone(u,v);if(entry)return entry;
   }
@@ -60,6 +62,7 @@ export function allowPierFifteen(extend,colliders){
   allowSeaglass(extend,colliders);
   allowFogBridge(extend);
   addBuckyballColliders(colliders);
+  allowPier17Front(extend,colliders);
   allowMuseumEntrance(extend,colliders);
   for(const ring of [quay,southApron,northHead,sidewalk,cross,island])allowFootprint(ring.map(xy),extend,.13,.24);
   allowFootprint([[-599,259],[-596.8,259],[-596.8,262.5],[-599,262.5]].map(xy),extend,.13);
@@ -305,6 +308,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   wharfConcrete.color.set('#e6eaf4');
   buildBuckyball(parent,waterTime);
   buildFogBridge(batch,ground,wall,solid,parent,m,wharfConcrete,waterTime);
+  buildPier17Front(batch,ground,wall,solid,parent,m,wharfConcrete,roads,buildings,project);
   buildNorthHead(batch,ground,wall,solid,m,wharfConcrete);
   fill(wharfConcrete,quay,.055);fill(wharfConcrete,southApron,.055);fill(wharfConcrete,sidewalk,.052);
   fill(roads,[[-466,-56],[north,-56],[north,curb(north)+.08],[-466,curb(-466)+.08]],-.09);

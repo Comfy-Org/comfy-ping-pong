@@ -1,3 +1,4 @@
+import { pier17TerrainCut } from './PierSeventeen.js';
 import { museumPlazaTerrainCut } from './ExploratoriumEntrance.js';
 import { lagoonTerrainCut, lagoonReflectors } from './BayObservatory.js';
 import { buildPierFifteen, pierFifteenPalms } from './PierFifteen.js';
@@ -1008,7 +1009,7 @@ export class HowardFrontage {
     this.parent.getObjectByName('Distant bay horizon').children.forEach(mesh=>{ mesh.frustumCulled=false; });
     this.parent.add(buildBayIslands(project), buildWestBayBridge(project));
     const skyline = new SurfaceBatch();
-    buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset, [broadwayTerrainCut,lagoonTerrainCut,museumPlazaTerrainCut], this.parent);
+    buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset, [broadwayTerrainCut,lagoonTerrainCut,museumPlazaTerrainCut,pier17TerrainCut], this.parent);
     skyline.finish(this.parent, 'Financial District skyline', false);
   }
 }

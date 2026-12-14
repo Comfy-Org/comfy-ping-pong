@@ -202,7 +202,8 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
 // OSM 25489458 and 1390720126 locate the step in the Pier 17 roof and apron.
 export function buildNorthHead(batch,ground,wall,solid,m,concrete){
   ground.floor(concrete,northHead.map(xy),.055);
-  for(let i=0;i<northShed.length;i++){
+  // The street-facing end is built around the freight doors in PierSeventeen.
+  for(let i=1;i<northShed.length;i++){
     const w=wall(xy(northShed[i]),xy(northShed[(i+1)%northShed.length]));
     w.box(m.shed,0,w.length,.04,6.65,-.12,.02);
     w.box(m.roof,-.05,w.length+.05,6.58,6.79,-.16,.13);
