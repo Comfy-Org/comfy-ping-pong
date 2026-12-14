@@ -86,7 +86,8 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   ground.floor(decking,boardwalk.map(xy),.084);
   const weatheredBoards=weatheredDecking(decking,xy([11.2,-65.0]),xy([12.4,-84.0]));
   ground.floor(weatheredBoards,bend.map(xy),.086);
-  ground.floor(weatheredBoards,cafeBoardwalk.map(xy),.087);
+  const courtBoards=weatheredDecking(decking,xy([4.12,-94.01]),xy([-17,-128]),true);
+  ground.floor(courtBoards,cafeBoardwalk.map(xy),.087);
   buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,pave);
   buildCrabTopiary(batch,w,solid,parent,environment);
   curbLantern(batch,xy(plazaLamp),solid('#3b4743'),solid('#e3d0a4',.48),.84);
@@ -112,14 +113,14 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
     f.box(frame,a+.05,b-.05,hi-.57,hi-.52,depth+.044,depth+.09);
     if(door)f.box(gold,(a+b)/2+.12,(a+b)/2+.15,lo+.79,lo+1.08,depth+.05,depth+.14);
   }
-  function balcony(f,a,b,y,depth){
-    f.box(wood,a,b,y-.27,y,-.1,depth);
-    f.box(edge,a,b,y+.93,y+1.01,depth-.08,depth+.025);
-    f.box(edge,a,b,y+.11,y+.16,depth-.08,depth+.015);
+  function balcony(f,a,b,y,depth,timber=wood,rail=edge){
+    f.box(timber,a,b,y-.27,y,-.1,depth);
+    f.box(rail,a,b,y+.93,y+1.01,depth-.08,depth+.025);
+    f.box(rail,a,b,y+.11,y+.16,depth-.08,depth+.015);
     const n=Math.ceil((b-a)/.17);
     for(let i=0;i<=n;i++){
       const u=a+(b-a)*i/n,r=i%9===0?.037:.018;
-      f.box(wood,u-r,u+r,y,y+.94,depth-.068,depth-.015);
+      f.box(timber,u-r,u+r,y,y+.94,depth-.068,depth-.015);
     }
   }
   function gable(f,a,b,base,rise,depth,mat){
@@ -134,25 +135,40 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   // The centre lane bends beyond the bakery. Buildings B and P frame the
   // view under the bridge (OSM 128240115 and 128240146).
   const cedar=solid('#8a7161'),paint=solid('#bca789');
-  shell(plan.buildingC,6.67,cedar);shell(plan.buildingD,6.82,cedar,4);
+  shell(plan.buildingC,6.67,cedar);shell(plan.buildingD,6.82,cedar,5);
+  shell(plan.buildingE,6.91,paint);
   const dFront=wall(xy(plan.buildingD[4]),xy(plan.buildingD[5]));
-  const shopStart=dFront.length-8.64;
-  dFront.panel(cedar,0,shopStart,.05,6.82);
-  for(let u=.21;u+2.0<shopStart;u+=2.28){
+  for(let u=.21;u+2.0<dFront.length;u+=2.28){
     windows(dFront,u,u+2.02,.42,2.64,.06);
     windows(dFront,u+.13,u+1.90,4.16,5.85,.06);
   }
-  buildCrepeCafe(batch,parent,wall,xy,solid,glass,ground);
+  // Building E faces the lower lane beneath the timber upper-level walk.
+  for(const i of [1,2,3,4]){
+    const f=wall(xy(plan.buildingE[i]),xy(plan.buildingE[i+1]));
+    const bays=Math.max(1,Math.round(f.length/2.4)),bay=f.length/bays;
+    for(let j=0;j<bays;j++){
+      windows(f,j*bay+.12,(j+1)*bay-.12,.23,2.56,.065);
+      windows(f,j*bay+.20,(j+1)*bay-.20,4.16,6.19,.07);
+    }
+  }
+  buildCrepeCafe(batch,parent,wall,xy,solid,glass,ground,courtBoards);
   shell(plan.buildingB,6.74,cedar,9);shell(plan.buildingP,7.52,paint);
   slab([[-17,-69],[26,-69],[25,-87],[17,-112],[7,-135],[-17,-134],[-19,-102]],.052,weatheredBoards);
   const trishWall=wall(xy(plan.buildingB[9]),xy(plan.buildingB[10]));
   buildDonutWindow(batch,parent,trishWall,solid,glass);
-  for(const [ring,indices] of [[plan.buildingB,[3,4,5,6,7,8,11]],[plan.buildingP,[15,16,17,18]]]){
+  const pierRail=solid('#85735f'),pierBeam=solid('#715e51');
+  finishPierTimber(w,pierRail,pierBeam);
+  for(const [ring,indices] of [[plan.buildingB,[3,4,5,6,7,8,11]],[plan.buildingP,[10,11,12,13,14,15,16,17,18]]]){
     for(const i of indices){
       const a=xy(ring[i]),b=xy(ring[(i+1)%ring.length]);
-      const f=ring===plan.buildingB?wall(a,b):wall(b,a);
+      const f=wall(a,b);
       if(f.length<1.65)continue;
-      balcony(f,0,f.length,3.49,.52);
+      if(ring===plan.buildingP){
+        balcony(f,0,f.length,3.49,.87,pierRail,pierBeam);
+        for(let u=.68;u<f.length-.10;u+=2.48){
+          beam(batch,pierBeam,f.point(u,2.58,.09),f.point(u,3.26,.82),.115);
+        }
+      }else balcony(f,0,f.length,3.49,.52);
       const bays=Math.max(1,Math.round(f.length/2.74)),bay=f.length/bays;
       for(let j=0;j<bays;j++){
         windows(f,j*bay+.13,(j+1)*bay-.13,.43,2.86,.065);
