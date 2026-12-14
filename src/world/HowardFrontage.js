@@ -1,3 +1,4 @@
+import { plazaPalms } from './HarryBridgesPlaza.js';
 import { buildMarketApproach, allowMarketApproach } from './MarketApproach.js';
 import { buildOneMarketPlaza } from './OneMarketPlaza.js';
 import { buildAgricultureBuilding } from './AgricultureBuilding.js';
@@ -888,7 +889,7 @@ export class HowardFrontage {
     const bark = solid('#867d68'),
       leaf = solid('#5c7251'),
       litLeaf = solid('#829061');
-    for (const [x, z] of [...palmSites,...MISSION_PALMS]) {
+    for (const [x, z] of [...palmSites,...MISSION_PALMS,...plazaPalms]) {
       this.streetFurniture.push({ minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2, name: 'tree' });
       const seed = Math.abs(Math.sin(x * 1.31 + z * 3.15)),
         h = 7.4 + seed * 3.3;
