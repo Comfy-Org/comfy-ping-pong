@@ -56,7 +56,9 @@ function cardGeometry(kind){
   for(const a of [0,Math.PI/2]){
     const dx=Math.cos(a)*.85,dz=Math.sin(a)*.85;
     for(const [s,h] of [[-1,0],[1,0],[1,1],[-1,0],[1,1],[-1,1]]){
-      points.push(s*dx,h*1.10,s*dz);uv.push((index+(s+1)/2)/names.length,h);
+      // Lean the crossed sprays so the distant canopy also has coverage
+      // looking down from the terminal or an upper floor.
+      points.push(s*dx+.54*(h-.40)*Math.sin(a),h*.99,s*dz-.54*(h-.40)*Math.cos(a));uv.push((index+(s+1)/2)/names.length,h);
     }
   }
   const geometry=new THREE.BufferGeometry();
@@ -84,18 +86,19 @@ export function buildOrnamentalBeds(parent,beds,project,height){
   const models=new Map();
   for(const name of names)models.set(name,[ornamentalGeometry(name),cardGeometry(name)]);
   const rand=randomStream(9163),dummy=new THREE.Object3D(),groups=new Map();
-  for(const {ring,kind,spacing} of beds){
+  for(const {ring,kind:baseKind,accent,spacing,height:soilHeight=height} of beds){
     const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]),maxX=Math.max(...xs),maxY=Math.max(...ys);
     for(let u=Math.min(...xs);u<maxX;u+=spacing)for(let v=Math.min(...ys);v<maxY;v+=spacing){
       const x=u+rand()*spacing*.83,y=v+rand()*spacing*.84;
       if(!inside(x,y,ring))continue;
+      const kind=accent && Math.sin(x*.85+y*.41)+Math.cos(y*1.4)>1.05?accent:baseKind;
       const [wx,wz]=project([x,y]),size=kind==='silver'?.92+.40*rand():.71+.71*rand();
       const cellX=Math.floor(wx/12)*12+6,cellZ=Math.floor(wz/12)*12+6;
       const key=cellX+','+cellZ;
       if(!groups.has(key))groups.set(key,{cellX,cellZ,plants:new Map()});
       const plants=groups.get(key).plants;
       if(!plants.has(kind))plants.set(kind,[]);
-      dummy.position.set(wx-cellX,0,wz-cellZ);dummy.rotation.y=6.28*rand();
+      dummy.position.set(wx-cellX,soilHeight-height,wz-cellZ);dummy.rotation.y=6.28*rand();
       dummy.scale.set(size,size*(.84+.32*rand()),size*(.86+.26*rand()));
       dummy.updateMatrix();
       plants.get(kind).push(dummy.matrix.clone());

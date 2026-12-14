@@ -171,6 +171,14 @@ export function buildBeltOffice(batch,ground,wall,solid,concrete){
   sash(rear,m,2.16,.43,4.91,6.08,.04,2,2);
   const rearNorth=face([-.01,14.03],[-.01,9.94]);
   for(const x of [1.02,2.95])sash(rearNorth,m,x,.73,4.85,6.27,.035,3,2);
+  // The arrival court sees the long rear wall, with low clerestories and a
+  // projecting canopy over the entrance at its northern end.
+  const bayside=face([12.90,14.03],[-.01,14.03]);
+  for(const u of [1.00,3.19,5.38,7.57,9.76,11.95])sash(bayside,m,u,.72,4.95,6.27,.035,3,2);
+  for(const u of [1.35,4.16,6.97])sash(bayside,m,u,.95,2.91,3.31,.034,2,1);
+  bayside.box(m.sill,9.85,12.68,2.67,2.84,.0,1.12);
+  bayside.panel(m.wood,10.54,11.72,.11,2.62,.034);
+  bayside.panel(m.pane,10.65,11.61,.36,2.48,.048);
   tileRoof(batch,wall,m);
 
   for(const area of [apron,outerWalk,foot])ground.floor(concrete,rect(...area),.071);

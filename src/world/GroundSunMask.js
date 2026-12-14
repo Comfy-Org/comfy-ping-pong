@@ -8,8 +8,8 @@ import * as THREE from 'three';
  * along those two axes. Colour textures and their repeating UVs stay intact.
  */
 export class GroundSunMask {
-  constructor(url, {origin, axisU, axisV, size, throwPerMetre, referenceHeight, shade}) {
-    const mask = new THREE.TextureLoader().load(url);
+  constructor(source, {origin, axisU, axisV, size, throwPerMetre, referenceHeight, shade}) {
+    const mask = source.isTexture ? source : new THREE.TextureLoader().load(source);
     mask.anisotropy = 8;
     this.uniforms = {
       sunMask: {value: mask},
