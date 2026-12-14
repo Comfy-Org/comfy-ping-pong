@@ -2,6 +2,7 @@
 // original plan to the mapped pier pavilion. Coordinates use the reception origin.
 import * as THREE from 'three';
 import { allowFootprint } from './WalkableFootprint.js';
+import { allowPatio, buildPatio, patioArea } from './LaMarPatio.js';
 import { beam, turned } from './WaterfrontFixtures.js';
 
 export const patioDoor = -3.35;
@@ -9,15 +10,14 @@ const rear = 39.61, entry = 17.28, right = 6.90;
 const returns = [[-.90,25.72],[.42,22.72],[.42,entry],[5.97,entry],
   [5.97,22.05],[right,22.05],[right,rear],[-5.08,rear],[-5.08,37.10],[-.90,37.10]];
 const rect=(a,b,c,d)=>[[a,c],[b,c],[b,d],[a,d]];
-const deck=rect(-11.54,4.17,rear+.09,50.29);
 const diningZone={id:'la-mar-dining',name:'La Mar · Main dining room'};
-const patioZone={id:'la-mar-patio',name:'La Mar · Waterfront patio'};
 const benchX=b=>.56+(b-25.80)*.095;
 const benchTables=[26.35,28.25,30.15,32.05,33.95,35.85];
 const windowTables=[23.50,26.15,29.05,31.95,34.85,37.56];
 
 export function diningArea(x,b){
-  if(b>=rear && b<=50.29 && x>=deck[0][0] && x<=deck[1][0])return patioZone;
+  const patio=patioArea(x,b);
+  if(patio)return patio;
   if(b<entry || b>=rear || x>right || x< -5.08)return null;
   const left=b>37.10 ? -5.08 : b>=25.72 ? -.90 : b>=22.72 ? .42-(b-22.72)*1.32/3 : .42;
   return x>=left && (b>=22.05 || x<=5.97) ? diningZone:null;
@@ -26,7 +26,7 @@ export function diningArea(x,b){
 export function allowDining(plan,extend,block){
   const add=ring=>allowFootprint(ring.map(([x,b])=>plan(x,b)),extend,.18);
   add(returns);
-  add(deck);
+  allowPatio(plan,extend,block);
   add(rect(1.22,5.70,entry-1.65,entry+1.65));
   add(rect(patioDoor-1.08,patioDoor+1.08,rear-1.55,rear+1.55));
   for(const b of benchTables)block(benchX(b)+.67,b,1.05,.58,'upholstered booth and table');
@@ -34,8 +34,6 @@ export function allowDining(plan,extend,block){
   for(const b of windowTables)block(5.53,b,.76,.77,'window dining table');
   for(const x of [1.10,5.55])block(x,38.95,1.28,.44,'rear dining booth');
   block(.16,25.03,.67,.34,'dining sideboard');
-  for(const x of [-9.95,-5.65,-1.35,2.95])for(const b of [42.60,47.30])
-    block(x,b,.70,1.02,'waterfront patio table');
 }
 
 function wovenBlue(solid,frame){
@@ -59,6 +57,7 @@ function wovenBlue(solid,frame){
 }
 
 export function buildDining(batch,ground,wall,solid,plan,m){
+  buildPatio(batch,ground,wall,solid,plan,m);
   const frame=wall(plan(0,0),plan(1,0));
   const box=(mat,a,b,h1,h2,c,d)=>frame.box(mat,a,b,h1,h2,-d,-c);
   const point=(x,b,y)=>{const [wx,wz]=plan(x,b);return [wx,y,wz];};

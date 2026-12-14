@@ -184,21 +184,7 @@ function terrace(batch,wall,m){
   const at=u=>[u,a[1]+(u-a[0])*(b[1]-a[1])/(b[0]-a[0])];
   facade(a,at(breezewayFront[0]));
   facade(at(breezewayFront[1]),b);
-  const face=wall(xy([-40,40.36]),xy([-60.6,40.31]));
-  batch.quad(m.canvas,face.point(0,4.0,0),face.point(face.length,4.0,0),
-    face.point(face.length,3.25,5),face.point(0,3.25,5));
-  for(const u of [.15,6.8,13.6,20.4])face.box(m.iron,u-.047,u+.047,.04,3.27,4.89,4.99);
-  for(const u of [-56.8,-52.5,-48.2,-43.9])for(const v of [43.3,48]){
-    const w=wall(xy([u,v]),xy([u+1,v]));
-    w.box(m.canvas,-.69,.69,.74,.80,-.43,.43);
-    w.box(m.iron,-.09,.09,.06,.74,-.09,.09);
-    for(const d of [-.78,.78]){
-      w.box(m.wood,-.25,.25,.43,.50,d-.20,d+.20);
-      const back=d+Math.sign(d)*.20;
-      w.box(m.wood,-.25,.25,.49,.86,back-.03,back+.03);
-      for(const x of [-.18,.18])w.box(m.iron,x-.035,x+.035,.055,.44,d-.14,d+.14);
-    }
-  }
+
 }
 
 export function buildPierHalf(batch,ground,wall,solid,parent,reflection,concrete){
