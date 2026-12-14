@@ -10,6 +10,8 @@ import data from './walkClips.json';
  * walk, the jog and the sprint are one stride each, starting as the left foot lands.
  */
 const J = Object.fromEntries(data.joints.map((n, i) => [n, i]));
+/** Where each joint is in a pose's list (MocapPose.q). */
+export const JOINT = J;
 const CLIPS = Object.fromEntries(
   Object.entries(data.clips).map(([name, c]) => {
     const bytes = Uint8Array.from(atob(c.rot), (ch) => ch.charCodeAt(0));

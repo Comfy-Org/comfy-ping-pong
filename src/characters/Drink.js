@@ -1,0 +1,240 @@
+import * as THREE from 'three';
+import data from './actionClips.json';
+import { JOINT } from './MocapPose.js';
+import { Arm, frame, turnBone } from './TablePose.js';
+
+/**
+ * A drink in the right hand: reaching out to take one, carrying it about, and sipping from it.
+ *
+ * The sip is a recording (actionClips.json, baked from motion capture by
+ * tools/assets/mocap/bake_actions.mjs) of the trunk, the head and the right arm, laid over
+ * whatever the rest of the body is doing, so a character can drink standing or on the move. The
+ * recording starts and ends in the pose the can is carried in.
+ *
+ * The actor's arm isn't the character's, so two things are put right afterwards, the way feet
+ * are put on the floor: the can is kept upright however the hand came out, and during a sip it's
+ * brought to this character's own mouth and tipped there.
+ */
+const CLIP = (() => {
+  const c = data.clips.drink;
+  const bytes = Uint8Array.from(atob(c.rot), (ch) => ch.charCodeAt(0));
+  return { ...c, rot: new Int16Array(bytes.buffer) };
+})();
+const WIDTH = data.joints.length * 4;
+/** The joints that only add how they moved to what they were doing; the arm's are taken as recorded. */
+const ADDED = new Set(['Spine02', 'Spine01', 'Spine', 'neck', 'Head', 'RightShoulder']);
+const FIRST = data.joints.map((_, j) => new THREE.Quaternion().fromArray(CLIP.rot, j * 4).normalize().invert());
+
+/** A drinks can (m): how tall, how wide, the opening in its top, and how far up it's held. */
+export const CAN = { height: 0.122, radius: 0.033, rim: 0.024, heldAt: 0.058 };
+/** How far a can is tipped (rad) as it reaches the mouth, and at the end of a long sip. */
+const TIP = [0.6, 1.15];
+/** The mouth, from the middle of the head: ahead and down, in head radii. */
+const MOUTH = { ahead: 0.78, down: 0.52 };
+/**
+ * Carried, the can is held lower and the elbow closer in than the actor had them between sips:
+ * how far down (m, for a body 1.75 m tall), and how much of the way the elbow is brought down.
+ */
+const CARRIED = { lower: 0.09, tuck: 0.55 };
+/** A sip lifts the elbow less than the actor's did: how much of the way down it's kept. */
+const SIPPED = 0.3;
+/** The actor drained a bottle, head right back. A sip from a can takes this much of that. */
+const BACK = 0.6;
+
+const UP = new THREE.Vector3(0, 1, 0);
+const _q = new THREE.Quaternion();
+const _a = new THREE.Quaternion();
+const _b = new THREE.Quaternion();
+const _v = new THREE.Vector3();
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+
+export class Drink {
+  /** `p` is the Character (at rest), `hands` from shapeHands(). */
+  constructor(p, hands) {
+    this.p = p;
+    this.hands = hands;
+    const b = p.bones;
+    this.arm = new Arm(p.root, b.rightArm, b.rightForeArm, hands.r);
+    const h = hands.r;
+    // Where a can sits in the hand (the hand's own frame and units): upright along the thumb,
+    // the fingers round it.
+    this.axis = h.thumb.clone().normalize();
+    this.middle = h.hold.clone();
+    this.inHand = frame(h.thumb, h.palm, new THREE.Quaternion());
+    this.stood = new THREE.Quaternion().setFromUnitVectors(UP, this.axis);
+    // Which way the head faces and where its top is, in its own frame.
+    const unturn = p.head.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(p.root.getWorldQuaternion(_q));
+    this.ahead = new THREE.Vector3(0, 0, 1).applyQuaternion(unturn);
+    this.crown = new THREE.Vector3(0, 1, 0).applyQuaternion(unturn);
+
+    /** The can in the hand (an Object3D with its origin under its middle), or null. */
+    this.can = null;
+    this.holder = new THREE.Group();
+    this.holder.name = 'drink in hand';
+    this.carry = 0; // how much the arm is in the carrying pose (0..1)
+    this.t = -1; // how far into a sip (s), or -1
+    this.near = this.tilt = 0;
+    this.to = null; // what the hand is reaching for (world), and how much it is (0..1)
+    this.at = new THREE.Vector3();
+    this.out = 0;
+    this.lean = this.leanTo = 0;
+  }
+
+  /**
+   * Reach out to take hold of something upright, a can or a handle, with its middle at `point`
+   * (world), bending `lean` (rad) toward it. null: let the arm go back.
+   */
+  reach(point, lean = 0) {
+    this.to = point;
+    if (point) this.at.copy(point);
+    this.leanTo = point ? lean : 0;
+  }
+
+  /** How close the hand has got to what it's reaching for (m). */
+  get gap() {
+    return this.to ? _v.copy(this.middle).applyMatrix4(this.arm.hand.matrixWorld).distanceTo(this.to) : Infinity;
+  }
+
+  /** Take hold of `can` (it's put in the hand, wherever it was). */
+  take(can) {
+    this.can = can;
+    this.holder.add(can);
+    can.position.set(0, 0, 0);
+    can.quaternion.identity();
+    can.scale.setScalar(1);
+    this.p.root.parent?.add(this.holder);
+    this.hands.set('r', 'hold');
+    this._place();
+  }
+
+  /** Let go of it: returns the can, in nobody's hand. */
+  release() {
+    const can = this.can;
+    if (!can) return null;
+    this.can = null;
+    this.t = -1;
+    can.removeFromParent();
+    this.holder.removeFromParent();
+    this.hands.set('r', 'curl');
+    return can;
+  }
+
+  /** Have a sip, if there's a drink in hand and one isn't on its way already. */
+  sip() {
+    if (!this.can || this.t >= 0) return false;
+    this.t = 0;
+    return true;
+  }
+
+  get sipping() {
+    return this.t >= 0;
+  }
+
+  /** Nothing in the hand and nothing being reached for: the arm's its own again. */
+  get idle() {
+    return !this.can && !this.to && this.carry < 1e-3 && this.out < 1e-3 && Math.abs(this.lean) < 1e-3;
+  }
+
+  /**
+   * Lay the carrying arm, and a sip, over the pose `M` (a MocapPose) has blended, before it's
+   * applied.
+   */
+  overlay(M, dt) {
+    this.carry += ((this.can ? 1 : 0) - this.carry) * ease(7, dt);
+    if (!this.can && this.carry < 1e-3) this.carry = 0;
+    if (this.t >= 0 && (this.t += dt) >= CLIP.seconds) this.t = -1;
+    this.near = this.tilt = 0;
+    if (!this.carry) return;
+    const x = this.t < 0 ? 0 : (this.t / CLIP.seconds) * (CLIP.frames - 1);
+    const f = Math.min(Math.floor(x), CLIP.frames - 2);
+    const k = x - f;
+    this.near = THREE.MathUtils.lerp(CLIP.near[f], CLIP.near[f + 1], k);
+    this.tilt = THREE.MathUtils.lerp(CLIP.tilt[f], CLIP.tilt[f + 1], k);
+    data.joints.forEach((name, j) => {
+      _a.fromArray(CLIP.rot, f * WIDTH + j * 4);
+      _b.fromArray(CLIP.rot, (f + 1) * WIDTH + j * 4);
+      if (_a.dot(_b) < 0) _b.set(-_b.x, -_b.y, -_b.z, -_b.w);
+      _a.set(_a.x + (_b.x - _a.x) * k, _a.y + (_b.y - _a.y) * k, _a.z + (_b.z - _a.z) * k, _a.w + (_b.w - _a.w) * k).normalize();
+      const q = M.q[JOINT[name]];
+      // (How it's turned since the recording began, on top of how it is now.)
+      if (ADDED.has(name)) _a.copy(_b.identity().slerp(_a.multiply(FIRST[j]), BACK)).multiply(q);
+      q.slerp(_a, this.carry);
+    });
+  }
+
+  /** Once the body is posed, head and all: the hand to what it's reaching for, and the can to the mouth. */
+  pose(dt) {
+    this.out += ((this.to ? 1 : 0) - this.out) * ease(this.to ? 9 : 6, dt);
+    this.lean += (this.leanTo - this.lean) * ease(6, dt);
+    if (!this.to && this.out < 1e-3) this.out = 0;
+    if (!this.carry && !this.out && Math.abs(this.lean) < 1e-3) return;
+    const { p, arm } = this;
+    const left = new THREE.Vector3(1, 0, 0).transformDirection(p.model.matrixWorld);
+    const fwd = new THREE.Vector3(0, 0, 1).transformDirection(p.model.matrixWorld);
+    if (Math.abs(this.lean) > 1e-3) turnBone(p.bones.spine, left, this.lean);
+
+    // The arm as it came out.
+    const shoulder = arm.arm.getWorldPosition(new THREE.Vector3());
+    const elbow = arm.fore.getWorldPosition(new THREE.Vector3());
+    const wrist = arm.hand.getWorldPosition(new THREE.Vector3());
+    const handQ = arm.hand.getWorldQuaternion(new THREE.Quaternion());
+    const pole = elbow.sub(shoulder).addScaledVector(_v.subVectors(wrist, shoulder).normalize(), -elbow.dot(_v));
+    if (pole.lengthSq() < 1e-6) pole.set(0, -1, 0);
+    pole.normalize();
+    // From the wrist to the middle of whatever's held, the hand turned to `q`.
+    const held = (q) => this.middle.clone().multiplyScalar(arm.scale).applyQuaternion(q);
+
+    if (this.carry) {
+      // Upright, however the hand was turned; tipped back toward the face as it nears the mouth.
+      const tip = this.near * THREE.MathUtils.lerp(TIP[0], TIP[1], this.tilt);
+      const axis = UP.clone().multiplyScalar(Math.cos(tip)).addScaledVector(fwd, -Math.sin(tip));
+      const upright = _a.setFromUnitVectors(_v.copy(this.axis).applyQuaternion(handQ), axis).multiply(handQ);
+      // At the mouth the palm faces across the body, the fingers round the front of the can.
+      const fit = frame(axis, left, new THREE.Quaternion()).multiply(_q.copy(this.inHand).invert());
+      const q = upright.slerp(fit, this.near);
+      handQ.slerp(q, this.carry);
+      // The lip of the can, on the side nearest the face, goes to the mouth.
+      const head = new THREE.Vector3();
+      const r = p.headSphere(head);
+      if (r && this.near > 1e-3) {
+        const headQ = p.head.getWorldQuaternion(_q);
+        const mouth = head.addScaledVector(_v.copy(this.ahead).applyQuaternion(headQ), r * MOUTH.ahead);
+        mouth.addScaledVector(_v.copy(this.crown).applyQuaternion(headQ), -r * MOUTH.down);
+        const back = fwd.clone().multiplyScalar(-1);
+        back.addScaledVector(axis, -back.dot(axis)).normalize();
+        const lip = held(fit).addScaledVector(axis, CAN.height - CAN.heldAt).addScaledVector(back, CAN.rim);
+        wrist.lerp(mouth.sub(lip), this.near * this.carry);
+      }
+      const tucked = _v.set(0, -1, 0).addScaledVector(left, -0.3).addScaledVector(fwd, -0.25).normalize();
+      pole.lerp(tucked, this.carry * THREE.MathUtils.lerp(CARRIED.tuck, SIPPED, this.near)).normalize();
+      wrist.y -= CARRIED.lower * (p.def.height / 1.75) * this.carry * (1 - this.near);
+    }
+    if (this.out) {
+      // Fingers forward, thumb up, the palm across: a hand closing on something upright.
+      const grip = frame(UP, left, new THREE.Quaternion()).multiply(_q.copy(this.inHand).invert());
+      wrist.lerp(_v.copy(this.at).sub(held(grip)), this.out);
+      handQ.slerp(grip, this.out);
+      pole.lerp(_v.set(0, -1, 0).addScaledVector(left, -0.7).addScaledVector(fwd, -0.3), this.out).normalize();
+    }
+    arm.reach(wrist, handQ, pole);
+    this._place();
+  }
+
+  /** Put the can where the hand is. */
+  _place() {
+    if (!this.can) return;
+    const { arm, holder } = this;
+    arm.hand.updateWorldMatrix(true, false);
+    const q = arm.hand.getWorldQuaternion(_q);
+    holder.position.copy(this.middle).applyMatrix4(arm.hand.matrixWorld).addScaledVector(_v.copy(this.axis).applyQuaternion(q), -CAN.heldAt);
+    holder.quaternion.copy(q).multiply(this.stood);
+    const parent = holder.parent;
+    if (parent && parent.parent) {
+      // (Wherever the holder hangs, it's placed in the world.)
+      parent.updateWorldMatrix(true, false);
+      parent.worldToLocal(holder.position);
+      holder.quaternion.premultiply(parent.getWorldQuaternion(_a).invert());
+    }
+    holder.visible = this.p.root.visible;
+  }
+}

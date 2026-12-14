@@ -93,7 +93,7 @@ const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 
 /** The rotation whose x axis is along `a` and whose y axis is as near `b` as it can be, into `out`. */
-function frame(a, b, out) {
+export function frame(a, b, out) {
   _x.copy(a).normalize();
   _y.copy(b).addScaledVector(_x, -b.dot(_x)).normalize();
   _z.crossVectors(_x, _y);
@@ -107,12 +107,12 @@ function setWorldQuat(bone, q) {
 }
 
 /** Turn a bone by `angle` about a world axis. */
-function turnBone(bone, axis, angle) {
+export function turnBone(bone, axis, angle) {
   setWorldQuat(bone, bone.getWorldQuaternion(new THREE.Quaternion()).premultiply(_q.setFromAxisAngle(axis, angle)));
 }
 
 /** One arm: shoulder, elbow, wrist, and the hand on the end of it. */
-class Arm {
+export class Arm {
   constructor(root, arm, fore, hand) {
     Object.assign(this, { root, arm, fore, hand: hand.bone, shape: hand });
     const inv = root.getWorldQuaternion(new THREE.Quaternion()).invert();
