@@ -76,11 +76,12 @@ export function buildPierPavilion(batch,front,parent,m,number){
   }
 }
 
-export function curbLantern(batch,[x,z],enamel,glass){
-  turned(batch,enamel,x,z,[[.055,.29],[.16,.29],[.20,.24],[.46,.19],[.59,.21],
-      [.70,.15],[1.12,.115],[1.17,.145],[1.25,.103],[5.86,.071],[6.01,.13],[6.09,.17]],16);
-  turned(batch,glass,x,z,[[6.09,.12],[6.20,.20],[6.47,.22],[6.60,.16]],12);
-  turned(batch,enamel,x,z,[[6.60,.23],[6.65,.23],[6.75,.10],[6.86,.028]],16);
+export function curbLantern(batch,[x,z],enamel,glass,scale=1){
+  const profile=points=>points.map(([y,r])=>[.055+(y-.055)*scale,r*scale]);
+  turned(batch,enamel,x,z,profile([[.055,.29],[.16,.29],[.20,.24],[.46,.19],[.59,.21],
+      [.70,.15],[1.12,.115],[1.17,.145],[1.25,.103],[5.86,.071],[6.01,.13],[6.09,.17]]),16);
+  turned(batch,glass,x,z,profile([[6.09,.12],[6.20,.20],[6.47,.22],[6.60,.16]]),12);
+  turned(batch,enamel,x,z,profile([[6.60,.23],[6.65,.23],[6.75,.10],[6.86,.028]]),16);
 }
 
 export function streetLamp(batch,wall,m,u,v,height){
