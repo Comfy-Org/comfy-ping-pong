@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RobataRoom } from './RobataRoom.js';
 import { facadeLettering } from './FacadeLettering.js';
 
 const LOUNGE = { id: 'ozumo', name: 'Ozumo · Sake Lounge' };
@@ -16,6 +17,7 @@ export class HarborCourt {
   constructor(front, shared) {
     this.front = front;
     this.shared = shared;
+    this.robata = new RobataRoom(this, LANDING+1.35, STEPS);
     this.fixtures = [];
     this.settings = [];
     this.group = new THREE.Group();
@@ -37,10 +39,12 @@ export class HarborCourt {
       if (side !== w) side.panel(this.cream, 0, side.length, -.18, height);
     }
     w.batch.floor(this.shared.joint, ring, height);
+    this.robata.cutPartyWalls(w.batch);
     this.upperFloors(height);
     this.streetEntrance();
     this.sakeLounge();
     this.loungeFinishes();
+    this.robata.build();
     const plates = new THREE.InstancedMesh(new THREE.CylinderGeometry(.13,.096,.024,18), this.shared.trim, this.settings.length);
     this.settings.forEach(([u,d],i) => plates.setMatrixAt(i,new THREE.Matrix4().makeTranslation(u,.809,-d)));
     this.group.add(plates);
@@ -159,7 +163,8 @@ export class HarborCourt {
     w.box(this.black,0,end,3.78,4.35,-depth,0);
     w.box(this.wood,-.10,.03,0,3.8,-depth,0);
     w.box(this.black,end-.05,end+.12,0,3.8,-depth,0);
-    w.panel(this.wood,0,end,0,3.8,-depth);
+    w.panel(this.wood,0,STEPS.left,0,3.8,-depth);
+    w.panel(this.wood,STEPS.right,end,0,3.8,-depth);
     // Five treads ascend toward the Robata dining room in the restaurant's published plan.
     for(let i=0;i<STEPS.count;i++) {
       const near=STEPS.start+i*STEPS.tread;
@@ -286,11 +291,13 @@ export class HarborCourt {
 
   zoneAt(x,z) {
     const {u,depth}=this.local(x,z);
+    if (this.robata.contains(u,depth)) return this.robata.floorZone;
     return u>0 && u<ROOM_WIDTH && depth>.05 && depth<LANDING+1.35 ? LOUNGE : null;
   }
 
   heightAt(x,z) {
     const {u,depth}=this.local(x,z);
+    if (this.robata.contains(u,depth)) return STEPS.count*STEPS.rise;
     if(u>STEPS.left && u<STEPS.right && depth>=STEPS.start)
       return STEPS.rise*Math.min(STEPS.count,1+Math.floor((depth-STEPS.start)/STEPS.tread));
     return .018;
@@ -303,6 +310,7 @@ export class HarborCourt {
       rects.push(bounds);
       cameras.push({...bounds,top:3.65});
     }
+    this.robata.addWalkingArea(rects,cameras);
     colliders.push(...this.fixtures);
   }
 }
