@@ -95,6 +95,7 @@ Hard-surfaced props (cabinets, benches, shelving, desks, task chairs, machines) 
 |---|---|
 | `kit.mjs` | The shared kit: boxes with cut edges, extrusions, turned profiles, curved panels, and `prop()`, which collects coloured parts and writes the GLB. Colours are stored per vertex, so a prop is one mesh per finish (matte, satin, gloss, metal, glass, glow) rather than one per colour. A piece that has to move by itself (a door) is a `part()`: a named node of its own, with its pivot as its origin, for the game to find and turn. |
 | `build_drinks_fridge.mjs` | The glass-door drinks fridge, stocked with cans and bottles. Its `door` and one can (`drink`) are parts: `src/world/Fridge.js` opens the one and hands you the other. |
+| `build_fridge_steel.mjs` | The kitchen's steel fridge: two doors over a freezer drawer, stocked inside. Its left-hand `door`, a bottle of water (`drink`) and that bottle's `cap` are parts, for `src/world/Fridge.js` as above. |
 | `build_coffee_machine.mjs` | The bean-to-cup coffee machine on the kitchen worktop, with a tube of paper cups on its side. Its `cup`, the `coffee` in it, its `button` and its `spout` are parts: `src/world/CoffeeMachine.js` puts it there, pours you a cup and hands it over. |
 | `build_ladder_shelf.mjs` | The beech ladder shelf with the games kit on it: paddle cases, balls, a dartboard and darts, board games. |
 | `build_printer_bench.mjs` | The maker bench: plywood table on a steel frame, an enclosed 3D printer with a boat on the bed, spools of filament. |
