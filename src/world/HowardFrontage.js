@@ -86,6 +86,39 @@ class SurfaceBatch {
     for (const ring of stripPolygons(path, width)) this.floor(mat, ring, h);
   }
 
+  // Subtract a rectangular interior from an exterior shell. Triangles wholly
+  // outside the room retain their vertices; intersecting faces keep their winding.
+  cutBox({minX,maxX,minZ,maxZ}, bottom, top) {
+    const planes = [[0,minX,1],[0,maxX,-1],[2,minZ,1],[2,maxZ,-1],[1,bottom,1],[1,top,-1]];
+    for (const [material, vertices] of this.parts) {
+      const kept = [];
+      for (let i=0; i<vertices.length; i+=9) {
+        let polygon = [vertices.slice(i,i+3),vertices.slice(i+3,i+6),vertices.slice(i+6,i+9)];
+        if (planes.some(([axis,edge,sign]) => polygon.every(p => sign*(p[axis]-edge)<=0))) {
+          kept.push(...polygon[0],...polygon[1],...polygon[2]);
+          continue;
+        }
+        for (const [axis,edge,sign] of planes) {
+          const inside = [], outside = [];
+          for (let j=0; j<polygon.length; j++) {
+            const a=polygon[j], b=polygon[(j+1)%polygon.length];
+            const da=sign*(a[axis]-edge), db=sign*(b[axis]-edge);
+            (da>=0 ? inside : outside).push(a);
+            if ((da>0 && db<0) || (da<0 && db>0)) {
+              const t=da/(da-db);
+              const cross=a.map((v,k)=>v+(b[k]-v)*t);
+              inside.push(cross); outside.push(cross);
+            } else if (da===0) outside.push(a);
+          }
+          for (let j=1;j+1<outside.length;j++) kept.push(...outside[0],...outside[j],...outside[j+1]);
+          polygon=inside;
+          if (polygon.length<3) break;
+        }
+      }
+      this.parts.set(material, kept);
+    }
+  }
+
   finish(parent, name, shadow = true) {
     const group = new THREE.Group();
     group.name = name;
@@ -227,8 +260,6 @@ export class HowardFrontage {
     if (steuart) this.steuart(footprint(steuart), steuart.h);
     const offices = byId.get(EMBARCADERO_188);
     if (offices) this.embarcaderoOffices(footprint(offices), offices.h);
-    const ymca = byId.get(YMCA);
-    if (ymca) this.ymca(footprint(ymca), ymca.h);
     const griffon = byId.get(GRIFFON);
     if (griffon) {
       const ring = footprint(griffon), batch = new SurfaceBatch();
@@ -241,6 +272,8 @@ export class HowardFrontage {
       this.harborCourt = new HarborCourt(front, this);
       this.harborCourt.build(this.parent, sides, ring, harbor.h);
     }
+    const ymca = byId.get(YMCA);
+    if (ymca) this.ymca(footprint(ymca), ymca.h);
     this.waterfront(street, bay, project);
   }
 
@@ -518,6 +551,7 @@ export class HowardFrontage {
       }
     }
     batch.floor(this.joint, ring, height);
+    this.harborCourt?.robata.cutPartyWalls(batch);
     batch.finish(this.parent, 'Embarcadero YMCA');
   }
 
