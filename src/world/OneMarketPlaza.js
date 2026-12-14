@@ -64,9 +64,61 @@ function towerExterior(ring, spec, batch, sides, materials, glazing) {
   batch.floor(materials.roof, core, height + 2.2);
 }
 
-function podiumExterior(ring, batch, sides, materials) {
+// The court photograph shows four flush five-light bays beside one recessed
+// stack. Reveal depths, frame sections and shade positions are photo estimates.
+function steuartPodium(w, m, glazing, entryHeight) {
+  const width = w.length / 5;
+  const floorPitch = (podiumHeight - entryHeight) / 4;
+  for (let bay = 0; bay < 5; bay++) {
+    const left = bay * width, right = left + width;
+    const recessed = bay === 0;
+    const depth = recessed ? -1.65 : -.18;
+    for (let row = 0; row < 4; row++) {
+      const sill = entryHeight + row * floorPitch;
+      const head = sill + floorPitch;
+      const lo = sill + .22, hi = head - 1.02;
+      const span = [left+.51,right-.51];
+      let filter = [1,1,1];
+      if (recessed) filter = [.23,.31,.37];
+      else if (row === 2 && bay >= 3) filter = [.7,1.20,.98];
+      glazing.addPanel(w,span,[lo,hi],{
+        columns:[bay*5,(bay+1)*5], rows:[row,row+1], depth, filter,
+        interiorGlow: row === 0 && bay === 3 ? .74 : 0,
+      });
+      for (let i=1; i<5; i++) {
+        const u = span[0]+i*(span[1]-span[0])/5;
+        w.panel(m.sash,u-.033,u+.033,lo,hi,depth+.035);
+      }
+      w.box(m.podiumStone,left,right,hi,head+.01,depth-.16,.06);
+      w.box(m.podiumStone,left,right,sill,lo,depth-.16,.06);
+      w.panel(m.sash,span[0],span[1],lo,lo+.085,depth+.04);
+    }
+    // Glazed double-height street bays are set back behind the stone piers.
+    const setback = -2.32;
+    glazing.addPanel(w,[left,right],[.14,entryHeight],{
+      columns:[bay*4,(bay+1)*4], rows:[0,2], depth:setback, filter:[.31,.44,.47],
+    });
+    for (let i=1; i<4; i++) {
+      const u = left+i*width/4;
+      w.box(m.sash,u-.045,u+.045,.14,entryHeight,setback-.03,setback+.05);
+    }
+    for (const y of [2.48,4.35]) w.panel(m.sash,left,right,y,y+.12,setback+.05);
+    w.box(m.podiumStone,left,right,entryHeight-.68,entryHeight,setback-.05,.06);
+  }
+  for (let i=0; i<=5; i++) {
+    const u=i*width, left=Math.max(0,u-.51),right=Math.min(w.length,u+.51);
+    w.box(m.podiumStone,left,right,.02,entryHeight,-1.22,.09);
+    w.box(m.podiumStone,left,right,entryHeight,podiumHeight,i<=1?-1.70:-.35,.09);
+  }
+}
+
+function podiumExterior(ring, batch, sides, materials, glazing) {
   const entryHeight = 8.35;
   for(const w of sides(ring)) {
+    if (w.tx < -.98 && w.origin[1] < -75) {
+      steuartPodium(w, materials, glazing, entryHeight);
+      continue;
+    }
     const bays = Math.max(1,Math.round(w.length/8.5)), width = w.length/bays;
     w.panel(materials.glass,0,w.length,0,entryHeight,-2.3);
     w.box(materials.frame,0,w.length,entryHeight-.4,entryHeight,-2.4,.12);
@@ -164,7 +216,9 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
   materials.frame.emissive.set('#8f959a');
   materials.frame.emissiveIntensity = .68;
   const podiumRing = footprint(podium);
-  podiumExterior(podiumRing, batch, sides, materials);
+  materials.podiumStone = solid('#e0e5e7');
+  materials.podiumStone.emissive.set('#b0c4d7');
+  materials.podiumStone.emissiveIntensity = .82;
   modeled.add(outline);
   modeled.add(podium);
   // Reflect the two towers and their nearest distinctive office blocks in the same
@@ -179,6 +233,7 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
     return box;
   });
   const glazing = new CurtainWallGlazing(bounds);
+  podiumExterior(podiumRing, batch, sides, materials, glazing);
   for (const [i, b] of matches.entries()) {
     towerExterior(footprint(b), towers[i], batch, sides, materials, glazing);
     modeled.add(b);
