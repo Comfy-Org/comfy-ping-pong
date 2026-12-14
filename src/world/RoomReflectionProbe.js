@@ -18,10 +18,10 @@ export class RoomReflectionProbe {
     };
   }
 
-  apply(material, { strength, blur }) {
+  apply(material, { strength, blur, normalWeight = .15, backOpacity = 1 }) {
     material.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, this.uniforms, {
-        roomFinish: { value: new THREE.Vector2(strength, blur) },
+        roomFinish: { value: new THREE.Vector4(strength, blur, normalWeight, backOpacity) },
       });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vRoomWorld;')
@@ -34,7 +34,8 @@ export class RoomReflectionProbe {
           #include <common>
           varying vec3 vRoomWorld;
           uniform sampler2D roomPanorama;
-          uniform vec2 roomOrigin, roomAxis, roomFinish;
+          uniform vec2 roomOrigin, roomAxis;
+          uniform vec4 roomFinish;
           uniform vec3 roomMin, roomMax, roomCapture;
           vec3 roomVector(vec3 world) {
             return vec3(dot(world.xz, roomAxis), world.y, dot(world.xz, vec2(-roomAxis.y, roomAxis.x)));
@@ -54,8 +55,9 @@ export class RoomReflectionProbe {
           vec2 uv = vec2(atan(direction.z,direction.x) / (2.0 * PI) + .5, asin(clamp(direction.y,-1.0,1.0)) / PI + .5);
           vec3 reflected = textureLod(roomPanorama, uv, roomFinish.y).rgb;
           float grazing = 1.0 - clamp(dot(-eyeRay, surfaceNormal), 0.0, 1.0);
-          float weight = roomFinish.x * (.15 + .85 * pow(grazing, 2.0));
+          float weight = roomFinish.x * mix(roomFinish.z, 1.0, pow(grazing, 2.0));
           outgoingLight = mix(outgoingLight, reflected, weight);
+          if (!gl_FrontFacing) diffuseColor.a *= roomFinish.w;
           #include <opaque_fragment>
         `);
     };

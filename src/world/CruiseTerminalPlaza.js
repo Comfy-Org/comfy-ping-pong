@@ -3,6 +3,7 @@
 // Elevations, roof breaks and furniture sizes estimated from the Port's
 // Cruise Terminal Plaza photograph and SF Public Works' Cruise Ship Terminal gallery.
 import * as THREE from 'three';
+import {buildCruiseTerminal, allowTerminalArcade, terminalZone} from './CruiseTerminalFacade.js';
 import plan from './CruisePlazaPlan.json';
 import {pierPoint as xy, pierCoordinates} from './PierOne.js';
 import {allowFootprint} from './WalkableFootprint.js';
@@ -21,6 +22,8 @@ const zone={id:'cruise-terminal-plaza',name:'Pier 27 · Cruise Terminal Plaza'};
 export const cruiseMedianPalms=plan.medianPalms.map(xy);
 export function cruisePlazaZone(x,z) {
   const [u,v]=pierCoordinates(x,z);
+  const terminal=terminalZone(u,v,zone);
+  if(terminal)return terminal;
   return u < -908 && u > -1066 && v>0 && v<104 ? zone : null;
 }
 export const cruiseTerrainCut=[p=>pierCoordinates(p[0],p[2])[0]+1066,p=>-908-pierCoordinates(p[0],p[2])[0],
@@ -33,6 +36,7 @@ function strip(a,b,half,from=0,to=1){
 const entry=strip(...steps,2.7,-2.7,2),ramp=strip(...northRamp,2.05,-.1,1.17);
 const pylon=[-925.4,17.05];
 export function allowCruisePlaza(extend,colliders){
+  allowTerminalArcade(extend,colliders);
   for(const ring of [lower,upper,entry,ramp])allowFootprint(ring.map(xy),extend,.15,.42);
   function block(p,radius,name){
     const [x,z]=xy(p);colliders.push({name,minX:x-radius,maxX:x+radius,minZ:z-radius,maxZ:z+radius});
@@ -47,66 +51,6 @@ export function allowCruisePlaza(extend,colliders){
     const a=ring[i],b=ring[(i+1)%ring.length],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.60);
     for(let k=0;k<n;k++)block([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n],.16,'Raised planting bed');
   }
-}
-
-function terminal(batch,wall,parent,solid){
-  const shell=plan.terminal,frame=wall(xy(shell[0]),xy([shell[0][0]+.683,shell[0][1]+.730]));
-  const steel=solid('#819194'),metal=solid('#abb9ba'),dark=solid('#303b3b'),blue=solid('#194f97');
-  const glazing=new THREE.MeshStandardMaterial({color:'#729b99',transparent:true,opacity:.37,roughness:.18,metalness:.31,side:THREE.DoubleSide,depthWrite:false});
-  const inside=solid('#314746'),ceiling=solid('#677674'),entryGlass=solid('#273e44');
-  batch.floor(inside,shell.map(xy),deck+.04);
-  batch.floor(ceiling,shell.map(xy),11.55);
-  for(let i=0;i<shell.length;i++){
-    const w=wall(xy(shell[i]),xy(shell[(i+1)%shell.length]));
-    // The southeast entrance sits under the higher eastern roof.
-    const base=i===15 ? 5.9 : deck;
-    const across=([u,v])=>(u-shell[0][0])*.683+(v-shell[0][1])*.730;
-    const top=(across(shell[i])+across(shell[(i+1)%shell.length]))/2>17.65 && i>=14 ? 13.83 : 11.55;
-    w.panel(glazing,0,w.length,base,top);
-    const columns=Math.ceil(w.length/2.62);
-    for(let j=0;j<=columns;j++){
-      const x=j*w.length/columns;
-      w.box(steel,x-.037,x+.037,deck,top,-.08,.08);
-    }
-    for(const y of [3.5,5.9,8.54,10.98])if(y>=base)w.box(steel,0,w.length,y,y+.065,-.05,.04);
-    if(i<4 || i===15 || i===19){
-      for(let x=.7;x<w.length;x+=7.8)w.box(metal,x-.14,x+.14,deck,top,-.94,-.66);
-    }
-  }
-  // Two independent blades oversail the glazed head. Leave their shadow
-  // gaps and the taller east clerestory visible from the lawn.
-  for(const [a,b,back,front,y,rise] of [[-1.25,17.65,-117.8,2.05,11.70,.38],[17.65,40.7,-70.5,-.7,14.09,.32]]){
-    const corners=[[a,back],[b,back],[b,front],[a,front]];
-    const roof=(i,h)=>frame.point(corners[i][0],y+rise*(corners[i][0]-a)/(b-a)+h,corners[i][1]);
-    batch.quad(metal,roof(3,.24),roof(2,.24),roof(1,.24),roof(0,.24));
-    batch.quad(dark,roof(0,0),roof(1,0),roof(2,0),roof(3,0));
-    for(let i=0;i<4;i++){const j=(i+1)%4;batch.quad(steel,roof(i,0),roof(j,0),roof(j,.24),roof(i,.24));}
-  }
-  for(let z=-5;z>=-108;z-=7.8){
-    frame.box(ceiling,.5,16.8,11.17,11.51,z-.1,z+.1);
-    if(z>-71)frame.box(ceiling,17.9,38.7,12.44,12.80,z-.1,z+.1);
-  }
-  // Cross-bracing and columns sit behind the tint. Their silhouettes
-  // shift against the mullions as the player crosses the lawn.
-  for(let x=2;x<39;x+=5.1){
-    frame.box(steel,x-.10,x+.10,deck,12.1,-8.35,-8.05);
-    if(x>18 && x+4.9<38.9)beam(batch,dark,frame.point(x,6.0,-7.9),frame.point(x+4.9,12.1,-7.9),.13);
-  }
-  frame.box(inside,1,37.8,deck,10.95,-22.1,-22);
-  frame.box(ceiling,1,38,5.6,5.86,-21.8,-5);
-  frame.box(metal,17.6,39,deck,5.94,-4.4,-3.37);
-  for(let y=deck+.26;y<5.96;y+=.31)frame.panel(steel,17.6,39,y,y+.027,-3.35);
-  for(let x=20.15;x<36;x+=2.0){
-    frame.box(dark,x,x+1.87,deck,4.65,-3.43,-3.25);
-    frame.panel(entryGlass,x+.085,x+1.78,deck+.13,4.49,-3.23);
-    frame.box(steel,x+.12,x+.17,deck+.67,deck+1.55,-3.21,-3.14);
-  }
-  frame.box(metal,8.1,18.3,deck,5.23,-.92,.57);
-  for(let x=8.3;x<18.3;x+=.16)frame.panel(steel,x,x+.020,deck,5.15,.58);
-  facadeLettering(parent,frame,'JAMES R. HERMAN CRUISE TERMINAL',13.2,5.46,.59,10.3,.48,'#263536','Arial');
-  facadeLettering(parent,frame,'PIER',14.42,4.24,.60,2.25,.62,'#134481','Arial');
-  facadeLettering(parent,frame,'27',16.34,3.54,.61,3.35,2.72,'#194988','Arial');
-  frame.box(blue,38.1,39.2,5.8,6.02,-3.2,-1.55);
 }
 
 function plazaPlants(batch,solid,parent){
@@ -248,5 +192,5 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
     if(v>24)f.box(blue,.10,.64,deck+4.32,deck+6.58,-.031,.031);
   }
   plazaPlants(batch,solid,parent);
-  terminal(batch,wall,parent,solid);
+  buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck);
 }
