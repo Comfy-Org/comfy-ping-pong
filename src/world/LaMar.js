@@ -2,6 +2,7 @@
 // Furnishings follow La Mar's November 2025 events packet, p. 3. Dimensions are
 // estimates scaled to the mapped pier width: lobby 6.2 x 8.7 m, bar ~14 x 8.7 m.
 import * as THREE from 'three';
+import { allowDining, buildDining, diningArea } from './LaMarDining.js';
 import { allowCebiche, buildCebiche, cebicheZone, lounge } from './CebicheLounge.js';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 import { allowFootprint } from './WalkableFootprint.js';
@@ -21,6 +22,8 @@ const barZone={id:'la-mar-bar',name:'La Mar Bar'};
 const rect=(a,b,c,d)=>[[a,c],[b,c],[b,d],[a,d]];
 export function laMarZone(u,v){
   const x=u-laMarEntry,b=v-frontage;
+  const dining=diningArea(x,b);
+  if(dining)return dining;
   const breezeway=cebicheZone(x,b);
   if(breezeway)return breezeway;
   if(b<=0 || b>=back || x<=left || x>=end)return null;
@@ -35,6 +38,7 @@ export function allowLaMar(xy,extend,obstacle){
      [lastBar+.42,barFace(lastBar)-.07],[firstBar,barFace(firstBar)-.07],[partition+.10,barFace(firstBar)-.07]]];
   for(const region of regions)allowFootprint(region.map(plan),extend,.18);
   const block=(x,b,dx,db,label)=>obstacle(laMarEntry+x,frontage+b,dx,db,label);
+  allowDining((x,b)=>plan([x,b]),extend,block);
   allowCebiche((x,b)=>plan([x,b]),extend,block);
   block(...host,.42,.87,'La Mar host stand');
   for(const [x,b] of tables)block(x,b,1.04,.81,'La Mar high table and stools');
@@ -293,4 +297,5 @@ export function buildLaMar(batch,ground,wall,solid,parent,m,xy){
   const shade=solid('#ce9b62');shade.emissive.set('#e9a45c');shade.emissiveIntensity=.52;
   wovenLights(batch,parent,point,{linen,cane:oak,shade});
   buildCebiche(batch,ground,wall,solid,plan,m);
+  buildDining(batch,ground,wall,solid,plan,m);
 }
