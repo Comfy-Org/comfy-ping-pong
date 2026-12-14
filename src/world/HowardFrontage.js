@@ -998,7 +998,7 @@ export class HowardFrontage {
     this.parent.getObjectByName('Distant bay horizon').children.forEach(mesh=>{ mesh.frustumCulled=false; });
     this.parent.add(buildWestBayBridge(project));
     const skyline = new SurfaceBatch();
-    buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset, broadwayTerrainCut);
+    buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset, broadwayTerrainCut, this.parent);
     skyline.finish(this.parent, 'Financial District skyline', false);
   }
 }
