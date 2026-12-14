@@ -10,6 +10,8 @@ import {corniceMoulding,curbLantern} from './PierBulkhead.js';
 import {CurtainWallGlazing} from './CurtainWallGlazing.js';
 import {StreetReflections} from './StreetReflections.js';
 import {allowBeltOffice,beltOfficeZone,buildBeltOffice} from './BeltRailroadOffice.js';
+import {shedMaterials,freightWall,freightRoof} from './PierFreightShed.js';
+import plazaPlan from './CruisePlazaPlan.json';
 import {surveyedTracks} from './ChestnutStreetcar.js';
 import {beam,turned,muniShelter} from './WaterfrontFixtures.js';
 
@@ -316,45 +318,23 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     pavilion(batch,wall,parent,m,x,number);
     fill([[x-5.85,-.42],[x+5.85,-.42],[x+5.85,2.50],[x-5.85,2.50]].map(([u,d])=>site(u,d)),.057,concrete);
   }
-  const freightDoor=solid('#9e9b87'),slat=solid('#858470');
-  freightDoor.emissive.set('#46473b');
+  const shed=shedMaterials(solid);
+  const yardGlass=new CurtainWallGlazing([reflectionBox(plazaPlan.terminal.map(xy),12.5)],{steelSash:true});
   const roofPlan=[site(-149.29,10.8),site(38.17,10.8),site(38.17,.38),site(-149.29,.38)];
-  for(const [ring,h] of [[roofPlan,10.95],[shed29,9.82],[shed31,9.82]]){
-    batch.floor(m.roof,ring.map(xy),h);
+  for(const [ring,h] of [[roofPlan,10.95],[shed29,6.86],[shed31,9.82]]){
+    const isFreight=ring===shed29;
+    if(isFreight)freightRoof(batch,wall(xy(ring[2]),xy(ring[3])),ring.map(xy),shed);
+    else batch.floor(m.roof,ring.map(xy),h);
     for(let i=0;i<ring.length;i++){
       if(ring===roofPlan && i===2)continue;
       const w=wall(xy(ring[i]),xy(ring[(i+1)%ring.length]));
-      w.box(m.stucco,0,w.length,.055,h,-.09,.09);
-      w.box(m.lip,0,w.length,h-.20,h+.08,-.15,.15);
-      // Court-facing freight doors alternate with high steel-sash windows.
-      // Bay widths follow the April 2022 pickup-lane view of the long shed.
-      if(ring===shed29 && (i===2 || i===3)){
-        const bays=Math.max(1,Math.round(w.length/14.3)),pitch=w.length/bays;
-        for(let j=0;j<bays;j++){
-          const x=(j+.5)*pitch;
-          w.box(m.reveal,x-3.27,x+3.27,.12,5.84,.091,.13);
-          w.panel(freightDoor,x-3.12,x+3.12,.17,5.69,.15);
-          for(let y=.42;y<5.65;y+=.22)w.panel(slat,x-3.10,x+3.10,y,y+.016,.153);
-          // Several roll-ups stop over a white-framed glazed entrance facing
-          // the parking rows. Leave the adjacent bays shuttered as in the view.
-          if(i===2 && [1,3,4,7].includes(j)){
-            w.box(m.trim,x-2.98,x+2.98,.11,3.17,.154,.210);
-            for(let sash=0;sash<4;sash++){
-              const left=x-2.91+1.46*sash;
-              w.panel(m.glass,left+.043,left+1.407,.19,2.61,.217);
-              w.panel(m.glass,left+.043,left+1.407,2.68,3.08,.217);
-            }
-          }
-          for(const side of [-1,1]){
-            const c=x+side*pitch*.356;
-            w.box(m.frame,c-1.34,c+1.34,4.05,5.83,.09,.14);
-            w.panel(m.glass,c-1.25,c+1.25,4.15,5.73,.15);
-            for(const dx of [-.64,0,.64])w.box(m.frame,c+dx-.018,c+dx+.018,4.15,5.73,.15,.17);
-            w.panel(m.frame,c-1.26,c+1.26,4.92,4.96,.17);
-          }
-          w.box(m.trim,x-pitch/2,x-pitch/2+.29,.10,h-.22,.09,.17);
-        }
+      if(isFreight && (i===2 || i===3)){
+        freightWall(batch,w,shed,yardGlass,i===2);
+      }else{
+        w.box(isFreight?shed.concrete:m.stucco,0,w.length,.055,h,-.09,.09);
+        w.box(isFreight?shed.cornice:m.lip,0,w.length,h-.20,h+.08,-.15,.15);
       }
     }
   }
+  yardGlass.finish(parent,'Pier 29 freight shed glazing');
 }
