@@ -1,3 +1,4 @@
+import { turned } from './WaterfrontFixtures.js';
 // © OpenStreetMap contributors (ODbL), pier 23605173 and approach 91911713.
 // ROMA's Pier 14 photographs show the curved steel guard, articulated concrete
 // paving and stainless swivel seats. Vertical dimensions and chair headings are estimates.
@@ -42,7 +43,9 @@ export function pierZone(x,z) {
 }
 
 export function allowPierWalk(extend,colliders) {
-  extend(-207.8,-138.8,-212.5,-189);
+  extend(-198.15,-138.8,-212.5,-189);
+  extend(-200.1,-198.15,-202,-189);
+  extend(-207.8,-200.1,-200.5,-189);
   extend(-140,-127,-211.8,-207);
   // Fit strips to both ends of each slice so a diagonal railing never cuts
   // across a walkable corner. Leave clearance for the player's shoulders.
@@ -58,7 +61,7 @@ export function allowPierWalk(extend,colliders) {
   }
 }
 
-function deckFinish() {
+export function waterfrontPavers() {
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=256;
   const ctx=canvas.getContext('2d');
@@ -86,14 +89,6 @@ function deckFinish() {
   return mat;
 }
 
-// Lathed parts share the pier's surface batch with the railing and furniture.
-function turned(batch,mat,x,z,profile,sides=16) {
-  const point=(i,[y,r])=>[x+r*Math.cos(i*2*Math.PI/sides),y,z+r*Math.sin(i*2*Math.PI/sides)];
-  for(let j=1;j<profile.length;j++) for(let i=0;i<sides;i++) {
-    batch.quad(mat,point(i,profile[j-1]),point(i,profile[j]),point(i+1,profile[j]),point(i+1,profile[j-1]));
-  }
-}
-
 function swivelChair(batch,metal,x,z,heading) {
   turned(batch,metal,x,z,[[deckY,.20],[.14,.20],[.16,.13],[.63,.088],[.66,.19]]);
   // Rolled stainless shell, shallow saddle and a curved back on a single spindle.
@@ -110,8 +105,7 @@ function swivelChair(batch,metal,x,z,heading) {
 }
 
 export function buildPier14(batch,ground,wall,materials) {
-  const {frame,concrete,dark}=materials;
-  const paving=deckFinish();
+  const {frame,concrete,dark,paving}=materials;
   const steel=new THREE.MeshStandardMaterial({color:'#b7b9b6',metalness:.28,roughness:.4,side:THREE.DoubleSide});
   ground.floor(paving,plaza,.043);
   ground.floor(paving,deck,deckY);

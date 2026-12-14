@@ -1,4 +1,6 @@
-import { apronEdge, allowPierWalk, buildPier14 } from './Pier14.js';
+import { buildAgricultureBuilding } from './AgricultureBuilding.js';
+import { buildSouthFerryTerminal, allowFerryWalk } from './SouthFerryTerminal.js';
+import { apronEdge, allowPierWalk, buildPier14, waterfrontPavers } from './Pier14.js';
 import { buildWaterbar, waterbarPaving } from './Waterbar.js';
 import { piazzaPoint } from './RinconPiazza.js';
 import { buildWestBayBridge } from './WestBayBridge.js';
@@ -137,9 +139,13 @@ class SurfaceBatch {
     for (const [mat, positions] of this.parts) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      if (mat.map && mat.userData.groundTiling) {
+      if (mat.map && (mat.userData.groundTiling || mat.userData.wallTiling)) {
         const uv = [];
-        for (let i = 0; i < positions.length; i += 3) uv.push(positions[i], -positions[i + 2]);
+        for (let i = 0; i < positions.length; i += 3) {
+          const x=positions[i], y=positions[i+1], z=positions[i+2];
+          if(mat.userData.wallTiling)uv.push(.811*x+1.159*z,y);
+          else uv.push(x,-z);
+        }
         geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       }
       geo.computeVertexNormals();
@@ -601,6 +607,7 @@ export class HowardFrontage {
     }
     allowMissionCrossing(extend);
     allowPierWalk(extend,colliders);
+    allowFerryWalk(extend,colliders);
     allowParkWalk(extend);
     this.harborCourt?.addWalkingArea(rects, cameras, colliders);
     colliders.push(...this.streetFurniture);
@@ -738,7 +745,11 @@ export class HowardFrontage {
         this.ground.strip(walk, path, 4.1, 0.025);
       }
     }
-    buildPier14(batch,this.ground,(a,b)=>new Wall(batch,a,b),{frame:this.frame,concrete,dark:this.dark});
+    const waterfrontWall=(a,b)=>new Wall(batch,a,b);
+    buildAgricultureBuilding(batch,waterfrontWall,solid);
+    const paving=waterfrontPavers();
+    buildSouthFerryTerminal(this.parent,batch,this.ground,waterfrontWall,solid,paving);
+    buildPier14(batch,this.ground,waterfrontWall,{frame:this.frame,concrete,dark:this.dark,paving});
     buildMissionCrossing(batch, this.ground, shore, {roads,concrete,walk,white,yellow,green,dark:this.dark,frame:this.frame,joint:this.joint});
     buildRinconPark(this.parent,batch,this.ground,{
       stone: solid('#bfb596'), gravel: solid('#ffffff'), lawn: solid('#ffffff'),
@@ -901,7 +912,10 @@ export class HowardFrontage {
         rail.box(metal,u,u+.065,0,.97,-.035,.035);
       }
     };
-    for(let i=1;i<apronEdge.length;i++)quayRail(apronEdge[i-1],apronEdge[i]);
+    for(let i=1;i<apronEdge.length;i++) {
+      const a=apronEdge[i-1],b=apronEdge[i];
+      if(b[0]<=-181.7 || a[0]>=-177.6)quayRail(a,b);
+    }
     quayRail([-138,-206.1],[-138.3,shore(-138.3)+.5]);
     quayRail([-138.3,shore(-138.3)+.5],[PARK_PROMENADE_END+10,shore(PARK_PROMENADE_END+10)+.5]);
     // Cast concrete posts, slotted guard panels and continuous coping seen from the piazza.
