@@ -1,5 +1,5 @@
 import {northPointPalms} from './NorthPointMedian.js';
-import {buildNorthPointFront,northPointCut} from './PierTwentyNine.js';
+import {alcatrazSlipReflections,buildNorthPointFront,northPointCut} from './PierTwentyNine.js';
 import { buildCruisePlaza, cruiseMedianPalms, cruiseTerrainCut } from './CruiseTerminalPlaza.js';
 import { buildPier23, cafeGardenPalms, pier23Palms, pier23TerrainCut } from './PierTwentyThree.js';
 import { buildPierNineteen, pierNineteenPalms, pier19TerrainCuts } from './PierNineteen.js';
@@ -722,6 +722,7 @@ export class HowardFrontage {
       yellow = solid('#dcae4e'),
       green = solid('#62916b');
     const sea=createBayWater([
+      {faces:alcatrazSlipReflections(),distance:100},
       {faces:pierHalfReflectors(),distance:110},
       {faces:pierSevenReflectors(),distance:55},
       {faces:lagoonReflectors(),distance:94},
@@ -793,7 +794,7 @@ export class HowardFrontage {
     buildPierSeven(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,instanceFixture);
     buildBroadwayWaterfront(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,instanceFixture);
     buildPierNine(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,paving);
-    buildNorthPointFront(batch,this.ground,waterfrontWall,solid,this.parent,{roads,concrete,paving});
+    buildNorthPointFront(batch,this.ground,waterfrontWall,solid,this.parent,{roads,concrete,paving,sea});
     buildCruisePlaza(batch,this.ground,waterfrontWall,solid,this.parent,instanceFixture,{concrete,roads,paving});
     buildPier23(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project);
     buildPierNineteen(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project);

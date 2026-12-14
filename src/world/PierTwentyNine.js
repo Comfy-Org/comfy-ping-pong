@@ -4,6 +4,7 @@
 // and the December/August 2024 street panoramas of the two pavilions.
 import * as THREE from 'three';
 import {pierPoint as xy,pierCoordinates,archedBay,reflectionBox} from './PierOne.js';
+import {uprightReflection} from './WaterfrontReflections.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {facadeLettering} from './FacadeLettering.js';
 import {corniceMoulding,curbLantern,streetLamp} from './PierBulkhead.js';
@@ -12,6 +13,8 @@ import {StreetReflections} from './StreetReflections.js';
 import {allowBeltOffice,beltOfficeZone,buildBeltOffice} from './BeltRailroadOffice.js';
 import {pedestrianDoor,entranceLantern,entranceObstacles,entranceFixtures,sidewalkCovers} from './Pier29Sidewalk.js';
 import {buildNorthPointMedian} from './NorthPointMedian.js';
+import {allowAlcatrazLanding,buildAlcatrazLanding,landingZone} from './AlcatrazLanding.js';
+import landing from './AlcatrazLandingPlan.json';
 import {shedMaterials,freightWall,freightRoof} from './PierFreightShed.js';
 import plazaPlan from './CruisePlazaPlan.json';
 import {surveyedTracks} from './ChestnutStreetcar.js';
@@ -22,8 +25,11 @@ const site=(x,depth)=>[-1179.97+x*axis[0]-depth*axis[1],-15.39+x*axis[1]+depth*a
 const portals=[{x:0,number:29},{x:-121.05,number:31}];
 const path=[[-1055.4,3.69],[-1087.26,-1.64],[-1108.02,-4.69],[-1118.83,-6.3],
   [-1133.6,-9.60],[-1158.98,-15.33],[-1179.10,-19.63],[-1216.55,-27.02],
-  [-1268.17,-37.22],[-1297.76,-43.01],[-1328.65,-49.29]];
-const curb=path.map(([u,v],i)=>[u,v-(i===0?2.9:3.75)]);
+  [-1268.17,-37.22],[-1297.76,-43.01],[-1328.65,-49.29],
+  [-1331.31,-49.84],[-1347.76,-54.15],[-1357.32,-57.22],[-1464.18,-97.03]];
+const landingCurb=[[-1337.05,-58.04],[-1342.4,-59.94],[-1343.53,-59.94],
+  [-1344.52,-59.76],[-1346.24,-59.31],[-1347.21,-59.19],[-1348.5,-59.44],[-1349.38,-59.76]];
+const curb=path.flatMap(([u,v],i)=>u===-1347.76?landingCurb:[[u,v-(i===0?2.9:3.75)]]);
 const sidewalk=[...curb,...path.toReversed().map(([u,v])=>[u,Math.min(v+4.05,-15.39+(u+1179.97)*axis[1]/axis[0]-.18)])];
 const platform=[[-1149.01,-32.02],[-1128.03,-27.78],[-1128.64,-24.72],[-1149.63,-28.98]];
 const inboundPlatform=[[-1148.67,-38.77],[-1116.38,-32.22],[-1115.78,-35.17],[-1148.08,-41.72]];
@@ -45,6 +51,7 @@ const zone29={id:'pier-29-front',name:'Pier 29 · The Embarcadero'};
 const zone31={id:'pier-31-front',name:'Pier 31 · The Embarcadero'};
 export function northPointFrontZone(x,z){
   const [u,v]=pierCoordinates(x,z);
+  if(u< -1327.95)return landingZone(u,v);
   if(u> -1055.4 || u< -1331 || v< -15.39+(u+1179.97)*.198-55)return null;
   if(u> -1091 && u< -1070){
     const annex=beltOfficeZone(x,z);
@@ -59,6 +66,7 @@ export const northPointCut=[p=>pierCoordinates(p[0],p[2])[0]+1332,p=>-1056-pierC
 
 export function allowNorthPointFront(extend,colliders){
   allowBeltOffice(extend,colliders);
+  allowAlcatrazLanding(extend,colliders);
   for(const ring of [sidewalk,platformWalk,platform,inboundPlatform,inboundRamp,westWalk,crossing])allowFootprint(ring.map(xy),extend,.13,.32);
   for(const {x} of portals){
     const ring=[[x-5.42,-1.2],[x+5.42,-1.2],[x+5.42,2.20],[x-5.42,2.20]].map(([u,d])=>site(u,d));
@@ -95,6 +103,13 @@ export function northPointSignals(mast,head){
 const shed29=[[-1146.88,14.8],[-1149.93,14.48],[-1156.48,31.86],[-1184.17,174.54],
   [-1189.45,199.11],[-1207.31,216.01],[-1212.43,215.06],[-1242,209.24],[-1206.41,36.29],[-1201.9,14.4]];
 const shed31=[[-1290.65,19.2],[-1361.96,207.64],[-1394.07,195.66],[-1312.96,-17.54],[-1317.06,-19.34],[-1312.88,-30.97]];
+export function alcatrazSlipReflections(){
+  const b=landing.building;
+  return [[b[4],b[6],8.3],[shed31[2],shed31[3],9.82]].flatMap(([a,end,roof])=>[
+    uprightReflection(xy(a),xy(end),-2.2,.06,'#565753'),
+    uprightReflection(xy(a),xy(end),.06,roof,'#a7a8a1'),
+  ]);
+}
 // Paint and glass sample the local waterfront skyline as the viewer moves.
 export function chestnutCarGlass(){
   const [x,z]=xy(site(0,-27.5));
@@ -107,8 +122,7 @@ export function chestnutCarGlass(){
     xy,{chestnut:{position:{x,y:2.2,z}}});
   return reflections.clearGlass('chestnut',{color:'#435756',opacity:.40,reflectivity:.23});
 }
-function pavilion(batch,wall,parent,m,x,number){
-  const w=wall(xy(site(x,0)),xy(site(x+1,0)));
+function pavilion(batch,w,parent,m,number){
   const radius=5.83,rise=6.05,spring=4.85,shoulder=12.88;
   archedBay(batch,w,m,0,radius,rise,spring,shoulder,.14,0);
   // The light outer arch tapers into the smaller, shaded roll-up opening.
@@ -188,9 +202,9 @@ function pavilion(batch,wall,parent,m,x,number){
     }
   }
 }
-function windowWing(w,m,glass,left,right,count,entrance=false){
+function windowWing(w,m,glass,left,right,count,entrance=false,backingDepth=10.8){
   const width=(right-left)/count;
-  w.box(m.stucco,left,right,.055,11.12,-10.8,-.34);
+  w.box(m.stucco,left,right,.055,11.12,-backingDepth,-.34);
   function sashRow(a,b,bottom,top,n,aperture,bay,lower){
     const pitch=(b-a)/n;
     let previous=a;
@@ -238,7 +252,7 @@ function windowWing(w,m,glass,left,right,count,entrance=false){
     w.box(m.trim,left,right,lo,hi,-.1,d);
 }
 
-export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concrete,paving}){
+export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concrete,paving,sea}){
   const m={stucco:solid('#e1e4e9'),trim:solid('#eff0f0'),lip:solid('#ced1d6'),reveal:solid('#696d74'),vault:solid('#cacbd0'),
     shutter:solid('#6e706c'),iron:solid('#444642'),frame:solid('#535950'),glass:solid('#758078'),
     roof:solid('#9d9e98'),enamel:solid('#3e5663'),lamp:solid('#dce1d6')};
@@ -260,7 +274,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   const basis=wall(xy(site(0,0)),xy(site(1,0)));
   m.stucco.map=map;m.stucco.userData.wallTiling=true;m.stucco.userData.wallBasis=[basis.tx,basis.tz];
   const fill=(ring,y,mat)=>ground.floor(mat,ring.map(xy),y);
-  const cycleway=solid('#789782');
+  const cycleway=solid('#789782'),redCurb=solid('#a45347');
   for(let i=1;i<curb.length;i++){
     const a=curb[i-1],b=curb[i];
     const band=(lo,hi)=>[[a[0],a[1]+lo],[b[0],b[1]+lo],[b[0],b[1]+hi],[a[0],a[1]+hi]];
@@ -268,7 +282,9 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     const oppositeArch=a[0]>=-1181 && a[0]<=-1158;
     fill(band(-1.72,-.16),-.077,oppositeArch?roads:cycleway);
     if(oppositeArch)fill(band(-1.82,-1.70),-.067,m.trim);
-    const f=wall(xy(a),xy(b));f.box(m.lip,0,f.length,-.09,.055,-.07,.06);
+    const f=wall(xy(a),xy(b));
+    const painted=landingCurb.includes(a) && landingCurb.includes(b) && a[0]<=-1342.4;
+    f.box(painted?redCurb:m.lip,0,f.length,-.09,.056,-.07,painted ? .31 : .06);
   }
   buildNorthPointMedian(ground,wall,paving,solid('#9b978e'));
   // Twin-arm median light and paired waterfront banners, September 2026 Street View.
@@ -380,9 +396,70 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   sidewalkCovers(facade,solid);
   glass.finish(parent,'North Point bulkhead sash');
   for(const {x,number} of portals){
-    pavilion(batch,wall,parent,m,x,number);
+    pavilion(batch,wall(xy(site(x,0)),xy(site(x+1,0))),parent,m,number);
     fill([[x-5.85,-.42],[x+5.85,-.42],[x+5.85,2.50],[x-5.85,2.50]].map(([u,d])=>site(u,d)),.057,concrete);
   }
+  // The south end of the Pier 33 bulkhead faces the landing. Its narrow
+  // return and awning are visible from the entry as well as the street.
+  // The original Howard water sheet ends south of this boat slip.
+  const bayEnd=landing.building[6],southEnd=shed31[2];
+  batch.floor(sea,[[-1406.8,-14.3],[-1330.4,13.1],southEnd,
+    [southEnd[0]-88,southEnd[1]+225],[bayEnd[0]-88,bayEnd[1]+225],bayEnd].map(xy),-2.2);
+  buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,m.trim);
+  const b=landing.building,end=b.at(-1),front33=wall(xy(end),xy(b[0]));
+  const arch=62.8,wallLength=front33.length;
+  const at33=(s,d)=>{const [x,,z]=front33.point(s,0,d);return [x,z];};
+  const glass33=new CurtainWallGlazing([reflectionBox(shed31.map(xy),9.82)],{steelSash:true});
+  const archWall=wall(at33(arch,0),at33(arch+1,0));
+  pavilion(batch,archWall,parent,m,33);
+  windowWing(front33,m,glass33,0,arch-12.55,6,false,.45);
+  windowWing(front33,m,glass33,arch+12.55,wallLength,4,false,.45);
+  const endWall=wall(xy(b[0]),xy(b[2]));
+  windowWing(endWall,m,glass33,0,endWall.length,1,false,.45);
+  // The opposite return also has a full two-storey window bay. Set its sash
+  // outside the existing bulkhead shell rather than burying it in the end cap.
+  const return31=wall(xy(site(-149.80,10.8)),xy(site(-149.80,0)));
+  windowWing(return31,m,glass33,0,return31.length,1,false,.45);
+  // The recessed storefront and shallow fabric awning face the sidewalk.
+  const shop=wall(at33(wallLength-6.3,.09),at33(wallLength-5.3,.09));
+  shop.box(m.iron,-1.04,1.04,.059,3.15,-.22,.045);
+  glass33.addPanel(shop,[-.93,.93],[.15,3.03],{columns:[0,2],rows:[0,2],depth:.058,filter:[.57,.58,.54]});
+  for(const s of [-.97,0,.97])shop.box(m.frame,s-.028,s+.028,.06,3.12,.05,.077);
+  const cloth33=solid('#a49886');
+  batch.quad(cloth33,shop.point(-6.25,3.67,.1),shop.point(5.9,3.67,.1),
+    shop.point(5.9,3.14,1.78),shop.point(-6.25,3.14,1.78));
+  facadeLettering(parent,shop,'ALCATRAZ LANDING',0,5.55,.11,5.94,.49,'#454a48','Arial');
+  batch.floor(m.roof,[at33(0,-.35),at33(wallLength,-.35),xy(b[2]),xy(b.at(-2))],10.95);
+  for(const [a,e] of [[2,3],[3,4],[9,10],[10,11],[11,12]]){
+    const back=wall(xy(b[a]),xy(b[e]));back.box(m.stucco,0,back.length,.055,10.95,-.1,.1);
+  }
+  // Pier 33's tapered transit shed forms the far side of the boat slip.
+  const shed33=[b[4],b[5],b[6],b[7],b[8],b[11]];
+  batch.floor(m.roof,shed33.map(xy),8.3);
+  for(let i=0;i<shed33.length;i++){
+    const side=wall(xy(shed33[i]),xy(shed33[(i+1)%shed33.length]));
+    side.box(m.stucco,0,side.length,.055,8.3,-.11,.11);
+    side.box(m.lip,0,side.length,8.08,8.37,-.22,.22);
+    if(side.length>16)quayWindows(side,glass33);
+  }
+  // Steel clerestories and freight doors repeat down the two sides of the slip.
+  function quayWindows(side,glass){
+    const bays=Math.max(1,Math.round(side.length/9.8)),pitch=side.length/bays;
+    for(let j=0;j<bays;j++){
+      const u=(j+.5)*pitch;
+      side.box(m.frame,u-1.82,u+1.82,5.45,7.22,-.13,.14);
+      glass.addPanel(side,[u-1.72,u+1.72],[5.53,7.14],{columns:[j*6,j*6+6],rows:[0,3],depth:.155,filter:[.52,.55,.52]});
+      for(let k=-2;k<=2;k++)side.panel(m.frame,u+k*.57-.019,u+k*.57+.019,5.53,7.14,.17);
+      side.panel(m.frame,u-1.72,u+1.72,6.32,6.36,.17);
+      if(j%2===0){
+        side.box(m.reveal,u-2.08,u+2.08,.06,4.45,-.14,.14);
+        side.panel(m.shutter,u-1.97,u+1.97,.07,4.32,.15);
+        for(let y=.35;y<4.32;y+=.26)side.panel(m.frame,u-1.97,u+1.97,y,y+.024,.16);
+      }
+    }
+  }
+  quayWindows(wall(xy(shed31[2]),xy(shed31[3])),glass33);
+  glass33.finish(parent,'Pier 33 sash and shopfront');
   const shed=shedMaterials(solid);
   const yardGlass=new CurtainWallGlazing([reflectionBox(plazaPlan.terminal.map(xy),12.5)],{steelSash:true});
   const roofPlan=[site(-149.29,10.8),site(38.17,10.8),site(38.17,.38),site(-149.29,.38)];
