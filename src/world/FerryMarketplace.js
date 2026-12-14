@@ -3,6 +3,7 @@
 // Heights, counter depths and bridge spacing are estimated from nave photos.
 import * as THREE from 'three';
 import { facadeLettering } from './FacadeLettering.js';
+import { sidePassages, outsideOpenings } from './FerrySidePassages.js';
 import { turned } from './WaterfrontFixtures.js';
 
 export const marketBounds = [-100.8,100.8,21.45,29.15];
@@ -21,7 +22,7 @@ export function addMarketCartCollisions(rect,block,colliders) {
 }
 
 // Baked metre-scaled finishes share the street surface batch's UV mapping.
-function marketFinish(solid,brick) {
+export function marketFinish(solid,brick) {
   const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
   const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(256,256);
   let seed=1898;
@@ -55,12 +56,12 @@ function steelMember(batch,mat,a,b,r) {
   for(let i=0;i<4;i++) batch.quad(mat,lo[i],hi[i],hi[(i+1)%4],lo[(i+1)%4]);
 }
 
-export function buildMarketplace(batch,ground,wall,solid,point,rect,parent) {
+export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor) {
   const [start,end,front,back]=marketBounds, mid=(front+back)/2;
   const tile=marketFinish(solid,true),base=solid('#80694f');
   const steel=solid('#454542'),sash=solid('#747672'),glass=solid('#99a8ac',.4);
   const soffit=solid('#e7d7bd'),shop=solid('#61584e'),wood=solid('#a27b55');
-  const floor=marketFinish(solid,false),seam=solid('#989086'),bridge=solid('#c5baaa');
+  const seam=solid('#989086'),bridge=solid('#c5baaa');
   const skylight=solid('#c8d9df');skylight.emissive.set('#e8f0ee');skylight.emissiveIntensity=.92;
   const stockedBack=solid('#8b7059'), light=solid('#f7dda4');
   light.emissive.set('#ffe2a5');light.emissiveIntensity=1.45;
@@ -75,11 +76,20 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent) {
   for(const sign of [-1,1]) {
     const v=sign>0?back:front;
     const wallFace=wall(point(0,v),point(sign,v));
+    const openings=sidePassages.map(p=>sign>0?p.mouth:[-p.west[1],-p.west[0]]).sort((a,b)=>a[0]-b[0]);
     for(let j=0;j<26;j++){
       const a=start+j*pitch,b=a+pitch,u=(a+b)/2;
       // Brick segmental arches frame recessed counters. Leave the two central
       // storefronts open for the clock-tower entrance and the bay passage.
-      if(Math.abs(u)>4.5) {
+      const spans=outsideOpenings(a,b,openings);
+      if(spans.length!==1 || spans[0][0]!==a || spans[0][1]!==b){
+        for(const [l,r] of spans){
+          wallFace.box(tile,l,r,3.05,3.78,-.42,0);
+          wallFace.box(sash,l,r,.05,3.05,-.16,-.10);
+          if(r-l>.3)wallFace.panel(glass,l+.085,r-.085,.38,2.96,-.085);
+        }
+        wallFace.box(tile,a,b,3.78,5.1,-.42,0);
+      }else if(Math.abs(u)>4.5) {
         wallFace.box(tile,a,a+.40,0,5.1,-.42,0);
         wallFace.box(base,a,a+.40,.05,.41,-.43,.035);
         const left=a+.4,span=b-left;
