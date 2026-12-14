@@ -2,7 +2,7 @@
 // float outlines 661723971/3, roofs 979811981/7 and footways 740435241, 780026878.
 // Above-deck dimensions are estimated from ROMA and the Gate G opening photographs.
 import * as THREE from 'three';
-import { turned } from './WaterfrontFixtures.js';
+import { beam, turned } from './WaterfrontFixtures.js';
 import { allowFootprint } from './WalkableFootprint.js';
 
 import { PLAZA_HEIGHT, allowPlazaWalk, buildGranitePlaza } from './GranitePlaza.js';
@@ -66,17 +66,6 @@ export function ferryZone(x,z) {
   if (z> -214.3 || z< -276 || x> -160 || x< -248) return null;
   if(z> -246.2 && Math.abs(x-(bridgeStart[0]+(bridgeStart[1]-z)*.176))>2.1)return null;
   return zone;
-}
-
-function beam(batch,mat,a,b,width) {
-  const axis=new THREE.Vector3(...b).sub(new THREE.Vector3(...a)).normalize();
-  const v=new THREE.Vector3(-axis.z,0,axis.x);
-  if(v.lengthSq()<.001)v.set(1,0,0);
-  v.normalize().multiplyScalar(width/2);
-  const w=v.clone().cross(axis).normalize().multiplyScalar(width/2);
-  const points=p=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([s,t])=>new THREE.Vector3(...p).addScaledVector(v,s).addScaledVector(w,t).toArray());
-  const lo=points(a),hi=points(b);
-  for(let i=0;i<4;i++)batch.quad(mat,lo[i],hi[i],hi[(i+1)%4],lo[(i+1)%4]);
 }
 
 function railing(w,mat,y0,y1=y0) {

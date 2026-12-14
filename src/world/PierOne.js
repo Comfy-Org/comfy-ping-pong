@@ -7,7 +7,8 @@ import { facadeLettering } from './FacadeLettering.js';
 import { turned } from './WaterfrontFixtures.js';
 
 const angle=Math.atan2(11,63.9),cs=Math.cos(angle),sn=Math.sin(angle);
-const xy=([u,v])=>[-618.8+u*cs+v*sn,-262.1+u*sn-v*cs];
+export const pierPoint=([u,v])=>[-618.8+u*cs+v*sn,-262.1+u*sn-v*cs];
+const xy=pierPoint;
 const rect=(a,b,v,z)=>[[a,v],[b,v],[b,z],[a,z]].map(xy);
 const frontWalk=[[104.03,-2.49],[92.64,-2.32],[79.34,-2.27],[58.62,-2.19],
   [48.77,-2.16],[39.75,-2.19],[34.91,-4.14],[12.53,-4.44],[8.18,-4.48],[-23.83,-4.81],[-30.8,-4.5]];
@@ -28,8 +29,12 @@ const benches=[[-13.26,230.9],[-8.54,230.59],[-4.51,230.17],[.34,230.30],[3.85,2
 const bins=[[-10.81,230.81],[7.70,230.55],[36.05,10.47],[35.99,2.54],[28.26,56.31],
   [25.07,110.76],[16.43,166.30],[-22.40,166.11],[-22.14,110.95],[-22.21,43.56]];
 const zone={id:'pier-one',name:'Pier 1 · Bayside History Walk'};
-export function pierOneZone(x,z){
+export function pierCoordinates(x,z){
   const dx=x+618.8,dz=z+262.1,u=dx*cs+dz*sn,v=dx*sn-dz*cs;
+  return [u,v];
+}
+export function pierOneZone(x,z){
+  const [u,v]=pierCoordinates(x,z);
   return u>=-35 && u<104 && v>-9 && v<234 ? zone:null;
 }
 function benchEnds(u,v){
@@ -325,7 +330,7 @@ function transitShed(batch,wall,parent,m){
       shedEnd(w,m,parent);
     }else{
       w.box(m.sill,0,len,8.19,8.33,-.14,.12);
-      if(len>10) shedSide(w,m,j);
+      if(len>10) shedSide(w,j===3 ? {...m,sideWall:m.northWall} : m,j);
       else w.panel(m.sideWall,0,len,.035,8.23);
     }
   }
@@ -360,7 +365,7 @@ export function buildPierOne(batch,ground,wall,solid,parent,reflection,concrete,
   const bounds=buildings.filter(b=>neighbors.has(b.n)).map(b=>reflectionBox(b.p.map(project),b.h));
   bounds.push(reflectionBox(rect(-29.73,35.11,0,12.8),12.35));
   const m={glazing:new CurtainWallGlazing(bounds,{waterLevel:-2.2,steelSash:true}),stucco:solid('#e1d9c9'),trim:solid('#efe8d8'),reveal:solid('#aca89e'),
-    endWall:solid('#849398'),sideWall:solid('#cbc9bd'),soffit:solid('#666e6d'),
+    northWall:solid('#929ea1'),endWall:solid('#849398'),sideWall:solid('#cbc9bd'),soffit:solid('#666e6d'),
     monitor:solid('#657679',.62),sash:solid('#384650',.42),sill:solid('#8a9390',.56),door:solid('#364750'),enamel:solid('#3e89a9'),
     metal:solid('#464a46',.43),glass:reflection.clone(),roof:solid('#8e908b')};
   m.endWall.emissive.set('#566c7c');m.endWall.emissiveIntensity=.12;
