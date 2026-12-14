@@ -1,3 +1,4 @@
+import { pierZone } from './Pier14.js';
 import { waterbarZone } from './Waterbar.js';
 import { addEntrancePlanters } from './EntrancePlanters.js';
 import { EntranceTrees } from './EntranceTree.js';
@@ -225,6 +226,10 @@ export class Lobby {
   zoneAt(x, z) {
     if (x > CAFE.minX + 0.05 && x < CAFE.maxX && z > CAFE.minZ && z < CAFE.maxZ) return CAFE_ZONE;
     if (this._inLobby(x, z)) return LOBBY_ZONE;
+    if (z < -206) {
+      const pier = pierZone(x,z);
+      if (pier) return pier;
+    }
     if (this.frontage && z <= this.frontage.shore(x) + 7.1) return PROMENADE_ZONE;
     if (x >= PROMENADE_START && x < -26 && z < promenadeZ(x)+1.95) return PROMENADE_ZONE;
     if (x >= 54 && x <= 172 && z < -135) return PARK_ZONE;

@@ -1,3 +1,4 @@
+import { apronEdge, allowPierWalk, buildPier14 } from './Pier14.js';
 import { buildWaterbar, waterbarPaving } from './Waterbar.js';
 import { piazzaPoint } from './RinconPiazza.js';
 import { buildWestBayBridge } from './WestBayBridge.js';
@@ -599,6 +600,7 @@ export class HowardFrontage {
       extend(missionCurbX(z)+.24, missionWallX(end)-.35, z, end);
     }
     allowMissionCrossing(extend);
+    allowPierWalk(extend,colliders);
     allowParkWalk(extend);
     this.harborCourt?.addWalkingArea(rects, cameras, colliders);
     colliders.push(...this.streetFurniture);
@@ -736,6 +738,7 @@ export class HowardFrontage {
         this.ground.strip(walk, path, 4.1, 0.025);
       }
     }
+    buildPier14(batch,this.ground,(a,b)=>new Wall(batch,a,b),{frame:this.frame,concrete,dark:this.dark});
     buildMissionCrossing(batch, this.ground, shore, {roads,concrete,walk,white,yellow,green,dark:this.dark,frame:this.frame,joint:this.joint});
     buildRinconPark(this.parent,batch,this.ground,{
       stone: solid('#bfb596'), gravel: solid('#ffffff'), lawn: solid('#ffffff'),
@@ -888,13 +891,19 @@ export class HowardFrontage {
       }
     }
     const metal = solid('#697473');
-    for (let x = -213; x < PARK_PROMENADE_END; x += 12) {
-      const z = shore(x) + 0.5,
-        rail = new Wall(batch, [x, z], [x + 12, shore(x + 12) + 0.5]);
-      rail.box(metal, 0, 12, 0.92, 0.99, -0.035, 0.035);
-      rail.box(metal, 0, 12, 0.46, 0.5, -0.025, 0.025);
-      for (let i = 0; i < 12; i += 3) rail.box(metal, i, i + 0.065, 0, 0.97, -0.035, 0.035);
-    }
+    const quayRail = (a,b) => {
+      const rail = new Wall(batch,a,b);
+      rail.box(metal,0,rail.length,.92,.99,-.035,.035);
+      rail.box(metal,0,rail.length,.46,.50,-.025,.025);
+      const count=Math.ceil(rail.length/3);
+      for(let i=0;i<count;i++) {
+        const u=i*rail.length/count;
+        rail.box(metal,u,u+.065,0,.97,-.035,.035);
+      }
+    };
+    for(let i=1;i<apronEdge.length;i++)quayRail(apronEdge[i-1],apronEdge[i]);
+    quayRail([-138,-206.1],[-138.3,shore(-138.3)+.5]);
+    quayRail([-138.3,shore(-138.3)+.5],[PARK_PROMENADE_END+10,shore(PARK_PROMENADE_END+10)+.5]);
     // Cast concrete posts, slotted guard panels and continuous coping seen from the piazza.
     const parapet = solid('#a8a399'), pickets = solid('#7c817a');
     const edgePath = [[159,shore(159)+.48],[215.9,shore(215.9)+.48],[215.9,-168.65],[295.5,-135.4]];
