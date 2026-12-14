@@ -12,6 +12,7 @@ import { stepBall, predictInterception, spinFor, HALF_W } from '../physics/ballP
 import { solveShot, solveServe } from '../physics/trajectory.js';
 import { Match } from './Match.js';
 import { HUD } from '../ui/HUD.js';
+import { RoomTone } from '../audio/RoomTone.js';
 import { Sfx } from '../audio/Sfx.js';
 import { Explore } from '../world/Explore.js';
 import { ZONES, zoneAt } from '../world/Floor.js';
@@ -83,6 +84,7 @@ export class Game {
     this._shakeOffset = new THREE.Vector3();
     this.hud = new HUD(container, characters.map((c) => c.name));
     this.sfx = new Sfx();
+    this.roomTone = new RoomTone(this.sfx);
 
     // Aim-assist ring: shows where the incoming ball will cross your hit plane.
     this.assist = true;
@@ -719,6 +721,9 @@ export class Game {
     this.hud.update(dt);
     this.camera.updateMatrixWorld();
     this.sfx.setListener(this.camera);
+    // The office's background sound, for the room you're in (at the table: the game room).
+    const { world, active, zone } = this.explore;
+    this.roomTone.update(world === 'office' ? (active && zone) || 'game' : null, this.arena.props);
     if (this.explore.world === 'office') this.arena.lightBudget?.update(this.camera, dt);
     if (this.contactShadows === undefined && this.arena.floor && this.explore.seats && this.explore.world === 'office') this._bakeContactShadows();
     this.contactShadows?.update();
