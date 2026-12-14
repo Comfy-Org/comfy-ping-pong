@@ -267,7 +267,7 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   // The photographed knee brace rises above head height. The supports along
   // E sit against its wall, outside the public lower walkway.
   timber.emissive.set('#302a22');fascia.emissive.set('#211d19');
-  for(const d of [4.38,7.6,10.83,14.03]){
+  for(const d of [4.38,9.04,11.48,14.03]){
     f.box(fascia,10.68,10.88,.065,3.32,d-.10,d+.10);
     beam(batch,timber,p(10.73,2.11,d),p(8.46,3.26,d),.145);
   }
