@@ -1,3 +1,5 @@
+import { AGRICULTURE_BUILDING } from './AgricultureBuilding.js';
+import { ferryZone } from './SouthFerryTerminal.js';
 import { pierZone } from './Pier14.js';
 import { waterbarZone } from './Waterbar.js';
 import { addEntrancePlanters } from './EntrancePlanters.js';
@@ -227,7 +229,7 @@ export class Lobby {
     if (x > CAFE.minX + 0.05 && x < CAFE.maxX && z > CAFE.minZ && z < CAFE.maxZ) return CAFE_ZONE;
     if (this._inLobby(x, z)) return LOBBY_ZONE;
     if (z < -206) {
-      const pier = pierZone(x,z);
+      const pier = pierZone(x,z) || ferryZone(x,z);
       if (pier) return pier;
     }
     if (this.frontage && z <= this.frontage.shore(x) + 7.1) return PROMENADE_ZONE;
@@ -1494,7 +1496,7 @@ export class Lobby {
     if (bay) {
       const far = [];
       for (const b of bay.buildings) {
-        if (b.h < 15 || b.n === AUDIFFRED) continue;
+        if (b.h < 15 || b.n === AUDIFFRED || b.n === AGRICULTURE_BUILDING) continue;
         const ring = b.p.map(toGame);
         const box = bbox(ring);
         const d = Math.hypot(box.cx - 14.6, box.cz + 6);
