@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { captureEnvironment } from './ReflectionProbe.js';
 import { SproCafe, SPRO_ENTRY, SPRO_REGISTER, loadSproChair } from './SproCafe.js';
 import { StreetReflections } from './StreetReflections.js';
-import { HowardFrontage, HOWARD_JOIN } from './HowardFrontage.js';
+import { AUDIFFRED, HowardFrontage, HOWARD_JOIN } from './HowardFrontage.js';
 import * as THREE from 'three';
 import { WALL_X, ELEVATOR_CAM_RECTS } from './Elevator.js';
 import { Gulls } from './Gulls.js';
@@ -127,6 +127,7 @@ const HOWARD_CROSSINGS = [
   { x: -13.1, z: -178.4, direction: 1, streetName: 'Embarcadero' },
 ];
 const HOWARD_ZONE = { id: 'howard', name: 'Howard St' };
+const MISSION_ZONE = { id: 'mission', name: 'Mission St' };
 const STEUART_ZONE = { id: 'steuart', name: 'Steuart St' };
 const EMBARCADERO_ZONE = { id: 'embarcadero', name: 'The Embarcadero' };
 const PROMENADE_ZONE = { id: 'waterfront', name: 'Waterfront Promenade' };
@@ -224,6 +225,7 @@ export class Lobby {
     if (this.frontage && z <= this.frontage.shore(x) + 7.1) return PROMENADE_ZONE;
     const restaurant = this.frontage?.harborCourt?.zoneAt(x, z);
     if (restaurant) return restaurant;
+    if (x < -203.2 && z < -99.1 && z > -146) return MISSION_ZONE;
     if (x < -36.7 && z < HOWARD_JOIN && z > -104) return STEUART_ZONE;
     if (z < -131.6) return EMBARCADERO_ZONE;
     // Beside the building on Howard, or up Howard past the Folger building; else Spear St.
@@ -1482,7 +1484,7 @@ export class Lobby {
     if (bay) {
       const far = [];
       for (const b of bay.buildings) {
-        if (b.h < 15) continue;
+        if (b.h < 15 || b.n === AUDIFFRED) continue;
         const ring = b.p.map(toGame);
         const box = bbox(ring);
         const d = Math.hypot(box.cx - 14.6, box.cz + 6);
@@ -1879,6 +1881,7 @@ export class Lobby {
     }
     // Two curbside trees frame the Griffon canopy in the hotel's Steuart photo.
     trees.push([-131.1,-95.2,'ficus'], [-122.3,-95.0,'ficus']);
+    trees.push([-207.3,-111.7,'ficus'], [-206.95,-129.2,'ficus'], [-196.8,-96.75,'ficus']);
     this._trees(trees);
     // Streetlights: grey poles with cobra heads out over the road (gulls sit on the arms).
     const pole = (this._poleMat = new THREE.MeshStandardMaterial({ color: '#80868a', metalness: 0.6, roughness: 0.5 }));

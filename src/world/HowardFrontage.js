@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildAudiffred } from './AudiffredBuilding.js';
 import { HarborCourt } from './HarborCourt.js';
 import { buildHotelGriffon } from './HotelGriffon.js';
 
@@ -14,7 +15,11 @@ const HARBOR_COURT = 193054138;
 const GRIFFON = 193054133;
 // The building line and curb both angle gently northward along Steuart.
 const STEUART_START_X = -36.4;
-const STEUART_END_X = -138;
+const STEUART_END_X = -203.95;
+const MISSION_END_Z = -145.05;
+const missionWallX = z => STEUART_END_X - (z + 102.8)*.019;
+const missionCurbX = z => missionWallX(z) - 4.65;
+export const AUDIFFRED = 'The Audiffred Building';
 const steuartWallZ = x => -99.35 + (x + 37.4) * .022;
 const steuartCurbZ = x => -91.1 + (x + 36.8) * .025;
 
@@ -274,6 +279,11 @@ export class HowardFrontage {
     }
     const ymca = byId.get(YMCA);
     if (ymca) this.ymca(footprint(ymca), ymca.h);
+    const landmark = bay?.buildings?.find(b => b.n === AUDIFFRED);
+    if (landmark) {
+      const batch = new SurfaceBatch();
+      buildAudiffred(this.parent, batch, walls(batch, footprint(landmark)), this, landmark.h);
+    }
     this.waterfront(street, bay, project);
   }
 
@@ -573,6 +583,12 @@ export class HowardFrontage {
       const end = Math.min(x + 3, STEUART_START_X);
       extend(x, end, steuartWallZ(end) + .29, steuartCurbZ(x) - .12);
     }
+    // A turning area meets the two pavements inside the rounded curb.
+    extend(missionCurbX(-101)+.4, STEUART_END_X+.45, -102.9, -99.1);
+    for (let z = MISSION_END_Z; z < -102.5; z += 3) {
+      const end = Math.min(z+3,-102.5);
+      extend(missionCurbX(z)+.24, missionWallX(end)-.35, z, end);
+    }
     this.harborCourt?.addWalkingArea(rects, cameras, colliders);
     colliders.push(...this.streetFurniture);
   }
@@ -717,6 +733,22 @@ export class HowardFrontage {
     for (let x = west+.8; x < east; x += 2.05) {
       batch.strip(seam, [[x,steuartWallZ(x)],[x,steuartCurbZ(x)-.12]], .014,.004);
     }
+    // The public face on Mission runs the length of the Audiffred parcel.
+    const turnZ = -100, endZ = MISSION_END_Z, frontZ = steuartCurbZ(west);
+    const curbLine = [[west,frontZ],[west-1.6,frontZ-.3],[west-3.1,frontZ-1.15],
+      [missionCurbX(turnZ)+.35,turnZ+1.1],[missionCurbX(turnZ),turnZ],
+      [missionCurbX(endZ),endZ]];
+    const missionPaving = [...curbLine,[missionWallX(endZ)+.08,endZ],[west,-102.8]];
+    this.ground.floor(concrete, missionPaving, 0);
+    const roadStart = [missionCurbX(-88)-5.4,-88], roadEnd = [missionCurbX(endZ)-5.4,endZ-4];
+    this.ground.strip(roads,[roadStart,roadEnd],10.85,-.10);
+    for (let j=1;j<curbLine.length;j++) {
+      const [x,z]=curbLine[j-1], [u,v]=curbLine[j];
+      batch.quad(curb,[x,-.17,z],[u,-.17,v],[u,0,v],[x,0,z]);
+    }
+    batch.strip(curb,curbLine,.17,.003);
+    for (let z=endZ+1;z<-101;z+=1.85)
+      batch.strip(seam,[[missionCurbX(z)+.10,z],[missionWallX(z),z]],.014,.004);
     for (const area of street?.areas ?? []) {
       if (area.name === 'Rincon Park') this.ground.floor(solid('#8a9a66'), area.p.map(project), -0.015);
     }
