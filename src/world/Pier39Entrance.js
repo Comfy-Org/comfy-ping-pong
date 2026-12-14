@@ -7,9 +7,10 @@ import {offsetPath} from './MissionCrossing.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {StreetReflections} from './StreetReflections.js';
 import {facadeLettering} from './FacadeLettering.js';
-import {beam} from './WaterfrontFixtures.js';
+import {beam,finishPierTimber} from './WaterfrontFixtures.js';
+import {buildPier39UpperWalk} from './Pier39UpperWalk.js';
 import {curbLantern} from './PierBulkhead.js';
-import {bakeryFloor,bakeryObstacles,buildPier39Bakery} from './Pier39Bakery.js';
+import {bakeryBalcony,bakeryFloor,bakeryObstacles,buildPier39Bakery} from './Pier39Bakery.js';
 import {benchRadius,buildCrabTopiary,crabBedRing} from './CrabTopiary.js';
 
 const bearing=Math.atan2(23.05,12.27),c=Math.cos(bearing),s=Math.sin(bearing);
@@ -22,7 +23,13 @@ const plaza=[[-23,2.05],[5.85,6.25],[46.85,8.82],[49.8,6.99],[46,-3.8],[39.39,-5
 const foot=[-6.12,-24.42],run=Math.hypot(.74,8.57),rise=3.54,risers=21;
 const stairXY=(across,up)=>[foot[0]+(8.57*across+.74*up)/run,foot[1]+(.74*across-8.57*up)/run];
 const stairRing=(start,end)=>[stairXY(-1.39,start),stairXY(1.39,start),stairXY(1.39,end),stairXY(-1.39,end)];
-const landingPath=[[-5.37,-34.25],[-5.37,-34.84],[-7.79,-33.43],[-8.50,-25.50]];
+// The uncovered stair (OSM 1232081305) runs alongside the covered escalator.
+const eastFoot=[14.07,-23.01],eastRun=Math.hypot(.87,11.09),eastSteps=23;
+const eastXY=(across,up)=>[eastFoot[0]+(11.09*across+.87*up)/eastRun,
+  eastFoot[1]+(.87*across-11.09*up)/eastRun];
+const eastRing=(start,end)=>[eastXY(-.82,start),eastXY(.82,start),eastXY(.82,end),eastXY(-.82,end)];
+const eastApproach=[[5.65,-21.29],[14.82,-20.88],[15.00,-23.33],[13.18,-23.57],[12.91,-22.36],[5.72,-22.61]];
+const landingPath=[[-5.04,-35.03],[-7.79,-33.43],[-8.50,-25.50]];
 const deckRing=[...offsetPath(landingPath,.93),...offsetPath(landingPath,-.93).reverse()];
 // Ground-level way 28518695 continues under the bridge to the cross path
 // 1232081313. The wider apron joins the covered bakery seating from the lane.
@@ -30,7 +37,7 @@ const boardwalk=[[2.64,-21.79],[8.35,-21.79],[9.47,-34.96],[14.96,-38.07],
   [18.67,-40.77],[18.94,-42.91],[19.69,-53.87],[16.20,-55.64],
   [16.68,-60.41],[19.83,-60.28],[19.97,-62.80],[3.72,-64.28],
   [3.34,-54.84],[-.16,-54.93],[-.63,-43.86],[-2.92,-43.94],[-2.96,-34.88],[.63,-28.15]];
-export const pier39PlazaWalks=[plaza,stairRing(-3.18,run+2.02),deckRing,boardwalk,bakeryFloor].map(ring=>ring.map(toAquarium));
+export const pier39PlazaWalks=[plaza,stairRing(-3.18,run+2.02),deckRing,boardwalk,bakeryFloor,eastApproach,eastRing(-1.70,eastRun+2.0)].map(ring=>ring.map(toAquarium));
 const plazaLamp=[7.7,-11.9];
 export function allowTopiary(point,colliders){
   bakeryObstacles(q=>point(toAquarium(q)),colliders);
@@ -217,7 +224,7 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   for(const x of [-1.38,1.38]){
     for(const h of [.47,1.01]){
       beam(batch,edge,st(x,.077+h,0),st(x,rise+.077+h,run),.065);
-      beam(batch,edge,st(x,rise+.077+h,run),st(x,rise+.077+h,run+2),.065);
+      beam(batch,edge,st(x,rise+.077+h,run),st(x,rise+.077+h,run+.20),.065);
     }
     for(let i=0;i<=7;i++){
       const step=i*run/7,h=.077+rise*i/7;
@@ -235,24 +242,49 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
       const f=wall(xy(edgePath[i-1]),xy(edgePath[i]));
       f.box(edge,0,f.length,rise-.16,rise+.06,-.04,.04);
       // Leave the stairhead open where the walking surfaces meet.
-      if(i===1 || (i===2 && sign===1))continue;
+      if(i===1 && sign===1)continue;
       f.box(wood,0,f.length,rise+.99,rise+1.06,-.040,.04);
       for(let u=.01;u<f.length;u+=.17)f.box(wood,u-.016,u+.016,rise+.077,rise+1,-.027,.027);
     }
   }
-  // The centre lane is framed by the elevated wood bridge on OSM way 1232081304.
-  const bridge=wall(xy([.34,-57.85]),xy([18.31,-56.36]));
-  bridge.box(wood,0,bridge.length,3.58,3.83,-1.03,1.03);
-  for(const d of [-1,1]){
-    bridge.box(edge,0,bridge.length,4.75,4.87,d-.05,d+.05);
-    for(let u=.05;u<bridge.length;u+=.18)bridge.box(wood,u,u+.042,3.83,4.77,d-.035,d+.035);
+  ground.floor(pave,eastApproach.map(xy),.078);
+  ground.floor(pave,eastRing(-1.70,.04).map(xy),.080);
+  const eastStair=wall(xy(eastFoot),xy(eastXY(1,0)));
+  const stairPoint=(x,y,up)=>eastStair.point(x,y,-up);
+  const eastGrade=up=>.08+3.76*Math.min(1,Math.max(0,up/eastRun));
+  for(let i=0;i<eastSteps;i++){
+    const a=i*eastRun/eastSteps,b=(i+1)*eastRun/eastSteps,h=eastGrade(b);
+    ground.floor(decking,eastRing(a,b).map(xy),h);
+    batch.quad(edge,stairPoint(-.82,eastGrade(a),a),stairPoint(.82,eastGrade(a),a),
+      stairPoint(.82,h,a),stairPoint(-.82,h,a));
+    beam(batch,cream,stairPoint(-.80,h,a),stairPoint(.80,h,a),.022);
   }
-  for(const u of [.35,bridge.length-.35])bridge.box(edge,u-.10,u+.10,.065,3.62,-.78,.75);
+  ground.floor(decking,eastRing(eastRun-.015,eastRun+2).map(xy),3.84);
+  for(const x of [-.82,.82]){
+    const railEnd=x>0?eastRun+.08:eastRun+1.96;
+    for(const h of [.53,1.01]){
+      beam(batch,frame,stairPoint(x,.08+h,0),stairPoint(x,3.84+h,eastRun),.053);
+      beam(batch,frame,stairPoint(x,3.84+h,eastRun),stairPoint(x,3.84+h,railEnd),.053);
+    }
+    for(let i=0;i<=8;i++){
+      const u=i*eastRun/8,h=eastGrade(u);
+      beam(batch,frame,stairPoint(x,h,u),stairPoint(x,h+1.02,u),.054);
+    }
+    beam(batch,wood,stairPoint(x,-.005,0),stairPoint(x,3.72,eastRun),.17);
+  }
+  const bridgeTimber=solid('#ada18d');
+  finishPierTimber(w,bridgeTimber);
+  buildPier39UpperWalk(batch,ground,wall,xy,decking,bridgeTimber,frame,{
+    balcony:bakeryBalcony,
+    rings:[deckRing,stairRing(run-1.1,run+2.02),eastRing(eastRun-1.1,eastRun+2)],
+    enter:[stairRing(run+.36,run+1.80),eastRing(eastRun+.27,eastRun+1.76)],
+    leave:[stairRing(run-1.18,run+.04),eastRing(eastRun-1.18,eastRun+.04)]
+  });
   const westShops=wall(xy([-5.56,-36.56]),xy([-4.91,-44.83]));
-  balcony(westShops,0,westShops.length,3.50,1.02);
+  westShops.box(bridgeTimber,0,westShops.length,3.32,3.61,-.05,1.04);
   for(let u=.25;u+1.8<westShops.length;u+=2.26)windows(westShops,u,u+2.04,.51,2.99,.07);
   const chowders=wall(xy([-2.25,-44.62]),xy([-.97,-60.83]));
-  balcony(chowders,0,chowders.length,3.54,1.05);
+  chowders.box(bridgeTimber,0,chowders.length,3.47,3.835,-.05,1.12);
   for(let u=.33;u+2.24<chowders.length;u+=2.66){
     windows(chowders,u,u+2.24,.40,2.78,.13);
     windows(chowders,u+.11,u+2.14,4.21,5.91,.16);
@@ -261,7 +293,7 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   letters(chowders,'CHOWDERS',10.37,3.03,.403,5.94,.46,'#453733');
   // The neighboring ground-floor frontage and enclosed escalator establish
   // the view down the centre lane. Its canopy follows mapped stair 1232081306.
-  const e=wall(xy([11.70,-23.14]),xy([14.28,-22.99]));
+  const e=wall(xy([10.82,-23.37]),xy([13.42,-23.17]));
   const enamel=solid('#327dab'),shade=solid('#1d526c');
   const crown=(u,t)=>e.point(u,2.70+t*3.64+1.02*Math.sqrt(Math.max(0,1-((u-1.30)/1.30)**2)),-t*10.90);
   for(let i=0;i<16;i++){
@@ -274,7 +306,7 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   letters(e,'AQUARIUM OF THE BAY',1.30,2.50,.085,2.51,.17,'#f3ebcd','Arial, sans-serif');
   for(const u of [.1,2.5])for(const t of [.08,.48,.93])
     beam(batch,frame,e.point(u,.07+t*3.64,-t*10.9),crown(u,t),.065);
-  for(let i=0;i<35;i++)e.box(shade,.12,2.48,.065+i*.104,.17+i*.104,-(i+1)*.311,-i*.311);
+  for(let i=0;i<35;i++)e.box(shade,.30,2.30,.065+i*.104,.17+i*.104,-(i+1)*.311,-i*.311);
   // A blue street-level enclosure conceals the foot of the escalator in the reference.
   const kiosk=wall(xy([9.94,-23.77]),xy([12.24,-23.60]));
   kiosk.box(enamel,0,2.29,.08,2.72,-2.07,.0);

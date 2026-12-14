@@ -467,7 +467,8 @@ export class Explore {
 
     this._updateZone(w.pos);
     this._updateSpots(w.pos);
-    this._updateCamera(dt, w.pos);
+    const lift = this.world === 'lobby' ? (w._ground ?? 0) : 0;
+    this._updateCamera(dt, w.pos, 1.45 + lift);
   }
 
   /** Moves the walker by `step`, in short steps so that a slow frame can't carry you right through a wall. */
@@ -543,7 +544,7 @@ export class Explore {
    * treatment, so a big head doesn't poke through them either. `p` is where the body is going;
    * the head keeps its current offset from the body.
    */
-  _collideHeads(p, self) {
+  _collideHeads(p, self, colliders = this.colliders) {
     if (!self?.headSphere) return;
     const body = self.walk?.pos ?? self.root.position;
     const r = self.headSphere(_head);
@@ -571,7 +572,7 @@ export class Explore {
     // Walls: only matters once the head sticks out past the body's own radius.
     const reach = r + Math.hypot(ox, oz);
     if (reach <= RADIUS) return;
-    for (const c of this.colliders) {
+    for (const c of colliders) {
       if (c.name !== 'wall') continue;
       const hx = p.x + ox;
       const hz = p.z + oz;
@@ -589,10 +590,15 @@ export class Explore {
 
   /** Push a point out of furniture and keep it in the room. */
   collide(p, self = this.game.players[this.game.localSide]) {
+    const walkway = this.world === 'lobby' ? this.lobby?.frontage?.ground.raisedWalk : null;
+    const upper = walkway?.at(self, p.x, p.z);
+    const colliders = upper?.colliders ?? this.colliders;
+    const rects = upper?.rects ?? this.rects;
     // Other characters are circles too: walking into someone stops you (and they shove you if they walk into you).
     for (const other of this.game.players) {
       if (other === self || !other.root.visible) continue;
       const o = other.walk?.pos ?? other.root.position;
+      if (walkway && Boolean(upper) !== Boolean(walkway.at(other, o.x, o.z))) continue;
       const dx = p.x - o.x;
       const dz = p.z - o.z;
       const min = RADIUS + BODY_RADIUS;
@@ -604,8 +610,8 @@ export class Explore {
         p.z = o.z + (dz / d) * min;
       } else p.x = o.x + min;
     }
-    this._collideHeads(p, self);
-    for (const c of this.colliders) {
+    this._collideHeads(p, self, colliders);
+    for (const c of colliders) {
       const cx = THREE.MathUtils.clamp(p.x, c.minX, c.maxX);
       const cz = THREE.MathUtils.clamp(p.z, c.minZ, c.maxZ);
       const dx = p.x - cx;
@@ -630,10 +636,10 @@ export class Explore {
     // step back to the nearest point of the nearest one.
     const bx = p.x;
     const bz = p.z;
-    if (!this.rects.some((r) => p.x >= r.minX && p.x <= r.maxX && p.z >= r.minZ && p.z <= r.maxZ)) {
+    if (!rects.some((r) => p.x >= r.minX && p.x <= r.maxX && p.z >= r.minZ && p.z <= r.maxZ)) {
       let best = null;
       let bestD = Infinity;
-      for (const r of this.rects) {
+      for (const r of rects) {
         const x = THREE.MathUtils.clamp(bx, r.minX, r.maxX);
         const z = THREE.MathUtils.clamp(bz, r.minZ, r.maxZ);
         const d = (x - bx) ** 2 + (z - bz) ** 2;
@@ -641,7 +647,7 @@ export class Explore {
       }
       p.x = best.x;
       p.z = best.z;
-      this._roundCorner(p, bx - p.x, bz - p.z);
+      this._roundCorner(p, bx - p.x, bz - p.z, rects);
     }
     if (self === this.game.players[this.game.localSide]) this._hitWall = bx !== p.x || bz !== p.z;
   }
@@ -650,7 +656,7 @@ export class Explore {
    * Stopped by a wall right next to a doorway: slip round its edge instead of standing against it.
    * (ox, oz) is how far into the wall you were heading.
    */
-  _roundCorner(p, ox, oz) {
+  _roundCorner(p, ox, oz, rects = this.rects) {
     const far = Math.hypot(ox, oz);
     if (far < 1e-5) return;
     const tx = -oz / far, tz = ox / far; // along the wall
@@ -658,7 +664,7 @@ export class Explore {
       for (const s of [1, -1]) {
         const x = p.x + tx * s * d, z = p.z + tz * s * d;
         // Open floor a little past the wall there (not just another corner of this room).
-        if (!this.rects.some((r) => x + (ox / far) * 0.2 >= r.minX && x + (ox / far) * 0.2 <= r.maxX && z + (oz / far) * 0.2 >= r.minZ && z + (oz / far) * 0.2 <= r.maxZ)) continue;
+        if (!rects.some((r) => x + (ox / far) * 0.2 >= r.minX && x + (ox / far) * 0.2 <= r.maxX && z + (oz / far) * 0.2 >= r.minZ && z + (oz / far) * 0.2 <= r.maxZ)) continue;
         const go = Math.min(d, far * (1.2 - d / CORNER)); // quicker the nearer you are, like sliding round a post
         p.x += tx * s * go;
         p.z += tz * s * go;
@@ -776,7 +782,8 @@ Explore.prototype._clampToView = function (from, p) {
 /** How far you can see from `from` toward `p` (the whole way if nothing's between them). */
 Explore.prototype._clearTo = function (from, p) {
   const within = (v, r) => v.x > r.minX && v.x < r.maxX && v.z > r.minZ && v.z < r.maxZ;
-  const inside = (v) => this.camRects.some((r) => !r.closed && within(v, r) && v.y < r.top) && !this.camBlocks?.some((r) => within(v, r));
+  const upper = this.world === 'lobby' && this.lobby?.frontage?.ground.raisedWalk;
+  const inside = (v) => (!upper || !upper.blocksCamera(v.x,v.y,v.z)) && this.camRects.some((r) => !r.closed && within(v, r) && v.y < r.top) && !this.camBlocks?.some((r) => within(v, r));
   _ray.subVectors(p, from);
   const len = _ray.length();
   if (len < 1e-4) return len;
