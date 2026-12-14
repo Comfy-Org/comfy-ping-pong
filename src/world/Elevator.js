@@ -596,6 +596,27 @@ export class Elevator {
     });
   }
 
+  /**
+   * Start out on another floor, as if you'd ridden there already: no ride, and the doors are
+   * shut. Resolves true once that floor is the one showing (it's built first, as for a ride).
+   */
+  async startOn(to) {
+    if (this._busy || to === this.world || !this.worlds[to]) return false;
+    this._busy = true;
+    try {
+      const from = this.world;
+      await this.worlds[to].ready?.();
+      this.worlds[from].leave();
+      this.worlds[to].enter();
+      this.world = to;
+      this._placeCar();
+      this.indicator.set(FLOORS[to], 0);
+      return true;
+    } finally {
+      this._busy = false;
+    }
+  }
+
   /** Called back to the match from another floor: home to the office, doors shut. */
   goHome() {
     this._stopVideo();
