@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import {pierPoint as xy, pierCoordinates, reflectionBox} from './PierOne.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {buildFreightBulkhead} from './PierBulkhead.js';
-import {beam, turned, pierGuardrail} from './WaterfrontFixtures.js';
+import {muniShelter,beam, turned, pierGuardrail} from './WaterfrontFixtures.js';
 import {CurtainWallGlazing} from './CurtainWallGlazing.js';
 import {facadeLettering} from './FacadeLettering.js';
 import {RoomReflectionProbe} from './RoomReflectionProbe.js';
@@ -361,15 +361,7 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
   }
   for(const [u,v] of shelters) {
     const w=wall(xy([u,v]),xy([u+1,v]));
-    for(const t of [-1.95,1.95])w.box(m.iron,t-.043,t+.043,.13,2.56,-.35,-.26);
-    w.box(m.iron,-2.07,2.07,.47,.55,-.30,.30);
-    for(const x of [-1.95,-.65,.65,1.95])w.box(transitBlue,x-.029,x+.029,.19,2.47,-.34,-.28);
-    w.panel(windbreak,-1.93,1.93,.30,2.4,-.315);
-    w.box(transitBlue,-1.98,1.98,1.04,1.09,-.36,-.27);
-    w.box(transitBlue,-1.99,1.99,2.35,2.53,-.36,-.26);
-    facadeLettering(parent,w,'F   GREENWICH',0,2.438,-.25,2.5,.115,'#faf5e4');
-    for(const side of [-1,1])batch.quad(m.roof,w.point(-2.38,2.47,side*1.02),w.point(2.38,2.47,side*1.02),
-      w.point(2.38,2.85,0),w.point(-2.38,2.85,0));
+    muniShelter(batch,w,parent,{iron:m.iron,rail:transitBlue,screen:windbreak,roof:m.roof},'GREENWICH');
   }
   for(const site of lanterns) {
     const [x,z]=xy(site);

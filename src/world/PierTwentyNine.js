@@ -8,7 +8,9 @@ import {allowFootprint} from './WalkableFootprint.js';
 import {facadeLettering} from './FacadeLettering.js';
 import {corniceMoulding,curbLantern} from './PierBulkhead.js';
 import {CurtainWallGlazing} from './CurtainWallGlazing.js';
-import {beam,turned} from './WaterfrontFixtures.js';
+import {StreetReflections} from './StreetReflections.js';
+import {surveyedTracks} from './ChestnutStreetcar.js';
+import {beam,turned,muniShelter} from './WaterfrontFixtures.js';
 
 const axis=[.98091,.19448];
 const site=(x,depth)=>[-1179.97+x*axis[0]-depth*axis[1],-15.39+x*axis[1]+depth*axis[0]];
@@ -19,6 +21,11 @@ const path=[[-1055.4,3.69],[-1087.26,-1.64],[-1108.02,-4.69],[-1118.83,-6.3],
 const curb=path.map(([u,v],i)=>[u,v-(i===0?2.9:3.75)]);
 const sidewalk=[...curb,...path.toReversed().map(([u,v])=>[u,Math.min(v+4.05,-15.39+(u+1179.97)*axis[1]/axis[0]-.18)])];
 const platform=[[-1149.01,-32.02],[-1128.03,-27.78],[-1128.64,-24.72],[-1149.63,-28.98]];
+const inboundPlatform=[[-1148.67,-38.77],[-1116.38,-32.22],[-1115.78,-35.17],[-1148.08,-41.72]];
+const inboundRamp=[[-1155.30,-38.08],[-1147.58,-39.42],[-1147.20,-41.28],[-1154.55,-40.62]];
+// Centres of the shelter benches fitted against their roof outlines in aerial imagery.
+const shelters=[{centre:[-1138.8,-27.77],direction:1},{centre:[-1124.2,-35.91],direction:-1}];
+const roadsideRails=[[platform[3],platform[2]],[inboundPlatform[3],inboundPlatform[2]]];
 const platformWalk=[[-1160.3,-15.0],[-1157.2,-30.8],[-1156.9,-33.2],[-1148.1,-31.6],
   [-1148.6,-29.15],[-1154.5,-30.29],[-1157.4,-14.8]];
 // Chestnut Street's turn island and the two legs of the marked crossing.
@@ -41,10 +48,22 @@ export const northPointCut=[p=>pierCoordinates(p[0],p[2])[0]+1332,p=>-1056-pierC
   p=>50-pierCoordinates(p[0],p[2])[1]];
 
 export function allowNorthPointFront(extend,colliders){
-  for(const ring of [sidewalk,platformWalk,platform,westWalk,crossing])allowFootprint(ring.map(xy),extend,.13,.32);
+  for(const ring of [sidewalk,platformWalk,platform,inboundPlatform,inboundRamp,westWalk,crossing])allowFootprint(ring.map(xy),extend,.13,.32);
   for(const {x} of portals){
     const ring=[[x-5.42,-1.2],[x+5.42,-1.2],[x+5.42,2.20],[x-5.42,2.20]].map(([u,d])=>site(u,d));
     allowFootprint(ring.map(xy),extend,.27,.23);
+  }
+  const block=(a,b,pad,name)=>{
+    const [x,z]=xy(a),[u,v]=xy(b);
+    colliders.push({name,minX:Math.min(x,u)-pad,maxX:Math.max(x,u)+pad,
+      minZ:Math.min(z,v)-pad,maxZ:Math.max(z,v)+pad});
+  };
+  for(const {centre:[u,v]} of shelters)
+    block([u-1.99,v-.40],[u+1.99,v+.40],.32,'Chestnut shelter bench');
+  for(const [a,b] of roadsideRails){
+    const sections=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2);
+    const at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+    for(let j=0;j<sections;j++)block(at(j/sections),at((j+1)/sections),.045,'Chestnut platform rail');
   }
   for(const p of lanterns){
     const [x,z]=xy(p);
@@ -62,6 +81,18 @@ export function northPointSignals(mast,head){
 const shed29=[[-1146.88,14.8],[-1149.93,14.48],[-1156.48,31.86],[-1184.17,174.54],
   [-1189.45,199.11],[-1207.31,216.01],[-1212.43,215.06],[-1242,209.24],[-1206.41,36.29],[-1201.9,14.4]];
 const shed31=[[-1290.65,19.2],[-1361.96,207.64],[-1394.07,195.66],[-1312.96,-17.54],[-1317.06,-19.34],[-1312.88,-30.97]];
+// Paint and glass sample the local waterfront skyline as the viewer moves.
+export function chestnutCarGlass(){
+  const [x,z]=xy(site(0,-27.5));
+  const buildings=[[shed29,9.82],[shed31,9.82]];
+  for(const [lo,hi,h] of [[-149.29,-133.6,11.17],[-133.6,-108.50,14.9],[-108.50,-12.55,11.17],
+    [-12.55,12.55,14.9],[12.55,38.17,11.17]]){
+    buildings.push([[site(lo,0),site(hi,0),site(hi,10.8),site(lo,10.8)],h]);
+  }
+  const reflections=new StreetReflections({buildings:buildings.map(([ring,h],id)=>({id,h,p:[...ring,ring[0]]}))},
+    xy,{chestnut:{position:{x,y:2.2,z}}});
+  return reflections.clearGlass('chestnut',{color:'#435756',opacity:.40,reflectivity:.23});
+}
 function pavilion(batch,wall,parent,m,x,number){
   const w=wall(xy(site(x,0)),xy(site(x+1,0)));
   const radius=5.83,rise=6.05,spring=4.85,shoulder=12.88;
@@ -231,8 +262,10 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     fill(band(-48,0),-.09,roads);fill(band(-23,-10.9),-.08,paving);
     fill(band(-1.72,-.16),-.077,cycleway);
     const f=wall(xy(a),xy(b));f.box(m.lip,0,f.length,-.09,.055,-.07,.06);
-    for(const offset of [-15.06,-18.74]){
-      const track=wall(xy([a[0],a[1]+offset]),xy([b[0],b[1]+offset]));
+  }
+  for(const line of surveyedTracks(curb.at(-1)[0],curb[0][0])){
+    for(let i=1;i<line.length;i++){
+      const track=wall(line[i-1],line[i]);
       for(const s of [-.7175,.7175])track.box(m.iron,0,track.length,-.079,-.050,s-.035,s+.035);
       beam(batch,m.frame,track.point(0,5.78,0),track.point(track.length,5.78,0),.016);
     }
@@ -254,15 +287,37 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   fill([[-1055.5,8.1],[-1142.54,-7.53],[-1156.48,31.86],[-1189.45,199.11],[-1055.44,87.88],[-1055.5,41]],.035,paving);
   gatehouse(batch,wall,m);
   const asphalt=solid('#807e79'),yellow=solid('#d7ad57');
-  fill(platform,.125,concrete);fill(platformWalk,.02,asphalt);
+  fill(inboundRamp,(x,z)=>{
+    const [u]=pierCoordinates(x,z);
+    return -.063+.188*THREE.MathUtils.clamp((u+1153.5)/4.9,0,1);
+  },concrete);
+  fill(platform,.125,concrete);fill(inboundPlatform,.125,concrete);fill(platformWalk,.02,asphalt);
   for(let j=0;j<7;j++){
     const v=-19.75-j*1.48,u=-1158.22+j*.31;
     const w=wall(xy([u-1.48,v-.29]),xy([u+1.48,v+.29]));
     w.box(m.trim,0,w.length,.021,.027,-.21,.21);
   }
-  for(let i=0;i<platform.length;i++){
-    const w=wall(xy(platform[i]),xy(platform[(i+1)%platform.length]));
-    w.box(yellow,0,w.length,-.075,.125,-.07,.07);
+  for(const ring of [platform,inboundPlatform]){
+    for(let i=0;i<ring.length;i++){
+      if(ring===inboundPlatform && i===3)continue; // sloped approach meets this end
+      const w=wall(xy(ring[i]),xy(ring[(i+1)%ring.length]));
+      w.box(yellow,0,w.length,-.075,.125,-.07,.07);
+    }
+  }
+  const rail=solid('#416c77'),canopy=solid('#bfcec0');
+  const screen=new THREE.MeshBasicMaterial({color:'#b1cecc',transparent:true,opacity:.21,
+    side:THREE.DoubleSide,depthWrite:false});
+  for(const {centre:[u,v],direction} of shelters){
+    const w=wall(xy([u,v]),xy([u+direction,v+.202*direction]));
+    muniShelter(batch,w,parent,{iron:m.frame,rail,screen,roof:canopy},'CHESTNUT',true);
+  }
+  for(const [a,b] of roadsideRails){
+    const w=wall(xy(a),xy(b)), spans=Math.ceil(w.length/3.5);
+    for(let j=0;j<spans;j++){
+      const left=j*w.length/spans+.08,right=(j+1)*w.length/spans-.08;
+      for(const u of [left,right])beam(batch,rail,w.point(u,.13,0),w.point(u,1.07,0),.055);
+      for(const h of [.80,1.07])beam(batch,rail,w.point(left,h,0),w.point(right,h,0),.055);
+    }
   }
   for(let j=0;j<4;j++){
     const [x,z]=xy([-1157.1+j*.22,-32.45-j*.42]);

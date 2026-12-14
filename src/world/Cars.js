@@ -1,3 +1,4 @@
+import { vehicleShadowTexture } from './VehicleShadow.js';
 import * as THREE from 'three';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -163,7 +164,7 @@ export function makeCar(i, opts = {}) {
   const lights = new THREE.Mesh(g.lights, opts.parked && !opts.driver ? mats.trim : mats.lights);
   if (!g.shadowMaterial) {
     g.shadowMaterial = mats.shadow.clone();
-    g.shadowMaterial.map = blobTexture(k);
+    g.shadowMaterial.map = vehicleShadowTexture(k.W, k.L, k.W / 2 - k.tw / 2 - .04, axles(k));
     g.shadowMaterial.opacity = 0.81;
   }
   const blob = new THREE.Mesh(g.shadow, g.shadowMaterial);
@@ -265,33 +266,6 @@ function vehiclePaint(color, envMap, k) {
     `);
   };
   return material;
-}
-
-/** A soft rounded-rectangle blob for the contact shadow under each car. */
-function blobTexture(k) {
-  if (typeof document === 'undefined') return null; // node (tests): no canvas
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const x = c.getContext('2d');
-  x.filter = 'blur(7px)';
-  x.fillStyle = '#fff';
-  x.beginPath();
-  x.roundRect(12, 12, 40, 40, 12);
-  x.fill();
-  // Project each contact patch onto the same plane as the soft chassis shadow.
-  x.filter = 'none';
-  for (const axle of axles(k)) for (const side of [-1, 1]) {
-    const u = 32 + side * (k.W / 2 - k.tw / 2 - 0.04) * 64 / (k.W + 0.7);
-    const v = 32 + axle * 64 / (k.L + 0.9);
-    const fade = x.createRadialGradient(u, v, 1, u, v, 5);
-    fade.addColorStop(0, '#fff');
-    fade.addColorStop(1, 'rgba(255,255,255,0)');
-    x.fillStyle = fade;
-    x.fillRect(u - 5, v - 5, 10, 10);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.NoColorSpace;
-  return t;
 }
 
 // ------------------------------------------------------------------ building one kind
