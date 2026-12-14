@@ -7,7 +7,8 @@
  *   await p.save('public/assets/office/drinks_fridge.glb', { size: [0.6, 1.8, 0.6] });
  *
  * A prop comes out as one mesh per finish it uses (matte, satin, gloss, metal, glass, glow), with
- * the colours stored on the corners of the triangles. That's what keeps it cheap to draw: every
+ * the colours stored on the corners of the triangles. A piece that has to move by itself (a door)
+ * is a part(): its own node, with its own mesh per finish. That's what keeps it cheap to draw: every
  * mesh of every copy in the room is drawn separately, twice where it casts a shadow, however
  * small it is.
  *
@@ -195,15 +196,11 @@ function solid(geo) {
  * { glass: { opacity: 0.3 } }.
  */
 export function prop(name, finishes = {}) {
-  const parts = {};
   const colour = new THREE.Color();
-  return {
-    /**
-     * Add a shape. Faces meeting at less than `crease` degrees are shaded as one curved surface
-     * (so a 12-sided cylinder looks round), sharper ones as an edge. `at` (see place()) moves it
-     * from where it was modelled to where it goes.
-     */
-    add(finish, hex, geo, { crease = 35, at } = {}) {
+  // The prop itself, then any parts that move: each a name, where it turns about, and its shapes by finish.
+  const pieces = [{ name, pivot: [0, 0, 0], shapes: {} }];
+  const adder = (piece) =>
+    function add(finish, hex, geo, { crease = 35, at } = {}) {
       if (at) geo.applyMatrix4(at);
       if (!FINISHES[finish] && !finishes[finish]) throw new Error(`${name}: no finish called ${finish}`);
       const g = toCreasedNormals(solid(geo.index ? geo.toNonIndexed() : geo), THREE.MathUtils.degToRad(crease));
@@ -212,8 +209,27 @@ export function prop(name, finishes = {}) {
       colour.set(hex);
       for (let i = 0; i < n; i++) colour.toArray(rgb, i * 3);
       g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
-      (parts[finish] ??= []).push(g);
+      (piece.shapes[finish] ??= []).push(g);
       return this;
+    };
+  return {
+    /**
+     * Add a shape. Faces meeting at less than `crease` degrees are shaded as one curved surface
+     * (so a 12-sided cylinder looks round), sharper ones as an edge. `at` (see place()) moves it
+     * from where it was modelled to where it goes.
+     */
+    add: adder(pieces[0]),
+
+    /**
+     * A piece that moves by itself: a door, a drawer, something to pick up. It's written as its
+     * own node called `part`, with `pivot` ([x, y, z]) as its origin, so the game can find it by
+     * name and turn it there. Add shapes to it as to the prop, placed where they are when it's
+     * shut: part('door', hinge).add(...).
+     */
+    part(part, pivot = [0, 0, 0]) {
+      const piece = { name: part, pivot, shapes: {} };
+      pieces.push(piece);
+      return { add: adder(piece) };
     },
 
     /**
@@ -222,23 +238,38 @@ export function prop(name, finishes = {}) {
      */
     async save(out, { size } = {}) {
       const root = new THREE.Group();
-      root.name = name;
       let triangles = 0;
-      for (const [finish, list] of Object.entries(parts)) {
+      let meshes = 0;
+      const materials = {};
+      const material = (finish) => {
+        if (materials[finish]) return materials[finish];
         const { emissive, ...look } = { name: finish, ...FINISHES[finish], ...finishes[finish] };
-        const material = new THREE.MeshStandardMaterial({ ...look, vertexColors: true });
-        if (emissive) material.emissive.set(emissive);
-        const geo = mergeVertices(mergeGeometries(list), 1e-5);
-        pack(geo);
-        const mesh = new THREE.Mesh(geo, material);
-        mesh.name = material.name;
-        root.add(mesh);
-        triangles += geo.index.count / 3;
-      }
+        const made = new THREE.MeshStandardMaterial({ ...look, vertexColors: true });
+        if (emissive) made.emissive.set(emissive);
+        return (materials[finish] = made);
+      };
+      pieces.forEach((piece, i) => {
+        const node = i ? new THREE.Group() : root;
+        node.name = piece.name;
+        if (i) root.add(node).children.at(-1).position.set(...piece.pivot);
+        for (const [finish, list] of Object.entries(piece.shapes)) {
+          const geo = mergeVertices(mergeGeometries(list), 1e-5);
+          if (i) geo.translate(...piece.pivot.map((v) => -v));
+          pack(geo);
+          const mesh = new THREE.Mesh(geo, material(finish));
+          mesh.name = mesh.material.name;
+          node.add(mesh);
+          triangles += geo.index.count / 3;
+          meshes++;
+        }
+      });
       // The origin goes on the floor, under the middle.
       const bounds = new THREE.Box3().setFromObject(root);
       const mid = bounds.getCenter(new THREE.Vector3());
-      for (const m of root.children) m.geometry.translate(-mid.x, -bounds.min.y, -mid.z);
+      for (const o of root.children) {
+        if (o.isMesh) o.geometry.translate(-mid.x, -bounds.min.y, -mid.z);
+        else o.position.sub(new THREE.Vector3(mid.x, bounds.min.y, mid.z));
+      }
       const got = bounds.getSize(new THREE.Vector3()).toArray();
       if (size && got.some((v, i) => Math.abs(v - size[i]) > 0.002)) {
         throw new Error(`${name} measures ${got.map((v) => v.toFixed(3)).join(' x ')} m, not ${size.join(' x ')}`);
@@ -252,7 +283,7 @@ export function prop(name, finishes = {}) {
       };
       const glb = await new GLTFExporter().parseAsync(root, { binary: true });
       writeFileSync(out, Buffer.from(glb));
-      console.log(`${out}: ${got.map((v) => v.toFixed(3)).join(' x ')} m (w, h, d), ${triangles} triangles, ${root.children.length} meshes, ${(glb.byteLength / 1024).toFixed(0)} KB`);
+      console.log(`${out}: ${got.map((v) => v.toFixed(3)).join(' x ')} m (w, h, d), ${triangles} triangles, ${meshes} meshes, ${(glb.byteLength / 1024).toFixed(0)} KB`);
     },
   };
 }
