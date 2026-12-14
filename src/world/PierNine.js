@@ -5,7 +5,7 @@
 import { palmMedianPaving } from './WaterfrontPalms.js';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
-import { beam } from './WaterfrontFixtures.js';
+import { beam, bikeHoop } from './WaterfrontFixtures.js';
 import { streetLamp, buildFreightBulkhead } from './PierBulkhead.js';
 
 const center=-429.78,face=6.79;
@@ -78,9 +78,7 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
   for(const [u,v] of racks){
     for(const delta of [-.44,.44]){
       const w=wall(xy([u+delta,v]),xy([u+delta,v+1]));
-      const tube=t=>w.point(.42*Math.cos(t),.67+.31*Math.sin(t),0);
-      for(let i=0;i<9;i++)beam(batch,iron,tube(Math.PI*i/9),tube(Math.PI*(i+1)/9),.056);
-      for(const off of [-.42,.42])beam(batch,iron,w.point(off,.06,0),w.point(off,.67,0),.056);
+      bikeHoop(batch,w,iron);
     }
   }
   streetLamp(batch,wall,{iron,lamp:solid('#ebe7ce')},...lampSite,12.45);

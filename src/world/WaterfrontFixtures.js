@@ -19,6 +19,13 @@ export function beam(batch,mat,a,b,width) {
   for(let i=0;i<4;i++)batch.quad(mat,lo[i],hi[i],hi[(i+1)%4],lo[(i+1)%4]);
 }
 
+// U-shaped galvanised bicycle stand in the supplied wall frame.
+export function bikeHoop(batch, frame, metal) {
+  const top = angle => frame.point(.42*Math.cos(angle), .67+.31*Math.sin(angle), 0);
+  for (let i = 0; i < 9; i++) beam(batch, metal, top(i*Math.PI/9), top((i+1)*Math.PI/9), .056);
+  for (const offset of [-.42,.42]) beam(batch, metal, frame.point(offset,.06,0), frame.point(offset,.67,0), .056);
+}
+
 export function parkBench(batch,w,m){
   for(let i=0;i<6;i++){
     const d=-.21+i*.089,y=.422+.044*((i-2.1)/3)**2;
