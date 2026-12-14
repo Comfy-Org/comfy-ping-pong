@@ -75,7 +75,7 @@ export const ZONES = [
   ...[FRONT_ROOM, RECEPTION].map(bounds => ({ id: 'reception', name: 'Reception', surface: 'wood', ...bounds })),
   { id: 'conference', name: 'Conference room', surface: 'carpet', ...CONF },
   { id: 'meeting', name: 'Meeting room', surface: 'carpet', ...END_MEETING },
-  ...[TURN, WINDOW_AISLE].map(area => ({ id: 'desks', name: 'Desk aisle', surface: 'wood', ...area })),
+  { id: 'desks', name: 'Desk aisle', surface: 'wood', ...TURN },
   { id: 'meeting', name: 'Meeting room', surface: 'carpet', ...deskWing.bounds(RETURN_MEETING) },
   { id: 'office', name: 'Office space', surface: 'carpet', ...deskWing.bounds(RETURN_SPACE) },
   { id: 'lounge', name: 'Lora Lounge', surface: 'carpet', ...deskWing.bounds(LOUNGE) },
@@ -175,7 +175,7 @@ export function buildFloor(scene, shell, arena) {
     }
   };
   const carpetAreas = [...DESK_AREAS, ...GLASS_ROOMS, RETURN_MEETING, RETURN_SPACE];
-  oakFloor({ ...WINDOW_AISLE, maxZ: TURN.maxZ });
+  oakFloor(WINDOW_AISLE);
   oakFloor({ ...TURN, maxX: END_MEETING.maxX, minZ: END_MEETING.maxZ });
   finish(END_MEETING, carpet, 1.2);
   g = wing;
@@ -243,9 +243,7 @@ export function buildFloor(scene, shell, arena) {
   };
   windowWall('z', GAME.minZ, SOUTH.maxZ, GAME.minX, 1, every3(GAME.minZ, SOUTH.maxZ, -6));
   windowWall('z', TURN.minZ, GAME.minZ, GAME.minX, 1);
-  windowWall('x', TURN.minX, END_MEETING.maxX, TURN.minZ, 1);
-  windowWall('z', WINDOW_AISLE.minZ, WINDOW_AISLE.maxZ, WINDOW_AISLE.minX, 1);
-  windowWall('x', WINDOW_AISLE.minX, WINDOW_AISLE.maxX, WINDOW_AISLE.minZ, 1);
+  windowWall('x', TURN.minX, TURN.maxX, TURN.minZ, 1, [END_MEETING.maxX]);
   box(0.53, WALL_H, 0.30, wallMat, WINDOW_AISLE.maxX, 0, WINDOW_AISLE.minZ + 0.09);
 
   g = wing;
@@ -560,7 +558,6 @@ export function buildFloor(scene, shell, arena) {
   // grilles. Lights point down, so the tiles get a little glow of their own (bounce light).
   const tileMap = acousticTileTexture();
   const tiles = new THREE.MeshStandardMaterial({ color: 0xffffff, map: tileMap, bumpMap: tileMap, bumpScale: 1.2, emissive: 0x8a8781, emissiveMap: tileMap, roughness: 1, side: THREE.DoubleSide });
-  finish(WINDOW_AISLE, tiles, 0.6, DROP_CEIL, true);
   finish(TURN, tiles, 0.6, DROP_CEIL, true);
   g = wing;
   for (const area of carpetAreas) finish(area, tiles, 0.6, DROP_CEIL, true);
@@ -575,6 +572,7 @@ export function buildFloor(scene, shell, arena) {
   }
   g = floor;
   troffer((endRoom.minX + endRoom.maxX) / 2, (endRoom.minZ + endRoom.maxZ) / 2, 0.6, 1.2);
+  troffer((endRoom.minX + endRoom.maxX) / 2, (endRoom.maxZ + TURN.maxZ) / 2, 0.6, 1.2);
   troffer(1.25, -11.65, 0.6, 1.2);
   troffer(1.25, -8.35, 0.6, 1.2);
   g = wing;
@@ -810,8 +808,6 @@ export function buildFloor(scene, shell, arena) {
     { ...RETURN_WING, minX: HALL.minX + inset, maxX: HALL.maxX - inset, minZ: HALL.minZ + inset, top },
   ].map(deskWing.bounds);
   const workspaceAccess = (inset, top) => [
-    { minX: WINDOW_AISLE.minX + inset, maxX: WINDOW_AISLE.maxX + 0.8,
-      minZ: WINDOW_AISLE.minZ + inset, maxZ: WINDOW_AISLE.maxZ + 0.8, top },
     { minX: GAME.minX + inset, maxX: GAME.maxX + 0.8, minZ: TURN.minZ + inset, maxZ: GAME.minZ, top },
     { minX: GAME.minX + inset, maxX: GAME.maxX - inset, minZ: GAME.minZ - 0.8, maxZ: GAME.minZ + 0.8, top },
     ...wingAccess(inset, top),
