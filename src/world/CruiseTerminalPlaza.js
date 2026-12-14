@@ -3,6 +3,7 @@
 // Elevations, roof breaks and furniture sizes estimated from the Port's
 // Cruise Terminal Plaza photograph and SF Public Works' Cruise Ship Terminal gallery.
 import * as THREE from 'three';
+import {GroundSunMask} from './GroundSunMask.js';
 import {buildCruiseTerminal, allowTerminalArcade, terminalZone} from './CruiseTerminalFacade.js';
 import {buildOrnamentalBeds} from './OrnamentalBeds.js';
 import plan from './CruisePlazaPlan.json';
@@ -12,6 +13,16 @@ import {facadeLettering} from './FacadeLettering.js';
 import {beam, parkBench, turned} from './WaterfrontFixtures.js';
 
 const deck=1.06, street=.055;
+// Model-space calibration shared by the materials and the offline shadow bake.
+// The bin and pylon shadows in the Public Works photograph set the direction.
+const sunOrigin=xy([-1072,-2]);
+const relativeAxis=point=>xy(point).map((value,index)=>value-sunOrigin[index]);
+export const cruisePlazaSun={
+  origin:sunOrigin,axisU:relativeAxis([-1071,-2]),axisV:relativeAxis([-1072,-1]),
+  size:[168,120],throwPerMetre:[.20,2.03],referenceHeight:deck,
+  // RGB stores occlusion above the deck, soil and lower sidewalk respectively.
+  casterCutoffs:[deck+.035,deck+.173,street+.024],shade:[.14,.25,.41],
+};
 const curb=[[-907,5.54],[-992.55,6.23],[-1029.77,3.94],[-1056,.7]];
 const bed=plan.streetBed;
 const lower=[...curb,[-1056,11],...bed.slice(0,10),[-917.88,13.84],[-907,24.55]];
@@ -151,21 +162,35 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
   soil.map=gravel;soil.userData.groundTiling=true;
   // Broad cool-grey pavers run with the bayside fence. Keep their joints
   // and fine aggregate in one repeating texture across the upper plaza.
-  const pavement=solid('#ffffff'),paverSize=256,paverPixels=new Uint8Array(paverSize*paverSize*4);
+  const pavement=solid('#ffffff'),paverSize=512,paverPixels=new Uint8Array(paverSize*paverSize*4);
+  const finishes=[[156,162,173],[161,160,157],[156,159,170],[165,169,174],[154,163,174],[166,163,157]];
+  const stones=Array.from({length:32},()=>{
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    return finishes[Math.floor(seed/4294967296*finishes.length)];
+  });
   for(let y=0;y<paverSize;y++)for(let x=0;x<paverSize;x++){
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-    const row=Math.floor(y/64),offset=row%2*64,col=Math.floor((x+offset)/128);
-    const joint=y%64===0 || (x+offset)%128===0;
-    const shade=joint?112:167+3*Math.sin(row*7+(col%2)*3)+(seed/4294967296-.5)*14;
-    paverPixels.set([shade-6,shade-2,shade+2,255],(y*paverSize+x)*4);
+    const row=Math.floor(y/64),col=Math.floor(x/128),tint=stones[row*4+col];
+    const a=x*2*Math.PI/paverSize,b=y*2*Math.PI/paverSize;
+    const mottling=3*Math.sin(5*a+2*b+Math.cos(3*b))+2*Math.cos(3*b+Math.sin(4*a));
+    const grain=(seed/4294967296-.5)*15;
+    const joint=(x%128===0 || y%64===0) ? .73 : 1;
+    const i=(y*paverSize+x)*4;
+    for(let k=0;k<3;k++)paverPixels[i+k]=(tint[k]+mottling+grain)*joint;
+    paverPixels[i+3]=255;
   }
   const pavers=new THREE.DataTexture(paverPixels,paverSize,paverSize);
   pavers.colorSpace=THREE.SRGBColorSpace;pavers.wrapS=pavers.wrapT=THREE.RepeatWrapping;
   pavers.generateMipmaps=true;pavers.minFilter=THREE.LinearMipmapLinearFilter;pavers.magFilter=THREE.LinearFilter;
   const axis=w(plan.fence[0],plan.fence[1]);
   pavers.rotation=-Math.atan2(axis.tz,axis.tx);
-  pavers.repeat.setScalar(1/4.8);pavers.anisotropy=8;pavers.needsUpdate=true;
+  pavers.repeat.setScalar(1/9.6);pavers.anisotropy=8;pavers.needsUpdate=true;
   pavement.map=pavers;pavement.userData.groundTiling=true;
+  const sun=new GroundSunMask(new URL('./textures/pier-27-sunmask.webp',import.meta.url).href,cruisePlazaSun);
+  const deckMask=new THREE.Vector3(1,0,0),bedMask=new THREE.Vector3(0,1,0),lowerMask=new THREE.Vector3(0,0,1);
+  sun.apply(pavement,deckMask);sun.apply(grass,deckMask);sun.apply(soil,bedMask);
+  const lowerConcrete=sun.apply(concrete.clone(),lowerMask);
+  const stairConcrete=sun.apply(concrete.clone(),deckMask);
   // Match the Pier 23 carriageway at the southern joint and follow the bend.
   for(let i=1;i<curb.length;i++){
     const a=curb[i-1],b=curb[i];
@@ -182,7 +207,7 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
     const edgeWall=w(plan.apron[i],plan.apron[(i+1)%plan.apron.length]);
     edgeWall.box(iron,0,edgeWall.length,-1.92,street-.01,-.12,.12);
   }
-  fill(plan.apron,street-.01);fill(entry,street);fill(lower,street);fill(upper,deck,pavement);
+  fill(plan.apron,street-.01,lowerConcrete);fill(entry,street,lowerConcrete);fill(lower,street,lowerConcrete);fill(upper,deck,pavement);
   fill(plan.grass,deck+.014,grass);
   for(const ring of [bed,...raisedBeds]){
     fill(ring,deck+.14,soil);
@@ -190,7 +215,7 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
   }
   for(let i=0;i<6;i++){
     const ring=strip(...steps,2.7,i/6,(i+1)/6),y=street+(deck-street)*(i+1)/6;
-    fill(ring,y);const f=w(ring[3],ring[0]);f.box(edge,0,f.length,street,y,-.025,.025);
+    fill(ring,y,stairConcrete);const f=w(ring[3],ring[0]);f.box(edge,0,f.length,street,y,-.025,.025);
   }
   const cheek=w([-928.68,13.72],[-924.25,13.57]);
   cheek.box(edge,0,cheek.length,street,deck+.31,-.38,.07);
@@ -201,7 +226,7 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
     for(const t of [0,1])beam(batch,iron,f.point(t*f.length,street+(deck-street)*t,side),f.point(t*f.length,.94+(deck-street)*t,side),.049);
   }
   const f=w(...northRamp);
-  fill(ramp,(x,z)=>street+(deck-street)*Math.max(0,Math.min(1,((x-f.origin[0])*f.tx+(z-f.origin[1])*f.tz)/f.length)));
+  fill(ramp,(x,z)=>street+(deck-street)*Math.max(0,Math.min(1,((x-f.origin[0])*f.tx+(z-f.origin[1])*f.tz)/f.length)),stairConcrete);
   for(const i of [0,1]){
     const fence=w(plan.fence[i],plan.fence[i+1]);fence.box(iron,0,fence.length,deck+2.62,deck+2.68,-.035,.035);
     for(let x=0;x<fence.length;x+=.17)fence.box(iron,x,x+.017,deck,deck+2.62,-.018,.018);
