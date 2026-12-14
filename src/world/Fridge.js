@@ -9,7 +9,9 @@ import { CAN } from '../characters/Drink.js';
  * shop fridges. Once it's in hand the can goes where you go: you sip whenever you stand about,
  * and it's finished after a few. Doing anything else that needs your hands puts it back.
  *
- * Only on your own screen for now: other players don't see you do it.
+ * Online, the other player sees it too: what you're doing here goes out with your walking as one
+ * small number (netState), and their game opens the door, moves your hand and gives you a can to
+ * match. A can in a hand is a copy; the one on the shelf is hidden while any are out.
  */
 /**
  * Where you stand, in the fridge's frame (m: +x its right as you face it, +z out from its middle):
@@ -40,14 +42,16 @@ export class Fridge {
     this.can = obj.getObjectByName('drink');
     this.ok = !!(this.door && this.can);
     if (!this.ok) return;
-    // Where the can lives on its shelf, to put it back.
-    this.shelf = { parent: this.can.parent, position: this.can.position.clone(), quaternion: this.can.quaternion.clone(), scale: this.can.scale.clone() };
     obj.updateWorldMatrix(true, true);
     const out = this._point(0, 0, 1).sub(this._point(0, 0, 0));
     this.face = Math.atan2(-out.x, -out.z); // the heading that looks at the door
     this.angle = 0; // how far open the door is (rad)
-    this.want = 0;
-    this.held = false; // the can is in the player's hand
+    this.mine = 0; // how far you want it open
+    this.reaching = 0; // what your hand is on: 0 nothing, 1 the handle, 2 the can on the shelf
+    this.held = false; // a can is in your hand
+    this.out = 0; // how many cans are in hands
+    // The other player, as their game last described them, and what's been done about it here.
+    this.theirs = { code: 0, door: 0, reach: 0, held: false, sips: 0 };
     this.sips = 0;
     this.still = 0;
     this.n = 0;
@@ -88,6 +92,29 @@ export class Fridge {
     return this.door.localToWorld(new THREE.Vector3(HANDLE.x, HANDLE.y, HANDLE.z));
   }
 
+  /** Where the can on the shelf is taken hold of (world). */
+  _shelf() {
+    const at = this.can.getWorldPosition(new THREE.Vector3());
+    at.y += CAN.heldAt;
+    return at;
+  }
+
+  /** A can into a player's hand, off the shelf. */
+  _give(player) {
+    const can = this.can.clone();
+    can.visible = true;
+    player.drink.take(can);
+    this.out++;
+    this.can.visible = false;
+  }
+
+  /** And out of it again: the shelf is full once they're all back. */
+  _takeBack(player) {
+    player.drink?.release();
+    this.out = Math.max(0, this.out - 1);
+    this.can.visible = this.out === 0;
+  }
+
   /** Walk up, open the door, take the can, step away. */
   open() {
     const g = this.game;
@@ -98,8 +125,7 @@ export class Fridge {
     if (!this.ok || !w || !D || ex.cinematic || this.held || D.can) return;
     const at = (key) => this._point(STAND[key][0], 0, STAND[key][1]);
     const stand = { open: at('open'), clear: at('clear'), take: at('take'), away: at('away') };
-    const shelf = this.can.getWorldPosition(new THREE.Vector3());
-    shelf.y += CAN.heldAt;
+    const shelf = this._shelf();
     ex._vel?.set(0, 0, 0);
     g.hud.setPrompt('');
     let phase = 'approach';
@@ -130,18 +156,18 @@ export class Fridge {
         } else if (phase === 'handle') {
           moveToward(dt, stand.open, 0.6);
           D.reach(this._handle(), LEAN.handle);
+          this.reaching = 1;
           me.lookAt(D.at, 0.4);
           if (D.gap < 0.04 || t > 0.6) {
             next('open');
-            this.want = DOOR.open;
-            g.sfx.fridge(true);
+            this.mine = DOOR.open;
           }
         } else if (phase === 'open') {
           // A step back as it comes, out of its way. The hand goes with the handle for the first
           // part of the swing, then lets it go.
           moveToward(dt, stand.clear, 0.55);
-          if (this.angle < DOOR.letGo) D.reach(this._handle(), LEAN.handle);
-          else D.reach(null);
+          this.reaching = this.angle < DOOR.letGo ? 1 : 0;
+          D.reach(this.reaching ? this._handle() : null, LEAN.handle);
           me.lookAt(shelf, 0.4);
           if (this.angle > DOOR.open - 0.15) next('step');
         } else if (phase === 'step') {
@@ -151,10 +177,12 @@ export class Fridge {
         } else if (phase === 'take') {
           moveToward(dt, w.pos, 0);
           D.reach(shelf, LEAN.shelf);
+          this.reaching = 2;
           me.lookAt(shelf, 0.4);
           if (D.gap < 0.025 || t > 0.7) {
-            D.take(this.can);
+            this._give(me);
             D.reach(null);
+            this.reaching = 0;
             this.held = true;
             this.sips = 0;
             this.still = 0;
@@ -163,9 +191,9 @@ export class Fridge {
         } else {
           const left = moveToward(dt, stand.away, 0.85);
           // Clear of the door: it swings shut behind you.
-          if (left < 0.22) this.want = 0;
+          if (left < 0.22) this.mine = 0;
           if (left < 0.02 || t > 2.5) {
-            this.want = 0;
+            this.mine = 0;
             ex.cinematic = null;
             g.sfx.canOpen();
             g.hud.message('Drinks fridge', LINES[this.n++ % LINES.length], 2);
@@ -184,16 +212,49 @@ export class Fridge {
     this.still = 0;
   }
 
-  /** The can goes back on its shelf (from wherever: the fridge is never short of one). */
+  /** Your can goes back on its shelf (from wherever: the fridge is never short of one). */
   putBack() {
     if (!this.held) return;
     this.held = false;
-    const can = this.me.drink?.release() ?? this.can;
-    const s = this.shelf;
-    s.parent.add(can);
-    can.position.copy(s.position);
-    can.quaternion.copy(s.quaternion);
-    can.scale.copy(s.scale);
+    this._takeBack(this.me);
+  }
+
+  /** What the other player needs to see of you here, packed into a number (0: nothing going on). */
+  netState() {
+    if (!this.ok) return 0;
+    return (this.mine ? 1 : 0) | (this.reaching << 1) | (this.held ? 8 | (this.sips << 4) : 0);
+  }
+
+  /** What the other player's game says of them (their netState). */
+  applyRemote(code) {
+    if (this.ok) this.theirs.code = code;
+  }
+
+  /** The other player at the fridge: their hand, their can and their sips, to match what they sent. */
+  _them() {
+    const g = this.game;
+    const T = this.theirs;
+    const them = g.players[1 - g.localSide];
+    const D = them?.drink;
+    if (!D) return;
+    // (Gone back to the table, or gone altogether: nothing.)
+    const code = g.net && them.walk ? T.code : 0;
+    const reach = (code >> 1) & 3;
+    const held = !!(code & 8);
+    T.door = code & 1 ? DOOR.open : 0;
+    if (reach === 1) D.reach(this._handle(), LEAN.handle);
+    else if (reach === 2) D.reach(this._shelf(), LEAN.shelf);
+    else if (T.reach) D.reach(null);
+    T.reach = reach;
+    if (held && !T.held) {
+      this._give(them);
+      T.sips = 0;
+    } else if (!held && T.held) this._takeBack(them);
+    T.held = held;
+    if (held && code >> 4 > T.sips) {
+      D.sip();
+      T.sips = code >> 4;
+    }
   }
 
   update(dt) {
@@ -202,31 +263,30 @@ export class Fridge {
     const mine = ex.cinematic === this.cine && !!this.cine;
     if (!mine) {
       // Called away halfway through: the door shuts, the arm comes back.
-      this.want = 0;
+      this.mine = this.reaching = 0;
       if (this.cine) {
         this.cine = null;
         this.me.drink?.reach(null);
       }
     }
-    if (this.angle !== this.want) {
-      const opening = this.want > this.angle;
+    this._them();
+    const want = Math.max(this.mine, this.theirs.door);
+    if (this.angle !== want) {
+      const opening = want > this.angle;
       const was = this.angle;
       // Eased at both ends on the way open; shutting, it gathers speed and lands.
       const rate = DOOR.open / (opening ? DOOR.opens : DOOR.shuts);
       const k = THREE.MathUtils.clamp(this.angle / DOOR.open, 0, 1);
       const speed = rate * (opening ? 0.35 + 2.2 * Math.sin(Math.PI * k) : 0.3 + 1.6 * (1 - k));
-      this.angle = opening ? Math.min(this.want, was + speed * dt) : Math.max(this.want, was - speed * dt);
+      this.angle = opening ? Math.min(want, was + speed * dt) : Math.max(want, was - speed * dt);
       this.door.rotation.y = -this.angle;
-      if (!opening && this.angle === 0 && was > 0) this.game.sfx.fridge(false, this._distance());
+      if (opening ? was === 0 : this.angle === 0) this.game.sfx.fridge(opening, this._distance());
     }
     if (!this.held) return;
     const me = this.me;
     const D = me.drink;
-    if (!D?.can) {
-      // Something else took it out of the hand.
-      this.held = false;
-      return;
-    }
+    // Something else took it out of the hand.
+    if (!D?.can) return this.putBack();
     // Back at the table, or wherever a drink can't come: it's put back.
     if (!ex.active || !me.walk) return this.putBack();
     if (ex.cinematic || D.sipping) return;

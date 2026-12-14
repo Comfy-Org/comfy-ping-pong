@@ -570,8 +570,8 @@ export class Sfx {
   fridge(open = true, far = 0) {
     const gain = 1 / (1 + (far / 4) ** 2);
     if (open) {
-      this._noise(0.12, { gain: 0.05, freq: 900, q: 0.7 });
-      this._blip(140, 0.09, { type: 'sine', gain: 0.07, slide: 0.6 });
+      this._noise(0.12, { gain: 0.05 * gain, freq: 900, q: 0.7 });
+      this._blip(140, 0.09, { type: 'sine', gain: 0.07 * gain, slide: 0.6 });
     } else {
       this._blip(85, 0.14, { type: 'sine', gain: 0.1 * gain, slide: 0.5 });
       this._noise(0.06, { gain: 0.05 * gain, freq: 400, q: 1 });
