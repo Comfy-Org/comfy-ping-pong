@@ -3,6 +3,7 @@
 // Heights, window spacing and gallery furnishings are estimated from Bruce
 // Damonte's lagoon and upper-gallery photographs on the architect's project page.
 import * as THREE from 'three';
+import { pavilionDepth as depth, pavilionWidth as width, pavilionSite as site, bayDoor, patioDoor, buildSeaglass } from './Seaglass.js';
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 import { StreetReflections } from './StreetReflections.js';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
@@ -20,9 +21,6 @@ export const bayEndReturn=[...bayEndEdge,[-575.24,207.64],[-571.12,207.56],
 
 const northShed=[[-655.22,23.69],[-611.97,23.01],[-608.2,255.12],[-621.73,255.33],
     [-621.69,261.01],[-651.4,261.48]];
-const west=[-582.56,231.44];
-const depth=24.78,width=21.53;
-const site=(x,d)=>[west[0]+x+.0145*d,west[1]+d-.0145*x];
 // Only remove the coarse land cells east of the pier bulkheads. The water
 // surface and the individual pile-supported aprons render at their own grades.
 const u=([x,,z])=>pierCoordinates(x,z)[0], v=([x,,z])=>pierCoordinates(x,z)[1];
@@ -71,7 +69,7 @@ function buildGyroid(parent,wood){
   field.geometry.dispose();
 }
 
-export function buildBayObservatory(batch,wall,solid,m,parent){
+export function buildBayObservatory(batch,ground,wall,solid,m,parent){
   const frame=solid('#434844'), cap=solid('#626562'), slab=solid('#c3c1b7');
   const [gx,gz]=xy(site(width/2,depth/2));
   const sheds=[{id:25489458,h:6.65,p:[...northShed,northShed[0]]},
@@ -87,32 +85,46 @@ export function buildBayObservatory(batch,wall,solid,m,parent){
   const front=face(0,0,width,0);
   // The two glazed stories share an exposed slab. The low glazed connector
   // beside them has a separate flat terrace roof in EHDD's transverse section.
-  for(const [x1,x2,d1,d2,high,mat] of [[0,width,0,depth,.075,slab],[0,width,0,depth,4.46,slab],
-    [0,width,0,depth,10.17,m.roof],[width,30.5,0,depth,.075,slab],[width,30.5,0,depth,4.46,slab]]){
+  for(const [x1,x2,d1,d2,high,mat] of [[0,width,0,depth,4.46,slab],
+    [0,width,0,depth,10.17,m.roof],[width,30.5,0,depth,4.46,slab]]){
     floor(mat,x1,x2,d1,d2,high);
   }
   floor(ceiling,.04,width-.04,.04,depth-.04,9.85);
   floor(ceiling,.04,width-.04,.04,depth-.04,4.17);
   const core=face(12,9,18,9);
-  core.box(slab,0,6,.09,4.18,-.15,.15);
+  buildSeaglass(batch,ground,wall,solid,glass);
   core.box(slab,2.0,5.9,4.46,8.52,-.15,.15);
-  function glazed(w,upper,bays){
+  function glazed(w,upper,bays,door=null,base=.08){
     const h=upper?10.17:4.46,pitch=w.length/bays;
-    w.panel(glass,0,w.length,.11,h-.15,-.05);
+    const spans=door?[[0,door[0]],[door[1],w.length]]:[[0,w.length]];
+    for(const [a,b] of spans)w.panel(glass,a,b,base+.03,h-.15,-.05);
+    if(door){
+      w.panel(glass,...door,2.40,h-.15,-.05);
+      w.box(frame,...door,2.34,2.40,-.10,.035);
+      for(const [i,jamb] of door.entries()){
+        w.box(frame,jamb-.035,jamb+.035,.08,2.40,-.10,.035);
+        // The two leaves are held open along their jambs.
+        const side=i?-1:1,leaf=jamb+side*.07;
+        w.box(glass,leaf-.009,leaf+.009,.12,2.32,-1.01,-.075);
+        w.box(frame,leaf-.022,leaf+.022,.10,.18,-1.03,-.06);
+        w.box(cap,leaf+side*.075-.017,leaf+side*.075+.017,.84,1.53,-.87,-.82);
+      }
+    }
     for(const [lo,hi] of [[.08,.18],[3.42,3.48],[4.19,4.48],...(upper?[[4.70,4.76],[7.96,8.02],[8.80,8.85],[9.89,10.18]]:[])]){
-      w.box(frame,0,w.length,lo,hi,-.15,.033);
+      if(hi<=base)continue;
+      for(const [a,b] of (door && lo<2.4?spans:[[0,w.length]]))w.box(frame,a,b,Math.max(base,lo),hi,-.15,.033);
     }
     for(let i=0;i<=bays;i++){
-      const x=i*pitch;
-      w.box(frame,x-.028,x+.028,.12,h-.13,-.10,.035);
-      if(i%4===0)w.box(cap,x-.075,x+.075,.09,h-.13,-.37,-.17);
+      const x=i*pitch,lo=door && x>door[0] && x<door[1]?2.40:base;
+      w.box(frame,x-.028,x+.028,lo,h-.13,-.10,.035);
+      if(i%4===0)w.box(cap,x-.075,x+.075,lo,h-.13,-.37,-.17);
     }
     if(upper)w.panel(cap,0,w.length,8.88,9.87,-.065);
   }
-  glazed(front,true,16);
-  glazed(face(width,depth,0,depth),true,16);
+  glazed(front,true,16,patioDoor);
+  glazed(face(width,depth,0,depth),true,16,[width-bayDoor[1],width-bayDoor[0]]);
   glazed(face(0,depth,0,0),true,17);
-  glazed(face(width,0,width,depth),true,17);
+  glazed(face(width,0,width,depth),true,17,null,4.46);
   glazed(face(width,0,30.5,0),false,6);
   glazed(face(30.5,depth,width,depth),false,6);
   const eastRoom=face(30.5,depth,30.5,0);
@@ -123,19 +135,11 @@ export function buildBayObservatory(batch,wall,solid,m,parent){
     const line=face(x,0,x,depth);
     line.box(slab,.20,depth-.20,9.62,10.12,-.085,.085);
     for(const d of [.75,depth-.75]){
-      const [a,b]=xy(site(x,d));turned(batch,cap,a,b,[[.09,.11],[9.88,.11]],8);
+      const [a,b]=xy(site(x,d));
+      const foot=d>20 && x>bayDoor[0] && x<bayDoor[1]?4.46:.09;
+      turned(batch,cap,a,b,[[foot,.11],[9.88,.11]],8);
     }
     for(const d of [5,11,18])line.box(warm,d,d+2.4,9.49,9.53,-.09,.09);
-  }
-  for(const d of [3.7,9.2,15.5,21.2])for(const x of [3.4,8.6,14.7]){
-    const [a,b]=xy(site(x,d));turned(batch,m.iron,a,b,[[.08,.31],[.15,.31],[.17,.065],[.78,.065]],10);
-    turned(batch,slab,a,b,[[.76,.56],[.81,.56],[.814,.001]],18);
-    for(const dx of [-.88,.88]){
-      const w=face(x+dx,d,x+dx,d+1);
-      w.box(m.iron,-.14,.14,.10,.43,-.025,.025);
-      w.box(m.green,-.19,.19,.43,.48,-.18,.18);
-      w.box(m.green,-.19,.19,.47,.78,dx>0?.14:-.18,dx>0?.18:-.14);
-    }
   }
   // Shallow exhibit tables on the upper level as seen through the glass.
   for(const [x,d] of [[3.6,5.7],[8.8,12.3],[16,4.8],[5.8,19]]){
