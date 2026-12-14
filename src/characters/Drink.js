@@ -42,6 +42,16 @@ const MOUTH = { ahead: 0.78, down: 0.52 };
  * Sitting, its foot stays at least `overSeat` (m) above the seat.
  */
 const CARRIED = { lower: 0.09, tuck: 0.55, overSeat: 0.27 };
+/**
+ * Bending toward what's reached for: the back takes this much of it (rad) and the rest is at the
+ * hips. On your feet, past `from` the knees give as well, as far as `most` (m) by `full`: how
+ * you get a hand down to a table. (Character.js does both of those, before it fits the feet to
+ * the floor.)
+ */
+export const BACK_BEND = 0.3;
+export const DIP = { from: 0.35, full: 1.1, most: 0.32 };
+/** How far the knees give for a bend of `lean` (m). */
+export const dipFor = (lean) => DIP.most * THREE.MathUtils.clamp((lean - DIP.from) / (DIP.full - DIP.from), 0, 1);
 /** A sip lifts the elbow less than the actor's did: how much of the way down it's kept. */
 const SIPPED = 0.3;
 /** The actor drained a bottle, head right back. A sip from a can takes this much of that. */
@@ -91,7 +101,7 @@ export class Drink {
 
   /**
    * Reach out to take hold of something upright, a can or a handle, with its middle at `point`
-   * (world), bending `lean` (rad) toward it. null: let the arm go back.
+   * (world), bending `lean` (rad) toward it (see BACK_BEND). null: let the arm go back.
    */
   reach(point, lean = 0) {
     this.to = point;
@@ -139,6 +149,15 @@ export class Drink {
 
   get sipping() {
     return this.t >= 0;
+  }
+
+  /** On your feet: how much of the bend is at the hips (rad), and how far the knees give (m). */
+  get hip() {
+    return this.over === null ? this.lean - THREE.MathUtils.clamp(this.lean, -BACK_BEND, BACK_BEND) : 0;
+  }
+
+  get dip() {
+    return this.over === null ? dipFor(this.lean) : 0;
   }
 
   /** Nothing in the hand and nothing being reached for: the arm's its own again. */
@@ -217,7 +236,16 @@ export class Drink {
     const { p, arm } = this;
     const left = new THREE.Vector3(1, 0, 0).transformDirection(p.model.matrixWorld);
     const fwd = new THREE.Vector3(0, 0, 1).transformDirection(p.model.matrixWorld);
-    if (Math.abs(this.lean) > 1e-3) turnBone(p.bones.spine, left, this.lean);
+    if (Math.abs(this.lean) > 1e-3) {
+      const back = THREE.MathUtils.clamp(this.lean, -BACK_BEND, BACK_BEND);
+      // Sitting, the rest of the bend is at the hips here: the legs stay as they are on the seat.
+      const L = this.over !== null && back !== this.lean ? p.legs : null;
+      if (L) {
+        turnBone(L.hips, left, this.lean - back);
+        for (const leg of [L.lUp, L.rUp]) turnBone(leg, left, back - this.lean);
+      }
+      turnBone(p.bones.spine, left, back);
+    }
 
     // The arm as it came out.
     const shoulder = arm.arm.getWorldPosition(new THREE.Vector3());
@@ -265,7 +293,8 @@ export class Drink {
     // Sitting down, the can is held up off your lap and whatever table is in front.
     if (this.over !== null && this.carry) {
       const base = wrist.y + held(handQ).y - this.shape.heldAt * _v.copy(this.axis).applyQuaternion(handQ).y;
-      wrist.y += Math.max(0, this.over + 0.004 - base) * this.carry;
+      // (Unless it's on its way down onto that table.)
+      wrist.y += Math.max(0, this.over + 0.004 - base) * this.carry * (1 - this.out);
     }
     arm.reach(wrist, handQ, pole);
     this._place();

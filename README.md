@@ -96,6 +96,19 @@ else with your hands. You carry one drink at a time, so taking a coffee puts a c
 round. Online, the other player sees and hears it too. Code: `src/world/CoffeeMachine.js`; what all the
 drinks share is `src/world/DrinkSource.js`.
 
+### Putting a drink down
+
+With a drink in your hand, stand at or sit at a table and press **Q** when the prompt offers it: you
+reach over and stand it on the top. **Q** again, near it with an empty hand, picks it back up with as
+much drunk as when you left it. Up to four of yours can be left about; a fifth clears away the oldest.
+The other player sees your drinks standing where you put them, but only you can pick yours up.
+
+What you can put a drink on is declared at the top of `src/world/Surfaces.js`: the café, booth, dining
+and coffee tables, the desks, the kitchen island (`TABLES`) and the kitchen worktop (`BUILT_IN`). The
+chess and cards tables are left out. Each surface keeps the list of drinks standing on it
+(`surface.drinks`). A spot has to be level, on the top itself, clear of whatever else is on it and of
+the other drinks, and within reach: you bend at the back and hips, and at the knees for a low table.
+
 ### Chess
 
 Walk to the café table with the chess set and press **F** to sit down. Offline, Deep gets up from the

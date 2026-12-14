@@ -584,6 +584,12 @@ export class Sfx {
     setTimeout(() => this._noise(0.32, { gain: 0.07, freq: 6500, q: 0.6 }), 40);
   }
 
+  /** A drink stood on a table: a soft knock. */
+  setDown() {
+    this._blip(190, 0.05, { type: 'sine', gain: 0.05, slide: 0.6 });
+    this._noise(0.03, { gain: 0.025, freq: 1200, q: 0.8 });
+  }
+
   /** The cap of a bottle twisted off: the seal cracking, twice. */
   capOff() {
     this._blip(1500, 0.02, { type: 'square', gain: 0.03, slide: 0.7 });

@@ -17,25 +17,28 @@ const _v = new THREE.Vector3();
  */
 export class DrinkSource {
   /**
-   * `title` heads its messages, `done` is what's said when the drink is finished, and `shape`
-   * is how the drink is held and drunk from (see CAN in Drink.js).
+   * `title` heads its messages, `done` is what's said when the drink is finished, `noun` is
+   * what the drink's called ("Put the can down"), and `shape` is how it's held and drunk from
+   * (see CAN in Drink.js).
    */
-  constructor(game, explore, { title, done, shape }) {
+  constructor(game, explore, { title, done, noun = 'drink', shape }) {
     this.game = game;
     this.explore = explore;
     this.title = title;
     this.done = done;
+    this.noun = noun;
     this.shape = shape;
     this.ok = false;
     /** The drink where it waits to be taken: an Object3D with its origin under its middle. */
     this.item = null;
     this.held = false; // one is in your hand
-    this.out = 0; // how many are in hands
+    this.out = 0; // how many are missing from where they wait: in a hand, straight from there
     this.given = new Map(); // whose hand → the drink in it
     this.sips = 0;
     this.still = 0;
     // The other player, as their game last described them, and what's been done about it here.
-    this.theirs = { code: 0, reach: 0, held: false, sips: 0 };
+    // (`loose`: the one about to turn up in their hand is one they'd stood on a table.)
+    this.theirs = { code: 0, reach: 0, held: false, sips: 0, loose: false };
   }
 
   get me() {
@@ -55,10 +58,16 @@ export class DrinkSource {
     return at;
   }
 
-  /** One into a player's hand. */
-  _give(player) {
+  /** Another like the one that waits, as it is once it's been taken. */
+  _copy() {
     const drink = this.item.clone();
     drink.visible = true;
+    return drink;
+  }
+
+  /** One into a player's hand. */
+  _give(player) {
+    const drink = this._copy();
     player.drink.take(drink, this.shape);
     this.given.set(player, drink);
     this.out++;
@@ -72,8 +81,43 @@ export class DrinkSource {
     this.given.delete(player);
     // (Unless there's something else in that hand by now.)
     if (player.drink?.can === drink) player.drink.release();
+    this._back(drink);
+  }
+
+  /**
+   * `drink` isn't missing from here any more: it's back, finished, or stood on a table (and one
+   * that's been stood on a table isn't missed a second time, whatever happens to it next).
+   */
+  _back(drink) {
+    if (drink.userData.loose) return;
+    drink.userData.loose = true;
     this.out--;
     this._changed(false);
+  }
+
+  /**
+   * Yours comes out of your hand to be stood somewhere (see Surfaces). Returns it: it's the
+   * caller's now, with as many sips gone as `sips` says.
+   */
+  setDown() {
+    const me = this.me;
+    const drink = this.given.get(me);
+    if (!this.held || !drink || me.drink?.can !== drink) return null;
+    this.held = false;
+    this.given.delete(me);
+    me.drink.release();
+    this._back(drink);
+    return drink;
+  }
+
+  /** And back into it, `sips` gone. */
+  pickUp(drink, sips) {
+    const me = this.me;
+    me.drink.take(drink, this.shape);
+    this.given.set(me, drink);
+    this.held = true;
+    this.sips = sips;
+    this.still = 0;
   }
 
   /** One was `taken`, or came back: `out` are in hands now. */
@@ -131,9 +175,17 @@ export class DrinkSource {
   _theirDrink(held, sips) {
     const T = this.theirs;
     const them = this.them;
+    const loose = T.loose;
+    T.loose = false;
     if (held && !T.held) {
-      this._give(them);
-      T.sips = 0;
+      if (loose) {
+        // Picked up off a table, as far gone as it was: nothing's taken from here.
+        const drink = this._copy();
+        drink.userData.loose = true;
+        them.drink.take(drink, this.shape);
+        this.given.set(them, drink);
+      } else this._give(them);
+      T.sips = loose ? sips : 0;
     } else if (!held && T.held) this._takeBack(them);
     T.held = held;
     if (held && sips > T.sips) {
