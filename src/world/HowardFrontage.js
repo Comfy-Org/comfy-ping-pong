@@ -7,6 +7,7 @@ import { buildSouthFerryTerminal, allowFerryWalk } from './SouthFerryTerminal.js
 import { apronEdge, allowPierWalk, buildPier14, waterfrontPavers } from './Pier14.js';
 import { buildWaterbar, waterbarPaving } from './Waterbar.js';
 import { piazzaPoint } from './RinconPiazza.js';
+import { buildFinancialDistrict } from './FinancialDistrict.js';
 import { buildWestBayBridge } from './WestBayBridge.js';
 import { buildEpicSteak, EPIC_ID } from './EpicSteak.js';
 import { allowParkWalk, buildRinconPark, PARK_PROMENADE_END } from './RinconPark.js';
@@ -145,9 +146,10 @@ class SurfaceBatch {
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       if (mat.map && (mat.userData.groundTiling || mat.userData.wallTiling)) {
         const uv = [];
+        const [uX, uZ] = mat.userData.wallBasis ?? [.811, 1.159];
         for (let i = 0; i < positions.length; i += 3) {
           const x=positions[i], y=positions[i+1], z=positions[i+2];
-          if(mat.userData.wallTiling)uv.push(.811*x+1.159*z,y);
+          if(mat.userData.wallTiling)uv.push(uX*x+uZ*z,y);
           else uv.push(x,-z);
         }
         geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -699,12 +701,16 @@ export class HowardFrontage {
           float swell = sin(dot(p,vec2(0.31,1.16)) + 2.0*sin(p.x*0.23) + time*0.74);
           float chop = sin(p.y*5.8 + p.x*0.77 + 2.5*swell + time*1.23);
           float crests = pow(max(0.0, chop), 4.0) * (0.5 + 0.5*sin(p.x*1.63 - swell));
-          vec3 water = mix(vec3(0.066,0.177,0.195), vec3(0.24,0.38,0.45), smoothstep(4.0,170.0,d));
+          vec3 water = mix(vec3(0.066,0.177,0.195), vec3(0.17,0.34,0.45), smoothstep(4.0,170.0,d));
           float light = (0.029*swell + 0.12*crests) * (1.0-smoothstep(24.0,115.0,d));
           // Broader wind ripples stay legible from the ferry after the fine chop fades.
           float phase = dot(p,vec2(0.47,1.28)) + 1.8*sin(p.x*0.38 + p.y*0.11) + time*0.65;
+          float crossing = dot(p,vec2(-1.37,1.08)) + 2.7*sin(p.y*.33 - p.x*.18) - time*.92;
           float resolved = 1.0-smoothstep(0.35,2.8,fwidth(phase));
-          light += 0.036*sin(phase)*resolved*smoothstep(20.0,95.0,d);
+          float crossResolved = 1.0-smoothstep(.35,2.8,fwidth(crossing));
+          float windMix = .5 + .5*sin(dot(p,vec2(.073,-.086))+swell*.47);
+          light += (.022*windMix*sin(phase)*resolved + .023*(1.-.65*windMix)*sin(crossing)*crossResolved)
+                    * smoothstep(20.0,95.0,d);
           gl_FragColor = vec4(water + vec3(light),1.0);
           #include <colorspace_fragment>
         }`,
@@ -965,7 +971,7 @@ export class HowardFrontage {
       })
       .filter((p) => Math.abs(p.angle) < 1.65 && p.rise > 0);
     const waterline = hills.clone();
-    waterline.color.setRGB(.24,.38,.45);
+    waterline.color.setRGB(.17,.34,.45);
     waterline.onBeforeCompile = hills.onBeforeCompile;
     let prev;
     for (let i = 0; i <= 180; i++) {
@@ -984,5 +990,8 @@ export class HowardFrontage {
     batch.finish(this.parent, 'Distant bay horizon', false);
     this.parent.getObjectByName('Distant bay horizon').children.forEach(mesh=>{ mesh.frustumCulled=false; });
     this.parent.add(buildWestBayBridge(project));
+    const skyline = new SurfaceBatch();
+    buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset);
+    skyline.finish(this.parent, 'Financial District skyline', false);
   }
 }
