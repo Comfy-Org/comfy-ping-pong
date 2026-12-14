@@ -912,7 +912,9 @@ export class HowardFrontage {
         rail.box(metal,u,u+.065,0,.97,-.035,.035);
       }
     };
-    for(let i=1;i<apronEdge.length;i++) {
+    // The landside edge north of the Agriculture Building meets the granite terraces.
+    quayRail(apronEdge[0],[-295.1,-219]);
+    for(let i=2;i<apronEdge.length;i++) {
       const a=apronEdge[i-1],b=apronEdge[i];
       if(b[0]<=-181.7 || a[0]>=-177.6)quayRail(a,b);
     }
