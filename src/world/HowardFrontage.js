@@ -240,7 +240,7 @@ export class HowardFrontage {
   static buildOneMarket(parent, buildings, project, reflections, brickMap) {
     const batch = new SurfaceBatch();
     const glass = reflections.glass('oneMarket', { color: '#1c374e', specular: '#1b3042', reflectivity: .105, side: THREE.DoubleSide });
-    const modeled = buildOneMarketPlaza(buildings, b => openRing(b.p.map(project)), batch,
+    const modeled = buildOneMarketPlaza(parent, buildings, b => openRing(b.p.map(project)), batch,
       ring => walls(batch, ring), solid, glass, brickMap);
     if (modeled.size) batch.finish(parent, 'One Market Plaza');
     return modeled;
