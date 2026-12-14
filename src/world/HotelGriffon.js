@@ -1,27 +1,9 @@
 import * as THREE from 'three';
+import { facadeLettering } from './FacadeLettering.js';
 
 // Steuart elevation at 155. The parcel and roof height come from the street map.
 // The entrance bay, projecting canopy, Perry's windows and ironwork follow
 // the hotel's exterior photographs at https://www.hotelgriffon.com/gallery.
-function lettering(parent, wall, text, u, y, depth, width, height) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = Math.max(56, Math.round(512 * height / width));
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#e2cba0';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = '600 ' + Math.floor(canvas.height * 0.81) + 'px Georgia, serif';
-  ctx.fillText(text, canvas.width / 2, canvas.height / 2, canvas.width * 0.96);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(width, height),
-    new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.72 }));
-  sign.position.fromArray(wall.point(u, y, depth));
-  sign.rotation.y = -Math.atan2(wall.tz, wall.tx);
-  parent.add(sign);
-}
-
 function canopy(w, mid, fabric, metal) {
   const half = 1.56, rear = -0.16, front = 2.05, eave = 2.82;
   for (let i = 0; i < 16; i++) {
@@ -134,11 +116,11 @@ export function buildHotelGriffon(parent, batch, sides, ring, height, materials)
     }
     if(w===front) {
       canopy(w,middle,black,metal);
-      lettering(letteringGroup,w,'HOTEL GRIFFON',middle,3.16,2.06,2.12,.28);
-      lettering(letteringGroup,w,'155',middle,2.94,2.065,.62,.20);
+      facadeLettering(letteringGroup,w,'HOTEL GRIFFON',middle,3.16,2.06,2.12,.28);
+      facadeLettering(letteringGroup,w,'155',middle,2.94,2.065,.62,.20);
       const a=L*.635,b=L-.34;
       w.box(black,a,b,3.28,4.13,-.66,.16);
-      lettering(letteringGroup,w,'PERRY’S',(a+b)/2,3.72,.17,(b-a)*.82,.53);
+      facadeLettering(letteringGroup,w,'PERRY’S',(a+b)/2,3.72,.17,(b-a)*.82,.53);
       w.box(dark,L*.585,L*.619,1.06,1.79,.03,.105);
       w.panel(trim,L*.589,L*.615,1.13,1.72,.111);
     }
