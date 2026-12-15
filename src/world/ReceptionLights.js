@@ -41,7 +41,10 @@ export function receptionLightStrands(x,start,end,top) {
 
 function addBeads(group,points,material,tints) {
   const transform=new THREE.Object3D();
-  const mesh=new THREE.InstancedMesh(new THREE.SphereGeometry(1,8,6),material,points.length);
+  // At this scale a pin light covers a few pixels. Reserve the rounder
+  // silhouette for the larger polished baubles.
+  const geometry=material.isMeshBasicMaterial?new THREE.IcosahedronGeometry(1,0):new THREE.SphereGeometry(1,8,6);
+  const mesh=new THREE.InstancedMesh(geometry,material,points.length);
   for(const [i,[bx,by,bz,radius]] of points.entries()){
     transform.position.set(bx,by,bz);
     transform.scale.set(radius,radius*1.14,radius);
@@ -115,11 +118,11 @@ function firSprays(poses,color='#797d52') {
 export function entranceWreath(environment) {
   const group=new THREE.Group();
   group.name='Spear transom wreath';
-  const backing=new THREE.Mesh(new THREE.TorusGeometry(.302,.132,10,56),
+  const backing=new THREE.Mesh(new THREE.TorusGeometry(.302,.098,10,56),
     new THREE.MeshStandardMaterial({color:'#3d4026',roughness:.9}));
-  backing.scale.y=1.12;
+  backing.scale.set(1,1.12,.90);
   group.add(backing);
-  const gold=new THREE.MeshStandardMaterial({color:'#e6ad3c',metalness:.86,roughness:.18,envMap:environment});
+  const gold=new THREE.MeshStandardMaterial({color:'#e6ad3c',metalness:.86,roughness:.17,envMap:environment,envMapIntensity:1.38});
   const champagne=new THREE.MeshStandardMaterial({color:'#d3bb85',metalness:.73,roughness:.30,envMap:environment});
   const polished=[],satin=[],lights=[];
 
@@ -143,6 +146,28 @@ export function entranceWreath(environment) {
       lights.push([x+.018*Math.sin(a),y-.013*Math.cos(a),z-size,.005+.005*sample()]);
     }
   }
+  // The street panorama shows ornaments on the outward curve too. Set
+  // them into the form so the silhouette is full from the side as well.
+  for(let row=0;row<4;row++){
+    const count=22+row*6;
+    for(let i=0;i<count;i++){
+      const a=2*Math.PI*(i+.52*row+.28*(sample()-.5))/count;
+      const r=.191+row*.072+.016*(sample()-.5);
+      const x=r*Math.cos(a),y=1.12*r*Math.sin(a);
+      const z=Math.sqrt(Math.max(0,.135**2-(r-.302)**2));
+      const size=.031+.020*sample();
+      (sample()<.19?satin:polished).push([x,y,z,size]);
+      lights.push([x+.016*Math.sin(a),y-.008*Math.cos(a),z+size,.005+.004*sample()]);
+    }
+  }
+  // Round the returns at both edges. These baubles cover the wire form
+  // when the wreath is seen from below on the walk in.
+  for(const [radius,count] of [[.415,53],[.163,25]]){
+    for(let i=0;i<count;i++){
+      const a=(i+.2*sample())*2*Math.PI/count;
+      polished.push([radius*Math.cos(a),1.12*radius*Math.sin(a),.028*(sample()-.5),.025+.017*sample()]);
+    }
+  }
   const tips=[];
   for(let i=0;i<220;i++){
     const a=i*2.39996, r=.17+.245*sample();
@@ -155,30 +180,55 @@ export function entranceWreath(environment) {
   addBeads(group,satin,champagne);
   addBeads(group,lights,new THREE.MeshBasicMaterial({color:'#fff1af',toneMapped:false}));
 
+  // The warm points in the photograph bleed a few millimetres beyond the
+  // diode. A single batch of soft discs keeps the effect local to the ring.
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=32;
+  const ctx=canvas.getContext('2d'),halo=ctx.createRadialGradient(16,16,0,16,16,16);
+  halo.addColorStop(0,'rgba(255,248,204,.82)');
+  halo.addColorStop(.22,'rgba(255,218,131,.42)');
+  halo.addColorStop(.56,'rgba(245,167,75,.10)');
+  halo.addColorStop(1,'rgba(235,153,66,0)');
+  ctx.fillStyle=halo;ctx.fillRect(0,0,32,32);
+  const glowMap=new THREE.CanvasTexture(canvas);
+  glowMap.colorSpace=THREE.SRGBColorSpace;
+  const glow=new THREE.MeshBasicMaterial({map:glowMap,transparent:true,depthWrite:false,
+    blending:THREE.AdditiveBlending,side:THREE.DoubleSide,toneMapped:false});
+  glow.forceSinglePass=true;
+  const discs=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),glow,lights.length);
+  const placement=new THREE.Object3D();
+  for(const [i,[x,y,z,r]] of lights.entries()){
+    placement.position.set(x,y,z+Math.sign(z)*r);
+    placement.scale.set(6*r,6*r,1);placement.updateMatrix();
+    discs.setMatrixAt(i,placement.matrix);
+  }
+  group.add(discs);
+
   // The stiff ribbon bunches at the knot, then opens into wide, creased
   // loops. Offset the folds across its width so ridges run diagonally.
-  const ribbon=[];
+  const ribbon=[],uv=[],triangles=[];
   function strip(curve,width,twist,phase) {
-    let previous;
-    const steps=24,pleats=6;
+    const start=ribbon.length/3;
+    const steps=28,pleats=8;
     for(let i=0;i<=steps;i++){
       const t=i/steps, center=curve.getPoint(t), tangent=curve.getTangent(t);
       const angle=twist*Math.sin(t*Math.PI)+.42*Math.sin(4*Math.PI*t+phase);
       const across=new THREE.Vector3(-tangent.y,tangent.x,0).normalize();
       across.multiplyScalar(Math.cos(angle));across.z=Math.sin(angle);
-      const row=[];
+
       for(let j=0;j<=pleats;j++){
         const u=j/pleats-.5;
         const spread=width*(.50+.50*Math.min(1,t*8));
         const p=center.clone().addScaledVector(across,u*spread);
         p.z+=.018*Math.sin(24*t+7*u+phase)+.012*Math.sin(20*u-8*t)
           +.010*Math.abs(u)*Math.sin(53*t+phase);
-        row.push(p);
+        ribbon.push(p.x,p.y,p.z);
+        uv.push(u+.5,t);
+        if(i>0 && j>0){
+          const k=start+i*(pleats+1)+j;
+          triangles.push(k-pleats-2,k-1,k,k-pleats-2,k,k-pleats-1);
+        }
       }
-      if(previous)for(let j=0;j<pleats;j++){
-        for(const v of [previous[j],row[j],row[j+1],previous[j],row[j+1],previous[j+1]])ribbon.push(v.x,v.y,v.z);
-      }
-      previous=row;
     }
   }
   const v=(x,y,z)=>new THREE.Vector3(x,y,z);
@@ -189,10 +239,26 @@ export function entranceWreath(environment) {
   fold(v(.02,.33,-.19),v(.16,.24,-.29),v(.13,.12,-.17),v(.24,.035,-.22),.134,-1.17,2.1);
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(ribbon,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geo.setIndex(triangles);
   geo.computeVertexNormals();
   const weave=champagne.clone();
-  weave.side=THREE.DoubleSide;weave.roughness=.32;
-  group.add(new THREE.Mesh(geo,weave));
+  const cloth=document.createElement('canvas');cloth.width=128;cloth.height=256;
+  const threads=cloth.getContext('2d');
+  threads.fillStyle='#ede5d3';threads.fillRect(0,0,128,256);
+  threads.fillStyle='rgba(113,90,50,.20)';
+  for(let i=0;i<256;i+=3)threads.fillRect(0,i,128,1);
+  threads.fillStyle='rgba(250,240,201,.46)';
+  for(let j=0;j<128;j+=4)threads.fillRect(j,0,1,256);
+  threads.fillStyle='#cbb687';
+  for(const edge of [1,125])threads.fillRect(edge,0,2,256);
+  weave.map=new THREE.CanvasTexture(cloth);
+  weave.map.colorSpace=THREE.SRGBColorSpace;weave.map.anisotropy=4;
+  weave.side=THREE.DoubleSide;weave.roughness=.34;
+  const face=new THREE.Mesh(geo,weave),reverse=face.clone();
+  reverse.name='Street-facing ribbon folds';
+  reverse.scale.set(-.94,.96,-.79);
+  group.add(face,reverse);
   return group;
 }
 

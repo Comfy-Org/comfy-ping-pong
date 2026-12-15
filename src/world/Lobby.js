@@ -803,7 +803,7 @@ export class Lobby {
       }
     });
     const wreath=entranceWreath(steel.envMap);
-    wreath.position.set(DOOR_MID,DOORS.h+.59,z-.14);
+    wreath.position.set(DOOR_MID,DOORS.h+.59,z-.28);
     this.group.add(wreath);
     // IMG_0215 shows the matching wreath above the two rear leaves. Its
     // diameter is estimated against their combined width.
@@ -811,7 +811,7 @@ export class Lobby {
     rearWreath.name='Lift hall transom wreath';
     rearWreath.scale.set(.68,.64,.68);
     rearWreath.rotation.y=Math.PI;
-    rearWreath.position.set(REAR_RUNNER.x,2.78,LIFTS.minZ+.105);
+    rearWreath.position.set(REAR_RUNNER.x,2.78,LIFTS.minZ+.19);
     this.group.add(rearWreath);
     this._leaves = [];
     const leafWidth = (width - 0.072) / 4;
