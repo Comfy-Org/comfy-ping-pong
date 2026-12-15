@@ -14,7 +14,7 @@ import {addLolaFixtures,buildLola,lolaWalk} from './Pier39Lola.js';
 import {buildApparelCorner} from './Pier39Apparel.js';
 import {buildDonutWindow} from './Pier39Donuts.js';
 import {buildPier39UpperWalk} from './Pier39UpperWalk.js';
-import {buildPierMarket,marketWalk,addMarketFurniture} from './Pier39Market.js';
+import {buildPierMarket,marketWalk,swissGalleryWalk,addMarketFurniture} from './Pier39Market.js';
 import {curbLantern} from './PierBulkhead.js';
 import {bakeryBalcony,bakeryFloor,bakeryObstacles,buildPier39Bakery} from './Pier39Bakery.js';
 import {benchRadius,buildCrabTopiary,crabBedRing} from './CrabTopiary.js';
@@ -49,7 +49,7 @@ const bend=[[4.4,-62.75],[16.5,-61.64],[19.1,-68],[17.7,-74.7],
   [16.5,-78.8],[17.5,-83.8],[16.2,-86.5],[10.2,-96.85],[6.0,-100.45],
   [2.85,-98.2],[2.70,-95.1],[4.12,-94.01],[7.28,-88.12],[7.31,-87.53],
   [2.60,-85.0],[5.93,-78.58],[3.93,-72.55],[1.20,-69.3],[1.28,-65.18],[4.4,-65.05]];
-export const pier39PlazaWalks=[plaza,stairRing(-3.18,run+2.02),deckRing,boardwalk,bend,cafeBoardwalk,cafeEntry,magicWalk,lolaWalk,marketWalk,bakeryFloor,eastApproach,eastRing(-1.70,eastRun+2.0)].map(ring=>ring.map(toAquarium));
+export const pier39PlazaWalks=[plaza,stairRing(-3.18,run+2.02),deckRing,boardwalk,bend,cafeBoardwalk,cafeEntry,magicWalk,lolaWalk,marketWalk,swissGalleryWalk,bakeryFloor,eastApproach,eastRing(-1.70,eastRun+2.0)].map(ring=>ring.map(toAquarium));
 const plazaLamp=[7.7,-11.9];
 export function allowTopiary(point,colliders){
   addMarketFurniture(q=>point(toAquarium(q)),colliders);
