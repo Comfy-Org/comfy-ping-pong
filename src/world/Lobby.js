@@ -1218,29 +1218,62 @@ export class Lobby {
     const ct = carpetTexture();
     ct.repeat.set(W / 1.2, D / 1.2);
     this._flat(TENANT_RUG.w, TENANT_RUG.d, new THREE.MeshStandardMaterial({ map: ct, roughness: 1 }), TENANT_RUG.x, TENANT_RUG.z, 0.002);
-    this._box(W, 0.05, D, new THREE.MeshStandardMaterial({ color: '#f4f3ef', roughness: 0.9 }), cx, h, cz, { cast: false });
-    for (let x = T.minX + 0.7; x < T.maxX; x += 1.3) for (let z = T.minZ + 0.9; z < T.maxZ; z += 1.6) this._box(0.12, 0.005, 0.12, new THREE.MeshBasicMaterial({ color: '#fff6e6' }), x, h - 0.006, z, { cast: false });
-    // The glass front (along z, facing the desk), its stainless header, the door parked open.
+    const ceiling = new THREE.MeshStandardMaterial({ color: '#eeefed', emissive: '#747779', roughness: 0.9 });
+    this._box(W, 0.05, D, ceiling, cx, h, cz, { cast: false });
+    const downlight = new THREE.MeshBasicMaterial({ map: tripleTexture() });
+    const lightTrim = new THREE.PlaneGeometry(.31, .115);
+    for (const z of [T.minZ + 1.0, T.maxZ - 1.15]) {
+      for (let x = T.minX + 1.0; x < T.maxX; x += 2.25) {
+        const light = new THREE.Mesh(lightTrim, downlight);
+        light.rotation.x = Math.PI / 2;
+        light.position.set(x, h-.006, z);
+        g.add(light);
+      }
+    }
+    // IMG_0214: a continuous brushed head rail over clear butt-jointed lites.
+    // The film is bonded to individual panes. Its lettering reveals the room.
     const x = T.minX;
     const steel = this._satin;
-    const glass = this._glass;
-    const pane = (z0, z1) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.015, 2.6, z1 - z0), glass);
-      m.position.set(x, 1.3, (z0 + z1) / 2);
-      g.add(m);
+    const glazingTop = 2.60, joint = .007, filmHeight = .16;
+    const clear = this._glass;
+    const frost = new THREE.MeshBasicMaterial({
+      color: '#d2d6d8', transparent: true, opacity: .63, side: THREE.DoubleSide, depthWrite: false
+    });
+    const signedFrost = frost.clone();
+    const [filmCanvas, lettering] = canvas(1024, 96);
+    lettering.fillStyle = '#fff';
+    lettering.fillRect(0, 0, 1024, 96);
+    lettering.globalCompositeOperation = 'destination-out';
+    lettering.font = '400 39px Helvetica, Arial, sans-serif';
+    lettering.textAlign = 'center';
+    lettering.textBaseline = 'middle';
+    lettering.fillText('201 TENANT LOUNGE', 402, 49);
+    signedFrost.map = tex(filmCanvas, false);
+    const pane = (z0, z1, offset, film) => {
+      const mid = (z0+z1)/2, span = z1-z0-joint;
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(span, glazingTop), clear);
+      sheet.rotation.y = -Math.PI/2;
+      sheet.position.set(x+offset, glazingTop/2, mid);
+      g.add(sheet);
+      if (film) {
+        const strip = new THREE.Mesh(new THREE.PlaneGeometry(span, filmHeight), film);
+        strip.rotation.y = sheet.rotation.y;
+        strip.position.set(x+offset-.004, 1.47, mid);
+        g.add(strip);
+      }
     };
-    pane(T.minZ, T.door0);
-    pane(T.door1, T.maxZ - 0.05);
-    this._box(0.12, 0.13, D, steel, x, 2.6, cz);
-    this._box(0.2, LOBBY.h - 2.9, D, wall, x + 0.1, 2.9, cz);
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.015, 2.55, T.door1 - T.door0), glass);
-    leaf.position.set(x + 0.06, 1.3, T.door1 + (T.door1 - T.door0) / 2 - 0.25);
-    g.add(leaf);
-    this._box(0.03, 1.2, 0.02, steel, x + 0.09, 0.5, T.door1 - 0.3, { cast: false });
-    const band = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.26), new THREE.MeshBasicMaterial({ map: textTexture('201 TENANT LOUNGE', '#2d3238', 'rgba(232,236,240,0.55)', 1024, 120, 64, 10), transparent: true }));
-    band.position.set(x - 0.021, 1.45, T.door0 + 0.71);
-    band.rotation.y = -Math.PI / 2;
-    g.add(band);
+    pane(T.minZ, T.door0, 0, frost);
+    const fixedCount = 3, span = (T.maxZ - T.door1) / fixedCount;
+    for (let i=0; i<fixedCount; i++) {
+      pane(T.door1+i*span, T.door1+(i+1)*span, 0, i === 0 ? signedFrost : frost);
+    }
+    const leafWidth = T.door1 - T.door0;
+    pane(T.door1, T.door1+leafWidth, .054);
+    this._box(.026, .65, .026, steel, x+.102, .75, T.door1+.075, { cast: false });
+    for (const y of [.78,1.34]) this._box(.052,.024,.024,steel,x+.08,y,T.door1+.075,{ cast:false });
+    this._box(.115,.145,D,steel,x,glazingTop,cz);
+    this._box(.085,h-glazingTop-.145,D,ceiling,x+.01,glazingTop+.145,cz,{ cast:false });
+    this._box(.2, LOBBY.h-h, D, wall, x+.1,h,cz);
     this.colliders.push({ minX: x - 0.08, maxX: x + 0.08, minZ: T.minZ, maxZ: T.door0, name: 'glass' });
     this.colliders.push({ minX: x - 0.08, maxX: x + 0.08, minZ: T.door1, maxZ: T.maxZ, name: 'glass' });
     // A dark grey feature wall on the east wall with a TV on it.
@@ -1252,37 +1285,34 @@ export class Lobby {
     tv.position.set(T.maxX - 0.112, 1.53, tz);
     tv.rotation.y = -Math.PI / 2;
     g.add(tv);
+    // Low cabinet shelves and a recessed toe below the feature-wall screen.
+    const cabinetDepth=.39, cabinetWidth=1.90;
+    const cabinetX=T.maxX-cabinetDepth/2-.075;
+    this._box(cabinetDepth-.075,.105,cabinetWidth-.10,dark,cabinetX+.035,0,tz);
+    const cabinet = new THREE.MeshStandardMaterial({ color:'#535256', roughness:.56 });
+    for (let i=0; i<3; i++) {
+      this._box(cabinetDepth,.45,cabinetWidth/3-.008,cabinet,cabinetX,.105,
+        tz+(i-1)*cabinetWidth/3);
+    }
+    this._box(cabinetDepth+.024,.024,cabinetWidth+.018,cabinet,cabinetX-.008,.555,tz);
+    this.colliders.push({ minX:cabinetX-cabinetDepth/2-.020,maxX:T.maxX,
+      minZ:tz-cabinetWidth/2-.010,maxZ:tz+cabinetWidth/2+.010,top:.58,name:'lounge cabinet' });
     // A table with wood shell swivel chairs, near the door.
     const top = new THREE.MeshStandardMaterial({ color: '#efede8', roughness: 0.35 });
-    const chrome = new THREE.MeshStandardMaterial({ color: '#c9ccd0', metalness: 0.85, roughness: 0.25 });
-    const shell = new THREE.MeshStandardMaterial({ color: '#b06f3c', roughness: 0.45 });
-    const cushion = new THREE.MeshStandardMaterial({ color: '#5c5f63', roughness: 0.9 });
+    const chrome = this._satin;
     const bx = cx + 0.15;
     const bz = T.minZ + 1.2;
-    this._box(1.3, 0.04, 0.8, top, bx, 0.72, bz);
-    for (const dx of [-0.55, 0.55]) this._box(0.04, 0.72, 0.6, chrome, bx + dx, 0, bz, { cast: false });
-    const swivel = (sx, sz, ry) => {
-      const c = new THREE.Group();
-      this._box(0.46, 0.05, 0.44, cushion, 0, 0.44, 0.02, { parent: c });
-      const back = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.36, 16, 1, true, -1.1, 2.2), shell);
-      back.material.side = THREE.DoubleSide;
-      back.position.set(0, 0.66, 0.05);
-      c.add(back);
-      this._box(0.48, 0.04, 0.46, shell, 0, 0.4, 0.02, { parent: c });
-      this._box(0.05, 0.38, 0.05, chrome, 0, 0.02, 0, { parent: c, cast: false });
-      for (let k = 0; k < 5; k++) {
-        const l = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.025, 0.03), chrome);
-        l.position.set(Math.cos((k / 5) * Math.PI * 2) * 0.14, 0.02, Math.sin((k / 5) * Math.PI * 2) * 0.14);
-        l.rotation.y = -(k / 5) * Math.PI * 2;
-        c.add(l);
-      }
-      c.position.set(sx, 0, sz);
-      c.rotation.y = ry;
-      g.add(c);
-    };
-    for (const dx of [-0.35, 0.35]) {
-      swivel(bx + dx, bz - 0.62, Math.PI);
-      swivel(bx + dx, bz + 0.62, 0);
+    this._box(1.3, .035, .8, top, bx, .725, bz);
+    for (const dx of [-.56,.56]) {
+      for (const dz of [-.32,.32]) this._box(.035,.725,.035,chrome,bx+dx,0,bz+dz);
+      this._box(.035,.029,.675,chrome,bx+dx,.012,bz);
+    }
+    const swivel = tenantSwivelChair(chrome);
+    for (const dx of [-.35,.35]) for (const side of [-1,1]) {
+      const seat = swivel.clone();
+      seat.rotation.y = side < 0 ? Math.PI : 0;
+      seat.position.set(bx+dx, 0, bz+side*.62);
+      g.add(seat);
     }
     this.colliders.push({ minX: bx - 0.8, maxX: bx + 0.8, minZ: bz - 0.95, maxZ: bz + 0.95, top: 0.76, name: 'table' });
     // A small round side table between two pale armchairs, facing the TV.
@@ -2932,7 +2962,50 @@ function rugTexture() {
   return tex(c);
 }
 
-/** Walnut veneer, vertical grain (for the fins). */
+// Bent plywood wraps around the grey seat pad in the tenant-lounge photograph.
+function tenantSwivelChair(steel) {
+  const chair = new THREE.Group();
+  const veneer = new THREE.MeshStandardMaterial({ color:'#a2693e', emissive:'#392318',
+    roughness:.43, side:THREE.DoubleSide });
+  const cloth = new THREE.MeshStandardMaterial({ color:'#656663', emissive:'#252622',
+    roughness:.92, side:THREE.DoubleSide });
+  // Each station runs across the seat. Curl the outside edges forwards at the
+  // back and round them up across the seat pan.
+  const profile = [[.20,.424,-.236],[.233,.431,-.216],[.246,.431,-.09],
+    [.248,.426,.095],[.245,.445,.170],[.244,.479,.202],[.246,.53,.212],
+    [.251,.68,.237],[.243,.774,.251],[.218,.802,.251]];
+  function skin(mat, inset, lift) {
+    const vertices=[],indices=[];
+    for (const [width,y,z] of profile) for (let j=0;j<=12;j++) {
+      const t=(j-6)/6, edge=t*t;
+      const rise=THREE.MathUtils.clamp((y-.44)/.13,0,1);
+      vertices.push((width-inset)*t,y+lift*(1-rise)+.021*edge*(1-rise)-.023*edge*rise,
+        z-.071*edge*rise-lift*rise);
+    }
+    for(let row=1;row<profile.length;row++) for(let j=0;j<12;j++) {
+      const a=(row-1)*13+j,b=a+13;
+      indices.push(a,b,a+1,b,b+1,a+1);
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    geo.setIndex(indices);geo.computeVertexNormals();
+    const mesh=new THREE.Mesh(geo,mat);mesh.castShadow=true;
+    chair.add(mesh);
+  }
+  skin(veneer,0,0);
+  skin(cloth,.014,.020);
+  const post=new THREE.Mesh(new THREE.CylinderGeometry(.022,.029,.36,12),steel);
+  post.position.y=.224;chair.add(post);
+  for(let i=0;i<4;i++) {
+    const arm = new THREE.Group();
+    arm.rotation.y=Math.PI*(i+.5)/2;
+    const foot=new THREE.Mesh(new THREE.BoxGeometry(.032,.025,.30),steel);
+    foot.rotation.x=.24;foot.position.set(0,.054,.146);
+    arm.add(foot);chair.add(arm);
+  }
+  return chair;
+}
+
 /** Rounded upholstered back and arms sweep continuously around a separate cushion. */
 function makeLobbyChair() {
   const group = new THREE.Group();
@@ -3000,6 +3073,7 @@ function snakeLeafTexture() {
   return tex(c,false);
 }
 
+/** Walnut veneer, vertical grain (for the fins). */
 function walnutTexture() {
   const [c, x] = canvas(64, 512);
   x.fillStyle = '#5e3a27';
