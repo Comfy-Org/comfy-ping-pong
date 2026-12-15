@@ -2,6 +2,7 @@
 // 208 ft long × 25 ft high. Width and fixture sizes are estimates from the plan
 // and The wub’s July 2023 gallery photographs on Wikimedia Commons.
 import * as THREE from 'three';
+import { dressExhibitRack } from './RinconExhibitRack.js';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 import { turned } from './WaterfrontFixtures.js';
 import { allowFootprint } from './WalkableFootprint.js';
@@ -415,6 +416,25 @@ function buildSpearGallery(w,parent,m,solid,ceilingBays) {
   endFace(tile,-width,nearJamb,floorY,4.18,limit);
   endFace(tile,farJamb,0,floorY,4.18,limit);
   endFace(m.joint,nearJamb,farJamb,2.99,4.18,limit);
+  // Dark metal lining and green illuminated exit sign below the railroad
+  // mural. The surround sits outside the documented passage opening.
+  const casing=solid('#343e3c',.44);
+  for(const [a,b] of [[nearJamb-.095,nearJamb],[farJamb,farJamb+.095]])
+    box(casing,limit-.085,limit+.075,floorY,3.075,a,b);
+  box(casing,limit-.085,limit+.075,2.99,3.075,nearJamb-.095,farJamb+.095);
+  const doorMid=(nearJamb+farJamb)/2, signY=3.31;
+  box(casing,limit-.112,limit,signY-.123,signY+.123,doorMid-.243,doorMid+.243);
+  const lettering=document.createElement('canvas');lettering.width=256;lettering.height=112;
+  const pen=lettering.getContext('2d');
+  pen.fillStyle='#263830';pen.fillRect(0,0,256,112);
+  pen.textAlign='center';pen.textBaseline='middle';pen.font='bold 86px Arial, sans-serif';
+  pen.shadowBlur=7;pen.shadowColor='#81dc8c';pen.fillStyle='#9aeea7';pen.fillText('EXIT',128,59);
+  const print=new THREE.CanvasTexture(lettering);print.colorSpace=THREE.SRGBColorSpace;
+  const exitSign=new THREE.Mesh(new THREE.PlaneGeometry(.443,.200),
+    new THREE.MeshBasicMaterial({map:print,toneMapped:false}));
+  exitSign.position.fromArray(w.point(limit-.115,signY,doorMid));
+  exitSign.lookAt(...w.point(limit-1,signY,doorMid));
+  exitSign.name='Rincon Spear passage sign';parent.add(exitSign);
   // Both faces of the partition bound the public connector.
   endFace(tile,-width,0,floorY,4.18,w.length);
   endFace(m.plaster,-width,0,4.18,ceiling,w.length);
@@ -448,43 +468,56 @@ function buildSpearGallery(w,parent,m,solid,ceilingBays) {
   const rack=solid('#504e47',.46), edge=solid('#848176',.45);
   for(const u of [board-.86,board+.86]){
     for(const offset of [-.22,.22]){
-      box(rack,u-.028,u+.028,.30,1.53,center+offset-.025,center+offset+.025);
+      box(rack,u-.028,u+.028,.30,1.36,center+offset-.025,center+offset+.025);
     }
     box(rack,u-.04,u+.04,.28,.315,center-.30,center+.30);
     box(edge,u-.026,u+.026,.36,.392,center-.22,center+.22);
   }
   box(rack,board-.86,board+.86,.36,.395,center-.022,center+.022);
-  const card=solid('#c2bcae'),ink=solid('#65635e'),panelPhoto=solid('#777970');
-  for(const side of [-1,1]){
-    const display=(mat,a,b,h1,h2,lift)=>{
-      const pt=(u,h)=>[u,h,center+side*((1.81-h)*.58+lift)];
-      quad(mat,pt(a,h1),pt(b,h1),pt(b,h2),pt(a,h2));
-    };
-    display(rack,board-1.01,board+1.01,1.03,1.81,0);
-    display(edge,board-1.01,board+1.01,1.03,1.052,.004);
-    display(edge,board-1.01,board+1.01,1.796,1.81,.004);
-    for(let i=0;i<5;i++){
-      const a=board-.90+i*.37;
-      display(card,a,a+.30,1.12,1.70,.009);
-      const top=i%2===0?1.64:1.51;
-      display(panelPhoto,a+.035,a+.265,top-.18,top,.014);
-      for(let j=0;j<4;j++)display(ink,a+.03,a+.26-.025*(j%2),1.14+j*.031,1.15+j*.031,.014);
-      display(ink,a+.035,a+.23,1.66,1.68,.014);
+  const exhibit=dressExhibitRack(w,parent,board,center,rack,edge,probe);
+  galleryDaylight(exhibit);
+  const palm=front-palmD, potD=-3.48;
+  // A low dark bowl with underplanting sits beyond the rack in the Spear
+  // gallery photograph. Rim, roots and lower planting fit its existing bed.
+  const pot=solid('#2d342e',.43),soil=solid('#494033');
+  const ringPoint=(i,r,h)=>[palm+.39*r*Math.cos(i*Math.PI/12),h,potD+.37*r*Math.sin(i*Math.PI/12)];
+  const potProfile=[[.63,floorY],[.68,floorY+.035],[.91,.395],[1,.495],[.98,.52],[.89,.52],[.88,.478]];
+  for(let i=0;i<24;i++){
+    for(let k=1;k<potProfile.length;k++)
+      quad(pot,ringPoint(i,...potProfile[k-1]),ringPoint(i+1,...potProfile[k-1]),
+        ringPoint(i+1,...potProfile[k]),ringPoint(i,...potProfile[k]));
+    w.batch.triangle(soil,w.point(palm,.475,potD),w.point(...ringPoint(i,.88,.475)),w.point(...ringPoint(i+1,.88,.475)));
+  }
+  const foliage=[solid('#365039'),solid('#526b3e'),solid('#788147')],stalk=solid('#776a47');
+  for(let i=0;i<12;i++){
+    const angle=2.40*i,dx=Math.cos(angle),dz=Math.sin(angle);
+    const rootX=palm+.085*Math.cos((i%3)*2.1),rootZ=potD+.09*Math.sin((i%3)*2.1);
+    const reach=.91+.20*Math.sin(i*3.18),rise=1.68+.33*Math.cos(i*2.13);
+    const branch=t=>[rootX+dx*(.045+reach*t*t),.49+rise*(2.75*t-1.93*t*t),rootZ+dz*(.045+reach*t*t)];
+    for(let j=0;j<24;j++){
+      const t=j/24,b=branch(t),c=branch((j+1)/24);
+      quad(stalk,b,[b[0]-.012*dz,b[1],b[2]+.012*dx],[c[0]-.010*dz,c[1],c[2]+.010*dx],c);
+      if(j<7)continue;
+      const length=.08+.31*Math.sin(Math.PI*(j-6)/18);
+      for(const sign of [-1,1]){
+        const leaf=foliage[(j+i)%7<4?0:1];
+        const tip=[b[0]-dz*sign*length+dx*.13,b[1]-.13-.53*length,b[2]+dx*sign*length+dz*.13];
+        const mid=[(b[0]+tip[0])*.5,(b[1]+tip[1])*.5+.055,(b[2]+tip[2])*.5];
+        const left=[mid[0]-.015*dx,mid[1],mid[2]-.015*dz];
+        const right=[mid[0]+.015*dx,mid[1]-.008,mid[2]+.015*dz];
+        quad(leaf,b,left,tip,right);
+      }
     }
   }
-  const palm=front-palmD,soil=solid('#3e3831'),leaf=solid('#426c43'),stem=solid('#81724c');
-  box(m.foot,palm-.39,palm+.39,floorY,.55,-3.88,-3.08);
-  flat(soil,palm-.35,palm+.35,-3.84,-3.12,.56);
-  for(let n=0;n<13;n++){
-    const a=n*2.4,dx=Math.cos(a),dz=Math.sin(a),tip=2.0+.69*Math.sin(n*1.37)**2;
-    const branch=t=>[palm+dx*(.06+t*1.14),.53+t*(tip+2.60)-t*t*2.9,-3.48+dz*(.06+t*1.14)];
-    for(let j=0;j<20;j++){
-      const t=j/20,b=branch(t),c=branch(t+1/20);
-      quad(stem,b,[b[0]+.018,b[1],b[2]+.012],[c[0]+.018,c[1],c[2]+.012],c);
-      if(j<8)continue;
-      const reach=.24*Math.sin((j-6)*.21);
-      for(const s of [-1,1])w.batch.triangle(leaf,w.point(...b),w.point(...c),
-        w.point(c[0]-dz*s*reach+dx*.17,c[1]-.21,c[2]+dx*s*reach+dz*.17));
+  for(let i=0;i<74;i++){
+    const a=2.40*i,dx=Math.cos(a),dz=Math.sin(a),r=.30*Math.sqrt((i+.5)/74);
+    const x=palm+r*dx,z=potD+r*dz,len=.105+.075*(.5+.5*Math.sin(i*4.59));
+    const y=.52+.095*(1-r/.31)+.028*Math.sin(i*1.57);
+    const base=[x,y,z],ridge=[x+dx*len*.55,y+.080,z+dz*len*.55];
+    const tip=[x+dx*len,y+.055-.105*r/.30,z+dz*len];
+    for(const side of [-1,1]){
+      const shoulder=[ridge[0]-dz*.042*side,ridge[1]-.018,ridge[2]+dx*.042*side];
+      quad(foliage[(i+(side===1?1:0))%3],base,shoulder,tip,ridge);
     }
   }
   for(const material of [floor,border,tile,counterGlass])galleryDaylight(material);
