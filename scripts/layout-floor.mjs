@@ -137,7 +137,8 @@ for (const bankX of [-5.4, 1.15]) {
     workstation(bankX + offset, -33.15 - 0.40, 180, { whiteBack: offset === 1.60 });
   }
 }
-for (const [x, z] of COLUMNS) add('desks', 'wall_planter.glb', x + 0.27, 1.65, z, 90, flat);
+// The pot's back touches the 0.50 m pier. Its fitted GLB is centered in its 0.30 m depth.
+for (const [x, z] of COLUMNS) add('desks', 'wall_planter.glb', x + 0.25 + 0.15, 1.76, z, 90, flat);
 // Along the fixed pane between the doorways, wheels just inside the aisle.
 add('desks', 'rolling_whiteboard.glb', GLASS_ROOMS[0].minX - 0.32, 0, GLASS_ROOMS[0].minZ + 2.48, -90);
 // The exit sign hangs on the shared sofa wall just before the turn.

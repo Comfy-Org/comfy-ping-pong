@@ -3982,6 +3982,36 @@ function folgerStoneBase(root, stone, trim, iron, lo, hi, relief, lights) {
 
 // The National Register survey (96000679, section 7) describes six bays on Spear,
 // nine on Howard, and a lower warehouse with a single opening per floor.
+// The shallow bronze-glass entry in the low wing is visible through the
+// 201 Spear doors. The tree hides the latch in Matt’s view.
+function folgerServiceDoor(lobby,root,mid,span,top,trim) {
+  const left=mid-span/2,right=mid+span/2,split=mid+.08;
+  const bronze=StreetReflections.tintedGlass(lobby.reflections.environment('spear'),{
+    color:'#625b45',emissive:'#343123',reflectivity:.055,specular:'#777466',shininess:48,
+  });
+  bronze.name='Folger bronze entrance glass';
+  const frame=new THREE.MeshStandardMaterial({color:'#282927',metalness:.42,roughness:.46});
+  const sill=new THREE.MeshStandardMaterial({color:'#c0b8ab',emissive:'#696159',roughness:.84});
+  trim((left+split)/2,.21,.044,split-left-.06,top-.30,.024,bronze);
+  trim((split+right)/2,.21,.044,right-split-.05,top-.30,.024,bronze);
+  trim(mid,.028,.065,span,.187,.031,frame);
+  trim(mid,.016,.115,span,.018,.14,sill);
+  for(const x of [left+.026,split,right-.026])trim(x,.037,.066,.052,top-.06,.036,frame);
+  trim(mid,top-.09,.065,span,.09,.037,frame);
+  trim(mid,top,.155,span+.12,.067,.23,sill);
+  const [sheet,ctx]=canvas(80,88);
+  ctx.fillStyle='#355a84';ctx.fillRect(0,0,80,88);
+  ctx.strokeStyle=ctx.fillStyle='#e4edf2';ctx.lineWidth=5;ctx.lineCap='round';
+  ctx.beginPath();ctx.arc(36,17,6,0,2*Math.PI);ctx.fill();
+  ctx.beginPath();ctx.moveTo(36,28);ctx.lineTo(38,47);ctx.lineTo(51,47);ctx.lineTo(60,64);ctx.lineTo(66,61);
+  ctx.moveTo(38,37);ctx.lineTo(50,37);ctx.stroke();
+  ctx.beginPath();ctx.arc(34,53,17,.20,4.46);ctx.stroke();
+  const badge=new THREE.Mesh(new THREE.PlaneGeometry(.089,.100),
+    new THREE.MeshBasicMaterial({map:tex(sheet,false)}));
+  badge.position.set(split-.105,.30,.061);
+  root.add(badge);
+}
+
 function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
   const width = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const bay = width / bays;
@@ -4153,6 +4183,7 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
           ctx.fillRect(mid - radius, bottom + 1.22, span, 0.032);
           ctx.fillRect(mid - radius, bottom, 0.115, top - bottom);
         }
+        if (service && onSpear) folgerServiceDoor(lobby,root,mid,span,top,trim);
         if (service) {
           ctx.fillStyle = '#655d50';
           ctx.fillRect(mid - radius, bottom, span, top - bottom);

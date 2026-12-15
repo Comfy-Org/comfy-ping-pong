@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import {beam,turned,finishPierTimber} from './WaterfrontFixtures.js';
 import {buildBakerySign} from './Pier39BakerySign.js';
+import {printedDisplay} from './ShopFixtures.js';
 import {curbLantern} from './PierBulkhead.js';
 import {facadeLettering} from './FacadeLettering.js';
 
@@ -68,6 +69,30 @@ function shadePorch(parent,f){
   shadow.name='Bakery porch shade';parent.add(shadow);
 }
 
+// Only the masthead and footer can be read in the operator photograph.
+function menuPaper() {
+  const canvas=document.createElement('canvas');
+  canvas.width=320; canvas.height=480;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#f0ede6';ctx.fillRect(0,0,320,480);
+  ctx.strokeStyle='#adaaa4';ctx.lineWidth=2;ctx.strokeRect(8,8,304,464);
+  ctx.textAlign='center';
+  ctx.fillStyle='#995152';ctx.font='bold 17px Georgia';ctx.fillText('LUNCH & DINNER',160,42);
+  ctx.fillStyle='#b99068';ctx.fillRect(30,52,260,2);
+  for(let col=0;col<2;col++) {
+    const x=25+col*143;
+    for(let group=0;group<5;group++) {
+      const y=74+group*67;
+      ctx.fillStyle='#947568';ctx.fillRect(x+19,y,77-(col+group)%3*8,3);
+      ctx.fillStyle='#9c9d96';
+      for(let line=0;line<4;line++)
+        ctx.fillRect(x+4+line%2*5,y+10+line*8,117-(group*9+col*21+line*13)%41,2);
+    }
+  }
+  ctx.fillStyle='#aa4e4a';ctx.font='bold 28px Georgia';ctx.fillText('B O U D I N',160,447);
+  return canvas;
+}
+
 export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving){
   const f=wall(xy(north),xy(south)),p=(u,y,d)=>f.point(u,y,d);
   const timber=solid('#8b8075'),dark=solid('#413e39'),rail=solid('#aea089');
@@ -87,6 +112,16 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
   for(let y=.26;y<3.41;y+=.19)f.panel(rail,0,span,y,y+.014,.267);
   const displayGlass=glass.clone();
   displayGlass.transparent=true;displayGlass.depthWrite=false;displayGlass.opacity=.17;
+  // Captured from the existing boardwalk at the entrance. The door reflects
+  // the opposite shops while the fittings behind its clear panes stay visible.
+  const reflection=new THREE.TextureLoader().load(new URL('./textures/pier-39-bakery-door-probe.webp',import.meta.url).href);
+  reflection.colorSpace=THREE.SRGBColorSpace;
+  reflection.mapping=THREE.EquirectangularReflectionMapping;
+  const doorGlass=displayGlass.clone();
+  doorGlass.envMap=reflection;doorGlass.reflectivity=.78;doorGlass.opacity=.38;
+  doorGlass.color.set('#849497');doorGlass.forceSinglePass=true;
+  const aluminum=solid('#c5c5bf',.51),jamb=solid('#858683',.47);
+  const labelRed=solid('#a85648'),labelOchre=solid('#b28b56');
   const rack=solid('#453b32'),wallPaint=solid('#8c6346'),crust=solid('#ffffff');
   crust.map=new THREE.TextureLoader().load(new URL('./textures/pier-39-bread-crust.webp',import.meta.url).href);
   crust.map.colorSpace=THREE.SRGBColorSpace;
@@ -94,7 +129,7 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
   const windowLight=solid('#f4cc7c');windowLight.emissive.set('#ffb54e');windowLight.emissiveIntensity=.64;
   const loaves=[];
   for(let i=0;i<5;i++){
-    const a=.29+i*2.29,b=a+2.02,bottom=i===3?.10:.53,face=i===3?.40:.74;
+    const a=.29+i*2.29,b=a+2.02,bottom=i===3?.10:.53,face=i===3?.66:.74;
     f.box(sash,a-.07,a,bottom,2.98,.27,face);
     f.box(sash,b,b+.07,bottom,2.98,.27,face);
     f.box(sash,a,b,bottom,bottom+.066,.27,face);
@@ -139,11 +174,16 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
           }
         }
       }else if(i===3){
-        for(const y of [.94,1.20,1.46]){
-          f.box(rack,a+1.10,b-.06,y-.025,y,.29,.39);
-          for(let j=0;j<4;j++){
-            const u=a+1.14+j*.18;
-            f.box(j%2?paper:card,u,u+.13,y,y+.12+.025*j,.30,.38);
+        f.panel(wallPaint,a+.98,b-.025,.72,2.37,.28);
+        for(const u of [a+1.01,b-.06])f.box(iron,u,u+.023,.70,2.26,.30,.33);
+        for(const [row,y] of [.82,1.18,1.57,1.94].entries()){
+          f.box(rack,a+.99,b-.035,y-.032,y,.30,.55);
+          f.box(jamb,a+.99,b-.035,y-.025,y-.013,.55,.56);
+          for(let j=0;j<5;j++){
+            const u=a+1.055+j*.173,h=.11+.034*((row+j)%3);
+            const wrapper=[labelOchre,paper,labelRed][(row*2+j)%3];
+            f.box(wrapper,u,u+.136,y,y+h,.36,.48);
+            f.panel(card,u+.025,u+.111,y+.037,y+.066,.483);
           }
         }
       }else{
@@ -152,7 +192,7 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
       }
       f.box(windowLight,a+.04,b-.04,2.36,2.40,.29,.40);
     }
-    f.panel(displayGlass,a,b,bottom+.066,2.63,face+.008);
+    f.panel(i===3?doorGlass:displayGlass,a,b,bottom+.066,2.63,face+.008);
     f.panel(transom,a,b,2.67,2.92,face+.013);
     for(let u=a+.07;u<b-.10;u+=.225){
       f.panel(glass,u,u+.18,2.70,2.80,face+.018);
@@ -161,12 +201,24 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
     f.box(mullion,a-.08,a+.015,bottom,3.02,face+.015,face+.05);
     f.box(mullion,b-.015,b+.08,bottom,3.02,face+.015,face+.05);
     f.box(mullion,a-.08,b+.08,2.93,3.02,face+.015,face+.05);
-    f.box(sash,(a+b)/2-.025,(a+b)/2+.025,bottom,2.65,face+.012,face+.034);
-    f.box(sash,a,b,1.12,1.16,face+.014,face+.038);
     if(i===3){
-      f.box(mullion,a,b,.10,.27,face+.015,face+.06);
-      f.box(mullion,(a+b)/2-.035,(a+b)/2+.035,.10,2.43,face+.015,face+.060);
-      f.box(gold,(a+b)/2-.11,(a+b)/2-.085,.89,1.19,face+.060,face+.114);
+      const stile=a+.99;
+      f.box(aluminum,a,a+.075,.10,2.48,face+.012,face+.060);
+      f.box(aluminum,stile-.052,stile+.052,.10,2.48,face+.012,face+.060);
+      f.box(aluminum,a,stile,.10,.365,face+.011,face+.059);
+      f.box(jamb,a+.021,stile-.022,.107,.127,face+.059,face+.071);
+      f.box(aluminum,a,stile,2.36,2.47,face+.012,face+.060);
+      f.box(jamb,b-.035,b,.10,2.43,face+.014,face+.053);
+      f.box(sash,stile+.052,b,.12,.74,face-.09,face-.018);
+      const grip=stile-.111;
+      for(const y of [.95,1.255])beam(batch,aluminum,p(grip,y,face+.056),p(grip,y,face+.135),.024);
+      beam(batch,aluminum,p(grip,.94,face+.132),p(grip,1.265,face+.132),.028);
+      const ink={weight:700,strokeColor:'#e5c4a5',strokeWidth:.045};
+      for(const [word,y] of [['ENTER',1.61],['HERE',1.48]])
+        text(word,a+.50,y,face+.025,.56,.15,'#aa5149','Arial, sans-serif',ink).renderOrder=2;
+    }else{
+      f.box(sash,(a+b)/2-.025,(a+b)/2+.025,bottom,2.65,face+.012,face+.034);
+      f.box(sash,a,b,1.12,1.16,face+.014,face+.038);
     }
   }
   const baked=new THREE.InstancedMesh(new THREE.SphereGeometry(1,18,14),crust,loaves.length);
@@ -257,17 +309,27 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
     turned(batch,dark,x,z,[[2.75,.227],[2.78,.223],[2.82,.175],[2.86,.094],[2.90,.039]],16);
     turned(batch,light,x,z,[[2.753,.004],[2.753,.204]],16);
   }
-  for(const u of menuStands){
-    const depth=menuDepth;
-    for(const off of [-.185,.185])f.box(iron,u+off-.022,u+off+.022,.092,1.32,depth-.045,depth+.045);
-    f.box(dark,u-.242,u+.242,.54,1.53,depth-.036,depth+.05);
-    f.panel(paper,u-.202,u+.202,.60,1.41,depth+.057);
-    text('BOUDIN',u,1.30,depth+.061,.34,.082,'#91383b');
-    for(let i=0;i<9;i++){
-      const y=1.18-i*.051;
-      f.panel(i===0||i===5?sash:siding,u-.154,u+.151-.025*(i%3),y,y+.010,depth+.064);
+  const menus=printedDisplay(parent,menuPaper(),1,1,'Covered patio menu sheets');
+  for(const [i,u] of menuStands.entries()){
+    const d=menuDepth;
+    for(const off of [-.222,.222]){
+      f.box(iron,u+off-.014,u+off+.014,.092,1.51,d-.023,d+.023);
+      f.box(iron,u+off-.025,u+off+.025,.093,.108,d-.13,d+.13);
     }
+    f.box(dark,u-.244,u+.244,.57,1.38,d-.032,d+.036);
+    menus.add(f,u-.209,.609,d+.040,.418,.728,0);
+    // Twin peaks sit above a narrow open slot in the freestanding frames.
+    const crown=i===0?paper:sash;
+    f.box(dark,u-.244,u+.244,1.419,1.541,d-.032,d+.036);
+    batch.triangle(dark,p(u-.244,1.541,d+.036),p(u+.244,1.541,d+.036),p(u,1.697,d+.036));
+    f.panel(crown,u-.218,u+.218,1.441,1.531,d+.040);
+    batch.triangle(crown,p(u-.218,1.531,d+.040),p(u+.218,1.531,d+.040),p(u,1.667,d+.040));
+    for(const side of [-1,1])
+      beam(batch,dark,p(u,1.693,d+.012),p(u+side*.241,1.539,d+.012),.026);
+    if(i===0)seal(u,1.523,d+.045,.134);
+    else text('Peet’s Coffee',u,1.494,d+.045,.38,.067,'#e8e0c7','Georgia, serif');
   }
+  menus.finish();
   const umbrella=solid('#ad343b'),fold=solid('#85282e');
   const parasol=(j,y,r)=>p(10.52+r*Math.cos(j*Math.PI/8),y,1.41+r*Math.sin(j*Math.PI/8));
   beam(batch,iron,p(10.52,.09,1.41),p(10.52,2.87,1.41),.035);
@@ -277,21 +339,36 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
     batch.quad(j%2?umbrella:fold,parasol(j,1.82,r),parasol(j+1,1.82,next),
       parasol(j+1,1.37-(j%2)*.11,next*.57),parasol(j,1.37-((j+1)%2)*.11,r*.57));
   }
-  // Round bistro tables and curved-back chairs stay clear of the through aisle.
+  // The operator's patio photo shows square tops and open slats, with
+  // narrow charcoal frames visible through the backs and under the seats.
+  const chairRail=solid('#636767',.37), chairSlat=solid('#414746',.19);
   for(const u of tables){
-    const [x,,z]=p(u,0,1.12);
-    turned(batch,iron,x,z,[[.097,.32],[.13,.32],[.16,.075],[.76,.046],[.78,.43],[.82,.43],[.824,.001]],16);
+    f.box(chairSlat,u-.355,u+.355,.788,.813,.79,1.45);
+    f.box(iron,u-.325,u+.325,.750,.786,.82,1.42);
+    for(const du of [-.282,.282]) for(const d of [.862,1.378])
+      f.box(iron,u+du-.012,u+du+.012,.094,.75,d-.012,d+.012);
     for(const sign of [-1,1]){
-      const h=u+sign*.60,[cx,,cz]=p(h,0,1.12);
-      turned(batch,iron,cx,cz,[[.43,.17],[.46,.22],[.49,.21],[.495,.001]],12);
-      for(const dx of [-.13,.13])for(const dd of [-.13,.13]){
-        beam(batch,iron,p(h+dx,.44,1.12+dd),p(h+1.27*dx,.095,1.12+1.30*dd),.031);
+      const center=u+sign*.59;
+      const pt=(back,y,side)=>p(center+sign*back,y,1.12+side);
+      for(const side of [-.193,.193]){
+        beam(batch,chairRail,pt(-.224,.094,side*1.08),pt(-.181,.507,side),.022);
+        beam(batch,chairRail,pt(.199,.094,side*1.06),pt(.16,.499,side),.023);
+        beam(batch,chairRail,pt(.16,.494,side),pt(.229,.907,side),.024);
+        beam(batch,chairRail,pt(-.191,.498,side),pt(.169,.498,side),.027);
       }
-      const back=(a,y)=>p(h+sign*.245*Math.cos(a),y,1.12+.23*Math.sin(a));
-      for(let k=-3;k<3;k++){
-        const a=k*.41,b=(k+1)*.41;
-        batch.quad(iron,back(a,.47),back(b,.47),back(b,.85),back(a,.85));
+      for(const back of [-.187,.164])beam(batch,chairRail,pt(back,.494,-.195),pt(back,.494,.195),.026);
+      for(let i=0;i<5;i++){
+        const start=-.183+.071*i;
+        batch.quad(chairSlat,pt(start,.510,-.183),pt(start+.061,.510,-.183),
+          pt(start+.061,.510,.183),pt(start,.510,.183));
       }
+      for(let i=0;i<5;i++){
+        const low=.603+i*.061,high=low+.047;
+        const along=y=>.16+.069*(y-.499)/.408;
+        batch.quad(chairSlat,pt(along(low),low,-.183),pt(along(low),low,.183),
+          pt(along(high),high,.183),pt(along(high),high,-.183));
+      }
+      beam(batch,chairRail,pt(.229,.907,-.20),pt(.229,.907,.20),.026);
     }
   }
   for(const depth of [1.18,3.21]){

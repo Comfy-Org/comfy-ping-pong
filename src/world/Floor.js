@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { counterDisplay, linedBasket } from './OfficeKitchenFixtures.js';
+import { addDeskWindowFinishes } from './OfficeWindowShades.js';
+import { addOfficeWindowTree } from './OfficeWindowTree.js';
+import { finishWorktops, keyboardCase, desktopMouse, firstDeskAccessories } from './OfficePeripherals.js';
 import { officeDaypack } from './OfficeDaypack.js';
 import { addMonitorDetails } from './OfficeMonitors.js';
 import { loadBayView } from './BayView.js';
@@ -228,14 +231,15 @@ export function buildFloor(scene, shell, arena) {
       ax === 'x' ? box(w, h, t, m, c, y, at - (inward * t) / 2 + inward * off, { cast }) : box(t, h, w, m, at - (inward * t) / 2 + inward * off, y, c, { cast });
     place(len, 0.45, 0, wallMat);
     place(len, WALL_H - 2.75, 2.75, wallMat);
-    // The rolled-up shades under the head.
-    place(len, 0.12, 2.63, shade, false, 0.1);
+    const deskWindows = g === wing;
+    if (deskWindows) addDeskWindowFinishes(g,ax,from,to,at,piers,PIER.w);
+    else place(len, 0.12, 2.63, shade, false, 0.1);
     const pane = new THREE.Mesh(new THREE.PlaneGeometry(len, 2.3), glass);
     pane.position.set(ax === 'x' ? mid : at, 0.45 + 1.15, ax === 'x' ? at : mid);
     pane.rotation.y = ax === 'x' ? (inward > 0 ? 0 : Math.PI) : inward > 0 ? Math.PI / 2 : -Math.PI / 2;
     pane.renderOrder = 2;
     g.add(pane);
-    for (let s = from; s <= to + 1e-3; s += len / Math.round(len / 1.5)) {
+    if (!deskWindows) for (let s = from; s <= to + 1e-3; s += len / Math.round(len / 1.5)) {
       const x = ax === 'x' ? s : at - inward * 0.05;
       const z = ax === 'x' ? at - inward * 0.05 : s;
       box(0.06, 2.3, 0.06, mullion, x, 0.45, z, { cast: false });
@@ -623,6 +627,11 @@ export function buildFloor(scene, shell, arena) {
     box(0.5, DROP_CEIL, 0.5, wallMat, x, 0, z);
     solid(x - 0.25, x + 0.25, z - 0.25, z + 0.25, 'column');
   }
+
+  // The lit tree stands beyond the third planter in the walkthrough.
+  const treeX=HALL.minX+.58,treeZ=-25.98;
+  addOfficeWindowTree(g,treeX,treeZ);
+  solid(treeX-.20,treeX+.20,treeZ-.20,treeZ+.20,'window tree stand');
 
   // Built-in oak cabinets behind the rounded island. Recess the doors above the worktop.
   const veneer=finishMap(new URL('./textures/office-oak-veneer.webp',import.meta.url).href);
@@ -1051,21 +1060,11 @@ function boothSign(group, x, z) {
 function addDesktopDetails(group, props) {
   const desks = props.filter(prop => prop.file === 'standing_desk.glb');
   if (!desks.length) return;
-  const canvas = document.createElement('canvas');
-  canvas.width = 192;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#303236';
-  ctx.fillRect(0, 0, 192, 64);
-  ctx.fillStyle = '#737678';
-  for (let row = 0; row < 5; row++) {
-    for (let col = 0; col < 16; col++) ctx.fillRect(4 + col * 11.6, 4 + row * 11.6, 9, 9);
-  }
-  ctx.fillRect(56, 50, 56, 9);
-  const keyboard = new THREE.InstancedMesh(new THREE.BoxGeometry(0.43, 0.016, 0.145),
-    new THREE.MeshStandardMaterial({ map: canvasTex(canvas), roughness: 0.8 }), desks.length);
-  const mouse = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 6),
-    new THREE.MeshStandardMaterial({ color: 0x36383a, roughness: 0.65 }), desks.length);
+  finishWorktops(desks);
+  const keys=keyboardCase();
+  const keyboard = new THREE.InstancedMesh(keys.geometry, keys.material, desks.length);
+  const mouse = new THREE.InstancedMesh(desktopMouse(),
+    new THREE.MeshStandardMaterial({vertexColors:true, roughness:.76}), desks.length);
   const local = new THREE.Object3D();
   const bounds = new THREE.Box3();
   for (const [i, { obj }] of desks.entries()) {
@@ -1077,11 +1076,17 @@ function addDesktopDetails(group, props) {
     local.scale.setScalar(1);
     local.updateMatrix();
     keyboard.setMatrixAt(i, local.matrix);
-    local.position.set(0.25, 0, 0.17).applyQuaternion(obj.quaternion).add(obj.position);
-    local.position.y = top + 0.017;
-    local.scale.set(0.033, 0.021, 0.054);
+    local.position.set(0.29, 0, 0.17).applyQuaternion(obj.quaternion).add(obj.position);
+    local.position.y = top + 0.0005;
     local.updateMatrix();
     mouse.setMatrixAt(i, local.matrix);
+    if(Math.abs(obj.position.x-FIRST_DESK_BANK.x)<.02 &&
+       Math.abs(obj.position.z-FIRST_DESK_BANK.z-DESK_WIDTH)<.02) {
+      const accessories=firstDeskAccessories();
+      accessories.position.set(obj.position.x,top,obj.position.z);
+      accessories.quaternion.copy(obj.quaternion);
+      group.add(accessories);
+    }
   }
   group.add(keyboard, mouse);
 }

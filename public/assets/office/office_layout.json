@@ -1854,8 +1854,8 @@
   "file": "wall_planter.glb",
   "position": [
    8.8,
-   1.65,
-   -15.48
+   1.76,
+   -15.35
   ],
   "rotY": 0,
   "zone": "desks",
@@ -1865,8 +1865,8 @@
   "file": "wall_planter.glb",
   "position": [
    14,
-   1.65,
-   -15.48
+   1.76,
+   -15.35
   ],
   "rotY": 0,
   "zone": "desks",
@@ -1876,8 +1876,8 @@
   "file": "wall_planter.glb",
   "position": [
    19.2,
-   1.65,
-   -15.48
+   1.76,
+   -15.35
   ],
   "rotY": 0,
   "zone": "desks",
@@ -1887,8 +1887,8 @@
   "file": "wall_planter.glb",
   "position": [
    34.1,
-   1.65,
-   1.57
+   1.76,
+   1.7
   ],
   "rotY": 0,
   "zone": "desks",
