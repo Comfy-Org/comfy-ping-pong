@@ -2864,7 +2864,9 @@ export class Lobby {
     // Parked, along both curbs (as in Street View), clear of the entrance and the corners.
     const parked = [
       ...[5.2, 12.55, 21, 33, 39.5].map((x) => [x, SPEAR.near + 1.2, Math.PI / 2]),
-      ...[-6, 4, 16, 28.5, 41].map((x) => [x, SPEAR.far - 1.2, -Math.PI / 2]),
+      ...[-6, 4].map((x) => [x, SPEAR.far - 1.2, -Math.PI / 2]),
+      [21.96,SPEAR.far-1.2,Math.PI/2,{kind:'pickup',color:'#e7e5de'}],
+      ...[28.5, 41].map((x) => [x, SPEAR.far - 1.2, -Math.PI / 2]),
       ...[-26, -8, 2].map((z) => [HOWARD.near - 1.0, z, Math.PI]),
     ];
     // The two cars seen together from the entrance in Matt's curbside photo.
@@ -2872,14 +2874,14 @@ export class Lobby {
       { kind: 'sedan', color: '#74807f' },
       { kind: 'suv', color: '#77716a' },
     ];
-    parked.forEach(([x, z, ry], i) => {
-      const options = entranceCars[i] ?? {};
+    parked.forEach(([x, z, ry, model], i) => {
+      const options = model ?? entranceCars[i] ?? {};
       const { obj: car, len, width, height } = this._carModel(i * 3 + 20, { ...options, parked: true,
         finishes: ry === Math.PI ? finishes.traffic : finishes.spearTraffic });
       if (i === 0) this._curbSedan = car;
       car.position.set(x, ROAD_Y, z);
       car.rotation.y = ry;
-      const [hx, hz] = ry === Math.PI / 2 ? [len / 2, width / 2] : [width / 2, len / 2];
+      const [hx, hz] = Math.abs(ry) === Math.PI / 2 ? [len / 2, width / 2] : [width / 2, len / 2];
       this.colliders.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, top: height, name: 'car' });
     });
   }
