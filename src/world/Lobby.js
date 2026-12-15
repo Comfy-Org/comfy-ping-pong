@@ -326,9 +326,13 @@ export class Lobby {
     this._merged(() => this._cafe(chair));
     if (this.game.renderer) {
       this._roomReflection = captureEnvironment(this.game.renderer, this.group, new THREE.Vector3(4.9, 1.6, 2.65));
-      for (const mat of [this._whiteGlass, this._satin, ...this._windowPlanterFaces]) {
+      for (const mat of [this._whiteGlass, this._satin]) {
         mat.envMap = this._roomReflection.texture;
         mat.needsUpdate = true;
+      }
+      for (const face of this._windowPlanterFaces) {
+        face.envMap = this._satin.envMap;
+        face.needsUpdate = true;
       }
     }
     this._buildings(street, bay);
