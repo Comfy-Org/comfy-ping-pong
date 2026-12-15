@@ -117,6 +117,39 @@ function steuartDoorway(parent, w, m, glazing, left, right, height) {
     3.3, .36, '#ecece9', 'Arial, sans-serif');
 }
 
+// Immediately right of the black canopy in the court view: shaded plate
+// glass, a warm fascia, a narrower return at the left and dark kick panels.
+// Only this shallow storefront recess is visible in the reference.
+function steuartShopfront(w,m,left,right,depth) {
+  const a=left+.52,b=right-.52,span=b-a,front=depth+.05;
+  const bars=[0,.19,.46,.64,.82,1].map(t=>a+t*span);
+  w.panel(m.shopBacking,a,b,.12,3.46,depth-.72);
+  w.box(m.entryLining,a,a+.10,.06,3.47,depth-.73,front);
+  w.box(m.shopBacking,b-.09,b,.06,3.47,depth-.73,front);
+  // Carry the sidewalk finish between the piers to the recessed threshold.
+  w.box(m.shopPaving,a,b,.014,.076,depth-.73,.12);
+  for(let i=1;i<6;i++){
+    const u=a+i*span/6;
+    w.box(m.pavingJoint,u-.006,u+.006,.076,.079,front,.12);
+  }
+  w.box(m.trim,a,b,.076,.089,front-.022,front+.053);
+  w.box(m.shopHeader,a,b,3.06,3.46,depth-.72,front+.07);
+  w.box(m.sash,a,b,3.01,3.06,front-.012,front+.084);
+  for(let i=0;i<bars.length-1;i++){
+    const lo=bars[i]+.032,hi=bars[i+1]-.032;
+    const sill=i===0?.10:i===2||i===3?.22:.56;
+    w.panel(m.shopPane,lo,hi,sill,3.01,front);
+    w.box(m.shopBacking,lo,hi,.05,sill,front-.045,front+.014);
+    w.box(m.sash,lo,hi,sill,sill+.044,front,front+.038);
+  }
+  for(const u of bars)w.box(m.sash,u-.031,u+.031,.045,3.06,front-.035,front+.045);
+  for(const side of [-1,1]){
+    const u=bars[3]+side*.13;
+    w.box(m.trim,u-.014,u+.014,.86,1.29,front+.072,front+.104);
+    for(const y of [.88,1.25])w.box(m.trim,u-.014,u+.014,y,y+.023,front,front+.081);
+  }
+}
+
 // The court photograph shows four flush five-light bays beside one recessed
 // stack. Reveal depths, frame sections and shade positions are photo estimates.
 function steuartPodium(parent, w, m, glazing, entryHeight) {
@@ -151,14 +184,15 @@ function steuartPodium(parent, w, m, glazing, entryHeight) {
     if (bay === 1) {
       steuartDoorway(parent, w, m, glazing, left, right, entryHeight);
     } else {
-      glazing.addPanel(w,[left,right],[.14,entryHeight],{
+      glazing.addPanel(w,[left,right],[bay===2 ? 3.46 : .14,entryHeight],{
         columns:[bay*4,(bay+1)*4], rows:[0,2], depth:setback, filter:[.31,.44,.47],
       });
       for (let i=1; i<4; i++) {
         const u = left+i*width/4;
-        w.box(m.sash,u-.045,u+.045,.14,entryHeight,setback-.03,setback+.05);
+        w.box(m.sash,u-.045,u+.045,bay===2 ? 3.46 : .14,entryHeight,setback-.03,setback+.05);
       }
-      for (const y of [2.48,4.35]) w.panel(m.sash,left,right,y,y+.12,setback+.05);
+      for (const y of (bay===2 ? [4.35] : [2.48,4.35])) w.panel(m.sash,left,right,y,y+.12,setback+.05);
+      if (bay === 2) steuartShopfront(w,m,left,right,setback);
       if (bay === 3) {
         w.box(m.entryLining,left+.51,right-.51,.04,1.92,setback,setback+.14);
         w.panel(m.roof,left+.51,right-.51,1.92,4.28,setback+.13);
@@ -326,6 +360,22 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
   materials.entryLining = solid('#b3b2a8');
   materials.soffitLight = solid('#fff2d9');
   materials.soffitLight.emissive.set('#f1d7af');
+  materials.shopHeader = solid('#ba9e73');
+  materials.shopHeader.emissive.set('#604b31');
+  materials.shopBacking = solid('#29332f');
+  materials.shopPaving = solid('#a59b8d');
+  materials.pavingJoint = solid('#776f65');
+  materials.shopPane = glass.clone();
+  materials.shopPane.name='Steuart storefront panes';
+  materials.shopPane.color.set('#485c5b');
+  const streetView=new THREE.TextureLoader().load(new URL('./textures/steuart-shopfront-reflection.webp',import.meta.url).href);
+  streetView.colorSpace=THREE.SRGBColorSpace;
+  streetView.mapping=THREE.EquirectangularReflectionMapping;
+  materials.shopPane.envMap=streetView;
+  materials.shopPane.reflectivity=.54;
+  materials.shopPane.transparent=true;
+  materials.shopPane.depthWrite=false;
+  materials.shopPane.opacity=.70;
   materials.doorGlass = glass.clone();
   materials.doorGlass.color.set('#73898a');
   materials.doorGlass.transparent = true;
