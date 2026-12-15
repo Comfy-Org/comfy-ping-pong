@@ -1770,9 +1770,11 @@ export class Lobby {
     };
     const plaqueMount = mount(LEFT_ENTRY[0], LEFT_ENTRY[1], 0.68, 1.76);
     this._box(0.65, 0.31, 0.024, steel, 0, -0.155, 0.014, { parent: plaqueMount });
-    const signs=spearEntranceSigns();
+    const signs=spearEntranceSigns(this.reflections.environment('spear'));
     signs.brand.position.z=.027;
     plaqueMount.add(signs.brand);
+    const innerReturn=mount(RIGHT_ENTRY[0],RIGHT_ENTRY[1],.47,1.73);
+    innerReturn.add(signs.medallion);
     for(const face of [LEFT_ENTRY,RIGHT_ENTRY]){
       const mountPoint=mount(face[1],face[2],.5,1.55);
       this._box(.18,.197,.011,steel,0,-.0985,.009,{parent:mountPoint,cast:false});
