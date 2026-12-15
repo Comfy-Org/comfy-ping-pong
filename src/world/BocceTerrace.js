@@ -2,7 +2,6 @@
 // Stone dimensions and the east landing are estimated from Dead.rabbit's
 // Steuart Tower and Spear Tower photograph (April 2021).
 import * as THREE from 'three';
-import { turned } from './WaterfrontFixtures.js';
 import { allowFootprint } from './WalkableFootprint.js';
 
 const lawnEnd = [[-349.6,-129],[-334.1,-128.6],[-334.6,-109.3],[-350.0,-109.7]];
@@ -76,7 +75,7 @@ function stippledSurface(solid,base,colors,repeat,grass=false) {
   return mat;
 }
 
-function buildEdge(w,center,ground,stone,cap,rail) {
+function buildEdge(w,center,ground,stone,cap,joint,rail) {
   const ring = (a,b,d0,d1) => [[a,d0],[b,d0],[b,d1],[a,d1]].map(([u,d])=>{
     const [x,,z]=w.point(u,0,d);
     return [x,z];
@@ -89,16 +88,25 @@ function buildEdge(w,center,ground,stone,cap,rail) {
   };
   ground.floor(stone,ring(0,w.length,-apronDepth,0),heightAt);
   for (const [start,end] of [[0,center-halfWidth],[center+halfWidth,w.length]]) {
-    const blocks=Math.ceil((end-start)/1.65);
-    for (let i=0;i<blocks;i++) {
-      const a=start+(end-start)*i/blocks,b=start+(end-start)*(i+1)/blocks;
-      w.box(stone,a+.008,b-.008,-.025,top+.08,-.16,.23);
-      w.box(cap,a+.011,b-.011,top+.08,top+.13,-.19,.26);
-      // Pale mineral runs break the top line at some of the cap joints.
-      if(i%4!==1 && i+1<blocks){
+    // The photograph shows a continuous ledge on the lawn side. Shorter
+    // stones sit back from its nose, with pale runs beneath their joints.
+    // Both courses fit within the existing curb footprint.
+    const ledge=top-.16;
+    const lowerCount=Math.ceil((end-start)/1.65);
+    for(let i=0;i<lowerCount;i++){
+      const a=start+(end-start)*i/lowerCount,b=start+(end-start)*(i+1)/lowerCount;
+      w.box(stone,a+.006,b-.006,-.025,ledge-.018,-.16,.23);
+      w.box(cap,a+.006,b-.006,ledge-.018,ledge,-.16,.25);
+    }
+    const upperCount=Math.ceil((end-start)/.83);
+    for(let i=0;i<upperCount;i++){
+      const a=start+(end-start)*i/upperCount,b=start+(end-start)*(i+1)/upperCount;
+      w.box(stone,a+.006,b-.006,ledge,top+.105,-.16,.012);
+      w.box(cap,a+.006,b-.006,top+.105,top+.13,-.19,.024);
+      if(i%4!==1 && i+1<upperCount){
         const drip=.035+.047*(.5+.5*Math.sin(i*4.7+start));
-        w.batch.triangle(cap,w.point(b-.020,top+.08,.231),w.point(b+.026,top+.08,.231),
-          w.point(b-.004,top+.08-drip,.231));
+        w.batch.triangle(cap,w.point(b-.014,top+.105,.013),w.point(b+.018,top+.105,.013),
+          w.point(b-.004,top+.105-drip,.013));
       }
     }
   }
@@ -107,7 +115,13 @@ function buildEdge(w,center,ground,stone,cap,rail) {
     const front=step*tread, h=top-step*rise;
     ground.floor(stone,ring(a,b,front,front+tread),h);
     w.panel(stone,a,b,h-rise,h,front+tread);
-    w.panel(cap,a,b,h-.025,h,front+tread+.002);
+    w.panel(cap,a,b,h-.014,h,front+tread+.002);
+    // The step noses have narrow joints continued down the riser. Stagger
+    // adjacent courses as in the view behind the stone sphere.
+    for(let u=a+.58+(step%2)*.48;u<b-.10;u+=1.21){
+      ground.floor(joint,ring(u-.005,u+.005,front,front+tread),h+.001);
+      w.panel(joint,u-.005,u+.005,h-rise,h,front+tread+.003);
+    }
   }
   if (rail) {
     for (const u of [a+.10,b-.10]) {
@@ -129,35 +143,51 @@ function buildEdge(w,center,ground,stone,cap,rail) {
   }
 }
 
-export function buildBocceTerrace(batch,ground,wall,solid,lawn) {
+export function buildBocceTerrace(parent,ground,wall,solid,lawn) {
   const stone=stippledSurface(solid,'#929694',['#777e7b','#b0b3ad','#858b87'],2);
-  const cap=solid('#adb0a8');
+  // Project side faces vertically so granular stone keeps its scale where
+  // the horizontal walkway turns down on the risers and the plinth.
+  stone.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
+      #include <uv_vertex>
+      if(abs(normal.y)<.5){
+        vec2 face=vec2(abs(normal.x)>.5?position.z:position.x,position.y);
+        vMapUv=(mapTransform*vec3(face,1.)).xy;
+      }`);
+  };
+  const cap=stone.clone();
+  cap.onBeforeCompile=stone.onBeforeCompile;
+  cap.color.setScalar(1.13);
+  const joint=solid('#565c59');
   const turf=stippledSurface(solid,'#617c55',['#627f5a','#82996b','#99a67a','#526d50'],.55,true);
   ground.floor(turf,lawn,.045);
   const rail=solid('#4c6069',.48);
-  for (const {from,to,center,link} of flights) buildEdge(wall(from,to),center,ground,stone,cap,link && rail);
+  for (const {from,to,center,link} of flights) buildEdge(wall(from,to),center,ground,stone,cap,joint,link && rail);
   const {x,z,radius}=sphere;
   const base=wall([x-.76,z],[x+.76,z]);
-  base.box(stone,0,base.length,.045,.14,-.76,.76);
-  const profile=Array.from({length:17},(_,i)=>{
-    const angle=i*Math.PI/16;
-    return [.12+radius*(1-Math.cos(angle)),radius*Math.sin(angle)];
-  });
-  const paleStone=stippledSurface(solid,'#b6b9ae',['#8c9388','#c9ccc0','#a1a697'],1.6);
-  paleStone.emissive.set('#848a80');
-  paleStone.emissiveIntensity=.26;
-  // Rain-darkened stone at the foot fades irregularly into the silver face.
-  paleStone.onBeforeCompile=shader=>{
-    shader.vertexShader=shader.vertexShader
-      .replace('#include <common>','#include <common>\nvarying vec3 sphereLocal;')
-      .replace('#include <begin_vertex>',`#include <begin_vertex>
-        sphereLocal = position - vec3(${x}, .12, ${z});`);
-    shader.fragmentShader=shader.fragmentShader
-      .replace('#include <common>','#include <common>\nvarying vec3 sphereLocal;')
-      .replace('#include <color_fragment>',`#include <color_fragment>
-        float tide = .16 + .035*sin(9.0*sphereLocal.x) + .019*sin(17.0*sphereLocal.z);
-        float dry = smoothstep(.015, tide+.12, sphereLocal.y);
-        diffuseColor.rgb *= mix(vec3(.34,.44,.30), vec3(1.), dry);`);
+  const plinth=stone.clone();
+  plinth.onBeforeCompile=shader=>{
+    stone.onBeforeCompile(shader);
+    shader.vertexShader='varying vec2 plinthOffset;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      `#include <begin_vertex>\n plinthOffset=position.xz-vec2(${x},${z});`);
+    shader.fragmentShader='varying vec2 plinthOffset;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float damp=length(plinthOffset)+.018*sin(18.*plinthOffset.x)*sin(29.*plinthOffset.y);
+      diffuseColor.rgb*=mix(vec3(.32,.41,.32),vec3(1.),smoothstep(.26,.56,damp));
+    `);
   };
-  turned(batch,paleStone,x,z,profile,48);
+  base.box(plinth,0,base.length,.045,.14,-.76,.76);
+  // A sphere has continuous normals and UVs. The silvery aggregate and
+  // irregular dark growth near the base follow the 2021 court photograph.
+  const map=new THREE.TextureLoader().load(new URL('./textures/bocce-sphere-stone.webp',import.meta.url).href);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapS=THREE.RepeatWrapping;
+  map.anisotropy=4;
+  const orb=new THREE.Mesh(new THREE.SphereGeometry(radius,48,32),
+    new THREE.MeshStandardMaterial({map,roughness:.91,emissiveMap:map,
+      emissive:'#bdcbd1',emissiveIntensity:.29}));
+  orb.name='Bocce terrace stone sphere';
+  orb.position.set(x,.09+radius,z);
+  orb.castShadow=orb.receiveShadow=true;
+  parent.add(orb);
 }
