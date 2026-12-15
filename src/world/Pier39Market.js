@@ -2,6 +2,7 @@
 // The canopy, patio and window dimensions are estimated from Pier Market's
 // street and balcony photographs. u runs north along the long restaurant face.
 import {buildSwissLouisPatio,swissPatioBounds,swissPatioTables} from './SwissLouisPatio.js';
+import {buildEnlightenment} from './Pier39Enlightenment.js';
 import {buildSockMarket} from './Pier39SockMarket.js';
 import {buildKeychainFrontage} from './Pier39Keychain.js';
 import plan from './Pier39EntrancePlan.json';
@@ -15,7 +16,7 @@ const length=Math.hypot(dx,dz), tx=dx/length, tz=dz/length;
 const local=(u,d)=>[origin[0]+tx*u-tz*d,origin[1]+tz*u+tx*d];
 const ring=coords=>coords.map(([u,d])=>local(u,d));
 export const marketWalk=ring([[-10.25,-3.12],[-3.20,-3.12],[-2.56,-6.45],[-.46,-6.45],
-  [-.46,.43],[3.78,.47],[4.06,2.0],[31.98,1.63],[31.98,6.76],[44.91,6.76],
+  [-.46,.43],[3.78,.47],[4.06,2.0],[31.98,1.63],[31.98,6.76],[35.27,6.76],[35.27,3.76],[37.84,3.76],[37.84,5.62],[37.70,5.62],[37.70,6.76],[44.91,6.76],
   [44.91,5.68],[43.24,5.68],[43.24,3.02],[48.52,3.02],[48.52,5.68],[46.86,5.68],[46.86,6.76],
   [48.64,6.76],[50.20,7.11],[50.20,17.72],[36.71,16.42],
   [33.39,16.42],[33.37,16.10],[20.48,16.06],[20.48,16.96],[18.48,16.96],
@@ -41,6 +42,14 @@ export function addMarketFurniture(project,colliders){
     const shape=ring([[x0,d0],[x1,d0],[x1,d1],[x0,d1]]).map(project);
     allowFootprint(shape,(minX,maxX,minZ,maxZ)=>colliders.push({name,minX,maxX,minZ,maxZ}),0,.16);
   };
+  block('Enlightenment corner column',33.69,6.51,34.71,7.34);
+  // Narrow slices follow each open door leaf along its diagonal swing.
+  for(const [hinge,side] of [[35.25,-1],[37.70,1]]){
+    for(let i=0;i<8;i++){
+      const u=hinge+side*.73*(i+.5)/8,d=6.77+.97*(i+.5)/8;
+      block('Enlightenment open door',u-.05,d-.068,u+.05,d+.068);
+    }
+  }
   block('Sock Market freestanding rack',44.60,4.35,45.28,4.92);
   for(const [u,d] of heaterFeet)block('Patio heater',u-.18,d-.18,u+.18,d+.18);
   for(const side of [inner,outer])block('Pier Market stair stringer',stairFoot,side-.10,stairHead,side+.10);
@@ -208,9 +217,11 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
     const side=wall(buildingG[i],buildingG[(i+1)%buildingG.length]);
     if(i===4){
       side.panel(honey,0,side.length,3.52,6.95);
-      side.panel(honey,5.50,side.length,.06,3.52);
+      side.panel(honey,5.50,10.46,.06,3.52);
     }else side.panel(honey,0,side.length,.06,i===5?upperY:6.95);
   }
+  const enlightenmentFront=wall(project(local(31.98,6.70)),project(local(38.18,6.715)));
+  buildEnlightenment(batch,parent,enlightenmentFront,wall,solid,glass);
   const sockFront=wall(project(local(43.14,6.73)),project(local(48.64,6.74)));
   buildSockMarket(batch,parent,sockFront,solid,glass);
   const shop=wall(project(local(31.96,-3.44)),project(local(31.96,-2.44)));
