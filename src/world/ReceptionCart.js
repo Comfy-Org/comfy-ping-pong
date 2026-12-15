@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 // Handcart beside the reception desk in Matt's IMG_0213. Estimated footprint
 // 0.48 x 0.48 m, with the top of the upright parcel about 1.14 m above the floor.
-export function receptionCart(){
+export function receptionCart(environment){
   const root=new THREE.Group(),load=new THREE.Group();
   load.rotation.x=.095;
   load.position.y=.085;root.add(load);
@@ -21,9 +21,9 @@ export function receptionCart(){
     part.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());
   }
   for(const x of [-.175,.175]){
-    const tire=mesh(new THREE.CylinderGeometry(.069,.069,.038,16),rubber,x,.074,.11,root);
+    const tire=mesh(new THREE.CylinderGeometry(.069,.069,.038,16),rubber,x,.074,-.125,root);
     tire.rotation.z=Math.PI/2;
-    const hub=mesh(new THREE.CylinderGeometry(.029,.029,.040,12),steel,x,.074,.11,root);
+    const hub=mesh(new THREE.CylinderGeometry(.029,.029,.040,12),steel,x,.074,-.125,root);
     hub.rotation.z=Math.PI/2;
     rod([x,.018,-.175],[x,.02,.12],.011,steel);
     rod([x,.022,.12],[x,1.04,.135],.013,steel);
@@ -62,11 +62,25 @@ export function receptionCart(){
   parcel(.006,.564,.102,.39,.483,.050,kraft);
   // Low, crimped foil mailer folded over the shallow carton.
   const foil=material('#d7d6c9',.32,.64);
-  const geo=new RoundedBoxGeometry(.392,.053,.233,4,.019);
+  foil.envMap=environment;foil.envMapIntensity=.78;
+  // Crushed foil has shallow crossing creases and a pinched, rippled seam.
+  const foilBump=document.createElement('canvas');
+  foilBump.width=256;foilBump.height=128;
+  const fc=foilBump.getContext('2d'),pixels=fc.createImageData(256,128);
+  for(let y=0;y<128;y++)for(let x=0;x<256;x++){
+    const edge=Math.max(0,1-Math.min(x,255-x,y,127-y)/17);
+    const fold=Math.sin(x*.19+6*Math.sin(y*.073))+Math.sin(y*.33+.13*x)+edge*1.8*Math.sin(x*1.91+y*.62);
+    const v=125+29*fold, k=(y*256+x)*4;
+    pixels.data.set([v,v,v,255],k);
+  }
+  fc.putImageData(pixels,0,0);foil.bumpMap=new THREE.CanvasTexture(foilBump);foil.bumpScale=.0022;
+  const geo=new RoundedBoxGeometry(.392,.053,.233,8,.019);
   const pos=geo.attributes.position;
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-    const folds=.004*Math.sin(x*115+z*57)+.002*Math.cos(z*141-x*41);
+    const seam=Math.min(1,Math.abs(z)/.116)**5;
+    const folds=.006*Math.sin(x*91+z*57)+.004*Math.cos(z*87-x*31)+seam*.006*Math.sin(x*176);
+    pos.setZ(i,z+seam*.004*Math.sin(x*165+2*y));
     pos.setY(i,y+folds);
   }
   geo.computeVertexNormals();mesh(geo,foil,-.013,.596,-.029);
@@ -82,8 +96,10 @@ export function receptionCart(){
   const mark=mesh(new THREE.PlaneGeometry(.113,.103),new THREE.MeshStandardMaterial({map}),-.041,.407,-.108);
   mark.rotation.y=Math.PI;mark.rotation.z=.07;
   for(const side of [-1,1]){
-    const pts=[[side*.16,.073,-.204],[-side*.03,.505,-.16],[-side*.155,1.047,.073],[-side*.155,1.025,.132]];
+    const pts=[[side*.16,.073,-.204],[side*.022,.49,-.165],[-side*.008,.573,-.166],
+      [-side*.029,.626,-.148],[-side*.155,1.051,.073],[-side*.155,1.025,.134]];
     for(let i=1;i<pts.length;i++)rod(pts[i-1],pts[i],.004,rubber);
   }
+  box(.027,.018,.012,rubber,0,.569,-.168);
   return root;
 }

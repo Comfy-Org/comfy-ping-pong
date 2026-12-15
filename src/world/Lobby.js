@@ -1062,12 +1062,12 @@ export class Lobby {
     this._bell = knob;
     this.group = real;
     this._merged(()=>{
-      const cart=receptionCart();
-      cart.position.set(DESK.x-1.03,0,DESK.z+1.00);
+      const cart=receptionCart(this._satin.envMap);
+      cart.position.set(DESK.x-1.03,0,DESK.z+.36);
       this.group.add(cart);
     });
     this.colliders.push({name:'reception handcart',minX:DESK.x-1.27,maxX:DESK.x-.79,
-      minZ:DESK.z+.77,maxZ:DESK.z+1.25,top:1.14});
+      minZ:DESK.z+.13,maxZ:DESK.z+.61,top:1.14});
     this._prop('office_chair_mesh.glb', DESK.x + 0.56, DESK.z - len / 2 - 0.46, -1.10, true);
     // In world terms: the ledge faces west at x = DESK.x - 0.55, the bell at the street end.
     this.colliders.push({ minX: DESK.x - 0.55, maxX: DESK.x + 0.75, minZ: DESK.z - len / 2 - 0.05, maxZ: DESK.z + len / 2 + 0.05, top: 1.1, name: 'desk' });
