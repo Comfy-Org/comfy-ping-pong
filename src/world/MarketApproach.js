@@ -243,6 +243,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   // The near globe in the Steuart photograph is opal below the joint. Its
   // upper half has irregular gray streaks, especially near the crown.
   const opal=solid('#d5dee0',.48);
+  opal.emissive.set('#84919a');opal.emissiveIntensity=.18;
   opal.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>','#include <common>\nvarying vec3 globePoint;')
@@ -281,9 +282,10 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
       const profile=globeProfile.map(([y,r])=>new THREE.Vector2(r,y-neck));
       profile.push(new THREE.Vector2(0,.54));
       const lens=new THREE.Mesh(new THREE.LatheGeometry(profile,40),opal);
-      lens.position.set(x,neck,z);parent.add(lens);
+      lens.position.set(x,neck,z);lens.scale.y=.68;parent.add(lens);
     }else turned(batch,globe,x,z,globeProfile,24);
-    turned(batch,seam,x,z,section([[neck+.258,.273],[neck+.27,.274]]),24);
+    const lensScale=nearTerrace ? .68 : 1;
+    turned(batch,seam,x,z,section([[neck+.258*lensScale,.273],[neck+.27*lensScale,.274]]),40);
     if(x===-334){
       const sign=wall([x+.92,z],[x-.08,z]);
       for(const h of [2.53,4.15])sign.box(post,.075,.92,h,h+.035,-.028,.028);
