@@ -18,7 +18,7 @@ const poles = [
   [-207.1,-79.5,-1,-1],[-204.8,-99.9,-1,1],
 ];
 const cabinet = [-232.1,-100.8];
-const planter = [-232.3,-82.15];
+const planter = [-232.95,-82.15];
 
 export function missionSteuartSignals(mast,head) {
   for (const [x,z,dx,dz] of poles) {
