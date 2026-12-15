@@ -1,4 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="576" viewBox="0 0 1280 576">
+<svg xmlns="http://www.w3.org/2000/svg" width="1312" height="606" viewBox="-16 -24 1312 606">
+  <defs>
+    <g id="sprig" stroke-linecap="round" fill="none">
+      <path stroke="#344138" stroke-width="3" d="M0 0Q14 -3 32 -1"/>
+      <path stroke="#526154" stroke-width="1.7" d="M5 0l-8 -6m10 6l-5 -9m8 8l-5 -10m8 10l-3 -9m7 8l-3 -8m7 8l-2 -7m4 7l1 -7m3 7l2 -6M7 0l-8 6m11 -7l-5 10m10 -11l-6 11m10 -11l-3 9m8 -9l-3 8m7 -7l-1 7"/>
+      <path stroke="#85907c" stroke-width=".85" d="M3 -1l-4 -6m11 5l-4 -7m10 5l-2 -6m8 6v-5m5 6l2 -5M9 2l-4 7m12 -9l-3 8m10 -8l-2 5"/>
+    </g>
+    <pattern id="garland" patternUnits="userSpaceOnUse" width="71" height="32" y="-24">
+      <path fill="#2c372f" d="M0 7Q17 2 32 8T71 6V23Q53 20 34 25T0 22Z"/>
+      <use href="#sprig" transform="translate(8 15) rotate(171)"/>
+      <use href="#sprig" transform="translate(10 14) rotate(-17)"/>
+      <use href="#sprig" transform="translate(25 16) rotate(21)"/>
+      <use href="#sprig" transform="translate(52 15) rotate(196)"/>
+      <use href="#sprig" transform="translate(55 16) rotate(-6)"/>
+    </pattern>
+    <radialGradient id="bulb"><stop stop-color="#fffae3"/><stop offset=".22" stop-color="#fff1c6"/><stop offset=".39" stop-color="#e9b765" stop-opacity=".72"/><stop offset="1" stop-color="#ffcf83" stop-opacity="0"/></radialGradient>
+    <g id="fairy"><circle r="6.5" fill="url(#bulb)"/><circle r="1.3" fill="#fffae5"/></g>
+  </defs>
   <rect width="1280" height="576" fill="#171d2a"/>
   <g fill="none" stroke="#abb2c0" stroke-width="1.3">
     <rect x="7" y="7" width="1266" height="562" rx="4"/>
@@ -142,4 +159,11 @@
     <text x="819" y="550" font-size="13">ADD CHIPOTLE SAUCE</text>
     <text x="1256" y="550" font-size="15" text-anchor="end">1.00</text>
   </g>
+  <g fill="url(#garland)">
+    <rect x="-10" y="-24" width="1300" height="32"/>
+    <rect x="0" y="-24" width="576" height="32" transform="translate(2 576) rotate(-90)"/>
+    <rect x="0" y="-24" width="576" height="32" transform="translate(1278 0) rotate(90)"/>
+  </g>
+  <path d="M8 565Q110 579 205 568T409 569T619 568T835 569T1041 568T1274 564" fill="none" stroke="#939183" stroke-width="1.8"/>
+  <g><use href="#fairy" x="31" y="-10"/><use href="#fairy" x="174" y="-9"/><use href="#fairy" x="288" y="-7"/><use href="#fairy" x="479" y="-10"/><use href="#fairy" x="642" y="-7"/><use href="#fairy" x="811" y="-11"/><use href="#fairy" x="973" y="-7"/><use href="#fairy" x="1154" y="-10"/><use href="#fairy" x="1283" y="47"/><use href="#fairy" x="1280" y="227"/><use href="#fairy" x="1284" y="418"/><use href="#fairy" x="4" y="64"/><use href="#fairy" x="3" y="231"/><use href="#fairy" x="4" y="407"/><use href="#fairy" x="58" y="570"/><use href="#fairy" x="175" y="569"/><use href="#fairy" x="275" y="564"/><use href="#fairy" x="416" y="569"/><use href="#fairy" x="540" y="569"/><use href="#fairy" x="675" y="566"/><use href="#fairy" x="809" y="569"/><use href="#fairy" x="945" y="571"/><use href="#fairy" x="1071" y="566"/><use href="#fairy" x="1205" y="569"/></g>
 </svg>

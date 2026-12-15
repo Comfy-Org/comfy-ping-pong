@@ -7,10 +7,10 @@ export function buildCrepeMenu(parent,f,{iron,wood,cream,steel},counterEnv){
     menuY-menuHeight/2-.024,menuY+menuHeight/2+.024,-4.98,-4.88);
   const menuMap=new THREE.TextureLoader().load(new URL('./textures/pier-39-crepe-menu.svg',import.meta.url).href);
   menuMap.colorSpace=THREE.SRGBColorSpace;menuMap.anisotropy=4;
-  const menu=new THREE.Mesh(new THREE.PlaneGeometry(menuWidth,menuHeight),
-    new THREE.MeshStandardMaterial({map:menuMap,emissiveMap:menuMap,emissive:0xffffff,emissiveIntensity:.28,roughness:.42}));
+  const menu=new THREE.Mesh(new THREE.PlaneGeometry(menuWidth*1312/1280,menuHeight*606/576),
+    new THREE.MeshStandardMaterial({map:menuMap,emissiveMap:menuMap,emissive:0xffffff,emissiveIntensity:.28,roughness:.42,alphaTest:.32}));
   menu.name='Crêpe Café ordering menu';
-  menu.position.fromArray(f.point(menuX,menuY,-4.868));
+  menu.position.fromArray(f.point(menuX,menuY+9*menuHeight/576,-4.868));
   menu.rotation.y=-Math.atan2(f.tz,f.tx);
   parent.add(menu);
 
@@ -23,7 +23,7 @@ export function buildCrepeMenu(parent,f,{iron,wood,cream,steel},counterEnv){
     shader.uniforms.boardMap={value:menuMap};
     shader.uniforms.boardOrigin={value:menu.position};
     shader.uniforms.boardAxis={value:new THREE.Vector2(f.tx,f.tz)};
-    shader.uniforms.boardSize={value:new THREE.Vector2(menuWidth,menuHeight)};
+    shader.uniforms.boardSize={value:new THREE.Vector2(menu.geometry.parameters.width,menu.geometry.parameters.height)};
     shader.vertexShader='varying vec3 mirrorWorld;\n'+shader.vertexShader.replace(
       '#include <project_vertex>','#include <project_vertex>\nmirrorWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
     shader.fragmentShader=`varying vec3 mirrorWorld;
@@ -40,7 +40,8 @@ export function buildCrepeMenu(parent,f,{iron,wood,cream,steel},counterEnv){
           vec3 hit=mirrorWorld+distanceToBoard*direction-boardOrigin;
           vec2 boardUv=.5+vec2(dot(hit.xz,boardAxis),hit.y)/boardSize;
           if(distanceToBoard>0. && all(greaterThanEqual(boardUv,vec2(0.))) && all(lessThanEqual(boardUv,vec2(1.)))){
-            outgoingLight=mix(outgoingLight,texture2D(boardMap,boardUv).rgb*vec3(.86,.83,.76),.87);
+            vec4 boardColor=texture2D(boardMap,boardUv);
+            outgoingLight=mix(outgoingLight,boardColor.rgb*vec3(.86,.83,.76),.87*boardColor.a);
           }
         }
         #include <opaque_fragment>`);
