@@ -241,15 +241,35 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
   parent.add(grilles);
   const vertex=(u,v,y)=>{const [x,z]=point(u,v);return [x,y,z]};
   const member=(u,v,y,t,w,h,r)=>steelMember(batch,steel,vertex(u,v,y),vertex(t,w,h),r);
+  // Narrow clear lights between cream roof boards in the renovation view.
+  // All purlins and glazing bars join the existing static nave batch.
+  const glazingBar=solid('#9c9c96',.54), ceilingRib=solid('#a99883');
+  glazingBar.emissive.set('#6c6e68');
+  const clearBay=skylight.clone();
+  clearBay.color.set('#c0cdda');clearBay.emissive.set('#d8e5ed');
   for(const side of [-1,1]){
     const eave=mid+side*(back-front)/2,edge=mid+side*1.63;
-    for(const [v0,h0,v1,h1,mat] of [[eave,12.72,edge,15.02,soffit],[edge,15.02,mid,15.88,skylight]])
-      batch.quad(mat,vertex(start,v0,h0),vertex(end,v0,h0),vertex(end,v1,h1),vertex(start,v1,h1));
-    for(let u=start+.2;u<end;u+=pitch/2){
+    batch.quad(soffit,vertex(start,eave,12.72),vertex(end,eave,12.72),
+      vertex(end,edge,15.02),vertex(start,edge,15.02));
+    for(let i=0;i<52;i++){
+      const u=start+i*pitch/2,next=u+pitch/2;
+      const glass=(i%7===3||i%11===0)?clearBay:skylight;
+      batch.quad(glass,vertex(u,edge,15.02),vertex(next,edge,15.02),
+        vertex(next,mid,15.88),vertex(u,mid,15.88));
       member(u,eave,12.65,u,mid,15.82,.055);
-      member(u,eave,12.60,u+pitch/2,mid,15.71,.041);
+      member(u,eave,12.60,next,edge,14.91,.038);
+      for(let j=0;j<5;j++){
+        const x=u+j*pitch/10;
+        steelMember(batch,glazingBar,vertex(x,edge,14.99),vertex(x,mid,15.85),.018);
+      }
     }
+    for(let j=1;j<=3;j++){
+      const r=j/4,v=eave+(edge-eave)*r,y=12.72+(15.02-12.72)*r-.054;
+      steelMember(batch,ceilingRib,vertex(start,v,y),vertex(end,v,y),.034);
+    }
+    member(start,edge,14.91,end,edge,14.91,.062);
   }
+  steelMember(batch,glazingBar,vertex(start,mid,15.81),vertex(end,mid,15.81),.044);
   for(let u=start+.2;u<end;u+=pitch)member(u,front,12.6,u,back,12.6,.058);
   // Retained mosaic floor sections span the aisle between the daylight wells.
   for(const [u,half] of [[-64,1.18],[-34,1.28],[0,4.4],[34,1.28],[64,1.18]]){
