@@ -1321,7 +1321,7 @@ export class Lobby {
     const C0 = CAFE_LINK.z0;
     const C1 = CAFE_LINK.z1;
     const wx = L.minX - 0.1;
-    this._box(0.3, 0.14, C1 - C0 + 0.1, steel, wx, 2.36, (C0 + C1) / 2);
+    this._box(0.3, 0.21, C1 - C0 + 0.1, steel, wx, 2.36, (C0 + C1) / 2);
     for (const zz of [C0, C1]) this._box(0.3, 2.36, 0.05, steel, wx, 0, zz);
     this._box(0.3, 0.01, C1 - C0, steel, wx, 0, (C0 + C1) / 2, { cast: false });
   }
@@ -1337,6 +1337,10 @@ export class Lobby {
       color:'#57616a',transparent:true,opacity:.20,depthWrite:false,
       side:THREE.DoubleSide,roughness:.09,
     }),{strength:.98,normalWeight:.89,blur:.68,backOpacity:.24});
+    const screwRecess = new THREE.MeshStandardMaterial({ color: '#454641', roughness: .48 });
+    const polish = this._corridorProbe.apply(new THREE.MeshStandardMaterial({
+      color: '#b7b7b0', metalness: .76, roughness: .18, map: this._satin.map,
+    }), { strength: .87, normalWeight: .76, blur: 1.18 });
     const leaves = [-1, 1].map((s) => {
       const leaf = new THREE.Group();
       const p = new THREE.Mesh(new THREE.PlaneGeometry(leafW - .015,2.30),clear);
@@ -1344,9 +1348,32 @@ export class Lobby {
       p.rotation.y = Math.PI/2;
       leaf.add(p);
       this._box(0.05, 0.05, leafW - 0.02, this._satin, 0, 2.27, 0, { parent: leaf, cast: false });
-      // The brushed shoe reflects the floor in the corridor photograph.
-      this._box(.032,.064,leafW-.014,this._satin,0,.019,0,{parent:leaf,cast:false});
-      for (const dx of [-0.05, 0.05]) this._box(0.022, 1.3, 0.022, this._satin, dx, 0.45, -s * (leafW / 2 - 0.12), { parent: leaf, cast: false });
+      // IMG_0211: both shoes reflect a band of floor below the glass. The
+      // fastener heads sit close to the bottom corners. Heights are estimated.
+      const shoe = new RoundedBoxGeometry(.034, .245, leafW - .015, 1, .0025);
+      shoe.translate(0, .1415, 0);
+      const metal = [shoe];
+      const pullZ = -s * (leafW / 2 - .092);
+      for (const side of [-1, 1]) {
+        const rod = new THREE.CylinderGeometry(.0125, .0125, 1.01, 12);
+        metal.push(rod.translate(side * .067, 1.31, pullZ));
+      }
+      for (const y of [.83, 1.79]) {
+        const mount = new THREE.CylinderGeometry(.010, .010, .134, 12);
+        metal.push(mount.rotateZ(Math.PI / 2).translate(0, y, pullZ));
+      }
+      const sockets = [];
+      for (const edge of [-1, 1]) {
+        const z = edge * (leafW / 2 - .052);
+        const plug = new THREE.CylinderGeometry(.012, .012, .039, 12);
+        const recess = new THREE.CylinderGeometry(.0165, .0165, .036, 12);
+        sockets.push(recess.rotateZ(Math.PI / 2).translate(0, .050, z));
+        metal.push(plug.rotateZ(Math.PI / 2).translate(0, .050, z));
+      }
+      leaf.add(new THREE.Mesh(mergeGeometries(sockets), screwRecess));
+      const fittings = new THREE.Mesh(mergeGeometries(metal.map(g => g.index ? g.toNonIndexed() : g)), polish);
+      fittings.name = 'SPRO sliding door stainless shoe and pulls';
+      leaf.add(fittings);
       leaf.position.set(LOBBY.minX - 0.1, 0, mid + (s * leafW) / 2);
       leaf.userData.side = s;
       g.add(leaf);
