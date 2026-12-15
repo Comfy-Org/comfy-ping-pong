@@ -95,7 +95,17 @@ export function allowBasinPlaza(extend,colliders) {
 }
 
 function fencing(parent,wall,batch,solid) {
-  const silver=solid('#a8aaa3',.51);
+  const silver=solid('#a8aaa3',.51), plate=solid('#d7d5c9');
+  const red=solid('#88483e'),ink=solid('#55534d');
+  // The city photograph resolves red headers and small dark lines, but the
+  // wording is illegible. Indicate the blocks of print at their visible scale.
+  function fenceNotice(f,u){
+    f.box(plate,u-.125,u+.125,.99,1.27,-.033,-.018);
+    f.panel(red,u-.104,u+.104,1.175,1.246,-.035);
+    for(const [y,width] of [[1.133,.15],[1.095,.17],[1.057,.12]]){
+      f.panel(ink,u-width/2,u+width/2,y,y+.010,-.035);
+    }
+  }
   const tile=document.createElement('canvas');tile.width=tile.height=64;
   const ctx=tile.getContext('2d');
   ctx.strokeStyle='#b4b5aa';ctx.lineWidth=2.8;
@@ -116,6 +126,9 @@ function fencing(parent,wall,batch,solid) {
     for(let j=0;j<count;j++){
       const u=j*f.length/count,[x,,z]=f.point(u,0,0);
       turned(batch,silver,x,z,[[grade+.085,.025],[top+.035,.025],[top+.043,0]],8);
+    }
+    if(i===1 || i===2 || i===4){
+      for(const t of (i===2?[.19,.62]:[.48]))fenceNotice(f,t*f.length);
     }
     for(const y of [bottom,top])beam(batch,silver,f.point(0,y,0),f.point(f.length,y,0),.031);
   });
@@ -194,9 +207,14 @@ function basinFinishes(batch,wall,solid,parent) {
 export function buildBasinPlaza(batch,ground,wall,solid,parent) {
   const brick=plazaBrick(solid,false), inlay=plazaBrick(solid,true);
   const cement=solid('#aaa498'),coping=solid('#bdb8a7'),bed=solid('#8f8b80');
-  // Excise the blanket waterfront ground so the basin is visibly below grade.
-  batch.floor(brick,northPaving,.004);
-  batch.cutPlanes(basinTerrainCut);
+  // Triangulate the underlying plaza once, leaving the actual hole in its surface.
+  const outer=northPaving.map(([x,z])=>new THREE.Vector2(x,z));
+  const hole=basin.map(([x,z])=>new THREE.Vector2(x,z));
+  const sites=[...northPaving,...basin];
+  for(const tri of THREE.ShapeUtils.triangulateShape(outer,[hole])){
+    const points=tri.map(i=>[sites[i][0],.004,sites[i][1]]);
+    batch.triangle(brick,points[2],points[1],points[0]);
+  }
   const turf=solid('#77855d');
   for(const ring of lawnBeds)batch.floor(turf,ring,.009);
   buildBasinTrees(parent,batch,solid);

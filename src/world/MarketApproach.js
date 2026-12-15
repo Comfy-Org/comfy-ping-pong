@@ -1,4 +1,4 @@
-import { allowBasinPlaza, buildBasinPlaza, inBasinPlaza } from './EmbarcaderoBasin.js';
+import { allowBasinPlaza, basinTerrainCut, buildBasinPlaza, inBasinPlaza } from './EmbarcaderoBasin.js';
 import { postalLobbyZone } from './RinconPostalLobby.js';
 import { allowAnnexLandings, buildAnnexLandings } from './RinconAnnex.js';
 import { annexWalks, allowMissionFixtures, buildMissionSteuart, missionCrosswalks, missionHotelWalk } from './MissionSteuart.js';
@@ -197,6 +197,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   // Tie into the two existing ground meshes at x=-310 and the inland side of the plaza.
   ground.floor(concrete,[[-310,-218.8],[-416.1,-237.4],[-522.6,-255.8],[-540,-258.8],[-540,-100],[-435,-80],[-435,8],[-310,8]],-.18);
   ground.floor(concrete,[[-530,-256],[-695,-282.5],[-701,-230],[-535,-191]],-.17);
+  batch.cutPlanes(basinTerrainCut);
   for(const [i,path] of roads.entries()) ground.strip(asphalt,path,i<2?10.8:i===2?10:8.4,-.081);
   for(const path of [...tracks,...junctionTracks]) {
     ground.strip(roadbed,path,3.15,-.075);
