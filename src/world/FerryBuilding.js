@@ -430,7 +430,24 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
     }
   }
   w.box(m.stone,-22.5,22.5,13.85,16.05,-9.15,.25);
-  w.box(m.trim,-22.7,22.7,15.56,15.94,-9.35,.48);
+  // The west entablature steps out above each pair of columns.
+  const cornice = (left, right, step) => {
+    w.box(m.trim,left,right,13.83,13.96,.24,.38+step);
+    w.box(m.stone,left,right,14.02,14.09,.24,.32+step);
+    w.box(m.reveal,left,right,15.45,15.53,.24,.41+step);
+    w.box(m.trim,left,right,15.53,15.74,.24,.53+step);
+    w.box(m.stone,left,right,15.74,15.98,.24,.61+step);
+  };
+  let edge = -22.7;
+  for (const u of bays) {
+    const left = Math.max(-22.7,u-.84), right = Math.min(22.7,u+.84);
+    if (left > edge) cornice(edge,left,0);
+    w.box(m.stone,left,right,13.32,16.05,.25,.48);
+    cornice(left,right,.26);
+    edge = right;
+  }
+  if (edge < 22.7) cornice(edge,22.7,0);
+  w.box(m.trim,-22.7,22.7,15.56,15.94,-9.35,.24);
   slab(m.reveal,-21.9,21.9,.1,9.1,4.79);
   slab(m.roof,-22.45,22.45,-.25,9.2,16.09);
   for (const u of [-21.9,21.9]) wallAt(u,0,8.95,0,13.85,m.stone);
