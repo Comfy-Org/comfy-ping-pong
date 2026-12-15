@@ -144,7 +144,14 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   // view under the bridge (OSM 128240115 and 128240146).
   const cedar=solid('#8a7161'),paint=solid('#bca789');
   shell(plan.buildingC,6.67,cedar);shell(plan.buildingD,6.82,cedar,[5]);
-  shell(plan.buildingE,6.91,paint,[0,1,3]);
+  shell(plan.buildingE,6.91,paint,[0,1,3,6,7,8,9,10,11,12]);
+  // Layer-one Building E bridges the west-side footway at Gate I.
+  for(let i=6;i<=12;i++){
+    const side=wall(xy(plan.buildingE[i]),xy(plan.buildingE[i+1]));
+    side.panel(paint,0,side.length,3.53,6.91);
+    if(i===6)side.panel(paint,0,.52,.048,3.53);
+    if(i===12)side.panel(paint,6.18,side.length,.048,3.53);
+  }
   const dFront=wall(xy(plan.buildingD[4]),xy(plan.buildingD[5]));
   for(let u=.21;u+2.0<dFront.length;u+=2.28){
     windows(dFront,u,u+2.02,.42,2.64,.06);
