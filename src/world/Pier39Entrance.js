@@ -11,6 +11,7 @@ import {beam,finishPierTimber,weatheredDecking} from './WaterfrontFixtures.js';
 import {buildCrepeCafe,cafeBoardwalk,cafeEntry} from './Pier39CrepeCafe.js';
 import {addMagicIsland,buildMagicShop,magicWalk} from './Pier39MagicShop.js';
 import {addLolaFixtures,buildLola,lolaWalk} from './Pier39Lola.js';
+import {buildApparelCorner} from './Pier39Apparel.js';
 import {buildDonutWindow} from './Pier39Donuts.js';
 import {buildPier39UpperWalk} from './Pier39UpperWalk.js';
 import {buildPierMarket,marketWalk,addMarketFurniture} from './Pier39Market.js';
@@ -100,11 +101,11 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   buildCrabTopiary(batch,w,solid,parent,environment);
   curbLantern(batch,xy(plazaLamp),solid('#3b4743'),solid('#e3d0a4',.48),.84);
 
-  function shell(ring,height,mat,openFace=-1){
+  function shell(ring,height,mat,openFaces=[]){
     slab(ring,height,roof);
     for(let i=0;i<ring.length;i++){
       const f=wall(xy(ring[i]),xy(ring[(i+1)%ring.length]));
-      if(i!==openFace)f.panel(mat,0,f.length,.048,height);
+      if(!openFaces.includes(i))f.panel(mat,0,f.length,.048,height);
       f.box(cream,0,f.length,height-.15,height+.025,-.05,.065);
     }
   }
@@ -143,29 +144,30 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   // The centre lane bends beyond the bakery. Buildings B and P frame the
   // view under the bridge (OSM 128240115 and 128240146).
   const cedar=solid('#8a7161'),paint=solid('#bca789');
-  shell(plan.buildingC,6.67,cedar);shell(plan.buildingD,6.82,cedar,5);
-  shell(plan.buildingE,6.91,paint,3);
+  shell(plan.buildingC,6.67,cedar);shell(plan.buildingD,6.82,cedar,[5]);
+  shell(plan.buildingE,6.91,paint,[0,1,3]);
   const dFront=wall(xy(plan.buildingD[4]),xy(plan.buildingD[5]));
   for(let u=.21;u+2.0<dFront.length;u+=2.28){
     windows(dFront,u,u+2.02,.42,2.64,.06);
     windows(dFront,u+.13,u+1.90,4.16,5.85,.06);
   }
   // Building E faces the lower lane beneath the timber upper-level walk.
-  for(const i of [1,2,3,4]){
+  for(const i of [0,1,2,3,4]){
     const f=wall(xy(plan.buildingE[i+1]),xy(plan.buildingE[i]));
-    if(i===3){
+    if(i<2 || i===3){
       f.panel(paint,0,f.length,3.04,6.91);
     }
     const bays=Math.max(1,Math.round(f.length/2.4)),bay=f.length/bays;
     for(let j=0;j<bays;j++){
-      if(i!==3)windows(f,j*bay+.12,(j+1)*bay-.12,.23,2.56,.065);
+      if(i===2 || i===4)windows(f,j*bay+.12,(j+1)*bay-.12,.23,2.56,.065);
       windows(f,j*bay+.20,(j+1)*bay-.20,4.16,6.19,.07);
     }
   }
+  buildApparelCorner(batch,parent,wall,xy,solid,glass);
   buildLola(batch,parent,ground,wall,xy,solid,glass,courtBoards);
   buildMagicShop(batch,parent,ground,wall,xy,solid,glass,courtBoards);
   buildCrepeCafe(batch,parent,wall,xy,solid,glass,ground,courtBoards);
-  shell(plan.buildingB,6.74,cedar,9);shell(plan.buildingP,7.52,paint);
+  shell(plan.buildingB,6.74,cedar,[9]);shell(plan.buildingP,7.52,paint);
   slab([[-17,-69],[26,-69],[25,-87],[17,-112],[7,-135],[-17,-134],[-19,-102]],.052,weatheredBoards);
   const trishWall=wall(xy(plan.buildingB[9]),xy(plan.buildingB[10]));
   buildDonutWindow(batch,parent,trishWall,solid,glass);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 // Draw all printed faces in a store with one mesh and texture atlas.
-export function printedDisplay(parent,canvas,columns,rows,name){
+export function printedDisplay(parent,canvas,columns,rows,name,alphaTest=0){
   const positions=[],uv=[];
   return {
     add(frame,u,y,d,w,h,id){
@@ -17,7 +17,7 @@ export function printedDisplay(parent,canvas,columns,rows,name){
       geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
       const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
       const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map,emissiveMap:map,
-        emissive:0xaca092,roughness:.64,side:THREE.DoubleSide}));
+        emissive:0xaca092,roughness:.64,alphaTest,side:THREE.DoubleSide}));
       mesh.name=name;parent.add(mesh);
     }
   };
