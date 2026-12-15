@@ -117,7 +117,19 @@ export class SproCafe {
     this.placeChairs();
   }
   box(w, h, d, mat, x, y, z, cast = true) {
-    return this.lobby._box(w, h, d, mat, x, y, z, { cast });
+    const mesh=this.lobby._box(w,h,d,mat,x,y,z,{cast});
+    if(mat===this.cork) this.fitCorkGrain(mesh.geometry);
+    return mesh;
+  }
+  fitCorkGrain(geometry) {
+    // Project by face in metres. A long wall panel, tabletop and exposed
+    // shelf edge should all show the same size of compressed cork chip.
+    const {normal,position,uv}=geometry.attributes;
+    for(let i=0;i<uv.count;i++) {
+      const u=Math.abs(normal.getX(i))>.5 ? position.getZ(i) : position.getX(i);
+      const v=Math.abs(normal.getY(i))>.5 ? position.getZ(i) : position.getY(i);
+      uv.setXY(i,u*2.4,v*2.4);
+    }
   }
   mesh(geometry, material, x = 0, y = 0, z = 0) {
     const m = new THREE.Mesh(geometry, material);

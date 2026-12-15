@@ -27,16 +27,9 @@ export function buildSproRetail(cafe) {
     const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
     return add(new THREE.TubeGeometry(curve,14,radius,7,false),mat,x,y,z);
   }
-  // Scale the speckle in metres on each face so the narrow exposed edges
-  // carry the same grain as the top of the shelf.
   for(const y of [bottom,middle,top]){
-    const shelf=box(2.85,.065,.37,cafe.cork,0,y-.0325,.185),g=shelf.geometry;
-    const normals=g.getAttribute('normal'),pos=g.getAttribute('position'),uv=g.getAttribute('uv');
-    for(let i=0;i<uv.count;i++){
-      const u=Math.abs(normals.getX(i))>.5 ? pos.getZ(i) : pos.getX(i);
-      const v=Math.abs(normals.getY(i))>.5 ? pos.getZ(i) : pos.getY(i);
-      uv.setXY(i,u*2.4,v*2.4);
-    }
+    const shelf=box(2.85,.065,.37,cafe.cork,0,y-.0325,.185);
+    cafe.fitCorkGrain(shelf.geometry);
   }
   cafe.block(cafe.bounds.maxX-.415,cafe.bounds.maxX,-9.105,-6.255,top,'SPRO retail shelves');
 
