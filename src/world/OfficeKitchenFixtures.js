@@ -212,3 +212,56 @@ export function kitchenPlanterVines(){
   return new THREE.Mesh(mergeGeometries(parts),
     new THREE.MeshStandardMaterial({vertexColors:true,roughness:.78,side:THREE.DoubleSide}));
 }
+
+// In the 0:45 and 0:50 views the color display and a separate dark plaque
+// face the dining chairs. The visible cable drops behind the chair backs.
+export function kitchenPierDisplay() {
+  const rack=new THREE.Group(),parts=[];
+  rack.name='Kitchen pier display and cable';
+  const dark=new THREE.Color('#292727'),silver=new THREE.Color('#7f807d');
+  const box=(w,h,d,color,x,y,z)=>piece(parts,new THREE.BoxGeometry(w,h,d),color,x,y,z);
+  const screenX=-.105, height=2.205;
+  box(.145,.13,.019,dark,screenX,height,.010);
+  box(.232,.202,.023,dark,screenX,height,.028);
+  box(.168,.218,.006,silver,.121,height+.003,.004);
+  box(.158,.208,.004,dark,.121,height+.003,.009);
+  const wire=new THREE.CatmullRomCurve3([
+    [screenX+.04,height-.091,.027],[-.040,1.97,.007],[-.039,1.64,.006],
+    [-.030,1.12,.006],[-.017,.55,.006],[-.009,.27,.008],[.019,.15,.019],
+  ].map(v=>new THREE.Vector3(...v)));
+  piece(parts,new THREE.TubeGeometry(wire,26,.0038,6,false),new THREE.Color('#4b4844'),0,0,0);
+  for(const y of [.51,1.57])box(.015,.007,.008,silver,y<1?-.017:-.038,y,.011);
+  rack.add(new THREE.Mesh(mergeGeometries(parts),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.62})));
+
+  // A single atlas for both faces. The program and plaque lettering are
+  // too small to transcribe; only color, line weight and placement are fitted.
+  const sheet=document.createElement('canvas');sheet.width=384;sheet.height=180;
+  const ink=sheet.getContext('2d');
+  const wash=ink.createLinearGradient(0,0,150,180);
+  wash.addColorStop(0,'#283e77');wash.addColorStop(.44,'#672b73');wash.addColorStop(.74,'#323859');wash.addColorStop(1,'#612c6b');
+  ink.fillStyle=wash;ink.fillRect(0,0,192,180);
+  for(const [x,y,r,c] of [[28,29,13,'#ceb9cf'],[66,28,11,'#7eadbe'],[109,30,13,'#d299b4'],
+    [149,26,11,'#849bc8'],[151,137,11,'#ac639b'],[24,144,9,'#8969ba']]){
+    ink.fillStyle=c;ink.beginPath();ink.arc(x,y,r,0,Math.PI*2);ink.fill();
+    ink.fillStyle='#756f96';ink.fillRect(x-r*.67,y+r*.38,r*1.34,r*.32);
+  }
+  for(let j=0;j<9;j++){
+    const w=8+(j*7)%9;ink.fillStyle=j%3?'#e5d7e5':'#bfc7d7';
+    ink.fillRect(10+j*19,91+(j%2)*2,w,5);ink.fillRect(12+j*19,101,w*.76,3);
+  }
+  ink.fillStyle='#2e3034';ink.fillRect(192,0,192,180);
+  ink.fillStyle='#696970';ink.fillRect(201,17,174,2);
+  for(let row=0;row<6;row++){
+    ink.fillStyle=row===0?'#8e8d94':'#606167';
+    ink.fillRect(207,34+row*17,153-(row*31)%78,row===0?4:2);
+  }
+  const map=new THREE.CanvasTexture(sheet);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+  for(const [i,x,w,h,z] of [[0,screenX,.215,.183,.040],[1,.121,.151,.201,.0115]]){
+    const geo=new THREE.PlaneGeometry(w,h),uv=geo.attributes.uv;
+    for(let n=0;n<uv.count;n++)uv.setX(n,.004+(i+uv.getX(n)*.984)*.5);
+    const mat=new THREE.MeshStandardMaterial({map,roughness:i?.62:.29,
+      emissive:i?'#111113':'#a8adc4',emissiveMap:map});
+    const face=new THREE.Mesh(geo,mat);face.position.set(x,height,z);rack.add(face);
+  }
+  return rack;
+}

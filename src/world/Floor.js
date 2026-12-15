@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { counterDisplay, diningSupplies, islandSetting, kitchenPlanterVines, linedBasket } from './OfficeKitchenFixtures.js';
+import { counterDisplay, diningSupplies, islandSetting, kitchenPierDisplay, kitchenPlanterVines, linedBasket } from './OfficeKitchenFixtures.js';
 import { addDeskWindowFinishes } from './OfficeWindowShades.js';
 import { addOfficeWindowTree } from './OfficeWindowTree.js';
 import { finishWorktops, keyboardCase, desktopMouse, firstDeskAccessories } from './OfficePeripherals.js';
@@ -644,6 +644,10 @@ export function buildFloor(scene, shell, arena) {
   const pierPaint=wallMat.clone();
   pierPaint.emissive.set('#78766e');
   box(pier.width,KITCHEN_CEIL,pier.depth,pierPaint,pier.x,0,pier.z);
+  const display=kitchenPierDisplay();
+  display.rotation.y=-Math.PI/2;
+  display.position.set(pier.x-pier.width/2,0,pier.z);
+  g.add(display);
   const vines=kitchenPlanterVines();
   vines.position.set(pier.x,1.996,pier.z+pier.depth/2+.298);
   g.add(vines);
