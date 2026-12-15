@@ -84,68 +84,113 @@ export function dressLobbyTopiaries(group,planters) {
   addBeads(group,pearl,new THREE.MeshStandardMaterial({color:'#f5eddb',metalness:.17,roughness:.29}));
 }
 
+// A short flat fir spray, with needles diverging from its central twig.
+function firSprays(poses) {
+  const vertices=[],colors=[];
+  for(let i=0;i<13;i++){
+    const t=i/13, y=-.5+t, reach=.33*(1-.78*t);
+    for(const side of [-1,1]){
+      vertices.push(-.024,y,0, .024,y+.07,0, side*reach,y+.20,.05*Math.sin(i*1.9));
+      colors.push(.27,.34,.18, .39,.46,.19, .59,.63,.34);
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geo.computeVertexNormals();
+  const mat=new THREE.MeshStandardMaterial({vertexColors:true,color:'#797d52',side:THREE.DoubleSide,roughness:.85});
+  const mesh=new THREE.InstancedMesh(geo,mat,poses.length);
+  const transform=new THREE.Object3D();
+  for(const [i,[x,y,z,rx,ry,rz,size]] of poses.entries()){
+    transform.position.set(x,y,z);
+    transform.rotation.set(rx,ry,rz);
+    transform.scale.setScalar(size);
+    transform.updateMatrix();mesh.setMatrixAt(i,transform.matrix);
+  }
+  return mesh;
+}
+
 // The gold wreath sits inside the central transom in both IMG_0212 and IMG_0213.
 export function entranceWreath(environment) {
   const group=new THREE.Group();
   group.name='Spear transom wreath';
-  const backing=new THREE.Mesh(new THREE.TorusGeometry(.335,.089,8,48),
-    new THREE.MeshStandardMaterial({color:'#4b4630',roughness:.86}));
+  const backing=new THREE.Mesh(new THREE.TorusGeometry(.302,.132,10,56),
+    new THREE.MeshStandardMaterial({color:'#3d4026',roughness:.9}));
   backing.scale.y=1.12;
   group.add(backing);
-  const gold=new THREE.MeshStandardMaterial({color:'#e8bd59',metalness:.83,roughness:.21,envMap:environment});
-  const champagne=new THREE.MeshStandardMaterial({color:'#e5d6ab',metalness:.62,roughness:.32,envMap:environment});
+  const gold=new THREE.MeshStandardMaterial({color:'#e6ad3c',metalness:.86,roughness:.18,envMap:environment});
+  const champagne=new THREE.MeshStandardMaterial({color:'#d3bb85',metalness:.73,roughness:.30,envMap:environment});
   const polished=[],satin=[],lights=[];
-  // Stagger three rings around the wire form and leave the middle open.
-  for(let row=0;row<3;row++){
-    const count=[31,37,42][row];
+
+  // Follow the curved front of the ring. Small ornaments fill the interstices
+  // between the larger ones, including the inner and outer returns.
+  let seed=212;
+  const sample=()=>{
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    return seed/4294967296;
+  };
+  for(let row=0;row<5;row++){
+    const count=21+row*5;
     for(let i=0;i<count;i++){
-      const a=2*Math.PI*(i+.43*row)/count;
-      const r=.255+row*.075+.009*Math.sin(17*a+row);
+      const a=2*Math.PI*(i+.47*row+.30*(sample()-.5))/count;
+      const r=.192+row*.053+.017*(sample()-.5);
       const x=r*Math.cos(a),y=1.12*r*Math.sin(a);
-      const z=row===1?-.080:-.035;
-      const size=.031+.025*(.5+.5*Math.sin(i*4.31+row));
-      (i%7===0?satin:polished).push([x,y,z+.014*Math.sin(7*a),size]);
-      polished.push([x-.035*Math.sin(a),y+.035*Math.cos(a),z-.025,.019+.007*Math.cos(i)]);
-      lights.push([x+.018*Math.cos(3*a),y+.021*Math.sin(5*a),z-size*.92,.007+.004*(i%3)/2]);
+      const z=-Math.sqrt(Math.max(0,.135**2-(r-.302)**2));
+      const size=.022+.032*sample();
+      (sample()<.21?satin:polished).push([x,y,z,size]);
+      polished.push([x-.028*Math.sin(a),y+.028*Math.cos(a),z-.025,.012+.011*sample()]);
+      lights.push([x+.018*Math.sin(a),y-.013*Math.cos(a),z-size,.005+.005*sample()]);
     }
   }
+  const tips=[];
+  for(let i=0;i<220;i++){
+    const a=i*2.39996, r=.17+.245*sample();
+    const z=-Math.sqrt(Math.max(0,.139**2-(r-.302)**2));
+    tips.push([r*Math.cos(a),1.12*r*Math.sin(a),z+.015,
+      sample()*.8,sample()*2,a-1.57+.65*sample(),.079+.04*sample()]);
+  }
+  group.add(firSprays(tips));
   addBeads(group,polished,gold);
   addBeads(group,satin,champagne);
-  addBeads(group,lights,new THREE.MeshBasicMaterial({color:'#fff0b2',toneMapped:false}));
+  addBeads(group,lights,new THREE.MeshBasicMaterial({color:'#fff1af',toneMapped:false}));
 
-  // A folded strip has two differently facing facets down its length. Loops
-  // and tails share one geometry so the metallic ribbon catches the door light.
+  // The stiff ribbon bunches at the knot, then opens into wide, creased
+  // loops. Offset the folds across its width so ridges run diagonally.
   const ribbon=[];
-  function strip(curve,width,twist) {
-    const rows=[];
-    for(let i=0;i<=18;i++){
-      const t=i/18, center=curve.getPoint(t),tangent=curve.getTangent(t);
-      const angle=twist*Math.sin(t*Math.PI);
+  function strip(curve,width,twist,phase) {
+    let previous;
+    const steps=24,pleats=6;
+    for(let i=0;i<=steps;i++){
+      const t=i/steps, center=curve.getPoint(t), tangent=curve.getTangent(t);
+      const angle=twist*Math.sin(t*Math.PI)+.42*Math.sin(4*Math.PI*t+phase);
       const across=new THREE.Vector3(-tangent.y,tangent.x,0).normalize();
       across.multiplyScalar(Math.cos(angle));across.z=Math.sin(angle);
-      rows.push([center.clone().addScaledVector(across,-width/2),
-        center.clone().add(new THREE.Vector3(0,0,-.014)),
-        center.clone().addScaledVector(across,width/2)]);
-    }
-    for(let i=1;i<rows.length;i++){
-      for(let col=0;col<2;col++){
-        const a=rows[i-1],b=rows[i];
-        for(const v of [a[col],b[col],b[col+1],a[col],b[col+1],a[col+1]])ribbon.push(v.x,v.y,v.z);
+      const row=[];
+      for(let j=0;j<=pleats;j++){
+        const u=j/pleats-.5;
+        const spread=width*(.50+.50*Math.min(1,t*8));
+        const p=center.clone().addScaledVector(across,u*spread);
+        p.z+=.018*Math.sin(24*t+7*u+phase)+.012*Math.sin(20*u-8*t)
+          +.010*Math.abs(u)*Math.sin(53*t+phase);
+        row.push(p);
       }
+      if(previous)for(let j=0;j<pleats;j++){
+        for(const v of [previous[j],row[j],row[j+1],previous[j],row[j+1],previous[j+1]])ribbon.push(v.x,v.y,v.z);
+      }
+      previous=row;
     }
   }
-  for(const side of [-1,1]){
-    const v=(x,y,z)=>new THREE.Vector3(x*side,y,z);
-    strip(new THREE.CubicBezierCurve3(v(0,.35,-.11),v(.25,.69,-.12),
-      v(.29,.35,-.27),v(.015,.36,-.15)),.082,side*.76);
-    strip(new THREE.CubicBezierCurve3(v(0,.35,-.13),v(.11,.27,-.22),
-      v(.03,.15,-.16),v(.13,.07,-.18)),.079,side*.95);
-  }
+  const v=(x,y,z)=>new THREE.Vector3(x,y,z);
+  const fold=(a,b,c,d,width,twist,phase)=>strip(new THREE.CubicBezierCurve3(a,b,c,d),width,twist,phase);
+  fold(v(-.01,.34,-.18),v(-.17,.74,-.10),v(-.32,.47,-.23),v(.015,.33,-.21),.145,1.14,.3);
+  fold(v(.015,.33,-.16),v(.32,.65,-.22),v(.26,.32,-.28),v(-.015,.32,-.22),.143,-1.05,1.8);
+  fold(v(0,.33,-.21),v(-.09,.25,-.28),v(-.045,.04,-.19),v(-.15,-.15,-.24),.117,.76,.8);
+  fold(v(.02,.33,-.19),v(.16,.24,-.29),v(.13,.12,-.17),v(.24,.035,-.22),.134,-1.17,2.1);
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(ribbon,3));
   geo.computeVertexNormals();
   const weave=champagne.clone();
-  weave.side=THREE.DoubleSide;weave.roughness=.45;
+  weave.side=THREE.DoubleSide;weave.roughness=.32;
   group.add(new THREE.Mesh(geo,weave));
   return group;
 }
