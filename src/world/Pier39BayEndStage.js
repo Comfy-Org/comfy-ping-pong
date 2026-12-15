@@ -1,5 +1,6 @@
 // Stage position from OSM node 11390824776. Dimensions of the apron,
 // proscenium and benches are estimates from the Pier 39 performance photos.
+import * as THREE from 'three';
 import {beam, finishPierTimber, turned} from './WaterfrontFixtures.js';
 import {facadeLettering} from './FacadeLettering.js';
 import {printedDisplay} from './ShopFixtures.js';
@@ -105,6 +106,50 @@ function pavilionRoof(batch,frame,materials,u,d,run,span,eave,rise){
   turned(batch,red,cx,cz,[[top+.14,.033],[top+.19,.095],[top+.27,.104],[top+.33,.067],[top+.35,0]],12);
 }
 
+// The two drops hang from gathered heads. Their folds spread out near the
+// deck and the downstage leaf laps slightly over the other at the center.
+function stageCurtain(parent, front) {
+  const positions = [], colors = [], indices = [];
+  const columns = 96, rows = 6;
+  for (const side of [-1, 1]) {
+    const base = positions.length / 3;
+    for (let row = 0; row <= rows; row++) {
+      const height = row / rows;
+      for (let col = 0; col <= columns; col++) {
+        const t = col / columns;
+        const phase = t * Math.PI * 18 + .56 * Math.sin(t * 13 + side)
+          + (1 - height) * .48 * Math.sin(t * 19 + side);
+        const fold = Math.cos(phase);
+        const fullness = (.072 + .021 * Math.sin(t * 11 + side)) * (1.21 - .31 * height);
+        const u = back + .28 + fullness * fold + (side === 1 ? .075 : 0);
+        const d = middle + side * (t * (halfWidth + .035) - .045);
+        const hem = .592 + .018 * fold + .009 * Math.sin(phase * .53);
+        positions.push(...front.point(u, hem + (3.63 - hem) * height, d));
+        const depth = .78 + .19 * fold - .10 * height ** 4;
+        colors.push(depth, depth, depth);
+        if (row && col) {
+          const i = base + row * (columns + 1) + col;
+          const a = i - columns - 2, b = a + 1;
+          if (side === 1) indices.push(a,b,i,a,i,i-1);
+          else indices.push(a,i,b,a,i-1,i);
+        }
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const drape = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    color: 0xa52a3b, roughness: .94, emissive: 0x310b12,
+    vertexColors: true, side: THREE.DoubleSide,
+  }));
+  drape.name = 'Bay End Stage velvet drops';
+  drape.receiveShadow = true;
+  parent.add(drape);
+}
+
 // UVs on the pier are world (x,-z). Rotate about the world origin so the
 // boards and their fixings remain a consistent size across irregular panels.
 export function stageDeckMaterial(decking, point, along, across, tint) {
@@ -132,7 +177,7 @@ export function buildBayEndStage(batch,parent,front,wall,solid,point,decking){
   };
   const gold=paint('#da9b27'),cream=paint('#f6dc83'),red=paint('#bd372e');
   const white=paint('#fff0d9'),blue=paint('#379fc1'),wood=paint('#996e4a');
-  const iron=paint('#3c4847',.25),curtain=paint('#922430'),shadow=paint('#611927');
+  const iron=paint('#3c4847',.25);
   const box=(m,a,b,y0,y1,d0,d1)=>front.box(m,a,b,y0,y1,d0,d1);
   const p=(u,y,d)=>front.point(u,y,d);
   const faceAt=(u,d0,d1)=>wall(point(u,d1),point(u,d0));
@@ -167,6 +212,13 @@ export function buildBayEndStage(batch,parent,front,wall,solid,point,decking){
       const ends=side*Math.sign(depth-d)>0 ? [back,back+2.77] : [back+2.77,back];
       const f=wall(point(ends[0],depth),point(ends[1],depth));
       scrollwork.add(f,.11,.65,.002,2.55,1.83,0);
+      // Stepped red and gilt picture frames project past the painted infill.
+      for (const [inset, width, reach, finish] of [[.065,.054,.039,red],[.119,.028,.055,cream]]) {
+        const left = inset, right = f.length - inset;
+        const bottom = .59 + inset, top = 2.58 - inset;
+        for (const y of [bottom, top-width]) f.box(finish,left,right,y,y+width,.003,reach);
+        for (const x of [left,right-width]) f.box(finish,x,x+width,bottom+width,top-width,.003,reach);
+      }
     }
     for(const h of [.61,2.48])box(red,back,back+2.78,h,h+.047,d-.12,d+.12);
     for(const u of [back+.10,back+2.71]){
@@ -180,12 +232,7 @@ export function buildBayEndStage(batch,parent,front,wall,solid,point,decking){
     box(red,back+.12,back+.32,.56,3.59,d-.11,d+.11);
   }
   scrollwork.finish();
-  // Serrated folds cast vertical highlights across the curtain.
-  for(let i=0;i<48;i++){
-    const d0=middle-halfWidth+i*2*halfWidth/48,d1=d0+2*halfWidth/48;
-    const u0=back+.22+.085*(i%2),u1=back+.22+.085*((i+1)%2);
-    batch.quad(i%2?curtain:shadow,p(u0,.57,d0),p(u1,.57,d1),p(u1,3.58,d1),p(u0,3.58,d0));
-  }
+  stageCurtain(parent, front);
   // Relative peak heights and offsets are estimated from the audience view.
   const roofPaint={white,blue,red};
   const mainU=back+1.42,mainD=middle-.74;
