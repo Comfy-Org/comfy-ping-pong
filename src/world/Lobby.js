@@ -2915,7 +2915,8 @@ export class Lobby {
     // Parked, along both curbs (as in Street View), clear of the entrance and the corners.
     const parked = [
       ...[5.2, 12.55, 21, 33, 39.5].map((x) => [x, SPEAR.near + 1.2, Math.PI / 2]),
-      ...[-6, 4].map((x) => [x, SPEAR.far - 1.2, -Math.PI / 2]),
+      [-6,SPEAR.far-1.2,-Math.PI/2],
+      [8.64,SPEAR.far-1.2,Math.PI/2,{kind:'workPickup',color:'#ecefea'}],
       [21.96,SPEAR.far-1.2,Math.PI/2,{kind:'pickup',color:'#e7e5de'}],
       ...[28.5, 41].map((x) => [x, SPEAR.far - 1.2, -Math.PI / 2]),
       ...[-26, -8, 2].map((z) => [HOWARD.near - 1.0, z, Math.PI]),
