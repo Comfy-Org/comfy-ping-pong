@@ -215,9 +215,9 @@ export class Lobby {
     // walkable edges of them).
     this.colliders.push(
       // Leave the historic Mission Street postal hall open inside the west edge.
-      { minX: -193, maxX: HOWARD.farWall, minZ: HOWARD_JOIN, maxZ: 9.4, name: 'building' },
+      { minX: -193, maxX: -179, minZ: HOWARD_JOIN, maxZ: -4.9, name: 'building' },
+      { minX: -179, maxX: HOWARD.farWall, minZ: HOWARD_JOIN, maxZ: 9.4, name: 'building' },
       { minX: -200, maxX: -193, minZ: HOWARD_JOIN, maxZ: -62, name: 'building' },
-      { minX: -200, maxX: -193, minZ: 3, maxZ: 9.4, name: 'building' },
       { minX: -200, maxX: -39.8, minZ: SPEAR.farWall, maxZ: 200, name: 'building' },
       { minX: -15.4, maxX: 200, minZ: 35.1, maxZ: 200, name: 'building' }
     );

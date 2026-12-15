@@ -11,7 +11,9 @@ const waterfront = [-228.7,-157];
 export const missionHotelWalk = [northeast,[-227.3,-152.2],waterfront];
 // OSM 774719166–167 and 772237895/898. Both Mission sidewalks reach Spear.
 const spearWest=[-231.3,7.2], spearEast=[-207.5,7.6];
-export const annexWalks=[[southwest,[-206,-53.1],[-206.9,-15.3],spearEast],[northwest,spearWest]];
+export const annexWalks=[[southwest,[-206,-53.1],[-206.9,-15.3],spearEast],[northwest,spearWest],
+  // Spear footway 774719149 to the Annex entrance link 1589887164.
+  [spearEast,[-183.6,8.24]]];
 export const missionCrosswalks = [
   [northwest,northeast], [northeast,southeast], [southeast,southwest],
   [southwest,northwest], [waterfront,[-204,-152.9]], [spearEast,spearWest], [spearWest,[-231.6,29.5]],

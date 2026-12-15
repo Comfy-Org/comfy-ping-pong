@@ -6,6 +6,7 @@ Library of Congress, Prints and Photographs Division. No known restrictions
 on publication. Original image IDs (LC-DIG-highsm):
 20862, 20863, 20860, 20861, 20859, 20858, 20857, 20856, 20855, 20869,
 20868, 20867, 20866, 20865, 20864.
+Spear Street panels: 20873, 20852, 20853, 20854 and 20872.
 Catalog example: https://www.loc.gov/item/2013630284/
 
 Mliu92, Wikimedia Commons. Each of the following photographs was resized
@@ -18,3 +19,4 @@ https://commons.wikimedia.org/wiki/File:History_of_San_Francisco_mural_03_by_Ant
 https://commons.wikimedia.org/wiki/File:History_of_San_Francisco_mural_11_by_Anton_Refregier_in_Rincon_Center.jpg
 https://commons.wikimedia.org/wiki/File:History_of_San_Francisco_mural_23_by_Anton_Refregier_in_Rincon_Center.jpg
 https://commons.wikimedia.org/wiki/File:History_of_San_Francisco_mural_26_by_Anton_Refregier_in_Rincon_Center.jpg
+https://commons.wikimedia.org/wiki/File:History_of_San_Francisco_mural_18_by_Anton_Refregier_in_Rincon_Center.jpg

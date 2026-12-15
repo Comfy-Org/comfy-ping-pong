@@ -2,7 +2,7 @@
 // Bay proportions and setbacks follow the 1943 SF Memory and 2008 Hofmann views.
 import { facadeLettering } from './FacadeLettering.js';
 
-import { allowPostalLobby, buildPostalLobby, missionEnds, postalFloor } from './RinconPostalLobby.js';
+import { allowPostalLobby, buildPostalLobby, missionEnds, spearEnds, postalFloor } from './RinconPostalLobby.js';
 
 export const ANNEX_ID = 44106213;
 const missionBays=Array.from({length:8},(_,i)=>6.24+i*9.49);
@@ -41,7 +41,7 @@ function relief(w,center,m) {
   }
 }
 
-function elevation(w,centers,doors,m,parent) {
+function elevation(w,centers,doors,m,parent,stepped=true) {
   w.panel(m.stone,0,w.length,0,parapet,-.09);
   w.box(m.base,0,w.length,0,1.15,-.10,.13);
   const first=centers[0]-3.25, last=centers.at(-1)+3.25;
@@ -62,7 +62,7 @@ function elevation(w,centers,doors,m,parent) {
       for(const dx of [-.18,.18])w.box(m.frame,u+dx-.025,u+dx+.025,.90,1.36,.32,.405);
       facadeLettering(parent,w,'UNITED STATES POST OFFICE',u,3.04,.323,3.15,.19);
       facadeLettering(parent,w,'RINCON ANNEX',u,2.80,.323,1.88,.15);
-      for(let j=0;j<3;j++)w.box(m.base,u-1.58,u+1.58,.012,.09*(j+1),.31,.99-j*.22);
+      if(stepped)for(let j=0;j<3;j++)w.box(m.base,u-1.58,u+1.58,.012,.09*(j+1),.31,.99-j*.22);
     }
   }
   for(const u of [2.5,w.length-2.5])sash(w,u,.75,1.2,9.97,2,14,m);
@@ -81,8 +81,8 @@ export function buildRinconAnnex(parent,batch,wall,ring,solid,glass) {
   batch.floor(m.stone,ring,parapet);
   const mission=wall(...missionEnds);
   elevation(mission,missionBays,missionDoors,m,parent);
-  const spear=wall([-203.4,4.5],[-112.9,7]);
-  elevation(spear,Array.from({length:9},(_,i)=>10.43+i*9.49),[1],m,parent);
+  const spear=wall(...spearEnds);
+  elevation(spear,Array.from({length:9},(_,i)=>10.43+i*9.49),[1],m,parent,false);
   const steuart=wall([-111.4,-74.3],[-201.2,-78.3]);
   elevation(steuart,Array.from({length:9},(_,i)=>6.6+i*9.49),[],m,parent);
   // The visible upper addition stands back from all three historic elevations.
@@ -94,7 +94,7 @@ export function buildRinconAnnex(parent,batch,wall,ring,solid,glass) {
     for(let j=0;j<count;j++)sash(w,(j+.5)*w.length/count,2.85,19.1,21.55,2,2,m);
   }
   batch.floor(m.stone,setback,22.8);
-  buildPostalLobby(mission,parent,solid);
+  buildPostalLobby(mission,spear,wall,parent,solid);
   batch.finish(parent,'Rincon Annex');
 }
 
