@@ -1842,6 +1842,8 @@ export class Lobby {
       const [v0, v1] = [c + side * CURB_W * 0, c + side * (RAMP_D + 0.001)].sort((a, b) => a - b);
       return ax === 'x' ? [a0, a1, v0, v1] : [v0, v1, a0, a1];
     });
+    // The west end of this original block now carries the Mission roadbed.
+    notches.push([-235,-201,HOWARD_JOIN,SPEAR.near]);
     const concrete = { pos: [], uv: [], mat };
     const setts = paverTexture(); setts.repeat.set(1 / 1.2, 1 / 1.2);
     const granite = { pos: [], uv: [], mat: new THREE.MeshStandardMaterial({ map: setts, roughness: 0.88 }) };

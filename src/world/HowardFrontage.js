@@ -1,3 +1,4 @@
+import { ANNEX_ID, buildRinconAnnex } from './RinconAnnex.js';
 import {northPointPalms} from './NorthPointMedian.js';
 import {alcatrazSlipReflections,buildNorthPointFront,northPointCut} from './PierTwentyNine.js';
 import { buildCruisePlaza, cruiseMedianPalms, cruiseTerrainCut } from './CruiseTerminalPlaza.js';
@@ -290,7 +291,7 @@ export class HowardFrontage {
   }
 
   static models(id) {
-    return id === EPIC_ID || RINCON_IDS.includes(id) || id === STEUART || id === EMBARCADERO_188 || id === YMCA || id === GRIFFON || id === HARBOR_COURT;
+    return id === ANNEX_ID || id === EPIC_ID || RINCON_IDS.includes(id) || id === STEUART || id === EMBARCADERO_188 || id === YMCA || id === GRIFFON || id === HARBOR_COURT;
   }
 
   constructor(parent, reflections, paving, asphalt) {
@@ -328,6 +329,11 @@ export class HowardFrontage {
     for (const id of TOWERS) {
       const b = byId.get(id);
       if (b) this.tower(footprint(b), b.h);
+    }
+    const annex=byId.get(ANNEX_ID);
+    if(annex){
+      const batch=new SurfaceBatch();
+      buildRinconAnnex(this.parent,batch,(a,b)=>new Wall(batch,a,b),footprint(annex),solid,this.clearGlass);
     }
     const steuart = byId.get(STEUART);
     if (steuart) this.steuart(footprint(steuart), steuart.h);
