@@ -604,11 +604,11 @@ export function buildFloor(scene, shell, arena) {
   // Kitchen: exposed ceiling, the deck sprayed with grey-white fireproofing, white round ducts,
   // a run of pipes and a cable tray (the pendants come from the layout).
   // (Lit from below by bounce light the renderer doesn't model, so it glows a little itself.)
-  const kTex = sprayTexture();
-  const spray = new THREE.MeshStandardMaterial({ map: kTex, emissive: 0x8d8a84, emissiveMap: kTex, roughness: 1, side: THREE.DoubleSide });
+  const kTex = sprayTexture(.78);
+  const spray = new THREE.MeshStandardMaterial({ map: kTex, emissive: 0xa4a198, emissiveMap: kTex, roughness: 1, side: THREE.DoubleSide });
   spray.bumpMap = spray.map;
-  spray.bumpScale = 1.1;
-  finish(KITCHEN, spray, 2, KITCHEN_CEIL, true);
+  spray.bumpScale = .003;
+  finish(KITCHEN, spray, .68, KITCHEN_CEIL, true);
   const width = KITCHEN.maxX - KITCHEN.minX;
   const middleX = (KITCHEN.maxX + KITCHEN.minX) / 2;
   const kduct = mat(0xf1efea, { roughness: 0.65, metalness: 0.12 });
@@ -618,6 +618,18 @@ export function buildFloor(scene, shell, arena) {
     duct.rotation.z = Math.PI / 2;
     duct.position.set(middleX, KITCHEN_CEIL - 0.22, z + 0.25);
     g.add(duct);
+    // Narrow collars wrap the painted round duct. The conduit hangs tight
+    // to the deck next to it, as seen above the pendants at 0:50.
+    const conduit = new THREE.Mesh(new THREE.CylinderGeometry(.019,.019,width,10),kduct);
+    conduit.rotation.z=Math.PI/2;
+    conduit.position.set(middleX,KITCHEN_CEIL-.085,z+.49);
+    g.add(conduit);
+    for(const u of [-.34,0,.34]){
+      const collar=new THREE.Mesh(new THREE.CylinderGeometry(.122,.122,.028,16),kduct);
+      collar.rotation.z=Math.PI/2;
+      collar.position.copy(duct.position);collar.position.x+=width*u;
+      g.add(collar);
+    }
   }
   box(0.16, KITCHEN_CEIL - DROP_CEIL, KITCHEN.maxZ - KITCHEN.minZ, wallMat,
     KITCHEN.minX, DROP_CEIL, (KITCHEN.minZ + KITCHEN.maxZ) / 2, { cast: false });
@@ -1466,7 +1478,7 @@ function grilleTexture() {
 }
 
 /** Sprayed-on fireproofing on an exposed deck: lumpy, grey-white, with darker pits. */
-function sprayTexture() {
+function sprayTexture(paintOpacity=0) {
   const N = 256;
   const c = document.createElement('canvas');
   c.width = c.height = N;
@@ -1487,6 +1499,10 @@ function sprayTexture() {
         x.fill();
       }
     }
+  }
+  if(paintOpacity){
+    x.fillStyle='rgba(226,223,214,'+paintOpacity+')';
+    x.fillRect(0,0,N,N);
   }
   return canvasTex(c);
 }
