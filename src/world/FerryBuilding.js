@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { allowFootprint } from './WalkableFootprint.js';
 import { facadeLettering } from './FacadeLettering.js';
-import { galleryPostPitch, galleryPostLine, promenadeZone, allowBaysideWalk, buildBaysideWalk } from './FerryPromenade.js';
+import { promenadeAggregate, promenadeFinishShader, galleryPostPitch, galleryPostLine, promenadeZone, allowBaysideWalk, buildBaysideWalk } from './FerryPromenade.js';
 import { addMarketCartCollisions, buildMarketplace, marketFinish, marketBounds, marketZone } from './FerryMarketplace.js';
 import { northArcadeZone, allowNorthArcade, buildNorthArcade } from './FerryNorthArcade.js';
 import { sidePassages, allowSidePassages, buildSidePassages, outsideOpenings, passageZone } from './FerrySidePassages.js';
@@ -336,20 +336,22 @@ function galleryGlass(base) {
 
 // Project the game-built wharf onto the recessed shopfronts. The rail,
 // benches and basket occupy a narrow depth range in the bayside photograph.
-function cafeShopGlass(base) {
+function cafeShopGlass(base,aggregate) {
   const glass=base.clone();
   const wharf=new THREE.TextureLoader().load(new URL('./textures/ferry-cafe-wharf.webp',import.meta.url).href);
   wharf.colorSpace=THREE.SRGBColorSpace;
   wharf.anisotropy=4;
   glass.onBeforeCompile=shader=>{
     shader.uniforms.wharfStrip={value:wharf};
+    shader.uniforms.pavementMap={value:aggregate};
     shader.uniforms.ferryOrigin={value:new THREE.Vector2(...origin)};
     shader.uniforms.ferryAxis={value:new THREE.Vector2(cs,sn)};
     shader.vertexShader='varying vec3 storefront;\n'+shader.vertexShader.replace(
       '#include <project_vertex>','#include <project_vertex>\nstorefront=(modelMatrix*vec4(transformed,1.)).xyz;');
     shader.fragmentShader=`varying vec3 storefront;
       uniform vec2 ferryOrigin, ferryAxis;
-      uniform sampler2D wharfStrip;
+      uniform sampler2D wharfStrip, pavementMap;
+      ${promenadeFinishShader}
       `+shader.fragmentShader.replace('#include <opaque_fragment>',`
         vec2 towardBay=vec2(ferryAxis.y,-ferryAxis.x);
         vec2 local=storefront.xz-ferryOrigin;
@@ -364,9 +366,9 @@ function cafeShopGlass(base) {
           if(h<.05){
             float floorHit=(.046-storefront.y)/min(-.001,ray.y);
             vec2 pavement=local+floorHit*ray.xz;
-            vec2 tile=vec2((dot(pavement,ferryAxis)+109.)/2.65,(dot(pavement,towardBay)-58.65)/2.55);
-            vec2 seam=abs(fract(tile+.5)-.5)/max(fwidth(tile),vec2(.0001));
-            sceneColor=vec3(.35,.33,.30)*mix(.88,1.,smoothstep(.0,1.2,min(seam.x,seam.y)));
+            vec2 deck=vec2(dot(pavement,ferryAxis),dot(pavement,towardBay));
+            vec2 uvFloor=(pavement+ferryOrigin)*vec2(1.,-1.)*${aggregate.repeat.x};
+            sceneColor=texture2D(pavementMap,uvFloor).rgb*promenadeFinish(deck);
           }
           // The gallery roof cuts off upward rays at its lip. Its nearer
           // columns pass in front of the reflected wharf as the viewer walks.
@@ -451,13 +453,13 @@ function cafeGalleryBay(batch,w,a,b,glass,{sash,edge,apron,reveal}) {
 
 // The architects extended the second floor 10 feet over the plaza. The 22
 // lunettes, continuous gallery sash and roof lettering follow bay-side photos.
-function baysideElevation(parent,batch,wall,solid,m,glass) {
+function baysideElevation(parent,batch,wall,solid,m,glass,aggregate) {
   const east=wall(point(0,56.2),point(-1,56.2));
   const trim=solid('#868b8c',.44), shop=solid('#404b4d');
   const shadedGlass=glass.clone();
   shadedGlass.color.set('#29343a');
   shadedGlass.reflectivity=.16;
-  const cafeGlass=cafeShopGlass(shadedGlass);
+  const cafeGlass=cafeShopGlass(shadedGlass,aggregate);
   const cafeMetal={sash:solid('#a59e90',.48),edge:solid('#c2b7a4',.38),
     apron:solid('#8b8582',.56),reveal:solid('#494748',.81)};
   // The bay lights the face of the projecting apron, including the narrow
@@ -562,8 +564,9 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   buildNorthArcade(batch,ground,solid,wall,point,rectangle,parent,marketFloor);
   buildSidePassages(parent,batch,ground,solid,wall,point,rectangle,baysideGlass,marketFloor);
   buildMarketplace(batch,ground,wall,solid,point,rectangle,parent,marketFloor);
-  baysideElevation(parent,batch,wall,solid,m,baysideGlass);
-  buildBaysideWalk(batch,ground,wall,solid,point,rectangle,parent);
+  const aggregate=promenadeAggregate();
+  baysideElevation(parent,batch,wall,solid,m,baysideGlass,aggregate);
+  buildBaysideWalk(batch,ground,wall,solid,point,rectangle,parent,aggregate);
   slab(m.roof,-100.8,100.8,8.85,19,14.78);
   slab(m.roof,-100.8,100.8,32,56.2,14.78);
   for(const [v,h,d,k] of [[19,14.8,19,17.45],[19,17.45,25.5,19.45],[25.5,19.45,32,17.45],[32,17.45,32,14.8]]) {

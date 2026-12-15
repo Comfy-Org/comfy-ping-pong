@@ -225,11 +225,38 @@ function buildCafeTables(batch,solid,point,iron,wood) {
   }
 }
 
-function finishPromenadeFloor(deck,point) {
+export function promenadeAggregate() {
   const aggregate=new THREE.TextureLoader().load(new URL('./textures/ferry-promenade-concrete.webp',import.meta.url).href);
   aggregate.colorSpace=THREE.SRGBColorSpace;
   aggregate.wrapS=aggregate.wrapT=THREE.RepeatWrapping;
   aggregate.repeat.setScalar(.95);aggregate.anisotropy=4;
+  return aggregate;
+}
+
+// Sample the same joints and canopy shade on the deck and in reflected rays.
+export const promenadeFinishShader = `
+    vec3 promenadeFinish(vec2 p) {
+      float cover=(1.0-smoothstep(98.0,101.0,abs(p.x)))
+          *(1.0-smoothstep(58.55,59.64,p.y));
+      vec3 tintColor=mix(vec3(1.0),vec3(.25,.27,.30),cover);
+      vec2 module=vec2(2.65,2.55);
+      vec2 grid=(p-vec2(-109.,58.65))/module;
+      vec2 slab=floor(grid);
+      float tint=fract(sin(dot(mod(slab,31.0),vec2(14.73,36.52)))*1587.16);
+      tintColor*=.92+.11*tint;
+      // Fine sawn joints across the existing wharf slabs. Filter the joint
+      // in screen space so distant seams do not shimmer at grazing angles.
+      if(p.y>56.3 && p.y<65.90 && abs(p.x)<110.){
+        vec2 jointDistance=abs(fract(grid+.5)-.5)*module;
+        vec2 footprint=max(fwidth(p),vec2(.0005));
+        vec2 joint=1.-smoothstep(vec2(.0015),vec2(.004)+footprint,jointDistance);
+        joint*=min(vec2(1.),vec2(.007)/footprint);
+        tintColor*=1.-.46*max(joint.x,joint.y);
+      }
+      return tintColor;
+    }`;
+
+function finishPromenadeFloor(deck,point,aggregate) {
   deck.map=aggregate;
   deck.userData.groundTiling=true;
   const [x,z]=point(0,0), [tx,tz]=point(1,0);
@@ -244,25 +271,10 @@ function finishPromenadeFloor(deck,point) {
     );
     shader.fragmentShader=`varying vec2 deckCoords;
       uniform vec2 benchCenters[${benches.length}], basketCenter;
+      ${promenadeFinishShader}
       `+shader.fragmentShader.replace(
       '#include <color_fragment>', `#include <color_fragment>
-      float cover=(1.0-smoothstep(98.0,101.0,abs(deckCoords.x)))
-          *(1.0-smoothstep(58.55,59.64,deckCoords.y));
-      diffuseColor.rgb*=mix(vec3(1.0),vec3(.25,.27,.30),cover);
-      vec2 module=vec2(2.65,2.55);
-      vec2 grid=(deckCoords-vec2(-109.,58.65))/module;
-      vec2 slab=floor(grid);
-      float tint=fract(sin(dot(mod(slab,31.0),vec2(14.73,36.52)))*1587.16);
-      diffuseColor.rgb*=.92+.11*tint;
-      // Fine sawn joints across the existing wharf slabs. Filter the joint
-      // in screen space so distant seams do not shimmer at grazing angles.
-      if(deckCoords.y>56.3 && deckCoords.y<65.90 && abs(deckCoords.x)<110.){
-        vec2 jointDistance=abs(fract(grid+.5)-.5)*module;
-        vec2 footprint=max(fwidth(deckCoords),vec2(.0005));
-        vec2 joint=1.-smoothstep(vec2(.0015),vec2(.004)+footprint,jointDistance);
-        joint*=min(vec2(1.),vec2(.007)/footprint);
-        diffuseColor.rgb*=1.-.46*max(joint.x,joint.y);
-      }
+      diffuseColor.rgb*=promenadeFinish(deckCoords);
       // The open iron castings leave a narrow contact shadow on the paving.
       // Evaluate the furniture only on the small strip that contains the seats.
       if(abs(deckCoords.y-64.)<1. && abs(deckCoords.x)<15.){
@@ -281,10 +293,10 @@ function finishPromenadeFloor(deck,point) {
   };
 }
 
-export function buildBaysideWalk(batch,ground,wall,solid,point,rect,parent) {
+export function buildBaysideWalk(batch,ground,wall,solid,point,rect,parent,aggregate) {
   const deck=solid('#fffdf9'), fascia=solid('#888980');
   const rail=solid('#668281',.50), wood=solid('#926c4d'), iron=solid('#4c5756');
-  finishPromenadeFloor(deck,point);
+  finishPromenadeFloor(deck,point,aggregate);
   const post=solid('#706d65',.47), collar=solid('#aa9b82',.41);
   for (const u of galleryPosts) {
     const [x,z]=point(u,galleryPostLine);
