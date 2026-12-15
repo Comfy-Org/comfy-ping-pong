@@ -2592,6 +2592,7 @@ export class Lobby {
     const pos = me.walk?.pos;
     this._t += dt;
     this.chestnutStreetcar?.update(dt,g.players,me);
+    this.frontage?.ground.carousel?.update(this._t,pos);
     if (this.frontage?.waterTime) this.frontage.waterTime.value = this._t;
     this._skyMesh?.position.copy(g.camera.position);
     // The glass doors part for anyone close (a little before you reach them).
