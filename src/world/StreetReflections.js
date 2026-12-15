@@ -45,13 +45,16 @@ export class StreetReflections {
   }
 
   /** Clear architectural glass reflects more strongly when seen along its surface. */
-  clearGlass(name, options = {}) {
+  clearGlass(name, { backOpacityScale = 1, ...options } = {}) {
     const material = this.glass(name, {
       transparent: true, depthWrite: false, side: THREE.DoubleSide, ...options,
     });
     material.forceSinglePass = true;
     material.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      shader.uniforms.uBackOpacityScale = { value: backOpacityScale };
+      shader.fragmentShader = 'uniform float uBackOpacityScale;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+        // Looking out of a shaded room, the bright street dominates the reflection.
+        if (!gl_FrontFacing) diffuseColor.a *= uBackOpacityScale;
         float grazing = 1.0 - abs(dot(normalize(vViewPosition), normal));
         diffuseColor.a += (1.0 - diffuseColor.a) * pow(clamp(grazing, 0.0, 1.0), 4.0);
         #include <opaque_fragment>
