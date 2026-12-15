@@ -1265,12 +1265,19 @@ export class Lobby {
     const C1 = CAFE_LINK.z1;
     const mid = (C0 + C1) / 2;
     const leafW = (C1 - C0) / 2;
+    const clear=this._corridorProbe.apply(new THREE.MeshStandardMaterial({
+      color:'#57616a',transparent:true,opacity:.20,depthWrite:false,
+      side:THREE.DoubleSide,roughness:.09,
+    }),{strength:.98,normalWeight:.89,blur:.68,backOpacity:.24});
     const leaves = [-1, 1].map((s) => {
       const leaf = new THREE.Group();
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.015, 2.3, leafW - 0.02), this._glass);
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(leafW - .015,2.30),clear);
       p.position.y = 1.17;
+      p.rotation.y = Math.PI/2;
       leaf.add(p);
       this._box(0.05, 0.05, leafW - 0.02, this._satin, 0, 2.27, 0, { parent: leaf, cast: false });
+      // The brushed shoe reflects the floor in the corridor photograph.
+      this._box(.032,.064,leafW-.014,this._satin,0,.019,0,{parent:leaf,cast:false});
       for (const dx of [-0.05, 0.05]) this._box(0.022, 1.3, 0.022, this._satin, dx, 0.45, -s * (leafW / 2 - 0.12), { parent: leaf, cast: false });
       leaf.position.set(LOBBY.minX - 0.1, 0, mid + (s * leafW) / 2);
       leaf.userData.side = s;
