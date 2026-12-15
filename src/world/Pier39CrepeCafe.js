@@ -77,13 +77,26 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   for(let i=1;i<hem.length;i++){
     const [a,b]=[canopyTop[i-1],canopyTop[i]],[c,d]=[hem[i-1],hem[i]];
     const seg=wall(project(xy(...a)),project(xy(...b)));
-    seg.box(cream,0,seg.length,3.40,3.98,.01,.16);
-    seg.box(teal,-.02,seg.length+.02,3.97,4.06,-.03,.21);
-    seg.box(gold,0,seg.length,3.42,3.47,.12,.18);
-    text(seg,['FRENCH CRÊPES','FINE COFFEES','CRÊPES'][i-1],seg.length/2,3.69,.174,seg.length-.15,.22);
-    for(let u=.12;u<seg.length;u+=.32)seg.box(burgundy,u-.042,u+.042,3.84,3.99,.16,.27);
+    const span=seg.length;
+    seg.box(cream,0,span,3.40,3.98,.01,.16);
+    seg.box(teal,-.024,span+.024,4.085,4.13,-.04,.317);
+    seg.box(cream,-.018,span+.018,3.98,4.086,-.02,.294);
+    seg.box(teal,-.012,span+.012,3.957,3.984,.015,.274);
+    seg.box(gold,0,span,3.42,3.46,.12,.185);
+    // Blue-edged inset sign panels under red dentils with pale painted tips.
+    seg.panel(binding,.057,span-.057,3.48,3.84,.168);
+    seg.panel(cream,.074,span-.074,3.498,3.822,.173);
+    text(seg,['FRENCH CRÊPES','FINE COFFEES','CRÊPES'][i-1],span/2,3.66,.181,
+      (span-.15)*.79,.170,'#663c37');
+    const blocks=Math.max(2,Math.round(span/.265));
+    for(let j=0;j<blocks;j++){
+      const u=(j+.5)*span/blocks;
+      seg.box(burgundy,u-.059,u+.059,3.828,3.965,.16,.292);
+      seg.panel(cream,u-.036,u+.036,3.848,3.947,.293);
+      seg.panel(burgundy,u-.024,u+.024,3.862,3.940,.295);
+    }
     const edge=wall(project(xy(...c)),project(xy(...d)));
-    const lobes=Math.round(edge.length/.245), divisions=lobes*4;
+    const lobes=Math.round(edge.length/.245), divisions=lobes*8;
     const cloth=(t,v)=>{
       const xTop=a[0]+(b[0]-a[0])*t, xHem=c[0]+(d[0]-c[0])*t;
       const dTop=a[1]+(b[1]-a[1])*t, dHem=c[1]+(d[1]-c[1])*t;
@@ -98,7 +111,10 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
         const v=k/3,bottom=(k+1)/3;
         batch.quad(blue,cloth(t,v),cloth(next,v),cloth(next,bottom),cloth(t,bottom));
       }
-      const hemHeight=u=>2.412-.077*Math.sin(Math.PI*u*lobes)**2;
+      const hemHeight=u=>{
+        const offset=2*((u*lobes)%1)-1;
+        return 2.412-.077*Math.sqrt(Math.max(0,1-offset*offset));
+      };
       const pt=(u,offset,depth)=>edge.point(u*edge.length,hemHeight(u)+offset,depth);
       batch.quad(blue,edge.point(t*edge.length,2.595,.003),edge.point(next*edge.length,2.595,.003),
         pt(next,.016,.011),pt(t,.016,.011));
