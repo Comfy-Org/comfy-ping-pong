@@ -62,7 +62,7 @@ export function allowFerryBuilding(extend,colliders) {
   for (const [a,b] of [[-13.4,-2.75],[2.75,12.9]]) {
     for(let u=a;u<b;u+=.7) block(colliders,rectangle(u,Math.min(b,u+.7),56.10,56.25),'bayside glazing');
   }
-  for (const u of bays) block(colliders,rectangle(u-.63,u+.63,-.6,.65),'portico pier');
+  for (const u of bays) block(colliders,rectangle(u-.77,u+.77,-1,.77),'portico pier');
   // Split the jamb collision along the rotated frame, leaving the centre doors open.
   for (const [a,b] of [[-21.8,-1.12],[1.12,21.8]]) {
     for (let u=a;u<b;u+=.7) block(colliders,rectangle(u,Math.min(b,u+.7),8.88,9.02),'entrance glazing');
@@ -94,6 +94,32 @@ function arch(batch,w,m,u,base,spring,r,top,depth,glazed,verticalBars=false) {
       w.panel(m.sash,u+x*r-.039,u+x*r+.039,base,head,-depth-.31);
     }
     w.panel(m.sash,u-r,u+r,spring-.09,spring,-depth-.32);
+  }
+}
+
+// Two overlapping rows of acanthus leaves curl out from each capital.
+function capitalLeaves(batch, material, x, z) {
+  for (let tier = 0; tier < 2; tier++) {
+    for (let leaf = 0; leaf < 8; leaf++) {
+      const bearing = (leaf + tier / 2) * Math.PI / 4;
+      const foot = 12.54 + tier * .21;
+      let previous;
+      for (const [height, radius, width] of [
+        [0, .263, .07], [.10, .288, .26], [.15, .315, .18],
+        [.22, .324, .29], [.26, .35, .17], [.33, .39, .09], [.30, .405, .025]
+      ]) {
+        const row = [-1, 0, 1].map(side => {
+          const a = bearing + side * width;
+          const r = radius + (side === 0 ? .024 : 0);
+          return [x + r * Math.cos(a), foot + height, z + r * Math.sin(a)];
+        });
+        if (previous) {
+          for (let j = 0; j < 2; j++)
+            batch.quad(material, previous[j], row[j], row[j+1], previous[j+1]);
+        }
+        previous = row;
+      }
+    }
   }
 }
 
@@ -341,9 +367,21 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   }
   for(const u of bays) {
     w.box(m.stone,u-.72,u+.72,0,13.85,-.77,.54);
+    // The street photograph shows a common rectangular plinth and cap.
+    w.box(m.trim,u-.76,u+.76,.035,.17,-.71,.96);
+    w.box(m.stone,u-.69,u+.69,.17,.96,-.68,.91);
+    w.box(m.trim,u-.73,u+.73,.96,1.04,-.70,.95);
+    w.box(m.trim,u-.77,u+.77,1.04,1.17,-.73,1.0);
+    w.box(m.trim,u-.75,u+.75,13.20,13.32,-.74,1.03);
     for(const offset of [-.34,.34]) {
       const [x,z]=point(u+offset,-.61);
-      turned(batch,m.trim,x,z,[[0,.32],[1.10,.32],[1.16,.40],[1.32,.34],[1.5,.29],[12.55,.24],[12.71,.32],[12.98,.40],[13.26,.37]],12);
+      turned(batch,m.trim,x,z,[
+        [1.14,.35],[1.24,.35],[1.26,.392],[1.31,.397],[1.35,.36],
+        [1.38,.317],[1.42,.314],[1.46,.344],[1.50,.343],[1.54,.295],
+        [12.48,.241],[12.50,.268],[12.55,.268],[12.57,.253],
+        [12.91,.277],[13.08,.31],[13.14,.369],[13.19,.392],[13.23,.39]
+      ],16);
+      capitalLeaves(batch,m.trim,x,z);
     }
   }
   for(let i=0;i<5;i++) {
