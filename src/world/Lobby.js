@@ -962,6 +962,35 @@ export class Lobby {
     label.rotation.y=Math.PI;
     label.position.set(x,height-.085,z-.0475);
     this.group.add(label);
+
+    // IMG_0208 shows the opposite face through the entrance. The ivory
+    // dispenser and separate shallow drip dish sit within the base footprint.
+    this._merged(()=>{
+      const shell=new THREE.MeshStandardMaterial({name:'Entrance dispenser enamel',
+        color:'#e4e2d6',roughness:.39});
+      const inset=new THREE.MeshStandardMaterial({color:'#b9b9ae',roughness:.48});
+      const nozzle=new THREE.MeshStandardMaterial({color:'#333737',roughness:.47});
+      const part=(w,h,d,r,material,cy,cz)=>{
+        const m=new THREE.Mesh(new RoundedBoxGeometry(w,h,d,3,r),material);
+        m.position.set(x,cy,z+cz);m.castShadow=m.receiveShadow=true;this.group.add(m);
+        return m;
+      };
+      part(.136,.239,.025,.009,trim,1.227,.054);
+      part(.154,.244,.081,.020,shell,1.232,.084);
+      part(.128,.105,.026,.011,shell,1.192,.118);
+      part(.043,.010,.012,.004,nozzle,1.113,.103);
+      part(.068,.019,.005,.002,inset,1.269,.126);
+      this._box(.043,.004,.002,nozzle,x,1.268,z+.129,{cast:false});
+      part(.065,.024,.005,.002,inset,1.312,.126);
+      const badge=label.clone();
+      badge.rotation.set(0,0,0);badge.scale.setScalar(.51);
+      badge.position.set(x,1.312,z+.131);this.group.add(badge);
+      part(.049,.022,.053,.006,inset,.968,.065);
+      const dish=new THREE.Mesh(new THREE.LatheGeometry([
+        [.002,0],[.064,.003],[.074,.011],[.076,.022],[.072,.026],[.065,.014],[.002,.008],
+      ].map(([r,y])=>new THREE.Vector2(r,y)),24),shell);
+      dish.scale.z=.72;dish.position.set(x,.974,z+.084);this.group.add(dish);
+    });
   }
 
   _entranceLeaf(width, height, glass, steel) {
