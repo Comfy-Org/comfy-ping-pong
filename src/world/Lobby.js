@@ -5,6 +5,7 @@ import { LiftIdentification } from './LiftIdentification.js';
 import { liftTerminal } from './LiftTerminal.js';
 import { addParkedScooters } from './ParkedScooters.js';
 import { addBicycleParking } from './BicycleParking.js';
+import { receptionCounterAccessories } from './ReceptionCounter.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
 import {chestnutCarGlass,northPointSignals} from './PierTwentyNine.js';
 import { missionSteuartSignals, missionSteuartPedestrians } from './MissionSteuart.js';
@@ -924,16 +925,21 @@ export class Lobby {
     const x = 0;
     const z = 0;
     const { len } = DESK;
-    const white = new THREE.MeshStandardMaterial({ color: '#f1f0ec', roughness: 0.35 });
-    const top = new THREE.MeshStandardMaterial({ color: '#fafaf8', roughness: 0.15 });
+    // Warm indirect light on the vertical ivory fascia below the brighter top.
+    const white = new THREE.MeshStandardMaterial({ color:'#e0dacf', emissive:'#f4dfb8',
+      emissiveIntensity:.29, roughness:.40 });
+    const top = new THREE.MeshStandardMaterial({ color:'#e3dfd1', roughness:.29 });
     // A continuous plinth carries a white transaction counter and a lower
     // graphite display shelf at its street end (IMG_0209 and IMG_0213).
     const shelfWidth = .78, counterLength = len - shelfWidth;
     const counterX = -shelfWidth / 2, shelfX = counterLength / 2;
     const inset = new THREE.MeshStandardMaterial({ color: '#64615b', roughness: .47, metalness: .23 });
     this._box(len - .06, .056, 1.16, inset, x, 0, z - .095);
-    this._box(counterLength, 1.032, .5, white, counterX, .056, z + .25);
-    this._box(counterLength, .032, .54, top, counterX, 1.088, z + .25);
+    const raised=new THREE.Mesh(new RoundedBoxGeometry(counterLength,1.064,.54,2,.008),
+      [white,white,top,white,white,white]);
+    raised.position.set(counterX,.588,z+.25);
+    raised.castShadow=raised.receiveShadow=true;
+    g.add(raised);
     this._box(counterLength, .704, .75, white, counterX, .056, z - .35);
     this._box(counterLength, .03, .79, top, counterX, .76, z - .35);
     this._box(shelfWidth, .695, 1.23, inset, shelfX, .056, z - .105);
@@ -943,11 +949,14 @@ export class Lobby {
     const orchid = receptionOrchid();
     orchid.position.set(shelfX, .776, z + .17);
     g.add(orchid);
-    // Monitors and a service bell.
+    const accessories=receptionCounterAccessories();
+    accessories.position.y=1.120;
+    g.add(accessories);
+    // Staff monitors sit on the lower worktop behind the raised ledge.
     const black = new THREE.MeshStandardMaterial({ color: '#1b1c1e', roughness: 0.4 });
     for (const dx of [-0.9, 0.48]) {
-      this._box(0.5, 0.32, 0.03, black, x + dx, 0.95, z - 0.25);
-      this._box(0.06, 0.18, 0.06, black, x + dx, 0.78, z - 0.3);
+      this._box(0.42, 0.23, 0.03, black, x + dx, 0.855, z - 0.25);
+      this._box(0.06, 0.08, 0.06, black, x + dx, 0.79, z - 0.27);
     }
     const bell = new THREE.Group();
     const brass = new THREE.MeshStandardMaterial({ color: '#c9a24a', metalness: 0.9, roughness: 0.25 });
