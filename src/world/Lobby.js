@@ -1,4 +1,5 @@
 import { spearEntranceSigns } from './SpearEntranceSigns.js';
+import { tenantLoungeConsole } from './TenantLoungeConsole.js';
 import { makeReceptionChair } from './ReceptionChair.js';
 import { addSnakePlanting } from './SnakePlanting.js';
 import { LiftIdentification } from './LiftIdentification.js';
@@ -1380,6 +1381,12 @@ export class Lobby {
     this._box(cabinetDepth+.024,.024,cabinetWidth+.018,cabinet,cabinetX-.008,.555,tz);
     this.colliders.push({ minX:cabinetX-cabinetDepth/2-.020,maxX:T.maxX,
       minZ:tz-cabinetWidth/2-.010,maxZ:tz+cabinetWidth/2+.010,top:.58,name:'lounge cabinet' });
+    const consoleTable = tenantLoungeConsole();
+    consoleTable.position.set(cabinetX-cabinetDepth/2-.18, 0, tz+.14);
+    g.add(consoleTable);
+    const {x: tableX, z: tableZ} = consoleTable.position;
+    this.colliders.push({minX:tableX-.16,maxX:tableX+.16,minZ:tableZ-.55,maxZ:tableZ+.55,
+      top:.79,name:'lounge serving table'});
     // A table with wood shell swivel chairs, near the door.
     const top = new THREE.MeshStandardMaterial({ color: '#efede8', roughness: 0.35 });
     const chrome = this._satin;
