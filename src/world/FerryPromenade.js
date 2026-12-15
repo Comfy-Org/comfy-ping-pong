@@ -240,7 +240,7 @@ function finishPromenadeFloor(deck,point) {
   };
 }
 
-export function buildBaysideWalk(batch,ground,wall,solid,point,rect,parent,instanceFixture) {
+export function buildBaysideWalk(batch,ground,wall,solid,point,rect,parent) {
   const deck=solid('#b4b2aa'), fascia=solid('#888980'), joint=solid('#9d9b94');
   const rail=solid('#668281',.50), wood=solid('#926c4d'), iron=solid('#4c5756');
   finishPromenadeFloor(deck,point);
@@ -278,7 +278,7 @@ export function buildBaysideWalk(batch,ground,wall,solid,point,rect,parent,insta
     return new THREE.Matrix4().makeRotationY(yaw).scale(new THREE.Vector3(1.16,1,1))
       .setPosition(x,.046,z);
   });
-  instanceFixture(parent,'Ferry Building waterfront benches',poses,
+  batch.instanceFixture(parent,'Ferry Building waterfront benches',poses,
     (parts,frame)=>parkBench(parts,frame,benchFinish,true));
   buildCafeTables(batch,solid,point,iron,wood);
   const [x,z]=point(...bin);
