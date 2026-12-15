@@ -14,6 +14,10 @@ const benches = [[-12.4,63.9],[-7.3,63.9],[5.9,63.7],[10.7,63.9]];
 // the glazing. Table spacing, furniture dimensions and canopy colors are estimates.
 const cafeTables = [[-25,58.75],[-30.3,58.89],[-35.7,58.73]];
 const chairOffset = .77;
+// Align the tapered gallery supports to the existing upper window bays. The
+// architect’s promenade photo gives the profile and apparent rhythm.
+const galleryPosts = Array.from({length:22},(_,i)=>(i-10.5)*(201.6/22));
+const postLine = 59.00;
 const bin = [-4.5,64];
 
 export function promenadeZone(u,v) {
@@ -32,6 +36,9 @@ export function allowBaysideWalk(rect,extend,colliders,block) {
   allowFootprint(rect(-106,-99,-5.65,-2.6),extend,.13);
   allowFootprint(rect(100,107,-5.65,-2.6),extend,.13);
   for(const [u,v] of benches) block(colliders,rect(u-1.18,u+1.18,v-.32,v+.32),'promenade bench');
+  for (const u of galleryPosts) {
+    block(colliders,rect(u-.16,u+.16,postLine-.16,postLine+.16),'bayside gallery column');
+  }
   for (const [u,v] of cafeTables) {
     block(colliders,rect(u-.47,u+.47,v-.47,v+.47),'café table');
     for (const du of [-chairOffset,chairOffset]) {
@@ -106,9 +113,38 @@ function buildCafeTables(batch,solid,point,iron,wood) {
   }
 }
 
+function finishPromenadeFloor(deck,point) {
+  const [x,z]=point(0,0), [tx,tz]=point(1,0);
+  const dx=(tx-x).toFixed(8), dz=(tz-z).toFixed(8);
+  deck.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 deckCoords;\n'+shader.vertexShader.replace(
+      '#include <project_vertex>', `#include <project_vertex>
+      vec2 wharf=(modelMatrix*vec4(transformed,1.0)).xz-vec2(${x},${z});
+      deckCoords=vec2(dot(wharf,vec2(${dx},${dz})),dot(wharf,vec2(${dz},-${dx})));`
+    );
+    shader.fragmentShader='varying vec2 deckCoords;\n'+shader.fragmentShader.replace(
+      '#include <color_fragment>', `#include <color_fragment>
+      float cover=(1.0-smoothstep(98.0,101.0,abs(deckCoords.x)))
+          *(1.0-smoothstep(56.4,59.52,deckCoords.y));
+      diffuseColor.rgb*=mix(vec3(1.0),vec3(.42,.45,.49),cover);
+      vec2 slab=floor(vec2((deckCoords.x+109.0)/2.65,(deckCoords.y-58.65)/2.55));
+      float tint=fract(sin(dot(mod(slab,31.0),vec2(14.73,36.52)))*1587.16);
+      diffuseColor.rgb*=.94+.085*tint;`
+    );
+  };
+}
+
 export function buildBaysideWalk(batch,ground,wall,solid,point,rect) {
   const deck=solid('#b4b2aa'), fascia=solid('#888980'), joint=solid('#9d9b94');
   const rail=solid('#668281',.50), wood=solid('#926c4d'), iron=solid('#4c5756');
+  finishPromenadeFloor(deck,point);
+  const post=solid('#706d65',.47), collar=solid('#aa9b82',.41);
+  for (const u of galleryPosts) {
+    const [x,z]=point(u,postLine);
+    turned(batch,collar,x,z,[[.047,.184],[.093,.184],[.12,.161],[.46,.145],[.49,.123]],16);
+    turned(batch,post,x,z,[[.48,.118],[.62,.087],[3.94,.066],[4.20,.088],[4.30,.107]],16);
+    turned(batch,collar,x,z,[[.46,.149],[.49,.149],[.52,.123],[.53,.101]],16);
+  }
   ground.floor(deck,eastDeck.map(([u,v])=>point(u,v)),.046);
   for(const bounds of returns) ground.floor(deck,rect(...bounds),.046);
   // The joint pattern continues around the corner beneath the gallery.
