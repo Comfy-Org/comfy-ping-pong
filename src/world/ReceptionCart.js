@@ -30,6 +30,15 @@ export function receptionCart(environment){
   }
   rod([-.175,1.04,.135],[.175,1.04,.135],.015,rubber);
   box(.462,.022,.32,crate,0,.046,-.035);
+  // Bent front lip and folded wire shelf visible between the two wheels.
+  const lip=[[-.223,.054,-.179],[-.207,.032,-.215],[-.131,.032,-.219],
+    [-.112,.046,-.222],[-.043,.046,-.223],[-.030,.032,-.224],
+    [.053,.032,-.224],[.069,.046,-.221],[.133,.046,-.220],
+    [.154,.032,-.217],[.209,.032,-.210],[.224,.054,-.178]];
+  for(let i=1;i<lip.length;i++)rod(lip[i-1],lip[i],.0045,steel);
+  for(const x of [-.16,-.08,0,.08,.16]){
+    rod([x,.031,-.210],[x,.017,-.123],.0035,steel);
+  }
   // Open milk crate: wide moulded rims with diagonals on all four faces.
   for(const y of [.060,.260]){
     for(const z of [-.192,.125])box(.47,.020,.014,crate,0,y,z);
@@ -60,9 +69,15 @@ export function receptionCart(environment){
   parcel(.013,.300,-.005,.31,.197,.20,kraft);
   parcel(-.012,.497,-.015,.41,.067,.265,card);
   parcel(.006,.564,.102,.39,.483,.050,kraft);
+  const flap=box(.070,.165,.085,kraft,.176,.402,.012);
+  flap.rotation.z=-.20;flap.rotation.y=-.16;
+  // Packing tape wraps down the broad upright panel beside the elastic cord.
+  for(const x of [-.125,.121]){
+    box(.024,.112,.0018,tape,x,.649,.0765);
+  }
   // Low, crimped foil mailer folded over the shallow carton.
   const foil=material('#d7d6c9',.32,.64);
-  foil.envMap=environment;foil.envMapIntensity=.78;
+  foil.envMap=environment;foil.envMapIntensity=.93;foil.flatShading=true;
   // Crushed foil has shallow crossing creases and a pinched, rippled seam.
   const foilBump=document.createElement('canvas');
   foilBump.width=256;foilBump.height=128;
@@ -73,7 +88,7 @@ export function receptionCart(environment){
     const v=125+29*fold, k=(y*256+x)*4;
     pixels.data.set([v,v,v,255],k);
   }
-  fc.putImageData(pixels,0,0);foil.bumpMap=new THREE.CanvasTexture(foilBump);foil.bumpScale=.0022;
+  fc.putImageData(pixels,0,0);foil.bumpMap=new THREE.CanvasTexture(foilBump);foil.bumpScale=.014;
   const geo=new RoundedBoxGeometry(.392,.053,.233,8,.019);
   const pos=geo.attributes.position;
   for(let i=0;i<pos.count;i++){
@@ -84,6 +99,12 @@ export function receptionCart(environment){
     pos.setY(i,y+folds);
   }
   geo.computeVertexNormals();mesh(geo,foil,-.013,.596,-.029);
+  // The pinched fold at the front catches broken highlights beside the knot.
+  for(let j=0;j<21;j++){
+    const x=-.191+j*.0178;
+    const seamY=.593+.004*Math.sin(j*1.63);
+    rod([x,seamY,-.146],[x+.0178,.593+.004*Math.sin((j+1)*1.63),-.146],.0024,foil);
+  }
   const label=box(.115,.105,.0015,paper,-.041,.407,-.106);
   label.rotation.z=-.07;
   // Generic shipping label, with no personal address or tracking number.
