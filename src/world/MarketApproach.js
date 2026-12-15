@@ -23,6 +23,7 @@ import { allowPierHalf, pierHalfZone } from './PierHalf.js';
 import { allowPierOne, pierOneZone } from './PierOne.js';
 import { offsetPath } from './MissionCrossing.js';
 import { allowBocceTerrace, buildBocceTerrace } from './BocceTerrace.js';
+import * as THREE from 'three';
 import { turned } from './WaterfrontFixtures.js';
 
 const promenade = [[-294.6,-207.7],[-300.9,-208.7],[-312.7,-207.3],[-346.7,-213.0],[-367.4,-216.5],[-416.1,-224.3],[-445.3,-229.5],[-485.0,-236.6],[-517.3,-242.3]];
@@ -92,13 +93,37 @@ const courts = [
 const walks = [...annexWalks, promenade, plazaEntry, courtWalk, courtWest, steuartWalk, missionSidewalk, missionHotelWalk, buildingWalk,
   southWalk, courtLoop, westLink, eastLink, courtEast, marketWalk, marketPromenade, ferryLanding];
 const crossings = [crossing, donCheeCrossing, steuartCrossing, ...marketCrossings];
-const lamps = [[-360,-103],[-378,-103.3],[-397,-103.7],[-340,-102.6],[-319,-102.3]];
+const lamps = [[-360,-103],[-378,-103.3],[-397,-103.7],[-334,-102.5],[-319,-102.3],[-347,-102.8],[-361.4,-132.05]];
 
 const oneMarketZone = {id:'one-market',name:'One Market Plaza'};
 const islandZone = {id:'harry-bridges-plaza',name:'Harry Bridges Plaza'};
 const donCheeZone = {id:'don-chee-way',name:'Steuart St · Don Chee Way'};
 const annexZone = {id:'rincon-annex',name:'Mission St · Rincon Annex'};
 const courtZone = {id:'embarcadero-plaza',name:'Embarcadero Plaza'};
+
+// Artwork visible in the April 2021 court photograph. Drawn locally so the
+// small lettering and balls share one surface and remain crisp on approach.
+function bocceBanner(parent,sign) {
+  const canvas=document.createElement('canvas');
+  canvas.width=192;canvas.height=480;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#548983';ctx.fillRect(0,0,192,480);
+  for(const [x,y,r,tint] of [[51,248,49,'#bf797e'],[92,242,57,'#7aa17c'],[144,278,22,'#d5d2b8']]){
+    const light=ctx.createRadialGradient(x-r*.4,y-r*.45,1,x,y,r);
+    light.addColorStop(0,tint);light.addColorStop(.76,tint);light.addColorStop(1,'#43615c');
+    ctx.fillStyle=light;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+  }
+  ctx.textAlign='center';ctx.fillStyle='#f4f1de';
+  ctx.font='bold 60px Arial';ctx.fillText('BOCCE',96,371,167);
+  ctx.font='bold 47px Arial';ctx.fillText('COURTS',96,421,161);
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+  const panel=new THREE.Mesh(new THREE.PlaneGeometry(.69,1.59),
+    new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide}));
+  panel.rotation.y=-Math.atan2(sign.tz,sign.tx);
+  panel.position.fromArray(sign.point(.465,3.355,.018));
+  parent.add(panel);
+}
 
 export function marketApproachZone(x,z) {
   const terminal = ferryBuildingZone(x,z);
@@ -205,9 +230,22 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
       const w=wall(outline[i-1],outline[i]);w.box(curb,0,w.length,.04,.18,-.065,.065);
     }
   }
-  const post=solid('#485253'), globe=solid('#dfded1');
+  const post=solid('#303f48'), globe=solid('#d4dddf',.40), seam=solid('#879398',.52);
   for(const [x,z] of lamps){
-    turned(batch,post,x,z,[[0,.19],[.38,.19],[.58,.105],[4.6,.08],[4.77,.21]],12);
-    turned(batch,globe,x,z,[[4.75,.17],[4.84,.27],[5.03,.32],[5.23,.25],[5.33,.035]],16);
+    // The nearer globe stands at the raised terrace edge. Heights and the
+    // banner mounting position are estimated from the April court view.
+    const nearTerrace = z < -130;
+    const foot = nearTerrace ? .47 : .01, neck = nearTerrace ? 3.91 : 4.74;
+    const section = profile => nearTerrace ? profile.map(([y,r])=>[y,r*.66]) : profile;
+    turned(batch,post,x,z,section([[foot,.18],[foot+.08,.18],[foot+.11,.162],[foot+.36,.15],
+      [foot+.49,.107],[neck-.17,.080],[neck-.14,.125],[neck-.09,.13],[neck,.186]]),16);
+    turned(batch,globe,x,z,section([[neck,.164],[neck+.05,.205],[neck+.16,.259],[neck+.26,.272],
+      [neck+.36,.254],[neck+.45,.204],[neck+.51,.134],[neck+.54,.015]]),24);
+    turned(batch,seam,x,z,section([[neck+.258,.273],[neck+.27,.274]]),24);
+    if(x===-334){
+      const sign=wall([x+.92,z],[x-.08,z]);
+      for(const h of [2.53,4.15])sign.box(post,.075,.92,h,h+.035,-.028,.028);
+      bocceBanner(parent,sign);
+    }
   }
 }
