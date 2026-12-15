@@ -14,6 +14,7 @@ import { ferryZone } from './SouthFerryTerminal.js';
 import { pierZone } from './Pier14.js';
 import { waterbarZone } from './Waterbar.js';
 import { addEntrancePlanters } from './EntrancePlanters.js';
+import { addSteuartStreetTree, steuartStreetTrees } from './SteuartStreetTrees.js';
 import { PollardedPlanes } from './PollardedPlanes.js';
 import { EntranceTrees } from './EntranceTree.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -2033,6 +2034,11 @@ export class Lobby {
     for (const [x, z, kind, side] of list) {
       const radius = kind === 'entrancePlane' ? (side === 'right' ? 0.30 : 0.24) : kind === 'steuartBroadleaf' ? .29 : .2;
       this.colliders.push({ minX: x - radius, maxX: x + radius, minZ: z - radius, maxZ: z + radius, name: 'tree' });
+      if (kind === 'londonPlane' || kind === 'pohutukawa') {
+        const random=mulberry(1729+Math.round(x*17+z*31));
+        addSteuartStreetTree(x,z,kind,random,wood,crowns,colors,limb);
+        continue;
+      }
       if (kind === 'ficus' || kind === 'steuartBroadleaf') {
         const random = mulberry(808 + Math.round(x));
         const scale = kind === 'steuartBroadleaf'
@@ -2143,15 +2149,16 @@ export class Lobby {
     }
     // Two curbside trees frame the Griffon canopy in the hotel's Steuart photo.
     trees.push([-131.1,-95.2,'ficus'], [-122.3,-95.0,'ficus']);
-    trees.push([-207.3,-111.7,'ficus'], [-206.95,-129.2,'ficus'], [-196.8,-96.75,'ficus']);
+    trees.push(...steuartStreetTrees);
     // In Dead.rabbit's April 2021 court view the pruned trees stand in front
     // of the greener building-side canopy. Positions and heights are estimates.
     for (const x of [-390,-378,-366,-354,-342,-331,-320,-309,-296,-282,-270,-258]) {
       trees.push([x,-102.1+(x+390)*.020,'pollarded']);
     }
-    for (const x of [-393,-383,-373,-362,-352,-342,-333,-323,-313,-303,-290,-280,-271,-262,-252,-242]) {
+    for (const x of [-393,-383,-373,-362,-352,-342,-333,-323,-313,-303,-290,-280,-271,-262,-252]) {
       trees.push([x,-86.7+(x+390)*.020,'steuartBroadleaf']);
     }
+    trees.push([-247.1,-82.3,'steuartBroadleaf']);
     this._trees(trees);
     // In the lobby photograph the bikes sit southeast of the forked plane tree.
     const curbEnvironment = this.reflections.environment('spear');
