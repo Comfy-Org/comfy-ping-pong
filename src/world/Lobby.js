@@ -1,3 +1,4 @@
+import { spearEntranceSigns } from './SpearEntranceSigns.js';
 import { makeReceptionChair } from './ReceptionChair.js';
 import { addSnakePlanting } from './SnakePlanting.js';
 import { LiftIdentification } from './LiftIdentification.js';
@@ -822,12 +823,40 @@ export class Lobby {
     this.colliders.push({ minX: DOORS.x1, maxX: VEST.maxX, minZ: z - 0.08, maxZ: z + 0.08, name: 'wall' });
     // The entrance mat inside the doors, with the building's 201 SPEAR mark woven in.
     this._flat(DOORS.x1 - DOORS.x0 + 0.6, 2.4, this._entryMat, DOOR_MID, z - 1.45, 0.004);
-    // A hand-sanitiser stand by the doors.
-    const stand = new THREE.MeshStandardMaterial({ color: '#c3c7cb', metalness: 0.7, roughness: 0.3 });
-    this._box(0.3, 0.02, 0.24, stand, DOORS.x1 + 0.45, 0, z - 1.0);
-    this._box(0.08, 1.15, 0.05, stand, DOORS.x1 + 0.45, 0, z - 1.0);
-    this._box(0.12, 0.22, 0.08, new THREE.MeshStandardMaterial({ color: '#f2f2ef', roughness: 0.4 }), DOORS.x1 + 0.45, 1.15, z - 1.0);
-    this.colliders.push({ minX: DOORS.x1 + 0.28, maxX: DOORS.x1 + 0.62, minZ: z - 1.14, maxZ: z - 0.86, name: 'stand' });
+    const standX=DOOR_MID-.08, standZ=z-1.82;
+    this._sanitizerStand(standX,standZ);
+    this.colliders.push({minX:standX-.22,maxX:standX+.22,minZ:standZ-.14,maxZ:standZ+.14,name:'stand'});
+  }
+
+  // IMG_0213 shows the rear of the dispenser from reception. Dimensions
+  // are estimated against the glazed door leaves and the width of its foot.
+  _sanitizerStand(x,z) {
+    const metal=this._satin.clone();
+    metal.color.set('#a5a5a2');
+    metal.roughness=.37;
+    const trim=new THREE.MeshStandardMaterial({color:'#686a67',metalness:.5,roughness:.38});
+    const baseHeight=.019, height=1.36, width=.181;
+    const base=new THREE.Mesh(new RoundedBoxGeometry(.44,baseHeight,.28,2,.009),metal);
+    base.position.set(x,baseHeight/2+.004,z);
+    const column=new THREE.Mesh(new RoundedBoxGeometry(width,height,.093,2,.012),metal);
+    column.position.set(x,height/2+baseHeight,z);
+    column.name='Spear entrance sanitizer stand';
+    column.castShadow=column.receiveShadow=true;
+    this.group.add(base,column);
+    this._box(width-.012,.008,.094,trim,x,height-.012,z);
+    const [c,ctx]=canvas(256,88);
+    ctx.fillStyle='#27293a';
+    ctx.fillRect(0,0,256,88);
+    ctx.fillStyle='#faf7ef';
+    ctx.font='italic bold 65px Georgia,serif';
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    ctx.fillText('Purell',128,47);
+    const label=new THREE.Mesh(new THREE.PlaneGeometry(.12,.041),
+      new THREE.MeshBasicMaterial({map:tex(c,false)}));
+    label.rotation.y=Math.PI;
+    label.position.set(x,height-.085,z-.0475);
+    this.group.add(label);
   }
 
   _entranceLeaf(width, height, glass, steel) {
@@ -1647,18 +1676,15 @@ export class Lobby {
     };
     const plaqueMount = mount(LEFT_ENTRY[0], LEFT_ENTRY[1], 0.68, 1.76);
     this._box(0.65, 0.31, 0.024, steel, 0, -0.155, 0.014, { parent: plaqueMount });
-    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.625, 0.287),
-      new THREE.MeshStandardMaterial({ map: textTexture('wework', '#f1eee9', '#1b1c1c', 512, 224, 85), roughness: 0.56 }));
-    plaque.position.z = 0.027;
-    plaqueMount.add(plaque);
-    const noticeMaterial = new THREE.MeshStandardMaterial({ color: '#dbd7cd', roughness: 0.75 });
-    const mark = new THREE.Mesh(new THREE.RingGeometry(0.024, 0.029, 16),
-      new THREE.MeshBasicMaterial({ color: '#99493f' }));
-    mark.position.set(0, 0.045, 0.016);
-    for (const face of [LEFT_ENTRY, RIGHT_ENTRY]) {
-      const notice = mount(face[1], face[2], 0.5, 1.55);
-      this._box(0.18, 0.23, 0.012, noticeMaterial, 0, -0.115, 0.009, { parent: notice });
-      notice.add(mark.clone());
+    const signs=spearEntranceSigns();
+    signs.brand.position.z=.027;
+    plaqueMount.add(signs.brand);
+    for(const face of [LEFT_ENTRY,RIGHT_ENTRY]){
+      const mountPoint=mount(face[1],face[2],.5,1.55);
+      this._box(.18,.197,.011,steel,0,-.0985,.009,{parent:mountPoint,cast:false});
+      const sign=signs.notice.clone();
+      sign.position.z=.015;
+      mountPoint.add(sign);
     }
     address(left + 0.73, y + 0.37, tipZ + 0.035, 1.03);
     address(SPEAR_PIERS[0], 3.83, FRONT_Z + 0.736, 1.33);
