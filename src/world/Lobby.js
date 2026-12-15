@@ -752,16 +752,16 @@ export class Lobby {
       color: '#d0d6ca', shininess: 96, reflectivity: 0.83, opacity: 0.16, backOpacityScale: .52,
     });
     const steel = this._doorSteel = new THREE.MeshPhysicalMaterial({
-      color: '#ddcdaa', emissive: '#312b20', metalness: .84, roughness: .135, envMapIntensity: 1.75,
-      anisotropy: .48, anisotropyRotation: Math.PI / 2,
-      normalMap: rolledSteelNormals(), normalScale: new THREE.Vector2(.23, .065),
+      color: '#ddcdaa', emissive: '#312b20', metalness: .84, roughness: .105, envMapIntensity: 1.75,
+      anisotropy: .34, anisotropyRotation: Math.PI / 2,
+      normalMap: rolledSteelNormals(), normalScale: new THREE.Vector2(.12, .05),
       map: this._satin.map, envMap: this.reflections.environment('spear'),
     });
     // From inside, the close wall and ceiling move across the pressed metal
     // when the eye shifts. Outside, the reflected facade is across Spear.
     applyRoomProbe(steel, steel.envMap, new THREE.Vector3(DOOR_MID,1.65,z+.15), {
       min: new THREE.Vector3(L.minX,0,L.minZ), max: new THREE.Vector3(VEST.maxX,L.h,z+22),
-    });
+    }, doorLightBands());
     const bronze = new THREE.MeshStandardMaterial({ color: '#302e2b', metalness: 0.36, roughness: 0.43 });
     const left = SPEAR_PIERS[2], right = SPEAR_PIERS[3];
     const portalTop = 4.28;
@@ -3274,6 +3274,38 @@ function walnutTexture() {
   const t = tex(c);
   t.repeat.set(1, 1);
   return t;
+}
+
+// Angular distribution of the warm vertical glints seen from the lobby in
+// IMG_0212. The groups are uneven and break up in elevation as the eye moves.
+function doorLightBands() {
+  const [field, ctx] = canvas(2048, 128);
+  const random = mulberry(212);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, field.width, field.height);
+  ctx.lineCap = 'round';
+  for (let group = 0; group < 48; group++) {
+    const origin = field.width * (.23 + .56 * random());
+    const lean = (random() - .5) * 80;
+    const count = 2 + Math.floor(random() * 7);
+    for (let strand = 0; strand < count; strand++) {
+      const x = origin + random() * 32;
+      const tip = 1 + random() * 18, end = 76 + random() * 48;
+      const glow = ctx.createLinearGradient(0, tip, 0, end);
+      glow.addColorStop(0, 'transparent');
+      glow.addColorStop(.28, `rgba(255,255,255,${.18 + random() * .68})`);
+      glow.addColorStop(1, 'transparent');
+      ctx.strokeStyle = glow;
+      ctx.lineWidth = .8 + 1.8 * random();
+      ctx.beginPath();
+      ctx.moveTo(x, tip);
+      ctx.quadraticCurveTo(x + lean * .65 + 7, (tip+end)/2, x + lean, end);
+      ctx.stroke();
+    }
+  }
+  const map = tex(field, false);
+  map.colorSpace = THREE.NoColorSpace;
+  return map;
 }
 
 /** Shallow undulations break up the reflection along rolled metal cladding. */
