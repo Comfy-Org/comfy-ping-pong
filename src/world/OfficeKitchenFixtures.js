@@ -13,7 +13,7 @@ function piece(parts, geometry, tint, x, y, z) {
 
 // Counter display visible beyond the island at 0:46. Product colors and
 // sizes are estimated; no brand marks are legible in the walkthrough.
-export function counterDisplay() {
+export function counterDisplay(reflection) {
   const rack = [], goods = [];
   const frame = new THREE.Color('#534a40'), metal = new THREE.Color('#bbb9af');
   const box = (w,h,d) => new THREE.BoxGeometry(w,h,d);
@@ -59,11 +59,32 @@ export function counterDisplay() {
 
     }
   }
-  for (const [i,c] of ['#4296a4','#ca8c50'].entries()) {
-    const x=.50+i*.14;
-    piece(goods,new THREE.CylinderGeometry(.054,.053,.127,16),new THREE.Color(c),x,.065,-.03);
-    piece(rack,new THREE.CylinderGeometry(.056,.056,.009,16),metal,x,.132,-.03);
+  // At 0:46 the rack ends beside two colorful stacks, a stainless carafe
+  // and a dark cone. The package graphics are too soft to identify brands.
+  const packageBox=(x,y,w,h,d,z,tint)=>piece(goods,box(w,h,d),new THREE.Color(tint),x,y,z);
+  for(const [x,w,lower,upper] of [[.52,.139,'#d78449','#de9950'],[.739,.238,'#429d9b','#23556a']]){
+    packageBox(x,.066,w,.128,.155,-.012,lower);
+    packageBox(x+.004,.190,w+.010,.115,.153,-.022,upper);
+    packageBox(x,.137,w*.94,.011,.004,.063,'#cfa18c');
+    packageBox(x,.209,w*.60,.009,.002,.056,'#b7c7bd');
+    packageBox(x-.020,.076,w*.44,.009,.002,.067,'#c6c9a8');
   }
+  const steel=[];
+  const vessel=(parts,x,z,profile,tint)=>piece(parts,new THREE.LatheGeometry(
+    profile.map(([radius,y])=>new THREE.Vector2(radius,y)),24),new THREE.Color(tint),x,0,z);
+  const carafeX=1.02;
+  vessel(steel,carafeX,-.006,[[0,.002],[.062,.002],[.067,.014],[.060,.217],
+    [.052,.237],[.052,.266],[.048,.270]],'#d5d2c9');
+  vessel(goods,carafeX,-.006,[[.051,.252],[.055,.257],[.046,.268],[.029,.277],[0,.277]],'#3c3d38');
+  const grip=new THREE.CatmullRomCurve3([[.047,.225],[.090,.225],[.099,.20],
+    [.099,.080],[.088,.061],[.054,.068]].map(([x,y])=>new THREE.Vector3(x,y,.011)));
+  piece(goods,new THREE.TubeGeometry(grip,16,.009,7,false),new THREE.Color('#303331'),carafeX,0,0);
+  vessel(goods,1.28,-.055,[[.062,.003],[.068,.010],[.055,.126],[.040,.151],
+    [.087,.234],[.084,.239],[.039,.170]],'#776148');
+  vessel(goods,1.46,-.051,[[.042,.002],[.052,.012],[.052,.183],[.025,.219],
+    [.014,.228],[.014,.256],[.013,.260],[0,.260]],'#92865a');
+  vessel(goods,1.46,-.051,[[.053,.068],[.053,.151]],'#3b697b');
+  vessel(goods,1.46,-.051,[[.017,.251],[.018,.269],[0,.269]],'#34383a');
   const display = new THREE.Group();
   for (const [parts,roughness,metalness] of [[rack,.50,.30],[goods,.62,.03]]) {
     const mesh = new THREE.Mesh(mergeGeometries(parts),
@@ -71,6 +92,8 @@ export function counterDisplay() {
     mesh.castShadow = mesh.receiveShadow = true;
     display.add(mesh);
   }
+  display.add(new THREE.Mesh(mergeGeometries(steel),new THREE.MeshStandardMaterial({
+    vertexColors:true,envMap:reflection,envMapIntensity:.84,metalness:.84,roughness:.23})));
   return display;
 }
 

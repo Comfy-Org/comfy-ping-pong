@@ -720,18 +720,27 @@ export function buildFloor(scene, shell, arena) {
   const sinkX = cabinetStart + 1.8, halfSink = 0.29;
   const leftEdge = cabinetStart - 0.02, rightEdge = cabinetEnd + 0.02;
   cabinetBox(run,.095,.53,toe,center,0,back+.265);
-  cabinetBox(run,.72,.595,wood,center,.095,back+.296);
+  // Leave a real recess beneath the quartz cutout for the steel bowl.
+  for(const [start,end] of [[cabinetStart,sinkX-halfSink],[sinkX+halfSink,cabinetEnd]])
+    cabinetBox(end-start,.72,.595,wood,(start+end)/2,.095,back+.296);
+  cabinetBox(halfSink*2,.59,.595,wood,sinkX,.095,back+.296);
   for (const [start, end] of [[leftEdge, sinkX - halfSink], [sinkX + halfSink, rightEdge]]) {
     cabinetBox(end - start, 0.055, 0.66, quartz, (start + end) / 2, 0.82, back + 0.32);
   }
   for (const [front, rear] of [[-0.01, 0.16], [0.52, 0.65]]) {
     cabinetBox(2 * halfSink, 0.055, rear - front, quartz, sinkX, 0.82, back + (front + rear) / 2);
   }
-  cabinetBox(2 * halfSink, 0.02, 0.36, brushed, sinkX, 0.69, back + 0.34);
+  const basin=mat('#b4b5af',{envMap:binReflection,metalness:.78,roughness:.29});
+  cabinetBox(2 * halfSink, 0.02, 0.36, basin, sinkX, 0.69, back + 0.34);
   for (const side of [-1, 1]) {
-    cabinetBox(0.015, 0.17, 0.36, brushed, sinkX + side * halfSink, 0.70, back + 0.34);
-    cabinetBox(2 * halfSink, 0.17, 0.015, brushed, sinkX, 0.70, back + 0.34 + side * 0.18);
+    cabinetBox(0.015, 0.17, 0.36, basin, sinkX + side * halfSink, 0.70, back + 0.34);
+    cabinetBox(2 * halfSink, 0.17, 0.015, basin, sinkX, 0.70, back + 0.34 + side * 0.18);
   }
+  const strainer=new THREE.Mesh(new THREE.RingGeometry(.024,.041,24),basin);
+  strainer.rotation.x=-Math.PI/2;strainer.position.set(sinkX,.711,back+.32);
+  cabinets.add(strainer);
+  const drain=new THREE.Mesh(new THREE.CircleGeometry(.024,24),toe);
+  drain.rotation.copy(strainer.rotation);drain.position.copy(strainer.position);cabinets.add(drain);
   cabinetBox(run, 0.57, 0.045, quartz, center, 0.875, back + 0.025, { cast: false });
   // Small cream tiles and the wash from the strip beneath the uppers in
   // the walkthrough. The baked light shares one surface across the run.
@@ -758,7 +767,7 @@ export function buildFloor(scene, shell, arena) {
   const backsplash=new THREE.Mesh(new THREE.PlaneGeometry(run,.56),mat(0xffffff,{
     map:ceramic,emissive:0xb4a998,emissiveMap:ceramic,roughness:.39}));
   backsplash.position.set(center,1.155,back+.049);cabinets.add(backsplash);
-  const cabinetLabel=mat(0xe2dac7,{emissive:0x686253}), labelHeader=mat(0x514d44);
+  const cabinetLabel=mat(0xe2dac7,{emissive:0x686253}), labelHeaders=[mat(0x514d44),mat(0x7d8e74)];
   const panels = 8;
   const step = run / panels;
   for (let i = 0; i < panels; i++) {
@@ -781,7 +790,7 @@ export function buildFloor(scene, shell, arena) {
       // Two pale labels below the handles are visible to the right of the
       // snack shelves. Their small print is unresolved in both passes.
       cabinetBox(.151,.060,.002,cabinetLabel,x,.669,back+.632,{cast:false});
-      cabinetBox(.151,.010,.002,labelHeader,x,.719,back+.634,{cast:false});
+      cabinetBox(.151,.010,.002,labelHeaders[i-6],x,.719,back+.634,{cast:false});
     }
     cabinetBox(step-.010,.84,.36,wood,x,1.44,back+.18);
     const edge=x+(i%2===0?1:-1)*(step/2-.064);
@@ -815,7 +824,7 @@ export function buildFloor(scene, shell, arena) {
   const dispenser=counterDispenser();
   dispenser.position.set(cabinetStart+1.37,.875,back+.34);
   cabinets.add(dispenser);
-  const snacks = counterDisplay();
+  const snacks = counterDisplay(binReflection);
   snacks.position.set(center+.26,.875,back+.40);
   cabinets.add(snacks);
   // The blue hashtag stands on the booth table against a pale blue-violet alcove wall.
