@@ -287,8 +287,12 @@ function windowPlanterFace(bed,lamps,ornaments,tints,steel){
   for(const [i,[x,y,,r]] of lamps.entries()){
     // Fir tips and ornaments hide some bulbs from the steel face.
     if(i%5===1 || i%7===2)continue;
-    glint(x,y,.020+4*r,.014+3*r,'#ffdf84','rgba(232,155,44,.52)');
-    glint(x,y+.009,.058+6*r,.040+4*r,'rgba(236,172,64,.28)','rgba(176,119,44,.14)');
+    // In the grazing view past the chairs the gold reflection spreads up
+    // the face, away from the contact point. Retain a bright core at the bulb.
+    const spread = (.064 + 5*r) * (.72 + .28*Math.cos(i*2.4));
+    glint(x,y+.65*spread,.055+4*r,1.50*spread,'rgba(239,200,109,.53)','rgba(215,175,85,.29)');
+    glint(x,y+.26*spread,.029+3*r,.86*spread,'rgba(247,213,125,.71)','rgba(228,190,91,.48)');
+    glint(x,y,.019+3*r,.012+2*r,'#fff6ba','rgba(255,219,120,.79)');
   }
   const image=new THREE.CanvasTexture(canvas);
   image.colorSpace=THREE.SRGBColorSpace;image.anisotropy=4;
@@ -303,7 +307,8 @@ function windowPlanterFace(bed,lamps,ornaments,tints,steel){
         (max(.09,abs(eye.z))*vec2(${bed.length.toFixed(3)},${height.toFixed(3)}));
       float visible=step(0.,reflectedUv.x)*step(reflectedUv.x,1.)*
         step(0.,reflectedUv.y)*step(reflectedUv.y,1.);
-      totalEmissiveRadiance*=visible*texture2D(emissiveMap,reflectedUv).rgb;
+      float grazing=1.-smoothstep(.08,.85,abs(eye.z));
+      totalEmissiveRadiance*=visible*mix(.47,1.,grazing)*texture2D(emissiveMap,reflectedUv).rgb;
     `);
   };
   mat.customProgramCacheKey=()=>'planter-glints-'+bed.length;
