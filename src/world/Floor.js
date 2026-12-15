@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addMonitorDetails } from './OfficeMonitors.js';
 import { loadBayView } from './BayView.js';
 import {
   HALL, KITCHEN, GLASS_ROOMS, TEAM_OFFICE, SINGLE_OFFICES, COLUMNS, DESK_AREAS,
@@ -109,7 +110,15 @@ export function buildFloor(scene, shell, arena) {
   // Daylight bouncing round the white rooms (the renderer doesn't model it): the paint glows a little.
   wallMat.emissive = new THREE.Color(0x45433f);
   const baseMat = findMaterial(shell, 'baseboard') ?? new THREE.MeshStandardMaterial({ color: 0xe8e6e0 });
-  const oak = findMaterial(shell, 'oak_floor') ?? new THREE.MeshStandardMaterial({ color: 0xb48a5e, roughness: 0.7 });
+  const finishMap=(url)=>{
+    const texture=new THREE.TextureLoader().load(url);
+    texture.colorSpace=THREE.SRGBColorSpace;
+    texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+    texture.anisotropy=8;
+    return texture;
+  };
+  const boards=finishMap(new URL('./textures/office-oak-boards.webp',import.meta.url).href);
+  const oak=new THREE.MeshStandardMaterial({map:boards,roughness:.58});
   const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o });
   const box = (w, h, d, material, x, y, z, { cast = true, parent = g } = {}) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
@@ -127,13 +136,13 @@ export function buildFloor(scene, shell, arena) {
     g.add(m);
     return m;
   };
-  /** A floor of the shell's oak boards (its texture is laid out for the shell's 15 × 13 m floor). */
+  /** Continuous boards along the walk past the sofa. Width and joint spacing are photo estimates. */
   const oakFloor = (r) => {
     const w = r.maxX - r.minX;
     const d = r.maxZ - r.minZ;
     const m = plane(w, d, oak, (r.minX + r.maxX) / 2, 0, (r.minZ + r.maxZ) / 2);
     const uv = m.geometry.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / 15, (uv.getY(i) * d) / 13);
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (r.minX+uv.getX(i)*w)/1.44, (-r.maxZ+uv.getY(i)*d)/3.6);
     return m;
   };
   /** A wall along x (at z) or along z (at x), centred on the line, with a baseboard on each side. */
@@ -160,8 +169,8 @@ export function buildFloor(scene, shell, arena) {
   oakFloor(RECEPTION);
   oakFloor(FRONT_ROOM);
   oakFloor({ minX: RECEPTION.minX, maxX: RECEPTION.maxX, minZ: SOUTH.minZ, maxZ: SOUTH.maxZ });
-  const carpetTex = carpetTexture();
-  const carpet = mat(0xffffff, { map: carpetTex, bumpMap: carpetTex, bumpScale: 0.6, roughness: 1 });
+  const carpetTex = finishMap(new URL('./textures/office-loop-carpet.webp',import.meta.url).href);
+  const carpet = mat(0xffffff, { map: carpetTex, bumpMap: carpetTex, bumpScale: .0025, roughness: 1 });
   // Use metric UVs so the tile grid continues at the same scale across adjoining rectangles.
   const finish = (area, material, repeatMeters, height = 0, ceiling = false) => {
     const width = area.maxX - area.minX;
@@ -181,13 +190,11 @@ export function buildFloor(scene, shell, arena) {
   g = wing;
   for (const area of carpetAreas) finish(area, carpet, 1.2);
   g = floor;
-  const confCarpet = carpet.clone();
-  confCarpet.map = carpetTex.clone();
-  confCarpet.map.repeat.set((CONF_GLASS.s - CONF.minX) / 1.2, (CONF.maxZ - CONF.minZ) / 1.2);
-  plane(CONF_GLASS.s - CONF.minX, CONF.maxZ - CONF.minZ, confCarpet, (CONF.minX + CONF_GLASS.s) / 2, 0.001, (CONF.minZ + CONF.maxZ) / 2);
-  const concrete = mat(0xffffff, { map: tileTexture('#cfc8b9', '#c7c0b3', 0.25, 0), roughness: 0.52 });
+  finish({...CONF,maxX:CONF_GLASS.s},carpet,1.2,.001);
+  const aggregate=finishMap(new URL('./textures/office-kitchen-concrete.webp',import.meta.url).href);
+  const concrete=mat(0xffffff,{map:aggregate,roughness:.36,metalness:.035});
   g = wing;
-  finish(KITCHEN, concrete, 1.5);
+  finish(KITCHEN, concrete, 2.4);
   // The lift lobby: big pale stone tiles, a dark runner down the middle.
   const stone = mat(0xffffff, { map: tileTexture('#e2dccf', '#cfc7b8', 2, 0.3), roughness: 0.45 });
   stone.map.repeat.set((LIFT.maxX - LIFT.minX) / 0.6, (LIFT.maxZ - LIFT.minZ) / 0.6);
@@ -616,7 +623,9 @@ export function buildFloor(scene, shell, arena) {
   }
 
   // Built-in oak cabinets behind the rounded island. Recess the doors above the worktop.
-  const wood = mat(0xc7aa80, { roughness: 0.65 });
+  const veneer=finishMap(new URL('./textures/office-oak-veneer.webp',import.meta.url).href);
+  const wood=mat(0xffffff,{map:veneer,roughness:.57});
+  const toe=mat(0x716558,{roughness:.78});
   const quartz = mat(0xf2eee3, { roughness: 0.35 });
   const brushed = mat(0x9b9990, { roughness: 0.4, metalness: 0.45 });
   const cabinets = new THREE.Group();
@@ -632,7 +641,8 @@ export function buildFloor(scene, shell, arena) {
   const back = 0.11;
   const sinkX = cabinetStart + 1.8, halfSink = 0.29;
   const leftEdge = cabinetStart - 0.02, rightEdge = cabinetEnd + 0.02;
-  cabinetBox(run, 0.66, 0.61, wood, center, 0, back + 0.30);
+  cabinetBox(run,.095,.53,toe,center,0,back+.265);
+  cabinetBox(run,.72,.595,wood,center,.095,back+.296);
   for (const [start, end] of [[leftEdge, sinkX - halfSink], [sinkX + halfSink, rightEdge]]) {
     cabinetBox(end - start, 0.055, 0.66, quartz, (start + end) / 2, 0.82, back + 0.32);
   }
@@ -645,20 +655,42 @@ export function buildFloor(scene, shell, arena) {
     cabinetBox(2 * halfSink, 0.17, 0.015, brushed, sinkX, 0.70, back + 0.34 + side * 0.18);
   }
   cabinetBox(run, 0.57, 0.045, quartz, center, 0.875, back + 0.025, { cast: false });
+  // Small cream tiles and the wash from the strip beneath the uppers in
+  // the walkthrough. The baked light shares one surface across the run.
+  const field=document.createElement('canvas');field.width=1024;field.height=128;
+  const brush=field.getContext('2d');
+  const wash=brush.createLinearGradient(0,0,0,128);
+  wash.addColorStop(0,'#fff0c8');wash.addColorStop(.16,'#f3e0c6');wash.addColorStop(1,'#c9c4b8');
+  brush.fillStyle=wash;brush.fillRect(0,0,1024,128);
+  brush.fillStyle='rgba(113,104,92,.32)';
+  for(let i=0;i<=50;i++)brush.fillRect(i*1024/50,0,1.3,128);
+  for(let i=0;i<=6;i++)brush.fillRect(0,i*128/6,1024,1.2);
+  const ceramic=canvasTex(field);
+  const backsplash=new THREE.Mesh(new THREE.PlaneGeometry(run,.56),mat(0xffffff,{
+    map:ceramic,emissive:0xa19178,emissiveMap:ceramic,roughness:.39}));
+  backsplash.position.set(center,1.155,back+.049);cabinets.add(backsplash);
   const panels = 8;
   const step = run / panels;
   for (let i = 0; i < panels; i++) {
     const x = cabinetStart + (i + 0.5) * step;
-    cabinetBox(step - 0.015, 0.77, 0.027, wood, x, 0.045, back + 0.62);
+    const drawerColumn=i===2;
+    const drawerCount=drawerColumn?4:1, pitch=.72/drawerCount;
+    for(let j=0;j<drawerCount;j++){
+      const bottom=.096+j*pitch;
+      cabinetBox(step-.012,pitch-.007,.027,wood,x,bottom,back+.617);
+      if(drawerColumn)cabinetBox(.14,.015,.035,brushed,x,bottom+pitch-.043,back+.645,{cast:false});
+    }
     if (i < 4) {
-      cabinetBox(step - 0.012, 0.84, 0.36, wood, x, 1.44, back + 0.18);
+      cabinetBox(step-.012,.84,.36,wood,x,1.44,back+.18);
+      const edge=x+(i%2===0?1:-1)*(step/2-.064);
+      cabinetBox(.014,.131,.029,brushed,edge,1.488,back+.374,{cast:false});
     } else {
       for (const y of [1.44, 1.81, 2.25]) cabinetBox(step, 0.035, 0.32, wood, x, y, back + 0.18);
       for (const [j, color] of [0xb78352, 0xdbc390, 0x7f934d].entries()) {
         cabinetBox(0.095, 0.18 + j * 0.022, 0.11, mat(color), x + (j - 1) * 0.15, 1.845, back + 0.2);
       }
     }
-    cabinetBox(0.145, 0.017, 0.037, brushed, x, 0.715, back + 0.65, { cast: false });
+    if(!drawerColumn)cabinetBox(.145,.017,.037,brushed,x,.737,back+.648,{cast:false});
   }
   solid(KITCHEN.maxX - back - 0.65, KITCHEN.maxX - back, KITCHEN.minZ + cabinetStart, KITCHEN.minZ + cabinetEnd, 'cabinets');
   cabinetBox(run, 0.018, 0.04, new THREE.MeshBasicMaterial({ color: 0xfff0c8 }),
@@ -669,10 +701,22 @@ export function buildFloor(scene, shell, arena) {
   ]);
   cabinets.add(new THREE.Mesh(new THREE.TubeGeometry(faucetPath, 14, 0.016, 8, false), brushed));
   const appliance = mat(0x333538, { roughness: 0.42 });
-  for (const x of [cabinetStart + 0.55, cabinetStart + 0.93]) {
-    cabinetBox(0.255, 0.31, 0.28, appliance, x, 0.875, back + 0.29);
-    cabinetBox(0.16, 0.085, 0.035, brushed, x, 1.04, back + 0.44, { cast: false });
-  }
+  const smokedGlass = mat(0x1e2122, { roughness: .19, metalness: .20 });
+  const ovenX = cabinetStart + .47, brewerX = cabinetStart + .97;
+  cabinetBox(.43, .27, .32, appliance, ovenX, .875, back + .31);
+  cabinetBox(.33, .205, .009, smokedGlass, ovenX - .034, .906, back + .475);
+  cabinetBox(.012, .14, .025, brushed, ovenX + .102, .943, back + .49);
+  cabinetBox(.19, .315, .14, appliance, brewerX, .875, back + .21);
+  cabinetBox(.21, .055, .28, appliance, brewerX, 1.144, back + .28);
+  cabinetBox(.21, .035, .28, appliance, brewerX, .875, back + .28);
+  const carafe = new THREE.Mesh(new THREE.LatheGeometry(
+    [[.047, 0], [.067, .015], [.069, .063], [.053, .129], [.049, .136]]
+      .map(([radius, y]) => new THREE.Vector2(radius, y)), 20), smokedGlass);
+  carafe.position.set(brewerX, .911, back + .335);
+  cabinets.add(carafe);
+  cabinetBox(.015, .081, .019, appliance, brewerX + .079, .954, back + .335);
+  for (const y of [.951, 1.027])
+    cabinetBox(.037, .012, .019, appliance, brewerX + .067, y, back + .335);
   // Snack dispensers along the backsplash and the tray on the island seen from the aisle.
   const jar = new THREE.CylinderGeometry(0.069, 0.071, 0.22, 12);
   const lid = new THREE.CylinderGeometry(0.074, 0.074, 0.022, 12);
@@ -685,20 +729,45 @@ export function buildFloor(scene, shell, arena) {
     cabinets.add(body, cap);
   }
   // The blue hashtag stands on the booth table against a pale blue-violet alcove wall.
-  box(1.88, 2.52, 0.08, mat(0xcac4d5, { emissive: 0x29243b }), BOOTH_X, 0,
+  const felt = document.createElement('canvas');
+  felt.width = felt.height = 128;
+  const fiber = felt.getContext('2d');
+  fiber.fillStyle = '#aca9ba';
+  fiber.fillRect(0,0,128,128);
+  let thread = 931;
+  const nextFiber = () => (thread = (Math.imul(thread,1664525)+1013904223) >>> 0) / 4294967296;
+  for (let i=0; i<4200; i++) {
+    const x = nextFiber()*128, y = nextFiber()*128;
+    fiber.strokeStyle = i%3 ? 'rgba(51,48,65,.14)' : 'rgba(231,230,235,.30)';
+    fiber.beginPath();
+    fiber.moveTo(x,y);
+    fiber.lineTo(x+nextFiber()*2.4-1.2,y+.4+nextFiber()*1.7);
+    fiber.stroke();
+  }
+  const weave = canvasTex(felt);
+  weave.repeat.set(5,6);
+  box(1.88, 2.52, 0.08, mat(0xffffff, { map: weave, roughness: 1 }), BOOTH_X, 0,
     KITCHEN.maxZ - 0.15, { cast: false });
   boothSign(g, BOOTH_X, KITCHEN.maxZ - 0.42);
   g = floor;
   const island = arena.props.find(prop => prop.file === 'kitchen_island.glb');
   if (island) {
     const surface = new THREE.Box3().setFromObject(island.obj).max.y;
-    const { x, z } = island.obj.position;
-    box(0.39, 0.027, 0.25, mat(0x69886b), x - 0.66, surface, z);
-    for (const [i, color] of [0xc9754f, 0xdcc780, 0x7e9cba].entries()) {
-      box(0.10, 0.16 + i * 0.024, 0.065, mat(color), x + 0.28 + 0.115 * i, surface, z);
-    }
+    // The long axis of the rounded worktop turns with the desk wing.
+    const tray = new THREE.Group();
+    tray.name = 'Serving tray on kitchen island';
+    tray.quaternion.copy(island.obj.quaternion);
+    tray.position.set(-.66, 0, .04).applyQuaternion(tray.quaternion).add(island.obj.position);
+    tray.position.y = surface;
+    g.add(tray);
+    const enamel = mat(0x413d37, { roughness: .37 });
+    const trayBox = (w, h, d, x, y, z) => box(w, h, d, enamel, x, y, z, { parent: tray });
+    trayBox(.39, .009, .25, 0, 0, 0);
+    for (const z of [-.12, .12]) trayBox(.39, .025, .010, 0, .009, z);
+    for (const x of [-.19, .19]) trayBox(.010, .025, .23, x, .009, 0);
   }
   addDesktopDetails(g, arena.props);
+  addMonitorDetails(g, arena.props);
   // The white monitor carton sits directly behind the walking pad at the wood/carpet seam.
   const cartonX = FIRST_DESK_BANK.x - 0.23, cartonZ = FIRST_DESK_BANK.z + 2.15 * DESK_WIDTH;
   box(0.67, 0.47, 0.16, mat(0xebe9e3), cartonX, 0, cartonZ);
@@ -882,7 +951,7 @@ export function buildFloor(scene, shell, arena) {
 
 /**
  * The shell GLB is a 15 × 13 m box; the real room is smaller and its walls, ceiling and lights
- * are built here. Keep only its materials (the oak boards, the white paint, the baseboards).
+ * are built here. Keep its white paint and baseboard materials.
  */
 function hideShell(shell) {
   shell.traverse((o) => {
@@ -892,25 +961,63 @@ function hideShell(shell) {
 
 /** A freestanding acrylic sign, with the blue light on the wall baked into a soft decal. */
 function boothSign(group, x, z) {
-  const caseMaterial = new THREE.MeshStandardMaterial({ color: 0x242734 });
-  const luminousFace = new THREE.MeshBasicMaterial({ color: 0x39b9ff, toneMapped: false });
-  const height = 0.82;
-  for (const [side, y, length, tilt] of [
-    [-0.14, height / 2, height, -0.12], [0.14, height / 2, height, -0.12],
-    [0, 0.28, 0.64, Math.PI / 2], [0, 0.54, 0.64, Math.PI / 2],
-  ]) {
-    for (const [material, width, depth, offset] of [[caseMaterial, 0.105, 0.09, 0], [luminousFace, 0.08, 0.012, -0.05]]) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(width, length, depth), material);
-      bar.rotation.z = tilt;
-      bar.position.set(x + side, 0.76 + y, z + offset);
-      group.add(bar);
-    }
-  }
+  // Outline the joined acrylic strokes and their central opening so the
+  // two crossbars share a continuous luminous face at the intersections.
+  const outer = [
+    [-.19,0],[-.09,0],[-.09,.23],[.085,.23],[.085,0],[.185,0],
+    [.185,.23],[.31,.23],[.31,.33],[.185,.33],[.185,.49],[.31,.49],
+    [.31,.59],[.185,.59],[.185,.82],[.085,.82],[.085,.59],[-.09,.59],
+    [-.09,.82],[-.19,.82],[-.19,.59],[-.31,.59],[-.31,.49],[-.19,.49],
+    [-.19,.33],[-.31,.33],[-.31,.23],[-.19,.23],
+  ];
+  const hole = [[-.09,.33],[-.09,.49],[.085,.49],[.085,.33]];
+  const slope = (u,v) => u + .13 * (v - .41);
+  const outline = (path, points) => {
+    points.forEach(([u,v],i) => i ? path.lineTo(slope(u,v),v) : path.moveTo(slope(u,v),v));
+    path.closePath();
+    return path;
+  };
+  const shape = outline(new THREE.Shape(),outer);
+  shape.holes.push(outline(new THREE.Path(),hole));
+  const sign = new THREE.Group();
+  sign.position.set(x,.76,z);
+  sign.rotation.y = Math.PI;
+  group.add(sign);
+  const casing = new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{
+    depth:.075,bevelEnabled:true,bevelSize:.005,bevelThickness:.005,bevelSegments:2,
+  }),new THREE.MeshStandardMaterial({color:0x242734,roughness:.4}));
+  sign.add(casing);
+
+  const faceCanvas = document.createElement('canvas');
+  faceCanvas.width = 192; faceCanvas.height = 208;
+  const face = faceCanvas.getContext('2d');
+  face.setTransform(240,0,0,-240,96,204);
+  const diffuser = face.createRadialGradient(0,.40,.04,0,.41,.52);
+  diffuser.addColorStop(0,'#6affff');
+  diffuser.addColorStop(.64,'#28caff');
+  diffuser.addColorStop(1,'#1476ff');
+  face.fillStyle = diffuser;
+  face.fillRect(-.4,-.02,.8,.88);
+  const edge = new Path2D();
+  outline(edge,outer); outline(edge,hole);
+  face.lineJoin = 'round';
+  face.strokeStyle = '#2849bd'; face.lineWidth = .031; face.stroke(edge);
+  face.strokeStyle = '#20283d'; face.lineWidth = .013; face.stroke(edge);
+  const faceGeo = new THREE.ShapeGeometry(shape);
+  const xy = faceGeo.getAttribute('position'), uv = faceGeo.getAttribute('uv');
+  for (let i=0; i<xy.count; i++)
+    uv.setXY(i,(96+240*xy.getX(i))/192,(4+240*xy.getY(i))/208);
+  const lit = new THREE.Mesh(faceGeo,new THREE.MeshBasicMaterial({
+    map:canvasTex(faceCanvas),toneMapped:false,
+  }));
+  lit.position.z = .081;
+  sign.add(lit);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext('2d');
   const glow = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-  glow.addColorStop(0, 'rgba(49,116,255,0.67)');
+  glow.addColorStop(0, 'rgba(42,110,255,0.76)');
+  glow.addColorStop(.45, 'rgba(69,82,244,0.48)');
   glow.addColorStop(1, 'rgba(59,82,255,0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, 128, 128);
@@ -919,6 +1026,11 @@ function boothSign(group, x, z) {
   wash.rotation.y = Math.PI;
   wash.position.set(x, 1.24, KITCHEN.maxZ - 0.196);
   group.add(wash);
+  // On the 70 cm wide white top the blue spill is strongest at the feet.
+  const tabletop = new THREE.Mesh(new THREE.PlaneGeometry(.65,.52),wash.material);
+  tabletop.rotation.x = -Math.PI / 2;
+  tabletop.position.set(x,.752,z-.17);
+  group.add(tabletop);
 }
 
 /** Add keyboards and mice in two draw calls across all workstations, using their fitted height. */
@@ -1352,53 +1464,6 @@ function sprayTexture() {
 }
 
 function canvasTex(c) {
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
-/**
- * Office carpet tiles: a dense, slightly flecked loop pile in warm grey. One texture
- * holds a 2x2 block of 0.6 m tiles laid in alternating directions (the usual quarter-turn
- * install), which shows as a faint checker of grain at a distance.
- */
-function carpetTexture() {
-  const N = 256;
-  const c = document.createElement('canvas');
-  c.width = c.height = N;
-  const x = c.getContext('2d');
-  const img = x.createImageData(N, N);
-  const base = [141, 137, 129];
-  for (let y = 0; y < N; y++) {
-    for (let px = 0; px < N; px++) {
-      const i = (y * N + px) * 4;
-      // Rows of loops, running across or along depending on the tile.
-      const across = ((px < N / 2) !== (y < N / 2));
-      const row = across ? y : px;
-      const loop = Math.sin(row * 1.9) * 7 + Math.sin((across ? px : y) * 0.7 + row) * 3;
-      const grain = (Math.random() - 0.5) * 34;
-      // The odd bright or dark fleck, as in real tufted yarn.
-      const fleck = Math.random() < 0.015 ? (Math.random() < 0.5 ? -40 : 30) : 0;
-      const v = loop + grain + fleck;
-      img.data[i] = base[0] + v;
-      img.data[i + 1] = base[1] + v * 1.02;
-      img.data[i + 2] = base[2] + v * 1.08;
-      img.data[i + 3] = 255;
-    }
-  }
-  x.putImageData(img, 0, 0);
-  // Faint seams between tiles.
-  x.strokeStyle = 'rgba(40,44,52,0.35)';
-  x.lineWidth = 1.5;
-  x.strokeRect(0, 0, N, N);
-  x.beginPath();
-  x.moveTo(N / 2, 0);
-  x.lineTo(N / 2, N);
-  x.moveTo(0, N / 2);
-  x.lineTo(N, N / 2);
-  x.stroke();
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
