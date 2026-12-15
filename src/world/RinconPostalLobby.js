@@ -2,6 +2,7 @@
 // 208 ft long × 25 ft high. Width and fixture sizes are estimates from the plan
 // and The wub’s July 2023 gallery photographs on Wikimedia Commons.
 import * as THREE from 'three';
+import { dressExhibitRack } from './RinconExhibitRack.js';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 import { turned } from './WaterfrontFixtures.js';
 import { allowFootprint } from './WalkableFootprint.js';
@@ -448,30 +449,14 @@ function buildSpearGallery(w,parent,m,solid,ceilingBays) {
   const rack=solid('#504e47',.46), edge=solid('#848176',.45);
   for(const u of [board-.86,board+.86]){
     for(const offset of [-.22,.22]){
-      box(rack,u-.028,u+.028,.30,1.53,center+offset-.025,center+offset+.025);
+      box(rack,u-.028,u+.028,.30,1.36,center+offset-.025,center+offset+.025);
     }
     box(rack,u-.04,u+.04,.28,.315,center-.30,center+.30);
     box(edge,u-.026,u+.026,.36,.392,center-.22,center+.22);
   }
   box(rack,board-.86,board+.86,.36,.395,center-.022,center+.022);
-  const card=solid('#c2bcae'),ink=solid('#65635e'),panelPhoto=solid('#777970');
-  for(const side of [-1,1]){
-    const display=(mat,a,b,h1,h2,lift)=>{
-      const pt=(u,h)=>[u,h,center+side*((1.81-h)*.58+lift)];
-      quad(mat,pt(a,h1),pt(b,h1),pt(b,h2),pt(a,h2));
-    };
-    display(rack,board-1.01,board+1.01,1.03,1.81,0);
-    display(edge,board-1.01,board+1.01,1.03,1.052,.004);
-    display(edge,board-1.01,board+1.01,1.796,1.81,.004);
-    for(let i=0;i<5;i++){
-      const a=board-.90+i*.37;
-      display(card,a,a+.30,1.12,1.70,.009);
-      const top=i%2===0?1.64:1.51;
-      display(panelPhoto,a+.035,a+.265,top-.18,top,.014);
-      for(let j=0;j<4;j++)display(ink,a+.03,a+.26-.025*(j%2),1.14+j*.031,1.15+j*.031,.014);
-      display(ink,a+.035,a+.23,1.66,1.68,.014);
-    }
-  }
+  const exhibit=dressExhibitRack(w,parent,board,center,rack,edge,probe);
+  galleryDaylight(exhibit);
   const palm=front-palmD,soil=solid('#3e3831'),leaf=solid('#426c43'),stem=solid('#81724c');
   box(m.foot,palm-.39,palm+.39,floorY,.55,-3.88,-3.08);
   flat(soil,palm-.35,palm+.35,-3.84,-3.12,.56);
