@@ -1082,7 +1082,7 @@ export class Lobby {
       bumpScale: .0028, roughness: .98 });
     this._flat(RUG.w, RUG.d, pile, RUG.x, RUG.z, .005);
     const { x, z } = RUG;
-    const chair = makeReceptionChair(mulberry(209));
+    const chair = makeReceptionChair(mulberry(209),this._satin);
     this._loungeChair(x - 1.15, z - 0.45, Math.PI / 2, chair);
     this._loungeChair(x - 1.15, z + 0.75, Math.PI / 2, chair);
     this._loungeChair(x + 1.15, z - 0.45, -Math.PI / 2, chair);
