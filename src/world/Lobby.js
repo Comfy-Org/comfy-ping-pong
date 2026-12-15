@@ -1700,18 +1700,44 @@ export class Lobby {
       box(panelWidth - seam, y - underside, 0.045, panelMetal, x, underside, fasciaZ + 0.0225);
     }
     const glassDepth = tipZ - fasciaZ, paneCount = 5, step = canopyW / paneCount;
+    // IMG_0208 shows clear glass between small deposits at the joints. Map
+    // the full run once so the positions of the trapped leaves do not repeat.
+    const weathering=new THREE.TextureLoader().load(new URL('./textures/spear-canopy-glass.webp',import.meta.url).href);
+    weathering.colorSpace=THREE.SRGBColorSpace;
+    weathering.anisotropy=4;
+    const sheet=canopyGlass.clone();
+    sheet.map=weathering;sheet.opacity=1;sheet.forceSinglePass=true;
     for (let i = 0; i < paneCount; i++) {
       const x = left + (i + 0.5) * step;
-      box(step - 0.018, 0.035, glassDepth, canopyGlass, x, y, fasciaZ + glassDepth / 2).castShadow = false;
+      const pane=new THREE.PlaneGeometry(step-.018,glassDepth);
+      const uv=pane.getAttribute('uv');
+      for(let j=0;j<uv.count;j++)uv.setX(j,(i+uv.getX(j))/paneCount);
+      const glazing=new THREE.Mesh(pane,sheet);
+      glazing.rotation.x=-Math.PI/2;
+      glazing.position.set(x,y+.035,fasciaZ+glassDepth/2);
+      this.group.add(glazing);
       box(step - 0.018, 0.027, 0.025, edge, x, y, tipZ);
       box(step - 0.018, 0.32, 0.023, canopyGlass, x, y + 0.035, tipZ).castShadow = false;
       box(step - 0.018, 0.014, 0.028, edge, x, y + 0.355, tipZ);
     }
+    const washer=new THREE.CylinderGeometry(.035,.035,.008,12);
+    const bolt=new THREE.CylinderGeometry(.021,.021,.022,6);
     for (let i = 0; i <= paneCount; i++) {
       const x = left + i * step;
       box(0.021, 0.12, glassDepth, canopyGlass, x, y + 0.035, fasciaZ + glassDepth / 2).castShadow = false;
       box(0.08, 0.13, 0.16, steel, x, y + 0.018, fasciaZ + 0.08);
       box(0.11, 0.029, 0.12, steel, x, y + 0.015, tipZ - 0.22);
+      // Short steel shoes support the glass fins. The washers and bolt heads
+      // below them are visible from the sidewalk, on both sides of the fin.
+      box(.11,.028,.52,steel,x,y-.012,fasciaZ+.26);
+      for(const inset of [.105,.42,glassDepth-.22]){
+        for(const side of [-1,1]){
+          const pad=new THREE.Mesh(washer,joint),head=new THREE.Mesh(bolt,steel);
+          pad.position.set(x+side*.036,y-.018,fasciaZ+inset);
+          head.position.copy(pad.position);head.position.y-=.012;
+          this.group.add(pad,head);
+        }
+      }
     }
     const address = (x, base, z, w, angle = 0) => {
       const mat = new THREE.MeshPhongMaterial({ map: textTexture('201', '#e0dbd2', null, 256, 128, 112, 0), alphaTest: 0.42, shininess: 24 });
