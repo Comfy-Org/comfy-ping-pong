@@ -109,7 +109,15 @@ export function buildFloor(scene, shell, arena) {
   // Daylight bouncing round the white rooms (the renderer doesn't model it): the paint glows a little.
   wallMat.emissive = new THREE.Color(0x45433f);
   const baseMat = findMaterial(shell, 'baseboard') ?? new THREE.MeshStandardMaterial({ color: 0xe8e6e0 });
-  const oak = findMaterial(shell, 'oak_floor') ?? new THREE.MeshStandardMaterial({ color: 0xb48a5e, roughness: 0.7 });
+  const finishMap=(url)=>{
+    const texture=new THREE.TextureLoader().load(url);
+    texture.colorSpace=THREE.SRGBColorSpace;
+    texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+    texture.anisotropy=8;
+    return texture;
+  };
+  const boards=finishMap(new URL('./textures/office-oak-boards.webp',import.meta.url).href);
+  const oak=new THREE.MeshStandardMaterial({map:boards,roughness:.58});
   const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o });
   const box = (w, h, d, material, x, y, z, { cast = true, parent = g } = {}) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
@@ -127,13 +135,13 @@ export function buildFloor(scene, shell, arena) {
     g.add(m);
     return m;
   };
-  /** A floor of the shell's oak boards (its texture is laid out for the shell's 15 × 13 m floor). */
+  /** Continuous boards along the walk past the sofa. Width and joint spacing are photo estimates. */
   const oakFloor = (r) => {
     const w = r.maxX - r.minX;
     const d = r.maxZ - r.minZ;
     const m = plane(w, d, oak, (r.minX + r.maxX) / 2, 0, (r.minZ + r.maxZ) / 2);
     const uv = m.geometry.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / 15, (uv.getY(i) * d) / 13);
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (r.minX+uv.getX(i)*w)/1.44, (-r.maxZ+uv.getY(i)*d)/3.6);
     return m;
   };
   /** A wall along x (at z) or along z (at x), centred on the line, with a baseboard on each side. */
@@ -160,8 +168,8 @@ export function buildFloor(scene, shell, arena) {
   oakFloor(RECEPTION);
   oakFloor(FRONT_ROOM);
   oakFloor({ minX: RECEPTION.minX, maxX: RECEPTION.maxX, minZ: SOUTH.minZ, maxZ: SOUTH.maxZ });
-  const carpetTex = carpetTexture();
-  const carpet = mat(0xffffff, { map: carpetTex, bumpMap: carpetTex, bumpScale: 0.6, roughness: 1 });
+  const carpetTex = finishMap(new URL('./textures/office-loop-carpet.webp',import.meta.url).href);
+  const carpet = mat(0xffffff, { map: carpetTex, bumpMap: carpetTex, bumpScale: .0025, roughness: 1 });
   // Use metric UVs so the tile grid continues at the same scale across adjoining rectangles.
   const finish = (area, material, repeatMeters, height = 0, ceiling = false) => {
     const width = area.maxX - area.minX;
@@ -181,10 +189,7 @@ export function buildFloor(scene, shell, arena) {
   g = wing;
   for (const area of carpetAreas) finish(area, carpet, 1.2);
   g = floor;
-  const confCarpet = carpet.clone();
-  confCarpet.map = carpetTex.clone();
-  confCarpet.map.repeat.set((CONF_GLASS.s - CONF.minX) / 1.2, (CONF.maxZ - CONF.minZ) / 1.2);
-  plane(CONF_GLASS.s - CONF.minX, CONF.maxZ - CONF.minZ, confCarpet, (CONF.minX + CONF_GLASS.s) / 2, 0.001, (CONF.minZ + CONF.maxZ) / 2);
+  finish({...CONF,maxX:CONF_GLASS.s},carpet,1.2,.001);
   const concrete = mat(0xffffff, { map: tileTexture('#cfc8b9', '#c7c0b3', 0.25, 0), roughness: 0.52 });
   g = wing;
   finish(KITCHEN, concrete, 1.5);
@@ -882,7 +887,7 @@ export function buildFloor(scene, shell, arena) {
 
 /**
  * The shell GLB is a 15 × 13 m box; the real room is smaller and its walls, ceiling and lights
- * are built here. Keep only its materials (the oak boards, the white paint, the baseboards).
+ * are built here. Keep its white paint and baseboard materials.
  */
 function hideShell(shell) {
   shell.traverse((o) => {
@@ -1352,53 +1357,6 @@ function sprayTexture() {
 }
 
 function canvasTex(c) {
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
-/**
- * Office carpet tiles: a dense, slightly flecked loop pile in warm grey. One texture
- * holds a 2x2 block of 0.6 m tiles laid in alternating directions (the usual quarter-turn
- * install), which shows as a faint checker of grain at a distance.
- */
-function carpetTexture() {
-  const N = 256;
-  const c = document.createElement('canvas');
-  c.width = c.height = N;
-  const x = c.getContext('2d');
-  const img = x.createImageData(N, N);
-  const base = [141, 137, 129];
-  for (let y = 0; y < N; y++) {
-    for (let px = 0; px < N; px++) {
-      const i = (y * N + px) * 4;
-      // Rows of loops, running across or along depending on the tile.
-      const across = ((px < N / 2) !== (y < N / 2));
-      const row = across ? y : px;
-      const loop = Math.sin(row * 1.9) * 7 + Math.sin((across ? px : y) * 0.7 + row) * 3;
-      const grain = (Math.random() - 0.5) * 34;
-      // The odd bright or dark fleck, as in real tufted yarn.
-      const fleck = Math.random() < 0.015 ? (Math.random() < 0.5 ? -40 : 30) : 0;
-      const v = loop + grain + fleck;
-      img.data[i] = base[0] + v;
-      img.data[i + 1] = base[1] + v * 1.02;
-      img.data[i + 2] = base[2] + v * 1.08;
-      img.data[i + 3] = 255;
-    }
-  }
-  x.putImageData(img, 0, 0);
-  // Faint seams between tiles.
-  x.strokeStyle = 'rgba(40,44,52,0.35)';
-  x.lineWidth = 1.5;
-  x.strokeRect(0, 0, N, N);
-  x.beginPath();
-  x.moveTo(N / 2, 0);
-  x.lineTo(N / 2, N);
-  x.moveTo(0, N / 2);
-  x.lineTo(N, N / 2);
-  x.stroke();
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
