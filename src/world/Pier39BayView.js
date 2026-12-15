@@ -5,6 +5,7 @@ import {beam, finishPierTimber, pierGallerySpan, turned} from './WaterfrontFixtu
 import {buildViewingDeck, addViewingDeckObstacles, viewingRailMesh} from './Pier39ViewingDeck.js';
 import {addWestMarinaObstacles,buildWestMarina,marinaGates} from './Pier39WestMarina.js';
 import {addCrabHouseObstacles,buildCrabHouse} from './Pier39CrabHouse.js';
+import {buildFerryLanding,ferryGates} from './Pier41FerryLanding.js';
 import {buildKDock} from './Pier39KDock.js';
 import {printedDisplay} from './ShopFixtures.js';
 
@@ -15,8 +16,10 @@ const westWall=[[149.89,1],[146.70,1],[146.70,-7.85],[143.95,-7.85],
   [91.90,-11.54],[91.90,-15.65],[86.13,-15.45],[74.02,-15.41],
   [70.55,-16.07],[42.70,-16.16],[42.70,-15.77],[17.45,-15.78],[14.52,-15.64],[.03,-15.68],
   [-1.54,-15.28],[-18.80,-15.28],[-18.80,-14.64],[-23.77,-14.63],[-26.23,-15.1],[-26.77,-16.55],[-34.29,-16.47],[-55.32,-16.09],[-56.42,-14.91],
-  [-60.92,-11.91],[-68.32,-12.02],[-68.24,-16.95],[-69.5,-16.97]];
-const westFence=[[-69.5,-31.20],[-55.53,-21.77],[-38.29,-22.03],[-26.23,-21.65],...marinaGates.I,[17.56,-21.16],[42.66,-20.91],...marinaGates.J,[96.91,-20.39],[99.52,-25.12],[143.40,-24.65]];
+  [-60.92,-11.91],[-68.32,-12.02],[-68.24,-16.95],[-69.5,-16.97],
+  [-71.48,-27.11],[-96.78,-43.87],[-98.98,-40.51],[-102.11,-42.59],[-104.45,-48.12],[-116.63,-55.98],
+  [-122.83,-66.42],[-104,-89],[-85.4,-106],[-65,-129.5],[-58.34,-131.3],[-20.3,-136.9],[4.5,-140.65],[6.05,-134.0]];
+const westFence=[[.0,-131.2],[-8.39,-129.9],[-6.69,-118.78],[-19.56,-116.57],[-21.38,-127.58],[-58.04,-121.58],...ferryGates[0].ends,...ferryGates[1].ends,[-104.85,-55.07],[-69.5,-31.20],[-55.53,-21.77],[-38.29,-22.03],[-26.23,-21.65],...marinaGates.I,[17.56,-21.16],[42.66,-20.91],...marinaGates.J,[96.91,-20.39],[99.52,-25.12],[143.40,-24.65]];
 const waterEdge=[...westFence,[146.41,-19.30],[160.67,-5.09],[160.60,1.0],[160.34,16.17],[160.38,22.96],[164.73,27.48],
   [164.59,44.80],[164.56,50.96],[159.97,55.67],[159.95,63.2]];
 const seamLeft=[120.59,24.05],seamRight=[120.59,31.96];
@@ -67,9 +70,11 @@ export function buildBayView(batch,parent,front,wall,point,ground,boards,solid,g
   const mesh=viewingRailMesh(front);
   buildCrabHouse(batch,parent,front,point,wall,solid,glass,timber,boards);
   buildWestMarina(batch,parent,front,point,wall,solid,glass,timber,mesh,boards);
+  buildFerryLanding(batch,parent,point,wall,solid,mesh);
+  const gatedSpans=[...Object.values(marinaGates),...ferryGates.map(gate=>gate.ends)];
   for(let i=1;i<waterEdge.length;i++){
     // The gated spur supplies its own rails and gate.
-    if(Object.values(marinaGates).some(corners=>corners.includes(waterEdge[i-1]) && corners.includes(waterEdge[i])))continue;
+    if(gatedSpans.some(corners=>corners.includes(waterEdge[i-1]) && corners.includes(waterEdge[i])))continue;
     const edge=wall(point(...waterEdge[i-1]),point(...waterEdge[i]));
     edge.box(darkWood,0,edge.length,-.88,.12,-.12,.12);
     edge.box(timber,0,edge.length,1.09,1.20,-.086,.086);
