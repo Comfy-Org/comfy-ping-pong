@@ -187,3 +187,28 @@ export function diningSupplies(){
   mesh.name='Supplies on the dining table';mesh.castShadow=mesh.receiveShadow=true;
   return mesh;
 }
+
+/** Three loose vines trail below the wall pocket in the 1:00 kitchen view. */
+export function kitchenPlanterVines(){
+  const parts=[];
+  const stem=new THREE.Color('#637449'),blade=new THREE.Color();
+  for(const [strand,drop] of [.46,.71,.54].entries()){
+    const offset=(strand-1)*.125;
+    const at=t=>new THREE.Vector3(offset+.036*Math.sin(6*t+strand),-drop*t,
+      .036+.027*Math.sin(5*t+strand)-.12*t);
+    const curve=new THREE.CatmullRomCurve3([0,.25,.5,.75,1].map(at));
+    piece(parts,new THREE.TubeGeometry(curve,15,.0019,5,false),stem,0,0,0);
+    for(let i=0;i<9;i++){
+      const t=(i+.48)/9,side=i%2?1:-1,leaf=at(t);
+      const w=.018*(1-.47*t),l=w*2.5;
+      const points=[0,0,0,side*w,-.005,.010,side*l,-l*.79,.009,side*w*.61,-.029,.019,side*w*.87,-.019,.026];
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+      geo.setIndex([0,1,4,1,2,4,2,3,4,3,0,4]);geo.computeVertexNormals();
+      blade.setHSL(.218+(i%3)*.012,.28,.21+(i%4)*.027);
+      piece(parts,geo,blade,leaf.x,leaf.y,leaf.z);
+    }
+  }
+  return new THREE.Mesh(mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,roughness:.78,side:THREE.DoubleSide}));
+}

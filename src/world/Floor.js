@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { counterDisplay, diningSupplies, islandSetting, linedBasket } from './OfficeKitchenFixtures.js';
+import { counterDisplay, diningSupplies, islandSetting, kitchenPlanterVines, linedBasket } from './OfficeKitchenFixtures.js';
 import { addDeskWindowFinishes } from './OfficeWindowShades.js';
 import { addOfficeWindowTree } from './OfficeWindowTree.js';
 import { finishWorktops, keyboardCase, desktopMouse, firstDeskAccessories } from './OfficePeripherals.js';
@@ -641,7 +641,25 @@ export function buildFloor(scene, shell, arena) {
   }
 
   const pier=KITCHEN_PIER;
-  box(pier.width,KITCHEN_CEIL,pier.depth,wallMat,pier.x,0,pier.z);
+  const pierPaint=wallMat.clone();
+  pierPaint.emissive.set('#78766e');
+  box(pier.width,KITCHEN_CEIL,pier.depth,pierPaint,pier.x,0,pier.z);
+  const vines=kitchenPlanterVines();
+  vines.position.set(pier.x,1.996,pier.z+pier.depth/2+.298);
+  g.add(vines);
+  const binReflection=finishMap(new URL('./textures/kitchen-bin-reflection.webp',import.meta.url).href);
+  binReflection.mapping=THREE.EquirectangularReflectionMapping;
+  for(const prop of arena.props){
+    if(prop.file!=='kitchen_pedal_bin.glb')continue;
+    prop.obj.traverse(mesh=>{
+      if(!mesh.isMesh || mesh.material.name!=='steel')return;
+      mesh.material.envMap=binReflection;
+      mesh.material.metalness=.86;
+      mesh.material.roughness=.235;
+      mesh.material.envMapIntensity=1.48;
+      mesh.material.needsUpdate=true;
+    });
+  }
   solid(pier.x-pier.width/2,pier.x+pier.width/2,pier.z-pier.depth/2,pier.z+pier.depth/2,'kitchen pier');
   for(const {x,z,width,depth} of KITCHEN_BINS){
     solid(x-width/2,x+width/2,z-depth/2,z+depth/2,'kitchen pedal bin');
