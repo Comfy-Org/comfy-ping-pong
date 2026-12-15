@@ -43,6 +43,68 @@ function paintedWing() {
   return canvas;
 }
 
+// Painted front and side fascia from the performance-court photograph.
+function stageMarquee(){
+  const canvas=document.createElement('canvas');
+  canvas.width=1024;canvas.height=192;
+  const ctx=canvas.getContext('2d');
+  ctx.translate(12,3);ctx.scale(1000/1024,186/192);
+  const outline=new Path2D();
+  outline.moveTo(8,159);outline.lineTo(8,72);
+  outline.bezierCurveTo(94,96,111,37,170,62);
+  outline.bezierCurveTo(262,89,298,35,397,54);
+  outline.quadraticCurveTo(512,-27,627,54);
+  outline.bezierCurveTo(726,35,762,89,854,62);
+  outline.bezierCurveTo(913,37,930,96,1016,72);
+  outline.lineTo(1016,159);outline.closePath();
+  ctx.fillStyle='#e9af3b';ctx.fill(outline);
+  ctx.lineWidth=7;ctx.strokeStyle='#a52720';ctx.stroke(outline);
+  ctx.strokeStyle='#f7da81';ctx.lineWidth=2;ctx.stroke(outline);
+  function plaque(x,y,w,h,text,font){
+    ctx.beginPath();ctx.roundRect(x,y,w,h,h/2);
+    ctx.fillStyle='#f4e4bd';ctx.fill();
+    ctx.strokeStyle='#913329';ctx.lineWidth=4;ctx.stroke();
+    ctx.fillStyle='#26303d';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.font=font;ctx.fillText(text,x+w/2,y+h/2+2,w-18);
+  }
+  plaque(202,41,620,76,'CRYSTAL GEYSER','bold 62px Georgia');
+  plaque(307,116,410,45,'ALPINE SPRING WATER','bold 28px Georgia');
+  for(const x of [25,999])for(const y of [90,142]){
+    ctx.fillStyle='#ad3b27';ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#fff2c6';ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill();
+  }
+  return canvas;
+}
+
+// Each striped panel terminates at the square eave. The intermediate rings
+// pull the canvas inward as it rises toward the red ball at the peak.
+function pavilionRoof(batch,frame,materials,u,d,run,span,eave,rise){
+  const {white,blue,red}=materials;
+  const rings=[[1,0],[.70,.22],[.39,.49],[.15,.80],[.055,1]];
+  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
+  for(let side=0;side<4;side++){
+    const [x,z]=corners[side],[ex,ez]=corners[(side+1)%4];
+    const count=side%2===0 ? 6 : 10;
+    const pt=(t,r,h)=>frame.point(u+run*r*(x+t*(ex-x)),h,d+span*r*(z+t*(ez-z)));
+    for(let i=0;i<count;i++){
+      const a=i/count,b=(i+1)/count,cloth=i%2 ? blue : white;
+      for(let j=1;j<rings.length;j++){
+        const [r0,h0]=rings[j-1],[r1,h1]=rings[j];
+        batch.quad(cloth,pt(a,r0,eave+rise*h0),pt(b,r0,eave+rise*h0),
+          pt(b,r1,eave+rise*h1),pt(a,r1,eave+rise*h1));
+      }
+      for(let j=0;j<6;j++){
+        const low=t=>eave-.13-.14*Math.sin(Math.PI*t/6);
+        const l=a+(b-a)*j/6,r=a+(b-a)*(j+1)/6;
+        batch.quad(cloth,pt(l,1,eave),pt(r,1,eave),pt(r,1,low(j+1)),pt(l,1,low(j)));
+      }
+    }
+  }
+  const [cx,top,cz]=frame.point(u,eave+rise,d);
+  turned(batch,white,cx,cz,[[top-.02,.135],[top+.17,.035]],12);
+  turned(batch,red,cx,cz,[[top+.14,.033],[top+.19,.095],[top+.27,.104],[top+.33,.067],[top+.35,0]],12);
+}
+
 // UVs on the pier are world (x,-z). Rotate about the world origin so the
 // boards and their fixings remain a consistent size across irregular panels.
 export function stageDeckMaterial(decking, point, along, across, tint) {
@@ -82,11 +144,21 @@ export function buildBayEndStage(batch,parent,front,wall,solid,point,decking){
     f.box(red,0,f.length,.14,.19,-.027,.027);
     f.box(red,0,f.length,.46,.50,-.027,.027);
   }
-  const label=(frame,text,x,y,d,w,h)=>facadeLettering(parent,frame,text,x,y,d,w,h,'#253546','Georgia, serif');
+  // Short inset panels continue around the clipped corners of the apron.
+  const scrollwork=printedDisplay(parent,paintedWing(),1,1,'Stage wing and apron scrollwork');
   const apron=faceAt(lip,middle-halfWidth+.39,middle+halfWidth-.39);
-  apron.box(cream,.1,apron.length-.1,.20,.45,-.029,.03);
-  label(apron,'CENTER STAGE',apron.length/2,.325,.034,3.28,.22);
-  const wings=printedDisplay(parent,paintedWing(),1,1,'Bay End Stage painted wing panels');
+  const plaqueWidth=apron.length*.63, margin=(apron.length-plaqueWidth)/2;
+  for(const x of [.045,margin+plaqueWidth+.035]){
+    apron.box(red,x,x+margin-.08,.155,.482,-.024,.036);
+    scrollwork.add(apron,x+.023,.179,.039,margin-.126,.279,0);
+  }
+  apron.box(red,margin,margin+plaqueWidth,.155,.482,-.026,.036);
+  apron.box(cream,margin+.036,margin+plaqueWidth-.036,.184,.455,-.026,.040);
+  facadeLettering(parent,apron,'CENTER STAGE',apron.length/2,.32,.044,plaqueWidth-.27,.23,'#253546','Georgia, serif');
+  for(const corner of [1,3]){
+    const side=wall(point(...stagePlan[corner+1]),point(...stagePlan[corner]));
+    scrollwork.add(side,.027,.187,.039,side.length-.054,.263,0);
+  }
   for(const side of [-1,1]){
     const d=middle+side*(halfWidth-.17);
     box(gold,back,back+2.77,.56,2.63,d-.11,d+.11);
@@ -94,7 +166,7 @@ export function buildBayEndStage(batch,parent,front,wall,solid,point,decking){
     for(const depth of [outside,inside]){
       const ends=side*Math.sign(depth-d)>0 ? [back,back+2.77] : [back+2.77,back];
       const f=wall(point(ends[0],depth),point(ends[1],depth));
-      wings.add(f,.11,.65,.002,2.55,1.83,0);
+      scrollwork.add(f,.11,.65,.002,2.55,1.83,0);
     }
     for(const h of [.61,2.48])box(red,back,back+2.78,h,h+.047,d-.12,d+.12);
     for(const u of [back+.10,back+2.71]){
@@ -107,32 +179,35 @@ export function buildBayEndStage(batch,parent,front,wall,solid,point,decking){
     }
     box(red,back+.12,back+.32,.56,3.59,d-.11,d+.11);
   }
-  wings.finish();
+  scrollwork.finish();
   // Serrated folds cast vertical highlights across the curtain.
   for(let i=0;i<48;i++){
     const d0=middle-halfWidth+i*2*halfWidth/48,d1=d0+2*halfWidth/48;
     const u0=back+.22+.085*(i%2),u1=back+.22+.085*((i+1)%2);
     batch.quad(i%2?curtain:shadow,p(u0,.57,d0),p(u1,.57,d1),p(u1,3.58,d1),p(u0,3.58,d0));
   }
-  const canopyU=back+1.30;
-  // The lobed fascia sits under a striped pavilion with a red ball finial.
-  const edge=(t,r,h)=>p(canopyU+r*1.51*Math.cos(t),h,middle+r*3.14*Math.sin(t));
-  for(let i=0;i<20;i++){
-    const a=i*Math.PI/10,b=(i+1)*Math.PI/10,cloth=i%2?white:blue;
-    for(const [r0,h0,r1,h1] of [[1,3.50,.64,3.83],[.64,3.83,.32,4.29],[.32,4.29,.025,4.98]])
-      batch.quad(cloth,edge(a,r0,h0),edge(b,r0,h0),edge(b,r1,h1),edge(a,r1,h1));
-    batch.quad(red,edge(a,1,3.35),edge(b,1,3.35),edge(b,1,3.51),edge(a,1,3.51));
-    for(let j=0;j<6;j++){
-      const t=a+(b-a)*j/6,v=a+(b-a)*(j+1)/6;
-      batch.quad(cloth,edge(t,1,3.35),edge(v,1,3.35),edge(v,1,3.24-.14*Math.sin(Math.PI*(j+1)/6)),edge(t,1,3.24-.14*Math.sin(Math.PI*j/6)));
-    }
+  // Relative peak heights and offsets are estimated from the audience view.
+  const roofPaint={white,blue,red};
+  const mainU=back+1.42,mainD=middle-.74;
+  pavilionRoof(batch,front,roofPaint,back+.62,middle+2.05,1.08,1.20,3.59,1.20);
+  pavilionRoof(batch,front,roofPaint,mainU,mainD,1.46,2.18,3.69,1.91);
+
+  const fascia=printedDisplay(parent,stageMarquee(),1,1,'Painted stage marquee',.43);
+  const forward=mainU+1.46;
+  const faces=[faceAt(forward,mainD-2.18,mainD+2.18),
+    wall(point(forward,mainD-2.18),point(mainU-1.46,mainD-2.18)),
+    wall(point(mainU-1.46,mainD+2.18),point(forward,mainD+2.18))];
+  for(const face of faces){
+    face.box(red,0,face.length,3.63,3.73,-.025,.025);
+    fascia.add(face,0,3.60,.032,face.length,.60,0);
   }
-  const [cx,cz]=point(canopyU,middle);
-  turned(batch,red,cx,cz,[[4.96,.05],[5.01,.087],[5.09,.085],[5.15,0]],12);
-  const board=faceAt(canopyU+1.50,middle-1.66,middle+1.66);
-  board.box(gold,0,board.length,3.41,3.85,-.06,.04);
-  board.panel(cream,.06,board.length-.06,3.45,3.81,.042);
-  label(board,'BAY END STAGE',board.length*.5,3.62,.045,2.85,.29);
+  fascia.finish();
+  for(const side of [-1,1]){
+    const d=middle+side*(halfWidth-.17);
+    const [cx,cz]=point(back+2.71,d);
+    box(gold,back+2.54,back+2.88,2.68,2.74,d-.18,d+.18);
+    turned(batch,red,cx,cz,[[2.74,.058],[2.79,.102],[2.88,.097],[2.94,0]],12);
+  }
 
   const slats = ['#815b40','#725340','#946f53'].map(color => paint(color));
   finishPierTimber(faceAt(lip,middle-1,middle+1),...slats);
