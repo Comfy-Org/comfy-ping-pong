@@ -1802,7 +1802,8 @@ export class Lobby {
     pile.colorSpace=THREE.SRGBColorSpace;pile.wrapS=pile.wrapT=THREE.RepeatWrapping;
     pile.anisotropy=8;
     const width=rug.w-2*binding,depth=rug.d-2*binding;
-    pile.repeat.set(width/.205,depth/.21);
+    // The visible loops are approximately 5 mm across alongside the 22 mm binding.
+    pile.repeat.set(width/.215,depth/.225);
     this._flat(width,depth,new THREE.MeshStandardMaterial({name:'Lift bank ribbed runner',
       map:pile,bumpMap:pile,bumpScale:.0012,roughness:.96}),rug.x,rug.z,.006);
 
