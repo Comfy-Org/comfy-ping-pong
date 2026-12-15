@@ -483,7 +483,8 @@ export class Lobby {
     const Z0 = LIFTS.minZ;
     // Keep the existing tile grid continuous where the hall meets the lobby.
     // Only the rear landing has dark inserts alongside the elevator bank.
-    const { plain, inlaid } = limestoneTextures();
+    const plain = stoneTexture(new URL('./textures/hall-honed-stone.webp',import.meta.url));
+    const inlaid = stoneTexture(new URL('./textures/reception-inlaid-stone.webp',import.meta.url));
     const makeStone = map => {
       map.rotation = Math.PI / 2;
       map.repeat.set((FRONT_Z - Z0) / 3, (X1 - X0) / 3);
@@ -2798,7 +2799,8 @@ export class Lobby {
       length = nextLength;
     }
     this._facadeMesh(paving, new THREE.MeshStandardMaterial({ name: 'Entrance paving',
-      map: entrancePavingTexture(), roughness: 0.81 }), false);
+      map: stoneTexture(new URL('./textures/spear-threshold-stone.webp',import.meta.url),
+        THREE.ClampToEdgeWrapping), roughness: 0.78 }), false);
     this._facadeMesh(drain, new THREE.MeshStandardMaterial({ name: 'Entrance channel drain',
       map: drainTexture(), roughness: 0.69, metalness: 0.25 }), false);
     // A single row of granite blocks is laid end-on against the grate.
@@ -3282,62 +3284,15 @@ function bricks(x, w, h, course, hue, light) {
     }
 }
 
-/** Two finishes from the same limestone field so their joints and grain meet at the lift hall. */
-function limestoneTextures() {
-  const [c, x] = canvas(512);
-  const px = 512 / 3;
-  const random = mulberry(210);
-  const slabWidth = c.width / 4, slabHeight = c.height / 6;
-  // IMG_0210 shows a honed, warm-grey field. The fitted joint is about
-  // 3 mm across at this repeat scale and is only slightly darker than the stone.
-  x.fillStyle = '#bcb6ab';
-  x.fillRect(0, 0, c.width, c.height);
-  for (let row = 0; row < 6; row++) {
-    for (let col = 0; col < 4; col++) {
-      const left = col * slabWidth, top = row * slabHeight;
-      const tone = Math.round(208 + random() * 8);
-      x.save();
-      x.beginPath();
-      x.rect(left + .25, top + .25, slabWidth - .5, slabHeight - .5);
-      x.clip();
-      x.fillStyle = `rgb(${tone},${tone - 5},${tone - 15})`;
-      x.fillRect(left, top, slabWidth, slabHeight);
-      for (let i = 0; i < 6; i++) {
-        const u = left + random() * slabWidth, v = top + random() * slabHeight;
-        const radius = 12 + random() * 36;
-        const wash = x.createRadialGradient(u, v, 0, u, v, radius);
-        wash.addColorStop(0, i % 2 ? 'rgba(145,136,119,.12)' : 'rgba(244,241,232,.31)');
-        wash.addColorStop(1, 'rgba(200,194,181,0)');
-        x.fillStyle = wash;
-        x.fillRect(u - radius, v - radius, radius * 2, radius * 2);
-      }
-      x.strokeStyle = 'rgba(117,108,92,.19)';
-      x.lineWidth = .65;
-      for (let i = 0; i < 18; i++) {
-        const u = left + random() * slabWidth, v = top + random() * slabHeight;
-        x.beginPath();
-        x.ellipse(u, v, .65 + random() * 2, .35 + random() * .4, random() * Math.PI, .3, 2.9);
-        x.stroke();
-      }
-      x.restore();
-    }
-  }
-  const [plain, stone] = canvas(c.width);
-  stone.drawImage(c, 0, 0);
-  // Dark bars, 0.75 × 0.25 m, in staggered pairs.
-  const bar = (u, v) => {
-    x.fillStyle = '#3e3f41';
-    x.fillRect(u * px + 1, v * px + 1, 0.75 * px - 2, 0.25 * px - 2);
-    for (let i = 0; i < 60; i++) {
-      x.fillStyle = `rgba(255,255,255,${random() * 0.08})`;
-      x.fillRect(u * px + random() * 0.75 * px, v * px + random() * 0.25 * px, 1.5, 1.5);
-    }
-  };
-  bar(0, 0.5);
-  bar(0.75, 0.5);
-  bar(1.5, 2.0);
-  bar(2.25, 2.0);
-  return { plain: tex(plain), inlaid: tex(c) };
+// Joint positions are baked into these maps so the pale and inlaid fields
+// register on either side of the lift bank, including the half-course bars.
+function stoneTexture(url, wrapT=THREE.RepeatWrapping) {
+  const map = new THREE.TextureLoader().load(url.href);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = wrapT;
+  map.anisotropy = 8;
+  return map;
 }
 
 function graniteInlay() {
@@ -3807,33 +3762,6 @@ function liftNoticeTexture() {
 }
 
 /** A trench drain's slotted steel grate, 0.12 m wide, along a run of `len` metres. */
-/** Seven columns repeat from the center mullion. The long basalt inlays occupy
- * two courses from the sill and the short ones occupy the course beside the drain. */
-function entrancePavingTexture() {
-  const tileW = 96, tileH = 176;
-  const [c, ctx] = canvas(7 * tileW, 3 * tileH);
-  const rnd = mulberry(208);
-  ctx.fillStyle = '#a69f90';
-  ctx.fillRect(0, 0, c.width, c.height);
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 7; col++) {
-      const dark = row < 2 ? col === 2 : col === 5;
-      const shade = Math.floor(rnd() * (dark ? 5 : 13));
-      const rgb = dark ? [61, 60, 58] : [207, 198, 179];
-      ctx.fillStyle = 'rgb(' + rgb.map(channel => channel + shade).join(',') + ')';
-      const x = col * tileW, y = row * tileH;
-      ctx.fillRect(x + 0.6, y + 0.6, tileW - 1.2, tileH - 1.2);
-      for (let grain = 0; grain < 1650; grain++) {
-        ctx.fillStyle = rnd() < 0.55 ? 'rgba(50,44,37,0.11)' : 'rgba(255,251,238,0.18)';
-        ctx.fillRect(x + rnd() * tileW, y + rnd() * tileH, 0.6 + rnd() * 1.5, 0.8);
-      }
-    }
-  }
-  const texture = tex(c);
-  texture.wrapT = THREE.ClampToEdgeWrapping;
-  return texture;
-}
-
 function drainTexture() {
   const [c, x] = canvas(512, 32);
   x.fillStyle = '#515252';
