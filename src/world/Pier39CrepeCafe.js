@@ -286,13 +286,35 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
     };
     for(let k=0;k<21;k++)beam(batch,cream,scroll(k/21),scroll((k+1)/21),.028);
   }
-  gable(a-.36,b+.34,5.84,.83,-.62,.62);
+  // The hood projects on the two corbels. Its center soffit arches up
+  // over the oval, leaving the lattice visible behind it.
+  const left=a-.36,right=b+.36,soffit=5.84;
+  gable(left,right,soffit,.83,-.62,.62,true);
+  const archHalf=.84, cuts=[left];
+  for(let j=0;j<=20;j++)cuts.push(mid+archHalf*Math.cos(Math.PI*(1-j/20)));
+  cuts.push(right);
+  const lower=u=>soffit+.30*Math.sqrt(Math.max(0,1-((u-mid)/archHalf)**2));
+  const upper=u=>soffit+.83*(1-Math.abs((u-mid)/(right-mid)));
+  for(let j=1;j<cuts.length;j++){
+    const x=cuts[j-1],y=cuts[j];
+    batch.quad(cream,p(x,lower(x),.622),p(y,lower(y),.622),
+      p(y,upper(y),.622),p(x,upper(x),.622));
+    batch.quad(gold,p(x,lower(x),.02),p(y,lower(y),.02),
+      p(y,lower(y),.622),p(x,lower(x),.622));
+  }
+  for(const [lo,hi] of [[left,mid-archHalf],[mid+archHalf,right]]){
+    f.box(trimBlue,lo-.025,hi+.025,soffit-.073,soffit-.015,.04,.69);
+    f.box(trimWhite,lo-.032,hi+.032,soffit-.015,soffit+.054,.04,.70);
+  }
   const oval=[];
   for(let i=0;i<=48;i++)oval.push([Math.cos(i*Math.PI/24),Math.sin(i*Math.PI/24)]);
+  const enamel=solid('#4296a9');enamel.emissive.set('#356674');
   for(let i=1;i<oval.length;i++){
     const pt=(v,r,d)=>p(mid+1.33*r*v[0],4.81+.65*r*v[1],d);
-    batch.triangle(gold,p(mid,4.81,.34),pt(oval[i-1],1,.34),pt(oval[i],1,.34));
-    batch.triangle(teal,p(mid,4.81,.35),pt(oval[i-1],.96,.35),pt(oval[i],.96,.35));
+    const prev=oval[i-1],next=oval[i];
+    batch.quad(burgundy,pt(prev,1,.205),pt(next,1,.205),pt(next,1,.326),pt(prev,1,.326));
+    batch.quad(gold,pt(prev,1,.326),pt(next,1,.326),pt(next,.982,.351),pt(prev,.982,.351));
+    batch.triangle(enamel,p(mid,4.81,.351),pt(prev,.982,.351),pt(next,.982,.351));
   }
   text(f,'CRÊPE CAFÉ',mid,4.96,.363,2.27,.42,'#fbedd1','Georgia, serif',{archRise:.15});
   text(f,'SAN FRANCISCO',mid,4.53,.363,1.63,.17,'#fff1cb');
