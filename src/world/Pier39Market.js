@@ -58,7 +58,7 @@ export function addMarketFurniture(project,colliders){
   const block=(name,x0,d0,x1,d1,step)=>blockPolygon(name,[[x0,d0],[x1,d0],[x1,d1],[x0,d1]],step);
   addCarouselObstacles(block,blockPolygon);
   addStageObstacles(block,blockPolygon);
-  addBayViewObstacles(block);
+  addBayViewObstacles(block,blockPolygon);
   block('Enlightenment corner column',33.69,6.51,34.71,7.34);
   // Narrow slices follow each open door leaf along its diagonal swing.
   for(const [hinge,side] of [[35.25,-1],[37.70,1]]){

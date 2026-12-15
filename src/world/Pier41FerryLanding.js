@@ -1,5 +1,6 @@
 // Surveyed gangways (OSM 780291077/78) and floating landings at Pier 41.
 // Float freeboard, rail heights and vessel dimensions are photo estimates.
+import {buildMarineTerminal} from './Pier41MarineTerminal.js';
 import {buildSkyStarWheel} from './SkyStarWheel.js';
 import {beam,turned} from './WaterfrontFixtures.js';
 import {facadeLettering} from './FacadeLettering.js';
@@ -71,12 +72,13 @@ function excursionFerry(batch,frame,m,length,width){
   bar([.084,7.88,-.10],[.084,7.88,.10],.07);
 }
 
-export function buildFerryLanding(batch,parent,point,wall,solid,mesh){
+export function buildFerryLanding(batch,parent,point,wall,solid,mesh,glass){
   const m={white:solid('#f4f1e7'),navy:solid('#1d345a'),gold:solid('#efb919'),
     glass:solid('#334e60'),deck:solid('#a7aaa4')};
   m.white.emissive.set('#555650');
   m.gold.emissive.set('#6d530a');
-  buildTerminalExterior(batch,parent,point,wall,solid,m);
+  buildTerminalQuay(batch,point,wall,solid);
+  buildMarineTerminal(batch,parent,point,wall,solid,glass);
   buildSkyStarWheel(batch,point,wall,solid);
   const metal=solid('#a9afb0'),rubber=solid('#404847'),planks=solid('#8f8171');
   for(const gate of ferryGates){
@@ -115,10 +117,9 @@ export function buildFerryLanding(batch,parent,point,wall,solid,mesh){
   }
 }
 
-// Quayside silhouette in the Crab House window photograph. The main roof,
-// side kiosks and trestle use mapped footprints. Eaves and pitch are estimates.
-function buildTerminalExterior(batch,parent,point,wall,solid,m){
-  const stone=solid('#aca99d'),siding=solid('#e2dcc8'),roof=solid('#776e62'),wood=solid('#675649');
+// Fixed wharf and pile-supported trestle around the terminal.
+function buildTerminalQuay(batch,point,wall,solid){
+  const stone=solid('#aca99d'),wood=solid('#675649');
   const forecourt=[[-65,-129.5],[-58.34,-131.3],[-20.3,-136.9],[4.5,-140.65],[6.05,-134],
     [0,-131.2],[.5,-125.94],[7.32,-127.0],[8.38,-120.68],[16.74,-126.18],[14.45,-137.56],
     [8.69,-136.58],[6.76,-147.47],[9.03,-150.53],[8.01,-156.35],[4.78,-158.55],[1.25,-178.86],
@@ -136,44 +137,6 @@ function buildTerminalExterior(batch,parent,point,wall,solid,m){
     for(let j=0;j<count;j++){
       const u=edge.length*j/count;
       edge.box(wood,u-.16,u+.16,-2.33,.35,-.15,.15);
-    }
-  }
-  const terminal=[[-28.3,-158.22],[-35.64,-163.61],[-30.42,-171.07],[-27.05,-171.57],[-30.56,-191.92],
-    [-21,-193.46],[-21.22,-194.88],[-18.49,-195.32],[-15,-200.48],[-10.58,-197.53],
-    [-12.95,-194],[-8.99,-171.76],[-7.59,-171.99],[-7.04,-168.58],[-5.85,-168.76],[-1.87,-143],
-    [-17.9,-140.58],[-19.09,-148.16],[-22.9,-147.55],[-24.48,-156.74],[-25.95,-156.52],[-26.29,-158.53]];
-  const full=terminal.map(p=>point(...p));
-  batch.floor(roof,full,5.08);
-  for(let i=0;i<full.length;i++){
-    const face=wall(full[i],full[(i+1)%full.length]),n=face.length;
-    face.box(siding,0,n,.06,5.08,-.07,.07);
-    face.box(roof,-.13,n+.13,4.89,5.10,-.27,.27);
-    const bays=Math.floor(n/2.4);
-    for(let j=0;j<bays;j++){
-      const left=n*j/bays+.25,right=n*(j+1)/bays-.25;
-      face.box(m.glass,left,right,1.12,3.42,-.081,.081);
-      face.box(siding,(left+right)/2-.034,(left+right)/2+.034,1.13,3.42,-.093,.093);
-    }
-  }
-  const gable=wall(point(...terminal[16]),point(...terminal[15])),n=gable.length;
-  const ridge=7.78,depth=24.3;
-  for(const [start,end,y0,y1] of [[-.30,n/2,5.09,ridge],[n/2,n+.30,ridge,5.09]]){
-    batch.quad(roof,gable.point(start,y0,.42),gable.point(end,y1,.42),
-      gable.point(end,y1,-depth),gable.point(start,y0,-depth));
-  }
-  batch.triangle(siding,gable.point(0,5.07,.11),gable.point(n,5.07,.11),gable.point(n/2,ridge,.11));
-  facadeLettering(parent,gable,'PIER 41',n/2,5.70,.13,4.8,.65,'#344353','Arial, sans-serif');
-  const kiosks=[
-    [[-39.81,-149.83],[-40.62,-154.90],[-30.86,-156.45],[-30.05,-151.38]],
-    [[-43.99,-144.99],[-41.26,-143.05],[-44.78,-138.05],[-47.53,-140.0]]];
-  for(const outline of kiosks){
-    const corners=outline.map(p=>point(...p));
-    batch.floor(m.white,corners,3.24);
-    for(let i=0;i<4;i++){
-      const face=wall(corners[i],corners[(i+1)%4]),w=face.length;
-      face.box(siding,0,w,.06,3.18,-.07,.07);
-      face.box(m.glass,.43,w-.43,1.08,2.53,-.08,.08);
-      face.box(m.navy,-.17,w+.17,2.64,3.24,-.28,.28);
     }
   }
 }
