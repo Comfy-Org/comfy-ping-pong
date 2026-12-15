@@ -6,6 +6,7 @@ import {buildViewingDeck, addViewingDeckObstacles, viewingRailMesh} from './Pier
 import {addWestMarinaObstacles,buildWestMarina,marinaGates} from './Pier39WestMarina.js';
 import {addCrabHouseObstacles,buildCrabHouse} from './Pier39CrabHouse.js';
 import {terminalPlazaEdge,addTerminalObstacles} from './Pier41MarineTerminal.js';
+import {buildFranciscan,franciscanOutline} from './FranciscanCrabRestaurant.js';
 import {buildPier43,ferryArchWalkEdge} from './Pier43FerryArch.js';
 import {buildFerryLanding,ferryGates} from './Pier41FerryLanding.js';
 import {buildKDock} from './Pier39KDock.js';
@@ -37,6 +38,7 @@ const scopeSites=[[163.48,32.72],[163.41,39.45]];
 const lamp=[162.88,36.80];
 
 export function addBayViewObstacles(block,blockPolygon){
+  blockPolygon('Franciscan Crab Restaurant',franciscanOutline);
   addTerminalObstacles(blockPolygon);
   addViewingDeckObstacles(block);
   addWestMarinaObstacles(block);
@@ -74,6 +76,7 @@ export function buildBayView(batch,parent,front,wall,point,ground,boards,solid,g
   buildCrabHouse(batch,parent,front,point,wall,solid,glass,timber,boards);
   buildWestMarina(batch,parent,front,point,wall,solid,glass,timber,mesh,boards);
   buildFerryLanding(batch,parent,point,wall,solid,mesh,glass);
+  buildFranciscan(batch,parent,wall,point,solid,glass);
   buildPier43(batch,point,wall,solid,boards,mesh);
   const gatedSpans=[...Object.values(marinaGates),...ferryGates.map(gate=>gate.ends)];
   for(let i=1;i<waterEdge.length;i++){
