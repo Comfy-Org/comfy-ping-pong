@@ -23,15 +23,17 @@ function blockLetter(letter) {
     case 'B':
       outline(shape,[['M',0,0],['L',.37,0],['Q',.67,0,.67,.28],['Q',.67,.44,.53,.52],
         ['Q',.63,.59,.63,.73],['Q',.63,1,.37,1],['L',0,1]]);
-      hole(bowl(.19,.16,.28,.28)); hole(bowl(.19,.59,.25,.24)); break;
+      hole(bowl(.23,.22,.19,.17)); hole(bowl(.23,.63,.16,.15)); break;
     case 'O':
-      shape.absellipse(.355,.5,.355,.51,0,Math.PI*2,false);
-      {const p=new THREE.Path();p.absellipse(.355,.5,.155,.325,0,2*Math.PI,true);shape.holes.push(p);} break;
+      outline(shape,[['M',0,.29],['Q',0,-.01,.355,-.01],['Q',.71,-.01,.71,.29],
+        ['L',.71,.71],['Q',.71,1.01,.355,1.01],['Q',0,1.01,0,.71]]);
+      hole([['M',.28,.31],['Q',.28,.24,.355,.24],['Q',.43,.24,.43,.31],
+        ['L',.43,.69],['Q',.43,.76,.355,.76],['Q',.28,.76,.28,.69]]); break;
     case 'U':
       outline(shape,[['M',0,1],['L',0,.34],['Q',0,-.015,.345,-.015],['Q',.69,-.015,.69,.34],
         ['L',.69,1],['L',.49,1],['L',.49,.34],['Q',.49,.17,.345,.17],['Q',.20,.17,.20,.34],['L',.20,1]]); break;
     case 'D':
-      outline(shape,bowl(0,0,.70,1));hole(bowl(.20,.18,.30,.64));break;
+      outline(shape,bowl(0,0,.70,1));hole(bowl(.24,.22,.22,.56));break;
     case 'I':
       outline(shape,[['M',0,0],['L',.18,0],['L',.18,1],['L',0,1]]);break;
     case 'N':
@@ -42,8 +44,8 @@ function blockLetter(letter) {
 }
 
 export function buildBakerySign(batch,parent,f,solid,mid,depth) {
-  const cabinet=solid('#28292c'), enamel=solid('#c3c1b9'), metal=solid('#7b8081',.53);
-  const side=solid('#932438'), rim=solid('#fff3dd'), face=solid('#e64b57');
+  const cabinet=solid('#242a31'), enamel=solid('#a99e94',.50), metal=solid('#929b9d',.48);
+  const side=solid('#a12b3b'), border=solid('#cf3048'), rim=solid('#f6e8de'), face=solid('#de596a');
   rim.emissive.set('#fcdcc4'); rim.emissiveIntensity=.26;
   face.emissive.set('#d02836'); face.emissiveIntensity=.23;
   const left=mid-2.50, right=mid+2.50, bottom=2.64, top=3.63;
@@ -54,16 +56,17 @@ export function buildBakerySign(batch,parent,f,solid,mid,depth) {
     f.box(cabinet,u-.12,u+.12,3.68,3.76,depth-.32,depth-.15);
   }
   const glyphs=Array.from('BOUDIN',blockLetter);
-  const starts=[0,.80,1.64,2.46,3.28,3.62],scale=.72,stretch=1.10;
-  // The shallow ivory lip is visible between the projecting red faces and
-  // their darker returns when approaching the cabinet at an oblique angle.
-  for(const [mat,pad,z,h] of [[side,.039,.009,.055],[rim,.026,.064,.008],[face,0,.072,.008]]){
+  const starts=[0,.80,1.64,2.46,3.28,3.62],scale=.68,stretch=1.14;
+  // A red reveal remains outside the inset ivory keyline. The red and
+  // ivory faces follow the tight counters as well as the outside stroke.
+  for(const [mat,pad,z,h] of [[side,.04,.009,.083],[border,.035,.092,.005],
+    [rim,.014,.097,.004],[face,-.015,.101,.004]]){
     for(const [i,glyph] of glyphs.entries()){
       const geo=new THREE.ExtrudeGeometry(glyph,{depth:h,curveSegments:18,bevelEnabled:true,
         bevelSegments:1,bevelSize:.003,bevelOffset:pad,bevelThickness:.002});
       const vertices=geo.getAttribute('position');
       const point=k=>f.point(mid-1.16+(starts[i]+vertices.getX(k))*scale*stretch,
-        2.778+vertices.getY(k)*scale,depth+z+vertices.getZ(k));
+        2.796+vertices.getY(k)*scale,depth+z+vertices.getZ(k));
       for(let k=0;k<vertices.count;k+=3)batch.triangle(mat,point(k),point(k+1),point(k+2));
       geo.dispose();
     }
