@@ -3436,6 +3436,63 @@ function addPrunedFicus(x, z, random, wood, foliage, colors, limb, scale) {
   }
 }
 
+// Section through the cut-stone base, in metres from the brick face. Each
+// course is swept along the street, with its UVs at a constant physical scale.
+function folgerStoneCourse(root, material, left, right, relief, section) {
+  const profile = new THREE.Shape();
+  section.forEach(([y, depth], i) => {
+    if (i === 0) profile.moveTo(-depth, y);
+    else profile.lineTo(-depth, y);
+  });
+  profile.closePath();
+  const geometry = new THREE.ExtrudeGeometry(profile, { depth: right - left, bevelEnabled: false });
+  geometry.rotateY(Math.PI / 2);
+  geometry.translate(left, 0, relief);
+  const { position, normal, uv } = geometry.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    uv.setXY(i, Math.abs(normal.getX(i)) > .9 ? z : x,
+      Math.abs(normal.getY(i)) > .7 ? z : y);
+  }
+  const stone = new THREE.Mesh(geometry, material);
+  stone.castShadow = stone.receiveShadow = true;
+  root.add(stone);
+}
+
+function folgerGranite() {
+  const [sheet, ctx] = canvas(128);
+  const pixels = ctx.createImageData(128, 128), random = mulberry(210);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const fleck = 203 + (random() - .5) * 19 - (random() < .08 ? 29 : 0);
+    pixels.data.set([fleck, fleck - 1, fleck - 3, 255], i);
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const map = tex(sheet);
+  return new THREE.MeshStandardMaterial({ map, roughness: .9, emissiveMap: map,
+    emissive: '#e3e5e7', emissiveIntensity: .49 });
+}
+
+// The recessed basement lights occupy only the run between the service entry
+// and the main building. The outer cap and lower water table bridge the lights.
+function folgerStoneBase(root, stone, trim, iron, lo, hi, relief, lights) {
+  const course = (left, right, section) => folgerStoneCourse(root, stone, left, right, relief, section);
+  course(lo, hi, [[0, .025], [0, .24], [.13, .24], [.17, .20], [.22, .20], [.24, .175], [.24, .025]]);
+  course(lo, hi, [[.71, .025], [.71, .175], [.76, .205], [.79, .205], [.83, .29],
+    [.90, .29], [.93, .33], [.97, .33], [1.0, .26], [1.0, .025]]);
+  const body = [[.24, .025], [.24, .175], [.71, .175], [.71, .025]];
+  let start = lo;
+  for (const [left, right] of lights) {
+    course(start, left, body);
+    // A dark sash set back behind the cut stone jambs and the sloping sill.
+    const x = (left + right) / 2;
+    trim(x, .24, relief + .041, right - left, .47, .026, iron);
+    trim(x, .255, relief + .063, right - left, .025, .026, iron);
+    trim(x, .24, relief + .064, .027, .47, .03, iron);
+    start = right;
+  }
+  course(start, hi, body);
+}
+
 // The National Register survey (96000679, section 7) describes six bays on Spear,
 // nine on Howard, and a lower warehouse with a single opening per floor.
 function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
@@ -3489,11 +3546,7 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
   }
   const iron = new THREE.MeshStandardMaterial({ color: '#2c2927', roughness: 0.64 });
   const terra = new THREE.MeshStandardMaterial({ color: '#9a604c', roughness: 0.82 });
-  const granite = new THREE.MeshStandardMaterial({ color: onSpear ? '#cbcbca' : '#998e82', roughness: 0.91 });
-  if (onSpear) {
-    granite.emissive.set('#bebfc2');
-    granite.emissiveIntensity = 0.25;
-  }
+  const granite = onSpear ? folgerGranite() : new THREE.MeshStandardMaterial({ color: '#998e82', roughness: .91 });
   const trim = (x, y, z, w, h, d, mat) => lobby._box(w, h, d, mat, x, y, z, { parent: root });
 
   // The back plane carries the glass. Real openings cut into each forward
@@ -3520,10 +3573,17 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
         const radius = span / 2;
         const rise = streetArch && floor === 0 ? top - groundSpring : service ? 0 : floor === levels.length - 1 ? radius * 0.91 : floor < 2 ? radius * 0.32 : 0;
         const spring = top - rise;
+        // A shallow segmental arch on the Spear storefront springs from
+        // angled skewbacks. Its bricks radiate from below the opening.
+        const segment = streetArch && floor === 0;
+        const arcRadius = segment ? (radius * radius + rise * rise) / (2 * rise) : 0;
+        const arcCenter = top - arcRadius;
+        const arcStart = segment ? Math.atan2(spring - arcCenter, radius) : 0;
         const opening = new THREE.Path();
         opening.moveTo(mid - radius, bottom);
         opening.lineTo(mid - radius, spring);
-        if (rise) opening.absellipse(mid, spring, radius, rise, Math.PI, 0, true);
+        if (segment) opening.absarc(mid, arcCenter, arcRadius, Math.PI - arcStart, arcStart, true);
+        else if (rise) opening.absellipse(mid, spring, radius, rise, Math.PI, 0, true);
         opening.lineTo(mid + radius, spring);
         opening.lineTo(mid + radius, bottom); opening.closePath();
         wall.holes.push(opening);
@@ -3531,18 +3591,23 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
         // Splayed bricks over each arch. Their mortar lines follow the arch.
         if (rise) {
           const ring = onSpear && !floor ? 0.46 : 0.27;
-          for (let j = 0; j < 19; j++) {
-            const t0 = j * Math.PI / 19, t1 = (j + 0.94) * Math.PI / 19;
+          const start = segment ? arcStart : 0, sweep = Math.PI - 2 * start;
+          const rx = segment ? arcRadius : radius, ry = segment ? arcRadius : rise;
+          const cy = segment ? arcCenter : spring;
+          const count = segment ? Math.ceil(arcRadius * sweep / .105) : 19;
+          for (let j = 0; j < count; j++) {
+            const t0 = start + j * sweep / count, t1 = start + (j + .94) * sweep / count;
             ctx.beginPath();
-            ctx.ellipse(mid, spring, radius + ring, rise + ring, 0, t0, t1);
-            ctx.ellipse(mid, spring, radius, rise, 0, t1, t0, true);
+            ctx.ellipse(mid, cy, rx + ring, ry + ring, 0, t0, t1);
+            ctx.ellipse(mid, cy, rx, ry, 0, t1, t0, true);
             ctx.closePath();
             ctx.fillStyle = brickColors[j % brickColors.length]; ctx.fill();
           }
         }
         ctx.save();
         ctx.beginPath(); ctx.moveTo(mid - radius, bottom); ctx.lineTo(mid - radius, spring);
-        if (rise) ctx.ellipse(mid, spring, radius, rise, 0, Math.PI, 0, true);
+        if (segment) ctx.arc(mid, arcCenter, arcRadius, Math.PI - arcStart, arcStart, true);
+        else if (rise) ctx.ellipse(mid, spring, radius, rise, 0, Math.PI, 0, true);
         ctx.lineTo(mid + radius, spring); ctx.lineTo(mid + radius, bottom); ctx.closePath(); ctx.clip();
         const reflection = ctx.createLinearGradient(0, bottom, 0, top);
         reflection.addColorStop(0, floor ? '#5c6261' : '#44403a');
@@ -3628,10 +3693,18 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
       const intervals = gap ? [[left, mid - gap / 2], [mid + gap / 2, left + bay]] : [[left, left + bay]];
       for (const [lo, hi] of intervals) {
         const cx = (lo + hi) / 2;
-        trim(cx, 0, relief + 0.09, hi - lo, 0.85, 0.23, granite);
-        trim(cx, 0.15, relief + 0.12, hi - lo, 0.11, 0.31, granite);
-        trim(cx, 0.82, relief + 0.14, hi - lo, 0.10, 0.35, granite);
-        trim(cx, 0.92, relief + 0.15, hi - lo, 0.045, 0.39, granite);
+        if (!warehouse) {
+          folgerStoneBase(root, granite, trim, iron, lo, hi, relief, []);
+        } else if (i === Math.floor(bays / 2)) {
+          // The warehouse has one continuous footing on each side of its door.
+          if (hi < mid) {
+            folgerStoneBase(root, granite, trim, iron, 0, hi, relief, []);
+          } else {
+            const span = width - lo;
+            const lights = [.22, .44, .66].map(f => [lo + span * f, lo + span * (f + .17)]);
+            folgerStoneBase(root, granite, trim, iron, lo, width, relief, lights);
+          }
+        }
         // A projecting brick lip casts a narrow shadow between each band.
         // Use the elevation UVs so its brickwork registers with the wall.
         const stop = warehouse ? height * levels[1] - 0.5 : groundSpring;
