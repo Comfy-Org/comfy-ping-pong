@@ -1,0 +1,110 @@
+import * as THREE from 'three';
+
+function upholstery(random) {
+  // Offset successive warp yarns by half a stitch so the light catches the weave.
+  const swatch = document.createElement('canvas');
+  swatch.width = swatch.height = 128;
+  const ctx = swatch.getContext('2d');
+  const image = ctx.createImageData(128, 128);
+  const warp = Array.from({ length: 32 }, () => random() * 10);
+  const weft = Array.from({ length: 32 }, () => random() * 11);
+  for (let y = 0; y < 128; y++) {
+    for (let x = 0; x < 128; x++) {
+      const thread = Math.floor(x / 4), row = Math.floor(y / 4);
+      const over = (thread + row) % 2 === 0;
+      const crown = Math.sin(Math.PI * ((over ? x : y) % 4 + 0.5) / 4);
+      const value = 139 + (over ? warp[thread] : weft[row]) + 17*crown + random()*12;
+      const offset = (y*128 + x)*4;
+      image.data.set([value * 0.96, value + 2, value + 8, 255], offset);
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  const map = new THREE.CanvasTexture(swatch);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(5, 5);
+  map.anisotropy = 8;
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.96, side: THREE.DoubleSide });
+}
+
+// The chair has an almost flat back across the shoulders. The shell rolls
+// forward much lower at each arm, enclosing a separate seat and back pad.
+function armShell() {
+  const vertices = [], uvs = [], faces = [];
+  const steps = 48, sides = 16;
+  for (let i = 0; i <= steps; i++) {
+    const angle = (2*i/steps - 1) * Math.PI;
+    const shoulder = THREE.MathUtils.smoothstep(Math.abs(angle), 0.81, 1.70);
+    const crown = 0.955 - 0.425*shoulder - 0.155*THREE.MathUtils.smoothstep(Math.abs(angle), 1.94, 2.89);
+    const bottom = 0.245 + 0.072*shoulder;
+    const sin = Math.sin(angle), cos = Math.cos(angle);
+    const sideX = Math.sign(sin)*Math.pow(Math.abs(sin), 0.79);
+    const sideZ = -Math.sign(cos)*Math.pow(Math.abs(cos), 0.65);
+    for (let j = 0; j <= sides; j++) {
+      const a = 2*Math.PI*j/sides;
+      const height = (1+Math.sin(a))/2;
+      const padding = Math.cos(a)*0.043;
+      vertices.push(sideX*(0.343 + 0.048*height + padding),
+        bottom + height*(crown-bottom), sideZ*(0.303 + padding + 0.07*height) - 0.038*height);
+      uvs.push(i/steps*2.5, j/sides*1.35);
+      if (i && j) {
+        const top = i*(sides+1)+j, back = top-sides-1;
+        faces.push(back-1, back, top-1, back, top, top-1);
+      }
+    }
+  }
+  const shell = new THREE.BufferGeometry();
+  shell.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  shell.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  shell.setIndex(faces);
+  shell.computeVertexNormals();
+  return shell;
+}
+
+export function makeReceptionChair(random) {
+  const chair = new THREE.Group();
+  const cloth = upholstery(random);
+  const metal = new THREE.MeshStandardMaterial({ color: '#403e40', roughness: 0.48, metalness: 0.39 });
+  chair.add(new THREE.Mesh(armShell(), cloth));
+
+  // Rounded rectangular cushions with a crowned face. The front arc also
+  // gives the sitting system points across the full width of the seat lip.
+  function pad(width, height, depth, exponent, y, z, pitch) {
+    const geometry = new THREE.SphereGeometry(1, 40, 24);
+    const positions = geometry.attributes.position;
+    const rounded = v => Math.sign(v)*Math.pow(Math.abs(v),exponent);
+    for (let i = 0; i < positions.count; i++) {
+      positions.setXYZ(i,rounded(positions.getX(i))*width/2,
+        rounded(positions.getY(i))*height/2,rounded(positions.getZ(i))*depth/2);
+    }
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, cloth);
+    mesh.position.set(0,y,z);
+    mesh.rotation.x = pitch;
+    chair.add(mesh);
+  }
+  pad(0.683,0.103,0.636,0.56,0.397,0.036,0.025);
+  pad(0.624,0.51,0.129,0.49,0.673,-0.246,-0.17);
+
+  function rail(from, to, width, depth) {
+    const direction = new THREE.Vector3().subVectors(to, from);
+    const piece = new THREE.Mesh(new THREE.BoxGeometry(width, direction.length(), depth), metal);
+    piece.position.copy(from).lerp(to, 0.5);
+    piece.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction.normalize());
+    chair.add(piece);
+  }
+  for (const side of [-1, 1]) {
+    const near = new THREE.Vector3(side*0.305,0.252,0.218);
+    const far = new THREE.Vector3(side*0.305,0.252,-0.218);
+    rail(near, far, 0.028, 0.041);
+    for (const joint of [near, far]) {
+      rail(joint,new THREE.Vector3(side*0.324,0.009,joint.z*1.35),0.023,0.027);
+    }
+
+  }
+  for (const z of [-0.218,0.218]) {
+    rail(new THREE.Vector3(-0.305,0.252,z),new THREE.Vector3(0.305,0.252,z),0.027,0.034);
+  }
+  chair.traverse(part => { if (part.isMesh) part.castShadow = part.receiveShadow = true; });
+  return chair;
+}
