@@ -28,6 +28,7 @@ import { Seats } from './Seats.js';
 import { withInteriors } from './interiorWindows.js';
 import { loadCars, makeCar, VehicleFinishes } from './Cars.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { breathe, captureSliced } from '../render/Backstage.js'; // (the build stops for breath between its steps)
 
 /**
  * The ground floor of 201 Spear: the lobby, and out through its glass doors, the corner of Spear
@@ -285,10 +286,13 @@ export class Lobby {
 
   // ------------------------------------------------------------------ build
 
-  _build(street, bay, chair) {
+  async _build(street, bay, chair) {
+    await breathe();
     this._lights();
     this._sky();
+    await breathe();
     this._merged(() => this._lobbyShell());
+    await breathe();
     this.reflections = new StreetReflections(street, toGame, {
       traffic: { position: { x: HOWARD.near - 1, y: ROAD_Y + 1, z: -17 } },
       spearTraffic: { position: { x: 5.2, y: ROAD_Y + 1, z: SPEAR.near + 1.2 } },
@@ -298,58 +302,82 @@ export class Lobby {
       rincon: { position: { x: -38, y: 15, z: -10 }, exclude: HowardFrontage.rinconIds },
       steuart: { position: { x: -14, y: 13, z: -51 }, exclude: [667097308] },
     }, { isBrick: b => /Folger/.test(b.name ?? '') || b.id === 192305907 });
+    await breathe();
     this._entrance();
+    await breathe();
     this._reception();
+    await breathe();
     this._lounge();
+    await breathe();
     this._merged(() => this._divider());
+    await breathe();
     this._merged(() => this._lobbyDetail());
+    await breathe();
     this._merged(() => this._tenantLounge());
+    await breathe();
     this._cafeDoors();
+    await breathe();
     this._tenantChairs();
+    await breathe();
     this._merged(() => this._elevatorBank());
+    await breathe();
     this._spearBrick = new THREE.MeshStandardMaterial({ map: spearBrickTexture(), roughness: 0.91 });
     this._entryBrick = entryPierMaterial();
     this._solarGlass = this.reflections.glass('spear');
+    await breathe();
     this._merged(() => this._groundFloor());
+    await breathe();
     this._merged(() => this._cafe(chair));
     if (this.game.renderer) {
-      this._roomReflection = captureEnvironment(this.game.renderer, this.group, new THREE.Vector3(4.9, 1.6, 2.65));
+      this._roomReflection = await captureSliced(this.game.renderer, this.group, new THREE.Vector3(4.9, 1.6, 2.65));
       for (const mat of [this._whiteGlass, this._satin]) {
         mat.envMap = this._roomReflection.texture;
         mat.needsUpdate = true;
       }
     }
+    await breathe();
     this._buildings(street, bay);
+    await breathe();
     this._street();
+    await breathe();
     const waterfrontPaving = pavingTexture(), waterfrontAsphalt = asphaltTexture();
     waterfrontPaving.repeat.setScalar(1 / 1.5);
     waterfrontAsphalt.repeat.setScalar(1 / 10);
+    await breathe();
     this.frontage = new HowardFrontage(this.group, this.reflections, waterfrontPaving, waterfrontAsphalt);
-    this.frontage.build(street, bay, toGame);
+    await this.frontage.build(street, bay, toGame);
+    await breathe();
     this.frontage.addWalkingArea(this.rects, this.camRects, this.colliders, WALK.south);
+    await breathe();
     addEntrancePlanters(this.group, this.colliders, this.reflections.environment('spear'), mulberry(208));
+    await breathe();
     this.chestnutStreetcar = new ChestnutStreetcar(this.group, chestnutCarGlass(), this.colliders);
+    await breathe();
     this._streetFurniture(street);
+    await breathe();
     this._signals();
+    await breathe();
     this._details();
+    await breathe();
     const finishes = {
       spearTraffic: new VehicleFinishes(this.reflections, 'spearTraffic'),
       traffic: new VehicleFinishes(this.reflections, 'traffic'),
     };
+    await breathe();
     this._cars(finishes);
     if (this.game.renderer) {
       // Capture the parked cars, trees and opposite brick facade at pedestrian height.
       const movingCars = this._carList.map(({ car }) => car);
       // Both probes are static. Keep traffic and the car at the Spear probe out of the captures.
-      this._trafficProbes = Object.entries(finishes).map(([viewpoint, surface]) => {
+      this._trafficProbes = await Promise.all(Object.entries(finishes).map(async ([viewpoint, surface]) => {
         const position = this.reflections.viewpoints[viewpoint].position;
-        const probe = captureEnvironment(this.game.renderer, this.group, new THREE.Vector3().copy(position), {
+        const probe = await captureSliced(this.game.renderer, this.group, new THREE.Vector3().copy(position), {
           resolution: 256, far: 160, exclude: viewpoint === 'spearTraffic' ? [this._curbSedan, ...movingCars] : movingCars,
         });
         surface.setEnvironment(probe.texture);
         return probe;
-      });
-      this._doorReflection = captureEnvironment(this.game.renderer, this.group,
+      }));
+      this._doorReflection = await captureSliced(this.game.renderer, this.group,
         new THREE.Vector3(DOOR_MID, 1.65, FRONT_Z + 0.15), {
           resolution: 256, far: 160, exclude: [this._entranceGlass, this._windowGlass, this._doorSteel, ...movingCars],
         });
@@ -358,10 +386,15 @@ export class Lobby {
         material.needsUpdate = true;
       }
     }
+    await breathe();
     this.gulls = new Gulls(this.game, this.group, this._perches, { count: 6, center: new THREE.Vector3(-6, 0, 18), radius: 26 });
+    await breathe();
     this.group.updateMatrixWorld(true);
+    await breathe();
     this.seats = new Seats(this.game, this.explore, this._seatProps ?? [], []);
+    await breathe();
     this.spots.push(...this.seats.spots({ rects: this.rects, colliders: this.colliders }));
+    await breathe();
   }
 
   _box(w, h, d, mat, x, y, z, { cast = true, parent = this.group } = {}) {

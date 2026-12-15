@@ -86,23 +86,36 @@ export async function loadBayView(parent, opts = {}) {
     dataP = null;
     throw e;
   }
+  await opts.breathe?.();
   V = makeView(opts);
   const view = V;
   const group = new THREE.Group();
   group.name = 'bay-view';
+  // (A caller that has the time passes `breathe`: the view's then built a stage a frame. `V` is put back
+  // after each wait, in case another view was built meanwhile.)
+  const breath = async () => {
+    await opts.breathe?.();
+    V = view;
+  };
   const coast = makeCoast(data.coast);
   const sky = view.dusk ? buildDuskSky() : { mesh: buildSky() };
   group.add(sky.mesh);
+  if (opts.breathe) await breath();
   group.add(buildTerrain(coast, data.peaks));
+  if (opts.breathe) await breath();
   const buildings = buildBuildings(data.buildings);
   group.add(buildings);
+  if (opts.breathe) await breath();
   const bridge = buildBridge(data.bridge, coast);
   group.add(bridge);
   group.add(buildCranes(data.cranes));
   for (const a of data.art) if (/cupid/i.test(a.name)) group.add(parkSculpture(a.e, a.n));
+  if (opts.breathe) await breath();
   const boats = buildBoats(coast);
   group.add(boats.group);
+  if (opts.breathe) await breath();
   const night = view.dusk ? buildNight(group, coast, data, bridge.userData.lights, sky) : null;
+  if (opts.breathe) await breath();
   group.traverse((o) => {
     if (o.material) o.material.fog = false;
     o.castShadow = o.receiveShadow = false;
@@ -180,6 +193,8 @@ function landHeight(e, n, peaks) {
   return h;
 }
 
+const shores = new Map(); // where the view's from → each terrain point's distance from the shore
+
 /** One polar grid around the office: water (blue) and land (grey city, green and gold hills). */
 function buildTerrain(coast, peaks) {
   const RINGS = 150;
@@ -197,13 +212,18 @@ function buildTerrain(coast, peaks) {
   const grass = new THREE.Color(dusk ? '#76694a' : '#7d8a5a');
   const gold = new THREE.Color(dusk ? '#d08a56' : '#b09a62'); // the East Bay hills catch the last sun
   const ridge = new THREE.Color(dusk ? '#7a5a50' : '#5f6f4d');
+  // (How far each point is from the shore is the slow part, and the same from every floor: worked out once.)
+  const where = `${V.real.e},${V.real.n},${RINGS},${SEG},${R0},${R1}`;
+  const known = shores.get(where);
+  const sides = known ?? new Float64Array((RINGS + 1) * (SEG + 1));
+  if (!known) shores.set(where, sides);
   for (let i = 0; i <= RINGS; i++) {
     const r = R0 * Math.pow(R1 / R0, i / RINGS);
     for (let j = 0; j <= SEG; j++) {
       const a = (j / SEG) * Math.PI * 2;
       const e = V.real.e + Math.sin(a) * r;
       const n = V.real.n + Math.cos(a) * r;
-      const s = coast.side(e, n);
+      const s = known ? sides[i * (SEG + 1) + j] : (sides[i * (SEG + 1) + j] = coast.side(e, n));
       let h = 0;
       if (s > 0) {
         h = landHeight(e, n, peaks);

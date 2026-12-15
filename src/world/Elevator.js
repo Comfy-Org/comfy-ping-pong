@@ -433,6 +433,7 @@ export class Elevator {
     w.yaw += (from === 'office' ? Math.PI / 2 : 0) - (to === 'office' ? Math.PI / 2 : 0);
     this.world = to;
     this._placeCar();
+    const outside = this.game.backstage?.arrive(to); // (a floor you've not been to: what's out there is got ready behind the doors…)
     // Count the floors going by: a short hop takes ~3 s, the whole building ~4.5 s.
     const passing = [];
     for (let f = LEVEL[from] + dir; f !== LEVEL[to]; f += dir) passing.push(f === 19 ? 'R' : String(f));
@@ -442,6 +443,7 @@ export class Elevator {
       this.indicator.set(label, dir);
     }
     await this._wait(step);
+    await outside; // (…while the floors are counted, and waited for if that wasn't long enough)
     this.indicator.set(FLOORS[to], 0);
     this._shake = 0;
     this._glow(this.buttons[target], false);

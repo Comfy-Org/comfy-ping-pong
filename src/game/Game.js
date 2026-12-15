@@ -20,11 +20,12 @@ import { ContactShadows } from '../world/ContactShadows.js';
 import { listenForKonami, Confetti } from './Konami.js';
 import { DebugView } from '../dev/DebugView.js';
 import { DynamicResolution } from '../render/DynamicResolution.js';
-import { quality, tune, fitTextures } from '../render/Quality.js';
+import { quality, tune, fitTextures, fitQueued } from '../render/Quality.js';
 import { Warmup } from '../render/Warmup.js';
 import { Loading } from './Loading.js';
 import { EdgeHints } from '../world/EdgeHints.js';
 import { Scooters } from '../world/Scooter.js';
+import { Backstage } from '../render/Backstage.js';
 
 /** Split a spin vector into topspin (+) / backspin (−) and sidespin, relative to travel. */
 function spinParts(vel, spin) {
@@ -57,6 +58,7 @@ export class Game {
     this.officeReady = loadOffice(this.scene, this.arena);
     this.officeReady.then(() => this._officeIn());
     this.warmup = new Warmup(this.renderer, this.scene, this.camera);
+    this.backstage = new Backstage(this); // the street and the roof, got ready a little a frame
     // (On a phone, whatever's added has its pictures sized before it's first drawn.)
     this.scene.addEventListener('childadded', (e) => quality.name !== 'high' && fitTextures(e.child));
     this.ball = new Ball(this.scene);
@@ -760,7 +762,9 @@ export class Game {
     const behind = this.warmup.hurry || !this.explore.active || (!!this.explore.cinematic && !this.explore.cinematic.ride);
     if (!(behind && this.warmup.pending)) this.resolution.update();
     this.warmup.update(behind ? 12 : 3);
-    this.renderer.render(this.scene, this.camera);
+    this.backstage.update(dt);
+    // (For a moment as the elevator changes floors the picture's left as it is: Backstage.arrive.)
+    if (!this.backstage.hold) this.renderer.render(this.scene, this.camera);
     this.debug.update(dt);
   }
 
@@ -883,12 +887,19 @@ export class Game {
     if (name === 'high' && this._fitted === undefined) return;
     const world = this.explore?.world;
     const t = performance.now();
-    if (!now && name === this._fitted && world === this._fittedWorld && t < this._fitAt) return;
+    if (!now && name === this._fitted && world === this._fittedWorld && t < this._fitAt) {
+      if (this._fitMore) this._fitMore = fitQueued(1); // (pictures the last look left for later: one a frame)
+      return;
+    }
     const changed = name !== this._fitted;
+    // (Pictures are all resized at once when it's asked for, or the setting or the floor has changed. What's
+    // turned up since is done one a frame: the street's, arriving while you're in the office, don't stop one.)
+    const all = now || changed || world !== this._fittedWorld;
     this._fitted = name;
     this._fittedWorld = world;
     this._fitAt = t + 5000;
-    const touched = tune(this.scene, this._roomLights);
+    const touched = tune(this.scene, this._roomLights, all ? Infinity : 0);
+    this._fitMore = fitQueued(all ? Infinity : 0);
     if (changed) this.arena.lightBudget?.configure(quality.profile.lights);
     if (changed || touched) this.warmup.reset();
   }

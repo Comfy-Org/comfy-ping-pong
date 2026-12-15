@@ -90,6 +90,16 @@ On any device, the menu's Enter button waits (with a count) until the office and
 ready to draw (`src/game/Loading.js`, `src/render/Warmup.js`), so nothing lands around you or stops the picture
 the first time you turn to look at it.
 
+The street and the roof aren't waited for. They're put up a little a frame behind your back
+(`src/render/Backstage.js`): behind the menu, once you've stood still for a second, and shut in the elevator car;
+never while you walk, look about, ride or play. So they're usually there before you call the elevator, and the
+first ride no longer stops the picture for seconds while they're built. Arriving on a floor for the first time,
+what's out there is sent to the graphics card a few things a frame while the floors are counted, before the doors
+open. The builders' steps are the pieces (`await breathe()` between them in `world/Lobby.js`,
+`world/HowardFrontage.js`, `world/Rooftop.js` and `world/BayView.js`): a long step is still one piece, a few tenths
+of a second on a slow phone. A browser that asks to save data builds the floors when the elevator's called, in the
+same pieces.
+
 **For a phone on a slow connection, serve the built game,** not the dev server (which sends the source as some
 300 separate files, uncompressed):
 
@@ -305,6 +315,7 @@ src/
   world/EdgeHints.js        soft pegs along an edge you can't walk past, as you come near it
   render/Quality.js         how rich a picture to draw: a phone's is lighter (Low / Auto / High)
   render/Warmup.js          shaders built and pictures sent before you first look at a thing
+  render/Backstage.js       the street and the roof built a little a frame, and ready before the elevator's doors open
   game/Loading.js           what the menu waits for before it lets you in
 ```
 

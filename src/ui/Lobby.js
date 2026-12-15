@@ -197,7 +197,7 @@ export class Lobby {
     g.explore
       .startOnStreet()
       // (…and until what's down there is ready to draw: the first look round isn't the time to find out.)
-      .then((there) => (there ? g.warmup.settled(6000).then(() => there) : there))
+      .then((there) => (there ? Promise.resolve(g.backstage.arrive('lobby')).then(() => g.warmup.settled(6000)).then(() => there) : there))
       .then((there) => {
         this.hide();
         if (!there) return office();

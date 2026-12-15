@@ -6,6 +6,7 @@ import { Gulls } from './Gulls.js';
 import { Fireworks } from './Fireworks.js';
 import { Seats } from './Seats.js';
 import { BURN } from '../characters/Character.js';
+import { breathe } from '../render/Backstage.js'; // (the build stops for breath between its steps)
 
 /**
  * The roof of 201 Spear, at sunset. It shares the game's coordinates with the office (the
@@ -86,26 +87,39 @@ export class Rooftop {
       center: { x: 2, y: 1.6, z: -13.6 },
       near: 30, // the deck reaches 28 m from the middle: keep the neighbours beyond the railing
       dusk: true,
+      breathe,
     });
+    await breathe();
     this.sunDir = realDirToGame(this.view.view.sun);
     this._lights();
     this._deck();
+    await breathe();
     this._penthouse();
+    await breathe();
     this._stringLights();
     this._firePit();
+    await breathe();
     this._hotTub();
+    await breathe();
     this._bar();
     this._telescope();
     this._redButton();
+    await breathe();
     this._helipad();
     this._ball();
+    await breathe();
     this._furniture();
+    await breathe();
     this.gulls = new Gulls(this.game, g, this._perches, { count: 11, center: new THREE.Vector3(2, 0, -8), radius: 26 });
     this.fireworks = new Fireworks(this.game, g);
+    await breathe();
     g.updateMatrixWorld(true);
+    await breathe();
     this.seats = new Seats(this.game, this.explore, this._seatProps, []);
+    await breathe();
     this.spots.push(...this.seats.spots({ rects: this.rects, colliders: this.colliders }));
     this.setNight(0);
+    await breathe();
   }
 
   _lights() {

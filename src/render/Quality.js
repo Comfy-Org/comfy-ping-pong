@@ -74,6 +74,9 @@ const clear = new WeakMap();
 const whole = new WeakMap(); // texture → the picture it came with
 const reduced = new WeakMap(); // that picture → a smaller copy (shared by every texture that shares it)
 const sized = new WeakMap(); // material → the profile its pictures were last sized for
+let allowance = Infinity; // how many more pictures this pass may resize (each is a few ms, and has to be sent again)
+const queue = []; // pictures a pass has left for later (fitQueued)
+const queued = new Set();
 
 /** A loaded picture that never changes (not a canvas something draws on, or a video). */
 function still(image) {
@@ -104,8 +107,15 @@ function fitTexture(t, p) {
   if (!still(image)) return !(typeof HTMLImageElement !== 'undefined' && image instanceof HTMLImageElement);
   // (Never under SMALL across, and not worth doing for a sliver off.)
   const scale = Math.max(p.textures, SMALL / Math.max(image.naturalWidth || image.width, image.naturalHeight || image.height));
-  const want = scale <= 0.75 ? smaller(original, scale) : original;
-  if (t.source === want) return true;
+  const made = scale <= 0.75 ? reduced.get(original) : original;
+  if (made && t.source === made) return true;
+  if (allowance <= 0) {
+    // (Enough for one frame: it waits its turn.)
+    if (!queued.has(t)) queue.push(t), queued.add(t);
+    return false;
+  }
+  allowance--;
+  const want = made ?? smaller(original, scale);
   whole.set(t, original);
   t.dispose(); // (the copy on the graphics card is the wrong size now)
   t.source = want;
@@ -117,18 +127,36 @@ function fitTexture(t, p) {
  * Sizes the pictures on everything under `root` for the profile. This is safe at any time (it's
  * done to each thing as it's added, before it's first drawn), which the rest of tune() isn't.
  */
-export function fitTextures(root) {
+export function fitTextures(root, most = Infinity) {
   const p = quality.profile;
   const name = quality.name;
+  allowance = most;
   root.traverse((o) => {
     if (!o.material) return;
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
       if (!m || sized.get(m) === name) continue;
       let all = true;
       for (const k in m) if (m[k]?.isTexture && !fitTexture(m[k], p)) all = false;
-      if (all) sized.set(m, name); // (else one of its pictures is still on its way: look again next time)
+      if (all) sized.set(m, name); // (else one of its pictures is still on its way, or has to wait its turn: look again next time)
     }
   });
+  allowance = Infinity;
+}
+
+/**
+ * Resizes up to `most` of the pictures that a pass with a limit (fitTextures' or tune's `most`) left for
+ * later. True while there are more: call it again next frame.
+ */
+export function fitQueued(most = 1) {
+  const p = quality.profile;
+  allowance = most;
+  while (queue.length && allowance > 0) {
+    const t = queue.pop();
+    queued.delete(t);
+    fitTexture(t, p);
+  }
+  allowance = Infinity;
+  return queue.length > 0;
 }
 
 /**
@@ -142,8 +170,10 @@ export function fitTextures(root) {
  * and those only come out clean with its see-through glass in them.
  *
  * @param roomLights the game room's shadow-casting ceiling lights, the most important first
+ * @param most how many pictures it may resize itself; the rest are left for fitQueued, a frame at a
+ *   time: those that arrive while you're walking about (the street's, as it's built behind your back)
  */
-export function tune(scene, roomLights = []) {
+export function tune(scene, roomLights = [], most = Infinity) {
   const p = quality.profile;
   const done = new Set();
   let changed = false;
@@ -179,6 +209,6 @@ export function tune(scene, roomLights = []) {
     for (const child of o.children) visit(child);
   };
   visit(scene);
-  fitTextures(scene);
+  fitTextures(scene, most);
   return changed;
 }

@@ -34,6 +34,7 @@ import { allowMissionCrossing, buildMissionCrossing, MISSION_PALMS, PROMENADE_ST
 import { buildAudiffred } from './AudiffredBuilding.js';
 import { HarborCourt } from './HarborCourt.js';
 import { buildHotelGriffon } from './HotelGriffon.js';
+import { breathe } from '../render/Backstage.js'; // (the build stops for breath between its steps)
 
 // At Steuart the close-up street meshes meet the mapped waterfront streets.
 export const HOWARD_JOIN = -78;
@@ -311,7 +312,7 @@ export class HowardFrontage {
     this.clearGlass = reflections.glass('steuart', { color: '#53605d', reflectivity: 0.6, side: THREE.DoubleSide });
   }
 
-  build(street, bay, project) {
+  async build(street, bay, project) {
     const byId = new Map((street?.buildings ?? []).map((b) => [b.id, b]));
     const footprint = (b) => openRing(b.p.map(project));
     const podium = byId.get(RINCON_OUTLINE);
@@ -324,19 +325,24 @@ export class HowardFrontage {
       this.entrance(batch);
       batch.finish(this.parent, 'Rincon street frontage');
     }
+    await breathe();
     for (const id of TOWERS) {
       const b = byId.get(id);
       if (b) this.tower(footprint(b), b.h);
     }
+    await breathe();
     const steuart = byId.get(STEUART);
     if (steuart) this.steuart(footprint(steuart), steuart.h);
+    await breathe();
     const offices = byId.get(EMBARCADERO_188);
     if (offices) this.embarcaderoOffices(footprint(offices), offices.h);
+    await breathe();
     const griffon = byId.get(GRIFFON);
     if (griffon) {
       const ring = footprint(griffon), batch = new SurfaceBatch();
       buildHotelGriffon(this.parent, batch, walls(batch, ring), ring, griffon.h, this);
     }
+    await breathe();
     const harbor = byId.get(HARBOR_COURT);
     if (harbor) {
       const ring = footprint(harbor), batch = new SurfaceBatch(), sides = walls(batch, ring);
@@ -344,16 +350,21 @@ export class HowardFrontage {
       this.harborCourt = new HarborCourt(front, this);
       this.harborCourt.build(this.parent, sides, ring, harbor.h);
     }
+    await breathe();
     const ymca = byId.get(YMCA);
     if (ymca) this.ymca(footprint(ymca), ymca.h);
+    await breathe();
     const landmark = bay?.buildings?.find(b => b.n === AUDIFFRED);
     if (landmark) {
       const batch = new SurfaceBatch();
       buildAudiffred(this.parent, batch, walls(batch, footprint(landmark)), this, landmark.h);
     }
+    await breathe();
     buildEpicSteak(this.parent, this, solid);
+    await breathe();
     buildWaterbar(this.parent, this, solid);
-    this.waterfront(street, bay, project);
+    await breathe();
+    await this.waterfront(street, bay, project);
   }
 
   podiumFace(w) {
@@ -711,7 +722,7 @@ export class HowardFrontage {
     batch.strip(scoring, [[rampEnd,-93.1],[rampEnd,embarcadero(rampEnd)+1.6]], 0.017, 0.003);
   }
 
-  waterfront(street, bay, project) {
+  async waterfront(street, bay, project) {
     const batch = new SurfaceBatch();
     const roads = solid('#555758'),
       concrete = solid('#b2afa5'),
@@ -787,24 +798,42 @@ export class HowardFrontage {
       }
     }
     const waterfrontWall=(a,b)=>new Wall(batch,a,b);
+    await breathe();
     buildAgricultureBuilding(batch,waterfrontWall,solid);
     const paving=waterfrontPavers();
+    await breathe();
     buildMarketApproach(batch,this.ground,waterfrontWall,solid,{roads,concrete,walk,white,paving,parent:this.parent,baysideGlass:this.baysideGlass});
+    await breathe();
     buildPierOne(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,bay?.buildings ?? [],project);
+    await breathe();
     buildPierHalf(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete);
+    await breathe();
     buildPierThree(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,roads);
+    await breathe();
     buildPierFive(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,roads,bay?.buildings ?? [],project);
+    await breathe();
     buildPierSeven(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,instanceFixture);
+    await breathe();
     buildBroadwayWaterfront(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,instanceFixture);
+    await breathe();
     buildPierNine(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,paving);
+    await breathe();
     buildNorthPointFront(batch,this.ground,waterfrontWall,solid,this.parent,{roads,concrete,paving,sea});
+    await breathe();
     buildCruisePlaza(batch,this.ground,waterfrontWall,solid,this.parent,instanceFixture,{concrete,roads,paving});
+    await breathe();
     buildPier23(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project);
+    await breathe();
     buildPierNineteen(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project);
+    await breathe();
     buildPierFifteen(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project,this.waterTime);
+    await breathe();
     buildSouthFerryTerminal(this.parent,batch,this.ground,waterfrontWall,solid,paving);
+    await breathe();
     buildPier14(batch,this.ground,waterfrontWall,{frame:this.frame,concrete,dark:this.dark,paving});
+    await breathe();
     buildMissionCrossing(batch, this.ground, shore, {roads,concrete,walk,white,yellow,green,dark:this.dark,frame:this.frame,joint:this.joint});
+    await breathe();
     buildRinconPark(this.parent,batch,this.ground,{
       stone: solid('#bfb596'), gravel: solid('#ffffff'), lawn: solid('#ffffff'),
       straw: solid('#b6a16b'), concrete,
@@ -815,6 +844,7 @@ export class HowardFrontage {
       [272.5,-145.3],[216.3,-169],[216.6,-175.9],[216.6,shore(216.6)],[145.2,shore(145.2)]],.037);
     // The public passage skirts the bay terrace and turns inland between the restaurants.
     this.ground.floor(walk,[[16.8,10],[36.8,1],[43.2,-4.2],[42,27.4],[27.2,28],[19.8,29.8],[16.8,30.5]].map(([u,v])=>piazzaPoint(u,v)),.041);
+    await breathe();
     waterbarPaving(this.ground,walk);
     this.steuartSidewalk(batch, concrete);
     const west = STEUART_END_X, east = STEUART_START_X;
@@ -926,6 +956,7 @@ export class HowardFrontage {
       .filter((p) => p.natural === 'tree' && p.leaf_type !== 'broadleaved')
       .map((p) => project(p.at))
       .filter(([x, z]) => x > -85 && x < 70 && z < -114 && z > shore(x) + 2);
+    await breathe();
     addWaterfrontPalms(this.parent, this.ground, this.streetFurniture, [
       ['Howard median palms', palmSites],
       ['Pier 3 median palms', pierThreePalms, 1.28],
@@ -981,7 +1012,9 @@ export class HowardFrontage {
       for (const y of [0.59, 0.76]) bench.box(timber, 0, 2.25, y, y + 0.13, 0.22, 0.29);
       this.streetFurniture.push({ minX: x, maxX: x + 2.25, minZ: z - 0.29, maxZ: z + 0.29, name: 'bench' });
     }
+    await breathe();
     batch.finish(this.parent, 'Howard at Steuart and the Embarcadero', false);
+    await breathe();
     if (bay) this.bayHorizon(bay, project);
   }
 
