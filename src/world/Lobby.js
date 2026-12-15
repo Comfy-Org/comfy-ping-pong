@@ -1,4 +1,5 @@
 import { spearEntranceSigns } from './SpearEntranceSigns.js';
+import { tenantLoungeConsole } from './TenantLoungeConsole.js';
 import { makeReceptionChair } from './ReceptionChair.js';
 import { addSnakePlanting } from './SnakePlanting.js';
 import { LiftIdentification } from './LiftIdentification.js';
@@ -325,7 +326,7 @@ export class Lobby {
     this._merged(() => this._cafe(chair));
     if (this.game.renderer) {
       this._roomReflection = captureEnvironment(this.game.renderer, this.group, new THREE.Vector3(4.9, 1.6, 2.65));
-      for (const mat of [this._whiteGlass, this._satin]) {
+      for (const mat of [this._whiteGlass, this._satin, this._tenantScreen]) {
         mat.envMap = this._roomReflection.texture;
         mat.needsUpdate = true;
       }
@@ -1122,17 +1123,17 @@ export class Lobby {
     const white = new THREE.MeshStandardMaterial({ color: '#f3f2ee', roughness: 0.3 });
     this._box(0.55, 1.0, 1.1, wal, lx, 0, z);
     this._box(0.62, 0.04, 1.16, white, lx, 1.0, z);
-    for (const dz of [-0.3, 0.3]) {
-      const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.17, 0.06, 20), white);
-      seat.position.set(lx + 0.6, 0.72, z + dz);
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.66, 8), this._satin);
-      post.position.set(lx + 0.6, 0.36, z + dz);
-      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 20), this._satin);
-      foot.position.set(lx + 0.6, 0.01, z + dz);
-      seat.castShadow = post.castShadow = true;
-      g.add(seat, post, foot);
+    // IMG_0211 shows a white saddle on a bent wire sled beside the end
+    // of the ledge. Estimate its height from the metre-high counter.
+    const stool = cafeLedgeStool(white,this._satin);
+    const places = [[lx+.02,z-.74,0],[lx+.60,z+.30,-Math.PI/2]];
+    for(const [sx,sz,yaw] of places){
+      const seat=stool.clone();
+      seat.position.set(sx,0,sz);seat.rotation.y=yaw;
+      g.add(seat);
+      this.colliders.push({minX:sx-.205,maxX:sx+.205,minZ:sz-.213,maxZ:sz+.213,top:.83,name:'ledge stool'});
     }
-    this.colliders.push({ minX: lx - 0.3, maxX: lx + 0.82, minZ: z - 0.58, maxZ: z + 0.58, top: 1.05, name: 'ledge' });
+    this.colliders.push({minX:lx-.31,maxX:lx+.31,minZ:z-.58,maxZ:z+.58,top:1.04,name:'ledge'});
   }
 
   /**
@@ -1314,7 +1315,15 @@ export class Lobby {
     const x = T.minX;
     const steel = this._satin;
     const glazingTop = 2.60, joint = .007, filmHeight = .16;
-    const clear = this._glass;
+    // IMG_0214: the bright entrance and the walnut fins appear over the TV
+    // and furniture through the clear portions of the reception-side glass.
+    const paneProbe=new RoomReflectionProbe(new URL('./textures/tenant-reception-reflection.webp',import.meta.url).href,{
+      origin:[0,0],axis:[1,0],min:[LOBBY.minX,0,LOBBY.minZ],max:[T.minX,LOBBY.h,FRONT_Z],
+      capture:[9.67,1.57,3.62],
+    });
+    const clear=paneProbe.apply(new THREE.MeshStandardMaterial({
+      color:'#566069',roughness:.07,transparent:true,opacity:.30,side:THREE.DoubleSide,depthWrite:false,
+    }),{strength:.99,blur:.42,normalWeight:.84,backOpacity:.15});
     const frost = new THREE.MeshBasicMaterial({
       color: '#d2d6d8', transparent: true, opacity: .63, side: THREE.DoubleSide, depthWrite: false
     });
@@ -1356,14 +1365,18 @@ export class Lobby {
     this.colliders.push({ minX: x - 0.08, maxX: x + 0.08, minZ: T.minZ, maxZ: T.door0, name: 'glass' });
     this.colliders.push({ minX: x - 0.08, maxX: x + 0.08, minZ: T.door1, maxZ: T.maxZ, name: 'glass' });
     // A dark grey feature wall on the east wall with a TV on it.
-    const dark = new THREE.MeshStandardMaterial({ color: '#3a3c40', roughness: 0.6 });
+    const dark = new THREE.MeshStandardMaterial({ color: '#45474a', emissive:'#25272a', roughness: 0.6 });
     const tz = cz + 0.9;
     this._box(0.06, h, 2.0, dark, T.maxX - 0.03, 0, tz, { cast: false });
-    this._box(0.05, 0.76, 1.3, new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.3 }), T.maxX - 0.085, 1.15, tz, { cast: false });
-    const tv = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.7), new THREE.MeshBasicMaterial({ map: tvTexture() }));
-    tv.position.set(T.maxX - 0.112, 1.53, tz);
-    tv.rotation.y = -Math.PI / 2;
-    g.add(tv);
+    const bezel=new THREE.MeshStandardMaterial({color:'#222426',roughness:.32,metalness:.40});
+    const housing=new THREE.Mesh(new RoundedBoxGeometry(.050,.738,1.278,2,.008),bezel);
+    housing.position.set(T.maxX-.085,1.53,tz);g.add(housing);
+    const program=new THREE.TextureLoader().load(new URL('./textures/tenant-lounge-program.webp',import.meta.url).href);
+    program.colorSpace=THREE.SRGBColorSpace;program.anisotropy=4;
+    this._tenantScreen=new THREE.MeshPhysicalMaterial({color:'#191a24',roughness:.22,
+      emissive:'#d1d1eb',emissiveMap:program,clearcoat:.42,clearcoatRoughness:.12,envMapIntensity:.35});
+    const tv=new THREE.Mesh(new THREE.PlaneGeometry(1.24,.698),this._tenantScreen);
+    tv.position.set(T.maxX-.111,1.533,tz);tv.rotation.y=-Math.PI/2;g.add(tv);
     // Low cabinet shelves and a recessed toe below the feature-wall screen.
     const cabinetDepth=.39, cabinetWidth=1.90;
     const cabinetX=T.maxX-cabinetDepth/2-.075;
@@ -1376,6 +1389,12 @@ export class Lobby {
     this._box(cabinetDepth+.024,.024,cabinetWidth+.018,cabinet,cabinetX-.008,.555,tz);
     this.colliders.push({ minX:cabinetX-cabinetDepth/2-.020,maxX:T.maxX,
       minZ:tz-cabinetWidth/2-.010,maxZ:tz+cabinetWidth/2+.010,top:.58,name:'lounge cabinet' });
+    const consoleTable = tenantLoungeConsole();
+    consoleTable.position.set(cabinetX-cabinetDepth/2-.18, 0, tz+.14);
+    g.add(consoleTable);
+    const {x: tableX, z: tableZ} = consoleTable.position;
+    this.colliders.push({minX:tableX-.16,maxX:tableX+.16,minZ:tableZ-.55,maxZ:tableZ+.55,
+      top:.79,name:'lounge serving table'});
     // A table with wood shell swivel chairs, near the door.
     const top = new THREE.MeshStandardMaterial({ color: '#efede8', roughness: 0.35 });
     const chrome = this._satin;
@@ -3133,6 +3152,55 @@ function receptionRugTextures() {
   return { color: tex(cloth), relief };
 }
 
+function cafeLedgeStool(white,steel) {
+  const stool=new THREE.Group();
+  // Sections run from the raised back lip to the rounded leading edge.
+  const sections=[[-.185,.812,.156],[-.157,.798,.177],[-.093,.753,.190],
+    [.008,.737,.194],[.103,.741,.186],[.168,.747,.168],[.185,.739,.147]];
+  const positions=[],indices=[],rows=sections.length;
+  for(const underside of [false,true]){
+    for(const [z,y,w] of sections){
+      for(let k=0;k<=8;k++){
+        const t=k/4-1;
+        positions.push(w*t,y+.026*t*t-(underside?.014:0),z);
+      }
+    }
+  }
+  const skin=rows*9;
+  const quad=(a,b,c,d)=>indices.push(a,b,d,b,c,d);
+  for(let j=0;j<rows-1;j++){
+    for(let k=0;k<8;k++){
+      const i=j*9+k;
+      quad(i,i+9,i+10,i+1);
+      quad(skin+i+1,skin+i+10,skin+i+9,skin+i);
+    }
+    for(const k of [0,8]){
+      const i=j*9+k;
+      quad(i,i+skin,i+skin+9,i+9);
+    }
+  }
+  for(const j of [0,rows-1])for(let k=0;k<8;k++){
+    const i=j*9+k;quad(i,i+1,i+skin+1,i+skin);
+  }
+  const shell=new THREE.BufferGeometry();
+  shell.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));shell.setIndex(indices);
+  shell.computeVertexNormals();
+  const enamel=white.clone();enamel.side=THREE.DoubleSide;
+  stool.add(new THREE.Mesh(shell,enamel));
+  const wire=(points,radius)=>{
+    const path=new THREE.CatmullRomCurve3(points.map(([x,y,z])=>new THREE.Vector3(x,y,z)),false,'centripetal');
+    stool.add(new THREE.Mesh(new THREE.TubeGeometry(path,points.length*3,radius,7,false),steel));
+  };
+  for(const side of [-1,1]){
+    const x=side*.161,foot=side*.196;
+    wire([[x,.757,-.095],[x,.729,-.112],[foot,.057,-.212],[foot,.019,-.207],
+      [foot,.012,-.173],[foot,.012,.173],[foot,.019,.201],[foot,.050,.205],
+      [x,.718,.108],[x,.745,.088]],.008);
+  }
+  wire([[-.184,.286,.17],[-.164,.286,.174],[.164,.286,.174],[.184,.286,.17]],.009);
+  return stool;
+}
+
 // Bent plywood wraps around the grey seat pad in the tenant-lounge photograph.
 function tenantSwivelChair(steel) {
   const chair = new THREE.Group();
@@ -3560,37 +3628,6 @@ function liftNoticeTexture() {
     for(let i=0;i<rows;i++)ctx.fillRect(23,y+17+i*6,191-((i*17+y)%39),1.25);
   }
   return tex(c,false);
-}
-
-/** The lounge TV: a soft blue morning-show set. */
-function tvTexture() {
-  const [c, x] = canvas(256, 144);
-  const g = x.createLinearGradient(0, 0, 256, 144);
-  g.addColorStop(0, '#2c46d6');
-  g.addColorStop(1, '#6a3fc2');
-  x.fillStyle = g;
-  x.fillRect(0, 0, 256, 144);
-  x.fillStyle = 'rgba(255,255,255,0.18)';
-  x.fillRect(150, 20, 80, 50);
-  x.fillStyle = '#e8a33c';
-  x.beginPath();
-  x.ellipse(96, 112, 22, 30, 0, 0, Math.PI * 2);
-  x.fill();
-  x.fillStyle = '#3a2a22';
-  x.beginPath();
-  x.arc(96, 74, 13, 0, Math.PI * 2);
-  x.fill();
-  x.fillStyle = '#c23a3a';
-  x.beginPath();
-  x.ellipse(150, 114, 22, 30, 0, 0, Math.PI * 2);
-  x.fill();
-  x.fillStyle = '#2a1c18';
-  x.beginPath();
-  x.arc(150, 76, 13, 0, Math.PI * 2);
-  x.fill();
-  x.fillStyle = 'rgba(0,0,0,0.55)';
-  x.fillRect(0, 128, 256, 16);
-  return tex(c, false);
 }
 
 /** A trench drain's slotted steel grate, 0.12 m wide, along a run of `len` metres. */

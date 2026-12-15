@@ -192,7 +192,28 @@ function podiumExterior(parent, ring, batch, sides, materials, glazing) {
   batch.floor(materials.roof,ring,podiumHeight);
 }
 
-function railwayBuilding(ring, totalHeight, batch, sides, mats) {
+// Pale salmon running bond on the former railway offices. The approximately
+// 235 mm brick module and 78 mm courses are estimates from the paired sashes.
+function railwayBrick(){
+  const tile=document.createElement('canvas');tile.width=512;tile.height=256;
+  const ctx=tile.getContext('2d');
+  ctx.fillStyle='#af9c91';ctx.fillRect(0,0,512,256);
+  for(let row=0;row<16;row++){
+    for(let col=-1;col<8;col++){
+      const key=(col+8)%8;
+      const noise=Math.sin((key*71+row*59+1)*1.19)*7;
+      const x=col*64+(row%2)*32,y=row*16;
+      ctx.fillStyle='rgb('+[183,148,136].map(c=>Math.round(c+noise)).join(',')+')';
+      ctx.fillRect(x+.9,y+.9,62.4,14.6);
+      ctx.fillStyle='rgba(103,77,69,.20)';ctx.fillRect(x+1,y+14.6,62,1);
+    }
+  }
+  const map=new THREE.CanvasTexture(tile);map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;map.repeat.set(1/1.88,1/1.248);
+  return map;
+}
+
+function railwayBuilding(ring, totalHeight, batch, sides, mats, glazing) {
   // The map height includes rooftop construction. The street photograph places
   // the eave near 44 m; the 2010 aerial shows a distinct central roof lantern.
   const height=44;
@@ -214,19 +235,54 @@ function railwayBuilding(ring, totalHeight, batch, sides, mats) {
       // Street-level glazing follows the arch spring line and the central door jamb.
       w.panel(sash,mid-.075,mid+.075,.2,spring+radius,.14);
       for(const y of [2.6,spring])w.panel(sash,mid-radius,mid+radius,y,y+.13,.14);
-      for (const offset of [-.21, .21]) {
-        const u = mid + offset * bay, half = bay * .11;
+      // Paired double-hung windows in the brick shaft. At the corners, the
+      // pale stone pilasters continue from the arcade through the crown.
+      const outerBay = i===0 || i===bays-1;
+      const pairSpacing=outerBay ? .146 : .179;
+      if(outerBay){
+        const pier=i===0?i*bay+.35:(i+1)*bay-.35;
+        w.box(terraCotta,pier-.34,pier+.34,base,crown,.04,.18);
+        const shoulder=mid+(i===0?1:-1)*bay*.47;
+        w.box(reveal,shoulder-.27,shoulder+.27,base,crown,.04,.145);
+        w.panel(terraCotta,shoulder-.175,shoulder+.175,base,crown,.154);
+      }
+      for (const offset of [-pairSpacing,pairSpacing]) {
+        const u = mid + offset * bay, half = bay * .094;
+        const col=i*2+(offset<0?0:1);
         for (let j = 0; j < 7; j++) {
           const pitch = (crown - base) / 7, sill = base + (j + .17) * pitch;
-          w.panel(glass, u - half, u + half, sill, sill + .60 * pitch, .08);
-          w.panel(sash, u - half, u + half, sill + .32 * pitch, sill + .32 * pitch + .10, .09);
-          w.panel(terraCotta, u - half - .12, u + half + .12, sill - .15, sill, .10);
+          const head=sill+.70*pitch;
+          w.panel(sash,u-half-.045,u+half+.045,sill-.04,head+.065,.074);
+          glazing.addPanel(w,[u-half+.03,u+half-.03],[sill+.04,head-.04],{
+            columns:[col,col+1],rows:[j,j+1],depth:.084,filter:[.84,.95,1.04],
+          });
+          w.box(sash,u-half,u+half,sill+.32*pitch,sill+.32*pitch+.054,.076,.117);
+          w.box(reveal,u-half-.09,u+half+.09,sill-.086,sill,.032,.154);
         }
-        w.panel(glass, u - half, u + half, crown + .65, height - 2.25, .08);
+        glazing.addPanel(w,[u-half,u+half],[crown+.65,height-2.25],{
+          columns:[col,col+1],rows:[7,9],depth:.085,filter:[.86,.95,1],
+        });
         w.panel(sash,u-.05,u+.05,crown+.65,height-2.25,.105);
         w.panel(terraCotta, u - half, u + half, (crown + height) / 2, (crown + height) / 2 + .47, .10);
       }
-      w.box(terraCotta, i * bay, i * bay + .57, crown, height - 1.55, .04, .43);
+      w.box(terraCotta,i*bay,i*bay+.57,crown,height-1.55,.04,.43);
+      // Slender engaged columns stand between the upper sashes. Their
+      // rounded shafts catch the daylight separately from the square capitals.
+      for(const u of [mid-bay*.36,mid,mid+bay*.36]){
+        const lo=crown+.69,hi=height-2.32;
+        for(let k=0;k<6;k++){
+          const at=(j,y,r)=>w.point(u+r*Math.cos(j*Math.PI/6),y,.14+r*Math.sin(j*Math.PI/6));
+          batch.quad(terraCotta,at(k,lo,.165),at(k+1,lo,.165),at(k+1,hi,.135),at(k,hi,.135));
+        }
+        w.box(terraCotta,u-.21,u+.21,lo-.19,lo,.08,.37);
+        w.box(reveal,u-.194,u+.194,hi,hi+.14,.08,.34);
+        w.box(terraCotta,u-.245,u+.245,hi+.14,hi+.28,.06,.40);
+      }
+      w.box(terraCotta,mid-bay*.41,mid+bay*.41,crown+.35,crown+.43,.10,.49);
+      for(let j=0;j<15;j++){
+        const u=mid+bay*(-.39+.78*j/14);
+        w.panel(reveal,u-.052,u+.052,crown-.02,crown+.36,.36);
+      }
     }
     for (const [y, thickness, projection] of [[base - .18,.35,.38],[crown - .30,.48,.47],
       [height - 1.9,.45,.49],[height - 1.1,.37,.78],[height - .55,.55,1.08]]) {
@@ -243,7 +299,7 @@ function railwayBuilding(ring, totalHeight, batch, sides, mats) {
   const lantern=ring.map(([x,z])=>[center[0]+(x-center[0])*.21,center[1]+(z-center[1])*.18]);
   const shoulders=totalHeight-3.2;
   for(const w of sides(lantern)) {
-    w.panel(brick,0,w.length,height,shoulders);
+    w.panel(mats.lanternBrick,0,w.length,height,shoulders);
     for(let j=0;j<4;j++)w.panel(glass,(j+.15)*w.length/4,(j+.85)*w.length/4,shoulders-3.5,shoulders-.7,.06);
     w.box(terraCotta,0,w.length,shoulders-.6,shoulders,0,.26);
     batch.triangle(mats.roof,w.point(0,shoulders,0),w.point(w.length,shoulders,0),[center[0],totalHeight,center[1]]);
@@ -278,11 +334,18 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
   materials.coolGlass = glass.clone();
   materials.coolGlass.color.set('#41607b');
   materials.coolGlass.reflectivity = .16;
-  materials.brick.map = brickMap;
-  materials.brick.color.set('#ffdcbd');
+  materials.lanternBrick=solid('#ffdcbd');
+  materials.lanternBrick.map=brickMap;
+  materials.lanternBrick.userData.wallTiling=true;
+  materials.lanternBrick.emissive.set('#58392a');
+  materials.brick.map = railwayBrick();
+  materials.brick.emissiveMap = materials.brick.map;
+  materials.brick.color.set('#f5eee9');
+  materials.brick.userData.wallBasis=[1,1];
   materials.brick.userData.wallTiling = true;
-  materials.brick.emissive.set('#58392a');
-  materials.terraCotta.emissive.set('#695e53');
+  materials.brick.emissive.set('#b4a6a6');
+  materials.terraCotta.color.set('#bfbcb1');
+  materials.terraCotta.emissive.set('#777976');
   materials.frame.emissive.set('#8f959a');
   materials.frame.emissiveIntensity = .68;
   const podiumRing = footprint(podium);
@@ -308,11 +371,11 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
     towerExterior(footprint(b), towers[i], batch, sides, materials, glazing);
     modeled.add(b);
   }
-  glazing.finish(parent);
   const landmark = buildings.find(b => b.n === 'Southern Pacific Building');
   if (landmark) {
-    railwayBuilding(footprint(landmark), landmark.h, batch, sides, materials);
+    railwayBuilding(footprint(landmark), landmark.h, batch, sides, materials, glazing);
     modeled.add(landmark);
   }
+  glazing.finish(parent);
   return modeled;
 }
