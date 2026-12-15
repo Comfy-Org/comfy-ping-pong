@@ -91,7 +91,7 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
   };
   deckPanel([near,left,leftCorner,leftJoint],1,-.64,'#d6c7b6');
   const carouselBoards = stageDeckMaterial(decking,point,1,0,'#d5c7b9');
-  buildBayView(batch,parent,f,wall,point,ground,carouselBoards,solid);
+  buildBayView(batch,parent,f,wall,point,ground,carouselBoards,solid,glass);
   const carouselFloor = [approachEdge.at(-1),near,leftJoint,rightJoint,far,...returnEdge.slice(0,2)];
   ground.floor(carouselBoards,ring(carouselFloor).map(project),.088);
   deckPanel([far,rightJoint,rightCorner,right],1,.64,'#dbc9b5');
@@ -250,6 +250,10 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
     if(i===4){
       side.panel(honey,0,side.length,3.52,6.95);
       side.panel(honey,5.50,10.46,.06,3.52);
+    }else if(i>=9 && i<=12){
+      // The west gallery bridges the public footway through the building.
+      side.panel(honey,0,side.length,upperY,6.95);
+      if(i===9)side.panel(honey,0,2.54,.06,upperY);
     }else side.panel(honey,0,side.length,.06,i===5?upperY:6.95);
   }
   const enlightenmentFront=wall(project(local(31.98,6.70)),project(local(38.18,6.715)));
