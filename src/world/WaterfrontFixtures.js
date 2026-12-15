@@ -68,7 +68,7 @@ export function bikeHoop(batch, frame, metal) {
   for (const offset of [-.42,.42]) beam(batch, metal, frame.point(offset,.06,0), frame.point(offset,.67,0), .056);
 }
 
-export function parkBench(batch,w,m){
+export function parkBench(batch,w,m,archedEnds=false){
   for(let i=0;i<6;i++){
     const d=-.21+i*.089,y=.422+.044*((i-2.1)/3)**2;
     w.box(m.slats[i%3],-1.01,1.01,y,y+.049,d,d+.078);
@@ -78,6 +78,25 @@ export function parkBench(batch,w,m){
     w.box(m.slats[(i+1)%3],-1.01,1.01,y,y+.076,d-.034,d);
   }
   for(const x of [-.85,.85]){
+    if(archedEnds){
+      // Cast side frames on Pier 7 have an open arch between the feet and a
+      // rounded handrail swept up from the seat to the upper back slat.
+      const curve=(a,b,c,width)=>{
+        let prev=[x,a[1],a[0]];
+        for(let j=1;j<=8;j++){
+          const t=j/8,v=1-t;
+          const next=[x,v*v*a[1]+2*t*v*b[1]+t*t*c[1],v*v*a[0]+2*t*v*b[0]+t*t*c[0]];
+          beam(batch,m.iron,prev,next,width);prev=next;
+        }
+      };
+      curve([-.25,.035],[-.24,.28],[.19,.43],.044);
+      curve([.23,.035],[.23,.30],[-.19,.43],.044);
+      curve([.18,.43],[.38,.79],[-.27,.86],.042);
+      curve([-.27,.86],[-.32,.77],[-.17,.43],.044);
+      w.box(m.iron,x-.032,x+.032,.397,.442,-.23,.23);
+      for(const d of [-.25,.23])w.box(m.iron,x-.071,x+.071,.012,.036,d-.052,d+.052);
+      continue;
+    }
     const path=[[.21,.035],[.165,.26],[.155,.43],[.227,.52],[.22,.64],[.17,.67],
       [-.12,.67],[-.225,.61],[-.31,.936],[-.27,.94],[-.156,.44],[-.21,.26],[-.245,.035]];
     path.slice(1).forEach(([d,h],i)=>beam(batch,m.iron,[x,path[i][1],path[i][0]],[x,h,d],.042));
@@ -103,7 +122,7 @@ export function pierGuardrail(w,metal,verticalPickets=false){
 }
 
 // Back screen, bench and route fascia used at Embarcadero island stops.
-// The smaller Greenwich canopy is pitched. The Chestnut roof has curved ribs.
+// The Greenwich and Chestnut roofs use curved ribs.
 export function muniShelter(batch,w,parent,{iron,rail,screen,roof},name,vaulted=false) {
   for(const t of [-1.95,1.95])w.box(iron,t-.043,t+.043,.13,2.56,-.35,-.26);
   w.box(iron,-2.07,2.07,.47,.55,-.30,.30);

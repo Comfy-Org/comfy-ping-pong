@@ -2129,6 +2129,7 @@ export class Lobby {
   /** Street trees: thin-trunked planes along 201 Spear and Howard, dense round ficus across Spear. */
   _trees(list) {
     const wood = [], crowns = [];
+    const ficusWood = [], ficusLeaves = [], ficusColors = [];
     const pollards = new PollardedPlanes();
     const colors = [];
     const rnd = mulberry(7);
@@ -2153,7 +2154,9 @@ export class Lobby {
         const scale = kind === 'steuartBroadleaf'
           ? new THREE.Vector3(1.32 + random()*.27, 1.46 + random()*.18, 1.14)
           : undefined;
-        addPrunedFicus(x, z, random, wood, crowns, colors, limb, scale);
+        const spearFicus = kind==='ficus' && z===SPEAR.far+.9;
+        addPrunedFicus(x, z, random, spearFicus ? ficusWood : wood, spearFicus ? ficusLeaves : crowns,
+          spearFicus ? ficusColors : colors, limb, scale, spearFicus);
         continue;
       }
       if (kind === 'entrancePlane') {
@@ -2202,6 +2205,13 @@ export class Lobby {
       this.group.add(mesh);
     };
     batch(new THREE.CylinderGeometry(0.65, 1, 1, 7), new THREE.MeshStandardMaterial({ color: '#837565', roughness: 0.98 }), wood);
+    if(ficusWood.length){
+      const bark=entranceTrees.bark.clone();
+      // The clipped trees opposite the entrance have pale smooth leaders.
+      bark.bumpScale=.0015;
+      bark.emissive.set('#81796c');bark.emissiveIntensity=.32;
+      batch(new THREE.CylinderGeometry(.68,1,1,8),bark,ficusWood);
+    }
     pollards.finish(this.group,entranceTrees.bark,batch);
     // Small groups of leaves build a broken silhouette and let daylight through.
     // All the trees share one alpha-tested texture and one foliage draw call.
@@ -2219,8 +2229,20 @@ export class Lobby {
       }
     }
     const leafCard = new THREE.PlaneGeometry();
-    batch(leafCard, new THREE.MeshLambertMaterial({ map: tex(leaf, false),
-      side: THREE.DoubleSide, emissive: '#263019', emissiveIntensity: 0.40, alphaTest: 0.39 }), crowns, colors);
+    const leafMaterial = new THREE.MeshLambertMaterial({ map: tex(leaf, false),
+      side: THREE.DoubleSide, emissive: '#263019', emissiveIntensity: 0.40, alphaTest: 0.39 });
+    batch(leafCard,leafMaterial,crowns,colors);
+    if(ficusLeaves.length){
+      const sunlit=leafMaterial.clone();
+      // The high, clipped sprays catch sky above the Folger sidewalk.
+      // Preserve the leaf texture and individual spray tint through self-shadow.
+      sunlit.onBeforeCompile=shader=>{
+        shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',
+          `#include <lights_fragment_end>
+           reflectedLight.indirectDiffuse += diffuseColor.rgb * (.23 + .48 * smoothstep(.15,.92,vMapUv.y));`);
+      };
+      batch(leafCard,sunlit,ficusLeaves,ficusColors);
+    }
     // Along 201 Spear the tree wells are circular cast iron set flush into
     // the paving. Other frontages retain their square wells.
     const grate = new THREE.MeshStandardMaterial({ alphaMap: grateTexture(), alphaTest: 0.5,
@@ -3647,7 +3669,7 @@ function spearBrickTexture() {
 
 // Clipped street ficus along the opposite curb. Keep the stems in the existing
 // wood batch and the small leaf sprays in the same atlas as the other street trees.
-function addPrunedFicus(x, z, random, wood, foliage, colors, limb, scale) {
+function addPrunedFicus(x, z, random, wood, foliage, colors, limb, scale, spearFicus=false) {
   const broadCrown = Boolean(scale);
   scale ??= new THREE.Vector3(1,1,1);
   const foot = new THREE.Vector3(x, 0, z);
@@ -3659,10 +3681,38 @@ function addPrunedFicus(x, z, random, wood, foliage, colors, limb, scale) {
   for (let arm = 0; arm < 6; arm++) {
     const yaw = angle + arm * Math.PI / 3 + 0.28 * random();
     const dx = Math.cos(yaw), dz = Math.sin(yaw);
+    // The Steuart crowns interlock along the curb, with individual limbs
+    // showing below uneven curtains of leaves in the court photograph.
+    const reach = broadCrown ? .88 + .36 * random() : 1;
+    const droop = broadCrown ? .55 + 1.55 * random() : 0;
     const elbow = new THREE.Vector3(x + dx * 0.72, (3.05 + random() * 0.35)*scale.y, z + dz * 0.54);
     limb(wood, fork, elbow, 0.11 + random() * 0.025);
     for (const offset of [-0.45, 0.45]) {
-      const tip = new THREE.Vector3(x + dx * width - dz * offset, height + random() * 0.45, z + dz * 1.48 * scale.z + dx * offset);
+      const tip = new THREE.Vector3(x + dx * width * reach - dz * offset, height + random() * 0.45, z + dz * 1.48 * scale.z + dx * offset);
+      if(spearFicus){
+        // IMG_0212: fine grey forks show through below the clipped canopy.
+        const crook=elbow.clone().lerp(tip,.48);
+        crook.x-=dz*offset*.66;crook.z+=dx*offset*.66;
+        limb(wood,elbow,crook,.073);limb(wood,crook,tip,.049);
+        const side=tip.clone().lerp(crook,.32);
+        side.x+=dz*offset*1.5;side.z-=dx*offset*1.5;side.y+=.21;
+        limb(wood,crook,side,.036);
+        for(let layer=0;layer<6;layer++){
+          const crown=tip.clone().lerp(elbow,layer===0?.36:.10*random());
+          const top=layer>=3;
+          const shift=(random()-.5)*(top?1.35:1.00);
+          crown.x+=-dz*shift+dx*(top?.24:.05);
+          crown.z+=dx*shift+dz*(top?.24:.05);
+          crown.y+=top?.49+.58*random():-.31+.33*random();
+          const rot=new THREE.Quaternion().setFromEuler(new THREE.Euler(
+            (random()-.5)*1.05,yaw+layer*1.8,(random()-.5)*.86,'YXZ'));
+          const size=top?1.72+random()*.72:2.66+random()*.61;
+          foliage.push(new THREE.Matrix4().compose(crown,rot,new THREE.Vector3(size,size*(top?.70:.79),1)));
+          colors.push(new THREE.Color().setHSL(top?.245:.30,top?.31:.22,
+            (top?.61:.36)+random()*.11,THREE.SRGBColorSpace));
+        }
+        continue;
+      }
       limb(wood, elbow, tip, 0.07);
       if (broadCrown) {
         // Overlapping leaf sprays follow each limb from the shaded interior
@@ -3671,19 +3721,19 @@ function addPrunedFicus(x, z, random, wood, foliage, colors, limb, scale) {
           const fringe = spray%3===0;
           const t = fringe ? .84+.36*random() : .38+.65*random();
           const center = elbow.clone().lerp(tip, t);
-          const across = (random()-.5)*1.9;
+          const across = (random()-.5)*(fringe ? .95 : 1.9);
           center.x += dx*.48 - dz*across;
           center.z += dz*.48 + dx*across;
           center.y += fringe
-            ? -.94 - 2.10*(t-.84) - .70*Math.max(0,-dz) + (random()-.5)*1.10
+            ? -droop - 2.40*(t-.84) - .80*Math.max(0,-dz) + (random()-.5)*1.10
             : .92 - 1.7*Math.abs(t-.83) + (random()-.5)*1.65;
           const sun = Math.max(0, (center.y-height)/2);
           const rot = new THREE.Quaternion().setFromEuler(new THREE.Euler(
             .3 + random()*.85, yaw + spray*2.4, (random()-.5)*.9, 'YXZ'));
           const size = fringe ? 1.76 + random()*1.15 : 1.95 + random()*1.50;
-          foliage.push(new THREE.Matrix4().compose(center,rot,new THREE.Vector3(size*scale.x,size*(fringe ? 1.28 : .87),1)));
-          colors.push(new THREE.Color().setHSL(.316 + random()*.040, .22 + random()*.10,
-            (fringe ? .24 : .32) + sun*.24 + random()*.12, THREE.SRGBColorSpace));
+          foliage.push(new THREE.Matrix4().compose(center,rot,new THREE.Vector3(size*scale.x*(fringe ? .66 : 1.12),size*(fringe ? 1.48 : .87),1)));
+          colors.push(new THREE.Color().setHSL(.34 + random()*.035, .18 + random()*.11,
+            (fringe ? .29 : .36) + sun*.25 + random()*.14, THREE.SRGBColorSpace));
         }
         continue;
       }
@@ -3908,10 +3958,24 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
         }
         if (onSpear && !warehouse && floor === 0 && recessed) {
           // Behind the trees these arched bays have broad, dark inset panels.
-          ctx.fillStyle = '#514a48';
-          ctx.fillRect(mid - radius, bottom, span, top - bottom);
-          ctx.fillStyle = '#726b63';
-          ctx.fillRect(mid - radius, bottom, span, 1.21);
+          const left=mid-radius,right=mid+radius;
+          const shade=ctx.createLinearGradient(left,bottom,right,top);
+          shade.addColorStop(0,'#454643');shade.addColorStop(.73,'#514c49');shade.addColorStop(1,'#69645b');
+          ctx.fillStyle=shade;ctx.fillRect(left,bottom,span,top-bottom);
+          ctx.fillStyle='#69635c';ctx.fillRect(left,bottom,span,1.21);
+          // The large opening beside the lower wing has a glazed upper
+          // transom and a short string of warm points down the right reveal.
+          if(i===0){
+            const glow=ctx.createLinearGradient(0,spring-.68,0,top);
+            glow.addColorStop(0,'#514f4d');glow.addColorStop(1,'#767471');
+            ctx.fillStyle=glow;ctx.fillRect(left,spring-.68,span,top-spring+.68);
+            ctx.fillStyle='#3c3e3b';ctx.fillRect(mid-.021,spring-.68,.042,top-spring+.68);
+            for(let j=0;j<6;j++){
+              const y=1.38+j*.30, x=right-.17-.045*Math.sin(j*1.8);
+              ctx.fillStyle='rgba(201,165,84,.35)';ctx.fillRect(x-.044,y-.055,.088,.11);
+              ctx.fillStyle='#ead4a1';ctx.fillRect(x-.019,y-.029,.038,.058);
+            }
+          }
           ctx.fillStyle = '#3d3938';
           ctx.fillRect(mid - radius, spring - 0.06, span, 0.09);
           ctx.fillRect(mid - radius, bottom + 1.22, span, 0.032);

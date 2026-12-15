@@ -52,10 +52,18 @@ function stippledSurface(solid,base,colors,repeat,grass=false) {
     ctx.fillRect(x,y,grass ? .55+random()*2.4 : 1,grass ? 1+random()*3.2 : 1);
   }
   if (grass) {
-    ctx.fillStyle='#d2d1ac';
-    for (let i=0;i<100;i++) {
-      const x=random()*256,y=random()*256;
-      for (let j=0;j<4;j++) ctx.fillRect(x+random()*7,y+random()*4,1.2,1.5);
+    // White clover grows in patches across the lawn in the court photograph.
+    // Wrap each patch over the tile boundary to keep the seams out of the grass.
+    for (let i=0;i<42;i++) {
+      const cx=random()*256,cy=random()*256,spread=4+random()*17;
+      for (let j=0;j<16;j++) {
+        const angle=random()*Math.PI*2,radius=Math.sqrt(random())*spread;
+        const x=(cx+Math.cos(angle)*radius+256)%256,y=(cy+Math.sin(angle)*radius+256)%256;
+        ctx.fillStyle='#5d795d';
+        ctx.fillRect(x-1,y+1,3,1.6);
+        ctx.fillStyle=j%3===0?'#d6d5bc':'#a9b596';
+        ctx.fillRect(x,y,1+random(),1.3);
+      }
     }
   }
   const mat=solid('#ffffff');
@@ -86,6 +94,12 @@ function buildEdge(w,center,ground,stone,cap,rail) {
       const a=start+(end-start)*i/blocks,b=start+(end-start)*(i+1)/blocks;
       w.box(stone,a+.008,b-.008,-.025,top+.08,-.16,.23);
       w.box(cap,a+.011,b-.011,top+.08,top+.13,-.19,.26);
+      // Pale mineral runs break the top line at some of the cap joints.
+      if(i%4!==1 && i+1<blocks){
+        const drip=.035+.047*(.5+.5*Math.sin(i*4.7+start));
+        w.batch.triangle(cap,w.point(b-.020,top+.08,.231),w.point(b+.026,top+.08,.231),
+          w.point(b-.004,top+.08-drip,.231));
+      }
     }
   }
   const a=center-halfWidth,b=center+halfWidth;
@@ -118,9 +132,9 @@ function buildEdge(w,center,ground,stone,cap,rail) {
 export function buildBocceTerrace(batch,ground,wall,solid,lawn) {
   const stone=stippledSurface(solid,'#929694',['#777e7b','#b0b3ad','#858b87'],2);
   const cap=solid('#adb0a8');
-  const turf=stippledSurface(solid,'#72805a',['#697d54','#859660','#9aa379','#5b704e'],.42,true);
+  const turf=stippledSurface(solid,'#617c55',['#627f5a','#82996b','#99a67a','#526d50'],.55,true);
   ground.floor(turf,lawn,.045);
-  const rail=solid('#959f9e',.40);
+  const rail=solid('#4c6069',.48);
   for (const {from,to,center,link} of flights) buildEdge(wall(from,to),center,ground,stone,cap,link && rail);
   const {x,z,radius}=sphere;
   const base=wall([x-.76,z],[x+.76,z]);
@@ -131,6 +145,19 @@ export function buildBocceTerrace(batch,ground,wall,solid,lawn) {
   });
   const paleStone=stippledSurface(solid,'#b6b9ae',['#8c9388','#c9ccc0','#a1a697'],1.6);
   paleStone.emissive.set('#848a80');
-  paleStone.emissiveIntensity=.36;
+  paleStone.emissiveIntensity=.26;
+  // Rain-darkened stone at the foot fades irregularly into the silver face.
+  paleStone.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nvarying vec3 sphereLocal;')
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        sphereLocal = position - vec3(${x}, .12, ${z});`);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nvarying vec3 sphereLocal;')
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        float tide = .16 + .035*sin(9.0*sphereLocal.x) + .019*sin(17.0*sphereLocal.z);
+        float dry = smoothstep(.015, tide+.12, sphereLocal.y);
+        diffuseColor.rgb *= mix(vec3(.34,.44,.30), vec3(1.), dry);`);
+  };
   turned(batch,paleStone,x,z,profile,48);
 }

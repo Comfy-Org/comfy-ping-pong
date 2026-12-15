@@ -81,7 +81,11 @@ export function allowPier23(extend,colliders) {
   for (const p of shrubs) obstacle(p,.34,.33,'Café planter');
   for (const p of seating) obstacle(p,.94,.70,'Beer garden table and chairs');
   for (const p of lanterns) obstacle(p,.27,.27,'Embarcadero lantern');
-  for (const [u,v] of shelters) obstacle([u,v],2.0,.32,'Greenwich shelter bench');
+  for (const [u,v] of shelters){
+    obstacle([u,v],2.0,.32,'Greenwich shelter bench');
+    obstacle([u-1.95,v-.22],.056,.53,'Greenwich shelter end screen');
+    obstacle([u-1.95,v-.92],.052,.052,'Greenwich stop marker');
+  }
   for (const p of palmPots) obstacle(p,.60,.60,'Beer garden palm pot');
   obstacle([-905.15,22.4],.045,.045,'Beer garden light post');
   for(let u=-904.7;u<=-894.2;u+=1.0)obstacle([u,26.14-(u+905)*.035],.50,.24,'Waterside counter');
@@ -318,6 +322,76 @@ function beerGarden(batch,ground,wall,solid,m) {
   }
 }
 
+// The May 2019 platform view shows curved translucent roofs, metal-framed
+// end windscreens and a red stop marker above a dark passenger-information panel.
+function greenwichShelterEnd(batch,w,wall,parent,materials,routeMap){
+  const {iron,screen}=materials;
+  const end=(u,d)=>{const [x,,z]=w.point(u,0,d);return [x,z]};
+  const f=wall(end(-1.95,-.31),end(-1.95,.75)),width=f.length;
+  f.box(iron,0,.046,.13,2.44,-.046,.046);
+  f.box(iron,width-.046,width,.13,2.44,-.046,.046);
+  f.panel(screen,.046,width-.046,.21,2.40,0);
+  for(const y of [.22,.48,1.94,2.39])f.box(iron,0,width,y,y+.032,-.035,.035);
+  const panel=new THREE.Mesh(new THREE.PlaneGeometry(width-.14,1.40),routeMap);
+  panel.position.fromArray(f.point(width*.5,1.21,.045));
+  panel.rotation.y=-Math.atan2(f.tz,f.tx);
+  parent.add(panel);
+  const u=width+.17;
+  f.box(iron,u-.028,u+.028,.13,3.21,-.024,.024);
+  f.box(iron,u-.14,u+.14,2.39,3.39,-.029,.029);
+  const badge=new THREE.Mesh(new THREE.CircleGeometry(.124,20),materials.red);
+  badge.position.fromArray(f.point(u,3.23,.031));badge.rotation.copy(panel.rotation);parent.add(badge);
+  facadeLettering(parent,f,'MUNI',u,3.23,.034,.21,.082,'#f4e7d5','Arial, sans-serif');
+  facadeLettering(parent,f,'F',u,2.91,.034,.13,.17,'#f4e7d5','Arial, sans-serif');
+}
+
+// The track panels opposite the shelters have small staggered recesses,
+// distinct from the brick median beyond the stop. Dimensions are estimated.
+function greenwichTrackConcrete(solid){
+  const c=document.createElement('canvas');c.width=c.height=192;
+  const g=c.getContext('2d'),pixels=g.createImageData(192,192);
+  let seed=23;
+  const random=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+  for(let i=0;i<pixels.data.length;i+=4){
+    const grain=random()*26-13;
+    pixels.data[i]=174+grain;pixels.data[i+1]=167+grain;pixels.data[i+2]=154+grain;pixels.data[i+3]=255;
+  }
+  g.putImageData(pixels,0,0);
+  for(let row=0;row<4;row++)for(let col=-1;col<4;col++){
+    const x=12+48*col+24*(row%2),y=12+48*row;
+    g.fillStyle='#c9c2ae';g.beginPath();g.ellipse(x,y+1,4,4.1,0,0,Math.PI*2);g.fill();
+    g.fillStyle='#918b7d';g.beginPath();g.ellipse(x,y,3.6,3.3,0,0,Math.PI*2);g.fill();
+    g.fillStyle='#787468';g.fillRect(x-1.8,y-2,3.6,1.3);
+  }
+  const map=new THREE.CanvasTexture(c);
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  const [u,v]=pierCoordinates(0,0),[ux,vx]=pierCoordinates(1,0),[uz,vz]=pierCoordinates(0,-1);
+  map.matrixAutoUpdate=false;map.matrix.set((ux-u)/.62,(uz-u)/.62,0,(vx-v)/.62,(vz-v)/.62,0,0,0,1);
+  const material=solid('#fffaf0',.92);material.map=map;material.userData.groundTiling=true;
+  return material;
+}
+
+function greenwichRoutePanel(){
+  const c=document.createElement('canvas');c.width=160;c.height=240;
+  const g=c.getContext('2d');g.fillStyle='#d7d7ca';g.fillRect(0,0,160,240);
+  g.fillStyle='#374956';g.fillRect(0,0,160,52);g.fillStyle='#f4ede1';
+  g.font='bold 16px Arial';g.fillText('GREENWICH',9,21);
+  g.font='12px Arial';g.fillText('Market & Wharves',9,40);
+  g.strokeStyle='#abb3ad';g.lineWidth=2;
+  for(let x=0;x<170;x+=13){g.beginPath();g.moveTo(x,58);g.lineTo(x-45,206);g.stroke()}
+  for(let y=66;y<206;y+=11){g.beginPath();g.moveTo(0,y);g.lineTo(160,y+14);g.stroke()}
+  g.fillStyle='#9cbdc6';g.beginPath();g.moveTo(91,56);g.lineTo(160,56);
+  g.lineTo(160,209);g.lineTo(138,209);g.closePath();g.fill();
+  g.strokeStyle='#97623f';g.lineWidth=4;g.beginPath();g.moveTo(27,76);g.lineTo(82,82);g.lineTo(119,185);g.stroke();
+  for(const [x,y] of [[27,76],[63,80],[84,90],[91,108],[99,128],[107,150],[119,185]]){
+    g.fillStyle='#f2ecdd';g.beginPath();g.arc(x,y,3,0,2*Math.PI);g.fill();g.stroke();
+  }
+  g.fillStyle='#374956';g.fillRect(0,210,160,30);g.fillStyle='#f4ede1';g.font='12px Arial';
+  g.fillText('F   THE EMBARCADERO',7,229);
+  const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+  return new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide});
+}
+
 export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving,buildings,project) {
   const m={concrete,iron:solid('#566462'),edge:solid('#b7b7ac'),roof:solid('#96958d'),globe:solid('#e2e4d8')};
   const fill=(mat,ring,y)=>ground.floor(mat,ring.map(xy),y);
@@ -342,7 +416,26 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
     for(const d of [-.7175,.7175]) w.box(m.iron,0,w.length,-.082,-.056,d-.047,d+.047);
     beam(batch,m.iron,w.point(0,5.78,0),w.point(w.length,5.78,0),.019);
   }
-  for(const ring of [platformEast,platformWest]) fill(concrete,ring,.13);
+  for(const ring of [platformEast,platformWest]){
+    fill(concrete,ring,.13);
+    // Give the raised island an exposed nosing against the recessed rail bed.
+    for(let i=0;i<ring.length;i++){
+      const f=wall(xy(ring[i]),xy(ring[(i+1)%ring.length]));
+      f.box(m.edge,0,f.length,-.075,.127,-.03,.03);
+    }
+  }
+  const trackSlab=greenwichTrackConcrete(solid);
+  const trackEdge=u=>track(u)+2.12;
+  const farEdge=u=>track(u)-5.82;
+  for(let u=-885.12;u< -862.54;u+=3.18){
+    const end=Math.min(u+3.18,-862.54);
+    batch.floor(trackSlab,quad(u+.009,end-.009,farEdge,trackEdge).map(xy),-.076);
+  }
+  const crossingPaint=solid('#d2af5c');
+  for(const off of [0,-3.68]){
+    const u=-880.9,v=track(u)+off;
+    stripe(crossingPaint,[u,v-.60],[u,v+.60],.20,-.064);
+  }
   for(const [a,b] of [[crossing[1],[-863,-6.4]],[crossing[3],[-857,-17.0]]]) fill(concrete,pathRing(a,b,1.73),.09);
   for(let i=1;i<crossing.length;i++) {
     const [a,b]=[crossing[i-1],crossing[i]];
@@ -359,9 +452,14 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
       const [x,z]=xy(site);beam(batch,transitBlue,[x,.13,z],[x,1.11,z],.047);
     }
   }
-  for(const [u,v] of shelters) {
+  const roofSkin=solid('#c6cfc6',.55);
+  roofSkin.emissive.set('#82918a');roofSkin.emissiveIntensity=.32;
+  const shelterMats={iron:m.iron,rail:transitBlue,screen:windbreak,roof:roofSkin,red:solid('#ab3547')};
+  const routeMap=greenwichRoutePanel();
+  for(const [u,v] of shelters){
     const w=wall(xy([u,v]),xy([u+1,v]));
-    muniShelter(batch,w,parent,{iron:m.iron,rail:transitBlue,screen:windbreak,roof:m.roof},'GREENWICH');
+    muniShelter(batch,w,parent,shelterMats,'GREENWICH',true);
+    greenwichShelterEnd(batch,w,wall,parent,shelterMats,routeMap);
   }
   for(const site of lanterns) {
     const [x,z]=xy(site);

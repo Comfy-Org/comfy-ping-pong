@@ -62,12 +62,18 @@ export class PollardedPlanes {
         limb(this.twigs,spur,end,.028);
       }
       for(let j=0;j<5;j++){
-        const theta=angle+j*1.9,lift=1+random(),reach=1.05+.2*j;
+        const theta=angle+j*1.9+(variation()-.5)*.7,lift=1+random(),reach=.68+.24*j;
         const sx=Math.cos(theta),sz=Math.sin(theta);
         const knot=tip.clone().add(new THREE.Vector3(sx*reach,.65+lift*.3,sz*reach));
         const end=knot.clone().add(new THREE.Vector3(sx*.55+dx*.25,lift,sz*.55+dz*.25));
         limb(this.twigs,tip,knot,.052);
-        limb(this.twigs,knot,end,.034);
+        const bend=knot.clone().lerp(end,.57);
+        bend.x+=sz*(variation()-.5)*.46;
+        bend.z-=sx*(variation()-.5)*.46;
+        limb(this.twigs,knot,bend,.035);
+        limb(this.twigs,bend,end,.024);
+        const bud=end.clone().add(new THREE.Vector3(-sz*.32,.65+variation()*.35,sx*.32));
+        limb(this.twigs,end,bud,.013);
         limb(this.twigs,end,end.clone().add(new THREE.Vector3(Math.cos(theta+.72)*.51,
           .56,Math.sin(theta+.72)*.51)),.021);
         const lateral=knot.clone().add(new THREE.Vector3(Math.cos(theta-.83)*.82,
