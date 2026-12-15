@@ -11,6 +11,13 @@ const basin = [[-502.4,-145.5],[-504.9,-132.8],[-522.2,-121.7],[-540.5,-128.8],[
 const apron = [[-497,-151],[-503,-130.7],[-522,-111],[-549.2,-125.5],[-531,-155]];
 const approach = [[-413.7,-138.5],[-423.5,-138.7],[-440.8,-138.9],[-460.7,-139.3],
   [-474,-141.1],[-497,-148],[-502,-150.3]];
+// OSM brick pedestrian area 196662092, clipped against the basin apron
+// and sports enclosure 1442051148. The straight division joins at z=-134.
+const brickField = [
+  [[-443.9,-135.6],[-443.8,-136.5],[-443.8,-137.7],[-444.8,-137.8],[-459.6,-138.0],[-459.7,-136.5],[-460.2,-135.0],[-460.791,-134.0],[-443.9,-134.0]],
+  [[-474.9,-134.7],[-475.6,-137.1],[-475.6,-139.0],[-475.3,-140.4],[-494.5,-145.4],[-495.1,-144.1],[-498.4,-144.2],[-499.002,-144.227],[-502.025,-134.0],[-500.685,-134.0],[-499.4,-139.9],[-479.6,-135.6],[-479.961,-134.0],[-474.41,-134.0]],
+  [[-458.8,-105.2],[-443.9,-121.6],[-443.9,-134.0],[-460.791,-134.0],[-461.5,-132.8],[-463.6,-131.1],[-465.8,-130.3],[-468.4,-130.1],[-470.6,-130.7],[-471.3,-131.0],[-473.5,-132.7],[-474.41,-134.0],[-479.961,-134.0],[-481.9,-125.4],[-501.6,-129.8],[-500.685,-134.0],[-502.025,-134.0],[-503.0,-130.7],[-522.0,-111.0],[-547.855,-124.783],[-551.9,-118.9],[-538.2,-109.7],[-533.9,-109.9],[-533.1,-109.3],[-519.3,-98.5],[-495.5,-97.7],[-490.1,-104.4],[-466.7,-105.0]]
+];
 const grade=.035, floorY=-.85, fenceHeight=1.85;
 const next=(i)=>(i+1)%basin.length;
 const edges=basin.map(([x,z],i)=>{
@@ -29,8 +36,17 @@ function span(ring,z) {
   }
   return xs.length ? [Math.min(...xs),Math.max(...xs)] : null;
 }
+function inPolygon(ring,x,z) {
+  let inside=false;
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const [a,b]=ring[j],[u,v]=ring[i];
+    if((b>z)!==(v>z) && x<a+(z-b)*(u-a)/(v-b))inside=!inside;
+  }
+  return inside;
+}
 export function inBasinPlaza(x,z) {
-  if(x< -550 || x> -410 || z < -156 || z> -110)return false;
+  if(x< -553 || x> -410 || z < -156 || z> -96)return false;
+  if(brickField.some(ring=>inPolygon(ring,x,z)))return true;
   const width=span(apron,z);
   if(width && x>=width[0] && x<=width[1])return true;
   return approach.slice(1).some(([u,v],i)=>{
@@ -40,6 +56,7 @@ export function inBasinPlaza(x,z) {
   });
 }
 export function allowBasinPlaza(extend,colliders) {
+  for(const polygon of brickField)allowFootprint(polygon,extend,0);
   const heights=[...new Set([...basin,...apron].map(p=>p[1]))].sort((a,b)=>a-b);
   for(let i=1;i<heights.length;i++){
     const end=heights[i];
@@ -175,6 +192,7 @@ export function buildBasinPlaza(batch,ground,wall,solid,parent) {
   const cement=solid('#aaa498'),coping=solid('#bdb8a7'),bed=solid('#8f8b80');
   // Excise the blanket waterfront ground so the basin is visibly below grade.
   batch.cutPlanes(basinTerrainCut);
+  for(const polygon of brickField)ground.floor(brick,polygon,grade-.008);
   ground.strip(brick,approach,5.85,grade);
   basin.forEach((a,i)=>{
     const j=next(i),f=wall(a,basin[j]);
