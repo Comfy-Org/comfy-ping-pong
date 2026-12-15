@@ -815,7 +815,7 @@ export function buildFloor(scene, shell, arena) {
   }
   const weave = canvasTex(felt);
   weave.repeat.set(5,6);
-  box(1.88, 2.52, 0.08, mat(0xffffff, { map: weave, roughness: 1 }), BOOTH_X, 0,
+  box(1.88, 2.52, 0.08, mat(0xffffff, { map: weave, emissive: 0x67626a, emissiveMap: weave, roughness: 1 }), BOOTH_X, 0,
     KITCHEN.maxZ - 0.15, { cast: false });
   // The white return behind the left-hand bench ends just before the
   // basket. Its length and position are inferred from the seat in the video.

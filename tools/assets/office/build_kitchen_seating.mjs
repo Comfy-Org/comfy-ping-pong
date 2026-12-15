@@ -1,5 +1,5 @@
 // Dining furniture across the kitchen at 0:50 and 1:01.
-import { prop, lathe, sheet, profile, span, rod } from './kit.mjs';
+import { THREE, prop, lathe, sheet, profile, span, rod } from './kit.mjs';
 
 const output=process.argv[2] ?? 'public/assets/office';
 const table=prop('cafe_table_kitchen');
@@ -9,19 +9,34 @@ table.add('satin','#f0ede5',lathe([[0,.710],[.433,.710],[.447,.716],
   [.45,.722],[.45,.744],[.444,.750],[0,.750]],56));
 await table.save(output+'/cafe_table_kitchen.glb',{size:[.9,.75,.9]});
 
-const chair=prop('cafe_chair_beige');
+const chair=prop('cafe_chair_beige',{upholstery:{roughness:.82,emissive:'#554738'}});
 const section=[
   [.237,.452,.192],[.217,.452,.220],[.145,.445,.230],[.012,.435,.230],
   [-.103,.433,.217],[-.155,.450,.205],[-.178,.505,.203],
   [-.194,.622,.204],[-.211,.755,.190],[-.221,.836,.166],[-.225,.885,.122],
   [-.225,.906,.071],[-.224,.913,.018],
 ];
-chair.add('satin','#d8c5a2',sheet((u,v)=>{
-  const side=u*2-1;
-  const [z,y,halfWidth]=section[Math.round(v*(section.length-1))];
+const shellPoint=(u,row)=>{
+  const side=u*2-1, v=row/(section.length-1);
+  const [z,y,halfWidth]=section[row];
   return [side*halfWidth,y+.019*side*side*(1-v)-.045*side**4*v,
     z+.037*side*side*v-.027*side**4*(1-v)];
-},14,section.length-1,.012),{crease:60});
+};
+chair.add('upholstery','#dec6a6',sheet((u,v)=>shellPoint(u,Math.round(v*(section.length-1))),
+  14,section.length-1,.012),{crease:60});
+// A padded lip and a narrow welt run around the curved seat in the 1:01 foreground.
+const padPoint=(u,row)=>{
+  const [x,y,z]=shellPoint(u,row);
+  const crown=.014+.009*Math.sin(Math.PI*u)*Math.sin(Math.PI*row/5);
+  return [.99*x,y+crown,z+.003];
+};
+chair.add('upholstery','#e2c8a9',sheet((u,v)=>padPoint(u,Math.round(v*5)),16,5,.012),{crease:68});
+const seam=[];
+for(let row=5;row>0;row--)seam.push(padPoint(0,row));
+for(let i=0;i<=12;i++)seam.push(padPoint(i/12,0));
+for(let row=1;row<=5;row++)seam.push(padPoint(1,row));
+const welt=new THREE.CatmullRomCurve3(seam.map(([x,y,z])=>new THREE.Vector3(x,y-.006,z)));
+chair.add('upholstery','#bba484',new THREE.TubeGeometry(welt,50,.0018,6,false),{crease:62});
 for(const side of [-1,1]){
   for(const end of [-1,1]){
     chair.add('satin','#323334',rod([side*.237,.009,end*.252],

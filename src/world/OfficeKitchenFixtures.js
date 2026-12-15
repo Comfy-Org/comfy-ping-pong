@@ -190,8 +190,13 @@ export function boothSignFittings() {
     [-.345,-.016,-.098],[-.357,-.125,-.104],[-.274,-.239,-.133],
     [-.170,-.281,-.159],[-.046,-.227,-.184]].map(v=>new THREE.Vector3(...v)));
   add(new THREE.TubeGeometry(lead,28,.0045,6,false),'#262832',0,0,0);
-  const fittings=new THREE.Mesh(mergeGeometries(parts),new THREE.MeshStandardMaterial({
-    vertexColors:true,roughness:.72}));
+  const finish=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.72});
+  // Simulate soft light returning from the white top onto the card and cup.
+  finish.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=.30*vColor.rgb;');
+  };
+  const fittings=new THREE.Mesh(mergeGeometries(parts),finish);
   fittings.name='Booth tabletop fittings and power lead';
   fittings.castShadow=fittings.receiveShadow=true;
   return fittings;
