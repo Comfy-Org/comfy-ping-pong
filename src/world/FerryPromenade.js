@@ -226,6 +226,12 @@ function buildCafeTables(batch,solid,point,iron,wood) {
 }
 
 function finishPromenadeFloor(deck,point) {
+  const aggregate=new THREE.TextureLoader().load(new URL('./textures/ferry-promenade-concrete.webp',import.meta.url).href);
+  aggregate.colorSpace=THREE.SRGBColorSpace;
+  aggregate.wrapS=aggregate.wrapT=THREE.RepeatWrapping;
+  aggregate.repeat.setScalar(.95);aggregate.anisotropy=4;
+  deck.map=aggregate;
+  deck.userData.groundTiling=true;
   const [x,z]=point(0,0), [tx,tz]=point(1,0);
   const dx=(tx-x).toFixed(8), dz=(tz-z).toFixed(8);
   deck.onBeforeCompile=shader=>{
@@ -241,11 +247,22 @@ function finishPromenadeFloor(deck,point) {
       `+shader.fragmentShader.replace(
       '#include <color_fragment>', `#include <color_fragment>
       float cover=(1.0-smoothstep(98.0,101.0,abs(deckCoords.x)))
-          *(1.0-smoothstep(56.4,59.52,deckCoords.y));
-      diffuseColor.rgb*=mix(vec3(1.0),vec3(.42,.45,.49),cover);
-      vec2 slab=floor(vec2((deckCoords.x+109.0)/2.65,(deckCoords.y-58.65)/2.55));
+          *(1.0-smoothstep(58.55,59.64,deckCoords.y));
+      diffuseColor.rgb*=mix(vec3(1.0),vec3(.25,.27,.30),cover);
+      vec2 module=vec2(2.65,2.55);
+      vec2 grid=(deckCoords-vec2(-109.,58.65))/module;
+      vec2 slab=floor(grid);
       float tint=fract(sin(dot(mod(slab,31.0),vec2(14.73,36.52)))*1587.16);
-      diffuseColor.rgb*=.94+.085*tint;
+      diffuseColor.rgb*=.92+.11*tint;
+      // Fine sawn joints across the existing wharf slabs. Filter the joint
+      // in screen space so distant seams do not shimmer at grazing angles.
+      if(deckCoords.y>56.3 && deckCoords.y<65.90 && abs(deckCoords.x)<110.){
+        vec2 jointDistance=abs(fract(grid+.5)-.5)*module;
+        vec2 footprint=max(fwidth(deckCoords),vec2(.0005));
+        vec2 joint=1.-smoothstep(vec2(.0015),vec2(.004)+footprint,jointDistance);
+        joint*=min(vec2(1.),vec2(.007)/footprint);
+        diffuseColor.rgb*=1.-.46*max(joint.x,joint.y);
+      }
       // The open iron castings leave a narrow contact shadow on the paving.
       // Evaluate the furniture only on the small strip that contains the seats.
       if(abs(deckCoords.y-64.)<1. && abs(deckCoords.x)<15.){
@@ -265,7 +282,7 @@ function finishPromenadeFloor(deck,point) {
 }
 
 export function buildBaysideWalk(batch,ground,wall,solid,point,rect,parent) {
-  const deck=solid('#b4b2aa'), fascia=solid('#888980'), joint=solid('#9d9b94');
+  const deck=solid('#fffdf9'), fascia=solid('#888980');
   const rail=solid('#668281',.50), wood=solid('#926c4d'), iron=solid('#4c5756');
   finishPromenadeFloor(deck,point);
   const post=solid('#706d65',.47), collar=solid('#aa9b82',.41);
@@ -277,9 +294,6 @@ export function buildBaysideWalk(batch,ground,wall,solid,point,rect,parent) {
   }
   ground.floor(deck,eastDeck.map(([u,v])=>point(u,v)),.046);
   for(const bounds of returns) ground.floor(deck,rect(...bounds),.046);
-  // The joint pattern continues around the corner beneath the gallery.
-  for(let u=-109;u<112;u+=2.65) batch.floor(joint,rect(u,u+.026,56.3,65.90),.05);
-  for(const v of [58.65,61.2,63.75]) batch.floor(joint,rect(-110,111,v,v+.028),.05);
   for(let j=1;j<edge.length;j++) {
     const [u,v]=edge[j-1], [t,z]=edge[j], w=wall(point(u,v),point(t,z));
     const besideCafe=v===66.1 && z===66.1 && u===-48.8;
