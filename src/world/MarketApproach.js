@@ -1,3 +1,5 @@
+import { steuartThreshold } from './OneMarketPlaza.js';
+import { allowFootprint } from './WalkableFootprint.js';
 import {allowNorthPointFront,northPointFrontZone} from './PierTwentyNine.js';
 import { allowCruisePlaza, cruisePlazaZone } from './CruiseTerminalPlaza.js';
 import { allowPier23, pier23Zone } from './PierTwentyThree.js';
@@ -27,6 +29,14 @@ const courtWest = [[-405.3,-138.3],[-405.2,-136.8],[-405.2,-135.3],[-391.2,-134.
 const steuartWalk = [[-414.7,-105.4],[-400.2,-105.1],[-391.9,-105.1],[-388.5,-104.8],[-359.2,-104.4],[-332.2,-104.1],[-309.9,-103.7]];
 const steuartCrossing = [[-400.2,-103.5],[-400.3,-97.7],[-400.4,-94.9],[-400.4,-92.5],[-400.6,-83.9]];
 const buildingWalk = [[-400.6,-83.9],[-229.0,-80.5]];
+// From the Steuart sidewalk into the recessed door bay. Keep the footprint
+// inside the piers and stop a player radius in front of the hinged leaves.
+const entranceApron = [
+  [steuartThreshold.x - .92, steuartThreshold.z - 3.1],
+  [steuartThreshold.x + 6.1, steuartThreshold.z - 2.96],
+  [steuartThreshold.x + 6.0, steuartThreshold.z + steuartThreshold.recess + .12],
+  [steuartThreshold.x - 1.02, steuartThreshold.z + steuartThreshold.recess - .02],
+];
 const southWalk = [[-388.6,-134.5],[-359.2,-134.1],[-331.6,-133.8]];
 const courtLoop = [[-383.1,-110.0],[-382.8,-119.7],[-382.5,-129.4],[-359.2,-129.0],[-334.1,-128.6],[-334.4,-119.0],[-334.6,-109.3],[-359.2,-109.7],[-383.1,-110.0]];
 const westLink = [[-388.4,-120.0],[-382.8,-119.7]];
@@ -107,6 +117,7 @@ export function allowMarketApproach(extend, colliders) {
       }
     }
   }
+  allowFootprint(entranceApron,extend,.34);
   allowBocceTerrace(extend,colliders);
   allowHarryBridgesPlaza(extend,colliders);
   allowFerryBuilding(extend,colliders);
@@ -150,6 +161,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   }
   ground.floor(concrete,[[-309,-103],[-402,-105],[-405,-138.5],[-397,-147.2],[-358,-148.3],[-310.9,-156.5]],-.035);
   for(const path of walks)ground.strip(path===promenade||path===buildingWalk||path===marketPromenade?paving:walk,path,path===marketPromenade?8:4.3,.012);
+  ground.floor(paving,entranceApron,.024);
   for(const path of crossings) ground.strip(asphalt,path,4.0,-.062);
   for(const [a,b] of [[crossing[1],crossing[4]],[crossing.at(-3),crossing.at(-1)],
     [steuartCrossing[0],steuartCrossing.at(-1)],[marketCrossings[0][0],marketCrossings[0].at(-1)],[marketCrossings[1][5],marketCrossings[1][8]]])paintCrossing(batch,white,a,b);
