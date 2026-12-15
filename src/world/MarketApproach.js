@@ -220,7 +220,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   buildMissionSteuart(batch,ground,wall,solid,parent,{
     asphalt,concrete,white,yellow:solid('#d9ab42'),
   });
-  buildOneMarketCurb(batch,wall,solid);
+  buildOneMarketCurb(batch,wall,solid,paving,buildingWalk);
   buildSteuartJunction(batch,wall,solid,parent,[tracks[2].slice(-7),tracks[3].slice(-6),...junctionTracks]);
   for(const [a,b] of [[crossing[1],crossing[4]],[crossing.at(-3),crossing.at(-1)],
     [steuartCrossing[0],steuartCrossing.at(-1)],[marketCrossings[0][0],marketCrossings[0].at(-1)],[marketCrossings[1][5],marketCrossings[1][8]]])paintCrossing(batch,white,a,b);

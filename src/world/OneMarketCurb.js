@@ -12,7 +12,30 @@ export function addOneMarketCurbCollisions(colliders) {
   }
 }
 
-export function buildOneMarketCurb(batch,wall,solid) {
+export function buildOneMarketCurb(batch,wall,solid,paving,buildingWalk) {
+  // Only the photographed stretch under the service windows and clay planter.
+  // Follow the existing sidewalk centreline and keep its original walking grade.
+  const [[ax,az],[bx,bz]]=buildingWalk;
+  const slope=(bz-az)/(bx-ax);
+  const edge=(x,offset)=>[x,az+(x-ax)*slope+offset*Math.hypot(1,slope)];
+  const length=[-338.55,-313.85];
+  const sidewalk=paving.clone();
+  sidewalk.map=paving.map.clone();
+  sidewalk.map.repeat.setScalar(2.1);
+  sidewalk.map.rotation=Math.atan(slope);
+  sidewalk.color.set('#a17675');
+  sidewalk.polygonOffset=true;
+  sidewalk.polygonOffsetFactor=-1;
+  sidewalk.polygonOffsetUnits=-1;
+  batch.strip(sidewalk,length.map(x=>edge(x,.07)),4.15,.013);
+  const concrete=solid('#aba69a'), paint=solid('#cbbb72');
+  batch.strip(concrete,length.map(x=>edge(x,-2.065)),.165,.014);
+  const curb=wall(edge(length[1],-2.148),edge(length[0],-2.148));
+  curb.panel(concrete,0,curb.length,-.079,.014,0);
+  // Small interruptions expose concrete between adjoining lengths of paint.
+  for(const [from,to] of [[-338.55,-333.46],[-333.43,-327.62],[-327.57,-320.95],[-320.92,-313.85]]) {
+    batch.strip(paint,[edge(from,-2.10),edge(to,-2.10)],.086,.017);
+  }
   const steel=solid('#939a99',.54), dark=solid('#30383e',.42);
   const cap=solid('#dcce59',.48), white=solid('#e1e3db',.63);
   white.emissive.set('#595a53');
