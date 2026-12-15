@@ -3009,27 +3009,41 @@ function bricks(x, w, h, course, hue, light) {
 function limestoneTextures() {
   const [c, x] = canvas(512);
   const px = 512 / 3;
-  x.fillStyle = '#c9bea9';
-  x.fillRect(0, 0, 512, 512);
-  for (let r = 0; r < 6; r++)
-    for (let k = 0; k < 4; k++) {
-      x.fillStyle = `hsl(38, ${28 + Math.random() * 8}%, ${77 + Math.random() * 4}%)`;
-      x.fillRect(k * 0.75 * px + 1, r * 0.5 * px + 1, 0.75 * px - 2, 0.5 * px - 2);
+  const random = mulberry(210);
+  const slabWidth = c.width / 4, slabHeight = c.height / 6;
+  // IMG_0210 shows a honed, warm-grey field. The fitted joint is about
+  // 3 mm across at this repeat scale and is only slightly darker than the stone.
+  x.fillStyle = '#bcb6ab';
+  x.fillRect(0, 0, c.width, c.height);
+  for (let row = 0; row < 6; row++) {
+    for (let col = 0; col < 4; col++) {
+      const left = col * slabWidth, top = row * slabHeight;
+      const tone = Math.round(208 + random() * 8);
+      x.save();
+      x.beginPath();
+      x.rect(left + .25, top + .25, slabWidth - .5, slabHeight - .5);
+      x.clip();
+      x.fillStyle = `rgb(${tone},${tone - 5},${tone - 15})`;
+      x.fillRect(left, top, slabWidth, slabHeight);
+      for (let i = 0; i < 6; i++) {
+        const u = left + random() * slabWidth, v = top + random() * slabHeight;
+        const radius = 12 + random() * 36;
+        const wash = x.createRadialGradient(u, v, 0, u, v, radius);
+        wash.addColorStop(0, i % 2 ? 'rgba(145,136,119,.12)' : 'rgba(244,241,232,.31)');
+        wash.addColorStop(1, 'rgba(200,194,181,0)');
+        x.fillStyle = wash;
+        x.fillRect(u - radius, v - radius, radius * 2, radius * 2);
+      }
+      x.strokeStyle = 'rgba(117,108,92,.19)';
+      x.lineWidth = .65;
+      for (let i = 0; i < 18; i++) {
+        const u = left + random() * slabWidth, v = top + random() * slabHeight;
+        x.beginPath();
+        x.ellipse(u, v, .65 + random() * 2, .35 + random() * .4, random() * Math.PI, .3, 2.9);
+        x.stroke();
+      }
+      x.restore();
     }
-  for (let i = 0; i < 2600; i++) {
-    const v = 170 + Math.random() * 70;
-    x.fillStyle = `rgba(${v},${v * 0.95},${v * 0.86},0.45)`;
-    x.fillRect(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 2, 1);
-  }
-  for (let i = 0; i < 10; i++) {
-    x.strokeStyle = 'rgba(170,160,140,0.25)';
-    x.lineWidth = 0.8;
-    x.beginPath();
-    let a = Math.random() * 512;
-    let b = Math.random() * 512;
-    x.moveTo(a, b);
-    for (let k = 0; k < 4; k++) x.lineTo((a += (Math.random() - 0.5) * 60), (b += Math.random() * 30));
-    x.stroke();
   }
   const [plain, stone] = canvas(c.width);
   stone.drawImage(c, 0, 0);
@@ -3038,8 +3052,8 @@ function limestoneTextures() {
     x.fillStyle = '#3e3f41';
     x.fillRect(u * px + 1, v * px + 1, 0.75 * px - 2, 0.25 * px - 2);
     for (let i = 0; i < 60; i++) {
-      x.fillStyle = `rgba(255,255,255,${Math.random() * 0.08})`;
-      x.fillRect(u * px + Math.random() * 0.75 * px, v * px + Math.random() * 0.25 * px, 1.5, 1.5);
+      x.fillStyle = `rgba(255,255,255,${random() * 0.08})`;
+      x.fillRect(u * px + random() * 0.75 * px, v * px + random() * 0.25 * px, 1.5, 1.5);
     }
   };
   bar(0, 0.5);
