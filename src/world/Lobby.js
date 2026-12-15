@@ -96,7 +96,7 @@ const CAFE_LINK = { z0: 1.8, z1: 3.4 };
 // The tenant lounge, behind glass beyond the desk; its door near the lifts.
 const TENANT = { minX: 9.9, maxX: VEST.maxX, minZ: 1.9, maxZ: FRONT_Z, door0: 2.35, door1: 3.45 };
 // A dark runner down the lift lobby.
-const RUNNER = { x: 6.05, z: -1.34, w: 1.62, d: 7.54 };
+const RUNNER = { x: 6.05, z: -0.65, w: 1.62, d: 6.16 };
 const REAR_RUNNER = { x: (LIFTS.minX + LIFTS.maxX) / 2, z: LIFTS.minZ + 0.74, w: 2.0, d: 1.08 }; // in front of the back lifts
 // The tenant lounge's rug, across the front half of the room.
 const TENANT_RUG = { x: (TENANT.minX + TENANT.maxX) / 2, z: TENANT.maxZ - (TENANT.maxZ - TENANT.minZ) * 0.265, w: TENANT.maxX - TENANT.minX - 0.45, d: (TENANT.maxZ - TENANT.minZ) * 0.53 };
@@ -440,12 +440,34 @@ export class Lobby {
     const X0 = L.minX;
     const X1 = VEST.maxX;
     const Z0 = LIFTS.minZ;
-    // Limestone with dark stone bars, one floor under the whole ground floor.
-    const fl = limestoneTexture();
-    // The staggered granite inlays cross the passage to SPRO.
-    fl.rotation = Math.PI / 2;
-    fl.repeat.set((FRONT_Z - Z0) / 3, (X1 - X0) / 3);
-    this._flat(X1 - X0, FRONT_Z - Z0, new THREE.MeshStandardMaterial({ map: fl, roughness: 0.68, metalness: 0.02 }), (X0 + X1) / 2, (Z0 + FRONT_Z) / 2);
+    // Keep the existing tile grid continuous where the hall meets the lobby.
+    // Only the rear landing has dark inserts alongside the elevator bank.
+    const { plain, inlaid } = limestoneTextures();
+    const makeStone = map => {
+      map.rotation = Math.PI / 2;
+      map.repeat.set((FRONT_Z - Z0) / 3, (X1 - X0) / 3);
+      return new THREE.MeshStandardMaterial({ map, roughness: 0.68, metalness: 0.02 });
+    };
+    const lobbyStone = makeStone(inlaid);
+    const liftStone = makeStone(plain);
+    const floorSection = (x0, x1, z0, z1, material) => {
+      const floor = this._flat(x1 - x0, z1 - z0, material, (x0 + x1) / 2, (z0 + z1) / 2);
+      const uv = floor.geometry.attributes.uv;
+      for (let i = 0; i < uv.count; i++) {
+        const x = x0 + uv.getX(i) * (x1 - x0);
+        const z = z1 - uv.getY(i) * (z1 - z0);
+        uv.setXY(i, (x - X0) / (X1 - X0), (FRONT_Z - z) / (FRONT_Z - Z0));
+      }
+    };
+    const hallEnd = RUNNER.z + RUNNER.d / 2;
+    floorSection(X0, X1, hallEnd, FRONT_Z, lobbyStone);
+    floorSection(X0, LIFTS.minX, Z0, hallEnd, lobbyStone);
+    floorSection(LIFTS.maxX, X1, Z0, hallEnd, lobbyStone);
+    floorSection(LIFTS.minX, LIFTS.maxX, Z0, hallEnd, liftStone);
+    // Approximate positions between the rear mat and the end of the runner.
+    const basalt = new THREE.MeshStandardMaterial({ map: graniteInlay(), roughness: 0.55 });
+    this._flat(0.23, 0.61, basalt, RUNNER.x + 0.42, -4.25, 0.001);
+    this._flat(0.23, 0.61, basalt, RUNNER.x - 0.57, -5.10, 0.001);
     // Ceiling, solid to the sun so only what comes through the glass lands inside.
     const ceilMat = new THREE.MeshStandardMaterial({ color: '#f5edda', emissive: '#796340', roughness: 0.9, side: THREE.DoubleSide });
     this._box(X1 - X0 + 0.4, 0.3, FRONT_Z - Z0 + 0.4, ceilMat, (X0 + X1) / 2, L.h, (Z0 + FRONT_Z) / 2);
@@ -1406,10 +1428,15 @@ export class Lobby {
   _boundRunner(rug) {
     const binding = 0.022;
     this._flat(rug.w, rug.d, new THREE.MeshStandardMaterial({ color: '#313334', roughness: 0.88 }), rug.x, rug.z, 0.004);
-    const rt = runnerTexture();
+    const pile = loopPileCanvas();
+    const relief = new THREE.CanvasTexture(pile);
+    relief.wrapS = relief.wrapT = THREE.RepeatWrapping;
+    relief.anisotropy = 8;
+    const rt = runnerTexture(pile);
     rt.repeat.set(rug.w / 0.28, rug.d / 0.28);
+    relief.repeat.copy(rt.repeat);
     this._flat(rug.w - 2 * binding, rug.d - 2 * binding,
-      new THREE.MeshStandardMaterial({ map: rt, roughness: 1 }), rug.x, rug.z, 0.005);
+      new THREE.MeshStandardMaterial({ map: rt, bumpMap: relief, bumpScale: 0.0014, roughness: 0.97 }), rug.x, rug.z, 0.005);
   }
 
   // ---------------------------------------------------------------- outside
@@ -2815,9 +2842,8 @@ function bricks(x, w, h, course, hue, light) {
     }
 }
 
-/** One 3 m tile of the lobby floor: white marble slabs, a dark stone band along x. */
-/** Pale limestone in 0.75 × 0.5 m tiles, with dark granite bars set in pairs across it (3 m a tile). */
-function limestoneTexture() {
+/** Two finishes from the same limestone field so their joints and grain meet at the lift hall. */
+function limestoneTextures() {
   const [c, x] = canvas(512);
   const px = 512 / 3;
   x.fillStyle = '#c9bea9';
@@ -2842,6 +2868,8 @@ function limestoneTexture() {
     for (let k = 0; k < 4; k++) x.lineTo((a += (Math.random() - 0.5) * 60), (b += Math.random() * 30));
     x.stroke();
   }
+  const [plain, stone] = canvas(c.width);
+  stone.drawImage(c, 0, 0);
   // Dark bars, 0.75 × 0.25 m, in staggered pairs.
   const bar = (u, v) => {
     x.fillStyle = '#3e3f41';
@@ -2855,7 +2883,19 @@ function limestoneTexture() {
   bar(0.75, 0.5);
   bar(1.5, 2.0);
   bar(2.25, 2.0);
-  return tex(c);
+  return { plain: tex(plain), inlaid: tex(c) };
+}
+
+function graniteInlay() {
+  const [c, ctx] = canvas(64, 160);
+  const random = mulberry(215);
+  ctx.fillStyle = '#4b4946';
+  ctx.fillRect(0, 0, c.width, c.height);
+  for (let i = 0; i < 1400; i++) {
+    ctx.fillStyle = random() < 0.7 ? 'rgba(225,221,215,0.12)' : 'rgba(26,25,23,0.23)';
+    ctx.fillRect(random() * c.width, random() * c.height, 1, 1.4);
+  }
+  return tex(c, false);
 }
 
 /** The lounge rug: charcoal with a lighter interlocking hexagon weave (1.1 m a tile). */
@@ -3092,10 +3132,9 @@ function carpetTexture() {
 }
 
 /** The lift runner: near-black with a fine broken vertical texture. */
-function runnerTexture() {
-  const pile = loopPileCanvas();
+function runnerTexture(pile) {
   const [c, x] = canvas(pile.width);
-  x.fillStyle = '#33332f';
+  x.fillStyle = '#44423e';
   x.fillRect(0, 0, c.width, c.height);
   x.globalCompositeOperation = 'overlay';
   x.drawImage(pile, 0, 0);
