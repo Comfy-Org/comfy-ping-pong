@@ -401,7 +401,7 @@ function baysideElevation(parent,batch,wall,solid,m,glass) {
   }
 }
 
-export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,baysideGlass,instanceFixture) {
+export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,baysideGlass) {
   const m={stone:solid('#cbc8ba'),trim:solid('#dcd9cc'),reveal:solid('#a5a497'),shade:solid('#555951'),
     glass:solid('#687777',.35),sash:solid('#505952'),iron:solid('#414641'),dial:solid('#f0e6c9'),
     roof:solid('#767671'),cap:solid('#887c67'),flag:solid('#a34f48'),flagBlue:solid('#354963'),light:solid('#f6e6c1')};
@@ -431,7 +431,7 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   buildSidePassages(parent,batch,ground,solid,wall,point,rectangle,baysideGlass,marketFloor);
   buildMarketplace(batch,ground,wall,solid,point,rectangle,parent,marketFloor);
   baysideElevation(parent,batch,wall,solid,m,baysideGlass);
-  buildBaysideWalk(batch,ground,wall,solid,point,rectangle,parent,instanceFixture);
+  buildBaysideWalk(batch,ground,wall,solid,point,rectangle,parent);
   slab(m.roof,-100.8,100.8,8.85,19,14.78);
   slab(m.roof,-100.8,100.8,32,56.2,14.78);
   for(const [v,h,d,k] of [[19,14.8,19,17.45],[19,17.45,25.5,19.45],[25.5,19.45,32,17.45],[32,17.45,32,14.8]]) {

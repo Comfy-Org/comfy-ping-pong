@@ -371,6 +371,7 @@ export class Lobby {
     this._cars(finishes);
     if (this.game.renderer) {
       // Capture the parked cars, trees and opposite brick facade at pedestrian height.
+      const entranceFinishes=[this._entranceGlass,this._windowGlass,this._transomGlass,this._doorSteel];
       const movingCars = this._carList.map(({ car }) => car);
       // Both probes are static. Keep traffic and the car at the Spear probe out of the captures.
       this._trafficProbes = Object.entries(finishes).map(([viewpoint, surface]) => {
@@ -388,7 +389,6 @@ export class Lobby {
         }
         return probe;
       });
-      const entranceFinishes=[this._entranceGlass,this._windowGlass,this._transomGlass,this._doorSteel];
       this._doorReflection = captureEnvironment(this.game.renderer, this.group,
         new THREE.Vector3(DOOR_MID, 1.65, FRONT_Z + 0.15), {
           resolution: 256, far: 160, exclude: [...entranceFinishes, ...movingCars],

@@ -97,6 +97,7 @@ function* stripPolygons(path, width) {
 class SurfaceBatch {
   constructor() {
     this.parts = new Map();
+    this.instanceFixture = instanceFixture;
   }
 
   triangle(mat, a, b, c) {
@@ -796,7 +797,7 @@ export class HowardFrontage {
     const waterfrontWall=(a,b)=>new Wall(batch,a,b);
     buildAgricultureBuilding(batch,waterfrontWall,solid);
     const paving=waterfrontPavers();
-    buildMarketApproach(batch,this.ground,waterfrontWall,solid,{roads,concrete,walk,white,paving,parent:this.parent,baysideGlass:this.baysideGlass,instanceFixture});
+    buildMarketApproach(batch,this.ground,waterfrontWall,solid,{roads,concrete,walk,white,paving,parent:this.parent,baysideGlass:this.baysideGlass});
     buildPierOne(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,bay?.buildings ?? [],project);
     buildPierHalf(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete);
     buildPierThree(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,roads);
