@@ -108,7 +108,12 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   // Front gallery photo: three cooking plates behind a row of stainless pans.
   const china=solid('#eee7d5'),sauce=solid('#c48246');
   const brass=solid('#a69069',.38);
-  steel.envMap=streetGlass.envMap;steel.metalness=.58;steel.roughness=.32;steel.envMapIntensity=1.1;
+  // The cookware reflects the warm hood and the boardwalk visible through
+  // the window. The six source views were captured at this counter in-game.
+  const counterEnv=new THREE.TextureLoader().load(new URL('./textures/pier-39-crepe-counter.webp',import.meta.url).href);
+  counterEnv.colorSpace=THREE.SRGBColorSpace;
+  counterEnv.mapping=THREE.EquirectangularReflectionMapping;
+  steel.envMap=counterEnv;steel.metalness=.82;steel.roughness=.24;steel.envMapIntensity=1.30;
   function lathe(mat,u,d,profile,sides=24){
     const [x,,z]=p(u,1,d);turned(batch,mat,x,z,profile,sides);
   }
