@@ -71,7 +71,7 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
     }
   }
   // One continuous canvas awning wraps the three sides of the bay.
-  const awningInk=solid('#add7dc');awningInk.emissive.set('#90b1ba');
+  const binding=solid('#72a4ba');binding.emissive.set('#405762');
   const canopyTop=[[.02,.12],[.83,.80],[4.05,.80],[4.80,.12]];
   const hem=[[-.53,.60],[.52,1.44],[4.36,1.44],[5.32,.60]];
   for(let i=1;i<hem.length;i++){
@@ -82,16 +82,31 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
     seg.box(gold,0,seg.length,3.42,3.47,.12,.18);
     text(seg,['FRENCH CRÊPES','FINE COFFEES','CRÊPES'][i-1],seg.length/2,3.69,.174,seg.length-.15,.22);
     for(let u=.12;u<seg.length;u+=.32)seg.box(burgundy,u-.042,u+.042,3.84,3.99,.16,.27);
-    batch.quad(blue,p(a[0],3.42,a[1]),p(b[0],3.42,b[1]),p(d[0],2.57,d[1]),p(c[0],2.57,c[1]));
-    const edge=wall(project(xy(...c)),project(xy(...d))),count=Math.ceil(edge.length/.21);
-    edge.panel(awningInk,0,edge.length,2.51,2.61,.006);
-    for(let j=0;j<count;j++){
-      const l=j*edge.length/count,r=(j+1)*edge.length/count,m=(l+r)/2;
-      edge.panel(blue,l,r,2.46,2.58);
-      batch.quad(blue,edge.point(l,2.47,0),edge.point(r,2.47,0),edge.point(r-.02,2.426,0),edge.point(l+.02,2.426,0));
-      batch.triangle(blue,edge.point(l+.02,2.427,0),edge.point(r-.02,2.427,0),edge.point(m,2.416,0));
+    const edge=wall(project(xy(...c)),project(xy(...d)));
+    const lobes=Math.round(edge.length/.245), divisions=lobes*4;
+    const cloth=(t,v)=>{
+      const xTop=a[0]+(b[0]-a[0])*t, xHem=c[0]+(d[0]-c[0])*t;
+      const dTop=a[1]+(b[1]-a[1])*t, dHem=c[1]+(d[1]-c[1])*t;
+      const belly=Math.sin(Math.PI*v)*(.042+.012*Math.sin(Math.PI*t*lobes)**2);
+      return p(xTop+(xHem-xTop)*v,3.43-.835*v-belly,dTop+(dHem-dTop)*v);
+    };
+    // A narrow stitched binding turns down from the sloped roof; a separate
+    // valance hangs behind it, with one soft scallop per repeat in the photo.
+    for(let j=0;j<divisions;j++){
+      const t=j/divisions,next=(j+1)/divisions;
+      for(let k=0;k<3;k++){
+        const v=k/3,bottom=(k+1)/3;
+        batch.quad(blue,cloth(t,v),cloth(next,v),cloth(next,bottom),cloth(t,bottom));
+      }
+      const hemHeight=u=>2.412-.077*Math.sin(Math.PI*u*lobes)**2;
+      const pt=(u,offset,depth)=>edge.point(u*edge.length,hemHeight(u)+offset,depth);
+      batch.quad(blue,edge.point(t*edge.length,2.595,.003),edge.point(next*edge.length,2.595,.003),
+        pt(next,.016,.011),pt(t,.016,.011));
+      batch.quad(binding,pt(t,.016,.011),pt(next,.016,.011),pt(next,0,.012),pt(t,0,.012));
     }
-    text(edge,['BREAKFAST','LUNCH','DINNER'][i-1],edge.length/2,2.535,.012,Math.min(1.34,edge.length-.15),.19);
+    edge.box(binding,0,edge.length,2.584,2.600,-.003,.011);
+    text(edge,['BREAKFAST','LUNCH','DINNER'][i-1],edge.length/2,2.478,.020,
+      Math.min(1.34,edge.length-.15),.15);
   }
   // Public threshold, ordering bay and staff-side cooking counter.
   const floor=(mat,coords,y)=>batch.floor(mat,ring(coords).map(project),y);
