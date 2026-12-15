@@ -306,13 +306,20 @@ function steuartPodium(parent, w, m, glazing, entryHeight) {
 
 function podiumExterior(parent, ring, batch, sides, materials, glazing) {
   const entryHeight = 8.35;
-  for(const w of sides(ring)) {
-    if (w.tx < -.98 && w.origin[1] < -75) {
+  const perimeter=sides(ring);
+  const frontage=perimeter.find(w=>w.tx<-.98 && w.origin[1]<-75);
+  for(const [i,w] of perimeter.entries()) {
+    if (w===frontage) {
       steuartPodium(parent, w, materials, glazing, entryHeight);
       continue;
     }
     const bays = Math.max(1,Math.round(w.length/8.5)), width = w.length/bays;
-    w.panel(materials.glass,0,w.length,0,entryHeight,-2.3);
+    // At either end, stop the return glass behind the front window backing.
+    // Running the inset pane to the outside corner produces an exposed fin.
+    const previous=perimeter[(i+perimeter.length-1)%perimeter.length];
+    const next=perimeter[(i+1)%perimeter.length];
+    const start=previous===frontage?2.62:0, end=next===frontage?w.length-2.62:w.length;
+    w.panel(materials.glass,start,end,0,entryHeight,-2.3);
     w.box(materials.frame,0,w.length,entryHeight-.4,entryHeight,-2.4,.12);
     for(let i=0;i<=bays;i++) {
       const u=i*width;
