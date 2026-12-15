@@ -162,8 +162,9 @@ export function buildMarinaPark(batch,ground,wall,solid,parent,{roads,concrete,s
   const timber=materialMap(solid('#b6a99b'),new URL('./textures/pier-seven-deck.webp',import.meta.url).href,[.18,.22]);
   const stones=materialMap(solid('#eee5d7'),new URL('./textures/marina-cobbles.webp',import.meta.url).href,[.36,.36]);
   const grass=materialMap(solid('#acac76'),new URL('./textures/pier-31-gravel.webp',import.meta.url).href,[.25,.25]);
-  // Follow the west marina through to the outer wharf (OSM coast 32648495).
-  batch.floor(sea,[[-1540,-126],[-1780,-231],[-1927.28,-362.03],[-1992.26,-348.46],[-2147.19,-342.94],[-2890,-430],[-3050,450],[-2130,190],[-1540,190]].map(xy),-2.2);
+  // Continue underneath the Pier 43 timber deck, following the seawall on
+  // its landward side so the water reaches the piles and promenade.
+  batch.floor(sea,[[-1540,-126],[-1780,-231],[-1927.28,-362.03],[-1991.24,-436.25],[-2009.46,-462.18],[-2074.24,-543.68],[-2890,-430],[-3050,450],[-2130,190],[-1540,190]].map(xy),-2.2);
   fill(front,floor,roads);
   fill(plan.publicApron.slice(0,8).concat([[-1621.59,-175.49],[-1613.26,-171.49]],plan.street.slice(0,4).toReversed()),floor+.002,concrete);
   fill(plan.lawn,floor+.006,grass);
