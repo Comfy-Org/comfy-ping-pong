@@ -2249,6 +2249,37 @@
   "zone": "kitchen"
  },
  {
+  "file": "wall_planter.glb",
+  "position": [
+   21.09,
+   1.77,
+   -5.95
+  ],
+  "rotY": -90,
+  "zone": "kitchen",
+  "castShadow": false
+ },
+ {
+  "file": "kitchen_pedal_bin.glb",
+  "position": [
+   21.06,
+   0,
+   -6.144
+  ],
+  "rotY": -90,
+  "zone": "kitchen"
+ },
+ {
+  "file": "kitchen_pedal_bin.glb",
+  "position": [
+   21.06,
+   0,
+   -5.756
+  ],
+  "rotY": -90,
+  "zone": "kitchen"
+ },
+ {
   "file": "booth_table.glb",
   "position": [
    12.55,

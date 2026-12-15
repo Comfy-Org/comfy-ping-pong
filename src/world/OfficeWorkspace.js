@@ -7,6 +7,13 @@ const firstDividerZ = HALL.maxZ - 4.95;
 const privateOfficePitch = DESK_WIDTH + 0.20 + 2 * 0.03;
 const secondDividerZ = firstDividerZ - privateOfficePitch;
 export const KITCHEN = { minX: -8.3, maxX: -1.1, minZ: -27.8, maxZ: secondDividerZ - privateOfficePitch };
+// The 0:50 reverse and 1:00 kitchen views put the bin pier between the
+// rounded end of the island and the dining chairs. Its footprint is estimated.
+export const KITCHEN_PIER = { x: -5.25, z: -24.91, width: .76, depth: .54 };
+export const KITCHEN_BINS = [-.194,.194].map(dx=>({
+  x: KITCHEN_PIER.x+dx, z: KITCHEN_PIER.z+KITCHEN_PIER.depth/2+.18,
+  width: .36, depth: .329,
+}));
 export const RETURN_WING = { ...HALL, maxZ: KITCHEN.minZ };
 // These two spaces face the return desks between the kitchen and the rear lift door.
 export const RETURN_MEETING = { minX: KITCHEN.maxX, maxX: 2.15, minZ: RETURN_WING.maxZ, maxZ: RETURN_WING.maxZ + 3.45 };

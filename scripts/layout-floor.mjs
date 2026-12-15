@@ -8,7 +8,7 @@
 // the lift lobby east, and opens onto the desks at its north-east.
 // Positions are metres, bottom-centre origin, rotY in degrees (0 = front faces +Z).
 import { readFile, writeFile } from 'node:fs/promises';
-import { DESK_WIDTH, FIRST_DESK_BANK, END_MEETING, deskWing, BOOTH_X, COLUMNS, GLASS_ROOMS, TEAM_OFFICE, SINGLE_OFFICES, KITCHEN, RETURN_MEETING } from '../src/world/OfficeWorkspace.js';
+import { DESK_WIDTH, FIRST_DESK_BANK, END_MEETING, deskWing, BOOTH_X, COLUMNS, GLASS_ROOMS, TEAM_OFFICE, SINGLE_OFFICES, KITCHEN, KITCHEN_PIER, KITCHEN_BINS, RETURN_MEETING } from '../src/world/OfficeWorkspace.js';
 
 const path = new URL('../public/assets/office/office_layout.json', import.meta.url);
 const BASE = /^(room_shell|pingpong_table|pingpong_net)\.glb$/;
@@ -181,6 +181,10 @@ for (const offset of [-1.49,1.49]) {
   kitchenProp('cafe_table_kitchen.glb', 1.22, 0, diningZ+offset);
   kitchenProp('cafe_chair_beige.glb', 1.96, 0, diningZ+offset, -90);
 }
+
+const pier = KITCHEN_PIER;
+add('kitchen','wall_planter.glb',pier.x,1.77,pier.z+pier.depth/2+.15,0,flat);
+for(const {x,z} of KITCHEN_BINS) add('kitchen','kitchen_pedal_bin.glb',x,0,z);
 
 const boothZ = KITCHEN.maxZ - 0.88;
 kitchenProp('booth_table.glb', BOOTH_X - KITCHEN.minX, 0, boothZ, 90);

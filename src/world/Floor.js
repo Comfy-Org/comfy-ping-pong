@@ -7,7 +7,7 @@ import { officeDaypack } from './OfficeDaypack.js';
 import { addMonitorDetails } from './OfficeMonitors.js';
 import { loadBayView } from './BayView.js';
 import {
-  HALL, KITCHEN, GLASS_ROOMS, TEAM_OFFICE, SINGLE_OFFICES, COLUMNS, DESK_AREAS,
+  HALL, KITCHEN, KITCHEN_PIER, KITCHEN_BINS, GLASS_ROOMS, TEAM_OFFICE, SINGLE_OFFICES, COLUMNS, DESK_AREAS,
   RETURN_WING, LOUNGE, RETURN_MEETING, RETURN_SPACE, deskWing, liftHall,
   BOOTH_X, TURN, END_MEETING, WINDOW_AISLE, FIRST_DESK_BANK, DESK_WIDTH,
 } from './OfficeWorkspace.js';
@@ -638,6 +638,13 @@ export function buildFloor(scene, shell, arena) {
   for (const [x, z] of COLUMNS) {
     box(0.5, DROP_CEIL, 0.5, wallMat, x, 0, z);
     solid(x - 0.25, x + 0.25, z - 0.25, z + 0.25, 'column');
+  }
+
+  const pier=KITCHEN_PIER;
+  box(pier.width,KITCHEN_CEIL,pier.depth,wallMat,pier.x,0,pier.z);
+  solid(pier.x-pier.width/2,pier.x+pier.width/2,pier.z-pier.depth/2,pier.z+pier.depth/2,'kitchen pier');
+  for(const {x,z,width,depth} of KITCHEN_BINS){
+    solid(x-width/2,x+width/2,z-depth/2,z+depth/2,'kitchen pedal bin');
   }
 
   // The lit tree stands beyond the third planter in the walkthrough.
