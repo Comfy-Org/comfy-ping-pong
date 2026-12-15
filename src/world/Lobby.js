@@ -1122,17 +1122,17 @@ export class Lobby {
     const white = new THREE.MeshStandardMaterial({ color: '#f3f2ee', roughness: 0.3 });
     this._box(0.55, 1.0, 1.1, wal, lx, 0, z);
     this._box(0.62, 0.04, 1.16, white, lx, 1.0, z);
-    for (const dz of [-0.3, 0.3]) {
-      const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.17, 0.06, 20), white);
-      seat.position.set(lx + 0.6, 0.72, z + dz);
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.66, 8), this._satin);
-      post.position.set(lx + 0.6, 0.36, z + dz);
-      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 20), this._satin);
-      foot.position.set(lx + 0.6, 0.01, z + dz);
-      seat.castShadow = post.castShadow = true;
-      g.add(seat, post, foot);
+    // IMG_0211 shows a white saddle on a bent wire sled beside the end
+    // of the ledge. Estimate its height from the metre-high counter.
+    const stool = cafeLedgeStool(white,this._satin);
+    const places = [[lx+.02,z-.74,0],[lx+.60,z+.30,-Math.PI/2]];
+    for(const [sx,sz,yaw] of places){
+      const seat=stool.clone();
+      seat.position.set(sx,0,sz);seat.rotation.y=yaw;
+      g.add(seat);
+      this.colliders.push({minX:sx-.205,maxX:sx+.205,minZ:sz-.213,maxZ:sz+.213,top:.83,name:'ledge stool'});
     }
-    this.colliders.push({ minX: lx - 0.3, maxX: lx + 0.82, minZ: z - 0.58, maxZ: z + 0.58, top: 1.05, name: 'ledge' });
+    this.colliders.push({minX:lx-.31,maxX:lx+.31,minZ:z-.58,maxZ:z+.58,top:1.04,name:'ledge'});
   }
 
   /**
@@ -3131,6 +3131,55 @@ function receptionRugTextures() {
   const relief = tex(height);
   relief.colorSpace = THREE.NoColorSpace;
   return { color: tex(cloth), relief };
+}
+
+function cafeLedgeStool(white,steel) {
+  const stool=new THREE.Group();
+  // Sections run from the raised back lip to the rounded leading edge.
+  const sections=[[-.185,.812,.156],[-.157,.798,.177],[-.093,.753,.190],
+    [.008,.737,.194],[.103,.741,.186],[.168,.747,.168],[.185,.739,.147]];
+  const positions=[],indices=[],rows=sections.length;
+  for(const underside of [false,true]){
+    for(const [z,y,w] of sections){
+      for(let k=0;k<=8;k++){
+        const t=k/4-1;
+        positions.push(w*t,y+.026*t*t-(underside?.014:0),z);
+      }
+    }
+  }
+  const skin=rows*9;
+  const quad=(a,b,c,d)=>indices.push(a,b,d,b,c,d);
+  for(let j=0;j<rows-1;j++){
+    for(let k=0;k<8;k++){
+      const i=j*9+k;
+      quad(i,i+9,i+10,i+1);
+      quad(skin+i+1,skin+i+10,skin+i+9,skin+i);
+    }
+    for(const k of [0,8]){
+      const i=j*9+k;
+      quad(i,i+skin,i+skin+9,i+9);
+    }
+  }
+  for(const j of [0,rows-1])for(let k=0;k<8;k++){
+    const i=j*9+k;quad(i,i+1,i+skin+1,i+skin);
+  }
+  const shell=new THREE.BufferGeometry();
+  shell.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));shell.setIndex(indices);
+  shell.computeVertexNormals();
+  const enamel=white.clone();enamel.side=THREE.DoubleSide;
+  stool.add(new THREE.Mesh(shell,enamel));
+  const wire=(points,radius)=>{
+    const path=new THREE.CatmullRomCurve3(points.map(([x,y,z])=>new THREE.Vector3(x,y,z)),false,'centripetal');
+    stool.add(new THREE.Mesh(new THREE.TubeGeometry(path,points.length*3,radius,7,false),steel));
+  };
+  for(const side of [-1,1]){
+    const x=side*.161,foot=side*.196;
+    wire([[x,.757,-.095],[x,.729,-.112],[foot,.057,-.212],[foot,.019,-.207],
+      [foot,.012,-.173],[foot,.012,.173],[foot,.019,.201],[foot,.050,.205],
+      [x,.718,.108],[x,.745,.088]],.008);
+  }
+  wire([[-.184,.286,.17],[-.164,.286,.174],[.164,.286,.174],[.184,.286,.17]],.009);
+  return stool;
 }
 
 // Bent plywood wraps around the grey seat pad in the tenant-lounge photograph.
