@@ -701,10 +701,22 @@ export function buildFloor(scene, shell, arena) {
   ]);
   cabinets.add(new THREE.Mesh(new THREE.TubeGeometry(faucetPath, 14, 0.016, 8, false), brushed));
   const appliance = mat(0x333538, { roughness: 0.42 });
-  for (const x of [cabinetStart + 0.55, cabinetStart + 0.93]) {
-    cabinetBox(0.255, 0.31, 0.28, appliance, x, 0.875, back + 0.29);
-    cabinetBox(0.16, 0.085, 0.035, brushed, x, 1.04, back + 0.44, { cast: false });
-  }
+  const smokedGlass = mat(0x1e2122, { roughness: .19, metalness: .20 });
+  const ovenX = cabinetStart + .47, brewerX = cabinetStart + .97;
+  cabinetBox(.43, .27, .32, appliance, ovenX, .875, back + .31);
+  cabinetBox(.33, .205, .009, smokedGlass, ovenX - .034, .906, back + .475);
+  cabinetBox(.012, .14, .025, brushed, ovenX + .102, .943, back + .49);
+  cabinetBox(.19, .315, .14, appliance, brewerX, .875, back + .21);
+  cabinetBox(.21, .055, .28, appliance, brewerX, 1.144, back + .28);
+  cabinetBox(.21, .035, .28, appliance, brewerX, .875, back + .28);
+  const carafe = new THREE.Mesh(new THREE.LatheGeometry(
+    [[.047, 0], [.067, .015], [.069, .063], [.053, .129], [.049, .136]]
+      .map(([radius, y]) => new THREE.Vector2(radius, y)), 20), smokedGlass);
+  carafe.position.set(brewerX, .911, back + .335);
+  cabinets.add(carafe);
+  cabinetBox(.015, .081, .019, appliance, brewerX + .079, .954, back + .335);
+  for (const y of [.951, 1.027])
+    cabinetBox(.037, .012, .019, appliance, brewerX + .067, y, back + .335);
   // Snack dispensers along the backsplash and the tray on the island seen from the aisle.
   const jar = new THREE.CylinderGeometry(0.069, 0.071, 0.22, 12);
   const lid = new THREE.CylinderGeometry(0.074, 0.074, 0.022, 12);
@@ -724,11 +736,18 @@ export function buildFloor(scene, shell, arena) {
   const island = arena.props.find(prop => prop.file === 'kitchen_island.glb');
   if (island) {
     const surface = new THREE.Box3().setFromObject(island.obj).max.y;
-    const { x, z } = island.obj.position;
-    box(0.39, 0.027, 0.25, mat(0x69886b), x - 0.66, surface, z);
-    for (const [i, color] of [0xc9754f, 0xdcc780, 0x7e9cba].entries()) {
-      box(0.10, 0.16 + i * 0.024, 0.065, mat(color), x + 0.28 + 0.115 * i, surface, z);
-    }
+    // The long axis of the rounded worktop turns with the desk wing.
+    const tray = new THREE.Group();
+    tray.name = 'Serving tray on kitchen island';
+    tray.quaternion.copy(island.obj.quaternion);
+    tray.position.set(-.66, 0, .04).applyQuaternion(tray.quaternion).add(island.obj.position);
+    tray.position.y = surface;
+    g.add(tray);
+    const enamel = mat(0x413d37, { roughness: .37 });
+    const trayBox = (w, h, d, x, y, z) => box(w, h, d, enamel, x, y, z, { parent: tray });
+    trayBox(.39, .009, .25, 0, 0, 0);
+    for (const z of [-.12, .12]) trayBox(.39, .025, .010, 0, .009, z);
+    for (const x of [-.19, .19]) trayBox(.010, .025, .23, x, .009, 0);
   }
   addDesktopDetails(g, arena.props);
   addMonitorDetails(g, arena.props);
