@@ -172,6 +172,66 @@ function framePainting(ctx,atlas,index){
   }
 }
 
+// The gray gable beyond the carousel in Stephen Edmonds' 2014 Center Stage
+// photograph. Its width fits the mapped building step. Ridge height and
+// roof depth are estimated from the photograph.
+function carouselBackdrop(batch,wall,point,solid,glass){
+  const frame=wall(point(79.8,39.22),point(79.8,25.61));
+  const p=(x,y,d)=>frame.point(x,y,d);
+  const width=frame.length,mid=width/2,eave=6.79,ridge=10.68,depth=14.6;
+  const slope=(ridge-eave)/mid;
+  const height=x=>ridge-Math.abs(x-mid)*slope;
+  const siding=solid('#818690'),edge=solid('#deddd5'),roof=solid('#545455');
+  const joint=solid('#777c84');
+  for(const paint of [siding,edge,joint])paint.emissive.copy(paint.color).multiplyScalar(.23);
+  for(const d of [0,-depth]){
+    batch.triangle(siding,p(0,eave,d),p(width,eave,d),p(mid,ridge,d));
+    for(let x=.20;x<width-.10;x+=.24){
+      const outside=d===0 ? .009 : -.009;
+      frame.panel(joint,x,x+.013,eave,height(x),d+outside);
+    }
+  }
+  for(const x of [-.14,width+.14]){
+    batch.quad(roof,p(x,height(x),.20),p(mid,ridge,.20),
+      p(mid,ridge,-depth-.20),p(x,height(x),-depth-.20));
+    batch.quad(edge,p(x,height(x)-.115,.20),p(mid,ridge-.115,.20),
+      p(mid,ridge,.20),p(x,height(x),.20));
+  }
+  // The court end steps at the second story. Carry the siding down to the
+  // gallery fascia on each surveyed face so the trim meets the window heads.
+  for(const [a,b] of [
+    [[79.94,30.45],[80.07,25.51]],[[81.45,30.52],[79.94,30.45]],
+    [[81.08,39.28],[81.45,30.52]]
+  ]){
+    const face=wall(point(...a),point(...b)),length=face.length;
+    face.box(siding,0,length,3.18,eave,-.13,.22);
+    face.box(edge,0,length,3.18,3.28,.22,.28);
+    const count=Math.floor(length/1.55);
+    for(let i=0;i<count;i++){
+      const center=(i+.5)*length/count;
+      face.box(edge,center-.61,center+.61,3.53,6.29,.22,.29);
+      face.panel(glass,center-.53,center+.53,3.63,6.19,.30);
+      face.box(edge,center-.53,center+.53,5.16,5.22,.30,.33);
+      face.box(edge,center-.024,center+.024,5.22,6.21,.30,.33);
+    }
+  }
+  // A shallow second rake frames the pair of divided-light sash windows.
+  for(const x of [.89,width-.89]){
+    const y=height(x)-.34;
+    beam(batch,edge,p(x,y,.075),p(mid,ridge-.34,.075),.095);
+    frame.box(edge,x-.045,x+.045,eave,y,.035,.115);
+  }
+  const sill=eave+.19,head=ridge-.98;
+  for(const x of [mid-.64,mid+.64]){
+    frame.box(edge,x-.50,x+.50,sill,head,.028,.105);
+    frame.panel(glass,x-.405,x+.405,sill+.11,head-.10,.112);
+    frame.box(edge,x-.43,x+.43,head-.85,head-.78,.103,.14);
+    frame.box(edge,x-.022,x+.022,head-.78,head-.08,.105,.133);
+    frame.box(edge,x-.41,x+.41,head-.47,head-.43,.105,.133);
+    frame.box(edge,x-.54,x+.54,sill-.06,sill+.025,.04,.18);
+  }
+}
+
 function courtBuildings(front,wall,solid,glass,batch,point){
   // The shop elevations frame the approach. Their ground outlines are the
   // surveyed concourse edges of buildings H, N and J.
@@ -203,6 +263,7 @@ function courtBuildings(front,wall,solid,glass,batch,point){
       f.box(cap,0,f.length,6.62,6.78,-.24,.25);
     }
   }
+  carouselBackdrop(batch,wall,point,solid,glass);
   const bridge=wall(point(53.17,8.44),point(53.18,22.54));
   pierGallerySpan(bridge,.89,[-1,1],wood,cap);
   for(const d of [8.51,22.45])front.box(wood,53.04,53.31,.09,3.40,d-.13,d+.13);
