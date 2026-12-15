@@ -3,6 +3,7 @@
 // and The wub’s July 2023 gallery photographs on Wikimedia Commons.
 import * as THREE from 'three';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
+import { turned } from './WaterfrontFixtures.js';
 import { allowFootprint } from './WalkableFootprint.js';
 
 export const missionEnds = [[-201.2,-78.3],[-203.4,4.5]];
@@ -160,7 +161,11 @@ function galleryDaylight(material) {
 // One textured quad per ceiling bay keeps the indirect light fixed to each
 // pendant, including the shorter bays at the ends of the two galleries.
 function galleryCeiling() {
-  const positions=[], uv=[];
+  const positions=[], uv=[], lensVertices=[], lensColors=[];
+  const lensProfile=[
+    [.82,-.707,new THREE.Color('#c6c5ab')], [.72,-.728,new THREE.Color('#e3dfc4')],
+    [.46,-.739,new THREE.Color('#fff8df')], [0,-.742,new THREE.Color('#fffcef')],
+  ];
   const map=new THREE.TextureLoader().load(new URL('./textures/rincon-ceiling-wash.webp',import.meta.url).href);
   map.colorSpace=THREE.SRGBColorSpace;
   map.anisotropy=4;
@@ -173,6 +178,22 @@ function galleryCeiling() {
         uv.push(...coords[i]);
       }
     },
+    diffuser(w,u,d,outline) {
+      // Opal glass has a luminous middle and a cooler, shaded lip beneath
+      // the nickel frame. The corners of the lens follow the metal casting.
+      const vertex=(i,[scale,h,color])=>{
+        lensVertices.push(...w.point(u+scale*outline[i][0],ceiling+h,d+scale*outline[i][1]));
+        lensColors.push(color.r,color.g,color.b);
+      };
+      for(let k=1;k<lensProfile.length;k++){
+        const outer=lensProfile[k-1],inner=lensProfile[k];
+        for(let i=0;i<outline.length;i++){
+          const j=(i+1)%outline.length;
+          vertex(i,outer);vertex(j,outer);vertex(j,inner);
+          if(inner[0]){vertex(i,outer);vertex(j,inner);vertex(i,inner);}
+        }
+      }
+    },
     finish(parent) {
       const geometry=new THREE.BufferGeometry();
       geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
@@ -180,6 +201,12 @@ function galleryCeiling() {
       const mesh=new THREE.Mesh(geometry,galleryDaylight(new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide})));
       mesh.name='Rincon gallery ceiling bays';
       parent.add(mesh);
+      const lenses=new THREE.BufferGeometry();
+      lenses.setAttribute('position',new THREE.Float32BufferAttribute(lensVertices,3));
+      lenses.setAttribute('color',new THREE.Float32BufferAttribute(lensColors,3));
+      const glass=new THREE.Mesh(lenses,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}));
+      glass.name='Rincon opal pendant lenses';
+      parent.add(glass);
     },
   };
 }
@@ -282,7 +309,7 @@ export function buildPostalLobby(w,spear,wall,parent,solid) {
     ceilingBays.bay(w,bayStart,bayEnd,front,back);
     for(const edge of [front-.23,back+.23])flat(brass,a,b,edge-.048,edge+.048,ceiling-.018);
     for(const edge of [a,b])flat(brass,edge,edge+.067,back+.23,front-.23,ceiling-.018);
-    galleryPendant(w,u,d,brass,nickel,dark,milk);
+    galleryPendant(w,u,d,nickel,dark,milk,ceilingBays);
   }
   for(const u of benches){
     for(const v of [u-.50,u+.50])box(nickel,v-.03,v+.03,.275,.56,-4.59,-3.78);
@@ -318,8 +345,14 @@ export function buildPostalLobby(w,spear,wall,parent,solid) {
   murals(w,parent);
 }
 
-function galleryPendant(w,u,d,brass,nickel,edge,milk) {
-  for(const v of [u-.44,u+.44])w.box(brass,v-.025,v+.025,ceiling-.48,ceiling,d-.03,d+.03);
+function galleryPendant(w,u,d,nickel,edge,milk,ceilingBays) {
+  for(const side of [-1,1])for(const end of [-1,1]){
+    const [x,,z]=w.point(u+side*.58,ceiling,d+end*.35);
+    turned(w.batch,nickel,x,z,[[ceiling-.465,.018],[ceiling-.064,.018],
+      [ceiling-.046,.042],[ceiling-.034,.073],[ceiling-.007,.073]],10);
+    turned(w.batch,edge,x,z,[[ceiling-.758,.017],[ceiling-.754,.031],[ceiling-.73,.031],
+      [ceiling-.72,.019],[ceiling-.697,.012]],10);
+  }
   const outline=[[-.68,-.6],[.68,-.6],[.88,-.4],[.88,.4],[.68,.6],[-.68,.6],[-.88,.4],[-.88,-.4]];
   const at=(i,h,scale)=>w.point(u+outline[i][0]*scale,ceiling+h,d+outline[i][1]*scale);
   const profile=[[-.46,.90],[-.50,1],[-.56,1],[-.58,.94],[-.63,.94],[-.65,.89],[-.72,.86]];
@@ -329,9 +362,9 @@ function galleryPendant(w,u,d,brass,nickel,edge,milk) {
       const a=profile[k-1],b=profile[k];
       w.batch.quad(k===6?milk:(k===2||k===4)?edge:nickel,at(i,...a),at(j,...a),at(j,...b),at(i,...b));
     }
-    w.batch.quad(edge,at(i,-.72,.86),at(j,-.72,.86),at(j,-.722,.78),at(i,-.722,.78));
-    w.batch.triangle(milk,at(i,-.722,.78),at(j,-.722,.78),w.point(u,ceiling-.722,d));
+    w.batch.quad(nickel,at(i,-.72,.86),at(j,-.72,.86),at(j,-.707,.82),at(i,-.707,.82));
   }
+  ceilingBays.diffuser(w,u,d,outline);
 }
 
 // The two arms meet between panels 13 and 14 in the July 2023 interior photograph.
@@ -406,17 +439,9 @@ function buildSpearGallery(w,parent,m,solid,ceilingBays) {
     ceilingBays.bay(w,a,Math.min(a+6.3,w.length),0,-width);
     for(const d of [-width+.24,-.24])flat(m.brass,a,b,d-.045,d+.045,ceiling-.018);
     for(const edge of [a,b])flat(m.brass,edge,edge+.065,-width+.24,-.24,ceiling-.018);
-    galleryPendant(w,(a+b)/2,-width/2,m.brass,m.nickel,m.dark,m.milk);
+    galleryPendant(w,(a+b)/2,-width/2,m.nickel,m.dark,m.milk,ceilingBays);
   }
-  // Grilles between the first three Spear paintings have perforated aluminum faces.
-  for(const v of [corner+2.26,corner+7.98]){
-    w.panel(m.nickel,v-.28,v+.28,4.25,6.48,-width+.045);
-    for(let col=0;col<4;col++)for(let row=0;row<16;row++){
-      const u=v-.21+col*.14,y=4.34+row*.131;
-      quad(m.foot,[u-.043,y,-width+.051],[u,y+.05,-width+.051],
-        [u+.043,y,-width+.051],[u,y-.05,-width+.051]);
-    }
-  }
+  galleryGrilles(w,parent,[corner+2.26,corner+7.98],-width+.055);
   const board=front-caseD,center=-3.34;
   // The freestanding interpretive rack has open rectangular feet joined by a
   // low stretcher. The dark folded edges are visible against the terrazzo.
@@ -464,6 +489,45 @@ function buildSpearGallery(w,parent,m,solid,ceilingBays) {
   }
   for(const material of [floor,border,tile,counterGlass])galleryDaylight(material);
   spearMurals(w,parent,corner,limit,width);
+}
+
+// The 2023 Spear gallery view shows three columns of recessed eight-point
+// openings with a second row of little square perforations around each star.
+function galleryGrilles(w,parent,centers,d) {
+  const c=document.createElement('canvas');c.width=240;c.height=540;
+  const g=c.getContext('2d');
+  g.fillStyle='#c5c7c4';g.fillRect(0,0,c.width,c.height);
+  g.strokeStyle='#e0dfd8';g.lineWidth=3;g.strokeRect(3,3,c.width-6,c.height-6);
+  function star(x,y,r,color){
+    g.beginPath();
+    for(let i=0;i<16;i++){
+      const a=i*Math.PI/8,rad=i%2 ? r*.73 : r;
+      const px=x+rad*Math.cos(a),py=y+rad*Math.sin(a);
+      if(i)g.lineTo(px,py);else g.moveTo(px,py);
+    }
+    g.closePath();g.fillStyle=color;g.fill();
+  }
+  for(let row=0;row<7;row++)for(let col=0;col<3;col++){
+    const x=58+col*62,y=58+row*70;
+    star(x,y,24,'#9e9f9b');star(x+2,y+2,21,'#383b39');star(x+4,y+5,17,'#262927');
+    for(const dx of [-25,25])for(const dy of [-25,25]){
+      g.fillStyle='#8d908b';g.fillRect(x+dx-4,y+dy-4,8,8);
+      g.fillStyle='#505451';g.fillRect(x+dx-2,y+dy-2,6,6);
+    }
+  }
+  const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  const pos=[],uv=[];
+  for(const u of centers){
+    const points=[[u-.38,4.25],[u+.38,4.25],[u+.38,6.48],[u-.38,6.48]];
+    for(const i of [0,1,2,0,2,3]){
+      pos.push(...w.point(...points[i],d));uv.push(i===1||i===2?1:0,i>=2?1:0);
+    }
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  const grilles=new THREE.Mesh(geometry,galleryDaylight(new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide})));
+  grilles.name='Spear gallery ornamental grilles';parent.add(grilles);
 }
 
 function spearMurals(w,parent,corner,limit,width) {
