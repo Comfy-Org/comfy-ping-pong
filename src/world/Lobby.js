@@ -10,6 +10,7 @@ import { receptionCounterAccessories } from './ReceptionCounter.js';
 import { receptionLightStrands, dressLobbyTopiaries, planterGarlands, entranceWreath } from './ReceptionLights.js';
 import { receptionParcels, staffChairMat } from './ReceptionParcels.js';
 import { receptionChair } from './ReceptionTaskChair.js';
+import { folgerCurbMarker } from './FolgerCurbMarker.js';
 import { entranceTreeWells } from './EntranceTreeWells.js';
 import { receptionCart } from './ReceptionCart.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
@@ -2742,6 +2743,13 @@ export class Lobby {
   _details() {
     const g = this.group;
     this._entrancePaving();
+    this._merged(() => {
+      const marker = folgerCurbMarker(this.reflections.environment('spear'));
+      marker.position.set(18.20,0,SPEAR.far+.45);
+      this.group.add(marker);
+      const {x,z}=marker.position;
+      this.colliders.push({name:'Folger curb marker',minX:x-.057,maxX:x+.057,minZ:z-.039,maxZ:z+.039,top:.785});
+    });
     // Parking meters along Spear's curb, one per space.
     const meterPost = new THREE.MeshStandardMaterial({ color: '#5d6266', metalness: 0.5, roughness: 0.5 });
     const meterHead = new THREE.MeshStandardMaterial({ color: '#2f3336', metalness: 0.4, roughness: 0.4 });
