@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import {pierPoint as xy, pierCoordinates, reflectionBox} from './PierOne.js';
 import {allowFootprint} from './WalkableFootprint.js';
-import {buildFreightBulkhead} from './PierBulkhead.js';
+import {buildFreightBulkhead, streetLamp} from './PierBulkhead.js';
 import {muniShelter,beam, turned, pierGuardrail} from './WaterfrontFixtures.js';
 import {CurtainWallGlazing} from './CurtainWallGlazing.js';
 import {facadeLettering} from './FacadeLettering.js';
@@ -35,6 +35,9 @@ const shrubs=[[-872.68,13.04],[-877.58,13.36],[-881.81,13.33],[-885.61,13.32],[-
 const palmPots=[[-905,21.4],[-894.70,24.78]];
 export const cafeGardenPalms=palmPots.map(xy);
 const lanterns=[[-794.4,4.01],[-813.2,4.45],[-835.5,4.80],[-899.9,6.17]];
+// Paired pendant standards seen past the shelter roofs in the 2019 Greenwich
+// platform photograph. Offsets from the traffic-side edges are estimated.
+const platformLamps=[[-870.4,-5.56],[-869.7,-18.57]];
 const platformRails=[[platformEast[3],platformEast[2]],[platformWest[0],platformWest[1]]];
 // Run along the traffic edge, leaving the ends open to the pedestrian crossings.
 function railPosts(a,b){
@@ -78,6 +81,7 @@ export function allowPier23(extend,colliders) {
       obstacle([(u+x)/2,(v+z)/2],Math.abs(x-u)/2,.042,'Greenwich platform railing');
     }
   }
+  for (const p of platformLamps) obstacle(p,.34,.34,'Greenwich platform lamp');
   for (const p of shrubs) obstacle(p,.34,.33,'Café planter');
   for (const p of seating) obstacle(p,.94,.70,'Beer garden table and chairs');
   for (const p of lanterns) obstacle(p,.27,.27,'Embarcadero lantern');
@@ -411,9 +415,14 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
     const edge=wall(xy([a,curb(a)]),xy([b,curb(b)]));
     edge.box(m.edge,0,edge.length,-.09,.056,-.14,.01);
   }
+  const wornSteel=solid('#bcbab2',.35);
   for(const off of [0,-3.68]){
     const a=[end,track(end)+off],b=[join,track(join)+off],w=wall(xy(a),xy(b));
-    for(const d of [-.7175,.7175]) w.box(m.iron,0,w.length,-.082,-.056,d-.047,d+.047);
+    for(const d of [-.7175,.7175]){
+      const inner=d-Math.sign(d)*.034;
+      w.box(m.iron,0,w.length,-.082,-.062,inner-.028,inner+.028);
+      w.box(wornSteel,0,w.length,-.082,-.055,d-.031,d+.031);
+    }
     beam(batch,m.iron,w.point(0,5.78,0),w.point(w.length,5.78,0),.019);
   }
   for(const ring of [platformEast,platformWest]){
@@ -443,14 +452,27 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
     const w=wall(xy(a),xy(b));
     for(let j=0;j<w.length;j+=1.30)w.box(m.edge,j,Math.min(j+.49,w.length),-.074,-.058,-1.03,1.03);
   }
-  const transitBlue=solid('#3c6972'),windbreak=new THREE.MeshBasicMaterial({
+  const transitBlue=solid('#657b89',.53),windbreak=new THREE.MeshBasicMaterial({
     color:'#b2dad9',transparent:true,opacity:.22,side:THREE.DoubleSide,depthWrite:false});
   for(const [a,b] of platformRails){
     const w=wall(xy(a),xy(b));
-    for(const h of [.64,1.10])beam(batch,transitBlue,w.point(0,h,0),w.point(w.length,h,0),.042);
-    for(const site of railPosts(a,b)){
-      const [x,z]=xy(site);beam(batch,transitBlue,[x,.13,z],[x,1.11,z],.047);
+    // Rolled top rail, thin intermediate rails and exposed anchor shoes.
+    for(const height of [.29,.65,1.10]){
+      const radius=height===1.10 ? .026 : .015;
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4,b=(i+1)*Math.PI/4;
+        const at=(x,angle)=>w.point(x,height+radius*Math.sin(angle),radius*Math.cos(angle));
+        batch.quad(transitBlue,at(0,a),at(w.length,a),at(w.length,b),at(0,b));
+      }
     }
+    for(const site of railPosts(a,b)){
+      const [x,z]=xy(site);
+      turned(batch,transitBlue,x,z,[[.13,.083],[.146,.083],[.15,.031],[1.097,.027]],8);
+    }
+  }
+  const platformEnamel=solid('#4c5a60',.59);
+  for(const [u,v] of platformLamps){
+    streetLamp(batch,wall,{iron:platformEnamel,lamp:m.globe},u,v,7.05,true);
   }
   const roofSkin=solid('#c6cfc6',.55);
   roofSkin.emissive.set('#82918a');roofSkin.emissiveIntensity=.32;

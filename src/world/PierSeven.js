@@ -106,12 +106,17 @@ function railingPanel(batch,w,m){
   w.box(m.patina,0,1.8,.075,.11,-.028,.028);
   w.box(m.patina,0,1.8,.806,.847,-.032,.032);
   w.box(m.patina,0,1.8,1.02,1.062,-.036,.036);
-  w.box(m.cap,0,1.8,1.059,1.079,-.043,.043);
+  // The rubbed handrail is crowned. Below it each lozenge has a short
+  // upright through its centre in line with the long picket.
+  w.box(m.cap,0,1.8,1.058,1.076,-.044,.044);
+  w.box(m.cap,0,1.8,1.076,1.087,-.033,.033);
   for(let i=0;i<12;i++){
-    const x=(i+.5)*.15;
-    w.box(m.iron,x-.009,x+.009,.103,.815,-.011,.011);
-    beam(batch,m.patina,[x-.075,.839,0],[x+.075,1.027,0],.016);
-    beam(batch,m.patina,[x-.075,1.027,0],[x+.075,.839,0],.016);
+    const x=(i+.5)*.15,mid=.935;
+    w.box(m.iron,x-.009,x+.009,.103,1.027,-.011,.011);
+    for(const edge of [x-.075,x+.075]){
+      beam(batch,m.patina,[edge,mid,0],[x,1.026,0],.015);
+      beam(batch,m.patina,[edge,mid,0],[x,.844,0],.015);
+    }
   }
 }
 
@@ -256,8 +261,10 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
   }
   instanceFixture(parent,'Pier 7 lattice rail',panels,(b,w)=>railingPanel(b,w,m));
   instanceFixture(parent,'Pier 7 railing post',posts,b=>turned(b,m.patina,0,0,[[0,.065],[.033,.07],
-    [.06,.046],[1.064,.043],[1.086,.055],[1.106,.05],[1.119,.032],[1.146,.032],
-    [1.167,.052],[1.20,.06],[1.23,.049],[1.253,.023],[1.26,0]],10));
+    [.06,.046],[.795,.044],[.803,.055],[.851,.055],[.859,.044],
+    [1.018,.044],[1.025,.058],[1.079,.058],[1.088,.044],[1.106,.05],
+    [1.119,.032],[1.146,.029],[1.152,.047],[1.169,.046],[1.186,.028],
+    [1.197,.044],[1.22,.059],[1.244,.061],[1.266,.052],[1.287,.034],[1.296,0]],14));
   instanceFixture(parent,'Pier 7 lamps',lampSites.map(p=>placement(xy(p))),b=>lantern(b,m));
   instanceFixture(parent,'Pier 7 benches',benches.map(p=>placement(xy(p),Math.PI/2-axisAngle+(p[0]<-250.3?Math.PI:0))),
     (b,w)=>parkBench(b,w,m,true));

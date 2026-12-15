@@ -84,8 +84,9 @@ export function curbLantern(batch,[x,z],enamel,glass,scale=1){
   turned(batch,enamel,x,z,profile([[6.60,.23],[6.65,.23],[6.75,.10],[6.86,.028]]),16);
 }
 
-export function streetLamp(batch,wall,m,u,v,height){
-  const w=wall(xy([u,v]),xy([u+1,v])),[x,z]=xy([u,v]);
+export function streetLamp(batch,wall,m,u,v,height,acrossTracks=false){
+  const end=acrossTracks ? [u,v+1] : [u+1,v];
+  const w=wall(xy([u,v]),xy(end)),[x,z]=xy([u,v]);
   turned(batch,m.iron,x,z,[[0,.34],[.19,.36],[.25,.29],[.48,.24],[.54,.27],[.68,.20],
     [1.12,.15],[height-.35,.095],[height,.12],[height+.14,.07]],12);
   for(const s of [-1,1]){
