@@ -6,7 +6,7 @@ import { liftTerminal } from './LiftTerminal.js';
 import { addParkedScooters } from './ParkedScooters.js';
 import { addBicycleParking } from './BicycleParking.js';
 import { receptionCounterAccessories } from './ReceptionCounter.js';
-import { receptionLightStrands, dressLobbyTopiaries } from './ReceptionLights.js';
+import { receptionLightStrands, dressLobbyTopiaries, entranceWreath } from './ReceptionLights.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
 import {chestnutCarGlass,northPointSignals} from './PierTwentyNine.js';
 import { missionSteuartSignals, missionSteuartPedestrians } from './MissionSteuart.js';
@@ -792,6 +792,9 @@ export class Lobby {
         this._box(hi - lo, 0.055, 0.095, steel, (lo + hi) / 2, 0, z);
       }
     });
+    const wreath=entranceWreath(steel.envMap);
+    wreath.position.set(DOOR_MID,DOORS.h+.59,z-.14);
+    this.group.add(wreath);
     this._leaves = [];
     const leafWidth = (width - 0.072) / 4;
     const template = this._entranceLeaf(leafWidth, DOORS.h - 0.08, glass, steel);
