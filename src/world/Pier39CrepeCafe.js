@@ -106,12 +106,24 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   f.box(dark,.20,4.70,.095,.94,-1.0,.035);
   f.box(steel,.18,4.72,.94,1.01,-1.04,.16);
   // Front gallery photo: three cooking plates behind a row of stainless pans.
-  const batter=solid('#e6bd72'),toasted=solid('#bd8a4b'),china=solid('#eee7d5'),sauce=solid('#c48246');
+  const china=solid('#eee7d5'),sauce=solid('#c48246');
   const brass=solid('#a69069',.38);
   steel.envMap=streetGlass.envMap;steel.metalness=.58;steel.roughness=.32;steel.envMapIntensity=1.1;
   function lathe(mat,u,d,profile,sides=24){
     const [x,,z]=p(u,1,d);turned(batch,mat,x,z,profile,sides);
   }
+  const crepeMap=new THREE.TextureLoader().load(new URL('./textures/pier-39-crepe.webp',import.meta.url).href);
+  crepeMap.colorSpace=THREE.SRGBColorSpace;crepeMap.anisotropy=4;
+  const cooked=new THREE.MeshStandardMaterial({map:crepeMap,roughness:.91});
+  const crepe=new THREE.RingGeometry(0,.305,56,3);
+  const vertices=crepe.attributes.position;
+  for(let n=0;n<vertices.count;n++){
+    const x=vertices.getX(n),y=vertices.getY(n);
+    const angle=Math.atan2(y,x),rim=(Math.hypot(x,y)/.305)**2;
+    const scale=1+rim*(.019*Math.sin(5*angle)+.012*Math.cos(9*angle));
+    vertices.setXYZ(n,x*scale,y*scale,rim*(.003+.002*Math.sin(4*angle)));
+  }
+  crepe.computeVertexNormals();
   const bakelite=solid('#272626',.42);
   // The window photograph shows the black plates standing above a common
   // stainless chassis, with round heat controls on its front.
@@ -130,12 +142,22 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
     stem.panel(cream,.052,.058,1.095,1.11,.029);
     turned(batch,iron,x,z,[[1.13,.343],[1.158,.343],[1.16,0]],26);
     if(i<2){
-      turned(batch,batter,x,z,[[1.162,.302],[1.168,0]],36);
-      for(let j=0;j<51;j++){
-        const angle=j*2.400,pad=.281*Math.sqrt(j/51),r=.006+(j%5)*.002;
-        const xx=x+pad*Math.cos(angle),zz=z+pad*Math.sin(angle);
-        batch.triangle(toasted,[xx-r,1.17,zz],[xx+r,1.17,zz-.003],[xx,1.17,zz+r*.70]);
-      }
+      const pancake=new THREE.Mesh(crepe,cooked);
+      pancake.rotation.set(-Math.PI/2,0,1.72*i);
+      pancake.position.set(x,1.162,z);
+      parent.add(pancake);
+    }
+  }
+  // Banana coins gather at one edge of the second crêpe in the window photo.
+  const fruit=solid('#f3df9c'),seeds=solid('#c0a267');
+  const slices=[[-.11,-.17,.033],[-.045,-.20,.036],[.035,-.16,.033],[.099,-.178,.031],
+    [.158,-.126,.034],[.196,-.074,.032],[.132,-.055,.034],[.191,.006,.030],[.225,.045,.033]];
+  for(const [du,dd,radius] of slices){
+    const u=2.03+du,d=-.42+dd;
+    lathe(fruit,u,d,[[1.166,radius*.90],[1.173,radius],[1.184,radius*.96],[1.186,0]],13);
+    for(let j=0;j<3;j++){
+      const a=j*2*Math.PI/3+du*11, x=.006*Math.cos(a), z=.006*Math.sin(a);
+      batch.triangle(seeds,p(u+x,1.1865,d+z),p(u+x+.0025,1.1865,d+z-.001),p(u+x,1.1865,d+z+.002));
     }
   }
   // Recessed ingredient rail: vessels sit below the front lip with ladles
