@@ -1,6 +1,42 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+// The desk GLB batches the birch slab and the metal lift frame into one
+// vertex-colored mesh. Their UVs use separate areas of the same texture.
+export function finishWorktops(desks) {
+  const map=new THREE.TextureLoader().load(new URL('./textures/office-birch-worktop.webp',import.meta.url).href);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  const birch=new THREE.Color('#eed1a0'), seen=new Set();
+  for(const {obj} of desks) obj.traverse(mesh=>{
+    if(!mesh.isMesh || seen.has(mesh.geometry))return;
+    seen.add(mesh.geometry);
+    const geo=mesh.geometry, {position,normal,color}=geo.attributes;
+    if(!color || mesh.material.map)return;
+    const coords=new Float32Array(position.count*2);
+    let hasBirch=false;
+    for(let i=0;i<position.count;i++){
+      const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+      const wood=y>.70 && color.getX(i)>1.4*color.getZ(i);
+      let u=.50,v=.05;
+      if(wood){
+        hasBirch=true;
+        color.setXYZ(i,birch.r,birch.g,birch.b);
+        if(Math.abs(normal.getY(i))>.66){
+          u=.02+.96*(x/1.50+.5);v=.24+.74*(z/.75+.5);
+        }else{
+          u=.02+.96*(Math.abs(normal.getX(i))>.66 ? z/.75+.5 : x/1.50+.5);
+          v=.12+.075*THREE.MathUtils.clamp((y-.704)/.036,0,1);
+        }
+      }
+      coords[2*i]=u;coords[2*i+1]=v;
+    }
+    if(hasBirch){
+      geo.setAttribute('uv',new THREE.BufferAttribute(coords,2));
+      color.needsUpdate=true;mesh.material.map=map;mesh.material.needsUpdate=true;
+    }
+  });
+}
+
 export function keyboardCase() {
   const face=document.createElement('canvas');
   face.width=684; face.height=220;

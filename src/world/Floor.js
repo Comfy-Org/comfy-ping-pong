@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { counterDisplay, linedBasket } from './OfficeKitchenFixtures.js';
 import { addDeskWindowFinishes } from './OfficeWindowShades.js';
-import { keyboardCase, desktopMouse, firstDeskAccessories } from './OfficePeripherals.js';
+import { finishWorktops, keyboardCase, desktopMouse, firstDeskAccessories } from './OfficePeripherals.js';
 import { officeDaypack } from './OfficeDaypack.js';
 import { addMonitorDetails } from './OfficeMonitors.js';
 import { loadBayView } from './BayView.js';
@@ -1054,6 +1054,7 @@ function boothSign(group, x, z) {
 function addDesktopDetails(group, props) {
   const desks = props.filter(prop => prop.file === 'standing_desk.glb');
   if (!desks.length) return;
+  finishWorktops(desks);
   const keys=keyboardCase();
   const keyboard = new THREE.InstancedMesh(keys.geometry, keys.material, desks.length);
   const mouse = new THREE.InstancedMesh(desktopMouse(),
