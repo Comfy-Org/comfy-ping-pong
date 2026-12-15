@@ -8,6 +8,7 @@ import { addParkedScooters } from './ParkedScooters.js';
 import { addBicycleParking } from './BicycleParking.js';
 import { receptionCounterAccessories } from './ReceptionCounter.js';
 import { receptionLightStrands, dressLobbyTopiaries, planterGarlands, entranceWreath } from './ReceptionLights.js';
+import { receptionChair } from './ReceptionTaskChair.js';
 import { receptionCart } from './ReceptionCart.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
 import {chestnutCarGlass,northPointSignals} from './PierTwentyNine.js';
@@ -1069,7 +1070,16 @@ export class Lobby {
     });
     this.colliders.push({name:'reception handcart',minX:DESK.x-1.27,maxX:DESK.x-.79,
       minZ:DESK.z+.13,maxZ:DESK.z+.61,top:1.14});
-    this._prop('office_chair_mesh.glb', DESK.x + 0.56, DESK.z - len / 2 - 0.46, -1.10, true);
+    this._merged(() => {
+      const chair = receptionChair(this._satin);
+      chair.position.set(DESK.x + .56,0,DESK.z - len / 2 - .46);
+      chair.rotation.y = -1.94;
+      this.group.add(chair);
+      chair.updateMatrixWorld(true);
+      const b = new THREE.Box3().setFromObject(chair,true);
+      this.colliders.push({name:'office_chair_mesh',minX:b.min.x,maxX:b.max.x,
+        minZ:b.min.z,maxZ:b.max.z,top:b.max.y});
+    });
     // In world terms: the ledge faces west at x = DESK.x - 0.55, the bell at the street end.
     this.colliders.push({ minX: DESK.x - 0.55, maxX: DESK.x + 0.75, minZ: DESK.z - len / 2 - 0.05, maxZ: DESK.z + len / 2 + 0.05, top: 1.1, name: 'desk' });
     this.spots.push({ id: 'reception', label: 'Ring the bell', x: DESK.x - 1.05, z: DESK.z + 0.3, r: 0.9, act: () => this._ring() });
