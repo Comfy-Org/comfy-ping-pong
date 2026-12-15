@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { counterDisplay, diningSupplies, islandSetting, kitchenPierDisplay, kitchenPlanterVines, linedBasket } from './OfficeKitchenFixtures.js';
+import { counterDisplay, diningSupplies, islandSetting, kitchenPierDisplay, kitchenPlanterVines, linedBasket, reflectBoothLight } from './OfficeKitchenFixtures.js';
 import { addDeskWindowFinishes } from './OfficeWindowShades.js';
 import { addOfficeWindowTree } from './OfficeWindowTree.js';
 import { finishWorktops, keyboardCase, desktopMouse, firstDeskAccessories } from './OfficePeripherals.js';
@@ -829,7 +829,9 @@ export function buildFloor(scene, shell, arena) {
   basket.position.set(binX,.018,binZ);
   g.add(basket);
   solid(binX-.11,binX+.11,binZ-.11,binZ+.11,'booth wastebasket');
-  boothSign(g, BOOTH_X, KITCHEN.maxZ - 0.42);
+  const signZ=KITCHEN.maxZ-.42;
+  boothSign(g, BOOTH_X, signZ);
+  const signCenter=wing.localToWorld(new THREE.Vector3(BOOTH_X,1.17,signZ-.081));
   g = floor;
   const dining=arena.props.find(prop=>prop.file==='dining_table_wood_kitchen.glb');
   if(dining){
@@ -865,12 +867,26 @@ export function buildFloor(scene, shell, arena) {
       finish.emissiveMap=walnut;finish.emissive.set('#7b6d5c');
       finish.roughness=.34;
       diningRoom.apply(finish,{strength:.56,blur:1.6,normalWeight:.12});
+      reflectBoothLight(finish,signCenter,1.52,.98);
     });
     const supplies=diningSupplies(binReflection);
     supplies.position.copy(dining.obj.position);
     supplies.position.y=new THREE.Box3().setFromObject(dining.obj).max.y;
     supplies.quaternion.copy(dining.obj.quaternion);
     g.add(supplies);
+  }
+  // Both white tops share the same satin finish. The sign is visible in the
+  // one behind the bag at 1:01 and fades as the viewer turns back to the aisle.
+  let pedestalFinish;
+  for(const prop of arena.props.filter(p=>p.file==='cafe_table_kitchen.glb')){
+    prop.obj.traverse(mesh=>{
+      if(!mesh.isMesh || mesh.material.name!=='satin')return;
+      if(!pedestalFinish){
+        pedestalFinish=mesh.material.clone();
+        reflectBoothLight(pedestalFinish,signCenter,.94,.64);
+      }
+      mesh.material=pedestalFinish;
+    });
   }
   const island = arena.props.find(prop => prop.file === 'kitchen_island.glb');
   if (island) {

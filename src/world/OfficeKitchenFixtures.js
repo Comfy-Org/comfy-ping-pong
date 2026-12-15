@@ -173,6 +173,40 @@ function printedPaper(width,height,draw) {
   return new THREE.MeshStandardMaterial({map,emissiveMap:map,emissive:0x77736a,roughness:.94,side:THREE.DoubleSide});
 }
 
+// Preserve the ordinary room reflection and resolve the small but bright
+// blue source that disappears when the room panorama is filtered for varnish.
+export function reflectBoothLight(material, center, strength, coverage) {
+  const previous = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.customProgramCacheKey = () => key + '/booth-light';
+  material.onBeforeCompile = function(shader, renderer) {
+    previous.call(this, shader, renderer);
+    shader.uniforms.boothLight = {value: center};
+    shader.uniforms.boothFinish = {value: new THREE.Vector2(strength,coverage)};
+    shader.vertexShader = 'varying vec3 boothSurface;\n' + shader.vertexShader.replace(
+      '#include <project_vertex>', '#include <project_vertex>\nboothSurface=(modelMatrix*vec4(transformed,1.)).xyz;');
+    shader.fragmentShader = `varying vec3 boothSurface;
+      uniform vec3 boothLight;
+      uniform vec2 boothFinish;
+      ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
+        vec3 topNormal=inverseTransformDirection(normal,viewMatrix);
+        if(topNormal.y>.92 && boothSurface.y>.73){
+          vec3 toSign=normalize(boothLight-boothSurface);
+          vec3 fromEye=normalize(boothSurface-cameraPosition);
+          vec3 bounce=reflect(fromEye,topNormal);
+          // Grazing light stretches along the line of sight. Angular spread
+          // comes from the varnish and the apparent width of the lit booth.
+          float across=1.-dot(normalize(bounce.xz+vec2(.00001)),normalize(toSign.xz));
+          float rise=bounce.y-toSign.y;
+          float sheen=exp(-148.*across-42.*rise*rise)*boothFinish.x;
+          float coat=boothFinish.y*smoothstep(.035,.57,sheen);
+          outgoingLight=mix(outgoingLight,vec3(.002,.026,.94),coat);
+        }
+        #include <opaque_fragment>`);
+  };
+  material.needsUpdate=true;
+}
+
 // Matt's 1:01 reverse view resolves the kraft-lined bag, paper towel spindle,
 // blue tissue carton and orange edging. Footprints are estimated from the tabletop.
 export function diningSupplies(reflection) {
