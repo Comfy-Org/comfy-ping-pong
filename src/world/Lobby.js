@@ -1,3 +1,4 @@
+import { liftTerminal } from './LiftTerminal.js';
 import { addParkedScooters } from './ParkedScooters.js';
 import { addBicycleParking } from './BicycleParking.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
@@ -1342,6 +1343,7 @@ export class Lobby {
       { x: WALL_X, s: -1, z1: VEST.minZ, lifts: [[0, 'F', true], [-2.13, 'E'], [-4.26, 'D']] },
       { x: LIFTS.minX, s: 1, z1: LOBBY.minZ, lifts: [[0, 'A'], [-2.13, 'B'], [-4.26, 'C']] },
     ];
+    const dispatchTerminal = liftTerminal(steel);
     for (const { x, s, z1: end, lifts } of rows) {
       const at = (d) => x + s * d;
       for (const [z0, label, real] of lifts) {
@@ -1376,18 +1378,15 @@ export class Lobby {
         this._box(face, top + 0.18, b - a, white, at(face / 2), 0, (a + b) / 2, { cast: false });
         for (const y of [0.69, 2.2]) this._box(0.003, 0.005, b - a, reveal, at(face), y, (a + b) / 2, { cast: false });
       }
-      // Place the dispatch terminal on the glass beside the first lift on each bank.
-      const kz = (1.1 + P + end) / 2;
-      this._box(0.095, 0.14, 0.065, steel, at(face + 0.047), 1.05, kz, { cast: false });
-      const tablet = new THREE.Group();
-      tablet.position.set(at(face + 0.105), 1.20, kz);
-      tablet.rotation.y = s * Math.PI / 2;
-      tablet.rotateX(-0.25);
-      g.add(tablet);
-      this._box(0.18, 0.35, 0.029, steel, 0, -0.175, 0, { parent: tablet, cast: false });
-      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.337), new THREE.MeshBasicMaterial({ map: keypadTexture() }));
-      screen.position.z = 0.015;
-      tablet.add(screen);
+      const frontTerminalZ = (1.1 + P + end) / 2;
+      // Another reader is visible between E and D on the right-hand bank.
+      const terminalPositions = s < 0 ? [frontTerminalZ, (-3.16 - 2.13) / 2] : [frontTerminalZ];
+      for (const z of terminalPositions) {
+        const terminal = dispatchTerminal.clone();
+        terminal.position.set(at(face), 1.20, z);
+        terminal.rotation.y = s * Math.PI / 2;
+        g.add(terminal);
+      }
       if (s < 0) {
         const notice = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.38),
           new THREE.MeshBasicMaterial({ map: liftNoticeTexture() }));
@@ -3115,32 +3114,6 @@ function plaqueTexture(top, bottom) {
   x.fillText(top, 32, 30);
   x.fillRect(14, 56, 36, 2);
   x.fillText(bottom, 32, 82);
-  return tex(c, false);
-}
-
-/** A destination-dispatch keypad: a dark screen with a blue grid of floor numbers. */
-function keypadTexture() {
-  const [c, x] = canvas(128, 256);
-  const bg = x.createLinearGradient(0, 0, 112, 210);
-  bg.addColorStop(0, '#080b11');
-  bg.addColorStop(1, '#172c49');
-  x.fillStyle = bg;
-  x.fillRect(0, 0, 128, 256);
-  x.fillStyle = '#8fb1cb';
-  x.font = '9px Helvetica, sans-serif';
-  x.textAlign = 'center';
-  x.fillText('Select floor', 64, 59);
-  x.fillStyle = '#eef3f6';
-  x.font = '16px Helvetica, sans-serif';
-  for (let r = 0; r < 6; r++) for (let k = 0; k < 3; k++)
-    x.fillText(String(16 - 3 * r + k), 28 + k * 36, 81 + r * 24);
-  x.fillStyle = '#b9b9b4';
-  x.fillRect(0, 218, 128, 38);
-  x.strokeStyle = '#333739';
-  x.lineWidth = 3;
-  x.beginPath();
-  x.arc(64, 237, 11, 0, 2 * Math.PI);
-  x.stroke();
   return tex(c, false);
 }
 
