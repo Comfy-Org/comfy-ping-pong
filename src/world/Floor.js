@@ -635,7 +635,7 @@ export function buildFloor(scene, shell, arena) {
 
   // Built-in oak cabinets behind the rounded island. Recess the doors above the worktop.
   const veneer=finishMap(new URL('./textures/office-oak-veneer.webp',import.meta.url).href);
-  const wood=mat(0xffffff,{map:veneer,roughness:.57});
+  const wood=mat(0xffffff,{map:veneer,roughness:.57,emissive:0x979186,emissiveMap:veneer,emissiveIntensity:.38});
   const toe=mat(0x716558,{roughness:.78});
   const quartz = mat(0xf2eee3, { roughness: 0.35 });
   const brushed = mat(0x9b9990, { roughness: 0.4, metalness: 0.45 });
@@ -684,24 +684,23 @@ export function buildFloor(scene, shell, arena) {
   const step = run / panels;
   for (let i = 0; i < panels; i++) {
     const x = cabinetStart + (i + 0.5) * step;
-    const drawerColumn=i===2;
-    const drawerCount=drawerColumn?4:1, pitch=.72/drawerCount;
-    for(let j=0;j<drawerCount;j++){
-      const bottom=.096+j*pitch;
-      cabinetBox(step-.012,pitch-.007,.027,wood,x,bottom,back+.617);
-      if(drawerColumn)cabinetBox(.14,.015,.035,brushed,x,bottom+pitch-.043,back+.645,{cast:false});
-    }
-    if (i < 4) {
-      cabinetBox(step-.012,.84,.36,wood,x,1.44,back+.18);
-      const edge=x+(i%2===0?1:-1)*(step/2-.064);
-      cabinetBox(.014,.131,.029,brushed,edge,1.488,back+.374,{cast:false});
-    } else {
-      for (const y of [1.44, 1.81, 2.25]) cabinetBox(step, 0.035, 0.32, wood, x, y, back + 0.18);
-      for (const [j, color] of [0xb78352, 0xdbc390, 0x7f934d].entries()) {
-        cabinetBox(0.095, 0.18 + j * 0.022, 0.11, mat(color), x + (j - 1) * 0.15, 1.845, back + 0.2);
+    // At 0:46 the steel dishwasher sits below the snacks, followed by a
+    // bank of drawers and two cupboard doors. Closed oak uppers span the run.
+    if(i===4){
+      cabinetBox(step-.015,.707,.032,brushed,x,.10,back+.617);
+      cabinetBox(step-.022,.072,.010,toe,x,.733,back+.638);
+      cabinetBox(step*.48,.018,.054,brushed,x,.737,back+.655);
+    }else{
+      const count=i===5?4:1,pitch=.72/count;
+      for(let j=0;j<count;j++){
+        const bottom=.096+j*pitch;
+        cabinetBox(step-.012,pitch-.007,.027,wood,x,bottom,back+.617);
+        cabinetBox(.145,.016,.037,brushed,x,bottom+pitch-.047,back+.648,{cast:false});
       }
     }
-    if(!drawerColumn)cabinetBox(.145,.017,.037,brushed,x,.737,back+.648,{cast:false});
+    cabinetBox(step-.010,.84,.36,wood,x,1.44,back+.18);
+    const edge=x+(i%2===0?1:-1)*(step/2-.064);
+    cabinetBox(.014,.131,.029,brushed,edge,1.488,back+.374,{cast:false});
   }
   solid(KITCHEN.maxX - back - 0.65, KITCHEN.maxX - back, KITCHEN.minZ + cabinetStart, KITCHEN.minZ + cabinetEnd, 'cabinets');
   cabinetBox(run, 0.018, 0.04, new THREE.MeshBasicMaterial({ color: 0xfff0c8 }),
@@ -780,7 +779,9 @@ export function buildFloor(scene, shell, arena) {
         uv[2*i+1]=pos.getY(i)*.92;
       }
       mesh.geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
-      mesh.material.map=veneer;mesh.material.needsUpdate=true;
+      mesh.material.map=veneer;mesh.material.emissiveMap=veneer;
+      mesh.material.emissive.set('#a8a08d');mesh.material.emissiveIntensity=.40;
+      mesh.material.needsUpdate=true;
     });
     const surface = new THREE.Box3().setFromObject(island.obj).max.y;
     // The long axis of the rounded worktop turns with the desk wing.
