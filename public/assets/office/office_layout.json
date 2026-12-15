@@ -2161,7 +2161,17 @@
  {
   "file": "green_booth.glb",
   "position": [
-   21.1,
+   22.11,
+   0,
+   -8.64
+  ],
+  "rotY": 0,
+  "zone": "kitchen"
+ },
+ {
+  "file": "green_booth.glb",
+  "position": [
+   20.09,
    0,
    -8.64
   ],
@@ -2199,11 +2209,11 @@
   "zone": "kitchen"
  },
  {
-  "file": "cafe_table.glb",
+  "file": "cafe_table_kitchen.glb",
   "position": [
-   12.82,
+   22.59,
    0,
-   -8
+   -7.78
   ],
   "rotY": -90,
   "zone": "kitchen"
@@ -2211,9 +2221,29 @@
  {
   "file": "cafe_chair_beige.glb",
   "position": [
-   12.82,
+   22.59,
    0,
-   -7.35
+   -7.04
+  ],
+  "rotY": -180,
+  "zone": "kitchen"
+ },
+ {
+  "file": "cafe_table_kitchen.glb",
+  "position": [
+   19.61,
+   0,
+   -7.78
+  ],
+  "rotY": -90,
+  "zone": "kitchen"
+ },
+ {
+  "file": "cafe_chair_beige.glb",
+  "position": [
+   19.61,
+   0,
+   -7.04
   ],
   "rotY": -180,
   "zone": "kitchen"
