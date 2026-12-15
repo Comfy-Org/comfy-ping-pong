@@ -2,7 +2,7 @@
 // The canopy, patio and window dimensions are estimated from Pier Market's
 // street and balcony photographs. u runs north along the long restaurant face.
 import {buildSwissLouisPatio,swissPatioBounds,swissPatioTables} from './SwissLouisPatio.js';
-import {addStageObstacles,buildBayEndStage} from './Pier39BayEndStage.js';
+import {addStageObstacles,buildBayEndStage,stageDeckMaterial} from './Pier39BayEndStage.js';
 import {buildCarouselCourt,addCarouselObstacles} from './Pier39Carousel.js';
 import {buildEnlightenment} from './Pier39Enlightenment.js';
 import {buildSockMarket} from './Pier39SockMarket.js';
@@ -17,15 +17,19 @@ const dx=outline[7][0]-outline[6][0], dz=outline[7][1]-outline[6][1];
 const length=Math.hypot(dx,dz), tx=dx/length, tz=dz/length;
 const local=(u,d)=>[origin[0]+tx*u-tz*d,origin[1]+tz*u+tx*d];
 const ring=coords=>coords.map(([u,d])=>local(u,d));
-export const marketWalk=ring([[-10.25,-3.12],[-3.20,-3.12],[-2.56,-6.45],[-.46,-6.45],
+// Both the collision outline and the fitted deck panels share the mapped edges.
+const courtEdge = [[100.3,10.08],[107.92,9.10],[119.1,10.10],[120.59,14.02],
+  [120.59,31.96],[110.32,32.22],[107.92,32.28],[98.10,36.24]];
+const approachEdge = [[-10.25,-3.12],[-3.20,-3.12],[-2.56,-6.45],[-.46,-6.45],
   [-.46,.43],[3.78,.47],[4.06,2.0],[31.98,1.63],[31.98,6.76],[35.27,6.76],[35.27,3.76],[37.84,3.76],[37.84,5.62],[37.70,5.62],[37.70,6.76],[44.91,6.76],
   [44.91,5.68],[43.24,5.68],[43.24,3.02],[48.52,3.02],[48.52,5.68],[46.86,5.68],[46.86,6.76],
-  [48.64,6.76],[50.20,7.11],[55.50,12.88],[73.37,12.79],[86.62,10.07],[100.3,10.08],
-  [107.92,9.10],[119.1,10.10],[120.59,14.02],[120.59,31.96],[110.32,32.22],[107.92,32.28],[98.10,36.24],[89.55,36.24],[82.06,29.94],
+  [48.64,6.76],[50.20,7.11],[55.50,12.88],[73.37,12.79],[86.62,10.07]];
+const returnEdge = [[89.55,36.24],[82.06,29.94],
   [79.57,25.34],[57.07,24.90],[50.20,24.77],[49.46,17.72],[36.71,16.42],
   [33.39,16.42],[33.37,16.10],[20.48,16.06],[20.48,16.96],[18.48,16.96],
   [17.08,12.82],[15.67,12.16],
-  [4.90,18.28],[2.46,18.52],[-2.44,13.80],[-10.27,13.55]]);
+  [4.90,18.28],[2.46,18.52],[-2.44,13.80],[-10.27,13.55]];
+export const marketWalk=ring([...approachEdge,...courtEdge,...returnEdge]);
 
 // OSM stair 1232081333 and upper connector 1232081332. The photos
 // establish the intermediate landing and blue rails. Width, rise and tread
@@ -71,6 +75,25 @@ export function addMarketFurniture(project,colliders){
 
 export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,ground){
   const f=wall(project(local(0,0)),project(local(1,0))),p=(u,y,d)=>f.point(u,y,d);
+  const [near, left, leftCorner, leftEnd, rightEnd, rightCorner, right, far] = courtEdge;
+  ground.floor(decking,ring([...approachEdge,...returnEdge.slice(1)]).map(project),.088);
+
+  // Looking back from the audience, the stage corners mark the change from
+  // diagonal side planks to the crosswise audience deck. Joint positions
+  // and board widths are estimated from the elevated performance-court view.
+  const leftJoint = [109.65,20.3], rightJoint = [109.65,26.12];
+  const point = (u,d)=>project(local(u,d));
+  const deckPanel = (corners, along, across, tint) => {
+    const material = stageDeckMaterial(decking,point,along,across,tint);
+    ground.floor(material,ring(corners).map(project),.088);
+  };
+  deckPanel([near,left,leftCorner,leftJoint],1,-.64,'#d6c7b6');
+  const carouselBoards = stageDeckMaterial(decking,point,1,0,'#d5c7b9');
+  const carouselFloor = [approachEdge.at(-1),near,leftJoint,rightJoint,far,...returnEdge.slice(0,2)];
+  ground.floor(carouselBoards,ring(carouselFloor).map(project),.088);
+  deckPanel([far,rightJoint,rightCorner,right],1,.64,'#dbc9b5');
+  deckPanel([leftJoint,leftCorner,leftEnd,rightEnd,rightCorner,rightJoint],.90,1,'#efe5d7');
+
   const siding=solid('#e0e0d4'), trim=solid('#f5f1dd'), cedar=solid('#ad6138'), rust=solid('#854226');
   const roof=solid('#514e4e'),shadow=solid('#4a3931'),iron=solid('#4e5051'),silver=solid('#afada6',.32);
   const timber=solid('#93816a'),foliage=solid('#537942'), blue=solid('#0878ab');
@@ -280,8 +303,8 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
       turned(batch,blossom[i%3],x+.035,z,[[y+.027,.025],[y+.074,.070],[y+.092,.035]],5);
     }
   }
-  buildBayEndStage(batch,parent,f,wall,solid,(u,d)=>project(local(u,d)),decking);
-  ground.carousel=buildCarouselCourt(batch,parent,f,wall,solid,glass,(u,d)=>project(local(u,d)),decking);
+  buildBayEndStage(batch,parent,f,wall,solid,point,decking);
+  ground.carousel=buildCarouselCourt(batch,parent,f,wall,solid,glass,point,carouselBoards);
   buildKeychainFrontage(batch,parent,wall,(u,d)=>project(local(u,d)),solid,glass);
   const heater=solid('#9b9c97',.38),heaterCap=solid('#e2d9bc',.35);
   for(const [u,d] of heaterFeet){
