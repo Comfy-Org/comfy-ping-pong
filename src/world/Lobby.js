@@ -404,7 +404,7 @@ export class Lobby {
     // Inside: warm downlight from the ceiling (no shadows; the sun does those).
     for (const [x, z] of [[-3.2, 6.2], [0.6, 2.6], [1.2, 6.4], [6.05, -1.6], [6.05, -5.4], [8.4, 5.2], [11.2, 4.6]]) {
       const inBank = z < LOBBY.minZ;
-      const l = new THREE.SpotLight(inBank ? '#f4f3e9' : '#ffcf8e', inBank ? 14 : 21, 10, 1.21, 0.85, 1.35);
+      const l = new THREE.SpotLight(inBank ? '#f4f3e9' : '#fff0dc', inBank ? 14 : 13, 10, 1.21, 0.85, 1.35);
       l.position.set(x, (inBank ? LIFTS.ceiling : LOBBY.h) - 0.12, z);
       l.target.position.set(x, 0.3, z);
       g.add(l, l.target);
@@ -471,9 +471,16 @@ export class Lobby {
     const basalt = new THREE.MeshStandardMaterial({ map: graniteInlay(), roughness: 0.55 });
     this._flat(0.23, 0.61, basalt, RUNNER.x + 0.42, -4.25, 0.001);
     this._flat(0.23, 0.61, basalt, RUNNER.x - 0.57, -5.10, 0.001);
-    // Ceiling, solid to the sun so only what comes through the glass lands inside.
-    const ceilMat = new THREE.MeshStandardMaterial({ color: '#f5edda', emissive: '#796340', roughness: 0.9, side: THREE.DoubleSide });
-    this._box(X1 - X0 + 0.4, 0.3, FRONT_Z - Z0 + 0.4, ceilMat, (X0 + X1) / 2, L.h, (Z0 + FRONT_Z) / 2);
+    // The slab blocks direct sun. At its underside the white plaster picks up
+    // cool light from Spear and a warmer wash near the glass-panelled wall.
+    const ceilingSlab = new THREE.MeshStandardMaterial({ color: '#e6e3dc', emissive: '#797873', roughness: 0.94 });
+    this._box(X1 - X0 + 0.4, 0.28, FRONT_Z - Z0 + 0.4, ceilingSlab,
+      (X0 + X1) / 2, L.h + 0.02, (Z0 + FRONT_Z) / 2);
+    const publicWidth = TENANT.minX - X0;
+    const plaster = receptionPlaster(publicWidth, FRONT_Z - L.minZ);
+    const finish = this._flat(publicWidth, FRONT_Z - L.minZ, plaster,
+      X0 + publicWidth / 2, (L.minZ + FRONT_Z) / 2, L.h);
+    finish.rotation.x = Math.PI / 2;
     // Recessed lights: square trims with three heads, and round pinholes between.
     const spots = [];
     const pins = [];
@@ -488,17 +495,26 @@ export class Lobby {
     const pl = new THREE.InstancedMesh(new THREE.CircleGeometry(0.05, 12), new THREE.MeshBasicMaterial({ color: '#fff6e6' }), pins.length);
     pins.forEach(([x, z], i) => pl.setMatrixAt(i, m.clone().setPosition(x, L.h - 0.005, z)));
     g.add(pl);
-    // A long black slot diffuser parallel to the glass, and a light trough along it.
-    const slot = new THREE.MeshBasicMaterial({ color: '#242526' });
-    for (let i = 0; i < 5; i++) this._box(X1 - X0 - 0.6, 0.012, 0.019, slot,
-      (X0 + X1) / 2, L.h - 0.014, FRONT_Z - 0.76 + i * 0.035, { cast: false });
-    this._box(X1 - X0 - 0.4, 0.01, 0.22, new THREE.MeshBasicMaterial({ color: '#fff7ea' }), (X0 + X1) / 2, L.h - 0.012, FRONT_Z - 0.35, { cast: false });
+    // Five dark slots above the curtain wall with a narrow metal lip on either side.
+    // The return at the glass reads as daylight on plaster.
+    const grilleWidth = X1 - X0 - 0.6;
+    const grilleX = (X0 + X1) / 2;
+    const slot = new THREE.MeshBasicMaterial({ color: '#26282a' });
+    const lip = new THREE.MeshBasicMaterial({ color: '#858681' });
+    for (let i = 0; i < 5; i++) this._box(grilleWidth, 0.012, 0.023, slot,
+      grilleX, L.h - 0.014, FRONT_Z - 0.76 + i * 0.035, { cast: false });
+    for (const z of [FRONT_Z - 0.784, FRONT_Z - 0.596]) {
+      this._box(grilleWidth, 0.014, 0.014, lip, grilleX, L.h - 0.016, z, { cast: false });
+    }
 
     const wall = (this._wallMat = new THREE.MeshStandardMaterial({ color: '#efede8', roughness: 0.85 }));
     this._satin = new THREE.MeshStandardMaterial({ color: '#c6c9cc', emissive: '#41413f', metalness: 0.52, roughness: 0.31, envMapIntensity: 0.90, map: brushedTexture() });
-    const whiteGlass = (this._whiteGlass = new THREE.MeshStandardMaterial({ color: '#efe8d7', emissive: '#67593e', roughness: 0.15, metalness: 0.055, envMapIntensity: 0.48 }));
+    const whiteGlass = (this._whiteGlass = new THREE.MeshPhysicalMaterial({
+      color: '#ecece5', emissive: '#606059', roughness: 0.27, specularIntensity: 0.30, envMapIntensity: 0.48,
+    }));
     const joint = new THREE.MeshStandardMaterial({ color: '#b9bcbc', roughness: 0.4 });
-    const cove = new THREE.MeshBasicMaterial({ color: '#ffe4ae' });
+    const cove = ceilingWashMaterial(['#c7c6b9', '#ede7cf', '#fff6ce']);
+    const coveLip = new THREE.MeshStandardMaterial({ color: '#e5e3d9', emissive: '#898980', roughness: 0.93 });
     const base = new THREE.MeshStandardMaterial({ color: '#3d3d3f', roughness: 0.4 });
     const C0 = CAFE_LINK.z0;
     const C1 = CAFE_LINK.z1;
@@ -524,15 +540,20 @@ export class Lobby {
         this._box(axis === 'x' ? 0.006 : a1 - a0, 0.009, axis === 'x' ? a1 - a0 : 0.006,
           joint, axis === 'x' ? face : mid, y, axis === 'x' ? mid : face, { cast: false });
       }
-      // A continuous luminous recess washes the panel heads.
-      this._box(axis === 'x' ? 0.23 : a1 - a0, 0.02, axis === 'x' ? a1 - a0 : 0.23, cove,
-        axis === 'x' ? at + dir * 0.12 : mid, L.h - 0.055, axis === 'x' ? mid : at + dir * 0.12, { cast: false });
+      // Light from behind the glass head washes the inset wall above it.
+      const run = a1 - a0;
+      const pocketHeight = 0.35;
+      const wash = new THREE.Mesh(new THREE.PlaneGeometry(run, pocketHeight), cove);
+      wash.rotation.y = axis === 'x' ? dir * Math.PI / 2 : (dir < 0 ? Math.PI : 0);
+      wash.position.set(axis === 'x' ? at + dir * 0.005 : mid, L.h - pocketHeight / 2,
+        axis === 'z' ? at + dir * 0.005 : mid);
+      g.add(wash);
       if (axis === 'x') {
-        this._box(0.02, 0.04, a1 - a0, cove, at + dir * 0.03, L.h - 0.3, mid, { cast: false });
-        this._box(0.02, 0.1, a1 - a0, base, at + dir * 0.01, 0, mid, { cast: false });
+        this._box(0.035, 0.038, run, coveLip, at + dir * 0.24, L.h - 0.038, mid, { cast: false });
+        this._box(0.02, 0.1, run, base, at + dir * 0.01, 0, mid, { cast: false });
       } else {
-        this._box(a1 - a0, 0.04, 0.02, cove, mid, L.h - 0.3, at + dir * 0.03, { cast: false });
-        this._box(a1 - a0, 0.1, 0.02, base, mid, 0, at + dir * 0.01, { cast: false });
+        this._box(run, 0.038, 0.035, coveLip, mid, L.h - 0.038, at + dir * 0.24, { cast: false });
+        this._box(run, 0.1, 0.02, base, mid, 0, at + dir * 0.01, { cast: false });
       }
     };
     const wallX = (x, z0, z1, y0 = 0, h = L.h) => this._box(0.2, h, z1 - z0, wall, x, y0, (z0 + z1) / 2);
@@ -987,9 +1008,11 @@ export class Lobby {
     }
     fins.castShadow = fins.receiveShadow = true;
     g.add(fins, kicks);
+    const finLight = this._finLight ??= new THREE.MeshBasicMaterial({ color: '#e7dfca' });
     for (const s of [-1, 1]) {
-      const [w, d] = alongZ ? [0.1, len] : [len, 0.1];
-      this._box(w, 0.01, d, new THREE.MeshBasicMaterial({ color: '#fff4e2' }), alongZ ? at + s * 0.5 : mid, LOBBY.h - 0.012, alongZ ? mid : at + s * 0.5, { cast: false });
+      const [w, d] = alongZ ? [0.038, len] : [len, 0.038];
+      this._box(w, 0.01, d, finLight, alongZ ? at + s * 0.38 : mid,
+        LOBBY.h - 0.012, alongZ ? mid : at + s * 0.38, { cast: false });
     }
     const r = 0.27;
     this.colliders.push(alongZ ? { minX: at - r, maxX: at + r, minZ: a0, maxZ: a1, name: 'wall' } : { minX: a0, maxX: a1, minZ: at - r, maxZ: at + r, name: 'wall' });
@@ -3078,6 +3101,29 @@ function brushedTexture() {
     x.fillRect(0, Math.random() * 128, 128, 0.6 + Math.random());
   }
   return tex(c);
+}
+
+/** A continuous painted surface over reception. The gradient approximates
+ * indirect light from the window wall. The panel spacing is estimated from IMG_0209. */
+function receptionPlaster(width, depth) {
+  const [surface, ctx] = canvas(1024, 384);
+  const wash = ctx.createLinearGradient(0, 0, 0, surface.height);
+  // On the downward-facing plane, the top of the texture meets the street glass.
+  for (const [stop, color] of [[0, '#c5c9c9'], [0.17, '#c0c0ba'],
+    [0.57, '#aeaba0'], [0.86, '#a9a69d'], [1, '#cfccaf']]) {
+    wash.addColorStop(stop, color);
+  }
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, surface.width, surface.height);
+  // Flush panel joints are only a few millimetres wide at this distance.
+  ctx.fillStyle = 'rgba(49,52,51,0.42)';
+  const sx = surface.width / width, sz = surface.height / depth;
+  for (let x = 2.5; x < width; x += 3.25) {
+    ctx.fillRect(x*sx, 0, 0.008*sx, surface.height);
+  }
+  for (const z of [2.64, 5.33]) ctx.fillRect(0, z*sz, surface.width, 0.008*sz);
+  const map = tex(surface, false);
+  return new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: '#d0d0d0', roughness: 0.95 });
 }
 
 function ceilingWashMaterial(colors) {
