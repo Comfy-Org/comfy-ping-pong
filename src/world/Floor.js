@@ -191,9 +191,10 @@ export function buildFloor(scene, shell, arena) {
   for (const area of carpetAreas) finish(area, carpet, 1.2);
   g = floor;
   finish({...CONF,maxX:CONF_GLASS.s},carpet,1.2,.001);
-  const concrete = mat(0xffffff, { map: tileTexture('#cfc8b9', '#c7c0b3', 0.25, 0), roughness: 0.52 });
+  const aggregate=finishMap(new URL('./textures/office-kitchen-concrete.webp',import.meta.url).href);
+  const concrete=mat(0xffffff,{map:aggregate,roughness:.36,metalness:.035});
   g = wing;
-  finish(KITCHEN, concrete, 1.5);
+  finish(KITCHEN, concrete, 2.4);
   // The lift lobby: big pale stone tiles, a dark runner down the middle.
   const stone = mat(0xffffff, { map: tileTexture('#e2dccf', '#cfc7b8', 2, 0.3), roughness: 0.45 });
   stone.map.repeat.set((LIFT.maxX - LIFT.minX) / 0.6, (LIFT.maxZ - LIFT.minZ) / 0.6);
@@ -622,7 +623,9 @@ export function buildFloor(scene, shell, arena) {
   }
 
   // Built-in oak cabinets behind the rounded island. Recess the doors above the worktop.
-  const wood = mat(0xc7aa80, { roughness: 0.65 });
+  const veneer=finishMap(new URL('./textures/office-oak-veneer.webp',import.meta.url).href);
+  const wood=mat(0xffffff,{map:veneer,roughness:.57});
+  const toe=mat(0x716558,{roughness:.78});
   const quartz = mat(0xf2eee3, { roughness: 0.35 });
   const brushed = mat(0x9b9990, { roughness: 0.4, metalness: 0.45 });
   const cabinets = new THREE.Group();
@@ -638,7 +641,8 @@ export function buildFloor(scene, shell, arena) {
   const back = 0.11;
   const sinkX = cabinetStart + 1.8, halfSink = 0.29;
   const leftEdge = cabinetStart - 0.02, rightEdge = cabinetEnd + 0.02;
-  cabinetBox(run, 0.66, 0.61, wood, center, 0, back + 0.30);
+  cabinetBox(run,.095,.53,toe,center,0,back+.265);
+  cabinetBox(run,.72,.595,wood,center,.095,back+.296);
   for (const [start, end] of [[leftEdge, sinkX - halfSink], [sinkX + halfSink, rightEdge]]) {
     cabinetBox(end - start, 0.055, 0.66, quartz, (start + end) / 2, 0.82, back + 0.32);
   }
@@ -651,20 +655,42 @@ export function buildFloor(scene, shell, arena) {
     cabinetBox(2 * halfSink, 0.17, 0.015, brushed, sinkX, 0.70, back + 0.34 + side * 0.18);
   }
   cabinetBox(run, 0.57, 0.045, quartz, center, 0.875, back + 0.025, { cast: false });
+  // Small cream tiles and the wash from the strip beneath the uppers in
+  // the walkthrough. The baked light shares one surface across the run.
+  const field=document.createElement('canvas');field.width=1024;field.height=128;
+  const brush=field.getContext('2d');
+  const wash=brush.createLinearGradient(0,0,0,128);
+  wash.addColorStop(0,'#fff0c8');wash.addColorStop(.16,'#f3e0c6');wash.addColorStop(1,'#c9c4b8');
+  brush.fillStyle=wash;brush.fillRect(0,0,1024,128);
+  brush.fillStyle='rgba(113,104,92,.32)';
+  for(let i=0;i<=50;i++)brush.fillRect(i*1024/50,0,1.3,128);
+  for(let i=0;i<=6;i++)brush.fillRect(0,i*128/6,1024,1.2);
+  const ceramic=canvasTex(field);
+  const backsplash=new THREE.Mesh(new THREE.PlaneGeometry(run,.56),mat(0xffffff,{
+    map:ceramic,emissive:0xa19178,emissiveMap:ceramic,roughness:.39}));
+  backsplash.position.set(center,1.155,back+.049);cabinets.add(backsplash);
   const panels = 8;
   const step = run / panels;
   for (let i = 0; i < panels; i++) {
     const x = cabinetStart + (i + 0.5) * step;
-    cabinetBox(step - 0.015, 0.77, 0.027, wood, x, 0.045, back + 0.62);
+    const drawerColumn=i===2;
+    const drawerCount=drawerColumn?4:1, pitch=.72/drawerCount;
+    for(let j=0;j<drawerCount;j++){
+      const bottom=.096+j*pitch;
+      cabinetBox(step-.012,pitch-.007,.027,wood,x,bottom,back+.617);
+      if(drawerColumn)cabinetBox(.14,.015,.035,brushed,x,bottom+pitch-.043,back+.645,{cast:false});
+    }
     if (i < 4) {
-      cabinetBox(step - 0.012, 0.84, 0.36, wood, x, 1.44, back + 0.18);
+      cabinetBox(step-.012,.84,.36,wood,x,1.44,back+.18);
+      const edge=x+(i%2===0?1:-1)*(step/2-.064);
+      cabinetBox(.014,.131,.029,brushed,edge,1.488,back+.374,{cast:false});
     } else {
       for (const y of [1.44, 1.81, 2.25]) cabinetBox(step, 0.035, 0.32, wood, x, y, back + 0.18);
       for (const [j, color] of [0xb78352, 0xdbc390, 0x7f934d].entries()) {
         cabinetBox(0.095, 0.18 + j * 0.022, 0.11, mat(color), x + (j - 1) * 0.15, 1.845, back + 0.2);
       }
     }
-    cabinetBox(0.145, 0.017, 0.037, brushed, x, 0.715, back + 0.65, { cast: false });
+    if(!drawerColumn)cabinetBox(.145,.017,.037,brushed,x,.737,back+.648,{cast:false});
   }
   solid(KITCHEN.maxX - back - 0.65, KITCHEN.maxX - back, KITCHEN.minZ + cabinetStart, KITCHEN.minZ + cabinetEnd, 'cabinets');
   cabinetBox(run, 0.018, 0.04, new THREE.MeshBasicMaterial({ color: 0xfff0c8 }),
