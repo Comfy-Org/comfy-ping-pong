@@ -1,3 +1,4 @@
+import { LiftIdentification } from './LiftIdentification.js';
 import { liftTerminal } from './LiftTerminal.js';
 import { addParkedScooters } from './ParkedScooters.js';
 import { addBicycleParking } from './BicycleParking.js';
@@ -1326,7 +1327,7 @@ export class Lobby {
       color: '#dce0d5', emissive: '#888d83', roughness: 0.24, clearcoat: 0.72, clearcoatRoughness: 0.13,
     }), { strength: 0.48, normalWeight: 0.18, blur: 1.8 });
     const reveal = new THREE.MeshStandardMaterial({ color: '#aaaca5', roughness: 0.48 });
-    const signEdge = new THREE.MeshStandardMaterial({ color: '#eae8e1', roughness: 0.58 });
+    const signs = new LiftIdentification(probe, steel);
     // Cove light rolls across the narrow ceiling return. The underside picks up
     // cooler daylight as it approaches the rear doors in IMG_0215.
     const soffit = ceilingWashMaterial(['#817d72','#969389','#b6b6ae']);
@@ -1390,17 +1391,7 @@ export class Lobby {
         const depth = face - 0.04;
         this._box(depth, top + 0.18 - 2.2, 1.1 + 2 * P, steel, at(face - depth / 2), 2.2, mid);
         for (const zz of [z0 - P / 2, z1 + P / 2]) this._box(depth, 2.2, P, steel, at(face - depth / 2), 0, zz);
-        const signY = 2.53;
-        const signX = at(face + 0.13);
-        this._box(0.05, 0.23, 0.035, steel, at(face + 0.025), signY - 0.115, mid, { cast: false });
-        this._box(0.20, 0.26, 0.029, signEdge, signX, signY - 0.13, mid, { cast: false });
-        const letter = new THREE.MeshBasicMaterial({ map: textTexture(label, '#575752', '#eae8e1', 128, 160, 105, 0) });
-        for (const k of [-1, 1]) {
-          const blade = new THREE.Mesh(new THREE.PlaneGeometry(0.20, 0.26), letter);
-          blade.position.set(signX, signY, mid + 0.015 * k);
-          blade.rotation.y = k > 0 ? 0 : Math.PI;
-          g.add(blade);
-        }
+        signs.add(this, label, at(face), s, mid, 1.1 + 2 * P);
         const pq = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.2), new THREE.MeshBasicMaterial({ map: plaqueTexture('★1', label) }));
         pq.position.set(at(0.128), 1.47, z0 + 0.001);
         g.add(pq);
@@ -3180,11 +3171,11 @@ function plaqueTexture(top, bottom) {
   x.fillStyle = '#121214';
   x.fillRect(0, 0, 64, 112);
   x.fillStyle = '#f1f1ee';
-  x.font = '30px ui-sans-serif, Helvetica, sans-serif';
+  x.font = '37px Helvetica, Arial, sans-serif';
   x.textAlign = 'center';
   x.textBaseline = 'middle';
-  x.fillText(top, 32, 30);
-  x.fillRect(14, 56, 36, 2);
+  x.fillText(top, 32, 28, 55);
+  x.fillRect(5, 54, 54, 2);
   x.fillText(bottom, 32, 82);
   return tex(c, false);
 }
