@@ -781,8 +781,35 @@ export class Lobby {
       for (const x of [L.minX, -3.25, -0.35, 11.6, 14.3, VEST.maxX]) {
         this._box(0.065, L.h, 0.1, bronze, x, 0, z);
       }
-      for (const [lo, hi] of [[L.minX, left], [right, VEST.maxX]]) {
-        this._box(hi - lo, 0.19, 0.10, bronze, (lo + hi) / 2, 2.35, z + 0.04);
+      this._box(left-L.minX,.19,.10,bronze,(L.minX+left)/2,2.35,z+.04);
+      // IMG_0208: a broad transom cap divides the right display window.
+      // Rubber gaskets follow the pressure plates down to the black sill.
+      const bayStart=RIGHT_ENTRY.at(-1)[0], bayEnd=VEST.maxX-.63;
+      const bayWidth=bayEnd-bayStart, bayMid=(bayStart+bayEnd)/2;
+      const gasket=new THREE.MeshStandardMaterial({color:'#1d211f',roughness:.88});
+      this._box(bayWidth,.217,.108,bronze,bayMid,2.32,z+.042);
+      this._box(bayWidth,.025,.019,gasket,bayMid,2.299,z+.056);
+      this._box(bayWidth,.076,.142,bronze,bayMid,.015,z);
+      this._box(bayWidth,.085,.134,bronze,bayMid,L.h-.160,z+.012);
+      for(const jamb of [bayStart+.034,bayEnd-.034]){
+        this._box(.068,L.h-.153,.137,bronze,jamb,.015,z+.014);
+      }
+      for(const mullion of [11.6,14.3]){
+        for(const side of [-1,1])
+          this._box(.011,L.h-.180,.012,gasket,mullion+side*.037,.072,z+.054);
+      }
+      const soffitFace=new THREE.MeshStandardMaterial({color:'#dbd8ce',emissive:'#615d55',roughness:.87});
+      const revealDepth=.59;
+      this._box(bayWidth,.038,revealDepth,soffitFace,bayMid,L.h-.102,z+revealDepth/2-.01);
+      this._box(bayWidth,.036,.024,bronze,bayMid,L.h-.104,z+revealDepth-.016);
+      const bezel=new THREE.CylinderGeometry(.077,.076,.009,24);
+      const recess=new THREE.CylinderGeometry(.063,.066,.010,24);
+      for(const u of [.19,.79]){
+        const canX=bayStart+u*bayWidth;
+        for(const [geometry,material,y] of [[bezel,bronze,L.h-.105],[recess,gasket,L.h-.110]]){
+          const rim=new THREE.Mesh(geometry,material);
+          rim.position.set(canX,y,z+.30);this.group.add(rim);
+        }
       }
       this._box(right - left, L.h - portalTop, 0.68, bronze, DOOR_MID, portalTop, z + 0.24);
       this._box(right - left, 0.048, 0.105, steel, DOOR_MID, portalTop - 0.05, z);
