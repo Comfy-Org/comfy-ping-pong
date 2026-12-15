@@ -339,7 +339,7 @@ export class Lobby {
         min: new THREE.Vector3(LOBBY.minX, 0, LOBBY.minZ),
         max: new THREE.Vector3(TENANT.minX, LOBBY.h, FRONT_Z),
       });
-      for (const metal of [this._chairSteel,...this._windowPlanterFaces]) {
+      for (const metal of [this._chairSteel,this._receptionFoil,...this._windowPlanterFaces]) {
         metal.envMap = this._satin.envMap;
         metal.needsUpdate = true;
       }
@@ -1062,7 +1062,8 @@ export class Lobby {
     this._bell = knob;
     this.group = real;
     this._merged(()=>{
-      const cart=receptionCart(this._satin.envMap);
+      const {cart,foil}=receptionCart();
+      this._receptionFoil=foil;
       cart.position.set(DESK.x-1.03,0,DESK.z+.36);
       this.group.add(cart);
     });

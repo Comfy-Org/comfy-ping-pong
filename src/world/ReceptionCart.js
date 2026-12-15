@@ -1,9 +1,8 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // Handcart beside the reception desk in Matt's IMG_0213. Estimated footprint
 // 0.48 x 0.48 m, with the top of the upright parcel about 1.14 m above the floor.
-export function receptionCart(environment){
+export function receptionCart(){
   const root=new THREE.Group(),load=new THREE.Group();
   load.rotation.x=.095;
   load.position.y=.085;root.add(load);
@@ -76,8 +75,8 @@ export function receptionCart(environment){
     box(.024,.112,.0018,tape,x,.649,.0765);
   }
   // Low, crimped foil mailer folded over the shallow carton.
-  const foil=material('#d7d6c9',.32,.64);
-  foil.envMap=environment;foil.envMapIntensity=.93;foil.flatShading=true;
+  const foil=material('#f4f1e4',.30,.58);
+  foil.envMapIntensity=1.08;foil.flatShading=true;
   // Crushed foil has shallow crossing creases and a pinched, rippled seam.
   const foilBump=document.createElement('canvas');
   foilBump.width=256;foilBump.height=128;
@@ -89,14 +88,17 @@ export function receptionCart(environment){
     pixels.data.set([v,v,v,255],k);
   }
   fc.putImageData(pixels,0,0);foil.bumpMap=new THREE.CanvasTexture(foilBump);foil.bumpScale=.014;
-  const geo=new RoundedBoxGeometry(.392,.053,.233,8,.019);
+  // A subdivided face lets the folds break up the reflected doorway across
+  // the top and front as well as along the edges of the packet.
+  const geo=new THREE.BoxGeometry(.387,.055,.236,32,5,18);
   const pos=geo.attributes.position;
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-    const seam=Math.min(1,Math.abs(z)/.116)**5;
-    const folds=.006*Math.sin(x*91+z*57)+.004*Math.cos(z*87-x*31)+seam*.006*Math.sin(x*176);
-    pos.setZ(i,z+seam*.004*Math.sin(x*165+2*y));
-    pos.setY(i,y+folds);
+    const edge=Math.max(Math.abs(x)/.1935,Math.abs(z)/.118);
+    const thickness=1-.57*edge**5;
+    const folds=.005*Math.sin(107*x+18*z+.8*Math.sin(z*53))
+      +.0035*Math.sin(z*97-x*49)+edge**5*.003*Math.sin(x*177+z*41);
+    pos.setXYZ(i,x*(1-.05*(Math.abs(z)/.118)**4),y*thickness+folds,z+edge*.003*Math.sin(x*123));
   }
   geo.computeVertexNormals();mesh(geo,foil,-.013,.596,-.029);
   // The pinched fold at the front catches broken highlights beside the knot.
@@ -122,5 +124,5 @@ export function receptionCart(environment){
     for(let i=1;i<pts.length;i++)rod(pts[i-1],pts[i],.004,rubber);
   }
   box(.027,.018,.012,rubber,0,.569,-.168);
-  return root;
+  return {cart:root,foil};
 }
