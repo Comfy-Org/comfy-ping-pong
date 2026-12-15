@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { uprightReflection } from './WaterfrontReflections.js';
 import { pierCoordinates, pierPoint as xy } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
-import { beam, parkBench, turned } from './WaterfrontFixtures.js';
+import { beam, finishPierTimber, parkBench, turned } from './WaterfrontFixtures.js';
 
 const deck=[
   [-241.91,14.77],[-241.96,16.8],[-242.04,20.23],[-242.24,24.36],[-242.46,25.03],
@@ -238,7 +238,14 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
     fascia:solid('#6b5442'),stone:solid('#b6a38f'),bulb:solid('#ded3af',.42),
     globe:new THREE.MeshPhongMaterial({color:'#a69a7c',specular:'#f4ead4',shininess:46,
       transparent:true,opacity:.62,depthWrite:false,side:THREE.FrontSide}),
-    slats:['#997f69','#b09a84','#927b68'].map(col=>solid(col))};
+    slats:['#a0968b','#b3aba0','#978d85'].map(col=>solid(col))};
+  finishPierTimber({tx:1,tz:0},...m.slats);
+  // Local X runs with the board. Across the seat each slat samples a
+  // different part of the weathered grain.
+  for (const slat of m.slats) {
+    slat.userData.wallTiling = false;
+    slat.userData.groundTiling = true;
+  }
   const wood=new THREE.TextureLoader().load(new URL('./textures/pier-seven-deck.webp',import.meta.url).href);
   wood.wrapS=wood.wrapT=THREE.RepeatWrapping;wood.colorSpace=THREE.SRGBColorSpace;wood.anisotropy=8;
   const c=Math.cos(axisAngle),s=Math.sin(axisAngle);
@@ -266,8 +273,10 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
     [1.119,.032],[1.146,.029],[1.152,.047],[1.169,.046],[1.186,.028],
     [1.197,.044],[1.22,.059],[1.244,.061],[1.266,.052],[1.287,.034],[1.296,0]],14));
   instanceFixture(parent,'Pier 7 lamps',lampSites.map(p=>placement(xy(p))),b=>lantern(b,m));
+  const benchFinish = {slats:m.slats, iron:solid('#566b67',.39)};
+  benchFinish.iron.emissive.set('#182823');
   instanceFixture(parent,'Pier 7 benches',benches.map(p=>placement(xy(p),Math.PI/2-axisAngle+(p[0]<-250.3?Math.PI:0))),
-    (b,w)=>parkBench(b,w,m,true));
+    (b,w)=>parkBench(b,w,benchFinish,true));
   const baskets=[[-254.27,53.39],[-254.31,99.59],[-254.33,191.99],[-254.32,238.19]];
   instanceFixture(parent,'Pier 7 rail baskets',baskets.map(p=>placement(xy(p))),b=>railBasket(b,m));
   for(let v=26;v<=266;v+=5.4){

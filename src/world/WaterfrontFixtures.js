@@ -68,7 +68,75 @@ export function bikeHoop(batch, frame, metal) {
   for (const offset of [-.42,.42]) beam(batch, metal, frame.point(offset,.06,0), frame.point(offset,.67,0), .056);
 }
 
+// The Pier 7 casting forms a loop below the dished seat and an open arch
+// above the feet. The centred bolt and rolled ends are visible down the row.
+function fishingPierBench(batch, w, m) {
+  const board = (mat, y, z, angle, breadth, thick) => {
+    const c = Math.cos(angle), s = Math.sin(angle), r = .005;
+    const profile = [[-breadth/2,0],[breadth/2,0],[breadth/2,thick-r],
+      [breadth/2-r,thick],[-breadth/2+r,thick],[-breadth/2,thick-r]];
+    const point = (x,[d,h]) => [x, y+h*c+d*s, z+d*c-h*s];
+    for (let i=0;i<profile.length;i++) {
+      const a=profile[i], b=profile[(i+1)%profile.length];
+      batch.quad(mat,point(-1.01,a),point(1.01,a),point(1.01,b),point(-1.01,b));
+    }
+    for (const x of [-1.01,1.01]) {
+      for (let i=1;i<profile.length-1;i++) {
+        const a=point(x,profile[i]), b=point(x,profile[i+1]);
+        batch.triangle(mat,point(x,profile[0]),x<0?a:b,x<0?b:a);
+      }
+    }
+  };
+  for (let i=0;i<6;i++) {
+    const t=(i-2.25)/3;
+    board(m.slats[i%3],.413+.046*t*t,-.205+i*.087,t*.27,.080,.037);
+  }
+  for (let i=0;i<3;i++) {
+    board(m.slats[(i+1)%3],.54+i*.147,-.21-i*.036,-1.34,.082,.037);
+  }
+  for (const x of [-.93,.93]) {
+    const arc=(a,b,c,width)=>{
+      let last;
+      for(let j=0;j<=9;j++){
+        const t=j/9,v=1-t;
+        const z=v*v*a[0]+2*t*v*b[0]+t*t*c[0], y=v*v*a[1]+2*t*v*b[1]+t*t*c[1];
+        const dz=v*(b[0]-a[0])+t*(c[0]-b[0]), dy=v*(b[1]-a[1])+t*(c[1]-b[1]);
+        const cross=width*.5/Math.hypot(dy,dz);
+        const ring=[];
+        for(let i=0;i<6;i++){
+          const angle=i*Math.PI/3, bend=Math.sin(angle)*cross;
+          ring.push([x+Math.cos(angle)*width*.5,y+dz*bend,z-dy*bend]);
+        }
+        if(last)for(let i=0;i<6;i++){
+          const k=(i+1)%6;
+          batch.quad(m.iron,last[k],ring[k],ring[i],last[i]);
+        }
+        last=ring;
+      }
+    };
+    arc([-.254,.030],[-.244,.214],[-.057,.289],.034);
+    arc([.240,.030],[.233,.221],[.053,.289],.034);
+    arc([-.235,.443],[0,.129],[.242,.445],.031);
+    arc([-.232,.438],[-.245,.729],[-.010,.739],.031);
+    arc([-.010,.739],[.190,.745],[.245,.446],.031);
+    beam(batch,m.iron,[x,.274,-.061],[x,.274,.061],.056);
+    beam(batch,m.iron,[x,.391,-.219],[x,.870,-.322],.032);
+    for(const d of [-.254,.240])w.box(m.iron,x-.053,x+.053,.012,.036,d-.040,d+.040);
+    // Round boss through the stretcher and the cap on the top back slat.
+    for(const [z,y,r] of [[0,.281,.020],[-.314,.865,.026],[.263,.442,.016]]){
+      const ring=(u,a)=>[u,y+r*Math.cos(a),z+r*Math.sin(a)];
+      const end=x+Math.sign(x)*.027;
+      for(let j=0;j<8;j++){
+        const a=j*Math.PI/4,b=(j+1)*Math.PI/4;
+        batch.quad(m.iron,ring(x,a),ring(end,a),ring(end,b),ring(x,b));
+        batch.triangle(m.iron,[end,y,z],ring(end,a),ring(end,b));
+      }
+    }
+  }
+}
+
 export function parkBench(batch,w,m,archedEnds=false){
+  if(archedEnds)return fishingPierBench(batch,w,m);
   for(let i=0;i<6;i++){
     const d=-.21+i*.089,y=.422+.044*((i-2.1)/3)**2;
     w.box(m.slats[i%3],-1.01,1.01,y,y+.049,d,d+.078);
@@ -78,25 +146,6 @@ export function parkBench(batch,w,m,archedEnds=false){
     w.box(m.slats[(i+1)%3],-1.01,1.01,y,y+.076,d-.034,d);
   }
   for(const x of [-.85,.85]){
-    if(archedEnds){
-      // Cast side frames on Pier 7 have an open arch between the feet and a
-      // rounded handrail swept up from the seat to the upper back slat.
-      const curve=(a,b,c,width)=>{
-        let prev=[x,a[1],a[0]];
-        for(let j=1;j<=8;j++){
-          const t=j/8,v=1-t;
-          const next=[x,v*v*a[1]+2*t*v*b[1]+t*t*c[1],v*v*a[0]+2*t*v*b[0]+t*t*c[0]];
-          beam(batch,m.iron,prev,next,width);prev=next;
-        }
-      };
-      curve([-.25,.035],[-.24,.28],[.19,.43],.044);
-      curve([.23,.035],[.23,.30],[-.19,.43],.044);
-      curve([.18,.43],[.38,.79],[-.27,.86],.042);
-      curve([-.27,.86],[-.32,.77],[-.17,.43],.044);
-      w.box(m.iron,x-.032,x+.032,.397,.442,-.23,.23);
-      for(const d of [-.25,.23])w.box(m.iron,x-.071,x+.071,.012,.036,d-.052,d+.052);
-      continue;
-    }
     const path=[[.21,.035],[.165,.26],[.155,.43],[.227,.52],[.22,.64],[.17,.67],
       [-.12,.67],[-.225,.61],[-.31,.936],[-.27,.94],[-.156,.44],[-.21,.26],[-.245,.035]];
     path.slice(1).forEach(([d,h],i)=>beam(batch,m.iron,[x,path[i][1],path[i][0]],[x,h,d],.042));
