@@ -112,9 +112,22 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   function lathe(mat,u,d,profile,sides=24){
     const [x,,z]=p(u,1,d);turned(batch,mat,x,z,profile,sides);
   }
+  const bakelite=solid('#272626',.42);
+  // The window photograph shows the black plates standing above a common
+  // stainless chassis, with round heat controls on its front.
+  f.box(steel,.39,3.71,1.014,1.121,-.846,-.045);
+  f.box(iron,.40,3.70,1.019,1.034,-.050,-.039);
   for(const [i,u] of [.91,2.03,3.19].entries()){
     const [x,,z]=p(u,1,-.42);
-    turned(batch,steel,x,z,[[1.012,.35],[1.12,.36],[1.13,.33]],26);
+    turned(batch,steel,x,z,[[1.12,.319],[1.128,.345],[1.138,.34]],32);
+    const stem=wall(project(xy(u-.055,-.039)),project(xy(u+.055,-.039)));
+    const knob=(r,depth,t)=>stem.point(.055+r*Math.cos(t),1.077+r*Math.sin(t),depth);
+    for(let k=0;k<16;k++){
+      const a=k*Math.PI/8,b=(k+1)*Math.PI/8;
+      batch.quad(iron,knob(.047,0,a),knob(.047,0,b),knob(.041,.028,b),knob(.041,.028,a));
+      batch.triangle(bakelite,knob(0,.028,0),knob(.041,.028,a),knob(.041,.028,b));
+    }
+    stem.panel(cream,.052,.058,1.095,1.11,.029);
     turned(batch,iron,x,z,[[1.13,.343],[1.158,.343],[1.16,0]],26);
     if(i<2){
       turned(batch,batter,x,z,[[1.162,.302],[1.168,0]],36);
@@ -129,13 +142,17 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   // in two of the pans. Each plate stack shares the same revolved profile.
   f.box(steel,.32,4.46,1.0,1.042,.08,.35);
   for(const [i,u] of [.61,1.29,2.24].entries()){
-    lathe(steel,u,.197,[[1.045,.09],[1.22,.111],[1.242,.122],[1.247,.106],[1.216,.103]]);
+    lathe(steel,u,.197,[[1.045,.086],[1.052,.098],[1.20,.111],[1.216,.116],[1.232,.115],[1.237,.126],[1.247,.127],[1.251,.114],[1.242,.107],[1.216,.103]]);
     lathe(i===1?sauce:brass,u,.197,[[1.216,.104],[1.217,0]]);
-    if(i!==1)beam(batch,steel,p(u,1.22,.19),p(u+.087,1.44,.13),.019);
+    if(i!==1){
+      beam(batch,steel,p(u,1.22,.19),p(u+.087,1.44,.13),.013);
+      beam(batch,iron,p(u+.069,1.397,.142),p(u+.089,1.447,.128),.019);
+    }
   }
-  for(let j=0;j<9;j++){
-    const y=1.011+j*.017;
-    lathe(china,3.98,-.24,[[y,.126],[y+.011,.179],[y+.015,.176],[y+.015,0]],30);
+  for(let j=0;j<17;j++){
+    const y=1.011+j*.015;
+    const u=3.91+.0025*Math.sin(2.11*j), d=-.19+.003*Math.cos(1.34*j);
+    lathe(china,u,d,[[y,.123],[y+.006,.163],[y+.011,.184],[y+.015,.184],[y+.016,.176],[y+.009,.140],[y+.009,0]],36);
   }
   for(const [i,u] of [.45,.73,3.61].entries()){
     lathe(i===1?sauce:china,u,-.83,[[1.012,.05],[1.24,.051],[1.27,.03],[1.32,.013],[1.323,0]],12);
