@@ -1,3 +1,4 @@
+import { allowBasinPlaza, basinTerrainCut, buildBasinPlaza, inBasinPlaza } from './EmbarcaderoBasin.js';
 import { postalLobbyZone } from './RinconPostalLobby.js';
 import { allowAnnexLandings, buildAnnexLandings } from './RinconAnnex.js';
 import { annexWalks, allowMissionFixtures, buildMissionSteuart, missionCrosswalks, missionHotelWalk } from './MissionSteuart.js';
@@ -138,6 +139,7 @@ export function marketApproachZone(x,z) {
   if (x >= -233.5 && x <= -201.5 && z >= -80.1 && z <= 31) return annexZone;
   if (x >= -405 && x <= -228 && z >= -88 && z <= 7) return oneMarketZone;
   if (x >= -310 && x <= -227 && z >= -105.6 && z <= -100.4) return donCheeZone;
+  if (inBasinPlaza(x,z)) return courtZone;
   if (x >= -419 && x <= -303 && z >= -158 && z <= -102) return courtZone;
   return null;
 }
@@ -163,6 +165,7 @@ export function allowMarketApproach(extend, colliders) {
   allowSteuartFixtures(colliders);
   addOneMarketCurbCollisions(colliders);
   allowBocceTerrace(extend,colliders);
+  allowBasinPlaza(extend,colliders);
   allowHarryBridgesPlaza(extend,colliders);
   allowFerryBuilding(extend,colliders);
   allowPierOne(extend,colliders);
@@ -194,6 +197,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   // Tie into the two existing ground meshes at x=-310 and the inland side of the plaza.
   ground.floor(concrete,[[-310,-218.8],[-416.1,-237.4],[-522.6,-255.8],[-540,-258.8],[-540,-100],[-435,-80],[-435,8],[-310,8]],-.18);
   ground.floor(concrete,[[-530,-256],[-695,-282.5],[-701,-230],[-535,-191]],-.17);
+  batch.cutPlanes(basinTerrainCut);
   for(const [i,path] of roads.entries()) ground.strip(asphalt,path,i<2?10.8:i===2?10:8.4,-.081);
   for(const path of [...tracks,...junctionTracks]) {
     ground.strip(roadbed,path,3.15,-.075);
@@ -227,6 +231,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   buildFerryBuilding(batch,ground,wall,solid,paving,parent,baysideGlass);
   buildHarryBridgesPlaza(batch,ground,wall,solid);
   buildBocceTerrace(batch,ground,wall,solid,lawn);
+  buildBasinPlaza(batch,ground,wall,solid,parent);
   for(const outline of courts) {
     ground.floor(courtMat,outline,.075);
     for(let i=1;i<outline.length;i++){

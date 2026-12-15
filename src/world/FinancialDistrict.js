@@ -1,3 +1,4 @@
+import { basinTerrainCut } from './EmbarcaderoBasin.js';
 // Street-level skyline looking inland from Pier 1. Horizontal geometry and heights
 // come from bayview.json (© OpenStreetMap contributors). NASA's Transamerica spire
 // drawing and USGS OFR 89-568 give the main sections. Other roof setbacks, window
@@ -157,6 +158,7 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, t
   };
   buildHills(batch,project,finish('#828c82'));
   // Replace the coarse 50 m terrain cells wherever the surveyed quay meets the street.
+  batch.cutPlanes(basinTerrainCut);
   for(const cut of terrainCuts)batch.cutPlanes(cut);
   const blockFinishes = ['#aeb3b9','#bdc0ba','#c3b6a9','#96a4ac'].map(frame =>
     windowFinish(frame,['#8f9ca7','#7e8c99','#98a4ad'],2.25,3.3,6,9));
