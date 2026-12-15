@@ -11,6 +11,7 @@ import { receptionCounterAccessories } from './ReceptionCounter.js';
 import { receptionLightStrands, dressLobbyTopiaries, planterGarlands, entranceWreath } from './ReceptionLights.js';
 import { receptionParcels, staffChairMat } from './ReceptionParcels.js';
 import { receptionChair } from './ReceptionTaskChair.js';
+import { folgerArchBrickwork, folgerArchInfill } from './FolgerArch.js';
 import { folgerCurbMarker } from './FolgerCurbMarker.js';
 import { entranceTreeWells } from './EntranceTreeWells.js';
 import { receptionCart } from './ReceptionCart.js';
@@ -377,6 +378,13 @@ export class Lobby {
           resolution: 256, far: 160, exclude: viewpoint === 'spearTraffic' ? [this._curbSedan, ...movingCars] : movingCars,
         });
         surface.setEnvironment(probe.texture);
+        if(viewpoint==='spearTraffic' && this._folgerArchGlass) {
+          // The same street capture supplies the real trees and low entrance
+          // opposite the arches. Reproject from the curb to the recessed glass.
+          applyRoomProbe(this._folgerArchGlass,probe.texture,new THREE.Vector3().copy(position),{
+            min:new THREE.Vector3(-18,ROAD_Y,FRONT_Z),max:new THREE.Vector3(42,17,36.4),
+          });
+        }
         return probe;
       });
       this._doorReflection = captureEnvironment(this.game.renderer, this.group,
@@ -4178,6 +4186,12 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
   const iron = new THREE.MeshStandardMaterial({ color: '#2c2927', roughness: 0.64 });
   const terra = new THREE.MeshStandardMaterial({ color: '#9a604c', roughness: 0.82 });
   const granite = onSpear ? folgerGranite() : new THREE.MeshStandardMaterial({ color: '#998e82', roughness: .91 });
+  const archGlass=streetArch ? new THREE.MeshStandardMaterial({name:'Folger recessed Spear glazing',
+    color:'#3d3a36',emissive:'#201e1c',metalness:.36,roughness:.20,
+    envMap:lobby.reflections.environment('spearTraffic'),envMapIntensity:.76}) : null;
+  if (archGlass) lobby._folgerArchGlass=archGlass;
+  const archFrame=streetArch ? new THREE.MeshStandardMaterial({color:'#33312e',roughness:.52,
+    metalness:.28,side:THREE.DoubleSide}) : null;
   const trim = (x, y, z, w, h, d, mat) => lobby._box(w, h, d, mat, x, y, z, { parent: root });
 
   // The back plane carries the glass. Real openings cut into each forward
@@ -4220,12 +4234,14 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
         wall.holes.push(opening);
 
         // Splayed bricks over each arch. Their mortar lines follow the arch.
-        if (rise) {
-          const ring = onSpear && !floor ? 0.46 : 0.27;
-          const start = segment ? arcStart : 0, sweep = Math.PI - 2 * start;
-          const rx = segment ? arcRadius : radius, ry = segment ? arcRadius : rise;
-          const cy = segment ? arcCenter : spring;
-          const count = segment ? Math.ceil(arcRadius * sweep / .105) : 19;
+        if (segment) {
+          folgerArchBrickwork(ctx,mid,arcCenter,arcRadius,arcStart,Math.PI-2*arcStart,.46,brickColors);
+        } else if (rise) {
+          const ring = 0.27;
+          const start = 0, sweep = Math.PI;
+          const rx = radius, ry = rise;
+          const cy = spring;
+          const count = 19;
           for (let j = 0; j < count; j++) {
             const t0 = start + j * sweep / count, t1 = start + (j + .94) * sweep / count;
             ctx.beginPath();
@@ -4272,30 +4288,8 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
             for (const side of [-1, 1]) ctx.fillRect(mid + side * 0.11, bottom + 0.82, 0.035, 0.48);
           }
         }
-        if (onSpear && !warehouse && floor === 0 && recessed) {
-          // Behind the trees these arched bays have broad, dark inset panels.
-          const left=mid-radius,right=mid+radius;
-          const shade=ctx.createLinearGradient(left,bottom,right,top);
-          shade.addColorStop(0,'#454643');shade.addColorStop(.73,'#514c49');shade.addColorStop(1,'#69645b');
-          ctx.fillStyle=shade;ctx.fillRect(left,bottom,span,top-bottom);
-          ctx.fillStyle='#69635c';ctx.fillRect(left,bottom,span,1.21);
-          // The large opening beside the lower wing has a glazed upper
-          // transom and a short string of warm points down the right reveal.
-          if(i===0){
-            const glow=ctx.createLinearGradient(0,spring-.68,0,top);
-            glow.addColorStop(0,'#514f4d');glow.addColorStop(1,'#767471');
-            ctx.fillStyle=glow;ctx.fillRect(left,spring-.68,span,top-spring+.68);
-            ctx.fillStyle='#3c3e3b';ctx.fillRect(mid-.021,spring-.68,.042,top-spring+.68);
-            for(let j=0;j<6;j++){
-              const y=1.38+j*.30, x=right-.17-.045*Math.sin(j*1.8);
-              ctx.fillStyle='rgba(201,165,84,.35)';ctx.fillRect(x-.044,y-.055,.088,.11);
-              ctx.fillStyle='#ead4a1';ctx.fillRect(x-.019,y-.029,.038,.058);
-            }
-          }
-          ctx.fillStyle = '#3d3938';
-          ctx.fillRect(mid - radius, spring - 0.06, span, 0.09);
-          ctx.fillRect(mid - radius, bottom + 1.22, span, 0.032);
-          ctx.fillRect(mid - radius, bottom, 0.115, top - bottom);
+        if (segment && recessed) {
+          folgerArchInfill(root,trim,archGlass,archFrame,mid,radius,arcCenter,arcRadius,arcStart,bottom,relief,i===0);
         }
         if (service && onSpear) folgerServiceDoor(lobby,root,mid,span,top,trim);
         if (service) {
