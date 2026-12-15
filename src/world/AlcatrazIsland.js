@@ -5,7 +5,7 @@
 // from USGS Imagery Only. Individual mapped trees also follow OpenStreetMap.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { distantBayMesh } from './DistantBay.js';
+import { distantBayMesh, surveyedTerrainGeometry } from './DistantBay.js';
 import survey from './data/alcatraz.json';
 
 const seaLevel = -2.2;
@@ -16,27 +16,8 @@ const roofHeights = {
   'Sally Port': 7,
 };
 
-function groundGeometry(project) {
-  const { points, triangles } = survey;
-  const positions = [], colors = [];
-  const color = new THREE.Color();
-  for (let i = 0; i < points.length; i += 3) {
-    const [east, north, h] = [points[i], points[i + 1], points[i + 2]];
-    const [x, z] = project([east, north]);
-    positions.push(x, seaLevel + h, z);
-    const hex = survey.groundColors.slice(i * 2, i * 2 + 6);
-    color.setHex(parseInt(hex, 16)).toArray(colors, i);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setIndex(triangles);
-  geometry.computeVertexNormals();
-  return geometry.toNonIndexed();
-}
-
 export function buildAlcatrazIsland(project) {
-  const parts = [groundGeometry(project)];
+  const parts = [surveyedTerrainGeometry(project, survey).toNonIndexed()];
   function addPart(shape, color) {
     const geometry = shape.index ? shape.toNonIndexed() : shape;
     geometry.deleteAttribute('uv');

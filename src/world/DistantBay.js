@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import islands from './data/bay-islands.json';
+import northBay from './data/north-bay-terrain.json';
 
 // Preserve angular size and parallax beyond the street camera's far plane.
 // Terrain and steel use the same monotone depth curve so they occlude in order.
@@ -47,17 +48,49 @@ export function buildBayIslands(project) {
   return distantBayMesh(geometry,'Yerba Buena and Treasure islands');
 }
 
-export function distantBayMesh(geometry,name){
+export function surveyedTerrainGeometry(project, survey) {
+  const { points, triangles, groundColors } = survey;
+  const positions = [], colors = [];
+  const color = new THREE.Color();
+  for (let i = 0; i < points.length; i += 3) {
+    const [east, north, h] = [points[i], points[i + 1], points[i + 2]];
+    const [x, z] = project([east, north]);
+    positions.push(x, h - 2.2, z);
+    const hex = groundColors.slice(i * 2, i * 2 + 6);
+    color.setHex(parseInt(hex, 16)).toArray(colors, i);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(triangles);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// USGS 3DEP at 30 m on Angel Island and 120 m across coastal Marin.
+// Vertex colors sample the USGS Imagery Only mosaic. Angel Island's shoreline
+// and 240 m summit follow the OSM coast and peak in bayview.json.
+export function buildNorthBayTerrain(project) {
+  return distantBayMesh(surveyedTerrainGeometry(project, northBay), 'Angel Island and Marin ridges', 14500);
+}
+
+export function hasNorthBayTerrain(peak) {
+  return northBay.peaks.some(([east, north]) => peak.e === east && peak.n === north);
+}
+
+export function distantBayMesh(geometry,name,hazeDistance=6800){
   const material=new THREE.ShaderMaterial({
     vertexColors:true,
+    uniforms:{hazeDistance:{value:hazeDistance}},
     vertexShader:`
       varying vec3 finish;
+      uniform float hazeDistance;
       ${bayProjection}
       void main(){
         vec4 eye=modelViewMatrix*vec4(position,1.);
         float sun=max(0.,dot(normal,normalize(vec3(-.30,.62,.72))));
         vec3 shaded=color*(.81+.27*sun);
-        finish=mix(shaded,vec3(.52,.61,.68),1.-exp(-length(eye.xyz)/6800.));
+        finish=mix(shaded,vec3(.52,.61,.68),1.-exp(-length(eye.xyz)/hazeDistance));
         gl_Position=projectBay(eye);
       }`,
     fragmentShader:`

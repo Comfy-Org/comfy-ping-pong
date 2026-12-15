@@ -26,7 +26,7 @@ import { buildWaterbar, waterbarPaving } from './Waterbar.js';
 import { piazzaPoint } from './RinconPiazza.js';
 import { buildFinancialDistrict } from './FinancialDistrict.js';
 import { buildAlcatrazIsland } from './AlcatrazIsland.js';
-import { buildBayIslands } from './DistantBay.js';
+import { buildBayIslands, buildNorthBayTerrain, hasNorthBayTerrain } from './DistantBay.js';
 import { buildWestBayBridge } from './WestBayBridge.js';
 import { buildEpicSteak, EPIC_ID } from './EpicSteak.js';
 import { allowParkWalk, buildRinconPark, PARK_PROMENADE_END } from './RinconPark.js';
@@ -1001,6 +1001,9 @@ export class HowardFrontage {
     const eyeX = -23,
       eyeZ = 1.5;
     const peaks = bay.peaks
+      // Telegraph Hill already has local terrain. A second copy on the sky ring
+      // made it appear out in the bay once the player walked north of the hill.
+      .filter(p => p.name !== 'Telegraph Hill' && !hasNorthBayTerrain(p))
       .map((p) => {
         const [x, z] = project([p.e, p.n]),
           d = Math.hypot(x - eyeX, z - eyeZ);
@@ -1026,7 +1029,7 @@ export class HowardFrontage {
     }
     batch.finish(this.parent, 'Distant bay horizon', false);
     this.parent.getObjectByName('Distant bay horizon').children.forEach(mesh=>{ mesh.frustumCulled=false; });
-    this.parent.add(buildBayIslands(project), buildAlcatrazIsland(project), buildWestBayBridge(project));
+    this.parent.add(buildNorthBayTerrain(project), buildBayIslands(project), buildAlcatrazIsland(project), buildWestBayBridge(project));
     const skyline = new SurfaceBatch();
     buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset, [broadwayTerrainCut,lagoonTerrainCut,museumPlazaTerrainCut,pier17TerrainCut,...pier19TerrainCuts,pier23TerrainCut,cruiseTerrainCut,northPointCut], this.parent);
     skyline.finish(this.parent, 'Financial District skyline', false);
