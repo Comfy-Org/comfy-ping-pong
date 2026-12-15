@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { counterDisplay, linedBasket } from './OfficeKitchenFixtures.js';
+import { addDeskWindowFinishes } from './OfficeWindowShades.js';
 import { officeDaypack } from './OfficeDaypack.js';
 import { addMonitorDetails } from './OfficeMonitors.js';
 import { loadBayView } from './BayView.js';
@@ -228,14 +229,15 @@ export function buildFloor(scene, shell, arena) {
       ax === 'x' ? box(w, h, t, m, c, y, at - (inward * t) / 2 + inward * off, { cast }) : box(t, h, w, m, at - (inward * t) / 2 + inward * off, y, c, { cast });
     place(len, 0.45, 0, wallMat);
     place(len, WALL_H - 2.75, 2.75, wallMat);
-    // The rolled-up shades under the head.
-    place(len, 0.12, 2.63, shade, false, 0.1);
+    const deskWindows = g === wing;
+    if (deskWindows) addDeskWindowFinishes(g,ax,from,to,at,piers,PIER.w);
+    else place(len, 0.12, 2.63, shade, false, 0.1);
     const pane = new THREE.Mesh(new THREE.PlaneGeometry(len, 2.3), glass);
     pane.position.set(ax === 'x' ? mid : at, 0.45 + 1.15, ax === 'x' ? at : mid);
     pane.rotation.y = ax === 'x' ? (inward > 0 ? 0 : Math.PI) : inward > 0 ? Math.PI / 2 : -Math.PI / 2;
     pane.renderOrder = 2;
     g.add(pane);
-    for (let s = from; s <= to + 1e-3; s += len / Math.round(len / 1.5)) {
+    if (!deskWindows) for (let s = from; s <= to + 1e-3; s += len / Math.round(len / 1.5)) {
       const x = ax === 'x' ? s : at - inward * 0.05;
       const z = ax === 'x' ? at - inward * 0.05 : s;
       box(0.06, 2.3, 0.06, mullion, x, 0.45, z, { cast: false });
