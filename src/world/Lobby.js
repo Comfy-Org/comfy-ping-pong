@@ -342,7 +342,7 @@ export class Lobby {
         min: new THREE.Vector3(LOBBY.minX, 0, LOBBY.minZ),
         max: new THREE.Vector3(TENANT.minX, LOBBY.h, FRONT_Z),
       });
-      for (const metal of [this._chairSteel,this._receptionFoil,...this._windowPlanterFaces]) {
+      for (const metal of [this._chairSteel,this._staffChairSteel,this._receptionFoil,...this._windowPlanterFaces]) {
         metal.envMap = this._satin.envMap;
         metal.needsUpdate = true;
       }
@@ -1073,18 +1073,26 @@ export class Lobby {
     this.colliders.push({name:'reception handcart',minX:DESK.x-1.27,maxX:DESK.x-.79,
       minZ:DESK.z+.13,maxZ:DESK.z+.61,top:1.14});
     this._merged(() => {
-      const chair = receptionChair(this._satin);
-      chair.position.set(DESK.x + .56,0,DESK.z - len / 2 - .46);
+      this._staffChairSteel = this._satin.clone();
+      this._staffChairSteel.color.set('#999d9f');
+      this._staffChairSteel.emissive.set('#222421');
+      this._staffChairSteel.metalness=.76;this._staffChairSteel.roughness=.32;
+      const {chair,shade:chairShade} = receptionChair(this._staffChairSteel);
+      chair.position.set(DESK.x + .56,0,DESK.z - len / 2 - .30);
       chair.rotation.y = -1.23;
       this.group.add(chair);
+      chairShade.position.add(chair.position);chairShade.rotation.copy(chair.rotation);
+      real.add(chairShade);
       chair.updateMatrixWorld(true);
       const b = new THREE.Box3().setFromObject(chair,true);
       this.colliders.push({name:'office_chair_mesh',minX:b.min.x,maxX:b.max.x,
         minZ:b.min.z,maxZ:b.max.z,top:b.max.y});
-      const parcels = receptionParcels();
-      parcels.position.set(9.40,0,3.67);
+      const {parcels,shade:parcelShade} = receptionParcels();
+      parcels.position.set(9.37,0,3.60);
       parcels.rotation.y=-.84;
       this.group.add(parcels);
+      parcelShade.position.copy(parcels.position);parcelShade.rotation.copy(parcels.rotation);
+      real.add(parcelShade);
       parcels.updateMatrixWorld(true);
       const stack = new THREE.Box3().setFromObject(parcels,true);
       this.colliders.push({name:'reception parcels',minX:stack.min.x,maxX:stack.max.x,

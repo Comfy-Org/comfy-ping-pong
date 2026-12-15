@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { contactPatches } from './CycleGeometry.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // Matt's IMG_0214, glass-door end of the desk. Local +Z is the front.
@@ -25,8 +26,10 @@ export function receptionChair(steel) {
   mesh(new THREE.CylinderGeometry(.036,.041,.18,16),frame,0,.28,0);
   mesh(new THREE.CylinderGeometry(.023,.025,.16,16),steel,0,.18,0);
   mesh(new THREE.CylinderGeometry(.052,.044,.056,16),steel,0,.118,0);
+  const contacts=[[0,0,.25,.20]];
   for(let i=0;i<5;i++){
     const a=i*2*Math.PI/5+.28, dx=Math.sin(a), dz=Math.cos(a);
+    contacts.push([dx*.281,dz*.281+.011,.043,.031]);
     // Flat die-cast spokes arch down towards a small swivelling twin wheel.
     const spoke=mesh(new THREE.BoxGeometry(.035,.036,.269),steel,dx*.158,.102,dz*.158);
     spoke.rotation.order='YXZ';spoke.rotation.y=a;spoke.rotation.x=.17;
@@ -37,6 +40,8 @@ export function receptionChair(steel) {
       wheel.rotation.order='YXZ';wheel.rotation.y=a;wheel.rotation.z=Math.PI/2;
     }
   }
+  const shade=contactPatches(contacts);
+  shade.position.y=.005;
   mesh(new RoundedBoxGeometry(.35,.075,.32,2,.024),frame,0,.366,-.018);
   const cushion=mesh(new RoundedBoxGeometry(.50,.089,.444,4,.04),hide,0,.441,.012);
   cushion.rotation.x=.033;
@@ -82,5 +87,5 @@ export function receptionChair(steel) {
   back.setIndex(idx);back.computeVertexNormals();mesh(back,hide,0,0,0);
   const seam=outline.map(i=>new THREE.Vector3(...pos.slice(i*3,i*3+3)));
   mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(seam,true),88,.0035,5,true),welt,0,0,0);
-  return chair;
+  return {chair,shade};
 }

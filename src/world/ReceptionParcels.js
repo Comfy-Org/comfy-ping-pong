@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { contactPatches } from './CycleGeometry.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // IMG_0214. The tall carton, flat parcel and thin taped box sit beside the
@@ -29,7 +30,15 @@ export function receptionParcels() {
   }
   carton(.08,0,.065,.36,.51,.30,brown,tape);
   carton(.08,.511,.065,.36,.082,.29,kraft,tape);
-  carton(-.14,0,-.09,.16,.44,.27,kraft,black);
+  carton(-.14,0,-.09,.16,.44,.27,kraft,tape);
+  // Black tape wraps down the camera-facing side of the slim upright parcel.
+  box(.164,.002,.049,black,-.14,.443,-.11);
+  box(.002,.438,.049,black,-.221,.22,-.11);
+  const ink=new THREE.MeshStandardMaterial({color:'#958d77',roughness:.65});
+  for(const y of [.076,.21,.353]){
+    box(.001,.004,.026,ink,-.2224,y,-.110);
+    box(.001,.012,.004,ink,-.2224,y+.006,-.119);
+  }
   carton(.20,0,-.13,.12,.32,.14,brown,tape);
   // Generic dispatch slip on the flat lid. Give it the dark stripes visible
   // from the lift hall without reproducing an address or tracking data.
@@ -41,7 +50,8 @@ export function receptionParcels() {
   const map=new THREE.CanvasTexture(paper);map.colorSpace=THREE.SRGBColorSpace;
   const slip=new THREE.Mesh(new THREE.PlaneGeometry(.15,.094),new THREE.MeshStandardMaterial({map}));
   slip.rotation.x=-Math.PI/2;slip.rotation.z=.12;slip.position.set(.13,.597,.08);group.add(slip);
-  return group;
+  const shade=contactPatches([[.08,.065,.26,.22],[-.14,-.09,.12,.19]]);
+  return {parcels:group,shade};
 }
 
 export function staffChairMat() {
