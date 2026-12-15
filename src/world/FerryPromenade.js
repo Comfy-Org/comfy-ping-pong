@@ -97,7 +97,14 @@ function cafeWharfEdge(w,solid) {
 // patinated piers. Only the straight café frontage is visible in that view.
 function cafeFrontRail(w,solid) {
   const iron=solid('#3f4947',.54), green=solid('#627771',.62);
-  const bronze=solid('#ab9063',.41), patina=solid('#9da796',.52);
+  const bronze=solid('#b19763',.36), patina=solid('#ffffff',.54);
+  const tarnish=new THREE.TextureLoader().load(new URL('./textures/ferry-rail-cap.webp',import.meta.url).href);
+  tarnish.colorSpace=THREE.SRGBColorSpace;
+  tarnish.wrapS=tarnish.wrapT=THREE.RepeatWrapping;
+  tarnish.repeat.setScalar(2.6);
+  patina.map=tarnish;patina.userData.groundTiling=true;
+  patina.emissiveMap=tarnish;patina.emissive.set('#747469');
+  bronze.emissive.set('#5e5035');bronze.metalness=.18;
   const count=Math.ceil(w.length/1.68), pitch=w.length/count;
   const lower=.17, waist=.88, head=1.09;
   w.box(iron,0,w.length,lower-.036,lower,-.024,.024);
@@ -123,12 +130,26 @@ function cafeFrontRail(w,solid) {
     if(i%4===0){
       turned(w.batch,green,x,z,[[.045,.153],[.068,.163],[.113,.163],[.124,.148],
         [.162,.148],[.17,.141],[1.125,.141],[1.143,.155],[1.17,.155]],8);
-      turned(w.batch,patina,x,z,[[1.168,.158],[1.192,.156],[1.217,.139],
-        [1.24,.103],[1.256,.057],[1.259,0]],16);
+      // A rolled seat and eight shallow raised seams follow the dome.
+      // Their radii and the finial profiles are estimated from the café view.
+      const dome=[[1.168,.157],[1.177,.164],[1.195,.162],[1.200,.155],
+        [1.220,.145],[1.247,.122],[1.270,.091],[1.285,.054],[1.291,.018],[1.292,0]];
+      turned(w.batch,patina,x,z,dome,32);
+      for(let rib=0;rib<8;rib++) {
+        const angle=rib*Math.PI/4;
+        const skin=(j,side)=>{
+          const [y,r]=dome[j],a=angle+side*.022;
+          return [x+(r+.0017)*Math.cos(a),y+.001,z+(r+.0017)*Math.sin(a)];
+        };
+        for(let j=4;j<dome.length-1;j++)
+          w.batch.quad(patina,skin(j-1,-1),skin(j,-1),skin(j,1),skin(j-1,1));
+      }
     }else{
       w.box(iron,u-.024,u+.024,.05,head+.015,-.027,.027);
-      turned(w.batch,bronze,x,z,[[head+.015,.029],[head+.029,.037],
-        [head+.051,.033],[head+.063,.019],[head+.066,0]],12);
+      w.box(iron,u-.045,u+.045,.053,.084,-.048,.048);
+      turned(w.batch,bronze,x,z,[[head+.015,.025],[head+.023,.032],[head+.030,.021],
+        [head+.037,.020],[head+.045,.032],[head+.059,.038],[head+.076,.033],
+        [head+.086,.021],[head+.093,0]],16);
     }
   }
 }
