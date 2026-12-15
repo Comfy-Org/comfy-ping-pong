@@ -179,7 +179,12 @@ for (const z of [diningZ - 0.48, diningZ + 0.48])
 // The reverse view at 1:01 shows a round pedestal at each end of the wood table.
 for (const offset of [-1.49,1.49]) {
   kitchenProp('cafe_table_kitchen.glb', 1.22, 0, diningZ+offset);
-  kitchenProp('cafe_chair_beige.glb', 1.96, 0, diningZ+offset, -90);
+  if (offset < 0) kitchenProp('cafe_chair_beige.glb', 1.96, 0, diningZ+offset, -90);
+  else {
+    // Beyond the green bag at 1:01 the cream chair faces the end of the
+    // table. Its rounded back rises behind the left half of the pedestal.
+    kitchenProp('cafe_chair_beige.glb', 1.37, 0, diningZ+offset+.64, 176);
+  }
 }
 
 const pier = KITCHEN_PIER;

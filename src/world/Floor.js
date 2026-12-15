@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { counterDisplay, diningSupplies, islandSetting, kitchenPierDisplay, kitchenPlanterVines, linedBasket } from './OfficeKitchenFixtures.js';
+import { boothSignFittings, counterDispenser, counterDisplay, diningSupplies, islandSetting, kitchenPierDisplay, kitchenPlanterVines, linedBasket, reflectBoothLight } from './OfficeKitchenFixtures.js';
 import { addDeskWindowFinishes } from './OfficeWindowShades.js';
 import { addOfficeWindowTree } from './OfficeWindowTree.js';
 import { finishWorktops, keyboardCase, desktopMouse, firstDeskAccessories } from './OfficePeripherals.js';
@@ -720,18 +720,27 @@ export function buildFloor(scene, shell, arena) {
   const sinkX = cabinetStart + 1.8, halfSink = 0.29;
   const leftEdge = cabinetStart - 0.02, rightEdge = cabinetEnd + 0.02;
   cabinetBox(run,.095,.53,toe,center,0,back+.265);
-  cabinetBox(run,.72,.595,wood,center,.095,back+.296);
+  // Leave a real recess beneath the quartz cutout for the steel bowl.
+  for(const [start,end] of [[cabinetStart,sinkX-halfSink],[sinkX+halfSink,cabinetEnd]])
+    cabinetBox(end-start,.72,.595,wood,(start+end)/2,.095,back+.296);
+  cabinetBox(halfSink*2,.59,.595,wood,sinkX,.095,back+.296);
   for (const [start, end] of [[leftEdge, sinkX - halfSink], [sinkX + halfSink, rightEdge]]) {
     cabinetBox(end - start, 0.055, 0.66, quartz, (start + end) / 2, 0.82, back + 0.32);
   }
   for (const [front, rear] of [[-0.01, 0.16], [0.52, 0.65]]) {
     cabinetBox(2 * halfSink, 0.055, rear - front, quartz, sinkX, 0.82, back + (front + rear) / 2);
   }
-  cabinetBox(2 * halfSink, 0.02, 0.36, brushed, sinkX, 0.69, back + 0.34);
+  const basin=mat('#b4b5af',{envMap:binReflection,metalness:.78,roughness:.29});
+  cabinetBox(2 * halfSink, 0.02, 0.36, basin, sinkX, 0.69, back + 0.34);
   for (const side of [-1, 1]) {
-    cabinetBox(0.015, 0.17, 0.36, brushed, sinkX + side * halfSink, 0.70, back + 0.34);
-    cabinetBox(2 * halfSink, 0.17, 0.015, brushed, sinkX, 0.70, back + 0.34 + side * 0.18);
+    cabinetBox(0.015, 0.17, 0.36, basin, sinkX + side * halfSink, 0.70, back + 0.34);
+    cabinetBox(2 * halfSink, 0.17, 0.015, basin, sinkX, 0.70, back + 0.34 + side * 0.18);
   }
+  const strainer=new THREE.Mesh(new THREE.RingGeometry(.024,.041,24),basin);
+  strainer.rotation.x=-Math.PI/2;strainer.position.set(sinkX,.711,back+.32);
+  cabinets.add(strainer);
+  const drain=new THREE.Mesh(new THREE.CircleGeometry(.024,24),toe);
+  drain.rotation.copy(strainer.rotation);drain.position.copy(strainer.position);cabinets.add(drain);
   cabinetBox(run, 0.57, 0.045, quartz, center, 0.875, back + 0.025, { cast: false });
   // Small cream tiles and the wash from the strip beneath the uppers in
   // the walkthrough. The baked light shares one surface across the run.
@@ -740,13 +749,25 @@ export function buildFloor(scene, shell, arena) {
   const wash=brush.createLinearGradient(0,0,0,128);
   wash.addColorStop(0,'#fff0c8');wash.addColorStop(.16,'#f3e0c6');wash.addColorStop(1,'#c9c4b8');
   brush.fillStyle=wash;brush.fillRect(0,0,1024,128);
-  brush.fillStyle='rgba(113,104,92,.32)';
-  for(let i=0;i<=50;i++)brush.fillRect(i*1024/50,0,1.3,128);
-  for(let i=0;i<=6;i++)brush.fillRect(0,i*128/6,1024,1.2);
+  // At 0:46 the long cream courses catch a pale bevel along each bed joint.
+  // Vertical joints are faint in the pan. The tile length is estimated.
+  const tileWidth=48, tileHeight=128/6;
+  for(let row=0;row<6;row++){
+    const y=row*tileHeight;
+    for(let x=(row%2)*tileWidth/2-tileWidth;x<1024;x+=tileWidth){
+      const warmth=.025*(1+Math.sin(x*.87+row*5.29));
+      brush.fillStyle='rgba(164,142,106,'+warmth+')';
+      brush.fillRect(x+1,y+1,tileWidth-2,tileHeight-1);
+      brush.fillStyle='rgba(117,110,93,.12)';brush.fillRect(x,y,.7,tileHeight);
+    }
+    brush.fillStyle='rgba(125,114,98,.22)';brush.fillRect(0,y,1024,.75);
+    brush.fillStyle='rgba(255,247,216,.8)';brush.fillRect(0,y+.8,1024,.96);
+  }
   const ceramic=canvasTex(field);
   const backsplash=new THREE.Mesh(new THREE.PlaneGeometry(run,.56),mat(0xffffff,{
-    map:ceramic,emissive:0xa19178,emissiveMap:ceramic,roughness:.39}));
+    map:ceramic,emissive:0xb4a998,emissiveMap:ceramic,roughness:.39}));
   backsplash.position.set(center,1.155,back+.049);cabinets.add(backsplash);
+  const cabinetLabel=mat(0xe2dac7,{emissive:0x686253}), labelHeaders=[mat(0x514d44),mat(0x7d8e74)];
   const panels = 8;
   const step = run / panels;
   for (let i = 0; i < panels; i++) {
@@ -764,6 +785,12 @@ export function buildFloor(scene, shell, arena) {
         cabinetBox(step-.012,pitch-.007,.027,wood,x,bottom,back+.617);
         cabinetBox(.145,.016,.037,brushed,x,bottom+pitch-.047,back+.648,{cast:false});
       }
+    }
+    if(i>=6){
+      // Two pale labels below the handles are visible to the right of the
+      // snack shelves. Their small print is unresolved in both passes.
+      cabinetBox(.151,.060,.002,cabinetLabel,x,.669,back+.632,{cast:false});
+      cabinetBox(.151,.010,.002,labelHeaders[i-6],x,.719,back+.634,{cast:false});
     }
     cabinetBox(step-.010,.84,.36,wood,x,1.44,back+.18);
     const edge=x+(i%2===0?1:-1)*(step/2-.064);
@@ -794,7 +821,10 @@ export function buildFloor(scene, shell, arena) {
   cabinetBox(.015, .081, .019, appliance, brewerX + .079, .954, back + .335);
   for (const y of [.951, 1.027])
     cabinetBox(.037, .012, .019, appliance, brewerX + .067, y, back + .335);
-  const snacks = counterDisplay();
+  const dispenser=counterDispenser();
+  dispenser.position.set(cabinetStart+1.37,.875,back+.34);
+  cabinets.add(dispenser);
+  const snacks = counterDisplay(binReflection);
   snacks.position.set(center+.26,.875,back+.40);
   cabinets.add(snacks);
   // The blue hashtag stands on the booth table against a pale blue-violet alcove wall.
@@ -815,7 +845,7 @@ export function buildFloor(scene, shell, arena) {
   }
   const weave = canvasTex(felt);
   weave.repeat.set(5,6);
-  box(1.88, 2.52, 0.08, mat(0xffffff, { map: weave, roughness: 1 }), BOOTH_X, 0,
+  box(1.88, 2.52, 0.08, mat(0xffffff, { map: weave, emissive: 0x67626a, emissiveMap: weave, roughness: 1 }), BOOTH_X, 0,
     KITCHEN.maxZ - 0.15, { cast: false });
   // The white return behind the left-hand bench ends just before the
   // basket. Its length and position are inferred from the seat in the video.
@@ -829,7 +859,9 @@ export function buildFloor(scene, shell, arena) {
   basket.position.set(binX,.018,binZ);
   g.add(basket);
   solid(binX-.11,binX+.11,binZ-.11,binZ+.11,'booth wastebasket');
-  boothSign(g, BOOTH_X, KITCHEN.maxZ - 0.42);
+  const signZ=KITCHEN.maxZ-.42;
+  boothSign(g, BOOTH_X, signZ);
+  const signCenter=wing.localToWorld(new THREE.Vector3(BOOTH_X,1.17,signZ-.081));
   g = floor;
   const dining=arena.props.find(prop=>prop.file==='dining_table_wood_kitchen.glb');
   if(dining){
@@ -865,12 +897,26 @@ export function buildFloor(scene, shell, arena) {
       finish.emissiveMap=walnut;finish.emissive.set('#7b6d5c');
       finish.roughness=.34;
       diningRoom.apply(finish,{strength:.56,blur:1.6,normalWeight:.12});
+      reflectBoothLight(finish,signCenter,1.52,.98);
     });
     const supplies=diningSupplies(binReflection);
     supplies.position.copy(dining.obj.position);
     supplies.position.y=new THREE.Box3().setFromObject(dining.obj).max.y;
     supplies.quaternion.copy(dining.obj.quaternion);
     g.add(supplies);
+  }
+  // Both white tops share the same satin finish. The sign is visible in the
+  // one behind the bag at 1:01 and fades as the viewer turns back to the aisle.
+  let pedestalFinish;
+  for(const prop of arena.props.filter(p=>p.file==='cafe_table_kitchen.glb')){
+    prop.obj.traverse(mesh=>{
+      if(!mesh.isMesh || mesh.material.name!=='satin')return;
+      if(!pedestalFinish){
+        pedestalFinish=mesh.material.clone();
+        reflectBoothLight(pedestalFinish,signCenter,.94,.64);
+      }
+      mesh.material=pedestalFinish;
+    });
   }
   const island = arena.props.find(prop => prop.file === 'kitchen_island.glb');
   if (island) {
@@ -1122,7 +1168,7 @@ function boothSign(group, x, z) {
   const casing = new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{
     depth:.075,bevelEnabled:true,bevelSize:.005,bevelThickness:.005,bevelSegments:2,
   }),new THREE.MeshStandardMaterial({color:0x242734,roughness:.4}));
-  sign.add(casing);
+  sign.add(casing,boothSignFittings());
 
   const faceCanvas = document.createElement('canvas');
   faceCanvas.width = 192; faceCanvas.height = 208;
@@ -1137,8 +1183,8 @@ function boothSign(group, x, z) {
   const edge = new Path2D();
   outline(edge,outer); outline(edge,hole);
   face.lineJoin = 'round';
-  face.strokeStyle = '#2849bd'; face.lineWidth = .031; face.stroke(edge);
-  face.strokeStyle = '#20283d'; face.lineWidth = .013; face.stroke(edge);
+  face.strokeStyle = '#2849bd'; face.lineWidth = .014; face.stroke(edge);
+  face.strokeStyle = '#20283d'; face.lineWidth = .006; face.stroke(edge);
   const faceGeo = new THREE.ShapeGeometry(shape);
   const xy = faceGeo.getAttribute('position'), uv = faceGeo.getAttribute('uv');
   for (let i=0; i<xy.count; i++)
