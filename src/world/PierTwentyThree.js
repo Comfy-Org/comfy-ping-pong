@@ -130,6 +130,47 @@ function cafeSign(batch,w,parent,metal) {
   for(const h of [-.19,0,.19])w.box(cream,axis-.105,axis+.105,y+h-.045,y+h+.045,d+.62,d+1.11);
 }
 
+// The July street view places the US flag south of the projecting sign and
+// the yellow pennant north of it. The short poles are fixed behind the fascia.
+function cafeRoofFlags(batch,w,parent,polePaint) {
+  const textile=document.createElement('canvas');textile.width=384;textile.height=208;
+  const ctx=textile.getContext('2d');
+  ctx.fillStyle='#e9dfcc';ctx.fillRect(0,0,384,208);
+  ctx.fillStyle='#a74b45';
+  for(let row=0;row<13;row+=2)ctx.fillRect(0,row*16,384,16);
+  ctx.fillStyle='#34415d';ctx.fillRect(0,0,154,112);
+  ctx.fillStyle='#ebe8d9';
+  for(let row=0;row<9;row++) {
+    for(let col=0;col<(row%2?5:6);col++) {
+      const cx=(col+.5+(row%2)*.5)*154/6, cy=(row+1)*11.2;
+      ctx.beginPath();
+      for(let k=0;k<10;k++){
+        const radius=k%2?1.35:3.6, a=(k/5-.5)*Math.PI;
+        const x=cx+radius*Math.cos(a),y=cy+radius*Math.sin(a);
+        if(k)ctx.lineTo(x,y);else ctx.moveTo(x,y);
+      }
+      ctx.closePath();ctx.fill();
+    }
+  }
+  const map=new THREE.CanvasTexture(textile);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+  for(const [u,top,width,height,paint,print] of [
+    [-876.64,4.03,.79,.416,'#ffffff',map],[-882.0,4.0,.69,.40,'#e8be48',null],
+    [-887.8,3.81,.55,.32,'#d5c7ac',null]]) {
+    beam(batch,polePaint,w.point(u,3.11,-.14),w.point(u,top+.045,-.14),.024);
+    const geo=new THREE.PlaneGeometry(1,1,12,3);
+    const vertices=geo.attributes.position;
+    for(let i=0;i<vertices.count;i++){
+      const t=vertices.getX(i)+.5, v=vertices.getY(i)+.5;
+      const drop=.12*t+.028*t*Math.sin(t*6+v);
+      const fold=t*(.096*Math.sin(t*8+.65*v)+.025*Math.sin(t*16+v));
+      vertices.setXYZ(i,...w.point(u+width*t*.42,top-height*(1-v)-drop,-.14-width*t*.88+fold));
+    }
+    geo.computeVertexNormals();
+    const fabric=new THREE.MeshStandardMaterial({color:paint,map:print,side:THREE.DoubleSide,roughness:1});
+    parent.add(new THREE.Mesh(geo,fabric));
+  }
+}
+
 function buildCafe(batch,ground,wall,solid,parent,m,buildings,project) {
   const wallAt=(a,b)=>wall(xy(a),xy(b));
   const south=cafe[0],north=cafe.at(-1);
@@ -159,6 +200,8 @@ function buildCafe(batch,ground,wall,solid,parent,m,buildings,project) {
   }
   w.box(frame,frontNorth-.06,frontSouth+.06,2.98,3.11,-.06,.29);
   w.box(blue,frontNorth-.08,frontSouth+.09,3.10,3.18,-.075,.32);
+  const soffit=solid('#714437'), sashLight=solid('#416489'), sashShadow=solid('#182c40');
+  w.box(soffit,frontNorth,frontSouth,2.975,3.025,.055,.285);
   const shade=solid('#ebe7d5');
   for(const u of [-873.67,-880.09,-886.21]){
     const [x,,z]=w.point(u,2.98,.16);
@@ -173,11 +216,22 @@ function buildCafe(batch,ground,wall,solid,parent,m,buildings,project) {
   const streetProbe=new RoomReflectionProbe(new URL('./textures/pier-23-street-probe.webp',import.meta.url).href,{
     origin:xy([-880,12.75]),axis:[1,0],min:[-85,.055,-75],max:[85,40,75],capture:[0,1.74,0]
   });
-  const streetGlass=streetProbe.apply(solid('#242a2a',.24),{strength:.99,blur:.28});
+  const upperGlass=streetProbe.apply(solid('#303536',.23),{strength:.99,blur:.18,normalWeight:.68});
+  const lowerGlass=streetProbe.apply(solid('#171b1c',.25),{strength:.88,blur:.27,normalWeight:.20});
   for(const u of [-874.47,-876.56,-880.56,-882.76,-885.12,-887.55]){
-    w.box(blue,u-.79,u+.79,.88,2.70,.025,.114);
-    w.panel(streetGlass,u-.68,u+.68,1.00,2.59,.12);
-    w.box(blue,u-.70,u+.70,1.78,1.835,.126,.155);w.box(blue,u-.86,u+.86,.86,.95,.048,.21);
+    // Double-hung sash: the upper pane sits behind the moving lower sash.
+    w.box(blue,u-.79,u+.79,.88,2.70,.025,.101);
+    w.panel(upperGlass,u-.683,u+.683,1.80,2.59,.105);
+    w.panel(lowerGlass,u-.683,u+.683,.988,1.79,.132);
+    for(const edge of [u-.70,u+.686]){
+      w.box(sashShadow,edge,edge+.014,.975,2.605,.102,.144);
+    }
+    w.box(sashShadow,u-.705,u+.705,2.591,2.614,.103,.134);
+    w.box(blue,u-.711,u+.711,1.765,1.827,.13,.176);
+    w.box(sashLight,u-.710,u+.710,1.824,1.837,.135,.176);
+    w.box(blue,u-.84,u+.84,.874,.947,.055,.207);
+    batch.quad(sashLight,w.point(u-.84,.947,.207),w.point(u+.84,.947,.207),
+      w.point(u+.84,.974,.106),w.point(u-.84,.974,.106));
   }
   const patio=wallAt(cafe[8],cafe[9]);
   for(const u of [1.55,4.15]) {
@@ -211,14 +265,7 @@ function buildCafe(batch,ground,wall,solid,parent,m,buildings,project) {
     beam(batch,bracket,w.point(u,.16,.065),w.point(u,.433,.50),.038);
   }
   cafeSign(batch,w,parent,frame);
-  for(const [u,color,lift] of [[-882.2,'#d1a52d',.84],[-885.4,'#9c6554',1.06],[-888.2,'#d1cabb',.64]]) {
-    beam(batch,frame,w.point(u,3.13,.04),w.point(u,3.15+lift,.04),.027);
-    const cloth=solid(color),h=3.13+lift;
-    batch.quad(cloth,w.point(u,h-.02,.04),w.point(u+.33,h-.07,.18),
-      w.point(u+.36,h-.43,.18),w.point(u,h-.42,.04));
-    batch.quad(cloth,w.point(u+.33,h-.07,.18),w.point(u+.64,h-.15,.10),
-      w.point(u+.67,h-.46,.10),w.point(u+.36,h-.43,.18));
-  }
+  cafeRoofFlags(batch,w,parent,frame);
   w.box(blue,-892.9,-889.22,2.19,2.99,.02,.12);
   w.panel(cream,-892.83,-889.29,2.25,2.93,.128);
   facadeLettering(parent,w,'PIER 23   CAFE',-891.06,2.65,.14,3.25,.39,'#373b36');
