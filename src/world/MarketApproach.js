@@ -1,4 +1,5 @@
-import { allowMissionFixtures, buildMissionSteuart, missionCrosswalks, missionHotelWalk } from './MissionSteuart.js';
+import { allowAnnexLandings, buildAnnexLandings } from './RinconAnnex.js';
+import { annexWalks, allowMissionFixtures, buildMissionSteuart, missionCrosswalks, missionHotelWalk } from './MissionSteuart.js';
 import { allowSteuartFixtures, buildSteuartJunction, junctionTracks } from './SteuartJunction.js';
 import { steuartThreshold } from './OneMarketPlaza.js';
 import { allowFootprint } from './WalkableFootprint.js';
@@ -87,7 +88,7 @@ const courts = [
   [[-350.0,-119.3],[-350.4,-113.6],[-379.0,-114.4],[-378.8,-119.7],[-350.0,-119.3]],
 ];
 
-const walks = [promenade, plazaEntry, courtWalk, courtWest, steuartWalk, missionSidewalk, missionHotelWalk, buildingWalk,
+const walks = [...annexWalks, promenade, plazaEntry, courtWalk, courtWest, steuartWalk, missionSidewalk, missionHotelWalk, buildingWalk,
   southWalk, courtLoop, westLink, eastLink, courtEast, marketWalk, marketPromenade, ferryLanding];
 const crossings = [crossing, donCheeCrossing, steuartCrossing, ...marketCrossings];
 const lamps = [[-360,-103],[-378,-103.3],[-397,-103.7],[-340,-102.6],[-319,-102.3]];
@@ -95,6 +96,7 @@ const lamps = [[-360,-103],[-378,-103.3],[-397,-103.7],[-340,-102.6],[-319,-102.
 const oneMarketZone = {id:'one-market',name:'One Market Plaza'};
 const islandZone = {id:'harry-bridges-plaza',name:'Harry Bridges Plaza'};
 const donCheeZone = {id:'don-chee-way',name:'Steuart St · Don Chee Way'};
+const annexZone = {id:'rincon-annex',name:'Mission St · Rincon Annex'};
 const courtZone = {id:'embarcadero-plaza',name:'Embarcadero Plaza'};
 
 export function marketApproachZone(x,z) {
@@ -103,6 +105,7 @@ export function marketApproachZone(x,z) {
   const pier=cruisePlazaZone(x,z) || northPointFrontZone(x,z) || pier23Zone(x,z) || pierNineteenZone(x,z) || pierHalfZone(x,z) || pierSevenZone(x,z) || pierFifteenZone(x,z) || pierNineZone(x,z) || broadwayWaterfrontZone(x,z) || pierFiveZone(x,z) || pierThreeZone(x,z) || pierOneZone(x,z);
   if (pier) return pier;
   if (onHarryBridgesPlaza(x,z)) return islandZone;
+  if (x >= -233.5 && x <= -201.5 && z >= -80.1 && z <= 31) return annexZone;
   if (x >= -405 && x <= -228 && z >= -88 && z <= 7) return oneMarketZone;
   if (x >= -310 && x <= -227 && z >= -105.6 && z <= -100.4) return donCheeZone;
   if (x >= -419 && x <= -303 && z >= -158 && z <= -102) return courtZone;
@@ -125,6 +128,7 @@ export function allowMarketApproach(extend, colliders) {
     }
   }
   allowFootprint(entranceApron,extend,.34);
+  allowAnnexLandings(extend);
   allowMissionFixtures(colliders);
   allowSteuartFixtures(colliders);
   allowBocceTerrace(extend,colliders);
@@ -181,6 +185,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   for(const [x,z] of [missionSidewalk[0],missionSidewalk.at(-1),buildingWalk.at(-1),steuartWalk.at(-1)]) {
     ground.floor(walk,[[x-1.5,z-1.38],[x+1.5,z-1.38],[x+1.5,z+1.38],[x-1.5,z+1.38]],.013);
   }
+  buildAnnexLandings(ground,wall,concrete);
   buildMissionSteuart(batch,ground,wall,solid,parent,{
     asphalt,concrete,white,yellow:solid('#d9ab42'),
   });

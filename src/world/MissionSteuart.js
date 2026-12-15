@@ -9,9 +9,12 @@ const northwest = [-229,-80.5], northeast = [-228.6,-102.2];
 const southwest = [-205.6,-80.1], southeast = [-205.2,-101.8];
 const waterfront = [-228.7,-157];
 export const missionHotelWalk = [northeast,[-227.3,-152.2],waterfront];
+// OSM 774719166–167 and 772237895/898. Both Mission sidewalks reach Spear.
+const spearWest=[-231.3,7.2], spearEast=[-207.5,7.6];
+export const annexWalks=[[southwest,[-206,-53.1],[-206.9,-15.3],spearEast],[northwest,spearWest]];
 export const missionCrosswalks = [
   [northwest,northeast], [northeast,southeast], [southeast,southwest],
-  [southwest,northwest], [waterfront,[-204,-152.9]],
+  [southwest,northwest], [waterfront,[-204,-152.9]], [spearEast,spearWest], [spearWest,[-231.6,29.5]],
 ];
 const poles = [
   [-230.6,-100.4,1,1],[-227.3,-81.9,1,-1],
@@ -74,7 +77,14 @@ function markedCrossing(batch,ground,wall,start,end,materials,ladder) {
 export function buildMissionSteuart(batch,ground,wall,solid,parent,materials) {
   const {asphalt,concrete} = materials;
   // Carry Mission's full roadbed beside the hotel and join Steuart at both ends.
-  ground.strip(asphalt,[[-217.4,-155.4],[-217.8,-104.7],[-218.1,-91.4],[-218.6,-80.3],[-218.9,-72]],17.5,-.108);
+  ground.strip(asphalt,[[-217.4,-155.4],[-217.8,-104.7],[-218.1,-91.4],[-218.6,-80.3],[-219.4,-50.9],[-220.5,-15.2],[-221.1,7.3],[-221.4,29.7]],19.9,-.108);
+  // Replace the cut in the older sidewalk slab with pavement on either side
+  // of the angled Mission curb lines and tie it into the Spear carriageway.
+  for(const [edge,side] of [[-235,-1],[-201,1]]) {
+    const curb=z=>-218.3-(z+80.2)*.033+side*9.95;
+    ground.floor(concrete,[[edge,-78],[curb(-78),-78],[curb(8.8),8.8],[edge,8.8]],0);
+  }
+  ground.strip(asphalt,[[-235,17.45],[-221.3,17.7],[-201,18.3]],19.2,-.105);
   ground.strip(asphalt,[[-244,-91.8],[-218.1,-91.4],[-198,-90.9]],16.5,-.106);
   for (const [i,[a,b]] of missionCrosswalks.entries()) {
     markedCrossing(batch,ground,wall,a,b,materials,i===0||i===4);
