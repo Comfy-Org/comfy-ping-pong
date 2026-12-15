@@ -2,6 +2,7 @@ import { postalLobbyZone } from './RinconPostalLobby.js';
 import { allowAnnexLandings, buildAnnexLandings } from './RinconAnnex.js';
 import { annexWalks, allowMissionFixtures, buildMissionSteuart, missionCrosswalks, missionHotelWalk } from './MissionSteuart.js';
 import { allowSteuartFixtures, buildSteuartJunction, junctionTracks } from './SteuartJunction.js';
+import { addOneMarketCurbCollisions, buildOneMarketCurb } from './OneMarketCurb.js';
 import { steuartThreshold } from './OneMarketPlaza.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import {allowNorthPointFront,northPointFrontZone} from './PierTwentyNine.js';
@@ -160,6 +161,7 @@ export function allowMarketApproach(extend, colliders) {
   allowAnnexLandings(extend,colliders);
   allowMissionFixtures(colliders);
   allowSteuartFixtures(colliders);
+  addOneMarketCurbCollisions(colliders);
   allowBocceTerrace(extend,colliders);
   allowHarryBridgesPlaza(extend,colliders);
   allowFerryBuilding(extend,colliders);
@@ -218,6 +220,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   buildMissionSteuart(batch,ground,wall,solid,parent,{
     asphalt,concrete,white,yellow:solid('#d9ab42'),
   });
+  buildOneMarketCurb(batch,wall,solid);
   buildSteuartJunction(batch,wall,solid,parent,[tracks[2].slice(-7),tracks[3].slice(-6),...junctionTracks]);
   for(const [a,b] of [[crossing[1],crossing[4]],[crossing.at(-3),crossing.at(-1)],
     [steuartCrossing[0],steuartCrossing.at(-1)],[marketCrossings[0][0],marketCrossings[0].at(-1)],[marketCrossings[1][5],marketCrossings[1][8]]])paintCrossing(batch,white,a,b);
