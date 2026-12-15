@@ -1,4 +1,4 @@
-import { spearEntranceSigns } from './SpearEntranceSigns.js';
+import { entranceDoorControls, spearEntranceSigns } from './SpearEntranceSigns.js';
 import { tenantLoungeConsole } from './TenantLoungeConsole.js';
 import { makeReceptionChair } from './ReceptionChair.js';
 import { addSnakePlanting } from './SnakePlanting.js';
@@ -1954,6 +1954,8 @@ export class Lobby {
     plaqueMount.add(signs.brand);
     const innerReturn=mount(RIGHT_ENTRY[0],RIGHT_ENTRY[1],.47,1.73);
     innerReturn.add(signs.medallion);
+    const controls=mount(RIGHT_ENTRY[0],RIGHT_ENTRY[1],.185,0);
+    controls.add(entranceDoorControls(this.reflections.environment('spear')));
     for(const face of [LEFT_ENTRY,RIGHT_ENTRY]){
       const mountPoint=mount(face[1],face[2],.5,1.55);
       this._box(.18,.197,.011,steel,0,-.0985,.009,{parent:mountPoint,cast:false});
