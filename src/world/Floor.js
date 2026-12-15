@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { counterDisplay, linedBasket } from './OfficeKitchenFixtures.js';
+import { counterDisplay, islandSetting, linedBasket } from './OfficeKitchenFixtures.js';
 import { addDeskWindowFinishes } from './OfficeWindowShades.js';
 import { addOfficeWindowTree } from './OfficeWindowTree.js';
 import { finishWorktops, keyboardCase, desktopMouse, firstDeskAccessories } from './OfficePeripherals.js';
@@ -784,18 +784,11 @@ export function buildFloor(scene, shell, arena) {
       mesh.material.needsUpdate=true;
     });
     const surface = new THREE.Box3().setFromObject(island.obj).max.y;
-    // The long axis of the rounded worktop turns with the desk wing.
-    const tray = new THREE.Group();
-    tray.name = 'Serving tray on kitchen island';
-    tray.quaternion.copy(island.obj.quaternion);
-    tray.position.set(-.66, 0, .04).applyQuaternion(tray.quaternion).add(island.obj.position);
-    tray.position.y = surface;
-    g.add(tray);
-    const enamel = mat(0x413d37, { roughness: .37 });
-    const trayBox = (w, h, d, x, y, z) => box(w, h, d, enamel, x, y, z, { parent: tray });
-    trayBox(.39, .009, .25, 0, 0, 0);
-    for (const z of [-.12, .12]) trayBox(.39, .025, .010, 0, .009, z);
-    for (const x of [-.19, .19]) trayBox(.010, .025, .23, x, .009, 0);
+    const serving=islandSetting();
+    serving.quaternion.copy(island.obj.quaternion);
+    serving.position.copy(island.obj.position);
+    serving.position.y=surface;
+    g.add(serving);
   }
   addDesktopDetails(g, arena.props);
   addMonitorDetails(g, arena.props);

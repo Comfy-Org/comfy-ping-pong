@@ -1,20 +1,21 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+function piece(parts, geometry, tint, x, y, z) {
+  geometry.translate(x,y,z);
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+  flat.deleteAttribute('uv');
+  const colors = new Float32Array(flat.attributes.position.count * 3);
+  for (let i=0; i<colors.length; i+=3) tint.toArray(colors,i);
+  flat.setAttribute('color',new THREE.BufferAttribute(colors,3));
+  parts.push(flat);
+}
+
 // Counter display visible beyond the island at 0:46. Product colors and
 // sizes are estimated; no brand marks are legible in the walkthrough.
 export function counterDisplay() {
   const rack = [], goods = [];
   const frame = new THREE.Color('#534a40'), metal = new THREE.Color('#bbb9af');
-  function piece(parts, geometry, tint, x, y, z) {
-    geometry.translate(x,y,z);
-    const flat = geometry.index ? geometry.toNonIndexed() : geometry;
-    flat.deleteAttribute('uv');
-    const colors = new Float32Array(flat.attributes.position.count * 3);
-    for (let i=0; i<colors.length; i+=3) tint.toArray(colors,i);
-    flat.setAttribute('color',new THREE.BufferAttribute(colors,3));
-    parts.push(flat);
-  }
   const box = (w,h,d) => new THREE.BoxGeometry(w,h,d);
   const packetColors = ['#bd6151','#bda04e','#62867d','#9c4b62','#dfc487','#688892']
     .map(c=>new THREE.Color(c));
@@ -106,4 +107,41 @@ export function linedBasket() {
   basket.name='Lined wastebasket by the booth';
   basket.add(liner);
   return basket;
+}
+
+// Serving items on the island at 1:02. Keep the near edge clear for a drink.
+// The packet colors are visible; the print on the upright card is indistinct.
+export function islandSetting() {
+  const pieces=[];
+  const add=(geo,tint,x,y,z)=>piece(pieces,geo,new THREE.Color(tint),x,y,z);
+  function layer(w,h,d,tint,x,y,z) { add(new THREE.BoxGeometry(w,h,d),tint,x,y+h/2,z); }
+  for(const [x,z,twist] of [[-.70,.07,-.12],[-.19,-.20,.16]]){
+    const shell=new THREE.CylinderGeometry(.114,.090,.042,4).rotateY(Math.PI/4);
+    shell.scale(1.32,1,1).rotateY(twist);
+    add(shell,'#282d2a',x,.023,z);
+    add(new THREE.BoxGeometry(.213,.008,.166).rotateY(twist),'#c7c7b9',x,.049,z);
+    add(new THREE.BoxGeometry(.132,.002,.090).rotateY(twist),'#d9d2bf',x,.054,z);
+  }
+  const bowl=new THREE.LatheGeometry([[.050,0],[.070,.011],[.102,.045],[.097,.048],[.065,.018],[.048,.012]]
+    .map(([r,y])=>new THREE.Vector2(r,y)),24);
+  add(bowl,'#d4c6a9',-.64,.001,-.245);
+  for(let i=0;i<5;i++){
+    const rotation=.025*Math.sin(2*i);
+    add(new THREE.BoxGeometry(.244,.009,.156).rotateY(rotation),
+      i%2?'#347354':'#578566',.42+.006*Math.cos(1.4*i),.008+i*.009,.20);
+  }
+  layer(.175,.005,.105,'#e8e6d4',.425,.050,.201);
+  const card=new THREE.PlaneGeometry(.165,.207).rotateX(-.13);
+  add(card,'#d7a6ba',.14,.105,-.04);
+  add(new THREE.PlaneGeometry(.165,.207).rotateX(Math.PI+.13),'#d4c6bd',.14,.105,-.068);
+  for(const [w,h,tint,x,y] of [[.145,.028,'#8a6076',0,.182],[.075,.073,'#baa5b2',-.027,.109],
+    [.042,.053,'#d7c9b3',.040,.108],[.127,.021,'#e5d7c7',0,.041]]){
+    add(new THREE.PlaneGeometry(w,h).rotateX(-.13),tint,.14+x,y,-.038-(y-.105)*.131);
+  }
+  const mesh=new THREE.Mesh(mergeGeometries(pieces),new THREE.MeshStandardMaterial({
+    vertexColors:true,roughness:.57,side:THREE.DoubleSide,
+  }));
+  mesh.name='Serving dishes and napkins on the kitchen island';
+  mesh.castShadow=mesh.receiveShadow=true;
+  return mesh;
 }
