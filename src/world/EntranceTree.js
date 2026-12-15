@@ -91,7 +91,7 @@ function barkTexture(random) {
   return map;
 }
 
-function branchGeometry(path, sides) {
+export function branchGeometry(path, sides) {
   const points = path.map(([x,y,z]) => new THREE.Vector3(x,y,z));
   const curve = new THREE.CatmullRomCurve3(points);
   const segments = 3*(points.length-1);

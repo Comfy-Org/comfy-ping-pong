@@ -13,6 +13,7 @@ import { ferryZone } from './SouthFerryTerminal.js';
 import { pierZone } from './Pier14.js';
 import { waterbarZone } from './Waterbar.js';
 import { addEntrancePlanters } from './EntrancePlanters.js';
+import { PollardedPlanes } from './PollardedPlanes.js';
 import { EntranceTrees } from './EntranceTree.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { captureEnvironment } from './ReflectionProbe.js';
@@ -2017,6 +2018,7 @@ export class Lobby {
   /** Street trees: thin-trunked planes along 201 Spear and Howard, dense round ficus across Spear. */
   _trees(list) {
     const wood = [], crowns = [];
+    const pollards = new PollardedPlanes();
     const colors = [];
     const rnd = mulberry(7);
     const up = new THREE.Vector3(0, 1, 0);
@@ -2044,6 +2046,10 @@ export class Lobby {
         this.group.add(tree);
         continue;
       }
+      if (kind === 'pollarded') {
+        pollards.add(x,z,rnd,mulberry(196662083+Math.round(x)),limb);
+        continue;
+      }
       const frontage = x > HOWARD.near && x <= EAST_X && z < SPEAR.near && z >= BACK_Z;
       const crownHeight = frontage ? 10.5 + rnd() * 3.2 : 0;
       const lean = (rnd() - 0.5) * 0.7;
@@ -2056,27 +2062,12 @@ export class Lobby {
       for (let i = 0; i < count; i++) {
         const angle = start + i * Math.PI * 2 / count + rnd() * 0.6;
         const dx = Math.cos(angle), dz = Math.sin(angle);
-        const spread = (kind === 'pollarded' ? 3.8 : 2.2) * (0.50 + rnd() * 0.50);
+        const spread = 2.2 * (0.50 + rnd() * 0.50);
         const origin = frontage ? fork.clone().lerp(leader, i / count) : fork;
         const elbow = origin.clone().add(new THREE.Vector3(dx * spread * 0.65, 0.8 + rnd(), dz * spread * 0.65));
         const tip = new THREE.Vector3(x + dx * spread, frontage ? crownHeight - 3 + i * 0.43 + rnd()
           : fork.y + 3.3 + rnd() * 1.4, z + dz * spread);
         limb(wood, origin, elbow, frontage ? 0.112 : 0.089); limb(wood, elbow, tip, 0.058);
-        if (kind === 'pollarded') {
-          // Above each pruning head, lift fine shoots off a curving scaffold.
-          for (let shoot=0; shoot<5; shoot++) {
-            const theta=angle+shoot*1.9;
-            const lift=1+rnd(), spread=1.05+.20*shoot;
-            const dxShoot = Math.cos(theta), dzShoot = Math.sin(theta);
-            const bend = tip.clone().add(new THREE.Vector3(dxShoot*spread, .65 + lift*.3, dzShoot*spread));
-            const end = bend.clone().add(new THREE.Vector3(dxShoot*.55 + dx*.25, lift, dzShoot*.55 + dz*.25));
-            limb(wood,tip,bend,.039);
-            limb(wood,bend,end,.025);
-            const twig=end.clone().add(new THREE.Vector3(Math.cos(theta+.72)*.51,.56,Math.sin(theta+.72)*.51));
-            limb(wood,end,twig,.014);
-          }
-          continue;
-        }
         const radius = 1.85 + rnd() * 0.45;
         for (let layer = 0; layer < 3; layer++) {
           const rot = new THREE.Quaternion().setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.8, angle + layer * Math.PI / 3, (rnd() - 0.5) * 0.6, 'YXZ'));
@@ -2095,6 +2086,7 @@ export class Lobby {
       this.group.add(mesh);
     };
     batch(new THREE.CylinderGeometry(0.65, 1, 1, 7), new THREE.MeshStandardMaterial({ color: '#837565', roughness: 0.98 }), wood);
+    pollards.finish(this.group,entranceTrees.bark,batch);
     // Small groups of leaves build a broken silhouette and let daylight through.
     // All the trees share one alpha-tested texture and one foliage draw call.
     const [leaf, brush] = canvas(192);
@@ -3517,19 +3509,22 @@ function addPrunedFicus(x, z, random, wood, foliage, colors, limb, scale) {
         // Overlapping leaf sprays follow each limb from the shaded interior
         // to its drooping tip. Smaller outer sprays break up the crown edge.
         for (let spray=0; spray<10; spray++) {
-          const t = .4 + .74*random();
+          const fringe = spray%3===0;
+          const t = fringe ? .84+.36*random() : .38+.65*random();
           const center = elbow.clone().lerp(tip, t);
           const across = (random()-.5)*1.9;
           center.x += dx*.48 - dz*across;
           center.z += dz*.48 + dx*across;
-          center.y += 1.0 - 1.7*Math.abs(t-.83) + (random()-.5)*1.65;
+          center.y += fringe
+            ? -.94 - 2.10*(t-.84) - .70*Math.max(0,-dz) + (random()-.5)*1.10
+            : .92 - 1.7*Math.abs(t-.83) + (random()-.5)*1.65;
           const sun = Math.max(0, (center.y-height)/2);
           const rot = new THREE.Quaternion().setFromEuler(new THREE.Euler(
             .3 + random()*.85, yaw + spray*2.4, (random()-.5)*.9, 'YXZ'));
-          const size = 1.9 + random()*1.65;
-          foliage.push(new THREE.Matrix4().compose(center,rot,new THREE.Vector3(size*scale.x,size*.85,1)));
-          colors.push(new THREE.Color().setHSL(.29 + random()*.034, .22 + random()*.10,
-            .28 + sun*.24 + random()*.12, THREE.SRGBColorSpace));
+          const size = fringe ? 1.76 + random()*1.15 : 1.95 + random()*1.50;
+          foliage.push(new THREE.Matrix4().compose(center,rot,new THREE.Vector3(size*scale.x,size*(fringe ? 1.28 : .87),1)));
+          colors.push(new THREE.Color().setHSL(.316 + random()*.040, .22 + random()*.10,
+            (fringe ? .24 : .32) + sun*.24 + random()*.12, THREE.SRGBColorSpace));
         }
         continue;
       }
