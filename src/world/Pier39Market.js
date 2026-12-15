@@ -47,10 +47,10 @@ const beds=[[-2.68,.58,-2.25,4.33],[-2.68,4.35,1.23,4.84],
   [1.31,4.35,4.76,4.84],[4.85,4.35,7.63,4.84]];
 
 export function addMarketFurniture(project,colliders){
-  const blockPolygon=(name,outline)=>{
-    allowFootprint(ring(outline).map(project),(minX,maxX,minZ,maxZ)=>colliders.push({name,minX,maxX,minZ,maxZ}),0,.16);
+  const blockPolygon=(name,outline,step=.16)=>{
+    allowFootprint(ring(outline).map(project),(minX,maxX,minZ,maxZ)=>colliders.push({name,minX,maxX,minZ,maxZ}),0,step);
   };
-  const block=(name,x0,d0,x1,d1)=>blockPolygon(name,[[x0,d0],[x1,d0],[x1,d1],[x0,d1]]);
+  const block=(name,x0,d0,x1,d1,step)=>blockPolygon(name,[[x0,d0],[x1,d0],[x1,d1],[x0,d1]],step);
   addCarouselObstacles(block,blockPolygon);
   addStageObstacles(block,blockPolygon);
   addBayViewObstacles(block);
