@@ -100,6 +100,9 @@ const KINDS = {
   },
 };
 
+// The other white pickup in IMG_0212/0213 has a single row of seats and
+// carries a pale load on a rack over its cab. It is a parked variant only.
+KINDS.workPickup={...KINDS.pickup,roofR:3.01,deckZ:3.18,workRack:true};
 /** Which kind each car index gets: mostly sedans and SUVs, with a van and a bus every so often. */
 const SEQ = ['sedan', 'suv', 'compact', 'fastback', 'hatch', 'suvL', 'sedan', 'van', 'suv', 'compact', 'fastback', 'sedan', 'hatch', 'bus', 'suv', 'suvL'];
 
@@ -125,6 +128,8 @@ export function loadCars() {
       glass: new THREE.MeshStandardMaterial({ color: '#25313b', roughness: 0.06, metalness: 0.7 }),
       cabinGlass: new THREE.MeshPhongMaterial({ color: '#52616a', transparent: true, opacity: 0.40, depthWrite: false }),
       trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.3 }),
+      rackMetal: new THREE.MeshStandardMaterial({vertexColors:true,roughness:.28,metalness:.44,
+        emissive:'#191b1c',envMapIntensity:1.10}),
       lights: new THREE.MeshBasicMaterial({ vertexColors: true }),
       wheel: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.45 }),
       shadow: new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.6, depthWrite: false }),
@@ -177,6 +182,13 @@ export function makeCar(i, opts = {}) {
   blob.renderOrder = -1;
   obj.add(blob, body, glass, trim, lights);
 
+  if (g.stock) {
+    const metal=finishes?.rackMetal ?? mats.rackMetal;
+    const load=new THREE.Mesh(g.stock,metal);
+    load.name='Spear work rack stock and tool chest';
+    load.castShadow=load.receiveShadow=true;
+    obj.add(load);
+  }
   if (k.autonomous) addWaymoLettering(obj, k);
   for (const [x, z] of g.wheelAt) {
     const w = new THREE.Mesh(g.wheel, mats.wheel);
@@ -189,7 +201,7 @@ export function makeCar(i, opts = {}) {
     obj.add(w);
   }
   return {
-    obj, len: k.L, width: k.W, height: k.H + (k.autonomous ? 0.62 : 0), kind,
+    obj, len: k.L, width: k.W, height: k.workRack ? WORK_RACK_TOP : k.H + (k.autonomous ? 0.62 : 0), kind,
     setBraking(active) {
       lights.geometry = active ? g.brakingLights : g.lights;
     },
@@ -207,12 +219,14 @@ export class VehicleFinishes {
       color: '#293545', reflectivity: 0.34, opacity: 0.86, side: THREE.FrontSide,
     });
     this.busGlass = reflections.glass(viewpoint, { color: '#26343d', reflectivity: 0.45 });
+    this.rackMetal=mats.rackMetal.clone();
+    this.rackMetal.envMap=this.envMap;
     this.paints = new Map();
   }
 
   setEnvironment(texture) {
     this.envMap = texture;
-    for (const material of [this.glass, this.tintedGlass, this.busGlass, ...this.paints.values()]) {
+    for (const material of [this.glass, this.tintedGlass, this.busGlass, this.rackMetal, ...this.paints.values()]) {
       material.envMap = texture;
       material.needsUpdate = true;
     }
@@ -235,12 +249,12 @@ function vehiclePaint(color, envMap, k) {
     envMap: envMap ?? null, envMapIntensity: 1.55,
   });
   const front = k.L / 2 - k.cowl - 0.08;
-  const pillar = k.van ? k.L / 2 - k.deckZ : (k.L - k.roofF - k.roofR) / 2 + 0.1;
+  const pillar = k.workRack ? k.L/2-k.deckZ+.04 : k.van ? k.L / 2 - k.deckZ : (k.L - k.roofF - k.roofR) / 2 + 0.1;
   const rear = k.pickup ? k.L/2-k.deckZ+.04 : k.van ? pillar - 1.3 : axles(k)[1] + k.r + 0.12;
   material.onBeforeCompile = shader => {
     shader.uniforms.doorEdges = { value: new THREE.Vector3(rear, pillar, front) };
     shader.uniforms.doorWidth = { value: k.W / 2 };
-    shader.uniforms.rearSweep = { value: k.van ? 0 : 0.28 };
+    shader.uniforms.rearSweep = { value: k.van || k.workRack ? 0 : 0.28 };
     shader.uniforms.cargoTop = { value: k.van ? k.H - 0.20 : k.belt };
     shader.uniforms.doorHeights = { value: new THREE.Vector2(k.clr + 0.14, k.belt) };
     shader.vertexShader = 'varying vec3 panelPosition;\n' + shader.vertexShader.replace(
@@ -420,6 +434,50 @@ function flip(geo) {
     }
   }
   geo.computeVertexNormals();
+}
+
+// The two lobby viewpoints show a dark rack, pale longitudinal stock and
+// a cross-bed tool chest. Dimensions and the obscured tie points are estimates.
+const WORK_RACK_TOP=2.17;
+function workPickupRack(k) {
+  const parts=[],stock=[], half=k.W*.43;
+  const rail='#474c4c', edge='#9da4a4', aluminum='#c7cac7';
+  const front=-.47,rear=-2.49,barY=2.035;
+  const tube=(target,x,y,z,length,r,color)=>{
+    const geo=new THREE.CylinderGeometry(r,r,length,10).rotateX(Math.PI/2).translate(x,y,z);
+    target.push(tint(geo,color));
+  };
+  for(const side of [-1,1]){
+    const x=side*half;
+    for(const z of [rear,front]){
+      parts.push(cbox(.15,.028,.21,x,k.deck+.026,z,rail));
+      parts.push(cbox(.043,barY-k.deck,.048,x,(barY+k.deck)/2,z,rail));
+      parts.push(cbox(.046,.28,.037,x,barY-.116,z+(z===rear?.087:-.087),edge,z===rear?.59:-.59));
+    }
+    parts.push(cbox(.049,.055,3.92,x,barY,-.70,rail));
+    parts.push(cbox(.019,.013,3.89,x+side*.025,barY+.016,-.70,edge));
+  }
+  for(const z of [rear,front,1.12])parts.push(cbox(2*half+.09,.047,.047,0,barY+.016,z,rail));
+  for(const [x,len,offset,r] of [[-.60,5.19,.004,.034],[-.50,4.68,-.13,.024],[.58,4.26,-.27,.025]]){
+    tube(stock,x,2.10+r*.25,offset,len,r,'#e1e1dc');
+    for(const z of [-1.82,.82])tube(parts,x,2.10+r*.25,z,.028,r+.003,rail);
+    tube(stock,x,2.10+r*.25,offset+len/2-.005,.012,r*.80,'#858f92');
+  }
+  for(const x of [-half,half])for(const z of [rear,front])
+    parts.push(cbox(.032,WORK_RACK_TOP-barY,.039,x,(WORK_RACK_TOP+barY)/2,z,edge));
+  const toolZ=-.76;
+  stock.push(cbox(k.W*.94,.247,.41,0,k.deck-.065,toolZ,'#8b9494'));
+  stock.push(cbox(k.W*.96,.033,.447,0,k.deck+.076,toolZ,aluminum));
+  parts.push(cbox(k.W*.94,.010,.017,0,k.deck+.054,toolZ+.212,rail));
+  for(const x of [-.48,.48])parts.push(cbox(.098,.041,.016,x,k.deck+.005,toolZ+.214,'#596366'));
+  // Low stamped tread catches light across the lid and top of the box face.
+  for(let row=0;row<5;row++)for(let i=0;i<28;i++){
+    const x=(i-13.5)*.064+(row%2)*.020;
+    const ridge=new THREE.BoxGeometry(.004,.003,.031);
+    ridge.rotateY((row%2?1:-1)*.69).translate(x,k.deck+.094,toolZ+(row-2)*.075);
+    stock.push(tint(ridge,'#ccd2cf'));
+  }
+  return {frame:merge(parts),stock:merge(stock)};
 }
 
 /** A box with every vertex painted one colour (for the vertex-coloured trim and lights). */
@@ -809,7 +867,7 @@ function buildCar(k) {
       // Narrow brightwork follows the sill under both side windows.
       trim.push(tint(panel([seal[0],seal[1],lower[1],lower[0]], 0.004), '#b4bcba'));
     }
-    if (k.van) glass.push(panel(win, 0));
+    if (k.van || k.workRack) glass.push(panel(win, 0));
     else {
       for (const [offset, direction] of [[0.048, 1], [-0.048, -1]]) {
         glass.push(panel(clipZ(win, bz + offset, direction), 0));
@@ -864,7 +922,7 @@ function buildCar(k) {
   trim.push(cbox(gw * 0.92, 0.10, 0.32, 0, dashboard, cowl - 0.20, '#363b3d'));
   for (const xx of [-0.27, 0.29]) trim.push(cbox(0.51, 0.018, 0.028, xx, k.belt + 0.065, cowl - 0.065, '#171a1c'));
   const frontSeatZ = cowl - (k.van ? 0.78 : 0.93);
-  for (const seatZ of k.van ? [frontSeatZ] : [frontSeatZ, deckZ + 0.61]) {
+  for (const seatZ of k.van || k.workRack ? [frontSeatZ] : [frontSeatZ, deckZ + 0.61]) {
     for (const xx of [-gw * 0.24, gw * 0.24]) {
       const back = new THREE.SphereGeometry(1, 12, 8).scale(0.236, 0.30, 0.092);
       back.rotateX(-0.12).translate(xx, k.belt - 0.10, seatZ);
@@ -949,7 +1007,7 @@ function buildCar(k) {
 
   // Handles follow the two door openings shaded by vehiclePaint.
   for (const s of [-1, 1]) {
-    const handles = k.van ? [cowl - 0.55] : [bz + 0.22, bz - 0.75];
+    const handles = k.workRack ? [deckZ+.22] : k.van ? [cowl - 0.55] : [bz + 0.22, bz - 0.75];
     for (const dz of handles) trim.push(cbox(k.autonomous ? 0.012 : 0.025, k.autonomous ? 0.024 : 0.035, 0.18, s * (W / 2 + 0.008), k.belt - 0.09, dz, k.autonomous ? '#c3c2bd' : chrome));
   }
   if (k.lights === 'suv' || k.van) {
@@ -1085,6 +1143,11 @@ function buildCar(k) {
   const parts = { body: merge(body), glass: merge(glass), trim: merge(trim) };
   for (const key in parts) deform(parts[key], k);
   if (k.autonomous) parts.trim = merge([parts.trim, waymoSensors(k)]);
+  if (k.workRack) {
+    const rack=workPickupRack(k);
+    parts.trim=merge([parts.trim,rack.frame]);
+    parts.stock=rack.stock;
+  }
   return {
     ...parts,
     ...lampGeometry(lights, stops, k),

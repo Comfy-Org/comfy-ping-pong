@@ -67,3 +67,48 @@ export function tenantLoungeConsole() {
   }
   return table;
 }
+
+// The low table in IMG_0214 flares to a broad lip. Reflections pick out the
+// warm metal below the dark top. The small card's lettering is illegible.
+export function tenantLoungeSideTable(environment,random) {
+  const group=new THREE.Group();
+  const bronze=new THREE.MeshStandardMaterial({color:'#817056',metalness:.62,roughness:.36,
+    envMap:environment,envMapIntensity:.86});
+  const edge=new THREE.MeshStandardMaterial({color:'#493e32',roughness:.49,metalness:.48});
+  const rings=[[.173,.012],[.175,.035],[.211,.058],[.250,.103],[.301,.169],
+    [.356,.259],[.393,.350],[.414,.434],[.412,.461],[.404,.471]];
+  const body=new THREE.Mesh(new THREE.LatheGeometry(rings.map(([r,y])=>new THREE.Vector2(r,y)),48),bronze);
+  body.castShadow=body.receiveShadow=true;group.add(body);
+  const blank=document.createElement('canvas');blank.width=blank.height=256;
+  const ctx=blank.getContext('2d'), pixels=ctx.createImageData(256,256);
+  for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+    const ring=Math.hypot(x-128,y-128);
+    const v=82+3*Math.sin(ring*1.80)+2*Math.sin(ring*.61)+4*random();
+    pixels.data.set([v+12,v+7,v,255],(y*256+x)*4);
+  }
+  ctx.putImageData(pixels,0,0);
+  const grain=new THREE.CanvasTexture(blank);grain.colorSpace=THREE.SRGBColorSpace;grain.anisotropy=4;
+  const brushed=new THREE.MeshStandardMaterial({map:grain,metalness:.40,roughness:.43,envMap:environment});
+  const top=new THREE.Mesh(new THREE.CylinderGeometry(.407,.412,.013,48),[edge,brushed,edge]);
+  top.position.y=.469;top.receiveShadow=true;group.add(top);
+  const silver=new THREE.MeshStandardMaterial({color:'#b6b6af',roughness:.31,metalness:.69,envMap:environment});
+  const holder=new THREE.Group();holder.position.set(.026,.477,.075);holder.rotation.y=-2.04;group.add(holder);
+  const mount=(w,h,d,x,y,z)=>{
+    const part=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),silver);
+    part.position.set(x,y,z);holder.add(part);return part;
+  };
+  mount(.143,.008,.087,0,.004,0);mount(.023,.105,.021,0,.054,0);
+  const backing=mount(.164,.217,.008,0,.203,-.021);
+  backing.rotation.x=-.30;
+  const card=document.createElement('canvas');card.width=180;card.height=240;
+  const print=card.getContext('2d');print.fillStyle='#efede2';print.fillRect(0,0,180,240);
+  print.fillStyle='#68685f';
+  for(const [y,w,h] of [[42,56,5],[52,82,5],[73,113,3],[81,100,3],[89,104,3],[109,92,2],[116,79,2]]){
+    print.fillRect((180-w)/2,y,w,h);
+  }
+  for(const x of [55,102])print.fillRect(x,183,16,25);
+  const map=new THREE.CanvasTexture(card);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+  const face=new THREE.Mesh(new THREE.PlaneGeometry(.155,.208),new THREE.MeshStandardMaterial({map,roughness:.79}));
+  face.position.z=.0046;backing.add(face);
+  return group;
+}

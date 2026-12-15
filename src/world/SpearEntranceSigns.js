@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // Print redrawn from Matt's sidewalk panorama. Both brick returns carry the same notice.
 export function spearEntranceSigns(streetEnvironment) {
@@ -89,4 +90,45 @@ export function spearEntranceSigns(streetEnvironment) {
   }
 
   return {brand:printedPanel(brand,.625,.287),notice:printedPanel(note,.177,.194),medallion};
+}
+
+// IMG_0208 locates the controls below the medallion. IMG_0212 shows the two
+// identical steel faces and the reader's green strip through the lobby glass.
+export function entranceDoorControls(environment) {
+  const fittings=new THREE.Group();
+  const graphite=new THREE.MeshStandardMaterial({color:'#212222',roughness:.54});
+  const steel=new THREE.MeshStandardMaterial({color:'#adafa9',metalness:.67,roughness:.34,
+    envMap:environment,envMapIntensity:.83});
+  function cover(width,height,depth,radius,material,x,y,z) {
+    const m=new THREE.Mesh(new RoundedBoxGeometry(width,height,depth,2,radius),material);
+    m.position.set(x,y,z);
+    fittings.add(m);
+  }
+  const sheet=document.createElement('canvas');
+  sheet.width=192;sheet.height=216;
+  const ctx=sheet.getContext('2d');
+  ctx.fillStyle=ctx.strokeStyle='#253139';ctx.lineWidth=6;ctx.lineCap='round';
+  ctx.beginPath();ctx.arc(89,38,7,0,2*Math.PI);ctx.fill();
+  ctx.beginPath();ctx.moveTo(88,53);ctx.lineTo(91,75);ctx.lineTo(110,75);
+  ctx.lineTo(122,96);ctx.lineTo(131,91);
+  ctx.moveTo(90,61);ctx.lineTo(105,61);ctx.stroke();
+  ctx.beginPath();ctx.arc(85,80,21,.23,4.62);ctx.stroke();
+  ctx.textAlign='center';ctx.font='bold 25px Arial';
+  ctx.fillText('PUSH',96,140);ctx.fillText('TO OPEN',96,169);
+  const print=new THREE.CanvasTexture(sheet);
+  print.colorSpace=THREE.SRGBColorSpace;print.anisotropy=4;
+  const ink=new THREE.MeshBasicMaterial({map:print,transparent:true,depthWrite:false});
+  for (const h of [.215,1.04]) {
+    cover(.118,.137,.034,.004,graphite,0,h,.019);
+    cover(.107,.124,.015,.005,steel,0,h,.040);
+    const legend=new THREE.Mesh(new THREE.PlaneGeometry(.098,.112),ink);
+    legend.position.set(0,h,.048);fittings.add(legend);
+  }
+  cover(.068,.139,.024,.006,steel,.248,1.041,.014);
+  cover(.061,.126,.018,.007,graphite,.248,1.042,.033);
+  const inset=new THREE.MeshStandardMaterial({color:'#151919',roughness:.27,metalness:.26});
+  cover(.047,.087,.003,.001,inset,.248,1.048,.043);
+  const green=new THREE.MeshBasicMaterial({color:'#a4dbac'});
+  cover(.045,.0028,.002,.0007,green,.248,1.098,.043);
+  return fittings;
 }
