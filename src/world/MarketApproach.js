@@ -26,7 +26,7 @@ import { allowPierOne, pierOneZone } from './PierOne.js';
 import { offsetPath } from './MissionCrossing.js';
 import { allowBocceTerrace, buildBocceTerrace } from './BocceTerrace.js';
 import * as THREE from 'three';
-import { turned } from './WaterfrontFixtures.js';
+import { beam, turned } from './WaterfrontFixtures.js';
 
 const promenade = [[-294.6,-207.7],[-300.9,-208.7],[-312.7,-207.3],[-346.7,-213.0],[-367.4,-216.5],[-416.1,-224.3],[-445.3,-229.5],[-485.0,-236.6],[-517.3,-242.3]];
 const crossing = [[-312.7,-207.3],[-315.7,-202.2],[-315.9,-199.9],[-316.3,-193.7],[-316.6,-189.7],[-317.0,-186.4],[-317.1,-185.4],[-317.4,-183.2],[-317.7,-180.9],[-318.1,-178.1],[-317.1,-175.3],[-316.3,-173.0],[-314.1,-166.8],[-310.9,-156.5]];
@@ -239,6 +239,23 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
     }
   }
   const post=solid('#303f48'), globe=solid('#d4dddf',.40), seam=solid('#879398',.52);
+  const rib=solid('#394b53',.52),socket=solid('#25333c',.42);
+  // The near globe in the Steuart photograph is opal below the joint. Its
+  // upper half has irregular gray streaks, especially near the crown.
+  const opal=solid('#d5dee0',.48);
+  opal.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nvarying vec3 globePoint;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n globePoint = position;');
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nvarying vec3 globePoint;')
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        float angle = atan(globePoint.z, globePoint.x);
+        float ring = sin(15.0*angle + 14.0*globePoint.y + 2.1*sin(5.0*angle));
+        float wear = smoothstep(.47, .91, ring) * smoothstep(.27,.49,globePoint.y);
+        diffuseColor.rgb *= mix(vec3(1.),vec3(.52,.59,.62),wear*.67);
+      `);
+  };
   for(const [x,z] of lamps){
     // The nearer globe stands at the raised terrace edge. Heights and the
     // banner mounting position are estimated from the April court view.
@@ -247,8 +264,25 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
     const section = profile => nearTerrace ? profile.map(([y,r])=>[y,r*.66]) : profile;
     turned(batch,post,x,z,section([[foot,.18],[foot+.08,.18],[foot+.11,.162],[foot+.36,.15],
       [foot+.49,.107],[neck-.17,.080],[neck-.14,.125],[neck-.09,.13],[neck,.186]]),16);
-    turned(batch,globe,x,z,section([[neck,.164],[neck+.05,.205],[neck+.16,.259],[neck+.26,.272],
-      [neck+.36,.254],[neck+.45,.204],[neck+.51,.134],[neck+.54,.015]]),24);
+    if(nearTerrace){
+      // Slender cast flutes taper into the upper bead of the socket.
+      for(let i=0;i<10;i++){
+        const a=i*Math.PI/5,dx=Math.cos(a),dz=Math.sin(a);
+        beam(batch,rib,[x+.069*dx,foot+.53,z+.069*dz],
+          [x+.054*dx,neck-.26,z+.054*dz],.009);
+      }
+      turned(batch,socket,x,z,[[neck-.27,.055],[neck-.26,.071],[neck-.24,.072],
+        [neck-.22,.059],[neck-.11,.078],[neck-.076,.101],[neck-.054,.105],
+        [neck-.045,.092],[neck-.023,.117],[neck,.119]],24);
+    }
+    const globeProfile=section([[neck,.164],[neck+.05,.205],[neck+.16,.259],[neck+.26,.272],
+      [neck+.36,.254],[neck+.45,.204],[neck+.51,.134],[neck+.54,.015]]);
+    if(nearTerrace){
+      const profile=globeProfile.map(([y,r])=>new THREE.Vector2(r,y-neck));
+      profile.push(new THREE.Vector2(0,.54));
+      const lens=new THREE.Mesh(new THREE.LatheGeometry(profile,40),opal);
+      lens.position.set(x,neck,z);parent.add(lens);
+    }else turned(batch,globe,x,z,globeProfile,24);
     turned(batch,seam,x,z,section([[neck+.258,.273],[neck+.27,.274]]),24);
     if(x===-334){
       const sign=wall([x+.92,z],[x-.08,z]);
