@@ -1792,17 +1792,19 @@ export class Lobby {
   }
 
   _boundRunner(rug) {
-    const binding = 0.022;
-    this._flat(rug.w, rug.d, new THREE.MeshStandardMaterial({ color: '#313334', roughness: 0.88 }), rug.x, rug.z, 0.004);
-    const pile = loopPileCanvas();
-    const relief = new THREE.CanvasTexture(pile);
-    relief.wrapS = relief.wrapT = THREE.RepeatWrapping;
-    relief.anisotropy = 8;
-    const rt = runnerTexture(pile);
-    rt.repeat.set(rug.w / 0.28, rug.d / 0.28);
-    relief.repeat.copy(rt.repeat);
-    this._flat(rug.w - 2 * binding, rug.d - 2 * binding,
-      new THREE.MeshStandardMaterial({ map: rt, bumpMap: relief, bumpScale: 0.0014, roughness: 0.97 }), rug.x, rug.z, 0.005);
+    // IMG_0215 shows a smooth selvage around the slightly raised, closely
+    // ribbed pile. The bay spacing gives a binding estimate of about 22 mm.
+    const binding=.022;
+    const rubber=new THREE.MeshStandardMaterial({color:'#393833',roughness:.76});
+    this._box(rug.w,.004,rug.d,rubber,rug.x,.001,rug.z,{cast:false});
+    const pile=new THREE.TextureLoader().load(new URL('./textures/lift-runner-rib.webp',import.meta.url).href);
+    pile.colorSpace=THREE.SRGBColorSpace;pile.wrapS=pile.wrapT=THREE.RepeatWrapping;
+    pile.anisotropy=8;
+    const width=rug.w-2*binding,depth=rug.d-2*binding;
+    pile.repeat.set(width/.205,depth/.21);
+    this._flat(width,depth,new THREE.MeshStandardMaterial({name:'Lift bank ribbed runner',
+      map:pile,bumpMap:pile,bumpScale:.0012,roughness:.96}),rug.x,rug.z,.006);
+
   }
 
   // ---------------------------------------------------------------- outside
@@ -3746,16 +3748,6 @@ function entryMatMaterial() {
   relief.repeat.set(width / tile, depth / tile);
   return new THREE.MeshStandardMaterial({ map: tex(c, false), roughness: 0.99,
     bumpMap: relief, bumpScale: 0.0008 });
-}
-
-/** The lift runner: near-black with a fine broken vertical texture. */
-function runnerTexture(pile) {
-  const [c, x] = canvas(pile.width);
-  x.fillStyle = '#44423e';
-  x.fillRect(0, 0, c.width, c.height);
-  x.globalCompositeOperation = 'overlay';
-  x.drawImage(pile, 0, 0);
-  return tex(c);
 }
 
 /** A black lift plaque: floor over letter, a rule between. */
