@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { facadeLettering } from './FacadeLettering.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 
 // OSM footprints from bayview.json. SF Planning's 1 Market determination (2017)
@@ -64,9 +65,61 @@ function towerExterior(ring, spec, batch, sides, materials, glazing) {
   batch.floor(materials.roof, core, height + 2.2);
 }
 
+// OSM entrance node 6530472567. The aperture, canopy and recess dimensions
+// are estimates from the Steuart court photograph and SOM's renovation photos.
+export const steuartThreshold = { x: -302.7, z: -78.9, recess: 2.32 };
+
+function steuartDoorway(parent, w, m, glazing, left, right, height) {
+  const back = -steuartThreshold.recess;
+  const u = (steuartThreshold.x - w.origin[0]) * w.tx + (steuartThreshold.z - w.origin[1]) * w.tz;
+  const mid = Math.min(u, right - 1.68);
+  const head = 2.54, canopy = 3.48;
+  const jambs = [left + .54, mid - 1.04, mid, mid + 1.04, right - .54];
+  // Let the shallow foyer show through the glazing, including the return walls.
+  w.box(m.reveal, left, right, .02, height, back - 2.1, back - 2);
+  // Set a second glazed screen behind the entrance. Its reflections and sill
+  // stay at the inner plane as the player moves past the outer door pulls.
+  const inner = back - 1.94;
+  w.panel(m.coolGlass, mid - 1.34, mid + 1.34, .04, head + .36, inner);
+  for (const j of [mid - 1.34, mid, mid + 1.34]) {
+    w.box(m.trim, j - .028, j + .028, .04, head + .36, inner, inner + .045);
+  }
+  w.panel(m.trim, mid - 1.34, mid + 1.34, head, head + .065, inner + .045);
+  for (let j = left + .68; j < mid - 1.35; j += .55) {
+    w.box(m.entryLining, j, Math.min(j + .53, mid - 1.35), .13, canopy - .14, inner, inner + .06);
+  }
+  w.box(m.soffitLight, left + .72, right - .72, canopy - .08, canopy - .044, back - 1.8, back - 1.65);
+  w.box(m.entryLining, left + .48, left + .54, .02, height, back - 2, back);
+  w.box(m.entryLining, right - .54, right - .48, .02, height, back - 2, back);
+  w.box(m.entryLining, left, right, canopy, canopy + .12, back - 2, back);
+  w.box(m.roof, left, right, .01, .026, back - 2, back);
+  w.panel(m.doorGlass, jambs[0], jambs.at(-1), .04, canopy, back);
+  glazing.addPanel(w, [jambs[0], jambs.at(-1)], [canopy, height - .68], {
+    columns: [4, 8], rows: [1, 2], depth: back, filter: [.43, .56, .59],
+  });
+  for (const j of jambs) w.box(m.sash, j - .036, j + .036, .04, head, back - .04, back + .04);
+  for (const y of [head, canopy, 5.4]) w.box(m.sash, jambs[0], jambs.at(-1), y, y + .075, back - .04, back + .05);
+  for (const j of [mid - 1.04, mid + 1.04]) w.panel(m.sash, j - .035, j + .035, head, height - .68, back + .04);
+  for (const side of [-1, 1]) {
+    const grip = mid + side * .16;
+    w.box(m.trim, grip - .019, grip + .019, .79, 1.54, back + .09, back + .125);
+    for (const y of [.83, 1.47]) w.box(m.trim, grip - .019, grip + .019, y, y + .036, back, back + .1);
+  }
+  w.box(m.trim, mid - 1.04, mid + 1.04, .04, .16, back, back + .03);
+  const a = left + .32, b = right - .32, tip = .96;
+  w.box(m.doorGlass, a, b, canopy, canopy + .065, back, tip);
+  for (let rib = 0; rib <= 4; rib++) {
+    const j = a + (b - a) * rib / 4;
+    w.box(m.trim, j - .035, j + .035, canopy - .09, canopy, back, tip);
+  }
+  w.box(m.sash, a, b, canopy - .12, canopy + .48, tip - .14, tip);
+  facadeLettering(parent, w, 'ONE MARKET', (a+b)/2, canopy+.17, tip+.012,
+    3.3, .36, '#ecece9', 'Arial, sans-serif');
+}
+
 // The court photograph shows four flush five-light bays beside one recessed
 // stack. Reveal depths, frame sections and shade positions are photo estimates.
-function steuartPodium(w, m, glazing, entryHeight) {
+function steuartPodium(parent, w, m, glazing, entryHeight) {
   const width = w.length / 5;
   const floorPitch = (podiumHeight - entryHeight) / 4;
   for (let bay = 0; bay < 5; bay++) {
@@ -95,28 +148,36 @@ function steuartPodium(w, m, glazing, entryHeight) {
     }
     // Glazed double-height street bays are set back behind the stone piers.
     const setback = -2.32;
-    glazing.addPanel(w,[left,right],[.14,entryHeight],{
-      columns:[bay*4,(bay+1)*4], rows:[0,2], depth:setback, filter:[.31,.44,.47],
-    });
-    for (let i=1; i<4; i++) {
-      const u = left+i*width/4;
-      w.box(m.sash,u-.045,u+.045,.14,entryHeight,setback-.03,setback+.05);
+    if (bay === 1) {
+      steuartDoorway(parent, w, m, glazing, left, right, entryHeight);
+    } else {
+      glazing.addPanel(w,[left,right],[.14,entryHeight],{
+        columns:[bay*4,(bay+1)*4], rows:[0,2], depth:setback, filter:[.31,.44,.47],
+      });
+      for (let i=1; i<4; i++) {
+        const u = left+i*width/4;
+        w.box(m.sash,u-.045,u+.045,.14,entryHeight,setback-.03,setback+.05);
+      }
+      for (const y of [2.48,4.35]) w.panel(m.sash,left,right,y,y+.12,setback+.05);
+      if (bay === 3) {
+        w.box(m.entryLining,left+.51,right-.51,.04,1.92,setback,setback+.14);
+        w.panel(m.roof,left+.51,right-.51,1.92,4.28,setback+.13);
+      }
     }
-    for (const y of [2.48,4.35]) w.panel(m.sash,left,right,y,y+.12,setback+.05);
     w.box(m.podiumStone,left,right,entryHeight-.68,entryHeight,setback-.05,.06);
   }
   for (let i=0; i<=5; i++) {
     const u=i*width, left=Math.max(0,u-.51),right=Math.min(w.length,u+.51);
-    w.box(m.podiumStone,left,right,.02,entryHeight,-1.22,.09);
+    w.box(m.podiumStone,left,right,.02,entryHeight,-2.36,.09);
     w.box(m.podiumStone,left,right,entryHeight,podiumHeight,i<=1?-1.70:-.35,.09);
   }
 }
 
-function podiumExterior(ring, batch, sides, materials, glazing) {
+function podiumExterior(parent, ring, batch, sides, materials, glazing) {
   const entryHeight = 8.35;
   for(const w of sides(ring)) {
     if (w.tx < -.98 && w.origin[1] < -75) {
-      steuartPodium(w, materials, glazing, entryHeight);
+      steuartPodium(parent, w, materials, glazing, entryHeight);
       continue;
     }
     const bays = Math.max(1,Math.round(w.length/8.5)), width = w.length/bays;
@@ -205,6 +266,15 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
     blinds: solid('#697d89'), glass, brick: solid('#ae7863'), terraCotta: solid('#c3b39c'),
     reveal: solid('#a59986'),
   };
+  materials.trim = solid('#a6a9a7');
+  materials.entryLining = solid('#b3b2a8');
+  materials.soffitLight = solid('#fff2d9');
+  materials.soffitLight.emissive.set('#f1d7af');
+  materials.doorGlass = glass.clone();
+  materials.doorGlass.color.set('#73898a');
+  materials.doorGlass.transparent = true;
+  materials.doorGlass.opacity = .42;
+  materials.doorGlass.depthWrite = false;
   materials.coolGlass = glass.clone();
   materials.coolGlass.color.set('#41607b');
   materials.coolGlass.reflectivity = .16;
@@ -233,7 +303,7 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
     return box;
   });
   const glazing = new CurtainWallGlazing(bounds);
-  podiumExterior(podiumRing, batch, sides, materials, glazing);
+  podiumExterior(parent, podiumRing, batch, sides, materials, glazing);
   for (const [i, b] of matches.entries()) {
     towerExterior(footprint(b), towers[i], batch, sides, materials, glazing);
     modeled.add(b);
