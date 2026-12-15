@@ -277,21 +277,36 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
     batch.quad(j%2?umbrella:fold,parasol(j,1.82,r),parasol(j+1,1.82,next),
       parasol(j+1,1.37-(j%2)*.11,next*.57),parasol(j,1.37-((j+1)%2)*.11,r*.57));
   }
-  // Round bistro tables and curved-back chairs stay clear of the through aisle.
+  // The operator's patio photo shows square tops and open slats, with
+  // narrow charcoal frames visible through the backs and under the seats.
+  const chairRail=solid('#636767',.37), chairSlat=solid('#414746',.19);
   for(const u of tables){
-    const [x,,z]=p(u,0,1.12);
-    turned(batch,iron,x,z,[[.097,.32],[.13,.32],[.16,.075],[.76,.046],[.78,.43],[.82,.43],[.824,.001]],16);
+    f.box(chairSlat,u-.355,u+.355,.788,.813,.79,1.45);
+    f.box(iron,u-.325,u+.325,.750,.786,.82,1.42);
+    for(const du of [-.282,.282]) for(const d of [.862,1.378])
+      f.box(iron,u+du-.012,u+du+.012,.094,.75,d-.012,d+.012);
     for(const sign of [-1,1]){
-      const h=u+sign*.60,[cx,,cz]=p(h,0,1.12);
-      turned(batch,iron,cx,cz,[[.43,.17],[.46,.22],[.49,.21],[.495,.001]],12);
-      for(const dx of [-.13,.13])for(const dd of [-.13,.13]){
-        beam(batch,iron,p(h+dx,.44,1.12+dd),p(h+1.27*dx,.095,1.12+1.30*dd),.031);
+      const center=u+sign*.59;
+      const pt=(back,y,side)=>p(center+sign*back,y,1.12+side);
+      for(const side of [-.193,.193]){
+        beam(batch,chairRail,pt(-.224,.094,side*1.08),pt(-.181,.507,side),.022);
+        beam(batch,chairRail,pt(.199,.094,side*1.06),pt(.16,.499,side),.023);
+        beam(batch,chairRail,pt(.16,.494,side),pt(.229,.907,side),.024);
+        beam(batch,chairRail,pt(-.191,.498,side),pt(.169,.498,side),.027);
       }
-      const back=(a,y)=>p(h+sign*.245*Math.cos(a),y,1.12+.23*Math.sin(a));
-      for(let k=-3;k<3;k++){
-        const a=k*.41,b=(k+1)*.41;
-        batch.quad(iron,back(a,.47),back(b,.47),back(b,.85),back(a,.85));
+      for(const back of [-.187,.164])beam(batch,chairRail,pt(back,.494,-.195),pt(back,.494,.195),.026);
+      for(let i=0;i<5;i++){
+        const start=-.183+.071*i;
+        batch.quad(chairSlat,pt(start,.510,-.183),pt(start+.061,.510,-.183),
+          pt(start+.061,.510,.183),pt(start,.510,.183));
       }
+      for(let i=0;i<5;i++){
+        const low=.603+i*.061,high=low+.047;
+        const along=y=>.16+.069*(y-.499)/.408;
+        batch.quad(chairSlat,pt(along(low),low,-.183),pt(along(low),low,.183),
+          pt(along(high),high,.183),pt(along(high),high,-.183));
+      }
+      beam(batch,chairRail,pt(.229,.907,-.20),pt(.229,.907,.20),.026);
     }
   }
   for(const depth of [1.18,3.21]){
