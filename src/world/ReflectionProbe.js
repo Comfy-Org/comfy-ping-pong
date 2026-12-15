@@ -39,8 +39,8 @@ export function applyRoomProbe(material, texture, center, bounds, interiorLightB
     Object.assign(shader.uniforms, {
       probeCenter: { value: center }, probeMin: { value: bounds.min }, probeMax: { value: bounds.max },
     });
-    shader.vertexShader = 'varying vec3 vProbePosition;\n' + shader.vertexShader.replace('#include <project_vertex>',
-      '#include <project_vertex>\n vProbePosition = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.vertexShader = 'varying vec3 vProbePosition;\n' + shader.vertexShader.replace('#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\n#ifdef USE_ENVMAP\n vProbePosition = worldPosition.xyz;\n#endif');
     let sample = THREE.ShaderChunk.envmap_physical_pars_fragment.replace('envMapRotation * reflectVec',
       'envMapRotation * roomReflection(reflectVec)');
     if (interiorLightBands) {

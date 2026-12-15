@@ -1,6 +1,7 @@
 // Pier 39 Level 1 leasing plan, D-03. Local metres along the lane-facing
 // wall of mapped Building D (OSM 128240133), positive depth toward the lane.
 import * as THREE from 'three';
+import { buildCrepeMenu } from './Pier39CrepeMenu.js';
 import plan from './Pier39EntrancePlan.json';
 import {facadeLettering} from './FacadeLettering.js';
 import {beam,finishPierTimber,pierGallerySpan,turned} from './WaterfrontFixtures.js';
@@ -226,18 +227,7 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   f.box(wood,4.60,8.52,.095,1.02,-4.17,-3.37);
   f.box(steel,4.54,8.56,1.02,1.10,-4.21,-3.30);
   f.box(dark,6.08,6.57,1.10,1.44,-3.78,-3.53);
-  // Redrawn from the café photographs. Prices represent the photographed menu.
-  const menuWidth=3.30, menuHeight=1.485, menuX=5.04, menuY=2.48;
-  f.box(iron,menuX-menuWidth/2-.024,menuX+menuWidth/2+.024,
-    menuY-menuHeight/2-.024,menuY+menuHeight/2+.024,-4.98,-4.88);
-  const menuMap=new THREE.TextureLoader().load(new URL('./textures/pier-39-crepe-menu.svg',import.meta.url).href);
-  menuMap.colorSpace=THREE.SRGBColorSpace;menuMap.anisotropy=4;
-  const menu=new THREE.Mesh(new THREE.PlaneGeometry(menuWidth,menuHeight),
-    new THREE.MeshStandardMaterial({map:menuMap,emissiveMap:menuMap,emissive:0xffffff,emissiveIntensity:.28,roughness:.42}));
-  menu.name='Crêpe Café ordering menu';
-  menu.position.fromArray(p(menuX,menuY,-4.868));
-  menu.rotation.y=-Math.atan2(f.tz,f.tx);
-  parent.add(menu);
+  buildCrepeMenu(parent,f,{iron,wood,cream,steel},counterEnv);
   for(const u of [1.12,3.10,5.20,7.38])f.box(lamp,u,u+.40,3.32,3.37,-2.20,-1.98);
   // Tall burgundy pilasters frame a cream lattice above the entry pediment.
   const a=4.82,b=8.39,mid=(a+b)/2;
