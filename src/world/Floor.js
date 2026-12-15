@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { counterDisplay, linedBasket } from './OfficeKitchenFixtures.js';
 import { addDeskWindowFinishes } from './OfficeWindowShades.js';
+import { addOfficeWindowTree } from './OfficeWindowTree.js';
 import { finishWorktops, keyboardCase, desktopMouse, firstDeskAccessories } from './OfficePeripherals.js';
 import { officeDaypack } from './OfficeDaypack.js';
 import { addMonitorDetails } from './OfficeMonitors.js';
@@ -626,6 +627,11 @@ export function buildFloor(scene, shell, arena) {
     box(0.5, DROP_CEIL, 0.5, wallMat, x, 0, z);
     solid(x - 0.25, x + 0.25, z - 0.25, z + 0.25, 'column');
   }
+
+  // The lit tree stands beyond the third planter in the walkthrough.
+  const treeX=HALL.minX+.58,treeZ=-25.98;
+  addOfficeWindowTree(g,treeX,treeZ);
+  solid(treeX-.20,treeX+.20,treeZ-.20,treeZ+.20,'window tree stand');
 
   // Built-in oak cabinets behind the rounded island. Recess the doors above the worktop.
   const veneer=finishMap(new URL('./textures/office-oak-veneer.webp',import.meta.url).href);
