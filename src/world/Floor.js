@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { counterDisplay, linedBasket } from './OfficeKitchenFixtures.js';
+import { counterDisplay, diningSupplies, islandSetting, kitchenPlanterVines, linedBasket } from './OfficeKitchenFixtures.js';
 import { addDeskWindowFinishes } from './OfficeWindowShades.js';
 import { addOfficeWindowTree } from './OfficeWindowTree.js';
 import { finishWorktops, keyboardCase, desktopMouse, firstDeskAccessories } from './OfficePeripherals.js';
@@ -7,7 +7,7 @@ import { officeDaypack } from './OfficeDaypack.js';
 import { addMonitorDetails } from './OfficeMonitors.js';
 import { loadBayView } from './BayView.js';
 import {
-  HALL, KITCHEN, GLASS_ROOMS, TEAM_OFFICE, SINGLE_OFFICES, COLUMNS, DESK_AREAS,
+  HALL, KITCHEN, KITCHEN_PIER, KITCHEN_BINS, GLASS_ROOMS, TEAM_OFFICE, SINGLE_OFFICES, COLUMNS, DESK_AREAS,
   RETURN_WING, LOUNGE, RETURN_MEETING, RETURN_SPACE, deskWing, liftHall,
   BOOTH_X, TURN, END_MEETING, WINDOW_AISLE, FIRST_DESK_BANK, DESK_WIDTH,
 } from './OfficeWorkspace.js';
@@ -604,11 +604,11 @@ export function buildFloor(scene, shell, arena) {
   // Kitchen: exposed ceiling, the deck sprayed with grey-white fireproofing, white round ducts,
   // a run of pipes and a cable tray (the pendants come from the layout).
   // (Lit from below by bounce light the renderer doesn't model, so it glows a little itself.)
-  const kTex = sprayTexture();
-  const spray = new THREE.MeshStandardMaterial({ map: kTex, emissive: 0x8d8a84, emissiveMap: kTex, roughness: 1, side: THREE.DoubleSide });
+  const kTex = sprayTexture(.78);
+  const spray = new THREE.MeshStandardMaterial({ map: kTex, emissive: 0xa4a198, emissiveMap: kTex, roughness: 1, side: THREE.DoubleSide });
   spray.bumpMap = spray.map;
-  spray.bumpScale = 1.1;
-  finish(KITCHEN, spray, 2, KITCHEN_CEIL, true);
+  spray.bumpScale = .003;
+  finish(KITCHEN, spray, .68, KITCHEN_CEIL, true);
   const width = KITCHEN.maxX - KITCHEN.minX;
   const middleX = (KITCHEN.maxX + KITCHEN.minX) / 2;
   const kduct = mat(0xf1efea, { roughness: 0.65, metalness: 0.12 });
@@ -618,6 +618,18 @@ export function buildFloor(scene, shell, arena) {
     duct.rotation.z = Math.PI / 2;
     duct.position.set(middleX, KITCHEN_CEIL - 0.22, z + 0.25);
     g.add(duct);
+    // Narrow collars wrap the painted round duct. The conduit hangs tight
+    // to the deck next to it, as seen above the pendants at 0:50.
+    const conduit = new THREE.Mesh(new THREE.CylinderGeometry(.019,.019,width,10),kduct);
+    conduit.rotation.z=Math.PI/2;
+    conduit.position.set(middleX,KITCHEN_CEIL-.085,z+.49);
+    g.add(conduit);
+    for(const u of [-.34,0,.34]){
+      const collar=new THREE.Mesh(new THREE.CylinderGeometry(.122,.122,.028,16),kduct);
+      collar.rotation.z=Math.PI/2;
+      collar.position.copy(duct.position);collar.position.x+=width*u;
+      g.add(collar);
+    }
   }
   box(0.16, KITCHEN_CEIL - DROP_CEIL, KITCHEN.maxZ - KITCHEN.minZ, wallMat,
     KITCHEN.minX, DROP_CEIL, (KITCHEN.minZ + KITCHEN.maxZ) / 2, { cast: false });
@@ -628,6 +640,31 @@ export function buildFloor(scene, shell, arena) {
     solid(x - 0.25, x + 0.25, z - 0.25, z + 0.25, 'column');
   }
 
+  const pier=KITCHEN_PIER;
+  const pierPaint=wallMat.clone();
+  pierPaint.emissive.set('#78766e');
+  box(pier.width,KITCHEN_CEIL,pier.depth,pierPaint,pier.x,0,pier.z);
+  const vines=kitchenPlanterVines();
+  vines.position.set(pier.x,1.996,pier.z+pier.depth/2+.298);
+  g.add(vines);
+  const binReflection=finishMap(new URL('./textures/kitchen-bin-reflection.webp',import.meta.url).href);
+  binReflection.mapping=THREE.EquirectangularReflectionMapping;
+  for(const prop of arena.props){
+    if(prop.file!=='kitchen_pedal_bin.glb')continue;
+    prop.obj.traverse(mesh=>{
+      if(!mesh.isMesh || mesh.material.name!=='steel')return;
+      mesh.material.envMap=binReflection;
+      mesh.material.metalness=.86;
+      mesh.material.roughness=.235;
+      mesh.material.envMapIntensity=1.48;
+      mesh.material.needsUpdate=true;
+    });
+  }
+  solid(pier.x-pier.width/2,pier.x+pier.width/2,pier.z-pier.depth/2,pier.z+pier.depth/2,'kitchen pier');
+  for(const {x,z,width,depth} of KITCHEN_BINS){
+    solid(x-width/2,x+width/2,z-depth/2,z+depth/2,'kitchen pedal bin');
+  }
+
   // The lit tree stands beyond the third planter in the walkthrough.
   const treeX=HALL.minX+.58,treeZ=-25.98;
   addOfficeWindowTree(g,treeX,treeZ);
@@ -635,7 +672,7 @@ export function buildFloor(scene, shell, arena) {
 
   // Built-in oak cabinets behind the rounded island. Recess the doors above the worktop.
   const veneer=finishMap(new URL('./textures/office-oak-veneer.webp',import.meta.url).href);
-  const wood=mat(0xffffff,{map:veneer,roughness:.57});
+  const wood=mat(0xffffff,{map:veneer,roughness:.57,emissive:0x979186,emissiveMap:veneer,emissiveIntensity:.38});
   const toe=mat(0x716558,{roughness:.78});
   const quartz = mat(0xf2eee3, { roughness: 0.35 });
   const brushed = mat(0x9b9990, { roughness: 0.4, metalness: 0.45 });
@@ -684,24 +721,23 @@ export function buildFloor(scene, shell, arena) {
   const step = run / panels;
   for (let i = 0; i < panels; i++) {
     const x = cabinetStart + (i + 0.5) * step;
-    const drawerColumn=i===2;
-    const drawerCount=drawerColumn?4:1, pitch=.72/drawerCount;
-    for(let j=0;j<drawerCount;j++){
-      const bottom=.096+j*pitch;
-      cabinetBox(step-.012,pitch-.007,.027,wood,x,bottom,back+.617);
-      if(drawerColumn)cabinetBox(.14,.015,.035,brushed,x,bottom+pitch-.043,back+.645,{cast:false});
-    }
-    if (i < 4) {
-      cabinetBox(step-.012,.84,.36,wood,x,1.44,back+.18);
-      const edge=x+(i%2===0?1:-1)*(step/2-.064);
-      cabinetBox(.014,.131,.029,brushed,edge,1.488,back+.374,{cast:false});
-    } else {
-      for (const y of [1.44, 1.81, 2.25]) cabinetBox(step, 0.035, 0.32, wood, x, y, back + 0.18);
-      for (const [j, color] of [0xb78352, 0xdbc390, 0x7f934d].entries()) {
-        cabinetBox(0.095, 0.18 + j * 0.022, 0.11, mat(color), x + (j - 1) * 0.15, 1.845, back + 0.2);
+    // At 0:46 the steel dishwasher sits below the snacks, followed by a
+    // bank of drawers and two cupboard doors. Closed oak uppers span the run.
+    if(i===4){
+      cabinetBox(step-.015,.707,.032,brushed,x,.10,back+.617);
+      cabinetBox(step-.022,.072,.010,toe,x,.733,back+.638);
+      cabinetBox(step*.48,.018,.054,brushed,x,.737,back+.655);
+    }else{
+      const count=i===5?4:1,pitch=.72/count;
+      for(let j=0;j<count;j++){
+        const bottom=.096+j*pitch;
+        cabinetBox(step-.012,pitch-.007,.027,wood,x,bottom,back+.617);
+        cabinetBox(.145,.016,.037,brushed,x,bottom+pitch-.047,back+.648,{cast:false});
       }
     }
-    if(!drawerColumn)cabinetBox(.145,.017,.037,brushed,x,.737,back+.648,{cast:false});
+    cabinetBox(step-.010,.84,.36,wood,x,1.44,back+.18);
+    const edge=x+(i%2===0?1:-1)*(step/2-.064);
+    cabinetBox(.014,.131,.029,brushed,edge,1.488,back+.374,{cast:false});
   }
   solid(KITCHEN.maxX - back - 0.65, KITCHEN.maxX - back, KITCHEN.minZ + cabinetStart, KITCHEN.minZ + cabinetEnd, 'cabinets');
   cabinetBox(run, 0.018, 0.04, new THREE.MeshBasicMaterial({ color: 0xfff0c8 }),
@@ -765,21 +801,49 @@ export function buildFloor(scene, shell, arena) {
   solid(binX-.11,binX+.11,binZ-.11,binZ+.11,'booth wastebasket');
   boothSign(g, BOOTH_X, KITCHEN.maxZ - 0.42);
   g = floor;
+  const dining=arena.props.find(prop=>prop.file==='dining_table_wood_kitchen.glb');
+  if(dining){
+    dining.obj.traverse(mesh=>{
+      if(!mesh.isMesh || mesh.material.name!=='walnut')return;
+      const pos=mesh.geometry.attributes.position,uv=new Float32Array(pos.count*2);
+      for(let i=0;i<pos.count;i++){
+        uv[2*i]=(pos.getZ(i)+.45)*1.35;
+        uv[2*i+1]=(pos.getX(i)+.90)*.69+pos.getY(i)*.15;
+      }
+      mesh.geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+      mesh.material.map=veneer;mesh.material.needsUpdate=true;
+    });
+    const supplies=diningSupplies();
+    supplies.position.copy(dining.obj.position);
+    supplies.position.y=new THREE.Box3().setFromObject(dining.obj).max.y;
+    supplies.quaternion.copy(dining.obj.quaternion);
+    g.add(supplies);
+  }
   const island = arena.props.find(prop => prop.file === 'kitchen_island.glb');
   if (island) {
+    island.obj.traverse(mesh=>{
+      if(!mesh.isMesh || mesh.material.name!=='oakSkin')return;
+      const pos=mesh.geometry.attributes.position;
+      const uv=new Float32Array(pos.count*2);
+      for(let i=0;i<pos.count;i++){
+        const x=pos.getX(i),z=pos.getZ(i);
+        // Carry the upright grain around the curved ends of the veneer.
+        const end=Math.max(-.85,Math.min(.85,x));
+        const angle=Math.atan2(x-end,Math.abs(z+.047));
+        uv[2*i]=(end+.40*angle)*1.55;
+        uv[2*i+1]=pos.getY(i)*.92;
+      }
+      mesh.geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+      mesh.material.map=veneer;mesh.material.emissiveMap=veneer;
+      mesh.material.emissive.set('#a8a08d');mesh.material.emissiveIntensity=.40;
+      mesh.material.needsUpdate=true;
+    });
     const surface = new THREE.Box3().setFromObject(island.obj).max.y;
-    // The long axis of the rounded worktop turns with the desk wing.
-    const tray = new THREE.Group();
-    tray.name = 'Serving tray on kitchen island';
-    tray.quaternion.copy(island.obj.quaternion);
-    tray.position.set(-.66, 0, .04).applyQuaternion(tray.quaternion).add(island.obj.position);
-    tray.position.y = surface;
-    g.add(tray);
-    const enamel = mat(0x413d37, { roughness: .37 });
-    const trayBox = (w, h, d, x, y, z) => box(w, h, d, enamel, x, y, z, { parent: tray });
-    trayBox(.39, .009, .25, 0, 0, 0);
-    for (const z of [-.12, .12]) trayBox(.39, .025, .010, 0, .009, z);
-    for (const x of [-.19, .19]) trayBox(.010, .025, .23, x, .009, 0);
+    const serving=islandSetting();
+    serving.quaternion.copy(island.obj.quaternion);
+    serving.position.copy(island.obj.position);
+    serving.position.y=surface;
+    g.add(serving);
   }
   addDesktopDetails(g, arena.props);
   addMonitorDetails(g, arena.props);
@@ -1457,7 +1521,7 @@ function grilleTexture() {
 }
 
 /** Sprayed-on fireproofing on an exposed deck: lumpy, grey-white, with darker pits. */
-function sprayTexture() {
+function sprayTexture(paintOpacity=0) {
   const N = 256;
   const c = document.createElement('canvas');
   c.width = c.height = N;
@@ -1478,6 +1542,10 @@ function sprayTexture() {
         x.fill();
       }
     }
+  }
+  if(paintOpacity){
+    x.fillStyle='rgba(226,223,214,'+paintOpacity+')';
+    x.fillRect(0,0,N,N);
   }
   return canvasTex(c);
 }

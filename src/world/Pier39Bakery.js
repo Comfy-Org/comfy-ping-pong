@@ -330,15 +330,48 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
     else text('Peet’s Coffee',u,1.494,d+.045,.38,.067,'#e8e0c7','Georgia, serif');
   }
   menus.finish();
-  const umbrella=solid('#ad343b'),fold=solid('#85282e');
-  const parasol=(j,y,r)=>p(10.52+r*Math.cos(j*Math.PI/8),y,1.41+r*Math.sin(j*Math.PI/8));
-  beam(batch,iron,p(10.52,.09,1.41),p(10.52,2.87,1.41),.035);
-  for(let j=0;j<16;j++){
-    const r=j%2?.14:.25,next=j%2?.25:.14;
-    batch.triangle(j%2?umbrella:fold,parasol(j,2.77,.018),parasol(j,1.82,r),parasol(j+1,1.82,next));
-    batch.quad(j%2?umbrella:fold,parasol(j,1.82,r),parasol(j+1,1.82,next),
-      parasol(j+1,1.37-(j%2)*.11,next*.57),parasol(j,1.37-((j+1)%2)*.11,r*.57));
+  // The tied parasol in the patio photograph has a short overlapping vent
+  // and loose red panels that flare out below the strap.
+  const canvasRed=solid('#b72b39'), pleat=solid('#8e2633');
+  const umbrellaU=10.52, umbrellaD=1.41;
+  const cloth=(j,y,r,twist=0)=>{
+    const angle=j*Math.PI/8+twist;
+    return p(umbrellaU+r*Math.cos(angle),y,umbrellaD+r*Math.sin(angle));
+  };
+  const [poleX,,poleZ]=p(umbrellaU,0,umbrellaD);
+  turned(batch,iron,poleX,poleZ,[[.092,.14],[.115,.14],[.13,.025],[2.85,.015]],20);
+  turned(batch,dark,poleX,poleZ,[[2.76,.022],[2.84,.043],[2.89,.024],[2.9,.008]],12);
+  const layers=[
+    // height, radius at crest and valley, twist, drop at hem
+    [2.78,.032,.027,0,0],[2.57,.146,.095,.045,0],[2.39,.151,.088,.085,0],
+    [2.05,.194,.116,.16,0],[1.69,.238,.147,.25,0],[1.48,.209,.141,.32,0],
+    [1.37,.174,.112,.32,0],[1.20,.164,.117,.23,.13],
+  ];
+  const surface=(layer,j)=>{
+    const [y,crest,valley,twist,drop]=layer,rad=j%2?valley:crest;
+    return cloth(j,y-drop*(j%2?.15:.80+.20*Math.sin(j)),rad*(1+.075*Math.sin(j*2.5)),twist);
+  };
+  for(const strips of [layers,[[2.79,.027,.023,0,0],[2.56,.151,.106,.026,0],[2.43,.235,.141,.047,.08]]]){
+    for(let j=0;j<16;j++){
+      for(let i=1;i<strips.length;i++){
+        batch.quad(j%2?pleat:canvasRed,surface(strips[i-1],j),surface(strips[i-1],j+1),
+          surface(strips[i],j+1),surface(strips[i],j));
+      }
+    }
   }
+  // Each free panel wraps partway around the next; the diagonal hems cast
+  // a visible shadow over the shorter inner folds as the player passes.
+  for(let panel=0;panel<8;panel++){
+    const angle=panel*Math.PI/4, edge=panel%3*.035;
+    const point=(step,height,radius)=>p(umbrellaU+radius*Math.cos(angle+step),
+      height,umbrellaD+radius*Math.sin(angle+step));
+    const top=point(.11,2.40,.12), shoulder=point(.37,2.29,.16);
+    const left=point(.14,1.63,.248),right=point(.72,1.67,.207);
+    const hem=point(.29,1.34+edge,.218),corner=point(.77,1.49+edge,.181);
+    batch.quad(canvasRed,top,shoulder,right,left);
+    batch.quad(panel%3?canvasRed:pleat,left,right,corner,hem);
+  }
+  turned(batch,pleat,poleX,poleZ,[[2.349,.137],[2.374,.141]],20);
   // The operator's patio photo shows square tops and open slats, with
   // narrow charcoal frames visible through the backs and under the seats.
   const chairRail=solid('#636767',.37), chairSlat=solid('#414746',.19);

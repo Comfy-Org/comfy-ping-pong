@@ -8,7 +8,7 @@
 // the lift lobby east, and opens onto the desks at its north-east.
 // Positions are metres, bottom-centre origin, rotY in degrees (0 = front faces +Z).
 import { readFile, writeFile } from 'node:fs/promises';
-import { DESK_WIDTH, FIRST_DESK_BANK, END_MEETING, deskWing, BOOTH_X, COLUMNS, GLASS_ROOMS, TEAM_OFFICE, SINGLE_OFFICES, KITCHEN, RETURN_MEETING } from '../src/world/OfficeWorkspace.js';
+import { DESK_WIDTH, FIRST_DESK_BANK, END_MEETING, deskWing, BOOTH_X, COLUMNS, GLASS_ROOMS, TEAM_OFFICE, SINGLE_OFFICES, KITCHEN, KITCHEN_PIER, KITCHEN_BINS, RETURN_MEETING } from '../src/world/OfficeWorkspace.js';
 
 const path = new URL('../public/assets/office/office_layout.json', import.meta.url);
 const BASE = /^(room_shell|pingpong_table|pingpong_net)\.glb$/;
@@ -171,12 +171,20 @@ for (const room of SINGLE_OFFICES) {
 const diningZ = KITCHEN.minZ + 3.3;
 const kitchenProp = (file, inset, y, z, rot = 0, extra) =>
   add('kitchen', file, KITCHEN.minX + inset, y, z, rot, extra);
-kitchenProp('green_booth.glb', 0.36, 0, diningZ, 90);
-kitchenProp('dining_table_wood.glb', 1.26, 0, diningZ, 90);
+for (const offset of [-1.01,1.01])
+  kitchenProp('green_booth.glb', 0.36, 0, diningZ+offset, 90);
+kitchenProp('dining_table_wood_kitchen.glb', 1.26, 0, diningZ, 90);
 for (const z of [diningZ - 0.48, diningZ + 0.48])
-  kitchenProp('dining_chair_black.glb', 2.08, 0, z, -90);
-kitchenProp('cafe_table.glb', 1.0, 0, KITCHEN.maxZ - 1.15);
-kitchenProp('cafe_chair_beige.glb', 1.65, 0, KITCHEN.maxZ - 1.15, -90);
+  kitchenProp('dining_chair_black_kitchen.glb', 2.08, 0, z, -90);
+// The reverse view at 1:01 shows a round pedestal at each end of the wood table.
+for (const offset of [-1.49,1.49]) {
+  kitchenProp('cafe_table_kitchen.glb', 1.22, 0, diningZ+offset);
+  kitchenProp('cafe_chair_beige.glb', 1.96, 0, diningZ+offset, -90);
+}
+
+const pier = KITCHEN_PIER;
+add('kitchen','wall_planter.glb',pier.x,1.77,pier.z+pier.depth/2+.15,0,flat);
+for(const {x,z} of KITCHEN_BINS) add('kitchen','kitchen_pedal_bin.glb',x,0,z);
 
 const boothZ = KITCHEN.maxZ - 0.88;
 kitchenProp('booth_table.glb', BOOTH_X - KITCHEN.minX, 0, boothZ, 90);

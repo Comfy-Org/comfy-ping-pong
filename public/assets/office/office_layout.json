@@ -2161,7 +2161,7 @@
  {
   "file": "green_booth.glb",
   "position": [
-   21.1,
+   22.11,
    0,
    -8.64
   ],
@@ -2169,7 +2169,17 @@
   "zone": "kitchen"
  },
  {
-  "file": "dining_table_wood.glb",
+  "file": "green_booth.glb",
+  "position": [
+   20.09,
+   0,
+   -8.64
+  ],
+  "rotY": 0,
+  "zone": "kitchen"
+ },
+ {
+  "file": "dining_table_wood_kitchen.glb",
   "position": [
    21.1,
    0,
@@ -2179,7 +2189,7 @@
   "zone": "kitchen"
  },
  {
-  "file": "dining_chair_black.glb",
+  "file": "dining_chair_black_kitchen.glb",
   "position": [
    21.58,
    0,
@@ -2189,7 +2199,7 @@
   "zone": "kitchen"
  },
  {
-  "file": "dining_chair_black.glb",
+  "file": "dining_chair_black_kitchen.glb",
   "position": [
    20.62,
    0,
@@ -2199,11 +2209,11 @@
   "zone": "kitchen"
  },
  {
-  "file": "cafe_table.glb",
+  "file": "cafe_table_kitchen.glb",
   "position": [
-   12.82,
+   22.59,
    0,
-   -8
+   -7.78
   ],
   "rotY": -90,
   "zone": "kitchen"
@@ -2211,11 +2221,62 @@
  {
   "file": "cafe_chair_beige.glb",
   "position": [
-   12.82,
+   22.59,
    0,
-   -7.35
+   -7.04
   ],
   "rotY": -180,
+  "zone": "kitchen"
+ },
+ {
+  "file": "cafe_table_kitchen.glb",
+  "position": [
+   19.61,
+   0,
+   -7.78
+  ],
+  "rotY": -90,
+  "zone": "kitchen"
+ },
+ {
+  "file": "cafe_chair_beige.glb",
+  "position": [
+   19.61,
+   0,
+   -7.04
+  ],
+  "rotY": -180,
+  "zone": "kitchen"
+ },
+ {
+  "file": "wall_planter.glb",
+  "position": [
+   21.09,
+   1.77,
+   -5.95
+  ],
+  "rotY": -90,
+  "zone": "kitchen",
+  "castShadow": false
+ },
+ {
+  "file": "kitchen_pedal_bin.glb",
+  "position": [
+   21.06,
+   0,
+   -6.144
+  ],
+  "rotY": -90,
+  "zone": "kitchen"
+ },
+ {
+  "file": "kitchen_pedal_bin.glb",
+  "position": [
+   21.06,
+   0,
+   -5.756
+  ],
+  "rotY": -90,
   "zone": "kitchen"
  },
  {

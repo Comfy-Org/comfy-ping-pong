@@ -1,20 +1,21 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+function piece(parts, geometry, tint, x, y, z) {
+  geometry.translate(x,y,z);
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+  flat.deleteAttribute('uv');
+  const colors = new Float32Array(flat.attributes.position.count * 3);
+  for (let i=0; i<colors.length; i+=3) tint.toArray(colors,i);
+  flat.setAttribute('color',new THREE.BufferAttribute(colors,3));
+  parts.push(flat);
+}
+
 // Counter display visible beyond the island at 0:46. Product colors and
 // sizes are estimated; no brand marks are legible in the walkthrough.
 export function counterDisplay() {
   const rack = [], goods = [];
   const frame = new THREE.Color('#534a40'), metal = new THREE.Color('#bbb9af');
-  function piece(parts, geometry, tint, x, y, z) {
-    geometry.translate(x,y,z);
-    const flat = geometry.index ? geometry.toNonIndexed() : geometry;
-    flat.deleteAttribute('uv');
-    const colors = new Float32Array(flat.attributes.position.count * 3);
-    for (let i=0; i<colors.length; i+=3) tint.toArray(colors,i);
-    flat.setAttribute('color',new THREE.BufferAttribute(colors,3));
-    parts.push(flat);
-  }
   const box = (w,h,d) => new THREE.BoxGeometry(w,h,d);
   const packetColors = ['#bd6151','#bda04e','#62867d','#9c4b62','#dfc487','#688892']
     .map(c=>new THREE.Color(c));
@@ -106,4 +107,108 @@ export function linedBasket() {
   basket.name='Lined wastebasket by the booth';
   basket.add(liner);
   return basket;
+}
+
+// Serving items on the island at 1:02. Keep the near edge clear for a drink.
+// The packet colors are visible; the print on the upright card is indistinct.
+export function islandSetting() {
+  const pieces=[];
+  const add=(geo,tint,x,y,z)=>piece(pieces,geo,new THREE.Color(tint),x,y,z);
+  function layer(w,h,d,tint,x,y,z) { add(new THREE.BoxGeometry(w,h,d),tint,x,y+h/2,z); }
+  for(const [x,z,twist] of [[-.70,.07,-.12],[-.19,-.20,.16]]){
+    const shell=new THREE.CylinderGeometry(.114,.090,.042,4).rotateY(Math.PI/4);
+    shell.scale(1.32,1,1).rotateY(twist);
+    add(shell,'#282d2a',x,.023,z);
+    add(new THREE.BoxGeometry(.213,.008,.166).rotateY(twist),'#c7c7b9',x,.049,z);
+    add(new THREE.BoxGeometry(.132,.002,.090).rotateY(twist),'#d9d2bf',x,.054,z);
+  }
+  const bowl=new THREE.LatheGeometry([[.050,0],[.070,.011],[.102,.045],[.097,.048],[.065,.018],[.048,.012]]
+    .map(([r,y])=>new THREE.Vector2(r,y)),24);
+  add(bowl,'#d4c6a9',-.64,.001,-.245);
+  for(let i=0;i<5;i++){
+    const rotation=.025*Math.sin(2*i);
+    add(new THREE.BoxGeometry(.244,.009,.156).rotateY(rotation),
+      i%2?'#347354':'#578566',.42+.006*Math.cos(1.4*i),.008+i*.009,.20);
+  }
+  layer(.175,.005,.105,'#e8e6d4',.425,.050,.201);
+  const card=new THREE.PlaneGeometry(.165,.207).rotateX(-.13);
+  add(card,'#d7a6ba',.14,.105,-.04);
+  add(new THREE.PlaneGeometry(.165,.207).rotateX(Math.PI+.13),'#d4c6bd',.14,.105,-.068);
+  for(const [w,h,tint,x,y] of [[.145,.028,'#8a6076',0,.182],[.075,.073,'#baa5b2',-.027,.109],
+    [.042,.053,'#d7c9b3',.040,.108],[.127,.021,'#e5d7c7',0,.041]]){
+    add(new THREE.PlaneGeometry(w,h).rotateX(-.13),tint,.14+x,y,-.038-(y-.105)*.131);
+  }
+  const mesh=new THREE.Mesh(mergeGeometries(pieces),new THREE.MeshStandardMaterial({
+    vertexColors:true,roughness:.57,side:THREE.DoubleSide,
+  }));
+  mesh.name='Serving dishes and napkins on the kitchen island';
+  mesh.castShadow=mesh.receiveShadow=true;
+  return mesh;
+}
+
+// Small standing items on the dining table in the view back from the lift at 1:01.
+export function diningSupplies(){
+  const parts=[];
+  const add=(geo,color,x,y,z)=>piece(parts,geo,new THREE.Color(color),x,y,z);
+  const bar=(from,to,r,color)=>{
+    const a=new THREE.Vector3(...from),b=new THREE.Vector3(...to),dir=b.clone().sub(a);
+    const g=new THREE.CylinderGeometry(r,r,dir.length(),6);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize()));
+    const center=a.lerp(b,.5);add(g,color,center.x,center.y,center.z);
+  };
+  // Open-sided green paper bag with a kraft interior and two loop handles.
+  const bag='#588270',kraft='#b69c77',bx=-.49,bz=-.23;
+  for(const side of [-1,1]){
+    add(new THREE.BoxGeometry(.255,.217,.004),bag,bx,.109,bz+side*.079);
+    add(new THREE.BoxGeometry(.251,.215,.002),kraft,bx,.109,bz+side*.076);
+    add(new THREE.BoxGeometry(.004,.216,.156),bag,bx+side*.127,.109,bz);
+    const handle=new THREE.CatmullRomCurve3([[-.06,.197],[-.055,.270],[0,.302],[.054,.268],[.06,.197]]
+      .map(([x,y])=>new THREE.Vector3(bx+x,y,bz+side*.073)));
+    add(new THREE.TubeGeometry(handle,12,.003,5,false),'#a88762',0,0,0);
+  }
+  const roll=new THREE.LatheGeometry([[.020,0],[.066,0],[.066,.222],[.019,.222],[.019,0]]
+    .map(([r,y])=>new THREE.Vector2(r,y)),24);
+  add(roll,'#eeeadd',.36,.002,-.18);
+  add(new THREE.CylinderGeometry(.015,.015,.009,12),kraft,.36,.205,-.18);
+  // Copper wire caddy and the fan of folded white napkins.
+  for(const x of [-.104,.104]){
+    for(const z of [-.060,.060])bar([x,.005,z],[x,.114,z],.004,'#976f56');
+    bar([x,.113,-.060],[x,.113,.060],.004,'#ac8266');
+  }
+  for(const z of [-.06,.06]){
+    for(const y of [.016,.066,.112])bar([-.104,y,z],[.104,y,z],.0035,'#ac8266');
+  }
+  for(let i=0;i<8;i++){
+    const g=new THREE.BoxGeometry(.185,.12+.003*(i%3),.006).rotateX((i-3.5)*.027);
+    add(g,i%2?'#f1eee5':'#e3ded1',.002,.079,-.043+i*.012);
+  }
+  const mesh=new THREE.Mesh(mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,roughness:.70}));
+  mesh.name='Supplies on the dining table';mesh.castShadow=mesh.receiveShadow=true;
+  return mesh;
+}
+
+/** Three loose vines trail below the wall pocket in the 1:00 kitchen view. */
+export function kitchenPlanterVines(){
+  const parts=[];
+  const stem=new THREE.Color('#637449'),blade=new THREE.Color();
+  for(const [strand,drop] of [.46,.71,.54].entries()){
+    const offset=(strand-1)*.125;
+    const at=t=>new THREE.Vector3(offset+.036*Math.sin(6*t+strand),-drop*t,
+      .036+.027*Math.sin(5*t+strand)-.12*t);
+    const curve=new THREE.CatmullRomCurve3([0,.25,.5,.75,1].map(at));
+    piece(parts,new THREE.TubeGeometry(curve,15,.0019,5,false),stem,0,0,0);
+    for(let i=0;i<9;i++){
+      const t=(i+.48)/9,side=i%2?1:-1,leaf=at(t);
+      const w=.018*(1-.47*t),l=w*2.5;
+      const points=[0,0,0,side*w,-.005,.010,side*l,-l*.79,.009,side*w*.61,-.029,.019,side*w*.87,-.019,.026];
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+      geo.setIndex([0,1,4,1,2,4,2,3,4,3,0,4]);geo.computeVertexNormals();
+      blade.setHSL(.218+(i%3)*.012,.28,.21+(i%4)*.027);
+      piece(parts,geo,blade,leaf.x,leaf.y,leaf.z);
+    }
+  }
+  return new THREE.Mesh(mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,roughness:.78,side:THREE.DoubleSide}));
 }
