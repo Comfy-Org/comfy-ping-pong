@@ -2801,8 +2801,7 @@ export class Lobby {
     this._facadeMesh(paving, new THREE.MeshStandardMaterial({ name: 'Entrance paving',
       map: stoneTexture(new URL('./textures/spear-threshold-stone.webp',import.meta.url),
         THREE.ClampToEdgeWrapping), roughness: 0.78 }), false);
-    this._facadeMesh(drain, new THREE.MeshStandardMaterial({ name: 'Entrance channel drain',
-      map: drainTexture(), roughness: 0.69, metalness: 0.25 }), false);
+    this._facadeMesh(drain, entranceGrateMaterial(), false);
     // A single row of granite blocks is laid end-on against the grate.
     this._facadeMesh(border, new THREE.MeshStandardMaterial({ map: paverTexture(true), roughness: 0.88 }), false);
   }
@@ -3762,16 +3761,51 @@ function liftNoticeTexture() {
 }
 
 /** A trench drain's slotted steel grate, 0.12 m wide, along a run of `len` metres. */
-function drainTexture() {
-  const [c, x] = canvas(512, 32);
-  x.fillStyle = '#515252';
-  x.fillRect(0, 0, c.width, c.height);
-  x.fillStyle = '#252628';
-  for (let u = 0; u < c.width; u += 8) x.fillRect(u + 1, 4, 5, 24);
-  x.fillStyle = '#888784';
-  x.fillRect(0, 1, c.width, 1);
-  x.fillRect(0, 30, c.width, 1);
-  return tex(c);
+// IMG_0208 resolves a narrow perforated sill and transverse slots in removable
+// sections. The 0.5 m module and roughly 13 mm slot spacing are estimates.
+function entranceGrateMaterial() {
+  const [color, paint] = canvas(1080, 54);
+  const [height, relief] = canvas(color.width, color.height);
+  const random = mulberry(20817);
+  const band = (x, y, w, h, tone, level) => {
+    paint.fillStyle = tone;
+    paint.fillRect(x,y,w,h);
+    relief.fillStyle = 'rgb('+level+','+level+','+level+')';
+    relief.fillRect(x,y,w,h);
+  };
+  band(0,0,1080,54,'#252727',36);
+  // The edges of the stone channel carry two narrow steel angles.
+  for (const y of [0,51]) {
+    band(0,y,1080,3,'#666968',174);
+    band(0,y,1080,1,'#a3a5a0',185);
+  }
+  for (let section=0; section<3; section++) {
+    const start=section*360+2;
+    band(start,4,356,46,'#444746',122);
+    band(start,12,356,36,'#242728',40);
+    for (let slot=0;slot<39;slot++) {
+      const x=start+3+slot*9;
+      band(x,12,3.9,36,'#565957',165);
+      band(x,12,1.15,36,'#777a76',181);
+      band(x+4,12,1.4,32,'#363b39',89);
+      band(x+3,6,4.3,4.5,'#292c2c',61);
+    }
+    band(start,4,2,46,'#787a74',169);
+    band(start+353,4,3,46,'#575a56',160);
+    for (const x of [start+10,start+346]) {
+      paint.fillStyle='#bab9ab';
+      paint.beginPath();paint.arc(x,8.5,2.1,0,2*Math.PI);paint.fill();
+      paint.fillStyle='#414441';paint.fillRect(x-1.2,8,2.4,1);
+    }
+  }
+  for(let i=0;i<2500;i++) {
+    paint.fillStyle=random()<.5?'rgba(202,201,183,.15)':'rgba(17,20,18,.15)';
+    paint.fillRect(random()*color.width,random()*color.height,1.4,1);
+  }
+  const bump=tex(height);
+  bump.colorSpace=THREE.NoColorSpace;
+  return new THREE.MeshStandardMaterial({name:'Entrance channel drain',map:tex(color),
+    bumpMap:bump,bumpScale:.0014,roughness:.59,metalness:.31});
 }
 
 function directoryTexture() {
