@@ -32,6 +32,15 @@ const platformWest=[[-856.28,-19.22],[-879.17,-18.81],[-879.1,-15.37],[-856.22,-
 const crossing=[[-855.48,9.87],[-855.77,-6.47],[-849.78,-6.58],[-849.96,-17.05],[-843.37,-17.16],[-843.68,-31.90]];
 const seating=[[-895.4,17.2],[-899.1,17.6],[-895.6,22.0],[-901.9,22.8]];
 const shrubs=[[-872.68,13.04],[-877.58,13.36],[-881.81,13.33],[-885.61,13.32],[-888.42,13.36]];
+// Counter stations measured along the existing waterside railing. The spacing
+// and number outside the photographed run are estimated.
+const counterRuns=[[.82,4.43],[6.87,10.46]];
+const counterSeats=[1.32,2.18,3.04,3.90,7.38,8.24,9.10,9.96];
+const counterDepth=.68;
+function counterSite(along,depth){
+  const [u,v]=garden[0],du=garden[5][0]-u,dv=garden[5][1]-v,len=Math.hypot(du,dv);
+  return [u+(du*along+dv*depth)/len,v+(dv*along-du*depth)/len];
+}
 const palmPots=[[-905,21.4],[-894.70,24.78]];
 export const cafeGardenPalms=palmPots.map(xy);
 const lanterns=[[-794.4,4.01],[-813.2,4.45],[-835.5,4.80],[-899.9,6.17]];
@@ -90,9 +99,13 @@ export function allowPier23(extend,colliders) {
     obstacle([u-1.95,v-.22],.056,.53,'Greenwich shelter end screen');
     obstacle([u-1.95,v-.92],.052,.052,'Greenwich stop marker');
   }
+  for (const station of counterSeats) obstacle(counterSite(station,counterDepth),.21,.21,'Waterside bar stool');
   for (const p of palmPots) obstacle(p,.60,.60,'Beer garden palm pot');
   obstacle([-905.15,22.4],.045,.045,'Beer garden light post');
-  for(let u=-904.7;u<=-894.2;u+=1.0)obstacle([u,26.14-(u+905)*.035],.50,.24,'Waterside counter');
+  for(const [a,b] of counterRuns){
+    const pieces=Math.ceil((b-a)/.70),step=(b-a)/pieces;
+    for(let i=0;i<pieces;i++)obstacle(counterSite(a+(i+.5)*step,.295),step/2,.205,'Waterside counter');
+  }
   obstacle([-875.16,13.64],2.15,.26,'Café window bench');
 }
 
@@ -324,6 +337,26 @@ function addContactPatches(parent,sites){
   patches.name='Café bench and planter contact shadows';parent.add(patches);
 }
 
+// The café's waterside dining photograph shows black pressed-steel stools
+// with splayed feet and an open loop around the backrest, facing the bay.
+function counterStool(batch,w,metal,u) {
+  const d=counterDepth,at=(x,y,z)=>w.point(u+x,y,d+z);
+  w.box(metal,u-.171,u+.171,.787,.816,d-.164,d+.156);
+  for(const side of [-1,1]){
+    for(const end of [-1,1]){
+      beam(batch,metal,at(side*.207,.081,end*.201),at(side*.144,.787,end*.134),.026);
+    }
+    beam(batch,metal,at(side*.185,.36,-.175),at(side*.185,.36,.175),.018);
+    beam(batch,metal,at(-.185,.36,side*.175),at(.185,.36,side*.175),.018);
+    const bend=[at(side*.133,.809,.126),at(side*.193,1.016,.191),
+      at(side*.175,1.069,.207),at(side*.135,1.085,.210)];
+    for(let i=1;i<bend.length;i++)beam(batch,metal,bend[i-1],bend[i],.017);
+  }
+  beam(batch,metal,at(-.135,1.085,.21),at(.135,1.085,.21),.017);
+  batch.quad(metal,at(-.055,.819,.146),at(.055,.819,.146),
+    at(.087,1.078,.212),at(-.087,1.078,.212));
+}
+
 function beerGarden(batch,ground,wall,solid,m) {
   const teak=solid('#89694e'),light=solid('#bba082'),green=solid('#4a6554'),canvas=solid('#405877');
   const deck=m.concrete.clone();deck.color.set('#a6a7a4');
@@ -331,7 +364,37 @@ function beerGarden(batch,ground,wall,solid,m) {
   // The venue photos show an outdoor counter parallel to the bay railing
   // and a strand of bulbs slung from the eave over the northern tables.
   const counter=wall(xy(garden[0]),xy(garden[5]));
-  counter.box(teak,.85,counter.length-.65,1.04,1.105,.08,.45);
+  const white=solid('#e7e6de'),steel=solid('#282d30',.36);
+  const timber=solid('#986c47'),edge=solid('#815c40'),china=solid('#ece8dc',.30);
+  const clear=solid('#9fbdc2',.28);clear.transparent=true;clear.opacity=.15;clear.depthWrite=false;
+  counter.box(white,0,counter.length,1.19,1.25,-.034,.039);
+  const bays=Math.ceil(counter.length/1.40);
+  for(let i=0;i<=bays;i++){
+    const u=i*counter.length/bays;
+    counter.box(white,u-.025,u+.025,.082,1.20,-.027,.029);
+    if(i<bays)counter.panel(clear,u+.026,(i+1)*counter.length/bays-.026,.14,1.187,.006);
+  }
+  for(const [a,b] of counterRuns){
+    for(let slat=0;slat<3;slat++){
+      const d=.10+slat*.131;
+      counter.box(slat===1?teak:timber,a,b,1.038,1.087,d,d+.128);
+    }
+    counter.box(edge,a,b,.998,1.06,.469,.49);
+    for(const u of [a+.22,b-.22]){
+      counter.box(steel,u-.033,u+.033,.08,1.038,.25,.315);
+      beam(batch,steel,counter.point(u,.75,.29),counter.point(u,1.04,.467),.024);
+    }
+  }
+  for(const u of counterSeats){
+    counterStool(batch,counter,steel,u);
+    const [x,,z]=counter.point(u,1.087,.315);
+    turned(batch,china,x,z,[[1.088,.071],[1.096,.095],[1.10,.099],[1.101,.091],[1.094,.061],[1.094,0]],18);
+  }
+  for(const u of [1.64,3.54,7.72,9.62]){
+    const [x,,z]=counter.point(u,1.087,.188);
+    turned(batch,light,x,z,[[1.087,.044],[1.099,.048],[1.225,.055],[1.228,.048]],14);
+    counter.box(china,u-.032,u+.025,1.198,1.251,.169,.175);
+  }
   const cable=solid('#393c3b'),bulb=solid('#fff0c5');
   const span=wall(xy([-893.32,22.8]),xy([-905.15,22.4]));
   const height=t=>3.22-.40*Math.sin(Math.PI*t);
@@ -346,7 +409,7 @@ function beerGarden(batch,ground,wall,solid,m) {
   beam(batch,m.iron,span.point(span.length,.08,0),span.point(span.length,3.23,0),.044);
   for(let i=0;i<garden.length;i++){
     const a=garden[i],b=garden[(i+1)%garden.length],w=wall(xy(a),xy(b));
-    if(i===2 || i===3 || i===4)continue;
+    if(i===2 || i===3 || i===4 || i===5)continue;
     pierGuardrail(w,m.iron,true);
   }
   for(const [u,v] of seating) {
