@@ -303,6 +303,75 @@ export class SproCafe {
     const register = this.box(0.28, 0.23, 0.038, this.black, -9.5, 1.09, 1.29, false);
     register.rotation.x = -0.2;
     this.box(0.13, 0.09, 0.12, this.steel, -9.5, 1.025, 1.29, false);
+    this.counterDisplay();
+  }
+
+  // Front counter seen through the lobby glass in IMG_0211. The products
+  // and dimensions are estimated against the register and espresso taps.
+  counterDisplay() {
+    const x=-10.55,z=1.37,width=.88,depth=.36,base=1.027,top=1.55;
+    const lip=finish('#474844',.39,{metalness:.24});
+    const tray=finish('#d1ccc0',.50);
+    this.box(depth,.042,width,lip,x,base,z,false);
+    for(const end of [-1,1]){
+      for(const side of [-1,1]){
+        this.box(.013,top-base,.014,this.steel,x+side*(depth/2-.007),base,z+end*(width/2-.007),false);
+      }
+      this.panel(depth-.018,top-base-.045,this.glass,x,(base+top+.039)/2,z+end*width/2);
+      this.box(depth,.018,.018,lip,x,top-.018,z+end*(width/2-.009),false);
+    }
+    this.panel(width-.02,top-base-.045,this.glass,x+depth/2,(base+top+.039)/2,z,Math.PI/2);
+    for(const y of [base+.046,1.259,1.403,top-.013]){
+      this.box(depth-.016,.009,width-.016,this.glass,x,y,z,false);
+      this.box(.012,.016,width,lip,x+depth/2,y-.004,z,false);
+    }
+    // Colored drinks behind the low rail with a bright ring of aluminum on top.
+    const cans=['#485a58','#aaa63c','#e0993c','#c46a44','#b6b5a4','#b34e44'].map(c=>finish(c,.35));
+    for(let i=0;i<10;i++){
+      const cz=z-.373+i*.082;
+      this.cylinder(.030,.030,.094,cans[i%cans.length],x+.072,1.086,cz);
+      this.cylinder(.028,.030,.008,this.steel,x+.072,1.180,cz);
+    }
+    // Keep clear strips of glass between the trays and the end posts.
+    for(const [y,n] of [[1.269,3],[1.414,2]]){
+      for(let i=0;i<n;i++){
+        const cz=z-.25+i*.244;
+        this.box(.17,.008,.182,tray,x,y,cz,false);
+        const pastry=this.mesh(new THREE.SphereGeometry(1,12,7),this.cork,x,y+.033,cz);
+        pastry.scale.set(.061,.033,.065);
+      }
+    }
+    const paper=finish('#e0d6c4',.74);
+    for(const [sx,sz,count] of [[x-.24,z+.47,6],[x-.33,z+.37,4]]){
+      this.cylinder(.046,.035,.097,paper,sx,base,sz);
+      for(let i=0;i<count;i++)this.cylinder(.048,.046,.012,this.white,sx,base+.093+.012*i,sz);
+    }
+    // The red packages stand upright to the right of the case in IMG_0211.
+    const c=document.createElement('canvas');c.width=128;c.height=224;
+    const pen=c.getContext('2d');
+    pen.fillStyle='#43554a';pen.fillRect(0,0,128,224);
+    pen.fillStyle='#a23c38';pen.fillRect(0,78,128,146);
+    pen.fillStyle='#ece7d4';pen.font='600 21px Helvetica, sans-serif';
+    pen.textAlign='center';pen.fillText('S P R O',64,126,108);
+    pen.fillRect(23,158,82,28);
+    pen.fillStyle='#a49e8f';pen.fillRect(30,166,52,2);pen.fillRect(30,174,38,2);
+    const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+    const label=finish('#eee6d9',.8,{map}),paperSeam=finish('#bab29e',.77);
+    for(const cz of [.23,.40,.57]){
+      this.box(.083,.205,.146,paperSeam,-10.09,base,cz,false);
+      this.panel(.145,.201,label,-10.047,base+.105,cz,Math.PI/2);
+      this.box(.063,.035,.142,paper,-10.094,base+.205,cz,false);
+      this.box(.018,.013,.152,paperSeam,-10.103,base+.239,cz,false);
+    }
+    const urnX=-10.91,urnZ=.04;
+    this.cylinder(.10,.11,.045,this.black,urnX,base,urnZ);
+    this.cylinder(.095,.090,.25,this.steel,urnX,base+.045,urnZ);
+    this.cylinder(.090,.099,.037,this.black,urnX,base+.295,urnZ);
+    this.box(.066,.026,.047,this.black,urnX+.099,base+.084,urnZ,false);
+    for(let i=0;i<7;i++){
+      this.cylinder(.047,.043,.016,this.red,urnX,base+.096+i*.015,urnZ+.173);
+    }
+    this.cylinder(.044,.030,.099,this.red,urnX,base,urnZ+.173);
   }
   backBar() {
     const { minZ, maxX } = this.bounds;
