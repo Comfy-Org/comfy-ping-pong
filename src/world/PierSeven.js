@@ -87,11 +87,16 @@ function lantern(batch,m){
     beam(batch,m.patina,at(.087,.78),at(.065,2.92),.014);
     beam(batch,m.patina,at(.151,.32),at(.111,.66),.025);
   }
-  turned(batch,m.globe,0,0,[[3.12,.09],[3.19,.137],[3.36,.177],[3.47,.18],[3.49,.168]]);
+  // The daylight photograph shows a pale refractor behind smoky curved glass.
+  // The front glass and the smaller inner lamp separate as the player passes.
+  turned(batch,m.patina,0,0,[[3.125,.081],[3.17,.071],[3.18,.057]],16);
+  turned(batch,m.bulb,0,0,[[3.17,.044],[3.22,.061],[3.33,.067],[3.37,.053],[3.39,0]],20);
+  turned(batch,m.globe,0,0,[[3.12,.091],[3.16,.119],[3.22,.146],[3.32,.168],
+    [3.39,.178],[3.46,.18],[3.49,.168]],32);
   for(let i=0;i<8;i++){
     const a=i*Math.PI/4,at=(r,y)=>[Math.cos(a)*r,y,Math.sin(a)*r];
-    beam(batch,m.iron,at(.103,3.12),at(.18,3.37),.014);
-    beam(batch,m.iron,at(.18,3.37),at(.18,3.5),.014);
+    beam(batch,m.iron,at(.103,3.12),at(.18,3.37),.009);
+    beam(batch,m.iron,at(.18,3.37),at(.18,3.5),.009);
   }
   turned(batch,m.iron,0,0,[[3.48,.18],[3.50,.207],[3.53,.194],[3.54,.16],
     [3.58,.162],[3.615,.10],[3.638,.045],[3.675,.032],[3.693,0]]);
@@ -225,13 +230,15 @@ function pierNine(batch,wall,solid,buildings,project){
 
 export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,buildings,project,instanceFixture){
   const m={iron:solid('#435558',.57),patina:solid('#718780',.62),cap:solid('#776957',.54),
-    fascia:solid('#6b5442'),stone:solid('#b6a38f'),globe:solid('#e1d6b8',.38),
-    slats:['#97704b','#ad825a','#8c694d'].map(col=>solid(col))};
+    fascia:solid('#6b5442'),stone:solid('#b6a38f'),bulb:solid('#ded3af',.42),
+    globe:new THREE.MeshPhongMaterial({color:'#a69a7c',specular:'#f4ead4',shininess:46,
+      transparent:true,opacity:.62,depthWrite:false,side:THREE.FrontSide}),
+    slats:['#997f69','#b09a84','#927b68'].map(col=>solid(col))};
   const wood=new THREE.TextureLoader().load(new URL('./textures/pier-seven-deck.webp',import.meta.url).href);
   wood.wrapS=wood.wrapT=THREE.RepeatWrapping;wood.colorSpace=THREE.SRGBColorSpace;wood.anisotropy=8;
   const c=Math.cos(axisAngle),s=Math.sin(axisAngle);
   wood.matrixAutoUpdate=false;wood.matrix.set(c/7.68,-s/7.68,0,s/4.8,c/4.8,0,0,0,1);
-  const timber=new THREE.MeshStandardMaterial({map:wood,aoMap:deckShade(),aoMapIntensity:.88,roughness:.93,side:THREE.DoubleSide});
+  const timber=new THREE.MeshStandardMaterial({map:wood,color:'#ccab92',bumpMap:wood,bumpScale:.016,aoMap:deckShade(),aoMapIntensity:.94,roughness:.90,side:THREE.DoubleSide});
   timber.userData.groundTiling=true;
   ground.floor(concrete,apron.map(xy),.054);
   ground.floor(roads,[[-235,-5.75],[-263,-5.51],[-263,-12.35],[-235,-12.8]].map(xy),.049);
@@ -253,7 +260,7 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
     [1.167,.052],[1.20,.06],[1.23,.049],[1.253,.023],[1.26,0]],10));
   instanceFixture(parent,'Pier 7 lamps',lampSites.map(p=>placement(xy(p))),b=>lantern(b,m));
   instanceFixture(parent,'Pier 7 benches',benches.map(p=>placement(xy(p),Math.PI/2-axisAngle+(p[0]<-250.3?Math.PI:0))),
-    (b,w)=>parkBench(b,w,m));
+    (b,w)=>parkBench(b,w,m,true));
   const baskets=[[-254.27,53.39],[-254.31,99.59],[-254.33,191.99],[-254.32,238.19]];
   instanceFixture(parent,'Pier 7 rail baskets',baskets.map(p=>placement(xy(p))),b=>railBasket(b,m));
   for(let v=26;v<=266;v+=5.4){

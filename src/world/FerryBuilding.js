@@ -2,6 +2,7 @@
 // terminal outline (OSM 558731934) and indoor corridor (1189071474).
 // Port of SF, Ferry Building SOIS memorandum (2024), fig. 2, gives the bay uses.
 // Cornice, arch and glazing dimensions are estimates from the west elevation.
+import * as THREE from 'three';
 import { allowFootprint } from './WalkableFootprint.js';
 import { facadeLettering } from './FacadeLettering.js';
 import { promenadeZone, allowBaysideWalk, buildBaysideWalk } from './FerryPromenade.js';
@@ -141,7 +142,11 @@ function drawClock(batch,face,m) {
   const polar=(r,a,d)=>face.point(r*Math.sin(a),centerY+r*Math.cos(a),d);
   for(let i=0;i<60;i++) {
     const a=i*Math.PI/30,b=(i+1)*Math.PI/30;
-    batch.triangle(m.dial,face.point(0,centerY,.14),polar(radius,a,.14),polar(radius,b,.14));
+    batch.triangle(m.dial,face.point(0,centerY,.14),polar(2.36,a,.14),polar(2.36,b,.14));
+    // Numerals sit on the stone outside the glazed center. The projected rim
+    // leaves a visible crescent immediately below the lower half of the dial.
+    const rimShadow=theta=>face.point(radius*Math.sin(theta),centerY+radius*Math.cos(theta)-.30,.08);
+    if(Math.cos((a+b)/2)<0)batch.quad(m.shade,polar(radius,a,.08),polar(radius,b,.08),rimShadow(b),rimShadow(a));
     batch.quad(m.iron,polar(radius,a,.18),polar(radius,b,.18),polar(radius+.14,b,.18),polar(radius+.14,a,.18));
     batch.quad(m.sash,polar(2.33,a,.18),polar(2.33,b,.18),polar(2.42,b,.18),polar(2.42,a,.18));
     const major=i%5===0;
@@ -150,23 +155,29 @@ function drawClock(batch,face,m) {
   }
   const numerals=['XII','I','II','III','IIII','V','VI','VII','VIII','IX','X','XI'];
   numerals.forEach((label,n)=>{
-    const a=n*Math.PI/6, sc=.19;
+    const a=n*Math.PI/6, sc=.235;
     function ink(x1,y1,x2,y2) {
-      const at=(x,y)=>face.point((2.83+y)*Math.sin(a)+x*Math.cos(a),
-        centerY+(2.83+y)*Math.cos(a)-x*Math.sin(a),.207);
-      batch.quad(m.iron,at(x1-.028,y1),at(x1+.028,y1),at(x2+.028,y2),at(x2-.028,y2));
+      // Raised strokes stand clear of the face and cast down across the dial.
+      // Bake the offset into the dial treatment used in the distant view.
+      const at=(x,y,depth,drop)=>face.point((2.82+y)*Math.sin(a)+x*Math.cos(a),
+        centerY+(2.82+y)*Math.cos(a)-x*Math.sin(a)-drop,depth);
+      for(const [material,depth,drop] of [[m.reveal,.202,.11],[m.iron,.265,0]]){
+        const width=.048;
+        batch.quad(material,at(x1-width,y1,depth,drop),at(x1+width,y1,depth,drop),
+          at(x2+width,y2,depth,drop),at(x2-width,y2,depth,drop));
+      }
     }
     [...label].forEach((ch,j)=>{
       const x=(j-(label.length-1)/2)*sc;
-      if(ch==='I') ink(x,-.19,x,.19);
+      if(ch==='I') ink(x,-.32,x,.32);
       else {
-        ink(x-.08,.19,ch==='V'?x:x+.08,-.19);
-        ink(x+.08,.19,ch==='V'?x:x-.08,-.19);
+        ink(x-.10,.32,ch==='V'?x:x+.10,-.32);
+        ink(x+.10,.32,ch==='V'?x:x-.10,-.32);
       }
     });
   });
-  for(const [bearing,len,width] of [[-.92,1.75,.15],[1.05,2.54,.09]]) {
-    const hand=(r,s)=>face.point(r*Math.sin(bearing)+s*Math.cos(bearing),centerY+r*Math.cos(bearing)-s*Math.sin(bearing),.23);
+  for(const [bearing,len,width] of [[Math.PI/2,1.96,.17],[-.055,2.61,.11]]) {
+    const hand=(r,s)=>face.point(r*Math.sin(bearing)+s*Math.cos(bearing),centerY+r*Math.cos(bearing)-s*Math.sin(bearing),.29);
     batch.quad(m.iron,hand(-.34,0),hand(.38,width),hand(len,0),hand(.38,-width));
   }
 }
@@ -191,6 +202,11 @@ function clockTower(batch,wall,m) {
     const a=corners[i],b=corners[(i+1)%4], mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
     const w=wall(mid,b);
     drawClock(batch,w,m);
+    // Pierced parapet under the projecting belfry cornice.
+    for(let j=-3;j<=3;j++){
+      w.panel(m.shade,j*1.34-.46,j*1.34+.46,42.01,42.47,.065);
+    }
+    w.box(m.reveal,-5.74,5.74,42.77,42.97,-.04,.28);
     for(const x of [-3.6,0,3.6]) w.panel(m.sash,x-.21,x+.21,x===0?29:24,x===0?30.9:25.5,.06);
   }
   for(const [r,lo,hi,count] of [[5.04,45.55,50.15,5],[3.06,54.1,58.9,3],[2.03,60.45,63.8,3]]) {
@@ -200,7 +216,10 @@ function clockTower(batch,wall,m) {
       const w=wall(corners[i],corners[(i+1)%4]);
       for(let j=0;j<count;j++) {
         const u=(j+.5)*w.length/count;
-        w.box(m.stone,u-.24,u+.24,lo,hi,-.25,.12);
+        const [x,,z]=w.point(u,0,0);
+        turned(batch,m.stone,x,z,[[lo,.28],[lo+.13,.32],[lo+.24,.235],
+          [hi-.34,.185],[hi-.26,.25],[hi-.14,.29],[hi,.30]],12);
+        w.box(m.trim,u-.31,u+.31,hi-.12,hi,-.32,.32);
       }
     }
   }
@@ -208,7 +227,14 @@ function clockTower(batch,wall,m) {
   turned(batch,m.cap,x,z,[[64.2,1.73],[65,1.76],[66.6,1.25],[67.65,1.42],[68.4,.88],[69,.12]],20);
   turned(batch,m.iron,x,z,[[69,.08],[74.7,.035]],8);
   const flag=wall([x,z],point(2.35,v+.18));
-  batch.quad(m.flag,flag.point(0,74.4,0),flag.point(2.3,74,.13),flag.point(2.2,73.05,.09),flag.point(0,73.48,0));
+  // Stripes follow the same rippled cloth surface as the blue canton.
+  const cloth=(u,t)=>flag.point(u*2.30,74.40-.39*u-.93*t,
+    .16*Math.sin(u*8.3)*u+.07*t*u);
+  for(let row=0;row<13;row++)for(let col=0;col<10;col++){
+    const a=col/10,b=(col+1)/10,top=row/13,bottom=(row+1)/13;
+    const fabric=row<7 && col<4 ? m.flagBlue : row%2 ? m.dial : m.flag;
+    batch.quad(fabric,cloth(a,top),cloth(b,top),cloth(b,bottom),cloth(a,bottom));
+  }
 }
 
 // The architects extended the second floor 10 feet over the plaza. The 22
@@ -269,14 +295,18 @@ function baysideElevation(parent,batch,wall,solid,m,glass) {
         roof.point(x+.09,21.55,-.04),roof.point(x,21.55,-.04));
     }
     roof.box(m.iron,u-width/2,u+width/2,19.12,19.20,-.06,.02);
-    facadeLettering(parent,roof,text,u,20.58,.08,width,3.85,'#fff8df','Arial, sans-serif');
+    const letters=facadeLettering(parent,roof,text,u,20.58,.08,width,3.85,'#fff8df','Arial, sans-serif');
+    // Looking from the plaza, the back of the bay-facing letters reads in reverse.
+    const back=letters.material.clone();
+    back.side=THREE.BackSide;back.color.set('#403c34');
+    letters.add(new THREE.Mesh(letters.geometry,back));
   }
 }
 
 export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,baysideGlass) {
   const m={stone:solid('#cbc8ba'),trim:solid('#dcd9cc'),reveal:solid('#a5a497'),shade:solid('#555951'),
     glass:solid('#687777',.35),sash:solid('#505952'),iron:solid('#414641'),dial:solid('#f0e6c9'),
-    roof:solid('#767671'),cap:solid('#887c67'),flag:solid('#a34f48'),light:solid('#f6e6c1')};
+    roof:solid('#767671'),cap:solid('#887c67'),flag:solid('#a34f48'),flagBlue:solid('#354963'),light:solid('#f6e6c1')};
   m.stone.color.set('#b9babc');m.stone.emissive.set('#63686b');m.stone.emissiveIntensity=.32;
   m.trim.emissive.set('#8a887b');m.trim.emissiveIntensity=.43;
   m.light.emissive.set('#fff0c4');m.light.emissiveIntensity=.75;
