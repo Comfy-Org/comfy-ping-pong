@@ -416,6 +416,25 @@ function buildSpearGallery(w,parent,m,solid,ceilingBays) {
   endFace(tile,-width,nearJamb,floorY,4.18,limit);
   endFace(tile,farJamb,0,floorY,4.18,limit);
   endFace(m.joint,nearJamb,farJamb,2.99,4.18,limit);
+  // Dark metal lining and green illuminated exit sign below the railroad
+  // mural. The surround sits outside the documented passage opening.
+  const casing=solid('#343e3c',.44);
+  for(const [a,b] of [[nearJamb-.095,nearJamb],[farJamb,farJamb+.095]])
+    box(casing,limit-.085,limit+.075,floorY,3.075,a,b);
+  box(casing,limit-.085,limit+.075,2.99,3.075,nearJamb-.095,farJamb+.095);
+  const doorMid=(nearJamb+farJamb)/2, signY=3.31;
+  box(casing,limit-.112,limit,signY-.123,signY+.123,doorMid-.243,doorMid+.243);
+  const lettering=document.createElement('canvas');lettering.width=256;lettering.height=112;
+  const pen=lettering.getContext('2d');
+  pen.fillStyle='#263830';pen.fillRect(0,0,256,112);
+  pen.textAlign='center';pen.textBaseline='middle';pen.font='bold 86px Arial, sans-serif';
+  pen.shadowBlur=7;pen.shadowColor='#81dc8c';pen.fillStyle='#9aeea7';pen.fillText('EXIT',128,59);
+  const print=new THREE.CanvasTexture(lettering);print.colorSpace=THREE.SRGBColorSpace;
+  const exitSign=new THREE.Mesh(new THREE.PlaneGeometry(.443,.200),
+    new THREE.MeshBasicMaterial({map:print,toneMapped:false}));
+  exitSign.position.fromArray(w.point(limit-.115,signY,doorMid));
+  exitSign.lookAt(...w.point(limit-1,signY,doorMid));
+  exitSign.name='Rincon Spear passage sign';parent.add(exitSign);
   // Both faces of the partition bound the public connector.
   endFace(tile,-width,0,floorY,4.18,w.length);
   endFace(m.plaster,-width,0,4.18,ceiling,w.length);
