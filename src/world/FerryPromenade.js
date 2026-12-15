@@ -1,7 +1,7 @@
 // OSM 659131332 and 659131334 locate the rear walk and its southern return.
 // Wharf 661723975 supplies the water edge and the boarding recesses to the north.
 import { allowFootprint } from './WalkableFootprint.js';
-import { turned } from './WaterfrontFixtures.js';
+import { beam, turned } from './WaterfrontFixtures.js';
 
 const edge = [[-110.9,73.7],[-102.5,73.8],[-102.4,66.1],[-58.1,66.1],
   [-58.2,73.7],[-56,73.7],[-56,78.2],[-50.6,78.3],[-50.5,73.8],[-48.9,73.8],
@@ -10,6 +10,10 @@ const eastDeck = [[-110.5,55.6],...edge,[114,103.7],[114,55.6]];
 const returns = [[-110.3,-100.81,-5.3,58.3],[100.81,111.2,-5.3,58.3]];
 const waterfront = {id:'ferry-east-promenade',name:'Ferry Building · Bayside Promenade'};
 const benches = [[-12.4,63.9],[-7.3,63.9],[5.9,63.7],[10.7,63.9]];
+// The Perkins&Will bayside photograph locates a group of pale shades against
+// the glazing. Table spacing, furniture dimensions and canopy colors are estimates.
+const cafeTables = [[-25,58.75],[-30.3,58.89],[-35.7,58.73]];
+const chairOffset = .77;
 const bin = [-4.5,64];
 
 export function promenadeZone(u,v) {
@@ -28,6 +32,12 @@ export function allowBaysideWalk(rect,extend,colliders,block) {
   allowFootprint(rect(-106,-99,-5.65,-2.6),extend,.13);
   allowFootprint(rect(100,107,-5.65,-2.6),extend,.13);
   for(const [u,v] of benches) block(colliders,rect(u-1.18,u+1.18,v-.32,v+.32),'promenade bench');
+  for (const [u,v] of cafeTables) {
+    block(colliders,rect(u-.47,u+.47,v-.47,v+.47),'café table');
+    for (const du of [-chairOffset,chairOffset]) {
+      block(colliders,rect(u+du-.22,u+du+.22,v-.23,v+.23),'café chair');
+    }
+  }
   block(colliders,rect(bin[0]-.26,bin[0]+.26,bin[1]-.26,bin[1]+.26),'litter bin');
 }
 
@@ -44,6 +54,56 @@ function waterfrontRail(w,m) {
   }
   w.box(m,0,w.length,.15,.195,-.034,.034);
   w.box(m,0,w.length,1.04,1.10,-.044,.044);
+}
+
+function buildCafeTables(batch,solid,point,iron,wood) {
+  const canvas = solid('#ece7d8'), seam = solid('#cfc8b8');
+  const enamel = solid('#566460',.52);
+  for (const [index,[u,v]] of cafeTables.entries()) {
+    const [x,z] = point(u,v);
+    const place = (du,y,dv) => {
+      const [px,pz] = point(u+du,v+dv);
+      return [px,y,pz];
+    };
+    turned(batch,iron,x,z,[[.05,.30],[.09,.32],[.14,.12],[.18,.06],[.76,.043]],16);
+    turned(batch,wood,x,z,[[.76,.46],[.79,.48],[.811,.47],[.811,.017]],28);
+    turned(batch,iron,x,z,[[.81,.021],[2.62,.021],[2.64,.049],[2.69,.035],[3.10,.016]],12);
+
+    const hub = place(0,3.10,0);
+    const canopy = (panel,r,y) => {
+      const a = (panel + index*.27)*Math.PI/4;
+      return place(r*Math.cos(a),y,r*Math.sin(a));
+    };
+    for (let j=0;j<8;j++) {
+      const a = canopy(j,1.46,2.37), b = canopy(j+1,1.46,2.37);
+      const hem = canopy(j+.5,1.345,2.325);
+      const shoulder = canopy(j,.68,2.69), next = canopy(j+1,.68,2.69);
+      batch.triangle(canvas,hub,shoulder,next);
+      batch.triangle(canvas,shoulder,a,hem);
+      batch.triangle(canvas,shoulder,hem,next);
+      batch.triangle(canvas,next,hem,b);
+      beam(batch,seam,shoulder,a,.015);
+      beam(batch,iron,place(0,2.49,0),canopy(j,.80,2.63),.012);
+    }
+    for (const side of [-1,1]) {
+      const cx = side*chairOffset;
+      const [seatX,seatZ] = point(u+cx,v);
+      turned(batch,enamel,seatX,seatZ,[[.48,.225],[.508,.23],[.516,.004]],16);
+      for (const du of [-.15,.15]) for (const dv of [-.14,.14]) {
+        beam(batch,iron,place(cx+du*1.23,.055,dv*1.26),place(cx+du,.49,dv),.024);
+      }
+      for (const dv of [-.185,.185]) {
+        beam(batch,iron,place(cx+side*.14,.42,dv),place(cx+side*.20,.88,dv),.022);
+      }
+      for (const y of [.67,.80]) {
+        const a = place(cx+side*.17,y,-.205), b = place(cx+side*.225,y,0);
+        const c = place(cx+side*.17,y,.205);
+        const up = ([px,py,pz])=>[px,py+.065,pz];
+        batch.quad(enamel,a,b,up(b),up(a));
+        batch.quad(enamel,b,c,up(c),up(b));
+      }
+    }
+  }
 }
 
 export function buildBaysideWalk(batch,ground,wall,solid,point,rect) {
@@ -67,6 +127,7 @@ export function buildBaysideWalk(batch,ground,wall,solid,point,rect) {
     for(let j=0;j<5;j++) w.box(wood,0,w.length,.455,.50,-.30+j*.12,-.205+j*.12);
     for(let j=0;j<3;j++) w.box(wood,0,w.length,.60+j*.13,.70+j*.13,-.29,-.21);
   }
+  buildCafeTables(batch,solid,point,iron,wood);
   const [x,z]=point(...bin);
   turned(batch,iron,x,z,[[.046,.26],[.11,.30],[.81,.32],[.87,.34],[.93,.23],[.90,.18]],16);
 }
