@@ -17,8 +17,9 @@ const cafeTables = [[-25,58.75],[-30.3,58.89],[-35.7,58.73]];
 const chairOffset = .77;
 // Align the tapered gallery supports to the existing upper window bays. The
 // architect’s promenade photo gives the profile and apparent rhythm.
-const galleryPosts = Array.from({length:22},(_,i)=>(i-10.5)*(201.6/22));
-const postLine = 59.00;
+export const galleryPostPitch=201.6/22;
+export const galleryPostLine=59.00;
+const galleryPosts=Array.from({length:22},(_,i)=>(i-10.5)*galleryPostPitch);
 const bin = [-4.5,64];
 
 export function promenadeZone(u,v) {
@@ -38,7 +39,7 @@ export function allowBaysideWalk(rect,extend,colliders,block) {
   allowFootprint(rect(100,107,-5.65,-2.6),extend,.13);
   for(const [u,v] of benches) block(colliders,rect(u-1.18,u+1.18,v-.32,v+.32),'promenade bench');
   for (const u of galleryPosts) {
-    block(colliders,rect(u-.16,u+.16,postLine-.16,postLine+.16),'bayside gallery column');
+    block(colliders,rect(u-.16,u+.16,galleryPostLine-.16,galleryPostLine+.16),'bayside gallery column');
   }
   for (const [u,v] of cafeTables) {
     block(colliders,rect(u-.47,u+.47,v-.47,v+.47),'café table');
@@ -246,7 +247,7 @@ export function buildBaysideWalk(batch,ground,wall,solid,point,rect,parent) {
   finishPromenadeFloor(deck,point);
   const post=solid('#706d65',.47), collar=solid('#aa9b82',.41);
   for (const u of galleryPosts) {
-    const [x,z]=point(u,postLine);
+    const [x,z]=point(u,galleryPostLine);
     turned(batch,collar,x,z,[[.047,.184],[.093,.184],[.12,.161],[.46,.145],[.49,.123]],16);
     turned(batch,post,x,z,[[.48,.118],[.62,.087],[3.94,.066],[4.20,.088],[4.30,.107]],16);
     turned(batch,collar,x,z,[[.46,.149],[.49,.149],[.52,.123],[.53,.101]],16);

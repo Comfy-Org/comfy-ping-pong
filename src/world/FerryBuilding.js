@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { allowFootprint } from './WalkableFootprint.js';
 import { facadeLettering } from './FacadeLettering.js';
-import { promenadeZone, allowBaysideWalk, buildBaysideWalk } from './FerryPromenade.js';
+import { galleryPostPitch, galleryPostLine, promenadeZone, allowBaysideWalk, buildBaysideWalk } from './FerryPromenade.js';
 import { addMarketCartCollisions, buildMarketplace, marketFinish, marketBounds, marketZone } from './FerryMarketplace.js';
 import { northArcadeZone, allowNorthArcade, buildNorthArcade } from './FerryNorthArcade.js';
 import { sidePassages, allowSidePassages, buildSidePassages, outsideOpenings, passageZone } from './FerrySidePassages.js';
@@ -334,6 +334,96 @@ function galleryGlass(base) {
   return glass;
 }
 
+// Project the game-built wharf onto the recessed shopfronts. The rail,
+// benches and basket occupy a narrow depth range in the bayside photograph.
+function cafeShopGlass(base) {
+  const glass=base.clone();
+  const wharf=new THREE.TextureLoader().load(new URL('./textures/ferry-cafe-wharf.webp',import.meta.url).href);
+  wharf.colorSpace=THREE.SRGBColorSpace;
+  wharf.anisotropy=4;
+  glass.onBeforeCompile=shader=>{
+    shader.uniforms.wharfStrip={value:wharf};
+    shader.uniforms.ferryOrigin={value:new THREE.Vector2(...origin)};
+    shader.uniforms.ferryAxis={value:new THREE.Vector2(cs,sn)};
+    shader.vertexShader='varying vec3 storefront;\n'+shader.vertexShader.replace(
+      '#include <project_vertex>','#include <project_vertex>\nstorefront=(modelMatrix*vec4(transformed,1.)).xyz;');
+    shader.fragmentShader=`varying vec3 storefront;
+      uniform vec2 ferryOrigin, ferryAxis;
+      uniform sampler2D wharfStrip;
+      `+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        vec2 towardBay=vec2(ferryAxis.y,-ferryAxis.x);
+        vec2 local=storefront.xz-ferryOrigin;
+        vec3 ray=reflect(normalize(storefront-cameraPosition),inverseTransformDirection(normal,viewMatrix));
+        float facing=dot(ray.xz,towardBay);
+        if(facing>.03){
+          float travel=(65.5-dot(local,towardBay))/facing;
+          float along=dot(local,ferryAxis)+travel*dot(ray.xz,ferryAxis);
+          float h=storefront.y+travel*ray.y;
+          vec2 uv=vec2((along+47.)/64.,clamp(h/8.,.002,.998));
+          vec3 sceneColor=texture2D(wharfStrip,uv).rgb;
+          if(h<.05){
+            float floorHit=(.046-storefront.y)/min(-.001,ray.y);
+            vec2 pavement=local+floorHit*ray.xz;
+            vec2 tile=vec2((dot(pavement,ferryAxis)+109.)/2.65,(dot(pavement,towardBay)-58.65)/2.55);
+            vec2 seam=abs(fract(tile+.5)-.5)/max(fwidth(tile),vec2(.0001));
+            sceneColor=vec3(.35,.33,.30)*mix(.88,1.,smoothstep(.0,1.2,min(seam.x,seam.y)));
+          }
+          // The gallery roof cuts off upward rays at its lip. Its nearer
+          // columns pass in front of the reflected wharf as the viewer walks.
+          float toColumn=(${galleryPostLine.toFixed(3)}-dot(local,towardBay))/facing;
+          float columnY=storefront.y+toColumn*ray.y;
+          float columnU=dot(local,ferryAxis)+toColumn*dot(ray.xz,ferryAxis);
+          float pitch=${galleryPostPitch.toFixed(7)};
+          float offset=(fract(columnU/pitch)-.5)*pitch*facing/max(length(ray.xz),.001);
+          float radius=mix(.147,.070,smoothstep(.47,.64,columnY));
+          float aa=max(fwidth(offset),.008);
+          float column=(1.-smoothstep(radius-aa,radius+aa,abs(offset)))*step(.046,columnY)*step(columnY,4.28);
+          vec3 bronze=mix(vec3(.078,.069,.057),vec3(.29,.26,.20),
+                          1.-smoothstep(.0,.89,abs(offset/radius+.36)));
+          sceneColor=mix(sceneColor,bronze,column);
+          float atLip=storefront.y+(59.25-dot(local,towardBay))*ray.y/facing;
+          sceneColor=mix(sceneColor,vec3(.11,.104,.097),smoothstep(4.25,4.31,atLip));
+          float limits=smoothstep(0.,.07,uv.x)*(1.-smoothstep(.93,1.,uv.x));
+          outgoingLight=mix(outgoingLight,sceneColor*vec3(.48,.49,.48),.67*limits);
+        }
+        #include <opaque_fragment>`);
+  };
+  return glass;
+}
+
+// Along the photographed café run the gallery has tall fixed lights over
+// smaller awning sashes. The folded metal apron below has a shallow upper row.
+function cafeGalleryBay(batch,w,a,b,glass,{sash,edge,apron,reveal}) {
+  const pane=(b-a)/6, sill=5.14, hinge=5.88;
+  w.box(reveal,a,b,4.28,sill,-.16,3.03);
+  for(let j=0;j<6;j++){
+    const left=a+j*pane, right=left+pane;
+    w.panel(apron,left+.012,right-.012,4.30,4.885,3.048);
+    w.panel(apron,left+.012,right-.012,4.906,sill-.013,3.047);
+    w.panel(edge,left+.016,right-.016,4.898,4.907,3.051);
+    w.panel(edge,left+.012,left+.024,4.312,4.879,3.051);
+    w.box(sash,left-.025,left+.025,sill,8.08,2.94,3.046);
+    w.box(sash,left,right,hinge-.022,hinge+.022,2.95,3.044);
+    w.panel(glass,left+.025,right-.025,hinge+.022,8.08,2.987);
+    if(j!==1 && j!==4){
+      w.panel(glass,left+.025,right-.025,sill,hinge-.022,2.987);
+      continue;
+    }
+    // A dark cavity and narrow side cheeks are visible behind each tilted pane.
+    w.panel(reveal,left+.026,right-.026,sill,hinge-.018,2.944);
+    const top=3.035,foot=3.252,low=sill+.042;
+    const at=(x,y)=>w.point(x,y,foot+(top-foot)*(y-low)/(hinge-low));
+    const face=(mat,l,r,y0,y1)=>batch.quad(mat,at(l,y0),at(r,y0),at(r,y1),at(l,y1));
+    face(glass,left+.064,right-.064,low+.029,hinge-.039);
+    for(const [u,side] of [[left+.027,1],[right-.027,-1]]){
+      batch.triangle(reveal,w.point(u,low,2.964),at(u,low),at(u,hinge));
+      face(sash,Math.min(u,u+side*.037),Math.max(u,u+side*.037),low,hinge);
+    }
+    face(edge,left+.027,right-.027,low,low+.029);
+    face(sash,left+.027,right-.027,hinge-.039,hinge);
+  }
+}
+
 // The architects extended the second floor 10 feet over the plaza. The 22
 // lunettes, continuous gallery sash and roof lettering follow bay-side photos.
 function baysideElevation(parent,batch,wall,solid,m,glass) {
@@ -342,6 +432,14 @@ function baysideElevation(parent,batch,wall,solid,m,glass) {
   const shadedGlass=glass.clone();
   shadedGlass.color.set('#29343a');
   shadedGlass.reflectivity=.16;
+  const cafeGlass=cafeShopGlass(shadedGlass);
+  const cafeMetal={sash:solid('#a59e90',.48),edge:solid('#c2b7a4',.38),
+    apron:solid('#8b8582',.56),reveal:solid('#494748',.81)};
+  // The bay lights the face of the projecting apron, including the narrow
+  // return on the folded edge, even where the gallery shades the storefront.
+  cafeMetal.apron.emissive.set('#544f4a');
+  cafeMetal.sash.emissive.set('#655f53');
+  cafeMetal.edge.emissive.set('#898274');
   const gallery=galleryGlass(glass);
   const windowMaterials={...m,glass:gallery,sash:trim};
   const openings=sidePassages.map(p=>[-p.hall[1],-p.hall[0]]).reverse();
@@ -351,20 +449,24 @@ function baysideElevation(parent,batch,wall,solid,m,glass) {
     east.box(m.stone,a,mid-r,8.05,14.79,-.45,0);
     east.box(m.stone,mid+r,b,8.05,14.79,-.45,0);
     arch(batch,east,windowMaterials,mid,8.05,9.14,r,14.79,0,true,true);
+    const besideCafe=mid>=-17.1 && mid<=48.8;
+    if(besideCafe)cafeGalleryBay(batch,east,a,b,gallery,cafeMetal);
     for(let j=0;j<4;j++) {
       const u=a+j*pitch/4, end=u+pitch/4;
-      east.panel(gallery,u,end,4.63,8.08,2.94);
-      east.box(trim,u-.049,u+.049,4.57,8.2,2.90,3.06);
-      east.panel(trim,u,end,5.35,5.40,3.015);
-      if ((i+j)%3===0) {
-        // Lower awning lights tilt out below the fixed gallery panes.
-        batch.quad(gallery,east.point(u+.06,4.65,3.18),east.point(end-.06,4.65,3.18),
-          east.point(end-.06,5.35,3.01),east.point(u+.06,5.35,3.01));
-        east.box(trim,u,end,4.62,4.68,3.01,3.19);
+      if(!besideCafe){
+        east.panel(gallery,u,end,4.63,8.08,2.94);
+        east.box(trim,u-.049,u+.049,4.57,8.2,2.90,3.06);
+        east.panel(trim,u,end,5.35,5.40,3.015);
+        if ((i+j)%3===0) {
+          // Lower awning lights tilt out below the fixed gallery panes.
+          batch.quad(gallery,east.point(u+.06,4.65,3.18),east.point(end-.06,4.65,3.18),
+            east.point(end-.06,5.35,3.01),east.point(u+.06,5.35,3.01));
+          east.box(trim,u,end,4.62,4.68,3.01,3.19);
+        }
       }
       if (u>=2.72 || end<=-2.72) {
         for(const [l,r] of outsideOpenings(u,end,openings)){
-          east.panel(shadedGlass,l,r,.43,4.22,-.08);
+          east.panel(besideCafe ? cafeGlass : shadedGlass,l,r,.43,4.22,-.08);
           east.box(shop,l-.054,l+.054,.05,4.25,-.12,.07);
           east.panel(shop,l,r,.045,.44,0);
           east.panel(trim,l,r,2.64,2.71,.012);
@@ -372,7 +474,7 @@ function baysideElevation(parent,batch,wall,solid,m,glass) {
       }
     }
     for(const [l,r] of outsideOpenings(a-.12,a+.12,openings))east.box(shop,l,r,.045,4.28,-.04,.24);
-    east.box(trim,a,b,4.28,4.64,-.16,3.05);
+    if(!besideCafe)east.box(trim,a,b,4.28,4.64,-.16,3.05);
     east.box(trim,a,b,8.07,8.24,-.10,3.08);
     east.box(trim,a,b,14.78,14.96,-.24,.17);
   }
