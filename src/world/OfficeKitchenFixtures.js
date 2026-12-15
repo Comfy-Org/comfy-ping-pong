@@ -202,6 +202,82 @@ export function boothSignFittings() {
   return fittings;
 }
 
+// The two countertop views at 0:59 and 1:02 show a white dispenser with a
+// bright screen, a recessed, blue-lit cup well and a narrow drip tray.
+export function counterDispenser() {
+  const unit=new THREE.Group();
+  unit.name='Blue-lit kitchen dispenser';
+  const shell=new THREE.Shape();
+  shell.moveTo(-.123,.008); shell.lineTo(.123,.008); shell.lineTo(.123,.46);
+  shell.quadraticCurveTo(.123,.48,.102,.48); shell.lineTo(-.102,.48);
+  shell.quadraticCurveTo(-.123,.48,-.123,.46); shell.closePath();
+  const well=new THREE.Path();
+  well.moveTo(-.099,.025); well.lineTo(-.099,.236);
+  well.quadraticCurveTo(-.099,.291,-.050,.302);
+  well.quadraticCurveTo(.016,.318,.063,.292);
+  well.quadraticCurveTo(.097,.273,.097,.229);
+  well.lineTo(.097,.025); well.closePath();
+  shell.holes.push(well);
+  const enamel=new THREE.MeshStandardMaterial({color:'#dbd8d0',emissive:'#706d66',roughness:.44});
+  const casing=new THREE.Mesh(new THREE.ExtrudeGeometry(shell,{
+    depth:.210,bevelEnabled:true,bevelSize:.0025,bevelThickness:.0025,bevelSegments:2,curveSegments:12,
+  }),enamel);
+  casing.position.z=-.11;unit.add(casing);
+  const face=(w,h,mat,x,y,z)=>{
+    const pane=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);
+    pane.position.set(x,y,z);unit.add(pane);
+  };
+  const liner=document.createElement('canvas');liner.width=128;liner.height=192;
+  const ctx=liner.getContext('2d'),light=ctx.createRadialGradient(45,15,1,57,57,171);
+  light.addColorStop(0,'#30cfff');light.addColorStop(.19,'#457fff');
+  light.addColorStop(.52,'#627fdf');light.addColorStop(1,'#7c82b9');
+  ctx.fillStyle=light;ctx.fillRect(0,0,128,192);
+  const finish=canvas=>{
+    const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
+    return new THREE.MeshBasicMaterial({map,toneMapped:false});
+  };
+  face(.215,.299,finish(liner),0,.164,-.105);
+  // Let the blue light wrap around the curved throat of the recess. The
+  // outer shell hides the liner at its rim when viewed from the side.
+  const rim=well.getPoints(12),walls=[],tints=[];
+  const inner=(v,z)=>[v.x*.982,.16+(v.y-.16)*.985,z];
+  for(let i=1;i<rim.length;i++){
+    const a=rim[i-1],b=rim[i];
+    for(const [v,z] of [[a,-.104],[b,-.104],[b,.099],[a,-.104],[b,.099],[a,.099]]){
+      walls.push(...inner(v,z));
+      const tint=new THREE.Color(z<0?'#6488ee':'#9295bd');
+      if(v.y>.23 && v.x<.018)tint.lerp(new THREE.Color('#47baf5'),z<0?.65:.28);
+      tints.push(tint.r,tint.g,tint.b);
+    }
+  }
+  const sides=new THREE.BufferGeometry();
+  sides.setAttribute('position',new THREE.Float32BufferAttribute(walls,3));
+  sides.setAttribute('color',new THREE.Float32BufferAttribute(tints,3));
+  unit.add(new THREE.Mesh(sides,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide})));
+  const display=document.createElement('canvas');display.width=256;display.height=144;
+  const ui=display.getContext('2d');
+  ui.fillStyle='#83c7e7';ui.fillRect(0,0,256,144);
+  ui.fillStyle='#badfee';ui.fillRect(6,15,244,29);
+  for(let i=0;i<3;i++){
+    ui.fillStyle=['#80c4d9','#55a9d1','#95cae6'][i];ui.fillRect(9+i*82,47,73,54);
+  }
+  ui.fillStyle='#b1dce5';ui.fillRect(7,108,242,29);
+  ui.fillStyle='#4584b8';ui.fillRect(97,124,61,13);
+  const trim=new THREE.MeshBasicMaterial({color:'#98a3a7'});
+  face(.225,.134,trim,0,.392,.103);
+  face(.215,.124,finish(display),0,.392,.104);
+  const parts=[];
+  const add=(geo,t,x,y,z)=>piece(parts,geo,new THREE.Color(t),x,y,z);
+  add(new THREE.CylinderGeometry(.012,.009,.027,16),'#415362',-.023,.287,.002);
+  add(new THREE.BoxGeometry(.214,.010,.193),'#a5a7ba',0,.025,.019);
+  for(let i=-4;i<=4;i++)add(new THREE.BoxGeometry(.181,.0015,.005),'#596078',0,.031,.022+i*.017);
+  // The low dark stack sits against the left side of the appliance.
+  for(let i=0;i<3;i++)add(new THREE.CylinderGeometry(.050,.046,.007,24),'#363839',
+    -.171,.005+.007*i,.069);
+  unit.add(new THREE.Mesh(mergeGeometries(parts),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.48})));
+  return unit;
+}
+
 // Preserve the ordinary room reflection and resolve the small but bright
 // blue source that disappears when the room panorama is filtered for varnish.
 export function reflectBoothLight(material, center, strength, coverage) {

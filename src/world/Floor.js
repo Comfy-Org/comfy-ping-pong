@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { boothSignFittings, counterDisplay, diningSupplies, islandSetting, kitchenPierDisplay, kitchenPlanterVines, linedBasket, reflectBoothLight } from './OfficeKitchenFixtures.js';
+import { boothSignFittings, counterDispenser, counterDisplay, diningSupplies, islandSetting, kitchenPierDisplay, kitchenPlanterVines, linedBasket, reflectBoothLight } from './OfficeKitchenFixtures.js';
 import { addDeskWindowFinishes } from './OfficeWindowShades.js';
 import { addOfficeWindowTree } from './OfficeWindowTree.js';
 import { finishWorktops, keyboardCase, desktopMouse, firstDeskAccessories } from './OfficePeripherals.js';
@@ -740,13 +740,25 @@ export function buildFloor(scene, shell, arena) {
   const wash=brush.createLinearGradient(0,0,0,128);
   wash.addColorStop(0,'#fff0c8');wash.addColorStop(.16,'#f3e0c6');wash.addColorStop(1,'#c9c4b8');
   brush.fillStyle=wash;brush.fillRect(0,0,1024,128);
-  brush.fillStyle='rgba(113,104,92,.32)';
-  for(let i=0;i<=50;i++)brush.fillRect(i*1024/50,0,1.3,128);
-  for(let i=0;i<=6;i++)brush.fillRect(0,i*128/6,1024,1.2);
+  // At 0:46 the long cream courses catch a pale bevel along each bed joint.
+  // Vertical joints are faint in the pan. The tile length is estimated.
+  const tileWidth=48, tileHeight=128/6;
+  for(let row=0;row<6;row++){
+    const y=row*tileHeight;
+    for(let x=(row%2)*tileWidth/2-tileWidth;x<1024;x+=tileWidth){
+      const warmth=.025*(1+Math.sin(x*.87+row*5.29));
+      brush.fillStyle='rgba(164,142,106,'+warmth+')';
+      brush.fillRect(x+1,y+1,tileWidth-2,tileHeight-1);
+      brush.fillStyle='rgba(117,110,93,.12)';brush.fillRect(x,y,.7,tileHeight);
+    }
+    brush.fillStyle='rgba(125,114,98,.22)';brush.fillRect(0,y,1024,.75);
+    brush.fillStyle='rgba(255,247,216,.8)';brush.fillRect(0,y+.8,1024,.96);
+  }
   const ceramic=canvasTex(field);
   const backsplash=new THREE.Mesh(new THREE.PlaneGeometry(run,.56),mat(0xffffff,{
-    map:ceramic,emissive:0xa19178,emissiveMap:ceramic,roughness:.39}));
+    map:ceramic,emissive:0xb4a998,emissiveMap:ceramic,roughness:.39}));
   backsplash.position.set(center,1.155,back+.049);cabinets.add(backsplash);
+  const cabinetLabel=mat(0xe2dac7,{emissive:0x686253}), labelHeader=mat(0x514d44);
   const panels = 8;
   const step = run / panels;
   for (let i = 0; i < panels; i++) {
@@ -764,6 +776,12 @@ export function buildFloor(scene, shell, arena) {
         cabinetBox(step-.012,pitch-.007,.027,wood,x,bottom,back+.617);
         cabinetBox(.145,.016,.037,brushed,x,bottom+pitch-.047,back+.648,{cast:false});
       }
+    }
+    if(i>=6){
+      // Two pale labels below the handles are visible to the right of the
+      // snack shelves. Their small print is unresolved in both passes.
+      cabinetBox(.151,.060,.002,cabinetLabel,x,.669,back+.632,{cast:false});
+      cabinetBox(.151,.010,.002,labelHeader,x,.719,back+.634,{cast:false});
     }
     cabinetBox(step-.010,.84,.36,wood,x,1.44,back+.18);
     const edge=x+(i%2===0?1:-1)*(step/2-.064);
@@ -794,6 +812,9 @@ export function buildFloor(scene, shell, arena) {
   cabinetBox(.015, .081, .019, appliance, brewerX + .079, .954, back + .335);
   for (const y of [.951, 1.027])
     cabinetBox(.037, .012, .019, appliance, brewerX + .067, y, back + .335);
+  const dispenser=counterDispenser();
+  dispenser.position.set(cabinetStart+1.37,.875,back+.34);
+  cabinets.add(dispenser);
   const snacks = counterDisplay();
   snacks.position.set(center+.26,.875,back+.40);
   cabinets.add(snacks);
