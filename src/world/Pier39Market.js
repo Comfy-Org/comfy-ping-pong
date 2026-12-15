@@ -12,9 +12,15 @@ const length=Math.hypot(dx,dz), tx=dx/length, tz=dz/length;
 const local=(u,d)=>[origin[0]+tx*u-tz*d,origin[1]+tz*u+tx*d];
 const ring=coords=>coords.map(([u,d])=>local(u,d));
 export const marketWalk=ring([[-10.25,-3.12],[-3.20,-3.12],[-2.56,-6.45],[-.46,-6.45],
-  [-.46,.43],[3.78,.47],[4.06,2.0],[26.77,2.01],[26.76,10.18],[15.67,12.16],
+  [-.46,.43],[3.78,.47],[4.06,2.0],[31.98,1.63],[31.98,8.03],[26.76,10.18],[15.67,12.16],
   [4.90,18.28],[2.46,18.52],[-2.44,13.80],[-10.27,13.55]]);
 
+// OSM stair 1232081333 and upper connector 1232081332. The photos
+// establish the intermediate landing and blue rails. Width, rise and tread
+// count are estimated against the height of the restaurant gallery.
+const stairFoot=18.46, stairHead=26.50, landingEnd=31.98;
+const inner=1.88, outer=3.84, balconyEdge=7.35, baseY=.088, upperY=3.53;
+const midStart=22.11, midEnd=22.85, flightSteps=10;
 const heaterFeet=[[-.25,2.80],[5.49,3.85]];
 const tables=[[-1.56,1.18],[-1.45,3.30],[1.85,2.94],[4.29,3.18],[6.56,3.25]];
 const beds=[[-2.68,.58,-2.25,4.33],[-2.68,4.35,1.23,4.84],
@@ -26,11 +32,16 @@ export function addMarketFurniture(project,colliders){
     allowFootprint(shape,(minX,maxX,minZ,maxZ)=>colliders.push({name,minX,maxX,minZ,maxZ}),0,.16);
   };
   for(const [u,d] of heaterFeet)block('Patio heater',u-.18,d-.18,u+.18,d+.18);
+  for(const side of [inner,outer])block('Pier Market stair stringer',stairFoot,side-.10,stairHead,side+.10);
+  block('Gallery inner rail',stairHead,inner-.10,landingEnd,inner+.10);
+  block('Gallery end rail',landingEnd-.14,inner,landingEnd,balconyEdge);
+  block('Gallery cross rail',stairHead,balconyEdge-.14,landingEnd,balconyEdge);
+  block('Gallery front rail',stairHead-.10,outer,stairHead+.10,balconyEdge);
   for(const bed of beds)block('Pier Market flower box',...bed);
   for(const [u,d] of tables)block('Pier Market patio seating',u-.43,d-.69,u+.43,d+.69);
 }
 
-export function buildPierMarket(batch,parent,wall,project,solid,glass,decking){
+export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,ground){
   const f=wall(project(local(0,0)),project(local(1,0))),p=(u,y,d)=>f.point(u,y,d);
   const siding=solid('#e0e0d4'), trim=solid('#f5f1dd'), cedar=solid('#ad6138'), rust=solid('#854226');
   const roof=solid('#514e4e'),shadow=solid('#4a3931'),iron=solid('#4e5051'),silver=solid('#afada6',.32);
@@ -95,7 +106,8 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking){
     gable.point(gable.length+2.32,6.98,.18),gable.point(peak,9.13,.18));
   batch.quad(roof,p(0,7.0,2.34),p(26.85,7.0,2.34),
     p(26.85,8.15,-2.25),p(0,8.15,-2.25));
-  gallery(f,.1,26.7,2.34,3.07);
+  gallery(f,.1,stairFoot,2.34,3.07);
+  gallery(f,stairFoot,26.7,1.74,3.07);
   // Orange-painted columns, recessed shop windows and the dark service fascia.
   for(const [a,b,depth] of [[.08,4.0,.17],[4.41,26.78,1.71]]){
     const bays=Math.ceil((b-a)/2.8), span=(b-a)/bays;
@@ -108,10 +120,117 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking){
       f.box(cedar,x+span*.51,x+span*.51+.06,.60,2.62,depth+.06,depth+.13);
     }
   }
-  f.box(rust,.04,26.8,2.84,3.51,.08,2.38);
-  f.box(cedar,.04,26.8,3.42,3.54,.08,2.46);
-  sign(f,'FRESH FISH     •     OYSTER BAR     •     SOURDOUGH',15.3,3.14,2.395,15.5,.39,'#ffeacc');
-  f.box(silver,15.48,22.25,1.03,1.11,1.75,2.53);
+  f.box(rust,.04,stairFoot-.2,2.84,3.51,.08,2.38);
+  f.box(cedar,.04,stairFoot-.2,3.42,3.54,.08,2.46);
+  sign(f,'FRESH FISH     •     OYSTER BAR     •     SOURDOUGH',12.3,3.14,2.395,11.25,.39,'#ffeacc');
+  f.box(silver,15.48,stairFoot-.22,1.03,1.11,1.75,2.53);
+  const stairWood=solid('#dfc69f'),riser=solid('#cfb796'),railBlue=solid('#175080');
+  finishPierTimber(f,stairWood,riser);
+  stairWood.emissive.set('#988264');riser.emissive.set('#8b7558');railBlue.emissive.set('#0e3659');
+  function tread(a,b,y,lo,hi){
+    ground.floor(stairWood,ring([[a,lo],[b,lo],[b,hi],[a,hi]]).map(project),y);
+  }
+  const halfY=(baseY+upperY)/2;
+  function flight(a,b,bottom,top){
+    for(let i=0;i<flightSteps;i++){
+      const start=a+(b-a)*i/flightSteps,end=a+(b-a)*(i+1)/flightSteps;
+      const y=bottom+(top-bottom)*(i+1)/flightSteps;
+      tread(start,end,y,inner,outer);
+      batch.quad(riser,p(start,y-(top-bottom)/flightSteps,inner),p(start,y-(top-bottom)/flightSteps,outer),p(start,y,outer),p(start,y,inner));
+    }
+  }
+  flight(stairFoot,midStart,baseY,halfY);
+  tread(midStart,midEnd,halfY,inner,outer);
+  flight(midEnd,stairHead,halfY,upperY);
+  tread(stairHead,landingEnd,upperY,inner,balconyEdge);
+  const profile=[[stairFoot,baseY],[midStart,halfY],[midEnd,halfY],[stairHead,upperY]];
+  for(const side of [inner,outer]){
+    for(let j=1;j<profile.length;j++){
+      const [a,y0]=profile[j-1],[b,y1]=profile[j];
+      batch.quad(timber,p(a,baseY-.02,side),p(b,baseY-.02,side),p(b,y1+.09,side),p(a,y0+.09,side));
+      for(const h of [.57,.98])beam(batch,railBlue,p(a,y0+h,side),p(b,y1+h,side),h>.9?.058:.033);
+      beam(batch,timber,p(a,y0+.07,side),p(b,y1+.07,side),.14);
+      const posts=Math.ceil((b-a)/1.85);
+      for(let k=0;k<posts;k++){
+        const u=a+(b-a)*k/posts,y=y0+(y1-y0)*k/posts;
+        beam(batch,railBlue,p(u,y+.06,side),p(u,y+.98,side),.049);
+      }
+    }
+    beam(batch,railBlue,p(stairHead,upperY,side),p(stairHead,upperY+.98,side),.049);
+  }
+  // Boxed concession frontage under the timber overlook seen from the court.
+  f.box(shadow,stairHead,landingEnd,baseY,upperY-.30,inner,balconyEdge-.08);
+  f.box(timber,stairHead-.04,landingEnd+.04,upperY-.30,upperY-.012,inner-.04,balconyEdge+.04);
+  const front=wall(project(local(stairHead,outer)),project(local(stairHead,outer+1)));
+  const width=balconyEdge-outer;
+  front.panel(glass,.18,width-.2,.62,2.62,.015);
+  for(const u of [.06,width*.51,width-.10])front.box(timber,u,u+.09,.13,3.22,.018,.12);
+  front.box(trim,.12,width-.12,2.63,2.79,.015,.19);
+  front.box(timber,.12,width-.12,.53,.63,.015,.17);
+  const lip=.83;
+  batch.quad(roof,front.point(.02,2.81,.07),front.point(width-.02,2.81,.07),
+    front.point(width-.02,2.54,lip),front.point(.02,2.54,lip));
+  front.box(trim,.02,width-.02,2.48,2.55,lip-.045,lip);
+  for(const u of [.12,width-.12])
+    beam(batch,iron,front.point(u,2.16,.05),front.point(u,2.53,lip-.075),.035);
+  const guard=(a,b)=>{
+    const dist=Math.hypot(a[0]-b[0],a[1]-b[1]),n=Math.ceil(dist/.24);
+    const at=(t,h)=>p(a[0]+t*(b[0]-a[0]),upperY+h,a[1]+t*(b[1]-a[1]));
+    beam(batch,timber,at(0,.16),at(1,.16),.085);
+    beam(batch,timber,at(0,1.0),at(1,1.0),.12);
+    for(let i=0;i<=n;i++)beam(batch,timber,at(i/n,.02),at(i/n,1),i%6===0?.10:.049);
+  };
+  guard([stairHead,outer],[stairHead,balconyEdge]);
+  guard([stairHead,balconyEdge],[landingEnd-.06,balconyEdge]);
+  guard([landingEnd-.06,balconyEdge],[landingEnd-.06,6.70]);
+  guard([landingEnd-.06,inner],[stairHead,inner]);
+  // Building G, way 128240116. Swiss Louis faces the stairhead on level two.
+  // The roof profile and the surround are estimated from the boardwalk view.
+  const buildingG=ring([[70.52,-5.38],[64.33,-5.39],[64.33,-3.02],[48.67,-3.07],
+    [48.64,6.74],[31.96,6.70],[31.98,-3.44],[27.24,-8.57],[27.27,-13.16],
+    [17.43,-13.18],[17.45,-18.62],[17.56,-21.16],[42.66,-20.91],[42.70,-16.16],[70.55,-16.07]]).map(project);
+  batch.floor(roof,buildingG,6.95);
+  const honey=solid('#bb9868');honey.emissive.set('#897454');
+  for(let i=0;i<buildingG.length;i++){
+    const side=wall(buildingG[i],buildingG[(i+1)%buildingG.length]);
+    side.panel(honey,0,side.length,.06,6.95);
+  }
+  const shop=wall(project(local(31.96,-3.44)),project(local(31.96,-2.44)));
+  shop.box(trim,0,10.14,6.84,7.01,-.1,.10);
+  shop.box(shadow,.16,9.97,upperY,5.43,-.10,.035);
+  for(const u of [.20,2.43,4.66,6.89,9.70])shop.box(honey,u,u+.11,upperY,5.53,.04,.14);
+  for(let y=5.49;y<6.90;y+=.18)shop.box(honey,0,10.14,y,y+.027,.015,.046);
+  for(const d of [-3.44,6.7]){
+    beam(batch,trim,p(31.90,6.98,d),p(34.88,8.07,d),.12);
+    batch.triangle(honey,p(31.96,6.94,d),p(34.88,8.04,d),p(37.8,6.94,d));
+  }
+  for(const u of [31.88,37.86])batch.quad(roof,p(u,6.98,-3.49),p(u,6.98,6.76),
+    p(34.88,8.07,6.76),p(34.88,8.07,-3.49));
+  // Rounded upper corners of the ivory sign set into the clapboard front.
+  shop.box(trim,4.80,9.64,5.27,6.01,.056,.12);
+  for(let i=0;i<16;i++){
+    const a=Math.PI*i/16,b=Math.PI*(i+1)/16;
+    batch.triangle(trim,shop.point(7.22,6.0,.12),shop.point(7.22+2.42*Math.cos(a),6.0+.67*Math.sin(a),.12),
+      shop.point(7.22+2.42*Math.cos(b),6.0+.67*Math.sin(b),.12));
+  }
+  facadeLettering(parent,shop,'Swiss Louis',7.22,6.03,.14,3.83,.68,'#413b30','Georgia, serif');
+  shop.box(shadow,4.96,9.47,5.26,5.55,.13,.20);
+  const geranium=solid('#be4859');geranium.emissive.set('#752535');
+  for(const start of [.42,2.68,5.02,7.60]){
+    shop.box(timber,start,start+1.27,4.22,4.45,.13,.40);
+    for(let i=0;i<6;i++){
+      const [x,,z]=shop.point(start+.12+i*.202,4.48,.27+.038*Math.sin(i*4+start));
+      const y=4.50+.034*Math.cos(i*6.9+start);
+      turned(batch,foliage,x,z,[[4.42,.084],[y,.13],[y+.045,.06]],6);
+      turned(batch,geranium,x,z,[[y,.05],[y+.076,.088],[y+.104,.033]],6);
+    }
+  }
+  // The blue pier banner marks the stair foot beside the weathered rail.
+  const banner=wall(project(local(stairFoot+.25,outer)),project(local(stairFoot+.25,outer+1)));
+  banner.box(railBlue,.0,.052,baseY,2.9,-.026,.026);
+  banner.box(blue,.03,.49,1.85,2.56,-.013,.013);
+  sign(banner,'PIER',.26,2.43,.021,.35,.135,'#f2efe0');
+  sign(banner,'39',.26,2.16,.021,.40,.38,'#f2efe0');
   // The blue blade hangs broadside to walkers approaching from the shops.
   const blade=wall(project(local(3.55,2.38)),project(local(3.55,3.38)));
   blade.box(blue,0,.86,2.73,5.99,-.12,.12);

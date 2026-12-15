@@ -96,7 +96,7 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   const courtBoards=weatheredDecking(decking,xy([4.12,-94.01]),xy([-17,-128]),true);
   ground.floor(courtBoards,cafeBoardwalk.map(xy),.087);
   ground.floor(courtBoards,marketWalk.map(xy),.088);
-  buildPierMarket(batch,parent,wall,xy,solid,glass,courtBoards);
+  buildPierMarket(batch,parent,wall,xy,solid,glass,courtBoards,ground);
   buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,pave);
   buildCrabTopiary(batch,w,solid,parent,environment);
   curbLantern(batch,xy(plazaLamp),solid('#3b4743'),solid('#e3d0a4',.48),.84);
