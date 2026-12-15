@@ -9,6 +9,7 @@ export const missionEnds = [[-201.2,-78.3],[-203.4,4.5]];
 const length = Math.hypot(-2.2,82.8), tx = -2.2/length, tz = 82.8/length;
 const start = 17.25, end = start+63.3984, front = -.68, back = -7.43;
 const floorY = .272, ceiling = floorY+7.62;
+const missionSashStart=25.22, sashSpacing=9.49, spearSashD=-10.43;
 const doors = [25.22,63.18];
 // OSM corridor 1589887166 turns toward the Spear door at its southwest end.
 const wingWidth=6.48, wingEnd=-23.48, wingCorner=end-wingWidth;
@@ -114,6 +115,48 @@ function openPostalDoor(w,u,nickel) {
   w.box(nickel,u-1.12,u+1.12,2.50,2.58,-.69,.38);
 }
 
+// The two rows of windows are at right angles. Keep the diffuse sky wash
+// fixed to the sashes as the viewer moves and the polished floor reflects.
+function galleryDaylight(material) {
+  const finish=material.onBeforeCompile;
+  const baseKey=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>baseKey+'-rincon-daylight';
+  material.onBeforeCompile=function(shader,renderer) {
+    finish.call(this,shader,renderer);
+    shader.uniforms.galleryBasis={value:new THREE.Vector4(...missionEnds[0],tx,tz)};
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vGalleryPosition;
+        uniform vec4 galleryBasis;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec2 delta = position.xz - galleryBasis.xy;
+        vGalleryPosition = vec3(dot(delta, galleryBasis.zw), position.y,
+          dot(delta, vec2(-galleryBasis.w, galleryBasis.z)));`);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vGalleryPosition;
+        float sashWash(float along, float depth, float height) {
+          float spread = 1.7 + 0.42 * depth;
+          vec3 offset = vec3(max(0.0, abs(along)-1.5)/spread, depth/5.1,
+            max(0.0, abs(height-3.85)-2.6)/3.4);
+          return exp2(-dot(offset, offset));
+        }`)
+      .replace('#include <opaque_fragment>', `
+        float along = vGalleryPosition.x - ${missionSashStart};
+        float bay = clamp(floor(along/${sashSpacing}+0.5), 0.0, 5.0);
+        float mission = sashWash(along-bay*${sashSpacing},
+          abs(vGalleryPosition.z-(${front})), vGalleryPosition.y);
+        float spear = sashWash(vGalleryPosition.z-(${spearSashD}),
+          abs(vGalleryPosition.x-${end}), vGalleryPosition.y);
+        // The partition ends the spill before the public connector.
+        spear *= smoothstep(${muralEndD-1}, ${muralEndD+1}, vGalleryPosition.z);
+        float wash = min(1.0, mission+spear);
+        outgoingLight *= mix(vec3(0.68,0.66,0.64),vec3(1.64,1.85,2.10),wash);
+        #include <opaque_fragment>`);
+  };
+  return material;
+}
+
 // One textured quad per ceiling bay keeps the indirect light fixed to each
 // pendant, including the shorter bays at the ends of the two galleries.
 function galleryCeiling() {
@@ -134,7 +177,7 @@ function galleryCeiling() {
       const geometry=new THREE.BufferGeometry();
       geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
       geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-      const mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide}));
+      const mesh=new THREE.Mesh(geometry,galleryDaylight(new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide})));
       mesh.name='Rincon gallery ceiling bays';
       parent.add(mesh);
     },
@@ -188,7 +231,7 @@ export function buildPostalLobby(w,spear,wall,parent,solid) {
   const probe=new RoomReflectionProbe(new URL('./textures/rincon-postal-probe.webp',import.meta.url).href,{
     origin:missionEnds[0],axis:[tx,tz],min:[start,floorY,back],max:[end,ceiling,front],capture:[50,2,-4.1],
   });
-  probe.apply(terrazzo,{strength:.54,blur:1.4,normalWeight:.24});
+  probe.apply(terrazzo,{strength:.41,blur:2.1,normalWeight:.24});
   probe.apply(border,{strength:.39,blur:1.2,normalWeight:.16});
   probe.apply(green,{strength:.39,blur:1.5,normalWeight:.26});
   probe.apply(satin,{strength:.40,blur:2.2,normalWeight:.24});
@@ -222,7 +265,7 @@ export function buildPostalLobby(w,spear,wall,parent,solid) {
     surface(brass,start,wallEnd,6.54,6.59,.026);
   }
   for(let i=0;i<6;i++){
-    const u=25.22+9.49*i;
+    const u=missionSashStart+sashSpacing*i;
     if(u>end-2)break;
     const door=doors.some(v=>Math.abs(v-u)<.1);
     const lo=door?2.58:1.23;
@@ -270,6 +313,7 @@ export function buildPostalLobby(w,spear,wall,parent,solid) {
   const wing=wall(toXZ(w.point(end,0,front)),toXZ(w.point(end,0,wingEnd)));
   openPostalDoor(spear,-spearDoorD,nickel);
   buildSpearGallery(wing,parent,{plaster,green,dark,brass,nickel,joint,foot,milk,day,terrazzo,border,counterGlass},solid,ceilingBays);
+  for(const material of [plaster,green,dark,brass,nickel,terrazzo,border,satin,joint,foot,counterGlass])galleryDaylight(material);
   ceilingBays.finish(parent);
   murals(w,parent);
 }
@@ -302,7 +346,7 @@ function buildSpearGallery(w,parent,m,solid,ceilingBays) {
   const probe=new RoomReflectionProbe(new URL('./textures/rincon-spear-probe.webp',import.meta.url).href,{
     origin:missionEnds[0],axis:[tx,tz],min:[wingCorner,floorY,muralEndD],max:[end,ceiling,front],capture:[77.42,2,-10.7],
   });
-  probe.apply(floor,{strength:.49,blur:1.5,normalWeight:.23});
+  probe.apply(floor,{strength:.38,blur:2.1,normalWeight:.23});
   const border=m.border.clone();
   probe.apply(border,{strength:.37,blur:1.2,normalWeight:.18});
   probe.apply(tile,{strength:.42,blur:1.6,normalWeight:.28});
@@ -353,7 +397,7 @@ function buildSpearGallery(w,parent,m,solid,ceilingBays) {
   const counterGlass=m.counterGlass.clone();
   probe.apply(counterGlass,{strength:.42,blur:1.8,normalWeight:.25});
   serviceGlazing(w,corner+4.82,2.72,-width+.053,counterGlass,m.nickel,m.dark);
-  const sash=front+10.43;
+  const sash=front-spearSashD;
   w.panel(m.day,sash-1.5,sash+1.5,1.23,6.48,-.069);
   for(const dv of [-.75,0,.75])w.panel(m.nickel,sash+dv-.03,sash+dv+.03,1.23,6.48,-.074);
   for(let y=2;y<6.48;y+=.82)w.panel(m.nickel,sash-1.50,sash+1.50,y,y+.035,-.077);
@@ -374,19 +418,26 @@ function buildSpearGallery(w,parent,m,solid,ceilingBays) {
     }
   }
   const board=front-caseD,center=-3.34;
+  // The freestanding interpretive rack has open rectangular feet joined by a
+  // low stretcher. The dark folded edges are visible against the terrazzo.
+  const rack=solid('#504e47',.46), edge=solid('#848176',.45);
   for(const u of [board-.86,board+.86]){
-    box(m.nickel,u-.045,u+.045,.30,1.49,center-.25,center-.17);
-    box(m.nickel,u-.045,u+.045,.30,1.49,center+.17,center+.25);
-    box(m.foot,u-.09,u+.09,.28,.33,center-.34,center+.34);
+    for(const offset of [-.22,.22]){
+      box(rack,u-.028,u+.028,.30,1.53,center+offset-.025,center+offset+.025);
+    }
+    box(rack,u-.04,u+.04,.28,.315,center-.30,center+.30);
+    box(edge,u-.026,u+.026,.36,.392,center-.22,center+.22);
   }
-  const card=solid('#c7c2a8'),ink=solid('#65716c'),panelPhoto=solid('#87867a');
+  box(rack,board-.86,board+.86,.36,.395,center-.022,center+.022);
+  const card=solid('#c2bcae'),ink=solid('#65635e'),panelPhoto=solid('#777970');
   for(const side of [-1,1]){
     const display=(mat,a,b,h1,h2,lift)=>{
       const pt=(u,h)=>[u,h,center+side*((1.81-h)*.58+lift)];
       quad(mat,pt(a,h1),pt(b,h1),pt(b,h2),pt(a,h2));
     };
-    display(m.nickel,board-1.01,board+1.01,1.03,1.81,0);
-    display(m.dark,board-.96,board+.96,1.07,1.77,.005);
+    display(rack,board-1.01,board+1.01,1.03,1.81,0);
+    display(edge,board-1.01,board+1.01,1.03,1.052,.004);
+    display(edge,board-1.01,board+1.01,1.796,1.81,.004);
     for(let i=0;i<5;i++){
       const a=board-.90+i*.37;
       display(card,a,a+.30,1.12,1.70,.009);
@@ -411,6 +462,7 @@ function buildSpearGallery(w,parent,m,solid,ceilingBays) {
         w.point(c[0]-dz*s*reach+dx*.17,c[1]-.21,c[2]+dx*s*reach+dz*.17));
     }
   }
+  for(const material of [floor,border,tile,counterGlass])galleryDaylight(material);
   spearMurals(w,parent,corner,limit,width);
 }
 
