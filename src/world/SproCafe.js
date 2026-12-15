@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildSproPickup } from './SproPickup.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const SPRO_ENTRY = { x0: -10.08, x1: -8.25 };
@@ -381,26 +382,16 @@ export class SproCafe {
   backBar() {
     const { minZ, maxX } = this.bounds;
     const z = minZ + 0.36;
-    this.box(5.1, 0.88, 0.65, this.white, -10.55, 0, z);
-    this.box(5.16, 0.05, 0.69, this.pale, -10.55, 0.88, z);
-    this.block(-13.13, -7.97, minZ, minZ + 0.71, 0.93, 'back counter');
-    this.panel(2.45, 0.64, this.logo, -10.34, 2.33, minZ + 0.065);
-    // Low grinders and the glass-fronted display keep the bar's silhouette clear.
-    for (const x of [-12.61, -12.12]) {
-      this.box(0.22, 0.37, 0.25, this.black, x, 0.93, z);
-      this.cylinder(0.125, 0.078, 0.21, this.bronze, x, 1.3, z);
-      this.cylinder(0.13, 0.13, 0.022, this.black, x, 1.51, z);
+    buildSproPickup(this);
+    // Espresso equipment on the short prep counter to the left of the hatch.
+    this.box(1.55,.88,.65,this.white,-12.73,0,z);
+    this.box(1.59,.05,.69,this.pale,-12.73,.88,z);
+    this.block(-13.53,-11.93,minZ,minZ+.71,.93,'back counter');
+    for (const x of [-12.98,-12.48]) {
+      this.box(.22,.37,.25,this.black,x,.93,z);
+      this.cylinder(.125,.078,.21,this.bronze,x,1.30,z);
+      this.cylinder(.13,.13,.022,this.black,x,1.51,z);
     }
-    const cx = -9.0;
-    for (const y of [0.94, 1.2, 1.46]) this.box(0.88, 0.025, 0.47, this.steel, cx, y, z, false);
-    for (const dx of [-0.43, 0.43])
-      for (const dz of [-0.225, 0.225]) this.box(0.019, 0.51, 0.019, this.bronze, cx + dx, 0.955, z + dz, false);
-    this.panel(0.85, 0.47, this.glass, cx, 1.2, z + 0.227);
-    for (const y of [0.99, 1.25])
-      for (const dx of [-0.25, 0, 0.25]) {
-        const roll = this.mesh(new THREE.SphereGeometry(0.075, 10, 6), this.cork, cx + dx, y, z + 0.06);
-        roll.scale.set(1, 0.52, 0.77);
-      }
     // Floating cork merchandise shelves on the return wall.
     for (const y of [1.16, 1.66, 2.16]) {
       this.box(0.38, 0.065, 2.85, this.cork, maxX - 0.22, y, -7.68);
@@ -418,10 +409,6 @@ export class SproCafe {
         stock.rotation.z = 0.09;
       }
     }
-    // The pass-through is set into the long white wall, with a stainless ledge.
-    this.box(0.08, 1.0, 2.6, this.bronze, maxX - 0.055, 1.05, -2.8, false);
-    this.box(0.31, 0.055, 2.7, this.steel, maxX - 0.16, 1.02, -2.8, false);
-    this.box(0.09, 0.036, 2.63, this.light, maxX - 0.12, 2.03, -2.8, false);
     // Stacked saucers and paper cups at the pick-up end.
     for (let i = 0; i < 5; i++) {
       this.cylinder(0.097, 0.073, 0.012, this.white, -8.5, 1.027 + i * 0.015, -3.71);
