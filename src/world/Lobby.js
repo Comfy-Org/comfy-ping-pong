@@ -325,16 +325,16 @@ export class Lobby {
     this._merged(() => this._groundFloor());
     this._merged(() => this._cafe(chair));
     if (this.game.renderer) {
-      const receptionEye = new THREE.Vector3(4.9, 1.6, 2.65);
-      this._roomReflection = captureEnvironment(this.game.renderer, this.group, receptionEye);
-      applyRoomProbe(this._finWood, this._roomReflection.texture, receptionEye, {
-        min: new THREE.Vector3(LOBBY.minX, 0, LOBBY.minZ),
-        max: new THREE.Vector3(TENANT.minX, LOBBY.h, FRONT_Z),
-      });
+      this._roomReflection = captureEnvironment(this.game.renderer, this.group, new THREE.Vector3(4.9, 1.6, 2.65));
       for (const mat of [this._whiteGlass, this._satin]) {
         mat.envMap = this._roomReflection.texture;
         mat.needsUpdate = true;
       }
+      // Reproject the room capture from its eye to each walnut blade.
+      applyRoomProbe(this._finWood, this._roomReflection.texture, new THREE.Vector3(4.9, 1.6, 2.65), {
+        min: new THREE.Vector3(LOBBY.minX, 0, LOBBY.minZ),
+        max: new THREE.Vector3(TENANT.minX, LOBBY.h, FRONT_Z),
+      });
       for (const metal of [this._chairSteel,...this._windowPlanterFaces]) {
         metal.envMap = this._satin.envMap;
         metal.needsUpdate = true;
