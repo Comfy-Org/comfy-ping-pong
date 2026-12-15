@@ -151,10 +151,17 @@ export class SproCafe {
     wall(this.link.z1, maxZ, 0, h);
     // The lobby supplies the glass transom over this opening.
     // Exposed dark ceiling outside the sculptural soffit.
-    for (let at = minZ + 1; at < maxZ; at += 2.1) this.box(width, 0.15, 0.12, this.black, x, h - 0.24, at, false);
-    for (const at of [-12.7, -7.25]) this.box(0.14, 0.13, depth - 0.3, this.bronze, at, h - 0.32, z, false);
+    for (let at = minZ + 1; at < maxZ; at += 2.1) {
+      // The ribs disappear into the enclosed return above the counter.
+      const end = at > 1 && at < 5.3 ? -9.77 : maxX;
+      this.box(end-minX, .15, .12, this.black, (minX+end)/2, h-.24, at, false);
+    }
+    this.box(.14,.13,depth-.3,this.bronze,-12.7,h-.32,z,false);
+    for (const [lo,hi] of [[minZ+.15,1.0],[5.3,maxZ-.15]]) {
+      this.box(.14,.13,hi-lo,this.bronze,-7.25,h-.32,(lo+hi)/2,false);
+    }
     for (const [lx, lz] of [
-      [-10.4, 4.5],
+      [-10.4, 5.38],
       [-9.35, -4.2],
     ]) {
       const light = new THREE.PointLight('#fff6e8', 10, 13, 1.55);
@@ -240,6 +247,14 @@ export class SproCafe {
     const heights = [4.51, 3.98, 4.44, 4.38, 4.46, 4.12];
     const rim = plan.map(([x, z], i) => [x + (x < -10.5 ? -0.68 : 0.61), heights[i], z + (z > 0 ? 1.04 : -0.35)]);
     const underside = plan.map(([x, z]) => [x + (x < -10.5 ? -0.28 : 0.31), 2.9, z + (z > 0 ? 0.52 : -0.18)]);
+    // The upper fold almost meets the right end of the lobby header in
+    // IMG_0211; only a triangular patch of the open ceiling shows on the left.
+    // The rim and lip positions are estimated from that transom sightline.
+    rim[0]=[-9.72,4.40,5.16];
+    rim[1]=[-6.48,4.53,1.61];
+    underside[0]=[-11.45,3.16,4.71];
+    const soffit = finish('#f2e5ce', .57, {side:THREE.DoubleSide, emissive:'#70655b', emissiveIntensity:.31});
+    const shadedFold = finish('#e2d5c1', .63, {side:THREE.DoubleSide, emissive:'#68594d', emissiveIntensity:.29});
     const wrap = (bottom, top, openFront = false) => {
       const points = [...bottom, ...top];
       const faces = [];
@@ -256,29 +271,19 @@ export class SproCafe {
       return folds(points, faces);
     };
     this.mesh(wrap(lower, upper), this.white).castShadow = true;
-    this.mesh(wrap(underside, rim, true), this.white).castShadow = true;
+    this.mesh(wrap(underside, rim, true), soffit).castShadow = true;
     const crease = (a, b, t, offset) => [
       a[0] + t * (b[0] - a[0]),
       a[1] + t * (b[1] - a[1]),
       a[2] + t * (b[2] - a[2]) + offset,
     ];
-    const lip = crease(underside[0], underside[1], 0.4, -0.2);
-    const ridge = crease(rim[0], rim[1], 0.69, 0.42);
-    const face = [underside[0], lip, underside[1], rim[1], ridge, rim[0]];
-    this.mesh(
-      folds(face, [
-        [0, 1, 5],
-        [1, 3, 4],
-      ]),
-      this.white,
-    ).castShadow = true;
-    this.mesh(
-      folds(face, [
-        [1, 4, 5],
-        [1, 2, 3],
-      ]),
-      this.pale,
-    ).castShadow = true;
+    const lip = crease(underside[0], underside[1], 0.38, -0.09);
+    const ridge = crease(rim[0], rim[1], 0.68, 0.12);
+    const foldLeft=crease(underside[0],rim[0],.59,.08);
+    const foldRight=crease(underside[1],rim[1],.14,.04);
+    const face=[underside[0],lip,underside[1],foldRight,rim[1],ridge,rim[0],foldLeft];
+    this.mesh(folds(face,[[7,3,4],[7,4,5],[7,5,6]]),soffit).castShadow=true;
+    this.mesh(folds(face,[[0,1,7],[1,3,7],[1,2,3]]),shadedFold).castShadow=true;
     // Fit narrow collider slices to the changing width of the counter.
     for (let z = -5.85; z < 2.68; z += 0.22) {
       const end = Math.min(z + 0.22, 2.68),
