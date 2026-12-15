@@ -11,7 +11,7 @@ const dx=outline[7][0]-outline[6][0], dz=outline[7][1]-outline[6][1];
 const length=Math.hypot(dx,dz), tx=dx/length, tz=dz/length;
 const local=(u,d)=>[origin[0]+tx*u-tz*d,origin[1]+tz*u+tx*d];
 const ring=coords=>coords.map(([u,d])=>local(u,d));
-export const marketWalk=ring([[-10.25,-3.12],[-3.20,-3.12],[-2.56,-5.18],[-.46,-5.17],
+export const marketWalk=ring([[-10.25,-3.12],[-3.20,-3.12],[-2.56,-6.45],[-.46,-6.45],
   [-.46,.43],[3.78,.47],[4.06,2.0],[26.77,2.01],[26.76,10.18],[15.67,12.16],
   [4.90,18.28],[2.46,18.52],[-2.44,13.80],[-10.27,13.55]]);
 
@@ -42,7 +42,7 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking){
     mesh.material.emissiveMap=mesh.material.map;mesh.material.emissive.set('#b5ad97');
   };
   // Behind the public frontage the roof and outer walls follow the mapped jogs.
-  batch.floor(decking,ring([[-10.5,-6.5],[.05,-6.5],[.05,-15.7],[14.74,-15.7],
+  batch.floor(decking,ring([[-10.5,-10.0],[.05,-10.0],[.05,-15.7],[14.74,-15.7],
     [27,-3],[27.1,10.4],[15.67,12.30],[4.90,18.45],[-9.6,13.9]]).map(project),.068);
   batch.floor(roof,outline.map(project),6.96);
   for(let i=0;i<outline.length;i++){
