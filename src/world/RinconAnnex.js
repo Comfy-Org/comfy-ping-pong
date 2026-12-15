@@ -2,8 +2,9 @@
 // Bay proportions and setbacks follow the 1943 SF Memory and 2008 Hofmann views.
 import { facadeLettering } from './FacadeLettering.js';
 
+import { allowPostalLobby, buildPostalLobby, missionEnds, postalFloor } from './RinconPostalLobby.js';
+
 export const ANNEX_ID = 44106213;
-const missionEnds=[[-201.2,-78.3],[-203.4,4.5]];
 const missionBays=Array.from({length:8},(_,i)=>6.24+i*9.49);
 const missionDoors=[2,6];
 const cornice = 11.7;
@@ -93,12 +94,14 @@ export function buildRinconAnnex(parent,batch,wall,ring,solid,glass) {
     for(let j=0;j<count;j++)sash(w,(j+.5)*w.length/count,2.85,19.1,21.55,2,2,m);
   }
   batch.floor(m.stone,setback,22.8);
+  buildPostalLobby(mission,parent,solid);
   batch.finish(parent,'Rincon Annex');
 }
 
 // The public sidewalk branches to two mapped entrance stairways (1589887161/63).
-// Share tread locations with the visual steps, keeping the walk outside the doors.
+// Share tread locations with the visual steps and the lobby floor.
 export function buildAnnexLandings(ground,wall,concrete) {
+  postalFloor(ground,concrete);
   const w=wall(...missionEnds);
   for(const i of missionDoors){
     const u=missionBays[i];
@@ -111,7 +114,8 @@ export function buildAnnexLandings(ground,wall,concrete) {
   }
 }
 
-export function allowAnnexLandings(extend){
+export function allowAnnexLandings(extend,colliders){
+  allowPostalLobby(extend,colliders);
   const [[x0,z0],[x1,z1]]=missionEnds;
   const length=Math.hypot(x1-x0,z1-z0);
   for(const i of missionDoors){
