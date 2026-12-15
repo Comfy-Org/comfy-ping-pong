@@ -403,7 +403,7 @@ export class Backstage {
       if (lift._shake > 0 && lift.doorT < 0.02) return 20; // shut in the car, on the way: there's the wall to look at
       return lift._choices ? 10 : 0; // choosing a floor, nothing moves; walking in and out, the camera does
     }
-    if (ex.cinematic) return ex.cinematic.ride ? 0 : 8; // (in a chair, or held where you are: not on a scooter)
+    if (ex.cinematic) return ex.cinematic.ride || ex.cinematic.play ? 0 : 8; // (in a chair, or held where you are: not on a scooter, or in a game)
     if (!ex.active) return 0; // playing
     return this._still > STILL ? 8 : 0; // on foot: only once you've stood still a moment
   }

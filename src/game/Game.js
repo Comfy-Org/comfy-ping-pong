@@ -25,6 +25,7 @@ import { Warmup } from '../render/Warmup.js';
 import { Loading } from './Loading.js';
 import { EdgeHints } from '../world/EdgeHints.js';
 import { Scooters } from '../world/Scooter.js';
+import { Bocce } from './Bocce.js';
 import { Backstage } from '../render/Backstage.js';
 
 /** Split a spin vector into topspin (+) / backspin (−) and sidespin, relative to travel. */
@@ -120,6 +121,7 @@ export class Game {
     this.explore = new Explore(this);
     this.edgeHints = new EdgeHints(this); // where you can't walk, shown at your feet
     this.scooters = new Scooters(this); // parked out on the street, to ride
+    this.bocce = new Bocce(this); // the two courts by One Market, to play on
 
     this._applyViewpoint();
     this._bindKeys();
@@ -684,6 +686,7 @@ export class Game {
     }
     this.explore.update(dt);
     this.scooters.update(dt);
+    this.bocce.update(dt);
     this.edgeHints.update(dt);
     this._showOpponent();
 
@@ -739,6 +742,7 @@ export class Game {
     this._cuePlayers();
     for (const p of this.players) p.update(dt);
     this.scooters.pose(dt); // (once they're posed: a rider's feet go on the deck, hands on the bars)
+    this.bocce.pose(dt); // (and a bocce player's arm through the throw)
     this.ball.update(dt);
     this.confetti.update(dt);
     if (this.explore.active) this.marker.visible = false;
@@ -759,7 +763,7 @@ export class Game {
     this.contactShadows?.update();
     // Shaders and pictures for what you haven't looked at yet: a little a frame, more behind a menu or a ride
     // (and those frames, slow because of it, say nothing about what resolution the picture can be drawn at).
-    const behind = this.warmup.hurry || !this.explore.active || (!!this.explore.cinematic && !this.explore.cinematic.ride);
+    const behind = this.warmup.hurry || !this.explore.active || (!!this.explore.cinematic && !this.explore.cinematic.ride && !this.explore.cinematic.play);
     if (!(behind && this.warmup.pending)) this.resolution.update();
     this.warmup.update(behind ? 12 : 3);
     this.backstage.update(dt);
@@ -873,6 +877,7 @@ export class Game {
     this._fitQuality(true);
     this.edgeHints.refit();
     this.scooters.refit();
+    this.bocce.refit();
     if (quality.profile.tv) this.tv?.wake();
   }
 

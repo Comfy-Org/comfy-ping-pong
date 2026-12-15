@@ -13,6 +13,8 @@ import { quality } from '../render/Quality.js';
  *                  floor…): one for each <kbd> the HUD is showing, the F one biggest
  *   ⋯            → the rest of the keyboard: narrator, sound, the TV, difficulty, restart
  *
+ * At bocce (game/Bocce.js) the picture is the control: hold a finger on it, slide to aim, let go to throw.
+ *
  * Nothing here knows what F does in front of a fridge. Every button presses its key (a keydown
  * on the page, as a keyboard would send it), so whatever listens for that key is what happens,
  * and a prompt added tomorrow has its button already. Walking and looking are the exceptions:
@@ -359,7 +361,7 @@ export class TouchControls {
     if (!ex.active) return 'match';
     if (ex.chess?.seated) return 'chess';
     if (ex.hoops?.playing) return 'hoops';
-    if (ex.cinematic) return ex.cinematic.ride ? 'ride' : 'cinematic'; // (on a scooter you keep the stick: world/Scooter.js)
+    if (ex.cinematic) return ex.cinematic.ride ? 'ride' : ex.cinematic.bocce ? 'bocce' : 'cinematic'; // (on a scooter you keep the stick: world/Scooter.js)
     if (ex.seats?.current) return 'seat';
     return 'walk';
   }
@@ -491,8 +493,9 @@ export class TouchControls {
     // (A phone leaves it off until it's asked for: the first press of either switches it on.)
     const asleep = !!g.tv?.asleep;
     const tv = (asleep || g.tv?.waking || !!g.tv?.items.length) && (atTable || ex.world === 'office');
-    // The computer's settings are for a game against it, at the table.
+    // The computer's settings are for a game against it, at the table (how good it is counts at bocce too: game/Bocce.js).
     const ai = atTable && !g.net;
+    const bocce = !!ex.cinematic?.bocce && !g.net;
     set('narrator', g.narrator?.on);
     set('sound', !g.sfx.muted);
     set('tv', g.tv?.soundOn);
@@ -503,7 +506,8 @@ export class TouchControls {
     set('hints', g.edgeHints?.on);
     row('tv').hidden = !tv;
     row('clip').hidden = !tv || !g.tv.items.length;
-    row('level').hidden = row('demo').hidden = !ai;
+    row('level').hidden = !(ai || bocce);
+    row('demo').hidden = !ai;
     row('assist').hidden = row('restart').hidden = !atTable;
     // (The pegs are for walking about: at the table there's nothing of them to switch, and no room for the row
     // on a phone turned on its side.)

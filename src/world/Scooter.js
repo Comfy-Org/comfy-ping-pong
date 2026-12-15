@@ -809,7 +809,7 @@ function turnBone(bone, axis, angle) {
  * Could a walker's centre be at (x, z), with `spare` metres to spare from anything solid? The
  * same two questions collide() asks (see walkLimits), without moving anybody.
  */
-function roomAt(limits, x, z, spare) {
+export function roomAt(limits, x, z, spare) {
   // (The street's floor is thousands of narrow strips side by side: the room is asked of the floor as a whole.)
   const floor = (px, pz) => limits.rects.some((r) => px >= r.minX && px <= r.maxX && pz >= r.minZ && pz <= r.maxZ);
   if (!floor(x, z)) return false;

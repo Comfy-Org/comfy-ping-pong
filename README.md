@@ -55,6 +55,19 @@ replayed), and you can explore the office in third person:
   (two draw calls, no lights, no shadows, no textures; plainer wheels and tubes on Low). Online, the other player sees you
   on it. Code: `src/world/Scooter.js`. (The two parked at the curb by the sedan are street furniture:
   `src/world/ParkedScooters.js`.)
+- **Bocce:** the two courts by One Market play. Walk up to the end of either (the end by the lawn) and the prompt
+  offers **F** *Play bocce*: you against the computer, four balls each, first to seven. Aim with the mouse (the line
+  runs to what you point at) or **A** / **D**, hold the button or **Space** and a ring runs out along the line and
+  back; let go, and the ball is thrown to stop where the ring was. The frame's first throw is the pallino, the
+  small yellow ball. After that whoever isn't closest to it throws, until they are or have none left; then the
+  closest side scores a point for each ball nearer than the other's best, and throws the next pallino. Balls are
+  lobbed a little, land and roll off their speed, knock each other (and the pallino) about and come off the boards;
+  none leaves the court. The computer shows its ring before it throws, and **1** / **2** / **3** set how steady its
+  hand is, as at the table. **F** leaves: you're walking again where you stood. The rules, the rolling and the
+  computer's choice of throw are `src/game/BoccePhysics.js`, which has no picture in it (it runs under node); the
+  camera, the thrower, the marks and the scoreboard are `src/game/Bocce.js`. All the balls of both courts are one
+  instanced mesh, their ground patches another and the marks a third (three draw calls, no lights, no shadows, no
+  textures). The knocks and thuds are synthesized and follow **Sound effects**. It isn't sent to the other player.
 - Back at your end of the ping-pong table, **F** resumes the match.
 - The card table is marked *soon*.
 - **Sit anywhere:** every chair, stool, sofa, booth and beanbag. Walk up and press **F**; any movement key, **F** or **Esc** stands you up.
@@ -72,6 +85,8 @@ things have controls on screen (`src/ui/TouchControls.js`, `src/ui/touch.css`). 
 
 - **Left thumb:** a stick appears under it. Push it to walk, and to the rim to jog; with **RUN** on, the rim is a sprint.
   On a scooter the stick steers it and **RUN** becomes **BOOST**.
+- **At bocce** the picture is the control: hold a finger anywhere on it, slide sideways to aim, and let go when the
+  ring is where you want the ball. **Leave** is a pill in the corner, and **⋯** has the computer's difficulty.
 - **Right thumb:** drag anywhere else to look around. Two fingers pinch to zoom.
 - **The pills on the right** are whatever the prompt is offering: sit, play, stand up, put a drink down, the elevator's
   floors. Each one presses its key, so a prompt added later has its button without any touch code.
@@ -304,6 +319,8 @@ src/
   physics/ballPhysics.js    stepBall() (gravity, table/net/floor), predictInterception()
   physics/trajectory.js     solveShot() / solveServe(): velocity to land on a target
   game/Game.js              loop (fixed 240 Hz step), phases, rules, hits, event bus
+  game/Bocce.js             bocce on the courts by One Market: the throw, the camera, the scoreboard
+  game/BoccePhysics.js      how its balls roll and knock, who's closest, what the computer throws (no three.js)
   game/Match.js             scoring to 11 win-by-2, serve rotation (every 2, every 1 at deuce)
   characters/Character.js   avatar: placeholder or GLB, swing/celebrate hooks
   characters/roster.js      Matt, Deep & Steven definitions

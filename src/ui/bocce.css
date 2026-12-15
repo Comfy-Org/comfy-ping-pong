@@ -1,0 +1,31 @@
+/*
+ * Bocce's scoreboard (src/game/Bocce.js): the score, the balls each side has left, whose throw it
+ * is and what to do about it. Top of the screen, out of the way of the court; it takes no touches.
+ */
+.bocce { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: grid; justify-items: center; gap: 5px;
+  width: max-content; max-width: calc(100% - 136px); pointer-events: none; color: #fff; text-align: center;
+  font: 600 14px/1.25 system-ui, -apple-system, sans-serif; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75); }
+.bocce[hidden] { display: none; }
+.bc-board { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 999px;
+  background: rgba(10, 12, 18, 0.68); border: 1px solid rgba(255, 255, 255, 0.22); text-shadow: none; }
+.bc-side { display: flex; align-items: center; gap: 8px; padding: 3px 10px; border-radius: 999px; transition: background 0.2s; }
+/* Whose throw it is. */
+.bc-side.on { background: rgba(255, 255, 255, 0.16); }
+.bc-side .sc { min-width: 1.1ch; font-size: 22px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.bc-side .nm { font-size: 13px; }
+/* A dot for each ball still in hand, in the side's colour (the balls' own: blue yours, red the computer's). */
+.bc-pips { display: flex; gap: 3px; }
+.bc-pips i { width: 9px; height: 9px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid currentColor; opacity: 0.4; }
+.bc-pips i.on { background: currentColor; opacity: 1; }
+.bc-side.you .bc-pips { color: #6ea5ff; }
+.bc-side.them .bc-pips { color: #ff7d70; }
+.bc-mid { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.6; white-space: nowrap; }
+.bc-turn { font-size: 15px; font-weight: 750; }
+.bc-hint { max-width: 44ch; font-size: 12px; font-weight: 500; opacity: 0.9; }
+.bc-hint:empty, .bc-turn:empty { display: none; }
+/* A frame scored, or the game won: said large, up here where it isn't over the balls. */
+.bocce.result .bc-turn { font-size: 26px; font-weight: 800; letter-spacing: -0.01em; margin-top: 4px; }
+/* A narrow phone: the names go, the dots and the score say it. */
+@media (max-width: 420px) { .bc-mid { display: none; } .bc-board { gap: 4px; } }
+/* Clear of the notch (the layer it's in is inset already on touch: ui/touch.css). */
+body.touch .bocce { top: 10px; }
