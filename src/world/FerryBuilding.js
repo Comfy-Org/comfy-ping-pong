@@ -391,6 +391,31 @@ function cafeShopGlass(base) {
   return glass;
 }
 
+// The east storefront photograph shows paired glass leaves with dark stiles,
+// slim pulls and a shallow grille under the gallery. Leaf widths and setbacks
+// are fitted to the existing window bays and stay inside the façade line.
+function cafeStorefront(w, left, right, pairedDoors, glass, frame, metal) {
+  const center=(left+right)/2;
+  w.panel(glass,left,right,2.71,4.22,-.08);
+  w.box(frame,center-.022,center+.022,2.71,4.16,-.09,-.018);
+  w.box(frame,left,right,2.63,2.71,-.18,.028);
+  for (const y of [3.99,4.06,4.13]) {
+    w.box(metal,left,right,y,y+.019,-.085,-.005);
+  }
+  const depth=pairedDoors ? -.18 : -.08;
+  w.panel(glass,left,right,.28,2.63,depth);
+  w.box(frame,left,right,.046,.283,depth-.02,depth+.038);
+  w.box(frame,left-.05,left+.05,.046,4.24,-.20,.068);
+  w.box(frame,right-.034,right+.034,.046,4.24,-.20,.052);
+  if (!pairedDoors) return;
+  w.box(frame,center-.046,center+.046,.27,2.63,depth-.02,depth+.053);
+  w.box(frame,left,right,2.55,2.63,depth-.02,depth+.05);
+  for (const x of [center-.11,center+.11]) {
+    w.box(metal,x-.014,x+.014,.98,1.35,depth+.102,depth+.13);
+    for (const y of [1.00,1.32]) w.box(metal,x-.014,x+.014,y,y+.025,depth+.025,depth+.11);
+  }
+}
+
 // Along the photographed café run the gallery has tall fixed lights over
 // smaller awning sashes. The folded metal apron below has a shallow upper row.
 function cafeGalleryBay(batch,w,a,b,glass,{sash,edge,apron,reveal}) {
@@ -466,7 +491,12 @@ function baysideElevation(parent,batch,wall,solid,m,glass) {
       }
       if (u>=2.72 || end<=-2.72) {
         for(const [l,r] of outsideOpenings(u,end,openings)){
-          east.panel(besideCafe ? cafeGlass : shadedGlass,l,r,.43,4.22,-.08);
+          if (besideCafe) {
+            const pairedDoors=j===1 && r-l>2.15;
+            cafeStorefront(east,l,r,pairedDoors,cafeGlass,shop,trim);
+            continue;
+          }
+          east.panel(shadedGlass,l,r,.43,4.22,-.08);
           east.box(shop,l-.054,l+.054,.05,4.25,-.12,.07);
           east.panel(shop,l,r,.045,.44,0);
           east.panel(trim,l,r,2.64,2.71,.012);
