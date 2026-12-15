@@ -114,22 +114,87 @@ function openPostalDoor(w,u,nickel) {
   w.box(nickel,u-1.12,u+1.12,2.50,2.58,-.69,.38);
 }
 
+// One textured quad per ceiling bay keeps the indirect light fixed to each
+// pendant, including the shorter bays at the ends of the two galleries.
+function galleryCeiling() {
+  const positions=[], uv=[];
+  const map=new THREE.TextureLoader().load(new URL('./textures/rincon-ceiling-wash.webp',import.meta.url).href);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.anisotropy=4;
+  return {
+    bay(w,a,b,near,far) {
+      const corners=[[a,near],[b,near],[b,far],[a,far]];
+      const coords=[[0,0],[1,0],[1,1],[0,1]];
+      for(const i of [0,1,2,0,2,3]){
+        positions.push(...w.point(corners[i][0],ceiling,corners[i][1]));
+        uv.push(...coords[i]);
+      }
+    },
+    finish(parent) {
+      const geometry=new THREE.BufferGeometry();
+      geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+      geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+      const mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide}));
+      mesh.name='Rincon gallery ceiling bays';
+      parent.add(mesh);
+    },
+  };
+}
+
+// Recessed glazing below the gallery murals has a broad metal kick plate,
+// narrow meeting stiles and two rails near the foot of each opening.
+function serviceGlazing(w,u,width,d,glass,frame,reveal) {
+  const a=u-width/2,b=u+width/2;
+  w.panel(reveal,a-.05,b+.05,.48,3.66,d);
+  w.panel(glass,a,b,.55,3.57,d+.012);
+  w.panel(frame,a,b,.55,.81,d+.018);
+  for(const f of [0,1/3,2/3,1]){
+    const bar=a+f*width;
+    w.panel(frame,bar-.018,bar+.018,.60,3.57,d+.024);
+  }
+  for(const y of [.97,1.28,3.53])w.panel(frame,a,b,y,y+.028,d+.029);
+}
+
 export function buildPostalLobby(w,spear,wall,parent,solid) {
-  const plaster=solid('#e8e3d5'),green=solid('#839696',.36),dark=solid('#405653',.38);
+  const plaster=solid('#b0aaa0'),green=solid('#839696',.36),dark=solid('#405653',.38);
   const brass=solid('#aa9871',.42), nickel=solid('#969b98',.31), terrazzo=solid('#96a08a',.26);
   const satin=solid('#8baba2',.35), joint=solid('#78877f',.42), foot=solid('#546461',.4);
   // Diffuse bounce and wall wash under the opaque roof.
-  for(const [material,color,strength] of [[plaster,'#f5f1e9',.68],[green,'#bed2c9',.31],
+  for(const [material,color,strength] of [[plaster,'#e9e4dc',.35],[green,'#bed2c9',.31],
     [nickel,'#d7ded9',.36],[brass,'#ccb68b',.34],[terrazzo,'#b7c4b6',.29],[dark,'#8d9d91',.19],
     [satin,'#bfd3c8',.32],[joint,'#9daea2',.26],[foot,'#929e94',.19]]){
     material.emissive.set(color);material.emissiveIntensity=strength;
   }
+  const ceilingBays=galleryCeiling();
+  const glaze=new THREE.TextureLoader().load(new URL('./textures/rincon-glazed-courses.webp',import.meta.url).href);
+  glaze.colorSpace=THREE.SRGBColorSpace;
+  glaze.wrapS=glaze.wrapT=THREE.RepeatWrapping;
+  glaze.repeat.set(1/6.2,1/4.16);
+  glaze.anisotropy=4;
+  green.map=green.emissiveMap=glaze;
+  // Both perpendicular wall runs project one horizontal texture metre per metre.
+  green.userData.wallTiling=true;
+  green.userData.wallBasis=[tx-tz,tz+tx];
+  const chips=new THREE.TextureLoader().load(new URL('./textures/rincon-terrazzo-chip.webp',import.meta.url).href);
+  chips.colorSpace=THREE.SRGBColorSpace;
+  chips.wrapS=chips.wrapT=THREE.RepeatWrapping;
+  chips.anisotropy=4;
+  terrazzo.map=terrazzo.emissiveMap=chips;
+  terrazzo.userData.groundTiling=true;
+  const border=terrazzo.clone();
+  border.color.set('#384338');
+  border.emissive.set('#66715d');
+  border.emissiveIntensity=.16;
   const probe=new RoomReflectionProbe(new URL('./textures/rincon-postal-probe.webp',import.meta.url).href,{
     origin:missionEnds[0],axis:[tx,tz],min:[start,floorY,back],max:[end,ceiling,front],capture:[50,2,-4.1],
   });
-  probe.apply(terrazzo,{strength:.62,blur:1.8,normalWeight:.25});
-  probe.apply(green,{strength:.21,blur:2.5,normalWeight:.19});
+  probe.apply(terrazzo,{strength:.54,blur:1.4,normalWeight:.24});
+  probe.apply(border,{strength:.39,blur:1.2,normalWeight:.16});
+  probe.apply(green,{strength:.39,blur:1.5,normalWeight:.26});
   probe.apply(satin,{strength:.40,blur:2.2,normalWeight:.24});
+  const counterGlass=solid('#45605d',.22);
+  counterGlass.emissive.set('#526d6a');counterGlass.emissiveIntensity=.18;
+  probe.apply(counterGlass,{strength:.42,blur:1.8,normalWeight:.25});
   const milk=new THREE.MeshBasicMaterial({color:0xfff1cb}),day=new THREE.MeshBasicMaterial({color:0xd9e8ed});
   const box=(m,a,b,lo,hi,d1,d2)=>w.box(m,a,b,lo,hi,d1,d2);
   const flat=(m,a,b,d1,d2,y)=>w.batch.floor(m,ring(a,b,d1,d2),y);
@@ -138,11 +203,10 @@ export function buildPostalLobby(w,spear,wall,parent,solid) {
     openPostalDoor(w,u,nickel);
   }
   flat(terrazzo,start,end,front,back,floorY+.004);
-  flat(plaster,start,end,front,back,ceiling);
-  for(const d of [back+.32,front-.32])flat(dark,start,d===back+.32?wingCorner:end,d-.12,d+.12,floorY+.009);
+  for(const d of [back+.32,front-.32])flat(border,start,d===back+.32?wingCorner:end,d-.12,d+.12,floorY+.009);
   for(let u=start+1.55;u<end;u+=1.55)flat(joint,u,u+.012,front,back,floorY+.006);
   for(let d=back+1.35;d<front;d+=1.35)flat(joint,start,end,d,d+.012,floorY+.006);
-  for(const u of doors)flat(foot,u-.21,u+.21,front,back,floorY+.008);
+  for(const u of doors)flat(border,u-.34,u+.34,front,back,floorY+.008);
   box(plaster,start,start+.13,floorY,ceiling,back,front);
   for(const d of [front,back]){
     const sign=d===front?-1:1;
@@ -153,8 +217,6 @@ export function buildPostalLobby(w,spear,wall,parent,solid) {
     for(const [a,b] of spans){
       surface(green,a,b,floorY,4.18,.014);
       surface(dark,a,b,floorY,.52,.02);
-      for(let y=.92;y<4.17;y+=.52)surface(joint,a,b,y,y+.012,.023);
-      for(let u=a+1.55;u<b;u+=1.55)surface(joint,u,u+.012,.52,4.18,.024);
     }
     surface(nickel,start,wallEnd,4.12,4.18,.031);
     surface(brass,start,wallEnd,6.54,6.59,.026);
@@ -169,15 +231,15 @@ export function buildPostalLobby(w,spear,wall,parent,solid) {
     for(let y=lo+.80;y<6.48;y+=.82)w.panel(nickel,u-1.49,u+1.49,y,y+.03,front-.073);
     const counter=u+1.15;
     if(counter+1.53>wingCorner)continue;
-    w.panel(satin,counter-1.5,counter+1.5,.56,3.57,back+.057);
-    for(const v of [-1.5,-.5,.5,1.5])w.panel(nickel,counter+v-.036,counter+v+.036,.56,3.57,back+.07);
-    for(const y of [.6,1.05,3.48])w.panel(nickel,counter-1.53,counter+1.53,y,y+.053,back+.074);
+    serviceGlazing(w,counter,3,back+.057,counterGlass,nickel,dark);
   }
-  for(let a=start+.2;a<end-.7;a+=6.3){
-    const b=Math.min(end-.16,a+6.15),u=(a+b)/2,d=(front+back)/2;
+  for(let bayStart=start;bayStart<end-.7;bayStart+=6.3){
+    const bayEnd=bayStart+6.3>=end-.7?end:bayStart+6.3;
+    const a=bayStart+.12,b=bayEnd-.12,u=(a+b)/2,d=(front+back)/2;
+    ceilingBays.bay(w,bayStart,bayEnd,front,back);
     for(const edge of [front-.23,back+.23])flat(brass,a,b,edge-.048,edge+.048,ceiling-.018);
     for(const edge of [a,b])flat(brass,edge,edge+.067,back+.23,front-.23,ceiling-.018);
-    galleryPendant(w,u,d,brass,nickel,milk);
+    galleryPendant(w,u,d,brass,nickel,dark,milk);
   }
   for(const u of benches){
     for(const v of [u-.50,u+.50])box(nickel,v-.03,v+.03,.275,.56,-4.59,-3.78);
@@ -207,11 +269,12 @@ export function buildPostalLobby(w,spear,wall,parent,solid) {
   const toXZ=([x,,z])=>[x,z];
   const wing=wall(toXZ(w.point(end,0,front)),toXZ(w.point(end,0,wingEnd)));
   openPostalDoor(spear,-spearDoorD,nickel);
-  buildSpearGallery(wing,parent,{plaster,green,dark,brass,nickel,joint,foot,milk,day,terrazzo,satin},solid);
+  buildSpearGallery(wing,parent,{plaster,green,dark,brass,nickel,joint,foot,milk,day,terrazzo,border,counterGlass},solid,ceilingBays);
+  ceilingBays.finish(parent);
   murals(w,parent);
 }
 
-function galleryPendant(w,u,d,brass,nickel,milk) {
+function galleryPendant(w,u,d,brass,nickel,edge,milk) {
   for(const v of [u-.44,u+.44])w.box(brass,v-.025,v+.025,ceiling-.48,ceiling,d-.03,d+.03);
   const outline=[[-.68,-.6],[.68,-.6],[.88,-.4],[.88,.4],[.68,.6],[-.68,.6],[-.88,.4],[-.88,-.4]];
   const at=(i,h,scale)=>w.point(u+outline[i][0]*scale,ceiling+h,d+outline[i][1]*scale);
@@ -220,32 +283,36 @@ function galleryPendant(w,u,d,brass,nickel,milk) {
     const j=(i+1)%8;
     for(let k=1;k<profile.length;k++){
       const a=profile[k-1],b=profile[k];
-      w.batch.quad(k===6?milk:nickel,at(i,...a),at(j,...a),at(j,...b),at(i,...b));
+      w.batch.quad(k===6?milk:(k===2||k===4)?edge:nickel,at(i,...a),at(j,...a),at(j,...b),at(i,...b));
     }
-    w.batch.triangle(milk,at(i,-.72,.86),at(j,-.72,.86),w.point(u,ceiling-.72,d));
+    w.batch.quad(edge,at(i,-.72,.86),at(j,-.72,.86),at(j,-.722,.78),at(i,-.722,.78));
+    w.batch.triangle(milk,at(i,-.722,.78),at(j,-.722,.78),w.point(u,ceiling-.722,d));
   }
 }
 
 // The two arms meet between panels 13 and 14 in the July 2023 interior photograph.
-function buildSpearGallery(w,parent,m,solid) {
+function buildSpearGallery(w,parent,m,solid,ceilingBays) {
   const corner=front-back, width=wingWidth, limit=front-muralEndD;
   const entrance=front-spearDoorD, sill=spearFaceU-end;
   const quad=(mat,...p)=>w.batch.quad(mat,...p.map(([u,y,d])=>w.point(u,y,d)));
   const flat=(mat,a,b,d,e,y)=>quad(mat,[a,y,d],[b,y,d],[b,y,e],[a,y,e]);
   const box=(...args)=>w.box(...args);
   const floor=m.terrazzo.clone(), tile=m.green.clone();
-  tile.color.set('#5f7771');tile.emissive.set('#9aaea6');tile.emissiveIntensity=.21;
+  tile.color.set('#708b83');tile.emissive.set('#9aaea6');tile.emissiveIntensity=.21;
   const probe=new RoomReflectionProbe(new URL('./textures/rincon-spear-probe.webp',import.meta.url).href,{
     origin:missionEnds[0],axis:[tx,tz],min:[wingCorner,floorY,muralEndD],max:[end,ceiling,front],capture:[77.42,2,-10.7],
   });
-  probe.apply(floor,{strength:.57,blur:2.15,normalWeight:.31});
-  probe.apply(tile,{strength:.25,blur:2.35,normalWeight:.22});
+  probe.apply(floor,{strength:.49,blur:1.5,normalWeight:.23});
+  const border=m.border.clone();
+  probe.apply(border,{strength:.37,blur:1.2,normalWeight:.18});
+  probe.apply(tile,{strength:.42,blur:1.6,normalWeight:.28});
   flat(floor,corner,w.length,-width,0,floorY+.004);
-  flat(m.plaster,corner,w.length,-width,0,ceiling);
-  for(const side of [-width+.3,-.3])flat(m.foot,corner,limit,side-.12,side+.12,floorY+.01);
-  for(const v of [corner+.2,entrance,limit-.35])flat(m.foot,v-.20,v+.20,-width,0,floorY+.011);
-  const inset=m.foot.clone();inset.color.set('#46554a');
-  flat(inset,corner,limit-.4,-width+.4,-width+1.62,floorY+.007);
+  // The dark border turns around the projecting mural wall. Two cross bands
+  // frame the exhibit on the Spear side in the photograph.
+  for(const side of [-width+.27,-.27])flat(border,corner,limit,side-.24,side+.24,floorY+.010);
+  for(const v of [corner+.37,front-caseD+.80,limit-.37]){
+    flat(border,v-.37,v+.37,-width,0,floorY+.012);
+  }
   for(let v=corner+1.45;v<limit;v+=1.55)flat(m.joint,v,v+.012,-width,0,floorY+.007);
   for(let d=-width+1.35;d<0;d+=1.35)flat(m.joint,corner,limit,d,d+.012,floorY+.007);
 
@@ -254,8 +321,6 @@ function buildSpearGallery(w,parent,m,solid) {
     face(m.plaster,Math.max(bottom,4.12),ceiling,0);
     face(tile,bottom,4.18,.014);
     if(bottom<.52)face(m.foot,bottom,.52,.02);
-    for(let y=.92;y<4.17;y+=.52)if(y>=bottom)face(m.joint,y,y+.018,.023);
-    for(let v=a+1.65;v<b;v+=1.65)w.panel(m.joint,v,v+.012,Math.max(.52,bottom),4.18,depth+sign*.024);
     face(m.nickel,4.12,4.18,.032);face(m.brass,6.54,6.59,.025);
   }
   wallBand(corner,w.length,-width,1);
@@ -285,20 +350,19 @@ function buildSpearGallery(w,parent,m,solid) {
   flat(m.foot,limit,limit+passageDepth,nearJamb,farJamb,floorY);
   flat(m.foot,limit,limit+passageDepth,nearJamb,farJamb,3.01);
 
-  for(const c of [corner+4.82]){
-    w.panel(m.satin,c-1.36,c+1.36,.60,3.57,-width+.048);
-    for(const v of [c-1.36,c-.45,c+.45,c+1.36])w.panel(m.nickel,v-.027,v+.027,.60,3.57,-width+.055);
-    for(const y of [.64,1.14,3.52])w.panel(m.nickel,c-1.36,c+1.36,y,y+.04,-width+.06);
-  }
+  const counterGlass=m.counterGlass.clone();
+  probe.apply(counterGlass,{strength:.42,blur:1.8,normalWeight:.25});
+  serviceGlazing(w,corner+4.82,2.72,-width+.053,counterGlass,m.nickel,m.dark);
   const sash=front+10.43;
   w.panel(m.day,sash-1.5,sash+1.5,1.23,6.48,-.069);
   for(const dv of [-.75,0,.75])w.panel(m.nickel,sash+dv-.03,sash+dv+.03,1.23,6.48,-.074);
   for(let y=2;y<6.48;y+=.82)w.panel(m.nickel,sash-1.50,sash+1.50,y,y+.035,-.077);
   for(let a=corner;a<w.length-.6;a+=6.3){
     const b=Math.min(w.length-.14,a+6.12);
+    ceilingBays.bay(w,a,Math.min(a+6.3,w.length),0,-width);
     for(const d of [-width+.24,-.24])flat(m.brass,a,b,d-.045,d+.045,ceiling-.018);
     for(const edge of [a,b])flat(m.brass,edge,edge+.065,-width+.24,-.24,ceiling-.018);
-    galleryPendant(w,(a+b)/2,-width/2,m.brass,m.nickel,m.milk);
+    galleryPendant(w,(a+b)/2,-width/2,m.brass,m.nickel,m.dark,m.milk);
   }
   // Grilles between the first three Spear paintings have perforated aluminum faces.
   for(const v of [corner+2.26,corner+7.98]){
