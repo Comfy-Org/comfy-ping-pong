@@ -1,5 +1,6 @@
 import { entranceDoorControls, spearEntranceSigns } from './SpearEntranceSigns.js';
 import { tenantLoungeConsole, tenantLoungeSideTable } from './TenantLoungeConsole.js';
+import { windowLitterBin } from './WindowLitterBin.js';
 import { makeReceptionChair } from './ReceptionChair.js';
 import { addSnakePlanting } from './SnakePlanting.js';
 import { contactPatches } from './CycleGeometry.js';
@@ -483,7 +484,8 @@ export class Lobby {
     const Z0 = LIFTS.minZ;
     // Keep the existing tile grid continuous where the hall meets the lobby.
     // Only the rear landing has dark inserts alongside the elevator bank.
-    const { plain, inlaid } = limestoneTextures();
+    const plain = stoneTexture(new URL('./textures/hall-honed-stone.webp',import.meta.url));
+    const inlaid = stoneTexture(new URL('./textures/reception-inlaid-stone.webp',import.meta.url));
     const makeStone = map => {
       map.rotation = Math.PI / 2;
       map.repeat.set((FRONT_Z - Z0) / 3, (X1 - X0) / 3);
@@ -1368,6 +1370,24 @@ export class Lobby {
     const windowBeds=[-4.6,-2.6].map(x=>snakeTrough(x,FRONT_Z-.42,1.8));
     // In IMG_0209 the strand wraps the room side of each trough by the chairs.
     for(const bed of windowBeds)bed.garlandSide=-1;
+    // Seen from the chairs in IMG_0209: the bin stands just past the troughs,
+    // beside the painted inside return. Dimensions are estimated from the rim.
+    const bin = windowLitterBin(this._satin,trough);
+    bin.position.set(LEFT_ENTRY[0][0]-.30,0,FRONT_Z-.48);
+    g.add(bin);
+    const bx=bin.position.x,bz=bin.position.z;
+    this.colliders.push({name:'window litter bin',minX:bx-.19,maxX:bx+.19,
+      minZ:bz-.19,maxZ:bz+.19,top:.62});
+    const pierStart=LEFT_ENTRY[0][0],pierEnd=LEFT_ENTRY.at(-1)[0];
+    const lining=new THREE.MeshStandardMaterial({color:'#e8e4d6',emissive:'#79766b',roughness:.78});
+    this._box(pierEnd-pierStart,L.h,.02,lining,(pierStart+pierEnd)/2,0,FRONT_Z-.247);
+    this._box(.018,L.h,.255,lining,pierStart-.005,0,FRONT_Z-.122);
+    const red=new THREE.MeshStandardMaterial({color:'#963c32',emissive:'#461a14',roughness:.46});
+    const fittingX=pierStart+.20, fittingZ=FRONT_Z-.278;
+    this._box(.10,.135,.037,red,fittingX,1.24,fittingZ);
+    this._box(.066,.032,.012,red,fittingX,1.278,fittingZ-.023);
+    this._box(.053,.006,.002,this._satin,fittingX,1.326,fittingZ-.0195,{cast:false});
+
     // The right window has a pair of end-to-end troughs behind the sidewalk fern.
     for (const x of [11.25, 13.36]) snakeTrough(x, FRONT_Z - 0.39, 2.05);
     const corridorBeds=[-2.4,.4,2.9].map(x=>snakeTrough(x,L.minZ+.27,1.8,true,corridorSteel));
@@ -1801,7 +1821,8 @@ export class Lobby {
     pile.colorSpace=THREE.SRGBColorSpace;pile.wrapS=pile.wrapT=THREE.RepeatWrapping;
     pile.anisotropy=8;
     const width=rug.w-2*binding,depth=rug.d-2*binding;
-    pile.repeat.set(width/.205,depth/.21);
+    // The visible loops are approximately 5 mm across alongside the 22 mm binding.
+    pile.repeat.set(width/.215,depth/.225);
     this._flat(width,depth,new THREE.MeshStandardMaterial({name:'Lift bank ribbed runner',
       map:pile,bumpMap:pile,bumpScale:.0012,roughness:.96}),rug.x,rug.z,.006);
 
@@ -2798,9 +2819,9 @@ export class Lobby {
       length = nextLength;
     }
     this._facadeMesh(paving, new THREE.MeshStandardMaterial({ name: 'Entrance paving',
-      map: entrancePavingTexture(), roughness: 0.81 }), false);
-    this._facadeMesh(drain, new THREE.MeshStandardMaterial({ name: 'Entrance channel drain',
-      map: drainTexture(), roughness: 0.69, metalness: 0.25 }), false);
+      map: stoneTexture(new URL('./textures/spear-threshold-stone.webp',import.meta.url),
+        THREE.ClampToEdgeWrapping), roughness: 0.78 }), false);
+    this._facadeMesh(drain, entranceGrateMaterial(), false);
     // A single row of granite blocks is laid end-on against the grate.
     this._facadeMesh(border, new THREE.MeshStandardMaterial({ map: paverTexture(true), roughness: 0.88 }), false);
   }
@@ -3282,62 +3303,15 @@ function bricks(x, w, h, course, hue, light) {
     }
 }
 
-/** Two finishes from the same limestone field so their joints and grain meet at the lift hall. */
-function limestoneTextures() {
-  const [c, x] = canvas(512);
-  const px = 512 / 3;
-  const random = mulberry(210);
-  const slabWidth = c.width / 4, slabHeight = c.height / 6;
-  // IMG_0210 shows a honed, warm-grey field. The fitted joint is about
-  // 3 mm across at this repeat scale and is only slightly darker than the stone.
-  x.fillStyle = '#bcb6ab';
-  x.fillRect(0, 0, c.width, c.height);
-  for (let row = 0; row < 6; row++) {
-    for (let col = 0; col < 4; col++) {
-      const left = col * slabWidth, top = row * slabHeight;
-      const tone = Math.round(208 + random() * 8);
-      x.save();
-      x.beginPath();
-      x.rect(left + .25, top + .25, slabWidth - .5, slabHeight - .5);
-      x.clip();
-      x.fillStyle = `rgb(${tone},${tone - 5},${tone - 15})`;
-      x.fillRect(left, top, slabWidth, slabHeight);
-      for (let i = 0; i < 6; i++) {
-        const u = left + random() * slabWidth, v = top + random() * slabHeight;
-        const radius = 12 + random() * 36;
-        const wash = x.createRadialGradient(u, v, 0, u, v, radius);
-        wash.addColorStop(0, i % 2 ? 'rgba(145,136,119,.12)' : 'rgba(244,241,232,.31)');
-        wash.addColorStop(1, 'rgba(200,194,181,0)');
-        x.fillStyle = wash;
-        x.fillRect(u - radius, v - radius, radius * 2, radius * 2);
-      }
-      x.strokeStyle = 'rgba(117,108,92,.19)';
-      x.lineWidth = .65;
-      for (let i = 0; i < 18; i++) {
-        const u = left + random() * slabWidth, v = top + random() * slabHeight;
-        x.beginPath();
-        x.ellipse(u, v, .65 + random() * 2, .35 + random() * .4, random() * Math.PI, .3, 2.9);
-        x.stroke();
-      }
-      x.restore();
-    }
-  }
-  const [plain, stone] = canvas(c.width);
-  stone.drawImage(c, 0, 0);
-  // Dark bars, 0.75 × 0.25 m, in staggered pairs.
-  const bar = (u, v) => {
-    x.fillStyle = '#3e3f41';
-    x.fillRect(u * px + 1, v * px + 1, 0.75 * px - 2, 0.25 * px - 2);
-    for (let i = 0; i < 60; i++) {
-      x.fillStyle = `rgba(255,255,255,${random() * 0.08})`;
-      x.fillRect(u * px + random() * 0.75 * px, v * px + random() * 0.25 * px, 1.5, 1.5);
-    }
-  };
-  bar(0, 0.5);
-  bar(0.75, 0.5);
-  bar(1.5, 2.0);
-  bar(2.25, 2.0);
-  return { plain: tex(plain), inlaid: tex(c) };
+// Joint positions are baked into these maps so the pale and inlaid fields
+// register on either side of the lift bank, including the half-course bars.
+function stoneTexture(url, wrapT=THREE.RepeatWrapping) {
+  const map = new THREE.TextureLoader().load(url.href);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = wrapT;
+  map.anisotropy = 8;
+  return map;
 }
 
 function graniteInlay() {
@@ -3807,43 +3781,51 @@ function liftNoticeTexture() {
 }
 
 /** A trench drain's slotted steel grate, 0.12 m wide, along a run of `len` metres. */
-/** Seven columns repeat from the center mullion. The long basalt inlays occupy
- * two courses from the sill and the short ones occupy the course beside the drain. */
-function entrancePavingTexture() {
-  const tileW = 96, tileH = 176;
-  const [c, ctx] = canvas(7 * tileW, 3 * tileH);
-  const rnd = mulberry(208);
-  ctx.fillStyle = '#a69f90';
-  ctx.fillRect(0, 0, c.width, c.height);
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 7; col++) {
-      const dark = row < 2 ? col === 2 : col === 5;
-      const shade = Math.floor(rnd() * (dark ? 5 : 13));
-      const rgb = dark ? [61, 60, 58] : [207, 198, 179];
-      ctx.fillStyle = 'rgb(' + rgb.map(channel => channel + shade).join(',') + ')';
-      const x = col * tileW, y = row * tileH;
-      ctx.fillRect(x + 0.6, y + 0.6, tileW - 1.2, tileH - 1.2);
-      for (let grain = 0; grain < 1650; grain++) {
-        ctx.fillStyle = rnd() < 0.55 ? 'rgba(50,44,37,0.11)' : 'rgba(255,251,238,0.18)';
-        ctx.fillRect(x + rnd() * tileW, y + rnd() * tileH, 0.6 + rnd() * 1.5, 0.8);
-      }
+// IMG_0208 resolves a narrow perforated sill and transverse slots in removable
+// sections. The 0.5 m module and roughly 13 mm slot spacing are estimates.
+function entranceGrateMaterial() {
+  const [color, paint] = canvas(1080, 54);
+  const [height, relief] = canvas(color.width, color.height);
+  const random = mulberry(20817);
+  const band = (x, y, w, h, tone, level) => {
+    paint.fillStyle = tone;
+    paint.fillRect(x,y,w,h);
+    relief.fillStyle = 'rgb('+level+','+level+','+level+')';
+    relief.fillRect(x,y,w,h);
+  };
+  band(0,0,1080,54,'#252727',36);
+  // The edges of the stone channel carry two narrow steel angles.
+  for (const y of [0,51]) {
+    band(0,y,1080,3,'#666968',174);
+    band(0,y,1080,1,'#a3a5a0',185);
+  }
+  for (let section=0; section<3; section++) {
+    const start=section*360+2;
+    band(start,4,356,46,'#444746',122);
+    band(start,12,356,36,'#242728',40);
+    for (let slot=0;slot<39;slot++) {
+      const x=start+3+slot*9;
+      band(x,12,3.9,36,'#565957',165);
+      band(x,12,1.15,36,'#777a76',181);
+      band(x+4,12,1.4,32,'#363b39',89);
+      band(x+3,6,4.3,4.5,'#292c2c',61);
+    }
+    band(start,4,2,46,'#787a74',169);
+    band(start+353,4,3,46,'#575a56',160);
+    for (const x of [start+10,start+346]) {
+      paint.fillStyle='#bab9ab';
+      paint.beginPath();paint.arc(x,8.5,2.1,0,2*Math.PI);paint.fill();
+      paint.fillStyle='#414441';paint.fillRect(x-1.2,8,2.4,1);
     }
   }
-  const texture = tex(c);
-  texture.wrapT = THREE.ClampToEdgeWrapping;
-  return texture;
-}
-
-function drainTexture() {
-  const [c, x] = canvas(512, 32);
-  x.fillStyle = '#515252';
-  x.fillRect(0, 0, c.width, c.height);
-  x.fillStyle = '#252628';
-  for (let u = 0; u < c.width; u += 8) x.fillRect(u + 1, 4, 5, 24);
-  x.fillStyle = '#888784';
-  x.fillRect(0, 1, c.width, 1);
-  x.fillRect(0, 30, c.width, 1);
-  return tex(c);
+  for(let i=0;i<2500;i++) {
+    paint.fillStyle=random()<.5?'rgba(202,201,183,.15)':'rgba(17,20,18,.15)';
+    paint.fillRect(random()*color.width,random()*color.height,1.4,1);
+  }
+  const bump=tex(height);
+  bump.colorSpace=THREE.NoColorSpace;
+  return new THREE.MeshStandardMaterial({name:'Entrance channel drain',map:tex(color),
+    bumpMap:bump,bumpScale:.0014,roughness:.59,metalness:.31});
 }
 
 function directoryTexture() {

@@ -66,29 +66,31 @@ function waterfrontRail(w,m) {
 }
 
 function cafeWharfEdge(w,solid) {
-  const core=solid('#7d7770'),stone=solid('#c4b6a4',.90);
+  const core=solid('#7d7770'),cap=solid('#c4b6a4',.90);
   const grain=new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href);
   grain.colorSpace=THREE.SRGBColorSpace;grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
   grain.anisotropy=4;
-  stone.map=grain;stone.emissiveMap=grain;stone.emissive.set('#6b655e');
-  stone.userData.wallTiling=true;stone.userData.wallBasis=[w.tx,w.tz];
-  const cap=stone.clone();cap.userData={groundTiling:true};
-  const stain=solid('#998878',.94);stain.emissive.set('#49453f');
-  // The rail stands on coping visibly wider than the posts. Its outside
-  // face shows short runoff marks beneath the joints in the photograph.
+  cap.map=cap.emissiveMap=grain;cap.emissive.set('#6b655e');
+  cap.userData.groundTiling=true;
+  const runoff=new THREE.TextureLoader().load(new URL('./textures/ferry-coping-runoff.webp',import.meta.url).href);
+  runoff.colorSpace=THREE.SRGBColorSpace;runoff.wrapS=THREE.RepeatWrapping;
+  runoff.repeat.set(1/4.6,1/.623);runoff.offset.y=.58/.623;
+  runoff.anisotropy=4;
+  const outside=solid('#fff8ee',.88);
+  outside.map=outside.emissiveMap=runoff;outside.emissive.set('#615b55');
+  outside.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
+  const nosing=solid('#62534b',.58);
+  // The waterside lip throws a fine dark line over the discolored face.
+  // The coping joints are closer together than the joints in the fascia.
   w.box(core,0,w.length,-.58,.046,-.23,.15);
   const blocks=Math.ceil(w.length/2.58);
   for(let i=0;i<blocks;i++){
     const left=i*w.length/blocks+.006,right=(i+1)*w.length/blocks-.006;
-    w.panel(stone,left,right,-.58,.043,-.235);
-    const front=-.247;
-    w.box(cap,left,right,.044,.073,front,.16);
-    for(let j=0;j<4;j++){
-      const random=Math.abs(Math.sin(31.91*i+18.93*j+1.1));
-      const x=j===0 ? left+.014 : left+(right-left)*(.16+j*.18+.13*random);
-      const width=.005+.009*random,drop=.035+.26*random**3;
-      w.batch.triangle(stain,w.point(x-width,.042,-.236),w.point(x+width,.042,-.236),
-        w.point(x-width*.3,.042-drop,-.236));
+    w.panel(outside,left,right,-.58,.043,-.235);
+    const mid=(left+right)/2;
+    for(const [a,b] of [[left,mid-.004],[mid+.004,right]]) {
+      w.box(cap,a,b,.044,.073,-.250,.16);
+      w.box(nosing,a,b,.019,.042,-.249,-.236);
     }
   }
 }
@@ -97,15 +99,22 @@ function cafeWharfEdge(w,solid) {
 // patinated piers. Only the straight café frontage is visible in that view.
 function cafeFrontRail(w,solid) {
   const iron=solid('#3f4947',.54), green=solid('#627771',.62);
-  const bronze=solid('#ab9063',.41), patina=solid('#9da796',.52);
+  const bronze=solid('#b19763',.36), patina=solid('#ffffff',.54);
+  const tarnish=new THREE.TextureLoader().load(new URL('./textures/ferry-rail-cap.webp',import.meta.url).href);
+  tarnish.colorSpace=THREE.SRGBColorSpace;
+  tarnish.wrapS=tarnish.wrapT=THREE.RepeatWrapping;
+  tarnish.repeat.setScalar(2.6);
+  patina.map=tarnish;patina.userData.groundTiling=true;
+  patina.emissiveMap=tarnish;patina.emissive.set('#747469');
+  bronze.emissive.set('#5e5035');bronze.metalness=.18;
   const count=Math.ceil(w.length/1.68), pitch=w.length/count;
   const lower=.17, waist=.88, head=1.09;
   w.box(iron,0,w.length,lower-.036,lower,-.024,.024);
   w.box(iron,0,w.length,waist-.019,waist+.018,-.025,.025);
   w.box(iron,0,w.length,head-.018,head+.015,-.030,.030);
   for(let i=0;i<count;i++){
-    const start=i*pitch,step=pitch/14;
-    for(let j=0;j<14;j++){
+    const pickets=18, start=i*pitch,step=pitch/pickets;
+    for(let j=0;j<pickets;j++){
       const a=start+j*step,b=a+step;
       // Angled metal straps make an open diamond header above the pickets.
       for(const [y0,y1] of [[waist+.02,head-.02],[head-.02,waist+.02]]){
@@ -123,12 +132,26 @@ function cafeFrontRail(w,solid) {
     if(i%4===0){
       turned(w.batch,green,x,z,[[.045,.153],[.068,.163],[.113,.163],[.124,.148],
         [.162,.148],[.17,.141],[1.125,.141],[1.143,.155],[1.17,.155]],8);
-      turned(w.batch,patina,x,z,[[1.168,.158],[1.192,.156],[1.217,.139],
-        [1.24,.103],[1.256,.057],[1.259,0]],16);
+      // A rolled seat and eight shallow raised seams follow the dome.
+      // Their radii and the finial profiles are estimated from the café view.
+      const dome=[[1.168,.157],[1.177,.164],[1.195,.162],[1.200,.155],
+        [1.220,.145],[1.247,.122],[1.270,.091],[1.285,.054],[1.291,.018],[1.292,0]];
+      turned(w.batch,patina,x,z,dome,32);
+      for(let rib=0;rib<8;rib++) {
+        const angle=rib*Math.PI/4;
+        const skin=(j,side)=>{
+          const [y,r]=dome[j],a=angle+side*.022;
+          return [x+(r+.0017)*Math.cos(a),y+.001,z+(r+.0017)*Math.sin(a)];
+        };
+        for(let j=4;j<dome.length-1;j++)
+          w.batch.quad(patina,skin(j-1,-1),skin(j,-1),skin(j,1),skin(j-1,1));
+      }
     }else{
       w.box(iron,u-.024,u+.024,.05,head+.015,-.027,.027);
-      turned(w.batch,bronze,x,z,[[head+.015,.029],[head+.029,.037],
-        [head+.051,.033],[head+.063,.019],[head+.066,0]],12);
+      w.box(iron,u-.045,u+.045,.053,.084,-.048,.048);
+      turned(w.batch,bronze,x,z,[[head+.015,.025],[head+.023,.032],[head+.030,.021],
+        [head+.037,.020],[head+.045,.032],[head+.059,.038],[head+.076,.033],
+        [head+.086,.021],[head+.093,0]],16);
     }
   }
 }
@@ -202,7 +225,40 @@ function buildCafeTables(batch,solid,point,iron,wood) {
   }
 }
 
-function finishPromenadeFloor(deck,point) {
+export function promenadeAggregate() {
+  const aggregate=new THREE.TextureLoader().load(new URL('./textures/ferry-promenade-concrete.webp',import.meta.url).href);
+  aggregate.colorSpace=THREE.SRGBColorSpace;
+  aggregate.wrapS=aggregate.wrapT=THREE.RepeatWrapping;
+  aggregate.repeat.setScalar(.95);aggregate.anisotropy=4;
+  return aggregate;
+}
+
+// Sample the same joints and canopy shade on the deck and in reflected rays.
+export const promenadeFinishShader = `
+    vec3 promenadeFinish(vec2 p) {
+      float cover=(1.0-smoothstep(98.0,101.0,abs(p.x)))
+          *(1.0-smoothstep(58.55,59.64,p.y));
+      vec3 tintColor=mix(vec3(1.0),vec3(.25,.27,.30),cover);
+      vec2 module=vec2(2.65,2.55);
+      vec2 grid=(p-vec2(-109.,58.65))/module;
+      vec2 slab=floor(grid);
+      float tint=fract(sin(dot(mod(slab,31.0),vec2(14.73,36.52)))*1587.16);
+      tintColor*=.92+.11*tint;
+      // Fine sawn joints across the existing wharf slabs. Filter the joint
+      // in screen space so distant seams do not shimmer at grazing angles.
+      if(p.y>56.3 && p.y<65.90 && abs(p.x)<110.){
+        vec2 jointDistance=abs(fract(grid+.5)-.5)*module;
+        vec2 footprint=max(fwidth(p),vec2(.0005));
+        vec2 joint=1.-smoothstep(vec2(.0015),vec2(.004)+footprint,jointDistance);
+        joint*=min(vec2(1.),vec2(.007)/footprint);
+        tintColor*=1.-.46*max(joint.x,joint.y);
+      }
+      return tintColor;
+    }`;
+
+function finishPromenadeFloor(deck,point,aggregate) {
+  deck.map=aggregate;
+  deck.userData.groundTiling=true;
   const [x,z]=point(0,0), [tx,tz]=point(1,0);
   const dx=(tx-x).toFixed(8), dz=(tz-z).toFixed(8);
   deck.onBeforeCompile=shader=>{
@@ -215,14 +271,10 @@ function finishPromenadeFloor(deck,point) {
     );
     shader.fragmentShader=`varying vec2 deckCoords;
       uniform vec2 benchCenters[${benches.length}], basketCenter;
+      ${promenadeFinishShader}
       `+shader.fragmentShader.replace(
       '#include <color_fragment>', `#include <color_fragment>
-      float cover=(1.0-smoothstep(98.0,101.0,abs(deckCoords.x)))
-          *(1.0-smoothstep(56.4,59.52,deckCoords.y));
-      diffuseColor.rgb*=mix(vec3(1.0),vec3(.42,.45,.49),cover);
-      vec2 slab=floor(vec2((deckCoords.x+109.0)/2.65,(deckCoords.y-58.65)/2.55));
-      float tint=fract(sin(dot(mod(slab,31.0),vec2(14.73,36.52)))*1587.16);
-      diffuseColor.rgb*=.94+.085*tint;
+      diffuseColor.rgb*=promenadeFinish(deckCoords);
       // The open iron castings leave a narrow contact shadow on the paving.
       // Evaluate the furniture only on the small strip that contains the seats.
       if(abs(deckCoords.y-64.)<1. && abs(deckCoords.x)<15.){
@@ -241,10 +293,10 @@ function finishPromenadeFloor(deck,point) {
   };
 }
 
-export function buildBaysideWalk(batch,ground,wall,solid,point,rect,parent) {
-  const deck=solid('#b4b2aa'), fascia=solid('#888980'), joint=solid('#9d9b94');
+export function buildBaysideWalk(batch,ground,wall,solid,point,rect,parent,aggregate) {
+  const deck=solid('#fffdf9'), fascia=solid('#888980');
   const rail=solid('#668281',.50), wood=solid('#926c4d'), iron=solid('#4c5756');
-  finishPromenadeFloor(deck,point);
+  finishPromenadeFloor(deck,point,aggregate);
   const post=solid('#706d65',.47), collar=solid('#aa9b82',.41);
   for (const u of galleryPosts) {
     const [x,z]=point(u,galleryPostLine);
@@ -254,9 +306,6 @@ export function buildBaysideWalk(batch,ground,wall,solid,point,rect,parent) {
   }
   ground.floor(deck,eastDeck.map(([u,v])=>point(u,v)),.046);
   for(const bounds of returns) ground.floor(deck,rect(...bounds),.046);
-  // The joint pattern continues around the corner beneath the gallery.
-  for(let u=-109;u<112;u+=2.65) batch.floor(joint,rect(u,u+.026,56.3,65.90),.05);
-  for(const v of [58.65,61.2,63.75]) batch.floor(joint,rect(-110,111,v,v+.028),.05);
   for(let j=1;j<edge.length;j++) {
     const [u,v]=edge[j-1], [t,z]=edge[j], w=wall(point(u,v),point(t,z));
     const besideCafe=v===66.1 && z===66.1 && u===-48.8;
