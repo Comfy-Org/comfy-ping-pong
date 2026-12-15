@@ -66,29 +66,31 @@ function waterfrontRail(w,m) {
 }
 
 function cafeWharfEdge(w,solid) {
-  const core=solid('#7d7770'),stone=solid('#c4b6a4',.90);
+  const core=solid('#7d7770'),cap=solid('#c4b6a4',.90);
   const grain=new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href);
   grain.colorSpace=THREE.SRGBColorSpace;grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
   grain.anisotropy=4;
-  stone.map=grain;stone.emissiveMap=grain;stone.emissive.set('#6b655e');
-  stone.userData.wallTiling=true;stone.userData.wallBasis=[w.tx,w.tz];
-  const cap=stone.clone();cap.userData={groundTiling:true};
-  const stain=solid('#998878',.94);stain.emissive.set('#49453f');
-  // The rail stands on coping visibly wider than the posts. Its outside
-  // face shows short runoff marks beneath the joints in the photograph.
+  cap.map=cap.emissiveMap=grain;cap.emissive.set('#6b655e');
+  cap.userData.groundTiling=true;
+  const runoff=new THREE.TextureLoader().load(new URL('./textures/ferry-coping-runoff.webp',import.meta.url).href);
+  runoff.colorSpace=THREE.SRGBColorSpace;runoff.wrapS=THREE.RepeatWrapping;
+  runoff.repeat.set(1/4.6,1/.623);runoff.offset.y=.58/.623;
+  runoff.anisotropy=4;
+  const outside=solid('#fff8ee',.88);
+  outside.map=outside.emissiveMap=runoff;outside.emissive.set('#615b55');
+  outside.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
+  const nosing=solid('#62534b',.58);
+  // The waterside lip throws a fine dark line over the discolored face.
+  // The coping joints are closer together than the joints in the fascia.
   w.box(core,0,w.length,-.58,.046,-.23,.15);
   const blocks=Math.ceil(w.length/2.58);
   for(let i=0;i<blocks;i++){
     const left=i*w.length/blocks+.006,right=(i+1)*w.length/blocks-.006;
-    w.panel(stone,left,right,-.58,.043,-.235);
-    const front=-.247;
-    w.box(cap,left,right,.044,.073,front,.16);
-    for(let j=0;j<4;j++){
-      const random=Math.abs(Math.sin(31.91*i+18.93*j+1.1));
-      const x=j===0 ? left+.014 : left+(right-left)*(.16+j*.18+.13*random);
-      const width=.005+.009*random,drop=.035+.26*random**3;
-      w.batch.triangle(stain,w.point(x-width,.042,-.236),w.point(x+width,.042,-.236),
-        w.point(x-width*.3,.042-drop,-.236));
+    w.panel(outside,left,right,-.58,.043,-.235);
+    const mid=(left+right)/2;
+    for(const [a,b] of [[left,mid-.004],[mid+.004,right]]) {
+      w.box(cap,a,b,.044,.073,-.250,.16);
+      w.box(nosing,a,b,.019,.042,-.249,-.236);
     }
   }
 }
@@ -111,8 +113,8 @@ function cafeFrontRail(w,solid) {
   w.box(iron,0,w.length,waist-.019,waist+.018,-.025,.025);
   w.box(iron,0,w.length,head-.018,head+.015,-.030,.030);
   for(let i=0;i<count;i++){
-    const start=i*pitch,step=pitch/14;
-    for(let j=0;j<14;j++){
+    const pickets=18, start=i*pitch,step=pitch/pickets;
+    for(let j=0;j<pickets;j++){
       const a=start+j*step,b=a+step;
       // Angled metal straps make an open diamond header above the pickets.
       for(const [y0,y1] of [[waist+.02,head-.02],[head-.02,waist+.02]]){
