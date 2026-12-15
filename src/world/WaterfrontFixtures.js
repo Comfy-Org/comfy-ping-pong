@@ -80,6 +80,10 @@ function fishingPierBench(batch, w, m) {
       const a=profile[i], b=profile[(i+1)%profile.length];
       batch.quad(mat,point(-1.01,a),point(1.01,a),point(1.01,b),point(-1.01,b));
     }
+    for(const x of [-.93,.93]){
+      const cap=(dx,d)=>point(x+dx,[d,thick+.0016]);
+      batch.quad(m.iron,cap(-.004,-.004),cap(-.004,.004),cap(.004,.004),cap(.004,-.004));
+    }
     for (const x of [-1.01,1.01]) {
       for (let i=1;i<profile.length-1;i++) {
         const a=point(x,profile[i]), b=point(x,profile[i+1]);
@@ -109,7 +113,8 @@ function fishingPierBench(batch, w, m) {
         }
         if(last)for(let i=0;i<6;i++){
           const k=(i+1)%6;
-          batch.quad(m.iron,last[k],ring[k],ring[i],last[i]);
+          const finish=ring[k][1]+ring[i][1]>2*y+width*.70 ? m.rubbed : m.iron;
+          batch.quad(finish,last[k],ring[k],ring[i],last[i]);
         }
         last=ring;
       }
