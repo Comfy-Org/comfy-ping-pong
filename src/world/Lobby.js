@@ -601,7 +601,8 @@ export class Lobby {
     panels('x', X0, 1, L.minZ, C0 - 0.08);
     panels('x', X0, 1, C1 + 0.08, FRONT_Z - 0.15);
     block(X0 - 1, X0, L.minZ - 1, C0);
-    block(X0 - 1, X0, C1, FRONT_Z);
+    // Stop at the café-side plaster face. The banquette has its own contact edge.
+    block(CAFE.maxX - .04, X0, C1, FRONT_Z);
     // North wall of the hall: the corridor's white wall, from the café to the lift lobby.
     wallZ(L.minZ - 0.1, X0 - 0.2, LIFTS.minX);
     panels('z', L.minZ, 1, X0 + 0.05, LIFTS.minX - 0.05);

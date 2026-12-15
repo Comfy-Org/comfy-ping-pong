@@ -426,10 +426,27 @@ export class SproCafe {
       this.block(x - 0.21, x + 0.21, z - 0.22, z + 0.22, stool ? 1.08 : 0.8, 'café chair');
       this.seating.push({ x, z, yaw, stool, collider: this.lobby.colliders.at(-1) });
     };
-    this.box(0.58, 0.43, 3.48, this.cork, -6.66, 0, 6.0);
-    this.box(0.15, 0.52, 3.48, this.cork, -6.45, 0.43, 6.0);
-    this.block(-6.95, -6.38, 4.26, 7.74, 0.95, 'cork banquette');
-    for (const z of [4.98, 6.88]) {
+    // The architect's banquette view places the white cupboard at the end
+    // nearest the lobby. Niche height and cupboard width are photo estimates.
+    const rear=-6.39, start=4.26, end=7.74, top=2.34;
+    const cabinetEnd=5.14, cabinetStart=start+.07;
+    this.box(.58,.43,end-cabinetEnd,this.cork,-6.66,0,(cabinetEnd+end)/2);
+    this.box(.065,top-.43,end-start,this.cork,rear,.43,6);
+    const backrest=this.box(.085,.62,end-start-.08,this.cork,-6.50,.43,6);
+    backrest.rotation.z=-.15;
+    for(const z of [start+.035,end-.035]) this.box(.53,top,.07,this.white,-6.63,0,z);
+    this.box(.55,.10,end-start,this.white,-6.64,top,6);
+    this.box(.016,.008,end-start-.21,this.light,-6.67,top-.01,6);
+    this.block(-6.95,-6.38,start,end,.95,'cork banquette');
+    this.box(.51,.67,cabinetEnd-cabinetStart,this.white,-6.65,0,(cabinetStart+cabinetEnd)/2);
+    this.box(.55,.036,cabinetEnd-cabinetStart+.025,this.pale,-6.67,.67,(cabinetStart+cabinetEnd)/2);
+    for(let i=0;i<3;i++){
+      const width=(cabinetEnd-cabinetStart)/3;
+      const z=cabinetStart+width*(i+.5);
+      this.box(.022,.49,width-.008,this.white,-6.915,.076,z);
+      this.box(.014,.012,.041,this.steel,-6.932,.533,z+width*.28);
+    }
+    for (const z of [5.51, 6.95]) {
       table(-7.3, z, 0.75, 0.77);
       chair(-8.06, z, Math.PI / 2);
     }
