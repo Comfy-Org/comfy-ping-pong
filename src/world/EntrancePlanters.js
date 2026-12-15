@@ -127,14 +127,24 @@ export function clippedStandardCrown(){
   let seed=4102;
   const random=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
   shrub(new THREE.Vector3(),.435,random,foliage,wood,cores,620);
-  const core=new THREE.Mesh(cores[0],new THREE.MeshLambertMaterial({color:'#3c5034'}));
+  // A dense, slightly uneven clipped skirt hides the lower forks at street
+  // level and supplies the same silhouette when the small leaves fall out of LOD.
+  const mass=cores[0], positions=mass.getAttribute('position');
+  for(let i=0;i<positions.count;i++){
+    const x=positions.getX(i),y=positions.getY(i)-.38,z=positions.getZ(i);
+    const angle=Math.atan2(z,x);
+    const spread=1.13+.037*Math.cos(5*angle+.7)+.025*Math.sin(3*angle+4*y);
+    positions.setXYZ(i,x*spread,.38+Math.max(-.236,y*1.11),z*spread);
+  }
+  mass.computeVertexNormals();
+  const core=new THREE.Mesh(mass,new THREE.MeshLambertMaterial({color:'#374832'}));
   const twigs=new THREE.Mesh(mergeGeometries(wood),new THREE.MeshLambertMaterial({color:'#604d36'}));
   for(const g of wood)g.dispose();
   const leaves=foliage.mesh();
   const near=new THREE.Group();near.add(twigs,leaves);
   const lod=new THREE.LOD();lod.addLevel(near,0);lod.addLevel(new THREE.Group(),38,.10);
   crown.add(core,lod);
-  crown.scale.set(1,1.84,1);
+  crown.scale.set(1.07,1.72,1.04);
   return crown;
 }
 
