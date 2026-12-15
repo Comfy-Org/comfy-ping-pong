@@ -752,6 +752,18 @@ export class Lobby {
     const sideGlass = this._windowGlass = this.reflections.clearGlass('spear', {
       color: '#d0d6ca', shininess: 96, reflectivity: 0.83, opacity: 0.16, backOpacityScale: .52,
     });
+    // Street-facing display bay in IMG_0208. The capture is from this window
+    // so the opposite brick frontage and the curbside tree share its sightline.
+    const street = new THREE.TextureLoader().load(new URL('./textures/spear-tenant-window-reflection.webp', import.meta.url).href);
+    street.colorSpace = THREE.SRGBColorSpace;
+    street.mapping = THREE.EquirectangularReflectionMapping;
+    const displayGlass = opacity => {
+      const pane = this.reflections.clearGlass('spear', {
+        color: '#abb5ae', reflectivity: .94, opacity, backOpacityScale: .24,
+      });
+      pane.envMap = street;
+      return pane;
+    };
     const steel = this._doorSteel = new THREE.MeshPhysicalMaterial({
       color: '#ddcdaa', emissive: '#312b20', metalness: .84, roughness: .105, envMapIntensity: 1.75,
       anisotropy: .34, anisotropyRotation: Math.PI / 2,
@@ -776,7 +788,8 @@ export class Lobby {
       pane(L.minX, left, 0, L.h, sideGlass);
       pane(left, DOORS.x0, 0, L.h);
       pane(DOORS.x1, right, 0, L.h);
-      pane(right, VEST.maxX, 0, L.h, sideGlass);
+      pane(right, VEST.maxX, 0, 2.42, displayGlass(.26));
+      pane(right, VEST.maxX, 2.42, L.h, displayGlass(.49));
       pane(DOORS.x0, DOORS.x1, DOORS.h, portalTop);
       for (const x of [L.minX, -3.25, -0.35, 11.6, 14.3, VEST.maxX]) {
         this._box(0.065, L.h, 0.1, bronze, x, 0, z);
@@ -1333,7 +1346,8 @@ export class Lobby {
     ct.repeat.set(W / 1.2, D / 1.2);
     this._flat(TENANT_RUG.w, TENANT_RUG.d, new THREE.MeshStandardMaterial({ map: ct, roughness: 1 }), TENANT_RUG.x, TENANT_RUG.z, 0.002);
     const ceiling = new THREE.MeshStandardMaterial({ color: '#eeefed', emissive: '#747779', roughness: 0.9 });
-    this._box(W, 0.05, D, ceiling, cx, h, cz, { cast: false });
+    const windowSetback = .72;
+    this._box(W, 0.05, D - windowSetback, ceiling, cx, h, cz - windowSetback / 2, { cast: false });
     const downlight = new THREE.MeshBasicMaterial({ map: tripleTexture() });
     const lightTrim = new THREE.PlaneGeometry(.31, .115);
     for (const z of [T.minZ + 1.0, T.maxZ - 1.15]) {
