@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {beam, finishPierTimber, pierGallerySpan, turned} from './WaterfrontFixtures.js';
 import {buildViewingDeck, addViewingDeckObstacles, viewingRailMesh} from './Pier39ViewingDeck.js';
-import {addWestMarinaObstacles,buildWestMarina} from './Pier39WestMarina.js';
+import {addWestMarinaObstacles,buildWestMarina,marinaGates} from './Pier39WestMarina.js';
 import {buildKDock} from './Pier39KDock.js';
 import {printedDisplay} from './ShopFixtures.js';
 
@@ -12,9 +12,9 @@ const westWall=[[149.89,1],[146.70,1],[146.70,-7.85],[143.95,-7.85],
   [143.95,-11.66],[139.37,-16.16],[135.65,-16.16],[135.65,-14.31],
   [109.56,-14.43],[109.56,-14.90],[108.70,-14.90],[108.70,-11.54],
   [91.90,-11.54],[91.90,-15.65],[86.13,-15.45],[74.02,-15.41],
-  [70.55,-16.07],[42.70,-16.16],[42.70,-15.77],[17.45,-15.78]];
-const gateApproach=[[53.19,-20.70],[52.68,-24.06],[54.32,-24.31],[54.86,-20.67]];
-const westFence=[[17.56,-21.16],[42.66,-20.91],...gateApproach,[96.91,-20.39],[99.52,-25.12],[143.40,-24.65]];
+  [70.55,-16.07],[42.70,-16.16],[42.70,-15.77],[17.45,-15.78],[14.52,-15.64],[.03,-15.68],
+  [-1.54,-15.28],[-18.80,-15.28],[-18.80,-14.64],[-23.77,-14.63],[-26.23,-15.1]];
+const westFence=[[-26.23,-21.65],...marinaGates.I,[17.56,-21.16],[42.66,-20.91],...marinaGates.J,[96.91,-20.39],[99.52,-25.12],[143.40,-24.65]];
 const waterEdge=[...westFence,[146.41,-19.30],[160.67,-5.09],[160.60,1.0],[160.34,16.17],[160.38,22.96],[164.73,27.48],
   [164.59,44.80],[164.56,50.96],[159.97,55.67],[159.95,63.2]];
 const seamLeft=[120.59,24.05],seamRight=[120.59,31.96];
@@ -62,10 +62,10 @@ export function buildBayView(batch,parent,front,wall,point,ground,boards,solid,g
   finishPierTimber(front,timber,darkWood);
   ground.floor(paving,apron.map(([u,d])=>point(u,d)),.088);
   const mesh=viewingRailMesh(front);
-  buildWestMarina(batch,front,point,wall,solid,glass,timber,mesh,boards);
+  buildWestMarina(batch,parent,front,point,wall,solid,glass,timber,mesh,boards);
   for(let i=1;i<waterEdge.length;i++){
     // The gated spur supplies its own rails and gate.
-    if(gateApproach.includes(waterEdge[i-1]) && gateApproach.includes(waterEdge[i]))continue;
+    if(Object.values(marinaGates).some(corners=>corners.includes(waterEdge[i-1]) && corners.includes(waterEdge[i])))continue;
     const edge=wall(point(...waterEdge[i-1]),point(...waterEdge[i]));
     edge.box(darkWood,0,edge.length,-.88,.12,-.12,.12);
     edge.box(timber,0,edge.length,1.09,1.20,-.086,.086);
