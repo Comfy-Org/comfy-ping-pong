@@ -63,6 +63,65 @@ function waterfrontRail(w,m) {
   w.box(m,0,w.length,1.04,1.10,-.044,.044);
 }
 
+// Perkins&Will's bayside view shows four iron panels between the broad
+// patinated piers. Only the straight café frontage is visible in that view.
+function cafeFrontRail(w,solid) {
+  const iron=solid('#3f4947',.54), green=solid('#627771',.62);
+  const bronze=solid('#ab9063',.41), patina=solid('#9da796',.52);
+  const count=Math.ceil(w.length/1.68), pitch=w.length/count;
+  const lower=.17, waist=.88, head=1.09;
+  w.box(iron,0,w.length,lower-.036,lower,-.024,.024);
+  w.box(iron,0,w.length,waist-.019,waist+.018,-.025,.025);
+  w.box(iron,0,w.length,head-.018,head+.015,-.030,.030);
+  for(let i=0;i<count;i++){
+    const start=i*pitch,step=pitch/14;
+    for(let j=0;j<14;j++){
+      const a=start+j*step,b=a+step;
+      // Angled metal straps make an open diamond header above the pickets.
+      for(const [y0,y1] of [[waist+.02,head-.02],[head-.02,waist+.02]]){
+        w.batch.quad(iron,w.point(a,y0-.009,0),w.point(b,y1-.009,0),
+          w.point(b,y1+.009,0),w.point(a,y0+.009,0));
+      }
+      const mid=(a+b)/2;
+      w.panel(iron,mid-.009,mid+.009,lower,waist);
+      w.batch.quad(iron,w.point(mid,lower,-.010),w.point(mid,lower,.010),
+        w.point(mid,waist,.010),w.point(mid,waist,-.010));
+    }
+  }
+  for(let i=0;i<=count;i++){
+    const u=i*pitch,[x,,z]=w.point(u,0,0);
+    if(i%4===0){
+      turned(w.batch,green,x,z,[[.045,.153],[.068,.163],[.113,.163],[.124,.148],
+        [.162,.148],[.17,.141],[1.125,.141],[1.143,.155],[1.17,.155]],8);
+      turned(w.batch,patina,x,z,[[1.168,.158],[1.192,.156],[1.217,.139],
+        [1.24,.103],[1.256,.057],[1.259,0]],16);
+    }else{
+      w.box(iron,u-.024,u+.024,.05,head+.015,-.027,.027);
+      turned(w.batch,bronze,x,z,[[head+.015,.029],[head+.029,.037],
+        [head+.051,.033],[head+.063,.019],[head+.066,0]],12);
+    }
+  }
+}
+
+// Open slats show a dark liner below the basket's flared mouth. The empty
+// upper band, beaded lower ring and dark green finish follow the same photo.
+function promenadeBasket(batch,solid,x,z) {
+  const enamel=solid('#32443a',.48), liner=solid('#252a25',.93);
+  turned(batch,liner,x,z,[[.096,.234],[.71,.250],[.737,.242],[.727,0]],28);
+  turned(batch,enamel,x,z,[[.050,.221],[.068,.272],[.097,.279],[.115,.271]],32);
+  turned(batch,enamel,x,z,[[.699,.269],[.718,.282],[.758,.282],[.77,.269]],32);
+  turned(batch,enamel,x,z,[[.842,.281],[.888,.322],[.901,.329],
+    [.914,.322],[.914,.293],[.895,.291]],32);
+  for(let i=0;i<32;i++){
+    const angle=i*2*Math.PI/32,half=.049;
+    const point=(da,y,r)=>[x+r*Math.cos(angle+da),y,z+r*Math.sin(angle+da)];
+    for(const [y0,r0,y1,r1] of [[.11,.265,.74,.272],[.74,.272,.846,.278],[.846,.278,.895,.312]]){
+      batch.quad(enamel,point(-half,y0,r0),point(-half,y1,r1),
+        point(half,y1,r1),point(half,y0,r0));
+    }
+  }
+}
+
 function buildCafeTables(batch,solid,point,iron,wood) {
   const canvas = solid('#ece7d8'), seam = solid('#cfc8b8');
   const enamel = solid('#566460',.52);
@@ -155,7 +214,8 @@ export function buildBaysideWalk(batch,ground,wall,solid,point,rect) {
     w.box(fascia,0,w.length,-.58,.045,-.085,.085);
     for(let d=.65;d<w.length;d+=4.3) w.box(iron,d-.19,d+.19,-2.7,-.57,-.26,.10);
     // Leave the ends of the two mapped boarding fingers open at the water.
-    if (!(v>73.6 && z>73.6 && Math.abs(v-z)<.2)) waterfrontRail(w,rail);
+    if (v===66.1 && z===66.1 && u===-48.8) cafeFrontRail(w,solid);
+    else if (!(v>73.6 && z>73.6 && Math.abs(v-z)<.2)) waterfrontRail(w,rail);
   }
   for(const [u,v] of benches) {
     const w=wall(point(u-1.18,v),point(u+1.18,v));
@@ -165,5 +225,5 @@ export function buildBaysideWalk(batch,ground,wall,solid,point,rect) {
   }
   buildCafeTables(batch,solid,point,iron,wood);
   const [x,z]=point(...bin);
-  turned(batch,iron,x,z,[[.046,.26],[.11,.30],[.81,.32],[.87,.34],[.93,.23],[.90,.18]],16);
+  promenadeBasket(batch,solid,x,z);
 }
