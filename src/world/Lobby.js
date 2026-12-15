@@ -1,5 +1,6 @@
 import { entranceDoorControls, spearEntranceSigns } from './SpearEntranceSigns.js';
 import { tenantLoungeConsole, tenantLoungeSideTable } from './TenantLoungeConsole.js';
+import { windowLitterBin } from './WindowLitterBin.js';
 import { makeReceptionChair } from './ReceptionChair.js';
 import { addSnakePlanting } from './SnakePlanting.js';
 import { contactPatches } from './CycleGeometry.js';
@@ -1369,6 +1370,24 @@ export class Lobby {
     const windowBeds=[-4.6,-2.6].map(x=>snakeTrough(x,FRONT_Z-.42,1.8));
     // In IMG_0209 the strand wraps the room side of each trough by the chairs.
     for(const bed of windowBeds)bed.garlandSide=-1;
+    // Seen from the chairs in IMG_0209: the bin stands just past the troughs,
+    // beside the painted inside return. Dimensions are estimated from the rim.
+    const bin = windowLitterBin(this._satin,trough);
+    bin.position.set(LEFT_ENTRY[0][0]-.30,0,FRONT_Z-.48);
+    g.add(bin);
+    const bx=bin.position.x,bz=bin.position.z;
+    this.colliders.push({name:'window litter bin',minX:bx-.19,maxX:bx+.19,
+      minZ:bz-.19,maxZ:bz+.19,top:.62});
+    const pierStart=LEFT_ENTRY[0][0],pierEnd=LEFT_ENTRY.at(-1)[0];
+    const lining=new THREE.MeshStandardMaterial({color:'#e8e4d6',emissive:'#79766b',roughness:.78});
+    this._box(pierEnd-pierStart,L.h,.02,lining,(pierStart+pierEnd)/2,0,FRONT_Z-.247);
+    this._box(.018,L.h,.255,lining,pierStart-.005,0,FRONT_Z-.122);
+    const red=new THREE.MeshStandardMaterial({color:'#963c32',emissive:'#461a14',roughness:.46});
+    const fittingX=pierStart+.20, fittingZ=FRONT_Z-.278;
+    this._box(.10,.135,.037,red,fittingX,1.24,fittingZ);
+    this._box(.066,.032,.012,red,fittingX,1.278,fittingZ-.023);
+    this._box(.053,.006,.002,this._satin,fittingX,1.326,fittingZ-.0195,{cast:false});
+
     // The right window has a pair of end-to-end troughs behind the sidewalk fern.
     for (const x of [11.25, 13.36]) snakeTrough(x, FRONT_Z - 0.39, 2.05);
     const corridorBeds=[-2.4,.4,2.9].map(x=>snakeTrough(x,L.minZ+.27,1.8,true,corridorSteel));
