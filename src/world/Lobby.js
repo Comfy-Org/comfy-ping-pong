@@ -347,11 +347,11 @@ export class Lobby {
       });
       this._doorReflection = captureEnvironment(this.game.renderer, this.group,
         new THREE.Vector3(DOOR_MID, 1.65, FRONT_Z + 0.15), {
-          resolution: 256, far: 160, exclude: [this._entranceGlass, this._windowGlass, ...movingCars],
+          resolution: 256, far: 160, exclude: [this._entranceGlass, this._windowGlass, this._doorSteel, ...movingCars],
         });
-      for (const glass of [this._entranceGlass, this._windowGlass]) {
-        glass.envMap = this._doorReflection.texture;
-        glass.needsUpdate = true;
+      for (const material of [this._entranceGlass, this._windowGlass, this._doorSteel]) {
+        material.envMap = this._doorReflection.texture;
+        material.needsUpdate = true;
       }
     }
     this.gulls = new Gulls(this.game, this.group, this._perches, { count: 6, center: new THREE.Vector3(-6, 0, 18), radius: 26 });
@@ -678,12 +678,16 @@ export class Lobby {
     this._glass = new THREE.MeshPhysicalMaterial({ color: '#d6e6ec', roughness: 0.04, transmission: 0.9,
       transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false });
     const glass = this._entranceGlass = this.reflections.clearGlass('spear', {
-      color: '#b79d6c', reflectivity: 0.94, opacity: 0.28,
+      color: '#b79d6c', reflectivity: 0.94, opacity: 0.28, backOpacityScale: .52,
     });
     const sideGlass = this._windowGlass = this.reflections.clearGlass('spear', {
-      color: '#d0d6ca', shininess: 96, reflectivity: 0.83, opacity: 0.16,
+      color: '#d0d6ca', shininess: 96, reflectivity: 0.83, opacity: 0.16, backOpacityScale: .52,
     });
-    const steel = this._satin;
+    const steel = this._doorSteel = new THREE.MeshStandardMaterial({
+      color: '#dbd2b6', emissive: '#403b30', metalness: .76, roughness: .19, envMapIntensity: 1.25,
+      normalMap: rolledSteelNormals(), normalScale: new THREE.Vector2(.08, .025),
+      map: this._satin.map, envMap: this.reflections.environment('spear'),
+    });
     const bronze = new THREE.MeshStandardMaterial({ color: '#302e2b', metalness: 0.36, roughness: 0.43 });
     const left = SPEAR_PIERS[2], right = SPEAR_PIERS[3];
     const portalTop = 4.28;
@@ -715,7 +719,16 @@ export class Lobby {
       }
       this._box(0.072, DOORS.h, 0.11, steel, DOOR_MID, 0, z);
       this._box(0.014, portalTop - DOORS.h, 0.022, bronze, DOOR_MID, DOORS.h, z);
-      this._box(width + 0.06, 0.17, 0.13, steel, DOOR_MID, DOORS.h - 0.065, z);
+      // Each double door has its own overhead housing. Leave a narrow shadow
+      // joint between the fixed cover and the top rail of each swinging leaf.
+      const pairWidth = (width - .072) / 2;
+      for (const mid of [DOORS.x0 + pairWidth / 2, DOORS.x1 - pairWidth / 2]) {
+        this._box(pairWidth, .152, .13, steel, mid, DOORS.h - .065, z);
+        this._box(pairWidth - .012, .012, .095, bronze, mid, DOORS.h - .077, z);
+      }
+      const closerCover = this._box(.145, .037, .027, steel,
+        DOORS.x1 - pairWidth / 2, DOORS.h - .018, z - .077, { cast:false });
+      closerCover.rotation.x = -.08;
       this._box(width, 0.014, 0.18, steel, DOOR_MID, 0, z);
       for (const [lo, hi] of [[L.minX, DOORS.x0], [DOORS.x1, VEST.maxX]]) {
         this._box(hi - lo, 0.055, 0.095, steel, (lo + hi) / 2, 0, z);
@@ -724,10 +737,20 @@ export class Lobby {
     this._leaves = [];
     const leafWidth = (width - 0.072) / 4;
     const template = this._entranceLeaf(leafWidth, DOORS.h - 0.08, glass, steel);
+    const pushLabel = new THREE.MeshBasicMaterial({
+      map: textTexture('PUSH', '#191811', '#d9d2b6', 256, 88, 68),
+    });
+    const labelGeometry = new THREE.PlaneGeometry(.094, .032);
     for (const [hingeX, direction] of [[DOORS.x0, 1], [DOOR_MID - 0.036, -1],
       [DOOR_MID + 0.036, 1], [DOORS.x1, -1]]) {
       const hinge = template.clone();
       hinge.scale.x = direction;
+      const label = new THREE.Mesh(labelGeometry, pushLabel);
+      label.name = 'Lobby-side PUSH label';
+      label.rotation.y = Math.PI;
+      label.scale.x = direction; // Keep the print legible on mirrored leaves.
+      label.position.set(leafWidth - .064, 1.13, -.009);
+      hinge.add(label);
       hinge.position.set(hingeX, 0, z);
       this.group.add(hinge);
       const blocks = Array.from({ length: 4 }, () => ({ name: 'door' }));
@@ -757,18 +780,37 @@ export class Lobby {
     const sheet = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.012, height - 0.02), glass);
     sheet.position.set(width / 2, height / 2, 0);
     leaf.add(sheet);
-    this._box(width - 0.008, 0.21, 0.043, steel, width / 2, 0.012, 0, { parent: leaf });
-    this._box(width - 0.008, 0.065, 0.049, steel, width / 2, height - 0.065, 0, { parent: leaf });
-    const x = width - 0.078;
-    const rod = new THREE.CylinderGeometry(0.014, 0.014, height - 0.50, 12);
+    // Batch each moving leaf's solid fittings together. The four leaves
+    // share this geometry and can still pivot independently.
+    const fittings = [];
+    function part(geometry, x, y, z) {
+      geometry.translate(x, y, z);
+      fittings.push(geometry);
+    }
+    const kickTop = .232, railBottom = height - .098;
+    for (const [bottom, top, depth] of [[.013,kickTop,.043],[railBottom,height,.051]]) {
+      const rail = new RoundedBoxGeometry(width - .008, top - bottom, depth, 1, .003);
+      part(rail, width / 2, (bottom + top) / 2, 0);
+    }
+    const x = width - .078, low = kickTop - .012, high = railBottom + .009;
     for (const side of [-1, 1]) {
-      const pull = new THREE.Mesh(rod, steel);
-      pull.position.set(x, height / 2 + 0.02, side * 0.068);
-      leaf.add(pull);
-      for (const y of [0.37, height - 0.35]) {
-        this._box(0.024, 0.024, 0.068, steel, x, y, side * 0.034, { parent: leaf });
+      const offset = side * .067;
+      part(new THREE.CylinderGeometry(.014,.014,high - low,16), x, (high + low) / 2, offset);
+      for (const y of [low + .12, high - .12]) {
+        // Cylindrical standoffs and small washers against the glass.
+        for (const [radius, length, distance] of [[.010,.060,.035],[.018,.006,.008]]) {
+          const mount = new THREE.CylinderGeometry(radius,radius,length,12);
+          mount.rotateX(Math.PI / 2);
+          part(mount, x, y, side * distance);
+        }
       }
     }
+    const triangles = fittings.map(g => g.index ? g.toNonIndexed() : g);
+    const hardware = new THREE.Mesh(mergeGeometries(triangles),steel);
+    hardware.name = 'Swing door rails and pulls';
+    hardware.castShadow = hardware.receiveShadow = true;
+    leaf.add(hardware);
+    for (const g of new Set([...fittings,...triangles])) g.dispose();
     return leaf;
   }
 
@@ -2911,6 +2953,32 @@ function walnutTexture() {
   const t = tex(c);
   t.repeat.set(1, 1);
   return t;
+}
+
+/** Shallow undulations break up the reflection along rolled metal cladding. */
+function rolledSteelNormals() {
+  const width = 128, height = 16;
+  const data = new Uint8Array(width * height * 4);
+  for (let row = 0; row < height; row++) {
+    const v = row * 2 * Math.PI / height;
+    for (let col = 0; col < width; col++) {
+      const u = col * 2 * Math.PI / width;
+      const slope = .46 * Math.sin(2*u) + .29 * Math.sin(5*u + .4*Math.sin(v))
+        + .19 * Math.sin(9*u + v);
+      const i = 4 * (row * width + col);
+      data[i] = 128 + Math.round(105 * slope);
+      data[i+1] = 128 + Math.round(27 * Math.sin(v + u));
+      data[i+2] = 255;
+      data[i+3] = 255;
+    }
+  }
+  const map = new THREE.DataTexture(data, width, height);
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.needsUpdate = true;
+  return map;
 }
 
 /** Brushed stainless, a fine horizontal grain. */
