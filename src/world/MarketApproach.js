@@ -110,20 +110,56 @@ function bocceBanner(parent,sign) {
   canvas.width=192;canvas.height=480;
   const ctx=canvas.getContext('2d');
   ctx.fillStyle='#548983';ctx.fillRect(0,0,192,480);
-  for(const [x,y,r,tint] of [[51,248,49,'#bf797e'],[92,242,57,'#7aa17c'],[144,278,22,'#d5d2b8']]){
-    const light=ctx.createRadialGradient(x-r*.4,y-r*.45,1,x,y,r);
-    light.addColorStop(0,tint);light.addColorStop(.76,tint);light.addColorStop(1,'#43615c');
-    ctx.fillStyle=light;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+  // The narrow border and pocket seams remain visible above and below the print.
+  ctx.strokeStyle='#77a6a1';ctx.lineWidth=2;
+  ctx.strokeRect(7,12,178,454);
+  ctx.fillStyle='#487d79';ctx.fillRect(0,0,192,9);ctx.fillRect(0,465,192,15);
+  ctx.fillStyle='#294e56';ctx.fillRect(144,27,28,63);
+  ctx.fillStyle='#e6e9d7';ctx.fillRect(149,33,17,21);
+  ctx.fillStyle='#a0b57c';ctx.fillRect(148,69,20,11);
+  for(const [x,y,rx,ry,tint] of [[57,239,43,57,'#c77d87'],[101,237,48,61,'#82ab83'],[146,274,17,20,'#e9e6d2']]){
+    ctx.save();ctx.translate(x,y);ctx.scale(rx,ry);
+    const light=ctx.createRadialGradient(-.38,-.45,.03,.06,.04,1.04);
+    light.addColorStop(0,tint);light.addColorStop(.61,tint);light.addColorStop(1,'#334e4b');
+    ctx.fillStyle=light;ctx.beginPath();ctx.arc(0,0,1,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='rgba(49,76,72,.36)';ctx.lineWidth=.055;
+    ctx.beginPath();ctx.ellipse(.03,0,.67,.99,-.11,1.57,4.71);ctx.stroke();ctx.restore();
   }
-  ctx.textAlign='center';ctx.fillStyle='#f4f1de';
-  ctx.font='bold 60px Arial';ctx.fillText('BOCCE',96,371,167);
-  ctx.font='bold 47px Arial';ctx.fillText('COURTS',96,421,161);
+  ctx.textAlign='center';ctx.fillStyle='#f3f0dc';
+  ctx.font='bold 64px Arial';ctx.fillText('BOCCE',96,367,167);
+  ctx.font='bold 57px Arial';ctx.fillText('COURTS',96,420,165);
+  // The small footer in the source is indistinct.
+  ctx.fillStyle='#b0cabe';ctx.fillRect(47,437,98,2);
   const map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
-  const panel=new THREE.Mesh(new THREE.PlaneGeometry(.69,1.59),
-    new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide}));
+  // Both sides can be approached on foot. Two outward windings let the reverse
+  // carry an upright print too. Bow the middle while the arms hold the hems.
+  const positions=[],uv=[],indices=[];
+  const columns=8,rows=16;
+  for(const reverse of [false,true]){
+    const first=positions.length/3;
+    for(let j=0;j<=rows;j++)for(let i=0;i<=columns;i++){
+      const u=i/columns,v=j/rows;
+      const bow=Math.sin(Math.PI*v)*(.023*Math.sin(2*Math.PI*u+.55)+.014);
+      const rolledHem=.014*Math.max(0,1-Math.min(v,1-v)*rows);
+      positions.push((u-.5)*.69,(v-.5)*1.62,bow+rolledHem+(reverse?-.002:.002));
+      uv.push(reverse?1-u:u,v);
+      if(i<columns && j<rows){
+        const a=first+j*(columns+1)+i,b=a+1,c=a+columns+1,d=c+1;
+        if(reverse)indices.push(a,c,b,b,c,d);else indices.push(a,b,c,b,d,c);
+      }
+    }
+  }
+  const cloth=new THREE.BufferGeometry();
+  cloth.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  cloth.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  cloth.setIndex(indices);cloth.computeVertexNormals();
+  const panel=new THREE.Mesh(cloth,new THREE.MeshStandardMaterial({
+    map,roughness:.96,emissive:'#c1c6bf',emissiveMap:map,emissiveIntensity:.62,
+  }));
+  panel.name='Bocce Courts fabric banner';
   panel.rotation.y=-Math.atan2(sign.tz,sign.tx);
-  panel.position.fromArray(sign.point(.465,3.355,.018));
+  panel.position.fromArray(sign.point(.465,3.355,0));
   parent.add(panel);
 }
 
@@ -288,7 +324,13 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
     turned(batch,seam,x,z,section([[neck+.258*lensScale,.273],[neck+.27*lensScale,.274]]),40);
     if(x===-334){
       const sign=wall([x+.92,z],[x-.08,z]);
-      for(const h of [2.53,4.15])sign.box(post,.075,.92,h,h+.035,-.028,.028);
+      for(const h of [2.545,4.165]){
+        const collarRadius=h<3?.103:.093;
+        turned(batch,socket,x,z,[[h-.044,collarRadius-.005],[h-.039,collarRadius],
+          [h+.038,collarRadius],[h+.045,collarRadius-.005]],24);
+        sign.box(socket,.055,.92,h-.018,h+.018,-.023,.023);
+        sign.box(socket,.04,.069,h-.024,h+.024,-.03,.03);
+      }
       bocceBanner(parent,sign);
     }
   }
