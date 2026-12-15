@@ -1,3 +1,4 @@
+import { makeReceptionChair } from './ReceptionChair.js';
 import { addSnakePlanting } from './SnakePlanting.js';
 import { LiftIdentification } from './LiftIdentification.js';
 import { liftTerminal } from './LiftTerminal.js';
@@ -931,15 +932,16 @@ export class Lobby {
   _lounge() {
     const g = this.group;
     const rt = rugTexture();
-    rt.repeat.set(RUG.w / 1.1, RUG.d / 1.1);
+    rt.repeat.set(RUG.w / 0.54, RUG.d / 0.54);
     this._flat(RUG.w, RUG.d, new THREE.MeshStandardMaterial({ map: rt, roughness: 1 }), RUG.x, RUG.z, 0.005);
     this._box(RUG.w, 0.012, 0.04, new THREE.MeshStandardMaterial({ color: '#1c1c1e', roughness: 1 }), RUG.x, 0, RUG.z - RUG.d / 2, { cast: false });
     this._box(RUG.w, 0.012, 0.04, new THREE.MeshStandardMaterial({ color: '#1c1c1e', roughness: 1 }), RUG.x, 0, RUG.z + RUG.d / 2, { cast: false });
     const { x, z } = RUG;
-    this._loungeChair(x - 1.15, z - 0.45, Math.PI / 2);
-    this._loungeChair(x - 1.15, z + 0.75, Math.PI / 2);
-    this._loungeChair(x + 1.15, z - 0.45, -Math.PI / 2);
-    this._loungeChair(x + 1.15, z + 0.75, -Math.PI / 2);
+    const chair = makeReceptionChair(mulberry(209));
+    this._loungeChair(x - 1.15, z - 0.45, Math.PI / 2, chair);
+    this._loungeChair(x - 1.15, z + 0.75, Math.PI / 2, chair);
+    this._loungeChair(x + 1.15, z - 0.45, -Math.PI / 2, chair);
+    this._loungeChair(x + 1.15, z + 0.75, -Math.PI / 2, chair);
     // The plain low table sits between the upholstered chairs.
     const dark = new THREE.MeshStandardMaterial({ color: '#2b2622', roughness: 0.35 });
     const t = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 32), dark);
@@ -1282,8 +1284,9 @@ export class Lobby {
   _tenantChairs() {
     const T = TENANT;
     const tz = (T.minZ + T.maxZ) / 2 + 0.9;
-    this._loungeChair(T.minX + 1.0, tz - 0.8, Math.PI / 2);
-    this._loungeChair(T.minX + 1.0, tz + 0.8, Math.PI / 2);
+    const chair = makeLobbyChair();
+    this._loungeChair(T.minX + 1.0, tz - 0.8, Math.PI / 2, chair);
+    this._loungeChair(T.minX + 1.0, tz + 0.8, Math.PI / 2, chair);
   }
 
   /**
@@ -2525,8 +2528,8 @@ export class Lobby {
   }
 
   /** Share the upholstered shell and keep each chair individually sittable. */
-  _loungeChair(x, z, yaw) {
-    const chair = (this._chairModel ??= makeLobbyChair()).clone();
+  _loungeChair(x, z, yaw, model) {
+    const chair = model.clone();
     chair.position.set(x, 0, z);
     chair.rotation.y = yaw;
     this.group.add(chair);
@@ -2891,30 +2894,40 @@ function graniteInlay() {
   return tex(c, false);
 }
 
-/** The lounge rug: charcoal with a lighter interlocking hexagon weave (1.1 m a tile). */
+/** Rows of raised, offset tufts with narrow channels in the charcoal pile. */
 function rugTexture() {
-  const [c, x] = canvas(256);
-  x.fillStyle = '#2b2c2f';
-  x.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 4000; i++) {
-    x.fillStyle = `rgba(255,255,255,${Math.random() * 0.05})`;
-    x.fillRect(Math.random() * 256, Math.random() * 256, 1, 1);
-  }
-  x.strokeStyle = '#4b4d52';
-  x.lineWidth = 3;
-  const r = 256 / 8;
-  const hh = r * Math.sqrt(3);
-  for (let col = -1; col < 6; col++)
-    for (let row = -1; row < 6; row++) {
-      const cx = col * r * 1.5 * 1.0 + 16;
-      const cy = row * hh * 0.84 + (col % 2 ? hh * 0.42 : 0) + 16;
-      x.beginPath();
-      for (let k = 0; k <= 6; k++) {
-        const a = (k / 6) * Math.PI * 2;
-        x.lineTo(cx + Math.cos(a) * r * 0.62, cy + Math.sin(a) * r * 0.62);
+  const size = 256;
+  const [c, ctx] = canvas(size);
+  const random = mulberry(20918);
+  ctx.fillStyle = '#21242c';
+  ctx.fillRect(0, 0, size, size);
+  for (let row = 0; row < 12; row++) {
+    for (let col = 0; col < 8; col++) {
+      const value = 42 + Math.floor(random()*12);
+      ctx.fillStyle = `rgb(${value},${value+4},${value+12})`;
+      const x = (col + 0.5 + 0.5*(row%2))*size/8;
+      const y = (row+0.5)*size/12;
+      const skew = (random()-0.5)*0.3;
+      for (const shift of [0,-size]) {
+        ctx.save();
+        ctx.translate(x+shift,y);
+        ctx.transform(1,0,skew,1,0,0);
+        ctx.beginPath();
+        ctx.roundRect(-15, -9.9, 30, 19.8, [6,9,5,8]);
+        ctx.fill();
+        ctx.restore();
       }
-      x.stroke();
     }
+  }
+  const image = ctx.getImageData(0,0,size,size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y*size+x)*4;
+      const fiber = 3*Math.sin(x*Math.PI/2) + random()*8-4;
+      for (let channel = 0; channel < 3; channel++) image.data[i+channel] += fiber;
+    }
+  }
+  ctx.putImageData(image,0,0);
   return tex(c);
 }
 
