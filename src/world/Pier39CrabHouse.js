@@ -36,6 +36,8 @@ export function buildCrabHouse(batch,parent,front,point,wall,solid,glass,timber,
   const roof=solid('#655d56'), iron=solid('#252a28'),gold=solid('#b29c64',.46);
   // White-painted boards retain some sky fill on the shaded marina side.
   siding.emissive.set('#595b58');trim.emissive.set('#555651');
+  const portGlass=glass.clone();
+  portGlass.color.set('#76958d');
   const clearGlass=new THREE.MeshStandardMaterial({color:'#cee2e5',transparent:true,opacity:.085,
     depthWrite:false,roughness:.26,side:THREE.DoubleSide});
   const ceiling=solid('#fff9e9');ceiling.emissive.set('#b0a99e');
@@ -118,8 +120,13 @@ export function buildCrabHouse(batch,parent,front,point,wall,solid,glass,timber,
       const lamps=i===8?[.65,n-.63]:[n-.55];
       for(const u of lamps){
         const h=hA+(hB-hA)*u/n-.16;
-        beam(batch,iron,face.point(u,h,0),face.point(u,h+.11,.18),.035);
-        beam(batch,iron,face.point(u,h+.11,.18),face.point(u,h-.06,.31),.032);
+        face.box(iron,u-.047,u+.047,h-.045,h+.05,0,.06);
+        let prev=face.point(u,h,.045);
+        for(let step=1;step<=6;step++){
+          const t=step/6;
+          const next=face.point(u,h+.16*Math.sin(t*Math.PI)-.06*t,.045+.265*t);
+          beam(batch,iron,prev,next,.026);prev=next;
+        }
         const [x,,z]=face.point(u,h,.31);
         turned(batch,iron,x,z,[[h-.18,.098],[h-.14,.093],[h-.055,.031]],12);
       }
@@ -129,26 +136,45 @@ export function buildCrabHouse(batch,parent,front,point,wall,solid,glass,timber,
       facadeLettering(parent,face,'Crab House',textCenter,6.61,.085,5.14,1.16,'#211f1c','"Brush Script MT", Georgia, serif',{weight:700});
       face.box(iron,textCenter-2.22,textCenter+2.22,5.96,6.17,.018,.09);
       facadeLettering(parent,face,'AT PIER 39  •  SAN FRANCISCO',textCenter,6.07,.096,4.18,.19,'#f2eee2','Georgia, serif');
-      for(const u of [.98,3.18,5.46])porthole(batch,face,u,4.98,.245,glass,gold,iron);
+      for(const u of [n*.20,n*.82])porthole(batch,face,u,4.98,.245,portGlass,gold,iron);
     }
     if(i===6){
-      face.box(trim,.35,n-.22,4.16,6.45,0,.49);
-      for(let j=0;j<3;j++){
-        const left=.43+j*(n-.66)/3;
-        face.panel(glass,left,left+(n-.66)/3-.06,4.55,6.18,.497);
+      // Broad center light and two narrower sliding lights under the shed hood.
+      const left=.39,right=n-.24,span=right-left,sill=4.55,head=6.18;
+      face.box(siding,left,right,3.94,sill,0,.49);
+      face.box(kick,left,right,3.57,3.94,0,.49);
+      face.box(trim,left,right,head,6.45,0,.49);
+      face.box(iron,left,right,sill,head,.04,.42);
+      face.panel(glass,left,right,sill,head,.425);
+      for(const t of [0,.15,.33,.78,.91,1]){
+        const u=left+t*span;
+        face.box(trim,u-.022,u+.022,sill,head,.427,.49);
       }
+      for(const u of [left,right])face.box(trim,u-.041,u+.041,sill,head,0,.51);
+      face.box(trim,left-.055,right+.055,sill-.06,sill+.026,.41,.54);
+      face.box(trim,left-.045,right+.045,head-.05,head+.044,.41,.51);
       batch.quad(roof,face.point(.20,6.39,.60),face.point(n-.10,6.39,.60),
         face.point(n-.10,6.63,-.04),face.point(.20,6.63,-.04));
     }
     if(i===7){
+      porthole(batch,face,n*.5,4.98,.245,portGlass,gold,iron);
       face.box(trim,.05,n-.04,6.35,7.42,-.01,.05);
-      for(let y=6.44;y<7.37;y+=.084)face.box(iron,.15,n-.14,y,y+.035,.052,.070);
+      face.panel(iron,.15,n-.14,6.44,7.37,.055);
+      for(let y=6.47;y<7.37;y+=.084){
+        batch.quad(trim,face.point(.15,y,.093),face.point(n-.14,y,.093),
+          face.point(n-.14,y+.046,.058),face.point(.15,y+.046,.058));
+      }
+      face.box(trim,n*.5-.021,n*.5+.021,6.42,7.38,.055,.108);
     }
   }
   for(const [u,d,r,h] of [[-52.2,-14.16,.108,.86],[-47.91,-17.67,.13,.78]]){
     const [x,z]=point(u,d),y=top(d);
     turned(batch,iron,x,z,[[y-.09,r],[y+h,r],[y+h+.005,r*1.28],[y+h+.07,r*1.28]],12);
   }
+  // The south roofline has a square exhaust hood between the two round stacks.
+  const hoodU=-50.5,hoodD=-15.85,baseY=top(hoodD);
+  front.box(iron,hoodU-.21,hoodU+.21,baseY-.11,baseY+.44,hoodD-.20,hoodD+.20);
+  front.box(roof,hoodU-.36,hoodU+.32,baseY+.43,baseY+.78,hoodD-.27,hoodD+.28);
   const innerWall=[outline[0],outline[1],[-55.32,-16.09],outline[8],outline[9],outline[10],outline[11],outline[12],outline[0]];
   for(let i=1;i<innerWall.length;i++){
     const f=wall(point(...innerWall[i-1]),point(...innerWall[i]));
