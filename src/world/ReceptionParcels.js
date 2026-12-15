@@ -8,6 +8,20 @@ export function receptionParcels() {
   const group=new THREE.Group();
   const kraft=new THREE.MeshStandardMaterial({color:'#ae8962',roughness:.89});
   const brown=new THREE.MeshStandardMaterial({color:'#99724b',roughness:.9});
+  // Uncoated kraft breaks the highlight on the flat faces. Fibres remain
+  // much finer than the creased packing tape around the lid and spine.
+  const board=document.createElement('canvas');board.width=board.height=192;
+  const fibres=board.getContext('2d');
+  fibres.fillStyle='#eeeae1';fibres.fillRect(0,0,192,192);
+  let seed=2141;
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  for(let i=0;i<4100;i++){
+    fibres.fillStyle=random()<.55?'rgba(104,81,54,.14)':'rgba(255,253,239,.55)';
+    fibres.fillRect(random()*192,random()*192,1+random()*2,.65+random()*.6);
+  }
+  const fibreMap=new THREE.CanvasTexture(board);
+  fibreMap.colorSpace=THREE.SRGBColorSpace;fibreMap.anisotropy=4;
+  brown.map=kraft.map=fibreMap;
   const tape=new THREE.MeshStandardMaterial({color:'#b79672',roughness:.41,metalness:.06});
   const black=new THREE.MeshStandardMaterial({color:'#33302b',roughness:.37});
   const edge=new THREE.MeshStandardMaterial({color:'#715a41',roughness:.84});
@@ -22,6 +36,10 @@ export function receptionParcels() {
     body.position.set(cx,base+h/2,cz);body.castShadow=body.receiveShadow=true;group.add(body);
     const top=base+h;
     box(.003,.001,d-.005,edge,cx,top+.0005,cz);
+    // Fold lines below the flaps catch the thin highlight of the lid.
+    for(const side of [-1,1]){
+      box(.0015,.0025,d-.009,edge,cx+side*(w/2+.0008),top-.019,cz);
+    }
     box(.045,.0018,d+.002,binding,cx,top+.0015,cz);
     for(const side of [-1,1]){
       box(.045,binding===black?h-.005:.072,.0018,binding,cx,
