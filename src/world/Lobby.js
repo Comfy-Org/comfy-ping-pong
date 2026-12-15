@@ -619,7 +619,9 @@ export class Lobby {
     const head = 2.12;
     // Butt-glazed sidelights and clear transom above the full-width bronze rail.
     this._box(width, 0.18, 0.095, bronze, lm, head, back + 0.015);
-    this._box(1.68, 0.095, 0.15, this._satin, lm, head - 0.06, back + 0.04);
+    this._box(1.68,.112,.15,bronze,lm,head-.025,back+.04);
+    this._box(1.68,.037,.145,this._satin,lm,head-.062,back+.041);
+    this._box(.12,.021,.012,gasket,lm,head+.025,back+.122,{cast:false});
     for (const x of [lm - 0.83, lm, lm + 0.83]) {
       this._box(0.013, head, 0.022, gasket, x, 0, back);
     }
@@ -627,10 +629,10 @@ export class Lobby {
     for (const side of [-1, 1]) {
       const x = lm + side * 0.415;
       this._box(0.82, 0.17, 0.045, this._satin, x, 0.012, back + 0.015);
-      this._box(0.16, 0.062, 0.006, gasket, x, 1.30, back + 0.02, { cast: false });
-      const pullX = lm + side * 0.065;
-      this._box(0.023, 1.12, 0.029, this._satin, pullX, 0.17, back + 0.08);
-      for (const y of [0.25, 1.19]) this._box(0.023, 0.025, 0.072, this._satin, pullX, y, back + 0.053);
+      this._box(.166,.099,.006,gasket,x,1.30,back+.02,{cast:false});
+      const pullX = lm + side * .082;
+      this._box(.023,head-.29,.029,this._satin,pullX,.17,back+.08);
+      for (const y of [.25,head-.20]) this._box(0.023, 0.025, 0.072, this._satin, pullX, y, back + 0.053);
     }
     block(LIFTS.minX - 1, LIFTS.maxX + 1, Z0 - 1, Z0 + 0.05);
     this._rearCourt(lm, back);
@@ -795,6 +797,14 @@ export class Lobby {
     const wreath=entranceWreath(steel.envMap);
     wreath.position.set(DOOR_MID,DOORS.h+.59,z-.14);
     this.group.add(wreath);
+    // IMG_0215 shows the matching wreath above the two rear leaves. Its
+    // diameter is estimated against their combined width.
+    const rearWreath=wreath.clone();
+    rearWreath.name='Lift hall transom wreath';
+    rearWreath.scale.set(.68,.64,.68);
+    rearWreath.rotation.y=Math.PI;
+    rearWreath.position.set(REAR_RUNNER.x,2.78,LIFTS.minZ+.105);
+    this.group.add(rearWreath);
     this._leaves = [];
     const leafWidth = (width - 0.072) / 4;
     const template = this._entranceLeaf(leafWidth, DOORS.h - 0.08, glass, steel);
