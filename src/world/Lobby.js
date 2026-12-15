@@ -326,7 +326,7 @@ export class Lobby {
     this._merged(() => this._cafe(chair));
     if (this.game.renderer) {
       this._roomReflection = captureEnvironment(this.game.renderer, this.group, new THREE.Vector3(4.9, 1.6, 2.65));
-      for (const mat of [this._whiteGlass, this._satin]) {
+      for (const mat of [this._whiteGlass, this._satin, ...this._windowPlanterFaces]) {
         mat.envMap = this._roomReflection.texture;
         mat.needsUpdate = true;
       }
@@ -1251,7 +1251,8 @@ export class Lobby {
     for (const x of [11.25, 13.36]) snakeTrough(x, FRONT_Z - 0.39, 2.05);
     const corridorBeds=[-2.4,.4,2.9].map(x=>snakeTrough(x,L.minZ+.27,1.8,true,corridorSteel));
     const decoratedBeds=[...corridorBeds,...windowBeds];
-    planterGarlands(g,decoratedBeds,this.reflections.environment('spear'),mulberry(210));
+    const planterSteel=new THREE.MeshStandardMaterial({color:'#93928a',map:brushedTexture(),metalness:.73,roughness:.33});
+    this._windowPlanterFaces=planterGarlands(g,decoratedBeds,this.reflections.environment('spear'),mulberry(210),planterSteel);
     for(const bed of decoratedBeds){
       const garlandZ=bed.z+(bed.garlandSide ?? 1)*.30;
       this.colliders.push({minX:bed.x-bed.length/2-.10,maxX:bed.x+bed.length/2+.10,
