@@ -2,7 +2,7 @@
 // Wharf 661723975 supplies the water edge and the boarding recesses to the north.
 import * as THREE from 'three';
 import { allowFootprint } from './WalkableFootprint.js';
-import { beam, turned } from './WaterfrontFixtures.js';
+import { beam, finishPierTimber, parkBench, turned } from './WaterfrontFixtures.js';
 
 const edge = [[-110.9,73.7],[-102.5,73.8],[-102.4,66.1],[-58.1,66.1],
   [-58.2,73.7],[-56,73.7],[-56,78.2],[-50.6,78.3],[-50.5,73.8],[-48.9,73.8],
@@ -205,24 +205,42 @@ function finishPromenadeFloor(deck,point) {
   const [x,z]=point(0,0), [tx,tz]=point(1,0);
   const dx=(tx-x).toFixed(8), dz=(tz-z).toFixed(8);
   deck.onBeforeCompile=shader=>{
+    shader.uniforms.benchCenters={value:benches.map(([u,v])=>new THREE.Vector2(u,v))};
+    shader.uniforms.basketCenter={value:new THREE.Vector2(...bin)};
     shader.vertexShader='varying vec2 deckCoords;\n'+shader.vertexShader.replace(
       '#include <project_vertex>', `#include <project_vertex>
       vec2 wharf=(modelMatrix*vec4(transformed,1.0)).xz-vec2(${x},${z});
       deckCoords=vec2(dot(wharf,vec2(${dx},${dz})),dot(wharf,vec2(${dz},-${dx})));`
     );
-    shader.fragmentShader='varying vec2 deckCoords;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader=`varying vec2 deckCoords;
+      uniform vec2 benchCenters[${benches.length}], basketCenter;
+      `+shader.fragmentShader.replace(
       '#include <color_fragment>', `#include <color_fragment>
       float cover=(1.0-smoothstep(98.0,101.0,abs(deckCoords.x)))
           *(1.0-smoothstep(56.4,59.52,deckCoords.y));
       diffuseColor.rgb*=mix(vec3(1.0),vec3(.42,.45,.49),cover);
       vec2 slab=floor(vec2((deckCoords.x+109.0)/2.65,(deckCoords.y-58.65)/2.55));
       float tint=fract(sin(dot(mod(slab,31.0),vec2(14.73,36.52)))*1587.16);
-      diffuseColor.rgb*=.94+.085*tint;`
+      diffuseColor.rgb*=.94+.085*tint;
+      // The open iron castings leave a narrow contact shadow on the paving.
+      // Evaluate the furniture only on the small strip that contains the seats.
+      if(abs(deckCoords.y-64.)<1. && abs(deckCoords.x)<15.){
+        float shade=0.;
+        for(int i=0;i<${benches.length};i++){
+          vec2 local=abs(deckCoords-benchCenters[i]);
+          vec2 underSeat=max(local-vec2(.86,.08),vec2(0.))/vec2(.43,.53);
+          shade=max(shade,.23*(1.-smoothstep(.0,1.,length(underSeat))));
+          vec2 foot=(local-vec2(1.08,.246))/vec2(.13,.105);
+          shade=max(shade,.51*(1.-smoothstep(.26,1.,length(foot))));
+        }
+        shade=max(shade,.45*(1.-smoothstep(.23,.47,length(deckCoords-basketCenter))));
+        diffuseColor.rgb*=1.-shade;
+      }`
     );
   };
 }
 
-export function buildBaysideWalk(batch,ground,wall,solid,point,rect) {
+export function buildBaysideWalk(batch,ground,wall,solid,point,rect,parent,instanceFixture) {
   const deck=solid('#b4b2aa'), fascia=solid('#888980'), joint=solid('#9d9b94');
   const rail=solid('#668281',.50), wood=solid('#926c4d'), iron=solid('#4c5756');
   finishPromenadeFloor(deck,point);
@@ -248,12 +266,20 @@ export function buildBaysideWalk(batch,ground,wall,solid,point,rect) {
     if (besideCafe) cafeFrontRail(w,solid);
     else if (!(v>73.6 && z>73.6 && Math.abs(v-z)<.2)) waterfrontRail(w,rail);
   }
-  for(const [u,v] of benches) {
-    const w=wall(point(u-1.18,v),point(u+1.18,v));
-    for(const t of [.26,2.1]) w.box(iron,t-.06,t+.06,.05,.92,-.25,.28);
-    for(let j=0;j<5;j++) w.box(wood,0,w.length,.455,.50,-.30+j*.12,-.205+j*.12);
-    for(let j=0;j<3;j++) w.box(wood,0,w.length,.60+j*.13,.70+j*.13,-.29,-.21);
-  }
+  // The café photograph shows waterside seats with timber slats and open
+  // cast-iron end loops. Reuse the pier casting and fit the existing footprints.
+  const slats=['#af8462','#ae7b54','#b49272'].map(tint=>solid(tint,.66));
+  finishPierTimber({tx:1,tz:0},...slats);
+  const benchFinish={slats,iron:solid('#3d4744',.50),rubbed:solid('#74746a',.39)};
+  const [x0,z0]=point(0,0), [x1,z1]=point(0,1);
+  const yaw=Math.atan2(x1-x0,z1-z0);
+  const poses=benches.map(([u,v])=>{
+    const [x,z]=point(u,v);
+    return new THREE.Matrix4().makeRotationY(yaw).scale(new THREE.Vector3(1.16,1,1))
+      .setPosition(x,.046,z);
+  });
+  instanceFixture(parent,'Ferry Building waterfront benches',poses,
+    (parts,frame)=>parkBench(parts,frame,benchFinish,true));
   buildCafeTables(batch,solid,point,iron,wood);
   const [x,z]=point(...bin);
   promenadeBasket(batch,solid,x,z);
