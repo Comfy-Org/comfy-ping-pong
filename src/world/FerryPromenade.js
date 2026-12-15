@@ -1,5 +1,6 @@
 // OSM 659131332 and 659131334 locate the rear walk and its southern return.
 // Wharf 661723975 supplies the water edge and the boarding recesses to the north.
+import * as THREE from 'three';
 import { allowFootprint } from './WalkableFootprint.js';
 import { beam, turned } from './WaterfrontFixtures.js';
 
@@ -61,6 +62,34 @@ function waterfrontRail(w,m) {
   }
   w.box(m,0,w.length,.15,.195,-.034,.034);
   w.box(m,0,w.length,1.04,1.10,-.044,.044);
+}
+
+function cafeWharfEdge(w,solid) {
+  const core=solid('#7d7770'),stone=solid('#c4b6a4',.90);
+  const grain=new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href);
+  grain.colorSpace=THREE.SRGBColorSpace;grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
+  grain.anisotropy=4;
+  stone.map=grain;stone.emissiveMap=grain;stone.emissive.set('#6b655e');
+  stone.userData.wallTiling=true;stone.userData.wallBasis=[w.tx,w.tz];
+  const cap=stone.clone();cap.userData={groundTiling:true};
+  const stain=solid('#998878',.94);stain.emissive.set('#49453f');
+  // The rail stands on coping visibly wider than the posts. Its outside
+  // face shows short runoff marks beneath the joints in the photograph.
+  w.box(core,0,w.length,-.58,.046,-.23,.15);
+  const blocks=Math.ceil(w.length/2.58);
+  for(let i=0;i<blocks;i++){
+    const left=i*w.length/blocks+.006,right=(i+1)*w.length/blocks-.006;
+    w.panel(stone,left,right,-.58,.043,-.235);
+    const front=-.247;
+    w.box(cap,left,right,.044,.073,front,.16);
+    for(let j=0;j<4;j++){
+      const random=Math.abs(Math.sin(31.91*i+18.93*j+1.1));
+      const x=j===0 ? left+.014 : left+(right-left)*(.16+j*.18+.13*random);
+      const width=.005+.009*random,drop=.035+.26*random**3;
+      w.batch.triangle(stain,w.point(x-width,.042,-.236),w.point(x+width,.042,-.236),
+        w.point(x-width*.3,.042-drop,-.236));
+    }
+  }
 }
 
 // Perkins&Will's bayside view shows four iron panels between the broad
@@ -211,10 +240,12 @@ export function buildBaysideWalk(batch,ground,wall,solid,point,rect) {
   for(const v of [58.65,61.2,63.75]) batch.floor(joint,rect(-110,111,v,v+.028),.05);
   for(let j=1;j<edge.length;j++) {
     const [u,v]=edge[j-1], [t,z]=edge[j], w=wall(point(u,v),point(t,z));
-    w.box(fascia,0,w.length,-.58,.045,-.085,.085);
+    const besideCafe=v===66.1 && z===66.1 && u===-48.8;
+    if(besideCafe)cafeWharfEdge(w,solid);
+    else w.box(fascia,0,w.length,-.58,.045,-.085,.085);
     for(let d=.65;d<w.length;d+=4.3) w.box(iron,d-.19,d+.19,-2.7,-.57,-.26,.10);
     // Leave the ends of the two mapped boarding fingers open at the water.
-    if (v===66.1 && z===66.1 && u===-48.8) cafeFrontRail(w,solid);
+    if (besideCafe) cafeFrontRail(w,solid);
     else if (!(v>73.6 && z>73.6 && Math.abs(v-z)<.2)) waterfrontRail(w,rail);
   }
   for(const [u,v] of benches) {
