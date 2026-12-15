@@ -1315,7 +1315,15 @@ export class Lobby {
     const x = T.minX;
     const steel = this._satin;
     const glazingTop = 2.60, joint = .007, filmHeight = .16;
-    const clear = this._glass;
+    // IMG_0214: the bright entrance and the walnut fins appear over the TV
+    // and furniture through the clear portions of the reception-side glass.
+    const paneProbe=new RoomReflectionProbe(new URL('./textures/tenant-reception-reflection.webp',import.meta.url).href,{
+      origin:[0,0],axis:[1,0],min:[LOBBY.minX,0,LOBBY.minZ],max:[T.minX,LOBBY.h,FRONT_Z],
+      capture:[9.67,1.57,3.62],
+    });
+    const clear=paneProbe.apply(new THREE.MeshStandardMaterial({
+      color:'#566069',roughness:.07,transparent:true,opacity:.30,side:THREE.DoubleSide,depthWrite:false,
+    }),{strength:.99,blur:.42,normalWeight:.84,backOpacity:.15});
     const frost = new THREE.MeshBasicMaterial({
       color: '#d2d6d8', transparent: true, opacity: .63, side: THREE.DoubleSide, depthWrite: false
     });
