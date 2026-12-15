@@ -767,6 +767,21 @@ export function buildFloor(scene, shell, arena) {
   g = floor;
   const island = arena.props.find(prop => prop.file === 'kitchen_island.glb');
   if (island) {
+    island.obj.traverse(mesh=>{
+      if(!mesh.isMesh || mesh.material.name!=='oakSkin')return;
+      const pos=mesh.geometry.attributes.position;
+      const uv=new Float32Array(pos.count*2);
+      for(let i=0;i<pos.count;i++){
+        const x=pos.getX(i),z=pos.getZ(i);
+        // Carry the upright grain around the curved ends of the veneer.
+        const end=Math.max(-.85,Math.min(.85,x));
+        const angle=Math.atan2(x-end,Math.abs(z+.047));
+        uv[2*i]=(end+.40*angle)*1.55;
+        uv[2*i+1]=pos.getY(i)*.92;
+      }
+      mesh.geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+      mesh.material.map=veneer;mesh.material.needsUpdate=true;
+    });
     const surface = new THREE.Box3().setFromObject(island.obj).max.y;
     // The long axis of the rounded worktop turns with the desk wing.
     const tray = new THREE.Group();
