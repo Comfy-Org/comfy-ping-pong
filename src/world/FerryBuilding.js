@@ -410,6 +410,16 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
       capitalLeaves(batch,m.trim,x,z);
     }
   }
+  // Fraction covered by the pale blinds in each of the three west bays,
+  // estimated from the 2026 elevated photograph looking across the tracks.
+  const blinds = [
+    [1,1,1,.49,.49,1,1],
+    [.25,.27,.26,.27,.26,.27,.27],
+    [.53,1,1,1,1,1,1]
+  ];
+  const transomFrame = solid('#82948e');
+  const transomGlass = solid('#39494b',.29);
+  const transomBlind = [solid('#b4c6c4'),solid('#95a9ab'),solid('#c4c6bb')];
   for(let i=0;i<5;i++) {
     const a=bays[i]+.70,b=bays[i+1]-.70,u=(a+b)/2,r=(b-a)/2;
     if (i===0 || i===4) {
@@ -421,9 +431,15 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
       westArchMolding(batch,w,m.trim,u,r);
       fanlightGrid(batch,w,m,u,8.8,r);
       w.panel(m.stone,a,b,5.18,8.77,-.18);
-      for(let j=1;j<5;j++) {
-        const x=a+(b-a)*j/5;
-        w.panel(m.reveal,x-.07,x+.07,5.55,8.65,-.12);
+      const bottom = 5.86, head = 8.62, inset = .11;
+      const pitch = (b-a-2*inset)/blinds[i-1].length;
+      w.box(transomFrame,a+.04,b-.04,bottom-.07,head+.07,-.18,-.105);
+      for (const [j,covered] of blinds[i-1].entries()) {
+        const left = a+inset+j*pitch, right = left+pitch-.057;
+        const hem = head-(head-bottom)*covered;
+        if (hem > bottom) w.panel(transomGlass,left,right,bottom,hem,-.086);
+        w.panel(transomBlind[i-1],left,right,hem,head,-.084);
+        if (hem > bottom) w.panel(transomFrame,left,right,hem,hem+.035,-.078);
       }
       w.box(m.trim,a,b,4.80,5.20,-.73,.14);
       w.box(m.trim,a,b,5.49,5.63,-.37,.08);
