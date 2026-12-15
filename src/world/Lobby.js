@@ -1,5 +1,5 @@
 import { entranceDoorControls, spearEntranceSigns } from './SpearEntranceSigns.js';
-import { tenantLoungeConsole } from './TenantLoungeConsole.js';
+import { tenantLoungeConsole, tenantLoungeSideTable } from './TenantLoungeConsole.js';
 import { makeReceptionChair } from './ReceptionChair.js';
 import { addSnakePlanting } from './SnakePlanting.js';
 import { tenantArmchair } from './TenantArmchair.js';
@@ -1574,11 +1574,11 @@ export class Lobby {
       g.add(seat);
     }
     this.colliders.push({ minX: bx - 0.8, maxX: bx + 0.8, minZ: bz - 0.95, maxZ: bz + 0.95, top: 0.76, name: 'table' });
-    // A small round side table between two pale armchairs, facing the TV.
-    const side = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.5, 24), new THREE.MeshStandardMaterial({ color: '#5b3d2a', roughness: 0.45 }));
-    side.position.set(T.minX+1.86, .25, tz+.79);
+    const side=tenantLoungeSideTable(this.reflections.environment('spear'),mulberry(1421));
+    side.position.set(T.minX+1.86,0,tz+.79);
     g.add(side);
-    this.colliders.push({ minX: side.position.x-.3, maxX: side.position.x+.3, minZ: side.position.z-.3, maxZ: side.position.z+.3, top: 0.52, name: 'table' });
+    this.colliders.push({minX:side.position.x-.412,maxX:side.position.x+.412,
+      minZ:side.position.z-.412,maxZ:side.position.z+.412,top:.476,name:'lounge side table'});
   }
 
   /** The tenant lounge's armchairs (seats you can use; outside _merged, like the lobby's). */
