@@ -23,14 +23,27 @@ function drivetrain(batch,rear,axleY,crank) {
   const [x,y] = crank;
   batch.ring(x,y,.064,.080,.008,silver,'metal');
   batch.ring(rear,axleY,.056,.037,.007,'#717475','metal');
-  batch.tube([rear,axleY,.043],[rear,axleY,.073],.047,'#838582','metal',16);
+  // The rear sprockets taper out to the derailleur cage. The lower chain
+  // returns via its jockey wheel, clear of the chainstay and the spokes.
+  for(let i=0;i<5;i++){
+    const z=.041+i*.005;
+    batch.tube([rear,axleY,z],[rear,axleY,z+.003],.049-i*.0048,'#96938a','metal',16);
+  }
   batch.tube([rear,axleY,.066],[rear-.022,axleY-.083,.071],.016,black);
   batch.ring(rear-.022,axleY-.083,.071,.018,.006,black,'metal');
+  batch.tube([x,y+.078,.065],[rear,axleY+.037,.057],.004,'#514e46','metal',5);
+  batch.tube([rear-.035,axleY-.076,.071],[rear-.034,axleY-.016,.06],.004,black,'metal',5);
+  batch.tube([x,y-.078,.065],[rear-.024,axleY-.102,.071],.004,'#514e46','metal',5);
   for (const side of [-1,1]) {
-    batch.tube([x,y+side*.078,.065],[rear,axleY+side*.036,.057],.004,black,'metal');
     const pedal = [x+side*.082,y+side*.122,side*.081];
     batch.tube([x,y,side*.054],pedal,.010,'#64686a','metal');
-    batch.tube(pedal,[pedal[0],pedal[1],side*.144],.016,black,'rubber');
+    batch.tube(pedal,[pedal[0],pedal[1],side*.146],.009,silver,'metal');
+    for(const end of [-1,1]){
+      const inner=side*.096,outer=side*.164;
+      batch.tube([pedal[0]+end*.042,pedal[1],inner],[pedal[0]+end*.042,pedal[1],outer],.006,black,'rubber',4);
+      batch.tube([pedal[0]-.043,pedal[1],end===1?outer:inner],
+        [pedal[0]+.043,pedal[1],end===1?outer:inner],.006,black,'rubber',4);
+    }
   }
 }
 
@@ -62,6 +75,10 @@ function bicycle(batch,compact) {
   batch.tube(seat,[saddleX,.936,0],.014,black);
   batch.oval([saddleX-.025,.953,0],[.088,.029,.069],black);
   batch.oval([saddleX+.045,.954,0],[.081,.018,.035],black);
+  for(const side of [-1,1]){
+    batch.bend([[saddleX+.062,.94,side*.017],[saddleX+.010,.921,side*.021],
+      [saddleX-.041,.921,side*.022],[saddleX-.069,.938,side*.039]],.0035,silver,'metal');
+  }
   drivetrain(batch,rear,radius,crank);
   const bar = [compact ? .33 : .42,compact ? 1.027 : .936,0];
   batch.tube(head,[head[0]-.012,bar[1]-.03,0],.016,compact ? silver : black,'metal');
@@ -83,7 +100,24 @@ function bicycle(batch,compact) {
     batch.bend([[bar[0]+.012,bar[1]-.017,z*.81],[bar[0]+.06,bar[1]-.092,z*.68],
       [head[0]+.04,crown[1]-.008,side*.027]],.003,black,'rubber');
   }
-  if (!compact) {
+  if(compact){
+    // IMG_0212: a long pale reflector hangs on the little rear wheel,
+    // with a red rear light just below the saddle on the exposed post.
+    batch.add('paint','#deded2',new THREE.BoxGeometry(.019,.116,.010)
+      .rotateZ(-.10).translate(rear-.090,radius-.037,-.019));
+    batch.tube([saddleX+.009,.811,0],[saddleX-.028,.811,0],.014,black);
+    batch.oval([saddleX-.039,.815,0],[.014,.022,.026],'#973a31');
+    batch.tube([head[0]-.010,.878,0],[head[0]-.010,.914,0],.017,'#d7d6d0','paint');
+  }else{
+    // A red band above each dark fork blade and a pale rear brake bridge.
+    for(const side of [-1,1]){
+      const axle=vector([front,radius,side*.048]),fork=vector(crown);
+      batch.tube(axle.clone().lerp(fork,.67).toArray(),axle.lerp(fork,.88).toArray(),.014,red);
+    }
+    const brakeX=rear+.108,brakeY=radius*1.91;
+    batch.tube([brakeX,brakeY,-.039],[brakeX,brakeY,.039],.009,'#b6b6ae','metal');
+    for(const side of [-1,1])
+      batch.tube([brakeX,brakeY,side*.029],[brakeX-.012,brakeY-.052,side*.024],.005,black,'metal');
     // U-lock carried on the down tube, with its crossbar above the crank.
     batch.bend([[.089,.495,-.043],[.050,.586,-.043],[.047,.616,-.043],
       [.068,.634,-.043],[.094,.624,-.043],[.144,.529,-.043]],.009,black,'rubber');
