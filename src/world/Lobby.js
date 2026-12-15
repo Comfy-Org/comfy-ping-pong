@@ -2,6 +2,7 @@ import { entranceDoorControls, spearEntranceSigns } from './SpearEntranceSigns.j
 import { tenantLoungeConsole, tenantLoungeSideTable } from './TenantLoungeConsole.js';
 import { makeReceptionChair } from './ReceptionChair.js';
 import { addSnakePlanting } from './SnakePlanting.js';
+import { contactPatches } from './CycleGeometry.js';
 import { tenantArmchair } from './TenantArmchair.js';
 import { LiftIdentification } from './LiftIdentification.js';
 import { liftTerminal } from './LiftTerminal.js';
@@ -1462,9 +1463,14 @@ export class Lobby {
     const D = T.maxZ - T.minZ;
     const wall = this._wallMat;
     const h = 2.9;
-    const ct = carpetTexture();
-    ct.repeat.set(W / 1.2, D / 1.2);
-    this._flat(TENANT_RUG.w, TENANT_RUG.d, new THREE.MeshStandardMaterial({ map: ct, roughness: 1 }), TENANT_RUG.x, TENANT_RUG.z, 0.002);
+    // The chair group in IMG_0214 sits on gray, lengthwise heathered pile.
+    // Size the repeat from the visible rug itself (roughly one metre).
+    const pile=new THREE.TextureLoader().load(new URL('./textures/tenant-heathered-carpet.webp',import.meta.url).href);
+    pile.colorSpace=THREE.SRGBColorSpace;pile.wrapS=pile.wrapT=THREE.RepeatWrapping;
+    pile.repeat.set(TENANT_RUG.w/.87,TENANT_RUG.d/1.18);pile.anisotropy=8;
+    this._flat(TENANT_RUG.w,TENANT_RUG.d,new THREE.MeshStandardMaterial({
+      map:pile,bumpMap:pile,bumpScale:.0016,roughness:.96,
+    }),TENANT_RUG.x,TENANT_RUG.z,.002);
     const ceiling = new THREE.MeshStandardMaterial({ color: '#eeefed', emissive: '#747779', roughness: 0.9 });
     const windowSetback = .72;
     this._box(W, 0.05, D - windowSetback, ceiling, cx, h, cz - windowSetback / 2, { cast: false });
@@ -1594,8 +1600,13 @@ export class Lobby {
     const T = TENANT;
     const tz = (T.minZ + T.maxZ) / 2 + 0.9;
     const chair = tenantArmchair(mulberry(214));
-    this._loungeChair(T.minX+1.18, tz-.42, .70, chair);
-    this._loungeChair(T.minX+2.88, tz+.59, -1.80, chair);
+    const contact=contactPatches([[0,0,.53,.49],
+      ...[-1,1].flatMap(s=>[-1,1].map(f=>[s*.352,f*.309,.057,.041]))]);
+    for(const [x,z,yaw] of [[T.minX+1.18,tz-.42,.70],[T.minX+2.88,tz+.59,-1.80]]){
+      this._loungeChair(x,z,yaw,chair);
+      const shade=contact.clone();shade.position.set(x,.004,z);shade.rotation.y=yaw;
+      this.group.add(shade);
+    }
   }
 
   /**
@@ -3689,18 +3700,6 @@ function entryMatMaterial() {
   relief.repeat.set(width / tile, depth / tile);
   return new THREE.MeshStandardMaterial({ map: tex(c, false), roughness: 0.99,
     bumpMap: relief, bumpScale: 0.0008 });
-}
-
-/** The tenant lounge's carpet: blue-grey, a fine broken stripe. */
-function carpetTexture() {
-  const [c, x] = canvas(128);
-  x.fillStyle = '#5a6069';
-  x.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 900; i++) {
-    x.fillStyle = `rgba(${Math.random() < 0.5 ? '30,32,36' : '170,176,186'},0.25)`;
-    x.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 5, 1);
-  }
-  return tex(c);
 }
 
 /** The lift runner: near-black with a fine broken vertical texture. */
