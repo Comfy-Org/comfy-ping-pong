@@ -1014,7 +1014,10 @@ function buildCar(k) {
     // Black bed liner, stamped floor ribs and the wheel tubs inside the box.
     trim.push(cbox(W*.85,.02,len,0,.820,mid,'#3d4040'));
     for(let i=-6;i<=6;i++)trim.push(cbox(.027,.018,len-.07,i*.127,.838,mid,'#515352'));
+    trim.push(cbox(W*.85,.38,.035,0,1.017,lo+.018,'#484b49'));
+    trim.push(cbox(W*.85,.38,.035,0,1.017,hi-.018,'#484b49'));
     for(const side of [-1,1]){
+      trim.push(cbox(.027,.38,len,side*W*.423,1.017,mid,'#484b49'));
       const tub=new THREE.SphereGeometry(1,16,8,0,2*Math.PI,0,Math.PI/2);
       tub.scale(.17,.21,.53).translate(side*W*.425,.828,zr);
       trim.push(tint(tub,'#454746'));
@@ -1023,9 +1026,15 @@ function buildCar(k) {
       trim.push(cbox(.033,.20,k.wb-.72,side*(W/2+.012),k.clr+.11,(zf+zr)/2,'#343638'));
       // Dark moulded flares follow the cutout at both axles.
       for(const axle of [zf,zr]){
-        const arc=new THREE.TorusGeometry(k.r+.071,.031,6,24,Math.PI);
-        arc.rotateY(Math.PI/2).translate(side*(W/2-.005),k.r,axle);
-        trim.push(tint(arc,'#303335'));
+        const outer=[],inner=[];
+        for(let j=0;j<=18;j++){
+          const theta=-.08+(Math.PI+.16)*j/18, c=Math.cos(theta),s=Math.sin(theta);
+          outer.push([axle+Math.sign(c)*Math.abs(c)**.74*(k.r+.112),
+            Math.max(k.clr,k.r+Math.sign(s)*Math.abs(s)**.74*(k.r+.13))]);
+          inner.push([axle+c*(k.r+.063),Math.max(k.clr,k.r+s*(k.r+.063))]);
+        }
+        const flare=sidePanel([...outer,...inner.reverse()],side*(W/2+.021),side);
+        trim.push(tint(flare,'#383a3a'));
       }
     }
     // Rear step bumper, inset tread and the narrow gap under the tailgate.
@@ -1049,7 +1058,7 @@ function buildCar(k) {
       lights.push(cbox(.113,.039,.010,lx,cy-.049,B-.061,rev));
       stops.push(cbox(.116,.037,.010,lx,cy+.076,B-.061,tailHi));
       trim.push(tint(sidePanel([[B+.034,cy-.134],[B+.16,cy-.092],
-        [B+.18,cy+.104],[B+.045,cy+.135]],s*(W/2+.003),s),'#922d33'));
+        [B+.18,cy+.104],[B+.045,cy+.135]],s*(W/2+.022),s),'#922d33'));
       continue;
     }
     if (k.van) lights.push(cbox(0.36, th, 0.04, tx, ty, B + 0.01, tail));
