@@ -1,6 +1,7 @@
 // Pier 39 level-one plan F-1, OSM building 128240107 and boardwalk 128240121.
 // The canopy, patio and window dimensions are estimated from Pier Market's
 // street and balcony photographs. u runs north along the long restaurant face.
+import {buildSwissLouisPatio,swissPatioBounds,swissPatioTables} from './SwissLouisPatio.js';
 import plan from './Pier39EntrancePlan.json';
 import {facadeLettering} from './FacadeLettering.js';
 import {beam,finishPierTimber,pierGallerySpan,turned} from './WaterfrontFixtures.js';
@@ -20,6 +21,9 @@ export const marketWalk=ring([[-10.25,-3.12],[-3.20,-3.12],[-2.56,-6.45],[-.46,-
 // count are estimated against the height of the restaurant gallery.
 const stairFoot=18.46, stairHead=26.50, landingEnd=31.98;
 const inner=1.88, outer=3.84, balconyEdge=7.35, baseY=.088, upperY=3.53;
+// Upper boardwalk way 555717467 bends west between buildings F and G.
+export const swissGalleryWalk=ring([[27.05,-3.32],[35.25,-3.32],[35.25,6.67],
+  [31.74,6.67],[31.74,2.13],[27.05,2.13]]);
 const midStart=22.11, midEnd=22.85, flightSteps=10;
 const heaterFeet=[[-.25,2.80],[5.49,3.85]];
 const tables=[[-1.56,1.18],[-1.45,3.30],[1.85,2.94],[4.29,3.18],[6.56,3.25]];
@@ -33,8 +37,10 @@ export function addMarketFurniture(project,colliders){
   };
   for(const [u,d] of heaterFeet)block('Patio heater',u-.18,d-.18,u+.18,d+.18);
   for(const side of [inner,outer])block('Pier Market stair stringer',stairFoot,side-.10,stairHead,side+.10);
-  block('Gallery inner rail',stairHead,inner-.10,landingEnd,inner+.10);
-  block('Gallery end rail',landingEnd-.14,inner,landingEnd,balconyEdge);
+  block('Gallery inside corner',stairHead,inner-.10,27.04,inner+.10);
+  block('Gallery return rail',landingEnd-.14,6.65,landingEnd,balconyEdge);
+  for(const [name,u0,d0,u1,d1] of swissPatioBounds)block(name,u0,d0,u1,d1);
+  for(const [u,d] of swissPatioTables)block('Patio table and chairs',u-.58,d-.78,u+.58,d+.78);
   block('Gallery cross rail',stairHead,balconyEdge-.14,landingEnd,balconyEdge);
   block('Gallery front rail',stairHead-.10,outer,stairHead+.10,balconyEdge);
   for(const bed of beds)block('Pier Market flower box',...bed);
@@ -142,7 +148,7 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
   flight(stairFoot,midStart,baseY,halfY);
   tread(midStart,midEnd,halfY,inner,outer);
   flight(midEnd,stairHead,halfY,upperY);
-  tread(stairHead,landingEnd,upperY,inner,balconyEdge);
+
   const profile=[[stairFoot,baseY],[midStart,halfY],[midEnd,halfY],[stairHead,upperY]];
   for(const side of [inner,outer]){
     for(let j=1;j<profile.length;j++){
@@ -183,7 +189,7 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
   guard([stairHead,outer],[stairHead,balconyEdge]);
   guard([stairHead,balconyEdge],[landingEnd-.06,balconyEdge]);
   guard([landingEnd-.06,balconyEdge],[landingEnd-.06,6.70]);
-  guard([landingEnd-.06,inner],[stairHead,inner]);
+  guard([27.04,inner],[stairHead,inner]);
   // Building G, way 128240116. Swiss Louis faces the stairhead on level two.
   // The roof profile and the surround are estimated from the boardwalk view.
   const buildingG=ring([[70.52,-5.38],[64.33,-5.39],[64.33,-3.02],[48.67,-3.07],
@@ -193,38 +199,24 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
   const honey=solid('#bb9868');honey.emissive.set('#897454');
   for(let i=0;i<buildingG.length;i++){
     const side=wall(buildingG[i],buildingG[(i+1)%buildingG.length]);
-    side.panel(honey,0,side.length,.06,6.95);
+    side.panel(honey,0,side.length,.06,i===5?upperY:6.95);
   }
   const shop=wall(project(local(31.96,-3.44)),project(local(31.96,-2.44)));
-  shop.box(trim,0,10.14,6.84,7.01,-.1,.10);
-  shop.box(shadow,.16,9.97,upperY,5.43,-.10,.035);
-  for(const u of [.20,2.43,4.66,6.89,9.70])shop.box(honey,u,u+.11,upperY,5.53,.04,.14);
-  for(let y=5.49;y<6.90;y+=.18)shop.box(honey,0,10.14,y,y+.027,.015,.046);
-  for(const d of [-3.44,6.7]){
-    beam(batch,trim,p(31.90,6.98,d),p(34.88,8.07,d),.12);
-    batch.triangle(honey,p(31.96,6.94,d),p(34.88,8.04,d),p(37.8,6.94,d));
+  const galleryBoards=decking.clone();
+  galleryBoards.color.set('#baa388');
+  galleryBoards.emissive.set('#43382e');
+  ground.floor(galleryBoards,ring([[stairHead,inner],[landingEnd,inner],
+    [landingEnd,balconyEdge],[stairHead,balconyEdge]]).map(project),upperY);
+  const entranceReturn=wall(project(local(27.24,-8.57)),project(local(31.98,-3.44)));
+  entranceReturn.box(trim,.03,entranceReturn.length,5.79,6.01,.025,.10);
+  for(let start=.27;start<entranceReturn.length-.86;start+=1.53){
+    entranceReturn.panel(glass,start,start+1.29,upperY+.07,5.79,.038);
+    entranceReturn.box(trim,start-.081,start,upperY,5.83,.036,.105);
   }
-  for(const u of [31.88,37.86])batch.quad(roof,p(u,6.98,-3.49),p(u,6.98,6.76),
-    p(34.88,8.07,6.76),p(34.88,8.07,-3.49));
-  // Rounded upper corners of the ivory sign set into the clapboard front.
-  shop.box(trim,4.80,9.64,5.27,6.01,.056,.12);
-  for(let i=0;i<16;i++){
-    const a=Math.PI*i/16,b=Math.PI*(i+1)/16;
-    batch.triangle(trim,shop.point(7.22,6.0,.12),shop.point(7.22+2.42*Math.cos(a),6.0+.67*Math.sin(a),.12),
-      shop.point(7.22+2.42*Math.cos(b),6.0+.67*Math.sin(b),.12));
-  }
-  facadeLettering(parent,shop,'Swiss Louis',7.22,6.03,.14,3.83,.68,'#413b30','Georgia, serif');
-  shop.box(shadow,4.96,9.47,5.26,5.55,.13,.20);
-  const geranium=solid('#be4859');geranium.emissive.set('#752535');
-  for(const start of [.42,2.68,5.02,7.60]){
-    shop.box(timber,start,start+1.27,4.22,4.45,.13,.40);
-    for(let i=0;i<6;i++){
-      const [x,,z]=shop.point(start+.12+i*.202,4.48,.27+.038*Math.sin(i*4+start));
-      const y=4.50+.034*Math.cos(i*6.9+start);
-      turned(batch,foliage,x,z,[[4.42,.084],[y,.13],[y+.045,.06]],6);
-      turned(batch,geranium,x,z,[[y,.05],[y+.076,.088],[y+.104,.033]],6);
-    }
-  }
+  batch.quad(roof,entranceReturn.point(0,5.93,.39),entranceReturn.point(entranceReturn.length,5.93,.39),
+    entranceReturn.point(entranceReturn.length,6.99,-2.40),entranceReturn.point(0,6.99,-2.40));
+  buildSwissLouisPatio({batch,parent,frame:f,shop,ground,projectRing:coords=>ring(coords).map(project),
+    decking:galleryBoards,timber,trim,honey,roof,solid});
   // The blue pier banner marks the stair foot beside the weathered rail.
   const banner=wall(project(local(stairFoot+.25,outer)),project(local(stairFoot+.25,outer+1)));
   banner.box(railBlue,.0,.052,baseY,2.9,-.026,.026);
