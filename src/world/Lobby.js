@@ -6,7 +6,7 @@ import { liftTerminal } from './LiftTerminal.js';
 import { addParkedScooters } from './ParkedScooters.js';
 import { addBicycleParking } from './BicycleParking.js';
 import { receptionCounterAccessories } from './ReceptionCounter.js';
-import { receptionLightStrands, dressLobbyTopiaries, entranceWreath } from './ReceptionLights.js';
+import { receptionLightStrands, dressLobbyTopiaries, corridorGarlands, entranceWreath } from './ReceptionLights.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
 import {chestnutCarGlass,northPointSignals} from './PierTwentyNine.js';
 import { missionSteuartSignals, missionSteuartPedestrians } from './MissionSteuart.js';
@@ -521,6 +521,14 @@ export class Lobby {
     const whiteGlass = (this._whiteGlass = new THREE.MeshPhysicalMaterial({
       color: '#ecece5', emissive: '#606059', roughness: 0.27, specularIntensity: 0.30, envMapIntensity: 0.48,
     }));
+    // The wall opposite the walnut divider and the planter fronts reflect
+    // the same narrow aisle. Both photographs show the reflection strengthening
+    // at a grazing angle. The panorama is baked from that aisle in game.
+    this._corridorProbe=new RoomReflectionProbe(new URL('./textures/spear-corridor-probe.webp',import.meta.url).href,{
+      origin:[0,0],axis:[1,0],min:[L.minX,0,L.minZ],max:[TENANT.minX,L.h,DIVIDER.z+.12],
+      capture:[0,1.55,3.03],
+    });
+    const corridorGlass=this._corridorProbe.apply(whiteGlass.clone(),{strength:.62,blur:1.6,normalWeight:.13});
     const joint = new THREE.MeshStandardMaterial({ color: '#b9bcbc', roughness: 0.4 });
     const cove = ceilingWashMaterial(['#c7c6b9', '#ede7cf', '#fff6ce']);
     const coveLip = new THREE.MeshStandardMaterial({ color: '#e5e3d9', emissive: '#898980', roughness: 0.93 });
@@ -536,7 +544,7 @@ export class Lobby {
       for (let i = 0; i < n; i++) {
         const c = a0 + (i + 0.5) * w;
         if (axis === 'x') this._box(0.02, L.h - 0.45, w - 0.012, whiteGlass, o, 0.1, c, { cast: false });
-        else this._box(w - 0.012, L.h - 0.45, 0.02, whiteGlass, c, 0.1, o, { cast: false });
+        else this._box(w - 0.012, L.h - 0.45, 0.02, corridorGlass, c, 0.1, o, { cast: false });
       }
       for (let i = 0; i <= n; i++) {
         const c = a0 + i * w;
@@ -619,7 +627,9 @@ export class Lobby {
     const head = 2.12;
     // Butt-glazed sidelights and clear transom above the full-width bronze rail.
     this._box(width, 0.18, 0.095, bronze, lm, head, back + 0.015);
-    this._box(1.68, 0.095, 0.15, this._satin, lm, head - 0.06, back + 0.04);
+    this._box(1.68,.112,.15,bronze,lm,head-.025,back+.04);
+    this._box(1.68,.037,.145,this._satin,lm,head-.062,back+.041);
+    this._box(.12,.021,.012,gasket,lm,head+.025,back+.122,{cast:false});
     for (const x of [lm - 0.83, lm, lm + 0.83]) {
       this._box(0.013, head, 0.022, gasket, x, 0, back);
     }
@@ -627,10 +637,10 @@ export class Lobby {
     for (const side of [-1, 1]) {
       const x = lm + side * 0.415;
       this._box(0.82, 0.17, 0.045, this._satin, x, 0.012, back + 0.015);
-      this._box(0.16, 0.062, 0.006, gasket, x, 1.30, back + 0.02, { cast: false });
-      const pullX = lm + side * 0.065;
-      this._box(0.023, 1.12, 0.029, this._satin, pullX, 0.17, back + 0.08);
-      for (const y of [0.25, 1.19]) this._box(0.023, 0.025, 0.072, this._satin, pullX, y, back + 0.053);
+      this._box(.166,.099,.006,gasket,x,1.30,back+.02,{cast:false});
+      const pullX = lm + side * .082;
+      this._box(.023,head-.29,.029,this._satin,pullX,.17,back+.08);
+      for (const y of [.25,head-.20]) this._box(0.023, 0.025, 0.072, this._satin, pullX, y, back + 0.053);
     }
     block(LIFTS.minX - 1, LIFTS.maxX + 1, Z0 - 1, Z0 + 0.05);
     this._rearCourt(lm, back);
@@ -793,8 +803,16 @@ export class Lobby {
       }
     });
     const wreath=entranceWreath(steel.envMap);
-    wreath.position.set(DOOR_MID,DOORS.h+.59,z-.14);
+    wreath.position.set(DOOR_MID,DOORS.h+.59,z-.28);
     this.group.add(wreath);
+    // IMG_0215 shows the matching wreath above the two rear leaves. Its
+    // diameter is estimated against their combined width.
+    const rearWreath=wreath.clone();
+    rearWreath.name='Lift hall transom wreath';
+    rearWreath.scale.set(.68,.64,.68);
+    rearWreath.rotation.y=Math.PI;
+    rearWreath.position.set(REAR_RUNNER.x,2.78,LIFTS.minZ+.19);
+    this.group.add(rearWreath);
     this._leaves = [];
     const leafWidth = (width - 0.072) / 4;
     const template = this._entranceLeaf(leafWidth, DOORS.h - 0.08, glass, steel);
@@ -1157,23 +1175,32 @@ export class Lobby {
     const beds = [];
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    const snakeTrough = (x, z, len, alongX = true) => {
+    const corridorSteel=this._corridorProbe.apply(trough.clone(),{strength:.55,blur:2.5,normalWeight:.29});
+    corridorSteel.color.set('#606264');corridorSteel.roughness=.42;
+    const snakeTrough = (x, z, len, alongX = true, finish=trough) => {
       const [w, d] = alongX ? [len, 0.50] : [0.50, len];
-      this._box(w, 0.57, d, trough, x, 0, z);
+      this._box(w, 0.57, d, finish, x, 0, z);
       const rim = 0.018;
       for (const side of [-1, 1]) {
-        this._box(w, 0.055, rim, trough, x, 0.57, z + side * (d - rim) / 2);
-        this._box(rim, 0.055, d - 2 * rim, trough, x + side * (w - rim) / 2, 0.57, z);
+        this._box(w, 0.055, rim, finish, x, 0.57, z + side * (d - rim) / 2);
+        this._box(rim, 0.055, d - 2 * rim, finish, x + side * (w - rim) / 2, 0.57, z);
       }
       this._box(w - 2 * rim, 0.01, d - 2 * rim, gravel, x, 0.57, z, { cast: false });
-      beds.push({ x, z, length: len, alongX });
+      const bed={x,z,length:len,alongX};
+      beds.push(bed);
       this.colliders.push({ minX: x - w / 2 - 0.02, maxX: x + w / 2 + 0.02, minZ: z - d / 2 - 0.02, maxZ: z + d / 2 + 0.02, name: 'planter' });
+      return bed;
     };
     // Along the Spear St glass by the chairs, and along the corridor's white wall.
     for (const x of [-4.6, -2.6]) snakeTrough(x, FRONT_Z - 0.42, 1.8);
     // The right window has a pair of end-to-end troughs behind the sidewalk fern.
     for (const x of [11.25, 13.36]) snakeTrough(x, FRONT_Z - 0.39, 2.05);
-    for (const x of [-2.4, 0.4, 2.9]) snakeTrough(x, L.minZ + 0.27, 1.8);
+    const corridorBeds=[-2.4,.4,2.9].map(x=>snakeTrough(x,L.minZ+.27,1.8,true,corridorSteel));
+    corridorGarlands(g,corridorBeds,this.reflections.environment('spear'),mulberry(210));
+    for(const bed of corridorBeds){
+      this.colliders.push({minX:bed.x-bed.length/2-.10,maxX:bed.x+bed.length/2+.10,
+        minZ:bed.z+.19,maxZ:bed.z+.41,name:'corridor garland'});
+    }
     snakeTrough(LIFTS.maxX - 0.30, LIFTS.minZ + 0.92, 1.15, false);
     addSnakePlanting(g, beds, rnd);
     // Spiral topiaries in tall tapered black planters either side of the way into the lifts.
@@ -1673,18 +1700,44 @@ export class Lobby {
       box(panelWidth - seam, y - underside, 0.045, panelMetal, x, underside, fasciaZ + 0.0225);
     }
     const glassDepth = tipZ - fasciaZ, paneCount = 5, step = canopyW / paneCount;
+    // IMG_0208 shows clear glass between small deposits at the joints. Map
+    // the full run once so the positions of the trapped leaves do not repeat.
+    const weathering=new THREE.TextureLoader().load(new URL('./textures/spear-canopy-glass.webp',import.meta.url).href);
+    weathering.colorSpace=THREE.SRGBColorSpace;
+    weathering.anisotropy=4;
+    const sheet=canopyGlass.clone();
+    sheet.map=weathering;sheet.opacity=1;sheet.forceSinglePass=true;
     for (let i = 0; i < paneCount; i++) {
       const x = left + (i + 0.5) * step;
-      box(step - 0.018, 0.035, glassDepth, canopyGlass, x, y, fasciaZ + glassDepth / 2).castShadow = false;
+      const pane=new THREE.PlaneGeometry(step-.018,glassDepth);
+      const uv=pane.getAttribute('uv');
+      for(let j=0;j<uv.count;j++)uv.setX(j,(i+uv.getX(j))/paneCount);
+      const glazing=new THREE.Mesh(pane,sheet);
+      glazing.rotation.x=-Math.PI/2;
+      glazing.position.set(x,y+.035,fasciaZ+glassDepth/2);
+      this.group.add(glazing);
       box(step - 0.018, 0.027, 0.025, edge, x, y, tipZ);
       box(step - 0.018, 0.32, 0.023, canopyGlass, x, y + 0.035, tipZ).castShadow = false;
       box(step - 0.018, 0.014, 0.028, edge, x, y + 0.355, tipZ);
     }
+    const washer=new THREE.CylinderGeometry(.035,.035,.008,12);
+    const bolt=new THREE.CylinderGeometry(.021,.021,.022,6);
     for (let i = 0; i <= paneCount; i++) {
       const x = left + i * step;
       box(0.021, 0.12, glassDepth, canopyGlass, x, y + 0.035, fasciaZ + glassDepth / 2).castShadow = false;
       box(0.08, 0.13, 0.16, steel, x, y + 0.018, fasciaZ + 0.08);
       box(0.11, 0.029, 0.12, steel, x, y + 0.015, tipZ - 0.22);
+      // Short steel shoes support the glass fins. The washers and bolt heads
+      // below them are visible from the sidewalk, on both sides of the fin.
+      box(.11,.028,.52,steel,x,y-.012,fasciaZ+.26);
+      for(const inset of [.105,.42,glassDepth-.22]){
+        for(const side of [-1,1]){
+          const pad=new THREE.Mesh(washer,joint),head=new THREE.Mesh(bolt,steel);
+          pad.position.set(x+side*.036,y-.018,fasciaZ+inset);
+          head.position.copy(pad.position);head.position.y-=.012;
+          this.group.add(pad,head);
+        }
+      }
     }
     const address = (x, base, z, w, angle = 0) => {
       const mat = new THREE.MeshPhongMaterial({ map: textTexture('201', '#e0dbd2', null, 256, 128, 112, 0), alphaTest: 0.42, shininess: 24 });
