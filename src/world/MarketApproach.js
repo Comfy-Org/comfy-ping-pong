@@ -230,7 +230,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   buildFerryBuilding(batch,ground,wall,solid,paving,parent,baysideGlass);
   buildHarryBridgesPlaza(batch,ground,wall,solid);
   buildBocceTerrace(batch,ground,wall,solid,lawn);
-  buildBasinPlaza(batch,ground,wall,solid,paving,parent);
+  buildBasinPlaza(batch,ground,wall,solid,parent);
   for(const outline of courts) {
     ground.floor(courtMat,outline,.075);
     for(let i=1;i<outline.length;i++){

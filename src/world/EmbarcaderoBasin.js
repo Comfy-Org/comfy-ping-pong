@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { allowFootprint } from './WalkableFootprint.js';
+import { buildOrnamentalBeds } from './OrnamentalBeds.js';
 import { beam, turned } from './WaterfrontFixtures.js';
 
 // © OpenStreetMap contributors. Way 27146056 is the surviving basin. The
@@ -76,7 +77,7 @@ function fencing(parent,wall,batch,solid) {
   const silver=solid('#a8aaa3',.51);
   const tile=document.createElement('canvas');tile.width=tile.height=64;
   const ctx=tile.getContext('2d');
-  ctx.strokeStyle='#8c8e89';ctx.lineWidth=3.8;
+  ctx.strokeStyle='#b4b5aa';ctx.lineWidth=2.8;
   for(let x=-64;x<=128;x+=64){
     for(const direction of [-1,1]){
       ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+64*direction,64);ctx.stroke();
@@ -85,7 +86,7 @@ function fencing(parent,wall,batch,solid) {
   const map=new THREE.CanvasTexture(tile);
   map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;
   map.anisotropy=4;
-  const wire=new THREE.MeshStandardMaterial({map,alphaTest:.16,side:THREE.DoubleSide,roughness:.68});
+  const wire=new THREE.MeshStandardMaterial({map,transparent:true,opacity:.81,depthWrite:false,side:THREE.DoubleSide,roughness:.68});
   const pos=[],uv=[];
   basin.forEach((a,i)=>{
     const f=wall(a,basin[next(i)]),count=Math.ceil(f.length/2.95),bottom=grade+.20,top=bottom+fenceHeight;
@@ -103,20 +104,85 @@ function fencing(parent,wall,batch,solid) {
   const mesh=new THREE.Mesh(geometry,wire);mesh.name='Former fountain perimeter mesh';parent.add(mesh);
 }
 
-export function buildBasinPlaza(batch,ground,wall,solid,paving,parent) {
-  const brick=paving.clone();
-  brick.map=paving.map.clone();brick.map.repeat.setScalar(2.35);brick.map.rotation=.34;
-  brick.color.set('#b98374');
+// Brick sizes and colours are estimates from the June completion photograph.
+// The straight field changes direction in panels near the angles of the basin.
+function plazaBrick(solid,herringbone) {
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=256;
+  const ctx=canvas.getContext('2d');
+  const patch=ctx.createImageData(256,256);
+  let seed=91689;
+  for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const row=y>>5,col=x>>5,phase=(row+col)%4;
+    const across=!herringbone || phase<2;
+    const u=across?x:y,v=across?y:x;
+    const offset=herringbone?((phase%2)*32):((row%2)*32);
+    const along=herringbone?(u%32)+offset:(u+offset)%64;
+    const end=along<=1,cross=v%32<=1;
+    const brickCol=herringbone?(col-(phase===1?1:0)+8)%8:Math.floor((x+offset)/64)%4;
+    const brickRow=(row-(herringbone && phase===3?1:0)+8)%8;
+    const variation=12*Math.sin(brickCol*48.97+brickRow*21.1);
+    const grain=variation+((seed>>>16)/65535-.5)*20;
+    const rgb=end||cross?[113,101,92]:[171,126,111];
+    const k=(y*256+x)*4;
+    for(let c=0;c<3;c++)patch.data[k+c]=rgb[c]+grain;
+    patch.data[k+3]=255;
+  }
+  ctx.putImageData(patch,0,0);
+  const mat=solid('#ffffff');
+  mat.map=new THREE.CanvasTexture(canvas);mat.map.colorSpace=THREE.SRGBColorSpace;
+  mat.map.wrapS=mat.map.wrapT=THREE.RepeatWrapping;
+  mat.map.repeat.setScalar(1.22);mat.map.rotation=.28;mat.map.anisotropy=8;
+  mat.userData.groundTiling=true;
+  return mat;
+}
+function basinFinishes(batch,wall,solid,parent) {
+  const metal=solid('#767c73',.65),soil=solid('#58554b');
+  const shadow=solid('#827f72'),trim=solid('#c1bdad');
+  const beds=[];
+  // Low rectangular planters and a shelf against the near two basin walls.
+  for(const [edge,start,length] of [[1,.24,3.1],[2,.16,3.4],[2,.56,3.0]]){
+    const w=wall(basin[edge],basin[next(edge)]),u=w.length*start;
+    w.box(shadow,u-.17,u+length+.17,floorY,grade-.28,.06,1.18);
+    w.box(metal,u,u+length,grade-.28,grade+.07,.19,1.03);
+    w.box(soil,u+.045,u+length-.045,grade+.07,grade+.08,.24,.98);
+    const ring=[[u+.08,.28],[u+length-.08,.28],[u+length-.08,.95],[u+.08,.95]].map(([a,d])=>{
+      const [x,,z]=w.point(a,0,d);return [x,z];
+    });
+    beds.push({ring,kind:'green',spacing:.32,scale:.71});
+  }
+  buildOrnamentalBeds(parent,beds,p=>p,grade+.08);
+  // The photograph shows a lighter cap and a dark horizontal line on the far wall.
+  for(const i of [3,4]){
+    const w=wall(basin[i],basin[next(i)]);
+    w.box(shadow,0,w.length,floorY,-.38,0,.72);
+    w.box(trim,0,w.length,-.38,-.31,0,.75);
+    for(let u=.8;u<w.length;u+=3.15)w.panel(shadow,u,u+.015,-.30,grade,.005);
+  }
+  // Mesh panels stand on discontinuous concrete feet above the coping.
+  for(let i=0;i<basin.length;i++){
+    const w=wall(basin[i],basin[next(i)]),count=Math.ceil(w.length/2.95);
+    for(let j=0;j<count;j++){
+      const u=j*w.length/count;
+      w.box(trim,u+.02,u+.40,grade+.115,grade+.20,-.15,.15);
+    }
+  }
+}
+
+export function buildBasinPlaza(batch,ground,wall,solid,parent) {
+  const brick=plazaBrick(solid,false), inlay=plazaBrick(solid,true);
   const cement=solid('#aaa498'),coping=solid('#bdb8a7'),bed=solid('#8f8b80');
   // Excise the blanket waterfront ground so the basin is visibly below grade.
   batch.cutPlanes(basinTerrainCut);
   ground.strip(brick,approach,5.85,grade);
   basin.forEach((a,i)=>{
     const j=next(i),f=wall(a,basin[j]);
-    ground.floor(brick,[a,basin[j],apron[j],apron[i]],grade);
+    ground.floor(i===1 || i===3?inlay:brick,[a,basin[j],apron[j],apron[i]],grade);
     f.panel(cement,0,f.length,floorY,grade+.12,0);
     f.box(coping,0,f.length,grade,grade+.12,-.27,.085);
   });
   batch.floor(bed,basin,floorY);
+  basinFinishes(batch,wall,solid,parent);
   fencing(parent,wall,batch,solid);
 }
