@@ -66,10 +66,19 @@ export function buildBasinTrees(parent,batch,solid) {
   const atlas=new THREE.TextureLoader().load(new URL('./textures/telegraph-canopy.webp',import.meta.url).href);
   atlas.colorSpace=THREE.SRGBColorSpace;
   const cards=new THREE.BufferGeometry(),vertices=[],tex=[];
-  for(const [i,theta] of [.27,Math.PI/2+.27].entries()){
-    for(const [s,t] of [[-1,0],[1,0],[1,1],[-1,0],[1,1],[-1,1]]){
-      vertices.push(tallTree[0]+s*5.2*Math.cos(theta),21*t,tallTree[1]+s*5.2*Math.sin(theta));
-      tex.push(i*.5+(s+1)*.25,t);
+  // Shorter crowns screen the waterfront behind the conifer in the city photo.
+  // Fit these trees into the mapped planting beds, clear of the walking surface.
+  const grove=[
+    [...tallTree,5.2,21,.27],[-532.4,-169.0,4.3,8.8,.75],
+    [-524.7,-169.0,4.8,10.1,-.23],[-514.7,-165.8,3.1,6.9,.64],
+    [-499.2,-157.6,4.4,8.2,-.48],[-490.1,-152.4,4.1,8.9,.91]
+  ];
+  for(const [cx,cz,radius,height,angle] of grove){
+    for(const [i,theta] of [angle,Math.PI/2+angle].entries()){
+      for(const [s,t] of [[-1,0],[1,0],[1,1],[-1,0],[1,1],[-1,1]]){
+        vertices.push(cx+s*radius*Math.cos(theta),height*t,cz+s*radius*Math.sin(theta));
+        tex.push(i*.5+(s+1)*.25,t);
+      }
     }
   }
   cards.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));

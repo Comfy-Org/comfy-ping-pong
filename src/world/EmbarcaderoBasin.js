@@ -2,6 +2,7 @@ import { buildBasinTrees } from './EmbarcaderoBasinTrees.js';
 import * as THREE from 'three';
 import { allowFootprint } from './WalkableFootprint.js';
 import { buildOrnamentalBeds } from './OrnamentalBeds.js';
+import { GroundSunMask } from './GroundSunMask.js';
 import { beam, turned } from './WaterfrontFixtures.js';
 
 // © OpenStreetMap contributors. Way 27146056 is the surviving basin. The
@@ -94,7 +95,7 @@ export function allowBasinPlaza(extend,colliders) {
   });
 }
 
-function fencing(parent,wall,batch,solid) {
+function fencing(parent,wall,batch,solid,receivers) {
   const silver=solid('#a8aaa3',.51), plate=solid('#d7d5c9');
   const red=solid('#88483e'),ink=solid('#55534d');
   // The city photograph resolves red headers and small dark lines, but the
@@ -118,20 +119,36 @@ function fencing(parent,wall,batch,solid) {
   map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;
   map.anisotropy=4;
   const wire=new THREE.MeshStandardMaterial({map,transparent:true,opacity:.81,depthWrite:false,side:THREE.DoubleSide,roughness:.68});
-  const pos=[],uv=[];
+  const pos=[],uv=[],rails=[];
+  function shadowQuad(a,b,c,d){
+    rails.push(...a,...b,...c,...a,...c,...d);
+  }
   basin.forEach((a,i)=>{
     const f=wall(a,basin[next(i)]),count=Math.ceil(f.length/2.95),bottom=grade+.20,top=bottom+fenceHeight;
     const offsets=[[0,bottom],[f.length,bottom],[f.length,top],[0,bottom],[f.length,top],[0,top]];
     for(const [u,y] of offsets){pos.push(...f.point(u,y,0));uv.push(u/.098,(y-bottom)/.098);}
     for(let j=0;j<count;j++){
       const u=j*f.length/count,[x,,z]=f.point(u,0,0);
+      shadowQuad(f.point(u-.026,bottom,0),f.point(u+.026,bottom,0),
+        f.point(u+.026,top,0),f.point(u-.026,top,0));
       turned(batch,silver,x,z,[[grade+.085,.025],[top+.035,.025],[top+.043,0]],8);
     }
     if(i===1 || i===2 || i===4){
       for(const t of (i===2?[.19,.62]:[.48]))fenceNotice(f,t*f.length);
     }
-    for(const y of [bottom,top])beam(batch,silver,f.point(0,y,0),f.point(f.length,y,0),.031);
+    for(const y of [bottom,top]){
+      beam(batch,silver,f.point(0,y,0),f.point(f.length,y,0),.031);
+      shadowQuad(f.point(0,y-.016,0),f.point(f.length,y-.016,0),
+        f.point(f.length,y+.016,0),f.point(0,y+.016,0));
+    }
   });
+  // The rail and post shadows cross the coping and continue on the lower floor.
+  // Keep their displacement tied to the receiver elevation.
+  const mask=GroundSunMask.fromTriangles([[rails,'#c6c6c6']],{
+    origin:[-549,-155],axisU:[1,0],axisV:[0,1],size:[55,43],
+    referenceHeight:grade,throwPerMetre:[.78,1.08],shade:[.55,.61,.68]
+  },18);
+  for(const receiver of receivers)mask.apply(receiver,new THREE.Vector3(1,0,0));
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geometry.computeVertexNormals();
@@ -156,7 +173,7 @@ function plazaBrick(solid,herringbone) {
     const end=along<=1,cross=v%32<=1;
     const brickCol=herringbone?(col-(phase===1?1:0)+8)%8:Math.floor((x+offset)/64)%4;
     const brickRow=(row-(herringbone && phase===3?1:0)+8)%8;
-    const variation=12*Math.sin(brickCol*48.97+brickRow*21.1);
+    const variation=7*Math.sin(brickCol*48.97+brickRow*21.1);
     const grain=variation+((seed>>>16)/65535-.5)*20;
     const rgb=end||cross?[113,101,92]:[171,126,111];
     const k=(y*256+x)*4;
@@ -207,6 +224,13 @@ function basinFinishes(batch,wall,solid,parent) {
 export function buildBasinPlaza(batch,ground,wall,solid,parent) {
   const brick=plazaBrick(solid,false), inlay=plazaBrick(solid,true);
   const cement=solid('#aaa498'),coping=solid('#bdb8a7'),bed=solid('#8f8b80');
+  const cast=new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href);
+  cast.colorSpace=THREE.SRGBColorSpace;cast.wrapS=cast.wrapT=THREE.RepeatWrapping;
+  cast.repeat.setScalar(.41);cast.anisotropy=4;
+  for(const material of [cement,coping,bed]){
+    material.map=cast;
+    material.userData[material===cement?'wallTiling':'groundTiling']=true;
+  }
   // Triangulate the underlying plaza once, leaving the actual hole in its surface.
   const outer=northPaving.map(([x,z])=>new THREE.Vector2(x,z));
   const hole=basin.map(([x,z])=>new THREE.Vector2(x,z));
@@ -228,5 +252,5 @@ export function buildBasinPlaza(batch,ground,wall,solid,parent) {
   });
   batch.floor(bed,basin,floorY);
   basinFinishes(batch,wall,solid,parent);
-  fencing(parent,wall,batch,solid);
+  fencing(parent,wall,batch,solid,[brick,inlay,bed,coping]);
 }
