@@ -164,7 +164,7 @@ export class SproCafe {
     }
     for (const [lx, lz] of [
       [-10.4, 5.38],
-      [-9.35, -4.2],
+      [-9.35, -6.2],
     ]) {
       const light = new THREE.PointLight('#fff6e8', 10, 13, 1.55);
       light.position.set(lx, 2.78, lz);
@@ -297,7 +297,15 @@ export class SproCafe {
       });
       if (hits.length === 2) this.block(Math.min(...hits), Math.max(...hits), z, end, 1.025, 'service counter');
     }
-    for (const z of [-3.35, -1.84, 0.23]) this.cylinder(0.075, 0.075, 0.018, this.light, -9.63, 2.883, z);
+    // Slim recessed diffuser along the level edge visible in the architect's bar view.
+    for (let i=1;i<3;i++) {
+      const [ax,ay,az]=underside[i], [bx,,bz]=underside[i+1];
+      const length=Math.hypot(bx-ax,bz-az), yaw=Math.atan2(bx-ax,bz-az);
+      for(const [mat,width,y] of [[this.bronze,.036,ay-.015],[this.light,.017,ay-.018]]) {
+        const strip=this.box(width,.003,length,mat,(ax+bx)/2-.12,y,(az+bz)/2,false);
+        strip.rotation.y=yaw;
+      }
+    }
     // Individual espresso taps, drain grate, and cups on the point of the bar.
     this.box(0.52, 0.016, 0.88, this.steel, -10.61, 1.031, 0.55, false);
     for (let i = 0; i < 10; i++) this.box(0.43, 0.006, 0.015, this.black, -10.61, 1.049, 0.19 + i * 0.079, false);
