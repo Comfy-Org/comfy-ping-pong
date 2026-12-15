@@ -2,14 +2,19 @@
 // waterside fence (555683852). Local coordinates match the carousel court.
 import * as THREE from 'three';
 import {beam, finishPierTimber, pierGallerySpan, turned} from './WaterfrontFixtures.js';
+import {buildKDock} from './Pier39KDock.js';
 import {printedDisplay} from './ShopFixtures.js';
 
-const waterEdge=[[160.60,1.0],[160.34,16.17],[160.38,22.96],[164.73,27.48],
+// The western perimeter follows Building K and the fence beside the haul-out.
+const westWall=[[149.89,1],[146.70,1],[146.70,-7.85],[143.95,-7.85],
+  [143.95,-11.66],[139.37,-16.16],[135.65,-16.16],[135.65,-20.58],
+  [112.85,-20.71],[112.85,-14.43],[109.56,-14.42],[109.56,-16.45],[104,-16.45]];
+const waterEdge=[[104,-25.07],[143.40,-24.65],[146.41,-19.30],[160.67,-5.09],[160.60,1.0],[160.34,16.17],[160.38,22.96],[164.73,27.48],
   [164.59,44.80],[164.56,50.96],[159.97,55.67],[159.95,63.2]];
 const seamLeft=[120.59,24.05],seamRight=[120.59,31.96];
 const passage=[seamLeft,[141.8,24.05],[142.08,19.57],[149.89,19.58],
   [149.89,33.65],[137.0,34.49],[125.26,33.25],seamRight];
-const apron=[[149.89,1],...waterEdge,[149.97,63.2],[149.97,46.1],[148.12,45.73],
+const apron=[...westWall,...waterEdge,[149.97,63.2],[149.97,46.1],[148.12,45.73],
   [137.0,34.49],[149.89,33.65],[149.89,19.58]];
 // Insert the shared outline directly into the court so the movement solver
 // has one continuous walking surface across the old end of the boardwalk.
@@ -63,6 +68,7 @@ export function buildBayView(batch,parent,front,wall,point,ground,boards,solid){
       }
     }
   }
+  buildKDock(parent,batch,wall,point,front,solid);
   // Two upper crossings over the lower path, from mapped ways 1232081360/62.
   for(const [a,b] of [[[126.39,33.57],[126.43,25.81]],[[136.07,33.62],[141.23,27.03]],
     [[124.19,25.78],[142.0,25.84]],[[124.05,33.61],[136.6,33.62]]]){
