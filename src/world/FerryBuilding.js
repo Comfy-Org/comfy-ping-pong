@@ -424,8 +424,22 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
     const a=bays[i]+.70,b=bays[i+1]-.70,u=(a+b)/2,r=(b-a)/2;
     if (i===0 || i===4) {
       arch(batch,w,m,u,0,3.4,r,8.35,.02,false);
-      w.panel(m.glass,a,b,8.35,13.85,-.22);
-      for(let j=0;j<=3;j++) w.box(m.trim,a+j*(b-a)/3-.13,a+j*(b-a)/3+.13,8.35,13.85,-.30,.02);
+      // The end bays have three deep rectangular lights under a heavy lintel.
+      const sill=9.22, head=12.72, margin=.41, post=.25;
+      w.box(m.stone,a,b,8.35,sill,-.73,.04);
+      w.box(m.stone,a,b,head,13.85,-.73,.04);
+      w.box(m.trim,a,b,8.48,8.64,-.26,.20);
+      w.box(m.trim,a,b,sill-.16,sill,-.74,.16);
+      w.box(m.stone,a,a+margin,sill,head,-.73,.04);
+      w.box(m.stone,b-margin,b,sill,head,-.73,.04);
+      const pane=(b-a-2*margin-2*post)/3;
+      for(let j=0;j<3;j++){
+        const left=a+margin+j*(pane+post), right=left+pane;
+        w.panel(transomGlass,left,right,sill,head,-.72);
+        w.box(m.sash,left,right,sill+2.20,sill+2.25,-.72,-.66);
+        w.box(m.sash,left+pane/2-.025,left+pane/2+.025,sill,head,-.72,-.66);
+        if(j<2) w.box(m.stone,right,right+post,sill,head,-.73,.04);
+      }
     } else {
       arch(batch,w,m,u,5.0,8.8,r,13.85,.02,true);
       westArchMolding(batch,w,m.trim,u,r);
