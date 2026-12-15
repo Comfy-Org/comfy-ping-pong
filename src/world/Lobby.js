@@ -326,7 +326,7 @@ export class Lobby {
     this._merged(() => this._cafe(chair));
     if (this.game.renderer) {
       this._roomReflection = captureEnvironment(this.game.renderer, this.group, new THREE.Vector3(4.9, 1.6, 2.65));
-      for (const mat of [this._whiteGlass, this._satin, this._tenantScreen]) {
+      for (const mat of [this._whiteGlass, this._satin]) {
         mat.envMap = this._roomReflection.texture;
         mat.needsUpdate = true;
       }
@@ -1318,7 +1318,7 @@ export class Lobby {
     // IMG_0214: the bright entrance and the walnut fins appear over the TV
     // and furniture through the clear portions of the reception-side glass.
     const paneProbe=new RoomReflectionProbe(new URL('./textures/tenant-reception-reflection.webp',import.meta.url).href,{
-      origin:[0,0],axis:[1,0],min:[LOBBY.minX,0,LOBBY.minZ],max:[T.minX,LOBBY.h,FRONT_Z],
+      origin:[0,0],axis:[1,0],min:[LOBBY.minX,0,LOBBY.minZ],max:[T.maxX,LOBBY.h,FRONT_Z],
       capture:[9.67,1.57,3.62],
     });
     const clear=paneProbe.apply(new THREE.MeshStandardMaterial({
@@ -1373,9 +1373,10 @@ export class Lobby {
     housing.position.set(T.maxX-.085,1.53,tz);g.add(housing);
     const program=new THREE.TextureLoader().load(new URL('./textures/tenant-lounge-program.webp',import.meta.url).href);
     program.colorSpace=THREE.SRGBColorSpace;program.anisotropy=4;
-    this._tenantScreen=new THREE.MeshPhysicalMaterial({color:'#191a24',roughness:.22,
-      emissive:'#d1d1eb',emissiveMap:program,clearcoat:.42,clearcoatRoughness:.12,envMapIntensity:.35});
-    const tv=new THREE.Mesh(new THREE.PlaneGeometry(1.24,.698),this._tenantScreen);
+    const display=paneProbe.apply(new THREE.MeshPhysicalMaterial({color:'#191a24',roughness:.22,
+      emissive:'#d1d1eb',emissiveMap:program,clearcoat:.42,clearcoatRoughness:.12}),
+      {strength:.12,blur:1.1,normalWeight:.23});
+    const tv=new THREE.Mesh(new THREE.PlaneGeometry(1.24,.698),display);
     tv.position.set(T.maxX-.111,1.533,tz);tv.rotation.y=-Math.PI/2;g.add(tv);
     // Low cabinet shelves and a recessed toe below the feature-wall screen.
     const cabinetDepth=.39, cabinetWidth=1.90;
