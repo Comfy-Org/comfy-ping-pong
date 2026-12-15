@@ -1,3 +1,4 @@
+import { allowMissionFixtures, buildMissionSteuart, missionCrosswalks, missionHotelWalk } from './MissionSteuart.js';
 import { allowSteuartFixtures, buildSteuartJunction, junctionTracks } from './SteuartJunction.js';
 import { steuartThreshold } from './OneMarketPlaza.js';
 import { allowFootprint } from './WalkableFootprint.js';
@@ -31,8 +32,6 @@ const steuartWalk = [[-414.7,-105.4],[-400.2,-105.1],[-391.9,-105.1],[-388.5,-10
 // Surveyed concrete crossing 669627686 and east sidewalk 680460551.
 const donCheeCrossing = [[-309.9,-103.7],[-308.8,-103.675],[-305.5,-103.6],[-304.4,-103.6],[-301.1,-103.5],[-299.5,-103.5],[-296.2,-103.425],[-295.1,-103.4]];
 const missionSidewalk = [[-295.1,-103.4],[-228.6,-102.2]];
-// Ladder crossing 680460550 closes the loop onto the One Market frontage.
-const missionEndCrossing = [[-228.6,-102.2],[-228.8,-91.5],[-228.9,-88.3],[-229,-80.5]];
 const steuartCrossing = [[-400.2,-103.5],[-400.3,-97.7],[-400.4,-94.9],[-400.4,-92.5],[-400.6,-83.9]];
 const buildingWalk = [[-400.6,-83.9],[-229.0,-80.5]];
 // From the Steuart sidewalk into the recessed door bay. Keep the footprint
@@ -88,9 +87,9 @@ const courts = [
   [[-350.0,-119.3],[-350.4,-113.6],[-379.0,-114.4],[-378.8,-119.7],[-350.0,-119.3]],
 ];
 
-const walks = [promenade, plazaEntry, courtWalk, courtWest, steuartWalk, missionSidewalk, buildingWalk,
+const walks = [promenade, plazaEntry, courtWalk, courtWest, steuartWalk, missionSidewalk, missionHotelWalk, buildingWalk,
   southWalk, courtLoop, westLink, eastLink, courtEast, marketWalk, marketPromenade, ferryLanding];
-const crossings = [crossing, donCheeCrossing, missionEndCrossing, steuartCrossing, ...marketCrossings];
+const crossings = [crossing, donCheeCrossing, steuartCrossing, ...marketCrossings];
 const lamps = [[-360,-103],[-378,-103.3],[-397,-103.7],[-340,-102.6],[-319,-102.3]];
 
 const oneMarketZone = {id:'one-market',name:'One Market Plaza'};
@@ -111,7 +110,7 @@ export function marketApproachZone(x,z) {
 }
 
 export function allowMarketApproach(extend, colliders) {
-  for (const path of [...walks, ...crossings]) {
+  for (const path of [...walks, ...crossings, ...missionCrosswalks]) {
     // Keep the player on the surveyed paths, including the two pedestrian refuges.
     const radius = 1.38;
     for (let i = 1; i < path.length; i++) {
@@ -126,6 +125,7 @@ export function allowMarketApproach(extend, colliders) {
     }
   }
   allowFootprint(entranceApron,extend,.34);
+  allowMissionFixtures(colliders);
   allowSteuartFixtures(colliders);
   allowBocceTerrace(extend,colliders);
   allowHarryBridgesPlaza(extend,colliders);
@@ -181,7 +181,9 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   for(const [x,z] of [missionSidewalk[0],missionSidewalk.at(-1),buildingWalk.at(-1),steuartWalk.at(-1)]) {
     ground.floor(walk,[[x-1.5,z-1.38],[x+1.5,z-1.38],[x+1.5,z+1.38],[x-1.5,z+1.38]],.013);
   }
-  paintCrossing(batch,white,missionEndCrossing[0],missionEndCrossing.at(-1));
+  buildMissionSteuart(batch,ground,wall,solid,parent,{
+    asphalt,concrete,white,yellow:solid('#d9ab42'),
+  });
   buildSteuartJunction(batch,wall,solid,parent,[tracks[2].slice(-7),tracks[3].slice(-6),...junctionTracks]);
   for(const [a,b] of [[crossing[1],crossing[4]],[crossing.at(-3),crossing.at(-1)],
     [steuartCrossing[0],steuartCrossing.at(-1)],[marketCrossings[0][0],marketCrossings[0].at(-1)],[marketCrossings[1][5],marketCrossings[1][8]]])paintCrossing(batch,white,a,b);

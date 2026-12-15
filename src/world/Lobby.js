@@ -6,6 +6,7 @@ import { addParkedScooters } from './ParkedScooters.js';
 import { addBicycleParking } from './BicycleParking.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
 import {chestnutCarGlass,northPointSignals} from './PierTwentyNine.js';
+import { missionSteuartSignals, missionSteuartPedestrians } from './MissionSteuart.js';
 import { broadwaySignals } from './BroadwayWaterfront.js';
 import { marketApproachZone } from './MarketApproach.js';
 import { AGRICULTURE_BUILDING } from './AgricultureBuilding.js';
@@ -2329,6 +2330,7 @@ export class Lobby {
     for (const {x,z,direction} of MISSION_SIGNALS) {
       mast(x,z,[{dx:0,dz:direction,len:9,streetName:'Mission',heads:[[6.5,-direction,0,'S']]}]);
     }
+    missionSteuartSignals(mast,head);
     broadwaySignals(mast,head);
     northPointSignals(mast,head);
     // Near-side heads on the other two corners.
@@ -2444,6 +2446,7 @@ export class Lobby {
     for (const { x, z, direction } of HOWARD_CROSSINGS) {
       ped(x, z + 0.17 * direction, 0, direction, 'H');
     }
+    missionSteuartPedestrians(ped);
     for (const {x,z,direction} of MISSION_SIGNALS) ped(x,z+.17*direction,0,direction,'H');
     // A green utility cabinet and a fire-department standpipe on the Howard side.
     this._box(0.7, 1.3, 0.45, new THREE.MeshStandardMaterial({ color: '#4d5a4a', roughness: 0.6 }), CORNER_X - 2.6, 0, -16.4);
