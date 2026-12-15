@@ -1,0 +1,109 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// Counter display visible beyond the island at 0:46. Product colors and
+// sizes are estimated; no brand marks are legible in the walkthrough.
+export function counterDisplay() {
+  const rack = [], goods = [];
+  const frame = new THREE.Color('#534a40'), metal = new THREE.Color('#bbb9af');
+  function piece(parts, geometry, tint, x, y, z) {
+    geometry.translate(x,y,z);
+    const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+    flat.deleteAttribute('uv');
+    const colors = new Float32Array(flat.attributes.position.count * 3);
+    for (let i=0; i<colors.length; i+=3) tint.toArray(colors,i);
+    flat.setAttribute('color',new THREE.BufferAttribute(colors,3));
+    parts.push(flat);
+  }
+  const box = (w,h,d) => new THREE.BoxGeometry(w,h,d);
+  const packetColors = ['#bd6151','#bda04e','#62867d','#9c4b62','#dfc487','#688892']
+    .map(c=>new THREE.Color(c));
+  function packet(width,height,index) {
+    const points = [], indices = [];
+    for (const [y,w,depth] of [[0,.85,.004],[.16,.98,.019],[.68,1,.021],[1,.90,.004]]) {
+      const lean = -.014*y + .004*Math.sin(index);
+      for (const [side,front] of [[-1,1],[1,1],[1,-1],[-1,-1]])
+        points.push(side*w*width/2 + .006*y*Math.sin(index), y*height, lean+front*depth);
+    }
+    for (let row=0; row<3; row++) for (let side=0; side<4; side++) {
+      const a=row*4+side,b=row*4+(side+1)%4;
+      indices.push(a,b,b+4,a,b+4,a+4);
+    }
+    indices.push(12,13,14,12,14,15,0,2,1,0,3,2);
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    return geometry;
+  }
+  const seam = new THREE.Color('#d9c9a8');
+  for (let row=0; row<3; row++) {
+    const y = .10*row, z = -.082*row;
+    piece(rack,box(.68,.014,.108),frame,0,y+.017,z);
+    piece(rack,box(.68,.006,.006),metal,0,y+.062,z+.052);
+    for (const side of [-1,1]) {
+      piece(rack,box(.009,y+.067,.009),frame,side*.332,(y+.067)/2,z+.052);
+      piece(rack,box(.007,.007,.104),frame,side*.332,y+.062,z);
+    }
+    for (let i=0; i<6; i++) {
+      const index = i + row*6;
+      if (index === 8 || index === 16) continue;
+      const x = -.261+.105*i+.005*Math.sin(index*7);
+      const h=.105+.019*((i+row)%3), width=.079+.009*Math.cos(index);
+      const color = packetColors[(i*5+row*2)%6];
+      piece(goods,packet(width,h,index),color,x,y+.024,z);
+      piece(goods,box(width*.88,.006,.010),seam,x+.005*Math.sin(index),y+.022+h,z-.010);
+      const label=box(width*(index%2?.43:.60),h*.13,.002);
+      piece(goods,label,seam,x+.003,y+.024+h*.46,z+.017+.004*Math.sin(index));
+
+    }
+  }
+  for (const [i,c] of ['#4296a4','#ca8c50'].entries()) {
+    const x=.50+i*.14;
+    piece(goods,new THREE.CylinderGeometry(.054,.053,.127,16),new THREE.Color(c),x,.065,-.03);
+    piece(rack,new THREE.CylinderGeometry(.056,.056,.009,16),metal,x,.132,-.03);
+  }
+  const display = new THREE.Group();
+  for (const [parts,roughness,metalness] of [[rack,.50,.30],[goods,.62,.03]]) {
+    const mesh = new THREE.Mesh(mergeGeometries(parts),
+      new THREE.MeshStandardMaterial({vertexColors:true,roughness,metalness}));
+    mesh.castShadow = mesh.receiveShadow = true;
+    display.add(mesh);
+  }
+  return display;
+}
+
+// The small lined basket stands at the aisle end of the booth bench (0:47).
+export function linedBasket() {
+  const basket = new THREE.Group();
+  const profile = [[.077,0],[.089,.014],[.114,.24],[.112,.253],[.104,.253],[.100,.222],[.078,.036],[0,.036]];
+  const body = new THREE.Mesh(new THREE.LatheGeometry(
+    profile.map(([radius,y]) => new THREE.Vector2(radius,y)),24),
+    new THREE.MeshStandardMaterial({color:0xb9b8b6,emissive:0x333238,roughness:.69,metalness:.12,side:THREE.DoubleSide}));
+  body.castShadow = body.receiveShadow = true;
+  basket.add(body);
+  const vertices = [], indices = [], count = 48;
+  for (let i=0; i<count; i++) {
+    const angle=2*Math.PI*i/count, fold=Math.sin(7*angle+.6*Math.sin(3*angle));
+    for (const [r,y] of [[.092,.16],[.101,.24],[.115,.265],[.118,.218]]) {
+      const radius = r + .005*fold;
+      const h = y + .010*Math.cos(5*angle+.4) + .004*fold;
+      vertices.push(radius*Math.cos(angle),h,radius*Math.sin(angle));
+    }
+    const next = (i+1)%count;
+    for (let j=0;j<3;j++) {
+      const a=i*4+j,b=next*4+j;
+      indices.push(a,a+1,b,b,a+1,b+1);
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const liner=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({
+    color:0xe2dfdd,emissive:0x5b595e,roughness:.64,side:THREE.DoubleSide,
+  }));
+  basket.name='Lined wastebasket by the booth';
+  basket.add(liner);
+  return basket;
+}

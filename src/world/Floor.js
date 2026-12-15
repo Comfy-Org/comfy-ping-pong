@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { counterDisplay, linedBasket } from './OfficeKitchenFixtures.js';
 import { officeDaypack } from './OfficeDaypack.js';
 import { addMonitorDetails } from './OfficeMonitors.js';
 import { loadBayView } from './BayView.js';
@@ -718,17 +719,9 @@ export function buildFloor(scene, shell, arena) {
   cabinetBox(.015, .081, .019, appliance, brewerX + .079, .954, back + .335);
   for (const y of [.951, 1.027])
     cabinetBox(.037, .012, .019, appliance, brewerX + .067, y, back + .335);
-  // Snack dispensers along the backsplash and the tray on the island seen from the aisle.
-  const jar = new THREE.CylinderGeometry(0.069, 0.071, 0.22, 12);
-  const lid = new THREE.CylinderGeometry(0.074, 0.074, 0.022, 12);
-  for (const [index, color] of [0xcdad77, 0xe4b987, 0xb48860].entries()) {
-    const x = center + index * 0.185;
-    const body = new THREE.Mesh(jar, mat(color, { roughness: 0.45 }));
-    body.position.set(x, 0.99, back + 0.33);
-    const cap = new THREE.Mesh(lid, brushed);
-    cap.position.set(x, 1.11, back + 0.33);
-    cabinets.add(body, cap);
-  }
+  const snacks = counterDisplay();
+  snacks.position.set(center+.26,.875,back+.40);
+  cabinets.add(snacks);
   // The blue hashtag stands on the booth table against a pale blue-violet alcove wall.
   const felt = document.createElement('canvas');
   felt.width = felt.height = 128;
@@ -749,6 +742,18 @@ export function buildFloor(scene, shell, arena) {
   weave.repeat.set(5,6);
   box(1.88, 2.52, 0.08, mat(0xffffff, { map: weave, roughness: 1 }), BOOTH_X, 0,
     KITCHEN.maxZ - 0.15, { cast: false });
+  // The white return behind the left-hand bench ends just before the
+  // basket. Its length and position are inferred from the seat in the video.
+  const boothSide = BOOTH_X + 1.25, boothEnd = KITCHEN.maxZ - 1.81;
+  const wallDepth = KITCHEN.maxZ - .10 - boothEnd;
+  box(.105,2.52,wallDepth,wallMat,boothSide,0,boothEnd+wallDepth/2);
+  box(.018,.080,wallDepth,baseMat,boothSide-.059,0,boothEnd+wallDepth/2);
+  solid(boothSide-.053,boothSide+.053,boothEnd,KITCHEN.maxZ-.10,'booth return');
+  const basket = linedBasket();
+  const binX = boothSide-.165, binZ = boothEnd+.084;
+  basket.position.set(binX,.018,binZ);
+  g.add(basket);
+  solid(binX-.11,binX+.11,binZ-.11,binZ+.11,'booth wastebasket');
   boothSign(g, BOOTH_X, KITCHEN.maxZ - 0.42);
   g = floor;
   const island = arena.props.find(prop => prop.file === 'kitchen_island.glb');
@@ -1031,6 +1036,10 @@ function boothSign(group, x, z) {
   wash.rotation.y = Math.PI;
   wash.position.set(x, 1.24, KITCHEN.maxZ - 0.196);
   group.add(wash);
+  const sideWash = new THREE.Mesh(new THREE.PlaneGeometry(1.62,2.28),wash.material);
+  sideWash.rotation.y = -Math.PI/2;
+  sideWash.position.set(x+1.194,1.28,KITCHEN.maxZ-.955);
+  group.add(sideWash);
   // On the 70 cm wide white top the blue spill is strongest at the feet.
   const tabletop = new THREE.Mesh(new THREE.PlaneGeometry(.65,.52),wash.material);
   tabletop.rotation.x = -Math.PI / 2;
