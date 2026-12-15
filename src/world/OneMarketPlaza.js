@@ -258,6 +258,7 @@ function steuartPodium(parent, w, m, glazing, entryHeight) {
       for (const y of (bay===2 ? [4.35] : [2.48,4.35])) w.panel(m.sash,left,right,y,y+.12,setback+.05);
       if (bay === 2) steuartShopfront(w,m,left,right,setback);
       if (bay === 3) {
+        w.box(m.shopPaving,left+.51,right-.51,.014,.076,setback,.10);
         // Opaque gray panels and a dark base between the two glazed bays.
         const lo=left+.51,hi=right-.51,front=setback+.14,mid=(lo+hi)/2;
         w.box(m.podiumBase,lo,hi,.035,.29,setback,front+.014);
@@ -277,8 +278,11 @@ function steuartPodium(parent, w, m, glazing, entryHeight) {
   }
   for (let i=0; i<=5; i++) {
     const u=i*width, left=Math.max(0,u-.51),right=Math.min(w.length,u+.51);
-    w.box(m.podiumBase,left,right,.02,.285,-2.36,.10);
-    w.box(m.podiumStone,left,right,.285,entryHeight,-2.36,.09);
+    // The return faces fall into shade behind the sidewalk line. A pale
+    // stone foot on the last two piers rises roughly as high as the pot.
+    const foot = i >= 4 ? .55 : .285;
+    w.box(i >= 4 ? m.pierFoot : m.podiumBase,left,right,.02,foot,-2.36,.10);
+    w.box(m.lowerPier,left,right,foot,entryHeight,-2.36,.09);
     w.box(m.podiumStone,left,right,entryHeight,podiumHeight,i<=1?-1.70:-.35,.09);
     for(let course=0;course<=4;course++){
       const y=entryHeight+course*floorPitch-.20;
@@ -467,8 +471,25 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
   materials.shopHeader = solid('#ba9e73');
   materials.shopHeader.emissive.set('#604b31');
   materials.shopBacking = solid('#29332f');
-  materials.shopPaving = solid('#a59b8d');
-  materials.pavingJoint = solid('#776f65');
+  // The paving inside the Steuart recesses reads muted red in the court
+  // photograph. Its fine grain is estimated from the street-scale view.
+  const grain = new THREE.TextureLoader().load(new URL('./textures/office-kitchen-concrete.webp',import.meta.url).href);
+  grain.colorSpace=THREE.SRGBColorSpace;
+  grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
+  grain.repeat.setScalar(1.25);
+  materials.shopPaving = solid('#aa8188');
+  materials.shopPaving.map=grain;
+  materials.shopPaving.userData.groundTiling=true;
+  materials.pavingJoint = solid('#635256');
+  materials.lowerPier = solid('#e1e3de');
+  materials.pierFoot = solid('#b4bcc1');
+  for(const stone of [materials.lowerPier,materials.pierFoot]){
+    stone.map=grain;
+    stone.userData.wallBasis=[1,1];
+    stone.userData.wallTiling=true;
+    stone.emissive.set('#353e41');
+    stone.emissiveIntensity=.22;
+  }
   materials.shopPane = glass.clone();
   materials.shopPane.name='Steuart storefront panes';
   materials.shopPane.color.set('#485c5b');
