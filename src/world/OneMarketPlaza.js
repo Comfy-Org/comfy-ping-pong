@@ -199,15 +199,27 @@ function steuartPodium(parent, w, m, glazing, entryHeight) {
       for (const y of (bay===2 ? [4.35] : [2.48,4.35])) w.panel(m.sash,left,right,y,y+.12,setback+.05);
       if (bay === 2) steuartShopfront(w,m,left,right,setback);
       if (bay === 3) {
-        w.box(m.entryLining,left+.51,right-.51,.04,1.92,setback,setback+.14);
-        w.panel(m.roof,left+.51,right-.51,1.92,4.28,setback+.13);
+        // Opaque gray panels and a dark base between the two glazed bays.
+        const lo=left+.51,hi=right-.51,front=setback+.14,mid=(lo+hi)/2;
+        w.box(m.podiumBase,lo,hi,.035,.29,setback,front+.014);
+        w.box(m.entryLining,lo,hi,.29,1.57,setback,front);
+        w.box(m.podiumJoint,lo,hi,1.57,1.60,setback,front+.008);
+        w.box(m.servicePanel,lo,hi,1.60,3.69,setback,front);
+        w.box(m.podiumJoint,lo,hi,3.69,3.87,setback,front+.009);
+        w.panel(m.shopBacking,lo,hi,3.87,4.35,front);
+        w.panel(m.podiumJoint,mid-.010,mid+.010,.29,1.57,front+.004);
+        // Only the outline and colors of this small plaque resolve in the photo.
+        const plaque=lo+.57*(hi-lo);
+        w.box(m.markerRim,plaque-.104,plaque+.104,2.19,2.355,front,front+.026);
+        w.panel(m.entryLining,plaque-.057,plaque+.057,2.235,2.304,front+.027);
       }
     }
     w.box(m.podiumStone,left,right,entryHeight-.68,entryHeight,setback-.05,.06);
   }
   for (let i=0; i<=5; i++) {
     const u=i*width, left=Math.max(0,u-.51),right=Math.min(w.length,u+.51);
-    w.box(m.podiumStone,left,right,.02,entryHeight,-2.36,.09);
+    w.box(m.podiumBase,left,right,.02,.285,-2.36,.10);
+    w.box(m.podiumStone,left,right,.285,entryHeight,-2.36,.09);
     w.box(m.podiumStone,left,right,entryHeight,podiumHeight,i<=1?-1.70:-.35,.09);
     for(let course=0;course<=4;course++){
       const y=entryHeight+course*floorPitch-.20;
@@ -428,6 +440,9 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
   materials.podiumJoint = solid('#abb6ba');
   materials.podiumJoint.emissive.set('#6c787c');
   materials.podiumRail = solid('#535f60',.44);
+  materials.podiumBase = solid('#423e3c',.47);
+  materials.servicePanel = solid('#667373',.64);
+  materials.markerRim = solid('#895653');
   materials.podiumStone = solid('#e0e5e7');
   materials.podiumStone.emissive.set('#b0c4d7');
   materials.podiumStone.emissiveIntensity = .82;
