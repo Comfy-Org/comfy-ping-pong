@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { clippedStandardCrown } from './EntrancePlanters.js';
+import { beam } from './WaterfrontFixtures.js';
 import { facadeLettering } from './FacadeLettering.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 
@@ -174,6 +176,29 @@ function steuartEndBay(w,m,left,right,depth){
   w.panel(m.entryLining,notice-.112,notice+.112,1.50,1.65,front+.002);
 }
 
+// The tree stands against the left sidelight, behind the line of the piers.
+function steuartPottedTree(parent,w,m,u,depth){
+  const at=(x,y,d)=>w.point(u+x,y,depth+d);
+  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
+  const ring=(radius,y)=>corners.map(([x,d])=>at(x*radius,y,d*radius));
+  const courses=[[.198,.075],[.203,.116],[.261,.507],[.285,.514],
+    [.285,.574],[.249,.574],[.246,.548]];
+  for(let j=1;j<courses.length;j++){
+    const lower=ring(...courses[j-1]),upper=ring(...courses[j]);
+    for(let i=0;i<4;i++){
+      const next=(i+1)%4;
+      w.batch.quad(m.clay,lower[i],lower[next],upper[next],upper[i]);
+    }
+  }
+  w.batch.quad(m.soil,...ring(.246,.547));
+  beam(w.batch,m.bark,at(0,.54,0),at(-.025,1.26,.017),.064);
+  beam(w.batch,m.bark,at(-.025,1.22,.017),at(.033,1.52,.023),.035);
+  const crown=clippedStandardCrown();
+  crown.name='Steuart potted tree';
+  crown.position.fromArray(at(-.01,1.05,.02));
+  parent.add(crown);
+}
+
 // The court photograph shows four flush five-light bays beside one recessed
 // stack. Reveal depths, frame sections and shade positions are photo estimates.
 function steuartPodium(parent, w, m, glazing, entryHeight) {
@@ -214,6 +239,7 @@ function steuartPodium(parent, w, m, glazing, entryHeight) {
       steuartDoorway(parent, w, m, glazing, left, right, entryHeight);
     } else if (bay === 4) {
       steuartEndBay(w,m,left,right,setback);
+      steuartPottedTree(parent,w,m,left+1.50,setback+.52);
       glazing.addPanel(w,[left,right],[4.51,entryHeight],{
         columns:[bay*4,(bay+1)*4],rows:[0,2],depth:setback,filter:[.31,.44,.47]
       });
@@ -480,6 +506,9 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
   materials.podiumBase = solid('#423e3c',.47);
   materials.servicePanel = solid('#667373',.64);
   materials.markerRim = solid('#895653');
+  materials.clay = solid('#986948',.86);
+  materials.soil = solid('#44392b');
+  materials.bark = solid('#695840');
   materials.podiumStone = solid('#e0e5e7');
   materials.podiumStone.emissive.set('#b0c4d7');
   materials.podiumStone.emissiveIntensity = .82;
