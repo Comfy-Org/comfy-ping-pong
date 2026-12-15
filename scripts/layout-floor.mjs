@@ -186,6 +186,9 @@ const pier = KITCHEN_PIER;
 add('kitchen','wall_planter.glb',pier.x,1.77,pier.z+pier.depth/2+.15,0,flat);
 for(const {x,z} of KITCHEN_BINS) add('kitchen','kitchen_pedal_bin.glb',x,0,z);
 
+// A fourth cylinder hangs over the walnut table in the view toward the desks at 0:45.
+kitchenProp('pendant_cylinder.glb', 1.29, 2.6, diningZ, 0, flat);
+
 const boothZ = KITCHEN.maxZ - 0.88;
 kitchenProp('booth_table.glb', BOOTH_X - KITCHEN.minX, 0, boothZ, 90);
 kitchenProp('booth_bench_grey.glb', BOOTH_X - KITCHEN.minX - 0.84, 0, boothZ, 90);

@@ -388,11 +388,12 @@ export class Lobby {
         }
         return probe;
       });
+      const entranceFinishes=[this._entranceGlass,this._windowGlass,this._transomGlass,this._doorSteel];
       this._doorReflection = captureEnvironment(this.game.renderer, this.group,
         new THREE.Vector3(DOOR_MID, 1.65, FRONT_Z + 0.15), {
-          resolution: 256, far: 160, exclude: [this._entranceGlass, this._windowGlass, this._doorSteel, ...movingCars],
+          resolution: 256, far: 160, exclude: [...entranceFinishes, ...movingCars],
         });
-      for (const material of [this._entranceGlass, this._windowGlass, this._doorSteel]) {
+      for (const material of entranceFinishes) {
         material.envMap = this._doorReflection.texture;
         material.needsUpdate = true;
       }
@@ -532,18 +533,6 @@ export class Lobby {
     const pl = new THREE.InstancedMesh(new THREE.CircleGeometry(0.05, 12), new THREE.MeshBasicMaterial({ color: '#fff6e6' }), pins.length);
     pins.forEach(([x, z], i) => pl.setMatrixAt(i, m.clone().setPosition(x, L.h - 0.005, z)));
     g.add(pl);
-    // Five dark slots above the curtain wall with a narrow metal lip on either side.
-    // The return at the glass reads as daylight on plaster.
-    const grilleWidth = X1 - X0 - 0.6;
-    const grilleX = (X0 + X1) / 2;
-    const slot = new THREE.MeshBasicMaterial({ color: '#26282a' });
-    const lip = new THREE.MeshBasicMaterial({ color: '#858681' });
-    for (let i = 0; i < 5; i++) this._box(grilleWidth, 0.012, 0.023, slot,
-      grilleX, L.h - 0.014, FRONT_Z - 0.76 + i * 0.035, { cast: false });
-    for (const z of [FRONT_Z - 0.784, FRONT_Z - 0.596]) {
-      this._box(grilleWidth, 0.014, 0.014, lip, grilleX, L.h - 0.016, z, { cast: false });
-    }
-
     const wall = (this._wallMat = new THREE.MeshStandardMaterial({ color: '#efede8', roughness: 0.85 }));
     this._satin = new THREE.MeshStandardMaterial({ color: '#c6c9cc', emissive: '#41413f', metalness: 0.52, roughness: 0.31, envMapIntensity: 0.90, map: brushedTexture() });
     const whiteGlass = (this._whiteGlass = new THREE.MeshPhysicalMaterial({
@@ -777,6 +766,11 @@ export class Lobby {
     const glass = this._entranceGlass = this.reflections.clearGlass('spear', {
       color: '#b79d6c', reflectivity: 0.94, opacity: 0.28, backOpacityScale: .52,
     });
+    // Under the canopy the fixed upper glass shows the grille through a faint
+    // street reflection in IMG_0208. The swinging leaves reflect much more sky.
+    const transomGlass=this._transomGlass=this.reflections.clearGlass('spear',{
+      color:'#c6c5b4',reflectivity:.62,opacity:.12,backOpacityScale:.52,
+    });
     const sideGlass = this._windowGlass = this.reflections.clearGlass('spear', {
       color: '#d0d6ca', shininess: 96, reflectivity: 0.83, opacity: 0.16, backOpacityScale: .52,
     });
@@ -808,17 +802,39 @@ export class Lobby {
     const portalTop = 4.28;
     const width = DOORS.x1 - DOORS.x0;
     this._merged(() => {
+      // Eight dark passages are visible between the metal lands in IMG_0209.
+      // The plenum sits above the blade noses so its depth reads at the transom.
+      const grilleWidth = VEST.maxX - L.minX - .60, grilleX = (L.minX + VEST.maxX) / 2;
+      const middle = FRONT_Z - .70, pitch = .034, total = 8 * pitch;
+      const throat = new THREE.MeshStandardMaterial({name:'Spear ceiling grille recess',
+        color:'#191a1b',emissive:'#0e1011',roughness:.94});
+      const fins = new THREE.MeshStandardMaterial({name:'Spear ceiling grille blades',
+        color:'#ada699',emissive:'#716b60',metalness:.54,roughness:.32,
+        envMap:this.reflections.environment('spear')});
+      this._box(grilleWidth,.006,total,throat,grilleX,L.h-.008,middle,{cast:false});
+      for(let i=1;i<8;i++){
+        const blade=this._box(grilleWidth,.022,.015,fins,grilleX,L.h-.032,
+          middle-total/2+i*pitch,{cast:false});
+        blade.rotation.x=-.14;
+      }
+      for(const side of [-1,1]){
+        this._box(grilleWidth,.024,.011,fins,grilleX,L.h-.028,
+          middle+side*(total/2+.001),{cast:false});
+      }
+
       const pane = (x0, x1, y0, y1, material = glass) => {
         const mesh = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), material);
         mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, z);
         this.group.add(mesh);
       };
       pane(L.minX, left, 0, L.h, sideGlass);
-      pane(left, DOORS.x0, 0, L.h);
-      pane(DOORS.x1, right, 0, L.h);
+      for(const [lo,hi] of [[left,DOORS.x0],[DOORS.x1,right]]){
+        pane(lo,hi,0,DOORS.h);
+        pane(lo,hi,DOORS.h,portalTop,transomGlass);
+      }
       pane(right, VEST.maxX, 0, 2.42, displayGlass(.26));
       pane(right, VEST.maxX, 2.42, L.h, displayGlass(.49));
-      pane(DOORS.x0, DOORS.x1, DOORS.h, portalTop);
+      pane(DOORS.x0, DOORS.x1, DOORS.h, portalTop,transomGlass);
       for (const x of [L.minX, -3.25, -0.35, 11.6, 14.3, VEST.maxX]) {
         this._box(0.065, L.h, 0.1, bronze, x, 0, z);
       }
@@ -1776,17 +1792,19 @@ export class Lobby {
   }
 
   _boundRunner(rug) {
-    const binding = 0.022;
-    this._flat(rug.w, rug.d, new THREE.MeshStandardMaterial({ color: '#313334', roughness: 0.88 }), rug.x, rug.z, 0.004);
-    const pile = loopPileCanvas();
-    const relief = new THREE.CanvasTexture(pile);
-    relief.wrapS = relief.wrapT = THREE.RepeatWrapping;
-    relief.anisotropy = 8;
-    const rt = runnerTexture(pile);
-    rt.repeat.set(rug.w / 0.28, rug.d / 0.28);
-    relief.repeat.copy(rt.repeat);
-    this._flat(rug.w - 2 * binding, rug.d - 2 * binding,
-      new THREE.MeshStandardMaterial({ map: rt, bumpMap: relief, bumpScale: 0.0014, roughness: 0.97 }), rug.x, rug.z, 0.005);
+    // IMG_0215 shows a smooth selvage around the slightly raised, closely
+    // ribbed pile. The bay spacing gives a binding estimate of about 22 mm.
+    const binding=.022;
+    const rubber=new THREE.MeshStandardMaterial({color:'#393833',roughness:.76});
+    this._box(rug.w,.004,rug.d,rubber,rug.x,.001,rug.z,{cast:false});
+    const pile=new THREE.TextureLoader().load(new URL('./textures/lift-runner-rib.webp',import.meta.url).href);
+    pile.colorSpace=THREE.SRGBColorSpace;pile.wrapS=pile.wrapT=THREE.RepeatWrapping;
+    pile.anisotropy=8;
+    const width=rug.w-2*binding,depth=rug.d-2*binding;
+    pile.repeat.set(width/.205,depth/.21);
+    this._flat(width,depth,new THREE.MeshStandardMaterial({name:'Lift bank ribbed runner',
+      map:pile,bumpMap:pile,bumpScale:.0012,roughness:.96}),rug.x,rug.z,.006);
+
   }
 
   // ---------------------------------------------------------------- outside
@@ -3730,16 +3748,6 @@ function entryMatMaterial() {
   relief.repeat.set(width / tile, depth / tile);
   return new THREE.MeshStandardMaterial({ map: tex(c, false), roughness: 0.99,
     bumpMap: relief, bumpScale: 0.0008 });
-}
-
-/** The lift runner: near-black with a fine broken vertical texture. */
-function runnerTexture(pile) {
-  const [c, x] = canvas(pile.width);
-  x.fillStyle = '#44423e';
-  x.fillRect(0, 0, c.width, c.height);
-  x.globalCompositeOperation = 'overlay';
-  x.drawImage(pile, 0, 0);
-  return tex(c);
 }
 
 /** A black lift plaque: floor over letter, a rule between. */

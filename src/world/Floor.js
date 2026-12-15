@@ -580,7 +580,13 @@ export function buildFloor(scene, shell, arena) {
   };
   for (const area of carpetAreas) {
     for (let x = area.minX + 1.4; x < area.maxX - 0.45; x += 3) {
-      for (let z = area.minZ + 0.9; z < area.maxZ - 0.65; z += 2.8) troffer(x, z, 0.6, 1.2);
+      for (let z = area.minZ + 0.9; z < area.maxZ - 0.65; z += 2.8) {
+        // In the desk views at 0:38 and 0:43 each diffuser fills one tile.
+        if (DESK_AREAS.includes(area)) {
+          const center = value => (Math.floor(value / .6) + .5) * .6;
+          troffer(center(x), center(z), .60, .60);
+        } else troffer(x, z, .60, 1.20);
+      }
     }
   }
   g = floor;
@@ -611,7 +617,7 @@ export function buildFloor(scene, shell, arena) {
   finish(KITCHEN, spray, .68, KITCHEN_CEIL, true);
   const width = KITCHEN.maxX - KITCHEN.minX;
   const middleX = (KITCHEN.maxX + KITCHEN.minX) / 2;
-  const kduct = mat(0xf1efea, { roughness: 0.65, metalness: 0.12 });
+  const kduct = mat(0xf1efea, { emissive: 0xa8a092, roughness: .78, metalness: .035 });
   for (const z of [KITCHEN.minZ + 0.8, KITCHEN.maxZ - 0.8]) {
     box(width, 0.2, 0.17, spray, middleX, KITCHEN_CEIL - 0.2, z, { cast: false });
     const duct = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, width, 16), kduct);
@@ -633,6 +639,13 @@ export function buildFloor(scene, shell, arena) {
   }
   box(0.16, KITCHEN_CEIL - DROP_CEIL, KITCHEN.maxZ - KITCHEN.minZ, wallMat,
     KITCHEN.minX, DROP_CEIL, (KITCHEN.minZ + KITCHEN.maxZ) / 2, { cast: false });
+
+  // The return desk ceiling meets the high kitchen deck along this edge.
+  // The 0:45 view shows a painted fascia above the lights and the open aisle below.
+  const fascia = mat(0xe1d8c7, { emissive: 0xaa9983, roughness: .93 });
+  const returnFace = box(width, KITCHEN_CEIL - DROP_CEIL, .08, fascia,
+    middleX, DROP_CEIL, KITCHEN.minZ, { cast: false });
+  returnFace.name = 'Kitchen return soffit';
 
   // ---- columns (wall planters hang on them)
   for (const [x, z] of COLUMNS) {
@@ -807,17 +820,31 @@ export function buildFloor(scene, shell, arena) {
   g = floor;
   const dining=arena.props.find(prop=>prop.file==='dining_table_wood_kitchen.glb');
   if(dining){
+    // A cross-joint interrupts the streaked walnut top at 1:01. The thin
+    // exposed edges have their own horizontal grain in the bottom of the atlas.
+    const walnut=finishMap(new URL('./textures/dining-walnut.webp',import.meta.url).href);
     dining.obj.traverse(mesh=>{
       if(!mesh.isMesh || mesh.material.name!=='walnut')return;
-      const pos=mesh.geometry.attributes.position,uv=new Float32Array(pos.count*2);
-      for(let i=0;i<pos.count;i++){
-        uv[2*i]=(pos.getZ(i)+.45)*1.35;
-        uv[2*i+1]=(pos.getX(i)+.90)*.69+pos.getY(i)*.15;
+      const {position,normal}=mesh.geometry.attributes;
+      const uv=new Float32Array(position.count*2);
+      for(let i=0;i<position.count;i++){
+        const x=(position.getX(i)+.90)/1.80, z=(position.getZ(i)+.45)/.90;
+        if(Math.abs(normal.getY(i))>.75){
+          uv[2*i]=.001+.998*x;
+          uv[2*i+1]=.201+.798*z;
+        }else{
+          uv[2*i]=Math.abs(normal.getX(i))>.7 ? .001+.998*z : .001+.998*x;
+          uv[2*i+1]=.001+.197*(position.getY(i)-.715)/.045;
+        }
       }
       mesh.geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
-      mesh.material.map=veneer;mesh.material.needsUpdate=true;
+      const finish=mesh.material;
+      finish.vertexColors=false;
+      finish.map=walnut;finish.envMap=binReflection;finish.envMapIntensity=.64;
+      finish.emissiveMap=walnut;finish.emissive.set('#7b6d5c');
+      finish.roughness=.34;finish.needsUpdate=true;
     });
-    const supplies=diningSupplies();
+    const supplies=diningSupplies(binReflection);
     supplies.position.copy(dining.obj.position);
     supplies.position.y=new THREE.Box3().setFromObject(dining.obj).max.y;
     supplies.quaternion.copy(dining.obj.quaternion);

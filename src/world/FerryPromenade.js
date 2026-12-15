@@ -1,5 +1,6 @@
 // OSM 659131332 and 659131334 locate the rear walk and its southern return.
 // Wharf 661723975 supplies the water edge and the boarding recesses to the north.
+import * as THREE from 'three';
 import { allowFootprint } from './WalkableFootprint.js';
 import { beam, turned } from './WaterfrontFixtures.js';
 
@@ -61,6 +62,93 @@ function waterfrontRail(w,m) {
   }
   w.box(m,0,w.length,.15,.195,-.034,.034);
   w.box(m,0,w.length,1.04,1.10,-.044,.044);
+}
+
+function cafeWharfEdge(w,solid) {
+  const core=solid('#7d7770'),stone=solid('#c4b6a4',.90);
+  const grain=new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href);
+  grain.colorSpace=THREE.SRGBColorSpace;grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
+  grain.anisotropy=4;
+  stone.map=grain;stone.emissiveMap=grain;stone.emissive.set('#6b655e');
+  stone.userData.wallTiling=true;stone.userData.wallBasis=[w.tx,w.tz];
+  const cap=stone.clone();cap.userData={groundTiling:true};
+  const stain=solid('#998878',.94);stain.emissive.set('#49453f');
+  // The rail stands on coping visibly wider than the posts. Its outside
+  // face shows short runoff marks beneath the joints in the photograph.
+  w.box(core,0,w.length,-.58,.046,-.23,.15);
+  const blocks=Math.ceil(w.length/2.58);
+  for(let i=0;i<blocks;i++){
+    const left=i*w.length/blocks+.006,right=(i+1)*w.length/blocks-.006;
+    w.panel(stone,left,right,-.58,.043,-.235);
+    const front=-.247;
+    w.box(cap,left,right,.044,.073,front,.16);
+    for(let j=0;j<4;j++){
+      const random=Math.abs(Math.sin(31.91*i+18.93*j+1.1));
+      const x=j===0 ? left+.014 : left+(right-left)*(.16+j*.18+.13*random);
+      const width=.005+.009*random,drop=.035+.26*random**3;
+      w.batch.triangle(stain,w.point(x-width,.042,-.236),w.point(x+width,.042,-.236),
+        w.point(x-width*.3,.042-drop,-.236));
+    }
+  }
+}
+
+// Perkins&Will's bayside view shows four iron panels between the broad
+// patinated piers. Only the straight café frontage is visible in that view.
+function cafeFrontRail(w,solid) {
+  const iron=solid('#3f4947',.54), green=solid('#627771',.62);
+  const bronze=solid('#ab9063',.41), patina=solid('#9da796',.52);
+  const count=Math.ceil(w.length/1.68), pitch=w.length/count;
+  const lower=.17, waist=.88, head=1.09;
+  w.box(iron,0,w.length,lower-.036,lower,-.024,.024);
+  w.box(iron,0,w.length,waist-.019,waist+.018,-.025,.025);
+  w.box(iron,0,w.length,head-.018,head+.015,-.030,.030);
+  for(let i=0;i<count;i++){
+    const start=i*pitch,step=pitch/14;
+    for(let j=0;j<14;j++){
+      const a=start+j*step,b=a+step;
+      // Angled metal straps make an open diamond header above the pickets.
+      for(const [y0,y1] of [[waist+.02,head-.02],[head-.02,waist+.02]]){
+        w.batch.quad(iron,w.point(a,y0-.009,0),w.point(b,y1-.009,0),
+          w.point(b,y1+.009,0),w.point(a,y0+.009,0));
+      }
+      const mid=(a+b)/2;
+      w.panel(iron,mid-.009,mid+.009,lower,waist);
+      w.batch.quad(iron,w.point(mid,lower,-.010),w.point(mid,lower,.010),
+        w.point(mid,waist,.010),w.point(mid,waist,-.010));
+    }
+  }
+  for(let i=0;i<=count;i++){
+    const u=i*pitch,[x,,z]=w.point(u,0,0);
+    if(i%4===0){
+      turned(w.batch,green,x,z,[[.045,.153],[.068,.163],[.113,.163],[.124,.148],
+        [.162,.148],[.17,.141],[1.125,.141],[1.143,.155],[1.17,.155]],8);
+      turned(w.batch,patina,x,z,[[1.168,.158],[1.192,.156],[1.217,.139],
+        [1.24,.103],[1.256,.057],[1.259,0]],16);
+    }else{
+      w.box(iron,u-.024,u+.024,.05,head+.015,-.027,.027);
+      turned(w.batch,bronze,x,z,[[head+.015,.029],[head+.029,.037],
+        [head+.051,.033],[head+.063,.019],[head+.066,0]],12);
+    }
+  }
+}
+
+// Open slats show a dark liner below the basket's flared mouth. The empty
+// upper band, beaded lower ring and dark green finish follow the same photo.
+function promenadeBasket(batch,solid,x,z) {
+  const enamel=solid('#32443a',.48), liner=solid('#252a25',.93);
+  turned(batch,liner,x,z,[[.096,.234],[.71,.250],[.737,.242],[.727,0]],28);
+  turned(batch,enamel,x,z,[[.050,.221],[.068,.272],[.097,.279],[.115,.271]],32);
+  turned(batch,enamel,x,z,[[.699,.269],[.718,.282],[.758,.282],[.77,.269]],32);
+  turned(batch,enamel,x,z,[[.842,.281],[.888,.322],[.901,.329],
+    [.914,.322],[.914,.293],[.895,.291]],32);
+  for(let i=0;i<32;i++){
+    const angle=i*2*Math.PI/32,half=.049;
+    const point=(da,y,r)=>[x+r*Math.cos(angle+da),y,z+r*Math.sin(angle+da)];
+    for(const [y0,r0,y1,r1] of [[.11,.265,.74,.272],[.74,.272,.846,.278],[.846,.278,.895,.312]]){
+      batch.quad(enamel,point(-half,y0,r0),point(-half,y1,r1),
+        point(half,y1,r1),point(half,y0,r0));
+    }
+  }
 }
 
 function buildCafeTables(batch,solid,point,iron,wood) {
@@ -152,10 +240,13 @@ export function buildBaysideWalk(batch,ground,wall,solid,point,rect) {
   for(const v of [58.65,61.2,63.75]) batch.floor(joint,rect(-110,111,v,v+.028),.05);
   for(let j=1;j<edge.length;j++) {
     const [u,v]=edge[j-1], [t,z]=edge[j], w=wall(point(u,v),point(t,z));
-    w.box(fascia,0,w.length,-.58,.045,-.085,.085);
+    const besideCafe=v===66.1 && z===66.1 && u===-48.8;
+    if(besideCafe)cafeWharfEdge(w,solid);
+    else w.box(fascia,0,w.length,-.58,.045,-.085,.085);
     for(let d=.65;d<w.length;d+=4.3) w.box(iron,d-.19,d+.19,-2.7,-.57,-.26,.10);
     // Leave the ends of the two mapped boarding fingers open at the water.
-    if (!(v>73.6 && z>73.6 && Math.abs(v-z)<.2)) waterfrontRail(w,rail);
+    if (besideCafe) cafeFrontRail(w,solid);
+    else if (!(v>73.6 && z>73.6 && Math.abs(v-z)<.2)) waterfrontRail(w,rail);
   }
   for(const [u,v] of benches) {
     const w=wall(point(u-1.18,v),point(u+1.18,v));
@@ -165,5 +256,5 @@ export function buildBaysideWalk(batch,ground,wall,solid,point,rect) {
   }
   buildCafeTables(batch,solid,point,iron,wood);
   const [x,z]=point(...bin);
-  turned(batch,iron,x,z,[[.046,.26],[.11,.30],[.81,.32],[.87,.34],[.93,.23],[.90,.18]],16);
+  promenadeBasket(batch,solid,x,z);
 }
