@@ -1018,11 +1018,11 @@ export class Lobby {
   /** A charcoal rug, pale lounge chairs and a low table, like the real lobby's sitting area. */
   _lounge() {
     const g = this.group;
-    const rt = rugTexture();
-    rt.repeat.set(RUG.w / 0.54, RUG.d / 0.54);
-    this._flat(RUG.w, RUG.d, new THREE.MeshStandardMaterial({ map: rt, roughness: 1 }), RUG.x, RUG.z, 0.005);
-    this._box(RUG.w, 0.012, 0.04, new THREE.MeshStandardMaterial({ color: '#1c1c1e', roughness: 1 }), RUG.x, 0, RUG.z - RUG.d / 2, { cast: false });
-    this._box(RUG.w, 0.012, 0.04, new THREE.MeshStandardMaterial({ color: '#1c1c1e', roughness: 1 }), RUG.x, 0, RUG.z + RUG.d / 2, { cast: false });
+    const { color, relief } = receptionRugTextures();
+    for (const map of [color, relief]) map.repeat.set(RUG.w / .76, RUG.d / .76);
+    const pile = new THREE.MeshStandardMaterial({ map: color, bumpMap: relief,
+      bumpScale: .0028, roughness: .98 });
+    this._flat(RUG.w, RUG.d, pile, RUG.x, RUG.z, .005);
     const { x, z } = RUG;
     const chair = makeReceptionChair(mulberry(209));
     this._loungeChair(x - 1.15, z - 0.45, Math.PI / 2, chair);
@@ -1030,8 +1030,10 @@ export class Lobby {
     this._loungeChair(x + 1.15, z - 0.45, -Math.PI / 2, chair);
     this._loungeChair(x + 1.15, z + 0.75, -Math.PI / 2, chair);
     // The plain low table sits between the upholstered chairs.
-    const dark = new THREE.MeshStandardMaterial({ color: '#2b2622', roughness: 0.35 });
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 32), dark);
+    const dark = new THREE.MeshStandardMaterial({ color: '#242423', roughness: .52 });
+    const edge = [[0,-.018],[.492,-.018],[.5,-.011],[.5,.008],[.495,.014],[0,.014]];
+    const top = new THREE.LatheGeometry(edge.map(([r,y]) => new THREE.Vector2(r,y)),48);
+    const t = new THREE.Mesh(top, dark);
     t.position.set(x, 0.4, z + 0.15);
     t.castShadow = t.receiveShadow = true;
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.38, 24), dark);
@@ -3050,41 +3052,55 @@ function graniteInlay() {
   return tex(c, false);
 }
 
-/** Rows of raised, offset tufts with narrow channels in the charcoal pile. */
-function rugTexture() {
-  const size = 256;
-  const [c, ctx] = canvas(size);
+// The pebble shapes under the lobby chairs in IMG_0209 are cut into rows
+// of charcoal pile. Wrap the impressions at both edges of the repeat.
+function receptionRugTextures() {
+  const size = 384;
+  const [height, ctx] = canvas(size);
   const random = mulberry(20918);
-  ctx.fillStyle = '#21242c';
+  ctx.fillStyle = '#242424';
   ctx.fillRect(0, 0, size, size);
-  for (let row = 0; row < 12; row++) {
-    for (let col = 0; col < 8; col++) {
-      const value = 42 + Math.floor(random()*12);
-      ctx.fillStyle = `rgb(${value},${value+4},${value+12})`;
-      const x = (col + 0.5 + 0.5*(row%2))*size/8;
-      const y = (row+0.5)*size/12;
-      const skew = (random()-0.5)*0.3;
-      for (const shift of [0,-size]) {
-        ctx.save();
-        ctx.translate(x+shift,y);
-        ctx.transform(1,0,skew,1,0,0);
-        ctx.beginPath();
-        ctx.roundRect(-15, -9.9, 30, 19.8, [6,9,5,8]);
-        ctx.fill();
-        ctx.restore();
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 6; col++) {
+      const x = (col + .5 + .5 * (row % 2)) * 64;
+      const y = (row + .5) * 48;
+      const radiusX = 30 + 2 * random(), radiusY = 22 + 2 * random();
+      const angle = (random() - .5) * .24;
+      const tone = Math.floor(185 + 35 * random());
+      ctx.fillStyle = `rgb(${tone},${tone},${tone})`;
+      for (const shiftX of [0, -size]) {
+        for (const shiftY of [-size, 0, size]) {
+          ctx.save();
+          ctx.translate(x + shiftX, y + shiftY);
+          ctx.rotate(angle);
+          ctx.beginPath();
+          ctx.roundRect(-radiusX, -radiusY, 2 * radiusX, 2 * radiusY, [14, 21, 12, 19]);
+          ctx.fill();
+          ctx.restore();
+        }
       }
     }
   }
-  const image = ctx.getImageData(0,0,size,size);
+  const [cloth, brush] = canvas(size);
+  const pixels = ctx.getImageData(0, 0, size, size);
+  const heights = pixels.data;
+  const dye = brush.createImageData(size, size);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const i = (y*size+x)*4;
-      const fiber = 3*Math.sin(x*Math.PI/2) + random()*8-4;
-      for (let channel = 0; channel < 3; channel++) image.data[i+channel] += fiber;
+      const i = (y * size + x) * 4;
+      const pile = heights[i] / 255;
+      const yarn = ((x + (y >> 1)) % 3 === 0 ? 3 : -2) + random() * 5;
+      const shade = 20 + pile * 31 + yarn;
+      dye.data[i] = shade;
+      dye.data[i+1] = shade + 1;
+      dye.data[i+2] = shade + 5;
+      dye.data[i+3] = 255;
     }
   }
-  ctx.putImageData(image,0,0);
-  return tex(c);
+  brush.putImageData(dye, 0, 0);
+  const relief = tex(height);
+  relief.colorSpace = THREE.NoColorSpace;
+  return { color: tex(cloth), relief };
 }
 
 // Bent plywood wraps around the grey seat pad in the tenant-lounge photograph.
@@ -3361,19 +3377,34 @@ function entryMatMaterial() {
   const [c, ctx] = canvas(width, depth);
   const pile = loopPileCanvas();
   const tile = pile.width;
-  ctx.fillStyle = '#515557';
+  ctx.fillStyle = '#454540';
   ctx.fillRect(0, 0, width, depth);
   ctx.save();
-  ctx.translate(width/2, depth*0.52);
-  ctx.scale(1.50, 1.05);
+  // IMG_0212, rectified against the mat binding. The zero has a break
+  // at each side and the diagonal of the two runs straight into its foot.
+  ctx.scale(width / 820, depth / 450);
+  ctx.fillStyle = ctx.strokeStyle = '#a69b7d';
+  ctx.lineWidth = 7;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(261,164);
+  ctx.bezierCurveTo(266,116,356,114,355,165);
+  ctx.bezierCurveTo(354,188,337,198,317,212);
+  ctx.lineTo(254,254);
+  ctx.lineTo(354,254);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(455,192,80,63,0,Math.PI-.055,2*Math.PI+.25);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(455,192,80,63,0,.37,Math.PI-.16);
+  ctx.stroke();
+  ctx.fillRect(553,130,7,125);
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#a29c86';
-  ctx.font = '200 270px "Helvetica Neue", Helvetica, sans-serif';
-  ctx.fillText('201', 0, 0);
-  ctx.font = '88px "Helvetica Neue", Helvetica, sans-serif';
-  ctx.fillText('S P E A R', 0, 98);
-  ctx.font = '30px "Helvetica Neue", Helvetica, sans-serif';
-  ctx.fillText('S A N   F R A N C I S C O', 0, 148);
+  ctx.font = '69px Georgia, serif';
+  ctx.fillText('S P E A R',410,325,306);
+  ctx.font = 'bold 20px Helvetica, Arial, sans-serif';
+  ctx.fillText('S A N   F R A N C I S C O',410,356,295);
   ctx.restore();
   ctx.globalCompositeOperation = 'overlay';
   ctx.fillStyle = ctx.createPattern(pile, 'repeat');
