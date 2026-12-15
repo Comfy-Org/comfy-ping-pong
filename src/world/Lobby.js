@@ -7,7 +7,7 @@ import { liftTerminal } from './LiftTerminal.js';
 import { addParkedScooters } from './ParkedScooters.js';
 import { addBicycleParking } from './BicycleParking.js';
 import { receptionCounterAccessories } from './ReceptionCounter.js';
-import { receptionLightStrands, dressLobbyTopiaries, corridorGarlands, entranceWreath } from './ReceptionLights.js';
+import { receptionLightStrands, dressLobbyTopiaries, planterGarlands, entranceWreath } from './ReceptionLights.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
 import {chestnutCarGlass,northPointSignals} from './PierTwentyNine.js';
 import { missionSteuartSignals, missionSteuartPedestrians } from './MissionSteuart.js';
@@ -1244,14 +1244,18 @@ export class Lobby {
       return bed;
     };
     // Along the Spear St glass by the chairs, and along the corridor's white wall.
-    for (const x of [-4.6, -2.6]) snakeTrough(x, FRONT_Z - 0.42, 1.8);
+    const windowBeds=[-4.6,-2.6].map(x=>snakeTrough(x,FRONT_Z-.42,1.8));
+    // In IMG_0209 the strand wraps the room side of each trough by the chairs.
+    for(const bed of windowBeds)bed.garlandSide=-1;
     // The right window has a pair of end-to-end troughs behind the sidewalk fern.
     for (const x of [11.25, 13.36]) snakeTrough(x, FRONT_Z - 0.39, 2.05);
     const corridorBeds=[-2.4,.4,2.9].map(x=>snakeTrough(x,L.minZ+.27,1.8,true,corridorSteel));
-    corridorGarlands(g,corridorBeds,this.reflections.environment('spear'),mulberry(210));
-    for(const bed of corridorBeds){
+    const decoratedBeds=[...corridorBeds,...windowBeds];
+    planterGarlands(g,decoratedBeds,this.reflections.environment('spear'),mulberry(210));
+    for(const bed of decoratedBeds){
+      const garlandZ=bed.z+(bed.garlandSide ?? 1)*.30;
       this.colliders.push({minX:bed.x-bed.length/2-.10,maxX:bed.x+bed.length/2+.10,
-        minZ:bed.z+.19,maxZ:bed.z+.41,name:'corridor garland'});
+        minZ:garlandZ-.11,maxZ:garlandZ+.11,name:bed.garlandSide===-1?'window garland':'corridor garland'});
     }
     snakeTrough(LIFTS.maxX - 0.30, LIFTS.minZ + 0.92, 1.15, false);
     addSnakePlanting(g, beds, rnd);

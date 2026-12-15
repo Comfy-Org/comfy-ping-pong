@@ -264,16 +264,16 @@ export function entranceWreath(environment) {
 
 // The garlands in IMG_0210 and IMG_0211 run on the floor and curl around
 // the ends of the snake-plant troughs, leaving a break between planters.
-export function corridorGarlands(group,beds,environment,random) {
+export function planterGarlands(group,beds,environment,random) {
   const tips=[],ornaments=[],lamps=[],tints=[];
   const palette=['#dcca8d','#dbd8cd','#f0e8d4','#b99b85','#9f8e59'].map(c=>new THREE.Color(c));
   for(const bed of beds){
     const left=bed.x-bed.length/2-.05,right=bed.x+bed.length/2+.05;
-    const face=bed.z+.31,turn=.16,run=right-left+2*turn;
+    const sideZ=bed.garlandSide ?? 1,turn=.16,run=right-left+2*turn;
     for(let i=0;i<=Math.ceil(run/.028);i++){
       const t=Math.min(i*.028,run);
       const x=THREE.MathUtils.clamp(left+t-turn,left,right);
-      const z=face-Math.max(turn-t,t-run+turn,0)+.012*Math.sin(9*t);
+      const z=bed.z+sideZ*(.31-Math.max(turn-t,t-run+turn,0)+.012*Math.sin(9*t));
       for(let side=-1;side<=1;side++){
         tips.push([x,.075+.018*random(),z+.046*side,side*.91+.5*random(),
           .4*random(),(i%2?1:-1)*(.76+.5*random()),.16+.046*random()]);
