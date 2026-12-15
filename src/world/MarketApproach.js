@@ -108,6 +108,7 @@ export function marketApproachZone(x,z) {
   if (onHarryBridgesPlaza(x,z)) return islandZone;
   const postal=postalLobbyZone(x,z);
   if (postal) return postal;
+  if(x>=-208 && x<=-182 && z>=5.1 && z<=9.65)return annexZone;
   if (x >= -233.5 && x <= -201.5 && z >= -80.1 && z <= 31) return annexZone;
   if (x >= -405 && x <= -228 && z >= -88 && z <= 7) return oneMarketZone;
   if (x >= -310 && x <= -227 && z >= -105.6 && z <= -100.4) return donCheeZone;

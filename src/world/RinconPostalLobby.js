@@ -1,6 +1,6 @@
-// Mission Street arm of the L-shaped public lobby. SF Landmark 107 records
+// Historic L-shaped public lobby. SF Landmark 107 records the Mission arm as
 // 208 ft long × 25 ft high. Width and fixture sizes are estimates from the plan
-// and The wub's July 2023 northeast-facing photograph on Wikimedia Commons.
+// and The wub’s July 2023 gallery photographs on Wikimedia Commons.
 import * as THREE from 'three';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 import { allowFootprint } from './WalkableFootprint.js';
@@ -10,6 +10,14 @@ const length = Math.hypot(-2.2,82.8), tx = -2.2/length, tz = 82.8/length;
 const start = 17.25, end = start+63.3984, front = -.68, back = -7.43;
 const floorY = .272, ceiling = floorY+7.62;
 const doors = [25.22,63.18];
+// OSM corridor 1589887166 turns toward the Spear door at its southwest end.
+const wingWidth=6.48, wingEnd=-23.48, wingCorner=end-wingWidth;
+// Scaled from the L-shaped mural plan. The Spear threshold falls beyond
+// the mural wall, down the short passage visible beneath the railroad scene.
+const muralEndD=-17.04, passageDepth=1.82;
+const caseD=-11.15, palmD=-14.35;
+const spearDoorD=-19.92, spearFaceU=82.85;
+export const spearEnds=[missionEnds[1],[-112.9,7]];
 const benches = [37.3,65.7];
 const cases = [22.1,32.2,42.9,52.5,69.4];
 const zone = {id:'rincon-annex-lobby',name:'Rincon Annex · Historic postal lobby'};
@@ -19,19 +27,36 @@ function ring(a,b,near,far) {
     [missionEnds[0][0]+tx*u-tz*d,missionEnds[0][1]+tz*u+tx*d]);
 }
 export function postalLobbyZone(x,z) {
-  if(x < -204 || x > -193 || z < -62 || z > 3)return null;
+  if(x < -204 || x > -177 || z < -62 || z > 10)return null;
   const dx=x-missionEnds[0][0], dz=z-missionEnds[0][1];
   const u=dx*tx+dz*tz,d=-dx*tz+dz*tx;
+  if(u>=wingCorner && u<=end && d>=wingEnd && d<=front)return zone;
+  if(u>=end && u<=spearFaceU+.45 && Math.abs(d-spearDoorD)<=1.11)return zone;
   return u>=start && u<=end && d>=back && d<=.42 ? zone : null;
 }
 export function postalFloor(ground,stone) {
   ground.floor(stone,ring(start,end,front,back),floorY);
+  ground.floor(stone,ring(wingCorner,end,back+.02,wingEnd),floorY);
+  ground.floor(stone,ring(end-.06,spearFaceU+.35,spearDoorD+1.1,spearDoorD-1.1),floorY);
+  // The surveyed Spear link is a concrete footway. Its small grade is estimated.
+  ground.floor(stone,ring(spearFaceU+.32,spearFaceU+3.3,spearDoorD+1.45,spearDoorD-1.45),
+    spearApronHeight);
   for(const u of doors)ground.floor(stone,ring(u-1.1,u+1.1,.56,front-.08),floorY);
+}
+function spearApronHeight(x,z) {
+  const u=(x-missionEnds[0][0])*tx+(z-missionEnds[0][1])*tz;
+  return .014+(floorY-.014)*Math.min(1,Math.max(0,(spearFaceU+3.25-u)/2.9));
 }
 export function allowPostalLobby(extend,colliders) {
   allowFootprint(ring(start,end,front,back),extend,.28,2);
+  allowFootprint(ring(wingCorner,end,back+1.15,muralEndD),extend,.28,2);
+  const center=end-wingWidth/2;
+  allowFootprint(ring(center-.96,center+.96,muralEndD+.85,muralEndD-passageDepth-.8),extend,.26);
+  allowFootprint(ring(wingCorner,end,muralEndD-passageDepth,wingEnd),extend,.28,2);
+  allowFootprint(ring(end-.9,spearFaceU+4.5,spearDoorD+1.05,spearDoorD-1.05),extend,.25);
   for(const u of doors)allowFootprint(ring(u-1.07,u+1.07,1.55,front-.85),extend,.26);
-  const fixtures=[...benches.map(u=>[ring(u-.57,u+.57,-3.75,-4.61),'postal lobby bench']),
+  const fixtures=[[ring(end-3.0,end-3.68,caseD+1,caseD-1),'Spear gallery display'],
+    [ring(end-3.11,end-3.85,palmD+.37,palmD-.37),'Spear gallery palm'],...benches.map(u=>[ring(u-.57,u+.57,-3.75,-4.61),'postal lobby bench']),
     ...cases.map(u=>[ring(u-1.17,u+1.17,front,front-.65),'postal exhibit case'])];
   for(const [corners,name] of fixtures){
     const xs=corners.map(p=>p[0]),zs=corners.map(p=>p[1]);
@@ -40,7 +65,7 @@ export function allowPostalLobby(extend,colliders) {
 }
 
 // Original artwork by Anton Refregier. Atlas cropped/resized from Carol M.
-// Highsmith's Jon B. Lovelace Collection, Library of Congress. Tile order is
+// Highsmith's Jon B. Lovelace Collection, Library of Congress.
 // See public/rincon-mural-credits.txt for image IDs, creators and licenses.
 // https://www.loc.gov/pictures/collection/highsm/item/2013630284/
 function murals(w,parent) {
@@ -58,7 +83,7 @@ function murals(w,parent) {
   // northeast end. Paintings face the aisle on opposite sides of the hall.
   for(const [i,u,width] of [[16,18.7,2.1],[17,22.2,4.98],[18,27.7,2.1],[0,32,4.98],[1,36.5,2.1],[2,41,4.98],[3,45.7,2.1],
     [4,50.1,4.98],[5,54.8,2.1],[6,59.2,4.98],[9,63.7,2.1],[7,68.3,4.98],[8,72.9,2.1]])side(i,u,width,back+.05,true);
-  for(const [i,u,width] of [[10,77,4.4],[11,67.9,2.29],[12,58.4,5.64],
+  for(const [i,u,width] of [[10,75.93,4.35],[11,67.9,2.29],[12,58.4,5.64],
     [19,48.95,5.0],[20,20.48,4.9],[13,39.45,4.9],[14,29.97,4.9]])side(i,u,width,front-.05);
   panel(15,[w.point(start+.15,4.25,front-.2),w.point(start+.15,4.25,back+.2),
     w.point(start+.15,6.48,back+.2),w.point(start+.15,6.48,front-.2)]);
@@ -71,7 +96,25 @@ function murals(w,parent) {
   mesh.name='Refregier mural gallery';parent.add(mesh);
 }
 
-export function buildPostalLobby(w,parent,solid) {
+function openPostalDoor(w,u,nickel) {
+  const along=p=>(p[0]-w.origin[0])*w.tx+(p[2]-w.origin[1])*w.tz;
+  const depth=p=>-(p[0]-w.origin[0])*w.tz+(p[2]-w.origin[1])*w.tx;
+  w.batch.cutPlanes([p=>along(p)-u+1.08,p=>u+1.08-along(p),p=>p[1]-.269,p=>2.5-p[1],
+    p=>depth(p)+1.3,p=>.5-depth(p)]);
+  for(const side of [-1,1]){
+    const jamb=u+side*1.08;
+    w.box(nickel,jamb-.035,jamb+.035,.27,2.51,-.69,.38);
+    // Park the glass leaves against the jambs, inside the opening.
+    const leaf=jamb-side*.06;
+    w.box(nickel,leaf-.019,leaf+.019,.29,.61,-.64,.34);
+    w.box(nickel,leaf-.019,leaf+.019,2.41,2.47,-.64,.34);
+    for(const d of [-.64,.31])w.box(nickel,leaf-.019,leaf+.019,.61,2.42,d,d+.031);
+    w.box(nickel,leaf-.035,leaf+.035,1.18,1.22,-.60,.27);
+  }
+  w.box(nickel,u-1.12,u+1.12,2.50,2.58,-.69,.38);
+}
+
+export function buildPostalLobby(w,spear,wall,parent,solid) {
   const plaster=solid('#e8e3d5'),green=solid('#839696',.36),dark=solid('#405653',.38);
   const brass=solid('#aa9871',.42), nickel=solid('#969b98',.31), terrazzo=solid('#96a08a',.26);
   const satin=solid('#8baba2',.35), joint=solid('#78877f',.42), foot=solid('#546461',.4);
@@ -92,42 +135,29 @@ export function buildPostalLobby(w,parent,solid) {
   const flat=(m,a,b,d1,d2,y)=>w.batch.floor(m,ring(a,b,d1,d2),y);
   // Subtract both walk-through openings from the exterior shell and its glazing.
   for(const u of doors){
-    const along=p=>(p[0]-w.origin[0])*tx+(p[2]-w.origin[1])*tz;
-    const depth=p=>-(p[0]-w.origin[0])*tz+(p[2]-w.origin[1])*tx;
-    w.batch.cutPlanes([p=>along(p)-u+1.08,p=>u+1.08-along(p),p=>p[1]-.269,p=>2.5-p[1],
-      p=>depth(p)+1.3,p=>.5-depth(p)]);
-    for(const side of [-1,1]){
-      const jamb=u+side*1.08;
-      box(nickel,jamb-.035,jamb+.035,.27,2.51,-.69,.38);
-      // Park the glass leaves against the jambs, inside the opening.
-      const leaf=jamb-side*.06;
-      box(nickel,leaf-.019,leaf+.019,.29,.61,-.64,.34);
-      box(nickel,leaf-.019,leaf+.019,2.41,2.47,-.64,.34);
-      for(const d of [-.64,.31])box(nickel,leaf-.019,leaf+.019,.61,2.42,d,d+.031);
-      box(nickel,leaf-.035,leaf+.035,1.18,1.22,-.60,.27);
-    }
-    box(nickel,u-1.12,u+1.12,2.50,2.58,-.69,.38);
+    openPostalDoor(w,u,nickel);
   }
   flat(terrazzo,start,end,front,back,floorY+.004);
   flat(plaster,start,end,front,back,ceiling);
-  for(const d of [back+.32,front-.32])flat(dark,start,end,d-.12,d+.12,floorY+.009);
+  for(const d of [back+.32,front-.32])flat(dark,start,d===back+.32?wingCorner:end,d-.12,d+.12,floorY+.009);
   for(let u=start+1.55;u<end;u+=1.55)flat(joint,u,u+.012,front,back,floorY+.006);
   for(let d=back+1.35;d<front;d+=1.35)flat(joint,start,end,d,d+.012,floorY+.006);
   for(const u of doors)flat(foot,u-.21,u+.21,front,back,floorY+.008);
-  for(const u of [start,end-.13])box(plaster,u,u+.13,floorY,ceiling,back,front);
+  box(plaster,start,start+.13,floorY,ceiling,back,front);
   for(const d of [front,back]){
     const sign=d===front?-1:1;
     const surface=(m,a,b,lo,hi,offset)=>w.panel(m,a,b,lo,hi,d+sign*offset);
-    surface(plaster,start,end,2.51,ceiling,0);
-    const spans=d===back?[[start,end]]:[[start,doors[0]-1.08],[doors[0]+1.08,doors[1]-1.08],[doors[1]+1.08,end]];
+    const wallEnd=d===back?wingCorner:end;
+    surface(plaster,start,wallEnd,2.51,ceiling,0);
+    const spans=d===back?[[start,wallEnd]]:[[start,doors[0]-1.08],[doors[0]+1.08,doors[1]-1.08],[doors[1]+1.08,end]];
     for(const [a,b] of spans){
       surface(green,a,b,floorY,4.18,.014);
       surface(dark,a,b,floorY,.52,.02);
       for(let y=.92;y<4.17;y+=.52)surface(joint,a,b,y,y+.012,.023);
       for(let u=a+1.55;u<b;u+=1.55)surface(joint,u,u+.012,.52,4.18,.024);
     }
-    surface(nickel,start,end,4.12,4.18,.031);
-    surface(brass,start,end,6.54,6.59,.026);
+    surface(nickel,start,wallEnd,4.12,4.18,.031);
+    surface(brass,start,wallEnd,6.54,6.59,.026);
   }
   for(let i=0;i<6;i++){
     const u=25.22+9.49*i;
@@ -138,6 +168,7 @@ export function buildPostalLobby(w,parent,solid) {
     for(let j=-1;j<=1;j++)w.panel(nickel,u+j*.75-.029,u+j*.75+.029,lo,6.49,front-.07);
     for(let y=lo+.80;y<6.48;y+=.82)w.panel(nickel,u-1.49,u+1.49,y,y+.03,front-.073);
     const counter=u+1.15;
+    if(counter+1.53>wingCorner)continue;
     w.panel(satin,counter-1.5,counter+1.5,.56,3.57,back+.057);
     for(const v of [-1.5,-.5,.5,1.5])w.panel(nickel,counter+v-.036,counter+v+.036,.56,3.57,back+.07);
     for(const y of [.6,1.05,3.48])w.panel(nickel,counter-1.53,counter+1.53,y,y+.053,back+.074);
@@ -146,18 +177,7 @@ export function buildPostalLobby(w,parent,solid) {
     const b=Math.min(end-.16,a+6.15),u=(a+b)/2,d=(front+back)/2;
     for(const edge of [front-.23,back+.23])flat(brass,a,b,edge-.048,edge+.048,ceiling-.018);
     for(const edge of [a,b])flat(brass,edge,edge+.067,back+.23,front-.23,ceiling-.018);
-    for(const v of [u-.44,u+.44])box(brass,v-.025,v+.025,ceiling-.48,ceiling,d-.03,d+.03);
-    const outline=[[-.68,-.6],[.68,-.6],[.88,-.4],[.88,.4],[.68,.6],[-.68,.6],[-.88,.4],[-.88,-.4]];
-    const at=(i,h,scale)=>w.point(u+outline[i][0]*scale,ceiling+h,d+outline[i][1]*scale);
-    const profile=[[-.46,.90],[-.50,1],[-.56,1],[-.58,.94],[-.63,.94],[-.65,.89],[-.72,.86]];
-    for(let i=0;i<8;i++){
-      const j=(i+1)%8;
-      for(let k=1;k<profile.length;k++){
-        const a=profile[k-1],b=profile[k];
-        w.batch.quad(k===6?milk:nickel,at(i,...a),at(j,...a),at(j,...b),at(i,...b));
-      }
-      w.batch.triangle(milk,at(i,-.72,.86),at(j,-.72,.86),w.point(u,ceiling-.72,d));
-    }
+    galleryPendant(w,u,d,brass,nickel,milk);
   }
   for(const u of benches){
     for(const v of [u-.50,u+.50])box(nickel,v-.03,v+.03,.275,.56,-4.59,-3.78);
@@ -184,5 +204,180 @@ export function buildPostalLobby(w,parent,solid) {
   farDoor(dark,-6.6,-1.5,.28,3.31,.15);
   for(let d=-6.6;d< -1.4;d+=1.27)farDoor(nickel,d,d+.045,.28,3.31,.17);
   farDoor(nickel,-6.6,-1.5,1.18,1.25,.17);
+  const toXZ=([x,,z])=>[x,z];
+  const wing=wall(toXZ(w.point(end,0,front)),toXZ(w.point(end,0,wingEnd)));
+  openPostalDoor(spear,-spearDoorD,nickel);
+  buildSpearGallery(wing,parent,{plaster,green,dark,brass,nickel,joint,foot,milk,day,terrazzo,satin},solid);
   murals(w,parent);
+}
+
+function galleryPendant(w,u,d,brass,nickel,milk) {
+  for(const v of [u-.44,u+.44])w.box(brass,v-.025,v+.025,ceiling-.48,ceiling,d-.03,d+.03);
+  const outline=[[-.68,-.6],[.68,-.6],[.88,-.4],[.88,.4],[.68,.6],[-.68,.6],[-.88,.4],[-.88,-.4]];
+  const at=(i,h,scale)=>w.point(u+outline[i][0]*scale,ceiling+h,d+outline[i][1]*scale);
+  const profile=[[-.46,.90],[-.50,1],[-.56,1],[-.58,.94],[-.63,.94],[-.65,.89],[-.72,.86]];
+  for(let i=0;i<8;i++){
+    const j=(i+1)%8;
+    for(let k=1;k<profile.length;k++){
+      const a=profile[k-1],b=profile[k];
+      w.batch.quad(k===6?milk:nickel,at(i,...a),at(j,...a),at(j,...b),at(i,...b));
+    }
+    w.batch.triangle(milk,at(i,-.72,.86),at(j,-.72,.86),w.point(u,ceiling-.72,d));
+  }
+}
+
+// The two arms meet between panels 13 and 14 in the July 2023 interior photograph.
+function buildSpearGallery(w,parent,m,solid) {
+  const corner=front-back, width=wingWidth, limit=front-muralEndD;
+  const entrance=front-spearDoorD, sill=spearFaceU-end;
+  const quad=(mat,...p)=>w.batch.quad(mat,...p.map(([u,y,d])=>w.point(u,y,d)));
+  const flat=(mat,a,b,d,e,y)=>quad(mat,[a,y,d],[b,y,d],[b,y,e],[a,y,e]);
+  const box=(...args)=>w.box(...args);
+  const floor=m.terrazzo.clone(), tile=m.green.clone();
+  tile.color.set('#5f7771');tile.emissive.set('#9aaea6');tile.emissiveIntensity=.21;
+  const probe=new RoomReflectionProbe(new URL('./textures/rincon-spear-probe.webp',import.meta.url).href,{
+    origin:missionEnds[0],axis:[tx,tz],min:[wingCorner,floorY,muralEndD],max:[end,ceiling,front],capture:[77.42,2,-10.7],
+  });
+  probe.apply(floor,{strength:.57,blur:2.15,normalWeight:.31});
+  probe.apply(tile,{strength:.25,blur:2.35,normalWeight:.22});
+  flat(floor,corner,w.length,-width,0,floorY+.004);
+  flat(m.plaster,corner,w.length,-width,0,ceiling);
+  for(const side of [-width+.3,-.3])flat(m.foot,corner,limit,side-.12,side+.12,floorY+.01);
+  for(const v of [corner+.2,entrance,limit-.35])flat(m.foot,v-.20,v+.20,-width,0,floorY+.011);
+  const inset=m.foot.clone();inset.color.set('#46554a');
+  flat(inset,corner,limit-.4,-width+.4,-width+1.62,floorY+.007);
+  for(let v=corner+1.45;v<limit;v+=1.55)flat(m.joint,v,v+.012,-width,0,floorY+.007);
+  for(let d=-width+1.35;d<0;d+=1.35)flat(m.joint,corner,limit,d,d+.012,floorY+.007);
+
+  function wallBand(a,b,depth,sign,bottom=floorY) {
+    const face=(mat,lo,hi,offset)=>w.panel(mat,a,b,lo,hi,depth+sign*offset);
+    face(m.plaster,Math.max(bottom,4.12),ceiling,0);
+    face(tile,bottom,4.18,.014);
+    if(bottom<.52)face(m.foot,bottom,.52,.02);
+    for(let y=.92;y<4.17;y+=.52)if(y>=bottom)face(m.joint,y,y+.018,.023);
+    for(let v=a+1.65;v<b;v+=1.65)w.panel(m.joint,v,v+.012,Math.max(.52,bottom),4.18,depth+sign*.024);
+    face(m.nickel,4.12,4.18,.032);face(m.brass,6.54,6.59,.025);
+  }
+  wallBand(corner,w.length,-width,1);
+  wallBand(0,entrance-1.08,0,-1);
+  wallBand(entrance+1.08,w.length,0,-1);
+  wallBand(entrance-1.08,entrance+1.08,0,-1,2.5);
+  // Short vestibule between the gallery and the Spear facade.
+  for(const v of [entrance-1.11,entrance+1.08])box(m.green,v,v+.03,floorY,2.52,0,sill+.18);
+  flat(m.plaster,entrance-1.1,entrance+1.1,0,sill+.18,2.52);
+  flat(floor,entrance-1.08,entrance+1.08,0,sill+.32,floorY+.005);
+
+  const nearJamb=-(width+1.92)/2, farJamb=nearJamb+1.92;
+  const endFace=(mat,d,e,lo,hi,v)=>quad(mat,[v,lo,d],[v,lo,e],[v,hi,e],[v,hi,d]);
+  endFace(m.plaster,-width,0,4.14,ceiling,limit);
+  endFace(tile,-width,nearJamb,floorY,4.18,limit);
+  endFace(tile,farJamb,0,floorY,4.18,limit);
+  endFace(m.joint,nearJamb,farJamb,2.99,4.18,limit);
+  // Both faces of the partition bound the public connector.
+  endFace(tile,-width,0,floorY,4.18,w.length);
+  endFace(m.plaster,-width,0,4.18,ceiling,w.length);
+  for(let y=.92;y<4.17;y+=.52)endFace(m.joint,-width,0,y,y+.016,w.length-.012);
+  endFace(m.foot,-width,0,floorY,.52,w.length-.02);
+  endFace(tile,-width,nearJamb,floorY,ceiling,limit+passageDepth);
+  endFace(tile,farJamb,0,floorY,ceiling,limit+passageDepth);
+  endFace(m.plaster,nearJamb,farJamb,2.99,ceiling,limit+passageDepth);
+  for(const d of [nearJamb,farJamb])w.panel(m.foot,limit,limit+passageDepth,floorY,3.01,d);
+  flat(m.foot,limit,limit+passageDepth,nearJamb,farJamb,floorY);
+  flat(m.foot,limit,limit+passageDepth,nearJamb,farJamb,3.01);
+
+  for(const c of [corner+4.82]){
+    w.panel(m.satin,c-1.36,c+1.36,.60,3.57,-width+.048);
+    for(const v of [c-1.36,c-.45,c+.45,c+1.36])w.panel(m.nickel,v-.027,v+.027,.60,3.57,-width+.055);
+    for(const y of [.64,1.14,3.52])w.panel(m.nickel,c-1.36,c+1.36,y,y+.04,-width+.06);
+  }
+  const sash=front+10.43;
+  w.panel(m.day,sash-1.5,sash+1.5,1.23,6.48,-.069);
+  for(const dv of [-.75,0,.75])w.panel(m.nickel,sash+dv-.03,sash+dv+.03,1.23,6.48,-.074);
+  for(let y=2;y<6.48;y+=.82)w.panel(m.nickel,sash-1.50,sash+1.50,y,y+.035,-.077);
+  for(let a=corner;a<w.length-.6;a+=6.3){
+    const b=Math.min(w.length-.14,a+6.12);
+    for(const d of [-width+.24,-.24])flat(m.brass,a,b,d-.045,d+.045,ceiling-.018);
+    for(const edge of [a,b])flat(m.brass,edge,edge+.065,-width+.24,-.24,ceiling-.018);
+    galleryPendant(w,(a+b)/2,-width/2,m.brass,m.nickel,m.milk);
+  }
+  // Grilles between the first three Spear paintings have perforated aluminum faces.
+  for(const v of [corner+2.26,corner+7.98]){
+    w.panel(m.nickel,v-.28,v+.28,4.25,6.48,-width+.045);
+    for(let col=0;col<4;col++)for(let row=0;row<16;row++){
+      const u=v-.21+col*.14,y=4.34+row*.131;
+      quad(m.foot,[u-.043,y,-width+.051],[u,y+.05,-width+.051],
+        [u+.043,y,-width+.051],[u,y-.05,-width+.051]);
+    }
+  }
+  const board=front-caseD,center=-3.34;
+  for(const u of [board-.86,board+.86]){
+    box(m.nickel,u-.045,u+.045,.30,1.49,center-.25,center-.17);
+    box(m.nickel,u-.045,u+.045,.30,1.49,center+.17,center+.25);
+    box(m.foot,u-.09,u+.09,.28,.33,center-.34,center+.34);
+  }
+  const card=solid('#c7c2a8'),ink=solid('#65716c'),panelPhoto=solid('#87867a');
+  for(const side of [-1,1]){
+    const display=(mat,a,b,h1,h2,lift)=>{
+      const pt=(u,h)=>[u,h,center+side*((1.81-h)*.58+lift)];
+      quad(mat,pt(a,h1),pt(b,h1),pt(b,h2),pt(a,h2));
+    };
+    display(m.nickel,board-1.01,board+1.01,1.03,1.81,0);
+    display(m.dark,board-.96,board+.96,1.07,1.77,.005);
+    for(let i=0;i<5;i++){
+      const a=board-.90+i*.37;
+      display(card,a,a+.30,1.12,1.70,.009);
+      const top=i%2===0?1.64:1.51;
+      display(panelPhoto,a+.035,a+.265,top-.18,top,.014);
+      for(let j=0;j<4;j++)display(ink,a+.03,a+.26-.025*(j%2),1.14+j*.031,1.15+j*.031,.014);
+      display(ink,a+.035,a+.23,1.66,1.68,.014);
+    }
+  }
+  const palm=front-palmD,soil=solid('#3e3831'),leaf=solid('#426c43'),stem=solid('#81724c');
+  box(m.foot,palm-.39,palm+.39,floorY,.55,-3.88,-3.08);
+  flat(soil,palm-.35,palm+.35,-3.84,-3.12,.56);
+  for(let n=0;n<13;n++){
+    const a=n*2.4,dx=Math.cos(a),dz=Math.sin(a),tip=2.0+.69*Math.sin(n*1.37)**2;
+    const branch=t=>[palm+dx*(.06+t*1.14),.53+t*(tip+2.60)-t*t*2.9,-3.48+dz*(.06+t*1.14)];
+    for(let j=0;j<20;j++){
+      const t=j/20,b=branch(t),c=branch(t+1/20);
+      quad(stem,b,[b[0]+.018,b[1],b[2]+.012],[c[0]+.018,c[1],c[2]+.012],c);
+      if(j<8)continue;
+      const reach=.24*Math.sin((j-6)*.21);
+      for(const s of [-1,1])w.batch.triangle(leaf,w.point(...b),w.point(...c),
+        w.point(c[0]-dz*s*reach+dx*.17,c[1]-.21,c[2]+dx*s*reach+dz*.17));
+    }
+  }
+  spearMurals(w,parent,corner,limit,width);
+}
+
+function spearMurals(w,parent,corner,limit,width) {
+  const positions=[],uv=[];
+  function panel(i,bl,br,from=0,to=1){
+    const x=i%3/3,y=1-Math.floor(i/3)/2;
+    const left=x+(from+.001)/3,right=x+(to-.001)/3;
+    const corners=[w.point(bl[0],4.25,bl[1]),w.point(br[0],4.25,br[1]),
+      w.point(br[0],6.48,br[1]),w.point(bl[0],6.48,bl[1])];
+    const coords=[[left,y-.499],[right,y-.499],[right,y-.001],[left,y-.001]];
+    for(const k of [0,1,2,0,2,3]){positions.push(...corners[k]);uv.push(...coords[k]);}
+  }
+  const inner=-width+.053;
+  panel(0,[corner+.03,inner],[corner+1.77,inner]);
+  panel(1,[corner+2.67,inner],[corner+7.47,inner]);
+  // Building the Railroad wraps from the inner wall across the end and back
+  // onto the street wall. Its image continues around both corners.
+  const wrap=.94/(width+1.88);
+  panel(2,[limit-.96,inner],[limit-.025,inner],0,wrap);
+  panel(2,[limit-.025,inner],[limit-.025,-.052],wrap,1-wrap);
+  panel(2,[limit-.025,-.052],[limit-.96,-.052],1-wrap,1);
+  panel(3,[limit-1.02,-.053],[limit-7.27,-.053]);
+  panel(4,[6.9,-.053],[4.5,-.053]);
+  // The Sand Lot Riots is on the Mission wall beside the outside corner.
+  panel(5,[.06,-.028],[.06,-2.16]);
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  const map=new THREE.TextureLoader().load(new URL('./textures/rincon-spear-murals.webp',import.meta.url).href);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide}));
+  mesh.name='Spear Street mural gallery';parent.add(mesh);
 }
