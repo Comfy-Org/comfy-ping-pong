@@ -729,7 +729,24 @@ export function buildFloor(scene, shell, arena) {
     cabinets.add(body, cap);
   }
   // The blue hashtag stands on the booth table against a pale blue-violet alcove wall.
-  box(1.88, 2.52, 0.08, mat(0xcac4d5, { emissive: 0x29243b }), BOOTH_X, 0,
+  const felt = document.createElement('canvas');
+  felt.width = felt.height = 128;
+  const fiber = felt.getContext('2d');
+  fiber.fillStyle = '#aca9ba';
+  fiber.fillRect(0,0,128,128);
+  let thread = 931;
+  const nextFiber = () => (thread = (Math.imul(thread,1664525)+1013904223) >>> 0) / 4294967296;
+  for (let i=0; i<4200; i++) {
+    const x = nextFiber()*128, y = nextFiber()*128;
+    fiber.strokeStyle = i%3 ? 'rgba(51,48,65,.14)' : 'rgba(231,230,235,.30)';
+    fiber.beginPath();
+    fiber.moveTo(x,y);
+    fiber.lineTo(x+nextFiber()*2.4-1.2,y+.4+nextFiber()*1.7);
+    fiber.stroke();
+  }
+  const weave = canvasTex(felt);
+  weave.repeat.set(5,6);
+  box(1.88, 2.52, 0.08, mat(0xffffff, { map: weave, roughness: 1 }), BOOTH_X, 0,
     KITCHEN.maxZ - 0.15, { cast: false });
   boothSign(g, BOOTH_X, KITCHEN.maxZ - 0.42);
   g = floor;
@@ -944,25 +961,63 @@ function hideShell(shell) {
 
 /** A freestanding acrylic sign, with the blue light on the wall baked into a soft decal. */
 function boothSign(group, x, z) {
-  const caseMaterial = new THREE.MeshStandardMaterial({ color: 0x242734 });
-  const luminousFace = new THREE.MeshBasicMaterial({ color: 0x39b9ff, toneMapped: false });
-  const height = 0.82;
-  for (const [side, y, length, tilt] of [
-    [-0.14, height / 2, height, -0.12], [0.14, height / 2, height, -0.12],
-    [0, 0.28, 0.64, Math.PI / 2], [0, 0.54, 0.64, Math.PI / 2],
-  ]) {
-    for (const [material, width, depth, offset] of [[caseMaterial, 0.105, 0.09, 0], [luminousFace, 0.08, 0.012, -0.05]]) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(width, length, depth), material);
-      bar.rotation.z = tilt;
-      bar.position.set(x + side, 0.76 + y, z + offset);
-      group.add(bar);
-    }
-  }
+  // Outline the joined acrylic strokes and their central opening so the
+  // two crossbars share a continuous luminous face at the intersections.
+  const outer = [
+    [-.19,0],[-.09,0],[-.09,.23],[.085,.23],[.085,0],[.185,0],
+    [.185,.23],[.31,.23],[.31,.33],[.185,.33],[.185,.49],[.31,.49],
+    [.31,.59],[.185,.59],[.185,.82],[.085,.82],[.085,.59],[-.09,.59],
+    [-.09,.82],[-.19,.82],[-.19,.59],[-.31,.59],[-.31,.49],[-.19,.49],
+    [-.19,.33],[-.31,.33],[-.31,.23],[-.19,.23],
+  ];
+  const hole = [[-.09,.33],[-.09,.49],[.085,.49],[.085,.33]];
+  const slope = (u,v) => u + .13 * (v - .41);
+  const outline = (path, points) => {
+    points.forEach(([u,v],i) => i ? path.lineTo(slope(u,v),v) : path.moveTo(slope(u,v),v));
+    path.closePath();
+    return path;
+  };
+  const shape = outline(new THREE.Shape(),outer);
+  shape.holes.push(outline(new THREE.Path(),hole));
+  const sign = new THREE.Group();
+  sign.position.set(x,.76,z);
+  sign.rotation.y = Math.PI;
+  group.add(sign);
+  const casing = new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{
+    depth:.075,bevelEnabled:true,bevelSize:.005,bevelThickness:.005,bevelSegments:2,
+  }),new THREE.MeshStandardMaterial({color:0x242734,roughness:.4}));
+  sign.add(casing);
+
+  const faceCanvas = document.createElement('canvas');
+  faceCanvas.width = 192; faceCanvas.height = 208;
+  const face = faceCanvas.getContext('2d');
+  face.setTransform(240,0,0,-240,96,204);
+  const diffuser = face.createRadialGradient(0,.40,.04,0,.41,.52);
+  diffuser.addColorStop(0,'#6affff');
+  diffuser.addColorStop(.64,'#28caff');
+  diffuser.addColorStop(1,'#1476ff');
+  face.fillStyle = diffuser;
+  face.fillRect(-.4,-.02,.8,.88);
+  const edge = new Path2D();
+  outline(edge,outer); outline(edge,hole);
+  face.lineJoin = 'round';
+  face.strokeStyle = '#2849bd'; face.lineWidth = .031; face.stroke(edge);
+  face.strokeStyle = '#20283d'; face.lineWidth = .013; face.stroke(edge);
+  const faceGeo = new THREE.ShapeGeometry(shape);
+  const xy = faceGeo.getAttribute('position'), uv = faceGeo.getAttribute('uv');
+  for (let i=0; i<xy.count; i++)
+    uv.setXY(i,(96+240*xy.getX(i))/192,(4+240*xy.getY(i))/208);
+  const lit = new THREE.Mesh(faceGeo,new THREE.MeshBasicMaterial({
+    map:canvasTex(faceCanvas),toneMapped:false,
+  }));
+  lit.position.z = .081;
+  sign.add(lit);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext('2d');
   const glow = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-  glow.addColorStop(0, 'rgba(49,116,255,0.67)');
+  glow.addColorStop(0, 'rgba(42,110,255,0.76)');
+  glow.addColorStop(.45, 'rgba(69,82,244,0.48)');
   glow.addColorStop(1, 'rgba(59,82,255,0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, 128, 128);
@@ -971,6 +1026,11 @@ function boothSign(group, x, z) {
   wash.rotation.y = Math.PI;
   wash.position.set(x, 1.24, KITCHEN.maxZ - 0.196);
   group.add(wash);
+  // On the 70 cm wide white top the blue spill is strongest at the feet.
+  const tabletop = new THREE.Mesh(new THREE.PlaneGeometry(.65,.52),wash.material);
+  tabletop.rotation.x = -Math.PI / 2;
+  tabletop.position.set(x,.752,z-.17);
+  group.add(tabletop);
 }
 
 /** Add keyboards and mice in two draw calls across all workstations, using their fitted height. */
