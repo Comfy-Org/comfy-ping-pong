@@ -288,7 +288,8 @@ export class SproCafe {
       faces.push(...cap.map((tri) => tri.map((i) => i + corners)), ...cap.map((tri) => [...tri].reverse()));
       return folds(points, faces);
     };
-    this.mesh(wrap(lower, upper), this.white).castShadow = true;
+    this.mesh(wrap(lower, upper, true), this.white).castShadow = true;
+    this.chilledDisplay(lower,upper);
     this.mesh(wrap(underside, rim, true), soffit).castShadow = true;
     const crease = (a, b, t, offset) => [
       a[0] + t * (b[0] - a[0]),
@@ -337,6 +338,45 @@ export class SproCafe {
     this.counterDisplay();
   }
 
+  // Matt's corridor photo shows a black, internally lit drinks shelf set
+  // into the white counter directly below the glass pastry case.
+  chilledDisplay(lower,upper) {
+    const [a,b]=upper, length=Math.hypot(b[0]-a[0],b[2]-a[2]);
+    const nx=(a[2]-b[2])/length, nz=(b[0]-a[0])/length;
+    const lo=.12,hi=.53,sill=.60,head=.96,depth=.21;
+    const point=(u,y,inset=0)=>{
+      const level=(y-lower[0][1])/(a[1]-lower[0][1]);
+      const x=THREE.MathUtils.lerp(lower[0][0],a[0],level);
+      const z=THREE.MathUtils.lerp(lower[0][2],a[2],level);
+      return [x+(b[0]-a[0])*u-inset*nx,y,z+(b[2]-a[2])*u-inset*nz];
+    };
+    const quad=(mat,a,b,c,d)=>this.mesh(folds([a,b,c,d],[[0,1,2],[0,2,3]]),mat);
+    const face=(mat,u,v,y,h,inset=0)=>quad(mat,point(u,y,inset),point(v,y,inset),point(v,h,inset),point(u,h,inset));
+    const base=lower[0][1], top=a[1];
+    face(this.white,0,lo,base,top);
+    face(this.white,hi,1,base,top);
+    face(this.white,lo,hi,base,sill);
+    face(this.white,lo,hi,head,top);
+    const liner=finish('#292d2c',.50,{side:THREE.DoubleSide});
+    face(liner,lo,hi,sill,head,depth);
+    for(const u of [lo,hi]) quad(liner,point(u,sill),point(u,sill,depth),point(u,head,depth),point(u,head));
+    for(const y of [sill,head]) quad(liner,point(lo,y),point(hi,y),point(hi,y,depth),point(lo,y,depth));
+    face(liner,lo,hi,sill,sill+.028);
+    face(liner,lo,hi,head-.025,head);
+    face(this.light,lo+.012,hi-.012,head-.040,head-.027,.026);
+    const colors=['#3d6b62','#789677','#aaa355','#d08136','#b36848'].map(color=>finish(color,.39));
+    for(let i=0;i<10;i++){
+      const [x,,z]=point(lo+.024+i*.026,sill,.102);
+      this.cylinder(.037,.037,.139,colors[Math.floor(i/2)],x,sill+.009,z);
+      this.cylinder(.034,.037,.006,this.steel,x,sill+.148,z);
+    }
+    for(const u of [hi-.085,hi-.040]){
+      const [x,,z]=point(u,sill,.094);
+      this.cylinder(.052,.042,.089,this.cork,x,sill+.008,z);
+      this.cylinder(.054,.052,.009,this.white,x,sill+.097,z);
+    }
+  }
+
   // Front counter seen through the lobby glass in IMG_0211. The products
   // and dimensions are estimated against the register and espresso taps.
   counterDisplay() {
@@ -355,13 +395,6 @@ export class SproCafe {
     for(const y of [base+.046,1.259,1.403,top-.013]){
       this.box(depth-.016,.009,width-.016,this.glass,x,y,z,false);
       this.box(.012,.016,width,lip,x+depth/2,y-.004,z,false);
-    }
-    // Colored drinks behind the low rail with a bright ring of aluminum on top.
-    const cans=['#485a58','#aaa63c','#e0993c','#c46a44','#b6b5a4','#b34e44'].map(c=>finish(c,.35));
-    for(let i=0;i<10;i++){
-      const cz=z-.373+i*.082;
-      this.cylinder(.030,.030,.094,cans[i%cans.length],x+.072,1.086,cz);
-      this.cylinder(.028,.030,.008,this.steel,x+.072,1.180,cz);
     }
     // Keep clear strips of glass between the trays and the end posts.
     for(const [y,n] of [[1.269,3],[1.414,2]]){
