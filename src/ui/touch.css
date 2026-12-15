@@ -71,10 +71,10 @@ body.touch .terminal .crt { padding: max(14px, env(safe-area-inset-top, 0px)) ma
   -webkit-user-select: none; user-select: none; }
 .touch-ui button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
-/* What shows where: walk and seat have the stick; only walk has the run button; the menu has nothing. */
+/* What shows where: walk, seat and ride (a scooter) have the stick; walk and ride have the run button; the menu has nothing. */
 .touch-ui .tc-stick, .touch-ui .tc-run, .touch-ui .tc-super, .touch-ui .tc-coach { display: none; }
-.touch-ui[data-mode='walk'] .tc-stick, .touch-ui[data-mode='seat'] .tc-stick { display: block; }
-.touch-ui[data-mode='walk'] .tc-run { display: grid; }
+.touch-ui[data-mode='walk'] .tc-stick, .touch-ui[data-mode='seat'] .tc-stick, .touch-ui[data-mode='ride'] .tc-stick { display: block; }
+.touch-ui[data-mode='walk'] .tc-run, .touch-ui[data-mode='ride'] .tc-run { display: grid; }
 .touch-ui[data-mode='walk'] .tc-coach { display: block; }
 .touch-ui[data-mode='match'].super .tc-super { display: block; }
 .touch-ui[data-mode='menu'] > *, .touch-ui[data-mode='terminal'] .tc-more { display: none !important; }
@@ -117,7 +117,7 @@ body.touch .terminal .crt { padding: max(14px, env(safe-area-inset-top, 0px)) ma
 /* Bottom right, by the thumb that looks: the F one biggest and lowest, the others above it. */
 .tc-actions { position: absolute; right: var(--pad); bottom: var(--pad); display: flex; flex-direction: column-reverse;
   align-items: flex-end; gap: 10px; max-width: min(64vw, 320px); }
-.touch-ui[data-mode='walk'] .tc-actions { bottom: calc(var(--pad) + var(--btn) + 14px); }
+.touch-ui[data-mode='walk'] .tc-actions, .touch-ui[data-mode='ride'] .tc-actions { bottom: calc(var(--pad) + var(--btn) + 14px); }
 /* At a board, the hoop or a desk the whole screen is for playing: they go up in the corner. */
 .touch-ui[data-mode='chess'] .tc-actions, .touch-ui[data-mode='hoops'] .tc-actions {
   top: calc(var(--pad) + 54px); bottom: auto; flex-direction: column; }

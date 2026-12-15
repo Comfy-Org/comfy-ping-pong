@@ -123,7 +123,9 @@ export class EdgeHints {
     const ex = g.explore;
     const me = g.players[g.localSide];
     const w = me?.walk;
-    const walking = this.on && ex.active && !!w && !w.sit && !ex.cinematic && !ex.chess?.seated && !ex.seats?.current && !ex.hoops?.playing;
+    // (On a scooter you're still the one steering: world/Scooter.js. Anything else scripted, they're away.)
+    const riding = !!ex.cinematic?.ride;
+    const walking = this.on && ex.active && !!w && !w.sit && (!ex.cinematic || riding) && !ex.chess?.seated && !ex.seats?.current && !ex.hoops?.playing;
     this.show += ((walking ? 1 : 0) - this.show) * (1 - Math.exp(-(walking ? 5 : 9) * dt));
     if (!walking && this.show < 0.01) {
       this.show = this.bump = 0;
@@ -148,7 +150,7 @@ export class EdgeHints {
 
     // Walking into an edge: the pegs there brighten, most as you first touch it.
     let pressed = false;
-    const v = ex._vel;
+    const v = riding ? ex.cinematic.vel : ex._vel;
     if (v && v.x * v.x + v.z * v.z > 0.04) {
       const e = this._edges;
       let best = this.gap * 0.8;

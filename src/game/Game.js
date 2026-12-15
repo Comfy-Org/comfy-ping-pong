@@ -24,6 +24,7 @@ import { quality, tune, fitTextures } from '../render/Quality.js';
 import { Warmup } from '../render/Warmup.js';
 import { Loading } from './Loading.js';
 import { EdgeHints } from '../world/EdgeHints.js';
+import { Scooters } from '../world/Scooter.js';
 
 /** Split a spin vector into topspin (+) / backspin (−) and sidespin, relative to travel. */
 function spinParts(vel, spin) {
@@ -116,6 +117,7 @@ export class Game {
     this.away = [false, false];
     this.explore = new Explore(this);
     this.edgeHints = new EdgeHints(this); // where you can't walk, shown at your feet
+    this.scooters = new Scooters(this); // parked out on the street, to ride
 
     this._applyViewpoint();
     this._bindKeys();
@@ -395,6 +397,8 @@ export class Game {
     net.on('walk', (m) => {
       this.players[remote].setWalkTarget(m.x, m.z, m.yaw, m.s);
       this._theirWorld = m.w ?? 'office';
+      // On a scooter (they're only out on the street, and only seen from there).
+      this.scooters.applyRemote(remote, this._theirWorld === 'lobby' && this.explore.world === 'lobby' ? m.rd : 0);
       // On another floor, their chairs aren't ours.
       if (this._theirWorld !== this.explore.world) {
         this.explore.chess?.applyRemoteSit(remote, false);
@@ -677,6 +681,7 @@ export class Game {
       for (const c of this.controllers) c.update(dt, this);
     }
     this.explore.update(dt);
+    this.scooters.update(dt);
     this.edgeHints.update(dt);
     this._showOpponent();
 
@@ -706,7 +711,8 @@ export class Game {
         const cf = this.explore.coffee?.netState();
         const pd = this.explore.surfaces?.netState();
         const world = this.explore.world;
-        this.net.send({ t: 'walk', ...(world !== 'office' && { w: world }), x: +w.pos.x.toFixed(3), z: +w.pos.z.toFixed(3), yaw: +w.yaw.toFixed(3), s: +w.speed.toFixed(2), sit: w.sit ? 1 : 0, ...(seat && { seat }), ...(pull && { pull }), ...(dr && { dr }), ...(kf && { kf }), ...(cf && { cf }), ...(pd && { pd }) });
+        const rd = this.scooters.netState();
+        this.net.send({ t: 'walk', ...(world !== 'office' && { w: world }), x: +w.pos.x.toFixed(3), z: +w.pos.z.toFixed(3), yaw: +w.yaw.toFixed(3), s: +w.speed.toFixed(2), sit: w.sit ? 1 : 0, ...(seat && { seat }), ...(pull && { pull }), ...(dr && { dr }), ...(kf && { kf }), ...(cf && { cf }), ...(pd && { pd }), ...(rd && { rd }) });
       } else if (this._netSendT <= 0) {
         this._netSendT = 1 / 30;
         const p = this.players[this.localSide].paddle.position;
@@ -730,6 +736,7 @@ export class Game {
     }
     this._cuePlayers();
     for (const p of this.players) p.update(dt);
+    this.scooters.pose(dt); // (once they're posed: a rider's feet go on the deck, hands on the bars)
     this.ball.update(dt);
     this.confetti.update(dt);
     if (this.explore.active) this.marker.visible = false;
@@ -750,7 +757,7 @@ export class Game {
     this.contactShadows?.update();
     // Shaders and pictures for what you haven't looked at yet: a little a frame, more behind a menu or a ride
     // (and those frames, slow because of it, say nothing about what resolution the picture can be drawn at).
-    const behind = this.warmup.hurry || !this.explore.active || !!this.explore.cinematic;
+    const behind = this.warmup.hurry || !this.explore.active || (!!this.explore.cinematic && !this.explore.cinematic.ride);
     if (!(behind && this.warmup.pending)) this.resolution.update();
     this.warmup.update(behind ? 12 : 3);
     this.renderer.render(this.scene, this.camera);
@@ -861,6 +868,7 @@ export class Game {
     this.resolution.configure(quality.profile);
     this._fitQuality(true);
     this.edgeHints.refit();
+    this.scooters.refit();
     if (quality.profile.tv) this.tv?.wake();
   }
 

@@ -7,7 +7,7 @@ import { quality } from '../render/Quality.js';
  * ordinary phone gets the same a size smaller.
  *
  *   left thumb   → a stick that appears under it: walk, and push it to the rim to jog
- *   RUN          → at the rim you sprint instead, until you tap it again
+ *   RUN          → at the rim you sprint instead, until you tap it again (on a scooter it says BOOST, and does)
  *   right thumb  → drag anywhere else to look around · two fingers pinch to zoom (the wheel)
  *   the pills    → what the keys would do here (sit, play, stand up, put a drink down, pick a
  *                  floor…): one for each <kbd> the HUD is showing, the F one biggest
@@ -29,6 +29,8 @@ const JOG_AT = 0.78;
 const JOG_OFF = 0.62;
 /** A finger's drag turns the camera this much more than the mouse's does: it has less room to move. */
 const LOOK = 1.4;
+/** What you're doing when the stick is there: on foot, in a chair (it gets you up), or on a scooter. */
+const STICK = ['walk', 'seat', 'ride'];
 /** Wheel "pixels" per pixel two fingers move apart or together. */
 const PINCH = 4;
 /** Keys the pills leave out: hints are off on touch, and the narrator is in the options sheet. */
@@ -118,7 +120,7 @@ export class TouchControls {
       <div class="tc-coach look">Drag to look</div>
       <div class="tc-actions"></div>
       <button type="button" class="tc-run" aria-pressed="false" aria-label="Run">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 13l6-6 6 6M6 19l6-6 6 6"/></svg>RUN
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 13l6-6 6 6M6 19l6-6 6 6"/></svg><span>RUN</span>
       </button>
       <button type="button" class="tc-super">SUPER</button>
       <button type="button" class="tc-more" aria-label="Options" aria-haspopup="dialog">
@@ -249,7 +251,7 @@ export class TouchControls {
 
   _down(e) {
     if (!this.on || e.pointerType !== 'touch') return;
-    const walking = this.mode === 'walk' || this.mode === 'seat';
+    const walking = STICK.includes(this.mode);
     if (walking && !this.thumb && this._stickSide(e.clientX, e.clientY)) {
       this.thumb = { id: e.pointerId, x: e.clientX, y: e.clientY };
       this.el.classList.add('steering');
@@ -302,8 +304,13 @@ export class TouchControls {
     stick.x = d > 0 ? (dx / d) * live : 0;
     stick.y = d > 0 ? (-dy / d) * live : 0;
     this._far = push > (this._far ? JOG_OFF : JOG_AT);
-    stick.run = this._far ? (this.run ? 2 : 1) : 0;
+    stick.run = this._pace();
     this._draw(t.x, t.y, dx, dy);
+  }
+
+  /** What the stick asks for: 0 a walk, 1 a jog (pushed to the rim), 2 a sprint (the rim, with RUN lit). On a scooter BOOST alone is 2. */
+  _pace() {
+    return this.run && (this._far || this.mode === 'ride') ? 2 : this._far ? 1 : 0;
   }
 
   /** No thumb on the stick (or it's been taken away: you sat in the elevator): stop, and back to the corner. */
@@ -325,7 +332,7 @@ export class TouchControls {
   _setRun(on) {
     this.run = on;
     this.$('.tc-run').setAttribute('aria-pressed', on);
-    if (this._far) this.game.explore.stick.run = on ? 2 : 1;
+    if (this.thumb) this.game.explore.stick.run = this._pace();
     this.el.classList.toggle('jog', this._far && !on);
     this.el.classList.toggle('sprint', this._far && on);
   }
@@ -352,7 +359,7 @@ export class TouchControls {
     if (!ex.active) return 'match';
     if (ex.chess?.seated) return 'chess';
     if (ex.hoops?.playing) return 'hoops';
-    if (ex.cinematic) return 'cinematic';
+    if (ex.cinematic) return ex.cinematic.ride ? 'ride' : 'cinematic'; // (on a scooter you keep the stick: world/Scooter.js)
     if (ex.seats?.current) return 'seat';
     return 'walk';
   }
@@ -363,7 +370,11 @@ export class TouchControls {
     if (mode !== this.mode) {
       this.mode = this.el.dataset.mode = mode;
       // The stick goes with the walking: a thumb still on it doesn't carry over.
-      if (mode !== 'walk' && mode !== 'seat') this._letGo();
+      if (!STICK.includes(mode)) this._letGo();
+      // On a scooter the run button is what makes it go faster.
+      const run = this.$('.tc-run');
+      run.querySelector('span').textContent = mode === 'ride' ? 'BOOST' : 'RUN';
+      run.setAttribute('aria-label', mode === 'ride' ? 'Boost' : 'Run');
       if (mode === 'menu' || mode === 'terminal') this._closeSheet();
     }
     const side = g.localSide;

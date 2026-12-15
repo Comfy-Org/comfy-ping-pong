@@ -42,6 +42,19 @@ replayed), and you can explore the office in third person:
   read from what `Explore.collide()` itself goes by (`walkLimits`), so they stand exactly where you stop
   (`src/world/EdgeHints.js`). One draw call, no lights. **⋯ → Edge hints** turns them off on a touch screen;
   `?hints=off` in the address does anywhere.
+- **Scooters:** out on the street there are a few green-and-white e-scooters you can ride: one on the sidewalk by
+  201 Spear's doors, the rest along the Embarcadero (the promenade, Harry Bridges Plaza, Pier 7, Pier 39). Walk up
+  to one and the prompt offers **E** *Ride scooter*. The same keys (or thumb stick) steer it, relative to the camera:
+  it builds to about 7 m/s, faster than a sprint, **Shift** (the **RUN** button, which reads **BOOST**) takes it to
+  12, and it eases in and out of both, turns gently and leans into the turn. **B** rings the bell. **E** (or **F**)
+  brakes to a stop and parks it on its stand where you are. It goes where you can walk and nowhere else, through
+  the same `Explore.collide()`, so the edge hints still rise ahead of you; running into an edge bleeds the speed
+  off softly, and at a slant it runs along the edge instead of stopping. It doesn't go indoors: at a door the
+  prompt says *Get off to go inside*, and there are none up in the office or on the roof. The motor's hum and the
+  bell are synthesized and follow **Sound effects**. All of them are one instanced mesh and one of ground patches
+  (two draw calls, no lights, no shadows, no textures; plainer wheels and tubes on Low). Online, the other player sees you
+  on it. Code: `src/world/Scooter.js`. (The two parked at the curb by the sedan are street furniture:
+  `src/world/ParkedScooters.js`.)
 - Back at your end of the ping-pong table, **F** resumes the match.
 - The card table is marked *soon*.
 - **Sit anywhere:** every chair, stool, sofa, booth and beanbag. Walk up and press **F**; any movement key, **F** or **Esc** stands you up.
@@ -58,6 +71,7 @@ Where there's a finger instead of keys (a phone, a tablet, or a laptop's touch s
 things have controls on screen (`src/ui/TouchControls.js`, `src/ui/touch.css`). A mouse and keyboard see none of it.
 
 - **Left thumb:** a stick appears under it. Push it to walk, and to the rim to jog; with **RUN** on, the rim is a sprint.
+  On a scooter the stick steers it and **RUN** becomes **BOOST**.
 - **Right thumb:** drag anywhere else to look around. Two fingers pinch to zoom.
 - **The pills on the right** are whatever the prompt is offering: sit, play, stand up, put a drink down, the elevator's
   floors. Each one presses its key, so a prompt added later has its button without any touch code.
