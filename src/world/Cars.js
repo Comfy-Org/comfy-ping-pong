@@ -160,7 +160,7 @@ export function makeCar(i, opts = {}) {
   const body = new THREE.Mesh(g.body, cache.get(key));
   body.castShadow = true;
   body.receiveShadow = true;
-  const cabinGlass = k.autonomous ? finishes?.tintedGlass : finishes?.glass;
+  const cabinGlass = (k.autonomous || k.pickup) ? finishes?.tintedGlass : finishes?.glass;
   const glass = new THREE.Mesh(g.glass, k.bus ? (finishes?.busGlass ?? mats.glass) : (cabinGlass ?? mats.cabinGlass));
   const occupied = opts.driver && !k.bus && !k.autonomous;
   if (occupied && !g.occupiedTrim) g.occupiedTrim = merge([g.trim, driverGeometry(k)]);
@@ -1028,6 +1028,10 @@ function buildCar(k) {
         trim.push(tint(arc,'#303335'));
       }
     }
+    // Rear step bumper, inset tread and the narrow gap under the tailgate.
+    trim.push(cbox(W*.92,.13,.13,0,k.clr+.078,B-.055,'#a8aaaa'));
+    trim.push(cbox(W*.80,.022,.13,0,k.clr+.147,B-.068,'#323535'));
+    trim.push(cbox(W*.71,.013,.010,0,.68,B-.018,'#535653'));
     trim.push(cbox(.23,.065,.021,0,k.deck-.099,B-.012,'#383b3a'));
   }
   // Tail-light clusters: red outer, brighter inner bar, white reverse lamp, side markers.
@@ -1036,8 +1040,19 @@ function buildCar(k) {
   const th = k.van ? 0.55 : 0.12;
   for (const s of [-1, 1]) {
     const tx = s * (W / 2 - (ev ? 0.3 : 0.22));
-    if (k.pickup) lights.push(cbox(.16,.27,.035,tx,ty-.078,B-.005,tail));
-    else if (k.van) lights.push(cbox(0.36, th, 0.04, tx, ty, B + 0.01, tail));
+    if (k.pickup) {
+      // The upright lens wraps onto the end of the bedside. Its reverse
+      // and brake inserts fit within the same narrow housing.
+      const lx=s*(W/2-.105),cy=k.deck-.204;
+      trim.push(cbox(.163,.309,.036,lx,cy,B-.019,'#513c3c'));
+      lights.push(cbox(.139,.284,.027,lx,cy,B-.043,tail));
+      lights.push(cbox(.113,.039,.010,lx,cy-.049,B-.061,rev));
+      stops.push(cbox(.116,.037,.010,lx,cy+.076,B-.061,tailHi));
+      trim.push(tint(sidePanel([[B+.034,cy-.134],[B+.16,cy-.092],
+        [B+.18,cy+.104],[B+.045,cy+.135]],s*(W/2+.003),s),'#922d33'));
+      continue;
+    }
+    if (k.van) lights.push(cbox(0.36, th, 0.04, tx, ty, B + 0.01, tail));
     else {
       const hw = ev ? 0.25 : 0.19;
       const lens = [[-hw, 0.036], [hw - 0.015, 0.078], [hw, 0.058],
@@ -1065,7 +1080,7 @@ function buildCar(k) {
     ...parts,
     ...lampGeometry(lights, stops, k),
     shadow: blobGeo(k),
-    wheel: wheelGeo(k.r, k.tw, true, k.autonomous),
+    wheel: wheelGeo(k.r, k.tw, true, k.autonomous || k.pickup),
     wheelAt: [-1, 1].flatMap((s) => [zf, zr].map((zz) => [s * (W / 2 - k.tw / 2 - 0.04), zz])),
   };
 }
