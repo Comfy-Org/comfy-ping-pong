@@ -1,3 +1,4 @@
+import { addBicycleParking } from './BicycleParking.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
 import {chestnutCarGlass,northPointSignals} from './PierTwentyNine.js';
 import { broadwaySignals } from './BroadwayWaterfront.js';
@@ -2113,6 +2114,8 @@ export class Lobby {
       trees.push([x,-86.7+(x+390)*.020,'steuartBroadleaf']);
     }
     this._trees(trees);
+    // In the lobby photograph the bikes sit southeast of the forked plane tree.
+    addBicycleParking(g,this.colliders,10.38,SPEAR.near-.70,this.reflections.environment('spear'));
     // Streetlights: grey poles with cobra heads out over the road (gulls sit on the arms).
     const pole = (this._poleMat = new THREE.MeshStandardMaterial({ color: '#80868a', metalness: 0.6, roughness: 0.5 }));
     const lampMat = new THREE.MeshStandardMaterial({ color: '#f0ead8', emissive: '#fff1c8', emissiveIntensity: 0.15 });
@@ -2463,12 +2466,17 @@ export class Lobby {
     });
     // Parked, along both curbs (as in Street View), clear of the entrance and the corners.
     const parked = [
-      ...[5.2, 15.2, 21, 33, 39.5].map((x) => [x, SPEAR.near + 1.2, Math.PI / 2]),
+      ...[5.2, 12.55, 21, 33, 39.5].map((x) => [x, SPEAR.near + 1.2, Math.PI / 2]),
       ...[-6, 4, 16, 28.5, 41].map((x) => [x, SPEAR.far - 1.2, -Math.PI / 2]),
       ...[-26, -8, 2].map((z) => [HOWARD.near - 1.0, z, Math.PI]),
     ];
+    // The two cars seen together from the entrance in Matt's curbside photo.
+    const entranceCars = [
+      { kind: 'sedan', color: '#74807f' },
+      { kind: 'suv', color: '#77716a' },
+    ];
     parked.forEach(([x, z, ry], i) => {
-      const options = i === 0 ? { kind: 'sedan', color: '#74807f' } : {};
+      const options = entranceCars[i] ?? {};
       const { obj: car, len, width, height } = this._carModel(i * 3 + 20, { ...options, parked: true,
         finishes: ry === Math.PI ? finishes.traffic : finishes.spearTraffic });
       if (i === 0) this._curbSedan = car;
