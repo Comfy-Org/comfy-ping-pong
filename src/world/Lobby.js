@@ -21,7 +21,7 @@ import { addSteuartStreetTree, steuartStreetTrees } from './SteuartStreetTrees.j
 import { PollardedPlanes } from './PollardedPlanes.js';
 import { EntranceTrees } from './EntranceTree.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { captureEnvironment } from './ReflectionProbe.js';
+import { applyRoomProbe, captureEnvironment } from './ReflectionProbe.js';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 import { SproCafe, SPRO_ENTRY, SPRO_REGISTER, loadSproChair } from './SproCafe.js';
 import { StreetReflections } from './StreetReflections.js';
@@ -751,10 +751,16 @@ export class Lobby {
     const sideGlass = this._windowGlass = this.reflections.clearGlass('spear', {
       color: '#d0d6ca', shininess: 96, reflectivity: 0.83, opacity: 0.16, backOpacityScale: .52,
     });
-    const steel = this._doorSteel = new THREE.MeshStandardMaterial({
-      color: '#dbd2b6', emissive: '#403b30', metalness: .76, roughness: .19, envMapIntensity: 1.25,
-      normalMap: rolledSteelNormals(), normalScale: new THREE.Vector2(.08, .025),
+    const steel = this._doorSteel = new THREE.MeshPhysicalMaterial({
+      color: '#ddcdaa', emissive: '#312b20', metalness: .84, roughness: .135, envMapIntensity: 1.75,
+      anisotropy: .48, anisotropyRotation: Math.PI / 2,
+      normalMap: rolledSteelNormals(), normalScale: new THREE.Vector2(.23, .065),
       map: this._satin.map, envMap: this.reflections.environment('spear'),
+    });
+    // From inside, the close wall and ceiling move across the pressed metal
+    // when the eye shifts. Outside, the reflected facade is across Spear.
+    applyRoomProbe(steel, steel.envMap, new THREE.Vector3(DOOR_MID,1.65,z+.15), {
+      min: new THREE.Vector3(L.minX,0,L.minZ), max: new THREE.Vector3(VEST.maxX,L.h,z+22),
     });
     const bronze = new THREE.MeshStandardMaterial({ color: '#302e2b', metalness: 0.36, roughness: 0.43 });
     const left = SPEAR_PIERS[2], right = SPEAR_PIERS[3];
@@ -791,7 +797,10 @@ export class Lobby {
       // joint between the fixed cover and the top rail of each swinging leaf.
       const pairWidth = (width - .072) / 2;
       for (const mid of [DOORS.x0 + pairWidth / 2, DOORS.x1 - pairWidth / 2]) {
-        this._box(pairWidth, .152, .13, steel, mid, DOORS.h - .065, z);
+        const cover = new THREE.Mesh(new RoundedBoxGeometry(pairWidth,.152,.13,2,.007),steel);
+        cover.position.set(mid,DOORS.h+.011,z);
+        cover.castShadow = cover.receiveShadow = true;
+        this.group.add(cover);
         this._box(pairWidth - .012, .012, .095, bronze, mid, DOORS.h - .077, z);
       }
       const closerCover = this._box(.145, .037, .027, steel,
@@ -3255,14 +3264,15 @@ function walnutTexture() {
 
 /** Shallow undulations break up the reflection along rolled metal cladding. */
 function rolledSteelNormals() {
-  const width = 128, height = 16;
+  const width = 256, height = 32;
   const data = new Uint8Array(width * height * 4);
   for (let row = 0; row < height; row++) {
     const v = row * 2 * Math.PI / height;
     for (let col = 0; col < width; col++) {
       const u = col * 2 * Math.PI / width;
-      const slope = .46 * Math.sin(2*u) + .29 * Math.sin(5*u + .4*Math.sin(v))
-        + .19 * Math.sin(9*u + v);
+      const ripple = u + .018 * Math.sin(v) + .026 * Math.sin(3*u-v);
+      const slope = .34 * Math.sin(2*u) + .24 * Math.sin(5*u + .4*Math.sin(v))
+        + .17 * Math.sin(9*u + v) + .19 * Math.sin(23*ripple) + .12 * Math.sin(41*ripple);
       const i = 4 * (row * width + col);
       data[i] = 128 + Math.round(105 * slope);
       data[i+1] = 128 + Math.round(27 * Math.sin(v + u));
