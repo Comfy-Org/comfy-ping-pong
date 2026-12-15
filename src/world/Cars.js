@@ -74,6 +74,12 @@ const KINDS = {
     cowl: 1.56, roofF: 2.3, roofR: 4.66, deckZ: 4.94, bpillar: 0.6,
     lights: 'suv', hatch: true,
   },
+  // Crew-cab pickup across Spear in IMG_0212. Dimensions are estimated.
+  pickup: {
+    L:5.62,W:2.02,H:1.88,wb:3.46,fo:.98,r:.39,tw:.265,clr:.35,
+    nose:1.20,belt:1.29,deck:1.25,cowl:1.53,roofF:2.13,roofR:3.83,
+    deckZ:3.99,bpillar:.52,lights:'truck',pickup:true,
+  },
   // The short overhangs and cab-forward roof of the Jaguar I-PACE.
   waymo: {
     L: 4.68, W: 1.90, H: 1.56, wb: 2.99, fo: 0.83, r: 0.36, tw: 0.24, clr: 0.21,
@@ -154,7 +160,7 @@ export function makeCar(i, opts = {}) {
   const body = new THREE.Mesh(g.body, cache.get(key));
   body.castShadow = true;
   body.receiveShadow = true;
-  const cabinGlass = k.autonomous ? finishes?.tintedGlass : finishes?.glass;
+  const cabinGlass = (k.autonomous || k.pickup) ? finishes?.tintedGlass : finishes?.glass;
   const glass = new THREE.Mesh(g.glass, k.bus ? (finishes?.busGlass ?? mats.glass) : (cabinGlass ?? mats.cabinGlass));
   const occupied = opts.driver && !k.bus && !k.autonomous;
   if (occupied && !g.occupiedTrim) g.occupiedTrim = merge([g.trim, driverGeometry(k)]);
@@ -230,7 +236,7 @@ function vehiclePaint(color, envMap, k) {
   });
   const front = k.L / 2 - k.cowl - 0.08;
   const pillar = k.van ? k.L / 2 - k.deckZ : (k.L - k.roofF - k.roofR) / 2 + 0.1;
-  const rear = k.van ? pillar - 1.3 : axles(k)[1] + k.r + 0.12;
+  const rear = k.pickup ? k.L/2-k.deckZ+.04 : k.van ? pillar - 1.3 : axles(k)[1] + k.r + 0.12;
   material.onBeforeCompile = shader => {
     shader.uniforms.doorEdges = { value: new THREE.Vector3(rear, pillar, front) };
     shader.uniforms.doorWidth = { value: k.W / 2 };
@@ -671,7 +677,8 @@ function passengerBody(k) {
   const points = [], indices = [];
   const sections = 120, columns = 19;
   for (let i = 0; i <= sections; i++) {
-    const { x: z, y: top } = profile.getPointAt(i / sections);
+    const station = profile.getPointAt(i / sections), z=station.x;
+    const top=k.pickup && z<deck ? k.deck : station.y;
     const dz = Math.min(Math.abs(z-front), Math.abs(z-rear));
     const arch = k.r + 0.05;
     const bottom = dz < arch ? k.r + Math.sqrt(arch*arch - dz*dz) : k.clr;
@@ -680,7 +687,18 @@ function passengerBody(k) {
     const corners = [[0.85,bottom], [0.955,bottom+0.025], [0.992,bottom+rise*0.21],
       [1,bottom+rise*0.5], [1,bottom+rise*0.75], [0.99,top-roll],
       [0.96,top-roll*0.48], [0.90,top-0.01], [0.65,top+0.01]];
-    const ring = [...corners.map(([x,y])=>[-x,y]), [0,top+0.02], ...corners.slice().reverse()];
+    // Lower only the inner part of the pickup bed, preserving the rails and
+    // a closed tailgate at the rear. The cab starts at the deck station.
+    let centerY=top+.02;
+    if(k.pickup && z<deck){
+      const recess=THREE.MathUtils.smoothstep(z,-half+.10,-half+.19)
+        *(1-THREE.MathUtils.smoothstep(z,deck-.14,deck-.045));
+      const bedY=THREE.MathUtils.lerp(centerY,.81,recess);
+      corners[7]=[.93,top-.004];
+      corners[8]=[.86,bedY];
+      centerY=bedY;
+    }
+    const ring = [...corners.map(([x,y])=>[-x,y]), [0,centerY], ...corners.slice().reverse()];
     for (const [x,y] of ring) points.push(x*k.W/2, y, z);
     if (i === 0) continue;
     for (let j = 0; j < columns-1; j++) {
@@ -991,12 +1009,58 @@ function buildCar(k) {
       [-0.209,py-0.098]], B - 0.019, '#5b6061'));
     trim.push(cbox(0.21, 0.022, 0.045, 0, py + 0.11, B - 0.025, '#343739'));
   }
+  if(k.pickup){
+    const lo=B+.20,hi=deckZ-.15,mid=(lo+hi)/2,len=hi-lo;
+    // Black bed liner, stamped floor ribs and the wheel tubs inside the box.
+    trim.push(cbox(W*.85,.02,len,0,.820,mid,'#3d4040'));
+    for(let i=-6;i<=6;i++)trim.push(cbox(.027,.018,len-.07,i*.127,.838,mid,'#515352'));
+    trim.push(cbox(W*.85,.38,.035,0,1.017,lo+.018,'#484b49'));
+    trim.push(cbox(W*.85,.38,.035,0,1.017,hi-.018,'#484b49'));
+    for(const side of [-1,1]){
+      trim.push(cbox(.027,.38,len,side*W*.423,1.017,mid,'#484b49'));
+      const tub=new THREE.SphereGeometry(1,16,8,0,2*Math.PI,0,Math.PI/2);
+      tub.scale(.17,.21,.53).translate(side*W*.425,.828,zr);
+      trim.push(tint(tub,'#454746'));
+      trim.push(cbox(.095,.018,len+.075,side*.945*W/2,k.deck+.005,mid,'#393d3c'));
+      trim.push(cbox(.018,.37,.024,side*W*.39,k.deck-.224,B-.008,'#656864'));
+      trim.push(cbox(.033,.20,k.wb-.72,side*(W/2+.012),k.clr+.11,(zf+zr)/2,'#343638'));
+      // Dark moulded flares follow the cutout at both axles.
+      for(const axle of [zf,zr]){
+        const outer=[],inner=[];
+        for(let j=0;j<=18;j++){
+          const theta=-.08+(Math.PI+.16)*j/18, c=Math.cos(theta),s=Math.sin(theta);
+          outer.push([axle+Math.sign(c)*Math.abs(c)**.74*(k.r+.112),
+            Math.max(k.clr,k.r+Math.sign(s)*Math.abs(s)**.74*(k.r+.13))]);
+          inner.push([axle+c*(k.r+.063),Math.max(k.clr,k.r+s*(k.r+.063))]);
+        }
+        const flare=sidePanel([...outer,...inner.reverse()],side*(W/2+.021),side);
+        trim.push(tint(flare,'#383a3a'));
+      }
+    }
+    // Rear step bumper, inset tread and the narrow gap under the tailgate.
+    trim.push(cbox(W*.92,.13,.13,0,k.clr+.078,B-.055,'#a8aaaa'));
+    trim.push(cbox(W*.80,.022,.13,0,k.clr+.147,B-.068,'#323535'));
+    trim.push(cbox(W*.71,.013,.010,0,.68,B-.018,'#535653'));
+    trim.push(cbox(.23,.065,.021,0,k.deck-.099,B-.012,'#383b3a'));
+  }
   // Tail-light clusters: red outer, brighter inner bar, white reverse lamp, side markers.
   const tail = '#a8101a', tailHi = '#821a25', rev = '#d6d6d6';
   const ty = k.van ? 1.1 : k.deck - 0.1;
   const th = k.van ? 0.55 : 0.12;
   for (const s of [-1, 1]) {
     const tx = s * (W / 2 - (ev ? 0.3 : 0.22));
+    if (k.pickup) {
+      // The upright lens wraps onto the end of the bedside. Its reverse
+      // and brake inserts fit within the same narrow housing.
+      const lx=s*(W/2-.105),cy=k.deck-.204;
+      trim.push(cbox(.163,.309,.036,lx,cy,B-.019,'#513c3c'));
+      lights.push(cbox(.139,.284,.027,lx,cy,B-.043,tail));
+      lights.push(cbox(.113,.039,.010,lx,cy-.049,B-.061,rev));
+      stops.push(cbox(.116,.037,.010,lx,cy+.076,B-.061,tailHi));
+      trim.push(tint(sidePanel([[B+.034,cy-.134],[B+.16,cy-.092],
+        [B+.18,cy+.104],[B+.045,cy+.135]],s*(W/2+.022),s),'#922d33'));
+      continue;
+    }
     if (k.van) lights.push(cbox(0.36, th, 0.04, tx, ty, B + 0.01, tail));
     else {
       const hw = ev ? 0.25 : 0.19;
@@ -1025,7 +1089,7 @@ function buildCar(k) {
     ...parts,
     ...lampGeometry(lights, stops, k),
     shadow: blobGeo(k),
-    wheel: wheelGeo(k.r, k.tw, true, k.autonomous),
+    wheel: wheelGeo(k.r, k.tw, true, k.autonomous || k.pickup),
     wheelAt: [-1, 1].flatMap((s) => [zf, zr].map((zz) => [s * (W / 2 - k.tw / 2 - 0.04), zz])),
   };
 }

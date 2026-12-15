@@ -8,6 +8,10 @@ import { addParkedScooters } from './ParkedScooters.js';
 import { addBicycleParking } from './BicycleParking.js';
 import { receptionCounterAccessories } from './ReceptionCounter.js';
 import { receptionLightStrands, dressLobbyTopiaries, planterGarlands, entranceWreath } from './ReceptionLights.js';
+import { receptionParcels, staffChairMat } from './ReceptionParcels.js';
+import { receptionChair } from './ReceptionTaskChair.js';
+import { folgerCurbMarker } from './FolgerCurbMarker.js';
+import { entranceTreeWells } from './EntranceTreeWells.js';
 import { receptionCart } from './ReceptionCart.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
 import {chestnutCarGlass,northPointSignals} from './PierTwentyNine.js';
@@ -339,7 +343,7 @@ export class Lobby {
         min: new THREE.Vector3(LOBBY.minX, 0, LOBBY.minZ),
         max: new THREE.Vector3(TENANT.minX, LOBBY.h, FRONT_Z),
       });
-      for (const metal of [this._chairSteel,this._receptionFoil,...this._windowPlanterFaces]) {
+      for (const metal of [this._chairSteel,this._staffChairSteel,this._receptionFoil,...this._windowPlanterFaces]) {
         metal.envMap = this._satin.envMap;
         metal.needsUpdate = true;
       }
@@ -1069,7 +1073,33 @@ export class Lobby {
     });
     this.colliders.push({name:'reception handcart',minX:DESK.x-1.27,maxX:DESK.x-.79,
       minZ:DESK.z+.13,maxZ:DESK.z+.61,top:1.14});
-    this._prop('office_chair_mesh.glb', DESK.x + 0.56, DESK.z - len / 2 - 0.46, -1.10, true);
+    this._merged(() => {
+      this._staffChairSteel = this._satin.clone();
+      this._staffChairSteel.color.set('#999d9f');
+      this._staffChairSteel.emissive.set('#222421');
+      this._staffChairSteel.metalness=.76;this._staffChairSteel.roughness=.32;
+      const {chair,shade:chairShade} = receptionChair(this._staffChairSteel);
+      chair.position.set(DESK.x + .56,0,DESK.z - len / 2 - .30);
+      chair.rotation.y = -1.23;
+      this.group.add(chair);
+      chairShade.position.add(chair.position);chairShade.rotation.copy(chair.rotation);
+      real.add(chairShade);
+      chair.updateMatrixWorld(true);
+      const b = new THREE.Box3().setFromObject(chair,true);
+      this.colliders.push({name:'office_chair_mesh',minX:b.min.x,maxX:b.max.x,
+        minZ:b.min.z,maxZ:b.max.z,top:b.max.y});
+      const {parcels,shade:parcelShade} = receptionParcels();
+      parcels.position.set(9.37,0,3.60);
+      parcels.rotation.y=-.84;
+      this.group.add(parcels);
+      parcelShade.position.copy(parcels.position);parcelShade.rotation.copy(parcels.rotation);
+      real.add(parcelShade);
+      parcels.updateMatrixWorld(true);
+      const stack = new THREE.Box3().setFromObject(parcels,true);
+      this.colliders.push({name:'reception parcels',minX:stack.min.x,maxX:stack.max.x,
+        minZ:stack.min.z,maxZ:stack.max.z,top:stack.max.y});
+      this._flat(.95,1.26,staffChairMat(),8.75,3.89,.006);
+    });
     // In world terms: the ledge faces west at x = DESK.x - 0.55, the bell at the street end.
     this.colliders.push({ minX: DESK.x - 0.55, maxX: DESK.x + 0.75, minZ: DESK.z - len / 2 - 0.05, maxZ: DESK.z + len / 2 + 0.05, top: 1.1, name: 'desk' });
     this.spots.push({ id: 'reception', label: 'Ring the bell', x: DESK.x - 1.05, z: DESK.z + 0.3, r: 0.9, act: () => this._ring() });
@@ -2425,8 +2455,11 @@ export class Lobby {
       color: '#494946', roughness: 0.74, metalness: 0.18 });
     const soil = new THREE.MeshStandardMaterial({ color: '#403b34', roughness: 1 });
     const rim = new THREE.MeshStandardMaterial({ color: '#76746d', roughness: 0.88 });
+    const entrance = list.filter(([, , kind]) => kind === 'entrancePlane');
+    this.group.add(entranceTreeWells(entrance,this.reflections.environment('spear')));
+    const otherTrees = list.filter(([, , kind]) => kind !== 'entrancePlane');
     for (const round of [true, false]) {
-      const wells = list.filter(([x, z]) => (x > HOWARD.near && x <= EAST_X && z < SPEAR.near && z >= BACK_Z) === round);
+      const wells = otherTrees.filter(([x, z]) => (x > HOWARD.near && x <= EAST_X && z < SPEAR.near && z >= BACK_Z) === round);
       const face = round ? new THREE.CircleGeometry(0.5, 40) : new THREE.PlaneGeometry(1, 1);
       face.rotateX(-Math.PI / 2);
       for (const [material, y, size] of [[rim, 0.004, round ? 1.36 : 1.6], [soil, 0.006, 1.3], [grate, 0.009, 1.3]]) {
@@ -2710,6 +2743,13 @@ export class Lobby {
   _details() {
     const g = this.group;
     this._entrancePaving();
+    this._merged(() => {
+      const marker = folgerCurbMarker(this.reflections.environment('spear'));
+      marker.position.set(18.20,0,SPEAR.far+.45);
+      this.group.add(marker);
+      const {x,z}=marker.position;
+      this.colliders.push({name:'Folger curb marker',minX:x-.057,maxX:x+.057,minZ:z-.039,maxZ:z+.039,top:.785});
+    });
     // Parking meters along Spear's curb, one per space.
     const meterPost = new THREE.MeshStandardMaterial({ color: '#5d6266', metalness: 0.5, roughness: 0.5 });
     const meterHead = new THREE.MeshStandardMaterial({ color: '#2f3336', metalness: 0.4, roughness: 0.4 });
@@ -2824,7 +2864,9 @@ export class Lobby {
     // Parked, along both curbs (as in Street View), clear of the entrance and the corners.
     const parked = [
       ...[5.2, 12.55, 21, 33, 39.5].map((x) => [x, SPEAR.near + 1.2, Math.PI / 2]),
-      ...[-6, 4, 16, 28.5, 41].map((x) => [x, SPEAR.far - 1.2, -Math.PI / 2]),
+      ...[-6, 4].map((x) => [x, SPEAR.far - 1.2, -Math.PI / 2]),
+      [21.96,SPEAR.far-1.2,Math.PI/2,{kind:'pickup',color:'#e7e5de'}],
+      ...[28.5, 41].map((x) => [x, SPEAR.far - 1.2, -Math.PI / 2]),
       ...[-26, -8, 2].map((z) => [HOWARD.near - 1.0, z, Math.PI]),
     ];
     // The two cars seen together from the entrance in Matt's curbside photo.
@@ -2832,14 +2874,14 @@ export class Lobby {
       { kind: 'sedan', color: '#74807f' },
       { kind: 'suv', color: '#77716a' },
     ];
-    parked.forEach(([x, z, ry], i) => {
-      const options = entranceCars[i] ?? {};
+    parked.forEach(([x, z, ry, model], i) => {
+      const options = model ?? entranceCars[i] ?? {};
       const { obj: car, len, width, height } = this._carModel(i * 3 + 20, { ...options, parked: true,
         finishes: ry === Math.PI ? finishes.traffic : finishes.spearTraffic });
       if (i === 0) this._curbSedan = car;
       car.position.set(x, ROAD_Y, z);
       car.rotation.y = ry;
-      const [hx, hz] = ry === Math.PI / 2 ? [len / 2, width / 2] : [width / 2, len / 2];
+      const [hx, hz] = Math.abs(ry) === Math.PI / 2 ? [len / 2, width / 2] : [width / 2, len / 2];
       this.colliders.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, top: height, name: 'car' });
     });
   }
