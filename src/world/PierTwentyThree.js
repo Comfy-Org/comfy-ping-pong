@@ -358,7 +358,7 @@ function counterStool(batch,w,metal,u) {
 }
 
 function beerGarden(batch,ground,wall,solid,m) {
-  const teak=solid('#89694e'),light=solid('#bba082'),green=solid('#4a6554'),canvas=solid('#405877');
+  const teak=solid('#89694e'),light=solid('#bba082'),chairPaint=solid('#313334',.36),canvas=solid('#354563');
   const deck=m.concrete.clone();deck.color.set('#a6a7a4');
   ground.floor(deck,garden.map(xy),.080);
   // The venue photos show an outdoor counter parallel to the bay railing
@@ -412,24 +412,45 @@ function beerGarden(batch,ground,wall,solid,m) {
     if(i===2 || i===3 || i===4 || i===5)continue;
     pierGuardrail(w,m.iron,true);
   }
+  const amber=solid('#d99825'),sunlit=solid('#ebb946'),rib=solid('#63513b');
   for(const [u,v] of seating) {
     const w=wall(xy([u,v]),xy([u+1,v]));
-    w.box(teak,-.78,.78,.82,.89,-.39,.39);
+    for(let plank=0;plank<4;plank++){
+      const d=-.39+.195*plank;
+      w.box(plank%2?teak:timber,-.78,.78,.835,.89,d,d+.193);
+    }
+    w.box(edge,-.78,.78,.796,.838,-.388,.388);
     for(const x of [-.60,.60])w.box(m.iron,x-.041,x+.041,.08,.82,-.31,.31);
     for(const side of [-1,1]) for(const x of [-.42,.42]) {
       const d=side*.57;
-      w.box(green,x-.19,x+.19,.46,.52,d-.19,d+.19);
-      for(const h of [.65,.79])w.box(green,x-.19,x+.19,h,h+.065,d+side*.18-.023,d+side*.18+.023);
-      for(const offset of [-.15,.15])for(const edge of [-1,1]){
-        const z=d+edge*.16;
-        w.box(m.iron,x+offset-.018,x+offset+.018,.08,edge===side?.86:.46,z-.018,z+.018);
+      w.box(chairPaint,x-.19,x+.19,.46,.50,d-.19,d+.19);
+      for(const h of [.62,.72,.82])w.box(chairPaint,x-.18,x+.18,h,h+.049,d+side*.18-.012,d+side*.18+.012);
+      for(const offset of [-.16,.16])for(const end of [-1,1]){
+        const z=d+end*.18;
+        w.box(chairPaint,x+offset-.014,x+offset+.014,.08,end===side?.884:.46,z-.014,z+.014);
       }
+      const [px,,pz]=w.point(x,.89,side*.236);
+      turned(batch,china,px,pz,[[.891,.067],[.897,.09],[.903,.097],[.904,.086],[.897,0]],18);
     }
     const [x,z]=xy([u,v]);
-    turned(batch,light,x,z,[[.86,.024],[2.47,.024]],8);
-    const profile=u===seating[2][0] ? [[2.06,1.13],[2.16,1.13],[2.51,.02]] :
-      [[1.42,.08],[1.65,.16],[2.46,.07],[2.51,.01]];
-    turned(batch,canvas,x,z,profile,10);
+    turned(batch,light,x,z,[[.89,.022],[2.53,.022]],10);
+    if(u===seating[2][0]){
+      // The open ochre umbrella has taut triangular panels and dipped seams.
+      const spoke=(n,r,h)=>w.point(r*Math.cos(n*Math.PI/4),h,r*Math.sin(n*Math.PI/4));
+      for(let i=0;i<8;i++){
+        const cloth=i%2?amber:sunlit;
+        const a=spoke(i,1.15,2.12),b=spoke(i+1,1.15,2.12),mid=spoke(i+.5,1.06,2.17);
+        const crown=w.point(0,2.54,0);
+        batch.triangle(cloth,crown,a,mid);batch.triangle(cloth,crown,mid,b);
+        batch.quad(cloth,a,spoke(i,1.15,2.064),spoke(i+.5,1.06,2.102),mid);
+        batch.quad(cloth,mid,spoke(i+.5,1.06,2.102),spoke(i+1,1.15,2.064),b);
+        beam(batch,rib,w.point(0,2.514,0),spoke(i,1.14,2.104),.014);
+        beam(batch,rib,w.point(0,2.17,0),spoke(i,.59,2.31),.012);
+      }
+    }else{
+      turned(batch,canvas,x,z,[[1.42,.055],[1.62,.15],[1.85,.115],[2.00,.072],[2.37,.09],[2.52,.008]],10);
+      turned(batch,rib,x,z,[[1.987,.077],[2.013,.077]],10);
+    }
   }
   for(const site of palmPots){
     const [x,z]=xy(site);turned(batch,m.concrete,x,z,[[.08,.48],[.16,.56],[.82,.67],[.87,.58]],16);
