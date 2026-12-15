@@ -521,6 +521,14 @@ export class Lobby {
     const whiteGlass = (this._whiteGlass = new THREE.MeshPhysicalMaterial({
       color: '#ecece5', emissive: '#606059', roughness: 0.27, specularIntensity: 0.30, envMapIntensity: 0.48,
     }));
+    // The wall opposite the walnut divider and the planter fronts reflect
+    // the same narrow aisle. Both photographs show the reflection strengthening
+    // at a grazing angle. The panorama is baked from that aisle in game.
+    this._corridorProbe=new RoomReflectionProbe(new URL('./textures/spear-corridor-probe.webp',import.meta.url).href,{
+      origin:[0,0],axis:[1,0],min:[L.minX,0,L.minZ],max:[TENANT.minX,L.h,DIVIDER.z+.12],
+      capture:[0,1.55,3.03],
+    });
+    const corridorGlass=this._corridorProbe.apply(whiteGlass.clone(),{strength:.62,blur:1.6,normalWeight:.13});
     const joint = new THREE.MeshStandardMaterial({ color: '#b9bcbc', roughness: 0.4 });
     const cove = ceilingWashMaterial(['#c7c6b9', '#ede7cf', '#fff6ce']);
     const coveLip = new THREE.MeshStandardMaterial({ color: '#e5e3d9', emissive: '#898980', roughness: 0.93 });
@@ -536,7 +544,7 @@ export class Lobby {
       for (let i = 0; i < n; i++) {
         const c = a0 + (i + 0.5) * w;
         if (axis === 'x') this._box(0.02, L.h - 0.45, w - 0.012, whiteGlass, o, 0.1, c, { cast: false });
-        else this._box(w - 0.012, L.h - 0.45, 0.02, whiteGlass, c, 0.1, o, { cast: false });
+        else this._box(w - 0.012, L.h - 0.45, 0.02, corridorGlass, c, 0.1, o, { cast: false });
       }
       for (let i = 0; i <= n; i++) {
         const c = a0 + i * w;
@@ -1167,13 +1175,15 @@ export class Lobby {
     const beds = [];
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    const snakeTrough = (x, z, len, alongX = true) => {
+    const corridorSteel=this._corridorProbe.apply(trough.clone(),{strength:.55,blur:2.5,normalWeight:.29});
+    corridorSteel.color.set('#606264');corridorSteel.roughness=.42;
+    const snakeTrough = (x, z, len, alongX = true, finish=trough) => {
       const [w, d] = alongX ? [len, 0.50] : [0.50, len];
-      this._box(w, 0.57, d, trough, x, 0, z);
+      this._box(w, 0.57, d, finish, x, 0, z);
       const rim = 0.018;
       for (const side of [-1, 1]) {
-        this._box(w, 0.055, rim, trough, x, 0.57, z + side * (d - rim) / 2);
-        this._box(rim, 0.055, d - 2 * rim, trough, x + side * (w - rim) / 2, 0.57, z);
+        this._box(w, 0.055, rim, finish, x, 0.57, z + side * (d - rim) / 2);
+        this._box(rim, 0.055, d - 2 * rim, finish, x + side * (w - rim) / 2, 0.57, z);
       }
       this._box(w - 2 * rim, 0.01, d - 2 * rim, gravel, x, 0.57, z, { cast: false });
       const bed={x,z,length:len,alongX};
@@ -1185,7 +1195,7 @@ export class Lobby {
     for (const x of [-4.6, -2.6]) snakeTrough(x, FRONT_Z - 0.42, 1.8);
     // The right window has a pair of end-to-end troughs behind the sidewalk fern.
     for (const x of [11.25, 13.36]) snakeTrough(x, FRONT_Z - 0.39, 2.05);
-    const corridorBeds=[-2.4,.4,2.9].map(x=>snakeTrough(x,L.minZ+.27,1.8));
+    const corridorBeds=[-2.4,.4,2.9].map(x=>snakeTrough(x,L.minZ+.27,1.8,true,corridorSteel));
     corridorGarlands(g,corridorBeds,this.reflections.environment('spear'),mulberry(210));
     for(const bed of corridorBeds){
       this.colliders.push({minX:bed.x-bed.length/2-.10,maxX:bed.x+bed.length/2+.10,
