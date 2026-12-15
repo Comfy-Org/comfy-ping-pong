@@ -3,6 +3,7 @@
 // street and balcony photographs. u runs north along the long restaurant face.
 import {buildSwissLouisPatio,swissPatioBounds,swissPatioTables} from './SwissLouisPatio.js';
 import {addStageObstacles,buildBayEndStage,stageDeckMaterial} from './Pier39BayEndStage.js';
+import {addBayViewObstacles,bayViewEdge,buildBayView} from './Pier39BayView.js';
 import {buildCarouselCourt,addCarouselObstacles} from './Pier39Carousel.js';
 import {buildEnlightenment} from './Pier39Enlightenment.js';
 import {buildSockMarket} from './Pier39SockMarket.js';
@@ -29,7 +30,7 @@ const returnEdge = [[89.55,36.24],[82.06,29.94],
   [33.39,16.42],[33.37,16.10],[20.48,16.06],[20.48,16.96],[18.48,16.96],
   [17.08,12.82],[15.67,12.16],
   [4.90,18.28],[2.46,18.52],[-2.44,13.80],[-10.27,13.55]];
-export const marketWalk=ring([...approachEdge,...courtEdge,...returnEdge]);
+export const marketWalk=ring([...approachEdge,...courtEdge.slice(0,4),...bayViewEdge,...courtEdge.slice(4),...returnEdge]);
 
 // OSM stair 1232081333 and upper connector 1232081332. The photos
 // establish the intermediate landing and blue rails. Width, rise and tread
@@ -52,6 +53,7 @@ export function addMarketFurniture(project,colliders){
   const block=(name,x0,d0,x1,d1)=>blockPolygon(name,[[x0,d0],[x1,d0],[x1,d1],[x0,d1]]);
   addCarouselObstacles(block,blockPolygon);
   addStageObstacles(block,blockPolygon);
+  addBayViewObstacles(block);
   block('Enlightenment corner column',33.69,6.51,34.71,7.34);
   // Narrow slices follow each open door leaf along its diagonal swing.
   for(const [hinge,side] of [[35.25,-1],[37.70,1]]){
@@ -89,6 +91,7 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
   };
   deckPanel([near,left,leftCorner,leftJoint],1,-.64,'#d6c7b6');
   const carouselBoards = stageDeckMaterial(decking,point,1,0,'#d5c7b9');
+  buildBayView(batch,parent,f,wall,point,ground,carouselBoards,solid);
   const carouselFloor = [approachEdge.at(-1),near,leftJoint,rightJoint,far,...returnEdge.slice(0,2)];
   ground.floor(carouselBoards,ring(carouselFloor).map(project),.088);
   deckPanel([far,rightJoint,rightCorner,right],1,.64,'#dbc9b5');
