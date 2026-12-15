@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-function upholstery(random) {
+export function upholstery(random) {
   // Offset successive warp yarns by half a stitch so the light catches the weave.
   const swatch = document.createElement('canvas');
   swatch.width = swatch.height = 128;

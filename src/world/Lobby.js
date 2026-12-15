@@ -2,6 +2,7 @@ import { entranceDoorControls, spearEntranceSigns } from './SpearEntranceSigns.j
 import { tenantLoungeConsole } from './TenantLoungeConsole.js';
 import { makeReceptionChair } from './ReceptionChair.js';
 import { addSnakePlanting } from './SnakePlanting.js';
+import { tenantArmchair } from './TenantArmchair.js';
 import { LiftIdentification } from './LiftIdentification.js';
 import { liftTerminal } from './LiftTerminal.js';
 import { addParkedScooters } from './ParkedScooters.js';
@@ -1575,18 +1576,18 @@ export class Lobby {
     this.colliders.push({ minX: bx - 0.8, maxX: bx + 0.8, minZ: bz - 0.95, maxZ: bz + 0.95, top: 0.76, name: 'table' });
     // A small round side table between two pale armchairs, facing the TV.
     const side = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.5, 24), new THREE.MeshStandardMaterial({ color: '#5b3d2a', roughness: 0.45 }));
-    side.position.set(T.minX + 1.0, 0.25, tz);
+    side.position.set(T.minX+1.86, .25, tz+.79);
     g.add(side);
-    this.colliders.push({ minX: T.minX + 0.7, maxX: T.minX + 1.3, minZ: tz - 0.3, maxZ: tz + 0.3, top: 0.52, name: 'table' });
+    this.colliders.push({ minX: side.position.x-.3, maxX: side.position.x+.3, minZ: side.position.z-.3, maxZ: side.position.z+.3, top: 0.52, name: 'table' });
   }
 
   /** The tenant lounge's armchairs (seats you can use; outside _merged, like the lobby's). */
   _tenantChairs() {
     const T = TENANT;
     const tz = (T.minZ + T.maxZ) / 2 + 0.9;
-    const chair = makeLobbyChair();
-    this._loungeChair(T.minX + 1.0, tz - 0.8, Math.PI / 2, chair);
-    this._loungeChair(T.minX + 1.0, tz + 0.8, Math.PI / 2, chair);
+    const chair = tenantArmchair(mulberry(214));
+    this._loungeChair(T.minX+1.18, tz-.42, .70, chair);
+    this._loungeChair(T.minX+2.88, tz+.59, -1.80, chair);
   }
 
   /**
@@ -2912,7 +2913,7 @@ export class Lobby {
     chair.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(chair);
     this.colliders.push({ minX: bounds.min.x, maxX: bounds.max.x, minZ: bounds.min.z,
-      maxZ: bounds.max.z, top: bounds.max.y, name: 'lounge_chair' });
+      maxZ: bounds.max.z, top: bounds.max.y, name: 'lounge_chair', obj: chair });
     (this._seatProps ??= []).push({file: 'lounge_chair.glb', obj: chair});
   }
 
@@ -3427,57 +3428,6 @@ function tenantSwivelChair(steel) {
 }
 
 /** Rounded upholstered back and arms sweep continuously around a separate cushion. */
-function makeLobbyChair() {
-  const group = new THREE.Group();
-  const cloth = new THREE.MeshStandardMaterial({ color: '#b2ada4', roughness: 0.94, side: THREE.DoubleSide });
-  const legs = new THREE.MeshStandardMaterial({ color: '#373438', metalness: 0.3, roughness: 0.6 });
-  const cushion = new THREE.Mesh(new RoundedBoxGeometry(0.66, 0.14, 0.65, 4, 0.065), cloth);
-  cushion.position.set(0, 0.40, 0.015);
-  cushion.scale.z = 1.07;
-  group.add(cushion);
-  // The stitched front welt also gives the seat fitter vertices across the lip.
-  const welt = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.54, 8, 4), cloth);
-  welt.rotation.z = Math.PI / 2;
-  welt.position.set(0, 0.40, 0.362);
-  group.add(welt);
-  const pos = [], index = [];
-  const steps = 36, section = 12;
-  for (let i = 0; i <= steps; i++) {
-    const t = 2*i/steps - 1, angle = t * 2.20;
-    const height = 0.99 - 0.48 * Math.pow(Math.abs(t), 1.42);
-    for (let j = 0; j < section; j++) {
-      const a = 2*Math.PI*j/section;
-      const level = (1 + Math.sin(a)) / 2;
-      const r = 0.32 + 0.063*level + 0.056*Math.cos(a);
-      pos.push(Math.sin(angle)*r, 0.30 + (height - 0.30)*level, -Math.cos(angle)*r - 0.035*level);
-    }
-    if (!i) continue;
-    for (let j = 0; j < section; j++) {
-      const k = (i-1)*section, next=(j+1)%section;
-      index.push(k+j,k+next,k+j+section,k+next,k+next+section,k+j+section);
-    }
-  }
-  for (const row of [0,steps]) {
-    const k = row * section;
-    for (let j=1;j<section-1;j++) index.push(k,k+j,k+j+1);
-  }
-  const shell = new THREE.BufferGeometry();
-  shell.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-  shell.setIndex(index); shell.computeVertexNormals();
-  group.add(new THREE.Mesh(shell, cloth));
-  for (const dx of [-1,1]) for (const dz of [-1,1]) {
-    const foot = new THREE.Vector3(dx*0.29,0.012,dz*0.29);
-    const joint = new THREE.Vector3(dx*0.235,0.34,dz*0.215);
-    const axis = joint.clone().sub(foot);
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.015,0.010,axis.length(),7),legs);
-    leg.position.copy(foot).lerp(joint,0.5);
-    leg.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis.normalize());
-    group.add(leg);
-  }
-  group.traverse(o=>{if(o.isMesh) o.castShadow = o.receiveShadow = true;});
-  return group;
-}
-
 // Small overlapping sprays interrupt the silhouette of the clipped evergreen.
 // One shared instance geometry serves both lift planters.
 function topiarySprig() {
