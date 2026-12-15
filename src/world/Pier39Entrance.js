@@ -14,7 +14,7 @@ import {addLolaFixtures,buildLola,lolaWalk} from './Pier39Lola.js';
 import {buildApparelCorner} from './Pier39Apparel.js';
 import {buildDonutWindow} from './Pier39Donuts.js';
 import {buildPier39UpperWalk} from './Pier39UpperWalk.js';
-import {buildPierMarket,marketWalk,swissGalleryWalk,addMarketFurniture} from './Pier39Market.js';
+import {buildPierMarket,marketWalk,crabHouseApproach,swissGalleryWalk,addMarketFurniture} from './Pier39Market.js';
 import {curbLantern} from './PierBulkhead.js';
 import {bakeryBalcony,bakeryFloor,bakeryObstacles,buildPier39Bakery} from './Pier39Bakery.js';
 import {benchRadius,buildCrabTopiary,crabBedRing} from './CrabTopiary.js';
@@ -143,7 +143,7 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   // The centre lane bends beyond the bakery. Buildings B and P frame the
   // view under the bridge (OSM 128240115 and 128240146).
   const cedar=solid('#8a7161'),paint=solid('#bca789');
-  shell(plan.buildingC,6.67,cedar);shell(plan.buildingD,6.82,cedar,[5]);
+  shell(plan.buildingD,6.82,cedar,[5]);
   shell(plan.buildingE,6.91,paint,[0,1,3,6,7,8,9,10,11,12]);
   // Layer-one Building E bridges the west-side footway at Gate I.
   for(let i=6;i<=12;i++){
@@ -352,7 +352,7 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   const bridgeTimber=solid('#ada18d');
   finishPierTimber(w,bridgeTimber);
   buildPier39UpperWalk(batch,ground,wall,xy,decking,bridgeTimber,frame,{
-    balcony:bakeryBalcony,
+    balcony:bakeryBalcony, crabHouseApproach,
     rings:[deckRing,stairRing(run-1.1,run+2.02),eastRing(eastRun-1.1,eastRun+2)],
     enter:[stairRing(run+.36,run+1.80),eastRing(eastRun+.27,eastRun+1.76)],
     leave:[stairRing(run-1.18,run+.04),eastRing(eastRun-1.18,eastRun+.04)]
