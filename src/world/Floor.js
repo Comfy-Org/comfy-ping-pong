@@ -595,6 +595,16 @@ export function buildFloor(scene, shell, arena) {
   troffer(1.25, -11.65, 0.6, 1.2);
   troffer(1.25, -8.35, 0.6, 1.2);
   g = wing;
+  // The 1:01 view along the dining table shows small recessed lights one tile
+  // in from the kitchen edge. The aperture and spacing are photo estimates.
+  const downlight = recessedSquareLight();
+  const lightBays = [-24.9, -21.9, -18.9];
+  const aisleLamps = new THREE.InstancedMesh(downlight.geometry, downlight.material, lightBays.length);
+  for (const [i, z] of lightBays.entries())
+    aisleLamps.setMatrixAt(i, new THREE.Matrix4().makeTranslation(-8.7, DROP_CEIL, z));
+  aisleLamps.name = 'Recessed lights beside the dining aisle';
+  wing.add(aisleLamps);
+  sprinkler(-8.7, DROP_CEIL, -23.7);
   const grille = new THREE.MeshStandardMaterial({ map: grilleTexture(), roughness: 0.8, side: THREE.DoubleSide });
   for (const [x,z] of COLUMNS) {
     sprinkler(x + 0.65, DROP_CEIL, z);
@@ -637,14 +647,16 @@ export function buildFloor(scene, shell, arena) {
       g.add(collar);
     }
   }
-  box(0.16, KITCHEN_CEIL - DROP_CEIL, KITCHEN.maxZ - KITCHEN.minZ, wallMat,
-    KITCHEN.minX, DROP_CEIL, (KITCHEN.minZ + KITCHEN.maxZ) / 2, { cast: false });
+  // Keep the bottom edges inside the kitchen so they meet the tiles edge to edge.
+  const sideTrim = .16;
+  box(sideTrim, KITCHEN_CEIL - DROP_CEIL, KITCHEN.maxZ - KITCHEN.minZ, wallMat,
+    KITCHEN.minX + sideTrim/2, DROP_CEIL, (KITCHEN.minZ + KITCHEN.maxZ) / 2, { cast: false });
 
   // The return desk ceiling meets the high kitchen deck along this edge.
   // The 0:45 view shows a painted fascia above the lights and the open aisle below.
   const fascia = mat(0xe1d8c7, { emissive: 0xaa9983, roughness: .93 });
-  const returnFace = box(width, KITCHEN_CEIL - DROP_CEIL, .08, fascia,
-    middleX, DROP_CEIL, KITCHEN.minZ, { cast: false });
+  const returnFace = box(width - sideTrim, KITCHEN_CEIL - DROP_CEIL, .08, fascia,
+    middleX + sideTrim/2, DROP_CEIL, KITCHEN.minZ + .04, { cast: false });
   returnFace.name = 'Kitchen return soffit';
 
   // ---- columns (wall planters hang on them)
@@ -1498,6 +1510,31 @@ function acousticTileTexture() {
   x.lineWidth = 1;
   x.strokeRect(3.5, 3.5, N - 7, N - 7);
   return canvasTex(c);
+}
+
+/** Shallow white trim, inset baffle and opal lens under an acoustic tile. */
+function recessedSquareLight() {
+  const vertices = [], colors = [];
+  const square = (radius, y) => [[-radius,y,-radius],[radius,y,-radius],
+    [radius,y,radius],[-radius,y,radius]];
+  function quad(a, b, c, d, color) {
+    const tint = new THREE.Color(color);
+    for (const v of [a,b,c,a,c,d]) {
+      vertices.push(...v);
+      colors.push(tint.r,tint.g,tint.b);
+    }
+  }
+  const outer = square(.088,-.016), rim = square(.070,-.016), lens = square(.061,-.003);
+  for (let i=0; i<4; i++) {
+    const j = (i+1)%4;
+    quad(outer[i],outer[j],rim[j],rim[i], '#bcb9b2');
+    quad(rim[i],rim[j],lens[j],lens[i], '#65635f');
+  }
+  quad(...lens, '#fffbed');
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  return {geometry, material:new THREE.MeshBasicMaterial({vertexColors:true})};
 }
 
 /** A 2'x4' troffer: white frame, glowing diffuser with a fine prismatic grid and two brighter tubes. */
