@@ -37,6 +37,7 @@ function flightOutline(flight){
   const {start,end,width}=flight;
   return strip([start,end],width/2);
 }
+const entranceStandX=-2.49;
 const railReturn=.27;
 const mainFlight=flights[1];
 const zone={id:'aquarium-plaza',name:'Pier 39 · Aquarium of the Bay'};
@@ -69,6 +70,9 @@ export function aquariumZone(u,v){
 export function allowAquarium(extend,colliders){
   const [x,z]=point([4.38,-4.3]);
   colliders.push({name:"Aquarium plaza lamp",minX:x-.10,maxX:x+.10,minZ:z-.10,maxZ:z+.10});
+  const feet=rect(entranceStandX-.42,entranceStandX+.42,.26,.72).map(point);
+  colliders.push({name:'Aquarium entrance sign',minX:Math.min(...feet.map(p=>p[0])),maxX:Math.max(...feet.map(p=>p[0])),
+    minZ:Math.min(...feet.map(p=>p[1])),maxZ:Math.max(...feet.map(p=>p[1]))});
   // A single axis-aligned box around the diagonal would also block the lanes.
   const depthStart=mainFlight.start[1]+railReturn,depthEnd=mainFlight.end[1]-railReturn;
   const segments=Math.ceil((depthStart-depthEnd)/.45);
@@ -90,6 +94,7 @@ function graphic(parent,frame,url,x0,x1,lo,hi,d,transparent=false){
   mesh.position.fromArray(frame.point((x0+x1)/2,(lo+hi)/2,d));
   mesh.rotation.y=-Math.atan2(frame.tz,frame.tx);
   parent.add(mesh);
+  return mesh;
 }
 
 export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
@@ -244,9 +249,18 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
   const jelly=new URL('./textures/aquarium-jelly-windows.webp',import.meta.url).href;
   graphic(parent,w,mural,-5.40,2.04,2.60,6.63,-8.70);
   w.box(white,2.04,13.8,4.7,balcony-.24,-11.82,-8.82);
-  graphic(parent,w,jelly,2.16,12.50,.22,3.04,-8.75);
+  // The graphic is printed continuously behind the blue sash. Preserve
+  // some daylight on the amber bells even under the balcony soffit.
+  const print=graphic(parent,w,jelly,2.16,12.50,.22,3.04,-8.75);
+  print.material.emissiveMap=print.material.map;
+  print.material.emissive.set('#c7d7e6');
+  print.material.emissiveIntensity=.36;
+  print.material.roughness=.39;
   for(let a=2.16;a<=12.51;a+=1.715)w.box(trim,a-.041,a+.041,.16,3.1,-8.78,-8.68);
-  for(const h of [.18,2.38,3.06])w.box(trim,2.12,12.54,h,h+.067,-8.77,-8.64);
+  for(const h of [.18,1.35,2.38,3.06]){
+    w.box(trim,2.12,12.54,h,h+.067,-8.77,-8.64);
+    w.box(darkGlass,2.16,12.50,h-.011,h,-8.75,-8.68);
+  }
   w.box(ceiling,-14,-6.16,balcony-.32,balcony,-11.82,-5.56);
   w.box(trim,-14,-6.16,balcony-.055,balcony+.018,-5.58,-5.51);
 
@@ -364,26 +378,29 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
   const lamp=solid('#305b70'),opal=solid('#e3ddbd',.55);
   const [lx,,lz]=p(4.38,grade,-4.3);
   turned(batch,lamp,lx,lz,[[grade,.135],[.33,.116],[.43,.082],[5.93,.059],[6.04,.13]],16);
-  turned(batch,opal,lx,lz,[[5.99,.099],[6.11,.17],[6.34,.21],[6.52,.14],[6.57,.075]],18);
-  turned(batch,lamp,lx,lz,[[6.56,.080],[6.62,.041],[6.72,.012]],12);
+  const ferrule=solid('#b49a68',.45);
+  turned(batch,ferrule,lx,lz,[[5.97,.096],[6.00,.137],[6.04,.134],[6.075,.103]],16);
+  turned(batch,opal,lx,lz,[[6.065,.102],[6.13,.155],[6.33,.20],[6.47,.172],[6.53,.127],[6.57,.075]],20);
+  turned(batch,ferrule,lx,lz,[[6.55,.100],[6.58,.077],[6.61,.044],[6.68,.029],[6.72,.008]],12);
   const banner=solid('#14739b');
   w.box(banner,2.60,3.90,3.56,5.68,-8.72,-8.64);
   for(const x of [2.72,3.78])line(trim,[x,5.68,-8.68],[x,balcony+.36,-8.76],.035);
-  paint('Main',3.25,4.12,-8.62,.93,.28,'#f3f3e9');
-  paint('Entrance',3.25,3.84,-8.62,1.06,.22,'#f3f3e9');
-  const arrow=solid('#f4f4e9');
-  line(arrow,[3.63,4.69,-8.60],[2.87,5.01,-8.60],.095);
-  line(arrow,[2.87,5.01,-8.60],[3.18,5.05,-8.60],.095);
-  line(arrow,[2.87,5.01,-8.60],[3.03,4.74,-8.60],.095);
-  const sign=-2.49;
+  graphic(parent,w,new URL('./textures/aquarium-entry-banner.webp',import.meta.url).href,
+    2.60,3.90,3.56,5.68,-8.633);
+  for(const y of [3.56,5.68])w.box(silver,2.58,3.92,y-.014,y+.014,-8.72,-8.635);
+  const sign=entranceStandX;
   w.box(silver,sign-.42,sign+.42,entry+.25,entry+1.83,.65,.72);
   w.box(banner,sign-.37,sign+.37,entry+.32,entry+1.76,.716,.733);
   for(const x of [sign-.37,sign+.37]){
     line(silver,[x,entry,.67],[x,entry+.32,.67],.033);
     line(silver,[x,entry,.26],[x,entry+1.64,.67],.033);
   }
-  paint('AQUARIUM',sign,entry+1.21,.744,.68,.16,'#b5def0');
-  paint('ENTRANCE',sign,entry+.84,.744,.68,.17,'#ffffff');
+  graphic(parent,w,new URL('./textures/aquarium-entry-stand.webp',import.meta.url).href,
+    sign-.37,sign+.37,entry+.32,entry+1.76,.739);
+  for(const u of [sign-.37,sign+.37]){
+    w.box(silver,u-.035,u+.035,entry,entry+.029,.22,.77);
+    w.box(trim,u-.027,u+.027,entry+1.59,entry+1.63,.56,.745);
+  }
   // Painted steel flagpoles and fabric in shallow folds along the balcony.
   const flagX=-2.74;
   line(silver,[flagX,balcony,-10.82],[flagX,17.85,-10.82],.069);
