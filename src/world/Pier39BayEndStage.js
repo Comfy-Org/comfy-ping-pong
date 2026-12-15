@@ -1,6 +1,6 @@
 // Stage position from OSM node 11390824776. Dimensions of the apron,
 // proscenium and benches are estimates from the Pier 39 performance photos.
-import {beam, turned} from './WaterfrontFixtures.js';
+import {beam, finishPierTimber, turned} from './WaterfrontFixtures.js';
 import {facadeLettering} from './FacadeLettering.js';
 import {printedDisplay} from './ShopFixtures.js';
 
@@ -43,6 +43,27 @@ function paintedWing() {
   return canvas;
 }
 
+// UVs on the pier are world (x,-z). Rotate about the world origin so the
+// boards and their fixings remain a consistent size across irregular panels.
+export function stageDeckMaterial(decking, point, along, across, tint) {
+  const start = point(0,0), end = point(along,across);
+  const boards = decking.map.clone();
+  boards.rotation = Math.atan2(start[1]-end[1],end[0]-start[0]);
+  boards.repeat.set(1/5.4,1/2.1);
+  const material = decking.clone();
+  material.map = boards;
+  material.color.set(tint);
+  material.emissiveMap = boards;
+  material.emissive.set('#adaaa4');
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      float course = floor(vMapUv.y * 12.0);
+      float patina = fract(sin(mod(course, 997.0) * 7.173) * 2789.31);
+      diffuseColor.rgb *= mix(vec3(.72,.58,.45), vec3(1.18,1.19,1.18), patina);`);
+  };
+  return material;
+}
+
 export function buildBayEndStage(batch,parent,front,wall,solid,point,decking){
   const paint=(color,metal=0)=>{
     const m=solid(color,metal);m.emissive.copy(m.color).multiplyScalar(.38);return m;
@@ -53,9 +74,7 @@ export function buildBayEndStage(batch,parent,front,wall,solid,point,decking){
   const box=(m,a,b,y0,y1,d0,d1)=>front.box(m,a,b,y0,y1,d0,d1);
   const p=(u,y,d)=>front.point(u,y,d);
   const faceAt=(u,d0,d1)=>wall(point(u,d1),point(u,d0));
-  const stageBoards=decking.clone();
-  stageBoards.color.set('#c19c71');
-  stageBoards.emissive.set('#554532');
+  const stageBoards = stageDeckMaterial(decking,point,0,1,'#dfc3a3');
   batch.floor(stageBoards,stagePlan.map(([u,d])=>point(u,d)),.56);
   for(let k=0;k<stagePlan.length;k++){
     const f=wall(point(...stagePlan[k]),point(...stagePlan[(k+1)%stagePlan.length]));
@@ -115,12 +134,14 @@ export function buildBayEndStage(batch,parent,front,wall,solid,point,decking){
   board.panel(cream,.06,board.length-.06,3.45,3.81,.042);
   label(board,'BAY END STAGE',board.length*.5,3.62,.045,2.85,.29);
 
+  const slats = ['#815b40','#725340','#946f53'].map(color => paint(color));
+  finishPierTimber(faceAt(lip,middle-1,middle+1),...slats);
   for(const u of benchRows) for(const d of benchCenters){
     for(const offset of [-.77,.77]){
       box(iron,u-.17,u-.10,.09,.53,d+offset-.032,d+offset+.032);
       beam(batch,iron,p(u+.14,.09,d+offset),p(u+.25,.96,d+offset),.055);
     }
-    for(let j=0;j<4;j++)box(wood,u-.23+j*.111,u-.13+j*.111,.49,.54,d-1.22,d+1.22);
-    for(let j=0;j<3;j++)box(wood,u+.17+j*.014,u+.22+j*.014,.65+j*.102,.735+j*.102,d-1.22,d+1.22);
+    for(let j=0;j<4;j++)box(slats[j%slats.length],u-.23+j*.111,u-.13+j*.111,.49,.54,d-1.22,d+1.22);
+    for(let j=0;j<3;j++)box(slats[j],u+.17+j*.014,u+.22+j*.014,.65+j*.102,.735+j*.102,d-1.22,d+1.22);
   }
 }
