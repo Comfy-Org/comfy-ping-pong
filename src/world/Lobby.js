@@ -2175,6 +2175,7 @@ export class Lobby {
   _trees(list) {
     const wood = [], crowns = [];
     const ficusWood = [], ficusLeaves = [], ficusColors = [];
+    const hangingSprays = { matrices: [], colors: [] };
     const pollards = new PollardedPlanes();
     const colors = [];
     const rnd = mulberry(7);
@@ -2201,7 +2202,7 @@ export class Lobby {
           : undefined;
         const spearFicus = kind==='ficus' && z===SPEAR.far+.9;
         addPrunedFicus(x, z, random, spearFicus ? ficusWood : wood, spearFicus ? ficusLeaves : crowns,
-          spearFicus ? ficusColors : colors, limb, scale, spearFicus);
+          spearFicus ? ficusColors : colors, limb, scale, spearFicus, hangingSprays);
         continue;
       }
       if (kind === 'entrancePlane') {
@@ -2277,6 +2278,14 @@ export class Lobby {
     const leafMaterial = new THREE.MeshLambertMaterial({ map: tex(leaf, false),
       side: THREE.DoubleSide, emissive: '#263019', emissiveIntensity: 0.40, alphaTest: 0.39 });
     batch(leafCard,leafMaterial,crowns,colors);
+    if (hangingSprays.matrices.length) {
+      const sprays = leafMaterial.clone();
+      sprays.map = new THREE.TextureLoader().load(new URL('./textures/steuart-hanging-leaves.webp',import.meta.url).href);
+      sprays.map.colorSpace = THREE.SRGBColorSpace;
+      sprays.map.anisotropy = 4;
+      sprays.alphaTest = .32;
+      batch(leafCard,sprays,hangingSprays.matrices,hangingSprays.colors);
+    }
     if(ficusLeaves.length){
       const sunlit=leafMaterial.clone();
       // The high, clipped sprays catch sky above the Folger sidewalk.
@@ -3828,7 +3837,7 @@ function spearBrickTexture() {
 
 // Clipped street ficus along the opposite curb. Keep the stems in the existing
 // wood batch and the small leaf sprays in the same atlas as the other street trees.
-function addPrunedFicus(x, z, random, wood, foliage, colors, limb, scale, spearFicus=false) {
+function addPrunedFicus(x, z, random, wood, foliage, colors, limb, scale, spearFicus=false, hangingSprays) {
   const broadCrown = Boolean(scale);
   scale ??= new THREE.Vector3(1,1,1);
   const foot = new THREE.Vector3(x, 0, z);
@@ -3887,12 +3896,16 @@ function addPrunedFicus(x, z, random, wood, foliage, colors, limb, scale, spearF
             ? -droop - 2.40*(t-.84) - .80*Math.max(0,-dz) + (random()-.5)*1.10
             : .92 - 1.7*Math.abs(t-.83) + (random()-.5)*1.65;
           const sun = Math.max(0, (center.y-height)/2);
+          const tilt = .3 + random()*.85, roll = (random()-.5)*.9;
           const rot = new THREE.Quaternion().setFromEuler(new THREE.Euler(
-            .3 + random()*.85, yaw + spray*2.4, (random()-.5)*.9, 'YXZ'));
+            fringe ? tilt*.43 : tilt, yaw + spray*2.4, fringe ? roll*.54 : roll, 'YXZ'));
           const size = fringe ? 1.76 + random()*1.15 : 1.95 + random()*1.50;
-          foliage.push(new THREE.Matrix4().compose(center,rot,new THREE.Vector3(size*scale.x*(fringe ? .66 : 1.12),size*(fringe ? 1.48 : .87),1)));
-          colors.push(new THREE.Color().setHSL(.34 + random()*.035, .18 + random()*.11,
-            (fringe ? .29 : .36) + sun*.25 + random()*.14, THREE.SRGBColorSpace));
+          const matrix = new THREE.Matrix4().compose(center, rot, new THREE.Vector3(
+            size*scale.x*(fringe ? .74 : 1.12),size*(fringe ? 1.54 : .87),1));
+          const color = new THREE.Color().setHSL(.34 + random()*.035, .18 + random()*.11,
+            (fringe ? .34 : .36) + sun*.25 + random()*.14, THREE.SRGBColorSpace);
+          (fringe ? hangingSprays.matrices : foliage).push(matrix);
+          (fringe ? hangingSprays.colors : colors).push(color);
         }
         continue;
       }
