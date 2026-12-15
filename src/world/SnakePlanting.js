@@ -47,8 +47,9 @@ function bladeGeometry(shape, tile) {
   const segments = 7;
   for (let row = 0; row <= segments; row++) {
     const t = row / segments;
-    const halfWidth = 0.0009 + 0.049 * Math.pow(Math.sin(Math.PI * (0.085 + t * 0.915)), 0.87);
-    const turn = shape.turn * t * t;
+    // Narrow basal sheaths leave the river stones visible between rosettes.
+    const halfWidth = .0009 + .047*Math.pow(Math.sin(Math.PI*(.045+t*.955)),.94);
+    const turn = shape.turn * t * (.39 + .73*t);
     const centerX = shape.sway * (Math.sin(t * Math.PI * 1.45) - t * 0.35);
     const centerZ = shape.bend * (t*t + 0.32 * Math.sin(2 * Math.PI * t));
     for (const side of [-1, -.60, 0, .60, 1]) {
@@ -104,8 +105,8 @@ export function addSnakePlanting(group, beds, random) {
       const cross = (i % 2 ? 0.065 : -0.065) + (random()-0.5)*0.055;
       const height = 0.77 + random()*0.34;
       const angle = random() * 2 * Math.PI;
-      for (let j = 0; j < 9; j++) {
-        const spread = j/8;
+      for (let j = 0; j < 8; j++) {
+        const spread = j/7;
         const yaw = angle + j * 2.40 + random()*0.38;
         place(bed, run + 0.026*spread*Math.sin(yaw), cross + 0.026*spread*Math.cos(yaw), 0.585);
         pose.rotation.set(0.025 + spread*(0.13 + random()*0.19), yaw, (random()-0.5)*0.16);
