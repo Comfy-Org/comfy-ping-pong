@@ -127,3 +127,27 @@ export function muniShelter(batch,w,parent,{iron,rail,screen,roof},name,vaulted=
     w.box(iron,t-.048,t+.048,.13,.48,-.12,.16);
   }
 }
+
+// Upper timber walkway and underside joists seen from the lower boardwalk.
+export function pierGallerySpan(span,halfWidth,rails,timber,fascia){
+  const deckHeight=3.53;
+  const length=span.length;
+  span.box(timber,0,length,deckHeight-.18,deckHeight,-halfWidth,halfWidth);
+  const bays=Math.ceil(length/2.4);
+  for(const side of rails){
+    const edge=side*halfWidth;
+    span.box(fascia,0,length,3.17,3.52,edge-.078,edge+.078);
+    span.box(timber,0,length,4.55,4.65,edge-.080,edge+.080);
+    span.box(timber,0,length,3.63,3.71,edge-.05,edge+.05);
+    for(let j=0;j<=bays;j++){
+      const u=length*j/bays;
+      span.box(fascia,u-.063,u+.063,3.18,4.64,edge-.069,edge+.069);
+    }
+    const slats=Math.ceil(length/.149);
+    for(let j=0;j<slats;j++){
+      const u=(j+.5)*length/slats;
+      span.box(timber,u-.023,u+.023,3.70,4.55,edge-.028,edge+.028);
+    }
+  }
+  for(let u=.15;u<length;u+=.54)span.box(fascia,u-.045,u+.045,3.22,3.35,-halfWidth,halfWidth);
+}

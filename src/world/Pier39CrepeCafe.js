@@ -2,7 +2,7 @@
 // wall of mapped Building D (OSM 128240133), positive depth toward the lane.
 import plan from './Pier39EntrancePlan.json';
 import {facadeLettering} from './FacadeLettering.js';
-import {beam,finishPierTimber,turned} from './WaterfrontFixtures.js';
+import {beam,finishPierTimber,pierGallerySpan,turned} from './WaterfrontFixtures.js';
 
 const width=8.64,start=plan.buildingD[5],end=plan.buildingD[0];
 const length=Math.hypot(end[0]-start[0],end[1]-start[1]);
@@ -236,29 +236,8 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   // Building E. Bridge 1232081322 crosses the lane beyond its far corner.
   const timber=solid('#927d65'),fascia=solid('#685b4e');
   finishPierTimber(f,timber,fascia);
-  const deckHeight=3.53;
-  function gallerySpan(start,end,halfWidth,rails){
-    const span=wall(project(xy(...start)),project(xy(...end)));
-    const length=span.length;
-    span.box(timber,0,length,deckHeight-.18,deckHeight,-halfWidth,halfWidth);
-    const bays=Math.ceil(length/2.4);
-    for(const side of rails){
-      const edge=side*halfWidth;
-      span.box(fascia,0,length,3.17,3.52,edge-.078,edge+.078);
-      span.box(timber,0,length,4.55,4.65,edge-.080,edge+.080);
-      span.box(timber,0,length,3.63,3.71,edge-.05,edge+.05);
-      for(let j=0;j<=bays;j++){
-        const u=length*j/bays;
-        span.box(fascia,u-.063,u+.063,3.18,4.64,edge-.069,edge+.069);
-      }
-      const slats=Math.ceil(length/.149);
-      for(let j=0;j<slats;j++){
-        const u=(j+.5)*length/slats;
-        span.box(timber,u-.023,u+.023,3.70,4.55,edge-.028,edge+.028);
-      }
-    }
-    for(let u=.15;u<length;u+=.54)span.box(fascia,u-.045,u+.045,3.22,3.35,-halfWidth,halfWidth);
-  }
+  const gallerySpan=(start,end,halfWidth,rails)=>pierGallerySpan(
+    wall(project(xy(...start)),project(xy(...end))),halfWidth,rails,timber,fascia);
   gallerySpan([13.74,-15.77],[13.74,1.68],.85,[-1,1]);
   gallerySpan([13.74,1.68],[9.28,1.61],.86,[-1,1]);
   gallerySpan([9.28,1.61],[8.75,15.41],.93,[-1,1]);
