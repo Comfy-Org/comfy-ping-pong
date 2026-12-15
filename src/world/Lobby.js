@@ -325,7 +325,12 @@ export class Lobby {
     this._merged(() => this._groundFloor());
     this._merged(() => this._cafe(chair));
     if (this.game.renderer) {
-      this._roomReflection = captureEnvironment(this.game.renderer, this.group, new THREE.Vector3(4.9, 1.6, 2.65));
+      const receptionEye = new THREE.Vector3(4.9, 1.6, 2.65);
+      this._roomReflection = captureEnvironment(this.game.renderer, this.group, receptionEye);
+      applyRoomProbe(this._finWood, this._roomReflection.texture, receptionEye, {
+        min: new THREE.Vector3(LOBBY.minX, 0, LOBBY.minZ),
+        max: new THREE.Vector3(TENANT.minX, LOBBY.h, FRONT_Z),
+      });
       for (const mat of [this._whiteGlass, this._satin]) {
         mat.envMap = this._roomReflection.texture;
         mat.needsUpdate = true;
@@ -1121,16 +1126,20 @@ export class Lobby {
     const mid = (a0 + a1) / 2;
     const count = Math.max(2, Math.round(len / 0.35));
     const pitch = len / count;
-    const wood = this._finWood ??= new THREE.MeshStandardMaterial({ map: walnutTexture(), vertexColors: true, roughness: .57 });
-    const blade = new THREE.BoxGeometry(1,h,1);
+    // IMG_0211 shows the pale corridor wall reflected in the satin varnish at grazing angles.
+    const wood = this._finWood ??= new THREE.MeshStandardMaterial({
+      map: walnutTexture(), vertexColors: true, roughness: .30, envMapIntensity: .82,
+    });
+    const blade = new RoundedBoxGeometry(.22, h, .43, 1, .004);
     const normal = blade.getAttribute('normal');
     const shade = [];
     for(let i=0;i<normal.count;i++){
       // The deep cheeks receive less bounce than the narrow exposed noses.
-      const value=Math.abs(normal.getX(i))>.9 ? .57 : 1;
+      const value = 1 - .43 * Math.abs(normal.getX(i));
       shade.push(value,value,value);
     }
     blade.setAttribute('color',new THREE.Float32BufferAttribute(shade,3));
+    blade.scale(1 / .22, 1, 1 / .43);
     const toe = this._finToe ??= new THREE.MeshStandardMaterial({ color: '#282626', roughness: 0.62 });
     const fins = new THREE.InstancedMesh(blade, wood, count);
     const kicks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.1, 1), toe, count);
