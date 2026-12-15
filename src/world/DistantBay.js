@@ -44,6 +44,10 @@ export function buildBayIslands(project) {
   geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
   geometry.setIndex(triangles);
   geometry.computeVertexNormals();
+  return distantBayMesh(geometry,'Yerba Buena and Treasure islands');
+}
+
+export function distantBayMesh(geometry,name){
   const material=new THREE.ShaderMaterial({
     vertexColors:true,
     vertexShader:`
@@ -64,7 +68,7 @@ export function buildBayIslands(project) {
       }`,
   });
   const mesh=new THREE.Mesh(geometry,material);
-  mesh.name='Yerba Buena and Treasure islands';
+  mesh.name=name;
   mesh.frustumCulled=false;
   return mesh;
 }
