@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { facadeLettering } from './FacadeLettering.js';
 import { sidePassages, outsideOpenings } from './FerrySidePassages.js';
-import { turned } from './WaterfrontFixtures.js';
+import { beam, turned } from './WaterfrontFixtures.js';
 
 export const marketBounds = [-100.8,100.8,21.45,29.15];
 export const marketZone = {id:'ferry-marketplace', name:'Ferry Building · Marketplace'};
@@ -56,6 +56,85 @@ function steelMember(batch,mat,a,b,r) {
   for(let i=0;i<4;i++) batch.quad(mat,lo[i],hi[i],hi[(i+1)%4],lo[(i+1)%4]);
 }
 
+// One glazed lattice pattern serves the upper arched lights on both sides
+// of the nave. Dimensions and bar spacing follow the renovation photograph.
+function naveGrille() {
+  const sheet=document.createElement('canvas');
+  sheet.width=640;sheet.height=480;
+  const ctx=sheet.getContext('2d'),w=sheet.width,h=sheet.height;
+  const sill=472,spring=324,r=312,cx=w/2;
+  const path=new Path2D();
+  path.moveTo(cx-r,sill);path.lineTo(cx-r,spring);
+  path.arc(cx,spring,r,Math.PI,2*Math.PI);path.lineTo(cx+r,sill);path.closePath();
+  ctx.save();ctx.clip(path);
+  const glass=ctx.createLinearGradient(0,0,w,h);
+  glass.addColorStop(0,'#797977');glass.addColorStop(.38,'#99958a');
+  glass.addColorStop(.65,'#6d706c');glass.addColorStop(1,'#8a8780');
+  ctx.fillStyle=glass;ctx.fillRect(0,0,w,h);
+  const bars=new Path2D();
+  for(let x=8;x<w;x+=40){bars.moveTo(x,0);bars.lineTo(x,h);}
+  for(let x=-h;x<w+h;x+=80){
+    bars.moveTo(x,0);bars.lineTo(x+h,h);
+    bars.moveTo(x,0);bars.lineTo(x-h,h);
+  }
+  for(let y=sill;y>0;y-=80){bars.moveTo(0,y);bars.lineTo(w,y);}
+  ctx.strokeStyle='#4b4a44';ctx.lineWidth=4.2;
+  ctx.save();ctx.translate(1.5,2.5);ctx.stroke(bars);ctx.restore();
+  ctx.strokeStyle='#d4cabb';ctx.lineWidth=3.1;ctx.stroke(bars);
+  ctx.strokeStyle='#ede0cb';ctx.lineWidth=1.0;ctx.stroke(bars);
+  ctx.lineWidth=13;ctx.strokeStyle='#dfd1b9';ctx.stroke(path);
+  ctx.lineWidth=4;ctx.strokeStyle='#a89b84';ctx.stroke(path);ctx.restore();
+  const map=new THREE.CanvasTexture(sheet);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  return new THREE.MeshStandardMaterial({map,alphaTest:.45,roughness:.63,
+    emissiveMap:map,emissive:'#91877c',side:THREE.DoubleSide});
+}
+
+// The renovation view shows galvanized buckets of cut flowers on the first
+// display cart. Keep the stems and merchandise inside its existing footprint.
+function flowerBuckets(batch, cart, solid) {
+  const zinc=solid('#b6b4a7',.43),inside=solid('#414845'),leaf=solid('#486746');
+  const petals=['#a73c38','#e3b851','#e3dfcb','#bc7865'].map(c=>solid(c));
+  const pollen=solid('#b68b40');
+  for(const mat of [leaf,zinc,...petals,pollen]){
+    mat.emissive.copy(mat.color);
+    mat.emissiveIntensity=mat===leaf?.25:.50;
+  }
+  let seed=701;
+  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  for(let j=0;j<9;j++){
+    const u=-.83+(j%5)*.39+(j>4?.08:0),d=j<5?.22:-.18;
+    const [bx,,bz]=cart.point(u,0,d),rim=1.31+.04*random();
+    turned(batch,zinc,bx,bz,[[1.09,.069],[rim-.012,.108],[rim-.010,.114],[rim,.112]],12);
+    turned(batch,inside,bx,bz,[[rim-.013,.106],[rim-.013,0]],12);
+    for(let k=0;k<15;k++){
+      const angle=2*Math.PI*(k*.618+random()*.10);
+      const dx=Math.cos(angle),dz=Math.sin(angle),extent=.035+random()*.125;
+      const h=rim+.16+random()*.20,top=[bx+dx*extent,h,bz+dz*extent];
+      const foot=[bx+dx*.04,rim-.03,bz+dz*.04];
+      const mid=[(foot[0]+top[0])/2,(rim+h)/2,(foot[2]+top[2])/2];
+      batch.quad(leaf,[foot[0]-.003,foot[1],foot[2]],[foot[0]+.003,foot[1],foot[2]],
+        [top[0]+.003,h,top[2]],[top[0]-.003,h,top[2]]);
+      const split=[mid[0]+dx*.038,mid[1]+.035,mid[2]+dz*.038];
+      const tip=[mid[0]+dx*.088,mid[1]+.080,mid[2]+dz*.088];
+      batch.quad(leaf,mid,[split[0]-dz*.014,split[1],split[2]+dx*.014],tip,
+        [split[0]+dz*.014,split[1],split[2]-dx*.014]);
+      const flower=petals[(j+(k===0?1:0))%petals.length],r=.026+random()*.018;
+      const tilt=.45+random()*.92,ct=Math.cos(tilt),st=Math.sin(tilt);
+      const petal=(a,extent,rise)=>{
+        const along=Math.cos(a)*extent*ct-rise*st, across=Math.sin(a)*extent;
+        return [top[0]+dx*along-dz*across,h+Math.cos(a)*extent*st+rise*ct,
+          top[2]+dz*along+dx*across];
+      };
+      for(let n=0;n<5;n++){
+        const a=n*Math.PI*2/5;
+        batch.quad(flower,top,petal(a+.63,r*.78,.015),petal(a,r,.020),petal(a-.63,r*.78,.015));
+      }
+      batch.triangle(pollen,petal(0,.009,.005),petal(4.18,.009,.005),petal(2.09,.009,.005));
+    }
+  }
+}
+
 export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor) {
   const [start,end,front,back]=marketBounds, mid=(front+back)/2;
   const tile=marketFinish(solid,true),base=solid('#80694f');
@@ -73,6 +152,8 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
   for(let v=front+.8;v<back;v+=2.34)slab(seam,start,end,v,v+.015,.058);
 
   const pitch=(end-start)/26;
+  const grilleFrames=[];
+  const spring=8.48, grilleSill=6.98, radius=(pitch-.54)/2-.25;
   for(const sign of [-1,1]) {
     const v=sign>0?back:front;
     const wallFace=wall(point(0,v),point(sign,v));
@@ -132,34 +213,63 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
       wallFace.box(soffit,a,b,5.06,5.26,-.08,.32);
       wallFace.box(base,a,b,6.82,6.94,-.05,.15);
       wallFace.box(tile,a,a+.54,6.95,12.8,-.58,0);
-      const left=a+.54,center=(left+b)/2,rad=(b-left)/2-.25,spring=8.48;
+      const left=a+.54,center=(left+b)/2,rad=radius;
       wallFace.panel(glass,left,b,6.95,12.75,-.16);
       for(let k=0;k<20;k++){
         const crown=t=>wallFace.point(center+rad*Math.cos(t),spring+rad*Math.sin(t),0);
         const l=k*Math.PI/20,r=(k+1)*Math.PI/20,L=crown(l),R=crown(r);
         batch.quad(tile,L,R,[R[0],12.82,R[2]],[L[0],12.82,L[2]]);
       }
-      for(let k=-5;k<=5;k++){
-        const x=center+rad*k/5.5, y=spring+Math.sqrt(rad**2-(x-center)**2);
-        wallFace.panel(sash,x-.043,x+.043,6.98,y,-.09);
+      const grilleFrame=new THREE.Matrix4().makeRotationY(-Math.atan2(wallFace.tz,wallFace.tx));
+      const anchor=wallFace.point(center,(spring+rad+grilleSill)/2,-.064);
+      grilleFrame.setPosition(...anchor);
+      grilleFrames.push(grilleFrame);
+      // Paired dark balusters break the pale band immediately below each arch.
+      for(let k=0;k<4;k++){
+        const l=a+.14+k*pitch/4,r=l+pitch/4-.10;
+        wallFace.panel(bridge,l,r,5.31,6.69,.034);
+        wallFace.box(sash,l,l+.043,5.30,6.72,.036,.077);
       }
-      for(const y of [7.7,8.5,9.4,10.3,11.2]){
-        const r=Math.sqrt(Math.max(0,rad**2-Math.max(0,y-spring)**2));
-        wallFace.panel(sash,center-r,center+r,y,y+.064,-.08);
-      }
+      wallFace.box(soffit,a,b,6.68,6.78,.02,.14);
     }
   }
+  const grilles=new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(2*radius,spring+radius-grilleSill),naveGrille(),grilleFrames.length);
+  grilles.name='Marketplace arched lattice windows';
+  grilleFrames.forEach((frame,index)=>grilles.setMatrixAt(index,frame));
+  grilles.computeBoundingSphere();
+  parent.add(grilles);
   const vertex=(u,v,y)=>{const [x,z]=point(u,v);return [x,y,z]};
   const member=(u,v,y,t,w,h,r)=>steelMember(batch,steel,vertex(u,v,y),vertex(t,w,h),r);
+  // Narrow clear lights between cream roof boards in the renovation view.
+  // All purlins and glazing bars join the existing static nave batch.
+  const glazingBar=solid('#9c9c96',.54), ceilingRib=solid('#a99883');
+  glazingBar.emissive.set('#6c6e68');
+  const clearBay=skylight.clone();
+  clearBay.color.set('#c0cdda');clearBay.emissive.set('#d8e5ed');
   for(const side of [-1,1]){
     const eave=mid+side*(back-front)/2,edge=mid+side*1.63;
-    for(const [v0,h0,v1,h1,mat] of [[eave,12.72,edge,15.02,soffit],[edge,15.02,mid,15.88,skylight]])
-      batch.quad(mat,vertex(start,v0,h0),vertex(end,v0,h0),vertex(end,v1,h1),vertex(start,v1,h1));
-    for(let u=start+.2;u<end;u+=pitch/2){
+    batch.quad(soffit,vertex(start,eave,12.72),vertex(end,eave,12.72),
+      vertex(end,edge,15.02),vertex(start,edge,15.02));
+    for(let i=0;i<52;i++){
+      const u=start+i*pitch/2,next=u+pitch/2;
+      const glass=(i%7===3||i%11===0)?clearBay:skylight;
+      batch.quad(glass,vertex(u,edge,15.02),vertex(next,edge,15.02),
+        vertex(next,mid,15.88),vertex(u,mid,15.88));
       member(u,eave,12.65,u,mid,15.82,.055);
-      member(u,eave,12.60,u+pitch/2,mid,15.71,.041);
+      member(u,eave,12.60,next,edge,14.91,.038);
+      for(let j=0;j<5;j++){
+        const x=u+j*pitch/10;
+        steelMember(batch,glazingBar,vertex(x,edge,14.99),vertex(x,mid,15.85),.018);
+      }
     }
+    for(let j=1;j<=3;j++){
+      const r=j/4,v=eave+(edge-eave)*r,y=12.72+(15.02-12.72)*r-.054;
+      steelMember(batch,ceilingRib,vertex(start,v,y),vertex(end,v,y),.034);
+    }
+    member(start,edge,14.91,end,edge,14.91,.062);
   }
+  steelMember(batch,glazingBar,vertex(start,mid,15.81),vertex(end,mid,15.81),.044);
   for(let u=start+.2;u<end;u+=pitch)member(u,front,12.6,u,back,12.6,.058);
   // Retained mosaic floor sections span the aisle between the daylight wells.
   for(const [u,half] of [[-64,1.18],[-34,1.28],[0,4.4],[34,1.28],[64,1.18]]){
@@ -171,23 +281,37 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
     }
   }
   const canvas=solid('#8a493f'),rim=solid('#806344');
+  const canopy=solid('#dfc9b7');
+  canopy.emissive.set('#83756b');
   for(const [u,v] of displayCarts){
+    const florist=u===displayCarts[0][0];
     const cart=wall(point(u,v),point(u+1,v));
-    cart.box(wood,-1.07,1.07,.68,1.05,-.42,.42);
+    cart.box(florist?steel:wood,-1.07,1.07,.68,1.05,-.42,.42);
     cart.box(base,-1.12,1.12,1.02,1.09,-.46,.46);
+    for(const x of [-.8,.8]){
+      cart.box(steel,x-.025,x+.025,.38,.42,-.475,.475);
+      for(const d of [-.36,.36]){
+        beam(batch,steel,cart.point(x,.40,d),cart.point(x-.15,.69,d),.025);
+        beam(batch,steel,cart.point(x,.40,d),cart.point(x+.15,.69,d),.025);
+      }
+    }
     for(const x of [-.8,.8])for(const d of [-.45,.45]){
       const circle=(a,r)=>cart.point(x+r*Math.cos(a),.40+r*Math.sin(a),d);
       for(let i=0;i<16;i++){
         const a=i*Math.PI/8,b=(i+1)*Math.PI/8;
         batch.quad(rim,circle(a,.345),circle(b,.345),circle(b,.31),circle(a,.31));
-        if(i%2===0)batch.triangle(steel,cart.point(x,.40,d),circle(a,.31),circle(a+.045,.31));
+        batch.triangle(rim,cart.point(x,.40,d),circle(a,.31),circle(a+.043,.31));
       }
       cart.box(steel,x-.026,x+.026,1.06,2.12,d-.025,d+.025);
     }
     for(const d of [-.6,.6]){
-      batch.quad(canvas,cart.point(-1.23,2.23,0),cart.point(1.23,2.23,0),
+      batch.quad(florist?canopy:canvas,cart.point(-1.23,2.23,0),cart.point(1.23,2.23,0),
         cart.point(1.23,2.10,d),cart.point(-1.23,2.10,d));
       cart.panel(canvas,-1.23,1.23,1.99,2.10,d);
+    }
+    if(florist){
+      flowerBuckets(batch,cart,solid);
+      continue;
     }
     for(let j=0;j<11;j++){
       const [x,,z]=cart.point(-.88+(j%6)*.32,1.09,j<6?-.19:.18);

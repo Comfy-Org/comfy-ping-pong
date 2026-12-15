@@ -752,16 +752,16 @@ export class Lobby {
       color: '#d0d6ca', shininess: 96, reflectivity: 0.83, opacity: 0.16, backOpacityScale: .52,
     });
     const steel = this._doorSteel = new THREE.MeshPhysicalMaterial({
-      color: '#ddcdaa', emissive: '#312b20', metalness: .84, roughness: .135, envMapIntensity: 1.75,
-      anisotropy: .48, anisotropyRotation: Math.PI / 2,
-      normalMap: rolledSteelNormals(), normalScale: new THREE.Vector2(.23, .065),
+      color: '#ddcdaa', emissive: '#312b20', metalness: .84, roughness: .105, envMapIntensity: 1.75,
+      anisotropy: .34, anisotropyRotation: Math.PI / 2,
+      normalMap: rolledSteelNormals(), normalScale: new THREE.Vector2(.12, .05),
       map: this._satin.map, envMap: this.reflections.environment('spear'),
     });
     // From inside, the close wall and ceiling move across the pressed metal
     // when the eye shifts. Outside, the reflected facade is across Spear.
     applyRoomProbe(steel, steel.envMap, new THREE.Vector3(DOOR_MID,1.65,z+.15), {
       min: new THREE.Vector3(L.minX,0,L.minZ), max: new THREE.Vector3(VEST.maxX,L.h,z+22),
-    });
+    }, doorLightBands());
     const bronze = new THREE.MeshStandardMaterial({ color: '#302e2b', metalness: 0.36, roughness: 0.43 });
     const left = SPEAR_PIERS[2], right = SPEAR_PIERS[3];
     const portalTop = 4.28;
@@ -1502,8 +1502,10 @@ export class Lobby {
         this._box(depth, top + 0.18 - 2.2, 1.1 + 2 * P, steel, at(face - depth / 2), 2.2, mid);
         for (const zz of [z0 - P / 2, z1 + P / 2]) this._box(depth, 2.2, P, steel, at(face - depth / 2), 0, zz);
         signs.add(this, label, at(face), s, mid, 1.1 + 2 * P);
-        const pq = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.2), new THREE.MeshBasicMaterial({ map: plaqueTexture('★1', label) }));
-        pq.position.set(at(0.128), 1.47, z0 + 0.001);
+        this._box(.11,.20,.004,reveal,at(.128),1.37,z0+.002,{cast:false});
+        const pq = new THREE.Mesh(new THREE.PlaneGeometry(.11,.20),
+          new THREE.MeshBasicMaterial({ map: plaqueTexture(label) }));
+        pq.position.set(at(.128),1.47,z0+.0042);
         g.add(pq);
       }
       // White glass between the portals (and either end), with two horizontal reveals.
@@ -1525,9 +1527,12 @@ export class Lobby {
         g.add(terminal);
       }
       if (s < 0) {
-        const notice = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.38),
-          new THREE.MeshBasicMaterial({ map: liftNoticeTexture() }));
-        notice.position.set(at(face + 0.006), 1.47, -0.53);
+        const print = liftNoticeTexture();
+        this._box(.006,.386,.246,steel,at(face+.003),1.277,-.53,{cast:false});
+        const notice = new THREE.Mesh(new THREE.PlaneGeometry(.24,.38),
+          new THREE.MeshStandardMaterial({map:print,emissiveMap:print,emissive:'#8b8980',
+            metalness:.23,roughness:.48}));
+        notice.position.set(at(face+.0065),1.47,-.53);
         notice.rotation.y = s * Math.PI / 2;
         g.add(notice);
       }
@@ -1765,9 +1770,11 @@ export class Lobby {
     };
     const plaqueMount = mount(LEFT_ENTRY[0], LEFT_ENTRY[1], 0.68, 1.76);
     this._box(0.65, 0.31, 0.024, steel, 0, -0.155, 0.014, { parent: plaqueMount });
-    const signs=spearEntranceSigns();
+    const signs=spearEntranceSigns(this.reflections.environment('spear'));
     signs.brand.position.z=.027;
     plaqueMount.add(signs.brand);
+    const innerReturn=mount(RIGHT_ENTRY[0],RIGHT_ENTRY[1],.47,1.73);
+    innerReturn.add(signs.medallion);
     for(const face of [LEFT_ENTRY,RIGHT_ENTRY]){
       const mountPoint=mount(face[1],face[2],.5,1.55);
       this._box(.18,.197,.011,steel,0,-.0985,.009,{parent:mountPoint,cast:false});
@@ -3276,6 +3283,38 @@ function walnutTexture() {
   return t;
 }
 
+// Angular distribution of the warm vertical glints seen from the lobby in
+// IMG_0212. The groups are uneven and break up in elevation as the eye moves.
+function doorLightBands() {
+  const [field, ctx] = canvas(2048, 128);
+  const random = mulberry(212);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, field.width, field.height);
+  ctx.lineCap = 'round';
+  for (let group = 0; group < 48; group++) {
+    const origin = field.width * (.23 + .56 * random());
+    const lean = (random() - .5) * 80;
+    const count = 2 + Math.floor(random() * 7);
+    for (let strand = 0; strand < count; strand++) {
+      const x = origin + random() * 32;
+      const tip = 1 + random() * 18, end = 76 + random() * 48;
+      const glow = ctx.createLinearGradient(0, tip, 0, end);
+      glow.addColorStop(0, 'transparent');
+      glow.addColorStop(.28, `rgba(255,255,255,${.18 + random() * .68})`);
+      glow.addColorStop(1, 'transparent');
+      ctx.strokeStyle = glow;
+      ctx.lineWidth = .8 + 1.8 * random();
+      ctx.beginPath();
+      ctx.moveTo(x, tip);
+      ctx.quadraticCurveTo(x + lean * .65 + 7, (tip+end)/2, x + lean, end);
+      ctx.stroke();
+    }
+  }
+  const map = tex(field, false);
+  map.colorSpace = THREE.NoColorSpace;
+  return map;
+}
+
 /** Shallow undulations break up the reflection along rolled metal cladding. */
 function rolledSteelNormals() {
   const width = 256, height = 32;
@@ -3468,39 +3507,59 @@ function runnerTexture(pile) {
 }
 
 /** A black lift plaque: floor over letter, a rule between. */
-function plaqueTexture(top, bottom) {
-  const [c, x] = canvas(64, 112);
-  x.fillStyle = '#121214';
-  x.fillRect(0, 0, 64, 112);
-  x.fillStyle = '#f1f1ee';
-  x.font = '37px Helvetica, Arial, sans-serif';
-  x.textAlign = 'center';
-  x.textBaseline = 'middle';
-  x.fillText(top, 32, 28, 55);
-  x.fillRect(5, 54, 54, 2);
-  x.fillText(bottom, 32, 82);
-  return tex(c, false);
+function plaqueTexture(letter) {
+  const [c, ctx] = canvas(128,232);
+  ctx.fillStyle = '#171818';
+  ctx.fillRect(0,0,c.width,c.height);
+  ctx.fillStyle = '#d9d5c9';
+  ctx.fillRect(5,113,118,3);
+  ctx.beginPath();
+  for(let i=0;i<10;i++){
+    const a=i*Math.PI/5-Math.PI/2, r=i%2?13:33;
+    const x=41+Math.cos(a)*r,y=55+Math.sin(a)*r;
+    if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.textAlign='center';
+  ctx.font='74px Helvetica, sans-serif';
+  ctx.fillText('1',93,81);
+  ctx.font='82px Helvetica, sans-serif';
+  ctx.fillText(letter,64,202);
+  return tex(c,false);
 }
 
-/** Brushed portrait-format notice plate between E and F. The small print is represented by rules. */
+// IMG_0215 resolves the header, pictogram column, narrow floor diagram and
+// two blocks of small print. Their fine marks are illustrative at this scale.
 function liftNoticeTexture() {
-  const [c, x] = canvas(128, 192);
-  x.fillStyle = '#676966';
-  x.fillRect(0, 0, 128, 192);
-  x.fillStyle = '#b5b6b0';
-  x.fillRect(3, 3, 122, 186);
-  x.fillStyle = '#414644';
-  x.fillRect(3, 3, 122, 27);
-  x.fillStyle = '#d8d9d4';
-  x.font = '11px Helvetica, sans-serif';
-  x.fillText('ELEVATORS', 10, 21);
-  x.fillStyle = '#747773';
-  for (let row = 0; row < 12; row++) {
-    x.fillRect(12, 44 + row * 9, 24 + row % 4 * 6, 2);
-    x.fillRect(68, 44 + row * 9, 35 - row % 3 * 5, 2);
+  const [c,ctx]=canvas(240,380);
+  const silver=ctx.createLinearGradient(0,0,240,145);
+  silver.addColorStop(0,'#b1b0a7');silver.addColorStop(.59,'#cac9be');silver.addColorStop(1,'#aaa99f');
+  ctx.fillStyle=silver;ctx.fillRect(0,0,240,380);
+  ctx.fillStyle='#41433f';ctx.fillRect(0,0,240,49);
+  ctx.fillStyle='#d0cfc4';ctx.font='19px Helvetica, sans-serif';
+  ctx.fillText('EVACUATION PLAN',9,23);
+  ctx.font='9px Helvetica, sans-serif';ctx.fillText('201 SPEAR STREET',10,39);
+  const ink='#595b54';
+  ctx.fillStyle=ctx.strokeStyle=ink;
+  for(let i=0;i<6;i++){
+    const y=71+i*25;
+    ctx.fillRect(12,y,8,8);ctx.fillRect(27,y+1,30+i%3*9,2);
+    ctx.fillRect(27,y+6,18+i%2*8,1);
   }
-  x.fillRect(12, 163, 101, 2);
-  return tex(c, false);
+  ctx.lineWidth=1.6;
+  ctx.strokeRect(128,60,74,154);
+  for(const [x,y,w,h] of [[129,63,28,42],[169,64,31,39],[130,120,21,24],
+      [178,119,21,32],[131,155,21,49],[169,170,31,37]])ctx.strokeRect(x,y,w,h);
+  ctx.fillRect(158,112,12,36);
+  ctx.lineWidth=.7;
+  for(const y of [230,297,350]){
+    ctx.beginPath();ctx.moveTo(7,y);ctx.lineTo(233,y);ctx.stroke();
+    ctx.fillRect(9,y+8,7,7);ctx.fillRect(23,y+9,137,3);
+    const rows=y===350?2:6;
+    for(let i=0;i<rows;i++)ctx.fillRect(23,y+17+i*6,191-((i*17+y)%39),1.25);
+  }
+  return tex(c,false);
 }
 
 /** The lounge TV: a soft blue morning-show set. */
