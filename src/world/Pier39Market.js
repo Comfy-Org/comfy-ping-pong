@@ -1,6 +1,7 @@
 // Pier 39 level-one plan F-1, OSM building 128240107 and boardwalk 128240121.
 // The canopy, patio and window dimensions are estimated from Pier Market's
 // street and balcony photographs. u runs north along the long restaurant face.
+import {diningAccess} from './CrabHouseDining.js';
 import {buildSwissLouisPatio,swissPatioBounds,swissPatioTables} from './SwissLouisPatio.js';
 import {addStageObstacles,buildBayEndStage,stageDeckMaterial} from './Pier39BayEndStage.js';
 import {addBayViewObstacles,bayViewEdge,buildBayView} from './Pier39BayView.js';
@@ -18,6 +19,7 @@ const dx=outline[7][0]-outline[6][0], dz=outline[7][1]-outline[6][1];
 const length=Math.hypot(dx,dz), tx=dx/length, tz=dz/length;
 const local=(u,d)=>[origin[0]+tx*u-tz*d,origin[1]+tz*u+tx*d];
 const ring=coords=>coords.map(([u,d])=>local(u,d));
+export const crabHouseDining=diningAccess(local);
 // Surveyed upper footways 1232081317 and 555717465 along Building C.
 export const crabHouseApproach=ring([[-83.26,-7.14],[-74.04,-21.04],[-59.04,-11.75],
   [-59.12,-8.36],[-57.12,-7.19],[-50.71,-7.14],[-46.04,-7.27],[-43.39,-9.37],[-26.00,-9.40]]);

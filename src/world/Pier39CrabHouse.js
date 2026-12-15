@@ -1,5 +1,7 @@
 // Building C, OSM 128240130. The south elevation follows the restaurant's
 // exterior photograph. Storey heights and window subdivisions are estimated.
+import * as THREE from 'three';
+import {buildDiningRoom,diningRoofHeight,door} from './CrabHouseDining.js';
 import {facadeLettering} from './FacadeLettering.js';
 import {beam, bikeHoop, turned} from './WaterfrontFixtures.js';
 
@@ -16,12 +18,12 @@ export function addCrabHouseObstacles(block){
   block('Crab House bicycle stand',-60.43,-16.65,-59.53,-16.53,.05);
 }
 
-function porthole(batch,face,u,y,r,glass,gold,trim){
+function porthole(batch,face,u,y,r,glass,gold,trim,offset=0){
   const profile=[[0,.045,glass],[.77,.045,glass],[.80,.095,gold],[.92,.10,gold],[1,.037,trim]];
   for(let i=1;i<profile.length;i++){
     const [inner,z0]=profile[i-1],[outer,z1,mat]=profile[i];
     for(let j=0;j<24;j++){
-      const pt=(step,k,z)=>face.point(u+k*r*Math.cos(step*Math.PI/12),y+k*r*Math.sin(step*Math.PI/12),z);
+      const pt=(step,k,z)=>face.point(u+k*r*Math.cos(step*Math.PI/12),y+k*r*Math.sin(step*Math.PI/12),z+offset);
       const a=pt(j,inner,z0),b=pt(j,outer,z1),c=pt(j+1,outer,z1);
       if(inner===0)batch.triangle(mat,a,b,c);
       else batch.quad(mat,a,b,c,pt(j+1,inner,z0));
@@ -29,12 +31,15 @@ function porthole(batch,face,u,y,r,glass,gold,trim){
   }
 }
 
-export function buildCrabHouse(batch,parent,front,point,wall,solid,glass,timber){
+export function buildCrabHouse(batch,parent,front,point,wall,solid,glass,timber,boards){
   const siding=solid('#efeee5'),trim=solid('#d0cec2'),kick=solid('#782e24');
   const roof=solid('#655d56'), iron=solid('#252a28'),gold=solid('#b29c64',.46);
   // White-painted boards retain some sky fill on the shaded marina side.
   siding.emissive.set('#595b58');trim.emissive.set('#555651');
-  const ridge=-14.92,top=d=>8.42-.235*Math.abs(d-ridge);
+  const clearGlass=new THREE.MeshStandardMaterial({color:'#cee2e5',transparent:true,opacity:.085,
+    depthWrite:false,roughness:.26,side:THREE.DoubleSide});
+  const ceiling=solid('#fff9e9');ceiling.emissive.set('#b0a99e');
+  const ridge=-14.92,top=diningRoofHeight;
   const at=([u,d],y)=>front.point(u,y,d);
   // Split at the ridge so the roof over the stepped north footprint has
   // two planar pitches. Both polygons inherit the exact wall endpoints.
@@ -47,10 +52,13 @@ export function buildCrabHouse(batch,parent,front,point,wall,solid,glass,timber)
         const t=(ridge-a[1])/(b[1]-a[1]);half.push([a[0]+t*(b[0]-a[0]),ridge]);
       }
     }
-    batch.floor(roof,half.map(([u,d])=>point(u,d)),(x,z)=>{
+    const roofHeight=(x,z)=>{
       const d=-(x-front.origin[0])*front.tz+(z-front.origin[1])*front.tx;
-      return top(d)+.045;
-    });
+      return top(d);
+    };
+    const ring=half.map(([u,d])=>point(u,d));
+    batch.floor(roof,ring,(x,z)=>roofHeight(x,z)+.045);
+    batch.floor(ceiling,ring,(x,z)=>roofHeight(x,z)-.034);
   }
   batch.floor(timber,outline.map(([u,d])=>point(u,d)),3.55);
   for(let i=0;i<outline.length;i++){
@@ -58,20 +66,54 @@ export function buildCrabHouse(batch,parent,front,point,wall,solid,glass,timber)
     const n=face.length,hA=top(a[1]),hB=top(b[1]);
     // Exterior runs clockwise here. The material and its battens are visible
     // from the outside on the positive-depth face of the south elevation.
-    batch.quad(siding,at(a,3.55),at(b,3.55),at(b,hB),at(a,hA));
-    face.box(kick,0,n,3.57,3.94,-.05,.04);
-    for(let y=4.08;y<Math.min(hA,hB);y+=.22)face.box(trim,0,n,y,y+.013,-.009,.008);
-    beam(batch,trim,face.point(0,hA,.02),face.point(n,hB,.02),.11);
-    if(i<=3 || i>=9){
-      const count=Math.max(1,Math.round(n/1.54));
-      for(let j=0;j<count;j++){
-        const left=n*j/count+.12,right=n*(j+1)/count-.12;
-        face.panel(glass,left,right,4.49,6.42,.047);
-        face.box(trim,left-.07,right+.07,4.39,4.50,-.05,.10);
-        face.box(trim,left-.07,right+.07,6.40,6.49,-.05,.10);
-        face.box(iron,(left+right)/2-.021,(left+right)/2+.021,4.49,6.42,.047,.068);
+    const glazed=i<=3 || (i>=9 && i<12);
+    if(glazed){
+      // Openings pierce the shell. The jambs carry both the interior reveal
+      // and exterior casing so a player sees the same bay from either side.
+      const entry=i===11, sill=4.65,head=6.35;
+      const jamb=u=>(u-a[0])*n/(b[0]-a[0]);
+      const runs=entry?[[0,jamb(door[0])],[jamb(door[1]),n]]:[[0,n]];
+      for(const [begin,end] of runs){
+        face.box(siding,begin,end,3.55,sill,-.04,.04);
+        face.box(kick,begin,end,3.57,3.94,-.05,.052);
+        const count=i===3?5:Math.max(1,Math.round((end-begin)/2.85));
+        for(let j=0;j<count;j++){
+          const left=begin+(end-begin)*j/count,right=begin+(end-begin)*(j+1)/count;
+          const inset=Math.min(.20,(right-left)*.18);
+          face.box(siding,left,left+inset,sill,head,-.07,.05);
+          face.box(siding,right-inset,right,sill,head,-.07,.05);
+          face.panel(clearGlass,left+inset,right-inset,sill,head,0);
+          const mid=(left+right)/2;
+          face.box(iron,mid-.024,mid+.024,sill,head,-.04,.05);
+          face.box(iron,left+inset,right-inset,head-.07,head,-.055,.05);
+          face.box(trim,left+inset,right-inset,sill-.055,sill+.026,-.09,.09);
+        }
       }
+      if(entry){
+        const [left,right]=door.map(jamb);
+        face.box(trim,left-.07,left,3.84,head,-.09,.12);
+        face.box(trim,right,right+.07,3.84,head,-.09,.12);
+        face.box(iron,left,right,6.08,head,-.06,.06);
+        facadeLettering(parent,face,'CRAB HOUSE',(left+right)/2,6.22,.066,right-left-.10,.22,'#f4ece0');
+      }
+      batch.quad(siding,at(a,head),at(b,head),at(b,hB),at(a,hA));
+    }else{
+      batch.quad(siding,at(a,3.55),at(b,3.55),at(b,hB),at(a,hA));
+      face.box(kick,0,n,3.57,3.94,-.05,.04);
+      for(let y=4.08;y<Math.min(hA,hB);y+=.22)face.box(trim,0,n,y,y+.013,-.009,.008);
     }
+    if((a[1]-ridge)*(b[1]-ridge)<0){
+      const peak=(ridge-a[1])/(b[1]-a[1])*n;
+      batch.triangle(siding,face.point(0,hA,0),face.point(n,hB,0),face.point(peak,top(ridge),0));
+    }
+    if(i===12){
+      const inside=wall(point(...b),point(...a));
+      const plaque=inside.length/2;
+      inside.box(iron,plaque-.96,plaque+.96,6.42,7.16,-.01,.046);
+      facadeLettering(parent,inside,'CRAB HOUSE',plaque,6.8,.051,1.75,.22,'#e4d3ae','Georgia, serif');
+      for(let j=0;j<5;j++)porthole(batch,inside,(j+.55)*inside.length/5,5.34,.144,glass,gold,iron,.10);
+    }
+    beam(batch,trim,face.point(0,hA,.02),face.point(n,hB,.02),.11);
     if(i===6 || i===8){
       const lamps=i===8?[.65,n-.63]:[n-.55];
       for(const u of lamps){
@@ -124,5 +166,6 @@ export function buildCrabHouse(batch,parent,front,point,wall,solid,glass,timber)
     front.box(timber,u-.14,u+.14,-2.26,3.55,d-.14,d+.14);
     front.box(timber,u-.105,u+.105,3.27,3.55,d-.14,-16);
   }
+  buildDiningRoom(batch,parent,front,point,wall,solid,boards,ceiling,glass,gold);
   bikeHoop(batch,wall(point(-59.98,-16.59),point(-58.98,-16.59)),gold);
 }
