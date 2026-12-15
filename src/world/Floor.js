@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { counterDisplay, linedBasket } from './OfficeKitchenFixtures.js';
 import { addDeskWindowFinishes } from './OfficeWindowShades.js';
+import { keyboardCase, desktopMouse, firstDeskAccessories } from './OfficePeripherals.js';
 import { officeDaypack } from './OfficeDaypack.js';
 import { addMonitorDetails } from './OfficeMonitors.js';
 import { loadBayView } from './BayView.js';
@@ -1053,21 +1054,10 @@ function boothSign(group, x, z) {
 function addDesktopDetails(group, props) {
   const desks = props.filter(prop => prop.file === 'standing_desk.glb');
   if (!desks.length) return;
-  const canvas = document.createElement('canvas');
-  canvas.width = 192;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#303236';
-  ctx.fillRect(0, 0, 192, 64);
-  ctx.fillStyle = '#737678';
-  for (let row = 0; row < 5; row++) {
-    for (let col = 0; col < 16; col++) ctx.fillRect(4 + col * 11.6, 4 + row * 11.6, 9, 9);
-  }
-  ctx.fillRect(56, 50, 56, 9);
-  const keyboard = new THREE.InstancedMesh(new THREE.BoxGeometry(0.43, 0.016, 0.145),
-    new THREE.MeshStandardMaterial({ map: canvasTex(canvas), roughness: 0.8 }), desks.length);
-  const mouse = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 6),
-    new THREE.MeshStandardMaterial({ color: 0x36383a, roughness: 0.65 }), desks.length);
+  const keys=keyboardCase();
+  const keyboard = new THREE.InstancedMesh(keys.geometry, keys.material, desks.length);
+  const mouse = new THREE.InstancedMesh(desktopMouse(),
+    new THREE.MeshStandardMaterial({vertexColors:true, roughness:.76}), desks.length);
   const local = new THREE.Object3D();
   const bounds = new THREE.Box3();
   for (const [i, { obj }] of desks.entries()) {
@@ -1079,11 +1069,17 @@ function addDesktopDetails(group, props) {
     local.scale.setScalar(1);
     local.updateMatrix();
     keyboard.setMatrixAt(i, local.matrix);
-    local.position.set(0.25, 0, 0.17).applyQuaternion(obj.quaternion).add(obj.position);
-    local.position.y = top + 0.017;
-    local.scale.set(0.033, 0.021, 0.054);
+    local.position.set(0.29, 0, 0.17).applyQuaternion(obj.quaternion).add(obj.position);
+    local.position.y = top + 0.0005;
     local.updateMatrix();
     mouse.setMatrixAt(i, local.matrix);
+    if(Math.abs(obj.position.x-FIRST_DESK_BANK.x)<.02 &&
+       Math.abs(obj.position.z-FIRST_DESK_BANK.z-DESK_WIDTH)<.02) {
+      const accessories=firstDeskAccessories();
+      accessories.position.set(obj.position.x,top,obj.position.z);
+      accessories.quaternion.copy(obj.quaternion);
+      group.add(accessories);
+    }
   }
   group.add(keyboard, mouse);
 }
