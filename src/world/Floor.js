@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { counterDisplay, diningSupplies, islandSetting, kitchenPierDisplay, kitchenPlanterVines, linedBasket, reflectBoothLight } from './OfficeKitchenFixtures.js';
+import { boothSignFittings, counterDisplay, diningSupplies, islandSetting, kitchenPierDisplay, kitchenPlanterVines, linedBasket, reflectBoothLight } from './OfficeKitchenFixtures.js';
 import { addDeskWindowFinishes } from './OfficeWindowShades.js';
 import { addOfficeWindowTree } from './OfficeWindowTree.js';
 import { finishWorktops, keyboardCase, desktopMouse, firstDeskAccessories } from './OfficePeripherals.js';
@@ -1138,7 +1138,7 @@ function boothSign(group, x, z) {
   const casing = new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{
     depth:.075,bevelEnabled:true,bevelSize:.005,bevelThickness:.005,bevelSegments:2,
   }),new THREE.MeshStandardMaterial({color:0x242734,roughness:.4}));
-  sign.add(casing);
+  sign.add(casing,boothSignFittings());
 
   const faceCanvas = document.createElement('canvas');
   faceCanvas.width = 192; faceCanvas.height = 208;
@@ -1153,8 +1153,8 @@ function boothSign(group, x, z) {
   const edge = new Path2D();
   outline(edge,outer); outline(edge,hole);
   face.lineJoin = 'round';
-  face.strokeStyle = '#2849bd'; face.lineWidth = .031; face.stroke(edge);
-  face.strokeStyle = '#20283d'; face.lineWidth = .013; face.stroke(edge);
+  face.strokeStyle = '#2849bd'; face.lineWidth = .014; face.stroke(edge);
+  face.strokeStyle = '#20283d'; face.lineWidth = .006; face.stroke(edge);
   const faceGeo = new THREE.ShapeGeometry(shape);
   const xy = faceGeo.getAttribute('position'), uv = faceGeo.getAttribute('uv');
   for (let i=0; i<xy.count; i++)

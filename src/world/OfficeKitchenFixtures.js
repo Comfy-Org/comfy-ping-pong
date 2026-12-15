@@ -173,6 +173,30 @@ function printedPaper(width,height,draw) {
   return new THREE.MeshStandardMaterial({map,emissiveMap:map,emissive:0x77736a,roughness:.94,side:THREE.DoubleSide});
 }
 
+// Behind the far pedestal, the sign stands between a small white cylinder
+// and a folded card. Its lead hangs down to the outlet beneath the rear edge.
+export function boothSignFittings() {
+  const parts=[];
+  const add=(geo,tint,x,y,z)=>piece(parts,geo,new THREE.Color(tint),x,y,z);
+  add(new THREE.CylinderGeometry(.039,.035,.065,20),'#e9e4db',-.002,.030,.057);
+  add(new THREE.CylinderGeometry(.010,.010,.023,12),'#dcd9d0',-.002,.074,.057);
+  for(const side of [-1,1]){
+    const card=new THREE.BoxGeometry(.122,.122,.002).rotateX(side*.19);
+    add(card,side>0?'#dbd1b7':'#b7ac90',.277,.055,.027+side*.012);
+  }
+  add(new THREE.BoxGeometry(.095,.118,.008),'#aba7a0',-.041,-.211,-.221);
+  add(new THREE.BoxGeometry(.041,.038,.033),'#2e2c2c',-.04,-.215,-.202);
+  const lead=new THREE.CatmullRomCurve3([[-.151,.014,-.012],[-.278,.002,-.085],
+    [-.345,-.016,-.098],[-.357,-.125,-.104],[-.274,-.239,-.133],
+    [-.170,-.281,-.159],[-.046,-.227,-.184]].map(v=>new THREE.Vector3(...v)));
+  add(new THREE.TubeGeometry(lead,28,.0045,6,false),'#262832',0,0,0);
+  const fittings=new THREE.Mesh(mergeGeometries(parts),new THREE.MeshStandardMaterial({
+    vertexColors:true,roughness:.72}));
+  fittings.name='Booth tabletop fittings and power lead';
+  fittings.castShadow=fittings.receiveShadow=true;
+  return fittings;
+}
+
 // Preserve the ordinary room reflection and resolve the small but bright
 // blue source that disappears when the room panorama is filtered for varnish.
 export function reflectBoothLight(material, center, strength, coverage) {
