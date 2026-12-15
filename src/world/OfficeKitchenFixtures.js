@@ -213,7 +213,7 @@ export function diningSupplies(reflection) {
   const setting=new THREE.Group(),paper=[],steel=[];
   const add=(geo,color,x,y,z)=>piece(paper,geo,new THREE.Color(color),x,y,z);
   const bx=.50,bz=.255;
-  const green='#497f6b',kraft='#ae895d';
+  const green='#437963',kraft='#b79871';
   const ink=printedPaper(512,400,ctx=>{
     ctx.fillStyle=green;ctx.fillRect(0,0,512,400);
     const fold=ctx.createLinearGradient(0,0,512,38);
@@ -221,26 +221,28 @@ export function diningSupplies(reflection) {
     ctx.fillStyle=fold;ctx.fillRect(0,0,512,400);
     ctx.strokeStyle='rgba(25,55,42,.28)';ctx.lineWidth=2;
     ctx.beginPath();ctx.moveTo(0,309);ctx.lineTo(245,305);ctx.lineTo(512,315);ctx.stroke();
-    ctx.font='bold 64px Arial';ctx.textAlign='center';ctx.fillStyle='#dfd7b7';
+    ctx.font='500 75px Arial';ctx.textAlign='center';ctx.fillStyle='#e7d5a8';
     ctx.fillText('sweetgreen',256,222,390);
   });
   const printed=[];
   for(const side of [-1,1]){
     const face=(u,v)=>{
-      const hem=v**4*(.004*Math.sin(u*13+.5)+.002*Math.sin(u*21+side));
-      const crease=Math.sin(Math.PI*u)*(.003*Math.sin(10*u+3*v)+.005*(1-v));
-      return [bx+side*(.073+crease),.003+.217*v+hem,bz+side*(.5-u)*.254];
+      const hem=v**4*(.006*Math.sin(u*13+.5)+.003*Math.sin(u*21+side));
+      const crease=Math.sin(Math.PI*u)*(.004*Math.sin(14*u+4*v)+.004*Math.cos(11*v-3*u));
+      return [bx+side*(.069+.009*v+crease),.003+.217*v+hem,bz+side*(.5-u)*(.246+.014*v)];
     };
     printed.push(paperSheet(12,5,face));
     add(paperSheet(12,5,(u,v)=>{
       const [x,y,z]=face(u,v);return [x-.0015*side,y,z];
     }),kraft,0,0,0);
-    add(paperSheet(2,4,(u,v)=>[bx+(u-.5)*.146,.003+.217*v,
-      bz+side*(.127-.023*(1-Math.abs(2*u-1))*v)]),green,0,0,0);
-    const handle=new THREE.CatmullRomCurve3([[-.052,.191],[-.050,.269],[-.036,.302],
-      [0,.315],[.036,.303],[.050,.269],[.052,.191]].map(([z,y])=>
+    const gusset=(u,v,inset)=>[bx+(u-.5)*(.138+.018*v),.003+.217*v,
+      bz+side*(.123+.007*v-.026*(1-Math.abs(2*u-1))*v-inset)];
+    add(paperSheet(2,4,(u,v)=>gusset(u,v,0)),green,0,0,0);
+    add(paperSheet(2,4,(u,v)=>gusset(u,v,.0015)),kraft,0,0,0);
+    const handle=new THREE.CatmullRomCurve3([[-.052,.191],[-.050,.274],[-.036,.314],
+      [0,.329],[.036,.316],[.050,.274],[.052,.191]].map(([z,y])=>
         new THREE.Vector3(bx+side*(.070+.012*(y-.191)/.124),y,bz+z)));
-    add(new THREE.TubeGeometry(handle,22,.0025,5,false),'#b89569',0,0,0);
+    add(new THREE.TubeGeometry(handle,22,.00165,6,false),'#b89569',0,0,0);
   }
   add(new THREE.BoxGeometry(.145,.004,.253),kraft,bx,.004,bz);
   setting.add(new THREE.Mesh(mergeGeometries(printed),ink));
@@ -254,7 +256,7 @@ export function diningSupplies(reflection) {
     rx+(.066+.006*u*u)*Math.cos(angle),.015+.227*v,rz+.066*Math.sin(angle)];
   }),'#fcf7ec',0,0,0);
   piece(steel,lathe([[0,0],[.077,0],[.077,.008],[.073,.012],[.019,.013],
-    [.011,.018],[.011,.253],[.016,.256],[.016,.264],[.010,.267],[0,.267]]),
+    [.011,.018],[.011,.244],[.020,.245],[.020,.268],[.021,.269],[.021,.272],[.017,.273],[0,.273]]),
     new THREE.Color('#d3d1cc'),rx,.001,rz);
 
   const cx=-.27,cz=-.225;
@@ -284,9 +286,10 @@ export function diningSupplies(reflection) {
   // A single tissue folds over the long side facing the bag.
   add(paperSheet(12,8,(u,v)=>{
     const fold=Math.sin(u*23+v*1.3);
-    const x=cx+.004+.075*Math.min(v/.57,1)+.004*Math.max(0,v-.57);
-    const y=.135+.017*Math.sin(v*Math.PI)-.066*Math.max(0,(v-.57)/.43)+.004*fold;
-    return [x+.002*fold,y,cz+(u-.5)*(.12+.052*v)+.005*Math.sin(v*4+u)];
+    const over=Math.min(v/.48,1), drop=Math.max(0,(v-.48)/.52);
+    const x=cx+.004+.072*over+.011*drop+.004*fold*drop;
+    const y=.133+.022*Math.sin(over*Math.PI)-drop*(.077+.009*Math.cos(5*u))+.005*fold;
+    return [x,y,cz+(u-.5)*(.125+.070*over)+.010*drop*Math.sin(u*7)];
   }),'#fff9e9',0,0,0);
   setting.add(new THREE.Mesh(mergeGeometries(paper),new THREE.MeshStandardMaterial({
     vertexColors:true,roughness:.87,side:THREE.DoubleSide})));
