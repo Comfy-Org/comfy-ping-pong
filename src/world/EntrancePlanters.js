@@ -89,7 +89,7 @@ function stem(start,end,radius,taper,segments=6,open=false) {
   return g.translate(mid.x,mid.y,mid.z);
 }
 
-function shrub(origin, radius, random, foliage, twigs, cores) {
+function shrub(origin, radius, random, foliage, twigs, cores, leafPairs=1250) {
   const center = origin.clone().addScaledVector(up,.38);
   const crown = radius*1.02;
   // A shaded inner mass sits behind a clipped shell of individual leaf pairs.
@@ -106,8 +106,8 @@ function shrub(origin, radius, random, foliage, twigs, cores) {
     }
   }
   const tint = new THREE.Color();
-  for (let i=0;i<1250;i++) {
-    const y = 1-2*(i+.5)/1250, r=Math.sqrt(1-y*y);
+  for (let i=0;i<leafPairs;i++) {
+    const y = 1-2*(i+.5)/leafPairs, r=Math.sqrt(1-y*y);
     const a=i*2.39996+random()*.055;
     const dir=radial(a);
     const base=center.clone().addScaledVector(dir,r*crown*(.94+.065*random())).addScaledVector(up,y*crown*.72);
@@ -118,6 +118,24 @@ function shrub(origin, radius, random, foliage, twigs, cores) {
       foliage.leaf(base,axis,.011+.006*random(),tint);
     }
   }
+}
+
+// A clipped crown on a clear trunk at One Market. Keep the fine leaves
+// for the sidewalk view; the distant bocce view uses the same outer outline.
+export function clippedStandardCrown(){
+  const crown=new THREE.Group(), foliage=new Foliage(), wood=[],cores=[];
+  let seed=4102;
+  const random=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+  shrub(new THREE.Vector3(),.435,random,foliage,wood,cores,620);
+  const core=new THREE.Mesh(cores[0],new THREE.MeshLambertMaterial({color:'#3c5034'}));
+  const twigs=new THREE.Mesh(mergeGeometries(wood),new THREE.MeshLambertMaterial({color:'#604d36'}));
+  for(const g of wood)g.dispose();
+  const leaves=foliage.mesh();
+  const near=new THREE.Group();near.add(twigs,leaves);
+  const lod=new THREE.LOD();lod.addLevel(near,0);lod.addLevel(new THREE.Group(),38,.10);
+  crown.add(core,lod);
+  crown.scale.set(1,1.84,1);
+  return crown;
 }
 
 // Loose paired leaves on arching branches, instanced along the café frontage.

@@ -1,5 +1,6 @@
 // Pier 39 Level 1 leasing plan, D-03. Local metres along the lane-facing
 // wall of mapped Building D (OSM 128240133), positive depth toward the lane.
+import * as THREE from 'three';
 import plan from './Pier39EntrancePlan.json';
 import {facadeLettering} from './FacadeLettering.js';
 import {beam,finishPierTimber,pierGallerySpan,turned} from './WaterfrontFixtures.js';
@@ -70,27 +71,58 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
     }
   }
   // One continuous canvas awning wraps the three sides of the bay.
-  const awningInk=solid('#add7dc');awningInk.emissive.set('#90b1ba');
+  const binding=solid('#72a4ba');binding.emissive.set('#405762');
   const canopyTop=[[.02,.12],[.83,.80],[4.05,.80],[4.80,.12]];
   const hem=[[-.53,.60],[.52,1.44],[4.36,1.44],[5.32,.60]];
   for(let i=1;i<hem.length;i++){
     const [a,b]=[canopyTop[i-1],canopyTop[i]],[c,d]=[hem[i-1],hem[i]];
     const seg=wall(project(xy(...a)),project(xy(...b)));
-    seg.box(cream,0,seg.length,3.40,3.98,.01,.16);
-    seg.box(teal,-.02,seg.length+.02,3.97,4.06,-.03,.21);
-    seg.box(gold,0,seg.length,3.42,3.47,.12,.18);
-    text(seg,['FRENCH CRÊPES','FINE COFFEES','CRÊPES'][i-1],seg.length/2,3.69,.174,seg.length-.15,.22);
-    for(let u=.12;u<seg.length;u+=.32)seg.box(burgundy,u-.042,u+.042,3.84,3.99,.16,.27);
-    batch.quad(blue,p(a[0],3.42,a[1]),p(b[0],3.42,b[1]),p(d[0],2.57,d[1]),p(c[0],2.57,c[1]));
-    const edge=wall(project(xy(...c)),project(xy(...d))),count=Math.ceil(edge.length/.21);
-    edge.panel(awningInk,0,edge.length,2.51,2.61,.006);
-    for(let j=0;j<count;j++){
-      const l=j*edge.length/count,r=(j+1)*edge.length/count,m=(l+r)/2;
-      edge.panel(blue,l,r,2.46,2.58);
-      batch.quad(blue,edge.point(l,2.47,0),edge.point(r,2.47,0),edge.point(r-.02,2.426,0),edge.point(l+.02,2.426,0));
-      batch.triangle(blue,edge.point(l+.02,2.427,0),edge.point(r-.02,2.427,0),edge.point(m,2.416,0));
+    const span=seg.length;
+    seg.box(cream,0,span,3.40,3.98,.01,.16);
+    seg.box(teal,-.024,span+.024,4.085,4.13,-.04,.317);
+    seg.box(cream,-.018,span+.018,3.98,4.086,-.02,.294);
+    seg.box(teal,-.012,span+.012,3.957,3.984,.015,.274);
+    seg.box(gold,0,span,3.42,3.46,.12,.185);
+    // Blue-edged inset sign panels under red dentils with pale painted tips.
+    seg.panel(binding,.057,span-.057,3.48,3.84,.168);
+    seg.panel(cream,.074,span-.074,3.498,3.822,.173);
+    text(seg,['FRENCH CRÊPES','FINE COFFEES','CRÊPES'][i-1],span/2,3.66,.181,
+      (span-.15)*.79,.170,'#663c37');
+    const blocks=Math.max(2,Math.round(span/.265));
+    for(let j=0;j<blocks;j++){
+      const u=(j+.5)*span/blocks;
+      seg.box(burgundy,u-.059,u+.059,3.828,3.965,.16,.292);
+      seg.panel(cream,u-.036,u+.036,3.848,3.947,.293);
+      seg.panel(burgundy,u-.024,u+.024,3.862,3.940,.295);
     }
-    text(edge,['BREAKFAST','LUNCH','DINNER'][i-1],edge.length/2,2.535,.012,Math.min(1.34,edge.length-.15),.19);
+    const edge=wall(project(xy(...c)),project(xy(...d)));
+    const lobes=Math.round(edge.length/.245), divisions=lobes*8;
+    const cloth=(t,v)=>{
+      const xTop=a[0]+(b[0]-a[0])*t, xHem=c[0]+(d[0]-c[0])*t;
+      const dTop=a[1]+(b[1]-a[1])*t, dHem=c[1]+(d[1]-c[1])*t;
+      const belly=Math.sin(Math.PI*v)*(.042+.012*Math.sin(Math.PI*t*lobes)**2);
+      return p(xTop+(xHem-xTop)*v,3.43-.835*v-belly,dTop+(dHem-dTop)*v);
+    };
+    // A narrow stitched binding turns down from the sloped roof; a separate
+    // valance hangs behind it, with one soft scallop per repeat in the photo.
+    for(let j=0;j<divisions;j++){
+      const t=j/divisions,next=(j+1)/divisions;
+      for(let k=0;k<3;k++){
+        const v=k/3,bottom=(k+1)/3;
+        batch.quad(blue,cloth(t,v),cloth(next,v),cloth(next,bottom),cloth(t,bottom));
+      }
+      const hemHeight=u=>{
+        const offset=2*((u*lobes)%1)-1;
+        return 2.412-.077*Math.sqrt(Math.max(0,1-offset*offset));
+      };
+      const pt=(u,offset,depth)=>edge.point(u*edge.length,hemHeight(u)+offset,depth);
+      batch.quad(blue,edge.point(t*edge.length,2.595,.003),edge.point(next*edge.length,2.595,.003),
+        pt(next,.016,.011),pt(t,.016,.011));
+      batch.quad(binding,pt(t,.016,.011),pt(next,.016,.011),pt(next,0,.012),pt(t,0,.012));
+    }
+    edge.box(binding,0,edge.length,2.584,2.600,-.003,.011);
+    text(edge,['BREAKFAST','LUNCH','DINNER'][i-1],edge.length/2,2.478,.020,
+      Math.min(1.34,edge.length-.15),.15);
   }
   // Public threshold, ordering bay and staff-side cooking counter.
   const floor=(mat,coords,y)=>batch.floor(mat,ring(coords).map(project),y);
@@ -105,36 +137,80 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   f.box(dark,.20,4.70,.095,.94,-1.0,.035);
   f.box(steel,.18,4.72,.94,1.01,-1.04,.16);
   // Front gallery photo: three cooking plates behind a row of stainless pans.
-  const batter=solid('#e6bd72'),toasted=solid('#bd8a4b'),china=solid('#eee7d5'),sauce=solid('#c48246');
+  const china=solid('#eee7d5'),sauce=solid('#c48246');
   const brass=solid('#a69069',.38);
-  steel.envMap=streetGlass.envMap;steel.metalness=.58;steel.roughness=.32;steel.envMapIntensity=1.1;
+  // The cookware reflects the warm hood and the boardwalk visible through
+  // the window. The six source views were captured at this counter in-game.
+  const counterEnv=new THREE.TextureLoader().load(new URL('./textures/pier-39-crepe-counter.webp',import.meta.url).href);
+  counterEnv.colorSpace=THREE.SRGBColorSpace;
+  counterEnv.mapping=THREE.EquirectangularReflectionMapping;
+  steel.envMap=counterEnv;steel.metalness=.82;steel.roughness=.24;steel.envMapIntensity=1.30;
   function lathe(mat,u,d,profile,sides=24){
     const [x,,z]=p(u,1,d);turned(batch,mat,x,z,profile,sides);
   }
+  const crepeMap=new THREE.TextureLoader().load(new URL('./textures/pier-39-crepe.webp',import.meta.url).href);
+  crepeMap.colorSpace=THREE.SRGBColorSpace;crepeMap.anisotropy=4;
+  const cooked=new THREE.MeshStandardMaterial({map:crepeMap,roughness:.91});
+  const crepe=new THREE.RingGeometry(0,.305,56,3);
+  const vertices=crepe.attributes.position;
+  for(let n=0;n<vertices.count;n++){
+    const x=vertices.getX(n),y=vertices.getY(n);
+    const angle=Math.atan2(y,x),rim=(Math.hypot(x,y)/.305)**2;
+    const scale=1+rim*(.019*Math.sin(5*angle)+.012*Math.cos(9*angle));
+    vertices.setXYZ(n,x*scale,y*scale,rim*(.003+.002*Math.sin(4*angle)));
+  }
+  crepe.computeVertexNormals();
+  const bakelite=solid('#272626',.42);
+  // The window photograph shows the black plates standing above a common
+  // stainless chassis, with round heat controls on its front.
+  f.box(steel,.39,3.71,1.014,1.121,-.846,-.045);
+  f.box(iron,.40,3.70,1.019,1.034,-.050,-.039);
   for(const [i,u] of [.91,2.03,3.19].entries()){
     const [x,,z]=p(u,1,-.42);
-    turned(batch,steel,x,z,[[1.012,.35],[1.12,.36],[1.13,.33]],26);
+    turned(batch,steel,x,z,[[1.12,.319],[1.128,.345],[1.138,.34]],32);
+    const stem=wall(project(xy(u-.055,-.039)),project(xy(u+.055,-.039)));
+    const knob=(r,depth,t)=>stem.point(.055+r*Math.cos(t),1.077+r*Math.sin(t),depth);
+    for(let k=0;k<16;k++){
+      const a=k*Math.PI/8,b=(k+1)*Math.PI/8;
+      batch.quad(iron,knob(.047,0,a),knob(.047,0,b),knob(.041,.028,b),knob(.041,.028,a));
+      batch.triangle(bakelite,knob(0,.028,0),knob(.041,.028,a),knob(.041,.028,b));
+    }
+    stem.panel(cream,.052,.058,1.095,1.11,.029);
     turned(batch,iron,x,z,[[1.13,.343],[1.158,.343],[1.16,0]],26);
     if(i<2){
-      turned(batch,batter,x,z,[[1.162,.302],[1.168,0]],36);
-      for(let j=0;j<51;j++){
-        const angle=j*2.400,pad=.281*Math.sqrt(j/51),r=.006+(j%5)*.002;
-        const xx=x+pad*Math.cos(angle),zz=z+pad*Math.sin(angle);
-        batch.triangle(toasted,[xx-r,1.17,zz],[xx+r,1.17,zz-.003],[xx,1.17,zz+r*.70]);
-      }
+      const pancake=new THREE.Mesh(crepe,cooked);
+      pancake.rotation.set(-Math.PI/2,0,1.72*i);
+      pancake.position.set(x,1.162,z);
+      parent.add(pancake);
+    }
+  }
+  // Banana coins gather at one edge of the second crêpe in the window photo.
+  const fruit=solid('#f3df9c'),seeds=solid('#c0a267');
+  const slices=[[-.11,-.17,.033],[-.045,-.20,.036],[.035,-.16,.033],[.099,-.178,.031],
+    [.158,-.126,.034],[.196,-.074,.032],[.132,-.055,.034],[.191,.006,.030],[.225,.045,.033]];
+  for(const [du,dd,radius] of slices){
+    const u=2.03+du,d=-.42+dd;
+    lathe(fruit,u,d,[[1.166,radius*.90],[1.173,radius],[1.184,radius*.96],[1.186,0]],13);
+    for(let j=0;j<3;j++){
+      const a=j*2*Math.PI/3+du*11, x=.006*Math.cos(a), z=.006*Math.sin(a);
+      batch.triangle(seeds,p(u+x,1.1865,d+z),p(u+x+.0025,1.1865,d+z-.001),p(u+x,1.1865,d+z+.002));
     }
   }
   // Recessed ingredient rail: vessels sit below the front lip with ladles
   // in two of the pans. Each plate stack shares the same revolved profile.
   f.box(steel,.32,4.46,1.0,1.042,.08,.35);
   for(const [i,u] of [.61,1.29,2.24].entries()){
-    lathe(steel,u,.197,[[1.045,.09],[1.22,.111],[1.242,.122],[1.247,.106],[1.216,.103]]);
+    lathe(steel,u,.197,[[1.045,.086],[1.052,.098],[1.20,.111],[1.216,.116],[1.232,.115],[1.237,.126],[1.247,.127],[1.251,.114],[1.242,.107],[1.216,.103]]);
     lathe(i===1?sauce:brass,u,.197,[[1.216,.104],[1.217,0]]);
-    if(i!==1)beam(batch,steel,p(u,1.22,.19),p(u+.087,1.44,.13),.019);
+    if(i!==1){
+      beam(batch,steel,p(u,1.22,.19),p(u+.087,1.44,.13),.013);
+      beam(batch,iron,p(u+.069,1.397,.142),p(u+.089,1.447,.128),.019);
+    }
   }
-  for(let j=0;j<9;j++){
-    const y=1.011+j*.017;
-    lathe(china,3.98,-.24,[[y,.126],[y+.011,.179],[y+.015,.176],[y+.015,0]],30);
+  for(let j=0;j<17;j++){
+    const y=1.011+j*.015;
+    const u=3.91+.0025*Math.sin(2.11*j), d=-.19+.003*Math.cos(1.34*j);
+    lathe(china,u,d,[[y,.123],[y+.006,.163],[y+.011,.184],[y+.015,.184],[y+.016,.176],[y+.009,.140],[y+.009,0]],36);
   }
   for(const [i,u] of [.45,.73,3.61].entries()){
     lathe(i===1?sauce:china,u,-.83,[[1.012,.05],[1.24,.051],[1.27,.03],[1.32,.013],[1.323,0]],12);
@@ -150,12 +226,18 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   f.box(wood,4.60,8.52,.095,1.02,-4.17,-3.37);
   f.box(steel,4.54,8.56,1.02,1.10,-4.21,-3.30);
   f.box(dark,6.08,6.57,1.10,1.44,-3.78,-3.53);
-  for(const [i,label] of ['SAVORY CREPES','SWEET CREPES','SPECIALTY CREPES'].entries()){
-    const u=1.18+i*2.08;
-    f.box(dark,u,u+1.99,1.93,3.02,-4.97,-4.89);
-    text(f,label,u+.995,2.79,-4.87,1.75,.19,'#fff4d6','Arial, sans-serif');
-    for(let j=0;j<6;j++)f.panel(cream,u+.18,u+1.59-(j%3)*.19,2.55-j*.09,2.56-j*.09,-4.879);
-  }
+  // Redrawn from the café photographs. Prices represent the photographed menu.
+  const menuWidth=3.30, menuHeight=1.485, menuX=5.04, menuY=2.48;
+  f.box(iron,menuX-menuWidth/2-.024,menuX+menuWidth/2+.024,
+    menuY-menuHeight/2-.024,menuY+menuHeight/2+.024,-4.98,-4.88);
+  const menuMap=new THREE.TextureLoader().load(new URL('./textures/pier-39-crepe-menu.svg',import.meta.url).href);
+  menuMap.colorSpace=THREE.SRGBColorSpace;menuMap.anisotropy=4;
+  const menu=new THREE.Mesh(new THREE.PlaneGeometry(menuWidth,menuHeight),
+    new THREE.MeshStandardMaterial({map:menuMap,emissiveMap:menuMap,emissive:0xffffff,emissiveIntensity:.28,roughness:.42}));
+  menu.name='Crêpe Café ordering menu';
+  menu.position.fromArray(p(menuX,menuY,-4.868));
+  menu.rotation.y=-Math.atan2(f.tz,f.tx);
+  parent.add(menu);
   for(const u of [1.12,3.10,5.20,7.38])f.box(lamp,u,u+.40,3.32,3.37,-2.20,-1.98);
   // Tall burgundy pilasters frame a cream lattice above the entry pediment.
   const a=4.82,b=8.39,mid=(a+b)/2;
@@ -204,13 +286,35 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
     };
     for(let k=0;k<21;k++)beam(batch,cream,scroll(k/21),scroll((k+1)/21),.028);
   }
-  gable(a-.36,b+.34,5.84,.83,-.62,.62);
+  // The hood projects on the two corbels. Its center soffit arches up
+  // over the oval, leaving the lattice visible behind it.
+  const left=a-.36,right=b+.36,soffit=5.84;
+  gable(left,right,soffit,.83,-.62,.62,true);
+  const archHalf=.84, cuts=[left];
+  for(let j=0;j<=20;j++)cuts.push(mid+archHalf*Math.cos(Math.PI*(1-j/20)));
+  cuts.push(right);
+  const lower=u=>soffit+.30*Math.sqrt(Math.max(0,1-((u-mid)/archHalf)**2));
+  const upper=u=>soffit+.83*(1-Math.abs((u-mid)/(right-mid)));
+  for(let j=1;j<cuts.length;j++){
+    const x=cuts[j-1],y=cuts[j];
+    batch.quad(cream,p(x,lower(x),.622),p(y,lower(y),.622),
+      p(y,upper(y),.622),p(x,upper(x),.622));
+    batch.quad(gold,p(x,lower(x),.02),p(y,lower(y),.02),
+      p(y,lower(y),.622),p(x,lower(x),.622));
+  }
+  for(const [lo,hi] of [[left,mid-archHalf],[mid+archHalf,right]]){
+    f.box(trimBlue,lo-.025,hi+.025,soffit-.073,soffit-.015,.04,.69);
+    f.box(trimWhite,lo-.032,hi+.032,soffit-.015,soffit+.054,.04,.70);
+  }
   const oval=[];
   for(let i=0;i<=48;i++)oval.push([Math.cos(i*Math.PI/24),Math.sin(i*Math.PI/24)]);
+  const enamel=solid('#4296a9');enamel.emissive.set('#356674');
   for(let i=1;i<oval.length;i++){
     const pt=(v,r,d)=>p(mid+1.33*r*v[0],4.81+.65*r*v[1],d);
-    batch.triangle(gold,p(mid,4.81,.34),pt(oval[i-1],1,.34),pt(oval[i],1,.34));
-    batch.triangle(teal,p(mid,4.81,.35),pt(oval[i-1],.96,.35),pt(oval[i],.96,.35));
+    const prev=oval[i-1],next=oval[i];
+    batch.quad(burgundy,pt(prev,1,.205),pt(next,1,.205),pt(next,1,.326),pt(prev,1,.326));
+    batch.quad(gold,pt(prev,1,.326),pt(next,1,.326),pt(next,.982,.351),pt(prev,.982,.351));
+    batch.triangle(enamel,p(mid,4.81,.351),pt(prev,.982,.351),pt(next,.982,.351));
   }
   text(f,'CRÊPE CAFÉ',mid,4.96,.363,2.27,.42,'#fbedd1','Georgia, serif',{archRise:.15});
   text(f,'SAN FRANCISCO',mid,4.53,.363,1.63,.17,'#fff1cb');

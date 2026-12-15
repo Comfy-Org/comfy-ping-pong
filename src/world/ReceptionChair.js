@@ -15,7 +15,8 @@ function upholstery(random) {
       const crown = Math.sin(Math.PI * ((over ? x : y) % 4 + 0.5) / 4);
       const value = 139 + (over ? warp[thread] : weft[row]) + 17*crown + random()*12;
       const offset = (y*128 + x)*4;
-      image.data.set([value * 0.96, value + 2, value + 8, 255], offset);
+      // Undyed warm-gray yarn; the window light supplies the cool highlights.
+      image.data.set([value + 11, value + 7, value, 255], offset);
     }
   }
   ctx.putImageData(image, 0, 0);
@@ -61,7 +62,7 @@ function armShell() {
   return shell;
 }
 
-export function makeReceptionChair(random) {
+export function makeReceptionChair(random, satin) {
   const chair = new THREE.Group();
   const cloth = upholstery(random);
   const metal = new THREE.MeshStandardMaterial({ color: '#403e40', roughness: 0.48, metalness: 0.39 });
@@ -86,9 +87,9 @@ export function makeReceptionChair(random) {
   pad(0.683,0.103,0.636,0.56,0.397,0.036,0.025);
   pad(0.624,0.51,0.129,0.49,0.673,-0.246,-0.17);
 
-  function rail(from, to, width, depth) {
+  function rail(from, to, width, depth, material=metal) {
     const direction = new THREE.Vector3().subVectors(to, from);
-    const piece = new THREE.Mesh(new THREE.BoxGeometry(width, direction.length(), depth), metal);
+    const piece = new THREE.Mesh(new THREE.BoxGeometry(width, direction.length(), depth), material);
     piece.position.copy(from).lerp(to, 0.5);
     piece.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction.normalize());
     chair.add(piece);
@@ -98,7 +99,13 @@ export function makeReceptionChair(random) {
     const far = new THREE.Vector3(side*0.305,0.252,-0.218);
     rail(near, far, 0.028, 0.041);
     for (const joint of [near, far]) {
-      rail(joint,new THREE.Vector3(side*0.324,0.009,joint.z*1.35),0.023,0.027);
+      // The dark joint descends into a satin sleeve with a small black glide.
+      const foot=new THREE.Vector3(side*.324,.002,joint.z*1.35);
+      const collar=foot.clone().lerp(joint,.83);
+      const sole=foot.clone().lerp(joint,.035);
+      rail(joint,collar,.022,.025);
+      rail(collar,sole,.026,.029,satin);
+      rail(sole,foot,.027,.030);
     }
 
   }

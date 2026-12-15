@@ -87,7 +87,7 @@ function arch(batch,w,m,u,base,spring,r,top,depth,glazed,verticalBars=false) {
       if(!verticalBars && i%2===0) batch.triangle(m.sash,p(u,spring,depth+.33),arc(a,r,depth+.33),arc(a+.025,r,depth+.33));
     }
   }
-  if(glazed) {
+  if(glazed && base < spring) {
     w.panel(m.glass,u-r,u+r,base,spring,-depth-.35);
     for(const x of [-.5,0,.5]) {
       const head=verticalBars ? spring+r*Math.sqrt(1-x*x) : spring;
@@ -97,13 +97,13 @@ function arch(batch,w,m,u,base,spring,r,top,depth,glazed,verticalBars=false) {
   }
 }
 
-// Stepped architrave and projecting keystone on the three central fanlights.
-function westArchMolding(batch, wall, material, center, radius) {
+// Stepped architrave and projecting keystone around the west entrance fanlights.
+function westArchMolding(batch, wall, material, center, radius, spring) {
   const profile = [[.012,.065],[.036,.108],[.066,.115],[.087,.072],
     [.132,.072],[.153,.122],[.178,.138],[.206,.121],[.224,.018]];
   const sample = (angle, offset, projection) => wall.point(
     center + (radius + offset) * Math.cos(angle),
-    8.8 + (radius + offset) * Math.sin(angle), projection
+    spring + (radius + offset) * Math.sin(angle), projection
   );
   for (let i = 0; i < 32; i++) {
     const a = Math.PI * i / 32, b = Math.PI * (i + 1) / 32;
@@ -113,7 +113,7 @@ function westArchMolding(batch, wall, material, center, radius) {
         sample(b,...outer), sample(b,...inner));
     }
   }
-  const foot = 8.8 + radius - .095, head = foot + .50;
+  const foot = spring + radius - .095, head = foot + .50;
   const face = [[-.105,foot],[.105,foot],[.16,head],[-.16,head]];
   const edge = (i, depth) => wall.point(center + face[i][0], face[i][1], depth);
   batch.quad(material,...face.map((_,i) => edge(i,.215)));
@@ -423,12 +423,33 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   for(let i=0;i<5;i++) {
     const a=bays[i]+.70,b=bays[i+1]-.70,u=(a+b)/2,r=(b-a)/2;
     if (i===0 || i===4) {
-      arch(batch,w,m,u,0,3.4,r,8.35,.02,false);
-      w.panel(m.glass,a,b,8.35,13.85,-.22);
-      for(let j=0;j<=3;j++) w.box(m.trim,a+j*(b-a)/3-.13,a+j*(b-a)/3+.13,8.35,13.85,-.30,.02);
+      const spring=4.74;
+      arch(batch,w,m,u,spring,spring,r,8.35,.02,true,true);
+      westArchMolding(batch,w,m.trim,u,r,spring);
+      fanlightGrid(batch,w,m,u,spring,r);
+      // A projecting sill separates the glazed semicircle from the open passage.
+      w.box(m.reveal,a,b,spring-.39,spring-.25,-.68,.09);
+      w.box(m.trim,a-.04,b+.04,spring-.25,spring-.10,-.70,.20);
+      w.box(m.stone,a,b,spring-.10,spring+.035,-.70,.25);
+      // The end bays have three deep rectangular lights under a heavy lintel.
+      const sill=9.22, head=12.72, margin=.41, post=.25;
+      w.box(m.stone,a,b,8.35,sill,-.73,.04);
+      w.box(m.stone,a,b,head,13.85,-.73,.04);
+      w.box(m.trim,a,b,8.48,8.64,-.26,.20);
+      w.box(m.trim,a,b,sill-.16,sill,-.74,.16);
+      w.box(m.stone,a,a+margin,sill,head,-.73,.04);
+      w.box(m.stone,b-margin,b,sill,head,-.73,.04);
+      const pane=(b-a-2*margin-2*post)/3;
+      for(let j=0;j<3;j++){
+        const left=a+margin+j*(pane+post), right=left+pane;
+        w.panel(transomGlass,left,right,sill,head,-.72);
+        w.box(m.sash,left,right,sill+2.20,sill+2.25,-.72,-.66);
+        w.box(m.sash,left+pane/2-.025,left+pane/2+.025,sill,head,-.72,-.66);
+        if(j<2) w.box(m.stone,right,right+post,sill,head,-.73,.04);
+      }
     } else {
       arch(batch,w,m,u,5.0,8.8,r,13.85,.02,true);
-      westArchMolding(batch,w,m.trim,u,r);
+      westArchMolding(batch,w,m.trim,u,r,8.8);
       fanlightGrid(batch,w,m,u,8.8,r);
       w.panel(m.stone,a,b,5.18,8.77,-.18);
       const bottom = 5.86, head = 8.62, inset = .11;
