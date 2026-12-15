@@ -6,21 +6,24 @@ import {RaisedWalkway} from './RaisedWalkway.js';
 const path=[[-5.52,-34.49],[-4.20,-35.55],[-3.65,-42.70],[-.88,-42.47],
   [.34,-57.85],[18.31,-56.36],[18.73,-54.63],[18.01,-45.21],[17.48,-39.05],[16.73,-36.57],[15.04,-35.65]];
 const halfWidth=1.03;
-const directions=path.slice(1).map(([x,d],i)=>{
-  const dx=x-path[i][0],dd=d-path[i][1],len=Math.hypot(dx,dd);
-  return [dx/len,dd/len];
-});
-// Miter at the measured corners so both the outside railing and the walking
-// strip turn through the same point. Use the same joint on adjoining spans.
-function edge(side){
-  return path.map(([x,d],i)=>{
-    const [ax,ad]=directions[Math.max(0,i-1)], [bx,bd]=directions[Math.min(i,directions.length-1)];
-    const scale=side*halfWidth/(1+ax*bx+ad*bd);
-    return [x-(ad+bd)*scale,d+(ax+bx)*scale];
+function edges(path){
+  const directions=path.slice(1).map(([x,d],i)=>{
+    const dx=x-path[i][0],dd=d-path[i][1],len=Math.hypot(dx,dd);
+    return [dx/len,dd/len];
   });
+  // Miter at the measured corners so both the outside railing and the walking
+  // strip turn through the same point. Use the same joint on adjoining spans.
+  function edge(side){
+    return path.map(([x,d],i)=>{
+      const [ax,ad]=directions[Math.max(0,i-1)], [bx,bd]=directions[Math.min(i,directions.length-1)];
+      const scale=side*halfWidth/(1+ax*bx+ad*bd);
+      return [x-(ad+bd)*scale,d+(ax+bx)*scale];
+    });
+  }
+  const left=edge(1),right=edge(-1);
+  return {left,right,ribbon:left.concat(right.toReversed())};
 }
-const left=edge(1),right=edge(-1);
-const ribbon=left.concat(right.toReversed());
+const {left,right,ribbon}=edges(path);
 const height=([x,d])=>x>10 ? 3.84 : 3.617+.223*Math.max(0,Math.min(1,(-d-34.9)/6.2));
 
 export function buildPier39UpperWalk(batch,ground,wall,xy,decking,timber,metal,connections){
@@ -30,7 +33,15 @@ export function buildPier39UpperWalk(batch,ground,wall,xy,decking,timber,metal,c
     return height([dx*axis.tx+dz*axis.tz,-dx*axis.tz+dz*axis.tx]);
   };
   const zone={id:'pier-39-upper-walk',name:'Pier 39 · Upper Boardwalk'};
-  ground.raisedWalk=new RaisedWalkway({floor:[ribbon.map(xy),connections.balcony.map(xy)],connections:connections.rings.map(r=>r.map(xy)),
+  // Open a full-width junction in the seaward guard of the footbridge.
+  const bridgeEdge=wall(xy(right[4]),xy(right[5]));
+  const portion=2*halfWidth/bridgeEdge.length;
+  const cut=right[4].map((v,j)=>v+portion*(right[5][j]-v));
+  const start=cut.map((v,j)=>(v+right[4][j])/2);
+  const junction=[[-1,1],[1,1],[1,-1],[-1,-1]].map(([across,along])=>
+    start.map((v,j)=>v+across*(cut[j]-start[j])*.92+along*(path[4][j]-start[j])*.84));
+  const branch=edges([start,...connections.crabHouseApproach]);
+  ground.raisedWalk=new RaisedWalkway({floor:[ribbon.map(xy),branch.ribbon.map(xy),connections.balcony.map(xy)],connections:[...connections.rings,junction].map(r=>r.map(xy)),
     enter:connections.enter.map(r=>r.map(xy)),leave:connections.leave.map(r=>r.map(xy)),height:surface,zone});
   function rail(a,b){
     const f=wall(xy(a),xy(b)),ha=height(a),hb=height(b);
@@ -62,10 +73,24 @@ export function buildPier39UpperWalk(batch,ground,wall,xy,decking,timber,metal,c
       const aH=height(a),bH=height(b);
       batch.quad(timber,f.point(0,aH-.26,0),f.point(f.length,bH-.26,0),
         f.point(f.length,bH,0),f.point(0,aH,0));
-      if(i!==path.length-2 || side===right)rail(a,b);
+      if(i===4 && side===right)rail(cut,b);
+      else if(i!==path.length-2 || side===right)rail(a,b);
     }
     batch.floor(timber,ring.map(xy),(x,z)=>surface(x,z)-.265);
   }
+
+  // Share deck and collision edges through every bend of the upper marina walk.
+  for(let i=1;i<branch.left.length;i++){
+    const corners=[branch.left[i-1],branch.left[i],branch.right[i],branch.right[i-1]];
+    batch.floor(decking,corners.map(xy),3.848);
+    batch.floor(timber,corners.map(xy),3.58);
+    for(const side of [branch.left,branch.right]){
+      rail(side[i-1],side[i]);
+      const f=wall(xy(side[i-1]),xy(side[i]));
+      f.box(timber,0,f.length,3.58,3.84,-.04,.04);
+    }
+  }
+  rail(branch.left.at(-1),branch.right.at(-1));
 
   const bridge=wall(xy(path[4]),xy(path[5]));
   for(let u=.28;u<bridge.length;u+=.49)bridge.box(timber,u-.055,u+.055,3.44,3.59,-.99,.99);
