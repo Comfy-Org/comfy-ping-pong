@@ -26,9 +26,10 @@ const PROFILES = {
     glass: true, // glass you see the scene through (it's drawn twice for that)
     textures: 1, // the size loaded pictures are kept at (half the size is a quarter of the memory)
     tv: true, // the office TV starts playing by itself
+    hints: { gap: 0.35, most: 240, round: true }, // the pegs along an edge you can't cross (world/EdgeHints.js): how far apart, how many, how smooth
   },
-  medium: { pixelRatio: 1.5, floor: 0.75, antialias: true, lights: { shadow: 2, spot: 5, point: 1 }, roomShadows: 1, shadows: true, glass: false, textures: 0.5, tv: false },
-  low: { pixelRatio: 1, floor: 0.6, antialias: false, lights: { shadow: 0, spot: 4, point: 1 }, roomShadows: 0, shadows: false, glass: false, textures: 0.5, tv: false },
+  medium: { pixelRatio: 1.5, floor: 0.75, antialias: true, lights: { shadow: 2, spot: 5, point: 1 }, roomShadows: 1, shadows: true, glass: false, textures: 0.5, tv: false, hints: { gap: 0.4, most: 160, round: true } },
+  low: { pixelRatio: 1, floor: 0.6, antialias: false, lights: { shadow: 0, spot: 4, point: 1 }, roomShadows: 0, shadows: false, glass: false, textures: 0.5, tv: false, hints: { gap: 0.5, most: 96, round: false } },
 };
 const SMALL = 512; // no picture is taken below this size across
 
