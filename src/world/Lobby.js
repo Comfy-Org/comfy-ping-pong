@@ -492,6 +492,12 @@ export class Lobby {
       return new THREE.MeshStandardMaterial({ map, roughness: 0.68, metalness: 0.02 });
     };
     const lobbyStone = makeStone(inlaid);
+    const daylightBounds={minX:X0,maxX:DIVIDER.x1+1.35,minZ:L.minZ,maxZ:DIVIDER.z};
+    lobbyStone.lightMap=corridorDaylight(daylightBounds,this._sunDir);
+    const daylightDepth=daylightBounds.maxZ-daylightBounds.minZ;
+    lobbyStone.lightMap.repeat.set((X1-X0)/(daylightBounds.maxX-X0),-(FRONT_Z-Z0)/daylightDepth);
+    lobbyStone.lightMap.offset.y=(FRONT_Z-daylightBounds.minZ)/daylightDepth;
+    lobbyStone.lightMapIntensity=5.0;
     const liftStone = makeStone(plain);
     const floorSection = (x0, x1, z0, z1, material) => {
       const floor = this._flat(x1 - x0, z1 - z0, material, (x0 + x1) / 2, (z0 + z1) / 2);
@@ -548,6 +554,13 @@ export class Lobby {
       capture:[0,1.55,3.03],
     });
     const corridorGlass=this._corridorProbe.apply(whiteGlass.clone(),{strength:.62,blur:1.6,normalWeight:.13});
+    // The last panes toward SPRO look past the end of the fins to the shopfront
+    // and street trees. Use the café threshold capture and project to the outer frontage.
+    const cafeEndProbe=new RoomReflectionProbe(new URL('./textures/spear-cafe-end-probe.webp',import.meta.url).href,{
+      origin:[0,0],axis:[1,0],min:[CAFE.minX,0,L.minZ],max:[DIVIDER.x0,L.h,FRONT_Z],
+      capture:[-5.68,1.77,2.78],
+    });
+    const cafeEndGlass=cafeEndProbe.apply(whiteGlass.clone(),{strength:.72,blur:.7,normalWeight:.22});
     const joint = new THREE.MeshStandardMaterial({ color: '#b9bcbc', roughness: 0.4 });
     const cove = ceilingWashMaterial(['#c7c6b9', '#ede7cf', '#fff6ce']);
     const coveLip = new THREE.MeshStandardMaterial({ color: '#e5e3d9', emissive: '#898980', roughness: 0.93 });
@@ -563,7 +576,7 @@ export class Lobby {
       for (let i = 0; i < n; i++) {
         const c = a0 + (i + 0.5) * w;
         if (axis === 'x') this._box(0.02, L.h - 0.45, w - 0.012, whiteGlass, o, 0.1, c, { cast: false });
-        else this._box(w - 0.012, L.h - 0.45, 0.02, corridorGlass, c, 0.1, o, { cast: false });
+        else this._box(w - 0.012, L.h - 0.45, 0.02, c < DIVIDER.x0 ? cafeEndGlass : corridorGlass, c, 0.1, o, { cast: false });
       }
       for (let i = 0; i <= n; i++) {
         const c = a0 + i * w;
@@ -3618,6 +3631,32 @@ function receptionPlaster(width, depth) {
   for (const z of [2.64, 5.33]) ctx.fillRect(0, z*sz, surface.width, 0.008*sz);
   const map = tex(surface, false);
   return new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: '#d0d0d0', roughness: 0.95 });
+}
+
+// IMG_0210/0211 show a broad patch adjacent to the café doors and thin
+// slashes between the walnut blades. Estimate the openings and penumbra in
+// metres. The light map uses the continuous room UVs across both finishes.
+function corridorDaylight(bounds,sun) {
+  const [sheet,ctx]=canvas(1024,288);
+  const sx=sheet.width/(bounds.maxX-bounds.minX),sz=sheet.height/(bounds.maxZ-bounds.minZ);
+  ctx.fillStyle='#000';ctx.fillRect(0,0,sheet.width,sheet.height);
+  function band(x0,near,far,nearWidth,farWidth,level){
+    const x1=x0+(far-near)*sun.x/sun.z;
+    const at=(x,d)=>[(x-bounds.minX)*sx,d*sz];
+    const a=at(x0,near),b=at(x1,far);
+    const wash=ctx.createLinearGradient(...a,...b);
+    for(const [t,strength] of [[0,0],[.08,.78],[.24,1],[.78,.95],[.98,.48],[1,0]]) {
+      wash.addColorStop(t,'rgba(255,248,229,'+(strength*level)+')');
+    }
+    ctx.fillStyle=wash;ctx.filter='blur(1px)';
+    ctx.beginPath();ctx.moveTo(...at(x0-nearWidth/2,near));ctx.lineTo(...at(x0+nearWidth/2,near));
+    ctx.lineTo(...at(x1+farWidth/2,far));ctx.lineTo(...at(x1-farWidth/2,far));
+    ctx.closePath();ctx.fill();
+  }
+  band(-5.13,.30,1.91,.33,.54,1);
+  band(-2.94,.26,1.64,.025,.050,.88);
+  band(1.42,.32,1.83,.017,.045,.96);
+  return tex(sheet,false);
 }
 
 function ceilingWashMaterial(colors) {
