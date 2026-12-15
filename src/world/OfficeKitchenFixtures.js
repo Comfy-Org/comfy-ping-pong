@@ -146,46 +146,121 @@ export function islandSetting() {
   return mesh;
 }
 
-// Small standing items on the dining table in the view back from the lift at 1:01.
-export function diningSupplies(){
-  const parts=[];
-  const add=(geo,color,x,y,z)=>piece(parts,geo,new THREE.Color(color),x,y,z);
-  const bar=(from,to,r,color)=>{
-    const a=new THREE.Vector3(...from),b=new THREE.Vector3(...to),dir=b.clone().sub(a);
-    const g=new THREE.CylinderGeometry(r,r,dir.length(),6);
-    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize()));
-    const center=a.lerp(b,.5);add(g,color,center.x,center.y,center.z);
-  };
-  // Open-sided green paper bag with a kraft interior and two loop handles.
-  const bag='#588270',kraft='#b69c77',bx=-.49,bz=-.23;
+// Subdivide the paper so the printed artwork follows its folded surface.
+function paperSheet(cols, rows, point) {
+  const xyz=[], uv=[], indices=[];
+  for (let j=0;j<=rows;j++) for (let i=0;i<=cols;i++) {
+    const u=i/cols,v=j/rows;
+    xyz.push(...point(u,v)); uv.push(u,v);
+    if(i<cols && j<rows){
+      const a=j*(cols+1)+i,b=a+cols+1;
+      indices.push(a,a+1,b,a+1,b+1,b);
+    }
+  }
+  const sheet=new THREE.BufferGeometry();
+  sheet.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+  sheet.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  sheet.setIndex(indices);sheet.computeVertexNormals();
+  return sheet;
+}
+
+function printedPaper(width,height,draw) {
+  const page=document.createElement('canvas');
+  page.width=width;page.height=height;
+  draw(page.getContext('2d'));
+  const map=new THREE.CanvasTexture(page);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+  return new THREE.MeshStandardMaterial({map,emissiveMap:map,emissive:0x77736a,roughness:.94,side:THREE.DoubleSide});
+}
+
+// Matt's 1:01 reverse view resolves the kraft-lined bag, paper towel spindle,
+// blue tissue carton and orange edging. Footprints are estimated from the tabletop.
+export function diningSupplies(reflection) {
+  const setting=new THREE.Group(),paper=[],steel=[];
+  const add=(geo,color,x,y,z)=>piece(paper,geo,new THREE.Color(color),x,y,z);
+  const bx=.50,bz=.255;
+  const green='#497f6b',kraft='#ae895d';
+  const ink=printedPaper(512,400,ctx=>{
+    ctx.fillStyle=green;ctx.fillRect(0,0,512,400);
+    const fold=ctx.createLinearGradient(0,0,512,38);
+    for(const [t,c] of [[0,'#527f6d'],[.09,'#578371'],[.13,green],[.46,'#527e68'],[.64,green],[.87,'#416c59'],[1,'#53826c']])fold.addColorStop(t,c);
+    ctx.fillStyle=fold;ctx.fillRect(0,0,512,400);
+    ctx.strokeStyle='rgba(25,55,42,.28)';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(0,309);ctx.lineTo(245,305);ctx.lineTo(512,315);ctx.stroke();
+    ctx.font='bold 64px Arial';ctx.textAlign='center';ctx.fillStyle='#dfd7b7';
+    ctx.fillText('sweetgreen',256,222,390);
+  });
+  const printed=[];
   for(const side of [-1,1]){
-    add(new THREE.BoxGeometry(.255,.217,.004),bag,bx,.109,bz+side*.079);
-    add(new THREE.BoxGeometry(.251,.215,.002),kraft,bx,.109,bz+side*.076);
-    add(new THREE.BoxGeometry(.004,.216,.156),bag,bx+side*.127,.109,bz);
-    const handle=new THREE.CatmullRomCurve3([[-.06,.197],[-.055,.270],[0,.302],[.054,.268],[.06,.197]]
-      .map(([x,y])=>new THREE.Vector3(bx+x,y,bz+side*.073)));
-    add(new THREE.TubeGeometry(handle,12,.003,5,false),'#a88762',0,0,0);
+    const face=(u,v)=>{
+      const hem=v**4*(.004*Math.sin(u*13+.5)+.002*Math.sin(u*21+side));
+      const crease=Math.sin(Math.PI*u)*(.003*Math.sin(10*u+3*v)+.005*(1-v));
+      return [bx+side*(.073+crease),.003+.217*v+hem,bz+side*(.5-u)*.254];
+    };
+    printed.push(paperSheet(12,5,face));
+    add(paperSheet(12,5,(u,v)=>{
+      const [x,y,z]=face(u,v);return [x-.0015*side,y,z];
+    }),kraft,0,0,0);
+    add(paperSheet(2,4,(u,v)=>[bx+(u-.5)*.146,.003+.217*v,
+      bz+side*(.127-.023*(1-Math.abs(2*u-1))*v)]),green,0,0,0);
+    const handle=new THREE.CatmullRomCurve3([[-.052,.191],[-.050,.269],[-.036,.302],
+      [0,.315],[.036,.303],[.050,.269],[.052,.191]].map(([z,y])=>
+        new THREE.Vector3(bx+side*(.070+.012*(y-.191)/.124),y,bz+z)));
+    add(new THREE.TubeGeometry(handle,22,.0025,5,false),'#b89569',0,0,0);
   }
-  const roll=new THREE.LatheGeometry([[.020,0],[.066,0],[.066,.222],[.019,.222],[.019,0]]
-    .map(([r,y])=>new THREE.Vector2(r,y)),24);
-  add(roll,'#eeeadd',.36,.002,-.18);
-  add(new THREE.CylinderGeometry(.015,.015,.009,12),kraft,.36,.205,-.18);
-  // Copper wire caddy and the fan of folded white napkins.
-  for(const x of [-.104,.104]){
-    for(const z of [-.060,.060])bar([x,.005,z],[x,.114,z],.004,'#976f56');
-    bar([x,.113,-.060],[x,.113,.060],.004,'#ac8266');
+  add(new THREE.BoxGeometry(.145,.004,.253),kraft,bx,.004,bz);
+  setting.add(new THREE.Mesh(mergeGeometries(printed),ink));
+
+  const rx=-.24,rz=.015;
+  const lathe=profile=>new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),40);
+  add(lathe([[.022,.013],[.065,.013],[.065,.244],[.022,.244],[.022,.013]]),'#f4eee1',rx,0,rz);
+  add(lathe([[.020,.015],[.022,.015],[.022,.244],[.020,.244]]),kraft,rx,0,rz);
+  // The loose end catches a narrow shadow against the rolled paper.
+  add(paperSheet(6,1,(u,v)=>{const angle=u*1.04+.19;return [
+    rx+(.066+.006*u*u)*Math.cos(angle),.015+.227*v,rz+.066*Math.sin(angle)];
+  }),'#fcf7ec',0,0,0);
+  piece(steel,lathe([[0,0],[.077,0],[.077,.008],[.073,.012],[.019,.013],
+    [.011,.018],[.011,.253],[.016,.256],[.016,.264],[.010,.267],[0,.267]]),
+    new THREE.Color('#d3d1cc'),rx,.001,rz);
+
+  const cx=-.27,cz=-.225;
+  const carton=printedPaper(384,192,ctx=>{
+    ctx.fillStyle='#294979';ctx.fillRect(0,0,384,192);
+    const palette=['#50a49a','#d88151','#ddae61','#627db1'];
+    for(let i=0;i<24;i++){
+      const x=(i*71)%390,y=(i*43)%230-18;
+      ctx.save();ctx.translate(x,y);ctx.rotate((i%5-2)*.32);
+      ctx.fillStyle=palette[i%4];
+      ctx.beginPath();ctx.moveTo(0,-24);ctx.quadraticCurveTo(23,1,0,25);
+      ctx.quadraticCurveTo(-7,3,0,-24);ctx.fill();ctx.restore();
+    }
+  });
+  const pack=new THREE.Mesh(new THREE.BoxGeometry(.137,.116,.222),carton);
+  pack.position.set(cx,.063,cz);setting.add(pack);
+  for(const y of [.006,.122]){
+    for(const sign of [-1,1]){
+      add(new THREE.BoxGeometry(.006,.007,.231),'#c98640',cx+sign*.070,y,cz);
+      add(new THREE.BoxGeometry(.144,.007,.006),'#c98640',cx,y,cz+sign*.112);
+    }
   }
-  for(const z of [-.06,.06]){
-    for(const y of [.016,.066,.112])bar([-.104,y,z],[.104,y,z],.0035,'#ac8266');
+  for(const x of [-.069,.069])for(const z of [-.112,.112]){
+    add(new THREE.BoxGeometry(.005,.114,.005),'#ca8846',cx+x,.064,cz+z);
   }
-  for(let i=0;i<8;i++){
-    const g=new THREE.BoxGeometry(.185,.12+.003*(i%3),.006).rotateX((i-3.5)*.027);
-    add(g,i%2?'#f1eee5':'#e3ded1',.002,.079,-.043+i*.012);
-  }
-  const mesh=new THREE.Mesh(mergeGeometries(parts),
-    new THREE.MeshStandardMaterial({vertexColors:true,roughness:.70}));
-  mesh.name='Supplies on the dining table';mesh.castShadow=mesh.receiveShadow=true;
-  return mesh;
+  add(new THREE.BoxGeometry(.031,.002,.135),'#433a35',cx+.003,.127,cz);
+  // A single tissue folds over the long side facing the bag.
+  add(paperSheet(12,8,(u,v)=>{
+    const fold=Math.sin(u*23+v*1.3);
+    const x=cx+.004+.075*Math.min(v/.57,1)+.004*Math.max(0,v-.57);
+    const y=.135+.017*Math.sin(v*Math.PI)-.066*Math.max(0,(v-.57)/.43)+.004*fold;
+    return [x+.002*fold,y,cz+(u-.5)*(.12+.052*v)+.005*Math.sin(v*4+u)];
+  }),'#fff9e9',0,0,0);
+  setting.add(new THREE.Mesh(mergeGeometries(paper),new THREE.MeshStandardMaterial({
+    vertexColors:true,roughness:.87,side:THREE.DoubleSide})));
+  setting.add(new THREE.Mesh(mergeGeometries(steel),new THREE.MeshStandardMaterial({
+    vertexColors:true,metalness:.82,roughness:.26,envMap:reflection})));
+  setting.name='Supplies on the dining table';
+  for(const mesh of setting.children)mesh.castShadow=mesh.receiveShadow=true;
+  return setting;
 }
 
 /** Three loose vines trail below the wall pocket in the 1:00 kitchen view. */

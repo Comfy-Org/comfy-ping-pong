@@ -2280,6 +2280,17 @@
   "zone": "kitchen"
  },
  {
+  "file": "pendant_cylinder.glb",
+  "position": [
+   21.1,
+   2.6,
+   -7.71
+  ],
+  "rotY": -90,
+  "zone": "kitchen",
+  "castShadow": false
+ },
+ {
   "file": "booth_table.glb",
   "position": [
    12.55,
