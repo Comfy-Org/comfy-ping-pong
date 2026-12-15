@@ -39,11 +39,11 @@ export function receptionLightStrands(x,start,end,top) {
   return group;
 }
 
-function addBeads(group,points,material,tints) {
+function addBeads(group,points,material,tints,segments=8) {
   const transform=new THREE.Object3D();
   // At this scale a pin light covers a few pixels. Reserve the rounder
   // silhouette for the larger polished baubles.
-  const geometry=material.isMeshBasicMaterial?new THREE.IcosahedronGeometry(1,0):new THREE.SphereGeometry(1,8,6);
+  const geometry=material.isMeshBasicMaterial?new THREE.IcosahedronGeometry(1,0):new THREE.SphereGeometry(1,segments,Math.ceil(segments*.75));
   const mesh=new THREE.InstancedMesh(geometry,material,points.length);
   for(const [i,[bx,by,bz,radius]] of points.entries()){
     transform.position.set(bx,by,bz);
@@ -89,13 +89,18 @@ export function dressLobbyTopiaries(group,planters) {
 }
 
 // A short flat fir spray, with needles diverging from its central twig.
-function firSprays(poses,color='#797d52') {
+function firSprays(poses,color='#797d52', layered=false) {
   const vertices=[],colors=[];
   for(let i=0;i<13;i++){
     const t=i/13, y=-.5+t, reach=.33*(1-.78*t);
     for(const side of [-1,1]){
       vertices.push(-.024,y,0, .024,y+.07,0, side*reach,y+.20,.05*Math.sin(i*1.9));
       colors.push(.27,.34,.18, .39,.46,.19, .59,.63,.34);
+      if (layered) {
+        // A second rank grows obliquely out from the centre of the bough.
+        vertices.push(-.036,y-.02,0, .036,y+.08,0, side*reach*.72,y+.14,reach*.65);
+        colors.push(.23,.31,.14, .38,.45,.20, .51,.62,.30);
+      }
     }
   }
   const geo=new THREE.BufferGeometry();
@@ -290,20 +295,20 @@ function windowPlanterFace(bed,lamps,ornaments,tints,steel){
     // In the grazing view past the chairs the gold reflection spreads up
     // the face, away from the contact point. Retain a bright core at the bulb.
     const spread = (.064 + 5*r) * (.72 + .28*Math.cos(i*2.4));
-    glint(x,y+.65*spread,.055+4*r,1.50*spread,'rgba(239,200,109,.53)','rgba(215,175,85,.29)');
-    glint(x,y+.26*spread,.029+3*r,.86*spread,'rgba(247,213,125,.71)','rgba(228,190,91,.48)');
+    glint(x,y+.20*spread,.078+4*r,1.10*spread,'rgba(239,200,109,.53)','rgba(215,175,85,.29)');
+    glint(x,y+.10*spread,.038+3*r,.71*spread,'rgba(247,213,125,.71)','rgba(228,190,91,.48)');
     glint(x,y,.019+3*r,.012+2*r,'#fff6ba','rgba(255,219,120,.79)');
   }
   const image=new THREE.CanvasTexture(canvas);
   image.colorSpace=THREE.SRGBColorSpace;image.anisotropy=4;
   const mat=steel.clone();
-  mat.emissive.set('#ffe5b4');mat.emissiveMap=image;mat.emissiveIntensity=.83;
+  mat.emissive.set('#ffe5b4');mat.emissiveMap=image;mat.emissiveIntensity=.63;
   mat.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec3 vPlinthWorld;\n'+shader.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\n vPlinthWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
     shader.fragmentShader='varying vec3 vPlinthWorld;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
       vec3 eye=normalize(cameraPosition-vPlinthWorld);
-      vec2 reflectedUv=vEmissiveMapUv+vec2(eye.x,-eye.y)*.085 /
+      vec2 reflectedUv=vEmissiveMapUv+vec2(eye.x,-eye.y)*.045 /
         (max(.09,abs(eye.z))*vec2(${bed.length.toFixed(3)},${height.toFixed(3)}));
       float visible=step(0.,reflectedUv.x)*step(reflectedUv.x,1.)*
         step(0.,reflectedUv.y)*step(reflectedUv.y,1.);
@@ -318,12 +323,41 @@ function windowPlanterFace(bed,lamps,ornaments,tints,steel){
   return plane;
 }
 
+// Warm pools under the bulbs are visible on both the limestone and its dark
+// inlays in IMG_0209. One instanced mesh lights the floor underneath all beds.
+function garlandFloorLight(lamps) {
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=64;
+  const ctx=canvas.getContext('2d');
+  const glow=ctx.createRadialGradient(32,32,0,32,32,31);
+  glow.addColorStop(0,'rgba(255,218,135,.48)');
+  glow.addColorStop(.23,'rgba(255,201,94,.25)');
+  glow.addColorStop(.61,'rgba(233,180,82,.08)');
+  glow.addColorStop(1,'rgba(230,175,80,0)');
+  ctx.fillStyle=glow;ctx.fillRect(0,0,64,64);
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  const mat=new THREE.MeshBasicMaterial({map,blending:THREE.AdditiveBlending,
+    transparent:true,depthWrite:false,toneMapped:false,opacity:.23});
+  const mesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),mat,lamps.length);
+  const pose=new THREE.Object3D();
+  pose.rotation.x=-Math.PI/2;
+  lamps.forEach(([x,y,z,r],i)=>{
+    const reach=.08+.35*y+6*r;
+    pose.position.set(x,.003,z);
+    pose.scale.set(reach,reach,1);
+    pose.updateMatrix();
+    mesh.setMatrixAt(i,pose.matrix);
+  });
+  return mesh;
+}
+
 // The garlands in IMG_0210 and IMG_0211 run on the floor and curl around
 // the ends of the snake-plant troughs, leaving a break between planters.
 export function planterGarlands(group,beds,environment,random,windowSteel) {
   const faces=[];
   const tips=[],ornaments=[],lamps=[],tints=[];
-  const palette=['#dcca8d','#dbd8cd','#f0e8d4','#b99b85','#9f8e59'].map(c=>new THREE.Color(c));
+  const palette=['#d6ae62','#aaa99e','#eadfc0','#ab7f59','#b99c53'].map(c=>new THREE.Color(c));
   for(const bed of beds){
     const left=bed.x-bed.length/2-.05,right=bed.x+bed.length/2+.05;
     const firstLamp=lamps.length,firstBauble=ornaments.length;
@@ -332,24 +366,40 @@ export function planterGarlands(group,beds,environment,random,windowSteel) {
       const t=Math.min(i*.028,run);
       const x=THREE.MathUtils.clamp(left+t-turn,left,right);
       const z=bed.z+sideZ*(.31-Math.max(turn-t,t-run+turn,0)+.012*Math.sin(9*t));
+      const stagger = i % 2 ? 1 : -1;
+      // A low overlapping fan of fir supports the baubles on the stone.
       for(let side=-1;side<=1;side++){
-        tips.push([x,.075+.018*random(),z+.046*side,side*.91+.5*random(),
-          .4*random(),(i%2?1:-1)*(.76+.5*random()),.16+.046*random()]);
+        tips.push([x,.059+.012*random(),z+.035*side,side*1.15+.4*random(),
+          .6*random(),stagger*(.80+.42*random()),.18+.038*random()]);
       }
-      if(i%2===0){
-        const radius=.027+random()*.026;
-        ornaments.push([x+(random()-.5)*.032,.09+random()*.043,z+(random()-.5)*.107,radius]);
+      tips.push([x,.082,z,stagger*.92,2.1*random(),.65+random(),.17]);
+      // Alternate a full ornament with a smaller neighbour. Leave exposed
+      // foliage between pairs, as in the view along the Spear windows.
+      if(i%5===1 || i%5===3){
+        const primary=i%5===1;
+        const radius=primary?.045+.013*random():.025+.013*random();
+        const offset=(Math.floor(i/5)%2 ? 1 : -1)*(primary?.018:-.040);
+        ornaments.push([x,.064+radius+.013*random(),z+sideZ*offset,radius]);
         tints.push(palette[Math.floor(random()*palette.length)]);
       }
-      lamps.push([x,.064+.081*random(),z+(random()-.5)*.135,.004+.004*random()]);
+      lamps.push([x,.052+.067*random(),z+sideZ*(.015+.067*random()),.004+.003*random()]);
     }
     if(sideZ===-1){
       const face=windowPlanterFace(bed,lamps.slice(firstLamp),ornaments.slice(firstBauble),tints.slice(firstBauble),windowSteel);
       group.add(face);faces.push(face.material);
     }
   }
-  group.add(firSprays(tips,'#546d41'));
-  addBeads(group,ornaments,new THREE.MeshStandardMaterial({metalness:.67,roughness:.25,envMap:environment}),tints);
-  addBeads(group,lamps,new THREE.MeshBasicMaterial({color:'#ffe2a0',toneMapped:false}));
+  group.add(firSprays(tips,'#546d41',true),garlandFloorLight(lamps));
+  // Brushed champagne and polished silver share the same strand.
+  for (const satin of [false,true]) {
+    const beads=[],colors=[];
+    ornaments.forEach((bead,i)=>{
+      if ((i%3===0)===satin) { beads.push(bead); colors.push(tints[i]); }
+    });
+    addBeads(group,beads,new THREE.MeshStandardMaterial({
+      metalness:satin?.56:.83,roughness:satin?.42:.20,envMap:environment
+    }),colors,14);
+  }
+  addBeads(group,lamps,new THREE.MeshBasicMaterial({color:'#fff2c9',toneMapped:false}));
   return faces;
 }

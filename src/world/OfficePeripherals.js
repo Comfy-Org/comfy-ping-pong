@@ -114,3 +114,53 @@ export function firstDeskAccessories() {
   mesh.receiveShadow=mesh.castShadow=true;
   return mesh;
 }
+
+// At 0:43 the desk foot and chair caster bracket a pale, tapered wastebasket.
+// The clear liner folds back over a narrow rim. Dimensions are estimated.
+export function windowDeskBasket() {
+  const basket=new THREE.Group();
+  basket.name='Raised desk wastebasket';
+  const turn=points=>new THREE.LatheGeometry(points.map(([r,y])=>new THREE.Vector2(r,y)),48);
+  const metal=new THREE.MeshStandardMaterial({color:'#b5b4b1',emissive:'#42413f',metalness:.24,roughness:.50});
+  const foot=new THREE.Mesh(turn([[0,0],[.094,0],[.099,.009],[.100,.024],[.094,.03],[0,.03]]),metal);
+  const lip=new THREE.Mesh(turn([[.125,.30],[.131,.304],[.132,.309],
+    [.130,.312],[.124,.311],[.123,.308],[.125,.30]]),metal);
+  basket.add(foot,lip);
+  const plastic=new THREE.MeshStandardMaterial({color:'#dededa',roughness:.55,
+    emissive:'#383837',transparent:true,opacity:.32,depthWrite:false,side:THREE.DoubleSide});
+  const shell=new THREE.Mesh(turn([[.097,.023],[.129,.305]]),plastic);
+  basket.add(shell);
+  const points=[],faces=[],n=72;
+  for(let i=0;i<n;i++){
+    const a=i*2*Math.PI/n;
+    const fold=Math.sin(8*a+.7*Math.sin(3*a)),ripple=.004*Math.cos(5*a);
+    for(const [r,h] of [[.080,.036],[.096,.13],[.119,.266],[.132,.319],[.136,.289],[.135,.267],[.133,.231]]){
+      const r1=r+.006*fold+.0025*Math.sin(15*a+10*h);
+      const lift=h>.19 ? .010*fold+ripple+.010*Math.cos(3*a) : 0;
+      points.push(r1*Math.cos(a),h+lift,r1*Math.sin(a));
+    }
+    for(let j=0;j<6;j++){
+      const k=i*7+j,l=((i+1)%n)*7+j;
+      faces.push(k,k+1,l,l,k+1,l+1);
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+  geo.setIndex(faces);geo.computeVertexNormals();
+  const film=plastic.clone();
+  film.color.set('#eeeeea');film.opacity=.49;film.roughness=.43;film.emissive.set('#7b7977');
+  basket.add(new THREE.Mesh(geo,film));
+  // A folded pale sheet and its muted pink underside show through the liner.
+  const paper=new THREE.BufferGeometry();
+  paper.setAttribute('position',new THREE.Float32BufferAttribute([
+    -.071,.047,-.052, .068,.052,-.045, .043,.114,.007, -.077,.096,.014,
+    .057,.061,.074, -.057,.058,.064
+  ],3));
+  paper.setIndex([0,1,2,0,2,3,3,2,4,3,4,5]);
+  paper.addGroup(0,6,0);paper.addGroup(6,6,1);
+  paper.computeVertexNormals();
+  const sheet=new THREE.Mesh(paper,['#ede7db','#c7979a'].map(color=>
+    new THREE.MeshStandardMaterial({color,roughness:.92,side:THREE.DoubleSide})));
+  basket.add(sheet);
+  return basket;
+}

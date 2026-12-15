@@ -266,7 +266,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
     [steuartCrossing[0],steuartCrossing.at(-1)],[marketCrossings[0][0],marketCrossings[0].at(-1)],[marketCrossings[1][5],marketCrossings[1][8]]])paintCrossing(batch,white,a,b);
   buildFerryBuilding(batch,ground,wall,solid,paving,parent,baysideGlass);
   buildHarryBridgesPlaza(batch,ground,wall,solid);
-  buildBocceTerrace(batch,ground,wall,solid,lawn);
+  buildBocceTerrace(parent,ground,wall,solid,lawn);
   buildBasinPlaza(batch,ground,wall,solid,parent);
   for(const outline of courts) {
     ground.floor(courtMat,outline,.075);
