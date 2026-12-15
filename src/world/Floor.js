@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addMonitorDetails } from './OfficeMonitors.js';
 import { loadBayView } from './BayView.js';
 import {
   HALL, KITCHEN, GLASS_ROOMS, TEAM_OFFICE, SINGLE_OFFICES, COLUMNS, DESK_AREAS,
@@ -704,6 +705,7 @@ export function buildFloor(scene, shell, arena) {
     }
   }
   addDesktopDetails(g, arena.props);
+  addMonitorDetails(g, arena.props);
   // The white monitor carton sits directly behind the walking pad at the wood/carpet seam.
   const cartonX = FIRST_DESK_BANK.x - 0.23, cartonZ = FIRST_DESK_BANK.z + 2.15 * DESK_WIDTH;
   box(0.67, 0.47, 0.16, mat(0xebe9e3), cartonX, 0, cartonZ);
