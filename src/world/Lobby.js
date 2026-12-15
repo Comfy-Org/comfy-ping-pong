@@ -10,6 +10,7 @@ import { receptionCounterAccessories } from './ReceptionCounter.js';
 import { receptionLightStrands, dressLobbyTopiaries, planterGarlands, entranceWreath } from './ReceptionLights.js';
 import { receptionParcels, staffChairMat } from './ReceptionParcels.js';
 import { receptionChair } from './ReceptionTaskChair.js';
+import { entranceTreeWells } from './EntranceTreeWells.js';
 import { receptionCart } from './ReceptionCart.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
 import {chestnutCarGlass,northPointSignals} from './PierTwentyNine.js';
@@ -2445,8 +2446,11 @@ export class Lobby {
       color: '#494946', roughness: 0.74, metalness: 0.18 });
     const soil = new THREE.MeshStandardMaterial({ color: '#403b34', roughness: 1 });
     const rim = new THREE.MeshStandardMaterial({ color: '#76746d', roughness: 0.88 });
+    const entrance = list.filter(([, , kind]) => kind === 'entrancePlane');
+    this.group.add(entranceTreeWells(entrance,this.reflections.environment('spear')));
+    const otherTrees = list.filter(([, , kind]) => kind !== 'entrancePlane');
     for (const round of [true, false]) {
-      const wells = list.filter(([x, z]) => (x > HOWARD.near && x <= EAST_X && z < SPEAR.near && z >= BACK_Z) === round);
+      const wells = otherTrees.filter(([x, z]) => (x > HOWARD.near && x <= EAST_X && z < SPEAR.near && z >= BACK_Z) === round);
       const face = round ? new THREE.CircleGeometry(0.5, 40) : new THREE.PlaneGeometry(1, 1);
       face.rotateX(-Math.PI / 2);
       for (const [material, y, size] of [[rim, 0.004, round ? 1.36 : 1.6], [soil, 0.006, 1.3], [grate, 0.009, 1.3]]) {
