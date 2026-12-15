@@ -1366,8 +1366,9 @@ export class Lobby {
       this.colliders.push({ minX: x - w / 2 - 0.02, maxX: x + w / 2 + 0.02, minZ: z - d / 2 - 0.02, maxZ: z + d / 2 + 0.02, name: 'planter' });
       return bed;
     };
-    // Along the Spear St glass by the chairs, and along the corridor's white wall.
-    const windowBeds=[-4.6,-2.6].map(x=>snakeTrough(x,FRONT_Z-.42,1.8));
+    // IMG_0209 puts the end of the planting just in front of the bin.
+    // Estimated from the chair and window bays: two 2.5 m troughs, 20 cm apart.
+    const windowBeds=[-4.25,-1.55].map(x=>snakeTrough(x,FRONT_Z-.42,2.50));
     // In IMG_0209 the strand wraps the room side of each trough by the chairs.
     for(const bed of windowBeds)bed.garlandSide=-1;
     // Seen from the chairs in IMG_0209: the bin stands just past the troughs,
@@ -2239,8 +2240,7 @@ export class Lobby {
     // The west end of this original block now carries the Mission roadbed.
     notches.push([-235,-201,HOWARD_JOIN,SPEAR.near]);
     const concrete = { pos: [], uv: [], mat };
-    const setts = paverTexture(); setts.repeat.set(1 / 1.2, 1 / 1.2);
-    const granite = { pos: [], uv: [], mat: new THREE.MeshStandardMaterial({ map: setts, roughness: 0.88 }) };
+    const granite = { pos: [], uv: [], mat: frontageGranite() };
     const block = (x0, x1, z0, z1) => {
       // Cut the block into a grid at every notch edge; keep the cells outside the notches.
       const xs = [x0, x1];
@@ -2823,7 +2823,7 @@ export class Lobby {
         THREE.ClampToEdgeWrapping), roughness: 0.78 }), false);
     this._facadeMesh(drain, entranceGrateMaterial(), false);
     // A single row of granite blocks is laid end-on against the grate.
-    this._facadeMesh(border, new THREE.MeshStandardMaterial({ map: paverTexture(true), roughness: 0.88 }), false);
+    this._facadeMesh(border, frontageGranite(true), false);
   }
 
   /**
@@ -3344,8 +3344,8 @@ function receptionRugTextures() {
     const v=y/size;
     for(let x=0;x<size;x++){
       const u=x/size;
-      const px=u*columns+.074*Math.sin(period*(5*v+u))+.021*Math.sin(period*13*v);
-      const py=v*rows+.078*Math.sin(period*(4*u-v))+.024*Math.sin(period*15*u);
+      const px=u*columns+.103*Math.sin(period*(5*v+u))+.038*Math.sin(period*13*v);
+      const py=v*rows+.102*Math.sin(period*(4*u-v))+.039*Math.sin(period*15*u);
       const row=Math.floor(py), col=Math.floor(px);
       let first=Infinity, second=Infinity, shade=0;
       for(let cy=row-1;cy<=row+1;cy++){
@@ -3360,7 +3360,9 @@ function receptionRugTextures() {
       const fiber=random();
       const crown=THREE.MathUtils.smoothstep(second-first+.065*(fiber-.50),.014,.155);
       const yarn=(fiber-.48)*15+2*Math.sin(period*(u*104+v*56));
-      const value=22+crown*(17+shade)+yarn;
+      // Low, dark channels and a clipped, slightly lighter face are
+      // legible even in the shadow beneath the lounge chairs.
+      const value=16+crown*(27+shade)+yarn;
       const i=(y*size+x)*4;
       dye.data[i]=value; dye.data[i+1]=value+1; dye.data[i+2]=value+5; dye.data[i+3]=255;
       const relief=38+crown*158+2*yarn;
@@ -4603,27 +4605,21 @@ function grateTexture() {
   return t;
 }
 
-/** A 1.2 m module of small, cool gray granite setts in running bond. */
-function paverTexture(border = false) {
-  const height = border ? 64 : 384;
-  const [c, ctx] = canvas(384, height);
-  const rnd = mulberry(204);
-  ctx.fillStyle = '#777875'; ctx.fillRect(0, 0, c.width, height);
-  const w = border ? 32 : 64, h = border ? 64 : 32;
-  for (let row = 0; row < height / h; row++) {
-    for (let col = 0; col < c.width / w; col++) {
-      const x = col * w - (row % 2) * w / 2, y = row * h;
-      const tone = (border ? 153 : 144) + Math.floor(rnd() * 16);
-      ctx.fillStyle = 'rgb(' + [tone, tone + 1, tone + 2].join(',') + ')';
-      for (const u of [x, x + c.width]) ctx.fillRect(u + 0.9, y + 0.8, w - 1.7, h - 1.6);
-    }
+// IMG_0208: flamed, speckled granite with a recessed sand joint. The
+// estimated 20 × 10 cm field setts turn end-on at the curved entrance drain.
+function frontageGranite(header = false) {
+  const color = header ? new URL('./textures/spear-sett-header.webp',import.meta.url)
+    : new URL('./textures/spear-setts.webp',import.meta.url);
+  const relief = header ? new URL('./textures/spear-sett-header-relief.webp',import.meta.url)
+    : new URL('./textures/spear-setts-relief.webp',import.meta.url);
+  const wrap = header ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+  const map=stoneTexture(color,wrap), bumpMap=stoneTexture(relief,wrap);
+  bumpMap.colorSpace=THREE.NoColorSpace;
+  if (!header) {
+    map.repeat.setScalar(1/1.2);
+    bumpMap.repeat.copy(map.repeat);
   }
-  const grains = border ? 8000 : 9500;
-  for (let j = 0; j < grains; j++) {
-    ctx.fillStyle = rnd() < 0.55 ? 'rgba(50,55,56,0.15)' : 'rgba(238,237,233,0.21)';
-    ctx.fillRect(rnd() * c.width, rnd() * height, 1 + rnd(), 1 + rnd());
-  }
-  return tex(c);
+  return new THREE.MeshStandardMaterial({map,bumpMap,bumpScale:.0055,roughness:.89});
 }
 
 /** Pedestrian signal faces: the orange hand, the white walking person, and dark. */

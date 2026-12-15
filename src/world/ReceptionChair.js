@@ -14,7 +14,10 @@ export function upholstery(random) {
       const thread = Math.floor(x / 4), row = Math.floor(y / 4);
       const over = (thread + row) % 2 === 0;
       const crown = Math.sin(Math.PI * ((over ? x : y) % 4 + 0.5) / 4);
-      const value = 139 + (over ? warp[thread] : weft[row]) + 17*crown + random()*12;
+      // Short flecks follow individual yarns across several crossings.
+      // Vary their phases by row so the weave does not read as a grid.
+      const fleck = 5*Math.sin(x*Math.PI/16 + weft[row]) + 3*Math.sin(y*Math.PI/8 + warp[thread]);
+      const value = 137 + (over ? warp[thread] : weft[row]) + 15*crown + fleck + random()*12;
       const offset = (y*128 + x)*4;
       // Undyed warm-gray yarn; the window light supplies the cool highlights.
       image.data.set([value + 11, value + 7, value, 255], offset);
@@ -33,7 +36,8 @@ export function upholstery(random) {
 // forward much lower at each arm, enclosing a separate seat and back pad.
 function armShell() {
   const vertices = [], uvs = [], faces = [];
-  const steps = 48, sides = 16;
+  const steps = 64, sides = 24;
+  const welt = [];
   for (let i = 0; i <= steps; i++) {
     const angle = (2*i/steps - 1) * Math.PI;
     const shoulder = THREE.MathUtils.smoothstep(Math.abs(angle), 0.81, 1.70);
@@ -48,6 +52,9 @@ function armShell() {
       const padding = Math.cos(a)*0.043;
       vertices.push(sideX*(0.343 + 0.048*height + padding),
         bottom + height*(crown-bottom), sideZ*(0.303 + padding + 0.07*height) - 0.038*height);
+      // The narrow welt follows the upper outside of the back and drops
+      // with the shell onto the two arms (IMG_0209).
+      if (j===5 && i<steps) welt.push(new THREE.Vector3().fromArray(vertices, vertices.length-3));
       uvs.push(i/steps*2.5, j/sides*1.35);
       if (i && j) {
         const top = i*(sides+1)+j, back = top-sides-1;
@@ -60,14 +67,18 @@ function armShell() {
   shell.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   shell.setIndex(faces);
   shell.computeVertexNormals();
-  return shell;
+  const seam = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(welt,true),steps*2,.0032,6,true);
+  return { shell, seam };
 }
 
 export function makeReceptionChair(random, satin) {
   const chair = new THREE.Group();
   const cloth = upholstery(random);
   const metal = new THREE.MeshStandardMaterial({ color: '#403e40', roughness: 0.48, metalness: 0.39 });
-  chair.add(new THREE.Mesh(armShell(), cloth));
+  const { shell, seam } = armShell();
+  const piping = cloth.clone();
+  piping.color.set('#d6d0c8');
+  chair.add(new THREE.Mesh(shell, cloth),new THREE.Mesh(seam,piping));
 
   // Rounded rectangular cushions with a crowned face. The front arc also
   // gives the sitting system points across the full width of the seat lip.
