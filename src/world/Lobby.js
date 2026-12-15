@@ -1077,7 +1077,7 @@ export class Lobby {
   _lounge() {
     const g = this.group;
     const { color, relief } = receptionRugTextures();
-    for (const map of [color, relief]) map.repeat.set(RUG.w / .76, RUG.d / .76);
+    for (const map of [color, relief]) map.repeat.set(RUG.w / .46, RUG.d / .41);
     const pile = new THREE.MeshStandardMaterial({ map: color, bumpMap: relief,
       bumpScale: .0028, roughness: .98 });
     this._flat(RUG.w, RUG.d, pile, RUG.x, RUG.z, .005);
@@ -3175,48 +3175,46 @@ function graniteInlay() {
 // The pebble shapes under the lobby chairs in IMG_0209 are cut into rows
 // of charcoal pile. Wrap the impressions at both edges of the repeat.
 function receptionRugTextures() {
-  const size = 384;
+  const size = 256;
   const [height, ctx] = canvas(size);
   const random = mulberry(20918);
-  ctx.fillStyle = '#242424';
-  ctx.fillRect(0, 0, size, size);
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 6; col++) {
-      const x = (col + .5 + .5 * (row % 2)) * 64;
-      const y = (row + .5) * 48;
-      const radiusX = 30 + 2 * random(), radiusY = 22 + 2 * random();
-      const angle = (random() - .5) * .24;
-      const tone = Math.floor(185 + 35 * random());
-      ctx.fillStyle = `rgb(${tone},${tone},${tone})`;
-      for (const shiftX of [0, -size]) {
-        for (const shiftY of [-size, 0, size]) {
-          ctx.save();
-          ctx.translate(x + shiftX, y + shiftY);
-          ctx.rotate(angle);
-          ctx.beginPath();
-          ctx.roundRect(-radiusX, -radiusY, 2 * radiusX, 2 * radiusY, [14, 21, 12, 19]);
-          ctx.fill();
-          ctx.restore();
+  // The rug in IMG_0209 has irregular islands of clipped pile, with narrow
+  // dark channels between them. Wrap the cells at the edges of the swatch.
+  const columns=6, rows=8, period=2*Math.PI;
+  const cells=Array.from({length:rows},(_,row)=>Array.from({length:columns},()=>({
+    x:.29+.42*random()+.39*(row%2), y:.27+.46*random(), tone:5*random()
+  })));
+  const [cloth, brush] = canvas(size);
+  const pixels=ctx.createImageData(size,size), dye=brush.createImageData(size,size);
+  for(let y=0;y<size;y++){
+    const v=y/size;
+    for(let x=0;x<size;x++){
+      const u=x/size;
+      const px=u*columns+.074*Math.sin(period*(5*v+u))+.021*Math.sin(period*13*v);
+      const py=v*rows+.078*Math.sin(period*(4*u-v))+.024*Math.sin(period*15*u);
+      const row=Math.floor(py), col=Math.floor(px);
+      let first=Infinity, second=Infinity, shade=0;
+      for(let cy=row-1;cy<=row+1;cy++){
+        const band=cells[(cy+rows)%rows];
+        for(let cx=col-1;cx<=col+1;cx++){
+          const cell=band[(cx+columns)%columns];
+          const dx=px-cx-cell.x, dy=py-cy-cell.y, dist=dx*dx+dy*dy;
+          if(dist<first){second=first;first=dist;shade=cell.tone;}
+          else if(dist<second)second=dist;
         }
       }
+      const fiber=random();
+      const crown=THREE.MathUtils.smoothstep(second-first+.065*(fiber-.50),.014,.155);
+      const yarn=(fiber-.48)*15+2*Math.sin(period*(u*104+v*56));
+      const value=22+crown*(17+shade)+yarn;
+      const i=(y*size+x)*4;
+      dye.data[i]=value; dye.data[i+1]=value+1; dye.data[i+2]=value+5; dye.data[i+3]=255;
+      const relief=38+crown*158+2*yarn;
+      pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=relief;
+      pixels.data[i+3]=255;
     }
   }
-  const [cloth, brush] = canvas(size);
-  const pixels = ctx.getImageData(0, 0, size, size);
-  const heights = pixels.data;
-  const dye = brush.createImageData(size, size);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = (y * size + x) * 4;
-      const pile = heights[i] / 255;
-      const yarn = ((x + (y >> 1)) % 3 === 0 ? 3 : -2) + random() * 5;
-      const shade = 20 + pile * 31 + yarn;
-      dye.data[i] = shade;
-      dye.data[i+1] = shade + 1;
-      dye.data[i+2] = shade + 5;
-      dye.data[i+3] = 255;
-    }
-  }
+  ctx.putImageData(pixels,0,0);
   brush.putImageData(dye, 0, 0);
   const relief = tex(height);
   relief.colorSpace = THREE.NoColorSpace;
