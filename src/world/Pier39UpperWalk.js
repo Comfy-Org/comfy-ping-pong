@@ -1,5 +1,6 @@
 // Level 1 in OSM's zero-based numbering. Ways 1232081317, 1232081304 and
 // 1232081307 connect Fog Harbor, the transverse footbridge and Building Q.
+import {addDiningCollisions} from './CrabHouseDining.js';
 import {beam} from './WaterfrontFixtures.js';
 import {RaisedWalkway} from './RaisedWalkway.js';
 
@@ -41,8 +42,10 @@ export function buildPier39UpperWalk(batch,ground,wall,xy,decking,timber,metal,c
   const junction=[[-1,1],[1,1],[1,-1],[-1,-1]].map(([across,along])=>
     start.map((v,j)=>v+across*(cut[j]-start[j])*.92+along*(path[4][j]-start[j])*.84));
   const branch=edges([start,...connections.crabHouseApproach]);
-  ground.raisedWalk=new RaisedWalkway({floor:[ribbon.map(xy),branch.ribbon.map(xy),connections.balcony.map(xy)],connections:[...connections.rings,junction].map(r=>r.map(xy)),
+  const dining=connections.crabHouseDining;
+  ground.raisedWalk=new RaisedWalkway({floor:[ribbon.map(xy),branch.ribbon.map(xy),dining.floor.map(xy),connections.balcony.map(xy)],connections:[...connections.rings,junction,dining.threshold].map(r=>r.map(xy)),
     enter:connections.enter.map(r=>r.map(xy)),leave:connections.leave.map(r=>r.map(xy)),height:surface,zone});
+  addDiningCollisions(ground.raisedWalk,dining,xy);
   function rail(a,b){
     const f=wall(xy(a),xy(b)),ha=height(a),hb=height(b);
     const y=u=>ha+(hb-ha)*u/f.length;
@@ -85,7 +88,15 @@ export function buildPier39UpperWalk(batch,ground,wall,xy,decking,timber,metal,c
     batch.floor(decking,corners.map(xy),3.848);
     batch.floor(timber,corners.map(xy),3.58);
     for(const side of [branch.left,branch.right]){
-      rail(side[i-1],side[i]);
+      if(side===branch.right && i===side.length-1){
+        // Project the jambs onto the mitered edge, leaving room for the entry.
+        const a=side[i-1],b=side[i],delta=b.map((v,j)=>v-a[j]);
+        const cuts=dining.gate.map(q=>{
+          const t=((q[0]-a[0])*delta[0]+(q[1]-a[1])*delta[1])/(delta[0]**2+delta[1]**2);
+          return a.map((v,j)=>v+t*delta[j]);
+        });
+        rail(a,cuts[0]);rail(cuts[1],b);
+      }else rail(side[i-1],side[i]);
       const f=wall(xy(side[i-1]),xy(side[i]));
       f.box(timber,0,f.length,3.58,3.84,-.04,.04);
     }

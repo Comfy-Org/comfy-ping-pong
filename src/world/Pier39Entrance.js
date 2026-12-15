@@ -14,7 +14,7 @@ import {addLolaFixtures,buildLola,lolaWalk} from './Pier39Lola.js';
 import {buildApparelCorner} from './Pier39Apparel.js';
 import {buildDonutWindow} from './Pier39Donuts.js';
 import {buildPier39UpperWalk} from './Pier39UpperWalk.js';
-import {buildPierMarket,marketWalk,crabHouseApproach,swissGalleryWalk,addMarketFurniture} from './Pier39Market.js';
+import {buildPierMarket,marketWalk,crabHouseApproach,crabHouseDining,swissGalleryWalk,addMarketFurniture} from './Pier39Market.js';
 import {curbLantern} from './PierBulkhead.js';
 import {bakeryBalcony,bakeryFloor,bakeryObstacles,buildPier39Bakery} from './Pier39Bakery.js';
 import {benchRadius,buildCrabTopiary,crabBedRing} from './CrabTopiary.js';
@@ -352,7 +352,7 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   const bridgeTimber=solid('#ada18d');
   finishPierTimber(w,bridgeTimber);
   buildPier39UpperWalk(batch,ground,wall,xy,decking,bridgeTimber,frame,{
-    balcony:bakeryBalcony, crabHouseApproach,
+    balcony:bakeryBalcony, crabHouseApproach, crabHouseDining,
     rings:[deckRing,stairRing(run-1.1,run+2.02),eastRing(eastRun-1.1,eastRun+2)],
     enter:[stairRing(run+.36,run+1.80),eastRing(eastRun+.27,eastRun+1.76)],
     leave:[stairRing(run-1.18,run+.04),eastRing(eastRun-1.18,eastRun+.04)]

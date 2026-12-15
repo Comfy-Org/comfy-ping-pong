@@ -65,7 +65,7 @@ export function buildBayView(batch,parent,front,wall,point,ground,boards,solid,g
   finishPierTimber(front,timber,darkWood);
   ground.floor(paving,apron.map(([u,d])=>point(u,d)),.088);
   const mesh=viewingRailMesh(front);
-  buildCrabHouse(batch,parent,front,point,wall,solid,glass,timber);
+  buildCrabHouse(batch,parent,front,point,wall,solid,glass,timber,boards);
   buildWestMarina(batch,parent,front,point,wall,solid,glass,timber,mesh,boards);
   for(let i=1;i<waterEdge.length;i++){
     // The gated spur supplies its own rails and gate.
