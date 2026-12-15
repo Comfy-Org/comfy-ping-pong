@@ -6,7 +6,7 @@ import { liftTerminal } from './LiftTerminal.js';
 import { addParkedScooters } from './ParkedScooters.js';
 import { addBicycleParking } from './BicycleParking.js';
 import { receptionCounterAccessories } from './ReceptionCounter.js';
-import { receptionLightStrands, dressLobbyTopiaries, entranceWreath } from './ReceptionLights.js';
+import { receptionLightStrands, dressLobbyTopiaries, corridorGarlands, entranceWreath } from './ReceptionLights.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
 import {chestnutCarGlass,northPointSignals} from './PierTwentyNine.js';
 import { missionSteuartSignals, missionSteuartPedestrians } from './MissionSteuart.js';
@@ -1166,14 +1166,21 @@ export class Lobby {
         this._box(rim, 0.055, d - 2 * rim, trough, x + side * (w - rim) / 2, 0.57, z);
       }
       this._box(w - 2 * rim, 0.01, d - 2 * rim, gravel, x, 0.57, z, { cast: false });
-      beds.push({ x, z, length: len, alongX });
+      const bed={x,z,length:len,alongX};
+      beds.push(bed);
       this.colliders.push({ minX: x - w / 2 - 0.02, maxX: x + w / 2 + 0.02, minZ: z - d / 2 - 0.02, maxZ: z + d / 2 + 0.02, name: 'planter' });
+      return bed;
     };
     // Along the Spear St glass by the chairs, and along the corridor's white wall.
     for (const x of [-4.6, -2.6]) snakeTrough(x, FRONT_Z - 0.42, 1.8);
     // The right window has a pair of end-to-end troughs behind the sidewalk fern.
     for (const x of [11.25, 13.36]) snakeTrough(x, FRONT_Z - 0.39, 2.05);
-    for (const x of [-2.4, 0.4, 2.9]) snakeTrough(x, L.minZ + 0.27, 1.8);
+    const corridorBeds=[-2.4,.4,2.9].map(x=>snakeTrough(x,L.minZ+.27,1.8));
+    corridorGarlands(g,corridorBeds,this.reflections.environment('spear'),mulberry(210));
+    for(const bed of corridorBeds){
+      this.colliders.push({minX:bed.x-bed.length/2-.10,maxX:bed.x+bed.length/2+.10,
+        minZ:bed.z+.19,maxZ:bed.z+.41,name:'corridor garland'});
+    }
     snakeTrough(LIFTS.maxX - 0.30, LIFTS.minZ + 0.92, 1.15, false);
     addSnakePlanting(g, beds, rnd);
     // Spiral topiaries in tall tapered black planters either side of the way into the lifts.

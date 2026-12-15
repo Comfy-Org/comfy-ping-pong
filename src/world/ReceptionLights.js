@@ -39,7 +39,7 @@ export function receptionLightStrands(x,start,end,top) {
   return group;
 }
 
-function addBeads(group,points,material) {
+function addBeads(group,points,material,tints) {
   const transform=new THREE.Object3D();
   const mesh=new THREE.InstancedMesh(new THREE.SphereGeometry(1,8,6),material,points.length);
   for(const [i,[bx,by,bz,radius]] of points.entries()){
@@ -47,6 +47,7 @@ function addBeads(group,points,material) {
     transform.scale.set(radius,radius*1.14,radius);
     transform.updateMatrix();
     mesh.setMatrixAt(i,transform.matrix);
+    if(tints)mesh.setColorAt(i,tints[i]);
   }
   group.add(mesh);
 }
@@ -85,7 +86,7 @@ export function dressLobbyTopiaries(group,planters) {
 }
 
 // A short flat fir spray, with needles diverging from its central twig.
-function firSprays(poses) {
+function firSprays(poses,color='#797d52') {
   const vertices=[],colors=[];
   for(let i=0;i<13;i++){
     const t=i/13, y=-.5+t, reach=.33*(1-.78*t);
@@ -98,7 +99,7 @@ function firSprays(poses) {
   geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   geo.computeVertexNormals();
-  const mat=new THREE.MeshStandardMaterial({vertexColors:true,color:'#797d52',side:THREE.DoubleSide,roughness:.85});
+  const mat=new THREE.MeshStandardMaterial({vertexColors:true,color,side:THREE.DoubleSide,roughness:.85});
   const mesh=new THREE.InstancedMesh(geo,mat,poses.length);
   const transform=new THREE.Object3D();
   for(const [i,[x,y,z,rx,ry,rz,size]] of poses.entries()){
@@ -193,4 +194,33 @@ export function entranceWreath(environment) {
   weave.side=THREE.DoubleSide;weave.roughness=.32;
   group.add(new THREE.Mesh(geo,weave));
   return group;
+}
+
+// The garlands in IMG_0210 and IMG_0211 run on the floor and curl around
+// the ends of the snake-plant troughs, leaving a break between planters.
+export function corridorGarlands(group,beds,environment,random) {
+  const tips=[],ornaments=[],lamps=[],tints=[];
+  const palette=['#dcca8d','#dbd8cd','#f0e8d4','#b99b85','#9f8e59'].map(c=>new THREE.Color(c));
+  for(const bed of beds){
+    const left=bed.x-bed.length/2-.05,right=bed.x+bed.length/2+.05;
+    const face=bed.z+.31,turn=.16,run=right-left+2*turn;
+    for(let i=0;i<=Math.ceil(run/.028);i++){
+      const t=Math.min(i*.028,run);
+      const x=THREE.MathUtils.clamp(left+t-turn,left,right);
+      const z=face-Math.max(turn-t,t-run+turn,0)+.012*Math.sin(9*t);
+      for(let side=-1;side<=1;side++){
+        tips.push([x,.075+.018*random(),z+.046*side,side*.91+.5*random(),
+          .4*random(),(i%2?1:-1)*(.76+.5*random()),.16+.046*random()]);
+      }
+      if(i%2===0){
+        const radius=.027+random()*.026;
+        ornaments.push([x+(random()-.5)*.032,.09+random()*.043,z+(random()-.5)*.107,radius]);
+        tints.push(palette[Math.floor(random()*palette.length)]);
+      }
+      lamps.push([x,.064+.081*random(),z+(random()-.5)*.135,.004+.004*random()]);
+    }
+  }
+  group.add(firSprays(tips,'#546d41'));
+  addBeads(group,ornaments,new THREE.MeshStandardMaterial({metalness:.67,roughness:.25,envMap:environment}),tints);
+  addBeads(group,lamps,new THREE.MeshBasicMaterial({color:'#ffe2a0',toneMapped:false}));
 }
