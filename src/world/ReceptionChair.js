@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 function upholstery(random) {
   // Offset successive warp yarns by half a stitch so the light catches the weave.
@@ -89,14 +90,17 @@ export function makeReceptionChair(random, satin) {
 
   function rail(from, to, width, depth, material=metal) {
     const direction = new THREE.Vector3().subVectors(to, from);
-    const piece = new THREE.Mesh(new THREE.BoxGeometry(width, direction.length(), depth), material);
+    const length=direction.length();
+    const geometry=material===satin ? new RoundedBoxGeometry(width,length,depth,1,.003)
+      : new THREE.BoxGeometry(width,length,depth);
+    const piece = new THREE.Mesh(geometry, material);
     piece.position.copy(from).lerp(to, 0.5);
     piece.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction.normalize());
     chair.add(piece);
   }
   for (const side of [-1, 1]) {
-    const near = new THREE.Vector3(side*0.305,0.252,0.218);
-    const far = new THREE.Vector3(side*0.305,0.252,-0.218);
+    const near = new THREE.Vector3(side*0.305,0.219,0.218);
+    const far = new THREE.Vector3(side*0.305,0.219,-0.267);
     rail(near, far, 0.028, 0.041);
     for (const joint of [near, far]) {
       // The dark joint descends into a satin sleeve with a small black glide.
@@ -109,8 +113,8 @@ export function makeReceptionChair(random, satin) {
     }
 
   }
-  for (const z of [-0.218,0.218]) {
-    rail(new THREE.Vector3(-0.305,0.252,z),new THREE.Vector3(0.305,0.252,z),0.027,0.034);
+  for (const z of [-0.267,0.218]) {
+    rail(new THREE.Vector3(-0.305,0.219,z),new THREE.Vector3(0.305,0.219,z),0.035,0.041);
   }
   chair.traverse(part => { if (part.isMesh) part.castShadow = part.receiveShadow = true; });
   return chair;

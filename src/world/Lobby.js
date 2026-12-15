@@ -330,9 +330,9 @@ export class Lobby {
         mat.envMap = this._roomReflection.texture;
         mat.needsUpdate = true;
       }
-      for (const face of this._windowPlanterFaces) {
-        face.envMap = this._satin.envMap;
-        face.needsUpdate = true;
+      for (const metal of [this._chairSteel,...this._windowPlanterFaces]) {
+        metal.envMap = this._satin.envMap;
+        metal.needsUpdate = true;
       }
     }
     this._buildings(street, bay);
@@ -1082,7 +1082,13 @@ export class Lobby {
       bumpScale: .0028, roughness: .98 });
     this._flat(RUG.w, RUG.d, pile, RUG.x, RUG.z, .005);
     const { x, z } = RUG;
-    const chair = makeReceptionChair(mulberry(209),this._satin);
+    // The chair feet reflect the rug at a low angle; these sleeves are
+    // darker than the brushed metal on the elevator across the room.
+    this._chairSteel=this._satin.clone();
+    this._chairSteel.color.set('#807b75');
+    this._chairSteel.emissive.set('#171715');
+    this._chairSteel.metalness=.73;this._chairSteel.roughness=.30;
+    const chair = makeReceptionChair(mulberry(209),this._chairSteel);
     this._loungeChair(x - 1.15, z - 0.45, Math.PI / 2, chair);
     this._loungeChair(x - 1.15, z + 0.75, Math.PI / 2, chair);
     this._loungeChair(x + 1.15, z - 0.45, -Math.PI / 2, chair);
