@@ -325,7 +325,7 @@ export class Lobby {
     this._merged(() => this._cafe(chair));
     if (this.game.renderer) {
       this._roomReflection = captureEnvironment(this.game.renderer, this.group, new THREE.Vector3(4.9, 1.6, 2.65));
-      for (const mat of [this._whiteGlass, this._satin]) {
+      for (const mat of [this._whiteGlass, this._satin, this._tenantScreen]) {
         mat.envMap = this._roomReflection.texture;
         mat.needsUpdate = true;
       }
@@ -1356,14 +1356,18 @@ export class Lobby {
     this.colliders.push({ minX: x - 0.08, maxX: x + 0.08, minZ: T.minZ, maxZ: T.door0, name: 'glass' });
     this.colliders.push({ minX: x - 0.08, maxX: x + 0.08, minZ: T.door1, maxZ: T.maxZ, name: 'glass' });
     // A dark grey feature wall on the east wall with a TV on it.
-    const dark = new THREE.MeshStandardMaterial({ color: '#3a3c40', roughness: 0.6 });
+    const dark = new THREE.MeshStandardMaterial({ color: '#45474a', emissive:'#25272a', roughness: 0.6 });
     const tz = cz + 0.9;
     this._box(0.06, h, 2.0, dark, T.maxX - 0.03, 0, tz, { cast: false });
-    this._box(0.05, 0.76, 1.3, new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.3 }), T.maxX - 0.085, 1.15, tz, { cast: false });
-    const tv = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.7), new THREE.MeshBasicMaterial({ map: tvTexture() }));
-    tv.position.set(T.maxX - 0.112, 1.53, tz);
-    tv.rotation.y = -Math.PI / 2;
-    g.add(tv);
+    const bezel=new THREE.MeshStandardMaterial({color:'#222426',roughness:.32,metalness:.40});
+    const housing=new THREE.Mesh(new RoundedBoxGeometry(.050,.738,1.278,2,.008),bezel);
+    housing.position.set(T.maxX-.085,1.53,tz);g.add(housing);
+    const program=new THREE.TextureLoader().load(new URL('./textures/tenant-lounge-program.webp',import.meta.url).href);
+    program.colorSpace=THREE.SRGBColorSpace;program.anisotropy=4;
+    this._tenantScreen=new THREE.MeshPhysicalMaterial({color:'#191a24',roughness:.22,
+      emissive:'#d1d1eb',emissiveMap:program,clearcoat:.42,clearcoatRoughness:.12,envMapIntensity:.35});
+    const tv=new THREE.Mesh(new THREE.PlaneGeometry(1.24,.698),this._tenantScreen);
+    tv.position.set(T.maxX-.111,1.533,tz);tv.rotation.y=-Math.PI/2;g.add(tv);
     // Low cabinet shelves and a recessed toe below the feature-wall screen.
     const cabinetDepth=.39, cabinetWidth=1.90;
     const cabinetX=T.maxX-cabinetDepth/2-.075;
@@ -3609,37 +3613,6 @@ function liftNoticeTexture() {
     for(let i=0;i<rows;i++)ctx.fillRect(23,y+17+i*6,191-((i*17+y)%39),1.25);
   }
   return tex(c,false);
-}
-
-/** The lounge TV: a soft blue morning-show set. */
-function tvTexture() {
-  const [c, x] = canvas(256, 144);
-  const g = x.createLinearGradient(0, 0, 256, 144);
-  g.addColorStop(0, '#2c46d6');
-  g.addColorStop(1, '#6a3fc2');
-  x.fillStyle = g;
-  x.fillRect(0, 0, 256, 144);
-  x.fillStyle = 'rgba(255,255,255,0.18)';
-  x.fillRect(150, 20, 80, 50);
-  x.fillStyle = '#e8a33c';
-  x.beginPath();
-  x.ellipse(96, 112, 22, 30, 0, 0, Math.PI * 2);
-  x.fill();
-  x.fillStyle = '#3a2a22';
-  x.beginPath();
-  x.arc(96, 74, 13, 0, Math.PI * 2);
-  x.fill();
-  x.fillStyle = '#c23a3a';
-  x.beginPath();
-  x.ellipse(150, 114, 22, 30, 0, 0, Math.PI * 2);
-  x.fill();
-  x.fillStyle = '#2a1c18';
-  x.beginPath();
-  x.arc(150, 76, 13, 0, Math.PI * 2);
-  x.fill();
-  x.fillStyle = 'rgba(0,0,0,0.55)';
-  x.fillRect(0, 128, 256, 16);
-  return tex(c, false);
 }
 
 /** A trench drain's slotted steel grate, 0.12 m wide, along a run of `len` metres. */
