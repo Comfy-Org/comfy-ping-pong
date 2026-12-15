@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { officeDaypack } from './OfficeDaypack.js';
 import { addMonitorDetails } from './OfficeMonitors.js';
 import { loadBayView } from './BayView.js';
 import {
@@ -768,6 +769,10 @@ export function buildFloor(scene, shell, arena) {
   }
   addDesktopDetails(g, arena.props);
   addMonitorDetails(g, arena.props);
+  const pack = officeDaypack();
+  pack.rotation.y = -.43;
+  pack.position.set(FIRST_DESK_BANK.x - .29,.017,FIRST_DESK_BANK.z + 1.40 * DESK_WIDTH);
+  g.add(pack);
   // The white monitor carton sits directly behind the walking pad at the wood/carpet seam.
   const cartonX = FIRST_DESK_BANK.x - 0.23, cartonZ = FIRST_DESK_BANK.z + 2.15 * DESK_WIDTH;
   box(0.67, 0.47, 0.16, mat(0xebe9e3), cartonX, 0, cartonZ);
