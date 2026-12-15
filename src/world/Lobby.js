@@ -102,7 +102,10 @@ const RUG = { x: 0.82, z: 6.28, w: 4.35, d: 3.0 };
 // The walnut divider between the sitting area and the corridor to the café.
 const DIVIDER = { x0: -3.3, x1: 2.05, z: 4.17, d: 0.39 };
 // Frameless glass doors through the west wall into the café, at the corridor's end.
-const CAFE_LINK = { z0: 1.8, z1: 3.4 };
+// IMG_0211: the two shoes on the moving leaves are flanked by short fixed
+// lights. Estimate the width from the shoe joints against the 2.36 m header.
+const CAFE_FRAME = { z0: 1.72, z1: 4.17 };
+const CAFE_LINK = { z0: CAFE_FRAME.z0 + .26, z1: CAFE_FRAME.z1 - .26 };
 // The tenant lounge, behind glass beyond the desk; its door near the lifts.
 const TENANT = { minX: 9.9, maxX: VEST.maxX, minZ: 1.9, maxZ: FRONT_Z, door0: 2.35, door1: 3.45 };
 // A dark runner down the lift lobby.
@@ -543,8 +546,8 @@ export class Lobby {
     const cove = ceilingWashMaterial(['#c7c6b9', '#ede7cf', '#fff6ce']);
     const coveLip = new THREE.MeshStandardMaterial({ color: '#e5e3d9', emissive: '#898980', roughness: 0.93 });
     const base = new THREE.MeshStandardMaterial({ color: '#3d3d3f', roughness: 0.4 });
-    const C0 = CAFE_LINK.z0;
-    const C1 = CAFE_LINK.z1;
+    const C0 = CAFE_FRAME.z0;
+    const C1 = CAFE_FRAME.z1;
     // White back-painted glass in tall panels, a joint between each; along a wall at `at`,
     // facing `dir` (+1/−1) on `axis` ('x': a wall along z at x = at; 'z': along x at z = at).
     const panels = (axis, at, dir, a0, a1) => {
@@ -590,15 +593,16 @@ export class Lobby {
     wallX(X0 - 0.1, L.minZ - 0.2, C0);
     wallX(X0 - 0.1, C1, FRONT_Z);
     // The full-height transom looks through to SPRO's folded soffit.
-    const transom = new THREE.Mesh(new THREE.PlaneGeometry(C1 - C0, L.h - 2.57),
+    const transom = new THREE.Mesh(new THREE.PlaneGeometry(C1 - C0, L.h - .105 - 2.65),
       new THREE.MeshPhongMaterial({ color: '#dee6e8', transparent: true, opacity: 0.09, depthWrite: false, side: THREE.DoubleSide }));
     transom.rotation.y = Math.PI / 2;
-    transom.position.set(X0 - 0.1, (2.57 + L.h) / 2, (C0 + C1) / 2);
+    transom.position.set(X0 - 0.1, (2.65 + L.h - .105) / 2, (C0 + C1) / 2);
     g.add(transom);
     panels('x', X0, 1, L.minZ, C0 - 0.08);
     panels('x', X0, 1, C1 + 0.08, FRONT_Z - 0.15);
     block(X0 - 1, X0, L.minZ - 1, C0);
-    block(X0 - 1, X0, C1, FRONT_Z);
+    // Stop at the café-side plaster face. The banquette has its own contact edge.
+    block(CAFE.maxX - .04, X0, C1, FRONT_Z);
     // North wall of the hall: the corridor's white wall, from the café to the lift lobby.
     wallZ(L.minZ - 0.1, X0 - 0.2, LIFTS.minX);
     panels('z', L.minZ, 1, X0 + 0.05, LIFTS.minX - 0.05);
@@ -1318,10 +1322,11 @@ export class Lobby {
     dressLobbyTopiaries(g,liftPlanters);
     // The café's glass doors: a stainless header and jambs, two frameless leaves (see update).
     const steel = this._satin;
-    const C0 = CAFE_LINK.z0;
-    const C1 = CAFE_LINK.z1;
+    const C0 = CAFE_FRAME.z0;
+    const C1 = CAFE_FRAME.z1;
     const wx = L.minX - 0.1;
-    this._box(0.3, 0.21, C1 - C0 + 0.1, steel, wx, 2.36, (C0 + C1) / 2);
+    this._box(0.3, .29, C1 - C0 + 0.05, steel, wx, 2.36, (C0 + C1) / 2);
+    this._box(.12, .105, C1 - C0, steel, wx, L.h - .105, (C0+C1)/2, {cast:false});
     for (const zz of [C0, C1]) this._box(0.3, 2.36, 0.05, steel, wx, 0, zz);
     this._box(0.3, 0.01, C1 - C0, steel, wx, 0, (C0 + C1) / 2, { cast: false });
   }
@@ -1341,6 +1346,18 @@ export class Lobby {
     const polish = this._corridorProbe.apply(new THREE.MeshStandardMaterial({
       color: '#b7b7b0', metalness: .76, roughness: .18, map: this._satin.map,
     }), { strength: .87, normalWeight: .76, blur: 1.18 });
+    // The fixed lights stand one track behind the moving leaves.
+    const jambX = LOBBY.minX - .21;
+    for (const [lo,hi] of [[CAFE_FRAME.z0,C0],[C1,CAFE_FRAME.z1]]) {
+      const z = (lo + hi) / 2;
+      const sidelight = new THREE.Mesh(new THREE.PlaneGeometry(hi-lo-.009,2.33),clear);
+      sidelight.name = 'SPRO fixed sidelight';
+      sidelight.rotation.y = Math.PI / 2;
+      sidelight.position.set(jambX,1.18,z);
+      g.add(sidelight);
+      this._box(.032,.245,hi-lo-.009,polish,jambX,.019,z,{cast:false});
+      this.colliders.push({minX:jambX-.026,maxX:jambX+.026,minZ:lo,maxZ:hi,name:'café fixed glass'});
+    }
     const leaves = [-1, 1].map((s) => {
       const leaf = new THREE.Group();
       const p = new THREE.Mesh(new THREE.PlaneGeometry(leafW - .015,2.30),clear);
@@ -2209,7 +2226,7 @@ export class Lobby {
   /** SPRO at Spear and Howard. Both street doors connect to the existing walkable café. */
   _cafe(chair) {
     const C = CAFE, D = CAFE_DOOR, R = RADIUS;
-    new SproCafe(this, C, CAFE_LINK, D, chair).build();
+    new SproCafe(this, C, CAFE_FRAME, D, chair).build();
     // Walking in: the café's floor and the doorway; the camera can follow you in.
     this.rects.push(
       { minX: SPRO_ENTRY.x0 + R, maxX: SPRO_ENTRY.x1 - R, minZ: FRONT_Z - 0.6, maxZ: FRONT_Z + 0.6 },

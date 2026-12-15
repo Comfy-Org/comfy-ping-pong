@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { buildSproRetail } from './SproRetail.js';
+import { buildSproPickup } from './SproPickup.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const SPRO_ENTRY = { x0: -10.08, x1: -8.25 };
@@ -115,7 +117,19 @@ export class SproCafe {
     this.placeChairs();
   }
   box(w, h, d, mat, x, y, z, cast = true) {
-    return this.lobby._box(w, h, d, mat, x, y, z, { cast });
+    const mesh=this.lobby._box(w,h,d,mat,x,y,z,{cast});
+    if(mat===this.cork) this.fitCorkGrain(mesh.geometry);
+    return mesh;
+  }
+  fitCorkGrain(geometry) {
+    // Project by face in metres. A long wall panel, tabletop and exposed
+    // shelf edge should all show the same size of compressed cork chip.
+    const {normal,position,uv}=geometry.attributes;
+    for(let i=0;i<uv.count;i++) {
+      const u=Math.abs(normal.getX(i))>.5 ? position.getZ(i) : position.getX(i);
+      const v=Math.abs(normal.getY(i))>.5 ? position.getZ(i) : position.getY(i);
+      uv.setXY(i,u*2.4,v*2.4);
+    }
   }
   mesh(geometry, material, x = 0, y = 0, z = 0) {
     const m = new THREE.Mesh(geometry, material);
@@ -151,11 +165,18 @@ export class SproCafe {
     wall(this.link.z1, maxZ, 0, h);
     // The lobby supplies the glass transom over this opening.
     // Exposed dark ceiling outside the sculptural soffit.
-    for (let at = minZ + 1; at < maxZ; at += 2.1) this.box(width, 0.15, 0.12, this.black, x, h - 0.24, at, false);
-    for (const at of [-12.7, -7.25]) this.box(0.14, 0.13, depth - 0.3, this.bronze, at, h - 0.32, z, false);
+    for (let at = minZ + 1; at < maxZ; at += 2.1) {
+      // The ribs disappear into the enclosed return above the counter.
+      const end = at > 1 && at < 5.3 ? -9.77 : maxX;
+      this.box(end-minX, .15, .12, this.black, (minX+end)/2, h-.24, at, false);
+    }
+    this.box(.14,.13,depth-.3,this.bronze,-12.7,h-.32,z,false);
+    for (const [lo,hi] of [[minZ+.15,1.0],[5.3,maxZ-.15]]) {
+      this.box(.14,.13,hi-lo,this.bronze,-7.25,h-.32,(lo+hi)/2,false);
+    }
     for (const [lx, lz] of [
-      [-10.4, 4.5],
-      [-9.35, -4.2],
+      [-10.4, 5.38],
+      [-9.35, -6.2],
     ]) {
       const light = new THREE.PointLight('#fff6e8', 10, 13, 1.55);
       light.position.set(lx, 2.78, lz);
@@ -235,11 +256,23 @@ export class SproCafe {
       [-11.1, -2.94],
     ];
     const corners = plan.length;
-    const lower = plan.map(([x, z]) => [x + 0.14, 0.055, z - 0.08]);
-    const upper = plan.map(([x, z]) => [x, 1.025, z]);
+    // IMG_0211 places the display nearly between the lobby door pulls.
+    // The front of the counter reaches farther towards Spear than the canopy.
+    const counterPlan=plan.map(p=>[...p]);
+    counterPlan[0]=[-11.30,3.48];
+    const lower = counterPlan.map(([x, z]) => [x + 0.14, 0.055, z - 0.08]);
+    const upper = counterPlan.map(([x, z]) => [x, 1.025, z]);
     const heights = [4.51, 3.98, 4.44, 4.38, 4.46, 4.12];
     const rim = plan.map(([x, z], i) => [x + (x < -10.5 ? -0.68 : 0.61), heights[i], z + (z > 0 ? 1.04 : -0.35)]);
     const underside = plan.map(([x, z]) => [x + (x < -10.5 ? -0.28 : 0.31), 2.9, z + (z > 0 ? 0.52 : -0.18)]);
+    // The upper fold almost meets the right end of the lobby header in
+    // IMG_0211; only a triangular patch of the open ceiling shows on the left.
+    // The rim and lip positions are estimated from that transom sightline.
+    rim[0]=[-9.72,4.40,5.16];
+    rim[1]=[-6.48,4.53,1.61];
+    underside[0]=[-11.45,3.16,4.71];
+    const soffit = finish('#f2e5ce', .57, {side:THREE.DoubleSide, emissive:'#70655b', emissiveIntensity:.31});
+    const shadedFold = finish('#e2d5c1', .63, {side:THREE.DoubleSide, emissive:'#68594d', emissiveIntensity:.29});
     const wrap = (bottom, top, openFront = false) => {
       const points = [...bottom, ...top];
       const faces = [];
@@ -255,42 +288,41 @@ export class SproCafe {
       faces.push(...cap.map((tri) => tri.map((i) => i + corners)), ...cap.map((tri) => [...tri].reverse()));
       return folds(points, faces);
     };
-    this.mesh(wrap(lower, upper), this.white).castShadow = true;
-    this.mesh(wrap(underside, rim, true), this.white).castShadow = true;
+    this.mesh(wrap(lower, upper, true), this.white).castShadow = true;
+    this.chilledDisplay(lower,upper);
+    this.mesh(wrap(underside, rim, true), soffit).castShadow = true;
     const crease = (a, b, t, offset) => [
       a[0] + t * (b[0] - a[0]),
       a[1] + t * (b[1] - a[1]),
       a[2] + t * (b[2] - a[2]) + offset,
     ];
-    const lip = crease(underside[0], underside[1], 0.4, -0.2);
-    const ridge = crease(rim[0], rim[1], 0.69, 0.42);
-    const face = [underside[0], lip, underside[1], rim[1], ridge, rim[0]];
-    this.mesh(
-      folds(face, [
-        [0, 1, 5],
-        [1, 3, 4],
-      ]),
-      this.white,
-    ).castShadow = true;
-    this.mesh(
-      folds(face, [
-        [1, 4, 5],
-        [1, 2, 3],
-      ]),
-      this.pale,
-    ).castShadow = true;
+    const lip = crease(underside[0], underside[1], 0.38, -0.09);
+    const ridge = crease(rim[0], rim[1], 0.68, 0.12);
+    const foldLeft=crease(underside[0],rim[0],.59,.08);
+    const foldRight=crease(underside[1],rim[1],.14,.04);
+    const face=[underside[0],lip,underside[1],foldRight,rim[1],ridge,rim[0],foldLeft];
+    this.mesh(folds(face,[[7,3,4],[7,4,5],[7,5,6]]),soffit).castShadow=true;
+    this.mesh(folds(face,[[0,1,7],[1,3,7],[1,2,3]]),shadedFold).castShadow=true;
     // Fit narrow collider slices to the changing width of the counter.
-    for (let z = -5.85; z < 2.68; z += 0.22) {
-      const end = Math.min(z + 0.22, 2.68),
+    for (let z = -5.85; z < counterPlan[0][1]; z += 0.22) {
+      const end = Math.min(z + 0.22, counterPlan[0][1]),
         mid = (z + end) / 2;
       const hits = [];
-      plan.forEach(([x0, z0], i) => {
-        const [x1, z1] = plan[(i + 1) % corners];
+      counterPlan.forEach(([x0, z0], i) => {
+        const [x1, z1] = counterPlan[(i + 1) % corners];
         if ((z0 <= mid && z1 > mid) || (z1 <= mid && z0 > mid)) hits.push(x0 + ((x1 - x0) * (mid - z0)) / (z1 - z0));
       });
       if (hits.length === 2) this.block(Math.min(...hits), Math.max(...hits), z, end, 1.025, 'service counter');
     }
-    for (const z of [-3.35, -1.84, 0.23]) this.cylinder(0.075, 0.075, 0.018, this.light, -9.63, 2.883, z);
+    // Slim recessed diffuser along the level edge visible in the architect's bar view.
+    for (let i=1;i<3;i++) {
+      const [ax,ay,az]=underside[i], [bx,,bz]=underside[i+1];
+      const length=Math.hypot(bx-ax,bz-az), yaw=Math.atan2(bx-ax,bz-az);
+      for(const [mat,width,y] of [[this.bronze,.036,ay-.015],[this.light,.017,ay-.018]]) {
+        const strip=this.box(width,.003,length,mat,(ax+bx)/2-.12,y,(az+bz)/2,false);
+        strip.rotation.y=yaw;
+      }
+    }
     // Individual espresso taps, drain grate, and cups on the point of the bar.
     this.box(0.52, 0.016, 0.88, this.steel, -10.61, 1.031, 0.55, false);
     for (let i = 0; i < 10; i++) this.box(0.43, 0.006, 0.015, this.black, -10.61, 1.049, 0.19 + i * 0.079, false);
@@ -306,10 +338,49 @@ export class SproCafe {
     this.counterDisplay();
   }
 
+  // Matt's corridor photo shows a black, internally lit drinks shelf set
+  // into the white counter directly below the glass pastry case.
+  chilledDisplay(lower,upper) {
+    const [a,b]=upper, length=Math.hypot(b[0]-a[0],b[2]-a[2]);
+    const nx=(a[2]-b[2])/length, nz=(b[0]-a[0])/length;
+    const lo=.12,hi=.53,sill=.60,head=.96,depth=.21;
+    const point=(u,y,inset=0)=>{
+      const level=(y-lower[0][1])/(a[1]-lower[0][1]);
+      const x=THREE.MathUtils.lerp(lower[0][0],a[0],level);
+      const z=THREE.MathUtils.lerp(lower[0][2],a[2],level);
+      return [x+(b[0]-a[0])*u-inset*nx,y,z+(b[2]-a[2])*u-inset*nz];
+    };
+    const quad=(mat,a,b,c,d)=>this.mesh(folds([a,b,c,d],[[0,1,2],[0,2,3]]),mat);
+    const face=(mat,u,v,y,h,inset=0)=>quad(mat,point(u,y,inset),point(v,y,inset),point(v,h,inset),point(u,h,inset));
+    const base=lower[0][1], top=a[1];
+    face(this.white,0,lo,base,top);
+    face(this.white,hi,1,base,top);
+    face(this.white,lo,hi,base,sill);
+    face(this.white,lo,hi,head,top);
+    const liner=finish('#292d2c',.50,{side:THREE.DoubleSide});
+    face(liner,lo,hi,sill,head,depth);
+    for(const u of [lo,hi]) quad(liner,point(u,sill),point(u,sill,depth),point(u,head,depth),point(u,head));
+    for(const y of [sill,head]) quad(liner,point(lo,y),point(hi,y),point(hi,y,depth),point(lo,y,depth));
+    face(liner,lo,hi,sill,sill+.028);
+    face(liner,lo,hi,head-.025,head);
+    face(this.light,lo+.012,hi-.012,head-.040,head-.027,.026);
+    const colors=['#3d6b62','#789677','#aaa355','#d08136','#b36848'].map(color=>finish(color,.39));
+    for(let i=0;i<10;i++){
+      const [x,,z]=point(lo+.024+i*.026,sill,.102);
+      this.cylinder(.037,.037,.139,colors[Math.floor(i/2)],x,sill+.009,z);
+      this.cylinder(.034,.037,.006,this.steel,x,sill+.148,z);
+    }
+    for(const u of [hi-.085,hi-.040]){
+      const [x,,z]=point(u,sill,.094);
+      this.cylinder(.052,.042,.089,this.cork,x,sill+.008,z);
+      this.cylinder(.054,.052,.009,this.white,x,sill+.097,z);
+    }
+  }
+
   // Front counter seen through the lobby glass in IMG_0211. The products
   // and dimensions are estimated against the register and espresso taps.
   counterDisplay() {
-    const x=-10.55,z=1.37,width=.88,depth=.36,base=1.027,top=1.55;
+    const x=-11.04,z=2.63,width=.88,depth=.36,base=1.027,top=1.55;
     const lip=finish('#474844',.39,{metalness:.24});
     const tray=finish('#d1ccc0',.50);
     this.box(depth,.042,width,lip,x,base,z,false);
@@ -325,13 +396,6 @@ export class SproCafe {
       this.box(depth-.016,.009,width-.016,this.glass,x,y,z,false);
       this.box(.012,.016,width,lip,x+depth/2,y-.004,z,false);
     }
-    // Colored drinks behind the low rail with a bright ring of aluminum on top.
-    const cans=['#485a58','#aaa63c','#e0993c','#c46a44','#b6b5a4','#b34e44'].map(c=>finish(c,.35));
-    for(let i=0;i<10;i++){
-      const cz=z-.373+i*.082;
-      this.cylinder(.030,.030,.094,cans[i%cans.length],x+.072,1.086,cz);
-      this.cylinder(.028,.030,.008,this.steel,x+.072,1.180,cz);
-    }
     // Keep clear strips of glass between the trays and the end posts.
     for(const [y,n] of [[1.269,3],[1.414,2]]){
       for(let i=0;i<n;i++){
@@ -342,7 +406,7 @@ export class SproCafe {
       }
     }
     const paper=finish('#e0d6c4',.74);
-    for(const [sx,sz,count] of [[x-.24,z+.47,6],[x-.33,z+.37,4]]){
+    for(const [sx,sz,count] of [[x-.10,z+.33,6],[x-.05,z+.44,4]]){
       this.cylinder(.046,.035,.097,paper,sx,base,sz);
       for(let i=0;i<count;i++)this.cylinder(.048,.046,.012,this.white,sx,base+.093+.012*i,sz);
     }
@@ -357,13 +421,13 @@ export class SproCafe {
     pen.fillStyle='#a49e8f';pen.fillRect(30,166,52,2);pen.fillRect(30,174,38,2);
     const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
     const label=finish('#eee6d9',.8,{map}),paperSeam=finish('#bab29e',.77);
-    for(const cz of [.23,.40,.57]){
-      this.box(.083,.205,.146,paperSeam,-10.09,base,cz,false);
-      this.panel(.145,.201,label,-10.047,base+.105,cz,Math.PI/2);
-      this.box(.063,.035,.142,paper,-10.094,base+.205,cz,false);
-      this.box(.018,.013,.152,paperSeam,-10.103,base+.239,cz,false);
+    for(const cz of [1.30,1.47,1.64]){
+      this.box(.083,.205,.146,paperSeam,-10.11,base,cz,false);
+      this.panel(.145,.201,label,-10.067,base+.105,cz,Math.PI/2);
+      this.box(.063,.035,.142,paper,-10.114,base+.205,cz,false);
+      this.box(.018,.013,.152,paperSeam,-10.123,base+.239,cz,false);
     }
-    const urnX=-10.91,urnZ=.04;
+    const urnX=-10.72,urnZ=1.28;
     this.cylinder(.10,.11,.045,this.black,urnX,base,urnZ);
     this.cylinder(.095,.090,.25,this.steel,urnX,base+.045,urnZ);
     this.cylinder(.090,.099,.037,this.black,urnX,base+.295,urnZ);
@@ -374,49 +438,19 @@ export class SproCafe {
     this.cylinder(.044,.030,.099,this.red,urnX,base,urnZ+.173);
   }
   backBar() {
-    const { minZ, maxX } = this.bounds;
-    const z = minZ + 0.36;
-    this.box(5.1, 0.88, 0.65, this.white, -10.55, 0, z);
-    this.box(5.16, 0.05, 0.69, this.pale, -10.55, 0.88, z);
-    this.block(-13.13, -7.97, minZ, minZ + 0.71, 0.93, 'back counter');
-    this.panel(2.45, 0.64, this.logo, -10.34, 2.33, minZ + 0.065);
-    // Low grinders and the glass-fronted display keep the bar's silhouette clear.
-    for (const x of [-12.61, -12.12]) {
-      this.box(0.22, 0.37, 0.25, this.black, x, 0.93, z);
-      this.cylinder(0.125, 0.078, 0.21, this.bronze, x, 1.3, z);
-      this.cylinder(0.13, 0.13, 0.022, this.black, x, 1.51, z);
+    const { minZ } = this.bounds;
+    const z = minZ + 0.56;
+    buildSproPickup(this);
+    // Espresso equipment on the short prep counter to the left of the hatch.
+    this.box(1.55,.88,.65,this.white,-12.73,0,z);
+    this.box(1.59,.05,.69,this.pale,-12.73,.88,z);
+    this.block(-13.53,-11.93,minZ,minZ+.91,.93,'back counter');
+    for (const x of [-12.98,-12.48]) {
+      this.box(.22,.37,.25,this.black,x,.93,z);
+      this.cylinder(.125,.078,.21,this.bronze,x,1.30,z);
+      this.cylinder(.13,.13,.022,this.black,x,1.51,z);
     }
-    const cx = -9.0;
-    for (const y of [0.94, 1.2, 1.46]) this.box(0.88, 0.025, 0.47, this.steel, cx, y, z, false);
-    for (const dx of [-0.43, 0.43])
-      for (const dz of [-0.225, 0.225]) this.box(0.019, 0.51, 0.019, this.bronze, cx + dx, 0.955, z + dz, false);
-    this.panel(0.85, 0.47, this.glass, cx, 1.2, z + 0.227);
-    for (const y of [0.99, 1.25])
-      for (const dx of [-0.25, 0, 0.25]) {
-        const roll = this.mesh(new THREE.SphereGeometry(0.075, 10, 6), this.cork, cx + dx, y, z + 0.06);
-        roll.scale.set(1, 0.52, 0.77);
-      }
-    // Floating cork merchandise shelves on the return wall.
-    for (const y of [1.16, 1.66, 2.16]) {
-      this.box(0.38, 0.065, 2.85, this.cork, maxX - 0.22, y, -7.68);
-      for (let k = 0; k < 4; k++) {
-        const stock = this.box(
-          0.1,
-          0.18,
-          0.12,
-          k % 3 === 0 ? this.red : this.white,
-          maxX - 0.21,
-          y + 0.065,
-          -8.73 + k * 0.34,
-          false,
-        );
-        stock.rotation.z = 0.09;
-      }
-    }
-    // The pass-through is set into the long white wall, with a stainless ledge.
-    this.box(0.08, 1.0, 2.6, this.bronze, maxX - 0.055, 1.05, -2.8, false);
-    this.box(0.31, 0.055, 2.7, this.steel, maxX - 0.16, 1.02, -2.8, false);
-    this.box(0.09, 0.036, 2.63, this.light, maxX - 0.12, 2.03, -2.8, false);
+    buildSproRetail(this);
     // Stacked saucers and paper cups at the pick-up end.
     for (let i = 0; i < 5; i++) {
       this.cylinder(0.097, 0.073, 0.012, this.white, -8.5, 1.027 + i * 0.015, -3.71);
@@ -441,10 +475,27 @@ export class SproCafe {
       this.block(x - 0.21, x + 0.21, z - 0.22, z + 0.22, stool ? 1.08 : 0.8, 'café chair');
       this.seating.push({ x, z, yaw, stool, collider: this.lobby.colliders.at(-1) });
     };
-    this.box(0.58, 0.43, 3.48, this.cork, -6.66, 0, 6.0);
-    this.box(0.15, 0.52, 3.48, this.cork, -6.45, 0.43, 6.0);
-    this.block(-6.95, -6.38, 4.26, 7.74, 0.95, 'cork banquette');
-    for (const z of [4.98, 6.88]) {
+    // The architect's banquette view places the white cupboard at the end
+    // nearest the lobby. Niche height and cupboard width are photo estimates.
+    const rear=-6.39, start=4.26, end=7.74, top=2.34;
+    const cabinetEnd=5.14, cabinetStart=start+.07;
+    this.box(.58,.43,end-cabinetEnd,this.cork,-6.66,0,(cabinetEnd+end)/2);
+    this.box(.065,top-.43,end-start,this.cork,rear,.43,6);
+    const backrest=this.box(.085,.62,end-start-.08,this.cork,-6.50,.43,6);
+    backrest.rotation.z=-.15;
+    for(const z of [start+.035,end-.035]) this.box(.53,top,.07,this.white,-6.63,0,z);
+    this.box(.55,.10,end-start,this.white,-6.64,top,6);
+    this.box(.016,.008,end-start-.21,this.light,-6.67,top-.01,6);
+    this.block(-6.95,-6.38,start,end,.95,'cork banquette');
+    this.box(.51,.67,cabinetEnd-cabinetStart,this.white,-6.65,0,(cabinetStart+cabinetEnd)/2);
+    this.box(.55,.036,cabinetEnd-cabinetStart+.025,this.pale,-6.67,.67,(cabinetStart+cabinetEnd)/2);
+    for(let i=0;i<3;i++){
+      const width=(cabinetEnd-cabinetStart)/3;
+      const z=cabinetStart+width*(i+.5);
+      this.box(.022,.49,width-.008,this.white,-6.915,.076,z);
+      this.box(.014,.012,.041,this.steel,-6.932,.533,z+width*.28);
+    }
+    for (const z of [5.51, 6.95]) {
       table(-7.3, z, 0.75, 0.77);
       chair(-8.06, z, Math.PI / 2);
     }
