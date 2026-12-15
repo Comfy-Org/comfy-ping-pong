@@ -1,3 +1,4 @@
+import { allowSteuartFixtures, buildSteuartJunction, junctionTracks } from './SteuartJunction.js';
 import { steuartThreshold } from './OneMarketPlaza.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import {allowNorthPointFront,northPointFrontZone} from './PierTwentyNine.js';
@@ -27,6 +28,11 @@ const plazaEntry = [[-310.9,-156.5],[-309.1,-156.9],[-306.4,-157.4],[-306.7,-136
 const courtWalk = [[-306.7,-136.0],[-327.7,-136.5],[-382.7,-137.7],[-405.3,-138.3],[-414.0,-138.5]];
 const courtWest = [[-405.3,-138.3],[-405.2,-136.8],[-405.2,-135.3],[-391.2,-134.7],[-388.6,-134.5],[-388.4,-120.0],[-388.5,-104.8]];
 const steuartWalk = [[-414.7,-105.4],[-400.2,-105.1],[-391.9,-105.1],[-388.5,-104.8],[-359.2,-104.4],[-332.2,-104.1],[-309.9,-103.7]];
+// Surveyed concrete crossing 669627686 and east sidewalk 680460551.
+const donCheeCrossing = [[-309.9,-103.7],[-308.8,-103.675],[-305.5,-103.6],[-304.4,-103.6],[-301.1,-103.5],[-299.5,-103.5],[-296.2,-103.425],[-295.1,-103.4]];
+const missionSidewalk = [[-295.1,-103.4],[-228.6,-102.2]];
+// Ladder crossing 680460550 closes the loop onto the One Market frontage.
+const missionEndCrossing = [[-228.6,-102.2],[-228.8,-91.5],[-228.9,-88.3],[-229,-80.5]];
 const steuartCrossing = [[-400.2,-103.5],[-400.3,-97.7],[-400.4,-94.9],[-400.4,-92.5],[-400.6,-83.9]];
 const buildingWalk = [[-400.6,-83.9],[-229.0,-80.5]];
 // From the Steuart sidewalk into the recessed door bay. Keep the footprint
@@ -57,7 +63,7 @@ const roads = [
    [-344.0,-163.5],[-374.7,-160.1],[-387.9,-160.1],[-401.3,-160.7],[-413.6,-161.7],[-422.2,-162.9],[-428.1,-163.7],[-442.4,-166.6],[-453.8,-169.7],[-465.4,-173.4],[-498,-186.9],[-510.3,-190.9],[-523.7,-195.7],[-539.6,-200.2],[-628.1,-218.9],[-649.3,-223.5],[-694,-233.75]],
   [[-413.8,-88.2],[-412.0,-90.5],[-409.9,-92.2],[-406.4,-93.9],[-400.4,-94.9],[-399.6,-95.1],
    [-395.3,-94.8],[-331.2,-93.4],[-319.2,-93.1],[-310.9,-92.9],[-307.2,-92.8],[-301.3,-92.5],
-   [-296.3,-92.4],[-295.1,-92.4],[-288.2,-92.3],[-234.9,-91.6]],
+   [-296.3,-92.4],[-295.1,-92.4],[-288.2,-92.3],[-234.9,-91.6],[-228.8,-91.5]],
   [[-301.3,-92.5],[-301.2,-96.9],[-301.2,-98.6],[-301.1,-103.5],[-301.0,-121.6],[-300.9,-132.1],
    [-300.8,-152.4],[-300.7,-158.1],[-300.6,-168.6]],
 ];
@@ -82,13 +88,14 @@ const courts = [
   [[-350.0,-119.3],[-350.4,-113.6],[-379.0,-114.4],[-378.8,-119.7],[-350.0,-119.3]],
 ];
 
-const walks = [promenade, plazaEntry, courtWalk, courtWest, steuartWalk, buildingWalk,
+const walks = [promenade, plazaEntry, courtWalk, courtWest, steuartWalk, missionSidewalk, buildingWalk,
   southWalk, courtLoop, westLink, eastLink, courtEast, marketWalk, marketPromenade, ferryLanding];
-const crossings = [crossing, steuartCrossing, ...marketCrossings];
+const crossings = [crossing, donCheeCrossing, missionEndCrossing, steuartCrossing, ...marketCrossings];
 const lamps = [[-360,-103],[-378,-103.3],[-397,-103.7],[-340,-102.6],[-319,-102.3]];
 
 const oneMarketZone = {id:'one-market',name:'One Market Plaza'};
 const islandZone = {id:'harry-bridges-plaza',name:'Harry Bridges Plaza'};
+const donCheeZone = {id:'don-chee-way',name:'Steuart St · Don Chee Way'};
 const courtZone = {id:'embarcadero-plaza',name:'Embarcadero Plaza'};
 
 export function marketApproachZone(x,z) {
@@ -98,6 +105,7 @@ export function marketApproachZone(x,z) {
   if (pier) return pier;
   if (onHarryBridgesPlaza(x,z)) return islandZone;
   if (x >= -405 && x <= -228 && z >= -88 && z <= 7) return oneMarketZone;
+  if (x >= -310 && x <= -227 && z >= -105.6 && z <= -100.4) return donCheeZone;
   if (x >= -419 && x <= -303 && z >= -158 && z <= -102) return courtZone;
   return null;
 }
@@ -118,6 +126,7 @@ export function allowMarketApproach(extend, colliders) {
     }
   }
   allowFootprint(entranceApron,extend,.34);
+  allowSteuartFixtures(colliders);
   allowBocceTerrace(extend,colliders);
   allowHarryBridgesPlaza(extend,colliders);
   allowFerryBuilding(extend,colliders);
@@ -151,7 +160,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   ground.floor(concrete,[[-310,-218.8],[-416.1,-237.4],[-522.6,-255.8],[-540,-258.8],[-540,-100],[-435,-80],[-435,8],[-310,8]],-.18);
   ground.floor(concrete,[[-530,-256],[-695,-282.5],[-701,-230],[-535,-191]],-.17);
   for(const [i,path] of roads.entries()) ground.strip(asphalt,path,i<2?10.8:i===2?10:8.4,-.081);
-  for(const path of tracks) {
+  for(const path of [...tracks,...junctionTracks]) {
     ground.strip(roadbed,path,3.15,-.075);
     for(const side of [-.7175,.7175]) {
       const center=offsetPath(path,side);
@@ -162,7 +171,18 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   ground.floor(concrete,[[-309,-103],[-402,-105],[-405,-138.5],[-397,-147.2],[-358,-148.3],[-310.9,-156.5]],-.035);
   for(const path of walks)ground.strip(path===promenade||path===buildingWalk||path===marketPromenade?paving:walk,path,path===marketPromenade?8:4.3,.012);
   ground.floor(paving,entranceApron,.024);
-  for(const path of crossings) ground.strip(asphalt,path,4.0,-.062);
+  for(const path of crossings) {
+    if(path===donCheeCrossing) {
+      // Ramp at either curb, with exposed rail heads through the concrete.
+      const height=x=>.012-.067*Math.max(0,Math.min(1,(x+309.9)/1.1,(-295.1-x)/1.1));
+      ground.strip(concrete,path,3.7,height);
+    } else ground.strip(asphalt,path,4.0,-.062);
+  }
+  for(const [x,z] of [missionSidewalk[0],missionSidewalk.at(-1),buildingWalk.at(-1),steuartWalk.at(-1)]) {
+    ground.floor(walk,[[x-1.5,z-1.38],[x+1.5,z-1.38],[x+1.5,z+1.38],[x-1.5,z+1.38]],.013);
+  }
+  paintCrossing(batch,white,missionEndCrossing[0],missionEndCrossing.at(-1));
+  buildSteuartJunction(batch,wall,solid,parent,[tracks[2].slice(-7),tracks[3].slice(-6),...junctionTracks]);
   for(const [a,b] of [[crossing[1],crossing[4]],[crossing.at(-3),crossing.at(-1)],
     [steuartCrossing[0],steuartCrossing.at(-1)],[marketCrossings[0][0],marketCrossings[0].at(-1)],[marketCrossings[1][5],marketCrossings[1][8]]])paintCrossing(batch,white,a,b);
   buildFerryBuilding(batch,ground,wall,solid,paving,parent,baysideGlass);
