@@ -97,6 +97,32 @@ function arch(batch,w,m,u,base,spring,r,top,depth,glazed,verticalBars=false) {
   }
 }
 
+// Stepped architrave and projecting keystone on the three central fanlights.
+function westArchMolding(batch, wall, material, center, radius) {
+  const profile = [[.012,.065],[.036,.108],[.066,.115],[.087,.072],
+    [.132,.072],[.153,.122],[.178,.138],[.206,.121],[.224,.018]];
+  const sample = (angle, offset, projection) => wall.point(
+    center + (radius + offset) * Math.cos(angle),
+    8.8 + (radius + offset) * Math.sin(angle), projection
+  );
+  for (let i = 0; i < 32; i++) {
+    const a = Math.PI * i / 32, b = Math.PI * (i + 1) / 32;
+    for (let j = 1; j < profile.length; j++) {
+      const inner = profile[j-1], outer = profile[j];
+      batch.quad(material, sample(a,...inner), sample(a,...outer),
+        sample(b,...outer), sample(b,...inner));
+    }
+  }
+  const foot = 8.8 + radius - .095, head = foot + .50;
+  const face = [[-.105,foot],[.105,foot],[.16,head],[-.16,head]];
+  const edge = (i, depth) => wall.point(center + face[i][0], face[i][1], depth);
+  batch.quad(material,...face.map((_,i) => edge(i,.215)));
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    batch.quad(material,edge(i,.215),edge(j,.215),edge(j,.015),edge(i,.015));
+  }
+}
+
 // Two overlapping rows of acanthus leaves curl out from each capital.
 function capitalLeaves(batch, material, x, z) {
   for (let tier = 0; tier < 2; tier++) {
@@ -392,6 +418,7 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
       for(let j=0;j<=3;j++) w.box(m.trim,a+j*(b-a)/3-.13,a+j*(b-a)/3+.13,8.35,13.85,-.30,.02);
     } else {
       arch(batch,w,m,u,5.0,8.8,r,13.85,.02,true);
+      westArchMolding(batch,w,m.trim,u,r);
       fanlightGrid(batch,w,m,u,8.8,r);
       w.panel(m.stone,a,b,5.18,8.77,-.18);
       for(let j=1;j<5;j++) {
