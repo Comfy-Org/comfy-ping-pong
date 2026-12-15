@@ -2,6 +2,7 @@
 // The canopy, patio and window dimensions are estimated from Pier Market's
 // street and balcony photographs. u runs north along the long restaurant face.
 import {buildSwissLouisPatio,swissPatioBounds,swissPatioTables} from './SwissLouisPatio.js';
+import {buildKeychainFrontage} from './Pier39Keychain.js';
 import plan from './Pier39EntrancePlan.json';
 import {facadeLettering} from './FacadeLettering.js';
 import {beam,finishPierTimber,pierGallerySpan,turned} from './WaterfrontFixtures.js';
@@ -13,7 +14,9 @@ const length=Math.hypot(dx,dz), tx=dx/length, tz=dz/length;
 const local=(u,d)=>[origin[0]+tx*u-tz*d,origin[1]+tz*u+tx*d];
 const ring=coords=>coords.map(([u,d])=>local(u,d));
 export const marketWalk=ring([[-10.25,-3.12],[-3.20,-3.12],[-2.56,-6.45],[-.46,-6.45],
-  [-.46,.43],[3.78,.47],[4.06,2.0],[31.98,1.63],[31.98,8.03],[26.76,10.18],[15.67,12.16],
+  [-.46,.43],[3.78,.47],[4.06,2.0],[31.98,1.63],[31.98,8.03],[36.71,12.46],[36.71,16.42],
+  [33.39,16.42],[33.37,16.10],[20.48,16.06],[20.48,16.96],[18.48,16.96],
+  [17.08,12.82],[15.67,12.16],
   [4.90,18.28],[2.46,18.52],[-2.44,13.80],[-10.27,13.55]]);
 
 // OSM stair 1232081333 and upper connector 1232081332. The photos
@@ -251,6 +254,7 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
       turned(batch,blossom[i%3],x+.035,z,[[y+.027,.025],[y+.074,.070],[y+.092,.035]],5);
     }
   }
+  buildKeychainFrontage(batch,parent,wall,(u,d)=>project(local(u,d)),solid,glass);
   const heater=solid('#9b9c97',.38),heaterCap=solid('#e2d9bc',.35);
   for(const [u,d] of heaterFeet){
     const [x,,z]=p(u,0,d);
