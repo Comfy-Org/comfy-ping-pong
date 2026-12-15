@@ -4194,14 +4194,31 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
     }
   }
 
-  // Deep horizontal joints cross the street-level masonry, including the
-  // solid panels of the lower wing. Openings painted below interrupt each band.
+  // In IMG_0212 the stretchers alternate by half a brick above each dark
+  // recessed course. A separate seed keeps the existing upper windows stable.
+  const lowerBrick=['#955e60','#8c5457','#9e6563','#895a5a','#985f60','#925a57'];
   if (onSpear) {
+    const sampleBrick=mulberry(2412);
+    const lowerHeight=Math.floor(height*.47/.086)*.086;
+    ctx.fillStyle='#d8c9c4';
+    ctx.fillRect(0,0,width,lowerHeight);
+    for(let row=0;row*.086+.075<=lowerHeight;row++){
+      for(let x=row%2?-.116:0;x<width;x+=.232){
+        ctx.fillStyle=lowerBrick[Math.floor(sampleBrick()*lowerBrick.length)];
+        ctx.fillRect(x,row*.086,.219,.075);
+      }
+    }
     for (let y = 1.16; y < height * 0.47; y += 0.516) {
-      ctx.fillStyle = '#795650';
-      ctx.fillRect(0, y, width, 0.083);
-      ctx.fillStyle = '#deb7ac';
-      ctx.fillRect(0, y + 0.083, width, 0.037);
+      ctx.fillStyle='#6e5553';
+      ctx.fillRect(0,y,width,.083);
+      for(let x=0;x<width;x+=.119){
+        ctx.fillStyle=lowerBrick[Math.floor(sampleBrick()*lowerBrick.length)];
+        ctx.fillRect(x,y+.002,.109,.075);
+      }
+      ctx.fillStyle='rgba(25,15,17,.48)';
+      ctx.fillRect(0,y,width,.077);
+      ctx.fillStyle='#c6b4af';
+      ctx.fillRect(0,y+.083,width,.012);
     }
   }
   const atlas = tex(sheet, false);
@@ -4264,7 +4281,7 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
 
         // Splayed bricks over each arch. Their mortar lines follow the arch.
         if (segment) {
-          folgerArchBrickwork(ctx,mid,arcCenter,arcRadius,arcStart,Math.PI-2*arcStart,.46,brickColors);
+          folgerArchBrickwork(ctx,mid,arcCenter,arcRadius,arcStart,Math.PI-2*arcStart,.46,lowerBrick);
         } else if (rise) {
           const ring = 0.27;
           const start = 0, sweep = Math.PI;
