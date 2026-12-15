@@ -6,6 +6,7 @@ import { liftTerminal } from './LiftTerminal.js';
 import { addParkedScooters } from './ParkedScooters.js';
 import { addBicycleParking } from './BicycleParking.js';
 import { receptionCounterAccessories } from './ReceptionCounter.js';
+import { receptionLightStrands, dressLobbyTopiaries } from './ReceptionLights.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
 import {chestnutCarGlass,northPointSignals} from './PierTwentyNine.js';
 import { missionSteuartSignals, missionSteuartPedestrians } from './MissionSteuart.js';
@@ -1033,9 +1034,18 @@ export class Lobby {
     const mid = (a0 + a1) / 2;
     const count = Math.max(2, Math.round(len / 0.35));
     const pitch = len / count;
-    const wood = this._finWood ??= new THREE.MeshStandardMaterial({ map: walnutTexture(), roughness: 0.66 });
+    const wood = this._finWood ??= new THREE.MeshStandardMaterial({ map: walnutTexture(), vertexColors: true, roughness: .57 });
+    const blade = new THREE.BoxGeometry(1,h,1);
+    const normal = blade.getAttribute('normal');
+    const shade = [];
+    for(let i=0;i<normal.count;i++){
+      // The deep cheeks receive less bounce than the narrow exposed noses.
+      const value=Math.abs(normal.getX(i))>.9 ? .57 : 1;
+      shade.push(value,value,value);
+    }
+    blade.setAttribute('color',new THREE.Float32BufferAttribute(shade,3));
     const toe = this._finToe ??= new THREE.MeshStandardMaterial({ color: '#282626', roughness: 0.62 });
-    const fins = new THREE.InstancedMesh(new THREE.BoxGeometry(1, h, 1), wood, count);
+    const fins = new THREE.InstancedMesh(blade, wood, count);
     const kicks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.1, 1), toe, count);
     const transform = new THREE.Object3D();
     for (let i = 0; i < count; i++) {
@@ -1072,6 +1082,7 @@ export class Lobby {
     this._finWall(x0, x1, z, false);
     // Another behind the reception desk, between it and the tenant lounge's glass.
     this._finWall(DESK.z - DESK.len / 2 + 0.3, DESK.z + DESK.len / 2 + 0.68, DESK.x + 1.15, true);
+    this.group.add(receptionLightStrands(DESK.x+.84,DESK.z-DESK.len/2+.86,DESK.z+DESK.len/2+.54,LOBBY.h-.045));
     const g = this.group;
     // The ledge: a walnut block with a white top, and two white stools on the sitting-area side.
     const lx = LOBBY.minX + 1.05;
@@ -1164,10 +1175,11 @@ export class Lobby {
     addSnakePlanting(g, beds, rnd);
     // Spiral topiaries in tall tapered black planters either side of the way into the lifts.
     const potMat = new THREE.MeshStandardMaterial({ color: '#202022', roughness: 0.5 });
-    const green = new THREE.MeshStandardMaterial({ color: '#465831', roughness: 0.93 });
-    const foliage = new THREE.IcosahedronGeometry(1, 1);
+    const green = new THREE.MeshStandardMaterial({color:'#526634',roughness:.94,side:THREE.DoubleSide,vertexColors:true});
+    const foliage = topiarySprig();
     const twigs = new THREE.MeshStandardMaterial({color: '#504736', roughness: 0.92});
-    for (const [x, z] of [[4.24, L.minZ + 0.3], [9.38, VEST.minZ + 0.15]]) {
+    const liftPlanters=[[4.24,L.minZ+.3],[9.38,VEST.minZ+.15]];
+    for (const [x,z] of liftPlanters) {
       const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.16, 0.95, 4, 1), potMat);
       pot.rotation.y = Math.PI / 4;
       pot.position.set(x, 0.475, z);
@@ -1193,6 +1205,7 @@ export class Lobby {
       g.add(spiral);
       this.colliders.push({ minX: x - 0.25, maxX: x + 0.25, minZ: z - 0.25, maxZ: z + 0.25, name: 'planter' });
     }
+    dressLobbyTopiaries(g,liftPlanters);
     // The café's glass doors: a stainless header and jambs, two frameless leaves (see update).
     const steel = this._satin;
     const C0 = CAFE_LINK.z0;
@@ -3092,14 +3105,54 @@ function makeLobbyChair() {
   return group;
 }
 
+// Small overlapping sprays interrupt the silhouette of the clipped evergreen.
+// One shared instance geometry serves both lift planters.
+function topiarySprig() {
+  const core=new THREE.IcosahedronGeometry(.72,0);
+  const positions=Array.from(core.attributes.position.array);
+  const colors=Array(positions.length).fill(.68);
+  core.dispose();
+  const up=new THREE.Vector3(0,1,0);
+  const radial=new THREE.Vector3(),across=new THREE.Vector3(),root=new THREE.Vector3();
+  const point=new THREE.Vector3();
+  for(let i=0;i<54;i++){
+    const y=(i+.5)*2/54-1, angle=i*2.39996;
+    const radius=Math.sqrt(1-y*y);
+    radial.set(radius*Math.cos(angle),y,radius*Math.sin(angle));
+    across.crossVectors(radial,up).normalize();
+    root.copy(radial).multiplyScalar(.65);
+    const length=.28+.17*(.5+.5*Math.sin(i*4.32));
+    // Forked sprays share their base and rise slightly at the growing tips.
+    for(const side of [-1,1]){
+      point.copy(root).addScaledVector(across,side*.09);
+      positions.push(point.x,point.y,point.z);
+      point.copy(root).addScaledVector(radial,length).addScaledVector(across,side*.10);
+      positions.push(point.x,point.y+.055,point.z);
+      point.copy(root).addScaledVector(radial,.13).addScaledVector(across,-side*.05);
+      positions.push(point.x,point.y,point.z);
+      colors.push(.52,.63,.52, 1.08,1.14,.93, .75,.82,.69);
+    }
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 /** Walnut veneer, vertical grain (for the fins). */
 function walnutTexture() {
-  const [c, x] = canvas(64, 512);
-  x.fillStyle = '#5e3a27';
-  x.fillRect(0, 0, 64, 512);
-  for (let i = 0; i < 90; i++) {
-    x.fillStyle = `rgba(${Math.random() < 0.5 ? '30,16,10' : '140,90,60'},${0.08 + Math.random() * 0.12})`;
-    x.fillRect(Math.random() * 64, 0, 0.6 + Math.random() * 2.5, 512);
+  const [c, x] = canvas(128, 512);
+  x.fillStyle = '#584034';
+  x.fillRect(0,0,c.width,c.height);
+  for(let i=0;i<170;i++){
+    const u=(i*.618034%1)*c.width;
+    const bend=1.8*Math.sin(i*2.41);
+    x.strokeStyle=i%3===0?'rgba(124,91,73,.12)':'rgba(50,34,28,.13)';
+    x.lineWidth=.4+1.2*(.5+.5*Math.sin(i*1.71));
+    x.beginPath();x.moveTo(u,0);
+    x.bezierCurveTo(u+bend,185,u-bend,320,u,512);
+    x.stroke();
   }
   const t = tex(c);
   t.repeat.set(1, 1);
