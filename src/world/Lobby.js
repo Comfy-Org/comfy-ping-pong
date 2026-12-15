@@ -338,7 +338,7 @@ export class Lobby {
     this._merged(() => this._cafe(chair));
     if (this.game.renderer) {
       this._roomReflection = captureEnvironment(this.game.renderer, this.group, new THREE.Vector3(4.9, 1.6, 2.65));
-      for (const mat of [this._whiteGlass, this._satin]) {
+      for (const mat of [this._whiteGlass, this._satin, this._snakeLeaf]) {
         mat.envMap = this._roomReflection.texture;
         mat.needsUpdate = true;
       }
@@ -1400,7 +1400,7 @@ export class Lobby {
         minZ:garlandZ-.11,maxZ:garlandZ+.11,name:bed.garlandSide===-1?'window garland':'corridor garland'});
     }
     snakeTrough(LIFTS.maxX - 0.30, LIFTS.minZ + 0.92, 1.15, false);
-    addSnakePlanting(g, beds, rnd);
+    this._snakeLeaf=addSnakePlanting(g, beds, rnd);
     // Spiral topiaries in tall tapered black planters either side of the way into the lifts.
     const potMat = new THREE.MeshStandardMaterial({ color: '#202022', roughness: 0.5 });
     const green = new THREE.MeshStandardMaterial({color:'#526634',roughness:.94,side:THREE.DoubleSide,vertexColors:true});

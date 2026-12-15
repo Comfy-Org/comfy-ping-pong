@@ -27,11 +27,11 @@ function leafAtlas() {
       const light = THREE.MathUtils.smoothstep(mottling, 0.01, 1.85);
       const rib = 2.4 * Math.sin(x * 1.2 + Math.sin(y * 0.014));
       const edge = 1 - THREE.MathUtils.smoothstep(Math.min(u, 1-u),
-        0.038, 0.075 + 0.018 * Math.sin(y * 0.035 + phase));
+        0.042 + .018 * Math.sin(y*.025 + phase), 0.090 + 0.024 * Math.sin(y * 0.035 + phase));
       const offset = (x + y * canvas.width) * 4;
-      pixels.data[offset] = THREE.MathUtils.lerp(36 + 41 * light + rib, 172 + 26 * light, edge);
-      pixels.data[offset+1] = THREE.MathUtils.lerp(56 + 45 * light + rib, 161 + 24 * light, edge);
-      pixels.data[offset+2] = THREE.MathUtils.lerp(38 + 29 * light + rib, 61 + 13 * light, edge);
+      pixels.data[offset] = THREE.MathUtils.lerp(43 + 45 * light + rib, 204 + 28 * light, edge);
+      pixels.data[offset+1] = THREE.MathUtils.lerp(61 + 48 * light + rib, 187 + 31 * light, edge);
+      pixels.data[offset+2] = THREE.MathUtils.lerp(37 + 31 * light + rib, 65 + 29 * light, edge);
       pixels.data[offset+3] = 255;
     }
   }
@@ -44,23 +44,27 @@ function leafAtlas() {
 
 function bladeGeometry(shape, tile) {
   const positions = [], uvs = [], indices = [];
-  const segments = 12;
+  const segments = 7;
   for (let row = 0; row <= segments; row++) {
     const t = row / segments;
     const halfWidth = 0.0009 + 0.049 * Math.pow(Math.sin(Math.PI * (0.085 + t * 0.915)), 0.87);
     const turn = shape.turn * t * t;
     const centerX = shape.sway * (Math.sin(t * Math.PI * 1.45) - t * 0.35);
     const centerZ = shape.bend * (t*t + 0.32 * Math.sin(2 * Math.PI * t));
-    for (const side of [-1, 0, 1]) {
+    for (const side of [-1, -.60, 0, .60, 1]) {
       const dx = side * halfWidth;
-      const fold = side === 0 ? halfWidth * (0.73 - 0.48 * t) : 0;
+      // Rolled margins turn away from the window while the flatter faces
+      // on either side of the central rib catch its long, narrow reflection.
+      const fold = halfWidth * (side===0 ? .70-.44*t : Math.abs(side)<1 ? .23-.18*t : .14*Math.sin(Math.PI*t));
       positions.push(centerX + dx * Math.cos(turn) + fold * Math.sin(turn), t,
         centerZ - dx * Math.sin(turn) + fold * Math.cos(turn));
       uvs.push((tile + 0.012 + 0.976 * (side+1)/2) / bladeShapes.length, t);
     }
     if (row > 0) {
-      const a = (row - 1) * 3;
-      indices.push(a,a+1,a+3, a+1,a+4,a+3, a+1,a+2,a+4, a+2,a+5,a+4);
+      for (let j=0;j<4;j++) {
+        const a=(row-1)*5+j;
+        indices.push(a,a+1,a+5,a+1,a+6,a+5);
+      }
     }
   }
   const geometry = new THREE.BufferGeometry();
@@ -113,18 +117,32 @@ export function addSnakePlanting(group, beds, random) {
     }
   }
 
-  const leaf = new THREE.MeshStandardMaterial({ map: leafAtlas(), roughness: 0.48, side: THREE.DoubleSide });
+  const map=leafAtlas();
+  const leaf = new THREE.MeshStandardMaterial({ map, roughness:.33, envMapIntensity:.73, side:THREE.DoubleSide,
+    emissiveMap:map, emissive:'#79725a', emissiveIntensity:.45 });
   bladeShapes.forEach((shape, index) => {
     const leaves = new THREE.InstancedMesh(bladeGeometry(shape, index), leaf, blades[index].length);
     blades[index].forEach((matrix, i) => leaves.setMatrixAt(i, matrix));
     group.add(leaves);
   });
   const pebble = new THREE.MeshStandardMaterial({ color: '#efefea', roughness: 0.39 });
-  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 9, 6), pebble, stones.length);
+  // The white river pebbles in IMG_0209 have blunt, uneven shoulders.
+  // Deform the shared stone once. Instance rotations vary the exposed face.
+  const riverStone=new THREE.SphereGeometry(1,9,6);
+  const pos=riverStone.attributes.position;
+  const shape=new THREE.Vector3();
+  for(let i=0;i<pos.count;i++){
+    shape.fromBufferAttribute(pos,i);
+    const bulge=1+.08*Math.sin(4*shape.x+2*shape.z)*Math.cos(3*shape.z-shape.y);
+    pos.setXYZ(i,shape.x*bulge,shape.y*(1.17-.22*shape.y**2),shape.z*(bulge+.09*shape.x));
+  }
+  riverStone.computeVertexNormals();
+  const mesh = new THREE.InstancedMesh(riverStone, pebble, stones.length);
   const tone = new THREE.Color();
   stones.forEach(({matrix, shade}, index) => {
     mesh.setMatrixAt(index, matrix);
     mesh.setColorAt(index, tone.setRGB(shade, shade * 0.995, shade * 0.98));
   });
   group.add(mesh);
+  return leaf;
 }
