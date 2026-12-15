@@ -45,19 +45,37 @@ function scooter(batch,darkConsole) {
     [-.429,.286],[-.367,.264],[-.321,.221],[-.288,.152],[-.326,.154],
     [-.362,.206],[-.421,.233],[-.479,.234],[-.541,.207],[-.555,.144]],.109,0,dark,'rubber');
   for (const side of [-1,1]) {
-    panel(batch,[[-.551,.180],[-.535,.231],[-.495,.261],[-.451,.264],
-      [-.409,.235],[-.378,.179]],.004,.057*side,'#8bc575','paint',.001);
-    // A pale segment pattern follows the curve of the green rear insert.
-    for (const angle of [.42,.77,1.12,1.47,1.82,2.17,2.52]) {
-      const dx=.046*Math.cos(angle), dy=.049*Math.sin(angle);
-      batch.tube([-.472+dx*.45,.187+dy*.45,side*.061],
-        [-.472+dx,.187+dy,side*.061],.0023,'#c7d7b9');
+    // Only the curbside unit still carries the pale green rear insert.
+    const insert = darkConsole ? '#93bf9d' : '#323638';
+    panel(batch,[[-.553,.167],[-.541,.214],[-.522,.242],[-.496,.260],
+      [-.469,.265],[-.446,.259],[-.426,.242],[-.406,.203],[-.401,.166]],
+      .006,.057*side,insert,'paint',.002);
+    if (darkConsole) {
+      // Broken print and rubbed edges visible above the trailing axle.
+      for (const [x,y,length] of [[-.536,.202,.009],[-.522,.221,.014],
+        [-.504,.243,.012],[-.494,.235,.007],[-.478,.250,.014],
+        [-.456,.239,.017],[-.447,.220,.009],[-.428,.198,.011]]) {
+        batch.tube([x,y,.062*side],[x+.003,y+length,.062*side],.0026,'#6a807b','paint',4);
+      }
+      panel(batch,[[-.489,.184],[-.486,.206],[-.469,.209],[-.469,.188]],
+        .002,.062*side,'#b6c9ba','paint',.0005);
     }
-    batch.tube([rearAxle,.128,side*.064],[-.282,.129,side*.074],.019,alloy,'metal');
+    // Flat alloy swingarm and its exposed pivot sit across the lower cover.
+    panel(batch,[[-.493,.113],[-.503,.129],[-.494,.144],[-.284,.149],
+      [-.274,.137],[-.283,.118]],.014,side*.066,alloy,'metal',.003);
+    batch.tube([rearAxle,.129,side*.072],[rearAxle,.129,side*.077],.014,dark,'metal',12);
     batch.tube([frontAxle,.125,side*.045],[.390,.327,side*.042],.022,white);
   }
-  panel(batch,[[-.591,.184],[-.584,.226],[-.574,.229],[-.579,.183]],.049,0,'#9e3433','paint',.002);
+  panel(batch,[[-.600,.173],[-.592,.237],[-.580,.241],[-.587,.171]],.066,0,'#25282a','rubber',.002);
+  panel(batch,[[-.601,.188],[-.596,.226],[-.591,.229],[-.596,.187]],.042,0,'#9c3835','paint',.002);
+  panel(batch,[[-.596,.253],[-.585,.261],[-.559,.262],[-.566,.253]],.076,0,'#85423d','paint',.002);
+  // The carrying loop rises out of the pack, leaving daylight below its grip.
+  batch.bend([[.282,.446,-.044],[.284,.482,-.040],[.282,.495,-.027],
+    [.282,.496,.025],[.284,.482,.040],[.282,.446,.044]],.008,'#c6cdcc','metal');
 
+  // Short painted crown over the front suspension, visible beyond the pack.
+  panel(batch,[[.373,.305],[.376,.325],[.406,.341],[.466,.338],[.489,.322],
+    [.489,.304],[.461,.316],[.415,.318]],.119,0,white,'paint',.005);
   const neck=[.379,.51,0], console=[.221,1.176,0];
   batch.tube([.409,.303,0],neck,.044,white);
   batch.tube(neck,console,.036,green);

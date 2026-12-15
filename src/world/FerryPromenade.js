@@ -159,18 +159,32 @@ function cafeFrontRail(w,solid) {
 // Open slats show a dark liner below the basket's flared mouth. The empty
 // upper band, beaded lower ring and dark green finish follow the same photo.
 function promenadeBasket(batch,solid,x,z) {
-  const enamel=solid('#32443a',.48), liner=solid('#252a25',.93);
-  turned(batch,liner,x,z,[[.096,.234],[.71,.250],[.737,.242],[.727,0]],28);
-  turned(batch,enamel,x,z,[[.050,.221],[.068,.272],[.097,.279],[.115,.271]],32);
-  turned(batch,enamel,x,z,[[.699,.269],[.718,.282],[.758,.282],[.77,.269]],32);
-  turned(batch,enamel,x,z,[[.842,.281],[.888,.322],[.901,.329],
-    [.914,.322],[.914,.293],[.895,.291]],32);
-  for(let i=0;i<32;i++){
-    const angle=i*2*Math.PI/32,half=.049;
+  const enamel=solid('#25372d',.45), worn=solid('#425044',.49);
+  const liner=solid('#252a27',.80), interior=solid('#161b18',.96);
+  // A rolled mouth stands clear of the liner, on narrow flared straps.
+  // The reference fixes the silhouette. Rim height and liner depth are estimates.
+  turned(batch,enamel,x,z,[[.049,.210],[.057,.251],[.078,.259],[.102,.255],[.116,.247]],32);
+  turned(batch,enamel,x,z,[[.653,.249],[.662,.260],[.714,.260],[.725,.249]],32);
+  turned(batch,worn,x,z,[[.904,.296],[.909,.308],[.921,.309],
+    [.929,.301],[.927,.290],[.916,.288],[.904,.296]],32);
+  const segments=32;
+  const lip=(i,r,y)=>{
+    const a=i*2*Math.PI/segments;
+    const fold=.006*Math.sin(5*a+.6)+.003*Math.sin(9*a);
+    return [x+(r+fold)*Math.cos(a),y+fold,z+(r+fold)*Math.sin(a)];
+  };
+  for(let i=0;i<segments;i++){
+    const j=i+1, angle=i*2*Math.PI/segments,half=.043;
+    batch.quad(liner,lip(i,.219,.11),lip(i,.237,.711),lip(j,.237,.711),lip(j,.219,.11));
+    batch.quad(liner,lip(i,.237,.711),lip(i,.226,.724),lip(j,.226,.724),lip(j,.237,.711));
+    batch.quad(interior,lip(i,.226,.724),lip(i,.189,.21),lip(j,.189,.21),lip(j,.226,.724));
+    batch.triangle(interior,lip(i,.189,.21),[x,.19,z],lip(j,.189,.21));
     const point=(da,y,r)=>[x+r*Math.cos(angle+da),y,z+r*Math.sin(angle+da)];
-    for(const [y0,r0,y1,r1] of [[.11,.265,.74,.272],[.74,.272,.846,.278],[.846,.278,.895,.312]]){
+    for(const [y0,r0,y1,r1] of [[.106,.244,.713,.250],[.713,.250,.849,.254],[.849,.254,.917,.298]]){
       batch.quad(enamel,point(-half,y0,r0),point(-half,y1,r1),
         point(half,y1,r1),point(half,y0,r0));
+      batch.quad(worn,point(half,y0,r0),point(half,y1,r1),
+        point(half,y1,r1-.006),point(half,y0,r0-.006));
     }
   }
 }

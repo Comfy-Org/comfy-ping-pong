@@ -455,6 +455,13 @@ function facingMonitor(seat, monitors) {
   }
   if (!best) return null;
   best.updateMatrixWorld(true);
+  // A shelf changes the bounds of the whole prop. Aim at the glass when the
+  // asset identifies it, keeping the approach on the seated player’s side.
+  const face = best.getObjectByName('display_face');
+  if (face) {
+    const center = new THREE.Box3().setFromObject(face).getCenter(new THREE.Vector3());
+    return { x: center.x, y: center.y, z: center.z, fx: -seat.fx, fz: -seat.fz };
+  }
   const box = new THREE.Box3().setFromObject(best);
   // The screen faces the person: back toward the chair.
   return { x: (box.min.x + box.max.x) / 2, y: box.min.y + (box.max.y - box.min.y) * 0.6, z: (box.min.z + box.max.z) / 2, fx: -seat.fx, fz: -seat.fz };
