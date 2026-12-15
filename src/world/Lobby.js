@@ -1327,38 +1327,52 @@ export class Lobby {
     }), { strength: 0.48, normalWeight: 0.18, blur: 1.8 });
     const reveal = new THREE.MeshStandardMaterial({ color: '#aaaca5', roughness: 0.48 });
     const signEdge = new THREE.MeshStandardMaterial({ color: '#eae8e1', roughness: 0.58 });
-    const soffit = new THREE.MeshStandardMaterial({ color: '#edece6', emissive: '#767672', roughness: 0.94 });
-    const cove = new THREE.MeshBasicMaterial({ color: '#fff3d7' });
+    // Cove light rolls across the narrow ceiling return. The underside picks up
+    // cooler daylight as it approaches the rear doors in IMG_0215.
+    const soffit = ceilingWashMaterial(['#817d72','#969389','#b6b6ae']);
+    const daylit = ceilingWashMaterial(['#b6b6ae','#c8cad0','#d9dfeb']);
     const [washCanvas, washCtx] = canvas(8, 64);
     const gradient = washCtx.createLinearGradient(0, 0, 0, 64);
-    gradient.addColorStop(0, '#fff6df');
-    gradient.addColorStop(0.32, '#f3edce');
-    gradient.addColorStop(1, '#c5c5ae');
+    gradient.addColorStop(0, '#fff9ed');
+    gradient.addColorStop(0.42, '#fff3d1');
+    gradient.addColorStop(1, '#cecab7');
     washCtx.fillStyle = gradient;
     washCtx.fillRect(0, 0, 8, 64);
     const coveReturn = new THREE.MeshBasicMaterial({ map: tex(washCanvas, false) });
     const P = 0.055;
     const face = LIFTS.face;
-    const vestibuleEnd = -4.55;
-    const rearCeiling = 3.36;
+    const vestibuleEnd = -4.14;
     const length = LIFTS.maxZ - vestibuleEnd;
     const centerZ = (LIFTS.maxZ + vestibuleEnd) / 2;
     const rearLength = vestibuleEnd - LIFTS.minZ;
     const rearCenter = (vestibuleEnd + LIFTS.minZ) / 2;
-    this._box(LIFTS.maxX - LIFTS.minX - 0.64, 0.19, length, soffit, RUNNER.x, top, centerZ);
+    const recess = 0.70; // estimated from the visible setback above the steel portals
+    const warmEdge = new THREE.MeshBasicMaterial({ color: '#f9f2df' });
+    const width = LIFTS.maxX - LIFTS.minX - 2 * recess;
+    this._box(width, .18, length, warmEdge, RUNNER.x, top + .01, centerZ);
+    const underside = this._flat(width, length, soffit, RUNNER.x, centerZ, top);
+    underside.rotation.x = Math.PI / 2;
     this._box(LIFTS.maxX - LIFTS.minX, LOBBY.h - top - 0.18, length, soffit, RUNNER.x, top + 0.18, centerZ);
-    const daylit = new THREE.MeshStandardMaterial({ color: '#dce3f2', emissive: '#a6b4cd', roughness: 0.9 });
-    this._box(LIFTS.maxX - LIFTS.minX, LOBBY.h - rearCeiling, rearLength, daylit, RUNNER.x, rearCeiling, rearCenter);
-    for (const side of [-1, 1]) {
-      this._box(face, rearCeiling - top, rearLength, daylit, RUNNER.x + side * (LIFTS.maxX - LIFTS.minX - face) / 2,
-        top, rearCenter);
-    }
+    this._box(LIFTS.maxX - LIFTS.minX, LOBBY.h - top, rearLength, daylit, RUNNER.x, top, rearCenter);
     const strip = new THREE.MeshBasicMaterial({ color: '#fffaf0' });
-    this._box(0.07, 0.014, 1.54, strip, LIFTS.maxX - 0.51, rearCeiling - 0.012, rearCenter);
+    this._box(0.07, 0.014, 1.54, strip, LIFTS.maxX - 0.51, top - 0.012, rearCenter);
     const lamps = new THREE.MeshBasicMaterial({ map: tripleTexture() });
-    for (let z = vestibuleEnd + 0.9; z < LIFTS.maxZ; z += 2.45) {
-      const trim = this._flat(0.27, 0.09, lamps, RUNNER.x, z, top - 0.002);
+    for (const z of [-2.02, -0.32, 1.38]) {
+      const trim = this._flat(0.29, 0.095, lamps, RUNNER.x, z, top - 0.002);
       trim.rotation.x = Math.PI / 2;
+    }
+    const detector = new THREE.Mesh(new THREE.CylinderGeometry(.044, .050, .009, 20),
+      new THREE.MeshStandardMaterial({ color: '#ccc8bd', emissive: '#555349', roughness: .86 }));
+    detector.position.set(RUNNER.x, top - .005, -.67);
+    g.add(detector);
+    const pinLight = new THREE.MeshBasicMaterial({ color: '#faf7ed' });
+    for (const z of [-4.53, -5.78]) {
+      for (const x of [RUNNER.x - .67, RUNNER.x + .67]) {
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(.032, 12), pinLight);
+        lens.rotation.x = Math.PI / 2;
+        lens.position.set(x, top - .003, z);
+        g.add(lens);
+      }
     }
     // Each row: the wall's x, which way it faces (+1: towards +x), where it ends, its lifts.
     const rows = [
@@ -1416,11 +1430,13 @@ export class Lobby {
         notice.rotation.y = s * Math.PI / 2;
         g.add(notice);
       }
-      const wash = new THREE.Mesh(new THREE.PlaneGeometry(length, 0.20), coveReturn);
+      const wash = new THREE.Mesh(new THREE.PlaneGeometry(length, 0.22), coveReturn);
       wash.rotation.y = s * Math.PI / 2;
-      wash.position.set(at(face + 0.002), top + 0.02, centerZ);
+      wash.position.set(at(face + 0.002), top + 0.07, centerZ);
       g.add(wash);
-      this._box(0.11, 0.012, length, cove, at(0.265), top + 0.16, centerZ, { cast: false });
+      const ledge = this._flat(length, recess - face, coveReturn,
+        at((face + recess) / 2), centerZ, top + .178);
+      ledge.rotation.set(Math.PI / 2, 0, s * Math.PI / 2);
     }
     this._boundRunner(RUNNER);
   }
@@ -3045,18 +3061,35 @@ function brushedTexture() {
   return tex(c);
 }
 
-/** A square ceiling trim with three lamp heads. */
+function ceilingWashMaterial(colors) {
+  const [plaster, brush] = canvas(8, 128);
+  const gradient = brush.createLinearGradient(0, 0, 0, plaster.height);
+  colors.forEach((color, index) => gradient.addColorStop(index / (colors.length - 1), color));
+  brush.fillStyle = gradient;
+  brush.fillRect(0, 0, plaster.width, plaster.height);
+  const map = tex(plaster, false);
+  return new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: '#b9b8b3', roughness: .94 });
+}
+
+/** Recessed triple downlight with a narrow bezel and three polished reflector cups. */
 function tripleTexture() {
-  const [c, x] = canvas(128, 48);
-  x.fillStyle = '#d8d8d6';
-  x.fillRect(0, 0, 128, 48);
-  x.fillStyle = '#2a2a2b';
-  x.fillRect(4, 4, 120, 40);
-  for (let k = 0; k < 3; k++) {
-    x.fillStyle = '#fff8ea';
-    x.beginPath();
-    x.arc(24 + k * 40, 24, 11, 0, Math.PI * 2);
-    x.fill();
+  const [c, ctx] = canvas(192, 62);
+  ctx.fillStyle = '#a7a59d';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = '#282823';
+  ctx.fillRect(2, 2, 188, 58);
+  for (const x of [35, 96, 157]) {
+    const cup = ctx.createRadialGradient(x - 3, 26, 3, x, 31, 25);
+    cup.addColorStop(0, '#fffdf4');
+    cup.addColorStop(.38, '#fffbed');
+    cup.addColorStop(.57, '#bfbeb2');
+    cup.addColorStop(.76, '#64635e');
+    cup.addColorStop(.90, '#d2d0c8');
+    cup.addColorStop(1, '#383a37');
+    ctx.fillStyle = cup;
+    ctx.beginPath();
+    ctx.arc(x, 31, 25, 0, Math.PI * 2);
+    ctx.fill();
   }
   return tex(c, false);
 }
