@@ -289,6 +289,51 @@ function clockTower(batch,wall,m) {
   }
 }
 
+// Perkins&Will’s east elevation photo shows the low, warm wharf reflection
+// below blue sky, with tiny discontinuities at the gallery sash. Project the
+// bands in reflection space so they move with the player and tip up on open
+// awning lights. The reflector depth and band heights are photographic estimates.
+function galleryGlass(base) {
+  const glass=base.clone();
+  glass.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 galleryPosition;\n'+shader.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\n galleryPosition=(modelMatrix*vec4(transformed,1.0)).xyz;'
+    );
+    shader.fragmentShader='varying vec3 galleryPosition;\n'+shader.fragmentShader.replace(
+      '#include <envmap_fragment>', `#include <envmap_fragment>
+      vec2 galleryAxis=vec2(${cs.toFixed(8)},${sn.toFixed(8)});
+      float along=dot(galleryPosition.xz-vec2(-415.1,-229.2),galleryAxis);
+      float pane=floor(along / ${(201.6/88).toFixed(7)} + .001);
+      vec3 ray=reflect(normalize(galleryPosition-cameraPosition),inverseTransformDirection(normal,viewMatrix));
+      float facing=dot(ray.xz,vec2(galleryAxis.y,-galleryAxis.x));
+      if(facing>.035){
+        float travel=32.0/max(facing,.035);
+        float offset=dot(ray.xz,galleryAxis)*travel+along;
+        float h=galleryPosition.y+ray.y*travel+.15*sin(pane*7.19);
+        float blur=clamp(fwidth(h),.055,.85);
+        float roof=5.25+.13*sin(offset*.47)+.09*sin(offset*1.3);
+        float face=smoothstep(.5-blur,.5+blur,h)*(1.0-smoothstep(roof-blur,roof+blur,h));
+        float panes=1.0-smoothstep(.37,.49,abs(fract(offset/4.15)-.5));
+        float clerestory=smoothstep(3.75-blur,3.75+blur,h)*(1.0-smoothstep(4.45-blur,4.45+blur,h));
+        vec3 image=mix(vec3(.22,.27,.34),vec3(.12,.18,.29),smoothstep(6.0,28.0,h));
+        vec3 wharf=mix(vec3(.48,.405,.31),vec3(.13,.15,.16),panes*clerestory*.80);
+        float lowerWindows=smoothstep(1.0-blur,1.0+blur,h)*(1.0-smoothstep(1.98-blur,1.98+blur,h));
+        wharf=mix(wharf,vec3(.18,.17,.15),lowerWindows*panes*.64);
+        float cap=1.0-smoothstep(.1,.23+blur,abs(h-roof));
+        image=mix(image,wharf,face);
+        image=mix(image,vec3(.67,.61,.52),cap);
+        float water=1.0-smoothstep(.32-blur,.32+blur,h);
+        image=mix(image,vec3(.13,.19,.21),water);
+        image*=mix(vec3(1.0),vec3(.63,.70,.92),smoothstep(8.1,9.3,galleryPosition.y));
+        float angleMix=smoothstep(.035,.23,facing);
+        outgoingLight=mix(outgoingLight,image,.69*angleMix);
+      }`
+    );
+  };
+  return glass;
+}
+
 // The architects extended the second floor 10 feet over the plaza. The 22
 // lunettes, continuous gallery sash and roof lettering follow bay-side photos.
 function baysideElevation(parent,batch,wall,solid,m,glass) {
@@ -297,7 +342,8 @@ function baysideElevation(parent,batch,wall,solid,m,glass) {
   const shadedGlass=glass.clone();
   shadedGlass.color.set('#29343a');
   shadedGlass.reflectivity=.16;
-  const windowMaterials={...m,glass,sash:trim};
+  const gallery=galleryGlass(glass);
+  const windowMaterials={...m,glass:gallery,sash:trim};
   const openings=sidePassages.map(p=>[-p.hall[1],-p.hall[0]]).reverse();
   const halfWidth=100.8, pitch=halfWidth/11;
   for(let i=0;i<22;i++) {
@@ -307,12 +353,12 @@ function baysideElevation(parent,batch,wall,solid,m,glass) {
     arch(batch,east,windowMaterials,mid,8.05,9.14,r,14.79,0,true,true);
     for(let j=0;j<4;j++) {
       const u=a+j*pitch/4, end=u+pitch/4;
-      east.panel(glass,u,end,4.63,8.08,2.94);
+      east.panel(gallery,u,end,4.63,8.08,2.94);
       east.box(trim,u-.049,u+.049,4.57,8.2,2.90,3.06);
       east.panel(trim,u,end,5.35,5.40,3.015);
       if ((i+j)%3===0) {
         // Lower awning lights tilt out below the fixed gallery panes.
-        batch.quad(glass,east.point(u+.06,4.65,3.18),east.point(end-.06,4.65,3.18),
+        batch.quad(gallery,east.point(u+.06,4.65,3.18),east.point(end-.06,4.65,3.18),
           east.point(end-.06,5.35,3.01),east.point(u+.06,5.35,3.01));
         east.box(trim,u,end,4.62,4.68,3.01,3.19);
       }
