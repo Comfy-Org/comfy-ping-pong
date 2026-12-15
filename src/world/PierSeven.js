@@ -132,14 +132,14 @@ function deckShade(){
     ctx.strokeStyle=gray;ctx.lineWidth=thickness;ctx.beginPath();
     ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();
   }
-  const shadow=(u,v,h)=>[u+.84*h,v-.67*h];
+  const shadow=(u,v,h)=>[u-.94*h,v-.52*h];
   for(const [[u,v],[x,y]] of railEdges){
-    stroke(shadow(u,v,1.07),shadow(x,y,1.07),.078,'#aaa');
-    stroke(shadow(u,v,.84),shadow(x,y,.84),.050,'#bbb');
+    stroke(shadow(u,v,1.07),shadow(x,y,1.07),.078,'#686868');
+    stroke(shadow(u,v,.84),shadow(x,y,.84),.050,'#808080');
     const n=Math.max(1,Math.round(Math.hypot(x-u,y-v)/1.8))*12;
     for(let j=0;j<n;j++){
       const t=j/n,a=u+(x-u)*t,b=v+(y-v)*t;
-      stroke(shadow(a,b,.04),shadow(a,b,j%12===0?1.24:.83),j%12===0?.096:.035,'#aaa');
+      stroke(shadow(a,b,.04),shadow(a,b,j%12===0?1.24:.83),j%12===0?.096:.035,'#858585');
     }
   }
   ctx.lineCap='round';
@@ -150,9 +150,17 @@ function deckShade(){
   }
   for(const [u,v] of benches){
     const back=u+(u< -250.3?.23:-.23);
-    stroke(shadow(back,v-.95,.81),shadow(back,v+.95,.81),.22,'#aaa');
-    stroke(shadow(u,v-.92,.44),shadow(u,v+.92,.44),.51,'#999');
-    for(const end of [-.85,.85])stroke([u,v+end],shadow(u,v+end,.44),.12,'#aaa');
+    for(const y of [.54,.69,.83]){
+      stroke(shadow(back,v-.99,y),shadow(back,v+.99,y),.095,'#636363');
+    }
+    stroke(shadow(u,v-.99,.44),shadow(u,v+.99,.44),.51,'#585858');
+    for(const end of [-.93,.93]){
+      for(const foot of [-.25,.24]){
+        stroke([u+foot,v+end],shadow(u,v+end,.28),.053,'#686868');
+      }
+      stroke(shadow(u-.2,v+end,.44),shadow(u,v+end,.74),.045,'#707070');
+      stroke(shadow(u,v+end,.74),shadow(u+.22,v+end,.44),.045,'#707070');
+    }
   }
   const map=new THREE.CanvasTexture(canvas),c=Math.cos(axisAngle),s=Math.sin(axisAngle);
   const [originX,originZ]=xy([-265,14]);
@@ -245,12 +253,28 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
   for (const slat of m.slats) {
     slat.userData.wallTiling = false;
     slat.userData.groundTiling = true;
+    slat.onBeforeCompile=shader=>{
+      shader.vertexShader='varying float sunBleachedFace;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\n sunBleachedFace = max(normal.y, 0.0);');
+      shader.fragmentShader='varying float sunBleachedFace;\n'+shader.fragmentShader.replace(
+        '#include <map_fragment>',`#include <map_fragment>
+          float grain = dot(diffuseColor.rgb,vec3(.21,.72,.07));
+          diffuseColor.rgb = mix(diffuseColor.rgb,grain*vec3(1.38,1.39,1.42),sunBleachedFace*.78);`);
+    };
   }
   const wood=new THREE.TextureLoader().load(new URL('./textures/pier-seven-deck.webp',import.meta.url).href);
   wood.wrapS=wood.wrapT=THREE.RepeatWrapping;wood.colorSpace=THREE.SRGBColorSpace;wood.anisotropy=8;
   const c=Math.cos(axisAngle),s=Math.sin(axisAngle);
   wood.matrixAutoUpdate=false;wood.matrix.set(c/7.68,-s/7.68,0,s/4.8,c/4.8,0,0,0,1);
-  const timber=new THREE.MeshStandardMaterial({map:wood,color:'#ccab92',bumpMap:wood,bumpScale:.016,aoMap:deckShade(),aoMapIntensity:.94,roughness:.90,side:THREE.DoubleSide});
+  const timber=new THREE.MeshStandardMaterial({map:wood,color:'#f2e6d8',bumpMap:wood,bumpScale:.016,aoMap:deckShade(),aoMapIntensity:.94,roughness:.90,side:THREE.DoubleSide});
+  // These are shadows cast by the fixed iron and timber furniture in
+  // daylight. Ambient occlusion alone only shades indirect light.
+  timber.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',
+      `#include <aomap_fragment>
+       reflectedLight.directDiffuse *= mix(vec3(.29,.34,.43),vec3(1.0),ambientOcclusion);
+       reflectedLight.directSpecular *= ambientOcclusion;`);
+  };
   timber.userData.groundTiling=true;
   ground.floor(concrete,apron.map(xy),.054);
   ground.floor(roads,[[-235,-5.75],[-263,-5.51],[-263,-12.35],[-235,-12.8]].map(xy),.049);
@@ -273,7 +297,7 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
     [1.119,.032],[1.146,.029],[1.152,.047],[1.169,.046],[1.186,.028],
     [1.197,.044],[1.22,.059],[1.244,.061],[1.266,.052],[1.287,.034],[1.296,0]],14));
   instanceFixture(parent,'Pier 7 lamps',lampSites.map(p=>placement(xy(p))),b=>lantern(b,m));
-  const benchFinish = {slats:m.slats, iron:solid('#566b67',.39)};
+  const benchFinish = {slats:m.slats, iron:solid('#566b67',.39), rubbed:solid('#96a89f',.34)};
   benchFinish.iron.emissive.set('#182823');
   instanceFixture(parent,'Pier 7 benches',benches.map(p=>placement(xy(p),Math.PI/2-axisAngle+(p[0]<-250.3?Math.PI:0))),
     (b,w)=>parkBench(b,w,benchFinish,true));
