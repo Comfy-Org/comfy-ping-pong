@@ -2,14 +2,17 @@
 // waterside fence (555683852). Local coordinates match the carousel court.
 import * as THREE from 'three';
 import {beam, finishPierTimber, pierGallerySpan, turned} from './WaterfrontFixtures.js';
+import {buildViewingDeck, addViewingDeckObstacles, viewingRailMesh} from './Pier39ViewingDeck.js';
 import {buildKDock} from './Pier39KDock.js';
 import {printedDisplay} from './ShopFixtures.js';
 
 // The western perimeter follows Building K and the fence beside the haul-out.
 const westWall=[[149.89,1],[146.70,1],[146.70,-7.85],[143.95,-7.85],
-  [143.95,-11.66],[139.37,-16.16],[135.65,-16.16],[135.65,-20.58],
-  [112.85,-20.71],[112.85,-14.43],[109.56,-14.42],[109.56,-16.45],[104,-16.45]];
-const waterEdge=[[104,-25.07],[143.40,-24.65],[146.41,-19.30],[160.67,-5.09],[160.60,1.0],[160.34,16.17],[160.38,22.96],[164.73,27.48],
+  [143.95,-11.66],[139.37,-16.16],[135.65,-16.16],[135.65,-14.31],
+  [109.56,-14.43],[109.56,-14.90],[108.70,-14.90],[108.70,-11.54],
+  [91.90,-11.54],[91.90,-15.65],[90.70,-15.65]];
+const westFence=[[90.70,-20.43],[96.91,-20.39],[99.52,-25.12],[143.40,-24.65]];
+const waterEdge=[...westFence,[146.41,-19.30],[160.67,-5.09],[160.60,1.0],[160.34,16.17],[160.38,22.96],[164.73,27.48],
   [164.59,44.80],[164.56,50.96],[159.97,55.67],[159.95,63.2]];
 const seamLeft=[120.59,24.05],seamRight=[120.59,31.96];
 const passage=[seamLeft,[141.8,24.05],[142.08,19.57],[149.89,19.58],
@@ -24,6 +27,7 @@ const scopeSites=[[163.48,32.72],[163.41,39.45]];
 const lamp=[162.88,36.80];
 
 export function addBayViewObstacles(block){
+  addViewingDeckObstacles(block);
   for(const [name,sites,r] of [['Pier 39 flagstaff',flagSites,.13],['Bay viewing scope',scopeSites,.26],['Bay View lamp',[lamp],.16]]){
     for(const [u,d] of sites)block(name,u-r,d-r,u+r,d+r);
   }
@@ -53,6 +57,7 @@ export function buildBayView(batch,parent,front,wall,point,ground,boards,solid){
   paving.userData.groundTiling=true;
   finishPierTimber(front,timber,darkWood);
   ground.floor(paving,apron.map(([u,d])=>point(u,d)),.088);
+  const mesh=viewingRailMesh(front);
   for(let i=1;i<waterEdge.length;i++){
     const edge=wall(point(...waterEdge[i-1]),point(...waterEdge[i]));
     edge.box(darkWood,0,edge.length,-.88,.12,-.12,.12);
@@ -62,12 +67,17 @@ export function buildBayView(batch,parent,front,wall,point,ground,boards,solid){
     for(let j=0;j<bays;j++){
       const start=j*edge.length/bays;
       edge.box(darkWood,start-.067,start+.067,-.89,1.16,-.068,.068);
+      if(i<westFence.length){
+        edge.panel(mesh,start+.065,(j+1)*edge.length/bays-.065,.217,1.105,.003);
+        continue;
+      }
       for(let picket=1;picket<13;picket++){
         const along=start+edge.length/bays*picket/13;
         edge.box(timber,along-.024,along+.024,.22,1.10,-.025,.025);
       }
     }
   }
+  buildViewingDeck({batch,parent,front,point,wall,ground,boards,timber,darkWood,iron,silver,solid,paving});
   buildKDock(parent,batch,wall,point,front,solid);
   // Two upper crossings over the lower path, from mapped ways 1232081360/62.
   for(const [a,b] of [[[126.39,33.57],[126.43,25.81]],[[136.07,33.62],[141.23,27.03]],

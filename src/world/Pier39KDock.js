@@ -136,6 +136,15 @@ export function buildKDock(parent,batch,wall,point,front,solid){
       turned(batch,post,x,z,[[-2.45,.19],[-.24,.18]],10);
     }
   }
+  // The West Marina floating breakwater (OSM 23605140) closes the corner
+  // across the K-Dock view. A low concrete face sits in front of its piles.
+  const breakwater=wall(point(156.95,-145.88),point(180.01,-21.02));
+  const concrete=solid('#aaa99b');
+  breakwater.box(concrete,0,breakwater.length,-2.27,-1.30,-1.08,1.08);
+  for(let along=1;along<breakwater.length;along+=4.8){
+    const [x,,z]=breakwater.point(along,0,.98);
+    turned(batch,post,x,z,[[-2.45,.18],[-1.14,.16]],10);
+  }
   for(const [u,d] of [[110,-49],[125,-48],[139,-47]]){
     const [x,z]=point(u,d);
     turned(batch,edge,x,z,[[-2.55,.21],[.45,.18],[.50,.17]],12);
