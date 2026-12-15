@@ -50,3 +50,24 @@ for(const x of [-.69,.69]){
 }
 dining.add('satin','#3a3938',span([-.69,.19,-.016],[.69,.222,.016],.002));
 await dining.save(output+'/dining_table_wood_kitchen.glb',{size:[1.8,.760,.9]});
+
+// At 1:00 the armless black chairs have horizontal padded channels, with a
+// continuous upholstered back behind them and a separate rounded seat.
+const blackChair=prop('dining_chair_black_kitchen');
+blackChair.add('satin','#292a2b',span([-.215,.401,-.208],[.215,.459,.246],.020));
+blackChair.add('satin','#29292c',profile([[-.257,.443],[-.190,.443],
+  [-.218,.928],[-.243,.950],[-.268,.934]],-.202,.202,.006,2));
+for(let row=0;row<8;row++){
+  const y=.464+row*.059, z=-.184-row*.004;
+  blackChair.add('satin','#323337',profile([[z-.027,y],[z-.007,y],[z+.006,y+.011],
+    [z+.008,y+.037],[z+.003,y+.047],[z-.008,y+.055],[z-.027,y+.055]],
+    -.202,.202,.004,2));
+}
+for(const side of [-1,1]){
+  for(const end of [-1,1]){
+    blackChair.add('satin','#333438',rod([side*.214,.009,end*.259],
+      [side*.181,.417,end*.168],.010,10));
+  }
+  blackChair.add('satin','#37383a',rod([side*.18,.396,-.183],[side*.18,.396,.175],.012));
+}
+await blackChair.save(output+'/dining_chair_black_kitchen.glb',{size:[.447,.943,.538]});

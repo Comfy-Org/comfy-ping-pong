@@ -175,7 +175,7 @@ for (const offset of [-1.01,1.01])
   kitchenProp('green_booth.glb', 0.36, 0, diningZ+offset, 90);
 kitchenProp('dining_table_wood_kitchen.glb', 1.26, 0, diningZ, 90);
 for (const z of [diningZ - 0.48, diningZ + 0.48])
-  kitchenProp('dining_chair_black.glb', 2.08, 0, z, -90);
+  kitchenProp('dining_chair_black_kitchen.glb', 2.08, 0, z, -90);
 // The reverse view at 1:01 shows a round pedestal at each end of the wood table.
 for (const offset of [-1.49,1.49]) {
   kitchenProp('cafe_table_kitchen.glb', 1.22, 0, diningZ+offset);
