@@ -36,6 +36,12 @@ replayed), and you can explore the office in third person:
 - **WASD / arrows** walk (relative to the camera) · **Shift** jog · **double-tap Shift and hold** sprint · **wheel** to zoom
 - **Camera:** click once and the mouse steers it, like most open-world games (Esc frees the cursor; dragging also works). Walking forward, it swings in behind you on its own.
 - Furniture and walls block you. Walk up to something and a prompt appears: **F** to interact.
+- **Edge hints:** some of what stops you has nothing to see (the pavement you can walk on ends where its survey does).
+  Come within a stride or two of any edge and a row of little soft mint pegs rises along it, a few inches high, each
+  with a faint glow under it; they fade as you walk away, and the ones you walk into brighten for a moment. They're
+  read from what `Explore.collide()` itself goes by (`walkLimits`), so they stand exactly where you stop
+  (`src/world/EdgeHints.js`). One draw call, no lights. **⋯ → Edge hints** turns them off on a touch screen;
+  `?hints=off` in the address does anywhere.
 - Back at your end of the ping-pong table, **F** resumes the match.
 - The card table is marked *soon*.
 - **Sit anywhere:** every chair, stool, sofa, booth and beanbag. Walk up and press **F**; any movement key, **F** or **Esc** stands you up.
@@ -55,7 +61,7 @@ things have controls on screen (`src/ui/TouchControls.js`, `src/ui/touch.css`). 
 - **Right thumb:** drag anywhere else to look around. Two fingers pinch to zoom.
 - **The pills on the right** are whatever the prompt is offering: sit, play, stand up, put a drink down, the elevator's
   floors. Each one presses its key, so a prompt added later has its button without any touch code.
-- **⋯** has the narrator, sound and the TV, and at the table the difficulty, aim assist and restart. **SUPER** appears
+- **⋯** has the narrator, sound, the TV and the edge hints, and at the table the difficulty, aim assist and restart. **SUPER** appears
   there when the meter's full, and **Walk away** is the table's F.
 - Added to the home screen, it opens without the browser's bars.
 
@@ -282,6 +288,7 @@ src/
   entities/                 Arena, Ball, Paddle
   ui/HUD.js, audio/Sfx.js   scoreboard/messages, sound effects
   ui/TouchControls.js       the stick, drag-to-look and a button per key, on a touch screen
+  world/EdgeHints.js        soft pegs along an edge you can't walk past, as you come near it
   render/Quality.js         how rich a picture to draw: a phone's is lighter (Low / Auto / High)
   render/Warmup.js          shaders built and pictures sent before you first look at a thing
   game/Loading.js           what the menu waits for before it lets you in

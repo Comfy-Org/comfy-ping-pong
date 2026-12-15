@@ -834,3 +834,15 @@ const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 function wrapAngle(a) {
   return Math.atan2(Math.sin(a), Math.cos(a));
 }
+
+/**
+ * What stops a walker, as collide() goes by it: the boxes it's pushed out of, the rectangles its
+ * centre keeps to, and how wide it is. For whatever has to agree with collide() about where the
+ * floor ends (world/EdgeHints.js draws it). It only reads: it's collide() that takes you up onto
+ * the raised walkway and down off it.
+ */
+export function walkLimits(explore, self = explore.game.players[explore.game.localSide]) {
+  const walkway = explore.world === 'lobby' ? explore.lobby?.frontage?.ground.raisedWalk : null;
+  const upper = walkway?.walkers.has(self) ? walkway : null;
+  return { colliders: upper?.colliders ?? explore.colliders, rects: upper?.rects ?? explore.rects, radius: RADIUS };
+}

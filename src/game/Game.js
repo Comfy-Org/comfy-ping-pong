@@ -23,6 +23,7 @@ import { DynamicResolution } from '../render/DynamicResolution.js';
 import { quality, tune, fitTextures } from '../render/Quality.js';
 import { Warmup } from '../render/Warmup.js';
 import { Loading } from './Loading.js';
+import { EdgeHints } from '../world/EdgeHints.js';
 
 /** Split a spin vector into topspin (+) / backspin (−) and sidespin, relative to travel. */
 function spinParts(vel, spin) {
@@ -114,6 +115,7 @@ export class Game {
     /** Players who have walked away from the table (the match pauses while anyone is away). */
     this.away = [false, false];
     this.explore = new Explore(this);
+    this.edgeHints = new EdgeHints(this); // where you can't walk, shown at your feet
 
     this._applyViewpoint();
     this._bindKeys();
@@ -675,6 +677,7 @@ export class Game {
       for (const c of this.controllers) c.update(dt, this);
     }
     this.explore.update(dt);
+    this.edgeHints.update(dt);
     this._showOpponent();
 
     // Hit-stop on a smash: the sim crawls for a moment (real time, not game time).
@@ -857,6 +860,7 @@ export class Game {
     quality.set(setting);
     this.resolution.configure(quality.profile);
     this._fitQuality(true);
+    this.edgeHints.refit();
     if (quality.profile.tv) this.tv?.wake();
   }
 

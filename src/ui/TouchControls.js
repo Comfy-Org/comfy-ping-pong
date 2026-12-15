@@ -139,6 +139,7 @@ export class TouchControls {
           <button type="button" data-key="P" data-is="demo">The computer plays for me <b></b></button>
           <button type="button" data-key="R" data-is="restart">Restart the match</button>
           <button type="button" data-is="full">Full screen <b></b></button>
+          <button type="button" data-is="hints">Edge hints <b></b></button>
           <div class="seg" data-is="quality" role="group" aria-label="Picture quality">
             <span>Picture</span>
             <button type="button" data-quality="low">Low</button>
@@ -187,6 +188,11 @@ export class TouchControls {
         this.game.setQuality(b.dataset.quality);
         this._readSheet();
       });
+    // The pegs along an edge you can't walk past (world/EdgeHints.js).
+    onTap(this.$('[data-is=hints]'), () => {
+      this.game.edgeHints.set(!this.game.edgeHints.on);
+      this._readSheet();
+    });
     onTap(this.$('[data-is=full]'), () => {
       const d = document;
       const root = d.documentElement;
@@ -483,10 +489,14 @@ export class TouchControls {
     set('assist', g.assist);
     set('demo', g.demo);
     set('full', document.fullscreenElement || document.webkitFullscreenElement);
+    set('hints', g.edgeHints?.on);
     row('tv').hidden = !tv;
     row('clip').hidden = !tv || !g.tv.items.length;
     row('level').hidden = row('demo').hidden = !ai;
     row('assist').hidden = row('restart').hidden = !atTable;
+    // (The pegs are for walking about: at the table there's nothing of them to switch, and no room for the row
+    // on a phone turned on its side.)
+    row('hints').hidden = atTable;
     row('full').hidden = !(document.fullscreenEnabled || document.webkitFullscreenEnabled);
     for (const b of row('level').children) b.classList.toggle('on', b.dataset.level === g.difficulty);
     for (const b of row('quality').querySelectorAll('button')) b.classList.toggle('on', b.dataset.quality === quality.setting);
