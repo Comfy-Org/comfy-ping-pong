@@ -178,6 +178,11 @@ function steuartPodium(parent, w, m, glazing, entryHeight) {
       w.box(m.podiumStone,left,right,hi,head+.01,depth-.16,.06);
       w.box(m.podiumStone,left,right,sill,lo,depth-.16,.06);
       w.panel(m.sash,span[0],span[1],lo,lo+.085,depth+.04);
+      // Thin projecting sills throw a line of shade under each window bank.
+      w.box(m.sash,span[0]-.018,span[1]+.018,lo-.031,lo+.019,depth,.125);
+      const joint=(left+right)/2;
+      w.panel(m.podiumJoint,joint-.009,joint+.009,hi,head,.064);
+      w.panel(m.podiumJoint,joint-.009,joint+.009,sill,lo,.064);
     }
     // Glazed double-height street bays are set back behind the stone piers.
     const setback = -2.32;
@@ -204,6 +209,27 @@ function steuartPodium(parent, w, m, glazing, entryHeight) {
     const u=i*width, left=Math.max(0,u-.51),right=Math.min(w.length,u+.51);
     w.box(m.podiumStone,left,right,.02,entryHeight,-2.36,.09);
     w.box(m.podiumStone,left,right,entryHeight,podiumHeight,i<=1?-1.70:-.35,.09);
+    for(let course=0;course<=4;course++){
+      const y=entryHeight+course*floorPitch-.20;
+      w.panel(m.podiumJoint,left,right,y,y+.017,.094);
+    }
+  }
+  // The terrace rail reads against the tower windows in the bocce photograph.
+  // Set it behind the coping; bays, height and spindle pitch are estimates.
+  const rail=m.podiumRail, inset=-.42, top=podiumHeight+.91;
+  w.box(m.podiumStone,0,w.length,podiumHeight,podiumHeight+.06,-.44,.115);
+  w.box(rail,.10,w.length-.10,top-.043,top,inset-.034,inset+.034);
+  w.box(rail,.10,w.length-.10,podiumHeight+.14,podiumHeight+.168,inset-.02,inset+.02);
+  const intervals=Math.ceil((w.length-.20)/1.40);
+  const pitch=(w.length-.20)/intervals;
+  for(let i=0;i<=intervals;i++){
+    const start=.10+i*pitch;
+    w.box(rail,start-.018,start+.018,podiumHeight+.04,top,inset-.019,inset+.019);
+    if(i===intervals)break;
+    for(let j=1;j<10;j++){
+      const u=start+j*pitch/10;
+      w.panel(rail,u-.007,u+.007,podiumHeight+.16,top-.035,inset);
+    }
   }
 }
 
@@ -399,6 +425,9 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
   materials.frame.emissive.set('#8f959a');
   materials.frame.emissiveIntensity = .68;
   const podiumRing = footprint(podium);
+  materials.podiumJoint = solid('#abb6ba');
+  materials.podiumJoint.emissive.set('#6c787c');
+  materials.podiumRail = solid('#535f60',.44);
   materials.podiumStone = solid('#e0e5e7');
   materials.podiumStone.emissive.set('#b0c4d7');
   materials.podiumStone.emissiveIntensity = .82;
