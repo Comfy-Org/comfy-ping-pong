@@ -112,6 +112,16 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
   for(let y=.26;y<3.41;y+=.19)f.panel(rail,0,span,y,y+.014,.267);
   const displayGlass=glass.clone();
   displayGlass.transparent=true;displayGlass.depthWrite=false;displayGlass.opacity=.17;
+  // Captured from the existing boardwalk at the entrance. The door reflects
+  // the opposite shops while the fittings behind its clear panes stay visible.
+  const reflection=new THREE.TextureLoader().load(new URL('./textures/pier-39-bakery-door-probe.webp',import.meta.url).href);
+  reflection.colorSpace=THREE.SRGBColorSpace;
+  reflection.mapping=THREE.EquirectangularReflectionMapping;
+  const doorGlass=displayGlass.clone();
+  doorGlass.envMap=reflection;doorGlass.reflectivity=.78;doorGlass.opacity=.38;
+  doorGlass.color.set('#849497');doorGlass.forceSinglePass=true;
+  const aluminum=solid('#c5c5bf',.51),jamb=solid('#858683',.47);
+  const labelRed=solid('#a85648'),labelOchre=solid('#b28b56');
   const rack=solid('#453b32'),wallPaint=solid('#8c6346'),crust=solid('#ffffff');
   crust.map=new THREE.TextureLoader().load(new URL('./textures/pier-39-bread-crust.webp',import.meta.url).href);
   crust.map.colorSpace=THREE.SRGBColorSpace;
@@ -119,7 +129,7 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
   const windowLight=solid('#f4cc7c');windowLight.emissive.set('#ffb54e');windowLight.emissiveIntensity=.64;
   const loaves=[];
   for(let i=0;i<5;i++){
-    const a=.29+i*2.29,b=a+2.02,bottom=i===3?.10:.53,face=i===3?.40:.74;
+    const a=.29+i*2.29,b=a+2.02,bottom=i===3?.10:.53,face=i===3?.66:.74;
     f.box(sash,a-.07,a,bottom,2.98,.27,face);
     f.box(sash,b,b+.07,bottom,2.98,.27,face);
     f.box(sash,a,b,bottom,bottom+.066,.27,face);
@@ -164,11 +174,16 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
           }
         }
       }else if(i===3){
-        for(const y of [.94,1.20,1.46]){
-          f.box(rack,a+1.10,b-.06,y-.025,y,.29,.39);
-          for(let j=0;j<4;j++){
-            const u=a+1.14+j*.18;
-            f.box(j%2?paper:card,u,u+.13,y,y+.12+.025*j,.30,.38);
+        f.panel(wallPaint,a+.98,b-.025,.72,2.37,.28);
+        for(const u of [a+1.01,b-.06])f.box(iron,u,u+.023,.70,2.26,.30,.33);
+        for(const [row,y] of [.82,1.18,1.57,1.94].entries()){
+          f.box(rack,a+.99,b-.035,y-.032,y,.30,.55);
+          f.box(jamb,a+.99,b-.035,y-.025,y-.013,.55,.56);
+          for(let j=0;j<5;j++){
+            const u=a+1.055+j*.173,h=.11+.034*((row+j)%3);
+            const wrapper=[labelOchre,paper,labelRed][(row*2+j)%3];
+            f.box(wrapper,u,u+.136,y,y+h,.36,.48);
+            f.panel(card,u+.025,u+.111,y+.037,y+.066,.483);
           }
         }
       }else{
@@ -177,7 +192,7 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
       }
       f.box(windowLight,a+.04,b-.04,2.36,2.40,.29,.40);
     }
-    f.panel(displayGlass,a,b,bottom+.066,2.63,face+.008);
+    f.panel(i===3?doorGlass:displayGlass,a,b,bottom+.066,2.63,face+.008);
     f.panel(transom,a,b,2.67,2.92,face+.013);
     for(let u=a+.07;u<b-.10;u+=.225){
       f.panel(glass,u,u+.18,2.70,2.80,face+.018);
@@ -186,12 +201,24 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
     f.box(mullion,a-.08,a+.015,bottom,3.02,face+.015,face+.05);
     f.box(mullion,b-.015,b+.08,bottom,3.02,face+.015,face+.05);
     f.box(mullion,a-.08,b+.08,2.93,3.02,face+.015,face+.05);
-    f.box(sash,(a+b)/2-.025,(a+b)/2+.025,bottom,2.65,face+.012,face+.034);
-    f.box(sash,a,b,1.12,1.16,face+.014,face+.038);
     if(i===3){
-      f.box(mullion,a,b,.10,.27,face+.015,face+.06);
-      f.box(mullion,(a+b)/2-.035,(a+b)/2+.035,.10,2.43,face+.015,face+.060);
-      f.box(gold,(a+b)/2-.11,(a+b)/2-.085,.89,1.19,face+.060,face+.114);
+      const stile=a+.99;
+      f.box(aluminum,a,a+.075,.10,2.48,face+.012,face+.060);
+      f.box(aluminum,stile-.052,stile+.052,.10,2.48,face+.012,face+.060);
+      f.box(aluminum,a,stile,.10,.365,face+.011,face+.059);
+      f.box(jamb,a+.021,stile-.022,.107,.127,face+.059,face+.071);
+      f.box(aluminum,a,stile,2.36,2.47,face+.012,face+.060);
+      f.box(jamb,b-.035,b,.10,2.43,face+.014,face+.053);
+      f.box(sash,stile+.052,b,.12,.74,face-.09,face-.018);
+      const grip=stile-.111;
+      for(const y of [.95,1.255])beam(batch,aluminum,p(grip,y,face+.056),p(grip,y,face+.135),.024);
+      beam(batch,aluminum,p(grip,.94,face+.132),p(grip,1.265,face+.132),.028);
+      const ink={weight:700,strokeColor:'#e5c4a5',strokeWidth:.045};
+      for(const [word,y] of [['ENTER',1.61],['HERE',1.48]])
+        text(word,a+.50,y,face+.025,.56,.15,'#aa5149','Arial, sans-serif',ink).renderOrder=2;
+    }else{
+      f.box(sash,(a+b)/2-.025,(a+b)/2+.025,bottom,2.65,face+.012,face+.034);
+      f.box(sash,a,b,1.12,1.16,face+.014,face+.038);
     }
   }
   const baked=new THREE.InstancedMesh(new THREE.SphereGeometry(1,18,14),crust,loaves.length);
