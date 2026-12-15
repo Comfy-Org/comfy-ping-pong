@@ -35,7 +35,7 @@ function paintedPanels(){
     for(let x=0;x<=256;x+=8)ctx.lineTo(x,156+12*Math.sin(x*.021+i)+8*Math.cos(x*.049+i));
     ctx.lineTo(256,256);ctx.lineTo(0,256);ctx.fill();
     ctx.fillStyle='#7297a3';ctx.fillRect(0,194,256,62);
-    if(i%3===0){
+    if(i===0){
       ctx.fillStyle='#af4b37';ctx.strokeStyle='#983c31';ctx.lineWidth=3;
       for(const x of [62,178]){
         for(const offset of [0,12])ctx.fillRect(x+offset,56,5,156);
@@ -47,45 +47,129 @@ function paintedPanels(){
         const t=(x-64)/116,y=58+292*t*(1-t);
         ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,168);ctx.stroke();
       }
-    }else if(i%3===1){
+    }else if(i===1){
       ctx.fillStyle='#e4d1aa';ctx.fillRect(117,77,24,99);ctx.fillRect(112,65,33,23);
       for(let x=117;x<141;x+=7){ctx.fillStyle='#625e54';ctx.fillRect(x,69,3,11);}
       for(let k=0;k<13;k++){const x=17*k,y=161+(k%3)*8;ctx.fillStyle=k%2?'#c8bba2':'#bc997a';ctx.fillRect(x,y,15,34);}
-    }else{
+    }else if(i===2){
       ctx.fillStyle='#b97a58';ctx.fillRect(67,116,117,61);
       for(const y of [84,111,140]){
         ctx.fillStyle='#546657';ctx.beginPath();ctx.moveTo(45,y+13);ctx.quadraticCurveTo(84,y+18,125,y-18);
         ctx.quadraticCurveTo(167,y+16,208,y+9);ctx.lineTo(192,y+19);ctx.lineTo(60,y+23);ctx.fill();
       }
+    }else if(i===3){
+      // Palace of Fine Arts: lagoon, open colonnade and copper dome.
+      const column=(x,y,h,w)=>{
+        ctx.fillStyle='#ab805f';ctx.fillRect(x-1,y,w+2,h);
+        ctx.fillStyle='#e1be8b';ctx.fillRect(x+1,y,w*.46,h);
+        ctx.fillRect(x-2,y-3,w+4,4);ctx.fillRect(x-2,y+h-3,w+4,4);
+      };
+      ctx.fillStyle='#657b58';ctx.fillRect(0,151,256,43);
+      for(const x of [11,30,49,68,173,192,211,230])column(x,133,51,7);
+      for(const x of [7,170]){ctx.fillStyle='#dbb68d';ctx.fillRect(x,125,78,9);}
+      for(const x of [80,94,151,165])column(x,100,83,9);
+      ctx.fillStyle='#aa8064';ctx.fillRect(75,88,103,13);
+      ctx.fillStyle='#d4b18a';ctx.fillRect(81,76,91,14);
+      const dome=ctx.createLinearGradient(85,58,166,72);
+      dome.addColorStop(0,'#bf937f');dome.addColorStop(.45,'#ddc1a2');dome.addColorStop(1,'#937667');
+      ctx.fillStyle=dome;ctx.beginPath();ctx.ellipse(127,78,43,30,0,Math.PI,2*Math.PI);ctx.fill();
+      ctx.fillStyle='#e2bf96';ctx.fillRect(74,99,106,4);
+      ctx.fillStyle='#b99678';ctx.fillRect(76,183,103,6);
+      ctx.globalAlpha=.42;ctx.save();ctx.translate(0,388);ctx.scale(1,-1);
+      ctx.drawImage(c,i*256+4,139,248,54,4,139,248,54);ctx.restore();ctx.globalAlpha=1;
+    }else if(i===4){
+      // Alcatraz from the bay, the cellhouse and the slender lighthouse.
+      ctx.fillStyle='#8a8978';ctx.beginPath();ctx.moveTo(1,201);
+      ctx.lineTo(50,172);ctx.lineTo(104,153);ctx.lineTo(161,152);
+      ctx.lineTo(218,177);ctx.lineTo(252,200);ctx.fill();
+      ctx.fillStyle='#e4d8b9';ctx.fillRect(61,138,98,25);
+      ctx.fillStyle='#a1886e';ctx.fillRect(60,135,101,4);
+      ctx.fillStyle='#706e67';
+      for(let x=65;x<155;x+=7)for(const y of [143,152])ctx.fillRect(x,y,3,5);
+      ctx.fillStyle='#ede4ce';ctx.beginPath();ctx.moveTo(171,159);ctx.lineTo(174,95);
+      ctx.lineTo(179,95);ctx.lineTo(183,159);ctx.fill();
+      ctx.fillStyle='#586166';ctx.fillRect(172,88,9,9);ctx.fillRect(170,86,13,3);
+    }else{
+      // Lombard Street's switchbacks between banks of hydrangeas.
+      ctx.fillStyle='#608262';ctx.beginPath();ctx.moveTo(11,250);
+      ctx.lineTo(77,74);ctx.lineTo(165,74);ctx.lineTo(248,250);ctx.fill();
+      ctx.beginPath();ctx.moveTo(115,80);ctx.bezierCurveTo(190,90,52,111,101,125);
+      ctx.bezierCurveTo(243,148,36,165,66,190);ctx.bezierCurveTo(76,207,197,208,197,246);
+      ctx.strokeStyle='#d7c9a7';ctx.lineWidth=15;ctx.stroke();
+      ctx.strokeStyle='#b67c69';ctx.lineWidth=10;ctx.stroke();
+      for(let k=0;k<87;k++){
+        const y=90+(k*33.7)%145,x=116+.43*(y-65)*Math.sin(k*2.41);
+        ctx.fillStyle=k%3?'#a58ba2':'#d1bfcd';ctx.fillRect(x,y,2.8,2);
+      }
     }
     // Clouds, reflected strokes and foreground shapes give the tiny paintings
     // a horizon and depth even from the boardwalk.
-    for(let k=0;k<53;k++){
+    for(let k=0;i!==5 && k<53;k++){
       const x=(k*47.17+i*11)%255,y=201+(k*13.3)%42;
       ctx.fillStyle=k%3?'rgba(235,222,177,.39)':'rgba(46,101,124,.55)';
       ctx.fillRect(x,y,3+k%11,1.4);
     }
-    if(i%2===0){
+    if(i===0 || i===4){
       for(let j=0;j<2;j++){
         const x=42+142*j,y=206-j*4;
         ctx.fillStyle='#f8ebd2';ctx.beginPath();ctx.moveTo(x,y-37);ctx.lineTo(x,y-2);ctx.lineTo(x-17,y-2);ctx.fill();
         ctx.fillStyle='#725044';ctx.fillRect(x-21,y,32,4);
       }
     }
-    for(let k=0;k<4;k++){
-      ctx.save();ctx.translate(k%2?251:5,k>=2?250:6);ctx.scale(k%2?-1:1,k>=2?-1:1);
-      ctx.fillStyle='#c29b62';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(80,0);
-      ctx.bezierCurveTo(60,18,39,3,25,25);ctx.bezierCurveTo(8,38,20,62,0,83);ctx.fill();
-      ctx.strokeStyle='#715031';ctx.lineWidth=3;
-      for(let j=0;j<3;j++){
-        ctx.beginPath();ctx.arc(13+j*11,12,6+j*.8,Math.PI,Math.PI*2.85);ctx.stroke();
-      }
-      ctx.restore();
-    }
-    for(let j=0;j<3;j++){ctx.strokeStyle=['#916436','#e2c783','#be9754'][j];ctx.lineWidth=5-j;ctx.strokeRect(3+j*5,3+j*5,250-j*10,250-j*10);}
+    framePainting(ctx,c,i);
     ctx.restore();
   }
   return c;
+}
+
+// Paint the relief and bulb sockets once per atlas tile. The moulding still
+// catches light at walking distance without a separate mesh for every bulb.
+function framePainting(ctx,atlas,index){
+  const scene=document.createElement('canvas');scene.width=scene.height=256;
+  scene.getContext('2d').drawImage(atlas,index*256,0,256,256,0,0,256,256);
+  const enamel=ctx.createLinearGradient(0,0,238,200);
+  enamel.addColorStop(0,'#b79b68');enamel.addColorStop(.27,'#f6e1ba');
+  enamel.addColorStop(.72,'#e4cb9e');enamel.addColorStop(1,'#b2966d');
+  ctx.fillStyle=enamel;ctx.fillRect(0,0,256,256);
+  const medallion=new Path2D();
+  medallion.moveTo(128,28);
+  medallion.bezierCurveTo(157,28,161,49,183,46);
+  medallion.bezierCurveTo(186,66,212,58,210,89);
+  medallion.bezierCurveTo(208,109,224,117,216,147);
+  medallion.bezierCurveTo(210,172,205,181,211,194);
+  medallion.bezierCurveTo(189,195,175,216,149,215);
+  medallion.quadraticCurveTo(128,234,107,215);
+  medallion.bezierCurveTo(81,216,67,195,45,194);
+  medallion.bezierCurveTo(51,181,46,172,40,147);
+  medallion.bezierCurveTo(32,117,48,109,46,89);
+  medallion.bezierCurveTo(44,58,70,66,73,46);
+  medallion.bezierCurveTo(95,49,99,28,128,28);medallion.closePath();
+  ctx.save();ctx.clip(medallion);ctx.drawImage(scene,32,24,192,200);ctx.restore();
+  for(const [color,width] of [['#77522c',7],['#f4cf80',4],['#9c713e',1.3]]){
+    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke(medallion);
+  }
+  for(const [x,y,sx,sy,tint] of [[0,0,1,1,'#37717b'],[256,0,-1,1,'#a45142'],
+    [0,256,1,-1,'#647b52'],[256,256,-1,-1,'#58754e']]){
+    ctx.save();ctx.translate(x,y);ctx.scale(sx,sy);
+    const vine=new Path2D();
+    vine.moveTo(18,81);vine.bezierCurveTo(41,70,18,41,56,35);
+    vine.bezierCurveTo(83,32,77,14,59,19);vine.bezierCurveTo(44,22,52,36,60,28);
+    vine.moveTo(35,52);vine.bezierCurveTo(5,54,17,25,29,28);
+    vine.bezierCurveTo(42,31,34,44,28,38);
+    for(const [color,width] of [['#94713e',6],['#eccc8c',4], [tint,2]]){
+      ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke(vine);
+    }
+    ctx.restore();
+  }
+  ctx.lineWidth=4;ctx.strokeStyle='#85582e';ctx.strokeRect(3,3,250,250);
+  ctx.lineWidth=2;ctx.strokeStyle='#ffdc8e';ctx.strokeRect(7,7,242,242);
+  for(let k=0;k<14;k++){
+    const offset=12+k*17.8;
+    for(const [x,y] of [[offset,5],[offset,251],[5,offset],[251,offset]]){
+      ctx.fillStyle='#906232';ctx.beginPath();ctx.arc(x,y,3.45,0,tau);ctx.fill();
+      ctx.fillStyle='#fff0bf';ctx.beginPath();ctx.arc(x-.6,y-.7,2.38,0,tau);ctx.fill();
+    }
+  }
 }
 
 function courtBuildings(front,wall,solid,glass,batch,point){
@@ -148,13 +232,21 @@ export function buildCarouselCourt(batch,parent,front,wall,solid,glass,point,dec
   profile(cream,[[.34,1.01],[.52,1.12],[2.83,1.12],[2.94,1.24],[3.22,.91],[5.68,.93]]);
   profile(red,[[5.20,2.96],[5.42,3.12],[5.60,3.09],[5.80,2.42]]);
   const panels=printedDisplay(parent,paintedPanels(),6,1,'Painted San Francisco carousel panels');
-  const wine=paint('#921926'),velvet=paint('#bd3240');
+  const wine=paint('#761626'),velvet=paint('#aa2539');
   const sectors=16;
   for(let i=0;i<sectors;i++){
     const a=tau*i/sectors,b=tau*(i+1)/sectors,m=i%2?ivory:blue;
     const roof=[[5.32,6.06],[4.22,6.14],[2.78,6.55],[1.52,7.14],[.86,7.73],[.70,7.94]];
     for(let j=1;j<roof.length;j++)skin(m,a,b,...roof[j-1],...roof[j]);
-    skin(m,a,b,.89,7.98,.05,9.38);
+    // Pressed seams follow the change of slope in the sheet-metal roof.
+    for(let j=1;j<roof.length;j++){
+      const [r0,y0]=roof[j-1],[r1,y1]=roof[j];
+      beam(batch,m,polar(r0,a,y0+.013),polar(r1,a,y1+.013),.032);
+    }
+    skin(ivory,a,b,.89,8.04,.05,9.38);
+    const mid=(a+b)/2;
+    batch.triangle(blue,polar(.91,a,8.05),polar(.91,b,8.05),polar(.43,mid,8.81));
+    batch.triangle(red,polar(.82,mid-.054,8.20),polar(.82,mid+.054,8.20),polar(.85,mid,8.12));
     const n=6;
     for(let j=0;j<n;j++){
       const alpha=a+(b-a)*j/n,beta=a+(b-a)*(j+1)/n;
@@ -168,11 +260,23 @@ export function buildCarouselCourt(batch,parent,front,wall,solid,glass,point,dec
     // inclined panels, so the ceiling is visible from the foot of the rail.
     const surface=(r0,h0,r1,h1)=>({point:(u,v)=>polar(r0+(r1-r0)*v,a+(b-a)*u,h0+(h1-h0)*v)});
     panels.add(surface(5.47,5.54,5.47,5.96),.035,0,0,.93,1,i%6);
-    panels.add(surface(3.09,5.42,5.26,5.52),.02,0,0,.96,1,(i+2)%6);
+    panels.add(surface(3.10,5.36,5.26,5.52),0,0,0,1,1,(i+2)%6);
     beam(batch,gold,polar(3.07,a,5.40),polar(5.29,a,5.53),.063);
     for(let j=0;j<4;j++){
       const t=a+(b-a)*j/4,e=a+(b-a)*(j+1)/4;
-      skin(j%2?wine:velvet,t,e,.86,5.67,3.11,5.32-.06*(j%2));
+      // A fan of deep velvet folds radiates from the hub. Each fold keeps
+      // its ridge and valley on the same edge as its neighbour.
+      const mid=(t+e)/2;
+      batch.quad(wine,polar(.86,t,5.65),polar(.86,mid,5.65),
+        polar(3.11,mid,5.22),polar(3.11,t,5.31));
+      batch.quad(velvet,polar(.86,mid,5.65),polar(.86,e,5.65),
+        polar(3.11,e,5.31),polar(3.11,mid,5.22));
+      const edgeY=angle=>5.36-.10*Math.pow(Math.sin((angle-a)*sectors),2);
+      const midAngle=(t+e)/2;
+      beam(batch,gold,polar(3.10,t,edgeY(t)),polar(3.10,midAngle,edgeY(midAngle)),.05);
+      beam(batch,gold,polar(3.10,midAngle,edgeY(midAngle)),polar(3.10,e,edgeY(e)),.05);
+      const bulb=polar(3.10,midAngle,edgeY(midAngle)-.025);
+      globe(lit,bulb[0],bulb[2],bulb[1],.039);
       const v=polar(3.25,t,3.14);
       globe(lit,v[0],v[2],v[1],.043);
     }
@@ -208,7 +312,7 @@ export function buildCarouselCourt(batch,parent,front,wall,solid,glass,point,dec
     if(i%2===0)beam(batch,gold,polar(2.04,a,y),polar(2.04,a,y+.70),.026);
   }
   panels.finish();
-  profile(red,[[7.87,.73],[7.92,.94],[8.04,.92],[8.08,.84]]);
+  profile(blue,[[7.87,.73],[7.92,.94],[8.04,.92],[8.08,.84]]);
   globe(red,cx,cz,9.52,.19);
 
   for(const [i,booth] of booths.entries()){
