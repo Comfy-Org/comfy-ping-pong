@@ -177,6 +177,10 @@ export function buildFloor(scene, shell, arena) {
   oakFloor({ minX: RECEPTION.minX, maxX: RECEPTION.maxX, minZ: SOUTH.minZ, maxZ: SOUTH.maxZ });
   const carpetTex = finishMap(new URL('./textures/office-loop-carpet.webp',import.meta.url).href);
   const carpet = mat(0xffffff, { map: carpetTex, bumpMap: carpetTex, bumpScale: .0025, roughness: 1 });
+  // The desk-aisle view at 0:43 resolves crosswise charcoal yarn through
+  // the lighter pile. The private rooms retain their own finer finish.
+  const deskPile=finishMap(new URL('./textures/desk-aisle-carpet.webp',import.meta.url).href);
+  const deskCarpet=mat(0xffffff,{map:deskPile,bumpMap:deskPile,bumpScale:.0017,roughness:.98});
   // Use metric UVs so the tile grid continues at the same scale across adjoining rectangles.
   const finish = (area, material, repeatMeters, height = 0, ceiling = false) => {
     const width = area.maxX - area.minX;
@@ -194,7 +198,7 @@ export function buildFloor(scene, shell, arena) {
   oakFloor({ ...TURN, maxX: END_MEETING.maxX, minZ: END_MEETING.maxZ });
   finish(END_MEETING, carpet, 1.2);
   g = wing;
-  for (const area of carpetAreas) finish(area, carpet, 1.2);
+  for (const area of carpetAreas) finish(area, DESK_AREAS.includes(area) ? deskCarpet : carpet, 1.2);
   g = floor;
   finish({...CONF,maxX:CONF_GLASS.s},carpet,1.2,.001);
   const aggregate=finishMap(new URL('./textures/office-kitchen-concrete.webp',import.meta.url).href);

@@ -85,7 +85,7 @@ for (const z of [6.7, 7.7, 8.7]) {
 
 
 // Furniture uses the desk's local axes, so a rotated desk carries its screens and chair with it.
-function workstation(x, z, heading, { dual = false, whiteBack = false, standing = false, zone = 'desks' } = {}) {
+function workstation(x, z, heading, { dual = false, whiteBack = false, standing = false, shelf = false, zone = 'desks' } = {}) {
   const radians = heading * Math.PI / 180;
   const place = (file, across, forward, height, rotation, extra) => {
     const px = x + across * Math.cos(radians) + forward * Math.sin(radians);
@@ -95,7 +95,8 @@ function workstation(x, z, heading, { dual = false, whiteBack = false, standing 
   const top = standing ? 1.06 : 0.74;
   place('standing_desk.glb', 0, 0, 0, 0, standing ? { scaleY: top / 0.74 } : {});
   for (const across of dual ? [-0.33, 0.33] : [0]) {
-    place(whiteBack ? 'monitor_white.glb' : 'monitor_black.glb', across, -0.21, top, 0, flat);
+    const monitor=shelf ? 'monitor_shelf.glb' : whiteBack ? 'monitor_white.glb' : 'monitor_black.glb';
+    place(monitor, across, shelf ? -.13 : -.21, top, 0, flat);
   }
   place('office_chair_mesh.glb', 0, 0.91, 0, 180);
 }
@@ -119,14 +120,14 @@ const aisleDeskX = GLASS_ROOMS[0].minX - aisleWidth - DESK_WIDTH / 2;
 const windowDeskX = aisleDeskX - 2 * DESK_WIDTH;
 const rowsToKitchen = [
   { z: -11.85, count: 3, raised: 2, whiteBack: 1 },
-  { z: -15.85, count: 3, raised: 1, whiteBack: 2 },
+  { z: -15.85, count: 3, raised: 1, whiteBack: 2, shelf: true },
   { z: -20.35, count: 3, raised: 1, whiteBack: 2 },
   { z: -25.20, count: 2, raised: -1, whiteBack: 1 },
 ];
-for (const { z, count, raised, whiteBack } of rowsToKitchen) {
+for (const { z, count, raised, whiteBack, shelf } of rowsToKitchen) {
   for (let seat = 0; seat < count; seat++) {
     const x = windowDeskX + seat * DESK_WIDTH;
-    workstation(x, z + 0.40, 0, { dual: seat === 0, standing: seat === raised });
+    workstation(x, z + 0.40, 0, { dual: seat === 0, standing: seat === raised, shelf: shelf && seat === raised });
     workstation(x, z - 0.40, 180, { whiteBack: seat === whiteBack });
   }
 }

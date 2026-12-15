@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 export function finishWorktops(desks) {
   const map=new THREE.TextureLoader().load(new URL('./textures/office-birch-worktop.webp',import.meta.url).href);
   map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
-  const birch=new THREE.Color('#eed1a0'), seen=new Set();
+  const birch=new THREE.Color('#d1b898'), edge=new THREE.Color('#b58f64'), seen=new Set();
   for(const {obj} of desks) obj.traverse(mesh=>{
     if(!mesh.isMesh || seen.has(mesh.geometry))return;
     seen.add(mesh.geometry);
@@ -20,7 +20,8 @@ export function finishWorktops(desks) {
       let u=.50,v=.05;
       if(wood){
         hasBirch=true;
-        color.setXYZ(i,birch.r,birch.g,birch.b);
+        const tint=Math.abs(normal.getY(i))>.66 ? birch : edge;
+        color.setXYZ(i,tint.r,tint.g,tint.b);
         if(Math.abs(normal.getY(i))>.66){
           u=.02+.96*(x/1.50+.5);v=.24+.74*(z/.75+.5);
         }else{
