@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import {beam,turned,finishPierTimber} from './WaterfrontFixtures.js';
 import {buildBakerySign} from './Pier39BakerySign.js';
+import {printedDisplay} from './ShopFixtures.js';
 import {curbLantern} from './PierBulkhead.js';
 import {facadeLettering} from './FacadeLettering.js';
 
@@ -66,6 +67,30 @@ function shadePorch(parent,f){
   geo.setIndex([0,1,2,0,2,3]);
   const shadow=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false}));
   shadow.name='Bakery porch shade';parent.add(shadow);
+}
+
+// Only the masthead and footer can be read in the operator photograph.
+function menuPaper() {
+  const canvas=document.createElement('canvas');
+  canvas.width=320; canvas.height=480;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#f0ede6';ctx.fillRect(0,0,320,480);
+  ctx.strokeStyle='#adaaa4';ctx.lineWidth=2;ctx.strokeRect(8,8,304,464);
+  ctx.textAlign='center';
+  ctx.fillStyle='#995152';ctx.font='bold 17px Georgia';ctx.fillText('LUNCH & DINNER',160,42);
+  ctx.fillStyle='#b99068';ctx.fillRect(30,52,260,2);
+  for(let col=0;col<2;col++) {
+    const x=25+col*143;
+    for(let group=0;group<5;group++) {
+      const y=74+group*67;
+      ctx.fillStyle='#947568';ctx.fillRect(x+19,y,77-(col+group)%3*8,3);
+      ctx.fillStyle='#9c9d96';
+      for(let line=0;line<4;line++)
+        ctx.fillRect(x+4+line%2*5,y+10+line*8,117-(group*9+col*21+line*13)%41,2);
+    }
+  }
+  ctx.fillStyle='#aa4e4a';ctx.font='bold 28px Georgia';ctx.fillText('B O U D I N',160,447);
+  return canvas;
 }
 
 export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving){
@@ -257,17 +282,27 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
     turned(batch,dark,x,z,[[2.75,.227],[2.78,.223],[2.82,.175],[2.86,.094],[2.90,.039]],16);
     turned(batch,light,x,z,[[2.753,.004],[2.753,.204]],16);
   }
-  for(const u of menuStands){
-    const depth=menuDepth;
-    for(const off of [-.185,.185])f.box(iron,u+off-.022,u+off+.022,.092,1.32,depth-.045,depth+.045);
-    f.box(dark,u-.242,u+.242,.54,1.53,depth-.036,depth+.05);
-    f.panel(paper,u-.202,u+.202,.60,1.41,depth+.057);
-    text('BOUDIN',u,1.30,depth+.061,.34,.082,'#91383b');
-    for(let i=0;i<9;i++){
-      const y=1.18-i*.051;
-      f.panel(i===0||i===5?sash:siding,u-.154,u+.151-.025*(i%3),y,y+.010,depth+.064);
+  const menus=printedDisplay(parent,menuPaper(),1,1,'Covered patio menu sheets');
+  for(const [i,u] of menuStands.entries()){
+    const d=menuDepth;
+    for(const off of [-.222,.222]){
+      f.box(iron,u+off-.014,u+off+.014,.092,1.51,d-.023,d+.023);
+      f.box(iron,u+off-.025,u+off+.025,.093,.108,d-.13,d+.13);
     }
+    f.box(dark,u-.244,u+.244,.57,1.38,d-.032,d+.036);
+    menus.add(f,u-.209,.609,d+.040,.418,.728,0);
+    // Twin peaks sit above a narrow open slot in the freestanding frames.
+    const crown=i===0?paper:sash;
+    f.box(dark,u-.244,u+.244,1.419,1.541,d-.032,d+.036);
+    batch.triangle(dark,p(u-.244,1.541,d+.036),p(u+.244,1.541,d+.036),p(u,1.697,d+.036));
+    f.panel(crown,u-.218,u+.218,1.441,1.531,d+.040);
+    batch.triangle(crown,p(u-.218,1.531,d+.040),p(u+.218,1.531,d+.040),p(u,1.667,d+.040));
+    for(const side of [-1,1])
+      beam(batch,dark,p(u,1.693,d+.012),p(u+side*.241,1.539,d+.012),.026);
+    if(i===0)seal(u,1.523,d+.045,.134);
+    else text('Peet’s Coffee',u,1.494,d+.045,.38,.067,'#e8e0c7','Georgia, serif');
   }
+  menus.finish();
   const umbrella=solid('#ad343b'),fold=solid('#85282e');
   const parasol=(j,y,r)=>p(10.52+r*Math.cos(j*Math.PI/8),y,1.41+r*Math.sin(j*Math.PI/8));
   beam(batch,iron,p(10.52,.09,1.41),p(10.52,2.87,1.41),.035);
