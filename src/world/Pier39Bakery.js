@@ -227,6 +227,25 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
       }
     }
   }
+  // Short runs of festoon lamps are tied back to the outer balcony
+  // uprights, visible above the sign in the boardwalk photograph.
+  for(const index of [3,5]){
+    const u0=.05+(span-.10)*index/8,run=(span-.10)/4;
+    let previous;
+    for(let i=0;i<=12;i++){
+      const t=i/12,u=u0+t*run;
+      const y=4.02+.36*t-.13*4*t*(1-t);
+      const d=patio+.25+.045*Math.sin(Math.PI*t);
+      const here=p(u,y,d);
+      if(previous)beam(batch,dark,previous,here,.012);
+      if(i%2===1){
+        const [x,,z]=here;
+        turned(batch,dark,x,z,[[y-.043,.017],[y-.018,.021],[y,.013]],8);
+        turned(batch,light,x,z,[[y-.104,0],[y-.095,.023],[y-.069,.029],[y-.044,.016]],10);
+      }
+      previous=here;
+    }
+  }
   const seal=buildBakerySign(batch,parent,f,solid,span*.51,patio+.42);
   f.box(mullion,7.10,9.38,2.43,3.29,.80,.89);
   f.panel(siding,7.18,9.30,2.50,3.22,.896);
