@@ -1,3 +1,4 @@
+import { postalLobbyZone } from './RinconPostalLobby.js';
 import { allowAnnexLandings, buildAnnexLandings } from './RinconAnnex.js';
 import { annexWalks, allowMissionFixtures, buildMissionSteuart, missionCrosswalks, missionHotelWalk } from './MissionSteuart.js';
 import { allowSteuartFixtures, buildSteuartJunction, junctionTracks } from './SteuartJunction.js';
@@ -105,6 +106,8 @@ export function marketApproachZone(x,z) {
   const pier=cruisePlazaZone(x,z) || northPointFrontZone(x,z) || pier23Zone(x,z) || pierNineteenZone(x,z) || pierHalfZone(x,z) || pierSevenZone(x,z) || pierFifteenZone(x,z) || pierNineZone(x,z) || broadwayWaterfrontZone(x,z) || pierFiveZone(x,z) || pierThreeZone(x,z) || pierOneZone(x,z);
   if (pier) return pier;
   if (onHarryBridgesPlaza(x,z)) return islandZone;
+  const postal=postalLobbyZone(x,z);
+  if (postal) return postal;
   if (x >= -233.5 && x <= -201.5 && z >= -80.1 && z <= 31) return annexZone;
   if (x >= -405 && x <= -228 && z >= -88 && z <= 7) return oneMarketZone;
   if (x >= -310 && x <= -227 && z >= -105.6 && z <= -100.4) return donCheeZone;
@@ -128,7 +131,7 @@ export function allowMarketApproach(extend, colliders) {
     }
   }
   allowFootprint(entranceApron,extend,.34);
-  allowAnnexLandings(extend);
+  allowAnnexLandings(extend,colliders);
   allowMissionFixtures(colliders);
   allowSteuartFixtures(colliders);
   allowBocceTerrace(extend,colliders);
