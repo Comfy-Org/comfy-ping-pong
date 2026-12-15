@@ -37,3 +37,16 @@ const back=[[-.325,.082],[.309,.082],[.325,.104],[.325,.401],[.313,.427],
 booth.add('matte','#979888',profile(back,-1,1,.015,3),{crease:48});
 booth.add('matte','#303132',span([-.967,0,-.29],[.967,.087,.288],.005));
 await booth.save(output+'/green_booth.glb',{size:[2,1.1,.65]});
+
+// The dining table between the two white pedestals has a walnut top, black
+// square-tube trestles and a low stretcher visible between the chairs.
+const dining=prop('dining_table_wood_kitchen',{walnut:{roughness:.38}});
+dining.add('walnut','#9e764f',span([-.90,.715,-.45],[.90,.760,.45],.005));
+for(const x of [-.69,.69]){
+  for(const z of [-.313,.313])
+    dining.add('satin','#373838',span([x-.020,0,z-.020],[x+.020,.714,z+.020],.003));
+  for(const y of [.018,.678])
+    dining.add('satin','#373838',span([x-.021,y,-.332],[x+.021,y+.035,.332],.003));
+}
+dining.add('satin','#3a3938',span([-.69,.19,-.016],[.69,.222,.016],.002));
+await dining.save(output+'/dining_table_wood_kitchen.glb',{size:[1.8,.760,.9]});

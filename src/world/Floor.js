@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { counterDisplay, islandSetting, linedBasket } from './OfficeKitchenFixtures.js';
+import { counterDisplay, diningSupplies, islandSetting, linedBasket } from './OfficeKitchenFixtures.js';
 import { addDeskWindowFinishes } from './OfficeWindowShades.js';
 import { addOfficeWindowTree } from './OfficeWindowTree.js';
 import { finishWorktops, keyboardCase, desktopMouse, firstDeskAccessories } from './OfficePeripherals.js';
@@ -776,6 +776,24 @@ export function buildFloor(scene, shell, arena) {
   solid(binX-.11,binX+.11,binZ-.11,binZ+.11,'booth wastebasket');
   boothSign(g, BOOTH_X, KITCHEN.maxZ - 0.42);
   g = floor;
+  const dining=arena.props.find(prop=>prop.file==='dining_table_wood_kitchen.glb');
+  if(dining){
+    dining.obj.traverse(mesh=>{
+      if(!mesh.isMesh || mesh.material.name!=='walnut')return;
+      const pos=mesh.geometry.attributes.position,uv=new Float32Array(pos.count*2);
+      for(let i=0;i<pos.count;i++){
+        uv[2*i]=(pos.getZ(i)+.45)*1.35;
+        uv[2*i+1]=(pos.getX(i)+.90)*.69+pos.getY(i)*.15;
+      }
+      mesh.geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+      mesh.material.map=veneer;mesh.material.needsUpdate=true;
+    });
+    const supplies=diningSupplies();
+    supplies.position.copy(dining.obj.position);
+    supplies.position.y=new THREE.Box3().setFromObject(dining.obj).max.y;
+    supplies.quaternion.copy(dining.obj.quaternion);
+    g.add(supplies);
+  }
   const island = arena.props.find(prop => prop.file === 'kitchen_island.glb');
   if (island) {
     island.obj.traverse(mesh=>{

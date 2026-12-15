@@ -145,3 +145,45 @@ export function islandSetting() {
   mesh.castShadow=mesh.receiveShadow=true;
   return mesh;
 }
+
+// Small standing items on the dining table in the view back from the lift at 1:01.
+export function diningSupplies(){
+  const parts=[];
+  const add=(geo,color,x,y,z)=>piece(parts,geo,new THREE.Color(color),x,y,z);
+  const bar=(from,to,r,color)=>{
+    const a=new THREE.Vector3(...from),b=new THREE.Vector3(...to),dir=b.clone().sub(a);
+    const g=new THREE.CylinderGeometry(r,r,dir.length(),6);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize()));
+    const center=a.lerp(b,.5);add(g,color,center.x,center.y,center.z);
+  };
+  // Open-sided green paper bag with a kraft interior and two loop handles.
+  const bag='#588270',kraft='#b69c77',bx=-.49,bz=-.23;
+  for(const side of [-1,1]){
+    add(new THREE.BoxGeometry(.255,.217,.004),bag,bx,.109,bz+side*.079);
+    add(new THREE.BoxGeometry(.251,.215,.002),kraft,bx,.109,bz+side*.076);
+    add(new THREE.BoxGeometry(.004,.216,.156),bag,bx+side*.127,.109,bz);
+    const handle=new THREE.CatmullRomCurve3([[-.06,.197],[-.055,.270],[0,.302],[.054,.268],[.06,.197]]
+      .map(([x,y])=>new THREE.Vector3(bx+x,y,bz+side*.073)));
+    add(new THREE.TubeGeometry(handle,12,.003,5,false),'#a88762',0,0,0);
+  }
+  const roll=new THREE.LatheGeometry([[.020,0],[.066,0],[.066,.222],[.019,.222],[.019,0]]
+    .map(([r,y])=>new THREE.Vector2(r,y)),24);
+  add(roll,'#eeeadd',.36,.002,-.18);
+  add(new THREE.CylinderGeometry(.015,.015,.009,12),kraft,.36,.205,-.18);
+  // Copper wire caddy and the fan of folded white napkins.
+  for(const x of [-.104,.104]){
+    for(const z of [-.060,.060])bar([x,.005,z],[x,.114,z],.004,'#976f56');
+    bar([x,.113,-.060],[x,.113,.060],.004,'#ac8266');
+  }
+  for(const z of [-.06,.06]){
+    for(const y of [.016,.066,.112])bar([-.104,y,z],[.104,y,z],.0035,'#ac8266');
+  }
+  for(let i=0;i<8;i++){
+    const g=new THREE.BoxGeometry(.185,.12+.003*(i%3),.006).rotateX((i-3.5)*.027);
+    add(g,i%2?'#f1eee5':'#e3ded1',.002,.079,-.043+i*.012);
+  }
+  const mesh=new THREE.Mesh(mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({vertexColors:true,roughness:.70}));
+  mesh.name='Supplies on the dining table';mesh.castShadow=mesh.receiveShadow=true;
+  return mesh;
+}
