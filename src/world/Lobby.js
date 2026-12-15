@@ -1,3 +1,4 @@
+import { addParkedScooters } from './ParkedScooters.js';
 import { addBicycleParking } from './BicycleParking.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
 import {chestnutCarGlass,northPointSignals} from './PierTwentyNine.js';
@@ -2115,7 +2116,9 @@ export class Lobby {
     }
     this._trees(trees);
     // In the lobby photograph the bikes sit southeast of the forked plane tree.
-    addBicycleParking(g,this.colliders,10.38,SPEAR.near-.70,this.reflections.environment('spear'));
+    const curbEnvironment = this.reflections.environment('spear');
+    addBicycleParking(g,this.colliders,10.38,SPEAR.near-.70,curbEnvironment);
+    addParkedScooters(g,this.colliders,curbEnvironment);
     // Streetlights: grey poles with cobra heads out over the road (gulls sit on the arms).
     const pole = (this._poleMat = new THREE.MeshStandardMaterial({ color: '#80868a', metalness: 0.6, roughness: 0.5 }));
     const lampMat = new THREE.MeshStandardMaterial({ color: '#f0ead8', emissive: '#fff1c8', emissiveIntensity: 0.15 });
@@ -2358,7 +2361,7 @@ export class Lobby {
     const meterPost = new THREE.MeshStandardMaterial({ color: '#5d6266', metalness: 0.5, roughness: 0.5 });
     const meterHead = new THREE.MeshStandardMaterial({ color: '#2f3336', metalness: 0.4, roughness: 0.4 });
     const screen = new THREE.MeshBasicMaterial({ color: '#9fd6a0' });
-    for (const [x, z, f] of [...[-7, 5, 18, 24, 36, 48].map((x) => [x, SPEAR.near - 0.35, 1]), ...[-1, 12, 26, 33, 46].map((x) => [x, SPEAR.far + 0.35, -1])]) {
+    for (const [x, z, f] of [...[-7, 18, 24, 36, 48].map((x) => [x, SPEAR.near - 0.35, 1]), ...[-1, 12, 26, 33, 46].map((x) => [x, SPEAR.far + 0.35, -1])]) {
       const p = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 1.05, 8), meterPost);
       p.position.set(x, 0.525, z);
       p.castShadow = true;
