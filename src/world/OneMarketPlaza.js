@@ -181,6 +181,26 @@ function steuartPottedTree(parent,w,m,u,depth){
   const at=(x,y,d)=>w.point(u+x,y,depth+d);
   const corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
   const ring=(radius,y)=>corners.map(([x,d])=>at(x*radius,y,d*radius));
+  // Soft contact beneath the square pot, over the already recessed paving.
+  const shadowPoints=[],shadowColor=[];
+  const rings=[[.15,.50],[.225,.29],[.31,.09],[.42,0]];
+  for(let j=1;j<rings.length;j++){
+    for(let i=0;i<corners.length;i++){
+      const next=(i+1)%corners.length;
+      for(const [layer,corner] of [[j-1,i],[j-1,next],[j,next],[j-1,i],[j,next],[j,i]]){
+        const [r,alpha]=rings[layer], [x,z]=corners[corner];
+        shadowPoints.push(...at(x*r,.076,z*r-.018*layer));
+        shadowColor.push(.055,.045,.044,alpha);
+      }
+    }
+  }
+  const shade=new THREE.BufferGeometry();
+  shade.setAttribute('position',new THREE.Float32BufferAttribute(shadowPoints,3));
+  shade.setAttribute('color',new THREE.Float32BufferAttribute(shadowColor,4));
+  parent.add(new THREE.Mesh(shade,new THREE.MeshBasicMaterial({
+    vertexColors:true,transparent:true,side:THREE.DoubleSide,depthWrite:false,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+  })));
   const courses=[[.198,.075],[.203,.116],[.261,.507],[.285,.514],
     [.285,.574],[.249,.574],[.246,.548]];
   for(let j=1;j<courses.length;j++){
@@ -534,7 +554,7 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
   materials.podiumBase = solid('#423e3c',.47);
   materials.servicePanel = solid('#667373',.64);
   materials.markerRim = solid('#895653');
-  materials.clay = solid('#986948',.86);
+  materials.clay = solid('#b48c71',.86);
   materials.soil = solid('#44392b');
   materials.bark = solid('#695840');
   materials.podiumStone = solid('#e0e5e7');
