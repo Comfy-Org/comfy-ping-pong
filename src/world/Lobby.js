@@ -1,3 +1,4 @@
+import { addSnakePlanting } from './SnakePlanting.js';
 import { LiftIdentification } from './LiftIdentification.js';
 import { liftTerminal } from './LiftTerminal.js';
 import { addParkedScooters } from './ParkedScooters.js';
@@ -1069,27 +1070,10 @@ export class Lobby {
     const g = this.group;
     const L = LOBBY;
     const trough = new THREE.MeshStandardMaterial({ color: '#484a49', roughness: 0.37, metalness: 0.32 });
-    const pebble = new THREE.MeshStandardMaterial({ color: '#f1efea', roughness: 0.5 });
-    // A folded, pointed leaf with the olive edge and dark horizontal bands of
-    // the snake plants. Vary its height and angle within each rooted cluster.
-    const leaf = new THREE.MeshStandardMaterial({ map: snakeLeafTexture(), roughness: 0.73, side: THREE.DoubleSide });
-    const blade = new THREE.BufferGeometry();
-    const positions = [], uv = [], indices = [];
-    const profile = [[0, 0.024, 0], [0.26, 0.049, 0.015], [0.62, 0.041, 0.058],
-      [0.86, 0.022, 0.092], [1, 0.001, 0.13]];
-    profile.forEach(([y, half, bow], i) => {
-      positions.push(-half, y, bow, 0, y, bow + half * 0.54, half, y, bow);
-      uv.push(0, y, 0.5, y, 1, y);
-      if (!i) return;
-      const j = (i - 1) * 3;
-      indices.push(j, j+1, j+3, j+1, j+4, j+3, j+1, j+2, j+4, j+2, j+5, j+4);
-    });
-    blade.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    blade.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    blade.setIndex(indices); blade.computeVertexNormals();
+    const gravel = new THREE.MeshStandardMaterial({ color: '#696962', roughness: 0.91 });
+    const beds = [];
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    const stone = new THREE.IcosahedronGeometry(1, 1);
     const snakeTrough = (x, z, len, alongX = true) => {
       const [w, d] = alongX ? [len, 0.50] : [0.50, len];
       this._box(w, 0.57, d, trough, x, 0, z);
@@ -1098,37 +1082,8 @@ export class Lobby {
         this._box(w, 0.055, rim, trough, x, 0.57, z + side * (d - rim) / 2);
         this._box(rim, 0.055, d - 2 * rim, trough, x + side * (w - rim) / 2, 0.57, z);
       }
-      this._box(w - 2 * rim, 0.01, d - 2 * rim, pebble, x, 0.57, z, { cast: false });
-      const cols = Math.floor((w - 0.08) / 0.074), rows = Math.floor((d - 0.08) / 0.064);
-      const stones = new THREE.InstancedMesh(stone, pebble, cols * rows);
-      const pose = new THREE.Object3D();
-      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-        pose.position.set(x + ((i + 0.5 + (rnd() - 0.5) * 0.48) / cols - 0.5) * (w - 0.09),
-          0.582 + rnd() * 0.007, z + ((j + 0.5 + (rnd() - 0.5) * 0.48) / rows - 0.5) * (d - 0.07));
-        pose.scale.set(0.041 + rnd() * 0.015, 0.021 + rnd() * 0.010, 0.030 + rnd() * 0.012);
-        pose.rotation.set(rnd() * 0.34, rnd() * Math.PI, 0);
-        pose.updateMatrix();
-        stones.setMatrixAt(j * cols + i, pose.matrix);
-        const shade = 0.77 + rnd() * 0.23;
-        stones.setColorAt(j * cols + i, new THREE.Color(shade, shade * 0.99, shade * 0.96));
-      }
-      g.add(stones);
-      const clumps = Math.round(len * 5);
-      const leaves = new THREE.InstancedMesh(blade, leaf, clumps*7);
-      for (let i = 0; i < clumps; i++) {
-        const root = (i + 0.5) / clumps - 0.5;
-        const offset = (i % 2 ? 0.09 : -0.09) + (rnd() - 0.5) * 0.05;
-        const height = 0.89 + rnd() * 0.24;
-        for (let j = 0; j < 7; j++) {
-          pose.position.set(x + (alongX ? root*(len-0.15) : offset), 0.582,
-            z + (alongX ? offset : root*(len-0.15)));
-          pose.rotation.order = 'YXZ';
-          pose.rotation.set(j < 2 ? rnd() * 0.12 : 0.16 + rnd() * 0.34, j * 2.40 + i * 0.82, (rnd() - 0.5) * 0.18);
-          pose.scale.set(0.80 + rnd() * 0.42, height * (j < 2 ? 0.98 : 0.46 + rnd() * 0.42), 0.75 + rnd() * 0.45);
-          pose.updateMatrix(); leaves.setMatrixAt(7*i+j, pose.matrix);
-        }
-      }
-      g.add(leaves);
+      this._box(w - 2 * rim, 0.01, d - 2 * rim, gravel, x, 0.57, z, { cast: false });
+      beds.push({ x, z, length: len, alongX });
       this.colliders.push({ minX: x - w / 2 - 0.02, maxX: x + w / 2 + 0.02, minZ: z - d / 2 - 0.02, maxZ: z + d / 2 + 0.02, name: 'planter' });
     };
     // Along the Spear St glass by the chairs, and along the corridor's white wall.
@@ -1137,6 +1092,7 @@ export class Lobby {
     for (const x of [11.25, 13.36]) snakeTrough(x, FRONT_Z - 0.39, 2.05);
     for (const x of [-2.4, 0.4, 2.9]) snakeTrough(x, L.minZ + 0.27, 1.8);
     snakeTrough(LIFTS.maxX - 0.30, LIFTS.minZ + 0.92, 1.15, false);
+    addSnakePlanting(g, beds, rnd);
     // Spiral topiaries in tall tapered black planters either side of the way into the lifts.
     const potMat = new THREE.MeshStandardMaterial({ color: '#202022', roughness: 0.5 });
     const green = new THREE.MeshStandardMaterial({ color: '#465831', roughness: 0.93 });
@@ -3056,21 +3012,6 @@ function makeLobbyChair() {
   }
   group.traverse(o=>{if(o.isMesh) o.castShadow = o.receiveShadow = true;});
   return group;
-}
-
-function snakeLeafTexture() {
-  const [c, x] = canvas(64, 256);
-  const grad = x.createLinearGradient(0, 0, 64, 0);
-  for (const [at, color] of [[0,'#dec45e'],[0.045,'#c8b653'],[0.068,'#455a38'],[0.45,'#364c31'],
-    [0.54,'#607047'],[0.92,'#405738'],[0.955,'#bca542'],[1,'#d5bd55']]) grad.addColorStop(at,color);
-  x.fillStyle=grad; x.fillRect(0,0,64,256);
-  for(let i=0;i<38;i++) {
-    const y=i*7;
-    x.fillStyle=i%3?'rgba(174,186,121,0.16)':'rgba(23,46,31,0.27)';
-    x.beginPath();x.moveTo(5,y);x.lineTo(32,y+3*Math.sin(i));x.lineTo(60,y-1);
-    x.lineTo(58,y+2);x.lineTo(30,y+4);x.closePath();x.fill();
-  }
-  return tex(c,false);
 }
 
 /** Walnut veneer, vertical grain (for the fins). */
