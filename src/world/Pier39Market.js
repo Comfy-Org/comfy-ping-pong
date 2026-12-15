@@ -2,6 +2,7 @@
 // The canopy, patio and window dimensions are estimated from Pier Market's
 // street and balcony photographs. u runs north along the long restaurant face.
 import {buildSwissLouisPatio,swissPatioBounds,swissPatioTables} from './SwissLouisPatio.js';
+import {buildCarouselCourt,addCarouselObstacles} from './Pier39Carousel.js';
 import {buildEnlightenment} from './Pier39Enlightenment.js';
 import {buildSockMarket} from './Pier39SockMarket.js';
 import {buildKeychainFrontage} from './Pier39Keychain.js';
@@ -18,7 +19,9 @@ const ring=coords=>coords.map(([u,d])=>local(u,d));
 export const marketWalk=ring([[-10.25,-3.12],[-3.20,-3.12],[-2.56,-6.45],[-.46,-6.45],
   [-.46,.43],[3.78,.47],[4.06,2.0],[31.98,1.63],[31.98,6.76],[35.27,6.76],[35.27,3.76],[37.84,3.76],[37.84,5.62],[37.70,5.62],[37.70,6.76],[44.91,6.76],
   [44.91,5.68],[43.24,5.68],[43.24,3.02],[48.52,3.02],[48.52,5.68],[46.86,5.68],[46.86,6.76],
-  [48.64,6.76],[50.20,7.11],[50.20,17.72],[36.71,16.42],
+  [48.64,6.76],[50.20,7.11],[55.50,12.88],[73.37,12.79],[86.62,10.07],[100.3,10.08],
+  [107.92,9.10],[107.92,32.28],[98.10,36.24],[89.55,36.24],[82.06,29.94],
+  [79.57,25.34],[57.07,24.90],[50.20,24.77],[49.46,17.72],[36.71,16.42],
   [33.39,16.42],[33.37,16.10],[20.48,16.06],[20.48,16.96],[18.48,16.96],
   [17.08,12.82],[15.67,12.16],
   [4.90,18.28],[2.46,18.52],[-2.44,13.80],[-10.27,13.55]]);
@@ -38,10 +41,11 @@ const beds=[[-2.68,.58,-2.25,4.33],[-2.68,4.35,1.23,4.84],
   [1.31,4.35,4.76,4.84],[4.85,4.35,7.63,4.84]];
 
 export function addMarketFurniture(project,colliders){
-  const block=(name,x0,d0,x1,d1)=>{
-    const shape=ring([[x0,d0],[x1,d0],[x1,d1],[x0,d1]]).map(project);
-    allowFootprint(shape,(minX,maxX,minZ,maxZ)=>colliders.push({name,minX,maxX,minZ,maxZ}),0,.16);
+  const blockPolygon=(name,outline)=>{
+    allowFootprint(ring(outline).map(project),(minX,maxX,minZ,maxZ)=>colliders.push({name,minX,maxX,minZ,maxZ}),0,.16);
   };
+  const block=(name,x0,d0,x1,d1)=>blockPolygon(name,[[x0,d0],[x1,d0],[x1,d1],[x0,d1]]);
+  addCarouselObstacles(block,blockPolygon);
   block('Enlightenment corner column',33.69,6.51,34.71,7.34);
   // Narrow slices follow each open door leaf along its diagonal swing.
   for(const [hinge,side] of [[35.25,-1],[37.70,1]]){
@@ -274,6 +278,7 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
       turned(batch,blossom[i%3],x+.035,z,[[y+.027,.025],[y+.074,.070],[y+.092,.035]],5);
     }
   }
+  ground.carousel=buildCarouselCourt(batch,parent,f,wall,solid,glass,(u,d)=>project(local(u,d)),decking);
   buildKeychainFrontage(batch,parent,wall,(u,d)=>project(local(u,d)),solid,glass);
   const heater=solid('#9b9c97',.38),heaterCap=solid('#e2d9bc',.35);
   for(const [u,d] of heaterFeet){
