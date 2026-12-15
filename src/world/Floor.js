@@ -5,6 +5,7 @@ import { addOfficeWindowTree } from './OfficeWindowTree.js';
 import { finishWorktops, keyboardCase, desktopMouse, firstDeskAccessories } from './OfficePeripherals.js';
 import { officeDaypack } from './OfficeDaypack.js';
 import { addMonitorDetails } from './OfficeMonitors.js';
+import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 import { loadBayView } from './BayView.js';
 import {
   HALL, KITCHEN, KITCHEN_PIER, KITCHEN_BINS, GLASS_ROOMS, TEAM_OFFICE, SINGLE_OFFICES, COLUMNS, DESK_AREAS,
@@ -835,6 +836,14 @@ export function buildFloor(scene, shell, arena) {
     // A cross-joint interrupts the streaked walnut top at 1:01. The thin
     // exposed edges have their own horizontal grain in the bottom of the atlas.
     const walnut=finishMap(new URL('./textures/dining-walnut.webp',import.meta.url).href);
+    // Baked from the game at the tabletop. Reproject the room onto the finish
+    // so the ceiling and booth shift in the varnish as the player walks by.
+    const wingOrigin=deskWing.point({x:0,z:0});
+    const diningRoom=new RoomReflectionProbe(new URL('./textures/dining-room-reflection.webp',import.meta.url).href,{
+      origin:[wingOrigin.x,wingOrigin.z],axis:[0,1],
+      min:[HALL.minX,0,KITCHEN.minZ],max:[KITCHEN.maxX,KITCHEN_CEIL,KITCHEN.maxZ],
+      capture:[-7.04,.79,-24.50],
+    });
     dining.obj.traverse(mesh=>{
       if(!mesh.isMesh || mesh.material.name!=='walnut')return;
       const {position,normal}=mesh.geometry.attributes;
@@ -854,7 +863,8 @@ export function buildFloor(scene, shell, arena) {
       finish.vertexColors=false;
       finish.map=walnut;finish.envMap=binReflection;finish.envMapIntensity=.64;
       finish.emissiveMap=walnut;finish.emissive.set('#7b6d5c');
-      finish.roughness=.34;finish.needsUpdate=true;
+      finish.roughness=.34;
+      diningRoom.apply(finish,{strength:.56,blur:1.6,normalWeight:.12});
     });
     const supplies=diningSupplies(binReflection);
     supplies.position.copy(dining.obj.position);
