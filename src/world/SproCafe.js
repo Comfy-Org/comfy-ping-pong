@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildSproRetail } from './SproRetail.js';
 import { buildSproPickup } from './SproPickup.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -380,35 +381,19 @@ export class SproCafe {
     this.cylinder(.044,.030,.099,this.red,urnX,base,urnZ+.173);
   }
   backBar() {
-    const { minZ, maxX } = this.bounds;
-    const z = minZ + 0.36;
+    const { minZ } = this.bounds;
+    const z = minZ + 0.56;
     buildSproPickup(this);
     // Espresso equipment on the short prep counter to the left of the hatch.
     this.box(1.55,.88,.65,this.white,-12.73,0,z);
     this.box(1.59,.05,.69,this.pale,-12.73,.88,z);
-    this.block(-13.53,-11.93,minZ,minZ+.71,.93,'back counter');
+    this.block(-13.53,-11.93,minZ,minZ+.91,.93,'back counter');
     for (const x of [-12.98,-12.48]) {
       this.box(.22,.37,.25,this.black,x,.93,z);
       this.cylinder(.125,.078,.21,this.bronze,x,1.30,z);
       this.cylinder(.13,.13,.022,this.black,x,1.51,z);
     }
-    // Floating cork merchandise shelves on the return wall.
-    for (const y of [1.16, 1.66, 2.16]) {
-      this.box(0.38, 0.065, 2.85, this.cork, maxX - 0.22, y, -7.68);
-      for (let k = 0; k < 4; k++) {
-        const stock = this.box(
-          0.1,
-          0.18,
-          0.12,
-          k % 3 === 0 ? this.red : this.white,
-          maxX - 0.21,
-          y + 0.065,
-          -8.73 + k * 0.34,
-          false,
-        );
-        stock.rotation.z = 0.09;
-      }
-    }
+    buildSproRetail(this);
     // Stacked saucers and paper cups at the pick-up end.
     for (let i = 0; i < 5; i++) {
       this.cylinder(0.097, 0.073, 0.012, this.white, -8.5, 1.027 + i * 0.015, -3.71);
