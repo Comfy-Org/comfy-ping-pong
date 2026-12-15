@@ -245,11 +245,20 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
   // All purlins and glazing bars join the existing static nave batch.
   const glazingBar=solid('#9c9c96',.54), ceilingRib=solid('#a99883');
   glazingBar.emissive.set('#6c6e68');
+  const roofLining=soffit.clone();
+  roofLining.emissive.set('#b9a589');
+  roofLining.onBeforeCompile=shader=>{
+    shader.vertexShader='varying float clerestoryLight;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\n clerestoryLight=smoothstep(12.72,15.02,position.y);');
+    shader.fragmentShader='varying float clerestoryLight;\n'+shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n totalEmissiveRadiance*=mix(.35,.92,clerestoryLight);');
+  };
   const clearBay=skylight.clone();
   clearBay.color.set('#c0cdda');clearBay.emissive.set('#d8e5ed');
   for(const side of [-1,1]){
     const eave=mid+side*(back-front)/2,edge=mid+side*1.63;
-    batch.quad(soffit,vertex(start,eave,12.72),vertex(end,eave,12.72),
+    batch.quad(roofLining,vertex(start,eave,12.72),vertex(end,eave,12.72),
       vertex(end,edge,15.02),vertex(start,edge,15.02));
     for(let i=0;i<52;i++){
       const u=start+i*pitch/2,next=u+pitch/2;
@@ -258,9 +267,10 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
         vertex(next,mid,15.88),vertex(u,mid,15.88));
       member(u,eave,12.65,u,mid,15.82,.055);
       member(u,eave,12.60,next,edge,14.91,.038);
+      member(next,eave,12.60,u,edge,14.91,.038);
       for(let j=0;j<5;j++){
         const x=u+j*pitch/10;
-        steelMember(batch,glazingBar,vertex(x,edge,14.99),vertex(x,mid,15.85),.018);
+        steelMember(batch,glazingBar,vertex(x,edge,14.99),vertex(x,mid,15.85),.034);
       }
     }
     for(let j=1;j<=3;j++){
