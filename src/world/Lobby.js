@@ -8,6 +8,7 @@ import { tenantArmchair } from './TenantArmchair.js';
 import { LiftIdentification } from './LiftIdentification.js';
 import { liftTerminal } from './LiftTerminal.js';
 import { addParkedScooters } from './ParkedScooters.js';
+import { spearCurbPost } from './SpearCurbPost.js';
 import { dressCanopy } from './SpearCanopy.js';
 import { addBicycleParking } from './BicycleParking.js';
 import { receptionCounterAccessories } from './ReceptionCounter.js';
@@ -2737,12 +2738,16 @@ export class Lobby {
     }
     if(ficusLeaves.length){
       const sunlit=leafMaterial.clone();
-      // The high, clipped sprays catch sky above the Folger sidewalk.
+      // IMG_0212 resolves narrow pointed leaves, with darker pockets below
+      // the clipped top. Use the existing spray instances for this row.
+      sunlit.map=new THREE.TextureLoader().load(new URL('./textures/spear-ficus-spray.webp',import.meta.url).href);
+      sunlit.map.colorSpace=THREE.SRGBColorSpace;sunlit.map.anisotropy=4;
+      // The high, clipped sprays catch sky above the opposite sidewalk.
       // Preserve the leaf texture and individual spray tint through self-shadow.
       sunlit.onBeforeCompile=shader=>{
         shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',
           `#include <lights_fragment_end>
-           reflectedLight.indirectDiffuse += diffuseColor.rgb * (.23 + .48 * smoothstep(.15,.92,vMapUv.y));`);
+           reflectedLight.indirectDiffuse += diffuseColor.rgb * (.19 + .40 * smoothstep(.15,.92,vMapUv.y));`);
       };
       batch(leafCard,sunlit,ficusLeaves,ficusColors);
     }
@@ -2801,6 +2806,12 @@ export class Lobby {
     const curbEnvironment = this.reflections.environment('spear');
     addBicycleParking(g,this.colliders,10.38,SPEAR.near-.70,curbEnvironment);
     addParkedScooters(g,this.colliders,curbEnvironment);
+    const curbPost=spearCurbPost(curbEnvironment);
+    curbPost.position.set(8.50,0,SPEAR.near-.36);
+    g.add(curbPost);
+    const post=curbPost.position;
+    this.colliders.push({name:curbPost.name,minX:post.x-.075,maxX:post.x+.075,
+      minZ:post.z-.075,maxZ:post.z+.075,top:.902});
     // Streetlights: grey poles with cobra heads out over the road (gulls sit on the arms).
     const pole = (this._poleMat = new THREE.MeshStandardMaterial({ color: '#80868a', metalness: 0.6, roughness: 0.5 }));
     const lampMat = new THREE.MeshStandardMaterial({ color: '#f0ead8', emissive: '#fff1c8', emissiveIntensity: 0.15 });
@@ -4484,8 +4495,8 @@ function addPrunedFicus(x, z, random, wood, foliage, colors, limb, scale, spearF
             (random()-.5)*1.05,yaw+layer*1.8,(random()-.5)*.86,'YXZ'));
           const size=top?1.72+random()*.72:2.66+random()*.61;
           foliage.push(new THREE.Matrix4().compose(crown,rot,new THREE.Vector3(size,size*(top?.70:.79),1)));
-          colors.push(new THREE.Color().setHSL(top?.245:.30,top?.31:.22,
-            (top?.61:.36)+random()*.11,THREE.SRGBColorSpace));
+          colors.push(new THREE.Color().setHSL(top?.235:.275,top?.36:.28,
+            (top?.52:.30)+random()*.12,THREE.SRGBColorSpace));
         }
         continue;
       }

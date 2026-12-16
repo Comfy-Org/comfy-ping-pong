@@ -7,10 +7,7 @@ export function receptionLightStrands(x,start,end,top) {
   const count=23;
   const group=new THREE.Group();
   group.name='Reception hanging lights';
-  const cords=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1,1,5),
-    new THREE.MeshStandardMaterial({color:'#967b55',roughness:.64}),count);
-  const lamps=[], drops=[];
-  const lengths=[2.86,2.55,2.72,2.48,2.81,2.62,2.75];
+  const lamps=[], drops=[], pearls=[], cords=[];
   const transform=new THREE.Object3D();
   let seed=201;
   const random=()=>{
@@ -19,31 +16,78 @@ export function receptionLightStrands(x,start,end,top) {
   };
   for(let i=0;i<count;i++){
     const z=start+(end-start)*(i+.5)/count;
-    const length=lengths[i%lengths.length]+random()*.08;
-    const bottom=top-length;
-    const face=x-random()*.015;
-    transform.position.set(face,top-length/2,z);
-    transform.scale.set(.0023,length,.0023);
-    transform.updateMatrix();
-    cords.setMatrixAt(i,transform.matrix);
-    for(let y=top-.07-random()*.10;y>bottom+.07;y-=.15+random()*.07){
-      lamps.push([face-.005,y,z+(random()-.5)*.014,.006+random()*.006]);
+    const bottom=top-2.73-.11*Math.sin(i*.64)-.14*random();
+    const face=x-.012*random();
+    const point=y=>new THREE.Vector3(face-.008*Math.sin(y*10+i),y,
+      z+.012*Math.sin(y*6+i*4)+.004*Math.sin(y*18+i));
+    // The fine cable changes direction at each crimp. Each diode sits to
+    // one side on a short tail; the larger beads hang with the cable.
+    let previous=point(top);
+    for(let y=top-.04-random()*.05;y>bottom+.04;y-=.113+random()*.068){
+      const here=point(y),side=random()>.5?1:-1;
+      const bulb=here.clone().add(new THREE.Vector3(-.005,.012+random()*.008,side*(.008+random()*.007)));
+      cords.push([previous,here],[here,bulb]);
+      lamps.push([...bulb.toArray(),.004+random()*.003]);
+      previous=here;
     }
-    for(let y=bottom;y<top-.11;y+=.34+random()*.28){
-      drops.push([face,y,z,.012+random()*.010]);
+    cords.push([previous,point(bottom)]);
+    for(let y=bottom;y<top-.11;y+=.37+random()*.30){
+      const tint=random();
+      drops.push([...point(y).toArray(),(y===bottom?.019:.013)+random()*.006]);
+      pearls.push(new THREE.Color(y===bottom?'#f6f2e9':tint<.22?'#bd984c':tint<.66?'#e3dac5':'#edeae1'));
     }
   }
-  group.add(cords);
-  addBeads(group,lamps,new THREE.MeshBasicMaterial({color:'#ffe4a1',toneMapped:false}));
-  addBeads(group,drops,new THREE.MeshStandardMaterial({color:'#eadcc8',metalness:.24,roughness:.28}));
+  const wires=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1,1,4),
+    new THREE.MeshStandardMaterial({color:'#bda988',roughness:.53,metalness:.24}),cords.length);
+  const up=new THREE.Vector3(0,1,0),dir=new THREE.Vector3();
+  for(const [i,[a,b]] of cords.entries()){
+    dir.subVectors(b,a);
+    transform.position.addVectors(a,b).multiplyScalar(.5);
+    transform.scale.set(.0016,dir.length(),.0016);
+    transform.quaternion.setFromUnitVectors(up,dir.normalize());
+    transform.updateMatrix();wires.setMatrixAt(i,transform.matrix);
+  }
+  group.add(wires);
+  addBeads(group,lamps,new THREE.MeshBasicMaterial({color:'#fff2c6',toneMapped:false}));
+  const facets=new THREE.MeshStandardMaterial({color:'#ffffff',metalness:.12,roughness:.28,
+    flatShading:true,emissive:'#443f35',emissiveIntensity:.34});
+  const crystal=new THREE.LatheGeometry([[.01,-1],[.57,-.81],[.90,-.47],
+    [1,.08],[.82,.59],[.37,.90],[.14,1]].map(([r,y])=>new THREE.Vector2(r,y)),9);
+  addBeads(group,drops,facets,pearls,9,crystal);
+
+  const discs=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),warmHaloMaterial(),lamps.length);
+  transform.rotation.set(0,-Math.PI/2,0);
+  for(const [i,[bx,by,bz,r]] of lamps.entries()){
+    transform.position.set(bx-.007,by,bz);
+    transform.scale.set(8*r,10*r,1);
+    transform.updateMatrix();discs.setMatrixAt(i,transform.matrix);
+  }
+  group.add(discs);
   return group;
 }
 
-function addBeads(group,points,material,tints,segments=8) {
+function warmHaloMaterial() {
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=32;
+  const ctx=canvas.getContext('2d'),halo=ctx.createRadialGradient(16,16,0,16,16,16);
+  halo.addColorStop(0,'rgba(255,248,204,.82)');
+  halo.addColorStop(.22,'rgba(255,218,131,.42)');
+  halo.addColorStop(.56,'rgba(245,167,75,.10)');
+  halo.addColorStop(1,'rgba(235,153,66,0)');
+  ctx.fillStyle=halo;ctx.fillRect(0,0,32,32);
+  const glowMap=new THREE.CanvasTexture(canvas);
+  glowMap.colorSpace=THREE.SRGBColorSpace;
+  const glow=new THREE.MeshBasicMaterial({map:glowMap,transparent:true,depthWrite:false,
+    blending:THREE.AdditiveBlending,side:THREE.DoubleSide,toneMapped:false});
+  glow.forceSinglePass=true;
+  return glow;
+}
+
+function addBeads(group,points,material,tints,segments=8,shape=null) {
   const transform=new THREE.Object3D();
   // At this scale a pin light covers a few pixels. Reserve the rounder
   // silhouette for the larger polished baubles.
-  const geometry=material.isMeshBasicMaterial?new THREE.IcosahedronGeometry(1,0):new THREE.SphereGeometry(1,segments,Math.ceil(segments*.75));
+  const geometry=shape ?? (material.isMeshBasicMaterial?new THREE.IcosahedronGeometry(1,0):new THREE.SphereGeometry(1,segments,Math.ceil(segments*.75)));
   const mesh=new THREE.InstancedMesh(geometry,material,points.length);
   for(const [i,[bx,by,bz,radius]] of points.entries()){
     transform.position.set(bx,by,bz);
@@ -230,19 +274,7 @@ export function entranceWreath(environment) {
 
   // The warm points in the photograph bleed a few millimetres beyond the
   // diode. A single batch of soft discs keeps the effect local to the ring.
-  const canvas=document.createElement('canvas');
-  canvas.width=canvas.height=32;
-  const ctx=canvas.getContext('2d'),halo=ctx.createRadialGradient(16,16,0,16,16,16);
-  halo.addColorStop(0,'rgba(255,248,204,.82)');
-  halo.addColorStop(.22,'rgba(255,218,131,.42)');
-  halo.addColorStop(.56,'rgba(245,167,75,.10)');
-  halo.addColorStop(1,'rgba(235,153,66,0)');
-  ctx.fillStyle=halo;ctx.fillRect(0,0,32,32);
-  const glowMap=new THREE.CanvasTexture(canvas);
-  glowMap.colorSpace=THREE.SRGBColorSpace;
-  const glow=new THREE.MeshBasicMaterial({map:glowMap,transparent:true,depthWrite:false,
-    blending:THREE.AdditiveBlending,side:THREE.DoubleSide,toneMapped:false});
-  glow.forceSinglePass=true;
+  const glow=warmHaloMaterial();
   const discs=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),glow,lights.length);
   const placement=new THREE.Object3D();
   for(const [i,[x,y,z,r]] of lights.entries()){
