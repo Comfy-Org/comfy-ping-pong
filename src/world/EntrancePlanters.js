@@ -9,7 +9,8 @@ const pots = [
   { x:-.15, z:9.46, fern:true, radius:.39, height:.61 },
   { x:9.81, z:9.91, fern:true, trailing:true, radius:.40, height:.62 },
   { x:10.50, z:9.29, radius:.43, height:1.00 },
-  { x:13.03, z:9.39, radius:.36, height:.82 },
+  // The isolated pot sits against the next brick pier, past the pale end pane.
+  { x:16.14, z:9.83, radius:.36, height:.82 },
 ];
 
 const up = new THREE.Vector3(0,1,0);
@@ -21,8 +22,9 @@ class Foliage {
   indices = [];
 
   // Two folded halves give each blade a lit midrib and a tapered tip.
-  leaf(base, axis, width, tint) {
+  leaf(base, axis, width, tint, roll=0) {
     const side = new THREE.Vector3().crossVectors(axis,up).normalize().multiplyScalar(width);
+    if(roll)side.applyAxisAngle(axis.clone().normalize(),roll);
     const mid = base.clone().addScaledVector(axis,.47);
     const ridge = mid.clone();
     ridge.y += width*.32;
@@ -89,11 +91,26 @@ function stem(start,end,radius,taper,segments=6,open=false) {
   return g.translate(mid.x,mid.y,mid.z);
 }
 
-function shrub(origin, radius, random, foliage, twigs, cores, leafPairs=1250) {
+function shrub(origin, radius, random, foliage, twigs, cores, leafPairs, streetPot=false) {
   const center = origin.clone().addScaledVector(up,.38);
   const crown = radius*1.02;
   // A shaded inner mass sits behind a clipped shell of individual leaf pairs.
-  const core = new THREE.IcosahedronGeometry(1,2).scale(crown*.85,crown*.60,crown*.85);
+  const core = new THREE.IcosahedronGeometry(1,2).scale(crown*.85,crown*(streetPot ? .50 : .60),crown*.85);
+  if(streetPot){
+    // The shaded mass shows through the outer shoots at standing height.
+    // Vary the interior with the branch lobes rather than leaving a smooth ball.
+    const pos=core.attributes.position,color=new THREE.Color(),rgb=[];
+    for(let k=0;k<pos.count;k++){
+      const x=pos.getX(k)/crown,y=pos.getY(k)/crown,z=pos.getZ(k)/crown;
+      const lobe=Math.sin(11*x+4*y)*Math.cos(9*z-4*y);
+      const scale=.95+.085*lobe;
+      pos.setXYZ(k,crown*x*scale,crown*y*scale,crown*z*scale);
+      color.setHSL(.223,.22,.19+.048*lobe+.025*y,THREE.SRGBColorSpace);
+      rgb.push(color.r,color.g,color.b);
+    }
+    core.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+    core.computeVertexNormals();
+  }
   cores.push(core.translate(center.x,center.y,center.z));
   for (let i=0;i<23;i++) {
     const dir = radial(i*2.40+random()*.25);
@@ -103,6 +120,11 @@ function shrub(origin, radius, random, foliage, twigs, cores, leafPairs=1250) {
     for (const angle of [-.38,.38]) {
       const tip = fork.clone().addScaledVector(dir.clone().applyAxisAngle(up,angle),.13).addScaledVector(up,.17);
       twigs.push(stem(fork,tip,.006,.44));
+      if(streetPot){
+        const leader=dir.clone().applyAxisAngle(up,angle);
+        const shoot=tip.clone().addScaledVector(leader,.085).addScaledVector(up,.095);
+        twigs.push(stem(tip,shoot,.0036,.30,4));
+      }
     }
   }
   const tint = new THREE.Color();
@@ -110,12 +132,20 @@ function shrub(origin, radius, random, foliage, twigs, cores, leafPairs=1250) {
     const y = 1-2*(i+.5)/leafPairs, r=Math.sqrt(1-y*y);
     const a=i*2.39996+random()*.055;
     const dir=radial(a);
-    const base=center.clone().addScaledVector(dir,r*crown*(.94+.065*random())).addScaledVector(up,y*crown*.72);
+    // IMG_0208 shows woody gaps at the bottom, with sprays of new leaves
+    // projecting in patches beyond the clipped outline near the top.
+    const spray=streetPot ? .055*Math.sin(5*a+1.4*y)+.035*Math.cos(8*a-5*y) : 0;
+    if(streetPot && y<-.34 && spray<-.025 && i%3!==0)continue;
+    const base=center.clone().addScaledVector(dir,r*crown*(.94+.065*random()+spray))
+      .addScaledVector(up,y*crown*(.72+spray));
     for (const hand of [-1,1]) {
       const axis=dir.clone().applyAxisAngle(up,hand*(.91+random()*.82)).multiplyScalar(.038+.022*random());
       axis.y=-.014+.053*random()+.017*y;
       tint.setHSL(.208+random()*.048,.21+random()*.14,.26+.18*random()+.055*y,THREE.SRGBColorSpace);
-      foliage.leaf(base,axis,.011+.006*random(),tint);
+      // The small oval leaves turn in different planes. Side-on views through
+      // the glazing show leaf faces across the crown as well as at its edge.
+      const roll=streetPot ? hand*(.45+.62*Math.sin(a*2.7+9*y)) : 0;
+      foliage.leaf(base,axis,(streetPot ? .015 : .011)+.006*random(),tint,roll);
     }
   }
 }
@@ -305,7 +335,7 @@ function trailingSprays(origin,radius,random,foliage) {
           const length=(.054+.026*random())*(1-.22*t);
           const direction=dir.clone().multiplyScalar(.63).addScaledVector(tangent,hand*.77);
           const across=new THREE.Vector3(-direction.z,0,direction.x);
-          tint.setHSL(.215+.047*random(),.31+.19*random(),.29+.22*random(),THREE.SRGBColorSpace);
+          tint.setHSL(.222+.041*random(),.22+.13*random(),.27+.17*random()-.035*t,THREE.SRGBColorSpace);
           foliage.trailingLeaf(at,direction,across,length,length*.49,.28-.98*t,tint);
         }
       }
@@ -361,7 +391,7 @@ export function addEntrancePlanters(group,colliders,environment,random) {
     soil.push(new THREE.CircleGeometry(.75*radius,32).rotateX(-Math.PI/2).translate(x,foot+.93*height,z));
     const plant = new THREE.Vector3(x,foot+height*.93,z);
     if(pot.fern) fern(plant,radius,random,foliage,pot.trailing);
-    else shrub(plant,radius,random,foliage,wood,cores);
+    else shrub(plant,radius,random,foliage,wood,cores,1250,true);
     if(pot.trailing) trailingSprays(plant,radius,random,foliage);
     colliders.push({minX:x-radius,maxX:x+radius,minZ:z-radius,maxZ:z+radius,top:height,name:'sidewalk planter'});
   }
@@ -371,9 +401,12 @@ export function addEntrancePlanters(group,colliders,environment,random) {
     arrangement.add(new THREE.Mesh(g,material));
     for (const part of parts) part.dispose();
   }
-  batch(vessels,new THREE.MeshStandardMaterial({color:'#62635f',metalness:.44,roughness:.30,envMap:environment,envMapIntensity:.85}));
+  // Narrow reflected streaks sit over a broader charcoal satin highlight.
+  // Both lobes follow the street environment as the viewer passes the pots.
+  batch(vessels,new THREE.MeshPhysicalMaterial({color:'#575957',metalness:.48,roughness:.34,
+    clearcoat:.55,clearcoatRoughness:.17,envMap:environment,envMapIntensity:1.04}));
   batch(soil,new THREE.MeshLambertMaterial({color:'#352d23'}));
-  batch(cores,new THREE.MeshLambertMaterial({color:'#414f32'}));
+  batch(cores,new THREE.MeshLambertMaterial({vertexColors:true}));
   batch(wood,new THREE.MeshLambertMaterial({color:'#514634'}));
   arrangement.add(foliage.mesh());
   for(const mesh of arrangement.children) mesh.castShadow=mesh.receiveShadow=true;
