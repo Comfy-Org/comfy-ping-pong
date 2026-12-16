@@ -384,7 +384,7 @@ export class Lobby {
         min:new THREE.Vector3(LOBBY.minX,0,LOBBY.minZ),
         max:new THREE.Vector3(TENANT.minX,LOBBY.h,FRONT_Z),
       });
-      for (const metal of [this._chairSteel,this._staffChairSteel,this._staffChairHide,this._receptionFoil,this._amberGlass,this._topiaryOrnaments,this._orchidOrnaments,this._standSteel,...this._windowPlanterFaces]) {
+      for (const metal of [this._chairSteel,this._staffChairSteel,this._staffChairHide,this._receptionFoil,this._amberGlass,this._topiaryOrnaments,this._orchidOrnaments,this._standSteel,...this._windowPlanterFaces,...this._garlandMaterials]) {
         metal.envMap = this._satin.envMap;
         metal.needsUpdate = true;
       }
@@ -1580,6 +1580,7 @@ export class Lobby {
     const decoratedBeds=[...corridorBeds,...windowBeds];
     const planterSteel=new THREE.MeshStandardMaterial({color:'#93928a',map:brushedTexture(),metalness:.73,roughness:.33});
     const garlands=planterGarlands(g,decoratedBeds,this.reflections.environment('spear'),mulberry(210),planterSteel);
+    this._garlandMaterials=garlands.ornamentMaterials;
     this._windowPlanterFaces=garlands.faces;this._corridorLamps=garlands.corridorLamps;
     for(const bed of decoratedBeds){
       const garlandZ=bed.z+(bed.garlandSide ?? 1)*.30;

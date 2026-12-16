@@ -50,8 +50,12 @@ export function allowFerryWalk(extend,colliders) {
     const axis=frame(start,end);
     for(let i=0;i<8;i++){
       const u=(i+.5)*axis.length/8;
-      const a=axis.at(u-.98,.56),b=axis.at(u+.98,1.54);
-      colliders.push({minX:a[0]-.13,maxX:b[0]+.13,minZ:a[1],maxZ:b[1]});
+      // The two seats share a support. Include the waterside seat and
+      // all four rotated corners of the frame in its collision footprint.
+      const corners = [-.98,.98].flatMap(x => [.00,1.54].map(d => axis.at(u+x,d)));
+      const xs=corners.map(([x])=>x), zs=corners.map(([,z])=>z);
+      colliders.push({name:'South terminal waiting seats',minX:Math.min(...xs),maxX:Math.max(...xs),
+        minZ:Math.min(...zs),maxZ:Math.max(...zs)});
     }
   }
   for(const g of gates){
@@ -81,6 +85,31 @@ function railing(w,mat,y0,y1=y0) {
   for(let j=0;j<=spans;j++){
     const u=w.length*j/spans;w.box(mat,u-.024,u+.024,y(u),y(u)+1.07,-.026,.026);
   }
+}
+
+// Green pickets along the landward concourse in the ROMA photograph.
+function landwardRail(parent,w,paint,stone) {
+  const panels=Math.ceil(w.length/1.82), pitch=w.length/panels;
+  const poses=[];
+  for(let j=0;j<panels;j++){
+    const matrix=new THREE.Matrix4().makeRotationY(-Math.atan2(w.tz,w.tx));
+    matrix.setPosition(...w.point(j*pitch,deckHeight,0));
+    poses.push(matrix);
+  }
+  w.batch.instanceFixture(parent,'South concourse picket railing',poses,(batch,panel)=>{
+    panel.box(paint,0,pitch,.115,.142,-.018,.018);
+    panel.box(paint,0,pitch,1.067,1.102,-.028,.028);
+    for(let k=1;k<16;k++){
+      const u=pitch*k/16;
+      panel.box(paint,u-.008,u+.008,.142,1.067,-.009,.009);
+    }
+    turned(batch,paint,0,0,[[.005,.074],[.026,.074],[.035,.045],[.052,.035],
+      [1.106,.035],[1.117,.039],[1.127,.030]],12);
+  });
+  const [x,,z]=w.point(w.length,deckHeight,0);
+  turned(w.batch,paint,x,z,[[deckHeight,.072],[deckHeight+.024,.072],[deckHeight+.037,.036],
+    [deckHeight+1.125,.036]],12);
+  w.box(stone,0,w.length,.002+deckHeight,.012+deckHeight,-.116,.116);
 }
 
 function gateSign(parent,w,label,u,y,width,height) {
@@ -186,34 +215,198 @@ function buildBoardingFloat(w,{batch,white,dark,stone}){
   }
 }
 
-function waitingCanopy(a,b,ctx) {
-  const {batch,wall,white,steel,glazing,timber}=ctx, w=fixedWharfFrame(wall(a,b));
-  const span=w.length/8;
-  for(let i=0;i<8;i++){
-    const u=i*span,v=(i+1)*span;
-    batch.quad(glazing,w.point(u,3.85,0),w.point(v,3.85,0),w.point(v,4.12,5.05),w.point(u,4.12,5.05));
-    for(let j=0;j<3;j++){
-      const rib=u+j*span/3;
-      beam(batch,white,w.point(rib,3.82,0),w.point(rib,4.08,5.05),.075);
+// ROMA's landward view of the concourse shows timber seats on both sides
+// of the posts. The timber section, arm height and concealed shoes are estimates.
+function terminalSeats(batch, frame, materials) {
+  const {slats, aluminum, gasket} = materials;
+  for (const side of [-1,1]) {
+    // The waterside seat is tucked closer to the wharf edge.
+    const reach = side === 1 ? .83 : .70;
+    const depth = d => side * d;
+    function plank(d,h,angle,width,material) {
+      const c=Math.cos(angle), s=Math.sin(angle), t=.031;
+      const profile=[[-width/2,0],[width/2,0],[width/2,t-.005],
+        [width/2-.006,t],[-width/2+.006,t],[-width/2,t-.005]];
+      const at=(x,[across,up])=>[x,h+across*s+up*c,depth(d+across*c-up*s)];
+      for(let j=0;j<profile.length;j++){
+        const a=profile[j],b=profile[(j+1)%profile.length];
+        batch.quad(material,at(-.97,a),at(.97,a),at(.97,b),at(-.97,b));
+      }
+      for (const x of [-.97,.97]) {
+        for(let j=1;j<profile.length-1;j++)batch.triangle(material,at(x,profile[0]),at(x,profile[j]),at(x,profile[j+1]));
+      }
     }
-    const mid=(u+v)/2;
-    const [x,,z]=w.point(mid,0,.7);
-    turned(batch,white,x,z,[[deckHeight,.17],[deckHeight+.08,.17],[deckHeight+.08,.14],[deckHeight+3.54,.14]],16);
-    for(let k=0;k<5;k++)w.box(timber,mid-.97,mid+.97,.74,.80,1.11+k*.084,1.18+k*.084);
-    for(let k=0;k<4;k++)w.box(timber,mid-.97,mid+.97,.85+k*.10,.93+k*.10,1.07,1.15);
-    for(const foot of [-.68,.68])w.box(steel,mid+foot-.045,mid+foot+.045,.32,.77,1.07,1.49);
+    for (let k=0;k<6;k++){
+      const d=reach-.042-k*.075;
+      plank(d,.435-.018*Math.sin(k*Math.PI/5),.035*(2.5-k),.069,slats[k%3]);
+    }
+    const heel=reach-.46;
+    for(let k=0;k<6;k++)plank(heel-.017*k,.498+.072*k,-1.34,.069,slats[(k+1)%3]);
+    for (const x of [-.91,0,.91]){
+      const point=(d,h)=>[x,h,depth(d)];
+      beam(batch,aluminum,point(reach-.013,.412),point(heel,.378),.035);
+      beam(batch,aluminum,point(heel,.378),point(heel-.113,.887),.035);
+      // The arms leave open space above the seat. Their outer ends roll
+      // down and meet the steel stretcher below the wooden nose.
+      const arm=[[heel-.041,.65],[reach-.14,.653],[reach-.063,.633],
+        [reach-.037,.605],[reach-.039,.571],[reach-.078,.451]];
+      for(let j=1;j<arm.length;j++)beam(batch,aluminum,point(...arm[j-1]),point(...arm[j]),.022);
+    }
+    for (const x of [-.62,.62]) {
+      const post=depth(heel+.16);
+      frame.box(aluminum,x-.033,x+.033,.025,.401,post-.050,post+.050);
+      frame.box(gasket,x-.087,x+.087,.003,.021,post-.082,post+.082);
+      frame.box(aluminum,x-.078,x+.078,.021,.030,post-.071,post+.071);
+    }
   }
-  for(const d of [0,.7,5.05])w.box(white,0,w.length,3.80+d*.052,3.91+d*.052,d-.065,d+.065);
+}
+
+// Cross-section in the local depth/height plane. The long tubular members
+// and the strip lenses pass through the regularly spaced tapered outriggers.
+function canopyTube(batch, wall, material, start, end, d, y, radius, sides=16) {
+  const edge=(u,i)=>wall.point(u,y+radius*Math.cos(i*2*Math.PI/sides),d+radius*Math.sin(i*2*Math.PI/sides));
+  for(let i=0;i<sides;i++)batch.quad(material,edge(start,i),edge(end,i),edge(end,i+1),edge(start,i+1));
+}
+
+function canopyRib(batch,w,u,ctx){
+  const {white,steel,seal}=ctx;
+  const top=d=>3.84+.054*d;
+  const profile=[[0,top(0)-.15],[.47,top(.47)-.18],[.71,top(.71)-.44],
+    [1.02,top(1.02)-.39],[4.96,top(4.96)-.061],[4.96,top(4.96)],
+    [1.02,top(1.02)],[.71,top(.71)],[.47,top(.47)],[0,top(0)]];
+  for (const side of [-1,1]) {
+    const along=u+side*.019;
+    for(let j=0;j<4;j++){
+      const pt=i=>w.point(along,profile[i][1],profile[i][0]);
+      batch.quad(white,pt(j),pt(j+1),pt(8-j),pt(9-j));
+    }
+    // Three button heads fasten the web at the longitudinal bearer.
+    for (const [d,drop] of [[.82,.107],[.88,.214],[.95,.314]]) {
+      const center=w.point(along+side*.013,top(d)-drop,d);
+      const ring=i=>w.point(along+side*.001,top(d)-drop+.027*Math.cos(i*Math.PI/4),d+.027*Math.sin(i*Math.PI/4));
+      for(let i=0;i<8;i++)batch.triangle(steel,ring(i),ring(i+1),center);
+    }
+  }
+  for (let j=0;j<profile.length;j++){
+    const [d,h]=profile[j], [next,k]=profile[(j+1)%profile.length];
+    batch.quad(white,w.point(u-.019,h,d),w.point(u+.019,h,d),w.point(u+.019,k,next),w.point(u-.019,k,next));
+  }
+  beam(batch,seal,w.point(u,top(.05)+.016,.05),w.point(u,top(4.97)+.016,4.97),.023);
+}
+
+function waitingCanopy(a,b,ctx) {
+  const {batch,wall,white,steel,glazing,seal,lens,seatPlacements}=ctx;
+  const w=fixedWharfFrame(wall(a,b)), span=w.length/8, pitch=span/3;
+  // The etched panes are separated by narrow gaskets above the webs.
+  for(let j=0;j<24;j++){
+    const u=j*pitch+.012, v=(j+1)*pitch-.012;
+    batch.quad(glazing,w.point(u,3.87,0),w.point(v,3.87,0),w.point(v,4.14,5.05),w.point(u,4.14,5.05));
+    canopyRib(batch,w,j*pitch,ctx);
+    // Segmented tubular fitting about midway out from the support line.
+    const y=3.79,d=2.78;
+    canopyTube(batch,w,steel,u,v,d,y,.073,14);
+    w.box(lens,u+.049,v-.049,y-.078,y-.068,d-.041,d+.041);
+    canopyTube(batch,w,seal,u-.019,u+.046,d,y,.080,14);
+  }
+  canopyRib(batch,w,w.length,ctx);
+  canopyTube(batch,w,white,0,w.length,.70,3.57,.163,24);
+  for(const d of [0,5.05])w.box(steel,0,w.length,3.81+d*.054,3.89+d*.054,d-.035,d+.035);
+  for(let i=0;i<8;i++){
+    const mid=(i+.5)*span;
+    const [x,,z]=w.point(mid,0,.7);
+    turned(batch,white,x,z,[[deckHeight,.17],[deckHeight+.055,.17],[deckHeight+.07,.145],
+      [deckHeight+3.23,.145],[deckHeight+3.26,.155]],20);
+    beam(batch,steel,w.point(mid,3.44,.78),w.point(mid+span*.45,3.94,2.57),.041);
+    const pose=new THREE.Matrix4().makeRotationY(-Math.atan2(w.tz,w.tx));
+    seatPlacements.push(pose.setPosition(x,deckHeight,z));
+  }
+}
+
+function waitingSeatTimber(solid) {
+  const map=new THREE.TextureLoader().load(new URL('./textures/ferry-seat-hardwood.webp',import.meta.url).href);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.anisotropy=4;
+  return ['#fbf8f1','#f2e7dc','#f1eddf'].map(tint=>{
+    const mat=solid(tint,.49);
+    mat.map=map;
+    mat.userData.groundTiling=true;
+    mat.onBeforeCompile=shader=>{
+      shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
+        #include <uv_vertex>
+        vMapUv=vec2(position.x*.46,position.z*1.78+position.y*1.61);
+        #ifdef USE_INSTANCING
+          vMapUv+=fract(instanceMatrix[3].xz*.183);
+        #endif
+`);
+    };
+    return mat;
+  });
+}
+
+// Map both slab joints and shade in the fixed wharf's coordinate frame.
+// The cast shadows in the photograph soften under the translucent roof.
+function concourseConcrete(solid){
+  const [[a,b]]=canopies, axis=frame(a,b);
+  const c=(b[0]-a[0])/axis.length, s=(b[1]-a[1])/axis.length;
+  const datumU=c*a[0]+s*a[1], datumD=-s*a[0]+c*a[1];
+  function project(map,width,depth,u0,d0){
+    map.matrixAutoUpdate=false;
+    map.matrix.set(c/width,-s/width,-(datumU+u0)/width,
+      -s/depth,-c/depth,-(datumD+d0)/depth,0,0,1);
+  }
+  const map=new THREE.TextureLoader().load(new URL('./textures/ferry-concourse-concrete.webp',import.meta.url).href);
+  map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.anisotropy=8;
+  project(map,9.6,5.4,0,.42);
+  const field=document.createElement('canvas');field.width=2048;field.height=512;
+  const ctx=field.getContext('2d');
+  ctx.fillStyle='white';ctx.fillRect(0,0,field.width,field.height);
+  const width=160,depth=42,u0=-90,d0=-22;
+  ctx.setTransform(field.width/width,0,0,-field.height/depth,-u0*field.width/width,field.height*(1+d0/depth));
+  function pool(u,d,rx,rz,opacity){
+    ctx.save();ctx.translate(u,d);ctx.scale(rx,rz);
+    const g=ctx.createRadialGradient(0,0,0,0,0,1);
+    g.addColorStop(0,`rgba(0,0,0,${opacity})`);g.addColorStop(.5,`rgba(0,0,0,${opacity*.69})`);g.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
+  }
+  for(const [start,end] of canopies){
+    const base=c*start[0]+s*start[1]-datumU, offset=-s*start[0]+c*start[1]-datumD;
+    const pitch=frame(start,end).length/8;
+    for(let i=0;i<8;i++){
+      const u=base+(i+.5)*pitch;
+      pool(u,offset+1.34,pitch*.93,3.25,.115);
+      pool(u,offset+.81,1.52,1.42,.52);
+      pool(u,offset+.70,.32,.45,.42);
+      for(const side of [-.62,.62])for(const d of [.30,1.23])pool(u+side,offset+d,.20,.22,.48);
+    }
+  }
+  const ao=new THREE.CanvasTexture(field);
+  project(ao,width,depth,u0,d0);
+  ao.channel=0;
+  const mat=solid('#fffdf7',.86);
+  mat.map=map;mat.aoMap=ao;mat.userData.groundTiling=true;
+  mat.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',`
+      #include <aomap_fragment>
+      reflectedLight.directDiffuse*=mix(vec3(.29,.32,.37),vec3(1.),ambientOcclusion);
+    `);
+  };
+  return mat;
 }
 
 export function buildSouthFerryTerminal(parent,batch,ground,wall,solid,paving) {
   const steel=solid('#a7afad',.36), white=solid('#ecece4',.55), dark=solid('#464a47');
-  const stone=solid('#b4afa1'), timber=solid('#ab7951'), glazing=solid('#bdcecc',.4), glass=solid('#4c666c',.32);
+  const stone=solid('#b4afa1'), glazing=solid('#c6d9d7',.61), glass=solid('#4c666c',.32);
   glass.transparent=true;glass.opacity=.40;glass.depthWrite=false;
-  glazing.transparent=true;glazing.opacity=.58;glazing.depthWrite=false;
-  glazing.emissive.set('#9bb5bd');glazing.emissiveIntensity=.35;
-  const ctx={parent,batch,wall,steel,white,dark,stone,timber,glazing,glass,flagRed:solid('#a55554'),flagBlue:solid('#49576e')};
-  ground.floor(stone,bridgeCorners,rise);ground.floor(paving,deck,deckHeight);
+  glazing.transparent=true;glazing.opacity=.89;glazing.depthWrite=false;
+  glazing.emissive.set('#a4c4c7');glazing.emissiveIntensity=.55;
+  const slats=waitingSeatTimber(solid);
+  const seatMaterials={slats,aluminum:solid('#a7aaa8',.37),gasket:solid('#595a56',.76)};
+  const seatPlacements=[];
+  const ctx={parent,batch,wall,steel,white,dark,stone,seatPlacements,glazing,glass,
+    seal:solid('#545c5c',.63),lens:solid('#e5e2d6',.39),flagRed:solid('#a55554'),flagBlue:solid('#49576e')};
+  ground.floor(stone,bridgeCorners,rise);ground.floor(concourseConcrete(solid),deck,deckHeight);
   for(const d of [-2,2]){
     const a=approach.at(0,d),b=approach.at(approach.length,d),w=wall(a,b);
     railing(w,steel,.043,deckHeight);
@@ -234,8 +427,10 @@ export function buildSouthFerryTerminal(parent,batch,ground,wall,solid,paving) {
       railing(wall([-172.2,-245.6],b),steel,deckHeight);
     }else railing(w,steel,deckHeight);
   }
-  railing(wall(deck[0],deck[1]),steel,deckHeight);
+  landwardRail(parent,wall(deck[0],deck[1]),solid('#345448',.48),solid('#c7c5ba'));
   for(const [start,end] of canopies)waitingCanopy(start,end,ctx);
+  batch.instanceFixture(parent,'South terminal waiting seats',seatPlacements,
+    (fixture,local)=>terminalSeats(fixture,local,seatMaterials));
   buildGranitePlaza(batch,ground,wall,solid,paving);
   for(const g of gates)ferryGate(g,ctx);
 }

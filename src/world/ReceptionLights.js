@@ -84,7 +84,7 @@ function warmHaloMaterial() {
   return glow;
 }
 
-function addBeads(group,points,material,tints,segments=8,shape=null) {
+function addBeads(group,points,material,tints,segments=8,shape=null,verticalScale=1.14) {
   const transform=new THREE.Object3D();
   // At this scale a pin light covers a few pixels. Reserve the rounder
   // silhouette for the larger polished baubles.
@@ -92,7 +92,7 @@ function addBeads(group,points,material,tints,segments=8,shape=null) {
   const mesh=new THREE.InstancedMesh(geometry,material,points.length);
   for(const [i,[bx,by,bz,radius]] of points.entries()){
     transform.position.set(bx,by,bz);
-    transform.scale.set(radius,radius*1.14,radius);
+    transform.scale.set(radius,radius*verticalScale,radius);
     transform.updateMatrix();
     mesh.setMatrixAt(i,transform.matrix);
     if(tints)mesh.setColorAt(i,tints[i]);
@@ -212,6 +212,13 @@ export function dressLobbyTopiaries(group,planters) {
   }
   addBeads(group,lamps,new THREE.MeshBasicMaterial({color:'#fff1c9',toneMapped:false}),null,6,
     new THREE.SphereGeometry(1,8,5));
+  addBulbHalos(group,lamps);
+  addBeads(group,polished,metal,tints,22);
+  addBeads(group,pearl,new THREE.MeshStandardMaterial({color:'#dbc7ad',metalness:.21,roughness:.34}),null,18);
+  return metal;
+}
+
+function addBulbHalos(group,lamps) {
   // A small camera-facing glow softens the bright tips through the green sprays.
   const glow=warmHaloMaterial();
   glow.onBeforeCompile=shader=>{
@@ -227,9 +234,6 @@ export function dressLobbyTopiaries(group,planters) {
     placement.updateMatrix();halos.setMatrixAt(i,placement.matrix);
   }
   group.add(halos);
-  addBeads(group,polished,metal,tints,22);
-  addBeads(group,pearl,new THREE.MeshStandardMaterial({color:'#dbc7ad',metalness:.21,roughness:.34}),null,18);
-  return metal;
 }
 
 // A short flat fir spray, with needles diverging from its central twig.
@@ -541,12 +545,107 @@ function garlandFloorLight(lamps) {
   return mesh;
 }
 
+// IMG_0209, foreground of the window trough. These loose ornaments rest
+// in the fir, with the rolled caps pointing in different directions.
+function ornamentCaps(points, material) {
+  const collar = new THREE.LatheGeometry([
+    [.185,.955],[.17,1.020],[.16,1.095],[.126,1.114],[.055,1.118]
+  ].map(([r,y])=>new THREE.Vector2(r,y)),12);
+  const loop = new THREE.TorusGeometry(.103,.018,5,14).translate(0,1.208,0);
+  const mesh = new THREE.InstancedMesh(mergeGeometries([collar,loop]),material,points.length);
+  const pose = new THREE.Object3D();
+  points.forEach(([x,y,z,r],i)=>{
+    pose.position.set(x,y,z);
+    pose.scale.setScalar(r);
+    pose.rotation.set(.76*Math.sin(i*2.28),i*1.79,.98*Math.cos(i*1.34));
+    pose.updateMatrix();
+    mesh.setMatrixAt(i,pose.matrix);
+  });
+  mesh.name = 'Garland ornament caps';
+  return mesh;
+}
+
+// The room probe carries the broad window reflection. Two nearby bulbs
+// add small moving reflections on each polished ball. Their positions are
+// stored per instance, so this costs no point lights or extra draw calls.
+function reflectStringLights(mesh,points,lamps,roughness) {
+  const nearest=[[],[]];
+  for(const [x,y,z] of points){
+    let first=null,second=null,firstDist=Infinity,secondDist=Infinity;
+    for(const lamp of lamps){
+      const d=(lamp[0]-x)**2+(lamp[1]-y)**2+(lamp[2]-z)**2;
+      if(d<firstDist){second=first;secondDist=firstDist;first=lamp;firstDist=d;}
+      else if(d<secondDist){second=lamp;secondDist=d;}
+    }
+    nearest[0].push(...first);
+    nearest[1].push(...second);
+  }
+  for(let i=0;i<2;i++)mesh.geometry.setAttribute('bulb'+i,new THREE.InstancedBufferAttribute(new Float32Array(nearest[i]),4));
+  mesh.material.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute vec4 bulb0,bulb1; varying vec4 vBulb0,vBulb1;\n'+shader.vertexShader.replace(
+      '#include <project_vertex>',`#include <project_vertex>
+      vBulb0=vec4((modelViewMatrix*vec4(bulb0.xyz,1.)).xyz,bulb0.w);
+      vBulb1=vec4((modelViewMatrix*vec4(bulb1.xyz,1.)).xyz,bulb1.w);`);
+    shader.uniforms.bulbSpread={value:roughness};
+    shader.fragmentShader=`varying vec4 vBulb0,vBulb1;
+      uniform float bulbSpread;
+      float lampSpot(vec4 lamp,vec3 ray,vec3 eye){
+        vec3 delta=lamp.xyz+eye;
+        float distanceToLamp=max(length(delta),.01);
+        float width=lamp.w/distanceToLamp+bulbSpread;
+        return (1.-smoothstep(width*.35,width*2.,length(ray-delta/distanceToLamp)))
+          / (1.+38.*distanceToLamp*distanceToLamp);
+      }
+`+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        vec3 ray=reflect(-normalize(vViewPosition),normal);
+        outgoingLight+=vec3(1.0,.62,.22)*1.8*(lampSpot(vBulb0,ray,vViewPosition)+lampSpot(vBulb1,ray,vViewPosition));
+        #include <opaque_fragment>`);
+  };
+}
+
+function garlandFir(poses) {
+  const map=new THREE.TextureLoader().load(new URL('./textures/window-garland-fir.webp', import.meta.url).href);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.anisotropy=4;
+  const bough=new THREE.PlaneGeometry(.70,1,2,4);
+  const pos=bough.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    const y=pos.getY(i),x=pos.getX(i);
+    pos.setZ(i,.09*(.5+y)**2-.20*Math.abs(x));
+  }
+  bough.computeVertexNormals();
+  const cross=bough.clone().scale(.83,.94,1).rotateY(1.26);
+  const geometry=mergeGeometries([bough,cross]);
+  const material=new THREE.MeshStandardMaterial({map,side:THREE.DoubleSide,alphaTest:.34,roughness:.84});
+  const mesh=new THREE.InstancedMesh(geometry,material,poses.length);
+  mesh.name='Fir along lobby planters';
+  const pose=new THREE.Object3D();
+  poses.forEach(([x,y,z,rx,ry,rz,size],i)=>{
+    pose.position.set(x,y,z);pose.rotation.set(rx,ry,rz);pose.scale.setScalar(size*1.08);
+    pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix);
+  });
+  return mesh;
+}
+
 // The garlands in IMG_0210 and IMG_0211 run on the floor and curl around
 // the ends of the snake-plant troughs, leaving a break between planters.
 export function planterGarlands(group,beds,environment,random,windowSteel) {
   const faces=[],corridorLamps=[];
   const tips=[],ornaments=[],lamps=[],tints=[];
-  const palette=['#d6ae62','#aaa99e','#eadfc0','#ab7f59','#b99c53'].map(c=>new THREE.Color(c));
+  const flakeLoader = new THREE.TextureLoader();
+  const flakes = flakeLoader.load(new URL('./textures/garland-flakes.webp', import.meta.url).href);
+  flakes.colorSpace = THREE.SRGBColorSpace;
+  const facets = flakeLoader.load(new URL('./textures/garland-flake-normals.webp', import.meta.url).href);
+  const brushed = new THREE.MeshStandardMaterial({metalness:.66,roughness:.38,envMap:environment});
+  const polished = new THREE.MeshStandardMaterial({metalness:.92,roughness:.12,envMap:environment});
+  const pearl = new THREE.MeshPhysicalMaterial({metalness:.08,roughness:.32,clearcoat:.22,envMap:environment});
+  const glitter = new THREE.MeshStandardMaterial({map:flakes,normalMap:facets,normalScale:new THREE.Vector2(.52,.52),metalness:.68,roughness:.36,envMap:environment});
+  const styles = [
+    [brushed,'#c5a25e'],[polished,'#c8cacf'],[pearl,'#d6d0bc'],
+    [glitter,'#b98064'],[brushed,'#777d7d'],[polished,'#6b6862'],
+    [brushed,'#d4b16b'],[glitter,'#c8ac7c']
+  ].map(([material,hex])=>[material,new THREE.Color(hex)]);
+  const finishes = [];
   for(const bed of beds){
     const left=bed.x-bed.length/2-.05,right=bed.x+bed.length/2+.05;
     const firstLamp=lamps.length,firstBauble=ornaments.length;
@@ -569,7 +668,9 @@ export function planterGarlands(group,beds,environment,random,windowSteel) {
         const radius=primary?.045+.013*random():.025+.013*random();
         const offset=(Math.floor(i/5)%2 ? 1 : -1)*(primary?.018:-.040);
         ornaments.push([x,.064+radius+.013*random(),z+sideZ*offset,radius]);
-        tints.push(palette[Math.floor(random()*palette.length)]);
+        const [material, tint] = styles[Math.floor(random()*styles.length)];
+        finishes.push(material);
+        tints.push(tint);
       }
       lamps.push([x,.052+.067*random(),z+sideZ*(.015+.067*random()),.004+.003*random()]);
     }
@@ -578,19 +679,21 @@ export function planterGarlands(group,beds,environment,random,windowSteel) {
       group.add(face);faces.push(face.material);
     } else corridorLamps.push(...lamps.slice(firstLamp));
   }
-  group.add(firSprays(tips,'#546d41',true),garlandFloorLight(lamps));
-  // Brushed champagne and polished silver share the same strand.
-  for (const satin of [false,true]) {
-    const beads=[],colors=[];
-    ornaments.forEach((bead,i)=>{
-      if ((i%3===0)===satin) { beads.push(bead); colors.push(tints[i]); }
+  group.add(garlandFir(tips),garlandFloorLight(lamps));
+  for (const finish of [brushed,polished,pearl,glitter]) {
+    const beads=[], colors=[];
+    ornaments.forEach((point,i)=>{
+      if (finishes[i]===finish) { beads.push(point); colors.push(tints[i]); }
     });
-    addBeads(group,beads,new THREE.MeshStandardMaterial({
-      metalness:satin?.56:.83,roughness:satin?.42:.20,envMap:environment
-    }),colors,14);
+    const mesh=addBeads(group,beads,finish,colors,18,null,1);
+    if(finish===brushed || finish===polished)reflectStringLights(mesh,beads,lamps,finish===brushed?.083:.032);
   }
-  addBeads(group,lamps,new THREE.MeshBasicMaterial({color:'#fff2c9',toneMapped:false}));
-  return {faces,corridorLamps};
+  const caps = new THREE.MeshStandardMaterial({color:'#b5a88d',metalness:.77,roughness:.29,envMap:environment});
+  group.add(ornamentCaps(ornaments,caps));
+  addBeads(group,lamps,new THREE.MeshBasicMaterial({color:'#fff0c2',toneMapped:false}),null,8,
+    new THREE.SphereGeometry(1,8,6),1.45);
+  addBulbHalos(group,lamps);
+  return {faces,corridorLamps,ornamentMaterials:[brushed,polished,pearl,glitter,caps]};
 }
 
 // Reflect the low garland lights onto the two sliding leaves and fixed sidelights.
