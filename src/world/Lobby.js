@@ -1265,7 +1265,8 @@ export class Lobby {
       const {chair,shade:chairShade,hide} = receptionChair(this._staffChairSteel);
       this._staffChairHide=hide;
       chair.position.set(DESK.x + .56,0,DESK.z - len / 2 - .30);
-      chair.rotation.y = -1.23;
+      // Seen from the lift, the front seam falls between the two shoulders.
+      chair.rotation.y = -1.54;
       this.group.add(chair);
       chairShade.position.add(chair.position);chairShade.rotation.copy(chair.rotation);
       real.add(chairShade);

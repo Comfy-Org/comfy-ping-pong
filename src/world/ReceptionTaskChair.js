@@ -6,7 +6,10 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 // Seat, arm and back heights are estimated at 0.47, 0.67 and 1.10 m.
 export function receptionChair(steel) {
   const chair = new THREE.Group();
-  const hide = new THREE.MeshStandardMaterial({color:'#2b292a', roughness:.48, envMapIntensity:.54});
+  const grain=new THREE.TextureLoader().load(new URL('./textures/reception-chair-hide.webp',import.meta.url).href);
+  grain.wrapS=grain.wrapT=THREE.RepeatWrapping;grain.anisotropy=4;
+  const hide = new THREE.MeshStandardMaterial({color:'#29282c',roughness:.57,roughnessMap:grain,
+    bumpMap:grain,bumpScale:.00032,envMapIntensity:.62});
   const welt = new THREE.MeshStandardMaterial({color:'#252423', roughness:.65});
   const frame = new THREE.MeshStandardMaterial({color:'#292b2b', roughness:.52});
   const tire = new THREE.MeshStandardMaterial({color:'#272725', roughness:.91});
@@ -76,7 +79,7 @@ export function receptionChair(steel) {
   lever.rotation.y=-.18;
   // Loft the pad from its underside to the dished top. Rings across the
   // top carry the depression beneath the sitter and the small side folds.
-  const seatVertices=[],seatFaces=[],seatEdge=[];
+  const seatVertices=[],seatUV=[],seatFaces=[],seatEdge=[];
   const seatRings=[[.001,-.044],[.91,-.044],[.976,-.035],[1,-.014],[1,.009],
     [.98,.030],[.93,.042],[.82,.045],[.64,.045],[.44,.045],[.24,.045],[.001,.045]];
   const samples=64;
@@ -90,7 +93,7 @@ export function receptionChair(steel) {
       const hollow=Math.exp(-((x/.16)**2+((z+.03)/.15)**2));
       const fold=Math.exp(-(((Math.abs(x)-.19)/.045)**2))*Math.cos(59*z+16*Math.abs(x));
       const h=y+top*(-.018*hollow+.0026*fold);
-      seatVertices.push(x,h,z);
+      seatVertices.push(x,h,z);seatUV.push(x/.042,z/.042);
       if(row===4)seatEdge.push(new THREE.Vector3(x,h,z));
       if(row>0){
         const k=row*samples+i,n=row*samples+(i+1)%samples;
@@ -104,6 +107,7 @@ export function receptionChair(steel) {
   }
   const padGeometry=new THREE.BufferGeometry();
   padGeometry.setAttribute('position',new THREE.Float32BufferAttribute(seatVertices,3));
+  padGeometry.setAttribute('uv',new THREE.Float32BufferAttribute(seatUV,2));
   padGeometry.setIndex(seatFaces);padGeometry.computeVertexNormals();
   const cushion=mesh(padGeometry,hide,0,.441,.012);
   const lowerWelt=mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(seatEdge,true),
@@ -118,7 +122,7 @@ export function receptionChair(steel) {
   }
   // Continuous upholstered surface. The front bows around the sitter and
   // gathers at the lumbar curve, with a narrow piped seam around the edge.
-  const nx=48,ny=32,pos=[],idx=[];
+  const nx=48,ny=32,pos=[],uv=[],idx=[];
   function point(u,v,back=false){
     const corner=Math.max(0,(v-.84)/.16);
     const half=.223+.022*Math.sin(v*Math.PI)-.025*corner*corner;
@@ -130,16 +134,18 @@ export function receptionChair(steel) {
     // toward the shoulders and disappear into the smoother rolled top.
     const t=Math.abs(u);
     const tuck=.012*Math.exp(-((u/.048)**2));
-    const spread=.38+.62*v;
-    const wrinkles=Math.cos(18*t/spread+1.8*v)*.008+
-      Math.cos(35*t/spread-2*v)*.0035;
-    const fold=wrinkles*Math.sin(Math.PI*v)**.75*(1-t*t)-tuck;
+    const taper=.19+.43*v+(u<0?.06:-.04)*Math.sin(v*Math.PI);
+    const groove=(center,width)=>Math.exp(-(((t-center)/width)**2));
+    const inner=.016*groove(taper-.09,.095)-.020*groove(taper,.058);
+    const outer=.012*groove(taper+.17,.085)-.015*groove(taper+.27,.071);
+    const fold=(inner+outer)*Math.sin(Math.PI*v)**.72-tuck;
     return [x,y,back?sweep-.028:sweep+padding+fold];
   }
   for(const back of [false,true]){
     const start=pos.length/3;
     for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
-      pos.push(...point(2*i/nx-1,j/ny,back));
+      const pt=point(2*i/nx-1,j/ny,back);
+      pos.push(...pt);uv.push(pt[0]/.042,pt[1]/.042);
       if(i && j){
         const d=start+j*(nx+1)+i,c=d-1,b=d-nx-1,a=b-1;
         if(back)idx.push(a,d,b,a,c,d);else idx.push(a,b,d,a,d,c);
@@ -157,6 +163,7 @@ export function receptionChair(steel) {
   }
   const back=new THREE.BufferGeometry();
   back.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  back.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   back.setIndex(idx);back.computeVertexNormals();mesh(back,hide,0,0,0);
   const crease=[];
   for(let j=0;j<=ny;j++){
