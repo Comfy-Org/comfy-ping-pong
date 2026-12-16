@@ -159,7 +159,7 @@ export class Basketball {
   /** Thin rims and nets exactly where the physics thinks they are. */
   _buildRims() {
     const rimMat = new THREE.MeshStandardMaterial({ color: 0xbc363c, roughness: 0.36, metalness: 0.5 });
-    const netMat = new THREE.MeshStandardMaterial({ color: '#e9e5d9', roughness: 0.94 });
+    const netMat = new THREE.MeshStandardMaterial({ color: '#efece1', emissive: '#45443d', roughness: 0.94 });
     const cord = basketNet();
     const ring = new THREE.TorusGeometry(RIM_R, RIM_TUBE, 10, 48);
     this.nets = [];
@@ -621,26 +621,28 @@ export class Basketball {
 // The walkthrough at 0:28 resolves crossed cords just below the rim and
 // longer doubled loops below the knots. The hidden loops are estimated.
 function basketNet() {
-  const pieces=[], count=8, step=2*Math.PI/count;
-  const point=(angle,r,y)=>new THREE.Vector3(r*Math.cos(angle),y,r*Math.sin(angle));
-  function cord(points,radius,segments) {
-    const path=new THREE.CatmullRomCurve3(points);
-    pieces.push(new THREE.TubeGeometry(path,segments,radius,5,false));
+  const pieces = [];
+  const count = 6;
+  const step = 2 * Math.PI / count;
+  const point = (angle, r, y) => new THREE.Vector3(r * Math.cos(angle), y, r * Math.sin(angle));
+  function cord(points, radius, segments) {
+    const path = new THREE.CatmullRomCurve3(points);
+    pieces.push(new THREE.TubeGeometry(path, segments, radius, 6, false));
   }
-  for(let i=0;i<count;i++){
-    const angle=i*step,mid=angle+step/2;
-    const knot=point(mid,.113,-.062);
-    for(const side of [-1,1]){
-      const tie=mid+side*step*.48;
-      cord([point(tie,RIM_R-.006,-.011),point(tie,RIM_R-.012,.002),
-        point(tie,RIM_R,.012),point(tie,RIM_R+.012,-.002),
-        point(tie-side*.07,.132,-.026),knot],.0028,11);
+  for (let i = 0; i < count; i++) {
+    const mid = (i + 0.5) * step;
+    const knot = point(mid, .113, -.062);
+    for (const side of [-1, 1]) {
+      const tie = mid + side * step * .48;
+      cord([point(tie, RIM_R-.006, -.011), point(tie, RIM_R-.012, .002),
+        point(tie, RIM_R, .012), point(tie, RIM_R+.012, -.002),
+        point(tie-side*.07, .132, -.026), knot], .0042, 11);
     }
-    const drop=.194+.009*Math.sin(i*2.1);
-    cord([knot,point(mid+.09,.105,-.094),point(mid+.12,.091,-drop+.027),
-      point(mid+.25,.087,-drop),point(mid+.49,.086,-drop+.001),
-      point(mid+step-.13,.092,-drop+.029),point(mid+step-.10,.106,-.092),
-      point(mid+step,.113,-.062)],.0039,19);
+    const drop = .194 + .009 * Math.sin(i * 2.1);
+    cord([knot, point(mid+.09, .105, -.094), point(mid+.12, .091, -drop+.027),
+      point(mid+step*.33, .087, -drop), point(mid+step*.67, .086, -drop+.001),
+      point(mid+step-.13, .092, -drop+.029), point(mid+step-.10, .106, -.092),
+      point(mid+step, .113, -.062)], .0064, 21);
   }
   return mergeGeometries(pieces);
 }
