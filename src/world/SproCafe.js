@@ -13,6 +13,24 @@ export function loadSproChair() {
 const finish = (color, roughness = 0.65, options = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness, ...options });
 
+// Low baked pieces behind the case glass. The photographs resolve the crust
+// and the shape on the tray, but not the individual products or their labels.
+function bakedPiece(seed,oblong) {
+  const geometry=new THREE.SphereGeometry(1,18,9);
+  const pos=geometry.getAttribute('position');
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+    const grain=.5+.5*Math.sin(9*x+11*z+seed)*Math.cos(7*z-4*y+seed);
+    const ridge=.5+.5*Math.cos(15*(oblong ? z+.21*x : x-.33*z)+seed);
+    const edge=.95+.06*grain;
+    const sx=oblong ? Math.sign(x)*Math.pow(Math.abs(x),.61) : x;
+    const sz=oblong ? Math.sign(z)*Math.pow(Math.abs(z),.66) : z;
+    pos.setXYZ(i,edge*sx,Math.max(-.36,y*(.78+.16*ridge+.13*grain)),edge*sz);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 // Tileable, real-scale chips for the polished floor and dark cork millwork.
 function aggregate(base, chips, density, scale) {
   const canvas = document.createElement('canvas');
@@ -390,7 +408,7 @@ export class SproCafe {
   counterDisplay() {
     const x=-11.04,z=2.63,width=.88,depth=.36,base=1.027,top=1.55;
     const lip=finish('#474844',.39,{metalness:.24});
-    const tray=finish('#d1ccc0',.50);
+    const tray=finish('#afa69a',.48), paper=finish('#e0d6c4',.74);
     this.box(depth,.042,width,lip,x,base,z,false);
     for(const end of [-1,1]){
       for(const side of [-1,1]){
@@ -404,16 +422,32 @@ export class SproCafe {
       this.box(depth-.016,.009,width-.016,this.glass,x,y,z,false);
       this.box(.012,.016,width,lip,x+depth/2,y-.004,z,false);
     }
-    // Keep clear strips of glass between the trays and the end posts.
-    for(const [y,n] of [[1.269,3],[1.414,2]]){
-      for(let i=0;i<n;i++){
-        const cz=z-.25+i*.244;
-        this.box(.17,.008,.182,tray,x,y,cz,false);
-        const pastry=this.mesh(new THREE.SphereGeometry(1,12,7),this.cork,x,y+.033,cz);
-        pastry.scale.set(.061,.033,.065);
-      }
+    const baked=finish('#ffffff',.84,{map:aggregate('#c39a70',['#956742','#ddbd93','#b2845d'],2300,3.2)});
+    // Two separated low pieces and a pale tent card on the upper shelf.
+    // The middle tier is mostly clear in Matt's December corridor view.
+    for(const [i,cz] of [z+.20,z-.10].entries()){
+      const y=1.408;
+      this.box(.152,.005,.174,tray,x,y,cz,false);
+      this.box(.143,.0015,.162,paper,x,y+.005,cz,false);
+      const pastry=this.mesh(bakedPiece(i+2,i===0),baked,x,y+.015,cz);
+      pastry.scale.set(.046,.022,i===0 ? .071 : .048);
     }
-    const paper=finish('#e0d6c4',.74);
+    const tent=this.box(.0015,.038,.055,paper,x-.044,1.409,z+.071,false);
+    tent.rotation.z=-.21;
+    const redSleeve=finish('#ab594e',.74);
+    for(let i=0;i<2;i++){
+      const packet=this.box(.057,.009,.084,redSleeve,x-.035,1.264+.010*i,z-.32,false);
+      packet.rotation.y=.10-.22*i;
+    }
+    // Shallow brushed trays remain visible through the lower glass. The
+    // folded rim catches a narrow highlight against the dark shelf edge.
+    for(const cz of [z+.22,z-.15]){
+      this.box(.19,.008,.262,tray,x,base+.051,cz,false);
+      for(const end of [-1,1])
+        this.box(.19,.012,.004,tray,x,base+.059,cz+end*.129,false);
+      for(const side of [-1,1])
+        this.box(.004,.012,.258,tray,x+side*.093,base+.059,cz,false);
+    }
     for(const [sx,sz,count] of [[x-.09,z-.49,6],[x-.07,z-.59,4]]){
       this.cylinder(.046,.035,.097,paper,sx,base,sz);
       for(let i=0;i<count;i++)this.cylinder(.048,.046,.012,this.white,sx,base+.093+.012*i,sz);
