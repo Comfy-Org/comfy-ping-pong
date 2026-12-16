@@ -82,8 +82,8 @@ export function receptionCart(){
   // The packing insert beside the addressed carton is folded from sheet
   // stock. An open mouth and a shelf below it catch the doorway light.
   const insert=new THREE.Group();
-  insert.position.set(.181,.396,-.018);
-  insert.rotation.set(-.07,-.16,-.12);
+  insert.position.set(-.191,.396,-.052);
+  insert.rotation.set(-.07,.16,.12);
   load.add(insert);
   const fold=(w,h,d,mat,x,y,z,tilt=0)=>{
     const sheet=mesh(new THREE.BoxGeometry(w,h,d),mat,x,y,z,insert);
@@ -158,7 +158,7 @@ export function receptionCart(){
   // A white slip protrudes below the reflective leading edge.
   const packingSlip=box(.186,.001,.093,paper,.039,.5656,-.122);
   packingSlip.rotation.y=-.16;
-  const label=box(.115,.105,.0015,paper,-.041,.407,-.106);
+  const label=box(.115,.105,.0015,paper,.041,.407,-.106);
   label.rotation.z=-.07;
   // Generic shipping label, with no personal address or tracking number.
   const print=document.createElement('canvas');print.width=160;print.height=128;
@@ -167,7 +167,7 @@ export function receptionCart(){
   for(let i=0;i<6;i++)ctx.fillRect(9,9+7*i,37+(i*23)%86,2);
   for(let i=0;i<40;i++)ctx.fillRect(10+i*3.3,78,1+((i*7)%3),31);
   const map=new THREE.CanvasTexture(print);map.colorSpace=THREE.SRGBColorSpace;
-  const mark=mesh(new THREE.PlaneGeometry(.113,.103),new THREE.MeshStandardMaterial({map}),-.041,.407,-.108);
+  const mark=mesh(new THREE.PlaneGeometry(.113,.103),new THREE.MeshStandardMaterial({map}),.041,.407,-.108);
   mark.rotation.y=Math.PI;mark.rotation.z=.07;
   // A second label curls away from the corner of the shipping panel.
   const tag=new THREE.PlaneGeometry(.064,.041,6,2);
@@ -180,7 +180,7 @@ export function receptionCart(){
   const tagMap=map.clone();tagMap.repeat.set(.65,.43);tagMap.offset.set(.13,.1);
   tagMap.needsUpdate=true;
   const slip=mesh(tag,new THREE.MeshStandardMaterial({map:tagMap,side:THREE.DoubleSide,roughness:.94}),
-    -.081,.391,-.113);
+    .081,.391,-.113);
   slip.rotation.set(0,Math.PI,-.42);
   for(const side of [-1,1]){
     const pts=[[side*.16,.073,-.204],[side*.022,.49,-.165],[-side*.008,.573,-.166],
