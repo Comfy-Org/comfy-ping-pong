@@ -759,11 +759,56 @@ function curbWheelFace(ri, h) {
   return parts;
 }
 
+// The wheel visible between the 201 Spear pulls has a near-black stamped
+// centre. Vent count and dish depth are estimated from the unobstructed arc.
+function pressedSteelFace(radius, halfWidth) {
+  // Work in polar sections. Each pressed opening has its own turned-under
+  // lip, so no triangle spans the dish or cuts across an adjacent vent.
+  const positions=[],indices=[];
+  const halfPitch=Math.PI/12, ventRadius=.704, radialSpan=.176;
+  const faceHeight=r=>halfWidth*(.59+.32*(1-THREE.MathUtils.smoothstep(r,.32,.66))
+    +.18*THREE.MathUtils.smoothstep(r,.78,.97));
+  for(let vent=0;vent<12;vent++){
+    const sector=2*halfPitch*vent,base=positions.length/3;
+    for(let ring=0;ring<3;ring++)for(let i=0;i<16;i++){
+      const a=i*Math.PI/8, u=Math.cos(a),v=Math.sin(a);
+      const edge=Math.max(Math.abs(u),Math.abs(v));
+      const phi=sector+(ring===2?halfPitch/edge:ring===1?.152:.137)*u;
+      const r=ventRadius+(ring===2?radialSpan/edge:ring===1?.121:.105)*v;
+      positions.push(radius*r*Math.cos(phi),faceHeight(r)-(ring===0?.004:0),radius*r*Math.sin(phi));
+    }
+    for(let j=0;j<2;j++)for(let i=0;i<16;i++){
+      const a=base+16*j+i,b=base+16*j+(i+1)%16;
+      indices.push(a,a+16,b+16,a,b+16,b);
+    }
+  }
+  const pressing=new THREE.BufferGeometry();
+  pressing.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  pressing.setIndex(indices);pressing.computeVertexNormals();
+  const turn=(profile,color)=>tint(new THREE.LatheGeometry(profile.map(([r,h])=>
+    new THREE.Vector2(radius*r,h)),96),color);
+  const outer=ventRadius+radialSpan,inner=ventRadius-radialSpan;
+  const rim=turn([[1.021,.72*halfWidth],[1.021,.82*halfWidth],[1.012,.88*halfWidth],
+    [.98,.85*halfWidth],[.95,faceHeight(.95)],[outer-.002,faceHeight(outer)]],'#505253');
+  const center=turn([[inner+.002,faceHeight(inner)],[.46,faceHeight(.46)],
+    [.34,.92*halfWidth],[.27,.95*halfWidth],[0,.95*halfWidth]],'#454747');
+  const parts=[tint(pressing,'#46484a'),rim,center];
+  for(let i=0;i<5;i++){
+    const angle=i*Math.PI*2/5;
+    const lug=new THREE.CylinderGeometry(.009,.012,.014,6);
+    parts.push(tint(lug.translate(.050*Math.cos(angle),halfWidth*.98,.050*Math.sin(angle)),'#656665'));
+  }
+  const hub=new THREE.LatheGeometry([[.036,.89],[.034,1.04],[.027,1.09],[0,1.09]]
+    .map(([r,h])=>new THREE.Vector2(r,halfWidth*h)),20);
+  parts.push(tint(hub,'#3f4141'));
+  return parts;
+}
+
 /**
  * The wheel, axis along x with its rim face on +x: a lathed tyre with rounded sidewalls, a dark
  * rim well, a brake disc, cast spokes, a rim lip and a centre cap.
  */
-function wheelGeo(r, tw, insetRim = false, graphite = false, straightSpokes = false) {
+function wheelGeo(r, tw, { insetRim=false, graphite=false, straightSpokes=false, steel=false }={}) {
   const ri = r * (straightSpokes ? .724 : .68), h = tw / 2;
   const parts = [];
   const shoulder = [
@@ -783,7 +828,7 @@ function wheelGeo(r, tw, insetRim = false, graphite = false, straightSpokes = fa
     return tint(c, col);
   };
   parts.push(disc(ri, h * 0.1, '#1d1e20'));
-  parts.push(disc(ri * 0.78, h * 0.25, straightSpokes ? '#444744' : '#6d7074', straightSpokes ? 32 : 12));
+  parts.push(disc(ri * 0.78, h * 0.25, steel ? '#212323' : straightSpokes ? '#444744' : '#6d7074', straightSpokes ? 32 : 12));
   parts.push(disc(ri * 0.3, h * 0.3, '#3b3d40', 10));
   if (straightSpokes) {
     for(const radius of [ri*.61,ri*.71]){
@@ -796,6 +841,8 @@ function wheelGeo(r, tw, insetRim = false, graphite = false, straightSpokes = fa
       // Offsetting the rim below also moves these sidewall ridges back.
       parts.push(tint(bead.translate(0,offset+.004,0),'#1c1c1b'));
     }
+  } else if (steel) {
+    parts.push(...pressedSteelFace(ri,h));
   } else {
     const ring = new THREE.RingGeometry(ri - 0.022, ri + 0.004, 28, 1);
     ring.rotateX(-Math.PI / 2);
@@ -1453,7 +1500,8 @@ function buildCar(k, spearSedan = false) {
     ...parts,
     ...lampGeometry(lights, stops, k),
     shadow: blobGeo(k),
-    wheel: wheelGeo(k.r, k.tw, true, k.autonomous || k.pickup || k.lights==='pillar', spearSedan),
+    wheel: wheelGeo(k.r,k.tw,{insetRim:true,graphite:k.autonomous || k.pickup,
+      straightSpokes:spearSedan,steel:k===KINDS.curbWagon}),
     wheelAt,
   };
 }
