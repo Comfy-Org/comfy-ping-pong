@@ -557,10 +557,17 @@ export class Lobby {
     // The last panes toward SPRO look past the end of the fins to the shopfront
     // and street trees. Use the café threshold capture and project to the outer frontage.
     const cafeEndProbe=new RoomReflectionProbe(new URL('./textures/spear-cafe-end-probe.webp',import.meta.url).href,{
-      origin:[0,0],axis:[1,0],min:[CAFE.minX,0,L.minZ],max:[DIVIDER.x0,L.h,FRONT_Z],
+      origin:[0,0],axis:[1,0],min:[CAFE.minX,0,L.minZ],max:[DIVIDER.x0+2.5,L.h,FRONT_Z],
       capture:[-5.68,1.77,2.78],
     });
-    const cafeEndGlass=cafeEndProbe.apply(whiteGlass.clone(),{strength:.72,blur:.7,normalWeight:.22});
+    // The strip of sky under the folded soffit spans only a few texels in the
+    // room panorama. Project the higher-resolution street capture at the glass.
+    const daylight=new THREE.TextureLoader().load(new URL('./textures/spro-howard-window-light.webp',import.meta.url).href);
+    daylight.colorSpace=THREE.SRGBColorSpace;
+    const cafeEndGlass=cafeEndProbe.apply(whiteGlass.clone(),{strength:.81,blur:.85,normalWeight:.22,
+      westWindow:{map:daylight,rect:new THREE.Vector4(1.46,.56,4.38,3.91),
+        portal:new THREE.Vector3(L.minX,CAFE_FRAME.z0,CAFE_FRAME.z1)},
+    });
     const joint = new THREE.MeshStandardMaterial({ color: '#b9bcbc', roughness: 0.4 });
     const cove = ceilingWashMaterial(['#c7c6b9', '#ede7cf', '#fff6ce']);
     const coveLip = new THREE.MeshStandardMaterial({ color: '#e5e3d9', emissive: '#898980', roughness: 0.93 });
@@ -576,7 +583,7 @@ export class Lobby {
       for (let i = 0; i < n; i++) {
         const c = a0 + (i + 0.5) * w;
         if (axis === 'x') this._box(0.02, L.h - 0.45, w - 0.012, whiteGlass, o, 0.1, c, { cast: false });
-        else this._box(w - 0.012, L.h - 0.45, 0.02, c < DIVIDER.x0 ? cafeEndGlass : corridorGlass, c, 0.1, o, { cast: false });
+        else this._box(w - 0.012, L.h - 0.45, 0.02, c < DIVIDER.x0+2.5 ? cafeEndGlass : corridorGlass, c, 0.1, o, { cast: false });
       }
       for (let i = 0; i <= n; i++) {
         const c = a0 + i * w;
@@ -1295,10 +1302,27 @@ export class Lobby {
     const g = this.group;
     // The ledge: a walnut block with a white top, and two white stools on the sitting-area side.
     const lx = LOBBY.minX + 1.05;
-    const wal = new THREE.MeshStandardMaterial({ map: walnutTexture(), roughness: 0.45 });
+    const wal = new THREE.MeshStandardMaterial({ map: walnutTexture(), roughness: 0.48 });
+    // A diagonal shadow from the fins crosses the long face of the counter.
+    wal.onBeforeCompile=shader=>{
+      shader.vertexShader='varying vec3 ledgePoint;\n'+shader.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\nledgePoint=(modelMatrix*vec4(transformed,1.)).xyz;');
+      shader.fragmentShader='varying vec3 ledgePoint;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+         float edge=.79-.48*(ledgePoint.z-${DIVIDER.z.toFixed(3)});
+         float sun=(1.-smoothstep(edge-.055,edge+.055,ledgePoint.y))
+                  *smoothstep(${(lx+.265).toFixed(3)},${(lx+.275).toFixed(3)},ledgePoint.x);
+         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.93,.76,.59)*sun;`);
+    };
     const white = new THREE.MeshStandardMaterial({ color: '#f3f2ee', roughness: 0.3 });
-    this._box(0.55, 1.0, 1.1, wal, lx, 0, z);
-    this._box(0.62, 0.04, 1.16, white, lx, 1.0, z);
+    this._box(.55,1.028,1.1,wal,lx,0,z);
+    const ledgeTop=this._corridorProbe.apply(new THREE.MeshStandardMaterial({
+      color:'#d7d5cd',roughness:.27,metalness:.12,
+    }),{strength:.55,blur:1.8,normalWeight:.16});
+    const cap=new THREE.Mesh(new RoundedBoxGeometry(.59,.012,1.13,2,.004),ledgeTop);
+    cap.position.set(lx,1.034,z);g.add(cap);
+    const bag=cafeLedgeBag();
+    bag.position.set(lx-.045,1.04,z+.23);bag.rotation.y=.14;g.add(bag);
     // IMG_0211 shows a white saddle on a bent wire sled beside the end
     // of the ledge. Estimate its height from the metre-high counter.
     const stool = cafeLedgeStool(white,this._satin);
@@ -3390,6 +3414,32 @@ function receptionRugTextures() {
   return { color: tex(cloth), relief };
 }
 
+// Small dark fabric bag and slack strap on the ledge in IMG_0211.
+function cafeLedgeBag() {
+  const bag=new THREE.Group();
+  const fabric=new THREE.MeshStandardMaterial({color:'#252527',roughness:.91});
+  const trim=new THREE.MeshStandardMaterial({color:'#3e3d3c',roughness:.77});
+  const body=new RoundedBoxGeometry(.162,.118,.225,4,.036);
+  const vertex=body.attributes.position;
+  for(let i=0;i<vertex.count;i++){
+    const x=vertex.getX(i),y=vertex.getY(i),z=vertex.getZ(i),t=(y+.059)/.118;
+    vertex.setXYZ(i,x*(1-.23*t)+.012*t*Math.cos(43*z),
+      y+.059-.014*t*(1+Math.sin(40*z+.7)),z+.008*t*Math.sin(51*x));
+  }
+  body.computeVertexNormals();
+  const shell=new THREE.Mesh(body,fabric);shell.castShadow=true;bag.add(shell);
+  const cord=(coords,r,material)=>{
+    const path=new THREE.CatmullRomCurve3(coords.map(p=>new THREE.Vector3(...p)));
+    bag.add(new THREE.Mesh(new THREE.TubeGeometry(path,coords.length*4,r,5,false),material));
+  };
+  cord([[.027,.066,.092],[.043,.107,.05],[.043,.116,-.018],[.040,.082,-.088]],.007,trim);
+  cord([[.077,.056,.07],[.079,.088,.021],[.080,.067,-.053],[.053,.042,-.102]],.0023,trim);
+  cord([[.049,.05,-.095],[.065,.021,-.148],[.075,.004,-.215],
+    [.042,.003,-.262],[.034,.003,-.278],[.053,.004,-.281],
+    [.073,.003,-.242],[.109,.004,-.168],[.072,.033,-.094]],.0025,fabric);
+  return bag;
+}
+
 function cafeLedgeStool(white,steel) {
   const stool=new THREE.Group();
   // Sections run from the raised back lip to the rounded leading edge.
@@ -3434,6 +3484,11 @@ function cafeLedgeStool(white,steel) {
     wire([[x,.757,-.095],[x,.729,-.112],[foot,.057,-.212],[foot,.019,-.207],
       [foot,.012,-.173],[foot,.012,.173],[foot,.019,.201],[foot,.050,.205],
       [x,.718,.108],[x,.745,.088]],.008);
+  }
+  const glide=new THREE.MeshStandardMaterial({color:'#585756',roughness:.82});
+  for(const x of [-.196,.196])for(const z of [-.135,.135]){
+    const sleeve=new THREE.Mesh(new THREE.CylinderGeometry(.010,.010,.040,10),glide);
+    sleeve.rotation.x=Math.PI/2;sleeve.position.set(x,.012,z);stool.add(sleeve);
   }
   wire([[-.184,.286,.17],[-.164,.286,.174],[.164,.286,.174],[.184,.286,.17]],.009);
   return stool;
