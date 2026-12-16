@@ -71,3 +71,57 @@ export function dressCanopy(paneMaterial, parent, left, fascia, tip, height, wid
   foliage.name='Leaves caught on the Spear entrance canopy';
   parent.add(foliage);
 }
+
+// Matt's sidewalk photo shows the shadow on the pier. Cesar Rubio's frontal
+// view for Brereton locates the actual metal figures above the glass lip.
+export function fitCanopyAddress(parent, left, right, glassY, front, wall, steel) {
+  const two = new THREE.Shape();
+  two.moveTo(.015,.28);
+  two.bezierCurveTo(.025,.405,.23,.419,.251,.302);
+  two.bezierCurveTo(.273,.213,.149,.122,.068,.043);
+  two.lineTo(.258,.043); two.lineTo(.258,0); two.lineTo(.009,0); two.lineTo(.009,.041);
+  two.bezierCurveTo(.103,.144,.22,.225,.211,.291);
+  two.bezierCurveTo(.205,.363,.073,.371,.057,.276); two.closePath();
+  const zero = new THREE.Shape();
+  zero.absellipse(.459,.194,.132,.196,0,Math.PI*2,false,0);
+  const hole = new THREE.Path();
+  hole.absellipse(.459,.194,.089,.155,0,Math.PI*2,true,0);
+  zero.holes.push(hole);
+  const one = new THREE.Shape();
+  one.moveTo(.665,.297); one.lineTo(.755,.385); one.lineTo(.789,.385);
+  one.lineTo(.789,0); one.lineTo(.745,0); one.lineTo(.745,.319); one.lineTo(.688,.266); one.closePath();
+  const geometry = new THREE.ExtrudeGeometry([two,zero,one], {
+    depth:.026,curveSegments:12,bevelEnabled:true,bevelThickness:.002,bevelSize:.002,bevelSegments:1
+  });
+  const figures = new THREE.Mesh(geometry, steel);
+  figures.position.set(left+.37,glassY+.344,front+.013);
+  figures.castShadow=figures.receiveShadow=true;
+  parent.add(figures);
+
+  const bolt = new THREE.CylinderGeometry(.022,.022,.049,12);
+  const up = new THREE.Vector3(0,1,0);
+  function bar(a,b,r) {
+    const delta=b.clone().sub(a);
+    const link=new THREE.Mesh(new THREE.CylinderGeometry(r,r,delta.length(),10),steel);
+    link.position.copy(a).lerp(b,.5);
+    link.quaternion.setFromUnitVectors(up,delta.normalize());
+    link.castShadow=link.receiveShadow=true;
+    parent.add(link);
+  }
+  for(const x of [left+.13,right-.13]) {
+    const lower=new THREE.Vector3(x,glassY+.14,front-.09);
+    const upper=new THREE.Vector3(x,glassY+1.42,wall+.321);
+    bar(lower,upper,.009);
+    // A sleeve and transverse pin at each end catch light along the diagonal.
+    for(const [end,other] of [[lower,upper],[upper,lower]]) {
+      bar(end,end.clone().lerp(other,.069),.0165);
+      const pin=new THREE.Mesh(bolt,steel);
+      pin.rotation.z=Math.PI/2;
+      pin.position.copy(end);parent.add(pin);
+    }
+    const foot=new THREE.Mesh(new THREE.BoxGeometry(.085,.12,.054),steel);
+    foot.position.set(x,glassY+.10,front-.09);parent.add(foot);
+    const plate=new THREE.Mesh(new THREE.BoxGeometry(.11,.14,.032),steel);
+    plate.position.set(x,upper.y,wall+.284);parent.add(plate);
+  }
+}

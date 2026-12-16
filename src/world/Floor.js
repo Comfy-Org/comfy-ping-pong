@@ -249,7 +249,8 @@ export function buildFloor(scene, shell, arena) {
   g = wing;
   plane(4.0, 3.2, mat(0x2f3338, { roughness: 1 }), -11.8, 0.006, -32.5);
   g = floor;
-  plane(3.8, 2.8, mat(0x8d9284, { roughness: 1 }), RC.x + 0.3, 0.006, RC.z);
+  const receptionRug = finishMap(new URL('./textures/reception-rug.webp', import.meta.url).href);
+  plane(4.05, 3.62, mat(0xffffff, { map: receptionRug, roughness: 1 }), RC.x + 0.09, 0.006, RC.z);
 
   // ---- outer walls: window bays between white piers on the west, north and south.
   const glass = new THREE.MeshStandardMaterial({ color: 0xcfe3ea, transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0.1, depthWrite: false });
@@ -1124,6 +1125,7 @@ export function buildFloor(scene, shell, arena) {
   finishDeskChairBacks(arena.props.filter(p=>p.file==='office_chair_mesh.glb'));
   addDesktopDetails(g, arena.props);
   addMonitorDetails(g, arena.props);
+  finishReceptionCloth(arena.props, finishMap(new URL('./textures/reception-cloth.webp', import.meta.url).href));
   const pack = officeDaypack();
   pack.rotation.y = -.43;
   pack.position.set(FIRST_DESK_BANK.x - .29,.017,FIRST_DESK_BANK.z + 1.40 * DESK_WIDTH);
@@ -1409,6 +1411,35 @@ function boothSign(group, x, z) {
   tabletop.rotation.x = -Math.PI / 2;
   tabletop.position.set(x,.752,z-.17);
   group.add(tabletop);
+}
+
+// Continuous cloth coordinates across the separate cushions and the rolled arms.
+// The generated shells use metres. The imported tub chair has a scaled inner mesh.
+function finishReceptionCloth(props, cloth) {
+  const seats = new Set(['lounge_chair.glb', 'corridor_lounge_chair.glb', 'reception_sectional_sofa.glb']);
+  const mapped = new Set();
+  for (const { file, obj } of props) {
+    if (!seats.has(file)) continue;
+    obj.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      const geometry = mesh.geometry;
+      if (!mapped.has(geometry)) {
+        const pos = geometry.attributes.position;
+        const uv = new Float32Array(pos.count * 2);
+        const scale = mesh.getWorldScale(new THREE.Vector3());
+        for (let i = 0; i < pos.count; i++) {
+          const z = pos.getZ(i) * scale.z;
+          uv[i * 2] = (pos.getX(i) * scale.x + z * .54) / .47;
+          uv[i * 2 + 1] = (pos.getY(i) * scale.y + z * .85) / .47;
+        }
+        geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        mapped.add(geometry);
+      }
+      mesh.material.map = cloth;
+      mesh.material.roughness = .91;
+      mesh.material.needsUpdate = true;
+    });
+  }
 }
 
 /** Add keyboards and mice in two draw calls across all workstations, using their fitted height. */

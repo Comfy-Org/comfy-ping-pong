@@ -50,22 +50,28 @@ add('game', 'wall_posters.glb', 3.08, 1.6, 2.1, -90, flat);
 add('game', 'coat_rack.glb', 2.8, 0, 3.75); // at the corridor's mouth
 add('corridor', 'corridor_film_prints.glb', 4.398, 1.735, 7.03, -90, flat); // by the closet doors
 // Mustard swivel chairs in a row down the corridor, against the conference room's glass.
-for (const [x, z] of [[3.07, 7.2], [2.91, 8.0], [2.74, 8.8]]) add('corridor', 'lounge_chair.glb', x, 0, z, 160, { tint: '#b08a3a' });
+for (const [x, z, facing] of [[3.19, 6.73, 12], [3.06, 7.57, 17], [2.87, 9.20, 138]])
+  add('corridor', 'corridor_lounge_chair.glb', x, 0, z, facing);
+add('corridor', 'cafe_table_corridor.glb', 2.9, 0, 8.32);
+add('corridor', 'corridor_table_plant.glb', 2.9, 0.485, 8.32);
 add('game', 'corridor_exit_blade.glb', 2.86, 2.922, 3.8, 0, flat); // at the corridor's end
 
 // Reception, through Comfy's doors (Floor.js: the slatted desk on your left, the black cabinet,
 // the glass rooms). Ahead-left, the cream sofa faces the doors across two round coffee tables on a
 // rug, two green swivel chairs on its right, TVs on stands and globe lamps behind it, globe
 // pendants over it. Straight ahead, a round table with black chairs in the window nook.
-add('reception', 'sectional_sofa.glb', 9.5, 0, 11.5, -110);
-add('reception', 'marble_coffee_table.glb', 8.5, 0, 10.55);
-add('reception', 'lounge_chair.glb', 7.15, 0, 9.15, 35, { tint: '#365b48' });
-add('reception', 'lounge_chair.glb', 7.45, 0, 11.0, 90, { tint: '#365b48' });
+add('reception', 'reception_sectional_sofa.glb', 9.84, 0, 11.50, -90);
+add('reception', 'cafe_table_reception_walnut.glb', 8.48, 0, 10.03);
+add('reception', 'cafe_table_reception_walnut.glb', 8.38, 0, 10.91);
+add('reception', 'reception_art_books.glb', 8.45, .43, 10.07, 24);
+add('reception', 'reception_table_journal.glb', 8.40, .43, 10.94, -17);
+add('reception', 'cafe_table_reception_tulip.glb', 6.96, 0, 10.11);
+add('reception', 'lounge_chair.glb', 6.93, 0, 9.05, 48, { tint: '#365b48' });
+add('reception', 'lounge_chair.glb', 7.14, 0, 11.18, 84, { tint: '#365b48' });
 for (const [x, z] of [[8.0, 10.1], [8.65, 10.7], [9.2, 10.2]])
   add('reception', 'pendant_light.glb', x, 2.85, z);
-for (const z of [10.65, 12.15]) add('reception', 'tv_rolling_stand.glb', 10.78, 0, z, -90);
-add('reception', 'floor_lamp_paper.glb', 10.53, 0, 13.45);
-add('reception', 'floor_lamp_paper.glb', 10.6, 0, 9.15);
+for (const z of [10.79, 12.11]) add('reception', 'reception_tv_rolling_stand.glb', 10.78, 0, z, -90);
+add('reception', 'reception_floor_lamp_globes.glb', 10.54, 0, 9.91, 90);
 add('reception', 'cafe_table.glb', 5.85, 0, 13.05);
 add('reception', 'dining_chair_black.glb', 5.1, 0, 13.05, 90);
 add('reception', 'dining_chair_black.glb', 6.5, 0, 13.15, -90);

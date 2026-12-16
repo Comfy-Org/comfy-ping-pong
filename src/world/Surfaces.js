@@ -21,7 +21,7 @@ import { KITCHEN, deskWing } from './OfficeWorkspace.js';
  */
 
 /** The props a drink can stand on, by file. */
-const TABLES = /^(cafe_table(?:_kitchen)?|booth_table|dining_table_wood(?:_kitchen)?|marble_coffee_table|standing_desk|kitchen_island)\.glb$/;
+const TABLES = /^(cafe_table(?:_kitchen|_corridor|_reception_walnut|_reception_tulip)?|booth_table|dining_table_wood(?:_kitchen)?|marble_coffee_table|standing_desk|kitchen_island)\.glb$/;
 /**
  * And what's built into the floor (Floor.js), which has no prop to go by: where it is in the desk
  * wing's frame (m), and how high its top may be.

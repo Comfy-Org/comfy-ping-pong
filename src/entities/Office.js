@@ -32,6 +32,7 @@ const PRACTICAL_LIGHTS = {
   'pendant_light.glb': { offset: [0, -0.15, 0], color: 0xffd6a0, intensity: 5, distance: 6, spot: { angle: 1.05, shadow: true } },
   'table_lamp.glb': { offset: [0, 0.45, 0], color: 0xffcf8f, intensity: 1.5, distance: 3 },
   'pendant_cylinder.glb': { offset: [0, -0.05, 0], color: 0xffd6a0, intensity: 4, distance: 5, spot: { angle: 1.0, shadow: false } },
+  'reception_floor_lamp_globes.glb': { offset: [0, 1.48, 0], color: 0xffdfaa, intensity: 2.1, distance: 3.4 },
   'floor_lamp_paper.glb': { offset: [0, 1.2, 0], color: 0xffcf8f, intensity: 2, distance: 3.5 },
 };
 
