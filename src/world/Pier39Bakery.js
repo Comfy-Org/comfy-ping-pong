@@ -93,6 +93,54 @@ function menuPaper() {
   return canvas;
 }
 
+// The storefront photograph shows three different mountings beneath the deck.
+// The large enamel pendants and small wall lamps share the same rolled shade.
+function porchLights(batch,parent,f,solid,reflection){
+  const enamel=solid('#253039',.24);enamel.metalness=.44;
+  enamel.envMap=reflection;enamel.envMapIntensity=.68;
+  const edge=solid('#373c40',.35),inside=solid('#fff1cb',.58);
+  inside.emissive.set('#f4ce89');inside.emissiveIntensity=.84;
+  const shades=[],targets=[];
+  const p=(u,y,d)=>f.point(u,y,d);
+  const place=(point,size)=>new THREE.Matrix4().makeScale(size,size,size).setPosition(...point);
+  for(const u of [.80,3.06,5.80,8.94,10.99]){
+    const [x,,z]=p(u,0,2.05);
+    turned(batch,edge,x,z,[[3.49,.025],[3.52,.070],[3.55,.073]],14);
+    turned(batch,edge,x,z,[[2.943,.008],[3.50,.008]],8);
+    shades.push(place(p(u,2.75,2.05),1));
+  }
+  // Two goosenecks are visible above the shop windows, inboard of the
+  // hanging fixtures. Dimensions are estimated against the window heads.
+  for(const u of [1.32,5.64]){
+    f.box(edge,u-.053,u+.053,3.146,3.251,.256,.29);
+    const path=[[3.20,.28],[3.20,.39],[3.24,.54],[3.245,.82],
+      [3.232,.868],[3.202,.899],[3.158,.91],[3.066,.91]];
+    for(let j=1;j<path.length;j++)beam(batch,enamel,p(u,...path[j-1]),p(u,...path[j]),.018);
+    shades.push(place(p(u,2.947,.91),.63));
+  }
+  batch.instanceFixture(parent,'Boudin enamel porch lamps',shades,fixture=>{
+    turned(fixture,enamel,0,0,[[0,.227],[.009,.231],[.021,.230],[.029,.217],
+      [.056,.200],[.092,.155],[.114,.102],[.123,.071],[.150,.054],[.161,.039]],28);
+    turned(fixture,edge,0,0,[[.154,.041],[.175,.042],[.188,.031],[.198,.019]],16);
+    turned(fixture,inside,0,0,[[.048,0],[.043,.117],[.027,.191],[.008,.219]],28);
+    turned(fixture,edge,0,0,[[.004,.220],[0,.227],[.008,.231]],28);
+  });
+  // A separate pair of short black spots aims back onto the bakery seal.
+  for(const [u,sign] of [[7.45,1],[9.06,-1]]){
+    const anchor=p(u,3.243,.899),joint=p(u+sign*.032,3.29,1.024),pivot=p(u+sign*.047,3.273,1.139);
+    f.box(edge,u-.043,u+.043,3.20,3.284,.887,.908);
+    beam(batch,enamel,anchor,joint,.020);beam(batch,enamel,joint,pivot,.019);
+    const mouth=new THREE.Vector3(...p(u+sign*.103,3.178,1.119));
+    const axis=new THREE.Vector3(...pivot).sub(mouth).normalize();
+    targets.push(new THREE.Matrix4().makeRotationFromQuaternion(
+      new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),axis)).setPosition(mouth));
+  }
+  batch.instanceFixture(parent,'Boudin sign spotlights',targets,fixture=>{
+    turned(fixture,enamel,0,0,[[0,.036],[.009,.041],[.092,.039],[.105,.022]],16);
+    turned(fixture,inside,0,0,[[.009,0],[.003,.032]],16);
+  });
+}
+
 export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving){
   const f=wall(xy(north),xy(south)),p=(u,y,d)=>f.point(u,y,d);
   const timber=solid('#8b8075'),dark=solid('#413e39'),rail=solid('#aea089');
@@ -300,15 +348,20 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
   }
   const seal=buildBakerySign(batch,parent,f,solid,span*.51,patio+.42);
   f.box(mullion,7.10,9.38,2.43,3.29,.80,.89);
-  f.panel(siding,7.18,9.30,2.50,3.22,.896);
-  seal(8.24,2.86,.91,.70);
-  // Black pendant shades and warm lenses under the open front of the deck.
-  for(const u of [.80,3.06,5.80,8.94,10.99]){
-    const [x,,z]=p(u,0,2.05);
-    beam(batch,dark,p(u,3.51,2.05),p(u,2.90,2.05),.021);
-    turned(batch,dark,x,z,[[2.75,.227],[2.78,.223],[2.82,.175],[2.86,.094],[2.90,.039]],16);
-    turned(batch,light,x,z,[[2.753,.004],[2.753,.204]],16);
+  const signFace=document.createElement('canvas');signFace.width=256;signFace.height=96;
+  const brush=signFace.getContext('2d');
+  brush.fillStyle='#aa9d8e';brush.fillRect(0,0,256,96);
+  for(const x of [74,184]){
+    brush.save();brush.translate(x,40);brush.scale(1,.77);
+    const wash=brush.createRadialGradient(0,0,2,0,0,61);
+    wash.addColorStop(0,'rgba(255,202,132,.70)');wash.addColorStop(.48,'rgba(249,191,120,.42)');
+    wash.addColorStop(1,'rgba(247,186,116,0)');brush.fillStyle=wash;
+    brush.fillRect(-61,-61,122,122);brush.restore();
   }
+  const signPanel=printedDisplay(parent,signFace,1,1,'Boudin illuminated seal panel');
+  signPanel.add(f,7.18,2.50,.899,2.12,.72,0);signPanel.finish();
+  seal(8.24,2.86,.91,.70);
+  porchLights(batch,parent,f,solid,reflection);
   const menus=printedDisplay(parent,menuPaper(),1,1,'Covered patio menu sheets');
   for(const [i,u] of menuStands.entries()){
     const d=menuDepth;
