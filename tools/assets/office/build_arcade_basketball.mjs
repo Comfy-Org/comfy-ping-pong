@@ -12,15 +12,43 @@ function rampY(x, z) {
   const t = (z + 1.04) / 2.16;
   return .665 + .48 * (1 - t) ** 2 + .066 * (x / .56) ** 2;
 }
-// Heavy cloth sags between the side rails and turns up at the padded lip.
+// Daylight crossing the black sling in the 0:28 frame. The soft edge
+// follows the sag; the two interruptions line up with the window framing.
+function daylight(x, y, z) {
+  const across = z + 0.32 * x - 0.71 * (y - 0.78) + 0.07;
+  const edge = (distance, width) => Math.max(0, Math.min(1, distance / width));
+  const band = edge(0.19 - Math.abs(across), 0.075);
+  const mullion = Math.min(Math.abs(x + 0.21 + z * 0.21), Math.abs(x - 0.35 + z * 0.21));
+  return 1 + 3.9 * band * edge(mullion - 0.022, 0.037);
+}
+
+// The sling pulls tight along the side seams and gathers at the return.
 cabinet.add('matte', black, sheet((u, v) => {
-  const x = (u - .5) * 1.12, z = 1.12 - v * 2.16;
-  return [x, rampY(x, z) + .007 * Math.sin(u * 21 + v * 6) * v, z];
-}, 18, 16, .007));
-cabinet.add('matte', webbing, sheet((u, v) =>
-  [(u - .5) * 1.16, .623 + .191 * v - .019 * Math.sin(Math.PI * u),
-    1.166 + .023 * Math.sin(Math.PI * v)], 12, 4, .017));
-tube([-.570,.809,1.171],[.570,.809,1.171],.021,black);
+  const x = (u - 0.5) * 1.12, z = 1.12 - v * 2.16;
+  const fold = Math.sin(u * 21 + v * 6) * Math.sin(Math.PI * u);
+  return [x, rampY(x, z) + 0.013 * fold * v, z];
+}, 38, 32, 0.007), { shade: daylight });
+// The lip in the walkthrough is a cloth sleeve. The upper hem follows the
+// transverse support while extra cloth gathers along the lower edge.
+function sleeve(u, v) {
+  const tension = Math.sin(Math.PI * u);
+  const folds = Math.sin(30 * u + 2.4 * v) + 0.45 * Math.sin(48 * u - v);
+  const slack = (1 - v) * tension;
+  return [
+    (u - 0.5) * 1.16,
+    0.63 + 0.182 * v - tension * 0.017 + slack * folds * 0.012,
+    1.17 + 0.025 * Math.sin(Math.PI * v) + slack * folds * 0.014
+  ];
+}
+cabinet.add('matte', webbing, sheet(sleeve, 40, 8, 0.012));
+for (const edge of [0, 1]) {
+  let a = sleeve(0, edge);
+  for (let i = 1; i <= 32; i++) {
+    const b = sleeve(i / 32, edge);
+    tube(a, b, edge ? 0.017 : 0.004, black);
+    a = b;
+  }
+}
 
 const back = -1.08;
 cabinet.add('satin', '#212022', extrude([
