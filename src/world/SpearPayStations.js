@@ -46,6 +46,22 @@ export function spearPayStations(environment) {
     const bezel=box(.312,.483,.024,gasket,0,1.065,.164);
     bezel.castShadow=true;
     part(new THREE.PlaneGeometry(.305,.474),face,0,1.065,.177);
+    // Payment readers protrude far enough to reveal their side walls at a
+    // walking angle. Their fronts reuse the matching rectangles of the artwork.
+    function reader(left,top,right,bottom,depth){
+      const w=(right-left)*.305/384,h=(bottom-top)*.474/552;
+      const px=((left+right)/768-.5)*.305,py=1.065+(.5-(top+bottom)/1104)*.474;
+      box(w,h,depth,gasket,px,py,.177+depth/2);
+      const front=new THREE.PlaneGeometry(w,h),uv=front.attributes.uv;
+      for(let i=0;i<uv.count;i++){
+        uv.setXY(i,(left+uv.getX(i)*(right-left))/384,1-(bottom-uv.getY(i)*(bottom-top))/552);
+      }
+      part(front,face,px,py,.1773+depth);
+    }
+    reader(38,343,123,451,.016);
+    reader(163,349,200,392,.005);
+    reader(246,343,328,379,.012);
+    box(.114,.006,.008,gasket,-.068,1.065+(.5-109/552)*.474,.181);
     const panel=box(.281,.012,.238,solar,0,1.344,-.015);
     panel.rotation.x=.055;
     for(const offset of [-.066,0,.066]){

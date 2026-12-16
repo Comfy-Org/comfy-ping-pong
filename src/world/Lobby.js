@@ -3145,8 +3145,8 @@ export class Lobby {
       this.colliders.push({name:'Folger curb marker',minX:x-.057,maxX:x+.057,minZ:z-.039,maxZ:z+.039,top:.785});
     });
     this._merged(() => this.group.add(spearPayStations(this.reflections.environment('spear'))));
-    for (const {id,x,z} of SPEAR_PAY_STATIONS) {
-      this.colliders.push({name:'Spear pay station '+id,minX:x-.158,maxX:x+.158,minZ:z-.183,maxZ:z+.183,top:1.359});
+    for (const {id,x,z,yaw} of SPEAR_PAY_STATIONS) {
+      this.colliders.push({name:'Spear pay station '+id,minX:x-.158,maxX:x+.158,minZ:z-(yaw ? .194 : .183),maxZ:z+(yaw ? .183 : .194),top:1.359});
     }
     // Remaining curb meters outside the two mapped pay-station positions.
     const meterPost = new THREE.MeshStandardMaterial({ color: '#5d6266', metalness: 0.5, roughness: 0.5 });
