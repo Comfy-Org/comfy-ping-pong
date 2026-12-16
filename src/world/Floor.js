@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { boothSignFittings, counterDispenser, counterDisplay, diningSupplies, finishDiningBooths, islandSetting, kitchenPierDisplay, kitchenPlanterVines, linedBasket, reflectBoothLight } from './OfficeKitchenFixtures.js';
 import { addDeskWindowFinishes } from './OfficeWindowShades.js';
 import { addOfficeWindowTree } from './OfficeWindowTree.js';
@@ -362,7 +364,9 @@ export function buildFloor(scene, shell, arena) {
   // The white pair in the 0:20 frame shares one lever at the meeting
   // edge. Three exposed hinges run down each outside stile.
   const closetFace=RECEPTION.maxX-.112;
-  closetPair(g,closetFace,5.42);
+  const reflection=finishMap(new URL('./textures/office-corridor-reflection.webp',import.meta.url).href);
+  reflection.mapping=THREE.EquirectangularReflectionMapping;
+  closetPair(g,closetFace,5.42,reflection);
   // The filmed bin has the same bowed steel front and flat lid as the
   // kitchen bins. Give this copy the reflection from the corridor turn.
   const template=arena.props.find(prop=>prop.file==='kitchen_pedal_bin.glb');
@@ -371,8 +375,6 @@ export function buildFloor(scene, shell, arena) {
     bin.name='Office corridor pedal bin';
     bin.rotation.y=-Math.PI/2;
     bin.position.set(CORRIDOR.maxX-.28,0,CORRIDOR.minZ+.29);
-    const reflection=finishMap(new URL('./textures/office-corridor-reflection.webp',import.meta.url).href);
-    reflection.mapping=THREE.EquirectangularReflectionMapping;
     bin.traverse(mesh=>{
       if(!mesh.isMesh || mesh.material.name!=='steel')return;
       mesh.material=mesh.material.clone();
@@ -1492,35 +1494,68 @@ function door(g, wood, glassMat, x, z, h, w, ax, glassFraction = 0.42) {
 }
 
 /** The flush pair on the right of the office corridor, just before the game room. */
-function closetPair(parent,x,z) {
+function closetPair(parent,x,z,reflection) {
   const pair=new THREE.Group();
   pair.rotation.y=-Math.PI/2;
   pair.position.set(x,0,z);
   parent.add(pair);
   const finish=new THREE.MeshStandardMaterial({color:'#eeeee7',emissive:'#6a6962',roughness:.52});
   const joint=new THREE.MeshStandardMaterial({color:'#837e72',roughness:.84});
-  const nickel=new THREE.MeshStandardMaterial({color:'#b1b2aa',emissive:'#5c5c54',metalness:.34,roughness:.40});
+  const nickel=new THREE.MeshStandardMaterial({color:'#b1b2aa',emissive:'#494942',envMap:reflection,envMapIntensity:1.2,metalness:.69,roughness:.285});
   const width=.78, height=2.31;
-  const cover=(w,h,d,u,y,out,material)=>{
-    const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
-    mesh.position.set(u,y+h/2,out);
-    pair.add(mesh);
+  const parts=new Map();
+  const put=(material,geometry,u,y,d)=>{
+    if(!parts.has(material))parts.set(material,[]);
+    parts.get(material).push(geometry.translate(u,y,d));
   };
-  cover(2*width+.012,height+.007,.012,0,0,.006,joint);
+  const box=(material,w,h,d,u,y,out)=>put(material,new THREE.BoxGeometry(w,h,d),u,y,out);
+  const soft=(material,w,h,d,r,u,y,out)=>put(material,new RoundedBoxGeometry(w,h,d,2,r),u,y,out);
+  const dark=new THREE.MeshStandardMaterial({color:'#424441',roughness:.61});
+  const plastic=new THREE.MeshStandardMaterial({color:'#deded8',emissive:'#444540',roughness:.56});
+  const lcd=new THREE.MeshStandardMaterial({color:'#9fa9a3',emissive:'#525a54',roughness:.38,metalness:.12});
+  const faceDisc=(mat,r,depth,u,y,out)=>put(mat,new THREE.CylinderGeometry(r,r,depth,16).rotateX(Math.PI/2),u,y,out);
+  box(joint,2*width+.012,height+.007,.012,0,(height+.007)/2,.006);
   for(const side of [-1,1]){
-    cover(width-.005,height-.008,.019,side*width/2,.005,.018,finish);
+    box(finish,width-.005,height-.008,.019,side*width/2,.005+(height-.008)/2,.018);
     for(const y of [.21,1.08,1.99]){
       const u=side*(width-.015);
-      cover(.029,.090,.004,u,y,.030,nickel);
-      const pin=new THREE.Mesh(new THREE.CylinderGeometry(.008,.008,.094,8),nickel);
-      pin.position.set(side*width,y+.045,.036);
-      pair.add(pin);
+      soft(nickel,.028,.091,.004,.0015,u,y+.045,.030);
+      put(dark,new THREE.CylinderGeometry(.0058,.0058,.095,10),side*width,y+.045,.036);
+      for(let j=0;j<5;j++){
+        const radius=j%2 ? .0070 : .0077;
+        put(nickel,new THREE.CylinderGeometry(radius,radius,.0175,12),side*width,y+.009+j*.019,.036);
+      }
+      for(const dy of [.015,.072]){
+        faceDisc(dark,.0024,.0007,u,y+dy,.0322);
+        box(nickel,.0032,.0008,.0008,u,y+dy,.0327);
+      }
     }
   }
-  const rose=new THREE.Mesh(new THREE.CylinderGeometry(.027,.027,.009,18),nickel);
-  rose.rotation.x=Math.PI/2;rose.position.set(.061,1.003,.034);pair.add(rose);
-  cover(.016,.018,.041,.061,.993,.058,nickel);
-  cover(.105,.017,.019,.106,.993,.083,nickel);
+  // The lever projects from a round rose, with a second small escutcheon above it.
+  faceDisc(joint,.030,.004,.061,1.003,.031);
+  faceDisc(nickel,.028,.009,.061,1.003,.036);
+  faceDisc(nickel,.019,.007,.061,1.10,.032);
+  box(dark,.003,.009,.001,.061,1.10,.036);
+  soft(nickel,.022,.022,.043,.004,.061,1.003,.059);
+  soft(nickel,.107,.021,.023,.006,.106,1.003,.084);
+
+  // The walkthrough resolves the grey display and the three pairs of vents.
+  // Faceplate thicknesses and the printing on the display cannot be measured.
+  const sensor=.914, plate=1.101, controlsY=1.154, wallFace=-.012;
+  soft(joint,.078,.139,.012,.005,sensor,controlsY,wallFace+.006);
+  soft(plastic,.082,.142,.031,.007,sensor,controlsY,wallFace+.024);
+  soft(lcd,.052,.052,.002,.002,sensor-.003,controlsY+.008,wallFace+.040);
+  for(const dy of [-.048,.011,.044]){
+    for(const offset of [-.005,.005])
+      box(dark,.001,.020,.005,sensor+.0412,controlsY+dy,wallFace+.023+offset);
+  }
+  soft(plastic,.075,.121,.008,.003,plate,controlsY,wallFace+.004);
+  for(const dy of [-.045,.045])faceDisc(joint,.002,.001,plate,controlsY+dy,wallFace+.008);
+  for(const [material,list] of parts){
+    // RoundedBoxGeometry is non-indexed. Normalize before merging the fittings.
+    const faces=list.map(geometry=>geometry.index?geometry.toNonIndexed():geometry);
+    pair.add(new THREE.Mesh(mergeGeometries(faces),material));
+  }
 }
 /** Reception's desk: a curved wall of pale wood slats with a white top, open towards the wall. */
 function receptionDesk(g, x, z) {
