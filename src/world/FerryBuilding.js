@@ -173,6 +173,59 @@ function fanlightGrid(batch,w,m,u,y,r) {
   }
 }
 
+// On the west wings a stone crosspiece separates each fanlight from three
+// rectangular sashes. Members and recesses are estimated from the plaza views.
+function westWingWindow(batch,w,m,u,r,d,index) {
+  const sill=6.55, head=9.72, spring=10.55, face=-d;
+  const left=u-r, right=u+r;
+  const bar=(x,half,lo,hi)=>w.panel(m.sash,x-half,x+half,lo,hi,face-.232);
+  const fan=(angle,radius)=>w.point(u+Math.cos(angle)*radius,
+    spring+Math.sin(angle)*radius,face-.241);
+  for(let i=0;i<20;i++) {
+    const a=Math.PI*i/20, b=Math.PI*(i+1)/20;
+    batch.quad(m.sash,fan(a,r*.67),fan(b,r*.67),fan(b,r*.67+.038),fan(a,r*.67+.038));
+  }
+  for(const f of [-.66,-.33,0,.33,.66])
+    bar(u+f*r,.020,spring,spring+r*Math.sqrt(1-f*f));
+  w.box(m.reveal,left,right,head,head+.16,face-.34,face+.025);
+  w.box(m.stone,left,right,head+.16,spring-.11,face-.32,face+.04);
+  w.box(m.trim,left-.04,right+.04,spring-.11,spring+.02,face-.33,face+.13);
+
+  w.panel(m.sash,left,right,sill-.09,head,face-.32);
+  const bay=(2*r-.10)/3;
+  for(let j=0;j<3;j++) {
+    const x=left+.05+j*bay;
+    w.panel(m.glass,x+.04,x+bay-.04,sill,head-.06,face-.258);
+    // A few blinds sit partway down among the darker reflected panes.
+    if ((index*3+j*2)%11<3) {
+      const drop=(index+j)%3===0?.65:.32;
+      w.panel(m.wingBlind,x+.045,x+bay-.045,head-drop,head-.065,face-.247);
+    }
+    for(const frac of [.35,.72])
+      w.panel(m.sash,x,x+bay,sill+(head-sill)*frac-.026,sill+(head-sill)*frac+.026,face-.232);
+    if(j>0) w.box(m.trim,x-.047,x+.047,sill,head,face-.28,face-.08);
+  }
+  w.box(m.trim,left-.045,right+.045,sill-.09,sill+.015,face-.30,face+.14);
+}
+// The arcade photograph shows a horizontal springing course on each pier
+// and a second raised rim above the upper windows. Both follow the arch in 3D.
+function westWingArch(batch,w,m,u,spring,r,d,upper) {
+  const profile=upper ? [[.035,.068],[.075,.118],[.126,.11],[.175,.061]]
+    : [[.018,.014],[.099,.078],[.158,.060]];
+  for(let i=0;i<20;i++) {
+    const a=Math.PI*i/20,b=Math.PI*(i+1)/20;
+    const vertex=(angle,[rad,depth])=>w.point(u+(r+rad)*Math.cos(angle),
+      spring+(r+rad)*Math.sin(angle),-d+depth);
+    for(let j=1;j<profile.length;j++)
+      batch.quad(m.stone,vertex(a,profile[j-1]),vertex(b,profile[j-1]),
+        vertex(b,profile[j]),vertex(a,profile[j]));
+    if(!upper && i%2===0 && i>0) {
+      const seam=(angle,offset)=>w.point(u+(r+offset)*Math.cos(angle),
+        spring+(r+offset)*Math.sin(angle),-d+.081);
+      batch.quad(m.reveal,seam(a,.026),seam(a+.005,.026),seam(a+.005,.13),seam(a,.13));
+    }
+  }
+}
 function westWing(batch,w,materials,a,b) {
   const m=materials, count=18, pitch=(b-a)/count, d=8.9;
   for(const [l,r] of outsideOpenings(a,b,sidePassages.map(p=>p.west))) w.box(m.shade,l,r,0,6,-17.5,-17.2);
@@ -183,7 +236,15 @@ function westWing(batch,w,materials,a,b) {
     for(const [base,spring,radius,top,glazed] of [[0,2.7,r,5.18,false],[6.35,10.55,r*.92,13.55,true]]) {
       w.box(m.stone,u-pitch/2,u-radius,base,top,-d-.66,-d);
       w.box(m.stone,u+radius,u+pitch/2,base,top,-d-.66,-d);
-      arch(batch,w,m,u,base,spring,radius,top,d,glazed);
+      // The lower rectangular sash has three openings and its own grid.
+      arch(batch,w,m,u,glazed ? spring : base,spring,radius,top,d,glazed,true);
+      westWingArch(batch,w,m,u,spring,radius,d,glazed);
+      if(glazed) westWingWindow(batch,w,m,u,radius,d,i);
+      // The springing courses stop at each opening, leaving the route under it clear.
+      for(const [left,right] of [[u-pitch/2,u-radius],[u+radius,u+pitch/2]]) {
+        w.box(m.stone,left,right,spring-.17,spring-.105,-d-.06,-d+.087);
+        w.box(m.trim,left,right,spring-.105,spring-.035,-d-.08,-d+.13);
+      }
     }
     w.box(m.trim,u-pitch/2,u+pitch/2,6.36,6.55,-d-.5,-d+.08);
   }
@@ -639,6 +700,7 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   const m={stone:solid('#cbc8ba'),trim:solid('#dcd9cc'),reveal:solid('#a5a497'),shade:solid('#555951'),
     glass:solid('#687777',.35),sash:solid('#505952'),iron:solid('#414641'),dial:solid('#f0e6c9'),
     roof:solid('#767671'),cap:solid('#887c67'),flag:solid('#a34f48'),flagBlue:solid('#354963'),light:solid('#f6e6c1')};
+  m.wingBlind=solid('#a9aaa1',.84);
   m.clockEnamel=solid('#cfd3d6',.70);m.clockEdge=solid('#707778',.54);
   m.clockSash=solid('#d9ded9',.53);
   m.clockIron=solid('#292928',.62);
