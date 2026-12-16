@@ -77,8 +77,9 @@ export function buildOneMarketCurb(batch,wall,solid,paving,buildingWalk) {
   }
   const steel=solid('#939a99',.54), dark=solid('#30383e',.42);
   const cap=solid('#dcce59',.48), white=solid('#e1e3db',.63);
-  white.emissive.set('#595a53');
-  white.emissiveIntensity=.40;
+  // Across the shaded street the white enamel still picks up blue skylight.
+  white.emissive.set('#a8b8bd');
+  white.emissiveIntensity=.70;
   const band=solid('#8e805c');
   const controls={steel,dark,lcd:solid('#788b80'),ink:solid('#303c39'),
     key:solid('#ddddcb'),blue:solid('#416696'),green:solid('#34785c'),red:solid('#9f4c42')};
@@ -108,11 +109,13 @@ export function buildOneMarketCurb(batch,wall,solid,paving,buildingWalk) {
   // lip. The cylindrical white barrel continues almost to the pavement.
   // Dimensions are estimated from its silhouette beside the parking meter.
   const bonnet=solid('#245497',.54),rim=solid('#203e65',.62);
+  bonnet.emissive.set('#174573');bonnet.emissiveIntensity=.46;
   turned(batch,white,h.x,h.z,[[.012,.150],[.024,.153],[.040,.145],[.079,.138],
     [.430,.137],[.484,.142],[.504,.158],[.516,.164],[.532,.163]],32);
   turned(batch,rim,h.x,h.z,[[.528,.162],[.533,.179],[.542,.183],[.551,.183]],32);
   turned(batch,bonnet,h.x,h.z,[[.551,.183],[.561,.178],[.566,.159],
-    [.589,.151],[.626,.138],[.655,.122],[.680,.095],[.693,.050],[.695,.025]],32);
+    [.584,.154],[.603,.148],[.622,.140],[.640,.131],[.655,.121],
+    [.670,.108],[.679,.095],[.686,.077],[.691,.058],[.694,.041],[.695,.025]],32);
   turned(batch,bonnet,h.x,h.z,[[.692,.029],[.704,.027],[.708,.022],[.708,0]],6);
   const neck=[[.117,.060],[.150,.067],[.161,.074],[.175,.074],[.183,.061],
     [.193,.057],[.201,.043],[.209,.033]];
