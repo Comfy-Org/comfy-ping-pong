@@ -255,37 +255,54 @@
   "castShadow": false
  },
  {
-  "file": "lounge_chair.glb",
+  "file": "corridor_lounge_chair.glb",
   "position": [
-   3.07,
+   3.19,
    0,
-   7.2
+   6.73
   ],
-  "rotY": 160,
-  "zone": "corridor",
-  "tint": "#b08a3a"
+  "rotY": 12,
+  "zone": "corridor"
  },
  {
-  "file": "lounge_chair.glb",
+  "file": "corridor_lounge_chair.glb",
   "position": [
-   2.91,
+   3.06,
    0,
-   8
+   7.57
   ],
-  "rotY": 160,
-  "zone": "corridor",
-  "tint": "#b08a3a"
+  "rotY": 17,
+  "zone": "corridor"
  },
  {
-  "file": "lounge_chair.glb",
+  "file": "corridor_lounge_chair.glb",
   "position": [
-   2.74,
+   2.87,
    0,
-   8.8
+   9.2
   ],
-  "rotY": 160,
-  "zone": "corridor",
-  "tint": "#b08a3a"
+  "rotY": 138,
+  "zone": "corridor"
+ },
+ {
+  "file": "cafe_table_corridor.glb",
+  "position": [
+   2.9,
+   0,
+   8.32
+  ],
+  "rotY": 0,
+  "zone": "corridor"
+ },
+ {
+  "file": "corridor_table_plant.glb",
+  "position": [
+   2.9,
+   0.485,
+   8.32
+  ],
+  "rotY": 0,
+  "zone": "corridor"
  },
  {
   "file": "corridor_exit_blade.glb",
@@ -299,21 +316,61 @@
   "castShadow": false
  },
  {
-  "file": "sectional_sofa.glb",
+  "file": "reception_sectional_sofa.glb",
   "position": [
-   9.5,
+   9.84,
    0,
    11.5
   ],
-  "rotY": -110,
+  "rotY": -90,
   "zone": "reception"
  },
  {
-  "file": "marble_coffee_table.glb",
+  "file": "cafe_table_reception_walnut.glb",
   "position": [
-   8.5,
+   8.48,
    0,
-   10.55
+   10.03
+  ],
+  "rotY": 0,
+  "zone": "reception"
+ },
+ {
+  "file": "cafe_table_reception_walnut.glb",
+  "position": [
+   8.38,
+   0,
+   10.91
+  ],
+  "rotY": 0,
+  "zone": "reception"
+ },
+ {
+  "file": "reception_art_books.glb",
+  "position": [
+   8.45,
+   0.43,
+   10.07
+  ],
+  "rotY": 24,
+  "zone": "reception"
+ },
+ {
+  "file": "reception_table_journal.glb",
+  "position": [
+   8.4,
+   0.43,
+   10.94
+  ],
+  "rotY": -17,
+  "zone": "reception"
+ },
+ {
+  "file": "cafe_table_reception_tulip.glb",
+  "position": [
+   6.96,
+   0,
+   10.11
   ],
   "rotY": 0,
   "zone": "reception"
@@ -321,22 +378,22 @@
  {
   "file": "lounge_chair.glb",
   "position": [
-   7.15,
+   6.93,
    0,
-   9.15
+   9.05
   ],
-  "rotY": 35,
+  "rotY": 48,
   "zone": "reception",
   "tint": "#365b48"
  },
  {
   "file": "lounge_chair.glb",
   "position": [
-   7.45,
+   7.14,
    0,
-   11
+   11.18
   ],
-  "rotY": 90,
+  "rotY": 84,
   "zone": "reception",
   "tint": "#365b48"
  },
@@ -371,43 +428,33 @@
   "zone": "reception"
  },
  {
-  "file": "tv_rolling_stand.glb",
+  "file": "reception_tv_rolling_stand.glb",
   "position": [
    10.78,
    0,
-   10.65
+   10.79
   ],
   "rotY": -90,
   "zone": "reception"
  },
  {
-  "file": "tv_rolling_stand.glb",
+  "file": "reception_tv_rolling_stand.glb",
   "position": [
    10.78,
    0,
-   12.15
+   12.11
   ],
   "rotY": -90,
   "zone": "reception"
  },
  {
-  "file": "floor_lamp_paper.glb",
+  "file": "reception_floor_lamp_globes.glb",
   "position": [
-   10.53,
+   10.54,
    0,
-   13.45
+   9.91
   ],
-  "rotY": 0,
-  "zone": "reception"
- },
- {
-  "file": "floor_lamp_paper.glb",
-  "position": [
-   10.6,
-   0,
-   9.15
-  ],
-  "rotY": 0,
+  "rotY": 90,
   "zone": "reception"
  },
  {
