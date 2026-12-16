@@ -82,14 +82,14 @@ add('reception', 'office_chair_mesh.glb', -3.2, 0, 10.95, 0);
 add('reception', 'office_chair_mesh.glb', -2.6, 0, 11.7, -90);
 add('reception', 'rolling_whiteboard.glb', -1.95, 0, 11.4, -90);
 
-// The conference room behind the game room: a long table (two pushed together) running parallel
-// to the corridor, chairs down both sides.
-for (const z of [6.85, 8.55]) add('conference', 'dining_table_wood.glb', -0.7, 0, z, 90);
+// One long, round-ended table behind the corridor glass. The two rows of
+// camel-upholstered swivel chairs face one another across its cable pedestal.
+add('conference', 'dining_table_wood_conference.glb', -0.7, 0, 7.7, 90);
+add('conference', 'conference_table_connections.glb', -.71, .744, 7.47, 90);
 for (const z of [6.7, 7.7, 8.7]) {
-  add('conference', 'office_chair_mesh.glb', -1.55, 0, z, 90);
-  add('conference', 'office_chair_mesh.glb', 0.15, 0, z, -90);
+  add('conference', 'conference_office_chair_mesh.glb', -1.55, 0, z, 90);
+  add('conference', 'conference_office_chair_mesh.glb', 0.15, 0, z, -90);
 }
-
 
 // Furniture uses the desk's local axes, so a rotated desk carries its screens and chair with it.
 function workstation(x, z, heading, { dual = false, whiteBack = false, standing = false, shelf = false, zone = 'desks' } = {}) {

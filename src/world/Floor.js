@@ -230,6 +230,7 @@ export function buildFloor(scene, shell, arena) {
       uv.setXY(i, (area.minX + uv.getX(i) * width) / repeatMeters,
         ((ceiling ? area.minZ : -area.maxZ) + uv.getY(i) * depth) / repeatMeters);
     }
+    return face;
   };
   const carpetAreas = [...DESK_AREAS, ...GLASS_ROOMS, RETURN_MEETING, RETURN_SPACE];
   oakFloor(WINDOW_AISLE);
@@ -238,7 +239,13 @@ export function buildFloor(scene, shell, arena) {
   g = wing;
   for (const area of carpetAreas) finish(area, DESK_AREAS.includes(area) ? deskCarpet : carpet, 1.2);
   g = floor;
-  finish({...CONF,maxX:CONF_GLASS.s},carpet,1.2,.001);
+  // The west bay beyond the conference room throws a narrow diagonal across
+  // the carpet through the reception glass. Only fixed furniture is baked.
+  const conferenceCarpet=carpet.clone();
+  conferenceCarpet.lightMap=lightMap(new URL('./textures/conference-sun-carpet.webp',import.meta.url).href);
+  conferenceCarpet.lightMapIntensity=3.5;
+  const conferenceFloor=finish({...CONF,maxX:CONF_GLASS.s},conferenceCarpet,1.2,.001);
+  conferenceFloor.geometry.setAttribute('uv1',new THREE.Float32BufferAttribute([0,1,1,1,0,0,1,0],2));
   const aggregate=finishMap(new URL('./textures/office-kitchen-concrete.webp',import.meta.url).href);
   const concrete=mat(0xffffff,{map:aggregate,roughness:.36,metalness:.035});
   g = wing;
@@ -532,10 +539,18 @@ export function buildFloor(scene, shell, arena) {
     slant.position.set((CONF_GLASS.n + CONF_GLASS.s) / 2, 0, (CONF.minZ + CONF.maxZ) / 2);
     slant.rotation.y = Math.atan2(dx, dz);
     g.add(slant);
-    const pane = box(0.04, 2.7, len, mGlass, 0, 0, 0, { cast: false, parent: slant });
+    // Baked in the modeled corridor, between the closet and the glass.
+    const corridor = new RoomReflectionProbe(new URL('./textures/conference-corridor-reflection.webp',import.meta.url).href,{
+      origin:[0,0],axis:[1,0],min:[2.14,0,3.4],max:[4.5,OPEN_CEIL,10.6],capture:[3.26,1.37,7.75]
+    });
+    const conferenceGlass=mGlass.clone();
+    conferenceGlass.color.set('#cbd4c9');
+    conferenceGlass.opacity=.28;
+    corridor.apply(conferenceGlass,{strength:.88,blur:.85,normalWeight:.56});
+    const pane = box(0.026, 2.7, len, conferenceGlass, 0, 0, 0, { cast: false, parent: slant });
     pane.renderOrder = 2;
     for (const y of [0, 2.65]) box(0.06, 0.05, len, alu, 0, y, 0, { cast: false, parent: slant });
-    box(0.06, 2.7, 0.05, alu, 0, 0, len / 2 - 1.2, { cast: false, parent: slant }); // the door's edge
+    box(0.034, 2.7, 0.023, alu, 0, 0, len / 2 - 1.2, { cast: false, parent: slant }); // the door's edge
     box(0.2, WALL_H - 2.7, len, wallMat, 0, 2.7, 0, { cast: false, parent: slant });
     for (let i = 0; i < 8; i++) {
       const z0 = CONF.minZ + (dz * i) / 8;
@@ -545,9 +560,12 @@ export function buildFloor(scene, shell, arena) {
     const oak = mat(0xa0723f, { roughness: 0.7 });
     for (let x = CONF.minX + 0.35; x < CONF_GLASS.s - 0.05; x += 0.16) box(0.05, 0.08, dz - 0.2, oak, x, 2.85, (CONF.minZ + CONF.maxZ) / 2, { cast: false });
     plane(CONF_GLASS.s - CONF.minX, dz, mat(0x2a2522, { roughness: 1, side: THREE.DoubleSide }), (CONF.minX + CONF_GLASS.s) / 2, 3.0, (CONF.minZ + CONF.maxZ) / 2, true);
-    const poster = box(0.62, 0.86, 0.02, mat(0xe9a3a0, { roughness: 0.8 }), 0.4, 1.25, CONF.minZ + 0.12, { cast: false });
-    box(0.22, 0.5, 0.01, mat(0x2b2b2e, { roughness: 0.8 }), 0.42, 1.38, CONF.minZ + 0.135, { cast: false });
-    void poster;
+    // The rose print is on the white pier between two west windows.
+    const art=finishMap(new URL('./textures/conference-pier-print.webp',import.meta.url).href);
+    const print=new THREE.Mesh(new THREE.PlaneGeometry(.54,.86),mat(0xffffff,{map:art,roughness:.81}));
+    print.rotation.y=Math.PI/2;
+    print.position.set(CONF.minX+PIER.d-.016,1.73,9);
+    print.receiveShadow=true;g.add(print);
   }
   // The conference room's glass onto reception, east of its solid west end.
   glassWall(CONF_GLASS.s - LATENT.maxX, 0.04, (LATENT.maxX + CONF_GLASS.s) / 2, CONF.maxZ, 2.7);
@@ -1041,11 +1059,18 @@ export function buildFloor(scene, shell, arena) {
   const signCenter=wing.localToWorld(new THREE.Vector3(BOOTH_X,1.17,signZ-.081));
   g = floor;
   finishDiningBooths(arena.props.filter(prop=>prop.file==='green_booth.glb'));
+  const walnut=finishMap(new URL('./textures/dining-walnut.webp',import.meta.url).href);
+  const conferenceTable=arena.props.find(prop=>prop.file==='dining_table_wood_conference.glb');
+  if(conferenceTable){
+    const grain=finishMap(new URL('./textures/conference-veneer.webp',import.meta.url).href);
+    conferenceTable.obj.traverse(mesh=>{
+      if(mesh.material?.name==='veneer') fitWalnutTop(mesh,grain,3.14,1.04,.707,.744);
+    });
+  }
   const dining=arena.props.find(prop=>prop.file==='dining_table_wood_kitchen.glb');
   if(dining){
     // A cross-joint interrupts the streaked walnut top at 1:01. The thin
     // exposed edges have their own horizontal grain in the bottom of the atlas.
-    const walnut=finishMap(new URL('./textures/dining-walnut.webp',import.meta.url).href);
     // Baked from the game at the tabletop. Reproject the room onto the finish
     // so the ceiling and booth shift in the varnish as the player walks by.
     const wingOrigin=deskWing.point({x:0,z:0});
@@ -1056,22 +1081,10 @@ export function buildFloor(scene, shell, arena) {
     });
     dining.obj.traverse(mesh=>{
       if(!mesh.isMesh || mesh.material.name!=='walnut')return;
-      const {position,normal}=mesh.geometry.attributes;
-      const uv=new Float32Array(position.count*2);
-      for(let i=0;i<position.count;i++){
-        const x=(position.getX(i)+.90)/1.80, z=(position.getZ(i)+.45)/.90;
-        if(Math.abs(normal.getY(i))>.75){
-          uv[2*i]=.001+.998*x;
-          uv[2*i+1]=.201+.798*z;
-        }else{
-          uv[2*i]=Math.abs(normal.getX(i))>.7 ? .001+.998*z : .001+.998*x;
-          uv[2*i+1]=.001+.197*(position.getY(i)-.715)/.045;
-        }
-      }
-      mesh.geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+      fitWalnutTop(mesh,walnut,1.8,.9,.715,.76);
       const finish=mesh.material;
       finish.vertexColors=false;
-      finish.map=walnut;finish.envMap=binReflection;finish.envMapIntensity=.64;
+      finish.envMap=binReflection;finish.envMapIntensity=.64;
       finish.emissiveMap=walnut;finish.emissive.set('#7b6d5c');
       finish.roughness=.34;
       diningRoom.apply(finish,{strength:.56,blur:1.6,normalWeight:.12});
@@ -1411,6 +1424,22 @@ function boothSign(group, x, z) {
   tabletop.rotation.x = -Math.PI / 2;
   tabletop.position.set(x,.752,z-.17);
   group.add(tabletop);
+}
+
+// Faces sample the upper part of the walnut atlas. The narrow band below
+// carries edge grain around the ends and sides of each top.
+function fitWalnutTop(mesh,texture,width,depth,bottom,top) {
+  const {position,normal}=mesh.geometry.attributes;
+  const uv=new Float32Array(position.count*2);
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i)/width+.5, z=position.getZ(i)/depth+.5;
+    const face=Math.abs(normal.getY(i))>.75;
+    uv[2*i]=.001+.998*(!face && Math.abs(normal.getX(i))>.7 ? z : x);
+    uv[2*i+1]=face ? .201+.798*z : .001+.197*(position.getY(i)-bottom)/(top-bottom);
+  }
+  mesh.geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  mesh.material.map=texture;
+  mesh.material.needsUpdate=true;
 }
 
 // Continuous cloth coordinates across the separate cushions and the rolled arms.
