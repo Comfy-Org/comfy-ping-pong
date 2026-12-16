@@ -214,14 +214,21 @@ export function buildFloor(scene, shell, arena) {
   const nookOak=oak.clone();
   nookOak.lightMap=lightMap(new URL('./textures/reception-window-daylight.webp',import.meta.url).href);
   nookOak.lightMapIntensity=3.25;
+  nookOak.color.set('#c1b2ab');
+  nookOak.roughness=.47;
   for (const area of [RECEPTION, FRONT_ROOM]) {
     const boards=oakFloor(area);
     boards.material=nookOak;
-    const uv=[];
-    for(const z of [area.minZ,area.maxZ]) for(const x of [area.minX,area.maxX])
-      uv.push((x-RECEPTION.minX)/(FRONT_ROOM.maxX-RECEPTION.minX),
+    // The 0:15 approach shows the long joints running parallel to the window.
+    // Use world coordinates so the end joints meet across the two meshes.
+    const grain=[],light=[];
+    for(const z of [area.minZ,area.maxZ]) for(const x of [area.minX,area.maxX]) {
+      grain.push(z/1.44,x/3.6);
+      light.push((x-RECEPTION.minX)/(FRONT_ROOM.maxX-RECEPTION.minX),
         (FRONT_ROOM.maxZ-z)/(FRONT_ROOM.maxZ-FRONT_ROOM.minZ));
-    boards.geometry.setAttribute('uv1',new THREE.Float32BufferAttribute(uv,2));
+    }
+    boards.geometry.setAttribute('uv',new THREE.Float32BufferAttribute(grain,2));
+    boards.geometry.setAttribute('uv1',new THREE.Float32BufferAttribute(light,2));
   }
   oakFloor({ minX: RECEPTION.minX, maxX: RECEPTION.maxX, minZ: SOUTH.minZ, maxZ: SOUTH.maxZ });
   const carpetTex = finishMap(new URL('./textures/office-loop-carpet.webp',import.meta.url).href);
