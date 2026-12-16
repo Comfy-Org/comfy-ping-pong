@@ -381,7 +381,7 @@ export class Lobby {
         min:new THREE.Vector3(LOBBY.minX,0,LOBBY.minZ),
         max:new THREE.Vector3(TENANT.minX,LOBBY.h,FRONT_Z),
       });
-      for (const metal of [this._chairSteel,this._staffChairSteel,this._receptionFoil,this._topiaryOrnaments,this._orchidOrnaments,this._standSteel,...this._windowPlanterFaces]) {
+      for (const metal of [this._chairSteel,this._staffChairSteel,this._receptionFoil,this._amberGlass,this._topiaryOrnaments,this._orchidOrnaments,this._standSteel,...this._windowPlanterFaces]) {
         metal.envMap = this._satin.envMap;
         metal.needsUpdate = true;
       }
@@ -1216,6 +1216,7 @@ export class Lobby {
     orchid.position.set(shelfX, .776, z + .17);
     g.add(orchid);
     const accessories=receptionCounterAccessories();
+    this._amberGlass=accessories.getObjectByName('Amber dish').material;
     accessories.position.y=1.120;
     g.add(accessories);
     // Staff monitors sit on the lower worktop behind the raised ledge.
@@ -1297,15 +1298,37 @@ export class Lobby {
   _lounge() {
     const g = this.group;
     const { color, relief } = receptionRugTextures();
-    for (const map of [color, relief]) map.repeat.set(RUG.w / .46, RUG.d / .41);
+    for (const map of [color, relief]) {
+      map.rotation=Math.PI/2;
+      map.repeat.set(RUG.d/.46,RUG.w/.41);
+    }
     const pile = new THREE.MeshStandardMaterial({ map: color, bumpMap: relief,
       bumpScale: .0028, roughness: .98 });
     // A separate UV set keeps contact under the fixed chairs and pedestal
     // while the cut-pile swatch repeats at its measured scale.
     pile.aoMap=new THREE.TextureLoader().load(new URL('./textures/reception-rug-contact.webp',import.meta.url).href);
     pile.aoMap.channel=1;
-    const rug=this._flat(RUG.w,RUG.d,pile,RUG.x,RUG.z,.005);
-    rug.geometry.setAttribute('uv1',rug.geometry.getAttribute('uv').clone());
+    // The edge in IMG_0209 has a thin dark backing and rounded cut yarn.
+    // Estimate its total height at 5 mm. The pile rows run across each motif.
+    pile.vertexColors=true;
+    const hw=RUG.w/2-.002,hd=RUG.d/2-.002;
+    const outline=new THREE.Shape();
+    outline.moveTo(-hw,-hd);outline.lineTo(hw,-hd);outline.lineTo(hw,hd);
+    outline.lineTo(-hw,hd);outline.closePath();
+    const rugGeo=new THREE.ExtrudeGeometry(outline,{depth:.0019,bevelThickness:.0015,
+      bevelSize:.002,bevelSegments:2,steps:1});
+    const pos=rugGeo.attributes.position,uv=rugGeo.attributes.uv;
+    const yarn=new Float32Array(pos.count*3);
+    for(let i=0;i<pos.count;i++){
+      uv.setXY(i,.5+pos.getX(i)/RUG.w,.5+pos.getY(i)/RUG.d);
+      const shade=.32+.68*THREE.MathUtils.smoothstep(pos.getZ(i),0,.0034);
+      yarn.fill(shade,3*i,3*i+3);
+    }
+    rugGeo.setAttribute('color',new THREE.BufferAttribute(yarn,3));
+    rugGeo.setAttribute('uv1',uv.clone());
+    const rug=new THREE.Mesh(rugGeo,pile);rug.name='Reception cut-pile rug';
+    rug.rotation.x=-Math.PI/2;rug.position.set(RUG.x,.0016,RUG.z);
+    rug.receiveShadow=true;g.add(rug);
     const { x, z } = RUG;
     // The chair feet reflect the rug at a low angle; these sleeves are
     // darker than the brushed metal on the elevator across the room.
