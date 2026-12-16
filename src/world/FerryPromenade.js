@@ -1,6 +1,7 @@
 // OSM 659131332 and 659131334 locate the rear walk and its southern return.
 // Wharf 661723975 supplies the water edge and the boarding recesses to the north.
 import * as THREE from 'three';
+import { addPottedShrubs } from './EntrancePlanters.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { beam, finishPierTimber, parkBench, turned } from './WaterfrontFixtures.js';
 
@@ -15,6 +16,11 @@ const benches = [[-12.4,63.9],[-7.3,63.9],[5.9,63.7],[10.7,63.9]];
 // the glazing. Table spacing, furniture dimensions and canopy colors are estimates.
 const cafeTables = [[-25,58.75],[-30.3,58.89],[-35.7,58.73]];
 const chairOffset = .77;
+// The bayside project photograph shows metal troughs between the shades and
+// the public walk. Box lengths and the access gap are estimated from the chairs.
+const planterCenters=[-37.15,-35.35,-33.55,-30.62,-28.82,-27.02,-25.22];
+export const planterV=60.24;
+const planterHalf=.85, planterDepth=.20;
 // Align the tapered gallery supports to the existing upper window bays. The
 // architect’s promenade photo gives the profile and apparent rhythm.
 export const galleryPostPitch=201.6/22;
@@ -45,6 +51,14 @@ export function allowBaysideWalk(rect,extend,colliders,block) {
     block(colliders,rect(u-.47,u+.47,v-.47,v+.47),'café table');
     for (const du of [-chairOffset,chairOffset]) {
       block(colliders,rect(u+du-.22,u+du+.22,v-.23,v+.23),'café chair');
+    }
+  }
+  for(const u of planterCenters){
+    // The wharf is diagonal in world space. Short slices keep the ends from
+    // claiming the narrow walking space between the pots and café tables.
+    for(let i=0;i<4;i++){
+      const start=u-planterHalf+i*planterHalf/2;
+      block(colliders,rect(start,start+planterHalf/2,planterV-planterDepth,planterV+planterDepth),'wharf café planter');
     }
   }
   block(colliders,rect(bin[0]-.26,bin[0]+.26,bin[1]-.26,bin[1]+.26),'litter bin');
@@ -189,6 +203,33 @@ function promenadeBasket(batch,solid,x,z) {
   }
 }
 
+function buildCafePlanters(batch,parent,solid,point) {
+  const paint=solid('#4d6d6b',.61),lip=solid('#83918a',.46);
+  const foot=solid('#384b48',.76),soil=solid('#413c31',.97);
+  const plants=[],poses=[];
+  const [x0,z0]=point(0,0),[x1,z1]=point(1,0);
+  const yaw=-Math.atan2(z1-z0,x1-x0);
+  for(const u of planterCenters){
+    const [x,z]=point(u,planterV);
+    poses.push(new THREE.Matrix4().makeRotationY(yaw).setPosition(x,.046,z));
+    for(const [offset,dv] of [[-.52,.03],[0,-.04],[.53,.01]]){
+      const [px,pz]=point(u+offset,planterV+dv);
+      plants.push([px,.426,pz]);
+    }
+  }
+  batch.instanceFixture(parent,'Ferry café planter boxes',poses,(b,f)=>{
+    const w=planterHalf,d=planterDepth;
+    f.box(foot,-w+.03,w-.03,0,.034,-d+.03,d-.03);
+    f.box(paint,-w,w,.032,.396,-d,d);
+    f.box(soil,-w+.018,w-.018,.396,.399,-d+.018,d-.018);
+    for(const side of [-1,1]){
+      f.box(lip,-w-.003,w+.003,.394,.409,side*d-.009,side*d+.009);
+      f.box(lip,side*w-.009,side*w+.009,.394,.409,-d,d);
+    }
+  });
+  addPottedShrubs(parent,plants,{branches:68,scale:.81,green:true,name:'Ferry café planter shrubs'});
+}
+
 function buildCafeTables(batch,solid,point,iron,wood) {
   const canvas = solid('#ece7d8'), seam = solid('#cfc8b8');
   const enamel = solid('#566460',.52);
@@ -266,6 +307,13 @@ export const promenadeFinishShader = `
         vec2 joint=1.-smoothstep(vec2(.0015),vec2(.004)+footprint,jointDistance);
         joint*=min(vec2(1.),vec2(.007)/footprint);
         tintColor*=1.-.46*max(joint.x,joint.y);
+      }
+      if(abs(p.y-${planterV})<.45 && p.x>-39. && p.x< -23.){
+        // Ambient shade below the recessed feet dissipates between the boxes.
+        float du=100.;
+        ${planterCenters.map(u=>`du=min(du,abs(p.x-(${u}))); `).join('')}
+        vec2 edge=max(vec2(du,abs(p.y-${planterV}))-vec2(${planterHalf},${planterDepth}),vec2(0.));
+        tintColor*=.67+.33*smoothstep(.0,.19,length(edge));
       }
       return tintColor;
     }`;
@@ -345,6 +393,7 @@ export function buildBaysideWalk(batch,ground,wall,solid,point,rect,parent,aggre
   batch.instanceFixture(parent,'Ferry Building waterfront benches',poses,
     (parts,frame)=>parkBench(parts,frame,benchFinish,true));
   buildCafeTables(batch,solid,point,iron,wood);
+  buildCafePlanters(batch,parent,solid,point);
   const [x,z]=point(...bin);
   promenadeBasket(batch,solid,x,z);
 }

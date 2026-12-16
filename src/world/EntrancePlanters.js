@@ -149,7 +149,7 @@ export function clippedStandardCrown(){
 }
 
 // Loose paired leaves on arching branches, instanced along the café frontage.
-export function addPottedShrubs(group, sites) {
+export function addPottedShrubs(group, sites, { branches=148, scale=1, green=false, name='Pier 23 café shrubs' } = {}) {
   if(!sites.length)return;
   const positions=[],uvs=[],colors=[],indices=[],twigs=[];
   let seed=23;
@@ -171,7 +171,7 @@ export function addPottedShrubs(group, sites) {
     vertex(1,0,0);
     for(const n of [0,2,1,0,3,2,1,2,4,2,5,4,2,3,5,3,6,5,4,5,7,5,6,7])indices.push(start+n);
   }
-  for(let i=0;i<148;i++){
+  for(let i=0;i<branches;i++){
     const angle=i*2.39996+random()*.55,outward=radial(angle),across=radial(angle+Math.PI/2);
     const spread=Math.sqrt(random()),reach=.06+.40*spread,lift=.17+.50*(1-spread)+.27*random();
     const curl=(random()-.5)*.23,drop=.02+.54*spread*random();
@@ -189,7 +189,7 @@ export function addPottedShrubs(group, sites) {
         const axis=outward.clone().multiplyScalar(.038+.045*random())
           .addScaledVector(across,hand*(.038+.040*random()));
         axis.y=.034+.077*(1-spread)-.077*t+.030*random();
-        const sample=warm && t>.67 ? 0 : 1+Math.floor(random()*3);
+        const sample=green ? (random()<.81 ? 1 : 2) : warm && t>.67 ? 0 : 1+Math.floor(random()*3);
         addLeaf(at,axis,.014+.012*random(),sample,.47+.43*t+.10*random());
       }
     }
@@ -202,7 +202,7 @@ export function addPottedShrubs(group, sites) {
   foliage.computeVertexNormals();
   const map=new THREE.TextureLoader().load(new URL('./textures/pier-23-leaves.webp',import.meta.url).href);
   map.colorSpace=THREE.SRGBColorSpace;
-  const parts=[[foliage,new THREE.MeshLambertMaterial({map,vertexColors:true,side:THREE.DoubleSide})],
+  const parts=[[foliage,new THREE.MeshLambertMaterial({map,color:green ? 0xa1b079 : 0xffffff,vertexColors:true,side:THREE.DoubleSide})],
     [mergeGeometries(twigs),new THREE.MeshLambertMaterial({color:'#61513c'})]];
   const detail=new THREE.Group(),distanceModel=new THREE.Group(),lod=new THREE.LOD();
   const center=new THREE.Vector3();
@@ -215,7 +215,7 @@ export function addPottedShrubs(group, sites) {
     sites.forEach(([x,y,z],i)=>{
       pose.position.set(x,y,z).sub(center);
       pose.rotation.y=2.4*i;
-      pose.scale.setScalar(i<2 ? 1.12 : .84+.12*Math.sin(i*4.1));
+      pose.scale.setScalar(scale*(i<2 ? 1.12 : .84+.12*Math.sin(i*4.1)));
       pose.updateMatrix();instances.setMatrixAt(i,pose.matrix);
     });
     instances.name='Potted broadleaf shrubs';parent.add(instances);
@@ -231,9 +231,9 @@ export function addPottedShrubs(group, sites) {
   });
   const silhouette=new THREE.TextureLoader().load(new URL('./textures/pier-23-shrubs.webp',import.meta.url).href);
   silhouette.colorSpace=THREE.SRGBColorSpace;
-  place(mergeGeometries(cards),new THREE.MeshBasicMaterial({map:silhouette,alphaTest:.37,
+  place(mergeGeometries(cards),new THREE.MeshBasicMaterial({map:silhouette,color:green ? 0x809560 : 0xffffff,alphaTest:.37,
     alphaToCoverage:true,side:THREE.DoubleSide}),distanceModel);
-  lod.name='Pier 23 café shrubs';
+  lod.name=name;
   lod.addLevel(detail,0);lod.addLevel(distanceModel,34,.12);group.add(lod);
 }
 
