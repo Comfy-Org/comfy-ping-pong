@@ -1405,17 +1405,42 @@ function buildCar(k, spearSedan = false) {
     const lip = [[rr + 0.08, H - 0.02], [rr + 0.06, H + 0.036],
       [rr - 0.13, H + 0.025], [rr - 0.15, H - 0.003]];
     body.push(extrudeProfile(lip, gw * 0.93, 0.018));
-    const floor = k===KINDS.curbWagon ? .635 : k.clr + 0.22, top = k.deck - 0.16, half = W * 0.32;
-    for (const side of [-1, 1]) {
-      const path = [[half, top], [half * 0.99, floor + 0.085], [half * 0.89, floor],
-        [half * 0.89 - 0.005, floor + 0.011], [half * 0.99 - 0.011, floor + 0.089], [half - 0.011, top]];
-      trim.push(rearPanel(path.map(([x,y]) => [side*x,y]), B - 0.014, '#363a3c'));
-    }
-    trim.push(cbox(half * 1.78, 0.012, 0.01, 0, floor + 0.005, B - 0.016, '#363a3c'));
     if(k===KINDS.curbWagon){
+      // A fine shadow traces the rounded hatch corners above the bumper.
+      // Fold the single ribbon through the corners so the join has no overlap.
+      const half = W * .32, floor = .635, radius = .065, gap = .0038;
+      const path = [[-half, k.deck-.16, 1, 0]];
+      for (const side of [-1, 1]) {
+        for (let j=0; j<=6; j++) {
+          const angle = (side<0 ? Math.PI : -Math.PI/2) + j*Math.PI/12;
+          const dx=Math.cos(angle), dy=Math.sin(angle);
+          path.push([side*(half-radius)+radius*dx, floor+radius+radius*dy, -dx, -dy]);
+        }
+        // The bottom edge must follow the bumper sweep through the centre.
+        if (side<0) for (let j=1; j<12; j++) path.push([(half-radius)*(j/6-1),floor,0,1]);
+      }
+      path.push([half, k.deck-.16, -1, 0]);
+      const vertices=[], faces=[];
+      for (const [x,y,nx,ny] of path) {
+        const i=vertices.length/3;
+        vertices.push(x,y,B-.013, x+gap*nx,y+gap*ny,B-.013);
+        if (i) faces.push(i-2,i-1,i, i,i-1,i+1);
+      }
+      const ribbon = new THREE.BufferGeometry();
+      ribbon.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+      ribbon.setIndex(faces);
+      ribbon.computeVertexNormals();
+      trim.push(tint(ribbon, '#666561'));
       trim.push(cbox(.316,.160,.007,0,.475,B+.052,'#383d3d'));
       trim.push(cbox(.215,.016,.037,0,.575,B+.014,'#353a3a'));
     }else{
+      const floor = k.clr + 0.22, top = k.deck - 0.16, half = W * 0.32;
+      for (const side of [-1, 1]) {
+        const path = [[half, top], [half * 0.99, floor + 0.085], [half * 0.89, floor],
+          [half * 0.89 - 0.005, floor + 0.011], [half * 0.99 - 0.011, floor + 0.089], [half - 0.011, top]];
+        trim.push(rearPanel(path.map(([x,y]) => [side*x,y]), B - 0.014, '#363a3c'));
+      }
+      trim.push(cbox(half * 1.78, 0.012, 0.01, 0, floor + 0.005, B - 0.016, '#363a3c'));
       const py = k.deck - 0.36;
       trim.push(rearPanel([[-0.255,py+0.096], [0.255,py+0.096], [0.209,py-0.098],
         [-0.209,py-0.098]], B - 0.019, '#5b6061'));
