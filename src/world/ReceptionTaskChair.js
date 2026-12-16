@@ -173,5 +173,47 @@ export function receptionChair(steel) {
   mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(crease),ny,.0014,4,false),welt,0,0,0);
   const seam=outline.map(i=>new THREE.Vector3(...pos.slice(i*3,i*3+3)));
   mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(seam,true),88,.0035,5,true),welt,0,0,0);
+  // A folded length of red and ivory fabric hangs over the far side of
+  // the back in IMG_0214. The attachment disappears behind the upholstery.
+  const stripe=document.createElement('canvas');stripe.width=256;stripe.height=8;
+  const print=stripe.getContext('2d');print.fillStyle='#bd343a';print.fillRect(0,0,256,8);
+  for(const [start,width] of [[0,28],[62,17],[141,37],[235,21]]){
+    print.fillStyle='#f0e5d5';print.fillRect(start,0,width,8);
+  }
+  const pattern=new THREE.CanvasTexture(stripe);pattern.colorSpace=THREE.SRGBColorSpace;
+  pattern.wrapS=THREE.RepeatWrapping;pattern.anisotropy=4;
+  const cloth=new THREE.MeshStandardMaterial({map:pattern,roughness:.91,side:THREE.DoubleSide});
+  const drape=[],weave=[],triangles=[];
+  const folds=24,rows=14;
+  for(let j=0;j<=rows;j++){
+    const v=j/rows,spread=THREE.MathUtils.smoothstep(v,0,.83);
+    for(let k=0;k<=folds;k++){
+      const u=k/folds,pleat=Math.sin((u*2.8+.14*v)*2*Math.PI);
+      const hem=THREE.MathUtils.smoothstep(v,.79,1);
+      const width=.026+.142*spread-.026*hem;
+      const x=-.223-.009*v+(u-.45)*width;
+      const y=.788-.258*v+hem*(.022*u+.016*Math.cos(2*Math.PI*u+.4));
+      const z=-.266-.016*v+.020*pleat*spread+.017*hem;
+      drape.push(x,y,z);weave.push(u+.08*v+.04*hem,v);
+      if(j && k){const d=j*(folds+1)+k,b=d-folds-1;triangles.push(b-1,b,d,b-1,d,d-1);}
+    }
+  }
+  const fabric=new THREE.BufferGeometry();
+  fabric.setAttribute('position',new THREE.Float32BufferAttribute(drape,3));
+  fabric.setAttribute('uv',new THREE.Float32BufferAttribute(weave,2));
+  fabric.setIndex(triangles);fabric.computeVertexNormals();mesh(fabric,cloth,0,0,0);
+  const strapPath=new THREE.CatmullRomCurve3([new THREE.Vector3(-.17,1.033,-.248),
+    new THREE.Vector3(-.193,.94,-.279),new THREE.Vector3(-.222,.785,-.264)]);
+  const strap=[],faces=[];
+  for(let j=0;j<=8;j++){
+    const {x,y,z}=strapPath.getPoint(j/8);
+    strap.push(x-.009,y,z,x+.009,y,z+.003);
+    if(j){const k=2*j;faces.push(k-2,k,k+1,k-2,k+1,k-1);}
+  }
+  const ribbon=new THREE.BufferGeometry();
+  ribbon.setAttribute('position',new THREE.Float32BufferAttribute(strap,3));
+  ribbon.setIndex(faces);ribbon.computeVertexNormals();
+  const webbing=new THREE.MeshStandardMaterial({color:'#282722',side:THREE.DoubleSide,roughness:.93});
+  mesh(ribbon,webbing,0,0,0);
   return {chair,shade,hide};
 }
