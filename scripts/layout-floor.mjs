@@ -72,9 +72,10 @@ for (const [x, z] of [[8.0, 10.1], [8.65, 10.7], [9.2, 10.2]])
   add('reception', 'pendant_light.glb', x, 2.85, z);
 for (const z of [10.79, 12.11]) add('reception', 'reception_tv_rolling_stand.glb', 10.78, 0, z, -90);
 add('reception', 'reception_floor_lamp_globes.glb', 10.54, 0, 9.91, 90);
-add('reception', 'cafe_table.glb', 5.85, 0, 13.05);
-add('reception', 'dining_chair_black.glb', 5.1, 0, 13.05, 90);
-add('reception', 'dining_chair_black.glb', 6.5, 0, 13.15, -90);
+add('reception', 'window_cabinet.glb', 7.55, 0, 13.95, 180);
+add('reception', 'cafe_table_window.glb', 5.85, 0, 13.05);
+add('reception', 'dining_chair_black_nook.glb', 5.66, 0, 12.28, 12);
+add('reception', 'dining_chair_black_nook.glb', 6.50, 0, 13.48, -123);
 // The Latent Space, the small glass room in the far corner by the windows: a round table, two
 // chairs, a whiteboard.
 add('reception', 'cafe_table.glb', -3.2, 0, 11.5);

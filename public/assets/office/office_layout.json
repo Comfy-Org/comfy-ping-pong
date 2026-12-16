@@ -458,7 +458,17 @@
   "zone": "reception"
  },
  {
-  "file": "cafe_table.glb",
+  "file": "window_cabinet.glb",
+  "position": [
+   7.55,
+   0,
+   13.95
+  ],
+  "rotY": 180,
+  "zone": "reception"
+ },
+ {
+  "file": "cafe_table_window.glb",
   "position": [
    5.85,
    0,
@@ -468,23 +478,23 @@
   "zone": "reception"
  },
  {
-  "file": "dining_chair_black.glb",
+  "file": "dining_chair_black_nook.glb",
   "position": [
-   5.1,
+   5.66,
    0,
-   13.05
+   12.28
   ],
-  "rotY": 90,
+  "rotY": 12,
   "zone": "reception"
  },
  {
-  "file": "dining_chair_black.glb",
+  "file": "dining_chair_black_nook.glb",
   "position": [
    6.5,
    0,
-   13.15
+   13.48
   ],
-  "rotY": -90,
+  "rotY": -123,
   "zone": "reception"
  },
  {
