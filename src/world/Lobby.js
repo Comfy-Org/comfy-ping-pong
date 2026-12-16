@@ -2453,6 +2453,7 @@ export class Lobby {
   /** Street trees: thin-trunked planes along 201 Spear and Howard, dense round ficus across Spear. */
   _trees(list) {
     const wood = [], crowns = [];
+    const cafeBoughs=[], cafeDistantBoughs=[];
     const ficusWood = [], ficusLeaves = [], ficusColors = [];
     const hangingSprays = { matrices: [], colors: [] };
     const pollards = new PollardedPlanes();
@@ -2501,6 +2502,10 @@ export class Lobby {
       limb(wood, new THREE.Vector3(x, 0, z), fork, frontage ? 0.23 : 0.19);
       const leader = fork.clone().add(new THREE.Vector3(lean, crownHeight * 0.46, -lean * 0.55));
       if (frontage) limb(wood, fork, leader, 0.15);
+      // Only the two near Howard planes enter the café window reflection.
+      const cafeTwigs=x===HOWARD.near+.75 && (z===.5 || z===-6)
+        ? mulberry(752+Math.round(z*2)) : null;
+      if(cafeTwigs && z===.5) addCafeWindowFork(fork,leader,cafeBoughs,limb);
       const start = rnd() * Math.PI;
       const count = 7;
       for (let i = 0; i < count; i++) {
@@ -2511,7 +2516,10 @@ export class Lobby {
         const elbow = origin.clone().add(new THREE.Vector3(dx * spread * 0.65, 0.8 + rnd(), dz * spread * 0.65));
         const tip = new THREE.Vector3(x + dx * spread, frontage ? crownHeight - 3 + i * 0.43 + rnd()
           : fork.y + 3.3 + rnd() * 1.4, z + dz * spread);
-        limb(wood, origin, elbow, frontage ? 0.112 : 0.089); limb(wood, elbow, tip, 0.058);
+        if(cafeTwigs) addHowardBough(origin,elbow,tip,cafeTwigs,cafeBoughs,limb);
+        const scaffold=cafeTwigs ? cafeDistantBoughs : wood;
+        limb(scaffold,origin,elbow,frontage ? .112 : .089);
+        limb(scaffold,elbow,tip,.058);
         const radius = 1.85 + rnd() * 0.45;
         for (let layer = 0; layer < 3; layer++) {
           const rot = new THREE.Quaternion().setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.8, angle + layer * Math.PI / 3, (rnd() - 0.5) * 0.6, 'YXZ'));
@@ -2528,8 +2536,22 @@ export class Lobby {
       });
       mesh.castShadow = mesh.receiveShadow = true;
       this.group.add(mesh);
+      return mesh;
     };
-    batch(new THREE.CylinderGeometry(0.65, 1, 1, 7), new THREE.MeshStandardMaterial({ color: '#837565', roughness: 0.98 }), wood);
+    const branchSection=new THREE.CylinderGeometry(.65,1,1,7);
+    const branchWood=new THREE.MeshStandardMaterial({color:'#837565',roughness:.98});
+    batch(branchSection,branchWood,wood);
+    if(cafeBoughs.length){
+      const lod=new THREE.LOD();
+      lod.name='SPRO Howard plane branches';
+      lod.position.set(HOWARD.near+.75,4.5,-2.75);
+      for(const [matrices,distance] of [[cafeBoughs,0],[cafeDistantBoughs,27]]){
+        const mesh=batch(branchSection,branchWood,matrices);
+        mesh.position.copy(lod.position).multiplyScalar(-1);
+        lod.addLevel(mesh,distance,.12);
+      }
+      this.group.add(lod);
+    }
     if(ficusWood.length){
       const bark=entranceTrees.bark.clone();
       // The clipped trees opposite the entrance have pale smooth leaders.
@@ -4070,6 +4092,100 @@ function spearBrickTexture() {
     ctx.fillRect(rnd()*512,rnd()*512,1+rnd()*2,1);
   }
   return tex(c);
+}
+
+// The low fork crossing the blue strip in IMG_0211 sweeps left, with
+// open space above a fan of short twigs. Depth and thickness are estimated.
+function addCafeWindowFork(fork,leader,wood,limb){
+  const root=fork.clone().lerp(leader,(4.13-fork.y)/(leader.y-fork.y));
+  const at=(x,y,z)=>root.clone().add(new THREE.Vector3(x,y,z));
+  const main=new THREE.CatmullRomCurve3([root,at(-.36,.31,.55),at(-.64,.24,.98),
+    at(-1.09,.03,1.46),at(-1.53,-.12,1.90),at(-1.84,.04,2.24)]);
+  const trace=(curve,steps,radius)=>{
+    let last=curve.getPoint(0);
+    for(let i=1;i<=steps;i++){
+      const end=curve.getPoint(i/steps);
+      limb(wood,last,end,radius*(1-.88*(i-1)/steps));last=end;
+    }
+  };
+  trace(main,10,.077);
+  const random=mulberry(211);
+  for(const [i,t] of [.19,.33,.47,.60,.72,.85,.96].entries()){
+    const base=main.getPoint(t),sign=i%3===1 ? -1 : 1;
+    const reach=.28+random()*.42,rise=sign*(.22+.35*random());
+    const end=base.clone().add(new THREE.Vector3(-reach,rise,.28+random()*.38));
+    const bend=base.clone().lerp(end,.52);
+    bend.y-=.09;bend.z-=.06;
+    const twig=new THREE.CatmullRomCurve3([base,bend,end]);
+    trace(twig,4,.028-.009*t);
+    for(let j=0;j<3;j++){
+      const join=twig.getPoint(.33+j*.28),tip=join.clone();
+      tip.x-=.10+random()*.16;tip.z+=(j%2 ? -.14 : .16)+.06*random();
+      tip.y+=sign*(.09+.19*random());
+      const kink=join.clone().lerp(tip,.54);kink.z+=.055;
+      limb(wood,join,kink,.012);limb(wood,kink,tip,.007);
+    }
+  }
+  // Pendulous laterals fill the lower edge of the reflected opening. Each
+  // smaller fork leaves the wood at a different height, with sky between tips.
+  for(const [i,t] of [.17,.39,.58,.78].entries()){
+    const base=main.getPoint(t);
+    const sign=i%2 ? -1 : 1;
+    const points=[base];
+    for(const [dx,dy,dz] of [[-.09,-.07,.09],[-.14,-.20,.28],
+      [-.26,-.29,.47],[-.39,-.22,.63]]){
+      points.push(base.clone().add(new THREE.Vector3(dx+sign*.15*dz,dy,dz)));
+    }
+    const lateral=new THREE.CatmullRomCurve3(points);
+    trace(lateral,6,.0165);
+    for(let j=0;j<6;j++){
+      const start=lateral.getPoint((j+1)/7);
+      const tip=start.clone().add(new THREE.Vector3(-.11-.19*random(),
+        (j%2 ? -.13 : .08)+.14*random(),sign*(.08+.18*random())));
+      const bend=start.clone().lerp(tip,.48);bend.y-=.04+random()*.04;
+      limb(wood,start,bend,.0075);limb(wood,bend,tip,.0044);
+      const bud=bend.clone().lerp(tip,.35);
+      limb(wood,bud,bud.clone().add(new THREE.Vector3(-.06-.07*random(),
+        .07+.06*random(),-.08*sign)),.0038);
+    }
+  }
+}
+
+// Sparse sprays below the canopy, visible through SPRO in IMG_0211. Estimate
+// the hidden depth from the parent limb and keep its irregular outer forks open.
+function addHowardBough(origin,elbow,tip,random,wood,limb) {
+  const heading=Math.atan2(elbow.z-origin.z,elbow.x-origin.x);
+  const shoot=(start,angle,reach,rise)=>start.clone().add(
+    new THREE.Vector3(Math.cos(angle)*reach,rise,Math.sin(angle)*reach));
+  const crook=elbow.clone().lerp(tip,.46);
+  crook.x+=Math.cos(heading+.45)*.27;crook.z+=Math.sin(heading+.45)*.27;
+  const bough=new THREE.CatmullRomCurve3([origin,elbow,crook,tip]);
+  let last=origin;
+  for(let k=1;k<=8;k++){
+    const end=bough.getPoint(k/8);
+    limb(wood,last,end,.115*(1-.78*(k-1)/8));
+    last=end;
+  }
+  for(const [tier,hand] of [[0,-1],[1,1],[2,-1]]){
+    const base=bough.getPoint(.28+tier*.20+.09*random());
+    const angle=heading+hand*(.58+.84*random());
+    const span=.65+.52*random();
+    const knuckle=shoot(base,angle,span*.49,.14+random()*.32);
+    const end=shoot(knuckle,angle+hand*(random()-.25),span*.51,.15+random()*.33);
+    limb(wood,base,knuckle,.040);limb(wood,knuckle,end,.026);
+    for(const n of [0,1,2]){
+      const side=n===1 ? -hand : hand;
+      const root=knuckle.clone().lerp(end,n*.45+.08*random());
+      const yaw=angle+side*(.45+random()*.72);
+      const bend=shoot(root,yaw,.18+random()*.19,.10+random()*.21);
+      const top=shoot(bend,yaw+.60*(random()-.5),.18+.23*random(),.17+.22*random());
+      limb(wood,root,bend,.018);limb(wood,bend,top,.011);
+      const fine=shoot(top,yaw+side*.7,.10+.16*random(),.10+.13*random());
+      limb(wood,top,fine,.0075);
+      const spur=bend.clone().lerp(top,.26+.32*random());
+      limb(wood,spur,shoot(spur,yaw-side*1.12,.15+.15*random(),.06+.14*random()),.007);
+    }
+  }
 }
 
 // Clipped street ficus along the opposite curb. Keep the stems in the existing
