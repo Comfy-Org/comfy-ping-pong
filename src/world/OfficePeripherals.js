@@ -162,6 +162,83 @@ export function firstDeskAccessories() {
   return mesh;
 }
 
+// Matt's reverse view at 0:55–0:56 shows this group only on the end desk
+// beside the lounge. The cable ends below the worktop are hidden by the leg.
+export function loungeDeskAccessories(){
+  const group=new THREE.Group(), soft=[], hard=[];
+  group.name='Headset and mug at the lounge desk';
+  // From the chair the adapter cable drops over the right end of the desk.
+  group.scale.x=-1;
+  const add=(parts,geo,color)=>parts.push(tint(geo,color));
+  const cord=(parts,points,radius,color,steps=20)=>{
+    const path=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+    add(parts,new THREE.TubeGeometry(path,steps,radius,6,false),color);
+  };
+  const turned=(section,n=32)=>new THREE.LatheGeometry(section.map(v=>new THREE.Vector2(...v)),n);
+  const cupX=-.51,cupZ=-.01;
+  add(hard,turned([[0,.001],[.036,.001],[.038,.004],[.039,.032],[0,.032]])
+    .translate(cupX,0,cupZ),'#936644');
+  add(hard,turned([[.039,.032],[.042,.036],[.048,.094],[.047,.098],[.044,.098],
+    [.043,.094],[.037,.041],[0,.039]]).translate(cupX,0,cupZ),'#cf8d89');
+  cord(hard,[[-.041,.078],[-.060,.078],[-.068,.063],[-.063,.046],[-.040,.046]]
+    .map(([x,y])=>[cupX+x,y,cupZ]),.005,'#c68b87');
+
+  // Cushioned ears rest on their sides. A padded band curves around the
+  // back, with two red yokes and a flexible boom ending in a foam capsule.
+  const hx=-.46,hz=.18;
+  for(const side of [-1,1]){
+    const cup=turned([[0,-.018],[.034,-.018],[.046,-.011],[.048,.002],
+      [.043,.014],[.031,.021],[0,.022]],28);
+    cup.scale(1,1,1.22).rotateZ(-side*Math.PI/2).translate(hx+side*.073,.045,hz);
+    add(soft,cup,'#343336');
+    const pad=new THREE.TorusGeometry(.034,.008,8,28).scale(1,1.21,1)
+      .rotateY(Math.PI/2).rotateX(Math.PI/2).translate(hx+side*.056,.045,hz);
+    add(soft,pad,'#242326');
+    cord(hard,[[side*.085,.044,-.050],[side*.091,.071,-.025],
+      [side*.092,.072,.016],[side*.084,.051,.043]].map(([x,y,z])=>[hx+x,y,hz+z]),.0033,'#944249');
+    for(const dx of [-1,1]){
+      const slash=new THREE.BoxGeometry(.0018,.019,.003).rotateX(dx*.53)
+        .translate(hx+side*.095,.045,hz+.002);
+      add(hard,slash,'#a54048');
+    }
+  }
+  const bandPath=new THREE.CatmullRomCurve3([[-.080,.065,-.030],[-.084,.050,-.099],
+    [-.053,.020,-.147],[.019,.017,-.158],[.070,.036,-.114],[.084,.063,-.028]]
+    .map(([x,y,z])=>new THREE.Vector3(hx+x,y,hz+z)));
+  const band=new THREE.TubeGeometry(bandPath,32,.010,10,false);
+  const pos=band.attributes.position;
+  for(let row=0;row<=32;row++){
+    const center=bandPath.getPointAt(row/32);
+    for(let j=0;j<=10;j++){
+      const index=row*11+j;
+      pos.setXYZ(index,center.x+.73*(pos.getX(index)-center.x),
+        center.y+1.62*(pos.getY(index)-center.y),center.z+.73*(pos.getZ(index)-center.z));
+    }
+  }
+  band.computeVertexNormals();add(soft,band,'#302d30');
+  cord(soft,[[hx-.083,.042,hz+.034],[hx-.115,.014,hz+.064],
+    [hx-.107,.008,hz+.090],[hx-.070,.009,hz+.116]],.0024,'#363437');
+  add(soft,new THREE.SphereGeometry(1,12,8).scale(.013,.008,.008)
+    .translate(hx-.069,.010,hz+.115),'#252527');
+
+  const adapter=new THREE.BoxGeometry(.081,.014,.041).rotateY(-.18).translate(-.644,.008,.094);
+  add(hard,adapter,'#b2afad');
+  for(const z of [.086,.105]){
+    add(soft,new THREE.BoxGeometry(.013,.007,.010).translate(-.687,.009,z),'#29282a');
+  }
+  cord(soft,[[hx+.071,.041,hz-.045],[hx+.095,.013,hz-.059],[-.358,.003,.092],
+    [-.424,.004,.047],[-.535,.004,.044],[-.598,.006,.083]],.00175,'#393739');
+  for(const [z,end,side] of [[.086,-.41,-.771],[.105,-.53,-.799]]){
+    cord(soft,[[-.68,.010,z],[-.718,.013,z-.013],[-.746,.012,z],
+      [side,-.027,z+.021],[side-.010,-.14,z+.047],[side+.015,end,z+.082]],.0021,'#333236');
+  }
+  for(const [parts,roughness] of [[soft,.78],[hard,.41]]){
+    const mesh=new THREE.Mesh(mergeGeometries(parts),new THREE.MeshStandardMaterial({vertexColors:true,roughness}));
+    mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
+  }
+  return group;
+}
+
 // At 0:43 the desk foot and chair caster bracket a pale, tapered wastebasket.
 // The clear liner folds back over a narrow rim. Dimensions are estimated.
 export function windowDeskBasket() {

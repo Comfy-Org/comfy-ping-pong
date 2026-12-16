@@ -96,7 +96,16 @@ export class Elevator {
     this.group.rotation.y = 0;
     if (this.world === 'office') liftHall.place(this.group);
     const landingFinish = this.worlds[this.world]?.landingDoorMaterial ?? this.carDoorMaterial;
-    for (const leaf of this.leaves) leaf.material = landingFinish;
+    const inLobby=this.world==='lobby';
+    for (const leaf of this.leaves) {
+      leaf.material=landingFinish;
+      leaf.scale.z=inLobby ? 1-.003/((DOOR.z1-DOOR.z0)/2) : 1;
+    }
+    // At street level IMG_0215 shows limestone up to the closed leaves.
+    // Keep the car-side edge fixed while shortening the exposed steel track.
+    const sillWidth=inLobby ? .112 : WALL_T+.08;
+    this.sill.scale.x=sillWidth/(WALL_T+.08);
+    this.sill.position.x=WALL_X+WALL_T-sillWidth/2;
     if (this._video) this._alignScreen(this._video.obj);
   }
 
@@ -246,7 +255,7 @@ export class Elevator {
     box(0.03, DOOR.h + 0.08, 0.06, steel, fx, 0, DOOR.z0 - 0.03);
     box(0.03, DOOR.h + 0.08, 0.06, steel, fx, 0, DOOR.z1 + 0.03);
     box(0.03, 0.08, DOOR.z1 - DOOR.z0 + 0.12, steel, fx, DOOR.h, MID_Z);
-    box(WALL_T + 0.08, 0.01, DOOR.z1 - DOOR.z0, steel, WALL_X + WALL_T / 2 - 0.04, 0, MID_Z);
+    this.sill=box(WALL_T + .08, .01, DOOR.z1 - DOOR.z0, steel, WALL_X + WALL_T/2 - .04, 0, MID_Z);
 
     // Floor indicators, outside above the doors and inside over them.
     this.indicator = makeIndicator();

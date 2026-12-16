@@ -352,6 +352,10 @@ export class Lobby {
         min: new THREE.Vector3(LOBBY.minX, 0, LOBBY.minZ),
         max: new THREE.Vector3(TENANT.minX, LOBBY.h, FRONT_Z),
       });
+      applyRoomProbe(this._receptionFoil,this._roomReflection.texture,new THREE.Vector3(4.9,1.6,2.65),{
+        min:new THREE.Vector3(LOBBY.minX,0,LOBBY.minZ),
+        max:new THREE.Vector3(TENANT.minX,LOBBY.h,FRONT_Z),
+      });
       for (const metal of [this._chairSteel,this._staffChairSteel,this._receptionFoil,this._topiaryOrnaments,...this._windowPlanterFaces]) {
         metal.envMap = this._satin.envMap;
         metal.needsUpdate = true;
@@ -1859,6 +1863,12 @@ export class Lobby {
         const depth = face - 0.04;
         this._box(depth, top + 0.18 - 2.2, 1.1 + 2 * P, steel, at(face - depth / 2), 2.2, mid);
         for (const zz of [z0 - P / 2, z1 + P / 2]) this._box(depth, 2.2, P, steel, at(face - depth / 2), 0, zz);
+        if(real){
+          // The folded steel cheeks run past the wall face to the two
+          // moving leaves. Only a hairline of the track shows when closed.
+          for(const edge of [z0,z1])this._box(.112,2.2,.005,steel,x+.050,0,edge,{cast:false});
+          for(const offset of [.109,.167])this._box(.004,.001,1.093,reveal,x+offset,.0102,mid,{cast:false});
+        }
         signs.add(this, label, at(face), s, mid, 1.1 + 2 * P);
         this._box(.11,.20,.004,reveal,at(.128),1.37,z0+.002,{cast:false});
         const pq = new THREE.Mesh(new THREE.PlaneGeometry(.11,.20),
@@ -2167,7 +2177,6 @@ export class Lobby {
       return panel;
     };
     const plaqueMount = mount(LEFT_ENTRY[0], LEFT_ENTRY[1], 0.68, 1.76);
-    this._box(0.65, 0.31, 0.024, steel, 0, -0.155, 0.014, { parent: plaqueMount });
     const signs=spearEntranceSigns(this.reflections.environment('spear'));
     signs.brand.position.z=.027;
     plaqueMount.add(signs.brand);
