@@ -5157,9 +5157,10 @@ function frontageGranite(header = false) {
       '#include <project_vertex>','#include <project_vertex>\nsettPosition=(modelMatrix*vec4(transformed,1.)).xz;');
     shader.fragmentShader='varying vec2 settPosition;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',
       `#include <lights_fragment_end>
-       float openSky=smoothstep(9.9,14.2,settPosition.y);
+       // The outer setts already see most of the sky a step beyond the canopy.
+       float openSky=smoothstep(9.8,13.2,settPosition.y);
        float frontage=smoothstep(-7.,-4.,settPosition.x)*(1.-smoothstep(13.,16.,settPosition.x));
-       reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.48,.56,.68)*frontage*openSky;`);
+       reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.92,1.45,2.20)*frontage*openSky;`);
   };
   return granite;
 }
