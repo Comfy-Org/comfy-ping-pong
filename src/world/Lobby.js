@@ -10,7 +10,7 @@ import { liftTerminal } from './LiftTerminal.js';
 import { addParkedScooters } from './ParkedScooters.js';
 import { addBicycleParking } from './BicycleParking.js';
 import { receptionCounterAccessories } from './ReceptionCounter.js';
-import { receptionLightStrands, dressLobbyTopiaries, planterGarlands, entranceWreath } from './ReceptionLights.js';
+import { receptionLightStrands, dressLobbyTopiaries, planterGarlands, cafeDoorGlints, entranceWreath } from './ReceptionLights.js';
 import { receptionParcels, staffChairMat } from './ReceptionParcels.js';
 import { receptionChair } from './ReceptionTaskChair.js';
 import { folgerArchBrickwork, folgerArchInfill } from './FolgerArch.js';
@@ -1431,7 +1431,8 @@ export class Lobby {
     const corridorBeds=[-2.4,.4,2.9].map(x=>snakeTrough(x,L.minZ+.27,1.8,true,corridorSteel));
     const decoratedBeds=[...corridorBeds,...windowBeds];
     const planterSteel=new THREE.MeshStandardMaterial({color:'#93928a',map:brushedTexture(),metalness:.73,roughness:.33});
-    this._windowPlanterFaces=planterGarlands(g,decoratedBeds,this.reflections.environment('spear'),mulberry(210),planterSteel);
+    const garlands=planterGarlands(g,decoratedBeds,this.reflections.environment('spear'),mulberry(210),planterSteel);
+    this._windowPlanterFaces=garlands.faces;this._corridorLamps=garlands.corridorLamps;
     for(const bed of decoratedBeds){
       const garlandZ=bed.z+(bed.garlandSide ?? 1)*.30;
       this.colliders.push({minX:bed.x-bed.length/2-.10,maxX:bed.x+bed.length/2+.10,
@@ -1549,6 +1550,7 @@ export class Lobby {
       return leaf;
     });
     this._slides ??= [];
+    g.add(cafeDoorGlints(this._corridorLamps,leaves,leafW,jambX,[CAFE_FRAME.z0,C0,C1,CAFE_FRAME.z1]));
     this._slides.push({ leaves, axis: 'z', mid, leafW, t: 0, near: (q) => Math.abs(q.x - LOBBY.minX) < 1.9 && q.z > C0 - 0.8 && q.z < C1 + 0.8 });
   }
 

@@ -355,7 +355,7 @@ function garlandFloorLight(lamps) {
 // The garlands in IMG_0210 and IMG_0211 run on the floor and curl around
 // the ends of the snake-plant troughs, leaving a break between planters.
 export function planterGarlands(group,beds,environment,random,windowSteel) {
-  const faces=[];
+  const faces=[],corridorLamps=[];
   const tips=[],ornaments=[],lamps=[],tints=[];
   const palette=['#d6ae62','#aaa99e','#eadfc0','#ab7f59','#b99c53'].map(c=>new THREE.Color(c));
   for(const bed of beds){
@@ -387,7 +387,7 @@ export function planterGarlands(group,beds,environment,random,windowSteel) {
     if(sideZ===-1){
       const face=windowPlanterFace(bed,lamps.slice(firstLamp),ornaments.slice(firstBauble),tints.slice(firstBauble),windowSteel);
       group.add(face);faces.push(face.material);
-    }
+    } else corridorLamps.push(...lamps.slice(firstLamp));
   }
   group.add(firSprays(tips,'#546d41',true),garlandFloorLight(lamps));
   // Brushed champagne and polished silver share the same strand.
@@ -401,5 +401,75 @@ export function planterGarlands(group,beds,environment,random,windowSteel) {
     }),colors,14);
   }
   addBeads(group,lamps,new THREE.MeshBasicMaterial({color:'#fff2c9',toneMapped:false}));
-  return faces;
+  return {faces,corridorLamps};
+}
+
+// Reflect the low garland lights onto the two sliding leaves and fixed sidelights.
+// The virtual bulb sets the apparent size. Depth-test its glint at the glass
+// so intervening people, pull handles and steel shoes can cover it.
+export function cafeDoorGlints(lamps,leaves,width,jambX,fixed){
+  const positions=[],sizes=[],tracks=[];
+  for(const [i,[x,y,z,r]] of lamps.entries()){
+    const exposed=.5+.5*Math.sin(i*2.39)*Math.cos(i*.33);
+    if(exposed<.42)continue;
+    for(const track of [0,1]){
+      positions.push(x,y,z);sizes.push(r*(.94+exposed));tracks.push(track);
+    }
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('radius',new THREE.Float32BufferAttribute(sizes,1));
+  geometry.setAttribute('track',new THREE.Float32BufferAttribute(tracks,1));
+  const uniforms={
+    paneX:{value:new THREE.Vector2(leaves[0].position.x,jambX)},
+    fixedEdges:{value:new THREE.Vector4(...fixed)}, movingEdges:{value:new THREE.Vector4()},
+    pixels:{value:800},
+  };
+  const material=new THREE.ShaderMaterial({uniforms,transparent:true,depthWrite:false,
+    vertexShader:`
+      attribute float radius,track;
+      uniform vec2 paneX;
+      uniform vec4 fixedEdges,movingEdges;
+      uniform float pixels;
+      varying float intensity;
+      float edge(float p,vec4 limits){
+        return max(min(p-limits.x,limits.y-p),min(p-limits.z,limits.w-p));
+      }
+      void main(){
+        float glass=mix(paneX.x,paneX.y,track);
+        vec3 mirror=vec3(2.*glass-position.x,position.yz);
+        float t=(glass-cameraPosition.x)/min(mirror.x-cameraPosition.x,-.0001);
+        vec3 hit=mix(cameraPosition,mirror,t);
+        float moving=edge(hit.z,movingEdges);
+        float inside=track<.5 ? moving : min(edge(hit.z,fixedEdges),-moving);
+        intensity=smoothstep(.003,.012,inside)*step(.27,hit.y)*step(hit.y,2.26)
+                  *step(0.,t)*step(t,1.);
+        vec4 virtualEye=viewMatrix*vec4(mirror,1.);
+        float diameter=pixels*projectionMatrix[1][1]*radius/max(.1,-virtualEye.z);
+        gl_PointSize=clamp(diameter*2.,1.4,12.);
+        intensity*=clamp(diameter*.97,.24,1.);
+        gl_Position=projectionMatrix*viewMatrix*vec4(hit+vec3(.001,0.,0.),1.);
+      }`,
+    fragmentShader:`
+      varying float intensity;
+      void main(){
+        float d=length(gl_PointCoord-.5)*2.;
+        float core=exp(-4.2*d*d);
+        float opacity=intensity*core*(1.-smoothstep(.7,1.,d));
+        gl_FragColor=vec4(mix(vec3(.92,.74,.49),vec3(1.,.967,.87),core),opacity);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const points=new THREE.Points(geometry,material),viewport=new THREE.Vector4();
+  points.name='SPRO glass garland reflections';
+  // Vertices are projected onto the glass, so cull against the doorway.
+  geometry.boundingSphere=new THREE.Sphere(new THREE.Vector3(jambX,1.22,(fixed[0]+fixed[3])/2),
+    Math.hypot(1.24,(fixed[3]-fixed[0])/2+width));
+  points.renderOrder=2;
+  points.onBeforeRender=renderer=>{
+    const a=leaves[0].position.z,b=leaves[1].position.z,h=(width-.015)/2;
+    uniforms.movingEdges.value.set(a-h,a+h,b-h,b+h);
+    uniforms.pixels.value=renderer.getCurrentViewport(viewport).w;
+  };
+  return points;
 }
