@@ -278,21 +278,14 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   const rib=solid('#394b53',.52),socket=solid('#25333c',.42);
   // The near globe in the Steuart photograph is opal below the joint. Its
   // upper half has irregular gray streaks, especially near the crown.
-  const opal=solid('#d5dee0',.48);
-  opal.emissive.set('#84919a');opal.emissiveIntensity=.18;
-  opal.onBeforeCompile=shader=>{
-    shader.vertexShader=shader.vertexShader
-      .replace('#include <common>','#include <common>\nvarying vec3 globePoint;')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\n globePoint = position;');
-    shader.fragmentShader=shader.fragmentShader
-      .replace('#include <common>','#include <common>\nvarying vec3 globePoint;')
-      .replace('#include <color_fragment>',`#include <color_fragment>
-        float angle = atan(globePoint.z, globePoint.x);
-        float ring = sin(15.0*angle + 14.0*globePoint.y + 2.1*sin(5.0*angle));
-        float wear = smoothstep(.47, .91, ring) * smoothstep(.27,.49,globePoint.y);
-        diffuseColor.rgb *= mix(vec3(1.),vec3(.52,.59,.62),wear*.67);
-      `);
-  };
+  const opal=solid('#ffffff',.40);
+  const glassMap=new THREE.TextureLoader().load(new URL('./textures/bocce-opal-glass.webp',import.meta.url).href);
+  glassMap.colorSpace=THREE.SRGBColorSpace;
+  glassMap.wrapS=THREE.RepeatWrapping;
+  opal.map=glassMap;
+  opal.emissive.set('#abc2cf');
+  opal.emissiveMap=glassMap;
+  opal.emissiveIntensity=.29;
   for(const [x,z] of lamps){
     // The nearer globe stands at the raised terrace edge. Heights and the
     // banner mounting position are estimated from the April court view.
