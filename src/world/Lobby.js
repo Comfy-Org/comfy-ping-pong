@@ -381,7 +381,7 @@ export class Lobby {
         min:new THREE.Vector3(LOBBY.minX,0,LOBBY.minZ),
         max:new THREE.Vector3(TENANT.minX,LOBBY.h,FRONT_Z),
       });
-      for (const metal of [this._chairSteel,this._staffChairSteel,this._receptionFoil,this._amberGlass,this._topiaryOrnaments,this._orchidOrnaments,this._standSteel,...this._windowPlanterFaces]) {
+      for (const metal of [this._chairSteel,this._staffChairSteel,this._staffChairHide,this._receptionFoil,this._amberGlass,this._topiaryOrnaments,this._orchidOrnaments,this._standSteel,...this._windowPlanterFaces]) {
         metal.envMap = this._satin.envMap;
         metal.needsUpdate = true;
       }
@@ -1248,10 +1248,12 @@ export class Lobby {
       minZ:DESK.z+.13,maxZ:DESK.z+.61,top:1.14});
     this._merged(() => {
       this._staffChairSteel = this._satin.clone();
-      this._staffChairSteel.color.set('#999d9f');
+      this._staffChairSteel.color.set('#c5c7c8');
+      this._staffChairSteel.map=null;
       this._staffChairSteel.emissive.set('#222421');
-      this._staffChairSteel.metalness=.76;this._staffChairSteel.roughness=.32;
-      const {chair,shade:chairShade} = receptionChair(this._staffChairSteel);
+      this._staffChairSteel.metalness=.9;this._staffChairSteel.roughness=.19;
+      const {chair,shade:chairShade,hide} = receptionChair(this._staffChairSteel);
+      this._staffChairHide=hide;
       chair.position.set(DESK.x + .56,0,DESK.z - len / 2 - .30);
       chair.rotation.y = -1.23;
       this.group.add(chair);
@@ -1271,7 +1273,8 @@ export class Lobby {
       const stack = new THREE.Box3().setFromObject(parcels,true);
       this.colliders.push({name:'reception parcels',minX:stack.min.x,maxX:stack.max.x,
         minZ:stack.min.z,maxZ:stack.max.z,top:stack.max.y});
-      this._flat(.95,1.26,staffChairMat(),8.75,3.89,.006);
+      const mat=staffChairMat(.95,1.26);
+      mat.position.set(8.75,.002,3.89);this.group.add(mat);
     });
     // In world terms: the ledge faces west at x = DESK.x - 0.55, the bell at the street end.
     this.colliders.push({ minX: DESK.x - 0.55, maxX: DESK.x + 0.75, minZ: DESK.z - len / 2 - 0.05, maxZ: DESK.z + len / 2 + 0.05, top: 1.1, name: 'desk' });
