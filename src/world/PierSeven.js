@@ -134,16 +134,16 @@ function railingPost(batch, wall, paint) {
   wall.box(paint, -.071,.071, 0,.014, -.071,.071);
   turned(batch, paint, 0,0, [[.014,.066],[.031,.064],[.050,.052],
     [.795,.047],[.802,.056],[.842,.056],[.853,.047],
-    [1.010,.047],[1.020,.057],[1.075,.057],[1.088,.065]], 16);
+    [1.010,.047],[1.020,.057],[1.075,.057],[1.088,.065]], 12);
   wall.box(paint, -.071,.071, 1.084,1.100, -.071,.071);
   turned(batch, paint, 0,0, [[1.099,.061],[1.114,.055],[1.123,.036],
-    [1.139,.032],[1.143,.043],[1.154,.044],[1.162,.031],[1.171,.029]], 16);
+    [1.139,.032],[1.143,.043],[1.154,.044],[1.162,.031],[1.171,.029]], 12);
   const globe = [];
-  for (let i = 0; i <= 9; i++) {
-    const latitude = -1.12 + i * (Math.PI/2 + 1.12) / 9;
+  for (let i = 0; i <= 8; i++) {
+    const latitude = -1.12 + i * (Math.PI/2 + 1.12) / 8;
     globe.push([1.229 + .064*Math.sin(latitude), .061*Math.cos(latitude)]);
   }
-  turned(batch, paint, 0,0, globe, 20);
+  turned(batch, paint, 0,0, globe, 16);
 }
 
 function railingPanel(batch,w,m){
@@ -319,7 +319,8 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
   const paint = loader.load(new URL('./textures/pier-seven-cast-paint.webp', import.meta.url).href);
   paint.wrapS = paint.wrapT = THREE.RepeatWrapping;
   paint.colorSpace = THREE.SRGBColorSpace;
-  paint.repeat.set(3.0, 2.4);
+  // One vertical repeat runs from the mounting plate to the crown of the finial.
+  paint.repeat.set(3.0, 1 / 1.30);
   const postPaint = solid('#eaedea', .58);
   postPaint.map = paint;
   postPaint.userData.wallTiling = true;
