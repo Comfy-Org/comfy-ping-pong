@@ -369,11 +369,19 @@ export class SproCafe {
       const [x,,z]=point(lo+.024+i*.026,sill,.102);
       this.cylinder(.037,.037,.139,colors[Math.floor(i/2)],x,sill+.009,z);
       this.cylinder(.034,.037,.006,this.steel,x,sill+.148,z);
+      this.cylinder(.034,.035,.005,this.steel,x,sill+.007,z);
+      const tab=this.cylinder(.008,.008,.0017,liner,x+.005,sill+.154,z);
+      tab.scale.z=.62;
+      // Sparse pale marks break up the can sleeves at the shelf edge.
+      const mark=new THREE.CylinderGeometry(.0374,.0374,.032,4,1,true,1.18+(i%3)*.10,.65);
+      this.mesh(mark,this.pale,x,sill+.087,z);
     }
     for(const u of [hi-.085,hi-.040]){
       const [x,,z]=point(u,sill,.094);
-      this.cylinder(.052,.042,.089,this.cork,x,sill+.008,z);
-      this.cylinder(.054,.052,.009,this.white,x,sill+.097,z);
+      this.cylinder(.051,.040,.075,this.cork,x,sill+.009,z);
+      this.cylinder(.053,.050,.025,this.pale,x,sill+.084,z);
+      this.cylinder(.055,.054,.006,this.white,x,sill+.109,z);
+      this.cylinder(.048,.052,.006,this.pale,x,sill+.115,z);
     }
   }
 
@@ -406,9 +414,32 @@ export class SproCafe {
       }
     }
     const paper=finish('#e0d6c4',.74);
-    for(const [sx,sz,count] of [[x-.10,z+.33,6],[x-.05,z+.44,4]]){
+    for(const [sx,sz,count] of [[x-.09,z-.49,6],[x-.07,z-.59,4]]){
       this.cylinder(.046,.035,.097,paper,sx,base,sz);
       for(let i=0;i<count;i++)this.cylinder(.048,.046,.012,this.white,sx,base+.093+.012*i,sz);
+    }
+    // Milk jug and pump bottles gathered at the point to the left of the case.
+    // Fit their heights to the lowest glass shelf in the corridor photograph.
+    const jugX=-11.23,jugZ=3.30;
+    const jug=this.cylinder(.055,.064,.126,this.white,jugX,base,jugZ);
+    jug.scale.z=.76;
+    const shoulder=this.cylinder(.025,.055,.040,this.white,jugX,base+.126,jugZ);
+    shoulder.scale.z=.76;
+    this.cylinder(.025,.025,.011,this.pale,jugX,base+.166,jugZ);
+    const handle=new THREE.TorusGeometry(.026,.006,6,16);
+    const grip=this.mesh(handle,this.white,jugX,base+.128,jugZ-.045);
+    grip.rotation.y=Math.PI/2;grip.scale.y=1.22;
+    const amber=finish('#744936',.30), cream=finish('#b4a986',.46);
+    const bottles=[[-11.25,3.17],[-11.16,3.18],[-11.23,3.078],[-11.14,3.105]];
+    for(const [i,[bx,bz]] of bottles.entries()){
+      const bottle=i%2 ? amber : cream;
+      const neck=base+.183;
+      this.cylinder(.031,.032,.154,bottle,bx,base,bz);
+      this.cylinder(.016,.031,.029,bottle,bx,base+.154,bz);
+      this.cylinder(.018,.018,.019,this.white,bx,neck,bz);
+      this.cylinder(.006,.007,.029,this.steel,bx,neck+.019,bz);
+      this.box(.042,.009,.014,this.white,bx+.010,neck+.046,bz,false);
+      this.cylinder(.032,.032,.069,paper,bx,base+.044,bz);
     }
     // The red packages stand upright to the right of the case in IMG_0211.
     const c=document.createElement('canvas');c.width=128;c.height=224;
