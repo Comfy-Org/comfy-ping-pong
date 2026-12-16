@@ -362,7 +362,7 @@ export class Lobby {
       }
       // Reproject the existing room capture at each walnut blade and at the
       // tabletop so the window highlights follow a walking viewer.
-      for(const material of [this._finWood,this._loungeTableTop,this._snakePlanting.leaf]){
+      for(const material of [this._finWood,this._loungeTableTop,this._snakePlanting.leaf,this._deskIvory,this._deskGraphite]){
         applyRoomProbe(material,this._roomReflection.texture,new THREE.Vector3(4.9,1.6,2.65),{
           min:new THREE.Vector3(LOBBY.minX,0,LOBBY.minZ),
           max:new THREE.Vector3(TENANT.minX,LOBBY.h,FRONT_Z),
@@ -386,7 +386,7 @@ export class Lobby {
         min:new THREE.Vector3(LOBBY.minX,0,LOBBY.minZ),
         max:new THREE.Vector3(TENANT.minX,LOBBY.h,FRONT_Z),
       });
-      for (const metal of [this._chairSteel,this._staffChairSteel,this._staffChairHide,this._receptionFoil,this._amberGlass,this._topiaryOrnaments,this._orchidOrnaments,this._standSteel,...this._windowPlanterFaces,...this._garlandMaterials]) {
+      for (const metal of [this._chairSteel,this._staffChairSteel,this._staffChairHide,this._receptionFoil,this._amberGlass,this._topiaryOrnaments,this._orchidOrnaments,this._standSteel,this._deskFoot,...this._windowPlanterFaces,...this._garlandMaterials]) {
         metal.envMap = this._satin.envMap;
         metal.needsUpdate = true;
       }
@@ -411,7 +411,7 @@ export class Lobby {
     this._cars(finishes);
     if (this.game.renderer) {
       // Capture the parked cars, trees and opposite brick facade at pedestrian height.
-      const entranceFinishes=[this._entranceGlass,this._windowGlass,this._transomGlass,this._doorSteel,this._kickSteel];
+      const entranceFinishes=[this._entranceGlass,this._windowGlass,this._transomGlass,this._doorSteel,this._kickSteel,this._headerBronze];
       const movingCars = this._carList.map(({ car }) => car);
       // Both probes are static. Keep traffic and the car at the Spear probe out of the captures.
       this._trafficProbes = Object.entries(finishes).map(([viewpoint, surface]) => {
@@ -548,7 +548,36 @@ export class Lobby {
       }
     };
     const hallEnd = RUNNER.z + RUNNER.d / 2;
-    floorSection(X0, X1, hallEnd, FRONT_Z, lobbyStone);
+    // IMG_0213 shows two staggered runs of charcoal stone and a short
+    // return at the entrance mat. Set the strips out from the runner corner.
+    // The measured anchors are the two game mats. Slab lengths are estimates.
+    const matEdge=ENTRY_MAT.z-ENTRY_MAT.d/2;
+    const approachBasalt=new THREE.MeshStandardMaterial({
+      name:'Reception charcoal stone',map:graniteInlay(),color:'#f8f5ee',roughness:.43,
+    });
+    floorSection(X0,4.5,hallEnd,matEdge,lobbyStone);
+    floorSection(7.5,X1,hallEnd,matEdge,lobbyStone);
+    floorSection(X0,X1,matEdge,FRONT_Z,lobbyStone);
+    let side=4.5;
+    for(const [x0,x1,runs] of [[5.18,5.46,[[3.62,5.32,3]]],
+      [6.53,6.81,[[hallEnd-.49,3.74,3],[6.03,matEdge,1]]]]) {
+      floorSection(side,x0,hallEnd,matEdge,liftStone);
+      let end=hallEnd;
+      for(const [start,stop,count] of runs) {
+        if(start>end)floorSection(x0,x1,end,start,liftStone);
+        for(let i=0;i<count;i++) {
+          const near=Math.max(hallEnd,start+(stop-start)*i/count);
+          const far=start+(stop-start)*(i+1)/count;
+          if(i)floorSection(x0,x1,near,near+.0025,liftStone);
+          const joint=i ? .0025 : 0;
+          this._flat(x1-x0,far-near-joint,approachBasalt,(x0+x1)/2,(near+joint+far)/2);
+        }
+        end=stop;
+      }
+      if(end<matEdge)floorSection(x0,x1,end,matEdge,liftStone);
+      side=x1;
+    }
+    floorSection(side,7.5,hallEnd,matEdge,liftStone);
     floorSection(X0, LIFTS.minX, Z0, hallEnd, lobbyStone);
     floorSection(LIFTS.maxX, X1, Z0, hallEnd, lobbyStone);
     floorSection(LIFTS.minX, LIFTS.maxX, Z0, hallEnd, liftStone);
@@ -856,18 +885,23 @@ export class Lobby {
     });
     // From inside, the close wall and ceiling move across the pressed metal
     // when the eye shifts. Outside, the reflected facade is across Spear.
-    applyRoomProbe(steel, steel.envMap, new THREE.Vector3(DOOR_MID,1.65,z+.15), {
-      min: new THREE.Vector3(L.minX,0,L.minZ), max: new THREE.Vector3(VEST.maxX,L.h,z+22),
-    }, doorLightBands());
+    const doorCapture=new THREE.Vector3(DOOR_MID,1.65,z+.15);
+    const doorBounds={min:new THREE.Vector3(L.minX,0,L.minZ),max:new THREE.Vector3(VEST.maxX,L.h,z+22)};
+    const lightBands=doorLightBands();
+    applyRoomProbe(steel,steel.envMap,doorCapture,doorBounds,lightBands);
     // The broad lower sheets reflect a dark, softly brushed band beneath
     // the bright pull rods in IMG_0212. Reuse the entrance capture on both.
     const kick=this._kickSteel=steel.clone();
     kick.name='Spear satin kick plates';kick.color.set('#b8af99');
     kick.roughness=.32;kick.envMapIntensity=.87;kick.anisotropy=.58;
     kick.normalScale.set(.04,.018);
-    applyRoomProbe(kick,steel.envMap,new THREE.Vector3(DOOR_MID,1.65,z+.15),{
-      min:new THREE.Vector3(L.minX,0,L.minZ),max:new THREE.Vector3(VEST.maxX,L.h,z+22),
-    });
+    applyRoomProbe(kick,steel.envMap,doorCapture,doorBounds);
+    // Both sides of the hairline below the closer reflect the same opening.
+    // The broader faces show a muted window streak beside the brighter pulls.
+    const header=this._headerBronze=steel.clone();
+    header.name='Spear bronze door head';header.color.set('#bbaf95');
+    header.roughness=.22;header.envMapIntensity=.99;header.normalScale.set(.066,.032);
+    applyRoomProbe(header,steel.envMap,doorCapture,doorBounds,lightBands);
     const bronze = new THREE.MeshStandardMaterial({ color: '#302e2b', metalness: 0.36, roughness: 0.43 });
     const left = SPEAR_PIERS[2], right = SPEAR_PIERS[3];
     const portalTop = 4.28;
@@ -969,7 +1003,12 @@ export class Lobby {
         this._box(bayWidth,.009,.006,gasket,bayMid,underside-.0005,z+revealDepth-.010);
       }
       this._box(right - left, L.h - portalTop, 0.68, bronze, DOOR_MID, portalTop, z + 0.24);
-      this._box(right - left, 0.048, 0.105, steel, DOOR_MID, portalTop - 0.05, z);
+      // The pale interior return in IMG_0213 continues from the side pier
+      // across the glass head. Its folded bottom leaves a fine dark joint.
+      this._box(right-left,L.h-portalTop-.012,.016,liner,
+        DOOR_MID,portalTop+.012,z-.109,{cast:false});
+      this._box(right-left,.012,.125,kick,DOOR_MID,portalTop,z-.054,{cast:false});
+      this._box(right - left, 0.048, 0.105, kick, DOOR_MID, portalTop - 0.05, z);
       for (const x of [LEFT_ENTRY.at(-1)[0] + 0.024, RIGHT_ENTRY[0][0] - 0.024]) {
         this._box(0.048, portalTop, 0.09, steel, x, 0, z + 0.025);
       }
@@ -982,7 +1021,7 @@ export class Lobby {
       // joint between the fixed cover and the top rail of each swinging leaf.
       const pairWidth = (width - .072) / 2;
       for (const mid of [DOORS.x0 + pairWidth / 2, DOORS.x1 - pairWidth / 2]) {
-        const cover = new THREE.Mesh(new RoundedBoxGeometry(pairWidth,.152,.13,2,.007),steel);
+        const cover = new THREE.Mesh(new RoundedBoxGeometry(pairWidth,.152,.13,2,.007),header);
         cover.position.set(mid,DOORS.h+.011,z);
         cover.castShadow = cover.receiveShadow = true;
         this.group.add(cover);
@@ -1023,7 +1062,7 @@ export class Lobby {
     this.group.add(rearWreath);
     this._leaves = [];
     const leafWidth = (width - 0.072) / 4;
-    const template = this._entranceLeaf(leafWidth, DOORS.h - 0.08, glass, steel, kick);
+    const template = this._entranceLeaf(leafWidth, DOORS.h - 0.08, glass, steel, kick, header);
     const pushLabel = new THREE.MeshBasicMaterial({
       map: textTexture('PUSH', '#191811', '#d9d2b6', 256, 88, 68),
     });
@@ -1149,7 +1188,7 @@ export class Lobby {
     });
   }
 
-  _entranceLeaf(width, height, glass, steel, kick) {
+  _entranceLeaf(width, height, glass, steel, kick, header) {
     const leaf = new THREE.Group();
     const sheet = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.012, height - 0.02), glass);
     sheet.position.set(width / 2, height / 2, 0);
@@ -1166,8 +1205,10 @@ export class Lobby {
     const shoe=new THREE.Mesh(lower,kick);
     shoe.position.set(width/2,(kickTop+.019)/2,0);
     shoe.name='Spear door kick plate';shoe.castShadow=shoe.receiveShadow=true;leaf.add(shoe);
-    part(new RoundedBoxGeometry(width-.008,height-railBottom,.051,1,.003),
-      width/2,(railBottom+height)/2,0);
+    const upper=new THREE.Mesh(new RoundedBoxGeometry(width-.008,height-railBottom,.051,1,.003),header);
+    upper.position.set(width/2,(railBottom+height)/2,0);
+    upper.castShadow=upper.receiveShadow=true;
+    leaf.add(upper);
     const x = width - .078, low = kickTop - .012, high = railBottom + .009;
     for (const side of [-1, 1]) {
       const offset = side * .067;
@@ -1217,8 +1258,8 @@ export class Lobby {
     const z = 0;
     const { len } = DESK;
     // Warm indirect light on the vertical ivory fascia below the brighter top.
-    const white = new THREE.MeshStandardMaterial({ color:'#e0dacf', emissive:'#f4dfb8',
-      emissiveIntensity:.29, roughness:.40 });
+    const white = this._deskIvory = new THREE.MeshPhysicalMaterial({ color:'#e0dacf', emissive:'#f4dfb8',
+      emissiveIntensity:.29, roughness:.41, clearcoat:.24, clearcoatRoughness:.29 });
     const top = new THREE.MeshStandardMaterial({ color:'#e3dfd1', roughness:.29 });
     // A continuous plinth carries a white transaction counter and a lower
     // graphite display shelf at its street end (IMG_0209 and IMG_0213).
@@ -1226,7 +1267,7 @@ export class Lobby {
     const counterX = -shelfWidth / 2, shelfX = counterLength / 2;
     const inset = new THREE.MeshStandardMaterial({ color: '#64615b', roughness: .47, metalness: .23 });
     const shadow = new THREE.MeshStandardMaterial({ color:'#373532', roughness:.78 });
-    const foot = new THREE.MeshStandardMaterial({ color:'#8e8980', metalness:.59, roughness:.38 });
+    const foot = this._deskFoot = new THREE.MeshStandardMaterial({ color:'#aea89a', metalness:.53, roughness:.37 });
     this._box(len-.10,.014,1.12,shadow,x,0,z-.095);
     this._box(len-.07,.042,1.15,foot,x,.014,z-.095);
 
@@ -1250,11 +1291,17 @@ export class Lobby {
     g.add(raised);
     const panelX=right-panelWidth/2;
     this._box(panelWidth,.506,.507,shadow,panelX,.056,z+.234);
-    const graphite=new THREE.MeshStandardMaterial({color:'#716e66',roughness:.55,
+    const graphite=this._deskGraphite=new THREE.MeshStandardMaterial({color:'#716e66',roughness:.55,
       metalness:.16,emissive:'#58544e',emissiveIntensity:.65});
     this._box(panelWidth-.005,.489,.023,graphite,panelX,.056,z+.4965);
-    this._box(counterLength, .704, .75, white, counterX, .056, z - .35);
-    this._box(counterLength, .03, .79, top, counterX, .76, z - .35);
+    // From the lift corridor (IMG_0213) the near end is a full-height
+    // ivory return. The lower staff work surface butts into its inner face.
+    const endThickness=.034, backEdge=-.745, frontJoin=-.020;
+    this._box(endThickness,1.061,frontJoin-backEdge,white,left+endThickness/2,
+      .056,(frontJoin+backEdge)/2);
+    const staffLength=counterLength-endThickness;
+    this._box(staffLength,.704,.75,white,counterX+endThickness/2,.056,z-.35);
+    this._box(staffLength,.03,.79,top,counterX+endThickness/2,.76,z-.35);
     this._box(shelfWidth, .695, 1.23, inset, shelfX, .056, z - .105);
     this._box(shelfWidth, .025, 1.24, inset, shelfX, .751, z - .105);
     this._orchidOrnaments = new THREE.MeshStandardMaterial({
@@ -2111,10 +2158,12 @@ export class Lobby {
     pile.colorSpace=THREE.SRGBColorSpace;pile.wrapS=pile.wrapT=THREE.RepeatWrapping;
     pile.anisotropy=8;
     const width=rug.w-2*binding,depth=rug.d-2*binding;
-    // The visible loops are approximately 5 mm across alongside the 22 mm binding.
-    pile.repeat.set(width/.215,depth/.225);
-    this._flat(width,depth,new THREE.MeshStandardMaterial({name:'Lift bank ribbed runner',
-      map:pile,bumpMap:pile,bumpScale:.0012,roughness:.96}),rug.x,rug.z,.006);
+    // The rows in IMG_0213 and IMG_0215 run down the hall, roughly 4 mm apart.
+    pile.repeat.set(width/.256,depth/.248);
+    const fabric=new THREE.MeshPhysicalMaterial({name:'Lift bank ribbed runner',
+      map:pile,bumpMap:pile,bumpScale:.0011,roughness:.96,
+      sheen:.28,sheenRoughness:.88,sheenColor:'#77736c'});
+    this._flat(width,depth,fabric,rug.x,rug.z,.006);
 
   }
 

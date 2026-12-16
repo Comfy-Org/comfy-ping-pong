@@ -192,6 +192,12 @@ export function makeCar(i, opts = {}) {
   blob.renderOrder = -1;
   obj.add(blob, body, glass, trim, lights);
 
+  if(g.handles){
+    const handles=new THREE.Mesh(g.handles,finishes?.curbAlloy ?? mats.rackMetal);
+    handles.name='Spear wagon door pulls';
+    handles.castShadow=handles.receiveShadow=true;
+    obj.add(handles);
+  }
   if(g.registration){
     g.registrationMaterial ??= wagonRegistration();
     obj.add(new THREE.Mesh(g.registration,g.registrationMaterial));
@@ -235,6 +241,17 @@ export class VehicleFinishes {
     this.wagonGlass = reflections.clearGlass(viewpoint, {
       color: '#b2c0bd', reflectivity: .54, vertexColors: true, side: THREE.FrontSide,
     });
+    const clearPane=this.wagonGlass.onBeforeCompile;
+    this.wagonGlass.onBeforeCompile=(shader,renderer)=>{
+      clearPane.call(this.wagonGlass,shader,renderer);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <envmap_fragment>', `
+        // Near normal incidence the seats show through. The street reflection
+        // strengthens towards the ends of the car as the viewer walks past.
+        float facing=clamp(abs(dot(normalize(vViewPosition),normal)),0.0,1.0);
+        specularStrength *= .23+.77*pow(1.0-facing,2.0);
+        #include <envmap_fragment>`);
+    };
+    this.wagonGlass.customProgramCacheKey=()=>'wagon-glass-angle';
     this.busGlass = reflections.glass(viewpoint, { color: '#26343d', reflectivity: 0.45 });
     this.parkedLens=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.23,
       metalness:.08,clearcoat:.9,clearcoatRoughness:.13,envMap:this.envMap});
@@ -281,6 +298,10 @@ function finishesFor(reflections) {
   return streetFinishes.get(reflections);
 }
 
+// The two handles sit just ahead of their own door edges. The fuel door
+// in IMG_0212 is a useful independent landmark on the rear quarter panel.
+const wagonDoors = {handles:[.27,-.74], handleHeight:.915, pillar:.09, rake:.30, rearDivider:-.96};
+
 // Shade the shut lines directly on the curved paint. The pixel footprint
 // softens a 3.5 mm gap into a partial pixel when viewed from across the sidewalk.
 function vehiclePaint(color, envMap, k) {
@@ -293,12 +314,12 @@ function vehiclePaint(color, envMap, k) {
   });
   if(k.lights==='pillar')material.defines={...material.defines,SPEAR_FUEL_DOOR:1};
   const front = k.L / 2 - k.cowl - 0.08;
-  const pillar = k.workRack ? k.L/2-k.deckZ+.04 : k.van ? k.L / 2 - k.deckZ : (k.L - k.roofF - k.roofR) / 2 + 0.1;
+  const pillar = k===KINDS.curbWagon ? wagonDoors.pillar : k.workRack ? k.L/2-k.deckZ+.04 : k.van ? k.L / 2 - k.deckZ : (k.L - k.roofF - k.roofR) / 2 + 0.1;
   const rear = k.pickup ? k.L/2-k.deckZ+.04 : k.van ? pillar - 1.3 : axles(k)[1] + k.r + 0.12;
   material.onBeforeCompile = shader => {
     shader.uniforms.doorEdges = { value: new THREE.Vector3(rear, pillar, front) };
     shader.uniforms.doorWidth = { value: k.W / 2 };
-    shader.uniforms.rearSweep = { value: k.van || k.workRack ? 0 : 0.28 };
+    shader.uniforms.rearSweep = { value: k.van || k.workRack ? 0 : k===KINDS.curbWagon ? .115 : .28 };
     shader.uniforms.cargoTop = { value: k.van ? k.H - 0.20 : k.belt };
     shader.uniforms.doorHeights = { value: new THREE.Vector2(k.clr + 0.14, k.belt) };
     shader.vertexShader = 'varying vec3 panelPosition;\n' + shader.vertexShader.replace(
@@ -334,6 +355,27 @@ function vehiclePaint(color, envMap, k) {
       outgoingLight *= 1.0 - 0.80*gap;
       #include <opaque_fragment>
     `);
+    if(k!==KINDS.curbWagon)return;
+    shader.uniforms.gripCenters={value:new THREE.Vector2(...wagonDoors.handles)};
+    shader.uniforms.gripHeight={value:wagonDoors.handleHeight};
+    shader.fragmentShader='uniform vec2 gripCenters; uniform float gripHeight;\n'+shader.fragmentShader
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        // Shallow oval stamping behind the lever. Its gradient tips both
+        // paint and clearcoat reflections continuously into the pressed cup.
+        vec2 delta=panelPosition.zy-vec2(gripCenters.x,gripHeight);
+        if(abs(panelPosition.z-gripCenters.y)<abs(delta.x))delta.x=panelPosition.z-gripCenters.y;
+        vec2 ellipse=delta/vec2(.079,.043);
+        float bowl=max(0.0,1.0-dot(ellipse,ellipse));
+        float recess=-.016*bowl*bowl*smoothstep(.86,.92,abs(panelPosition.x)/doorWidth);
+        vec3 across=dFdx(-vViewPosition), down=dFdy(-vViewPosition);
+        vec3 u=cross(down,normal), v=cross(normal,across);
+        float area=dot(across,u);
+        vec3 tilt=(dFdx(recess)*u+dFdy(recess)*v)*sign(area)/max(abs(area),1e-10);
+        normal=normalize(normal-tilt);`)
+      .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
+        #ifdef USE_CLEARCOAT
+          clearcoatNormal=normalize(clearcoatNormal-tilt);
+        #endif`);
   };
   return material;
 }
@@ -957,6 +999,30 @@ function wagonRegistration() {
   return new THREE.MeshStandardMaterial({map,roughness:.53,metalness:.12});
 }
 
+// An arched pull bridges the finger cup, meeting the panel at both ends.
+// Section widths, crown and stand-off are scaled to IMG_0212.
+function wagonDoorHandle(k,side,z) {
+  const points=[],faces=[],segments=12;
+  const rings=[[-.095,-.005,.005,.009],[-.085,.006,.014,.014],
+    [-.066,.023,.012,.016],[-.032,.030,.011,.016],[.031,.032,.011,.016],
+    [.064,.026,.012,.016],[.084,.011,.014,.015],[.093,-.004,.006,.010]];
+  for(const [dz,lift,thick,height] of rings) {
+    for(let j=0;j<segments;j++){
+      const a=j*2*Math.PI/segments;
+      points.push(side*(k.W/2+lift+thick*Math.cos(a)),wagonDoors.handleHeight+height*Math.sin(a),z+dz);
+      if(points.length>segments*3){
+        const i=points.length/3-1,next=i-j+(j+1)%segments;
+        faces.push(i-segments,next-segments,i,i,next-segments,next);
+      }
+    }
+  }
+  const grip=new THREE.BufferGeometry();
+  grip.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+  grip.setIndex(faces);grip.computeVertexNormals();
+  if(side<0)flip(grip);
+  return tint(grip,'#b7b0a4');
+}
+
 // Loft a continuous metal skin from bumper to bumper. The bottom edge rises
 // over the wheels. Each section rolls from the side stamping into the hood or deck.
 function passengerBody(k, trim) {
@@ -1107,22 +1173,26 @@ function buildCar(k, spearSedan = false) {
         [roofR-0.018,H-0.057], [roofR-0.15,H-0.13]];
   }
   const sideX = gw / 2;
-  const bz = k.van ? deckZ : (z(k.roofF) + z(k.roofR)) / 2 + 0.1;
-  const seal = inset(gh, 0.045), win = inset(gh, 0.065);
-  if(k.lights==='pillar'){
-    // The rear side glass finishes forward of the lamp-bearing pillar.
-    for(const outline of [seal,win]){
-      outline[0][0]+=.30;
-      outline.at(-1)[0]+=.29;
-      outline.at(-2)[0]+=.22;
-      outline.at(-3)[0]+=.10;
+  const bz = k===KINDS.curbWagon ? wagonDoors.pillar : k.van ? deckZ : (z(k.roofF) + z(k.roofR)) / 2 + 0.1;
+  const sideOutline=gh.slice(), seal=inset(gh,.045);
+  if(k===KINDS.curbWagon){
+    // The fixed light narrows towards the belt. Match its radiused corner
+    // independently of the outer roof and the back window.
+    seal[0][0]=-1.064;
+    seal[6]=[-1.30,1.535];seal[7]=[-1.383,1.522];seal[8]=[-1.423,1.491];
+    const edge=[[-1.428,1.459],[-1.420,1.425],[-1.226,1.124],[-1.172,1.078],[-1.126,1.059]];
+    for(const [i,point] of edge.entries()){
+      const t=(i+1)/(edge.length+1);
+      sideOutline.push(gh[0].map((value,j)=>THREE.MathUtils.lerp(gh.at(-1)[j],value,t)));
+      seal.push(point);
     }
   }
+  const win=k===KINDS.curbWagon ? inset(seal,.016) : inset(gh,.065);
   for (const side of [-1, 1]) {
     const panel = (points, lift) => sidePanel(points, side * (sideX + lift), side);
-    for (let i = 0; i < gh.length; i++) {
-      const j = (i + 1) % gh.length;
-      body.push(panel([gh[i], gh[j], seal[j], seal[i]], 0));
+    for (let i = 0; i < sideOutline.length; i++) {
+      const j = (i + 1) % sideOutline.length;
+      body.push(panel([sideOutline[i], sideOutline[j], seal[j], seal[i]], 0));
       trim.push(tint(panel([seal[i], seal[j], win[j], win[i]], 0.002), '#24282b'));
     }
     if (!k.van) {
@@ -1131,7 +1201,26 @@ function buildCar(k, spearSedan = false) {
       trim.push(tint(panel([seal[0],seal[1],lower[1],lower[0]], 0.004), '#b4bcba'));
     }
     if (k.van || k.workRack) glass.push(panel(win, 0));
-    else {
+    else if(k===KINDS.curbWagon){
+      // The B-pillar leans back; a second narrow fixed light is visible
+      // between the upright window seal and the painted rear pillar.
+      const unshear=outline=>outline.map(([z,y])=>[z-wagonDoors.rake*(y-k.belt),y]);
+      const window=win.map(([z,y])=>[z+wagonDoors.rake*(y-k.belt),y]);
+      glass.push(panel(unshear(clipZ(window,bz+.048,1)),0));
+      const back=unshear(clipZ(window,bz-.048,-1)), divider=wagonDoors.rearDivider;
+      glass.push(panel(clipZ(back,divider+.016,1),0),panel(clipZ(back,divider-.016,-1),0));
+      const pillar=unshear(clipZ(clipZ(window,bz-.048,1),bz+.048,-1));
+      const post=clipZ(clipZ(back,divider-.016,1),divider+.016,-1);
+      trim.push(tint(panel(pillar,.002),'#282b2e'),tint(panel(post,.003),'#282927'));
+      // Looking through the near window, the far-side door posts and
+      // quarter-panel lining still obscure the street behind the cabin.
+      const lining=(outline,color)=>tint(sidePanel(outline,side*(sideX-.019),-side),color);
+      trim.push(lining(pillar,'#555552'),lining(post,'#373a39'));
+      for(let i=0;i<sideOutline.length;i++){
+        const j=(i+1)%sideOutline.length;
+        trim.push(lining([sideOutline[i],sideOutline[j],win[j],win[i]],'#51514c'));
+      }
+    }else {
       for (const [offset, direction] of [[0.048, 1], [-0.048, -1]]) {
         glass.push(panel(clipZ(win, bz + offset, direction), 0));
       }
@@ -1357,6 +1446,7 @@ function buildCar(k, spearSedan = false) {
   }
   // Handles follow the two door openings shaded by vehiclePaint.
   for (const s of [-1, 1]) {
+    if(k===KINDS.curbWagon)continue;
     const handles = k.workRack ? [deckZ+.22] : k.van ? [cowl - 0.55] : [bz + 0.22, bz - 0.75];
     for (const dz of handles) trim.push(cbox(k.autonomous ? 0.012 : 0.025, k.autonomous ? 0.024 : 0.035, 0.18, s * (W / 2 + 0.008), k.belt - 0.09, dz, k.autonomous ? '#c3c2bd' : chrome));
   }
@@ -1593,7 +1683,7 @@ function buildCar(k, spearSedan = false) {
     const position=parts.glass.attributes.position;
     const paneTint=new THREE.Float32BufferAttribute(new Float32Array(position.count*4),4);
     for (let i=0;i<position.count;i++) {
-      if (position.getZ(i)>bz) paneTint.setXYZW(i,.84,.96,1,.28);
+      if (position.getZ(i)+wagonDoors.rake*(position.getY(i)-k.belt)>bz) paneTint.setXYZW(i,.84,.96,1,.28);
       else paneTint.setXYZW(i,.20,.26,.29,.62);
     }
     parts.glass.setAttribute('color',paneTint);
@@ -1618,6 +1708,8 @@ function buildCar(k, spearSedan = false) {
     parts.trim=merge([parts.trim,...calipers]);
   }
   if(k===KINDS.curbWagon){
+    const handles=[-1,1].flatMap(side=>wagonDoors.handles.map(z=>wagonDoorHandle(k,side,z)));
+    parts.handles=deform(merge(handles),k);
     const plate=new THREE.PlaneGeometry(.303,.149,4,1);
     plate.rotateY(Math.PI).translate(0,.475,B+.046);
     parts.registration=deform(plate,k);

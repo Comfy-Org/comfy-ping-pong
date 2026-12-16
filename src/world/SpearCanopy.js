@@ -8,13 +8,16 @@ export function dressCanopy(paneMaterial, parent, left, fascia, tip, height, wid
   paneMaterial.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
       #include <map_fragment>
-      float edgeMist = 1.0 - smoothstep(0.02, 0.7, vMapUv.y);
-      float film = (0.16 + 0.33 * edgeMist) * (1.0 - diffuseColor.a);
+      float deposit = diffuseColor.a;
+      float edgeMist = 1.0 - smoothstep(0.0, 0.55, vMapUv.y);
+      float film = (0.14 + 0.21 * edgeMist) * (1.0 - deposit);
       diffuseColor.a += film;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72,0.78,0.77), film);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.69,.75,.73), film);
     `).replace('#include <opaque_fragment>', `
-      // Broad, backlit haze is visible from underneath the sun-facing glass.
-      if (!gl_FrontFacing) outgoingLight += vec3(0.45,0.52,0.54) * (0.35 + edgeMist);
+      // Light scatters in the thin water film. Denser dry residues stay
+      // olive against the sky instead of washing out to the same pale grey.
+      float scatter = smoothstep(.04,.32,deposit)*(1.0-smoothstep(.38,.78,deposit));
+      if (!gl_FrontFacing) outgoingLight += vec3(.64,.73,.76) * (.42+.64*scatter+.24*edgeMist);
       #include <opaque_fragment>
     `);
   };
@@ -34,11 +37,15 @@ export function dressCanopy(paneMaterial, parent, left, fascia, tip, height, wid
     const color = palette[Math.floor(random()*palette.length)];
     const cs = Math.cos(angle), sn = Math.sin(angle), curl = .05 + random()*.14;
     const fold = .38 + random()*.59;
+    // A twisted blade can show its pale reverse on one side of the midrib.
+    // The short petiole and the tip turn with it as the edge dries.
+    const twist=Math.sin(angle*3)*.26, bend=Math.cos(angle*5)*.19;
     const vertex = (u,v) => {
-      u *= fold;
-      vertices.push(x+size*(u*cs-v*sn), height+lift+size*(Math.abs(u)*curl+v*v*.12),
-        z+size*(u*sn+v*cs));
-      const shade = u < 0 ? .81 : 1;
+      const across=u*fold+bend*v*v;
+      const rise=Math.abs(u)*curl + twist*u*v + .15*v*v;
+      vertices.push(x+size*(across*cs-v*sn), height+lift+size*rise,
+        z+size*(across*sn+v*cs));
+      const shade=(u<0 ? .76 : 1.09) + .12*v;
       colors.push(color.r*shade,color.g*shade,color.b*shade);
     };
     for(let i=0;i<outline.length;i++){
