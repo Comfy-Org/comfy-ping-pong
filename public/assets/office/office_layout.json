@@ -30,6 +30,16 @@
   "castShadow": false
  },
  {
+  "file": "weight_rack.glb",
+  "position": [
+   -3.72,
+   0,
+   1.5
+  ],
+  "rotY": 90,
+  "zone": "game"
+ },
+ {
   "file": "drinks_fridge.glb",
   "position": [
    -3.62,
