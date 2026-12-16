@@ -347,7 +347,7 @@ export class Lobby {
         min: new THREE.Vector3(LOBBY.minX, 0, LOBBY.minZ),
         max: new THREE.Vector3(TENANT.minX, LOBBY.h, FRONT_Z),
       });
-      for (const metal of [this._chairSteel,this._staffChairSteel,this._receptionFoil,...this._windowPlanterFaces]) {
+      for (const metal of [this._chairSteel,this._staffChairSteel,this._receptionFoil,this._topiaryOrnaments,...this._windowPlanterFaces]) {
         metal.envMap = this._satin.envMap;
         metal.needsUpdate = true;
       }
@@ -1461,15 +1461,29 @@ export class Lobby {
     snakeTrough(LIFTS.maxX - 0.30, LIFTS.minZ + 0.92, 1.15, false);
     this._snakeLeaf=addSnakePlanting(g, beds, rnd);
     // Spiral topiaries in tall tapered black planters either side of the way into the lifts.
-    const potMat = new THREE.MeshStandardMaterial({ color: '#202022', roughness: 0.5 });
-    const green = new THREE.MeshStandardMaterial({color:'#526634',roughness:.94,side:THREE.DoubleSide,vertexColors:true});
-    const foliage = topiarySprig();
+    const potMat = new THREE.MeshStandardMaterial({ color:'#413b37',roughness:.54,metalness:.16,emissive:'#27231f',emissiveIntensity:.32 });
+    const {geometry:foliage,material:green}=topiarySprig();
     const twigs = new THREE.MeshStandardMaterial({color: '#504736', roughness: 0.92});
     const liftPlanters=[[4.24,L.minZ+.3],[9.38,VEST.minZ+.15]];
+    // Folded, nearly square sides and a narrow lip catch the light around the batting.
+    const potRings=[[.152,.012],[.156,.018],[.182,.925],[.183,.944],[.179,.950],[.171,.944]];
+    const potPositions=[],potIndices=[];
+    for(const [half,y] of potRings){
+      const bevel=.006, near=half-bevel;
+      for(const [px,pz] of [[half,near],[near,half],[-near,half],[-half,near],
+        [-half,-near],[-near,-half],[near,-half],[half,-near]])potPositions.push(px,y,pz);
+    }
+    for(let j=0;j<potRings.length-1;j++)for(let i=0;i<8;i++){
+      const a=j*8+i,b=j*8+(i+1)%8;
+      potIndices.push(a,a+8,b,b,a+8,b+8);
+    }
+    const potShape=new THREE.BufferGeometry();
+    potShape.setAttribute('position',new THREE.Float32BufferAttribute(potPositions,3));
+    potShape.setIndex(potIndices);
+    const potSides=potShape.toNonIndexed();potShape.dispose();potSides.computeVertexNormals();
     for (const [x,z] of liftPlanters) {
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.16, 0.95, 4, 1), potMat);
-      pot.rotation.y = Math.PI / 4;
-      pot.position.set(x, 0.475, z);
+      const pot = new THREE.Mesh(potSides,potMat);
+      pot.position.set(x,0,z);
       pot.castShadow = true;
       g.add(pot);
       const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.032, 1.68, 7), twigs);
@@ -1492,7 +1506,7 @@ export class Lobby {
       g.add(spiral);
       this.colliders.push({ minX: x - 0.25, maxX: x + 0.25, minZ: z - 0.25, maxZ: z + 0.25, name: 'planter' });
     }
-    dressLobbyTopiaries(g,liftPlanters);
+    this._topiaryOrnaments=dressLobbyTopiaries(g,liftPlanters);
     // The café's glass doors: a stainless header and jambs, two frameless leaves (see update).
     const steel = this._satin;
     const C0 = CAFE_FRAME.z0;
@@ -3587,36 +3601,57 @@ function tenantSwivelChair(steel) {
 // Small overlapping sprays interrupt the silhouette of the clipped evergreen.
 // One shared instance geometry serves both lift planters.
 function topiarySprig() {
-  const core=new THREE.IcosahedronGeometry(.72,0);
-  const positions=Array.from(core.attributes.position.array);
-  const colors=Array(positions.length).fill(.68);
-  core.dispose();
-  const up=new THREE.Vector3(0,1,0);
-  const radial=new THREE.Vector3(),across=new THREE.Vector3(),root=new THREE.Vector3();
-  const point=new THREE.Vector3();
-  for(let i=0;i<54;i++){
-    const y=(i+.5)*2/54-1, angle=i*2.39996;
-    const radius=Math.sqrt(1-y*y);
-    radial.set(radius*Math.cos(angle),y,radius*Math.sin(angle));
-    across.crossVectors(radial,up).normalize();
-    root.copy(radial).multiplyScalar(.65);
-    const length=.28+.17*(.5+.5*Math.sin(i*4.32));
-    // Forked sprays share their base and rise slightly at the growing tips.
+  // A dark inner cushion and short, cut-out branchlets preserve the open
+  // helical silhouette without modeling every needle as a separate triangle.
+  const [c,ctx]=canvas(256,256);
+  const random=mulberry(214);
+  ctx.fillStyle='#3f4d30';ctx.fillRect(0,222,256,34);
+  for(let i=0;i<1200;i++){
+    ctx.fillStyle=random()<.5?'#56603a':'#33432b';
+    ctx.fillRect(random()*256,222+34*random(),2+5*random(),1+3*random());
+  }
+  const stroke=(x0,y0,x1,y1,width,color)=>{
+    ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=width;
+    ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();
+  };
+  ctx.lineCap='round';
+  stroke(126,215,133,13,4,'#606243');
+  for(let rank=0;rank<13;rank++){
+    const t=rank/13,base=204-184*t;
     for(const side of [-1,1]){
-      point.copy(root).addScaledVector(across,side*.09);
-      positions.push(point.x,point.y,point.z);
-      point.copy(root).addScaledVector(radial,length).addScaledVector(across,side*.10);
-      positions.push(point.x,point.y+.055,point.z);
-      point.copy(root).addScaledVector(radial,.13).addScaledVector(across,-side*.05);
-      positions.push(point.x,point.y,point.z);
-      colors.push(.52,.63,.52, 1.08,1.14,.93, .75,.82,.69);
+      const reach=(70-48*t)*(.77+.29*random()),rise=28+random()*15;
+      const x=126+7*t;
+      stroke(x,base,x+side*reach,base-rise,2.6,'#6b7048');
+      for(let j=0;j<10;j++){
+        const f=j/10,nx=x+side*reach*f,ny=base-rise*f;
+        const length=(1-.49*f)*(.83+.30*random());
+        stroke(nx,ny,nx+side*15*length,ny-17*length,3.2,'#677a48');
+        stroke(nx,ny,nx+side*19*length,ny-4*length,3.1,'#4f663b');
+      }
+    }
+  }
+  const core=new THREE.IcosahedronGeometry(.63,1);
+  const pos=Array.from(core.attributes.position.array), uv=[];
+  for(let i=0;i<pos.length;i+=3)uv.push(.5+.52*pos[i],.065+.057*pos[i+1]);
+  core.dispose();
+  for(let i=0;i<26;i++){
+    const y=2*(i+.5)/26-1, a=i*2.39996, w=.19+.09*random();
+    const dir=new THREE.Vector3(Math.sqrt(1-y*y)*Math.cos(a),y,Math.sqrt(1-y*y)*Math.sin(a));
+    const across=new THREE.Vector3(-Math.sin(a),.25*(random()-.5),Math.cos(a)).normalize();
+    const start=dir.clone().multiplyScalar(.42),end=dir.clone().multiplyScalar(.94+.18*random());
+    end.y+=.17;
+    for(const [t,side] of [[0,-1],[0,1],[1,1],[0,-1],[1,1],[1,-1]]){
+      const v=(t?end:start).clone().addScaledVector(across,side*w);
+      pos.push(v.x,v.y,v.z);uv.push(side<0?0:1,t ? .993 : .153);
     }
   }
   const geometry=new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   geometry.computeVertexNormals();
-  return geometry;
+  const material=new THREE.MeshStandardMaterial({map:tex(c,false),alphaTest:.28,
+    color:'#d9ddc5',roughness:.94,side:THREE.DoubleSide});
+  return {geometry,material};
 }
 
 /** Walnut veneer, vertical grain (for the fins). */
