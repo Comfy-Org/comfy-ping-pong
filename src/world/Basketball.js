@@ -149,7 +149,7 @@ export class Basketball {
 
   /** Thin rims and nets exactly where the physics thinks they are. */
   _buildRims() {
-    const rimMat = new THREE.MeshStandardMaterial({ color: 0xe0561b, roughness: 0.4, metalness: 0.5 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xbc363c, roughness: 0.36, metalness: 0.5 });
     const netMat = new THREE.LineBasicMaterial({ color: 0xf4f4f4, transparent: true, opacity: 0.75 });
     this.nets = [];
     for (const r of RIMS) {
@@ -160,13 +160,17 @@ export class Basketball {
       // A short cone of net strands.
       const pts = [];
       const N = 12;
-      const depth = 0.17;
+      const depth = 0.195;
       const bottom = RIM_R * 0.6;
       for (let i = 0; i < N; i++) {
         const a = (i / N) * Math.PI * 2;
         const b = ((i + 0.5) / N) * Math.PI * 2;
-        pts.push(Math.cos(a) * RIM_R, 0, Math.sin(a) * RIM_R, Math.cos(b) * bottom, -depth, Math.sin(b) * bottom);
-        pts.push(Math.cos(a + Math.PI / N * 2) * RIM_R, 0, Math.sin(a + Math.PI / N * 2) * RIM_R, Math.cos(b) * bottom, -depth, Math.sin(b) * bottom);
+        const knot = [Math.cos(b) * RIM_R * .77, -.075, Math.sin(b) * RIM_R * .77];
+        const edge = (angle, radius, height) => [Math.cos(angle)*radius, height, Math.sin(angle)*radius];
+        for (const side of [a, a + Math.PI * 2 / N]) {
+          pts.push(...edge(side, RIM_R, 0), ...knot);
+          pts.push(...knot, ...edge(side, bottom, -depth));
+        }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
@@ -196,7 +200,8 @@ export class Basketball {
     tex.colorSpace = THREE.SRGBColorSpace;
     this.boardTex = tex;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.17), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
-    m.position.set(0, 1.86, this.boardZ + 0.006);
+    m.scale.setScalar(.73);
+    m.position.set(0, 1.912, this.boardZ + 0.008);
     this.frame.add(m);
   }
 
@@ -204,11 +209,19 @@ export class Basketball {
     const c = this.board.getContext('2d');
     c.fillStyle = '#0b0d12';
     c.fillRect(0, 0, 256, 128);
-    c.strokeStyle = '#e0561b';
+    c.strokeStyle = '#653438';
     c.lineWidth = 6;
     c.strokeRect(3, 3, 250, 122);
     c.textAlign = 'center';
     c.textBaseline = 'middle';
+    if (!this.playing && this.state === 'ready') {
+      c.fillStyle = '#aca79f';
+      c.font = 'bold 26px system-ui';
+      c.fillText('POP', 128, 48);
+      c.fillText('SHOT', 128, 78);
+      this.boardTex.needsUpdate = true;
+      return;
+    }
     c.fillStyle = '#ff9c3a';
     c.font = 'bold 64px ui-monospace, Menlo, monospace';
     c.fillText(String(this.score).padStart(2, '0'), 72, 62);
@@ -307,6 +320,7 @@ export class Basketball {
     g.hud.setPrompt('');
     this.dom.style.cursor = 'crosshair';
     if (this.state === 'over') this._newRound();
+    this._drawScoreboard();
     this._updatePanel();
     g.emit('hoopsStart');
   }
@@ -315,6 +329,7 @@ export class Basketball {
     const g = this.game;
     const me = g.players[g.localSide];
     this.playing = false;
+    this._drawScoreboard();
     this.charging = false;
     if (this.held) this._drop(this.held);
     if (this.state === 'play') this._endRound(true);
@@ -597,32 +612,30 @@ export class Basketball {
   }
 }
 
-/** Orange ball with black seams. */
+// Segmented cream, wine and charcoal cover visible at the lip of the return.
 function ballTexture() {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 128;
   const x = c.getContext('2d');
-  x.fillStyle = '#e46a1f';
-  x.fillRect(0, 0, 256, 128);
-  x.strokeStyle = '#1a1210';
-  x.lineWidth = 4;
-  x.beginPath();
-  x.moveTo(0, 64);
-  x.lineTo(256, 64);
-  for (const cx of [64, 192]) {
-    x.moveTo(cx, 0);
-    x.lineTo(cx, 128);
+  const panels = ['#c4bca6','#973e40','#d1c7b4','#303134',
+    '#beb4a1','#8b3036','#cbc1af','#363639'];
+  x.fillStyle = '#393337';
+  x.fillRect(0, 0, c.width, c.height);
+  // Draw past both ends so the bending panel seams wrap at the meridian.
+  for (let i = -1; i <= 8; i++) {
+    const left = i * 32, bend = i % 2 === 0 ? 14 : -14;
+    x.beginPath();
+    x.moveTo(left + 1, 0);
+    x.bezierCurveTo(left+bend+1, 42, left+bend+1, 86, left+1, 128);
+    x.lineTo(left+31, 128);
+    x.bezierCurveTo(left+31-bend, 86, left+31-bend, 42, left+31, 0);
+    x.closePath();
+    x.fillStyle = panels[(i + 8) % 8];
+    x.fill();
   }
-  x.moveTo(0, 0);
-  x.bezierCurveTo(60, 50, 60, 78, 0, 128);
-  x.moveTo(256, 0);
-  x.bezierCurveTo(196, 50, 196, 78, 256, 128);
-  x.moveTo(128, 0);
-  x.bezierCurveTo(68, 50, 68, 78, 128, 128);
-  x.moveTo(128, 0);
-  x.bezierCurveTo(188, 50, 188, 78, 128, 128);
-  x.stroke();
+  x.fillStyle = '#3c3436';
+  x.fillRect(0, 63, 256, 1.5);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
