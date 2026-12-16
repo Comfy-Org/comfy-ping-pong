@@ -8,7 +8,7 @@ const pots = [
   { x:-3.80, z:9.30, radius:.37, height:.83 },
   { x:-.15, z:9.46, fern:true, radius:.39, height:.61 },
   { x:9.81, z:9.91, fern:true, trailing:true, radius:.40, height:.62 },
-  { x:10.50, z:9.29, radius:.43, height:1.00 },
+  { x:10.50, z:9.29, waterMark:true, radius:.43, height:1.00 },
   // The isolated pot sits against the next brick pier, past the pale end pane.
   { x:16.14, z:9.83, radius:.36, height:.82 },
 ];
@@ -58,6 +58,30 @@ class Foliage {
     }
   }
 
+  // Broad sage leaves in the left half of the short entrance pot. A narrow
+  // pair of centre vertices carries the pale vein down the folded blade.
+  veinedLeaf(base, axis, width, tint) {
+    const normal = axis.clone().normalize();
+    const side = new THREE.Vector3().crossVectors(normal,up).normalize();
+    const vein = tint.clone().lerp(new THREE.Color('#c5c8a7'),.53);
+    const start = this.positions.length/3;
+    for (const [t, breadth] of [[0,.05],[.19,.56],[.37,1],[.53,.77],[.67,.85],[.82,.48],[1,.014]]) {
+      const center = base.clone().addScaledVector(axis,t);
+      center.y += width*(.58*Math.sin(Math.PI*t) - .32*t*t);
+      for (const hand of [-1,-.071,-.028,.028,.071,1]) {
+        const point = center.clone().addScaledVector(side,hand*width*breadth);
+        point.y -= Math.abs(hand)*width*breadth*.33;
+        const color = Math.abs(hand)<.03 ? vein : tint;
+        this.positions.push(point.x,point.y,point.z);
+        this.colors.push(color.r,color.g,color.b);
+      }
+    }
+    for(let i=0;i<6;i++)for(let j=0;j<5;j++){
+      const a=start+i*6+j;
+      this.indices.push(a,a+6,a+1,a+6,a+7,a+1);
+    }
+  }
+
   frondStem(points, across) {
     const tint = new THREE.Color('#677643');
     let offset = this.positions.length/3;
@@ -95,7 +119,7 @@ function shrub(origin, radius, random, foliage, twigs, cores, leafPairs, streetP
   const center = origin.clone().addScaledVector(up,.38);
   const crown = radius*1.02;
   // A shaded inner mass sits behind a clipped shell of individual leaf pairs.
-  const core = new THREE.IcosahedronGeometry(1,2).scale(crown*.85,crown*(streetPot ? .50 : .60),crown*.85);
+  const core = new THREE.IcosahedronGeometry(1,2).scale(crown*.85,crown*(streetPot ? .46 : .60),crown*.85);
   if(streetPot){
     // The shaded mass shows through the outer shoots at standing height.
     // Vary the interior with the branch lobes rather than leaving a smooth ball.
@@ -289,7 +313,7 @@ function fern(origin, radius, random, foliage, underplanting) {
       for(const hand of [-1,1]) {
         const axis=across.clone().multiplyScalar(hand*length).addScaledVector(dir,length*.37);
         axis.y=length*(.16-.87*t+.20*random());
-        tint.setHSL(.216+.035*random(),.40+.14*random(),light+.065*random(),THREE.SRGBColorSpace);
+        tint.setHSL(.216+.035*random(),(underplanting ? .27 : .40)+.14*random(),light+.065*random(),THREE.SRGBColorSpace);
         foliage.leaf(at,axis,length*.19,tint);
         // Serrated pinnae on the spilling fronds have several smaller lobes.
         if(outer && j<13) {
@@ -332,35 +356,41 @@ function trailingSprays(origin,radius,random,foliage) {
           .addScaledVector(tangent,offset*(1-.44*t)+.014*Math.sin(4*t+strand))
           .addScaledVector(up,.19+.065*Math.sin(t*Math.PI)-drop*t**1.35);
         for (const hand of [-1,1]) {
-          const length=(.054+.026*random())*(1-.22*t);
+          const length=(.047+.025*random())*(1-.24*t);
           const direction=dir.clone().multiplyScalar(.63).addScaledVector(tangent,hand*.77);
           const across=new THREE.Vector3(-direction.z,0,direction.x);
           tint.setHSL(.222+.041*random(),.22+.13*random(),.27+.17*random()-.035*t,THREE.SRGBColorSpace);
-          foliage.trailingLeaf(at,direction,across,length,length*.49,.28-.98*t,tint);
+          foliage.trailingLeaf(at,direction,across,length,length*.45,.28-1.12*t,tint);
         }
       }
     }
   }
   for(let j=0;j<20;j++) {
     const dir=radial(2.4+.94*Math.sin(2.4*j));
-    const base=origin.clone().addScaledVector(dir,.10+random()*.17).addScaledVector(up,.16+random()*.09);
-    tint.setHSL(.24,.25,.29+random()*.13,THREE.SRGBColorSpace);
+    const reach=.19+random()*.17, lift=.23+random()*.115;
+    const root=origin.clone().addScaledVector(dir,.09);
+    const middle=root.clone().addScaledVector(dir,.07).addScaledVector(up,lift*.62);
+    const base=origin.clone().addScaledVector(dir,reach).addScaledVector(up,lift);
+    foliage.frondStem([root,middle,base],radial(2.4+.94*Math.sin(2.4*j)+Math.PI/2));
+    tint.setHSL(.224,.17,.32+random()*.14,THREE.SRGBColorSpace);
     for(const angle of [-.63,0,.63]) {
-      const blade=dir.clone().applyAxisAngle(up,angle).multiplyScalar(.09+.06*random());
-      blade.y=.014-random()*.052;
-      foliage.leaf(base,blade,.049,tint);
+      const blade=dir.clone().applyAxisAngle(up,angle).multiplyScalar(.108+.065*random());
+      blade.y=.043-random()*.087;
+      foliage.veinedLeaf(base,blade,.039,tint);
     }
   }
 }
 
 // A soft contact patch keeps the rounded base grounded on the stone in shade.
-function contactPatch(x,z,radius) {
+function contactPatch(x,z,radius,waterMark) {
   const positions=[], colors=[], indices=[];
   for (const [ring,[r,alpha]] of [[.05,.27],[.48,.25],[.64,.13],[.86,.05],[1.14,0]].entries()) {
     for (let j=0;j<=32;j++) {
       const angle=j*Math.PI/16;
-      positions.push(x+r*radius*Math.cos(angle),.006,z+r*radius*Math.sin(angle));
-      colors.push(0,0,0,alpha);
+      const spread=waterMark ? 1+.21*Math.cos(2*angle-.7)+.12*Math.sin(5*angle)+.06*Math.cos(7*angle) : 1;
+      const reach=radius*r*(1+(spread-1)*r);
+      positions.push(x+reach*Math.cos(angle),.006,z+reach*Math.sin(angle));
+      colors.push(.025,.019,.013,waterMark ? alpha*(1+.65*r) : alpha);
       if (ring && j) {
         const n=ring*33+j;
         indices.push(n-34,n-1,n,n-34,n,n-33);
@@ -383,10 +413,20 @@ export function addEntrancePlanters(group,colliders,environment,random) {
   for(const pot of pots) {
     const {x,z,radius,height}=pot;
     const foot=.005;
-    patches.push(contactPatch(x,z,radius));
+    patches.push(contactPatch(x,z,radius,pot.trailing || pot.waterMark));
     const profile=[[.46,0],[.57,.025],[.70,.10],[.87,.26],[.98,.46],[1,.61],
       [.96,.78],[.86,.94],[.80,1],[.75,1],[.74,.96],[.74,.89]];
     const vessel=new THREE.LatheGeometry(profile.map(([r,h])=>new THREE.Vector2(r*radius,h*height)),48);
+    // Slightly duller toward the foot where it meets the paving.
+    const uv=vessel.getAttribute('uv');
+    const shade=[];
+    for(let i=0;i<uv.count;i++) {
+      const h=vessel.attributes.position.getY(i)/height;
+      const value=.80+.20*THREE.MathUtils.smoothstep(h,.04,.33);
+      shade.push(value,value,value);
+      uv.setX(i,uv.getX(i)+x*.37);
+    }
+    vessel.setAttribute('color',new THREE.Float32BufferAttribute(shade,3));
     vessels.push(vessel.translate(x,foot,z));
     soil.push(new THREE.CircleGeometry(.75*radius,32).rotateX(-Math.PI/2).translate(x,foot+.93*height,z));
     const plant = new THREE.Vector3(x,foot+height*.93,z);
@@ -403,8 +443,10 @@ export function addEntrancePlanters(group,colliders,environment,random) {
   }
   // Narrow reflected streaks sit over a broader charcoal satin highlight.
   // Both lobes follow the street environment as the viewer passes the pots.
-  batch(vessels,new THREE.MeshPhysicalMaterial({color:'#575957',metalness:.48,roughness:.34,
-    clearcoat:.55,clearcoatRoughness:.17,envMap:environment,envMapIntensity:1.04}));
+  const glaze=new THREE.TextureLoader().load(new URL('./textures/spear-pot-glaze.webp',import.meta.url).href);
+  glaze.wrapS=THREE.RepeatWrapping;
+  batch(vessels,new THREE.MeshPhysicalMaterial({color:'#565756',metalness:.47,vertexColors:true,
+    roughness:.45,roughnessMap:glaze,clearcoat:.58,clearcoatRoughness:.24,clearcoatRoughnessMap:glaze,envMap:environment,envMapIntensity:1.04}));
   batch(soil,new THREE.MeshLambertMaterial({color:'#352d23'}));
   batch(cores,new THREE.MeshLambertMaterial({vertexColors:true}));
   batch(wood,new THREE.MeshLambertMaterial({color:'#514634'}));

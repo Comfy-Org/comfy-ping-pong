@@ -2951,21 +2951,29 @@ export class Lobby {
 
   /** The three rows of stone outside the doors end against a continuous slotted drain. */
   _entrancePaving() {
-    const left=SPEAR_PIERS[1], right=SPEAR_PIERS[4], width=right-left;
+    const left=SPEAR_PIERS[1], right=SPEAR_PIERS[4];
     // The mapped Spear curb and glass line share an axis. Use straight photo
     // IMG_0212 for depth; the stitched IMG_0208 bows even the drain channel.
     // Scaled from the door opening, the three stone courses total about 1.8 m.
     const stoneDepth=1.80, drainWidth=.075, headerWidth=.19;
     const channelZ=FRONT_Z+stoneDepth, headerZ=channelZ+drainWidth;
     const tileWidth=(DOORS.x1-DOORS.x0)/12;
-    const strip=(material,z,depth,repeatWidth,originX)=>{
-      const mesh=this._flat(width,depth,material,(left+right)/2,z+depth/2,.003);
+    const strip=(material,z,depth,repeatWidth,originX,x0=left,x1=right)=>{
+      const mesh=this._flat(x1-x0,depth,material,(x0+x1)/2,z+depth/2,.003);
       const uv=mesh.geometry.attributes.uv;
-      for(let i=0;i<uv.count;i++)uv.setX(i,(left+width*uv.getX(i)-originX)/repeatWidth);
+      for(let i=0;i<uv.count;i++)uv.setX(i,(x0+(x1-x0)*uv.getX(i)-originX)/repeatWidth);
     };
-    strip(new THREE.MeshStandardMaterial({name:'Entrance paving',
+    const stone=new THREE.MeshStandardMaterial({name:'Entrance paving',
       map:stoneTexture(new URL('./textures/spear-threshold-stone.webp',import.meta.url),
-        THREE.ClampToEdgeWrapping),roughness:.78}),FRONT_Z,stoneDepth,7*tileWidth,DOOR_MID);
+        THREE.ClampToEdgeWrapping),roughness:.78});
+    // IMG_0208 resolves plain limestone beneath the fern, and a square
+    // recessed fitting by the pier toe. Keep the straight course joints.
+    const plainStart=DOOR_MID+11*tileWidth,plainEnd=plainStart+2*tileWidth;
+    strip(stone,FRONT_Z,stoneDepth,7*tileWidth,DOOR_MID,left,plainStart);
+    strip(stone,FRONT_Z,stoneDepth,7*tileWidth,plainStart,plainStart,plainEnd);
+    strip(stone,FRONT_Z,stoneDepth,7*tileWidth,DOOR_MID,plainEnd,right);
+    const socket=this._flat(.147,.151,entranceSocketMaterial(),9.42,10.39,.004);
+    socket.name='Spear pier pavement socket';
     strip(entranceGrateMaterial(),channelZ,drainWidth,1.5,left);
     const header=frontageGranite(true);
     header.name='Entrance granite header';
@@ -4008,6 +4016,27 @@ function liftNoticeTexture() {
     for(let i=0;i<rows;i++)ctx.fillRect(23,y+17+i*6,191-((i*17+y)%39),1.25);
   }
   return tex(c,false);
+}
+
+// A flush metal rim with a short bar visible inside the dark recess. Its
+// purpose and exact depth are indistinct in the sidewalk photograph.
+function entranceSocketMaterial() {
+  const [c,ctx]=canvas(128,128);
+  const rim=ctx.createLinearGradient(0,0,110,128);
+  rim.addColorStop(0,'#b1ada1');rim.addColorStop(.48,'#797871');rim.addColorStop(1,'#aaa89b');
+  ctx.fillStyle=rim;ctx.fillRect(0,0,128,128);
+  ctx.strokeStyle='#454641';ctx.lineWidth=2;ctx.strokeRect(4,4,120,120);
+  ctx.fillStyle='#41423d';ctx.fillRect(12,12,104,104);
+  ctx.fillStyle='#232522';ctx.fillRect(19,18,91,92);
+  ctx.fillStyle='#555650';ctx.fillRect(30,30,68,9);
+  ctx.fillStyle='#898a80';ctx.fillRect(30,30,68,3);
+  for(const x of [29,89]){
+    ctx.fillStyle='#666760';ctx.fillRect(x,33,8,38);
+    ctx.fillStyle='#30322e';ctx.fillRect(x+5,37,3,34);
+  }
+  const map=new THREE.CanvasTexture(c);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  return new THREE.MeshStandardMaterial({map,roughness:.61,metalness:.18});
 }
 
 /** A trench drain's slotted steel grate, 0.12 m wide, along a run of `len` metres. */
