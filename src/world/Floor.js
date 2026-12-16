@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { boothSignFittings, counterDispenser, counterDisplay, diningSupplies, islandSetting, kitchenPierDisplay, kitchenPlanterVines, linedBasket, reflectBoothLight } from './OfficeKitchenFixtures.js';
+import { boothSignFittings, counterDispenser, counterDisplay, diningSupplies, finishDiningBooths, islandSetting, kitchenPierDisplay, kitchenPlanterVines, linedBasket, reflectBoothLight } from './OfficeKitchenFixtures.js';
 import { addDeskWindowFinishes } from './OfficeWindowShades.js';
 import { addOfficeWindowTree } from './OfficeWindowTree.js';
 import { finishWorktops, finishDeskChairBacks, keyboardCase, desktopMouse, firstDeskAccessories, windowDeskBasket } from './OfficePeripherals.js';
@@ -873,6 +873,7 @@ export function buildFloor(scene, shell, arena) {
   boothSign(g, BOOTH_X, signZ);
   const signCenter=wing.localToWorld(new THREE.Vector3(BOOTH_X,1.17,signZ-.081));
   g = floor;
+  finishDiningBooths(arena.props.filter(prop=>prop.file==='green_booth.glb'));
   const dining=arena.props.find(prop=>prop.file==='dining_table_wood_kitchen.glb');
   if(dining){
     // A cross-joint interrupts the streaked walnut top at 1:01. The thin

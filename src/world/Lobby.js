@@ -859,8 +859,17 @@ export class Lobby {
         pane(lo,hi,0,DOORS.h);
         pane(lo,hi,DOORS.h,portalTop,transomGlass);
       }
-      pane(right, VEST.maxX, 0, 2.42, displayGlass(.26));
-      pane(right, VEST.maxX, 2.42, L.h, displayGlass(.49));
+      // IMG_0208: the last lite has a pale backing, with a horizontal
+      // joint low down. The two central panes look into the tenant lounge.
+      const [,bayEnd,bayMullions]=SPEAR_DISPLAY_BAYS[1];
+      const panelStart=bayMullions.at(-1), panelWidth=bayEnd-panelStart;
+      pane(right,panelStart,0,2.42,displayGlass(.26));
+      pane(right,panelStart,2.42,L.h,displayGlass(.49));
+      pane(panelStart,VEST.maxX,0,L.h,sideGlass);
+      const liner=new THREE.MeshStandardMaterial({color:'#d7d4c6',emissive:'#645f53',roughness:.87});
+      for(const [base,top] of [[.039,.52],[.524,L.h-.09]]){
+        this._box(panelWidth,top-base,.018,liner,panelStart+panelWidth/2,base,z-.026,{cast:false});
+      }
       pane(DOORS.x0, DOORS.x1, DOORS.h, portalTop,transomGlass);
       for (const x of [L.minX, -3.25, -0.35, 11.6, 14.3, VEST.maxX]) {
         this._box(0.065, L.h, 0.1, bronze, x, 0, z);

@@ -355,17 +355,40 @@ function finishPromenadeFloor(deck,point,aggregate) {
   };
 }
 
+// The wharf photograph shows a dark, polished shaft above a lighter cast
+// foot. The mouldings and their heights are fitted against the deck tiles.
+function galleryColumns(parent,point){
+  const surroundings=new THREE.TextureLoader().load(new URL('./textures/ferry-gallery-reflection.webp',import.meta.url).href);
+  surroundings.colorSpace=THREE.SRGBColorSpace;
+  surroundings.mapping=THREE.EquirectangularReflectionMapping;
+  const shaft=new THREE.MeshStandardMaterial({color:'#645b57',envMap:surroundings,
+    metalness:.86,roughness:.205,envMapIntensity:1.12});
+  const foot=new THREE.MeshStandardMaterial({color:'#a08b6a',envMap:surroundings,
+    metalness:.65,roughness:.38,envMapIntensity:.95});
+  const footProfile=[[.046,.174],[.052,.182],[.073,.182],[.081,.176],
+    [.104,.165],[.398,.154],[.416,.157],[.423,.163],[.436,.163],[.446,.154],
+    [.454,.143],[.466,.139],[.471,.150],[.482,.152],[.492,.145],[.501,.127],[.510,.110]];
+  const shaftProfile=[[.495,.114],[.510,.121],[.524,.119],[.536,.109],[.551,.107],
+    [.578,.093],[.642,.087],[3.93,.066],[4.13,.076],[4.18,.093],[4.198,.097],
+    [4.21,.089],[4.24,.097],[4.264,.115],[4.30,.115]];
+  for(const [profile,finish,name] of [[footProfile,foot,'cast feet'],[shaftProfile,shaft,'polished shafts']]){
+    const geometry=new THREE.LatheGeometry(profile.map(([y,r])=>new THREE.Vector2(r,y)),32);
+    const row=new THREE.InstancedMesh(geometry,finish,galleryPosts.length);
+    row.name='Wharf gallery '+name;
+    const pose=new THREE.Matrix4();
+    galleryPosts.forEach((u,i)=>{
+      const [x,z]=point(u,galleryPostLine);
+      row.setMatrixAt(i,pose.makeTranslation(x,0,z));
+    });
+    row.receiveShadow=true;parent.add(row);
+  }
+}
+
 export function buildBaysideWalk(batch,ground,wall,solid,point,rect,parent,aggregate) {
   const deck=solid('#fffdf9'), fascia=solid('#888980');
   const rail=solid('#668281',.50), wood=solid('#926c4d'), iron=solid('#4c5756');
   finishPromenadeFloor(deck,point,aggregate);
-  const post=solid('#706d65',.47), collar=solid('#aa9b82',.41);
-  for (const u of galleryPosts) {
-    const [x,z]=point(u,galleryPostLine);
-    turned(batch,collar,x,z,[[.047,.184],[.093,.184],[.12,.161],[.46,.145],[.49,.123]],16);
-    turned(batch,post,x,z,[[.48,.118],[.62,.087],[3.94,.066],[4.20,.088],[4.30,.107]],16);
-    turned(batch,collar,x,z,[[.46,.149],[.49,.149],[.52,.123],[.53,.101]],16);
-  }
+  galleryColumns(parent,point);
   ground.floor(deck,eastDeck.map(([u,v])=>point(u,v)),.046);
   for(const bounds of returns) ground.floor(deck,rect(...bounds),.046);
   for(let j=1;j<edge.length;j++) {
