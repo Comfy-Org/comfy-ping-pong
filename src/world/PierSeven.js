@@ -78,28 +78,54 @@ function placement([x,z],yaw=0,scaleX=1){
 }
 
 function lantern(batch,m){
-  turned(batch,m.stone,0,0,[[0,.255],[.055,.255],[.13,.22],[.16,.21]]);
-  turned(batch,m.iron,0,0,[[.15,.21],[.20,.21],[.22,.18],[.29,.18],[.32,.15],[.57,.125],
-    [.65,.11],[.68,.145],[.735,.14],[.76,.092],[2.92,.066],[2.96,.09],[3.02,.09],
-    [3.07,.135],[3.12,.14],[3.16,.108]]);
+  // Ref10, looking landward. A rounded concrete shoe carries a cast skirt.
+  // The changing flute depth, floral bosses and cap latches are estimates.
+  turned(batch,m.stone,0,0,[[0,.262],[.014,.269],[.027,.265],[.04,.25],[.116,.241],[.146,.219],[.157,.209]],28);
+  turned(batch,m.iron,0,0,[[.149,.211],[.158,.221],[.177,.22],[.186,.208],[.242,.204],
+    [.259,.191],[.274,.181],[.284,.19],[.304,.18],[.313,.156],[.37,.139],[.56,.116],
+    [.656,.109],[.666,.139],[.681,.148],[.737,.147],[.751,.132],[.763,.098],
+    [2.92,.066],[2.96,.09],[3.02,.09],[3.07,.135],[3.12,.14],[3.16,.108]],24);
   for(let i=0;i<12;i++){
-    const a=2*Math.PI*i/12,at=(r,y)=>[Math.cos(a)*r,y,Math.sin(a)*r];
-    beam(batch,m.patina,at(.087,.78),at(.065,2.92),.014);
-    beam(batch,m.patina,at(.151,.32),at(.111,.66),.025);
+    const a=2*Math.PI*i/12,at=(r,y,angle=a)=>[Math.cos(angle)*r,y,Math.sin(angle)*r];
+    beam(batch,m.patina,at(.091,.78),at(.065,2.92),.013);
+    // Raised flutes widen and curl out over the bottom moulding.
+    const rows=[[.313,.16,.112],[.337,.154,.098],[.395,.137,.077],[.60,.119,.066],[.656,.111,.028]];
+    for(let j=1;j<rows.length;j++){
+      const [y,r,w]=rows[j-1],[top,rt,wt]=rows[j];
+      for(const side of [-1,1]){
+        batch.quad(m.patina,at(r,y,a+side*w),at(r+.009,y),at(rt+.009,top),at(rt,top,a+side*wt));
+      }
+    }
+  }
+  // Small rosettes stand proud of the collar. Low relief keeps their
+  // outline legible from the deck without widening the post.
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4, c=Math.cos(a), s=Math.sin(a);
+    const point=(u,h,r)=>[r*c-u*s,.711+h,r*s+u*c];
+    for(let j=0;j<6;j++){
+      const t=j*Math.PI/3;
+      const petal=(len,w,r)=>point(len*Math.cos(t)-w*Math.sin(t),len*Math.sin(t)+w*Math.cos(t),r);
+      batch.quad(m.castEdge,petal(.004,0,.149),petal(.015,.006,.154),petal(.024,0,.150),petal(.015,-.006,.154));
+    }
   }
   // The daylight photograph shows a pale refractor behind smoky curved glass.
   // The front glass and the smaller inner lamp separate as the player passes.
   turned(batch,m.patina,0,0,[[3.125,.081],[3.17,.071],[3.18,.057]],16);
-  turned(batch,m.bulb,0,0,[[3.17,.044],[3.22,.061],[3.33,.067],[3.37,.053],[3.39,0]],20);
+  turned(batch,m.bulb,0,0,[[3.17,.061],[3.22,.083],[3.35,.097],[3.43,.088],[3.46,0]],24);
   turned(batch,m.globe,0,0,[[3.12,.091],[3.16,.119],[3.22,.146],[3.32,.168],
     [3.39,.178],[3.46,.18],[3.49,.168]],32);
   for(let i=0;i<8;i++){
     const a=i*Math.PI/4,at=(r,y)=>[Math.cos(a)*r,y,Math.sin(a)*r];
     beam(batch,m.iron,at(.103,3.12),at(.18,3.37),.009);
     beam(batch,m.iron,at(.18,3.37),at(.18,3.5),.009);
+    if(i%2===0){
+      beam(batch,m.castEdge,at(.184,3.446),at(.204,3.476),.019);
+      beam(batch,m.castEdge,at(.204,3.476),at(.209,3.531),.019);
+      beam(batch,m.castEdge,at(.209,3.531),at(.171,3.554),.019);
+    }
   }
   turned(batch,m.iron,0,0,[[3.48,.18],[3.50,.207],[3.53,.194],[3.54,.16],
-    [3.58,.162],[3.615,.10],[3.638,.045],[3.675,.032],[3.693,0]]);
+    [3.56,.165],[3.585,.142],[3.615,.10],[3.638,.045],[3.675,.032],[3.693,0]],28);
 }
 
 function railingPanel(batch,w,m){
@@ -243,9 +269,9 @@ function pierNine(batch,wall,solid,buildings,project){
 
 export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,buildings,project,instanceFixture){
   const m={iron:solid('#435558',.57),patina:solid('#718780',.62),cap:solid('#776957',.54),
-    fascia:solid('#6b5442'),stone:solid('#b6a38f'),bulb:solid('#ded3af',.42),
-    globe:new THREE.MeshPhongMaterial({color:'#a69a7c',specular:'#f4ead4',shininess:46,
-      transparent:true,opacity:.62,depthWrite:false,side:THREE.FrontSide}),
+    fascia:solid('#6b5442'),stone:solid('#b6afa4'),bulb:solid('#daceb9',.72),castEdge:solid('#91a197',.44),
+    globe:new THREE.MeshPhongMaterial({color:'#bdb6ab',emissive:'#35312e',specular:'#ede4d6',shininess:36,
+      transparent:true,opacity:.84,depthWrite:false,side:THREE.FrontSide}),
     slats:['#a0968b','#b3aba0','#978d85'].map(col=>solid(col))};
   finishPierTimber({tx:1,tz:0},...m.slats);
   // Local X runs with the board. Across the seat each slat samples a
