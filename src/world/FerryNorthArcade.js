@@ -114,6 +114,38 @@ function arcadePaving(w,floor) {
   return stone;
 }
 
+// The as-built end elevation has a short display return and two staff doors.
+// Widths fit the existing kiosk depth; the interior beyond the glazing is estimated.
+function kioskServiceEnd(end,glazing,bronze,gasket,aluminum,enamel,lining){
+  // Keep the clear upper lites open to the illuminated kiosk. Only the
+  // lower privacy pane has an opaque backing, visible in the photograph.
+  end.box(lining,.014,.045,.074,3.22,-.49,.003);
+  end.box(aluminum,0,1.80,.054,.072,-.49,.045);
+  for(const [lo,hi] of [[.07,.90],[.96,1.76]]){
+    end.box(gasket,lo,hi,.073,.21,-.035,.016);
+    for(const t of [lo,hi])end.box(bronze,t-.031,t+.031,.068,3.29,-.048,.027);
+    end.box(bronze,lo,hi,2.23,2.32,-.049,.03);
+    end.box(bronze,lo,hi,3.21,3.29,-.049,.03);
+    end.panel(glazing,lo+.026,hi-.026,2.32,3.21,-.008);
+    end.panel(glazing,lo+.026,hi-.026,.21,2.23,-.016);
+    const handle=hi-.095;
+    for(const y of [.97,1.22])end.box(gasket,handle-.012,handle+.012,y-.012,y+.012,.018,.080);
+    end.box(gasket,handle-.013,handle+.013,.958,1.232,.071,.092);
+  }
+  // One leaf in the reference obscures the stock behind it.
+  end.panel(lining,.102,.866,.22,2.216,-.040);
+  for(const t of [1.24,1.46]){
+    end.box(gasket,t-.005,t+.005,1.72,2.11,-.39,-.378);
+    end.box(bronze,t-.079,t+.079,1.34,1.72,-.394,-.375);
+  }
+  end.panel(enamel,1.80,2.49,.99,1.17,.012);
+  end.panel(glazing,1.80,2.49,1.17,3.24,.008);
+  end.box(bronze,1.766,1.806,.06,3.30,-.042,.031);
+  end.box(enamel,1.79,2.50,.99,1.032,-.052,.048);
+  end.box(gasket,1.89,2.33,.15,.37,.008,.026);
+  for(let i=0;i<6;i++)end.box(aluminum,1.91,2.31,.172+.029*i,.182+.029*i,.026,.034);
+}
+
 export function buildNorthArcade(batch,ground,solid,wall,point,rect,parent,floor) {
   const cream=solid('#d8d8ce'),trim=solid('#e7e3d8'),grout=solid('#9c9e99'),foot=solid('#c1b6a7');
   const bronze=solid('#514743',.44),aluminum=solid('#9f9a91',.4),enamel=solid('#f3ecda'),walnut=solid('#866c52');
@@ -172,10 +204,16 @@ export function buildNorthArcade(batch,ground,solid,wall,point,rect,parent,floor
   for(const [x,name] of kiosks){
     const w=counterFace;
     const a=x-2.68,b=x+2.68;
-    w.box(bronze,a,b,.05,1.09,-15.93,-13.54);
-    w.box(aluminum,a,b,.13,.19,-15.92,-13.515);
+    const serviceEnd=name==='Fort Point';
+    const caseStart=serviceEnd ? a+.55 : a;
+    w.box(bronze,caseStart,b,.05,1.09,-15.93,-13.54);
+    if(serviceEnd){
+      w.box(bronze,a,caseStart,.05,1.09,-14.25,-13.54);
+      w.box(enamel,a-.05,caseStart,1.03,1.17,-14.25,-13.43);
+    }
+    w.box(aluminum,a,b,.13,.19,serviceEnd?-13.57:-15.92,-13.515);
     for(let t=a+.88;t<b;t+=.89)w.box(bronze,t,t+.018,.19,.98,-13.545,-13.528);
-    w.box(enamel,a-.05,b+.05,1.03,1.17,-15.94,-13.43);
+    w.box(enamel,caseStart-(serviceEnd?0:.05),b+.05,1.03,1.17,-15.94,-13.43);
     for(const t of [a,b])w.box(aluminum,t-.028,t+.028,1.17,3.29,-16.06,-15.98);
     w.box(walnut,a,b,1.09,3.33,-16.08,-15.96);
     w.box(bronze,a-.06,b+.06,3.28,3.43,-16.15,-13.50);
@@ -202,6 +240,10 @@ export function buildNorthArcade(batch,ground,solid,wall,point,rect,parent,floor
       const start=x===b ? 12.81 : 15.32;
       const finish=x===b ? 15.32 : 12.81;
       const end=wall(point(x,start),point(x,finish));
+      if(serviceEnd && x===a){
+        kioskServiceEnd(end,glazing,bronze,gasket,aluminum,enamel,cream);
+        continue;
+      }
       end.panel(glazing,.03,2.49,1.19,3.24,.009);
       for(const t of [.03,1.31,2.49])end.box(bronze,t-.025,t+.025,1.16,3.29,-.015,.033);
       end.box(bronze,0,2.51,1.15,1.195,-.021,.035);
@@ -220,8 +262,8 @@ export function buildNorthArcade(batch,ground,solid,wall,point,rect,parent,floor
     w.box(bronze,b-.80,b-.45,1.17,1.27,-13.81,-13.58);
     w.box(bronze,b-.79,b-.46,1.27,1.52,-13.79,-13.74);
     for(const y of [1.54,1.92]){
-      w.box(enamel,a+.08,b-.08,y,y+.045,-15.98,-15.61);
-      for(let j=0;j<14;j++){
+      w.box(enamel,caseStart+.08,b-.08,y,y+.045,-15.98,-15.61);
+      for(let j=serviceEnd?2:0;j<14;j++){
         const [bx,bz]=point(a+.26+j*.36,15.09);
         turned(batch,bottle,bx,bz,[[y+.045,.059],[y+.21,.059],[y+.25,.03],[y+.28,.03],[y+.28,0]],8);
         turned(batch,enamel,bx,bz,[[y+.08,.0605],[y+.14,.0605]],8);
