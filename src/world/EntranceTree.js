@@ -91,10 +91,88 @@ function barkTexture(random) {
   return map;
 }
 
+// IMG_0212 resolves vertically split bark and a shallow diagonal pocket at
+// the foot of the tree beside the wagon. Upper bark retains the branch finish.
+function trunkTexture(bark) {
+  const c=document.createElement('canvas');c.width=512;c.height=2048;
+  const ctx=c.getContext('2d'),tile=c.height*1.65/8;
+  for(let bottom=c.height;bottom>0;bottom-=tile)
+    ctx.drawImage(bark.image,0,bottom-tile,c.width,tile+.5);
+  // The lower stem in the reference has a quiet brown ground between the
+  // cracks. Subdue the large peeling plates used higher in the crown.
+  const wash=ctx.createLinearGradient(0,c.height,0,c.height*(1-3.2/8));
+  wash.addColorStop(0,'rgba(118,105,86,.85)');
+  wash.addColorStop(.58,'rgba(124,111,92,.70)');
+  wash.addColorStop(1,'rgba(124,111,92,0)');
+  ctx.fillStyle=wash;ctx.fillRect(0,0,c.width,c.height);
+  let seed=212;
+  const next=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  for(let i=0;i<3200;i++){
+    const x=next()*c.width,up=next()**1.4*3.2,y=c.height*(1-up/8);
+    const length=3+next()**1.4*42,width=.35+next()*1.65,bend=(next()-.5)*6;
+    const drift=2.1*Math.sin(x*.083+y*.013);
+    ctx.globalAlpha=.79*(1-THREE.MathUtils.smoothstep(up,1.4,3.2));
+    // Repeat strokes crossing the texture seam on both sides of the trunk.
+    for(const sx of [x,...(x<10?[x+c.width]:x>c.width-10?[x-c.width]:[])]){
+      const groove=new Path2D();
+      groove.moveTo(sx,y);
+      groove.bezierCurveTo(sx+bend,y-length*.23,sx+drift-width,y-length*.74,sx+drift,y-length);
+      groove.quadraticCurveTo(sx+drift+width*1.4,y-length*.63,sx+bend+width,y-length*.28);
+      groove.closePath();
+      ctx.fillStyle='#594d3e';ctx.fill(groove);
+      ctx.save();ctx.translate(width,-.65);ctx.lineWidth=.65;ctx.strokeStyle='#a0967f';ctx.stroke(groove);ctx.restore();
+    }
+  }
+  const map=new THREE.CanvasTexture(c);
+  map.colorSpace=THREE.SRGBColorSpace;map.wrapS=THREE.RepeatWrapping;map.anisotropy=8;
+  return map;
+}
+
+function entranceTrunk(path,side) {
+  const sides=24, section=sides+1;
+  const source=branchGeometry(path,sides);
+  const {position,normal,uv}=source.attributes;
+  // Concentrate additional rings in the first 25 cm; the trunk above the
+  // pocket uses the same longitudinal spacing as the original branches.
+  const rings=[0,.12,.25,.40,.60,.80];
+  for(let r=1;r<position.count/section;r++)rings.push(r);
+  const positions=[],uvs=[],colors=[],indices=[];
+  const p=new THREE.Vector3(),next=new THREE.Vector3(),n=new THREE.Vector3();
+  for(const [row,r] of rings.entries()){
+    const low=Math.floor(r),high=Math.ceil(r),t=r-low;
+    for(let j=0;j<=sides;j++){
+      const i=low*section+j,k=high*section+j;
+      p.fromBufferAttribute(position,i).lerp(next.fromBufferAttribute(position,k),t);
+      n.fromBufferAttribute(normal,i).lerp(next.fromBufferAttribute(normal,k),t).normalize();
+      const y=p.y,angle=Math.atan2(n.z,n.x);
+      const base=1-THREE.MathUtils.smoothstep(y,-.03,.23);
+      const toe=.026*base*(.4+.6*Math.cos(5*angle+(side==='right'?.4:1.25)));
+      const across=Math.abs(Math.atan2(Math.sin(angle+1.72),Math.cos(angle+1.72)));
+      const hollow=side==='right' ? (1-THREE.MathUtils.smoothstep(across,.28,.75))*
+        (1-THREE.MathUtils.smoothstep(y,.038-.028*n.x,.115-.047*n.x)):0;
+      const displacement=toe-.045*hollow,shade=1-.51*hollow-.075*base;
+      positions.push(p.x+n.x*displacement,y,p.z+n.z*displacement);
+      uvs.push(uv.getX(i),Math.max(0,y)/8);colors.push(shade,shade,shade);
+      if(row && j){
+        const d=row*section+j,c=d-1,b=d-section,a=b-1;
+        indices.push(a,c,b,c,d,b);
+      }
+    }
+  }
+  source.dispose();
+  const geometry=new THREE.BufferGeometry();
+  geometry.setIndex(indices);
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 export function branchGeometry(path, sides) {
+  const segments=3*(path.length-1);
   const points = path.map(([x,y,z]) => new THREE.Vector3(x,y,z));
   const curve = new THREE.CatmullRomCurve3(points);
-  const segments = 3*(points.length-1);
   const g = new THREE.TubeGeometry(curve,segments,1,sides,false);
   const { position, normal, uv } = g.attributes;
   const axis = new THREE.Vector3(), radial = new THREE.Vector3();
@@ -135,6 +213,9 @@ export class EntranceTrees {
   constructor(random) {
     const bark = barkTexture(random);
     this.bark = new THREE.MeshStandardMaterial({ map:bark, roughness:.97, bumpMap:bark, bumpScale:.004 });
+    const trunkMap=trunkTexture(bark);
+    this.trunkMaterial=new THREE.MeshStandardMaterial({map:trunkMap,bumpMap:trunkMap,
+      bumpScale:.008,roughness:.98,vertexColors:true});
     this.leafGeometry = planeLeaf();
     this.leafMaterial = new THREE.MeshLambertMaterial({ side:THREE.DoubleSide });
   }
@@ -172,7 +253,7 @@ export class EntranceTrees {
       }
     };
     for (const path of [trunk,...limbs]) {
-      wood.push(branchGeometry(path,path===trunk ? 18 : 12));
+      if(path!==trunk)wood.push(branchGeometry(path,12));
       const tip = new THREE.Vector3(...path.at(-1).slice(0,3));
       const heading = tip.clone().sub(new THREE.Vector3(...path.at(-2).slice(0,3))).normalize();
       shoot(tip,heading,1.25,path.at(-1)[3],3);
@@ -194,7 +275,9 @@ export class EntranceTrees {
       canopy.setColorAt(i,tint.setHSL(.20+random()*.048,.24+random()*.17,.29+random()*.19,THREE.SRGBColorSpace));
     });
     canopy.castShadow = canopy.receiveShadow = true;
-    tree.add(stem,canopy);
+    const base=new THREE.Mesh(entranceTrunk(trunk,side),this.trunkMaterial);
+    base.castShadow=base.receiveShadow=true;
+    tree.add(base,stem,canopy);
     return tree;
   }
 }

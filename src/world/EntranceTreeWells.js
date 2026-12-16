@@ -65,6 +65,29 @@ export function entranceTreeWells(sites,environment) {
     ctx.fillStyle=['#706653','#a39373','#b0a28a','#534c41'][i%4];
     ctx.beginPath();ctx.ellipse(x,y,.45+random()*1.9,.4+random()*.9,a,0,2*Math.PI);ctx.fill();
   }
+  // IMG_0212: irregular chips nestle against the collar. A thin wet patch
+  // picks up the sky on the outboard plate, with islands of dull iron inside.
+  for(let i=0;i<155;i++){
+    const a=random()*2*Math.PI,r=(.284+.09*random()+.013*Math.sin(6*a))*scale;
+    const x=mid+r*Math.cos(a),y=mid+r*Math.sin(a),w=.8+random()**2*4.2;
+    ctx.save();ctx.translate(x,y);ctx.rotate(a+random()*3.1);
+    ctx.fillStyle=['#685a46','#a99b80','#948068','#bcab8b'][i%4];
+    ctx.beginPath();ctx.moveTo(-w,0);ctx.lineTo(-.3*w,-.37*w);ctx.lineTo(.81*w,-.27*w);
+    ctx.lineTo(w,.36*w);ctx.lineTo(-.16*w,.24*w);ctx.fill();ctx.restore();
+  }
+  for(let i=0;i<3;i++){
+    const cx=mid+scale*(.50+i*.016),cy=mid+scale*(.13-i*.09);
+    const patch=new Path2D();
+    for(let j=0;j<32;j++){
+      const a=2*Math.PI*j/32;
+      const rad=.82+.12*Math.cos(3*a+i)+.13*Math.sin(7*a+2*i)+.09*random();
+      const x=cx+Math.cos(a)*rad*scale*.084, y=cy+Math.sin(a)*rad*scale*.14;
+      if(j===0)patch.moveTo(x,y);else patch.lineTo(x,y);
+    }
+    patch.closePath();
+    ctx.fillStyle='rgba(119,124,119,.41)';ctx.fill(patch);
+    fc.fillStyle='rgb(255,43,150)';fc.fill(patch);
+  }
   function texture(source){
     const map=new THREE.CanvasTexture(source);map.anisotropy=8;
     return map;
