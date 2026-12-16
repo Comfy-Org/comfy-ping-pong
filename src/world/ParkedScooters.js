@@ -130,6 +130,26 @@ function scooter(batch,darkConsole) {
   }
 }
 
+// A few folded leaves rest between the rear wheels in the doorway view.
+function curbLeaves(batch) {
+  batch.transform.identity();
+  for (const [x,z,yaw,length,tint] of [
+    [4.76,13.37,-.35,.104,'#8b9251'],[4.70,13.40,.48,.094,'#878e4a'],
+    [4.73,13.36,1.0,.061,'#9c9461'],[4.66,13.38,-.71,.052,'#7d8048'],
+    [5.06,13.57,.29,.092,'#98a35d'],[5.10,13.56,-.45,.054,'#87934f'],
+  ]) {
+    const blade=new THREE.BufferGeometry();
+    // Midrib slightly above each side, tip curling back up off the stone.
+    blade.setAttribute('position',new THREE.Float32BufferAttribute([
+      -.48,0,0, -.24,.028,.15, .12,.013,.20, .51,.084,.04,
+      .13,.022,-.16, -.22,.037,-.14, -.02,.11,.022,
+    ],3));
+    blade.setIndex([0,1,6,1,2,6,2,3,6,3,4,6,4,5,6,5,0,6]);
+    blade.computeVertexNormals();
+    batch.add('rubber',tint,blade.scale(length,length,length).rotateY(yaw).translate(x,.002,z));
+  }
+}
+
 // Local +x points toward the front wheel. Poses in metres are estimated
 // from the separation and overlap of the wheels in the lobby photograph.
 const poses = [
@@ -156,6 +176,7 @@ export function addParkedScooters(parent,colliders,environment) {
       contacts.push([p.x,p.z,.10,.076]);
     }
   }
+  curbLeaves(batch);
   const group=batch.finish('Spear curb scooters',environment);
   group.add(contactPatches(contacts));
   parent.add(group);

@@ -4658,7 +4658,19 @@ function frontageGranite(header = false) {
     map.repeat.setScalar(1/1.2);
     bumpMap.repeat.copy(map.repeat);
   }
-  return new THREE.MeshStandardMaterial({map,bumpMap,bumpScale:.0055,roughness:.89});
+  const granite=new THREE.MeshStandardMaterial({map,bumpMap,bumpScale:.0055,roughness:.89});
+  // The open curb in IMG_0212 picks up cool skylight. The canopy still shades
+  // the header and the band against the entrance in the reverse sidewalk view.
+  granite.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 settPosition;\n'+shader.vertexShader.replace(
+      '#include <project_vertex>','#include <project_vertex>\nsettPosition=(modelMatrix*vec4(transformed,1.)).xz;');
+    shader.fragmentShader='varying vec2 settPosition;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
+       float openSky=smoothstep(9.9,14.2,settPosition.y);
+       float frontage=smoothstep(-7.,-4.,settPosition.x)*(1.-smoothstep(13.,16.,settPosition.x));
+       reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.48,.56,.68)*frontage*openSky;`);
+  };
+  return granite;
 }
 
 /** Pedestrian signal faces: the orange hand, the white walking person, and dark. */
