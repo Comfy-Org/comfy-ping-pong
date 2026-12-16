@@ -61,6 +61,54 @@ function drivetrain(batch,rear,axleY,crank,compact) {
   }
 }
 
+// IMG_0212, the road bike on the near side of the stand. The down tube
+// widens in profile at the head tube and narrows across the frame.
+function roadDownTube(batch, crank, crown) {
+  const direction = vector(crown).sub(vector(crank));
+  const length = direction.length();
+  const orientation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), direction.normalize());
+  const offset = vector(crank);
+  const profile = [[.0,.022],[.09,.031],[.70,.037],[.91,.038],[1,.025]];
+  const form = new THREE.LatheGeometry(profile.map(([t,r])=>new THREE.Vector2(r,t*length)),16);
+  form.scale(1,1,.77).applyQuaternion(orientation).translate(offset.x,offset.y,offset.z);
+  batch.add('paint',white,form);
+}
+
+function wrappedDrop(batch, bar, side) {
+  const z=side*.203;
+  const controls=[[bar[0],bar[1],z*.31],[bar[0],bar[1],z*.66],
+    [bar[0]+.02,bar[1],z],[bar[0]+.072,bar[1]-.055,z],
+    [bar[0]+.048,bar[1]-.112,z],[bar[0]-.025,bar[1]-.115,z]];
+  const centerline = new THREE.CatmullRomCurve3(controls.map(vector));
+  batch.add('rubber','#c54d5c',new THREE.TubeGeometry(centerline,40,.015,10,false));
+  // The overlapping tape edge spirals continuously from the top to the plug.
+  const samples=96, turns=16, basis=centerline.computeFrenetFrames(samples,false);
+  const seam=[];
+  for(let i=0;i<=samples;i++){
+    const a=side*2*Math.PI*turns*i/samples;
+    seam.push(centerline.getPointAt(i/samples)
+      .addScaledVector(basis.normals[i],.0149*Math.cos(a))
+      .addScaledVector(basis.binormals[i],.0149*Math.sin(a)));
+  }
+  batch.add('rubber','#a94553',new THREE.TubeGeometry(new THREE.CatmullRomCurve3(seam),samples,.0011,4,false));
+  batch.tube([bar[0]-.03,bar[1]-.115,z],controls.at(-1),.0155,'#47484a','rubber');
+  batch.tube([bar[0],bar[1],z*.275],controls[0],.0155,black,'rubber');
+}
+
+function roadFrontBrake(batch, front, radius, crown, bar) {
+  const x=crown[0]+.028, y=2*radius-.021;
+  // Arms straddle the wheel. The cable housing ends at the barrel adjuster.
+  for(const side of [-1,1]){
+    batch.bend([[x,y+.035,side*.012],[x+.010,y+.023,side*.030],
+      [x+.009,y-.009,side*.038],[x+.015,y-.031,side*.029]],.006,'#474b4a','metal');
+    batch.tube([x+.017,y-.029,side*.026],[x+.053,y-.020,side*.026],.006,black,'rubber');
+  }
+  batch.tube([x-.021,y+.028,0],[x+.016,y+.028,0],.008,silver,'metal');
+  batch.bend([[bar[0]+.049,bar[1]-.018,-.193],[front+.096,.886,-.122],
+    [front+.089,.781,-.065],[x+.011,y+.054,-.032]],.0032,black,'rubber');
+  batch.tube([x+.011,y+.044,-.032],[x+.011,y+.056,-.032],.005,silver,'metal');
+}
+
 function bicycle(batch,compact) {
   const radius = compact ? .225 : .345;
   const rear = compact ? -.448 : -.498, front = compact ? .456 : .50;
@@ -72,7 +120,8 @@ function bicycle(batch,compact) {
   wheel(batch,rear,radius,compact ? .026 : .015,compact ? 20 : 28);
   wheel(batch,front,radius,compact ? .026 : .015,compact ? 20 : 28);
   batch.tube(crank,seat,.019,frame);
-  batch.tube(crank,crown,.026,frame);
+  if (compact) batch.tube(crank,crown,.026,frame);
+  else roadDownTube(batch,crank,crown);
   if (!compact) batch.tube(seat,head,.016,frame);
   batch.tube(crown,head,.022,compact ? black : red);
   for (const side of [-1,1]) {
@@ -98,20 +147,28 @@ function bicycle(batch,compact) {
   batch.tube(head,[head[0]-.012,bar[1]-.03,0],.016,compact ? silver : black,'metal');
   batch.tube([head[0]-.012,bar[1]-.03,0],bar,.015,black);
   batch.tube([bar[0],bar[1],-.205],[bar[0],bar[1],.205],.011,silver,'metal');
+  if (!compact) {
+    // Exposed aluminium at the middle of the red wrap, with the short
+    // four-bolt face plate visible from the lobby side of the bike.
+    batch.tube([bar[0],bar[1],-.021],[bar[0],bar[1],.021],.0175,'#999f9e','metal',14);
+    for(const z of [-.014,.014]){
+      for(const dy of [-.010,.010]){
+        batch.tube([bar[0]+.009,bar[1]+dy,z],[bar[0]+.019,bar[1]+dy,z],.0035,silver,'metal',6);
+      }
+    }
+  }
   for (const side of [-1,1]) {
     const z = side*.203;
     if (compact) {
       batch.tube([bar[0],bar[1],z*.56],[bar[0]-.015,bar[1],z*1.28],.017,black,'rubber');
     } else {
-      batch.bend([[bar[0],bar[1],z*.63],[bar[0]+.02,bar[1],z],
-        [bar[0]+.072,bar[1]-.055,z],[bar[0]+.048,bar[1]-.112,z],
-        [bar[0]-.025,bar[1]-.115,z]],.015,red,'rubber');
+      wrappedDrop(batch,bar,side);
     }
     const hoodX = bar[0] + (compact ? -.006 : .049);
     batch.oval([hoodX,bar[1]-.008,z],[.026,.023,.014],black);
     batch.bend([[hoodX,bar[1]-.013,z],[hoodX+.017,bar[1]-.037,z],
       [hoodX+.009,bar[1]-.076,z]],.005,'#434749','metal');
-    batch.bend([[bar[0]+.012,bar[1]-.017,z*.81],[bar[0]+.06,bar[1]-.092,z*.68],
+    if (compact || side>0) batch.bend([[bar[0]+.012,bar[1]-.017,z*.81],[bar[0]+.06,bar[1]-.092,z*.68],
       [head[0]+.04,crown[1]-.008,side*.027]],.003,black,'rubber');
   }
   if(compact){
@@ -133,6 +190,11 @@ function bicycle(batch,compact) {
       const axle=vector([front,radius,side*.048]),fork=vector(crown);
       batch.tube(axle.clone().lerp(fork,.67).toArray(),axle.lerp(fork,.88).toArray(),.014,red);
     }
+    roadFrontBrake(batch,front,radius,crown,bar);
+    const postTop=vector([saddleX,.936,0]),postBase=vector(seat);
+    batch.tube(postBase.clone().lerp(postTop,.31).toArray(),postBase.clone().lerp(postTop,.43).toArray(),
+      .0146,'#e3e2dd','paint');
+    batch.tube(seat,postBase.clone().lerp(postTop,.09).toArray(),.020,'#585c58','metal');
     const brakeX=rear+.108,brakeY=radius*1.91;
     batch.tube([brakeX,brakeY,-.039],[brakeX,brakeY,.039],.009,'#b6b6ae','metal');
     for(const side of [-1,1])
