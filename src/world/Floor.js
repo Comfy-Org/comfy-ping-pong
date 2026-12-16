@@ -586,8 +586,12 @@ export function buildFloor(scene, shell, arena) {
     corridor.apply(conferenceGlass,{strength:.88,blur:.85,normalWeight:.56});
     const pane = box(0.026, 2.7, len, conferenceGlass, 0, 0, 0, { cast: false, parent: slant });
     pane.renderOrder = 2;
-    for (const y of [0, 2.65]) box(0.06, 0.05, len, alu, 0, y, 0, { cast: false, parent: slant });
-    box(0.034, 2.7, 0.023, alu, 0, 0, len / 2 - 1.2, { cast: false, parent: slant }); // the door's edge
+    const leafEdge=len/2-1.2;
+    box(.06,.05,len,alu,0,2.65,0,{cast:false,parent:slant});
+    // A shoe secures the fixed pane. The pivoting leaf clears the oak at its foot.
+    box(.06,.05,len-1.2,alu,0,0,-.60,{cast:false,parent:slant});
+    box(.007,2.61,.009,alu,0,.033,leafEdge,{cast:false,parent:slant});
+    fitConferencePulls(slant,leafEdge,reflection);
     box(0.2, WALL_H - 2.7, len, wallMat, 0, 2.7, 0, { cast: false, parent: slant });
     for (let i = 0; i < 8; i++) {
       const z0 = CONF.minZ + (dz * i) / 8;
@@ -1583,6 +1587,30 @@ function liftDoor(g, steel, doorSteel, wallX, z, inward) {
   btn.position.set(wallX+inward*.168,1.10,z-.91);
   btn.rotation.y=inward*Math.PI/2;
   g.add(btn);
+}
+
+// Back-to-back pulls on the conference leaf at 0:16 in the walkthrough.
+// The lower mounting pin sits well above the shoe. Bar lengths are estimated.
+function fitConferencePulls(leaf,edge,reflection) {
+  const steel=new THREE.MeshStandardMaterial({color:'#c1bcb0',metalness:.83,roughness:.24,
+    envMap:reflection,envMapIntensity:1.1});
+  const parts=[], z=edge+.13;
+  for(const side of [-1,1]) {
+    const x=side*.079;
+    parts.push(new THREE.CylinderGeometry(.014,.014,2.07,16).translate(x,1.37,z));
+    for(const y of [.52,2.24]) {
+      parts.push(new THREE.CylinderGeometry(.009,.009,.066,12).rotateZ(Math.PI/2).translate(side*.048,y,z));
+      parts.push(new THREE.CylinderGeometry(.02,.02,.006,16).rotateZ(Math.PI/2).translate(side*.017,y,z));
+    }
+  }
+  for(const y of [.064,2.588]) {
+    parts.push(new THREE.BoxGeometry(.054,.074,.179).translate(0,y,edge+1.094));
+    parts.push(new THREE.CylinderGeometry(.014,.014,.036,12).translate(0,y<1?.013:2.642,edge+1.134));
+  }
+  const fittings=new THREE.Mesh(mergeGeometries(parts),steel);
+  fittings.name='Conference glass door fittings';
+  fittings.receiveShadow=true;
+  leaf.add(fittings);
 }
 
 /** A wood door with a tall glass strip, swung open flat against a wall (hinge at x, centre z). */
