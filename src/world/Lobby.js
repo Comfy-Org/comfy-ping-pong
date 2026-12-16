@@ -3,7 +3,7 @@ import { entranceDoorControls, spearEntranceSigns } from './SpearEntranceSigns.j
 import { tenantLoungeConsole, tenantLoungeSideTable } from './TenantLoungeConsole.js';
 import { windowLitterBin } from './WindowLitterBin.js';
 import { makeReceptionChair } from './ReceptionChair.js';
-import { addSnakePlanting } from './SnakePlanting.js';
+import { addSnakePlanting, reflectLeafWindows } from './SnakePlanting.js';
 import { contactPatches } from './CycleGeometry.js';
 import { tenantArmchair } from './TenantArmchair.js';
 import { LiftIdentification } from './LiftIdentification.js';
@@ -361,12 +361,13 @@ export class Lobby {
       }
       // Reproject the existing room capture at each walnut blade and at the
       // tabletop so the window highlights follow a walking viewer.
-      for(const material of [this._finWood,this._loungeTableTop]){
+      for(const material of [this._finWood,this._loungeTableTop,this._snakePlanting.leaf]){
         applyRoomProbe(material,this._roomReflection.texture,new THREE.Vector3(4.9,1.6,2.65),{
           min:new THREE.Vector3(LOBBY.minX,0,LOBBY.minZ),
           max:new THREE.Vector3(TENANT.minX,LOBBY.h,FRONT_Z),
         });
       }
+      reflectLeafWindows(this._snakePlanting.leaf,SPEAR_DISPLAY_BAYS,FRONT_Z);
       const finProbe = this._finWood.onBeforeCompile;
       this._finWood.onBeforeCompile = (shader,renderer) => {
         finProbe(shader,renderer);
@@ -1531,7 +1532,16 @@ export class Lobby {
     const g = this.group;
     const L = LOBBY;
     const trough = new THREE.MeshStandardMaterial({ color: '#484a49', roughness: 0.37, metalness: 0.32 });
-    const gravel = new THREE.MeshStandardMaterial({ color: '#696962', roughness: 0.91 });
+    const stoneBed=new THREE.TextureLoader().load(new URL('./textures/lobby-pebble-bed.webp',import.meta.url).href);
+    stoneBed.colorSpace=THREE.SRGBColorSpace;
+    stoneBed.wrapS=stoneBed.wrapT=THREE.RepeatWrapping;
+    stoneBed.anisotropy=4;
+    const gravel = new THREE.MeshStandardMaterial({ map:stoneBed,color:'#dfded7',roughness:.81 });
+    // Smaller stones show through gaps in the upper layer at the same scale in every trough.
+    gravel.onBeforeCompile=shader=>{
+      shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',
+        '#include <uv_vertex>\n vMapUv=(modelMatrix*vec4(position,1.0)).xz*2.65;');
+    };
     const beds = [];
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
