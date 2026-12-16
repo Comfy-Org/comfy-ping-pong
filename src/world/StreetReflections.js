@@ -44,6 +44,34 @@ export class StreetReflections {
     });
   }
 
+  /** The Spear display reflects a row of nearby trees. Reproject the exterior
+   * rays at the curb so their forks move from pane to pane on the sidewalk. */
+  displayGlass(name,panorama,capture,treeLineZ,opacity){
+    const pane=this.clearGlass(name,{color:'#abb5ae',reflectivity:.94,opacity,backOpacityScale:.24});
+    pane.envMap=panorama;
+    const glass=pane.onBeforeCompile;
+    pane.onBeforeCompile=function(shader,renderer){
+      glass.call(this,shader,renderer);
+      shader.uniforms.streetImage={value:panorama};
+      shader.uniforms.streetCapture={value:capture};
+      shader.uniforms.treeLineZ={value:treeLineZ};
+      shader.vertexShader='varying vec3 displayPoint;\n'+shader.vertexShader.replace(
+        '#include <project_vertex>','#include <project_vertex>\ndisplayPoint=(modelMatrix*vec4(transformed,1.)).xyz;');
+      shader.fragmentShader='varying vec3 displayPoint; uniform sampler2D streetImage; uniform vec3 streetCapture; uniform float treeLineZ;\n'
+        +shader.fragmentShader.replace('#include <opaque_fragment>',`
+          if(gl_FrontFacing){
+            vec3 ray=reflect(normalize(displayPoint-cameraPosition),vec3(0.,0.,1.));
+            float travel=(treeLineZ-displayPoint.z)/max(.025,ray.z);
+            vec3 dir=normalize(displayPoint+ray*travel-streetCapture);
+            vec2 uv=vec2(.5+atan(dir.z,dir.x)/(2.*PI),.5+asin(clamp(dir.y,-1.,1.))/PI);
+            outgoingLight=texture2D(streetImage,uv).rgb;
+          }
+          #include <opaque_fragment>`);
+    };
+    pane.customProgramCacheKey=()=>'Spear display glazing';
+    return pane;
+  }
+
   /** Clear architectural glass reflects more strongly when seen along its surface. */
   clearGlass(name, { backOpacityScale = 1, ...options } = {}) {
     const material = this.glass(name, {
