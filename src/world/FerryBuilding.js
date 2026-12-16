@@ -192,47 +192,86 @@ function westWing(batch,w,materials,a,b) {
 }
 
 function drawClock(batch,face,m) {
-  const centerY=36.25, radius=3.29;
-  const polar=(r,a,d)=>face.point(r*Math.sin(a),centerY+r*Math.cos(a),d);
+  // Twenty-two foot dial. The central window, open gap and numeral band
+  // follow the exterior close-up by Tobias Kleinlercher, August 2016.
+  const centerY=36.25, radius=3.35;
+  const at=(x,y,d)=>face.point(x,centerY+y,d);
+  const polar=(r,a,d)=>at(r*Math.sin(a),r*Math.cos(a),d);
+  const panes=[m.paneBlue,m.paneMist,m.paneBlue,m.paneOlive];
+  const outerPanes=[m.paneMist,m.paneOlive,m.paneMist,m.paneBlue,m.paneOlive,m.paneMist];
+  const ring=(finish,r0,r1,a,b,depth)=>batch.quad(finish,polar(r0,a,depth),
+    polar(r0,b,depth),polar(r1,b,depth),polar(r1,a,depth));
+  // Shallow blind panels in the masonry remain visible between the two rings.
+  for(const x of [-2.74,0,2.74]) {
+    for(const [half,top,bottom] of [[1.10,3.43,-3.84],[.82,3.09,-3.66]]){
+      face.panel(m.clockEdge,x-half,x+half,centerY+top-.055,centerY+top,.082);
+      face.panel(m.reveal,x-half,x-half+.042,centerY+bottom,centerY+top,.082);
+      face.panel(m.trim,x+half-.034,x+half,centerY+bottom,centerY+top,.082);
+    }
+  }
   for(let i=0;i<60;i++) {
     const a=i*Math.PI/30,b=(i+1)*Math.PI/30;
-    batch.triangle(m.dial,face.point(0,centerY,.14),polar(2.36,a,.14),polar(2.36,b,.14));
-    // Numerals sit on the stone outside the glazed center. The projected rim
-    // leaves a visible crescent immediately below the lower half of the dial.
-    const rimShadow=theta=>face.point(radius*Math.sin(theta),centerY+radius*Math.cos(theta)-.30,.08);
-    if(Math.cos((a+b)/2)<0)batch.quad(m.shade,polar(radius,a,.08),polar(radius,b,.08),rimShadow(b),rimShadow(a));
-    batch.quad(m.iron,polar(radius,a,.18),polar(radius,b,.18),polar(radius+.14,b,.18),polar(radius+.14,a,.18));
-    batch.quad(m.sash,polar(2.33,a,.18),polar(2.33,b,.18),polar(2.42,b,.18),polar(2.42,a,.18));
-    const major=i%5===0;
-    batch.quad(m.iron,polar(major?2.60:3.06,a-.013,.19),polar(3.19,a-.02,.19),
-      polar(3.19,a+.02,.19),polar(major?2.60:3.06,a+.013,.19));
+    batch.triangle(panes[Math.floor(i/15)],at(0,0,.118),polar(1.14,a,.118),polar(1.14,b,.118));
+    ring(outerPanes[Math.floor(((i+5)%60)/10)],1.14,1.77,a,b,.118);
+    ring(m.sash,1.73,1.84,a,b,.13);
+    ring(m.clockEdge,1.096,1.168,a,b,.148);
+    ring(m.clockSash,1.12,1.16,a,b,.16);
+    ring(m.clockSash,1.75,1.83,a,b,.16);
+    batch.quad(m.reveal,polar(2.34,a,.06),polar(2.34,b,.06),polar(2.34,b,.21),polar(2.34,a,.21));
+    ring(m.reveal,2.29,3.20,a,b,.12);
+    ring(m.clockEnamel,2.34,3.19,a,b,.21);
+    ring(m.clockSash,2.31,2.35,a,b,.22);
+    ring(m.clockEdge,3.18,3.21,a,b,.22);
+    const wide=i%5===0?.027:.012;
+    batch.quad(m.clockIron,polar(3.17,a-wide,.24),polar(radius,a-wide,.24),
+      polar(radius,a+wide,.24),polar(3.17,a+wide,.24));
   }
+  function glazingBar(angle,from,to) {
+    const p=(r,s)=>at(r*Math.sin(angle)+s*Math.cos(angle),r*Math.cos(angle)-s*Math.sin(angle),.166);
+    batch.quad(m.clockEdge,p(from,-.032),p(to,-.032),p(to,-.018),p(from,-.018));
+    batch.quad(m.clockSash,p(from,-.018),p(to,-.018),p(to,.023),p(from,.023));
+  }
+  for(let i=0;i<4;i++)glazingBar(i*Math.PI/2,0,1.14);
+  for(let i=0;i<6;i++)glazingBar((i+.5)*Math.PI/3,1.14,1.76);
   const numerals=['XII','I','II','III','IIII','V','VI','VII','VIII','IX','X','XI'];
   numerals.forEach((label,n)=>{
-    const a=n*Math.PI/6, sc=.235;
+    const a=n*Math.PI/6, sc=.178;
     function ink(x1,y1,x2,y2) {
       // Raised strokes stand clear of the face and cast down across the dial.
       // Bake the offset into the dial treatment used in the distant view.
-      const at=(x,y,depth,drop)=>face.point((2.82+y)*Math.sin(a)+x*Math.cos(a),
-        centerY+(2.82+y)*Math.cos(a)-x*Math.sin(a)-drop,depth);
-      for(const [material,depth,drop] of [[m.reveal,.202,.11],[m.iron,.265,0]]){
-        const width=.048;
+      const at=(x,y,depth,drop)=>face.point((2.76+y)*Math.sin(a)+x*Math.cos(a),
+        centerY+(2.76+y)*Math.cos(a)-x*Math.sin(a)-drop,depth);
+      for(const [material,depth,drop] of [[m.reveal,.226,.043],[m.clockIron,.275,0]]){
+        const width=.041;
         batch.quad(material,at(x1-width,y1,depth,drop),at(x1+width,y1,depth,drop),
           at(x2+width,y2,depth,drop),at(x2-width,y2,depth,drop));
       }
     }
     [...label].forEach((ch,j)=>{
       const x=(j-(label.length-1)/2)*sc;
-      if(ch==='I') ink(x,-.32,x,.32);
+      if(ch==='I') ink(x,-.397,x,.397);
       else {
-        ink(x-.10,.32,ch==='V'?x:x+.10,-.32);
-        ink(x+.10,.32,ch==='V'?x:x-.10,-.32);
+        ink(x-.10,.397,ch==='V'?x:x+.10,-.397);
+        ink(x+.10,.397,ch==='V'?x:x-.10,-.397);
       }
     });
   });
-  for(const [bearing,len,width] of [[Math.PI/2,1.96,.17],[-.055,2.61,.11]]) {
-    const hand=(r,s)=>face.point(r*Math.sin(bearing)+s*Math.cos(bearing),centerY+r*Math.cos(bearing)-s*Math.sin(bearing),.29);
-    batch.quad(m.iron,hand(-.34,0),hand(.38,width),hand(len,0),hand(.38,-width));
+  for(const [bearing,len,width] of [[Math.PI/2,2.30,.126],[-.055,3.08,.089]]) {
+    const hand=(r,s,d)=>at(r*Math.sin(bearing)+s*Math.cos(bearing),r*Math.cos(bearing)-s*Math.sin(bearing),d);
+    // Narrow counterpoise behind the arbor, then a tapered shaft, shoulder and pointed spade.
+    batch.quad(m.trim,hand(-len*.89,-.015,.301),hand(0,-.015,.301),
+      hand(0,.015,.301),hand(-len*.89,.015,.301));
+    const sections=[[0,width],[len*.53,width*.57],[len*.57,width*.8],[len*.60,width*.55],
+      [len*.64,width*1.34],[len*.72,width*1.40],[len*.84,width*.80],[len,.009]];
+    for(let j=1;j<sections.length;j++) {
+      const [r0,w0]=sections[j-1], [r1,w1]=sections[j];
+      batch.quad(m.clockIron,hand(r0,-w0,.324),hand(r1,-w1,.324),hand(r1,w1,.324),hand(r0,w0,.324));
+    }
+  }
+  for(let i=0;i<24;i++){
+    const a=i*Math.PI/12,b=(i+1)*Math.PI/12;
+    batch.triangle(m.clockIron,at(0,0,.349),polar(.169,a,.349),polar(.169,b,.349));
+    ring(m.clockEdge,.038,.055,a,b,.354);
   }
 }
 
@@ -600,6 +639,22 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   const m={stone:solid('#cbc8ba'),trim:solid('#dcd9cc'),reveal:solid('#a5a497'),shade:solid('#555951'),
     glass:solid('#687777',.35),sash:solid('#505952'),iron:solid('#414641'),dial:solid('#f0e6c9'),
     roof:solid('#767671'),cap:solid('#887c67'),flag:solid('#a34f48'),flagBlue:solid('#354963'),light:solid('#f6e6c1')};
+  m.clockEnamel=solid('#cfd3d6',.70);m.clockEdge=solid('#707778',.54);
+  m.clockSash=solid('#d9ded9',.53);
+  m.clockIron=solid('#292928',.62);
+  m.paneBlue=solid('#aab9b3',.37);m.paneMist=solid('#c4c5b6',.40);m.paneOlive=solid('#b6b4a0',.41);
+  // One original frosted-glass wash across the four dials, with heavier
+  // deposition at the bottom of the glazing in the close-up.
+  const clockGlass=new THREE.TextureLoader().load(new URL('./textures/ferry-clock-glass.webp',import.meta.url).href);
+  clockGlass.colorSpace=THREE.SRGBColorSpace;
+  clockGlass.wrapS=clockGlass.wrapT=THREE.RepeatWrapping;
+  clockGlass.repeat.set(1/3.54,1/3.54);
+  clockGlass.offset.y=-(36.25-1.77)/3.54;
+  for(const pane of [m.paneBlue,m.paneMist,m.paneOlive]){
+    pane.map=clockGlass;
+    pane.userData.wallTiling=true;
+    pane.userData.wallBasis=[cs+sn,sn-cs];
+  }
   m.stone.color.set('#b9babc');m.stone.emissive.set('#63686b');m.stone.emissiveIntensity=.32;
   m.trim.emissive.set('#8a887b');m.trim.emissiveIntensity=.43;
   m.light.emissive.set('#fff0c4');m.light.emissiveIntensity=.75;
