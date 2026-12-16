@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { uprightReflection } from './WaterfrontReflections.js';
 import { pierCoordinates, pierPoint as xy } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
-import { beam, finishPierTimber, parkBench, turned } from './WaterfrontFixtures.js';
+import { beam, parkBench, turned } from './WaterfrontFixtures.js';
 
 const deck=[
   [-241.91,14.77],[-241.96,16.8],[-242.04,20.23],[-242.24,24.36],[-242.46,25.03],
@@ -324,19 +324,34 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
   const postPaint = solid('#eaedea', .58);
   postPaint.map = paint;
   postPaint.userData.wallTiling = true;
-  finishPierTimber({tx:1,tz:0},...m.slats);
-  // Local X runs with the board. Across the seat each slat samples a
-  // different part of the weathered grain.
+  const seatGrain=loader.load(new URL('./textures/pier-seven-seat-grain.webp',import.meta.url).href);
+  seatGrain.colorSpace=THREE.SRGBColorSpace;
+  seatGrain.wrapS=seatGrain.wrapT=THREE.RepeatWrapping;
+  seatGrain.anisotropy=8;
   for (const slat of m.slats) {
-    slat.userData.wallTiling = false;
-    slat.userData.groundTiling = true;
+    slat.map=seatGrain;
+    slat.color.multiplyScalar(1.52);
+    slat.userData.groundTiling=true;
     slat.onBeforeCompile=shader=>{
-      shader.vertexShader='varying float sunBleachedFace;\n'+shader.vertexShader.replace(
-        '#include <begin_vertex>','#include <begin_vertex>\n sunBleachedFace = max(normal.y, 0.0);');
-      shader.fragmentShader='varying float sunBleachedFace;\n'+shader.fragmentShader.replace(
+      shader.vertexShader='varying float exposedTimber; varying vec3 plankPosition; varying float boardEnd;\n'+shader.vertexShader.replace(
+        '#include <uv_vertex>',`#include <uv_vertex>
+          plankPosition=position;
+          boardEnd=abs(normal.x);
+          exposedTimber=max(normal.y,0.0);
+          // The timber runs along local X on the seat and on the angled back.
+          vMapUv=vec2(position.x*.53,position.z*2.13+position.y*2.71);
+          #ifdef USE_INSTANCING
+            vMapUv+=fract(instanceMatrix[3].xz*.131);
+          #endif`);
+      shader.fragmentShader='varying float exposedTimber; varying vec3 plankPosition; varying float boardEnd;\n'+shader.fragmentShader.replace(
         '#include <map_fragment>',`#include <map_fragment>
-          float grain = dot(diffuseColor.rgb,vec3(.21,.72,.07));
-          diffuseColor.rgb = mix(diffuseColor.rgb,grain*vec3(1.38,1.39,1.42),sunBleachedFace*.78);`);
+          float grain=dot(diffuseColor.rgb,vec3(.21,.72,.07));
+          diffuseColor.rgb=mix(diffuseColor.rgb,grain*vec3(1.44,1.43,1.46),exposedTimber*.86);
+          if(boardEnd>.9){
+            vec2 crossSection=plankPosition.zy*vec2(1.,1.1);
+            float rings=sin(length(crossSection+vec2(.03,.16))*670.);
+            diffuseColor.rgb*=vec3(.68,.56,.46)*(.92+.08*rings);
+          }`);
     };
   }
   const wood=new THREE.TextureLoader().load(new URL('./textures/pier-seven-deck.webp',import.meta.url).href);
@@ -375,8 +390,8 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
   instanceFixture(parent,'Pier 7 lattice rail',panels,(b,w)=>railingPanel(b,w,m));
   instanceFixture(parent,'Pier 7 railing post',posts,(b,w)=>railingPost(b,w,postPaint));
   instanceFixture(parent,'Pier 7 lamps',lampSites.map(p=>placement(xy(p))),b=>lantern(b,m));
-  const benchFinish = {slats:m.slats, iron:solid('#364e50',.42), rubbed:solid('#72898a',.36)};
-  benchFinish.iron.emissive.set('#182823');
+  const benchFinish = {slats:m.slats, iron:solid('#29434b',.43), rubbed:solid('#647a7d',.36)};
+  benchFinish.iron.emissive.set('#152027');
   instanceFixture(parent,'Pier 7 benches',benches.map(p=>placement(xy(p),Math.PI/2-axisAngle+(p[0]<-250.3?Math.PI:0))),
     (b,w)=>parkBench(b,w,benchFinish,true));
   const baskets=[[-254.27,53.39],[-254.31,99.59],[-254.33,191.99],[-254.32,238.19]];

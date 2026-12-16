@@ -244,11 +244,11 @@
   "zone": "game"
  },
  {
-  "file": "wall_posters.glb",
+  "file": "corridor_film_prints.glb",
   "position": [
-   4.28,
-   1.6,
-   7.08
+   4.398,
+   1.735,
+   7.03
   ],
   "rotY": -90,
   "zone": "corridor",
@@ -288,11 +288,11 @@
   "tint": "#b08a3a"
  },
  {
-  "file": "exit_sign.glb",
+  "file": "corridor_exit_blade.glb",
   "position": [
-   3.8,
-   2.55,
-   3.52
+   2.86,
+   2.922,
+   3.8
   ],
   "rotY": 0,
   "zone": "game",

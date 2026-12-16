@@ -7,56 +7,17 @@ const bladeShapes = [
   { turn: 1.37, bend: 0.23, sway: 0.057 },
 ];
 
-function leafAtlas() {
-  const width = 112, height = 384;
-  const canvas = document.createElement('canvas');
-  canvas.width = width * bladeShapes.length;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  const pixels = ctx.createImageData(canvas.width, height);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < canvas.width; x++) {
-      const u = ((x % width) + 0.5) / width;
-      const phase = Math.floor(x / width) * 2.65;
-      const warp = y + 3.1 * Math.sin(u * 7 + y * 0.027 + phase)
-        + 1.7 * Math.sin(u * 19 - y * 0.072);
-      const mottling = Math.sin(warp * 0.43 + 1.45 * Math.sin(y * 0.073 + phase))
-        + 0.58 * Math.sin(warp * 0.81 + phase)
-        + 0.63 * Math.sin(x * 0.31 + y * 0.24) * Math.sin(y * 0.41)
-        + 0.65 * Math.sin(x * 0.85 + Math.cos(y * 0.38)) * Math.cos(warp * 0.70);
-      const light = THREE.MathUtils.smoothstep(mottling, 0.01, 1.85);
-      const rib = 2.4 * Math.sin(x * 1.2 + Math.sin(y * 0.014))
-        + 5*Math.sin(6.0*u+phase) + 2.2*Math.sin(51*u+.3*Math.sin(y*.01));
-      // Variable yellow-green margins follow the length of the sword leaf.
-      // The two sides of one leaf seldom carry equally wide stripes.
-      const margin=.069+.023*Math.sin(phase+2.3*(u>.5)+y*.010)
-        +.013*Math.sin(y*.046+phase+4*u);
-      const edge=1-THREE.MathUtils.smoothstep(Math.min(u,1-u),margin-.015,margin+.016);
-      const fleck=.5+.5*Math.sin(y*.16+phase)*Math.sin(x*1.19+y*.025);
-      const offset=(x+y*canvas.width)*4;
-      pixels.data[offset]=THREE.MathUtils.lerp(39+38*light+rib,179+39*fleck,edge);
-      pixels.data[offset+1]=THREE.MathUtils.lerp(51+40*light+rib,166+36*fleck,edge);
-      pixels.data[offset+2]=THREE.MathUtils.lerp(34+30*light+rib,60+31*fleck,edge);
-      pixels.data[offset+3] = 255;
-    }
-  }
-  ctx.putImageData(pixels, 0, 0);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
-}
-
 function bladeGeometry(shape, tile) {
   const positions = [], uvs = [], colors = [], indices = [];
-  const segments = 12;
+  const segments = 13;
   for (let row = 0; row <= segments; row++) {
     const t = row / segments;
     // Narrow basal sheaths leave the river stones visible between rosettes.
     const shoulder = THREE.MathUtils.smoothstep(t, -.03, .22);
     const tip = (1-t**(2.9+.20*tile))**1.14;
-    const halfWidth = .0009 + (.043+.003*tile)*(.34+.66*shoulder)*tip;
-    const turn = shape.turn * t * (.39 + .73*t);
+    const halfWidth = .0009 + (.048+.003*tile)*(.27+.73*shoulder)*tip;
+    const turn = shape.turn * (.38*Math.sin(t*Math.PI) + 1.42*t*t);
+    const wave = Math.sin(t*(7+tile)+tile*.88);
     const centerX = shape.sway*(.72*Math.sin(t*Math.PI*1.30)-.42*t)
       +.018*Math.sin(2.4*tile+t*9)*t*t;
     const centerZ = shape.bend * (t*t + 0.32 * Math.sin(2 * Math.PI * t));
@@ -67,12 +28,14 @@ function bladeGeometry(shape, tile) {
       const dx = side * halfWidth*(1-.37*rolled);
       // Rolled margins turn away from the window while the flatter faces
       // on either side of the central rib catch its long, narrow reflection.
-      const fold = halfWidth * (.57*rolled*side*side + (side===0 ? .47-.26*t : Math.abs(side)<1 ? .15-.10*t : .14*Math.sin(Math.PI*t)));
+      const rib = side===0 ? .57-.23*t : Math.abs(side)<1 ? .25-.12*t : 0;
+      const lip = Math.abs(side)===1 ? (.19+.18*side*wave)*Math.sin(Math.PI*t) : 0;
+      const fold = halfWidth * (.72*rolled*side*side + rib + lip);
       positions.push(centerX + dx * Math.cos(turn) + fold * Math.sin(turn), t,
         centerZ - dx * Math.sin(turn) + fold * Math.cos(turn));
       // Inner folds sit in the shade of the rosette. Exposed tips catch
       // diffuse daylight, especially on the side facing away from the fold.
-      const shade=.46+.50*THREE.MathUtils.smoothstep(t,0,.66)+.04*Math.abs(side);
+      const shade=.39+.57*THREE.MathUtils.smoothstep(t,0,.61)+.04*Math.abs(side);
       colors.push(shade,shade,shade);
       uvs.push((tile + 0.012 + 0.976 * (side+1)/2) / bladeShapes.length, t);
     }
@@ -117,7 +80,7 @@ function rolledShootGeometry() {
   });
   strip(3,(t,u)=>{
     const angle=u*5.64+.45;
-    const h=.032+.027*Math.sin(Math.PI*u)**2+.044*u**3;
+    const h=.025+.017*Math.sin(Math.PI*u)**2+.029*u**3;
     const r=.016+t*(.009+.006*u);
     return [r*Math.cos(angle),t*h,r*Math.sin(angle),t<.4?'#8e7456':u>.68?'#b89872':'#9e895c'];
   });
@@ -126,6 +89,34 @@ function rolledShootGeometry() {
   geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   geometry.setIndex(indices);geometry.computeVertexNormals();
   return geometry;
+}
+
+// The broad highlight on folded leaves in IMG_0209 follows the window as
+// the viewer moves. Supplement the room probe with the two bright display bays.
+export function reflectLeafWindows(material,bays,frontZ) {
+  const previous=material.onBeforeCompile;
+  const priorKey=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>priorKey+'/leaf-windows';
+  material.onBeforeCompile=function(shader,renderer){
+    previous.call(this,shader,renderer);
+    shader.uniforms.leafBayEdges={value:new THREE.Vector4(bays[0][0],bays[0][1],bays[1][0],bays[1][1])};
+    shader.uniforms.leafWindowZ={value:frontZ};
+    shader.fragmentShader='uniform vec4 leafBayEdges; uniform float leafWindowZ;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        vec3 eyeRay=normalize(vProbePosition-cameraPosition);
+        vec3 leafNormal=inverseTransformDirection(normal,viewMatrix);
+        vec3 bounce=reflect(eyeRay,leafNormal);
+        if(bounce.z>.025){
+          vec2 hit=vProbePosition.xy+bounce.xy*(leafWindowZ-vProbePosition.z)/bounce.z;
+          vec4 edges=smoothstep(leafBayEdges-.12,leafBayEdges+.12,vec4(hit.x));
+          float aperture=(edges.x-edges.y+edges.z-edges.w)*smoothstep(.55,1.3,hit.y)*(1.-smoothstep(3.8,4.42,hit.y));
+          float grazing=1.-clamp(dot(-eyeRay,leafNormal),0.,1.);
+          float coat=.033+.20*grazing*grazing;
+          outgoingLight+=aperture*coat*vec3(.48,.61,.75);
+        }
+        #include <opaque_fragment>`);
+  };
+  material.needsUpdate=true;
 }
 
 export function addSnakePlanting(group, beds, random) {
@@ -144,8 +135,8 @@ export function addSnakePlanting(group, beds, random) {
       for (let col = 0; col < runCount; col++) {
         const run = ((col + 0.5 + 0.33 * (row % 2) + 0.32 * (random()-0.5)) / runCount - 0.5) * (bed.length - 0.092);
         const cross = ((row + 0.5 + (random()-0.5)*0.45) / 8 - 0.5) * 0.412;
-        place(bed, run, cross, 0.589 + random() * 0.012);
-        pose.scale.set(0.039 + random()*0.016, 0.012 + random()*0.009, 0.022 + random()*0.015);
+        place(bed, run, cross, 0.589 + random() * 0.016);
+        pose.scale.set(0.034 + random()*0.016, 0.012 + random()*0.010, 0.023 + random()*0.015);
         pose.rotation.set((random()-.4)*.69, random()*Math.PI, (random()-.45)*.63);
         pose.updateMatrix();
         stones.push({ matrix: pose.matrix.clone(), shade: 0.65 + 0.35 * random() });
@@ -168,7 +159,7 @@ export function addSnakePlanting(group, beds, random) {
         const spread = j/7;
         const yaw = angle + j * 2.40 + random()*0.38;
         place(bed, run + 0.026*spread*Math.sin(yaw), cross + 0.026*spread*Math.cos(yaw), 0.585);
-        const outerArc=spread*spread*(.13+random()*.39);
+        const outerArc=spread*spread*(.10+random()*.32);
         pose.rotation.set(.025+outerArc, yaw, (random()-.5)*(.12+.24*spread));
         pose.scale.set(0.68 + spread*0.38 + random()*0.28,
           height * (0.98 - spread*0.44 + (random()-0.5)*0.17), 0.57 + random()*0.48);
@@ -178,9 +169,11 @@ export function addSnakePlanting(group, beds, random) {
     }
   }
 
-  const map=leafAtlas();
-  const leaf = new THREE.MeshStandardMaterial({ map, vertexColors:true, roughness:.40, envMapIntensity:.64, side:THREE.DoubleSide,
-    emissiveMap:map, emissive:'#867e51', emissiveIntensity:.37 });
+  const map=new THREE.TextureLoader().load(new URL('./textures/lobby-snake-blades.webp',import.meta.url).href);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.anisotropy=8;
+  const leaf = new THREE.MeshPhysicalMaterial({ map, vertexColors:true, roughness:.36, envMapIntensity:1.02, side:THREE.DoubleSide,
+    clearcoat:.60,clearcoatRoughness:.23,emissiveMap:map, emissive:'#867e51', emissiveIntensity:.37 });
   bladeShapes.forEach((shape, index) => {
     const leaves = new THREE.InstancedMesh(bladeGeometry(shape, index), leaf, blades[index].length);
     blades[index].forEach((matrix, i) => leaves.setMatrixAt(i, matrix));
