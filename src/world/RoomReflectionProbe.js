@@ -18,11 +18,16 @@ export class RoomReflectionProbe {
     };
   }
 
-  apply(material, { strength, blur, normalWeight = .15, backOpacity = 1 }) {
+  apply(material, { strength, blur, normalWeight = .15, backOpacity = 1, westWindow = null }) {
     material.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, this.uniforms, {
         roomFinish: { value: new THREE.Vector4(strength, blur, normalWeight, backOpacity) },
       });
+      if (westWindow) {
+        shader.uniforms.westWindowMap = { value: westWindow.map };
+        shader.uniforms.westWindowRect = { value: westWindow.rect };
+        shader.uniforms.roomPortal = { value: westWindow.portal };
+      }
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vRoomWorld;')
         .replace('#include <project_vertex>', `
@@ -37,6 +42,7 @@ export class RoomReflectionProbe {
           uniform vec2 roomOrigin, roomAxis;
           uniform vec4 roomFinish;
           uniform vec3 roomMin, roomMax, roomCapture;
+          ${westWindow ? 'uniform sampler2D westWindowMap; uniform vec4 westWindowRect; uniform vec3 roomPortal;' : ''}
           vec3 roomVector(vec3 world) {
             return vec3(dot(world.xz, roomAxis), world.y, dot(world.xz, vec2(-roomAxis.y, roomAxis.x)));
           }
@@ -54,6 +60,18 @@ export class RoomReflectionProbe {
           vec3 direction = normalize(roomPos + travel * ray - roomCapture);
           vec2 uv = vec2(atan(direction.z,direction.x) / (2.0 * PI) + .5, asin(clamp(direction.y,-1.0,1.0)) / PI + .5);
           vec3 reflected = textureLod(roomPanorama, uv, roomFinish.y).rgb;
+          ${westWindow ? `
+          // A small bright opening needs more angular detail than the room panorama.
+          vec3 hit = roomPos + travel * ray;
+          if (ray.x < 0. && hit.x < roomMin.x + .005) {
+            vec2 windowUv = (hit.zy - westWindowRect.xy) / westWindowRect.zw;
+            vec4 windowLight = texture2D(westWindowMap, windowUv);
+            // Only rays passing between the two café jambs can see the street.
+            float portalZ = roomPos.z + ray.z * (roomPortal.x-roomPos.x) / ray.x;
+            float clear = smoothstep(roomPortal.y,roomPortal.y+.04,portalZ)
+                        * (1.-smoothstep(roomPortal.z-.04,roomPortal.z,portalZ));
+            reflected = mix(reflected, windowLight.rgb, windowLight.a * clear);
+          }` : ''}
           float grazing = 1.0 - clamp(dot(-eyeRay, surfaceNormal), 0.0, 1.0);
           float weight = roomFinish.x * mix(roomFinish.z, 1.0, pow(grazing, 2.0));
           outgoingLight = mix(outgoingLight, reflected, weight);
@@ -61,6 +79,7 @@ export class RoomReflectionProbe {
           #include <opaque_fragment>
         `);
     };
+    material.customProgramCacheKey = () => westWindow ? 'room-panorama-window' : 'room-panorama';
     material.needsUpdate = true;
     return material;
   }

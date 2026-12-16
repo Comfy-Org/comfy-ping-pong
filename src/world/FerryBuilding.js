@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { allowFootprint } from './WalkableFootprint.js';
 import { facadeLettering } from './FacadeLettering.js';
-import { promenadeAggregate, promenadeFinishShader, galleryPostPitch, galleryPostLine, promenadeZone, allowBaysideWalk, buildBaysideWalk } from './FerryPromenade.js';
+import { promenadeAggregate, promenadeFinishShader, planterV, galleryPostPitch, galleryPostLine, promenadeZone, allowBaysideWalk, buildBaysideWalk } from './FerryPromenade.js';
 import { addMarketCartCollisions, buildMarketplace, marketFinish, marketBounds, marketZone } from './FerryMarketplace.js';
 import { northArcadeZone, allowNorthArcade, buildNorthArcade } from './FerryNorthArcade.js';
 import { sidePassages, allowSidePassages, buildSidePassages, outsideOpenings, passageZone } from './FerrySidePassages.js';
@@ -339,10 +339,16 @@ function galleryGlass(base) {
 function cafeShopGlass(base,aggregate) {
   const glass=base.clone();
   const wharf=new THREE.TextureLoader().load(new URL('./textures/ferry-cafe-wharf.webp',import.meta.url).href);
+  // Game-rendered elevations of the shrubs and table settings share a transparent
+  // atlas. Each row reflects at its own depth in front of the distant bay rail.
+  const furnishings=new THREE.TextureLoader().load(new URL('./textures/ferry-cafe-furniture.webp',import.meta.url).href);
+  furnishings.colorSpace=THREE.SRGBColorSpace;
+  furnishings.anisotropy=4;
   wharf.colorSpace=THREE.SRGBColorSpace;
   wharf.anisotropy=4;
   glass.onBeforeCompile=shader=>{
     shader.uniforms.wharfStrip={value:wharf};
+    shader.uniforms.cafeFurnishings={value:furnishings};
     shader.uniforms.pavementMap={value:aggregate};
     shader.uniforms.ferryOrigin={value:new THREE.Vector2(...origin)};
     shader.uniforms.ferryAxis={value:new THREE.Vector2(cs,sn)};
@@ -350,7 +356,12 @@ function cafeShopGlass(base,aggregate) {
       '#include <project_vertex>','#include <project_vertex>\nstorefront=(modelMatrix*vec4(transformed,1.)).xyz;');
     shader.fragmentShader=`varying vec3 storefront;
       uniform vec2 ferryOrigin, ferryAxis;
-      uniform sampler2D wharfStrip, pavementMap;
+      uniform sampler2D wharfStrip, pavementMap, cafeFurnishings;
+      vec3 reflectedFurniture(vec3 behind, vec2 uv, float base, float height){
+        if(any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.))))return behind;
+        vec4 furniture=texture2D(cafeFurnishings,vec2(uv.x,(base+height*uv.y)/364.));
+        return mix(behind,furniture.rgb,furniture.a);
+      }
       ${promenadeFinishShader}
       `+shader.fragmentShader.replace('#include <opaque_fragment>',`
         vec2 towardBay=vec2(ferryAxis.y,-ferryAxis.x);
@@ -370,6 +381,11 @@ function cafeShopGlass(base,aggregate) {
             vec2 uvFloor=(pavement+ferryOrigin)*vec2(1.,-1.)*${aggregate.repeat.x};
             sceneColor=texture2D(pavementMap,uvFloor).rgb*promenadeFinish(deck);
           }
+          float toPlanters=(${planterV}-dot(local,towardBay))/facing;
+          vec2 planterHit=vec2(dot(local,ferryAxis)+toPlanters*dot(ray.xz,ferryAxis),
+                               storefront.y+toPlanters*ray.y);
+          vec2 planterUV=(planterHit+vec2(38.7,0.))/vec2(15.,1.2);
+          sceneColor=reflectedFurniture(sceneColor,planterUV,264.,100.);
           // The gallery roof cuts off upward rays at its lip. Its nearer
           // columns pass in front of the reflected wharf as the viewer walks.
           float toColumn=(${galleryPostLine.toFixed(3)}-dot(local,towardBay))/facing;
@@ -383,6 +399,10 @@ function cafeShopGlass(base,aggregate) {
           vec3 bronze=mix(vec3(.078,.069,.057),vec3(.29,.26,.20),
                           1.-smoothstep(.0,.89,abs(offset/radius+.36)));
           sceneColor=mix(sceneColor,bronze,column);
+          float toTables=(58.8-dot(local,towardBay))/facing;
+          vec2 tableHit=vec2(dot(local,ferryAxis)+toTables*dot(ray.xz,ferryAxis),
+                             storefront.y+toTables*ray.y);
+          sceneColor=reflectedFurniture(sceneColor,(tableHit+vec2(38.7,0.))/vec2(15.5,3.2),0.,256.);
           float atLip=storefront.y+(59.25-dot(local,towardBay))*ray.y/facing;
           sceneColor=mix(sceneColor,vec3(.11,.104,.097),smoothstep(4.25,4.31,atLip));
           float limits=smoothstep(0.,.07,uv.x)*(1.-smoothstep(.93,1.,uv.x));
