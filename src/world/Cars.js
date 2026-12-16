@@ -200,7 +200,7 @@ export function makeCar(i, opts = {}) {
   }
   if (k.autonomous) addWaymoLettering(obj, k);
   for (const [x, z] of g.wheelAt) {
-    const w = new THREE.Mesh(g.wheel, spearSedan ? finishes?.curbAlloy ?? mats.wheel : mats.wheel);
+    const w = new THREE.Mesh(g.wheel, spearSedan ? finishes?.curbWheel ?? mats.wheel : mats.wheel);
     w.position.set(x, k.r, z);
     if (x < 0) w.scale.x = -1; // the rim face is modelled on +x; mirror it for the left side
     w.rotation.x = (i * 1.7 + x * 3 + z) % (Math.PI * 2); // so the spokes don't all line up
@@ -243,12 +243,25 @@ export class VehicleFinishes {
          metalnessFactor = mix(.025,.65,alloy);
          roughnessFactor = mix(.85,.28,alloy);`);
     };
+    // The wheel is silver-coated alloy with a clear finish. Its metal flakes
+    // reflect the curb scene, while the pale coating also scatters daylight.
+    this.curbWheel = new THREE.MeshPhysicalMaterial({vertexColors:true,envMap:this.envMap,
+      envMapIntensity:1.65,clearcoat:.58,clearcoatRoughness:.21});
+    this.curbWheel.onBeforeCompile = shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <metalnessmap_fragment>',`
+        #include <metalnessmap_fragment>
+        float coatMask=smoothstep(.15,.52,max(max(vColor.r,vColor.g),vColor.b));
+        metalnessFactor=mix(.06,.32,coatMask);
+        roughnessFactor=mix(.74,.29,coatMask);`).replace('#include <lights_physical_fragment>',`
+        #include <lights_physical_fragment>
+        material.clearcoat *= coatMask;`);
+    };
     this.paints = new Map();
   }
 
   setEnvironment(texture) {
     this.envMap = texture;
-    for (const material of [this.glass, this.tintedGlass, this.busGlass, this.rackMetal, this.parkedLens, this.curbAlloy, ...this.paints.values()]) {
+    for (const material of [this.glass, this.tintedGlass, this.busGlass, this.rackMetal, this.parkedLens, this.curbAlloy, this.curbWheel, ...this.paints.values()]) {
       material.envMap = texture;
       material.needsUpdate = true;
     }
@@ -712,7 +725,22 @@ function curbWheelFace(ri, h) {
     pos.setZ(i,pos.getZ(i)+.018*shoulder);
   }
   casting.computeVertexNormals();
-  parts.push(tint(casting.rotateX(-Math.PI/2).translate(0,h*.63,0),'#d0d2cf'));
+  // The face rolls gently across each spoke. Smooth the face normals to
+  // carry the window highlight along the cast edge without extra triangles.
+  const normals=casting.attributes.normal,normal=new THREE.Vector3();
+  const pitch=2*Math.PI/9;
+  for(let i=0;i<pos.count;i++){
+    if(normals.getZ(i)<.93)continue;
+    const x=pos.getX(i),y=pos.getY(i),r=Math.hypot(x,y);
+    if(r<.070 || r>ri-.008)continue;
+    const angle=Math.atan2(y,x),mid=Math.round((angle-Math.PI/2)/pitch-.5)*pitch+pitch/2+Math.PI/2;
+    const across=r*Math.sin(angle-mid);
+    const width=.014+.006*(1-THREE.MathUtils.smoothstep(r,.08,ri));
+    const slope=.25*THREE.MathUtils.clamp(across/width,-1,1);
+    normal.set(-.10*x/r-slope*Math.sin(mid),-.10*y/r+slope*Math.cos(mid),1).normalize();
+    normals.setXYZ(i,normal.x,normal.y,normal.z);
+  }
+  parts.push(tint(casting.rotateX(-Math.PI/2).translate(0,h*.63,0),'#e6e8e6'));
   const lip=new THREE.LatheGeometry([[ri-.006,h*.86],[ri-.004,h*.91],
     [ri+.001,h*.91],[ri+.004,h*.86],[ri+.003,h*.80]].map(([x,y])=>new THREE.Vector2(x,y)),64);
   parts.push(tint(lip,'#d2d1ca'));
