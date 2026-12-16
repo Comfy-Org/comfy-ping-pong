@@ -128,14 +128,36 @@ function lantern(batch,m){
     [3.56,.165],[3.585,.142],[3.615,.10],[3.638,.045],[3.675,.032],[3.693,0]],28);
 }
 
+// Pier 7, looking landward. The post is round between collars; the projecting
+// head plate is square beneath the ball. Hidden fixing sizes are estimates.
+function railingPost(batch, wall, paint) {
+  wall.box(paint, -.071,.071, 0,.014, -.071,.071);
+  turned(batch, paint, 0,0, [[.014,.066],[.031,.064],[.050,.052],
+    [.795,.047],[.802,.056],[.842,.056],[.853,.047],
+    [1.010,.047],[1.020,.057],[1.075,.057],[1.088,.065]], 16);
+  wall.box(paint, -.071,.071, 1.084,1.100, -.071,.071);
+  turned(batch, paint, 0,0, [[1.099,.061],[1.114,.055],[1.123,.036],
+    [1.139,.032],[1.143,.043],[1.154,.044],[1.162,.031],[1.171,.029]], 16);
+  const globe = [];
+  for (let i = 0; i <= 9; i++) {
+    const latitude = -1.12 + i * (Math.PI/2 + 1.12) / 9;
+    globe.push([1.229 + .064*Math.sin(latitude), .061*Math.cos(latitude)]);
+  }
+  turned(batch, paint, 0,0, globe, 20);
+}
+
 function railingPanel(batch,w,m){
   w.box(m.patina,0,1.8,.075,.11,-.028,.028);
   w.box(m.patina,0,1.8,.806,.847,-.032,.032);
   w.box(m.patina,0,1.8,1.02,1.062,-.036,.036);
   // The rubbed handrail is crowned. Below it each lozenge has a short
   // upright through its centre in line with the long picket.
-  w.box(m.cap,0,1.8,1.058,1.076,-.044,.044);
-  w.box(m.cap,0,1.8,1.076,1.087,-.033,.033);
+  const profile = [[-.044,1.058],[-.048,1.070],[-.043,1.080],[-.030,1.087],
+    [0,1.089],[.030,1.087],[.043,1.080],[.048,1.070],[.044,1.058]];
+  for (let i = 1; i < profile.length; i++) {
+    const [z0,y0] = profile[i-1], [z1,y1] = profile[i];
+    batch.quad(m.cap, [0,y0,z0], [1.8,y0,z0], [1.8,y1,z1], [0,y1,z1]);
+  }
   for(let i=0;i<12;i++){
     const x=(i+.5)*.15,mid=.935;
     w.box(m.iron,x-.009,x+.009,.103,1.027,-.011,.011);
@@ -198,15 +220,27 @@ function deckShade(){
 }
 
 function railBasket(batch,m){
-  const r=.29;
-  for(const [y,radius] of [[.12,.235],[.26,.247],[.34,.25],[.83,r],[1.035,r+.023]]){
-    turned(batch,m.iron,0,0,[[y-.018,radius],[y-.016,radius+.015],[y+.016,radius+.015],[y+.018,radius]],24);
+  // The north-side photograph resolves the open crosses under the rim and
+  // the concentric base bands through the pickets. Their depths are estimates.
+  const sideCount = 22;
+  function point(index, radius, height) {
+    const angle = 2 * Math.PI * index / sideCount;
+    return [radius * Math.cos(angle), height, radius * Math.sin(angle)];
   }
-  for(let i=0;i<22;i++){
-    const a=2*Math.PI*i/22,c=Math.cos(a),s=Math.sin(a);
-    beam(batch,m.cap,[.235*c,.115,.235*s],[r*c,1.045,r*s],.013);
+  turned(batch,m.fascia,0,0,[[.102,.237],[.118,.255],[.142,.255],[.160,.243],
+    [.234,.245],[.242,.259],[.261,.259],[.268,.245]],32);
+  turned(batch,m.iron,0,0,[[.265,.247],[.273,.254],[.303,.254],[.309,.244],[.309,0]],32);
+  turned(batch,m.iron,0,0,[[.855,.286],[.863,.295],[.881,.295],[.886,.284]],32);
+  turned(batch,m.cap,0,0,[[1.009,.285],[1.014,.310],[1.024,.317],
+    [1.042,.315],[1.049,.307],[1.049,.285],[1.042,.279],[1.015,.279],[1.009,.285]],32);
+  for (let i = 0; i < sideCount; i++) {
+    beam(batch,m.iron,point(i,.24,.30),point(i,.289,1.022),.013);
+    const knot = point(i+.5,.291,.947);
+    for (const end of [i,i+1]) {
+      beam(batch,m.patina,point(end,.286,.879),knot,.009);
+      beam(batch,m.patina,knot,point(end,.295,1.019),.009);
+    }
   }
-  turned(batch,m.fascia,0,0,[[.11,.232],[.145,.235],[.146,0]],24);
 }
 
 export function pierSevenReflectors(){
@@ -273,6 +307,22 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
     globe:new THREE.MeshPhongMaterial({color:'#bdb6ab',emissive:'#35312e',specular:'#ede4d6',shininess:36,
       transparent:true,opacity:.84,depthWrite:false,side:THREE.FrontSide}),
     slats:['#a0968b','#b3aba0','#978d85'].map(col=>solid(col))};
+  const loader = new THREE.TextureLoader();
+  const capGrain = loader.load(new URL('./textures/pier-seven-handrail.webp', import.meta.url).href);
+  capGrain.wrapS = capGrain.wrapT = THREE.RepeatWrapping;
+  capGrain.colorSpace = THREE.SRGBColorSpace;
+  capGrain.repeat.set(1 / 1.8, 6);
+  capGrain.anisotropy = 4;
+  m.cap.color.set('#ffffff');
+  m.cap.map = capGrain;
+  m.cap.userData.groundTiling = true;
+  const paint = loader.load(new URL('./textures/pier-seven-cast-paint.webp', import.meta.url).href);
+  paint.wrapS = paint.wrapT = THREE.RepeatWrapping;
+  paint.colorSpace = THREE.SRGBColorSpace;
+  paint.repeat.set(3.0, 2.4);
+  const postPaint = solid('#eaedea', .58);
+  postPaint.map = paint;
+  postPaint.userData.wallTiling = true;
   finishPierTimber({tx:1,tz:0},...m.slats);
   // Local X runs with the board. Across the seat each slat samples a
   // different part of the weathered grain.
@@ -318,15 +368,11 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
     for(let j=0;j<n;j++){
       const pos=[left[0]+w.tx*span*j,left[1]+w.tz*span*j];
       panels.push(placement(pos,yaw,span/1.8));
-      posts.push(placement(pos));
+      posts.push(placement(pos,yaw));
     }
   }
   instanceFixture(parent,'Pier 7 lattice rail',panels,(b,w)=>railingPanel(b,w,m));
-  instanceFixture(parent,'Pier 7 railing post',posts,b=>turned(b,m.patina,0,0,[[0,.065],[.033,.07],
-    [.06,.046],[.795,.044],[.803,.055],[.851,.055],[.859,.044],
-    [1.018,.044],[1.025,.058],[1.079,.058],[1.088,.044],[1.106,.05],
-    [1.119,.032],[1.146,.029],[1.152,.047],[1.169,.046],[1.186,.028],
-    [1.197,.044],[1.22,.059],[1.244,.061],[1.266,.052],[1.287,.034],[1.296,0]],14));
+  instanceFixture(parent,'Pier 7 railing post',posts,(b,w)=>railingPost(b,w,postPaint));
   instanceFixture(parent,'Pier 7 lamps',lampSites.map(p=>placement(xy(p))),b=>lantern(b,m));
   const benchFinish = {slats:m.slats, iron:solid('#364e50',.42), rubbed:solid('#72898a',.36)};
   benchFinish.iron.emissive.set('#182823');
