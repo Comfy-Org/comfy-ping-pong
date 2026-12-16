@@ -39,6 +39,8 @@ const ZONES = [
   { id: 'roof-lookout', name: 'Lookout', minX: 14, maxX: 20, minZ: -20.5, maxZ: -14 },
 ];
 const ROOF_ZONE = { id: 'roof', name: 'The Roof' };
+/** The office models the roof's furniture is copied from (_furniture). */
+const FROM_OFFICE = ['sofa.glb', 'lounge_chair.glb', 'beanbag.glb', 'potted_tree.glb', 'high_top_table.glb', 'shop_stool.glb'];
 
 export class Rooftop {
   constructor(game, explore) {
@@ -63,7 +65,8 @@ export class Rooftop {
 
   /** Builds it the first time (the view takes a moment); resolves when it's ready. */
   ready() {
-    return (this._built ??= this._build().catch((e) => {
+    // (Its furniture is copied from the office's, which may not be in yet if you began on the street: Game.borrow.)
+    return (this._built ??= Promise.resolve(this.game.borrow?.(FROM_OFFICE)).then(() => this._build()).catch((e) => {
       console.error('rooftop', e);
       this._built = null;
     }));
@@ -778,7 +781,7 @@ export class Rooftop {
   }
 
   _prop(file, x, z, rot, solid) {
-    const src = this.game.arena.props?.find((p) => p.file === file);
+    const src = this.game.arena.props?.find((p) => p.file === file) ?? this.game.arena.lent?.get(file); // (lent: Game.borrow)
     if (!src) return null;
     const obj = src.obj.clone(true);
     obj.position.set(x, src.obj.position.y, z);

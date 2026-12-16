@@ -50,7 +50,7 @@ const SHADOW_MAP = 1024;
 /** Used only if office_layout.json is missing. */
 const FALLBACK_LAYOUT = [{ file: 'room_shell.glb' }, { file: 'pingpong_table.glb' }, { file: 'pingpong_net.glb' }];
 
-async function fetchLayout() {
+export async function fetchLayout() {
   try {
     const res = await fetch(LAYOUT_URL);
     if (!res.ok) throw new Error(res.status);

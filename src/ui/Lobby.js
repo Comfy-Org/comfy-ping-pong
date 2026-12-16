@@ -1,5 +1,7 @@
+import './lobby.css';
 import { NetSession } from '../net/NetSession.js';
-import { ROSTER, PICKS, lineupFor } from '../characters/roster.js';
+import { ROSTER, PICKS } from '../characters/roster.js';
+import { PLACES, loadStart, saveStart } from '../game/Places.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
 const newCode = () => Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
@@ -15,54 +17,84 @@ export const loadPick = () => {
     return 'matt';
   }
 };
+export { loadStart };
 
-const startKey = 'start';
-/** Where you begin: up in the office on the 17th floor, or down on the street outside. */
-const STARTS = { office: { name: 'The office', where: '17th floor', go: 'Enter the office' }, street: { name: 'Street level', where: 'Spear St', go: 'Start on the street' } };
-export const loadStart = () => {
-  try {
-    const v = localStorage.getItem(startKey);
-    return v in STARTS ? v : 'office';
-  } catch {
-    return 'office';
-  }
+/** The narrator's switch, as audio/Narrator.js keeps it (he isn't fetched until the game is). */
+const narrator = {
+  get on() {
+    try {
+      return localStorage.getItem('narrator') === '1';
+    } catch {
+      return false;
+    }
+  },
+  set on(v) {
+    try {
+      localStorage.setItem('narrator', v ? '1' : '0');
+    } catch {}
+  },
 };
 
+/** How much of the count is the game's code arriving (the rest is the place: game/Loading.js). */
+const CODE = 0.06;
+
 /**
- * Start menu: pick your character and where you start, then walk into the office (the computer
- * is around for ping pong and chess), host an online room, or join one by code/link.
+ * The start screen. It's the first thing there is, and all there is until you've chosen: your
+ * character, and where you begin (game/Places.js). No 3D and no world are behind it; the game's
+ * own code isn't even on the page. Pressing the button fetches the code (boot.js) and then that
+ * one place, behind a card with a count, and you're let in when it's ready to walk about in.
+ * It's also where an online room is hosted or joined (by code or link): the same, then a wait for
+ * the other player.
  */
 export class Lobby {
-  constructor(root, game) {
-    this.game = game;
+  constructor(root) {
+    /** Made once you've said where to begin (boot.js). */
+    this.game = null;
     this.pick = loadPick(); // a character id (see PICKS)
-    this.start = loadStart(); // 'office' or 'street'
+    this.start = loadStart(); // a place (see PLACES)
     this.el = document.createElement('div');
     this.el.className = 'lobby';
     root.appendChild(this.el);
+    /** What you last pressed with here, a finger or a mouse. (The touch controls aren't fetched yet to see it: boot.js tells them.) */
+    this.pointer = null;
+    window.addEventListener('pointerdown', (e) => (this.pointer = e.pointerType), true);
   }
 
   showMenu(error = '') {
+    // (With a game already made for a room that then couldn't be joined: the menu is a fresh page, with nothing behind it.)
+    if (this.game) {
+      try {
+        sessionStorage.setItem('notice', error);
+      } catch {}
+      location.href = location.pathname;
+      return;
+    }
     this._show();
     this.el.innerHTML = `
       <div class="card menu">
         <h1>Matt <span>vs</span> Deep</h1>
         ${error ? `<p class="err">${error}</p>` : ''}
-        <p class="label">Choose your character</p>
-        <div class="chars">${PICKS.map((id) => ROSTER[id])
-          .map(
-            (d) => `<button type="button" class="char${d.id === this.pick ? ' on' : ''}" data-id="${d.id}" style="--c:#${d.color.toString(16).padStart(6, '0')}">
-              <i><img src="/portraits/${d.id}.webp" alt="" width="84" height="84" draggable="false" /></i><b>${d.name}</b><small>${d.handedness}-handed</small></button>`
-          )
-          .join('')}</div>
-        <p class="label">Start at</p>
-        <div class="starts">${Object.entries(STARTS)
-          .map(([id, s]) => `<button type="button" class="start${id === this.start ? ' on' : ''}" data-id="${id}" aria-pressed="${id === this.start}"><b>${s.name}</b><small>${s.where}</small></button>`)
-          .join('')}</div>
-        <button data-a="ai" class="primary">${STARTS[this.start].go}</button>
-        <label class="toggle"><input type="checkbox" data-a="narr" ${this.game.narrator?.on ? 'checked' : ''}/> Narrator <kbd>C</kbd></label>
-        <button data-a="host">Host an online game</button>
-        <form class="join"><input name="code" placeholder="Room code" maxlength="8" autocomplete="off" /><button>Join</button></form>
+        <div class="part who">
+          <p class="label">Choose your character</p>
+          <div class="chars">${PICKS.map((id) => ROSTER[id])
+            .map(
+              (d) => `<button type="button" class="char${d.id === this.pick ? ' on' : ''}" data-id="${d.id}" aria-pressed="${d.id === this.pick}" style="--c:#${d.color.toString(16).padStart(6, '0')}">
+                <i><img src="/portraits/${d.id}.webp" alt="" width="84" height="84" draggable="false" /></i><b>${d.name}</b><small>${d.handedness}-handed</small></button>`
+            )
+            .join('')}</div>
+        </div>
+        <div class="part where">
+          <p class="label">Start at</p>
+          <div class="starts">${Object.entries(PLACES)
+            .map(([id, s]) => `<button type="button" class="start${id === this.start ? ' on' : ''}" data-id="${id}" aria-pressed="${id === this.start}"><b>${s.name}</b><small>${s.where}</small></button>`)
+            .join('')}</div>
+          <button data-a="ai" class="primary">${PLACES[this.start].go}</button>
+        </div>
+        <div class="part more">
+          <label class="toggle"><input type="checkbox" data-a="narr" ${narrator.on ? 'checked' : ''}/> Narrator <kbd>C</kbd></label>
+          <button data-a="host">Host an online game</button>
+          <form class="join"><input name="code" placeholder="Room code" maxlength="8" autocomplete="off" /><button>Join</button></form>
+        </div>
       </div>`;
     this.el.querySelectorAll('.char').forEach((b) => {
       b.onclick = () => {
@@ -70,24 +102,25 @@ export class Lobby {
         try {
           localStorage.setItem(pickKey, this.pick);
         } catch {}
-        this.el.querySelectorAll('.char').forEach((x) => x.classList.toggle('on', x === b));
+        this.el.querySelectorAll('.char').forEach((x) => {
+          x.classList.toggle('on', x === b);
+          x.setAttribute('aria-pressed', x === b);
+        });
       };
     });
     this.el.querySelectorAll('.start').forEach((b) => {
       b.onclick = () => {
         this.start = b.dataset.id;
-        try {
-          localStorage.setItem(startKey, this.start);
-        } catch {}
+        saveStart(this.start);
         this.el.querySelectorAll('.start').forEach((x) => {
           x.classList.toggle('on', x === b);
           x.setAttribute('aria-pressed', x === b);
         });
-        this.el.querySelector('[data-a=ai]').textContent = STARTS[this.start].go;
+        this.el.querySelector('[data-a=ai]').textContent = PLACES[this.start].go;
       };
     });
     const narr = this.el.querySelector('[data-a=narr]');
-    narr.onchange = () => this.game.narrator?.setOn(narr.checked, { quiet: true });
+    narr.onchange = () => (narrator.on = narr.checked);
     this.el.querySelector('[data-a=ai]').onclick = () => this.playAI();
     this.el.querySelector('[data-a=host]').onclick = () => this.connect(newCode());
     this.el.querySelector('form').onsubmit = (e) => {
@@ -95,119 +128,174 @@ export class Lobby {
       const code = e.target.code.value.trim().toUpperCase();
       if (code) this.connect(code);
     };
+    this._fetchCode();
   }
 
   hide() {
     this.el.hidden = true;
-    this.game.warmup.hurry = false;
+    if (this.game) this.game.warmup.hurry = false;
   }
 
-  /** A card is over the game: a good time for it to get things ready (render/Warmup.js). */
+  /** A card is up: where there's a game under it, a good time for it to get things ready (render/Warmup.js). */
   _show() {
     this.el.hidden = false;
-    this.game.warmup.hurry = true;
+    if (this.game) this.game.warmup.hurry = true;
+  }
+
+  // ------------------------------------------------------------------ loading
+
+  /**
+   * The game's code, fetched once. Asked for a moment after the menu's first drawn, while you're
+   * reading it: only the code, which every place needs. It makes nothing (no picture, no world)
+   * until boot() is called with where you've chosen.
+   */
+  _fetchCode() {
+    if (this._code || this._asked) return;
+    this._asked = true;
+    const go = () => this._codeNow().catch(() => {});
+    if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 1500 });
+    else setTimeout(go, 400);
+  }
+
+  _codeNow() {
+    this._code ??= import('../boot.js');
+    // (A dropped connection: asked for again the next time, not remembered as failed.)
+    this._code.catch(() => (this._code = null));
+    return this._code;
   }
 
   /**
-   * Waits for the office and its people to be here and ready to draw (game/Loading.js), with a
-   * count, so you aren't walking about while they land. Straight through if they already are.
-   * Resolves false if you went back to the menu instead.
+   * The card with the count. It stays up through all of it (the code, the place's files, building it,
+   * getting it ready to draw); `this._count.stop()` takes its timer away.
    */
-  _whenLoaded() {
-    const loading = this.game.loading;
-    if (!loading || loading.done) return Promise.resolve(true);
+  _counting() {
+    if (this._count) return;
     this._show();
+    const place = PLACES[this.start];
     this.el.innerHTML = `
-      <div class="card loading">
-        <p class="wait">Setting up the office… <b></b></p>
-        <div class="bar"><i></i></div>
-        <button data-a="go" class="ghost" hidden>Start anyway</button>
+      <div class="card loading" role="status" aria-live="polite">
+        <p class="wait"><span class="what">${place.loading}…</span> <b>0%</b></p>
+        <div class="bar" role="progressbar" aria-label="${place.loading}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+        <p class="hint"></p>
         <button data-a="back" class="ghost">Back</button>
       </div>`;
     const pct = this.el.querySelector('.wait b');
-    const bar = this.el.querySelector('.bar i');
-    const go = this.el.querySelector('[data-a=go]');
-    return new Promise((resolve) => {
-      const since = performance.now();
-      const end = (ok) => {
-        clearInterval(timer);
-        resolve(ok);
-      };
-      const tick = () => {
-        if (loading.done) return end(true);
-        const f = loading.fraction;
-        pct.textContent = `${Math.round(f * 100)}%`;
-        bar.style.width = `${f * 100}%`;
-        // A slow connection: you can go in now, and have things turn up round you as they used to.
-        if (performance.now() - since > 8000) go.hidden = false;
-      };
-      const timer = setInterval(tick, 120);
-      tick();
-      go.onclick = () => end(true);
-      this.el.querySelector('[data-a=back]').onclick = () => {
-        end(false);
-        this.showMenu();
-      };
-    });
-  }
-
-  /** True if the table already has your pick's two players; otherwise reloads with them. */
-  _ensureLineup() {
-    const want = lineupFor(this.pick);
-    if (want.characters.map((c) => c.id).join(',') === this.game.lineup) return want.side;
-    try {
-      sessionStorage.setItem('autoEnter', '1');
-    } catch {}
-    location.reload();
-    return null;
-  }
-
-  async playAI() {
-    const side = this._ensureLineup();
-    if (side === null) return;
-    if (!(await this._whenLoaded())) return;
-    this.hide();
-    history.replaceState(null, '', location.pathname);
-    const g = this.game;
-    g.setDemo(false);
-    g.setLocalSide(side);
-    g.resetMatch();
-    this._intoOffice();
+    const bar = this.el.querySelector('.bar');
+    const hint = this.el.querySelector('.hint');
+    const since = performance.now();
+    let shown = 0;
+    const tick = () => {
+      const loading = this.game?.loading;
+      // (Until the code's here there's nothing to ask: it creeps, to show it's alive.)
+      const f = loading ? CODE + (1 - CODE) * loading.fraction : CODE * Math.min(0.9, (performance.now() - since) / 3000);
+      shown = Math.max(shown, f);
+      const n = Math.min(100, Math.round(shown * 100));
+      pct.textContent = `${n}%`;
+      bar.setAttribute('aria-valuenow', n);
+      bar.firstElementChild.style.width = `${shown * 100}%`;
+      // Nothing's arrived for a while: say so, rather than sit there looking stuck.
+      const quiet = loading ? loading.quietFor : performance.now() - since;
+      hint.textContent = quiet > 8000 && (!loading || loading.fetching) ? 'Still fetching it: the connection is slow.' : '';
+    };
+    const timer = setInterval(tick, 100);
+    tick();
+    this._count = { stop: () => (clearInterval(timer), (this._count = null)), tick };
+    // Back is a fresh start screen: whatever was half-built goes with the page.
+    this.el.querySelector('[data-a=back]').onclick = () => {
+      this._count?.stop();
+      this._gone = true;
+      location.href = location.pathname;
+    };
   }
 
   /**
-   * Everyone starts out walking around: in the office, where the ping-pong table is one of the
-   * spots, or (your choice on the menu) down on the street, with the elevator to come up by.
+   * Fetches the game's code and makes the game for where you've chosen, then waits for that place to be
+   * there and built (game/Loading.js: prepare). The count is on screen throughout. Resolves with the game.
    */
-  _intoOffice() {
+  async _prepare({ online = false } = {}) {
+    this._counting();
+    try {
+      if (!this.game) {
+        const { boot } = await this._codeNow();
+        if (this._gone) return null;
+        this.game = boot({ lobby: this, pick: this.pick, start: this.start, online });
+      }
+      await this.game.loading.prepare();
+    } catch (e) {
+      console.error('[start]', e);
+      this._count?.stop();
+      this.game ? this._failed() : this.showMenu('Couldn’t fetch the game. Check the connection and try again.');
+      return null;
+    }
+    return this._gone ? null : this.game;
+  }
+
+  /** The game was made but its place couldn't be: nothing to go on with, so the page starts again. */
+  _failed() {
+    this._show();
+    this.el.innerHTML = '<div class="card"><p class="err">Something went wrong setting that up.</p><button data-a="back" class="primary">Start again</button></div>';
+    this.el.querySelector('[data-a=back]').onclick = () => (location.href = location.pathname);
+  }
+
+  /**
+   * Puts you in the place (game/Loading.js: arrive), and when it's ready to be looked at takes the
+   * card away and hands you the controls. Not before: until then nothing you press moves anything.
+   */
+  async _begin() {
+    const g = this.game;
+    this._counting();
+    try {
+      await g.loading.arrive();
+    } catch (e) {
+      console.error('[start]', e);
+      this._count?.stop();
+      return this._failed();
+    }
+    this._count?.tick();
+    this._count?.stop();
+    this.hide();
+    g.begin();
+    this._welcome();
+  }
+
+  /** You're in: who you are and how to walk, once the place has said its name. */
+  _welcome() {
     const g = this.game;
     const you = `You're ${g.players[g.localSide].def.name}`;
     // (On a touch screen there's a stick under your left thumb: ui/TouchControls.js.)
     const touch = document.body.classList.contains('touch');
     const walk = touch ? 'Left thumb walks · right thumb looks' : 'Walk with WASD';
-    const office = () => g.hud.message(you, touch ? walk : `${walk} · F at a table to play`, 3);
-    if (this.start !== 'street') {
-      g.explore.enter({ start: true });
-      return office();
-    }
-    g.explore.enter({ start: 'street' });
-    // The street takes a moment to put up: this stays over the office until it's there.
-    this._show();
-    this.el.innerHTML = '<div class="card"><p class="wait">Heading down to Spear St…</p></div>';
-    g.explore
-      .startOnStreet()
-      // (…and until what's down there is ready to draw: the first look round isn't the time to find out.)
-      .then((there) => (there ? Promise.resolve(g.backstage.arrive('lobby')).then(() => g.warmup.settled(6000)).then(() => there) : there))
-      .then((there) => {
-        this.hide();
-        if (!there) return office();
-        // (Once the street's said its name.)
-        setTimeout(() => g.explore.world === 'lobby' && g.hud.message(you, `${walk} · the office is up the elevator, on 17`, 4), 1700);
-      });
+    const place = g.explore.world === 'lobby' ? g.place : PLACES.office; // (the office, if the street couldn't be put up)
+    if (place.world === 'office') return g.hud.message(you, touch ? walk : `${walk} · F at a table to play`, 3);
+    const tip = place.tip ? `${walk} · ${place.tip}` : walk;
+    setTimeout(() => g.explore.world === 'lobby' && g.hud.message(you, tip, 4), 1700);
   }
 
-  connect(code, tries = 0) {
+  async playAI() {
+    if (this._busy) return;
+    this._busy = true;
+    const g = await this._prepare();
+    if (!g) return void (this._busy = false);
+    history.replaceState(null, '', location.pathname);
+    await this._begin();
+  }
+
+  // ------------------------------------------------------------------ online
+
+  /**
+   * Host or join the room `code`. The game is fetched and its place put up first, so that by the time
+   * the two of you are introduced both are ready to go: from there it's as it always was.
+   */
+  async connect(code, tries = 0) {
     history.replaceState(null, '', `?room=${code}`);
+    if (!this.game?.loading.prepared) {
+      if (this._busy) return;
+      this._busy = true;
+      const g = await this._prepare({ online: true });
+      this._busy = false;
+      if (!g) return;
+      this._count?.stop();
+    }
     this._panel(`<p>Connecting to room <b>${code}</b>…</p>`);
     // Online play is Matt vs Deep for now (both ends need the same two characters).
     const net = new NetSession(code, this.pick === 'deep' ? 1 : 0);
@@ -215,14 +303,12 @@ export class Lobby {
     const start = (side, sendStart) => {
       if (started) return;
       started = this._started = true;
-      this.hide();
-      this.game.setDemo(false);
       this.game.goOnline(net, side);
       if (sendStart) {
         net.send({ t: 'start' });
         this.game.resetMatch();
       }
-      this._intoOffice();
+      this._begin();
     };
     net.on('welcome', (m) => {
       if (m.peer) start(m.side, false); // opponent is already waiting; they'll send 'start'
@@ -268,8 +354,9 @@ export class Lobby {
     this._show();
     this.el.innerHTML = `<div class="card">${html}<button data-a="back" class="ghost">Back</button></div>`;
     this.el.querySelector('[data-a=back]').onclick = () => {
-      this.game.goOffline();
-      location.search ? (location.href = location.pathname) : this.showMenu();
+      this.game?.goOffline();
+      // (A game's been made for the room: the menu is a fresh page, with nothing behind it.)
+      location.search || this.game ? (location.href = location.pathname) : this.showMenu();
     };
   }
 }

@@ -12,6 +12,7 @@ import { Fridge, FRIDGES } from './Fridge.js';
 import { Elevator, ELEVATOR_SPOT } from './Elevator.js';
 import { Rooftop } from './Rooftop.js';
 import { Lobby } from './Lobby.js';
+import { liftHall } from './OfficeWorkspace.js';
 
 /**
  * Free-roam ("explore") mode: walk your avatar around the office.
@@ -32,8 +33,9 @@ import { Lobby } from './Lobby.js';
 export const ROOM = { minX: -3.6, maxX: 2.95, minZ: -6.35, maxZ: 5.75, ceiling: 2.85 };
 const RADIUS = 0.26;
 /**
- * Where a street-level start puts you (startOnStreet): the Spear St sidewalk in front of the
- * building's doors, facing them. In the street's own frame (Lobby.js: DOORS, FRONT_Z).
+ * Where a street-level start puts you unless it's told otherwise (startOnStreet; the places to
+ * choose from are in game/Places.js): the Spear St sidewalk in front of the building's doors,
+ * facing them. In the street's own frame (Lobby.js: DOORS, FRONT_Z).
  */
 const STREET_START = { x: 5.6, z: 12.3, yaw: Math.PI };
 /** Other characters' footprint (shoulders are wider than the walker's feet circle, but this feels fair). */
@@ -86,6 +88,9 @@ export class Explore {
     this.cinematic = null;
 
     game.officeReady.then(() => this._buildWorld());
+    // Beginning somewhere else, the office isn't fetched until the elevator's first ride up to it (Game.loadOffice):
+    // the other floors and the elevator between them are here from the start, without it.
+    if (game.place && game.place.world !== 'office') this._buildFloors();
     this._bindInput(game.renderer.domElement);
   }
 
@@ -171,11 +176,24 @@ export class Explore {
     this.spots.push(...this.seats.spots());
     // The elevator in the lift lobby, and where it goes: up to the roof, or down to
     // the lobby and out onto the street.
+    if (this.elevator) {
+      // It was put up before the office was (you began on the street, and this is the first ride up, behind the
+      // car's doors): the wall round its doorway is cut again, out of the office's own.
+      this.elevator.officeWall.removeFromParent();
+      this.elevator._cutGameRoomWall();
+      liftHall.place(this.elevator.officeWall);
+    } else this._buildFloors();
+    this.spots.push(this.elevator.spot('office'));
+    this.camRects = [...this.camRects, ...this.elevator.officeCamRects];
+  }
+
+  /** The roof, the street, and the elevator that goes between them and the office. (None of them is built until it's wanted.) */
+  _buildFloors() {
     this.rooftop = new Rooftop(this.game, this);
     this.lobby = new Lobby(this.game, this);
-    this.elevator = new Elevator(this.game, this, { office: { enter() {}, leave() {} }, roof: this.rooftop, lobby: this.lobby });
-    this.spots.push(this.elevator.spot());
-    this.camRects = [...this.camRects, ...this.elevator.officeCamRects];
+    // (The office is the scene itself: nothing to swap. Called for before it's in, its files are sent for, to be put up behind the car's doors.)
+    const office = { ready: () => void this.game.prefetchOffice?.(true), enter() {}, leave() {} };
+    this.elevator = new Elevator(this.game, this, { office, roof: this.rooftop, lobby: this.lobby });
   }
 
   /** The place you stand to play, for each side. */
@@ -305,11 +323,12 @@ export class Explore {
   }
 
   /**
-   * Begin at street level instead of on the 17th floor: on the Spear St sidewalk, facing the
-   * building's doors. Call it straight after enter(). Resolves true once you're there, and
-   * false if the street couldn't be put up (you're in the office, as usual).
+   * Begin at street level instead of on the 17th floor: at `at` ({ x, z, yaw }, one of the places
+   * in game/Places.js), or on the Spear St sidewalk facing the building's doors. Call it straight
+   * after enter(). Resolves true once you're there, and false if the street couldn't be put up
+   * (you're in the office, as usual).
    */
-  async startOnStreet() {
+  async startOnStreet(at = STREET_START) {
     const me = this.game.players[this.game.localSide];
     // Nothing moves while the street's built.
     const hold = (this.cinematic = { update() {} });
@@ -322,10 +341,10 @@ export class Explore {
     if (this.cinematic === hold) this.cinematic = null;
     const w = me.walk;
     if (!there || !w || !this.active || this.world !== 'lobby') return false;
-    // Outside the doors, if that's still open sidewalk; else where the elevator lets you out.
-    const { x, z } = STREET_START;
-    const clear = this.lobby.zoneAt(x, z)?.id === 'street' && !this.colliders.some((c) => x > c.minX - 0.4 && x < c.maxX + 0.4 && z > c.minZ - 0.4 && z < c.maxZ + 0.4);
-    const at = clear ? STREET_START : { x: ELEVATOR_SPOT.x - 0.9, z: ELEVATOR_SPOT.z, yaw: -Math.PI / 2 };
+    // There, if that's still open ground you can stand on; else where the elevator lets you out.
+    const { x, z } = at;
+    const clear = this.rects.some((r) => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) && !this.colliders.some((c) => x > c.minX - 0.4 && x < c.maxX + 0.4 && z > c.minZ - 0.4 && z < c.maxZ + 0.4);
+    if (!clear) at = { x: ELEVATOR_SPOT.x - 0.9, z: ELEVATOR_SPOT.z, yaw: -Math.PI / 2 };
     w.pos.x = at.x;
     w.pos.z = at.z;
     w.yaw = at.yaw;
@@ -334,8 +353,9 @@ export class Explore {
     this.yaw = at.yaw + Math.PI;
     this.pitch = 0.25;
     const back = this.dist * Math.cos(this.pitch);
-    this._camLook.set(at.x, 1.45, at.z);
-    this._camPos.set(at.x + Math.sin(this.yaw) * back, 1.45 + Math.sin(this.pitch) * this.dist, at.z + Math.cos(this.yaw) * back);
+    const eye = 1.45 + (this.lobby.groundAt?.(at.x, at.z) ?? 0); // (the ground isn't level out here)
+    this._camLook.set(at.x, eye, at.z);
+    this._camPos.set(at.x + Math.sin(this.yaw) * back, eye + Math.sin(this.pitch) * this.dist, at.z + Math.cos(this.yaw) * back);
     return true;
   }
 

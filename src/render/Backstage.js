@@ -38,12 +38,15 @@ import * as THREE from 'three';
 const waiting = []; // jobs that have stopped to let a frame through
 let until = 0; // this turn ends then
 let live = false; // is a game giving turns out? (Without one, jobs run straight through, as they used to.)
-let rush = false; // a floor's being waited for under a card, with no picture to keep moving: straight through, too
+let rush = false; // a floor's being waited for under a card, with no picture to keep moving: on it goes, stopping only to let the card's count be redrawn
+let pause = 0; // (under a card: when the builders next stop for that)
 let mark = 0;
 let timing = false; // (a piece is only timed if it began in a turn: a job's first runs from wherever it was asked for)
 
 /** What the pieces have cost (for the checks: `game.backstage.stats`). */
-export const stats = { steps: 0, turns: 0, ms: 0, longest: 0, long: [] };
+export const stats = { steps: 0, turns: 0, ms: 0, longest: 0, long: [], breaths: 0 };
+const COUNT = 100; // ms between the stops a count is redrawn in
+const NEAR = 90; // m from the elevator: having begun out on the street, the building's other floors aren't touched until you're this near it
 
 function note(now) {
   const d = now - mark;
@@ -60,8 +63,14 @@ function note(now) {
  * time left in this turn, and otherwise waits here until the game gives it another.
  */
 export function breathe() {
-  if (!live || rush) return undefined;
+  stats.breaths++; // (how far a build has got, for the start screen's count: game/Loading.js)
+  if (!live) return undefined;
   const now = performance.now();
+  if (rush) {
+    if (now < pause) return undefined;
+    pause = now + COUNT;
+    return new Promise((go) => setTimeout(go, 0));
+  }
   note(now);
   if (now < until) return undefined;
   return new Promise((go) => waiting.push(go));
@@ -347,6 +356,7 @@ export class Backstage {
     this._met = new WeakSet(); // worlds you've arrived in before
     this._arrival = null;
     live = true;
+    rush = !!game.curtain;
   }
 
   /** True while the picture's to be left as it is (Game.update doesn't draw). */
@@ -364,8 +374,8 @@ export class Backstage {
       const moving =
         (ex.stick && (ex.stick.x || ex.stick.y)) || KEYS.some((k) => ex.keys?.has(k)) || (w && w.speed > 0.05) || performance.now() - (ex._lastLook ?? -1e9) < 350;
       this._still = moving ? 0 : this._still + dt;
-      // (A start on the street: the card stays up until the street's there, so it's built in one go, as it always was.)
-      rush = !!ex.elevator?._busy && ex.cinematic !== ex.elevator;
+      // (Behind the start screen's card there's no picture to keep moving: what's wanted is built as fast as it can be.)
+      rush = !!g.curtain || (!!ex.elevator?._busy && ex.cinematic !== ex.elevator);
       this._begin(dt);
       this._reveal();
       const ms = this._turn();
@@ -398,6 +408,7 @@ export class Backstage {
     const g = this.game;
     const ex = g.explore;
     const lift = ex.elevator;
+    if (g.curtain) return 50; // the start screen's card is up, and nothing's drawn under it
     if (rush || g.warmup.hurry) return 30; // a menu or a card is over the game
     if (lift && ex.cinematic === lift) {
       if (lift._shake > 0 && lift.doorT < 0.02) return 20; // shut in the car, on the way: there's the wall to look at
@@ -415,16 +426,32 @@ export class Backstage {
     if (g.loading && !g.loading.done) return;
     if (!(g.warmup.hurry || g.explore.active)) return;
     if (rush || this._arrival) return void (this._since = 0); // (one floor at a time: the one that's wanted now first)
+    // Having begun somewhere out on the street, the place you chose is all there is until you come back to the
+    // building: at the far end of the waterfront its other floors are megabytes for somewhere you may never go.
+    if (!this._nearBuilding()) return void (this._since = 0);
     if ((this._since += dt) < 1.5) return;
     this._began = true;
     // (Asked to save data: they're fetched and built when you call the elevator, as before.)
     if (typeof navigator !== 'undefined' && navigator.connection?.saveData) return;
     const ex = g.explore;
+    // (Having begun on the street, the street's there already. The office is the big one: it's only fetched here,
+    // to wait in the browser's cache, and put together when the elevator first takes you up: `_office`.)
+    if (!g.officeIn) g.prefetchOffice?.();
     // The roof first: it's where the elevator offers to take you, and the smaller job.
     Promise.resolve()
       .then(() => ex.rooftop?.ready())
       .then(() => ex.lobby?.ready())
       .catch((e) => console.warn('[backstage]', e));
+  }
+
+  /** In the building, or on the street within a short walk of its elevator. */
+  _nearBuilding() {
+    const g = this.game;
+    const ex = g.explore;
+    if (g.officeIn || ex.world !== 'lobby') return true;
+    const w = g.players[g.localSide]?.walk;
+    const lift = ex.elevator?.spot('lobby');
+    return !w || !lift || Math.hypot(w.pos.x - lift.x, w.pos.z - lift.z) < NEAR;
   }
 
   /**
@@ -434,6 +461,7 @@ export class Backstage {
   async arrive(to) {
     const g = this.game;
     const ex = g.explore;
+    if (to === 'office') return this._office();
     const world = { lobby: ex.lobby, roof: ex.rooftop }[to];
     if (this.off || g.warmup.off || !world?.group || this._met.has(world)) return;
     this._met.add(world);
@@ -441,6 +469,28 @@ export class Backstage {
       await this._arrive(world, to);
     } catch (e) {
       this._fail(e); // (the ride mustn't wait on it, or fail with it)
+    }
+  }
+
+  /**
+   * The elevator's on its way up to an office that isn't in yet (you began on the street, so only the street was
+   * loaded). It's fetched and put up now, behind the car's shut doors, which don't open until it's there; how far
+   * along it is shows meanwhile. On every ride after that, and wherever you began in the office, there's nothing to do.
+   */
+  async _office() {
+    const g = this.game;
+    if (g.officeIn || this._officeAsked) return;
+    this._officeAsked = true;
+    const since = performance.now();
+    const timer = setInterval(() => performance.now() - since > 1200 && g.hud.message('', `Setting up the office… ${Math.round(g.loading.officeFraction * 100)}%`, 1), 200);
+    try {
+      await g.loading.office();
+    } catch (e) {
+      console.warn('[backstage]', e); // (the doors open on whatever is there)
+    } finally {
+      clearInterval(timer);
+      g.hud.message('');
+      this.officeTook = performance.now() - since; // (for the checks)
     }
   }
 
@@ -453,7 +503,7 @@ export class Backstage {
       held.push({ o, mask: o.layers.mask });
       o.layers.mask = 0;
     });
-    const arrival = (this._arrival = { to, held, t0: performance.now(), phase: 'shaders', done: null, lights: null, pictureHeld: 0, shaders: 0, used: 0, batches: 0 });
+    const arrival = (this._arrival = { to, held, total: held.length, t0: performance.now(), phase: 'shaders', done: null, lights: null, pictureHeld: 0, shaders: 0, used: 0, batches: 0 });
     // What's still showing (the car, you) needs its shaders again for this floor's lights. They're started a few
     // at a time, and the picture's left as it is until the browser has them built, rather than stopped for them.
     this._held = performance.now() + 2500;
@@ -496,7 +546,7 @@ export class Backstage {
     const now = performance.now();
     const gone = g.explore.world !== a.to;
     const late = now - a.t0 > 20000;
-    const card = g.warmup.hurry; // (nothing to keep moving: it may take as long over a frame as it likes)
+    const card = g.warmup.hurry || g.curtain; // (nothing to keep moving: it may take as long over a frame as it likes)
     if (a.phase !== 'reveal' && !gone && !late) {
       if (card) g.warmup.update(50);
       return;

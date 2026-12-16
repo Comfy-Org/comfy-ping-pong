@@ -1,0 +1,48 @@
+# Checks
+
+End-to-end checks that drive the real game in a real browser (Chromium, through Playwright), with
+emulated fingers at phone sizes and a mouse and keys at desktop size. They need the game running
+somewhere, and say where with `--url=` (or `GAME_URL`):
+
+```sh
+npm run dev -- --port 5180            # or: npm run build && npm run preview
+tests/run-all.sh http://localhost:5180/        # everything, one suite after another; logs in tests/logs/
+node tests/start-test.mjs --url=http://localhost:5180/ --only=desktop   # one of them
+```
+
+Playwright isn't one of the game's own packages. `tests/env.mjs` looks for it next to this folder
+(`npm i --no-save playwright`), then in `PLAYWRIGHT_DIR`, then in whatever `npx playwright` has
+already fetched (`~/.npm/_npx`). It needs a browser with a real graphics card behind it: the checks
+time frames.
+
+Run one suite at a time. Each prints `PASS`/`FAIL` lines and a total, and exits non-zero on a failure.
+The phone layouts are the Surface Duo open (626×890 upright, 890×626 on its side) at 3 pixels a point
+with a touch screen, and most suites hold the CPU back ×4 for them; desktop is 1280×800.
+
+| Suite | What it holds the game to |
+| --- | --- |
+| `start-test.mjs` | The start screen has nothing behind it (no game, no picture, no world fetched). Each of the five places: a count while it loads that only goes up, no moving until it's ready, the old stand-in ping-pong room never showing, landing where you chose, only that place fetched. The elevator's first ride up after a street start (the office arrives behind its doors). Back. A room hosted and joined from its link. `--shots` saves the start screen and the loading card. |
+| `ttfp.mjs` | Not a pass/fail: times page load → first playable frame, per layout and place. See below. |
+| `touch-test.mjs`, `touch-extras.mjs` | The touch controls at six phone sizes: stick, look, pinch, run, the action pills, the options sheet, seats, a desk computer, the hoop; and that a desktop with a mouse and keys is as it was. |
+| `quality-test.mjs` | The picture setting on a phone and a desktop, the wait before you're let in, the TV left off on a phone. |
+| `hints-test.mjs` | Edge hints: where they stand, when they show, their cost. |
+| `elevator-test.mjs` | The other floors are built a little a frame, and the first elevator ride doesn't stop for them. `--mode=stand\|call\|street`. |
+| `scooter-test.mjs`, `scooter-remote.mjs` | The scooters with the real controls (`scooter-lib.mjs` has the route finder and autopilot the others borrow), and two players seeing each other ride. |
+| `bocce-test.mjs`, `bocce-physics-test.mjs` | Bocce with the real controls, and its rules and physics without a browser. |
+
+Screenshots go to `screenshots/` at the top of the repo (`--out=` or `SHOTS_DIR` to put them elsewhere).
+
+## Time to first playable frame
+
+```sh
+node tests/ttfp.mjs --url=http://localhost:5181/ --kinds=portrait,desktop --starts=office,street,bocce,ferry,pier39 --runs=3
+node tests/ttfp.mjs --url=… --net=lte        # none | wifi | lte | flight (Chrome's own throttle)
+```
+
+A new browser for every run, so nothing is cached and no shader is compiled. From inside the page, on
+its own clock: the start screen's first frame; then the place and the button are pressed the frame
+after they appear (no time reading the menu); then the first frame with the card gone, you standing in
+the place you asked for, and nothing holding you still, plus one more frame so that one has been drawn.
+It then pushes the stick (or W) to check you really can move, and reports what was fetched by then.
+Measure against a production build (`npm run preview`): the dev server sends the code as hundreds of
+separate files, which says little about a real load.

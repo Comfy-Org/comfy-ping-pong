@@ -1,42 +1,22 @@
-import { Game } from './game/Game.js';
 import { Lobby } from './ui/Lobby.js';
-import { TV } from './world/TV.js';
-import { Narrator } from './audio/Narrator.js';
-import { lineupFor } from './characters/roster.js';
-import { loadPick } from './ui/Lobby.js';
-import { TouchControls } from './ui/TouchControls.js';
 
-const app = document.getElementById('app');
-const lineup = lineupFor(loadPick());
-const game = new Game(app, { characters: lineup.characters });
-game.lineup = lineup.characters.map((c) => c.id).join(',');
-game.start();
-game.setDemo(true); // AI vs AI plays behind the menu
-const tv = new TV(game); // purz.tv on the office wall
-game.tv = tv;
-game.narrator = new Narrator(game); // C toggles the dramatic narrator
-
-const lobby = new Lobby(document.body, game);
-const touch = new TouchControls(game, lobby); // a stick and buttons, where there's a finger and no keys
+// The start screen, and nothing else. No 3D, no world, none of the game's own code: all of that is fetched once
+// you've said where to begin (ui/Lobby.js, then boot.js), and only for the place you chose.
+const lobby = new Lobby(document.body);
 const room = new URLSearchParams(location.search).get('room');
 if (room) lobby.connect(room.toUpperCase());
-else if (consumeAutoEnter()) lobby.playAI(); // picked someone not at the table yet: we reloaded with them
-else lobby.showMenu();
+else lobby.showMenu(notice());
 
-function consumeAutoEnter() {
+/** Something the last page left to be said on this one (a room that couldn't be joined). */
+function notice() {
   try {
-    const v = sessionStorage.getItem('autoEnter');
-    sessionStorage.removeItem('autoEnter');
-    return v === '1';
+    const text = sessionStorage.getItem('notice') ?? '';
+    sessionStorage.removeItem('notice');
+    return text;
   } catch {
-    return false;
+    return '';
   }
 }
 
-// Handy for debugging from the console.
-// TODO(dev): the rest of the dev view + `window.__dev` test/benchmark hooks. See TODO.md (Dev tooling).
-// The debug view (collision boxes, seat hulls, FPS) is in src/dev/DebugView.js: press ` or add ?debug.
-window.game = game;
+// Handy for debugging from the console. (`game`, `tv` and `touch` join it once there's a game: boot.js.)
 window.lobby = lobby;
-window.tv = tv;
-window.touch = touch;

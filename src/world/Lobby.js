@@ -224,7 +224,7 @@ export class Lobby {
 
   /** Builds it the first time; resolves when it's ready. */
   ready() {
-    return (this._built ??= Promise.all([loadJson('/assets/view/street.json').catch((e) => (console.warn('lobby', e), null)), loadJson('/assets/view/bayview.json').catch(() => null), loadCars(), withDeadline(loadSproChair(), 8000).catch(e => (console.warn('SPRO chair', e), null))])
+    return (this._built ??= Promise.all([loadJson('/assets/view/street.json').catch((e) => (console.warn('lobby', e), null)), loadJson('/assets/view/bayview.json').catch(() => null), loadCars(), withDeadline(loadSproChair(), 8000).catch(e => (console.warn('SPRO chair', e), null)), this.game.borrow?.(['office_chair_mesh.glb'])]) // (borrow: the desk's chair is the office's, which may not be in yet. game/Game.js)
       .then(([street, bay, , chair]) => this._build(street, bay, chair))
       .catch((e) => {
         console.error('lobby', e);
@@ -2587,7 +2587,7 @@ export class Lobby {
   }
 
   _prop(file, x, z, rot, solid) {
-    const src = this.game.arena.props?.find((p) => p.file === file);
+    const src = this.game.arena.props?.find((p) => p.file === file) ?? this.game.arena.lent?.get(file); // (lent: Game.borrow)
     if (!src) return null;
     const obj = src.obj.clone(true);
     obj.position.set(x, src.obj.position.y, z);

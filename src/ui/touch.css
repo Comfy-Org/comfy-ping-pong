@@ -1,33 +1,9 @@
 /*
  * Touch controls (src/ui/TouchControls.js): the stick, the run button, the action pills and the
  * options sheet. They wait for body.touch, which TouchControls puts on once there's a finger.
- * The first part is for any screen: it keeps a finger from scrolling or zooming the page, and
- * the menu from being cut off where it's taller than the screen.
+ * (What keeps a finger from scrolling or zooming the page, and the start screen's own layout on a
+ * phone, are in lobby.css: they're wanted before any of this is fetched.)
  */
-
-/* ------------------------------------------------------------- the page */
-
-/* Nothing pans, pinches or bounces: the page is the game. (index.html's viewport says the same.) */
-html, body { touch-action: none; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
-body { -webkit-tap-highlight-color: transparent; }
-
-/* The start menu, taller than the screen (a phone on its side): it scrolls, from its top. */
-.lobby { align-items: start; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain;
-         padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px))
-                  max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
-.lobby .card { margin: auto 0; }
-/* On a short, wide screen its two halves sit side by side: who and where, then the buttons. */
-@media (max-height: 640px) and (min-width: 600px) {
-  .lobby { grid-template-columns: minmax(0, 700px); }
-  .lobby .card.menu { display: block; columns: 2; column-gap: 22px; padding: 18px 22px; }
-  .lobby .card.menu > * { break-inside: avoid; margin: 0 0 10px; }
-  .lobby .card.menu > h1 { column-span: all; font-size: 26px; margin-bottom: 12px; }
-  .lobby .card.menu > button { display: block; width: 100%; }
-  .lobby .card.menu > .primary { break-before: column; padding-block: 16px; }
-  .lobby .card.menu > :last-child, .lobby .card.menu > .starts { margin-bottom: 0; }
-  .lobby .card.menu .char { padding: 10px 6px; }
-  .lobby .card.menu .char i { width: min(64px, 100%); }
-}
 
 /* ------------------------------------------------- the HUD under a thumb */
 

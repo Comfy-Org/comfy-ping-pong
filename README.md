@@ -9,7 +9,7 @@ npm run dev      # http://localhost:5173
 swipe sideways through contact to aim · hold the button at contact for a power shot ·
 `1 2 3` difficulty · `P` AI vs AI · `G` aim-assist ring · `M` mute · `C` narrator · `R` restart.
 
-The start screen is a character select: pick **Matt**, **Deep** or **Steven** (remembered) and where you start (also remembered): **The office**, on the 17th floor, or **Street level**, on the Spear St sidewalk outside the building's doors, with the elevator inside to come up by. Then **Enter the office** (or **Start on the street**).
+The start screen is the first thing on the page, and all there is until you've chosen: pick **Matt**, **Deep** or **Steven** (remembered) and where you start (also remembered; `src/game/Places.js`): **The office**, on the 17th floor; **Spear St**, on the sidewalk outside the building's doors, with the elevator inside to come up by; the **Bocce courts** by One Market; the **Ferry Building**; or **Pier 39**. Then **Enter the office** (or **Start at …**). No 3D and no world are loaded behind it: the game's code is fetched once you've read the menu, and the place you chose, and only that, once you press the button.
 Steven plays against Deep; online games are Matt vs Deep for now.
 You start out walking around the office; the ping-pong table is one of the spots (walk up and press **F**).
 Online, each player gets the character they picked if it's free (the relay falls back to the other one).
@@ -101,13 +101,17 @@ it. **⋯ → Picture** is Low / Auto / High: Auto is that lighter picture, High
 shadows and edge smoothing too. `?quality=low|auto|high` in the address does the same anywhere. A desktop is
 untouched unless you ask.
 
-On any device, the menu's Enter button waits (with a count) until the office and its people have arrived and are
-ready to draw (`src/game/Loading.js`, `src/render/Warmup.js`), so nothing lands around you or stops the picture
-the first time you turn to look at it.
+On any device, the start screen's button puts up a card with a count, and you're let in when the place you chose
+has arrived, is built and is ready to draw (`src/boot.js`, `src/game/Loading.js`, `src/render/Warmup.js`), so
+nothing lands around you or stops the picture the first time you turn to look at it. Until then nothing is drawn
+and nothing you press moves you. Only that place is loaded: starting in the office fetches no street, and starting
+anywhere on the street fetches the street and your own character, not the office (about 14 MB less). The office
+is then put up behind the elevator's doors on its first ride to 17; near the building its files are fetched ahead,
+quietly, so that ride has little to wait for.
 
-The street and the roof aren't waited for. They're put up a little a frame behind your back
-(`src/render/Backstage.js`): behind the menu, once you've stood still for a second, and shut in the elevator car;
-never while you walk, look about, ride or play. So they're usually there before you call the elevator, and the
+The building's other floors aren't waited for. They're put up a little a frame behind your back
+(`src/render/Backstage.js`): once you're in the building (or on the street near it) and have stood still for a
+second, and shut in the elevator car; never while you walk, look about, ride or play. So they're usually there before you call the elevator, and the
 first ride no longer stops the picture for seconds while they're built. Arriving on a floor for the first time,
 what's out there is sent to the graphics card a few things a frame while the floors are counted, before the doors
 open. The builders' steps are the pieces (`await breathe()` between them in `world/Lobby.js`,
@@ -270,7 +274,8 @@ texture laid over the front of `wall_tv.glb`. Each player's TV runs independentl
 
 ## Online multiplayer
 
-The start menu can **host** a room (you get a 4-letter code + share link) or **join** one.
+The start screen can **host** a room (you get a 4-letter code + share link) or **join** one. Either way your
+place is loaded first, then the room is joined, and you're both let in when the other player's there.
 The first player in a room is Matt, the second is Deep. A tiny WebSocket relay runs inside
 the Vite server (`server/relay.js`); all game logic stays in the browsers:
 
@@ -333,8 +338,16 @@ src/
   render/Quality.js         how rich a picture to draw: a phone's is lighter (Low / Auto / High)
   render/Warmup.js          shaders built and pictures sent before you first look at a thing
   render/Backstage.js       the street and the roof built a little a frame, and ready before the elevator's doors open
-  game/Loading.js           what the menu waits for before it lets you in
+  main.js                   the start screen and nothing else; boot.js (the game itself) is fetched once you've chosen
+  game/Places.js            where you can begin: the office, Spear St, the bocce courts, the Ferry Building, Pier 39
+  game/Loading.js           what the start screen waits for before it lets you in: the one place you chose
 ```
 
 Hooks: `game.on('hit' | 'point' | 'pointStart' | 'gameOver', fn)` for camera shake, replays,
 commentary, etc.
+
+## Checks
+
+End-to-end checks that drive the real game in a browser (touch at phone sizes, mouse and keys on a desktop) are
+in `tests/`: the start screen and loading, touch controls, picture quality, edge hints, the elevator, scooters
+and bocce, plus a timer for page load → first playable frame. `tests/README.md` says how to run them.

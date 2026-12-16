@@ -1,0 +1,97 @@
+/*
+ * The start screen (src/ui/Lobby.js): who you are, where you begin, and the count while that place
+ * loads. It's the first thing on the page and it has nothing behind it: no 3D, no world. Those are
+ * fetched once you've chosen, so it's a solid screen, not a pane of glass over a game.
+ */
+
+/* ------------------------------------------------------------- the page */
+
+/* Nothing pans, pinches or bounces: the page is the game. (index.html's viewport says the same.) */
+html, body { touch-action: none; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+body { -webkit-tap-highlight-color: transparent; }
+
+/* ------------------------------------------------------------- the screen */
+
+.lobby { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; align-items: start; justify-content: center;
+         grid-template-columns: minmax(0, 380px); color: #fff; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain;
+         background: radial-gradient(120% 90% at 50% 0%, #1b2233 0%, #10131a 62%);
+         /* Clear of the notch, the rounded corners and the home bar; taller than the screen, it scrolls from its top. */
+         padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px))
+                  max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.lobby[hidden] { display: none; }
+.lobby * { box-sizing: border-box; }
+.lobby .card { width: 100%; margin: auto 0; background: rgba(24, 29, 42, 0.94); border-radius: 16px; padding: 24px;
+               display: flex; flex-direction: column; gap: 10px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); }
+.lobby h1 { margin: 0 0 8px; font-size: 32px; letter-spacing: -0.02em; text-align: center; }
+.lobby h1 span { opacity: 0.5; font-weight: 500; font-size: 0.7em; }
+.lobby p { margin: 0; line-height: 1.4; }
+.lobby button, .lobby input { font: inherit; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.15);
+               padding: 11px 14px; background: rgba(255, 255, 255, 0.06); color: #fff; }
+.lobby button { cursor: pointer; font-weight: 600; }
+.lobby button:hover { background: rgba(255, 255, 255, 0.12); }
+.lobby button:focus-visible, .lobby input:focus-visible { outline: 2px solid #7fb0ff; outline-offset: 2px; }
+.lobby button.primary { background: #3b82f6; border-color: #3b82f6; }
+.lobby button.primary:hover { background: #4f8ff7; }
+.lobby button.ghost { background: transparent; border-color: transparent; opacity: 0.7; }
+.lobby .join, .lobby .link { display: flex; gap: 8px; }
+.lobby .join input, .lobby .link input { flex: 1; min-width: 0; text-transform: uppercase; }
+.lobby .link input { text-transform: none; font-size: 13px; }
+.lobby .code { font-size: 20px; letter-spacing: 0.12em; }
+.lobby .hint { font-size: 13px; opacity: 0.7; }
+.lobby .err { color: #fca5a5; }
+.lobby .label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; }
+.lobby .toggle { display: flex; align-items: center; gap: 8px; font-size: 14px; opacity: 0.85; cursor: pointer; padding: 2px 2px; }
+.lobby .toggle input { width: 16px; height: 16px; padding: 0; accent-color: #3b82f6; }
+.lobby kbd { font: 11px ui-monospace, monospace; padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); }
+
+/* ------------------------------------------------------------- the menu */
+
+/* Three parts: who, where, and the rest. One under another on a tall screen. */
+.lobby .menu .part { display: flex; flex-direction: column; gap: 10px; }
+.lobby .chars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.lobby .char { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 8px; border-width: 2px; }
+.lobby .char i { width: min(84px, 100%); aspect-ratio: 1; margin-bottom: 4px; border-radius: 50%; overflow: hidden;
+                 background: var(--c); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08); }
+.lobby .char img { display: block; width: 100%; height: 100%; transform-origin: 50% 100%; transition: transform 0.15s ease-out; }
+.lobby .char:hover img, .lobby .char.on img { transform: scale(1.08); }
+.lobby .char small { opacity: 0.55; font-weight: 500; font-size: 12px; text-transform: capitalize; }
+.lobby .char.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); }
+/* The places: the office across the top (it's where the game began), the street's four in pairs under it. */
+.lobby .starts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.lobby .start { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 8px; border-width: 2px; min-height: 48px; }
+.lobby .start:first-child { grid-column: 1 / -1; }
+.lobby .start small { opacity: 0.55; font-weight: 500; font-size: 12px; text-align: center; }
+.lobby .start.on { border-color: #3b82f6; background: rgba(59, 130, 246, 0.18); }
+
+/* On a short, wide screen (a phone on its side, a laptop's window): who on the left, where on the right. */
+@media (max-height: 780px) and (min-width: 600px) {
+  .lobby { grid-template-columns: minmax(0, 720px); }
+  .lobby .card.menu { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'title title' 'err err' 'who where' 'more where';
+                      column-gap: 24px; row-gap: 12px; padding: 18px 22px; align-items: start; }
+  .lobby .card.menu > h1 { grid-area: title; font-size: 26px; margin: 0; }
+  .lobby .card.menu > .err { grid-area: err; }
+  .lobby .card.menu > .who { grid-area: who; }
+  .lobby .card.menu > .where { grid-area: where; }
+  .lobby .card.menu > .more { grid-area: more; }
+  .lobby .card.menu .char { padding: 10px 6px; }
+  .lobby .card.menu .char i { width: min(64px, 100%); }
+  .lobby .card.menu .primary { padding-block: 14px; }
+}
+
+/* ------------------------------------------------------------- loading */
+
+.lobby .wait { opacity: 0.8; animation: lobby-pulse 1.4s ease-in-out infinite; }
+.lobby .loading { gap: 12px; }
+.lobby .loading .wait { animation: none; opacity: 1; display: flex; justify-content: space-between; gap: 12px; font-weight: 600; }
+.lobby .loading .wait b { font-variant-numeric: tabular-nums; opacity: 0.75; font-weight: 600; }
+.lobby .bar { position: relative; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.lobby .bar i { display: block; height: 100%; width: 0; border-radius: 4px; background: #3b82f6; transition: width 0.25s ease-out; }
+/* A sheen runs along it the whole time. It's moved by the compositor (a transform), so it keeps going through the
+   moments when the page itself is too busy building to redraw the count: the bar never looks stuck. */
+.lobby .bar::after { content: ''; position: absolute; inset: 0; width: 40%; border-radius: 4px;
+                     background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+                     animation: lobby-sheen 1.2s linear infinite; will-change: transform; }
+.lobby .loading .hint:empty { display: none; }
+@keyframes lobby-pulse { 50% { opacity: 0.35; } }
+@keyframes lobby-sheen { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .lobby .bar::after { animation: none; display: none; } .lobby .wait { animation: none; } }

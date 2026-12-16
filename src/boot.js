@@ -1,0 +1,31 @@
+import { Game } from './game/Game.js';
+import { TV } from './world/TV.js';
+import { Narrator } from './audio/Narrator.js';
+import { lineupFor } from './characters/roster.js';
+import { TouchControls } from './ui/TouchControls.js';
+
+/**
+ * The game itself: everything with three.js in it. The start screen (ui/Lobby.js) fetches this file
+ * once you've chosen, and calls boot() with who you are and where you begin. That place is all the
+ * game then loads (game/Loading.js); the screen's count follows it, and you're let in at the end.
+ *
+ * `online`: there'll be another player (both characters are wanted from the start).
+ */
+export function boot({ lobby, pick, start, online = false }) {
+  const app = document.getElementById('app');
+  const lineup = lineupFor(pick);
+  const game = new Game(app, { characters: lineup.characters, side: lineup.side, start, online });
+  game.lineup = lineup.characters.map((c) => c.id).join(',');
+  game.start();
+  const tv = new TV(game); // purz.tv on the office wall
+  game.tv = tv;
+  game.narrator = new Narrator(game); // C toggles the dramatic narrator
+  const touch = new TouchControls(game, lobby); // a stick and buttons, where there's a finger and no keys
+  if (lobby.pointer === 'touch') touch.enable(); // (it was a finger that pressed the start screen's button, before these were here to see it)
+
+  // Handy for debugging from the console.
+  // TODO(dev): the rest of the dev view + `window.__dev` test/benchmark hooks. See TODO.md (Dev tooling).
+  // The debug view (collision boxes, seat hulls, FPS) is in src/dev/DebugView.js: press ` or add ?debug.
+  Object.assign(window, { game, tv, touch });
+  return game;
+}

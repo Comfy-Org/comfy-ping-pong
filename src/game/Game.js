@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PHYSICS, PLAY, SPIN, SUPER } from '../config.js';
 import { buildArena } from '../entities/Arena.js';
-import { loadOffice } from '../entities/Office.js';
+import { loadOffice, fetchLayout } from '../entities/Office.js';
 import { Ball } from '../entities/Ball.js';
 import { Character } from '../characters/Character.js';
 import { ROSTER } from '../characters/roster.js';
@@ -27,6 +27,7 @@ import { EdgeHints } from '../world/EdgeHints.js';
 import { Scooters } from '../world/Scooter.js';
 import { Bocce } from './Bocce.js';
 import { Backstage } from '../render/Backstage.js';
+import { PLACES } from './Places.js';
 
 /** Split a spin vector into topspin (+) / backspin (−) and sidespin, relative to travel. */
 function spinParts(vel, spin) {
@@ -40,8 +41,21 @@ function spinParts(vel, spin) {
  *  any live phase → (rule broken) → pointOver → serveReady | gameOver
  */
 export class Game {
-  constructor(container, { characters = [ROSTER.matt, ROSTER.deep], difficulty = 'medium' } = {}) {
+  /**
+   * `start`: where you begin (game/Places.js). It's all that's fetched and built at first: the office if you
+   * begin in it, and otherwise the street, with the office left until the elevator first takes you up to it.
+   * `side`: which of the two characters is yours. `online`: someone else will be the other one.
+   */
+  constructor(container, { characters = [ROSTER.matt, ROSTER.deep], difficulty = 'medium', side = 0, start = 'office', online = false } = {}) {
     this.container = container;
+    /** Where you chose to begin: a place id, and the place (game/Places.js). */
+    this.startAt = start in PLACES ? start : 'office';
+    this.place = PLACES[this.startAt];
+    /**
+     * Down until the place you chose is ready and you're standing in it (ui/Lobby.js lifts it: begin()).
+     * Behind it nothing's drawn to the screen, nothing's played, and no key does anything.
+     */
+    this.curtain = true;
     // (A phone draws a lighter picture than a desk: render/Quality.js.)
     this.renderer = new THREE.WebGLRenderer({ antialias: quality.profile.antialias });
     this.resolution = new DynamicResolution(this.renderer, quality.profile); // sets the pixel ratio
@@ -56,14 +70,24 @@ export class Game {
     this._lookAt = new THREE.Vector3(0, 0.78, -0.35);
 
     this.arena = buildArena(this.scene);
-    this.officeReady = loadOffice(this.scene, this.arena);
+    // The floor, table and net that buildArena makes are stand-ins, for an office whose models can't be had.
+    // They used to be what you saw first, until the models landed on top of them (the old ping-pong room, for
+    // a moment at every start). Now they're out of sight unless they're needed (_standIns).
+    for (const part of Object.values(this.arena.parts)) for (const mesh of part) mesh.visible = false;
+    /** Resolves once the office is in: at the start if you begin there, or when it's first asked for (loadOffice). */
+    this.officeReady = new Promise((arrived) => (this._officeArrived = arrived));
     this.officeReady.then(() => this._officeIn());
+    if (this.place.world === 'office') this.loadOffice();
+    else this._roomLights = []; // (the street's lights and glass are fitted to the picture setting without waiting for the office's)
     this.warmup = new Warmup(this.renderer, this.scene, this.camera);
+    this.warmup.hurry = true; // (the start screen's card is up: it may take longer over each frame)
     this.backstage = new Backstage(this); // the street and the roof, got ready a little a frame
     // (On a phone, whatever's added has its pictures sized before it's first drawn.)
     this.scene.addEventListener('childadded', (e) => quality.name !== 'high' && fitTextures(e.child));
     this.ball = new Ball(this.scene);
-    this.players = characters.map((def, side) => new Character(def, side));
+    // (Beginning on the street by yourself, the one who waits at the table upstairs isn't fetched until the office is.)
+    const later = this.place.world !== 'office' && !online;
+    this.players = characters.map((def, i) => new Character(later && i !== side ? { ...def, model: null } : def, i));
     // Footsteps: the floor under each step decides the sound.
     // A step on the other side of the game room's walls from the camera sounds muffled.
     for (const p of this.players) {
@@ -123,6 +147,7 @@ export class Game {
     this.scooters = new Scooters(this); // parked out on the street, to ride
     this.bocce = new Bocce(this); // the two courts by One Market, to play on
 
+    if (side !== this.localSide) this.setLocalSide(side);
     this._applyViewpoint();
     this._bindKeys();
     this.bigHeads = false;
@@ -149,6 +174,112 @@ export class Game {
   start() {
     this.resetMatch();
     this.renderer.setAnimationLoop(() => this._frame());
+  }
+
+  /**
+   * Fetches the office and puts it up, once. That's at the start if you begin in it; otherwise the first time
+   * the elevator takes you up (render/Backstage.js: arrive), with the doors shut on it until it's there.
+   * Resolves when it's all in: the furniture, what's built from it (Explore), and both players.
+   */
+  loadOffice() {
+    this._office ??= loadOffice(this.scene, this.arena).then((results) => {
+      this._standIns();
+      this._officeArrived(results);
+      // (Once everything that was waiting on the office has had its turn.)
+      return this.officeReady.then(() => this._everyone());
+    });
+    return this._office;
+  }
+
+  /**
+   * Some of the street's and the roof's furniture is the office's own: copies of what stands upstairs (the chair
+   * at the lobby's desk, the roof's sofa and trees). Where the office isn't in, the few models asked for are
+   * fetched by themselves, made up exactly as the office would have them (the same loader, given just their
+   * lines of its layout), and kept out of the scene to be copied from: `arena.lent`, file → what `arena.props`
+   * would hold. Resolves when they're there; with the office itself, if that's in or on its way.
+   */
+  borrow(files) {
+    if (this._office) return this._office.catch(() => {});
+    const lent = (this.arena.lent ??= new Map());
+    const wanted = files.filter((file) => !lent.has(file));
+    for (const file of wanted) lent.set(file, null); // (asked for)
+    if (wanted.length)
+      this._lending = Promise.all([this._lending, fetchLayout()])
+        .then(([, layout]) => {
+          const lines = wanted.map((file) => layout.find((item) => item.file === file)).filter(Boolean);
+          const shelf = { parts: {}, hemi: new THREE.HemisphereLight(), sun: new THREE.DirectionalLight() };
+          return loadOffice(new THREE.Group(), shelf, lines).then(() => {
+            for (const prop of shelf.props ?? []) lent.get(prop.file) ?? lent.set(prop.file, prop);
+          });
+        })
+        .catch((e) => console.warn('[office] could not borrow', wanted, e));
+    return this._lending ?? Promise.resolve();
+  }
+
+  /**
+   * Having begun on the street, the office's files are fetched ahead of the elevator's first ride up: only fetched,
+   * to wait in the browser's cache, so that the ride has the office to put together but not to download. Quietly,
+   * one at a time, once you're near the building (render/Backstage.js, and not where the browser's saving data);
+   * `now`: the elevator's been called, so several at once.
+   */
+  async prefetchOffice(now = false) {
+    if (this._office) return;
+    const ahead = (this._ahead ??= { lanes: 0, list: fetchLayout().then((layout) => {
+      const urls = [...new Set(layout.map((item) => `/assets/office/${item.file}`))];
+      for (const p of this.players) if (!p.model && !p.def.model && ROSTER[p.def.id]?.model) urls.push(ROSTER[p.def.id].model);
+      return urls;
+    }) });
+    const urls = await ahead.list.catch(() => []);
+    const lane = async () => {
+      while (urls.length && !this._office) { // (once it's wanted for real, the loader takes it from here)
+        await fetch(urls.shift(), now ? undefined : { priority: 'low' }).then((res) => res.arrayBuffer()).catch(() => {});
+        this.prefetched = (this.prefetched ?? 0) + 1;
+      }
+    };
+    for (const want = now ? 4 : 1; ahead.lanes < want; ahead.lanes++) lane();
+  }
+
+  /** A stand-in is shown only where the model it stands in for didn't arrive. */
+  _standIns() {
+    const got = new Set((this.arena.props ?? []).map((p) => p.file));
+    for (const [file, part] of [['room_shell.glb', 'floor'], ['pingpong_table.glb', 'table'], ['pingpong_net.glb', 'net']])
+      if (!got.has(file)) for (const mesh of this.arena.parts[part]) mesh.visible = true;
+  }
+
+  /** Whoever's model was left for later (see the constructor) is fetched now. */
+  _everyone() {
+    return Promise.all(
+      this.players.map((p) => {
+        const url = ROSTER[p.def.id]?.model;
+        if (url && !p.def.model && !p._asked) {
+          p._asked = true;
+          p.ready = p.loadModel(url).catch((e) => console.warn(`[${p.def.name}] model failed to load, keeping placeholder`, e));
+        }
+        return p.ready;
+      })
+    );
+  }
+
+  /**
+   * Draws `frames` pictures behind the curtain, and resolves when they're done: the first sends what's in view
+   * to the graphics card and takes as long as that takes, so that the first one you see doesn't have to.
+   */
+  primed(frames = 3) {
+    return new Promise((done) => {
+      this._prime = frames;
+      this._primed = done;
+    });
+  }
+
+  /** The place you chose is ready and you're in it: the curtain goes up. */
+  begin() {
+    this.curtain = false;
+    this._prime = 0;
+    this.warmup.hurry = false;
+    this.loading.done = true;
+    if (this.explore.cinematic === this.loading.hold) this.explore.cinematic = null;
+    this.clock.getDelta(); // (the first frame you see isn't the length of the wait)
+    this._updateStatus();
   }
 
   resetMatch() {
@@ -290,11 +421,11 @@ export class Game {
   // ------------------------------------------------------------- walking away
 
   get paused() {
-    return this.away[0] || this.away[1];
+    return this.curtain || this.away[0] || this.away[1];
   }
 
   canWalkAway() {
-    return !this.demo && this.controllers[this.localSide].isHuman;
+    return !this.curtain && !this.demo && this.controllers[this.localSide].isHuman;
   }
 
   /** Called by Explore when the local player leaves the table. */
@@ -386,6 +517,7 @@ export class Game {
     this.human.side = localSide;
     this.controllers[localSide] = this.human;
     this.controllers[remote] = new RemoteController(remote);
+    this._everyone(); // (they may come down to the street: their model's wanted now)
     this._applyViewpoint();
 
     net.on('paddle', (m) => this.controllers[remote].receive?.(m));
@@ -763,12 +895,20 @@ export class Game {
     this.contactShadows?.update();
     // Shaders and pictures for what you haven't looked at yet: a little a frame, more behind a menu or a ride
     // (and those frames, slow because of it, say nothing about what resolution the picture can be drawn at).
-    const behind = this.warmup.hurry || !this.explore.active || (!!this.explore.cinematic && !this.explore.cinematic.ride && !this.explore.cinematic.play);
-    if (!(behind && this.warmup.pending)) this.resolution.update();
-    this.warmup.update(behind ? 12 : 3);
+    const behind = this.curtain || this.warmup.hurry || !this.explore.active || (!!this.explore.cinematic && !this.explore.cinematic.ride && !this.explore.cinematic.play);
+    if (!this.curtain && !(behind && this.warmup.pending)) this.resolution.update();
+    this.warmup.update(this.curtain ? 24 : behind ? 12 : 3);
     this.backstage.update(dt);
+    if (this.curtain) {
+      // Behind the curtain nothing's drawn to the screen (it would only be thrown away, and take the time the
+      // loading wants), but for the few pictures asked for at the end (primed).
+      if (this._prime > 0 && !this.backstage.hold) {
+        this.renderer.render(this.scene, this.camera);
+        if (--this._prime === 0) this._primed?.();
+      }
+    }
     // (For a moment as the elevator changes floors the picture's left as it is: Backstage.arrive.)
-    if (!this.backstage.hold) this.renderer.render(this.scene, this.camera);
+    else if (!this.backstage.hold) this.renderer.render(this.scene, this.camera);
     this.debug.update(dt);
   }
 
@@ -861,6 +1001,7 @@ export class Game {
 
   /** The office has arrived: from here its lights and glass can be fitted to the quality setting. */
   _officeIn() {
+    this.officeIn = true;
     // The game room's shadow lights, the one that matters most first: the brightest, nearest the table.
     const far = (l) => l.position.x ** 2 + l.position.z ** 2;
     this._roomLights = [...(this.arena.roomShadowLights ?? [])].sort((a, b) => b.intensity - a.intensity || far(a) - far(b));
@@ -987,7 +1128,7 @@ export class Game {
 
   _bindKeys() {
     window.addEventListener('keydown', (e) => {
-      if (e.target instanceof HTMLInputElement) return;
+      if (e.target instanceof HTMLInputElement || this.curtain) return;
       const k = e.key.toLowerCase();
       if (this.net && '123p'.includes(k)) return; // no AI settings online
       if (k === '1') this.setDifficulty('easy');
