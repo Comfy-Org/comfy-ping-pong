@@ -75,10 +75,19 @@ function fishingPierBench(batch, m) {
     const c = Math.cos(angle), s = Math.sin(angle), r = .005;
     const profile = [[-breadth/2,0],[breadth/2,0],[breadth/2,thick-r],
       [breadth/2-r,thick],[-breadth/2+r,thick],[-breadth/2,thick-r]];
-    const point = (x,[d,h]) => [x, y+h*c+d*s, z+d*c-h*s];
-    for (let i=0;i<profile.length;i++) {
+    const point = (x,[d,h]) => {
+      // The cut at each end is weather-rounded and retreats most at the corners.
+      const end=Math.max(0,(Math.abs(x)-1.002)/.008);
+      const lip=Math.abs(2*d/breadth);
+      const run=x-Math.sign(x)*end*(.002+.004*lip*lip);
+      const height=h-end*.003*(h/thick);
+      return [run,y+height*c+d*s,z+d*c-height*s];
+    };
+    const stations=[-1.01,-1.002,1.002,1.01];
+    for(let j=1;j<stations.length;j++)for(let i=0;i<profile.length;i++){
       const a=profile[i], b=profile[(i+1)%profile.length];
-      batch.quad(mat,point(-1.01,a),point(1.01,a),point(1.01,b),point(-1.01,b));
+      const from=stations[j-1],to=stations[j];
+      batch.quad(mat,point(from,a),point(to,a),point(to,b),point(from,b));
     }
     for(const x of [-.93,.93]){
       const center=point(x,[0,thick+.0009]);
@@ -146,6 +155,10 @@ function fishingPierBench(batch, m) {
     };
     arc([-.254,.030],[-.244,.214],[-.057,.289],.034);
     arc([.240,.030],[.233,.221],[.053,.289],.034);
+    // The seat rests on a shallow iron saddle, with a short upright over
+    // the waist bolt. Both show through the gap in the end-on photograph.
+    arc([-.245,.443],[-.018,.370],[.245,.449],.033);
+    beam(batch,m.iron,[x,.296,0],[x,.402,0],.024);
     arc([-.235,.443],[0,.129],[.242,.445],.031);
     arc([-.232,.438],[-.245,.729],[-.010,.739],.031);
     arc([-.010,.739],[.190,.745],[.245,.446],.031);
@@ -166,14 +179,27 @@ function fishingPierBench(batch, m) {
     for(const d of [-.254,.240]){
       const shoe=[[.009,.042,.060],[.018,.043,.060],[.025,.036,.044],
         [.031,.025,.032],[.043,.017,.022],[.067,.016,.017]];
-      const point=([h,rx,rz],j)=>[x+rx*Math.cos(j*Math.PI/8),h,d+rz*Math.sin(j*Math.PI/8)];
+      const point=([h,rx,rz],j)=>{
+        const rim=Math.sin(j*Math.PI/8);
+        const toe=Math.sign(d)*.015*Math.max(0,1-h/.043);
+        return [x+rx*Math.cos(j*Math.PI/8),h,d+rz*rim+toe];
+      };
       for(let k=1;k<shoe.length;k++)for(let j=0;j<16;j++)
         batch.quad(m.iron,point(shoe[k-1],j),point(shoe[k],j),point(shoe[k],j+1),point(shoe[k-1],j+1));
       for(const side of [-1,1])
         turned(batch,m.rubbed,x,d+side*.044,[[.018,.007],[.023,.006],[.024,0]],6);
     }
+    const nutRadius=.013,nutBase=faceX+outside*.013;
+    const nut=(j,depth)=>{
+      const a=j*Math.PI/3+.18;
+      return [nutBase+outside*depth,.287+nutRadius*Math.cos(a),nutRadius*Math.sin(a)];
+    };
+    for(let j=0;j<6;j++){
+      batch.quad(m.iron,nut(j,0),nut(j,.008),nut(j+1,.008),nut(j+1,0));
+      batch.triangle(m.rubbed,[nutBase+outside*.008,.287,0],nut(j,.008),nut(j+1,.008));
+    }
     // Round boss through the stretcher and the cap on the top back slat.
-    for(const [z,y,r] of [[0,.287,.018],[-.327,.879,.029],[.263,.442,.016]]){
+    for(const [z,y,r] of [[0,.287,.021],[-.327,.879,.029],[.263,.442,.016]]){
       const ring=(u,a)=>[u,y+r*Math.cos(a),z+r*Math.sin(a)];
       const end=x+outside*(z===0?.035:z<0?.067:.029);
       for(let j=0;j<8;j++){
