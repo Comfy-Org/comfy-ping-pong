@@ -21,6 +21,8 @@ function rectangle(a,b,front,back) {
   return [point(a,front),point(b,front),point(b,back),point(a,back)];
 }
 const bays = [-21.9,-14.2,-4.9,4.9,14.2,21.9];
+// Local wharf coordinates span the seven bays with six café lights apiece.
+const cafeGalleryMin=-5*galleryPostPitch, cafeGalleryMax=2*galleryPostPitch;
 const portico = {id:'ferry-portico',name:'Ferry Building · West Entrance'};
 const passage = {id:'ferry-passage',name:'Ferry Building · Central Passage'};
 const publicAreas = [
@@ -305,13 +307,24 @@ function galleryGlass(base) {
       vec2 galleryAxis=vec2(${cs.toFixed(8)},${sn.toFixed(8)});
       float along=dot(galleryPosition.xz-vec2(-415.1,-229.2),galleryAxis);
       float pane=floor(along / ${(201.6/88).toFixed(7)} + .001);
-      vec3 ray=reflect(normalize(galleryPosition-cameraPosition),inverseTransformDirection(normal,viewMatrix));
+      vec3 galleryNormal=inverseTransformDirection(normal,viewMatrix);
+      vec3 ray=reflect(normalize(galleryPosition-cameraPosition),galleryNormal);
       float facing=dot(ray.xz,vec2(galleryAxis.y,-galleryAxis.x));
       if(facing>.035){
         float travel=32.0/max(facing,.035);
         float offset=dot(ray.xz,galleryAxis)*travel+along;
         float h=galleryPosition.y+ray.y*travel+.15*sin(pane*7.19);
-        float blur=clamp(fwidth(h),.055,.85);
+        // In the east-elevation photograph the reflected pale cornice dips
+        // inside each fixed café lite and steps at the mullions. Apply the
+        // bow in reflection space so its height still follows the observer.
+        float cafe=step(${cafeGalleryMin.toFixed(7)},along)*step(along,${cafeGalleryMax.toFixed(7)})*step(5.14,galleryPosition.y)*step(galleryPosition.y,8.08);
+        float lite=(100.8-along)/${(201.6/(22*6)).toFixed(7)};
+        float id=floor(lite), u=fract(lite)-.5;
+        float tilt=sin(id*19.47+.83), bow=cos(id*4.32+1.09);
+        float bend=(.145+.082*bow)*(1.-4.*u*u)+.17*u*tilt+.11*tilt;
+        h+=cafe*bend*clamp(travel/32.,.65,1.8);
+        offset+=cafe*(.38*bow+.27*sin(u*3.1+galleryPosition.y*.72));
+        float blur=clamp(fwidth(h),mix(.055,.035,cafe),.85);
         float roof=5.25+.13*sin(offset*.47)+.09*sin(offset*1.3);
         float face=smoothstep(.5-blur,.5+blur,h)*(1.0-smoothstep(roof-blur,roof+blur,h));
         float panes=1.0-smoothstep(.37,.49,abs(fract(offset/4.15)-.5));
@@ -321,11 +334,26 @@ function galleryGlass(base) {
         float lowerWindows=smoothstep(1.0-blur,1.0+blur,h)*(1.0-smoothstep(1.98-blur,1.98+blur,h));
         wharf=mix(wharf,vec3(.18,.17,.15),lowerWindows*panes*.64);
         float cap=1.0-smoothstep(.1,.23+blur,abs(h-roof));
+        // The far arcade reads as narrow dark reveals between alternating
+        // warm panels, with two bright courses mirrored below its roof.
+        float reveal=abs(fract(offset/4.15)-.5)*4.15;
+        float vertical=1.-smoothstep(.055,.075+fwidth(offset),reveal);
+        float boards=.5+.5*sin(floor(offset/4.15)*9.31);
+        wharf*=1.+cafe*(.105*(boards-.5)-.29*vertical);
+        float upperBand=1.-smoothstep(.055,.095+blur,abs(h-roof+.51));
+        float brightEdge=1.-smoothstep(.035,.075+blur,abs(h-roof+.29));
+        float sillBand=1.-smoothstep(.045,.072+blur,abs(h-2.38));
+        wharf=mix(wharf,vec3(.14,.13,.12),.84*cafe*upperBand);
+        wharf=mix(wharf,vec3(.77,.73,.66),cafe*(.86*brightEdge+.40*sillBand));
         image=mix(image,wharf,face);
-        image=mix(image,vec3(.67,.61,.52),cap);
+        image=mix(image,mix(vec3(.67,.61,.52),vec3(.84,.78,.69),cafe),cap);
         float water=1.0-smoothstep(.32-blur,.32+blur,h);
         image=mix(image,vec3(.13,.19,.21),water);
         image*=mix(vec3(1.0),vec3(.63,.70,.92),smoothstep(8.1,9.3,galleryPosition.y));
+        image*=1.+cafe*(.066*tilt+.028*u);
+        // Tilted awning lights pick up the deeper blue visible in the photo.
+        float awning=cafe*smoothstep(.12,.22,abs(galleryNormal.y));
+        image*=mix(vec3(1.),vec3(.63,.70,1.08),awning);
         float angleMix=smoothstep(.035,.23,facing);
         outgoingLight=mix(outgoingLight,image,.69*angleMix);
       }`
@@ -498,7 +526,7 @@ function baysideElevation(parent,batch,wall,solid,m,glass,aggregate) {
     east.box(m.stone,a,mid-r,8.05,14.79,-.45,0);
     east.box(m.stone,mid+r,b,8.05,14.79,-.45,0);
     arch(batch,east,windowMaterials,mid,8.05,9.14,r,14.79,0,true,true);
-    const besideCafe=mid>=-17.1 && mid<=48.8;
+    const besideCafe=-mid>=cafeGalleryMin && -mid<=cafeGalleryMax;
     if(besideCafe)cafeGalleryBay(batch,east,a,b,gallery,cafeMetal);
     for(let j=0;j<4;j++) {
       const u=a+j*pitch/4, end=u+pitch/4;
