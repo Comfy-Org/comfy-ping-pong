@@ -720,6 +720,17 @@ export class SproCafe {
       chair(-12.57, z + 0.61, Math.PI);
       chair(-12.57, z - 0.61, 0);
     }
+    // In both street and banquette photographs the Spear ledges stop at
+    // the door jambs. Each has a pale pedestal below its thin cork top.
+    const front=this.bounds.maxZ;
+    for(const [left,right] of [[this.bounds.minX+1.78,SPRO_ENTRY.x0-.11],
+      [SPRO_ENTRY.x1+.11,this.bounds.maxX-.12]]){
+      const mid=(left+right)/2, width=right-left;
+      this.box(width,.049,.34,this.cork,mid,1.014,front-.22);
+      this.cylinder(.045,.060,1.005,this.white,mid,.009,front-.20);
+      this.block(left,right,front-.39,front-.05,1.063,'Spear window counter');
+      for(const side of [-1,1])chair(mid+side*width*.245,front-.76,0,true);
+    }
     this.box(0.34, 0.045, 3.55, this.cork, -11.33, 1.031, -1.88);
     for (const z of [-3.2, -2.21, -1.22, -0.3]) chair(-11.86, z, Math.PI / 2, true);
     this.block(-11.5, -11.16, -3.655, -0.105, 1.08, 'counter ledge');
@@ -734,6 +745,24 @@ export class SproCafe {
     }
     const matrix = new THREE.Object3D();
     this.chair.updateMatrixWorld(true);
+    // The high version of the perforated red chair has a square foot rail.
+    const stools=this.seating.filter(p=>p.stool);
+    const rails=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
+      this.chair.getObjectByName('frame')?.material ?? this.red,stools.length*4);
+    let index=0;
+    for(const {x,z,yaw} of stools){
+      for(let side=0;side<4;side++){
+        const angle=yaw+Math.PI/2*side;
+        matrix.position.set(x+.183*Math.sin(angle),.274,z+.183*Math.cos(angle));
+        matrix.rotation.set(0,angle,0);
+        matrix.scale.set(.382,.022,.019);
+        matrix.updateMatrix();
+        rails.setMatrixAt(index++,matrix.matrix);
+      }
+    }
+    rails.name='SPRO stool foot rails';
+    rails.receiveShadow=rails.castShadow=true;
+    this.group.add(rails);
     this.chair.traverse((part) => {
       if (!part.isMesh) return;
       const legs = part.name === 'frame';
