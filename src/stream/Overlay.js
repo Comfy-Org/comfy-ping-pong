@@ -1,27 +1,36 @@
 /**
- * What's written over the stream's picture (stream/Stream.js): a haiku for where the walker is,
- * and the latest thing that's been built.
+ * What the stream shows of what's been built (stream/Stream.js does the walking; this is the rest
+ * of the screen): each recent build as a before and an after, with the date of each.
  *
- * Everything it shows is read from three static files, written ahead of time and served with the
+ *   beside the walk   a panel down the right-hand third of the screen: one build at a time, the
+ *                     before above the after, with words big enough to read on a phone
+ *   over the walk     every few minutes "Recently changed" has the whole screen for half a minute:
+ *                     a few builds one after another, before on the left and after on the right
+ *                     (Stream.js says when: `show()`)
+ *
+ * Everything it shows is read from two static files, written ahead of time and served with the
  * game. Nothing is asked of a model, nothing is typed in by anybody watching, and nothing comes
  * from another site:
  *
- *   /stream/haiku.json     the haiku, by place and by what a build was about (written by hand)
  *   /stream/feed.json      the builds: scripts/stream-feed.mjs makes it from the git log and the galleries
  *   /stream/approved.json  ideas Matt has approved, for an "Up next" line (empty until he does)
  *
- * A file that's missing, empty or malformed just leaves its part of the screen out. All of it is
- * put on the page as text, never as markup.
+ * Both are looked at again every minute, and what's on the screen changes where it is: a new build
+ * is shown without the page being loaded again. A file that's missing, empty or malformed just
+ * leaves its part out (with no builds there's no panel, and the walk has the whole screen); one
+ * that can't be asked for at the moment leaves what's showing as it is. All of it is put on the
+ * page as text, never as markup.
  */
 
-/** How long a haiku stays (s), the least it stays when the walker's moved on somewhere else, and how long a build stays. */
-const HAIKU = 150;
-const HAIKU_LEAST = 40;
+const TITLE = 'Recently changed';
+/** How long a build stays in the panel (s), and how often the files are looked at again. */
 const BUILD = 45;
-/** How often the files are looked at again (s): the feed's rewritten as things are built. */
-const REFRESH = 600;
+const REFRESH = 60;
 /** The most builds gone round. */
 const MOST = 10;
+/** "Recently changed", with the whole screen: how many builds a time, and how long each is up (s). */
+const PER = 3;
+const EACH = 8;
 
 const el = (tag, cls, parent) => {
   const e = document.createElement(tag);
@@ -29,289 +38,288 @@ const el = (tag, cls, parent) => {
   parent?.appendChild(e);
   return e;
 };
-
-/** Three lines of words. */
-const good = (h) => Array.isArray(h) && h.length === 3 && h.every((l) => typeof l === 'string' && l.trim());
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+/** A picture, fetched: the image, or null if it isn't to be had. */
+const fetched = (src) =>
+  new Promise((done) => {
+    const img = new Image();
+    img.onload = () => done(img);
+    img.onerror = () => done(null);
+    img.src = src;
+  });
+const source = (e) => `/stream/${e.image.replace(/^\/+/, '')}`;
+/** Whether a build's picture has its two views marked in it (the feed's `before` and `after`: [x, y, w, h]). */
+const paired = (e) => {
+  const [W, H] = Array.isArray(e.size) ? e.size : [0, 0];
+  const ok = (r) => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite) && r[2] > 8 && r[3] > 8;
+  return W > 0 && H > 0 && ok(e.before) && ok(e.after);
+};
+/** Something that couldn't be asked for just now (as against something that isn't there). */
+const LATER = Symbol('later');
 
 export class Overlay {
-  /** `brisk`: everything changes many times as often (the checks don't have all day). */
-  constructor({ brisk = false } = {}) {
+  /**
+   * `brisk`: everything changes many times as often (the checks don't have all day).
+   * `layout()`: called when the panel beside the walk comes or goes, for the game to fit its picture to the room that's left.
+   */
+  constructor({ brisk = false, layout = null } = {}) {
+    this.brisk = brisk;
     this.pace = brisk ? 0.05 : 1;
+    this.layout = layout;
     this.root = el('div', 'stream-over', document.body);
     this.root.setAttribute('aria-live', 'off');
-    // A cut to black, for when the walker has to be put somewhere else. (Under the words: they stay.)
+    // A cut to black over the walk, for when the walker has to be put somewhere else.
     this.black = el('div', 'so-black', this.root);
 
-    // The haiku, bottom left: three lines, and under them where the walker is.
-    this.verse = el('figure', 'so-verse', this.root);
-    this.lines = [0, 1, 2].map(() => el('p', 'so-line', this.verse));
-    this.placeEl = el('figcaption', 'so-place', this.verse);
-    this.noteEl = el('p', 'so-note', this.verse);
-
-    // The build, bottom right: before and after, what was done, and when.
-    this.build = el('figure', 'so-build', this.root);
-    this.build.hidden = true;
-    this.prints = el('div', 'so-prints', this.build);
-    this.what = el('figcaption', 'so-what', this.build);
-    this.when = el('p', 'so-when', this.build);
-    this.next = el('p', 'so-next', this.build);
+    // Beside the walk.
+    this.side = el('aside', 'so-side', this.root);
+    this.side.hidden = true;
+    el('h2', 'so-title', this.side).textContent = TITLE;
+    this.sideBuild = el('div', 'so-build', this.side);
+    this.next = el('p', 'so-next', this.side);
     this.next.hidden = true;
 
-    /** For the checks, and anyone looking from the console. */
-    this.state = { haiku: null, place: '', group: '', build: null, builds: 0, upNext: '', haikus: 0 };
-    this.pool = null;
+    // Over it.
+    this.stage = el('section', 'so-show', this.root);
+    this.stage.hidden = true;
+    el('h2', 'so-title', this.stage).textContent = TITLE;
+    this.stageBuild = el('div', 'so-build', this.stage);
+
+    /** For the checks, and anyone looking from the console. `build`: what's in the panel. `show`: what has the whole screen, while something has. */
+    this.state = { build: null, builds: 0, side: false, upNext: '', show: null, shows: 0, loads: 0 };
     this.entries = [];
-    this._bags = new Map();
-    this._lastOf = new Map(); // (the last haiku drawn from each list)
-    this._group = ''; // (no haiku until it's known where the walker is)
-    this._spot = ''; // (the haiku that are only for the spot the walker's at, by their first lines)
-    this._ownLeft = 0;
-    this._due = false;
-    this._haikuAt = -Infinity;
+    /** A build newer than any shown yet has come in (Stream.js gives it the whole screen at the next stop). */
+    this.fresh = false;
+    this._key = null;
+    this._newest = '';
     this._buildAt = -Infinity;
     this._buildI = -1;
-    this._turn = 0;
+    this._showI = 0;
     this._loadedAt = -Infinity;
     this._swapping = false;
+    this._showing = false;
   }
 
   // ------------------------------------------------------------------ the files
 
   async _json(url) {
     try {
-      const res = await fetch(url, { cache: 'no-cache' });
+      const res = await fetch(url, { cache: 'no-store' });
+      if (res.status >= 500) return LATER;
       if (!res.ok) return null;
-      return await res.json();
+      return await res.json().catch(() => null);
     } catch {
-      return null;
+      return LATER;
     }
   }
 
-  async _load() {
-    const [pool, feed, approved] = await Promise.all([this.pool ?? this._json('/stream/haiku.json'), this._json('/stream/feed.json'), this._json('/stream/approved.json')]);
-    if (pool && typeof pool === 'object') this.pool = pool;
-    const entries = Array.isArray(feed?.entries) ? feed.entries.filter((e) => e && typeof e.text === 'string' && e.text.trim() && typeof e.image === 'string') : [];
-    // (The same builds as before: what's showing carries on.)
-    const same = entries.length === this.entries.length && entries.every((e, i) => e.id === this.entries[i].id && e.image === this.entries[i].image);
-    if (!same) {
-      this.entries = entries.slice(0, MOST);
-      this._buildI = -1;
-      this._buildAt = -Infinity;
+  /** Reads the files again, and shows what's changed in them. (Per minute, from update(); the checks ask for it sooner.) */
+  async refresh() {
+    this._loadedAt = performance.now() / 1000;
+    const [feed, approved] = await Promise.all([this._json('/stream/feed.json'), this._json('/stream/approved.json')]);
+    this.state.loads++;
+    if (feed !== LATER) {
+      const entries = (Array.isArray(feed?.entries) ? feed.entries : []).filter((e) => e && typeof e.text === 'string' && e.text.trim() && typeof e.image === 'string' && e.image).slice(0, MOST);
+      const key = JSON.stringify(entries);
+      if (key !== this._key) {
+        // Not the builds there were: round again from the newest, which is in the panel next.
+        if (this._key !== null && entries[0] && entries[0].id !== this._newest) this.fresh = true;
+        this._key = key;
+        this._newest = entries[0]?.id ?? '';
+        this.entries = entries;
+        this._buildI = -1;
+        this._buildAt = -Infinity;
+        this._showI = 0;
+      }
+      this.state.builds = this.entries.length;
+      if (!this.entries.length) this._none();
     }
-    this.state.builds = this.entries.length;
-    if (!this.entries.length) {
-      this.build.hidden = true;
-      this.state.build = null;
+    if (approved !== LATER) {
+      // Up next: the first idea that's been approved. There are none until Matt approves one.
+      const idea = Array.isArray(approved) ? approved.find((a) => a && typeof a.title === 'string' && a.title.trim()) : null;
+      this.state.upNext = idea ? idea.title.trim() : '';
+      this.next.hidden = !idea;
+      this.next.textContent = idea ? `Up next: ${idea.title.trim()}` : '';
+      this.side.classList.toggle('has-next', !!idea);
     }
-    // Up next: the first idea that's been approved. There are none until Matt approves one.
-    const idea = Array.isArray(approved) ? approved.find((a) => a && typeof a.title === 'string' && a.title.trim()) : null;
-    this.state.upNext = idea ? idea.title.trim() : '';
-    this.next.hidden = !idea;
-    this.next.textContent = idea ? `Up next: ${idea.title.trim()}` : '';
   }
 
   // ------------------------------------------------------------------ what's asked of it
 
-  /** Where the walker is: the name that's shown, and which of the haiku's places it counts as. */
-  setPlace(name, group) {
-    name = name.replace(/\s*·\s*/g, ', '); // (the street's own names: "Pier 7 · Fishing Pier")
-    if (name && name !== this.state.place) {
-      this.state.place = name;
-      this.placeEl.textContent = name;
-    }
-    if (group) this._group = group;
-  }
-
-  /** A line under the haiku for something that's taking a moment ('' takes it away). */
-  note(text = '') {
-    if (this.noteEl.textContent !== text) this.noteEl.textContent = text;
-  }
-
-  /** To black, or back from it. Resolves when it's there. */
-  fade(on) {
+  /** The walk to black, or back from it (`whole`: the panel too). Resolves when it's there. */
+  fade(on, whole = false) {
+    if (on) this.black.classList.toggle('whole', whole);
     this.black.classList.toggle('on', on);
-    return new Promise((done) => setTimeout(done, 520));
+    // (Coming back, it's over everything it was over until it's gone.)
+    return pause(520).then(() => void (this.black.classList.contains('on') || this.black.classList.remove('whole')));
   }
 
   /** Per frame. (It keeps its own time: nothing here needs the game.) */
   update() {
     const now = performance.now() / 1000;
-    if (now - this._loadedAt > REFRESH) {
-      this._loadedAt = now;
-      this._load().then(() => this._tick(performance.now() / 1000));
-    }
-    this._tick(now);
-  }
-
-  _tick(now) {
-    // The haiku: every few minutes, or sooner once the walker's somewhere new.
-    if (this.pool && this._group) {
-      // The haiku that are only for this spot ("Pier Seven at dawn"): one of them is due as the walker gets there.
-      const spot = this._own().map((h) => h[0]).join('|');
-      if (spot !== this._spot) {
-        this._spot = spot;
-        this._ownLeft = spot ? spot.split('|').length : 0;
-        this._due = !!spot;
-      }
-      const shown = this.state.haiku;
-      const moved = shown && !shown.theme && (this.state.group !== this._group || !this._fits(shown.lines));
-      const age = now - this._haikuAt;
-      if (age > HAIKU * this.pace || ((moved || this._due) && age > HAIKU_LEAST * this.pace)) this._nextHaiku(now);
-    }
-    // The build: round the recent ones, slowly.
+    if (now - this._loadedAt > REFRESH * this.pace) this.refresh();
+    // The panel: round the recent builds, slowly.
     if (this.entries.length && !this._swapping && now - this._buildAt > BUILD * this.pace) this._showBuild((this._buildI + 1) % this.entries.length, now);
   }
 
-  // ------------------------------------------------------------------ haiku
+  // ------------------------------------------------------------------ a build, drawn
 
-  /** The next from a list, none twice until all have been. */
-  _draw(name, list) {
-    let bag = this._bags.get(name);
-    if (!bag?.length) {
-      bag = list.map((_, i) => i);
-      for (let i = bag.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [bag[i], bag[j]] = [bag[j], bag[i]];
+  /** "Wed 16 Dec, 2:55 am": when something was built, said the way you'd say it. '' if it isn't known. */
+  static when(time) {
+    const d = new Date(time);
+    if (!time || Number.isNaN(d.getTime())) return '';
+    const day = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+    const at = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase().replace(/\s+/g, ' ');
+    return `${day}, ${at}`;
+  }
+
+  /** A build as the checks see it: the words that are on the screen for it. */
+  _said(e, index) {
+    return { index, id: e.id ?? '', text: e.text.trim(), before: Overlay.when(e.previous?.time), after: Overlay.when(e.time), pair: paired(e) };
+  }
+
+  /** Draws a build into `into` (the panel's, or the whole screen's): its two pictures, the date under each, and what was done. */
+  _draw(into, e, img) {
+    into.textContent = '';
+    const src = source(e);
+    const pair = el('div', 'so-pair', into);
+    const dated = (parent, name, time) => {
+      const line = el('span', `so-date ${name}`, parent);
+      el('b', '', line).textContent = name;
+      el('time', '', line).textContent = Overlay.when(time);
+    };
+    if (paired(e)) {
+      // The gallery's side-by-side, cut into its two pictures.
+      const [W, H] = e.size;
+      for (const [name, r, time] of [['before', e.before, e.previous?.time], ['after', e.after, e.time]]) {
+        const [x, y, w, h] = r;
+        const print = el('figure', `so-print ${name}`, pair);
+        print.style.setProperty('--a', (w / h).toFixed(4));
+        const pic = el('i', '', el('span', 'so-mat', print));
+        pic.style.backgroundImage = `url("${src}")`;
+        pic.style.backgroundSize = `${(W / w) * 100}% ${(H / h) * 100}%`;
+        pic.style.backgroundPosition = `${W > w ? (x / (W - w)) * 100 : 0}% ${H > h ? (y / (H - h)) * 100 : 0}%`;
+        dated(el('figcaption', '', print), name, time);
       }
-      // (Not the last one from this list straight after itself, whatever's been shown between.)
-      if (bag.length > 1 && list[bag[bag.length - 1]]?.join('|') === this._lastOf.get(name)) bag.unshift(bag.pop());
-      this._bags.set(name, bag);
+    } else {
+      // The picture as it came, both views in it, with a date under each half.
+      pair.classList.add('whole');
+      const print = el('figure', 'so-print whole', pair);
+      print.style.setProperty('--a', (img.naturalWidth / Math.max(1, img.naturalHeight) || 2).toFixed(4));
+      const pic = el('img', '', el('span', 'so-mat', print));
+      pic.alt = '';
+      pic.src = src;
+      const dates = el('figcaption', 'so-dates', print);
+      dated(dates, 'before', e.previous?.time);
+      dated(dates, 'after', e.time);
     }
-    const next = list[bag.pop()];
-    this._lastOf.set(name, next?.join('|'));
-    return next;
+    el('p', 'so-what', into).textContent = e.text.trim();
   }
 
-  /** The places a haiku is only for (haiku.json's "where", by its first line): null if it's for anywhere in its group. */
-  _only(h) {
-    const where = this.pool?.where?.[h[0]];
-    const names = Array.isArray(where) ? where.filter((n) => typeof n === 'string' && n) : [];
-    return names.length ? names : null;
+  // ------------------------------------------------------------------ beside the walk
+
+  /** The panel's there, or it isn't: the walk has what's left of the screen. */
+  _beside(on) {
+    if (this.state.side === on) return;
+    this.state.side = on;
+    this.side.hidden = !on;
+    document.body.classList.toggle('stream-side', on);
+    this.layout?.();
   }
 
-  /** Whether a haiku belongs where the walker is now. */
-  _fits(h) {
-    const names = this._only(h);
-    return !names || names.some((n) => this.state.place.includes(n));
+  _none() {
+    this.state.build = null;
+    this.sideBuild.classList.remove('in');
+    this._beside(false);
   }
-
-  /** The haiku that are only for the spot the walker's at. */
-  _own() {
-    const list = this.pool?.places?.[this._group];
-    return Array.isArray(list) ? list.filter((h) => good(h) && this._only(h) && this._fits(h)) : [];
-  }
-
-  _nextHaiku(now) {
-    const of = (set, name) => (Array.isArray(set?.[name]) ? set[name].filter(good) : []);
-    const due = this._due; // (the walker's just come to somewhere with haiku of its own: one of those, whoever's turn it is)
-    this._due = false;
-    if (!due) this._turn++;
-    let lines = null;
-    let theme = '';
-    // Every third one is about what's just been built, where there's one for it (and the build it's about is shown with it).
-    if (!due && this._turn % 3 === 0 && this.entries.length) {
-      const order = this.entries.map((_, i) => (this._buildI + 1 + i) % this.entries.length);
-      for (const i of order) {
-        const t = (this.entries[i].themes ?? []).find((name) => of(this.pool.themes, name).length);
-        if (!t) continue;
-        theme = t;
-        lines = this._draw(`theme:${t}`, of(this.pool.themes, t));
-        if (i !== this._buildI && !this._swapping) this._showBuild(i, now);
-        break;
-      }
-    }
-    const own = lines ? [] : this._own();
-    if (own.length && this._ownLeft > 0) {
-      // This spot's own, before the ones for anywhere round here.
-      this._ownLeft--;
-      lines = this._draw(`spot:${own.map((h) => h[0]).join('|')}`, own);
-    } else if (!lines) {
-      const anywhere = (name) => of(this.pool.places, name).filter((h) => !this._only(h));
-      const list = anywhere(this._group);
-      const any = list.length ? list : Object.keys(this.pool.places ?? {}).flatMap(anywhere);
-      if (!any.length) return void (this._haikuAt = now);
-      lines = this._draw(`place:${list.length ? this._group : '*'}`, any);
-    }
-    this._haikuAt = now;
-    this.state.haiku = { lines: [...lines], theme };
-    this.state.group = this._group;
-    this.state.haikus++;
-    // Out, the words changed while it's gone, and in a line at a time.
-    this.verse.classList.remove('in');
-    clearTimeout(this._verseTimer);
-    this._verseTimer = setTimeout(() => {
-      lines.forEach((text, i) => (this.lines[i].textContent = text));
-      this.verse.classList.toggle('built', !!theme);
-      void this.verse.offsetWidth;
-      this.verse.classList.add('in');
-    }, this.verse.classList.contains('shown') ? 900 : 0);
-    this.verse.classList.add('shown');
-  }
-
-  // ------------------------------------------------------------------ builds
 
   async _showBuild(i, now) {
     const e = this.entries[i];
     if (!e) return;
     this._swapping = true;
     this._buildAt = now;
-    const src = `/stream/${e.image.replace(/^\/+/, '')}`;
-    // (The picture's in hand before anything changes: a build whose picture won't load is passed over.)
-    const ok = await new Promise((done) => {
-      const img = new Image();
-      img.onload = () => done(true);
-      img.onerror = () => done(false);
-      img.src = src;
-    });
-    if (this.entries[i] !== e) return void (this._swapping = false); // (the feed changed meanwhile)
-    if (!ok) {
-      this.entries.splice(i, 1);
-      this.state.builds = this.entries.length;
-      this._buildI = Math.min(this._buildI, this.entries.length - 1);
-      this._buildAt = -Infinity;
-      if (!this.entries.length) this.build.hidden = true;
-      return void (this._swapping = false);
-    }
-    const first = this.build.hidden;
-    this.build.classList.remove('in');
-    await new Promise((done) => setTimeout(done, first ? 0 : 700));
-    this._buildI = i;
-    this.prints.textContent = '';
-    const [W, H] = Array.isArray(e.size) ? e.size : [0, 0];
-    const crop = (r) => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite) && W > 0 && H > 0 && r[2] > 8 && r[3] > 8;
-    if (crop(e.before) && crop(e.after)) {
-      // The gallery's side-by-side, cut into its two pictures.
-      for (const [name, r] of [['before', e.before], ['after', e.after]]) {
-        const print = el('div', `so-print ${name}`, this.prints);
-        const [x, y, w, h] = r;
-        const pic = el('i', '', print);
-        pic.style.aspectRatio = `${w} / ${h}`;
-        pic.style.backgroundImage = `url("${src}")`;
-        pic.style.backgroundSize = `${(W / w) * 100}% ${(H / h) * 100}%`;
-        pic.style.backgroundPosition = `${W > w ? (x / (W - w)) * 100 : 0}% ${H > h ? (y / (H - h)) * 100 : 0}%`;
-        el('b', '', print).textContent = name;
+    try {
+      // (The picture's in hand before anything changes: a build whose picture won't load is passed over.)
+      const img = await fetched(source(e));
+      if (this.entries[i] !== e) return void (this._buildAt = -Infinity); // (the feed changed meanwhile)
+      if (!img) {
+        this.entries.splice(i, 1);
+        this.state.builds = this.entries.length;
+        this._buildI = Math.min(this._buildI, this.entries.length - 1);
+        this._buildAt = -Infinity;
+        if (!this.entries.length) this._none();
+        return;
       }
-    } else {
-      const print = el('div', 'so-print whole', this.prints);
-      const pic = el('img', '', print);
-      pic.alt = '';
-      pic.src = src;
+      this.sideBuild.classList.remove('in');
+      await pause(this.state.side ? 600 : 0);
+      if (this.entries[i] !== e) return void (this._buildAt = -Infinity);
+      this._buildI = i;
+      this._draw(this.sideBuild, e, img);
+      this._beside(true);
+      void this.sideBuild.offsetWidth;
+      this.sideBuild.classList.add('in');
+      this.state.build = this._said(e, i);
+    } finally {
+      this._swapping = false;
     }
-    this.what.textContent = e.text.trim();
-    this.when.textContent = when(e.time, i === 0);
-    this.build.hidden = false;
-    void this.build.offsetWidth;
-    this.build.classList.add('in');
-    this.state.build = { index: i, id: e.id ?? '', text: e.text.trim(), when: this.when.textContent, pair: crop(e.before) && crop(e.after) };
-    this._swapping = false;
   }
-}
 
-/** "Latest build, Wed 16 Dec at 2:25 am": when something was built, said the way you'd say it. */
-function when(time, latest) {
-  const d = new Date(time);
-  if (!time || Number.isNaN(d.getTime())) return latest ? 'Latest build' : '';
-  const day = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
-  const at = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase().replace(/\s+/g, ' ');
-  return `${latest ? 'Latest build,' : 'Built'} ${day} at ${at}`;
+  // ------------------------------------------------------------------ over the walk
+
+  /**
+   * "Recently changed" takes the whole screen: the next few builds one after another, before and
+   * after side by side, then back to the walk. Each time it carries on round the builds from where
+   * it left off. Resolves true when it's over; false if there was nothing to show.
+   */
+  async show() {
+    if (this._showing || !this.entries.length) return false;
+    this._showing = true;
+    this.fresh = false;
+    try {
+      // The pictures in hand first: the next few builds that have theirs.
+      const all = this.entries;
+      const list = [];
+      let k = 0;
+      for (; k < all.length && list.length < Math.min(PER, all.length); k++) {
+        const e = all[(this._showI + k) % all.length];
+        const img = await fetched(source(e));
+        if (img) list.push([e, img]);
+      }
+      if (this.entries === all) this._showI = (this._showI + k) % all.length;
+      if (!list.length) return false;
+      const each = EACH * (this.brisk ? 0.25 : 1) * 1000;
+      for (const [n, [e, img]] of list.entries()) {
+        if (n) {
+          this.stageBuild.classList.remove('in');
+          await pause(500);
+        }
+        this._draw(this.stageBuild, e, img);
+        if (!n) {
+          this.stage.hidden = false;
+          void this.stage.offsetWidth;
+          this.stage.classList.add('on');
+        }
+        void this.stageBuild.offsetWidth;
+        this.stageBuild.classList.add('in');
+        this.state.show = { ...this._said(e, this.entries.indexOf(e)), n: n + 1, of: list.length };
+        await pause(each);
+      }
+      this.state.shows++;
+      return true;
+    } finally {
+      await this.hide();
+      this._showing = false;
+    }
+  }
+
+  /** Back to the walk. */
+  async hide() {
+    if (this.stage.hidden) return;
+    this.stage.classList.remove('on');
+    await pause(800);
+    this.stage.hidden = true;
+    this.stageBuild.classList.remove('in');
+    this.stageBuild.textContent = '';
+    this.state.show = null;
+  }
 }

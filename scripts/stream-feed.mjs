@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Writes what the stream's build panel shows (src/stream/Overlay.js): public/stream/feed.json, the
- * pictures it names in public/stream/img/, and public/stream/approved.json.
+ * Writes what the stream shows of what's been built (src/stream/Overlay.js): public/stream/feed.json,
+ * the pictures it names in public/stream/img/, and public/stream/approved.json.
  *
- *   node scripts/stream-feed.mjs            # then commit public/stream
+ *   node scripts/stream-feed.mjs            # then commit public/stream (a stream that's running picks it up in a minute)
  *   node scripts/stream-feed.mjs --count=6 --out=/somewhere/else
  *
  * It reads two things of Codex's, and changes neither:
@@ -17,17 +17,21 @@
  * people) don't belong on a screen nobody is watching over. Captions aren't copied either.
  *
  * A picture is paired with the commit it shows by the words they share (a picture of the hydrant
- * goes with the commit about the hydrant), among the commits made in the hour before the picture
- * was. Each commit gets one picture at most, and a commit with no picture isn't in the feed. The
+ * goes with the commit about the hydrant; its page's title counts too), among the commits made in
+ * the hour before the picture was. Each commit gets one picture at most, and a commit with no picture isn't in the feed. The
  * newest few are kept, and their pictures copied; pictures the feed no longer names are removed
  * from public/stream/img/.
  *
- * Each picture is one image with the two views side by side. Where they can be found in it (with
- * macOS's `sips` to read the pixels), the feed says where each is, and the panel shows them as two
- * prints; where they can't, it shows the picture whole.
+ * Each build has two dates. `time` is when the change was committed: the "after". `previous` is
+ * when what it changed was last built before that: the commit before it that touched any of the
+ * same files (its parent, if none did). That's the date under the "before".
  *
- * approved.json is the "Approved" list of the idea queue (~/codex-watch/idea-queue.md), for the
- * panel's "Up next" line. Only Matt adds to that list. While it's empty, so is the file.
+ * Each picture is one image with the two views side by side. Where they can be found in it (with
+ * macOS's `sips` to read the pixels), the feed says where each is, and the stream shows them as two
+ * pictures; where they can't, it shows the picture whole, with a date under each half.
+ *
+ * approved.json is the "Approved" list of the idea queue (~/codex-watch/idea-queue.md), for an
+ * "Up next" line. Only Matt adds to that list. While it's empty, so is the file.
  */
 import { execFileSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
@@ -48,30 +52,13 @@ const BRANCH = arg('branch', 'feat/mocap-walk');
 const GALLERIES = home(arg('galleries', path.join(CODEX, 'outputs')));
 const QUEUE = home(arg('queue', '~/codex-watch/idea-queue.md'));
 const OUT = path.resolve(home(arg('out', path.join(HERE, '../public/stream'))));
-const COUNT = Math.max(1, Math.min(10, Math.round(+arg('count', 8)) || 8));
+const COUNT = Math.max(1, Math.min(10, Math.round(+arg('count', 9)) || 9)); // (nine: three times round "Recently changed", three at a time)
 
 /** A commit can be this long before its picture (ms), or this long after. */
 const BEFORE = 60 * 60e3;
 const AFTER = 5 * 60e3;
 /** The least a picture and a commit must have in common to be paired. */
 const LEAST = 2.2;
-
-/** What a build was about, for the haiku that goes with it (public/stream/haiku.json: "themes"). The first that fit are kept. */
-const THEMES = [
-  ['pier7', /\bpier (7|seven)\b/],
-  ['hydrant', /\bhydrant/],
-  ['court', /\b(court|banner|bocce)\b/],
-  ['pier39', /\b(pier 39|boudin|bakery|crepe|aquarium|wharf)\b/],
-  ['ferry', /\b(ferry|marketplace|north arcade|nave)\b/],
-  ['wheels', /\b(wheels?|sedan|wagon|spokes?|alloy)\b/],
-  ['bikes', /\b(bicycles?|bikes?|drivetrains?)\b/],
-  ['lamps', /\b(lamps?|lanterns?|globes?|lights?|pendants?|bulbs?)\b/],
-  ['planting', /\b(pollards?|shoots|trees?|planting|topiary|turf|clover|foliage|evergreen)\b/],
-  ['masonry', /\b(brick|masonry|limestone|granite|paving|cornice|lintel|stone)\b/],
-  ['scooters', /\b(scooters?|mudguards?)\b/],
-  ['reception', /\b(reception|rug|orchids?|amber|parcels?|carton|crate|lobby|chair|lift.hall)\b/],
-  ['office', /\b(game.room|17th|office|lounge|landing|walkthrough|desk)\b/],
-];
 
 // ------------------------------------------------------------------ words
 
@@ -89,9 +76,11 @@ function stems(text) {
 
 // ------------------------------------------------------------------ what was built
 
+// (--no-optional-locks: nothing at all is written in Codex's repo, not even a refreshed index.)
+const git = (...args) => execFileSync('git', ['--no-optional-locks', '-C', REPO, ...args], { encoding: 'utf8', maxBuffer: 16 << 20 });
+
 function commits() {
-  // (--no-optional-locks: nothing at all is written in Codex's repo, not even a refreshed index.)
-  const out = execFileSync('git', ['--no-optional-locks', '-C', REPO, 'log', BRANCH, '--no-merges', '-n', '800', '--format=%h%x1f%cI%x1f%s'], { encoding: 'utf8', maxBuffer: 16 << 20 });
+  const out = git('log', BRANCH, '--no-merges', '-n', '800', '--format=%h%x1f%cI%x1f%s');
   return out
     .split('\n')
     .filter(Boolean)
@@ -100,6 +89,18 @@ function commits() {
       return { id, time, at: Date.parse(time), text: text.trim(), stems: stems(text) };
     })
     .filter((c) => c.text && Number.isFinite(c.at));
+}
+
+/** When what a commit changed was last built before it: { id, time } of the commit before it that touched any of the same files (its parent, if none did). */
+function previous(id) {
+  try {
+    const files = git('show', '--no-renames', '--name-only', '--format=', id).split('\n').filter(Boolean);
+    const line = (files.length ? git('log', '-n', '1', '--no-merges', '--format=%h%x1f%cI', `${id}^`, '--', ...files) : '').trim() || git('log', '-n', '1', '--format=%h%x1f%cI', `${id}^`).trim();
+    const [was, time] = line.split('\x1f');
+    return was && Number.isFinite(Date.parse(time)) ? { id: was, time } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Every before-and-after picture in the galleries: { file, name, at, stems }. */
@@ -114,6 +115,8 @@ async function pictures() {
   const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&[a-z]+;|&#\d+;/g, ' ').replace(/\s+/g, ' ').trim();
   for (const page of pages) {
     const html = await fs.readFile(path.join(GALLERIES, page), 'utf8').catch(() => '');
+    // (What the whole page is about: its name and its title. A picture headed "From the promenade" is of the page's clock.)
+    const about = stems(`${page.replace(/\.html$/, '').replace(/-/g, ' ')} ${text(/<title\b[^>]*>([\s\S]*?)<\/title>/.exec(html)?.[1] ?? '')} ${text(/<h1\b[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? '')}`);
     for (const [, body] of html.matchAll(/<section\b[^>]*>([\s\S]*?)<\/section>/g)) {
       const name = /<img\b[^>]*\bsrc="([^"]+)"/.exec(body)?.[1] ?? '';
       // (A picture beside the page, by a plain name: nothing is followed anywhere else.)
@@ -124,7 +127,7 @@ async function pictures() {
       const heading = text(/<h2\b[^>]*>([\s\S]*?)<\/h2>/.exec(body)?.[1] ?? '');
       const caption = text(/<p\b[^>]*>([\s\S]*?)<\/p>/.exec(body)?.[1] ?? '');
       const subject = name.replace(/-change\.jpe?g$/i, '').split('-').slice(-1)[0];
-      out.set(name, { file, name, at: stat.mtimeMs, heading: stems(`${heading} ${subject}`), caption: stems(caption) });
+      out.set(name, { file, name, at: stat.mtimeMs, heading: stems(`${heading} ${subject}`), caption: stems(caption), about });
     }
   }
   return [...out.values()];
@@ -141,7 +144,7 @@ function pair(all, pics) {
     for (const c of all) {
       if (c.at < p.at - BEFORE || c.at > p.at + AFTER) continue;
       let score = 0;
-      for (const w of c.stems) score += p.heading.has(w) ? 2 * weight(w) : p.caption.has(w) ? weight(w) : 0;
+      for (const w of c.stems) score += p.heading.has(w) ? 2 * weight(w) : p.caption.has(w) || p.about.has(w) ? weight(w) : 0;
       if (score >= LEAST) pairs.push({ commit: c, picture: p, score });
     }
   }
@@ -246,18 +249,17 @@ try {
     await fs.copyFile(picture.file, path.join(OUT, 'img', picture.name));
     const px = await pixels(picture.file, tmp);
     const found = px ? views(px) : null;
-    const subject = commit.text.toLowerCase();
-    const themes = THEMES.filter(([, re]) => re.test(subject)).map(([name]) => name).slice(0, 3);
+    const was = previous(commit.id);
     entries.push({
       id: commit.id,
       time: commit.time,
+      ...(was ? { previous: was } : {}),
       text: commit.text,
       image: `img/${picture.name}`,
       ...(px ? { size: [px.W, px.H] } : {}),
       ...(found ? { before: found[0], after: found[1] } : {}),
-      themes: [...themes, 'detail'],
     });
-    console.log(`${commit.id}  ${commit.time.slice(5, 16).replace('T', ' ')}  ${commit.text}\n         ${picture.name}  (${score.toFixed(1)}${found ? '' : ', shown whole'})`);
+    console.log(`${commit.id}  ${commit.time.slice(5, 16).replace('T', ' ')}  ${commit.text}\n         before: ${was ? `${was.id} ${was.time.slice(5, 16).replace('T', ' ')}` : 'not known'}   ${picture.name}  (${score.toFixed(1)}${found ? '' : ', shown whole'})`);
   }
 } finally {
   await fs.rm(tmp, { recursive: true, force: true });
@@ -268,7 +270,7 @@ const keep = new Set(entries.map((e) => path.basename(e.image)));
 for (const f of await fs.readdir(path.join(OUT, 'img'))) if (/-change\.jpe?g$/i.test(f) && !keep.has(f)) await fs.rm(path.join(OUT, 'img', f));
 
 const ideas = await approved();
-await fs.writeFile(path.join(OUT, 'feed.json'), `${JSON.stringify({ branch: BRANCH, entries }, null, 2)}\n`);
+await fs.writeFile(path.join(OUT, 'feed.json'), `${JSON.stringify({ branch: BRANCH, head: all[0]?.id ?? '', entries }, null, 2)}\n`);
 await fs.writeFile(path.join(OUT, 'approved.json'), `${JSON.stringify(ideas, null, 2)}\n`);
 console.log(`\n${entries.length} builds (of ${all.length} commits and ${pics.length} before-and-after pictures) → ${path.join(OUT, 'feed.json')}`);
 console.log(`${ideas.length} approved idea${ideas.length === 1 ? '' : 's'} → ${path.join(OUT, 'approved.json')}`);

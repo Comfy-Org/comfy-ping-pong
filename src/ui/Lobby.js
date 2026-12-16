@@ -172,7 +172,7 @@ export class Lobby {
     if (this._count) return;
     this._show();
     const place = PLACES[this.start];
-    const what = this.streaming ? 'Setting out from 201 Spear' : place.loading;
+    const what = this.streaming ? (this.resuming ? 'Picking the walk back up' : 'Setting out from 201 Spear') : place.loading;
     this.el.innerHTML = `
       <div class="card loading" role="status" aria-live="polite">
         <p class="wait"><span class="what">${what}…</span> <b>0%</b></p>
@@ -294,6 +294,14 @@ export class Lobby {
     if (this._busy) return;
     this._busy = true;
     this.streaming = true;
+    // (Loaded again part way round, it carries on from where it was: stream/Stream.js keeps the stop.)
+    this.resuming = !from && (() => {
+      try {
+        return Date.now() - JSON.parse(localStorage.getItem('stream-walk')).time < 30 * 60e3;
+      } catch {
+        return false;
+      }
+    })();
     this.start = 'street';
     this.pick = PICKS.includes(as) ? as : 'matt';
     const again = (e) => {

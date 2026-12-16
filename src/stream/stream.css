@@ -1,19 +1,26 @@
 /*
  * Stream mode (?stream=1: stream/Stream.js). What of the game's own screen is put away while
- * nobody's playing, and what's written over the picture instead (stream/Overlay.js).
+ * nobody's playing, and what's shown with the walk instead (stream/Overlay.js): what's recently
+ * been built, as a before and an after.
  *
- * The words sit straight on the picture, as a film's do, over a shadow along the bottom of the
- * frame: a haiku on the left, set as a poem; the latest build on the right, as two prints with
- * the paper border of the galleries they come from. One colour besides fog and ink: the bridge's
- * International Orange, on the line beside the haiku and the tag on what's new.
+ * The walk has the left two thirds of the screen. Down the right-hand third is a panel the colour
+ * of the bay at night, with the two pictures on the paper of the galleries they come from, one
+ * above the other, and the date under each. Every few minutes the same thing has the whole screen,
+ * the two pictures side by side. One colour besides fog and ink: the bridge's International
+ * Orange, on the tag that says which picture is the new one.
  *
- * Everything's sized from the frame (--u is a hundredth of a 16:9 frame's width), so it's the
- * same picture at 1080p, 720p or in a window.
+ * Everything's sized from the frame (--u is a hundredth of a 16:9 frame's width), so it's the same
+ * picture at 1080p, 720p or in a window; and sized to be read when that frame is the width of a
+ * phone: the dates are 2.2u (42px of a 1080p picture) and what was done 2.4u, and nothing's set
+ * smaller than 1.7u. The pictures have what's left, which is most of it.
  */
 
-body.stream { cursor: none; }
+body.stream { cursor: none; --side: 0px; }
+/* With builds to show, the panel takes the right-hand third and the game draws itself in the rest (Overlay: _beside). */
+body.stream.stream-side { --side: calc(100vw / 3); }
+body.stream #app { right: var(--side); }
 
-/* Prompts, keys and help are for someone playing. The scores stay: they're part of the picture. */
+/* Prompts, keys and help are for someone playing. The bocce score stays: it's part of the picture. */
 body.stream .hud .help,
 body.stream .hud .hints-tip,
 body.stream .hud .prompt,
@@ -30,71 +37,78 @@ body.stream .bocce .bc-hint { display: none !important; }
 .stream-over {
   --u: min(1vw, 1.7778vh);
   --fog: #f2f4ef;
-  --mist: #cdd8d3;
+  --mist: #c3d0cb;
   --ink: 14, 34, 41;
+  --paper: #f5f3ec;
   --orange: #c0362c;
   --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
   --sign: 'Avenir Next Condensed', 'DIN Condensed', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
   position: fixed; inset: 0; z-index: 41; pointer-events: none; color: var(--fog); overflow: hidden;
 }
-/* The shadow the words stand on. */
-.stream-over::before {
-  content: ''; position: absolute; inset: auto 0 0 0; height: 46%;
-  background: linear-gradient(to top, rgba(var(--ink), 0.66), rgba(var(--ink), 0.3) 42%, rgba(var(--ink), 0));
-}
+.so-side[hidden], .so-show[hidden], .so-next[hidden] { display: none; }
 
-.so-black { position: absolute; inset: 0; background: #06141a; opacity: 0; transition: opacity 0.5s ease; }
+/* A cut: the walk goes to black (the panel stays), or all of it does. */
+.so-black { position: absolute; inset: 0 var(--side) 0 0; background: #06141a; opacity: 0; transition: opacity 0.5s ease; }
 .so-black.on { opacity: 1; }
+.so-black.whole { right: 0; z-index: 3; }
 
-/* ---- the haiku */
-.so-verse {
-  position: absolute; left: calc(4.2 * var(--u)); bottom: calc(3.7 * var(--u)); margin: 0; max-width: 52%;
-  padding: calc(0.2 * var(--u)) 0 calc(0.2 * var(--u)) calc(1.5 * var(--u));
-  border-left: calc(0.17 * var(--u)) solid var(--orange);
-}
-.so-line {
-  margin: 0; font: 400 calc(2.05 * var(--u)) / 1.4 var(--serif); letter-spacing: 0.004em; white-space: nowrap;
-  text-shadow: 0 0.05em 0.5em rgba(6, 18, 22, 0.9), 0 0 0.1em rgba(6, 18, 22, 0.65);
-  opacity: 0; transition: opacity 0.8s ease;
-}
-/* Stepped, the way a haiku's often set: each line starts a little further in. */
-.so-line:nth-child(2) { padding-left: 0.9em; }
-.so-line:nth-child(3) { padding-left: 1.8em; }
-.so-verse.in .so-line { opacity: 1; transition-duration: 1.5s; }
-.so-verse.in .so-line:nth-child(2) { transition-delay: 0.9s; }
-.so-verse.in .so-line:nth-child(3) { transition-delay: 1.8s; }
-.so-place {
-  margin-top: calc(1.05 * var(--u)); font: 600 calc(1.04 * var(--u)) / 1.2 var(--sign); letter-spacing: 0.035em; color: var(--mist);
-  text-shadow: 0 0.05em 0.4em rgba(6, 18, 22, 0.9);
-}
-.so-note { margin: calc(0.3 * var(--u)) 0 0; font: italic 400 calc(0.98 * var(--u)) / 1.3 var(--serif); color: var(--mist); text-shadow: 0 0.05em 0.4em rgba(6, 18, 22, 0.9); }
-.so-note:empty, .so-place:empty { display: none; }
-
-/* ---- the build */
-.so-build {
-  position: absolute; right: calc(4.2 * var(--u)); bottom: calc(3.7 * var(--u)); margin: 0; width: calc(29 * var(--u));
-  opacity: 0; transition: opacity 0.7s ease;
-}
+/* ---- a build: two pictures, the date under each, and what was done */
+.so-title { margin: 0; font: 400 calc(2.9 * var(--u)) / 1.1 var(--serif); letter-spacing: 0.002em; }
+.so-build { opacity: 0; transition: opacity 0.55s ease; }
 .so-build.in { opacity: 1; }
-.so-build[hidden], .so-next[hidden] { display: none; }
-.so-prints { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: calc(0.55 * var(--u)); align-items: end; }
-.so-print { position: relative; padding: calc(0.3 * var(--u)); background: #f5f3ec; box-shadow: 0 calc(0.5 * var(--u)) calc(1.7 * var(--u)) rgba(6, 18, 22, 0.5); }
-.so-print i { display: block; width: 100%; background-repeat: no-repeat; }
-.so-print img { display: block; width: 100%; height: auto; }
-.so-print b {
-  position: absolute; left: calc(0.3 * var(--u)); top: calc(0.3 * var(--u)); padding: 0.32em 0.62em 0.28em;
-  font: 600 calc(0.86 * var(--u)) / 1 var(--sign); letter-spacing: 0.04em; color: var(--fog); background: rgba(var(--ink), 0.86);
-}
-.so-print.after b { background: var(--orange); }
+/* A picture is as big as there's room for, whatever its shape: as wide as its column, or as tall as --ph. */
+.so-print { margin: 0; width: min(100%, calc(var(--ph) * var(--a, 1.3) + 0.6 * var(--u))); }
+.so-mat { display: block; padding: calc(0.3 * var(--u)); background: var(--paper); box-shadow: 0 calc(0.4 * var(--u)) calc(1.4 * var(--u)) rgba(3, 10, 13, 0.5); }
+.so-mat i { display: block; width: 100%; aspect-ratio: var(--a, 1.3); background-repeat: no-repeat; }
+.so-mat img { display: block; width: 100%; height: auto; }
+.so-print figcaption { margin-top: calc(0.45 * var(--u)); }
+.so-date { display: flex; align-items: center; gap: 0.5em; font: 500 calc(2.2 * var(--u)) / 1.2 var(--sign); letter-spacing: 0.012em; color: var(--mist); white-space: nowrap; }
+.so-date b { padding: 0.24em 0.52em 0.2em; font-weight: 600; font-size: 0.8em; line-height: 1; letter-spacing: 0.045em; color: var(--fog); background: rgba(242, 244, 239, 0.16); }
+.so-date.after b { background: var(--orange); }
+.so-date time:empty { display: none; }
 .so-what {
-  margin-top: calc(0.95 * var(--u)); font: 600 calc(1.26 * var(--u)) / 1.24 var(--sign); letter-spacing: 0.012em;
-  text-shadow: 0 0.05em 0.45em rgba(6, 18, 22, 0.9), 0 0 0.1em rgba(6, 18, 22, 0.6);
+  margin: 0; font: 600 calc(2.4 * var(--u)) / 1.18 var(--sign); letter-spacing: 0.008em;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
 }
-.so-when, .so-next { margin: calc(0.32 * var(--u)) 0 0; font: italic 400 calc(1 * var(--u)) / 1.3 var(--serif); color: var(--mist); text-shadow: 0 0.05em 0.4em rgba(6, 18, 22, 0.9); }
-.so-when:empty { display: none; }
-/* (An idea's a sentence: two lines of it at most.) */
-.so-next { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+/* ---- beside the walk: the right-hand third */
+.so-side {
+  --ph: calc(15.7 * var(--u));
+  position: absolute; inset: 0 0 0 auto; width: var(--side); box-sizing: border-box;
+  padding: calc(1.5 * var(--u)) calc(1.6 * var(--u)) calc(1.4 * var(--u));
+  display: flex; flex-direction: column;
+  background: rgb(var(--ink)); box-shadow: calc(-0.3 * var(--u)) 0 calc(1.6 * var(--u)) rgba(3, 10, 13, 0.5);
+}
+.so-side .so-title { margin-bottom: calc(0.75 * var(--u)); }
+.so-side .so-print { margin-bottom: calc(0.9 * var(--u)); }
+.so-side .so-what { margin-top: calc(0.2 * var(--u)); }
+.so-side .so-dates .so-date + .so-date { margin-top: calc(0.3 * var(--u)); }
+/* (An idea's a sentence: two lines of it at most, at the foot of the panel. The pictures give it the room.) */
+.so-side.has-next { --ph: calc(13.3 * var(--u)); }
+.so-next {
+  margin: auto 0 0; padding-top: calc(0.5 * var(--u)); font: italic 400 calc(1.7 * var(--u)) / 1.25 var(--serif); color: var(--mist);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+
+/* ---- over the walk: the whole screen, before on the left and after on the right */
+.so-show {
+  --ph: calc(33.5 * var(--u));
+  position: absolute; inset: 0; z-index: 2; box-sizing: border-box;
+  padding: calc(2.5 * var(--u)) calc(4 * var(--u)) calc(2.3 * var(--u));
+  display: flex; flex-direction: column; align-items: stretch;
+  background: rgb(var(--ink)); opacity: 0; transition: opacity 0.8s ease;
+}
+.so-show.on { opacity: 1; }
+.so-show .so-title { font-size: calc(3.4 * var(--u)); margin-bottom: calc(1.3 * var(--u)); }
+.so-show .so-build { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.so-show .so-pair { display: grid; grid-template-columns: 1fr 1fr; gap: calc(2 * var(--u)); align-items: start; justify-items: center; }
+.so-show .so-print figcaption { margin-top: calc(0.7 * var(--u)); }
+.so-show .so-date { font-size: calc(2.6 * var(--u)); }
+.so-show .so-what { margin-top: auto; padding-top: calc(0.8 * var(--u)); font-size: calc(2.9 * var(--u)); -webkit-line-clamp: 2; }
+/* (A picture that couldn't be cut in two: whole, across both halves, a date under each.) */
+.so-show .so-pair.whole { grid-template-columns: 1fr; }
+.so-show .so-dates { display: grid; grid-template-columns: 1fr 1fr; }
 
 @media (prefers-reduced-motion: reduce) {
-  .so-line, .so-verse.in .so-line, .so-build, .so-black { transition: none; }
+  .so-build, .so-black, .so-show { transition: none; }
 }

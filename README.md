@@ -275,38 +275,59 @@ texture laid over the front of `wall_tv.glb`. Each player's TV runs independentl
 ## Stream mode
 
 `?stream=1` (say `http://localhost:5173/?stream=1`) is the game playing itself, for a screen nobody's
-holding. There's no start screen: it loads the street and a character sets off on a tour that goes round
-for as long as the page is open. Into 201 Spear's lobby and up in the elevator; round the 17th floor; down
-and out along Spear and Howard to the bocce courts by One Market; across Harry Bridges Plaza and through
-the Ferry Building; north along the Embarcadero, out to the end of Pier 7, past the Exploratorium and the
-cruise terminal to Pier 39; and back at a jog. A lap is about an hour and twenty minutes (it's four
-kilometres out at a walk). The camera follows
-unhurriedly and stops here and there to look about. Every lap there are two frames of bocce on the courts
-(a whole game every third lap), and every other lap a game of ping pong upstairs, the computer playing
-both sides. On Spear and Howard, where there's traffic, it keeps to the sidewalk and crosses once.
+holding. There's no start screen: it loads the street and a character sets off on a walk that goes round
+for as long as the page is open. It begins in 201 Spear's lobby; goes out along Spear and Howard to the
+bocce courts by One Market; across Harry Bridges Plaza and through the Ferry Building; north along the
+Embarcadero, out to the end of Pier 7, past the Exploratorium and the cruise terminal to Pier 39; and back
+at a jog to the lobby, where it starts round again. It keeps to the street: it doesn't take the elevator,
+so there's no office in it (and the office is never fetched). A lap is a little over an hour (it's four
+kilometres out at a walk). The camera follows unhurriedly and stops here and there to look about. Every
+lap there are two frames of bocce on the courts (a whole game every third lap), the computer playing both
+sides. On Spear and Howard, where there's traffic, it keeps to the sidewalk and crosses once.
 
-The walker is moved the way a thumb moves it, through the game's own stick, walls and elevator, so the
-stream can't go anywhere a player can't, and whatever is built on the street next is walked past the next
-time round. The way from stop to stop is found afresh each time (`src/stream/Nav.js`: A* over the walkable
-ground, a little a frame). If the walker is stopped it finds the way again from where it is; if that
-doesn't work, there's a cut to black and it's put at the stop it was going to; and if the elevator or the
-picture itself stops, the page reloads and carries on.
+With the walk is what's recently been built, as a before and an after:
 
-Over the picture, bottom left, is a haiku for wherever the walker is, with the place's name under it, and
-bottom right the latest thing that's been built: before and after, what was done, and when. Both come
-from static files in `public/stream/`, and nothing else: no model is asked for anything, nobody watching
-can type anything in, and nothing is fetched from another site (the office TV, the elevator's video and
-the narrator are left out of stream mode for that reason). Keys, the mouse and touch are ignored.
+- **Beside the walk**, a panel down the right-hand third of the screen: one build at a time (45 s each),
+  the before above the after, the date under each, and what was done. The words are sized to be read when
+  the 1920×1080 picture is watched on a phone. The game draws itself in the left two thirds.
+- **Over the walk**, every few minutes, "Recently changed" has the whole screen for about half a minute:
+  three builds one after another, before on the left and after on the right. It carries on round the
+  builds from where it left off, comes when the walker reaches a stop (who waits there), and comes soon
+  after a build that hasn't been shown yet arrives.
+
+The "after" date is when the change was committed. The "before" date is when what it changed was last
+built before that: the commit before it that touched any of the same files.
+
+The walker is moved the way a thumb moves it, through the game's own stick and walls, so the stream can't
+go anywhere a player can't, and whatever is built on the street next is walked past the next time round.
+The way from stop to stop is found afresh each time (`src/stream/Nav.js`: A* over the walkable ground, a
+little a frame). If the walker is stopped it finds the way again from where it is; if that doesn't work,
+there's a cut to black and it's put at the stop it was going to; and if the picture itself stops, or
+nothing gets any further for eight minutes, the page is loaded again.
+
+**It carries on where it was.** The stop the walk has got to is kept in `localStorage` (`stream-walk`),
+and a page that's loaded again within half an hour starts from that stop, not from the lobby. That's how
+a new build of the game is picked up too: once a minute the page asks whether the game being served is
+still the one it's running (the scripts in `index.html` have other names after `npm run build`), and if
+it isn't, it loads the new one when the walker next reaches a stop, and carries on from there. So after
+a build, `vite preview` on the same `dist/` is enough: the stream moves over by itself within a few
+minutes. `feed.json` is read again once a minute with no reload at all: what's on the screen changes
+where it is.
+
+Everything shown comes from static files in `public/stream/`, and nothing else: no model is asked for
+anything, nobody watching can type anything in, and nothing is fetched from another site (the office TV,
+the elevator's video and the narrator are left out of stream mode for that reason). Keys, the mouse and
+touch are ignored.
 
 | File | What it is |
 | --- | --- |
-| `public/stream/haiku.json` | Sixty haiku written by hand, grouped by place (`office`, `spear`, `bocce`, `ferry`, `embarcadero`, `pier39`) and by what a build was about (`themes`). `node scripts/haiku-check.mjs` checks each is 5-7-5. A haiku stays about two and a half minutes; every third is about the build that's showing. |
-| `public/stream/feed.json`, `img/` | The newest builds that have a before-and-after picture. `node scripts/stream-feed.mjs` writes it from the git log of `feat/mocap-walk` and Codex's galleries (read only); commit the result. The panel goes round them, 45 s each, and looks for a new feed every ten minutes. With no feed there's no panel. |
-| `public/stream/approved.json` | Ideas Matt has approved, copied by the same script from the "Approved" list in `~/codex-watch/idea-queue.md`, for an "Up next" line in the panel. Empty until he approves one. |
+| `public/stream/feed.json`, `img/` | The newest builds that have a before-and-after picture, each with its two dates. `node scripts/stream-feed.mjs` writes it from the git log of `feat/mocap-walk` and Codex's galleries (read only); commit the result, or just let the running stream pick the new file up. With no feed there's no panel, and the walk has the whole screen. |
+| `public/stream/approved.json` | Ideas Matt has approved, copied by the same script from the "Approved" list in `~/codex-watch/idea-queue.md`, for an "Up next" line at the foot of the panel. Empty until he approves one. |
 
 `&as=deep` (or `steven`) changes who walks; `&pace=brisk` hurries everything, for looking it over (the
-checks use it); `&from=bocce` begins at a stop (the ids are in `src/stream/Tour.js`). Without `?stream=1`
-none of this is loaded.
+checks use it); `&from=bocce` begins at a stop, every time the page loads (the ids are in
+`src/stream/Tour.js`; `&from=lobby` is the way to make it always begin at the beginning). Without
+`?stream=1` none of this is loaded.
 
 Browsers keep a page silent until someone has clicked or pressed a key in it, and stream mode ignores
 both, so it's silent in an ordinary browser window. It has sound where the browser showing it is set to
@@ -381,10 +402,10 @@ src/
   main.js                   the start screen and nothing else; boot.js (the game itself) is fetched once you've chosen
   game/Places.js            where you can begin: the office, Spear St, the bocce courts, the Ferry Building, Pier 39
   game/Loading.js           what the start screen waits for before it lets you in: the one place you chose
-  stream/Stream.js          ?stream=1: the game plays itself (the tour, the camera, the games, getting unstuck)
-  stream/Tour.js            the stops of the tour, and which haiku belong to where
+  stream/Stream.js          ?stream=1: the game plays itself (the walk, the camera, bocce, getting unstuck, carrying on after a reload)
+  stream/Tour.js            the stops of the walk, from 201 Spear's lobby to Pier 39 and back
   stream/Nav.js             the way from one stop to the next, over the ground a player can walk on
-  stream/Overlay.js         the haiku and the build panel over the picture, from public/stream/*.json
+  stream/Overlay.js         what's recently been built, before and after: beside the walk and, every few minutes, over it
 ```
 
 Hooks: `game.on('hit' | 'point' | 'pointStart' | 'gameOver', fn)` for camera shake, replays,

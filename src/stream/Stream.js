@@ -1,19 +1,20 @@
 import './stream.css';
 import { Nav, Follower, wrap } from './Nav.js';
-import { TOUR, placeOf, ROOMS } from './Tour.js';
+import { TOUR } from './Tour.js';
 import { Overlay } from './Overlay.js';
 
 /**
  * Stream mode (?stream=1): the game plays itself, for a screen nobody's holding. Your character
- * walks the tour in stream/Tour.js round and round, from the office down and out along the water
- * to Pier 39 and back, while a camera follows unhurriedly and stops to look about; now and then
- * there's a game of bocce on the courts or of ping pong upstairs, the computer against itself.
+ * walks the tour in stream/Tour.js round and round, from 201 Spear's lobby out along the water to
+ * Pier 39 and back, while a camera follows unhurriedly and stops to look about; at the courts by
+ * One Market there's a game of bocce, the computer against itself. Beside the walk, and every few
+ * minutes over it, is what's recently been built (stream/Overlay.js).
  *
  * It plays the game the way a player does, and no other way. The walker is moved by Explore from
  * the same stick a thumb pushes (so it's stopped by every wall and edge a player is), the camera is
- * Explore's own with someone else turning it, the elevator is called and its button pressed, and
- * the games are the games. So there's nothing of the world in here, and whatever is built on the
- * street next is walked past the next time round.
+ * Explore's own with someone else turning it, and the game of bocce is the game. So there's
+ * nothing of the world in here, and whatever is built on the street next is walked past the next
+ * time round. It keeps to the street: it doesn't take the elevator, so the office is never fetched.
  *
  * It has to run for days with nobody watching it, so everything that waits has a time limit, and
  * there's always a next thing to do:
@@ -21,7 +22,12 @@ import { Overlay } from './Overlay.js';
  *   stopped by something → the way is found again from where the walker is; twice
  *   still stopped, or no way there → a cut to black, and the walker's put at the stop it was going to
  *   a stop that goes wrong some other way → on to the next one
- *   the elevator, or the picture itself, stops → the page starts again (it comes back to the stream)
+ *   the picture itself stops, or nothing gets any further → the page is loaded again
+ *
+ * A page that's loaded again carries on from the stop the walk had got to, not from the lobby: the
+ * stop is kept in localStorage as the walker reaches it. That's also how a new build of the game
+ * is picked up: the page asks now and then whether the game being served is still the one it's
+ * running, and if it isn't, loads the new one when the walker next reaches a stop.
  *
  * Nothing here listens to anyone: keys, the mouse and fingers are all turned away while it runs.
  * And nothing's asked of anywhere but this site's own files (boot.js leaves the office TV and the
@@ -36,11 +42,19 @@ const STUCK = 5;
 const STRAY = 5;
 /** How long the way-finding may take of each frame (ms). */
 const BUDGET = 3;
-/** The elevator hasn't got there in this long (s): the page starts again. (The first ride up fetches the office.) */
-const RIDE = 240;
-/** Nothing's got any further in this long (ms), or there's been no picture for this long: the page starts again. */
+/** Nothing's got any further in this long (ms), or there's been no picture for this long: the page is loaded again. */
 const IDLE = 8 * 60e3;
 const FROZEN = 45e3;
+/** "Recently changed" has the whole screen this long after the walk begins (s), and then this long after each time it has. (At the next stop after that.) */
+const SHOW_FIRST = 100;
+const SHOW_EVERY = 180;
+/** The lens for the walk when it has two thirds of the screen (degrees, top to bottom; the game's own is 50). */
+const WIDER = 60;
+/** How often the page asks whether a new build of the game is being served (s). */
+const ASK = 60;
+/** Where the walk has got to, kept for a page that's loaded again (localStorage), and how long that's good for (ms). */
+const KEPT = 'stream-walk';
+const KEEP = 30 * 60e3;
 
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const smooth = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
@@ -50,23 +64,48 @@ const shot = (indoors, look) => (look ? [(indoors ? 2.8 : 4.6) + 0.5, 0.08] : [i
 /** Something a cut to the next stop won't mend. */
 class Fatal extends Error {}
 
+/** Which build of the game a page is: the scripts it starts from (their names change with every build). Of the page itself, or of its HTML. */
+function entry(page) {
+  const doc = typeof page === 'string' ? new DOMParser().parseFromString(page, 'text/html') : page;
+  return [...doc.querySelectorAll('script[type=module][src]')].map((s) => s.getAttribute('src')).filter((src) => src && !src.includes('/@vite/')).join(' ');
+}
+
+/** The stop the walk had got to when this page was last open, if that was a little while ago: { stop, lap }. */
+function recall() {
+  try {
+    const k = JSON.parse(localStorage.getItem(KEPT) || 'null');
+    const age = Date.now() - k?.time;
+    if (!k || typeof k.stop !== 'string' || !(age < KEEP) || age < -60e3) return null;
+    return { stop: k.stop, lap: Number.isFinite(k.lap) ? Math.max(0, Math.round(k.lap)) : 0 };
+  } catch {
+    return null;
+  }
+}
+
 export class Stream {
   /**
-   * `brisk`: for looking it over, and for the checks: the walker sprints, stops are short, and the
-   * games are a few points. `from`: the stop to begin at (an id in stream/Tour.js).
+   * `brisk`: for looking it over, and for the checks: the walker sprints, stops are short, the game
+   * of bocce is one frame, and everything on the screen changes sooner. `from`: the stop to begin at
+   * (an id in stream/Tour.js); without it, the stop the walk had got to if the page has just been
+   * loaded again, and the lobby if not.
    */
   constructor(game, { brisk = false, from = '' } = {}) {
     this.game = game;
     this.brisk = brisk;
-    this.overlay = new Overlay({ brisk });
-    /** What it's doing: 'starting', 'routing', 'walking', 'lingering', 'riding', 'bocce', 'pingpong', 'cut'. */
+    this.overlay = new Overlay({ brisk, layout: () => game._resize() });
+    /** What it's doing: 'starting', 'routing', 'walking', 'lingering', 'bocce', 'showing' (what's recently changed has the screen), 'cut'. */
     this.state = 'starting';
     this.stop = null;
-    this.index = Math.max(0, TOUR.findIndex((s) => s.id === from));
-    this.lap = 0;
+    const kept = from ? null : recall();
+    const at = TOUR.findIndex((s) => s.id === (from || kept?.stop));
+    this.index = Math.max(0, at);
+    this.lap = kept && at >= 0 ? kept.lap : 0;
+    /** The stop it's carrying on from, if the page was loaded again part way round ('' if it began where it was told to, or in the lobby). */
+    this.resumed = kept && at >= 0 ? kept.stop : '';
     /** For the checks, and anyone looking from the console. */
-    this.stats = { stops: 0, walked: 0, reroutes: 0, cuts: 0, short: 0, rides: 0, bocce: 0, pingpong: 0, errors: [], log: [] };
-    this._from = from && TOUR.some((s) => s.id === from);
+    this.stats = { stops: 0, walked: 0, reroutes: 0, cuts: 0, short: 0, bocce: 0, shows: 0, errors: [], log: [] };
+    /** The build of the game this page is, the one being served, and whether that's a new one waiting for the next stop. */
+    this.build = { mine: entry(document), served: '', seen: 0, waiting: false };
     this._tasks = [];
     this._navs = {};
     this._driving = null;
@@ -74,41 +113,61 @@ export class Stream {
     this._whereIn = 0;
     this._beat = performance.now();
     this._moved = performance.now();
+    this._showAt = performance.now() + SHOW_FIRST * (brisk ? 0.1 : 1) * 1000;
 
     document.body.classList.add('stream');
+    // Whenever the game fits its picture to the room it has, the stream sees to the lens.
+    const fit = game._resize.bind(game);
+    game._resize = () => {
+      fit();
+      this._lens();
+    };
     game.edgeHints.on = false; // (the pegs at the floor's edge are for whoever's walking)
     game.on('tick', (dt) => this.update(dt));
-    game.on('gameOver', () => (this._matchOver = true));
     this._deafen();
-    // The picture's stopped, or nothing's got anywhere for a long time: start the page again.
+    // What there is to show beside the walk is asked for now, so the picture's the size it'll stay before the curtain's up.
+    this.overlay.fade(true, true);
+    this.overlay.refresh();
+    // The picture's stopped, or nothing's got anywhere for a long time: load the page again.
     this._alive = setInterval(() => {
       const now = performance.now();
       if (document.visibilityState !== 'visible' || game.curtain) return void (this._beat = this._moved = now);
       if (now - this._beat > FROZEN) this._restart('the picture stopped');
       else if (now - this._moved > IDLE) this._restart(`nothing's got any further in ${Math.round(IDLE / 60e3)} minutes (${this.state} at ${this.stop?.id})`);
     }, 5000);
+    this._asking = setInterval(() => this.checkBuild(), ASK * (brisk ? 0.05 : 1) * 1000);
     game.renderer.domElement.addEventListener('webglcontextlost', () => this._restart('the graphics card dropped the picture'));
     window.addEventListener('error', (e) => this._note(`error: ${e.message}`));
     window.addEventListener('unhandledrejection', (e) => this._note(`rejection: ${e.reason?.message ?? e.reason}`));
+  }
+
+  /**
+   * The game draws itself in what the panel beside the walk leaves of the screen. That's a squarer
+   * picture than the one it was framed for, so it's given a wider lens to see as much to either side.
+   */
+  _lens() {
+    const cam = this.game.camera;
+    if (cam.aspect < 1 || cam.aspect >= 1.5 || cam.fov === WIDER) return;
+    cam.fov = WIDER;
+    cam.updateProjectionMatrix();
   }
 
   /** The curtain's up: off it goes, for good. */
   begin() {
     if (this._running) return;
     this._running = true;
+    this._showAt = performance.now() + SHOW_FIRST * (this.brisk ? 0.1 : 1) * 1000;
     this._run();
   }
 
   // ------------------------------------------------------------------ nobody's playing
 
-  /** Keys, the mouse and fingers don't reach the game. (The stream's own presses of the elevator's buttons do.) */
+  /** Keys, the mouse and fingers don't reach the game. */
   _deafen() {
-    this._mine = new WeakSet();
     const shield = document.createElement('div');
     shield.className = 'stream-shield';
     document.body.appendChild(shield);
     const stop = (e) => {
-      if (this._mine.has(e)) return;
       e.stopImmediatePropagation();
       // (The browser's own keys are left to it: reload, full screen, the developer tools.)
       const browsers = e instanceof KeyboardEvent && (e.metaKey || e.ctrlKey || e.altKey || /^F\d+$/.test(e.key));
@@ -116,15 +175,6 @@ export class Stream {
     };
     for (const type of ['keydown', 'keyup', 'keypress', 'wheel', 'pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mousemove', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'contextmenu', 'click'])
       window.addEventListener(type, stop, { capture: true, passive: false });
-  }
-
-  /** A key, as if pressed. */
-  _press(code) {
-    for (const type of ['keydown', 'keyup']) {
-      const e = new KeyboardEvent(type, { code, key: code.replace('Key', '').toLowerCase(), bubbles: true });
-      this._mine.add(e);
-      window.dispatchEvent(e);
-    }
   }
 
   // ------------------------------------------------------------------ per frame
@@ -172,7 +222,8 @@ export class Stream {
   // ------------------------------------------------------------------ the tour
 
   async _run() {
-    let first = this._from;
+    // It begins with a cut to where it begins: the lobby, or the stop it had got to.
+    let first = true;
     for (;;) {
       const stop = TOUR[this.index];
       this.stop = stop;
@@ -192,37 +243,31 @@ export class Stream {
     }
   }
 
-  /** Something's got further: a step along the way, a ball thrown, a point played. (What the page being stuck is measured from.) */
+  /** Something's got further: a step along the way, a ball thrown. (What the page being stuck is measured from.) */
   _onward() {
     this._moved = performance.now();
   }
 
   /** To a stop, and what's done there. `cut`: begin there (no walking to it). */
   async _visit(stop, cut = false) {
-    const ex = this.game.explore;
-    if (cut || ex.world !== stop.world) await this._cut(stop, cut ? 'beginning here' : `it's on another floor`);
+    if (cut) await this._cut(stop, this.resumed ? 'carrying on from here' : 'beginning here');
     else {
       const out = await this._walk(this._spot(stop), { fine: !!stop.fine, pace: this.brisk ? 2 : (stop.pace ?? 0) });
       if (out !== 'there') await this._cut(stop, out);
     }
+    // Between one thing and the next: the stop's kept, a new build of the game is loaded if there is one,
+    // and what's recently changed has the screen if it's time.
+    this._remember();
+    if (!cut && this.build.waiting) await this._renew();
+    await this._show();
     if (stop.act) await this[`_${stop.act}`](stop);
     if (stop.linger) await this._linger(stop.linger * (this.brisk ? 0.2 : 1), stop.look);
   }
 
-  /** Where a stop is: [x, z] on its floor. */
+  /** Where a stop is: [x, z]. */
   _spot(stop) {
-    const g = this.game;
-    const ex = g.explore;
-    if (stop.at === 'elevator') {
-      const s = ex.elevator.spot(ex.world);
-      return [s.x, s.z];
-    }
-    if (stop.at === 'table') {
-      const s = ex.tableSpot(g.localSide);
-      return [s.x, s.z];
-    }
     if (stop.at === 'bocce') {
-      const s = g.bocce.courts?.[this._court()]?.spot;
+      const s = this.game.bocce.courts?.[this._court()]?.spot;
       return s ? [s.x, s.z] : [-346.4, -121.8];
     }
     return stop.at;
@@ -235,14 +280,12 @@ export class Stream {
     this._driving = null;
     this._stickOff();
     this._cam.mode = 'follow';
-    this.overlay.note('');
     try {
       if (g.bocce.play) {
         g.bocce.leave();
         if (!(await this._until(() => !g.bocce.play, 12))) g.bocce._drop();
       }
       g.bocce.auto = false;
-      if (g.demo) g.setDemo(false);
       if (!ex.active) ex.enter();
       return !!(await this._until(() => ex.active && !ex.cinematic && !!this._walker(), 20));
     } catch (e) {
@@ -402,13 +445,13 @@ export class Stream {
     const g = this.game;
     const ex = g.explore;
     const w = this._walker();
-    if (!w || !ex.active || ex.cinematic) return; // (the elevator's, or a game's)
+    if (!w || !ex.active || ex.cinematic) return; // (the game of bocce has it)
     ex._lastLook = performance.now(); // it's being turned: Explore doesn't swing it in behind
     const c = this._cam;
     c.t += dt;
     if ((c.checked -= dt) <= 0) {
       c.checked = 0.5;
-      c.indoors = ex.world !== 'lobby' || !!g.scooters?._indoors?.(w.pos.x, w.pos.z);
+      c.indoors = !!g.scooters?._indoors?.(w.pos.x, w.pos.z);
     }
     const v = ex._vel;
     if (v && v.lengthSq() > 0.16) c.heading = Math.atan2(v.x, v.z);
@@ -439,69 +482,39 @@ export class Stream {
     ex.dist += (dist - ex.dist) * ease(0.6, dt);
   }
 
-  /** Where the walker is, for the words on the screen. */
+  /** Where the walker is, by the street's own names for its ground. (For the checks, and the log.) */
   _where(dt) {
     if ((this._whereIn -= dt) > 0) return;
     this._whereIn = 0.4;
     const g = this.game;
     const ex = g.explore;
     const pos = this._walker()?.pos ?? g.players[g.localSide].root.position;
-    let name = '';
-    let zone = '';
-    if (ex.world === 'lobby') {
-      const z = ex.lobby?.zoneAt?.(pos.x, pos.z);
-      zone = z?.id ?? '';
-      name = z?.name ?? '';
-    } else if (ex.world === 'office') {
-      zone = ex.active ? (ex.zone ?? '') : 'game';
-      name = `${ROOMS[zone] ?? '201 Spear'}, 17th floor`;
-    } else name = 'The roof, 201 Spear';
-    // (Riding between floors, it's the elevator wherever the car's shown.)
-    if (ex.cinematic === ex.elevator && ex.elevator) name = '201 Spear, the elevator';
-    this.overlay.setPlace(name, placeOf(ex.world, zone, pos.x));
-    this.where = { world: ex.world, zone, name, x: +pos.x.toFixed(2), z: +pos.z.toFixed(2) };
+    const z = ex.world === 'lobby' ? ex.lobby?.zoneAt?.(pos.x, pos.z) : null;
+    this.where = { world: ex.world, zone: z?.id ?? '', name: z?.name ?? '', x: +pos.x.toFixed(2), z: +pos.z.toFixed(2) };
   }
 
-  // ------------------------------------------------------------------ the elevator
+  // ------------------------------------------------------------------ what's recently changed
 
-  _up() {
-    return this._ride('office');
-  }
-  _down() {
-    return this._ride('lobby');
-  }
-
-  /** Calls the elevator, presses the floor's button, and waits to be let out there. */
-  async _ride(to) {
-    const g = this.game;
-    const ex = g.explore;
-    const el = ex.elevator;
-    if (!el || ex.world === to) return;
-    if (el._busy && !(await this._until(() => !el._busy, 30))) throw new Fatal('the elevator is busy');
-    this.state = 'riding';
+  /**
+   * "Recently changed" has the whole screen for half a minute (Overlay.show), if it's time: every few
+   * minutes, and soon after a build that's newer than any shown comes in. The walker waits where it is.
+   */
+  async _show() {
+    const o = this.overlay;
+    const now = performance.now();
+    const every = SHOW_EVERY * (this.brisk ? 0.1 : 1) * 1000;
+    if (!o.entries.length || (now < this._showAt && !(o.fresh && now > this._showAt - every * 0.8))) return;
+    this.state = 'showing';
     this._stickOff();
+    // (However it goes, the walk has the screen back in a minute and a half.)
+    const out = await Promise.race([o.show(), this._wait(90).then(() => 'late')]);
+    if (out === 'late') await o.hide();
+    this._showAt = performance.now() + every;
+    if (out === true) this.stats.shows++;
     this._onward();
-    el.call(); // (its own script from here: in you go, a floor's asked for, the ride, out you come)
-    // In the car, the panel waits for a floor: down or up it to ours, and press.
-    if (!(await this._until(() => !!(el._onF && el._choices), 40))) throw new Fatal(`the elevator never asked for a floor`);
-    await this._wait(this.brisk ? 0.3 : 1.4);
-    const want = el._choices.indexOf(to);
-    if (want < 0) throw new Fatal(`the elevator doesn't go to ${to}`);
-    for (let n = 0; n < 4 && el._choice !== want; n++) {
-      this._press(el._choice < want ? 'KeyS' : 'KeyW');
-      await this._wait(0.45);
-    }
-    if (el._choice !== want) el._choice = want;
-    el.onF();
-    // (The first time up, the office is fetched and put together behind the doors: it says how far along it is.)
-    const tell = () => this.overlay.note(to === 'office' && !g.officeIn && el._busy ? `Setting up the office, ${Math.round((g.loading?.officeFraction ?? 0) * 100)}%` : '');
-    const there = await this._until(() => (tell(), ex.world === to && !el._busy && ex.cinematic !== el), RIDE);
-    this.overlay.note('');
-    if (!there) throw new Fatal(`the elevator didn't get to ${to}`);
-    this.stats.rides++;
   }
 
-  // ------------------------------------------------------------------ the games
+  // ------------------------------------------------------------------ the game of bocce
 
   /** Which court, this time round. */
   _court() {
@@ -514,7 +527,7 @@ export class Stream {
     const g = this.game;
     const ex = g.explore;
     const b = g.bocce;
-    if (ex.world !== 'lobby' || !b.courts?.length || !ex.active || ex.cinematic) return;
+    if (!b.courts?.length || !ex.active || ex.cinematic) return;
     b.auto = true;
     if (!b.start(this._court())) return void (b.auto = false);
     this.state = 'bocce';
@@ -543,61 +556,18 @@ export class Stream {
     }
   }
 
-  /** Ping pong at the office table, the computer on both sides: every other time round, a whole game (or six minutes of one). */
-  async _pingpong() {
-    const g = this.game;
-    const ex = g.explore;
-    if (ex.world !== 'office' || !g.officeIn || !ex.active || ex.cinematic || (this.lap % 2 === 1 && !this.brisk)) return;
-    // (Whoever's across the table was left for later when the game began on the street: they're here once the office is.)
-    await this._until(() => g.players.every((p) => p.model || !p.def.model), 10);
-    this.state = 'pingpong';
-    const to = this.brisk ? 2 : 99;
-    const limit = this.brisk ? 60 : 360;
-    let was = -1;
-    this._matchOver = false;
-    g.setDemo(true);
-    ex.exit(); // back to the table: the match is on
-    g.resetMatch();
-    try {
-      await this._until((dt, t) => {
-        const points = g.match.score[0] + g.match.score[1];
-        if (points !== was) this._onward();
-        was = points;
-        return this._matchOver || Math.max(...g.match.score) >= to || t > limit;
-      });
-      // (Not in the middle of a point.)
-      await this._until(() => g.phase === 'pointOver' || g.phase === 'serveReady' || g.phase === 'gameOver', 10);
-      await this._wait(this.brisk ? 0.4 : this._matchOver ? 6 : 2.5);
-      this.stats.pingpong++;
-    } finally {
-      g.setDemo(false);
-      if (!ex.active) ex.enter();
-    }
-    await this._until(() => ex.active && !!this._walker(), 5);
-  }
-
   // ------------------------------------------------------------------ when it goes wrong
 
-  /** A cut to black, and the walker's put at a stop: when it can't be walked to, or the tour begins there. */
+  /** A cut to black, and the walker's put at a stop: when it can't be walked to, or the walk begins there. */
   async _cut(stop, why) {
-    const g = this.game;
-    const ex = g.explore;
-    const el = ex.elevator;
+    const ex = this.game.explore;
     this.state = 'cut';
     this.stats.cuts++;
     this._note(`${stop.id}: a cut there (${why})`);
     this._stickOff();
-    await this.overlay.fade(true);
+    await this.overlay.fade(true, this.overlay.black.classList.contains('whole'));
     try {
-      if (ex.world !== stop.world) {
-        if (!el || el._busy) throw new Fatal(`the elevator's busy, and ${stop.id} is on another floor`);
-        await el.startOn(stop.world);
-        if (ex.world !== stop.world) throw new Fatal(`couldn't get to the ${stop.world}`);
-        // (A floor that hasn't been seen yet is got ready first; the office is fetched, if it never has been.)
-        if (stop.world === 'office' && !g.officeIn) this.overlay.note('Setting up the office');
-        await g.backstage.arrive(stop.world);
-        this.overlay.note('');
-      }
+      if (ex.world !== 'lobby') throw new Fatal(`the walker's off the street (${ex.world})`);
       const w = this._walker();
       if (!w) throw new Fatal('nobody to put there');
       // The nearest place to it that can be stood on.
@@ -612,7 +582,7 @@ export class Stream {
       w._body = undefined;
       ex._vel?.set(0, 0, 0);
       // The camera's behind the walker already, not on its way over from wherever it was.
-      const lift = ex.world === 'lobby' ? (ex.lobby?.groundAt?.(at[0], at[1]) ?? 0) : 0;
+      const lift = ex.lobby?.groundAt?.(at[0], at[1]) ?? 0;
       const back = ex.dist * Math.cos(ex.pitch);
       ex.yaw = w.yaw + Math.PI;
       ex._camLook.set(at[0], 1.45 + lift, at[1]);
@@ -620,9 +590,75 @@ export class Stream {
       this._cam.heading = w.yaw;
       await this._wait(0.5);
     } finally {
-      this.overlay.note('');
       await this.overlay.fade(false);
     }
+  }
+
+  // ------------------------------------------------------------------ the page, loaded again
+
+  /** The stop the walk's at (or `index`) is kept: a page that's loaded again carries on from it. */
+  _remember(index = this.index) {
+    try {
+      localStorage.setItem(KEPT, JSON.stringify({ stop: TOUR[index].id, lap: this.lap + (index < this.index ? 1 : 0), time: Date.now() }));
+    } catch {}
+  }
+
+  /**
+   * Is the game that's being served still the one this page is? Its scripts have other names once
+   * it's been built again. A new one waits for the walker's next stop (`build.waiting`), once it's
+   * been seen twice running and its script is there to be had: not a build that's half written.
+   */
+  async checkBuild() {
+    const b = this.build;
+    try {
+      const res = await fetch(location.pathname, { cache: 'no-store' });
+      if (!res.ok) return b.waiting;
+      const served = entry(await res.text());
+      if (!served || !b.mine || served === b.mine) {
+        Object.assign(b, { served, seen: 0, waiting: false });
+        return false;
+      }
+      b.seen = served === b.served ? b.seen + 1 : 1;
+      b.served = served;
+      if (b.seen >= 2 && !b.waiting && (await fetch(served.split(' ')[0], { method: 'HEAD', cache: 'no-store' })).ok) {
+        b.waiting = true;
+        this._note(`a new build of the game is being served: it's loaded at the next stop`);
+      }
+    } catch {}
+    return b.waiting;
+  }
+
+  /**
+   * The new build is loaded, here at a stop: the page comes back to this stop (it's been kept).
+   * If the new build's gone again, or the site isn't answering just now, the walk goes on and it's
+   * tried at the next stop.
+   */
+  async _renew() {
+    if (!(await this.checkBuild())) return;
+    this._note(`${this.stop.id}: loading the new build, to carry on from here`);
+    this.state = 'cut';
+    this._stickOff();
+    await this.overlay.fade(true, true);
+    if (await this._answers()) {
+      this._restarting = true;
+      location.reload();
+      await new Promise(() => {}); // (nothing more from this page)
+    }
+    await this.overlay.fade(false);
+  }
+
+  /** Is the site answering? (A page that's asked for while it's down is a page that never comes back.) */
+  _answers() {
+    return fetch(location.pathname, { cache: 'no-store' }).then((r) => r.ok, () => false);
+  }
+
+  /** Loads the page again in `wait` ms, or as soon after that as the site answers. */
+  _again(wait) {
+    const go = async () => {
+      if (await this._answers()) location.reload();
+      else setTimeout(go, 15000);
+    };
+    setTimeout(go, wait);
   }
 
   _note(text) {
@@ -633,13 +669,14 @@ export class Stream {
   }
 
   /**
-   * The page starts again, and comes back to the stream (the address still says ?stream=1). If it's
-   * had to several times in a few minutes, it waits a while first, rather than go round and round.
+   * The page is loaded again, and comes back to the stream (the address still says ?stream=1) at the
+   * stop after this one: whatever stopped it here isn't walked into again. If it's had to several
+   * times in a few minutes, it waits a while first, rather than go round and round.
    */
   _restart(why) {
     if (this._restarting) return;
     this._restarting = true;
-    this._note(`starting again: ${why}`);
+    this._note(`loading the page again: ${why}`);
     let wait = 2500;
     try {
       const KEY = 'stream-restarts';
@@ -649,8 +686,9 @@ export class Stream {
       sessionStorage.setItem('stream-restarted', why);
       if (times.length > 4) wait = 5 * 60e3;
     } catch {}
-    this.overlay.fade(true);
-    setTimeout(() => location.reload(), wait);
+    if (this.stop) this._remember((this.index + 1) % TOUR.length);
+    this.overlay.fade(true, true);
+    this._again(wait);
   }
 
   // ------------------------------------------------------------------ for the checks
