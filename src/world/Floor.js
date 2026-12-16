@@ -375,13 +375,26 @@ export function buildFloor(scene, shell, arena) {
     bin.name='Office corridor pedal bin';
     bin.rotation.y=-Math.PI/2;
     bin.position.set(CORRIDOR.maxX-.28,0,CORRIDOR.minZ+.29);
+    // In the corridor frame the steel skirt reaches almost to the floor.
+    // Reduce the base and pedal height together on the corridor copy.
     bin.traverse(mesh=>{
-      if(!mesh.isMesh || mesh.material.name!=='steel')return;
+      if(!mesh.isMesh)return;
+      const steel=mesh.material.name==='steel';
+      mesh.geometry=mesh.geometry.clone();
+      const positions=mesh.geometry.getAttribute('position');
+      for(let i=0;i<positions.count;i++){
+        const y=positions.getY(i);
+        if(y<.045)positions.setY(i,y*.42);
+      }
+      mesh.geometry.computeBoundingBox();
+      mesh.geometry.computeBoundingSphere();
+      if(!steel)return;
       mesh.material=mesh.material.clone();
+      mesh.material.color.set('#b8c2d0');
       mesh.material.envMap=reflection;
-      mesh.material.envMapIntensity=1.35;
-      mesh.material.metalness=.83;
-      mesh.material.roughness=.23;
+      mesh.material.envMapIntensity=1.5;
+      mesh.material.metalness=.94;
+      mesh.material.roughness=.18;
     });
     g.add(bin);
     solid(bin.position.x-.165,bin.position.x+.165,bin.position.z-.181,bin.position.z+.181,'bin');
