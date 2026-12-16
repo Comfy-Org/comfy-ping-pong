@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import letterOutlines from './SpearPlaqueOutlines.json';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // Print redrawn from Matt's sidewalk panorama. Both brick returns carry the same notice.
@@ -21,11 +22,27 @@ export function spearEntranceSigns(streetEnvironment) {
       new THREE.MeshStandardMaterial({map,roughness:.64}));
   }
 
-  const brand=stock(512,238,'#161719');
-  brand.font='bold 83px Georgia,serif';
-  brand.fillStyle='#edeae2';
-  brand.textBaseline='middle';
-  brand.fillText('wework',256,119);
+  // IMG_0208 resolves the letterforms and slim silver rim. Fit the
+  // outlines in the plane of the face; the 2.5 mm stand-off is estimated.
+  const brand=new THREE.Group();
+  const rimMaterial=new THREE.MeshStandardMaterial({color:'#c4c1b5',metalness:.69,roughness:.32,
+    envMap:streetEnvironment,envMapIntensity:.83});
+  const rim=new THREE.Mesh(new RoundedBoxGeometry(.650,.310,.024,2,.0023),rimMaterial);
+  rim.position.z=-.012;brand.add(rim);
+  const lacquer=new THREE.MeshStandardMaterial({color:'#101214',roughness:.52,metalness:.12});
+  const insert=new THREE.Mesh(new RoundedBoxGeometry(.627,.289,.004,2,.0015),lacquer);
+  insert.position.z=.0005;brand.add(insert);
+  const contour=points=>points.map(([x,y])=>new THREE.Vector2((x-166)*.00172,(64-y)*.00162));
+  const shapes=letterOutlines.map(([perimeter,...holes])=>{
+    const shape=new THREE.Shape(contour(perimeter));
+    shape.holes=holes.map(points=>new THREE.Path(contour(points)));
+    return shape;
+  });
+  const relief=new THREE.ExtrudeGeometry(shapes,{depth:.0025,bevelEnabled:true,
+    bevelSegments:1,bevelSize:.00035,bevelThickness:.00035});
+  const type=new THREE.Mesh(relief,new THREE.MeshStandardMaterial({color:'#e4dfce',emissive:'#5c594e',
+    roughness:.43,metalness:.18,envMap:streetEnvironment}));
+  type.position.z=.0026;type.castShadow=true;brand.add(type);
 
   const note=stock(384,418,'#dddcd7');
   note.lineWidth=9;
@@ -89,7 +106,7 @@ export function spearEntranceSigns(streetEnvironment) {
     clip.position.set(0,y,.008);medallion.add(clip);
   }
 
-  return {brand:printedPanel(brand,.625,.287),notice:printedPanel(note,.177,.194),medallion};
+  return {brand,notice:printedPanel(note,.177,.194),medallion};
 }
 
 // IMG_0208 locates the controls below the medallion. IMG_0212 shows the two

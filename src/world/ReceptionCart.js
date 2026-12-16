@@ -74,9 +74,24 @@ export function receptionCart(){
   for(const x of [-.125,.121]){
     box(.024,.112,.0018,tape,x,.649,.0765);
   }
+  // The shallow mailer has purple printing, a tucked end flap and a
+  // vertical crease just inside the rim (IMG_0213).
+  const mail=document.createElement('canvas');
+  mail.width=512;mail.height=80;
+  const face=mail.getContext('2d');
+  face.font='bold 49px Arial';face.textBaseline='middle';
+  face.fillStyle='#44334e';face.fillText('Fed',13,44);
+  face.fillStyle='#65515b';face.fillText('Ex',13+face.measureText('Fed').width,44);
+  face.fillStyle='#846177';face.fillRect(443,22,32,32);
+  const stamp=new THREE.CanvasTexture(mail);stamp.colorSpace=THREE.SRGBColorSpace;
+  stamp.anisotropy=4;
+  const printed=mesh(new THREE.PlaneGeometry(.403,.063),new THREE.MeshStandardMaterial({
+    map:stamp,transparent:true,depthWrite:false,roughness:.89}),-.012,.530,-.1485);
+  printed.rotation.y=Math.PI;
+  for(const x of [-.195,.173])box(.0018,.055,.001,tape,x,.530,-.1486);
   // Low, crimped foil mailer folded over the shallow carton.
-  const foil=material('#f4f1e4',.30,.58);
-  foil.envMapIntensity=1.08;foil.flatShading=true;
+  const foil=material('#d9dbd9',.23,.94);
+  foil.envMapIntensity=1.17;
   // Crushed foil has shallow crossing creases and a pinched, rippled seam.
   const foilBump=document.createElement('canvas');
   foilBump.width=256;foilBump.height=128;
@@ -84,29 +99,38 @@ export function receptionCart(){
   for(let y=0;y<128;y++)for(let x=0;x<256;x++){
     const edge=Math.max(0,1-Math.min(x,255-x,y,127-y)/17);
     const fold=Math.sin(x*.19+6*Math.sin(y*.073))+Math.sin(y*.33+.13*x)+edge*1.8*Math.sin(x*1.91+y*.62);
-    const v=125+29*fold, k=(y*256+x)*4;
+    const cells=Math.sin(x*.72+y*.31)*Math.sin(x*.37-y*.78);
+    const ridge=Math.max(0,1-Math.abs(Math.sin(x*.66+y*.30))*3.8);
+    const v=121+18*fold+24*cells+edge*47*ridge, k=(y*256+x)*4;
     pixels.data.set([v,v,v,255],k);
   }
-  fc.putImageData(pixels,0,0);foil.bumpMap=new THREE.CanvasTexture(foilBump);foil.bumpScale=.014;
+  fc.putImageData(pixels,0,0);foil.bumpMap=new THREE.CanvasTexture(foilBump);foil.bumpScale=.0018;
   // A subdivided face lets the folds break up the reflected doorway across
   // the top and front as well as along the edges of the packet.
-  const geo=new THREE.BoxGeometry(.387,.055,.236,32,5,18);
+  const geo=new THREE.BoxGeometry(.405,.051,.244,48,3,24);
   const pos=geo.attributes.position;
-  for(let i=0;i<pos.count;i++){
-    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-    const edge=Math.max(Math.abs(x)/.1935,Math.abs(z)/.118);
-    const thickness=1-.57*edge**5;
-    const folds=.005*Math.sin(107*x+18*z+.8*Math.sin(z*53))
-      +.0035*Math.sin(z*97-x*49)+edge**5*.003*Math.sin(x*177+z*41);
-    pos.setXYZ(i,x*(1-.05*(Math.abs(z)/.118)**4),y*thickness+folds,z+edge*.003*Math.sin(x*123));
+  const packetPoint=(x,y,z)=>{
+    const end=Math.abs(x)/.2025,front=Math.abs(z)/.122;
+    const edge=Math.max(end,front);
+    const pinch=1-.86*edge**7;
+    const ridge=Math.abs(Math.sin(218*x+58*z+1.9*Math.sin(21*z+.4)));
+    const wrinkle=.0028*Math.sin(89*x+46*z)+.0017*Math.cos(157*x-26*z)
+      +.0051*ridge*(.30+.70*front);
+    const crimp=.0015*edge**4*Math.sin(510*x+380*z);
+    const curl=(.031-.015*(x/.2025))*end**5+.010*(z/.122)*end**4;
+    return [x*(1-.026*front**4),.591+curl+pinch*y+wrinkle+crimp,z];
+  };
+  for(let i=0;i<pos.count;i++)pos.setXYZ(i,...packetPoint(pos.getX(i),pos.getY(i),pos.getZ(i)));
+  geo.computeVertexNormals();mesh(geo,foil,-.013,0,-.029);
+  const seal=[];
+  for(let j=0;j<=32;j++){
+    const [x,y,z]=packetPoint(-.201+j*(.402/32),0,-.122);
+    seal.push(new THREE.Vector3(x-.013,y,z-.029));
   }
-  geo.computeVertexNormals();mesh(geo,foil,-.013,.596,-.029);
-  // The pinched fold at the front catches broken highlights beside the knot.
-  for(let j=0;j<21;j++){
-    const x=-.191+j*.0178;
-    const seamY=.593+.004*Math.sin(j*1.63);
-    rod([x,seamY,-.146],[x+.0178,.593+.004*Math.sin((j+1)*1.63),-.146],.0024,foil);
-  }
+  mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(seal),48,.0017,5,false),foil,0,0,0);
+  // A white slip protrudes below the reflective leading edge.
+  const packingSlip=box(.186,.001,.093,paper,.039,.5656,-.122);
+  packingSlip.rotation.y=-.16;
   const label=box(.115,.105,.0015,paper,-.041,.407,-.106);
   label.rotation.z=-.07;
   // Generic shipping label, with no personal address or tracking number.
@@ -118,6 +142,19 @@ export function receptionCart(){
   const map=new THREE.CanvasTexture(print);map.colorSpace=THREE.SRGBColorSpace;
   const mark=mesh(new THREE.PlaneGeometry(.113,.103),new THREE.MeshStandardMaterial({map}),-.041,.407,-.108);
   mark.rotation.y=Math.PI;mark.rotation.z=.07;
+  // A second label curls away from the corner of the shipping panel.
+  const tag=new THREE.PlaneGeometry(.064,.041,6,2);
+  const tagPos=tag.attributes.position;
+  for(let i=0;i<tagPos.count;i++){
+    const t=tagPos.getX(i)/.064+.5;
+    tagPos.setZ(i,.012*t*t);
+  }
+  tag.computeVertexNormals();
+  const tagMap=map.clone();tagMap.repeat.set(.65,.43);tagMap.offset.set(.13,.1);
+  tagMap.needsUpdate=true;
+  const slip=mesh(tag,new THREE.MeshStandardMaterial({map:tagMap,side:THREE.DoubleSide,roughness:.94}),
+    -.081,.391,-.113);
+  slip.rotation.set(0,Math.PI,-.42);
   for(const side of [-1,1]){
     const pts=[[side*.16,.073,-.204],[side*.022,.49,-.165],[-side*.008,.573,-.166],
       [-side*.029,.626,-.148],[-side*.155,1.051,.073],[-side*.155,1.025,.134]];
