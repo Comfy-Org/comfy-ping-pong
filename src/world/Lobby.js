@@ -3161,7 +3161,7 @@ export class Lobby {
     ];
     // The two cars seen together from the entrance in Matt's curbside photo.
     const entranceCars = [
-      { kind: 'sedan', color: '#74807f' },
+      { kind: 'sedan', color: '#677174', spearSedan: true },
       { kind: 'curbWagon', color: '#888077' },
     ];
     parked.forEach(([x, z, ry, model], i) => {
