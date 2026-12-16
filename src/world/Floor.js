@@ -210,8 +210,19 @@ export function buildFloor(scene, shell, arena) {
   });
   oakFloor({ ...CORRIDOR, maxZ: GAME.maxZ });
   oakFloor({ ...CORRIDOR, minX: CONF_GLASS.s, minZ: GAME.maxZ });
-  oakFloor(RECEPTION);
-  oakFloor(FRONT_ROOM);
+  // One daylight field crosses both oak rectangles beside the round reception table.
+  const nookOak=oak.clone();
+  nookOak.lightMap=lightMap(new URL('./textures/reception-window-daylight.webp',import.meta.url).href);
+  nookOak.lightMapIntensity=3.25;
+  for (const area of [RECEPTION, FRONT_ROOM]) {
+    const boards=oakFloor(area);
+    boards.material=nookOak;
+    const uv=[];
+    for(const z of [area.minZ,area.maxZ]) for(const x of [area.minX,area.maxX])
+      uv.push((x-RECEPTION.minX)/(FRONT_ROOM.maxX-RECEPTION.minX),
+        (FRONT_ROOM.maxZ-z)/(FRONT_ROOM.maxZ-FRONT_ROOM.minZ));
+    boards.geometry.setAttribute('uv1',new THREE.Float32BufferAttribute(uv,2));
+  }
   oakFloor({ minX: RECEPTION.minX, maxX: RECEPTION.maxX, minZ: SOUTH.minZ, maxZ: SOUTH.maxZ });
   const carpetTex = finishMap(new URL('./textures/office-loop-carpet.webp',import.meta.url).href);
   const carpet = mat(0xffffff, { map: carpetTex, bumpMap: carpetTex, bumpScale: .0025, roughness: 1 });
@@ -263,25 +274,51 @@ export function buildFloor(scene, shell, arena) {
   const glass = new THREE.MeshStandardMaterial({ color: 0xcfe3ea, transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0.1, depthWrite: false });
   const mullion = mat(0x2a2d31, { roughness: 0.4, metalness: 0.6 });
   const shade = mat(0x24262a, { roughness: 0.9 });
-  const windowWall = (ax, from, to, at, inward, piers = [], gameBays = false) => {
+  const windowWall = (ax, from, to, at, inward, piers = [], gameBays = false, lowWindowEnd = from) => {
     // ax 'x': wall runs along x at z = at; 'z': runs along z at x = at. inward = +1/-1 normal.
     const len = to - from;
     const mid = (from + to) / 2;
     const t = 0.2;
     const place = (w, h, y, m, cast = true, off = 0, c = mid) =>
       ax === 'x' ? box(w, h, t, m, c, y, at - (inward * t) / 2 + inward * off, { cast }) : box(t, h, w, m, at - (inward * t) / 2 + inward * off, y, c, { cast });
-    const sill=gameBays ? .16 : .45;
+    const lowWindow = lowWindowEnd > from;
+    const sill=gameBays ? .16 : lowWindow ? .09 : .45;
     place(len,sill,0,wallMat);
+    if(lowWindow) {
+      place(to-lowWindowEnd,.45-sill,sill,wallMat,true,0,(to+lowWindowEnd)/2);
+      const width=lowWindowEnd-from;
+      place(width,.032,sill,mullion,false,.061,from+width/2);
+      for (const jamb of [from+.025,lowWindowEnd-.025])
+        place(.05,2.75-sill,sill,mullion,false,.06,jamb);
+    }
     place(len, WALL_H - 2.75, 2.75, wallMat);
     const deskWindows = g === wing;
     if (deskWindows) addDeskWindowFinishes(g,ax,from,to,at,piers,PIER.w);
     else if (!gameBays) place(len, 0.12, 2.63, shade, false, 0.1);
-    const pane = new THREE.Mesh(new THREE.PlaneGeometry(len, 2.75-sill), glass);
-    pane.position.set(ax === 'x' ? mid : at, (sill+2.75)/2, ax === 'x' ? at : mid);
-    pane.rotation.y = ax === 'x' ? (inward > 0 ? 0 : Math.PI) : inward > 0 ? Math.PI / 2 : -Math.PI / 2;
-    pane.renderOrder = 2;
-    g.add(pane);
+    const addPane=(start,end,bottom,finish)=>{
+      const pane=new THREE.Mesh(new THREE.PlaneGeometry(end-start,2.75-bottom),finish);
+      const center=(start+end)/2;
+      pane.position.set(ax==='x'?center:at,(bottom+2.75)/2,ax==='x'?at:center);
+      pane.rotation.y=ax==='x'?(inward>0?0:Math.PI):inward*Math.PI/2;
+      pane.renderOrder=2;
+      g.add(pane);
+    };
+    if(lowWindow) {
+      // Daylit glass behind the two black chairs at 0:15. The reflected room is
+      // captured from the game and reprojected as the viewer moves down the aisle.
+      const finish=glass.clone();
+      finish.emissive.set('#b4cfe2');
+      finish.opacity=.33;
+      const room=new RoomReflectionProbe(new URL('./textures/reception-window-reflection.webp',import.meta.url).href,{
+        origin:[0,0],axis:[1,0],min:[RECEPTION.minX,0,FRONT_ROOM.minZ],
+        max:[FRONT_ROOM.maxX,OPEN_CEIL,at],capture:[5.94,1.34,13.88]
+      });
+      room.apply(finish,{strength:.70,blur:1.15,normalWeight:.27});
+      addPane(from,lowWindowEnd,sill,finish);
+      addPane(lowWindowEnd,to,.45,glass);
+    } else addPane(from,to,sill,glass);
     if (!deskWindows && !gameBays) for (let s = from; s <= to + 1e-3; s += len / Math.round(len / 1.5)) {
+      if (lowWindow && s<lowWindowEnd) continue;
       const x = ax === 'x' ? s : at - inward * 0.05;
       const z = ax === 'x' ? at - inward * 0.05 : s;
       box(0.06, 2.3, 0.06, mullion, x, 0.45, z, { cast: false });
@@ -336,7 +373,7 @@ export function buildFloor(scene, shell, arena) {
   windowWall('x', HALL.minX, HALL.maxX, HALL.minZ, 1, every3(HALL.minX, HALL.maxX, -7.5));
   g = floor;
   windowWall('x', RECEPTION.minX, RECEPTION.maxX, SOUTH.maxZ, -1, [-0.4, 2.3]);
-  windowWall('x', FRONT_ROOM.minX, FRONT_ROOM.maxX, FRONT_ROOM.maxZ, -1, [7.55]);
+  windowWall('x', FRONT_ROOM.minX, FRONT_ROOM.maxX, FRONT_ROOM.maxZ, -1, [7.55], false, 7.55-PIER.w/2);
   wall('z', FRONT_ROOM.minZ, LIFT.minX, FRONT_ROOM.maxX);
   wall('z', LIFT.maxX, FRONT_ROOM.maxZ, FRONT_ROOM.maxX);
   wall('z', FRONT_ROOM.maxZ, SOUTH.maxZ, RECEPTION.maxX);
@@ -549,8 +586,12 @@ export function buildFloor(scene, shell, arena) {
     corridor.apply(conferenceGlass,{strength:.88,blur:.85,normalWeight:.56});
     const pane = box(0.026, 2.7, len, conferenceGlass, 0, 0, 0, { cast: false, parent: slant });
     pane.renderOrder = 2;
-    for (const y of [0, 2.65]) box(0.06, 0.05, len, alu, 0, y, 0, { cast: false, parent: slant });
-    box(0.034, 2.7, 0.023, alu, 0, 0, len / 2 - 1.2, { cast: false, parent: slant }); // the door's edge
+    const leafEdge=len/2-1.2;
+    box(.06,.05,len,alu,0,2.65,0,{cast:false,parent:slant});
+    // A shoe secures the fixed pane. The pivoting leaf clears the oak at its foot.
+    box(.06,.05,len-1.2,alu,0,0,-.60,{cast:false,parent:slant});
+    box(.007,2.61,.009,alu,0,.033,leafEdge,{cast:false,parent:slant});
+    fitConferencePulls(slant,leafEdge,reflection);
     box(0.2, WALL_H - 2.7, len, wallMat, 0, 2.7, 0, { cast: false, parent: slant });
     for (let i = 0; i < 8; i++) {
       const z0 = CONF.minZ + (dz * i) / 8;
@@ -1186,11 +1227,6 @@ export function buildFloor(scene, shell, arena) {
   g.add(desk);
   receptionDesk(desk, 0, 0);
   solid(7.9, 9.8, 3.85, 5.63, 'reception_desk');
-  const cabinet = new THREE.Group();
-  cabinet.position.set(7.55, 0, FRONT_ROOM.maxZ - 0.35);
-  cabinet.rotation.y = Math.PI / 2;
-  g.add(cabinet);
-  blackCabinet(cabinet, 0, 0);
   solid(7.05, 8.05, FRONT_ROOM.maxZ - 0.63, FRONT_ROOM.maxZ, 'cabinet');
 
   // The doors rest closed for the view across the lifts and swing into reception on approach.
@@ -1553,6 +1589,30 @@ function liftDoor(g, steel, doorSteel, wallX, z, inward) {
   g.add(btn);
 }
 
+// Back-to-back pulls on the conference leaf at 0:16 in the walkthrough.
+// The lower mounting pin sits well above the shoe. Bar lengths are estimated.
+function fitConferencePulls(leaf,edge,reflection) {
+  const steel=new THREE.MeshStandardMaterial({color:'#c1bcb0',metalness:.83,roughness:.24,
+    envMap:reflection,envMapIntensity:1.1});
+  const parts=[], z=edge+.13;
+  for(const side of [-1,1]) {
+    const x=side*.079;
+    parts.push(new THREE.CylinderGeometry(.014,.014,2.07,16).translate(x,1.37,z));
+    for(const y of [.52,2.24]) {
+      parts.push(new THREE.CylinderGeometry(.009,.009,.066,12).rotateZ(Math.PI/2).translate(side*.048,y,z));
+      parts.push(new THREE.CylinderGeometry(.02,.02,.006,16).rotateZ(Math.PI/2).translate(side*.017,y,z));
+    }
+  }
+  for(const y of [.064,2.588]) {
+    parts.push(new THREE.BoxGeometry(.054,.074,.179).translate(0,y,edge+1.094));
+    parts.push(new THREE.CylinderGeometry(.014,.014,.036,12).translate(0,y<1?.013:2.642,edge+1.134));
+  }
+  const fittings=new THREE.Mesh(mergeGeometries(parts),steel);
+  fittings.name='Conference glass door fittings';
+  fittings.receiveShadow=true;
+  leaf.add(fittings);
+}
+
 /** A wood door with a tall glass strip, swung open flat against a wall (hinge at x, centre z). */
 function door(g, wood, glassMat, x, z, h, w, ax, glassFraction = 0.42) {
   const leaf = new THREE.Group();
@@ -1748,22 +1808,6 @@ function receptionDesk(g, x, z) {
 }
 
 /** The tall black cabinet with the Comfy sign that you see through the front doors. */
-function blackCabinet(g, x, z) {
-  // Doors facing +x (into reception), against the pier on the west windows.
-  const black = new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.6 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.0, 1.0), black);
-  body.position.set(x, 1.0, z);
-  body.castShadow = true;
-  body.receiveShadow = true;
-  g.add(body);
-  const pull = new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.4 });
-  for (const dz of [-0.06, 0.06]) {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.22, 0.02), pull);
-    p.position.set(x + 0.285, 1.15, z + dz);
-    g.add(p);
-  }
-}
-
 /** The green exit lettering above both ends of the elevator aisle. */
 function exitSignMaterial() {
   const canvas = document.createElement('canvas');
