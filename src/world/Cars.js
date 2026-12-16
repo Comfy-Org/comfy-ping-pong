@@ -665,12 +665,74 @@ function blobGeo(k) {
   return g;
 }
 
+// The curbside sedan in IMG_0212 has nine narrow cast spokes. Cutting the
+// openings from one face preserves the radiused web joining the rim and hub.
+function curbWheelFace(ri, h) {
+  const face=new THREE.Shape();
+  const circle=(path,x,y,radius,count,dir)=>{
+    path.moveTo(x+radius,y);
+    for(let j=1;j<count;j++){
+      const angle=dir*2*Math.PI*j/count;
+      path.lineTo(x+radius*Math.cos(angle),y+radius*Math.sin(angle));
+    }
+    path.closePath();
+  };
+  circle(face,0,0,ri-.002,64,1);
+  for(let i=0;i<9;i++){
+    const angle=2*Math.PI*i/9,cos=Math.cos(angle),sin=Math.sin(angle);
+    const turn=(x,y)=>[x*cos-y*sin,x*sin+y*cos];
+    const hole=new THREE.Path(),outer=ri-.009;
+    hole.moveTo(...turn(-.015,.074));
+    hole.quadraticCurveTo(...turn(-.019,.074),...turn(-.023,.081));
+    hole.lineTo(...turn(-.067,outer-.014));
+    hole.quadraticCurveTo(...turn(-.070,outer-.009),...turn(-.062,outer-.008));
+    hole.quadraticCurveTo(...turn(0,outer+.007),...turn(.062,outer-.008));
+    hole.quadraticCurveTo(...turn(.070,outer-.009),...turn(.067,outer-.014));
+    hole.lineTo(...turn(.023,.081));
+    hole.quadraticCurveTo(...turn(.019,.074),...turn(.015,.074));
+    hole.closePath();face.holes.push(hole);
+  }
+  const parts=[];
+  for(let i=0;i<5;i++){
+    const angle=2*Math.PI*i/5,x=.055*Math.sin(angle),z=.055*Math.cos(angle);
+    const seat=new THREE.Path();
+    circle(seat,x,-z,.0147,14,-1);
+    face.holes.push(seat);
+    const pocket=new THREE.CylinderGeometry(.015,.014,.006,18).translate(x,h*.61,z);
+    parts.push(tint(pocket,'#343635'));
+    const nut=new THREE.CylinderGeometry(.0087,.0095,.012,6).translate(x,h*.64,z);
+    parts.push(tint(nut,'#c2c1b9'));
+  }
+  const casting=new THREE.ExtrudeGeometry(face,{depth:.011,bevelThickness:.002,
+    bevelSize:.0018,bevelSegments:1,curveSegments:4,steps:1});
+  const pos=casting.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    const radius=Math.hypot(pos.getX(i),pos.getY(i));
+    const shoulder=THREE.MathUtils.smoothstep(radius,.070,ri-.020);
+    pos.setZ(i,pos.getZ(i)+.018*shoulder);
+  }
+  casting.computeVertexNormals();
+  parts.push(tint(casting.rotateX(-Math.PI/2).translate(0,h*.63,0),'#d0d2cf'));
+  const lip=new THREE.LatheGeometry([[ri-.006,h*.86],[ri-.004,h*.91],
+    [ri+.001,h*.91],[ri+.004,h*.86],[ri+.003,h*.80]].map(([x,y])=>new THREE.Vector2(x,y)),64);
+  parts.push(tint(lip,'#d2d1ca'));
+  for(const [radius,y,height,color] of [[.038,h*.76,.006,'#545653'],[.035,h*.79,.006,'#c3c3bc']]){
+    parts.push(tint(new THREE.CylinderGeometry(radius-.001,radius,height,32).translate(0,y,0),color));
+  }
+  // The cap has a small subdued diagonal mark; the brand isn't legible.
+  for(const dz of [-.003,.003]){
+    const mark=new THREE.BoxGeometry(.013,.0008,.003).rotateY(-.72);
+    parts.push(tint(mark.translate(0,h*.79+.0036,dz),'#898b88'));
+  }
+  return parts;
+}
+
 /**
  * The wheel, axis along x with its rim face on +x: a lathed tyre with rounded sidewalls, a dark
- * rim well, a brake disc, five silver spokes, a rim lip and a centre cap.
+ * rim well, a brake disc, cast spokes, a rim lip and a centre cap.
  */
 function wheelGeo(r, tw, insetRim = false, graphite = false, straightSpokes = false) {
-  const ri = r * 0.68, h = tw / 2;
+  const ri = r * (straightSpokes ? .724 : .68), h = tw / 2;
   const parts = [];
   const shoulder = [
     [ri - 0.01, 0.80], [ri + 0.008, 0.86], [r*0.76, 0.98], [r*0.84, 1.02],
@@ -691,51 +753,22 @@ function wheelGeo(r, tw, insetRim = false, graphite = false, straightSpokes = fa
   parts.push(disc(ri, h * 0.1, '#1d1e20'));
   parts.push(disc(ri * 0.78, h * 0.25, straightSpokes ? '#444744' : '#6d7074', straightSpokes ? 32 : 12));
   parts.push(disc(ri * 0.3, h * 0.3, '#3b3d40', 10));
-  const ring = new THREE.RingGeometry(ri - 0.022, ri + 0.004, 28, 1);
-  ring.rotateX(-Math.PI / 2);
-  ring.translate(0, h * 0.82, 0);
-  parts.push(tint(ring, graphite ? '#41454a' : '#c3c7cb'));
   if (straightSpokes) {
-    // IMG_0212: eight broad cast spokes surround a five-lug hub. The edge
-    // bevel catches light around each opening in the wheel face.
-    const lip = new THREE.LatheGeometry([
-      [ri-.021,h*.54], [ri-.012,h*.79], [ri-.008,h*.88], [ri,h*.88], [ri+.003,h*.82],
-    ].map(([x,y]) => new THREE.Vector2(x,y)),48);
-    parts.push(tint(lip,'#cdcec7'));
-    for (const radius of [r*.78, r*.88]) {
-      const bead = new THREE.TorusGeometry(radius,.0017,5,64).rotateX(Math.PI/2);
-      parts.push(tint(bead.translate(0,h*1.19,0),'#252525'));
+    for(const radius of [ri*.61,ri*.71]){
+      const track=new THREE.RingGeometry(radius-.0012,radius+.0012,40);
+      parts.push(tint(track.rotateX(-Math.PI/2).translate(0,h*.25+.0005,0),'#696b66'));
     }
-    const spoke = new THREE.Shape();
-    spoke.moveTo(-.032, .064);
-    spoke.lineTo(-.020, ri-.016);
-    spoke.lineTo(.020, ri-.016);
-    spoke.lineTo(.032, .064);
-    spoke.closePath();
-    for (let i = 0; i < 8; i++) {
-      const arm = new THREE.ExtrudeGeometry(spoke, {depth:.012, bevelSize:.0035,
-        bevelThickness:.003, bevelSegments:2, steps:1});
-      const vertices=arm.attributes.position;
-      for (let j=0; j<vertices.count; j++) {
-        const t=(vertices.getY(j)-.064)/(ri-.080);
-        vertices.setZ(j,vertices.getZ(j)-.016*Math.sin(Math.PI*t));
-      }
-      arm.computeVertexNormals();
-      arm.rotateX(Math.PI/2).translate(0, h*.87, 0).rotateY(i*Math.PI/4);
-      parts.push(tint(arm, '#c0bfb9'));
+    parts.push(...curbWheelFace(ri,h));
+    for(const [radius,offset] of [[r*.80,h*.997],[r*.88,h*1.00]]){
+      const bead=new THREE.TorusGeometry(radius,.0012,5,64).rotateX(Math.PI/2);
+      // Offsetting the rim below also moves these sidewall ridges back.
+      parts.push(tint(bead.translate(0,offset+.004,0),'#1c1c1b'));
     }
-    const hub = new THREE.CylinderGeometry(.087,.091,.016,32);
-    parts.push(tint(hub.translate(0,h*.80,0), '#babbb7'));
-    for (let i=0; i<5; i++) {
-      const angle=i*2*Math.PI/5;
-      const pocket = new THREE.CylinderGeometry(.014,.014,.003,14);
-      const bolt = new THREE.CylinderGeometry(.008,.009,.006,6);
-      parts.push(tint(pocket.translate(0,h*.89,.065).rotateY(angle),'#3d3d3a'));
-      parts.push(tint(bolt.translate(0,h*.92,.065).rotateY(angle),'#9d9c95'));
-    }
-    const cap = new THREE.CylinderGeometry(.043,.045,.009,24);
-    parts.push(tint(cap.translate(0,h*.92,0), '#c9c9c3'));
   } else {
+    const ring = new THREE.RingGeometry(ri - 0.022, ri + 0.004, 28, 1);
+    ring.rotateX(-Math.PI / 2);
+    ring.translate(0, h * 0.82, 0);
+    parts.push(tint(ring, graphite ? '#41454a' : '#c3c7cb'));
     const spokeCount = graphite ? 10 : 5;
     for (let spoke = 0; spoke < spokeCount; spoke++) {
       const angle = spoke * Math.PI * 2 / spokeCount;
@@ -754,7 +787,10 @@ function wheelGeo(r, tw, insetRim = false, graphite = false, straightSpokes = fa
     parts.push(tint(cap, graphite ? '#383b3f' : '#9a9ea3'));
   }
   if (insetRim) {
-    for (const rim of parts.slice(1)) rim.translate(0, -0.023, 0);
+    // The curb alloy lip almost meets the sidewall. Deeper rims on the
+    // other models sit farther back from the shoulder.
+    const setback=straightSpokes ? .004 : .023;
+    for (const rim of parts.slice(1)) rim.translate(0,-setback,0);
   }
   const g = merge(parts);
   g.rotateZ(-Math.PI / 2);
@@ -1048,6 +1084,19 @@ function buildCar(k, spearSedan = false) {
   const inner = W / 2 - k.tw - 0.09;
   trim.push(cbox(inner * 2, Math.max(0.08, k.clr - 0.06), L - 0.5, 0, (k.clr + 0.12) / 2 + 0.02, 0, '#0d0d0e'));
   trim.push(...archLiners(k, [zf, zr], W - 0.12));
+  if(spearSedan){
+    // Close the inner cheek behind each tyre. In the door photograph the
+    // street is visible beneath the car, but the wheel wells stay dark.
+    const radius=k.r+.073, start=Math.asin((k.clr-k.r)/radius);
+    for(const axle of [zf,zr]){
+      const outline=[];
+      for(let j=0;j<=24;j++){
+        const a=start+j*(Math.PI-2*start)/24;
+        outline.push([axle+radius*Math.cos(a),k.r+radius*Math.sin(a)]);
+      }
+      for(const side of [-1,1])trim.push(tint(sidePanel(outline,side*(W/2-k.tw-.08),side),'#171818'));
+    }
+  }
   trim.push(cbox(W * 0.86, 0.04, 0.6, 0, k.clr + 0.02, F - 0.45, '#0d0d0e')); // front splash shield
 
   // Grille: frame, slats, a lower intake and a generic badge. EVs get a smooth nose instead.
@@ -1284,6 +1333,24 @@ function buildCar(k, spearSedan = false) {
 
   const parts = { body: merge(body), glass: merge(glass), trim: merge(trim) };
   for (const key in parts) deform(parts[key], k);
+  const wheelAt=[-1,1].flatMap(side=>[zf,zr].map(z=>[side*(W/2-k.tw/2-.04),z]));
+  if(spearSedan){
+    // The stationary caliper is visible beyond the openings. It belongs
+    // to the axle, so spinning the wheel never rotates it with the spokes.
+    const calipers=[];
+    for(const [x,z] of wheelAt){
+      const side=Math.sign(x);
+      const caliper=new THREE.Shape();
+      caliper.moveTo(-.068,-.021);caliper.quadraticCurveTo(-.084,.030,-.053,.054);
+      caliper.lineTo(.045,.046);caliper.quadraticCurveTo(.069,.036,.069,.006);
+      caliper.lineTo(.050,-.021);caliper.lineTo(.012,-.012);caliper.closePath();
+      const casting=new THREE.ExtrudeGeometry(caliper,{depth:.026,bevelSize:.005,
+        bevelThickness:.003,bevelSegments:2,steps:1,curveSegments:5});
+      casting.rotateZ(.90).rotateY(side*Math.PI/2);
+      calipers.push(tint(casting.translate(x+side*.013,k.r+.055,z+.140),'#898880'));
+    }
+    parts.trim=merge([parts.trim,...calipers]);
+  }
   if (k.autonomous) parts.trim = merge([parts.trim, waymoSensors(k)]);
   if (k.workRack) {
     const rack=workPickupRack(k);
@@ -1295,7 +1362,7 @@ function buildCar(k, spearSedan = false) {
     ...lampGeometry(lights, stops, k),
     shadow: blobGeo(k),
     wheel: wheelGeo(k.r, k.tw, true, k.autonomous || k.pickup || k.lights==='pillar', spearSedan),
-    wheelAt: [-1, 1].flatMap((s) => [zf, zr].map((zz) => [s * (W / 2 - k.tw / 2 - 0.04), zz])),
+    wheelAt,
   };
 }
 
