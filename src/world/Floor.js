@@ -57,6 +57,8 @@ const SOUTH = { minZ: RECEPTION.maxZ, maxZ: RECEPTION.maxZ + 3.2, pixel: [-0.4, 
  * into the game room, by the coat rack.
  */
 const CORRIDOR = { minX: GAME.maxX, maxX: LIFT.minX - 0.1, minZ: 3.4, maxZ: RECEPTION.minZ };
+// The closet wall continues behind all three corridor prints in the walkthrough.
+const CLOSET_WALL_END = 7.78;
 /** The conference room, a long room between the game room and reception, along the west windows; its
  * glass front runs on a slant beside the corridor, (n, 6.0) to (s, 10.4). */
 const CONF = { minX: GAME.minX, maxX: 3.15, minZ: GAME.maxZ, maxZ: RECEPTION.minZ };
@@ -358,7 +360,10 @@ export function buildFloor(scene, shell, arena) {
   const sofaCorner = deskWing.bounds(GLASS_ROOMS[0]);
   wall('z', sofaCorner.minZ, CORRIDOR.minZ, sofaCorner.minX);
   solid(sofaCorner.minX - 0.1, sofaCorner.minX + 0.1, sofaCorner.minZ, CORRIDOR.minZ);
-  wall('x', GAME.maxX, CORRIDOR.maxX, CORRIDOR.minZ);
+  // Daylight from the glazed room opposite lifts the paint at the corridor turn.
+  const closetPaint=wallMat.clone();
+  closetPaint.emissive.set('#88857e');
+  wall('x', GAME.maxX, CORRIDOR.maxX, CORRIDOR.minZ,{material:closetPaint});
   wall('x', GAME.minX, CONF_GLASS.n, GAME.maxZ);
   // Closet doors down the corridor's east side (on the lift lobby's wall).
   // The white pair in the 0:20 frame shares one lever at the meeting
@@ -367,6 +372,15 @@ export function buildFloor(scene, shell, arena) {
   const reflection=finishMap(new URL('./textures/office-corridor-reflection.webp',import.meta.url).href);
   reflection.mapping=THREE.EquirectangularReflectionMapping;
   closetPair(g,closetFace,5.42,reflection);
+  const prints=arena.props.find(prop=>prop.file==='corridor_film_prints.glb');
+  prints?.obj.traverse(mesh=>{
+    if(!mesh.isMesh)return;
+    mesh.material.envMap=reflection;
+    mesh.material.envMapIntensity=1.15;
+    mesh.material.emissiveMap=mesh.material.map;
+    mesh.material.emissive.set('#646362');
+    reflectOfficeStrips(mesh.material);
+  });
   // The filmed bin has the same bowed steel front and flat lid as the
   // kitchen bins. Give this copy the reflection from the corridor turn.
   const template=arena.props.find(prop=>prop.file==='kitchen_pedal_bin.glb');
@@ -400,8 +414,8 @@ export function buildFloor(scene, shell, arena) {
     solid(bin.position.x-.165,bin.position.x+.165,bin.position.z-.181,bin.position.z+.181,'bin');
   }
   // The corridor shares a short closet wall with reception. Its open end faces the glass room.
-  wall('z', CORRIDOR.minZ, 6.75, RECEPTION.maxX);
-  solid(RECEPTION.maxX - 0.1, RECEPTION.maxX + 0.1, CORRIDOR.minZ, 6.75);
+  wall('z', CORRIDOR.minZ, CLOSET_WALL_END, RECEPTION.maxX,{material:closetPaint});
+  solid(RECEPTION.maxX - 0.1, RECEPTION.maxX + 0.1, CORRIDOR.minZ, CLOSET_WALL_END);
   // The reception desk backs onto the entrance wall, east of the oak doors.
   wall('x', FRONT_ROOM.minX, FRONT_ROOM.maxX, FRONT_ROOM.minZ);
   g = lifts;
@@ -681,8 +695,8 @@ export function buildFloor(scene, shell, arena) {
   // ---- ceilings (from the office photos)
   // Game room, corridor, reception and conference room: exposed, the deck and ducts painted
   // white, linear lights hanging under it.
-  const sprayTex = sprayTexture();
-  const whiteDeck = new THREE.MeshStandardMaterial({ color: 0xf6f5f2, map: sprayTex, bumpMap: sprayTex, bumpScale: 1.5, emissive: 0xd6d4cf, emissiveMap: sprayTex, roughness: 1, side: THREE.DoubleSide });
+  const sprayTex = sprayTexture(.67);
+  const whiteDeck = new THREE.MeshStandardMaterial({ color: 0xf6f5f2, map: sprayTex, bumpMap: sprayTex, bumpScale: .028, emissive: 0xd6d4cf, emissiveMap: sprayTex, roughness: 1, side: THREE.DoubleSide });
   whiteDeck.map.repeat.set(9, 8);
   plane(RECEPTION.maxX - GAME.minX, CONF.maxZ - GAME.minZ, whiteDeck, (GAME.minX + RECEPTION.maxX) / 2, OPEN_CEIL, (GAME.minZ + CONF.maxZ) / 2, true);
   plane(RECEPTION.maxX - RECEPTION.minX, SOUTH.maxZ - CONF.maxZ, whiteDeck, (RECEPTION.minX + RECEPTION.maxX) / 2, OPEN_CEIL, (CONF.maxZ + SOUTH.maxZ) / 2, true);
@@ -695,6 +709,7 @@ export function buildFloor(scene, shell, arena) {
     d.position.set((x0 + x1) / 2, OPEN_CEIL - 0.3, z);
     g.add(d);
   }
+  addClosetConduits(g,RECEPTION.maxX,OPEN_CEIL);
   // The linear lights: white bars on thin cables, one run per GAME_LIGHTS x, and two in reception.
   const bar = new THREE.MeshBasicMaterial({ color: 0xfffbf2 });
   const housing = mat(0xf0efec, { roughness: 0.5 });
@@ -1224,7 +1239,7 @@ export function buildFloor(scene, shell, arena) {
     liftHall.bounds({ minX: FRONT_DOOR[0] + inset, maxX: FRONT_DOOR[1] - inset,
       minZ: LIFT.maxZ - 0.8, maxZ: LIFT.maxZ + 0.8, top: doorTop }),
     { minX: CORRIDOR.maxX - 0.65, maxX: FRONT_ROOM.minX + 0.65,
-      minZ: 6.85 + inset, maxZ: RECEPTION.maxZ - inset, top: roomTop },
+      minZ: CLOSET_WALL_END + .10 + inset, maxZ: RECEPTION.maxZ - inset, top: roomTop },
   ];
   const wingAccess = (inset, top) => [
     { minX: HALL.minX + inset, maxX: GLASS_ROOMS[0].maxX - inset, minZ: KITCHEN.maxZ, maxZ: HALL.maxZ, top },
@@ -1506,13 +1521,85 @@ function door(g, wood, glassMat, x, z, h, w, ax, glassFraction = 0.42) {
   return leaf;
 }
 
+// The 0:19 corridor frame shows parallel white conduits sweeping out of the
+// closet wall. Bend radii and the runs beyond the photographed elbow are estimates.
+function addClosetConduits(parent,wallX,ceilingY) {
+  const paint=new THREE.MeshStandardMaterial({color:'#eeede7',emissive:'#a6a098',metalness:.12,roughness:.56});
+  const straps=new THREE.MeshStandardMaterial({color:'#d8d7d0',emissive:'#87847d',metalness:.23,roughness:.42});
+  const tubes=[],mounts=[];
+  function bank(count,cx,cz,y,endZ,radius,pitch) {
+    const outer=.17+(count-1)*pitch;
+    for(let i=0;i<count;i++){
+      const bend=.17+i*pitch;
+      const curve=new THREE.CurvePath();
+      const start=new THREE.Vector3(wallX,y,cz-bend);
+      const tangent=new THREE.Vector3(cx,y,cz-bend);
+      const exit=new THREE.Vector3(cx-bend,y,cz);
+      curve.add(new THREE.LineCurve3(start,tangent));
+      const k=.552285*bend;
+      curve.add(new THREE.CubicBezierCurve3(tangent,new THREE.Vector3(cx-k,y,cz-bend),
+        new THREE.Vector3(cx-bend,y,cz-k),exit));
+      const end=new THREE.Vector3(cx-bend,y,endZ);
+      curve.add(new THREE.LineCurve3(exit,end));
+      // The bundle rises into the deck at the end of its visible run.
+      curve.add(new THREE.QuadraticBezierCurve3(end,new THREE.Vector3(end.x,y,endZ+.11),
+        new THREE.Vector3(end.x,y+.11,endZ+.11)));
+      curve.add(new THREE.LineCurve3(new THREE.Vector3(end.x,y+.11,endZ+.11),
+        new THREE.Vector3(end.x,ceilingY+.01,endZ+.11)));
+      tubes.push(new THREE.TubeGeometry(curve,64,radius,10,false));
+    }
+    const width=outer-.17+2*radius+.052,mid=cx-(.17+outer)/2;
+    for(const z of [cz+.29,endZ-.30]){
+      mounts.push(new THREE.BoxGeometry(width,.015,.035).translate(mid,y-radius-.004,z));
+      for(const side of [-1,1]){
+        const x=mid+side*(width/2-.011);
+        mounts.push(new THREE.BoxGeometry(.017,ceilingY-y+radius,.031).translate(x,(ceilingY+y-radius)/2,z));
+        mounts.push(new THREE.CylinderGeometry(.010,.010,.006,8).translate(x,y-radius-.013,z));
+      }
+    }
+  }
+  bank(10,3.52,6.16,ceilingY-.155,8.40,.017,.041);
+  bank(5,3.46,4.44,ceilingY-.244,5.49,.015,.039);
+  for(const [name,parts,material] of [['Painted closet conduits',tubes,paint],['Ceiling conduit straps',mounts,straps]]){
+    const mesh=new THREE.Mesh(mergeGeometries(parts),material);
+    mesh.name=name;mesh.receiveShadow=true;parent.add(mesh);
+    for(const geometry of parts)geometry.dispose();
+  }
+}
+
+// Resolve the narrow suspended lights that blur together in the room panorama.
+// The film on each print curves slightly, so a strip bends as the viewer passes.
+function reflectOfficeStrips(material) {
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.printLightX={value:new THREE.Vector3(...GAME_LIGHTS.x)};
+    shader.uniforms.printLightY={value:GAME_LIGHTS.y};
+    shader.vertexShader='varying vec3 printSurface;\n'+shader.vertexShader.replace(
+      '#include <project_vertex>','#include <project_vertex>\n printSurface=(modelMatrix*vec4(transformed,1.0)).xyz;');
+    shader.fragmentShader='varying vec3 printSurface; uniform vec3 printLightX; uniform float printLightY;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        vec3 ray=reflect(normalize(printSurface-cameraPosition),inverseTransformDirection(normal,viewMatrix));
+        if(ray.y>.015){
+          vec2 ceiling=printSurface.xz+ray.xz*(printLightY-printSurface.y)/ray.y;
+          vec3 dx=abs(ceiling.x-printLightX);
+          float dist=min(dx.x,min(dx.y,dx.z));
+          float extent=smoothstep(-5.55,-5.28,ceiling.y)*(1.-smoothstep(4.5,4.72,ceiling.y));
+          float edge=max(.044,fwidth(ceiling.x));
+          float core=1.-smoothstep(.020,.020+edge,dist);
+          float bloom=exp(-dist*dist/.095);
+          outgoingLight+=vec3(.97,.98,1.)*(core*.40+bloom*.14)*extent;
+        }
+        #include <opaque_fragment>`);
+  };
+  material.needsUpdate=true;
+}
+
 /** The flush pair on the right of the office corridor, just before the game room. */
 function closetPair(parent,x,z,reflection) {
   const pair=new THREE.Group();
   pair.rotation.y=-Math.PI/2;
   pair.position.set(x,0,z);
   parent.add(pair);
-  const finish=new THREE.MeshStandardMaterial({color:'#eeeee7',emissive:'#6a6962',roughness:.52});
+  const finish=new THREE.MeshStandardMaterial({color:'#eeeee7',emissive:'#918d84',roughness:.52});
   const joint=new THREE.MeshStandardMaterial({color:'#837e72',roughness:.84});
   const nickel=new THREE.MeshStandardMaterial({color:'#b1b2aa',emissive:'#494942',envMap:reflection,envMapIntensity:1.2,metalness:.69,roughness:.285});
   const width=.78, height=2.31;
@@ -1524,7 +1611,7 @@ function closetPair(parent,x,z,reflection) {
   const box=(material,w,h,d,u,y,out)=>put(material,new THREE.BoxGeometry(w,h,d),u,y,out);
   const soft=(material,w,h,d,r,u,y,out)=>put(material,new RoundedBoxGeometry(w,h,d,2,r),u,y,out);
   const dark=new THREE.MeshStandardMaterial({color:'#424441',roughness:.61});
-  const plastic=new THREE.MeshStandardMaterial({color:'#deded8',emissive:'#444540',roughness:.56});
+  const plastic=new THREE.MeshStandardMaterial({color:'#deded8',emissive:'#686963',roughness:.56});
   const lcd=new THREE.MeshStandardMaterial({color:'#9fa9a3',emissive:'#525a54',roughness:.38,metalness:.12});
   const faceDisc=(mat,r,depth,u,y,out)=>put(mat,new THREE.CylinderGeometry(r,r,depth,16).rotateX(Math.PI/2),u,y,out);
   box(joint,2*width+.012,height+.007,.012,0,(height+.007)/2,.006);

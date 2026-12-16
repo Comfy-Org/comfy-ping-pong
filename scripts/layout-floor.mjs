@@ -48,10 +48,10 @@ add('game', 'paddle_rack.glb', 3.08, 1.2, -0.4, -90, flat);
 add('game', 'fire_extinguisher_sign.glb', 3.09, 1.3, 0.6, -90, flat);
 add('game', 'wall_posters.glb', 3.08, 1.6, 2.1, -90, flat);
 add('game', 'coat_rack.glb', 2.8, 0, 3.75); // at the corridor's mouth
-add('corridor', 'wall_posters.glb', 4.28, 1.6, 7.08, -90, flat); // by the closet doors
+add('corridor', 'corridor_film_prints.glb', 4.398, 1.735, 7.03, -90, flat); // by the closet doors
 // Mustard swivel chairs in a row down the corridor, against the conference room's glass.
 for (const [x, z] of [[3.07, 7.2], [2.91, 8.0], [2.74, 8.8]]) add('corridor', 'lounge_chair.glb', x, 0, z, 160, { tint: '#b08a3a' });
-add('game', 'exit_sign.glb', 3.8, 2.55, 3.52, 0, flat); // at the corridor's end
+add('game', 'corridor_exit_blade.glb', 2.86, 2.922, 3.8, 0, flat); // at the corridor's end
 
 // Reception, through Comfy's doors (Floor.js: the slatted desk on your left, the black cabinet,
 // the glass rooms). Ahead-left, the cream sofa faces the doors across two round coffee tables on a
