@@ -36,8 +36,8 @@ export function allowBocceTerrace(extend, colliders) {
   colliders.push({minX:x-radius,maxX:x+radius,minZ:z-radius,maxZ:z+radius,name:'stone sphere'});
 }
 
-// Pale mineral flecks on the stone, and fine blades mixed with clover in the grass.
-function stippledSurface(solid,base,colors,repeat,grass=false) {
+// Pale mineral flecks on the terrace stone.
+function stippledSurface(solid,base,colors,repeat) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
   const ctx = canvas.getContext('2d');
@@ -48,22 +48,7 @@ function stippledSurface(solid,base,colors,repeat,grass=false) {
   for (let i=0; i<15500; i++) {
     ctx.fillStyle = colors[Math.floor(random()*colors.length)];
     const x=random()*256, y=random()*256;
-    ctx.fillRect(x,y,grass ? .55+random()*2.4 : 1,grass ? 1+random()*3.2 : 1);
-  }
-  if (grass) {
-    // White clover grows in patches across the lawn in the court photograph.
-    // Wrap each patch over the tile boundary to keep the seams out of the grass.
-    for (let i=0;i<42;i++) {
-      const cx=random()*256,cy=random()*256,spread=4+random()*17;
-      for (let j=0;j<16;j++) {
-        const angle=random()*Math.PI*2,radius=Math.sqrt(random())*spread;
-        const x=(cx+Math.cos(angle)*radius+256)%256,y=(cy+Math.sin(angle)*radius+256)%256;
-        ctx.fillStyle='#5d795d';
-        ctx.fillRect(x-1,y+1,3,1.6);
-        ctx.fillStyle=j%3===0?'#d6d5bc':'#a9b596';
-        ctx.fillRect(x,y,1+random(),1.3);
-      }
-    }
+    ctx.fillRect(x,y,1,1);
   }
   const mat=solid('#ffffff');
   mat.map=new THREE.CanvasTexture(canvas);
@@ -73,6 +58,90 @@ function stippledSurface(solid,base,colors,repeat,grass=false) {
   mat.map.anisotropy=4;
   mat.userData.groundTiling=true;
   return mat;
+}
+
+// The older court photograph shows low grass with uneven clover patches.
+// Only the near view needs individual blades. The existing lawn supplies
+// the color and clover flecks at the distance of the One Market view.
+function courtGroundcover(parent,lawn){
+  let seed=196662083;
+  const random=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+  function tuft(flowered){
+    const positions=[],colors=[];
+    const triangle=(a,b,c,base,tip)=>{
+      positions.push(...a,...b,...c);colors.push(base.r,base.g,base.b,
+        base.r,base.g,base.b,tip.r,tip.g,tip.b);
+    };
+    const green=new THREE.Color('#527153'),sunlit=new THREE.Color('#829567');
+    for(let i=0;i<12;i++){
+      const a=i*2.4+random()*.35,x=(random()-.5)*.10,z=(random()-.5)*.10;
+      const h=.022+.031*random(),dx=.011*Math.cos(a),dz=.011*Math.sin(a);
+      triangle([x-dz*.25,0,z+dx*.25],[x+dz*.25,0,z-dx*.25],[x+dx,h,z+dz],green,sunlit);
+    }
+    if(flowered){
+      const leaf=new THREE.Color('#63865a'),white=new THREE.Color('#dedec5'),shade=new THREE.Color('#adb592');
+      for(let i=0;i<5;i++){
+        const x=(random()-.5)*.19,z=(random()-.5)*.19,y=.022+.019*random();
+        for(let j=0;j<3;j++){
+          const a=j*2.094+i,dx=.014*Math.cos(a),dz=.014*Math.sin(a);
+          triangle([x,.009,z],[x+dx*.68-dz*.35,.014,z+dz*.68+dx*.35],
+            [x+dx,.018,z+dz],green,leaf);
+          triangle([x,.009,z],[x+dx,.018,z+dz],[x+dx*.68+dz*.35,.014,z+dz*.68-dx*.35],green,leaf);
+        }
+        if(i%2===0){
+          triangle([x-.0015,.006,z],[x+.0015,.006,z],[x+.004,y,z],green,leaf);
+          for(let j=0;j<7;j++){
+            const a=j*2*Math.PI/7,b=(j+1)*2*Math.PI/7;
+            triangle([x+.004+.007*Math.cos(a),y,z+.007*Math.sin(a)],
+              [x+.004+.007*Math.cos(b),y,z+.007*Math.sin(b)],[x+.004,y+.005,z],shade,white);
+          }
+        }
+      }
+    }
+    const shape=new THREE.BufferGeometry();
+    shape.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    shape.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    shape.computeVertexNormals();return shape;
+  }
+  const inside=(x,z)=>{
+    let inLawn=false;
+    for(let i=0,j=lawn.length-1;i<lawn.length;j=i++){
+      const [a,b]=lawn[i],[c,d]=lawn[j];
+      if((b>z)!==(d>z) && x<a+(c-a)*(z-b)/(d-b))inLawn=!inLawn;
+    }
+    return inLawn && (Math.abs(x-sphere.x)>.86 || Math.abs(z-sphere.z)>.86);
+  };
+  const forms=[tuft(false),tuft(true)], pose=new THREE.Object3D();
+  // Both sides of the low blades pick up diffuse skylight from the turf.
+  const material=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
+  const xs=lawn.map(p=>p[0]),zs=lawn.map(p=>p[1]);
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs);
+  for(let left=minX;left<maxX;left+=12){
+    const mid=left+6,centerZ=(minZ+maxZ)/2;
+    const groups=[[],[]];
+    for(let i=0;i<120;i++){
+      const cx=left+random()*12,cz=minZ+random()*(maxZ-minZ),spread=.17+random()*.97;
+      const blooming=random()<.46;
+      for(let j=0;j<11;j++){
+        const a=random()*Math.PI*2,r=Math.sqrt(random())*spread;
+        const x=cx+Math.cos(a)*r,z=cz+Math.sin(a)*r;
+        if(!inside(x,z) || !inside(x+.13,z+.13) || !inside(x-.13,z-.13))continue;
+        pose.position.set(x-mid,0,z-centerZ);pose.rotation.y=random()*Math.PI*2;
+        pose.scale.setScalar(.66+random()*.64);pose.updateMatrix();
+        groups[blooming && random()<.53?1:0].push(pose.matrix.clone());
+      }
+    }
+    const near=new THREE.Group();
+    groups.forEach((poses,i)=>{
+      if(!poses.length)return;
+      const mesh=new THREE.InstancedMesh(forms[i],material,poses.length);
+      poses.forEach((m,j)=>mesh.setMatrixAt(j,m));
+      mesh.receiveShadow=true;near.add(mesh);
+    });
+    const patch=new THREE.LOD();patch.name='Bocce lawn groundcover';
+    patch.position.set(mid,.046,centerZ);
+    patch.addLevel(near,0);patch.addLevel(new THREE.Group(),23,.1);parent.add(patch);
+  }
 }
 
 function buildEdge(w,center,ground,stone,cap,joint,rail) {
@@ -159,8 +228,14 @@ export function buildBocceTerrace(parent,ground,wall,solid,lawn) {
   cap.onBeforeCompile=stone.onBeforeCompile;
   cap.color.setScalar(1.13);
   const joint=solid('#565c59');
-  const turf=stippledSurface(solid,'#617c55',['#627f5a','#82996b','#99a67a','#526d50'],.55,true);
+  const turf=solid('#ffffff',.98);
+  turf.map=new THREE.TextureLoader().load(new URL('./textures/bocce-lawn.webp',import.meta.url).href);
+  turf.map.colorSpace=THREE.SRGBColorSpace;
+  turf.map.wrapS=turf.map.wrapT=THREE.RepeatWrapping;
+  turf.map.repeat.setScalar(.68);turf.map.anisotropy=8;
+  turf.userData.groundTiling=true;
   ground.floor(turf,lawn,.045);
+  courtGroundcover(parent,lawn);
   const rail=solid('#4c6069',.48);
   for (const {from,to,center,link} of flights) buildEdge(wall(from,to),center,ground,stone,cap,joint,link && rail);
   const {x,z,radius}=sphere;
