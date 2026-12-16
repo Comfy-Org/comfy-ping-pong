@@ -263,7 +263,7 @@ export function buildFloor(scene, shell, arena) {
     place(len, WALL_H - 2.75, 2.75, wallMat);
     const deskWindows = g === wing;
     if (deskWindows) addDeskWindowFinishes(g,ax,from,to,at,piers,PIER.w);
-    else place(len, 0.12, 2.63, shade, false, 0.1);
+    else if (!gameBays) place(len, 0.12, 2.63, shade, false, 0.1);
     const pane = new THREE.Mesh(new THREE.PlaneGeometry(len, 2.75-sill), glass);
     pane.position.set(ax === 'x' ? mid : at, (sill+2.75)/2, ax === 'x' ? at : mid);
     pane.rotation.y = ax === 'x' ? (inward > 0 ? 0 : Math.PI) : inward > 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -276,6 +276,28 @@ export function buildFloor(scene, shell, arena) {
     }
     if(gameBays){
       const trim=mat('#a4a39e',{metalness:.23,roughness:.46});
+      // West game-room windows in the 0:28 walkthrough frame. Reveal depth and
+      // blind drop are estimated against the piers. The light is recessed and unlit.
+      const plaster=mat('#ded6bd',{emissive:0x302d25});
+      const bezel=new THREE.RingGeometry(.036,.048,20);
+      const aperture=new THREE.CircleGeometry(.036,20);
+      const dark=mat('#49463f');
+      const starts=[from,...piers.map(p=>p+PIER.w/2)];
+      const ends=[...piers.map(p=>p-PIER.w/2),to];
+      for(let i=0;i<starts.length;i++){
+        const width=ends[i]-starts[i],center=(ends[i]+starts[i])/2;
+        if(width<.12)continue;
+        box(.51,.26,width,plaster,at+.20,2.75,center,{cast:false});
+        place(width-.04,.145,2.605,shade,false,.096,center);
+        place(width-.04,.012,2.597,trim,false,.102,center);
+        if(width<1)continue;
+        for(const [geo,finish] of [[bezel,trim],[aperture,dark]]){
+          const inset=new THREE.Mesh(geo,finish);
+          inset.rotation.x=Math.PI/2;
+          inset.position.set(at+.28,2.748,center);
+          g.add(inset);
+        }
+      }
       place(len,.021,sill,trim,false,.125);
       for(const p of piers)for(const side of [-1,1])
         place(.023,2.75-sill,sill,trim,false,.065,p+side*(PIER.w/2+.012));
