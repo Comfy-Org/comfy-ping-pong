@@ -88,6 +88,8 @@ export class Bocce {
     this.games = 0;
     this.won = 0;
     this.rng = random((Date.now() & 0xffffff) + 1);
+    /** The computer throws yours as well as its own (stream/Stream.js: nobody's playing). */
+    this.auto = false;
     this._events = [];
     this._hold = null;
     this._shown = '';
@@ -504,6 +506,7 @@ export class Bocce {
         return this._drop();
       }
     } else if (p.phase === 'aim' || p.phase === 'charge') {
+      if (this.auto && p.turn === 0) this._autoThrow(p, dt);
       // A / D or the arrows turn it too: gently at first, for the fine work.
       const k = ex.keys;
       const turn = (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) - (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0);
@@ -579,6 +582,51 @@ export class Bocce {
     this._camera(p, dt);
     this._panelFor(p);
     this.guide.draw(this._marks(p));
+  }
+
+  /**
+   * With `auto` on (stream/Stream.js: nobody's playing), your throws are chosen as the computer chooses its
+   * own and made the way a hand makes them: turned to, held while the ring runs out, and let go as it gets there.
+   */
+  _autoThrow(p, dt) {
+    const court = p.c.court;
+    const level = LEVELS[this.game.difficulty] ?? LEVELS.medium;
+    if (!p.plan) {
+      const hand = from(0, 0);
+      p.plan = p.what === 'pallino' ? { best: pallinoThrow(court, hand, this.rng), run: () => true, pallino: true } : new Plan(court, p.balls, p.jack, 0, hand, level);
+      p.plan.hand = hand;
+    }
+    const plan = p.plan;
+    if (p.phase === 'aim') {
+      if (!plan.run(1.5) || p.t < 1.2) return;
+      if (!plan.throw) {
+        const best = plan.pallino ? plan.best : unsteady(plan.best, level, this.rng);
+        // Where that would stop, as thrown from a hand that turns with the throw.
+        const s = plan.hand[0] + Math.cos(best.a) * best.d;
+        const t = plan.hand[1] + Math.sin(best.a) * best.d;
+        let a = best.a;
+        let d = best.d;
+        for (let n = 0; n < 2; n++) {
+          const [fs, ft] = from(0, a);
+          a = clamp(Math.atan2(t - ft, s - fs), -AIM, AIM);
+          d = Math.hypot(s - fs, t - ft);
+        }
+        plan.throw = { a, d };
+      }
+      const turn = plan.throw.a - p.aim.a;
+      p.aim.a += clamp(turn, -dt * 0.4, dt * 0.4);
+      if (Math.abs(turn) < 0.003) this._press(p);
+    } else if (plan.throw) {
+      const [lo, hi] = this._range(p);
+      const d = clamp(plan.throw.d, lo + 0.05, hi - 0.05);
+      const ring = this._ringAt(p, performance.now());
+      if (p.t >= HOLD && ring !== null && Math.abs(ring - d) <= SWEEP * dt * 0.6 + 0.04) {
+        p.shot = { a: p.aim.a, d: ring };
+        p.phase = 'swing';
+        p.t = 0;
+        p.cut = true;
+      }
+    }
   }
 
   /** Walks you to (x, z): true once you're there. (It's a couple of steps over open grass.) */

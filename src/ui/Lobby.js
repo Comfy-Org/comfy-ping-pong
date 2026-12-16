@@ -172,12 +172,13 @@ export class Lobby {
     if (this._count) return;
     this._show();
     const place = PLACES[this.start];
+    const what = this.streaming ? 'Setting out from 201 Spear' : place.loading;
     this.el.innerHTML = `
       <div class="card loading" role="status" aria-live="polite">
-        <p class="wait"><span class="what">${place.loading}…</span> <b>0%</b></p>
-        <div class="bar" role="progressbar" aria-label="${place.loading}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+        <p class="wait"><span class="what">${what}…</span> <b>0%</b></p>
+        <div class="bar" role="progressbar" aria-label="${what}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
         <p class="hint"></p>
-        <button data-a="back" class="ghost">Back</button>
+        <button data-a="back" class="ghost"${this.streaming ? ' hidden' : ''}>Back</button>
       </div>`;
     const pct = this.el.querySelector('.wait b');
     const bar = this.el.querySelector('.bar');
@@ -218,7 +219,7 @@ export class Lobby {
       if (!this.game) {
         const { boot } = await this._codeNow();
         if (this._gone) return null;
-        this.game = boot({ lobby: this, pick: this.pick, start: this.start, online });
+        this.game = boot({ lobby: this, pick: this.pick, start: this.start, online, stream: !!this.streaming });
       }
       await this.game.loading.prepare();
     } catch (e) {
@@ -255,7 +256,7 @@ export class Lobby {
     this._count?.stop();
     this.hide();
     g.begin();
-    this._welcome();
+    if (!this.streaming) this._welcome();
   }
 
   /** You're in: who you are and how to walk, once the place has said its name. */
@@ -278,6 +279,42 @@ export class Lobby {
     if (!g) return void (this._busy = false);
     history.replaceState(null, '', location.pathname);
     await this._begin();
+  }
+
+  // ------------------------------------------------------------------ stream
+
+  /**
+   * Stream mode (?stream=1): there's no start screen. The game's fetched and begun on Spear St, as
+   * if that had been chosen (the street and nothing else, with the office left for the elevator),
+   * and the stream's own code walks the character from there on (stream/Stream.js). Nothing's
+   * remembered from it: what you picked for yourself the last time you played is as you left it.
+   * `as`: whose walk it is (a character id). If it can't be set going, the page tries again shortly.
+   */
+  async stream({ as = '', brisk = false, from = '' } = {}) {
+    if (this._busy) return;
+    this._busy = true;
+    this.streaming = true;
+    this.start = 'street';
+    this.pick = PICKS.includes(as) ? as : 'matt';
+    const again = (e) => {
+      console.error('[stream]', e);
+      this._count?.stop();
+      this._show();
+      this.el.innerHTML = '<div class="card"><p class="wait">Back in a moment…</p></div>';
+      setTimeout(() => location.reload(), 20000);
+    };
+    try {
+      const code = import('../stream/Stream.js');
+      code.catch(() => {}); // (waited for below)
+      const g = await this._prepare();
+      if (!g) return again(new Error('the game could not be set up'));
+      const { Stream } = await code;
+      const stream = (g.stream = window.stream = new Stream(g, { brisk, from }));
+      await this._begin();
+      stream.begin();
+    } catch (e) {
+      again(e);
+    }
   }
 
   // ------------------------------------------------------------------ online

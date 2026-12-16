@@ -1,0 +1,213 @@
+{
+  "branch": "feat/mocap-walk",
+  "entries": [
+    {
+      "id": "b81ec1c",
+      "time": "2026-12-16T02:55:01-08:00",
+      "text": "Drape the striped fabric behind the reception chair",
+      "image": "img/spear-detail40-fabric-change.jpg",
+      "size": [
+        1176,
+        564
+      ],
+      "before": [
+        79,
+        70,
+        435,
+        444
+      ],
+      "after": [
+        661,
+        70,
+        435,
+        444
+      ],
+      "themes": [
+        "reception",
+        "detail"
+      ]
+    },
+    {
+      "id": "c60c3b4",
+      "time": "2026-12-16T02:52:37-08:00",
+      "text": "Fit the chair panels and finish to the lift-hall view",
+      "image": "img/spear-detail40-chair-change.jpg",
+      "size": [
+        1176,
+        564
+      ],
+      "before": [
+        77,
+        70,
+        439,
+        444
+      ],
+      "after": [
+        658,
+        70,
+        440,
+        444
+      ],
+      "themes": [
+        "reception",
+        "detail"
+      ]
+    },
+    {
+      "id": "3b0c86b",
+      "time": "2026-12-16T02:49:54-08:00",
+      "text": "Match the blue bonnet and white barrel on the Steuart hydrant",
+      "image": "img/spear-detail40-hydrant-change.jpg",
+      "size": [
+        1176,
+        564
+      ],
+      "before": [
+        41,
+        70,
+        511,
+        444
+      ],
+      "after": [
+        623,
+        70,
+        511,
+        444
+      ],
+      "themes": [
+        "hydrant",
+        "detail"
+      ]
+    },
+    {
+      "id": "e0385e7",
+      "time": "2026-12-16T02:49:54-08:00",
+      "text": "Return the Spear display-head brick over the recessed lining",
+      "image": "img/spear-detail40-brick-change.jpg",
+      "size": [
+        1176,
+        564
+      ],
+      "before": [
+        14,
+        77,
+        566,
+        429
+      ],
+      "after": [
+        596,
+        77,
+        566,
+        429
+      ],
+      "themes": [
+        "masonry",
+        "detail"
+      ]
+    },
+    {
+      "id": "2c0e5d5",
+      "time": "2026-12-16T02:25:31-08:00",
+      "text": "Weather Pier 7 planks along the timber grain",
+      "image": "img/spear-detail39-deck-change.jpg",
+      "size": [
+        1176,
+        564
+      ],
+      "before": [
+        14,
+        113,
+        566,
+        357
+      ],
+      "after": [
+        596,
+        113,
+        566,
+        357
+      ],
+      "themes": [
+        "pier7",
+        "detail"
+      ]
+    },
+    {
+      "id": "694c50f",
+      "time": "2026-12-16T02:25:31-08:00",
+      "text": "Recover the cool charcoal yarn contrast at reception",
+      "image": "img/spear-detail39-yarn-change.jpg",
+      "size": [
+        1176,
+        564
+      ],
+      "before": [
+        33,
+        70,
+        528,
+        444
+      ],
+      "after": [
+        615,
+        70,
+        528,
+        444
+      ],
+      "themes": [
+        "reception",
+        "detail"
+      ]
+    },
+    {
+      "id": "18d9766",
+      "time": "2026-12-16T02:22:31-08:00",
+      "text": "Rebuild the Pier 7 bench castings and align the deck fasteners",
+      "image": "img/spear-detail39-bench-change.jpg",
+      "size": [
+        1176,
+        564
+      ],
+      "before": [
+        14,
+        113,
+        566,
+        357
+      ],
+      "after": [
+        596,
+        113,
+        566,
+        357
+      ],
+      "themes": [
+        "pier7",
+        "detail"
+      ]
+    },
+    {
+      "id": "c819b27",
+      "time": "2026-12-16T02:22:31-08:00",
+      "text": "Match the vented steel wheels on the parked Spear wagon",
+      "image": "img/spear-detail39-wheel-change.jpg",
+      "size": [
+        1176,
+        564
+      ],
+      "before": [
+        43,
+        70,
+        507,
+        444
+      ],
+      "after": [
+        625,
+        70,
+        507,
+        444
+      ],
+      "themes": [
+        "wheels",
+        "detail"
+      ]
+    }
+  ]
+}

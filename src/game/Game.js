@@ -816,6 +816,7 @@ export class Game {
       this._tickTimers(dt);
       for (const c of this.controllers) c.update(dt, this);
     }
+    this.emit('tick', dt); // (before anyone's moved: stream/Stream.js pushes the stick from here)
     this.explore.update(dt);
     this.scooters.update(dt);
     this.bocce.update(dt);

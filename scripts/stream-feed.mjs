@@ -1,0 +1,274 @@
+#!/usr/bin/env node
+/**
+ * Writes what the stream's build panel shows (src/stream/Overlay.js): public/stream/feed.json, the
+ * pictures it names in public/stream/img/, and public/stream/approved.json.
+ *
+ *   node scripts/stream-feed.mjs            # then commit public/stream
+ *   node scripts/stream-feed.mjs --count=6 --out=/somewhere/else
+ *
+ * It reads two things of Codex's, and changes neither:
+ *
+ *   the git log of feat/mocap-walk   what was built, and when (merges left out)
+ *   the galleries in outputs/*.html  a before-and-after picture of it, where there is one
+ *
+ * A gallery is a page of pictures, each with a heading and a caption. Only the "-change.jpg" ones
+ * are used: those are the game before and the game after, from the same spot. The others set the
+ * game beside a reference photograph, and photographs of real streets (cars, number plates,
+ * people) don't belong on a screen nobody is watching over. Captions aren't copied either.
+ *
+ * A picture is paired with the commit it shows by the words they share (a picture of the hydrant
+ * goes with the commit about the hydrant), among the commits made in the hour before the picture
+ * was. Each commit gets one picture at most, and a commit with no picture isn't in the feed. The
+ * newest few are kept, and their pictures copied; pictures the feed no longer names are removed
+ * from public/stream/img/.
+ *
+ * Each picture is one image with the two views side by side. Where they can be found in it (with
+ * macOS's `sips` to read the pixels), the feed says where each is, and the panel shows them as two
+ * prints; where they can't, it shows the picture whole.
+ *
+ * approved.json is the "Approved" list of the idea queue (~/codex-watch/idea-queue.md), for the
+ * panel's "Up next" line. Only Matt adds to that list. While it's empty, so is the file.
+ */
+import { execFileSync } from 'node:child_process';
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const arg = (name, fallback) => {
+  const hit = process.argv.find((a) => a.startsWith(`--${name}=`));
+  return hit ? hit.slice(name.length + 3) : fallback;
+};
+const home = (p) => p.replace(/^~(?=\/|$)/, os.homedir());
+
+const CODEX = home(arg('codex', '~/Documents/Codex/2026-12-12/in-x20'));
+const REPO = home(arg('repo', path.join(CODEX, 'work/one-market/game')));
+const BRANCH = arg('branch', 'feat/mocap-walk');
+const GALLERIES = home(arg('galleries', path.join(CODEX, 'outputs')));
+const QUEUE = home(arg('queue', '~/codex-watch/idea-queue.md'));
+const OUT = path.resolve(home(arg('out', path.join(HERE, '../public/stream'))));
+const COUNT = Math.max(1, Math.min(10, Math.round(+arg('count', 8)) || 8));
+
+/** A commit can be this long before its picture (ms), or this long after. */
+const BEFORE = 60 * 60e3;
+const AFTER = 5 * 60e3;
+/** The least a picture and a commit must have in common to be paired. */
+const LEAST = 2.2;
+
+/** What a build was about, for the haiku that goes with it (public/stream/haiku.json: "themes"). The first that fit are kept. */
+const THEMES = [
+  ['pier7', /\bpier (7|seven)\b/],
+  ['hydrant', /\bhydrant/],
+  ['court', /\b(court|banner|bocce)\b/],
+  ['pier39', /\b(pier 39|boudin|bakery|crepe|aquarium|wharf)\b/],
+  ['ferry', /\b(ferry|marketplace|north arcade|nave)\b/],
+  ['wheels', /\b(wheels?|sedan|wagon|spokes?|alloy)\b/],
+  ['bikes', /\b(bicycles?|bikes?|drivetrains?)\b/],
+  ['lamps', /\b(lamps?|lanterns?|globes?|lights?|pendants?|bulbs?)\b/],
+  ['planting', /\b(pollards?|shoots|trees?|planting|topiary|turf|clover|foliage|evergreen)\b/],
+  ['masonry', /\b(brick|masonry|limestone|granite|paving|cornice|lintel|stone)\b/],
+  ['scooters', /\b(scooters?|mudguards?)\b/],
+  ['reception', /\b(reception|rug|orchids?|amber|parcels?|carton|crate|lobby|chair|lift.hall)\b/],
+  ['office', /\b(game.room|17th|office|lounge|landing|walkthrough|desk)\b/],
+];
+
+// ------------------------------------------------------------------ words
+
+const DULL = new Set('a an and are as at by for from in into is it its of on or over the their them to under with'.split(' '));
+/** The words of a line that say what it's about: small, plain, without their endings. */
+function stems(text) {
+  const out = new Set();
+  for (let w of text.toLowerCase().replace(/[’']s\b/g, '').split(/[^a-z0-9]+/)) {
+    if (w.length < 3 || DULL.has(w)) continue;
+    w = w.replace(/(ings?|ed|es|s)$/, (end, _e, at) => (at >= 3 ? '' : end));
+    out.add(w);
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ what was built
+
+function commits() {
+  // (--no-optional-locks: nothing at all is written in Codex's repo, not even a refreshed index.)
+  const out = execFileSync('git', ['--no-optional-locks', '-C', REPO, 'log', BRANCH, '--no-merges', '-n', '800', '--format=%h%x1f%cI%x1f%s'], { encoding: 'utf8', maxBuffer: 16 << 20 });
+  return out
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [id, time, text] = line.split('\x1f');
+      return { id, time, at: Date.parse(time), text: text.trim(), stems: stems(text) };
+    })
+    .filter((c) => c.text && Number.isFinite(c.at));
+}
+
+/** Every before-and-after picture in the galleries: { file, name, at, stems }. */
+async function pictures() {
+  const out = new Map();
+  let pages;
+  try {
+    pages = (await fs.readdir(GALLERIES)).filter((f) => f.endsWith('.html'));
+  } catch {
+    return [];
+  }
+  const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&[a-z]+;|&#\d+;/g, ' ').replace(/\s+/g, ' ').trim();
+  for (const page of pages) {
+    const html = await fs.readFile(path.join(GALLERIES, page), 'utf8').catch(() => '');
+    for (const [, body] of html.matchAll(/<section\b[^>]*>([\s\S]*?)<\/section>/g)) {
+      const name = /<img\b[^>]*\bsrc="([^"]+)"/.exec(body)?.[1] ?? '';
+      // (A picture beside the page, by a plain name: nothing is followed anywhere else.)
+      if (!/^[\w.-]+-change\.jpe?g$/i.test(name) || out.has(name)) continue;
+      const file = path.join(GALLERIES, name);
+      const stat = await fs.stat(file).catch(() => null);
+      if (!stat?.isFile()) continue;
+      const heading = text(/<h2\b[^>]*>([\s\S]*?)<\/h2>/.exec(body)?.[1] ?? '');
+      const caption = text(/<p\b[^>]*>([\s\S]*?)<\/p>/.exec(body)?.[1] ?? '');
+      const subject = name.replace(/-change\.jpe?g$/i, '').split('-').slice(-1)[0];
+      out.set(name, { file, name, at: stat.mtimeMs, heading: stems(`${heading} ${subject}`), caption: stems(caption) });
+    }
+  }
+  return [...out.values()];
+}
+
+/** Each picture with the commit it shows: [{ commit, picture }], newest first. */
+function pair(all, pics) {
+  // A word that's in every other commit ("Spear", "match") says little; one that's in a few says a lot.
+  const seen = new Map();
+  for (const c of all) for (const w of c.stems) seen.set(w, (seen.get(w) ?? 0) + 1);
+  const weight = (w) => Math.log(all.length / (seen.get(w) ?? 0.5)) / Math.log(all.length);
+  const pairs = [];
+  for (const p of pics) {
+    for (const c of all) {
+      if (c.at < p.at - BEFORE || c.at > p.at + AFTER) continue;
+      let score = 0;
+      for (const w of c.stems) score += p.heading.has(w) ? 2 * weight(w) : p.caption.has(w) ? weight(w) : 0;
+      if (score >= LEAST) pairs.push({ commit: c, picture: p, score });
+    }
+  }
+  // The surest pairs first; a commit and a picture are each used once.
+  pairs.sort((a, b) => b.score - a.score);
+  const used = new Set();
+  const out = [];
+  for (const p of pairs) {
+    if (used.has(p.commit.id) || used.has(p.picture.name)) continue;
+    used.add(p.commit.id).add(p.picture.name);
+    out.push(p);
+  }
+  return out.sort((a, b) => b.commit.at - a.commit.at || b.score - a.score);
+}
+
+// ------------------------------------------------------------------ the two views in a picture
+
+/** A picture's pixels, by way of `sips` and a BMP (which is simple enough to read here). null if that can't be done. */
+async function pixels(file, tmp) {
+  try {
+    const bmp = path.join(tmp, 'p.bmp');
+    execFileSync('/usr/bin/sips', ['-s', 'format', 'bmp', file, '--out', bmp], { stdio: 'ignore' });
+    const b = await fs.readFile(bmp);
+    if (b.toString('latin1', 0, 2) !== 'BM' || b.readUInt32LE(30) !== 0) return null;
+    const start = b.readUInt32LE(10);
+    const W = b.readInt32LE(18);
+    const rows = b.readInt32LE(22);
+    const H = Math.abs(rows);
+    const bytes = b.readUInt16LE(28) / 8;
+    if (bytes !== 3 && bytes !== 4) return null;
+    const row = Math.ceil((W * bytes) / 4) * 4;
+    if (start + row * H > b.length) return null;
+    // (Rows are stored bottom first, unless the height's negative.)
+    const at = (x, y) => start + (rows > 0 ? H - 1 - y : y) * row + x * bytes;
+    return { W, H, rgb: (x, y) => [b[at(x, y) + 2], b[at(x, y) + 1], b[at(x, y)]] };
+  } catch {
+    return null;
+  }
+}
+
+/** Where the before and the after are in a side-by-side: [[x, y, w, h], [x, y, w, h]], or null if it isn't two like pictures on plain paper. */
+function views({ W, H, rgb }) {
+  const paper = rgb(3, 3);
+  const inked = (x, y) => {
+    const c = rgb(x, y);
+    // (Anything that isn't the paper, near enough: a cream wall in the game is close to it, but not it.)
+    return Math.abs(c[0] - paper[0]) + Math.abs(c[1] - paper[1]) + Math.abs(c[2] - paper[2]) > 14;
+  };
+  /** The stretches of 0…n where `share(i)` (how much of the line at i is picture) is over `least`, each at least `min` long. */
+  const runs = (n, share, least, min) => {
+    const out = [];
+    let from = -1;
+    for (let i = 0; i <= n; i++) {
+      const on = i < n && share(i) > least;
+      if (on && from < 0) from = i;
+      if (!on && from >= 0) {
+        if (i - from >= min) out.push([from, i - from]);
+        from = -1;
+      }
+    }
+    return out;
+  };
+  const across = runs(W, (x) => { let n = 0; for (let y = 0; y < H; y += 2) n += inked(x, y); return n / (H / 2); }, 0.4, W * 0.2);
+  if (across.length !== 2) return null;
+  const out = [];
+  for (const [x, w] of across) {
+    const down = runs(H, (y) => { let n = 0; for (let i = x; i < x + w; i += 2) n += inked(i, y); return n / (w / 2); }, 0.6, H * 0.3);
+    if (down.length !== 1) return null;
+    // (A hair inside the edge: no sliver of paper down one side.)
+    out.push([x + 2, down[0][0] + 2, w - 4, down[0][1] - 4]);
+  }
+  const [a, b] = out;
+  if (Math.abs(a[2] - b[2]) > 0.06 * a[2] || Math.abs(a[3] - b[3]) > 0.06 * a[3]) return null;
+  return out;
+}
+
+// ------------------------------------------------------------------ the idea queue
+
+/** The ideas under "Approved" in the queue: [{ id, title }]. Only lines of the queue's own form count ("- SF-01: What it is. Source: …"). */
+async function approved() {
+  const text = await fs.readFile(QUEUE, 'utf8').catch(() => '');
+  const section = /^## Approved[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(text)?.[1] ?? '';
+  const out = [];
+  for (const [, id, rest] of section.matchAll(/^- (SF-\d+): (.+)$/gm)) {
+    const title = rest.replace(/\s*Source:.*$/, '').trim();
+    if (title) out.push({ id, title });
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ go
+
+const all = commits();
+const pics = await pictures();
+const chosen = pair(all, pics).slice(0, COUNT);
+
+await fs.mkdir(path.join(OUT, 'img'), { recursive: true });
+const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'stream-feed-'));
+const entries = [];
+try {
+  for (const { commit, picture, score } of chosen) {
+    await fs.copyFile(picture.file, path.join(OUT, 'img', picture.name));
+    const px = await pixels(picture.file, tmp);
+    const found = px ? views(px) : null;
+    const subject = commit.text.toLowerCase();
+    const themes = THEMES.filter(([, re]) => re.test(subject)).map(([name]) => name).slice(0, 3);
+    entries.push({
+      id: commit.id,
+      time: commit.time,
+      text: commit.text,
+      image: `img/${picture.name}`,
+      ...(px ? { size: [px.W, px.H] } : {}),
+      ...(found ? { before: found[0], after: found[1] } : {}),
+      themes: [...themes, 'detail'],
+    });
+    console.log(`${commit.id}  ${commit.time.slice(5, 16).replace('T', ' ')}  ${commit.text}\n         ${picture.name}  (${score.toFixed(1)}${found ? '' : ', shown whole'})`);
+  }
+} finally {
+  await fs.rm(tmp, { recursive: true, force: true });
+}
+
+// (The pictures of builds that have dropped off the end go. Nothing else in the folder is touched.)
+const keep = new Set(entries.map((e) => path.basename(e.image)));
+for (const f of await fs.readdir(path.join(OUT, 'img'))) if (/-change\.jpe?g$/i.test(f) && !keep.has(f)) await fs.rm(path.join(OUT, 'img', f));
+
+const ideas = await approved();
+await fs.writeFile(path.join(OUT, 'feed.json'), `${JSON.stringify({ branch: BRANCH, entries }, null, 2)}\n`);
+await fs.writeFile(path.join(OUT, 'approved.json'), `${JSON.stringify(ideas, null, 2)}\n`);
+console.log(`\n${entries.length} builds (of ${all.length} commits and ${pics.length} before-and-after pictures) → ${path.join(OUT, 'feed.json')}`);
+console.log(`${ideas.length} approved idea${ideas.length === 1 ? '' : 's'} → ${path.join(OUT, 'approved.json')}`);

@@ -10,13 +10,21 @@ import { TouchControls } from './ui/TouchControls.js';
  * game then loads (game/Loading.js); the screen's count follows it, and you're let in at the end.
  *
  * `online`: there'll be another player (both characters are wanted from the start).
+ * `stream`: nobody's playing (stream/Stream.js walks the character about). The office TV and the
+ * narrator are left out, and the touch controls: nothing is fetched from anywhere but this site.
  */
-export function boot({ lobby, pick, start, online = false }) {
+export function boot({ lobby, pick, start, online = false, stream = false }) {
   const app = document.getElementById('app');
   const lineup = lineupFor(pick);
   const game = new Game(app, { characters: lineup.characters, side: lineup.side, start, online });
   game.lineup = lineup.characters.map((c) => c.id).join(',');
   game.start();
+  if (stream) {
+    // (A TV that's off, and stays off: the elevator's screen goes by it, and plays nothing either.)
+    game.tv = { asleep: true, waking: false, items: [], wake() {} };
+    window.game = game;
+    return game;
+  }
   const tv = new TV(game); // purz.tv on the office wall
   game.tv = tv;
   game.narrator = new Narrator(game); // C toggles the dramatic narrator

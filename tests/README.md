@@ -29,6 +29,7 @@ with a touch screen, and most suites hold the CPU back ×4 for them; desktop is 
 | `elevator-test.mjs` | The other floors are built a little a frame, and the first elevator ride doesn't stop for them. `--mode=stand\|call\|street`. |
 | `scooter-test.mjs`, `scooter-remote.mjs` | The scooters with the real controls (`scooter-lib.mjs` has the route finder and autopilot the others borrow), and two players seeing each other ride. |
 | `bocce-test.mjs`, `bocce-physics-test.mjs` | Bocce with the real controls, and its rules and physics without a browser. |
+| `stream-test.mjs` | Stream mode (`?stream=1`) at 1920×1080: no start screen, the tour walked, the elevator ridden both ways, ping pong and bocce played by the computer, the haiku and the build panel, input ignored, nothing asked of another site, getting unstuck, its files missing or broken, and the game without `?stream=1` unchanged. Also checks every haiku in `public/stream/haiku.json` is 5-7-5. `--shots` saves pictures of it. |
 
 Screenshots go to `screenshots/` at the top of the repo (`--out=` or `SHOTS_DIR` to put them elsewhere).
 

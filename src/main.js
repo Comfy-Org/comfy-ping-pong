@@ -3,8 +3,11 @@ import { Lobby } from './ui/Lobby.js';
 // The start screen, and nothing else. No 3D, no world, none of the game's own code: all of that is fetched once
 // you've said where to begin (ui/Lobby.js, then boot.js), and only for the place you chose.
 const lobby = new Lobby(document.body);
-const room = new URLSearchParams(location.search).get('room');
-if (room) lobby.connect(room.toUpperCase());
+const asked = new URLSearchParams(location.search);
+const room = asked.get('room');
+// ?stream=1: no start screen. The game plays itself, for a screen nobody's holding (stream/Stream.js).
+if (asked.has('stream') && asked.get('stream') !== '0') lobby.stream({ as: asked.get('as'), brisk: asked.get('pace') === 'brisk', from: asked.get('from') ?? '' });
+else if (room) lobby.connect(room.toUpperCase());
 else lobby.showMenu(notice());
 
 /** Something the last page left to be said on this one (a room that couldn't be joined). */
