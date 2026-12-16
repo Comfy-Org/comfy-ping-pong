@@ -11,7 +11,7 @@ import { liftTerminal } from './LiftTerminal.js';
 import { addParkedScooters } from './ParkedScooters.js';
 import { spearPierLining } from './SpearPierLining.js';
 import { spearCurbPost } from './SpearCurbPost.js';
-import { dressCanopy } from './SpearCanopy.js';
+import { dressCanopy, fitCanopyAddress } from './SpearCanopy.js';
 import { addBicycleParking } from './BicycleParking.js';
 import { receptionCounterAccessories } from './ReceptionCounter.js';
 import { receptionLightStrands, dressLobbyTopiaries, planterGarlands, cafeDoorGlints, entranceWreath, liftHallWreath } from './ReceptionLights.js';
@@ -2259,7 +2259,10 @@ export class Lobby {
       box(panelWidth - seam, 0.025, soffitDepth, panelMetal, x, underside, soffitZ);
       box(panelWidth - seam, y - underside, 0.045, panelMetal, x, underside, fasciaZ + 0.0225);
     }
-    const glassDepth = tipZ - fasciaZ, paneCount = 5, step = canopyW / paneCount;
+    // The glass extends over the brick piers beyond the narrower metal soffit.
+    const glassLeft = .52, glassRight = 9.58, glassWidth = glassRight-glassLeft;
+    const glassDepth = tipZ - fasciaZ, paneCount = 5, step = glassWidth / paneCount;
+    box(glassWidth,.074,.083,steel,(glassLeft+glassRight)/2,y-.056,fasciaZ+.055);
     // IMG_0208 shows clear glass between small deposits at the joints. Map
     // the full run once so the positions of the trapped leaves do not repeat.
     const weathering=new THREE.TextureLoader().load(new URL('./textures/spear-canopy-glass.webp',import.meta.url).href);
@@ -2267,9 +2270,9 @@ export class Lobby {
     weathering.anisotropy=4;
     const sheet=canopyGlass.clone();
     sheet.map=weathering;sheet.opacity=1;sheet.forceSinglePass=true;
-    dressCanopy(sheet,this.group,left,fasciaZ,tipZ,y+.035,canopyW,paneCount);
+    dressCanopy(sheet,this.group,glassLeft,fasciaZ,tipZ,y+.035,glassWidth,paneCount);
     for (let i = 0; i < paneCount; i++) {
-      const x = left + (i + 0.5) * step;
+      const x = glassLeft + (i + 0.5) * step;
       const pane=new THREE.PlaneGeometry(step-.018,glassDepth);
       const uv=pane.getAttribute('uv');
       for(let j=0;j<uv.count;j++)uv.setX(j,(i+uv.getX(j))/paneCount);
@@ -2284,7 +2287,7 @@ export class Lobby {
     const washer=new THREE.CylinderGeometry(.035,.035,.008,12);
     const bolt=new THREE.CylinderGeometry(.021,.021,.022,6);
     for (let i = 0; i <= paneCount; i++) {
-      const x = left + i * step;
+      const x = glassLeft + i * step;
       box(0.021, 0.12, glassDepth, canopyGlass, x, y + 0.035, fasciaZ + glassDepth / 2).castShadow = false;
       box(0.08, 0.13, 0.16, steel, x, y + 0.018, fasciaZ + 0.08);
       box(0.11, 0.029, 0.12, steel, x, y + 0.015, tipZ - 0.22);
@@ -2300,12 +2303,6 @@ export class Lobby {
         }
       }
     }
-    const address = (x, base, z, w, angle = 0) => {
-      const mat = new THREE.MeshPhongMaterial({ map: textTexture('201', '#e0dbd2', null, 256, 128, 112, 0), alphaTest: 0.42, shininess: 24 });
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.5), mat);
-      sign.rotation.y = angle; sign.position.set(x, base + w * 0.25, z);
-      sign.castShadow = true; this.group.add(sign);
-    };
     const mount = (a, b, t, height) => {
       const panel = new THREE.Group();
       panel.rotation.y = Math.atan2(a[1] - b[1], b[0] - a[0]);
@@ -2328,8 +2325,13 @@ export class Lobby {
       sign.position.z=.015;
       mountPoint.add(sign);
     }
-    address(left + 0.73, y + 0.37, tipZ + 0.035, 1.03);
-    address(SPEAR_PIERS[0], 3.83, FRONT_Z + 0.736, 1.33);
+    fitCanopyAddress(this.group,glassLeft,glassRight,y,tipZ,FRONT_Z,steel);
+    // Separate address at the Howard corner of the podium.
+    const cornerAddress = new THREE.Mesh(new THREE.PlaneGeometry(1.33,.665),
+      new THREE.MeshPhongMaterial({map:textTexture('201','#e0dbd2',null,256,128,112,0),alphaTest:.42,shininess:24}));
+    cornerAddress.position.set(SPEAR_PIERS[0],3.83+.3325,FRONT_Z+.736);
+    cornerAddress.castShadow = true;
+    this.group.add(cornerAddress);
   }
 
   /**
