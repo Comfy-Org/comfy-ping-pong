@@ -106,7 +106,74 @@ export function spearEntranceSigns(streetEnvironment) {
     clip.position.set(0,y,.008);medallion.add(clip);
   }
 
-  return {brand,notice:printedPanel(note,.177,.194),medallion};
+  return {brand,notice:printedPanel(note,.177,.194),medallion,glassMarks:entranceGlassMarks()};
+}
+
+// The three marks share the right fixed lite in IMG_0208; the reverse is
+// visible against the brick in IMG_0212. Fine perimeter lettering is indistinct.
+function entranceGlassMarks() {
+  const canvas=document.createElement('canvas');
+  canvas.width=320;canvas.height=1200;
+  const ctx=canvas.getContext('2d');
+  const pale='#ede8da',smoke='#333531';
+  ctx.textAlign='center';ctx.lineJoin='round';
+  function ring(x,y,r,line,color){
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);
+    ctx.lineWidth=line;ctx.strokeStyle=color;ctx.stroke();
+  }
+  function lettering(text,y,font,color,width){
+    ctx.fillStyle=color;ctx.font=font;ctx.fillText(text,160,y,width);
+  }
+  // The upper shield has a domed crown and a dark banner across its face.
+  ctx.fillStyle=smoke;ctx.strokeStyle=pale;ctx.lineWidth=4;
+  ctx.beginPath();ctx.moveTo(52,151);ctx.bezierCurveTo(50,15,266,15,268,151);
+  ctx.lineTo(281,258);ctx.lineTo(160,385);ctx.lineTo(40,259);
+  ctx.closePath();ctx.fill();ctx.stroke();
+  ring(160,150,91,3,pale);
+  ctx.fillStyle=pale;ctx.beginPath();ctx.moveTo(91,149);ctx.lineTo(174,98);
+  ctx.lineTo(226,111);ctx.lineTo(226,158);ctx.lineTo(91,165);ctx.closePath();ctx.fill();
+  ctx.fillStyle=smoke;ctx.fillRect(14,156,292,119);
+  ctx.lineWidth=4;ctx.strokeStyle=pale;ctx.strokeRect(14,156,292,119);
+  lettering('Verified Healthy Building',202,'bold 23px Arial',pale,276);
+  lettering('for Indoor Air',241,'19px Arial',pale,225);
+  ctx.fillStyle=pale;ctx.beginPath();ctx.arc(160,281,37,0,Math.PI*2);ctx.fill();
+  lettering('UL',294,'bold 35px Arial',smoke,58);
+  // Frosted LEED ring and leaf cutout.
+  ring(160,604,126,24,pale);ring(160,604,106,3,pale);
+  ctx.strokeStyle=pale;ctx.lineWidth=5;
+  ctx.beginPath();ctx.moveTo(160,698);ctx.bezierCurveTo(124,682,117,650,119,634);
+  ctx.bezierCurveTo(147,637,165,662,160,698);
+  ctx.bezierCurveTo(190,682,207,652,202,638);ctx.bezierCurveTo(179,644,161,672,160,698);
+  ctx.stroke();
+  lettering('LEED',627,'bold 62px Georgia',pale,209);
+  // The lower roundel has three interlaced strokes on clear glass.
+  ring(160,1016,136,5,pale);ring(160,1016,124,2,pale);
+  ctx.lineWidth=9;ctx.strokeStyle=pale;
+  for(const [x,y] of [[84,981],[121,954],[159,981]]){
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+21,y+83);ctx.lineTo(x+41,y+20);
+    ctx.lineTo(x+62,y+83);ctx.lineTo(x+81,y);ctx.stroke();
+  }
+  for(let i=0;i<40;i++){
+    const a=i*Math.PI/20;
+    if(Math.abs(Math.sin(a))<.60)continue;
+    ctx.save();ctx.translate(160+111*Math.cos(a),1016+111*Math.sin(a));
+    ctx.rotate(a+Math.PI/2);ctx.fillStyle=pale;ctx.fillRect(-2,-4,4,6);ctx.restore();
+  }
+  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  const ink=new THREE.MeshBasicMaterial({map,transparent:true,opacity:.78,depthWrite:false,
+    side:THREE.DoubleSide});
+  ink.name='Spear sidelight ink';ink.forceSinglePass=true;
+  ink.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      if(!gl_FrontFacing){
+        diffuseColor.rgb=mix(vec3(.57,.56,.50),diffuseColor.rgb,.39);
+        diffuseColor.a*=.56;
+      }`);
+  };
+  const marks=new THREE.Mesh(new THREE.PlaneGeometry(.158,.593),ink);
+  marks.name='Spear sidelight window decals';
+  return marks;
 }
 
 // IMG_0208 locates the controls below the medallion. IMG_0212 shows the two

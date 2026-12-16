@@ -36,30 +36,6 @@ export function allowBocceTerrace(extend, colliders) {
   colliders.push({minX:x-radius,maxX:x+radius,minZ:z-radius,maxZ:z+radius,name:'stone sphere'});
 }
 
-// Pale mineral flecks on the terrace stone.
-function stippledSurface(solid,base,colors,repeat) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = base;
-  ctx.fillRect(0,0,256,256);
-  let seed = 196667180;
-  const random = () => ((seed = (Math.imul(seed,1664525)+1013904223) >>> 0) / 4294967296);
-  for (let i=0; i<15500; i++) {
-    ctx.fillStyle = colors[Math.floor(random()*colors.length)];
-    const x=random()*256, y=random()*256;
-    ctx.fillRect(x,y,1,1);
-  }
-  const mat=solid('#ffffff');
-  mat.map=new THREE.CanvasTexture(canvas);
-  mat.map.colorSpace=THREE.SRGBColorSpace;
-  mat.map.wrapS=mat.map.wrapT=THREE.RepeatWrapping;
-  mat.map.repeat.setScalar(repeat);
-  mat.map.anisotropy=4;
-  mat.userData.groundTiling=true;
-  return mat;
-}
-
 // The older court photograph shows low grass with uneven clover patches.
 // Only the near view needs individual blades. The existing lawn supplies
 // the color and clover flecks at the distance of the One Market view.
@@ -144,7 +120,7 @@ function courtGroundcover(parent,lawn){
   }
 }
 
-function buildEdge(w,center,ground,stone,cap,joint,rail) {
+function buildEdge(w,center,ground,stone,cap,joint,pointing,rail) {
   const ring = (a,b,d0,d1) => [[a,d0],[b,d0],[b,d1],[a,d1]].map(([u,d])=>{
     const [x,,z]=w.point(u,0,d);
     return [x,z];
@@ -166,16 +142,23 @@ function buildEdge(w,center,ground,stone,cap,joint,rail) {
       const a=start+(end-start)*i/lowerCount,b=start+(end-start)*(i+1)/lowerCount;
       w.box(stone,a+.006,b-.006,-.025,ledge-.018,-.16,.23);
       w.box(cap,a+.006,b-.006,ledge-.018,ledge,-.16,.25);
+      if(i+1<lowerCount)
+        w.box(pointing,b-.006,b+.006,-.025,ledge-.006,-.15,.223);
     }
     const upperCount=Math.ceil((end-start)/.83);
     for(let i=0;i<upperCount;i++){
       const a=start+(end-start)*i/upperCount,b=start+(end-start)*(i+1)/upperCount;
       w.box(stone,a+.006,b-.006,ledge,top+.105,-.16,.012);
       w.box(cap,a+.006,b-.006,top+.105,top+.13,-.19,.024);
+      if(i+1<upperCount)
+        w.box(pointing,b-.006,b+.006,ledge,top+.124,-.15,.004);
       if(i%4!==1 && i+1<upperCount){
         const drip=.035+.047*(.5+.5*Math.sin(i*4.7+start));
-        w.batch.triangle(cap,w.point(b-.014,top+.105,.013),w.point(b+.018,top+.105,.013),
-          w.point(b-.004,top+.105-drip,.013));
+        // Short mineral trails run off the lip onto the darker faces.
+        w.batch.quad(pointing,w.point(b-.014,top+.105,.013),w.point(b+.008,top+.105,.013),
+          w.point(b-.003,top+.094-drip*.40,.013),w.point(b-.009,top+.094-drip*.40,.013));
+        w.batch.triangle(pointing,w.point(b-.009,top+.094-drip*.40,.013),
+          w.point(b-.003,top+.094-drip*.40,.013),w.point(b-.011,top+.091-drip,.013));
       }
     }
   }
@@ -213,7 +196,12 @@ function buildEdge(w,center,ground,stone,cap,joint,rail) {
 }
 
 export function buildBocceTerrace(parent,ground,wall,solid,lawn) {
-  const stone=stippledSurface(solid,'#929694',['#777e7b','#b0b3ad','#858b87'],2);
+  const stone=solid('#ffffff',.92);
+  const aggregate=new THREE.TextureLoader().load(new URL('./textures/bocce-terrace-stone.webp',import.meta.url).href);
+  aggregate.colorSpace=THREE.SRGBColorSpace;aggregate.wrapS=aggregate.wrapT=THREE.RepeatWrapping;
+  aggregate.repeat.setScalar(1.65);aggregate.anisotropy=8;
+  stone.map=aggregate;stone.bumpMap=aggregate;stone.bumpScale=.0013;
+  stone.userData.groundTiling=true;stone.name='Bocce terrace aggregate';
   // Project side faces vertically so granular stone keeps its scale where
   // the horizontal walkway turns down on the risers and the plinth.
   stone.onBeforeCompile=shader=>{
@@ -222,12 +210,16 @@ export function buildBocceTerrace(parent,ground,wall,solid,lawn) {
       if(abs(normal.y)<.5){
         vec2 face=vec2(abs(normal.x)>.5?position.z:position.x,position.y);
         vMapUv=(mapTransform*vec3(face,1.)).xy;
+        vBumpMapUv=vMapUv;
       }`);
   };
   const cap=stone.clone();
   cap.onBeforeCompile=stone.onBeforeCompile;
-  cap.color.setScalar(1.13);
+  cap.color.setScalar(1.16);cap.emissive.set('#849497');cap.emissiveIntensity=.115;
   const joint=solid('#565c59');
+  const pointing=stone.clone();pointing.onBeforeCompile=stone.onBeforeCompile;
+  pointing.name='Bocce recessed pointing';pointing.color.setScalar(1.52);
+  pointing.emissive.set('#abb7b7');pointing.emissiveIntensity=.34;
   const turf=solid('#ffffff',.98);
   turf.map=new THREE.TextureLoader().load(new URL('./textures/bocce-lawn.webp',import.meta.url).href);
   turf.map.colorSpace=THREE.SRGBColorSpace;
@@ -237,7 +229,7 @@ export function buildBocceTerrace(parent,ground,wall,solid,lawn) {
   ground.floor(turf,lawn,.045);
   courtGroundcover(parent,lawn);
   const rail=solid('#4c6069',.48);
-  for (const {from,to,center,link} of flights) buildEdge(wall(from,to),center,ground,stone,cap,joint,link && rail);
+  for (const {from,to,center,link} of flights) buildEdge(wall(from,to),center,ground,stone,cap,joint,pointing,link && rail);
   const {x,z,radius}=sphere;
   const base=wall([x-.76,z],[x+.76,z]);
   const plinth=stone.clone();
