@@ -192,6 +192,10 @@ export function makeCar(i, opts = {}) {
   blob.renderOrder = -1;
   obj.add(blob, body, glass, trim, lights);
 
+  if(g.registration){
+    g.registrationMaterial ??= wagonRegistration();
+    obj.add(new THREE.Mesh(g.registration,g.registrationMaterial));
+  }
   if (g.stock) {
     const metal=finishes?.rackMetal ?? mats.rackMetal;
     const load=new THREE.Mesh(g.stock,metal);
@@ -905,9 +909,57 @@ function driverGeometry(k) {
   return deform(merge(parts), k);
 }
 
+// The wagon's plate sits low in the bumper in IMG_0212. The outer loop
+// stitches to the existing rear stamping. Successive loops form the rolled
+// paint lip, dark reveal and inset backing without a face across the opening.
+function wagonPlatePocket(boundary, painted, trim, rear) {
+  function loop(halfWidth, bottom, top, dz, taper) {
+    const mid=(bottom+top)/2;
+    return [[-halfWidth+taper,bottom],[-halfWidth,mid],[-halfWidth,top],
+      [0,top],[halfWidth,top],[halfWidth,mid],[halfWidth-taper,bottom],[0,bottom]]
+      .map(([x,y])=>[x,y,rear+dz]);
+  }
+  function rim(outer,inner) {
+    const indices=[];
+    for(let i=0;i<outer.length;i++){
+      const j=(i+1)%outer.length;
+      indices.push(i,j,j+8,i,j+8,i+8);
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute([...outer,...inner].flat(),3));
+    g.setIndex(indices);g.computeVertexNormals();return g;
+  }
+  const lip=loop(.405,.355,.601,-.008,.045);
+  const opening=loop(.386,.364,.590,-.012,.039);
+  const inside=loop(.341,.380,.561,.063,.032);
+  painted.push(rim(boundary,lip),rim(lip,opening));
+  trim.push(tint(rim(opening,inside),'#444a4c'));
+  const back=sidePanel(inside.map(([x,y])=>[x,y]),-inside[0][2],1).rotateY(Math.PI/2);
+  trim.push(tint(back,'#454a48'));
+}
+
+function wagonRegistration() {
+  const face=document.createElement('canvas');face.width=384;face.height=192;
+  const ctx=face.getContext('2d');
+  ctx.fillStyle='#dce1db';ctx.fillRect(0,0,384,192);
+  ctx.strokeStyle='#b1b6ae';ctx.lineWidth=4;ctx.strokeRect(8,7,368,178);
+  ctx.fillStyle='#a55254';ctx.textAlign='center';ctx.font='italic 33px Georgia,serif';
+  ctx.fillText('California',192,39);
+  ctx.fillStyle='#28435d';ctx.font='bold 88px Helvetica, sans-serif';
+  ctx.fillText('201 SFR',192,146,308);
+  ctx.fillStyle='#bd9a69';ctx.fillRect(324,15,35,21);
+  ctx.fillStyle='#a2b9bf';ctx.fillRect(23,15,31,21);
+  for(const x of [61,323])for(const y of [21,170]){
+    ctx.fillStyle='#a6aaa5';ctx.beginPath();ctx.arc(x,y,5,0,2*Math.PI);ctx.fill();
+    ctx.fillStyle='#585d59';ctx.fillRect(x-3,y-1,6,2);
+  }
+  const map=new THREE.CanvasTexture(face);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+  return new THREE.MeshStandardMaterial({map,roughness:.53,metalness:.12});
+}
+
 // Loft a continuous metal skin from bumper to bumper. The bottom edge rises
 // over the wheels. Each section rolls from the side stamping into the hood or deck.
-function passengerBody(k) {
+function passengerBody(k, trim) {
   const [front, rear] = axles(k);
   const half = k.L / 2;
   const cowl = half - k.cowl;
@@ -976,11 +1028,18 @@ function passengerBody(k) {
       for (const [j, u] of across.entries()) {
         const top = ring(6+j);
         rows.push(-left.x*u, left.y+(top.y-edge.y)*(row/6)**3, left.z);
+        if (!i && k===KINDS.curbWagon && row>=3 && row<=4 && (j===3 || j===4)) continue;
         if (row && j) {
           const b = row*across.length+j, a = b-across.length;
           faces.push(a-1,a,b,a-1,b,b-1);
         }
       }
+    }
+    if (!i && k===KINDS.curbWagon) {
+      const boundary=[[2,2],[3,2],[4,2],[4,3],[4,4],[3,4],[2,4],[2,3]].map(([row,col])=>{
+        const at=3*(row*across.length+col);return rows.slice(at,at+3);
+      });
+      wagonPlatePocket(boundary,caps,trim,-half);
     }
     const cap = new THREE.BufferGeometry();
     cap.setAttribute('position', new THREE.Float32BufferAttribute(rows,3));
@@ -1024,15 +1083,15 @@ function buildCar(k, spearSedan = false) {
   const cowl = z(k.cowl), deckZ = z(k.deckZ);
   const ev = k.lights === 'slim';
 
+  const trim = [];
   // Cargo vans carry a full-height metal box behind the cab.
   const lower = k.van ? extrudeProfile(densify([
     [B+0.06,k.clr+0.12], [B+0.2,k.clr], ...sill(k,[zr,zf]), [F-0.2,k.clr],
     [F,k.clr+0.16], [F+0.02,k.nose-0.2], [F-0.08,k.nose-0.02], [F-0.3,k.nose+0.03],
     [cowl,k.belt], [deckZ,k.belt], [deckZ-0.02,H-0.04], [B+0.08,H], [B,H-0.12], [B,k.clr+0.3],
-  ]), W, 0.1) : passengerBody(k);
+  ]), W, 0.1) : passengerBody(k,trim);
   const body = [lower];
   const glass = [];
-  const trim = [];
   const lights = [];
   const stops = [];
 
@@ -1241,8 +1300,27 @@ function buildCar(k, spearSedan = false) {
   trim.push(badge(0, k.van ? 1.45 : k.deck - 0.2, B - 0.012, -1, chrome));
 
   // Bumper lips, plates with a dark legend, exhaust.
-  trim.push(cbox(W * 0.86, 0.08, 0.06, 0, k.clr + 0.08, B + 0.04, dark));
+  if(k===KINDS.curbWagon){
+    // A moulded lower valance rolls under the bumper below the plate.
+    // Follow the rear sweep in small sections so neither corner clips the skin.
+    const points=[],faces=[],sections=28;
+    for(const [halfWidth,height,dz] of [[.83,.004,.004],[.87,.033,-.015],
+      [.92,.096,-.024],[.92,.114,-.014],[.915,.121,-.003]]){
+      for(let j=0;j<=sections;j++){
+        const u=2*j/sections-1;
+        points.push(u*halfWidth*W/2,k.clr+height+.023*u*u,B+dz);
+        const i=points.length/3-1;
+        if(j && i>sections){const a=i-sections-2;faces.push(a,i-1,i,a,i,a+1);}
+      }
+    }
+    const valance=new THREE.BufferGeometry();
+    valance.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+    valance.setIndex(faces);valance.computeVertexNormals();trim.push(tint(valance,'#4c5050'));
+  }else{
+    trim.push(cbox(W * 0.86, 0.08, 0.06, 0, k.clr + 0.08, B + 0.04, dark));
+  }
   for (const [y, zz, f] of [[k.clr + (k.autonomous ? 0.10 : 0.27), F + (k.autonomous ? 0.05 : 0.012), 1], [k.van ? 0.75 : k.deck - 0.36, B - (k.hatch ? 0.036 : 0.012), -1]]) {
+    if(k===KINDS.curbWagon && f<0)continue;
     trim.push(cbox(0.31, 0.155, 0.015, 0, y, zz, plate));
     trim.push(cbox(0.105, 0.008, 0.003, 0, y + 0.052, zz + f * 0.010, '#9f4241'));
     // Small stamped characters share the trim batch. Read them from outside either bumper.
@@ -1258,7 +1336,7 @@ function buildCar(k, spearSedan = false) {
       }
     }
   }
-  if (!ev) {
+  if (!ev && k!==KINDS.curbWagon) {
     const ex = new THREE.CylinderGeometry(0.035, 0.035, 0.12, 10).rotateX(Math.PI / 2).translate(-W * 0.3, k.clr + 0.05, B + 0.02);
     trim.push(tint(ex, '#8d9196'));
   }
@@ -1327,17 +1405,22 @@ function buildCar(k, spearSedan = false) {
     const lip = [[rr + 0.08, H - 0.02], [rr + 0.06, H + 0.036],
       [rr - 0.13, H + 0.025], [rr - 0.15, H - 0.003]];
     body.push(extrudeProfile(lip, gw * 0.93, 0.018));
-    const floor = k.clr + 0.22, top = k.deck - 0.16, half = W * 0.32;
+    const floor = k===KINDS.curbWagon ? .635 : k.clr + 0.22, top = k.deck - 0.16, half = W * 0.32;
     for (const side of [-1, 1]) {
       const path = [[half, top], [half * 0.99, floor + 0.085], [half * 0.89, floor],
         [half * 0.89 - 0.005, floor + 0.011], [half * 0.99 - 0.011, floor + 0.089], [half - 0.011, top]];
       trim.push(rearPanel(path.map(([x,y]) => [side*x,y]), B - 0.014, '#363a3c'));
     }
     trim.push(cbox(half * 1.78, 0.012, 0.01, 0, floor + 0.005, B - 0.016, '#363a3c'));
-    const py = k.deck - 0.36;
-    trim.push(rearPanel([[-0.255,py+0.096], [0.255,py+0.096], [0.209,py-0.098],
-      [-0.209,py-0.098]], B - 0.019, '#5b6061'));
-    trim.push(cbox(0.21, 0.022, 0.045, 0, py + 0.11, B - 0.025, '#343739'));
+    if(k===KINDS.curbWagon){
+      trim.push(cbox(.316,.160,.007,0,.475,B+.052,'#383d3d'));
+      trim.push(cbox(.215,.016,.037,0,.575,B+.014,'#353a3a'));
+    }else{
+      const py = k.deck - 0.36;
+      trim.push(rearPanel([[-0.255,py+0.096], [0.255,py+0.096], [0.209,py-0.098],
+        [-0.209,py-0.098]], B - 0.019, '#5b6061'));
+      trim.push(cbox(0.21, 0.022, 0.045, 0, py + 0.11, B - 0.025, '#343739'));
+    }
   }
   if(k.pickup){
     const lo=B+.20,hi=deckZ-.15,mid=(lo+hi)/2,len=hi-lo;
@@ -1388,29 +1471,48 @@ function buildCar(k, spearSedan = false) {
       // Cross sections carry the face around the corner without a painted
       // strip between side and back. Small ribs sit under the clear lens.
       const points=[],indices=[],colors=[],tintColor=new THREE.Color();
-      const rows=28,columns=10;
+      const rows=44,columns=40;
+      const reflector=new THREE.Color('#cb3435'),redCup=new THREE.Color('#70101b');
+      const clearCup=new THREE.Color('#c9d2d2');
       for(let i=0;i<=rows;i++){
         const v=i/rows, [zz,y]=corner(.014+.97*v);
-        const crown=Math.sin(Math.PI*v)**.42;
-        const depth=.062+.111*crown, width=.048+.099*crown;
+        const crown=Math.sin(Math.PI*v)**.51;
+        const depth=.052+.118*crown,width=.044+.104*crown;
         for(let j=0;j<=columns;j++){
+          const u=j/columns;
           let x,dz;
-          if(j<4){
-            x=sideX+.008+.025*j/4;
-            dz=THREE.MathUtils.lerp(depth,.027,j/4);
-          }else if(j<=7){
-            const a=(j-4)*Math.PI/6;
+          if(u<.4){
+            x=sideX+.008+.025*u/.4;
+            dz=THREE.MathUtils.lerp(depth,.027,u/.4);
+          }else if(u<=.7){
+            const a=(u-.4)*Math.PI/.6;
             x=sideX-.024+.057*Math.cos(a);
             dz=.027-.057*Math.sin(a);
           }else{
-            const t=(j-7)/(columns-7);
+            const t=(u-.7)/.3;
             x=sideX-THREE.MathUtils.lerp(.024,width,t);
             dz=-.030+.020*t;
           }
+          // Two scalloped red reflector cups and a narrow clear insert. The
+          // pressed facets change direction where the two chambers meet.
+          const upper=v>.49,centerY=upper ? .73 : .265;
+          const bowl=Math.hypot((u-.49)*1.93,(v-centerY)*(upper?3.75:4.30));
+          const flute=.5+.5*Math.cos(30*u+(upper?7:-5)*(v-centerY)+1.9*bowl);
+          const rim=Math.min(u,1-u,1.6*v,1.6*(1-v));
+          // Rounded corners on the fluted reverse lens, with narrow chrome
+          // shoulders visible through the red cover at the hatch corner.
+          const rx=Math.abs(u-.781)-.044,ry=Math.abs(v-.513)-.127;
+          const clearEdge=Math.hypot(Math.max(rx,0),Math.max(ry,0))+Math.min(Math.max(rx,ry),0)-.024;
+          const bulge=.006*Math.sin(Math.PI*u)*crown+.002*flute*Math.max(0,1-bowl);
+          x+=bulge*Math.cos(u*Math.PI/2);
+          dz-=bulge*Math.sin(u*Math.PI/2);
           points.push(s*x,y+.055*(1-(x/sideX)**2)*v,zz+dz);
-          const thinRib=(i%3===0 && i>2 && i<25);
-          const clear=j===8 && i>9 && i<20;
-          tintColor.set(clear ? '#cca99e' : thinRib ? '#c03940' : '#a41f2d');
+          tintColor.copy(redCup).lerp(reflector,.20+.68*flute*Math.max(0,1-Math.abs(bowl-.60)));
+          if(Math.abs(v-.49)<.014)tintColor.multiplyScalar(.74);
+          const clearMix=1-THREE.MathUtils.smoothstep(clearEdge,-.008,.015);
+          clearCup.setRGB(.41+.30*flute,.44+.32*flute,.44+.34*flute);
+          tintColor.lerp(clearCup,clearMix);
+          if(rim<.026)tintColor.set(rim<.008?'#b2aea2':'#442d32');
           colors.push(tintColor.r,tintColor.g,tintColor.b);
           if(i && j){
             const n=i*(columns+1)+j,above=n-columns-1;
@@ -1489,6 +1591,11 @@ function buildCar(k, spearSedan = false) {
       calipers.push(tint(casting.translate(x+side*.013,k.r+.055,z+.140),'#898880'));
     }
     parts.trim=merge([parts.trim,...calipers]);
+  }
+  if(k===KINDS.curbWagon){
+    const plate=new THREE.PlaneGeometry(.303,.149,4,1);
+    plate.rotateY(Math.PI).translate(0,.475,B+.046);
+    parts.registration=deform(plate,k);
   }
   if (k.autonomous) parts.trim = merge([parts.trim, waymoSensors(k)]);
   if (k.workRack) {

@@ -40,12 +40,30 @@ function buildContact(batch,wire,clip,porcelain,from,to) {
     beam(batch,clip,railPoint(-.48,.105),railPoint(.48,.105),.036);
     for(const u of [-.44,0,.44]) beam(batch,clip,railPoint(u,.035),railPoint(u,.13),.054);
     if (offset===trolleyOffsets[0] || offset===trolleyOffsets[2]) {
-      for (const side of [-1,1]) {
-        turned(batch,porcelain,x+side*.46,z+side*.010,[[wireY+.06,.036],[wireY+.09,.069],[wireY+.112,.045],[wireY+.135,.066],[wireY+.16,.036]],8);
-        beam(batch,clip,railPoint(side*.46,.16),railPoint(side*.46,.29),.029);
-        beam(batch,wire,railPoint(side*.46,.29),railPoint(side*.39,.33),.029);
+      // The low arched jumper and the flared insulator skirts are visible
+      // against the brick windows in RHaworth’s sidewalk photograph.
+      for (const side of [-1, 1]) {
+        const u = side * .46;
+        const [cx, , cz] = railPoint(u, 0);
+        turned(batch, porcelain, cx, cz, [
+          [wireY+.06,.033], [wireY+.08,.038], [wireY+.084,.071],
+          [wireY+.099,.069], [wireY+.118,.040], [wireY+.125,.060],
+          [wireY+.143,.053], [wireY+.153,.029],
+        ], 10);
+        turned(batch, clip, cx, cz, [[wireY+.15,.029],[wireY+.197,.029]], 8);
+        beam(batch, clip, railPoint(u-.052,.071), railPoint(u+.052,.071), .084);
       }
-      beam(batch,wire,railPoint(-.39,.33),railPoint(.39,.33),.027);
+      // The ends descend into the terminal stems. The crown sits a little
+      // off centre, as in the photograph. All dimensions are estimated.
+      const segments = 10;
+      let previous = railPoint(.46, .193);
+      for (let j = 1; j <= segments; j++) {
+        const angle = Math.PI * j / segments;
+        const rise = Math.sin(angle);
+        const point = railPoint(.46*Math.cos(angle) - .048*rise, .193 + .17*rise);
+        beam(batch, wire, previous, point, .024);
+        previous = point;
+      }
     }
   }
 }
