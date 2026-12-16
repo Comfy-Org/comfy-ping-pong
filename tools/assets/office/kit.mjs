@@ -200,14 +200,23 @@ export function prop(name, finishes = {}) {
   // The prop itself, then any parts that move: each a name, where it turns about, and its shapes by finish.
   const pieces = [{ name, pivot: [0, 0, 0], shapes: {} }];
   const adder = (piece) =>
-    function add(finish, hex, geo, { crease = 35, at } = {}) {
+    function add(finish, hex, geo, { crease = 35, at, shade } = {}) {
       if (at) geo.applyMatrix4(at);
       if (!FINISHES[finish] && !finishes[finish]) throw new Error(`${name}: no finish called ${finish}`);
       const g = toCreasedNormals(solid(geo.index ? geo.toNonIndexed() : geo), THREE.MathUtils.degToRad(crease));
       const n = g.attributes.position.count;
       const rgb = new Float32Array(n * 3);
       colour.set(hex);
-      for (let i = 0; i < n; i++) colour.toArray(rgb, i * 3);
+      for (let i = 0; i < n; i++) {
+        colour.toArray(rgb, i * 3);
+        if (shade) {
+          const pos = g.attributes.position;
+          const light = shade(pos.getX(i), pos.getY(i), pos.getZ(i));
+          rgb[i * 3] *= light;
+          rgb[i * 3 + 1] *= light;
+          rgb[i * 3 + 2] *= light;
+        }
+      }
       g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
       (piece.shapes[finish] ??= []).push(g);
       return this;
@@ -216,7 +225,7 @@ export function prop(name, finishes = {}) {
     /**
      * Add a shape. Faces meeting at less than `crease` degrees are shaded as one curved surface
      * (so a 12-sided cylinder looks round), sharper ones as an edge. `at` (see place()) moves it
-     * from where it was modelled to where it goes.
+     * from where it was modelled to where it goes. Optional shade(x, y, z) scales the linear vertex colour.
      */
     add: adder(pieces[0]),
 
