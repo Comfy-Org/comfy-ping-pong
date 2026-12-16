@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clippedStandardCrown } from './EntrancePlanters.js';
 import { buildSproRetail } from './SproRetail.js';
 import { buildSproPickup } from './SproPickup.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const SPRO_ENTRY = { x0: -10.08, x1: -8.25 };
@@ -30,6 +31,34 @@ function bakedPiece(seed,oblong) {
   }
   geometry.computeVertexNormals();
   return geometry;
+}
+
+// Four folded corners, an inset side gusset and a pinched top. The broad
+// printed face points towards the lobby. Width and depth are estimated.
+function coffeePouch(tilt) {
+  const positions=[], uvs=[];
+  const rings=[
+    [0,.067,.035,.014], [.021,.073,.044,.021], [.159,.072,.040,.013],
+    [.201,.068,.022,.006], [.227,.070,.003,.002], [.235,.070,.003,.002],
+  ].map(([y,half,depth,inset])=>{
+    const ring=[[depth,-half],[depth+.003,0],[depth,half],[inset,half-.006],
+      [-depth,half],[-depth,-half],[inset,-half+.006]];
+    return ring.map(([x,z])=>[x,y+(y/.235)**3*z*tilt,z]);
+  });
+  for(let i=0;i<rings.length-1;i++)for(let j=0;j<7;j++){
+    const k=(j+1)%7;
+    // On the gussets sample the unprinted margin on the same bag.
+    const [u0,u1]=j===0?[1,.5]:j===1?[.5,0]:[.014,.075];
+    const v0=rings[i][1][1]/.235,v1=rings[i+1][1][1]/.235;
+    for(const [pos,u,v] of [[rings[i][j],u0,v0],[rings[i+1][j],u0,v1],[rings[i][k],u1,v0],
+      [rings[i][k],u1,v0],[rings[i+1][j],u0,v1],[rings[i+1][k],u1,v1]]){
+      positions.push(...pos);uvs.push(u,v);
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+  geo.computeVertexNormals();return geo;
 }
 
 // Tileable, real-scale chips for the polished floor and dark cork millwork.
@@ -250,6 +279,20 @@ export class SproCafe {
       run([x,y,8.65],[x,y,5.35],r,pipe);
       for(const z of [6.67,7.94])run([x,y,z-.015],[x,y,z+.015],r+.004,joint);
     }
+    // Looking through the lobby transom, a second short bay is exposed
+    // above the sloping hood. Only its outer frame shows above the fold.
+    // Depth and hanger spacing are estimated from that narrow sightline.
+    const rail=finish('#4f4d49',.65,{metalness:.20});
+    const hanger=finish('#66635e',.58,{metalness:.25});
+    for(const x of [-8.46,-7.57]){
+      this.box(.037,.030,1.78,rail,x,4.477,4.43,false);
+      this.box(.061,.008,1.78,rail,x,4.470,4.43,false);
+      for(const z of [3.74,4.85])run([x,4.48,z],[x,4.55,z],.007,hanger);
+    }
+    for(const z of [3.54,4.28,5.07]){
+      this.box(.94,.021,.029,rail,-8.015,4.456,z,false);
+    }
+    run([-8.45,4.472,4.97],[-7.58,4.54,4.36],.009,hanger);
     const left=-11.72,right=-10.15;
     for(const z of [5.72,7.91]){
       this.box(right-left,.042,.046,frame,(left+right)/2,4.12,z,false);
@@ -488,10 +531,33 @@ export class SproCafe {
       this.cylinder(0.023, 0.017, 0.074, this.black, -10.52, 1.302, z);
       this.cylinder(0.05, 0.037, 0.08, this.white, -10.52, 1.058, z);
     }
-    const register = this.box(0.28, 0.23, 0.038, this.black, -9.5, 1.09, 1.29, false);
-    register.rotation.x = -0.2;
-    this.box(0.13, 0.09, 0.12, this.steel, -9.5, 1.025, 1.29, false);
-    this.counterDisplay();
+    this.registerTerminal(-9.5,1.025,1.29);
+    this.counterDisplay(upper[0],upper[1]);
+  }
+
+  // The charcoal customer-facing back and raked profile can be seen through
+  // the pastry case. The concealed pivot and footprint are estimated.
+  registerTerminal(x,y,z){
+    const stand=new THREE.Group();
+    stand.position.set(x,y,z);stand.rotation.y=.94;this.group.add(stand);
+    const graphite=finish('#353537',.39,{metalness:.24});
+    const rear=finish('#343539',.42,{metalness:.19,
+      envMap:this.lobby.reflections.environment('spear'),envMapIntensity:.40});
+    const fit=(geometry,mat,px,py,pz)=>{
+      const part=new THREE.Mesh(geometry,mat);part.position.set(px,py,pz);
+      part.receiveShadow=true;stand.add(part);return part;
+    };
+    fit(new RoundedBoxGeometry(.189,.016,.159,2,.006),graphite,0,.008,0);
+    const neck=fit(new RoundedBoxGeometry(.082,.148,.024,2,.008),graphite,0,.079,-.019);
+    neck.rotation.x=-.28;
+    const pivot=fit(new THREE.CylinderGeometry(.019,.019,.118,12),this.black,0,.147,-.036);
+    pivot.rotation.z=Math.PI/2;
+    const display=fit(new RoundedBoxGeometry(.283,.205,.026,3,.009),rear,0,.201,-.011);
+    display.rotation.x=.205;
+    // Recess the dark screen within the staff-side bezel.
+    const face=new THREE.Mesh(new RoundedBoxGeometry(.263,.184,.003,2,.003),
+      finish('#171c21',.23,{metalness:.25}));
+    face.position.z=-.013;display.add(face);
   }
 
   // Matt's corridor photo shows a black, internally lit drinks shelf set
@@ -543,7 +609,7 @@ export class SproCafe {
 
   // Front counter seen through the lobby glass in IMG_0211. The products
   // and dimensions are estimated against the register and espresso taps.
-  counterDisplay() {
+  counterDisplay(frontStart,frontEnd) {
     const x=-11.04,z=2.63,width=.88,depth=.36,base=1.027,top=1.55;
     const lip=finish('#474844',.39,{metalness:.24});
     const tray=finish('#afa69a',.48), paper=finish('#e0d6c4',.74);
@@ -618,27 +684,79 @@ export class SproCafe {
     const pen=c.getContext('2d');
     pen.fillStyle='#43554a';pen.fillRect(0,0,128,224);
     pen.fillStyle='#a23c38';pen.fillRect(0,78,128,146);
-    pen.fillStyle='#ece7d4';pen.font='600 21px Helvetica, sans-serif';
-    pen.textAlign='center';pen.fillText('S P R O',64,126,108);
+    pen.fillStyle='#ece7d4';pen.font='700 27px Helvetica, sans-serif';
+    pen.textAlign='center';pen.fillText('spro',64,122,93);
     pen.fillRect(23,158,82,28);
     pen.fillStyle='#a49e8f';pen.fillRect(30,166,52,2);pen.fillRect(30,174,38,2);
     const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
-    const label=finish('#eee6d9',.8,{map}),paperSeam=finish('#bab29e',.77);
-    for(const cz of [1.30,1.47,1.64]){
-      this.box(.083,.205,.146,paperSeam,-10.11,base,cz,false);
-      this.panel(.145,.201,label,-10.067,base+.105,cz,Math.PI/2);
-      this.box(.063,.035,.142,paper,-10.114,base+.205,cz,false);
-      this.box(.018,.013,.152,paperSeam,-10.123,base+.239,cz,false);
+    const label=finish('#eee6d9',.73,{map,side:THREE.DoubleSide});
+    // IMG_0211: the bag bottoms sit below the main worktop on a shallow
+    // stepped shelf next to the chilled display. Fit it to the sloped face.
+    const dx=frontEnd[0]-frontStart[0],dz=frontEnd[2]-frontStart[2];
+    const length=Math.hypot(dx,dz),nx=-dz/length,nz=dx/length;
+    const yaw=-Math.atan2(nz,nx),shelfY=.824;
+    const at=(t,out)=>[frontStart[0]+t*dx+nx*out,frontStart[2]+t*dz+nz*out];
+    const [sx,sz]=at(.784,.067);
+    for(const [y,h,w,d,offset] of [[shelfY-.103,.052,.639,.143,-.011],[shelfY-.050,.050,.663,.165,0]]){
+      const shelf=this.box(d,h,w,paper,sx+nx*offset,y,sz+nz*offset,false);
+      shelf.rotation.y=yaw;
     }
-    const urnX=-10.72,urnZ=1.28;
-    this.cylinder(.10,.11,.045,this.black,urnX,base,urnZ);
-    this.cylinder(.095,.090,.25,this.steel,urnX,base+.045,urnZ);
-    this.cylinder(.090,.099,.037,this.black,urnX,base+.295,urnZ);
-    this.box(.066,.026,.047,this.black,urnX+.099,base+.084,urnZ,false);
-    for(let i=0;i<7;i++){
-      this.cylinder(.047,.043,.016,this.red,urnX,base+.096+i*.015,urnZ+.173);
+    for(const [i,t] of [.729,.784,.839].entries()){
+      const [bx,bz]=at(t,.086);
+      const pack=this.mesh(coffeePouch([.078,-.055,.045][i]),label,bx,shelfY,bz);
+      pack.rotation.y=yaw+[-.04,.065,-.07][i];
+      pack.scale.y=1.10;
     }
-    this.cylinder(.044,.030,.099,this.red,urnX,base,urnZ+.173);
+    // Short sections follow the diagonal edge without blocking the aisle
+    // between the register and the glass doors.
+    for(let j=0;j<5;j++){
+      const t=.784+((j+.5)/5-.5)*.663/length;
+      const [bx,bz]=at(t,.083);
+      this.block(bx-.087,bx+.087,bz-.087,bz+.087,shelfY,'coffee display ledge');
+    }
+    this.airpotAndCups(-10.72,base,1.28);
+  }
+
+  // The corridor photograph resolves a black lower shroud, brushed upper
+  // sleeve and raised grips. The roughly 44 cm height is estimated from the case.
+  airpotAndCups(x,base,z){
+    const polymer=finish('#242324',.39),lid=finish('#313031',.31);
+    const sleeve=finish('#c0bbb1',.255,{metalness:.74,
+      envMap:this.lobby.reflections.environment('spear'),envMapIntensity:.7});
+    const shell=(mat,profile,cx=x,cz=z)=>{
+      return this.mesh(new THREE.LatheGeometry(profile.map(([y,r])=>new THREE.Vector2(r,y)),36),mat,cx,base,cz);
+    };
+    shell(polymer,[[0,.059],[.012,.064],[.03,.069],[.063,.071],[.095,.080],
+      [.176,.086],[.206,.087],[.211,.083]]);
+    shell(sleeve,[[.204,.083],[.208,.088],[.214,.089],[.372,.089],[.38,.087]]);
+    shell(lid,[[.375,.086],[.379,.091],[.398,.091],[.409,.085],[.414,.067],[.414,0]]);
+    const grip=(pts,r)=>{
+      const curve=new THREE.CatmullRomCurve3(pts.map(([dx,y,dz])=>new THREE.Vector3(dx,y,dz)));
+      this.mesh(new THREE.TubeGeometry(curve,16,r,7,false),polymer,x,base,z);
+    };
+    for(const side of [-1,1])grip([[0,.386,side*.081],[0,.415,side*.086],
+      [0,.434,side*.082],[0,.435,side*.059],[0,.413,side*.048]],.0055);
+    shell(polymer,[[.414,.045],[.424,.044],[.429,.033],[.430,0]]);
+    this.box(.048,.018,.029,lid,x+.078,base+.070,z,false);
+    this.cylinder(.010,.010,.025,polymer,x+.092,base+.050,z);
+    // The irregular red steps in the photo sit above an unprinted sleeve.
+    const holder=finish('#d3bca6',.78), rim=finish('#c59584',.62);
+    const cupX=x+.012,cupZ=z+.163;
+    shell(holder,[[0,.031],[.012,.035],[.177,.046],[.181,.046],[.183,.042]],cupX,cupZ);
+    const print=document.createElement('canvas');print.width=256;print.height=64;
+    const ink=print.getContext('2d');ink.fillStyle='#ae3b36';ink.fillRect(0,0,256,64);
+    for(let i=0;i<6;i++){
+      ink.save();ink.translate(19+43*i,23+8*Math.sin(i*1.8));ink.rotate(-.24+.13*(i%4));
+      ink.fillStyle='#edc6ad';ink.fillRect(-4,-2.5,8,5);ink.fillRect(-5,6,12,1.8);ink.restore();
+    }
+    const printMap=new THREE.CanvasTexture(print);printMap.colorSpace=THREE.SRGBColorSpace;
+    const printed=finish('#ffffff',.72,{map:printMap});
+    for(let i=0;i<9;i++){
+      const y=.157+.018*i,dx=-.0015*i,dz=.0028*i;
+      shell(printed,[[y,.031],[y+.024,.039],[y+.051,.043]],cupX+dx,cupZ+dz);
+      shell(rim,[[y+.049,.043],[y+.052,.044],[y+.054,.042],[y+.054,.040]],cupX+dx,cupZ+dz);
+    }
+    this.cylinder(.039,.037,.002,polymer,cupX-.012,base+.337,cupZ+.022);
   }
   backBar() {
     const { minZ } = this.bounds;
