@@ -565,7 +565,7 @@ export class Lobby {
     const daylight=new THREE.TextureLoader().load(new URL('./textures/spro-howard-window-light.webp',import.meta.url).href);
     daylight.colorSpace=THREE.SRGBColorSpace;
     const cafeEndGlass=cafeEndProbe.apply(whiteGlass.clone(),{strength:.81,blur:.85,normalWeight:.22,
-      westWindow:{map:daylight,rect:new THREE.Vector4(1.46,.56,4.38,3.91),
+      westWindow:{map:daylight,exposure:1.66,rect:new THREE.Vector4(1.46,.56,4.38,3.91),
         portal:new THREE.Vector3(L.minX,CAFE_FRAME.z0,CAFE_FRAME.z1)},
     });
     const joint = new THREE.MeshStandardMaterial({ color: '#b9bcbc', roughness: 0.4 });
