@@ -3,6 +3,7 @@ import { boothSignFittings, counterDispenser, counterDisplay, diningSupplies, fi
 import { addDeskWindowFinishes } from './OfficeWindowShades.js';
 import { addOfficeWindowTree } from './OfficeWindowTree.js';
 import { finishWorktops, finishDeskChairBacks, keyboardCase, desktopMouse, firstDeskAccessories, loungeDeskAccessories, windowDeskBasket } from './OfficePeripherals.js';
+import { fitOfficeLanding, officeEntranceLeaf, landingAirReturn, officeExitBlade } from './OfficeLiftHall.js';
 import { officeDaypack } from './OfficeDaypack.js';
 import { addMonitorDetails } from './OfficeMonitors.js';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
@@ -205,18 +206,8 @@ export function buildFloor(scene, shell, arena) {
   const concrete=mat(0xffffff,{map:aggregate,roughness:.36,metalness:.035});
   g = wing;
   finish(KITCHEN, concrete, 2.4);
-  // The lift lobby: big pale stone tiles, a dark runner down the middle.
-  const stone = mat(0xffffff, { map: tileTexture('#e2dccf', '#cfc7b8', 2, 0.3), roughness: 0.45 });
-  stone.map.repeat.set((LIFT.maxX - LIFT.minX) / 0.6, (LIFT.maxZ - LIFT.minZ) / 0.6);
   g = lifts;
-  plane(LIFT.maxX - LIFT.minX, LIFT.maxZ - LIFT.minZ + 0.2, stone, (LIFT.minX + LIFT.maxX) / 2, 0.002, (LIFT.minZ + LIFT.maxZ) / 2);
-  const runnerTex = runnerTexture();
-  const bankCenter = (LIFT_DOORS.west[0] + LIFT_DOORS.west[2]) / 2;
-  runnerTex.repeat.set(1, 4.3);
-  const runnerMat = mat(0xffffff, { map: runnerTex, roughness: 1 });
-  plane(1.65, 6.0, runnerMat, LIFT_CENTER, 0.006, bankCenter);
-  for (const z of [LIFT.minZ + 0.63, LIFT.maxZ - 0.63])
-    plane(LIFT.maxX - LIFT.minX - 0.05, 1.22, runnerMat, LIFT_CENTER, 0.006, z);
+  fitOfficeLanding(lifts, LIFT, LIFT_CENTER, (LIFT_DOORS.west[0]+LIFT_DOORS.west[2])/2, plane, finishMap);
   // Rugs: the lounge's, and reception's under the sofa.
   g = wing;
   plane(4.0, 3.2, mat(0x2f3338, { roughness: 1 }), -11.8, 0.006, -32.5);
@@ -325,8 +316,13 @@ export function buildFloor(scene, shell, arena) {
   const oakDoor = mat(0xc9a171, { roughness: 0.55, emissive: 0x493b28 });
   const doorGlass = new THREE.MeshStandardMaterial({ color: 0xd8e8ee, transparent: true, opacity: 0.3, roughness: 0.05, depthWrite: false });
   const exitFace = exitSignMaterial();
+  const vestibuleCeiling=LIFT.ceil-.29;
   g = lifts;
   for (const z of [LIFT.minZ, LIFT.maxZ]) {
+    if(z===LIFT.maxZ){
+      const sign=officeExitBlade();sign.position.set(LIFT_CENTER,vestibuleCeiling,z-.47);g.add(sign);
+      continue;
+    }
     box(0.34, 0.18, 0.24, mat(0xf1f0eb), LIFT_CENTER, 2.37, z, { cast: false });
     for (const side of [-1, 1]) {
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.31, 0.155), exitFace);
@@ -335,14 +331,15 @@ export function buildFloor(scene, shell, arena) {
       g.add(sign);
     }
   }
+  const leafGrain=finishMap(new URL('./textures/office-oak-veneer.webp',import.meta.url).href);
+  const entranceOak=mat(0xffebc7,{map:leafGrain,roughness:.50,emissive:0x756448,emissiveMap:leafGrain,emissiveIntensity:.35});
   const entranceHinges = [];
   for (const side of [-1, 1]) {
     const hinge = new THREE.Group();
     hinge.name = 'Comfy entrance hinge';
     hinge.position.set(LIFT_CENTER + side * LEAF_WIDTH, 0, LIFT.maxZ);
     g.add(hinge);
-    const leaf = door(hinge, oakDoor, doorGlass, -side * LEAF_WIDTH / 2, 0, 2.3, LEAF_WIDTH, 'x', 0.68);
-    leaf.rotation.y = -side * Math.PI / 2;
+    hinge.add(officeEntranceLeaf(side,LEAF_WIDTH,entranceOak,doorGlass));
     if (side === 1) comfySign(hinge, -LEAF_WIDTH / 2, 1.54, 0);
     entranceHinges.push({ hinge, side });
   }
@@ -491,7 +488,7 @@ export function buildFloor(scene, shell, arena) {
   // (Brushed steel, kept mostly matte: there's no reflection map in here to make metal look bright.)
   const steel = mat(0xc4c7ca, { metalness: 0.35, roughness: 0.35 });
   const doorSteel = mat(0xbec0bd, { metalness: 0.24, roughness: 0.34, emissive: 0x3f4141 });
-  const hallPanel = mat(0xf3f1e9, { roughness: 0.35, emissive: 0x62635f });
+  const hallPanel = mat(0xf3f1e9, { roughness: 0.35, emissive: 0x908e87 });
   g = lifts;
   wall('z', LIFT.minZ, LIFT.maxZ, LIFT.minX - 0.1);
   // Pale panels between the steel portals. Leave the live car opening clear on the east.
@@ -523,8 +520,23 @@ export function buildFloor(scene, shell, arena) {
       g.add(lamp);
     }
   }
-  const vent = mat(0x9c9d98, { map: grilleTexture(), emissive: 0x434440 });
-  plane(1.05, 0.60, vent, LIFT_CENTER, LIFT.ceil - 0.008, LIFT.maxZ - 1.4, true);
+  // The paired return grilles face the bank above the front vestibule.
+  const bulkheadZ=LIFT.maxZ-1.40;
+  box(1.52,.35,.35,soffit,LIFT_CENTER,LIFT.ceil-.35,bulkheadZ,{cast:false});
+  const airReturn=landingAirReturn();
+  airReturn.position.set(LIFT_CENTER,LIFT.ceil-.17,bulkheadZ-.177);
+  g.add(airReturn);
+  // At 0:02 the sign is suspended from a lower tiled vestibule ceiling.
+  // Two crossed seams meet above the doors beyond the transverse header.
+  const vestibuleStart=bulkheadZ+.17, vestibuleDepth=LIFT.maxZ-vestibuleStart;
+  const grid=mat(0xcdccc5,{emissive:0x8c8982});
+  box(LIFT.maxX-LIFT.minX,.03,vestibuleDepth,grid,LIFT_CENTER,vestibuleCeiling,vestibuleStart+vestibuleDepth/2,{cast:false});
+  const panelWidth=(LIFT.maxX-LIFT.minX)/3,panelDepth=vestibuleDepth/2;
+  for(let i=0;i<3;i++)for(let j=0;j<2;j++)
+    box(panelWidth-.008,.012,panelDepth-.008,soffit,LIFT.minX+(i+.5)*panelWidth,
+      vestibuleCeiling-.008,vestibuleStart+(j+.5)*panelDepth,{cast:false});
+
+
 
   g = floor;
   // ---- ceilings (from the office photos)
@@ -1095,7 +1107,8 @@ export function buildFloor(scene, shell, arena) {
     { minX: CORRIDOR.minX - 0.1, maxX: CORRIDOR.maxX - 0.1, minZ: CORRIDOR.minZ + 0.1, maxZ: CORRIDOR.maxZ - 0.1, top: GAME_LIGHTS.y - 0.1 },
     { minX: CONF_GLASS.s, maxX: CORRIDOR.maxX - 0.1, minZ: GAME.maxZ, maxZ: RECEPTION.minZ + 0.2, top: GAME_LIGHTS.y - 0.1 },
     { minX: RECEPTION.minX + 0.1, maxX: RECEPTION.maxX - 0.1, minZ: RECEPTION.minZ + 0.1, maxZ: RECEPTION.maxZ - 0.1, top: GAME_LIGHTS.y - 0.1 },
-    liftHall.bounds({ minX: LIFT.minX + 0.1, maxX: LIFT.maxX - 0.1, minZ: LIFT.minZ + 0.1, maxZ: LIFT.maxZ - 0.1, top: LIFT.ceil - 0.15 }),
+    liftHall.bounds({ minX: LIFT.minX+.1, maxX: LIFT.maxX-.1, minZ: LIFT.minZ+.1, maxZ: bulkheadZ-.20, top:LIFT.ceil-.15 }),
+    liftHall.bounds({ minX: LIFT.minX+.1, maxX: LIFT.maxX-.1, minZ: bulkheadZ-.22, maxZ:LIFT.maxZ-.1, top:vestibuleCeiling-.15 }),
     ...frontAccess(0.12, OPEN_CEIL - 0.4, 2.2),
     liftHall.bounds({ minX: SIDE_DOOR[0] + 0.05, maxX: SIDE_DOOR[1] - 0.05, minZ: LIFT.minZ - 0.3, maxZ: LIFT.minZ + 0.3, top: 2.1 }),
   ];
@@ -1440,19 +1453,8 @@ function exitSignMaterial() {
 
 /** The Comfy sign on the front door's glass: yellow on black, readable from both sides. */
 function comfySign(g, x, y, z) {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 160;
-  const k = c.getContext('2d');
-  k.fillStyle = '#2a1d1a';
-  k.fillRect(0, 0, 256, 160);
-  k.fillStyle = '#f0ff41';
-  k.font = 'bold 72px ui-rounded, "Arial Rounded MT Bold", Helvetica, sans-serif';
-  k.textAlign = 'center';
-  k.textBaseline = 'middle';
-  k.fillText('Comfy', 128, 84);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
+  const t=new THREE.TextureLoader().load(new URL('./textures/office-door-placard.svg',import.meta.url).href);
+  t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;
   for (const side of [1, -1]) {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.175), new THREE.MeshBasicMaterial({ map: t }));
     sign.position.set(x, y, z + side * 0.022);
@@ -1480,24 +1482,6 @@ function roomLabel(g, text, x, y, z, rotY, dark = false) {
   m.position.set(x, y, z);
   m.rotation.y = rotY;
   g.add(m);
-}
-
-/** The lift lobby's runner: charcoal, with fine darker stripes along it. */
-function runnerTexture() {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const k = c.getContext('2d');
-  k.fillStyle = '#2b2d33';
-  k.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 128; i += 3) {
-    k.fillStyle = `rgba(${Math.random() < 0.5 ? '15,16,20' : '70,72,80'},0.6)`;
-    k.fillRect(i, 0, 1, 128);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
 }
 
 function findMaterial(root, name) {

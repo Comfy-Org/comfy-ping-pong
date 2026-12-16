@@ -231,29 +231,78 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   for(const u of [1.12,3.10,5.20,7.38])f.box(lamp,u,u+.40,3.32,3.37,-2.20,-1.98);
   // Tall burgundy pilasters frame a cream lattice above the entry pediment.
   const a=4.82,b=8.39,mid=(a+b)/2;
-  f.box(dark,a,b,2.72,5.75,-.10,.03);
-  const bottom=2.82,top=5.72;
-  for(const sign of [-1,1]){
-    for(let k=a-(top-bottom);k<b;k+=.26){
-      const l=Math.max(a,k),r=Math.min(b,k+top-bottom);
-      const y=u=>sign===1?bottom+u-k:top-u+k;
-      if(r>l)beam(batch,gold,p(l,y(l),.09),p(r,y(r),.09),.048);
+  // The boardwalk photo shows two planes of narrow painted lath rising
+  // into the arched hood. Strip width and spacing are scaled from the door.
+  const bottom=2.82,soffit=5.84,archHalf=.84;
+  const crown=u=>soffit+.30*Math.sqrt(Math.max(0,1-((u-mid)/archHalf)**2));
+  f.box(dark,a,b,2.72,soffit,-.10,.03);
+  for(let i=0;i<24;i++){
+    const u=mid-archHalf+2*archHalf*i/24,v=u+2*archHalf/24;
+    batch.quad(dark,p(u,soffit,.03),p(v,soffit,.03),p(v,crown(v),.03),p(u,crown(u),.03));
+  }
+  const rearLath=solid('#bf9e64');rearLath.emissive.set('#6c5b43');
+  for(const slope of [-1,1]){
+    for(let k=a-3.35;k<b+3.35;k+=.183){
+      const at=y=>k+slope*(y-bottom);
+      const left=bottom+slope*(a-k),right=bottom+slope*(b-k);
+      const lo=Math.max(bottom,Math.min(left,right)),hi=Math.min(soffit+.30,Math.max(left,right));
+      if(hi<=lo || lo>=crown(at(lo)))continue;
+      let end=hi;
+      if(hi>crown(at(hi))){
+        let lower=lo,upper=hi;
+        for(let j=0;j<12;j++){
+          const y=(lower+upper)/2;
+          if(y<=crown(at(y)))lower=y;else upper=y;
+        }
+        end=lower;
+      }
+      const depth=slope===1?.099:.069;
+      beam(batch,slope===1?gold:rearLath,p(at(lo),lo,depth),p(at(end),end,depth),.032);
     }
   }
+  // The flared capitals have rounded projecting cheeks above each pilaster.
+  const bead=solid('#ac4941');bead.emissive.set('#71322e');
+  const recess=solid('#752e2c');recess.emissive.set('#4d211e');
   for(const u of [a,b-.23]){
-    f.box(burgundy,u,u+.23,.10,5.91,-.07,.28);
-    f.box(cream,u+.047,u+.082,.31,5.74,.282,.306);
-    f.box(burgundy,u-.14,u+.36,5.56,5.91,.08,.54);
-    for(let j=0;j<6;j++){
-      const flare=.16*(j/5)**2;
-      f.box(burgundy,u-flare,u+.23+flare,5.25+j*.067,5.32+j*.067,.11,.34+flare);
-    }
+    const center=u+.115;
+    f.box(burgundy,u,u+.23,.10,5.48,-.07,.28);
+    for(const dx of [-.068,.068])f.box(cream,center+dx-.008,center+dx+.008,.34,5.38,.282,.293);
     f.box(gold,u-.04,u+.27,.32,.39,.12,.34);
+    const profile=[
+      [5.28,.123,.306],[5.32,.146,.336],[5.35,.146,.337],[5.375,.127,.318],
+      [5.45,.132,.325],[5.51,.150,.348],[5.58,.185,.391],[5.65,.237,.457],
+      [5.71,.284,.513],[5.76,.300,.527],[5.79,.310,.539],[5.83,.314,.539],
+    ];
+    const ring=([y,r,d])=>[[center-r,y,.12],[center+r,y,.12],[center+r,y,d-.034],
+      [center+r-.026,y,d],[center-r+.026,y,d],[center-r,y,d-.034]];
+    for(let j=1;j<profile.length;j++){
+      const prev=ring(profile[j-1]),next=ring(profile[j]);
+      for(let i=0;i<prev.length;i++){
+        const n=(i+1)%prev.length;
+        batch.quad(burgundy,p(...prev[i]),p(...prev[n]),p(...next[n]),p(...next[i]));
+      }
+      for(const side of [-1,1]){
+        const flute=([y,r,d],offset)=>p(center+side*(r-offset),y,d+.004);
+        beam(batch,bead,flute(profile[j-1],.034),flute(profile[j],.034),.024);
+        beam(batch,recess,flute(profile[j-1],.063),flute(profile[j],.063),.013);
+      }
+    }
+    f.box(burgundy,center-.321,center+.321,5.83,5.88,.10,.55);
   }
   f.box(cream,a+.19,5.38,.10,2.41,-.17,.08);
   f.box(cream,7.83,b-.18,.10,2.41,-.17,.08);
   f.box(burgundy,a+.12,b-.13,2.37,2.62,-.18,.28);
   gable(a+.15,b-.15,2.61,1.0,-.12,.44,true);
+  // Behind the lower pediment the photograph shows a shaded timber tympanum.
+  // Its front sits ahead of the lattice and back from the projecting trim.
+  const fanLeft=a+.15,fanRight=b-.15,fanBase=2.61;
+  batch.triangle(dark,p(fanLeft,fanBase,.148),p(fanRight,fanBase,.148),p(mid,fanBase+1,.148));
+  const fanShade=solid('#4e4540');fanShade.emissive.set('#322b27');
+  for(let x=fanLeft+.14;x<fanRight;x+=.14){
+    const h=1-Math.abs((x-mid)/(mid-fanLeft));
+    f.panel(fanShade,x-.007,x+.007,fanBase,fanBase+h,.151);
+  }
+
   // The entry fan sits between two red corbels with painted scrolls.
   // Stack the narrow curved fascia pieces so their stepped edges catch light.
   const trimBlue=solid('#49899e'),trimWhite=solid('#f5edda');
@@ -278,12 +327,12 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   }
   // The hood projects on the two corbels. Its center soffit arches up
   // over the oval, leaving the lattice visible behind it.
-  const left=a-.36,right=b+.36,soffit=5.84;
+  const left=a-.36,right=b+.36;
   gable(left,right,soffit,.83,-.62,.62,true);
-  const archHalf=.84, cuts=[left];
+  const cuts=[left];
   for(let j=0;j<=20;j++)cuts.push(mid+archHalf*Math.cos(Math.PI*(1-j/20)));
   cuts.push(right);
-  const lower=u=>soffit+.30*Math.sqrt(Math.max(0,1-((u-mid)/archHalf)**2));
+  const lower=crown;
   const upper=u=>soffit+.83*(1-Math.abs((u-mid)/(right-mid)));
   for(let j=1;j<cuts.length;j++){
     const x=cuts[j-1],y=cuts[j];
