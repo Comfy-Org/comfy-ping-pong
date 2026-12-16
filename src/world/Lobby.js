@@ -4151,6 +4151,31 @@ function addCafeWindowFork(fork,leader,wood,limb){
         .07+.06*random(),-.08*sign)),.0038);
     }
   }
+  // The left end of the blue opening resolves two overlapping clusters below
+  // the outgoing bough. Bent terminal shoots cross with sky between their tips.
+  for(const [t,drop,reach] of [[.70,-.43,.81],[.91,-.57,.67]]){
+    const base=main.getPoint(t);
+    const local=(x,y,z)=>base.clone().add(new THREE.Vector3(x,y,z));
+    const spray=new THREE.CatmullRomCurve3([base,local(-.21,.05,.11),
+      local(-.37,drop*.48,.34),local(-.54,drop,.53),local(-reach,drop+.09,.68)]);
+    trace(spray,7,.019);
+    for(let j=0;j<7;j++){
+      const join=spray.getPoint(.12+j*.136);
+      const side=j%2 ? -1 : 1;
+      const offset=(x,y,z)=>join.clone().add(new THREE.Vector3(x,y,z));
+      const span=.17+.12*random();
+      const tip=offset(-span,.07+.20*random(),side*(.15+.19*random()));
+      const shoulder=offset(-.10,-.11+.07*random(),side*.12);
+      const shoot=new THREE.CatmullRomCurve3([join,shoulder,tip]);
+      trace(shoot,4,.010);
+      for(const u of [.37,.72]){
+        const start=shoot.getPoint(u),bud=start.clone().add(new THREE.Vector3(
+          -.08-random()*.10,.04+random()*.13,-side*.10));
+        const elbow=start.clone().lerp(bud,.46);elbow.y-=.045;
+        limb(wood,start,elbow,.0055);limb(wood,elbow,bud,.0034);
+      }
+    }
+  }
 }
 
 // Sparse sprays below the canopy, visible through SPRO in IMG_0211. Estimate
