@@ -1118,8 +1118,23 @@ export class Lobby {
         const sill=new THREE.Mesh(slab,kick);sill.position.set(joints[i-1]+joint/2,0,z);
         sill.receiveShadow=true;this.group.add(sill);
       }
-      for (const [lo, hi] of [[L.minX, DOORS.x0], [DOORS.x1, VEST.maxX]]) {
-        this._box(hi - lo, 0.055, 0.095, steel, (lo + hi) / 2, 0, z);
+      const leftJamb=LEFT_ENTRY.at(-1)[0]+.024, rightJamb=RIGHT_ENTRY[0][0]-.024;
+      const outerFrame=new THREE.MeshStandardMaterial({name:'Spear exterior glazing channel',
+        color:'#898980',metalness:.58,roughness:.44,envMap:steel.envMap});
+      // From the street the fixed panes sit in a dark rubber bed above a
+      // broad metal shoe. The narrower, warmer lip faces the lobby (IMG_0212).
+      for(const [lo,hi] of [[leftJamb,DOORS.x0],[DOORS.x1,rightJamb]]){
+        const span=hi-lo,mid=(hi+lo)/2;
+        this._box(span,.051,.100,outerFrame,mid,0,z+.006,{cast:false});
+        this._box(span,.011,.036,gasket,mid,.051,z+.006,{cast:false});
+        this._box(span,.046,.014,kick,mid,.003,z-.049,{cast:false});
+      }
+      for(const x of [leftJamb,DOORS.x0,DOORS.x1,rightJamb]){
+        const outer=x===leftJamb || x===rightJamb;
+        this._box(.044,portalTop-.055,.009,outerFrame,x,.055,z+(outer ? .072 : .042),{cast:false});
+      }
+      for(const [lo,hi] of [[L.minX,leftJamb],[rightJamb,VEST.maxX]]){
+        this._box(hi-lo,.055,.095,steel,(lo+hi)/2,0,z);
       }
     });
     const wreath=entranceWreath(steel.envMap);
@@ -2474,6 +2489,10 @@ export class Lobby {
     plaqueMount.add(signs.brand);
     const innerReturn=mount(RIGHT_ENTRY[0],RIGHT_ENTRY[1],.47,1.73);
     innerReturn.add(signs.medallion);
+    // The bottom roundel sits near shin height on the glass.
+    // Set the shared decal plane just onto the street face of the fixed lite.
+    signs.glassMarks.position.set(DOORS.x1+.23,.605,FRONT_Z+.004);
+    this.group.add(signs.glassMarks);
     const controls=mount(RIGHT_ENTRY[0],RIGHT_ENTRY[1],.185,0);
     controls.add(entranceDoorControls(this.reflections.environment('spear')));
     for(const face of [LEFT_ENTRY,RIGHT_ENTRY]){
