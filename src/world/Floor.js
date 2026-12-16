@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { boothSignFittings, counterDispenser, counterDisplay, diningSupplies, finishDiningBooths, islandSetting, kitchenPierDisplay, kitchenPlanterVines, linedBasket, reflectBoothLight } from './OfficeKitchenFixtures.js';
 import { addDeskWindowFinishes } from './OfficeWindowShades.js';
 import { addOfficeWindowTree } from './OfficeWindowTree.js';
-import { finishWorktops, finishDeskChairBacks, keyboardCase, desktopMouse, firstDeskAccessories, windowDeskBasket } from './OfficePeripherals.js';
+import { finishWorktops, finishDeskChairBacks, keyboardCase, desktopMouse, firstDeskAccessories, loungeDeskAccessories, windowDeskBasket } from './OfficePeripherals.js';
 import { officeDaypack } from './OfficeDaypack.js';
 import { addMonitorDetails } from './OfficeMonitors.js';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
@@ -1236,6 +1236,14 @@ function addDesktopDetails(group, props) {
   const desks = props.filter(prop => prop.file === 'standing_desk.glb');
   if (!desks.length) return;
   finishWorktops(desks);
+  const loungeSofa=props.find(({file,obj})=>{
+    if(file!=='sectional_sofa.glb')return false;
+    const {x,z}=deskWing.local(obj.position);
+    return x>=LOUNGE.minX && x<=LOUNGE.maxX && z>=LOUNGE.minZ && z<=LOUNGE.maxZ;
+  });
+  const loungeDesk=loungeSofa && desks.reduce((nearest,next)=>
+    next.obj.position.distanceToSquared(loungeSofa.obj.position)<nearest.obj.position.distanceToSquared(loungeSofa.obj.position)
+      ? next : nearest).obj;
   const keys=keyboardCase();
   const keyboard = new THREE.InstancedMesh(keys.geometry, keys.material, desks.length);
   const mouse = new THREE.InstancedMesh(desktopMouse(),
@@ -1255,6 +1263,12 @@ function addDesktopDetails(group, props) {
     local.position.y = top + 0.0005;
     local.updateMatrix();
     mouse.setMatrixAt(i, local.matrix);
+    if(obj===loungeDesk){
+      const accessories=loungeDeskAccessories();
+      accessories.position.set(obj.position.x,top,obj.position.z);
+      accessories.quaternion.copy(obj.quaternion);
+      group.add(accessories);
+    }
     if(Math.abs(obj.position.x-FIRST_DESK_BANK.x)<.02 &&
        Math.abs(obj.position.z-FIRST_DESK_BANK.z-DESK_WIDTH)<.02) {
       const accessories=firstDeskAccessories();
