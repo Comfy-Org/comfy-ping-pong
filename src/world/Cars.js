@@ -896,6 +896,14 @@ function passengerBody(k) {
       corners[8]=[.86,bedY];
       centerY=bedY;
     }
+    if (k === KINDS.curbWagon) {
+      // Keep the outer sills at belt height, with a well between them
+      // below the seats seen through the clear front panes in IMG_0212.
+      const opening=THREE.MathUtils.smoothstep(z,deck+.08,deck+.22)
+        *(1-THREE.MathUtils.smoothstep(z,cowl-.25,cowl-.09));
+      corners[8]=[.85,THREE.MathUtils.lerp(corners[8][1],.42,opening)];
+      centerY=THREE.MathUtils.lerp(centerY,.42,opening);
+    }
     const ring = [...corners.map(([x,y])=>[-x,y]), [0,centerY], ...corners.slice().reverse()];
     for (const [x,y] of ring) points.push(x*k.W/2, y, z);
     if (i === 0) continue;
@@ -1070,6 +1078,7 @@ function buildCar(k, spearSedan = false) {
   const dashboard = k.belt + 0.025;
   trim.push(cbox(gw * 0.92, 0.10, 0.32, 0, dashboard, cowl - 0.20, '#363b3d'));
   for (const xx of [-0.27, 0.29]) trim.push(cbox(0.51, 0.018, 0.028, xx, k.belt + 0.065, cowl - 0.065, '#171a1c'));
+  const frontSeatZ = cowl - (k.van ? 0.78 : 0.93);
   if (k === KINDS.curbWagon) {
     // IMG_0212 shows the back of a mirror and a small hanging silhouette.
     // Shape and depth of its unseen face are estimated.
@@ -1090,16 +1099,35 @@ function buildCar(k, spearSedan = false) {
     trim.push(tint(tag,'#343336'));
     const slip=cbox(.14,.002,.09,.21,dashboard+.052,cowl-.19,'#dfddcd');
     trim.push(slip,cbox(.068,.075,.002,-.32,dashboard+.087,cowl-.13,'#c1cbb9',-.21));
-  }
-  const frontSeatZ = cowl - (k.van ? 0.78 : 0.93);
-  for (const seatZ of k.van || k.workRack ? [frontSeatZ] : [frontSeatZ, deckZ + 0.61]) {
-    for (const xx of [-gw * 0.24, gw * 0.24]) {
-      const back = new THREE.SphereGeometry(1, 12, 8).scale(0.236, 0.30, 0.092);
-      back.rotateX(-0.12).translate(xx, k.belt - 0.10, seatZ);
-      trim.push(tint(back, '#4e5152'));
-      const headrest = new THREE.SphereGeometry(1, 12, 8).scale(0.122, 0.094, 0.072);
-      headrest.translate(xx, k.belt + 0.225, seatZ - 0.052);
-      trim.push(tint(headrest, '#43474a'));
+
+    const wellLength=cowl-deckZ-.34, wellZ=(cowl+deckZ)/2-.02;
+    trim.push(cbox(gw*.96,.058,wellLength,0,.45,wellZ,'#424240'));
+    for(const side of [-1,1]){
+      trim.push(cbox(.065,.52,wellLength,side*gw*.478,.73,wellZ,'#444648'));
+      trim.push(cbox(.108,.065,wellLength,side*gw*.464,k.belt-.010,wellZ,'#36393a'));
+    }
+    const seat=(w,h,d,r,x,y,z,angle,color)=>{
+      const shape=new RoundedBoxGeometry(w,h,d,2,r);
+      shape.rotateX(angle).translate(x,y,z);trim.push(tint(shape,color));
+    };
+    for(const seatZ of [frontSeatZ,deckZ+.61])for(const x of [-gw*.24,gw*.24]){
+      seat(.46,.13,.44,.057,x,.61,seatZ+.16,-.06,'#545657');
+      seat(.438,.506,.134,.061,x,.891,seatZ,-.14,'#505354');
+      seat(.321,.323,.027,.013,x,.902,seatZ+.070,-.14,'#5d6060');
+      for(const offset of [-.056,.056])
+        trim.push(cbox(.011,.063,.012,x+offset,1.155,seatZ-.043,'#888d8b'));
+      seat(.223,.142,.129,.049,x,1.243,seatZ-.055,-.10,'#494c4d');
+    }
+  } else {
+    for (const seatZ of k.van || k.workRack ? [frontSeatZ] : [frontSeatZ, deckZ + 0.61]) {
+      for (const xx of [-gw * 0.24, gw * 0.24]) {
+        const back = new THREE.SphereGeometry(1, 12, 8).scale(0.236, 0.30, 0.092);
+        back.rotateX(-0.12).translate(xx, k.belt - 0.10, seatZ);
+        trim.push(tint(back, '#4e5152'));
+        const headrest = new THREE.SphereGeometry(1, 12, 8).scale(0.122, 0.094, 0.072);
+        headrest.translate(xx, k.belt + 0.225, seatZ - 0.052);
+        trim.push(tint(headrest, '#43474a'));
+      }
     }
   }
   const steering = new THREE.TorusGeometry(0.15, 0.018, 6, 18);
