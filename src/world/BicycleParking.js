@@ -19,7 +19,21 @@ function wheel(batch,x,radius,tire,spokes) {
   }
 }
 
-function drivetrain(batch,rear,axleY,crank) {
+// The compact bike in IMG_0212 has two staggered rows of shoulder knobs.
+// Seat each block in the rounded casing and batch it with the tire rubber.
+function compactTread(batch,x,radius) {
+  const pitch=2*Math.PI/36;
+  for (const side of [-1,1]) {
+    for (let i=0;i<36;i++) {
+      const angle=(i+(side>0 ? .5 : 0))*pitch;
+      const block=new THREE.BoxGeometry(.017,.007,.012);
+      block.rotateY(side*.38).rotateX(side*.48).translate(0,radius-.003,side*.014);
+      batch.add('rubber','#343437',block.rotateZ(angle).translate(x,radius,0));
+    }
+  }
+}
+
+function drivetrain(batch,rear,axleY,crank,compact) {
   const [x,y] = crank;
   batch.ring(x,y,.064,.080,.008,silver,'metal');
   batch.ring(rear,axleY,.056,.037,.007,'#717475','metal');
@@ -35,8 +49,8 @@ function drivetrain(batch,rear,axleY,crank) {
   batch.tube([rear-.035,axleY-.076,.071],[rear-.034,axleY-.016,.06],.004,black,'metal',5);
   batch.tube([x,y-.078,.065],[rear-.024,axleY-.102,.071],.004,'#514e46','metal',5);
   for (const side of [-1,1]) {
-    const pedal = [x+side*.082,y+side*.122,side*.081];
-    batch.tube([x,y,side*.054],pedal,.010,'#64686a','metal');
+    const pedal = [x+side*(compact ? .082 : .009),y+side*(compact ? .122 : .158),side*.081];
+    batch.tube([x,y,side*.054],pedal,compact ? .010 : .014,compact ? '#64686a' : '#bec0ba','metal');
     batch.tube(pedal,[pedal[0],pedal[1],side*.146],.009,silver,'metal');
     for(const end of [-1,1]){
       const inner=side*.096,outer=side*.164;
@@ -79,7 +93,7 @@ function bicycle(batch,compact) {
     batch.bend([[saddleX+.062,.94,side*.017],[saddleX+.010,.921,side*.021],
       [saddleX-.041,.921,side*.022],[saddleX-.069,.938,side*.039]],.0035,silver,'metal');
   }
-  drivetrain(batch,rear,radius,crank);
+  drivetrain(batch,rear,radius,crank,compact);
   const bar = [compact ? .33 : .42,compact ? 1.027 : .936,0];
   batch.tube(head,[head[0]-.012,bar[1]-.03,0],.016,compact ? silver : black,'metal');
   batch.tube([head[0]-.012,bar[1]-.03,0],bar,.015,black);
@@ -101,6 +115,11 @@ function bicycle(batch,compact) {
       [head[0]+.04,crown[1]-.008,side*.027]],.003,black,'rubber');
   }
   if(compact){
+    for(const x of [rear,front]) compactTread(batch,x,radius);
+    for(const side of [-1,1]){
+      batch.bend([[saddleX-.034,.973,side*.040],[saddleX-.023,.965,side*.061],
+        [saddleX-.015,.952,side*.068]],.0045,'#d8d7ce','rubber');
+    }
     // IMG_0212: a long pale reflector hangs on the little rear wheel,
     // with a red rear light just below the saddle on the exposed post.
     batch.add('paint','#deded2',new THREE.BoxGeometry(.019,.116,.010)
@@ -118,10 +137,14 @@ function bicycle(batch,compact) {
     batch.tube([brakeX,brakeY,-.039],[brakeX,brakeY,.039],.009,'#b6b6ae','metal');
     for(const side of [-1,1])
       batch.tube([brakeX,brakeY,side*.029],[brakeX-.012,brakeY-.052,side*.024],.005,black,'metal');
-    // U-lock carried on the down tube, with its crossbar above the crank.
-    batch.bend([[.089,.495,-.043],[.050,.586,-.043],[.047,.616,-.043],
-      [.068,.634,-.043],[.094,.624,-.043],[.144,.529,-.043]],.009,black,'rubber');
-    batch.tube([.073,.488,-.043],[.162,.539,-.043],.015,black,'rubber');
+    // Seen from the lobby, the shackle crosses the white tube nearly level.
+    // It wraps both the tube and the galvanized stand behind it.
+    batch.bend([[.044,.58,-.061],[.27,.58,-.061],[.342,.58,-.035],
+      [.368,.58,.041],[.342,.58,.124],[.27,.58,.148],[.044,.58,.148]],
+      .0075,black,'rubber');
+    batch.add('rubber','#393a3b',new THREE.BoxGeometry(.030,.036,.238)
+      .translate(.045,.58,.043));
+    batch.tube([.045,.58,-.077],[.045,.58,-.082],.011,silver,'metal');
     batch.tube(head,[head[0]-.095,head[1]-.011,0],.017,red);
     batch.tube(crown,[crown[0]-.064,crown[1]-.069,0],.027,red);
   }

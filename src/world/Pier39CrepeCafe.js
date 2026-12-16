@@ -22,6 +22,36 @@ export const cafeBoardwalk=ring([[-5.7,-35.7],[-8.5,-35.1],[-8.8,-28.7],[-7.46,-
 export const cafeEntry=ring([[5.44,1.64],[7.79,1.64],[7.79,-.49],[8.36,-.52],
   [8.36,-3.14],[4.92,-3.14],[4.92,-.53],[5.44,-.53]]);
 
+// The fruit between the ingredient tin and the plates in the café gallery.
+// All facets and leaves go into the existing static counter batches.
+function windowPineapple(batch,point,solid,u,d,base) {
+  const skin=[solid('#a18140'),solid('#937734'),solid('#b99243')];
+  const leaf=solid('#627334'),fold=solid('#839047');
+  const steps=12, rows=7, height=.173;
+  const polar=(angle,y,r)=>point(u+r*Math.cos(angle),base+y,d+r*Math.sin(angle));
+  const body=(row,angle,bump=0)=>{
+    const h=row/rows;
+    const radius=.048+.019*Math.sin(h*Math.PI)-.013*h+bump;
+    return polar(angle,h*height,radius);
+  };
+  for(let row=0;row<rows;row++)for(let j=0;j<steps;j++){
+    const a=j*Math.PI*2/steps+row*.16,b=a+Math.PI*2/steps;
+    const corners=[body(row,a),body(row,b),body(row+1,b+.16),body(row+1,a+.16)];
+    const eye=body(row+.48,(a+b)/2+.08,.004);
+    for(let k=0;k<4;k++)batch.triangle(skin[(row+j+k)%3],corners[k],eye,corners[(k+1)%4]);
+  }
+  for(let i=0;i<15;i++){
+    const a=i*2.4,outer=i<9,reach=outer ? .097 : .053;
+    const root=polar(a,height-.009,.014),tip=polar(a,height+(outer ? .062 : .113),reach);
+    const l=polar(a-.35,height+.039,.048),r=polar(a+.35,height+.039,.048);
+    const mid=polar(a,height+.055,.052);
+    batch.triangle(leaf,root,l,mid);
+    batch.triangle(leaf,l,tip,mid);
+    batch.triangle(fold,root,mid,r);
+    batch.triangle(fold,r,mid,tip);
+  }
+}
+
 export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,ground,boardMaterial){
   const f=wall(project(xy(0,0)),project(xy(width,0)));
   const p=(u,y,d)=>f.point(u,y,d);
@@ -67,8 +97,10 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
     seg.box(cream,.064,.116,.35,2.50,.055,.095);
     seg.box(cream,0,n,2.37,2.48,.03,.165);
     if(i===2){
-      seg.box(cream,n/2-.031,n/2+.031,.36,2.40,.02,.093);
-      text(seg,'SAVORY CREPES     LUNCH CREPES',n/2,1.02,.10,n-.18,.18);
+      // Slim joint between the front panes. The much heavier painted
+      // posts belong at the bay corners (café gallery, cooking window).
+      seg.box(steel,n/2-.0035,n/2+.0035,.37,2.37,.058,.071);
+      text(seg,'SAVORY CREPES     LUNCH CREPES',n/2,1.22,.10,n-.18,.18);
     }
   }
   // One continuous canvas awning wraps the three sides of the bay.
@@ -178,19 +210,19 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
     }
     stem.panel(cream,.052,.058,1.095,1.11,.029);
     turned(batch,iron,x,z,[[1.13,.343],[1.158,.343],[1.16,0]],26);
-    if(i<2){
+    if(i>0){
       const pancake=new THREE.Mesh(crepe,cooked);
       pancake.rotation.set(-Math.PI/2,0,1.72*i);
       pancake.position.set(x,1.162,z);
       parent.add(pancake);
     }
   }
-  // Banana coins gather at one edge of the second crêpe in the window photo.
+  // Banana coins gather at one edge of the right-hand crêpe in the window photo.
   const fruit=solid('#f3df9c'),seeds=solid('#c0a267');
   const slices=[[-.11,-.17,.033],[-.045,-.20,.036],[.035,-.16,.033],[.099,-.178,.031],
     [.158,-.126,.034],[.196,-.074,.032],[.132,-.055,.034],[.191,.006,.030],[.225,.045,.033]];
   for(const [du,dd,radius] of slices){
-    const u=2.03+du,d=-.42+dd;
+    const u=3.19+du,d=-.42+dd;
     lathe(fruit,u,d,[[1.166,radius*.90],[1.173,radius],[1.184,radius*.96],[1.186,0]],13);
     for(let j=0;j<3;j++){
       const a=j*2*Math.PI/3+du*11, x=.006*Math.cos(a), z=.006*Math.sin(a);
@@ -200,19 +232,32 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   // Recessed ingredient rail: vessels sit below the front lip with ladles
   // in two of the pans. Each plate stack shares the same revolved profile.
   f.box(steel,.32,4.46,1.0,1.042,.08,.35);
-  for(const [i,u] of [.61,1.29,2.24].entries()){
-    lathe(steel,u,.197,[[1.045,.086],[1.052,.098],[1.20,.111],[1.216,.116],[1.232,.115],[1.237,.126],[1.247,.127],[1.251,.114],[1.242,.107],[1.216,.103]]);
-    lathe(i===1?sauce:brass,u,.197,[[1.216,.104],[1.217,0]]);
-    if(i!==1){
-      beam(batch,steel,p(u,1.22,.19),p(u+.087,1.44,.13),.013);
-      beam(batch,iron,p(u+.069,1.397,.142),p(u+.089,1.447,.128),.019);
+  // From the boardwalk the lidded tin is to the left, the open tin and
+  // fruit are in front of the griddles, and the stacked plates are to the right.
+  for(const [i,u] of [1.02,2.21].entries()){
+    const d=i===0 ? .08 : .19;
+    lathe(steel,u,d,[[1.044,.096],[1.052,.109],[1.22,.116],[1.233,.125],
+      [1.252,.125],[1.256,.118],[1.253,.109],[1.231,.107]]);
+    if(i===0){
+      lathe(steel,u,d,[[1.255,.128],[1.262,.128],[1.268,.10],[1.270,0]]);
+      const handle=[[u-.045,1.27,d],[u-.038,1.301,d],[u+.039,1.301,d],[u+.046,1.27,d]];
+      for(let k=1;k<handle.length;k++)beam(batch,steel,p(...handle[k-1]),p(...handle[k]),.009);
+    }else{
+      lathe(brass,u,d,[[1.213,.108],[1.213,0]]);
+      beam(batch,wood,p(u+.017,1.212,d),p(u-.060,1.345,d-.021),.021);
+      beam(batch,steel,p(u+.034,1.218,d),p(u+.119,1.266,d-.038),.012);
     }
   }
-  for(let j=0;j<17;j++){
-    const y=1.011+j*.015;
-    const u=3.91+.0025*Math.sin(2.11*j), d=-.19+.003*Math.cos(1.34*j);
-    lathe(china,u,d,[[y,.123],[y+.006,.163],[y+.011,.184],[y+.015,.184],[y+.016,.176],[y+.009,.140],[y+.009,0]],36);
+  windowPineapple(batch,p,solid,2.65,.21,1.043);
+  // Closely nested rims have a narrow shaded lip. Only the top plate
+  // needs its full dish; the stack underneath is a single outer profile.
+  const plates=[[1.011,.119]];
+  for(let i=0;i<34;i++){
+    const y=1.022+i*.0067;
+    plates.push([y,.158],[y+.0039,.179],[y+.0056,.180],[y+.0066,.173]);
   }
+  plates.push([1.25,.165],[1.246,.141],[1.244,0]);
+  lathe(china,3.73,.04,plates,36);
   for(const [i,u] of [.45,.73,3.61].entries()){
     lathe(i===1?sauce:china,u,-.83,[[1.012,.05],[1.24,.051],[1.27,.03],[1.32,.013],[1.323,0]],12);
   }

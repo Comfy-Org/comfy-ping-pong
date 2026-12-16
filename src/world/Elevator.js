@@ -1,3 +1,4 @@
+import { officeJambPlate } from './OfficeLiftHall.js';
 import { liftHall } from './OfficeWorkspace.js';
 import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
@@ -95,7 +96,8 @@ export class Elevator {
     this.group.position.set(0, 0, 0);
     this.group.rotation.y = 0;
     if (this.world === 'office') liftHall.place(this.group);
-    const landingFinish = this.worlds[this.world]?.landingDoorMaterial ?? this.carDoorMaterial;
+    const landing = this.world === 'office' ? this.game.arena.floor : this.worlds[this.world];
+    const landingFinish = landing?.landingDoorMaterial ?? this.carDoorMaterial;
     const inLobby=this.world==='lobby';
     for (const leaf of this.leaves) {
       leaf.material=landingFinish;
@@ -338,27 +340,13 @@ export class Elevator {
     add(0.02, 0.09, DOOR.z0 - z0, baseMat, WALL_X - 0.01, 0, (z0 + DOOR.z0) / 2);
     add(0.02, 0.09, z1 - DOOR.z1, baseMat, WALL_X - 0.01, 0, (DOOR.z1 + z1) / 2);
     // As on the real 17th floor: a deep stainless portal round the doors, the black 17 / E plaque.
-    const steel = new THREE.MeshStandardMaterial({ color: '#b9bcbf', metalness: 0.85, roughness: 0.28 });
-    for (const z of [DOOR.z0 - 0.08, DOOR.z1 + 0.08]) add(0.08, DOOR.h + 0.16, 0.16, steel, WALL_X - 0.04, 0, z);
-    add(0.08, 0.16, DOOR.z1 - DOOR.z0 + 0.32, steel, WALL_X - 0.04, DOOR.h, MID_Z);
-    const cv = document.createElement('canvas');
-    cv.width = 64;
-    cv.height = 112;
-    const c = cv.getContext('2d');
-    c.fillStyle = '#121214';
-    c.fillRect(0, 0, 64, 112);
-    c.fillStyle = '#f1f1ee';
-    c.font = '30px ui-sans-serif, Helvetica, sans-serif';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText('17', 32, 30);
-    c.fillRect(14, 56, 36, 2);
-    c.fillText('E', 32, 82);
-    const t = new THREE.CanvasTexture(cv);
-    t.colorSpace = THREE.SRGBColorSpace;
-    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.2), new THREE.MeshBasicMaterial({ map: t }));
-    plaque.position.set(WALL_X - 0.081, 1.55, DOOR.z1 + 0.08);
-    plaque.rotation.y = -Math.PI / 2;
+    const steel = this.game.arena.floor?.landingJambMaterial ??
+      new THREE.MeshStandardMaterial({color:'#b9bcbf',metalness:.30,roughness:.38});
+    for (const z of [DOOR.z0-.031,DOOR.z1+.031])
+      add(.140,DOOR.h,.062,steel,WALL_X+.037,0,z);
+    add(.140,.082,DOOR.z1-DOOR.z0+.124,steel,WALL_X+.037,DOOR.h,MID_Z);
+    const plaque=officeJambPlate('E');
+    plaque.position.set(WALL_X+.036,1.51,DOOR.z1-.001);
     parent.add(plaque);
     scene.add(parent);
   }
