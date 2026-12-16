@@ -13,6 +13,24 @@ export function loadSproChair() {
 const finish = (color, roughness = 0.65, options = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness, ...options });
 
+// Low baked pieces behind the case glass. The photographs resolve the crust
+// and the shape on the tray, but not the individual products or their labels.
+function bakedPiece(seed,oblong) {
+  const geometry=new THREE.SphereGeometry(1,18,9);
+  const pos=geometry.getAttribute('position');
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+    const grain=.5+.5*Math.sin(9*x+11*z+seed)*Math.cos(7*z-4*y+seed);
+    const ridge=.5+.5*Math.cos(15*(oblong ? z+.21*x : x-.33*z)+seed);
+    const edge=.95+.06*grain;
+    const sx=oblong ? Math.sign(x)*Math.pow(Math.abs(x),.61) : x;
+    const sz=oblong ? Math.sign(z)*Math.pow(Math.abs(z),.66) : z;
+    pos.setXYZ(i,edge*sx,Math.max(-.36,y*(.78+.16*ridge+.13*grain)),edge*sz);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 // Tileable, real-scale chips for the polished floor and dark cork millwork.
 function aggregate(base, chips, density, scale) {
   const canvas = document.createElement('canvas');
@@ -40,29 +58,48 @@ function aggregate(base, chips, density, scale) {
   return texture;
 }
 
-function wordmark() {
-  const c = document.createElement('canvas');
-  c.width = 768;
-  c.height = 200;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = ctx.strokeStyle = '#b8313b';
-  ctx.font = '500 146px Helvetica Neue, Helvetica, sans-serif';
-  for (const [letter, x] of [
-    ['S', 48],
-    ['P', 215],
-    ['R', 373],
-  ])
-    ctx.fillText(letter, x, 151);
-  ctx.lineWidth = 13;
-  ctx.beginPath();
-  ctx.arc(621, 97, 79, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(621, 97, 96, -0.89, -0.61);
-  ctx.stroke();
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshBasicMaterial({ map, alphaTest: 0.38 });
+// Face outlines from the architect's Spear storefront view. The sign stands
+// proud of the transom, with red faces, pale illuminated returns and a raised dot.
+function storefrontLetters(cafe,mid,front){
+  const s=new THREE.Shape();
+  s.moveTo(47,36);s.bezierCurveTo(46,46,40,50,29,50);s.lineTo(17,50);
+  s.bezierCurveTo(6,50,0,45,0,36);s.bezierCurveTo(0,27,6,23,17,22);
+  s.lineTo(32,20);s.bezierCurveTo(40,19,41,16,40,12);
+  s.bezierCurveTo(39,8,36,7,30,7);s.lineTo(18,7);
+  s.bezierCurveTo(11,7,8,10,8,14);s.lineTo(0,14);
+  s.bezierCurveTo(1,4,7,0,18,0);s.lineTo(31,0);
+  s.bezierCurveTo(42,0,48,5,48,14);s.bezierCurveTo(48,23,43,27,32,28);
+  s.lineTo(17,30);s.bezierCurveTo(10,31,8,32,8,36);
+  s.bezierCurveTo(8,40,12,43,18,43);s.lineTo(29,43);
+  s.bezierCurveTo(35,43,39,40,39,36);s.closePath();
+  const bowl=leg=>{
+    const shape=new THREE.Shape();shape.moveTo(0,0);shape.lineTo(8,0);shape.lineTo(8,16);
+    shape.lineTo(leg ? 27 : 30,16);
+    if(leg){shape.lineTo(40,0);shape.lineTo(50,0);shape.lineTo(36,17);}
+    shape.bezierCurveTo(52,19,51,50,32,50);shape.lineTo(0,50);shape.closePath();
+    const counter=new THREE.Path();counter.moveTo(8,24);counter.lineTo(31,24);
+    counter.bezierCurveTo(42,24,43,42,31,42);counter.lineTo(8,42);counter.closePath();
+    shape.holes.push(counter);return shape;
+  };
+  const ring=new THREE.Shape(),hole=new THREE.Path(),dot=new THREE.Shape();
+  ring.absarc(0,0,37,0,Math.PI*2,false);hole.absarc(0,0,29,0,Math.PI*2,true);
+  ring.holes.push(hole);dot.absellipse(0,0,4.8,3.2,0,Math.PI*2,false,-.8);
+  const red=finish('#b53c3d',.42,{emissive:'#922d34',emissiveIntensity:.55});
+  const edge=finish('#ded4c3',.41,{emissive:'#ffe8d3',emissiveIntensity:.59});
+  const unit=.0081;
+  for(const [letter,x,y] of [[s,-136,0],[bowl(false),-73,0],[bowl(true),-9,0],
+    [ring,98,23],[dot,129,55]]){
+    const returns=new THREE.ExtrudeGeometry(letter,{depth:2.8,bevelEnabled:true,
+      bevelSize:.96,bevelThickness:.60,bevelSegments:2,curveSegments:10});
+    const face=new THREE.ShapeGeometry(letter,14);
+    for(const [geometry,mat,depth] of [[returns,edge,0],[face,red,3.43]]){
+      geometry.scale(unit,unit,unit);
+      cafe.mesh(geometry,mat,mid+x*unit,2.52+y*unit,front+.108+depth*unit);
+    }
+  }
+  for(const dx of [-.91,-.38,.15,.77]){
+    cafe.box(.021,.087,.068,cafe.bronze,mid+dx,2.57,front+.076,false);
+  }
 }
 
 // The folds have independent normals. Each triangle catches the window light differently.
@@ -98,7 +135,6 @@ export class SproCafe {
     this.cork = finish('#ffffff', 0.89, {
       map: aggregate('#665043', ['#796454', '#504339', '#897360', '#604d40'], 11800, 1.7),
     });
-    this.logo = wordmark();
     this.glass = lobby.reflections.glass('spear', {
       color: '#e0e6e2',
       reflectivity: 0.4,
@@ -110,6 +146,7 @@ export class SproCafe {
   }
   build() {
     this.room();
+    this.entranceCeiling();
     this.storefront();
     this.bar();
     this.backBar();
@@ -183,6 +220,45 @@ export class SproCafe {
       this.group.add(light);
     }
   }
+  // The Spear elevation and interior hero view show a rectangular duct with
+  // an offset, three slim pipes and a braced support in front of the white hood.
+  // Approximate their sections and stop at the enclosed return.
+  entranceCeiling(){
+    const duct=finish('#68655f',.66,{metalness:.20});
+    const joint=finish('#817f78',.54,{metalness:.28});
+    const frame=finish('#514e49',.68),pipe=finish('#76736a',.49,{metalness:.32});
+    const run=(from,to,r,mat)=>{
+      const a=new THREE.Vector3(...from),b=new THREE.Vector3(...to);
+      const delta=b.clone().sub(a),mid=a.clone().lerp(b,.5);
+      const geometry=new THREE.CylinderGeometry(r,r,delta.length(),8);
+      const mesh=this.mesh(geometry,mat,mid.x,mid.y,mid.z);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());
+    };
+    const z0=5.36,z1=8.58,cy=4.035,dx=-8.62;
+    this.box(.50,.24,z1-z0,duct,dx,cy,(z0+z1)/2,false);
+    this.box(.76,.24,.41,duct,dx+.63,cy,z0+.205,false);
+    for(const z of [z0+.02,6.39,7.47,z1-.02])
+      this.box(.515,.25,.022,joint,dx,cy-.005,z,false);
+    for(const z of [5.76,7.76]){
+      this.box(.64,.031,.053,frame,dx,cy-.037,z,false);
+      for(const side of [-1,1])run([dx+side*.292,cy-.035,z],[dx+side*.292,4.56,z],.008,frame);
+    }
+    for(let i=0;i<3;i++){
+      const x=dx-.35-i*.071, r=i===0 ? .018 : .012;
+      const y=4.12+i*.026;
+      run([x,y,8.65],[x,y,5.35],r,pipe);
+      for(const z of [6.67,7.94])run([x,y,z-.015],[x,y,z+.015],r+.004,joint);
+    }
+    const left=-11.72,right=-10.15;
+    for(const z of [5.72,7.91]){
+      this.box(right-left,.042,.046,frame,(left+right)/2,4.12,z,false);
+      run([left,4.12,z],[left,4.55,z],.013,frame);
+      run([right,4.12,z],[right,4.55,z],.013,frame);
+      run([left,4.12,z],[left+.38,4.54,z],.019,frame);
+      run([right-.38,4.54,z],[right,4.12,z],.014,frame);
+    }
+  }
+
   storefront() {
     const { minX, maxX, minZ, maxZ, h } = this.bounds,
       front = maxZ,
@@ -190,7 +266,12 @@ export class SproCafe {
     const { x0, x1 } = SPRO_ENTRY,
       mid = (x0 + x1) / 2,
       d = this.howardDoor;
+    // The corner pier fills the first 1.70 m of the interior width on Spear.
+    // Locate fixtures from the visible brick arrises rather than the room box.
+    const revealLeft=minX+1.70, bayWidth=maxX-revealLeft;
+    const posts=[revealLeft+.21*bayWidth,revealLeft+.80*bayWidth];
     const transom = 2.48;
+    const header=finish('#62594f',.42,{metalness:.29,emissive:'#24201a'});
     // Head and sill align through both façades, with open leaves at the two entries.
     const facade = (alongSpear, start, end, a, b, mullions) => {
       const point = (u) => (alongSpear ? [u, front] : [side, u]);
@@ -198,15 +279,21 @@ export class SproCafe {
         const [x, z] = point((u + v) / 2);
         this.panel(v - u, hi - lo, this.glass, x, (hi + lo) / 2, z, alongSpear ? 0 : -Math.PI / 2);
       };
-      const beam = (u, v, lo, height, width) => {
+      const beam = (u, v, lo, height, width, material=this.bronze) => {
         const [x, z] = point((u + v) / 2);
-        this.box(alongSpear ? v - u : width, height, alongSpear ? width : v - u, this.bronze, x, lo, z, false);
+        this.box(alongSpear ? v - u : width, height, alongSpear ? width : v - u, material, x, lo, z, false);
       };
       pane(start, a, 0, h);
       pane(b, end, 0, h);
       pane(a, b, transom, h);
-      for (const u of [start, a, b, ...mullions, end]) beam(u - 0.029, u + 0.029, 0, h, 0.1);
-      beam(start, end, transom - 0.055, 0.15, 0.13);
+      for(const u of [start,...mullions,end])beam(u-.029,u+.029,0,h,.10);
+      // On Spear the two door jambs stop at the transom. The upper pane spans
+      // the lettering, with only a fine vertical glass joint behind the R.
+      for(const u of [a,b])beam(u-.023,u+.023,0,alongSpear ? transom : h,.092);
+      if(alongSpear){
+        beam(mid-.004,mid+.004,transom+.16,h-transom-.16,.014);
+        beam(start,end,transom-.095,.26,.14,header);
+      }else beam(start,end,transom-.055,.15,.13);
       beam(start, a, 0.05, 0.06, 0.09);
       beam(b, end, 0.05, 0.06, 0.09);
       for (const [u, v] of [
@@ -236,12 +323,40 @@ export class SproCafe {
         this.group.add(leaf);
       }
     };
-    facade(true, minX, maxX, x0, x1, [-11.5, -7.23]);
+    facade(true, minX, maxX, x0, x1, posts);
     facade(false, minZ, maxZ, d.z0, d.z1, [-8.75, -2.35, 1.65, 4.75, 7.2]);
-    this.panel(2.72, 0.74, this.logo, mid, 2.77, front + 0.09);
-    this.lobby._flat(x1 - x0 - 0.05, 0.85, this.black, mid, front - 0.45, 0.014);
-    // Two recessed circular lights in the brick reveal over the entry.
-    for (const x of [mid - 1.6, mid + 1.6]) this.cylinder(0.075, 0.075, 0.025, this.light, x, h - 0.11, front + 0.22);
+    storefrontLetters(this,mid,front);
+    // Fit the landing to the brick reveal. Sett size, apron depth and the
+    // recessed strip at the sill are estimates from the architect's front view.
+    const surface=(url,width,depth,tileW,tileD,x,z,y,roughness,bump)=>{
+      const map=new THREE.TextureLoader().load(url);
+      map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;
+      map.repeat.set(width/tileW,depth/tileD);map.anisotropy=8;
+      this.lobby._flat(width,depth,finish('#ffffff',roughness,{map,bumpMap:map,bumpScale:bump}),x,z,y);
+    };
+    surface(new URL('./textures/spro-entrance-setts.webp',import.meta.url).href,
+      bayWidth,1.30,1.30,.59,(revealLeft+maxX)/2,front+.65,.004,.89,.0015);
+    surface(new URL('./textures/spro-door-mat.webp',import.meta.url).href,
+      x1-x0-.045,.85,.153,.153,mid,front-.45,.014,.91,.0007);
+    this.box(x1-x0-.012,.010,.059,this.steel,mid,.004,front-.014,false);
+    // Two downlights are recessed into the pale soffit outside the Spear glass.
+    // Size the return from the brick reveal and center each light over its post.
+    const underside=h-.113, reveal=.65, lightZ=.31;
+    const lining=finish('#c2bbae',.59,{metalness:.16,emissive:'#655e55',emissiveIntensity:.37});
+    const plate=new THREE.Shape();
+    plate.moveTo(revealLeft+.012,0);plate.lineTo(maxX-.012,0);
+    plate.lineTo(maxX-.012,reveal);plate.lineTo(revealLeft+.012,reveal);plate.closePath();
+    const bezel=finish('#afa697',.36,{metalness:.53,side:THREE.DoubleSide});
+    const profile=[[.122,.006],[.122,-.003],[.109,-.006],[.096,-.003],[.079,.018]]
+      .map(([radius,y])=>new THREE.Vector2(radius,y));
+    for(const x of posts){
+      const opening=new THREE.Path();opening.absarc(x,lightZ,.116,0,2*Math.PI,true);
+      plate.holes.push(opening);
+      this.mesh(new THREE.LatheGeometry(profile,24),bezel,x,underside,front+lightZ);
+      this.cylinder(.078,.078,.004,this.light,x,underside+.016,front+lightZ);
+    }
+    this.mesh(new THREE.ShapeGeometry(plate,16).rotateX(Math.PI/2),lining,0,underside,front);
+    this.box(bayWidth,.032,.025,header,(revealLeft+maxX)/2,underside,front+reveal,false);
   }
 
   bar() {
@@ -390,7 +505,7 @@ export class SproCafe {
   counterDisplay() {
     const x=-11.04,z=2.63,width=.88,depth=.36,base=1.027,top=1.55;
     const lip=finish('#474844',.39,{metalness:.24});
-    const tray=finish('#d1ccc0',.50);
+    const tray=finish('#afa69a',.48), paper=finish('#e0d6c4',.74);
     this.box(depth,.042,width,lip,x,base,z,false);
     for(const end of [-1,1]){
       for(const side of [-1,1]){
@@ -404,16 +519,32 @@ export class SproCafe {
       this.box(depth-.016,.009,width-.016,this.glass,x,y,z,false);
       this.box(.012,.016,width,lip,x+depth/2,y-.004,z,false);
     }
-    // Keep clear strips of glass between the trays and the end posts.
-    for(const [y,n] of [[1.269,3],[1.414,2]]){
-      for(let i=0;i<n;i++){
-        const cz=z-.25+i*.244;
-        this.box(.17,.008,.182,tray,x,y,cz,false);
-        const pastry=this.mesh(new THREE.SphereGeometry(1,12,7),this.cork,x,y+.033,cz);
-        pastry.scale.set(.061,.033,.065);
-      }
+    const baked=finish('#ffffff',.84,{map:aggregate('#c39a70',['#956742','#ddbd93','#b2845d'],2300,3.2)});
+    // Two separated low pieces and a pale tent card on the upper shelf.
+    // The middle tier is mostly clear in Matt's December corridor view.
+    for(const [i,cz] of [z+.20,z-.10].entries()){
+      const y=1.408;
+      this.box(.152,.005,.174,tray,x,y,cz,false);
+      this.box(.143,.0015,.162,paper,x,y+.005,cz,false);
+      const pastry=this.mesh(bakedPiece(i+2,i===0),baked,x,y+.015,cz);
+      pastry.scale.set(.046,.022,i===0 ? .071 : .048);
     }
-    const paper=finish('#e0d6c4',.74);
+    const tent=this.box(.0015,.038,.055,paper,x-.044,1.409,z+.071,false);
+    tent.rotation.z=-.21;
+    const redSleeve=finish('#ab594e',.74);
+    for(let i=0;i<2;i++){
+      const packet=this.box(.057,.009,.084,redSleeve,x-.035,1.264+.010*i,z-.32,false);
+      packet.rotation.y=.10-.22*i;
+    }
+    // Shallow brushed trays remain visible through the lower glass. The
+    // folded rim catches a narrow highlight against the dark shelf edge.
+    for(const cz of [z+.22,z-.15]){
+      this.box(.19,.008,.262,tray,x,base+.051,cz,false);
+      for(const end of [-1,1])
+        this.box(.19,.012,.004,tray,x,base+.059,cz+end*.129,false);
+      for(const side of [-1,1])
+        this.box(.004,.012,.258,tray,x+side*.093,base+.059,cz,false);
+    }
     for(const [sx,sz,count] of [[x-.09,z-.49,6],[x-.07,z-.59,4]]){
       this.cylinder(.046,.035,.097,paper,sx,base,sz);
       for(let i=0;i<count;i++)this.cylinder(.048,.046,.012,this.white,sx,base+.093+.012*i,sz);
