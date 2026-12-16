@@ -3743,19 +3743,32 @@ function topiarySprig() {
       }
     }
   }
-  const core=new THREE.IcosahedronGeometry(.63,1);
+  // Split the ends of each side shoot into short pale scales. They break up
+  // the dark, solid-looking edges under the small warm lights.
+  for(let rank=0;rank<13;rank++){
+    const t=rank/13;
+    for(const side of [-1,1])for(let n=0;n<4;n++){
+      const f=.40+n*.14,reach=(64-43*t)*f,x=126+7*t+side*reach,y=204-184*t-34*f;
+      stroke(x,y,x+side*(11-3*f),y-9,1.5,'#88925b');
+    }
+  }
+  const core=new THREE.IcosahedronGeometry(.50,1);
   const pos=Array.from(core.attributes.position.array), uv=[];
   for(let i=0;i<pos.length;i+=3)uv.push(.5+.52*pos[i],.065+.057*pos[i+1]);
   core.dispose();
   for(let i=0;i<26;i++){
-    const y=2*(i+.5)/26-1, a=i*2.39996, w=.19+.09*random();
+    const y=2*(i+.5)/26-1, a=i*2.39996, w=.29+.12*random();
     const dir=new THREE.Vector3(Math.sqrt(1-y*y)*Math.cos(a),y,Math.sqrt(1-y*y)*Math.sin(a));
     const across=new THREE.Vector3(-Math.sin(a),.25*(random()-.5),Math.cos(a)).normalize();
-    const start=dir.clone().multiplyScalar(.42),end=dir.clone().multiplyScalar(.94+.18*random());
+    const start=dir.clone().multiplyScalar(.30),end=dir.clone().multiplyScalar(.93+.16*random());
     end.y+=.17;
-    for(const [t,side] of [[0,-1],[0,1],[1,1],[0,-1],[1,1],[1,-1]]){
-      const v=(t?end:start).clone().addScaledVector(across,side*w);
-      pos.push(v.x,v.y,v.z);uv.push(side<0?0:1,t ? .993 : .153);
+    // A gently cupped spray opens across the branch, with its tip bending up.
+    // Three stations give it a curved profile when seen edge-on.
+    for(let j=0;j<2;j++)for(const [t,side] of [[0,-1],[0,1],[1,1],[0,-1],[1,1],[1,-1]]){
+      const along=(j+t)*.5;
+      const v=start.clone().lerp(end,along).addScaledVector(across,side*w);
+      v.y+=.13*Math.sin(Math.PI*along);
+      pos.push(v.x,v.y,v.z);uv.push(side<0?0:1,.153+.840*along);
     }
   }
   const geometry=new THREE.BufferGeometry();

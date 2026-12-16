@@ -173,7 +173,8 @@ export function makeCar(i, opts = {}) {
   const body = new THREE.Mesh(g.body, cache.get(key));
   body.castShadow = true;
   body.receiveShadow = true;
-  const cabinGlass = (k.autonomous || k.pickup || k.lights==='pillar') ? finishes?.tintedGlass : finishes?.glass;
+  const cabinGlass = kind === 'curbWagon' ? finishes?.wagonGlass
+    : (k.autonomous || k.pickup) ? finishes?.tintedGlass : finishes?.glass;
   const glass = new THREE.Mesh(g.glass, k.bus ? (finishes?.busGlass ?? mats.glass) : (cabinGlass ?? mats.cabinGlass));
   const occupied = opts.driver && !k.bus && !k.autonomous;
   if (occupied && !g.occupiedTrim) g.occupiedTrim = merge([g.trim, driverGeometry(k)]);
@@ -200,7 +201,7 @@ export function makeCar(i, opts = {}) {
   }
   if (k.autonomous) addWaymoLettering(obj, k);
   for (const [x, z] of g.wheelAt) {
-    const w = new THREE.Mesh(g.wheel, spearSedan ? finishes?.curbAlloy ?? mats.wheel : mats.wheel);
+    const w = new THREE.Mesh(g.wheel, spearSedan ? finishes?.curbWheel ?? mats.wheel : mats.wheel);
     w.position.set(x, k.r, z);
     if (x < 0) w.scale.x = -1; // the rim face is modelled on +x; mirror it for the left side
     w.rotation.x = (i * 1.7 + x * 3 + z) % (Math.PI * 2); // so the spokes don't all line up
@@ -227,6 +228,9 @@ export class VehicleFinishes {
     this.tintedGlass = reflections.clearGlass(viewpoint, {
       color: '#293545', reflectivity: 0.34, opacity: 0.86, side: THREE.FrontSide,
     });
+    this.wagonGlass = reflections.clearGlass(viewpoint, {
+      color: '#b2c0bd', reflectivity: .54, vertexColors: true, side: THREE.FrontSide,
+    });
     this.busGlass = reflections.glass(viewpoint, { color: '#26343d', reflectivity: 0.45 });
     this.parkedLens=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.23,
       metalness:.08,clearcoat:.9,clearcoatRoughness:.13,envMap:this.envMap});
@@ -243,12 +247,25 @@ export class VehicleFinishes {
          metalnessFactor = mix(.025,.65,alloy);
          roughnessFactor = mix(.85,.28,alloy);`);
     };
+    // The wheel is silver-coated alloy with a clear finish. Its metal flakes
+    // reflect the curb scene, while the pale coating also scatters daylight.
+    this.curbWheel = new THREE.MeshPhysicalMaterial({vertexColors:true,envMap:this.envMap,
+      envMapIntensity:1.65,clearcoat:.58,clearcoatRoughness:.21});
+    this.curbWheel.onBeforeCompile = shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <metalnessmap_fragment>',`
+        #include <metalnessmap_fragment>
+        float coatMask=smoothstep(.15,.52,max(max(vColor.r,vColor.g),vColor.b));
+        metalnessFactor=mix(.06,.32,coatMask);
+        roughnessFactor=mix(.74,.29,coatMask);`).replace('#include <lights_physical_fragment>',`
+        #include <lights_physical_fragment>
+        material.clearcoat *= coatMask;`);
+    };
     this.paints = new Map();
   }
 
   setEnvironment(texture) {
     this.envMap = texture;
-    for (const material of [this.glass, this.tintedGlass, this.busGlass, this.rackMetal, this.parkedLens, this.curbAlloy, ...this.paints.values()]) {
+    for (const material of [this.glass, this.tintedGlass, this.wagonGlass, this.busGlass, this.rackMetal, this.parkedLens, this.curbAlloy, this.curbWheel, ...this.paints.values()]) {
       material.envMap = texture;
       material.needsUpdate = true;
     }
@@ -712,7 +729,22 @@ function curbWheelFace(ri, h) {
     pos.setZ(i,pos.getZ(i)+.018*shoulder);
   }
   casting.computeVertexNormals();
-  parts.push(tint(casting.rotateX(-Math.PI/2).translate(0,h*.63,0),'#d0d2cf'));
+  // The face rolls gently across each spoke. Smooth the face normals to
+  // carry the window highlight along the cast edge without extra triangles.
+  const normals=casting.attributes.normal,normal=new THREE.Vector3();
+  const pitch=2*Math.PI/9;
+  for(let i=0;i<pos.count;i++){
+    if(normals.getZ(i)<.93)continue;
+    const x=pos.getX(i),y=pos.getY(i),r=Math.hypot(x,y);
+    if(r<.070 || r>ri-.008)continue;
+    const angle=Math.atan2(y,x),mid=Math.round((angle-Math.PI/2)/pitch-.5)*pitch+pitch/2+Math.PI/2;
+    const across=r*Math.sin(angle-mid);
+    const width=.014+.006*(1-THREE.MathUtils.smoothstep(r,.08,ri));
+    const slope=.25*THREE.MathUtils.clamp(across/width,-1,1);
+    normal.set(-.10*x/r-slope*Math.sin(mid),-.10*y/r+slope*Math.cos(mid),1).normalize();
+    normals.setXYZ(i,normal.x,normal.y,normal.z);
+  }
+  parts.push(tint(casting.rotateX(-Math.PI/2).translate(0,h*.63,0),'#e6e8e6'));
   const lip=new THREE.LatheGeometry([[ri-.006,h*.86],[ri-.004,h*.91],
     [ri+.001,h*.91],[ri+.004,h*.86],[ri+.003,h*.80]].map(([x,y])=>new THREE.Vector2(x,y)),64);
   parts.push(tint(lip,'#d2d1ca'));
@@ -1038,6 +1070,27 @@ function buildCar(k, spearSedan = false) {
   const dashboard = k.belt + 0.025;
   trim.push(cbox(gw * 0.92, 0.10, 0.32, 0, dashboard, cowl - 0.20, '#363b3d'));
   for (const xx of [-0.27, 0.29]) trim.push(cbox(0.51, 0.018, 0.028, xx, k.belt + 0.065, cowl - 0.065, '#171a1c'));
+  if (k === KINDS.curbWagon) {
+    // IMG_0212 shows the back of a mirror and a small hanging silhouette.
+    // Shape and depth of its unseen face are estimated.
+    const mirrorZ=cowl-.56, mirrorY=H-.158;
+    trim.push(cbox(.026,.071,.034,0,mirrorY+.049,mirrorZ+.018,'#27292a',.36));
+    const housing=new RoundedBoxGeometry(.237,.075,.043,2,.017);
+    housing.rotateY(-.13).translate(0,mirrorY,mirrorZ);
+    trim.push(tint(housing,'#252a2b'));
+    trim.push(cbox(.002,.044,.002,-.014,mirrorY-.055,mirrorZ,'#333432'));
+    const pendant=new THREE.Shape();
+    pendant.moveTo(-.014,0);pendant.lineTo(.011,0);pendant.lineTo(.018,-.020);
+    pendant.lineTo(.010,-.024);pendant.lineTo(.016,-.035);pendant.lineTo(.004,-.041);
+    pendant.lineTo(.005,-.051);pendant.lineTo(-.006,-.051);pendant.lineTo(-.006,-.042);
+    pendant.lineTo(-.017,-.038);pendant.lineTo(-.011,-.026);pendant.lineTo(-.018,-.019);
+    pendant.closePath();
+    const tag=new THREE.ExtrudeGeometry(pendant,{depth:.003,bevelEnabled:false});
+    tag.rotateY(-.43).translate(-.014,mirrorY-.077,mirrorZ);
+    trim.push(tint(tag,'#343336'));
+    const slip=cbox(.14,.002,.09,.21,dashboard+.052,cowl-.19,'#dfddcd');
+    trim.push(slip,cbox(.068,.075,.002,-.32,dashboard+.087,cowl-.13,'#c1cbb9',-.21));
+  }
   const frontSeatZ = cowl - (k.van ? 0.78 : 0.93);
   for (const seatZ of k.van || k.workRack ? [frontSeatZ] : [frontSeatZ, deckZ + 0.61]) {
     for (const xx of [-gw * 0.24, gw * 0.24]) {
@@ -1332,6 +1385,17 @@ function buildCar(k, spearSedan = false) {
   if (k.van) stops.push(cbox(0.3, 0.04, 0.03, 0, H - 0.1, B - 0.01, tailHi)); // third brake light
 
   const parts = { body: merge(body), glass: merge(glass), trim: merge(trim) };
+  if (k === KINDS.curbWagon) {
+    // Each pane ends at the pillar. Encode its tint and transmission in
+    // vertex RGBA so both panes retain the shared grazing-angle reflection.
+    const position=parts.glass.attributes.position;
+    const paneTint=new THREE.Float32BufferAttribute(new Float32Array(position.count*4),4);
+    for (let i=0;i<position.count;i++) {
+      if (position.getZ(i)>bz) paneTint.setXYZW(i,.84,.96,1,.28);
+      else paneTint.setXYZW(i,.20,.26,.29,.62);
+    }
+    parts.glass.setAttribute('color',paneTint);
+  }
   for (const key in parts) deform(parts[key], k);
   const wheelAt=[-1,1].flatMap(side=>[zf,zr].map(z=>[side*(W/2-k.tw/2-.04),z]));
   if(spearSedan){

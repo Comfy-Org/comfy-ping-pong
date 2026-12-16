@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // IMG_0214 shows parallel fine cords over the guest-facing walnut blades.
 // Fine amber pin lights alternate with larger, unlit pearly drops. All lengths
@@ -128,6 +129,43 @@ function topiaryBatting(){
   return geometry;
 }
 
+// IMG_0214 resolves the green flex and short bulb holders between the
+// clipped branches. Cable routing behind the foliage is estimated.
+function topiaryLightString(){
+  const points=[],ends=[],parts=[];
+  const point=(t)=>{
+    const a=t*Math.PI*6.5, outer=.235-.17*t;
+    const r=outer*(.85+.13*Math.sin(5*a+.6))+.011*Math.sin(2*a);
+    return new THREE.Vector3(r*Math.cos(a),.973+t*1.66+.012*Math.sin(3*a),r*Math.sin(a));
+  };
+  for(let i=0;i<=96;i++)points.push(point(i/96));
+  const cable=new THREE.CatmullRomCurve3(points);
+  parts.push(new THREE.TubeGeometry(cable,144,.003,5,false));
+  const tail=new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-.149,.055,-.145),new THREE.Vector3(-.171,.12,-.159),
+    new THREE.Vector3(-.156,.165,-.172),new THREE.Vector3(-.14,.108,-.178),
+    new THREE.Vector3(-.141,.17,-.170),new THREE.Vector3(-.153,.72,-.179),
+    new THREE.Vector3(-.142,.948,-.177),new THREE.Vector3(.015,.960,-.114),points[0]]);
+  parts.push(new THREE.TubeGeometry(tail,80,.0028,5,false));
+  const up=new THREE.Vector3(0,1,0);
+  for(let i=0;i<75;i++){
+    const t=(i+.24*Math.sin(i*2.1))/75,a=t*Math.PI*6.5;
+    const start=point(t), angle=a+.8*Math.sin(i*1.91);
+    const dir=new THREE.Vector3(Math.cos(angle),.82*Math.sin(i*1.33)+.17,Math.sin(angle)).normalize();
+    const end=start.clone().addScaledVector(dir,.014+.028*(.5+.5*Math.sin(i*2.37)));
+    const center=start.clone().lerp(end,.5);
+    const lead=new THREE.CylinderGeometry(.0025,.0025,end.distanceTo(start),5);
+    lead.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up,dir)).translate(center.x,center.y,center.z);
+    const base=new THREE.CylinderGeometry(.0037,.0046,.009,6);
+    base.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up,dir)).translate(end.x,end.y,end.z);
+    parts.push(lead,base);
+    ends.push(end.addScaledVector(dir,.007));
+  }
+  const geometry=mergeGeometries(parts);
+  for(const part of parts)part.dispose();
+  return {geometry,ends};
+}
+
 export function dressLobbyTopiaries(group,planters) {
   const lamps=[], polished=[],tints=[],pearl=[];
   const fibers=document.createElement('canvas');
@@ -157,20 +195,38 @@ export function dressLobbyTopiaries(group,planters) {
     [-.074,.065,.042,.055,'#d9dad7'],[.024,.075,.036,.048,null],[.101,.066,.038,.068,'#d8be79'],
     [-.085,-.057,.042,.081,'#ddc689'],[.032,-.062,.035,.114,null],[.083,-.041,.043,.13,'#d6d4cc'],
   ];
+  const string=topiaryLightString();
+  const flex=new THREE.MeshStandardMaterial({color:'#26352a',roughness:.53});
   for(const [x,z] of planters){
+    const harness=new THREE.Mesh(string.geometry,flex);
+    harness.position.set(x,0,z);group.add(harness);
     const fabric=new THREE.Mesh(folds,batting);
     fabric.position.set(x,0,z);fabric.receiveShadow=true;group.add(fabric);
     for(const [dx,dz,r,dy,tint] of balls){
       (tint?polished:pearl).push([x+dx,.968+r+dy,z+dz,r]);
       if(tint)tints.push(new THREE.Color(tint));
     }
-    for(let i=0;i<75;i++){
-      const t=i/74, angle=t*Math.PI*6.5;
-      const r=.15*(1-t)+.016+(.106-.057*t)*1.03;
-      lamps.push([x+Math.cos(angle)*r,.97+t*1.66,z+Math.sin(angle)*r,.005+.002*Math.cos(i)]);
+    for(const [i,end] of string.ends.entries()){
+      lamps.push([x+end.x,end.y,z+end.z,.0048+.0015*Math.cos(i)]);
     }
   }
-  addBeads(group,lamps,new THREE.MeshBasicMaterial({color:'#ffe2a1',toneMapped:false}));
+  addBeads(group,lamps,new THREE.MeshBasicMaterial({color:'#fff1c9',toneMapped:false}),null,6,
+    new THREE.SphereGeometry(1,8,5));
+  // A small camera-facing glow softens the bright tips through the green sprays.
+  const glow=warmHaloMaterial();
+  glow.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
+      vec4 mvPosition=modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
+      mvPosition.xy+=position.xy*length(instanceMatrix[0].xyz);
+      gl_Position=projectionMatrix*mvPosition;`);
+  };
+  const halos=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),glow,lamps.length);
+  const placement=new THREE.Object3D();
+  for(const [i,[x,y,z,r]] of lamps.entries()){
+    placement.position.set(x,y,z);placement.scale.setScalar(7*r);
+    placement.updateMatrix();halos.setMatrixAt(i,placement.matrix);
+  }
+  group.add(halos);
   addBeads(group,polished,metal,tints,22);
   addBeads(group,pearl,new THREE.MeshStandardMaterial({color:'#dbc7ad',metalness:.21,roughness:.34}),null,18);
   return metal;

@@ -109,13 +109,18 @@ function bocceBanner(parent,sign) {
   const canvas=document.createElement('canvas');
   canvas.width=192;canvas.height=480;
   const ctx=canvas.getContext('2d');
-  ctx.fillStyle='#548983';ctx.fillRect(0,0,192,480);
+  const fabric=ctx.createLinearGradient(0,0,192,38);
+  fabric.addColorStop(0,'#76b6af');fabric.addColorStop(.28,'#63a5a0');
+  fabric.addColorStop(.62,'#72b1a9');fabric.addColorStop(1,'#609e99');
+  ctx.fillStyle=fabric;ctx.fillRect(0,0,192,480);
   // The narrow border and pocket seams remain visible above and below the print.
   ctx.strokeStyle='#77a6a1';ctx.lineWidth=2;
   ctx.strokeRect(7,12,178,454);
   ctx.fillStyle='#487d79';ctx.fillRect(0,0,192,9);ctx.fillRect(0,465,192,15);
   ctx.fillStyle='#294e56';ctx.fillRect(144,27,28,63);
   ctx.fillStyle='#e6e9d7';ctx.fillRect(149,33,17,21);
+  ctx.fillStyle='#537972';ctx.beginPath();ctx.moveTo(150,49);
+  ctx.lineTo(158,36);ctx.lineTo(166,35);ctx.lineTo(160,44);ctx.fill();
   ctx.fillStyle='#a0b57c';ctx.fillRect(148,69,20,11);
   for(const [x,y,rx,ry,tint] of [[57,239,43,57,'#c77d87'],[101,237,48,61,'#82ab83'],[146,274,17,20,'#e9e6d2']]){
     ctx.save();ctx.translate(x,y);ctx.scale(rx,ry);
@@ -123,26 +128,53 @@ function bocceBanner(parent,sign) {
     light.addColorStop(0,tint);light.addColorStop(.61,tint);light.addColorStop(1,'#334e4b');
     ctx.fillStyle=light;ctx.beginPath();ctx.arc(0,0,1,0,Math.PI*2);ctx.fill();
     ctx.strokeStyle='rgba(49,76,72,.36)';ctx.lineWidth=.055;
-    ctx.beginPath();ctx.ellipse(.03,0,.67,.99,-.11,1.57,4.71);ctx.stroke();ctx.restore();
+    for(const delta of [-.08,.02,.09]){
+      ctx.beginPath();ctx.ellipse(.07+delta,0,.67,.99,-.11,1.57,4.71);ctx.stroke();
+    }
+    ctx.restore();
   }
-  ctx.textAlign='center';ctx.fillStyle='#f3f0dc';
-  ctx.font='bold 64px Arial';ctx.fillText('BOCCE',96,367,167);
-  ctx.font='bold 57px Arial';ctx.fillText('COURTS',96,420,165);
-  // The small footer in the source is indistinct.
-  ctx.fillStyle='#b0cabe';ctx.fillRect(47,437,98,2);
+  // The lettering in the court view is tall and tightly set; the bottom
+  // information strip is visible but its words cannot be read.
+  ctx.textAlign='left';ctx.fillStyle='#faf6e5';
+  function printLine(word,y){
+    ctx.save();ctx.translate(15,y);
+    ctx.font='900 70px "Arial Black", Arial, sans-serif';
+    const width=ctx.measureText(word).width;
+    ctx.scale(162/width,1);
+    ctx.lineWidth=1.1;ctx.strokeStyle=ctx.fillStyle;
+    ctx.strokeText(word,0,0);ctx.fillText(word,0,0);ctx.restore();
+  }
+  printLine('BOCCE',366);printLine('COURTS',422);
+  ctx.fillStyle='#60918b';ctx.fillRect(22,432,145,17);
+  ctx.fillStyle='#a0c0af';
+  for(let i=0;i<23;i++)ctx.fillRect(27+i*5.8,438,2+i%3,2);
+  // Raised pocket seams and subtle woven threads remain visible up close.
+  for(const y of [12,19,459,469]){
+    ctx.fillStyle='rgba(40,84,80,.43)';ctx.fillRect(1,y,190,1.5);
+    ctx.fillStyle='rgba(210,231,217,.55)';
+    for(let x=2;x<192;x+=5)ctx.fillRect(x,y+1.5,2.5,.8);
+  }
+  ctx.fillStyle='rgba(231,244,227,.055)';
+  for(let x=0;x<192;x+=3)ctx.fillRect(x,0,.75,480);
+  ctx.fillStyle='rgba(22,56,51,.055)';
+  for(let y=0;y<480;y+=3)ctx.fillRect(0,y,192,.75);
   const map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
   // Both sides can be approached on foot. Two outward windings let the reverse
   // carry an upright print too. Bow the middle while the arms hold the hems.
   const positions=[],uv=[],indices=[];
-  const columns=8,rows=16;
+  const columns=10;
+  const heights=[0,.008,.019,.030,...Array.from({length:15},(_,i)=>(i+1)/16),.970,.981,.992,1];
+  const rows=heights.length-1;
   for(const reverse of [false,true]){
     const first=positions.length/3;
     for(let j=0;j<=rows;j++)for(let i=0;i<=columns;i++){
-      const u=i/columns,v=j/rows;
+      const u=i/columns,v=heights[j];
       const bow=Math.sin(Math.PI*v)*(.023*Math.sin(2*Math.PI*u+.55)+.014);
-      const rolledHem=.014*Math.max(0,1-Math.min(v,1-v)*rows);
-      positions.push((u-.5)*.69,(v-.5)*1.62,bow+rolledHem+(reverse?-.002:.002));
+      const edge=Math.min(v,1-v);
+      const sleeve=edge<.03 ? .030*Math.sin(Math.PI*edge/.03) : 0;
+      const ripple=.009*Math.sin(11*u+4*v)*Math.sin(Math.PI*v);
+      positions.push((u-.5)*.69,(v-.5)*1.62,bow+ripple+(reverse?-1:1)*(.002+sleeve));
       uv.push(reverse?1-u:u,v);
       if(i<columns && j<rows){
         const a=first+j*(columns+1)+i,b=a+1,c=a+columns+1,d=c+1;

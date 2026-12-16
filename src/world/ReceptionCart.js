@@ -43,14 +43,25 @@ export function receptionCart(){
     for(const z of [-.192,.125])box(.47,.020,.014,crate,0,y,z);
     for(const x of [-.229,.229])box(.014,.020,.325,crate,x,y,-.034);
   }
+  // A low solid skirt stiffens the lattice. The shallow stamp in the front
+  // face is visible in the photo, though its lettering cannot be resolved.
   for(const z of [-.192,.125]){
-    for(let i=0;i<=6;i++)box(.008,.20,.009,crate,-.228+.076*i,.16,z);
+    box(.458,.044,.012,crate,0,.086,z);
+    for(const y of [.141,.198,.233])box(.454,.006,.011,crate,0,y,z);
+  }
+  box(.096,.021,.003,crate,.014,.088,-.200);
+  for(const x of [-.229,.229]){
+    box(.012,.044,.309,crate,x,.086,-.034);
+    for(const y of [.141,.198,.233])box(.011,.006,.31,crate,x,y,-.034);
+  }
+  for(const z of [-.192,.125]){
+    for(let i=0;i<=6;i++)box(.006,.20,.009,crate,-.228+.076*i,.16,z);
     for(let i=0;i<6;i++){
       const x=-.228+.076*i;
-      rod([x,.064,z],[x+.076,.160,z],.0045,crate);
-      rod([x+.076,.160,z],[x,.251,z],.0045,crate);
-      rod([x+.076,.064,z],[x,.160,z],.0045,crate);
-      rod([x,.160,z],[x+.076,.251,z],.0045,crate);
+      rod([x,.064,z],[x+.076,.160,z],.0034,crate);
+      rod([x+.076,.160,z],[x,.251,z],.0034,crate);
+      rod([x+.076,.064,z],[x,.160,z],.0034,crate);
+      rod([x,.160,z],[x+.076,.251,z],.0034,crate);
     }
   }
   for(const x of [-.229,.229]){
@@ -68,8 +79,24 @@ export function receptionCart(){
   parcel(.013,.300,-.005,.31,.197,.20,kraft);
   parcel(-.012,.497,-.015,.41,.067,.265,card);
   parcel(.006,.564,.102,.39,.483,.050,kraft);
-  const flap=box(.070,.165,.085,kraft,.176,.402,.012);
-  flap.rotation.z=-.20;flap.rotation.y=-.16;
+  // The packing insert beside the addressed carton is folded from sheet
+  // stock. An open mouth and a shelf below it catch the doorway light.
+  const insert=new THREE.Group();
+  insert.position.set(-.191,.396,-.052);
+  insert.rotation.set(-.07,.16,.12);
+  load.add(insert);
+  const fold=(w,h,d,mat,x,y,z,tilt=0)=>{
+    const sheet=mesh(new THREE.BoxGeometry(w,h,d),mat,x,y,z,insert);
+    sheet.rotation.x=tilt;
+  };
+  fold(.088,.168,.003,card,0,0,.049);
+  for(const x of [-.043,.043])fold(.003,.166,.095,kraft,x,0,.002);
+  for(const y of [-.077,-.044,.076])fold(.084,.003,.096,kraft,0,y,0);
+  fold(.084,.031,.003,kraft,0,-.060,-.048,-.13);
+  fold(.081,.024,.003,card,0,.066,-.048,.28);
+  // The upright back parcel has a folded seam and two tape tails.
+  box(.002,.447,.002,card,.137,.800,.076);
+  box(.002,.438,.002,card,-.153,.795,.076);
   // Packing tape wraps down the broad upright panel beside the elastic cord.
   for(const x of [-.125,.121]){
     box(.024,.112,.0018,tape,x,.649,.0765);
@@ -131,7 +158,7 @@ export function receptionCart(){
   // A white slip protrudes below the reflective leading edge.
   const packingSlip=box(.186,.001,.093,paper,.039,.5656,-.122);
   packingSlip.rotation.y=-.16;
-  const label=box(.115,.105,.0015,paper,-.041,.407,-.106);
+  const label=box(.115,.105,.0015,paper,.041,.407,-.106);
   label.rotation.z=-.07;
   // Generic shipping label, with no personal address or tracking number.
   const print=document.createElement('canvas');print.width=160;print.height=128;
@@ -140,7 +167,7 @@ export function receptionCart(){
   for(let i=0;i<6;i++)ctx.fillRect(9,9+7*i,37+(i*23)%86,2);
   for(let i=0;i<40;i++)ctx.fillRect(10+i*3.3,78,1+((i*7)%3),31);
   const map=new THREE.CanvasTexture(print);map.colorSpace=THREE.SRGBColorSpace;
-  const mark=mesh(new THREE.PlaneGeometry(.113,.103),new THREE.MeshStandardMaterial({map}),-.041,.407,-.108);
+  const mark=mesh(new THREE.PlaneGeometry(.113,.103),new THREE.MeshStandardMaterial({map}),.041,.407,-.108);
   mark.rotation.y=Math.PI;mark.rotation.z=.07;
   // A second label curls away from the corner of the shipping panel.
   const tag=new THREE.PlaneGeometry(.064,.041,6,2);
@@ -153,7 +180,7 @@ export function receptionCart(){
   const tagMap=map.clone();tagMap.repeat.set(.65,.43);tagMap.offset.set(.13,.1);
   tagMap.needsUpdate=true;
   const slip=mesh(tag,new THREE.MeshStandardMaterial({map:tagMap,side:THREE.DoubleSide,roughness:.94}),
-    -.081,.391,-.113);
+    .081,.391,-.113);
   slip.rotation.set(0,Math.PI,-.42);
   for(const side of [-1,1]){
     const pts=[[side*.16,.073,-.204],[side*.022,.49,-.165],[-side*.008,.573,-.166],
