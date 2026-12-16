@@ -127,16 +127,50 @@ function bicycle(batch,compact) {
   }
 }
 
+// IMG_0212 resolves a broad galvanized face and a narrow chamfer around the
+// arch. Each end bends outward before flattening onto a bolted shoe.
+function rackArch() {
+  const curve=new THREE.CatmullRomCurve3([
+    [-.314,.021],[-.363,.065],[-.408,.149],[-.442,.324],[-.421,.532],[-.316,.709],
+    [-.158,.814],[0,.845],[.158,.814],[.316,.709],[.421,.532],[.442,.324],
+    [.408,.149],[.363,.065],[.314,.021],
+  ].map(([x,y])=>new THREE.Vector3(x,y,0)));
+  const section=[[-.020,-.027],[-.015,-.032],[.015,-.032],[.020,-.027],
+    [.020,.027],[.015,.032],[-.015,.032],[-.020,.027]];
+  const positions=[],indices=[],steps=48;
+  const rings=Array.from({length:steps+1},(_,i)=>{
+    const center=curve.getPointAt(i/steps),dir=curve.getTangentAt(i/steps);
+    return section.map(([across,z])=>{
+      const x=center.x-dir.y*across,y=center.y+dir.x*across;
+      if(i===0 || i===steps)return [x+(.014-y)*dir.x/dir.y,.014,z];
+      return [x,y,z];
+    });
+  });
+  // Split the eight longitudinal faces at their bevels, but share normals
+  // along the curve so a highlight tracks continuously over the crown.
+  for(let j=0;j<section.length;j++){
+    const start=positions.length/3,next=(j+1)%section.length;
+    for(let i=0;i<=steps;i++){
+      positions.push(...rings[i][j],...rings[i][next]);
+      if(i===steps)continue;
+      const k=start+2*i;
+      indices.push(k,k+1,k+2,k+1,k+3,k+2);
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setIndex(indices);geo.computeVertexNormals();
+  return geo;
+}
+
 export function addBicycleParking(parent,colliders,x,z,environment) {
   const batch = new CycleGeometry();
-  // A galvanized curved stand with splayed bolt plates, seen in IMG_0212.
-  batch.bend([[-.35,.016,0],[-.419,.24,0],[-.404,.56,0],[-.25,.771,0],
-    [0,.848,0],[.25,.771,0],[.404,.56,0],[.419,.24,0],[.35,.016,0]],
-    .025,'#a4aaa9','metal');
-  for (const offset of [-.35,.35]) {
-    batch.add('metal',silver,new THREE.BoxGeometry(.15,.014,.09).translate(offset,.008,0));
-    for (const side of [-1,1]) {
-      batch.tube([offset+side*.056,.014,0],[offset+side*.056,.023,0],.012,silver,'metal',6);
+  batch.add('metal','#bec2be',rackArch());
+  for(const offset of [-.318,.318]){
+    batch.add('metal',silver,new THREE.BoxGeometry(.158,.013,.092).translate(offset,.008,0));
+    for(const x of [offset-.056,offset+.056]){
+      batch.tube([x,.014,0],[x,.018,0],.016,'#82898a','metal',14);
+      batch.tube([x,.018,0],[x,.025,0],.010,silver,'metal',6);
     }
   }
   function lean(compact,along,away,angle) {
@@ -148,7 +182,7 @@ export function addBicycleParking(parent,colliders,x,z,environment) {
   lean(true,-.46,.18,-.09);
   const group = batch.finish('Spear bicycle parking',environment);
   group.add(contactPatches([[-.318,-.17,.14,.065],[.68,-.17,.14,.065],
-    [-.908,.18,.11,.065],[-.004,.18,.11,.065],[-.35,0,.13,.075],[.35,0,.13,.075]]));
+    [-.908,.18,.11,.065],[-.004,.18,.11,.065],[-.318,0,.13,.075],[.318,0,.13,.075]]));
   group.position.set(x,0,z);
   parent.add(group);
   colliders.push({name:'Parked bicycles',minX:x-1.15,maxX:x+1.03,
