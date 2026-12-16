@@ -362,6 +362,19 @@ export class Lobby {
           max:new THREE.Vector3(TENANT.minX,LOBBY.h,FRONT_Z),
         });
       }
+      const finProbe = this._finWood.onBeforeCompile;
+      this._finWood.onBeforeCompile = (shader,renderer) => {
+        finProbe(shader,renderer);
+        shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `
+          #include <uv_vertex>
+          #ifdef USE_INSTANCING
+            vec2 end = instanceMatrix[3].xz;
+            vec2 offset = fract(end*vec2(.618,.382)+end.yx*vec2(.19,.57));
+            vMapUv += offset;
+            vBumpMapUv += offset;
+          #endif`);
+      };
+      this._finWood.customProgramCacheKey = () => 'room-probe-walnut';
       applyRoomProbe(this._receptionFoil,this._roomReflection.texture,new THREE.Vector3(4.9,1.6,2.65),{
         min:new THREE.Vector3(LOBBY.minX,0,LOBBY.minZ),
         max:new THREE.Vector3(TENANT.minX,LOBBY.h,FRONT_Z),
@@ -1342,8 +1355,9 @@ export class Lobby {
     const count = Math.max(2, Math.round(len / 0.35));
     const pitch = len / count;
     // IMG_0211 shows the pale corridor wall reflected in the satin varnish at grazing angles.
+    const veneer = this._walnut ??= walnutTexture();
     const wood = this._finWood ??= new THREE.MeshStandardMaterial({
-      map: walnutTexture(), vertexColors: true, roughness: .30, envMapIntensity: .82,
+      map: veneer, bumpMap: veneer, bumpScale: .00036, vertexColors: true, roughness: .33, envMapIntensity: .82,
     });
     const blade = new RoundedBoxGeometry(.22, h, .43, 1, .004);
     const normal = blade.getAttribute('normal');
@@ -1357,7 +1371,9 @@ export class Lobby {
     blade.scale(1 / .22, 1, 1 / .43);
     const toe = this._finToe ??= new THREE.MeshStandardMaterial({ color: '#282626', roughness: 0.62 });
     const fins = new THREE.InstancedMesh(blade, wood, count);
-    const kicks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.1, 1), toe, count);
+    const kick = new RoundedBoxGeometry(.22,.10,.43,1,.0025);
+    kick.scale(1/.22,1,1/.43);
+    const kicks = new THREE.InstancedMesh(kick, toe, count);
     const transform = new THREE.Object3D();
     for (let i = 0; i < count; i++) {
       const centre = a0 + (i + 0.5) * pitch;
@@ -1367,7 +1383,7 @@ export class Lobby {
       transform.rotation.y = alongZ ? Math.PI / 2 : 0;
       transform.scale.set(width, 1, depth);
       transform.updateMatrix(); fins.setMatrixAt(i, transform.matrix);
-      transform.position.y = 0.05; transform.scale.z -= 0.016;
+      transform.position.y = 0.05; transform.scale.z -= 0.016; transform.scale.x -= .008;
       transform.updateMatrix(); kicks.setMatrixAt(i, transform.matrix);
       fins.setColorAt(i, new THREE.Color().setScalar([0.92, 1.00, 0.76, 0.88, 0.97][i % 5]));
     }
@@ -1397,7 +1413,7 @@ export class Lobby {
     const g = this.group;
     // The ledge: a walnut block with a white top, and two white stools on the sitting-area side.
     const lx = LOBBY.minX + 1.05;
-    const wal = new THREE.MeshStandardMaterial({ map: walnutTexture(), roughness: 0.48 });
+    const wal = new THREE.MeshStandardMaterial({ map: this._walnut, roughness: 0.48 });
     // A diagonal shadow from the fins crosses the long face of the counter.
     wal.onBeforeCompile=shader=>{
       shader.vertexShader='varying vec3 ledgePoint;\n'+shader.vertexShader.replace('#include <project_vertex>',
@@ -3564,52 +3580,15 @@ function graniteInlay() {
 // The pebble shapes under the lobby chairs in IMG_0209 are cut into rows
 // of charcoal pile. Wrap the impressions at both edges of the repeat.
 function receptionRugTextures() {
-  const size = 256;
-  const [height, ctx] = canvas(size);
-  const random = mulberry(20918);
-  // The rug in IMG_0209 has irregular islands of clipped pile, with narrow
-  // dark channels between them. Wrap the cells at the edges of the swatch.
-  const columns=6, rows=8, period=2*Math.PI;
-  const cells=Array.from({length:rows},(_,row)=>Array.from({length:columns},()=>({
-    x:.29+.42*random()+.39*(row%2), y:.27+.46*random(), tone:5*random()
-  })));
-  const [cloth, brush] = canvas(size);
-  const pixels=ctx.createImageData(size,size), dye=brush.createImageData(size,size);
-  for(let y=0;y<size;y++){
-    const v=y/size;
-    for(let x=0;x<size;x++){
-      const u=x/size;
-      const px=u*columns+.103*Math.sin(period*(5*v+u))+.038*Math.sin(period*13*v);
-      const py=v*rows+.102*Math.sin(period*(4*u-v))+.039*Math.sin(period*15*u);
-      const row=Math.floor(py), col=Math.floor(px);
-      let first=Infinity, second=Infinity, shade=0;
-      for(let cy=row-1;cy<=row+1;cy++){
-        const band=cells[(cy+rows)%rows];
-        for(let cx=col-1;cx<=col+1;cx++){
-          const cell=band[(cx+columns)%columns];
-          const dx=px-cx-cell.x, dy=py-cy-cell.y, dist=dx*dx+dy*dy;
-          if(dist<first){second=first;first=dist;shade=cell.tone;}
-          else if(dist<second)second=dist;
-        }
-      }
-      const fiber=random();
-      const crown=THREE.MathUtils.smoothstep(second-first+.065*(fiber-.50),.014,.155);
-      const yarn=(fiber-.48)*15+2*Math.sin(period*(u*104+v*56));
-      // Low, dark channels and a clipped, slightly lighter face are
-      // legible even in the shadow beneath the lounge chairs.
-      const value=16+crown*(27+shade)+yarn;
-      const i=(y*size+x)*4;
-      dye.data[i]=value; dye.data[i+1]=value+1; dye.data[i+2]=value+5; dye.data[i+3]=255;
-      const relief=38+crown*158+2*yarn;
-      pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=relief;
-      pixels.data[i+3]=255;
-    }
+  const loader = new THREE.TextureLoader();
+  const color = loader.load(new URL('./textures/reception-cut-pile.webp', import.meta.url).href);
+  const relief = loader.load(new URL('./textures/reception-cut-pile-relief.webp', import.meta.url).href);
+  color.colorSpace = THREE.SRGBColorSpace;
+  for (const map of [color,relief]) {
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.anisotropy = 8;
   }
-  ctx.putImageData(pixels,0,0);
-  brush.putImageData(dye, 0, 0);
-  const relief = tex(height);
-  relief.colorSpace = THREE.NoColorSpace;
-  return { color: tex(cloth), relief };
+  return { color, relief };
 }
 
 // Small dark fabric bag and slack strap on the ledge in IMG_0211.
@@ -3795,21 +3774,11 @@ function topiarySprig() {
 
 /** Walnut veneer, vertical grain (for the fins). */
 function walnutTexture() {
-  const [c, x] = canvas(128, 512);
-  x.fillStyle = '#584034';
-  x.fillRect(0,0,c.width,c.height);
-  for(let i=0;i<170;i++){
-    const u=(i*.618034%1)*c.width;
-    const bend=1.8*Math.sin(i*2.41);
-    x.strokeStyle=i%3===0?'rgba(124,91,73,.12)':'rgba(50,34,28,.13)';
-    x.lineWidth=.4+1.2*(.5+.5*Math.sin(i*1.71));
-    x.beginPath();x.moveTo(u,0);
-    x.bezierCurveTo(u+bend,185,u-bend,320,u,512);
-    x.stroke();
-  }
-  const t = tex(c);
-  t.repeat.set(1, 1);
-  return t;
+  const veneer = new THREE.TextureLoader().load(new URL('./textures/lobby-walnut-veneer.webp', import.meta.url).href);
+  veneer.colorSpace = THREE.SRGBColorSpace;
+  veneer.wrapS = veneer.wrapT = THREE.RepeatWrapping;
+  veneer.anisotropy = 8;
+  return veneer;
 }
 
 // Angular distribution of the warm vertical glints seen from the lobby in
@@ -4271,69 +4240,18 @@ function spearTowerFace(left, right, nx, nz, bottom, top, surfaces) {
 
 // One full-height strip for both entrance piers. Low upright courses share
 // their joints around the returns, then the wall switches to running bond.
+// The height map includes both upright base courses and the upright course
+// directly under the 4.255 m soffit. Keep V clamped across the full pier.
 function entryPierMaterial() {
-  const [color, paint] = canvas(512, 2048);
-  const [height, relief] = canvas(color.width, color.height);
-  const random = mulberry(20108);
-  const width = color.width, pixelsPerMetre = color.height / LOBBY.h;
-  const jointX = width * 0.008 / ENTRY_BRICK_WIDTH;
-  const jointY = pixelsPerMetre * 0.008;
-  paint.fillStyle = '#c6b8a7';
-  paint.fillRect(0, 0, width, color.height);
-  relief.fillStyle = '#555';
-  relief.fillRect(0, 0, width, color.height);
-
-  const course = 0.072, length = ENTRY_BRICK_WIDTH / 4;
-  const palette = ['#a76e4e', '#aa7354', '#b17a57', '#9e674e', '#aa7050', '#ad795e', '#a27359'];
-  function row(bottom, rowHeight, count, stagger) {
-    const pitch = width / count;
-    const top = color.height - (bottom + rowHeight) * pixelsPerMetre;
-    for (let i = 0; i < count; i++) {
-      const x = (i - stagger) * pitch + jointX / 2;
-      const y = top + jointY / 2;
-      const w = pitch - jointX, h = rowHeight * pixelsPerMetre - jointY;
-      const clay = palette[Math.floor(random() * palette.length)];
-      // Wrap the split end brick with the same clay and bevel on both halves.
-      for (const start of x < 0 ? [x, x + width] : [x]) {
-        paint.fillStyle = clay;
-        paint.fillRect(start, y, w, h);
-        paint.fillStyle = 'rgba(62,42,33,0.33)';
-        paint.fillRect(start, y + h - 1, w, 1.5);
-        relief.fillStyle = '#aaa';
-        relief.fillRect(start, y, w, h);
-        relief.fillStyle = '#d5d5d5';
-        relief.fillRect(start + 1, y + 1, w - 2, h - 2);
-      }
-    }
+  const loader = new THREE.TextureLoader();
+  const map = loader.load(new URL('./textures/entry-fired-clay.webp', import.meta.url).href);
+  const bumpMap = loader.load(new URL('./textures/entry-fired-clay-relief.webp', import.meta.url).href);
+  map.colorSpace = THREE.SRGBColorSpace;
+  for (const layer of [map,bumpMap]) {
+    layer.wrapS = THREE.RepeatWrapping;
+    layer.anisotropy = 8;
   }
-  row(0, length, 12, 0);
-  row(length, length, 12, 0);
-  for (let n = 0; 2 * length + n * course < LOBBY.h; n++) {
-    row(2 * length + n * course, course, 4, (n % 2) / 2);
-  }
-  // The movement joint divides the two upright courses just above the paving.
-  const plinthJoint = color.height - length * pixelsPerMetre - jointY / 2;
-  paint.fillStyle = '#554a43';
-  paint.fillRect(0, plinthJoint, width, jointY * 1.3);
-  // Sparse inclusions break up the smoother clay between the joints.
-  for (let fleck = 0; fleck < 44000; fleck++) {
-    const x = random() * width, y = random() * color.height;
-    paint.fillStyle = random() < 0.55 ? 'rgba(52,38,29,0.40)' : 'rgba(242,218,187,0.38)';
-    paint.fillRect(x, y, 1 + random() * 2, 1 + random() * 2.5);
-  }
-  // Fine fired-clay speckle survives close viewing and averages out at a distance.
-  const pixels = paint.getImageData(0, 0, width, color.height);
-  for (let i = 0; i < pixels.data.length; i += 4) {
-    const grain = (random() - 0.5) * 21;
-    pixels.data[i] += grain;
-    pixels.data[i + 1] += grain;
-    pixels.data[i + 2] += grain;
-  }
-  paint.putImageData(pixels, 0, 0);
-  const map = tex(color), bumpMap = tex(height);
-  map.wrapT = bumpMap.wrapT = THREE.ClampToEdgeWrapping;
-  bumpMap.colorSpace = THREE.NoColorSpace;
-  return new THREE.MeshStandardMaterial({ map, bumpMap, bumpScale: 0.0025, roughness: 0.94 });
+  return new THREE.MeshStandardMaterial({ map, bumpMap, bumpScale: .003, roughness: .93 });
 }
 
 function spearBrickTexture() {
