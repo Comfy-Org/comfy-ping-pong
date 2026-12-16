@@ -216,7 +216,10 @@ export function allowMarketApproach(extend, colliders) {
   allowCruisePlaza(extend,colliders);
   allowNorthPointFront(extend,colliders);
   allowPierFifteen(extend,colliders);
-  for(const [x,z] of lamps) colliders.push({minX:x-.13,maxX:x+.13,minZ:z-.13,maxZ:z+.13});
+  for(const [x,z] of lamps){
+    const r=z < -130 ? .119 : .178;
+    colliders.push({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,name:'Steuart lamp base'});
+  }
 }
 
 function paintCrossing(batch, material, a, b) {
@@ -274,7 +277,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
       const w=wall(outline[i-1],outline[i]);w.box(curb,0,w.length,.04,.18,-.065,.065);
     }
   }
-  const post=solid('#303f48'), globe=solid('#d4dddf',.40), seam=solid('#879398',.52);
+  const post=solid('#303f48'), streetPost=solid('#344b59',.47), seam=solid('#879398',.52);
   const rib=solid('#394b53',.52),socket=solid('#25333c',.42);
   // The near globe in the Steuart photograph is opal below the joint. Its
   // upper half has irregular gray streaks, especially near the crown.
@@ -286,15 +289,22 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   opal.emissive.set('#abc2cf');
   opal.emissiveMap=glassMap;
   opal.emissiveIntensity=.29;
-  for(const [x,z] of lamps){
+  const globeProfile=[[0,.164],[.028,.183],[.064,.211],[.115,.244],[.177,.264],
+    [.236,.273],[.285,.272],[.349,.256],[.408,.226],[.456,.188],[.496,.140],
+    [.525,.086],[.539,.032],[.541,0]];
+  const lenses=new THREE.InstancedMesh(new THREE.LatheGeometry(
+    globeProfile.map(([h,r])=>new THREE.Vector2(r,h)),32),opal,lamps.length);
+  lenses.name='Steuart opal lamp globes';
+  const lensMatrix=new THREE.Matrix4();
+  for(const [index,[x,z]] of lamps.entries()){
     // The nearer globe stands at the raised terrace edge. Heights and the
     // banner mounting position are estimated from the April court view.
     const nearTerrace = z < -130;
     const foot = nearTerrace ? .47 : .01, neck = nearTerrace ? 3.91 : 4.74;
     const section = profile => nearTerrace ? profile.map(([y,r])=>[y,r*.66]) : profile;
-    turned(batch,post,x,z,section([[foot,.18],[foot+.08,.18],[foot+.11,.162],[foot+.36,.15],
-      [foot+.49,.107],[neck-.17,.080],[neck-.14,.125],[neck-.09,.13],[neck,.186]]),16);
     if(nearTerrace){
+      turned(batch,post,x,z,section([[foot,.18],[foot+.08,.18],[foot+.11,.162],[foot+.36,.15],
+        [foot+.49,.107],[neck-.17,.080],[neck-.14,.125],[neck-.09,.13],[neck,.186]]),16);
       // Slender cast flutes taper into the upper bead of the socket.
       for(let i=0;i<10;i++){
         const a=i*Math.PI/5,dx=Math.cos(a),dz=Math.sin(a);
@@ -304,17 +314,21 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
       turned(batch,socket,x,z,[[neck-.27,.055],[neck-.26,.071],[neck-.24,.072],
         [neck-.22,.059],[neck-.11,.078],[neck-.076,.101],[neck-.054,.105],
         [neck-.045,.092],[neck-.023,.117],[neck,.119]],24);
+    }else{
+      // The row beyond the courts has a straight foot drum, a shadow
+      // under its lip and a bell that narrows into the shaft. The heights
+      // of the casting and its upper joint are estimated from the photograph.
+      turned(batch,streetPost,x,z,[[foot,.178],[.27,.178],[.301,.173],[.312,.157],
+        [.326,.151],[.335,.160],[.355,.162],[.381,.150],[.434,.132],[.53,.116],
+        [.72,.107],[1.08,.100],[1.11,.097],[neck-.18,.069],[neck-.15,.087],
+        [neck-.107,.107],[neck-.068,.137],[neck-.024,.147],[neck,.163]],24);
+      turned(batch,socket,x,z,[[.307,.163],[.318,.161]],24);
+      turned(batch,streetPost,x,z,[[1.08,.099],[1.09,.103],[1.12,.102],[1.13,.097]],24);
+      turned(batch,socket,x,z,[[neck-.048,.143],[neck-.041,.153],[neck-.021,.155],[neck-.016,.147]],24);
     }
-    const globeProfile=section([[neck,.164],[neck+.05,.205],[neck+.16,.259],[neck+.26,.272],
-      [neck+.36,.254],[neck+.45,.204],[neck+.51,.134],[neck+.54,.015]]);
-    if(nearTerrace){
-      const profile=globeProfile.map(([y,r])=>new THREE.Vector2(r,y-neck));
-      profile.push(new THREE.Vector2(0,.54));
-      const lens=new THREE.Mesh(new THREE.LatheGeometry(profile,40),opal);
-      lens.position.set(x,neck,z);lens.scale.y=.68;parent.add(lens);
-    }else turned(batch,globe,x,z,globeProfile,24);
-    const lensScale=nearTerrace ? .68 : 1;
-    turned(batch,seam,x,z,section([[neck+.258*lensScale,.273],[neck+.27*lensScale,.274]]),40);
+    const lensScale=nearTerrace ? .68 : 1, widthScale=nearTerrace ? .66 : 1;
+    lenses.setMatrixAt(index,lensMatrix.makeScale(widthScale,lensScale,widthScale).setPosition(x,neck,z));
+    turned(batch,seam,x,z,section([[neck+.258*lensScale,.274],[neck+.265*lensScale,.275]]),32);
     if(x===-334){
       const sign=wall([x+.92,z],[x-.08,z]);
       for(const h of [2.545,4.165]){
@@ -327,4 +341,5 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
       bocceBanner(parent,sign);
     }
   }
+  parent.add(lenses);
 }

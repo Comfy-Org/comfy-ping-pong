@@ -44,6 +44,7 @@ import { PARK_ZONE } from './RinconPark.js';
 import { ChestnutStreetcar } from './ChestnutStreetcar.js';
 import { AUDIFFRED, HowardFrontage, HOWARD_JOIN } from './HowardFrontage.js';
 import * as THREE from 'three';
+import { RecessedDownlights } from './RecessedDownlights.js';
 import { WALL_X, ELEVATOR_CAM_RECTS } from './Elevator.js';
 import { Gulls } from './Gulls.js';
 import { Seats } from './Seats.js';
@@ -324,6 +325,7 @@ export class Lobby {
   _build(street, bay, chair) {
     this._lights();
     this._sky();
+    this._downlights = new RecessedDownlights();
     this._merged(() => this._lobbyShell());
     this.reflections = new StreetReflections(street, toGame, {
       traffic: { position: { x: HOWARD.near - 1, y: ROAD_Y + 1, z: -17 } },
@@ -350,7 +352,7 @@ export class Lobby {
     this._merged(() => this._cafe(chair));
     if (this.game.renderer) {
       this._roomReflection = captureEnvironment(this.game.renderer, this.group, new THREE.Vector3(4.9, 1.6, 2.65));
-      for (const mat of [this._whiteGlass, this._satin, this._snakeLeaf]) {
+      for (const mat of [this._whiteGlass, this._satin, this._snakePlanting.leaf, this._snakePlanting.pebble, this._downlights.polish]) {
         mat.envMap = this._roomReflection.texture;
         mat.needsUpdate = true;
       }
@@ -566,10 +568,8 @@ export class Lobby {
       spots.push([x, 2.84], [x, 6.72]);
       pins.push([x + 0.6, 5.10]);
     }
-    const dl = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.34, 0.13), new THREE.MeshBasicMaterial({ map: tripleTexture() }), spots.length);
+    this._downlights.place(g,spots,L.h,.34,.13);
     const m = new THREE.Matrix4().makeRotationX(Math.PI / 2);
-    spots.forEach(([x, z], i) => dl.setMatrixAt(i, m.clone().setPosition(x, L.h - 0.005, z)));
-    g.add(dl);
     const pl = new THREE.InstancedMesh(new THREE.CircleGeometry(0.05, 12), new THREE.MeshBasicMaterial({ color: '#fff6e6' }), pins.length);
     pins.forEach(([x, z], i) => pl.setMatrixAt(i, m.clone().setPosition(x, L.h - 0.005, z)));
     g.add(pl);
@@ -1556,7 +1556,7 @@ export class Lobby {
     for (const offset of [.62,1.22]) {
       snakeTrough(LIFTS.maxX-.30,LIFTS.minZ+offset,.55,false,hallPlanter);
     }
-    this._snakeLeaf=addSnakePlanting(g, beds, rnd);
+    this._snakePlanting=addSnakePlanting(g,beds,rnd);
     // Spiral topiaries in tall tapered black planters either side of the way into the lifts.
     const potMat = new THREE.MeshStandardMaterial({ color:'#413b37',roughness:.54,metalness:.16,emissive:'#27231f',emissiveIntensity:.32 });
     const {geometry:foliage,material:green}=topiarySprig();
@@ -1713,16 +1713,11 @@ export class Lobby {
     soffit.map = tenantCeilingPanels(W, D - windowSetback);
     soffit.emissiveMap = soffit.map;
     this._box(W, 0.05, D - windowSetback, soffit, cx, h, cz - windowSetback / 2, { cast: false });
-    const downlight = new THREE.MeshBasicMaterial({ map: tripleTexture() });
-    const lightTrim = new THREE.PlaneGeometry(.31, .115);
-    for (const z of [T.minZ + 1.0, T.maxZ - 1.15]) {
-      for (let x = T.minX + 1.0; x < T.maxX; x += 2.25) {
-        const light = new THREE.Mesh(lightTrim, downlight);
-        light.rotation.x = Math.PI / 2;
-        light.position.set(x, h-.006, z);
-        g.add(light);
-      }
+    const ceilingLights=[];
+    for(const z of [T.minZ+1.0,T.maxZ-1.15]){
+      for(let x=T.minX+1.0;x<T.maxX;x+=2.25)ceilingLights.push([x,z]);
     }
+    this._downlights.place(g,ceilingLights,h,.31,.115);
     // IMG_0214 shows one recessed round grille beyond the glazed entrance.
     // Its 19 cm diameter and offset from the first triple light are estimated.
     const grilleMap = tenantCeilingGrille();
@@ -1914,15 +1909,15 @@ export class Lobby {
     this._box(LIFTS.maxX - LIFTS.minX, LOBBY.h - top, rearLength, daylit, RUNNER.x, top, rearCenter);
     const strip = new THREE.MeshBasicMaterial({ color: '#fffaf0' });
     this._box(REAR_STRIP.width,.014,REAR_STRIP.length,strip,REAR_STRIP.x,top-.012,REAR_STRIP.z);
-    const lamps = new THREE.MeshBasicMaterial({ map: tripleTexture() });
-    for (const z of [-2.02, -0.32, 1.38]) {
-      const trim = this._flat(0.29, 0.095, lamps, RUNNER.x, z, top - 0.002);
-      trim.rotation.x = Math.PI / 2;
+    this._downlights.place(g,[-2.02,-.32,1.38].map(z=>[RUNNER.x,z]),top,.29,.095);
+    // Two small flush covers appear just beyond the fittings in the hall photo.
+    const cover = new THREE.CylinderGeometry(.044,.050,.009,24);
+    const plaster = new THREE.MeshStandardMaterial({ color:'#ccc8bd', emissive:'#555349', roughness:.86 });
+    for(const z of [-.67,-2.37]){
+      const disc=new THREE.Mesh(cover,plaster);
+      disc.position.set(RUNNER.x,top-.005,z);
+      g.add(disc);
     }
-    const detector = new THREE.Mesh(new THREE.CylinderGeometry(.044, .050, .009, 20),
-      new THREE.MeshStandardMaterial({ color: '#ccc8bd', emissive: '#555349', roughness: .86 }));
-    detector.position.set(RUNNER.x, top - .005, -.67);
-    g.add(detector);
     const pinLight = new THREE.MeshBasicMaterial({ color: '#faf7ed' });
     for (const z of REAR_SPOTS) {
       for (const x of [RUNNER.x - .67, RUNNER.x + .67]) {
@@ -3953,29 +3948,6 @@ function tenantCeilingGrille() {
   }
   ctx.fill();
   return tex(surface, false);
-}
-
-/** Recessed triple downlight with a narrow bezel and three polished reflector cups. */
-function tripleTexture() {
-  const [c, ctx] = canvas(192, 62);
-  ctx.fillStyle = '#a7a59d';
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.fillStyle = '#282823';
-  ctx.fillRect(2, 2, 188, 58);
-  for (const x of [35, 96, 157]) {
-    const cup = ctx.createRadialGradient(x - 3, 26, 3, x, 31, 25);
-    cup.addColorStop(0, '#fffdf4');
-    cup.addColorStop(.38, '#fffbed');
-    cup.addColorStop(.57, '#bfbeb2');
-    cup.addColorStop(.76, '#64635e');
-    cup.addColorStop(.90, '#d2d0c8');
-    cup.addColorStop(1, '#383a37');
-    ctx.fillStyle = cup;
-    ctx.beginPath();
-    ctx.arc(x, 31, 25, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  return tex(c, false);
 }
 
 /** Seamless tile of staggered loops shared by the ground-floor mats. */
