@@ -1,13 +1,13 @@
 /**
  * Builds the glass-door drinks fridge in the game room: a black cabinet, 0.60 wide, 1.80 high and
- * 0.60 deep, lit inside and stocked with cans and bottles. The door is the front (+Z).
+ * 0.60 deep, lit inside and stocked with drinks. The door is the front (+Z).
  *
  * Two pieces are nodes of their own, for the game to move: `door`, which turns about its hinge
  * (its origin; -Y opens it), and `drink`, the can you take out (its origin is under its middle).
  *
  * Usage (from the repo root): node tools/assets/office/build_drinks_fridge.mjs [out.glb]
  */
-import { column, cyl, disc, lathe, prop, random, rod, roundRect, span } from './kit.mjs';
+import { THREE, column, cyl, disc, lathe, prop, random, rod, roundRect, span } from './kit.mjs';
 
 const OUT = process.argv[2] ?? 'public/assets/office/drinks_fridge.glb';
 
@@ -16,10 +16,19 @@ const H = 1.8;
 const BACK = -0.3;
 const CABINET = { front: 0.218, wall: 0.036, floor: 0.12, corner: 0.02 };
 const DOOR = { back: 0.222, front: 0.268, bottom: 0.125, top: 1.795, stile: 0.05, rail: 0.06, kick: 0.09 };
-// What's inside: the clear space, and the rows of drinks from the bottom up, each with the
-// height it's given (the top row gets what's left).
+// Shelf pitch and the colour blocks follow the game-room walkthrough at 0:28.
 const INSIDE = { x: 0.26, back: -0.26, front: 0.214, floor: 0.159, top: 1.756 };
-const ROWS = [['big', 0.345], ['small', 0.265], ['can', 0.19], ['small', 0.265], ['can', 0.19], ['can', 0.19], ['can']];
+const ROWS = [
+  ['silver','green','silver','silver','red','red','red'],
+  ['silver','silver','silver','blue','blue','blue','silver'],
+  ['blue','blue','red','red','green','green','green'],
+  ['silver','silver','amber','silver','silver','silver','silver'],
+  ['silver','silver','silver','silver','silver','red','red'],
+  ['silver','silver','silver','silver','silver','silver','silver'],
+  ['silver','silver','silver','silver','silver','silver','silver'],
+  ['amber','amber','silver','silver','red','red','silver'],
+];
+const inks = {silver:'#b3bbb5', red:'#9d4049', blue:'#3d6981', green:'#7d9949', amber:'#bc9e5b'};
 
 const BLACK = '#0b0c0e';
 const LINER = '#939c99';
@@ -34,6 +43,15 @@ const walls = [...plan.slice(0, -1), [inner[0], CABINET.front], [inner[0], inner
 p.add('gloss', BLACK, column(plan, CABINET.floor, CABINET.floor + 0.035, 0.003));
 p.add('gloss', BLACK, column(walls, CABINET.floor + 0.035, H - 0.04));
 p.add('gloss', BLACK, column(plan, H - 0.04, H, 0.003));
+// The exposed side catches cool window light in the 0:28 frame. A folded
+// graphite return separates that sheet from the black glazed door frame.
+for (const side of [-1,1]) {
+  const edge=side*(W+.0004);
+  p.add('satin','#7d878b',span([edge-.00035,.123,BACK+.019],
+    [edge+.00035,H-.003,CABINET.front-.014]));
+  p.add('gloss','#3b4549',span([edge-.0004,.123,CABINET.front-.016],
+    [edge+.0004,H-.003,CABINET.front-.004]));
+}
 // Its white lining.
 {
   const { x, back, front, floor, top } = INSIDE;
@@ -70,76 +88,57 @@ for (const x of [-0.24, 0.24]) for (const z of [-0.25, 0.16]) p.add('satin', '#1
   for (const y of [0.86, 1.23]) door.add('metal', STEEL, rod([x, y, front - 0.002], [x, y, 0.29], 0.007, 8));
 }
 
-// The drinks. Each kind is turned from a profile of [radius, height] points, in bands of colour
-// from the bottom up; a `plain` one, for the rows nobody sees the front of, has fewer of both.
-const DRINKS = {
-  can: {
-    across: 7, pitch: 0.072, deep: 3,
-    flavours: [['#c8161d', '#f3f3f3'], ['#2f9e47', '#f4d23a'], ['#1d5fbf', '#f3f3f3'], ['#f28c1c', '#fff4dc'], ['#e9e9ea', '#1d5fbf'], ['#19191b', '#7bd23c'], ['#f4cf2f', '#2f9e47'], ['#7fd0c8', '#f3f3f3']],
-    make([body, band], plain) {
-      const sides = plain ? 6 : 8;
-      const turned = plain
-        ? [['satin', body, [[0.033, 0], [0.033, 0.106]]]]
-        : [['satin', body, [[0.033, 0], [0.033, 0.04]]], ['satin', band, [[0.033, 0.04], [0.033, 0.076]]], ['satin', body, [[0.033, 0.076], [0.033, 0.106]]]];
-      turned.push(['metal', STEEL, [[0.033, 0.106], [0.0275, 0.122]]]);
-      return { sides, turned, lid: ['metal', STEEL, 0.0275, 0.1205] };
-    },
-  },
-  small: {
-    across: 7, pitch: 0.072, deep: 2,
-    flavours: [['#2b120c', '#c8161d', '#c8161d'], ['#f29a1f', '#1d5fbf', '#f28c1c'], ['#3aa64e', '#f4d23a', '#2f9e47'], ['#cfe6f3', '#1d5fbf', '#1d5fbf'], ['#b4641f', '#f4cf2f', '#f4cf2f'], ['#f0a3b6', '#f3f3f3', '#e2557c']],
-    make([liquid, label, cap], plain) {
-      const sides = plain ? 6 : 8;
-      const turned = plain
-        ? [['gloss', liquid, [[0.032, 0], [0.032, 0.06]]], ['satin', label, [[0.0325, 0.06], [0.0325, 0.125]]], ['gloss', liquid, [[0.032, 0.125], [0.014, 0.185], [0.013, 0.2]]]]
-        : [['gloss', liquid, [[0.029, 0], [0.032, 0.008], [0.032, 0.06]]], ['satin', label, [[0.0325, 0.06], [0.0325, 0.125]]], ['gloss', liquid, [[0.032, 0.125], [0.03, 0.145], [0.014, 0.185], [0.013, 0.2]]]];
-      turned.push(['satin', cap, [[0.015, 0.198], [0.015, 0.215]]]);
-      return { sides, turned, lid: ['satin', cap, 0.015, 0.215] };
-    },
-  },
-  big: {
-    across: 5, pitch: 0.099, deep: 2,
-    flavours: [['#2b120c', '#c8161d', '#c8161d'], ['#3aa64e', '#f4d23a', '#2f9e47'], ['#f29a1f', '#f3f3f3', '#f28c1c'], ['#cfe6f3', '#1d5fbf', '#1d5fbf']],
-    make([liquid, label, cap], plain) {
-      const sides = plain ? 6 : 10;
-      const turned = plain
-        ? [['gloss', liquid, [[0.045, 0], [0.045, 0.1]]], ['satin', label, [[0.0455, 0.1], [0.0455, 0.19]]], ['gloss', liquid, [[0.045, 0.19], [0.016, 0.275], [0.015, 0.285]]]]
-        : [['gloss', liquid, [[0.04, 0], [0.045, 0.012], [0.045, 0.1]]], ['satin', label, [[0.0455, 0.1], [0.0455, 0.19]]], ['gloss', liquid, [[0.045, 0.19], [0.042, 0.215], [0.017, 0.272], [0.015, 0.285]]]];
-      turned.push(['satin', cap, [[0.0175, 0.283], [0.0175, 0.302]]]);
-      return { sides, turned, lid: ['satin', cap, 0.0175, 0.302] };
-    },
-  },
-};
-
-// The can that gets taken: at the front of this row (from the bottom) and column (from the left).
-const TAKE = { row: 4, col: 5 };
-let drink = null;
-
+// The loose can keeps the same height and grip as the hand animation.
+// Only the cans facing the player need the rolled rims, tabs and printed panels.
+const take = {row:4, col:5};
 const rnd = random(17);
-let y = INSIDE.floor;
-ROWS.forEach(([kind, height], row) => {
-  if (row > 0) {
-    // A shelf, with the rail along its front edge that the price tags clip to.
-    p.add('satin', '#d6d9dc', span([-INSIDE.x, y - 0.012, INSIDE.back], [INSIDE.x, y, INSIDE.front - 0.012]));
-    p.add('satin', '#f6f7f8', span([-INSIDE.x, y - 0.024, INSIDE.front - 0.012], [INSIDE.x, y + 0.004, INSIDE.front - 0.006]));
+function stockCan(into, at, height, ink, detailed, angle) {
+  const radius=.032, sides=detailed ? 12 : 6;
+  const add=(finish,color,geo)=>into.add(finish,color,geo.translate(...at),{crease:65});
+  const body = detailed ? [[.027,0],[.029,.002],[radius,.009],[radius,height-.014],
+    [.028,height-.006],[.028,height-.002]] : [[radius,0],[radius,height-.002]];
+  add('satin',ink,lathe(body,sides));
+  if (!detailed) {
+    add('satin',STEEL,disc(.030,sides).translate(0,height-.002,0));
+    return;
   }
-  const { across, pitch, deep, flavours, make } = DRINKS[kind];
-  // One flavour to a column, front to back, the way a shop faces them up; here and there the one
-  // at the front has been taken.
-  const first = Math.floor(rnd() * flavours.length);
-  for (let col = 0; col < across; col++) {
-    const flavour = flavours[(first + Math.floor(col * 0.75 + rnd() * 0.5)) % flavours.length];
-    const taken = rnd() < 0.13;
-    for (let k = taken ? 1 : 0; k < deep; k++) {
-      const { sides, turned, lid } = make(flavour, k > 0 && !taken);
-      const at = [(col - (across - 1) / 2) * pitch, y, INSIDE.front - 0.022 - pitch / 2 - k * pitch];
-      const into = row === TAKE.row && col === TAKE.col && k === 0 ? (drink = p.part('drink', at)) : p;
-      for (const [finish, hex, profile] of turned) into.add(finish, hex, lathe(profile, sides).translate(...at), { crease: 65 });
-      into.add(lid[0], lid[1], disc(lid[2], sides).translate(at[0], at[1] + lid[3], at[2]));
+  add('metal',STEEL,lathe([[.028,height-.005],[.0295,height-.003],[.0295,height],
+    [.028,height],[.0268,height-.002]],sides));
+  add('satin','#b3b4ae',disc(.027,sides).translate(0,height-.0022,0));
+  const tab=new THREE.RingGeometry(.003,.0062,10).scale(.85,1.30,1).rotateX(-Math.PI/2);
+  add('metal','#d2d3ca',tab.translate(0,height-.0015,.003));
+  const mark=(bottom,top,radians,turn,colour)=>{
+    const panel=new THREE.CylinderGeometry(radius+.00025,radius+.00025,top-bottom,
+      3,1,true,angle+turn,radians);
+    add('satin',colour,panel.translate(0,(top+bottom)/2,0));
+  };
+  mark(height*.25,height*.76,.85,-.44,ink===inks.silver?'#d6d6ca':'#d2c9ad');
+  mark(height*.54,height*.58,.66,-.35,'#787d72');
+  mark(height*.44,height*.46,.48,-.31,'#8a8d7e');
+}
+
+for (const [row, colours] of ROWS.entries()) {
+  const y=INSIDE.floor+row*.202;
+  if (row) {
+    // The leading wire and the setback below it read as parallel highlights
+    // through the dark door. Cross wires support the stock when it opens.
+    for (const z of [-.234,.144,.198]) {
+      p.add('satin','#bdc2bd',rod([-.258,y-.003,z],[.258,y-.003,z],.003,8));
+    }
+    for (let x=-.247;x<.256;x+=.031) {
+      p.add('satin','#a7ada7',rod([x,y-.005,-.241],[x,y-.005,.198],.002,4));
+    }
+    p.add('satin','#86908b',span([-.257,y-.013,.193],[.257,y-.007,.198]));
+  }
+  for (const [col,colour] of colours.entries()) {
+    const portable=row===take.row && col===take.col;
+    const recessed=rnd()<.10 && !portable;
+    for(let depth=recessed?1:0;depth<2;depth++){
+      const at=[(col-3)*.072,y,.157-depth*.074];
+      const loose=portable && depth===0;
+      const height=loose ? .122 : (row===2||row===6?.144:.153);
+      stockCan(loose?p.part('drink',at):p,at,height,inks[colour],depth===0||recessed,(rnd()-.5)*1.5);
     }
   }
-  y += height ?? 0;
-});
-
-if (!drink) throw new Error('drinks_fridge: no can at the front of the row and column in TAKE');
-await p.save(OUT, { size: [0.6, 1.8, 0.6] });
+}
+await p.save(OUT, {size:[.6,1.8,.6]});

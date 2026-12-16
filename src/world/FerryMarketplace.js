@@ -46,6 +46,87 @@ export function marketFinish(solid,brick) {
   return mat;
 }
 
+// In the renovation view the clerestory shows as a soft moving streak in
+// the honed floor. Intersect the reflected sightline with the modeled roof
+// and cross-bridges in hall coordinates. A single material serves the aisle.
+function naveStone(floor, point) {
+  const material=floor.clone();
+  const [start,end,front,back]=marketBounds, middle=(front+back)/2;
+  const centre=new THREE.Vector2(...point(0,middle));
+  const along=new THREE.Vector2(...point(1,middle)).sub(centre);
+  const across=new THREE.Vector2(...point(0,middle+1)).sub(centre);
+  material.name='Ferry marketplace honed aisle stone';
+  material.roughness=.45;
+  material.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,{
+      naveCentre:{value:centre}, naveAxes:{value:new THREE.Vector4(along.x,along.y,across.x,across.y)},
+      naveLimits:{value:new THREE.Vector2(start,end)},
+    });
+    shader.vertexShader='varying vec3 navePosition;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\n navePosition=(modelMatrix*vec4(position,1.)).xyz;');
+    shader.fragmentShader=`varying vec3 navePosition;
+      uniform vec2 naveCentre, naveLimits;
+      uniform vec4 naveAxes;
+      vec2 naveUV(vec2 delta) { return vec2(dot(delta,naveAxes.xy),dot(delta,naveAxes.zw)); }
+    `+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec2 uv=naveUV(navePosition.xz-naveCentre);
+      vec3 ray=reflect(normalize(navePosition-cameraPosition),vec3(0,1,0));
+      vec2 slope=naveUV(ray.xz)/max(.016,ray.y);
+      vec2 roof=uv+slope*(15.5-navePosition.y);
+      float foot=uv.x+slope.x*(4.72-navePosition.y);
+      float bridge=min(abs(foot)-4.4,min(abs(abs(foot)-34.)-1.28,abs(abs(foot)-64.)-1.18));
+      float sky=(1.-smoothstep(.0,5.5,abs(roof.y)))
+                * smoothstep(naveLimits.x-2.,naveLimits.x+2.,roof.x)
+                * (1.-smoothstep(naveLimits.y-2.,naveLimits.y+2.,roof.x));
+      float edge=smoothstep(2.2,4.0,abs(uv.y));
+      float bay=cos(uv.x*6.283185/7.754);
+      float shopLight=.5+.5*bay;
+      vec2 florist=(uv-vec2(-23.5,-2.95))/vec2(1.36,.67);
+      vec2 display=(uv-vec2(42.,2.98))/vec2(1.36,.67);
+      float contact=exp(-dot(florist,florist))+exp(-dot(display,display));
+      float jointU=abs(fract((uv.x-naveLimits.x)/2.35+.5)-.5)*2.35;
+      float jointV=abs(fract((uv.y+3.05)/2.34+.5)-.5)*2.34;
+      float joint=min(jointU,jointV);
+      float aa=max(.001,fwidth(joint));
+      float line=clamp((.003+.5*aa-joint)/aa,0.,1.)*min(1.,.006/aa);
+      outgoingLight*=1.-edge*(.13+.16*(1.-shopLight))-.46*line-.60*contact;
+      outgoingLight+=vec3(.058,.041,.022)*edge*shopLight;
+      outgoingLight+=vec3(.19,.188,.182)*sky*mix(.23,1.,smoothstep(-1.2,1.4,bridge))
+                    * (1.-.8*ray.y)*(1.-.6*line);
+      #include <opaque_fragment>`);
+  };
+  return material;
+}
+
+// Radial joints in the pale brick intrados and dark bronze transoms are
+// visible above the low counters. Both faces share the existing surface batch.
+function shopTransom(batch, face, left, right, finishes) {
+  const {brick, mortar, liner, frame, pane}=finishes;
+  const span=right-left, rise=1.02, width=.16, spring=3.06;
+  const edge=t=>spring+rise*Math.sin(Math.PI*t);
+  const ring=(t,offset,d)=>{
+    const slope=rise*Math.PI*Math.cos(Math.PI*t)/span;
+    const step=offset/Math.hypot(1,slope);
+    return face.point(left+span*t-step*slope,edge(t)+step,d);
+  };
+  const n=48;
+  for(let i=0; i<n; i++){
+    const a=i/n,b=(i+1)/n;
+    batch.quad(mortar,ring(a,0,.005),ring(b,0,.005),ring(b,width,.005),ring(a,width,.005));
+    const l=a+.00045,r=b-.00045;
+    batch.quad(brick[i%brick.length],ring(l,0,.008),ring(r,0,.008),
+      ring(r,width,.008),ring(l,width,.008));
+    batch.quad(liner,ring(a,0,0),ring(b,0,0),ring(b,0,-.4),ring(a,0,-.4));
+    batch.quad(frame,ring(a,0,-.40),ring(b,0,-.40),ring(b,-.048,-.40),ring(a,-.048,-.40));
+  }
+  face.panel(pane,left,right,spring,4.13,-.45);
+  face.box(frame,left,right,3.045,3.095,-.47,-.385);
+  for(const t of [.29,.70]){
+    const x=left+span*t;
+    face.box(frame,x-.025,x+.025,spring,edge(t),-.465,-.392);
+  }
+}
+
 function steelMember(batch,mat,a,b,r) {
   const axis=b.map((v,i)=>v-a[i]), length=Math.hypot(...axis);
   const side=[-axis[2],0,axis[0]], horizontal=Math.hypot(...side);
@@ -92,21 +173,26 @@ function naveGrille() {
 
 // The renovation view shows galvanized buckets of cut flowers on the first
 // display cart. Keep the stems and merchandise inside its existing footprint.
-function flowerBuckets(batch, cart, solid) {
-  const zinc=solid('#b6b4a7',.43),inside=solid('#414845'),leaf=solid('#486746');
-  const petals=['#a73c38','#e3b851','#e3dfcb','#bc7865'].map(c=>solid(c));
-  const pollen=solid('#b68b40');
-  for(const mat of [leaf,zinc,...petals,pollen]){
+function flowerFinishes(solid) {
+  const zinc=solid('#938e81',.38), interior=solid('#414845'), leaves=solid('#486746');
+  const petals=['#b33742','#f0c655','#e7e2d1','#9789a7','#df9a55'].map(c=>solid(c));
+  const pollen=solid('#c49b43');
+  for(const mat of [leaves,zinc,...petals,pollen]){
     mat.emissive.copy(mat.color);
-    mat.emissiveIntensity=mat===leaf?.25:.50;
+    mat.emissiveIntensity=mat===leaves?.23:mat===zinc?.20:.50;
   }
+  return {zinc,interior,leaves,petals,pollen};
+}
+
+function flowerBuckets(batch,cart,finishes,placements) {
+  const {zinc,interior,leaves:leaf,petals,pollen}=finishes;
   let seed=701;
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-  for(let j=0;j<9;j++){
-    const u=-.83+(j%5)*.39+(j>4?.08:0),d=j<5?.22:-.18;
-    const [bx,,bz]=cart.point(u,0,d),rim=1.31+.04*random();
-    turned(batch,zinc,bx,bz,[[1.09,.069],[rim-.012,.108],[rim-.010,.114],[rim,.112]],12);
-    turned(batch,inside,bx,bz,[[rim-.013,.106],[rim-.013,0]],12);
+  for(const [u,d,base,colour] of placements){
+    const [bx,,bz]=cart.point(u,0,d),rim=base+.21+.05*random();
+    turned(batch,zinc,bx,bz,[[base,.069],[base+.012,.075],[rim-.02,.101],
+      [rim-.014,.110],[rim-.007,.115],[rim,.110]],16);
+    turned(batch,interior,bx,bz,[[rim-.012,.105],[rim-.012,0]],16);
     for(let k=0;k<15;k++){
       const angle=2*Math.PI*(k*.618+random()*.10);
       const dx=Math.cos(angle),dz=Math.sin(angle),extent=.035+random()*.125;
@@ -119,7 +205,7 @@ function flowerBuckets(batch, cart, solid) {
       const tip=[mid[0]+dx*.088,mid[1]+.080,mid[2]+dz*.088];
       batch.quad(leaf,mid,[split[0]-dz*.014,split[1],split[2]+dx*.014],tip,
         [split[0]+dz*.014,split[1],split[2]-dx*.014]);
-      const flower=petals[(j+(k===0?1:0))%petals.length],r=.026+random()*.018;
+      const flower=petals[colour],r=(colour===1?.020:.027)+random()*.018;
       const tilt=.45+random()*.92,ct=Math.cos(tilt),st=Math.sin(tilt);
       const petal=(a,extent,rise)=>{
         const along=Math.cos(a)*extent*ct-rise*st, across=Math.sin(a)*extent;
@@ -135,21 +221,90 @@ function flowerBuckets(batch, cart, solid) {
   }
 }
 
+// At the aisle side of the photographed flower shop, narrow blond-wood
+// trestles step down toward the floor. Keep the display behind the counter line.
+function floristShelves(batch,face,left,right,timber,finishes) {
+  const buckets=[];
+  for(const [offset,width,level,d,colours] of [[.57,2.04,.57,-.43,[1,3,1]],[1.67,1.73,1.00,-.89,[2,0,4]],
+    [3.94,1.43,.76,-.48,[1,1,2]],[4.56,1.19,1.13,-1.03,[2,3,0]]]){
+    const x=left+offset, end=Math.min(x+width,right-.15);
+    face.box(timber,x,end,level-.039,level,d-.21,d+.21);
+    for(const leg of [x+.065,end-.065]){
+      for(const side of [-.16,.16])
+        face.box(timber,leg-.022,leg+.022,.057,level-.035,d+side-.023,d+side+.023);
+      face.box(timber,leg-.022,leg+.022,.25,.28,d-.16,d+.16);
+    }
+    beam(batch,timber,face.point(x+.08,.22,d-.16),face.point(end-.08,level-.05,d-.16),.030);
+    for(let k=0;k<3;k++)buckets.push([x+(end-x)*(k+.5)/3,d,level,colours[k]]);
+  }
+  flowerBuckets(batch,face,finishes,buckets);
+}
+
+function floristWheels(batch,cart,iron,wood) {
+  const axle=.70, height=.493, wheelRadius=.439;
+  for(const side of [-1,1]){
+    const d=side*.45;
+    const circle=(a,r,depth)=>cart.point(axle+r*Math.cos(a),height+r*Math.sin(a),depth);
+    for(let i=0;i<36;i++){
+      const a=i*Math.PI/18,b=(i+1)*Math.PI/18;
+      batch.quad(iron,circle(a,wheelRadius,d-.018),circle(b,wheelRadius,d-.018),
+        circle(b,wheelRadius,d+.018),circle(a,wheelRadius,d+.018));
+      for(const f of [d-.019,d+.019]){
+        batch.quad(wood,circle(a,wheelRadius-.004,f),circle(b,wheelRadius-.004,f),
+          circle(b,wheelRadius-.035,f),circle(a,wheelRadius-.035,f));
+      }
+      if(i%3===0){
+        beam(batch,wood,circle(a,.033,d),circle(a+.047,wheelRadius-.032,d),.024);
+      }
+    }
+    beam(batch,iron,cart.point(axle,height,d-.041),cart.point(axle,height,d+.041),.077);
+    beam(batch,iron,cart.point(axle,height,d),cart.point(axle-.15,.80,d),.027);
+    const caster=-.79;
+    for(const offset of [-.065,.065]){
+      beam(batch,iron,cart.point(caster+offset,.75,d),cart.point(caster+offset*.3,.119,d),.018);
+    }
+    for(let j=0;j<14;j++){
+      const a=j*Math.PI/7,b=(j+1)*Math.PI/7;
+      const wheel=t=>cart.point(caster+.061*Math.cos(t),.119+.061*Math.sin(t),d);
+      batch.triangle(iron,cart.point(caster,.119,d),wheel(a),wheel(b));
+    }
+  }
+}
+
 export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor) {
   const [start,end,front,back]=marketBounds, mid=(front+back)/2;
+  const flowers=flowerFinishes(solid),trestle=solid('#c9a16a');
+  trestle.emissive.set('#70512e');trestle.emissiveIntensity=.42;
   const tile=marketFinish(solid,true),base=solid('#80694f');
   const steel=solid('#454542'),sash=solid('#747672'),glass=solid('#99a8ac',.4);
   const soffit=solid('#e7d7bd'),shop=solid('#61584e'),wood=solid('#a27b55');
-  const seam=solid('#989086'),bridge=solid('#c5baaa');
+  const bridge=solid('#c5baaa');
   const skylight=solid('#c8d9df');skylight.emissive.set('#e8f0ee');skylight.emissiveIntensity=.92;
+  const pane=solid('#a68d69',.24);
+  pane.onBeforeCompile=shader=>{
+    const origin=point(0,0), across=point(0,1);
+    shader.uniforms.naveNormal={value:new THREE.Vector2(across[0]-origin[0],across[1]-origin[1])};
+    shader.vertexShader='varying vec3 transomPosition;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\n transomPosition=(modelMatrix*vec4(position,1.)).xyz;');
+    shader.fragmentShader='uniform vec2 naveNormal; varying vec3 transomPosition;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`vec3 ray=normalize(transomPosition-cameraPosition);
+      float opposite=transomPosition.y+7.7*ray.y/max(.16,abs(dot(ray.xz,naveNormal)));
+      float cornice=smoothstep(4.7,5.2,opposite)*(1.-smoothstep(5.4,6.0,opposite));
+      outgoingLight+=vec3(.11,.092,.066)*(.3+cornice);
+      #include <opaque_fragment>`);
+  };
+  const transom={frame:solid('#514238',.45),pane,mortar:solid('#b6aa95'),
+    brick:['#ddcfb2','#e5d6b9','#dfcdb0','#e9dbc0'].map(col=>solid(col)),liner:soffit};
+  for (const mat of [...transom.brick,transom.mortar]) {
+    mat.emissive.copy(mat.color);
+    mat.emissiveIntensity=.35;
+  }
   const stockedBack=solid('#8b7059'), light=solid('#f7dda4');
   light.emissive.set('#ffe2a5');light.emissiveIntensity=1.45;
   const stock=['#d6a66c','#93604a','#e3c395','#8b9980','#b8ae91'].map(c=>solid(c));
   const slab=(mat,a,b,c,d,y)=>batch.floor(mat,rect(a,b,c,d),y);
-  ground.floor(floor,rect(start-.2,end+.2,front,back),.055);
+  ground.floor(naveStone(floor,point),rect(start-.2,end+.2,front,back),.055);
   for(const [a,b] of [[front-1.76,front],[back,back+1.76]]) slab(floor,start,end,a,b,.05);
-  for(let u=start;u<end;u+=2.35)slab(seam,u,u+.018,front,back,.058);
-  for(let v=front+.8;v<back;v+=2.34)slab(seam,start,end,v,v+.015,.058);
 
   const pitch=(end-start)/26;
   const grilleFrames=[];
@@ -179,26 +334,48 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
           const l=k/12,r=(k+1)/12,x=left+span*l,z=left+span*r;
           batch.quad(tile,wallFace.point(x,arch(l),0),wallFace.point(z,arch(r),0),
             wallFace.point(z,5.1,0),wallFace.point(x,5.1,0));
-          batch.quad(soffit,wallFace.point(x,arch(l),0),wallFace.point(z,arch(r),0),
-            wallFace.point(z,arch(r),-.4),wallFace.point(x,arch(l),-.4));
         }
-        wallFace.box(stockedBack,left,b,.055,4.8,-1.75,-1.69);
+        const floristBay=sign<0 && left<19.5 && b>19.5;
+        wallFace.box(floristBay?flowers.leaves:stockedBack,left,b,.055,4.8,-1.75,-1.69);
         wallFace.box(shop,a,left,.055,4.6,-1.74,-.37);
         wallFace.box(soffit,left,b,3.01,3.09,-1.74,-.24);
         wallFace.box(light,left+.45,b-.45,2.99,3.015,-1.13,-1.05);
-        wallFace.panel(glass,left,b,3.10,4.12,-.45);
-        for(let k=1;k<4;k++)wallFace.box(sash,left+span*k/4-.035,left+span*k/4+.035,3.09,4.10,-.47,-.41);
-        wallFace.box(wood,left+.18,b-.18,.055,.91,-.66,-.17);
-        wallFace.box(base,left+.12,b-.12,.90,1.00,-.71,-.11);
+        shopTransom(batch,wallFace,left,b,transom);
+        if(floristBay) floristShelves(batch,wallFace,left,b,trestle,flowers);
+        else {
+          wallFace.box(wood,left+.18,b-.18,.055,.91,-.66,-.17);
+          wallFace.box(base,left+.12,b-.12,.90,1.00,-.71,-.11);
+        }
+        // The light square lattice can be seen through the ends of the cart.
+        // Width and pitch are scaled to the cart; both panels sit inside the shop.
+        if(sign<0 && left<24.5 && b>24.5){
+          for(const x of [left+.28,left+3.03]){
+            const width=1.12,step=width/8,y=.33,top=y+14*step;
+            for(let i=0;i<=8;i++)
+              wallFace.panel(soffit,x+i*step-.012,x+i*step+.012,y,top,-.23);
+            for(let i=0;i<=14;i++)
+              wallFace.panel(soffit,x-.012,x+width+.012,y+i*step-.012,y+i*step+.012,-.225);
+          }
+        }
+        if(floristBay){
+          for(const x of [left+.12,left+span*.45,b-.15])
+            wallFace.box(wood,x,x+.055,.075,2.92,-1.65,-1.48);
+        }
         for(const y of [1.55,2.26])wallFace.box(wood,left+.12,b-.12,y,y+.07,-1.66,-1.24);
         for(let k=0;k<16;k++){
           const pos=left+.35+(k%8)*span/8, y=k<8?1.62:2.33,mat=stock[(j+Math.floor(k/3))%stock.length];
-          if(j%3===0){
+          if(floristBay){
+            // Terracotta vessels grouped on the dark shelves in the renovation photograph.
+            const [x,,z]=wallFace.point(pos,y,-1.45);
+            const h=.14+.055*(k%3),r=.10+.02*(k%2);
+            turned(batch,stock[k%2],x,z,[[y,r*.64],[y+h-.028,r],[y+h-.028,r+.012],
+              [y+h,r+.012],[y+h,r-.01],[y+h-.045,r-.018]],12);
+          }else if(j%3===0){
             const [x,,z]=wallFace.point(pos,y,-1.45);
             turned(batch,mat,x,z,[[y,.105],[y+.20,.105],[y+.24,.065],[y+.29,.06],[y+.29,0]],8);
           }else wallFace.box(mat,pos,pos+.28+(k%3)*.05,y,y+.19+((k+j)%3)*.07,-1.56,-1.32);
         }
-        for(let k=0;k<3;k++){
+        for(let k=0;!floristBay && k<3;k++){
           const x=left+.83+k*span*.28,mat=stock[(j+k)%stock.length];
           wallFace.box(wood,x-.43,x+.43,1,1.085,-.62,-.17);
           for(let n=0;n<3;n++){
@@ -296,9 +473,10 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
   for(const [u,v] of displayCarts){
     const florist=u===displayCarts[0][0];
     const cart=wall(point(u,v),point(u+1,v));
-    cart.box(florist?steel:wood,-1.07,1.07,.68,1.05,-.42,.42);
+    cart.box(florist?steel:wood,-1.07,1.07,florist?.80:.68,1.05,-.42,.42);
     cart.box(base,-1.12,1.12,1.02,1.09,-.46,.46);
-    for(const x of [-.8,.8]){
+    if(florist) floristWheels(batch,cart,steel,rim);
+    else for(const x of [-.8,.8]){
       cart.box(steel,x-.025,x+.025,.38,.42,-.475,.475);
       for(const d of [-.36,.36]){
         beam(batch,steel,cart.point(x,.40,d),cart.point(x-.15,.69,d),.025);
@@ -307,7 +485,7 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
     }
     for(const x of [-.8,.8])for(const d of [-.45,.45]){
       const circle=(a,r)=>cart.point(x+r*Math.cos(a),.40+r*Math.sin(a),d);
-      for(let i=0;i<16;i++){
+      if(!florist)for(let i=0;i<16;i++){
         const a=i*Math.PI/8,b=(i+1)*Math.PI/8;
         batch.quad(rim,circle(a,.345),circle(b,.345),circle(b,.31),circle(a,.31));
         batch.triangle(rim,cart.point(x,.40,d),circle(a,.31),circle(a+.043,.31));
@@ -315,12 +493,14 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
       cart.box(steel,x-.026,x+.026,1.06,2.12,d-.025,d+.025);
     }
     for(const d of [-.6,.6]){
-      batch.quad(florist?canopy:canvas,cart.point(-1.23,2.23,0),cart.point(1.23,2.23,0),
+      batch.quad(florist?canopy:canvas,cart.point(-1.23,florist?2.155:2.23,0),cart.point(1.23,florist?2.155:2.23,0),
         cart.point(1.23,2.10,d),cart.point(-1.23,2.10,d));
-      cart.panel(canvas,-1.23,1.23,1.99,2.10,d);
+      cart.panel(canvas,-1.23,1.23,florist?2.06:1.99,2.10,d);
     }
     if(florist){
-      flowerBuckets(batch,cart,solid);
+      const buckets=Array.from({length:9},(_,j)=>[-.83+(j%5)*.39+(j>4?.08:0),
+        j<5?.22:-.18,1.09,[0,0,1,2,1,1,3,2,4][j]]);
+      flowerBuckets(batch,cart,flowers,buckets);
       continue;
     }
     for(let j=0;j<11;j++){
