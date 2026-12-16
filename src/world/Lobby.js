@@ -103,6 +103,9 @@ const LOBBY = { minX: -6, maxX: WALL_X, minZ: 1.6, maxZ: FRONT_Z, h: 4.6 };
 const LIFTS = { minX: 4.6, maxX: WALL_X, minZ: -7.0, maxZ: 1.6, ceiling: 3.12, face: 0.26 };
 // East of the lifts' line in front of the car: the reception desk and the tenant lounge.
 const VEST = { minX: WALL_X, maxX: SPEAR_PIERS[4], minZ: 1.9, maxZ: FRONT_Z };
+// Distance from the glass to the outside of the lintel. In IMG_0208 the
+// outer 14 cm (estimated) is brick, with cream lining behind it.
+const DISPLAY_HEAD_DEPTH=.579, DISPLAY_BRICK_RETURN=.14;
 const SPEAR_DISPLAY_BAYS=[
   [SPEAR_PIERS[1]+.63,LEFT_ENTRY[0][0],[-3.25,-.35],[.25,.76]],
   [RIGHT_ENTRY.at(-1)[0],VEST.maxX-.63,[11.6,14.3],[.19,.79]],
@@ -381,7 +384,7 @@ export class Lobby {
         min:new THREE.Vector3(LOBBY.minX,0,LOBBY.minZ),
         max:new THREE.Vector3(TENANT.minX,LOBBY.h,FRONT_Z),
       });
-      for (const metal of [this._chairSteel,this._staffChairSteel,this._receptionFoil,this._amberGlass,this._topiaryOrnaments,this._orchidOrnaments,this._standSteel,...this._windowPlanterFaces]) {
+      for (const metal of [this._chairSteel,this._staffChairSteel,this._staffChairHide,this._receptionFoil,this._amberGlass,this._topiaryOrnaments,this._orchidOrnaments,this._standSteel,...this._windowPlanterFaces]) {
         metal.envMap = this._satin.envMap;
         metal.needsUpdate = true;
       }
@@ -913,12 +916,17 @@ export class Lobby {
       // IMG_0208: both windows are set behind the brick. The narrow dark
       // noses and recessed lights follow the two separate soffits.
       const gasket=new THREE.MeshStandardMaterial({color:'#1d211f',roughness:.88});
-      const soffitFace=new THREE.MeshStandardMaterial({color:'#dbd8ce',emissive:'#615d55',roughness:.87});
+      // Light from the sidewalk lifts the pale paint under these two heads.
+      // The same mottling softens both the diffuse finish and the bounced light.
+      const paint=new THREE.TextureLoader().load(new URL('./textures/spear-window-lining.webp',import.meta.url).href);
+      paint.colorSpace=THREE.SRGBColorSpace;paint.anisotropy=8;
+      const soffitFace=new THREE.MeshStandardMaterial({color:'#e6e5e1',map:paint,
+        emissive:'#aaa9a5',emissiveMap:paint,roughness:.87});
       const baffle=new THREE.LatheGeometry([[.077,.004],[.077,-.002],[.066,-.003],
-        [.062,.004],[.049,.032],[.044,.036]].map(([r,y])=>new THREE.Vector2(r,y)),24);
+        [.062,.004],[.049,.017],[.044,.021]].map(([r,y])=>new THREE.Vector2(r,y)),24);
       const well=new THREE.CircleGeometry(.045,24).rotateX(Math.PI/2);
-      const reflector=new THREE.MeshStandardMaterial({color:'#5a5650',roughness:.65});
-      const revealDepth=.59;
+      const reflector=new THREE.MeshStandardMaterial({name:'Spear display lamp recess',color:'#28292a',roughness:.75});
+      const revealDepth=DISPLAY_HEAD_DEPTH-DISPLAY_BRICK_RETURN+.01;
       for(const [bayStart,bayEnd,mullions,cans] of SPEAR_DISPLAY_BAYS){
         const bayWidth=bayEnd-bayStart, bayMid=(bayStart+bayEnd)/2;
         this._box(bayWidth,.217,.108,bronze,bayMid,2.32,z+.042);
@@ -939,14 +947,16 @@ export class Lobby {
         for(const u of cans){
           const inset=new THREE.Path();inset.absarc(u*bayWidth,.31,.075,0,2*Math.PI,true);
           lining.holes.push(inset);
-          for(const [geometry,material,rise] of [[baffle,gasket,0],[well,reflector,.036]]){
+          for(const [geometry,material,rise] of [[baffle,gasket,0],[well,reflector,.021]]){
             const part=new THREE.Mesh(geometry,material);
             part.position.set(bayStart+u*bayWidth,underside+rise,z+.30);this.group.add(part);
           }
         }
-        const ceiling=new THREE.Mesh(new THREE.ShapeGeometry(lining,18).rotateX(Math.PI/2),soffitFace);
+        const panel=new THREE.ShapeGeometry(lining,18),uv=panel.attributes.uv;
+        for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)/bayWidth,uv.getY(i)/revealDepth);
+        const ceiling=new THREE.Mesh(panel.rotateX(Math.PI/2),soffitFace);
         ceiling.position.set(bayStart,underside,z-.01);this.group.add(ceiling);
-        this._box(bayWidth,.036,.024,bronze,bayMid,L.h-.104,z+revealDepth-.016);
+        this._box(bayWidth,.009,.006,gasket,bayMid,underside-.0005,z+revealDepth-.010);
       }
       this._box(right - left, L.h - portalTop, 0.68, bronze, DOOR_MID, portalTop, z + 0.24);
       this._box(right - left, 0.048, 0.105, steel, DOOR_MID, portalTop - 0.05, z);
@@ -1248,10 +1258,12 @@ export class Lobby {
       minZ:DESK.z+.13,maxZ:DESK.z+.61,top:1.14});
     this._merged(() => {
       this._staffChairSteel = this._satin.clone();
-      this._staffChairSteel.color.set('#999d9f');
+      this._staffChairSteel.color.set('#c5c7c8');
+      this._staffChairSteel.map=null;
       this._staffChairSteel.emissive.set('#222421');
-      this._staffChairSteel.metalness=.76;this._staffChairSteel.roughness=.32;
-      const {chair,shade:chairShade} = receptionChair(this._staffChairSteel);
+      this._staffChairSteel.metalness=.9;this._staffChairSteel.roughness=.19;
+      const {chair,shade:chairShade,hide} = receptionChair(this._staffChairSteel);
+      this._staffChairHide=hide;
       chair.position.set(DESK.x + .56,0,DESK.z - len / 2 - .30);
       chair.rotation.y = -1.23;
       this.group.add(chair);
@@ -1271,7 +1283,8 @@ export class Lobby {
       const stack = new THREE.Box3().setFromObject(parcels,true);
       this.colliders.push({name:'reception parcels',minX:stack.min.x,maxX:stack.max.x,
         minZ:stack.min.z,maxZ:stack.max.z,top:stack.max.y});
-      this._flat(.95,1.26,staffChairMat(),8.75,3.89,.006);
+      const mat=staffChairMat(.95,1.26);
+      mat.position.set(8.75,.002,3.89);this.group.add(mat);
     });
     // In world terms: the ledge faces west at x = DESK.x - 0.55, the bell at the street end.
     this.colliders.push({ minX: DESK.x - 0.55, maxX: DESK.x + 0.75, minZ: DESK.z - len / 2 - 0.05, maxZ: DESK.z + len / 2 + 0.05, top: 1.1, name: 'desk' });
@@ -2191,18 +2204,26 @@ export class Lobby {
 
     // In IMG_0208 both display heads have a soldier course directly over
     // the cream lining. Running bond continues from it up to the ribbon sill.
-    const lintelBase=LOBBY.h-.068, lintelHeight=sillY-lintelBase;
+    const lintelBase=LOBBY.h-.101, lintelHeight=sillY-lintelBase;
     for(const [start,end] of SPEAR_DISPLAY_BAYS){
       const width=end-start,depth=.35;
-      const geo=new THREE.BoxGeometry(width,lintelHeight,depth);
+      // The stepped back leaves space above the four recessed lamp wells.
+      // Extruding this profile also keeps the return and front in one piece.
+      const section=new THREE.Shape();
+      section.moveTo(0,0);section.lineTo(DISPLAY_BRICK_RETURN,0);
+      section.lineTo(DISPLAY_BRICK_RETURN,.044);section.lineTo(depth,.044);
+      section.lineTo(depth,lintelHeight);section.lineTo(0,lintelHeight);section.closePath();
+      const geo=new THREE.ExtrudeGeometry(section,{depth:width,bevelEnabled:false});
+      geo.rotateY(Math.PI/2);
       const {position,uv,normal}=geo.attributes;
       for(let i=0;i<uv.count;i++){
-        const along=Math.abs(normal.getX(i))>.5 ? position.getZ(i)+depth/2 : position.getX(i)+width/2;
-        const up=position.getY(i)+lintelHeight/2;
-        uv.setXY(i,along/ENTRY_BRICK_WIDTH,(up+ENTRY_BRICK_WIDTH/4)/LOBBY.h);
+        const inset=-position.getZ(i),up=position.getY(i);
+        const along=Math.abs(normal.getX(i))>.5?depth-inset:position.getX(i);
+        const v=.183+up-(normal.getY(i)<-.5?inset:0);
+        uv.setXY(i,along/ENTRY_BRICK_WIDTH,v/LOBBY.h);
       }
       const lintel=new THREE.Mesh(geo,this._entryBrick);
-      lintel.position.set((start+end)/2,lintelBase+lintelHeight/2,FRONT_Z+.579-depth/2);
+      lintel.position.set(start,lintelBase,FRONT_Z+DISPLAY_HEAD_DEPTH);
       lintel.castShadow=lintel.receiveShadow=true;this.group.add(lintel);
     }
     // Flush folded-metal panels line the recess above the doors. A separate glass

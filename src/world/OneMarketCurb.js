@@ -104,15 +104,30 @@ export function buildOneMarketCurb(batch,wall,solid,paving,buildingWalk) {
   }
 
   const h=hydrant, nozzle=wall([h.x,h.z],[h.x-1,h.z-.02]);
-  turned(batch,white,h.x,h.z,[[.012,.146],[.041,.153],[.066,.123],[.12,.105],
-    [.38,.095],[.52,.112],[.55,.138],[.585,.138],[.60,.118],[.65,.083],[.67,.034]],14);
-  turned(batch,white,h.x,h.z,[[.665,.043],[.71,.037],[.71,0]],6);
+  // From the bocce courts the bonnet reads blue above a dark projecting
+  // lip. The cylindrical white barrel continues almost to the pavement.
+  // Dimensions are estimated from its silhouette beside the parking meter.
+  const bonnet=solid('#245497',.54),rim=solid('#203e65',.62);
+  turned(batch,white,h.x,h.z,[[.012,.150],[.024,.153],[.040,.145],[.079,.138],
+    [.430,.137],[.484,.142],[.504,.158],[.516,.164],[.532,.163]],32);
+  turned(batch,rim,h.x,h.z,[[.528,.162],[.533,.179],[.542,.183],[.551,.183]],32);
+  turned(batch,bonnet,h.x,h.z,[[.551,.183],[.561,.178],[.566,.159],
+    [.589,.151],[.626,.138],[.655,.122],[.680,.095],[.693,.050],[.695,.025]],32);
+  turned(batch,bonnet,h.x,h.z,[[.692,.029],[.704,.027],[.708,.022],[.708,0]],6);
+  const neck=[[.117,.060],[.150,.067],[.161,.074],[.175,.074],[.183,.061],
+    [.193,.057],[.201,.043],[.209,.033]];
   for(const side of [-1,1]){
-    const ring=(u,r,i)=>nozzle.point(side*u,.405+r*Math.cos(i*Math.PI/5),r*Math.sin(i*Math.PI/5));
-    const neck=[[.076,.069],[.138,.074],[.142,.087],[.17,.087],[.185,.062],[.207,.043]];
-    for(let j=1;j<neck.length;j++)for(let i=0;i<10;i++){
+    const ring=(u,r,i)=>nozzle.point(side*u,.335+r*Math.cos(i*Math.PI/8),r*Math.sin(i*Math.PI/8));
+    for(let j=1;j<neck.length;j++)for(let i=0;i<16;i++){
       batch.quad(white,ring(...neck[j-1],i),ring(...neck[j],i),ring(...neck[j],i+1),ring(...neck[j-1],i+1));
     }
-    for(let i=0;i<10;i++)batch.triangle(white,ring(.207,0,0),ring(.207,.043,i),ring(.207,.043,i+1));
+    for(let i=0;i<16;i++)batch.triangle(white,ring(.209,0,0),ring(.209,.033,i),ring(.209,.033,i+1));
+  }
+  // Small grey boss facing the courts, between the pale side outlets.
+  const boss=[[.127,.045],[.141,.048],[.155,.044],[.165,.031],[.172,.025],[.172,0]];
+  const ring=(d,r,i)=>nozzle.point(r*Math.cos(i*Math.PI/8),.326+r*Math.sin(i*Math.PI/8),d);
+  for(let j=1;j<boss.length;j++)for(let i=0;i<16;i++){
+    batch.quad(j<3?white:steel,ring(...boss[j-1],i),ring(...boss[j-1],i+1),
+      ring(...boss[j],i+1),ring(...boss[j],i));
   }
 }
