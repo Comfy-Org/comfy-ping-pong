@@ -271,6 +271,55 @@ function floristWheels(batch,cart,iron,wood) {
   }
 }
 
+// Looking along the nave, each full bay has a swept iron knee against the
+// cream pier. The seat and section are scaled from the renovation photograph.
+function arcadeKnees(parent,point,pitch,steel) {
+  const [start,,front,back]=marketBounds;
+  const path=new THREE.CubicBezierCurve(
+    new THREE.Vector2(.105,7.34),new THREE.Vector2(.11,10.96),
+    new THREE.Vector2(.28,13.02),new THREE.Vector2(1.90,14.65));
+  // Across the flange and through the web, in metres.
+  const profile=[[-.067,-.091],[.067,-.091],[.067,-.079],[.009,-.079],
+    [.009,.079],[.067,.079],[.067,.091],[-.067,.091],[-.067,.079],
+    [-.009,.079],[-.009,-.079],[-.067,-.079]];
+  const vertices=[];
+  const ring=t=>{
+    const p=path.getPoint(t),d=path.getTangent(t);
+    return profile.map(([x,n])=>[x,p.y-n*d.x,p.x+n*d.y]);
+  };
+  let previous=ring(0);
+  for(let i=1;i<=18;i++){
+    const current=ring(i/18);
+    for(let j=0;j<profile.length;j++){
+      const k=(j+1)%profile.length;
+      vertices.push(...previous[j],...current[j],...current[k],
+        ...previous[j],...current[k],...previous[k]);
+    }
+    previous=current;
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geo.computeVertexNormals();
+  const count=25*2,mat=steel.clone();
+  mat.side=THREE.DoubleSide;mat.color.set('#5d554c');mat.roughness=.57;
+  const ribs=new THREE.InstancedMesh(geo,mat,count);
+  const shoes=new THREE.InstancedMesh(new THREE.BoxGeometry(.23,.56,.125),mat,count);
+  ribs.name='Marketplace curved iron roof supports';
+  shoes.name='Marketplace roof support seats';
+  let n=0;
+  for(const [wall,sign] of [[front,1],[back,-1]]){
+    for(let i=1;i<=25;i++){
+      const u=start+i*pitch,[x,z]=point(u,wall),[vx,vz]=point(u,wall+sign);
+      const inward=new THREE.Vector3(vx-x,0,vz-z).normalize();
+      const pose=new THREE.Matrix4().makeBasis(new THREE.Vector3(inward.z,0,-inward.x),
+        new THREE.Vector3(0,1,0),inward);
+      ribs.setMatrixAt(n,pose.setPosition(x,0,z));
+      shoes.setMatrixAt(n,pose.setPosition(x+.056*inward.x,7.33,z+.056*inward.z));
+      n++;
+    }
+  }
+  ribs.computeBoundingSphere();shoes.computeBoundingSphere();parent.add(ribs,shoes);
+}
+
 export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor) {
   const [start,end,front,back]=marketBounds, mid=(front+back)/2;
   const flowers=flowerFinishes(solid),trestle=solid('#c9a16a');
@@ -279,6 +328,13 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
   const steel=solid('#454542'),sash=solid('#747672'),glass=solid('#99a8ac',.4);
   const soffit=solid('#e7d7bd'),shop=solid('#61584e'),wood=solid('#a27b55');
   const bridge=solid('#c5baaa');
+  const railGlass=new THREE.MeshStandardMaterial({color:'#d2cebd',metalness:.10,roughness:.19,
+    emissive:'#c8baa5',emissiveIntensity:.36,transparent:true,opacity:.28,
+    depthWrite:false,side:THREE.DoubleSide});
+  railGlass.forceSinglePass=true;
+  const galleryWall=solid('#e0d6c7'),bronze=solid('#82745f',.34);
+  galleryWall.emissive.set('#9d9385');galleryWall.emissiveIntensity=.42;
+  bronze.emissive.set('#52483d');bronze.emissiveIntensity=.30;
   const skylight=solid('#c8d9df');skylight.emissive.set('#e8f0ee');skylight.emissiveIntensity=.92;
   const pane=solid('#a68d69',.24);
   pane.onBeforeCompile=shader=>{
@@ -386,7 +442,8 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
         }
       }
       // Upper arcade and iron grilles, seen through second-floor cutouts.
-      wallFace.box(tile,a,b,5.1,7.0,-.52,0);
+      wallFace.box(galleryWall,a,b,5.1,7.0,-.58,-.48);
+      wallFace.box(steel,a,b,4.96,5.10,-.10,.01);
       wallFace.box(soffit,a,b,5.06,5.26,-.08,.32);
       wallFace.box(base,a,b,6.82,6.94,-.05,.15);
       wallFace.box(tile,a,a+.54,6.95,12.8,-.58,0);
@@ -401,15 +458,24 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
       const anchor=wallFace.point(center,(spring+rad+grilleSill)/2,-.064);
       grilleFrame.setPosition(...anchor);
       grilleFrames.push(grilleFrame);
-      // Paired dark balusters break the pale band immediately below each arch.
+      // In the renovation view the slender bronze rail is set forward of a
+      // pale gallery wall. Some panels reveal the recessed, shaded opening.
       for(let k=0;k<4;k++){
-        const l=a+.14+k*pitch/4,r=l+pitch/4-.10;
-        wallFace.panel(bridge,l,r,5.31,6.69,.034);
-        wallFace.box(sash,l,l+.043,5.30,6.72,.036,.077);
+        const l=a+.022+k*pitch/4,r=a+(k+1)*pitch/4-.022;
+        if((j*4+k)%7===2 || (j*4+k)%7===3){
+          wallFace.panel(bridge,l+.048,r-.048,5.28,6.65,-.465);
+          wallFace.box(base,l+.048,r-.048,6.52,6.62,-.46,-.38);
+        }
+        wallFace.panel(railGlass,l,r,5.25,6.58,.125);
+        wallFace.box(bronze,l-.022,l+.009,5.24,6.66,.107,.152);
+        wallFace.box(steel,l-.031,l+.018,5.24,5.30,.088,.16);
       }
-      wallFace.box(soffit,a,b,6.68,6.78,.02,.14);
+      wallFace.box(bronze,a,b,6.59,6.635,.100,.162);
+      wallFace.box(soffit,a,b,6.77,6.88,-.48,.10);
+      wallFace.box(soffit,a,b,6.88,6.97,-.49,.20);
     }
   }
+  arcadeKnees(parent,point,pitch,steel);
   const grilles=new THREE.InstancedMesh(
     new THREE.PlaneGeometry(2*radius,spring+radius-grilleSill),naveGrille(),grilleFrames.length);
   grilles.name='Marketplace arched lattice windows';
@@ -462,9 +528,21 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
   for(const [u,half] of [[-64,1.18],[-34,1.28],[0,4.4],[34,1.28],[64,1.18]]){
     const cross=wall(point(u,front),point(u,back));
     cross.box(bridge,0,cross.length,4.72,5.16,-half,half);
-    for(const d of [-half,half]){
-      cross.box(sash,0,cross.length,6.07,6.13,d-.032,d+.032);
-      for(let q=.1;q<cross.length;q+=.4)cross.box(sash,q-.022,q+.022,5.16,6.08,d-.024,d+.024);
+    for(const side of [-1,1]){
+      const d=side*half,edge=d+side*.018;
+      // The dark fascia sits between a pale lower lip and a narrow deck edge.
+      cross.box(steel,0,cross.length,4.81,5.075,edge-.022,edge+.022);
+      cross.box(soffit,0,cross.length,4.72,4.77,edge-.034,edge+.034);
+      cross.box(sash,0,cross.length,5.10,5.16,edge-.035,edge+.035);
+      cross.box(sash,0,cross.length,6.07,6.115,d-.031,d+.031);
+      const panels=Math.ceil(cross.length/1.18);
+      for(let i=0;i<=panels;i++){
+        const q=.045+(cross.length-.09)*i/panels;
+        cross.box(steel,q-.022,q+.022,5.16,6.09,d-.022,d+.022);
+        cross.box(sash,q-.045,q+.045,5.16,5.20,d-.034,d+.034);
+      }
+      for(const y of [5.36,5.56,5.76,5.96])
+        cross.box(sash,0,cross.length,y-.007,y+.007,d-.008,d+.008);
     }
   }
   const canvas=solid('#8a493f'),rim=solid('#806344');
