@@ -67,6 +67,13 @@ const KINDS = {
     cowl: 1.5, roofF: 2.2, roofR: 4.22, deckZ: 4.5, bpillar: 0.56,
     lights: 'suv', hatch: true,
   },
+  // Short, upright car behind the Spear bicycle stand in IMG_0212.
+  // Wheelbase, overhangs and roof height estimated against the bicycle wheels.
+  curbWagon: {
+    L:4.18,W:1.80,H:1.60,wb:2.55,fo:.82,r:.328,tw:.212,clr:.205,
+    nose:.855,belt:1.005,deck:1.014,cowl:1.20,roofF:1.83,roofR:3.86,
+    deckZ:4.07,bpillar:.53,lights:'pillar',hatch:true,
+  },
   // Ford Explorer-ish mid-size SUV.
   suvL: {
     L: 5.05, W: 1.99, H: 1.78, wb: 3.02, fo: 0.92, r: 0.39, tw: 0.26, clr: 0.32,
@@ -165,14 +172,15 @@ export function makeCar(i, opts = {}) {
   const body = new THREE.Mesh(g.body, cache.get(key));
   body.castShadow = true;
   body.receiveShadow = true;
-  const cabinGlass = (k.autonomous || k.pickup) ? finishes?.tintedGlass : finishes?.glass;
+  const cabinGlass = (k.autonomous || k.pickup || k.lights==='pillar') ? finishes?.tintedGlass : finishes?.glass;
   const glass = new THREE.Mesh(g.glass, k.bus ? (finishes?.busGlass ?? mats.glass) : (cabinGlass ?? mats.cabinGlass));
   const occupied = opts.driver && !k.bus && !k.autonomous;
   if (occupied && !g.occupiedTrim) g.occupiedTrim = merge([g.trim, driverGeometry(k)]);
   const trim = new THREE.Mesh(occupied ? g.occupiedTrim : g.trim, mats.trim);
   trim.castShadow = true;
   trim.receiveShadow = true;
-  const lights = new THREE.Mesh(g.lights, opts.parked && !opts.driver ? mats.trim : mats.lights);
+  const parkedLens=k.lights==='pillar' ? finishes?.parkedLens ?? mats.trim : mats.trim;
+  const lights = new THREE.Mesh(g.lights, opts.parked && !opts.driver ? parkedLens : mats.lights);
   if (!g.shadowMaterial) {
     g.shadowMaterial = mats.shadow.clone();
     g.shadowMaterial.map = vehicleShadowTexture(k.W, k.L, k.W / 2 - k.tw / 2 - .04, axles(k));
@@ -219,6 +227,8 @@ export class VehicleFinishes {
       color: '#293545', reflectivity: 0.34, opacity: 0.86, side: THREE.FrontSide,
     });
     this.busGlass = reflections.glass(viewpoint, { color: '#26343d', reflectivity: 0.45 });
+    this.parkedLens=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.23,
+      metalness:.08,clearcoat:.9,clearcoatRoughness:.13,envMap:this.envMap});
     this.rackMetal=mats.rackMetal.clone();
     this.rackMetal.envMap=this.envMap;
     this.paints = new Map();
@@ -226,7 +236,7 @@ export class VehicleFinishes {
 
   setEnvironment(texture) {
     this.envMap = texture;
-    for (const material of [this.glass, this.tintedGlass, this.busGlass, this.rackMetal, ...this.paints.values()]) {
+    for (const material of [this.glass, this.tintedGlass, this.busGlass, this.rackMetal, this.parkedLens, ...this.paints.values()]) {
       material.envMap = texture;
       material.needsUpdate = true;
     }
@@ -248,6 +258,7 @@ function vehiclePaint(color, envMap, k) {
     color, roughness: 0.26, metalness: 0.50, clearcoat: 1, clearcoatRoughness: 0.082,
     envMap: envMap ?? null, envMapIntensity: 1.55,
   });
+  if(k.lights==='pillar')material.defines={...material.defines,SPEAR_FUEL_DOOR:1};
   const front = k.L / 2 - k.cowl - 0.08;
   const pillar = k.workRack ? k.L/2-k.deckZ+.04 : k.van ? k.L / 2 - k.deckZ : (k.L - k.roofF - k.roofR) / 2 + 0.1;
   const rear = k.pickup ? k.L/2-k.deckZ+.04 : k.van ? pillar - 1.3 : axles(k)[1] + k.r + 0.12;
@@ -281,6 +292,12 @@ function vehiclePaint(color, envMap, k) {
       float cab = doorGap(p,doorEdges.y,doorEdges.z) * (1.0-smoothstep(doorHeights.y-0.028,doorHeights.y,p.y));
       float back = doorGap(p,rear,doorEdges.y) * (1.0-smoothstep(cargoTop-0.028,cargoTop,p.y));
       float gap = max(cab,back) * smoothstep(0.82,0.91,abs(panelPosition.x)/doorWidth);
+      #ifdef SPEAR_FUEL_DOOR
+        float circle=abs(length(p-vec2(-1.19,.856))-.104);
+        float aa=max(fwidth(circle),.0005);
+        float fuel=clamp((.0018+.5*aa-circle)/aa,0.,1.);
+        gap=max(gap,fuel*smoothstep(.84,.92,panelPosition.x/doorWidth));
+      #endif
       outgoingLight *= 1.0 - 0.80*gap;
       #include <opaque_fragment>
     `);
@@ -579,7 +596,7 @@ function deform(geo, k) {
   const belt = k.belt, top = k.H;
   const axlesZ = k.van || k.bus ? null : axles(k);
   const stamp = new THREE.Vector3();
-  const lean = k.bus ? 0.025 : k.van ? 0.08 : 0.14;
+  const lean = k.bus ? 0.025 : k.van || k.lights==='pillar' ? 0.08 : 0.14;
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i), z = p.getZ(i);
     const e = Math.min(1, Math.max(0, (Math.abs(z) - (half - rz)) / rz));
@@ -855,6 +872,15 @@ function buildCar(k) {
   const sideX = gw / 2;
   const bz = k.van ? deckZ : (z(k.roofF) + z(k.roofR)) / 2 + 0.1;
   const seal = inset(gh, 0.045), win = inset(gh, 0.065);
+  if(k.lights==='pillar'){
+    // The rear side glass finishes forward of the lamp-bearing pillar.
+    for(const outline of [seal,win]){
+      outline[0][0]+=.30;
+      outline.at(-1)[0]+=.29;
+      outline.at(-2)[0]+=.22;
+      outline.at(-3)[0]+=.10;
+    }
+  }
   for (const side of [-1, 1]) {
     const panel = (points, lift) => sidePanel(points, side * (sideX + lift), side);
     for (let i = 0; i < gh.length; i++) {
@@ -1107,6 +1133,53 @@ function buildCar(k) {
   const th = k.van ? 0.55 : 0.12;
   for (const s of [-1, 1]) {
     const tx = s * (W / 2 - (ev ? 0.3 : 0.22));
+    if (k.lights==='pillar') {
+      // Red lens wraps from the side stamping onto the sloped hatch edge.
+      // Stay on the same undeformed corner as the glass, then bend all the
+      // lamp parts with the surrounding body in the regular finishing pass.
+      const top=gh.at(-1), bottom=gh[0];
+      const corner=(v)=>lerp2(bottom,top,v);
+      // Cross sections carry the face around the corner without a painted
+      // strip between side and back. Small ribs sit under the clear lens.
+      const points=[],indices=[],colors=[],tintColor=new THREE.Color();
+      const rows=28,columns=10;
+      for(let i=0;i<=rows;i++){
+        const v=i/rows, [zz,y]=corner(.014+.97*v);
+        const crown=Math.sin(Math.PI*v)**.42;
+        const depth=.062+.111*crown, width=.048+.099*crown;
+        for(let j=0;j<=columns;j++){
+          let x,dz;
+          if(j<4){
+            x=sideX+.008+.025*j/4;
+            dz=THREE.MathUtils.lerp(depth,.027,j/4);
+          }else if(j<=7){
+            const a=(j-4)*Math.PI/6;
+            x=sideX-.024+.057*Math.cos(a);
+            dz=.027-.057*Math.sin(a);
+          }else{
+            const t=(j-7)/(columns-7);
+            x=sideX-THREE.MathUtils.lerp(.024,width,t);
+            dz=-.030+.020*t;
+          }
+          points.push(s*x,y+.055*(1-(x/sideX)**2)*v,zz+dz);
+          const thinRib=(i%3===0 && i>2 && i<25);
+          const clear=j===8 && i>9 && i<20;
+          tintColor.set(clear ? '#cca99e' : thinRib ? '#c03940' : '#a41f2d');
+          colors.push(tintColor.r,tintColor.g,tintColor.b);
+          if(i && j){
+            const n=i*(columns+1)+j,above=n-columns-1;
+            indices.push(above-1,above,n-1,above,n,n-1);
+          }
+        }
+      }
+      const lamp=new THREE.BufferGeometry();
+      lamp.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+      lamp.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+      lamp.setIndex(indices);lamp.computeVertexNormals();
+      if(s<0)flip(lamp);
+      stops.push(lamp);
+      continue;
+    }
     if (k.pickup) {
       // The upright lens wraps onto the end of the bedside. Its reverse
       // and brake inserts fit within the same narrow housing.
@@ -1152,7 +1225,7 @@ function buildCar(k) {
     ...parts,
     ...lampGeometry(lights, stops, k),
     shadow: blobGeo(k),
-    wheel: wheelGeo(k.r, k.tw, true, k.autonomous || k.pickup),
+    wheel: wheelGeo(k.r, k.tw, true, k.autonomous || k.pickup || k.lights==='pillar'),
     wheelAt: [-1, 1].flatMap((s) => [zf, zr].map((zz) => [s * (W / 2 - k.tw / 2 - 0.04), zz])),
   };
 }

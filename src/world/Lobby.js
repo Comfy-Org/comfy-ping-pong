@@ -347,11 +347,14 @@ export class Lobby {
         mat.envMap = this._roomReflection.texture;
         mat.needsUpdate = true;
       }
-      // Reproject the room capture from its eye to each walnut blade.
-      applyRoomProbe(this._finWood, this._roomReflection.texture, new THREE.Vector3(4.9, 1.6, 2.65), {
-        min: new THREE.Vector3(LOBBY.minX, 0, LOBBY.minZ),
-        max: new THREE.Vector3(TENANT.minX, LOBBY.h, FRONT_Z),
-      });
+      // Reproject the existing room capture at each walnut blade and at the
+      // tabletop so the window highlights follow a walking viewer.
+      for(const material of [this._finWood,this._loungeTableTop]){
+        applyRoomProbe(material,this._roomReflection.texture,new THREE.Vector3(4.9,1.6,2.65),{
+          min:new THREE.Vector3(LOBBY.minX,0,LOBBY.minZ),
+          max:new THREE.Vector3(TENANT.minX,LOBBY.h,FRONT_Z),
+        });
+      }
       applyRoomProbe(this._receptionFoil,this._roomReflection.texture,new THREE.Vector3(4.9,1.6,2.65),{
         min:new THREE.Vector3(LOBBY.minX,0,LOBBY.minZ),
         max:new THREE.Vector3(TENANT.minX,LOBBY.h,FRONT_Z),
@@ -1243,7 +1246,12 @@ export class Lobby {
     for (const map of [color, relief]) map.repeat.set(RUG.w / .46, RUG.d / .41);
     const pile = new THREE.MeshStandardMaterial({ map: color, bumpMap: relief,
       bumpScale: .0028, roughness: .98 });
-    this._flat(RUG.w, RUG.d, pile, RUG.x, RUG.z, .005);
+    // A separate UV set keeps contact under the fixed chairs and pedestal
+    // while the cut-pile swatch repeats at its measured scale.
+    pile.aoMap=new THREE.TextureLoader().load(new URL('./textures/reception-rug-contact.webp',import.meta.url).href);
+    pile.aoMap.channel=1;
+    const rug=this._flat(RUG.w,RUG.d,pile,RUG.x,RUG.z,.005);
+    rug.geometry.setAttribute('uv1',rug.geometry.getAttribute('uv').clone());
     const { x, z } = RUG;
     // The chair feet reflect the rug at a low angle; these sleeves are
     // darker than the brushed metal on the elevator across the room.
@@ -1256,17 +1264,19 @@ export class Lobby {
     this._loungeChair(x - 1.15, z + 0.75, Math.PI / 2, chair);
     this._loungeChair(x + 1.15, z - 0.45, -Math.PI / 2, chair);
     this._loungeChair(x + 1.15, z + 0.75, -Math.PI / 2, chair);
-    // The plain low table sits between the upholstered chairs.
-    const dark = new THREE.MeshStandardMaterial({ color: '#242423', roughness: .52 });
-    const edge = [[0,-.018],[.492,-.018],[.5,-.011],[.5,.008],[.495,.014],[0,.014]];
-    const top = new THREE.LatheGeometry(edge.map(([r,y]) => new THREE.Vector2(r,y)),48);
-    const t = new THREE.Mesh(top, dark);
-    t.position.set(x, 0.4, z + 0.15);
-    t.castShadow = t.receiveShadow = true;
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.38, 24), dark);
-    leg.position.set(x, 0.19, z + 0.15);
-    leg.castShadow = true;
-    g.add(t, leg);
+    // IMG_0209 shows a thin satin top over a dark, nearly cylindrical foot.
+    // The seat cushion gives a scale for the thickness and pedestal taper.
+    const dark=new THREE.MeshStandardMaterial({color:'#282723',metalness:.28,roughness:.53});
+    this._loungeTableTop=new THREE.MeshStandardMaterial({color:'#373632',metalness:.43,
+      roughness:.30,envMapIntensity:.84});
+    const edge=[[0,-.012],[.480,-.012],[.497,-.007],[.501,-.002],[.501,.004],[.498,.008],[0,.008]];
+    const t=new THREE.Mesh(new THREE.LatheGeometry(edge.map(([r,y])=>new THREE.Vector2(r,y)),64),this._loungeTableTop);
+    t.position.set(x,.401,z+.15);
+    const base=[[0,.006],[.228,.006],[.234,.011],[.235,.022],[.213,.357],[.219,.376],[.254,.383],[.254,.390],[0,.390]];
+    const leg=new THREE.Mesh(new THREE.LatheGeometry(base.map(([r,y])=>new THREE.Vector2(r,y)),48),dark);
+    leg.position.set(x,0,z+.15);
+    t.castShadow=t.receiveShadow=leg.castShadow=leg.receiveShadow=true;
+    g.add(t,leg);
     this.colliders.push({ minX: x - 0.5, maxX: x + 0.5, minZ: z - 0.35, maxZ: z + 0.65, top: 0.45, name: 'table' });
     // IMG_0208 shows the warm openwork panel through the left display bay.
     // It occupies the window end of the wall, beyond the playable directory.
@@ -3118,7 +3128,7 @@ export class Lobby {
     // The two cars seen together from the entrance in Matt's curbside photo.
     const entranceCars = [
       { kind: 'sedan', color: '#74807f' },
-      { kind: 'suv', color: '#77716a' },
+      { kind: 'curbWagon', color: '#888077' },
     ];
     parked.forEach(([x, z, ry, model], i) => {
       const options = model ?? entranceCars[i] ?? {};

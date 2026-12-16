@@ -8,7 +8,7 @@ const bladeShapes = [
 ];
 
 function leafAtlas() {
-  const width = 96, height = 384;
+  const width = 112, height = 384;
   const canvas = document.createElement('canvas');
   canvas.width = width * bladeShapes.length;
   canvas.height = height;
@@ -26,12 +26,16 @@ function leafAtlas() {
         + 0.65 * Math.sin(x * 0.85 + Math.cos(y * 0.38)) * Math.cos(warp * 0.70);
       const light = THREE.MathUtils.smoothstep(mottling, 0.01, 1.85);
       const rib = 2.4 * Math.sin(x * 1.2 + Math.sin(y * 0.014));
-      const edge = 1 - THREE.MathUtils.smoothstep(Math.min(u, 1-u),
-        0.023 + .012 * Math.sin(y*.025 + phase), 0.055 + 0.020 * Math.sin(y * 0.035 + phase));
-      const offset = (x + y * canvas.width) * 4;
-      pixels.data[offset] = THREE.MathUtils.lerp(33 + 42 * light + rib, 183 + 31 * light, edge);
-      pixels.data[offset+1] = THREE.MathUtils.lerp(48 + 45 * light + rib, 174 + 30 * light, edge);
-      pixels.data[offset+2] = THREE.MathUtils.lerp(35 + 33 * light + rib, 113 + 30 * light, edge);
+      // Variable yellow-green margins follow the length of the sword leaf.
+      // The two sides of one leaf seldom carry equally wide stripes.
+      const margin=.069+.023*Math.sin(phase+2.3*(u>.5)+y*.010)
+        +.013*Math.sin(y*.046+phase+4*u);
+      const edge=1-THREE.MathUtils.smoothstep(Math.min(u,1-u),margin-.015,margin+.016);
+      const fleck=.5+.5*Math.sin(y*.16+phase)*Math.sin(x*1.19+y*.025);
+      const offset=(x+y*canvas.width)*4;
+      pixels.data[offset]=THREE.MathUtils.lerp(39+38*light+rib,179+39*fleck,edge);
+      pixels.data[offset+1]=THREE.MathUtils.lerp(51+40*light+rib,166+36*fleck,edge);
+      pixels.data[offset+2]=THREE.MathUtils.lerp(34+30*light+rib,60+31*fleck,edge);
       pixels.data[offset+3] = 255;
     }
   }
@@ -44,21 +48,22 @@ function leafAtlas() {
 
 function bladeGeometry(shape, tile) {
   const positions = [], uvs = [], colors = [], indices = [];
-  const segments = 7;
+  const segments = 10;
   for (let row = 0; row <= segments; row++) {
     const t = row / segments;
     // Narrow basal sheaths leave the river stones visible between rosettes.
     const shoulder = THREE.MathUtils.smoothstep(t, -.03, .22);
-    const tip = 1-THREE.MathUtils.smoothstep(t,.42,1);
+    const tip = (1-t**(2.9+.20*tile))**1.14;
     const halfWidth = .0009 + (.043+.003*tile)*(.34+.66*shoulder)*tip;
     const turn = shape.turn * t * (.39 + .73*t);
-    const centerX = shape.sway * (Math.sin(t * Math.PI * 1.45) - t * 0.35);
+    const centerX = shape.sway*(.72*Math.sin(t*Math.PI*1.30)-.42*t)
+      +.018*Math.sin(2.4*tile+t*9)*t*t;
     const centerZ = shape.bend * (t*t + 0.32 * Math.sin(2 * Math.PI * t));
     for (const side of [-1, -.60, 0, .60, 1]) {
       const dx = side * halfWidth;
       // Rolled margins turn away from the window while the flatter faces
       // on either side of the central rib catch its long, narrow reflection.
-      const fold = halfWidth * (side===0 ? .70-.44*t : Math.abs(side)<1 ? .23-.18*t : .14*Math.sin(Math.PI*t));
+      const fold = halfWidth * (side===0 ? .47-.26*t : Math.abs(side)<1 ? .15-.10*t : .14*Math.sin(Math.PI*t));
       positions.push(centerX + dx * Math.cos(turn) + fold * Math.sin(turn), t,
         centerZ - dx * Math.sin(turn) + fold * Math.cos(turn));
       // Inner folds sit in the shade of the rosette. Exposed tips catch
@@ -116,7 +121,7 @@ export function addSnakePlanting(group, beds, random) {
         const spread = j/7;
         const yaw = angle + j * 2.40 + random()*0.38;
         place(bed, run + 0.026*spread*Math.sin(yaw), cross + 0.026*spread*Math.cos(yaw), 0.585);
-        const outerArc=spread*spread*(.22+random()*.51);
+        const outerArc=spread*spread*(.13+random()*.39);
         pose.rotation.set(.025+outerArc, yaw, (random()-.5)*(.12+.24*spread));
         pose.scale.set(0.68 + spread*0.38 + random()*0.28,
           height * (0.98 - spread*0.44 + (random()-0.5)*0.17), 0.57 + random()*0.48);
@@ -128,7 +133,7 @@ export function addSnakePlanting(group, beds, random) {
 
   const map=leafAtlas();
   const leaf = new THREE.MeshStandardMaterial({ map, vertexColors:true, roughness:.40, envMapIntensity:.64, side:THREE.DoubleSide,
-    emissiveMap:map, emissive:'#635f51', emissiveIntensity:.31 });
+    emissiveMap:map, emissive:'#867e51', emissiveIntensity:.37 });
   bladeShapes.forEach((shape, index) => {
     const leaves = new THREE.InstancedMesh(bladeGeometry(shape, index), leaf, blades[index].length);
     blades[index].forEach((matrix, i) => leaves.setMatrixAt(i, matrix));

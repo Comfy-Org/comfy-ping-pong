@@ -43,6 +43,7 @@ function armShell() {
     const shoulder = THREE.MathUtils.smoothstep(Math.abs(angle), 0.81, 1.70);
     const crown = 0.955 - 0.425*shoulder - 0.155*THREE.MathUtils.smoothstep(Math.abs(angle), 1.94, 2.89);
     const bottom = 0.245 + 0.072*shoulder;
+    const arm = Math.exp(-((Math.abs(angle)-1.96)**2)/.20);
     const sin = Math.sin(angle), cos = Math.cos(angle);
     const sideX = Math.sign(sin)*Math.pow(Math.abs(sin), 0.79);
     const sideZ = -Math.sign(cos)*Math.pow(Math.abs(cos), 0.65);
@@ -50,7 +51,7 @@ function armShell() {
       const a = 2*Math.PI*j/sides;
       const height = (1+Math.sin(a))/2;
       const padding = Math.cos(a)*0.043;
-      vertices.push(sideX*(0.343 + 0.048*height + padding),
+      vertices.push(sideX*(0.326 + 0.066*height + .026*arm + padding),
         bottom + height*(crown-bottom), sideZ*(0.303 + padding + 0.07*height) - 0.038*height);
       // The narrow welt follows the upper outside of the back and drops
       // with the shell onto the two arms (IMG_0209).
@@ -82,22 +83,45 @@ export function makeReceptionChair(random, satin) {
 
   // Rounded rectangular cushions with a crowned face. The front arc also
   // gives the sitting system points across the full width of the seat lip.
-  function pad(width, height, depth, exponent, y, z, pitch) {
+  function pad(width, height, depth, exponent, y, z, pitch, seat) {
     const geometry = new THREE.SphereGeometry(1, 40, 24);
     const positions = geometry.attributes.position;
     const rounded = v => Math.sign(v)*Math.pow(Math.abs(v),exponent);
     for (let i = 0; i < positions.count; i++) {
-      positions.setXYZ(i,rounded(positions.getX(i))*width/2,
-        rounded(positions.getY(i))*height/2,rounded(positions.getZ(i))*depth/2);
+      const u=rounded(positions.getX(i)), v=rounded(positions.getY(i)), w=rounded(positions.getZ(i));
+      let dy=0, dz=0;
+      if(seat && v>0){
+        // The stuffed lip stands proud of the hollow occupied by the sitter.
+        const hollow=Math.exp(-2.4*u*u-2.1*(w+.08)**2);
+        const bunch=Math.exp(-((w-.72)**2)/.042);
+        dy=v*(-.026*hollow+.005*bunch*Math.cos(12*u+.45));
+      } else if(!seat && w>0){
+        const crown=Math.exp(-((v-.63)**2)/.15);
+        dz=w*(.011*Math.cos(3.3*u)-.012*crown*(.5+.5*Math.cos(15*u+2*v)));
+      }
+      positions.setXYZ(i,u*width/2,v*height/2+dy,w*depth/2+dz);
     }
     geometry.computeVertexNormals();
     const mesh = new THREE.Mesh(geometry, cloth);
     mesh.position.set(0,y,z);
     mesh.rotation.x = pitch;
     chair.add(mesh);
+    if(seat){
+      // Welt follows the pad surface at its lower lip, clear of the shell.
+      const points=[];
+      const latitude=-.36;
+      const ring=Math.sqrt(1-latitude*latitude);
+      for(let k=0;k<72;k++){
+        const a=2*Math.PI*k/72;
+        points.push(new THREE.Vector3(rounded(ring*Math.cos(a))*width/2,
+          rounded(latitude)*height/2,rounded(ring*Math.sin(a))*depth/2));
+      }
+      mesh.add(new THREE.Mesh(new THREE.TubeGeometry(
+        new THREE.CatmullRomCurve3(points,true),72,.0024,5,true),piping));
+    }
   }
-  pad(0.683,0.103,0.636,0.56,0.397,0.036,0.025);
-  pad(0.624,0.51,0.129,0.49,0.673,-0.246,-0.17);
+  pad(0.683,0.103,0.636,0.56,0.397,0.036,0.025,true);
+  pad(0.624,0.51,0.129,0.49,0.673,-0.246,-0.17,false);
 
   function rail(from, to, width, depth, material=metal) {
     const direction = new THREE.Vector3().subVectors(to, from);
@@ -109,10 +133,15 @@ export function makeReceptionChair(random, satin) {
     piece.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction.normalize());
     chair.add(piece);
   }
+  // The dark steel cradle sits just below the wrapped underside in IMG_0209.
+  const pan=new THREE.Mesh(new RoundedBoxGeometry(.612,.049,.502,2,.023),metal);
+  pan.position.set(0,.259,-.016);
+  chair.add(pan);
   for (const side of [-1, 1]) {
     const near = new THREE.Vector3(side*0.305,0.219,0.218);
     const far = new THREE.Vector3(side*0.305,0.219,-0.267);
     rail(near, far, 0.028, 0.041);
+    rail(new THREE.Vector3(side*.305,.244,-.258),new THREE.Vector3(side*.303,.315,-.229),.026,.042);
     for (const joint of [near, far]) {
       // The dark joint descends into a satin sleeve with a small black glide.
       const foot=new THREE.Vector3(side*.324,.002,joint.z*1.35);
