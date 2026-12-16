@@ -44,6 +44,8 @@ const FROZEN = 45e3;
 
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const smooth = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
+/** The camera for a pause, [how far back, how far up (rad)]: facing something, or looking round. */
+const shot = (indoors, look) => (look ? [(indoors ? 2.8 : 4.6) + 0.5, 0.08] : [indoors ? 2.8 : 4.6, indoors ? 0.26 : 0.14]);
 
 /** Something a cut to the next stop won't mend. */
 class Fatal extends Error {}
@@ -339,9 +341,60 @@ export class Stream {
     const ex = this.game.explore;
     const c = this._cam;
     this.state = 'lingering';
-    Object.assign(c, { mode: 'look', look, lt: 0, dur: Math.max(1, seconds), from: ex.yaw, sweep: (Math.random() < 0.5 ? -1 : 1) * (look ? 0.7 : Math.min(2.6, 0.24 * seconds + 0.6)) });
+    const w = this._walker();
+    const either = Math.random() < 0.5 ? -1 : 1;
+    const dur = Math.max(1, seconds);
+    const [dist, pitch] = shot(c.indoors, look);
+    if (look) {
+      // Behind the walker as they face it, or as near to that as there's room for.
+      const behind = Math.atan2(look[0] - w.pos.x, look[1] - w.pos.z) + Math.PI;
+      Object.assign(c, { mode: 'look', look, lt: 0, dur, sweep: either * 0.7, round: this._roomiest(behind, 0.35, dist, pitch) });
+    } else {
+      // Round from where it is, the way there's more to see before something's in the way.
+      const from = ex.yaw + this._roomiest(ex.yaw, 0, dist, pitch);
+      const far = Math.min(2.6, 0.24 * seconds + 0.6);
+      const [left, right] = [-1, 1].map((way) => this._reach(from, way, far, dist, pitch));
+      const way = Math.abs(left - right) < 0.3 ? either : left > right ? -1 : 1;
+      Object.assign(c, { mode: 'look', look, lt: 0, dur, from, sweep: way * Math.max(0.4, way < 0 ? left : right) });
+    }
     await this._wait(seconds);
     c.mode = 'follow';
+  }
+
+  /**
+   * How much of its length the camera gets `yaw` round the walker (1 = all of it). Explore keeps
+   * its camera to the camera's own space and pulls it in to stay there: at the end of a pier,
+   * "behind you" can be out over the water, and the camera ends up against your collar.
+   */
+  _room(yaw, dist, pitch) {
+    const ex = this.game.explore;
+    const w = this._walker();
+    if (!w || !ex._clearTo) return 1;
+    const y = ex._camLook?.y ?? 1.45;
+    const back = dist * Math.cos(pitch);
+    const from = { x: w.pos.x, y, z: w.pos.z };
+    const to = { x: from.x + Math.sin(yaw) * back, y: Math.max(0.35, y + Math.sin(pitch) * dist), z: from.z + Math.cos(yaw) * back };
+    return Math.min(1, ex._clearTo(from, to) / dist);
+  }
+
+  /** How far round from `yaw` (rad) the camera should go for room, drifting `span` either side: no way, if it has room there. */
+  _roomiest(yaw, span, dist, pitch) {
+    let best = 0;
+    let most = -Infinity;
+    for (const o of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) {
+      const room = Math.min(...[-span, 0, span].map((s) => this._room(yaw + o + s, dist, pitch)));
+      if (o === 0 && room > 0.85) return 0;
+      const worth = room - 0.2 * Math.abs(o); // (a little squeezed and behind beats roomy and side-on)
+      if (worth > most) [most, best] = [worth, o];
+    }
+    return best;
+  }
+
+  /** How far round from `yaw` the camera can go `way` (-1 or 1) before it's squeezed, up to `far` rad. */
+  _reach(yaw, way, far, dist, pitch) {
+    let a = 0;
+    while (a + 0.2 <= far + 1e-6 && this._room(yaw + way * (a + 0.2), dist, pitch) > 0.55) a += 0.2;
+    return a;
   }
 
   /** Explore's own follow camera, with someone unhurried turning it. */
@@ -367,17 +420,13 @@ export class Stream {
     if (c.mode === 'look') {
       c.lt += dt;
       const k = smooth(c.lt / c.dur);
+      [dist, pitch] = shot(c.indoors, c.look);
       if (c.look) {
         // Turning to face it, the camera coming round behind and drifting across.
         const to = Math.atan2(c.look[0] - w.pos.x, c.look[1] - w.pos.z);
         w.yaw += wrap(to - w.yaw) * ease(2.2, dt);
-        yaw = to + Math.PI + c.sweep * (k - 0.5);
-        pitch = 0.08;
-        dist += 0.5;
-      } else {
-        yaw = c.from + c.sweep * k;
-        pitch = c.indoors ? 0.26 : 0.14;
-      }
+        yaw = to + Math.PI + c.round + c.sweep * (k - 0.5);
+      } else yaw = c.from + c.sweep * k;
       rate = 1.4;
     } else {
       // Behind the walker, swinging slowly from one shoulder to the other.

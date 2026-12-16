@@ -284,6 +284,26 @@ if (!skip.includes('bocce')) {
   check(`[bocce] and the haiku are the Ferry Building's once it's there`, s.o.group === 'ferry' && /Harry Bridges|Ferry/.test(s.place), JSON.stringify({ place: s.place, group: s.o.group }));
   await shot(page, 5, 'ferry-building');
   check(`[bocce] nothing went wrong`, fine(t.errors).length === 0 && s.stats.errors.length === 0, JSON.stringify([...fine(t.errors), ...s.stats.errors].slice(0, 5)));
+  // The haiku that name one spot are kept to it. (The overlay asked directly, the walker's own whereabouts held off: this page is done with.)
+  const kept = await page.evaluate(() => {
+    const o = stream.overlay;
+    stream._where = () => {};
+    let now = performance.now() / 1000;
+    const draw = (place, n) => {
+      o.setPlace(place, 'embarcadero');
+      const got = [];
+      for (let i = 0; i < n; i++) {
+        o._tick((now += 1e4)); // (long after the last one, each time)
+        if (!o.state.haiku.theme) got.push(o.state.haiku.lines[0]);
+      }
+      return got;
+    };
+    return { pier9: draw('Pier 9, The Embarcadero', 30), pier7: draw('Pier 7, Fishing Pier', 3), pier33: draw('Pier 33, Alcatraz Landing', 1) };
+  });
+  const spots = Object.keys(pool.where ?? {});
+  const general = pool.places.embarcadero.map((h) => h[0]).filter((f) => !spots.includes(f));
+  check(`[bocce] a haiku that names one pier isn't shown at another, and none comes straight round again`, kept.pier9.length >= 15 && kept.pier9.every((f) => general.includes(f)) && general.every((f) => kept.pier9.includes(f)) && kept.pier9.every((f, i) => f !== kept.pier9[i - 1]), JSON.stringify(kept.pier9.slice(0, 10)));
+  check(`[bocce] and is the first shown when the walker gets to its own`, pool.where[kept.pier7[0]]?.includes('Pier 7') && pool.where[kept.pier7[1]]?.includes('Pier 7') && kept.pier7[0] !== kept.pier7[1] && pool.where[kept.pier33[0]]?.includes('Pier 33'), JSON.stringify({ pier7: kept.pier7, pier33: kept.pier33 }));
   await t.ctx.close();
 }
 

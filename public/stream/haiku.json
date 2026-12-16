@@ -1,5 +1,21 @@
 {
-  "about": "The stream's haiku (src/stream/Overlay.js): 5-7-5, written by hand, about the real places on the walk. 'places' are chosen by where the walker is; 'themes' go with a build of that kind in feed.json. Check any change with: node scripts/haiku-check.mjs",
+  "about": "The stream's haiku (src/stream/Overlay.js): 5-7-5, written by hand, about the real places on the walk. 'places' are chosen by where the walker is, and 'where' keeps a haiku (named by its first line) to the spots whose names, as the stream shows them, have one of those words in; 'themes' go with a build of that kind in feed.json. Check any change with: node scripts/haiku-check.mjs",
+  "where": {
+    "Seventeen floors up": ["17th floor"],
+    "Paddle, ball, table": ["17th floor"],
+    "Chess set, foosball men": ["17th floor"],
+    "Lobby espresso": ["Lobby"],
+    "Brick piers on Spear Street": ["Spear St"],
+    "From the lobby door": ["Spear St"],
+    "A blue hydrant cap": ["Steuart St"],
+    "Palms on the plaza": ["Harry Bridges"],
+    "Under the long nave": ["Central Passage", "Marketplace"],
+    "Pier Seven at dawn": ["Pier 7"],
+    "A line in the bay": ["Pier 7"],
+    "Fog on the Fog Bridge": ["Fog Bridge", "Pier 15", "Pier 17"],
+    "A white ship is in": ["Pier 27", "Pier 29"],
+    "Alcatraz Landing": ["Pier 31", "Pier 33"]
+  },
   "places": {
     "office": [
       ["Seventeen floors up", "the bay is a pane of blue", "behind the ping pong"],

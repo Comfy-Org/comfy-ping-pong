@@ -56,7 +56,7 @@ export function syllables(line) {
   return { n, unknown };
 }
 
-/** Everything wrong with a pool of haiku ({ places: { name: [[l1, l2, l3]…] }, themes: {…} }): [] if it's all sound. */
+/** Everything wrong with a pool of haiku ({ places: { name: [[l1, l2, l3]…] }, themes: {…}, where: { 'first line': [spot…] } }): [] if it's all sound. */
 export function check(pool) {
   const wrong = [];
   const seen = new Map();
@@ -88,6 +88,13 @@ export function check(pool) {
       }
     }
   }
+  // "where": the spots a haiku is kept to, by its first line.
+  const firsts = Object.values(pool?.places && typeof pool.places === 'object' ? pool.places : {}).flatMap((list) => (Array.isArray(list) ? list : []).map((h) => h?.[0]));
+  for (const [first, names] of Object.entries(pool?.where && typeof pool.where === 'object' ? pool.where : {})) {
+    const n = firsts.filter((f) => f === first).length;
+    if (n !== 1) wrong.push(`where "${first}": ${n ? 'the first line of more than one haiku' : "not the first line of any place's haiku"}`);
+    if (!Array.isArray(names) || !names.length || names.some((s) => typeof s !== 'string' || !s.trim())) wrong.push(`where "${first}": no places named`);
+  }
   return { wrong, total };
 }
 
@@ -97,6 +104,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const { wrong, total } = check(pool);
   const count = (set) => Object.entries(set ?? {}).map(([k, v]) => `${k} ${v.length}`).join(', ');
   console.log(`${total} haiku. Places: ${count(pool.places)}. Themes: ${count(pool.themes)}.`);
+  console.log(`${Object.keys(pool.where ?? {}).length} of them are kept to a spot.`);
   if (wrong.length) {
     for (const w of wrong) console.log(`  ✗ ${w}`);
     console.log(`${wrong.length} wrong`);

@@ -48,7 +48,7 @@ export const TOUR = [
   { id: 'pier-3', world: 'lobby', at: [-739.5, -297] },
   { id: 'pier-5', world: 'lobby', at: [-810.8, -299.2] },
   { id: 'pier-7', world: 'lobby', at: [-846, -420], linger: 8 },
-  { id: 'pier-7-end', world: 'lobby', at: [-833.3, -564.8], linger: 14, look: [-700, -700] },
+  { id: 'pier-7-end', world: 'lobby', at: [-823, -571], linger: 14, look: [-700, -700] }, // (by the rail at the tip, with the deck behind for the camera)
   { id: 'broadway', world: 'lobby', at: [-935.2, -312.8] },
   { id: 'pier-9', world: 'lobby', at: [-1029.8, -330.8], linger: 5 },
   { id: 'exploratorium', world: 'lobby', at: [-1136.3, -351], linger: 8 },

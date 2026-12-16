@@ -30,6 +30,9 @@ const el = (tag, cls, parent) => {
   return e;
 };
 
+/** Three lines of words. */
+const good = (h) => Array.isArray(h) && h.length === 3 && h.every((l) => typeof l === 'string' && l.trim());
+
 export class Overlay {
   /** `brisk`: everything changes many times as often (the checks don't have all day). */
   constructor({ brisk = false } = {}) {
@@ -59,7 +62,11 @@ export class Overlay {
     this.pool = null;
     this.entries = [];
     this._bags = new Map();
+    this._lastOf = new Map(); // (the last haiku drawn from each list)
     this._group = ''; // (no haiku until it's known where the walker is)
+    this._spot = ''; // (the haiku that are only for the spot the walker's at, by their first lines)
+    this._ownLeft = 0;
+    this._due = false;
     this._haikuAt = -Infinity;
     this._buildAt = -Infinity;
     this._buildI = -1;
@@ -139,9 +146,17 @@ export class Overlay {
   _tick(now) {
     // The haiku: every few minutes, or sooner once the walker's somewhere new.
     if (this.pool && this._group) {
-      const moved = this.state.haiku && !this.state.haiku.theme && this.state.group !== this._group;
+      // The haiku that are only for this spot ("Pier Seven at dawn"): one of them is due as the walker gets there.
+      const spot = this._own().map((h) => h[0]).join('|');
+      if (spot !== this._spot) {
+        this._spot = spot;
+        this._ownLeft = spot ? spot.split('|').length : 0;
+        this._due = !!spot;
+      }
+      const shown = this.state.haiku;
+      const moved = shown && !shown.theme && (this.state.group !== this._group || !this._fits(shown.lines));
       const age = now - this._haikuAt;
-      if (age > HAIKU * this.pace || (moved && age > HAIKU_LEAST * this.pace)) this._nextHaiku(now);
+      if (age > HAIKU * this.pace || ((moved || this._due) && age > HAIKU_LEAST * this.pace)) this._nextHaiku(now);
     }
     // The build: round the recent ones, slowly.
     if (this.entries.length && !this._swapping && now - this._buildAt > BUILD * this.pace) this._showBuild((this._buildI + 1) % this.entries.length, now);
@@ -158,21 +173,43 @@ export class Overlay {
         const j = Math.floor(Math.random() * (i + 1));
         [bag[i], bag[j]] = [bag[j], bag[i]];
       }
-      // (Not the one that's just been shown, straight after itself.)
-      if (bag.length > 1 && list[bag[bag.length - 1]] === this._last) bag.unshift(bag.pop());
+      // (Not the last one from this list straight after itself, whatever's been shown between.)
+      if (bag.length > 1 && list[bag[bag.length - 1]]?.join('|') === this._lastOf.get(name)) bag.unshift(bag.pop());
       this._bags.set(name, bag);
     }
-    return list[bag.pop()];
+    const next = list[bag.pop()];
+    this._lastOf.set(name, next?.join('|'));
+    return next;
+  }
+
+  /** The places a haiku is only for (haiku.json's "where", by its first line): null if it's for anywhere in its group. */
+  _only(h) {
+    const where = this.pool?.where?.[h[0]];
+    const names = Array.isArray(where) ? where.filter((n) => typeof n === 'string' && n) : [];
+    return names.length ? names : null;
+  }
+
+  /** Whether a haiku belongs where the walker is now. */
+  _fits(h) {
+    const names = this._only(h);
+    return !names || names.some((n) => this.state.place.includes(n));
+  }
+
+  /** The haiku that are only for the spot the walker's at. */
+  _own() {
+    const list = this.pool?.places?.[this._group];
+    return Array.isArray(list) ? list.filter((h) => good(h) && this._only(h) && this._fits(h)) : [];
   }
 
   _nextHaiku(now) {
-    const good = (h) => Array.isArray(h) && h.length === 3 && h.every((l) => typeof l === 'string' && l.trim());
     const of = (set, name) => (Array.isArray(set?.[name]) ? set[name].filter(good) : []);
-    this._turn++;
+    const due = this._due; // (the walker's just come to somewhere with haiku of its own: one of those, whoever's turn it is)
+    this._due = false;
+    if (!due) this._turn++;
     let lines = null;
     let theme = '';
     // Every third one is about what's just been built, where there's one for it (and the build it's about is shown with it).
-    if (this._turn % 3 === 0 && this.entries.length) {
+    if (!due && this._turn % 3 === 0 && this.entries.length) {
       const order = this.entries.map((_, i) => (this._buildI + 1 + i) % this.entries.length);
       for (const i of order) {
         const t = (this.entries[i].themes ?? []).find((name) => of(this.pool.themes, name).length);
@@ -183,13 +220,18 @@ export class Overlay {
         break;
       }
     }
-    if (!lines) {
-      const list = of(this.pool.places, this._group);
-      const any = list.length ? list : Object.keys(this.pool.places ?? {}).flatMap((k) => of(this.pool.places, k));
+    const own = lines ? [] : this._own();
+    if (own.length && this._ownLeft > 0) {
+      // This spot's own, before the ones for anywhere round here.
+      this._ownLeft--;
+      lines = this._draw(`spot:${own.map((h) => h[0]).join('|')}`, own);
+    } else if (!lines) {
+      const anywhere = (name) => of(this.pool.places, name).filter((h) => !this._only(h));
+      const list = anywhere(this._group);
+      const any = list.length ? list : Object.keys(this.pool.places ?? {}).flatMap(anywhere);
       if (!any.length) return void (this._haikuAt = now);
       lines = this._draw(`place:${list.length ? this._group : '*'}`, any);
     }
-    this._last = lines;
     this._haikuAt = now;
     this.state.haiku = { lines: [...lines], theme };
     this.state.group = this._group;
