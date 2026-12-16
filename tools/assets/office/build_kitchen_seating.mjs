@@ -1,5 +1,5 @@
 // Dining furniture across the kitchen at 0:50 and 1:01.
-import { THREE, prop, lathe, sheet, profile, span, rod } from './kit.mjs';
+import { THREE, prop, lathe, sheet, profile, span, rod, roundRect, extrude } from './kit.mjs';
 
 const output=process.argv[2] ?? 'public/assets/office';
 const table=prop('cafe_table_kitchen');
@@ -47,10 +47,25 @@ for(const side of [-1,1]){
 await chair.save(output+'/cafe_chair_beige.glb');
 
 const booth=prop('green_booth');
-const back=[[-.325,.082],[.309,.082],[.325,.104],[.325,.401],[.313,.427],
-  [.283,.448],[.225,.452],[-.133,.442],[-.165,.452],[-.195,.748],
-  [-.232,1.02],[-.250,1.085],[-.275,1.10],[-.304,1.09],[-.325,1.04]];
-booth.add('matte','#979888',profile(back,-1,1,.015,3),{crease:48});
+// Two modules meet at the walnut table. The end-on view at 0:45 shows
+// a continuous upholstered base. At 1:01 the back pads roll away from
+// one another at the joint, with a darker crease above the seat.
+const seat=[[-.325,.082],[.310,.082],[.325,.10],[.325,.39],
+  [.320,.418],[.302,.438],[.265,.447],[.17,.451],
+  [-.093,.448],[-.169,.434],[-.227,.421],[-.325,.421]];
+booth.add('matte','#a0a392',profile(seat,-1,1,.014,4),{crease:55});
+const cushionOutline=roundRect(-1,.413,1,1.10,[.045,.045,.094,.094],8);
+const cushion=extrude(cushionOutline,-.325,-.155,.034,5);
+const points=cushion.attributes.position;
+for(let i=0;i<points.count;i++){
+  const x=points.getX(i),y=points.getY(i),z=points.getZ(i);
+  const height=(y-.413)/.687, front=(z+.325)/.17;
+  // The rear stays almost vertical. The sitter-facing side leans back
+  // and swells softly across the middle third of the pad.
+  const crown=.037*Math.sin(Math.PI*height)*(1-Math.pow(x,8));
+  points.setZ(i,z+front*(.043-.12*height+crown));
+}
+booth.add('matte','#93978e',cushion,{crease:67});
 booth.add('matte','#303132',span([-.967,0,-.29],[.967,.087,.288],.005));
 await booth.save(output+'/green_booth.glb',{size:[2,1.1,.65]});
 

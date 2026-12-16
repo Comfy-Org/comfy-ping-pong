@@ -335,6 +335,41 @@ export function reflectBoothLight(material, center, strength, coverage) {
   material.needsUpdate=true;
 }
 
+// The green bench reads as a fine, matte weave in the dining-table close-up.
+// One small repeating tile serves both modules, including the curved top edge.
+export function finishDiningBooths(props){
+  if(!props.length)return;
+  const size=128, pixels=new Uint8Array(size*size*4);
+  let seed=218;
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const warp=(x%4===0 ? -7 : 1), pick=(y%4===0 ? -6 : 1);
+    const over=(Math.floor(x/4)+Math.floor(y/4))%2;
+    const fiber=244+(over ? warp+.4*pick : pick+.4*warp)+7*(seed/4294967296-.5);
+    const index=4*(y*size+x);
+    pixels[index]=pixels[index+1]=pixels[index+2]=fiber;pixels[index+3]=255;
+  }
+  const tile=new THREE.DataTexture(pixels,size,size);
+  tile.colorSpace=THREE.SRGBColorSpace;tile.wrapS=tile.wrapT=THREE.RepeatWrapping;
+  tile.magFilter=THREE.LinearFilter;tile.minFilter=THREE.LinearMipmapLinearFilter;
+  tile.generateMipmaps=true;tile.anisotropy=4;tile.needsUpdate=true;
+  for(const {obj} of props)obj.traverse(mesh=>{
+    if(!mesh.isMesh)return;
+    const {position,normal}=mesh.geometry.attributes,uv=new Float32Array(2*position.count);
+    for(let i=0;i<position.count;i++){
+      // The recessed plinth samples one texel. Cloth grain runs along the
+      // module and up its back, turning around the end caps.
+      if(position.getY(i)<.09)continue;
+      const end=Math.abs(normal.getX(i))>.7;
+      uv[2*i]=(end ? position.getZ(i) : position.getX(i))/.072;
+      uv[2*i+1]=(end ? position.getY(i) : position.getY(i)+position.getZ(i))/.072;
+    }
+    mesh.geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+    mesh.material.map=tile;mesh.material.bumpMap=tile;mesh.material.bumpScale=.00032;
+    mesh.material.needsUpdate=true;
+  });
+}
+
 // Matt's 1:01 reverse view resolves the kraft-lined bag, paper towel spindle,
 // blue tissue carton and orange edging. Footprints are estimated from the tabletop.
 export function diningSupplies(reflection) {
@@ -377,26 +412,49 @@ export function diningSupplies(reflection) {
 
   const rx=-.24,rz=.015;
   const lathe=profile=>new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),40);
-  add(lathe([[.022,.013],[.065,.013],[.065,.244],[.022,.244],[.022,.013]]),'#f4eee1',rx,0,rz);
+  // In the reverse view the paper has shallow embossed scrolls and a
+  // lift at the loose edge. Keep the engraving in a filtered bump map.
+  const emboss=document.createElement('canvas');
+  emboss.width=256;emboss.height=128;
+  const relief=emboss.getContext('2d');
+  relief.fillStyle='#808080';relief.fillRect(0,0,256,128);
+  for(let row=-1;row<=2;row++)for(let col=-1;col<5;col++){
+    const x=col*64+(row%2)*32, y=row*64;
+    relief.beginPath();
+    relief.moveTo(x-29,y+9);relief.bezierCurveTo(x-10,y+20,x+21,y+9,x+12,y-12);
+    relief.bezierCurveTo(x+7,y-25,x-9,y-18,x-7,y-8);
+    relief.setLineDash([1.8,2.7]);relief.lineWidth=1.8;
+    relief.strokeStyle='#aaaaaa';relief.stroke();
+  }
+  const reliefMap=new THREE.CanvasTexture(emboss);
+  reliefMap.wrapS=reliefMap.wrapT=THREE.RepeatWrapping;
+  reliefMap.repeat.set(2,2);reliefMap.anisotropy=4;
+  const rollPaper=new THREE.MeshStandardMaterial({color:'#f4eee1',emissive:'#544f48',roughness:.96,
+    bumpMap:reliefMap,bumpScale:.00036,side:THREE.DoubleSide});
+  const roll=new THREE.Mesh(new THREE.CylinderGeometry(.065,.065,.231,40,1,true),rollPaper);
+  roll.position.set(rx,.1285,rz);setting.add(roll);
+  add(lathe([[.065,.244],[.022,.244],[.022,.013]]),'#eee7d8',rx,0,rz);
   add(lathe([[.020,.015],[.022,.015],[.022,.244],[.020,.244]]),kraft,rx,0,rz);
-  // The loose end catches a narrow shadow against the rolled paper.
-  add(paperSheet(6,1,(u,v)=>{const angle=u*1.04+.19;return [
-    rx+(.066+.006*u*u)*Math.cos(angle),.015+.227*v,rz+.066*Math.sin(angle)];
-  }),'#fcf7ec',0,0,0);
-  piece(steel,lathe([[0,0],[.077,0],[.077,.008],[.073,.012],[.019,.013],
-    [.011,.018],[.011,.244],[.020,.245],[.020,.268],[.021,.269],[.021,.272],[.017,.273],[0,.273]]),
+  add(paperSheet(10,3,(u,v)=>{const angle=u*1.04+.19;return [
+    rx+(.0655+.004*u*u)*Math.cos(angle),.014+.229*v+.0018*u,rz+.0655*Math.sin(angle)];
+  }),'#f4eee1',0,0,0);
+  piece(steel,lathe([[0,0],[.076,0],[.077,.002],[.077,.012],[.075,.014],[.066,.015],
+    [.019,.015],[.011,.019],[.011,.244],[.018,.246],[.018,.270],[.017,.273],[0,.273]]),
     new THREE.Color('#d3d1cc'),rx,.001,rz);
 
   const cx=-.27,cz=-.225;
   const carton=printedPaper(384,192,ctx=>{
     ctx.fillStyle='#294979';ctx.fillRect(0,0,384,192);
-    const palette=['#50a49a','#d88151','#ddae61','#627db1'];
-    for(let i=0;i<24;i++){
-      const x=(i*71)%390,y=(i*43)%230-18;
-      ctx.save();ctx.translate(x,y);ctx.rotate((i%5-2)*.32);
-      ctx.fillStyle=palette[i%4];
-      ctx.beginPath();ctx.moveTo(0,-24);ctx.quadraticCurveTo(23,1,0,25);
-      ctx.quadraticCurveTo(-7,3,0,-24);ctx.fill();ctx.restore();
+    const palette=['#55a8a1','#df8b55','#efb669','#5889b4'];
+    for(let i=-1;i<12;i++){
+      const x=9+37*i, y=128+(i%3)*26, dir=i%2===0?1:-1;
+      ctx.fillStyle=palette[(i+5)%4];
+      ctx.beginPath();ctx.moveTo(x,y+54);
+      ctx.bezierCurveTo(x+dir*16,y+16,x+dir*24,y-25,x+dir*21,y-56);
+      ctx.bezierCurveTo(x+dir*2,y-33,x-3*dir,y+22,x,y+54);ctx.fill();
+      ctx.fillStyle=palette[(i+6)%4];
+      ctx.beginPath();ctx.moveTo(x+9,6);ctx.quadraticCurveTo(x+10,39,x+23,52);
+      ctx.quadraticCurveTo(x+28,27,x+9,6);ctx.fill();
     }
   });
   const pack=new THREE.Mesh(new THREE.BoxGeometry(.137,.116,.222),carton);
@@ -412,13 +470,14 @@ export function diningSupplies(reflection) {
   }
   add(new THREE.BoxGeometry(.031,.002,.135),'#433a35',cx+.003,.127,cz);
   // A single tissue folds over the long side facing the bag.
-  add(paperSheet(12,8,(u,v)=>{
-    const fold=Math.sin(u*23+v*1.3);
-    const over=Math.min(v/.48,1), drop=Math.max(0,(v-.48)/.52);
-    const x=cx+.004+.072*over+.011*drop+.004*fold*drop;
-    const y=.133+.022*Math.sin(over*Math.PI)-drop*(.077+.009*Math.cos(5*u))+.005*fold;
-    return [x,y,cz+(u-.5)*(.125+.070*over)+.010*drop*Math.sin(u*7)];
-  }),'#fff9e9',0,0,0);
+  add(paperSheet(24,12,(u,v)=>{
+    const over=Math.min(v/.42,1), drop=Math.max(0,(v-.42)/.58);
+    const pleat=(center,width)=>Math.max(0,1-Math.abs(u-center)/width);
+    const ridge=.009*pleat(.29+.06*v,.12)-.007*pleat(.55-.07*v,.08)+.006*pleat(.79,.11);
+    const x=cx+.004+.079*over+.014*drop+ridge*(.3+.7*drop);
+    const y=.131+.018*Math.sin(over*Math.PI)-drop*(.078+.012*u)+.003*pleat(.53,.20);
+    return [x,y,cz+(u-.5)*(.127+.055*over+.024*drop)+.008*drop*drop];
+  }),'#fff9ed',0,0,0);
   setting.add(new THREE.Mesh(mergeGeometries(paper),new THREE.MeshStandardMaterial({
     vertexColors:true,roughness:.87,side:THREE.DoubleSide})));
   setting.add(new THREE.Mesh(mergeGeometries(steel),new THREE.MeshStandardMaterial({
