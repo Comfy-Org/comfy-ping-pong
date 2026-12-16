@@ -25,7 +25,8 @@ function leafAtlas() {
         + 0.63 * Math.sin(x * 0.31 + y * 0.24) * Math.sin(y * 0.41)
         + 0.65 * Math.sin(x * 0.85 + Math.cos(y * 0.38)) * Math.cos(warp * 0.70);
       const light = THREE.MathUtils.smoothstep(mottling, 0.01, 1.85);
-      const rib = 2.4 * Math.sin(x * 1.2 + Math.sin(y * 0.014));
+      const rib = 2.4 * Math.sin(x * 1.2 + Math.sin(y * 0.014))
+        + 5*Math.sin(6.0*u+phase) + 2.2*Math.sin(51*u+.3*Math.sin(y*.01));
       // Variable yellow-green margins follow the length of the sword leaf.
       // The two sides of one leaf seldom carry equally wide stripes.
       const margin=.069+.023*Math.sin(phase+2.3*(u>.5)+y*.010)
@@ -48,7 +49,7 @@ function leafAtlas() {
 
 function bladeGeometry(shape, tile) {
   const positions = [], uvs = [], colors = [], indices = [];
-  const segments = 10;
+  const segments = 12;
   for (let row = 0; row <= segments; row++) {
     const t = row / segments;
     // Narrow basal sheaths leave the river stones visible between rosettes.
@@ -60,10 +61,13 @@ function bladeGeometry(shape, tile) {
       +.018*Math.sin(2.4*tile+t*9)*t*t;
     const centerZ = shape.bend * (t*t + 0.32 * Math.sin(2 * Math.PI * t));
     for (const side of [-1, -.60, 0, .60, 1]) {
-      const dx = side * halfWidth;
+      // At the soil line the sides wrap around the emerging leaf. The
+      // blade opens gradually above the sheath, showing more of its face.
+      const rolled=1-THREE.MathUtils.smoothstep(t,.025,.37);
+      const dx = side * halfWidth*(1-.37*rolled);
       // Rolled margins turn away from the window while the flatter faces
       // on either side of the central rib catch its long, narrow reflection.
-      const fold = halfWidth * (side===0 ? .47-.26*t : Math.abs(side)<1 ? .15-.10*t : .14*Math.sin(Math.PI*t));
+      const fold = halfWidth * (.57*rolled*side*side + (side===0 ? .47-.26*t : Math.abs(side)<1 ? .15-.10*t : .14*Math.sin(Math.PI*t)));
       positions.push(centerX + dx * Math.cos(turn) + fold * Math.sin(turn), t,
         centerZ - dx * Math.sin(turn) + fold * Math.cos(turn));
       // Inner folds sit in the shade of the rosette. Exposed tips catch
@@ -88,9 +92,45 @@ function bladeGeometry(shape, tile) {
   return geometry;
 }
 
+// Short shoots visible between the white stones in IMG_0209. A new leaf
+// emerges rolled around itself through a split, dry basal sheath.
+function rolledShootGeometry() {
+  const positions=[],colors=[],indices=[];
+  const color=new THREE.Color();
+  function strip(rows,section) {
+    const start=positions.length/3, sides=10;
+    for(let i=0;i<=rows;i++)for(let j=0;j<=sides;j++){
+      const [x,y,z,tint]=section(i/rows,j/sides);
+      positions.push(x,y,z);
+      color.set(tint);colors.push(color.r,color.g,color.b);
+      if(i<rows && j<sides){
+        const a=start+i*(sides+1)+j;
+        indices.push(a,a+sides+1,a+1,a+1,a+sides+1,a+sides+2);
+      }
+    }
+  }
+  strip(8,(t,u)=>{
+    const angle=u*5.77+.92*t;
+    const r=(.014+.009*Math.sin(t*Math.PI))*(1-.94*t**2)*(.69+.31*u);
+    return [r*Math.cos(angle)+.026*t*t,t*(.215-.021*(1-u)),r*Math.sin(angle),
+      u>.89?'#b5aa51':u<.18?'#30412c':'#51663a'];
+  });
+  strip(3,(t,u)=>{
+    const angle=u*5.64+.45;
+    const h=.032+.027*Math.sin(Math.PI*u)**2+.044*u**3;
+    const r=.016+t*(.009+.006*u);
+    return [r*Math.cos(angle),t*h,r*Math.sin(angle),t<.4?'#8e7456':u>.68?'#b89872':'#9e895c'];
+  });
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geometry.setIndex(indices);geometry.computeVertexNormals();
+  return geometry;
+}
+
 export function addSnakePlanting(group, beds, random) {
   const blades = bladeShapes.map(() => []);
-  const stones = [];
+  const stones = [], shoots = [];
   const pose = new THREE.Object3D();
   pose.rotation.order = 'YXZ';
   function place(bed, run, cross, y) {
@@ -117,6 +157,13 @@ export function addSnakePlanting(group, beds, random) {
       const cross = (i % 2 ? 0.065 : -0.065) + (random()-0.5)*0.055;
       const height = 0.77 + random()*0.34;
       const angle = random() * 2 * Math.PI;
+      if(i%3!==1){
+        const scale=.69+.46*(.5+.5*Math.sin(i*2.3+bed.x));
+        place(bed,run+.068*Math.cos(angle),cross+Math.sign(cross)*.083,.583);
+        pose.rotation.set(.15*Math.sin(i),angle,.13*Math.cos(angle));
+        pose.scale.setScalar(scale);pose.updateMatrix();
+        shoots.push(pose.matrix.clone());
+      }
       for (let j = 0; j < 8; j++) {
         const spread = j/7;
         const yaw = angle + j * 2.40 + random()*0.38;
@@ -139,21 +186,28 @@ export function addSnakePlanting(group, beds, random) {
     blades[index].forEach((matrix, i) => leaves.setMatrixAt(i, matrix));
     group.add(leaves);
   });
-  const pebble = new THREE.MeshStandardMaterial({ color: '#dddeda', roughness: .49, vertexColors: true });
+  const buds=new THREE.InstancedMesh(rolledShootGeometry(),
+    new THREE.MeshStandardMaterial({vertexColors:true,roughness:.56,side:THREE.DoubleSide}),shoots.length);
+  buds.name='Rolled snake plant shoots';
+  shoots.forEach((matrix,i)=>buds.setMatrixAt(i,matrix));group.add(buds);
+  const pebble=new THREE.MeshPhysicalMaterial({color:'#c9ccca',roughness:.32,
+    clearcoat:.38,clearcoatRoughness:.24,envMapIntensity:.68,vertexColors:true});
   // The white river pebbles in IMG_0209 have blunt, uneven shoulders.
   // Deform the shared stone once. Instance rotations vary the exposed face.
-  const riverStone=new THREE.SphereGeometry(1,9,6);
+  const riverStone=new THREE.SphereGeometry(1,11,6);
   const pos=riverStone.attributes.position;
   const shape=new THREE.Vector3();
   const stoneColors=[];
   for(let i=0;i<pos.count;i++){
     shape.fromBufferAttribute(pos,i);
-    const bulge=1+.08*Math.sin(4*shape.x+2*shape.z)*Math.cos(3*shape.z-shape.y);
+    const bulge=1+.12*Math.sin(4*shape.x+2*shape.z)*Math.cos(3*shape.z-shape.y);
     // The photograph shows cool, pale crowns with gray contact patches
     // where overlapping pebbles turn underneath the stones beside them.
     const light=.49+.48*THREE.MathUtils.smoothstep(shape.y,-.42,.81)+.03*bulge;
-    stoneColors.push(.98*light,light,light);
-    pos.setXYZ(i,shape.x*bulge,shape.y*(1.17-.22*shape.y**2),shape.z*(bulge+.09*shape.x));
+    const seam=shape.x+.39*shape.z+.10*Math.sin(3.8*shape.y);
+    const band=Math.max(0,1-Math.abs(seam+.31)*7)*Math.max(0,shape.z);
+    stoneColors.push((.985-.12*band)*light,(1-.094*band)*light,(1-.068*band)*light);
+    pos.setXYZ(i,shape.x*bulge,shape.y*(1.10-.28*shape.y**2),shape.z*(bulge+.16*shape.x));
   }
   riverStone.setAttribute('color',new THREE.Float32BufferAttribute(stoneColors,3));
   riverStone.computeVertexNormals();
@@ -161,8 +215,9 @@ export function addSnakePlanting(group, beds, random) {
   const tone = new THREE.Color();
   stones.forEach(({matrix, shade}, index) => {
     mesh.setMatrixAt(index, matrix);
-    mesh.setColorAt(index, tone.setRGB(shade, shade * .994, shade * (.935+.067*Math.sin(index*1.37))));
+    mesh.setColorAt(index, tone.setRGB(shade, shade*(.978+.022*Math.sin(index*1.21)), shade*(.94+.085*Math.sin(index*1.37))));
   });
   group.add(mesh);
-  return leaf;
+  mesh.name='Polished planter stones';
+  return {leaf,pebble};
 }
