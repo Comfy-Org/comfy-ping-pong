@@ -36,6 +36,17 @@ function compactTread(batch,x,radius) {
 function drivetrain(batch,rear,axleY,crank,compact) {
   const [x,y] = crank;
   batch.ring(x,y,.064,.080,.008,silver,'metal');
+  if (!compact) {
+    // The exposed crank on the white road bike has a second chainring and
+    // a silver spider. The bolt circle is estimated against the pedal.
+    batch.ring(x,y,.055,.061,.005,'#8e918e','metal');
+    for(let i=0;i<5;i++){
+      const a=2*Math.PI*i/5+.29, dx=Math.cos(a),dy=Math.sin(a);
+      batch.tube([x+.017*dx,y+.017*dy,.064],[x+.071*dx,y+.071*dy,.064],.0075,silver,'metal');
+      batch.tube([x+.061*dx,y+.061*dy,.069],[x+.061*dx,y+.061*dy,.073],.005,'#676965','metal',8);
+    }
+    batch.tube([x,y,.052],[x,y,.076],.022,silver,'metal');
+  }
   batch.ring(rear,axleY,.056,.037,.007,'#717475','metal');
   // The rear sprockets taper out to the derailleur cage. The lower chain
   // returns via its jockey wheel, clear of the chainstay and the spokes.
@@ -43,14 +54,32 @@ function drivetrain(batch,rear,axleY,crank,compact) {
     const z=.041+i*.005;
     batch.tube([rear,axleY,z],[rear,axleY,z+.003],.049-i*.0048,'#96938a','metal',16);
   }
-  batch.tube([rear,axleY,.066],[rear-.022,axleY-.083,.071],.016,black);
-  batch.ring(rear-.022,axleY-.083,.071,.018,.006,black,'metal');
-  batch.tube([x,y+.078,.065],[rear,axleY+.037,.057],.004,'#514e46','metal',5);
-  batch.tube([rear-.035,axleY-.076,.071],[rear-.034,axleY-.016,.06],.004,black,'metal',5);
-  batch.tube([x,y-.078,.065],[rear-.024,axleY-.102,.071],.004,'#514e46','metal',5);
+  const upper=[rear+.011,axleY-.052,.068],lower=[rear-.031,axleY-.120,.071];
+  batch.tube([rear,axleY,.066],upper,.012,black);
+  for(const [cx,cy,cz] of [upper,lower]){
+    batch.ring(cx,cy,cz,.016,.004,black,'rubber');
+    batch.tube([cx,cy,cz-.009],[cx,cy,cz+.010],.005,silver,'metal',8);
+  }
+  for(const dz of [-.007,.007]){
+    batch.tube([upper[0],upper[1],upper[2]+dz],[lower[0],lower[1],lower[2]+dz],.005,black,'metal');
+  }
+  const chain='#514e46';
+  batch.tube([x,y+.078,.065],[rear,axleY+.037,.057],.003,chain,'metal',5);
+  batch.bend([[rear-.032,axleY-.017,.057],[rear-.022,axleY-.034,.061],
+    [upper[0]+.015,upper[1]+.003,.066],[upper[0]+.013,upper[1]-.010,.068],
+    [lower[0]-.015,lower[1]+.006,.071],[lower[0]-.014,lower[1]-.009,.071],
+    [lower[0],lower[1]-.017,.071]],.003,chain,'metal');
+  batch.tube([lower[0],lower[1]-.017,.071],[x,y-.078,.065],.003,chain,'metal',5);
   for (const side of [-1,1]) {
     const pedal = [x+side*(compact ? .082 : .009),y+side*(compact ? .122 : .158),side*.081];
-    batch.tube([x,y,side*.054],pedal,compact ? .010 : .014,compact ? '#64686a' : '#bec0ba','metal');
+    if(compact)batch.tube([x,y,side*.054],pedal,.010,'#64686a','metal');
+    else {
+      const base=vector([x,y,side*.067]),axis=vector(pedal).sub(base);
+      const arm=new THREE.LatheGeometry([[.013,0],[.017,.09],[.011,.68],[.012,.92],[.009,1]]
+        .map(([r,t])=>new THREE.Vector2(r,t*axis.length())),12);
+      arm.scale(1,1,.58).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),axis.normalize()));
+      batch.add('metal','#c9ccc4',arm.translate(base.x,base.y,base.z));
+    }
     batch.tube(pedal,[pedal[0],pedal[1],side*.146],.009,silver,'metal');
     for(const end of [-1,1]){
       const inner=side*.096,outer=side*.164;
@@ -191,6 +220,24 @@ function bicycle(batch,compact) {
       batch.tube(axle.clone().lerp(fork,.67).toArray(),axle.lerp(fork,.88).toArray(),.014,red);
     }
     roadFrontBrake(batch,front,radius,crown,bar);
+    // Thin red lining on the top tube in the doorway photograph. The end
+    // stops short of the socket at the seat; the small print is unresolved.
+    for(const side of [-1,1]){
+      const line=t=>vector(seat).lerp(vector(head),t).add(vector([0,.013,side*.008])).toArray();
+      batch.tube(line(.17),line(.79),.0024,'#ad6069','paint',5);
+    }
+    // The pale band at the bottom of the seat tube carries the front
+    // derailleur. Its folded cage straddles the upper chain just aft of the crank.
+    const mount=t=>vector(crank).lerp(vector(seat),t).toArray();
+    batch.tube(mount(.18),mount(.23),.021,'#b8bcb5','metal',12);
+    batch.tube(mount(.205),[crank[0]-.051,crank[1]+.099,.049],.007,'#797e79','metal',8);
+    for(const depth of [.055,.073]){
+      batch.bend([[crank[0]-.074,crank[1]+.086,depth],[crank[0]-.051,crank[1]+.096,depth],
+        [crank[0]-.018,crank[1]+.092,depth],[crank[0]+.005,crank[1]+.077,depth]],.0045,silver,'metal');
+    }
+    batch.tube([crank[0]-.072,crank[1]+.085,.055],[crank[0]-.072,crank[1]+.085,.073],.0045,silver,'metal');
+    batch.bend([[head[0]+.016,head[1]-.022,-.021],[head[0]-.071,head[1]+.108,-.074],
+      [bar[0]-.032,bar[1]+.063,-.154],[bar[0]+.011,bar[1]+.006,-.188]],.0024,black,'rubber');
     const postTop=vector([saddleX,.936,0]),postBase=vector(seat);
     batch.tube(postBase.clone().lerp(postTop,.31).toArray(),postBase.clone().lerp(postTop,.43).toArray(),
       .0146,'#e3e2dd','paint');

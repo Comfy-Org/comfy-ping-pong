@@ -64,12 +64,13 @@ function blade(origin, axis, side, normal, halfWidth, cup, bend) {
     const t = i / sections;
     const bow = Math.sin(Math.PI*t);
     // Round the far shoulders while keeping a pinched throat at the stem.
-    const width = Math.pow(bow, petal ? .67 : .58) * halfWidth * (.66+.60*t);
+    const width = Math.pow(bow, petal ? .55 : .58) * halfWidth * (.66+.60*t);
     for (let j=0; j<=strips; j++) {
       const edge = j*2/strips-1;
       const p = origin.clone().addScaledVector(axis,t).addScaledVector(side,edge*width);
       const rim = edge*edge;
-      p.addScaledVector(normal,bend*t*t + cup*bow*(1-rim) - rim*cup*t*.28);
+      const ripple=petal ? rim*bow*.0017*Math.sin(13*t+2*edge+.4) : 0;
+      p.addScaledVector(normal,bend*t*t + cup*bow*(1-rim) - rim*cup*t*.28+ripple);
       positions.push(p.x,p.y,p.z);
       const throat = petal ? (1-t)**2 : 0;
       const light = petal ? .96 + .04*rim : .77 + .19*(1-rim) + .04*t;
@@ -126,14 +127,18 @@ export function receptionOrchid(ornamentFinish) {
     // Three narrow sepals sit behind a pair of much broader lateral petals.
     for (const [angle, length, width, tint] of [
       [0,.041,.016,'#eee9d6'],[2.36,.038,.015,'#e1ddc9'],[-2.36,.038,.015,'#e8e3d1'],
-      [-1.08,.048,.029,'#fffaf0'],[1.08,.048,.029,'#fcfaed']]) {
+      [-1.04,.052,.036,'#fffaf0'],[1.04,.052,.036,'#fcfaed']]) {
       const axis = vertical.clone().multiplyScalar(Math.cos(angle)).addScaledVector(right,Math.sin(angle));
       const side = facing.clone().cross(axis).normalize();
       add(blade(center,axis.multiplyScalar(length * size),side,facing,width * size,.010,.003),tint,flowers);
     }
-    oval(center.clone().addScaledVector(facing,.009),.009,.008,.009,'#e5c452',flowers);
+    oval(center.clone().addScaledVector(facing,.009),.006,.006,.008,'#dcc469',flowers);
     const lip = center.clone().addScaledVector(facing,.013).addScaledVector(vertical,-.006);
-    add(blade(lip,vertical.clone().multiplyScalar(-.016),right,facing,.010,.004,.008),'#bd8942',flowers);
+    add(blade(lip,vertical.clone().multiplyScalar(-.014),right,facing,.007,.005,.009),'#d7b05b',flowers);
+    for(const side of [-1,1]){
+      const axis=vertical.clone().multiplyScalar(-.012).addScaledVector(right,side*.010);
+      add(blade(lip,axis,right,facing,.005,.003,.007),'#f6e8ae',flowers);
+    }
   }
 
   oval(point(0,.350,0),.121,.014,.121,'#493d2a');
@@ -164,16 +169,24 @@ export function receptionOrchid(ornamentFinish) {
     stem(new THREE.LineCurve3(node, cap), .00085, '#9f8960', 1);
     oval(cap,.0055,.005,.0055,'#ae9c73',ornaments);
     oval(centre,radius,radius*1.045,radius,['#b29a62','#777974','#c0b595'][index%3],ornaments);
-    for (let j=0; j<5; j++) {
-      const t=.62+j*.083;
+    // The inner flowers overlap near the crown; smaller blooms and pale
+    // closed buds tip forward at the ends of the arching sprays.
+    for (let j=0; j<6; j++) {
+      const t=.63+j*.068;
       const node=curve.getPoint(t);
       const side=j%2 ? -1 : 1;
-      const face=point(x*2.2+side*.42,.12+j*.025,z*3.6+side*.57).normalize();
+      const face=point(x*2.2+side*.47,.21-j*.056,z*3.6+side*.68).normalize();
       const center=node.clone().addScaledVector(face,.022);
       stem(new THREE.LineCurve3(node,center),.0025,'#6b7646',1);
-      blossom(center,face,1.02-j*.052);
+      blossom(center,face,1.10-j*.047);
     }
-    oval(curve.getPoint(.997),.009,.013,.01,'#c8c991');
+    const tip=curve.getPoint(.997),tangent=curve.getTangent(.997);
+    const bud=tip.clone().addScaledVector(tangent,.015);
+    stem(new THREE.LineCurve3(tip,bud),.0021,'#7a8053',1);
+    oval(bud,.010,.012,.009,'#b6bc7b');
+    const outer=bud.clone().addScaledVector(tangent,.021);
+    stem(new THREE.LineCurve3(bud,outer),.0016,'#798052',1);
+    oval(outer,.006,.007,.006,'#9ca461');
   }
   for (const [x,y,z,col] of [[.085,.392,.046,'#959d90'],[-.063,.368,.084,'#a77d54'],
     [-.072,.435,-.047,'#b5b5a9']]) {

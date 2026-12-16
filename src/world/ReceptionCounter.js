@@ -137,21 +137,27 @@ export function receptionCounterAccessories() {
     slab(paper,.149,.0015,.205,.0006,side*.078,.013+j*.0024,.001+j*.0004,ledger,0,0,-side*.025);
   // The small amber vessel on the return catches a line of window light
   // around its scalloped lip. Its diameter (~8 cm) is estimated from IMG_0213.
-  const amber = new THREE.MeshPhysicalMaterial({color:'#c87b20',emissive:'#804006',
-    emissiveIntensity:.33,roughness:.22,clearcoat:.86,clearcoatRoughness:.13});
-  const profile = [[.002,0],[.023,.001],[.032,.008],[.041,.023],[.041,.036],
-    [.038,.042],[.035,.040],[.036,.034],[.036,.024],[.028,.012],[.002,.008]];
+  const amber = new THREE.MeshPhysicalMaterial({color:'#ffd087',emissive:'#bb5e08',
+    emissiveIntensity:.30,roughness:.24,clearcoat:.65,clearcoatRoughness:.21,
+    transparent:true,vertexColors:true,depthWrite:false,envMapIntensity:.52});
+  const profile = [[0,0],[.023,.001],[.027,.004],[.032,.009],[.040,.020],[.042,.029],[.041,.036],
+    [.039,.041],[.037,.043],[.035,.041],[.036,.035],[.037,.028],[.035,.020],[.027,.011],[0,.008]];
   const bowl = new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),96);
   const points = bowl.attributes.position;
+  const tint=new THREE.Float32BufferAttribute(new Float32Array(points.count*4),4);
   for (let i=0; i<points.count; i++) {
     const x=points.getX(i), y=points.getY(i), z=points.getZ(i);
-    const rib=Math.cos(16*Math.atan2(x,z)) * Math.min(1,y/.026);
-    points.setXYZ(i,x*(1+.019*rib),y+.001*rib,z*(1+.019*rib));
+    const rib=Math.cos(12*Math.atan2(x,z)) * Math.min(1,y/.018);
+    const lip=THREE.MathUtils.smoothstep(y,.032,.042);
+    const foot=1-THREE.MathUtils.smoothstep(y,.003,.015);
+    points.setXYZ(i,x*(1+.055*rib),y+.0021*rib*lip,z*(1+.055*rib));
+    tint.setXYZW(i,.98,.41+.21*lip-.13*foot,.075+.22*lip,.93-.13*lip+.06*foot);
   }
-  bowl.computeVertexNormals();
+  bowl.setAttribute('color',tint);bowl.computeVertexNormals();
   part(amber,bowl,.72,.001,.31,null);
   for(const [material,geometry] of parts){
     const mesh=new THREE.Mesh(mergeGeometries(geometry),material);
+    if(material===amber)mesh.name='Amber dish';
     mesh.castShadow=mesh.receiveShadow=true;
     group.add(mesh);
     geometry.forEach(g=>g.dispose());

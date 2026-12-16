@@ -291,7 +291,12 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
   const wood=new THREE.TextureLoader().load(new URL('./textures/pier-seven-deck.webp',import.meta.url).href);
   wood.wrapS=wood.wrapT=THREE.RepeatWrapping;wood.colorSpace=THREE.SRGBColorSpace;wood.anisotropy=8;
   const c=Math.cos(axisAngle),s=Math.sin(axisAngle);
-  wood.matrixAutoUpdate=false;wood.matrix.set(c/7.68,-s/7.68,0,s/4.8,c/4.8,0,0,0,1);
+  // In the end-on photograph the timber fasteners run between the bench
+  // feet. Anchor the existing cross-deck boards to the north bench row.
+  const [rowX,rowZ]=xy([-252.65,84.77]);
+  const nailOffset=90/1536-(c*rowX+s*rowZ)/7.68;
+  wood.matrixAutoUpdate=false;
+  wood.matrix.set(c/7.68,-s/7.68,nailOffset,s/4.8,c/4.8,0,0,0,1);
   const timber=new THREE.MeshStandardMaterial({map:wood,color:'#f2e6d8',bumpMap:wood,bumpScale:.016,aoMap:deckShade(),aoMapIntensity:.94,roughness:.90,side:THREE.DoubleSide});
   // These are shadows cast by the fixed iron and timber furniture in
   // daylight. Ambient occlusion alone only shades indirect light.
@@ -323,7 +328,7 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
     [1.119,.032],[1.146,.029],[1.152,.047],[1.169,.046],[1.186,.028],
     [1.197,.044],[1.22,.059],[1.244,.061],[1.266,.052],[1.287,.034],[1.296,0]],14));
   instanceFixture(parent,'Pier 7 lamps',lampSites.map(p=>placement(xy(p))),b=>lantern(b,m));
-  const benchFinish = {slats:m.slats, iron:solid('#566b67',.39), rubbed:solid('#96a89f',.34)};
+  const benchFinish = {slats:m.slats, iron:solid('#364e50',.42), rubbed:solid('#72898a',.36)};
   benchFinish.iron.emissive.set('#182823');
   instanceFixture(parent,'Pier 7 benches',benches.map(p=>placement(xy(p),Math.PI/2-axisAngle+(p[0]<-250.3?Math.PI:0))),
     (b,w)=>parkBench(b,w,benchFinish,true));
