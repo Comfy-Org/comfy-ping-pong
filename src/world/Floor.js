@@ -170,7 +170,40 @@ export function buildFloor(scene, shell, arena) {
   const RC = { x: 8.65, z: 10.45 };
 
   // ---- floors
-  oakFloor(GAME);
+  const gameBoards=oakFloor(GAME);
+  // Two receiving planes for the sun visible at 0:28. These small light maps
+  // were projected through the west bay with the actual stationary meshes.
+  const lightMap=(url)=>{
+    const map=new THREE.TextureLoader().load(url);
+    map.colorSpace=THREE.SRGBColorSpace;
+    map.channel=1;
+    return map;
+  };
+  const gameDaylight=lightMap(new URL('./textures/game-room-sun-oak.webp',import.meta.url).href);
+  const tableDaylight=lightMap(new URL('./textures/game-room-sun-table.webp',import.meta.url).href);
+  const litOak=oak.clone();
+  litOak.lightMap=gameDaylight;litOak.lightMapIntensity=3.6;
+  gameBoards.material=litOak;
+  // Keep the board texture in metres; the second UV set spans the room once.
+  gameBoards.geometry.setAttribute('uv1',new THREE.Float32BufferAttribute([0,1,1,1,0,0,1,0],2));
+  const table=arena.props.find(prop=>prop.file==='pingpong_table.glb')?.obj;
+  table?.updateWorldMatrix(true,true);
+  table?.traverse(mesh=>{
+    if(!mesh.isMesh || mesh.material.name!=='surface')return;
+    const pos=mesh.geometry.attributes.position,normal=mesh.geometry.attributes.normal;
+    const nm=new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+    const uv=[],v=new THREE.Vector3(),n=new THREE.Vector3();
+    for(let i=0;i<pos.count;i++){
+      v.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);
+      n.fromBufferAttribute(normal,i).applyNormalMatrix(nm);
+      if(v.y>.735 && n.y>.7)uv.push((v.x+.78)/1.56,(1.39-v.z)/2.78);
+      else uv.push(.5,.5); // dark texel for the underside and folding frame
+    }
+    mesh.geometry.setAttribute('uv1',new THREE.Float32BufferAttribute(uv,2));
+    mesh.material=mesh.material.clone();
+    mesh.material.lightMap=tableDaylight;
+    mesh.material.lightMapIntensity=3.0;
+  });
   oakFloor({ ...CORRIDOR, maxZ: GAME.maxZ });
   oakFloor({ ...CORRIDOR, minX: CONF_GLASS.s, minZ: GAME.maxZ });
   oakFloor(RECEPTION);
@@ -218,27 +251,34 @@ export function buildFloor(scene, shell, arena) {
   const glass = new THREE.MeshStandardMaterial({ color: 0xcfe3ea, transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0.1, depthWrite: false });
   const mullion = mat(0x2a2d31, { roughness: 0.4, metalness: 0.6 });
   const shade = mat(0x24262a, { roughness: 0.9 });
-  const windowWall = (ax, from, to, at, inward, piers = []) => {
+  const windowWall = (ax, from, to, at, inward, piers = [], gameBays = false) => {
     // ax 'x': wall runs along x at z = at; 'z': runs along z at x = at. inward = +1/-1 normal.
     const len = to - from;
     const mid = (from + to) / 2;
     const t = 0.2;
     const place = (w, h, y, m, cast = true, off = 0, c = mid) =>
       ax === 'x' ? box(w, h, t, m, c, y, at - (inward * t) / 2 + inward * off, { cast }) : box(t, h, w, m, at - (inward * t) / 2 + inward * off, y, c, { cast });
-    place(len, 0.45, 0, wallMat);
+    const sill=gameBays ? .16 : .45;
+    place(len,sill,0,wallMat);
     place(len, WALL_H - 2.75, 2.75, wallMat);
     const deskWindows = g === wing;
     if (deskWindows) addDeskWindowFinishes(g,ax,from,to,at,piers,PIER.w);
     else place(len, 0.12, 2.63, shade, false, 0.1);
-    const pane = new THREE.Mesh(new THREE.PlaneGeometry(len, 2.3), glass);
-    pane.position.set(ax === 'x' ? mid : at, 0.45 + 1.15, ax === 'x' ? at : mid);
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(len, 2.75-sill), glass);
+    pane.position.set(ax === 'x' ? mid : at, (sill+2.75)/2, ax === 'x' ? at : mid);
     pane.rotation.y = ax === 'x' ? (inward > 0 ? 0 : Math.PI) : inward > 0 ? Math.PI / 2 : -Math.PI / 2;
     pane.renderOrder = 2;
     g.add(pane);
-    if (!deskWindows) for (let s = from; s <= to + 1e-3; s += len / Math.round(len / 1.5)) {
+    if (!deskWindows && !gameBays) for (let s = from; s <= to + 1e-3; s += len / Math.round(len / 1.5)) {
       const x = ax === 'x' ? s : at - inward * 0.05;
       const z = ax === 'x' ? at - inward * 0.05 : s;
       box(0.06, 2.3, 0.06, mullion, x, 0.45, z, { cast: false });
+    }
+    if(gameBays){
+      const trim=mat('#a4a39e',{metalness:.23,roughness:.46});
+      place(len,.021,sill,trim,false,.125);
+      for(const p of piers)for(const side of [-1,1])
+        place(.023,2.75-sill,sill,trim,false,.065,p+side*(PIER.w/2+.012));
     }
     for (const p of piers) {
       if (ax === 'x') box(PIER.w, WALL_H, PIER.d, wallMat, p, 0, at + inward * (PIER.d / 2 - 0.02));
@@ -250,7 +290,9 @@ export function buildFloor(scene, shell, arena) {
     for (let p = start; p < to - 0.4; p += 3) if (p > from + 0.4) out.push(p);
     return out;
   };
-  windowWall('z', GAME.minZ, SOUTH.maxZ, GAME.minX, 1, every3(GAME.minZ, SOUTH.maxZ, -6));
+  const westPiers=every3(GAME.minZ,SOUTH.maxZ,-6);
+  windowWall('z',GAME.minZ,GAME.maxZ,GAME.minX,1,westPiers.filter(z=>z<GAME.maxZ),true);
+  windowWall('z',GAME.maxZ,SOUTH.maxZ,GAME.minX,1,westPiers.filter(z=>z>=GAME.maxZ));
   windowWall('z', TURN.minZ, GAME.minZ, GAME.minX, 1);
   windowWall('x', TURN.minX, TURN.maxX, TURN.minZ, 1, [END_MEETING.maxX]);
   box(0.53, WALL_H, 0.30, wallMat, WINDOW_AISLE.maxX, 0, WINDOW_AISLE.minZ + 0.09);
@@ -295,12 +337,31 @@ export function buildFloor(scene, shell, arena) {
   wall('x', GAME.maxX, CORRIDOR.maxX, CORRIDOR.minZ);
   wall('x', GAME.minX, CONF_GLASS.n, GAME.maxZ);
   // Closet doors down the corridor's east side (on the lift lobby's wall).
-  for (const z of [4.1, 5.15, 6.2]) closetDoor(g, LIFT.minX - 0.21, z, mat, 'x');
-  // A steel bin at the corridor's end.
-  const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.15, 0.62, 20), mat(0xa9acae, { metalness: 0.6, roughness: 0.35 }));
-  bin.position.set(CORRIDOR.maxX - 0.3, 0.31, CORRIDOR.minZ + 0.28);
-  g.add(bin);
-  solid(CORRIDOR.maxX - 0.5, CORRIDOR.maxX, CORRIDOR.minZ, CORRIDOR.minZ + 0.5, 'bin');
+  // The white pair in the 0:20 frame shares one lever at the meeting
+  // edge. Three exposed hinges run down each outside stile.
+  const closetFace=RECEPTION.maxX-.112;
+  closetPair(g,closetFace,5.42);
+  // The filmed bin has the same bowed steel front and flat lid as the
+  // kitchen bins. Give this copy the reflection from the corridor turn.
+  const template=arena.props.find(prop=>prop.file==='kitchen_pedal_bin.glb');
+  if(template){
+    const bin=template.obj.clone(true);
+    bin.name='Office corridor pedal bin';
+    bin.rotation.y=-Math.PI/2;
+    bin.position.set(CORRIDOR.maxX-.28,0,CORRIDOR.minZ+.29);
+    const reflection=finishMap(new URL('./textures/office-corridor-reflection.webp',import.meta.url).href);
+    reflection.mapping=THREE.EquirectangularReflectionMapping;
+    bin.traverse(mesh=>{
+      if(!mesh.isMesh || mesh.material.name!=='steel')return;
+      mesh.material=mesh.material.clone();
+      mesh.material.envMap=reflection;
+      mesh.material.envMapIntensity=1.35;
+      mesh.material.metalness=.83;
+      mesh.material.roughness=.23;
+    });
+    g.add(bin);
+    solid(bin.position.x-.165,bin.position.x+.165,bin.position.z-.181,bin.position.z+.181,'bin');
+  }
   // The corridor shares a short closet wall with reception. Its open end faces the glass room.
   wall('z', CORRIDOR.minZ, 6.75, RECEPTION.maxX);
   solid(RECEPTION.maxX - 0.1, RECEPTION.maxX + 0.1, CORRIDOR.minZ, 6.75);
@@ -1037,9 +1098,20 @@ export function buildFloor(scene, shell, arena) {
   g.add(label);
   solid(cartonX - 0.335, cartonX + 0.335, cartonZ - 0.08, cartonZ + 0.08, 'carton');
 
-  // ---- the game room's weight rack (between the windows, by the table's south end)
-  weightRack(g, -3.72, 1.5);
-  solid(-4.05, -3.35, 0.85, 2.15, 'weight_rack');
+  // The loose lead from the screen disappears behind the two back
+  // cushions at 0:31. Fit it in the TV's own frame so its anchor follows
+  // the bezel if the prop is moved.
+  const gameScreen=arena.props.find(prop=>prop.file==='wall_tv.glb')?.obj;
+  if(gameScreen){
+    const path=new THREE.CatmullRomCurve3([
+      [.18,.019,-.012],[.182,-.061,-.014],[.169,-.127,-.021],
+      [.173,-.196,-.025],[.139,-.292,-.020],[.153,-.381,-.018],
+      [.118,-.477,-.024],[.127,-.585,-.033],[.116,-.693,-.038],
+    ].map(coords=>new THREE.Vector3(...coords)));
+    const lead=new THREE.Mesh(new THREE.TubeGeometry(path,32,.0038,5,false),
+      mat('#45413b',{roughness:.76}));
+    gameScreen.add(lead);
+  }
   // Reception desk immediately left of the entrance, black cabinet at the window pier ahead.
   const desk = new THREE.Group();
   desk.position.set(8.85, 0, 4.65);
@@ -1397,50 +1469,37 @@ function door(g, wood, glassMat, x, z, h, w, ax, glassFraction = 0.42) {
   return leaf;
 }
 
-/** A white closet door, flat on a wall: facing +Z ('z') or -X ('x'). */
-function closetDoor(g, x, z, mat, face = 'z') {
-  const d = new THREE.Group();
-  d.position.set(x, 0, z);
-  if (face === 'x') d.rotation.y = -Math.PI / 2;
-  g.add(d);
-  const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.2, 0.03), mat(0xf4f3ef, { roughness: 0.6 }));
-  leaf.position.y = 1.1;
-  d.add(leaf);
-  const lever = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 0.05), mat(0x9a9da0, { metalness: 0.85, roughness: 0.3 }));
-  lever.position.set(0.34, 1.0, 0.04);
-  d.add(lever);
-}
-
-/** The squat stand with a pull-up bar, against the windows (black steel, as in the video). */
-function weightRack(g, x, z) {
-  const steel = new THREE.MeshStandardMaterial({ color: 0x1d1f22, metalness: 0.6, roughness: 0.45 });
-  const add = (w, h, d, xx, y, zz) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), steel);
-    m.position.set(xx, y + h / 2, zz);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    g.add(m);
+/** The flush pair on the right of the office corridor, just before the game room. */
+function closetPair(parent,x,z) {
+  const pair=new THREE.Group();
+  pair.rotation.y=-Math.PI/2;
+  pair.position.set(x,0,z);
+  parent.add(pair);
+  const finish=new THREE.MeshStandardMaterial({color:'#eeeee7',emissive:'#6a6962',roughness:.52});
+  const joint=new THREE.MeshStandardMaterial({color:'#837e72',roughness:.84});
+  const nickel=new THREE.MeshStandardMaterial({color:'#b1b2aa',emissive:'#5c5c54',metalness:.34,roughness:.40});
+  const width=.78, height=2.31;
+  const cover=(w,h,d,u,y,out,material)=>{
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
+    mesh.position.set(u,y+h/2,out);
+    pair.add(mesh);
   };
-  for (const s of [-1, 1]) {
-    add(0.06, 2.25, 0.06, x, 0, z + s * 0.55); // uprights
-    add(0.6, 0.05, 0.08, x, 0, z + s * 0.55); // feet
-    add(0.07, 0.04, 0.12, x + 0.07, 1.35, z + s * 0.55); // J-hooks
+  cover(2*width+.012,height+.007,.012,0,0,.006,joint);
+  for(const side of [-1,1]){
+    cover(width-.005,height-.008,.019,side*width/2,.005,.018,finish);
+    for(const y of [.21,1.08,1.99]){
+      const u=side*(width-.015);
+      cover(.029,.090,.004,u,y,.030,nickel);
+      const pin=new THREE.Mesh(new THREE.CylinderGeometry(.008,.008,.094,8),nickel);
+      pin.position.set(side*width,y+.045,.036);
+      pair.add(pin);
+    }
   }
-  add(0.06, 0.05, 1.3, x, 2.2, z); // pull-up bar
-  add(0.05, 0.05, 1.1, x - 0.2, 0.05, z); // base rail
-  // A barbell on the hooks, a plate each end.
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.6, 10), new THREE.MeshStandardMaterial({ color: 0x9a9ea2, metalness: 0.9, roughness: 0.25 }));
-  bar.rotation.x = Math.PI / 2;
-  bar.position.set(x + 0.09, 1.42, z);
-  g.add(bar);
-  for (const s of [-1, 1]) {
-    const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 24), steel);
-    plate.rotation.x = Math.PI / 2;
-    plate.position.set(x + 0.09, 1.42, z + s * 0.68);
-    g.add(plate);
-  }
+  const rose=new THREE.Mesh(new THREE.CylinderGeometry(.027,.027,.009,18),nickel);
+  rose.rotation.x=Math.PI/2;rose.position.set(.061,1.003,.034);pair.add(rose);
+  cover(.016,.018,.041,.061,.993,.058,nickel);
+  cover(.105,.017,.019,.106,.993,.083,nickel);
 }
-
 /** Reception's desk: a curved wall of pale wood slats with a white top, open towards the wall. */
 function receptionDesk(g, x, z) {
   const c = document.createElement('canvas');

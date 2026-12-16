@@ -18,11 +18,12 @@ const add = (zone, file, x, y, z, rotY = 0, extra = {}) => out.push({ file, posi
 const flat = { castShadow: false };
 
 // Game room, along the west windows from the south: the foosball table, the duck portrait on
-// the pier, the weight rack (Floor.js), the drinks fridge in front of the next pier, the arcade
+// the pier, the exercise station, the drinks fridge in front of the next pier, the arcade
 // basketball past the table's north end, then the glass meeting room (Floor.js) with its
 // whiteboard in front.
 add('game', 'foosball_table.glb', -3.6, 0, 4.5, 90);
 add('game', 'duck_portrait.glb', -3.9, 1.2, 3.0, 90, flat);
+add('game', 'weight_rack.glb', -3.72, 0, 1.5, 90);
 add('game', 'drinks_fridge.glb', -3.62, 0, 0.0, 90);
 add('game', 'arcade_basketball.glb', -2.75, 0, -2.0, 90);
 add('game', 'potted_tree.glb', -3.55, 0, -4.4, 40);

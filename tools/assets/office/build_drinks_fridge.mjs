@@ -22,10 +22,10 @@ const INSIDE = { x: 0.26, back: -0.26, front: 0.214, floor: 0.159, top: 1.756 };
 const ROWS = [['big', 0.345], ['small', 0.265], ['can', 0.19], ['small', 0.265], ['can', 0.19], ['can', 0.19], ['can']];
 
 const BLACK = '#0b0c0e';
-const LINER = '#eef0f1';
+const LINER = '#b0b6b4';
 const STEEL = '#c3c6ca';
 
-const p = prop('drinks_fridge', { glass: { opacity: 0.16 } });
+const p = prop('drinks_fridge', { glass: { opacity: 0.65, roughness: 0.15 } });
 
 // The cabinet: floor, three walls and top in one black shell, rounded at the back corners.
 const plan = roundRect(-W, BACK, W, CABINET.front, [CABINET.corner, CABINET.corner, 0, 0]);
@@ -58,7 +58,13 @@ for (const x of [-0.24, 0.24]) for (const z of [-0.25, 0.16]) p.add('satin', '#1
   for (const side of [-1, 1]) door.add('gloss', BLACK, span([side * (W - stile), bottom, back], [side * W, top, front], 0.004));
   door.add('gloss', BLACK, span([-W + stile, top - rail, back], [W - stile, top, front], 0.004));
   door.add('gloss', BLACK, span([-W + stile, bottom, back], [W - stile, bottom + kick, front], 0.004));
-  door.add('glass', '#d5e6ee', span([-W + stile - 0.004, bottom + kick - 0.004, 0.243], [W - stile + 0.004, top - rail + 0.004, 0.249]));
+  door.add('glass', '#394649', span([-W + stile - 0.004, bottom + kick - 0.004, 0.243], [W - stile + 0.004, top - rail + 0.004, 0.249]));
+  // The two small cream slips on the left stay on the glass as it swings.
+  // Only the blocks of ink on the upper slip resolve in the walkthrough.
+  for(const y of [1.435,1.337])
+    door.add('matte','#dbcba1',span([-.209,y,.251],[-.125,y+.090,.253]));
+  for(const [i,width] of [.043,.058,.049,.032].entries())
+    door.add('matte','#847c67',span([-.197,1.509-.012*i,.2532],[-.197+width,1.514-.012*i,.254]));
   const x = W - stile / 2;
   door.add('metal', STEEL, rod([x, 0.82, 0.29], [x, 1.27, 0.29], 0.01, 10));
   for (const y of [0.86, 1.23]) door.add('metal', STEEL, rod([x, y, front - 0.002], [x, y, 0.29], 0.007, 8));
