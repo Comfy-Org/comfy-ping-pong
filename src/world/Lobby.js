@@ -1105,18 +1105,38 @@ export class Lobby {
     const shelfWidth = .78, counterLength = len - shelfWidth;
     const counterX = -shelfWidth / 2, shelfX = counterLength / 2;
     const inset = new THREE.MeshStandardMaterial({ color: '#64615b', roughness: .47, metalness: .23 });
-    this._box(len - .06, .056, 1.16, inset, x, 0, z - .095);
-    const raised=new THREE.Mesh(new RoundedBoxGeometry(counterLength,1.064,.54,2,.008),
-      [white,white,top,white,white,white]);
-    raised.position.set(counterX,.588,z+.25);
+    const shadow = new THREE.MeshStandardMaterial({ color:'#373532', roughness:.78 });
+    const foot = new THREE.MeshStandardMaterial({ color:'#8e8980', metalness:.59, roughness:.38 });
+    this._box(len-.10,.014,1.12,shadow,x,0,z-.095);
+    this._box(len-.07,.042,1.15,foot,x,.014,z-.095);
+
+    // The graphite panel stops short of the solid ivory return at the lift
+    // end. The narrow slot above it and the plinth setback are photo estimates.
+    const left=-len/2, right=counterX+counterLength/2;
+    const panelWidth=len*.46, panelStart=right-panelWidth;
+    const face=new THREE.Shape();
+    face.moveTo(left,.059);
+    face.lineTo(panelStart,.059);
+    face.lineTo(panelStart,.562);
+    face.lineTo(right,.562);
+    face.lineTo(right,1.117);
+    face.lineTo(left,1.117);
+    face.closePath();
+    const raised=new THREE.Mesh(new THREE.ExtrudeGeometry(face,{
+      depth:.534,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.003,bevelThickness:.003,
+    }),white);
+    raised.position.z=z-.017;
     raised.castShadow=raised.receiveShadow=true;
     g.add(raised);
+    const panelX=right-panelWidth/2;
+    this._box(panelWidth,.506,.507,shadow,panelX,.056,z+.234);
+    const graphite=new THREE.MeshStandardMaterial({color:'#716e66',roughness:.55,
+      metalness:.16,emissive:'#58544e',emissiveIntensity:.65});
+    this._box(panelWidth-.005,.489,.023,graphite,panelX,.056,z+.4965);
     this._box(counterLength, .704, .75, white, counterX, .056, z - .35);
     this._box(counterLength, .03, .79, top, counterX, .76, z - .35);
     this._box(shelfWidth, .695, 1.23, inset, shelfX, .056, z - .105);
     this._box(shelfWidth, .025, 1.24, inset, shelfX, .751, z - .105);
-    this._box(len * .46, .49, .016, inset, shelfX - shelfWidth/2 - len*.23,
-      .056, z + .50, { cast:false });
     const orchid = receptionOrchid();
     orchid.position.set(shelfX, .776, z + .17);
     g.add(orchid);
