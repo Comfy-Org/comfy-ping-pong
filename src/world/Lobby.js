@@ -2951,40 +2951,25 @@ export class Lobby {
 
   /** The three rows of stone outside the doors end against a continuous slotted drain. */
   _entrancePaving() {
-    const left = SPEAR_PIERS[1], right = SPEAR_PIERS[4];
-    const tileWidth = (DOORS.x1 - DOORS.x0) / 12;
-    const repeatWidth = tileWidth * 7;
-    const drainWidth = 0.075;
-    const paving = [], drain = [], border = [];
-    const depthAt = (x) => {
-      const halfSpan = x < DOOR_MID ? DOOR_MID - LEFT_ENTRY[0][0] : RIGHT_ENTRY[2][0] - DOOR_MID;
-      const t = Math.min(1, Math.abs(x - DOOR_MID) / halfSpan);
-      return 1.06 + 0.96 * (1 - t * t) ** 2;
+    const left=SPEAR_PIERS[1], right=SPEAR_PIERS[4], width=right-left;
+    // The mapped Spear curb and glass line share an axis. Use straight photo
+    // IMG_0212 for depth; the stitched IMG_0208 bows even the drain channel.
+    // Scaled from the door opening, the three stone courses total about 1.8 m.
+    const stoneDepth=1.80, drainWidth=.075, headerWidth=.19;
+    const channelZ=FRONT_Z+stoneDepth, headerZ=channelZ+drainWidth;
+    const tileWidth=(DOORS.x1-DOORS.x0)/12;
+    const strip=(material,z,depth,repeatWidth,originX)=>{
+      const mesh=this._flat(width,depth,material,(left+right)/2,z+depth/2,.003);
+      const uv=mesh.geometry.attributes.uv;
+      for(let i=0;i<uv.count;i++)uv.setX(i,(left+width*uv.getX(i)-originX)/repeatWidth);
     };
-    const sections = Math.ceil((right - left) / tileWidth);
-    let length = 0;
-    for (let i = 0; i < sections; i++) {
-      const x0 = THREE.MathUtils.lerp(left, right, i / sections);
-      const x1 = THREE.MathUtils.lerp(left, right, (i + 1) / sections);
-      const d0 = depthAt(x0), d1 = depthAt(x1);
-      const nextLength = length + Math.hypot(x1 - x0, d1 - d0);
-      // One shared boundary keeps the iron tight to the stone at every point on the curve.
-      for (const [x, depth, along, outer] of [
-        [x0, d0, length, 0], [x0, d0, length, 1], [x1, d1, nextLength, 1],
-        [x0, d0, length, 0], [x1, d1, nextLength, 1], [x1, d1, nextLength, 0],
-      ]) {
-        paving.push(x, 0.003, FRONT_Z + depth * outer, 0, 1, 0, (x - DOOR_MID) / repeatWidth, 1 - outer);
-        drain.push(x, 0.003, FRONT_Z + depth + drainWidth * outer, 0, 1, 0, along / 1.5, 1 - outer);
-        border.push(x, 0.003, FRONT_Z + depth + drainWidth + 0.19 * outer, 0, 1, 0, along / 1.2, 1 - outer);
-      }
-      length = nextLength;
-    }
-    this._facadeMesh(paving, new THREE.MeshStandardMaterial({ name: 'Entrance paving',
-      map: stoneTexture(new URL('./textures/spear-threshold-stone.webp',import.meta.url),
-        THREE.ClampToEdgeWrapping), roughness: 0.78 }), false);
-    this._facadeMesh(drain, entranceGrateMaterial(), false);
-    // A single row of granite blocks is laid end-on against the grate.
-    this._facadeMesh(border, frontageGranite(true), false);
+    strip(new THREE.MeshStandardMaterial({name:'Entrance paving',
+      map:stoneTexture(new URL('./textures/spear-threshold-stone.webp',import.meta.url),
+        THREE.ClampToEdgeWrapping),roughness:.78}),FRONT_Z,stoneDepth,7*tileWidth,DOOR_MID);
+    strip(entranceGrateMaterial(),channelZ,drainWidth,1.5,left);
+    const header=frontageGranite(true);
+    header.name='Entrance granite header';
+    strip(header,headerZ,headerWidth,1.2,left);
   }
 
   /**
@@ -4968,7 +4953,7 @@ function grateTexture() {
 }
 
 // IMG_0208: flamed, speckled granite with a recessed sand joint. The
-// estimated 20 × 10 cm field setts turn end-on at the curved entrance drain.
+// estimated 20 × 10 cm field setts turn end-on at the straight entrance drain.
 function frontageGranite(header = false) {
   const color = header ? new URL('./textures/spear-sett-header.webp',import.meta.url)
     : new URL('./textures/spear-setts.webp',import.meta.url);
