@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CycleGeometry, contactPatches } from './CycleGeometry.js';
 
 const white = '#ebebe5', alloy = '#b9bfc0', rubber = '#282a2a';
@@ -78,12 +79,32 @@ function scooter(batch,darkConsole) {
     [.489,.304],[.461,.316],[.415,.318]],.119,0,white,'paint',.005);
   const neck=[.379,.51,0], console=[.221,1.176,0];
   batch.tube([.409,.303,0],neck,.044,white);
-  batch.tube(neck,console,.036,green);
+  batch.tube(neck,console,.036,darkConsole ? '#303534' : green);
   const stemAt = (height,z=0) => [
     neck[0] + (console[0]-neck[0]) * (height-neck[1]) / (console[1]-neck[1]), height, z,
   ];
   batch.tube(stemAt(.586),stemAt(.626),.039,dark,'rubber');
-  batch.tube(stemAt(.844),stemAt(.987),.041,green);
+  if (darkConsole) {
+    // The black handlebar unit in IMG_0212 has a broad lime housing set
+    // alongside its exposed black mast and a short green sleeve at the fork.
+    batch.tube(stemAt(.494),stemAt(.592),.044,green);
+    for (const side of [-1,1]) {
+      const shift = side*.030;
+      panel(batch,[[.290,.665],[.332,.682],[.314,.760],[.276,.990],[.244,1.016],
+        [.219,1.006],[.220,.935],[.264,.701]],.041,shift,green,'paint',.008);
+      panel(batch,[[.266,.749],[.281,.750],[.251,.930],[.237,.928]],
+        .003,side*.054,'#59674f','rubber',.001);
+    }
+  } else {
+    batch.tube(stemAt(.844),stemAt(.987),.041,green);
+    // Perforations and a loop on the rider-facing side of the green unit.
+    for (const height of [.548,.581,.638,.665]) {
+      const [x,y]=stemAt(height);
+      batch.tube([x,y,-.035],[x,y,-.038],.005,'#394938','rubber',8);
+    }
+    batch.bend([[.346,.774,-.033],[.362,.748,-.051],[.364,.712,-.050],
+      [.347,.699,-.044],[.327,.710,-.039],[.319,.739,-.034]],.005,'#343c39','rubber');
+  }
   // Recessed ID strip and reflective dashes on both sides of the head tube.
   for (const side of [-1,1]) {
     const [x0,y0]=stemAt(.805);
@@ -130,6 +151,63 @@ function scooter(batch,darkConsole) {
   }
 }
 
+// The single-frame door photograph resolves the line on the white casting.
+// Share one small transparent print across the two sides of both rentals.
+function scooterMarkings(transforms) {
+  const sheet = document.createElement('canvas');
+  sheet.width=512; sheet.height=256;
+  const ctx=sheet.getContext('2d');
+  ctx.fillStyle='#505653';
+  ctx.font='500 46px Arial, sans-serif';
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('On Lime + Uber',256,33,490);
+  // The rear face of the removable pack is a rounded, mottled silver cover.
+  // Put its finish in the same atlas as the print so both rentals share a draw.
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(4,72,252,181,16); ctx.clip();
+  const cast=ctx.createLinearGradient(0,72,256,210);
+  for (const [offset,col] of [[0,'#d3d6d4'],[.14,'#bdc3c2'],[.7,'#a8b0b1'],[1,'#d0d2cb']])
+    cast.addColorStop(offset,col);
+  ctx.fillStyle=cast; ctx.fillRect(4,72,252,181);
+  let seed=213;
+  const sample=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;};
+  for (let i=0; i<4100; i++) {
+    ctx.fillStyle=i%3 ? 'rgba(67,71,73,.13)' : 'rgba(238,238,231,.22)';
+    ctx.fillRect(4+sample()*252,72+sample()*181,1+sample()*2,.6+sample()*1.8);
+  }
+  ctx.strokeStyle='rgba(238,237,228,.72)'; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.roundRect(6,74,248,177,14); ctx.stroke();
+  ctx.restore();
+  const print=new THREE.CanvasTexture(sheet);
+  print.colorSpace=THREE.SRGBColorSpace;
+  print.anisotropy=4;
+  const parts=[];
+  for (const transform of transforms) {
+    for (const side of [-1,1]) {
+      const along=new THREE.Vector3(-.34,-.94,0).normalize();
+      const normal=new THREE.Vector3(0,0,side);
+      const up=normal.clone().cross(along);
+      const frame=new THREE.Matrix4().makeBasis(along,up,normal);
+      frame.setPosition(.313,.305,side*.073);
+      const letters=new THREE.PlaneGeometry(.289,.036);
+      const uv=letters.attributes.uv;
+      for(let j=0;j<uv.count;j++)uv.setY(j,.75+uv.getY(j)*.25);
+      parts.push(letters.applyMatrix4(frame).applyMatrix4(transform));
+    }
+    const across=new THREE.Vector3(0,0,1), rise=new THREE.Vector3(.245,1,0).normalize();
+    const coverFrame=new THREE.Matrix4().makeBasis(across,rise,across.clone().cross(rise));
+    coverFrame.setPosition(.204,.332,0);
+    const cover=new THREE.PlaneGeometry(.124,.194), uv=cover.attributes.uv;
+    for(let j=0;j<uv.count;j++)uv.setXY(j,uv.getX(j)*.51,uv.getY(j)*.72);
+    parts.push(cover.applyMatrix4(coverFrame).applyMatrix4(transform));
+  }
+  const geometry=mergeGeometries(parts);
+  parts.forEach(part=>part.dispose());
+  return new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({
+    map:print,transparent:true,depthWrite:false,roughness:.64,
+  }));
+}
+
 // A few folded leaves rest between the rear wheels in the doorway view.
 function curbLeaves(batch) {
   batch.transform.identity();
@@ -158,9 +236,10 @@ const poses = [
 ];
 
 export function addParkedScooters(parent,colliders,environment) {
-  const batch=new CycleGeometry(), contacts=[];
+  const batch=new CycleGeometry(), contacts=[], transforms=[];
   for (const {x,z,yaw,darkConsole} of poses) {
     batch.transform.makeRotationY(yaw).setPosition(x,0,z);
+    transforms.push(batch.transform.clone());
     scooter(batch,darkConsole);
     // Three short blocks along the diagonal leave room beside each footboard.
     for (const [station,halfWidth] of [[-.36,.11],[0,.12],[.35,.24]]) {
@@ -178,6 +257,6 @@ export function addParkedScooters(parent,colliders,environment) {
   }
   curbLeaves(batch);
   const group=batch.finish('Spear curb scooters',environment);
-  group.add(contactPatches(contacts));
+  group.add(contactPatches(contacts),scooterMarkings(transforms));
   parent.add(group);
 }

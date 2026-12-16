@@ -86,6 +86,21 @@ export function receptionCounterAccessories() {
   map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
   const page=new THREE.MeshStandardMaterial({map,roughness:.92});
   part(page,new THREE.PlaneGeometry(.302,.204),0,.026,0,ledger,-Math.PI/2);
+  // The small amber vessel on the return catches a line of window light
+  // around its scalloped lip. Its diameter (~8 cm) is estimated from IMG_0213.
+  const amber = new THREE.MeshPhysicalMaterial({color:'#c87b20',emissive:'#804006',
+    emissiveIntensity:.33,roughness:.22,clearcoat:.86,clearcoatRoughness:.13});
+  const profile = [[.002,0],[.023,.001],[.032,.008],[.041,.023],[.041,.036],
+    [.038,.042],[.035,.040],[.036,.034],[.036,.024],[.028,.012],[.002,.008]];
+  const bowl = new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),96);
+  const points = bowl.attributes.position;
+  for (let i=0; i<points.count; i++) {
+    const x=points.getX(i), y=points.getY(i), z=points.getZ(i);
+    const rib=Math.cos(16*Math.atan2(x,z)) * Math.min(1,y/.026);
+    points.setXYZ(i,x*(1+.019*rib),y+.001*rib,z*(1+.019*rib));
+  }
+  bowl.computeVertexNormals();
+  part(amber,bowl,.72,.001,.31,null);
   for(const [material,geometry] of parts){
     const mesh=new THREE.Mesh(mergeGeometries(geometry),material);
     mesh.castShadow=mesh.receiveShadow=true;

@@ -359,7 +359,7 @@ export class Lobby {
         min:new THREE.Vector3(LOBBY.minX,0,LOBBY.minZ),
         max:new THREE.Vector3(TENANT.minX,LOBBY.h,FRONT_Z),
       });
-      for (const metal of [this._chairSteel,this._staffChairSteel,this._receptionFoil,this._topiaryOrnaments,...this._windowPlanterFaces]) {
+      for (const metal of [this._chairSteel,this._staffChairSteel,this._receptionFoil,this._topiaryOrnaments,this._orchidOrnaments,this._standSteel,...this._windowPlanterFaces]) {
         metal.envMap = this._satin.envMap;
         metal.needsUpdate = true;
       }
@@ -995,9 +995,9 @@ export class Lobby {
   // IMG_0213 shows the rear of the dispenser from reception. Dimensions
   // are estimated against the glazed door leaves and the width of its foot.
   _sanitizerStand(x,z) {
-    const metal=this._satin.clone();
-    metal.color.set('#a5a5a2');
-    metal.roughness=.37;
+    const metal = this._standSteel = this._satin.clone();
+    metal.color.set('#d4d2cb');
+    metal.roughness = .38;
     const trim=new THREE.MeshStandardMaterial({color:'#686a67',metalness:.5,roughness:.38});
     const baseHeight=.019, height=1.36, width=.181;
     const base=new THREE.Mesh(new RoundedBoxGeometry(.44,baseHeight,.28,2,.009),metal);
@@ -1007,19 +1007,38 @@ export class Lobby {
     column.name='Spear entrance sanitizer stand';
     column.castShadow=column.receiveShadow=true;
     this.group.add(base,column);
-    this._box(width-.012,.008,.094,trim,x,height-.012,z);
+    // The warm brushed inset stops inside the narrow folded-metal rim. Only
+    // a fine top joint breaks the perimeter in the reception-side photograph.
+    const brushed = metal.map.clone();
+    brushed.rotation = Math.PI/2;
+    brushed.center.set(.5,.5);
+    brushed.repeat.set(1,3);
+    const face = new THREE.MeshStandardMaterial({map:brushed,color:'#b6b4ac',
+      emissive:'#3d3a35',roughness:.58,metalness:.26});
+    const insetHeight = height-.014;
+    this._box(width-.015,insetHeight,.002,face,x,baseHeight+.005,z-.0468,{cast:false});
     const [c,ctx]=canvas(256,88);
-    ctx.fillStyle='#27293a';
-    ctx.fillRect(0,0,256,88);
+    ctx.fillStyle='#191b32';
+    ctx.beginPath();
+    ctx.moveTo(3,84);
+    ctx.bezierCurveTo(12,65,13,20,37,16);
+    ctx.bezierCurveTo(108,4,177,26,252,3);
+    ctx.bezierCurveTo(240,32,247,68,222,73);
+    ctx.bezierCurveTo(154,83,64,64,3,84);
+    ctx.fill();
+    ctx.fillStyle='#963d53';
+    ctx.beginPath();
+    ctx.moveTo(93,14); ctx.quadraticCurveTo(158,25,206,12);
+    ctx.quadraticCurveTo(170,34,93,14); ctx.fill();
     ctx.fillStyle='#faf7ef';
     ctx.font='italic bold 65px Georgia,serif';
     ctx.textAlign='center';
     ctx.textBaseline='middle';
-    ctx.fillText('Purell',128,47);
-    const label=new THREE.Mesh(new THREE.PlaneGeometry(.12,.041),
-      new THREE.MeshBasicMaterial({map:tex(c,false)}));
+    ctx.fillText('Purell',130,48,204);
+    const label=new THREE.Mesh(new THREE.PlaneGeometry(.132,.047),
+      new THREE.MeshBasicMaterial({map:tex(c,false),transparent:true,alphaTest:.24}));
     label.rotation.y=Math.PI;
-    label.position.set(x,height-.085,z-.0475);
+    label.position.set(x,height-.101,z-.0485);
     this.group.add(label);
 
     // IMG_0208 shows the opposite face through the entrance. The ivory
@@ -1158,7 +1177,10 @@ export class Lobby {
     this._box(counterLength, .03, .79, top, counterX, .76, z - .35);
     this._box(shelfWidth, .695, 1.23, inset, shelfX, .056, z - .105);
     this._box(shelfWidth, .025, 1.24, inset, shelfX, .751, z - .105);
-    const orchid = receptionOrchid();
+    this._orchidOrnaments = new THREE.MeshStandardMaterial({
+      vertexColors:true, metalness:.79, roughness:.21, envMapIntensity:1.04,
+    });
+    const orchid = receptionOrchid(this._orchidOrnaments);
     orchid.position.set(shelfX, .776, z + .17);
     g.add(orchid);
     const accessories=receptionCounterAccessories();
@@ -3139,7 +3161,7 @@ export class Lobby {
     ];
     // The two cars seen together from the entrance in Matt's curbside photo.
     const entranceCars = [
-      { kind: 'sedan', color: '#74807f' },
+      { kind: 'sedan', color: '#677174', spearSedan: true },
       { kind: 'curbWagon', color: '#888077' },
     ];
     parked.forEach(([x, z, ry, model], i) => {

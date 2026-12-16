@@ -159,7 +159,8 @@ export function makeCar(i, opts = {}) {
   let kind = opts.kind ?? SEQ[((i % SEQ.length) + SEQ.length) % SEQ.length];
   if (opts.parked && kind === 'bus') kind = 'sedan';
   const k = KINDS[kind];
-  const g = geoFor(kind);
+  const spearSedan = kind === 'sedan' && opts.parked && opts.spearSedan;
+  const g = geoFor(kind, spearSedan);
 
   const color = opts.color ?? (k.autonomous ? '#fafaf7' : k.bus ? BUS_SILVER : k.van && i % 3 !== 0 ? VAN_WHITE : PAINT[(i * 5 + 3) % PAINT.length]);
   const obj = new THREE.Group();
@@ -176,7 +177,7 @@ export function makeCar(i, opts = {}) {
   const glass = new THREE.Mesh(g.glass, k.bus ? (finishes?.busGlass ?? mats.glass) : (cabinGlass ?? mats.cabinGlass));
   const occupied = opts.driver && !k.bus && !k.autonomous;
   if (occupied && !g.occupiedTrim) g.occupiedTrim = merge([g.trim, driverGeometry(k)]);
-  const trim = new THREE.Mesh(occupied ? g.occupiedTrim : g.trim, mats.trim);
+  const trim = new THREE.Mesh(occupied ? g.occupiedTrim : g.trim, spearSedan ? finishes?.curbAlloy ?? mats.trim : mats.trim);
   trim.castShadow = true;
   trim.receiveShadow = true;
   const parkedLens=k.lights==='pillar' ? finishes?.parkedLens ?? mats.trim : mats.trim;
@@ -199,7 +200,7 @@ export function makeCar(i, opts = {}) {
   }
   if (k.autonomous) addWaymoLettering(obj, k);
   for (const [x, z] of g.wheelAt) {
-    const w = new THREE.Mesh(g.wheel, mats.wheel);
+    const w = new THREE.Mesh(g.wheel, spearSedan ? finishes?.curbAlloy ?? mats.wheel : mats.wheel);
     w.position.set(x, k.r, z);
     if (x < 0) w.scale.x = -1; // the rim face is modelled on +x; mirror it for the left side
     w.rotation.x = (i * 1.7 + x * 3 + z) % (Math.PI * 2); // so the spokes don't all line up
@@ -231,12 +232,23 @@ export class VehicleFinishes {
       metalness:.08,clearcoat:.9,clearcoatRoughness:.13,envMap:this.envMap});
     this.rackMetal=mats.rackMetal.clone();
     this.rackMetal.envMap=this.envMap;
+    // The inset, rubber and bright casting share one mesh. Use the existing
+    // vertex colours to keep reflections on the light metal and off the tyre.
+    this.curbAlloy = this.rackMetal.clone();
+    this.curbAlloy.emissive.setHex(0);
+    this.curbAlloy.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+         float alloy = smoothstep(.035,.40,max(max(vColor.r,vColor.g),vColor.b));
+         metalnessFactor = mix(.025,.65,alloy);
+         roughnessFactor = mix(.85,.28,alloy);`);
+    };
     this.paints = new Map();
   }
 
   setEnvironment(texture) {
     this.envMap = texture;
-    for (const material of [this.glass, this.tintedGlass, this.busGlass, this.rackMetal, this.parkedLens, ...this.paints.values()]) {
+    for (const material of [this.glass, this.tintedGlass, this.busGlass, this.rackMetal, this.parkedLens, this.curbAlloy, ...this.paints.values()]) {
       material.envMap = texture;
       material.needsUpdate = true;
     }
@@ -307,12 +319,13 @@ function vehiclePaint(color, envMap, k) {
 
 // ------------------------------------------------------------------ building one kind
 
-function geoFor(kind) {
-  let g = geoCache.get(kind);
+function geoFor(kind, spearSedan = false) {
+  const key = spearSedan ? 'spear-curb-sedan' : kind;
+  let g = geoCache.get(key);
   if (!g) {
     const k = KINDS[kind];
-    g = k.bus ? buildBus(k) : buildCar(k);
-    geoCache.set(kind, g);
+    g = k.bus ? buildBus(k) : buildCar(k, spearSedan);
+    geoCache.set(key, g);
   }
   return g;
 }
@@ -656,7 +669,7 @@ function blobGeo(k) {
  * The wheel, axis along x with its rim face on +x: a lathed tyre with rounded sidewalls, a dark
  * rim well, a brake disc, five silver spokes, a rim lip and a centre cap.
  */
-function wheelGeo(r, tw, insetRim = false, graphite = false) {
+function wheelGeo(r, tw, insetRim = false, graphite = false, straightSpokes = false) {
   const ri = r * 0.68, h = tw / 2;
   const parts = [];
   const shoulder = [
@@ -676,28 +689,70 @@ function wheelGeo(r, tw, insetRim = false, graphite = false) {
     return tint(c, col);
   };
   parts.push(disc(ri, h * 0.1, '#1d1e20'));
-  parts.push(disc(ri * 0.78, h * 0.25, '#6d7074'));
+  parts.push(disc(ri * 0.78, h * 0.25, straightSpokes ? '#444744' : '#6d7074', straightSpokes ? 32 : 12));
   parts.push(disc(ri * 0.3, h * 0.3, '#3b3d40', 10));
   const ring = new THREE.RingGeometry(ri - 0.022, ri + 0.004, 28, 1);
   ring.rotateX(-Math.PI / 2);
   ring.translate(0, h * 0.82, 0);
   parts.push(tint(ring, graphite ? '#41454a' : '#c3c7cb'));
-  const spokeCount = graphite ? 10 : 5;
-  for (let spoke = 0; spoke < spokeCount; spoke++) {
-    const angle = spoke * Math.PI * 2 / spokeCount;
-    for (const side of [-1, 1]) {
-      const branch = new THREE.BoxGeometry(r * (graphite ? 0.06 : 0.084), 0.024, ri * 0.84);
-      branch.rotateY(side * 0.18).translate(side * ri * 0.11, h * 0.65, ri * 0.57);
-      branch.rotateY(angle);
-      parts.push(tint(branch, graphite ? '#383d42' : '#bec4c8'));
+  if (straightSpokes) {
+    // IMG_0212: eight broad cast spokes surround a five-lug hub. The edge
+    // bevel catches light around each opening in the wheel face.
+    const lip = new THREE.LatheGeometry([
+      [ri-.021,h*.54], [ri-.012,h*.79], [ri-.008,h*.88], [ri,h*.88], [ri+.003,h*.82],
+    ].map(([x,y]) => new THREE.Vector2(x,y)),48);
+    parts.push(tint(lip,'#cdcec7'));
+    for (const radius of [r*.78, r*.88]) {
+      const bead = new THREE.TorusGeometry(radius,.0017,5,64).rotateX(Math.PI/2);
+      parts.push(tint(bead.translate(0,h*1.19,0),'#252525'));
     }
-    const bolt = new THREE.CylinderGeometry(0.012, 0.012, 0.013, 6);
-    bolt.translate(0, h * 0.82, ri * 0.25).rotateY(angle);
-    parts.push(tint(bolt, '#575c60'));
+    const spoke = new THREE.Shape();
+    spoke.moveTo(-.032, .064);
+    spoke.lineTo(-.020, ri-.016);
+    spoke.lineTo(.020, ri-.016);
+    spoke.lineTo(.032, .064);
+    spoke.closePath();
+    for (let i = 0; i < 8; i++) {
+      const arm = new THREE.ExtrudeGeometry(spoke, {depth:.012, bevelSize:.0035,
+        bevelThickness:.003, bevelSegments:2, steps:1});
+      const vertices=arm.attributes.position;
+      for (let j=0; j<vertices.count; j++) {
+        const t=(vertices.getY(j)-.064)/(ri-.080);
+        vertices.setZ(j,vertices.getZ(j)-.016*Math.sin(Math.PI*t));
+      }
+      arm.computeVertexNormals();
+      arm.rotateX(Math.PI/2).translate(0, h*.87, 0).rotateY(i*Math.PI/4);
+      parts.push(tint(arm, '#c0bfb9'));
+    }
+    const hub = new THREE.CylinderGeometry(.087,.091,.016,32);
+    parts.push(tint(hub.translate(0,h*.80,0), '#babbb7'));
+    for (let i=0; i<5; i++) {
+      const angle=i*2*Math.PI/5;
+      const pocket = new THREE.CylinderGeometry(.014,.014,.003,14);
+      const bolt = new THREE.CylinderGeometry(.008,.009,.006,6);
+      parts.push(tint(pocket.translate(0,h*.89,.065).rotateY(angle),'#3d3d3a'));
+      parts.push(tint(bolt.translate(0,h*.92,.065).rotateY(angle),'#9d9c95'));
+    }
+    const cap = new THREE.CylinderGeometry(.043,.045,.009,24);
+    parts.push(tint(cap.translate(0,h*.92,0), '#c9c9c3'));
+  } else {
+    const spokeCount = graphite ? 10 : 5;
+    for (let spoke = 0; spoke < spokeCount; spoke++) {
+      const angle = spoke * Math.PI * 2 / spokeCount;
+      for (const side of [-1, 1]) {
+        const branch = new THREE.BoxGeometry(r * (graphite ? 0.06 : 0.084), 0.024, ri * 0.84);
+        branch.rotateY(side * 0.18).translate(side * ri * 0.11, h * 0.65, ri * 0.57);
+        branch.rotateY(angle);
+        parts.push(tint(branch, graphite ? '#383d42' : '#bec4c8'));
+      }
+      const bolt = new THREE.CylinderGeometry(0.012, 0.012, 0.013, 6);
+      bolt.translate(0, h * 0.82, ri * 0.25).rotateY(angle);
+      parts.push(tint(bolt, '#575c60'));
+    }
+    const cap = new THREE.CylinderGeometry(r * 0.14, r * 0.16, 0.04, 10);
+    cap.translate(0, h * 0.68, 0);
+    parts.push(tint(cap, graphite ? '#383b3f' : '#9a9ea3'));
   }
-  const cap = new THREE.CylinderGeometry(r * 0.14, r * 0.16, 0.04, 10);
-  cap.translate(0, h * 0.68, 0);
-  parts.push(tint(cap, graphite ? '#383b3f' : '#9a9ea3'));
   if (insetRim) {
     for (const rim of parts.slice(1)) rim.translate(0, -0.023, 0);
   }
@@ -838,7 +893,7 @@ function panelStamp(out, y, z, k, [front, rear]) {
     -2 / 0.50**2 * (frontFlare*(z-front) + rearFlare*(z-rear)));
 }
 
-function buildCar(k) {
+function buildCar(k, spearSedan = false) {
   const { L, W, H } = k;
   const [zf, zr] = axles(k);
   const F = L / 2, B = -L / 2;
@@ -1031,6 +1086,20 @@ function buildCar(k) {
     trim.push(tint(ex, '#8d9196'));
   }
 
+  if (spearSedan) {
+    // The photographed front wing has a tapered two-bar vent and a small
+    // pale side repeater. Both follow the deformation of the sheet metal.
+    const ventZ = zf - .35, ventY = k.belt - .16;
+    for (const side of [-1,1]) {
+      const face = (outline, lift, shade) => tint(sidePanel(
+        outline.map(([dz,dy]) => [ventZ+dz,ventY+dy]), side*(W/2+lift), side), shade);
+      trim.push(face([[-.125,.029],[.134,.035],[.089,-.032],[-.101,-.027]], .007, chrome));
+      trim.push(face([[-.108,.017],[.110,.022],[.079,-.019],[-.092,-.017]], .009, '#42494a'));
+      trim.push(face([[-.099,.001],[.095,.006],[.087,-.003],[-.095,-.009]], .011, chrome));
+      trim.push(face([[-.071,-.12],[-.041,-.129],[.004,-.12],[-.001,-.102],[-.056,-.105]],
+        .009,'#c6c8c1'));
+    }
+  }
   // Handles follow the two door openings shaded by vehiclePaint.
   for (const s of [-1, 1]) {
     const handles = k.workRack ? [deckZ+.22] : k.van ? [cowl - 0.55] : [bz + 0.22, bz - 0.75];
@@ -1225,7 +1294,7 @@ function buildCar(k) {
     ...parts,
     ...lampGeometry(lights, stops, k),
     shadow: blobGeo(k),
-    wheel: wheelGeo(k.r, k.tw, true, k.autonomous || k.pickup || k.lights==='pillar'),
+    wheel: wheelGeo(k.r, k.tw, true, k.autonomous || k.pickup || k.lights==='pillar', spearSedan),
     wheelAt: [-1, 1].flatMap((s) => [zf, zr].map((zz) => [s * (W / 2 - k.tw / 2 - 0.04), zz])),
   };
 }
