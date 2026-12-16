@@ -1646,7 +1646,10 @@ export class Lobby {
     }),TENANT_RUG.x,TENANT_RUG.z,.002);
     const ceiling = new THREE.MeshStandardMaterial({ color: '#eeefed', emissive: '#747779', roughness: 0.9 });
     const windowSetback = .72;
-    this._box(W, 0.05, D - windowSetback, ceiling, cx, h, cz - windowSetback / 2, { cast: false });
+    const soffit = ceiling.clone();
+    soffit.map = tenantCeilingPanels(W, D - windowSetback);
+    soffit.emissiveMap = soffit.map;
+    this._box(W, 0.05, D - windowSetback, soffit, cx, h, cz - windowSetback / 2, { cast: false });
     const downlight = new THREE.MeshBasicMaterial({ map: tripleTexture() });
     const lightTrim = new THREE.PlaneGeometry(.31, .115);
     for (const z of [T.minZ + 1.0, T.maxZ - 1.15]) {
@@ -1657,6 +1660,15 @@ export class Lobby {
         g.add(light);
       }
     }
+    // IMG_0214 shows one recessed round grille beyond the glazed entrance.
+    // Its 19 cm diameter and offset from the first triple light are estimated.
+    const grilleMap = tenantCeilingGrille();
+    const grille = new THREE.Mesh(new THREE.CircleGeometry(.095, 48), new THREE.MeshStandardMaterial({
+      map: grilleMap, emissiveMap: grilleMap, emissive: '#91928e', roughness: .83,
+    }));
+    grille.rotation.x = Math.PI / 2;
+    grille.position.set(T.minX + 1.65, h - .003, T.minZ + 1.42);
+    g.add(grille);
     // IMG_0214: a continuous brushed head rail over clear butt-jointed lites.
     // The film is bonded to individual panes. Its lettering reveals the room.
     const x = T.minX;
@@ -3871,6 +3883,49 @@ function ceilingWashMaterial(colors) {
   brush.fillRect(0, 0, plaster.width, plaster.height);
   const map = tex(plaster, false);
   return new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: '#b9b8b3', roughness: .94 });
+}
+
+// The long joint beside the grille and the shorter cross joint are visible
+// above the tenant door in IMG_0214. Course widths are approximate.
+function tenantCeilingPanels(width, depth) {
+  const [surface, ctx] = canvas(1024, 768);
+  const wash = ctx.createLinearGradient(0, 0, 0, surface.height);
+  wash.addColorStop(0, '#e3e5e7');
+  wash.addColorStop(.55, '#f5f4f1');
+  wash.addColorStop(1, '#ecebe7');
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, surface.width, surface.height);
+  const sx = surface.width / width, sz = surface.height / depth;
+  ctx.fillStyle = 'rgba(89,92,94,.31)';
+  for (let z = 1.82; z < depth; z += 2.25) ctx.fillRect(0, z * sz, surface.width, .006 * sz);
+  for (let x = 2.65; x < width; x += 3.05) ctx.fillRect(x * sx, 0, .004 * sx, surface.height);
+  return tex(surface, false);
+}
+
+// A continuous face with a fine perforated centre. Mipmaps average the holes
+// into the muted grey disc seen from the reception side of the glass.
+function tenantCeilingGrille() {
+  const size = 256, centre = size / 2;
+  const [surface, ctx] = canvas(size);
+  const rim = ctx.createRadialGradient(centre, centre, 0, centre, centre, centre);
+  for (const [radius, colour] of [[0, '#c4c4bf'], [.88, '#c4c4bf'], [.91, '#a8a9a5'],
+    [.925, '#cececa'], [.96, '#deded8'], [.985, '#b5b6b0'], [1, '#8e908b']]) {
+    rim.addColorStop(radius, colour);
+  }
+  ctx.fillStyle = rim;
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#676b69';
+  ctx.beginPath();
+  for (let row = -28; row <= 28; row++) {
+    for (let col = -24; col <= 24; col++) {
+      const x = (col + (row % 2) * .5) * 4.8, y = row * 4.15;
+      if (x * x + y * y > 112 * 112) continue;
+      ctx.moveTo(centre + x + 1.18, centre + y);
+      ctx.arc(centre + x, centre + y, 1.18, 0, Math.PI * 2);
+    }
+  }
+  ctx.fill();
+  return tex(surface, false);
 }
 
 /** Recessed triple downlight with a narrow bezel and three polished reflector cups. */
