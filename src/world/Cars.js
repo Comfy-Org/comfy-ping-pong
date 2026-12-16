@@ -173,7 +173,8 @@ export function makeCar(i, opts = {}) {
   const body = new THREE.Mesh(g.body, cache.get(key));
   body.castShadow = true;
   body.receiveShadow = true;
-  const cabinGlass = (k.autonomous || k.pickup || k.lights==='pillar') ? finishes?.tintedGlass : finishes?.glass;
+  const cabinGlass = kind === 'curbWagon' ? finishes?.wagonGlass
+    : (k.autonomous || k.pickup) ? finishes?.tintedGlass : finishes?.glass;
   const glass = new THREE.Mesh(g.glass, k.bus ? (finishes?.busGlass ?? mats.glass) : (cabinGlass ?? mats.cabinGlass));
   const occupied = opts.driver && !k.bus && !k.autonomous;
   if (occupied && !g.occupiedTrim) g.occupiedTrim = merge([g.trim, driverGeometry(k)]);
@@ -227,6 +228,9 @@ export class VehicleFinishes {
     this.tintedGlass = reflections.clearGlass(viewpoint, {
       color: '#293545', reflectivity: 0.34, opacity: 0.86, side: THREE.FrontSide,
     });
+    this.wagonGlass = reflections.clearGlass(viewpoint, {
+      color: '#b2c0bd', reflectivity: .54, vertexColors: true, side: THREE.FrontSide,
+    });
     this.busGlass = reflections.glass(viewpoint, { color: '#26343d', reflectivity: 0.45 });
     this.parkedLens=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.23,
       metalness:.08,clearcoat:.9,clearcoatRoughness:.13,envMap:this.envMap});
@@ -261,7 +265,7 @@ export class VehicleFinishes {
 
   setEnvironment(texture) {
     this.envMap = texture;
-    for (const material of [this.glass, this.tintedGlass, this.busGlass, this.rackMetal, this.parkedLens, this.curbAlloy, this.curbWheel, ...this.paints.values()]) {
+    for (const material of [this.glass, this.tintedGlass, this.wagonGlass, this.busGlass, this.rackMetal, this.parkedLens, this.curbAlloy, this.curbWheel, ...this.paints.values()]) {
       material.envMap = texture;
       material.needsUpdate = true;
     }
@@ -1066,6 +1070,27 @@ function buildCar(k, spearSedan = false) {
   const dashboard = k.belt + 0.025;
   trim.push(cbox(gw * 0.92, 0.10, 0.32, 0, dashboard, cowl - 0.20, '#363b3d'));
   for (const xx of [-0.27, 0.29]) trim.push(cbox(0.51, 0.018, 0.028, xx, k.belt + 0.065, cowl - 0.065, '#171a1c'));
+  if (k === KINDS.curbWagon) {
+    // IMG_0212 shows the back of a mirror and a small hanging silhouette.
+    // Shape and depth of its unseen face are estimated.
+    const mirrorZ=cowl-.56, mirrorY=H-.158;
+    trim.push(cbox(.026,.071,.034,0,mirrorY+.049,mirrorZ+.018,'#27292a',.36));
+    const housing=new RoundedBoxGeometry(.237,.075,.043,2,.017);
+    housing.rotateY(-.13).translate(0,mirrorY,mirrorZ);
+    trim.push(tint(housing,'#252a2b'));
+    trim.push(cbox(.002,.044,.002,-.014,mirrorY-.055,mirrorZ,'#333432'));
+    const pendant=new THREE.Shape();
+    pendant.moveTo(-.014,0);pendant.lineTo(.011,0);pendant.lineTo(.018,-.020);
+    pendant.lineTo(.010,-.024);pendant.lineTo(.016,-.035);pendant.lineTo(.004,-.041);
+    pendant.lineTo(.005,-.051);pendant.lineTo(-.006,-.051);pendant.lineTo(-.006,-.042);
+    pendant.lineTo(-.017,-.038);pendant.lineTo(-.011,-.026);pendant.lineTo(-.018,-.019);
+    pendant.closePath();
+    const tag=new THREE.ExtrudeGeometry(pendant,{depth:.003,bevelEnabled:false});
+    tag.rotateY(-.43).translate(-.014,mirrorY-.077,mirrorZ);
+    trim.push(tint(tag,'#343336'));
+    const slip=cbox(.14,.002,.09,.21,dashboard+.052,cowl-.19,'#dfddcd');
+    trim.push(slip,cbox(.068,.075,.002,-.32,dashboard+.087,cowl-.13,'#c1cbb9',-.21));
+  }
   const frontSeatZ = cowl - (k.van ? 0.78 : 0.93);
   for (const seatZ of k.van || k.workRack ? [frontSeatZ] : [frontSeatZ, deckZ + 0.61]) {
     for (const xx of [-gw * 0.24, gw * 0.24]) {
@@ -1360,6 +1385,17 @@ function buildCar(k, spearSedan = false) {
   if (k.van) stops.push(cbox(0.3, 0.04, 0.03, 0, H - 0.1, B - 0.01, tailHi)); // third brake light
 
   const parts = { body: merge(body), glass: merge(glass), trim: merge(trim) };
+  if (k === KINDS.curbWagon) {
+    // Each pane ends at the pillar. Encode its tint and transmission in
+    // vertex RGBA so both panes retain the shared grazing-angle reflection.
+    const position=parts.glass.attributes.position;
+    const paneTint=new THREE.Float32BufferAttribute(new Float32Array(position.count*4),4);
+    for (let i=0;i<position.count;i++) {
+      if (position.getZ(i)>bz) paneTint.setXYZW(i,.84,.96,1,.28);
+      else paneTint.setXYZW(i,.20,.26,.29,.62);
+    }
+    parts.glass.setAttribute('color',paneTint);
+  }
   for (const key in parts) deform(parts[key], k);
   const wheelAt=[-1,1].flatMap(side=>[zf,zr].map(z=>[side*(W/2-k.tw/2-.04),z]));
   if(spearSedan){
