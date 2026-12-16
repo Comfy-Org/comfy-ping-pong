@@ -77,13 +77,16 @@ const BACK = { bottom: 0.53, top: 1.044, wrap: 0.05, frame: 0.026, corners: [0.0
 // [height, where the front of the back is, in the middle]
 const LEAN = [[0.5, -0.155], [0.55, -0.142], [0.6, -0.134], [0.7, -0.135], [0.8, -0.158], [0.9, -0.187], [1, -0.214], [1.1, -0.246]];
 // [how far up the back (0 to 1), how wide it is there]
-const WIDTH = [[0, 0.45], [0.5, 0.486], [1, 0.47]];
+// The aisle frame shows a narrower waist below the shoulder of the back.
+const WIDTH = [[0,.44],[.20,.449],[.46,.415],[.73,.473],[.90,.488],[1,.46]];
 const TALL = BACK.top - BACK.bottom;
 /** How much narrower a round corner of radius `r` makes the back, `d` from its top or bottom edge. */
 const round = (r, d) => (d < r ? r - Math.sqrt(Math.max(0, r * r - (r - d) ** 2)) : 0);
 /** A point on the back: `u` across it and `v` up it (0 to 1), `behind` its middle surface. */
 function back(u, v, behind = 0) {
-  const y = BACK.bottom + v * TALL;
+  const across=2*u-1;
+  const dip=.019*Math.max(0,(v-.76)/.24)*(1-across*across);
+  const y=BACK.bottom+v*TALL-dip;
   const half = along(WIDTH, v) / 2 - round(BACK.corners[0], v * TALL) - round(BACK.corners[1], (1 - v) * TALL);
   const x = (2 * u - 1) * half;
   return [x, y, along(LEAN, y) - BACK.frame / 2 + BACK.wrap * (x / 0.243) ** 2 - behind];
@@ -92,19 +95,22 @@ function back(u, v, behind = 0) {
 function patch([u0, v0], [u1, v1], cols, rows, thick, behind = 0) {
   return sheet((u, v) => back(u0 + u * (u1 - u0), v0 + v * (v1 - v0), behind), cols, rows, thick);
 }
-// (The rails across the bottom and the top are as tall as their corners are round.)
-const [low, high] = [BACK.corners[0] / TALL, 1 - BACK.corners[1] / TALL];
-p.add('matte', MESH, patch([0.06, 0.05], [0.94, 0.94], 8, 6, 0.006));
-p.add('matte', PLASTIC, patch([0, 0], [1, low], 8, 2, BACK.frame));
-p.add('matte', PLASTIC, patch([0, high], [1, 1], 8, 3, BACK.frame));
-p.add('matte', PLASTIC, patch([0, low], [0.08, high], 1, 5, BACK.frame));
-p.add('matte', PLASTIC, patch([0.92, low], [1, high], 1, 5, BACK.frame));
-// The brace stands just proud of the mesh at the front, and of the frame at the back.
-const BRACE = { thick: 0.02, behind: 0.0055 };
-p.add('matte', PLASTIC, patch([0.43, 0.04], [0.57, 0.44], 1, 3, BRACE.thick, BRACE.behind));
-for (const side of [-1, 1]) {
-  const arm = (s, t) => back(0.5 + side * (0.02 + s * 0.42), 0.38 + s * 0.26 + (t - 0.5) * 0.09, BRACE.behind);
-  p.add('matte', PLASTIC, sheet(arm, 4, 1, BRACE.thick));
+// Rounded rim, slight central dip and a shallow bow in the lumbar brace
+// follow the raised-desk chair in the 0:43 walkthrough frame.
+const low=.065, high=.944, edge=.048;
+p.add('matte',MESH,patch([edge*.85,low*.8],[1-edge*.85,high+.012],9,10,.004));
+p.add('matte',PLASTIC,patch([0,0],[1,low],8,3,BACK.frame));
+p.add('matte',PLASTIC,patch([0,high],[1,1],10,3,BACK.frame));
+for(const u of [0,1-edge])
+  p.add('matte',PLASTIC,patch([u,low],[u+edge,high],1,12,BACK.frame));
+const braceDepth=.013;
+p.add('matte',PLASTIC,sheet((s,t)=>{
+  const half=.055+.040*Math.pow(t,2);
+  return back(.5+(2*s-1)*half,.045+.48*t,braceDepth);
+},2,5,.014));
+for(const side of [-1,1]){
+  const arm=(s,t)=>back(.5+side*(.060+.406*s),.50+.165*s**1.7+(t-.5)*(.047-.015*s),braceDepth);
+  p.add('matte',PLASTIC,sheet(arm,7,1,.016));
 }
 // The spine that carries the back: out from the mechanism, and up behind the cushion to the brace.
 p.add('matte', PLASTIC, profile([[-0.05, 0.36], [-0.19, 0.36], [-0.228, 0.39], [-0.187, 0.64], [-0.152, 0.64], [-0.192, 0.41], [-0.05, 0.4]], -0.035, 0.035));

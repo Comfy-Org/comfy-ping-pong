@@ -38,6 +38,52 @@ export function finishWorktops(desks) {
   });
 }
 
+// At 0:43 in the walkthrough the lumbar brace shows through the tensioned
+// mesh. The chair asset has a distinct vertex color for that fabric.
+export function finishDeskChairBacks(chairs){
+  if(!chairs.length)return;
+  const fabric=document.createElement('canvas');
+  fabric.width=fabric.height=128;
+  const ctx=fabric.getContext('2d');
+  for(let y=0;y<128;y+=8){
+    ctx.fillStyle='#bfc3c5';ctx.fillRect(0,y,128,3.5);
+    ctx.fillStyle='#e6e8e5';ctx.fillRect(0,y,128,1);
+  }
+  for(let col=0;col<10;col++){
+    const x=col*12.8;
+    ctx.fillStyle='#d2d2d0';ctx.fillRect(x,0,5.4,128);
+    for(let y=0;y<128;y+=16){
+      ctx.fillStyle='#f0f1ed';ctx.fillRect(x+.7,y,1.8,9);
+      ctx.fillStyle='#adb3b5';ctx.fillRect(x,y+9,5.4,2);
+    }
+  }
+  // The solid seat, frame and wheels sample one opaque white texel.
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,5,5);
+  const map=new THREE.CanvasTexture(fabric);
+  map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;map.anisotropy=8;
+  const yarn=new THREE.Color('#42474a'),seen=new Set(),finishes=new Map();
+  for(const {obj} of chairs)obj.traverse(mesh=>{
+    if(!mesh.isMesh)return;
+    const geo=mesh.geometry,{position,color}=geo.attributes;
+    if(!color || !position || Array.isArray(mesh.material))return;
+    if(!seen.has(geo)){
+      const uv=new Float32Array(position.count*2);
+      for(let i=0;i<position.count;i++){
+        const woven=Math.abs(color.getX(i)-yarn.r)<.001 && Math.abs(color.getY(i)-yarn.g)<.001;
+        uv[2*i]=woven ? position.getX(i)/.052 : 2.5/128;
+        uv[2*i+1]=woven ? position.getY(i)/.054 : 1-2.5/128;
+      }
+      geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));seen.add(geo);
+    }
+    if(!finishes.has(mesh.material)){
+      const material=mesh.material.clone();
+      material.name='Office task chair weave';material.map=map;material.alphaTest=.36;
+      finishes.set(mesh.material,material);
+    }
+    mesh.material=finishes.get(mesh.material);
+  });
+}
+
 export function keyboardCase() {
   const face=document.createElement('canvas');
   face.width=684; face.height=220;
