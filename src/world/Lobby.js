@@ -8,6 +8,7 @@ import { tenantArmchair } from './TenantArmchair.js';
 import { LiftIdentification } from './LiftIdentification.js';
 import { liftTerminal } from './LiftTerminal.js';
 import { addParkedScooters } from './ParkedScooters.js';
+import { dressCanopy } from './SpearCanopy.js';
 import { addBicycleParking } from './BicycleParking.js';
 import { receptionCounterAccessories } from './ReceptionCounter.js';
 import { receptionLightStrands, dressLobbyTopiaries, planterGarlands, cafeDoorGlints, entranceWreath } from './ReceptionLights.js';
@@ -2175,6 +2176,7 @@ export class Lobby {
     weathering.anisotropy=4;
     const sheet=canopyGlass.clone();
     sheet.map=weathering;sheet.opacity=1;sheet.forceSinglePass=true;
+    dressCanopy(sheet,this.group,left,fasciaZ,tipZ,y+.035,canopyW,paneCount);
     for (let i = 0; i < paneCount; i++) {
       const x = left + (i + 0.5) * step;
       const pane=new THREE.PlaneGeometry(step-.018,glassDepth);
