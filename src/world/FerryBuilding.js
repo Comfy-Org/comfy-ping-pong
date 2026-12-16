@@ -532,6 +532,17 @@ function baysideElevation(parent,batch,wall,solid,m,glass,aggregate) {
     east.box(trim,a,b,8.07,8.24,-.10,3.08);
     east.box(trim,a,b,14.78,14.96,-.24,.17);
   }
+  // One warm metal hood is visible on the café apron in the Perkins&Will
+  // wharf photograph. Its 43 cm diameter and bay position are estimates.
+  const [hoodX,hoodZ]=point(-3*pitch+.40,56.2+3.048);
+  const brass=solid('#c5aa82',.39);
+  brass.metalness=.27;
+  brass.emissive.set('#554736');
+  turned(batch,brass,hoodX,hoodZ,[[4.578,.208],[4.585,.215],[4.598,.215],
+    [4.603,.204],[4.640,.199],[4.684,.185],[4.722,.16],[4.754,.125],
+    [4.778,.087],[4.795,.046],[4.80,.003]],32);
+  turned(batch,cafeMetal.reveal,hoodX,hoodZ,[[4.577,.177],[4.577,.209]],32);
+  turned(batch,m.light,hoodX,hoodZ,[[4.568,.002],[4.569,.120],[4.577,.177]],32);
   for(const u of [-halfWidth,halfWidth]) {
     const end=wall(point(u,56.2),point(u,59.25));
     end.panel(glass,0,end.length,4.63,8.08);
