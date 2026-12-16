@@ -806,13 +806,9 @@ export class Lobby {
     const street = new THREE.TextureLoader().load(new URL('./textures/spear-tenant-window-reflection.webp', import.meta.url).href);
     street.colorSpace = THREE.SRGBColorSpace;
     street.mapping = THREE.EquirectangularReflectionMapping;
-    const displayGlass = opacity => {
-      const pane = this.reflections.clearGlass('spear', {
-        color: '#abb5ae', reflectivity: .94, opacity, backOpacityScale: .24,
-      });
-      pane.envMap = street;
-      return pane;
-    };
+    street.wrapS=THREE.RepeatWrapping;
+    const capture=new THREE.Vector3(12.95,2.12,8.99);
+    const displayGlass=opacity=>this.reflections.displayGlass('spear',street,capture,14.1,opacity);
     const steel = this._doorSteel = new THREE.MeshPhysicalMaterial({
       color: '#ddcdaa', emissive: '#312b20', metalness: .84, roughness: .105, envMapIntensity: 1.75,
       anisotropy: .34, anisotropyRotation: Math.PI / 2,
@@ -863,8 +859,8 @@ export class Lobby {
       // joint low down. The two central panes look into the tenant lounge.
       const [,bayEnd,bayMullions]=SPEAR_DISPLAY_BAYS[1];
       const panelStart=bayMullions.at(-1), panelWidth=bayEnd-panelStart;
-      pane(right,panelStart,0,2.42,displayGlass(.26));
-      pane(right,panelStart,2.42,L.h,displayGlass(.49));
+      pane(right,panelStart,0,2.42,displayGlass(.22));
+      pane(right,panelStart,2.42,L.h,displayGlass(.56));
       pane(panelStart,VEST.maxX,0,L.h,sideGlass);
       const liner=new THREE.MeshStandardMaterial({color:'#d7d4c6',emissive:'#645f53',roughness:.87});
       for(const [base,top] of [[.039,.52],[.524,L.h-.09]]){
