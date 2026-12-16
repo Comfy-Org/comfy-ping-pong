@@ -1,3 +1,4 @@
+import { plantLiftCourt } from './LiftCourtPlanting.js';
 import { entranceDoorControls, spearEntranceSigns } from './SpearEntranceSigns.js';
 import { tenantLoungeConsole, tenantLoungeSideTable } from './TenantLoungeConsole.js';
 import { windowLitterBin } from './WindowLitterBin.js';
@@ -13,7 +14,7 @@ import { spearCurbPost } from './SpearCurbPost.js';
 import { dressCanopy } from './SpearCanopy.js';
 import { addBicycleParking } from './BicycleParking.js';
 import { receptionCounterAccessories } from './ReceptionCounter.js';
-import { receptionLightStrands, dressLobbyTopiaries, planterGarlands, cafeDoorGlints, entranceWreath } from './ReceptionLights.js';
+import { receptionLightStrands, dressLobbyTopiaries, planterGarlands, cafeDoorGlints, entranceWreath, liftHallWreath } from './ReceptionLights.js';
 import { receptionParcels, staffChairMat } from './ReceptionParcels.js';
 import { receptionChair } from './ReceptionTaskChair.js';
 import { folgerArchBrickwork, folgerArchInfill } from './FolgerArch.js';
@@ -129,6 +130,8 @@ const TENANT = { minX: 9.9, maxX: VEST.maxX, minZ: 1.9, maxZ: FRONT_Z, door0: 2.
 const RUNNER = { x: 6.05, z: -0.65, w: 1.62, d: 6.16 };
 const ENTRY_MAT = { x:DOOR_MID, z:FRONT_Z-1.26, w:DOORS.x1-DOORS.x0+.60, d:2.40 };
 const REAR_RUNNER = { x: (LIFTS.minX + LIFTS.maxX) / 2, z: LIFTS.minZ + 0.74, w: 2.0, d: 1.08 }; // in front of the back lifts
+const REAR_STRIP = { x:LIFTS.maxX-.51, z:(LIFTS.minZ-4.14)/2, width:.07, length:1.54 };
+const REAR_SPOTS = [-4.53,-5.78];
 // The tenant lounge's rug, across the front half of the room.
 const TENANT_RUG = { x: (TENANT.minX + TENANT.maxX) / 2, z: TENANT.maxZ - (TENANT.maxZ - TENANT.minZ) * 0.265, w: TENANT.maxX - TENANT.minX - 0.45, d: (TENANT.maxZ - TENANT.minZ) * 0.53 };
 const onRug = (r, x, z) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2;
@@ -675,6 +678,31 @@ export class Lobby {
     const glass = new THREE.MeshBasicMaterial({
       color: '#bbcde7', transparent: true, opacity: 0.065, depthWrite: false, side: THREE.DoubleSide,
     });
+    // Trace the ceiling lights across the rear glass as the player walks.
+    // Project onto the mirrored ceiling so glints stay inside the pane
+    // and move independently of the stone and planting behind it.
+    glass.onBeforeCompile = shader => {
+      shader.vertexShader = 'varying vec3 rearPaneWorld;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\n rearPaneWorld = (modelMatrix * vec4(position,1.0)).xyz;');
+      shader.fragmentShader = 'varying vec3 rearPaneWorld;\n'+shader.fragmentShader.replace(
+        '#include <opaque_fragment>', `
+          vec3 sight = rearPaneWorld-cameraPosition;
+          float ceilingHeight = ${LIFTS.ceiling.toFixed(3)} - rearPaneWorld.y;
+          vec2 hit = rearPaneWorld.xz + sight.xz * ceilingHeight / max(.001,sight.y);
+          hit.y = ${(2*back).toFixed(3)} - hit.y;
+          vec2 strip = abs(hit-vec2(${REAR_STRIP.x.toFixed(3)},${REAR_STRIP.z.toFixed(3)})) -
+            vec2(${REAR_STRIP.width/2},${REAR_STRIP.length/2});
+          float edge = max(strip.x,strip.y);
+          vec2 spotDist = vec2(abs(abs(hit.x-${RUNNER.x.toFixed(3)})-.67),
+            min(abs(hit.y-(${REAR_SPOTS[0].toFixed(3)})),abs(hit.y-(${REAR_SPOTS[1].toFixed(3)}))));
+          edge = min(edge,length(spotDist)-.032);
+          float blur = clamp(fwidth(edge),.006,.042);
+          float glint = 1.0-smoothstep(-blur,blur,edge);
+          glint *= step(.001,sight.y)*step(0.0,ceilingHeight)*step(sight.z,0.0);
+          outgoingLight = mix(outgoingLight,vec3(.89,.91,.99),glint);
+          diffuseColor.a = mix(diffuseColor.a,.56,glint);
+          #include <opaque_fragment>`);
+    };
     const pane = new THREE.Mesh(new THREE.PlaneGeometry(width, L.h), glass);
     pane.position.set(lm, L.h / 2, back);
     g.add(pane);
@@ -707,93 +735,76 @@ export class Lobby {
 
   /** Visible planting and pale cladding beyond the rear glazing, estimated from the lift-hall view. */
   _rearCourt(x, sill) {
-    const wallZ = sill - 5.9;
-    const pavement = new THREE.MeshBasicMaterial({ color: '#d1d9e3' });
-    const coping = new THREE.MeshBasicMaterial({ color: '#535d70' });
+    // The sill-to-planter distance is estimated from overlap in IMG_0215:
+    // the coping passes behind the upper part of the wreath from the runner.
+    const depth = 3.18;
+    const wallZ = sill - depth;
+    const [paving, sky] = canvas(256);
+    const light = sky.createLinearGradient(0,0,0,256);
+    light.addColorStop(0,'#858d9f');
+    light.addColorStop(.26,'#b7c2d2');
+    light.addColorStop(.55,'#cfdced');
+    light.addColorStop(.85,'#d6e2f1');
+    light.addColorStop(1,'#b7c0d2');
+    sky.fillStyle=light;
+    sky.fillRect(0,0,256,256);
+    // Diffuse daylight and the soft contact shadow at the base of the tree.
+    sky.save();
+    sky.translate((4.5-.25)*256/9,81);
+    sky.scale(1,.72);
+    const shade=sky.createRadialGradient(0,0,1,0,0,20);
+    shade.addColorStop(0,'rgba(62,74,83,.33)');
+    shade.addColorStop(1,'rgba(62,74,83,0)');
+    sky.fillStyle=shade;
+    sky.fillRect(-20,-20,40,40);
+    sky.restore();
+    const pavement = new THREE.MeshBasicMaterial({ map: tex(paving) });
+    const planter = new THREE.MeshBasicMaterial({ color: '#4b5362' });
+    const planterLip = new THREE.MeshBasicMaterial({ color: '#737d88' });
+    const recess = new THREE.MeshBasicMaterial({ color: '#323841' });
     const joint = new THREE.MeshBasicMaterial({ color: '#a3adc2' });
     const [stone, brush] = canvas(192);
     const fleck = mulberry(325);
     brush.fillStyle = '#c6ccdc';
     brush.fillRect(0, 0, stone.width, stone.height);
     for (let i = 0; i < 2800; i++) {
-      brush.fillStyle = i % 3 ? 'rgba(248,246,238,0.16)' : 'rgba(69,75,94,0.19)';
+      brush.fillStyle = i % 3 ? 'rgba(248,246,238,0.07)' : 'rgba(69,75,94,0.06)';
       brush.fillRect(fleck() * 192, fleck() * 192, 0.6 + fleck() * 3, 0.5 + fleck() * 1.6);
     }
     const panel = new THREE.MeshBasicMaterial({ map: tex(stone) });
+    const [cap, grain] = canvas(256);
+    grain.fillStyle = '#c1c8da';
+    grain.fillRect(0, 0, 256, 256);
+    for (let i=0; i<550; i++) {
+      grain.fillStyle = i%3 ? 'rgba(91,102,121,.075)' : 'rgba(248,246,236,.19)';
+      grain.fillRect(fleck()*256, fleck()*256, 3+fleck()*53, .5+fleck()*1.4);
+    }
+    const parapet = new THREE.MeshBasicMaterial({ map: tex(cap) });
     const upperWall = new THREE.MeshBasicMaterial({ color: '#353c49' });
-    this._flat(9, 6.1, pavement, x, sill - 3.05);
+    this._flat(9, depth, pavement, x, sill - depth/2);
     this._box(9, 5.8, 0.16, upperWall, x, 0, wallZ - 0.52);
-    this._box(9, 3.58, 0.15, joint, x, 0, wallZ);
+    this._box(9, 3.30, 0.15, joint, x, 0, wallZ);
     for (let col = 0; col < 8; col++) {
-      for (const [y, h] of [[0, 1.45], [1.466, 1.52], [3.0, 0.58]]) {
-        this._box(1.116, h, 0.035, panel, x - 3.9375 + 1.125 * col, y, wallZ + 0.08, { cast: false });
+      for (const [y, h] of [[0, 1.45], [1.466, 1.24], [2.72, 0.58]]) {
+        const capCourse = y === 2.72;
+        this._box(1.116, h, capCourse ? .095 : .035, capCourse ? parapet : panel,
+          x - 3.9375 + 1.125 * col, y, wallZ + (capCourse ? .10 : .08), { cast: false });
       }
     }
-    this._box(9, 0.44, 0.68, coping, x, 0, wallZ + 0.47);
-    for (const side of [-1, 1]) this._box(0.18, 4.5, 6.2, panel, x + side * 4.5, 0, sill - 3.0);
+    this._box(9,.018,.08,planterLip,x,2.703,wallZ+.105);
+    for (const offset of [-3.36,-1.12,1.12,3.36]) {
+      const cx=x+offset;
+      this._box(2.236,.415,.68,planter,cx,.012,wallZ+.47);
+      this._box(2.236,.018,.67,recess,cx,.413,wallZ+.47);
+      this._box(2.236,.017,.025,planterLip,cx,.426,wallZ+.799);
+      for (const side of [-1,1]) this._box(.012,.017,.66,planterLip,cx+side*1.112,.426,wallZ+.47);
+    }
+    for (const offset of [-3.06,-1.45,.72,2.87]) {
+      this._box(.016,2.50,.018,recess,x+offset,3.30,wallZ-.43,{cast:false});
+    }
+    for (const side of [-1, 1]) this._box(0.18, 4.5, depth + .2, panel, x + side * 4.5, 0, sill - depth/2);
 
-    const random = mulberry(215);
-    const wood = new THREE.MeshStandardMaterial({ color: '#736e62', emissive: '#4f514b', roughness: 0.95 });
-    const up = new THREE.Vector3(0, 1, 0);
-    const limb = (from, to, radius) => {
-      const delta = to.clone().sub(from);
-      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.58, radius, delta.length(), 5), wood);
-      mesh.quaternion.setFromUnitVectors(up, delta.normalize());
-      mesh.position.copy(from).lerp(to, 0.5);
-      this.group.add(mesh);
-    };
-    const sprays = [];
-    const plant = (cx, cz, height, spread, leafCount, drooping = false) => {
-      const base = new THREE.Vector3(cx, 0.43, cz);
-      const fork = base.clone().add(new THREE.Vector3(-0.045, height * 0.36, 0.04));
-      limb(base, fork, 0.012 * height);
-      for (let i = 0; i < 13; i++) {
-        const angle = i * 2.40 + random() * 0.4;
-        const elbow = fork.clone().add(new THREE.Vector3(Math.cos(angle) * spread * 0.4, height * (0.13 + random() * 0.24), Math.sin(angle) * spread * 0.4));
-        const tip = elbow.clone().add(new THREE.Vector3(Math.cos(angle) * spread * 0.62,
-          height * (0.10 + random() * 0.21), Math.sin(angle) * spread * 0.62));
-        limb(fork, elbow, 0.007 * height);
-        limb(elbow, tip, 0.004 * height);
-        const bud = elbow.clone().lerp(tip, 0.74);
-        bud.x += (random() - 0.5) * 0.22;
-        bud.y += 0.17;
-        limb(elbow, bud, 0.002 * height);
-        sprays.push({ tip, radius: spread * 0.45, count: leafCount });
-        if (drooping) {
-          const forkTip = elbow.clone().lerp(tip, 0.6);
-          forkTip.y -= 0.22 + random() * 0.20;
-          limb(elbow, forkTip, 0.009);
-          sprays.push({ tip: forkTip, radius: spread * 0.48, count: leafCount });
-        }
-      }
-    };
-    plant(x - 0.32, wallZ + 0.93, 2.66, 0.79, 134, true);
-    for (const offset of [-3.15, -1.85, 1.55, 2.65]) plant(x + offset, wallZ + 0.48, 2.58, 0.55, 22);
-    // A broken line of foliage on the raised ledge is visible above the stone courses.
-    for (let i = 0; i < 18; i++) {
-      const tip = new THREE.Vector3(x - 4.25 + i * 0.50, 3.59, wallZ - 0.12);
-      sprays.push({ tip, radius: 0.18 + 0.17 * random(), count: 24 });
-    }
-    const leaflet = new THREE.CircleGeometry(1, 5);
-    const leaves = new THREE.InstancedMesh(leaflet, new THREE.MeshStandardMaterial({
-      side: THREE.DoubleSide, emissive: '#182d29', roughness: 0.95,
-    }), sprays.reduce((n, spray) => n + spray.count, 0));
-    const pose = new THREE.Object3D();
-    const shade = new THREE.Color();
-    let index = 0;
-    for (const { tip, radius, count } of sprays) {
-      for (let i = 0; i < count; i++) {
-        const angle = 2 * Math.PI * random(), r = radius * Math.sqrt(random());
-        pose.position.set(tip.x + r * Math.cos(angle), tip.y + radius * (random() - 0.5), tip.z + r * Math.sin(angle));
-        pose.rotation.set(random() * 1.6, random() * Math.PI, angle);
-        const size = 0.022 + random() * 0.040;
-        pose.scale.set(size, size * 0.48, 1);
-        pose.updateMatrix();
-        leaves.setMatrixAt(index, pose.matrix);
-        leaves.setColorAt(index++, shade.setHSL(0.32 + random() * 0.045, 0.17 + random() * 0.15, 0.19 + random() * 0.22));
-      }
-    }
-    this.group.add(leaves);
+    plantLiftCourt(this.group, x, wallZ, mulberry(215));
   }
 
   /** Two pairs of frameless doors share a fixed mullion under the glazed transom. */
@@ -957,8 +968,7 @@ export class Lobby {
     this.group.add(wreath);
     // IMG_0215 shows the matching wreath above the two rear leaves. Its
     // diameter is estimated against their combined width.
-    const rearWreath=wreath.clone();
-    rearWreath.name='Lift hall transom wreath';
+    const rearWreath=liftHallWreath(wreath);
     rearWreath.scale.set(.68,.64,.68);
     rearWreath.rotation.y=Math.PI;
     rearWreath.position.set(REAR_RUNNER.x,2.78,LIFTS.minZ+.19);
@@ -1523,7 +1533,13 @@ export class Lobby {
       this.colliders.push({minX:bed.x-bed.length/2-.10,maxX:bed.x+bed.length/2+.10,
         minZ:garlandZ-.11,maxZ:garlandZ+.11,name:bed.garlandSide===-1?'window garland':'corridor garland'});
     }
-    snakeTrough(LIFTS.maxX - 0.30, LIFTS.minZ + 0.92, 1.15, false);
+    // Two metal pots in profile in IMG_0215. Estimated 5 cm gap between
+    // their rims, inside the footprint of the original hall-end trough.
+    const hallPlanter=corridorSteel.clone();
+    hallPlanter.color.set('#616164');
+    for (const offset of [.62,1.22]) {
+      snakeTrough(LIFTS.maxX-.30,LIFTS.minZ+offset,.55,false,hallPlanter);
+    }
     this._snakeLeaf=addSnakePlanting(g, beds, rnd);
     // Spiral topiaries in tall tapered black planters either side of the way into the lifts.
     const potMat = new THREE.MeshStandardMaterial({ color:'#413b37',roughness:.54,metalness:.16,emissive:'#27231f',emissiveIntensity:.32 });
@@ -1881,7 +1897,7 @@ export class Lobby {
     this._box(LIFTS.maxX - LIFTS.minX, LOBBY.h - top - 0.18, length, soffit, RUNNER.x, top + 0.18, centerZ);
     this._box(LIFTS.maxX - LIFTS.minX, LOBBY.h - top, rearLength, daylit, RUNNER.x, top, rearCenter);
     const strip = new THREE.MeshBasicMaterial({ color: '#fffaf0' });
-    this._box(0.07, 0.014, 1.54, strip, LIFTS.maxX - 0.51, top - 0.012, rearCenter);
+    this._box(REAR_STRIP.width,.014,REAR_STRIP.length,strip,REAR_STRIP.x,top-.012,REAR_STRIP.z);
     const lamps = new THREE.MeshBasicMaterial({ map: tripleTexture() });
     for (const z of [-2.02, -0.32, 1.38]) {
       const trim = this._flat(0.29, 0.095, lamps, RUNNER.x, z, top - 0.002);
@@ -1892,7 +1908,7 @@ export class Lobby {
     detector.position.set(RUNNER.x, top - .005, -.67);
     g.add(detector);
     const pinLight = new THREE.MeshBasicMaterial({ color: '#faf7ed' });
-    for (const z of [-4.53, -5.78]) {
+    for (const z of REAR_SPOTS) {
       for (const x of [RUNNER.x - .67, RUNNER.x + .67]) {
         const lens = new THREE.Mesh(new THREE.CircleGeometry(.032, 12), pinLight);
         lens.rotation.x = Math.PI / 2;

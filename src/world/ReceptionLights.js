@@ -97,6 +97,7 @@ function addBeads(group,points,material,tints,segments=8,shape=null) {
     if(tints)mesh.setColorAt(i,tints[i]);
   }
   group.add(mesh);
+  return mesh;
 }
 
 // The batting in IMG_0214 drapes over the square rim, with a few thin
@@ -268,7 +269,7 @@ export function entranceWreath(environment) {
       sample()*.8,sample()*2,a-1.57+.65*sample(),.079+.04*sample()]);
   }
   group.add(firSprays(tips));
-  addBeads(group,polished,gold);
+  addBeads(group,polished,gold).name='Gold ornaments';
   addBeads(group,satin,champagne);
   addBeads(group,lights,new THREE.MeshBasicMaterial({color:'#fff1af',toneMapped:false}));
 
@@ -336,9 +337,66 @@ export function entranceWreath(environment) {
   weave.map.colorSpace=THREE.SRGBColorSpace;weave.map.anisotropy=4;
   weave.side=THREE.DoubleSide;weave.roughness=.34;
   const face=new THREE.Mesh(geo,weave),reverse=face.clone();
+  face.name='Lobby-facing ribbon folds';
   reverse.name='Street-facing ribbon folds';
   reverse.scale.set(-.94,.96,-.79);
   group.add(face,reverse);
+  return group;
+}
+
+// The rear transom in IMG_0215 has the same warm lights but a broad
+// pewter bow with two hanging tails, open fir tips and scattered silver balls.
+export function liftHallWreath(entrance) {
+  const group = entrance.clone();
+  group.name = 'Lift hall transom wreath';
+  const ornaments = group.getObjectByName('Gold ornaments');
+  const pose = new THREE.Object3D(), matrix = new THREE.Matrix4();
+  const sprigs = [];
+  const finish = new THREE.Color();
+  ornaments.material = ornaments.material.clone();
+  ornaments.material.color.set('#ddcb95');
+  for (let i=0; i<ornaments.count; i++) {
+    ornaments.getMatrixAt(i,matrix);
+    matrix.decompose(pose.position,pose.quaternion,pose.scale);
+    const {x,y,z}=pose.position;
+    const fraction = (i*.61803398875)%1;
+    if (fraction < .62) {
+      pose.scale.multiplyScalar(.34+.32*fraction);
+      pose.updateMatrix();
+      ornaments.setMatrixAt(i,pose.matrix);
+      sprigs.push([x,y,z+.032*Math.sign(z),.4*Math.sin(i),i*.81,Math.atan2(y,x)-1.13,.086+.022*Math.cos(i)]);
+    }
+    ornaments.setColorAt(i,finish.set(fraction>.82 ? '#f2f4ee' : '#e8ca87'));
+  }
+  group.add(firSprays(sprigs,'#526145',true));
+  const front = group.getObjectByName('Lobby-facing ribbon folds');
+  const reverse = group.getObjectByName('Street-facing ribbon folds');
+  const pewter = front.material.clone();
+  pewter.map = null;
+  pewter.color.set('#d4d6d5');
+  pewter.emissive.set('#676870');
+  pewter.metalness = .38;
+  pewter.roughness = .37;
+  const ribbon = front.geometry.clone();
+  const position = ribbon.attributes.position;
+  // Four separate folded strips, each running from the central tie.
+  const stripLength = position.count / 4;
+  for (let i = 0; i < position.count; i++) {
+    const strip = Math.floor(i / stripLength);
+    const row = Math.floor((i % stripLength) / 9) / 28;
+    const across = (i % 9) / 8;
+    let y = position.getY(i);
+    if (strip >= 2) {
+      const notch = 1 - Math.abs(2*across-1);
+      y -= (strip === 3 ? .235 : .066)*row*row;
+      y += .048*notch*Math.max(0, 1-(1-row)*10);
+    }
+    position.setXYZ(i, position.getX(i)*(strip<2 ? 1.38 : 1.17), y, position.getZ(i)*1.10);
+  }
+  ribbon.computeVertexNormals();
+  ribbon.computeBoundingSphere();
+  front.geometry = reverse.geometry = ribbon;
+  front.material = reverse.material = pewter;
   return group;
 }
 
