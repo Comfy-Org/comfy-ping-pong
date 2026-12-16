@@ -27,6 +27,22 @@ function bankPile() {
   return map;
 }
 
+// Two stacked legends on the steel return, facing down the lift bank.
+export function officeJambPlate(letter) {
+  const canvas=document.createElement('canvas');
+  canvas.width=80; canvas.height=112;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#181818'; ctx.fillRect(0,0,80,112);
+  ctx.fillStyle='#ece9dd'; ctx.font='39px Helvetica, sans-serif'; ctx.textAlign='center';
+  ctx.fillText('17',40,43); ctx.fillRect(4,55,72,2);
+  ctx.fillText(letter,40,99);
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  const plate=new THREE.Mesh(new THREE.PlaneGeometry(.090,.130),new THREE.MeshBasicMaterial({map}));
+  plate.rotation.y=Math.PI;
+  return plate;
+}
+
 export function fitOfficeLanding(group,hall,center,bankCenter,plane,finishMap) {
   const width=hall.maxX-hall.minX, length=hall.maxZ-hall.minZ+.2;
   const stone=finishMap(new URL('./textures/hall-honed-stone.webp',import.meta.url).href);
@@ -45,20 +61,28 @@ export function fitOfficeLanding(group,hall,center,bankCenter,plane,finishMap) {
   // carpet tiles. The quarter turns and half-metre pitch are estimates.
   const cloth=finishMap(new URL('./textures/office-loop-carpet.webp',import.meta.url).href);
   const fabric=new THREE.MeshStandardMaterial({name:'Office threshold carpet',
-    color:'#8a8b8d',map:cloth,bumpMap:cloth,bumpScale:.0013,roughness:.98});
+    color:'#c6c8cc',map:cloth,bumpMap:cloth,bumpScale:.0013,roughness:.98,vertexColors:true,
+    emissive:'#706e71',emissiveMap:cloth,emissiveIntensity:.36});
   // One mesh per mat. Alternate nap by rotating UVs within each square.
   for(const z of [hall.minZ+.63,hall.maxZ-.63]){
-    const w=width-.05,h=1.22, x0=-w/2, z0=-h/2, pos=[],uv=[];
+    const w=width-.05,h=1.22, x0=-w/2, z0=-h/2, pos=[],uv=[],colors=[];
     for(let row=0;row<Math.ceil(h/.5);row++)for(let col=0;col<Math.ceil(w/.5);col++){
       const x=col*.5,z1=row*.5, dx=Math.min(.5,w-x),dz=Math.min(.5,h-z1);
       for(const [u,v] of [[0,0],[0,dz],[dx,0],[dx,0],[0,dz],[dx,dz]]){
         pos.push(x0+x+u,.006,z0+z1+v);
+        // Short pile changes value across the quarter turns. Inside the
+        // front recess the oak threshold is shaded in the 0:04 frame.
+        const depth=(z1+v)/h;
+        const shade=z>bankCenter ? 1-.30*depth : 1;
+        const nap=(row+col)%2 ? .85 : 1;
+        colors.push(shade*nap,shade*nap,shade*nap);
         if((row+col)%2)uv.push(2*v,2*u);else uv.push(2*u,1-2*v);
       }
     }
     const geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
     geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
     geo.computeVertexNormals();
     const mat=new THREE.Mesh(geo,fabric);
     mat.position.set(center,0,z);mat.receiveShadow=true;group.add(mat);

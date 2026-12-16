@@ -3,7 +3,7 @@ import { boothSignFittings, counterDispenser, counterDisplay, diningSupplies, fi
 import { addDeskWindowFinishes } from './OfficeWindowShades.js';
 import { addOfficeWindowTree } from './OfficeWindowTree.js';
 import { finishWorktops, finishDeskChairBacks, keyboardCase, desktopMouse, firstDeskAccessories, loungeDeskAccessories, windowDeskBasket } from './OfficePeripherals.js';
-import { fitOfficeLanding, officeEntranceLeaf, landingAirReturn, officeExitBlade } from './OfficeLiftHall.js';
+import { fitOfficeLanding, officeJambPlate, officeEntranceLeaf, landingAirReturn, officeExitBlade } from './OfficeLiftHall.js';
 import { officeDaypack } from './OfficeDaypack.js';
 import { addMonitorDetails } from './OfficeMonitors.js';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
@@ -485,24 +485,45 @@ export function buildFloor(scene, shell, arena) {
   }
 
   // ---- the lift lobby's elevators (the real one is Elevator.js's, in the east wall at z 0 … 1.1)
-  // (Brushed steel, kept mostly matte: there's no reflection map in here to make metal look bright.)
-  const steel = mat(0xc4c7ca, { metalness: 0.35, roughness: 0.35 });
-  const doorSteel = mat(0xbec0bd, { metalness: 0.24, roughness: 0.34, emissive: 0x3f4141 });
-  const hallPanel = mat(0xf3f1e9, { roughness: 0.35, emissive: 0x908e87 });
+  const steel = mat(0xc3bcb1, { metalness: 0.22, roughness: 0.37, emissive: 0x736f68 });
+  const doorSteel = mat(0xbcb8b1, { metalness: 0.18, roughness: 0.43, emissive: 0x686662 });
+  // Baked from six game views at eye height between the banks. Both
+  // metals share the texture; the recessed leaves have the softer finish.
+  const bankProbe=new RoomReflectionProbe(new URL('./textures/office-landing-steel.webp',import.meta.url).href,{
+    origin:[14.6,0],axis:[0,1],min:[LIFT.minX,0,LIFT.minZ],
+    max:[LIFT.maxX,LIFT.ceil,LIFT.maxZ],capture:[LIFT_CENTER,1.42,-1.85],
+  });
+  bankProbe.apply(steel,{strength:.80,blur:1.8,normalWeight:.56});
+  bankProbe.apply(doorSteel,{strength:.64,blur:2.8,normalWeight:.48});
+  const hallPanel = mat(0xf4f2ec, { roughness: 0.28, emissive: 0x98968e });
   g = lifts;
   wall('z', LIFT.minZ, LIFT.maxZ, LIFT.minX - 0.1);
-  // Pale panels between the steel portals. Leave the live car opening clear on the east.
+  // IMG_0220, 0:00 and 1:18. The ivory facing returns above each bank.
+  // Estimated .13 m recess on closed bays. The working bay has its own
+  // deep jamb and its indicator and call plate sit proud of a thinner facing.
   for (const [wallX, inward] of [[LIFT.minX, 1], [LIFT.maxX, -1]]) {
+    const panel = (from, to, y, height, depth) =>
+      box(depth, height, to-from, hallPanel, wallX+inward*depth/2, y, (from+to)/2);
     let start = LIFT.minZ;
     for (const center of LIFT_DOORS.west) {
-      const end = center - 0.71;
-      box(0.025, LIFT.ceil, end - start, hallPanel, wallX + inward * 0.025, 0, (start + end) / 2);
-      start = center + 0.71;
+      const live = inward < 0 && !LIFT_DOORS.east.includes(center);
+      const half = live ? .612 : .568;
+      const head = live ? 2.282 : 2.218;
+      const end = center-half;
+      if (live) {
+        // Step back through the panel joint ahead of the working controls.
+        const joint = (start+end)/2;
+        panel(start,joint,0,LIFT.ceil,.155);
+        panel(joint,end,0,LIFT.ceil,.008);
+      } else {
+        panel(start,end,0,LIFT.ceil,.155);
+        liftDoor(g,steel,doorSteel,wallX,center,inward);
+      }
+      panel(end,center+half,head,LIFT.ceil-head,live ? .008 : .155);
+      start = center+half;
     }
-    box(0.025, LIFT.ceil, LIFT.maxZ - start, hallPanel, wallX + inward * 0.025, 0, (start + LIFT.maxZ) / 2);
+    panel(start,LIFT.maxZ,0,LIFT.ceil,inward < 0 ? .008 : .155);
   }
-  for (const z of LIFT_DOORS.east) liftDoor(g, steel, doorSteel, LIFT.maxX, z, -1);
-  for (const z of LIFT_DOORS.west) liftDoor(g, steel, doorSteel, LIFT.minX, z, 1);
   // A lower, flat ceiling with downlights.
   plane(LIFT.maxX - LIFT.minX, LIFT.maxZ - LIFT.minZ, mat(0xf4f3f0, { roughness: 0.9, side: THREE.DoubleSide, emissive: 0xb4b1ab }), (LIFT.minX + LIFT.maxX) / 2, LIFT.ceil, (LIFT.minZ + LIFT.maxZ) / 2, true);
   const soffit = mat(0xf5f3ec, { emissive: 0x8a857d });
@@ -529,6 +550,26 @@ export function buildFloor(scene, shell, arena) {
   // At 0:02 the sign is suspended from a lower tiled vestibule ceiling.
   // Two crossed seams meet above the doors beyond the transverse header.
   const vestibuleStart=bulkheadZ+.17, vestibuleDepth=LIFT.maxZ-vestibuleStart;
+  // At 0:02 the oak pair sits at the back of a short, narrower vestibule.
+  // Estimate the returns from the exposed wall beside each .87 m leaf.
+  const returnWidth=.40, returnStart=bulkheadZ-.175, returnLength=LIFT.maxZ-returnStart;
+  const baseTrim=mat(0xcac7bd,{roughness:.53,emissive:0x66645e});
+  for(const sign of [-1,1]){
+    const wallEdge=sign<0 ? LIFT.minX : LIFT.maxX;
+    const x=wallEdge-sign*returnWidth/2, z=returnStart+returnLength/2;
+    box(returnWidth,vestibuleCeiling,returnLength,hallPanel,x,0,z);
+    box(returnWidth+.008,.073,returnLength+.012,baseTrim,x,0,z-.006,{cast:false});
+    solid(x-returnWidth/2,x+returnWidth/2,returnStart,LIFT.maxZ,'office vestibule return');
+  }
+  // Small red fitting and adjacent dark plate on the right-hand return.
+  // The video establishes their silhouettes; the lettering is unresolved.
+  const station=mat(0x8e323a,{roughness:.39,emissive:0x552127});
+  const inset=mat(0x37342f,{roughness:.45,emissive:0x29241e});
+  const stationX=LIFT.minX+.224;
+  box(.088,.115,.027,station,stationX,1.054,returnStart-.014);
+  box(.066,.024,.014,inset,stationX,1.102,returnStart-.031,{cast:false});
+  box(.058,.009,.012,hallPanel,stationX,1.135,returnStart-.032,{cast:false});
+  box(.048,.081,.009,inset,stationX+.11,1.068,returnStart-.006,{cast:false});
   const grid=mat(0xcdccc5,{emissive:0x8c8982});
   box(LIFT.maxX-LIFT.minX,.03,vestibuleDepth,grid,LIFT_CENTER,vestibuleCeiling,vestibuleStart+vestibuleDepth/2,{cast:false});
   const panelWidth=(LIFT.maxX-LIFT.minX)/3,panelDepth=vestibuleDepth/2;
@@ -1127,6 +1168,8 @@ export function buildFloor(scene, shell, arena) {
   let wasInGame = true;
   return {
     group: floor,
+    landingDoorMaterial: doorSteel,
+    landingJambMaterial: steel,
     colliders,
     rects,
     camRects,
@@ -1297,20 +1340,32 @@ function addDesktopDetails(group, props) {
 function liftDoor(g, steel, doorSteel, wallX, z, inward) {
   const W = 1.1;
   const H = 2.2;
-  const face = wallX; // the wall's face
-  const add = (w, h, d, m, x, y, zz) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-    mesh.position.set(x, y + h / 2, zz);
+  const add = (depth, height, width, material, offset, y, along) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(depth,height,width),material);
+    mesh.position.set(wallX+inward*offset,y+height/2,z+along);
     mesh.receiveShadow = true;
     g.add(mesh);
+    return mesh;
   };
-  for (const s of [-1, 1]) add(0.08, H + 0.16, 0.16, steel, face + inward * 0.04, 0, z + s * (W / 2 + 0.08));
-  add(0.08, 0.16, W + 0.32, steel, face + inward * 0.04, H, z);
-  for (const s of [-1, 1]) add(0.02, H, W / 2 - 0.006, doorSteel, face + inward * 0.012, 0, z + (s * W) / 4);
-  add(0.01, 0.26, 0.12, steel, face + inward * 0.006, 0.97, z - inward * 0.0 - (W / 2 + 0.38));
-  const btn = new THREE.Mesh(new THREE.CircleGeometry(0.022, 16), new THREE.MeshBasicMaterial({ color: 0xe8e2cf }));
-  btn.position.set(face + inward * 0.013, 1.1, z - (W / 2 + 0.38));
-  btn.rotation.y = inward > 0 ? Math.PI / 2 : -Math.PI / 2;
+  // Thin folded steel lines the opening from the stone face back to the
+  // leaves. In the front view only its edge is visible.
+  for (const side of [-1,1]) {
+    add(.147,H,.018,steel,.0845,0,side*(W/2+.009));
+    add(.016,H,W/2-.004,doorSteel,.019,0,side*W/4);
+  }
+  add(.147,.018,W+.036,steel,.0845,H,0);
+  add(.145,.008,W,steel,.084,0,0);
+  // The two small black jamb plates nearest the oak entrance are legible
+  // in the reverse view. Their mounting height and plate size are estimates.
+  if (inward > 0 && z !== LIFT_DOORS.west[0]) {
+    const plate=officeJambPlate(z === LIFT_DOORS.west[2] ? 'A' : 'B');
+    plate.position.set(wallX+inward*.092,1.51,z+W/2-.001);
+    g.add(plate);
+  }
+  add(.011,.22,.105,steel,.161,.99,-.91);
+  const btn=new THREE.Mesh(new THREE.CircleGeometry(.018,16),new THREE.MeshBasicMaterial({color:0xd4cbbb}));
+  btn.position.set(wallX+inward*.168,1.10,z-.91);
+  btn.rotation.y=inward*Math.PI/2;
   g.add(btn);
 }
 
