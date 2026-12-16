@@ -123,7 +123,9 @@ const WALK = { west: -44, east: 58, south: -28, north: 37.5 };
 const DESK = { x: 8.25, z: 5.65, len: 3.2 };
 const RUG = { x: 0.82, z: 6.28, w: 4.35, d: 3.0 };
 // The walnut divider between the sitting area and the corridor to the café.
-const DIVIDER = { x0: -3.3, x1: 2.05, z: 4.17, d: 0.39 };
+// The reception end occludes the lounge chair in the registered IMG_0211
+// view. Its position is estimated against the fixed glass opening at SPRO.
+const DIVIDER = { x0: -3.3, x1: 3.83, z: 4.17, d: 0.39 };
 // Frameless glass doors through the west wall into the café, at the corridor's end.
 // IMG_0211: the two shoes on the moving leaves are flanked by short fixed
 // lights. Estimate the width from the shoe joints against the 2.36 m header.
@@ -372,6 +374,34 @@ export class Lobby {
       const finProbe = this._finWood.onBeforeCompile;
       this._finWood.onBeforeCompile = (shader,renderer) => {
         finProbe(shader,renderer);
+        // At the base of the varnished blades the narrow sunlit patches on
+        // the actual aisle floor resolve more sharply than the room capture.
+        // Trace the reflected sightline to that same floor light map.
+        shader.uniforms.aisleDaylight={value:this._aisleDaylight};
+        shader.fragmentShader='uniform sampler2D aisleDaylight;\n'+shader.fragmentShader.replace(
+          '#include <lights_fragment_end>', `
+          #include <lights_fragment_end>
+          vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+          // The opposite white glass wall is a long pale return on the
+          // narrow noses at grazing angles (IMG_0210, reverse in IMG_0211).
+          float facing=clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
+          if(ray.z<-.025 && vProbePosition.x<${DIVIDER.x1+.3}){
+            float travel=(${(LOBBY.minZ+.022).toFixed(3)}-vProbePosition.z)/ray.z;
+            vec2 wallHit=vProbePosition.xy+travel*ray.xy;
+            float panel=smoothstep(-6.1,-5.7,wallHit.x)*(1.-smoothstep(4.35,4.75,wallHit.x))
+                       *smoothstep(-.26,.55,wallHit.y)*(1.-smoothstep(4.12,4.83,wallHit.y));
+            reflectedLight.indirectSpecular+=vec3(.89,.86,.76)*panel*(.018+.49*pow(1.-facing,2.7));
+          }
+          if(ray.y<-.025 && vProbePosition.x<${DIVIDER.x1+.3}){
+            vec2 floorHit=vProbePosition.xz-ray.xz*vProbePosition.y/ray.y;
+            vec2 uv=(floorHit-vec2(${LOBBY.minX.toFixed(3)},${LOBBY.minZ.toFixed(3)}))
+              /vec2(${(DIVIDER.x1+1.35-LOBBY.minX).toFixed(3)},${(DIVIDER.z-LOBBY.minZ).toFixed(3)});
+            // Varnish blurs a more distant reflection over a wider area.
+            float spread=clamp(vProbePosition.y/-ray.y,0.,4.);
+            float band=textureLod(aisleDaylight,uv,2.4+.47*spread).r;
+            float sheen=.13+.52*pow(1.-facing,3.);
+            reflectedLight.indirectSpecular+=vec3(1.,.81,.69)*sheen*band;
+          }`);
         shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `
           #include <uv_vertex>
           #ifdef USE_INSTANCING
@@ -532,7 +562,8 @@ export class Lobby {
     };
     const lobbyStone = makeStone(inlaid);
     const daylightBounds={minX:X0,maxX:DIVIDER.x1+1.35,minZ:L.minZ,maxZ:DIVIDER.z};
-    lobbyStone.lightMap=corridorDaylight(daylightBounds,this._sunDir);
+    this._aisleDaylight=corridorDaylight(daylightBounds,this._sunDir);
+    lobbyStone.lightMap=this._aisleDaylight;
     const daylightDepth=daylightBounds.maxZ-daylightBounds.minZ;
     lobbyStone.lightMap.repeat.set((X1-X0)/(daylightBounds.maxX-X0),-(FRONT_Z-Z0)/daylightDepth);
     lobbyStone.lightMap.offset.y=(FRONT_Z-daylightBounds.minZ)/daylightDepth;
@@ -555,7 +586,32 @@ export class Lobby {
     const approachBasalt=new THREE.MeshStandardMaterial({
       name:'Reception charcoal stone',map:graniteInlay(),color:'#f8f5ee',roughness:.43,
     });
-    floorSection(X0,4.5,hallEnd,matEdge,lobbyStone);
+    // Looking towards SPRO in IMG_0211, all three bands meet the
+    // planter side. Estimate their stations from the glass threshold and
+    // the end of the walnut screen; the open limestone lane is continuous.
+    const corridorStone=lobbyStone.clone();
+    corridorStone.name='SPRO aisle limestone';corridorStone.map=plain;
+    const corridorBand=corridorStone.clone();
+    corridorBand.name='SPRO aisle charcoal inlays';corridorBand.map=graniteInlay();
+    corridorBand.map.wrapS=corridorBand.map.wrapT=THREE.RepeatWrapping;
+    corridorBand.map.repeat.set((X1-X0)/.35,(FRONT_Z-Z0)/.65);
+    corridorBand.roughness=.48;
+    const aisleEnd=4.5, aisleSide=DIVIDER.z;
+    let station=X0;
+    for(const [center,width,tip] of [[-4.78,.27,3.66],[-1.83,.30,3.59],[.94,.35,3.36]]){
+      const lo=center-width/2,hi=center+width/2;
+      floorSection(station,lo,L.minZ,aisleSide,corridorStone);
+      const slab=(tip-L.minZ)/3, joint=.003;
+      for(let i=0;i<3;i++){
+        const z=L.minZ+i*slab;
+        if(i)floorSection(lo,hi,z,z+joint,corridorStone);
+        floorSection(lo,hi,z+(i?joint:0),z+slab,corridorBand);
+      }
+      floorSection(lo,hi,tip,aisleSide,corridorStone);
+      station=hi;
+    }
+    floorSection(station,aisleEnd,L.minZ,aisleSide,corridorStone);
+    floorSection(X0,aisleEnd,aisleSide,matEdge,lobbyStone);
     floorSection(7.5,X1,hallEnd,matEdge,lobbyStone);
     floorSection(X0,X1,matEdge,FRONT_Z,lobbyStone);
     let side=4.5;
@@ -578,7 +634,8 @@ export class Lobby {
       side=x1;
     }
     floorSection(side,7.5,hallEnd,matEdge,liftStone);
-    floorSection(X0, LIFTS.minX, Z0, hallEnd, lobbyStone);
+    floorSection(X0,aisleEnd,Z0,L.minZ,lobbyStone);
+    floorSection(aisleEnd,LIFTS.minX,Z0,hallEnd,lobbyStone);
     floorSection(LIFTS.maxX, X1, Z0, hallEnd, lobbyStone);
     floorSection(LIFTS.minX, LIFTS.maxX, Z0, hallEnd, liftStone);
     // Approximate positions between the rear mat and the end of the runner.
@@ -607,6 +664,21 @@ export class Lobby {
     const pl = new THREE.InstancedMesh(new THREE.CircleGeometry(0.05, 12), new THREE.MeshBasicMaterial({ color: '#fff6e6' }), pins.length);
     pins.forEach(([x, z], i) => pl.setMatrixAt(i, m.clone().setPosition(x, L.h - 0.005, z)));
     g.add(pl);
+    // Small flush covers alternate with the triple lamps down the aisle in
+    // both corridor views. The shadow under the rim is visible looking back.
+    const covers=spots.filter(([x,z])=>z===2.84 && x+1.35<4.4);
+    const rimProfile=[[.0345,-.001],[.038,-.0033],[.041,-.0025],[.043,-.0003]];
+    const rims=new THREE.InstancedMesh(new THREE.LatheGeometry(
+      rimProfile.map(([r,y])=>new THREE.Vector2(r,y)),28),
+      new THREE.MeshStandardMaterial({color:'#adaba1',roughness:.76,side:THREE.DoubleSide}),covers.length);
+    const plugs=new THREE.InstancedMesh(new THREE.CircleGeometry(.0345,28).rotateX(Math.PI/2),
+      new THREE.MeshStandardMaterial({color:'#dfdcd2',emissive:'#73716a',roughness:.90}),covers.length);
+    for(const [i,[x,z]] of covers.entries()){
+      rims.setMatrixAt(i,m.makeTranslation(x+1.35,L.h-.001,z));
+      plugs.setMatrixAt(i,m.makeTranslation(x+1.35,L.h-.002,z));
+    }
+    rims.name='Corridor ceiling cover rims';plugs.name='Corridor ceiling covers';
+    g.add(rims,plugs);
     const wall = (this._wallMat = new THREE.MeshStandardMaterial({ color: '#efede8', roughness: 0.85 }));
     this._satin = new THREE.MeshStandardMaterial({ color: '#c6c9cc', emissive: '#41413f', metalness: 0.52, roughness: 0.31, envMapIntensity: 0.90, map: brushedTexture() });
     const whiteGlass = (this._whiteGlass = new THREE.MeshPhysicalMaterial({
@@ -4022,12 +4094,12 @@ function receptionPlaster(width, depth) {
   ctx.fillStyle = wash;
   ctx.fillRect(0, 0, surface.width, surface.height);
   // Flush panel joints are only a few millimetres wide at this distance.
-  ctx.fillStyle = 'rgba(49,52,51,0.42)';
+  ctx.fillStyle = 'rgba(49,52,51,0.33)';
   const sx = surface.width / width, sz = surface.height / depth;
   for (let x = 2.5; x < width; x += 3.25) {
-    ctx.fillRect(x*sx, 0, 0.008*sx, surface.height);
+    ctx.fillRect(x*sx, 0, 0.003*sx, surface.height);
   }
-  for (const z of [2.64, 5.33]) ctx.fillRect(0, z*sz, surface.width, 0.008*sz);
+  for (const z of [2.64, 5.33]) ctx.fillRect(0, z*sz, surface.width, 0.003*sz);
   const map = tex(surface, false);
   return new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: '#d0d0d0', roughness: 0.95 });
 }
