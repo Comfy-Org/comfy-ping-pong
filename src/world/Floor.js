@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { boothSignFittings, counterDispenser, counterDisplay, diningSupplies, islandSetting, kitchenPierDisplay, kitchenPlanterVines, linedBasket, reflectBoothLight } from './OfficeKitchenFixtures.js';
 import { addDeskWindowFinishes } from './OfficeWindowShades.js';
 import { addOfficeWindowTree } from './OfficeWindowTree.js';
-import { finishWorktops, keyboardCase, desktopMouse, firstDeskAccessories, windowDeskBasket } from './OfficePeripherals.js';
+import { finishWorktops, finishDeskChairBacks, keyboardCase, desktopMouse, firstDeskAccessories, windowDeskBasket } from './OfficePeripherals.js';
 import { officeDaypack } from './OfficeDaypack.js';
 import { addMonitorDetails } from './OfficeMonitors.js';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
@@ -954,6 +954,7 @@ export function buildFloor(scene, shell, arena) {
     serving.position.y=surface;
     g.add(serving);
   }
+  finishDeskChairBacks(arena.props.filter(p=>p.file==='office_chair_mesh.glb'));
   addDesktopDetails(g, arena.props);
   addMonitorDetails(g, arena.props);
   const pack = officeDaypack();

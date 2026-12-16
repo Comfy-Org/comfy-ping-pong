@@ -97,6 +97,10 @@ const LOBBY = { minX: -6, maxX: WALL_X, minZ: 1.6, maxZ: FRONT_Z, h: 4.6 };
 const LIFTS = { minX: 4.6, maxX: WALL_X, minZ: -7.0, maxZ: 1.6, ceiling: 3.12, face: 0.26 };
 // East of the lifts' line in front of the car: the reception desk and the tenant lounge.
 const VEST = { minX: WALL_X, maxX: SPEAR_PIERS[4], minZ: 1.9, maxZ: FRONT_Z };
+const SPEAR_DISPLAY_BAYS=[
+  [SPEAR_PIERS[1]+.63,LEFT_ENTRY[0][0],[-3.25,-.35],[.25,.76]],
+  [RIGHT_ENTRY.at(-1)[0],VEST.maxX-.63,[11.6,14.3],[.19,.79]],
+];
 const DOORS = { x0: 3.64, x1: 7.56, h: 2.90 };
 const DOOR_MID = (DOORS.x0 + DOORS.x1) / 2;
 // Spear St runs along x: curb lines and the building line across the street.
@@ -119,6 +123,7 @@ const CAFE_LINK = { z0: CAFE_FRAME.z0 + .26, z1: CAFE_FRAME.z1 - .26 };
 const TENANT = { minX: 9.9, maxX: VEST.maxX, minZ: 1.9, maxZ: FRONT_Z, door0: 2.35, door1: 3.45 };
 // A dark runner down the lift lobby.
 const RUNNER = { x: 6.05, z: -0.65, w: 1.62, d: 6.16 };
+const ENTRY_MAT = { x:DOOR_MID, z:FRONT_Z-1.26, w:DOORS.x1-DOORS.x0+.60, d:2.40 };
 const REAR_RUNNER = { x: (LIFTS.minX + LIFTS.maxX) / 2, z: LIFTS.minZ + 0.74, w: 2.0, d: 1.08 }; // in front of the back lifts
 // The tenant lounge's rug, across the front half of the room.
 const TENANT_RUG = { x: (TENANT.minX + TENANT.maxX) / 2, z: TENANT.maxZ - (TENANT.maxZ - TENANT.minZ) * 0.265, w: TENANT.maxX - TENANT.minX - 0.45, d: (TENANT.maxZ - TENANT.minZ) * 0.53 };
@@ -303,7 +308,7 @@ export class Lobby {
 
   surfaceAt(x, z) {
     if (x > CAFE.minX && x < CAFE.maxX && z > CAFE.minZ && z < CAFE.maxZ) return 'concrete';
-    if ([RUG, RUNNER, REAR_RUNNER, TENANT_RUG].some((r) => onRug(r, x, z))) return 'carpet';
+    if ([RUG, RUNNER, REAR_RUNNER, TENANT_RUG, ENTRY_MAT].some((r) => onRug(r, x, z))) return 'carpet';
     return 'concrete';
   }
 
@@ -347,7 +352,7 @@ export class Lobby {
         min: new THREE.Vector3(LOBBY.minX, 0, LOBBY.minZ),
         max: new THREE.Vector3(TENANT.minX, LOBBY.h, FRONT_Z),
       });
-      for (const metal of [this._chairSteel,this._staffChairSteel,this._receptionFoil,...this._windowPlanterFaces]) {
+      for (const metal of [this._chairSteel,this._staffChairSteel,this._receptionFoil,this._topiaryOrnaments,...this._windowPlanterFaces]) {
         metal.envMap = this._satin.envMap;
         metal.needsUpdate = true;
       }
@@ -684,9 +689,9 @@ export class Lobby {
     }
     block(LIFTS.minX - 1, LIFTS.maxX + 1, Z0 - 1, Z0 + 0.05);
     this._rearCourt(lm, back);
-    this._entryMat = entryMatMaterial();
-    const mat = this._flat(REAR_RUNNER.w, REAR_RUNNER.d, this._entryMat, lm, REAR_RUNNER.z, 0.005);
-    mat.rotateZ(Math.PI);
+    const mats=entryMatMaterials();
+    this._entryMat=mats.front;
+    this._boundEntryMat(REAR_RUNNER,mats.rear,true);
   }
 
   /** Visible planting and pale cladding beyond the rear glazing, estimated from the lift-hall view. */
@@ -864,14 +869,12 @@ export class Lobby {
       // noses and recessed lights follow the two separate soffits.
       const gasket=new THREE.MeshStandardMaterial({color:'#1d211f',roughness:.88});
       const soffitFace=new THREE.MeshStandardMaterial({color:'#dbd8ce',emissive:'#615d55',roughness:.87});
-      const bezel=new THREE.CylinderGeometry(.077,.076,.009,24);
-      const recess=new THREE.CylinderGeometry(.063,.066,.010,24);
+      const baffle=new THREE.LatheGeometry([[.077,.004],[.077,-.002],[.066,-.003],
+        [.062,.004],[.049,.032],[.044,.036]].map(([r,y])=>new THREE.Vector2(r,y)),24);
+      const well=new THREE.CircleGeometry(.045,24).rotateX(Math.PI/2);
+      const reflector=new THREE.MeshStandardMaterial({color:'#5a5650',roughness:.65});
       const revealDepth=.59;
-      const bays=[
-        [SPEAR_PIERS[1]+.63,LEFT_ENTRY[0][0],[-3.25,-.35],[.25,.76]],
-        [RIGHT_ENTRY.at(-1)[0],VEST.maxX-.63,[11.6,14.3],[.19,.79]],
-      ];
-      for(const [bayStart,bayEnd,mullions,cans] of bays){
+      for(const [bayStart,bayEnd,mullions,cans] of SPEAR_DISPLAY_BAYS){
         const bayWidth=bayEnd-bayStart, bayMid=(bayStart+bayEnd)/2;
         this._box(bayWidth,.217,.108,bronze,bayMid,2.32,z+.042);
         this._box(bayWidth,.025,.019,gasket,bayMid,2.299,z+.056);
@@ -884,15 +887,21 @@ export class Lobby {
           for(const side of [-1,1])
             this._box(.011,L.h-.180,.012,gasket,mullion+side*.037,.072,z+.054);
         }
-        this._box(bayWidth,.038,revealDepth,soffitFace,bayMid,L.h-.102,z+revealDepth/2-.01);
-        this._box(bayWidth,.036,.024,bronze,bayMid,L.h-.104,z+revealDepth-.016);
+        const lining=new THREE.Shape();
+        lining.moveTo(0,0);lining.lineTo(bayWidth,0);lining.lineTo(bayWidth,revealDepth);
+        lining.lineTo(0,revealDepth);lining.closePath();
+        const underside=L.h-.102;
         for(const u of cans){
-          const canX=bayStart+u*bayWidth;
-          for(const [geometry,material,y] of [[bezel,bronze,L.h-.105],[recess,gasket,L.h-.110]]){
-            const rim=new THREE.Mesh(geometry,material);
-            rim.position.set(canX,y,z+.30);this.group.add(rim);
+          const inset=new THREE.Path();inset.absarc(u*bayWidth,.31,.075,0,2*Math.PI,true);
+          lining.holes.push(inset);
+          for(const [geometry,material,rise] of [[baffle,gasket,0],[well,reflector,.036]]){
+            const part=new THREE.Mesh(geometry,material);
+            part.position.set(bayStart+u*bayWidth,underside+rise,z+.30);this.group.add(part);
           }
         }
+        const ceiling=new THREE.Mesh(new THREE.ShapeGeometry(lining,18).rotateX(Math.PI/2),soffitFace);
+        ceiling.position.set(bayStart,underside,z-.01);this.group.add(ceiling);
+        this._box(bayWidth,.036,.024,bronze,bayMid,L.h-.104,z+revealDepth-.016);
       }
       this._box(right - left, L.h - portalTop, 0.68, bronze, DOOR_MID, portalTop, z + 0.24);
       this._box(right - left, 0.048, 0.105, steel, DOOR_MID, portalTop - 0.05, z);
@@ -965,7 +974,7 @@ export class Lobby {
     this.colliders.push({ minX: L.minX, maxX: DOORS.x0, minZ: z - 0.08, maxZ: z + 0.08, name: 'wall' });
     this.colliders.push({ minX: DOORS.x1, maxX: VEST.maxX, minZ: z - 0.08, maxZ: z + 0.08, name: 'wall' });
     // The entrance mat inside the doors, with the building's 201 SPEAR mark woven in.
-    this._flat(DOORS.x1 - DOORS.x0 + 0.6, 2.4, this._entryMat, DOOR_MID, z - 1.45, 0.004);
+    this._boundEntryMat(ENTRY_MAT,this._entryMat);
     const standX=DOOR_MID-.08, standZ=z-1.82;
     this._sanitizerStand(standX,standZ);
     this.colliders.push({minX:standX-.22,maxX:standX+.22,minZ:standZ-.14,maxZ:standZ+.14,name:'stand'});
@@ -1250,6 +1259,12 @@ export class Lobby {
     leg.castShadow = true;
     g.add(t, leg);
     this.colliders.push({ minX: x - 0.5, maxX: x + 0.5, minZ: z - 0.35, maxZ: z + 0.65, top: 0.45, name: 'table' });
+    // IMG_0208 shows the warm openwork panel through the left display bay.
+    // It occupies the window end of the wall, beyond the playable directory.
+    const artwork=spearWindowRelief();
+    artwork.position.set(LOBBY.minX+.051,1.93,7.57);
+    artwork.rotation.y=Math.PI/2;
+    g.add(artwork);
     // A building directory on the west wall.
     const dir = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.5), new THREE.MeshBasicMaterial({ map: directoryTexture() }));
     dir.position.set(LOBBY.minX + 0.03, 1.55, 6.0);
@@ -1461,15 +1476,29 @@ export class Lobby {
     snakeTrough(LIFTS.maxX - 0.30, LIFTS.minZ + 0.92, 1.15, false);
     this._snakeLeaf=addSnakePlanting(g, beds, rnd);
     // Spiral topiaries in tall tapered black planters either side of the way into the lifts.
-    const potMat = new THREE.MeshStandardMaterial({ color: '#202022', roughness: 0.5 });
-    const green = new THREE.MeshStandardMaterial({color:'#526634',roughness:.94,side:THREE.DoubleSide,vertexColors:true});
-    const foliage = topiarySprig();
+    const potMat = new THREE.MeshStandardMaterial({ color:'#413b37',roughness:.54,metalness:.16,emissive:'#27231f',emissiveIntensity:.32 });
+    const {geometry:foliage,material:green}=topiarySprig();
     const twigs = new THREE.MeshStandardMaterial({color: '#504736', roughness: 0.92});
     const liftPlanters=[[4.24,L.minZ+.3],[9.38,VEST.minZ+.15]];
+    // Folded, nearly square sides and a narrow lip catch the light around the batting.
+    const potRings=[[.152,.012],[.156,.018],[.182,.925],[.183,.944],[.179,.950],[.171,.944]];
+    const potPositions=[],potIndices=[];
+    for(const [half,y] of potRings){
+      const bevel=.006, near=half-bevel;
+      for(const [px,pz] of [[half,near],[near,half],[-near,half],[-half,near],
+        [-half,-near],[-near,-half],[near,-half],[half,-near]])potPositions.push(px,y,pz);
+    }
+    for(let j=0;j<potRings.length-1;j++)for(let i=0;i<8;i++){
+      const a=j*8+i,b=j*8+(i+1)%8;
+      potIndices.push(a,a+8,b,b,a+8,b+8);
+    }
+    const potShape=new THREE.BufferGeometry();
+    potShape.setAttribute('position',new THREE.Float32BufferAttribute(potPositions,3));
+    potShape.setIndex(potIndices);
+    const potSides=potShape.toNonIndexed();potShape.dispose();potSides.computeVertexNormals();
     for (const [x,z] of liftPlanters) {
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.16, 0.95, 4, 1), potMat);
-      pot.rotation.y = Math.PI / 4;
-      pot.position.set(x, 0.475, z);
+      const pot = new THREE.Mesh(potSides,potMat);
+      pot.position.set(x,0,z);
       pot.castShadow = true;
       g.add(pot);
       const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.032, 1.68, 7), twigs);
@@ -1492,7 +1521,7 @@ export class Lobby {
       g.add(spiral);
       this.colliders.push({ minX: x - 0.25, maxX: x + 0.25, minZ: z - 0.25, maxZ: z + 0.25, name: 'planter' });
     }
-    dressLobbyTopiaries(g,liftPlanters);
+    this._topiaryOrnaments=dressLobbyTopiaries(g,liftPlanters);
     // The café's glass doors: a stainless header and jambs, two frameless leaves (see update).
     const steel = this._satin;
     const C0 = CAFE_FRAME.z0;
@@ -1871,6 +1900,27 @@ export class Lobby {
     this._boundRunner(RUNNER);
   }
 
+  // The bound lip in IMG_0212 slopes down to the tile. Its 22 mm width
+  // and the roughly 7 mm rise are estimates from the adjacent tile joints.
+  _boundEntryMat(rug,material,reversed=false){
+    const ring=[],indices=[];
+    for(const [inset,height] of [[0,.001],[.007,.0045],[.018,.006],[.022,.006]]){
+      for(const [sx,sz] of [[-1,-1],[1,-1],[1,1],[-1,1]])
+        ring.push(sx*(rug.w/2-inset),height,sz*(rug.d/2-inset));
+    }
+    for(let row=0;row<3;row++)for(let i=0;i<4;i++){
+      const a=row*4+i,b=row*4+(i+1)%4;
+      indices.push(a,a+4,b,b,a+4,b+4);
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setIndex(indices);geo.setAttribute('position',new THREE.Float32BufferAttribute(ring,3));
+    geo.computeVertexNormals();
+    const binding=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:'#403f3b',roughness:.68}));
+    binding.position.set(rug.x,0,rug.z);binding.receiveShadow=true;this.group.add(binding);
+    const fabric=this._flat(rug.w-.043,rug.d-.043,material,rug.x,rug.z,.0065);
+    if(reversed)fabric.rotateZ(Math.PI);
+  }
+
   _boundRunner(rug) {
     // IMG_0215 shows a smooth selvage around the slightly raised, closely
     // ribbed pile. The bay spacing gives a binding estimate of about 22 mm.
@@ -2021,6 +2071,22 @@ export class Lobby {
     ribbon(true, CORNER_X, EAST_X);
     ribbon(false, BACK_Z, FRONT_Z);
 
+    // In IMG_0208 both display heads have a soldier course directly over
+    // the cream lining. Running bond continues from it up to the ribbon sill.
+    const lintelBase=LOBBY.h-.068, lintelHeight=sillY-lintelBase;
+    for(const [start,end] of SPEAR_DISPLAY_BAYS){
+      const width=end-start,depth=.35;
+      const geo=new THREE.BoxGeometry(width,lintelHeight,depth);
+      const {position,uv,normal}=geo.attributes;
+      for(let i=0;i<uv.count;i++){
+        const along=Math.abs(normal.getX(i))>.5 ? position.getZ(i)+depth/2 : position.getX(i)+width/2;
+        const up=position.getY(i)+lintelHeight/2;
+        uv.setXY(i,along/ENTRY_BRICK_WIDTH,(up+ENTRY_BRICK_WIDTH/4)/LOBBY.h);
+      }
+      const lintel=new THREE.Mesh(geo,this._entryBrick);
+      lintel.position.set((start+end)/2,lintelBase+lintelHeight/2,FRONT_Z+.579-depth/2);
+      lintel.castShadow=lintel.receiveShadow=true;this.group.add(lintel);
+    }
     // Flush folded-metal panels line the recess above the doors. A separate glass
     // canopy projects past their fascia toward the street.
     const steel = new THREE.MeshStandardMaterial({ color: '#bdc7c9', metalness: 0.30, roughness: 0.34 });
@@ -3587,36 +3653,57 @@ function tenantSwivelChair(steel) {
 // Small overlapping sprays interrupt the silhouette of the clipped evergreen.
 // One shared instance geometry serves both lift planters.
 function topiarySprig() {
-  const core=new THREE.IcosahedronGeometry(.72,0);
-  const positions=Array.from(core.attributes.position.array);
-  const colors=Array(positions.length).fill(.68);
-  core.dispose();
-  const up=new THREE.Vector3(0,1,0);
-  const radial=new THREE.Vector3(),across=new THREE.Vector3(),root=new THREE.Vector3();
-  const point=new THREE.Vector3();
-  for(let i=0;i<54;i++){
-    const y=(i+.5)*2/54-1, angle=i*2.39996;
-    const radius=Math.sqrt(1-y*y);
-    radial.set(radius*Math.cos(angle),y,radius*Math.sin(angle));
-    across.crossVectors(radial,up).normalize();
-    root.copy(radial).multiplyScalar(.65);
-    const length=.28+.17*(.5+.5*Math.sin(i*4.32));
-    // Forked sprays share their base and rise slightly at the growing tips.
+  // A dark inner cushion and short, cut-out branchlets preserve the open
+  // helical silhouette without modeling every needle as a separate triangle.
+  const [c,ctx]=canvas(256,256);
+  const random=mulberry(214);
+  ctx.fillStyle='#3f4d30';ctx.fillRect(0,222,256,34);
+  for(let i=0;i<1200;i++){
+    ctx.fillStyle=random()<.5?'#56603a':'#33432b';
+    ctx.fillRect(random()*256,222+34*random(),2+5*random(),1+3*random());
+  }
+  const stroke=(x0,y0,x1,y1,width,color)=>{
+    ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=width;
+    ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();
+  };
+  ctx.lineCap='round';
+  stroke(126,215,133,13,4,'#606243');
+  for(let rank=0;rank<13;rank++){
+    const t=rank/13,base=204-184*t;
     for(const side of [-1,1]){
-      point.copy(root).addScaledVector(across,side*.09);
-      positions.push(point.x,point.y,point.z);
-      point.copy(root).addScaledVector(radial,length).addScaledVector(across,side*.10);
-      positions.push(point.x,point.y+.055,point.z);
-      point.copy(root).addScaledVector(radial,.13).addScaledVector(across,-side*.05);
-      positions.push(point.x,point.y,point.z);
-      colors.push(.52,.63,.52, 1.08,1.14,.93, .75,.82,.69);
+      const reach=(70-48*t)*(.77+.29*random()),rise=28+random()*15;
+      const x=126+7*t;
+      stroke(x,base,x+side*reach,base-rise,2.6,'#6b7048');
+      for(let j=0;j<10;j++){
+        const f=j/10,nx=x+side*reach*f,ny=base-rise*f;
+        const length=(1-.49*f)*(.83+.30*random());
+        stroke(nx,ny,nx+side*15*length,ny-17*length,3.2,'#677a48');
+        stroke(nx,ny,nx+side*19*length,ny-4*length,3.1,'#4f663b');
+      }
+    }
+  }
+  const core=new THREE.IcosahedronGeometry(.63,1);
+  const pos=Array.from(core.attributes.position.array), uv=[];
+  for(let i=0;i<pos.length;i+=3)uv.push(.5+.52*pos[i],.065+.057*pos[i+1]);
+  core.dispose();
+  for(let i=0;i<26;i++){
+    const y=2*(i+.5)/26-1, a=i*2.39996, w=.19+.09*random();
+    const dir=new THREE.Vector3(Math.sqrt(1-y*y)*Math.cos(a),y,Math.sqrt(1-y*y)*Math.sin(a));
+    const across=new THREE.Vector3(-Math.sin(a),.25*(random()-.5),Math.cos(a)).normalize();
+    const start=dir.clone().multiplyScalar(.42),end=dir.clone().multiplyScalar(.94+.18*random());
+    end.y+=.17;
+    for(const [t,side] of [[0,-1],[0,1],[1,1],[0,-1],[1,1],[1,-1]]){
+      const v=(t?end:start).clone().addScaledVector(across,side*w);
+      pos.push(v.x,v.y,v.z);uv.push(side<0?0:1,t ? .993 : .153);
     }
   }
   const geometry=new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   geometry.computeVertexNormals();
-  return geometry;
+  const material=new THREE.MeshStandardMaterial({map:tex(c,false),alphaTest:.28,
+    color:'#d9ddc5',roughness:.94,side:THREE.DoubleSide});
+  return {geometry,material};
 }
 
 /** Walnut veneer, vertical grain (for the fins). */
@@ -3794,34 +3881,31 @@ function tripleTexture() {
 
 /** Seamless tile of staggered loops shared by the ground-floor mats. */
 function loopPileCanvas() {
-  const tile = 192;
-  const [pile, brush] = canvas(tile);
-  const pixels = brush.createImageData(tile, tile);
-  const random = mulberry(201);
-  // Each tuft has its own yarn value. Offset adjacent rows to break up long stripes.
-  const yarn = Float32Array.from({ length: 64 * 48 }, () => random());
-  for (let y = 0; y < tile; y++) {
-    const row = Math.floor(y / 4);
-    for (let x = 0; x < tile; x++) {
-      const offset = x + (row % 2) * 1.5;
-      const loop = yarn[row * 64 + Math.floor(offset / 3) % 64];
-      const ridge = Math.sin(Math.PI * (offset % 3 + 0.5) / 3) * Math.sin(Math.PI * (y % 4 + 0.5) / 4);
-      const shade = 49 + loop * 82 + ridge * 86 + (random() - 0.5) * 58;
-      const i = (y * tile + x) * 4;
-      pixels.data[i] = pixels.data[i+1] = pixels.data[i+2] = shade;
-      pixels.data[i+3] = 255;
+  const tile=256;
+  const [pile,brush]=canvas(tile);
+  const pixels=brush.createImageData(tile,tile),random=mulberry(201);
+  const yarn=Float32Array.from({length:32*32},()=>random());
+  for(let y=0;y<tile;y++){
+    const row=Math.floor(y/8),dy=(y%8-3.5)/4;
+    for(let x=0;x<tile;x++){
+      const shift=x+(row%2)*4,column=Math.floor(shift/8)%32;
+      const dx=(shift%8-3.5)/4;
+      const arc=Math.exp(-8*(Math.hypot(dx*.85,dy*1.19)-.60)**2);
+      const fibre=yarn[row*32+column];
+      const value=24+fibre*42+arc*(111+55*fibre)+(random()-.5)*46;
+      const i=4*(y*tile+x);
+      pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=value;pixels.data[i+3]=255;
     }
   }
   brush.putImageData(pixels, 0, 0);
   return pile;
 }
 
-function entryMatMaterial() {
+function entryMatMaterials() {
   const width = 1536, depth = 816;
   const [c, ctx] = canvas(width, depth);
   const pile = loopPileCanvas();
-  const tile = pile.width;
-  ctx.fillStyle = '#454540';
+  ctx.fillStyle = '#51514a';
   ctx.fillRect(0, 0, width, depth);
   ctx.save();
   // IMG_0212, rectified against the mat binding. The zero has a break
@@ -3850,19 +3934,25 @@ function entryMatMaterial() {
   ctx.font = 'bold 20px Helvetica, Arial, sans-serif';
   ctx.fillText('S A N   F R A N C I S C O',410,356,295);
   ctx.restore();
-  ctx.globalCompositeOperation = 'overlay';
-  ctx.fillStyle = ctx.createPattern(pile, 'repeat');
-  ctx.fillRect(0, 0, width, depth);
-  ctx.globalCompositeOperation = 'source-over';
-  // A narrow rubber binding runs around the fabric, about two centimetres wide.
-  ctx.lineWidth = 14;
-  ctx.strokeStyle = '#2d3030';
-  ctx.strokeRect(0, 0, width, depth);
-  const relief = tex(pile);
-  relief.colorSpace = THREE.NoColorSpace;
-  relief.repeat.set(width / tile, depth / tile);
-  return new THREE.MeshStandardMaterial({ map: tex(c, false), roughness: 0.99,
-    bumpMap: relief, bumpScale: 0.0008 });
+  const print=tex(c,false), yarn=tex(pile);
+  yarn.colorSpace=THREE.NoColorSpace;
+  function finish(rug){
+    const loops=yarn.clone();
+    // Thirty-two loops per tile give a yarn pitch of about 3.5 mm. Use
+    // the same physical pitch on the smaller mat behind the lifts.
+    loops.repeat.set((rug.w-.044)/.112,(rug.d-.044)/.112);
+    const material=new THREE.MeshStandardMaterial({name:'Woven 201 Spear mat',
+      map:print,bumpMap:loops,bumpScale:.00065,roughness:.98});
+    material.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        float yarn=texture2D(bumpMap,vBumpMapUv).r;
+        diffuseColor.rgb*=.30+2.05*yarn;
+      `);
+    };
+    return material;
+  }
+  return {front:finish(ENTRY_MAT),rear:finish(REAR_RUNNER)};
 }
 
 /** A black lift plaque: floor over letter, a rule between. */
@@ -4931,27 +5021,44 @@ function pedTextures() {
   return { hand, walk, off: face() };
 }
 
-/** The lobby's painting: soft overlapping fields of colour, like a big abstract canvas. */
-function paintingTexture() {
-  const [c, x] = canvas(512, 316);
-  x.fillStyle = '#ece6da';
-  x.fillRect(0, 0, 512, 316);
-  const fields = [['#d9653b', 40, 30, 230, 180], ['#2f4f6f', 210, 90, 260, 190], ['#e9b949', 330, 20, 150, 120], ['#7d9b84', 60, 190, 200, 110]];
-  for (const [col, fx, fy, fw, fh] of fields) {
-    x.globalAlpha = 0.82;
-    x.fillStyle = col;
-    x.beginPath();
-    x.roundRect(fx, fy, fw, fh, 18);
-    x.fill();
+// The panorama resolves the dark open field, long loops and flashes of rust.
+// Its individual marks and the estimated 1.78 × 1.92 m dimensions are approximate.
+function spearWindowRelief(){
+  const group=new THREE.Group(),random=mulberry(208);
+  group.name='Spear lounge window relief';
+  const width=1.78,height=1.92,cols=21,rows=11;
+  // Two cutout planes give the overlapping strands a little depth from the
+  // sidewalk without tessellating the outline of every opening.
+  const sheet=new THREE.PlaneGeometry(width,height);
+  for(const [color,offset] of [['#794f40',0],['#513832',.016]]){
+    const [c,ctx]=canvas(768,640);
+    ctx.fillStyle=color;ctx.fillRect(0,0,c.width,c.height);
+    for(let i=0;i<180;i++){
+      ctx.fillStyle=i%3?'#67453b':'#95563f';
+      ctx.fillRect(random()*c.width,random()*c.height,1+random()*9,8+random()*56);
+    }
+    ctx.globalCompositeOperation='destination-out';
+    const pitch=(c.width-8)/cols;
+    for(let col=0;col<cols;col++){
+      let y=4;
+      while(y<c.height-17){
+        const h=Math.min(c.height-4-y,c.height/rows*(.46+random()*1.32));
+        const wave=Math.sin(col*.83+y*.017+offset*156)*.16*pitch;
+        const x=4+pitch*(col+.5)+wave,r=pitch*(.27+.20*random()),bend=(random()-.5)*.39*pitch;
+        ctx.beginPath();ctx.moveTo(x-r,y+.22*h);
+        ctx.quadraticCurveTo(x-r+bend,y,x-.04*r,y);
+        ctx.quadraticCurveTo(x+r,y,x+r,y+.28*h);
+        ctx.bezierCurveTo(x+r-bend,y+.44*h,x+r,y+.86*h,x+.48*r,y+h);
+        ctx.quadraticCurveTo(x-r*.74,y+h,x-r,y+.74*h);
+        ctx.closePath();ctx.fill();y+=h+2+random()*4;
+      }
+    }
+    const material=new THREE.MeshStandardMaterial({map:tex(c,false),alphaTest:.39,
+      roughness:.75,side:THREE.DoubleSide});
+    const layer=new THREE.Mesh(sheet,material);
+    layer.position.z=offset;layer.castShadow=layer.receiveShadow=true;group.add(layer);
   }
-  x.globalAlpha = 1;
-  x.strokeStyle = '#1d1d1d';
-  x.lineWidth = 5;
-  x.beginPath();
-  x.moveTo(30, 260);
-  x.bezierCurveTo(160, 120, 300, 300, 480, 70);
-  x.stroke();
-  return tex(c, false);
+  return group;
 }
 
 /** Truncated domes on a yellow tactile pad (one tile = 0.3 m square, 6 × 6 domes). */

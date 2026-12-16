@@ -55,37 +55,80 @@ function addBeads(group,points,material,tints,segments=8) {
   group.add(mesh);
 }
 
-// IMG_0214 and the reverse view down the lift hall show white batting and
-// gold and pearl ornaments at the square rims, with pin lights on the spiral.
-export function dressLobbyTopiaries(group,planters) {
-  const lamps=[], gold=[], pearl=[];
-  const batting=new THREE.MeshStandardMaterial({color:'#f3efe8',roughness:1});
-  for(const [x,z] of planters){
-    const roll=new THREE.Mesh(new THREE.BoxGeometry(.32,.04,.32),batting);
-    roll.position.set(x,.952,z);
-    group.add(roll);
-    for(let i=0;i<16;i++){
-      const angle=i*Math.PI/8;
-      const wisp=new THREE.Mesh(new THREE.IcosahedronGeometry(1,1),batting);
-      wisp.scale.set(.063,.031+.008*Math.cos(i),.052);
-      wisp.position.set(x+.132*Math.cos(angle),.977,z+.132*Math.sin(angle));
-      group.add(wisp);
+// The batting in IMG_0214 drapes over the square rim, with a few thin
+// places showing the pot beneath it. Model the folds on a single surface.
+function topiaryBatting(){
+  const positions=[],uv=[],indices=[];
+  const steps=64, rings=8;
+  for(let j=0;j<=rings;j++){
+    const r=j/rings;
+    for(let i=0;i<steps;i++){
+      const a=2*Math.PI*i/steps, u=Math.cos(a),v=Math.sin(a);
+      const distance=.197/Math.pow(u**8+v**8,1/8);
+      const folds=Math.sin(9*a+.7*r)*.39+Math.sin(17*a-2*r)*.26+Math.cos(5*a)*.35;
+      const edge=r*(distance+.006*folds);
+      const y=.981+.016*(1-r)+.014*r*folds-.040*r**11;
+      positions.push(edge*u,y,edge*v);uv.push(.5+edge*u*2.1,.5+edge*v*2.1);
+      if(j){
+        const lo=(j-1)*steps+i,hi=j*steps+i,next=(i+1)%steps;
+        indices.push(lo,(j-1)*steps+next,hi,hi,(j-1)*steps+next,j*steps+next);
+      }
     }
-    for(let i=0;i<10;i++){
-      const angle=i*2.4;
-      const radius=.115+.025*Math.sin(i);
-      const size=.032+.014*(.5+.5*Math.cos(i*1.7));
-      (i%3===0?pearl:gold).push([x+radius*Math.cos(angle),.989+size,z+radius*Math.sin(angle),size]);
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setIndex(indices);
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+export function dressLobbyTopiaries(group,planters) {
+  const lamps=[], polished=[],tints=[],pearl=[];
+  const fibers=document.createElement('canvas');
+  fibers.width=fibers.height=256;
+  const ctx=fibers.getContext('2d');
+  ctx.fillStyle='#e6e2da';ctx.fillRect(0,0,256,256);
+  let seed=214;
+  const random=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+  for(let i=0;i<5200;i++){
+    const x=random()*256,y=random()*256,a=random()*Math.PI;
+    ctx.strokeStyle=i%4?'#f4f1ea':'#c5c1b9';ctx.lineWidth=.48+random()*.6;
+    ctx.beginPath();ctx.moveTo(x,y);
+    ctx.quadraticCurveTo(x+4*Math.cos(a),y+5*Math.sin(a),x+8*Math.cos(a+.45),y+7*Math.sin(a+.45));
+    ctx.stroke();
+  }
+  const map=new THREE.CanvasTexture(fibers);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+  const batting=new THREE.MeshStandardMaterial({map,bumpMap:map,bumpScale:.0008,roughness:1,
+    emissive:'#736d67',emissiveIntensity:.22,side:THREE.DoubleSide});
+  const folds=topiaryBatting();
+  const metal=new THREE.MeshStandardMaterial({color:'#fff7e5',metalness:.93,roughness:.105});
+  // Close to the stem the ornaments sit two and three deep. Coordinates
+  // and finishes are estimated from the balls seen above the front lip.
+  const balls=[
+    [-.118,.125,.039,0,'#e6e6df'],[-.041,.141,.032,0,'#d9c18c'],[.075,.132,.046,0,'#ead7a5'],
+    [-.144,.050,.036,.015,'#d0b185'],[-.148,-.043,.033,.004,null],[.144,.054,.041,.020,null],
+    [-.074,.065,.042,.055,'#d9dad7'],[.024,.075,.036,.048,null],[.101,.066,.038,.068,'#d8be79'],
+    [-.085,-.057,.042,.081,'#ddc689'],[.032,-.062,.035,.114,null],[.083,-.041,.043,.13,'#d6d4cc'],
+  ];
+  for(const [x,z] of planters){
+    const fabric=new THREE.Mesh(folds,batting);
+    fabric.position.set(x,0,z);fabric.receiveShadow=true;group.add(fabric);
+    for(const [dx,dz,r,dy,tint] of balls){
+      (tint?polished:pearl).push([x+dx,.968+r+dy,z+dz,r]);
+      if(tint)tints.push(new THREE.Color(tint));
     }
     for(let i=0;i<75;i++){
       const t=i/74, angle=t*Math.PI*6.5;
       const r=.15*(1-t)+.016+(.106-.057*t)*1.03;
-      lamps.push([x+Math.cos(angle)*r,.97+t*1.66,z+Math.sin(angle)*r,.008+.002*Math.cos(i)]);
+      lamps.push([x+Math.cos(angle)*r,.97+t*1.66,z+Math.sin(angle)*r,.005+.002*Math.cos(i)]);
     }
   }
-  addBeads(group,lamps,new THREE.MeshBasicMaterial({color:'#ffdb87',toneMapped:false}));
-  addBeads(group,gold,new THREE.MeshStandardMaterial({color:'#ccb172',metalness:.65,roughness:.22}));
-  addBeads(group,pearl,new THREE.MeshStandardMaterial({color:'#f5eddb',metalness:.17,roughness:.29}));
+  addBeads(group,lamps,new THREE.MeshBasicMaterial({color:'#ffe2a1',toneMapped:false}));
+  addBeads(group,polished,metal,tints,22);
+  addBeads(group,pearl,new THREE.MeshStandardMaterial({color:'#dbc7ad',metalness:.21,roughness:.34}),null,18);
+  return metal;
 }
 
 // A short flat fir spray, with needles diverging from its central twig.
