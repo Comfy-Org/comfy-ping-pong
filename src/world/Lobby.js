@@ -97,6 +97,10 @@ const LOBBY = { minX: -6, maxX: WALL_X, minZ: 1.6, maxZ: FRONT_Z, h: 4.6 };
 const LIFTS = { minX: 4.6, maxX: WALL_X, minZ: -7.0, maxZ: 1.6, ceiling: 3.12, face: 0.26 };
 // East of the lifts' line in front of the car: the reception desk and the tenant lounge.
 const VEST = { minX: WALL_X, maxX: SPEAR_PIERS[4], minZ: 1.9, maxZ: FRONT_Z };
+const SPEAR_DISPLAY_BAYS=[
+  [SPEAR_PIERS[1]+.63,LEFT_ENTRY[0][0],[-3.25,-.35],[.25,.76]],
+  [RIGHT_ENTRY.at(-1)[0],VEST.maxX-.63,[11.6,14.3],[.19,.79]],
+];
 const DOORS = { x0: 3.64, x1: 7.56, h: 2.90 };
 const DOOR_MID = (DOORS.x0 + DOORS.x1) / 2;
 // Spear St runs along x: curb lines and the building line across the street.
@@ -865,14 +869,12 @@ export class Lobby {
       // noses and recessed lights follow the two separate soffits.
       const gasket=new THREE.MeshStandardMaterial({color:'#1d211f',roughness:.88});
       const soffitFace=new THREE.MeshStandardMaterial({color:'#dbd8ce',emissive:'#615d55',roughness:.87});
-      const bezel=new THREE.CylinderGeometry(.077,.076,.009,24);
-      const recess=new THREE.CylinderGeometry(.063,.066,.010,24);
+      const baffle=new THREE.LatheGeometry([[.077,.004],[.077,-.002],[.066,-.003],
+        [.062,.004],[.049,.032],[.044,.036]].map(([r,y])=>new THREE.Vector2(r,y)),24);
+      const well=new THREE.CircleGeometry(.045,24).rotateX(Math.PI/2);
+      const reflector=new THREE.MeshStandardMaterial({color:'#5a5650',roughness:.65});
       const revealDepth=.59;
-      const bays=[
-        [SPEAR_PIERS[1]+.63,LEFT_ENTRY[0][0],[-3.25,-.35],[.25,.76]],
-        [RIGHT_ENTRY.at(-1)[0],VEST.maxX-.63,[11.6,14.3],[.19,.79]],
-      ];
-      for(const [bayStart,bayEnd,mullions,cans] of bays){
+      for(const [bayStart,bayEnd,mullions,cans] of SPEAR_DISPLAY_BAYS){
         const bayWidth=bayEnd-bayStart, bayMid=(bayStart+bayEnd)/2;
         this._box(bayWidth,.217,.108,bronze,bayMid,2.32,z+.042);
         this._box(bayWidth,.025,.019,gasket,bayMid,2.299,z+.056);
@@ -885,15 +887,21 @@ export class Lobby {
           for(const side of [-1,1])
             this._box(.011,L.h-.180,.012,gasket,mullion+side*.037,.072,z+.054);
         }
-        this._box(bayWidth,.038,revealDepth,soffitFace,bayMid,L.h-.102,z+revealDepth/2-.01);
-        this._box(bayWidth,.036,.024,bronze,bayMid,L.h-.104,z+revealDepth-.016);
+        const lining=new THREE.Shape();
+        lining.moveTo(0,0);lining.lineTo(bayWidth,0);lining.lineTo(bayWidth,revealDepth);
+        lining.lineTo(0,revealDepth);lining.closePath();
+        const underside=L.h-.102;
         for(const u of cans){
-          const canX=bayStart+u*bayWidth;
-          for(const [geometry,material,y] of [[bezel,bronze,L.h-.105],[recess,gasket,L.h-.110]]){
-            const rim=new THREE.Mesh(geometry,material);
-            rim.position.set(canX,y,z+.30);this.group.add(rim);
+          const inset=new THREE.Path();inset.absarc(u*bayWidth,.31,.075,0,2*Math.PI,true);
+          lining.holes.push(inset);
+          for(const [geometry,material,rise] of [[baffle,gasket,0],[well,reflector,.036]]){
+            const part=new THREE.Mesh(geometry,material);
+            part.position.set(bayStart+u*bayWidth,underside+rise,z+.30);this.group.add(part);
           }
         }
+        const ceiling=new THREE.Mesh(new THREE.ShapeGeometry(lining,18).rotateX(Math.PI/2),soffitFace);
+        ceiling.position.set(bayStart,underside,z-.01);this.group.add(ceiling);
+        this._box(bayWidth,.036,.024,bronze,bayMid,L.h-.104,z+revealDepth-.016);
       }
       this._box(right - left, L.h - portalTop, 0.68, bronze, DOOR_MID, portalTop, z + 0.24);
       this._box(right - left, 0.048, 0.105, steel, DOOR_MID, portalTop - 0.05, z);
@@ -1251,6 +1259,12 @@ export class Lobby {
     leg.castShadow = true;
     g.add(t, leg);
     this.colliders.push({ minX: x - 0.5, maxX: x + 0.5, minZ: z - 0.35, maxZ: z + 0.65, top: 0.45, name: 'table' });
+    // IMG_0208 shows the warm openwork panel through the left display bay.
+    // It occupies the window end of the wall, beyond the playable directory.
+    const artwork=spearWindowRelief();
+    artwork.position.set(LOBBY.minX+.051,1.93,7.57);
+    artwork.rotation.y=Math.PI/2;
+    g.add(artwork);
     // A building directory on the west wall.
     const dir = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.5), new THREE.MeshBasicMaterial({ map: directoryTexture() }));
     dir.position.set(LOBBY.minX + 0.03, 1.55, 6.0);
@@ -2057,6 +2071,22 @@ export class Lobby {
     ribbon(true, CORNER_X, EAST_X);
     ribbon(false, BACK_Z, FRONT_Z);
 
+    // In IMG_0208 both display heads have a soldier course directly over
+    // the cream lining. Running bond continues from it up to the ribbon sill.
+    const lintelBase=LOBBY.h-.068, lintelHeight=sillY-lintelBase;
+    for(const [start,end] of SPEAR_DISPLAY_BAYS){
+      const width=end-start,depth=.35;
+      const geo=new THREE.BoxGeometry(width,lintelHeight,depth);
+      const {position,uv,normal}=geo.attributes;
+      for(let i=0;i<uv.count;i++){
+        const along=Math.abs(normal.getX(i))>.5 ? position.getZ(i)+depth/2 : position.getX(i)+width/2;
+        const up=position.getY(i)+lintelHeight/2;
+        uv.setXY(i,along/ENTRY_BRICK_WIDTH,(up+ENTRY_BRICK_WIDTH/4)/LOBBY.h);
+      }
+      const lintel=new THREE.Mesh(geo,this._entryBrick);
+      lintel.position.set((start+end)/2,lintelBase+lintelHeight/2,FRONT_Z+.579-depth/2);
+      lintel.castShadow=lintel.receiveShadow=true;this.group.add(lintel);
+    }
     // Flush folded-metal panels line the recess above the doors. A separate glass
     // canopy projects past their fascia toward the street.
     const steel = new THREE.MeshStandardMaterial({ color: '#bdc7c9', metalness: 0.30, roughness: 0.34 });
@@ -4991,27 +5021,44 @@ function pedTextures() {
   return { hand, walk, off: face() };
 }
 
-/** The lobby's painting: soft overlapping fields of colour, like a big abstract canvas. */
-function paintingTexture() {
-  const [c, x] = canvas(512, 316);
-  x.fillStyle = '#ece6da';
-  x.fillRect(0, 0, 512, 316);
-  const fields = [['#d9653b', 40, 30, 230, 180], ['#2f4f6f', 210, 90, 260, 190], ['#e9b949', 330, 20, 150, 120], ['#7d9b84', 60, 190, 200, 110]];
-  for (const [col, fx, fy, fw, fh] of fields) {
-    x.globalAlpha = 0.82;
-    x.fillStyle = col;
-    x.beginPath();
-    x.roundRect(fx, fy, fw, fh, 18);
-    x.fill();
+// The panorama resolves the dark open field, long loops and flashes of rust.
+// Its individual marks and the estimated 1.78 × 1.92 m dimensions are approximate.
+function spearWindowRelief(){
+  const group=new THREE.Group(),random=mulberry(208);
+  group.name='Spear lounge window relief';
+  const width=1.78,height=1.92,cols=21,rows=11;
+  // Two cutout planes give the overlapping strands a little depth from the
+  // sidewalk without tessellating the outline of every opening.
+  const sheet=new THREE.PlaneGeometry(width,height);
+  for(const [color,offset] of [['#794f40',0],['#513832',.016]]){
+    const [c,ctx]=canvas(768,640);
+    ctx.fillStyle=color;ctx.fillRect(0,0,c.width,c.height);
+    for(let i=0;i<180;i++){
+      ctx.fillStyle=i%3?'#67453b':'#95563f';
+      ctx.fillRect(random()*c.width,random()*c.height,1+random()*9,8+random()*56);
+    }
+    ctx.globalCompositeOperation='destination-out';
+    const pitch=(c.width-8)/cols;
+    for(let col=0;col<cols;col++){
+      let y=4;
+      while(y<c.height-17){
+        const h=Math.min(c.height-4-y,c.height/rows*(.46+random()*1.32));
+        const wave=Math.sin(col*.83+y*.017+offset*156)*.16*pitch;
+        const x=4+pitch*(col+.5)+wave,r=pitch*(.27+.20*random()),bend=(random()-.5)*.39*pitch;
+        ctx.beginPath();ctx.moveTo(x-r,y+.22*h);
+        ctx.quadraticCurveTo(x-r+bend,y,x-.04*r,y);
+        ctx.quadraticCurveTo(x+r,y,x+r,y+.28*h);
+        ctx.bezierCurveTo(x+r-bend,y+.44*h,x+r,y+.86*h,x+.48*r,y+h);
+        ctx.quadraticCurveTo(x-r*.74,y+h,x-r,y+.74*h);
+        ctx.closePath();ctx.fill();y+=h+2+random()*4;
+      }
+    }
+    const material=new THREE.MeshStandardMaterial({map:tex(c,false),alphaTest:.39,
+      roughness:.75,side:THREE.DoubleSide});
+    const layer=new THREE.Mesh(sheet,material);
+    layer.position.z=offset;layer.castShadow=layer.receiveShadow=true;group.add(layer);
   }
-  x.globalAlpha = 1;
-  x.strokeStyle = '#1d1d1d';
-  x.lineWidth = 5;
-  x.beginPath();
-  x.moveTo(30, 260);
-  x.bezierCurveTo(160, 120, 300, 300, 480, 70);
-  x.stroke();
-  return tex(c, false);
+  return group;
 }
 
 /** Truncated domes on a yellow tactile pad (one tile = 0.3 m square, 6 × 6 domes). */
