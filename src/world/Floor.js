@@ -216,6 +216,9 @@ export function buildFloor(scene, shell, arena) {
   nookOak.lightMapIntensity=3.25;
   nookOak.color.set('#c1b2ab');
   nookOak.roughness=.47;
+  const nookChairs=arena.props.filter(p=>p.file==='dining_chair_black_nook.glb')
+    .sort((a,b)=>a.obj.position.z-b.obj.position.z);
+  if(nookChairs.length===2) fitChairShadows(nookOak,nookChairs);
   for (const area of [RECEPTION, FRONT_ROOM]) {
     const boards=oakFloor(area);
     boards.material=nookOak;
@@ -1594,6 +1597,28 @@ function liftDoor(g, steel, doorSteel, wallX, z, inward) {
   btn.position.set(wallX+inward*.168,1.10,z-.91);
   btn.rotation.y=inward*Math.PI/2;
   g.add(btn);
+}
+
+// Each channel is the shadow of one of the actual chairs in its placed
+// orientation. Sitting pulls the chair away from the table along the floor.
+function fitChairShadows(oak,chairs) {
+  const shadows=new THREE.TextureLoader().load(new URL('./textures/reception-chair-shadows.webp',import.meta.url).href);
+  shadows.flipY=false;
+  oak.onBeforeCompile=shader=>{
+    shader.uniforms.chairShadows={value:shadows};
+    shader.uniforms.nearChair={value:chairs[0].obj.position};
+    shader.uniforms.farChair={value:chairs[1].obj.position};
+    shader.vertexShader='varying vec2 receptionFloor;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\nreceptionFloor=(modelMatrix*vec4(transformed,1.)).xz;');
+    shader.fragmentShader='varying vec2 receptionFloor; uniform sampler2D chairShadows; uniform vec3 nearChair,farChair;\n'+
+      shader.fragmentShader.replace('#include <lights_fragment_maps>',THREE.ShaderChunk.lights_fragment_maps.replace(
+        'vec3 lightMapIrradiance',`
+        vec2 offset=vec2(1.10,1.72), extent=vec2(2.,2.28);
+        float nearMask=texture2D(chairShadows,(receptionFloor-nearChair.xz+offset)/extent).r;
+        float farMask=texture2D(chairShadows,(receptionFloor-farChair.xz+offset)/extent).g;
+        lightMapTexel.rgb*=1.-max(nearMask,farMask);
+        vec3 lightMapIrradiance`));
+  };
 }
 
 // Back-to-back pulls on the conference leaf at 0:16 in the walkthrough.

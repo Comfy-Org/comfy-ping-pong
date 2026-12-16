@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mainStreetGlass } from './MainStreetGlass.js';
 import { buildCupidsSpan } from './CupidsSpan.js';
 import { pixelRatio } from '../render/DynamicResolution.js';
 
@@ -309,6 +310,7 @@ const BRICK = '#9a5a43';
 
 function buildBuildings(list) {
   const walls = { pos: [], uv: [], col: [] };
+  const mainStreet = { pos: [], uv: [], axis: [], sky: [] };
   const roofs = { pos: [], col: [] };
   const v = new THREE.Vector3();
   const c = new THREE.Color();
@@ -334,6 +336,8 @@ function buildBuildings(list) {
     const cx = ring.reduce((s, p) => s + p[0], 0) / ring.length;
     const cy = ring.reduce((s, p) => s + p[1], 0) / ring.length;
     const haze = hazeK(realDist(cx, cy));
+    // Only the daylight miniature seen from the office needs the close elevation.
+    const smokedGlass = !V.dusk && b.n === 'The Charles Schwab Building';
     let run = 0;
     for (let i = 0; i < ring.length; i++) {
       const [x1, y1] = ring[i];
@@ -354,9 +358,18 @@ function buildBuildings(list) {
         [x2, y2, top, run + len],
         [x1, y1, top, run],
       ];
+      const axis = smokedGlass ? toGame(x2,y2,base,new THREE.Vector3())
+        .sub(toGame(x1,y1,base,v)).setY(0).normalize() : null;
       for (const k of [0, 1, 2, 0, 2, 3]) {
         const [qe, qn, qh, qu] = quad[k];
         toGame(qe, qn, qh, v);
+        if (smokedGlass) {
+          mainStreet.pos.push(v.x,v.y,v.z);
+          mainStreet.uv.push(qu-run,qh-GROUND);
+          mainStreet.axis.push(axis.x,axis.z);
+          mainStreet.sky.push(n3.x*.62+n3.z*.78);
+          continue;
+        }
         walls.pos.push(v.x, v.y, v.z);
         walls.uv.push(qu / 3, (qh - GROUND) / 3.4);
         walls.col.push(wc.r, wc.g, wc.b);
@@ -406,6 +419,7 @@ function buildBuildings(list) {
     }
   }
   const out = new THREE.Group();
+  if(mainStreet.pos.length) out.add(mainStreetGlass(mainStreet));
   const wg = new THREE.BufferGeometry();
   wg.setAttribute('position', new THREE.Float32BufferAttribute(walls.pos, 3));
   wg.setAttribute('uv', new THREE.Float32BufferAttribute(walls.uv, 2));

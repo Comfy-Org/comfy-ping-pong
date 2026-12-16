@@ -91,43 +91,6 @@ function barkTexture(random) {
   return map;
 }
 
-// IMG_0212 resolves vertically split bark and a shallow diagonal pocket at
-// the foot of the tree beside the wagon. Upper bark retains the branch finish.
-function trunkTexture(bark) {
-  const c=document.createElement('canvas');c.width=512;c.height=2048;
-  const ctx=c.getContext('2d'),tile=c.height*1.65/8;
-  for(let bottom=c.height;bottom>0;bottom-=tile)
-    ctx.drawImage(bark.image,0,bottom-tile,c.width,tile+.5);
-  // The lower stem in the reference has a quiet brown ground between the
-  // cracks. Subdue the large peeling plates used higher in the crown.
-  const wash=ctx.createLinearGradient(0,c.height,0,c.height*(1-3.2/8));
-  wash.addColorStop(0,'rgba(118,105,86,.85)');
-  wash.addColorStop(.58,'rgba(124,111,92,.70)');
-  wash.addColorStop(1,'rgba(124,111,92,0)');
-  ctx.fillStyle=wash;ctx.fillRect(0,0,c.width,c.height);
-  let seed=212;
-  const next=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-  for(let i=0;i<3200;i++){
-    const x=next()*c.width,up=next()**1.4*3.2,y=c.height*(1-up/8);
-    const length=3+next()**1.4*42,width=.35+next()*1.65,bend=(next()-.5)*6;
-    const drift=2.1*Math.sin(x*.083+y*.013);
-    ctx.globalAlpha=.79*(1-THREE.MathUtils.smoothstep(up,1.4,3.2));
-    // Repeat strokes crossing the texture seam on both sides of the trunk.
-    for(const sx of [x,...(x<10?[x+c.width]:x>c.width-10?[x-c.width]:[])]){
-      const groove=new Path2D();
-      groove.moveTo(sx,y);
-      groove.bezierCurveTo(sx+bend,y-length*.23,sx+drift-width,y-length*.74,sx+drift,y-length);
-      groove.quadraticCurveTo(sx+drift+width*1.4,y-length*.63,sx+bend+width,y-length*.28);
-      groove.closePath();
-      ctx.fillStyle='#594d3e';ctx.fill(groove);
-      ctx.save();ctx.translate(width,-.65);ctx.lineWidth=.65;ctx.strokeStyle='#a0967f';ctx.stroke(groove);ctx.restore();
-    }
-  }
-  const map=new THREE.CanvasTexture(c);
-  map.colorSpace=THREE.SRGBColorSpace;map.wrapS=THREE.RepeatWrapping;map.anisotropy=8;
-  return map;
-}
-
 function entranceTrunk(path,side) {
   const sides=24, section=sides+1;
   const source=branchGeometry(path,sides);
@@ -213,9 +176,14 @@ export class EntranceTrees {
   constructor(random) {
     const bark = barkTexture(random);
     this.bark = new THREE.MeshStandardMaterial({ map:bark, roughness:.97, bumpMap:bark, bumpScale:.004 });
-    const trunkMap=trunkTexture(bark);
+    // Fractured plates at sidewalk height blend into the older branch finish
+    // above the first fork. The two entrance trees share one baked map.
+    const trunkMap=new THREE.TextureLoader().load(new URL('./textures/spear-plane-bark.webp',import.meta.url).href);
+    trunkMap.colorSpace=THREE.SRGBColorSpace;
+    trunkMap.wrapS=THREE.RepeatWrapping;
+    trunkMap.anisotropy=8;
     this.trunkMaterial=new THREE.MeshStandardMaterial({map:trunkMap,bumpMap:trunkMap,
-      bumpScale:.008,roughness:.98,vertexColors:true});
+      bumpScale:.0045,roughness:.98,vertexColors:true,emissive:0xffffff,emissiveMap:trunkMap,emissiveIntensity:.12});
     this.leafGeometry = planeLeaf();
     this.leafMaterial = new THREE.MeshLambertMaterial({ side:THREE.DoubleSide });
   }

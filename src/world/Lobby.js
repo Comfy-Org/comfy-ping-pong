@@ -1,3 +1,4 @@
+import { SPEAR_PAY_STATIONS, spearPayStations } from './SpearPayStations.js';
 import { plantLiftCourt } from './LiftCourtPlanting.js';
 import { entranceDoorControls, spearEntranceSigns } from './SpearEntranceSigns.js';
 import { tenantLoungeConsole, tenantLoungeSideTable } from './TenantLoungeConsole.js';
@@ -3143,11 +3144,15 @@ export class Lobby {
       const {x,z}=marker.position;
       this.colliders.push({name:'Folger curb marker',minX:x-.057,maxX:x+.057,minZ:z-.039,maxZ:z+.039,top:.785});
     });
-    // Parking meters along Spear's curb, one per space.
+    this._merged(() => this.group.add(spearPayStations(this.reflections.environment('spear'))));
+    for (const {id,x,z} of SPEAR_PAY_STATIONS) {
+      this.colliders.push({name:'Spear pay station '+id,minX:x-.158,maxX:x+.158,minZ:z-.183,maxZ:z+.183,top:1.359});
+    }
+    // Remaining curb meters outside the two mapped pay-station positions.
     const meterPost = new THREE.MeshStandardMaterial({ color: '#5d6266', metalness: 0.5, roughness: 0.5 });
     const meterHead = new THREE.MeshStandardMaterial({ color: '#2f3336', metalness: 0.4, roughness: 0.4 });
     const screen = new THREE.MeshBasicMaterial({ color: '#9fd6a0' });
-    for (const [x, z, f] of [...[-7, 18, 24, 36, 48].map((x) => [x, SPEAR.near - 0.35, 1]), ...[-1, 12, 26, 33, 46].map((x) => [x, SPEAR.far + 0.35, -1])]) {
+    for (const [x, z, f] of [...[-7, 18, 36, 48].map((x) => [x, SPEAR.near - 0.35, 1]), ...[-1, 12, 26, 33].map((x) => [x, SPEAR.far + 0.35, -1])]) {
       const p = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 1.05, 8), meterPost);
       p.position.set(x, 0.525, z);
       p.castShadow = true;

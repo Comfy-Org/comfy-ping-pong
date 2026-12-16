@@ -21,7 +21,8 @@ export function entranceTreeWells(sites,environment) {
     let red,green,blue,rough,metal;
     if(r>.66){
       const seam=Math.min(fraction,1-fraction)*2*Math.PI*r/count;
-      const chipped=.002+.0025*grain;
+      // The exposed edges of the granite setts are chipped back into the mortar.
+      const chipped=.003+.0015*Math.sin(118*r+11*sector)+.0025*grain;
       const joint=seam<chipped || r>.853 || r<.665;
       const v=joint?105:162+stoneTone[Math.floor(sector)%count];
       const grit=grain*33-17+(random()<.045?-29:0);
@@ -31,11 +32,12 @@ export function entranceTreeWells(sites,environment) {
       const v=60+grain*38+12*Math.sin(41*dx+23*dy);
       red=v;green=v*.87;blue=v*.72;rough=247;metal=0;
     }else{
-      const rim=r>.641 || Math.abs(r-.354)<.004;
+      const lip=r>.647, rim=lip || Math.abs(r-.354)<.004;
       const split=Math.min(Math.abs(Math.sin(a-.30)),Math.abs(Math.cos(a-.30)))*r<.004;
       const worn=.48+.29*Math.sin(dx*23+dy*11)+.13*Math.sin(dy*55);
       const v=(split?41:rim?101:68+12*worn)+grain*19;
-      red=v+3;green=v+1;blue=v-2;
+      const recess=1-.53*Math.exp(-Math.abs(r-.635)/.015);
+      red=(v+3)*recess;green=(v+1)*recess;blue=(v-2)*recess;
       // Small smooth dark patches at the outside catch the street reflection.
       const damp=r>.48 && Math.sin(a*3+.7)+.24*Math.cos(r*62+a*4)>1.03;
       rough=damp?69:rim?122:184;metal=split?18:rim?130:70;
@@ -95,13 +97,59 @@ export function entranceTreeWells(sites,environment) {
   const map=texture(color),surface=texture(finish);map.colorSpace=THREE.SRGBColorSpace;
   const material=new THREE.MeshStandardMaterial({map,roughnessMap:surface,metalnessMap:surface,
     roughness:1,metalness:1,envMap:environment,envMapIntensity:.64});
-  const face=new THREE.CircleGeometry(.86,80);
-  face.rotateX(-Math.PI/2);
+  // A low raised ring catches light at the inner ends of the stone setts.
+  // Section heights are estimates. The bottom stays above the sidewalk mesh.
+  const profile=[[.001,-.006],[.327,-.006],[.35,-.001],[.36,.000],
+    [.628,-.004],[.639,-.003],[.645,.009],[.651,.013],[.661,.012],
+    [.667,.004],[.674,0],[.849,0],[.86,0]];
+  const points=[],uv=[],indices=[],segments=96;
+  for(const [row,[r,h]] of profile.entries()){
+    for(let j=0;j<=segments;j++){
+      const angle=-2*Math.PI*j/segments, x=r*Math.cos(angle), z=r*Math.sin(angle);
+      points.push(x,h,z);uv.push(.5+x/1.72,.5-z/1.72);
+      if(row && j){
+        const d=row*(segments+1)+j,c=d-1,b=d-segments-1,a=b-1;
+        indices.push(a,c,d,a,d,b);
+      }
+    }
+  }
+  const face=new THREE.BufferGeometry();
+  face.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+  face.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  face.setIndex(indices);face.computeVertexNormals();
   const wells=new THREE.InstancedMesh(face,material,sites.length);
   wells.name='201 Spear radial tree surrounds';wells.receiveShadow=true;
   sites.forEach(([x,z],i)=>{
     const pose=new THREE.Matrix4().makeRotationY(i*.82);
     wells.setMatrixAt(i,pose.setPosition(x,.009,z));
   });
+  // Thin dry leaves and petioles collect against the outer lip in IMG_0208.
+  // Each tree has its own sparse arrangement; the fragments share one mesh.
+  const blades=[],colors=[],faces=[],tint=new THREE.Color();
+  function point(x,y,z,color){
+    blades.push(x,y,z);tint.set(color);colors.push(tint.r,tint.g,tint.b);
+  }
+  for(const [x,z] of sites) for(let i=0;i<12;i++){
+    const a=random()*Math.PI*2;
+    const radius=i<8?.56+.072*random():.29+.068*random();
+    const cx=x+radius*Math.cos(a),cz=z+radius*Math.sin(a);
+    const yaw=a+1.1+random()*1.3,dx=Math.cos(yaw),dz=Math.sin(yaw);
+    const len=.033+random()*.078,width=len*(.067+random()*.075);
+    const dry=['#b8a56c','#baaa7d','#9c884e','#c1b765'][i%4];
+    const first=blades.length/3;
+    const h=.011+.002*random();
+    point(cx-dx*len*.48,h+.003,cz-dz*len*.48,dry);
+    point(cx-dz*width,h,cz+dx*width,dry);
+    point(cx+dx*len*.12,h+.0035,cz+dz*len*.12,'#a29664');
+    point(cx+dz*width*.82,h+.001,cz-dx*width*.82,dry);
+    point(cx+dx*len*.52,h+.006,cz+dz*len*.52,dry);
+    for(const j of [0,1,2,0,2,3,1,4,2,2,4,3])faces.push(first+j);
+  }
+  const litter=new THREE.BufferGeometry();
+  litter.setAttribute('position',new THREE.Float32BufferAttribute(blades,3));
+  litter.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  litter.setIndex(faces);litter.computeVertexNormals();
+  const leaves=new THREE.Mesh(litter,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.94,side:THREE.DoubleSide}));
+  leaves.receiveShadow=true;wells.add(leaves);
   return wells;
 }
