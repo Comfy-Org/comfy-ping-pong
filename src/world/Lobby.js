@@ -8,6 +8,7 @@ import { tenantArmchair } from './TenantArmchair.js';
 import { LiftIdentification } from './LiftIdentification.js';
 import { liftTerminal } from './LiftTerminal.js';
 import { addParkedScooters } from './ParkedScooters.js';
+import { spearPierLining } from './SpearPierLining.js';
 import { spearCurbPost } from './SpearCurbPost.js';
 import { dressCanopy } from './SpearCanopy.js';
 import { addBicycleParking } from './BicycleParking.js';
@@ -86,6 +87,7 @@ const SPEAR_PIERS = [-12.9, -5.5, 1.9, 9.3, 16.7, 24.1, 31.5, 38.9, 42.25];
 const LEFT_ENTRY = [[0.36, 1.06], [2.02, 0.56], [2.52, 0.90], [2.56, 0.0]];
 const RIGHT_ENTRY = [[8.66, 0.0], [9.04, 1.08], [9.39, 1.08], [9.65, 0.02]];
 const FRONT_Z = 8.8; // 201 Spear's glass line along Spear St
+const ENTRY_PIER_BACK = FRONT_Z - .24;
 const CORNER_X = -13.7; // its Howard St face
 const EAST_X = 42.6; // its east end, on the plaza
 const BACK_Z = -21.5; // its back, on the alley
@@ -872,6 +874,11 @@ export class Lobby {
       pane(right,panelStart,2.42,L.h,displayGlass(.56));
       pane(panelStart,VEST.maxX,0,L.h,sideGlass);
       const liner=new THREE.MeshStandardMaterial({color:'#d7d4c6',emissive:'#645f53',roughness:.87});
+      const pierStart=RIGHT_ENTRY[0][0],pierEnd=RIGHT_ENTRY.at(-1)[0];
+      const innerPier=spearPierLining(pierEnd-pierStart,L.h,FRONT_Z-ENTRY_PIER_BACK,liner,this._satin);
+      innerPier.rotation.y=Math.PI;
+      innerPier.position.set((pierStart+pierEnd)/2,0,ENTRY_PIER_BACK+.010);
+      this.group.add(innerPier);
       for(const [base,top] of [[.039,.52],[.524,L.h-.09]]){
         this._box(panelWidth,top-base,.018,liner,panelStart+panelWidth/2,base,z-.026,{cast:false});
       }
@@ -2024,7 +2031,7 @@ export class Lobby {
   }
 
   _entryBrickwork(profile) {
-    const back = FRONT_Z - 0.24;
+    const back = ENTRY_PIER_BACK;
     const ring = profile.map(([x, depth]) => [x, FRONT_Z + depth]);
     ring.push([profile.at(-1)[0], back], [profile[0][0], back]);
     const walls = [], cap = [];
