@@ -2979,7 +2979,8 @@ export class Lobby {
     const brass = new THREE.MeshStandardMaterial({ color: '#b08a3e', metalness: 0.85, roughness: 0.3 });
     const fdc = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.3, 12), brass);
     fdc.rotation.z = Math.PI / 2;
-    fdc.position.set(CORNER_X - 0.6, 0.6, 1.4);
+    // Mount the connection on the solid Howard pier beside the display bay.
+    fdc.position.set(CORNER_X-.78,.60,-.15);
     g.add(fdc);
   }
 

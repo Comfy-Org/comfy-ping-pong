@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clippedStandardCrown } from './EntrancePlanters.js';
 import { buildSproRetail } from './SproRetail.js';
 import { buildSproPickup } from './SproPickup.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -270,6 +271,7 @@ export class SproCafe {
     // Locate fixtures from the visible brick arrises rather than the room box.
     const revealLeft=minX+1.70, bayWidth=maxX-revealLeft;
     const posts=[revealLeft+.21*bayWidth,revealLeft+.80*bayWidth];
+    const displayStart=.45, displayEnd=6.65, displayMid=(displayStart+displayEnd)/2;
     const transom = 2.48;
     const header=finish('#62594f',.42,{metalness:.29,emissive:'#24201a'});
     // Head and sill align through both façades, with open leaves at the two entries.
@@ -299,8 +301,12 @@ export class SproCafe {
       for (const [u, v] of [
         [start, a],
         [b, end],
-      ])
-        beam(u, v, 0.89, 0.055, 0.09);
+      ]) {
+        if(!alongSpear && u===b){
+          beam(u,displayStart,.89,.055,.09);
+          beam(displayEnd,v,.89,.055,.09);
+        }else beam(u,v,.89,.055,.09);
+      }
       // A leaf folded back beside the jamb keeps the pedestrian path clear.
       const length = (b - a) / 2 - 0.04;
       for (const [hinge, dir] of [
@@ -332,31 +338,66 @@ export class SproCafe {
       const map=new THREE.TextureLoader().load(url);
       map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;
       map.repeat.set(width/tileW,depth/tileD);map.anisotropy=8;
-      this.lobby._flat(width,depth,finish('#ffffff',roughness,{map,bumpMap:map,bumpScale:bump}),x,z,y);
+      return this.lobby._flat(width,depth,finish('#ffffff',roughness,{map,bumpMap:map,bumpScale:bump}),x,z,y);
     };
     surface(new URL('./textures/spro-entrance-setts.webp',import.meta.url).href,
       bayWidth,1.30,1.30,.59,(revealLeft+maxX)/2,front+.65,.004,.89,.0015);
     surface(new URL('./textures/spro-door-mat.webp',import.meta.url).href,
       x1-x0-.045,.85,.153,.153,mid,front-.45,.014,.91,.0007);
     this.box(x1-x0-.012,.010,.059,this.steel,mid,.004,front-.014,false);
-    // Two downlights are recessed into the pale soffit outside the Spear glass.
-    // Size the return from the brick reveal and center each light over its post.
-    const underside=h-.113, reveal=.65, lightZ=.31;
+    // Between the Howard brick piers the photograph shows an uninterrupted
+    // display window and a shallow paved apron. Depth is estimated at 1.05 m.
+    const apron=surface(new URL('./textures/spro-entrance-setts.webp',import.meta.url).href,
+      displayEnd-displayStart,1.05,1.30,.59,side-.525,displayMid,.004,.89,.0015);
+    apron.rotateZ(Math.PI/2);
+    this.displayPlanter(side-.47,displayStart+.48);
+    // Both external views show two lamps recessed between the brick reveals.
     const lining=finish('#c2bbae',.59,{metalness:.16,emissive:'#655e55',emissiveIntensity:.37});
-    const plate=new THREE.Shape();
-    plate.moveTo(revealLeft+.012,0);plate.lineTo(maxX-.012,0);
-    plate.lineTo(maxX-.012,reveal);plate.lineTo(revealLeft+.012,reveal);plate.closePath();
     const bezel=finish('#afa697',.36,{metalness:.53,side:THREE.DoubleSide});
     const profile=[[.122,.006],[.122,-.003],[.109,-.006],[.096,-.003],[.079,.018]]
       .map(([radius,y])=>new THREE.Vector2(radius,y));
-    for(const x of posts){
-      const opening=new THREE.Path();opening.absarc(x,lightZ,.116,0,2*Math.PI,true);
-      plate.holes.push(opening);
-      this.mesh(new THREE.LatheGeometry(profile,24),bezel,x,underside,front+lightZ);
-      this.cylinder(.078,.078,.004,this.light,x,underside+.016,front+lightZ);
-    }
-    this.mesh(new THREE.ShapeGeometry(plate,16).rotateX(Math.PI/2),lining,0,underside,front);
-    this.box(bayWidth,.032,.025,header,(revealLeft+maxX)/2,underside,front+reveal,false);
+    const rim=new THREE.LatheGeometry(profile,24);
+    const diffuser=new THREE.CylinderGeometry(.078,.078,.004,20);
+    const soffit=(x,z,yaw,width,depth,lights)=>{
+      const group=new THREE.Group();
+      group.position.set(x,h-.113,z);
+      group.rotation.y=yaw;
+      this.group.add(group);
+      const plate=new THREE.Shape();
+      plate.moveTo(.012,0);plate.lineTo(width-.012,0);
+      plate.lineTo(width-.012,depth);plate.lineTo(.012,depth);plate.closePath();
+      for(const pos of lights){
+        const opening=new THREE.Path();opening.absarc(pos,depth*.48,.116,0,2*Math.PI,true);
+        plate.holes.push(opening);
+        for(const [geometry,material,height] of [[rim,bezel,0],[diffuser,this.light,.018]]){
+          const lamp=new THREE.Mesh(geometry,material);
+          lamp.position.set(pos,height,depth*.48);
+          group.add(lamp);
+        }
+      }
+      group.add(new THREE.Mesh(new THREE.ShapeGeometry(plate,16).rotateX(Math.PI/2),lining));
+      this.lobby._box(width,.032,.025,header,width/2,0,depth,{parent:group,cast:false});
+    };
+    soffit(revealLeft,front,0,bayWidth,.65,posts.map(x=>x-revealLeft));
+    const displayWidth=displayEnd-displayStart;
+    soffit(side,displayStart,-Math.PI/2,displayWidth,.66,[.19*displayWidth,.81*displayWidth]);
+  }
+
+  // Polished, round-shouldered pot beside the Howard display. Dimensions
+  // and the branching beneath the clipped crown are estimated from the bay.
+  displayPlanter(x,z){
+    const glaze=finish('#504944',.26,{metalness:.36,envMap:this.lobby.reflections.environment('spear')});
+    const profile=[[.23,.007],[.28,.024],[.34,.13],[.40,.34],[.41,.47],
+      [.405,.55],[.38,.64],[.34,.70],[.32,.71],[.30,.70],[.30,.65]];
+    this.mesh(new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),32),glaze,x,0,z);
+    this.cylinder(.302,.302,.01,finish('#39342d'),x,.65,z);
+    const stem=this.cylinder(.043,.057,.34,finish('#61513e',.85),x,.65,z);
+    stem.rotation.x=.07;
+    const crown=clippedStandardCrown();
+    crown.position.set(x,.85,z+.011);
+    crown.scale.set(1.15,.80,1.16);
+    this.group.add(crown);
+    this.block(x-.36,x+.36,z-.36,z+.36,.69,'Howard display planter');
   }
 
   bar() {
@@ -623,11 +664,14 @@ export class SproCafe {
 
   tables() {
     // Front dining tables and the cork banquette along the wall beside the lobby link.
+    const pedestal = new THREE.LatheGeometry([
+      [0,0],[.213,0],[.22,.006],[.217,.014],[.093,.030],
+      [.065,.037],[.050,.050],[.046,.067],[.046,.715],
+    ].map(([radius,height])=>new THREE.Vector2(radius,height)),24);
     const table = (x, z, width, depth) => {
       this.box(width, 0.048, depth, this.cork, x, 0.715, z);
       for (const offset of width > 1.05 ? [-width * 0.28, width * 0.28] : [0]) {
-        this.cylinder(0.046, 0.056, 0.68, this.white, x + offset, 0.035, z);
-        this.cylinder(0.21, 0.22, 0.035, this.white, x + offset, 0, z);
+        this.mesh(pedestal,this.white,x+offset,0,z);
       }
       this.cylinder(0.046, 0.032, 0.085, this.white, x + 0.18, 0.763, z - 0.12);
       this.cylinder(0.04, 0.04, 0.003, this.cork, x + 0.18, 0.848, z - 0.12);
@@ -640,22 +684,32 @@ export class SproCafe {
     // The architect's banquette view places the white cupboard at the end
     // nearest the lobby. Niche height and cupboard width are photo estimates.
     const rear=-6.39, start=4.26, end=7.74, top=2.34;
-    const cabinetEnd=5.14, cabinetStart=start+.07;
-    this.box(.58,.43,end-cabinetEnd,this.cork,-6.66,0,(cabinetEnd+end)/2);
-    this.box(.065,top-.43,end-start,this.cork,rear,.43,6);
-    const backrest=this.box(.085,.62,end-start-.08,this.cork,-6.50,.43,6);
-    backrest.rotation.z=-.15;
+    const cabinetEnd=5.54, cabinetStart=start+.07;
+    const seatRun=end-cabinetEnd,seatMid=(cabinetEnd+end)/2;
+    const stained=finish('#524940',.65);
+    this.box(.42,.32,seatRun,this.bronze,-6.62,0,seatMid);
+    this.box(.58,.11,seatRun,this.cork,-6.66,.32,seatMid);
+    this.box(.065,top-.43,end-start,stained,rear,.43,6);
+    const backrest=this.box(.08,1.23,end-start-.08,this.cork,-6.50,.415,6);
+    backrest.rotation.z=-.095;
+    // Broad, low-contrast horizontal boards above the inclined cork back.
+    const boardHeight=(top-1.64)/4;
+    for(let row=0;row<4;row++){
+      this.box(.025,boardHeight-.002,end-start-.08,stained,rear-.043,1.64+row*boardHeight,6);
+    }
     for(const z of [start+.035,end-.035]) this.box(.53,top,.07,this.white,-6.63,0,z);
     this.box(.55,.10,end-start,this.white,-6.64,top,6);
-    this.box(.016,.008,end-start-.21,this.light,-6.67,top-.01,6);
+    this.box(.016,.008,end-start-.75,this.light,-6.67,top-.01,6);
     this.block(-6.95,-6.38,start,end,.95,'cork banquette');
-    this.box(.51,.67,cabinetEnd-cabinetStart,this.white,-6.65,0,(cabinetStart+cabinetEnd)/2);
-    this.box(.55,.036,cabinetEnd-cabinetStart+.025,this.pale,-6.67,.67,(cabinetStart+cabinetEnd)/2);
-    for(let i=0;i<3;i++){
-      const width=(cabinetEnd-cabinetStart)/3;
-      const z=cabinetStart+width*(i+.5);
-      this.box(.022,.49,width-.008,this.white,-6.915,.076,z);
-      this.box(.014,.012,.041,this.steel,-6.932,.533,z+width*.28);
+    const cabinetWidth=cabinetEnd-cabinetStart, cabinetMid=(cabinetStart+cabinetEnd)/2;
+    this.box(.46,.06,cabinetWidth-.02,this.pale,-6.625,0,cabinetMid);
+    this.box(.50,.61,cabinetWidth,this.pale,-6.65,.06,cabinetMid);
+    this.box(.54,.028,cabinetWidth+.014,this.white,-6.655,.67,cabinetMid);
+    const doorWidth=cabinetWidth/4;
+    for(let i=0;i<4;i++){
+      const z=cabinetStart+doorWidth*(i+.5);
+      this.box(.022,.597,doorWidth-.004,this.white,-6.91,.065,z);
+      this.box(.006,.014,.049,this.black,-6.923,.640,z+(i%2?-1:1)*(doorWidth/2-.04));
     }
     for (const z of [5.51, 6.95]) {
       table(-7.3, z, 0.75, 0.77);
