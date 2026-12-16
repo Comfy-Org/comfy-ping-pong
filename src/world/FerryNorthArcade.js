@@ -81,20 +81,21 @@ function kioskGlass(w,solid) {
 
 // The TEF aisle photograph has tapered patches of sun coming through
 // successive arches. Use the radius, pitch and spring height of that wall.
-function arcadePaving(w,floor) {
+export function arcadePaving(w,floor,firstPier) {
   const stone=floor.clone();
-  stone.name='North Arcade slate-gray paving';
+  stone.name='Ferry arcade paving';
   stone.roughness=.53;
   stone.onBeforeCompile=shader=>{
     shader.uniforms.arcadeOrigin={value:new THREE.Vector2(...w.origin)};
+    shader.uniforms.arcadeStart={value:firstPier};
     shader.uniforms.arcadeAxis={value:new THREE.Vector2(w.tx,w.tz)};
     shader.vertexShader='varying vec2 arcadeFloor;\nuniform vec2 arcadeOrigin,arcadeAxis;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',`#include <begin_vertex>
         vec2 p=(modelMatrix*vec4(position,1.)).xz-arcadeOrigin;
         arcadeFloor=vec2(dot(p,arcadeAxis),dot(p,vec2(arcadeAxis.y,-arcadeAxis.x)));`);
-    shader.fragmentShader='varying vec2 arcadeFloor;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.fragmentShader='varying vec2 arcadeFloor;\nuniform float arcadeStart;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
       float pitch=${pitch.toFixed(6)};
-      vec2 uv=arcadeFloor-vec2(${ends[0]},8.86);
+      vec2 uv=arcadeFloor-vec2(arcadeStart,8.86);
       float height=uv.y*1.84;
       float u=mod(uv.x-.62*uv.y,pitch)-pitch*.5;
       float edge=length(vec2(u,max(0.,height-2.70)))-pitch*.40;
@@ -156,7 +157,7 @@ export function buildNorthArcade(batch,ground,solid,wall,point,rect,parent,floor
     mat.emissive.set(color);mat.emissiveIntensity=intensity;
   }
   const w=wall(point(0,0),point(1,0));
-  ground.floor(arcadePaving(w,floor),rect(ends[0],ends[1],-3,17.24),.049);
+  ground.floor(arcadePaving(w,floor,ends[0]),rect(ends[0],ends[1],-3,17.24),.049);
   batch.floor(ceiling,rect(ends[0],ends[1],9.35,17.26),4.61);
   const lamps=[];
   for(let j=0;j<18;j++){

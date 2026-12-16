@@ -7,7 +7,7 @@ import { allowFootprint } from './WalkableFootprint.js';
 import { facadeLettering } from './FacadeLettering.js';
 import { promenadeAggregate, promenadeFinishShader, planterV, galleryPostPitch, galleryPostLine, promenadeZone, allowBaysideWalk, buildBaysideWalk } from './FerryPromenade.js';
 import { addMarketCartCollisions, buildMarketplace, marketFinish, marketBounds, marketZone } from './FerryMarketplace.js';
-import { northArcadeZone, allowNorthArcade, buildNorthArcade } from './FerryNorthArcade.js';
+import { northArcadeZone, allowNorthArcade, buildNorthArcade, arcadePaving } from './FerryNorthArcade.js';
 import { sidePassages, allowSidePassages, buildSidePassages, outsideOpenings, passageZone } from './FerrySidePassages.js';
 import { turned } from './WaterfrontFixtures.js';
 
@@ -740,6 +740,13 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   }
   const marketFloor=marketFinish(solid,false);
   buildNorthArcade(batch,ground,solid,wall,point,rectangle,parent,marketFloor);
+  // Finish the visible recess between the existing south arches and the
+  // setback wall. The documented side passage has its own floor and ceiling.
+  const southPaving=arcadePaving(w,marketFloor,bays.at(-1));
+  for (const [left,right] of outsideOpenings(bays.at(-1),100.8,sidePassages.map(p=>p.west))) {
+    ground.floor(southPaving,rectangle(left,right,8.88,17.31),.047);
+    slab(m.reveal,left,right,9.55,17.31,4.78);
+  }
   buildSidePassages(parent,batch,ground,solid,wall,point,rectangle,baysideGlass,marketFloor);
   buildMarketplace(batch,ground,wall,solid,point,rectangle,parent,marketFloor);
   const aggregate=promenadeAggregate();
