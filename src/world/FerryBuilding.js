@@ -393,11 +393,13 @@ function cafeShopGlass(base,aggregate) {
           float columnU=dot(local,ferryAxis)+toColumn*dot(ray.xz,ferryAxis);
           float pitch=${galleryPostPitch.toFixed(7)};
           float offset=(fract(columnU/pitch)-.5)*pitch*facing/max(length(ray.xz),.001);
-          float radius=mix(.147,.070,smoothstep(.47,.64,columnY));
+          float radius=mix(.166,.082,smoothstep(.44,.64,columnY));
           float aa=max(fwidth(offset),.008);
           float column=(1.-smoothstep(radius-aa,radius+aa,abs(offset)))*step(.046,columnY)*step(columnY,4.28);
-          vec3 bronze=mix(vec3(.078,.069,.057),vec3(.29,.26,.20),
-                          1.-smoothstep(.0,.89,abs(offset/radius+.36)));
+          float foot=1.-smoothstep(.49,.53,columnY);
+          vec3 bronze=mix(vec3(.050,.043,.041),vec3(.22,.167,.102),foot);
+          bronze+=vec3(.17,.16,.14)*(1.-smoothstep(.0,.82,abs(offset/radius+.36)));
+          bronze+=vec3(.075,.058,.038)*(1.-smoothstep(.006,.018,abs(columnY-.48)));
           sceneColor=mix(sceneColor,bronze,column);
           float toTables=(58.8-dot(local,towardBay))/facing;
           vec2 tableHit=vec2(dot(local,ferryAxis)+toTables*dot(ray.xz,ferryAxis),
