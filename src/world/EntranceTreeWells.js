@@ -145,11 +145,59 @@ export function entranceTreeWells(sites,environment) {
     point(cx+dx*len*.52,h+.006,cz+dz*len*.52,dry);
     for(const j of [0,1,2,0,2,3,1,4,2,2,4,3])faces.push(first+j);
   }
+  // The through-door view also shows one pale, bent sliver crossing the water.
+  const rightTree=sites.find(site=>site[3]==='right');
+  if(rightTree){
+    const [x,z]=rightTree,first=blades.length/3;
+    for(const [dx,dz,h,c] of [[-.611,-.084,.003,'#c3bba5'],[-.576,-.082,.004,'#e1dbc3'],
+      [-.545,-.100,.004,'#e3dfcd'],[-.530,-.088,.008,'#a79f85'],[-.420,-.133,.012,'#cfc8b1'],
+      [-.397,-.137,.016,'#b6af98']]) point(x+dx,.0096+h,z+dz,c);
+    for(const j of [0,1,2,1,3,2,2,3,4,3,5,4])faces.push(first+j);
+  }
   const litter=new THREE.BufferGeometry();
   litter.setAttribute('position',new THREE.Float32BufferAttribute(blades,3));
   litter.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   litter.setIndex(faces);litter.computeVertexNormals();
   const leaves=new THREE.Mesh(litter,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.94,side:THREE.DoubleSide}));
   leaves.receiveShadow=true;wells.add(leaves);
+  // At the right tree IMG_0212 resolves sky in a shallow puddle beside the
+  // iron lip. At a steep angle the cast plate is still visible through it.
+  if(rightTree){
+    const streetReflection=new THREE.TextureLoader().load(new URL('./textures/spear-well-reflection.webp',import.meta.url).href);
+    streetReflection.colorSpace=THREE.SRGBColorSpace;
+    const vertices=[],triangles=[];
+    for(let i=0;i<=36;i++){
+      const t=i/36,angle=2.35+1.79*t,width=Math.pow(Math.sin(t*Math.PI),.68);
+      const outer=.628-.004*Math.cos(t*27);
+      const inner=outer-width*(.127+.024*Math.sin(39*t)+.015*Math.cos(61*t));
+      for(const radius of [inner,outer]) vertices.push(radius*Math.cos(angle),.0096,radius*Math.sin(angle));
+      if(i){const j=i*2;triangles.push(j-2,j,j-1,j-1,j,j+1);}
+    }
+    const surface=new THREE.BufferGeometry();
+    surface.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    surface.setIndex(triangles);
+    const water=new THREE.Mesh(surface,new THREE.ShaderMaterial({
+      transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,
+      uniforms:{streetImage:{value:streetReflection}},
+      vertexShader:`varying vec3 point;
+        void main(){
+          point=(modelMatrix*vec4(position,1.)).xyz;
+          gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
+        }`,
+      fragmentShader:`uniform sampler2D streetImage; varying vec3 point;
+        void main(){
+          vec3 incident=normalize(point-cameraPosition);
+          vec3 ray=reflect(incident,vec3(0.,1.,0.));
+          vec2 uv=.5+.5*ray.xz/(1.+ray.y);
+          float fresnel=.0204+.9796*pow(1.-abs(incident.y),5.);
+          // Water darkens the porous iron beneath the reflected street.
+          float opacity=.54+.46*fresnel;
+          gl_FragColor=vec4(texture2D(streetImage,uv).rgb*(.08+.92*fresnel)/opacity,opacity);
+          #include <colorspace_fragment>
+        }`
+    }));
+    water.name='Rainwater in the Spear entrance tree well';
+    water.position.set(rightTree[0],0,rightTree[1]);wells.add(water);
+  }
   return wells;
 }
