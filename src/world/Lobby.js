@@ -119,6 +119,7 @@ const CAFE_LINK = { z0: CAFE_FRAME.z0 + .26, z1: CAFE_FRAME.z1 - .26 };
 const TENANT = { minX: 9.9, maxX: VEST.maxX, minZ: 1.9, maxZ: FRONT_Z, door0: 2.35, door1: 3.45 };
 // A dark runner down the lift lobby.
 const RUNNER = { x: 6.05, z: -0.65, w: 1.62, d: 6.16 };
+const ENTRY_MAT = { x:DOOR_MID, z:FRONT_Z-1.26, w:DOORS.x1-DOORS.x0+.60, d:2.40 };
 const REAR_RUNNER = { x: (LIFTS.minX + LIFTS.maxX) / 2, z: LIFTS.minZ + 0.74, w: 2.0, d: 1.08 }; // in front of the back lifts
 // The tenant lounge's rug, across the front half of the room.
 const TENANT_RUG = { x: (TENANT.minX + TENANT.maxX) / 2, z: TENANT.maxZ - (TENANT.maxZ - TENANT.minZ) * 0.265, w: TENANT.maxX - TENANT.minX - 0.45, d: (TENANT.maxZ - TENANT.minZ) * 0.53 };
@@ -303,7 +304,7 @@ export class Lobby {
 
   surfaceAt(x, z) {
     if (x > CAFE.minX && x < CAFE.maxX && z > CAFE.minZ && z < CAFE.maxZ) return 'concrete';
-    if ([RUG, RUNNER, REAR_RUNNER, TENANT_RUG].some((r) => onRug(r, x, z))) return 'carpet';
+    if ([RUG, RUNNER, REAR_RUNNER, TENANT_RUG, ENTRY_MAT].some((r) => onRug(r, x, z))) return 'carpet';
     return 'concrete';
   }
 
@@ -684,9 +685,9 @@ export class Lobby {
     }
     block(LIFTS.minX - 1, LIFTS.maxX + 1, Z0 - 1, Z0 + 0.05);
     this._rearCourt(lm, back);
-    this._entryMat = entryMatMaterial();
-    const mat = this._flat(REAR_RUNNER.w, REAR_RUNNER.d, this._entryMat, lm, REAR_RUNNER.z, 0.005);
-    mat.rotateZ(Math.PI);
+    const mats=entryMatMaterials();
+    this._entryMat=mats.front;
+    this._boundEntryMat(REAR_RUNNER,mats.rear,true);
   }
 
   /** Visible planting and pale cladding beyond the rear glazing, estimated from the lift-hall view. */
@@ -965,7 +966,7 @@ export class Lobby {
     this.colliders.push({ minX: L.minX, maxX: DOORS.x0, minZ: z - 0.08, maxZ: z + 0.08, name: 'wall' });
     this.colliders.push({ minX: DOORS.x1, maxX: VEST.maxX, minZ: z - 0.08, maxZ: z + 0.08, name: 'wall' });
     // The entrance mat inside the doors, with the building's 201 SPEAR mark woven in.
-    this._flat(DOORS.x1 - DOORS.x0 + 0.6, 2.4, this._entryMat, DOOR_MID, z - 1.45, 0.004);
+    this._boundEntryMat(ENTRY_MAT,this._entryMat);
     const standX=DOOR_MID-.08, standZ=z-1.82;
     this._sanitizerStand(standX,standZ);
     this.colliders.push({minX:standX-.22,maxX:standX+.22,minZ:standZ-.14,maxZ:standZ+.14,name:'stand'});
@@ -1883,6 +1884,27 @@ export class Lobby {
       ledge.rotation.set(Math.PI / 2, 0, s * Math.PI / 2);
     }
     this._boundRunner(RUNNER);
+  }
+
+  // The bound lip in IMG_0212 slopes down to the tile. Its 22 mm width
+  // and the roughly 7 mm rise are estimates from the adjacent tile joints.
+  _boundEntryMat(rug,material,reversed=false){
+    const ring=[],indices=[];
+    for(const [inset,height] of [[0,.001],[.007,.0045],[.018,.006],[.022,.006]]){
+      for(const [sx,sz] of [[-1,-1],[1,-1],[1,1],[-1,1]])
+        ring.push(sx*(rug.w/2-inset),height,sz*(rug.d/2-inset));
+    }
+    for(let row=0;row<3;row++)for(let i=0;i<4;i++){
+      const a=row*4+i,b=row*4+(i+1)%4;
+      indices.push(a,a+4,b,b,a+4,b+4);
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setIndex(indices);geo.setAttribute('position',new THREE.Float32BufferAttribute(ring,3));
+    geo.computeVertexNormals();
+    const binding=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:'#403f3b',roughness:.68}));
+    binding.position.set(rug.x,0,rug.z);binding.receiveShadow=true;this.group.add(binding);
+    const fabric=this._flat(rug.w-.043,rug.d-.043,material,rug.x,rug.z,.0065);
+    if(reversed)fabric.rotateZ(Math.PI);
   }
 
   _boundRunner(rug) {
@@ -3829,34 +3851,31 @@ function tripleTexture() {
 
 /** Seamless tile of staggered loops shared by the ground-floor mats. */
 function loopPileCanvas() {
-  const tile = 192;
-  const [pile, brush] = canvas(tile);
-  const pixels = brush.createImageData(tile, tile);
-  const random = mulberry(201);
-  // Each tuft has its own yarn value. Offset adjacent rows to break up long stripes.
-  const yarn = Float32Array.from({ length: 64 * 48 }, () => random());
-  for (let y = 0; y < tile; y++) {
-    const row = Math.floor(y / 4);
-    for (let x = 0; x < tile; x++) {
-      const offset = x + (row % 2) * 1.5;
-      const loop = yarn[row * 64 + Math.floor(offset / 3) % 64];
-      const ridge = Math.sin(Math.PI * (offset % 3 + 0.5) / 3) * Math.sin(Math.PI * (y % 4 + 0.5) / 4);
-      const shade = 49 + loop * 82 + ridge * 86 + (random() - 0.5) * 58;
-      const i = (y * tile + x) * 4;
-      pixels.data[i] = pixels.data[i+1] = pixels.data[i+2] = shade;
-      pixels.data[i+3] = 255;
+  const tile=256;
+  const [pile,brush]=canvas(tile);
+  const pixels=brush.createImageData(tile,tile),random=mulberry(201);
+  const yarn=Float32Array.from({length:32*32},()=>random());
+  for(let y=0;y<tile;y++){
+    const row=Math.floor(y/8),dy=(y%8-3.5)/4;
+    for(let x=0;x<tile;x++){
+      const shift=x+(row%2)*4,column=Math.floor(shift/8)%32;
+      const dx=(shift%8-3.5)/4;
+      const arc=Math.exp(-8*(Math.hypot(dx*.85,dy*1.19)-.60)**2);
+      const fibre=yarn[row*32+column];
+      const value=24+fibre*42+arc*(111+55*fibre)+(random()-.5)*46;
+      const i=4*(y*tile+x);
+      pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=value;pixels.data[i+3]=255;
     }
   }
   brush.putImageData(pixels, 0, 0);
   return pile;
 }
 
-function entryMatMaterial() {
+function entryMatMaterials() {
   const width = 1536, depth = 816;
   const [c, ctx] = canvas(width, depth);
   const pile = loopPileCanvas();
-  const tile = pile.width;
-  ctx.fillStyle = '#454540';
+  ctx.fillStyle = '#51514a';
   ctx.fillRect(0, 0, width, depth);
   ctx.save();
   // IMG_0212, rectified against the mat binding. The zero has a break
@@ -3885,19 +3904,25 @@ function entryMatMaterial() {
   ctx.font = 'bold 20px Helvetica, Arial, sans-serif';
   ctx.fillText('S A N   F R A N C I S C O',410,356,295);
   ctx.restore();
-  ctx.globalCompositeOperation = 'overlay';
-  ctx.fillStyle = ctx.createPattern(pile, 'repeat');
-  ctx.fillRect(0, 0, width, depth);
-  ctx.globalCompositeOperation = 'source-over';
-  // A narrow rubber binding runs around the fabric, about two centimetres wide.
-  ctx.lineWidth = 14;
-  ctx.strokeStyle = '#2d3030';
-  ctx.strokeRect(0, 0, width, depth);
-  const relief = tex(pile);
-  relief.colorSpace = THREE.NoColorSpace;
-  relief.repeat.set(width / tile, depth / tile);
-  return new THREE.MeshStandardMaterial({ map: tex(c, false), roughness: 0.99,
-    bumpMap: relief, bumpScale: 0.0008 });
+  const print=tex(c,false), yarn=tex(pile);
+  yarn.colorSpace=THREE.NoColorSpace;
+  function finish(rug){
+    const loops=yarn.clone();
+    // Thirty-two loops per tile give a yarn pitch of about 3.5 mm. Use
+    // the same physical pitch on the smaller mat behind the lifts.
+    loops.repeat.set((rug.w-.044)/.112,(rug.d-.044)/.112);
+    const material=new THREE.MeshStandardMaterial({name:'Woven 201 Spear mat',
+      map:print,bumpMap:loops,bumpScale:.00065,roughness:.98});
+    material.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        float yarn=texture2D(bumpMap,vBumpMapUv).r;
+        diffuseColor.rgb*=.30+2.05*yarn;
+      `);
+    };
+    return material;
+  }
+  return {front:finish(ENTRY_MAT),rear:finish(REAR_RUNNER)};
 }
 
 /** A black lift plaque: floor over letter, a rule between. */
