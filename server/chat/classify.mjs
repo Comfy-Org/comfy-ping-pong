@@ -84,7 +84,12 @@ export function screen(text) {
     injection: INJECTS.exec(s)?.[0] ?? '',
     spam: SPAMS.exec(s)?.[0] ?? '',
     offensive: rude(s),
-    question: /^\s*(?:how|what|when|where|why|who|which|is|are|does|do|did|was|were)\b(?! about\b| if\b)/i.test(s) && /\?\s*$/.test(s),
+    // (A yes/no question that ends in "?" and asks for nothing of the scene, "can viewers vote on what gets built?",
+    // is a question too; "can you put some seagulls on pier 7?" asks for something, and isn't.)
+    question:
+      (/^\s*(?:how|what|when|where|why|who|which|is|are|does|do|did|was|were)\b(?! about\b| if\b)/i.test(s) ||
+        (/^\s*(?:can|could|would|will|shall)\b/i.test(s) && !/\b(?:add|put|make|get|have|place|build|show|more|change|give|see|include)\b/i.test(s))) &&
+      /\?\s*$/.test(s),
     placed: PLACES.some((p) => p.re.test(low)),
     fixed: canon(s) !== null,
   };

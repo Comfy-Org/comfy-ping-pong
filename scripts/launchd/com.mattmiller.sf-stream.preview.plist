@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.mattmiller.sf-stream.preview</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-duo-touch/node_modules/vite/bin/vite.js</string>
+    <string>preview</string>
+    <string>--host</string>
+    <string>100.91.164.68</string>
+    <string>--port</string>
+    <string>5181</string>
+    <string>--strictPort</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-duo-touch</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-duo-touch/var/log/com.mattmiller.sf-stream.preview.log</string>
+  <key>StandardErrorPath</key><string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-duo-touch/var/log/com.mattmiller.sf-stream.preview.log</string>
+</dict>
+</plist>

@@ -374,7 +374,10 @@ file on disk that nobody is sent.
 
 ```
 scripts/jev-local.sh install          # once: the decision model, ~770 MB under var/jev (checksums verified)
-scripts/jev-local.sh serve            # the model, answering at http://127.0.0.1:8017, sandboxed
+scripts/jev-local.sh serve            # by default on the GPU (Metal, llama.cpp, the Q8_0 GGUF): about 3.1 messages a second,
+                                      # against 1.5 on the CPU build. JEV_ENGINE=cpu runs the CPU build instead.
+scripts/stream-stack.sh install       # keep the model, the chat service and the preview on 5181 running (launchd), starting at login
+scripts/stream-stack.sh status        # also: restart | stop | start | uninstall, each optionally with jev, chat or preview
 node scripts/stream-chat.mjs --loop --crowd=14 --round-every=60 --round-length=60 --fresh
 node scripts/stream-chat.mjs --flood=20 --crowd=40 --fresh      # a made-up busy chat, 20 messages a second
 ```
