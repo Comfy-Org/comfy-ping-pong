@@ -201,6 +201,27 @@ body.stream .bocce { top: calc(var(--strip) + 0.8 * var(--u)); }
 .so-ideas li:first-child .so-n { background: var(--orange); }
 .so-pick { margin: calc(1.8 * var(--u)) 0 0; font: 400 calc(3.5 * var(--u)) / 1.14 var(--serif); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .so-now .so-sub { margin-top: calc(1.2 * var(--u)); }
+
+/* "Ideas coming in": three figures, then what chat's asking for, the newest line sliding in on top. */
+.so-stats { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; column-gap: calc(1.5 * var(--u)); margin: calc(1.3 * var(--u)) 0 0; padding: 0 0 calc(1.2 * var(--u)); border-bottom: calc(0.1 * var(--u)) solid rgba(195, 208, 203, 0.28); }
+.so-stats div { padding-right: calc(1.5 * var(--u)); border-right: calc(0.1 * var(--u)) solid rgba(195, 208, 203, 0.28); }
+.so-stats div:last-child { padding-right: 0; border-right: 0; }
+.so-stats dd { margin: 0; font: 600 calc(3.6 * var(--u)) / 1 var(--sign); font-variant-numeric: tabular-nums; letter-spacing: 0.005em; }
+.so-stats dt { margin-top: calc(0.35 * var(--u)); font: 500 calc(1.7 * var(--u)) / 1.15 var(--sign); letter-spacing: 0.014em; color: var(--mist); white-space: nowrap; }
+.so-lines { position: relative; margin: calc(0.5 * var(--u)) 0 0; flex: 1 1 0; min-height: 0; overflow: hidden; }
+/* (What doesn't fit goes out of sight under the panel's own colour, not through a mask: nothing to redraw.) */
+.so-lines::after { content: ''; position: absolute; inset: auto 0 0; height: calc(3 * var(--u)); background: linear-gradient(rgba(var(--ink), 0), rgb(var(--ink))); pointer-events: none; }
+.so-rows { list-style: none; margin: 0; padding: 0; will-change: transform; }
+.so-rows li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: calc(1 * var(--u)); align-items: baseline;
+  padding: calc(0.62 * var(--u)) 0; border-bottom: calc(0.1 * var(--u)) solid rgba(195, 208, 203, 0.14);
+  transition: opacity 0.3s ease;
+}
+.so-rows li.out { opacity: 0; }
+.so-line { font: 600 calc(2.1 * var(--u)) / 1.16 var(--sign); letter-spacing: 0.008em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.so-rows li:first-child .so-line { color: #fff; }
+.so-times { display: inline-block; transform-origin: 100% 60%; font: 600 calc(2.3 * var(--u)) / 1 var(--sign); font-variant-numeric: tabular-nums; color: var(--mist); white-space: nowrap; }
+.so-lines + .so-foot { margin-top: 0; }
 .so-status { align-self: flex-start; margin: calc(1.3 * var(--u)) 0 0; padding: 0.36em 0.66em 0.3em; font: 600 calc(1.9 * var(--u)) / 1 var(--sign); letter-spacing: 0.03em; background: var(--orange); }
 .so-now .so-earlier { margin-top: auto; padding-top: calc(1.4 * var(--u)); }
 .so-before { list-style: none; margin: calc(0.5 * var(--u)) 0 0; padding: 0; display: flex; flex-direction: column; gap: calc(0.5 * var(--u)); font: 600 calc(2.1 * var(--u)) / 1.18 var(--sign); letter-spacing: 0.008em; }
@@ -242,5 +263,6 @@ body.stream .bocce { top: calc(var(--strip) + 0.8 * var(--u)); }
 
 @media (prefers-reduced-motion: reduce) {
   .so-build, .so-black, .so-show, .so-banner, .so-map, .so-credit, .so-here, .so-card, .so-card.on, .so-bar i { transition: none; }
+  .so-rows li { transition: none; }
   .so-here.turn { transform: none; }
 }

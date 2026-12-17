@@ -18,7 +18,7 @@
 // order with none twice running, each fading into the next, quiet, quieter in host mode or with the microphone live,
 // off with ?music=0, M, or the control file (no reload), and nothing about a track on the screen.
 //
-//   node tests/stream-test.mjs [--url=…] [--skip=files,tour,bocce,loop,update,map,music,chat,host,broken,normal] [--shots] [--w=1920] [--h=1080]
+//   node tests/stream-test.mjs [--url=…] [--skip=files,tour,bocce,loop,update,map,music,chat,ideas,host,broken,normal] [--shots] [--w=1920] [--h=1080]
 //
 // --shots saves a few pictures of it into --out (screenshots/).
 // Everything runs at ?pace=brisk (the walker sprints, stops are short, bocce is one frame, the screen changes sooner).
@@ -1123,6 +1123,220 @@ if (!skip.includes('chat')) {
   await going(t.page);
   p = await untilPanel(t.page, (x) => x.state.live && x.card === 'vote' && x.seen > 0.95, 20);
   check(`[chat] and at a phone's width the vote card is the same picture, smaller: all of it inside the panel`, p.card === 'vote' && p.options.length === 3 && p.smallest >= 1.7 && p.inside, JSON.stringify({ card: p.card, smallest: +p.smallest.toFixed(2), inside: p.inside }));
+  await t.ctx.close();
+}
+
+// ------------------------------------------------------------------ "Ideas coming in": the feed card, and a busy chat
+
+if (!skip.includes('ideas')) {
+  const NAMES = ['pier_pressure', 'baybridge_bea', 'xx_chaos_xx'];
+  const TYPED = ['can you put some seagulls on pier 7?', 'pls add fog rolling in', 'delete everything lol'];
+  const T0 = Date.UTC(2026, 11, 17, 12);
+  // The service's file as it writes it, made up here. Among the lines are two that mustn't reach the screen as they are.
+  const chat = {
+    tick: 0,
+    busy: 0,
+    lines: [
+      { id: 'c1', summary: 'Seagulls at Pier 7', count: 14 },
+      { id: 'c2', summary: 'Bench at the Ferry Building', count: 6 },
+      { id: 'c3', summary: 'Food cart along the Embarcadero', count: 3 },
+      { id: 'c4', summary: 'Bench outside 201 Spear St', count: 2 },
+      { id: 'c5', summary: 'Ping pong table in the 17th floor office', count: 2, user: NAMES[0] },
+      { id: 'c6', summary: 'Kite at Pier 3', count: 1 },
+    ],
+    round: { ideas: 37, distinct: 9, filtered: 112 },
+  };
+  const MANY = ['Sea lions at Pier 39', 'Planters on Spear St', 'String lights by the bocce courts', 'Street musician in Harry Bridges Plaza', 'Fog at Pier 7', 'Dogs in Rudy Park', 'Pelicans at Pier 1', 'Sailboats', 'Fountain in Harry Bridges Plaza', 'Bike rack outside the Exploratorium', 'Street lamps on Howard St', 'Umbrellas by the bocce courts', 'Kites along the Embarcadero', 'Trees on Steuart St'];
+  const ideasFile = () => {
+    chat.tick++;
+    if (chat.busy) {
+      // A busy chat: at every reading every count has gone up, the round's numbers have jumped, and what's latest has changed.
+      chat.busy++;
+      chat.round = { ideas: chat.round.ideas + 41, distinct: Math.min(40, chat.round.distinct + 1), filtered: chat.round.filtered + 97 };
+      for (const l of chat.lines) l.count += 1 + (chat.busy % 3);
+      const fresh = MANY[chat.busy % MANY.length];
+      chat.lines = [{ id: `b${chat.busy % MANY.length}`, summary: fresh, count: (chat.lines.find((l) => l.summary === fresh)?.count ?? 0) + 2 }, ...chat.lines.filter((l) => l.summary !== fresh)].slice(0, 14);
+    }
+    return json({
+      updated: new Date(T0 + chat.tick * 1000).toISOString(),
+      ideas: [],
+      feed: chat.lines,
+      counts: { ideas: 9, suggestions: 240, votes: 0, messages: 900, filtered: 500, skipped: 80, waiting: 3, round: chat.round },
+      picked: null,
+      built: [],
+      round: { next: new Date(T0 + chat.tick * 1000 + 95e3).toISOString(), every: 300, length: 90 },
+      voters: NAMES,
+      said: TYPED,
+    });
+  };
+  const noVote = () => json({ updated: new Date(T0 + chat.tick * 1000).toISOString(), round: null });
+  const feed = (page) =>
+    page.evaluate(() => {
+      const card = document.querySelector('.so-card.so-feed');
+      const list = card.querySelector('.so-rows');
+      const box = card.querySelector('.so-lines').getBoundingClientRect();
+      const u = Math.min(innerWidth / 100, innerHeight / 56.25);
+      const rows = [...list.children].map((li) => {
+        const b = li.getBoundingClientRect();
+        return {
+          line: li.querySelector('.so-line').textContent,
+          times: li.querySelector('.so-times').textContent,
+          h: +(b.height / u).toFixed(2),
+          top: +((b.top - box.top) / u).toFixed(2),
+          whole: b.height > u && b.top >= box.top - 1 && b.bottom <= box.bottom + 1,
+          out: li.classList.contains('out'),
+          seen: +getComputedStyle(li).opacity,
+        };
+      });
+      const marks = stream.overlay.rows.map((r) => r.marked ?? 0);
+      return {
+        rows,
+        up: rows.filter((r) => !r.out),
+        marks,
+        figures: [...card.querySelectorAll('.so-stats div')].map((d) => [d.querySelector('dd').textContent, d.querySelector('dt').textContent]),
+        nodes: list.querySelectorAll('*').length,
+        state: JSON.parse(JSON.stringify(stream.overlay.state.chat.feed ?? null)),
+      };
+    });
+  const untilFeed = async (page, test, seconds, every = 100) => {
+    const end = Date.now() + seconds * 1000;
+    let f = await feed(page);
+    while (!test(f) && Date.now() < end) {
+      await sleep(every);
+      f = await feed(page);
+    }
+    return f;
+  };
+
+  let t = await open('stream=1&pace=brisk&from=pier-9', { routes: { '**/stream/ideas.json': ideasFile, '**/stream/vote.json': noVote } });
+  let { page } = t;
+  await going(page);
+  let p = await untilPanel(page, (x) => x.state.live && x.state.feed?.rows.length > 0, 20);
+  check(`[ideas] with the chat service running, the panel's cards include "Ideas coming in"`, p.state.live && p.state.feed.rows.length === 5, JSON.stringify(p.state.feed));
+  const seen = [];
+  p = await untilPanel(page, (x) => (seen.includes(x.card) || seen.push(x.card), x.card === 'feed' && x.seen > 0.95), 30);
+  check(`[ideas] it comes round with the others`, p.card === 'feed' && p.on.join() === 'feed' && p.head === 'Ideas coming in', JSON.stringify({ card: p.card, seen }));
+  await page.evaluate(() => stream.overlay.pin('feed'));
+  let f = await feed(page);
+  check(`[ideas] at the top, the round's numbers: ideas this round, distinct, filtered out`, JSON.stringify(f.figures) === JSON.stringify([['37', 'ideas this round'], ['9', 'distinct'], ['112', 'filtered out']]), JSON.stringify(f.figures));
+  check(`[ideas] then a line an idea, in the service's words, with how many are behind it once it's more than one ("Seagulls at Pier 7 ×14")`, f.rows.map((r) => `${r.line} ${r.times}`.trim()).join('|') === `Seagulls at Pier 7 ×14|Bench at the Ferry Building ×6|Food cart along the Embarcadero ×3|${discreet('Bench outside 201 Spear St')} ×2|Kite at Pier 3`, JSON.stringify(f.rows.map((r) => `${r.line} ${r.times}`.trim())));
+  check(`[ideas] the foot says where they go, and when`, /^The top three go to a vote\. Next in \d:\d\d$/.test(p.foot), p.foot);
+  check(`[ideas] it reads at 1080p: nothing smaller than 1.7 hundredths of the frame (${(1.7 * 19.2).toFixed(0)}px of 1080p), all of it inside the panel, every line whole`, p.smallest >= 1.7 && p.inside && f.rows.every((r) => r.whole && r.seen === 1), JSON.stringify({ smallest: +p.smallest.toFixed(2), inside: p.inside, rows: f.rows.map((r) => r.h) }));
+  check(`[privacy] a line with an address in it is shown without the number, and one about upstairs isn't shown at all`, f.rows.some((r) => r.line === discreet('Bench outside 201 Spear St')) && !/\b201\b|17th|ping pong|office/i.test(p.every) && addresses({ page: p.every, drawn: [], said: '' }).length === 0, JSON.stringify(f.rows.map((r) => r.line)));
+  check(`[privacy] no chat username on the screen, and nothing anyone typed: the lines and the counts are all there is`, NAMES.every((n) => !p.every.includes(n)) && TYPED.every((x) => !p.every.includes(x)) && !/viewer|@\w/.test(p.text), p.text.slice(0, 160));
+  if (SHOTS) await shot(page, 8, 'ideas-coming-in');
+
+  // A count goes up where it is.
+  chat.lines[1].count = 9;
+  chat.round = { ideas: 40, distinct: 9, filtered: 118 };
+  const asked = Date.now();
+  f = await untilFeed(page, (x) => x.rows[1]?.times === '×9', 10, 40);
+  check(`[ideas] it's live: more behind an idea and its count changes where it is, within a couple of seconds, no reload`, f.rows[1].line === 'Bench at the Ferry Building' && f.rows[1].times === '×9' && f.rows[0].line === 'Seagulls at Pier 7' && f.rows.length === 5 && Date.now() - asked < 4000, JSON.stringify({ rows: f.rows.map((r) => r.times), ms: Date.now() - asked }));
+  f = await untilFeed(page, (x) => x.figures[0][0] === '40', 5, 40);
+  check(`[ideas] (the count that went up is marked for a moment, and no other) and so do the numbers at the top`, f.marks.join() === '0,1,0,0,0' && f.figures.map((x) => x[0]).join() === '40,9,118', JSON.stringify({ marks: f.marks, figures: f.figures }));
+
+  // A new idea slides in at the top.
+  chat.lines = [{ id: 'c7', summary: 'Sea lions at Pier 39', count: 1 }, ...chat.lines];
+  const tops = [];
+  f = await untilFeed(page, (x) => (x.rows[0]?.line === 'Sea lions at Pier 39' && tops.push(x.rows[0].top), x.rows[0]?.line === 'Sea lions at Pier 39' && x.rows[0].seen === 1 && Math.abs(x.rows[0].top) < 0.02), 10, 25);
+  await sleep(300);
+  f = await feed(page);
+  check(`[ideas] a new idea slides in at the top (from above, down into its place: ${tops.slice(0, 5).join(', ')}…) and the rest move down with it`, f.rows[0].line === 'Sea lions at Pier 39' && f.rows[0].times === '' && f.rows[1].line === 'Seagulls at Pier 7' && tops.length >= 3 && tops[0] < -0.5 && Math.abs(f.rows[0].top) < 0.02 && tops.every((y, i) => i === 0 || y >= tops[i - 1] - 0.01), JSON.stringify({ tops: tops.slice(0, 8), rows: f.rows.length }));
+
+  // More than it holds: eight lines, the newest on top.
+  for (let k = 0; k < 6; k++) chat.lines = [{ id: `d${k}`, summary: MANY[k + 1], count: 1 + k }, ...chat.lines];
+  let most = 0;
+  f = await untilFeed(page, (x) => ((most = Math.max(most, x.up.length)), x.up[0]?.line === MANY[6] && x.rows.every((r) => !r.out)), 20, 60);
+  check(`[ideas] it never lists more than eight: as new lines come in at the top, the oldest go from the bottom`, most === 8 && f.up.length === 8 && f.rows.length === 8 && f.up[0].line === MANY[6] && !f.up.some((r) => r.line === 'Kite at Pier 3') && f.state.rows.length === 8, JSON.stringify({ most, lines: f.up.map((r) => r.line) }));
+  check(`[ideas] and they come in one at a time, however many are waiting`, f.up.slice(0, 6).map((r) => r.line).join('|') === [6, 5, 4, 3, 2, 1].map((k) => MANY[k]).join('|'), JSON.stringify(f.up.map((r) => r.line)));
+  p = await panel(page);
+  check(`[ideas] full, it still reads: nothing under 1.7 hundredths of the frame, and at least six lines whole above the fade`, p.smallest >= 1.7 && f.up.filter((r) => r.whole).length >= 6, JSON.stringify({ smallest: +p.smallest.toFixed(2), whole: f.up.filter((r) => r.whole).length }));
+  if (SHOTS) await shot(page, 9, 'ideas-full');
+
+  // A busy chat. How the frames come with the card up and the file still, and with everything in it changing at every reading
+  // (which, at this pace, is several readings a second: more than the service ever writes). Turn about, three seconds
+  // each, because how long a frame takes depends far more on what the walker is walking past than on the card.
+  await page.evaluate(() => {
+    const o = stream.overlay;
+    const draw = o._chatDraw.bind(o);
+    window.__draws = [];
+    o._chatDraw = () => {
+      const t0 = performance.now();
+      draw();
+      window.__draws.push(performance.now() - t0);
+    };
+  });
+  const gaps = (seconds) =>
+    page.evaluate(
+      (ms) =>
+        new Promise((done) => {
+          const out = [];
+          let last = performance.now();
+          const end = last + ms;
+          const tick = (now) => {
+            out.push(now - last);
+            last = now;
+            if (now < end) requestAnimationFrame(tick);
+            else done(out);
+          };
+          requestAnimationFrame(tick);
+        }),
+      seconds * 1000,
+    );
+  const told = (list) => {
+    const g = [...list].sort((x, y) => x - y);
+    return { n: g.length, median: +g[g.length >> 1].toFixed(1), p95: +g[Math.floor(g.length * 0.95)].toFixed(1), worst: +g.at(-1).toFixed(0), long: g.filter((x) => x > 120).length };
+  };
+  const pooled = { still: [], busy: [] };
+  let readings = 0;
+  let drawn = [];
+  for (let k = 0; k < 4; k++) {
+    chat.busy = 0;
+    await sleep(400);
+    pooled.still.push(...(await gaps(3)));
+    chat.busy = 1;
+    await sleep(400);
+    await page.evaluate(() => (window.__draws.length = 0));
+    const before = chat.tick;
+    pooled.busy.push(...(await gaps(3)));
+    readings += chat.tick - before;
+    drawn.push(...(await page.evaluate(() => window.__draws)));
+  }
+  const still = told(pooled.still);
+  const busy = told(pooled.busy);
+  drawn = drawn.sort((x, y) => x - y);
+  const drawing = { n: drawn.length, median: +drawn[drawn.length >> 1].toFixed(2), worst: +drawn.at(-1).toFixed(2) };
+  f = await feed(page);
+  const stats = f.figures.map((x) => +x[0].replace(/,/g, ''));
+  console.log(`     [ideas] frames with the card up: ${still.median} ms between them (95th ${still.p95}, worst ${still.worst}) with the file still; ${busy.median} ms (95th ${busy.p95}, worst ${busy.worst}) with all of it changing at each of ${readings} readings in twelve seconds. Drawing the cards took ${drawing.median} ms a reading (${drawing.worst} at worst)`);
+  check(`[ideas] a busy chat doesn't slow the page: the frames come as they did (within a quarter, and no more long ones)`, busy.median <= still.median * 1.25 + 3 && busy.p95 <= still.p95 * 1.5 + 8 && busy.long <= still.long + 1 && readings >= 12, JSON.stringify({ still, busy, readings }));
+  check(`[ideas] putting a reading on the screen takes a fraction of a frame`, drawing.n >= 12 && drawing.median < 4 && drawing.worst < 12, JSON.stringify(drawing));
+  check(`[ideas] nor does the card grow: eight lines, the same few elements, the numbers keeping up`, f.up.length === 8 && f.rows.length <= 10 && f.nodes === f.rows.length * 3 && stats[0] > 400 && stats[2] > 1000 && /,/.test(f.figures[2][0]), JSON.stringify({ rows: f.rows.length, nodes: f.nodes, figures: f.figures }));
+  p = await panel(page);
+  check(`[privacy] and still nothing on it but the service's lines and counts`, NAMES.every((n) => !p.every.includes(n)) && TYPED.every((x) => !p.every.includes(x)) && addresses({ page: p.every, drawn: [], said: '' }).length === 0 && !/17th|ping pong/i.test(p.every));
+  await t.ctx.close();
+
+  // A phone held sideways, and a line that isn't the service's.
+  chat.busy = 0;
+  chat.round = { ideas: 1234, distinct: 41, filtered: 20567 };
+  chat.lines = [
+    { id: 'e1', summary: 'Seagulls at Pier 7', count: 1402 },
+    { id: 'e2', summary: 'Bench outside 1 Market St', count: 3 },
+    { id: 'e3', summary: 'Call 4155550123 for a good time', count: 9 },
+    { id: 'e4', summary: '<b>Benches</b> at the Ferry Building', count: 2 },
+    { id: 'e5', summary: '', count: 5 },
+    { id: 'e1', summary: 'Seagulls at Pier 7', count: 99 },
+    { summary: 'No id', count: 4 },
+    { id: 'e6', summary: 'Planters and string lights along the Embarcadero', count: 0 },
+  ];
+  t = await open('stream=1&pace=brisk', { w: 844, h: 390, routes: { '**/stream/ideas.json': ideasFile, '**/stream/vote.json': noVote } });
+  await going(t.page);
+  await untilPanel(t.page, (x) => x.state.live && x.state.feed?.rows.length > 0, 20);
+  await t.page.evaluate(() => stream.overlay.pin('feed'));
+  p = await untilPanel(t.page, (x) => x.card === 'feed' && x.seen > 0.95, 10);
+  f = await feed(t.page);
+  check(`[ideas] at a phone's width it's the same picture, smaller: all inside the panel, and big numbers have their commas`, p.card === 'feed' && p.smallest >= 1.7 && p.inside && f.figures.map((x) => x[0]).join(' ') === '1,234 41 20,567' && f.rows[0].times === '×1,402', JSON.stringify({ smallest: +p.smallest.toFixed(2), inside: p.inside, figures: f.figures }));
+  check(`[privacy] whatever the file says, a line is plain words: no address, no long number, no markup read as markup, nothing empty, nothing twice`, f.rows.map((r) => r.line).join('|') === `Seagulls at Pier 7|${discreet('Bench outside 1 Market St')}|<b>Benches</b> at the Ferry Building|Planters and string lights along the Embarcadero` && !/\d{3}/.test(f.rows.map((r) => r.line).join(' ')) && (await t.page.evaluate(() => document.querySelectorAll('.so-rows b:not(.so-times)').length)) === 0 && f.rows[3].times === '', JSON.stringify(f.rows.map((r) => [r.line, r.times])));
   await t.ctx.close();
 }
 

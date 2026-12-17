@@ -365,7 +365,7 @@ and the tour carries on on foot from the stop nearest to where the walker was le
 
 ### Chat suggestions and votes
 
-`server/chat/` is a small Node service that reads a chat, sorts what's said, keeps a scoreboard of
+`server/chat/` is a small Node service that reads a chat, sorts what's said, keeps a backlog of
 suggestions, runs a vote on the top three every few minutes, and turns a winner that passes every check
 into a brief. It runs on this machine and connects to nothing but a decision model, which also runs on
 this machine. **Nothing goes live from it:** the only chat it can read is a fake one replayed from a file
@@ -376,6 +376,7 @@ file on disk that nobody is sent.
 scripts/jev-local.sh install          # once: the decision model, ~770 MB under var/jev (checksums verified)
 scripts/jev-local.sh serve            # the model, answering at http://127.0.0.1:8017, sandboxed
 node scripts/stream-chat.mjs --loop --crowd=14 --round-every=60 --round-length=60 --fresh
+node scripts/stream-chat.mjs --flood=20 --crowd=40 --fresh      # a made-up busy chat, 20 messages a second
 ```
 
 - **The decision model** is [jevos](https://github.com/feder-cr/jev) (MIT, 0.9B), spoken to in Jev's
@@ -388,13 +389,36 @@ node scripts/stream-chat.mjs --loop --crowd=14 --round-every=60 --round-length=6
   (`var/chat/needs-matt.json`), not the scoreboard. A few plain rules back the model up (prompt
   injections, links, abuse), and the message is always what's asked *about*, never part of a question.
   The bands are in `config.mjs`.
-- **The scoreboard** (`public/stream/ideas.json`, source "chat") puts like with like: "add a bench by
-  the Ferry Building" and "a bench at the Ferry Building would be nice" are one idea with two supporters.
-  A simple suggestion is rewritten from fixed parts ("Add a bench at the Ferry Building"); anything else
-  is shown as cleaned-up words. An idea's points are the people who asked plus the votes it's had.
-- **Voting**: the top three go up as `!1 !2 !3`; one vote a person a round (voting again moves it). The
-  live tally is `public/stream/vote.json`. People are kept as salted hashes only, and only counts reach
-  the page.
+- **The backlog** (`public/stream/ideas.json`, source "chat") puts like with like by what's meant, not
+  by the words: "add a bench by the Ferry Building" and "somewhere to sit near the clock tower" are one
+  idea with two people behind it. That's done in three steps. A suggestion is put into fixed parts, a
+  thing and a place from the lists in `words.mjs` ("gulls", "sea birds" and "seagulls" are all seagulls;
+  "the promenade" is the Embarcadero), and the same thing in the same place is the same idea. Failing
+  that, two suggestions whose words are mostly the same are. Failing that, for a suggestion with no
+  fixed parts of its own that's partly like an open idea, the decision model is asked "the same
+  thing?", and has to be sure. (It's cautious: asked about twenty-four pairs it never called two
+  different ideas the same, and caught few rewordings the lists hadn't. The lists do most of the work,
+  so that's where to add a word.)
+- **Nothing anyone typed is ever shown.** An idea's title ("Add a few seagulls at Pier 7") and its one
+  line ("Seagulls at Pier 7") are written from the fixed parts. A suggestion that can't be put into
+  them is counted for an open idea it's another way of saying, if there is one, and is otherwise Matt's
+  to read. Asking for less of something is never one more for it.
+- **One idea a person in two minutes** is counted (`CHAT_IDEA_EVERY`); what else they suggest in that
+  time isn't read. An idea is ranked by how many different people are behind it, each counting for half
+  as much every half hour, so two people just now outrank three from two hours ago.
+- **Voting**: every round the top three go up as `!1 !2 !3`; one vote a person a round (voting again
+  moves it). The live tally is `public/stream/vote.json`. The rest stay in the backlog and gather
+  support; what loses a vote goes back with its voters behind it; an idea nobody mentions for three
+  hours goes. What chat has picked isn't taken as a new idea again for three hours. People are kept as
+  salted hashes only, and only counts reach the page.
+- **A busy chat.** The model takes most of a second a message, so it's off the path a message comes in
+  on. Hearing a message is a few lookups: a vote is counted; spam, a link or an instruction for a
+  machine is dropped by rule; words the model was asked about in the last ten minutes get the same
+  answer; and a suggestion that is exactly an idea already open is one more for it. Only what's left
+  waits for the model, in a line of at most 24, taken four at a time. With the line full, one of those
+  waiting, picked at random, is let go for each that arrives, and anything that's waited 30 seconds is
+  let go too: a flood costs some of what was said, never the time to hear what's said next. The log
+  says how many were let go. (`QUEUE`, `RATE`, `BACKLOG` and `MEANING` in `config.mjs`.)
 - **The winner** is built without asking only if it passes all of: inside the fixed map (the building's
   block, and the Embarcadero from the Ferry Building to Pier 39; no more map), deletes nothing, puts none
   of chat's words on a sign or a wall, no real people, logos or brands; and it can be written from the
@@ -405,9 +429,13 @@ node scripts/stream-chat.mjs --loop --crowd=14 --round-every=60 --round-length=6
   is a fixed template with a thing, a place, a number and an adjective or two from fixed lists: nothing
   chat typed is in it. Nothing is sent to Codex.
 
-While the service is running, the stream's right-hand panel goes round its cards: Recently changed, the
-leaderboard, what chat picked, and how to suggest; and while a vote is open the vote has the panel, with
-the tally as it stands. The page takes the service to be running while its two files keep changing, so
+While the service is running, the stream's right-hand panel goes round its cards: Recently changed,
+Ideas coming in, the leaderboard, what chat picked, and how to suggest; and while a vote is open the
+vote has the panel, with the tally as it stands. "Ideas coming in" has three numbers for the round
+(ideas counted, how many distinct ideas they came to, and how many messages were read and filtered out)
+over a list of up to eight ideas, one line each with how many are behind it ("Seagulls at Pier 7 ×14").
+A count goes up where it is; a new idea slides in at the top, one every couple of seconds at most
+however fast chat is going. The page takes the service to be running while its two files keep changing, so
 with no service (or one that's stopped) the panel is "Recently changed" alone, as before. No chat
 username is ever on the screen, no address, and nothing about upstairs (such a suggestion goes to Matt).
 

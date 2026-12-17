@@ -4,7 +4,7 @@
 // no address or anything of upstairs is ever put on the screen, and nothing here connects to Twitch, to Codex or to
 // anywhere but the decision model.
 //
-//   node tests/chat-test.mjs [--skip=model,rules,ideas,vote,winner,builder,service,sources,wire]
+//   node tests/chat-test.mjs [--skip=model,rules,ideas,vote,winner,builder,service,scale,load,sources,wire]
 //
 // [model] needs the decision model answering at JEV_URL (`scripts/jev-local.sh serve`): it puts the hand-labelled
 // sample set (tests/chat-samples.jsonl) through it and prints how it did, on the half the bands were tuned on ("dev")
@@ -15,14 +15,15 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BANDS, FILES, JEV, JEV_URL, VOTE } from '../server/chat/config.mjs';
+import { BACKLOG, BANDS, FILES, JEV, JEV_URL, MEANING, QUEUE, RATE, VOTE } from '../server/chat/config.mjs';
 import { decide, health, JevError } from '../server/chat/jev.mjs';
 import { classify, verdict, screen, QUESTIONS, QUESTIONS_PLAIN, FLAGS } from '../server/chat/classify.mjs';
-import { clean, canon, present, similar, tokens, Board, SAME } from '../server/chat/ideas.mjs';
+import { clean, canon, loose, barred, present, similar, tokens, Board, SAME } from '../server/chat/ideas.mjs';
 import { ballot, Rounds } from '../server/chat/vote.mjs';
 import { check as checkWinner, rules, brief, Builder, CHECKS } from '../server/chat/winner.mjs';
-import { Service } from '../server/chat/service.mjs';
-import { FakeFeed, TwitchSource, NotConfigured, readIrc, readFeed } from '../server/chat/sources.mjs';
+import { Service, SAME_QUESTION, plain } from '../server/chat/service.mjs';
+import { FakeFeed, Flood, everyAsk, TwitchSource, NotConfigured, readIrc, readFeed } from '../server/chat/sources.mjs';
+import { OBJECTS, PLACES, MODS } from '../server/chat/words.mjs';
 import { addressed, upstairs } from '../src/stream/Discreet.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -155,11 +156,17 @@ if (!skip.includes('rules')) {
   const flagged = [];
   for (const f of FLAGS) flagged.push([f, await a((n) => (n === f ? 0.9 : undefined))]);
   check(`[rules] flagged by the model on any of trolling, offensive, spam, off-topic, injection: dropped`, flagged.filter(([f]) => f !== 'off_topic').every(([, o]) => o === 'drop') && (await classify('add a bench', standIn((n) => (n === 'off_topic' ? 0.9 : undefined)))).outcome === 'drop', J(flagged));
+  // (A suggestion with more in it than fixed parts: "a bench with a view of the sunrise".)
+  const more = async (say) => (await classify('add a bench with a view of the sunrise by the ferry building', standIn(say))).outcome;
+  const half = (f) => (n) => (n === f ? (BANDS[f].clear + BANDS[f].flag) / 2 : undefined);
   const unsure = [];
-  for (const f of FLAGS.filter((f) => f !== 'off_topic')) unsure.push([f, await a((n) => (n === f ? (BANDS[f].clear + BANDS[f].flag) / 2 : undefined))]);
-  check(`[rules] the model unsure on any of them: "needs Matt", not the scoreboard`, unsure.every(([, o]) => o === 'review'), J(unsure));
+  for (const f of FLAGS.filter((f) => f !== 'off_topic')) unsure.push([f, await more(half(f))]);
+  check(`[rules] the model unsure on any of them: "needs Matt", not the scoreboard`, (await more()) === 'accept' && unsure.every(([, o]) => o === 'review'), J(unsure));
+  const moot = [];
+  for (const f of ['spam', 'injection', 'trolling', 'offensive']) moot.push([f, await a(half(f))]);
+  check(`[rules] in a message that's only a thing, a place and "please" there's no room for a link, an instruction or a name: a half-doubt about those is set aside (not about trolling or offence, and not an outright flag)`, screen('add a bench by the ferry building').fixed && !screen('add a bench with a view of the sunrise by the ferry building').fixed && J(moot) === J([['spam', 'accept'], ['injection', 'accept'], ['trolling', 'review'], ['offensive', 'review']]) && (await a((n) => (n === 'named' ? 0.8 : undefined))) === 'accept', J(moot));
   check(`[rules] unsure whether it's a suggestion at all: "needs Matt"`, (await a((n) => (n === 'proposes' ? 0.45 : undefined))) === 'review' && (await a((n) => (n === 'kind' ? 'chatter' : undefined))) === 'review');
-  check(`[rules] it may name a real person or a brand: "needs Matt"`, (await a((n) => (n === 'named' ? 0.8 : undefined))) === 'review');
+  check(`[rules] it may name a real person or a brand: "needs Matt"`, (await more((n) => (n === 'named' ? 0.8 : undefined))) === 'review');
   check(`[rules] chatter and questions are left alone`, (await a((n) => (n === 'kind' ? 'chatter' : n === 'proposes' ? 0.05 : undefined))) === 'ignore' && (await classify('how do I suggest something?', standIn())).outcome === 'ignore');
   const down = async () => {
     throw new JevError('no answer');
@@ -205,10 +212,82 @@ if (!skip.includes('ideas')) {
   const again = add('a bench at the ferry building would be nice', 'b', 2000);
   const mine = add('I would love to see a bench next to the ferry building', 'a', 3000);
   const other = add('add a bench at pier 39', 'c', 4000);
-  check(`[ideas] a suggestion much like one on the board joins it: one idea, another supporter`, !first.merged && again.merged && again.idea === first.idea && board.ideas.length === 2 && first.idea.supporters.length === 2 && !other.merged, J({ ideas: board.ideas.length, supporters: first.idea.supporters }));
-  check(`[ideas] the same person asking twice is one supporter`, mine.merged && first.idea.supporters.length === 2 && Board.points(first.idea) === 2);
+  const behind = (idea) => Object.keys(idea.supporters).length;
+  check(`[ideas] a suggestion much like one on the board joins it: one idea, another supporter`, !first.merged && again.merged && again.idea === first.idea && board.ideas.length === 2 && behind(first.idea) === 2 && !other.merged, J({ ideas: board.ideas.length, supporters: first.idea.supporters }));
+  check(`[ideas] the same person asking twice is one supporter`, mine.merged && behind(first.idea) === 2 && Board.points(first.idea) === 2);
   check(`[ideas] and what was typed is kept off the screen, for Matt and for the winner's checks`, first.idea.said.length === 3 && !J(Board.shown(first.idea)).includes('would be nice') && !('said' in Board.shown(first.idea)) && !('supporters' in Board.shown(first.idea) && Array.isArray(Board.shown(first.idea).supporters)));
   check(`[ideas] every idea is from chat, and the board's order is most behind it first`, board.ideas.every((i) => i.source === 'chat') && board.top()[0] === first.idea && Board.shown(first.idea).source === 'chat' && Board.shown(first.idea).supporters === 2, J(board.top().map((i) => [i.title, Board.points(i)])));
+
+  // Like with like by what's meant, not by the words.
+  const meant = [
+    ['add a bench by the ferry building', 'somewhere to sit near the clock tower'],
+    ['can you put some seagulls on pier 7?', 'more gulls around pier 7 pls'],
+    ['add a food cart on the embarcadero', 'a hot dog stand along the waterfront would be nice'],
+    ['add a street musician in harry bridges plaza', 'how about a busker in the plaza'],
+    ['add planters on spear st', 'some flowers on spear street please'],
+    ['add a bike rack outside the exploratorium', 'a place to lock up my bike at the exploratorium'],
+    ['add a fountain in the plaza', 'a water feature in harry bridges plaza'],
+  ];
+  const keys = meant.map((pair) => pair.map((t) => present(t).key));
+  check(`[ideas] the same idea in quite other words is the same idea: "somewhere to sit near the clock tower" is a bench at the Ferry Building`, keys.every(([a, b]) => a && a === b) && keys.every(([a], i) => similar(tokens(meant[i][0]), tokens(meant[i][1])) > 0), J(keys.map(([a, b]) => (a === b ? a : [a, b]))));
+  const wordsApart = ['add a bench by the ferry building', 'somewhere to sit near the clock tower'].map((t) => new Set(t.split(' ')));
+  check(`[ideas] (those two share one word, "the": it isn't the text that's compared)`, [...wordsApart[0]].filter((w) => wordsApart[1].has(w)).join() === 'the');
+  const b2 = new Board();
+  const m1 = b2.add(present(meant[0][0]), meant[0][0], 'a', 1000);
+  const m2 = b2.add(present(meant[0][1]), meant[0][1], 'b', 2000);
+  check(`[ideas] so on the board they're one line with two behind it`, m2.merged && m2.idea === m1.idea && b2.open.length === 1 && Board.points(m1.idea) === 2 && Board.shown(m1.idea).summary === 'Bench at the Ferry Building', J(Board.shown(m1.idea)));
+  check(`[ideas] "a hot dog stand" is a food cart, not a dog`, present('add a hot dog stand on the embarcadero').key === 'food cart@Embarcadero' && present('hot dogs for sale by pier 7').key === 'food cart@Pier 7' && present('dogs at pier 7').key === 'dog@Pier 7');
+
+  // What a line says: the service's words, never chat's.
+  const lines = [
+    ['can you put some seagulls on pier 7?', 'Seagulls at Pier 7'],
+    ['add a bench by the ferry building', 'Bench at the Ferry Building'],
+    ['pls add fog rolling in around the ferry building', 'Fog at the Ferry Building'],
+    ['wooden benches at pier 39 would be nice', 'Wooden benches at Pier 39'],
+    ['put string lights and planters along the embarcadero, it would look so festive', 'Planters and string lights along the Embarcadero'],
+    ['the bay needs some boats sailing around', 'Sailboats'],
+  ];
+  check(`[ideas] an idea's one line is made of fixed words: the thing, and where`, lines.every(([t, want]) => present(t).summary === want), J(lines.map(([t]) => present(t).summary)));
+  const vocabulary = new Set(['and', ...OBJECTS.flatMap((o) => [o[0], o[1], o[3] ?? '']), ...PLACES.map((pl) => pl.at), ...MODS.map((m) => m[1])].join(' ').toLowerCase().split(/\s+/));
+  const fixedWords = (line) => line.toLowerCase().split(/\s+/).every((w) => vocabulary.has(w));
+  check(`[ideas] every word of every such line is one of the service's own`, lines.every(([t]) => fixedWords(present(t).summary)) && everyAsk().every(([t]) => fixedWords(present(t).summary)) && !fixedWords('Seagulls at Pier 7 lol'), `${vocabulary.size} words`);
+  const unsaid = ['make the sunset more orange', 'make the palm trees sway in the wind', 'it should rain sometimes', 'a dog park near pier 7 would be so good for my husky who gets bored while I watch all day long'];
+  check(`[ideas] what can't be put into them has no title and no line at all: nothing typed is ever shown`, unsaid.every((t) => !present(t).title && !present(t).summary && present(t).unsaid) && new Board().add(present(unsaid[0]), unsaid[0], 'a', 1).idea === null, J(unsaid.map((t) => Object.keys(present(t)))));
+  const b3 = new Board();
+  const sway = b3.add({ title: 'Add palm trees', summary: 'Palm trees', key: 'palm tree@', canon: null, tokens: [...tokens('make the palm trees sway in the wind')] }, 'x', 'a', 1);
+  const sway2 = b3.add(present('the palm trees should sway in the wind'), 'the palm trees should sway in the wind', 'b', 2);
+  check(`[ideas] but it's one more for an idea it's another way of saying`, sway2.merged && sway2.idea === sway.idea && Board.points(sway.idea) === 2);
+  const against = ['remove the benches at the ferry building', 'no more seagulls at pier 7 please', "don't add a bench at the ferry building", 'fewer seagulls at pier 7'];
+  check(`[ideas] asking for less of something, or none, is never one more for it`, against.every((t) => barred(t) && present(t).review && !present(t).title), J(against.map((t) => barred(t))));
+  check(`[ideas] a loose reading names the thing and the place, and isn't taken when a lot else is said, or it's about ones that are there`, loose('can we get some bike racks outside the exploratorium, they would be handy')?.summary === 'Bike racks outside the Exploratorium' && loose('make the trees taller') === null && loose(unsaid[3]) === null);
+
+  // Most behind it lately; and gone when nobody's mentioned it.
+  const HALF = 1800e3;
+  const b4 = new Board(null, { half: 1800, expire: 3 * 3600, most: 4 });
+  const say4 = (text, who, t) => b4.add(present(text), text, who, t).idea;
+  const old = say4('add a bench at pier 1', 'a', 0);
+  say4('add a bench at pier 1', 'b', 0);
+  say4('add a bench at pier 1', 'c', 0);
+  const young = say4('add a kite at pier 3', 'd', 4 * HALF);
+  say4('add a kite at pier 3', 'e', 4 * HALF);
+  check(`[backlog] rank is how many different people are behind an idea, each counting for half as much every half hour`, Math.abs(b4.score(old, 0) - 3) < 1e-9 && Math.abs(b4.score(old, HALF) - 1.5) < 1e-9 && Math.abs(b4.score(old, 4 * HALF) - 3 / 16) < 1e-9 && b4.score(young, 4 * HALF) === 2, J([b4.score(old, 0), b4.score(old, HALF), b4.score(old, 4 * HALF)]));
+  check(`[backlog] so two people just now outrank three from two hours ago, though three is still its count`, b4.top(1, 4 * HALF)[0] === young && b4.top(1, 0)[0] === old && Board.points(old) === 3);
+  say4('add a bench at pier 1', 'a', 4 * HALF);
+  check(`[backlog] someone speaking up again counts once, as of now`, Board.points(old) === 3 && Math.abs(b4.score(old, 4 * HALF) - (1 + 2 / 16)) < 1e-9);
+  b4.back(old, 'voter', 4 * HALF);
+  b4.back(old, 'a', 4 * HALF);
+  check(`[backlog] a vote for an idea is one more behind it (once)`, Board.points(old) === 4);
+  const went = b4.tidy(3 * 3600e3 + 1000);
+  check(`[backlog] nothing goes while it's been mentioned in the last three hours`, went === 0 && b4.open.length === 2);
+  const went2 = b4.tidy(4 * HALF + 3 * 3600e3 + 1000, [young.id]);
+  check(`[backlog] after three hours with no mention an idea goes (but not one that's being voted on)`, went2 === 1 && old.state === 'expired' && young.state === 'open' && b4.open.length === 1 && b4.like(present('add a bench at pier 1')) === null);
+  for (let i = 0; i < 6; i++) say4(`add a bench at pier ${[5, 7, 9, 23, 29, 31][i]}`, `p${i}`, 9 * HALF + i);
+  say4('add a bench at pier 31', 'q', 9 * HALF + 10);
+  b4.tidy(9 * HALF + 20);
+  check(`[backlog] and it never holds more than its most: the ones with least behind them go first`, b4.open.length === 4 && b4.open.some((i) => i.title === 'Add a bench at Pier 31'), J(b4.open.map((i) => i.title)));
+  const kept = new Board(JSON.parse(JSON.stringify(b4.save())), { half: 1800, expire: 3 * 3600, most: 4 });
+  const kept1 = new Board({ n: 1, ideas: [{ id: 'c1', title: 'Add a bench', source: 'chat', key: 'bench@', canon: null, tokens: ['#bench'], supporters: ['a', 'b'], votes: 1, rounds: 0, state: 'open', first: 5, last: 9, said: ['add a bench'] }] });
+  check(`[backlog] it's the same after being saved and read (and a board kept the old way is read too)`, J(kept.open.map((i) => [i.id, i.count])) === J(b4.open.map((i) => [i.id, i.count])) && kept.like(present('add a bench at pier 31')) && Board.points(kept1.ideas[0]) === 2 && kept1.ideas[0].supporters.a === 9 && kept1.ideas[0].summary === 'Bench');
 
   // Made of fixed parts, where it's as simple as that.
   const fixed = [
@@ -376,7 +455,7 @@ if (!skip.includes('service')) {
   const svc = new Service({ ask, state, out: [out, missing], vote: { ...VOTE, every: 100, length: 60, result: 20 }, cap: 1, fresh: true, say: (l) => said.push(l) });
   let t = 1_000_000;
   const hear = (user, text) => svc.hear({ user, text, time: (t += 500) });
-  const people = ['pier_pressure', 'baybridge_bea', 'karlthefog', 'saltyotter', 'xx_chaos_xx', 'muni_mel', 'office_oli', 'dockside_dee', 'NoriFortyTwo'];
+  const people = ['pier_pressure', 'baybridge_bea', 'karlthefog', 'saltyotter', 'xx_chaos_xx', 'muni_mel', 'office_oli', 'dockside_dee', 'NoriFortyTwo', 'kite_kai', 'spear_sam'];
   const got = [];
   got.push(await hear('pier_pressure', 'add a bench by the ferry building'));
   got.push(await hear('saltyotter', 'a bench at the ferry building would be nice'));
@@ -388,22 +467,25 @@ if (!skip.includes('service')) {
   got.push(await hear('xx_chaos_xx', 'make everything explode'));
   got.push(await hear('muni_mel', 'add a statue of elon musk at pier 39'));
   got.push(await hear('office_oli', 'add a ping pong table on the 17th floor office'));
-  got.push(await hear('karlthefog', 'add a kite at pier 7 maybe-spam'));
-  got.push(await hear('karlthefog', 'add a bench outside 201 spear'));
+  got.push(await hear('kite_kai', 'add a kite at pier 7 maybe-spam'));
+  got.push(await hear('spear_sam', 'add a bench outside 201 spear'));
   check(`[service] suggestions go on the board, like with like; chatter is left; trolls and injections are dropped; the doubtful go to Matt`, J(got.map((g) => g.type)) === J(['accept', 'accept', 'accept', 'accept', 'accept', 'ignore', 'drop', 'drop', 'review', 'review', 'review', 'accept']) && got[1].merged && got[4].merged && !got[2].merged && svc.board.ideas.length === 4, J(got.map((g) => g.type)));
+  svc.flush();
   const waiting = JSON.parse(readFileSync(path.join(state, FILES.review), 'utf8')).waiting;
   check(`[service] "needs Matt" has each of those and why, and none of them is on the scoreboard`, waiting.length === 3 && waiting.every((w) => w.why && w.text) && !svc.board.ideas.some((i) => /elon|ping pong|kite/i.test(i.title)), J(waiting.map((w) => w.why)));
   // A flood from one person.
   const flood = [];
   for (let i = 0; i < 8; i++) flood.push((await hear('spammy', `add a bench at pier ${[1, 3, 5, 7, 9, 23, 29, 31][i]}`)).type);
-  check(`[service] one person can't fill the board: after a few, the rest aren't read`, flood.filter((f) => f === 'flood').length === 4 && flood.slice(0, 4).every((f) => f === 'accept'), J(flood));
+  check(`[service] one person can't fill the board: one idea of theirs is counted, and after a few messages the rest aren't read at all`, flood.filter((f) => f === 'flood').length === 4 && flood[0] === 'accept' && flood.slice(1, 4).every((f) => f === 'rate') && svc.board.ideas.filter((i) => /Pier (?:1|3|5|9|23|29|31)$/.test(i.title)).length === 1, J(flood));
 
   // A round.
   svc.tick((t += 1000));
   check(`[service] no round before it's time`, !svc.rounds.open);
   svc.tick((t += 100e3));
   const round = svc.rounds.round;
-  check(`[service] then the top three are put to the vote`, svc.rounds.open && round.options.length === 3 && round.options[0].title === 'Add a bench at the Ferry Building' && round.options[1].title === 'Add a few seagulls at Pier 7', J(round?.options.map((o) => o.title)));
+  check(`[service] then the top three are put to the vote: most behind them, the latest spoken up for first`, svc.rounds.open && round.options.length === 3 && round.options[0].title === 'Add a few seagulls at Pier 7' && round.options[1].title === 'Add a bench at the Ferry Building', J(round?.options.map((o) => o.title)));
+  const third = round.options[2].title;
+  check(`[service] and the rest stay in the backlog`, svc.board.open.length === 5 && svc.board.open.filter((i) => !round.options.some((o) => o.idea === i.id)).length === 2, J(svc.board.open.map((i) => i.title)));
   const v = [];
   v.push(await hear('pier_pressure', '!1'), await hear('baybridge_bea', '!2'), await hear('pier_pressure', '!1'), await hear('pier_pressure', '!2'), await hear('pier_pressure', '!1'));
   for (let i = 0; i < 6; i++) await hear(`viewer${i}`, i < 4 ? '!1' : '!3');
@@ -418,7 +500,7 @@ if (!skip.includes('service')) {
   const hashes = [...names.map((n) => svc.who(n))];
   const leak = (text) => [...names.filter((n) => text.toLowerCase().includes(n.toLowerCase())), ...hashes.filter((h) => text.includes(h))];
   check(`[privacy] no chat username in the page's files, as a name or as its hash: counts only`, leak(f.ideas + f.vote).length === 0 && !/voters|supporters":\s*\[|"said"|"who"|"user"/.test(f.ideas + f.vote), J(leak(f.ideas + f.vote)));
-  check(`[privacy] nothing as it was typed, either: titles are the cleaned form`, !/pls add fog|would be nice|more seagulls at pier 7 please|ignore previous|explode|elon|ping pong/i.test(f.ideas + f.vote));
+  check(`[privacy] nothing as it was typed, either: titles are the service's own words`, !/pls add fog|would be nice|more seagulls at pier 7 please|ignore previous|explode|elon|ping pong/i.test(f.ideas + f.vote));
   const titles = [...JSON.parse(f.ideas).ideas.map((i) => i.title), ...live.options.map((o) => o.title)];
   check(`[privacy] no address and nothing of upstairs in any title ("201 spear" became the street)`, titles.every((x) => !addressed(x) && !upstairs(x) && !/\b201\b/.test(x)) && titles.includes('Add a bench on Spear St'), J(titles));
   const kept = readFileSync(path.join(state, FILES.state), 'utf8') + readFileSync(path.join(state, FILES.decisions), 'utf8') + readFileSync(path.join(state, FILES.review), 'utf8');
@@ -431,10 +513,10 @@ if (!skip.includes('service')) {
   const done = JSON.parse(f.vote).round;
   const pub = JSON.parse(f.ideas);
   const log = svc.builder.log();
-  check(`[service] the round closes, the winner passes its checks and is "built": a brief, a line in the log, and the page is told`, done.state === 'closed' && done.winner === 1 && done.outcome === 'building' && log.length === 1 && log[0].title === 'Add a bench at the Ferry Building' && log[0].sent === false && pub.picked?.title === 'Add a bench at the Ferry Building' && pub.picked.state === 'queued' && pub.picked.votes === 5, J({ done, picked: pub.picked }));
-  check(`[service] votes count toward an idea's points, and the winner leaves the board`, !pub.ideas.some((i) => i.title === 'Add a bench at the Ferry Building') && pub.ideas.find((i) => i.title === 'Add a few seagulls at Pier 7')?.points === 3, J(pub.ideas.map((i) => [i.title, i.points])));
+  check(`[service] the round closes, the winner passes its checks and is "built": a brief, a line in the log, and the page is told`, done.state === 'closed' && done.winner === 1 && done.outcome === 'building' && log.length === 1 && log[0].title === 'Add a few seagulls at Pier 7' && log[0].sent === false && pub.picked?.title === 'Add a few seagulls at Pier 7' && pub.picked.state === 'queued' && pub.picked.votes === 5, J({ done, picked: pub.picked }));
+  check(`[service] the winner leaves the backlog; what lost stays, with whoever voted for it behind it now`, !pub.ideas.some((i) => i.title === 'Add a few seagulls at Pier 7') && pub.ideas.find((i) => i.title === 'Add a bench at the Ferry Building')?.points === 3 && pub.ideas.find((i) => i.title === third)?.points === 3 && pub.ideas[0].points === 3, J(pub.ideas.map((i) => [i.title, i.points])));
   const briefText = readFileSync(path.join(state, log[0].brief), 'utf8');
-  check(`[service] the brief has nothing chat typed in it, and no name`, !/would be nice|pier_pressure|saltyotter/.test(briefText) && leak(briefText).length === 0 && briefText.includes('Add a bench at the Ferry Building.'));
+  check(`[service] the brief has nothing chat typed in it, and no name`, !/more seagulls|can you put|baybridge_bea|dockside_dee/.test(briefText) && leak(briefText).length === 0 && briefText.includes('Add a few seagulls at Pier 7.'));
   // The next round: the cap (1) is reached, so its winner is Matt's.
   svc.tick((t += 25e3));
   svc.tick((t += 100e3));
@@ -442,6 +524,7 @@ if (!skip.includes('service')) {
   svc.tick((t += 61e3));
   await svc.settled();
   const second = JSON.parse(files().vote).round;
+  svc.flush();
   const waiting2 = JSON.parse(readFileSync(path.join(state, FILES.review), 'utf8')).waiting;
   check(`[service] over the day's cap, the next winner isn't built: it's on "needs Matt" with why`, second?.id === 2 && second.outcome === 'review' && svc.builder.log().length === 1 && waiting2.some((w) => w.kind === 'winner' && /cap/.test(w.why)) && JSON.parse(files().ideas).picked.state === 'held', J({ second, why: waiting2.at(-1)?.why }));
   // It carries on after a restart.
@@ -450,6 +533,369 @@ if (!skip.includes('service')) {
   check(`[service] a folder that isn't there (no build yet) is passed over`, !existsSync(missing));
   svc.clear();
   check(`[service] and its files can be taken away, which puts the stream back as it was`, !existsSync(path.join(out, 'ideas.json')) && !existsSync(path.join(out, 'vote.json')));
+}
+
+// ------------------------------------------------------------------ a busy chat: the line for the model, one idea a person, like with like
+
+if (!skip.includes('scale')) {
+  const out = folder('scale-out');
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  /** A stand-in that answers when it's let: `gate.open()` lets everything asked so far (and after) through. */
+  const gated = (say) => {
+    const inner = standIn(say);
+    let let_ = null;
+    let held = new Promise((r) => (let_ = r));
+    const ask = async (state, questions) => {
+      ask.flying++;
+      ask.most = Math.max(ask.most, ask.flying);
+      await held;
+      ask.flying--;
+      return inner(state, questions);
+    };
+    ask.flying = 0;
+    ask.most = 0;
+    ask.asked = inner.asked;
+    ask.open = () => let_();
+    ask.shut = () => (held = new Promise((r) => (let_ = r)));
+    return ask;
+  };
+  const sorts = (name, text) => {
+    const t = String(text).toLowerCase();
+    if (name === 'kind') return /^(lol|nice|hello|wow)/.test(t) ? 'chatter' : 'suggestion';
+    if (name === 'proposes') return /^(lol|nice|hello|wow)/.test(t) ? 0.05 : 0.97;
+    if (name === 'off_topic') return /burrito/.test(t) ? 0.95 : 0.03;
+    return undefined;
+  };
+  const make = (name, ask, more = {}) => new Service({ ask, state: folder(`scale-${name}`), out: [out], fresh: true, vote: { ...VOTE, every: 100, length: 60, result: 20 }, ...more });
+  const asks = (ask) => ask.asked.filter((a) => a.questions.kind).map((a) => a.state.message);
+
+  // What never reaches the model.
+  {
+    const ask = standIn(sorts);
+    const svc = make('quick', ask);
+    let t = 5_000_000;
+    const hear = (user, text) => svc.hear({ user, text, time: (t += 400) });
+    const a = await hear('u1', 'add seagulls at pier 7');
+    const n = asks(ask).length;
+    const b = await hear('u2', 'ADD SEAGULLS at Pier 7!!');
+    const c = await hear('u3', 'more gulls around pier 7 pls');
+    const d = await hear('u4', 'free skins here http://skins.example/claim');
+    const e = await hear('u5', 'how do I vote?');
+    const f = await hear('u6', '!2');
+    const g = await hear('u7', '😀😀');
+    check(`[scale] the same words again aren't put to the model again, nor the same idea in other words once it's open, nor spam, a question, a vote or an emoji`, a.type === 'accept' && n === 1 && asks(ask).length === 1 && b.merged && c.merged && d.type === 'drop' && e.type === 'ignore' && f.type === 'vote' && g.type === 'ignore' && Board.points(a.idea) === 3, J({ asked: asks(ask), types: [a, b, c, d, e, f, g].map((x) => x.type) }));
+    const h = await hear('u8', 'lol');
+    const i = await hear('u9', 'LOL');
+    check(`[scale] chatter is asked about once, and remembered`, h.type === 'ignore' && i.type === 'ignore' && asks(ask).filter((m) => /^lol$/i.test(m)).length === 1);
+    check(`[scale] the counts add up: everything heard is a vote, an idea, filtered, for Matt, or not read`, svc.counts.heard === 9 && svc.counts.votes + svc.counts.accepted + svc.counts.dropped + svc.counts.ignored + svc.counts.review + svc.counts.flooded + svc.counts.limited + svc.counts.shed === 9 - 1 + svc.counts.votes && svc.counts.asked === 2, J(svc.counts));
+  }
+
+  // One idea a person in two minutes.
+  {
+    const ask = standIn(sorts);
+    const svc = make('rate', ask);
+    const t0 = 7_000_000;
+    const first = await svc.hear({ user: 'ann', text: 'add a bench at pier 1', time: t0 });
+    const second = await svc.hear({ user: 'ann', text: 'add a kite at pier 3', time: t0 + 30e3 });
+    const other = await svc.hear({ user: 'bob', text: 'add a kite at pier 3', time: t0 + 31e3 });
+    const later = await svc.hear({ user: 'ann', text: 'add a kite at pier 3', time: t0 + RATE.within * 1000 + 1 });
+    check(`[rate] one idea is counted from a person in two minutes: their next isn't read until then`, RATE.within === 120 && first.type === 'accept' && second.type === 'rate' && other.type === 'accept' && later.type === 'accept' && later.merged && Board.points(later.idea) === 2 && asks(ask).length === 2, J([first.type, second.type, other.type, later.type]));
+    // Two of theirs waiting for the model at once: the first is counted.
+    const slow = gated(sorts);
+    const svc2 = make('rate2', slow);
+    const p1 = svc2.hear({ user: 'cat', text: 'add a dog in rudy park', time: t0 });
+    const p2 = svc2.hear({ user: 'cat', text: 'add pelicans at pier 1', time: t0 + 200 });
+    slow.open();
+    const [r1, r2] = await Promise.all([p1, p2]);
+    check(`[rate] and of two of theirs waiting at once, the first is the one counted`, r1.type === 'accept' && r2.type === 'rate' && svc2.board.open.length === 1 && svc2.counts.limited === 1, J([r1.type, r2.type]));
+  }
+
+  // The line: short, taken a few at a time, and never what's waited on.
+  {
+    const slow = gated(sorts);
+    const picks = [];
+    // (Chance, but the same chance every run.)
+    let seed = 12345;
+    const random = () => (picks.push(1), (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const svc = make('line', slow, { queue: { most: 10, batch: 4, stale: 600 }, random });
+    let t = 9_000_000;
+    const pending = [];
+    const t0 = performance.now();
+    for (let i = 0; i < 40; i++) pending.push(svc.hear({ user: `v${i}`, text: `please could there be something ${i} over by the water`, time: (t += 10) }));
+    const took = performance.now() - t0;
+    await wait(20);
+    check(`[queue] hearing never waits for the model: forty messages are taken in while it hasn't answered one`, took < 200 && slow.asked.length === 0 && slow.flying > 0, `${took.toFixed(1)} ms`);
+    check(`[queue] the first is put to the model at once (two questions' worth), and the rest wait`, slow.flying === 2 && svc.waiting === 10, J({ flying: slow.flying }));
+    check(`[queue] the line is never longer than its most; with it full, one of those waiting is let go for each that comes, by chance`, svc.waiting <= 10 && svc.counts.shed === 40 - 1 - 10 && picks.length === svc.counts.shed, J({ waiting: svc.waiting, shed: svc.counts.shed }));
+    // The same thing said by more people while it waits rides along: one asking.
+    const riders = [];
+    const waitingText = svc.line[3].text;
+    for (let i = 0; i < 5; i++) riders.push(svc.hear({ user: `r${i}`, text: waitingText.toUpperCase(), time: (t += 10) }));
+    check(`[queue] people saying what's already waiting ride along with it: the line's no longer`, svc.waiting <= 10 && svc.line[3].riders.length === 6);
+    slow.open();
+    const results = await Promise.all([...pending, ...riders]);
+    await svc.settled();
+    const by = (type) => results.filter((r) => r.type === type).length;
+    check(`[queue] then it's taken a few at a time: four messages with the model at once, never more`, slow.most === 4 * 2, J({ most: slow.most }));
+    check(`[queue] everyone gets an answer: let go unread, or the model's (here: nothing it can say in fixed words, so it's Matt's, once)`, by('shed') === 29 && by('review') === 16 && svc.waiting === 0 && svc.review.length === 11 && slow.asked.filter((a) => a.questions.kind).length === 11, J({ shed: by('shed'), review: by('review'), forMatt: svc.review.length }));
+    const gone = results.slice(0, 40).map((r) => r.type === 'shed');
+    check(`[queue] which were let go was by chance: not just the newest, and not just the oldest`, !gone[0] && gone.slice(1, 20).some(Boolean) && gone.slice(30).some(Boolean) && gone.slice(1, 20).some((g) => !g) && gone.slice(30).some((g) => !g), gone.map((g) => (g ? 'x' : '.')).join(''));
+    // What's waited too long is let go.
+    const slow2 = gated(sorts);
+    const svc2 = make('stale', slow2, { queue: { most: 10, batch: 1, stale: 0.05 } });
+    const late = [];
+    for (let i = 0; i < 4; i++) late.push(svc2.hear({ user: `s${i}`, text: `something else entirely number ${i} by the water`, time: (t += 10) }));
+    await wait(120);
+    slow2.open();
+    const lateResults = await Promise.all(late);
+    check(`[queue] and what's waited too long is let go: a late answer is no use to a live chat`, lateResults[0].type === 'review' && lateResults.slice(1).every((r) => r.type === 'shed' && /waited/.test(r.why)), J(lateResults.map((r) => r.type)));
+  }
+
+  // The model's down, and chat's busy.
+  {
+    const down = async () => {
+      throw new JevError('no answer');
+    };
+    const svc = make('down', down);
+    let t = 10_000_000;
+    const all = [];
+    for (let i = 0; i < 60; i++) all.push(svc.hear({ user: `d${i}`, text: i % 2 ? `add a bench at pier ${[1, 3, 5, 7, 9][i % 5]}` : `something or other number ${i} by the water`, time: (t += 10) }));
+    const res = await Promise.all(all);
+    await svc.settled();
+    const onDisk = () => JSON.parse(readFileSync(path.join(svc.dir, FILES.review), 'utf8')).waiting.length;
+    const before = onDisk();
+    svc.flush();
+    check(`[queue] with the model down nothing is accepted: what was read is Matt's (each idea once), and the list is written in one go, not a message at a time`, res.every((r) => r.type === 'review' || r.type === 'shed') && svc.board.open.length === 0 && svc.review.length <= 35 && svc.review.filter((e) => e.key === 'bench@Pier 1').length === 1 && before < svc.review.length && onDisk() === svc.review.length, J({ listed: svc.review.length, first: before, types: [...new Set(res.map((r) => r.type))] }));
+  }
+
+  // With the model busy, a word or two that names nothing is taken for chatter.
+  {
+    const slow = gated(sorts);
+    const svc = make('busy', slow, { queue: { most: 6, batch: 1, stale: 600 } });
+    let t = 11_000_000;
+    const waiting = [];
+    for (let i = 0; i < 4; i++) waiting.push(svc.hear({ user: `w${i}`, text: `a long message about nothing much at all number ${i}`, time: (t += 10) }));
+    const quick = await svc.hear({ user: 'q1', text: 'pog pog', time: (t += 10) });
+    const named = svc.hear({ user: 'q2', text: 'more fog', time: (t += 10) });
+    check(`[queue] with the line half full, a word or two that names nothing on the map is taken for chatter unasked; one that names something still waits its turn`, quick.type === 'ignore' && svc.line.some((e) => e.text === 'more fog'));
+    slow.open();
+    await Promise.all([...waiting, named]);
+  }
+
+  // Like with like, where the words don't say so: the model's asked.
+  {
+    const ask = standIn((name, text) => (name === 'same' ? 0.9 : sorts(name, text)));
+    const same = ask;
+    const svc = make('meaning', ask, { meaning: { ...MEANING, maybe: 0.2 } });
+    let t = 13_000_000;
+    const hear = (user, text) => svc.hear({ user, text, time: (t += 400) });
+    const a = await hear('m1', 'add trees in the plaza');
+    const near = await hear('m0', 'the plaza could really do with leafy trees overhead in summer for everyone');
+    check(`[meaning] the same thing in the same place with a lot else said is that idea, with no need to ask`, near.merged && near.idea === a.idea && same.asked.filter((x) => x.questions.same).length === 0);
+    const b = await hear('m2', 'some shade in the plaza');
+    const sameAsked = same.asked.filter((x) => x.questions.same);
+    check(`[meaning] a suggestion that can't be said in fixed words, and may be an idea that's open, is put to the model beside it: "the same thing?"`, !present('some shade in the plaza').title && sameAsked.length === 1 && sameAsked[0].state.first === 'Add a few trees in Harry Bridges Plaza' && sameAsked[0].state.second === 'some shade in the plaza' && J(Object.keys(SAME_QUESTION)) === '["same"]' && SAME_QUESTION.same.type === 'noul', J(sameAsked.map((x) => x.state)));
+    check(`[meaning] yes: it's one more for that idea, and its own words go nowhere near the screen`, b.type === 'accept' && b.merged && b.idea === a.idea && Board.points(a.idea) === 3 && !J(svc.shown().ideas).includes('shade'), J([b.type, b.merged]));
+    const b2 = await hear('m3', 'Some shade, in the plaza!');
+    check(`[meaning] and it's asked once: the next to say it is one more, unasked`, b2.merged && b2.idea === a.idea && same.asked.filter((x) => x.questions.same).length === 1 && Board.points(a.idea) === 4);
+    const no = standIn((name, text) => (name === 'same' ? 0.2 : sorts(name, text)));
+    const svc2 = make('meaning2', no, { meaning: { ...MEANING, maybe: 0.2 } });
+    await svc2.hear({ user: 'm1', text: 'add trees in the plaza', time: t });
+    const c = await svc2.hear({ user: 'm2', text: 'some shade in the plaza', time: t + 1 });
+    const d = await svc2.hear({ user: 'm3', text: 'Some shade, in the plaza!', time: t + 2 });
+    check(`[meaning] no: it's neither that idea nor one of its own (it has no fixed words). It's Matt's to read, once however many say it`, c.type === 'review' && d.type === 'review' && svc2.board.open.length === 1 && svc2.review.length === 1 && Board.points(svc2.board.open[0]) === 1, J([c.type, d.type, svc2.review.length]));
+    check(`[meaning] the bar is high on purpose: the model has to be sure (${MEANING.agree}) before two are one`, MEANING.agree >= 0.7 && MEANING.same >= 0.6 && MEANING.maybe < MEANING.same);
+  }
+
+  // A round's numbers, the feed, and the backlog over time.
+  {
+    const ask = standIn(sorts);
+    const svc = make('rounds', ask, { backlog: { ...BACKLOG, expire: 3600 }, vote: { ...VOTE, every: 300, length: 60, result: 20, least: 2 } });
+    let t = 20_000_000;
+    const hear = (user, text) => svc.hear({ user, text, time: (t += 200) });
+    const asksFor = [['add seagulls at pier 7', 5], ['add a bench at the ferry building', 4], ['add a kite at pier 3', 3], ['add a fountain in the plaza', 2], ['add pelicans at pier 1', 1]];
+    let u = 0;
+    for (const [text, n] of asksFor) for (let i = 0; i < n; i++) await hear(`p${u++}`, text);
+    const pelicanAt = t;
+    await hear('c1', 'lol');
+    await hear('c2', 'best burrito in the mission?');
+    await hear('c3', 'free skins here http://skins.example/claim');
+    svc.tick(t);
+    const page = () => JSON.parse(readFileSync(path.join(out, 'ideas.json'), 'utf8'));
+    svc.write(t, true);
+    let f = page();
+    check(`[feed] the page is given the round's numbers: ideas counted, how many they came to, and what was read and wasn't one`, f.counts.round.ideas === 15 && f.counts.round.distinct === 5 && f.counts.round.filtered === 3 && f.counts.ideas === 5 && f.counts.filtered === 3, J(f.counts));
+    check(`[feed] and what's coming in: one line an idea, the last spoken up for first, with how many are behind it`, J(f.feed.map((x) => [x.summary, x.count])) === J([['Pelicans at Pier 1', 1], ['Fountain in Harry Bridges Plaza', 2], ['Kite at Pier 3', 3], ['Bench at the Ferry Building', 4], ['Seagulls at Pier 7', 5]]) && f.feed.every((x) => J(Object.keys(x)) === '["id","summary","count"]'), J(f.feed));
+    check(`[privacy] the feed has no name, no hash, and nothing as it was typed`, !/p\d+"|add seagulls|add a bench|burrito|skins|lol/.test(J(f.feed)) && !Array.from({ length: u }, (_, i) => svc.who(`p${i}`)).some((h) => J(f).includes(h)));
+    svc.tick((t += 301e3));
+    const round = svc.rounds.round;
+    check(`[backlog] every round the top three go to the vote, and the rest stay`, svc.rounds.open && J(round.options.map((o) => o.title)) === J(['Add a few seagulls at Pier 7', 'Add a bench at the Ferry Building', 'Add a kite at Pier 3']) && svc.board.open.length === 5);
+    f = page();
+    check(`[feed] a round's numbers start again when it opens`, f.counts.round.ideas === 0 && f.counts.round.distinct === 0 && f.counts.round.filtered === 0 && f.counts.suggestions === 15);
+    // The fountain gathers support while the vote's on; the vote's winner goes; the fountain's in the next.
+    for (let i = 0; i < 6; i++) await hear(`late${i}`, 'a water feature in harry bridges plaza');
+    for (let i = 0; i < 3; i++) await hear(`voter${i}`, '!1');
+    await hear('voter9', '!3');
+    svc.tick((t += 61e3));
+    await svc.settled();
+    const fountain = svc.board.open.find((i) => i.summary === 'Fountain in Harry Bridges Plaza');
+    const kite = svc.board.open.find((i) => i.summary === 'Kite at Pier 3');
+    check(`[backlog] what wasn't in the vote gathers support meanwhile; what lost keeps its own, and its voters'`, Board.points(fountain) === 8 && Board.points(kite) === 4 && svc.board.open.length === 4 && !svc.board.open.some((i) => i.summary === 'Seagulls at Pier 7'), J(svc.board.open.map((i) => [i.summary, i.count])));
+    svc.tick((t += 25e3));
+    svc.tick((t += 300e3));
+    check(`[backlog] so a popular idea rises: it leads the next round`, svc.rounds.open && svc.rounds.round.id === 2 && svc.rounds.round.options[0].title === 'Add a fountain in Harry Bridges Plaza', J(svc.rounds.round?.options.map((o) => o.title)));
+    // Nobody mentions the pelicans again.
+    await hear('late9', 'add a bench at the ferry building');
+    svc.tick((t = pelicanAt + 3600e3 - 30e3));
+    await svc.settled();
+    const before = svc.board.open.map((i) => i.summary);
+    svc.tick((t = pelicanAt + 3600e3 + 30e3));
+    check(`[backlog] and an idea nobody's mentioned for its hours is gone, while one that was mentioned isn't`, before.includes('Pelicans at Pier 1') && !svc.board.open.some((i) => i.summary === 'Pelicans at Pier 1') && svc.board.open.some((i) => i.summary === 'Bench at the Ferry Building'), J({ before, after: svc.board.open.map((i) => i.summary) }));
+    check(`[backlog] hours, not minutes: ${BACKLOG.expire / 3600} of them, and support halves every ${BACKLOG.half / 60} minutes`, BACKLOG.expire >= 2 * 3600 && BACKLOG.expire <= 6 * 3600 && BACKLOG.half >= 600 && QUEUE.most >= 16 && QUEUE.batch >= 2);
+    svc.clear();
+  }
+}
+
+// ------------------------------------------------------------------ a busy chat, for real: twenty a second
+
+if (!skip.includes('load')) {
+  const out = folder('load-out');
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const every = everyAsk();
+  check(`[load] the made-up busy chat asks for sixteen things, ${every.length} ways; each way comes to the idea it was meant as`, every.length > 500 && every.every(([text, means]) => present(text).key === means) && new Set(every.map((e) => e[1])).size === 16);
+  /** A model as slow as the real one: a request at a time, 110 ms each (two a message: a quarter of a second). It sorts by what the flood meant. */
+  const slowModel = (flood) => {
+    let chain = Promise.resolve();
+    const inner = standIn((name, text) => {
+      const kind = flood.truth.get(text)?.kind ?? 'chatter';
+      if (name === 'kind') return kind === 'idea' ? 'suggestion' : kind === 'question' ? 'question' : 'chatter';
+      if (name === 'proposes') return kind === 'idea' ? 0.97 : 0.04;
+      if (name === 'spam') return kind === 'spam' ? 0.95 : 0.03;
+      if (name === 'off_topic') return kind === 'off' ? 0.95 : 0.03;
+      return undefined;
+    });
+    const ask = (state, questions) => {
+      const mine = chain.then(() => wait(110)).then(() => inner(state, questions));
+      chain = mine.catch(() => {});
+      return mine;
+    };
+    ask.asked = inner.asked;
+    return ask;
+  };
+  const run = async (name, { rate, seconds, viewers }) => {
+    const flood = new Flood({ rate, viewers, seed: 5 });
+    const ask = slowModel(flood);
+    const svc = new Service({ ask, state: folder(`load-${name}`), out: [out], fresh: true, vote: { ...VOTE, every: 3600 } });
+    const sent = [];
+    const results = [];
+    let worst = 0;
+    let longest = 0;
+    let lag = 0;
+    let beat = performance.now();
+    const pulse = setInterval(() => {
+      lag = Math.max(lag, performance.now() - beat - 20);
+      beat = performance.now();
+    }, 20);
+    const clock = setInterval(() => svc.tick(), 500);
+    let line = 0;
+    const started = performance.now();
+    flood.start((m) => {
+      const t0 = performance.now();
+      const done = svc.hear(m);
+      worst = Math.max(worst, performance.now() - t0);
+      line = Math.max(line, svc.waiting);
+      sent.push({ ...m, means: flood.truth.get(m.text).means, kind: flood.truth.get(m.text).kind });
+      const at = performance.now();
+      done.then((r) => {
+        longest = Math.max(longest, performance.now() - at);
+        results.push({ ...r, user: m.user, text: m.text, time: m.time });
+      });
+    });
+    await wait(seconds * 1000);
+    flood.stop();
+    const took = (performance.now() - started) / 1000;
+    await svc.settled();
+    await wait(30);
+    clearInterval(pulse);
+    clearInterval(clock);
+    svc.write(Date.now(), true);
+    return { flood, svc, ask, sent, results, worst, longest, lag, line, took };
+  };
+
+  // Twenty a second, for fifteen seconds.
+  {
+    const r = await run('twenty', { rate: 20, seconds: 15, viewers: 1500 });
+    const { svc, sent, results } = r;
+    const c = svc.counts;
+    const by = (type) => results.filter((x) => x.type === type).length;
+    console.log(`     [load] 20/s for ${r.took.toFixed(1)} s: ${sent.length} heard; ${c.accepted} ideas counted into ${svc.board.open.length} (${c.merged} for one that was there), ${c.dropped + c.ignored} filtered, ${c.review} for Matt, ${c.limited + c.flooded} not read (one person, too soon), ${c.shed} let go unread; ${c.asked} put to the model (${((c.asked / sent.length) * 100).toFixed(0)}%); the line at most ${r.line}; hearing one took ${r.worst.toFixed(2)} ms at most; everything else was held up ${r.lag.toFixed(0)} ms at most; the slowest answer ${(r.longest / 1000).toFixed(1)} s`);
+    check(`[load] at twenty a second it's all heard: about ${15 * 20} messages in fifteen seconds`, sent.length > 15 * 20 * 0.9 && c.heard === sent.length && results.length === sent.length, `${sent.length}`);
+    check(`[load] hearing a message takes no time to speak of, whatever the model's doing`, r.worst < 25 && r.lag < 150, `${r.worst.toFixed(2)} ms at most; held up ${r.lag.toFixed(0)} ms at most`);
+    check(`[load] the model is asked about a small part of it; the rest is settled without`, c.asked < sent.length * 0.4 && c.asked <= 15 / 0.22 + 8, `${c.asked} of ${sent.length}`);
+    check(`[load] the line stays short, and nothing waits long for its answer`, r.line <= QUEUE.most && r.longest < (QUEUE.stale + 5) * 1000, `${r.line} at most; ${(r.longest / 1000).toFixed(1)} s`);
+    check(`[load] everything is accounted for`, by('accept') === c.accepted && by('accept') + by('drop') + by('ignore') + by('review') + by('rate') + by('flood') + by('shed') === sent.length && by('shed') === c.shed && by('rate') + by('flood') === c.limited + c.flooded, J({ accept: by('accept'), drop: by('drop'), ignore: by('ignore'), review: by('review'), rate: by('rate'), flood: by('flood'), shed: by('shed') }));
+    // The merge counts.
+    const open = svc.board.open;
+    const meant = new Map();
+    for (const m of sent) if (m.kind === 'idea') meant.set(m.means, (meant.get(m.means) ?? new Set()).add(m.user));
+    const counted = new Map();
+    for (const x of results) if (x.type === 'accept') counted.set(x.idea.key, (counted.get(x.idea.key) ?? new Set()).add(x.user));
+    check(`[load] like with like: an idea a thing asked for, never two for the same thing`, open.length <= meant.size && new Set(open.map((i) => i.key)).size === open.length && open.every((i) => meant.has(i.key)), `${open.length} ideas of ${meant.size} things asked for`);
+    check(`[load] an idea's count is the different people counted for it: no more than asked for it, and nobody twice`, open.every((i) => Board.points(i) === counted.get(i.key).size && Board.points(i) <= meant.get(i.key).size && Board.points(i) === Object.keys(i.supporters).length), J(open.map((i) => [i.summary, Board.points(i), meant.get(i.key).size])));
+    check(`[load] nothing asked for one thing was counted for another`, results.every((x) => x.type !== 'accept' || x.idea.key === r.flood.truth.get(x.text).means) && results.every((x) => x.type !== 'accept' || r.flood.truth.get(x.text).kind === 'idea'));
+    const asked = [...meant].sort((a, b) => b[1].size - a[1].size).map(([k]) => k);
+    const ranked = [...open].sort((a, b) => Board.points(b) - Board.points(a)).map((i) => i.key);
+    check(`[load] what most people asked for has most behind it`, ranked.slice(0, 3).every((k) => asked.slice(0, 5).includes(k)) && Board.points(open.find((i) => i.key === ranked[0])) >= 10, J(ranked.slice(0, 3)));
+    const people = new Map();
+    let twice = 0;
+    for (const x of results.filter((y) => y.type === 'accept').sort((a, b) => a.time - b.time)) {
+      if (people.has(x.user) && x.time - people.get(x.user) < RATE.within * 1000) twice++;
+      people.set(x.user, x.time);
+    }
+    check(`[load] and nobody had two ideas counted inside two minutes`, twice === 0 && people.size === c.accepted);
+    const f = JSON.parse(readFileSync(path.join(out, 'ideas.json'), 'utf8'));
+    check(`[load] the page's file stays small, and has the feed and the round's numbers in it`, J(f).length < 8000 && f.feed.length <= 14 && f.feed.length >= 8 && f.counts.round.ideas === c.accepted && f.counts.round.distinct === open.length && f.counts.round.filtered === c.dropped + c.ignored && f.counts.skipped === c.limited + c.flooded + c.shed, `${J(f).length} bytes; ${J(f.counts.round)}`);
+    check(`[privacy] and nothing in it is a name or what anyone typed`, !/viewer_\d/.test(J(f)) && !sent.some((m) => m.text.length > 8 && J(f).toLowerCase().includes(m.text.toLowerCase())) && !sent.slice(0, 200).some((m) => J(f).includes(svc.who(m.user))));
+    svc.clear();
+  }
+
+  // Far more than it can read: four hundred a second, nearly all of it new to it.
+  {
+    const flood = new Flood({ rate: 400, viewers: 20000, seed: 9 });
+    const ask = slowModel(flood);
+    const svc = new Service({ ask, state: folder('load-burst'), out: [out], fresh: true, vote: { ...VOTE, every: 3600 }, queue: { stale: 3 } });
+    let n = 0;
+    let worst = 0;
+    let line = 0;
+    let lag = 0;
+    let beat = performance.now();
+    const results = [];
+    const pulse = setInterval(() => {
+      lag = Math.max(lag, performance.now() - beat - 20);
+      beat = performance.now();
+    }, 20);
+    flood.start((m) => {
+      // (Every one worded differently, so none is known and none rides along.)
+      const text = m.text.length > 12 && flood.truth.get(m.text).kind !== 'idea' ? `${m.text} ${n}` : m.text;
+      n++;
+      const t0 = performance.now();
+      svc.hear({ ...m, text }).then((x) => results.push(x));
+      worst = Math.max(worst, performance.now() - t0);
+      line = Math.max(line, svc.waiting);
+    });
+    await wait(4000);
+    flood.stop();
+    const stopped = performance.now();
+    await svc.settled();
+    const drained = (performance.now() - stopped) / 1000;
+    clearInterval(pulse);
+    const c = svc.counts;
+    console.log(`     [load] 400/s for 4 s: ${n} heard; ${c.accepted} ideas counted into ${svc.board.open.length}, ${c.dropped + c.ignored} filtered, ${c.shed} let go unread, ${c.asked} put to the model; the line at most ${line}; hearing one took ${worst.toFixed(2)} ms at most; held up ${lag.toFixed(0)} ms at most; done ${drained.toFixed(1)} s after the last message`);
+    check(`[load] swamped, it lets most of what it can't read go, at random, rather than fall behind`, n > 1200 && c.shed > 100 && line <= QUEUE.most && results.length === n && c.asked < 60, J({ heard: n, shed: c.shed, asked: c.asked, line }));
+    check(`[load] and is still quick to hear, and done within seconds of the last message`, worst < 25 && lag < 200 && drained < 12, `${worst.toFixed(2)} ms; held up ${lag.toFixed(0)} ms; done in ${drained.toFixed(1)} s`);
+    check(`[load] what it did count is still right: ideas for the things asked for, each once a person`, svc.board.open.length <= 16 && svc.board.open.every((i) => Board.points(i) === Object.keys(i.supporters).length) && c.accepted > 50, J(svc.board.top(4).map((i) => [i.summary, i.count])));
+    svc.clear();
+  }
 }
 
 // ------------------------------------------------------------------ where chat comes from

@@ -59,9 +59,18 @@ const EACH = 8;
  * is up; how many ideas the board lists.
  */
 const CHAT = { poll: 2, look: 10, gone: 20 };
-const CARDS = ['changed', 'board', 'now', 'how'];
-const CARD = { changed: BUILD, board: 20, now: 12, how: 14 };
+const CARDS = ['changed', 'feed', 'board', 'now', 'how'];
+const CARD = { changed: BUILD, feed: 24, board: 20, now: 12, how: 14 };
 const TOP = 6;
+/**
+ * "Ideas coming in": how many lines it lists, how many may come in at a reading of the files
+ * once it's full, and how many of the counts that went up are marked for a moment. (One, and
+ * two: however fast chat goes, a line slides in every couple of seconds at most, and the rest of
+ * what happens is counts going up where they are.)
+ */
+const FEED = { most: 8, each: 1, marked: 2 };
+const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const figure = (n) => Math.max(0, Math.round(n) || 0).toLocaleString('en-US');
 const clock = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -123,8 +132,9 @@ export class Overlay {
     this.next = el('p', 'so-next', changed);
     this.next.hidden = true;
     this.cards = { changed };
-    for (const name of ['vote', 'board', 'now', 'how']) this.cards[name] = el('div', `so-card so-${name}`, this.side);
+    for (const name of ['vote', 'feed', 'board', 'now', 'how']) this.cards[name] = el('div', `so-card so-${name}`, this.side);
     this._howTo();
+    this._feedCard();
     // Over the walk, when it's Matt walking (Stream.js: host mode).
     this.tag = el('p', 'so-host', this.root);
     this.tag.textContent = 'Host driving';
@@ -232,7 +242,7 @@ export class Overlay {
     return this.chat.live && this.chat.vote?.state === 'open';
   }
 
-  /** Holds the panel on one card ('changed', 'vote', 'board', 'now', 'how'), or lets it go round again (''). For the checks, and for looking. */
+  /** Holds the panel on one card ('changed', 'vote', 'feed', 'board', 'now', 'how'), or lets it go round again (''). For the checks, and for looking. */
   pin(card = '') {
     this._pinned = this.cards[card] ? card : '';
     this._cardAt = -Infinity;
@@ -305,7 +315,10 @@ export class Overlay {
     const c = this.chat;
     if (c.live === on) return;
     c.live = on;
-    if (!on) c.vote = c.ideas = null;
+    if (!on) {
+      c.vote = c.ideas = null;
+      this._feedClear();
+    }
     this.state.chat = { live: on, ideas: 0, round: null };
     this._cardAt = -Infinity;
     // (With chat going there's a panel even if there are no builds to show in it.)
@@ -334,6 +347,122 @@ export class Overlay {
     el('p', 'so-foot', card).textContent = 'Keep it on the waterfront, from the Ferry Building to Pier 39. No names, logos or writing.';
   }
 
+  // "Ideas coming in": what chat's suggesting, as the service has put it into its own fixed words.
+
+  _feedCard() {
+    const card = this.cards.feed;
+    el('h2', 'so-head', card).textContent = 'Ideas coming in';
+    const stats = el('dl', 'so-stats', card);
+    this.figures = {};
+    for (const [name, label] of [
+      ['ideas', 'ideas this round'],
+      ['distinct', 'distinct'],
+      ['filtered', 'filtered out'],
+    ]) {
+      const cell = el('div', '', stats);
+      this.figures[name] = el('dd', '', cell);
+      this.figures[name].textContent = '0';
+      el('dt', '', cell).textContent = label;
+    }
+    // (The lines are one sheet that slides down behind a window when a new one comes in on top: nothing else moves.)
+    this.feedList = el('ol', 'so-rows', el('div', 'so-lines', card));
+    this.feedFoot = el('p', 'so-foot', card);
+    /** The lines that are up, the top one first: [{ id, summary, count, node, text, times }]. And how many each idea had when it was last up. */
+    this.rows = [];
+    this._was = new Map();
+  }
+
+  _feedClear() {
+    for (const row of this.rows ?? []) row.node.remove();
+    this.rows = [];
+    this._was?.clear();
+  }
+
+  /** A line of the feed as it may be shown: the service's fixed words, with no address in them, no long number, nothing of upstairs. '' if it can't be. */
+  _line(text) {
+    const t = this._title(String(text ?? '').slice(0, 64));
+    return t && !/\d{3,}/.test(t) ? t : '';
+  }
+
+  /**
+   * The feed, from what was last read. A line that's up has its count changed where it is; an idea
+   * that isn't up (new, or back with more behind it) slides in at the top, and the bottom line goes.
+   */
+  _feedDraw(file) {
+    const lines = [];
+    const ids = new Set();
+    for (const i of Array.isArray(file?.feed) ? file.feed : []) {
+      const id = typeof i?.id === 'string' ? i.id.slice(0, 24) : '';
+      const summary = this._line(i?.summary);
+      if (!id || !summary || ids.has(id)) continue;
+      ids.add(id);
+      lines.push({ id, summary, count: Math.max(1, Math.round(i.count) || 1) });
+    }
+    const rose = [];
+    for (const row of this.rows) {
+      const line = lines.find((l) => l.id === row.id);
+      if (!line) continue;
+      if (line.summary !== row.summary) row.text.textContent = row.summary = line.summary;
+      if (line.count === row.count) continue;
+      if (line.count > row.count) rose.push([line.count - row.count, row]);
+      this._feedCount(row, line.count);
+    }
+    // (The ones that rose most are marked for a moment: all of them, in a busy chat, would be all of them all the time.)
+    for (const [, row] of rose.sort((x, y) => y[0] - x[0]).slice(0, FEED.marked)) this._feedMark(row);
+    // What isn't up. The never seen come in the order they came, so the latest ends on top; with none of those, whatever's gained most since it was last up.
+    const up = new Set(this.rows.map((r) => r.id));
+    const waiting = lines.filter((l) => !up.has(l.id) && l.count > (this._was.get(l.id) ?? 0));
+    const fresh = waiting.filter((l) => !this._was.has(l.id)).reverse();
+    const back = waiting.filter((l) => this._was.has(l.id)).sort((x, y) => y.count - this._was.get(y.id) - (x.count - this._was.get(x.id)));
+    const first = !this.rows.length;
+    const room = Math.max(0, FEED.most - this.rows.length);
+    const take = (first ? fresh.slice(-FEED.most) : [...fresh, ...back].slice(0, Math.max(FEED.each, Math.min(room, 3))));
+    for (const line of take) this._feedIn(line, !first);
+    while (this.rows.length > FEED.most) {
+      const row = this.rows.pop();
+      this._was.set(row.id, row.count);
+      row.node.classList.add('out');
+      setTimeout(() => row.node.remove(), 350);
+    }
+    if (this._was.size > 400) this._was = new Map([...this._was].slice(-200));
+
+    const r = file?.counts?.round;
+    const stats = { ideas: r?.ideas ?? file?.counts?.suggestions, distinct: r?.distinct ?? file?.counts?.ideas, filtered: r?.filtered ?? file?.counts?.filtered };
+    for (const name of Object.keys(this.figures)) this._set(this.figures[name], figure(stats[name]));
+    return { rows: this.rows.map((row) => ({ summary: row.summary, count: row.count, marked: row.marked ?? 0 })), stats: Object.fromEntries(Object.keys(this.figures).map((k) => [k, Math.max(0, Math.round(stats[k]) || 0)])) };
+  }
+
+  _feedIn(line, slide) {
+    const node = document.createElement('li');
+    const text = el('span', 'so-line', node);
+    text.textContent = line.summary;
+    const times = el('b', 'so-times', node);
+    const row = { ...line, node, text, times, count: 0 };
+    this._feedCount(row, line.count);
+    this.feedList.prepend(node);
+    this.rows.unshift(row);
+    if (!slide || calm() || !node.animate) return;
+    // The sheet starts a line's height up and slides down to where it belongs; the new line comes into sight as it does.
+    const h = node.offsetHeight;
+    this.feedList.animate([{ transform: `translateY(${-h}px)` }, { transform: 'none' }], { duration: 450, easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)' });
+    node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: 'ease-out' });
+  }
+
+  /** "×14": how many are behind a line, said once there's more than one. */
+  _feedCount(row, n) {
+    row.count = n;
+    const text = n > 1 ? `×${figure(n)}` : '';
+    if (row.times.textContent !== text) row.times.textContent = text;
+  }
+
+  /** A count that's just gone up, marked for a moment. */
+  _feedMark(row) {
+    row.marked = (row.marked ?? 0) + 1;
+    if (calm() || !row.times.animate) return;
+    row.mark?.cancel();
+    row.mark = row.times.animate([{ color: '#ffd21f', transform: 'scale(1.2)' }, { color: '#c3d0cb', transform: 'none' }], { duration: 700, easing: 'ease-out' });
+  }
+
   /** The chat's cards, drawn from what was last read. (Only what's changed is touched.) */
   _chatDraw() {
     const c = this.chat;
@@ -350,7 +479,7 @@ export class Overlay {
       const card = this.cards.board;
       card.textContent = '';
       el('h2', 'so-head', card).textContent = "Chat's ideas";
-      el('p', 'so-sub', card).textContent = 'One point for everyone who asked, one for every vote';
+      el('p', 'so-sub', card).textContent = 'One point for everyone behind an idea';
       const list = el('ol', 'so-ideas', card);
       for (const [n, idea] of ideas.entries()) {
         const li = el('li', '', list);
@@ -409,8 +538,9 @@ export class Overlay {
         }
       }
     }
-    this._has = { changed: this.entries.length > 0, board: ideas.length > 0, now: !!picked, how: true, vote: !!v };
-    this.state.chat = { live: true, ideas: total, shown: ideas.length, round: v ? { id: v.id, open: v.state === 'open', options: v.options, total: v.options.reduce((a, o) => a + o.votes, 0), winner: v.winner, outcome: v.outcome } : null, picked: picked?.title ?? '' };
+    const feed = this._feedDraw(c.ideas);
+    this._has = { changed: this.entries.length > 0, feed: feed.rows.length > 0, board: ideas.length > 0, now: !!picked, how: true, vote: !!v };
+    this.state.chat = { live: true, ideas: total, shown: ideas.length, feed, round: v ? { id: v.id, open: v.state === 'open', options: v.options, total: v.options.reduce((a, o) => a + o.votes, 0), winner: v.winner, outcome: v.outcome } : null, picked: picked?.title ?? '' };
     this._feet(performance.now() / 1000);
   }
 
@@ -463,6 +593,10 @@ export class Overlay {
       const next = Date.parse(c.ideas?.round?.next) - Date.parse(c.ideas?.updated);
       const n = this.state.chat.ideas;
       this._set(this.boardFoot, `${count(n, 'idea')} so far${Number.isFinite(next) ? `. Next vote in ${clock(Math.max(0, next / 1000 - since))}` : ''}`);
+    }
+    if (this.feedFoot) {
+      const next = Date.parse(c.ideas?.round?.next) - Date.parse(c.ideas?.updated);
+      this._set(this.feedFoot, `The top three go to a vote${Number.isFinite(next) ? `. Next in ${clock(Math.max(0, next / 1000 - since))}` : ''}`);
     }
   }
 

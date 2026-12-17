@@ -75,8 +75,38 @@ export const AUTO = {
   cap: env('CHAT_AUTOBUILD_CAP', 3),
 };
 
-/** One person can't fill the board: at most this many suggestions are read from them in this long (s). */
+/** One person can't fill the board: at most this many messages are read from them in this long (s). */
 export const FLOOD = { most: 4, within: 120 };
+
+/** And one idea is counted from each person in this long (s): what else they suggest in that time isn't read at all. */
+export const RATE = { ideas: 1, within: env('CHAT_IDEA_EVERY', 120) };
+
+/**
+ * The backlog: the ideas that are open. They're ranked by how many different people are behind
+ * each, a person counting for less the longer ago they spoke up (half as much after `half`
+ * seconds). An idea nobody's mentioned for `expire` seconds goes; and if there are ever more than
+ * `most`, the ones with least behind them go. What chat has picked isn't taken as a new idea again
+ * for `rest` seconds: it's been picked.
+ */
+export const BACKLOG = { half: env('CHAT_SUPPORT_HALF', 30 * 60), expire: env('CHAT_IDEA_EXPIRE', 3 * 3600), most: 300, rest: env('CHAT_PICKED_REST', 3 * 3600) };
+
+/**
+ * Keeping up with a busy chat. The model is the slow part (a second or so a message), so it's off
+ * the path a message comes in on: what needs it waits in a line, and is taken `batch` at a time.
+ * The line holds at most `most`; with it full, one of those waiting (any of them, by chance) is
+ * let go for each that arrives, and anything that's waited longer than `stale` seconds is let go
+ * too. So a flood costs some of what was said, never the time it takes to hear what's said next.
+ * A verdict is remembered for `remember` seconds: the same words again aren't asked about again.
+ */
+export const QUEUE = { most: env('CHAT_QUEUE_MOST', 24), batch: env('CHAT_QUEUE_BATCH', 4), stale: env('CHAT_QUEUE_STALE', 30), remember: 600, verdicts: 4000 };
+
+/**
+ * Like with like, by what's meant. Two suggestions are one idea if they come to the same fixed
+ * parts (the same thing in the same place); or their words are at least `same` alike; or, for one
+ * that can't be put into fixed parts at all, they're at least `maybe` alike and the decision model
+ * says (at least `agree`) they ask for the same thing.
+ */
+export const MEANING = { same: 0.6, maybe: 0.3, agree: 0.7 };
 
 export const PATHS = {
   /** What the service keeps to itself: who has voted (as hashes), what needs Matt, every decision, the briefs. Not in git, not served. */

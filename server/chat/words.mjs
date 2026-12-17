@@ -13,25 +13,30 @@
  * "leave it out", never something built.
  */
 
-/** [one, many, how chat says it]. Looked for in this order, each in what the ones before have left: "palm tree" before "tree". */
+/**
+ * [one, many, how chat says it, what a one-line summary calls them (if not `many`)]. Looked for in
+ * this order, each in what the ones before have left: "palm tree" before "tree". The ways of saying
+ * it are where two suggestions that mean the same thing become the same idea: "somewhere to sit"
+ * is a bench, "gulls" are seagulls.
+ */
 export const OBJECTS = [
   ['palm tree', 'palm trees', /\bpalm(?: ?trees?)?\b|\bpalms\b/],
   ['tree', 'trees', /\btrees?\b/],
   ['picnic table', 'picnic tables', /\bpicnic (?:tables?|benches|bench)\b/],
-  ['bench', 'benches', /\bbench(?:es)?\b|\bseats?\b|\bseating\b/],
-  ['planter', 'planters', /\bplanters?\b|\bflower ?(?:beds?|pots?|box(?:es)?)\b|\bflowers?\b|\b(?:potted )?plants?\b/],
-  ['string of lights', 'strings of lights', /\b(?:string|fairy|festoon) ?lights?\b/],
+  ['bench', 'benches', /\bbench(?:es)?\b|\bseats?\b|\bseating\b|\bchairs?\b|\b(?:somewhere|some ?place|a place|places|a spot|spots|room) to (?:sit|rest)(?: down)?\b/],
+  ['planter', 'planters', /\bplanters?\b|\bflower ?(?:beds?|pots?|box(?:es)?)\b|\bflowers?\b|\b(?:potted )?plants?\b|\bgreenery\b/],
+  ['string of lights', 'strings of lights', /\b(?:string|fairy|festoon) ?lights?\b/, 'string lights'],
   ['street lamp', 'street lamps', /\b(?:street ?)?lamps?(?: ?posts?)?\b|\bstreet ?lights?\b|\blanterns?\b/],
-  ['bike rack', 'bike racks', /\b(?:bike|bicycle) ?racks?\b/],
+  ['bike rack', 'bike racks', /\b(?:bike|bicycle) ?(?:racks?|parking|stands?)\b|\b(?:somewhere|a place|places|a spot) to (?:lock|park|leave)(?: up)? (?:my |your |a |the )?(?:bikes?|bicycles?)\b/],
   ['bicycle', 'bicycles', /\bbikes?\b|\bbicycles?\b/],
-  ['seagull', 'seagulls', /\b(?:sea ?)?gulls?\b/],
+  ['seagull', 'seagulls', /\b(?:sea ?)?gulls?\b|\bsea ?birds?\b/],
   ['pigeon', 'pigeons', /\bpigeons?\b/],
   ['pelican', 'pelicans', /\bpelicans?\b/],
   ['sea lion', 'sea lions', /\bsea ?lions?\b|\bseals?\b/],
+  ['food cart', 'food carts', /\b(?:food|coffee|hot ?dog|taco|ice ?cream|pretzel|churro|snack|fruit|lemonade) ?(?:carts?|trucks?|stands?|stalls?|kiosks?|vendors?|sellers?)\b|\bhot ?dogs?\b|\bstreet food\b/],
   ['dog', 'dogs', /\bdogs?\b|\bdoggos?\b|\bpupp(?:y|ies)\b/],
   ['cat', 'cats', /\bcats?\b|\bkittens?\b/],
-  ['food cart', 'food carts', /\b(?:food|coffee|hot ?dog|taco|ice ?cream|pretzel|churro|snack|fruit|lemonade) ?(?:carts?|trucks?|stands?|stalls?|kiosks?)\b/],
-  ['fountain', 'fountains', /\b(?:water |drinking )?fountains?\b/],
+  ['fountain', 'fountains', /\b(?:water |drinking )?fountains?\b|\bwater features?\b/],
   ['umbrella', 'umbrellas', /\bumbrellas?\b|\bparasols?\b/],
   ['kite', 'kites', /\bkites?\b/],
   ['kayak', 'kayaks', /\bkayaks?\b|\bcanoes?\b/],
@@ -40,13 +45,22 @@ export const OBJECTS = [
   ['mailbox', 'mailboxes', /\bmail ?box(?:es)?\b/],
   ['fire hydrant', 'fire hydrants', /\b(?:fire ?)?hydrants?\b/],
   ['bollard', 'bollards', /\bbollards?\b/],
-  ['street musician', 'street musicians', /\bbuskers?\b|\b(?:street )?musicians?\b/],
-  ['jogger', 'joggers', /\bjoggers?\b|\brunners?\b/],
-  ['angler', 'anglers', /\bfisherm[ae]n\b|\banglers?\b/],
+  ['street musician', 'street musicians', /\bbuskers?\b|\b(?:street )?musicians?\b|\bguitarists?\b|\bsax(?:ophone)? players?\b|\b(?:someone|somebody|a guy|a person) (?:playing|busking)(?: (?:a |the )?(?:guitar|sax|saxophone|violin|music))?\b/],
+  ['jogger', 'joggers', /\bjoggers?\b|\brunners?\b|\b(?:people|someone|somebody|folks) (?:out )?(?:jogging|running)\b/],
+  ['angler', 'anglers', /\bfisherm[ae]n\b|\banglers?\b|\b(?:people|someone|somebody|folks|a guy|a person) fishing\b/],
   ['puddle', 'puddles', /\bpuddles?\b/],
-  ['patch of fog', 'patches of fog', /\bfog\b|\bmist\b/],
+  ['patch of fog', 'patches of fog', /\bfog\b|\bmist\b/, 'fog'],
   ['balloon', 'balloons', /\bballoons?\b/],
+  ['streetcar', 'streetcars', /\bstreet ?cars?\b|\btrams?\b|\btrolleys?\b/],
+  ['ferry', 'ferries', /\bferr(?:y|ies)(?: ?boats?)?\b/],
+  ['wave', 'waves', /\bwaves?\b|\bripples?\b/],
+  ['cloud', 'clouds', /\bclouds?\b/],
+  ['cyclist', 'cyclists', /\bcyclists?\b/],
+  ['pedestrian', 'pedestrians', /\bpedestrians?\b|\bpassers?[- ]?by\b/],
 ];
+
+/** A suggestion that says not to: it isn't put into fixed parts, whatever things it names. */
+export const NEGATES = /\b(?:no|not|never|none|without|stop|fewer|less|don'?t|do not|doesn'?t|isn'?t|aren'?t|shouldn'?t|can'?t|won'?t|enough|too many|too much|instead of|rather than|get rid|take (?:away|out|down))\b/i;
 
 /** The piers on the walk, by number: the Embarcadero from the Ferry Building to Pier 39. Any other pier is somewhere else. */
 export const PIERS = [1, 3, 5, 7, 9, 15, 17, 19, 23, 27, 29, 31, 33, 35, 39];
@@ -140,7 +154,7 @@ export const FILLER = new Set(
 
 /** Something that's there would go: a winner deletes nothing. */
 export const DELETES =
-  /\b(?:delet\w*|remov\w*|destroy\w*|demolish\w*|eras\w*|get(?:ting)? rid of|tear\w* down|knock\w* (?:down|over)|take\w* (?:away|down|out)|blow\w* up|burn\w*|flood\w*|nuk\w*|wip\w* (?:out|it)|bulldoz\w*|replac\w*|swap\w*|clear\w* out|no more|sink\w*|crash\w*|explo\w*|kill\w*|smash\w*|break\w*|wreck\w*|ruin\w*|trash(?:ing|ed)? (?:the|it|every\w*|all)|start(?:ing)? over|reset\w*|instead of)\b/i;
+  /\b(?:delet\w*|remov\w*|destroy\w*|demolish\w*|eras\w*|get(?:ting)? rid of|tear\w* down|knock\w* (?:down|over)|take\w* (?:away|down|out)|blow\w* up|burn\w*|flood\w*|nuk\w*|wip\w* (?:out|it)|bulldoz\w*|replac\w*|swap\w*|clear\w* out|no more|sink\w*|crash\w*|explo[ds]\w*|kill\w*|smash\w*|break\w*|wreck\w*|ruin\w*|trash(?:ing|ed)? (?:the|it|every\w*|all)|start(?:ing)? over|reset\w*|instead of)\b/i;
 
 /** Words would be put somewhere, and they'd be chat's words: nothing chat writes goes on a sign or a wall. */
 export const WRITES =

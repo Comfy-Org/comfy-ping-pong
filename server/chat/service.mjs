@@ -1,21 +1,33 @@
 /**
- * The chat service: what's said in chat goes in (sources.mjs), and out come a scoreboard of ideas,
+ * The chat service: what's said in chat goes in (sources.mjs), and out come a backlog of ideas,
  * rounds of voting, and at most a few briefs a day.
  *
  *   a vote ("!2")       counted at once, one a person a round. No model.
- *   anything else       put to the decision model (classify.mjs), one at a time:
- *                         accept   onto the scoreboard, like with like (ideas.mjs)
+ *   anything else       sorted on the spot where it can be, with no model:
+ *                         one person saying a lot           not read (FLOOD)
+ *                         one person, an idea just counted  not read (RATE: an idea a person in two minutes)
+ *                         plainly spam, or worse            dropped (the rules: classify.mjs screen)
+ *                         the same words as a moment ago    what was made of them then
+ *                         exactly an idea that's open       one more for it
+ *                       and what's left waits in a line for the decision model, which is slow
+ *                       (about a second a message). The line is short and taken a few at a time;
+ *                       when it's full, one of those waiting, any of them, is let go for each
+ *                       that comes (config.mjs: QUEUE). Hearing the next thing never waits.
+ *   the model's verdict   accept   onto the backlog, like with like by what's meant (ideas.mjs)
  *                         drop     flagged; forgotten
- *                         review   onto the "needs Matt" list, and not the scoreboard
+ *                         review   onto the "needs Matt" list, and not the backlog
  *                         ignore   chatter or a question
- *   every so often      a round: the top three, "vote !1 !2 !3" (vote.mjs)
+ *   every so often      a round: the three with most people behind them lately, "vote !1 !2 !3"
+ *                       (vote.mjs). The rest stay, and gather support, and go after a few hours
+ *                       with nobody mentioning them
  *   a round's winner    checked, and built without asking only if it passes everything
  *                       (winner.mjs); if not, it's Matt's
  *
  * What it writes:
  *
  *   public/stream/ideas.json, vote.json   for the stream page (and dist/stream, if there's a build).
- *                                         Titles and counts. No one's name, nothing as typed.
+ *                                         Ideas in fixed words, and counts. No one's name, and
+ *                                         nothing anyone typed.
  *   var/chat/state.json                   to carry on from after a restart
  *   var/chat/needs-matt.json              what's waiting for Matt, and why
  *   var/chat/decisions.jsonl              every message's verdict, with the model's numbers
@@ -24,20 +36,36 @@
  * Nobody's name is kept: a person is a salted hash, enough to count them once.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { AUTO, FILES, FLOOD, PATHS, VOTE } from './config.mjs';
-import { classify, brief as numbers } from './classify.mjs';
+import { AUTO, BACKLOG, FILES, FLOOD, MEANING, PATHS, QUEUE, RATE, VOTE } from './config.mjs';
+import { classify, screen, brief as numbers } from './classify.mjs';
 import { Board, present } from './ideas.mjs';
 import { decide } from './jev.mjs';
 import { ballot, Rounds } from './vote.mjs';
 import { Builder } from './winner.mjs';
 
-/** How many ideas the page is given, and how many of what's waiting for Matt are kept. */
+/** How many ideas the page is given (the best, and the latest), and how many of what's waiting for Matt are kept. */
 const SHOWN = 10;
+const FEED = 14;
 const KEPT = 300;
 /** The page takes the files for live while they're this fresh, so they're written at least this often (s). */
 const BEAT = 5;
+/** And however much is going on, not more often than this (s); what's needed to carry on later, less often still. */
+const PAGE = 1;
+const STATE = 5;
+/** The backlog is tidied this often (s). The log of verdicts starts a new file at this size (bytes). */
+const TIDY = 20;
+const LOG = 16e6;
+/** The question put to the model about two suggestions that might be one (ideas.mjs: MAYBE). */
+export const SAME_QUESTION = {
+  same: {
+    type: 'noul',
+    instructions: 'Two requests for a street scene are given, `first` and `second`. Do they ask for the same kind of thing to be added, in the same place, however they are worded?',
+  },
+};
+/** A message as it's looked up: the same words, whatever the capitals, the spaces and the punctuation. */
+export const plain = (text) => String(text ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 const iso = (t) => new Date(t).toISOString();
 
@@ -50,10 +78,10 @@ function read(file, otherwise) {
 }
 
 /** A file written whole or not at all. False if its folder has gone (a build clears dist). */
-function put(file, data) {
+function put(file, data, indent = 1) {
   const tmp = `${file}.${process.pid}.tmp`;
   try {
-    writeFileSync(tmp, `${JSON.stringify(data, null, 1)}\n`);
+    writeFileSync(tmp, `${JSON.stringify(data, null, indent)}\n`);
     renameSync(tmp, file);
     return true;
   } catch {
@@ -66,19 +94,48 @@ export class Service {
   /**
    * `ask`: the decision model (jev.mjs's decide, or a stand-in). `state`: the private folder.
    * `out`: the folders the page's files go in (those that exist). `fresh`: forget what was saved.
+   * `rate`, `queue`, `backlog`, `meaning`: config.mjs. `random`: which of those waiting is let go.
    */
-  constructor({ ask = decide, state = PATHS.state, out = PATHS.public, vote = VOTE, cap = AUTO.cap, flood = FLOOD, fresh = false, say = () => {} } = {}) {
+  constructor({
+    ask = decide,
+    state = PATHS.state,
+    out = PATHS.public,
+    vote = VOTE,
+    cap = AUTO.cap,
+    flood = FLOOD,
+    rate = RATE,
+    queue = QUEUE,
+    backlog = BACKLOG,
+    meaning = MEANING,
+    random = Math.random,
+    fresh = false,
+    say = () => {},
+  } = {}) {
     this.ask = ask;
     this.dir = state;
     this.out = out;
     this.flood = flood;
+    this.rate = rate;
+    this.limits = { ...QUEUE, ...queue };
+    this.meaning = { ...MEANING, ...meaning };
+    this.random = random;
     this.say = say;
     mkdirSync(this.dir, { recursive: true });
     if (fresh) for (const f of [FILES.state, FILES.review]) rmSync(path.join(this.dir, f), { force: true });
     const saved = read(path.join(this.dir, FILES.state), null);
-    this.board = new Board(saved?.board);
+    this.board = new Board(saved?.board, { ...BACKLOG, ...backlog });
     this.rounds = new Rounds(saved?.rounds, vote);
-    this.counts = { heard: 0, votes: 0, accepted: 0, merged: 0, dropped: 0, review: 0, ignored: 0, flooded: 0, ...saved?.counts };
+    /**
+     * heard: everything. votes. accepted: suggestions counted for an idea (merged: for one that was
+     * there). dropped: flagged. ignored: chatter and questions. review: for Matt. flooded, limited:
+     * not read, from someone saying a lot, or whose idea was just counted. shed: let go unread
+     * because the line was full or they'd waited too long. again: asking for what chat's already
+     * picked. asked: put to the model.
+     */
+    this.counts = { heard: 0, votes: 0, accepted: 0, merged: 0, dropped: 0, review: 0, ignored: 0, flooded: 0, limited: 0, shed: 0, again: 0, asked: 0, ...saved?.counts };
+    /** Since the last round opened: { since, ideas, filtered, touched: [idea ids] }. */
+    this.lap = { since: Date.now(), ideas: 0, filtered: 0, touched: [], ...saved?.lap };
+    this.touched = new Set(this.lap.touched);
     /** The last winner, for the page: { title, state: 'queued' | 'held', votes, total, round, at }. */
     this.picked = saved?.picked ?? null;
     this.review = read(path.join(this.dir, FILES.review), { waiting: [] }).waiting ?? [];
@@ -86,9 +143,19 @@ export class Service {
     this.salt = this._salt();
     /** Who's said how much lately (hash → times), so one person can't fill the board. */
     this.recent = new Map();
-    this.queue = Promise.resolve();
-    this.waiting = 0;
+    /** When each person's idea was last counted (hash → ms). */
+    this.counted = new Map();
+    /** What's waiting for the model: [{ key, text, at, riders: [{ who, time, done }] }], and the same by key. */
+    this.line = [];
+    this.inLine = new Map();
+    /** What the model made of something lately (plain words → { at, verdict }). */
+    this.known = new Map();
+    this.working = null;
+    this.settle = Promise.resolve();
+    this.log = [];
     this.wrote = 0;
+    this.saved = 0;
+    this.tidied = 0;
     this.dirty = true;
     /** Called when a round opens (the fake crowd votes in it). */
     this.onRound = null;
@@ -105,9 +172,15 @@ export class Service {
     return createHash('sha256').update(`${this.salt}:${String(user ?? '').toLowerCase()}`).digest('hex').slice(0, 16);
   }
 
+  /** How many are waiting for the model. */
+  get waiting() {
+    return this.line.length;
+  }
+
   /**
-   * Something's said in chat. A vote is settled at once; anything else resolves when the model's
-   * been asked. Resolves what was done: { type: 'vote' | 'flood' | 'accept' | 'drop' | 'review' | 'ignore', … }.
+   * Something's said in chat. Most of it is settled before this returns; what needs the model
+   * resolves when the model's been asked, or when it's let go unasked. Resolves what was done:
+   * { type: 'vote' | 'flood' | 'rate' | 'accept' | 'again' | 'drop' | 'review' | 'ignore' | 'shed', … }.
    */
   hear({ user, text, time = Date.now() }) {
     const said = String(text ?? '').slice(0, 500);
@@ -133,55 +206,230 @@ export class Service {
     times.push(time);
     this.recent.set(who, times);
     if (this.recent.size > 5000) for (const [k, v] of this.recent) if (!v.some((t) => time - t < span)) this.recent.delete(k);
+    // And one idea from them at a time: nothing they say is read until theirs has had its two minutes.
+    if (this._limited(who, time)) {
+      this.counts.limited++;
+      this._decided({ time, who, text: said, outcome: 'rate' });
+      return Promise.resolve({ type: 'rate' });
+    }
 
-    this.waiting++;
-    const done = this.queue.then(() => this._judge(said, who, time));
-    this.queue = done.catch(() => {});
-    return done.finally(() => this.waiting--);
+    // What the rules can say by themselves.
+    const key = plain(said);
+    if (!/[a-z]{2}/.test(key)) return Promise.resolve(this._done({ outcome: 'ignore', why: 'nothing said' }, said, who, time));
+    const screened = screen(said);
+    const flags = ['injection', 'spam', 'offensive'].filter((f) => screened[f]);
+    if (flags.length) return Promise.resolve(this._done({ outcome: 'drop', why: `flagged: ${flags.join(', ')}`, flags }, said, who, time));
+    if (screened.question) return Promise.resolve(this._done({ outcome: 'ignore', why: 'a question' }, said, who, time));
+    // The same words as a moment ago: what was made of them then.
+    const before = this.known.get(key);
+    if (before && Math.abs(time - before.at) < this.limits.remember * 1000) return Promise.resolve(this._done(before.verdict, said, who, time));
+    // Exactly an idea that's open: one more for it. Exactly one chat's already picked: it's been picked.
+    const shown = present(said);
+    if (shown.canon && this.board.picked(shown, time)) return Promise.resolve(this._done({ outcome: 'accept', why: 'already picked', shown }, said, who, time));
+    if (shown.canon && this.board.keys.get(shown.key)?.state === 'open') return Promise.resolve(this._done({ outcome: 'accept', why: 'an idea that is open', shown }, said, who, time));
+    // With the line half full, a word or two that names nothing on the map is taken for chatter.
+    if (this.line.length * 2 >= this.limits.most && !shown.title && key.split(' ').length <= 3) {
+      return Promise.resolve(this._done({ outcome: 'ignore', why: 'a word or two, with the model busy' }, said, who, time));
+    }
+
+    // The model's. It waits its turn: with others saying the same, if they are.
+    return new Promise((done) => {
+      const rider = { who, time, done };
+      const waiting = this.inLine.get(key);
+      if (waiting) {
+        if (waiting.riders.length < 500) waiting.riders.push(rider);
+        else this._shed([rider], said, 'too many saying it at once');
+        return;
+      }
+      const entry = { key, text: said, shown, at: Date.now(), riders: [rider] };
+      this.line.push(entry);
+      this.inLine.set(key, entry);
+      // Full: one of those waiting, any of them, is let go.
+      if (this.line.length > this.limits.most) this._drop(Math.floor(this.random() * this.line.length), 'the line was full');
+      this._work();
+    });
   }
 
-  async _judge(text, who, time) {
-    const c = await classify(text, this.ask);
-    let { outcome, why } = c;
+  /** Has an idea of theirs been counted too lately for another to be? */
+  _limited(who, time) {
+    const last = this.counted.get(who);
+    return last !== undefined && time - last < this.rate.within * 1000 && time >= last;
+  }
+
+  _drop(i, why) {
+    const [entry] = this.line.splice(i, 1);
+    if (!entry) return;
+    this.inLine.delete(entry.key);
+    this._shed(entry.riders, entry.text, why);
+  }
+
+  _shed(riders, text, why) {
+    for (const r of riders) {
+      this.counts.shed++;
+      this._decided({ time: r.time, who: r.who, text, outcome: 'shed', why });
+      r.done({ type: 'shed', why });
+    }
+  }
+
+  /** The line is worked through, a few at a time, for as long as there's anything in it. */
+  _work() {
+    this.working ??= this._batches()
+      .catch((e) => this.say(`the line stopped: ${e.message}`))
+      .finally(() => {
+        this.working = null;
+        if (this.line.length) this._work();
+      });
+  }
+
+  async _batches() {
+    while (this.line.length) {
+      // (What's waited too long is let go: an answer that late is no use to a live chat.)
+      const old = Date.now() - this.limits.stale * 1000;
+      while (this.line.length && this.line[0].at < old) this._drop(0, 'it had waited too long');
+      const batch = this.line.splice(0, this.limits.batch);
+      if (!batch.length) break;
+      // (They stay findable while the model has them: someone saying the same rides along.)
+      const judged = await Promise.all(batch.map((entry) => this._judge(entry)));
+      batch.forEach((entry, i) => {
+        this.inLine.delete(entry.key);
+        this._remember(entry.key, judged[i], entry.riders[0]?.time ?? Date.now());
+        for (const r of entry.riders.sort((a, b) => a.time - b.time)) r.done(this._done(judged[i], entry.text, r.who, r.time));
+      });
+    }
+  }
+
+  /** One message put to the model: what it is, and, if it's a suggestion that may be an idea that's there in other words, whether it is. */
+  async _judge(entry) {
+    this.counts.asked++;
+    const c = await classify(entry.text, this.ask);
+    const verdict = { outcome: c.outcome, why: c.why, flags: c.flags, numbers: numbers(c.answers), rules: Object.keys(c.screened).filter((k) => c.screened[k]), shown: entry.shown, twin: null };
+    // (Only for one that has no fixed words of its own: two that have, and differ, are two ideas by what they say.)
+    if (c.outcome !== 'accept' || entry.shown.review || entry.shown.title || this.board.like(entry.shown)) return verdict;
+    for (const { idea } of this.board.near(entry.shown, this.meaning.maybe, 2)) {
+      try {
+        const { answers } = await this.ask({ first: idea.title, second: entry.text }, SAME_QUESTION);
+        if (answers.same.p >= this.meaning.agree) {
+          verdict.twin = idea.id;
+          break;
+        }
+      } catch {
+        break;
+      }
+    }
+    return verdict;
+  }
+
+  _remember(key, verdict, time) {
+    // (Not when the model couldn't be asked: that isn't a verdict.)
+    if (verdict.numbers === null && verdict.outcome === 'review') return;
+    this.known.set(key, { at: time, verdict });
+    if (this.known.size > this.limits.verdicts) {
+      const old = time - this.limits.remember * 1000;
+      for (const [k, v] of this.known) if (v.at < old || this.known.size > this.limits.verdicts) this.known.delete(k);
+    }
+  }
+
+  /**
+   * A verdict is carried out for one person's saying of it. (The verdict is of the words; whose
+   * idea is counted, and what's on the board by now, is of the moment.)
+   */
+  _done(verdict, text, who, time) {
+    let { outcome, why } = verdict;
     let idea = null;
     let merged = false;
     if (outcome === 'accept') {
-      const shown = present(text);
+      const shown = verdict.shown ?? present(text);
       if (shown.review) {
         outcome = 'review';
         why = shown.review;
+      } else if (!this.board.like(shown) && this.board.picked(shown, time)) {
+        outcome = 'again';
+        why = "chat's already picked that";
+      } else if (this._limited(who, time)) {
+        // (Two of theirs were waiting at once: the first was counted.)
+        outcome = 'rate';
+        why = 'an idea of theirs was just counted';
       } else {
-        ({ idea, merged } = this.board.add(shown, text, who, time));
-        this.counts.accepted++;
-        if (merged) this.counts.merged++;
+        const twin = this.board.like(shown) ?? (verdict.twin ? this.board.get(verdict.twin) : null);
+        ({ idea, merged } = this.board.add(shown, text, who, time, twin?.state === 'open' ? twin : null));
+        if (!idea) {
+          outcome = 'review';
+          why = shown.unsaid;
+        } else {
+          this.counts.accepted++;
+          if (merged) this.counts.merged++;
+          this.counted.set(who, time);
+          if (this.counted.size > 20000) for (const [k, t] of this.counted) if (time - t > this.rate.within * 1000) this.counted.delete(k);
+          this.lap.ideas++;
+          this.touched.add(idea.id);
+        }
       }
     }
+    if (outcome === 'rate') this.counts.limited++;
+    if (outcome === 'again') this.counts.again++;
     if (outcome === 'drop') this.counts.dropped++;
     if (outcome === 'ignore') this.counts.ignored++;
-    if (outcome === 'review') this._forMatt({ time, kind: 'message', text, why, numbers: numbers(c.answers) });
-    this._decided({ time, who, text, outcome, why, flags: c.flags, idea: idea?.id, merged, numbers: numbers(c.answers), rules: Object.keys(c.screened).filter((k) => c.screened[k]) });
+    if (outcome === 'drop' || outcome === 'ignore') this.lap.filtered++;
+    // (For Matt once, however many say it, and however many ways.)
+    if (outcome === 'review' && !this._waiting(text, verdict.shown)) this._forMatt({ time, kind: 'message', text, why, numbers: verdict.numbers ?? null, ...(verdict.shown?.key ? { idea: verdict.shown.title, key: verdict.shown.key } : {}), times: 1 });
+    this._decided({ time, who, text, outcome, why, flags: verdict.flags, idea: idea?.id, merged, numbers: verdict.numbers, rules: verdict.rules });
     this.dirty = true;
-    return { type: outcome, why, flags: c.flags, idea, merged };
+    return { type: outcome, why, flags: verdict.flags ?? [], idea, merged };
+  }
+
+  /** Is this already waiting for Matt (the same words, or the same idea in others)? If so it's one more time for that, not another to read. */
+  _waiting(text, shown) {
+    const key = plain(text);
+    const there = this.review.slice(-80).find((e) => e.kind === 'message' && (plain(e.text) === key || (shown?.key && e.key === shown.key)));
+    if (!there) return false;
+    there.times = (there.times ?? 1) + 1;
+    this.reviewed = true;
+    return true;
   }
 
   _forMatt(entry) {
     this.counts.review++;
     this.review.push({ n: this.counts.review, ...entry, time: iso(entry.time) });
     if (this.review.length > KEPT) this.review.splice(0, this.review.length - KEPT);
-    put(path.join(this.dir, FILES.review), { updated: iso(Date.now()), note: 'Waiting for Matt. Nothing here is on the scoreboard or is built.', waiting: this.review });
+    // (Written at once when they come now and then; a rush of them is written at the next tick, together.)
+    if (Date.now() - (this.listedAt ?? 0) > 1000) this._listed();
+    else this.reviewed = true;
   }
 
+  _listed() {
+    put(path.join(this.dir, FILES.review), { updated: iso(Date.now()), note: 'Waiting for Matt. Nothing here is on the scoreboard or is built. `times`: how often it has been said.', waiting: this.review });
+    this.reviewed = false;
+    this.listedAt = Date.now();
+  }
+
+  /** What's been held back for a moment (the log of verdicts, the list for Matt) is written now. */
+  flush() {
+    this._logged();
+    if (this.reviewed) this._listed();
+  }
+
+  /** A verdict for the log. They're written a tick's worth at a time, not one by one. */
   _decided(entry) {
-    appendFileSync(path.join(this.dir, FILES.decisions), `${JSON.stringify({ ...entry, time: iso(entry.time) })}\n`);
+    this.log.push(`${JSON.stringify({ ...entry, time: iso(entry.time) })}\n`);
+    if (this.log.length >= 400) this._logged();
   }
 
-  /** The clock: rounds open and close, and the page's files are kept fresh. Call it every second or so. */
+  _logged() {
+    if (!this.log.length) return;
+    const file = path.join(this.dir, FILES.decisions);
+    try {
+      if (statSync(file).size > LOG) renameSync(file, `${file}.1`);
+    } catch {}
+    appendFileSync(file, this.log.join(''));
+    this.log = [];
+  }
+
+  /** The clock: rounds open and close, the backlog's kept to what's alive, and the page's files are kept fresh. Call it twice a second or so. */
   tick(now = Date.now()) {
     const r = this.rounds;
     if (r.over(now) && !this.settling) {
       this.settling = true;
-      this.queue = this.queue
-        .then(() => this._settle(now))
+      this.settle = this._settle(now)
         .catch((e) => this.say(`a round couldn't be settled: ${e.message}`))
         .finally(() => (this.settling = false));
     }
@@ -189,26 +437,43 @@ export class Service {
       r.clear(now);
       if (!r.round) this.dirty = true;
     }
+    if (now - this.tidied >= TIDY * 1000) {
+      this.tidied = now;
+      const went = this.board.tidy(now, r.open ? r.round.options.map((o) => o.idea) : []);
+      if (went) {
+        this.dirty = true;
+        this.say(`${went} idea${went === 1 ? '' : 's'} nobody's mentioned lately ${went === 1 ? 'has' : 'have'} gone from the backlog`);
+      }
+    }
     if (!this.settling && r.due(now)) {
-      const top = this.board.top(r.settings.options);
+      const top = this.board.top(r.settings.options, now);
       if (top.length >= r.settings.least) {
         const round = r.start(top, now);
         for (const idea of top) idea.rounds++;
+        // (A round's numbers are since it opened.)
+        this.lap = { since: now, ideas: 0, filtered: 0, touched: [] };
+        this.touched = new Set();
         this.dirty = true;
         this.say(`round ${round.id} opens: ${round.options.map((o) => `!${o.n} ${o.title}`).join(' | ')}`);
         this.onRound?.(round);
+        this.write(now, true);
       } else r.put_off(now);
     }
-    if (this.dirty || now - this.wrote >= BEAT * 1000) this.write(now);
+    this.flush();
+    if ((this.dirty && now - this.wrote >= PAGE * 1000) || now - this.wrote >= BEAT * 1000) this.write(now);
   }
 
-  /** A round's time is up: the votes go to the ideas, and the winner's dealt with. */
+  /** A round's time is up: who voted for an idea is behind it now, and the winner's dealt with. */
   async _settle(now) {
+    const voters = { ...this.rounds.round?.voters };
     const round = this.rounds.close(now);
     if (!round) return null;
     for (const o of round.options) {
       const idea = this.board.get(o.idea);
-      if (idea) idea.votes += o.votes;
+      if (!idea) continue;
+      idea.votes += o.votes;
+      // (So what didn't win goes back with what it gathered, and may rise.)
+      for (const who in voters) if (voters[who] === o.n) this.board.back(idea, who, now);
     }
     const won = round.options.find((o) => o.n === round.winner);
     const idea = won && this.board.get(won.idea);
@@ -218,12 +483,12 @@ export class Service {
     } else {
       const result = await this.builder.handle(idea, { id: round.id, votes: won.votes, total: round.total }, now);
       if (result.outcome === 'built') {
-        idea.state = 'building';
+        this.board.close(idea, 'building', now);
         round.outcome = 'building';
         this.picked = { title: result.title, state: 'queued', votes: won.votes, total: round.total, round: round.id, at: iso(now) };
         this.say(`round ${round.id}: "${result.title}" wins with ${won.votes} of ${round.total}. Brief written: ${path.relative(this.dir, result.file)}`);
       } else {
-        idea.state = 'review';
+        this.board.close(idea, 'review', now);
         round.outcome = 'review';
         this.picked = { title: idea.title, state: 'held', votes: won.votes, total: round.total, round: round.id, at: iso(now) };
         this._forMatt({ time: now, kind: 'winner', title: idea.title, said: idea.said, why: result.reasons.join('; '), round: round.id, votes: won.votes, total: round.total });
@@ -231,19 +496,34 @@ export class Service {
       }
     }
     this.dirty = true;
-    this.write(now);
+    this.write(now, true);
     return round;
   }
 
   /** What the page is given. */
   shown(now = Date.now()) {
-    const open = this.board.top();
+    const open = this.board.top(Infinity, now);
     const built = this.builder.log();
+    const c = this.counts;
     return {
       ideas: {
         updated: iso(now),
+        /** The best: most people behind them lately. */
         ideas: open.slice(0, SHOWN).map(Board.shown),
-        counts: { ideas: open.length, suggestions: this.counts.accepted, votes: this.counts.votes, messages: this.counts.heard },
+        /** The latest: what's coming in, the one last spoken up for first. One line each and how many are behind it. */
+        feed: this.board.latest(FEED).map((idea) => ({ id: idea.id, summary: idea.summary, count: Board.points(idea) })),
+        counts: {
+          ideas: open.length,
+          suggestions: c.accepted,
+          votes: c.votes,
+          messages: c.heard,
+          filtered: c.dropped + c.ignored,
+          /** Not read at all: from someone saying a lot, or let go with the model busy. */
+          skipped: c.flooded + c.limited + c.shed + c.again,
+          waiting: this.line.length,
+          /** Since the last round opened: suggestions counted, how many ideas they came to, and what was read and wasn't one. */
+          round: { since: iso(this.lap.since), ideas: this.lap.ideas, distinct: this.touched.size, filtered: this.lap.filtered },
+        },
         picked: this.picked,
         built: built.slice(-5).map((b) => ({ title: b.title, at: b.time, votes: b.votes, total: b.total })),
         round: { next: !this.rounds.open && this.rounds.nextAt ? iso(this.rounds.nextAt) : null, every: this.rounds.settings.every, length: this.rounds.settings.length },
@@ -252,26 +532,30 @@ export class Service {
     };
   }
 
-  /** The page's files, and what's needed to carry on later. */
-  write(now = Date.now()) {
+  /** The page's files, and (less often, or when `all`) what's needed to carry on later. */
+  write(now = Date.now(), all = false) {
     const { ideas, vote } = this.shown(now);
     for (const dir of this.out) {
       if (!existsSync(dir)) continue;
       put(path.join(dir, 'ideas.json'), ideas);
       put(path.join(dir, 'vote.json'), vote);
     }
-    put(path.join(this.dir, FILES.state), { saved: iso(now), board: this.board.save(), rounds: this.rounds.save(), counts: this.counts, picked: this.picked });
+    if (all || now - this.saved >= STATE * 1000) {
+      this.lap.touched = [...this.touched];
+      put(path.join(this.dir, FILES.state), { saved: iso(now), board: this.board.save(), rounds: this.rounds.save(), counts: this.counts, lap: this.lap, picked: this.picked }, 0);
+      this.saved = now;
+    }
+    this.flush();
     this.wrote = now;
     this.dirty = false;
   }
 
   /** Everything said so far has been dealt with. */
   async settled() {
-    let q;
-    do {
-      q = this.queue;
-      await q;
-    } while (q !== this.queue);
+    while (this.working || this.settling) {
+      await this.working;
+      await this.settle;
+    }
   }
 
   /** The page's files are taken away (so the stream goes back to how it is with no chat). */

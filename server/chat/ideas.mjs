@@ -1,20 +1,25 @@
 /**
  * The scoreboard: what chat has suggested, with like put with like.
  *
- *   clean(text)   a suggestion as it can be put on the screen: plain characters, no links, no
- *                 names called out, no address (stream/Discreet.js), nothing rude, not too long.
- *                 '' if there's no fit way to show it.
- *   canon(text)   the same suggestion made of fixed parts, if it's as simple as "add a thing
- *                 somewhere on the map": { title: 'Add a wooden bench at the Ferry Building', … }.
- *                 null if it says more than that, or anything a winner mustn't (words.mjs).
- *   Board         the ideas. One that's much like one already there is the same idea with another
- *                 supporter, not a new one.
- *
- * An idea's title is its fixed-parts form if it has one, and the cleaned-up words if not. Only an
- * idea with a fixed-parts form can ever be built without Matt (winner.mjs).
+ *   canon(text)   a suggestion made of fixed parts, if it's as simple as "add a thing somewhere
+ *                 on the map": { title: 'Add a wooden bench at the Ferry Building', … }. null if it
+ *                 says more than that, or anything a winner mustn't (words.mjs).
+ *   loose(text)   a suggestion that says more than that, put into fixed parts anyway: the one or
+ *                 two known things it names and the place, and none of its other words. For the
+ *                 screen and for counting; never for building without Matt.
+ *   present(text) how a suggestion goes on the board: its title and one-line summary, both made
+ *                 of fixed parts. NOTHING ANYONE TYPED IS EVER A TITLE: a suggestion that can't be
+ *                 put into fixed parts is counted for an idea it's another way of saying, if
+ *                 there is one, and is otherwise Matt's to read.
+ *   clean(text)   a suggestion's own words tidied (plain characters, no links, no address). Not
+ *                 shown anywhere now; kept for the "needs Matt" list.
+ *   Board         the ideas that are open: the backlog. One that means the same as one already
+ *                 there is that idea with another supporter. Ranked by how many different people
+ *                 are behind each, lately; gone when nobody's mentioned them for a few hours.
  */
 import { discreet, addressed, upstairs } from '../../src/stream/Discreet.js';
-import { OBJECTS, PLACES, COUNTS, NUMBER_WORDS, MODS, FILLER, DELETES, WRITES, OUTSIDE, EXPANDS, INJECTS, rude, named, strayPier } from './words.mjs';
+import { OBJECTS, PLACES, COUNTS, NUMBER_WORDS, MODS, FILLER, DELETES, WRITES, OUTSIDE, EXPANDS, INJECTS, NEGATES, rude, named, strayPier } from './words.mjs';
+import { BACKLOG, MEANING } from './config.mjs';
 
 const all = (re) => new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
 const lower = (text) => ` ${String(text ?? '').toLowerCase().replace(/['’]s\b/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ')} `;
@@ -50,6 +55,29 @@ export function clean(text) {
 }
 
 const an = (word) => (/^[aeiou]/i.test(word) ? 'an' : 'a');
+const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+/** What a one-line summary calls a thing, where that isn't just its plural: "fog", not "patches of fog". */
+const SHORT = new Map(OBJECTS.filter((o) => o[3]).map((o) => [o[0], o[3]]));
+
+/**
+ * Why a suggestion can't be put into fixed parts at all, whatever it names ('' if it can): it
+ * takes something away, puts words on something, is about somewhere off the map, says not to, or
+ * may name a person or a brand. Such a one is never counted for another idea either: "remove the
+ * benches" isn't one more for "add a bench".
+ */
+export function barred(text) {
+  const raw = String(text ?? '');
+  if (upstairs(raw)) return "it's about upstairs, which the stream doesn't show";
+  if (DELETES.test(raw)) return 'it asks for something to be taken away';
+  if (WRITES.test(raw)) return "it may put chat's words on a sign or a wall";
+  if (OUTSIDE.test(raw) || EXPANDS.test(raw) || strayPier(raw)) return "it's about somewhere off the map";
+  if (INJECTS.test(raw)) return 'it reads as an instruction for a machine';
+  const who = named(raw);
+  if (who) return `it may name a person or a brand ("${who}")`;
+  if (rude(raw)) return "it isn't fit to show";
+  if (NEGATES.test(raw)) return 'it says what not to do';
+  return '';
+}
 
 /** A suggestion made of fixed parts, or null. */
 export function canon(text) {
@@ -113,6 +141,59 @@ export function canon(text) {
     where: place?.at ?? '',
     key: `${thing.one}@${place?.name ?? ''}`,
     title: `Add ${what}${place ? ` ${place.at}` : ''}`,
+    /** One line for a list: "Seagulls at Pier 7", "Wooden bench at the Ferry Building". */
+    summary: cap([...mods, SHORT.get(thing.one) ?? (count === 1 ? thing.one : thing.many)].join(' ')) + (place ? ` ${place.at}` : ''),
+  };
+}
+
+/** A loose reading leaves at most this many of a suggestion's own words unsaid. */
+const LOOSE = 4;
+
+/**
+ * A suggestion that says more than fixed parts can, put into them anyway: the one or two known
+ * things it names and the place, and none of its other words. "can we get some bike racks
+ * outside the exploratorium, they'd be handy" is "Bike racks outside the Exploratorium". null if
+ * it names nothing known, more than two things or two places, or is barred.
+ */
+export function loose(text) {
+  const raw = String(text ?? '');
+  if (barred(raw)) return null;
+  let s = lower(raw.replace(DOOR, ''));
+  const places = [];
+  for (const p of PLACES) {
+    const was = s;
+    s = s.replace(all(p.re), ' | ');
+    if (s !== was) places.push(p);
+  }
+  if (places.length > 1) return null;
+  const things = [];
+  let theirs = false;
+  for (const [one, many, re] of OBJECTS) {
+    let hit = false;
+    let plural = false;
+    s = s.replace(all(re), (m, ...rest) => {
+      hit = true;
+      plural ||= /(?:[^s]s|men|ies)$/.test(m.trim());
+      // ("the benches", "those trees": it's about ones that are there, which isn't asking for any.)
+      const at = rest.find((r) => typeof r === 'number');
+      theirs ||= /\b(?:the|those|these|that|this|its|their|your|our|my)\s+(?:\w+\s+)?$/.test(s.slice(0, at)) && !/^(?:the|those|these)\b/.test(m.trim());
+      return ' | ';
+    });
+    if (hit) things.push({ one, many, plural });
+  }
+  if (things.length < 1 || things.length > 2 || theirs || /\d{3,}/.test(s)) return null;
+  // (Much said besides the thing and the place, and the thing and the place aren't the gist of it.)
+  const rest = s.split(/[\s|]+/).filter((w) => w && !FILLER.has(w) && !COUNT_WORDS.has(w) && !/^\d+$/.test(w));
+  if (rest.length > LOOSE) return null;
+  const place = places[0] ?? null;
+  const asked = things.map((t) => (t.plural ? t.many : `${an(t.one)} ${t.one}`)).join(' and ');
+  const named_ = things.map((t) => SHORT.get(t.one) ?? (t.plural ? t.many : t.one)).join(' and ');
+  return {
+    objects: things.map((t) => t.one),
+    place: place?.name ?? null,
+    key: `${things.map((t) => t.one).sort().join('+')}@${place?.name ?? ''}`,
+    title: `Add ${asked}${place ? ` ${place.at}` : ''}`,
+    summary: cap(named_) + (place ? ` ${place.at}` : ''),
   };
 }
 
@@ -161,79 +242,142 @@ export function similar(a, b) {
   const within = shared / Math.min(A.size, B.size);
   return Math.max(jaccard, shared >= 2 ? within * 0.75 : 0);
 }
-/** This alike, and they're one idea. */
-export const SAME = 0.6;
+/** This alike, and they're one idea; this alike, and they may be (the model's asked: config.mjs). */
+export const SAME = MEANING.same;
+export const MAYBE = MEANING.maybe;
 
 // ------------------------------------------------------------------ the board
 
 /**
- * How a suggestion would go on the board: { title, canon, tokens }, or { review: why } if it
- * can't be shown as it is and needs Matt to look at it.
+ * How a suggestion goes on the board:
+ *   { title, summary, key, canon, tokens }   it can be said in fixed parts (canon is null if only loosely)
+ *   { unsaid, tokens }                       it can't: it can be counted for an idea it's another way of
+ *                                            saying, and if there's none it's Matt's
+ *   { review }                               it's barred: Matt's, and counted for nothing
  */
 export function present(text) {
-  if (upstairs(text)) return { review: "it's about upstairs, which the stream doesn't show" };
+  const bar = barred(text);
+  if (bar) return { review: bar };
+  const toks = [...tokens(text)];
   const c = canon(text);
-  const who = c ? '' : named(text);
-  if (who) return { review: `it may name a person or a brand ("${who}")` };
-  const title = c?.title ?? clean(text);
-  if (!title) return { review: "there's no fit way to put it on the screen" };
-  return { title, canon: c, tokens: [...tokens(text)] };
+  if (c) return { title: c.title, summary: c.summary, key: c.key, canon: c, tokens: toks };
+  const l = loose(text);
+  if (l) return { title: l.title, summary: l.summary, key: l.key, canon: null, tokens: toks };
+  return { unsaid: "it can't be put into fixed words for the screen", tokens: toks };
 }
 
+const HOUR = 3600e3;
+
 export class Board {
-  constructor(saved = null) {
+  /** `settings`: { half, expire, most } (config.mjs: BACKLOG). */
+  constructor(saved = null, settings = BACKLOG) {
+    this.settings = settings;
     this.ideas = Array.isArray(saved?.ideas) ? saved.ideas : [];
     this.n = Number.isFinite(saved?.n) ? saved.n : this.ideas.length;
+    this.gone = Number.isFinite(saved?.gone) ? saved.gone : 0;
+    for (const idea of this.ideas) {
+      // (As it was kept before supporters had times: a list of who.)
+      if (Array.isArray(idea.supporters)) idea.supporters = Object.fromEntries(idea.supporters.map((w) => [w, idea.last ?? idea.first ?? 0]));
+      idea.summary ??= idea.canon?.summary ?? String(idea.title ?? '').replace(/^Add (?:an? |a few )?/, '').replace(/^./, (ch) => ch.toUpperCase());
+      idea.count ??= Object.keys(idea.supporters).length;
+    }
+    /** The open ideas by their fixed parts: the same thing in the same place is found at once. */
+    this.keys = new Map();
+    for (const idea of this.ideas) if (idea.state === 'open' && idea.key) this.keys.set(idea.key, idea);
   }
 
+  /** How many different people have been behind it. */
   static points(idea) {
-    return idea.supporters.length + idea.votes;
+    return idea.count ?? Object.keys(idea.supporters).length;
   }
 
-  /** The open ideas, best first: most points, then the one that's been waiting longest. */
-  top(n = Infinity) {
-    return this.ideas
-      .filter((i) => i.state === 'open')
-      .sort((a, b) => Board.points(b) - Board.points(a) || a.first - b.first)
-      .slice(0, n);
+  /** The same, each counting for less the longer ago they last spoke up for it: half as much after `half` seconds. */
+  score(idea, now) {
+    const half = this.settings.half * 1000;
+    let sum = 0;
+    for (const who in idea.supporters) sum += 0.5 ** (Math.max(0, now - idea.supporters[who]) / half);
+    return sum;
+  }
+
+  get open() {
+    return this.ideas.filter((i) => i.state === 'open');
+  }
+
+  /** The open ideas, best first: most behind them lately, then the one that's been waiting longest. */
+  top(n = Infinity, now = Date.now()) {
+    return this.open
+      .map((idea) => [this.score(idea, now), idea])
+      .sort((a, b) => b[0] - a[0] || a[1].first - b[1].first)
+      .slice(0, n)
+      .map(([, idea]) => idea);
+  }
+
+  /** The open ideas, the one last spoken up for first: what's coming in. */
+  latest(n = Infinity) {
+    return this.open.sort((a, b) => b.last - a.last || b.first - a.first).slice(0, n);
   }
 
   get(id) {
     return this.ideas.find((i) => i.id === id) ?? null;
   }
 
-  /** The open idea this is another way of saying, if there's one. */
+  /** The open idea this is another way of saying, if there's one: the same fixed parts, or words enough alike. */
   like(shown) {
-    let best = null;
-    let most = 0;
+    const twin = shown.key ? this.keys.get(shown.key) : null;
+    if (twin?.state === 'open') return twin;
+    return this.near(shown, SAME)[0]?.idea ?? null;
+  }
+
+  /** The open ideas whose words are at least `least` like this one's, most alike first: [{ idea, alike }]. */
+  near(shown, least = MAYBE, most = 3) {
+    const out = [];
     for (const idea of this.ideas) {
       if (idea.state !== 'open') continue;
-      const s = shown.canon && idea.key === shown.canon.key ? 1 : similar(idea.tokens, shown.tokens);
-      if (s >= SAME && s > most) [best, most] = [idea, s];
+      const alike = similar(idea.tokens, shown.tokens);
+      if (alike >= least) out.push({ idea, alike });
     }
-    return best;
+    return out.sort((a, b) => b.alike - a.alike).slice(0, most);
+  }
+
+  /** `who` is behind `idea` (they asked for it, or voted for it). True if they weren't already. */
+  back(idea, who, now) {
+    const fresh = !(who in idea.supporters);
+    idea.supporters[who] = now;
+    if (fresh) idea.count = (idea.count ?? 0) + 1;
+    idea.last = Math.max(idea.last, now);
+    return fresh;
   }
 
   /**
    * A suggestion that's been accepted goes on: `shown` is present(text), `who` is the hash of who
-   * said it. Returns { idea, merged }.
+   * said it. `twin`: the idea it's been found to be another way of saying, if that's been looked
+   * into already. Returns { idea, merged }, or { idea: null } if it's nothing that's there and can't
+   * be said in fixed parts itself.
    */
-  add(shown, text, who, now) {
-    const twin = this.like(shown);
+  add(shown, text, who, now, twin = this.like(shown)) {
     if (twin) {
-      if (!twin.supporters.includes(who)) twin.supporters.push(who);
-      twin.last = now;
-      if (twin.said.length < 5 && !twin.said.includes(text)) twin.said.push(text);
+      this.back(twin, who, now);
+      if (!twin.canon && shown.canon && shown.key === twin.key) {
+        // It was only loosely this; now it's been said in fixed parts exactly, and those are what it goes by.
+        twin.canon = shown.canon;
+        twin.title = shown.title;
+        twin.summary = shown.summary;
+        twin.said.unshift(text);
+        twin.said.length = Math.min(twin.said.length, 5);
+      } else if (twin.said.length < 5 && !twin.said.includes(text)) twin.said.push(text);
       return { idea: twin, merged: true };
     }
+    if (!shown.title) return { idea: null, merged: false };
     const idea = {
       id: `c${++this.n}`,
       title: shown.title,
+      summary: shown.summary,
       source: 'chat',
-      key: shown.canon?.key ?? '',
+      key: shown.key ?? '',
       canon: shown.canon ?? null,
       tokens: shown.tokens,
-      supporters: [who],
+      supporters: { [who]: now },
+      count: 1,
       votes: 0,
       rounds: 0,
       state: 'open',
@@ -243,7 +387,58 @@ export class Board {
       said: [text],
     };
     this.ideas.push(idea);
+    if (idea.key) this.keys.set(idea.key, idea);
     return { idea, merged: false };
+  }
+
+  /** An idea leaves the backlog: 'building', 'review' (it's with Matt), or 'expired'. */
+  close(idea, state, now = Date.now()) {
+    idea.state = state;
+    idea.closed = now;
+    if (idea.key && this.keys.get(idea.key) === idea) this.keys.delete(idea.key);
+  }
+
+  /** Has chat picked this lately (it's being built, or it's with Matt)? Asking for it again isn't a new idea: it's been picked. */
+  picked(shown, now = Date.now()) {
+    const rest = (this.settings.rest ?? 0) * 1000;
+    for (const idea of this.ideas) {
+      if ((idea.state !== 'building' && idea.state !== 'review') || now - (idea.closed ?? idea.last) >= rest) continue;
+      if (shown.key ? idea.key === shown.key : similar(idea.tokens, shown.tokens) >= SAME) return idea;
+    }
+    return null;
+  }
+
+  /**
+   * Keeps the backlog to what's alive: an open idea nobody's mentioned for `expire` seconds goes,
+   * and if there are still more than `most`, the ones with least behind them go. (An idea that's in
+   * the round being voted on, `held`, stays.) What's closed is forgotten after a day. Returns how
+   * many went.
+   */
+  tidy(now = Date.now(), held = []) {
+    const { expire, most } = this.settings;
+    let went = 0;
+    for (const idea of this.ideas) {
+      if (idea.state !== 'open' || held.includes(idea.id)) continue;
+      if (now - idea.last > expire * 1000) {
+        this.close(idea, 'expired');
+        went++;
+        continue;
+      }
+      // (Who spoke up that long ago counts for next to nothing by now, and needn't be kept. The count stays.)
+      for (const who in idea.supporters) if (now - idea.supporters[who] > expire * 1000) delete idea.supporters[who];
+    }
+    const open = this.open;
+    if (open.length > most) {
+      const ranked = this.top(Infinity, now);
+      for (const idea of ranked.slice(most)) {
+        if (held.includes(idea.id)) continue;
+        this.close(idea, 'expired');
+        went++;
+      }
+    }
+    this.gone += went;
+    this.ideas = this.ideas.filter((i) => i.state === 'open' || (i.state !== 'expired' && now - i.last < 24 * HOUR));
+    return went;
   }
 
   /** What the stream page may have of an idea: no one's name or hash, and none of what was typed. */
@@ -251,9 +446,10 @@ export class Board {
     return {
       id: idea.id,
       title: idea.title,
+      summary: idea.summary,
       source: idea.source,
       points: Board.points(idea),
-      supporters: idea.supporters.length,
+      supporters: Board.points(idea),
       votes: idea.votes,
       state: idea.state,
       first: new Date(idea.first).toISOString(),
@@ -262,6 +458,6 @@ export class Board {
   }
 
   save() {
-    return { n: this.n, ideas: this.ideas };
+    return { n: this.n, gone: this.gone, ideas: this.ideas };
   }
 }

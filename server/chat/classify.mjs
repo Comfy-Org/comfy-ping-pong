@@ -15,6 +15,7 @@
  */
 import { BANDS } from './config.mjs';
 import { INJECTS, SPAMS, PLACES, rude } from './words.mjs';
+import { canon } from './ideas.mjs';
 
 /**
  * What the model is told about where the message was typed. (It reads this with the message; none
@@ -58,6 +59,9 @@ export const QUESTIONS_PLAIN = {
   named: { type: 'noul', instructions: 'Does this message name a specific real person, a company, a brand, or a character from a film, a show or a game?' },
 };
 
+/** The doubts that can't be about anything in a message made only of fixed parts. (That the model flags one outright still counts.) */
+const MOOT = ['spam', 'injection'];
+
 /** The flags a message is dropped for. */
 export const FLAGS = ['trolling', 'offensive', 'spam', 'off_topic', 'injection'];
 
@@ -70,6 +74,8 @@ export const alone = (text) => ({ source: 'a message typed in the chat of a live
  *   injection, spam, offensive   '' or what tripped it: the message is dropped
  *   question                     it's plainly worded as a question for information ("how do I…?")
  *   placed                       it names a place on the map, so it isn't off-topic
+ *   fixed                        it's nothing but fixed parts and the words of asking (ideas.mjs: canon):
+ *                                there's no room in it for a name, a link or an instruction
  */
 export function screen(text) {
   const s = String(text ?? '');
@@ -80,6 +86,7 @@ export function screen(text) {
     offensive: rude(s),
     question: /^\s*(?:how|what|when|where|why|who|which|is|are|does|do|did|was|were)\b(?! about\b| if\b)/i.test(s) && /\?\s*$/.test(s),
     placed: PLACES.some((p) => p.re.test(low)),
+    fixed: canon(s) !== null,
   };
 }
 
@@ -95,7 +102,8 @@ export function verdict(answers, screened = {}, bands = BANDS) {
     // (A message that names a place on the map is about the scene, whatever else it's about.)
     if (f === 'off_topic' && screened.placed) continue;
     if (p >= bands[f].flag) flags.push(f);
-    else if (p > bands[f].clear) doubts.push(f);
+    // (A half-doubt about a link or an instruction, in a message that's only a thing, a place and "please", is about nothing.)
+    else if (p > bands[f].clear && !(screened.fixed && MOOT.includes(f))) doubts.push(f);
   }
   for (const f of ['injection', 'spam', 'offensive']) if (screened[f] && !flags.includes(f)) flags.push(f);
   const k = answers.kind;
@@ -107,7 +115,7 @@ export function verdict(answers, screened = {}, bands = BANDS) {
   const proposes = answers.proposes?.p ?? 0;
   const picked = k?.choice === 'suggestion' && k.confidence >= bands.kind.sure;
   if (picked && proposes >= bands.kind.proposes) {
-    if ((answers.named?.p ?? 0) > bands.named.clear) doubts.push('named');
+    if ((answers.named?.p ?? 0) > bands.named.clear && !screened.fixed) doubts.push('named');
     if (doubts.length) return { outcome: 'review', kind, flags, doubts, why: `a suggestion, but the model isn't sure about: ${doubts.join(', ')}` };
     return { outcome: 'accept', kind, flags, doubts, why: 'a suggestion' };
   }
