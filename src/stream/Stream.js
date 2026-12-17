@@ -5,6 +5,7 @@ import { Overlay } from './Overlay.js';
 import { Minimap } from './Minimap.js';
 import { loadChart } from './MapData.js';
 import { Whereabouts } from './Places.js';
+import { Music } from './Music.js';
 
 /**
  * Stream mode (?stream=1): the game plays itself, for a screen nobody's holding. Your character
@@ -133,6 +134,9 @@ export class Stream {
     loadChart().then((city) => this.map.chart(city), () => {});
     /** Where the walker is, in words, in the walk's other bottom corner. */
     this.place = new Whereabouts(this.overlay, { stops: TOUR });
+    /** Music under the walk: quiet, quieter while the host has the walker or is talking. (?music=0 for none, ?mic=1 if the microphone's live from the start.) */
+    const said = new URLSearchParams(location.search);
+    this.music = new Music(this.overlay, { on: said.get('music') !== '0', mic: said.get('mic') === '1' });
     this._at = { x: 0, z: 0, yaw: 0, index: 0, spot: (i) => this._spot(TOUR[i]) };
     this._placed = false;
     this._planning = null;
@@ -211,8 +215,10 @@ export class Stream {
     shield.className = 'stream-shield';
     document.body.appendChild(shield);
     const stop = (e) => {
-      // (But for H, and in host mode the keys that walk: see _key.)
+      // (But for H, M and T, and in host mode the keys that walk: see _key.)
       if (e instanceof KeyboardEvent) this._key(e);
+      // (A page that's been touched may play its music, if the browser was keeping it silent till then.)
+      if (e.type === 'keydown' || e.type === 'pointerdown' || e.type === 'mousedown' || e.type === 'touchstart') this.music?.poke();
       e.stopImmediatePropagation();
       // (The browser's own keys are left to it: reload, full screen, the developer tools.)
       const browsers = e instanceof KeyboardEvent && (e.metaKey || e.ctrlKey || e.altKey || /^F\d+$/.test(e.key));
@@ -238,6 +244,9 @@ export class Stream {
     if (e.type === 'keyup') return void this._keys.delete(e.code);
     if (e.type !== 'keydown') return;
     if (e.code === 'KeyH') return void (e.repeat || this.hostToggle());
+    // M: the music off, or on again. T: the host is talking (the music's turned down), or has stopped.
+    if (e.code === 'KeyM') return void (e.repeat || this.music.mute());
+    if (e.code === 'KeyT') return void (e.repeat || this.music.talk());
     if (!this.host.on) return;
     if (e.code === 'Escape') return void this.hostToggle(false);
     this._keys.add(e.code);
@@ -384,6 +393,7 @@ export class Stream {
       this._camera(dt);
     }
     if (this.state !== 'starting' && this.state !== 'cut') this._where(dt); // (not while the walker's being put somewhere)
+    this.music.update(dt, this.host.on);
     this._chart();
     this.overlay.update();
   }

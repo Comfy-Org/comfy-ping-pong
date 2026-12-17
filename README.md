@@ -418,15 +418,37 @@ service writes for the page.
 | --- | --- |
 | `public/stream/feed.json`, `img/` | The newest street and lobby builds that have a before-and-after picture, each with its two dates. `node scripts/stream-feed.mjs` writes it from the git log of `feat/mocap-walk` and Codex's galleries (read only); `--why` lists what it left out and what for. Look at the pictures before committing (they're the game as it's played, so one of the entrance can have the door number in it), then commit the result, or just let the running stream pick the new file up. With no feed there's no panel, and the walk has the whole screen. |
 | `public/stream/approved.json` | Ideas Matt has approved, copied by the same script from the "Approved" list in `~/codex-watch/idea-queue.md`, for an "Up next" line at the foot of the panel. Empty until he approves one. |
+| `public/stream/music/` | The music: eight `.mp3`s and `tracks.json`, which lists them. |
 
 `&as=deep` (or `steven`) changes who walks; `&pace=brisk` hurries everything, for looking it over (the
 checks use it); `&from=bocce` begins at a stop, every time the page loads (the ids are in
 `src/stream/Tour.js`; `&from=lobby` is the way to make it always begin at the beginning). Without
 `?stream=1` none of this is loaded.
 
-Browsers keep a page silent until someone has clicked or pressed a key in it, and stream mode ignores
-both, so it's silent in an ordinary browser window. It has sound where the browser showing it is set to
-allow autoplay.
+### Music
+
+Stream mode has music under it (`src/stream/Music.js`): the eight tracks in `public/stream/music/`, in a
+shuffled order that plays every track once a round and never the same one twice running, each fading into
+the next over four seconds. It's quiet, 0.3 of full, to sit under the street's own sound, and it's turned
+down to 30% of that while the host has the walker (host mode) or the host's microphone is live.
+
+| To | Do |
+| --- | --- |
+| have no music | `&music=0` in the address; or `M` on the keyboard (again to bring it back); or `node scripts/stream-music.mjs mute` (`unmute`), from anywhere, with no reload |
+| say the microphone's live | `&mic=1`; or `T` (again when it isn't); or `node scripts/stream-music.mjs mic on` (`mic off`) |
+| change how loud | `node scripts/stream-music.mjs volume 0.25` |
+
+The script writes `public/stream/control.json` (and `dist/stream/control.json`, the one `vite preview`
+serves), which the page reads every four seconds. It isn't in git, and `clear` removes it.
+
+Nothing about a track is shown: only the file names are read from `tracks.json`, never the titles, and the
+one thing on the screen is a small "♪ AI-generated music" beside the map while there's music to hear. The
+tracks were generated for this (`tracks.json` says with what) and are loudness-normalized to -16 LUFS.
+
+Browsers keep a page silent until someone has clicked or pressed a key in it, unless they've been told
+otherwise. The browser source in OBS plays sound by itself, so there the music (and the street) is heard
+from the start. In an ordinary browser window the music starts at the first key or click; stream mode
+still passes neither on to the game.
 
 ## Online multiplayer
 

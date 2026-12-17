@@ -20,3 +20,5 @@ var/
 # what the chat service writes for the stream page while it runs (scripts/stream-chat.mjs)
 public/stream/ideas.json
 public/stream/vote.json
+# the stream's remote switches, written while it runs (scripts/stream-music.mjs)
+public/stream/control.json

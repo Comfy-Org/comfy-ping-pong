@@ -14,9 +14,11 @@
 // files it reads being missing or broken, and the game without ?stream=1 being just as it was. The map has the city
 // under the game's ground (the bay, the buildings' footprints, from the game's OpenStreetMap files, with their
 // credit), and in the walk's other bottom corner is where the walker is in words: the street or the place, and the
-// part of town, never a building's number.
+// part of town, never a building's number. And there's music under it: the tracks in public/stream/music in a shuffled
+// order with none twice running, each fading into the next, quiet, quieter in host mode or with the microphone live,
+// off with ?music=0, M, or the control file (no reload), and nothing about a track on the screen.
 //
-//   node tests/stream-test.mjs [--url=…] [--skip=files,tour,bocce,loop,update,map,chat,host,broken,normal] [--shots] [--w=1920] [--h=1080]
+//   node tests/stream-test.mjs [--url=…] [--skip=files,tour,bocce,loop,update,map,music,chat,host,broken,normal] [--shots] [--w=1920] [--h=1080]
 //
 // --shots saves a few pictures of it into --out (screenshots/).
 // Everything runs at ?pace=brisk (the walker sprints, stops are short, bocce is one frame, the screen changes sooner).
@@ -26,7 +28,8 @@ import { STREAM_BANNER_TEXT } from '../src/stream/Overlay.js';
 import { discreet, plainSign, addressed, upstairs, numbered, showable } from '../src/stream/Discreet.js';
 import { chart as cityChart, inside as within } from '../src/stream/MapData.js';
 import { placeAt, fit, STREETS, SPOTS, DISTRICTS } from '../src/stream/Places.js';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { Shuffle, files as musicFiles, control as musicControl, VOLUME, DUCK, FADE, CREDIT } from '../src/stream/Music.js';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
@@ -145,6 +148,25 @@ if (!skip.includes('files')) {
     [where(6, 7.4, 'lobby'), where(-416, -180, 'harry-bridges-plaza'), where(-830, -500, 'pier-seven'), where(-2600, -372, 'pier-39-entrance')].join('; '),
   );
   check(`[privacy] the game's own name for the ground is never read: ground it has no street for is the Embarcadero by the water, and the street it was on before anywhere else`, where(-1300, -390, '201-spear-lobby') === 'The Embarcadero / Northeast Waterfront' && where(-60, -40, 'one-market-plaza', 'Howard St') === 'Howard St / Rincon Hill' && where(-60, -40, '', undefined) === 'Spear St / Rincon Hill', where(-60, -40, 'one-market-plaza', 'Howard St'));
+  // The music (src/stream/Music.js).
+  const music = JSON.parse(readFileSync(path.join(ROOT, 'public/stream/music/tracks.json'), 'utf8'));
+  const tunes = musicFiles(music);
+  check(`[files] the music: eight tracks listed, each a file that's there`, tunes.length === 8 && music.tracks.length === 8 && tunes.every((f) => existsSync(path.join(ROOT, 'public/stream/music', f)) && statSync(path.join(ROOT, 'public/stream/music', f)).size > 500e3), JSON.stringify(tunes));
+  check(`[files] only plain .mp3 names are taken from the list: nothing from another folder or another site`, musicFiles({ tracks: [{ file: '../secret.mp3' }, { file: 'https://example.com/a.mp3' }, { file: 'a b.mp3' }, { file: 'fine-1.mp3' }, { file: 'fine-1.mp3' }, { file: 7 }, null] }).join() === 'fine-1.mp3' && musicFiles(null).length === 0 && musicFiles({ tracks: 'x' }).length === 0, '');
+  let twice = 0;
+  let whole = true;
+  for (let n = 2; n <= 8; n++) {
+    const order = new Shuffle(n);
+    const seq = Array.from({ length: n * 60 }, () => order.next());
+    twice += seq.filter((v, i) => i > 0 && v === seq[i - 1]).length;
+    for (let k = 0; k < seq.length; k += n) whole &&= new Set(seq.slice(k, k + n)).size === n;
+  }
+  const orders = new Set(Array.from({ length: 12 }, () => Array.from({ length: 8 }, ((o) => () => o.next())(new Shuffle(8))).join()));
+  check(`[music] the order is shuffled: every track once a round, a different order each time, and never the same track twice running (2 to 8 tracks, 60 rounds each)`, twice === 0 && whole && orders.size >= 10 && new Shuffle(1).next() === 0 && new Shuffle(0).next() === -1, JSON.stringify({ twice, whole, orders: orders.size }));
+  check(`[music] it's quiet (${VOLUME} of full), ducked to ${DUCK * 100}% of that, with a few seconds' fade from one track to the next`, VOLUME >= 0.25 && VOLUME <= 0.35 && DUCK >= 0.25 && DUCK <= 0.35 && FADE >= 2 && FADE <= 6, JSON.stringify({ VOLUME, DUCK, FADE }));
+  check(`[music] the control file is taken at its word only where it's what it should be`, JSON.stringify(musicControl({ music: false, mic: true, volume: 0.2 })) === '{"music":false,"mic":true,"volume":0.2}' && JSON.stringify(musicControl({ music: 'no', mic: 1, volume: 7 })) === '{}' && JSON.stringify(musicControl(null)) === '{}' && JSON.stringify(musicControl([false])) === '{}', '');
+  const player = readFileSync(path.join(ROOT, 'src/stream/Music.js'), 'utf8');
+  check(`[privacy] a track's title is never read, and the one thing said on the screen is "${CREDIT}"`, !/\.title\b|\btitle:/.test(player) && CREDIT === '♪ AI-generated music' && music.tracks.every((t) => t.title && !player.includes(t.title)), '');
   check(`[files] the haiku are gone`, !existsSync(path.join(ROOT, 'public/stream/haiku.json')) && !existsSync(path.join(ROOT, 'scripts/haiku-check.mjs')), '');
 }
 
@@ -166,7 +188,7 @@ async function open(query, { routes = {}, w = W, h = H, keep = null } = {}) {
   page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text().slice(0, 200)}`));
   page.on('request', (r) => asked.push(r.url()));
   // (The chat service's files aren't there unless a check serves them: whatever a run of the service has left in public/stream is no part of this.)
-  for (const f of ['ideas', 'vote']) await page.route(`**/stream/${f}.json`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }));
+  for (const f of ['ideas', 'vote', 'control']) await page.route(`**/stream/${f}.json`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }));
   for (const [pattern, reply] of Object.entries(routes)) await page.route(pattern, (route) => route.fulfill(typeof reply === 'function' ? reply() : reply));
   await page.addInitScript((keep) => {
     if (keep && !sessionStorage.getItem('kept')) {
@@ -750,6 +772,189 @@ if (!skip.includes('map')) {
   check(`[map] without the game's map files it's the ground alone on the dark, and nobody's credited`, s.map.city === null && !s.credit.seen && s.map.seen && !!ink && ink.water < 0.01 && ink.drawn < 0.9 && ink.drawn > 0.03, JSON.stringify({ city: s.map.city, credit: s.credit, ink }));
   check(`[place] at a phone's width the readout is clear of the map and inside the walk`, s.place.seen && s.place.text === 'Harry Bridges Plaza' && s.place.box.x > s.map.box.x + s.map.box.w + 8 && (!s.side.box || s.place.box.x + s.place.box.w <= s.side.box.x - 4) && s.place.box.y + s.place.box.h <= 390 - 2, JSON.stringify({ place: s.place.box, map: s.map.box, side: s.side.box?.x }));
   await t.ctx.close();
+}
+
+// ------------------------------------------------------------------ music
+
+/** The music as it is: the player's own account of itself, both players, and the credit. */
+const tune = (page) =>
+  page.evaluate(() => {
+    const m = stream.music;
+    const c = document.querySelector('.so-tune');
+    const r = c.getBoundingClientRect();
+    return {
+      ...JSON.parse(JSON.stringify(m.state)),
+      players: m.players.map((a) => ({ paused: a.paused, volume: +a.volume.toFixed(3), time: a.currentTime, length: a.duration || 0, src: a.src.split('/').pop() })),
+      tags: document.querySelectorAll('audio').length,
+      credit: { seen: !c.hidden && getComputedStyle(c).visibility !== 'hidden' && +getComputedStyle(c).opacity > 0.05, text: c.textContent, type: parseFloat(getComputedStyle(c).fontSize), box: { x: r.x, y: r.y, w: r.width, h: r.height } },
+      page: document.body.innerText,
+      mark: window.__music ?? null,
+      host: stream.host.on,
+    };
+  });
+const untilTune = async (page, test, seconds, every = 100) => {
+  const end = Date.now() + seconds * 1000;
+  let m;
+  for (;;) {
+    m = await tune(page);
+    if (test(m) || Date.now() > end) return m;
+    await sleep(every);
+  }
+};
+
+if (!skip.includes('music')) {
+  const U = Math.min(W / 100, H / 56.25);
+  const listed = JSON.parse(readFileSync(path.join(ROOT, 'public/stream/music/tracks.json'), 'utf8')).tracks;
+  const about = (v, want, by = 0.012) => Math.abs(v - want) <= by;
+  // The control file, as this check would have it: nothing in it to begin with.
+  const remote = { says: null };
+  let t = await open('stream=1&pace=brisk', { routes: { '**/stream/control.json': () => json(remote.says) } });
+  let { page } = t;
+  await going(page);
+  await page.evaluate(() => (window.__music = 'same page'));
+  let m = await untilTune(page, (x) => x.playing && x.time > 0.5 && about(x.volume, 0.3), 30);
+  const then = Date.now();
+  await sleep(2000);
+  let n = await tune(page);
+  check(`[music] it plays: the track's own clock goes on (${(n.time - m.time).toFixed(1)} s in ${((Date.now() - then) / 1000).toFixed(1)} s), one of the eight`, m.playing && n.playing && n.time - m.time > 1.2 && n.tracks === 8 && n.track >= 0 && n.track < 8 && /^music-0\d-[\w-]+\.mp3$/.test(n.file) && n.players[0].src === n.file && n.plays === 1 && n.errors === 0 && n.tags === 2, JSON.stringify({ time: [m.time, n.time], file: n.file, plays: n.plays, errors: n.errors }));
+  check(`[music] quietly: ${VOLUME} of full, to sit under the street's own sound`, about(n.volume, VOLUME) && n.volume >= 0.25 && n.volume <= 0.35 && !n.ducked && !n.muted, JSON.stringify({ volume: n.volume, level: n.level }));
+  check(`[music] nothing about the track is on the screen: only a small "${CREDIT}" by the map`, n.credit.seen && n.credit.text === CREDIT && n.credit.type <= 1.3 * U && n.credit.box.y > H * 0.9 && n.credit.box.x < W * 0.35 && listed.every((x) => !n.page.includes(x.title) && !n.page.includes(x.file)) && !/lo-?fi|rhodes|bossa|jazz|chillhop|downtempo/i.test(n.page), JSON.stringify(n.credit));
+  if (SHOTS) await shot(page, 12, 'music');
+
+  // Host mode, and the microphone: turned down to about 30%.
+  await page.keyboard.press('KeyH');
+  m = await untilTune(page, (x) => x.host && about(x.volume, VOLUME * DUCK), 10, 50);
+  check(`[music] in host mode it's turned down to ${DUCK * 100}% (${(VOLUME * DUCK).toFixed(2)} of full), and plays on`, m.host && m.ducked && about(m.volume, VOLUME * DUCK) && m.playing, JSON.stringify({ volume: m.volume, ducked: m.ducked }));
+  await page.keyboard.press('KeyH');
+  m = await untilTune(page, (x) => !x.host && about(x.volume, VOLUME), 10, 50);
+  check(`[music] and back up when the tour has the walker again`, !m.ducked && about(m.volume, VOLUME), JSON.stringify({ volume: m.volume }));
+  await page.keyboard.press('KeyT');
+  m = await untilTune(page, (x) => x.mic && about(x.volume, VOLUME * DUCK), 10, 50);
+  const talking = m;
+  await page.keyboard.press('KeyT');
+  m = await untilTune(page, (x) => !x.mic && about(x.volume, VOLUME), 10, 50);
+  check(`[music] T says the microphone's live: down to ${DUCK * 100}%, and up again at the next T`, talking.mic && talking.ducked && about(talking.volume, VOLUME * DUCK) && !talking.host && !m.mic && about(m.volume, VOLUME), JSON.stringify({ talking: talking.volume, after: m.volume }));
+
+  // M: off, and on again.
+  await page.keyboard.press('KeyM');
+  m = await untilTune(page, (x) => x.muted && !x.playing, 10, 50);
+  await sleep(1200);
+  n = await tune(page);
+  check(`[music] M turns it off: faded out and stopped where it was, and the credit goes`, m.muted && !m.playing && n.volume === 0 && n.players.every((a) => a.paused) && n.time === m.time && !n.credit.seen, JSON.stringify({ muted: m.muted, playing: n.playing, volume: n.volume, stood: n.time - m.time, credit: n.credit.seen }));
+  await page.keyboard.press('KeyM');
+  n = await untilTune(page, (x) => !x.muted && x.playing && about(x.volume, VOLUME) && x.time > m.time + 0.5, 10, 50);
+  check(`[music] M again: it carries on from there, as loud as it was`, !n.muted && n.playing && about(n.volume, VOLUME) && n.time > m.time && n.time < m.time + 8 && n.file === m.file && n.credit.seen, JSON.stringify({ was: m.time, now: n.time, volume: n.volume }));
+
+  // From somewhere else: the control file, read every few seconds. No reload.
+  remote.says = { music: false };
+  await page.evaluate(() => (stream.music._poll = 0));
+  m = await untilTune(page, (x) => x.muted && !x.playing, 10, 50);
+  check(`[music] "music": false in the control file turns it off with no reload`, m.muted && !m.playing && m.mark === 'same page', JSON.stringify({ muted: m.muted, playing: m.playing, mark: m.mark }));
+  remote.says = { music: true, mic: true };
+  await page.evaluate(() => (stream.music._poll = 0));
+  m = await untilTune(page, (x) => !x.muted && x.playing && x.mic && about(x.volume, VOLUME * DUCK), 10, 50);
+  check(`[music] "music": true brings it back, and "mic": true turns it down, the same way`, !m.muted && m.playing && m.mic && about(m.volume, VOLUME * DUCK) && m.mark === 'same page', JSON.stringify({ muted: m.muted, mic: m.mic, volume: m.volume }));
+  remote.says = { music: true, mic: false, volume: 0.2 };
+  await page.evaluate(() => (stream.music._poll = 0));
+  m = await untilTune(page, (x) => !x.mic && about(x.volume, 0.2), 10, 50);
+  check(`[music] and "volume" there says how loud`, about(m.volume, 0.2) && m.loud === 0.2 && !m.ducked, JSON.stringify({ volume: m.volume, loud: m.loud }));
+  remote.says = null;
+  await page.evaluate(() => (stream.music._poll = 0));
+  m = await untilTune(page, (x) => about(x.volume, VOLUME), 10, 50);
+  check(`[music] with the file gone it's as it would have been: playing, at ${VOLUME}`, about(m.volume, VOLUME) && m.playing && !m.muted, JSON.stringify({ volume: m.volume }));
+  // (It does read it by itself, every few seconds.)
+  const reads = m.control;
+  await sleep(5500);
+  m = await tune(page);
+  check(`[music] the control file is read again every few seconds`, m.control > reads, `${m.control - reads} more in 5.5 s`);
+
+  // One track into the next.
+  const ran = [m.track];
+  let crossed = true;
+  let both = null;
+  for (let k = 0; k < 3; k++) {
+    const before = await tune(page);
+    await page.evaluate(() => (stream.music.now.currentTime = stream.music.now.duration - 5));
+    const mid = await untilTune(page, (x) => x.fading && x.players.every((a) => !a.paused && a.volume > 0.05), 8, 50);
+    both ??= mid;
+    const after = await untilTune(page, (x) => !x.fading && x.track !== before.track && x.playing && about(x.volume, VOLUME), 10, 50);
+    crossed &&= mid.fading && mid.players.every((a) => !a.paused && a.volume > 0.05 && a.volume < VOLUME) && !after.fading && after.track !== before.track && after.players.filter((a) => !a.paused).length === 1 && about(after.volume, VOLUME) && after.plays === before.plays + 1;
+    ran.push(after.track);
+  }
+  check(`[music] near a track's end the next comes in under it and they cross (both sounding, each under full), then the next plays alone`, crossed && !!both, JSON.stringify({ mid: both?.players.map((a) => [a.src, a.volume]), ran }));
+  check(`[music] and it's never the same track twice running`, ran.every((v, i) => i === 0 || v !== ran[i - 1]) && ran.every((v) => v >= 0 && v < 8), JSON.stringify(ran));
+  let s = await look(page);
+  check(`[music] nothing went wrong, and nothing was asked of anywhere else`, fine(t.errors).length === 0 && s.stats.errors.length === 0 && outside(t.asked).length === 0 && t.asked.some((u) => u.startsWith(`${ORIGIN}/stream/music/music-0`)), JSON.stringify([...fine(t.errors), ...s.stats.errors, ...outside(t.asked)].slice(0, 5)));
+  await t.ctx.close();
+
+  // ?music=0: none, and none fetched. M starts it.
+  t = await open('stream=1&pace=brisk&music=0', { w: 1280, h: 720 });
+  page = t.page;
+  await going(page);
+  await sleep(2500);
+  m = await tune(page);
+  check(`[music] ?music=0: no music, and none fetched`, m.muted && !m.playing && m.plays === 0 && !m.credit.seen && !t.asked.some((u) => /\/stream\/music\//.test(u)), JSON.stringify({ muted: m.muted, playing: m.playing, asked: t.asked.filter((u) => /music/.test(u)).length }));
+  await page.keyboard.press('KeyM');
+  m = await untilTune(page, (x) => x.playing && x.time > 0.3 && about(x.volume, VOLUME), 20, 50);
+  check(`[music] M starts it all the same`, m.playing && !m.muted && about(m.volume, VOLUME) && m.credit.seen, JSON.stringify({ playing: m.playing, volume: m.volume }));
+  await t.ctx.close();
+
+  // ?mic=1: down from the start.
+  t = await open('stream=1&pace=brisk&mic=1', { w: 1280, h: 720 });
+  page = t.page;
+  await going(page);
+  m = await untilTune(page, (x) => x.playing && about(x.volume, VOLUME * DUCK), 20, 50);
+  check(`[music] ?mic=1: turned down from the start`, m.playing && m.mic && m.ducked && about(m.volume, VOLUME * DUCK), JSON.stringify({ mic: m.mic, volume: m.volume }));
+  await t.ctx.close();
+
+  // Files that aren't there are passed over (here, seven of the eight); none there at all, and it's a silent stream with nothing wrong.
+  let missed = 0;
+  const lost = () => (missed++, gone);
+  t = await open('stream=1&pace=brisk', { w: 1280, h: 720, routes: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((k) => [`**/stream/music/music-0${k}-*.mp3`, lost])) });
+  page = t.page;
+  await going(page);
+  m = await untilTune(page, (x) => x.playing && x.time > 0.3, 30, 50);
+  check(`[music] a track that can't be played is passed over: with seven of the eight gone, the eighth is found and played`, m.playing && /^music-08-/.test(m.file) && m.plays === 1 && m.errors === missed && m.errors <= 7, JSON.stringify({ file: m.file, errors: m.errors, plays: m.plays, missed }));
+  await t.ctx.close();
+  t = await open('stream=1&pace=brisk', { w: 1280, h: 720, routes: { '**/stream/music/tracks.json': gone } });
+  page = t.page;
+  await going(page);
+  await sleep(2500);
+  m = await tune(page);
+  s = await look(page);
+  check(`[music] with no list of tracks it's a silent stream, and nothing's wrong`, !m.playing && m.tracks === 0 && !m.credit.seen && s.stats.errors.length === 0 && fine(t.errors).length === 0 && ['routing', 'walking', 'lingering'].includes(s.state), JSON.stringify({ tracks: m.tracks, state: s.state, errors: fine(t.errors).slice(0, 3) }));
+  await t.ctx.close();
+
+  // A browser that keeps a page silent till it's been touched (OBS doesn't: an ordinary window does): it starts at the
+  // first key or click. (The browser the checks run in lets anything play, whatever it's told, so its rule is stood in
+  // for here: play() is refused, the way a browser refuses it, until the page has had a key or a click.)
+  const sctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const spage = await sctx.newPage();
+  const serrors = [];
+  spage.on('pageerror', (e) => serrors.push(String(e)));
+  for (const f of ['ideas', 'vote', 'control']) await spage.route(`**/stream/${f}.json`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }));
+  await spage.addInitScript(() => {
+    let touched = false;
+    for (const type of ['keydown', 'pointerdown', 'mousedown', 'touchstart']) window.addEventListener(type, () => (touched = true), { capture: true });
+    const play = HTMLMediaElement.prototype.play;
+    window.__refused = 0;
+    HTMLMediaElement.prototype.play = function () {
+      if (touched) return play.call(this);
+      window.__refused++;
+      return Promise.reject(new DOMException("play() failed because the user didn't interact with the document first.", 'NotAllowedError'));
+    };
+  });
+  await spage.goto(`${URL}?stream=1&pace=brisk`);
+  await going(spage);
+  m = await untilTune(spage, (x) => x.blocked, 20, 100);
+  await sleep(1500);
+  n = await tune(spage);
+  s = await look(spage);
+  check(`[music] where the browser keeps an untouched page silent, it waits, and the walk goes on with nothing wrong`, m.blocked && !n.playing && n.time === 0 && !n.credit.seen && (await spage.evaluate(() => window.__refused)) >= 1 && serrors.length === 0 && s.stats.errors.length === 0 && ['routing', 'walking', 'lingering'].includes(s.state), JSON.stringify({ blocked: m.blocked, playing: n.playing, errors: serrors.slice(0, 2), state: s.state }));
+  await spage.mouse.click(300, 300);
+  n = await untilTune(spage, (x) => x.playing && x.time > 0.5 && about(x.volume, VOLUME), 20, 50);
+  check(`[music] and starts at the first click`, n.playing && !n.blocked && n.time > 0.5 && about(n.volume, VOLUME) && n.credit.seen, JSON.stringify({ blocked: n.blocked, playing: n.playing, time: n.time }));
+  await sctx.close();
 }
 
 // ------------------------------------------------------------------ chat: the vote, the board, what was picked
