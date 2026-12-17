@@ -1,19 +1,24 @@
 /**
  * The map in the corner of the walk (stream/Stream.js): a round inset with north at the top, the
- * walker an arrow in the middle of it, and the street going by underneath, the way a driving game
+ * walker an arrow in the middle of it, and the city going by underneath, the way a driving game
  * shows you where you are.
  *
- * Nothing on it is drawn by hand. The ground is the game's own: the rectangles a walker's centre
- * keeps to and the boxes it's pushed out of (world/Explore.js: the lists stream/Nav.js finds the
- * way from). So what's light on the map is exactly what can be walked on: the lobby, the sidewalks
- * of Spear and Howard, the bocce courts, the Ferry Building's hall, every pier up to Pier 39. And
- * it's right the day after the street's been built on. The roadways of Spear and Howard are the
- * ground that's a curb lower (`road`). The line is the way round the tour as Nav found it, and the
- * dots are the tour's stops, by the plain names stream/Tour.js gives them.
+ * Nothing on it is drawn by hand. Underneath is the city as the game has it from OpenStreetMap
+ * (stream/MapData.js: the same two files the street is laid out from): the bay, blue; the land; the
+ * buildings on their real footprints; the streets round the block and the green in it. Over that is
+ * the game's own ground, the palest thing on the map: the rectangles a walker's centre keeps to and
+ * the boxes it's pushed out of (world/Explore.js: the lists stream/Nav.js finds the way from). So
+ * what's pale is exactly what can be walked on (the lobby, the sidewalks of Spear and Howard, the
+ * bocce courts, the Ferry Building's hall, every pier up to Pier 39), and it's right the day after
+ * the street's been built on. The roadways of Spear and Howard are the ground that's a curb lower
+ * (`road`). The yellow line is the way round the tour as Nav found it, and the dots are the tour's
+ * stops, by the plain names stream/Tour.js gives them. No name is taken from the map's files.
  *
  * The ground is drawn once for a stretch of street and kept (a canvas twice the map's width); each
  * frame that's laid down where the walker has got to, and the way, the stops and the arrow are
  * drawn over it. It's drawn afresh when the walker nears its edge: every hundred metres or so.
+ * Without the map's files (they're the game's, but say they're gone) it's the ground alone, on the
+ * dark.
  */
 
 /** North, in the street's frame: the frame is the real one turned this far (world/Lobby.js: BEARING). */
@@ -21,13 +26,15 @@ const NORTH = (44 * Math.PI) / 180;
 const COS = Math.cos(NORTH);
 const SIN = Math.sin(NORTH);
 /** How much of the street the map shows, across (m). */
-const SPAN = 150;
+const SPAN = 210;
 /** The map's width on the page, rim and all, in the overlay's units (stream.css: .so-map). What's drawn in it is sized from this. */
-const UNITS = 15.6;
+const UNITS = 16.4;
 /** The ground's lists are sorted into squares this size (m), so a stretch of street is a handful of them. */
 const CELL = 48;
 /** A walker's own radius (world/Explore.js): the floor is that much wider than where its centre can go. */
 const R = 0.26;
+/** How big the names on it are, in the overlay's units: a quarter as big again as they were (25px of a 1080p frame). */
+const TYPE = 1.3;
 /** The roadway's found a few rows of this a frame (m). */
 const ROAD = 1;
 
@@ -75,6 +82,22 @@ function fill(g, { cells, big }, x, z, reach, colour) {
   g.fill();
 }
 
+/** Every shape of a list ({ pts, box }) that's within `reach` of [x, z], as one path. */
+function trace(g, shapes, x, z, reach, open = false) {
+  g.beginPath();
+  let n = 0;
+  for (const s of shapes) {
+    const b = s.box;
+    if (b[2] < x - reach || b[0] > x + reach || b[3] < z - reach || b[1] > z + reach) continue;
+    const p = s.pts;
+    g.moveTo(p[0], p[1]);
+    for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+    if (!open) g.closePath();
+    n++;
+  }
+  return n;
+}
+
 export class Minimap {
   /**
    * `overlay`: the stream's overlay (the map goes in it, under the cut to black, so it goes dark with the walk).
@@ -91,13 +114,22 @@ export class Minimap {
     overlay.root.insertBefore(this.el, overlay.black);
     this.canvas = el('canvas', '', this.el);
     el('b', 'so-north', this.el).textContent = 'N';
+    /** Whose map data it is: said beside the map, once there's any of it on the map. */
+    this.credit = el('p', 'so-credit');
+    this.credit.hidden = true;
+    overlay.root.insertBefore(this.credit, overlay.black);
     this.g = this.canvas.getContext('2d');
     this.kept = document.createElement('canvas');
     this.k = this.kept.getContext('2d');
+    /** The game's ground, drawn by itself before it's laid over the city. */
+    this.floor = document.createElement('canvas');
+    this.f = this.floor.getContext('2d');
+    /** The city under the ground (stream/MapData.js: chart), when it's come. */
+    this.data = null;
     /** The way to each stop from the one before it: { from, to, path, box }, by the stop's place in the tour. */
     this.legs = new Map();
     /** For the checks, and anyone looking from the console. `heading`: the arrow's, as a compass has it (0 north, 90 east). */
-    this.state = { shown: false, x: 0, z: 0, heading: 0, labels: [], target: '', legs: 0, span: SPAN, north: 'up', drawn: 0, kept: 0 };
+    this.state = { shown: false, x: 0, z: 0, heading: 0, labels: [], target: '', legs: 0, span: SPAN, north: 'up', drawn: 0, kept: 0, city: null, credit: '', type: 0 };
     this._stamp = [];
     this._size = 0;
     this._keptAt = null;
@@ -105,6 +137,16 @@ export class Minimap {
     this._roads = null;
     this._row = null;
     this._looked = 0;
+  }
+
+  /** The city to draw under the ground: `{ land, blocks, parks, streets, credit }` (stream/MapData.js). */
+  chart(data) {
+    const any = !!data && (data.land.length > 0 || data.blocks.length > 0);
+    this.data = any ? data : null;
+    this._keptAt = null;
+    this.credit.textContent = any ? data.credit : '';
+    this.state.city = any ? { land: data.land.length, blocks: data.blocks.length, parks: data.parks.length, streets: data.streets.length } : null;
+    this.state.credit = this.credit.textContent;
   }
 
   // ------------------------------------------------------------------ the way round
@@ -174,21 +216,66 @@ export class Minimap {
   _keep(x, z) {
     const n = this._size * 2;
     if (this.kept.width !== n) this.kept.width = this.kept.height = n;
+    if (this.floor.width !== n) this.floor.width = this.floor.height = n;
     const k = this.k;
+    const f = this.f;
+    const c = this.c;
+    const d = this.data;
     const s = this._scale;
     const mx = east(x, z);
     const my = south(x, z);
-    k.setTransform(1, 0, 0, 1, 0, 0);
-    k.clearRect(0, 0, n, n);
-    k.setTransform(s * COS, s * SIN, -s * SIN, s * COS, n / 2 - s * mx, n / 2 - s * my);
     const reach = SPAN * Math.SQRT2;
+    const place = (g) => g.setTransform(s * COS, s * SIN, -s * SIN, s * COS, n / 2 - s * mx, n / 2 - s * my);
+
+    // The city: water everywhere, the land on it, then what's on the land.
+    k.setTransform(1, 0, 0, 1, 0, 0);
     k.globalCompositeOperation = 'source-over';
-    fill(k, this._floor, x, z, reach, this.c.ground);
-    // (Only where there's ground: a roadway nobody can walk on isn't on the map at all.)
-    k.globalCompositeOperation = 'source-atop';
-    if (this._roads) fill(k, this._roads, x, z, reach, this.c.road);
-    fill(k, this._solid, x, z, reach, this.c.solid);
-    k.globalCompositeOperation = 'source-over';
+    k.clearRect(0, 0, n, n);
+    if (d) {
+      k.fillStyle = c.water;
+      k.fillRect(0, 0, n, n);
+      place(k);
+      k.lineJoin = k.lineCap = 'round';
+      if (trace(k, d.land, x, z, reach)) {
+        k.fillStyle = c.land;
+        k.fill('evenodd');
+        // (A pale line along the shore, as a chart has.)
+        k.strokeStyle = c.shore;
+        k.lineWidth = 1.2 / s + 0.6;
+        k.stroke();
+      }
+      if (trace(k, d.parks, x, z, reach)) {
+        k.fillStyle = c.park;
+        k.fill();
+      }
+      k.strokeStyle = c.road;
+      for (const way of d.streets) {
+        if (!trace(k, [way], x, z, reach, true)) continue;
+        k.lineWidth = way.width;
+        k.stroke();
+      }
+      if (trace(k, d.blocks, x, z, reach)) {
+        k.fillStyle = c.block;
+        k.fill();
+        k.strokeStyle = c.edge;
+        k.lineWidth = 1 / s + 0.35;
+        k.stroke();
+      }
+    }
+
+    // The game's ground, by itself first: the roadway and what stands on the ground are only drawn where there's ground.
+    f.setTransform(1, 0, 0, 1, 0, 0);
+    f.globalCompositeOperation = 'source-over';
+    f.clearRect(0, 0, n, n);
+    place(f);
+    fill(f, this._floor, x, z, reach, d ? c.ground : c.dim);
+    // (Only where there's ground: a roadway nobody can walk on isn't the game's to draw.)
+    f.globalCompositeOperation = 'source-atop';
+    if (this._roads) fill(f, this._roads, x, z, reach, c.road);
+    fill(f, this._solid, x, z, reach, d ? c.solid : c.deep);
+    f.globalCompositeOperation = 'source-over';
+    k.setTransform(1, 0, 0, 1, 0, 0);
+    k.drawImage(this.floor, 0, 0);
     this._keptAt = [mx, my];
     this.state.kept++;
   }
@@ -210,7 +297,13 @@ export class Minimap {
     this._widths.clear();
     const css = getComputedStyle(this.root);
     const v = (name, or) => css.getPropertyValue(name).trim() || or;
-    this.c = { ground: v('--ground', '#5b7378'), road: v('--road', '#354c52'), solid: v('--solid', '#1f353c'), fog: v('--fog', '#f2f4ef'), mist: v('--mist', '#c3d0cb'), orange: v('--orange', '#c0362c'), ink: `rgb(${v('--ink', '14, 34, 41')})`, sign: v('--sign', 'sans-serif') };
+    this.c = {
+      water: v('--map-water', '#3a8dd0'), land: v('--map-land', '#6b7c79'), shore: v('--map-shore', '#b7d6ea'), park: v('--map-park', '#79b174'), block: v('--map-block', '#c6bda8'), edge: v('--map-edge', '#9a917d'),
+      ground: v('--map-ground', '#eef1eb'), road: v('--map-road', '#45545a'), solid: v('--map-solid', '#aab0a8'), way: v('--map-way', '#ffd21f'),
+      // (With no city under it, the ground is drawn as it used to be: fog in the ink.)
+      dim: v('--ground', '#5b7378'), deep: v('--solid', '#1f353c'),
+      fog: v('--fog', '#f2f4ef'), mist: v('--mist', '#c3d0cb'), orange: v('--orange', '#c0362c'), ink: `rgb(${v('--ink', '14, 34, 41')})`, sign: v('--sign', 'sans-serif'),
+    };
     return true;
   }
 
@@ -222,6 +315,8 @@ export class Minimap {
   update(at, shown = true) {
     const on = !!at && shown;
     if (this.el.hidden === on) this.el.hidden = !on;
+    const credited = on && !!this.data && !!this.credit.textContent;
+    if (this.credit.hidden === credited) this.credit.hidden = !credited;
     this.state.shown = on;
     if (!on) return;
     if ((this._looked -= 1) <= 0 || !this._size) {
@@ -243,54 +338,59 @@ export class Minimap {
     g.clearRect(0, 0, n, n);
     g.drawImage(this.kept, half - n + (this._keptAt[0] - mx) * s, half - n + (this._keptAt[1] - my) * s);
 
-    // The way round: all of it faintly, and the stretch being walked a little less so.
+    // The way round, as a driving game marks the way to go: a yellow line with a dark edge. The rest of the round is the same line, thinner and fainter.
     g.setTransform(s * COS, s * SIN, -s * SIN, s * COS, half - s * mx, half - s * my);
     g.lineJoin = g.lineCap = 'round';
     const reach = SPAN * 0.75;
-    const trace = (path) => {
+    const along = (path) => {
       g.moveTo(path[0][0], path[0][1]);
       for (let i = 1; i < path.length; i++) g.lineTo(path[i][0], path[i][1]);
+    };
+    const line = (wide, edge, alpha) => {
+      g.globalAlpha = alpha;
+      g.strokeStyle = this.c.ink;
+      g.lineWidth = ((wide + edge) * u) / s;
+      g.stroke();
+      g.strokeStyle = this.c.way;
+      g.lineWidth = (wide * u) / s;
+      g.stroke();
     };
     g.beginPath();
     for (const [i, leg] of this.legs) {
       const [x0, x1, z0, z1] = leg.box;
-      if (i !== at.index && at.x > x0 - reach && at.x < x1 + reach && at.z > z0 - reach && at.z < z1 + reach) trace(leg.path);
+      if (i !== at.index && at.x > x0 - reach && at.x < x1 + reach && at.z > z0 - reach && at.z < z1 + reach) along(leg.path);
     }
-    g.globalAlpha = 0.4;
-    g.strokeStyle = this.c.fog;
-    g.lineWidth = (0.17 * u) / s;
-    g.stroke();
+    line(0.22, 0.2, 0.78);
     const now = this.legs.get(at.index);
     if (now) {
       g.beginPath();
-      trace(now.path);
-      g.globalAlpha = 0.85;
-      g.lineWidth = (0.2 * u) / s;
-      g.stroke();
+      along(now.path);
+      line(0.44, 0.26, 1);
     }
     g.globalAlpha = 1;
     g.setTransform(1, 0, 0, 1, 0, 0);
 
     this._stops(at, mx, my);
 
-    // The walker: an arrow, pointing the way it's facing.
+    // The walker: a white arrowhead with a dark edge, pointing the way it's facing. Big enough to be found at a glance, on pale ground or dark.
     const turn = Math.PI - at.yaw + NORTH;
     g.translate(half, half);
     g.rotate(turn);
     g.beginPath();
-    g.moveTo(0, -0.66 * u);
-    g.lineTo(0.46 * u, 0.5 * u);
-    g.lineTo(0, 0.23 * u);
-    g.lineTo(-0.46 * u, 0.5 * u);
+    g.moveTo(0, -1.02 * u);
+    g.lineTo(0.72 * u, 0.74 * u);
+    g.lineTo(0, 0.36 * u);
+    g.lineTo(-0.72 * u, 0.74 * u);
     g.closePath();
-    g.shadowColor = 'rgba(3, 10, 13, 0.75)';
-    g.shadowBlur = 0.5 * u;
-    g.fillStyle = this.c.fog;
-    g.fill();
-    g.shadowBlur = 0;
-    g.lineWidth = 0.13 * u;
+    g.lineJoin = 'round';
+    g.shadowColor = 'rgba(3, 10, 13, 0.8)';
+    g.shadowBlur = 0.7 * u;
+    g.lineWidth = 0.44 * u;
     g.strokeStyle = this.c.ink;
     g.stroke();
+    g.shadowBlur = 0;
+    g.fillStyle = '#ffffff';
+    g.fill();
     g.setTransform(1, 0, 0, 1, 0, 0);
 
     const st = this.state;
@@ -328,22 +428,29 @@ export class Minimap {
 
     for (const m of marks) {
       g.beginPath();
-      g.arc(m.px, m.py, (m.target ? 0.36 : 0.2) * u, 0, Math.PI * 2);
-      g.fillStyle = m.target ? this.c.orange : this.c.fog;
+      g.arc(m.px, m.py, (m.target ? 0.5 : 0.28) * u, 0, Math.PI * 2);
+      if (m.target) {
+        // (A dark ring outside the white one: the dot's as plain on pale ground as on the water.)
+        g.lineWidth = 0.42 * u;
+        g.strokeStyle = this.c.ink;
+        g.stroke();
+      }
+      g.fillStyle = m.target ? this.c.orange : '#ffffff';
       g.fill();
-      g.lineWidth = (m.target ? 0.13 : 0.09) * u;
-      g.strokeStyle = m.target ? this.c.fog : this.c.ink;
+      g.lineWidth = (m.target ? 0.16 : 0.13) * u;
+      g.strokeStyle = m.target ? '#ffffff' : this.c.ink;
       g.stroke();
     }
 
     // Names: beside its dot if there's room in the circle and nothing's there already, else the other side, above, below
     // (and further below or above, when the arrow is where the name would go).
-    const size = 0.98 * u;
+    const size = TYPE * u;
+    this.state.type = TYPE;
     g.font = `600 ${size.toFixed(2)}px ${this.c.sign}`;
     g.textBaseline = 'middle';
     g.textAlign = 'left';
     g.lineJoin = 'round';
-    const placed = [[half - 0.8 * u, half - 0.8 * u, half + 0.8 * u, half + 0.8 * u]]; // (the arrow's own room)
+    const placed = [[half - 1.15 * u, half - 1.15 * u, half + 1.15 * u, half + 1.15 * u]]; // (the arrow's own room)
     const said = new Set();
     const labels = [];
     const within = (b) => [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]].every(([x, y]) => Math.hypot(x - half, y - half) < half - 0.3 * u);
@@ -352,7 +459,7 @@ export class Minimap {
       if (!m.name || said.has(m.name)) continue;
       let w = this._widths.get(m.name);
       if (w === undefined) this._widths.set(m.name, (w = g.measureText(m.name).width));
-      const gap = (m.target ? 0.62 : 0.45) * u;
+      const gap = (m.target ? 0.86 : 0.6) * u;
       const tall = size * 0.62;
       const spots = [
         [m.px + gap, m.py],
@@ -360,18 +467,18 @@ export class Minimap {
         [m.px - w / 2, m.py - gap - tall],
         [m.px - w / 2, m.py + gap + tall],
         // (Stood on the stop, the arrow's over its dot: the name goes under the arrow, or over it.)
-        [m.px - w / 2, m.py + 1.25 * u + tall],
-        [m.px - w / 2, m.py - 1.25 * u - tall],
+        [m.px - w / 2, m.py + 1.6 * u + tall],
+        [m.px - w / 2, m.py - 1.6 * u - tall],
       ];
       // (A stop at the rim is named toward the middle.)
       if (m.px > half) [spots[0], spots[1]] = [spots[1], spots[0]];
       for (const [x, y] of spots) {
         const box = [x - 0.15 * u, y - tall, x + w + 0.15 * u, y + tall];
         if (!within(box) || !clear(box)) continue;
-        g.lineWidth = 0.34 * u;
+        g.lineWidth = 0.46 * u;
         g.strokeStyle = this.c.ink;
         g.strokeText(m.name, x, y);
-        g.fillStyle = m.target ? this.c.fog : this.c.mist;
+        g.fillStyle = '#ffffff';
         g.fillText(m.name, x, y);
         placed.push(box);
         said.add(m.name);

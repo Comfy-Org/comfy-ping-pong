@@ -11,9 +11,12 @@
 // files are served and keep changing) the panel goes round its cards: the vote with its tally as it stands, the
 // board, what chat picked, how to suggest; with counts and titles and nobody's name. H gives the walker to the host
 // (keys or a gamepad, walking and looking only) and H again hands it back to the tour at the nearest stop. Then: the
-// files it reads being missing or broken, and the game without ?stream=1 being just as it was.
+// files it reads being missing or broken, and the game without ?stream=1 being just as it was. The map has the city
+// under the game's ground (the bay, the buildings' footprints, from the game's OpenStreetMap files, with their
+// credit), and in the walk's other bottom corner is where the walker is in words: the street or the place, and the
+// part of town, never a building's number.
 //
-//   node tests/stream-test.mjs [--url=…] [--skip=files,tour,bocce,loop,update,chat,host,broken,normal] [--shots] [--w=1920] [--h=1080]
+//   node tests/stream-test.mjs [--url=…] [--skip=files,tour,bocce,loop,update,map,chat,host,broken,normal] [--shots] [--w=1920] [--h=1080]
 //
 // --shots saves a few pictures of it into --out (screenshots/).
 // Everything runs at ?pace=brisk (the walker sprints, stops are short, bocce is one frame, the screen changes sooner).
@@ -21,6 +24,8 @@ import { launch, tally, enter, arg, has, sleep, URL, OUT, ROOT } from './env.mjs
 import { TOUR } from '../src/stream/Tour.js';
 import { STREAM_BANNER_TEXT } from '../src/stream/Overlay.js';
 import { discreet, plainSign, addressed, upstairs, numbered, showable } from '../src/stream/Discreet.js';
+import { chart as cityChart, inside as within } from '../src/stream/MapData.js';
+import { placeAt, fit, STREETS, SPOTS, DISTRICTS } from '../src/stream/Places.js';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -111,6 +116,35 @@ if (!skip.includes('files')) {
   const odd = names.filter((n) => addressed(n) || upstairs(n) || (/\d/.test(n) && !/^Pier \d+$/.test(n)));
   check(`[files] the map's names for the stops are plain ones (Lobby, Spear St, Bocce courts, Ferry Building, Pier 39): never a building's number`, names.length >= 30 && odd.length === 0 && ['Lobby', 'Spear St', 'Howard St', 'Bocce courts', 'Ferry Building', 'Pier 39'].every((n) => names.includes(n)), JSON.stringify(odd));
   check(`[files] the banner's words are in one constant, with no address in them`, STREAM_BANNER_TEXT === 'San Francisco, rebuilt live by AI, one detail at a time · Rincon Hill to Pier 39' && !addressed(STREAM_BANNER_TEXT), STREAM_BANNER_TEXT);
+  // The map's city, from the game's own two files (src/stream/MapData.js).
+  const view = (f) => JSON.parse(readFileSync(path.join(ROOT, 'public/assets/view', f), 'utf8'));
+  const city = cityChart(view('street.json'), view('bayview.json'));
+  const onLand = (x, z) => city.land.some((l) => within(l, x, z));
+  const inBlock = (x, z) => city.blocks.some((b) => within(b, x, z));
+  const at = (id) => TOUR.find((t) => t.id === id).at;
+  check(`[files] the map's land is the city's own shore: the streets are on it, the bay off the piers isn't`, city.land.length >= 1 && onLand(...at('spear-howard')) && onLand(...at('harry-bridges')) && onLand(...at('pier-39-walk')) && onLand(-1000, 200) && !onLand(-800, -600) && !onLand(-380, -420) && !onLand(-630, -400) && !onLand(-1500, -900), JSON.stringify({ land: city.land.length, points: city.land[0]?.pts.length / 2 }));
+  check(`[files] the buildings are on it by their footprints: the lobby's and the Ferry Building's among several hundred, and no street is inside one`, city.blocks.length > 300 && inBlock(...at('lobby')) && inBlock(...at('ferry-hall')) && !inBlock(...at('spear-howard')) && !inBlock(...at('harry-bridges')) && city.streets.length > 20 && city.parks.length > 5, JSON.stringify({ blocks: city.blocks.length, streets: city.streets.length, parks: city.parks.length }));
+  const kept = new Set([...city.land, ...city.blocks, ...city.parks, ...city.streets].flatMap((x) => Object.keys(x)));
+  check(`[privacy] only shapes are taken from the map's files: no building's name or address comes with them`, [...kept].every((k) => ['pts', 'box', 'width'].includes(k)) && !/spear|\b201\b|name/i.test(JSON.stringify([...kept])) && city.credit === '© OpenStreetMap', JSON.stringify([...kept]));
+  const none = cityChart(null, null);
+  check(`[files] without the files there's no city and no credit (the map is the game's ground alone)`, none.land.length === 0 && none.blocks.length === 0 && none.credit === '' && cityChart({ buildings: 'x', streets: [{ kind: 'primary', p: [[1, 'a']] }] }, { coast: [[1, 2], 'x', [[0, 0]]], buildings: [{ p: null }] }).blocks.length === 0, '');
+
+  // Where the walker is, in words (src/stream/Places.js).
+  const shownNames = [...Object.values(STREETS), ...SPOTS.map((x) => x.name), ...DISTRICTS.map((x) => x.name)];
+  const numbers = shownNames.filter((n) => /\d/.test(n) && !/^Pier \d{1,2}$/.test(n));
+  check(`[privacy] every name the readout can show is written in the stream's own code, and none is a building's number`, shownNames.length >= 20 && shownNames.every((n) => fit(n) && !addressed(n) && !upstairs(n)) && numbers.length === 0 && !/spro|lobby|caf|floor|office/i.test(shownNames.join()), JSON.stringify(numbers));
+  check(`[privacy] and a name with a number in it that isn't a pier's is never fit to show`, !fit('201 Spear') && !fit('201 Spear St') && !fit('Suite 1700') && !fit('17th floor') && !fit('Pier 139') && fit('Pier 39') && fit('Pier 7') && fit('Spear St') && !fit(''), '');
+  const spot = (id) => (id === 'bocce' ? [-360, -130] : (TOUR.find((t) => t.id === id)?.at ?? null));
+  const where = (x, z, zone, last) => {
+    const q = placeAt(x, z, zone, spot, last);
+    return `${q.name} / ${q.district}`;
+  };
+  check(
+    `[place] the street by the game's own ground, the place round the tour's stops, the part of town by how far along the shore`,
+    where(6, 7.4, 'lobby') === 'Spear St / Rincon Hill' && where(-5, 20, 'street') === 'Spear St / Rincon Hill' && where(-25, -40, 'howard') === 'Howard St / Rincon Hill' && where(-100, -95, 'steuart') === 'Steuart St / Rincon Hill' && where(-416, -180, 'harry-bridges-plaza') === 'Harry Bridges Plaza / Financial District' && where(-408, -262, 'ferry-hall') === 'Ferry Building / Financial District' && where(-600, -300, 'waterfront') === 'The Embarcadero / Financial District' && where(-830, -500, 'pier-seven') === 'Pier 7 / Northeast Waterfront' && where(-1300, -390, 'embarcadero') === 'The Embarcadero / Northeast Waterfront' && where(-1601, -475, 'x') === 'Cruise Terminal / Northeast Waterfront' && where(-2600, -372, 'pier-39-entrance') === "Pier 39 / Fisherman's Wharf",
+    [where(6, 7.4, 'lobby'), where(-416, -180, 'harry-bridges-plaza'), where(-830, -500, 'pier-seven'), where(-2600, -372, 'pier-39-entrance')].join('; '),
+  );
+  check(`[privacy] the game's own name for the ground is never read: ground it has no street for is the Embarcadero by the water, and the street it was on before anywhere else`, where(-1300, -390, '201-spear-lobby') === 'The Embarcadero / Northeast Waterfront' && where(-60, -40, 'one-market-plaza', 'Howard St') === 'Howard St / Rincon Hill' && where(-60, -40, '', undefined) === 'Spear St / Rincon Hill', where(-60, -40, 'one-market-plaza', 'Howard St'));
   check(`[files] the haiku are gone`, !existsSync(path.join(ROOT, 'public/stream/haiku.json')) && !existsSync(path.join(ROOT, 'scripts/haiku-check.mjs')), '');
 }
 
@@ -214,6 +248,8 @@ const look = (page) =>
     return {
       banner: { box: box(strip), seen: seen(strip), text: strip?.textContent ?? '', type: px(strip?.querySelector('p')), line: strip?.querySelector('p')?.getBoundingClientRect().right ?? 0 },
       map: { ...JSON.parse(JSON.stringify(s.map.state)), box: box(corner), seen: seen(corner), round: corner ? getComputedStyle(corner).borderTopLeftRadius : '', tab: corner?.querySelector('.so-north')?.textContent ?? '' },
+      credit: { box: box(document.querySelector('.so-credit')), seen: seen(document.querySelector('.so-credit')), text: document.querySelector('.so-credit')?.textContent ?? '', type: px(document.querySelector('.so-credit')) },
+      place: { ...s.place.state, box: box(document.querySelector('.so-here')), seen: seen(document.querySelector('.so-here')), text: document.querySelector('.so-street')?.textContent ?? '', under: document.querySelector('.so-district')?.textContent ?? '', type: px(document.querySelector('.so-street')), small: px(document.querySelector('.so-district')), line: box(document.querySelector('.so-street')), u: Math.min(innerWidth / 100, innerHeight / 56.25) },
       yaw: w?.yaw ?? 0,
       worlds: Object.keys(window.__seen?.worlds ?? {}),
       rides: window.__seen?.rides ?? 0,
@@ -264,13 +300,21 @@ const mapInk = (page) =>
     const n = c.width;
     const d = c.getContext('2d').getImageData(0, 0, n, n).data;
     let drawn = 0;
+    let water = 0;
+    let pale = 0;
+    let bright = 0;
     const colours = new Set();
     for (let i = 0; i < d.length; i += 4 * 7) {
       if (d[i + 3] > 200) drawn++;
+      // (The bay's blue; the pale of what can be walked on; and how light the whole of it is.)
+      if (d[i + 2] > 170 && d[i + 2] - d[i] > 70) water++;
+      if (d[i] > 215 && d[i + 1] > 215 && d[i + 2] > 205) pale++;
+      bright += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
       colours.add(`${d[i] >> 4},${d[i + 1] >> 4},${d[i + 2] >> 4},${d[i + 3] >> 6}`);
     }
+    const all = d.length / 28;
     const mid = (Math.floor(n / 2) * n + Math.floor(n / 2)) * 4;
-    return { size: n, drawn: drawn / (d.length / 28), colours: colours.size, middle: [d[mid], d[mid + 1], d[mid + 2], d[mid + 3]] };
+    return { size: n, drawn: drawn / all, water: water / all, pale: pale / all, bright: bright / all / 255, colours: colours.size, middle: [d[mid], d[mid + 1], d[mid + 2], d[mid + 3]] };
   });
 /** Every word on the screen: the page's own text, what's been painted on any canvas, and what the loading card said. */
 const words = (page) => page.evaluate(() => ({ page: document.body.innerText, drawn: [...window.__drawn], said: window.__seen.said, title: document.title, hush: window.__hush?.changed ?? null }));
@@ -376,7 +420,7 @@ if (!skip.includes('tour')) {
   );
   check(
     `[tour] it's drawn from the game's own ground, with the walker an arrow in the middle of it, where the walker is`,
-    !!ink && ink.drawn > 0.03 && ink.drawn < 0.9 && ink.colours >= 4 && ink.middle[0] > 180 && ink.middle[1] > 180 && ink.middle[3] > 200 && dist([chart.x, chart.z], s.at) < 1 && chart.kept >= 1 && chart.drawn > 5,
+    !!ink && ink.drawn > 0.03 && ink.pale > 0.02 && ink.colours >= 4 && ink.middle[0] > 180 && ink.middle[1] > 180 && ink.middle[3] > 200 && dist([chart.x, chart.z], s.at) < 1 && chart.kept >= 1 && chart.drawn > 5,
     JSON.stringify({ ink, at: [chart.x, chart.z], walker: s.at }),
   );
 
@@ -634,6 +678,77 @@ if (!skip.includes('update')) {
   const n = s.o.loads;
   s = await until(page, (x) => x.o.loads >= n + 2, 30);
   check(`[update] the feed not answering leaves the builds as they are`, s.o.loads >= n + 2 && s.o.builds === feed.entries.length && !!s.side.box && s.mark === 'same page' && s.stats.errors.length === 0, JSON.stringify({ loads: s.o.loads, builds: s.o.builds }));
+  await t.ctx.close();
+}
+
+// ------------------------------------------------------------------ the map's city, and where the walker is in words
+
+if (!skip.includes('map')) {
+  const U = Math.min(W / 100, H / 56.25);
+  // By the corner of Spear and Howard: streets and buildings, no water.
+  let t = await open('stream=1&pace=brisk&from=spear-howard');
+  let { page } = t;
+  await going(page);
+  let s = await until(page, (x) => x.map.seen && !!x.map.city && x.map.kept >= 2 && x.place.seen && !!x.place.text, 30, 100);
+  let ink = await mapInk(page);
+  check(`[map] the city is under the map's ground: the land, several hundred footprints, the streets and green round the block`, !!s.map.city && s.map.city.land >= 1 && s.map.city.blocks > 300 && s.map.city.streets > 20 && s.map.city.parks > 5, JSON.stringify(s.map.city));
+  check(`[map] it's bright, and drawn all over: on the street it's land, blocks and pale ground, no bay`, !!ink && ink.drawn > 0.97 && ink.bright > 0.45 && ink.pale > 0.04 && ink.water < 0.02 && ink.colours >= 8, JSON.stringify(ink));
+  check(`[map] its names are larger (a quarter as big again: ${(1.3 * U).toFixed(0)}px of this frame), and it shows more of the way round`, s.map.type >= 1.25 && s.map.span >= 190 && s.map.span <= 260 && s.map.labels.length >= 1, JSON.stringify({ type: s.map.type, span: s.map.span, labels: s.map.labels }));
+  check(`[map] whose map it is, is said beside it, small: "© OpenStreetMap"`, s.credit.seen && s.credit.text === '© OpenStreetMap' && s.map.credit === '© OpenStreetMap' && s.credit.type >= 0.8 * U && s.credit.type <= 1.3 * U && s.credit.box.x >= s.map.box.x + s.map.box.w && s.credit.box.x + s.credit.box.w < s.place.box.x && s.credit.box.y + s.credit.box.h <= H - 4 && s.credit.box.y > H * 0.9, JSON.stringify(s.credit));
+  // Where the walker is, in words.
+  const side = s.side;
+  check(
+    `[place] in the walk's bottom right corner, just left of the panel: the street, large, and the part of town under it`,
+    s.place.seen && s.place.text === 'Spear St' && s.place.under === 'Rincon Hill' && !!side.box && s.place.box.x + s.place.box.w <= side.box.x - 8 && s.place.box.x + s.place.box.w >= side.box.x - W * 0.05 && s.place.box.y + s.place.box.h >= H * 0.95 && s.place.box.y + s.place.box.h <= H - 4 && s.place.box.y > H * 0.78 && s.place.box.x > s.map.box.x + s.map.box.w + W * 0.05,
+    JSON.stringify({ text: s.place.text, under: s.place.under, box: s.place.box, side: side.box?.x }),
+  );
+  check(`[place] it's large enough to read at a glance: the name ${(4.6 * U).toFixed(0)}px of this frame, the part of town ${(2.15 * U).toFixed(0)}px`, s.place.type >= 4.2 * U && s.place.small >= 1.9 * U && s.place.type > s.place.small * 1.8, JSON.stringify({ type: s.place.type, small: s.place.small }));
+  // It walks on, down Howard: the name follows.
+  s = await until(page, (x) => x.place.text === 'Howard St', 60, 100);
+  check(`[place] it changes as the walker goes: round the corner it's "Howard St"`, s.place.text === 'Howard St' && s.place.under === 'Rincon Hill' && s.place.name === 'Howard St' && s.where?.zone === 'howard' && s.place.changes >= 1, JSON.stringify({ text: s.place.text, zone: s.where?.zone, changes: s.place.changes }));
+  let w = await words(page);
+  check(`[privacy] no building's number in it, or anywhere on the page with it`, !/\d/.test(`${s.place.text} ${s.place.under}`) && addresses(w).length === 0, JSON.stringify(addresses(w).slice(0, 3)));
+  if (SHOTS) await shot(page, 10, 'map-street');
+  check(`[map] nothing went wrong, and nothing was asked of anywhere else`, fine(t.errors).length === 0 && s.stats.errors.length === 0 && outside(t.asked).length === 0 && t.asked.some((u) => /assets\/view\/bayview\.json/.test(u)), JSON.stringify([...fine(t.errors), ...s.stats.errors, ...outside(t.asked)].slice(0, 5)));
+  await t.ctx.close();
+
+  // By the water.
+  t = await open('stream=1&pace=brisk&from=ferry-bayside');
+  page = t.page;
+  await going(page);
+  s = await until(page, (x) => x.map.seen && !!x.map.city && x.map.kept >= 2 && x.place.text === 'Ferry Building', 30, 100);
+  ink = await mapInk(page);
+  check(`[map] by the water the bay is on it, blue, as a shape`, !!ink && ink.water > 0.2 && ink.water < 0.85 && ink.pale > 0.02 && ink.drawn > 0.97, JSON.stringify(ink));
+  check(`[place] behind the Ferry Building it's "Ferry Building", in the Financial District`, s.place.text === 'Ferry Building' && s.place.under === 'Financial District' && s.place.seen, JSON.stringify({ text: s.place.text, under: s.place.under }));
+  s = await until(page, (x) => x.place.text === 'The Embarcadero', 90, 100);
+  check(`[place] and walking on along the water, "The Embarcadero"`, s.place.text === 'The Embarcadero' && ['Financial District', 'Northeast Waterfront'].includes(s.place.under), JSON.stringify({ text: s.place.text, under: s.place.under, at: s.at }));
+  if (SHOTS) await shot(page, 11, 'map-water');
+  // "Recently changed" has the screen: the readout and the credit are put away with the map.
+  await page.evaluate(() => (stream._showAt = 0));
+  s = await until(page, (x) => !!x.o.show, 90, 50);
+  await sleep(700);
+  s = await look(page);
+  check(`[place] while "Recently changed" has the screen, the readout and the credit are put away with the map`, !!s.o.show && !s.place.seen && !s.credit.seen && !s.map.seen, JSON.stringify({ show: !!s.o.show, place: s.place.seen, credit: s.credit.seen }));
+  await t.ctx.close();
+
+  // At the far end, with no panel beside the walk: the corner is the page's.
+  t = await open('stream=1&pace=brisk&from=pier-39', { routes: { '**/stream/feed.json': json({ entries: [] }), '**/stream/approved.json': json([]) } });
+  page = t.page;
+  await going(page);
+  s = await until(page, (x) => x.place.seen && x.place.text === 'Pier 39' && x.map.kept >= 2, 30, 100);
+  ink = await mapInk(page);
+  check(`[place] at the far end it's "Pier 39", in Fisherman's Wharf: a pier's number is the only number it ever has`, s.place.text === 'Pier 39' && s.place.under === "Fisherman's Wharf" && !!ink && ink.water > 0.2, JSON.stringify({ text: s.place.text, under: s.place.under, water: ink?.water }));
+  check(`[place] with no panel beside the walk, it's in the page's own bottom right corner`, !s.side.box && s.place.box.x + s.place.box.w >= W * 0.95 && s.place.box.x + s.place.box.w <= W - 8 && s.place.box.y + s.place.box.h >= H * 0.95, JSON.stringify({ box: s.place.box }));
+  await t.ctx.close();
+
+  // The game's map files gone: the map is the ground alone, as it was, and nothing's credited. A phone held sideways, too.
+  t = await open('stream=1&pace=brisk&from=harry-bridges', { w: 844, h: 390, routes: { '**/assets/view/bayview.json': gone, '**/assets/view/street.json': gone } });
+  page = t.page;
+  await going(page, 120);
+  s = await until(page, (x) => x.map.seen && x.map.kept >= 1 && x.place.seen && !!x.place.text, 60, 100);
+  ink = await mapInk(page);
+  check(`[map] without the game's map files it's the ground alone on the dark, and nobody's credited`, s.map.city === null && !s.credit.seen && s.map.seen && !!ink && ink.water < 0.01 && ink.drawn < 0.9 && ink.drawn > 0.03, JSON.stringify({ city: s.map.city, credit: s.credit, ink }));
+  check(`[place] at a phone's width the readout is clear of the map and inside the walk`, s.place.seen && s.place.text === 'Harry Bridges Plaza' && s.place.box.x > s.map.box.x + s.map.box.w + 8 && (!s.side.box || s.place.box.x + s.place.box.w <= s.side.box.x - 4) && s.place.box.y + s.place.box.h <= 390 - 2, JSON.stringify({ place: s.place.box, map: s.map.box, side: s.side.box?.x }));
   await t.ctx.close();
 }
 

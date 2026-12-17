@@ -298,17 +298,28 @@ With the walk is what's recently been built, as a before and an after:
 The "after" date is when the change was committed. The "before" date is when what it changed was last
 built before that: the commit before it that touched any of the same files.
 
-Over the walk itself are two more things, both put away while "Recently changed" has the screen:
+Over the walk itself are three more things, all put away while "Recently changed" has the screen:
 
 - **A strip along the top** that says what this is. Its words are one constant, `STREAM_BANNER_TEXT` in
   `src/stream/Overlay.js`.
-- **A round map in the bottom left corner** (`src/stream/Minimap.js`), about 300 px across at 1080p: north
-  up, the walker an arrow in the middle that turns as the walker turns, some 150 m of the street round
-  it, the way round as a line, and the stops by plain names (Lobby, Spear St, Bocce courts, Ferry
-  Building, Pier 39). It's drawn from the game's own data, not a picture: the ground is every rectangle
-  a player can walk on, the darker bands are roadway, the dark blocks are what a player walks into, and
-  the line is the same route the walker is following, found a leg at a time ahead of it. Where nobody
-  can walk (inside a building, the bay) is left dark.
+- **A round map in the bottom left corner** (`src/stream/Minimap.js`), a little over 300 px across at
+  1080p, drawn the way a driving game's is: north up, the walker a white arrowhead in the middle that
+  turns as the walker turns, some 200 m of the city round it, the way round as a yellow line, and the
+  stops by plain names (Lobby, Spear St, Bocce courts, Ferry Building, Pier 39). Underneath is the city
+  from the same two OpenStreetMap files the street itself is laid out from (`src/stream/MapData.js`
+  reads `public/assets/view/street.json` and `bayview.json`): the bay as a blue shape, the land, the
+  buildings on their real footprints, the streets round the block and the green in it. Only shapes are
+  taken from those files, never a name. Over that, palest, is the game's own ground: every rectangle a
+  player can walk on, with the roadway darker in it, so the map is right the day after the street's
+  been built on. "© OpenStreetMap" is beside it, small. (Without those two files the map is the ground
+  alone, on the dark.)
+- **Where the walker is, in words, in the bottom right corner** (`src/stream/Places.js`), just left of
+  the panel: the street or the place in large type and the part of town under it, changing as the
+  walker goes. "Spear St / Rincon Hill", "Ferry Building / Financial District", "The Embarcadero /
+  Northeast Waterfront", "Pier 39 / Fisherman's Wharf". Every name is written in that file: the street
+  goes by the id of the game's own ground (never its name for it, which can be a business's), a place
+  is round one or more of the tour's stops, and the part of town goes by how far along the shore the
+  walker is. A name with a number in it that isn't a pier's is never shown.
 
 **No address, and nothing of upstairs.** The stream doesn't say which building the walk begins in
 (`src/stream/Discreet.js` holds the rules, for the page and for the feed script alike):

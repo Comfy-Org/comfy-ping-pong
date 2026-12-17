@@ -52,11 +52,22 @@ body.stream .bocce { top: calc(var(--strip) + 0.8 * var(--u)); }
   --ground: #5b7378;
   --road: #364d53;
   --solid: #1f353c;
+  /* The map with the city under it, as a driving game's is: the bay blue, the land grey, buildings a shade paler, and what can be walked on palest. */
+  --map-water: #3a8dd0;
+  --map-shore: #b7d6ea;
+  --map-land: #6b7c79;
+  --map-park: #79b174;
+  --map-block: #c6bda8;
+  --map-edge: #9a917d;
+  --map-ground: #eef1eb;
+  --map-road: #45545a;
+  --map-solid: #aab0a8;
+  --map-way: #ffd21f;
   --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
   --sign: 'Avenir Next Condensed', 'DIN Condensed', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
   position: fixed; inset: 0; z-index: 41; pointer-events: none; color: var(--fog); overflow: hidden;
 }
-.so-side[hidden], .so-show[hidden], .so-next[hidden], .so-map[hidden], .so-host[hidden] { display: none; }
+.so-side[hidden], .so-show[hidden], .so-next[hidden], .so-map[hidden], .so-host[hidden], .so-credit[hidden], .so-here[hidden] { display: none; }
 
 /* A cut: the walk goes to black (the panel stays), or all of it does. */
 .so-black { position: absolute; inset: 0 var(--side) 0 0; background: #06141a; opacity: 0; transition: opacity 0.5s ease; }
@@ -75,21 +86,49 @@ body.stream .bocce { top: calc(var(--strip) + 0.8 * var(--u)); }
 
 /* ---- over the walk, in its bottom left corner: the map. Round, with a soft dark rim; north is up. */
 .so-map {
-  position: absolute; left: calc(1.6 * var(--u)); bottom: calc(1.6 * var(--u)); width: calc(15.6 * var(--u)); aspect-ratio: 1; box-sizing: border-box;
-  border: calc(0.34 * var(--u)) solid rgb(8, 22, 27); border-radius: 50%; background: rgb(var(--ink));
-  box-shadow: 0 calc(0.5 * var(--u)) calc(1.9 * var(--u)) rgba(3, 10, 13, 0.62), 0 0 0 1px rgba(195, 208, 203, 0.16);
+  position: absolute; left: calc(1.6 * var(--u)); bottom: calc(1.6 * var(--u)); width: calc(16.4 * var(--u)); aspect-ratio: 1; box-sizing: border-box;
+  border: calc(0.4 * var(--u)) solid rgb(8, 22, 27); border-radius: 50%; background: rgb(var(--ink));
+  box-shadow: 0 calc(0.5 * var(--u)) calc(1.9 * var(--u)) rgba(3, 10, 13, 0.62), 0 0 0 calc(0.1 * var(--u)) rgba(242, 244, 239, 0.5);
   transition: opacity 0.4s ease, visibility 0s;
 }
 .so-map canvas { display: block; width: 100%; height: 100%; border-radius: 50%; }
-/* (The rim's shade falls a little way in over the map, so the street runs out under it.) */
-.so-map::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 calc(1.5 * var(--u)) rgba(3, 10, 13, 0.7), inset 0 0 0 calc(0.07 * var(--u)) rgba(195, 208, 203, 0.26); }
+/* (A little of the rim's shade falls in over the map's edge, and no further: the map's meant to be bright.) */
+.so-map::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 calc(0.7 * var(--u)) rgba(3, 10, 13, 0.42); }
+/* Whose map it is, small, beside its foot. */
+.so-credit {
+  position: absolute; left: calc(18.5 * var(--u)); bottom: calc(1.5 * var(--u)); margin: 0;
+  font: 500 calc(0.92 * var(--u)) / 1 var(--sign); letter-spacing: 0.03em; color: var(--fog); opacity: 0.86;
+  text-shadow: 0 0 calc(0.3 * var(--u)) rgba(3, 10, 13, 0.95), 0 calc(0.06 * var(--u)) calc(0.14 * var(--u)) rgba(3, 10, 13, 0.9);
+  transition: opacity 0.4s ease, visibility 0s;
+}
 .so-north {
   position: absolute; z-index: 1; left: 50%; top: calc(-0.34 * var(--u)); transform: translate(-50%, -32%);
   padding: 0.16em 0.5em 0.1em; border-radius: 0.5em; font: 600 calc(1.05 * var(--u)) / 1 var(--sign); letter-spacing: 0.04em;
   color: var(--fog); background: rgb(8, 22, 27);
 }
-/* While "Recently changed" has the screen, neither is there. */
-.stream-over.showing .so-banner, .stream-over.showing .so-map { opacity: 0; visibility: hidden; transition: opacity 0.4s ease, visibility 0s linear 0.4s; }
+/* ---- over the walk, in its bottom right corner (beside the panel, if there is one): where the walker is. The street or
+   the place, large, and the part of town under it. No box: white type with a dark edge, to be read over whatever's behind. */
+.so-here {
+  position: absolute; right: calc(var(--side) + 2.2 * var(--u)); bottom: calc(1.5 * var(--u)); max-width: calc(100% - var(--side) - 24 * var(--u));
+  display: flex; flex-direction: column; align-items: flex-end; gap: calc(0.5 * var(--u)); text-align: right; white-space: nowrap;
+  transition: opacity 0.32s ease, transform 0.32s ease, visibility 0s;
+}
+.so-here.turn { opacity: 0; transform: translateY(calc(0.7 * var(--u))); }
+.so-street {
+  font: italic 400 calc(4.6 * var(--u)) / 1 var(--serif); letter-spacing: 0.004em; color: #fff;
+  -webkit-text-stroke: calc(0.26 * var(--u)) rgb(8, 22, 27); paint-order: stroke fill;
+  text-shadow: 0 calc(0.16 * var(--u)) calc(0.7 * var(--u)) rgba(3, 10, 13, 0.75);
+}
+.so-district {
+  font: 600 calc(2.15 * var(--u)) / 1 var(--sign); letter-spacing: 0.05em; color: var(--fog);
+  -webkit-text-stroke: calc(0.26 * var(--u)) rgb(8, 22, 27); paint-order: stroke fill;
+  text-shadow: 0 calc(0.1 * var(--u)) calc(0.5 * var(--u)) rgba(3, 10, 13, 0.75);
+}
+.so-district[hidden] { display: none; }
+/* (A long name is set a little smaller, to stay clear of the map.) */
+.so-here.long .so-street { font-size: calc(3.9 * var(--u)); }
+/* While "Recently changed" has the screen, none of them is there. */
+.stream-over.showing .so-banner, .stream-over.showing .so-map, .stream-over.showing .so-credit, .stream-over.showing .so-here { opacity: 0; visibility: hidden; transition: opacity 0.4s ease, visibility 0s linear 0.4s; }
 
 /* ---- a build: two pictures, the date under each, and what was done */
 .so-title { margin: 0; font: 400 calc(2.9 * var(--u)) / 1.1 var(--serif); letter-spacing: 0.002em; }
@@ -200,5 +239,6 @@ body.stream .bocce { top: calc(var(--strip) + 0.8 * var(--u)); }
 .so-show .so-dates { display: grid; grid-template-columns: 1fr 1fr; }
 
 @media (prefers-reduced-motion: reduce) {
-  .so-build, .so-black, .so-show, .so-banner, .so-map, .so-card, .so-card.on, .so-bar i { transition: none; }
+  .so-build, .so-black, .so-show, .so-banner, .so-map, .so-credit, .so-here, .so-card, .so-card.on, .so-bar i { transition: none; }
+  .so-here.turn { transform: none; }
 }

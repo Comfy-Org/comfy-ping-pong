@@ -3,6 +3,8 @@ import { Nav, Follower, wrap } from './Nav.js';
 import { TOUR } from './Tour.js';
 import { Overlay } from './Overlay.js';
 import { Minimap } from './Minimap.js';
+import { loadChart } from './MapData.js';
+import { Whereabouts } from './Places.js';
 
 /**
  * Stream mode (?stream=1): the game plays itself, for a screen nobody's holding. Your character
@@ -127,6 +129,10 @@ export class Stream {
     this._padStart = false;
     this.overlay = new Overlay({ brisk, layout: () => game._resize() });
     this.map = new Minimap(this.overlay, { explore: game.explore, stops: TOUR, road: { ...ROADS, is: (x, z) => this._roadway(x, z) } });
+    // The city under the map's ground: the bay and the buildings' footprints, from the files the street's laid out from. (Without them the map is the ground alone.)
+    loadChart().then((city) => this.map.chart(city), () => {});
+    /** Where the walker is, in words, in the walk's other bottom corner. */
+    this.place = new Whereabouts(this.overlay, { stops: TOUR });
     this._at = { x: 0, z: 0, yaw: 0, index: 0, spot: (i) => this._spot(TOUR[i]) };
     this._placed = false;
     this._planning = null;
@@ -728,7 +734,9 @@ export class Stream {
     }
     at.index = this.index;
     if (this.overlay.state.show) return;
-    this.map.update(at, this._placed && ex.world === 'lobby' && this.state !== 'starting');
+    const shown = this._placed && ex.world === 'lobby' && this.state !== 'starting';
+    this.map.update(at, shown);
+    this.place.update(at, shown && this.state !== 'cut', this.where?.zone ?? '', performance.now() / 1000);
     this._plan();
   }
 
