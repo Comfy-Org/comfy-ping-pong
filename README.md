@@ -276,8 +276,8 @@ texture laid over the front of `wall_tv.glb`. Each player's TV runs independentl
 
 `?stream=1` (say `http://localhost:5173/?stream=1`) is the game playing itself, for a screen nobody's
 holding. There's no start screen: it loads the street and a character sets off on a walk that goes round
-for as long as the page is open. It begins in 201 Spear's lobby; goes out along Spear and Howard to the
-bocce courts by One Market; across Harry Bridges Plaza and through the Ferry Building; north along the
+for as long as the page is open. It begins in the building's lobby; goes out along Spear and Howard to the
+bocce courts; across Harry Bridges Plaza and through the Ferry Building; north along the
 Embarcadero, out to the end of Pier 7, past the Exploratorium and the cruise terminal to Pier 39; and back
 at a jog to the lobby, where it starts round again. It keeps to the street: it doesn't take the elevator,
 so there's no office in it (and the office is never fetched). A lap is a little over an hour (it's four
@@ -297,6 +297,32 @@ With the walk is what's recently been built, as a before and an after:
 
 The "after" date is when the change was committed. The "before" date is when what it changed was last
 built before that: the commit before it that touched any of the same files.
+
+Over the walk itself are two more things, both put away while "Recently changed" has the screen:
+
+- **A strip along the top** that says what this is. Its words are one constant, `STREAM_BANNER_TEXT` in
+  `src/stream/Overlay.js`.
+- **A round map in the bottom left corner** (`src/stream/Minimap.js`), about 300 px across at 1080p: north
+  up, the walker an arrow in the middle that turns as the walker turns, some 150 m of the street round
+  it, the way round as a line, and the stops by plain names (Lobby, Spear St, Bocce courts, Ferry
+  Building, Pier 39). It's drawn from the game's own data, not a picture: the ground is every rectangle
+  a player can walk on, the darker bands are roadway, the dark blocks are what a player walks into, and
+  the line is the same route the walker is following, found a leg at a time ahead of it. Where nobody
+  can walk (inside a building, the bay) is left dark.
+
+**No address, and nothing of upstairs.** The stream doesn't say which building the walk begins in
+(`src/stream/Discreet.js` holds the rules, for the page and for the feed script alike):
+
+- What was done is shown without any address that was in it ("the 201 Spear lobby" is "the lobby", "211
+  Main" is "Main St"), and the map's names are never a building's number.
+- The street's own signs are painted without their door numbers, in stream mode only: the number over the
+  door, on the mat, on the lounge's glass and on the buildings either side isn't drawn. That's done where
+  the game paints text onto a sign, so none of the world's files are changed, and a number that's part of
+  a picture (not painted as text) isn't covered. Pier numbers and streetcar numbers stay.
+- The feed has no build of the office (the 17th floor, the ping pong room, the inside of the elevator, the
+  roof): the script goes by the files a commit touched, and by its words. It also leaves out a build of
+  something that has the building's number on it (the mat, the canopy's address, a number plate), since
+  its picture would show it. A feed from anywhere else is screened by its words before it's shown.
 
 The walker is moved the way a thumb moves it, through the game's own stick and walls, so the stream can't
 go anywhere a player can't, and whatever is built on the street next is walked past the next time round.
@@ -321,7 +347,7 @@ touch are ignored.
 
 | File | What it is |
 | --- | --- |
-| `public/stream/feed.json`, `img/` | The newest builds that have a before-and-after picture, each with its two dates. `node scripts/stream-feed.mjs` writes it from the git log of `feat/mocap-walk` and Codex's galleries (read only); commit the result, or just let the running stream pick the new file up. With no feed there's no panel, and the walk has the whole screen. |
+| `public/stream/feed.json`, `img/` | The newest street and lobby builds that have a before-and-after picture, each with its two dates. `node scripts/stream-feed.mjs` writes it from the git log of `feat/mocap-walk` and Codex's galleries (read only); `--why` lists what it left out and what for. Look at the pictures before committing (they're the game as it's played, so one of the entrance can have the door number in it), then commit the result, or just let the running stream pick the new file up. With no feed there's no panel, and the walk has the whole screen. |
 | `public/stream/approved.json` | Ideas Matt has approved, copied by the same script from the "Approved" list in `~/codex-watch/idea-queue.md`, for an "Up next" line at the foot of the panel. Empty until he approves one. |
 
 `&as=deep` (or `steven`) changes who walks; `&pace=brisk` hurries everything, for looking it over (the
@@ -403,9 +429,11 @@ src/
   game/Places.js            where you can begin: the office, Spear St, the bocce courts, the Ferry Building, Pier 39
   game/Loading.js           what the start screen waits for before it lets you in: the one place you chose
   stream/Stream.js          ?stream=1: the game plays itself (the walk, the camera, bocce, getting unstuck, carrying on after a reload)
-  stream/Tour.js            the stops of the walk, from 201 Spear's lobby to Pier 39 and back
+  stream/Tour.js            the stops of the walk, from the lobby to Pier 39 and back
   stream/Nav.js             the way from one stop to the next, over the ground a player can walk on
-  stream/Overlay.js         what's recently been built, before and after: beside the walk and, every few minutes, over it
+  stream/Overlay.js         what's recently been built, before and after: beside the walk and, every few minutes, over it; the strip along the top
+  stream/Minimap.js         the round map in the corner, drawn from the ground a player can walk on
+  stream/Discreet.js        no address on the screen, and nothing of upstairs: the rules, for the page and the feed script
 ```
 
 Hooks: `game.on('hit' | 'point' | 'pointStart' | 'gameOver', fn)` for camera shake, replays,

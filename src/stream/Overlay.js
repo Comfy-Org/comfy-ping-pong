@@ -7,6 +7,9 @@
  *   over the walk     every few minutes "Recently changed" has the whole screen for half a minute:
  *                     a few builds one after another, before on the left and after on the right
  *                     (Stream.js says when: `show()`)
+ *   along its top     a slim strip that says what this is (STREAM_BANNER_TEXT, below). It and the
+ *                     map in the corner (stream/Minimap.js) are put away while "Recently changed"
+ *                     has the screen
  *
  * Everything it shows is read from two static files, written ahead of time and served with the
  * game. Nothing is asked of a model, nothing is typed in by anybody watching, and nothing comes
@@ -20,7 +23,17 @@
  * leaves its part out (with no builds there's no panel, and the walk has the whole screen); one
  * that can't be asked for at the moment leaves what's showing as it is. All of it is put on the
  * page as text, never as markup.
+ *
+ * Whatever the files say, two things are never shown (stream/Discreet.js): a building's address
+ * (a line that has one is shown without it), and a build of the office upstairs (it's left out).
  */
+import { discreet, showable } from './Discreet.js';
+
+/**
+ * What the strip along the top of the walk says. Change it here. A " · " in it sets what follows
+ * a little apart. (No address in it: the stream doesn't say which building the walk begins in.)
+ */
+export const STREAM_BANNER_TEXT = 'San Francisco, rebuilt live by AI, one detail at a time · Rincon Hill to Pier 39';
 
 const TITLE = 'Recently changed';
 /** How long a build stays in the panel (s), and how often the files are looked at again. */
@@ -71,6 +84,15 @@ export class Overlay {
     // A cut to black over the walk, for when the walker has to be put somewhere else.
     this.black = el('div', 'so-black', this.root);
 
+    // Along the top of it: what this is.
+    this.banner = el('header', 'so-banner', this.root);
+    const line = el('p', '', this.banner);
+    const [what, ...where] = STREAM_BANNER_TEXT.split(' · ');
+    el('span', 'so-what-is', line).textContent = what;
+    if (where.length) el('span', 'so-where', line).textContent = ` · ${where.join(' · ')}`;
+    window.addEventListener('resize', () => this._fit());
+    document.fonts?.ready.then(() => this._fit());
+
     // Beside the walk.
     this.side = el('aside', 'so-side', this.root);
     this.side.hidden = true;
@@ -86,7 +108,7 @@ export class Overlay {
     this.stageBuild = el('div', 'so-build', this.stage);
 
     /** For the checks, and anyone looking from the console. `build`: what's in the panel. `show`: what has the whole screen, while something has. */
-    this.state = { build: null, builds: 0, side: false, upNext: '', show: null, shows: 0, loads: 0 };
+    this.state = { build: null, builds: 0, side: false, upNext: '', show: null, shows: 0, loads: 0, banner: STREAM_BANNER_TEXT };
     this.entries = [];
     /** A build newer than any shown yet has come in (Stream.js gives it the whole screen at the next stop). */
     this.fresh = false;
@@ -119,7 +141,11 @@ export class Overlay {
     const [feed, approved] = await Promise.all([this._json('/stream/feed.json'), this._json('/stream/approved.json')]);
     this.state.loads++;
     if (feed !== LATER) {
-      const entries = (Array.isArray(feed?.entries) ? feed.entries : []).filter((e) => e && typeof e.text === 'string' && e.text.trim() && typeof e.image === 'string' && e.image).slice(0, MOST);
+      // (What may be shown of it: nothing from upstairs, and what was done said without an address.)
+      const entries = (Array.isArray(feed?.entries) ? feed.entries : [])
+        .filter((e) => showable(e) && typeof e.image === 'string' && e.image)
+        .slice(0, MOST)
+        .map((e) => ({ ...e, text: discreet(e.text) }));
       const key = JSON.stringify(entries);
       if (key !== this._key) {
         // Not the builds there were: round again from the newest, which is in the panel next.
@@ -136,10 +162,11 @@ export class Overlay {
     }
     if (approved !== LATER) {
       // Up next: the first idea that's been approved. There are none until Matt approves one.
-      const idea = Array.isArray(approved) ? approved.find((a) => a && typeof a.title === 'string' && a.title.trim()) : null;
-      this.state.upNext = idea ? idea.title.trim() : '';
+      const idea = Array.isArray(approved) ? approved.find((a) => a && typeof a.title === 'string' && a.title.trim() && showable({ text: a.title })) : null;
+      const title = idea ? discreet(idea.title.trim()) : '';
+      this.state.upNext = title;
       this.next.hidden = !idea;
-      this.next.textContent = idea ? `Up next: ${idea.title.trim()}` : '';
+      this.next.textContent = idea ? `Up next: ${title}` : '';
       this.side.classList.toggle('has-next', !!idea);
     }
   }
@@ -225,6 +252,16 @@ export class Overlay {
     this.side.hidden = !on;
     document.body.classList.toggle('stream-side', on);
     this.layout?.();
+    this._fit();
+  }
+
+  /** The strip along the top is one line, whatever it says and however much room the walk has: set smaller if it must be. */
+  _fit() {
+    const b = this.banner;
+    b.style.removeProperty('--fit');
+    const room = b.clientWidth - parseFloat(getComputedStyle(b).paddingLeft) * 2;
+    const wide = b.firstElementChild.scrollWidth;
+    if (room > 0 && wide > room) b.style.setProperty('--fit', Math.max(0.5, room / wide).toFixed(3));
   }
 
   _none() {
@@ -298,6 +335,7 @@ export class Overlay {
           this.stage.hidden = false;
           void this.stage.offsetWidth;
           this.stage.classList.add('on');
+          this.root.classList.add('showing'); // (the strip along the top and the map go, while it has the screen)
         }
         void this.stageBuild.offsetWidth;
         this.stageBuild.classList.add('in');
@@ -315,6 +353,7 @@ export class Overlay {
   /** Back to the walk. */
   async hide() {
     if (this.stage.hidden) return;
+    this.root.classList.remove('showing');
     this.stage.classList.remove('on');
     await pause(800);
     this.stage.hidden = true;

@@ -7,7 +7,13 @@
  * of the bay at night, with the two pictures on the paper of the galleries they come from, one
  * above the other, and the date under each. Every few minutes the same thing has the whole screen,
  * the two pictures side by side. One colour besides fog and ink: the bridge's International
- * Orange, on the tag that says which picture is the new one.
+ * Orange, on the tag that says which picture is the new one, and on the map for where the walk is
+ * going next.
+ *
+ * The walk itself has two things laid over it, both in the panel's ink so the three read as one
+ * frame: a slim strip along its top that says what this is, and in its bottom left corner a round
+ * map with the walker in the middle (stream/Minimap.js). Both go while "Recently changed" has the
+ * screen.
  *
  * Everything's sized from the frame (--u is a hundredth of a 16:9 frame's width), so it's the same
  * picture at 1080p, 720p or in a window; and sized to be read when that frame is the width of a
@@ -15,7 +21,7 @@
  * smaller than 1.7u. The pictures have what's left, which is most of it.
  */
 
-body.stream { cursor: none; --side: 0px; }
+body.stream { cursor: none; --side: 0px; --u: min(1vw, 1.7778vh); --strip: calc(3.3 * var(--u)); }
 /* With builds to show, the panel takes the right-hand third and the game draws itself in the rest (Overlay: _beside). */
 body.stream.stream-side { --side: calc(100vw / 3); }
 body.stream #app { right: var(--side); }
@@ -30,27 +36,60 @@ body.stream .hud .superhint,
 body.stream .narration,
 body.stream .bocce .bc-turn,
 body.stream .bocce .bc-hint { display: none !important; }
+/* (The score is under the strip along the top, not behind it.) */
+body.stream .bocce { top: calc(var(--strip) + 0.8 * var(--u)); }
 
 /* Nothing on the page takes a click, a key or a finger. */
 .stream-shield { position: fixed; inset: 0; z-index: 40; cursor: none; touch-action: none; }
 
 .stream-over {
-  --u: min(1vw, 1.7778vh);
   --fog: #f2f4ef;
   --mist: #c3d0cb;
   --ink: 14, 34, 41;
   --paper: #f5f3ec;
   --orange: #c0362c;
+  /* The map's ground, the roadway in it, and what stands on it: the ink, with more or less fog in it. */
+  --ground: #5b7378;
+  --road: #364d53;
+  --solid: #1f353c;
   --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
   --sign: 'Avenir Next Condensed', 'DIN Condensed', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
   position: fixed; inset: 0; z-index: 41; pointer-events: none; color: var(--fog); overflow: hidden;
 }
-.so-side[hidden], .so-show[hidden], .so-next[hidden] { display: none; }
+.so-side[hidden], .so-show[hidden], .so-next[hidden], .so-map[hidden] { display: none; }
 
 /* A cut: the walk goes to black (the panel stays), or all of it does. */
 .so-black { position: absolute; inset: 0 var(--side) 0 0; background: #06141a; opacity: 0; transition: opacity 0.5s ease; }
 .so-black.on { opacity: 1; }
 .so-black.whole { right: 0; z-index: 3; }
+
+/* ---- over the walk, along its top: what this is. One line, quieter than the panel's own words. */
+.so-banner {
+  position: absolute; inset: 0 var(--side) auto 0; height: var(--strip); box-sizing: border-box;
+  padding: 0 calc(1.6 * var(--u)); display: flex; align-items: center; overflow: hidden; white-space: nowrap;
+  background: rgb(var(--ink)); box-shadow: 0 calc(0.3 * var(--u)) calc(1.4 * var(--u)) rgba(3, 10, 13, 0.45);
+  transition: opacity 0.4s ease, visibility 0s;
+}
+.so-banner p { flex: none; margin: 0; font: 400 calc(1.72 * var(--u) * var(--fit, 1)) / 1 var(--serif); letter-spacing: 0.004em; }
+.so-banner .so-where { font: 500 0.94em / 1 var(--sign); letter-spacing: 0.02em; color: var(--mist); }
+
+/* ---- over the walk, in its bottom left corner: the map. Round, with a soft dark rim; north is up. */
+.so-map {
+  position: absolute; left: calc(1.6 * var(--u)); bottom: calc(1.6 * var(--u)); width: calc(15.6 * var(--u)); aspect-ratio: 1; box-sizing: border-box;
+  border: calc(0.34 * var(--u)) solid rgb(8, 22, 27); border-radius: 50%; background: rgb(var(--ink));
+  box-shadow: 0 calc(0.5 * var(--u)) calc(1.9 * var(--u)) rgba(3, 10, 13, 0.62), 0 0 0 1px rgba(195, 208, 203, 0.16);
+  transition: opacity 0.4s ease, visibility 0s;
+}
+.so-map canvas { display: block; width: 100%; height: 100%; border-radius: 50%; }
+/* (The rim's shade falls a little way in over the map, so the street runs out under it.) */
+.so-map::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 calc(1.5 * var(--u)) rgba(3, 10, 13, 0.7), inset 0 0 0 calc(0.07 * var(--u)) rgba(195, 208, 203, 0.26); }
+.so-north {
+  position: absolute; z-index: 1; left: 50%; top: calc(-0.34 * var(--u)); transform: translate(-50%, -32%);
+  padding: 0.16em 0.5em 0.1em; border-radius: 0.5em; font: 600 calc(1.05 * var(--u)) / 1 var(--sign); letter-spacing: 0.04em;
+  color: var(--fog); background: rgb(8, 22, 27);
+}
+/* While "Recently changed" has the screen, neither is there. */
+.stream-over.showing .so-banner, .stream-over.showing .so-map { opacity: 0; visibility: hidden; transition: opacity 0.4s ease, visibility 0s linear 0.4s; }
 
 /* ---- a build: two pictures, the date under each, and what was done */
 .so-title { margin: 0; font: 400 calc(2.9 * var(--u)) / 1.1 var(--serif); letter-spacing: 0.002em; }
@@ -110,5 +149,5 @@ body.stream .bocce .bc-hint { display: none !important; }
 .so-show .so-dates { display: grid; grid-template-columns: 1fr 1fr; }
 
 @media (prefers-reduced-motion: reduce) {
-  .so-build, .so-black, .so-show { transition: none; }
+  .so-build, .so-black, .so-show, .so-banner, .so-map { transition: none; }
 }

@@ -5,16 +5,19 @@
  *
  *   node scripts/stream-feed.mjs            # then commit public/stream (a stream that's running picks it up in a minute)
  *   node scripts/stream-feed.mjs --count=6 --out=/somewhere/else
+ *   node scripts/stream-feed.mjs --why      # and says which builds it left out, and what for
  *
  * It reads two things of Codex's, and changes neither:
  *
  *   the git log of feat/mocap-walk   what was built, and when (merges left out)
  *   the galleries in outputs/*.html  a before-and-after picture of it, where there is one
  *
- * A gallery is a page of pictures, each with a heading and a caption. Only the "-change.jpg" ones
- * are used: those are the game before and the game after, from the same spot. The others set the
- * game beside a reference photograph, and photographs of real streets (cars, number plates,
- * people) don't belong on a screen nobody is watching over. Captions aren't copied either.
+ * A gallery is a page of pictures, each with a heading and a caption. Only the before-and-after
+ * ones are used: those are the game before and the game after, from the same spot. They're named
+ * "…-change.jpg" in the older galleries and "…-before.jpg" in the newer. The others set the game
+ * beside a reference photograph, and photographs of real streets (cars, number plates, people, the
+ * photographer's name under them) don't belong on a screen nobody is watching over. Captions aren't
+ * copied either.
  *
  * A picture is paired with the commit it shows by the words they share (a picture of the hydrant
  * goes with the commit about the hydrant; its page's title counts too), among the commits made in
@@ -22,13 +25,26 @@
  * newest few are kept, and their pictures copied; pictures the feed no longer names are removed
  * from public/stream/img/.
  *
+ * Two things never go into the feed (src/stream/Discreet.js has the rules, and the stream applies
+ * them again to whatever feed it's given):
+ *
+ *   upstairs   The stream keeps to the lobby and the street, so a build of the office isn't in it:
+ *              the 17th floor, the ping pong room, the inside of the elevator, the roof. A commit is
+ *              one of those if it touched a file the street isn't built from (world/Lobby.js's
+ *              imports, and theirs, stopping at the elevator), or anything of the office's, or
+ *              says so in words. Its picture goes with it.
+ *   addresses  What was done is written without a building's number: "the 201 Spear lobby" is
+ *              "the lobby". (The pictures are the game as it's played, though, signs and all. Look
+ *              at them before committing: one of the entrance can have the number over the door in it.)
+ *
  * Each build has two dates. `time` is when the change was committed: the "after". `previous` is
  * when what it changed was last built before that: the commit before it that touched any of the
  * same files (its parent, if none did). That's the date under the "before".
  *
- * Each picture is one image with the two views side by side. Where they can be found in it (with
- * macOS's `sips` to read the pixels), the feed says where each is, and the stream shows them as two
- * pictures; where they can't, it shows the picture whole, with a date under each half.
+ * Each picture is one image with the two views side by side, on a page of its own with a heading
+ * and a note. The two views are found in it (with macOS's `sips` to read the pixels), the feed says
+ * where each is, and the stream shows just those, as two pictures. A picture they can't be found in
+ * is left out: shown whole, it would have the page's own words on the screen with it.
  *
  * approved.json is the "Approved" list of the idea queue (~/codex-watch/idea-queue.md), for an
  * "Up next" line. Only Matt adds to that list. While it's empty, so is the file.
@@ -38,6 +54,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { discreet, addressed, upstairs, numbered } from '../src/stream/Discreet.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name, fallback) => {
@@ -80,15 +97,56 @@ function stems(text) {
 const git = (...args) => execFileSync('git', ['--no-optional-locks', '-C', REPO, ...args], { encoding: 'utf8', maxBuffer: 16 << 20 });
 
 function commits() {
-  const out = git('log', BRANCH, '--no-merges', '-n', '800', '--format=%h%x1f%cI%x1f%s');
+  const out = git('log', BRANCH, '--no-merges', '--no-renames', '-n', '800', '--name-only', '--format=%x1e%h%x1f%cI%x1f%s');
   return out
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => {
-      const [id, time, text] = line.split('\x1f');
-      return { id, time, at: Date.parse(time), text: text.trim(), stems: stems(text) };
+    .split('\x1e')
+    .filter((record) => record.trim())
+    .map((record) => {
+      const [head, ...files] = record.split('\n');
+      const [id, time, text] = head.split('\x1f');
+      return { id, time, at: Date.parse(time), text: (text ?? '').trim(), stems: stems(text ?? ''), files: files.map((f) => f.trim()).filter(Boolean) };
     })
     .filter((c) => c.text && Number.isFinite(c.at));
+}
+
+/**
+ * The files the street is built from: world/Lobby.js, what it imports, and what they import. Not
+ * the elevator, though the lobby has its doors: that file and everything past it is the way upstairs.
+ */
+function streetFiles() {
+  const at = 'src/world/';
+  const imports = new Map();
+  let lines = '';
+  try {
+    lines = git('grep', '-E', "(from|import\\()[[:space:]]*['\"]\\./[^'\"]+['\"]", BRANCH, '--', `${at}*.js`);
+  } catch {
+    return null;
+  }
+  for (const line of lines.split('\n')) {
+    const m = /^[^:]+:([^:]+):(.*)$/.exec(line);
+    if (!m) continue;
+    const list = imports.get(m[1]) ?? imports.set(m[1], []).get(m[1]);
+    for (const [, name] of m[2].matchAll(/['"]\.\/([^'"]+)['"]/g)) list.push(path.posix.join(path.posix.dirname(m[1]), name));
+  }
+  const street = new Set();
+  const todo = [`${at}Lobby.js`];
+  while (todo.length) {
+    const f = todo.pop();
+    if (street.has(f) || f === `${at}Elevator.js`) continue;
+    street.add(f);
+    todo.push(...(imports.get(f) ?? []));
+  }
+  return street.size > 1 ? street : null;
+}
+
+/** Why a commit is upstairs ('' if it isn't): something it touched, or something it says. */
+function isUpstairs(commit, street) {
+  for (const f of commit.files) {
+    if (/office|elevator|rooftop|ping-?pong/i.test(f)) return f;
+    if (/^src\/(physics|entities|chess|computer)\//.test(f) || f === 'src/game/Match.js') return f; // (the games that are played up there)
+    if (street && /^src\/world\/[^/]+\.js$/.test(f) && !street.has(f)) return f;
+  }
+  return upstairs(commit.text);
 }
 
 /** When what a commit changed was last built before it: { id, time } of the commit before it that touched any of the same files (its parent, if none did). */
@@ -102,6 +160,9 @@ function previous(id) {
     return null;
   }
 }
+
+/** A before-and-after picture, by its name: a plain name beside the page (nothing is followed anywhere else). */
+const PICTURE = /^(?=[\w.-]+$).*-(?:change|before)\.jpe?g$/i;
 
 /** Every before-and-after picture in the galleries: { file, name, at, stems }. */
 async function pictures() {
@@ -119,15 +180,14 @@ async function pictures() {
     const about = stems(`${page.replace(/\.html$/, '').replace(/-/g, ' ')} ${text(/<title\b[^>]*>([\s\S]*?)<\/title>/.exec(html)?.[1] ?? '')} ${text(/<h1\b[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? '')}`);
     for (const [, body] of html.matchAll(/<section\b[^>]*>([\s\S]*?)<\/section>/g)) {
       const name = /<img\b[^>]*\bsrc="([^"]+)"/.exec(body)?.[1] ?? '';
-      // (A picture beside the page, by a plain name: nothing is followed anywhere else.)
-      if (!/^[\w.-]+-change\.jpe?g$/i.test(name) || out.has(name)) continue;
+      if (!PICTURE.test(name) || out.has(name)) continue;
       const file = path.join(GALLERIES, name);
       const stat = await fs.stat(file).catch(() => null);
       if (!stat?.isFile()) continue;
       const heading = text(/<h2\b[^>]*>([\s\S]*?)<\/h2>/.exec(body)?.[1] ?? '');
       const caption = text(/<p\b[^>]*>([\s\S]*?)<\/p>/.exec(body)?.[1] ?? '');
-      const subject = name.replace(/-change\.jpe?g$/i, '').split('-').slice(-1)[0];
-      out.set(name, { file, name, at: stat.mtimeMs, heading: stems(`${heading} ${subject}`), caption: stems(caption), about });
+      const subject = name.replace(PICTURE, '').split('-').slice(-1)[0];
+      out.set(name, { file, name, at: stat.mtimeMs, heading: stems(`${heading} ${subject}`), caption: stems(caption), about, said: `${heading}. ${caption}` });
     }
   }
   return [...out.values()];
@@ -239,27 +299,65 @@ async function approved() {
 
 const all = commits();
 const pics = await pictures();
-const chosen = pair(all, pics).slice(0, COUNT);
+const street = streetFiles();
+if (!street) console.warn(`(Couldn't read what the street is built from in ${BRANCH}: going by the office's own files, and by words.)`);
+// Every picture goes with its commit first, the office's with the office's: then those are left out, pictures and all.
+const paired = pair(all, pics);
+const left = { upstairs: 0, addressed: 0, numbered: 0, whole: 0 };
+const WHY = process.argv.includes('--why');
+const out = (p, why) => WHY && console.log(`  left out  ${p.commit.id}  ${p.commit.time.slice(5, 16).replace('T', ' ')}  ${p.commit.text}  [${p.picture.name}]: ${why}`);
+const chosen = [];
+for (const p of paired) {
+  const why = isUpstairs(p.commit, street) || upstairs(p.picture.said);
+  if (why) {
+    left.upstairs++;
+    out(p, `upstairs (${why})`);
+    continue;
+  }
+  // (Something with the building's number on it: the picture would have the number in it.)
+  const number = numbered(p.commit.text) || numbered(p.picture.said) || numbered(p.picture.name.replace(/[-.]/g, ' '));
+  if (number) {
+    left.numbered++;
+    out(p, `has the building's number on it ("${number}")`);
+    continue;
+  }
+  p.text = discreet(p.commit.text);
+  // (A line that still has an address in it, somehow, isn't shown either.)
+  if (addressed(p.text)) {
+    left.addressed++;
+    continue;
+  }
+  chosen.push(p);
+}
 
 await fs.mkdir(path.join(OUT, 'img'), { recursive: true });
 const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'stream-feed-'));
 const entries = [];
 try {
-  for (const { commit, picture, score } of chosen) {
-    await fs.copyFile(picture.file, path.join(OUT, 'img', picture.name));
+  for (const { commit, picture, score, text } of chosen) {
+    if (entries.length >= COUNT) break;
     const px = await pixels(picture.file, tmp);
     const found = px ? views(px) : null;
+    if (!found) {
+      left.whole++;
+      out({ commit, picture }, `its two views couldn't be found`);
+      continue;
+    }
+    await fs.copyFile(picture.file, path.join(OUT, 'img', picture.name));
     const was = previous(commit.id);
     entries.push({
       id: commit.id,
       time: commit.time,
       ...(was ? { previous: was } : {}),
-      text: commit.text,
+      text,
+      // (Where it is, as far as the stream needs to know: neither is upstairs.)
+      place: /\b(lobby|reception|lounge|lift|caf[eé])\b/i.test(text) ? 'lobby' : 'street',
       image: `img/${picture.name}`,
-      ...(px ? { size: [px.W, px.H] } : {}),
-      ...(found ? { before: found[0], after: found[1] } : {}),
+      size: [px.W, px.H],
+      before: found[0],
+      after: found[1],
     });
-    console.log(`${commit.id}  ${commit.time.slice(5, 16).replace('T', ' ')}  ${commit.text}\n         before: ${was ? `${was.id} ${was.time.slice(5, 16).replace('T', ' ')}` : 'not known'}   ${picture.name}  (${score.toFixed(1)}${found ? '' : ', shown whole'})`);
+    console.log(`${commit.id}  ${commit.time.slice(5, 16).replace('T', ' ')}  ${text}${text === commit.text ? '' : `   (was: ${commit.text})`}\n         before: ${was ? `${was.id} ${was.time.slice(5, 16).replace('T', ' ')}` : 'not known'}   ${picture.name}  (${score.toFixed(1)})`);
   }
 } finally {
   await fs.rm(tmp, { recursive: true, force: true });
@@ -267,10 +365,12 @@ try {
 
 // (The pictures of builds that have dropped off the end go. Nothing else in the folder is touched.)
 const keep = new Set(entries.map((e) => path.basename(e.image)));
-for (const f of await fs.readdir(path.join(OUT, 'img'))) if (/-change\.jpe?g$/i.test(f) && !keep.has(f)) await fs.rm(path.join(OUT, 'img', f));
+for (const f of await fs.readdir(path.join(OUT, 'img'))) if (PICTURE.test(f) && !keep.has(f)) await fs.rm(path.join(OUT, 'img', f));
 
 const ideas = await approved();
 await fs.writeFile(path.join(OUT, 'feed.json'), `${JSON.stringify({ branch: BRANCH, head: all[0]?.id ?? '', entries }, null, 2)}\n`);
 await fs.writeFile(path.join(OUT, 'approved.json'), `${JSON.stringify(ideas, null, 2)}\n`);
 console.log(`\n${entries.length} builds (of ${all.length} commits and ${pics.length} before-and-after pictures) → ${path.join(OUT, 'feed.json')}`);
+console.log(`Left out on the way to them: ${left.upstairs} of upstairs (the office, the elevator, the roof), ${left.numbered} of something with the building's number on it, ${left.whole} whose two views couldn't be found${left.addressed ? `, ${left.addressed} that still had an address in what was done` : ''}.`);
+console.log(`Look at the pictures before committing: they're the game as it's played, and one of the entrance can have the door number in it.`);
 console.log(`${ideas.length} approved idea${ideas.length === 1 ? '' : 's'} → ${path.join(OUT, 'approved.json')}`);

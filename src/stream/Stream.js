@@ -2,13 +2,18 @@ import './stream.css';
 import { Nav, Follower, wrap } from './Nav.js';
 import { TOUR } from './Tour.js';
 import { Overlay } from './Overlay.js';
+import { Minimap } from './Minimap.js';
 
 /**
  * Stream mode (?stream=1): the game plays itself, for a screen nobody's holding. Your character
- * walks the tour in stream/Tour.js round and round, from 201 Spear's lobby out along the water to
- * Pier 39 and back, while a camera follows unhurriedly and stops to look about; at the courts by
- * One Market there's a game of bocce, the computer against itself. Beside the walk, and every few
- * minutes over it, is what's recently been built (stream/Overlay.js).
+ * walks the tour in stream/Tour.js round and round, from the building's lobby out along the water
+ * to Pier 39 and back, while a camera follows unhurriedly and stops to look about; at the courts
+ * on the way there's a game of bocce, the computer against itself. Beside the walk, and every few
+ * minutes over it, is what's recently been built (stream/Overlay.js); in its corner is a map of
+ * where the walker has got to (stream/Minimap.js), and along its top a line that says what this is.
+ *
+ * It's for anybody to watch, so it doesn't say which building the walk begins in, and shows
+ * nothing of upstairs (stream/Discreet.js).
  *
  * It plays the game the way a player does, and no other way. The walker is moved by Explore from
  * the same stick a thumb pushes (so it's stopped by every wall and edge a player is), the camera is
@@ -52,6 +57,10 @@ const SHOW_EVERY = 180;
 const WIDER = 60;
 /** How often the page asks whether a new build of the game is being served (s). */
 const ASK = 60;
+/** Where the roadway that can be walked on is: Spear and Howard, by the building. (Nowhere else is a roadway floor at all.) */
+const ROADS = { minX: -60, maxX: 300, minZ: -110, maxZ: 60 };
+/** How long finding the way round for the map may take of each frame (ms): it's found ahead of the walker, a leg at a time. */
+const AHEAD = 1.2;
 /** Where the walk has got to, kept for a page that's loaded again (localStorage), and how long that's good for (ms). */
 const KEPT = 'stream-walk';
 const KEEP = 30 * 60e3;
@@ -93,6 +102,10 @@ export class Stream {
     this.game = game;
     this.brisk = brisk;
     this.overlay = new Overlay({ brisk, layout: () => game._resize() });
+    this.map = new Minimap(this.overlay, { explore: game.explore, stops: TOUR, road: { ...ROADS, is: (x, z) => this._roadway(x, z) } });
+    this._at = { x: 0, z: 0, yaw: 0, index: 0, spot: (i) => this._spot(TOUR[i]) };
+    this._placed = false;
+    this._planning = null;
     /** What it's doing: 'starting', 'routing', 'walking', 'lingering', 'bocce', 'showing' (what's recently changed has the screen), 'cut'. */
     this.state = 'starting';
     this.stop = null;
@@ -103,7 +116,7 @@ export class Stream {
     /** The stop it's carrying on from, if the page was loaded again part way round ('' if it began where it was told to, or in the lobby). */
     this.resumed = kept && at >= 0 ? kept.stop : '';
     /** For the checks, and anyone looking from the console. */
-    this.stats = { stops: 0, walked: 0, reroutes: 0, cuts: 0, short: 0, bocce: 0, shows: 0, errors: [], log: [] };
+    this.stats = { stops: 0, walked: 0, reroutes: 0, cuts: 0, short: 0, bocce: 0, shows: 0, planned: 0, errors: [], log: [] };
     /** The build of the game this page is, the one being served, and whether that's a new one waiting for the next stop. */
     this.build = { mine: entry(document), served: '', seen: 0, waiting: false };
     this._tasks = [];
@@ -187,6 +200,7 @@ export class Stream {
     this._drive(dt);
     this._camera(dt);
     if (this.state !== 'starting' && this.state !== 'cut') this._where(dt); // (not while the walker's being put somewhere)
+    this._chart();
     this.overlay.update();
   }
 
@@ -298,13 +312,18 @@ export class Stream {
 
   _nav(fine) {
     const ex = this.game.explore;
-    // (201 Spear's glass doors part for anyone who walks up to them: they're not in the way.)
+    // (The building's glass doors part for anyone who walks up to them: they're not in the way.)
     const through = (box) => box.name === 'door';
     // Spear and Howard have traffic on them, and can be walked on: it keeps to their sidewalks, and crosses straight over.
-    // (Nowhere else is a roadway floor at all.)
-    const me = this.game.players[this.game.localSide];
-    const dear = (x, z) => ex.world === 'lobby' && x > -60 && z > -110 && ex.lobby.groundAt(x, z, me) < -0.1;
+    const dear = (x, z) => this._roadway(x, z);
     return (this._navs[fine ? 'fine' : 'wide'] ??= fine ? new Nav(ex, { cell: 0.4, room: 0.1, wide: 0.4, through, dear }) : new Nav(ex, { through, dear }));
+  }
+
+  /** Roadway that can be walked on: the ground there is a curb lower than the sidewalk. */
+  _roadway(x, z) {
+    const g = this.game;
+    const ex = g.explore;
+    return ex.world === 'lobby' && x > ROADS.minX && z > ROADS.minZ && ex.lobby.groundAt(x, z, g.players[g.localSide]) < -0.1;
   }
 
   /**
@@ -491,6 +510,58 @@ export class Stream {
     const pos = this._walker()?.pos ?? g.players[g.localSide].root.position;
     const z = ex.world === 'lobby' ? ex.lobby?.zoneAt?.(pos.x, pos.z) : null;
     this.where = { world: ex.world, zone: z?.id ?? '', name: z?.name ?? '', x: +pos.x.toFixed(2), z: +pos.z.toFixed(2) };
+  }
+
+  // ------------------------------------------------------------------ the map in the corner
+
+  /** The map: where the walker is and which way it's facing. (Left as it was while "Recently changed" has the screen: it's put away then.) */
+  _chart() {
+    const ex = this.game.explore;
+    const w = this._walker();
+    const at = this._at;
+    if (w) {
+      at.x = w.pos.x;
+      at.z = w.pos.z;
+      at.yaw = w.yaw;
+      this._placed = true;
+    }
+    at.index = this.index;
+    if (this.overlay.state.show) return;
+    this.map.update(at, this._placed && ex.world === 'lobby' && this.state !== 'starting');
+    this._plan();
+  }
+
+  /**
+   * The way round, for the map's line: found ahead of the walker a leg at a time, beginning with
+   * the one it's on, by the same route finder from each stop to the next. A little a frame, and only
+   * while the walker's walking or stood looking. Once round and it's all there. A leg there's no
+   * way along (the walk will cut to its stop) is a straight line.
+   */
+  _plan() {
+    if (this.state !== 'walking' && this.state !== 'lingering') return;
+    let p = this._planning;
+    if (!p) {
+      for (let k = 0; k < TOUR.length && !p; k++) {
+        const i = (this.index + k) % TOUR.length;
+        const from = this._spot(TOUR[(i + TOUR.length - 1) % TOUR.length]);
+        const to = this._spot(TOUR[i]);
+        if (this.map.has(i, from, to)) continue;
+        try {
+          p = this._planning = { i, from, to, job: this._nav(!!TOUR[i].fine).route(from, to) };
+        } catch {
+          this.map.way(i, from, to, [from, to]);
+        }
+      }
+      if (!p) return;
+    }
+    try {
+      if (!p.job.run(AHEAD)) return;
+    } catch {
+      p.job = { path: null };
+    }
+    this.map.way(p.i, p.from, p.to, p.job.path?.length > 1 ? p.job.path : [p.from, p.to]);
+    this.stats.planned++;
+    this._planning = null;
   }
 
   // ------------------------------------------------------------------ what's recently changed

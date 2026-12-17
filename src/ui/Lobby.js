@@ -172,7 +172,7 @@ export class Lobby {
     if (this._count) return;
     this._show();
     const place = PLACES[this.start];
-    const what = this.streaming ? (this.resuming ? 'Picking the walk back up' : 'Setting out from 201 Spear') : place.loading;
+    const what = this.streaming ? (this.resuming ? 'Picking the walk back up' : 'Setting out from the lobby') : place.loading;
     this.el.innerHTML = `
       <div class="card loading" role="status" aria-live="polite">
         <p class="wait"><span class="what">${what}…</span> <b>0%</b></p>
@@ -314,6 +314,8 @@ export class Lobby {
     try {
       const code = import('../stream/Stream.js');
       code.catch(() => {}); // (waited for below)
+      // (The stream doesn't show a building's number: the street's signs are painted without one. Before any of it is built.)
+      (await import('../stream/Discreet.js')).hush();
       const g = await this._prepare();
       if (!g) return again(new Error('the game could not be set up'));
       const { Stream } = await code;

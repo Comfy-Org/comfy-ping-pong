@@ -1,30 +1,139 @@
 {
   "branch": "feat/mocap-walk",
-  "head": "e4369f2",
+  "head": "8a3e290",
   "entries": [
     {
-      "id": "e72d157",
-      "time": "2026-12-16T06:37:57-08:00",
+      "id": "47c6b6a",
+      "time": "2026-12-16T07:53:04-08:00",
       "previous": {
-        "id": "3f56145",
-        "time": "2026-12-16T06:31:38-08:00"
+        "id": "9d996f5",
+        "time": "2026-12-16T07:32:46-08:00"
       },
-      "text": "Reflect the curb at ground level in the entrance tree well",
-      "image": "img/spear-detail48-well-change.jpg",
+      "text": "Match the walnut screen, stone inlays and ceiling along the SPRO aisle",
+      "place": "street",
+      "image": "img/spear-detail52-aisle-before.jpg",
       "size": [
         1176,
         564
       ],
       "before": [
-        32,
+        131,
         70,
-        529,
+        332,
         444
       ],
       "after": [
-        614,
+        713,
         70,
-        529,
+        332,
+        444
+      ]
+    },
+    {
+      "id": "6e27cd7",
+      "time": "2026-12-16T07:53:04-08:00",
+      "previous": {
+        "id": "47c6b6a",
+        "time": "2026-12-16T07:53:04-08:00"
+      },
+      "text": "Add the Spear sidelight decals and two-sided glazing shoe",
+      "place": "street",
+      "image": "img/spear-detail52-shoe-before.jpg",
+      "size": [
+        1176,
+        564
+      ],
+      "before": [
+        14,
+        72,
+        566,
+        439
+      ],
+      "after": [
+        596,
+        72,
+        566,
+        439
+      ]
+    },
+    {
+      "id": "8a3e290",
+      "time": "2026-12-16T07:53:04-08:00",
+      "previous": {
+        "id": "da08d59",
+        "time": "2026-12-15T18:29:20-08:00"
+      },
+      "text": "Set recessed mortar and mottled aggregate into the bocce terrace",
+      "place": "street",
+      "image": "img/spear-detail52-terrace-before.jpg",
+      "size": [
+        1176,
+        564
+      ],
+      "before": [
+        14,
+        78,
+        566,
+        428
+      ],
+      "after": [
+        596,
+        78,
+        566,
+        428
+      ]
+    },
+    {
+      "id": "4ba77f0",
+      "time": "2026-12-16T07:29:50-08:00",
+      "previous": {
+        "id": "59e4265",
+        "time": "2026-12-16T06:58:49-08:00"
+      },
+      "text": "Match the Spear wagon door pulls and quarter windows",
+      "place": "street",
+      "image": "img/spear-detail50-pull-before.jpg",
+      "size": [
+        1176,
+        564
+      ],
+      "before": [
+        15,
+        70,
+        563,
+        444
+      ],
+      "after": [
+        597,
+        70,
+        563,
+        444
+      ]
+    },
+    {
+      "id": "f1a5498",
+      "time": "2026-12-16T07:29:48-08:00",
+      "previous": {
+        "id": "cacba94",
+        "time": "2026-12-16T06:56:36-08:00"
+      },
+      "text": "Match the Spear lift corridor, desk end and entrance head",
+      "place": "lobby",
+      "image": "img/spear-detail50-desk-before.jpg",
+      "size": [
+        1176,
+        564
+      ],
+      "before": [
+        37,
+        70,
+        520,
+        444
+      ],
+      "after": [
+        619,
+        70,
+        520,
         444
       ]
     },
@@ -36,6 +145,7 @@
         "time": "2026-12-16T04:56:02-08:00"
       },
       "text": "Fit the mapped pay stations to the two Spear sidewalks",
+      "place": "street",
       "image": "img/spear-detail48-meter-change.jpg",
       "size": [
         1176,
@@ -55,32 +165,6 @@
       ]
     },
     {
-      "id": "57e86d6",
-      "time": "2026-12-16T06:31:38-08:00",
-      "previous": {
-        "id": "a97c006",
-        "time": "2026-12-13T17:17:16-08:00"
-      },
-      "text": "Match the smoked glass of 211 Main through the reception window",
-      "image": "img/spear-detail48-glass-change.jpg",
-      "size": [
-        1176,
-        564
-      ],
-      "before": [
-        44,
-        70,
-        506,
-        444
-      ],
-      "after": [
-        626,
-        69,
-        506,
-        445
-      ]
-    },
-    {
       "id": "3f56145",
       "time": "2026-12-16T06:31:38-08:00",
       "previous": {
@@ -88,6 +172,7 @@
         "time": "2026-12-15T23:23:23-08:00"
       },
       "text": "Model the recessed Spear tree wells and broken lower bark",
+      "place": "street",
       "image": "img/spear-detail48-bark-change.jpg",
       "size": [
         1176,
@@ -107,84 +192,6 @@
       ]
     },
     {
-      "id": "873910d",
-      "time": "2026-12-16T06:31:38-08:00",
-      "previous": {
-        "id": "82c6c70",
-        "time": "2026-12-16T05:50:00-08:00"
-      },
-      "text": "Carry the window chair silhouettes across the sunlit reception oak",
-      "image": "img/spear-detail48-chair-change.jpg",
-      "size": [
-        1176,
-        564
-      ],
-      "before": [
-        89,
-        70,
-        415,
-        444
-      ],
-      "after": [
-        671,
-        70,
-        415,
-        444
-      ]
-    },
-    {
-      "id": "82c6c70",
-      "time": "2026-12-16T05:50:00-08:00",
-      "previous": {
-        "id": "370c54a",
-        "time": "2026-12-16T05:48:23-08:00"
-      },
-      "text": "Run the reception oak joints parallel to the window wall",
-      "image": "img/spear-detail47-oak-change.jpg",
-      "size": [
-        1176,
-        361
-      ],
-      "before": [
-        14,
-        111,
-        567,
-        159
-      ],
-      "after": [
-        596,
-        112,
-        567,
-        158
-      ]
-    },
-    {
-      "id": "370c54a",
-      "time": "2026-12-16T05:48:23-08:00",
-      "previous": {
-        "id": "6aa7bab",
-        "time": "2026-12-16T05:46:49-08:00"
-      },
-      "text": "Fit paired nickel pulls and pivot shoes to the conference glass door",
-      "image": "img/spear-detail47-pull-change.jpg",
-      "size": [
-        1176,
-        564
-      ],
-      "before": [
-        116,
-        70,
-        362,
-        444
-      ],
-      "after": [
-        698,
-        70,
-        362,
-        444
-      ]
-    },
-    {
       "id": "1b183f0",
       "time": "2026-12-16T05:46:50-08:00",
       "previous": {
@@ -192,7 +199,8 @@
         "time": "2026-12-16T05:11:39-08:00"
       },
       "text": "Model the divided west-wing windows and arcade stonework at the Ferry Building",
-      "image": "img/ferry-detail47-wing-change.jpg",
+      "place": "street",
+      "image": "img/ferry-detail47-glass-change.jpg",
       "size": [
         1176,
         564
@@ -211,29 +219,30 @@
       ]
     },
     {
-      "id": "6aa7bab",
-      "time": "2026-12-16T05:46:49-08:00",
+      "id": "77fce76",
+      "time": "2026-12-16T05:11:39-08:00",
       "previous": {
-        "id": "720b014",
-        "time": "2026-12-16T05:05:40-08:00"
+        "id": "d1170aa",
+        "time": "2026-12-15T19:24:25-08:00"
       },
-      "text": "Match the reception window nook and its daylight to the office walkthrough",
-      "image": "img/spear-detail47-nook-change.jpg",
+      "text": "Model the Ferry Building clock glazing, numeral rings and hands",
+      "place": "street",
+      "image": "img/spear-detail46-face-change.jpg",
       "size": [
         1176,
         564
       ],
       "before": [
-        115,
+        14,
         70,
-        364,
-        444
+        566,
+        443
       ],
       "after": [
-        697,
+        596,
         70,
-        364,
-        444
+        566,
+        443
       ]
     }
   ]
