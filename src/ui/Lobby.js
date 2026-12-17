@@ -290,7 +290,7 @@ export class Lobby {
    * remembered from it: what you picked for yourself the last time you played is as you left it.
    * `as`: whose walk it is (a character id). If it can't be set going, the page tries again shortly.
    */
-  async stream({ as = '', brisk = false, from = '' } = {}) {
+  async stream({ as = '', brisk = false, from = '', host = false } = {}) {
     if (this._busy) return;
     this._busy = true;
     this.streaming = true;
@@ -319,7 +319,7 @@ export class Lobby {
       const g = await this._prepare();
       if (!g) return again(new Error('the game could not be set up'));
       const { Stream } = await code;
-      const stream = (g.stream = window.stream = new Stream(g, { brisk, from }));
+      const stream = (g.stream = window.stream = new Stream(g, { brisk, from, host }));
       await this._begin();
       stream.begin();
     } catch (e) {

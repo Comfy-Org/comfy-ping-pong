@@ -37,6 +37,15 @@ import { Minimap } from './Minimap.js';
  * Nothing here listens to anyone: keys, the mouse and fingers are all turned away while it runs.
  * And nothing's asked of anywhere but this site's own files (boot.js leaves the office TV and the
  * elevator's video out).
+ *
+ * But for one thing, host mode: H (or &host=1 in the address, or Start on a gamepad) stops the
+ * tour where it is and gives the walker to whoever's at the keyboard or the gamepad, and H again
+ * (or Esc, or nobody touching anything for five minutes) hands it back: the tour carries on from
+ * the stop nearest to where the walker was left. Only walking and looking: nothing can be
+ * pressed, so there's still no way upstairs.
+ *
+ *   keys      W A S D to walk, Shift to run, the arrows (or Q and E) to look
+ *   gamepad   left stick to walk, right stick to look, A or the right trigger to run
  */
 
 /** How fast the walker goes at each pace (m/s; world/Explore.js). */
@@ -70,8 +79,15 @@ const smooth = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 /** The camera for a pause, [how far back, how far up (rad)]: facing something, or looking round. */
 const shot = (indoors, look) => (look ? [(indoors ? 2.8 : 4.6) + 0.5, 0.08] : [indoors ? 2.8 : 4.6, indoors ? 0.26 : 0.14]);
 
+/** Host mode with nobody at the controls for this long (s), and the tour has the walker back. */
+const HOST_IDLE = 5 * 60;
+/** Stops near enough to the nearest (m) are as good as it: the tour carries on from whichever of them it was nearest to getting to. */
+const NEARBY = 12;
+
 /** Something a cut to the next stop won't mend. */
 class Fatal extends Error {}
+/** Not something gone wrong: the host has asked for the walker, and what the tour was doing is dropped. */
+class Hosted extends Error {}
 
 /** Which build of the game a page is: the scripts it starts from (their names change with every build). Of the page itself, or of its HTML. */
 function entry(page) {
@@ -98,9 +114,17 @@ export class Stream {
    * (an id in stream/Tour.js); without it, the stop the walk had got to if the page has just been
    * loaded again, and the lobby if not.
    */
-  constructor(game, { brisk = false, from = '' } = {}) {
+  constructor(game, { brisk = false, from = '', host = false } = {}) {
     this.game = game;
     this.brisk = brisk;
+    /**
+     * Host mode. `wanted`: it's been asked for (the tour gives way as soon as it can). `on`: the
+     * host has the walker. `idle`: how long (s) with nothing touched before the tour takes it back.
+     * `from`, `resumed`: the stop the tour was at, and the one it carried on from afterwards.
+     */
+    this.host = { wanted: !!host, on: false, idle: HOST_IDLE, last: 0, times: 0, from: '', resumed: '' };
+    this._keys = new Set();
+    this._padStart = false;
     this.overlay = new Overlay({ brisk, layout: () => game._resize() });
     this.map = new Minimap(this.overlay, { explore: game.explore, stops: TOUR, road: { ...ROADS, is: (x, z) => this._roadway(x, z) } });
     this._at = { x: 0, z: 0, yaw: 0, index: 0, spot: (i) => this._spot(TOUR[i]) };
@@ -181,6 +205,8 @@ export class Stream {
     shield.className = 'stream-shield';
     document.body.appendChild(shield);
     const stop = (e) => {
+      // (But for H, and in host mode the keys that walk: see _key.)
+      if (e instanceof KeyboardEvent) this._key(e);
       e.stopImmediatePropagation();
       // (The browser's own keys are left to it: reload, full screen, the developer tools.)
       const browsers = e instanceof KeyboardEvent && (e.metaKey || e.ctrlKey || e.altKey || /^F\d+$/.test(e.key));
@@ -188,6 +214,151 @@ export class Stream {
     };
     for (const type of ['keydown', 'keyup', 'keypress', 'wheel', 'pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mousemove', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'contextmenu', 'click'])
       window.addEventListener(type, stop, { capture: true, passive: false });
+    window.addEventListener('blur', () => this._keys.clear());
+  }
+
+  // ------------------------------------------------------------------ host mode
+
+  /** Host mode on, or off; or the other of what it is. */
+  hostToggle(on = !this.host.wanted) {
+    if (this.host.wanted === !!on) return;
+    this.host.wanted = !!on;
+    this._note(on ? 'host mode asked for' : 'host mode: handing back');
+  }
+
+  /** A key. H is host mode on and off. In host mode, which keys are down is kept, for _steer; Esc hands back. Nothing else is listened to. */
+  _key(e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.type === 'keyup') return void this._keys.delete(e.code);
+    if (e.type !== 'keydown') return;
+    if (e.code === 'KeyH') return void (e.repeat || this.hostToggle());
+    if (!this.host.on) return;
+    if (e.code === 'Escape') return void this.hostToggle(false);
+    this._keys.add(e.code);
+    this.host.last = performance.now();
+  }
+
+  /** A gamepad, if there's one plugged in and awake. */
+  _gamepad() {
+    try {
+      for (const p of navigator.getGamepads?.() ?? []) if (p?.connected && p.axes.length >= 2) return p;
+    } catch {}
+    return null;
+  }
+
+  /** If the host has asked for the walker, what the tour's doing stops here. */
+  _free() {
+    if (this.host.wanted) throw new Hosted();
+  }
+
+  /** The host has the walker, until they hand it back (or leave it alone too long). Then the tour's next stop is the nearest. */
+  async _hosting() {
+    const h = this.host;
+    this.state = 'host';
+    this._driving = null;
+    this._stickOff();
+    this._cam.mode = 'follow';
+    this._keys.clear();
+    Object.assign(h, { on: true, last: performance.now(), times: h.times + 1, from: this.stop?.id ?? '', resumed: '' });
+    this.overlay.hosting(true);
+    this._note(`host mode: the host has the walker (the tour was at ${h.from})`);
+    try {
+      await this._until(() => !h.wanted);
+    } finally {
+      h.on = h.wanted = false;
+      this._keys.clear();
+      this._stickOff();
+      this.overlay.hosting(false);
+    }
+    this.index = this._nearest();
+    h.resumed = TOUR[this.index].id;
+    this._note(`host mode over: the tour carries on from ${h.resumed}`);
+    this._onward();
+  }
+
+  /**
+   * The stop nearest the walker. The tour goes out and comes back past the same places: of the
+   * stops about as near as the nearest, it's the one closest in the tour's own order to where the
+   * tour was (the next one on, if it's between two).
+   */
+  _nearest() {
+    const w = this._walker();
+    if (!w) return this.index;
+    const N = TOUR.length;
+    const far = TOUR.map((stop) => {
+      const [x, z] = this._spot(stop);
+      return Math.hypot(x - w.pos.x, z - w.pos.z);
+    });
+    const least = Math.min(...far);
+    let best = this.index;
+    let off = Infinity;
+    for (let i = 0; i < N; i++) {
+      if (far[i] > least + NEARBY) continue;
+      const on = (i - this.index + N) % N;
+      const k = Math.min(on, N - on + 0.5); // (level: the one ahead)
+      if (k < off) [best, off] = [i, k];
+    }
+    return best;
+  }
+
+  /** In host mode, each frame: the keys that are down and the gamepad's sticks, as the same stick the tour pushes, and the camera turned. */
+  _steer(dt) {
+    const ex = this.game.explore;
+    const h = this.host;
+    const k = this._keys;
+    // (There's no way off the street from here. If the walker were ever off it all the same, nothing of that is shown: black, and the page starts over.)
+    if (ex.world !== 'lobby') {
+      this.overlay.fade(true, true);
+      h.wanted = false;
+      return this._restart(`the walker's off the street (${ex.world})`);
+    }
+    this._onward();
+    const w = this._walker();
+    if (!w || !ex.active || ex.cinematic) return this._stickOff();
+    const down = (...codes) => (codes.some((c) => k.has(c)) ? 1 : 0);
+    let x = down('KeyD') - down('KeyA');
+    let y = down('KeyW') - down('KeyS');
+    let turn = down('ArrowRight', 'KeyE') - down('ArrowLeft', 'KeyQ');
+    let tilt = down('ArrowUp') - down('ArrowDown');
+    let pace = down('ShiftLeft', 'ShiftRight') ? 2 : 1;
+    const pad = this._gamepad();
+    if (pad) {
+      const dead = (v) => (Math.abs(v ?? 0) < 0.18 ? 0 : v);
+      const px = dead(pad.axes[0]);
+      const py = -dead(pad.axes[1]);
+      if (!x && !y && (px || py)) {
+        x = px;
+        y = py;
+        pace = Math.hypot(px, py) < 0.55 ? 0 : 1; // (a little way over is a stroll)
+      }
+      turn ||= dead(pad.axes[2]);
+      tilt ||= -dead(pad.axes[3]);
+      if (pad.buttons[0]?.pressed || pad.buttons[7]?.value > 0.5) pace = 2;
+    }
+    const push = Math.hypot(x, y);
+    ex.stick.x = push > 1 ? x / push : x;
+    ex.stick.y = push > 1 ? y / push : y;
+    ex.stick.run = push ? pace : 0;
+    if (turn || tilt) {
+      ex.yaw -= turn * 1.9 * dt;
+      ex.pitch = Math.min(0.95, Math.max(-0.1, ex.pitch - tilt * 0.9 * dt));
+      ex._lastLook = performance.now(); // (the camera stays where it's been turned to, for a moment)
+    }
+    this._inside(dt);
+    ex.dist += ((this._cam.indoors ? 2.8 : 4.6) - ex.dist) * ease(0.6, dt);
+    if (push || turn || tilt) h.last = performance.now();
+    // Nobody's touched anything in a long while: the tour has it back.
+    else if (performance.now() - h.last > h.idle * 1000) this.hostToggle(false);
+  }
+
+  /** Is the walker indoors? (Looked at twice a second: the camera keeps closer in there.) */
+  _inside(dt) {
+    const c = this._cam;
+    if ((c.checked -= dt) > 0) return;
+    const g = this.game;
+    const w = this._walker();
+    c.checked = 0.5;
+    c.indoors = !!(w && g.scooters?._indoors?.(w.pos.x, w.pos.z));
   }
 
   // ------------------------------------------------------------------ per frame
@@ -196,19 +367,33 @@ export class Stream {
   update(dt) {
     this._beat = performance.now();
     if (this.game.curtain) return;
+    // (Start on a gamepad is H.)
+    const start = !!this._gamepad()?.buttons[9]?.pressed;
+    if (start && !this._padStart) this.hostToggle();
+    this._padStart = start;
     for (let i = this._tasks.length - 1; i >= 0; i--) if (this._tasks[i](dt)) this._tasks.splice(i, 1);
-    this._drive(dt);
-    this._camera(dt);
+    if (this.host.on) this._steer(dt);
+    else {
+      this._drive(dt);
+      this._camera(dt);
+    }
     if (this.state !== 'starting' && this.state !== 'cut') this._where(dt); // (not while the walker's being put somewhere)
     this._chart();
     this.overlay.update();
   }
 
-  /** Resolves with what `test(dt, t)` returns once that's something; with false after `limit` seconds. In the game's own time. */
-  _until(test, limit = Infinity) {
+  /**
+   * Resolves with what `test(dt, t)` returns once that's something; with false after `limit` seconds.
+   * In the game's own time. `giving`: it gives way to the host (rejects with Hosted when host mode is asked for).
+   */
+  _until(test, limit = Infinity, giving = false) {
     return new Promise((done, fail) => {
       let t = 0;
       this._tasks.push((dt) => {
+        if (giving && this.host.wanted) {
+          fail(new Hosted());
+          return true;
+        }
         t += dt;
         let out;
         try {
@@ -245,6 +430,20 @@ export class Stream {
         await this._visit(stop, first);
         this.stats.stops++;
       } catch (e) {
+        if (e instanceof Hosted) {
+          // The host's turn. Afterwards the tour goes to the stop nearest where the walker was left (this.index), on foot.
+          first = false;
+          try {
+            if (!(await this._settle())) throw new Error("the walker wasn't free");
+            await this._hosting();
+          } catch (err) {
+            this.host.wanted = this.host.on = false;
+            this.overlay.hosting(false);
+            this._note(`host mode: ${err?.message ?? err}`);
+            if (!(await this._settle())) return this._restart(`couldn't go on after host mode`);
+          }
+          continue;
+        }
         this._note(`${stop.id}: ${e?.message ?? e}`);
         if (e instanceof Fatal) return this._restart(e.message);
         // Whatever it was, the walker's to be on its feet and free before the next stop.
@@ -272,9 +471,12 @@ export class Stream {
     // Between one thing and the next: the stop's kept, a new build of the game is loaded if there is one,
     // and what's recently changed has the screen if it's time.
     this._remember();
+    this._free();
     if (!cut && this.build.waiting) await this._renew();
     await this._show();
+    this._free();
     if (stop.act) await this[`_${stop.act}`](stop);
+    this._free();
     if (stop.linger) await this._linger(stop.linger * (this.brisk ? 0.2 : 1), stop.look);
   }
 
@@ -337,7 +539,7 @@ export class Stream {
       if (!w) return 'lost';
       this.state = 'routing';
       const job = this._nav(fine).route([w.pos.x, w.pos.z], to);
-      await this._until(() => job.run(BUDGET), 40);
+      await this._until(() => job.run(BUDGET), 40, true);
       if (!job.path) return 'noway';
       if (job.short > 1) this.stats.short++;
       this.state = 'walking';
@@ -354,10 +556,9 @@ export class Stream {
 
   _follow(path, pace) {
     const d = (this._driving = { path, pace, best: 0, since: 0, t: 0, out: '', limit: (path.len / SPEED[pace]) * 2.5 + 30 });
-    return this._until(() => d.out).then((out) => {
+    return this._until(() => d.out, Infinity, true).finally(() => {
       if (this._driving === d) this._driving = null;
       this._stickOff();
-      return out;
     });
   }
 
@@ -419,8 +620,11 @@ export class Stream {
       const way = Math.abs(left - right) < 0.3 ? either : left > right ? -1 : 1;
       Object.assign(c, { mode: 'look', look, lt: 0, dur, from, sweep: way * Math.max(0.4, way < 0 ? left : right) });
     }
-    await this._wait(seconds);
-    c.mode = 'follow';
+    try {
+      await this._until((dt, t) => t >= seconds, Infinity, true);
+    } finally {
+      c.mode = 'follow';
+    }
   }
 
   /**
@@ -468,10 +672,7 @@ export class Stream {
     ex._lastLook = performance.now(); // it's being turned: Explore doesn't swing it in behind
     const c = this._cam;
     c.t += dt;
-    if ((c.checked -= dt) <= 0) {
-      c.checked = 0.5;
-      c.indoors = !!g.scooters?._indoors?.(w.pos.x, w.pos.z);
-    }
+    this._inside(dt);
     const v = ex._vel;
     if (v && v.lengthSq() > 0.16) c.heading = Math.atan2(v.x, v.z);
     c.heading ??= w.yaw;
@@ -574,12 +775,15 @@ export class Stream {
     const o = this.overlay;
     const now = performance.now();
     const every = SHOW_EVERY * (this.brisk ? 0.1 : 1) * 1000;
-    if (!o.entries.length || (now < this._showAt && !(o.fresh && now > this._showAt - every * 0.8))) return;
+    // (Not while chat's voting: the count is in the panel, and the panel's under this.)
+    if (!o.entries.length || o.voting || (now < this._showAt && !(o.fresh && now > this._showAt - every * 0.8))) return;
     this.state = 'showing';
     this._stickOff();
-    // (However it goes, the walk has the screen back in a minute and a half.)
-    const out = await Promise.race([o.show(), this._wait(90).then(() => 'late')]);
-    if (out === 'late') await o.hide();
+    // (However it goes, the walk has the screen back in a minute and a half; at once, if the host wants the walker.)
+    let over = false;
+    const out = await Promise.race([o.show(), this._wait(90).then(() => 'late'), this._until(() => over || this.host.wanted).then(() => (over ? '' : 'host'))]);
+    over = true;
+    if (out === 'late' || out === 'host') await o.cancel();
     this._showAt = performance.now() + every;
     if (out === true) this.stats.shows++;
     this._onward();
@@ -614,9 +818,9 @@ export class Stream {
         const now = p && `${p.frame} ${p.phase} ${p.balls.length}`;
         if (now !== was) this._onward();
         was = now;
-        return !p || p.phase === 'over' || (p.phase === 'frameEnd' && p.frame >= frames && p.t > 2.4) || t > limit;
+        return !p || p.phase === 'over' || (p.phase === 'frameEnd' && p.frame >= frames && p.t > 2.4) || t > limit || this.host.wanted;
       });
-      if (b.play?.phase === 'over') await this._wait(this.brisk ? 1 : 5);
+      if (b.play?.phase === 'over' && !this.host.wanted) await this._wait(this.brisk ? 1 : 5);
       this.stats.bocce++;
     } finally {
       if (b.play) {

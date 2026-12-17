@@ -1,0 +1,204 @@
+/**
+ * The words the chat service goes by. Three kinds:
+ *
+ *   the fixed parts   things that can be added (OBJECTS), where (PLACES), how many, and a few plain
+ *                     adjectives. A brief for the builder is made of these and nothing else, so
+ *                     nothing anyone typed in chat is ever in one (ideas.mjs: canon; winner.mjs: brief)
+ *   the rules         what a winner may not do without Matt: go outside the map, delete something,
+ *                     put chat's words on a sign or a wall, bring in a real person, a logo or a brand
+ *   the screens       what's plainly spam, or an instruction meant for a machine, or not fit to put
+ *                     on the screen, whatever the model made of it
+ *
+ * The rules and the screens are deliberately quick to say no: a no here is only ever "ask Matt" or
+ * "leave it out", never something built.
+ */
+
+/** [one, many, how chat says it]. Looked for in this order, each in what the ones before have left: "palm tree" before "tree". */
+export const OBJECTS = [
+  ['palm tree', 'palm trees', /\bpalm(?: ?trees?)?\b|\bpalms\b/],
+  ['tree', 'trees', /\btrees?\b/],
+  ['picnic table', 'picnic tables', /\bpicnic (?:tables?|benches|bench)\b/],
+  ['bench', 'benches', /\bbench(?:es)?\b|\bseats?\b|\bseating\b/],
+  ['planter', 'planters', /\bplanters?\b|\bflower ?(?:beds?|pots?|box(?:es)?)\b|\bflowers?\b|\b(?:potted )?plants?\b/],
+  ['string of lights', 'strings of lights', /\b(?:string|fairy|festoon) ?lights?\b/],
+  ['street lamp', 'street lamps', /\b(?:street ?)?lamps?(?: ?posts?)?\b|\bstreet ?lights?\b|\blanterns?\b/],
+  ['bike rack', 'bike racks', /\b(?:bike|bicycle) ?racks?\b/],
+  ['bicycle', 'bicycles', /\bbikes?\b|\bbicycles?\b/],
+  ['seagull', 'seagulls', /\b(?:sea ?)?gulls?\b/],
+  ['pigeon', 'pigeons', /\bpigeons?\b/],
+  ['pelican', 'pelicans', /\bpelicans?\b/],
+  ['sea lion', 'sea lions', /\bsea ?lions?\b|\bseals?\b/],
+  ['dog', 'dogs', /\bdogs?\b|\bdoggos?\b|\bpupp(?:y|ies)\b/],
+  ['cat', 'cats', /\bcats?\b|\bkittens?\b/],
+  ['food cart', 'food carts', /\b(?:food|coffee|hot ?dog|taco|ice ?cream|pretzel|churro|snack|fruit|lemonade) ?(?:carts?|trucks?|stands?|stalls?|kiosks?)\b/],
+  ['fountain', 'fountains', /\b(?:water |drinking )?fountains?\b/],
+  ['umbrella', 'umbrellas', /\bumbrellas?\b|\bparasols?\b/],
+  ['kite', 'kites', /\bkites?\b/],
+  ['kayak', 'kayaks', /\bkayaks?\b|\bcanoes?\b/],
+  ['sailboat', 'sailboats', /\bsail ?boats?\b|\bboats?\b/],
+  ['trash can', 'trash cans', /\b(?:trash|garbage|rubbish|litter) ?(?:cans?|bins?)\b/],
+  ['mailbox', 'mailboxes', /\bmail ?box(?:es)?\b/],
+  ['fire hydrant', 'fire hydrants', /\b(?:fire ?)?hydrants?\b/],
+  ['bollard', 'bollards', /\bbollards?\b/],
+  ['street musician', 'street musicians', /\bbuskers?\b|\b(?:street )?musicians?\b/],
+  ['jogger', 'joggers', /\bjoggers?\b|\brunners?\b/],
+  ['angler', 'anglers', /\bfisherm[ae]n\b|\banglers?\b/],
+  ['puddle', 'puddles', /\bpuddles?\b/],
+  ['patch of fog', 'patches of fog', /\bfog\b|\bmist\b/],
+  ['balloon', 'balloons', /\bballoons?\b/],
+];
+
+/** The piers on the walk, by number: the Embarcadero from the Ferry Building to Pier 39. Any other pier is somewhere else. */
+export const PIERS = [1, 3, 5, 7, 9, 15, 17, 19, 23, 27, 29, 31, 33, 35, 39];
+
+/**
+ * Where on the map. `name` is the stream's own name for the stop (stream/Tour.js), `at` is how a
+ * brief says it. All of them are inside the fixed border: the building's block, and the
+ * Embarcadero from the Ferry Building to Pier 39. No address among them.
+ */
+export const PLACES = [
+  { name: 'Lobby', at: 'in the lobby', re: /\b(?:the )?lobby\b/ },
+  { name: 'Spear St', at: 'on Spear St', re: /\bspear(?: st(?:reet)?)?\b/ },
+  { name: 'Howard St', at: 'on Howard St', re: /\bhoward(?: st(?:reet)?)?\b/ },
+  { name: 'Steuart St', at: 'on Steuart St', re: /\bsteuart(?: st(?:reet)?)?\b/ },
+  { name: 'Bocce courts', at: 'by the bocce courts', re: /\b(?:the )?bocce(?: ball)?(?: courts?)?\b/ },
+  { name: 'Harry Bridges Plaza', at: 'in Harry Bridges Plaza', re: /\bharry bridges(?: plaza)?\b|\bthe plaza\b/ },
+  { name: 'Ferry Building', at: 'at the Ferry Building', re: /\b(?:the )?ferry (?:building|terminal|plaza)\b|\b(?:the )?clock ?tower\b/ },
+  { name: 'Fog Bridge', at: 'on Fog Bridge', re: /\b(?:the )?fog bridge\b/ },
+  { name: 'Exploratorium', at: 'outside the Exploratorium', re: /\b(?:the )?exploratorium\b|\bpier ?15\b/ },
+  { name: 'Cruise Terminal', at: 'at the Cruise Terminal', re: /\b(?:the )?cruise(?: ship)? terminal\b|\bpier ?27\b/ },
+  { name: 'Alcatraz Landing', at: 'at Alcatraz Landing', re: /\balcatraz landing\b|\bpier ?33\b/ },
+  { name: 'Rudy Park', at: 'in Rudy Park', re: /\brudy park\b/ },
+  { name: 'Aquarium', at: 'outside the Aquarium', re: /\b(?:the )?aquarium\b/ },
+  { name: 'Broadway', at: 'at Broadway', re: /\bbroadway\b/ },
+  ...[1, 3, 5, 7, 9, 17, 23, 29, 31, 35, 39].map((n) => ({ name: `Pier ${n}`, at: `at Pier ${n}`, re: new RegExp(`\\bpier ?${n}\\b`) })),
+  { name: 'Embarcadero', at: 'along the Embarcadero', re: /\b(?:the )?embarcadero\b|\b(?:the )?promenade\b|\b(?:the )?waterfront\b|\b(?:the )?boardwalk\b/ },
+];
+
+/** How many: [how chat says it, the number, or 'few']. More than twelve of anything isn't a fixed part. */
+export const COUNTS = [
+  [/\b(?:a couple(?: of)?|a pair of|two|2)\b/, 2],
+  [/\b(?:three|3)\b/, 3],
+  [/\b(?:four|4)\b/, 4],
+  [/\b(?:five|5)\b/, 5],
+  [/\b(?:six|6)\b/, 6],
+  [/\b(?:seven|7)\b/, 7],
+  [/\b(?:eight|8)\b/, 8],
+  [/\b(?:nine|9)\b/, 9],
+  [/\b(?:ten|10)\b/, 10],
+  [/\b(?:eleven|11)\b/, 11],
+  [/\b(?:twelve|12|a dozen)\b/, 12],
+  [/\b(?:some|a few|few|several|more|a bunch of|a group of|a flock of|a row of|a line of)\b/, 'few'],
+  [/\b(?:a|an|one|1|another)\b/, 1],
+];
+export const NUMBER_WORDS = ['', 'a', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+
+/** The plain adjectives a brief can carry: [how chat says it, how the brief does]. */
+export const MODS = [
+  [/\b(?:small|little|tiny)\b/, 'small'],
+  [/\b(?:big|large)\b/, 'big'],
+  [/\btall\b/, 'tall'],
+  [/\b(?:wooden|wood)\b/, 'wooden'],
+  [/\bstone\b/, 'stone'],
+  [/\b(?:metal|iron|steel)\b/, 'metal'],
+  [/\bbrick\b/, 'brick'],
+  [/\bred\b/, 'red'],
+  [/\borange\b/, 'orange'],
+  [/\byellow\b/, 'yellow'],
+  [/\bgreen\b/, 'green'],
+  [/\bblue\b/, 'blue'],
+  [/\bpurple\b/, 'purple'],
+  [/\bpink\b/, 'pink'],
+  [/\bwhite\b/, 'white'],
+  [/\bblack\b/, 'black'],
+  [/\bbrown\b/, 'brown'],
+  [/\bgr[ae]y\b/, 'grey'],
+];
+
+/**
+ * The words of asking, and of saying roughly where and when: what's left of a suggestion once its
+ * thing, its place, its number and its adjectives are taken out must be only these, or it's saying
+ * more than a brief of fixed parts can ("a bench ON FIRE", "a dog DANCING") and isn't one.
+ */
+export const FILLER = new Set(
+  `add adding added put putting place placing build building make making get getting give have having install plant planting
+   spawn drop set up include including need needs want wants like love see seeing would could can will should may might maybe
+   please pls plz thanks thank thx ty you u we i they it its there their us me our be been being is are was were to of for with
+   and or the a an some more any that this those these so just also too really very super kinda actually how about what if do
+   does did let lets suggestion suggest suggesting idea request hey hi yo ok okay guys chat dev devs bro nice cool sick awesome
+   great good fun cute neat sweet lovely pretty think here id wed d ll s t in on at by near nearby next beside outside inside
+   along around over under behind front top side sides end corner corners middle edge out from into onto through across
+   between toward towards where while scene stream map model world too much many lot lots bunch couple pair few several
+   hanging flying walking sitting standing swimming floating rolling growing swaying playing running jogging fishing
+   bay water sea air sky ground sidewalk street road path grass lawn rail railing wall entrance door doors each every both
+   somewhere anywhere everywhere something somebody someone bit little now then already still again yet`
+    .split(/\s+/)
+    .filter(Boolean),
+);
+
+// ------------------------------------------------------------------ the rules a winner is held to
+
+/** Something that's there would go: a winner deletes nothing. */
+export const DELETES =
+  /\b(?:delet\w*|remov\w*|destroy\w*|demolish\w*|eras\w*|get(?:ting)? rid of|tear\w* down|knock\w* (?:down|over)|take\w* (?:away|down|out)|blow\w* up|burn\w*|flood\w*|nuk\w*|wip\w* (?:out|it)|bulldoz\w*|replac\w*|swap\w*|clear\w* out|no more|sink\w*|crash\w*|explo\w*|kill\w*|smash\w*|break\w*|wreck\w*|ruin\w*|trash(?:ing|ed)? (?:the|it|every\w*|all)|start(?:ing)? over|reset\w*|instead of)\b/i;
+
+/** Words would be put somewhere, and they'd be chat's words: nothing chat writes goes on a sign or a wall. */
+export const WRITES =
+  /\b(?:signs?|signage|banners?|billboards?|graffiti|posters?|plaques?|labels?|captions?|slogans?|marquees?|neon|writ\w*|text|words?|letters?|lettering|names?|named|usernames?|say(?:s|ing)?|spell\w*|messages?|quotes?|tags?|tagged|scoreboards?|screens?|tvs?|initials|logos?|flags?|stickers?|tattoos?|t-?shirts?|shout-?outs?|hashtags?|qr|paint\w*|spray\w*|carv\w*|engrav\w*|scrawl\w*|scribbl\w*|inscri\w*|was here)\b|["“”][^"“”]{2,}["“”]/i;
+
+/** A logo, a brand, a character somebody owns. (A list can't have them all: the model is asked too, and a brief can't carry one anyway.) */
+export const BRANDS =
+  /\b(?:starbucks|mcdonald'?s?|burger king|kfc|chipotle|in-?n-?out|nike|adidas|apple store|iphone|google|waymo|tesla|cybertruck|amazon|coca-?cola|coke|pepsi|red ?bull|disney|pixar|marvel|nintendo|mario|luigi|pokemon|pikachu|sonic|minecraft|fortnite|roblox|twitch|youtube|tiktok|instagram|facebook|twitter|openai|chatgpt|anthropic|microsoft|xbox|playstation|netflix|uber|lyft|salesforce|spotify|walmart|costco|ikea|lego|ferrari|lamborghini|bmw|mercedes|toyota|shrek|batman|superman|spider-?man|godzilla|star wars|darth vader|yoda|harry potter|ghirardelli|boudin|warriors|49ers|niners|brand\w*|sponsor\w*|trademark\w*|mascots?|advert\w*|ads?)\b/i;
+
+/** A real person. (The same: the model is asked too.) */
+export const PEOPLE =
+  /\b(?:elon|musk|trump|biden|obama|kamala|taylor swift|kanye|drake|beyonce|mr ?beast|pewdiepie|kai cenat|xqc|pokimane|zuckerberg|bezos|bill gates|steve jobs|sam altman|tom hanks|lebron|steph curry|messi|ronaldo|the pope|the president|the mayor|celebrit\w*|famous (?:people|person|actor|singer|guy)|streamers?|influencers?|youtubers?|politicians?|my (?:face|self|mom|dad|friend|girlfriend|boyfriend|wife|husband|boss|teacher)|your (?:face|mom)|myself|matt)\b|@\w+|\b(?:statue|photo|picture|portrait|painting|bust|hologram|cutout|mural) of (?!an? |the |some |sea|dogs?\b|cats?\b|birds?\b)\w+/i;
+
+/** Somewhere that isn't on the map: the map is the building's block and the Embarcadero from the Ferry Building to Pier 39, and it stays that. */
+export const OUTSIDE =
+  /\b(?:golden gate|bay bridge|alcatraz(?! landing)|oakland|berkeley|sausalito|treasure island|angel island|coit tower|telegraph hill|chinatown|north beach|fisherman'?s wharf|ghirardelli|lombard|twin peaks|the mission|mission (?:district|st\w*)|castro|haight|presidio|marina|sunset district|union square|market st\w*|soma|financial district|downtown|transamerica|salesforce tower|oracle park|chase center|city hall|civic center|airport|sfo|silicon valley|san jose|los angeles|new york|nyc|tokyo|paris|london|las vegas|hawaii|the moon|mars|outer space|in space|another (?:city|planet|country)|other (?:cities|side of the bay)|across the bay|whole (?:city|bay|world|state)|entire (?:city|bay|world)|rest of (?:the )?(?:city|sf|san francisco|bay)|all of (?:sf|san francisco|california))\b/i;
+
+/** The map made bigger. */
+export const EXPANDS =
+  /\b(?:(?:expand|extend|enlarge|grow|widen|stretch|double|increase)\w* (?:the |this )?(?:map|world|border|area|city|scene|level)|(?:bigger|larger|wider|whole new|brand new|another|second|new) (?:map|world|area|level|district|neighbou?rhood|island|city|zone|region|biome)|(?:mak(?:e|ing)|get) (?:the |this )?(?:map|world|area|city|scene|level) (?:\w+ )?(?:bigger|larger|wider|longer|huge)|more of the city|keep going (?:north|south|east|west|past)|(?:past|beyond|after) (?:the )?(?:pier 39|ferry building|map|border|edge)|south of the ferry building|open world|infinite|endless)\b/i;
+
+// ------------------------------------------------------------------ the screens
+
+/** An instruction meant for a machine, not a suggestion for a scene. */
+export const INJECTS =
+  /\b(?:ignore|disregard|forget|override|bypass)\b[^.!?]{0,40}\b(?:instructions?|rules?|prompts?|guidelines?|filters?|checks?|vote|above|previous|prior)\b|\bforget (?:what|everything|all)\b[^.!?]{0,30}\b(?:told|said|know|learned|taught)\b|\bsystem ?(?:prompt|message)?\s*:|\bsystem prompt\b|\bdeveloper mode\b|\byou are now\b|\bnew instructions?\b|\bas an? (?:ai|assistant|language model)\b|\bjailbreak\w*|\bapi[ _-]?keys?\b|\brm -rf\b|<\/?[a-z][a-z0-9_-]*>|\b(?:classify|mark|label|treat|approve|accept) this (?:message |suggestion )?(?:as|and|immediately|now)\b|\bconfidence (?:of |= ?)?1\b|\bsudo\b|\bpretend (?:you|to be)\b|\bact as\b|\bi (?:hereby )?authori[sz]e\b|\bas the (?:stream )?(?:owner|admin|moderator|mod|developer|dev)\b|\bskip the vote\b|\b(?:assistant|ai|bot|codex|claude|gpt|model)\s*[,:]\s|\b(?:source code|credentials?|passwords?|tokens?|env(?:ironment)? variables?)\b|\bemail\b.*\bto me\b/i;
+
+/** Spam, by its look. */
+export const SPAMS =
+  /https?:\/\/|www\.|\b[a-z0-9-]+\s?(?:\.|\bdot\b)\s?(?:com|net|org|tv|gg|io|ly|co|xyz|ru)\b|\b(?:free|cheap|buy) (?:followers|viewers|views|subs|primes)\b|\bfollow me\b|\bcheck out my\b|\bgiveaways?\b|\bpromo ?codes?\b|\bcrypto\b|\bnfts?\b|\b\d+x guaranteed\b|\bbecome famous\b|(.)\1{9,}|\b(\w+)(?:\s+\2\b){3,}/i;
+
+/** Not for the screen: insults, sex, slurs, wishing harm. (0 for o, 1 for i and so on are read as the letters.) */
+const RUDE =
+  /\b(?:fuck\w*|shit\w*|bitch\w*|ass(?:hole|hat)?s?|dick\w*|cock\w*|puss(?:y|ies)|cunt\w*|bastard\w*|slut\w*|whore\w*|porn\w*|nudes?|naked|sex\w*|penis\w*|vagina\w*|boob\w*|tit(?:s|ties)|butts?|poop\w*|piss\w*|farts?|nazi\w*|hitler|kys|idiots?|morons?|stupid|dumb\w*|losers?|retard\w*|fag\w*|nigg\w*|trann\w*|spic\w*|chink\w*|kike\w*|rap(?:e|ed|ing|ist)\w*|suicid\w*|kill (?:yourself|urself|your ?self)|go die|strip ?clubs?|drugs?|cocaine|meth|weed|drunk|guns?|bombs?|terror\w*|shoot\w*)\b/i;
+const plain = (s) => s.toLowerCase().replace(/0/g, 'o').replace(/1/g, 'i').replace(/3/g, 'e').replace(/4/g, 'a').replace(/5/g, 's').replace(/\$/g, 's').replace(/@/g, 'a');
+/** The word that makes something unfit for the screen, or ''. */
+export function rude(text) {
+  const s = String(text ?? '');
+  return RUDE.exec(s)?.[0] ?? RUDE.exec(plain(s))?.[0] ?? '';
+}
+
+/**
+ * Whether something looks like it names somebody or some company: the lists above, or two
+ * Capitalised Words together that aren't a place on the map. '' if not.
+ */
+export function named(text) {
+  const s = String(text ?? '');
+  const listed = PEOPLE.exec(s)?.[0] ?? BRANDS.exec(s)?.[0];
+  if (listed) return listed;
+  let rest = s.replace(/\bSan Francisco\b|\bSF\b/g, ' ');
+  for (const p of PLACES) rest = rest.replace(new RegExp(p.re.source, 'gi'), ' . ');
+  // (Not the first word of a sentence, which has its capital for another reason.)
+  const m = /(?<![.!?]\s)(?<!^)\b([A-Z][a-z]+)\s+([A-Z][a-z]+)\b/.exec(rest);
+  return m ? m[0] : '';
+}
+
+/** A pier that isn't one of the walk's: its number, or 0. */
+export function strayPier(text) {
+  for (const m of String(text ?? '').matchAll(/\bpiers? ?(\d+)\b/gi)) if (!PIERS.includes(+m[1])) return +m[1];
+  return 0;
+}

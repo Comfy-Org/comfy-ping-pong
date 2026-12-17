@@ -340,10 +340,68 @@ a build, `vite preview` on the same `dist/` is enough: the stream moves over by 
 minutes. `feed.json` is read again once a minute with no reload at all: what's on the screen changes
 where it is.
 
-Everything shown comes from static files in `public/stream/`, and nothing else: no model is asked for
-anything, nobody watching can type anything in, and nothing is fetched from another site (the office TV,
-the elevator's video and the narrator are left out of stream mode for that reason). Keys, the mouse and
-touch are ignored.
+Everything shown comes from static files in `public/stream/`, and nothing else: the page asks no model
+for anything, nobody watching can type anything into it, and nothing is fetched from another site (the
+office TV, the elevator's video and the narrator are left out of stream mode for that reason). Keys, the
+mouse and touch are ignored, but for host mode:
+
+**Host mode.** `H` (or `&host=1` in the address, or Start on a gamepad) stops the tour where it is and
+gives the walker to whoever's at the controls; a small "Host driving" tag says so. `W A S D` walk, `Shift`
+runs, the arrows (or `Q`/`E`) turn the camera; on a gamepad the left stick walks, the right stick looks
+and A or the right trigger runs. That's all it listens to: nothing can be pressed, so there's still no
+way into the elevator. `H` again (or `Esc`, or nobody touching anything for five minutes) hands it back,
+and the tour carries on on foot from the stop nearest to where the walker was left.
+
+### Chat suggestions and votes
+
+`server/chat/` is a small Node service that reads a chat, sorts what's said, keeps a scoreboard of
+suggestions, runs a vote on the top three every few minutes, and turns a winner that passes every check
+into a brief. It runs on this machine and connects to nothing but a decision model, which also runs on
+this machine. **Nothing goes live from it:** the only chat it can read is a fake one replayed from a file
+(the Twitch reader is a stub that refuses to start, with no socket and no credentials), and a brief is a
+file on disk that nobody is sent.
+
+```
+scripts/jev-local.sh install          # once: the decision model, ~770 MB under var/jev (checksums verified)
+scripts/jev-local.sh serve            # the model, answering at http://127.0.0.1:8017, sandboxed
+node scripts/stream-chat.mjs --loop --crowd=14 --round-every=60 --round-length=60 --fresh
+```
+
+- **The decision model** is [jevos](https://github.com/feder-cr/jev) (MIT, 0.9B), spoken to in Jev's
+  format: `POST {base}/v1/systemone` with typed questions (`noul` yes/no, `choice`, `score`), answered
+  with probabilities and a confidence. The base URL is one value, `JEV_URL` in `server/chat/config.mjs`
+  (or the environment): hosted Jev later is `JEV_URL=… JEV_API_KEY=…` and nothing else.
+- **Every message** is asked: what is it (suggestion / chatter / question), and yes or no to trolling,
+  offensive, spam, off-topic (plus "is it instructions for a machine" and "does it name a real person or
+  brand"). Flagged messages are dropped. Where the model isn't sure, the message goes to "needs Matt"
+  (`var/chat/needs-matt.json`), not the scoreboard. A few plain rules back the model up (prompt
+  injections, links, abuse), and the message is always what's asked *about*, never part of a question.
+  The bands are in `config.mjs`.
+- **The scoreboard** (`public/stream/ideas.json`, source "chat") puts like with like: "add a bench by
+  the Ferry Building" and "a bench at the Ferry Building would be nice" are one idea with two supporters.
+  A simple suggestion is rewritten from fixed parts ("Add a bench at the Ferry Building"); anything else
+  is shown as cleaned-up words. An idea's points are the people who asked plus the votes it's had.
+- **Voting**: the top three go up as `!1 !2 !3`; one vote a person a round (voting again moves it). The
+  live tally is `public/stream/vote.json`. People are kept as salted hashes only, and only counts reach
+  the page.
+- **The winner** is built without asking only if it passes all of: inside the fixed map (the building's
+  block, and the Embarcadero from the Ferry Building to Pier 39; no more map), deletes nothing, puts none
+  of chat's words on a sign or a wall, no real people, logos or brands; and it can be written from the
+  fixed parts; and today's cap (3, `CHAT_AUTOBUILD_CAP` or `--cap=`) isn't reached; and
+  `var/chat/PAUSE` isn't there (`touch` it to stop auto-builds, remove it to allow them). Anything else
+  goes to "needs Matt" with the reasons.
+- **"Built"** means a brief in `var/chat/briefs/` and a line in `var/chat/auto-builds.jsonl`. The brief
+  is a fixed template with a thing, a place, a number and an adjective or two from fixed lists: nothing
+  chat typed is in it. Nothing is sent to Codex.
+
+While the service is running, the stream's right-hand panel goes round its cards: Recently changed, the
+leaderboard, what chat picked, and how to suggest; and while a vote is open the vote has the panel, with
+the tally as it stands. The page takes the service to be running while its two files keep changing, so
+with no service (or one that's stopped) the panel is "Recently changed" alone, as before. No chat
+username is ever on the screen, no address, and nothing about upstairs (such a suggestion goes to Matt).
+
+`var/` isn't in git (who voted, the logs, the briefs, the model), and neither are the two files the
+service writes for the page.
 
 | File | What it is |
 | --- | --- |
@@ -443,4 +501,6 @@ commentary, etc.
 
 End-to-end checks that drive the real game in a browser (touch at phone sizes, mouse and keys on a desktop) are
 in `tests/`: the start screen and loading, touch controls, picture quality, edge hints, the elevator, scooters
-and bocce, stream mode, plus a timer for page load → first playable frame. `tests/README.md` says how to run them.
+and bocce, stream mode, plus a timer for page load → first playable frame. `tests/chat-test.mjs` checks the chat
+service without a browser (and measures the decision model on a labelled sample set). `tests/README.md` says how
+to run them.

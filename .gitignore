@@ -14,3 +14,9 @@ Thumbs.db
 *.log
 ._*
 .claude/
+
+# local state: the chat service (voters, logs, briefs) and the local decision model
+var/
+# what the chat service writes for the stream page while it runs (scripts/stream-chat.mjs)
+public/stream/ideas.json
+public/stream/vote.json

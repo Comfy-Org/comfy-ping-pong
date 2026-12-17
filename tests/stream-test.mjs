@@ -7,10 +7,13 @@
 // or the street's own signs), and nothing's shown of upstairs. Nothing reaches it from the
 // keyboard or the mouse, nothing's asked of any other site, and when the walker's stopped it finds another way or
 // cuts to the next stop. A page that's loaded again (because a new build is being served, say) carries on from the
-// stop it had got to, and a new feed is shown with no reload at all. Then: the files it reads being missing or
-// broken, and the game without ?stream=1 being just as it was.
+// stop it had got to, and a new feed is shown with no reload at all. While the chat service is running (its two
+// files are served and keep changing) the panel goes round its cards: the vote with its tally as it stands, the
+// board, what chat picked, how to suggest; with counts and titles and nobody's name. H gives the walker to the host
+// (keys or a gamepad, walking and looking only) and H again hands it back to the tour at the nearest stop. Then: the
+// files it reads being missing or broken, and the game without ?stream=1 being just as it was.
 //
-//   node tests/stream-test.mjs [--url=…] [--skip=files,tour,bocce,loop,update,broken,normal] [--shots] [--w=1920] [--h=1080]
+//   node tests/stream-test.mjs [--url=…] [--skip=files,tour,bocce,loop,update,chat,host,broken,normal] [--shots] [--w=1920] [--h=1080]
 //
 // --shots saves a few pictures of it into --out (screenshots/).
 // Everything runs at ?pace=brisk (the walker sprints, stops are short, bocce is one frame, the screen changes sooner).
@@ -128,6 +131,8 @@ async function open(query, { routes = {}, w = W, h = H, keep = null } = {}) {
   page.on('pageerror', (e) => errors.push(`pageerror: ${String(e).slice(0, 200)}`));
   page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text().slice(0, 200)}`));
   page.on('request', (r) => asked.push(r.url()));
+  // (The chat service's files aren't there unless a check serves them: whatever a run of the service has left in public/stream is no part of this.)
+  for (const f of ['ideas', 'vote']) await page.route(`**/stream/${f}.json`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }));
   for (const [pattern, reply] of Object.entries(routes)) await page.route(pattern, (route) => route.fulfill(typeof reply === 'function' ? reply() : reply));
   await page.addInitScript((keep) => {
     if (keep && !sessionStorage.getItem('kept')) {
@@ -239,6 +244,12 @@ const look = (page) =>
       body: document.body.className,
       frames: document.querySelectorAll('iframe, video').length,
       keys: ex.keys.size,
+      host: { ...s.host },
+      hostKeys: s._keys.size,
+      tag: { seen: seen(document.querySelector('.so-host')), text: document.querySelector('.so-host')?.textContent ?? '', box: box(document.querySelector('.so-host')) },
+      cam: ex.yaw,
+      stick: { x: ex.stick.x, y: ex.stick.y, run: ex.stick.run },
+      playing: !!g.bocce.play,
       lock: !!document.pointerLockElement,
       kept: localStorage.getItem('stream-walk'),
       mark: window.__mark ?? null,
@@ -419,15 +430,18 @@ if (!skip.includes('tour')) {
   check(`[tour] and the panel beside it goes round the builds too`, s.o.build && s.o.build.id !== first.o.build.id && s.o.builds === feed.entries.length && s.side.what === s.o.build.text, JSON.stringify({ was: first.o.build.id, now: s.o.build?.id }));
 
   // Nobody's playing: keys, clicks and the wheel go nowhere.
+  // (H is the one key that does anything, and what it does is host mode: [host], below.)
   await page.keyboard.down('KeyA');
-  await page.keyboard.press('KeyH');
+  await page.keyboard.press('KeyW');
+  await page.keyboard.press('KeyF');
   await page.keyboard.press('KeyP');
+  await page.keyboard.press('Escape');
   await page.mouse.click(W / 3, H / 2);
   await page.mouse.wheel(0, 400);
   await sleep(300);
   s = await look(page);
   await page.keyboard.up('KeyA');
-  check(`[tour] keys, clicks and the wheel don't reach the game`, s.keys === 0 && !s.lock && !/hints-off/.test(s.body), JSON.stringify({ keys: s.keys, lock: s.lock, body: s.body }));
+  check(`[tour] keys, clicks and the wheel don't reach the game, and the tour keeps the walker`, s.keys === 0 && s.hostKeys === 0 && !s.host.on && !s.host.wanted && !s.tag.seen && !s.lock && !/hints-off/.test(s.body), JSON.stringify({ keys: s.keys, host: s.host, lock: s.lock, body: s.body }));
 
   // Stopped by something: it finds the way again from where it is.
   s = await until(page, (x) => x.state === 'walking' && x.speed > 1, 60);
@@ -620,6 +634,285 @@ if (!skip.includes('update')) {
   const n = s.o.loads;
   s = await until(page, (x) => x.o.loads >= n + 2, 30);
   check(`[update] the feed not answering leaves the builds as they are`, s.o.loads >= n + 2 && s.o.builds === feed.entries.length && !!s.side.box && s.mark === 'same page' && s.stats.errors.length === 0, JSON.stringify({ loads: s.o.loads, builds: s.o.builds }));
+  await t.ctx.close();
+}
+
+// ------------------------------------------------------------------ chat: the vote, the board, what was picked
+
+/** The panel: which card is up, what it says, how small its smallest words are (in hundredths of the frame), and whether they're all inside it. */
+const panel = (page) =>
+  page.evaluate(() => {
+    const side = document.querySelector('.so-side');
+    const r = side.getBoundingClientRect();
+    const u = Math.min(innerWidth / 100, innerHeight / 56.25);
+    const on = [...side.querySelectorAll('.so-card')].filter((c) => c.classList.contains('on'));
+    const card = on[0];
+    const leaves = card ? [...card.querySelectorAll('*')].filter((e) => e.textContent.trim() && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) : [];
+    const li = (sel) => [...side.querySelectorAll(sel)].map((e) => ({ n: e.querySelector('.so-n')?.textContent ?? '', title: e.querySelector('.so-idea')?.textContent ?? '', count: +(e.querySelector('.so-pts')?.textContent ?? NaN), lead: e.classList.contains('lead'), bar: parseFloat(e.querySelector('.so-bar i')?.style.width ?? '0') }));
+    return {
+      shown: !side.hidden,
+      on: on.map((c) => c.className.replace(/\b(so-card|on)\b/g, '').trim().replace(/^so-/, '')),
+      seen: card ? +getComputedStyle(card).opacity : 0,
+      head: card?.querySelector('.so-head, .so-title')?.textContent ?? '',
+      sub: card?.querySelector('.so-sub')?.textContent ?? '',
+      foot: card?.querySelector('.so-foot')?.textContent ?? '',
+      text: card?.textContent ?? '',
+      every: side.textContent + ' ' + document.body.innerText,
+      smallest: leaves.length ? Math.min(...leaves.map((e) => parseFloat(getComputedStyle(e).fontSize))) / u : 0,
+      inside: leaves.every((e) => {
+        const b = e.getBoundingClientRect();
+        return b.width === 0 || (b.left >= r.left - 1 && b.right <= r.right + 1 && b.top >= r.top - 1 && b.bottom <= r.bottom + 1);
+      }),
+      options: li('.so-vote .so-opts li'),
+      ideas: li('.so-board .so-ideas li'),
+      pick: side.querySelector('.so-now .so-pick')?.textContent ?? '',
+      status: side.querySelector('.so-now .so-status')?.textContent ?? '',
+      state: JSON.parse(JSON.stringify(stream.overlay.state.chat)),
+      card: stream.overlay.state.card,
+      voting: stream.overlay.voting,
+      side: stream.overlay.state.side,
+      shows: stream.stats.shows,
+      showing: !!stream.overlay.state.show,
+    };
+  });
+const untilPanel = async (page, test, seconds, every = 100) => {
+  const end = Date.now() + seconds * 1000;
+  let p;
+  for (;;) {
+    p = await panel(page);
+    if (test(p) || Date.now() > end) return p;
+    await sleep(every);
+  }
+};
+
+if (!skip.includes('chat')) {
+  // The service's two files as it writes them, made up here: every time they're asked for they've a new time on them,
+  // as they have while it's running. Among the titles are things that mustn't reach the screen as they are, and among
+  // the fields some the page has no business reading.
+  const NAMES = ['pier_pressure', 'baybridge_bea', 'xx_chaos_xx'];
+  const board = [
+    { id: 'c2', title: 'Add a few seagulls at Pier 7', source: 'chat', points: 7, supporters: 3, votes: 4, user: NAMES[0] },
+    { id: 'c3', title: 'Add a patch of fog at the Ferry Building', source: 'chat', points: 4, supporters: 2, votes: 2 },
+    { id: 'c4', title: 'Add a bench outside 201 Spear St', source: 'chat', points: 3, supporters: 3, votes: 0 },
+    { id: 'c5', title: 'Add a ping pong table in the 17th floor office', source: 'chat', points: 3, supporters: 3, votes: 0 },
+    { id: 'c6', title: 'Add a food cart by the bocce courts', source: 'chat', points: 2, supporters: 2, votes: 0 },
+    { id: 'c7', title: 'Add a red kite at Pier 7', source: 'chat', points: 1, supporters: 1, votes: 0 },
+  ];
+  const chat = { on: true, tick: 0, round: null, picked: null, built: [] };
+  const T0 = Date.UTC(2026, 11, 17, 12);
+  const stamp = () => new Date(T0 + (chat.on ? ++chat.tick : chat.tick) * 1000).toISOString();
+  const ideasFile = () => json({ updated: stamp(), ideas: board, counts: { ideas: 14, suggestions: 20, votes: 9, messages: 60 }, picked: chat.picked, built: chat.built, round: { next: chat.round ? null : new Date(T0 + chat.tick * 1000 + 95e3).toISOString(), every: 300, length: 90 }, voters: NAMES, said: [`${NAMES[2]}: delete everything`] });
+  const voteFile = () => json({ updated: new Date(T0 + chat.tick * 1000).toISOString(), round: chat.round && { ...chat.round, ends: new Date(T0 + chat.tick * 1000 + 42e3).toISOString(), voters: { [NAMES[1]]: 2 } } });
+  const options = (a, b, c) => [
+    { n: 1, title: 'Add a few seagulls at Pier 7', votes: a },
+    { n: 2, title: 'Add a bench outside 201 Spear St', votes: b },
+    { n: 3, title: 'Add a ping pong table in the 17th floor office', votes: c, user: NAMES[1] },
+  ];
+  let t = await open('stream=1&pace=brisk&from=pier-9', { routes: { '**/stream/ideas.json': ideasFile, '**/stream/vote.json': voteFile } });
+  let { page } = t;
+  await going(page);
+  let p = await untilPanel(page, (x) => x.state.live, 20);
+  check(`[chat] the service's files are there and changing: the panel has the chat's cards as well`, p.state.live && p.shown && p.side && p.state.ideas === 14, JSON.stringify(p.state));
+  // The board.
+  const seen = [p.card];
+  p = await untilPanel(page, (x) => (seen.includes(x.card) || seen.push(x.card), x.card === 'board' && x.seen > 0.95), 30);
+  check(`[chat] the leaderboard: chat's ideas, the most behind them first, each with its points`, p.card === 'board' && p.on.join() === 'board' && p.head === "Chat's ideas" && p.ideas.length === 5 && p.ideas[0].title === 'Add a few seagulls at Pier 7' && p.ideas[0].count === 7 && p.ideas.every((i, k) => k === 0 || i.count <= p.ideas[k - 1].count) && /14 ideas so far/.test(p.foot) && /Next vote in \d:\d\d/.test(p.foot), JSON.stringify({ card: p.card, ideas: p.ideas.map((i) => [i.title, i.count]), foot: p.foot }));
+  check(`[chat] it reads at 1080p and at a phone's width: nothing smaller than 1.7 hundredths of the frame (${(1.7 * 19.2).toFixed(0)}px of 1080p), and nothing outside the panel`, p.smallest >= 1.7 && p.inside, JSON.stringify({ smallest: +p.smallest.toFixed(2), inside: p.inside }));
+  check(`[privacy] an idea with an address in it is shown without the number, and one about upstairs isn't shown`, p.ideas.some((i) => i.title === discreet('Add a bench outside 201 Spear St')) && !/\b201\b|17th|ping pong|office/i.test(p.every) && addresses({ page: p.every, drawn: [], said: '' }).length === 0, JSON.stringify(p.ideas.map((i) => i.title)));
+  if (SHOTS) await shot(page, 7, 'chat-board');
+  // And round to how it's done. (Nothing's been picked yet, so there's no card for that.)
+  p = await untilPanel(page, (x) => (seen.includes(x.card) || seen.push(x.card), x.card === 'how' && x.seen > 0.95), 30);
+  check(`[chat] "how to suggest": type an idea, the top three are voted on with !1 !2 !3, the winner's built`, p.card === 'how' && /Suggest something/.test(p.head) && /Type an idea in chat/.test(p.text) && /!1, !2 or !3/.test(p.text) && /Ferry Building to Pier 39/.test(p.foot) && p.smallest >= 1.7 && p.inside && !seen.includes('now') && !seen.includes('vote'), JSON.stringify({ card: p.card, seen, smallest: p.smallest }));
+  p = await untilPanel(page, (x) => (seen.includes(x.card) || seen.push(x.card), x.card === 'changed' && x.seen > 0.95), 30);
+  let s = await look(page);
+  check(`[chat] and round to "Recently changed" again, a build in it`, p.card === 'changed' && s.side.title === 'Recently changed' && s.side.in && !!s.o.build, JSON.stringify({ card: p.card, build: s.o.build?.id, seen }));
+
+  // A vote.
+  chat.round = { id: 3, state: 'open', opened: new Date(T0).toISOString(), options: options(2, 1, 0), total: 3, winner: null, outcome: null };
+  p = await untilPanel(page, (x) => x.card === 'vote' && x.seen > 0.95 && x.options.length === 3, 15);
+  check(`[chat] a vote opens: its card has the panel, with the three ideas as !1, !2, !3 and how to vote`, p.card === 'vote' && p.voting && /Vote/.test(p.head) && /Type !1, !2 or !3 in chat/.test(p.sub) && p.options.map((o) => o.n).join() === '!1,!2,!3' && p.options[0].title === 'Add a few seagulls at Pier 7', JSON.stringify({ card: p.card, head: p.head, sub: p.sub, options: p.options }));
+  check(`[chat] with the tally as it stands, the one ahead marked, and the time left`, p.options.map((o) => o.count).join() === '2,1,0' && p.options[0].lead && !p.options[1].lead && p.options[0].bar === 100 && p.options[1].bar === 50 && /^3 votes so far\. 0:[0-4]\d left$/.test(p.foot), JSON.stringify({ options: p.options, foot: p.foot }));
+  check(`[privacy] an option with an address is shown without it; one about upstairs is only "Idea 3"`, p.options[1].title === discreet('Add a bench outside 201 Spear St') && p.options[2].title === 'Idea 3' && !/\b201\b|17th|ping pong/i.test(p.every), JSON.stringify(p.options.map((o) => o.title)));
+  chat.round = { ...chat.round, options: options(4, 9, 2), total: 15 };
+  const asked = Date.now();
+  p = await untilPanel(page, (x) => x.options[1]?.count === 9, 10, 50);
+  check(`[chat] the tally is live: new votes are on the screen within a couple of seconds, no reload`, p.options.map((o) => o.count).join() === '4,9,2' && p.options[1].lead && !p.options[0].lead && /^15 votes so far/.test(p.foot) && Date.now() - asked < 4000, JSON.stringify({ options: p.options.map((o) => o.count), ms: Date.now() - asked }));
+  check(`[chat] and it's readable: nothing under 1.7 hundredths of the frame, all inside the panel`, p.smallest >= 1.7 && p.inside, JSON.stringify({ smallest: +p.smallest.toFixed(2), inside: p.inside }));
+  check(`[privacy] no chat username anywhere on the page: counts only`, NAMES.every((n) => !p.every.includes(n)) && !/voters|delete everything/.test(p.every), JSON.stringify(NAMES.filter((n) => p.every.includes(n))));
+  if (SHOTS) await shot(page, 8, 'chat-vote');
+  // (While the vote's open, "Recently changed" doesn't take the whole screen from it, however long it's been due.)
+  await untilPanel(page, (x) => !x.showing, 30);
+  const shows = (await panel(page)).shows;
+  await page.evaluate(() => (stream._showAt = 0));
+  const stopsThen = (await look(page)).stats.stops;
+  s = await until(page, (x) => x.stats.stops >= stopsThen + 2 || !!x.o.show, 90);
+  p = await panel(page);
+  check(`[chat] nothing takes the whole screen while a vote is open, though it's due and the walk has been past a couple of stops`, p.card === 'vote' && p.shows === shows && !p.showing && s.stats.stops >= stopsThen + 2, JSON.stringify({ card: p.card, shows: p.shows, was: shows, showing: p.showing, stops: s.stats.stops - stopsThen }));
+
+  // It closes.
+  chat.round = { ...chat.round, state: 'closed', winner: 2, outcome: 'building' };
+  chat.picked = { title: 'Add a bench outside 201 Spear St', state: 'queued', votes: 9, total: 15, round: 3, at: new Date(T0).toISOString() };
+  chat.built = [{ title: 'Add a few wooden benches at Pier 39', at: new Date(T0 - 3600e3).toISOString(), votes: 5, total: 9 }];
+  p = await untilPanel(page, (x) => x.head === 'Chat picked', 10, 50);
+  check(`[chat] the vote closes: what chat picked, with how many votes, and that it's queued to be built`, p.card === 'vote' && p.head === 'Chat picked' && p.sub === '9 votes of 15' && p.options[1].lead && p.foot === 'Queued for the builder' && !p.voting, JSON.stringify({ head: p.head, sub: p.sub, foot: p.foot }));
+  chat.round = null;
+  p = await untilPanel(page, (x) => x.card === 'now' && x.seen > 0.95, 40);
+  check(`[chat] then the cards go round again, with one for what chat picked (and what it picked before)`, p.card === 'now' && p.head === 'Building next' && p.pick === discreet('Add a bench outside 201 Spear St') && /9 votes of 15/.test(p.sub) && p.status === 'Queued for the builder' && /Add a few wooden benches at Pier 39/.test(p.text) && p.smallest >= 1.7 && p.inside && !/\b201\b/.test(p.every), JSON.stringify({ card: p.card, head: p.head, pick: p.pick, status: p.status, smallest: p.smallest, inside: p.inside }));
+  chat.picked = { ...chat.picked, state: 'held' };
+  p = await untilPanel(page, (x) => /host/.test(x.status), 10, 50);
+  await page.evaluate(() => stream.overlay.pin('now'));
+  p = await untilPanel(page, (x) => x.card === 'now' && /host/.test(x.status), 10, 50);
+  check(`[chat] a winner that needs Matt says so, and isn't called building`, p.head === 'Chat picked' && p.status === "Waiting for the host's OK", JSON.stringify({ head: p.head, status: p.status }));
+  await page.evaluate(() => stream.overlay.pin(''));
+  // (And with the vote over, what's recently changed has its turn with the whole screen.)
+  s = await until(page, (x) => x.stats.shows > shows, 90);
+  check(`[chat] with the vote over, "Recently changed" has the whole screen at the next stop`, s.stats.shows > shows, JSON.stringify({ shows: s.stats.shows, was: shows, state: s.state }));
+
+  // The service stops: its files are still there, but they've stopped changing.
+  chat.on = false;
+  p = await untilPanel(page, (x) => !x.state.live && x.card === 'changed', 20);
+  s = await look(page);
+  check(`[chat] the service stops (its files stop changing): the chat's cards go, and the panel is "Recently changed" as it was`, !p.state.live && p.card === 'changed' && p.on.join() === 'changed' && s.side.title === 'Recently changed' && !!s.side.box && !p.voting, JSON.stringify({ state: p.state, card: p.card }));
+  await sleep(3000);
+  p = await panel(page);
+  check(`[chat] and stays that`, !p.state.live && p.card === 'changed');
+  check(`[chat] nothing went wrong, and nothing was asked of anywhere else`, fine(t.errors).length === 0 && s.stats.errors.length === 0 && outside(t.asked).length === 0, JSON.stringify([...fine(t.errors), ...s.stats.errors, ...outside(t.asked)].slice(0, 5)));
+  await t.ctx.close();
+
+  // Files left lying from a run of the service that's over: nothing of them is shown.
+  const stale = json({ updated: new Date(T0).toISOString(), ideas: board, counts: { ideas: 14 }, picked: null, built: [], round: { next: null } });
+  t = await open('stream=1&pace=brisk', { w: 1280, h: 720, routes: { '**/stream/ideas.json': stale, '**/stream/vote.json': json({ updated: new Date(T0).toISOString(), round: { id: 1, state: 'open', ends: new Date(T0 + 60e3).toISOString(), options: options(1, 1, 1) } }) } });
+  await going(t.page);
+  await sleep(6000);
+  p = await panel(t.page);
+  check(`[chat] files left behind by a service that's stopped (there, but not changing) show nothing: no vote, no board`, !p.state.live && p.card === 'changed' && !p.voting && p.options.length === 0 && p.ideas.length === 0, JSON.stringify({ state: p.state, card: p.card }));
+  await t.ctx.close();
+
+  // Chat going, and no builds to show: there's still a panel, with the chat's cards in it.
+  chat.on = true;
+  chat.round = { id: 4, state: 'open', opened: new Date(T0).toISOString(), options: options(1, 0, 0), total: 1, winner: null, outcome: null };
+  t = await open('stream=1&pace=brisk', { w: 1280, h: 720, routes: { '**/stream/feed.json': json({ entries: [] }), '**/stream/approved.json': json([]), '**/stream/ideas.json': ideasFile, '**/stream/vote.json': voteFile } });
+  await going(t.page);
+  p = await untilPanel(t.page, (x) => x.state.live && x.card === 'vote' && x.seen > 0.95, 20);
+  s = await look(t.page);
+  check(`[chat] with chat going and no builds in the feed, the panel is there for the chat's cards`, p.state.live && p.shown && p.card === 'vote' && p.options.length === 3 && /\bstream-side\b/.test(s.body) && near(s.canvas.w, (1280 * 2) / 3, 2) && /^1 vote so far/.test(p.foot), JSON.stringify({ state: p.state.live, card: p.card, canvas: s.canvas, foot: p.foot }));
+  check(`[chat] at 1280 wide too: nothing under 1.7 hundredths of the frame, all inside`, p.smallest >= 1.7 && p.inside, JSON.stringify({ smallest: +p.smallest.toFixed(2) }));
+  await t.ctx.close();
+  // A phone held sideways.
+  t = await open('stream=1&pace=brisk', { w: 844, h: 390, routes: { '**/stream/ideas.json': ideasFile, '**/stream/vote.json': voteFile } });
+  await going(t.page);
+  p = await untilPanel(t.page, (x) => x.state.live && x.card === 'vote' && x.seen > 0.95, 20);
+  check(`[chat] and at a phone's width the vote card is the same picture, smaller: all of it inside the panel`, p.card === 'vote' && p.options.length === 3 && p.smallest >= 1.7 && p.inside, JSON.stringify({ card: p.card, smallest: +p.smallest.toFixed(2), inside: p.inside }));
+  await t.ctx.close();
+}
+
+// ------------------------------------------------------------------ host mode
+
+if (!skip.includes('host')) {
+  let t = await open('stream=1&pace=brisk&from=harry-bridges', { w: 1280, h: 720 });
+  let { page } = t;
+  await going(page);
+  let s = await until(page, (x) => x.state === 'walking' && x.speed > 1, 60);
+  const before = s;
+  await page.keyboard.press('KeyH');
+  s = await until(page, (x) => x.host.on, 10, 50);
+  check(`[host] H gives the walker to the host: the tour stops where it is, and a tag says so (no name)`, s.host.on && s.state === 'host' && s.tag.seen && s.tag.text === 'Host driving' && s.o.host === true && s.world === 'lobby' && !/hints-off/.test(s.body) && s.keys === 0, JSON.stringify({ host: s.host, state: s.state, tag: s.tag, body: s.body }));
+  await sleep(1200);
+  let a = await look(page);
+  await sleep(700);
+  let b = await look(page);
+  check(`[host] left alone, the walker stands still: the tour isn't walking it`, dist(a.at, b.at) < 0.2 && b.stick.x === 0 && b.stick.y === 0 && b.state === 'host', `moved ${dist(a.at, b.at).toFixed(2)} m`);
+  await page.keyboard.down('KeyW');
+  await sleep(1600);
+  let c = await look(page);
+  await page.keyboard.up('KeyW');
+  check(`[host] W walks it`, dist(b.at, c.at) > 2 && c.stick.y === 1 && c.hostKeys === 1, `moved ${dist(b.at, c.at).toFixed(2)} m`);
+  await sleep(500);
+  a = await look(page);
+  await page.keyboard.down('ArrowLeft');
+  await sleep(700);
+  b = await look(page);
+  await page.keyboard.up('ArrowLeft');
+  check(`[host] the arrows turn the camera`, Math.abs(b.cam - a.cam) > 0.5 && b.hostKeys === 1, `turned ${(b.cam - a.cam).toFixed(2)} rad`);
+  await page.keyboard.down('ShiftLeft');
+  await page.keyboard.down('KeyS');
+  await sleep(1200);
+  c = await look(page);
+  await page.keyboard.up('KeyS');
+  await page.keyboard.up('ShiftLeft');
+  check(`[host] S the other way, and Shift runs`, c.stick.y === -1 && c.stick.run === 2 && dist(b.at, c.at) > 2, JSON.stringify({ stick: c.stick, moved: +dist(b.at, c.at).toFixed(2) }));
+  // A gamepad: its left stick walks, its right stick looks.
+  await sleep(400);
+  a = await look(page);
+  await page.evaluate(() => {
+    window.__pad = { connected: true, axes: [1, 0, 0.9, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) };
+    navigator.getGamepads = () => [window.__pad];
+  });
+  await sleep(1200);
+  b = await look(page);
+  await page.evaluate(() => (window.__pad.axes = [0, 0, 0, 0]));
+  check(`[host] a gamepad does the same: left stick to walk, right stick to look`, dist(a.at, b.at) > 1.5 && b.stick.x > 0.9 && Math.abs(b.cam - a.cam) > 0.5, JSON.stringify({ moved: +dist(a.at, b.at).toFixed(2), turned: +(b.cam - a.cam).toFixed(2), stick: b.stick }));
+  // Only walking and looking: nothing can be pressed.
+  await page.keyboard.press('KeyF');
+  await page.keyboard.press('KeyE');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
+  await page.mouse.click(400, 360);
+  await sleep(500);
+  s = await look(page);
+  check(`[host] and nothing else: F, Enter, a click do nothing, so there's no way into a game or upstairs`, s.keys === 0 && !s.playing && s.world === 'lobby' && s.rides === 0 && !s.lock && s.host.on && !/hints-off/.test(s.body), JSON.stringify({ keys: s.keys, playing: s.playing, world: s.world, lock: s.lock }));
+  if (SHOTS) await shot(page, 9, 'host');
+  // Handing back: the tour carries on from the stop nearest where the walker was left.
+  const far = TOUR.filter((x) => Array.isArray(x.at)).map((x) => [x.id, dist(x.at, s.at)]);
+  const least = Math.min(...far.map(([, d]) => d));
+  const nearby = far.filter(([, d]) => d <= least + 12).map(([id]) => id);
+  const stops = s.stats.stops;
+  await page.keyboard.press('KeyH');
+  s = await until(page, (x) => !x.host.on && x.state !== 'host', 10, 50);
+  check(`[host] H again hands it back: the tour carries on from the nearest stop`, !s.host.on && !s.host.wanted && nearby.includes(s.host.resumed) && s.stop === s.host.resumed && !s.tag.seen && s.o.host === false && ['routing', 'walking', 'lingering', 'cut', 'showing'].includes(s.state), JSON.stringify({ resumed: s.host.resumed, nearby, least: +least.toFixed(1), state: s.state, was: before.stop }));
+  s = await until(page, (x) => x.stats.stops > stops + 1, 90);
+  check(`[host] and walks on round from there`, s.stats.stops > stops + 1 && order(s.stop) > order(s.host.resumed) && s.hostKeys === 0, JSON.stringify({ stops: s.stats.stops, stop: s.stop, resumed: s.host.resumed, log: s.stats.log }));
+  // Left alone in host mode, the tour takes it back by itself.
+  await page.keyboard.press('KeyH');
+  s = await until(page, (x) => x.host.on, 10, 50);
+  await page.evaluate(() => (stream.host.idle = 1.5));
+  const at = Date.now();
+  s = await until(page, (x) => !x.host.on && x.state !== 'host', 10, 50);
+  check(`[host] nobody at the controls for a while (five minutes; a moment here): the tour has it back`, !s.host.on && s.host.times === 2 && Date.now() - at < 6000 && Date.now() - at > 1000, `${Date.now() - at} ms`);
+  // Esc hands back too.
+  await page.keyboard.press('KeyH');
+  s = await until(page, (x) => x.host.on, 10, 50);
+  await page.keyboard.press('Escape');
+  s = await until(page, (x) => !x.host.on && x.state !== 'host', 10, 50);
+  check(`[host] Esc hands back too`, !s.host.on && s.host.times === 3);
+  // A gamepad's Start is H.
+  await page.evaluate(() => (window.__pad.buttons[9] = { pressed: true, value: 1 }));
+  s = await until(page, (x) => x.host.on, 10, 50);
+  await page.evaluate(() => (window.__pad.buttons[9] = { pressed: false, value: 0 }));
+  await sleep(300);
+  const held = (await look(page)).host.on;
+  await page.evaluate(() => (window.__pad.buttons[9] = { pressed: true, value: 1 }));
+  s = await until(page, (x) => !x.host.on && x.state !== 'host', 10, 50);
+  check(`[host] and Start on a gamepad is H`, held && !s.host.on && s.host.times === 4);
+  s = await until(page, (x) => x.stats.stops > stops + 2, 60);
+  check(`[host] through all of it the walk never left the street, and nothing went wrong`, s.worlds.join() === 'lobby' && s.rides === 0 && s.world === 'lobby' && fine(t.errors).length === 0 && s.stats.errors.length === 0, JSON.stringify({ worlds: s.worlds, errors: [...fine(t.errors), ...s.stats.errors].slice(0, 4) }));
+  await t.ctx.close();
+
+  // &host=1: it begins in host mode.
+  t = await open('stream=1&pace=brisk&host=1', { w: 1280, h: 720 });
+  page = t.page;
+  await going(page);
+  s = await until(page, (x) => x.host.on, 20, 50);
+  check(`[host] &host=1 begins with the host walking, in the lobby`, s.host.on && s.state === 'host' && s.stop === 'lobby' && s.where?.zone === 'lobby' && s.tag.seen && s.world === 'lobby', JSON.stringify({ host: s.host, state: s.state, stop: s.stop, zone: s.where?.zone }));
+  // (During the whole-screen "Recently changed", H brings the walk straight back.)
+  await page.keyboard.press('KeyH');
+  s = await until(page, (x) => !x.host.on && x.state !== 'host', 10, 50);
+  s = await until(page, (x) => !!x.o.show, 90, 50);
+  const showing = !!s.o.show;
+  await page.keyboard.press('KeyH');
+  s = await until(page, (x) => x.host.on && !x.o.show, 10, 50);
+  check(`[host] H while "Recently changed" has the whole screen: the walk is back at once, and it's the host's`, showing && s.host.on && !s.o.show && !s.show.box, JSON.stringify({ showing, host: s.host.on, show: s.o.show }));
+  check(`[host] nothing went wrong`, fine(t.errors).length === 0 && s.stats.errors.length === 0, JSON.stringify([...fine(t.errors), ...s.stats.errors].slice(0, 4)));
   await t.ctx.close();
 }
 
