@@ -1,0 +1,47 @@
+{
+  "about": [
+    "Where the broadcaster (scripts/stream-broadcast.mjs --live) sends the stream. Copy this file to var/stream-targets.json,",
+    "which is never committed, put the keys in there, and set \"enabled\": true on the ones to use. One encode goes to all of them.",
+    "Each target: \"name\" (for the log; a key is never printed), \"url\" (the service's ingest address, without the key),",
+    "\"key\" (the stream key), \"enabled\" (true or false). A target whose key is still the placeholder below is refused.",
+    "The addresses are each service's usual ones; the service's own dashboard has the one it wants you to use.",
+    "Check with: node scripts/stream-broadcast.mjs --check-targets     and: --live --dry-run"
+  ],
+  "targets": [
+    {
+      "name": "YouTube",
+      "url": "rtmps://a.rtmps.youtube.com/live2",
+      "key": "YOUR-YOUTUBE-STREAM-KEY",
+      "enabled": false,
+      "note": "YouTube Studio → Go live → Stream → Stream key. 1080p30 at 6000 kb/s with a 2 s keyframe is inside what it asks for."
+    },
+    {
+      "name": "Twitch",
+      "url": "rtmps://ingest.global-contribute.live-video.net:443/app",
+      "key": "YOUR-TWITCH-STREAM-KEY",
+      "enabled": false,
+      "note": "Creator Dashboard → Settings → Stream → Primary Stream key. 6000 kb/s is Twitch's ceiling. A nearer ingest: https://help.twitch.tv/s/twitch-ingest-recommendation"
+    },
+    {
+      "name": "Restream",
+      "url": "rtmps://live.restream.io:1937/live",
+      "key": "YOUR-RESTREAM-STREAM-KEY",
+      "enabled": false,
+      "note": "Restream → Settings → Streaming setup. Use this INSTEAD of the others if Restream is doing the fanning out, not as well as them."
+    },
+    {
+      "name": "Kick",
+      "url": "rtmps://PASTE-THE-HOST-FROM-KICK.global-contribute.live-video.net:443/app",
+      "key": "YOUR-KICK-STREAM-KEY",
+      "enabled": false,
+      "note": "Kick → Creator Dashboard → Settings → Stream URL & Key. Kick gives each channel its own Stream URL: paste its host here."
+    },
+    {
+      "name": "X",
+      "url": "rtmps://PASTE-THE-HOST-FROM-X.pscp.tv:443/x",
+      "key": "YOUR-X-STREAM-KEY",
+      "enabled": false,
+      "note": "X → Media Studio → Producer → Sources → Create source: it gives an RTMPS URL (a region's host, such as ca.pscp.tv) and a stream key."
+    }
+  ]
+}

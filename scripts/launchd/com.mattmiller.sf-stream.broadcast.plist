@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The broadcaster, live (scripts/stream-broadcast.mjs). Not one of the pieces `scripts/stream-stack.sh install`
+  puts in place: it's installed and started only by `scripts/stream-stack.sh start broadcast`, which refuses
+  unless var/stream-targets.json has a target enabled, and taken away again by `stop broadcast`.
+  It's started again if it falls over; with no target enabled it says so and exits cleanly, and is left stopped.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.mattmiller.sf-stream.broadcast</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-duo-touch/scripts/stream-broadcast.mjs</string>
+    <string>--live</string>
+    <string>--service</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-duo-touch</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key><false/>
+  </dict>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>ExitTimeOut</key><integer>60</integer>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>StandardOutPath</key><string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-duo-touch/var/log/com.mattmiller.sf-stream.broadcast.log</string>
+  <key>StandardErrorPath</key><string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-duo-touch/var/log/com.mattmiller.sf-stream.broadcast.log</string>
+</dict>
+</plist>

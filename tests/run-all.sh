@@ -45,5 +45,6 @@ run bocce-landscape tests/bocce-test.mjs --only=landscape
 run bocce-desktop   tests/bocce-test.mjs --only=desktop
 [ "$QUICK" != quick ] && run bocce-whole-game tests/bocce-test.mjs --only=desktop --only-full
 run stream          tests/stream-test.mjs
+run broadcast       tests/broadcast-test.mjs
 echo "$bad suites with failures"
 [ "$bad" -eq 0 ]
