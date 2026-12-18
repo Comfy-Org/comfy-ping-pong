@@ -7,9 +7,9 @@
  *   over the walk     every few minutes "Recently changed" has the whole screen for half a minute:
  *                     a few builds one after another, before on the left and after on the right
  *                     (Stream.js says when: `show()`)
- *   along its top     a slim strip: on the left "Up next", what's queued to be built (what chat
- *                     picked, then the passes to come along the waterfront: stream/Queue.js, which
- *                     checks every line of it twice); and at its right-hand end the vote's clock,
+ *   along its top     a slim strip: on the left "Building next", what's queued to be built (what
+ *                     chat picked, then the passes to come along the waterfront: stream/Queue.js,
+ *                     which checks every line of it twice); and at its right-hand end the vote's clock,
  *                     "NEXT VOTE 42:18", or "VOTE CLOSING 0:20 · !1 !2 !3" while one's open. The
  *                     strip and the map in the corner (stream/Minimap.js) are put away while
  *                     "Recently changed" has the screen; the clock stays, whatever else is up
@@ -46,9 +46,10 @@
  * the host has something to say. They're set in /stream/sidebar.json (stream/Sidebar.js), which is
  * read again every few seconds, so it can be edited while the stream is live:
  *
- *   at the top    "Building now": what chat's vote last picked and where that's got to (queued,
- *                 being built, waiting for the host), or, with nothing picked lately, what's being
- *                 worked on meanwhile
+ *   at the top    "Building now": what's being built right now, as the settings have it (kept
+ *                 up to date from the builder: scripts/stream-building-status.mjs). Always that:
+ *                 what chat picked doesn't take its place. A pick that's queued is first in
+ *                 "Building next", along the top of the walk
  *   under it      a notice from the host, while there is one
  *   at the foot   how to support the stream: a QR code (made here: stream/Qr.js), and how much of
  *                 the month's goal has come in
@@ -56,7 +57,7 @@
 import { discreet, showable } from './Discreet.js';
 import { qr, qrPath, QUIET } from './Qr.js';
 import { SIDEBAR_URL, SIDEBAR_DEFAULTS, BUILD_STATES, readSidebar, raisedOf } from './Sidebar.js';
-import { upNext, UP_NEXT, FROM_CHAT } from './Queue.js';
+import { upNext, BUILDING_NEXT, FROM_CHAT } from './Queue.js';
 
 /**
  * The strip along the top of the walk. What's up next in it is as many of the queue's lines as fit
@@ -161,10 +162,10 @@ export class Overlay {
     // A cut to black over the walk, for when the walker has to be put somewhere else.
     this.black = el('div', 'so-black', this.root);
 
-    // Along the top of it: what's up next.
+    // Along the top of it: what's building next.
     this.banner = el('header', 'so-banner', this.root);
     const line = el('p', 'so-queue', this.banner);
-    el('b', 'so-queue-tag', line).textContent = UP_NEXT;
+    el('b', 'so-queue-tag', line).textContent = BUILDING_NEXT;
     this.queueList = el('span', 'so-queue-list', line);
     window.addEventListener('resize', () => (this._fit(), this._room()));
     document.fonts?.ready.then(() => (this._fit(), this._room()));
@@ -461,7 +462,7 @@ export class Overlay {
     this._cardAt = -Infinity;
     // (With chat going there's a panel even if there are no builds to show in it.)
     this._beside(on || !!this.state.build);
-    this._queueDraw(this._nowDraw());
+    this._queueDraw();
   }
 
   /** The words of a card, set where they've changed. */
@@ -477,7 +478,7 @@ export class Overlay {
     for (const [lead, rest] of [
       ['Type an idea in chat.', 'For the waterfront or the avatar: a bench, gulls on Pier 7, a dance.'],
       ['The top three go to a vote.', 'Type !1, !2 or !3. One vote each.'],
-      ['The winner gets built.', 'Watch for it up top, in "Building now".'],
+      ['The winner gets built.', 'Watch for it up top, in "Building next".'],
     ]) {
       const li = el('li', '', steps);
       el('b', '', li).textContent = lead;
@@ -667,13 +668,13 @@ export class Overlay {
       this._roomCards();
     }
 
-    // What chat last picked is said at the top of the panel, all the time (_nowDraw); and, while it's queued, first in what's up next.
-    const picked = this._nowDraw();
-    this._queueDraw(picked);
+    // What chat last picked is first in what's building next, along the top, while it's queued. (The top of the panel is
+    // what's being built now, whatever chat picked: _nowDraw.)
+    this._queueDraw();
     const feed = this._feedDraw(c.ideas);
     // (The feed's card is there with nothing in it too: it says it's waiting for an idea.)
     this._has = { changed: this.entries.length > 0, feed: true, board: ideas.length > 0, how: true, vote: !!v };
-    this.state.chat = { live: true, ideas: total, shown: ideas.length, feed, waiting: !feed.rows.length, round: v ? { id: v.id, open: v.state === 'open', options: v.options, total: v.options.reduce((a, o) => a + o.votes, 0), winner: v.winner, outcome: v.outcome, left: v.left } : null, picked: picked?.won ? picked.title : '' };
+    this.state.chat = { live: true, ideas: total, shown: ideas.length, feed, waiting: !feed.rows.length, round: v ? { id: v.id, open: v.state === 'open', options: v.options, total: v.options.reduce((a, o) => a + o.votes, 0), winner: v.winner, outcome: v.outcome, left: v.left } : null, picked: this._picked() };
     // (The lines that count down, and the strip's clock with them: the two say the same time at every moment.)
     const at = performance.now() / 1000;
     this._feet(at);
@@ -758,18 +759,35 @@ export class Overlay {
   // ------------------------------------------------------------------ along the top: what's up next, and the vote's clock
 
   /**
-   * "Up next", from what's known now: what chat picked, while "Building now" has it as queued; then
-   * the passes to come along the waterfront, the host's list of them if the settings have one
-   * (stream/Queue.js makes it, and checks every line twice). `now`: what "Building now" is showing
-   * (_nowDraw gives it). Drawn again only when it's changed. Returns what's in it.
+   * What's queued to be built that chat picked, as it may be put first in "Building next": '' if
+   * there's nothing. Chat's pick is that while it's queued (not one that's waiting for the host's
+   * OK), while it's news (a pick older than a whole round and the wait for it is last time's: by
+   * the service's clock, not this screen's), and only if its title is one that can be shown. In the
+   * service's own short form of it, if it gave one: "Avatar dance". As it came: stream/Queue.js
+   * leaves out a line the rules would have to rewrite. (A title the host has put in the settings
+   * with "queued" beside it is said first instead; one the host says is being built is "Building
+   * now"'s, and isn't next.)
    */
-  _queueDraw(now = this._nowDraw()) {
-    let picked = '';
-    if (now.won && now.state === 'queued') {
-      // (Chat's pick in the service's own short form, if it gave one: "Avatar dance". As it came: a line the rules would have to rewrite is left out, not rewritten.)
-      const p = now.from === 'chat' ? this.chat.ideas?.picked : null;
-      picked = p ? (typeof p.summary === 'string' && p.summary.trim()) || String(p.title ?? '') : now.title;
-    }
+  _picked() {
+    const cfg = this.bar.config.building;
+    if (cfg.title && cfg.state === 'queued') return cfg.title;
+    const c = this.chat;
+    const p = c.live ? c.ideas?.picked : null;
+    const title = p?.state === 'queued' ? this._title(p.title) : '';
+    if (!title || title === cfg.title) return '';
+    const age = (Date.parse(c.ideas.updated) - Date.parse(p.at)) / 1000;
+    const turn = (Number(c.ideas.round?.every) || 3600) + (Number(c.ideas.round?.length) || 3600);
+    if (!(age >= 0 && age < turn)) return '';
+    return (typeof p.summary === 'string' && p.summary.trim()) || String(p.title ?? '');
+  }
+
+  /**
+   * "Building next", from what's known now: what chat picked, while it's queued; then the passes to
+   * come along the waterfront, the host's list of them if the settings have one (stream/Queue.js
+   * makes it, and checks every line twice). Drawn again only when it's changed. Returns what's in it.
+   */
+  _queueDraw() {
+    const picked = this._picked();
     const items = upNext({ picked, listed: this.bar.queue, building: this.bar.config.building.label, recent: this.entries.map((e) => e.text) });
     const key = JSON.stringify(items);
     if (key === this._drawn.queue) return items;
@@ -779,8 +797,14 @@ export class Overlay {
       const node = el('span', `so-item${item.from === 'chat' ? ' chat' : ''}`, this.queueList);
       el('i', 'so-sep', node).textContent = ' · ';
       const chat = item.from === 'chat' && item.text.endsWith(` ${FROM_CHAT}`);
-      el('span', 'so-item-text', node).textContent = chat ? item.text.slice(0, -FROM_CHAT.length - 1) : item.text;
-      if (chat) el('em', '', node).textContent = ` ${FROM_CHAT}`;
+      const words = el('span', 'so-item-text', node);
+      words.textContent = chat ? item.text.slice(0, -FROM_CHAT.length - 1) : item.text;
+      if (chat) {
+        el('em', '', node).textContent = ` ${FROM_CHAT}`;
+        // (Kept, for when there isn't the room for all of it: _fit.)
+        node._words = words;
+        node._whole = words.textContent;
+      }
       return node;
     });
     // (Not the first time, when there's nothing for it to have changed from: then it's just there.)
@@ -812,6 +836,12 @@ export class Overlay {
       form = 'next';
       left = c.nextAt - now;
     }
+    // (Chat's being read, and for a moment there's no time to give: the service's two files are read one after the other,
+    // and a vote that closes between the two is closed in one with the time of the next not yet in the other. What's
+    // drawn stays for a reading or two, till there is one: the clock isn't away while there's a vote to wait for.)
+    const gap = !form && c.live && this.state.pill.on;
+    if (!gap) this._pillGap = undefined;
+    else if (now - (this._pillGap ??= now) < CHAT.poll * 3 * (this.brisk ? 0.15 : 1)) return;
     const time = form ? clock(left) : '';
     const closing = form === 'vote' && left <= HOLD;
     const key = `${form}|${time}|${how}|${closing}`;
@@ -900,29 +930,22 @@ export class Overlay {
     this._set(this.notice, notice);
     this.notice.hidden = !notice;
     this.state.sidebar = { ...this.state.sidebar, notice, support: { label: support.label, title: support.title, sum, part: +part.toFixed(4), url: support.url, squares: this._squares } };
-    this._queueDraw(this._nowDraw());
+    this._nowDraw();
+    this._queueDraw();
     this._room();
   }
 
   /**
-   * "Building now", at the top of the panel. What it says, in order: what the settings say is
-   * being built, if they name something (the host's word); else what chat's vote last picked, for
-   * as long as that's news (until the next round has had its turn); else what's being worked on
-   * meanwhile. Returns what it's showing.
+   * "Building now", at the top of the panel: what's being built right now, as the settings have it
+   * (`label` and the line under it, `status`: kept up to date from the builder). It's always that.
+   * What chat picked never takes its place, queued or not: a pick that's queued is first in
+   * "Building next", along the top (_picked). The one thing said over it is a `title` the host has
+   * put in the settings by hand, to say what's being built. Returns what it's showing.
    */
   _nowDraw() {
     const cfg = this.bar.config.building;
-    const c = this.chat;
     let now = null;
     if (cfg.title) now = { won: true, from: 'host', title: cfg.title, state: cfg.state, at: cfg.at, votes: 0, total: 0 };
-    else if (c.live && c.ideas?.picked) {
-      const p = c.ideas.picked;
-      const title = this._title(p.title);
-      // (By the service's clock, not this screen's. A pick older than a whole round and the wait for it is last time's.)
-      const age = (Date.parse(c.ideas.updated) - Date.parse(p.at)) / 1000;
-      const turn = (Number(c.ideas.round?.every) || 7200) + (Number(c.ideas.round?.length) || 7200);
-      if (title && age >= 0 && age < turn) now = { won: true, from: 'chat', title, state: Object.hasOwn(BUILD_STATES, p.state) ? p.state : 'held', at: p.at, votes: Math.max(0, Math.round(p.votes) || 0), total: Math.max(0, Math.round(p.total) || 0) };
-    }
     now ??= { won: false, from: 'settings', title: cfg.label, state: '', at: '', votes: 0, total: 0 };
     const tag = now.won ? BUILD_STATES[now.state] : 'BUILDING NOW';
     const at = hour(now.at);
@@ -1080,7 +1103,10 @@ export class Overlay {
     // (The clock isn't in the strip, but it's over its right-hand end: the strip keeps clear of it.)
     b.style.paddingRight = this.pill.hidden ? '' : `${Math.ceil(this.pill.firstElementChild.offsetWidth + pad * 2)}px`;
     b.style.removeProperty('--fit');
-    for (const node of q.nodes) node.hidden = false;
+    for (const node of q.nodes) {
+      node.hidden = false;
+      if (node._words) node._words.textContent = node._whole;
+    }
     const room = this.queueList.clientWidth;
     let used = 0;
     let up = 0;
@@ -1095,8 +1121,20 @@ export class Overlay {
       node.hidden = i >= up;
       node.classList.toggle('first', i === 0);
     });
-    if (room > 0 && used > room) b.style.setProperty('--fit', Math.max(STRIP.least, room / used).toFixed(3));
-    this.state.queue = { items: q.items, up: q.items.slice(0, up).map((item) => item.text) };
+    if (room > 0 && used > room) {
+      b.style.setProperty('--fit', Math.max(STRIP.least, room / used).toFixed(3));
+      // (Chat's pick, still too long: it's cut at a word, with "…", and what follows it, "(from chat)", stays.)
+      const head = q.nodes[0];
+      const left = head._whole?.split(' ') ?? [];
+      while (left.length > 1 && head.offsetWidth > room) {
+        left.pop();
+        // (Not left hanging on a little word: "Street musicians…", not "Street musicians in…".)
+        while (left.length > 1 && /^(?:a|an|and|at|by|for|in|of|on|or|the|to|with)$/i.test(left.at(-1))) left.pop();
+        head._words.textContent = `${left.join(' ')}…`;
+      }
+    }
+    // (As they read on the screen.)
+    this.state.queue = { items: q.items, up: q.nodes.slice(0, up).map((node) => node.textContent.replace(/^ · /, '')) };
   }
 
   _none() {

@@ -323,10 +323,12 @@ built before that: the commit before it that touched any of the same files.
 Over the walk itself are three more things, all put away while "Recently changed" has the screen
 (but for the vote's clock, which never is):
 
-- **A strip along the top.** On its left, **"UP NEXT"**: what's queued to be built, in order. First
-  what chat picked, while it's waiting to be built ("Avatar dance (from chat)"); then the passes to
-  come along the waterfront ("Aquarium · Pier 39"). It's one line that doesn't scroll or take turns: as
-  many of the queue's lines as fit whole, from the front, and it changes only when the queue does. At
+- **A strip along the top.** On its left, **"BUILDING NEXT"** (it pairs with "BUILDING NOW", at the
+  top of the panel beside it): what's queued to be built, in order. First what chat picked, while
+  it's waiting to be built ("Avatar dance (from chat)"); then the passes to come along the waterfront
+  ("Aquarium · Pier 39"). It's one line that doesn't scroll or take turns: as many of the queue's
+  lines as fit whole, from the front, and it changes only when the queue does. (A pick of chat's too
+  long for the room beside the clock is cut at a word: "Street musicians… (from chat)".) At
   its right-hand end is **the vote's clock**, there whenever chat is being read, whichever card the
   panel is on: "NEXT VOTE 42:18", or while a vote is open "VOTE CLOSING 0:20 · !1 !2 !3" with only
   the options there are ("!1 !2" for a vote between two), marked in orange for the vote's last five
@@ -516,8 +518,9 @@ minutes, with the tally as it stands: its card has the panel to itself until the
 result has been up, no other card gets a turn, and "Recently changed" doesn't take the whole screen (if
 it has it when the five minutes begin, it gives it back). One with longer to go takes turns with the
 other cards, and its time is in the strip's clock all the while. With nothing suggested yet, "Ideas coming in" is
-an invitation instead ("Drop an idea in chat!"). What chat's vote picked is said at the top of the
-panel, under "Building now". "Ideas coming in" has three numbers for the round
+an invitation instead ("Drop an idea in chat!"). What chat's vote picked is said first in "Building
+next", along the top of the walk, while it's queued to be built; "Building now", at the top of the
+panel, stays what's being built. "Ideas coming in" has three numbers for the round
 (ideas counted, how many distinct ideas they came to, and how many messages were read and filtered out)
 over a list of up to eight ideas, one line each with how many are behind it ("Seagulls at Pier 7 ×14").
 A count goes up where it is; a new idea slides in at the top, one every couple of seconds at most
@@ -546,12 +549,12 @@ on the screen in a moment, with nothing restarted:
   of `goal`: "$0 / $500 mo". To update the amount, change `raised`.
 - `notice` (or `announcement`) is a line from the host near the top of the panel, shown while it isn't
   empty.
-- `building` is what "Building now" says while chat hasn't picked anything this round: what's being
-  worked on (`label`) and a line under it (`status`). When chat's vote has a winner the block says that
-  instead: the winner's title, "WON CHAT VOTE • QUEUED FOR CODEX" (or "• WAITING FOR HOST OK" for one
-  that needs Matt), and when it was picked, until the next round has had its turn. To say by hand what's
-  being built, give `building` a `title` (and a `state`: `building`, `queued`, `held` or `built`); take
-  the title out to go back. `label` and `status` are kept up to date by themselves (next).
+- `building` is what "Building now" says: what's being built right now (`label`) and a line under it
+  (`status`). It's always that. What chat's vote picks never takes its place: a winner that's queued
+  to be built is first in "Building next", along the top of the walk, until the next round has had
+  its turn. The one thing said over it is a `title` put in `building` by hand (with a `state`:
+  `building`, `queued`, `held` or `built`), which is said with "WON CHAT VOTE • BUILDING NOW" and so
+  on; take the title out to go back. `label` and `status` are kept up to date by themselves (next).
 
 **"Building now" and "Recently changed" keep themselves up to date** from what Codex is doing
 (`scripts/stream-building-status.mjs`, kept running by launchd as `building-status`):

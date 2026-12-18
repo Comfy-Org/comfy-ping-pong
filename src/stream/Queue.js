@@ -1,6 +1,7 @@
 /**
- * "Up next", along the top of the walk (stream/Overlay.js draws it): what's queued to be built,
- * in the order it's queued.
+ * "Building next", along the top of the walk (stream/Overlay.js draws it): what's queued to be
+ * built, in the order it's queued. (It pairs with "Building now", at the top of the panel beside
+ * it: that one is what's being built, this one what's after it.)
  *
  *   first   what chat picked, while it's waiting to be built: a vote's winner, or the one idea
  *           of a round that had no other. "Avatar dance (from chat)"
@@ -38,10 +39,14 @@ import { vet } from '../../scripts/building/status.mjs';
 import { mentions } from '../../scripts/building/places.mjs';
 
 /** What the strip calls itself, and what's said after an idea that came from chat. */
-export const UP_NEXT = 'UP NEXT';
+export const BUILDING_NEXT = 'BUILDING NEXT';
 export const FROM_CHAT = '(from chat)';
-/** How long a line of it may be, how many passes are said to be coming, and how many the host may list. */
-export const QUEUE = { most: 44, passes: 3, listed: 6 };
+/**
+ * How long a line of it may be, and chat's pick (its words are the chat service's own, and some of
+ * those run longer: "Street musicians in Harry Bridges Plaza". Where there isn't the room for all of
+ * one, the page cuts it at a word); how many passes are said to be coming, and how many the host may list.
+ */
+export const QUEUE = { most: 44, pick: 60, passes: 3, listed: 6 };
 
 /**
  * A line as it may be shown up there: one line, not too long, and passed by both checks. '' if
@@ -113,7 +118,7 @@ export function upcoming({ building = '', recent = [], count = QUEUE.passes } = 
 }
 
 /**
- * The whole of "Up next": [{ text, from: 'chat' | 'pass' }], chat's pick first.
+ * The whole of "Building next": [{ text, from: 'chat' | 'pass' }], chat's pick first.
  *
  *   picked   what chat picked and is waiting to be built, in the service's own words (its short
  *            form if it has one): '' if there's nothing waiting
@@ -124,8 +129,7 @@ export function upcoming({ building = '', recent = [], count = QUEUE.passes } = 
  */
 export function upNext({ picked = '', listed = null, building = '', recent = [] } = {}) {
   const out = [];
-  // (Short enough to have the words that say where it's from after it.)
-  const pick = line(picked, QUEUE.most - FROM_CHAT.length - 1);
+  const pick = line(picked, QUEUE.pick);
   if (pick) out.push({ text: `${pick} ${FROM_CHAT}`, from: 'chat' });
   const passes = Array.isArray(listed) ? listed.slice(0, QUEUE.listed * 3).map(pass).filter(Boolean).slice(0, QUEUE.listed) : upcoming({ building, recent });
   for (const text of passes) if (!out.some((o) => o.text === text)) out.push({ text, from: 'pass' });

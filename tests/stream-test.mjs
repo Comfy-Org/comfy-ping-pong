@@ -2,7 +2,7 @@
 // start screen, the character starts in the building's lobby and walks out along the water (no elevator, no office),
 // the computer plays bocce against itself, what's recently been built is shown beside the walk as a before and an
 // after with their dates, and every so often "Recently changed" has the whole screen. Along the top of the walk is a
-// strip that says what's up next (what chat picked, then the passes to come along the waterfront, every line checked
+// strip that says what's building next (what chat picked, then the passes to come along the waterfront, every line checked
 // twice: [queue]) with the vote's clock at its right-hand end ([pill]: "NEXT VOTE 42:18", or "VOTE CLOSING 0:20 ·
 // !1 !2 !3"), and in its corner a round map with the walker in the middle; the strip and the map go while "Recently
 // changed" has the screen, and the clock stays. Nothing on the screen says which building it is (no address, in the overlays, the feed
@@ -21,8 +21,8 @@
 // part of town, never a building's number. And there's music under it: the tracks in public/stream/music in a shuffled
 // order with none twice running, each fading into the next, quiet, quieter in host mode or with the microphone live,
 // off with ?music=0, M, or the control file (no reload), and nothing about a track on the screen. And the panel has
-// parts of its own that are always there ([sidebar]): "Building now" at its top (what chat's vote picked, or what's
-// being worked on meanwhile), a notice from the host when there is one, and at its foot a support card with a QR
+// parts of its own that are always there ([sidebar]): "Building now" at its top (what's being built right now, from
+// the settings: always that, whatever chat has picked; a pick that's queued is first in "Building next"), a notice from the host when there is one, and at its foot a support card with a QR
 // code made on the page and a bar of what's been raised (three surfaces, each its own dark teal, the words on
 // each plain to read); all set in one file, /stream/sidebar.json, read again every
 // few seconds, so that it can be changed while the stream is live. With real chat and nothing suggested yet, the
@@ -38,7 +38,7 @@ import { launch, tally, enter, arg, has, sleep, URL, OUT, ROOT } from './env.mjs
 import { checked, blocked } from '../scripts/building/safe.mjs';
 import { TOUR, LINKS, BORDER, ICONIC, Explorer, heat as heatOf } from '../src/stream/Tour.js';
 import { clock, PILL, HOLD } from '../src/stream/Overlay.js';
-import { upNext, upcoming, line as queueLine, pass as queuePass, WALK, UP_NEXT, FROM_CHAT, QUEUE } from '../src/stream/Queue.js';
+import { upNext, upcoming, line as queueLine, pass as queuePass, WALK, BUILDING_NEXT, FROM_CHAT, QUEUE } from '../src/stream/Queue.js';
 import { SIDEBAR_DEFAULTS, BUILD_STATES, readSidebar, raisedOf } from '../src/stream/Sidebar.js';
 import { qr, qrPath, QUIET } from '../src/stream/Qr.js';
 import { keepLive, LIVE_FILES } from '../vite.config.js';
@@ -114,7 +114,7 @@ if (!skip.includes('files')) {
     [addressed('Outside 201 Spear'), '201'],
     [addressed('the door of 88 Howard'), '88 Howard'],
     [addressed('Rincon Hill to Pier 39'), ''],
-    [addressed(`${UP_NEXT} ${FROM_CHAT} ${PILL.next} ${PILL.vote}`), ''],
+    [addressed(`${BUILDING_NEXT} ${FROM_CHAT} ${PILL.next} ${PILL.vote}`), ''],
     [!!upstairs('Match 17th-floor reception and corridor seating'), true],
     [!!upstairs('Fit the ping pong room lights'), true],
     [!!upstairs('Match the brushed steel inside the elevator'), true],
@@ -141,10 +141,10 @@ if (!skip.includes('files')) {
   const names = TOUR.map((t) => t.name).filter(Boolean);
   const odd = names.filter((n) => addressed(n) || upstairs(n) || (/\d/.test(n) && !/^Pier \d+$/.test(n)));
   check(`[files] the map's names for the stops are plain ones (Lobby, Spear St, Bocce courts, Ferry Building, Pier 39): never a building's number`, names.length >= 30 && odd.length === 0 && ['Lobby', 'Spear St', 'Howard St', 'Bocce courts', 'Ferry Building', 'Pier 39'].every((n) => names.includes(n)), JSON.stringify(odd));
-  // "Up next", along the top of the walk (src/stream/Queue.js): chat's pick, then the passes to come. Every line of it checked twice.
+  // "Building next", along the top of the walk (src/stream/Queue.js): chat's pick, then the passes to come. Every line of it checked twice.
   const texts = (list) => list.map((i) => i.text);
   const queued = upNext({ picked: 'Avatar dance', building: 'Pier 35 railings', recent: [] });
-  check(`[queue] what's up next is chat's pick first, said to be from chat, then the passes to come along the waterfront: the places the walk meets after the one being built`, J(queued) === J([{ text: 'Avatar dance (from chat)', from: 'chat' }, { text: 'Aquarium', from: 'pass' }, { text: 'Pier 39', from: 'pass' }, { text: 'Bocce courts', from: 'pass' }]) && UP_NEXT === 'UP NEXT' && FROM_CHAT === '(from chat)', J(queued));
+  check(`[queue] the strip is called "BUILDING NEXT" (it pairs with "BUILDING NOW" beside it), and what's in it is chat's pick first, said to be from chat, then the passes to come along the waterfront: the places the walk meets after the one being built`, J(queued) === J([{ text: 'Avatar dance (from chat)', from: 'chat' }, { text: 'Aquarium', from: 'pass' }, { text: 'Pier 39', from: 'pass' }, { text: 'Bocce courts', from: 'pass' }]) && BUILDING_NEXT === 'BUILDING NEXT' && FROM_CHAT === '(from chat)', J(queued));
   const on = upcoming({ building: 'Pier 9 bulkhead', recent: ['Added benches at the Exploratorium', 'Pier 17 railings'] });
   const lately = upcoming({ building: 'Refining SF waterfront details', recent: ['Pier 23 canopy', 'Pier 9 doors'] });
   const round = upcoming({ building: 'Pier 39 entrance', recent: [] });
@@ -163,11 +163,12 @@ if (!skip.includes('files')) {
   // What mustn't be up there, whoever wrote it: an address, a door's number, anything of upstairs.
   const never = ['Add a bench outside 201 Spear St', 'Bench at 201 Spear', '201 Spear lobby', 'New sign at 1 Market St', 'Ping pong table in the 17th floor office', 'A bench by the elevator', 'The 17th floor', 'Desks in the office', 'Reception sofa upstairs', 'Lanterns at 88 Howard'];
   const let_ = never.filter((t) => upNext({ picked: t, listed: [] }).length || upNext({ listed: [t] }).length || queueLine(t) || queuePass(t));
-  check(`[privacy] a line with an address, a door's number or anything of upstairs in it never gets into "Up next", as chat's pick or as the host's: it's left out, not rewritten (${never.length} tried)`, let_.length === 0 && queueLine('Avatar dance') === 'Avatar dance' && queueLine('Seagulls at Pier 7') === 'Seagulls at Pier 7', J(let_));
+  check(`[privacy] a line with an address, a door's number or anything of upstairs in it never gets into "Building next", as chat's pick or as the host's: it's left out, not rewritten (${never.length} tried)`, let_.length === 0 && queueLine('Avatar dance') === 'Avatar dance' && queueLine('Seagulls at Pier 7') === 'Seagulls at Pier 7', J(let_));
   const hosts = upNext({ picked: 'Teach the avatar to dance', listed: ['Pier 39 entrance', '201 Spear lobby', 'the 17th floor office', 'Elevator doors', 'Spear St entrance', "Matt's desk", 'Ferry Building clock tower', 'Pier 7 boardwalk', 7, null], building: 'Pier 35 railings' });
   check(`[queue] the host's own list of what's coming (sidebar.json, "queue") is the list when there is one, after chat's pick, each line through the same two checks and one more: every word of it a known public place or thing`, J(texts(hosts)) === J(['Teach the avatar to dance (from chat)', 'Pier 39 entrance', 'Ferry Building clock tower', 'Pier 7 boardwalk']) && J(upNext({ listed: [] })) === '[]' && queuePass('Spear St entrance') === '' && queuePass('Pier 39 entrance') === 'Pier 39 entrance', J(texts(hosts)));
   const long = 'Teach the avatar a long and winding dance all the way along the pier';
-  check(`[queue] a line too long for the strip is left out whole, not cut short; and no line is longer than ${QUEUE.most} characters`, upNext({ picked: long, listed: [] }).length === 0 && queueLine('x'.repeat(QUEUE.most + 1)) === '' && [...queued, ...hosts].every((i) => i.text.length <= QUEUE.most), '');
+  const musicians = upNext({ picked: 'Street musicians in Harry Bridges Plaza', listed: [] });
+  check(`[queue] chat's pick may be as long as the service's own one line of an idea runs (${QUEUE.pick} characters: "Street musicians in Harry Bridges Plaza" is one), and a pass ${QUEUE.most}; anything longer is left out whole`, upNext({ picked: long, listed: [] }).length === 0 && long.length > QUEUE.pick && J(musicians.map((i) => i.text)) === J(['Street musicians in Harry Bridges Plaza (from chat)']) && queueLine('x'.repeat(QUEUE.most + 1)) === '' && queuePass('Pier 39 ' + 'entrance '.repeat(5).trim()) === '' && [...queued, ...hosts].every((i) => i.text.length <= QUEUE.pick + FROM_CHAT.length + 1), J(musicians));
   // The map's city, from the game's own two files (src/stream/MapData.js).
   const view = (f) => JSON.parse(readFileSync(path.join(ROOT, 'public/assets/view', f), 'utf8'));
   const city = cityChart(view('street.json'), view('bayview.json'));
@@ -490,8 +491,8 @@ if (!skip.includes('tour')) {
   const strip = s.banner;
   const coming = upNext({ building: SIDEBAR_DEFAULTS.building.label, recent: s.recent });
   check(
-    `[tour] a slim strip along the top of the walk says what's up next, in one line that fits, clear of the panel: "UP NEXT", then the passes to come along the waterfront (${strip.items.join(', ')})`,
-    strip.seen && strip.tag === UP_NEXT && strip.text === `${UP_NEXT} ${strip.items.join(' · ')}` && strip.items.length >= 2 && J(s.o.queue.items) === J(coming) && J(strip.items) === J(s.o.queue.up) && J(strip.items) === J(coming.slice(0, strip.items.length).map((c) => c.text)) && !strip.cut && near(strip.box.x, 0, 1) && near(strip.box.y, 0, 1) && near(strip.box.w, (W * 2) / 3, 2) && strip.box.h >= H * 0.04 && strip.box.h <= H * 0.075 && strip.small >= W * 0.017 - 0.05 && strip.type < side.type.title && strip.line <= strip.box.x + strip.box.w - 8 && strip.box.x + strip.box.w <= side.box.x + 1,
+    `[tour] a slim strip along the top of the walk says what's up next, in one line that fits, clear of the panel: "BUILDING NEXT", then the passes to come along the waterfront (${strip.items.join(', ')})`,
+    strip.seen && strip.tag === BUILDING_NEXT && strip.text === `${BUILDING_NEXT} ${strip.items.join(' · ')}` && strip.items.length >= 2 && J(s.o.queue.items) === J(coming) && J(strip.items) === J(s.o.queue.up) && J(strip.items) === J(coming.slice(0, strip.items.length).map((c) => c.text)) && !strip.cut && near(strip.box.x, 0, 1) && near(strip.box.y, 0, 1) && near(strip.box.w, (W * 2) / 3, 2) && strip.box.h >= H * 0.04 && strip.box.h <= H * 0.075 && strip.small >= W * 0.017 - 0.05 && strip.type < side.type.title && strip.line <= strip.box.x + strip.box.w - 8 && strip.box.x + strip.box.w <= side.box.x + 1,
     JSON.stringify({ ...strip, queue: s.o.queue }),
   );
   check(`[privacy] every line of it is a public place on the waterfront by its name: no address, nothing of upstairs, no number but a pier's`, s.o.queue.items.length >= 2 && s.o.queue.items.every((i) => i.from === 'pass' && queuePass(i.text) === i.text && checked(i.text).ok && !addressed(i.text) && !upstairs(i.text) && (!/\d/.test(i.text) || /^Pier \d+$/.test(i.text))), JSON.stringify(s.o.queue.items));
@@ -524,7 +525,7 @@ if (!skip.includes('tour')) {
   check(`[tour] the way to where it's going is on it (found ahead of the walker), and the stops by their plain names, the one being walked to among them`, chart.legs >= 1 && chart.ahead >= 1 && chart.ahead === s.ahead.length && s.ahead.includes(s.leg) && chart.labels.length >= 1 && chart.labels.every((n) => named.includes(n) && !addressed(n)) && chart.target === (TOUR[s.index].name ?? '') && s.stats.planned >= 1, JSON.stringify({ legs: chart.legs, ahead: s.ahead, labels: chart.labels, target: chart.target, stop: s.stop, dest: s.walk.dest }));
   const facing = s;
   let shownWords = await words(page);
-  check(`[tour] nothing on the screen has an address in it: not the page, not the loading card, not a sign painted in the street`, addresses(shownWords).length === 0 && shownWords.page.includes(UP_NEXT) && !/201/.test(shownWords.title), JSON.stringify(addresses(shownWords).slice(0, 5)));
+  check(`[tour] nothing on the screen has an address in it: not the page, not the loading card, not a sign painted in the street`, addresses(shownWords).length === 0 && shownWords.page.includes(BUILDING_NEXT) && !/201/.test(shownWords.title), JSON.stringify(addresses(shownWords).slice(0, 5)));
   check(`[tour] the street's own signs are painted without the door number (the game tried to paint it; the stream didn't let it)`, Array.isArray(shownWords.hush) && shownWords.hush.some(([was]) => /201/.test(was)) && shownWords.hush.every(([, now]) => !addressed(now)) && !shownWords.drawn.some((t) => /\b201\b/.test(t)) && shownWords.drawn.some((t) => /PIER/.test(t)), JSON.stringify({ changed: shownWords.hush?.slice(0, 8), left: shownWords.drawn.filter((t) => /\b201\b/.test(t)) }));
 
   // "Recently changed" takes the whole screen, goes through a few builds, and gives the walk back.
@@ -1451,7 +1452,7 @@ if (!skip.includes('chat')) {
   // The vote's clock, at the right-hand end of the strip.
   const s0 = await until(page, (x) => x.pill.seen, 5, 100);
   const within = (x) => !!x.pill.box && x.pill.box.x + x.pill.box.w <= x.banner.box.x + x.banner.box.w - 8 && x.pill.box.y >= x.banner.box.y && x.pill.box.y + x.pill.box.h <= x.banner.box.y + x.banner.box.h && x.banner.line <= x.pill.box.x - 8 && !x.banner.cut;
-  check(`[pill] and at the right-hand end of the strip is the vote's clock: "NEXT VOTE 1:3x", inside the strip, clear of what's up next, and no smaller than anything else (1.7 hundredths of the frame)`, s0.pill.seen && /^NEXT VOTE 1:[23]\d$/.test(s0.pill.text) && s0.o.pill.on && s0.o.pill.form === 'next' && !s0.pill.closing && !s0.o.votePinned && s0.pill.type >= W * 0.017 - 0.05 && within(s0) && s0.banner.items.length >= 1 && s0.banner.tag === UP_NEXT, JSON.stringify({ pill: s0.pill, state: s0.o.pill, strip: s0.banner }));
+  check(`[pill] and at the right-hand end of the strip is the vote's clock: "NEXT VOTE 1:3x", inside the strip, clear of what's up next, and no smaller than anything else (1.7 hundredths of the frame)`, s0.pill.seen && /^NEXT VOTE 1:[23]\d$/.test(s0.pill.text) && s0.o.pill.on && s0.o.pill.form === 'next' && !s0.pill.closing && !s0.o.votePinned && s0.pill.type >= W * 0.017 - 0.05 && within(s0) && s0.banner.items.length >= 1 && s0.banner.tag === BUILDING_NEXT, JSON.stringify({ pill: s0.pill, state: s0.o.pill, strip: s0.banner }));
   // The board.
   const seen = [p.card];
   p = await untilPanel(page, (x) => (seen.includes(x.card) || seen.push(x.card), x.card === 'board' && x.seen > 0.95), 30);
@@ -1462,7 +1463,7 @@ if (!skip.includes('chat')) {
   if (SHOTS) await shot(page, 7, 'chat-board');
   // And round to how it's done.
   p = await untilPanel(page, (x) => (seen.includes(x.card) || seen.push(x.card), x.card === 'how' && x.seen > 0.95), 30);
-  check(`[chat] "how to suggest": type an idea, the top three are voted on with !1 !2 !3, the winner's built`, p.card === 'how' && /Suggest something/.test(p.head) && /Type an idea in chat/.test(p.text) && /!1, !2 or !3/.test(p.text) && /waterfront/.test(p.text) && /avatar/.test(p.text) && /Building now/.test(p.text) && /Ferry Building to Pier 39/.test(p.foot) && p.smallest >= 1.7 && p.inside && p.over <= 1 && !seen.includes('vote'), JSON.stringify({ card: p.card, seen, smallest: p.smallest }));
+  check(`[chat] "how to suggest": type an idea, the top three are voted on with !1 !2 !3, the winner's built`, p.card === 'how' && /Suggest something/.test(p.head) && /Type an idea in chat/.test(p.text) && /!1, !2 or !3/.test(p.text) && /waterfront/.test(p.text) && /avatar/.test(p.text) && /Building next/.test(p.text) && /Ferry Building to Pier 39/.test(p.foot) && p.smallest >= 1.7 && p.inside && p.over <= 1 && !seen.includes('vote'), JSON.stringify({ card: p.card, seen, smallest: p.smallest }));
   p = await untilPanel(page, (x) => (seen.includes(x.card) || seen.push(x.card), x.card === 'changed' && x.seen > 0.95), 30);
   let s = await look(page);
   check(`[chat] and round to "Recently changed" again, a build in it`, p.card === 'changed' && s.side.title === 'Recently changed' && s.side.in && !!s.o.build, JSON.stringify({ card: p.card, build: s.o.build?.id, seen }));
@@ -1499,18 +1500,32 @@ if (!skip.includes('chat')) {
   check(`[chat] the vote closes: what chat picked, with how many votes, and that it's queued to be built`, p.card === 'vote' && p.head === 'Chat picked' && p.sub === '9 votes of 15' && p.options[1].lead && p.foot === 'Queued for the builder' && !p.voting, JSON.stringify({ head: p.head, sub: p.sub, foot: p.foot }));
   s = await until(page, (x) => x.o.pill.form === 'next', 5, 100);
   check(`[vote] with the vote closed its result keeps the panel (it's still pinned), and the clock is on to the next vote: it's never not there`, s.o.votePinned && s.o.card === 'vote' && s.pill.seen && /^NEXT VOTE 1:[23]\d$/.test(s.pill.text) && !s.pill.closing, JSON.stringify({ pill: s.pill.text, pinned: s.o.votePinned, card: s.o.card }));
-  let top = await untilBar(page, (x) => x.top.won, 10, 50);
+  await sleep(800);
+  let top = await bar(page);
   s = await look(page);
-  check(`[privacy] a pick with a door's number in it is at the top of the panel without the number, and isn't in "Up next" at all: a line the rules would have to rewrite is left out of the strip`, top.top.won && s.o.queue.items.length >= 1 && s.o.queue.items.every((i) => i.from === 'pass') && !/201|Spear|bench/i.test(s.banner.text) && addresses({ page: s.banner.text, drawn: [], said: '' }).length === 0, JSON.stringify({ strip: s.banner.text, queue: s.o.queue.items }));
-  check(`[chat] and it's at the top of the panel from then on, under "Building now": the winner, that it won chat's vote and is queued, when, and by how many`, top.top.won && top.top.tag === 'WON CHAT VOTE • QUEUED FOR CODEX' && top.top.title === discreet('Add a bench outside 201 Spear St') && /^Picked \d{1,2}:\d\d [ap]m · 9 votes of 15$/.test(top.top.note) && !/\b201\b/.test(top.every) && top.smallest >= 1.7 && stacked(top), JSON.stringify(top.top));
+  // ("Building now", as the settings have it: here, their defaults.)
+  const building = (x) => !x.top.won && x.top.tag === 'BUILDING NOW' && x.top.title === SIDEBAR_DEFAULTS.building.label && x.top.note === SIDEBAR_DEFAULTS.building.status && !!x.top.box && !/WON CHAT VOTE|QUEUED FOR CODEX|HOST OK/.test(x.every);
+  check(`[privacy] a pick with a door's number in it isn't in "Building next" at all (a line the rules would have to rewrite is left out of the strip), and the number is nowhere on the page`, s.o.queue.items.length >= 1 && s.o.queue.items.every((i) => i.from === 'pass') && !/201|Spear|bench/i.test(s.banner.text) && addresses({ page: s.banner.text, drawn: [], said: '' }).length === 0 && !/\b201\b/.test(top.every), JSON.stringify({ strip: s.banner.text, queue: s.o.queue.items }));
+  check(`[building] and what chat picked doesn't take the top of the panel: that's "BUILDING NOW" still, with what's being worked on, as it was before the vote`, building(top) && top.smallest >= 1.7 && stacked(top), JSON.stringify(top.top));
+  // A winner that can be shown as it is.
+  chat.picked = { title: 'Add a few seagulls at Pier 7', summary: 'Seagulls at Pier 7', state: 'queued', votes: 9, total: 15, round: 3, at: new Date(T0 + chat.tick * 1000).toISOString() };
+  s = await until(page, (x) => x.o.queue.items[0]?.from === 'chat', 10, 100);
+  top = await bar(page);
+  check(
+    `[building] with chat's winner queued, both are on the screen at once: "BUILDING NEXT" along the top with the winner first ("Seagulls at Pier 7 (from chat)"), and "BUILDING NOW" at the top of the panel, saying what it said`,
+    s.banner.seen && s.banner.tag === 'BUILDING NEXT' && s.banner.items[0] === 'Seagulls at Pier 7 (from chat)' && s.o.queue.items.slice(1).every((i) => i.from === 'pass') && s.pill.seen && building(top) && top.chat.picked === 'Seagulls at Pier 7' && top.smallest >= 1.7 && stacked(top),
+    JSON.stringify({ strip: s.banner.text, top: top.top, picked: top.chat.picked }),
+  );
   chat.round = null;
   const round2 = [];
   p = await untilPanel(page, (x) => (round2.includes(x.card) || round2.push(x.card), round2.includes('board') && round2.includes('how') && round2.includes('changed')), 40);
   top = await bar(page);
-  check(`[chat] then the cards go round again (there's no card for what chat picked: it's said at the top, all the while)`, round2.includes('board') && round2.includes('how') && round2.includes('changed') && !round2.includes('now') && top.top.won && top.top.title === discreet('Add a bench outside 201 Spear St') && !/Add a few wooden benches at Pier 39/.test(top.every), JSON.stringify({ round2, top: top.top }));
+  s = await look(page);
+  check(`[chat] then the cards go round again (there's no card for what chat picked: it's first in the strip, all the while, and "Building now" is what's being built)`, round2.includes('board') && round2.includes('how') && round2.includes('changed') && !round2.includes('now') && building(top) && s.banner.items[0] === 'Seagulls at Pier 7 (from chat)' && !/Add a few wooden benches at Pier 39/.test(top.every), JSON.stringify({ round2, top: top.top, strip: s.banner.items }));
   chat.picked = { ...chat.picked, state: 'held' };
-  top = await untilBar(page, (x) => /HOST/.test(x.top.tag), 10, 50);
-  check(`[chat] a winner that needs Matt says so, and isn't called building`, top.top.tag === 'WON CHAT VOTE • WAITING FOR HOST OK' && top.top.title === discreet('Add a bench outside 201 Spear St') && !/BUILDING NOW/.test(top.top.tag), JSON.stringify(top.top));
+  s = await until(page, (x) => x.o.queue.items.every((i) => i.from === 'pass'), 10, 100);
+  top = await bar(page);
+  check(`[chat] a winner that needs Matt isn't said to be building, next or now: the strip has only the passes to come, and the top of the panel is as it was`, s.o.queue.items.length >= 1 && s.o.queue.items.every((i) => i.from === 'pass') && !/chat/.test(s.banner.text) && building(top) && top.chat.picked === '', JSON.stringify({ strip: s.banner.text, top: top.top }));
   // (And with the vote over, what's recently changed has its turn with the whole screen.)
   s = await until(page, (x) => x.stats.shows > shows, 90);
   check(`[chat] with the vote over, "Recently changed" has the whole screen at the next stop`, s.stats.shows > shows, JSON.stringify({ shows: s.stats.shows, was: shows, state: s.state }));
@@ -2067,73 +2082,74 @@ if (!skip.includes('sidebar')) {
   let tk = await stripOf(page);
   check(`[vote] it's pinned (the cards that were taking turns with it get none), and the clock is marked: "VOTE CLOSING 3:5x · !1 !2 !3"`, tk.pinned && tk.card === 'vote' && tk.pill && tk.closing && tk.state.closing && /^VOTE CLOSING (?:4:00|3:[45]\d) · !1 !2 !3$/.test(tk.text), S({ pinned: tk.pinned, text: tk.text, closing: tk.closing }));
 
-  // It closes: what chat picked is said at the top.
+  // It closes: what chat picked is first in "Building next", along the top. "Building now" is what it was.
+  const building = (x) => !x.top.won && x.top.tag === 'BUILDING NOW' && x.top.title === D.building.label && x.top.note === D.building.status && x.state.building.from === 'settings' && !!x.top.box && !/WON CHAT VOTE|QUEUED FOR CODEX|HOST OK/.test(x.every);
   svc.round = { ...svc.round, state: 'closed', winner: 2, outcome: 'building' };
   svc.picked = { title: 'Add a few seagulls at Pier 7', state: 'queued', votes: 9, total: 15, round: 1, at: new Date(now()).toISOString() };
-  b = await untilBar(page, (x) => x.top.won, 10, 40);
-  const pickedAt = new Date(svc.picked.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase().replace(/\s+/g, ' ');
-  check(`[building] chat's vote is won: "Building now" has the winner, "WON CHAT VOTE • QUEUED FOR CODEX", and when it was picked with how many votes`, b.top.won && b.top.tag === 'WON CHAT VOTE • QUEUED FOR CODEX' && b.top.title === 'Add a few seagulls at Pier 7' && b.top.note === `Picked ${pickedAt} · 9 votes of 15` && /^Picked \d{1,2}:\d\d [ap]m · 9 votes of 15$/.test(b.top.note) && b.state.building.from === 'chat' && b.state.building.state === 'queued' && b.chat.picked === 'Add a few seagulls at Pier 7' && stacked(b) && b.clipped.length === 0 && b.smallest >= 1.7, S(b.top));
-  // And it's what's up next, along the top.
-  tk = await untilStrip(page, (x) => x.queue.items[0]?.from === 'chat', 5);
+  tk = await untilStrip(page, (x) => x.queue.items[0]?.from === 'chat', 10);
   const after = tk.queue.items.slice(1);
-  check(`[queue] and it's first in "Up next" along the top, said to be from chat, with the passes to come after it; the vote's result still has the panel, and the clock is on to the next vote`, tk.items[0] === 'Add a few seagulls at Pier 7 (from chat)' && tk.queue.items[0].text === tk.items[0] && after.length >= 2 && after.every((i) => i.from === 'pass' && queuePass(i.text) === i.text) && tk.words.startsWith(`${UP_NEXT} Add a few seagulls at Pier 7 (from chat)`) && tk.pinned && tk.card === 'vote' && tk.pill && /^NEXT VOTE 59:\d\d$/.test(tk.text) && !tk.closing, S({ items: tk.items, queue: tk.queue.items, text: tk.text, pinned: tk.pinned }));
+  check(`[queue] chat's vote is won: the winner is first in "Building next" along the top, said to be from chat, with the passes to come after it; the vote's result still has the panel, and the clock is on to the next vote`, tk.items[0] === 'Add a few seagulls at Pier 7 (from chat)' && tk.queue.items[0].text === tk.items[0] && after.length >= 2 && after.every((i) => i.from === 'pass' && queuePass(i.text) === i.text) && tk.words.startsWith('BUILDING NEXT Add a few seagulls at Pier 7 (from chat)') && tk.strip && tk.pinned && tk.card === 'vote' && tk.pill && /^NEXT VOTE 59:\d\d$/.test(tk.text) && !tk.closing, S({ items: tk.items, queue: tk.queue.items, text: tk.text, pinned: tk.pinned }));
+  b = await bar(page);
+  check(`[building] and "Building now" isn't taken over by it: with chat's winner queued, the top of the panel is still "BUILDING NOW", with what's being worked on and the line under it, as before the vote. Both are on the screen at once`, building(b) && b.chat.picked === 'Add a few seagulls at Pier 7' && stacked(b) && b.clipped.length === 0 && b.smallest >= 1.7, S(b.top));
   svc.picked = { ...svc.picked, summary: 'Seagulls at Pier 7' };
   tk = await untilStrip(page, (x) => /^Seagulls/.test(x.items[0] ?? ''), 5);
   check(`[queue] in the service's own short form of it, when it gives one: "Seagulls at Pier 7 (from chat)"`, tk.items[0] === 'Seagulls at Pier 7 (from chat)' && tk.items.length >= 1 && tk.queue.items.length === after.length + 1, S(tk.items));
   if (SHOTS) await shot(page, 14, 'sidebar-won');
   svc.round = null;
   svc.picked = { ...svc.picked, state: 'held' };
-  b = await untilBar(page, (x) => /HOST/.test(x.top.tag), 10, 40);
-  tk = await untilStrip(page, (x) => x.queue.items.every((i) => i.from === 'pass'), 5);
-  check(`[queue] a pick that's waiting for the host's OK isn't said to be up next: only what's queued to be built is`, tk.queue.items.length === after.length && tk.queue.items.every((i) => i.from === 'pass') && !/chat/.test(tk.words) && !tk.pinned, S(tk.items));
-  check(`[building] a winner that needs Matt's say isn't called building: "WON CHAT VOTE • WAITING FOR HOST OK"`, b.top.tag === 'WON CHAT VOTE • WAITING FOR HOST OK' && b.top.title === 'Add a few seagulls at Pier 7' && b.top.won, S(b.top));
+  // (The strip is drawn again as the files are read; the panel's cards are let go at the next frame after.)
+  tk = await untilStrip(page, (x) => x.queue.items.every((i) => i.from === 'pass') && !x.pinned, 5);
+  b = await bar(page);
+  check(`[queue] a pick that's waiting for the host's OK isn't said to be building next: only what's queued to be built is`, tk.queue.items.length === after.length && tk.queue.items.every((i) => i.from === 'pass') && !/chat/.test(tk.words) && !tk.pinned && b.chat.picked === '', S(tk.items));
+  check(`[building] nor is it said at the top of the panel: "Building now" is as it was`, building(b), S(b.top));
   svc.picked = { ...svc.picked, state: 'building' };
-  b = await untilBar(page, (x) => /BUILDING NOW/.test(x.top.tag), 10, 40);
-  check(`[building] and one that's being built says so: "WON CHAT VOTE • BUILDING NOW"`, b.top.tag === 'WON CHAT VOTE • BUILDING NOW' && b.top.won, S(b.top));
+  await sleep(900);
+  b = await bar(page);
+  tk = await stripOf(page);
+  check(`[building] whatever the chat service says of its pick, the top of the panel is the settings' "BUILDING NOW", and only a queued one is next`, building(b) && tk.queue.items.every((i) => i.from === 'pass'), S(b.top));
   svc.picked = { title: 'Add a bench outside 201 Spear St', state: 'queued', votes: 3, total: 4, round: 1, at: new Date(now()).toISOString() };
-  b = await untilBar(page, (x) => /bench/.test(x.top.title), 10, 40);
-  check(`[privacy] a winner with a door number in it is shown without the number`, b.top.title === discreet('Add a bench outside 201 Spear St') && !/\b201\b/.test(b.every) && addresses({ page: b.every, drawn: [], said: '' }).length === 0, b.top.title);
-  await sleep(600);
+  await sleep(900);
+  b = await bar(page);
   tk = await stripOf(page);
-  check(`[privacy] and it isn't put in "Up next" at all, with or without it: the strip has only the waterfront's public places`, tk.queue.items.length === after.length && tk.queue.items.every((i) => i.from === 'pass' && queuePass(i.text) === i.text) && !/201|Spear|bench|chat/i.test(tk.words), tk.words);
+  check(`[privacy] a winner with a door number in it isn't put in "Building next" at all, with the number or without it: the strip has only the waterfront's public places, and the number is nowhere on the page`, building(b) && !/\b201\b/.test(b.every) && addresses({ page: b.every, drawn: [], said: '' }).length === 0 && tk.queue.items.length === after.length && tk.queue.items.every((i) => i.from === 'pass' && queuePass(i.text) === i.text) && !/201|Spear|bench|chat/i.test(tk.words), tk.words);
   svc.picked = { title: 'Add a ping pong table in the 17th floor office', state: 'queued', votes: 3, total: 4, round: 1, at: new Date(now()).toISOString() };
-  b = await untilBar(page, (x) => !x.top.won, 10, 40);
-  check(`[privacy] and one about upstairs isn't shown: it's back to what's being worked on`, !b.top.won && b.top.title === D.building.label && !/17th|ping pong|office/i.test(b.every), S(b.top));
-  await sleep(600);
+  await sleep(900);
+  b = await bar(page);
   tk = await stripOf(page);
-  check(`[privacy] nor is it up next: nothing of upstairs is anywhere in the strip`, tk.queue.items.every((i) => i.from === 'pass') && !/17th|ping pong|office|floor|chat/i.test(tk.words), tk.words);
-  // The host's word over chat's.
+  check(`[privacy] and one about upstairs isn't shown anywhere: not at the top of the panel, not in the strip`, building(b) && !/17th|ping pong|office/i.test(b.every) && tk.queue.items.every((i) => i.from === 'pass') && !/17th|ping pong|office|floor|chat/i.test(tk.words), S({ top: b.top, strip: tk.words }));
+  // The host's word.
   svc.picked = { title: 'Add a few seagulls at Pier 7', state: 'queued', votes: 9, total: 15, round: 1, at: new Date(now()).toISOString() };
-  b = await untilBar(page, (x) => x.top.title === 'Add a few seagulls at Pier 7', 10, 40);
+  tk = await untilStrip(page, (x) => x.queue.items[0]?.from === 'chat', 10);
   file.body = { ...given, building: { ...tracked.building, title: 'Teach the avatar to dance', state: 'building' } };
   b = await untilBar(page, (x) => x.top.title === 'Teach the avatar to dance', 10, 40);
-  check(`[building] a title in sidebar.json is said over chat's pick`, b.top.title === 'Teach the avatar to dance' && b.top.tag === 'WON CHAT VOTE • BUILDING NOW' && b.state.building.from === 'host', S(b.top));
-  tk = await untilStrip(page, (x) => x.queue.items.every((i) => i.from === 'pass'), 5);
-  check(`[queue] and what's being built now isn't what's up next`, tk.queue.items.every((i) => i.from === 'pass') && !/dance|seagulls/i.test(tk.words), tk.words);
+  check(`[building] the one thing said over it is a title the host puts in sidebar.json by hand`, b.top.title === 'Teach the avatar to dance' && b.top.tag === 'WON CHAT VOTE • BUILDING NOW' && b.state.building.from === 'host', S(b.top));
+  tk = await stripOf(page);
+  check(`[queue] and what the host says is being built now isn't what's building next: chat's queued pick still is`, tk.items[0] === 'Add a few seagulls at Pier 7 (from chat)' && !/dance/i.test(tk.words), tk.words);
   file.body = given;
-  b = await untilBar(page, (x) => x.top.title === 'Add a few seagulls at Pier 7', 10, 40);
+  b = await untilBar(page, (x) => building(x), 10, 40);
   // The host's own list of what's coming up.
   file.body = { ...given, queue: ['Pier 39 entrance', '201 Spear lobby', 'the 17th floor office', 'Elevator doors', 'Spear St entrance', 'Ferry Building clock tower', 7, null] };
   tk = await untilStrip(page, (x) => x.queue.items.some((i) => /entrance/.test(i.text)), 10);
   const before = await bar(page);
   check(`[queue] a "queue" in sidebar.json is the list of what's coming, after chat's pick: read while it's live, no reload`, J(tk.queue.items.map((i) => i.text)) === J(['Add a few seagulls at Pier 7 (from chat)', 'Pier 39 entrance', 'Ferry Building clock tower']) && tk.items[0] === 'Add a few seagulls at Pier 7 (from chat)', S(tk.queue.items));
   check(`[privacy] of the host's lines, the ones with an address, a street's doorway or anything of upstairs aren't shown: checked the same as anybody's, twice, and for words that aren't a public place's`, !/201|Spear|17th|office|Elevator|floor/i.test(tk.words) && tk.queue.items.slice(1).every((i) => queuePass(i.text) === i.text) && addresses({ page: tk.words, drawn: [], said: '' }).length === 0, tk.words);
-  check(`[building] and none of it touches "Building now": the top of the panel is as it was`, J(before.top) === J(b.top) && before.top.title === 'Add a few seagulls at Pier 7' && before.top.tag === 'WON CHAT VOTE • QUEUED FOR CODEX', S(before.top));
+  check(`[building] and none of it touches "Building now": the top of the panel is as it was`, J(before.top) === J(b.top) && building(before), S(before.top));
   file.body = given;
   tk = await untilStrip(page, (x) => !x.queue.items.some((i) => /entrance/.test(i.text)), 10);
   check(`[queue] the list taken out of the file, it's back to the passes the walk comes to next`, tk.queue.items.length === after.length + 1 && J(tk.queue.items.slice(1)) === J(after), S(tk.queue.items));
   // An old pick isn't news.
   svc.picked = { ...svc.picked, at: new Date(now() - (2 * HOUR + 60) * 1000).toISOString() };
-  b = await untilBar(page, (x) => !x.top.won, 10, 40);
-  check(`[building] a pick from before the last round isn't said to be building now (a demo's "picked" winner, left lying, never is)`, !b.top.won && b.top.tag === 'BUILDING NOW' && b.top.title === D.building.label && b.top.note === D.building.status && b.chat.picked === '', S(b.top));
+  tk = await untilStrip(page, (x) => x.queue.items.every((i) => i.from === 'pass'), 10);
+  b = await bar(page);
+  check(`[queue] a pick from before the last round isn't said to be building next (a demo's "picked" winner, left lying, never is)`, tk.queue.items.length === after.length && tk.queue.items.every((i) => i.from === 'pass') && b.chat.picked === '' && building(b), S({ strip: tk.items, top: b.top }));
   svc.picked = { ...svc.picked, at: new Date(now() - (2 * HOUR - 600) * 1000).toISOString() };
-  b = await untilBar(page, (x) => x.top.won, 10, 40);
-  check(`[building] (one from this round, or the one before with its build not yet due to be replaced, is)`, b.top.won && b.top.title === 'Add a few seagulls at Pier 7');
+  tk = await untilStrip(page, (x) => x.queue.items[0]?.from === 'chat', 10);
+  check(`[queue] (one from this round, or the one before with its build not yet due to be replaced, is)`, tk.items[0] === 'Add a few seagulls at Pier 7 (from chat)', S(tk.items));
   // The service stops.
   svc.on = false;
   b = await untilBar(page, (x) => !x.chat.live, 20);
   tk = await untilStrip(page, (x) => !x.pill, 5);
-  check(`[pill] with it the clock goes, and chat's pick from "Up next": what's left is the passes to come`, !tk.pill && !tk.state.on && tk.queue.items.length === after.length && tk.queue.items.every((i) => i.from === 'pass'), S({ pill: tk.state, items: tk.items }));
+  check(`[pill] with it the clock goes, and chat's pick from "Building next": what's left is the passes to come`, !tk.pill && !tk.state.on && tk.queue.items.length === after.length && tk.queue.items.every((i) => i.from === 'pass'), S({ pill: tk.state, items: tk.items }));
   check(`[building] the chat service stops (its files stop changing): what it picked isn't shown either, only what's being worked on`, !b.chat.live && !b.top.won && b.top.title === D.building.label && b.support.sum === '$0 / $500 mo' && stacked(b), S(b.top));
   check(`[sidebar] nothing went wrong in any of that`, fine(t.errors).length === 0 && outside(t.asked).length === 0, S([...fine(t.errors), ...outside(t.asked)].slice(0, 5)));
   await t.ctx.close();
@@ -2191,7 +2207,13 @@ if (!skip.includes('strip')) {
   await going(page);
   let x = await untilStrip(page, (y) => y.pill && y.queue.items.length > 0, 20);
   const top = await bar(page);
-  check(`[queue] the one idea of a round, picked with no vote, is first in "Up next": "Avatar dance (from chat)", then the passes to come; and at the top of the panel as any pick is`, x.items[0] === 'Avatar dance (from chat)' && x.queue.items[0].from === 'chat' && x.queue.items.slice(1).every((i) => i.from === 'pass' && queuePass(i.text) === i.text) && x.queue.items.length >= 3 && top.top.won && top.top.title === 'Teach the avatar to dance' && /^Picked \d{1,2}:\d\d [ap]m$/.test(top.top.note), JSON.stringify({ items: x.items, top: top.top }));
+  const first0 = await look(page);
+  check(`[queue] the one idea of a round, picked with no vote, is first in "Building next": "Avatar dance (from chat)", then the passes to come`, x.items[0] === 'Avatar dance (from chat)' && x.queue.items[0].from === 'chat' && x.queue.items.slice(1).every((i) => i.from === 'pass' && queuePass(i.text) === i.text) && x.queue.items.length >= 3 && x.words.startsWith('BUILDING NEXT Avatar dance (from chat)'), JSON.stringify({ items: x.items, words: x.words }));
+  check(
+    `[building] and "BUILDING NOW" is in the top right-hand card at the same time: with chat's pick queued, the card still says what's being built (the settings' own words), and the strip beside it is badged "BUILDING NEXT", its clock at its right-hand end`,
+    !top.top.won && top.top.tag === 'BUILDING NOW' && top.top.title === SIDEBAR_DEFAULTS.building.label && top.top.note === SIDEBAR_DEFAULTS.building.status && !!top.top.box && top.top.box.x >= W * (2 / 3) - 2 && top.top.box.y < H * 0.05 && !/WON CHAT VOTE|QUEUED FOR CODEX/.test(top.every) && top.chat.picked === 'Avatar dance' && first0.banner.seen && first0.banner.tag === 'BUILDING NEXT' && first0.banner.items[0] === 'Avatar dance (from chat)' && first0.pill.seen && /^NEXT VOTE 4\d:\d\d$/.test(first0.pill.text) && first0.banner.line <= first0.pill.box.x - 8 && first0.pill.box.x + first0.pill.box.w <= top.top.box.x,
+    JSON.stringify({ top: top.top, strip: first0.banner.text, pill: first0.pill.text }),
+  );
   // (No shows of its own meanwhile: the one below is asked for.)
   await page.evaluate(() => (stream._showAt = Infinity));
 
@@ -2309,6 +2331,27 @@ if (!skip.includes('strip')) {
   x = closed.at(-1);
   check(`[queue] what won is up next, first in the strip: "Seagulls at Pier 7 (from chat)"`, x.items[0] === 'Seagulls at Pier 7 (from chat)' && x.queue.items[0].from === 'chat' && x.queue.items.slice(1).every((i) => i.from === 'pass'), JSON.stringify(x.items));
   if (SHOTS) await shot(page, 16, 'strip-chat-picked');
+  // The page reads the service's two files one after the other. A vote that closes between the two readings is closed in
+  // one, with the time of the next vote not yet in the other: for that reading there's no time to give.
+  await page.route('**/stream/ideas.json', (route) => route.fulfill(json({ ...written().ideas, round: { ...written().ideas.round, next: null } })));
+  const torn = [];
+  end = Date.now() + 500;
+  while (Date.now() < end) {
+    torn.push(await stripOf(page));
+    await sleep(40);
+  }
+  await page.unroute('**/stream/ideas.json');
+  await page.route('**/stream/ideas.json', (route) => route.fulfill(json(written().ideas)));
+  end = Date.now() + 1500;
+  while (Date.now() < end) {
+    torn.push(await stripOf(page));
+    await sleep(40);
+  }
+  check(
+    `[pill] a reading with the vote closed and no time yet for the next (the two files read a moment apart) doesn't put the clock away: it's there every time (${torn.length} looks), and counting on from "NEXT VOTE 59:xx" after`,
+    torn.length >= 20 && torn.every((y) => y.pill && y.state.on && /^NEXT VOTE 59:\d\d$/.test(y.text)) && new Set(torn.map((y) => y.text)).size >= 2 && torn.at(-1).state.form === 'next',
+    JSON.stringify({ away: torn.filter((y) => !y.pill).length, texts: [...new Set(torn.map((y) => y.text))] }),
+  );
   // The service takes the result away: the cards have their turns again.
   svc.round = null;
   x = await untilStrip(page, (y) => !y.pinned, 6);
@@ -2347,6 +2390,15 @@ if (!skip.includes('strip')) {
     `[vote] the service's files gone for a moment in a vote's last minutes (a build of the game does that: three readings running find nothing): the vote stays pinned and the clock goes on counting, with no step back when they return`,
     was && seen.length >= 40 && seen.every((y) => y.pinned && y.card === 'vote' && y.pill && y.closing && /^VOTE CLOSING 3:[012]\d · !1 !2$/.test(y.text)) && ups(seen) === 0 && backs(seen) === 0,
     JSON.stringify({ was, unpinned: seen.filter((y) => !y.pinned).length, away: seen.filter((y) => !y.pill).length, ups: ups(seen), texts: [...new Set(seen.map((y) => y.text))].slice(0, 8) }),
+  );
+  // A pick whose one line is long, beside a vote's longer clock: there isn't the room for all of it.
+  svc.picked = { title: 'Add a few street musicians in Harry Bridges Plaza', summary: 'Street musicians in Harry Bridges Plaza', state: 'queued', votes: 3, total: 4, round: 2, at: iso(Date.now()) };
+  x = await untilStrip(page, (y) => /^Street musicians/.test(y.items[0] ?? ''), 8);
+  const tight = await look(page);
+  check(
+    `[queue] a pick too long for the room beside the clock is cut at a word, with "…", and still says it's from chat ("${x.items[0]}"); nothing runs under the clock, and the words are no smaller than the rest of the frame's`,
+    /^Street musicians(?: in(?: Harry(?: Bridges)?)?)?… \(from chat\)$/.test(x.items[0] ?? '') && x.queue.items[0].text === 'Street musicians in Harry Bridges Plaza (from chat)' && J(x.queue.up) === J(x.items) && !tight.banner.cut && tight.banner.line <= tight.pill.box.x - 8 && tight.banner.small >= 1.7 * hundredth(W, H) - 0.05 && tight.pill.seen,
+    JSON.stringify({ items: x.items, line: tight.banner.line, pill: tight.pill.box, small: tight.banner.small }),
   );
   const s = await look(page);
   check(`[strip] nothing went wrong in any of that, and nothing was asked of anywhere else`, fine(t.errors).length === 0 && s.stats.errors.length === 0 && outside(t.asked).length === 0, JSON.stringify([...fine(t.errors), ...s.stats.errors, ...outside(t.asked)].slice(0, 5)));
@@ -2524,7 +2576,7 @@ if (!skip.includes('broken')) {
   await sleep(2500);
   s = await look(t.page);
   check(`[broken] an empty feed: no panel, nothing over the walk`, !s.side.box && !s.show.box && !s.next.shown && near(s.canvas.w, 1280, 1) && fine(t.errors).length === 0 && s.stats.errors.length === 0, JSON.stringify({ side: s.side.box, canvas: s.canvas }));
-  check(`[broken] the strip then runs the whole width of the walk, and the map is still in its corner`, s.banner.seen && near(s.banner.box.w, 1280, 2) && s.banner.tag === UP_NEXT && s.banner.items.join() === 'Bocce courts,Harry Bridges Plaza,Ferry Building' && !s.pill.seen && s.map.seen && s.map.box.x < 1280 * 0.04 && s.map.box.y + s.map.box.h > 720 * 0.95, JSON.stringify({ banner: s.banner.box, map: s.map.box }));
+  check(`[broken] the strip then runs the whole width of the walk, and the map is still in its corner`, s.banner.seen && near(s.banner.box.w, 1280, 2) && s.banner.tag === BUILDING_NEXT && s.banner.items.join() === 'Bocce courts,Harry Bridges Plaza,Ferry Building' && !s.pill.seen && s.map.seen && s.map.box.x < 1280 * 0.04 && s.map.box.y + s.map.box.h > 720 * 0.95, JSON.stringify({ banner: s.banner.box, map: s.map.box }));
   await t.ctx.close();
 }
 
