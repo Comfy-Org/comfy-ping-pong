@@ -17,7 +17,13 @@ export function dressCanopy(paneMaterial, parent, left, fascia, tip, height, wid
       // Light scatters in the thin water film. Denser dry residues stay
       // olive against the sky instead of washing out to the same pale grey.
       float scatter = smoothstep(.04,.32,deposit)*(1.0-smoothstep(.38,.78,deposit));
-      if (!gl_FrontFacing) outgoingLight += vec3(.64,.73,.76) * (.42+.64*scatter+.24*edgeMist);
+      if (!gl_FrontFacing) {
+        vec3 eye = inverseTransformDirection(normalize(vViewPosition),viewMatrix);
+        float sky = 1.0-smoothstep(-.75,.12,eye.z);
+        float backlight = sky*(1.0-smoothstep(.48,.85,deposit));
+        diffuseColor.a += (1.0-diffuseColor.a)*.33*backlight;
+        outgoingLight += vec3(.64,.73,.76)*(.42+.64*scatter+.24*edgeMist+1.12*backlight);
+      }
       #include <opaque_fragment>
     `);
   };

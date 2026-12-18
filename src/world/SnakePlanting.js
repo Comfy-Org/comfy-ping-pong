@@ -5,6 +5,7 @@ const bladeShapes = [
   { turn: 0.59, bend: 0.11, sway: 0.073 },
   { turn: -1.12, bend: 0.19, sway: -0.12 },
   { turn: 1.37, bend: 0.23, sway: 0.057 },
+  { turn: -.74, bend: .28, sway: .086 },
 ];
 
 function bladeGeometry(shape, tile) {
@@ -164,7 +165,16 @@ export function addSnakePlanting(group, beds, random) {
         pose.scale.set(0.68 + spread*0.38 + random()*0.28,
           height * (0.98 - spread*0.44 + (random()-0.5)*0.17), 0.57 + random()*0.48);
         pose.updateMatrix();
-        blades[Math.floor(random()*blades.length)].push(pose.matrix.clone());
+        // IMG_0210 shows an occasional broader, silver-mottled outer leaf
+        // among the upright dark blades. Keep it below the high green tips.
+        const greenForm=Math.floor(random()*3);
+        const paleOuter=j===6 && (i+Math.round(bed.x*2))%3===0;
+        if(paleOuter){
+          pose.scale.x*=1.17;
+          pose.scale.y*=.84;
+          pose.updateMatrix();
+        }
+        blades[paleOuter ? 3 : greenForm].push(pose.matrix.clone());
       }
     }
   }

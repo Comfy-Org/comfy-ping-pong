@@ -392,6 +392,20 @@ export class Lobby {
                        *smoothstep(-.26,.55,wallHit.y)*(1.-smoothstep(4.12,4.83,wallHit.y));
             reflectedLight.indirectSpecular+=vec3(.89,.86,.76)*panel*(.018+.49*pow(1.-facing,2.7));
           }
+          // Two openings admit low sunlight onto the deep cheek nearest
+          // reception in IMG_0211. Project the slots in room coordinates so
+          // their footprints stay on the wood as the observer moves.
+          float cheekZ=vProbePosition.z-3.96;
+          float across=vProbePosition.x+.42*cheekZ-3.067;
+          float height=vProbePosition.y-.68*cheekZ;
+          float slotDistance=min(abs(height-.42),abs(height-.157));
+          float slots=(1.-smoothstep(.10,.19,abs(across)))
+                     *(1.-smoothstep(.014,.055,slotDistance))
+                     *(1.-smoothstep(.15,.25,abs(cheekZ)));
+          vec3 roomNormal=inverseTransformDirection(normal,viewMatrix);
+          float sunPatch=slots*smoothstep(.40,.89,roomNormal.x);
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(2.75,1.78,1.47)*sunPatch;
+          reflectedLight.indirectSpecular+=vec3(.18,.095,.081)*sunPatch*(1.-.55*facing);
           if(ray.y<-.025 && vProbePosition.x<${DIVIDER.x1+.3}){
             vec2 floorHit=vProbePosition.xz-ray.xz*vProbePosition.y/ray.y;
             vec2 uv=(floorHit-vec2(${LOBBY.minX.toFixed(3)},${LOBBY.minZ.toFixed(3)}))
@@ -1717,7 +1731,13 @@ export class Lobby {
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const corridorSteel=this._corridorProbe.apply(trough.clone(),{strength:.55,blur:2.5,normalWeight:.29});
-    corridorSteel.color.set('#606264');corridorSteel.roughness=.42;
+    // The long wall of each bed is brushed graphite steel in IMG_0210.
+    corridorSteel.color.set('#505357');
+    corridorSteel.map=brushedTexture();
+    corridorSteel.metalness=.55;
+    corridorSteel.roughness=.37;
+    const foldedSteel=new THREE.MeshStandardMaterial({name:'Folded trough rim',color:'#45464a',
+      roughness:.33,metalness:.53,envMap:this.reflections.environment('spear')});
     const snakeTrough = (x, z, len, alongX = true, finish=trough) => {
       const [w, d] = alongX ? [len, 0.50] : [0.50, len];
       this._box(w, 0.57, d, finish, x, 0, z);
@@ -1725,6 +1745,14 @@ export class Lobby {
       for (const side of [-1, 1]) {
         this._box(w, 0.055, rim, finish, x, 0.57, z + side * (d - rim) / 2);
         this._box(rim, 0.055, d - 2 * rim, finish, x + side * (w - rim) / 2, 0.57, z);
+      }
+      // IMG_0209/0210: a narrow, dark folded return separates the white
+      // river stones from the reflecting steel. Estimate its hem at 4 mm.
+      if(alongX){
+        for(const side of [-1,1]){
+          this._box(w,.004,rim+.003,foldedSteel,x,.625,z+side*(d-rim)/2,{cast:false});
+          this._box(rim+.003,.004,d-2*rim-.003,foldedSteel,x+side*(w-rim)/2,.625,z,{cast:false});
+        }
       }
       this._box(w - 2 * rim, 0.01, d - 2 * rim, gravel, x, 0.57, z, { cast: false });
       const bed={x,z,length:len,alongX};
@@ -2417,6 +2445,19 @@ export class Lobby {
     const panelMetal = new THREE.MeshStandardMaterial({ name: 'Spear canopy soffit', color: '#ada397',
       metalness: 0.50, roughness: 0.49, emissive: '#3a3229',
       envMap: this.reflections.environment('spear'), envMapIntensity: 0.50 });
+    // The underside reflects open sky looking out (IMG_0212) and the
+    // warmer entrance looking in (IMG_0208). The reflected direction on
+    // a horizontal sheet keeps those two appearances on the same finish.
+    panelMetal.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', `
+        vec3 canopyEye=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
+        vec3 canopyNormal=inverseTransformDirection(normal,viewMatrix);
+        float undersideAmount=smoothstep(.55,.97,-canopyNormal.y);
+        float skyWeight=1.-smoothstep(-.70,.40,canopyEye.z);
+        vec3 reflectedWash=mix(vec3(.187,.144,.098),vec3(.22,.277,.347),skyWeight);
+        outgoingLight=mix(outgoingLight,reflectedWash,undersideAmount*(.20+.60*skyWeight));
+        #include <opaque_fragment>`);
+    };
     const joint = new THREE.MeshStandardMaterial({ color: '#393631', roughness: 0.82 });
     const edge = new THREE.MeshStandardMaterial({ color: '#739397', roughness: 0.25 });
     const canopyGlass = this.reflections.glass('spear', { color: '#bad1d3',
@@ -2429,7 +2470,11 @@ export class Lobby {
     box(canopyW, 0.14, soffitDepth, joint, DOOR_MID, underside + 0.025, soffitZ);
     for (let i = 0; i < panelCount; i++) {
       const x = left + (i + 0.5) * panelWidth;
-      box(panelWidth - seam, 0.025, soffitDepth, panelMetal, x, underside, soffitZ);
+      // Folded edge strip, about 11 cm deep. The dark gasket and cross
+      // joints can be followed continuously above the entrance transom.
+      const fold=.11, gasket=.009;
+      box(panelWidth-seam,.025,soffitDepth-fold-gasket,panelMetal,x,underside,soffitZ-(fold+gasket)/2);
+      box(panelWidth-seam,.026,fold,panelMetal,x,underside-.001,fasciaZ-fold/2);
       box(panelWidth - seam, y - underside, 0.045, panelMetal, x, underside, fasciaZ + 0.0225);
     }
     // The glass extends over the brick piers beyond the narrower metal soffit.
@@ -4130,8 +4175,8 @@ function corridorDaylight(bounds,sun) {
   const [sheet,ctx]=canvas(1024,288);
   const sx=sheet.width/(bounds.maxX-bounds.minX),sz=sheet.height/(bounds.maxZ-bounds.minZ);
   ctx.fillStyle='#000';ctx.fillRect(0,0,sheet.width,sheet.height);
-  function band(x0,near,far,nearWidth,farWidth,level){
-    const x1=x0+(far-near)*sun.x/sun.z;
+  function band(x0,near,far,nearWidth,farWidth,level,slope=sun.x/sun.z){
+    const x1=x0+(far-near)*slope;
     const at=(x,d)=>[(x-bounds.minX)*sx,d*sz];
     const a=at(x0,near),b=at(x1,far);
     const wash=ctx.createLinearGradient(...a,...b);
@@ -4145,7 +4190,9 @@ function corridorDaylight(bounds,sun) {
   }
   band(-5.13,.30,1.91,.33,.54,1);
   band(-2.94,.26,1.64,.025,.050,.88);
-  band(1.42,.32,1.83,.017,.045,.96);
+  // Project the ends of the near slash onto the walkway using the glass
+  // opening for scale. Its skew and 2–4 cm width are photo estimates.
+  band(3.77,.21,1.82,.018,.042,1,-.61);
   return tex(sheet,false);
 }
 
