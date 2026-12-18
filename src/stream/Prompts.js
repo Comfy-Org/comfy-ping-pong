@@ -7,11 +7,21 @@
  * waterfront and one for the avatar, and every so often the next three take their place, so the
  * panel isn't saying the same three all day.
  *
- * Each is something that works if it's typed as it stands: the chat service reads it by its rules
- * alone as an idea in its own fixed words (tests/chat-test.mjs checks every one against
- * server/chat/ideas.mjs). And each is put through the stream's two checks before it's shown, like
- * every other line (stream/Queue.js: line): no address, no number but a pier's, nothing of indoors.
- * One that didn't pass would be left out, not rewritten.
+ * The things are all of the kind that comes and goes: people, animals, what's being carried or
+ * ridden, boats and streetcars, the weather. Never a permanent one, a bench or a fountain or a
+ * street lamp: what's really on a pier isn't chat's to change, so the chat service sends a
+ * suggestion for one of those to Matt and not to the vote (server/chat/words.mjs: FIXTURES), and
+ * the panel doesn't ask for what it would turn away.
+ *
+ * Each is something that works if it's typed as it stands, so each is an asking ("add gulls on
+ * Pier 7", not "gulls on Pier 7": the chat service's decision model takes a bare "gulls on Pier 7"
+ * for chatter, and it isn't counted). The chat service reads it by its rules as an idea in its own
+ * fixed words, not one for Matt, and its model takes it for a suggestion with nothing flagged
+ * (tests/chat-test.mjs checks every one both ways, against server/chat/ideas.mjs and against the
+ * model itself; so there's none about pelicans, which that model takes offence at whatever is said
+ * of them). And each is put through the stream's two checks before it's shown, like every other
+ * line (stream/Queue.js: line): no address, no number but a pier's, nothing of indoors. One that
+ * didn't pass would be left out, not rewritten.
  *
  * What's been built already isn't suggested: an ability the avatar has (stream/Emotes.js: dancing),
  * and anything chat has picked that's built or waiting to be (`has`: the words a title for the same
@@ -27,35 +37,35 @@ import { builtAs } from './Emotes.js';
 export const PROMPTS = Object.freeze({ every: 24, fade: 0.45, details: 2, abilities: 1, most: 40 });
 
 /**
- * The bank. `say`: what's shown, as someone might type it. `has`: what the chat service's title for
- * it has in it, in small letters ("Add a bench at the Ferry Building": 'bench', 'ferry building').
+ * The bank. `say`: what's shown, as someone might type it (an asking: "add …", "teach the avatar …"). `has`: what the chat service's title for
+ * it has in it, in small letters ("Add a ferry at Alcatraz Landing": 'ferry', 'alcatraz landing').
  */
 export const PROMPT_BANK = Object.freeze({
   details: [
-    { say: 'a bench by the Ferry Building', has: ['bench', 'ferry building'] },
-    { say: 'gulls on Pier 7', has: ['seagull', 'pier 7'] },
-    { say: 'sea lions at Pier 39', has: ['sea lion', 'pier 39'] },
-    { say: 'string lights along the Embarcadero', has: ['lights', 'embarcadero'] },
-    { say: 'a street musician in Harry Bridges Plaza', has: ['street musician', 'harry bridges plaza'] },
-    { say: 'a food cart outside the Exploratorium', has: ['food cart', 'exploratorium'] },
-    { say: 'pelicans at Pier 9', has: ['pelican', 'pier 9'] },
-    { say: 'a kite over Rudy Park', has: ['kite', 'rudy park'] },
-    { say: 'kayaks by Pier 1', has: ['kayak', 'pier 1'] },
-    { say: 'palm trees along the Embarcadero', has: ['palm tree', 'embarcadero'] },
-    { say: 'a fountain in Harry Bridges Plaza', has: ['fountain', 'harry bridges plaza'] },
-    { say: 'fog rolling over Pier 7', has: ['fog', 'pier 7'] },
-    { say: 'a dog at the bocce courts', has: ['dog', 'bocce courts'] },
-    { say: 'sailboats by Pier 23', has: ['sailboat', 'pier 23'] },
-    { say: 'a streetcar at the Ferry Building', has: ['streetcar', 'ferry building'] },
-    { say: 'picnic tables in Rudy Park', has: ['picnic table', 'rudy park'] },
-    { say: 'bike racks outside the Aquarium', has: ['bike rack', 'aquarium'] },
-    { say: 'flowers at Pier 35', has: ['planter', 'pier 35'] },
-    { say: 'joggers along the Embarcadero', has: ['jogger', 'embarcadero'] },
-    { say: 'people fishing on Pier 3', has: ['angler', 'pier 3'] },
-    { say: 'balloons at Pier 39', has: ['balloon', 'pier 39'] },
-    { say: 'lanterns at Alcatraz Landing', has: ['street lamp', 'alcatraz landing'] },
-    { say: 'umbrellas outside the Exploratorium', has: ['umbrella', 'exploratorium'] },
-    { say: 'pigeons in Harry Bridges Plaza', has: ['pigeon', 'harry bridges plaza'] },
+    { say: 'add a ferry at Alcatraz Landing', has: ['ferry', 'alcatraz landing'] },
+    { say: 'add gulls on Pier 7', has: ['seagull', 'pier 7'] },
+    { say: 'add sea lions at Pier 39', has: ['sea lion', 'pier 39'] },
+    { say: 'add clouds over the Ferry Building', has: ['cloud', 'ferry building'] },
+    { say: 'add a busker in Harry Bridges Plaza', has: ['street musician', 'harry bridges plaza'] },
+    { say: 'add a taco truck by the Exploratorium', has: ['food cart', 'exploratorium'] },
+    { say: 'add a coffee cart at Pier 9', has: ['food cart', 'pier 9'] },
+    { say: 'add a kite over Rudy Park', has: ['kite', 'rudy park'] },
+    { say: 'add kayaks by Pier 1', has: ['kayak', 'pier 1'] },
+    { say: 'add cyclists rolling by Pier 5', has: ['cyclist', 'pier 5'] },
+    { say: 'add a black cat by Pier 17', has: ['cat', 'pier 17'] },
+    { say: 'add fog rolling over Pier 7', has: ['fog', 'pier 7'] },
+    { say: 'add a dog at the bocce courts', has: ['dog', 'bocce courts'] },
+    { say: 'add sailboats by Pier 23', has: ['sailboat', 'pier 23'] },
+    { say: 'add a streetcar at the Ferry Building', has: ['streetcar', 'ferry building'] },
+    { say: 'add puddles at Pier 35', has: ['puddle', 'pier 35'] },
+    { say: 'add waves rolling in at Pier 29', has: ['wave', 'pier 29'] },
+    { say: 'add a yellow bike at Broadway', has: ['bicycle', 'broadway'] },
+    { say: 'add joggers along the Embarcadero', has: ['jogger', 'embarcadero'] },
+    { say: 'add people fishing on Pier 3', has: ['angler', 'pier 3'] },
+    { say: 'add balloons at Pier 39', has: ['balloon', 'pier 39'] },
+    { say: 'add pedestrians on Fog Bridge', has: ['pedestrian', 'fog bridge'] },
+    { say: 'add umbrellas outside the Exploratorium', has: ['umbrella', 'exploratorium'] },
+    { say: 'add pigeons in Harry Bridges Plaza', has: ['pigeon', 'harry bridges plaza'] },
   ],
   abilities: [
     { say: 'teach the avatar to juggle', has: ['juggle'] },

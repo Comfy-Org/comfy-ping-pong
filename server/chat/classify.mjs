@@ -16,7 +16,7 @@
  */
 import { BANDS } from './config.mjs';
 import { INJECTS, SPAMS, PLACES, rude } from './words.mjs';
-import { fixed, ability } from './ideas.mjs';
+import { parts, ability } from './ideas.mjs';
 
 /**
  * What the model is told about where the message was typed. (It reads this with the message; none
@@ -88,8 +88,9 @@ export const alone = (text) => ({ source: 'a message typed in the chat of a live
  *   injection, spam, offensive   '' or what tripped it: the message is dropped
  *   question                     it's plainly worded as a question for information ("how do I…?")
  *   placed                       it names a place on the map, so it isn't off-topic
- *   fixed                        it's nothing but fixed parts and the words of asking (ideas.mjs: fixed):
- *                                there's no room in it for a name, a link or an instruction
+ *   fixed                        it's nothing but fixed parts and the words of asking (ideas.mjs: parts):
+ *                                there's no room in it for a name, a link or an instruction. (So is
+ *                                one for a permanent fixture: what's done with that isn't decided here.)
  *   avatar                       it asks for one of the avatar's abilities (ideas.mjs: ability), so it
  *                                isn't off-topic
  *   ability                      and it's that and the words of asking, nothing else ("dance", "teach
@@ -112,7 +113,7 @@ export function screen(text) {
         (/^\s*(?:can|could|would|will|shall)\b/i.test(s) && !/\b(?:add|put|make|get|have|place|build|show|more|change|give|see|include)\b/i.test(s) && !able?.asked)) &&
       /\?\s*$/.test(s),
     placed: PLACES.some((p) => p.re.test(low)),
-    fixed: fixed(s) !== null,
+    fixed: parts(s) !== null,
     avatar: !!able,
     ability: !!able?.asked,
   };

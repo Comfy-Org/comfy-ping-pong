@@ -14,7 +14,9 @@
  *   real      no real people, no logos, no brands
  *
  * and it can be written as a brief from fixed parts (ideas.mjs: fixed; a thing for the street, or an
- * ability for the avatar), and auto-building isn't
+ * ability for the avatar), and it isn't for something permanent (words.mjs: FIXTURES: a bench, a
+ * fountain, a street lamp: no suggestion for one gets as far as a vote now, and one that was on the
+ * board from before isn't built either), and auto-building isn't
  * paused (the PAUSE file), and today's cap hasn't been reached. Anything else goes to "needs Matt".
  *
  * "Built" here means a brief is written to a file and the build is logged. Nothing is sent to
@@ -27,7 +29,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import path from 'node:path';
 import { AUTO, BANDS, FILES } from './config.mjs';
 import { DELETES, WRITES, OUTSIDE, EXPANDS, named, strayPier } from './words.mjs';
-import { fixed as fixedParts } from './ideas.mjs';
+import { fixed as fixedParts, fixtures, fixtureWhy } from './ideas.mjs';
 import { upstairs, addressed } from '../../src/stream/Discreet.js';
 
 /**
@@ -81,9 +83,12 @@ export async function check(idea, ask, clear = BANDS.winner) {
   }
   for (const k of Object.keys(CHECKS)) if (checks[k].rule) reasons.push(`${WHY[k]} ("${checks[k].rule}")`);
 
+  // Nothing permanent is built from chat (an idea that was on the board before that was the rule, say).
+  const kept = fixtures(idea.key || idea.canon?.key);
+  if (kept.length) reasons.push(fixtureWhy(kept));
   // It has to be sayable in fixed parts, or there's no brief to write.
-  const fixed = idea.canon && fixedParts(said[0])?.key === idea.canon.key ? idea.canon : null;
-  if (!fixed) reasons.push("it can't be written as a brief from the fixed parts");
+  const fixed = !kept.length && idea.canon && fixedParts(said[0])?.key === idea.canon.key ? idea.canon : null;
+  if (!fixed && !kept.length) reasons.push("it can't be written as a brief from the fixed parts");
 
   // By the model: what was first typed.
   try {
@@ -190,16 +195,31 @@ export class Builder {
    * log of builds stays as it is. Returns the names of the files that were moved.
    */
   retire(title) {
+    return this._aside((b) => b.title === title, 'built').map((b) => path.basename(b.file));
+  }
+
+  /**
+   * Briefs that were written and mustn't be built from after all (service.mjs: _held: they're for
+   * something permanent, from before that was Matt's to decide) are put aside too, in briefs/held/.
+   * `is(title)`: is this one of them? Returns [{ title, file }] for the files that were moved (`file`
+   * from the private folder: 'briefs/held/…').
+   */
+  hold(is) {
+    return this._aside((b) => typeof b.title === 'string' && is(b.title), 'held');
+  }
+
+  /** The briefs of the builds `which` picks out, where they're still waiting, are moved into briefs/`folder`/: [{ title, file }]. */
+  _aside(which, folder) {
     const moved = [];
     for (const b of this.log()) {
-      if (b.title !== title || typeof b.brief !== 'string') continue;
+      if (typeof b.brief !== 'string' || !which(b)) continue;
       const from = path.join(this.dir, b.brief);
       if (!existsSync(from)) continue;
-      const aside = path.join(this.dir, FILES.briefs, 'built');
+      const aside = path.join(this.dir, FILES.briefs, folder);
       try {
         mkdirSync(aside, { recursive: true });
         renameSync(from, path.join(aside, path.basename(from)));
-        moved.push(path.basename(from));
+        moved.push({ title: b.title, file: path.join(FILES.briefs, folder, path.basename(from)) });
       } catch {}
     }
     return moved;

@@ -1,9 +1,11 @@
 /**
  * The words the chat service goes by. Three kinds:
  *
- *   the fixed parts   things that can be added (OBJECTS), where (PLACES), how many, and a few plain
- *                     adjectives. A brief for the builder is made of these and nothing else, so
- *                     nothing anyone typed in chat is ever in one (ideas.mjs: canon; winner.mjs: brief)
+ *   the fixed parts   things that can be added (OBJECTS: what comes and goes on a street), where
+ *                     (PLACES), how many, and a few plain adjectives. A brief for the builder is
+ *                     made of these and nothing else, so nothing anyone typed in chat is ever in
+ *                     one (ideas.mjs: canon; winner.mjs: brief). And the things that are known but
+ *                     aren't chat's to add (FIXTURES: what's permanent), which are Matt's
  *   the rules         what a winner may not do without Matt: go outside the map, delete something,
  *                     put chat's words on a sign or a wall, bring in a real person, a logo or a brand
  *   the screens       what's plainly spam, or an instruction meant for a machine, or not fit to put
@@ -14,12 +16,19 @@
  */
 
 /**
- * [one, many, how chat says it, what a one-line summary calls them (if not `many`)]. Looked for in
- * this order, each in what the ones before have left: "palm tree" before "tree". The ways of saying
- * it are where two suggestions that mean the same thing become the same idea: "somewhere to sit"
- * is a bench, "gulls" are seagulls.
+ * The things a suggestion can be about. Each is [one, many, how chat says it, what a one-line summary
+ * calls them (if not `many`)]. The ways of saying it are where two suggestions that mean the same
+ * thing become the same idea: "somewhere to sit" is a bench, "gulls" are seagulls. There are two
+ * lists of them, and which list a thing is on is what becomes of a suggestion for it.
+ *
+ * FIXTURES are what's permanent: street furniture, planting, things of stone and iron. The real
+ * waterfront either has one there or it hasn't, and that isn't for a vote in chat to settle: a
+ * fountain can't be dropped onto Pier 7. They're known all the same, so that a suggestion for one
+ * is read for what it is ("bike racks" aren't bicycles, "picnic benches" aren't benches) and goes
+ * where it should: onto the "needs Matt" list, in the service's own fixed words. Never onto the
+ * board, into a vote or into a brief (ideas.mjs: present, fixed; winner.mjs: check).
  */
-export const OBJECTS = [
+export const FIXTURES = [
   ['palm tree', 'palm trees', /\bpalm(?: ?trees?)?\b|\bpalms\b/],
   ['tree', 'trees', /\btrees?\b/],
   ['picnic table', 'picnic tables', /\bpicnic (?:tables?|benches|bench)\b/],
@@ -28,6 +37,19 @@ export const OBJECTS = [
   ['string of lights', 'strings of lights', /\b(?:string|fairy|festoon) ?lights?\b/, 'string lights'],
   ['street lamp', 'street lamps', /\b(?:street ?)?lamps?(?: ?posts?)?\b|\bstreet ?lights?\b|\blanterns?\b/],
   ['bike rack', 'bike racks', /\b(?:bike|bicycle) ?(?:racks?|parking|stands?)\b|\b(?:somewhere|a place|places|a spot) to (?:lock|park|leave)(?: up)? (?:my |your |a |the )?(?:bikes?|bicycles?)\b/],
+  ['fountain', 'fountains', /\b(?:water |drinking )?fountains?\b|\bwater features?\b/],
+  ['trash can', 'trash cans', /\b(?:trash|garbage|rubbish|litter) ?(?:cans?|bins?)\b/],
+  ['mailbox', 'mailboxes', /\bmail ?box(?:es)?\b/],
+  ['fire hydrant', 'fire hydrants', /\b(?:fire ?)?hydrants?\b/],
+  ['bollard', 'bollards', /\bbollards?\b/],
+];
+
+/**
+ * OBJECTS are what comes and goes: people out on the street, animals, what's wheeled or carried in,
+ * boats and transit, the weather. These are chat's: suggested, voted on, and built without asking
+ * if they pass everything else (winner.mjs).
+ */
+export const OBJECTS = [
   ['bicycle', 'bicycles', /\bbikes?\b|\bbicycles?\b/],
   ['seagull', 'seagulls', /\b(?:sea ?)?gulls?\b|\bsea ?birds?\b/],
   ['pigeon', 'pigeons', /\bpigeons?\b/],
@@ -36,15 +58,10 @@ export const OBJECTS = [
   ['food cart', 'food carts', /\b(?:food|coffee|hot ?dog|taco|ice ?cream|pretzel|churro|snack|fruit|lemonade) ?(?:carts?|trucks?|stands?|stalls?|kiosks?|vendors?|sellers?)\b|\bhot ?dogs?\b|\bstreet food\b/],
   ['dog', 'dogs', /\bdogs?\b|\bdoggos?\b|\bpupp(?:y|ies)\b/],
   ['cat', 'cats', /\bcats?\b|\bkittens?\b/],
-  ['fountain', 'fountains', /\b(?:water |drinking )?fountains?\b|\bwater features?\b/],
   ['umbrella', 'umbrellas', /\bumbrellas?\b|\bparasols?\b/],
   ['kite', 'kites', /\bkites?\b/],
   ['kayak', 'kayaks', /\bkayaks?\b|\bcanoes?\b/],
   ['sailboat', 'sailboats', /\bsail ?boats?\b|\bboats?\b/],
-  ['trash can', 'trash cans', /\b(?:trash|garbage|rubbish|litter) ?(?:cans?|bins?)\b/],
-  ['mailbox', 'mailboxes', /\bmail ?box(?:es)?\b/],
-  ['fire hydrant', 'fire hydrants', /\b(?:fire ?)?hydrants?\b/],
-  ['bollard', 'bollards', /\bbollards?\b/],
   ['street musician', 'street musicians', /\bbuskers?\b|\b(?:street )?musicians?\b|\bguitarists?\b|\bsax(?:ophone)? players?\b|\b(?:someone|somebody|a guy|a person) (?:playing|busking)(?: (?:a |the )?(?:guitar|sax|saxophone|violin|music))?\b/],
   ['jogger', 'joggers', /\bjoggers?\b|\brunners?\b|\b(?:people|someone|somebody|folks) (?:out )?(?:jogging|running)\b/],
   ['angler', 'anglers', /\bfisherm[ae]n\b|\banglers?\b|\b(?:people|someone|somebody|folks|a guy|a person) fishing\b/],
@@ -58,6 +75,13 @@ export const OBJECTS = [
   ['cyclist', 'cyclists', /\bcyclists?\b/],
   ['pedestrian', 'pedestrians', /\bpedestrians?\b|\bpassers?[- ]?by\b/],
 ];
+
+/**
+ * All of them, in the order they're looked for, each in what the ones before have left: the
+ * fixtures first ("bike racks" before "bikes", "street lights" before anything else of the
+ * street's), and "palm tree" before "tree".
+ */
+export const THINGS = [...FIXTURES, ...OBJECTS];
 
 /**
  * What the avatar (the character on the walk) could be taught: a move, an emote, something to ride.

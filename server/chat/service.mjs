@@ -17,7 +17,11 @@
  *                       (about a second a message). The line is short and taken a few at a time;
  *                       when it's full, one of those waiting, any of them, is let go for each
  *                       that comes (config.mjs: QUEUE). Hearing the next thing never waits.
- *   the model's verdict   accept   onto the backlog, like with like by what's meant (ideas.mjs)
+ *   the model's verdict   accept   onto the backlog, like with like by what's meant (ideas.mjs).
+ *                                  Unless it's for something permanent (a bench, a fountain, a
+ *                                  street lamp: words.mjs, FIXTURES): that's read for what it is
+ *                                  and goes onto the "needs Matt" list in fixed words, never the
+ *                                  backlog, a vote or a brief
  *                         drop     flagged; forgotten
  *                         review   onto the "needs Matt" list, and not the backlog
  *                         ignore   chatter or a question
@@ -52,7 +56,7 @@ import path from 'node:path';
 import { AUTO, BACKLOG, BUILT, EMOTE, FILES, FLOOD, MEANING, PATHS, QUEUE, RATE, VOTE } from './config.mjs';
 import { classify, screen, brief as numbers } from './classify.mjs';
 import { ACKS, command } from './emotes.mjs';
-import { Board, present, ability } from './ideas.mjs';
+import { Board, present, ability, canon, fixtures, fixtureWhy } from './ideas.mjs';
 import { ABILITIES } from './words.mjs';
 import { decide } from './jev.mjs';
 import { ballot, Rounds } from './vote.mjs';
@@ -149,9 +153,10 @@ export class Service {
      * there). dropped: flagged. ignored: chatter and questions. review: for Matt. flooded, limited:
      * not read, from someone saying a lot, or whose idea was just counted. shed: let go unread
      * because the line was full or they'd waited too long. again: asking for what chat's already
-     * picked. asked: put to the model.
+     * picked. asked: put to the model. fixtures: suggestions for something permanent, which went to
+     * Matt (each time one was made, however many times it's on his list).
      */
-    this.counts = { heard: 0, votes: 0, accepted: 0, merged: 0, dropped: 0, review: 0, ignored: 0, flooded: 0, limited: 0, shed: 0, again: 0, asked: 0, commands: 0, cooled: 0, built: 0, ...saved?.counts };
+    this.counts = { heard: 0, votes: 0, accepted: 0, merged: 0, dropped: 0, review: 0, ignored: 0, flooded: 0, limited: 0, shed: 0, again: 0, asked: 0, commands: 0, cooled: 0, built: 0, fixtures: 0, ...saved?.counts };
     /**
      * The last thing chat made the avatar do, and when another may be: { id, cmd, at, until } (ms), or
      * null. commands: taken. cooled: typed too soon after one, and ignored. built: asked for what's
@@ -396,6 +401,44 @@ export class Service {
     this.dirty = true;
   }
 
+  /**
+   * Nothing permanent is built from chat (words.mjs: FIXTURES), and that goes for what was on the
+   * board or picked before it was the rule. An open idea for one leaves the board for Matt's list.
+   * A pick of one that was waiting to be built is held. And a brief that was written for one and is
+   * still waiting is put aside (briefs/held/; nothing's deleted), with a line on his list. An idea
+   * that's in a vote that's open is left to the vote: if it wins, it's his then (winner.mjs:
+   * check), and if it loses it's his the next time this looks. Looked at when the service starts,
+   * now and then, and before every round opens, so no such idea is ever put to a new vote.
+   */
+  _held(now) {
+    for (const idea of this.board.ideas) {
+      const names = idea.state === 'open' ? fixtures(idea.key) : [];
+      if (!names.length) continue;
+      // (Nor one whose vote is being settled this moment: _won has it.)
+      if (this.settling || (this.rounds.open && this.rounds.round.options.some((o) => o.idea === idea.id))) continue;
+      this.board.close(idea, 'review', now);
+      this._forMatt({ time: now, kind: 'idea', title: idea.title, key: idea.key, said: idea.said, why: `${fixtureWhy(names)} (it was on the board from before that was the rule)`, fixture: names, supporters: Board.points(idea) });
+      this.say(`"${idea.title}" is for something permanent (${names.join(', ')}): off the board, and on the list for Matt`);
+      this.dirty = true;
+    }
+    const kept = (title) => (typeof title === 'string' && canon(title)?.fixture ? fixtures(canon(title).key) : []);
+    const p = this.picked;
+    const waiting = p?.state === 'queued' && kept(p.title).length > 0;
+    if (waiting) this.picked = { ...p, state: 'held' };
+    // (The briefs are looked through once: none can be written for one now.)
+    const aside = this.swept ? [] : this.builder.hold((title) => kept(title).length > 0);
+    this.swept = true;
+    for (const b of aside) {
+      this._forMatt({ time: now, kind: 'brief', title: b.title, why: `${fixtureWhy(kept(b.title))} (its brief was written before that was the rule: put aside in ${b.file}, and nothing is built from it)`, fixture: kept(b.title) });
+      this.say(`"${b.title}" is for something permanent: its brief is put aside (${b.file}), and it's on the list for Matt`);
+    }
+    if (waiting && !aside.some((b) => b.title === p.title)) {
+      this._forMatt({ time: now, kind: 'winner', title: p.title, why: `${fixtureWhy(kept(p.title))} (it was picked before that was the rule)`, fixture: kept(p.title), round: p.round, votes: p.votes, total: p.total });
+      this.say(`"${p.title}" is for something permanent: it isn't waiting to be built any more, and it's on the list for Matt`);
+    }
+    if (waiting || aside.length) this.dirty = true;
+  }
+
   /** Has an idea of theirs been counted too lately for another to be? */
   _limited(who, time) {
     const last = this.counted.get(who);
@@ -485,7 +528,8 @@ export class Service {
     let idea = null;
     let merged = false;
     if (outcome === 'accept') {
-      const shown = verdict.shown ?? present(text);
+      if (!verdict.shown) verdict = { ...verdict, shown: present(text) };
+      const shown = verdict.shown;
       if (shown.review) {
         outcome = 'review';
         why = shown.review;
@@ -529,17 +573,30 @@ export class Service {
     if (outcome === 'drop') this.counts.dropped++;
     if (outcome === 'ignore') this.counts.ignored++;
     if (outcome === 'drop' || outcome === 'ignore') this.lap.filtered++;
+    // (Something permanent, a bench or a fountain: it's Matt's whatever else is thought of it, and his list says that first.)
+    const kept = outcome === 'review' ? (verdict.shown?.fixture ?? null) : null;
+    if (kept) {
+      this.counts.fixtures++;
+      if (why !== verdict.shown.review) why = `${verdict.shown.review} (and: ${why})`;
+    }
     // (For Matt once, however many say it, and however many ways.)
-    if (outcome === 'review' && !this._waiting(text, verdict.shown)) this._forMatt({ time, kind: 'message', text, why, numbers: verdict.numbers ?? null, ...(verdict.shown?.key ? { idea: verdict.shown.title, key: verdict.shown.key } : {}), times: 1 });
+    if (outcome === 'review' && !this._waiting(text, verdict.shown)) {
+      this._forMatt({ time, kind: 'message', text, why, numbers: verdict.numbers ?? null, ...(verdict.shown?.key ? { idea: verdict.shown.title, key: verdict.shown.key } : {}), ...(kept ? { fixture: kept } : {}), times: 1 });
+      if (kept) this.say(`"${verdict.shown.title}" is for something permanent (${kept.join(', ')}): on the list for Matt, not the board`);
+    }
     this._decided({ time, who, text, outcome, why, flags: verdict.flags, idea: idea?.id, merged, numbers: verdict.numbers, rules: verdict.rules, ...(via ? { platform: via } : {}) });
     this.dirty = true;
     return { type: outcome, why, flags: verdict.flags ?? [], idea, merged, ...(outcome === 'built' ? { cmd: verdict.cmd } : {}) };
   }
 
-  /** Is this already waiting for Matt (the same words, or the same idea in others)? If so it's one more time for that, not another to read. */
+  /**
+   * Is this already waiting for Matt (the same words, or the same idea in others; or it's for a
+   * fixture that's on his list as an idea taken off the board)? If so it's one more time for that,
+   * not another to read.
+   */
   _waiting(text, shown) {
     const key = plain(text);
-    const there = this.review.slice(-80).find((e) => e.kind === 'message' && (plain(e.text) === key || (shown?.key && e.key === shown.key)));
+    const there = this.review.slice(-80).find((e) => (e.kind === 'message' && (plain(e.text) === key || (shown?.key && e.key === shown.key))) || (e.kind === 'idea' && shown?.fixture && e.key === shown.key));
     if (!there) return false;
     there.times = (there.times ?? 1) + 1;
     this.reviewed = true;
@@ -607,6 +664,7 @@ export class Service {
     if (now - this.tidied >= TIDY * 1000) {
       this.tidied = now;
       this._retire(now);
+      this._held(now);
       const went = this.board.tidy(now, r.open ? r.round.options.map((o) => o.idea) : []);
       if (went) {
         this.dirty = true;
@@ -614,6 +672,8 @@ export class Service {
       }
     }
     if (!this.settling && r.due(now)) {
+      // (Whatever's left on the board from before that's Matt's to decide goes to him first.)
+      this._held(now);
       const top = this.board.top(r.settings.options, now);
       if (top.length >= r.settings.least) {
         const round = r.start(top, now);
@@ -706,7 +766,8 @@ export class Service {
   /** What the page is given. */
   shown(now = Date.now()) {
     const open = this.board.top(Infinity, now);
-    const built = this.builder.log().filter((b) => Date.parse(b.time) >= (this.began ?? now));
+    // (Not one that was written up and held back after: a brief for something permanent, from before those were Matt's.)
+    const built = this.builder.log().filter((b) => Date.parse(b.time) >= (this.began ?? now) && !canon(b.title)?.fixture);
     const c = this.counts;
     const a = this.action;
     return {
