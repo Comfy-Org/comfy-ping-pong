@@ -1,6 +1,7 @@
 // OSM 1217947941/49 and 1452729729 join the garden refuge to the lower court.
 // Paint, tactile pads and parking entrances follow the April 2022 panorama
 // uHkQ5HKbNlqOrU9vsOcW5g and the aerial. The connecting grade is estimated.
+import * as THREE from 'three';
 import {allowFootprint} from './WalkableFootprint.js';
 import {turned} from './WaterfrontFixtures.js';
 import {offsetPath} from './MissionCrossing.js';
@@ -34,10 +35,83 @@ export function allowParkingWalk(extend,point,obstacle){
   for(const [x,d] of signPosts)obstacle(x,d,.095,'Pickup traffic sign');
 }
 
+// The reference shows yellow paint worn through to the asphalt, with more
+// pigment left in the white hatching. Both use the same world-space chip scale.
+function crossingPaint(white,yellow){
+  const wear=new THREE.TextureLoader().load(new URL('./textures/pier-27-paint-wear.webp',import.meta.url).href);
+  wear.colorSpace=THREE.SRGBColorSpace;
+  wear.wrapS=wear.wrapT=THREE.RepeatWrapping;
+  wear.repeat.setScalar(1/1.48);
+  wear.anisotropy=8;
+  for(const paint of [white,yellow]){
+    paint.map=wear;
+    paint.emissiveMap=wear;
+    paint.userData.groundTiling=true;
+  }
+  white.alphaTest=.10;
+  yellow.alphaTest=.53;
+}
+
+function parkingLamp(batch,w,m,base){
+  const box=(material,left,right,lo,hi,back,front)=>w.box(material,left,right,base+lo,base+hi,back,front);
+  const at=(x,y,d)=>w.point(x,base+y,d);
+  // Square plinth with a bevel leading to the bolted foot of the tapered pole.
+  box(m.concrete,-.32,.32,-.08,.987,-.32,.32);
+  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
+  for(let i=0;i<4;i++){
+    const [x,d]=corners[i],[u,v]=corners[(i+1)%4];
+    batch.quad(m.concrete,at(.32*x,.987,.32*d),at(.32*u,.987,.32*v),
+      at(.296*u,1.02,.296*v),at(.296*x,1.02,.296*d));
+  }
+  batch.quad(m.concrete,...corners.map(([x,d])=>at(.296*x,1.02,.296*d)));
+  box(m.dark,-.192,.192,1.02,1.064,-.192,.192);
+  for(const [x,d] of corners){
+    const [wx,,wz]=at(x*.146,0,d*.146);
+    turned(batch,m.silver,wx,wz,[[base+1.064,.024],[base+1.086,.024],[base+1.091,.017],[base+1.091,0]],6);
+  }
+  const [wx,,wz]=at(0,0,0);
+  turned(batch,m.silver,wx,wz,[[base+1.064,.135],[base+1.14,.12],[base+6.37,.075],[base+6.43,.073]],12);
+  box(m.dark,-.44,.44,6.32,6.39,-.044,.044);
+  // Each shallow housing widens below its cap. The lens is set inside a dark rim.
+  for(const side of [-.47,.47]){
+    box(m.silver,side-.155,side+.155,6.42,6.45,-.176,.176);
+    for(let i=0;i<4;i++){
+      const [x,d]=corners[i],[u,v]=corners[(i+1)%4];
+      batch.quad(m.dark,at(side+.19*x,6.31,.217*d),at(side+.19*u,6.31,.217*v),
+        at(side+.155*u,6.42,.176*v),at(side+.155*x,6.42,.176*d));
+    }
+    for(const x of [side-.19,side+.153])box(m.dark,x,x+.037,6.285,6.31,-.217,.217);
+    for(const d of [-.217,.176])box(m.dark,side-.153,side+.153,6.285,6.31,d,d+.041);
+    box(m.lens,side-.153,side+.153,6.301,6.316,-.176,.176);
+    for(const d of [-.092,0,.092])box(m.silver,side-.153,side+.153,6.295,6.301,d-.005,d+.005);
+  }
+}
+
 export function buildParkingWalk(batch,ground,frame,local,point,solid,asphalt,tactile){
   const white=solid('#e4e6e1'),yellow=solid('#c9aa64');
   const silver=solid('#949f9e'),dark=solid('#606b6a'),concrete=solid('#b1b1a4');
   const lens=solid('#e4debd'),signBack=solid('#b4bcb9'),signBlue=solid('#406584');
+  crossingPaint(white,yellow);
+  const grain=new THREE.TextureLoader().load(new URL('./textures/aquarium-stair-aggregate.webp',import.meta.url).href);
+  grain.colorSpace=THREE.SRGBColorSpace;
+  grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
+  grain.repeat.setScalar(1/1.08);
+  grain.anisotropy=4;
+  concrete.map=grain;
+  concrete.userData={wallTiling:true,wallBasis:[frame.tx-frame.tz,frame.tx+frame.tz]};
+  concrete.color.set('#d5d4c9');
+  lens.emissive.set('#b5ac8d');
+  lens.emissiveIntensity=.42;
+
+  const plates=tactile.clone();
+  plates.map=tactile.map.clone();
+  plates.normalMap=new THREE.TextureLoader().load(new URL('./textures/pier-27-warning-domes.png',import.meta.url).href);
+  for(const map of [plates.map,plates.normalMap]){
+    map.wrapS=map.wrapT=THREE.RepeatWrapping;
+    map.repeat.setScalar(10);
+    map.rotation=-Math.atan2(frame.tz,frame.tx);
+    map.anisotropy=4;
+  }
   white.emissive.set('#565c62');yellow.emissive.set('#352d19');
   const worldRing=ring=>ring.map(([x,d])=>point(x,d));
   const vertex=(x,d,offset=0)=>frame.point(x,grade(x,d)+offset,-d);
@@ -82,15 +156,34 @@ export function buildParkingWalk(batch,ground,frame,local,point,solid,asphalt,ta
       line(white,[a,edge(a)],[b,edge(b)],.105);
     }
   }
+  // The outline follows a continuous curb radius. Adjacent pieces share
+  // both edges of the stripe, including at the four straight-to-arc joins.
   function roundedOutline(lo,hi){
-    const c=centre((lo+hi)/2),r=.38,ring=[];
+    const c=centre((lo+hi)/2),r=.38,inner=[],outer=[];
     for(const [x,d,angle] of [[hi-r,c+width-r,0],[lo+r,c+width-r,90],[lo+r,c-width+r,180],[hi-r,c-width+r,270]]){
       for(let i=0;i<=4;i++){
-        const theta=(angle+i*22.5)*Math.PI/180;ring.push([x+r*Math.cos(theta),d+r*Math.sin(theta)]);
+        const theta=(angle+i*22.5)*Math.PI/180,cs=Math.cos(theta),sn=Math.sin(theta);
+        inner.push([x+(r-.075)*cs,d+(r-.075)*sn]);
+        outer.push([x+(r+.075)*cs,d+(r+.075)*sn]);
       }
     }
-    ring.forEach((p,i)=>line(white,p,ring[(i+1)%ring.length],.15));
-    for(const x of [lo+.18,hi-.71])face(tactile,[[x,c-1.25],[x+.53,c-1.25],[x+.53,c+1.25],[x,c+1.25]],.023);
+    for(let i=0;i<inner.length;i++){
+      const j=(i+1)%inner.length;
+      face(white,[outer[i],outer[j],inner[j],inner[i]],.016);
+    }
+    // Four inset tactile plates per strip. Module size and fixings are
+    // estimated from the visible panel width and the pedestrian scale.
+    for(const x of [lo+.18,hi-.71]){
+      face(dark,[[x,c-1.25],[x+.53,c-1.25],[x+.53,c+1.25],[x,c+1.25]],.013);
+      for(let tile=0;tile<4;tile++){
+        const a=c-1.25+tile*.625+.004,b=a+.617;
+        face(plates,[[x+.005,a],[x+.525,a],[x+.525,b],[x+.005,b]],.019);
+        for(const u of [x+.029,x+.501])for(const v of [a+.029,b-.029]){
+          const r=.009;
+          face(dark,[[u-r,v],[u,v-r],[u+r,v],[u,v+r]],.020);
+        }
+      }
+    }
   }
   roundedOutline(-75.5,-67.4);roundedOutline(-63.5,-55.6);
   // Double yellow sweep where the through lane turns away from parking.
@@ -138,15 +231,6 @@ export function buildParkingWalk(batch,ground,frame,local,point,solid,asphalt,ta
     w.box(signBack,-.19,.19,y+1.75,y+2.25,-.045,.052);
     w.panel(signBlue,-.15,.15,y+1.82,y+2.17,.055);
   }
-  for(const [x,d] of lamps){
-    const base=grade(x,d),w=local(x,d,x+1,d);
-    w.box(concrete,-.32,.32,base,base+1.02,-.32,.32);
-    const [wx,wz]=point(x,d);
-    turned(batch,silver,wx,wz,[[base+1.02,.136],[base+1.12,.115],[base+6.37,.082]],12);
-    w.box(dark,-.56,.56,base+6.31,base+6.37,-.043,.043);
-    for(const side of [-.47,.47]){
-      w.box(silver,side-.17,side+.17,base+6.28,base+6.43,-.20,.20);
-      w.box(lens,side-.14,side+.14,base+6.26,base+6.28,-.16,.16);
-    }
-  }
+  const lampMaterials={silver,dark,concrete,lens};
+  for(const [x,d] of lamps)parkingLamp(batch,local(x,d,x+1,d),lampMaterials,grade(x,d));
 }
