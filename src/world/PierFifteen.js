@@ -2,6 +2,7 @@
 // 659132373 and 405280553. Heights and setbacks are fitted to the Port's June
 // 2024 street photograph (slide 18). NPS district nomination, section 7, p.133,
 // records two bays per wing, the gabled pavilion and the industrial sash.
+import { buildPier15LoadingGallery } from './Pier15LoadingGallery.js';
 import { allowMuseumEntrance, buildMuseumEntrance, museumEntranceZone } from './ExploratoriumEntrance.js';
 import { allowPier17Front, buildPier17Front, pier17FrontZone } from './PierSeventeen.js';
 import { addBuckyballColliders, buildBuckyball } from './Buckyball.js';
@@ -335,7 +336,7 @@ function shedRoof(batch, m) {
   }
 }
 
-function transitShed(batch,wall,m,parent){
+function transitShed(batch,wall,solid,m,parent){
   // Surveyed shoreline and shed perimeter. The stepped south wall and glass
   // sash are visible across the open slip from the approach at Pier 9.
   const ring=[[-565.62,15.47],[-564.31,15.49],[-555.95,36.51],[-564.32,36.86],
@@ -364,6 +365,10 @@ function transitShed(batch,wall,m,parent){
     const a=i===3?[-564.17,46.0]:ring[i],b=ring[(i+1)%ring.length];
     const w=wall(xy(b),xy(a)),len=w.length;
     w.box(m.roof,-.04,len+.04,7.42,7.63,-.29,.13);
+    if(i===3){
+      buildPier15LoadingGallery(batch,w,solid,parent);
+      continue;
+    }
     if (i >= 9 && i <= 14) {
       southShedWall(w, m, glass, i === 9);
       continue;
@@ -426,7 +431,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   }
   renderBulkhead(batch,wall,parent,m,buildings,project);
   buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project);
-  transitShed(batch,wall,m,parent);
+  transitShed(batch,wall,solid,m,parent);
   buildBayObservatory(batch,ground,wall,solid,m,parent);
   southQuay(batch,ground,wall,m,roads);
   const fill=(mat,ring,y)=>ground.floor(mat,ring.map(xy),y);
