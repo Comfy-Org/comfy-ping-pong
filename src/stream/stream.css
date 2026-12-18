@@ -157,17 +157,30 @@ body.stream .bocce { top: calc(var(--strip) + 0.8 * var(--u)); }
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
 }
 
-/* ---- beside the walk: the right-hand third */
+/* ---- beside the walk: the right-hand third. Three surfaces, one under another on a darker ground, each a shade of the
+   same teal: what's building now (the lightest: it's the panel's heading), the cards (the ink everything else here is
+   printed on), and how to support the stream (between the two). The ground shows between them, and that's all that
+   parts them: no rules, no boxes drawn. What's in each is as far from the panel's edge as it ever was. */
 .so-side {
   --ph: calc(9 * var(--u));
+  --zone-ground: rgb(5, 17, 21);
+  --zone-top: rgb(27, 68, 78);
+  --zone-deck: rgb(var(--ink));
+  --zone-foot: rgb(19, 49, 57);
+  --zone-edge: calc(0.4 * var(--u));
+  --zone-in: calc(1.2 * var(--u));
   position: absolute; inset: 0 0 0 auto; width: var(--side); box-sizing: border-box;
-  padding: calc(1.3 * var(--u)) calc(1.6 * var(--u)) calc(1.2 * var(--u));
-  display: flex; flex-direction: column;
-  background: rgb(var(--ink)); box-shadow: calc(-0.3 * var(--u)) 0 calc(1.6 * var(--u)) rgba(3, 10, 13, 0.5);
+  padding: var(--zone-edge);
+  display: flex; flex-direction: column; gap: var(--zone-edge);
+  background: var(--zone-ground); box-shadow: calc(-0.3 * var(--u)) 0 calc(1.6 * var(--u)) rgba(3, 10, 13, 0.5);
 }
+.so-top, .so-deck, .so-support { box-sizing: border-box; border-radius: calc(0.3 * var(--u)); }
 
 /* At its top: what's being built now. A small tag, what it is, and a line under it. When it's chat's pick the tag is the orange thing. */
-.so-top { flex: none; padding-bottom: calc(0.9 * var(--u)); border-bottom: calc(0.1 * var(--u)) solid rgba(195, 208, 203, 0.28); }
+.so-top {
+  flex: none; padding: calc(0.85 * var(--u)) var(--zone-in) calc(0.8 * var(--u));
+  background: var(--zone-top); box-shadow: inset 0 calc(0.1 * var(--u)) 0 rgba(242, 244, 239, 0.1);
+}
 .so-tag {
   margin: 0; display: inline-flex; align-items: center; gap: 0.55em; box-sizing: border-box; max-width: 100%;
   font: 600 calc(1.7 * var(--u)) / 1 var(--sign); letter-spacing: 0.075em; color: var(--mist); white-space: nowrap;
@@ -183,14 +196,17 @@ body.stream .bocce { top: calc(var(--strip) + 0.8 * var(--u)); }
 
 /* Under it, when the host has something to say: a line or two, set off by a bar of the orange. */
 .so-notice {
-  flex: none; margin: calc(0.9 * var(--u)) 0 0; padding: calc(0.1 * var(--u)) 0 calc(0.1 * var(--u)) calc(0.9 * var(--u));
+  flex: none; margin: calc(0.1 * var(--u)) 0; padding: calc(0.1 * var(--u)) calc(0.8 * var(--u)) calc(0.1 * var(--u)) calc(0.8 * var(--u));
   border-left: calc(0.4 * var(--u)) solid var(--orange);
   font: 600 calc(1.9 * var(--u)) / 1.2 var(--sign); letter-spacing: 0.01em; color: #fff;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
 
 /* Then a card at a time, each in the same place, with what room is left: one goes, then the next comes. */
-.so-deck { flex: 1 1 0; min-height: 0; margin: calc(1 * var(--u)) 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.so-deck {
+  flex: 1 1 0; min-height: 0; margin: 0; padding: calc(0.75 * var(--u)) var(--zone-in);
+  display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); background: var(--zone-deck);
+}
 .so-card {
   grid-area: 1 / 1; min-width: 0; min-height: 0; display: flex; flex-direction: column;
   opacity: 0; visibility: hidden; transition: opacity 0.4s ease, visibility 0s linear 0.4s;
@@ -280,7 +296,7 @@ body.stream .bocce { top: calc(var(--strip) + 0.8 * var(--u)); }
    whole pixels a square: Overlay, _room), and beside it what it's for and how much of the month's goal has come in. */
 .so-support {
   flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: calc(1.2 * var(--u)); align-items: center;
-  padding-top: calc(0.9 * var(--u)); border-top: calc(0.1 * var(--u)) solid rgba(195, 208, 203, 0.28);
+  padding: calc(0.8 * var(--u)) var(--zone-in); background: var(--zone-foot);
 }
 .so-qr { width: calc(9.6 * var(--u)); height: calc(9.6 * var(--u)); background: #fff; }
 .so-qr svg { display: block; width: 100%; height: 100%; }

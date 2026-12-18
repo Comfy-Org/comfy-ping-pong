@@ -1,6 +1,6 @@
 import './stream.css';
 import { Nav, Follower, wrap } from './Nav.js';
-import { TOUR } from './Tour.js';
+import { TOUR, Explorer, heat, placeOf } from './Tour.js';
 import { Overlay } from './Overlay.js';
 import { Minimap } from './Minimap.js';
 import { loadChart } from './MapData.js';
@@ -9,9 +9,10 @@ import { Music } from './Music.js';
 
 /**
  * Stream mode (?stream=1): the game plays itself, for a screen nobody's holding. Your character
- * walks the tour in stream/Tour.js round and round, from the building's lobby out along the water
- * to Pier 39 and back, while a camera follows unhurriedly and stops to look about; at the courts
- * on the way there's a game of bocce, the computer against itself. Beside the walk, and every few
+ * wanders the street (stream/Tour.js: its places, and the explorer that chooses among them): from
+ * the building's lobby out along the water as far as Pier 39, to wherever's worth going next, never
+ * the same way twice, and soonest to whatever's just been built. A camera follows unhurriedly and
+ * stops to look about; at the courts there's a game of bocce, the computer against itself. Beside the walk, and every few
  * minutes over it, is what's recently been built (stream/Overlay.js); in its corner is a map of
  * where the walker has got to (stream/Minimap.js), and along its top a line that says what this is.
  *
@@ -33,7 +34,8 @@ import { Music } from './Music.js';
  *   the picture itself stops, or nothing gets any further → the page is loaded again
  *
  * A page that's loaded again carries on from the stop the walk had got to, not from the lobby: the
- * stop is kept in localStorage as the walker reaches it. That's also how a new build of the game
+ * stop is kept in localStorage as the walker reaches it, with where it was heading and where it's
+ * been lately (so it doesn't go straight back there). That's also how a new build of the game
  * is picked up: the page asks now and then whether the game being served is still the one it's
  * running, and if it isn't, loads the new one when the walker next reaches a stop.
  *
@@ -104,7 +106,8 @@ function recall() {
     const k = JSON.parse(localStorage.getItem(KEPT) || 'null');
     const age = Date.now() - k?.time;
     if (!k || typeof k.stop !== 'string' || !(age < KEEP) || age < -60e3) return null;
-    return { stop: k.stop, lap: Number.isFinite(k.lap) ? Math.max(0, Math.round(k.lap)) : 0 };
+    const count = (v) => (Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0);
+    return { stop: k.stop, lap: count(k.lap), games: count(k.games), walk: k.walk && typeof k.walk === 'object' ? k.walk : null };
   } catch {
     return null;
   }
@@ -115,9 +118,10 @@ export class Stream {
    * `brisk`: for looking it over, and for the checks: the walker sprints, stops are short, the game
    * of bocce is one frame, and everything on the screen changes sooner. `from`: the stop to begin at
    * (an id in stream/Tour.js); without it, the stop the walk had got to if the page has just been
-   * loaded again, and the lobby if not.
+   * loaded again, and the lobby if not. `seed` (or ?seed= in the address): where the walk goes is the
+   * same every time for the same seed; without one it's different every time.
    */
-  constructor(game, { brisk = false, from = '', host = false } = {}) {
+  constructor(game, { brisk = false, from = '', host = false, seed = null } = {}) {
     this.game = game;
     this.brisk = brisk;
     /**
@@ -137,18 +141,24 @@ export class Stream {
     /** Music under the walk: quiet, quieter while the host has the walker or is talking. (?music=0 for none, ?mic=1 if the microphone's live from the start.) */
     const said = new URLSearchParams(location.search);
     this.music = new Music(this.overlay, { on: said.get('music') !== '0', mic: said.get('mic') === '1' });
-    this._at = { x: 0, z: 0, yaw: 0, index: 0, spot: (i) => this._spot(TOUR[i]) };
+    this._at = { x: 0, z: 0, yaw: 0, index: 0, leg: '', ahead: [], spot: (i) => this._spot(TOUR[i]) };
     this._placed = false;
     this._planning = null;
     /** What it's doing: 'starting', 'routing', 'walking', 'lingering', 'bocce', 'showing' (what's recently changed has the screen), 'cut'. */
     this.state = 'starting';
     this.stop = null;
     const kept = from ? null : recall();
-    const at = TOUR.findIndex((s) => s.id === (from || kept?.stop));
-    this.index = Math.max(0, at);
-    this.lap = kept && at >= 0 ? kept.lap : 0;
+    const begin = placeOf(from || kept?.stop);
+    /** Where the walk goes next (stream/Tour.js): the place it's heading for, the places on the way, where it's been lately. */
+    this.walk = new Explorer({ seed: seed ?? said.get('seed'), at: begin || 'lobby', memory: kept && begin ? kept.walk : null });
+    /** The stretch it's on (Explorer.hop): which place, and whether that's where it's going or only on the way. */
+    this.hop = this.walk.hop;
+    this.index = TOUR.findIndex((s) => s.id === this.walk.at);
+    /** How many times it's been back to the lobby, and how many games of bocce it's played. */
+    this.lap = kept && begin ? kept.lap : 0;
+    this.games = kept && begin ? kept.games : 0;
     /** The stop it's carrying on from, if the page was loaded again part way round ('' if it began where it was told to, or in the lobby). */
-    this.resumed = kept && at >= 0 ? kept.stop : '';
+    this.resumed = kept && begin ? begin : '';
     /** For the checks, and anyone looking from the console. */
     this.stats = { stops: 0, walked: 0, reroutes: 0, cuts: 0, short: 0, bocce: 0, shows: 0, planned: 0, errors: [], log: [] };
     /** The build of the game this page is, the one being served, and whether that's a new one waiting for the next stop. */
@@ -287,31 +297,30 @@ export class Stream {
     }
     this.index = this._nearest();
     h.resumed = TOUR[this.index].id;
+    this.hop = this.walk.from(h.resumed);
     this._note(`host mode over: the tour carries on from ${h.resumed}`);
     this._onward();
   }
 
   /**
-   * The stop nearest the walker. The tour goes out and comes back past the same places: of the
-   * stops about as near as the nearest, it's the one closest in the tour's own order to where the
-   * tour was (the next one on, if it's between two).
+   * The stop nearest the walker. Of the stops about as near as the nearest, it's the one the walk
+   * was heading for, or the first of those on its way there, if any of them is.
    */
   _nearest() {
     const w = this._walker();
     if (!w) return this.index;
-    const N = TOUR.length;
     const far = TOUR.map((stop) => {
       const [x, z] = this._spot(stop);
       return Math.hypot(x - w.pos.x, z - w.pos.z);
     });
     const least = Math.min(...far);
-    let best = this.index;
+    const way = [TOUR[this.index].id, ...this.walk.path];
+    let best = far.indexOf(least);
     let off = Infinity;
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < TOUR.length; i++) {
       if (far[i] > least + NEARBY) continue;
-      const on = (i - this.index + N) % N;
-      const k = Math.min(on, N - on + 0.5); // (level: the one ahead)
-      if (k < off) [best, off] = [i, k];
+      const k = way.indexOf(TOUR[i].id);
+      if (k >= 0 && k < off) [best, off] = [i, k];
     }
     return best;
   }
@@ -467,9 +476,36 @@ export class Stream {
       }
       first = false;
       this._onward();
-      this.index = (this.index + 1) % TOUR.length;
-      if (this.index === 0) this.lap++;
+      this._next();
     }
+  }
+
+  /**
+   * On to the next place: the next on the way to where the walk is going; or, if this is where it
+   * was going, somewhere new (stream/Tour.js chooses: by what's worth seeing, where it's been
+   * lately, and what's just been built).
+   */
+  _next() {
+    const w = this.walk;
+    if (!w.ahead) w.heat = heat(this._built());
+    const was = w.dest;
+    this.hop = w.step();
+    this.index = TOUR.findIndex((s) => s.id === this.hop.id);
+    if (w.dest !== was) this._note(`next: ${TOUR.find((s) => s.id === w.dest)?.name ?? w.dest} (${w.dest}), ${Math.round(w.total)} m by ${w.path.length + 1} place${w.path.length ? 's' : ''}`);
+  }
+
+  /**
+   * What's been built lately and what's being built now, as lines for the explorer (Tour.js, heat):
+   * "Recently changed", what chat's vote had built, and what "Building now" says. The walk leans
+   * toward wherever they name.
+   */
+  _built() {
+    const o = this.overlay;
+    const lines = o.entries.map((e) => ({ text: e.text, time: e.time }));
+    for (const b of o.chat?.ideas?.built ?? []) if (typeof b?.title === 'string') lines.push({ text: b.title, time: b.at });
+    const now = o.state.sidebar?.building?.title;
+    if (now) lines.push({ text: now });
+    return lines;
   }
 
   /** Something's got further: a step along the way, a ball thrown. (What the page being stuck is measured from.) */
@@ -479,10 +515,13 @@ export class Stream {
 
   /** To a stop, and what's done there. `cut`: begin there (no walking to it). */
   async _visit(stop, cut = false) {
+    // (The stretch as it was when the walk set out on it: the host may have had the walker since.)
+    const hop = this.hop;
     if (cut) await this._cut(stop, this.resumed ? 'carrying on from here' : 'beginning here');
     else {
-      const out = await this._walk(this._spot(stop), { fine: !!stop.fine, pace: this.brisk ? 2 : (stop.pace ?? 0) });
+      const out = await this._walk(this._spot(stop), { fine: !!stop.fine, pace: this.brisk ? 2 : hop.pace });
       if (out !== 'there') await this._cut(stop, out);
+      if (hop.arrive && stop.id === 'lobby') this.lap++;
     }
     // Between one thing and the next: the stop's kept, a new build of the game is loaded if there is one,
     // and what's recently changed has the screen if it's time.
@@ -491,9 +530,11 @@ export class Stream {
     if (!cut && this.build.waiting) await this._renew();
     await this._show();
     this._free();
-    if (stop.act) await this[`_${stop.act}`](stop);
+    // What's done here is done when it's where the walk was going: passing by, it's a moment's pause at most.
+    if (stop.act && hop.arrive) await this[`_${stop.act}`](stop);
     this._free();
-    if (stop.linger) await this._linger(stop.linger * (this.brisk ? 0.2 : 1), stop.look);
+    const stay = hop.arrive ? (stop.linger ?? 0) : hop.pause ? (stop.linger ?? 0) * 0.4 : 0;
+    if (stay) await this._linger(stay * (this.brisk ? 0.2 : 1), stop.look);
   }
 
   /** Where a stop is: [x, z]. */
@@ -743,6 +784,7 @@ export class Stream {
       this._placed = true;
     }
     at.index = this.index;
+    this._legs();
     if (this.overlay.state.show) return;
     const shown = this._placed && ex.world === 'lobby' && this.state !== 'starting';
     this.map.update(at, shown);
@@ -751,25 +793,45 @@ export class Stream {
   }
 
   /**
-   * The way round, for the map's line: found ahead of the walker a leg at a time, beginning with
-   * the one it's on, by the same route finder from each stop to the next. A little a frame, and only
-   * while the walker's walking or stood looking. Once round and it's all there. A leg there's no
-   * way along (the walk will cut to its stop) is a straight line.
+   * The stretches from here to where the walk is going, for the map: the one it's on, then each
+   * after it, as [from, to] place ids under a name of their own ("pier-5>embarcadero"). Worked out
+   * again only when the walk has moved on or changed its mind.
+   */
+  _legs() {
+    const w = this.walk;
+    const at = this._at;
+    if (this._legsOf === this.hop && this._legsBy === w.path && this._legsN === w.path.length) return;
+    [this._legsOf, this._legsBy, this._legsN] = [this.hop, w.path, w.path.length];
+    const ids = [this.hop.from, this.hop.id, ...w.path];
+    const legs = [];
+    for (let i = 1; i < ids.length; i++) if (ids[i - 1] && ids[i]) legs.push({ key: `${ids[i - 1]}>${ids[i]}`, from: ids[i - 1], to: ids[i] });
+    this._ahead = legs;
+    at.leg = this.hop.from ? `${this.hop.from}>${this.hop.id}` : '';
+    at.ahead = legs.map((l) => l.key);
+  }
+
+  /**
+   * The way to where the walk is going, for the map's line: found ahead of the walker a stretch at
+   * a time, beginning with the one it's on, by the same route finder from each place to the next. A
+   * little a frame, and only while the walker's walking or stood looking. A stretch that's been
+   * found is kept: the next time that way, it's there already. One there's no way along (the walk
+   * will cut to its stop) is a straight line.
    */
   _plan() {
     if (this.state !== 'walking' && this.state !== 'lingering') return;
     let p = this._planning;
     if (!p) {
-      for (let k = 0; k < TOUR.length && !p; k++) {
-        const i = (this.index + k) % TOUR.length;
-        const from = this._spot(TOUR[(i + TOUR.length - 1) % TOUR.length]);
-        const to = this._spot(TOUR[i]);
-        if (this.map.has(i, from, to)) continue;
+      for (const leg of this._ahead ?? []) {
+        const stop = TOUR.find((s) => s.id === leg.to);
+        const from = this._spot(TOUR.find((s) => s.id === leg.from));
+        const to = this._spot(stop);
+        if (this.map.has(leg.key, from, to)) continue;
         try {
-          p = this._planning = { i, from, to, job: this._nav(!!TOUR[i].fine).route(from, to) };
+          p = this._planning = { key: leg.key, from, to, job: this._nav(!!stop.fine).route(from, to) };
         } catch {
-          this.map.way(i, from, to, [from, to]);
+          this.map.way(leg.key, from, to, [from, to]);
         }
+        if (p) break;
       }
       if (!p) return;
     }
@@ -778,7 +840,7 @@ export class Stream {
     } catch {
       p.job = { path: null };
     }
-    this.map.way(p.i, p.from, p.to, p.job.path?.length > 1 ? p.job.path : [p.from, p.to]);
+    this.map.way(p.key, p.from, p.to, p.job.path?.length > 1 ? p.job.path : [p.from, p.to]);
     this.stats.planned++;
     this._planning = null;
   }
@@ -809,13 +871,13 @@ export class Stream {
 
   // ------------------------------------------------------------------ the game of bocce
 
-  /** Which court, this time round. */
+  /** Which court, this time. */
   _court() {
     const n = this.game.bocce.courts?.length ?? 1;
-    return this.lap % n;
+    return this.games % n;
   }
 
-  /** A game of bocce, the computer throwing for both: a couple of frames most times round, a whole game every third. */
+  /** A game of bocce, the computer throwing for both: a couple of frames most times, a whole game every third. */
   async _bocce() {
     const g = this.game;
     const ex = g.explore;
@@ -827,7 +889,7 @@ export class Stream {
     // (The board says who's throwing, not "You".)
     const mine = b.panel?.querySelector('.you .nm');
     if (mine) mine.textContent = g.players[g.localSide].def.name;
-    const frames = this.brisk ? 1 : this.lap % 3 === 2 ? 99 : 2;
+    const frames = this.brisk ? 1 : this.games % 3 === 2 ? 99 : 2;
     const limit = this.brisk ? 200 : frames > 2 ? 960 : 480;
     let was = '';
     try {
@@ -840,6 +902,9 @@ export class Stream {
       });
       if (b.play?.phase === 'over' && !this.host.wanted) await this._wait(this.brisk ? 1 : 5);
       this.stats.bocce++;
+      // (The other court next time, and every third game a whole one: kept, so a page that's loaded again doesn't begin the count over.)
+      this.games++;
+      this._remember();
     } finally {
       if (b.play) {
         b.leave();
@@ -889,10 +954,10 @@ export class Stream {
 
   // ------------------------------------------------------------------ the page, loaded again
 
-  /** The stop the walk's at (or `index`) is kept: a page that's loaded again carries on from it. */
-  _remember(index = this.index) {
+  /** The stop the walk's at is kept, with where it's heading and where it's been lately: a page that's loaded again carries on from it. */
+  _remember() {
     try {
-      localStorage.setItem(KEPT, JSON.stringify({ stop: TOUR[index].id, lap: this.lap + (index < this.index ? 1 : 0), time: Date.now() }));
+      localStorage.setItem(KEPT, JSON.stringify({ stop: TOUR[this.index].id, lap: this.lap, games: this.games, time: Date.now(), walk: this.walk.save() }));
     } catch {}
   }
 
@@ -979,7 +1044,13 @@ export class Stream {
       sessionStorage.setItem('stream-restarted', why);
       if (times.length > 4) wait = 5 * 60e3;
     } catch {}
-    if (this.stop) this._remember((this.index + 1) % TOUR.length);
+    // (Carrying on from the place after this one: not straight back into whatever went wrong here.)
+    if (this.stop) {
+      try {
+        this._next();
+        this._remember();
+      } catch {}
+    }
     this.overlay.fade(true, true);
     this._again(wait);
   }

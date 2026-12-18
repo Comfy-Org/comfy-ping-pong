@@ -11,8 +11,8 @@
  * what's pale is exactly what can be walked on (the lobby, the sidewalks of Spear and Howard, the
  * bocce courts, the Ferry Building's hall, every pier up to Pier 39), and it's right the day after
  * the street's been built on. The roadways of Spear and Howard are the ground that's a curb lower
- * (`road`). The yellow line is the way round the tour as Nav found it, and the dots are the tour's
- * stops, by the plain names stream/Tour.js gives them. No name is taken from the map's files.
+ * (`road`). The yellow line is the way to where the walk is going as Nav found it, and the dots are
+ * the walk's stops, by the plain names stream/Tour.js gives them. No name is taken from the map's files.
  *
  * The ground is drawn once for a stretch of street and kept (a canvas twice the map's width); each
  * frame that's laid down where the walker has got to, and the way, the stops and the arrow are
@@ -129,7 +129,7 @@ export class Minimap {
     /** The way to each stop from the one before it: { from, to, path, box }, by the stop's place in the tour. */
     this.legs = new Map();
     /** For the checks, and anyone looking from the console. `heading`: the arrow's, as a compass has it (0 north, 90 east). */
-    this.state = { shown: false, x: 0, z: 0, heading: 0, labels: [], target: '', legs: 0, span: SPAN, north: 'up', drawn: 0, kept: 0, city: null, credit: '', type: 0 };
+    this.state = { shown: false, x: 0, z: 0, heading: 0, labels: [], target: '', legs: 0, ahead: 0, span: SPAN, north: 'up', drawn: 0, kept: 0, city: null, credit: '', type: 0 };
     this._stamp = [];
     this._size = 0;
     this._keptAt = null;
@@ -149,9 +149,9 @@ export class Minimap {
     this.state.credit = this.credit.textContent;
   }
 
-  // ------------------------------------------------------------------ the way round
+  // ------------------------------------------------------------------ the way there
 
-  /** Has the map the way to stop `i`, between these two places? */
+  /** Has the map the stretch called `i` (Stream.js names them: "pier-5>embarcadero"), between these two places? */
   has(i, from, to) {
     const leg = this.legs.get(i);
     return !!leg && same(leg.from, from) && same(leg.to, to);
@@ -309,7 +309,8 @@ export class Minimap {
 
   /**
    * Draws it. `at`: where the walker is and which way it's facing ({ x, z, yaw }: yaw as Explore has
-   * it, 0 along +z), the stop it's walking to (`index`), and where a stop is (`spot(i)`: [x, z]).
+   * it, 0 along +z), the stop it's walking to (`index`), the stretch it's on and the ones after it to where
+   * it's going (`leg`, `ahead`: their names), and where a stop is (`spot(i)`: [x, z]).
    * Without `at`, or with `shown` false, there's no map.
    */
   update(at, shown = true) {
@@ -338,7 +339,7 @@ export class Minimap {
     g.clearRect(0, 0, n, n);
     g.drawImage(this.kept, half - n + (this._keptAt[0] - mx) * s, half - n + (this._keptAt[1] - my) * s);
 
-    // The way round, as a driving game marks the way to go: a yellow line with a dark edge. The rest of the round is the same line, thinner and fainter.
+    // The way there, as a driving game marks the way to go: a yellow line with a dark edge. The rest of the way to where the walk is going is the same line, thinner and fainter.
     g.setTransform(s * COS, s * SIN, -s * SIN, s * COS, half - s * mx, half - s * my);
     g.lineJoin = g.lineCap = 'round';
     const reach = SPAN * 0.75;
@@ -356,12 +357,17 @@ export class Minimap {
       g.stroke();
     };
     g.beginPath();
-    for (const [i, leg] of this.legs) {
+    let ahead = 0;
+    for (const key of at.ahead ?? []) {
+      const leg = this.legs.get(key);
+      if (!leg) continue;
+      ahead++;
       const [x0, x1, z0, z1] = leg.box;
-      if (i !== at.index && at.x > x0 - reach && at.x < x1 + reach && at.z > z0 - reach && at.z < z1 + reach) along(leg.path);
+      if (key !== at.leg && at.x > x0 - reach && at.x < x1 + reach && at.z > z0 - reach && at.z < z1 + reach) along(leg.path);
     }
+    this.state.ahead = ahead;
     line(0.22, 0.2, 0.78);
-    const now = this.legs.get(at.index);
+    const now = this.legs.get(at.leg);
     if (now) {
       g.beginPath();
       along(now.path);

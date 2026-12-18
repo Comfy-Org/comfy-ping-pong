@@ -275,23 +275,43 @@ texture laid over the front of `wall_tv.glb`. Each player's TV runs independentl
 ## Stream mode
 
 `?stream=1` (say `http://localhost:5173/?stream=1`) is the game playing itself, for a screen nobody's
-holding. There's no start screen: it loads the street and a character sets off on a walk that goes round
-for as long as the page is open. It begins in the building's lobby; goes out along Spear and Howard to the
-bocce courts; across Harry Bridges Plaza and through the Ferry Building; north along the
-Embarcadero, out to the end of Pier 7, past the Exploratorium and the cruise terminal to Pier 39; and back
-at a jog to the lobby, where it starts round again. It keeps to the street: it doesn't take the elevator,
-so there's no office in it (and the office is never fetched). A lap is a little over an hour (it's four
-kilometres out at a walk). The camera follows unhurriedly and stops here and there to look about. Every
-lap there are two frames of bocce on the courts (a whole game every third lap), the computer playing both
-sides. On Spear and Howard, where there's traffic, it keeps to the sidewalk and crosses once.
+holding. There's no start screen: it loads the street and a character sets off on a walk that goes on
+for as long as the page is open. It begins in the building's lobby and from there it explores: there's
+no fixed way round. `src/stream/Tour.js` has the places it can go (32 of them: Spear, Howard and Steuart,
+the bocce courts, Harry Bridges Plaza, the Ferry Building, and the Embarcadero pier by pier to Pier 39)
+and which are next to which; the explorer in the same file chooses one to go to, walks there by the
+street (by one of several ways, where there are several), looks about, and chooses again. How it
+chooses:
+
+- **Not where it's just been.** A place it went to isn't chosen again for the next six choices, and is
+  less likely for a while after; a place it only walked through is a little less likely too.
+- **Toward what's new.** Places where something has just been built are more likely: it reads what
+  "Recently changed" shows, what chat's votes got built, and what "Building now" says, and leans toward
+  those (a build counts for half as much every fourteen hours).
+- **Never long without the places the stream is for.** The Ferry Building, Pier 7, Pier 39, Harry
+  Bridges Plaza, the bocce courts and the Embarcadero each grow more likely the longer it's been, and one
+  that's gone fifteen choices unvisited is next.
+- **Near more than far, and onward more than back**, so it wanders along rather than pacing to and fro;
+  a long way is jogged.
+
+It never leaves the border (the Embarcadero from the Ferry Building to Pier 39, with Spear, Howard and
+Steuart), and it keeps to the street: it doesn't take the elevator, so there's no office in it (and the
+office is never fetched). No two streams take the same walk; `&seed=7` gives the same one every time,
+for looking into something. The camera follows unhurriedly and stops here and there to look about. When
+it goes to the bocce courts there are two frames of bocce (a whole game every third time), the computer
+playing both sides. On Spear and Howard, where there's traffic, it keeps to the sidewalk and crosses
+once. Where it's been is remembered when the page is loaded again, so a new build carries on the same
+walk.
 
 With the walk is what's recently been built, as a before and an after:
 
 - **Beside the walk**, a panel down the right-hand third of the screen: one build at a time (45 s each),
   the before above the after, the date beside each, and what was done. The words are sized to be read when
   the 1920×1080 picture is watched on a phone. The game draws itself in the left two thirds. The panel
-  also has parts that are always there: "Building now" at its top, a notice when the host has one, and a
-  support card at its foot (below: "The panel's own settings").
+  is three surfaces, each a slightly different dark teal with the ground showing between them:
+  "Building now" at its top (the lightest, so it stands out), the cards in the middle, and the QR code
+  with the support card at its foot. A notice, when the host has one, is between the first two (below:
+  "The panel's own settings").
 - **Over the walk**, every few minutes, "Recently changed" has the whole screen for about half a minute:
   three builds one after another, before on the left and after on the right. It carries on round the
   builds from where it left off, comes when the walker reaches a stop (who waits there), and comes soon
@@ -381,8 +401,8 @@ that nobody is sent.
 scripts/jev-local.sh install          # once: the decision model, ~770 MB under var/jev (checksums verified)
 scripts/jev-local.sh serve            # by default on the GPU (Metal, llama.cpp, the Q8_0 GGUF): about 3.1 messages a second,
                                       # against 1.5 on the CPU build. JEV_ENGINE=cpu runs the CPU build instead.
-scripts/stream-stack.sh install       # keep the model, the chat service and the preview on 5181 running (launchd), starting at login
-scripts/stream-stack.sh status        # also: restart | stop | start | uninstall, each optionally with jev, chat or preview
+scripts/stream-stack.sh install       # keep the model, the chat service, the preview on 5181 and building-status running (launchd), starting at login
+scripts/stream-stack.sh status        # also: restart | stop | start | uninstall, each optionally with jev, chat, preview or building-status
 node scripts/stream-chat.mjs --source=twitch --channel=mattmillerai --round-every=7200 --round-length=7200   # real chat, two-hour rounds (what launchd runs)
 node scripts/stream-chat.mjs --loop --crowd=14 --round-every=60 --round-length=60 --fresh                    # the fake chat, round and round
 node scripts/stream-chat.mjs --flood=20 --crowd=40 --fresh      # a made-up busy chat, 20 messages a second
@@ -490,7 +510,43 @@ on the screen in a moment, with nothing restarted:
   instead: the winner's title, "WON CHAT VOTE • QUEUED FOR CODEX" (or "• WAITING FOR HOST OK" for one
   that needs Matt), and when it was picked, until the next round has had its turn. To say by hand what's
   being built, give `building` a `title` (and a `state`: `building`, `queued`, `held` or `built`); take
-  the title out to go back.
+  the title out to go back. `label` and `status` are kept up to date by themselves (next).
+
+**"Building now" and "Recently changed" keep themselves up to date** from what Codex is doing
+(`scripts/stream-building-status.mjs`, kept running by launchd as `building-status`):
+
+```
+node scripts/stream-building-status.mjs --once            # once, and says what it did (add --dry-run to write nothing)
+node scripts/stream-building-status.mjs --health          # is the one that's running keeping up?
+```
+
+- Every 45 seconds it reads the end of Codex's session (is a turn under way, and what does it say it's
+  working on), the git log of `feat/mocap-walk`, and whether Codex's terminal is busy. All read only.
+  From that it writes `building.label` and `building.status` in `dist/stream/sidebar.json`, and nothing
+  else in the file: the support card, the notice and everything else are left exactly as they were, to
+  the letter (the two values are changed where they stand in the text, by way of a file beside it that's
+  moved over it). The label is specific: "Pier 9 Embarcadero entrance", "Pier 7 boardwalk & Pier 9
+  freight shed", "Ferry Building west facade", with "Codex is building this right now", "Just shipped ·
+  live on the walk now", "Latest build …" or "Most recent build …" under it. "Refining SF waterfront
+  details" is only for when nothing's been built since yesterday.
+- Every ten minutes (and two minutes after a new commit) it makes "Recently changed" again with
+  `scripts/stream-feed.mjs` and puts the feed and its pictures into `public/stream` and `dist/stream`,
+  so the newest builds are on the stream without anybody running anything. (`public/stream/feed.json`
+  and `img/` are in git: commit them when you like.)
+- **Nothing Codex wrote is ever copied to the stream.** What it wrote is read for the names of public
+  places, and the label is made of those names as they're written in `scripts/building/places.mjs`
+  (piers, plazas, landmarks, streets by name; no building by its number, and not the building the walk
+  begins in). A line of Codex's with an address or anything of upstairs in it isn't read at all.
+- **Everything is checked twice before it's shown**, by two sets of rules written apart
+  (`scripts/building/safe.mjs`): the stream's own (`src/stream/Discreet.js`), then a strict list (the
+  building by its number or its tenants, its own front door, any floor, the office and its rooms, the
+  elevator, a desk or any other furniture, any number that isn't a pier's, anything of a person or a
+  machine), and for the label every word must be one the lists have. The local model, when it's
+  answering, is asked as well, and can take a line away (never let one through). Whatever fails is
+  replaced with "Embarcadero waterfront details"; a build that fails isn't in the feed, picture and all.
+- To write `label` and `status` by hand, put `"auto": false` in `building`. What it last did is in
+  `var/building/status.json` and its log, `var/log/com.mattmiller.sf-stream.building-status.log`
+  (neither has a word of Codex's in it).
 
 The file that's live is `dist/stream/sidebar.json` (it's what `vite preview` serves). `npm run build`
 puts `public/stream/sidebar.json` there the first time and afterwards leaves dist's own alone
@@ -501,7 +557,7 @@ out, and a line about upstairs isn't shown at all.
 
 | File | What it is |
 | --- | --- |
-| `public/stream/feed.json`, `img/` | The newest street and lobby builds that have a before-and-after picture, each with its two dates. `node scripts/stream-feed.mjs` writes it from the git log of `feat/mocap-walk` and Codex's galleries (read only); `--why` lists what it left out and what for. Look at the pictures before committing (they're the game as it's played, so one of the entrance can have the door number in it), then commit the result, or just let the running stream pick the new file up. With no feed there's no panel, and the walk has the whole screen. |
+| `public/stream/feed.json`, `img/` | The newest street and lobby builds that have a before-and-after picture, each with its two dates. `node scripts/stream-feed.mjs` writes it from the git log of `feat/mocap-walk` and Codex's galleries (read only); `--why` lists what it left out and what for. `building-status` runs it every ten minutes (above), so this is only for doing it by hand. Look at the pictures before committing (they're the game as it's played, so one of the entrance can have the door number in it), then commit the result, or just let the running stream pick the new file up. With no feed there's no panel, and the walk has the whole screen. |
 | `public/stream/approved.json` | Ideas Matt has approved, copied by the same script from the "Approved" list in `~/codex-watch/idea-queue.md`, for an "Up next" line at the foot of the panel. Empty until he approves one. |
 | `public/stream/music/` | The music: eight `.mp3`s and `tracks.json`, which lists them. |
 | `public/stream/sidebar.json` | The defaults for the panel's own settings (above). The live copy is `dist/stream/sidebar.json`. |
@@ -606,7 +662,7 @@ src/
   game/Places.js            where you can begin: the office, Spear St, the bocce courts, the Ferry Building, Pier 39
   game/Loading.js           what the start screen waits for before it lets you in: the one place you chose
   stream/Stream.js          ?stream=1: the game plays itself (the walk, the camera, bocce, getting unstuck, carrying on after a reload)
-  stream/Tour.js            the stops of the walk, from the lobby to Pier 39 and back
+  stream/Tour.js            the places the walk can go, which are next to which, and the explorer that chooses where to go next
   stream/Nav.js             the way from one stop to the next, over the ground a player can walk on
   stream/Overlay.js         what's recently been built, before and after: beside the walk and, every few minutes, over it; the strip along the top
   stream/Minimap.js         the round map in the corner, drawn from the ground a player can walk on
@@ -621,5 +677,6 @@ commentary, etc.
 End-to-end checks that drive the real game in a browser (touch at phone sizes, mouse and keys on a desktop) are
 in `tests/`: the start screen and loading, touch controls, picture quality, edge hints, the elevator, scooters
 and bocce, stream mode, plus a timer for page load → first playable frame. `tests/chat-test.mjs` checks the chat
-service without a browser (and measures the decision model on a labelled sample set). `tests/README.md` says how
-to run them.
+service without a browser (and measures the decision model on a labelled sample set); `tests/tour-test.mjs` the
+explorer's choosing, and `tests/building-status-test.mjs` the "Building now" updater and its two privacy checks,
+both without a browser too. `tests/README.md` says how to run them.

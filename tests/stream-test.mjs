@@ -7,7 +7,9 @@
 // or the street's own signs), and nothing's shown of upstairs. Nothing reaches it from the
 // keyboard or the mouse, nothing's asked of any other site, and when the walker's stopped it finds another way or
 // cuts to the next stop. A page that's loaded again (because a new build is being served, say) carries on from the
-// stop it had got to, and a new feed is shown with no reload at all. While the chat service is running (its two
+// stop it had got to, and a new feed is shown with no reload at all. Where it walks isn't a fixed way round
+// ([explore]): it chooses the next place itself, not one it's just been to, leaning toward what's just been built,
+// never outside the border, and with ?seed= the same walk every time. While the chat service is running (its two
 // files are served and keep changing) the panel goes round its cards: the vote with its tally as it stands, the
 // board, what chat picked, how to suggest; with counts and titles and nobody's name. H gives the walker to the host
 // (keys or a gamepad, walking and looking only) and H again hands it back to the tour at the nearest stop. Then: the
@@ -19,16 +21,18 @@
 // off with ?music=0, M, or the control file (no reload), and nothing about a track on the screen. And the panel has
 // parts of its own that are always there ([sidebar]): "Building now" at its top (what chat's vote picked, or what's
 // being worked on meanwhile), a notice from the host when there is one, and at its foot a support card with a QR
-// code made on the page and a bar of what's been raised; all set in one file, /stream/sidebar.json, read again every
+// code made on the page and a bar of what's been raised (three surfaces, each its own dark teal, the words on
+// each plain to read); all set in one file, /stream/sidebar.json, read again every
 // few seconds, so that it can be changed while the stream is live. With real chat and nothing suggested yet, the
 // panel says it's waiting for an idea; and a vote that's hours long counts down in hours and minutes.
 //
-//   node tests/stream-test.mjs [--url=…] [--skip=files,tour,bocce,loop,update,map,music,chat,ideas,sidebar,host,broken,normal] [--shots] [--w=1920] [--h=1080]
+//   node tests/stream-test.mjs [--url=…] [--skip=files,tour,explore,bocce,loop,update,map,music,chat,ideas,sidebar,host,broken,normal] [--shots] [--w=1920] [--h=1080]
 //
 // --shots saves a few pictures of it into --out (screenshots/).
 // Everything runs at ?pace=brisk (the walker sprints, stops are short, bocce is one frame, the screen changes sooner).
 import { launch, tally, enter, arg, has, sleep, URL, OUT, ROOT } from './env.mjs';
-import { TOUR } from '../src/stream/Tour.js';
+import { checked, blocked } from '../scripts/building/safe.mjs';
+import { TOUR, LINKS, BORDER, ICONIC, Explorer, heat as heatOf } from '../src/stream/Tour.js';
 import { STREAM_BANNER_TEXT, clock } from '../src/stream/Overlay.js';
 import { SIDEBAR_DEFAULTS, BUILD_STATES, readSidebar, raisedOf } from '../src/stream/Sidebar.js';
 import { qr, qrPath, QUIET } from '../src/stream/Qr.js';
@@ -57,7 +61,7 @@ const DATE = /^\w{3} \d{1,2} \w{3}, \d{1,2}:\d\d [ap]m$/;
 const feed = read('feed.json');
 const approved = read('approved.json');
 if (!skip.includes('files')) {
-  const bad = feed.entries.filter((e) => !e.id || !e.text?.trim() || Number.isNaN(Date.parse(e.time)) || !/^img\/[\w.-]+-(change|before)\.jpe?g$/.test(e.image) || !existsSync(path.join(ROOT, 'public/stream', e.image)));
+  const bad = feed.entries.filter((e) => !e.id || !e.text?.trim() || Number.isNaN(Date.parse(e.time)) || !/^img\/[\w.-]+\.jpe?g$/.test(e.image) || !existsSync(path.join(ROOT, 'public/stream', e.image)));
   check(`[files] the feed has a few recent builds, each with what was done, when, and a picture that's there`, feed.entries.length >= 3 && feed.entries.length <= 10 && bad.length === 0, `${feed.entries.length} builds; bad: ${JSON.stringify(bad.map((e) => e.id))}`);
   const undated = feed.entries.filter((e) => !e.previous?.id || Number.isNaN(Date.parse(e.previous?.time)) || Date.parse(e.previous.time) > Date.parse(e.time));
   check(`[files] each has the date of what was there before, and it's no later than the change`, undated.length === 0, `undated: ${JSON.stringify(undated.map((e) => e.id))}`);
@@ -75,6 +79,10 @@ if (!skip.includes('files')) {
   check(`[files] no build of the office in feed.json (17th floor, office, ping pong room, elevator interior): each is the street's or the lobby's`, up.length === 0 && feed.entries.length > 0, JSON.stringify(up.map((e) => `${e.id} ${e.place}: ${e.text}`)));
   const carries = feed.entries.filter((e) => numbered(e.text));
   check(`[files] and none of something that has the building's number on it (the mat, the canopy's address, a plate)`, carries.length === 0, JSON.stringify(carries.map((e) => e.text)));
+  // The feed is kept up to date with nobody looking (scripts/stream-building-status.mjs), so each line has passed a second check too, by a
+  // list of its own (scripts/building/safe.mjs): no room or furniture of the building, not its own front door, no number but a pier's.
+  const strict = feed.entries.filter((e) => !checked(e.text).ok || blocked(e.image.replace(/[-_.]/g, ' ')));
+  check(`[files] every line in the feed passes the second, stricter check as well (and its picture isn't named for anything indoors)`, strict.length === 0, JSON.stringify(strict.map((e) => [e.id, checked(e.text).why])));
 
   // The rules themselves (src/stream/Discreet.js).
   const rules = [
@@ -116,12 +124,13 @@ if (!skip.includes('files')) {
   // (Only Matt approves: the stream's copy of the list has nothing the queue's "Approved" section hasn't.)
   const queue = path.join(homedir(), 'codex-watch/idea-queue.md');
   const listed = existsSync(queue) ? [.../^## Approved[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(readFileSync(queue, 'utf8'))?.[1].matchAll(/^- (SF-\d+): /gm) ?? []].map((m) => m[1]) : null;
-  check(`[files] approved.json has only what's under Approved in the idea queue`, Array.isArray(approved) && (listed ? approved.every((a) => listed.includes(a.id)) && approved.length === listed.length : approved.length === 0), `approved.json ${JSON.stringify(approved.map((a) => a.id))}, queue ${JSON.stringify(listed)}`);
+  // (And not always all of it: the updater leaves out an idea whose words don't pass both privacy checks. scripts/building/feed.mjs.)
+  check(`[files] approved.json has only what's under Approved in the idea queue`, Array.isArray(approved) && (listed ? approved.every((a) => listed.includes(a.id)) && approved.length <= listed.length : approved.length === 0), `approved.json ${JSON.stringify(approved.map((a) => a.id))}, queue ${JSON.stringify(listed)}`);
   const stops = TOUR.map((s) => s.id);
   check(
-    `[files] the walk is lobby to lobby by the street: no elevator, no office, bocce on the way`,
-    stops[0] === 'lobby' && stops.at(-1) === 'spear-door' && new Set(stops).size === stops.length && TOUR.every((s) => (Array.isArray(s.at) && s.at.length === 2) || s.at === 'bocce') && TOUR.every((s) => !s.act || s.act === 'bocce') && TOUR.some((s) => s.act === 'bocce') && !stops.some((id) => /lift|elevator|office|table|reception|lounge|kitchen|roof|floor|upstairs/.test(id)),
-    `${stops.length} stops, ${stops[0]} … ${stops.at(-1)}`,
+    `[files] the walk is from the lobby, by the street: no elevator, no office, bocce on the way`,
+    stops[0] === 'lobby' && !stops.some((id) => /^back-/.test(id)) && LINKS.every(([a, b]) => stops.includes(a) && stops.includes(b)) && new Set(stops).size === stops.length && TOUR.every((s) => (Array.isArray(s.at) && s.at.length === 2) || s.at === 'bocce') && TOUR.every((s) => !s.act || s.act === 'bocce') && TOUR.some((s) => s.act === 'bocce') && !stops.some((id) => /lift|elevator|office|table|reception|lounge|kitchen|roof|floor|upstairs/.test(id)),
+    `${stops.length} places, ${LINKS.length} links between them`,
   );
   const names = TOUR.map((t) => t.name).filter(Boolean);
   const odd = names.filter((n) => addressed(n) || upstairs(n) || (/\d/.test(n) && !/^Pier \d+$/.test(n)));
@@ -288,7 +297,12 @@ const look = (page) =>
       stop: s.stop?.id,
       index: s.index,
       lap: s.lap,
+      games: s.games,
       resumed: s.resumed,
+      hop: { ...s.hop },
+      walk: { seed: s.walk.seed, at: s.walk.at, dest: s.walk.dest, path: [...s.walk.path], picks: s.walk.picks, trail: [...s.walk.trail], seen: { ...s.walk.seen }, heat: [...s.walk.heat].map(([k, v]) => [k, +v.toFixed(3)]) },
+      ahead: [...s._at.ahead],
+      leg: s._at.leg,
       waiting: s.build.waiting,
       build: { ...s.build },
       shows: window.__shows ?? [],
@@ -464,9 +478,9 @@ if (!skip.includes('tour')) {
   chart = s.map;
   const named = TOUR.map((t) => t.name).filter(Boolean);
   check(`[tour] on the map the arrow moves with the walker, and points the way it's facing (north is up)`, chart.seen && dist([chart.x, chart.z], s.at) < 1.5 && dist([chart.x, chart.z], [first.map.x, first.map.z]) > 3 && turn(chart.heading, compass(s.yaw)) < 3 && chart.north === 'up', JSON.stringify({ at: [chart.x, chart.z], walker: s.at, heading: Math.round(chart.heading), facing: Math.round(compass(s.yaw)) }));
-  s = await until(page, (x) => x.map.legs >= 3 && x.map.labels.length >= 1 && x.state === 'walking', 30, 100);
+  s = await until(page, (x) => x.map.legs >= 1 && x.map.ahead >= 1 && x.map.ahead === x.ahead.length && x.map.labels.length >= 1 && x.state === 'walking', 30, 100);
   chart = s.map;
-  check(`[tour] the way round is on it (found ahead of the walker), and the stops by their plain names, the one being walked to among them`, chart.legs >= 3 && chart.labels.length >= 1 && chart.labels.every((n) => named.includes(n) && !addressed(n)) && chart.target === (TOUR[s.index].name ?? '') && s.stats.planned >= 3, JSON.stringify({ legs: chart.legs, labels: chart.labels, target: chart.target, stop: s.stop }));
+  check(`[tour] the way to where it's going is on it (found ahead of the walker), and the stops by their plain names, the one being walked to among them`, chart.legs >= 1 && chart.ahead >= 1 && chart.ahead === s.ahead.length && s.ahead.includes(s.leg) && chart.labels.length >= 1 && chart.labels.every((n) => named.includes(n) && !addressed(n)) && chart.target === (TOUR[s.index].name ?? '') && s.stats.planned >= 1, JSON.stringify({ legs: chart.legs, ahead: s.ahead, labels: chart.labels, target: chart.target, stop: s.stop, dest: s.walk.dest }));
   const facing = s;
   let shownWords = await words(page);
   check(`[tour] nothing on the screen has an address in it: not the page, not the loading card, not a sign painted in the street`, addresses(shownWords).length === 0 && shownWords.page.includes(STREAM_BANNER_TEXT) && !/201/.test(shownWords.title), JSON.stringify(addresses(shownWords).slice(0, 5)));
@@ -529,16 +543,22 @@ if (!skip.includes('tour')) {
   s = await until(page, (x) => x.state === 'walking' && x.speed > 1, 60);
   was = s;
   const spot = await page.evaluate(() => {
-    // (The route finder as it is, but finding nothing.)
+    // (The route finder as it is, but finding no way to this one stop. Only this one: a place the walk is only passing through
+    // isn't stopped at, so it's on its way to the next the moment it's stood here, and that way it must find.)
+    const to = stream._spot(stream.stop);
     stream.__nav = stream._nav;
-    stream._nav = (fine) => Object.assign(Object.create(stream.__nav(fine)), { route: () => ({ path: null, short: 0, length: 0, run: () => true }) });
+    stream._nav = (fine) => {
+      const real = stream.__nav(fine);
+      return Object.assign(Object.create(real), { route: (from, at, ...more) => (Math.hypot(at[0] - to[0], at[1] - to[1]) < 1 ? { path: null, short: 0, length: 0, run: () => true } : real.route(from, at, ...more)) });
+    };
     stream.poke('stuck');
-    return stream._spot(stream.stop);
+    return to;
   });
   s = await until(page, (x) => x.stats.cuts > was.stats.cuts && x.state !== 'cut', 30, 50);
   const landed = s.at && dist(s.at, spot);
   await page.evaluate(() => (stream._nav = stream.__nav));
-  check(`[tour] no way there: a cut, and the walker's stood at the stop it was going to`, s.stats.cuts === was.stats.cuts + 1 && landed < 2.5 && s.stop === was.stop, JSON.stringify({ cuts: s.stats.cuts, landed: landed && +landed.toFixed(2), stop: s.stop, was: was.stop, log: s.stats.log }));
+  // (Stood there, or a step or two on from there already: a place that's only on the way isn't stopped at.)
+  check(`[tour] no way there: a cut, and the walker's stood at the stop it was going to`, s.stats.cuts === was.stats.cuts + 1 && landed < 4 && (s.stop === was.stop || s.hop.from === was.stop), JSON.stringify({ cuts: s.stats.cuts, landed: landed && +landed.toFixed(2), stop: s.stop, from: s.hop.from, was: was.stop, log: s.stats.log }));
   // (If that stop was the courts, there's a frame of bocce first.)
   s = await until(page, (x) => x.stats.stops > was.stats.stops && x.stop !== was.stop && x.state === 'walking' && x.speed > 1, 240);
   check(`[tour] and the walk goes on from there`, s.stats.stops > was.stats.stops && s.stop !== was.stop && s.speed > 1 && s.stats.walked > 50, JSON.stringify({ stops: s.stats.stops, was: was.stats.stops, walked: Math.round(s.stats.walked), stop: s.stop, state: s.state }));
@@ -551,10 +571,104 @@ if (!skip.includes('tour')) {
   }
 
   check(`[tour] it never left the street: no elevator, no office (not for a frame, and not fetched), no video, nothing from another site`, s.world === 'lobby' && s.worlds.join() === 'lobby' && s.rides === 0 && !t.asked.some((u) => /\/assets\/office\/office\.glb|purz|youtube/i.test(u)) && s.frames === 0 && outside(t.asked).length === 0 && !('rides' in s.stats) && !('pingpong' in s.stats), JSON.stringify({ world: s.world, worlds: s.worlds, rides: s.rides, frames: s.frames, outside: outside(t.asked).slice(0, 3), office: t.asked.filter((u) => /office/.test(u)).slice(0, 2) }));
-  s = await until(page, (x) => x.map.legs === TOUR.length, 60);
-  check(`[tour] by now the map has the whole way round, lobby to lobby`, s.map.legs === TOUR.length && s.stats.planned >= TOUR.length, `${s.map.legs} of ${TOUR.length} legs`);
+  s = await until(page, (x) => x.state === 'walking' && x.ahead.length >= 1 && x.map.ahead === x.ahead.length, 60);
+  const linked = (key) => LINKS.some(([a, b]) => key === `${a}>${b}` || key === `${b}>${a}`);
+  check(`[tour] by now the map has had the way to everywhere the walk has been going: every stretch from a place to the next`, s.map.ahead === s.ahead.length && s.ahead.every(linked) && s.map.legs >= 4 && s.stats.planned >= s.map.legs && s.walk.trail.length >= 1 && s.walk.picks >= 1, JSON.stringify({ ahead: s.ahead, legs: s.map.legs, planned: s.stats.planned, trail: s.walk.trail }));
   check(`[tour] nothing went wrong on the way`, fine(t.errors).length === 0 && s.stats.errors.length === 0, JSON.stringify([...fine(t.errors), ...s.stats.errors].slice(0, 5)));
   await t.ctx.close();
+}
+
+// ------------------------------------------------------------------ the explorer: where the walk goes
+
+if (!skip.includes('explore')) {
+  // With a seed and nothing built lately, the page's walk is the explorer's own (src/stream/Tour.js; tests/tour-test.mjs is the
+  // choosing by itself): the same places, in the same order, as it gives here.
+  const quiet = { '**/stream/feed.json': json({ entries: [] }), '**/stream/approved.json': json([]) };
+  // (Seed 275 from Pier 5: Broadway, back to Pier 3, then off north. Its first two walks are short, so three choices are a few minutes.)
+  let t = await open('stream=1&pace=brisk&seed=275&from=pier-5', { routes: quiet });
+  let { page } = t;
+  await going(page);
+  const here = new Explorer({ seed: 275, at: 'pier-5' });
+  const want = [];
+  while (here.picks < 3 || here.path.length) want.push(here.step().id);
+  let s = await look(page);
+  check(`[explore] ?seed= in the address is the walk's seed, and it begins where it's told`, s.walk.seed === '275' && s.stop === 'pier-5' && s.hop.arrive && s.walk.picks <= 1, JSON.stringify({ seed: s.walk.seed, stop: s.stop, picks: s.walk.picks }));
+  // (Every place it sets out for, as it does: nothing's missed between two looks.)
+  await page.evaluate(() => {
+    window.__hops = [];
+    window.__outside = 0;
+    let was = null;
+    const tick = () => {
+      if (stream.hop !== was && stream.hop.from) window.__hops.push({ ...stream.hop, dest: stream.walk.dest });
+      was = stream.hop;
+      const w = game.players[game.localSide].walk;
+      if (w && stream.state === 'walking' && !(w.pos.x > -2700 && w.pos.x < 60 && w.pos.z > -640 && w.pos.z < 40)) window.__outside++;
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  s = await until(page, (x) => x.walk.picks >= 3 && x.walk.trail.length >= 3, 420, 250);
+  const went = await page.evaluate(() => ({ hops: window.__hops, outside: window.__outside }));
+  const ids = went.hops.map((h) => h.id);
+  check(`[explore] the same seed, the same walk: the places it goes to on the page are the ones the explorer gives here`, s.walk.trail.slice(0, 3).join() === here.trail.slice(0, 3).join() && ids.length >= 2 && ids.join() === want.slice(0, ids.length).join(), JSON.stringify({ page: s.walk.trail, here: here.trail, hops: ids, want: want.slice(0, ids.length) }));
+  check(`[explore] it goes from a place to one next to it, on foot (no cuts), and never leaves the border: the Embarcadero from the Ferry Building to Pier 39, and Spear, Howard and Steuart`, went.hops.every((h) => LINKS.some(([a, b]) => (a === h.from && b === h.id) || (b === h.from && a === h.id))) && went.outside === 0 && s.stats.cuts === 1 && s.world === 'lobby' && s.at[0] >= BORDER.minX && s.at[0] <= BORDER.maxX && s.at[1] >= BORDER.minZ - 40 && s.at[1] <= BORDER.maxZ, JSON.stringify({ outside: went.outside, cuts: s.stats.cuts, at: s.at.map(Math.round), log: s.stats.log }));
+  const names = s.walk.trail.map((id) => TOUR[order(id)].name);
+  check(`[explore] where it's been lately is remembered, and it hasn't gone to the same place twice`, new Set(names).size === names.length && names.slice(0, -1).every((n) => n in s.walk.seen) && JSON.parse(s.kept).walk.picks >= 2, JSON.stringify({ names, seen: s.walk.seen }));
+  // Every stretch of the street it might take can be walked, both ways: the route finder the walk uses finds a way along each.
+  const ways = await page.evaluate(async (links) => {
+    const spot = (id) => stream._spot(stream.walk.places.get(id));
+    const bad = [];
+    let found = 0;
+    for (const [a, b] of links) {
+      for (const [from, to] of [[a, b], [b, a]]) {
+        const job = stream._nav(!!stream.walk.places.get(to).fine).route(spot(from), spot(to));
+        let done = false;
+        for (let k = 0; k < 600 && !done; k++) {
+          done = job.run(12);
+          if (!done) await new Promise((r) => setTimeout(r, 0));
+        }
+        if (done && job.path?.length > 1) found++;
+        else bad.push(`${from}>${to}`);
+      }
+    }
+    return { found, bad };
+  }, LINKS);
+  check(`[explore] every stretch of street between two places next to each other can be walked, both ways (${LINKS.length * 2} of them)`, ways.bad.length === 0 && ways.found === LINKS.length * 2, JSON.stringify(ways));
+  check(`[explore] nothing went wrong on the way`, fine(t.errors).length === 0 && s.stats.errors.length === 0 && outside(t.asked).length === 0, JSON.stringify([...fine(t.errors), ...s.stats.errors].slice(0, 5)));
+  await t.ctx.close();
+
+  // Without a seed it's a different walk each time; and what's just been built is where it leans.
+  const built = [
+    { id: 'aaaaaaa', time: new Date(Date.now() - 20 * 60e3).toISOString(), previous: { id: feed.entries[0].id, time: feed.entries[0].time }, text: 'Match the Pier 9 Embarcadero entrance and curb lamp to the street elevation', image: feed.entries[0].image, size: feed.entries[0].size, before: feed.entries[0].before, after: feed.entries[0].after },
+    { id: 'bbbbbbb', time: new Date(Date.now() - 30 * 3600e3).toISOString(), previous: { id: feed.entries[0].id, time: feed.entries[0].time }, text: 'Set recessed mortar and mottled aggregate into the bocce terrace', image: feed.entries[0].image, size: feed.entries[0].size, before: feed.entries[0].before, after: feed.entries[0].after },
+  ];
+  const routes = { '**/stream/feed.json': json({ entries: built }), '**/stream/approved.json': json([]), '**/stream/sidebar.json': json({ building: { label: 'Ferry Building west facade', status: 'Codex is building this right now' } }) };
+  const trails = [];
+  for (let k = 0; k < 2; k++) {
+    t = await open('stream=1&pace=brisk&from=pier-23', { routes });
+    page = t.page;
+    await going(page);
+    s = await until(page, (x) => x.walk.picks >= 1 && x.o.builds === 2 && x.walk.heat.length > 0, 60);
+    if (k === 0) {
+      const lines = await page.evaluate(() => stream._built());
+      const hot = new Map(s.walk.heat);
+      const wantHot = heatOf([...built.map((e) => ({ text: e.text, time: e.time })), { text: 'Ferry Building west facade' }]);
+      check(`[explore] what's been built lately, and what "Building now" says, are what the walk leans toward: Pier 9 and the Embarcadero (just built), the Ferry Building (being built), the bocce courts a little (yesterday)`, lines.length === 3 && lines.some((l) => l.text === 'Ferry Building west facade' && l.time === undefined) && [...wantHot.keys()].sort().join() === [...hot.keys()].sort().join() && hot.get('pier-9') > 0.9 && hot.get('embarcadero') > 0.9 && hot.get('ferry-bayside') === 1 && hot.get('bocce') < 0.4 && !hot.has('pier-39') && !hot.has('lobby'), JSON.stringify({ lines: lines.map((l) => l.text), heat: s.walk.heat }));
+    }
+    // (Sent on a few times, with nothing walked: only the choosing. Ten choices each.)
+    trails.push(await page.evaluate(() => {
+      const ex = new stream.walk.constructor({ at: 'pier-23' });
+      ex.heat = stream.walk.heat;
+      const out = [];
+      while (out.length < 10) {
+        const h = ex.step();
+        if (h.arrive) out.push(h.id);
+      }
+      return { seed: stream.walk.seed, first: stream.walk.trail[0], ten: out };
+    }));
+    await t.ctx.close();
+  }
+  check(`[explore] with no seed it isn't the same walk twice: two pages, two different ways`, trails.every((x) => x.seed === null && x.ten.length === 10 && new Set(x.ten).size >= 9) && trails[0].ten.join() !== trails[1].ten.join(), JSON.stringify(trails));
 }
 
 // ------------------------------------------------------------------ bocce
@@ -598,7 +712,7 @@ if (!skip.includes('bocce')) {
   await shot(page, 4, 'bocce');
   s = await until(page, (x) => x.active && x.state === 'walking' && x.stop !== 'bocce', 60);
   const after = await page.evaluate(() => ({ play: !!game.bocce.play, auto: game.bocce.auto }));
-  check(`[bocce] then it leaves the court and walks on toward the Ferry Building`, s.active && s.stop === 'harry-bridges' && !after.play && !after.auto, JSON.stringify({ stop: s.stop, state: s.state, ...after }));
+  check(`[bocce] then it leaves the court and walks on, to a place next to it; the next game is on the other court`, s.active && ['harry-bridges', 'steuart'].includes(s.stop) && s.walk.dest !== 'bocce' && s.games === 1 && JSON.parse(s.kept).games === 1 && !after.play && !after.auto, JSON.stringify({ stop: s.stop, dest: s.walk.dest, games: s.games, state: s.state, ...after }));
   check(`[bocce] nothing went wrong`, fine(t.errors).length === 0 && s.stats.errors.length === 0, JSON.stringify([...fine(t.errors), ...s.stats.errors].slice(0, 5)));
   await t.ctx.close();
 }
@@ -606,13 +720,18 @@ if (!skip.includes('bocce')) {
 // ------------------------------------------------------------------ round again
 
 if (!skip.includes('loop')) {
+  // (A walk remembered at a stop of the old way round, "back-howard", is picked up at the place that was: Howard St.)
   const t = await open('stream=1&pace=brisk&from=back-howard', { w: 1280, h: 720 });
   const { page } = t;
   await going(page);
-  let s = await until(page, (x) => x.lap === 1 && x.stop === 'lobby' && (x.state === 'lingering' || x.state === 'showing'), 120);
-  check(`[loop] the walk ends back in the lobby`, s.lap === 1 && s.stop === 'lobby' && s.where?.zone === 'lobby' && dist(s.at, [6.0, 7.4]) < 2.5 && s.stats.cuts === 1 && s.world === 'lobby', JSON.stringify({ lap: s.lap, stop: s.stop, where: s.where, cuts: s.stats.cuts, log: s.stats.log }));
-  s = await until(page, (x) => x.lap === 1 && order(x.stop) >= 2 && x.where?.zone !== 'lobby' && x.state === 'walking', 90);
-  check(`[loop] and sets out again from there, never having gone upstairs`, s.lap === 1 && order(s.stop) >= 2 && s.where?.zone !== 'lobby' && s.stats.cuts === 1 && s.worlds.join() === 'lobby' && s.rides === 0 && !t.asked.some((u) => /\/assets\/office\/office\.glb/.test(u)), JSON.stringify({ lap: s.lap, stop: s.stop, zone: s.where?.zone, cuts: s.stats.cuts, worlds: s.worlds }));
+  let s = await look(page);
+  const began = s.stop;
+  // Now and then the walk looks in at the lobby again. (Here it's sent: left to itself that's once in a long while.)
+  const sent = await page.evaluate(() => stream.walk.head('lobby'));
+  s = await until(page, (x) => x.lap === 1 && x.stop === 'lobby' && (x.state === 'lingering' || x.state === 'showing'), 120);
+  check(`[loop] the walk comes back to the lobby: in at the doors from Spear St, on foot`, began === 'howard' && sent && s.lap === 1 && s.stop === 'lobby' && s.hop.arrive && s.hop.from === 'spear-out' && s.where?.zone === 'lobby' && dist(s.at, [6.0, 7.4]) < 2.5 && s.stats.cuts === 1 && s.world === 'lobby', JSON.stringify({ began, lap: s.lap, stop: s.stop, hop: s.hop, where: s.where, cuts: s.stats.cuts, log: s.stats.log }));
+  s = await until(page, (x) => x.lap === 1 && !['lobby', 'spear-out'].includes(x.stop) && x.where?.zone !== 'lobby' && x.state === 'walking', 90);
+  check(`[loop] and sets out again from there to somewhere else, never having gone upstairs`, s.lap === 1 && s.walk.dest !== 'lobby' && s.walk.picks >= 2 && s.where?.zone !== 'lobby' && s.stats.cuts === 1 && s.worlds.join() === 'lobby' && s.rides === 0 && !t.asked.some((u) => /\/assets\/office\/office\.glb/.test(u)), JSON.stringify({ lap: s.lap, stop: s.stop, dest: s.walk.dest, zone: s.where?.zone, cuts: s.stats.cuts, worlds: s.worlds }));
   check(`[loop] at 720p the strip and the map are the same picture, smaller`, s.banner.seen && near(s.banner.box.w, (1280 * 2) / 3, 2) && s.banner.line <= s.banner.box.w - 5 && s.map.seen && s.map.box.w >= 1280 * 0.146 && s.map.box.w <= 1280 * 0.167 && s.map.box.x + s.map.box.w < (1280 * 2) / 3, JSON.stringify({ banner: s.banner.box, map: s.map.box }));
   check(`[loop] nothing went wrong, nothing from another site`, fine(t.errors).length === 0 && s.stats.errors.length === 0 && outside(t.asked).length === 0, JSON.stringify([...fine(t.errors), ...s.stats.errors, ...outside(t.asked)].slice(0, 5)));
   await t.ctx.close();
@@ -627,7 +746,7 @@ if (!skip.includes('update')) {
   await going(page);
   let s = await until(page, (x) => x.stats.stops >= 3 && x.state === 'walking', 90);
   const was = s;
-  check(`[update] the stop the walk has got to is kept as it goes`, !!s.kept && order(JSON.parse(s.kept).stop) >= 2 && Date.now() - JSON.parse(s.kept).time < 60000, String(s.kept));
+  check(`[update] the stop the walk has got to is kept as it goes, with where it's heading and where it's been lately`, !!s.kept && order(JSON.parse(s.kept).stop) >= 1 && Date.now() - JSON.parse(s.kept).time < 60000 && JSON.parse(s.kept).walk?.at === JSON.parse(s.kept).stop && order(JSON.parse(s.kept).walk.dest) >= 1 && 'Lobby' in JSON.parse(s.kept).walk.seen, String(s.kept));
   // (The page asks for its own address to see what's being served: that's answered with another build's page, until the page itself
   // is loaded again. The asking is done from here, not by the page's own timer, so it's known how many times it's been asked.)
   await page.evaluate(() => clearInterval(stream._asking));
@@ -662,18 +781,19 @@ if (!skip.includes('update')) {
   s = await look(page);
   const said = await page.evaluate(() => window.__seen.said);
   const resumedAt = TOUR[order(s.resumed)];
-  check(`[update] the page is loaded again when the walker reaches a stop`, loads === 1 && s.mark === null && last.mark === 'before the new build' && last.stats.stops >= was.stats.stops && order(s.resumed) >= order(JSON.parse(was.kept).stop), JSON.stringify({ loads, resumed: s.resumed, lastStop: last.stop, lastState: last.state }));
+  const next = (a, b) => a === b || LINKS.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+  check(`[update] the page is loaded again when the walker reaches a stop`, loads === 1 && s.mark === null && last.mark === 'before the new build' && last.stats.stops >= was.stats.stops && order(s.resumed) >= 1 && s.resumed === last.stop, JSON.stringify({ loads, resumed: s.resumed, lastStop: last.stop, lastState: last.state }));
   check(
-    `[update] and the walk carries on from that stop, not from the lobby`,
-    !!resumedAt && s.resumed !== 'lobby' && order(s.resumed) >= 3 && [0, 1].includes(order(s.stop) - order(s.resumed)) && s.lap === 0 && s.stats.cuts === 1 && Array.isArray(resumedAt.at) && dist(s.at, resumedAt.at) < 30 && s.where?.zone !== 'lobby' && /Picking the walk back up/.test(said),
-    JSON.stringify({ resumed: s.resumed, stop: s.stop, at: s.at?.map((v) => +v.toFixed(1)), spot: resumedAt?.at, said, log: s.stats.log }),
+    `[update] and the walk carries on from that stop, not from the lobby: to where it was going before, and not back to where it's just been`,
+    !!resumedAt && s.resumed !== 'lobby' && next(s.stop, s.resumed) && s.lap === 0 && s.stats.cuts === 1 && Array.isArray(resumedAt.at) && dist(s.at, resumedAt.at) < 30 && s.where?.zone !== 'lobby' && /Picking the walk back up/.test(said) && s.walk.picks >= last.walk.picks && (last.walk.dest === last.stop || s.walk.dest === last.walk.dest) && 'Lobby' in s.walk.seen,
+    JSON.stringify({ resumed: s.resumed, stop: s.stop, at: s.at?.map((v) => +v.toFixed(1)), spot: resumedAt?.at, said, was: last.walk, now: s.walk, log: s.stats.log }),
   );
   await page.evaluate(() => (window.__mark = 'after'));
   s = await until(page, (x) => x.stats.stops >= 2, 60);
   s = await until(page, (x) => !!x.build.served, 15); // (it asks by itself, every three seconds at this pace: the build that's served is the one it is)
   await sleep(4000);
   s = await look(page);
-  check(`[update] it goes on round from there, and isn't loaded again`, s.stats.stops >= 2 && order(s.stop) > order(s.resumed) && s.mark === 'after' && loads === 1 && !s.waiting && !!s.build.mine && s.build.served === s.build.mine && fine(t.errors).length === 0 && s.stats.errors.length === 0, JSON.stringify({ stops: s.stats.stops, stop: s.stop, mark: s.mark, loads, errors: [...fine(t.errors), ...s.stats.errors].slice(0, 3) }));
+  check(`[update] it goes on from there, and isn't loaded again`, s.stats.stops >= 2 && s.stop !== s.resumed && s.mark === 'after' && loads === 1 && !s.waiting && !!s.build.mine && s.build.served === s.build.mine && fine(t.errors).length === 0 && s.stats.errors.length === 0, JSON.stringify({ stops: s.stats.stops, stop: s.stop, mark: s.mark, loads, errors: [...fine(t.errors), ...s.stats.errors].slice(0, 3) }));
   await t.ctx.close();
 
   // A page that's opened a minute after it was last walking carries on; one that's opened hours after starts in the lobby.
@@ -1031,7 +1151,44 @@ const bar = (page) =>
     const leaves = [...side.querySelectorAll('.so-top *, .so-notice, .so-support *')].filter((e) => shown(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
     // (A line that's been cut short: there's a line's worth more of it than is shown.)
     const clipped = leaves.filter((e) => e.clientHeight > 0 && (e.scrollHeight - e.clientHeight > parseFloat(getComputedStyle(e).fontSize) * 0.6 || e.scrollWidth - e.clientWidth > 2)).map((e) => e.className);
+    // The panel's three surfaces: what each is painted with, and how plainly the words on it stand out from it.
+    const rgba = (c) => {
+      const p = (/rgba?\(([^)]+)\)/.exec(c)?.[1] ?? '0,0,0,0').split(/[,\s/]+/).filter(Boolean).map(Number);
+      return [p[0], p[1], p[2], p[3] ?? 1];
+    };
+    const lum = ([r, g, b]) => {
+      const f = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+    };
+    const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+    const zone = (sel) => {
+      const z = q(sel);
+      const cs = getComputedStyle(z);
+      const bg = rgba(cs.backgroundColor);
+      let least = Infinity;
+      for (const e of z.querySelectorAll('*')) {
+        if (!shown(e) || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+        if (e.closest('.so-card') && !e.closest('.so-card.on')) continue;
+        // (Words on a surface of their own inside it, a picture's mat or a bar, aren't on this one.)
+        let own = false;
+        let seen = 1;
+        for (let p = e; p && p !== z; p = p.parentElement) {
+          const ps = getComputedStyle(p);
+          if (rgba(ps.backgroundColor)[3] > 0.05 || ps.backgroundImage !== 'none') own = true;
+          seen *= +ps.opacity;
+        }
+        if (own) continue;
+        const c = rgba(getComputedStyle(e).color);
+        const a = c[3] * seen;
+        least = Math.min(least, ratio([0, 1, 2].map((i) => c[i] * a + bg[i] * (1 - a)), bg));
+      }
+      return { paint: bg.slice(0, 3), solid: bg[3], box: box(z), round: parseFloat(cs.borderTopLeftRadius), lines: parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth), words: least };
+    };
+    const ground = rgba(getComputedStyle(side).backgroundColor);
+    const zones = { ground: ground.slice(0, 3), top: zone('.so-top'), deck: zone('.so-deck'), foot: zone('.so-support') };
+    zones.apart = { top: ratio(zones.top.paint, ground), deck: ratio(zones.deck.paint, ground), foot: ratio(zones.foot.paint, ground), topDeck: ratio(zones.top.paint, zones.deck.paint), footDeck: ratio(zones.foot.paint, zones.deck.paint), topFoot: ratio(zones.top.paint, zones.foot.paint) };
     return {
+      zones,
       panel: box(side),
       top: { box: box(q('.so-top')), tag: text('.so-tag'), title: text('.so-doing'), note: text('.so-note'), won: q('.so-top').classList.contains('won') },
       notice: { box: box(q('.so-notice')), text: text('.so-notice') },
@@ -1064,6 +1221,33 @@ const stacked = (b) => {
   const rows = [b.top.box, b.notice.box, b.deck, b.support.box].filter(Boolean);
   return rows.length >= 3 && rows.every((r, i) => r.h > 0 && r.x >= b.panel.x - 1 && r.r <= b.panel.r + 1 && r.y >= b.panel.y - 1 && r.b <= b.panel.b + 1 && (i === 0 || r.y >= rows[i - 1].b - 1));
 };
+/**
+ * The panel's three surfaces: "Building now" at the top, the cards in the middle, the code and the support card at the foot.
+ * Each is a surface of its own (three paints, none the ground they sit on), a dark teal like the rest, told apart by a little
+ * contrast and not by lines round them; the same width, set in from the panel's edge by the same amount, with the ground
+ * showing between them; and the words on each stand out from it plainly (4.5 to 1 or better, as small print needs).
+ */
+const zoned = (b) => {
+  const z = b.zones;
+  const three = [z.top, z.deck, z.foot];
+  const k = z.apart;
+  const teal = ([r, g, bl]) => r < g && g <= bl + 1 && bl < 110;
+  const rows = [z.top.box, b.notice.box, z.deck.box, z.foot.box].filter(Boolean);
+  const edge = z.top.box.x - b.panel.x;
+  return (
+    three.every((x) => x.solid === 1 && x.lines === 0 && teal(x.paint) && x.round > 0 && x.round < b.u && x.words >= 4.5) &&
+    new Set([z.ground, ...three.map((x) => x.paint)].map(String)).size === 4 &&
+    teal(z.ground) &&
+    // (Plain to see, and not harsh: the top stands out most, the foot a little, the cards are the quiet middle.)
+    k.top >= 1.5 && k.deck >= 1.12 && k.foot >= 1.25 && k.topDeck >= 1.3 && k.footDeck >= 1.12 && k.topFoot >= 1.12 && Math.max(...Object.values(k)) <= 2.2 &&
+    k.top > k.foot && k.foot > k.deck &&
+    edge >= 0.25 * b.u && edge <= 0.8 * b.u &&
+    three.every((x) => near(x.box.x, z.top.box.x, 0.6) && near(x.box.w, z.top.box.w, 0.6) && near(b.panel.r - x.box.r, edge, 0.6)) &&
+    near(z.top.box.y - b.panel.y, edge, 0.6) && near(b.panel.b - z.foot.box.b, edge, 0.6) &&
+    rows.every((r, i) => i === 0 || r.y - rows[i - 1].b >= 0.25 * b.u)
+  );
+};
+const zoneNote = (b) => ({ paint: { ground: b.zones.ground, top: b.zones.top.paint, deck: b.zones.deck.paint, foot: b.zones.foot.paint }, apart: Object.fromEntries(Object.entries(b.zones.apart).map(([n, v]) => [n, +v.toFixed(2)])), words: [b.zones.top.words, b.zones.deck.words, b.zones.foot.words].map((v) => +v.toFixed(1)), edge: +((b.zones.top.box.x - b.panel.x) / b.u).toFixed(2) });
 /** The QR code as it's drawn on the page, read back a square at a time: the squares that are dark. And what a scanner makes of it, if this browser has one. */
 const scan = (page) =>
   page.evaluate(async () => {
@@ -1541,6 +1725,8 @@ if (!skip.includes('sidebar')) {
   if (seenCode.read) check(`[qr] and a scanner reads the link from it`, seenCode.read.length === 1 && seenCode.read[0] === D.support.url, S(seenCode.read));
   else console.log(`     [qr] (this browser has no scanner of its own to read it back with: it's checked square by square above)`);
   check(`[sidebar] nothing is on top of anything: the top, the cards and the support card are one under the other, inside the panel, and the card that's up fits its room`, stacked(b) && b.card.over <= 1 && b.clipped.length === 0, S({ top: b.top.box, deck: b.deck, support: b.support.box, panel: b.panel, card: b.card, clipped: b.clipped }));
+  check(`[sidebar] the panel is three surfaces, each its own: "Building now" at the top (the one that stands out), the cards in the middle, the code and the support card at the foot; dark teal all three, told apart by a little contrast and the ground showing between them, with no lines drawn round anything`, zoned(b), S(zoneNote(b)));
+  check(`[sidebar] the words on each surface stand out from it plainly (the least of them ${Math.min(b.zones.top.words, b.zones.deck.words, b.zones.foot.words).toFixed(1)} to 1; small print needs 4.5), and the code is still on white with its quiet border, inside the foot`, [b.zones.top, b.zones.deck, b.zones.foot].every((x) => x.words >= 4.5) && b.qr.ground === '#fff' && b.qr.box.y >= b.zones.foot.box.y && b.qr.box.b <= b.zones.foot.box.b && b.qr.box.x >= b.zones.foot.box.x && b.top.box.y === b.zones.top.box.y, S({ words: zoneNote(b).words, qr: b.qr.box, foot: b.zones.foot.box }));
   check(`[sidebar] it reads at 1080p: nothing in them smaller than 1.7 hundredths of the frame (${(1.7 * 19.2).toFixed(0)}px of 1080p), and nothing in the panel to press: a link is only a picture`, b.smallest >= 1.7 && b.links === 0 && !/buymeacoffee/.test(b.every), S({ smallest: +b.smallest.toFixed(2), links: b.links }));
   check(`[privacy] no address on it, and nothing of upstairs`, addresses({ page: b.every, drawn: [], said: '' }).length === 0 && !/\b201\b|17th|office/i.test(b.every));
   if (SHOTS) await shot(page, 10, 'sidebar');
@@ -1784,7 +1970,7 @@ if (!skip.includes('sidebar')) {
     b = await untilBar(t.page, (x) => !!x.notice.box && !!x.qr, 10);
     const sq = b.qr ? b.qr.box.w / b.qr.squares : 0;
     seenCode = await scan(t.page);
-    check(`[sidebar] ${what}, with a notice and a vote up: the top, the notice, the vote and the support card all there, one under the other, nothing on top of anything; the code's squares still whole pixels (${sq})`, stacked(b) && b.card.name === 'vote' && b.card.over <= 1 && b.smallest >= 1.7 && Number.isInteger(+sq.toFixed(3)) && sq >= 2 && seenCode.grey === 0 && seenCode.dark === squaresOf(D.support.url) && b.support.sum === '$0 / $500 mo', S({ top: b.top.box, notice: b.notice.box, deck: b.deck, support: b.support.box, panel: b.panel, card: b.card, smallest: +b.smallest.toFixed(2), sq }));
+    check(`[sidebar] ${what}, with a notice and a vote up: the top, the notice, the vote and the support card all there, one under the other, nothing on top of anything, the three surfaces as plain as at 1080p; the code's squares still whole pixels (${sq})`, stacked(b) && zoned(b) && b.card.name === 'vote' && b.card.over <= 1 && b.smallest >= 1.7 && Number.isInteger(+sq.toFixed(3)) && sq >= 2 && seenCode.grey === 0 && seenCode.dark === squaresOf(D.support.url) && b.support.sum === '$0 / $500 mo', S({ top: b.top.box, notice: b.notice.box, deck: b.deck, support: b.support.box, panel: b.panel, card: b.card, smallest: +b.smallest.toFixed(2), sq }));
     await t.ctx.close();
   }
 }
@@ -1854,7 +2040,7 @@ if (!skip.includes('host')) {
   s = await until(page, (x) => !x.host.on && x.state !== 'host', 10, 50);
   check(`[host] H again hands it back: the tour carries on from the nearest stop`, !s.host.on && !s.host.wanted && nearby.includes(s.host.resumed) && s.stop === s.host.resumed && !s.tag.seen && s.o.host === false && ['routing', 'walking', 'lingering', 'cut', 'showing'].includes(s.state), JSON.stringify({ resumed: s.host.resumed, nearby, least: +least.toFixed(1), state: s.state, was: before.stop }));
   s = await until(page, (x) => x.stats.stops > stops + 1, 90);
-  check(`[host] and walks on round from there`, s.stats.stops > stops + 1 && order(s.stop) > order(s.host.resumed) && s.hostKeys === 0, JSON.stringify({ stops: s.stats.stops, stop: s.stop, resumed: s.host.resumed, log: s.stats.log }));
+  check(`[host] and walks on from there`, s.stats.stops > stops + 1 && s.stop !== s.host.resumed && s.hostKeys === 0, JSON.stringify({ stops: s.stats.stops, stop: s.stop, resumed: s.host.resumed, log: s.stats.log }));
   // Left alone in host mode, the tour takes it back by itself.
   await page.keyboard.press('KeyH');
   s = await until(page, (x) => x.host.on, 10, 50);

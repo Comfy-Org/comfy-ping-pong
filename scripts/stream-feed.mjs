@@ -14,10 +14,11 @@
  *
  * A gallery is a page of pictures, each with a heading and a caption. Only the before-and-after
  * ones are used: those are the game before and the game after, from the same spot. They're named
- * "…-change.jpg" in the older galleries and "…-before.jpg" in the newer. The others set the game
- * beside a reference photograph, and photographs of real streets (cars, number plates, people, the
- * photographer's name under them) don't belong on a screen nobody is watching over. Captions aren't
- * copied either.
+ * "…-change.jpg" in the older galleries and "…-before.jpg" in the newer; in the newest they're
+ * named for what they show ("pier-nine56-approach.jpg") and it's the picture's own description
+ * that says which they are ("Before and After"). The others set the game beside a reference
+ * photograph, and photographs of real streets (cars, number plates, people, the photographer's
+ * name under them) don't belong on a screen nobody is watching over. Captions aren't copied either.
  *
  * A picture is paired with the commit it shows by the words they share (a picture of the hydrant
  * goes with the commit about the hydrant; its page's title counts too), among the commits made in
@@ -25,8 +26,11 @@
  * newest few are kept, and their pictures copied; pictures the feed no longer names are removed
  * from public/stream/img/.
  *
- * Two things never go into the feed (src/stream/Discreet.js has the rules, and the stream applies
- * them again to whatever feed it's given):
+ * Two things never go into the feed. Each build is checked twice, by rules written apart from each
+ * other: the stream's own (src/stream/Discreet.js, which the page applies again to whatever feed
+ * it's given), then a strict list of what's never said (scripts/building/safe.mjs: any room or
+ * furniture of the office, the way up, whose building it is, any number that isn't a pier's). A
+ * build goes in only if both pass it, its picture's heading and caption included:
  *
  *   upstairs   The stream keeps to the lobby and the street, so a build of the office isn't in it:
  *              the 17th floor, the ping pong room, the inside of the elevator, the roof. A commit is
@@ -55,6 +59,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { discreet, addressed, upstairs, numbered } from '../src/stream/Discreet.js';
+import { second, blocked } from './building/safe.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name, fallback) => {
@@ -163,6 +168,10 @@ function previous(id) {
 
 /** A before-and-after picture, by its name: a plain name beside the page (nothing is followed anywhere else). */
 const PICTURE = /^(?=[\w.-]+$).*-(?:change|before)\.jpe?g$/i;
+/** Or by what the page says it is: "Before and After", "Before · detail from Pier 7 and After · same camera and lens". (Not "… photograph and Game …": that's a photograph of the real street.) */
+const PLAIN_NAME = /^[\w.-]+\.jpe?g$/i;
+const BOTH = /^\s*before\b(?:(?!photo)[^"])*\band\s+after\b(?:(?!photo)[^"])*$/i;
+const isPicture = (name, alt) => PICTURE.test(name) || (PLAIN_NAME.test(name) && BOTH.test(alt));
 
 /** Every before-and-after picture in the galleries: { file, name, at, stems }. */
 async function pictures() {
@@ -179,14 +188,15 @@ async function pictures() {
     // (What the whole page is about: its name and its title. A picture headed "From the promenade" is of the page's clock.)
     const about = stems(`${page.replace(/\.html$/, '').replace(/-/g, ' ')} ${text(/<title\b[^>]*>([\s\S]*?)<\/title>/.exec(html)?.[1] ?? '')} ${text(/<h1\b[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? '')}`);
     for (const [, body] of html.matchAll(/<section\b[^>]*>([\s\S]*?)<\/section>/g)) {
-      const name = /<img\b[^>]*\bsrc="([^"]+)"/.exec(body)?.[1] ?? '';
-      if (!PICTURE.test(name) || out.has(name)) continue;
+      const img = /<img\b[^>]*>/.exec(body)?.[0] ?? '';
+      const name = /\bsrc="([^"]+)"/.exec(img)?.[1] ?? '';
+      if (!isPicture(name, /\balt="([^"]*)"/.exec(img)?.[1] ?? '') || out.has(name)) continue;
       const file = path.join(GALLERIES, name);
       const stat = await fs.stat(file).catch(() => null);
       if (!stat?.isFile()) continue;
       const heading = text(/<h2\b[^>]*>([\s\S]*?)<\/h2>/.exec(body)?.[1] ?? '');
       const caption = text(/<p\b[^>]*>([\s\S]*?)<\/p>/.exec(body)?.[1] ?? '');
-      const subject = name.replace(PICTURE, '').split('-').slice(-1)[0];
+      const subject = name.replace(/(?:-(?:change|before))?\.jpe?g$/i, '').split('-').slice(-1)[0];
       out.set(name, { file, name, at: stat.mtimeMs, heading: stems(`${heading} ${subject}`), caption: stems(caption), about, said: `${heading}. ${caption}` });
     }
   }
@@ -303,7 +313,7 @@ const street = streetFiles();
 if (!street) console.warn(`(Couldn't read what the street is built from in ${BRANCH}: going by the office's own files, and by words.)`);
 // Every picture goes with its commit first, the office's with the office's: then those are left out, pictures and all.
 const paired = pair(all, pics);
-const left = { upstairs: 0, addressed: 0, numbered: 0, whole: 0 };
+const left = { upstairs: 0, addressed: 0, numbered: 0, whole: 0, strict: 0 };
 const WHY = process.argv.includes('--why');
 const out = (p, why) => WHY && console.log(`  left out  ${p.commit.id}  ${p.commit.time.slice(5, 16).replace('T', ' ')}  ${p.commit.text}  [${p.picture.name}]: ${why}`);
 const chosen = [];
@@ -325,6 +335,16 @@ for (const p of paired) {
   // (A line that still has an address in it, somehow, isn't shown either.)
   if (addressed(p.text)) {
     left.addressed++;
+    continue;
+  }
+  // The second check, by its own list: the line that's shown and the line as Codex wrote it (strictly: no number but a pier's.
+  // A build whose line had to have an address taken out of it is of that building: its picture isn't one for nobody to look at),
+  // and what the picture's page says of it.
+  const strict = [second(p.commit.text), second(p.text)].find((c) => !c.ok) ?? { ok: true };
+  const said = strict.ok ? blocked(p.picture.said) || blocked(p.picture.name.replace(/[-_.]/g, ' ')) : null;
+  if (!strict.ok || said) {
+    left.strict++;
+    out(p, `the second check (${strict.ok ? `its picture: ${said.what}` : strict.why})`);
     continue;
   }
   chosen.push(p);
@@ -363,14 +383,18 @@ try {
   await fs.rm(tmp, { recursive: true, force: true });
 }
 
-// (The pictures of builds that have dropped off the end go. Nothing else in the folder is touched.)
+// (The pictures of builds that have dropped off the end go: the ones named that way, and the ones the feed that was here named. Nothing else in the folder is touched.)
 const keep = new Set(entries.map((e) => path.basename(e.image)));
-for (const f of await fs.readdir(path.join(OUT, 'img'))) if (PICTURE.test(f) && !keep.has(f)) await fs.rm(path.join(OUT, 'img', f));
+const had = new Set();
+try {
+  for (const e of JSON.parse(await fs.readFile(path.join(OUT, 'feed.json'), 'utf8')).entries ?? []) if (typeof e?.image === 'string' && PLAIN_NAME.test(path.basename(e.image))) had.add(path.basename(e.image));
+} catch {}
+for (const f of await fs.readdir(path.join(OUT, 'img'))) if ((PICTURE.test(f) || had.has(f)) && !keep.has(f)) await fs.rm(path.join(OUT, 'img', f));
 
 const ideas = await approved();
 await fs.writeFile(path.join(OUT, 'feed.json'), `${JSON.stringify({ branch: BRANCH, head: all[0]?.id ?? '', entries }, null, 2)}\n`);
 await fs.writeFile(path.join(OUT, 'approved.json'), `${JSON.stringify(ideas, null, 2)}\n`);
 console.log(`\n${entries.length} builds (of ${all.length} commits and ${pics.length} before-and-after pictures) → ${path.join(OUT, 'feed.json')}`);
-console.log(`Left out on the way to them: ${left.upstairs} of upstairs (the office, the elevator, the roof), ${left.numbered} of something with the building's number on it, ${left.whole} whose two views couldn't be found${left.addressed ? `, ${left.addressed} that still had an address in what was done` : ''}.`);
+console.log(`Left out on the way to them: ${left.upstairs} of upstairs (the office, the elevator, the roof), ${left.numbered} of something with the building's number on it, ${left.strict} by the second check, ${left.whole} whose two views couldn't be found${left.addressed ? `, ${left.addressed} that still had an address in what was done` : ''}.`);
 console.log(`Look at the pictures before committing: they're the game as it's played, and one of the entrance can have the door number in it.`);
 console.log(`${ideas.length} approved idea${ideas.length === 1 ? '' : 's'} → ${path.join(OUT, 'approved.json')}`);

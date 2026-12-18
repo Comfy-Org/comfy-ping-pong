@@ -1,13 +1,15 @@
 #!/bin/sh
 # The stream's pieces on this laptop, kept running by launchd (scripts/launchd/): the decision model
-# on 127.0.0.1:8017, the chat service, and the built game's preview on port 5181. They start at login
-# and are started again if they stop. The dev server on 5180 isn't one of them.
+# on 127.0.0.1:8017, the chat service, the built game's preview on port 5181, and building-status
+# (scripts/stream-building-status.mjs: it keeps "Building now" and "Recently changed" up to date from
+# what Codex is doing). They start at login and are started again if they stop. The dev server on 5180
+# isn't one of them.
 #
 #   scripts/stream-stack.sh install     copy the agents into ~/Library/LaunchAgents and start them
 #   scripts/stream-stack.sh status      are they running, and is each answering?
-#   scripts/stream-stack.sh restart [jev|chat|preview]
-#   scripts/stream-stack.sh stop [jev|chat|preview]      stop until the next login (or start)
-#   scripts/stream-stack.sh start [jev|chat|preview]
+#   scripts/stream-stack.sh restart [jev|chat|preview|building-status]
+#   scripts/stream-stack.sh stop [jev|chat|preview|building-status]      stop until the next login (or start)
+#   scripts/stream-stack.sh start [jev|chat|preview|building-status]
 #   scripts/stream-stack.sh uninstall   stop them and take the agents away
 #
 # One more piece is only ever started by name: the broadcaster, which sends the stream page out live
@@ -23,7 +25,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 D="$HOME/Library/LaunchAgents"
 U=$(id -u)
 PATH="/opt/homebrew/bin:$PATH"
-pieces() { if [ -n "${1:-}" ]; then echo "$1"; else echo "jev chat preview"; fi; }
+pieces() { if [ -n "${1:-}" ]; then echo "$1"; else echo "jev chat preview building-status"; fi; }
 label() { echo "com.mattmiller.sf-stream.$1"; }
 # Unloads an agent and waits until it's gone: launchd takes a moment to let go of one that was running, and
 # loading it again before then fails ("Bootstrap failed: 5").
@@ -87,11 +89,12 @@ restart)
   for p in $(pieces "${2:-}"); do launchctl kickstart -k "gui/$U/$(label "$p")"; done
   sleep 8; "$0" status ;;
 status)
-  for p in $(pieces); do l=$(label "$p"); printf '%-34s ' "$l"; state "$l"; echo; done
-  l=$(label broadcast); printf '%-34s ' "$l"
+  for p in $(pieces); do l=$(label "$p"); printf '%-40s ' "$l"; state "$l"; echo; done
+  l=$(label broadcast); printf '%-40s ' "$l"
   if [ -f "$D/$l.plist" ]; then state "$l"; echo; else echo "not started (only by name: start broadcast)"; fi
   printf 'model 8017:   '; curl -fsS -m 3 http://127.0.0.1:8017/health || echo "not answering"; echo
   printf 'preview 5181: '; curl -fsS -m 3 -o /dev/null -w '%{http_code}\n' http://100.91.164.68:5181/ || echo "not answering"
-  printf 'chat:         '; ls -l "$ROOT/dist/stream/ideas.json" 2>/dev/null || echo "no ideas.json yet" ;;
-*) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  printf 'chat:         '; ls -l "$ROOT/dist/stream/ideas.json" 2>/dev/null || echo "no ideas.json yet"
+  printf 'building:     '; node "$ROOT/scripts/stream-building-status.mjs" --health || true ;;
+*) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
