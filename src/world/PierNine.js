@@ -5,8 +5,8 @@
 import { palmMedianPaving } from './WaterfrontPalms.js';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
-import { beam, bikeHoop } from './WaterfrontFixtures.js';
-import { streetLamp, buildFreightBulkhead } from './PierBulkhead.js';
+import { beam, bikeHoop, turned } from './WaterfrontFixtures.js';
+import { buildFreightBulkhead } from './PierBulkhead.js';
 
 const center=-429.78,face=6.79;
 const faceAt=u=>face-(u-center)*.0216;
@@ -42,6 +42,34 @@ export function allowPierNine(extend,colliders){
   }
   const [x,z]=xy(lampSite);
   colliders.push({name:'Pier 9 streetlight',minX:x-.32,maxX:x+.32,minZ:z-.32,maxZ:z+.32});
+}
+
+// The curb lamp in the west elevation has a pale skirted foot and pendant
+// glass below two swept arms. Heights and cast sections are photo estimates.
+function pierNineStreetLamp(batch,wall,solid) {
+  const [u,v]=lampSite, [x,z]=xy(lampSite);
+  const w=wall([x,z],xy([u+1,v]));
+  const shaft=solid('#889593',.62), base=solid('#acb4b0',.74);
+  const casting=solid('#566561',.53), lip=solid('#83968e',.51), glass=solid('#dce1dc',.39);
+  turned(batch,base,x,z,[[.035,.32],[.09,.34],[.15,.32],[.21,.27],[.80,.235],
+    [.84,.28],[.96,.28],[1.00,.24],[1.20,.22],[1.24,.17],[1.30,.14]],12);
+  turned(batch,shaft,x,z,[[1.20,.15],[1.34,.137],[11.93,.088],[11.99,.143],
+    [12.09,.15],[12.14,.13],[12.30,.125],[12.38,.17],[12.44,.16],[12.44,0]],16);
+  for(const side of [-1,1]) {
+    const at=(a,h)=>w.point(side*a,h,0);
+    const curve=[[.06,12.04],[.32,12.15],[.56,12.36],[.80,12.64],
+      [1.04,12.77],[1.18,12.74],[1.23,12.61]];
+    for(let j=1;j<curve.length;j++)
+      beam(batch,casting,at(...curve[j-1]),at(...curve[j]),.067);
+    beam(batch,lip,at(.13,12.38),at(.38,12.38),.052);
+    beam(batch,lip,at(.38,12.38),at(.68,12.50),.047);
+    const [lx,,lz]=at(1.23,0);
+    turned(batch,casting,lx,lz,[[12.11,.235],[12.16,.255],[12.23,.22],
+      [12.34,.168],[12.42,.14],[12.44,.17],[12.49,.14],[12.53,.083],[12.66,.049]],20);
+    turned(batch,glass,lx,lz,[[11.63,0],[11.64,.035],[11.70,.097],[11.83,.156],
+      [12.03,.201],[12.12,.203]],20);
+    turned(batch,lip,lx,lz,[[12.075,.203],[12.086,.215],[12.126,.219],[12.139,.207]],20);
+  }
 }
 
 export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buildings,project,paving){
@@ -81,7 +109,7 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
       bikeHoop(batch,w,iron);
     }
   }
-  streetLamp(batch,wall,{iron,lamp:solid('#ebe7ce')},...lampSite,12.45);
+  pierNineStreetLamp(batch,wall,solid);
   for(const [a,b] of [[[-373.5,16.85],[-400.13,17.27]],[[-454.55,18.62],[end,18.82]]]){
     const w=wall(xy(a),xy(b));w.box(edge,0,w.length,-.68,.055,-.12,.10);
     w.box(iron,0,w.length,.95,1.01,-.03,.03);

@@ -98,6 +98,10 @@ export function streetLamp(batch,wall,m,u,v,height,acrossTracks=false){
   }
 }
 
+// The 2012 west elevation of Pier 9 shows a lower shoulder and a continuous
+// sloping ledge below the flagpole. Sections are estimated from the photograph.
+const pier9Cornice = [[-10.55,10.95],[-6.63,10.95],[-6.63,10.34],
+  [0,13.15],[6.63,10.34],[6.63,10.95],[10.55,10.95]];
 // Pier 19's projecting cornice passes below the raised coping and has its own
 // peak over the arch. Heights and projections are fitted to the street photo.
 const pier19Cornice = [[-10.65, 11.45], [-6.44, 11.45], [-6.44, 10.83],
@@ -141,7 +145,7 @@ function mouldedArch(batch, wall, r, spring, rise, stone, bevel, reveal) {
   connect(foot(-1));
 }
 
-function freightStucco(w, halfWidth) {
+function freightStucco(w, halfWidth, cornice) {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 384;
@@ -162,7 +166,7 @@ function freightStucco(w, halfWidth) {
     ctx.closePath();
     ctx.fill();
   }
-  for (const edge of [pier19Cornice, [[-halfWidth, 7.78], [-10.55, 7.78]],
+  for (const edge of [cornice, [[-halfWidth, 7.78], [-10.55, 7.78]],
     [[10.55, 7.78], [halfWidth, 7.78]]]) {
     cast(edge, -.63, -1.24, '#a7a9b1');
     cast(edge, -.43, -.73, '#9fa2ac');
@@ -178,7 +182,7 @@ function freightStucco(w, halfWidth) {
 
   // Fine scored ashlar joints are visible from the sidewalk, especially
   // across the spandrel. Draw at facade scale so the mortar filters at distance.
-  ctx.strokeStyle = 'rgba(92,96,98,.35)';
+  ctx.strokeStyle = cornice === pier9Cornice ? 'rgba(92,96,98,.18)' : 'rgba(92,96,98,.35)';
   ctx.lineWidth = .016;
   ctx.beginPath();
   for (let row = 0; row * .65 < height; row++) {
@@ -194,17 +198,21 @@ function freightStucco(w, halfWidth) {
 
   const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
   let seed = 1919;
+  const pierNine = cornice === pier9Cornice;
+  const crestSlope = (cornice[4][1] - cornice[3][1]) / cornice[4][0];
   for (let j = 0; j < canvas.height; j++) {
     const y = height * (1 - j / canvas.height);
     for (let i = 0; i < canvas.width; i++) {
       const u = width * (i / canvas.width - .5), distance = Math.abs(u);
-      const crest = distance < 6.44 ? 13.32 - distance * .387 : 11.45;
+      const crest = distance < cornice[4][0]
+        ? cornice[3][1] + distance * crestSlope
+        : cornice[5][1];
       const above = distance < 10.55 && y > crest;
       const runoff = above ? Math.max(0, Math.sin(u * 5.9 + Math.sin(u * 18 + y * .75)) *
         Math.cos(u * 2.8) * (.6 + .4 * Math.sin(y * 3.5 + u))) : 0;
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       const grain = 12 * (seed / 4294967296 - .5) + 3 * Math.sin(u * 2.3 + Math.sin(y * 1.8));
-      const wear = 13 * Math.max(0, 1 - y / .55) + 27 * runoff;
+      const wear = 13 * Math.max(0, 1 - y / .55) + (pierNine ? 8 : 27) * runoff;
       const n = (j * canvas.width + i) * 4;
       for (let channel = 0; channel < 3; channel++) pixels.data[n + channel] += grain - wear;
     }
@@ -296,6 +304,23 @@ function screenedFreightEntry(batch,w,solid,r,gateDepth){
   for (let z=-7; z>=-33; z-=10.2) w.box(light,.78,1.16,5.15,5.20,z-.09,z+.09);
 }
 
+// Street photographs show a short black fabric awning over the office door
+// on the right. Its projection and slope are estimates from the front view.
+function pierNineOfficeAwning(batch, w, solid, parent, center) {
+  const cloth = solid('#252930',.95), hem = solid('#393d43',.85);
+  const half = 1.14, back = .07, nose = .73, head = 3.98, lip = 3.28;
+  const at = (side, y, d) => w.point(center + side*half,y,d);
+  batch.quad(cloth,at(-1,head,back),at(1,head,back),at(1,lip,nose),at(-1,lip,nose));
+  for (const side of [-1,1])
+    batch.triangle(cloth,at(side,lip,back),at(side,head,back),at(side,lip,nose));
+  w.box(cloth,center-half,center+half,lip-.36,lip,back,nose);
+  w.box(hem,center-half,center+half,lip-.37,lip-.34,nose-.03,nose+.012);
+  const title = facadeLettering(parent,w,'LAW OFFICES',center,(head+lip)/2+.01,
+    (back+nose)/2+.014,1.94,.59,'#e6e5db','Georgia, serif');
+  title.rotateX(-Math.atan2(nose-back,head-lip));
+  facadeLettering(parent,w,'PIER 9',center,lip-.17,nose+.012,.83,.28,'#e6e5db');
+}
+
 // Classical timber-framed and stucco-faced bulkheads at Piers 9 and 19.
 export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,site){
   const {center,face,faceAt,number,halfWidth,rollerDoor}=site;
@@ -304,21 +329,18 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
   for(const mat of [m.stucco,m.trim]){
     mat.emissive.set('#c6cad4');mat.emissiveIntensity=.27;
   }
-  if(rollerDoor){
-    m.stucco.map = freightStucco(w, halfWidth);
-    m.stucco.userData.wallTiling = true;
-    m.stucco.userData.wallBasis = [w.tx, w.tz];
-    m.stucco.emissiveIntensity = .035;
-    m.trim.emissiveIntensity = .055;
-    m.trim.color.set('#e0e1e3');
-  }
+  const cornice = number === 9 ? pier9Cornice : pier19Cornice;
+  m.stucco.map = freightStucco(w, halfWidth, cornice);
+  m.stucco.userData.wallTiling = true;
+  m.stucco.userData.wallBasis = [w.tx, w.tz];
+  m.stucco.emissiveIntensity = .035;
+  m.trim.emissiveIntensity = .055;
+  m.trim.color.set('#e0e1e3');
   const iron=solid('#3c4647',.38),bronze=solid('#463f36'),shadow=solid('#393c3b');
   const glass=new CurtainWallGlazing(buildings.filter(b=>!b.part && b.p.length).filter(b=>{
     const [u,v]=pierCoordinates(...project(b.p[0]));return v<0 && Math.hypot(u-center,v)<170;
   }).map(b=>reflectionBox(b.p.map(project),b.h)),{steelSash:true,waterLevel:-2.2});
-  // Pull the glazing back into each masonry opening at Pier 19. The Pier 9
-  // glazing keeps its surface-mounted frame and its original pane divisions.
-  const recess = rollerDoor ? .30 : 0;
+  const recess = rollerDoor ? .30 : .24;
   function sash(x, width, lo, hi, door = false) {
     const a = x - width / 2, b = x + width / 2;
     const rows = Math.ceil((hi - lo) / .74);
@@ -326,10 +348,10 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     w.box(m.reveal, a-.12, b+.12, lo-.09, hi+.1, -.01-recess, .065-recess);
     w.panel(iron, a, b, lo, hi, .068-recess);
     glass.addPanel(w, [a+.06,b-.06], [paneBottom,hi-.06], {
-      columns: rollerDoor ? [x*3,x*3+3] : [0,2], rows: [0,rollerDoor ? rows : 1],
+      columns: [x*3,x*3+3], rows: [0,rows],
       depth: .074-recess, filter: [.50,.54,.55], interiorGlow: .032
     });
-    const bars = rollerDoor ? [a+width/3,b-width/3] : [x];
+    const bars = [a+width/3,b-width/3];
     for (const u of bars) {
       const halfBar = rollerDoor ? .021 : .025;
       w.box(iron,u-halfBar,u+halfBar,rollerDoor ? paneBottom-.06 : lo,hi,.08-recess,.123-recess);
@@ -341,10 +363,15 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
         for (const y of [.26,.93,1.62]) w.box(iron,left+.10,right-.10,y,y+.48,-.15,-.139);
       }
     } else if (door) {
-      w.box(bronze,a,b,lo,lo+.64,.078,.14);
-      w.box(bronze,a,b,2.32,2.46,.078,.14);
+      w.box(bronze,a,b,lo,lo+.64,.078-recess,.14-recess);
+      w.box(bronze,a,b,2.32,2.46,.078-recess,.14-recess);
     }
     w.box(m.trim,a-.15,b+.15,lo-.115,lo-.055,.04-recess,.19);
+    if (number === 9) {
+      w.box(m.trim,a-.12,b+.12,hi+.07,hi+.19,-recess,.085);
+      for (const edge of [a-.095,b+.02])
+        w.box(m.trim,edge,edge+.075,lo,hi+.085,-recess,.06);
+    }
   }
   function courses(x,width,hi){
     w.box(m.trim,x-width/2,x+width/2,.15,hi,-.02,.16);
@@ -353,39 +380,25 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     for(let y=1.68;y<hi-.2;y+=.58)w.panel(m.reveal,x-width/2,x+width/2,y,y+.039,.165);
   }
   const r=4.66,spring=4.8,rise=4.47,shoulder=11.62;
-  const lining = rollerDoor ? vaultLining(w,10.55) : m.reveal;
+  const lining = vaultLining(w,rollerDoor ? 10.55 : 4.59);
   archedBay(batch,w,{...m,reveal:lining},0,r,rise,spring,shoulder,4.59,0);
   // Three concentric mouldings share a smooth, recessed barrel vault.
-  if (rollerDoor) {
-    mouldedArch(batch, w, r, spring, rise, m.trim, solid('#b7bbc3'), m.reveal);
-  } else {
-    for(const [inside,outside,depth,mat] of [[0,.18,.10,m.reveal],[.18,.46,.18,m.trim],[.46,.54,.07,m.reveal],[.54,.9,.16,m.trim]]){
-      for(let j=0;j<36;j++){
-        const rim=(k,off)=>w.point((r+off)*Math.cos(k*Math.PI/36),spring+(rise+off)*Math.sin(k*Math.PI/36),depth);
-        batch.quad(mat,rim(j,inside),rim(j+1,inside),rim(j+1,outside),rim(j,outside));
-      }
-      for(const s of [-1,1])w.box(mat,Math.min(s*(r+inside),s*(r+outside)),Math.max(s*(r+inside),s*(r+outside)),.08,spring,0,depth);
-    }
-    batch.quad(m.trim,w.point(-.46,spring+rise+.30,.21),w.point(.46,spring+rise+.30,.21),
-      w.point(.69,11.18,.23),w.point(-.69,11.18,.23));
-  }
+  mouldedArch(batch,w,r,spring,rise,m.trim,solid('#b7bbc3'),m.reveal);
   for(const side of [-1,1]){
     const interval=(a,b)=>[Math.min(side*a,side*b),Math.max(side*a,side*b)];
     w.box(m.stucco,...interval(r,10.55),.045,shoulder,-10.55,0);
     // Fill the spaces between the openings and leave their jambs exposed.
     const openings = [[12.72,1.78,.10,true], [halfWidth-5.63,1.68,1.50,false], [halfWidth-2.45,1.68,1.50,false]];
     w.box(m.stucco,...interval(10.55,halfWidth),.045,8.63,-10.53,-recess);
-    if (rollerDoor) {
-      let previous = 10.55;
-      for (const [x,width,sill] of openings) {
-        const left = x-width/2-.10, right = x+width/2+.10;
-        w.box(m.stucco,...interval(previous,left),.045,8.63,-recess,0);
-        w.box(m.stucco,...interval(left,right),.045,sill-.06,-recess,0);
-        w.box(m.stucco,...interval(left,right),5.67,8.63,-recess,0);
-        previous = right;
-      }
-      w.box(m.stucco,...interval(previous,halfWidth),.045,8.63,-recess,0);
+    let previous = 10.55;
+    for (const [x,width,sill] of openings) {
+      const left = x-width/2-.10, right = x+width/2+.10;
+      w.box(m.stucco,...interval(previous,left),.045,8.63,-recess,0);
+      w.box(m.stucco,...interval(left,right),.045,sill-.06,-recess,0);
+      w.box(m.stucco,...interval(left,right),5.67,8.63,-recess,0);
+      previous = right;
     }
+    w.box(m.stucco,...interval(previous,halfWidth),.045,8.63,-recess,0);
     for(const [a,b,lo,hi,d] of [[10.5,halfWidth+.15,7.64,7.83,.25],[10.5,halfWidth+.15,7.83,8.12,.36],
       [10.5,halfWidth+.15,8.55,8.77,.23],[r,10.55,.12,.56,.25],[r,10.55,.65,.89,.20],
       [r,10.55,1.35,1.5,.21]])w.box(m.trim,...interval(a,b),lo,hi,-.14,d);
@@ -397,7 +410,7 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
       }
     }
     w.box(m.reveal,...interval(10.55,halfWidth),7.32,7.63,.02,.05);
-    for (const [x,width,lo,door] of openings) sash(side*x,width,door || rollerDoor ? lo : 1.36,5.58,door);
+    for (const [x,width,lo,door] of openings) sash(side*x,width,lo,5.58,door);
     const returnWall=wall(xy([center+side*halfWidth,faceAt(center+side*halfWidth)]),
       xy([center+side*halfWidth,faceAt(center+side*halfWidth)+10.5]));
     returnWall.box(m.stucco,0,10.5,.04,8.64,-.1,.12);
@@ -407,7 +420,7 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
       batch.quad(lining,w.point(x,.05,-.008),w.point(x,shoulder,-.008),
         w.point(x,shoulder,-10.55),w.point(x,.05,-10.55));
     } else {
-      w.box(m.reveal,...interval(r,r+.10),.05,spring,-4.43,.015);
+      w.box(lining,...interval(r,r+.10),.05,spring,-4.56,-.008);
     }
     w.box(iron,...interval(r-.11,r+.02),.12,1.09,-.41,.035);
   }
@@ -420,44 +433,40 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     batch.quad(m.stucco,w.point(a,shoulder,0),w.point(b,shoulder,0),w.point(b,hi,0),w.point(a,lo,0));
     batch.quad(m.stucco,w.point(a,shoulder,-3.5),w.point(a,lo,-3.5),w.point(b,hi,-3.5),w.point(b,shoulder,-3.5));
     batch.quad(m.trim,w.point(a,lo,-3.5),w.point(b,hi,-3.5),w.point(b,hi,0),w.point(a,lo,0));
-    if(rollerDoor)continue;
-    for(const [offset,thickness,d,mat] of [[-.88,.27,.12,m.reveal],[-.63,.15,.15,m.reveal],[-.48,.28,.24,m.trim],[-.09,.13,.31,m.trim]]){
-      batch.quad(mat,w.point(a,lo+offset,d),w.point(b,hi+offset,d),w.point(b,hi+offset+thickness,d),w.point(a,lo+offset+thickness,d));
-    }
   }
-  if (rollerDoor) {
-    const coping = solid('#797e80');
-    corniceMoulding(batch, w, crest, [[-.13, -.04], [-.13, .13], [0, .17], [.045, -.04]],
-      [m.reveal, coping, m.trim, m.stucco]);
-    corniceMoulding(batch, w, pier19Cornice, [[.045, -.02], [.045, .59], [-.085, .60], [-.17, .47], [-.28, .21], [-.28, -.02]],
-      [m.trim, m.trim, m.trim, m.reveal, m.reveal, m.stucco]);
+  const coping = solid('#797e80');
+  corniceMoulding(batch, w, crest, [[-.13, -.04], [-.13, .13], [0, .17], [.045, -.04]],
+    [m.reveal, coping, m.trim, m.stucco]);
+  corniceMoulding(batch, w, cornice, [[.045, -.02], [.045, .59], [-.085, .60], [-.17, .47], [-.28, .21], [-.28, -.02]],
+    [m.trim, m.trim, m.trim, m.reveal, m.reveal, m.stucco]);
 
-    // The keystone has a sloped face and a projecting cap. Its wider top
-    // interrupts the curved moulding, immediately below the pier lettering.
-    const front = [[-.46, 9.48, .43], [.46, 9.48, .43], [.68, 10.87, .70], [-.68, 10.87, .70]];
-    batch.quad(m.trim, ...front.map(p => w.point(...p)));
-    for (let j = 0; j < front.length; j++) {
-      const a = front[j], b = front[(j + 1) % front.length];
-      batch.quad(m.reveal, w.point(...a), w.point(...b), w.point(b[0], b[1], .17), w.point(a[0], a[1], .17));
-    }
-    w.box(m.reveal, -.71, .71, 10.86, 10.96, .12, .71);
-    w.box(m.trim, -.75, .75, 10.96, 11.12, .10, .79);
+  // The keystone has a sloped face and a projecting cap. Its wider top
+  // interrupts the curved moulding, immediately below the pier lettering.
+  const front = [[-.46, 9.48, .43], [.46, 9.48, .43], [.68, 10.87, .70], [-.68, 10.87, .70]];
+  batch.quad(m.trim, ...front.map(p => w.point(...p)));
+  for (let j = 0; j < front.length; j++) {
+    const a = front[j], b = front[(j + 1) % front.length];
+    batch.quad(m.reveal, w.point(...a), w.point(...b), w.point(b[0], b[1], .17), w.point(a[0], a[1], .17));
+  }
+  w.box(m.reveal, -.71, .71, 10.86, 10.96, .12, .71);
+  w.box(m.trim, -.75, .75, 10.96, 11.12, .10, .79);
 
-    for (const side of [-1, 1]) {
-      const edge = [side * (r + .08), side * 10.58].sort((a,b) => a-b);
-      for (const [lo, hi, depth, mat] of [[.82, .96, .40, m.reveal], [.96, 1.10, .46, m.trim],
-        [1.10, 1.81, .32, m.stucco], [1.81, 1.92, .37, m.reveal], [1.92, 2.08, .48, m.trim]]) {
-        w.box(mat, ...edge, lo, hi, .08, depth);
-      }
+  for (const side of [-1, 1]) {
+    const edge = [side * (r + .08), side * 10.58].sort((a,b) => a-b);
+    for (const [lo, hi, depth, mat] of [[.82, .96, .40, m.reveal], [.96, 1.10, .46, m.trim],
+      [1.10, 1.81, .32, m.stucco], [1.81, 1.92, .37, m.reveal], [1.92, 2.08, .48, m.trim]]) {
+      w.box(mat, ...edge, lo, hi, .08, depth);
     }
   }
   for(const x of [-10.55,10.55])w.box(m.stucco,x-.04,x+.04,shoulder,12.12,-3.5,0);
   if (rollerDoor) {
     facadeLettering(parent,w,'· P I E R · '+String(number).split('').join(' ')+' ·',0,11.57,.29,4.95,1.46,'#353637','Georgia, serif',{archRise:.37, weight:500});
   } else {
-    facadeLettering(parent,w,'P I E R  '+number,0,11.46,.29,4.30,1.22,'#444441');
+    facadeLettering(parent,w,'P I E R   9',0,11.67,.30,4.20,1.08,'#363837',
+      'Georgia, serif',{archRise:.28,weight:500});
   }
   if(!rollerDoor){
+    pierNineOfficeAwning(batch,w,solid,parent,12.72);
     const plaque=solid('#49524f',.53),rim=solid('#918672',.38);
     for(const x of [5.92,7.46,9.02]){
       w.box(rim,x-.65,x+.65,2.24,2.96,.17,.23);
@@ -474,13 +483,21 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
   if(rollerDoor){
     screenedFreightEntry(batch,w,solid,r,site.gateDepth);
   }else{
-    w.box(shadow,-r,r,5.50,6.52,-4.61,-2.74);
-    w.box(iron,-r,r,6.09,6.48,-2.75,-2.71);
-    w.panel(shadow,-r,r,5.17,9.48,-4.57);
-    w.panel(iron,-r,r,.05,5.24,-4.59);
-    glass.addPanel(w,[-r+.10,r-.10],[.13,5.16],{columns:[0,6],rows:[0,2],depth:-4.55,filter:[.13,.15,.15],interiorGlow:.008});
-    for(const x of [-4.52,-2.33,-.97,0,.97,2.33,4.52])w.box(iron,x-.045,x+.045,.06,5.26,-4.56,-4.47);
-    for(const y of [.16,2.46,3.89])w.box(iron,-r,r,y,y+.09,-4.57,-4.47);
+    // The street view resolves a wide steel bottom bar beneath the tightly
+    // spaced horizontal shutter slats. The metal sits well inside the reveal.
+    const darkSteel = solid('#222429',.68), slatEdge = solid('#46484c',.61);
+    w.panel(darkSteel,-r,r,5.17,9.48,-4.52);
+    for (let y=6.64; y<spring+rise-.023; y+=.115) {
+      const span = r*Math.sqrt(1-((y+.023-spring)/rise)**2);
+      w.panel(shadow,-span,span,y,y+.023,-4.49);
+    }
+    w.box(darkSteel,-r,r,5.49,6.63,-4.56,-4.22);
+    w.box(slatEdge,-r,r,6.27,6.57,-4.22,-4.18);
+    w.box(darkSteel,-.13,.13,6.49,6.58,-4.18,-4.16);
+    w.panel(darkSteel,-r,r,.05,5.24,-4.59);
+    glass.addPanel(w,[-r+.10,r-.10],[.13,5.16],{columns:[0,6],rows:[0,2],depth:-4.55,filter:[.075,.085,.085],interiorGlow:.006});
+    for(const x of [-4.52,-2.33,-.97,0,.97,2.33,4.52])w.box(darkSteel,x-.034,x+.034,.06,5.26,-4.56,-4.47);
+    for(const y of [.16,2.46,3.89])w.box(darkSteel,-r,r,y,y+.062,-4.57,-4.47);
   }
   glass.finish(parent,'Pier '+number+' steel sash and entrance');
 }
