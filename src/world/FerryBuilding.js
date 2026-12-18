@@ -9,6 +9,7 @@ import { promenadeAggregate, promenadeFinishShader, planterV, galleryPostPitch, 
 import { addMarketCartCollisions, buildMarketplace, marketFinish, marketBounds, marketZone } from './FerryMarketplace.js';
 import { northArcadeZone, allowNorthArcade, buildNorthArcade, arcadePaving } from './FerryNorthArcade.js';
 import { sidePassages, allowSidePassages, buildSidePassages, outsideOpenings, passageZone } from './FerrySidePassages.js';
+import { StreetReflections } from './StreetReflections.js';
 import { turned } from './WaterfrontFixtures.js';
 
 const origin = [-415.1,-229.2];
@@ -197,13 +198,19 @@ function westWingWindow(batch,w,m,u,r,d,index) {
     const x=left+.05+j*bay;
     w.panel(m.glass,x+.04,x+bay-.04,sill,head-.06,face-.258);
     // A few blinds sit partway down among the darker reflected panes.
-    if ((index*3+j*2)%11<3) {
-      const drop=(index+j)%3===0?.65:.32;
+    if ((index*3+j*2)%11<6) {
+      const drop = [.48,.77,1.14][(index+j)%3];
       w.panel(m.wingBlind,x+.045,x+bay-.045,head-drop,head-.065,face-.247);
     }
-    for(const frac of [.35,.72])
-      w.panel(m.sash,x,x+bay,sill+(head-sill)*frac-.026,sill+(head-sill)*frac+.026,face-.232);
-    if(j>0) w.box(m.trim,x-.047,x+.047,sill,head,face-.28,face-.08);
+    // An upper transom and a meeting rail cast short shadows on each sash.
+    for(const frac of [.40,.75]) {
+      const rail = sill+(head-sill)*frac;
+      w.box(m.sash,x,x+bay,rail-.034,rail+.034,face-.24,face-.184);
+    }
+    if(j>0) {
+      w.box(m.reveal,x-.072,x+.072,sill,head,face-.31,face-.10);
+      w.box(m.trim,x-.047,x+.047,sill,head,face-.11,face-.069);
+    }
   }
   w.box(m.trim,left-.045,right+.045,sill-.09,sill+.015,face-.30,face+.14);
 }
@@ -226,11 +233,34 @@ function westWingArch(batch,w,m,u,spring,r,d,upper) {
     }
   }
 }
-function westWing(batch,w,materials,a,b) {
-  const m=materials, count=18, pitch=(b-a)/count, d=8.9;
+// The west photograph shows cool dressed stone above a darker pier base.
+// Course pitches, projections and the varying blind drops are photo estimates.
+function westElevationFinishes(solid, base) {
+  const stoneMap = new THREE.TextureLoader().load(new URL('./textures/ferry-west-stone.webp', import.meta.url).href);
+  stoneMap.colorSpace = THREE.SRGBColorSpace;
+  stoneMap.wrapS = stoneMap.wrapT = THREE.RepeatWrapping;
+  stoneMap.repeat.set(1 / 4.48, 1 / 2.24);
+  stoneMap.anisotropy = 4;
+  const stone = solid('#e2ebf0', .89);
+  stone.map = stoneMap;
+  stone.userData = { wallTiling: true, wallBasis: [cs + sn, sn - cs] };
+  const reflection = new THREE.TextureLoader().load(new URL('./textures/ferry-west-plaza.webp', import.meta.url).href);
+  reflection.colorSpace = THREE.SRGBColorSpace;
+  reflection.mapping = THREE.EquirectangularReflectionMapping;
+  const glass = StreetReflections.tintedGlass(reflection, {
+    color: '#202a2f', reflectivity: .19, side: THREE.DoubleSide
+  });
+  return { ...base, stone, glass, trim: solid('#aebcc2'), reveal: solid('#626f77'),
+    sash: solid('#455055', .6), wingBlind: solid('#89959a'), plinth: solid('#717d82') };
+}
+
+function westWing(batch,w,m,a,b) {
+  const count=18, pitch=(b-a)/count, d=8.9;
   for(const [l,r] of outsideOpenings(a,b,sidePassages.map(p=>p.west))) w.box(m.shade,l,r,0,6,-17.5,-17.2);
   w.box(m.stone,a,b,5.18,6.35,-d-.62,-d);
-  w.box(m.trim,a-.12,b+.12,5.48,5.76,-d-.6,-d+.21);
+  w.box(m.reveal,a,b,5.34,5.48,-d-.14,-d+.085);
+  w.box(m.trim,a-.12,b+.12,5.48,5.66,-d-.6,-d+.24);
+  w.box(m.stone,a-.08,b+.08,5.66,5.76,-d-.6,-d+.17);
   for(let i=0;i<count;i++) {
     const u=a+(i+.5)*pitch, r=pitch*.40;
     for(const [base,spring,radius,top,glazed] of [[0,2.7,r,5.18,false],[6.35,10.55,r*.92,13.55,true]]) {
@@ -242,12 +272,17 @@ function westWing(batch,w,materials,a,b) {
       if(glazed) westWingWindow(batch,w,m,u,radius,d,i);
       // The springing courses stop at each opening, leaving the route under it clear.
       for(const [left,right] of [[u-pitch/2,u-radius],[u+radius,u+pitch/2]]) {
+        if(!glazed) {
+          w.box(m.plinth,left,right,.035,.53,-d-.66,-d+.045);
+          w.box(m.trim,left,right,.53,.605,-d-.66,-d+.068);
+        }
         w.box(m.stone,left,right,spring-.17,spring-.105,-d-.06,-d+.087);
         w.box(m.trim,left,right,spring-.105,spring-.035,-d-.08,-d+.13);
       }
     }
     w.box(m.trim,u-pitch/2,u+pitch/2,6.36,6.55,-d-.5,-d+.08);
   }
+  w.box(m.reveal,a,b,13.44,13.55,-d-.15,-d+.11);
   w.box(m.trim,a-.24,b+.24,13.55,14.0,-d-1,-d+.32);
   w.box(m.stone,a,b,14,14.8,-d-.7,-d);
 }
@@ -700,7 +735,6 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   const m={stone:solid('#cbc8ba'),trim:solid('#dcd9cc'),reveal:solid('#a5a497'),shade:solid('#555951'),
     glass:solid('#687777',.35),sash:solid('#505952'),iron:solid('#414641'),dial:solid('#f0e6c9'),
     roof:solid('#767671'),cap:solid('#887c67'),flag:solid('#a34f48'),flagBlue:solid('#354963'),light:solid('#f6e6c1')};
-  m.wingBlind=solid('#a9aaa1',.84);
   m.clockEnamel=solid('#cfd3d6',.70);m.clockEdge=solid('#707778',.54);
   m.clockSash=solid('#d9ded9',.53);
   m.clockIron=solid('#292928',.62);
@@ -727,8 +761,9 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   };
   ground.floor(paving,rectangle(-103,103,-6.7,9.2),.035);
   ground.floor(paving,rectangle(-14,14,8.7,58.5),.045);
-  westWing(batch,w,m,-100.8,bays[0]);
-  westWing(batch,w,m,bays.at(-1),100.8);
+  const west = westElevationFinishes(solid, m);
+  westWing(batch,w,west,-100.8,bays[0]);
+  westWing(batch,w,west,bays.at(-1),100.8);
   // Rear shell, raised centre roof and the long gabled skylight of the nave.
   for(const u of [marketBounds[0],marketBounds[1]]){
     wallAt(u,8.9,marketBounds[2],0,14.85,m.stone);
@@ -758,22 +793,22 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
     batch.quad(v===d?m.glass:m.roof,w.point(-100,h,-v),w.point(100,h,-v),w.point(100,k,-d),w.point(-100,k,-d));
   }
   for(const u of bays) {
-    w.box(m.stone,u-.72,u+.72,0,13.85,-.77,.54);
+    w.box(west.stone,u-.72,u+.72,0,13.85,-.77,.54);
     // The street photograph shows a common rectangular plinth and cap.
-    w.box(m.trim,u-.76,u+.76,.035,.17,-.71,.96);
-    w.box(m.stone,u-.69,u+.69,.17,.96,-.68,.91);
-    w.box(m.trim,u-.73,u+.73,.96,1.04,-.70,.95);
-    w.box(m.trim,u-.77,u+.77,1.04,1.17,-.73,1.0);
-    w.box(m.trim,u-.75,u+.75,13.20,13.32,-.74,1.03);
+    w.box(west.trim,u-.76,u+.76,.035,.17,-.71,.96);
+    w.box(west.plinth,u-.69,u+.69,.17,.96,-.68,.91);
+    w.box(west.trim,u-.73,u+.73,.96,1.04,-.70,.95);
+    w.box(west.trim,u-.77,u+.77,1.04,1.17,-.73,1.0);
+    w.box(west.trim,u-.75,u+.75,13.20,13.32,-.74,1.03);
     for(const offset of [-.34,.34]) {
       const [x,z]=point(u+offset,-.61);
-      turned(batch,m.trim,x,z,[
+      turned(batch,west.trim,x,z,[
         [1.14,.35],[1.24,.35],[1.26,.392],[1.31,.397],[1.35,.36],
         [1.38,.317],[1.42,.314],[1.46,.344],[1.50,.343],[1.54,.295],
         [12.48,.241],[12.50,.268],[12.55,.268],[12.57,.253],
         [12.91,.277],[13.08,.31],[13.14,.369],[13.19,.392],[13.23,.39]
       ],16);
-      capitalLeaves(batch,m.trim,x,z);
+      capitalLeaves(batch,west.trim,x,z);
     }
   }
   // Fraction covered by the pale blinds in each of the three west bays,
@@ -790,34 +825,34 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
     const a=bays[i]+.70,b=bays[i+1]-.70,u=(a+b)/2,r=(b-a)/2;
     if (i===0 || i===4) {
       const spring=4.74;
-      arch(batch,w,m,u,spring,spring,r,8.35,.02,true,true);
-      westArchMolding(batch,w,m.trim,u,r,spring);
-      fanlightGrid(batch,w,m,u,spring,r);
+      arch(batch,w,west,u,spring,spring,r,8.35,.02,true,true);
+      westArchMolding(batch,w,west.trim,u,r,spring);
+      fanlightGrid(batch,w,west,u,spring,r);
       // A projecting sill separates the glazed semicircle from the open passage.
-      w.box(m.reveal,a,b,spring-.39,spring-.25,-.68,.09);
-      w.box(m.trim,a-.04,b+.04,spring-.25,spring-.10,-.70,.20);
-      w.box(m.stone,a,b,spring-.10,spring+.035,-.70,.25);
+      w.box(west.reveal,a,b,spring-.39,spring-.25,-.68,.09);
+      w.box(west.trim,a-.04,b+.04,spring-.25,spring-.10,-.70,.20);
+      w.box(west.stone,a,b,spring-.10,spring+.035,-.70,.25);
       // The end bays have three deep rectangular lights under a heavy lintel.
       const sill=9.22, head=12.72, margin=.41, post=.25;
-      w.box(m.stone,a,b,8.35,sill,-.73,.04);
-      w.box(m.stone,a,b,head,13.85,-.73,.04);
-      w.box(m.trim,a,b,8.48,8.64,-.26,.20);
-      w.box(m.trim,a,b,sill-.16,sill,-.74,.16);
-      w.box(m.stone,a,a+margin,sill,head,-.73,.04);
-      w.box(m.stone,b-margin,b,sill,head,-.73,.04);
+      w.box(west.stone,a,b,8.35,sill,-.73,.04);
+      w.box(west.stone,a,b,head,13.85,-.73,.04);
+      w.box(west.trim,a,b,8.48,8.64,-.26,.20);
+      w.box(west.trim,a,b,sill-.16,sill,-.74,.16);
+      w.box(west.stone,a,a+margin,sill,head,-.73,.04);
+      w.box(west.stone,b-margin,b,sill,head,-.73,.04);
       const pane=(b-a-2*margin-2*post)/3;
       for(let j=0;j<3;j++){
         const left=a+margin+j*(pane+post), right=left+pane;
         w.panel(transomGlass,left,right,sill,head,-.72);
         w.box(m.sash,left,right,sill+2.20,sill+2.25,-.72,-.66);
         w.box(m.sash,left+pane/2-.025,left+pane/2+.025,sill,head,-.72,-.66);
-        if(j<2) w.box(m.stone,right,right+post,sill,head,-.73,.04);
+        if(j<2) w.box(west.stone,right,right+post,sill,head,-.73,.04);
       }
     } else {
-      arch(batch,w,m,u,5.0,8.8,r,13.85,.02,true);
-      westArchMolding(batch,w,m.trim,u,r,8.8);
-      fanlightGrid(batch,w,m,u,8.8,r);
-      w.panel(m.stone,a,b,5.18,8.77,-.18);
+      arch(batch,w,west,u,5.0,8.8,r,13.85,.02,true);
+      westArchMolding(batch,w,west.trim,u,r,8.8);
+      fanlightGrid(batch,w,west,u,8.8,r);
+      w.panel(west.stone,a,b,5.18,8.77,-.18);
       const bottom = 5.86, head = 8.62, inset = .11;
       const pitch = (b-a-2*inset)/blinds[i-1].length;
       w.box(transomFrame,a+.04,b-.04,bottom-.07,head+.07,-.18,-.105);
@@ -828,32 +863,32 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
         w.panel(transomBlind[i-1],left,right,hem,head,-.084);
         if (hem > bottom) w.panel(transomFrame,left,right,hem,hem+.035,-.078);
       }
-      w.box(m.trim,a,b,4.80,5.20,-.73,.14);
-      w.box(m.trim,a,b,5.49,5.63,-.37,.08);
+      w.box(west.trim,a,b,4.80,5.20,-.73,.14);
+      w.box(west.trim,a,b,5.49,5.63,-.37,.08);
     }
   }
-  w.box(m.stone,-22.5,22.5,13.85,16.05,-9.15,.25);
+  w.box(west.stone,-22.5,22.5,13.85,16.05,-9.15,.25);
   // The west entablature steps out above each pair of columns.
   const cornice = (left, right, step) => {
-    w.box(m.trim,left,right,13.83,13.96,.24,.38+step);
-    w.box(m.stone,left,right,14.02,14.09,.24,.32+step);
-    w.box(m.reveal,left,right,15.45,15.53,.24,.41+step);
-    w.box(m.trim,left,right,15.53,15.74,.24,.53+step);
-    w.box(m.stone,left,right,15.74,15.98,.24,.61+step);
+    w.box(west.trim,left,right,13.83,13.96,.24,.38+step);
+    w.box(west.stone,left,right,14.02,14.09,.24,.32+step);
+    w.box(west.reveal,left,right,15.45,15.53,.24,.41+step);
+    w.box(west.trim,left,right,15.53,15.74,.24,.53+step);
+    w.box(west.stone,left,right,15.74,15.98,.24,.61+step);
   };
   let edge = -22.7;
   for (const u of bays) {
     const left = Math.max(-22.7,u-.84), right = Math.min(22.7,u+.84);
     if (left > edge) cornice(edge,left,0);
-    w.box(m.stone,left,right,13.32,16.05,.25,.48);
+    w.box(west.stone,left,right,13.32,16.05,.25,.48);
     cornice(left,right,.26);
     edge = right;
   }
   if (edge < 22.7) cornice(edge,22.7,0);
-  w.box(m.trim,-22.7,22.7,15.56,15.94,-9.35,.24);
-  slab(m.reveal,-21.9,21.9,.1,9.1,4.79);
+  w.box(west.trim,-22.7,22.7,15.56,15.94,-9.35,.24);
+  slab(west.reveal,-21.9,21.9,.1,9.1,4.79);
   slab(m.roof,-22.45,22.45,-.25,9.2,16.09);
-  for (const u of [-21.9,21.9]) wallAt(u,0,8.95,0,13.85,m.stone);
+  for (const u of [-21.9,21.9]) wallAt(u,0,8.95,0,13.85,west.stone);
   // Lift and stair bays flank the central opening. Set the outboard doorways
   // back at the second column line per the Port's existing-conditions plan.
   const entryGlass=solid('#738781',.25);
