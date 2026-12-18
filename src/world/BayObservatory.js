@@ -81,6 +81,20 @@ function buildGyroid(parent,wood){
   field.geometry.dispose();
 }
 
+let apronConcreteMap;
+function finishApron(material){
+  if(!apronConcreteMap){
+    apronConcreteMap=new THREE.TextureLoader().load(new URL('./textures/ferry-promenade-concrete.webp',import.meta.url).href);
+    apronConcreteMap.wrapS=apronConcreteMap.wrapT=THREE.RepeatWrapping;
+    apronConcreteMap.colorSpace=THREE.SRGBColorSpace;
+    apronConcreteMap.repeat.setScalar(.20);
+    apronConcreteMap.anisotropy=8;
+  }
+  material.map=apronConcreteMap;
+  material.userData.groundTiling=true;
+  return material;
+}
+
 export function buildBayObservatory(batch,ground,wall,solid,m,parent){
   const frame=solid('#434844'), cap=solid('#626562'), slab=solid('#c3c1b7');
   const [gx,gz]=xy(site(width/2,depth/2));
@@ -194,20 +208,18 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
     const top=-1.63+.09*Math.sin(u*2.1+v*.62);
     turned(batch,m.pile,x,z,[[-3.1,.20],[top,.205],[top+.003,.001]],10);
   }
-  // The north wall of the old shed has a low projecting service canopy.
+  // The original dock slab and fenders stand below the north loading gallery.
   const shed=wall(xy([-561.48,207.4]),xy([-564.30,37]));
-  shed.box(m.shadow,0,shed.length,-.63,.051,-.15,8.46);
+  const pierConcrete=solid('#989d96'), substructure=solid('#858a85');
+  const deck=finishApron(solid('#cbc8be'));
+  shed.box(deck,0,shed.length,-.32,.051,-.15,8.46);
+  shed.box(pierConcrete,0,shed.length,-.68,-.26,7.66,8.41);
   for(let s=1.2;s<shed.length;s+=3.25){
-    const [x,,z]=shed.point(s,0,8.12);
-    turned(batch,m.pile,x,z,[[-3.3,.22],[-.63,.25]],8);
+    const [x,,z]=shed.point(s,0,8.02);
+    turned(batch,pierConcrete,x,z,[[-3.3,.275],[-1.02,.275],[-.84,.37],[-.65,.37]],10);
+    shed.box(substructure,s-.43,s+.43,-.87,-.65,7.54,8.45);
   }
-  shed.box(m.roof,0,shed.length,6.08,6.27,-.08,7.85);
   shed.box(cap,0,shed.length,.44,.57,8.30,8.45);
-  for(let s=1.5;s<shed.length;s+=5.4){
-    shed.box(ceiling,s,s+.09,5.96,6.07,0,7.73);
-    shed.box(warm,s+.14,s+.89,4.20,4.29,.21,.29);
-    beam(batch,cap,shed.point(s,6.92,0),shed.point(s,6.12,7.62),.052);
-  }
 }
 
 // South elevation of Pier 17, seen across the lagoon in Bruce Damonte's EHDD
@@ -403,13 +415,8 @@ function buildApronRails(wall,solid) {
 // Only the lagoon-facing shed and bay head are visible on this approach.
 // OSM 25489458 and 1390720126 locate the step in the Pier 17 roof and apron.
 export function buildNorthHead(batch,ground,wall,solid,m,concrete,parent){
-  const apronFinish=concrete.clone();
-  apronFinish.map=new THREE.TextureLoader().load(new URL('./textures/ferry-promenade-concrete.webp',import.meta.url).href);
-  apronFinish.map.wrapS=apronFinish.map.wrapT=THREE.RepeatWrapping;
-  apronFinish.map.colorSpace=THREE.SRGBColorSpace;
-  apronFinish.map.repeat.setScalar(.20);
-  apronFinish.map.anisotropy=8;
-  apronFinish.color.set('#c4c3bc'); apronFinish.userData.groundTiling=true;
+  const apronFinish=finishApron(concrete.clone());
+  apronFinish.color.set('#c4c3bc');
   ground.floor(apronFinish,northHead.map(xy),.055);
   // The street-facing end is built around the freight doors in PierSeventeen.
   buildPier17BayEnd(batch,wall,solid,parent);
