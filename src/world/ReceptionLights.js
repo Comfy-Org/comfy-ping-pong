@@ -516,6 +516,86 @@ function windowPlanterFace(bed,lamps,ornaments,tints,steel){
   return plane;
 }
 
+// Reflect each corridor bulb behind the steel face that it illuminates.
+// The long brush marks spread its image sideways at grazing angles.
+function corridorPlanterGlints(beds, lamps, ornaments) {
+  const frames=[], bulbs=[], widths=[], blockers=[];
+  const pose=new THREE.Object3D();
+  const bounds=new THREE.Box3();
+  const halfHeight=.625/2;
+  function face(x,z,angle,halfWidth,bulb) {
+    const [bx,by,bz,r]=bulb;
+    const nx=Math.sin(angle), nz=Math.cos(angle);
+    const depth=(bx-x)*nx+(bz-z)*nz;
+    const along=(bx-x)*nz-(bz-z)*nx;
+    if(depth<.002 || depth>.21 || Math.abs(along)>halfWidth+.14)return;
+    pose.position.set(x,halfHeight,z);
+    pose.rotation.y=angle;
+    pose.updateMatrix();
+    frames.push(pose.matrix.clone());
+    bulbs.push(along,by-halfHeight,depth,r);
+    // The nearest ornament often hides a lamp from the metal. Store the
+    // sphere in face coordinates and test the actual reflection ray below.
+    const nearest=ornaments.reduce((best,ball)=>{
+      const gap=Math.hypot(ball[0]-bx,ball[1]-by,ball[2]-bz)-ball[3];
+      return gap<best.gap ? {gap,ball} : best;
+    },{gap:Infinity}).ball;
+    const [ox,oy,oz,radius]=nearest;
+    blockers.push((ox-x)*nz-(oz-z)*nx,oy-halfHeight,(ox-x)*nx+(oz-z)*nz,radius);
+    widths.push(halfWidth);
+    bounds.expandByPoint(pose.position);
+  }
+  for(const bed of beds){
+    for(const bulb of lamps){
+      if (Math.abs(bulb[0]-bed.x)>bed.length/2+.21)continue;
+      face(bed.x,bed.z+.25,0,bed.length/2,bulb);
+      for(const side of [-1,1])face(bed.x+side*bed.length/2,bed.z,side*Math.PI/2,.25,bulb);
+    }
+  }
+  const quad=new THREE.PlaneGeometry(2,2);
+  quad.setAttribute('bulb',new THREE.InstancedBufferAttribute(new Float32Array(bulbs),4));
+  quad.setAttribute('blocker',new THREE.InstancedBufferAttribute(new Float32Array(blockers),4));
+  quad.setAttribute('halfWidth',new THREE.InstancedBufferAttribute(new Float32Array(widths),1));
+  const steel=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+    vertexShader:`
+      attribute vec4 bulb,blocker;
+      attribute float halfWidth;
+      varying vec2 spotUv,facePoint;
+      varying float width,strength;
+      void main(){
+        mat4 frame=modelViewMatrix*instanceMatrix;
+        vec3 eye=transpose(mat3(frame))*(-frame[3].xyz);
+        float front=max(eye.z,.001);
+        vec2 image=mix(bulb.xy,eye.xy,bulb.z/(bulb.z+front));
+        float grazing=1.-front/max(length(eye),front);
+        spotUv=position.xy;
+        facePoint=image+spotUv*vec2(.039+.092*grazing+2.5*bulb.w,.015+2.1*bulb.w);
+        width=halfWidth;
+        vec3 bounce=vec3(image,0.)-bulb.xyz;
+        float t=clamp(dot(blocker.xyz-bulb.xyz,bounce)/max(dot(bounce,bounce),.00001),0.,1.);
+        float clearance=length(bulb.xyz+t*bounce-blocker.xyz);
+        float exposed=smoothstep(.86*blocker.w,1.12*blocker.w,clearance);
+        strength=step(.001,eye.z)*(.43+.88*grazing)*exposed/(1.+12.*bulb.z);
+        gl_Position=projectionMatrix*frame*vec4(facePoint,.0013,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 spotUv,facePoint;
+      varying float width,strength;
+      void main(){
+        if(abs(facePoint.x)>width || abs(facePoint.y)>.3125)discard;
+        float r=dot(spotUv,spotUv);
+        float glow=.70*exp(-4.*r)+.30*exp(-24.*r);
+        gl_FragColor=vec4(vec3(1.,.61,.157),strength*glow*(1.-smoothstep(.64,1.,r)));
+        #include <colorspace_fragment>
+      }`});
+  const reflections=new THREE.InstancedMesh(quad,steel,frames.length);
+  frames.forEach((matrix,i)=>reflections.setMatrixAt(i,matrix));
+  reflections.boundingSphere=bounds.expandByScalar(1.2).getBoundingSphere(new THREE.Sphere());
+  reflections.name='Corridor planter bulb reflections';
+  return reflections;
+}
+
 // Warm pools under the bulbs are visible on both the limestone and its dark
 // inlays in IMG_0209. One instanced mesh lights the floor underneath all beds.
 function garlandFloorLight(lamps) {
@@ -680,6 +760,7 @@ export function planterGarlands(group,beds,environment,random,windowSteel) {
     } else corridorLamps.push(...lamps.slice(firstLamp));
   }
   group.add(garlandFir(tips),garlandFloorLight(lamps));
+  group.add(corridorPlanterGlints(beds.filter(bed=>bed.garlandSide!==-1),corridorLamps,ornaments));
   for (const finish of [brushed,polished,pearl,glitter]) {
     const beads=[], colors=[];
     ornaments.forEach((point,i)=>{

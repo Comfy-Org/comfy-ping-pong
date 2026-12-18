@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // View past the monitors at 0:44. Each bay has its own charcoal roller,
 // with the pale lining and a narrow sill visible inside the window reveal.
-function rollerScreenMaterial(){
+export function rollerScreenMaterial(){
   // Fine yarn and the darker doubled fabric at the hem are most visible
   // against daylight. The small texture is shared by all bays along the wall.
   const tile=document.createElement('canvas');

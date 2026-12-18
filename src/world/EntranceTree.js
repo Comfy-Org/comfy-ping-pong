@@ -177,13 +177,23 @@ export class EntranceTrees {
     const bark = barkTexture(random);
     this.bark = new THREE.MeshStandardMaterial({ map:bark, roughness:.97, bumpMap:bark, bumpScale:.004 });
     // Fractured plates at sidewalk height blend into the older branch finish
-    // above the first fork. The two entrance trees share one baked map.
+    // above the first fork of the darker tree beside the parked wagon.
     const trunkMap=new THREE.TextureLoader().load(new URL('./textures/spear-plane-bark.webp',import.meta.url).href);
     trunkMap.colorSpace=THREE.SRGBColorSpace;
     trunkMap.wrapS=THREE.RepeatWrapping;
     trunkMap.anisotropy=8;
     this.trunkMaterial=new THREE.MeshStandardMaterial({map:trunkMap,bumpMap:trunkMap,
       bumpScale:.0045,roughness:.98,vertexColors:true,emissive:0xffffff,emissiveMap:trunkMap,emissiveIntensity:.12});
+    // IMG_0212 shows long ochre plates on the door-facing flank of the
+    // other trunk. The reverse angle in IMG_0208 shows rougher bark.
+    const peelingMap = new THREE.TextureLoader().load(new URL('./textures/spear-plane-peeling-bark.webp', import.meta.url).href);
+    peelingMap.colorSpace = THREE.SRGBColorSpace;
+    peelingMap.wrapS = THREE.RepeatWrapping;
+    peelingMap.anisotropy = 8;
+    this.peelingBark = this.trunkMaterial.clone();
+    this.peelingBark.name = 'Spear plane peeling bark';
+    this.peelingBark.map = this.peelingBark.bumpMap = this.peelingBark.emissiveMap = peelingMap;
+    this.peelingBark.bumpScale = .0022;
     this.leafGeometry = planeLeaf();
     this.leafMaterial = new THREE.MeshLambertMaterial({ side:THREE.DoubleSide });
   }
@@ -192,6 +202,7 @@ export class EntranceTrees {
     const { name, trunk, limbs } = profiles[side];
     const tree = new THREE.Group();
     tree.name = name;
+    const stemSections = [entranceTrunk(trunk,side)];
     const wood = [], leaves = [];
     const dummy = new THREE.Object3D();
     const shoot = (start, heading, span, radius, depth) => {
@@ -221,7 +232,21 @@ export class EntranceTrees {
       }
     };
     for (const path of [trunk,...limbs]) {
-      if(path!==trunk)wood.push(branchGeometry(path,12));
+      if (path !== trunk) {
+        const limb = branchGeometry(path,12);
+        if (side === 'left') {
+          // Continue the exfoliating plates up the large forks. Sample a
+          // narrower part of the sheet as each limb tapers.
+          const { position, uv } = limb.attributes;
+          for (let i=0; i<uv.count; i++) {
+            const taper = Math.floor(i/13) / (position.count/13-1);
+            const width = THREE.MathUtils.lerp(path[0][3],path.at(-1)[3],taper)/.22;
+            uv.setXY(i,.5+(uv.getX(i)-.5)*width,position.getY(i)/8);
+          }
+          limb.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(position.count*3).fill(1),3));
+          stemSections.push(limb);
+        } else wood.push(limb);
+      }
       const tip = new THREE.Vector3(...path.at(-1).slice(0,3));
       const heading = tip.clone().sub(new THREE.Vector3(...path.at(-2).slice(0,3))).normalize();
       shoot(tip,heading,1.25,path.at(-1)[3],3);
@@ -243,7 +268,8 @@ export class EntranceTrees {
       canopy.setColorAt(i,tint.setHSL(.20+random()*.048,.24+random()*.17,.29+random()*.19,THREE.SRGBColorSpace));
     });
     canopy.castShadow = canopy.receiveShadow = true;
-    const base=new THREE.Mesh(entranceTrunk(trunk,side),this.trunkMaterial);
+    const base = new THREE.Mesh(stemSections.length===1 ? stemSections[0] : mergeGeometries(stemSections),
+      side==='left' ? this.peelingBark : this.trunkMaterial);
     base.castShadow=base.receiveShadow=true;
     tree.add(base,stem,canopy);
     return tree;
