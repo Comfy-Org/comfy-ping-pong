@@ -6,7 +6,7 @@ import {GroundSunMask} from './GroundSunMask.js';
 import {pierPoint as xy} from './PierOne.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {facadeLettering} from './FacadeLettering.js';
-import {beam,turned} from './WaterfrontFixtures.js';
+import {beam,turned,waterfrontSeatTimber} from './WaterfrontFixtures.js';
 import {buildAlcatrazCanopy,canopyColumns,canopyShadowOutline,canopyPoint} from './AlcatrazCanopy.js';
 import {buildOrientationSign} from './AlcatrazOrientationSign.js';
 import {curbLantern} from './PierBulkhead.js';
@@ -26,6 +26,10 @@ const blend=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
 const tables=[[-1382.51,-40.29],[-1376.47,-38.15],[-1385.19,-41.33],[-1372.54,-36.84],
   [-1367.7,-17.5],[-1371.6,-18.9],[-1375.5,-20.3],[-1379.4,-21.7],
   canopyPoint(28,1.94),canopyPoint(15,1.94),canopyPoint(42.84,8.11),canopyPoint(43.83,5.72),canopyPoint(39.9,7.15),[-1361.0,-1.7],[-1356.8,-.15],[-1353.2,1.2]];
+const tableLength=Math.hypot(1,.36);
+function tablePoint([u,v],along,depth){
+  return [u+(along+.36*depth)/tableLength,v+(.36*along-depth)/tableLength];
+}
 const exhibit=[canopyPoint(45.148,7.364),canopyPoint(46.357,6.836)];
 const parasols=[canopyPoint(15,4.30),canopyPoint(22,-1.98)];
 const queueRails=[[9,17],[17.9,24],[30.5,35]].map(([a,b])=>[canopyPoint(a,4.45),canopyPoint(b,4.45)]);
@@ -49,7 +53,15 @@ export function allowAlcatrazLanding(extend,colliders){
   for(const ring of [...plan.fences,quay])for(let j=1;j<ring.length;j++)barrier(ring[j-1],ring[j]);
   for(let i=0;i<booth.length;i++)barrier(booth[i],booth[(i+1)%booth.length]);
   for(const p of canopyColumns)block(p,p,.14,'Canopy column');
-  for(const p of tables)block([p[0]-.69,p[1]-.22],[p[0]+.69,p[1]+.22],.47,'Landing picnic table');
+  for(const center of tables){
+    // Short sections follow the angle of the bench ends beside the aisle.
+    for(const start of [-1,0]){
+      const corners=[start,start+1].flatMap(s=>[-.81,.81].map(d=>xy(tablePoint(center,s,d))));
+      const xs=corners.map(p=>p[0]),zs=corners.map(p=>p[1]);
+      colliders.push({name:'Landing picnic table',minX:Math.min(...xs),maxX:Math.max(...xs),
+        minZ:Math.min(...zs),maxZ:Math.max(...zs)});
+    }
+  }
   for(const p of signs)block(p,p,.30,'Visitor sign');
   block(...exhibit,.10,'Island exhibit');
   for(const p of parasols)block(p,p,.21,'Parasol base');
@@ -74,10 +86,16 @@ function courtSunlight(){
   }
   ctx.globalCompositeOperation='lighten';
   shade(canopyShadowOutline,0,'rgb(246 246 0)');shade(booth,2.9,'rgb(228 228 0)');
-  for(const [u,v] of tables){
+  for(const center of tables){
+    const project=([s,d,h])=>[...tablePoint(center,s,d),h];
+    const silhouette=points=>shade(points.map(project),0,'rgb(224 0 0)');
     for(const [d,width,h] of [[0,.77,.81],[-.66,.30,.46],[.66,.30,.46]]){
-      const rect=[[-1,d-width/2],[1,d-width/2],[1,d+width/2],[-1,d+width/2]];
-      shade(rect.map(([s,t])=>[u+.94*s+.34*t,v+.34*s-.94*t]),h,'rgb(224 0 0)');
+      silhouette([[-1,d-width/2,h],[1,d-width/2,h],[1,d+width/2,h],[-1,d+width/2,h]]);
+    }
+    for(const s of [-.67,.67]){
+      silhouette([[s,-.793,.262],[s,.793,.262],[s,.793,.415],[s,-.793,.415]]);
+      for(const side of [-1,1])
+        silhouette([[s,side*.60,.057],[s,side*.45,.057],[s,side*.16,.724],[s,side*.31,.724]]);
     }
   }
   for(const [u,v] of parasols)shade(Array.from({length:8},(_,i)=>
@@ -91,6 +109,103 @@ function courtSunlight(){
   const axis=(u,v)=>xy([-1410+u,-62+v]).map((x,i)=>x-origin[i]);
   return new GroundSunMask(new THREE.CanvasTexture(canvas),{origin,axisU:axis(1,0),axisV:axis(0,1),size,
     throwPerMetre:[-.73,.35],referenceHeight:.057,shade:[.35,.41,.52]});
+}
+
+// Three broad tabletop boards and single-plank seats are visible in the NPS
+// visitor-court photograph. Section sizes and bolt positions are estimates.
+function picnicTable(batch,w,wood,frame,bolts){
+  function plank(center,top,width,material){
+    const half=width/2,base=top-.045,bevel=.0035;
+    const section=[[-half,base+bevel],[-half+bevel,base],[half-bevel,base],[half,base+bevel],
+      [half,top-bevel],[half-bevel,top],[-half+bevel,top],[-half,top-bevel]];
+    const point=(end,[d,y])=>w.point(end,y,center+d);
+    for(let i=0;i<section.length;i++){
+      const a=section[i],b=section[(i+1)%section.length];
+      batch.quad(material,point(-1,a),point(1,a),point(1,b),point(-1,b));
+    }
+    for(const end of [-1,1]){
+      for(let i=1;i<section.length-1;i++)
+        batch.triangle(material,point(end,section[0]),point(end,section[i]),point(end,section[i+1]));
+    }
+  }
+  const width=(.77-.008)/3;
+  for(let i=0;i<3;i++)plank((i-1)*(width+.004),.81,width,wood[i]);
+  for(const side of [-1,1])plank(side*.66,.46,.30,wood[side===1?1:0]);
+
+  // Flat-cut feet and heads keep the black legs below the tabletop.
+  for(const station of [-.67,.67]){
+    for(const side of [-1,1]){
+      const corners=[[.057,.60],[.057,.45],[.724,.16],[.724,.31]];
+      const at=(along,[y,d])=>w.point(station+along,y,side*d);
+      for(let i=0;i<4;i++){
+        const a=corners[i],b=corners[(i+1)%4];
+        batch.quad(frame,at(-.052,a),at(.052,a),at(.052,b),at(-.052,b));
+      }
+      for(const along of [-.052,.052])batch.quad(frame,...corners.map(q=>at(along,q)));
+    }
+    w.box(frame,station-.068,station+.068,.678,.765,-.34,.34);
+    w.box(frame,station-.078,station+.078,.262,.415,-.793,.793);
+    for(const d of [-.46,-.38,.38,.46]){
+      const bolt=(i,r,x)=>w.point(station+x,.342+r*Math.sin(i*Math.PI/3),d+r*Math.cos(i*Math.PI/3));
+      for(let i=0;i<6;i++)batch.triangle(bolts,bolt(i,.012,Math.sign(station)*.079),
+        bolt(i+1,.012,Math.sign(station)*.079),bolt(0,0,Math.sign(station)*.083));
+    }
+  }
+  w.box(frame,-.67,.67,.248,.324,-.047,.047);
+}
+
+// The August 2024 curb view shows a pale aggregate body and dark openings
+// in the sloping hood. The unseen sides repeat the visible casting.
+function landingWasteBin(batch,w,solid){
+  const stone=solid('#f6f3e5',.93);
+  const chip=new THREE.TextureLoader().load(new URL('./textures/rincon-terrazzo-chip.webp',import.meta.url).href);
+  chip.colorSpace=THREE.SRGBColorSpace;chip.wrapS=chip.wrapT=THREE.RepeatWrapping;
+  chip.repeat.set(1.8,1.8);chip.anisotropy=4;
+  stone.map=stone.bumpMap=chip;stone.bumpScale=.0035;
+  stone.userData={wallTiling:true,wallBasis:[w.tx-w.tz,w.tz+w.tx]};
+  const lip=solid('#d6d3c7',.82),liner=solid('#343937',.92);
+  // Each cross section has clipped corners so both the edge highlights
+  // and the shadow inside the openings follow the change in slope.
+  const section=(x,z,chamfer)=>[[-x+chamfer,z],[x-chamfer,z],[x,z-chamfer],[x,-z+chamfer],
+    [x-chamfer,-z],[-x+chamfer,-z],[-x,-z+chamfer],[-x,z-chamfer]];
+  function ring(x,z,y){
+    return section(x,z,.024).map(([u,d])=>w.point(u,y,d));
+  }
+  function band(lower,upper,material){
+    for(let i=0;i<8;i++){
+      const j=(i+1)%8;
+      batch.quad(material,lower[i],lower[j],upper[j],upper[i]);
+    }
+  }
+  const plinth=ring(.366,.337,.061),base=ring(.375,.347,.092),rim=ring(.392,.364,.947);
+  const lower=ring(.385,.357,.971),upper=ring(.292,.268,1.185),cap=ring(.282,.258,1.222);
+  band(plinth,base,lip);band(base,rim,stone);band(rim,lower,lip);
+  const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+  for(let i=0;i<8;i++){
+    const j=(i+1)%8;
+    if(i%2){
+      batch.quad(stone,lower[i],lower[j],upper[j],upper[i]);
+      continue;
+    }
+    const opening=[mix(lower[i],lower[j],.116),mix(lower[i],lower[j],.884),
+      mix(upper[i],upper[j],.91),mix(upper[i],upper[j],.09)];
+    batch.quad(stone,lower[i],opening[0],opening[3],upper[i]);
+    batch.quad(stone,opening[1],lower[j],upper[j],opening[2]);
+    const inside=opening.map(([x,y,z])=>[w.origin[0]+(x-w.origin[0])*.91,y-.019,w.origin[1]+(z-w.origin[1])*.91]);
+    for(let k=0;k<4;k++){
+      const n=(k+1)%4;
+      batch.quad(lip,opening[k],opening[n],inside[n],inside[k]);
+    }
+    // A recessed, inward-facing baffle hides the far opening behind each slot.
+    const baffle=inside.map(([x,y,z])=>[w.origin[0]+(x-w.origin[0])*.79,y-.028,w.origin[1]+(z-w.origin[1])*.79]);
+    for(let k=0;k<4;k++){
+      const n=(k+1)%4;
+      batch.quad(liner,inside[k],inside[n],baffle[n],baffle[k]);
+    }
+    batch.quad(liner,...baffle);
+  }
+  band(upper,cap,lip);
+  for(let i=1;i<7;i++)batch.triangle(lip,cap[0],cap[i],cap[i+1]);
 }
 
 function visitorQueue(batch,wall,parent,m){
@@ -176,21 +291,16 @@ export function buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,pai
   buildOrientationSign(batch,wall(...exhibit.map(xy)),parent,m);
   kiosk.box(m.navy,.04,kiosk.length-.04,2.17,2.55,-.02,.06);
   facadeLettering(parent,kiosk,'ALCATRAZ  ·  TICKETS',kiosk.length/2,2.36,.068,5.74,.32,'#ffffff','Arial');
-  const tableFrame=sunlight.apply(solid('#393b38'),[0,1,0]);
-  for(const p of tables){
-    const [u,v]=p,w=wall(xy(p),xy([u+1,v+.36]));
-    for(const [d,y,width] of [[0,.81,.77],[-.66,.46,.30],[.66,.46,.30]]){
-      const slats=d===0?5:2;
-      for(let j=0;j<slats;j++){
-        const edge=d-width/2+width*j/slats;
-        w.box(m.wood,-1,1,y-.055,y,edge,edge+width/slats-.012);
-      }
-    }
-    for(const s of [-.67,.67]){
-      for(const side of [-1,1])beam(batch,tableFrame,w.point(s,.06,side*.59),w.point(s,.79,side*.24),.135);
-      w.box(tableFrame,s-.071,s+.071,.30,.41,-.78,.78);
-    }
-  }
+  const tableWood=waterfrontSeatTimber(solid);
+  for(const wood of tableWood)sunlight.apply(wood,[0,1,0]);
+  const tableFrame=sunlight.apply(solid('#292927',.76),[0,1,0]);
+  const bolts=sunlight.apply(solid('#777773',.46),[0,1,0]);
+  const tablePoses=tables.map(([u,v])=>{
+    const [x,z]=xy([u,v]),[ax,az]=xy(tablePoint([u,v],1,0));
+    return new THREE.Matrix4().makeRotationY(-Math.atan2(az-z,ax-x)).setPosition(x,0,z);
+  });
+  batch.instanceFixture(parent,'Alcatraz Landing picnic tables',tablePoses,
+    (parts,frame)=>picnicTable(parts,frame,tableWood,tableFrame,bolts));
   for(const [i,p] of signs.entries()){
     const w=wall(xy(p),xy([p[0]+1,p[1]+.32]));
     for(const s of [-.40,.40])w.box(m.steel,s-.035,s+.035,.06,2.14,-.045,.045);
@@ -200,7 +310,5 @@ export function buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,pai
   }
   curbLantern(batch,xy(lantern),solid('#486879'),m.fabric,.85);
   const waste=wall(xy(bin),xy([bin[0]+1,bin[1]+.32]));
-  waste.box(concrete,-.39,.39,.06,1.15,-.36,.36);
-  waste.box(m.steel,-.37,.37,1.14,1.26,-.33,.33);
-  waste.panel(m.glass,-.25,.25,.85,1.05,.361);
+  landingWasteBin(batch,waste,solid);
 }

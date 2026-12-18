@@ -1,6 +1,28 @@
 import * as THREE from 'three';
 import { facadeLettering } from './FacadeLettering.js';
 
+export function waterfrontSeatTimber(solid) {
+  const map=new THREE.TextureLoader().load(new URL('./textures/ferry-seat-hardwood.webp',import.meta.url).href);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.anisotropy=4;
+  return ['#fbf8f1','#f2e7dc','#f1eddf'].map(tint=>{
+    const mat=solid(tint,.49);
+    mat.map=map;
+    mat.userData.groundTiling=true;
+    mat.onBeforeCompile=shader=>{
+      shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
+        #include <uv_vertex>
+        vMapUv=vec2(position.x*.46,position.z*1.78+position.y*1.61);
+        #ifdef USE_INSTANCING
+          vMapUv+=fract(instanceMatrix[3].xz*.183);
+        #endif
+`);
+    };
+    return mat;
+  });
+}
+
 let pierTimberGrain;
 export function finishPierTimber(frame, ...materials) {
   if (!pierTimberGrain) {
