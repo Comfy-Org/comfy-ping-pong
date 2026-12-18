@@ -28,14 +28,28 @@
  * (a line that has one is shown without it), and a build of the office upstairs (it's left out).
  *
  * While the chat service is running (server/chat/, scripts/stream-chat.mjs) the panel has more to
- * say, a card at a time: what's recently changed, the ideas chat has had with the most behind
- * them, what chat last picked, and how to suggest something. When a vote is open its card has
- * the panel until it's over: the three ideas and the count for each, as it stands. All of that
- * is read from two more files the service writes, /stream/ideas.json and /stream/vote.json, which
- * hold titles and counts and nobody's name. With no service writing them (they're missing, or
- * they've stopped changing) none of it shows, and the panel is as it was.
+ * say, a card at a time: what's recently changed, the ideas chat is having (or, with none yet, that
+ * it's waiting for one), the ones with the most behind them, and how to suggest something. A vote
+ * has its own card: the three ideas and the count for each, as it stands. A short vote has the
+ * panel until it's over; a long one (hours) takes turns with the other cards until its last few
+ * minutes. All of that is read from two more files the service writes, /stream/ideas.json and
+ * /stream/vote.json, which hold titles and counts and nobody's name. With no service writing them
+ * (they're missing, or they've stopped changing) none of it shows.
+ *
+ * Above the cards and below them the panel has two things that are always there, and a third when
+ * the host has something to say. They're set in /stream/sidebar.json (stream/Sidebar.js), which is
+ * read again every few seconds, so it can be edited while the stream is live:
+ *
+ *   at the top    "Building now": what chat's vote last picked and where that's got to (queued,
+ *                 being built, waiting for the host), or, with nothing picked lately, what's being
+ *                 worked on meanwhile
+ *   under it      a notice from the host, while there is one
+ *   at the foot   how to support the stream: a QR code (made here: stream/Qr.js), and how much of
+ *                 the month's goal has come in
  */
 import { discreet, showable } from './Discreet.js';
+import { qr, qrPath, QUIET } from './Qr.js';
+import { SIDEBAR_URL, SIDEBAR_DEFAULTS, BUILD_STATES, readSidebar, raisedOf } from './Sidebar.js';
 
 /**
  * What the strip along the top of the walk says. Change it here. A " · " in it sets what follows
@@ -59,9 +73,20 @@ const EACH = 8;
  * is up; how many ideas the board lists.
  */
 const CHAT = { poll: 2, look: 10, gone: 20 };
-const CARDS = ['changed', 'feed', 'board', 'now', 'how'];
-const CARD = { changed: BUILD, feed: 24, board: 20, now: 12, how: 14 };
+const CARDS = ['changed', 'feed', 'board', 'how'];
+const CARD = { changed: BUILD, feed: 24, board: 20, how: 14, vote: 40 };
 const TOP = 6;
+/**
+ * A vote with no longer than this to go (s) has the panel to itself, and nothing takes the whole
+ * screen from it. One with longer (a two-hour round) takes turns with the other cards instead.
+ */
+const HOLD = 300;
+/** How often the panel's settings are read again (s). */
+const SIDEBAR = { poll: 6 };
+/** The pictures in the panel: no taller than this, and no shorter (hundredths of the frame). What there's room for is in between (_room). */
+const PRINT = { most: 15.7, least: 3 };
+/** How big the QR code is, about (hundredths of the frame): its squares are a whole number of pixels each, so it's a little under. */
+const CODE = 9.7;
 /**
  * "Ideas coming in": how many lines it lists, how many may come in at a reading of the files
  * once it's full, and how many of the counts that went up are marked for a moment. (One, and
@@ -71,7 +96,17 @@ const TOP = 6;
 const FEED = { most: 8, each: 1, marked: 2 };
 const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const figure = (n) => Math.max(0, Math.round(n) || 0).toLocaleString('en-US');
-const clock = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
+/** How long is left: "0:42", "59:07"; from an hour up, "1h 59m". */
+export const clock = (s) => {
+  const t = Math.max(0, s) || 0;
+  if (t >= 3600) return `${Math.floor(t / 3600)}h ${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}m`;
+  return `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+};
+/** "7:42 pm". '' if it isn't a time. */
+const hour = (time) => {
+  const d = new Date(time);
+  return !time || Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase().replace(/\s+/g, ' ');
+};
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const el = (tag, cls, parent) => {
@@ -119,22 +154,39 @@ export class Overlay {
     const [what, ...where] = STREAM_BANNER_TEXT.split(' · ');
     el('span', 'so-what-is', line).textContent = what;
     if (where.length) el('span', 'so-where', line).textContent = ` · ${where.join(' · ')}`;
-    window.addEventListener('resize', () => this._fit());
-    document.fonts?.ready.then(() => this._fit());
+    window.addEventListener('resize', () => (this._fit(), this._room()));
+    document.fonts?.ready.then(() => (this._fit(), this._room()));
 
     // Beside the walk.
     this.side = el('aside', 'so-side', this.root);
     this.side.hidden = true;
-    // A card at a time. "Recently changed" is the one that's always there.
-    const changed = el('div', 'so-card so-changed on', this.side);
+    // At its top: what's being built now.
+    this.top = el('section', 'so-top', this.side);
+    this.topTag = el('p', 'so-tag', this.top);
+    this.topWhat = el('p', 'so-doing', this.top);
+    this.topNote = el('p', 'so-note', this.top);
+    // Under that, a line from the host, when there is one.
+    this.notice = el('p', 'so-notice', this.side);
+    this.notice.hidden = true;
+    // Then a card at a time. "Recently changed" is the one that's always there.
+    this.deck = el('div', 'so-deck', this.side);
+    const changed = el('div', 'so-card so-changed on', this.deck);
     el('h2', 'so-title', changed).textContent = TITLE;
     this.sideBuild = el('div', 'so-build', changed);
     this.next = el('p', 'so-next', changed);
     this.next.hidden = true;
     this.cards = { changed };
-    for (const name of ['vote', 'feed', 'board', 'now', 'how']) this.cards[name] = el('div', `so-card so-${name}`, this.side);
+    for (const name of ['vote', 'feed', 'board', 'how']) this.cards[name] = el('div', `so-card so-${name}`, this.deck);
     this._howTo();
     this._feedCard();
+    // And at its foot: how to support the stream.
+    this.support = el('section', 'so-support', this.side);
+    this.code = el('div', 'so-qr', this.support);
+    const give = el('div', 'so-give', this.support);
+    this.giveLabel = el('p', 'so-give-label', give);
+    this.giveTitle = el('p', 'so-give-title', give);
+    this.giveBar = el('i', '', el('span', 'so-give-bar', give));
+    this.giveSum = el('p', 'so-give-sum', give);
     // Over the walk, when it's Matt walking (Stream.js: host mode).
     this.tag = el('p', 'so-host', this.root);
     this.tag.textContent = 'Host driving';
@@ -147,7 +199,7 @@ export class Overlay {
     this.stageBuild = el('div', 'so-build', this.stage);
 
     /** For the checks, and anyone looking from the console. `build`: what's in the panel. `show`: what has the whole screen, while something has. */
-    this.state = { build: null, builds: 0, side: false, upNext: '', show: null, shows: 0, loads: 0, banner: STREAM_BANNER_TEXT, card: 'changed', chat: { live: false, ideas: 0, round: null }, host: false };
+    this.state = { build: null, builds: 0, side: false, upNext: '', show: null, shows: 0, loads: 0, banner: STREAM_BANNER_TEXT, card: 'changed', chat: { live: false, ideas: 0, round: null }, host: false, sidebar: { loads: 0, ok: false, notice: '', support: null, building: null } };
     this.entries = [];
     /** A build newer than any shown yet has come in (Stream.js gives it the whole screen at the next stop). */
     this.fresh = false;
@@ -164,6 +216,10 @@ export class Overlay {
     this._cardAt = performance.now() / 1000;
     this._pinned = '';
     this._drawn = {};
+    /** The panel's settings as last read (stream/Sidebar.js): the defaults until there's a file, and the last good one after. */
+    this.bar = { config: SIDEBAR_DEFAULTS, at: -Infinity, busy: false };
+    this._other = '';
+    this._sideDraw();
   }
 
   // ------------------------------------------------------------------ the files
@@ -212,6 +268,7 @@ export class Overlay {
       this.next.hidden = !idea;
       this.next.textContent = idea ? `Up next: ${title}` : '';
       this.side.classList.toggle('has-next', !!idea);
+      this._room();
     }
   }
 
@@ -229,6 +286,7 @@ export class Overlay {
   update() {
     const now = performance.now() / 1000;
     if (now - this._loadedAt > REFRESH * this.pace) this.refresh();
+    this._sidebar(now);
     this._chat(now);
     this._turn(now);
     // The panel: round the recent builds, slowly. (With the chat's cards going round too, the next build is put up as its card comes round.)
@@ -237,12 +295,16 @@ export class Overlay {
 
   // ------------------------------------------------------------------ chat: ideas and votes
 
-  /** Is a vote open? (Stream.js doesn't give the whole screen to anything else while one is.) */
+  /**
+   * Is a vote open, and near its end? (Stream.js doesn't give the whole screen to anything else
+   * while one is. A round that's hours long is only that for its last few minutes: HOLD.)
+   */
   get voting() {
-    return this.chat.live && this.chat.vote?.state === 'open';
+    const v = this.chat.vote;
+    return this.chat.live && v?.state === 'open' && v.left - (performance.now() / 1000 - this.chat.read) <= HOLD;
   }
 
-  /** Holds the panel on one card ('changed', 'vote', 'feed', 'board', 'now', 'how'), or lets it go round again (''). For the checks, and for looking. */
+  /** Holds the panel on one card ('changed', 'vote', 'feed', 'board', 'how'), or lets it go round again (''). For the checks, and for looking. */
   pin(card = '') {
     this._pinned = this.cards[card] ? card : '';
     this._cardAt = -Infinity;
@@ -323,6 +385,7 @@ export class Overlay {
     this._cardAt = -Infinity;
     // (With chat going there's a panel even if there are no builds to show in it.)
     this._beside(on || !!this.state.build);
+    this._nowDraw();
   }
 
   /** The words of a card, set where they've changed. */
@@ -336,22 +399,23 @@ export class Overlay {
     el('h2', 'so-head', card).textContent = 'Suggest something';
     const steps = el('ol', 'so-steps', card);
     for (const [lead, rest] of [
-      ['Type an idea in chat.', 'Something small for the street: a bench by the Ferry Building, gulls on Pier 7.'],
+      ['Type an idea in chat.', 'For the waterfront or the avatar: a bench, gulls on Pier 7, a dance.'],
       ['The top three go to a vote.', 'Type !1, !2 or !3. One vote each.'],
-      ['The winner gets built.', 'Then it turns up here, in "Recently changed".'],
+      ['The winner gets built.', 'Watch for it up top, in "Building now".'],
     ]) {
       const li = el('li', '', steps);
       el('b', '', li).textContent = lead;
       el('span', '', li).textContent = ` ${rest}`;
     }
-    el('p', 'so-foot', card).textContent = 'Keep it on the waterfront, from the Ferry Building to Pier 39. No names, logos or writing.';
+    el('p', 'so-foot', card).textContent = 'On the waterfront, Ferry Building to Pier 39. No names, logos or writing.';
   }
 
   // "Ideas coming in": what chat's suggesting, as the service has put it into its own fixed words.
 
   _feedCard() {
     const card = this.cards.feed;
-    el('h2', 'so-head', card).textContent = 'Ideas coming in';
+    this.feedHead = el('h2', 'so-head', card);
+    this.feedHead.textContent = 'Ideas coming in';
     const stats = el('dl', 'so-stats', card);
     this.figures = {};
     for (const [name, label] of [
@@ -365,7 +429,13 @@ export class Overlay {
       el('dt', '', cell).textContent = label;
     }
     // (The lines are one sheet that slides down behind a window when a new one comes in on top: nothing else moves.)
-    this.feedList = el('ol', 'so-rows', el('div', 'so-lines', card));
+    const lines = el('div', 'so-lines', card);
+    this.feedList = el('ol', 'so-rows', lines);
+    // With no ideas yet, what's there instead: that it's waiting for one, and what one might be.
+    this.feedNone = el('div', 'so-none', lines);
+    el('p', '', this.feedNone).textContent = 'Waiting for chat ideas. Suggest a new SF detail or an avatar ability:';
+    const such = el('ul', 'so-such', this.feedNone);
+    for (const one of ['a bench by the Ferry Building', 'gulls on Pier 7', 'teach him to dance']) el('li', '', such).textContent = one;
     this.feedFoot = el('p', 'so-foot', card);
     /** The lines that are up, the top one first: [{ id, summary, count, node, text, times }]. And how many each idea had when it was last up. */
     this.rows = [];
@@ -429,6 +499,10 @@ export class Overlay {
     const r = file?.counts?.round;
     const stats = { ideas: r?.ideas ?? file?.counts?.suggestions, distinct: r?.distinct ?? file?.counts?.ideas, filtered: r?.filtered ?? file?.counts?.filtered };
     for (const name of Object.keys(this.figures)) this._set(this.figures[name], figure(stats[name]));
+    const none = !this.rows.length;
+    this.feedNone.hidden = !none;
+    this.cards.feed.classList.toggle('none', none);
+    this._set(this.feedHead, none ? 'Drop an idea in chat!' : 'Ideas coming in');
     return { rows: this.rows.map((row) => ({ summary: row.summary, count: row.count, marked: row.marked ?? 0 })), stats: Object.fromEntries(Object.keys(this.figures).map((k) => [k, Math.max(0, Math.round(stats[k]) || 0)])) };
   }
 
@@ -479,7 +553,6 @@ export class Overlay {
       const card = this.cards.board;
       card.textContent = '';
       el('h2', 'so-head', card).textContent = "Chat's ideas";
-      el('p', 'so-sub', card).textContent = 'One point for everyone behind an idea';
       const list = el('ol', 'so-ideas', card);
       for (const [n, idea] of ideas.entries()) {
         const li = el('li', '', list);
@@ -488,6 +561,7 @@ export class Overlay {
         el('span', 'so-pts', li).textContent = String(idea.points);
       }
       this.boardFoot = el('p', 'so-foot', card);
+      this._roomCards();
     }
 
     // The vote.
@@ -502,7 +576,7 @@ export class Overlay {
         const sum = v.options.reduce((a, o) => a + o.votes, 0);
         const most = Math.max(1, ...v.options.map((o) => o.votes));
         const won = v.options.find((o) => o.n === v.winner);
-        el('h2', 'so-head', card).textContent = open ? 'Vote: what gets built next?' : won ? 'Chat picked' : 'No votes this time';
+        el('h2', 'so-head', card).textContent = open ? "Vote: what's built next?" : won ? 'Chat picked' : 'No votes this time';
         el('p', 'so-sub', card).textContent = open ? `Type ${v.options.map((o) => `!${o.n}`).join(', ').replace(/, ([^,]*)$/, ' or $1')} in chat` : won ? `${count(won.votes, 'vote')} of ${sum}` : 'The same ideas will be back';
         const list = el('ol', 'so-opts', card);
         for (const o of v.options) {
@@ -514,33 +588,15 @@ export class Overlay {
         }
         this.voteFoot = el('p', 'so-foot', card);
       }
+      this._roomCards();
     }
 
-    // What chat last picked.
-    const p = c.ideas?.picked;
-    const before = (Array.isArray(c.ideas?.built) ? c.ideas.built : []).map((b) => this._title(b?.title)).filter((t) => t && t !== this._title(p?.title)).slice(-3).reverse();
-    const picked = p && this._title(p.title) ? { title: this._title(p.title), held: p.state !== 'queued', votes: Math.round(p.votes) || 0, total: Math.round(p.total) || 0, before } : null;
-    key = JSON.stringify(picked);
-    if (key !== this._drawn.now) {
-      this._drawn.now = key;
-      const card = this.cards.now;
-      card.textContent = '';
-      if (picked) {
-        // (It's a brief in a queue, not yet a build under way: the card says so.)
-        el('h2', 'so-head', card).textContent = picked.held ? 'Chat picked' : 'Building next';
-        el('p', 'so-pick', card).textContent = picked.title;
-        el('p', 'so-sub', card).textContent = `Chat's pick, with ${count(picked.votes, 'vote')} of ${picked.total}`;
-        el('p', 'so-status', card).textContent = picked.held ? "Waiting for the host's OK" : 'Queued for the builder';
-        if (before.length) {
-          el('p', 'so-sub so-earlier', card).textContent = 'Picked before';
-          const list = el('ul', 'so-before', card);
-          for (const t of before) el('li', '', list).textContent = t;
-        }
-      }
-    }
+    // What chat last picked is said at the top of the panel, all the time (_nowDraw).
+    const picked = this._nowDraw();
     const feed = this._feedDraw(c.ideas);
-    this._has = { changed: this.entries.length > 0, feed: feed.rows.length > 0, board: ideas.length > 0, now: !!picked, how: true, vote: !!v };
-    this.state.chat = { live: true, ideas: total, shown: ideas.length, feed, round: v ? { id: v.id, open: v.state === 'open', options: v.options, total: v.options.reduce((a, o) => a + o.votes, 0), winner: v.winner, outcome: v.outcome } : null, picked: picked?.title ?? '' };
+    // (The feed's card is there with nothing in it too: it says it's waiting for an idea.)
+    this._has = { changed: this.entries.length > 0, feed: true, board: ideas.length > 0, how: true, vote: !!v };
+    this.state.chat = { live: true, ideas: total, shown: ideas.length, feed, waiting: !feed.rows.length, round: v ? { id: v.id, open: v.state === 'open', options: v.options, total: v.options.reduce((a, o) => a + o.votes, 0), winner: v.winner, outcome: v.outcome, left: v.left } : null, picked: picked?.won ? picked.title : '' };
     this._feet(performance.now() / 1000);
   }
 
@@ -551,21 +607,32 @@ export class Overlay {
     if (this._pinned) want = this._pinned;
     else if (c.live) {
       const has = this._has ?? {};
-      if (c.vote) want = 'vote';
+      const v = c.vote;
+      // A vote that's closing (or just has) keeps the panel. One with hours to go takes turns: itself, a card, itself, the next card.
+      const long = !!v && v.state === 'open' && v.left - (now - c.read) > HOLD;
+      if (v && !long) want = 'vote';
       else {
         want = this.state.card;
-        // (However brisk, a card's up long enough to come in and be read.)
-        if (!has[want] || want === 'vote' || now - this._cardAt > Math.max(2.5, CARD[want] * this.pace)) {
-          const from = CARDS.indexOf(want);
-          for (let k = 1; k <= CARDS.length; k++) {
-            const next = CARDS[(from + k + CARDS.length) % CARDS.length];
-            if (has[next]) {
-              want = next;
-              break;
+        if (long && this._voteUp !== v.id) {
+          this._voteUp = v.id;
+          want = 'vote';
+        } else if (!has[want] || (want === 'vote' && !long) || now - this._cardAt > Math.max(2.5, CARD[want] * this.pace)) {
+          // (However brisk, a card's up long enough to come in and be read.)
+          if (long && want !== 'vote') want = 'vote';
+          else {
+            const from = CARDS.indexOf(want === 'vote' ? this._other : want);
+            for (let k = 1; k <= CARDS.length; k++) {
+              const next = CARDS[(from + k + CARDS.length) % CARDS.length];
+              if (has[next]) {
+                want = next;
+                break;
+              }
             }
           }
         }
+        if (want !== 'vote') this._other = want;
       }
+      if (!v) this._voteUp = null;
     }
     if (want !== this.state.card) {
       const was = this.state.card;
@@ -587,7 +654,7 @@ export class Overlay {
     if (c.vote && this.voteFoot) {
       const sum = c.vote.options.reduce((a, o) => a + o.votes, 0);
       const outcome = { building: 'Queued for the builder', review: "Waiting for the host's OK", none: 'Next vote soon' }[c.vote.outcome] ?? 'Counting';
-      this._set(this.voteFoot, c.vote.state === 'open' ? `${count(sum, 'vote')} so far. ${clock(c.vote.left - since)} left` : outcome);
+      this._set(this.voteFoot, c.vote.state === 'open' ? `${sum ? `${count(sum, 'vote')} so far.` : 'No votes yet. Be the first!'} ${clock(c.vote.left - since)} left` : outcome);
     }
     if (this.boardFoot) {
       const next = Date.parse(c.ideas?.round?.next) - Date.parse(c.ideas?.updated);
@@ -598,6 +665,161 @@ export class Overlay {
       const next = Date.parse(c.ideas?.round?.next) - Date.parse(c.ideas?.updated);
       this._set(this.feedFoot, `The top three go to a vote${Number.isFinite(next) ? `. Next in ${clock(Math.max(0, next / 1000 - since))}` : ''}`);
     }
+  }
+
+  // ------------------------------------------------------------------ the panel's own: what's building, a notice, support
+
+  /** Reads the panel's settings again when it's time. A file that isn't there, or isn't one, changes nothing: what was last read stays. */
+  async _sidebar(now) {
+    const b = this.bar;
+    if (b.busy || now - b.at < SIDEBAR.poll * (this.brisk ? 0.15 : 1)) return;
+    b.busy = true;
+    b.at = now;
+    try {
+      const file = await this._json(SIDEBAR_URL);
+      if (file === LATER) return;
+      const read = readSidebar(file);
+      this.state.sidebar.loads++;
+      this.state.sidebar.ok = !!read;
+      if (!read) return;
+      const key = JSON.stringify(read);
+      if (key === b.key) return;
+      b.key = key;
+      b.config = read;
+      this._sideDraw();
+    } finally {
+      b.busy = false;
+    }
+  }
+
+  /** The settings, drawn: the support card, the notice, and what's building. */
+  _sideDraw() {
+    const { support, notice } = this.bar.config;
+    this._set(this.giveLabel, support.label);
+    this.giveLabel.hidden = !support.label;
+    this._set(this.giveTitle, support.title);
+    const sum = raisedOf(support);
+    this._set(this.giveSum, sum);
+    const part = Math.max(0, Math.min(1, support.raised / support.goal)) || 0;
+    this.giveBar.style.width = `${(part * 100).toFixed(1)}%`;
+    if (support.url !== this._coded) {
+      // The link, as a QR code: dark squares on white, with the quiet border the standard asks for.
+      this._coded = support.url;
+      const made = qr(support.url);
+      this.code.textContent = '';
+      this._squares = made ? made.size + QUIET * 2 : 0;
+      if (made) {
+        const NS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(NS, 'svg');
+        svg.setAttribute('viewBox', `0 0 ${this._squares} ${this._squares}`);
+        svg.setAttribute('shape-rendering', 'crispEdges');
+        svg.setAttribute('aria-hidden', 'true');
+        const ground = document.createElementNS(NS, 'rect');
+        ground.setAttribute('width', this._squares);
+        ground.setAttribute('height', this._squares);
+        ground.setAttribute('fill', '#fff');
+        const dark = document.createElementNS(NS, 'path');
+        dark.setAttribute('d', qrPath(made));
+        dark.setAttribute('fill', '#06141a');
+        svg.append(ground, dark);
+        this.code.appendChild(svg);
+      }
+      this.code.hidden = !made;
+    }
+    this._set(this.notice, notice);
+    this.notice.hidden = !notice;
+    this.state.sidebar = { ...this.state.sidebar, notice, support: { label: support.label, title: support.title, sum, part: +part.toFixed(4), url: support.url, squares: this._squares } };
+    this._nowDraw();
+    this._room();
+  }
+
+  /**
+   * "Building now", at the top of the panel. What it says, in order: what the settings say is
+   * being built, if they name something (the host's word); else what chat's vote last picked, for
+   * as long as that's news (until the next round has had its turn); else what's being worked on
+   * meanwhile. Returns what it's showing.
+   */
+  _nowDraw() {
+    const cfg = this.bar.config.building;
+    const c = this.chat;
+    let now = null;
+    if (cfg.title) now = { won: true, from: 'host', title: cfg.title, state: cfg.state, at: cfg.at, votes: 0, total: 0 };
+    else if (c.live && c.ideas?.picked) {
+      const p = c.ideas.picked;
+      const title = this._title(p.title);
+      // (By the service's clock, not this screen's. A pick older than a whole round and the wait for it is last time's.)
+      const age = (Date.parse(c.ideas.updated) - Date.parse(p.at)) / 1000;
+      const turn = (Number(c.ideas.round?.every) || 7200) + (Number(c.ideas.round?.length) || 7200);
+      if (title && age >= 0 && age < turn) now = { won: true, from: 'chat', title, state: Object.hasOwn(BUILD_STATES, p.state) ? p.state : 'held', at: p.at, votes: Math.max(0, Math.round(p.votes) || 0), total: Math.max(0, Math.round(p.total) || 0) };
+    }
+    now ??= { won: false, from: 'settings', title: cfg.label, state: '', at: '', votes: 0, total: 0 };
+    const tag = now.won ? BUILD_STATES[now.state] : 'BUILDING NOW';
+    const at = hour(now.at);
+    const note = now.won ? [at ? `Picked ${at}` : 'Picked by chat', now.total ? `${count(now.votes, 'vote')} of ${now.total}` : ''].filter(Boolean).join(' · ') : cfg.status;
+    const key = JSON.stringify([tag, now.title, note]);
+    if (key !== this._drawn.top) {
+      this._drawn.top = key;
+      this.top.classList.toggle('won', now.won);
+      this._set(this.topTag, tag);
+      this._set(this.topWhat, now.title);
+      this._set(this.topNote, note);
+      this.topNote.hidden = !note;
+      this.state.sidebar = { ...this.state.sidebar, building: { won: now.won, from: now.from, state: now.state, tag, title: now.title, note } };
+      this._room();
+    }
+    return now;
+  }
+
+  /**
+   * The cards have what's left of the panel between its top and its foot, and that changes (a
+   * notice comes, a title runs to two lines). The pictures of "Recently changed" are made as tall
+   * as there's room for; the QR code's squares are made a whole number of pixels, on whole pixels.
+   */
+  _room() {
+    if (this.side.hidden) return;
+    const u = Math.min(innerWidth / 100, innerHeight / 56.25);
+    if (this._squares) {
+      const side = Math.max(2, Math.floor((CODE * u) / this._squares)) * this._squares;
+      this.code.style.width = this.code.style.height = `${side}px`;
+      this.code.style.transform = '';
+      const r = this.code.getBoundingClientRect();
+      this.code.style.transform = `translate(${(Math.round(r.left) - r.left).toFixed(3)}px, ${(Math.round(r.top) - r.top).toFixed(3)}px)`;
+    }
+    const card = this.cards.changed;
+    const fits = () => card.scrollHeight <= card.clientHeight + 1;
+    const tall = (v) => this.side.style.setProperty('--ph', `${(v * u).toFixed(2)}px`);
+    let [lo, hi] = [PRINT.least, PRINT.most];
+    tall(hi);
+    if (!fits()) {
+      for (let k = 0; k < 7; k++) {
+        const mid = (lo + hi) / 2;
+        tall(mid);
+        if (fits()) lo = mid;
+        else hi = mid;
+      }
+      tall(lo);
+    }
+    this._roomCards();
+  }
+
+  /**
+   * The chat's cards, in the room there is. The vote, and how to join in, are set closer if they
+   * won't fit, and closer again if they still won't. The board lists as many ideas as there's
+   * room for whole (a title cut short says nothing).
+   */
+  _roomCards() {
+    if (this.side.hidden) return;
+    const over = (card) => card.scrollHeight > card.clientHeight + 1;
+    for (const name of ['vote', 'how']) {
+      const card = this.cards[name];
+      card.classList.remove('tight', 'tighter');
+      if (over(card)) card.classList.add('tight');
+      if (over(card)) card.classList.add('tighter');
+    }
+    const board = this.cards.board;
+    const rows = [...board.querySelectorAll('.so-ideas li')];
+    for (const li of rows) li.hidden = false;
+    for (let k = rows.length - 1; k >= 2 && over(board); k--) rows[k].hidden = true;
   }
 
   // ------------------------------------------------------------------ a build, drawn
@@ -664,6 +886,7 @@ export class Overlay {
     document.body.classList.toggle('stream-side', on);
     this.layout?.();
     this._fit();
+    this._room();
   }
 
   /** The strip along the top is one line, whatever it says and however much room the walk has: set smaller if it must be. */
@@ -704,6 +927,7 @@ export class Overlay {
       this._buildI = i;
       this._draw(this.sideBuild, e, img);
       this._beside(true);
+      this._room();
       void this.sideBuild.offsetWidth;
       this.sideBuild.classList.add('in');
       this.state.build = this._said(e, i);

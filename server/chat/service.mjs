@@ -138,8 +138,16 @@ export class Service {
     this.touched = new Set(this.lap.touched);
     /** The last winner, for the page: { title, state: 'queued' | 'held', votes, total, round, at }. */
     this.picked = saved?.picked ?? null;
+    /**
+     * When this board began (ms): at the first thing heard or the first tick of the clock, if
+     * nothing was saved (a first run, or one after the saved state was put aside). What was built
+     * before then was another board's, a demo's say: the log keeps it, but it isn't shown as
+     * chat's and doesn't count toward today's cap.
+     */
+    this.began = Number.isFinite(saved?.began) ? saved.began : saved ? 0 : null;
     this.review = read(path.join(this.dir, FILES.review), { waiting: [] }).waiting ?? [];
     this.builder = new Builder({ dir: this.dir, ask, cap });
+    this.builder.since = this.began ?? Infinity;
     this.salt = this._salt();
     /** Who's said how much lately (hash → times), so one person can't fill the board. */
     this.recent = new Map();
@@ -183,6 +191,7 @@ export class Service {
    * { type: 'vote' | 'flood' | 'rate' | 'accept' | 'again' | 'drop' | 'review' | 'ignore' | 'shed', … }.
    */
   hear({ user, text, time = Date.now() }) {
+    this._begin(time);
     const said = String(text ?? '').slice(0, 500);
     const who = this.who(user);
     this.counts.heard++;
@@ -424,8 +433,16 @@ export class Service {
     this.log = [];
   }
 
+  /** The first moment of a board that had nothing saved: what was built before it isn't this board's. */
+  _begin(now) {
+    if (this.began !== null) return;
+    this.began = now;
+    this.builder.since = now;
+  }
+
   /** The clock: rounds open and close, the backlog's kept to what's alive, and the page's files are kept fresh. Call it twice a second or so. */
   tick(now = Date.now()) {
+    this._begin(now);
     const r = this.rounds;
     if (r.over(now) && !this.settling) {
       this.settling = true;
@@ -503,7 +520,7 @@ export class Service {
   /** What the page is given. */
   shown(now = Date.now()) {
     const open = this.board.top(Infinity, now);
-    const built = this.builder.log();
+    const built = this.builder.log().filter((b) => Date.parse(b.time) >= (this.began ?? now));
     const c = this.counts;
     return {
       ideas: {
@@ -542,7 +559,7 @@ export class Service {
     }
     if (all || now - this.saved >= STATE * 1000) {
       this.lap.touched = [...this.touched];
-      put(path.join(this.dir, FILES.state), { saved: iso(now), board: this.board.save(), rounds: this.rounds.save(), counts: this.counts, lap: this.lap, picked: this.picked }, 0);
+      put(path.join(this.dir, FILES.state), { saved: iso(now), began: this.began, board: this.board.save(), rounds: this.rounds.save(), counts: this.counts, lap: this.lap, picked: this.picked }, 0);
       this.saved = now;
     }
     this.flush();

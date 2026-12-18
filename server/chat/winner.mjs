@@ -10,7 +10,8 @@
  *   text      it puts none of chat's words on a sign or a wall
  *   real      no real people, no logos, no brands
  *
- * and it can be written as a brief from fixed parts (ideas.mjs: canon), and auto-building isn't
+ * and it can be written as a brief from fixed parts (ideas.mjs: fixed; a thing for the street, or an
+ * ability for the avatar), and auto-building isn't
  * paused (the PAUSE file), and today's cap hasn't been reached. Anything else goes to "needs Matt".
  *
  * "Built" here means a brief is written to a file and the build is logged. Nothing is sent to
@@ -23,7 +24,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import path from 'node:path';
 import { AUTO, BANDS, FILES } from './config.mjs';
 import { DELETES, WRITES, OUTSIDE, EXPANDS, named, strayPier } from './words.mjs';
-import { canon } from './ideas.mjs';
+import { fixed as fixedParts } from './ideas.mjs';
 import { upstairs, addressed } from '../../src/stream/Discreet.js';
 
 /**
@@ -78,7 +79,7 @@ export async function check(idea, ask, clear = BANDS.winner) {
   for (const k of Object.keys(CHECKS)) if (checks[k].rule) reasons.push(`${WHY[k]} ("${checks[k].rule}")`);
 
   // It has to be sayable in fixed parts, or there's no brief to write.
-  const fixed = idea.canon && canon(said[0])?.key === idea.canon.key ? idea.canon : null;
+  const fixed = idea.canon && fixedParts(said[0])?.key === idea.canon.key ? idea.canon : null;
   if (!fixed) reasons.push("it can't be written as a brief from the fixed parts");
 
   // By the model: what was first typed.
@@ -96,6 +97,30 @@ export async function check(idea, ask, clear = BANDS.winner) {
 
 /** The brief for a winner, from its fixed parts. Nothing in it was typed by anyone in chat. */
 export function brief(fixed, { round, votes, total, id, now }) {
+  if (fixed.ability) {
+    return [
+      `# Chat pick: ${fixed.title}`,
+      '',
+      `- Picked by: the stream chat's vote, round ${round} (${votes} of ${total} votes)`,
+      `- Written: ${new Date(now).toISOString()}`,
+      `- Source: chat (scoreboard idea ${id})`,
+      '',
+      'This brief was put together by code from a fixed list of abilities. None of its words were typed by anyone in chat.',
+      '',
+      '## Build',
+      '',
+      `${fixed.title}: something new the avatar (the character on the walk) can do, and does now and then on the stream's walk.`,
+      '',
+      '## Limits',
+      '',
+      '1. Change only the avatar: what it can do, and how that looks. The map and everything on it stay as they are; do not extend the map.',
+      '2. Delete nothing. Do not remove or replace anything the avatar already does, or anything that is already there.',
+      '3. Add no text: no words, names, numbers or messages on the avatar or anywhere else.',
+      '4. No real people, no logos, no brands, and no dance, move or character taken from a game, a film or a show.',
+      '5. One small ability, short, and in keeping with a walk along the waterfront. Nothing crude.',
+      '',
+    ].join('\n');
+  }
   const where = fixed.where || 'somewhere along the walk, where it suits';
   return [
     `# Chat pick: ${fixed.title}`,
@@ -129,6 +154,8 @@ const day = (t) => {
 export class Builder {
   /** `dir`: where the briefs, the log and the pause file are. `ask`: the decision model. `cap`: the most built in a day. */
   constructor({ dir, ask, cap = AUTO.cap }) {
+    /** Builds logged before this time (ms) are another board's (a demo's, say): they don't count toward today's cap. (The service sets it.) */
+    this.since = 0;
     this.dir = dir;
     this.ask = ask;
     this.cap = cap;
@@ -152,7 +179,7 @@ export class Builder {
 
   /** How many have been built on the day of `now`. */
   today(now) {
-    return this.log().filter((b) => day(Date.parse(b.time)) === day(now)).length;
+    return this.log().filter((b) => Date.parse(b.time) >= this.since && day(Date.parse(b.time)) === day(now)).length;
   }
 
   /**

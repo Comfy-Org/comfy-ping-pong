@@ -4,7 +4,11 @@
  *
  *   node scripts/stream-chat.mjs                 the fake chat, once through
  *   node scripts/stream-chat.mjs --loop --crowd=14 --round-every=45 --round-length=60
+ *   node scripts/stream-chat.mjs --source=twitch --channel=NAME --round-every=7200 --round-length=7200
  *
+ *   --source=twitch     a Twitch channel's real chat, read as an anonymous visitor: no account, no
+ *                       token, and nothing is ever said in it. Needs --channel
+ *   --channel=NAME      which channel
  *   --feed=FILE         the fake chat to replay (default server/chat/samples/demo.jsonl)
  *   --speed=N           N times as fast
  *   --loop              over again when it ends
@@ -18,12 +22,12 @@
  *   --fresh             forget the board and start again
  *   --for=S             stop after S seconds
  *   --clear             take the page's files away on the way out
- *   --source=twitch     refuses: Twitch isn't set up here, and nothing connects
  *
  * It needs the decision model answering at JEV_URL (server/chat/config.mjs); `scripts/jev-local.sh
  * serve` runs one on this machine. Without it nothing is accepted: everything waits for Matt.
  *
- * It connects to nothing else. Nothing is sent to Twitch, to Codex or anywhere.
+ * It connects to nothing else but, with --source=twitch, Twitch's chat, which it only reads.
+ * Nothing is sent to Twitch's chat, to Codex or anywhere.
  */
 import { JEV, PATHS, VOTE, AUTO, FILES, RATE } from '../server/chat/config.mjs';
 import { health } from '../server/chat/jev.mjs';
@@ -47,7 +51,7 @@ const say = (line) => console.log(`${stamp()}  ${line}`);
 
 let source;
 if (args.source === 'twitch') {
-  source = new TwitchSource();
+  source = new TwitchSource({ channel: typeof args.channel === 'string' ? args.channel : '', log: say });
 } else if (num('flood', 0) > 0) {
   source = new Flood({ rate: num('flood', 20), viewers: num('viewers', 1500), crowd: num('crowd', 0) });
 } else {
@@ -86,7 +90,7 @@ try {
   console.error(e.message);
   process.exit(1);
 }
-say(`listening to ${source.constructor.name}; a round every ${service.rounds.settings.every} s, open ${service.rounds.settings.length} s`);
+say(`listening to ${source instanceof TwitchSource ? `Twitch chat, #${source.channel} (read-only)` : source.constructor.name}; a round every ${service.rounds.settings.every} s, open ${service.rounds.settings.length} s`);
 
 const clock = setInterval(() => service.tick(), 500);
 // With more than a couple of messages a second, a line every ten seconds says how it's going instead of a line a message.

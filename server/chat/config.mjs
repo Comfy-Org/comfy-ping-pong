@@ -2,10 +2,10 @@
  * The chat service's settings, all in one place (scripts/stream-chat.mjs runs it; README: "Chat
  * suggestions and votes").
  *
- * It is local only. There is a fake chat (a file of sample messages, replayed) and a Twitch reader
- * that is a stub with nothing to connect with; no credentials are read or kept anywhere here, and
- * nothing is sent to Codex or to any other site. The one thing it talks to is the decision model,
- * and that is on this machine.
+ * Chat comes from a fake chat (a file of sample messages, replayed) or from a Twitch channel, which
+ * is only ever read, as an anonymous visitor (sources.mjs): no credentials are read or kept
+ * anywhere here, nothing is said in chat, and nothing is sent to Codex or to any other site. The
+ * one other thing it talks to is the decision model, and that is on this machine.
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

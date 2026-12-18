@@ -107,6 +107,41 @@ function slowLinks(server) {
   });
 }
 
+/**
+ * Files in the build that are edited by hand while the stream is live (stream/Sidebar.js: the
+ * panel's settings). A build empties dist and copies public/ into it again, which would put the
+ * default back over whatever was there; so what's there is read before the build and written back
+ * after it. With no such file in dist yet, the default from public/ is what the build leaves.
+ */
+export const LIVE_FILES = ['stream/sidebar.json'];
+export function keepLive(files = LIVE_FILES) {
+  let out = path.resolve('dist');
+  const kept = new Map();
+  return {
+    name: 'keep-live-files',
+    apply: 'build',
+    configResolved(config) {
+      out = path.resolve(config.root, config.build.outDir);
+    },
+    async buildStart() {
+      kept.clear();
+      for (const f of files) {
+        try {
+          kept.set(f, await fs.readFile(path.join(out, f)));
+        } catch {
+          // (Not there: nothing to keep.)
+        }
+      }
+    },
+    async closeBundle() {
+      for (const [f, body] of kept) {
+        await fs.mkdir(path.dirname(path.join(out, f)), { recursive: true });
+        await fs.writeFile(path.join(out, f), body);
+      }
+    },
+  };
+}
+
 export default defineConfig({
   // IPv4 loopback explicitly: `tailscale serve` proxies to 127.0.0.1, and plain "localhost" can bind ::1 only.
   server: { host: '127.0.0.1', allowedHosts: tunnelHosts, proxy },
@@ -124,5 +159,6 @@ export default defineConfig({
         slowLinks(server);
       },
     },
+    keepLive(),
   ],
 });

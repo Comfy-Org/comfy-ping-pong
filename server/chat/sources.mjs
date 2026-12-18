@@ -5,10 +5,13 @@
  *   stop()         end
  *   round(round)   told when a round of voting opens or closes (a source may do nothing with it)
  *
- * There are two. FakeFeed replays a file of sample messages, for building and testing with. Twitch
- * is a stub: it has nothing to connect with, and no code that connects. Nothing here goes live.
+ * There are three. FakeFeed replays a file of sample messages, and Flood makes up a busy chat:
+ * both for building and testing with. TwitchSource reads a channel's real chat, and only reads it:
+ * it joins as an anonymous visitor (Twitch lets anybody do that, with no account and no token), so
+ * there's nothing it could say, and no way in the code for it to try.
  */
 import { readFileSync } from 'node:fs';
+import { WebSocket } from 'ws';
 
 export class Source {
   // eslint-disable-next-line no-unused-vars
@@ -220,28 +223,200 @@ export function everyAsk() {
   return out;
 }
 
-/** A line of Twitch chat as its IRC server sends it, read: { user, text }, or null if it isn't someone saying something. (No network: just the reading.) */
+/**
+ * A line of Twitch chat (IRC), read: { user, text }, or null if it isn't somebody saying something
+ * (a PING, a JOIN, a notice). With or without the tags Twitch puts in front ("@badges=…;id=… ").
+ * A "/me" has its wrapping taken off.
+ */
 export function readIrc(line) {
   const m = /^(?:@\S+ )?:([a-z0-9_]{1,25})!\S+ PRIVMSG #\S+ :(.*)$/i.exec(String(line ?? '').replace(/\r?\n$/, ''));
-  return m ? { user: m[1].toLowerCase(), text: m[2] } : null;
+  if (!m) return null;
+  const text = m[2].replace(/^\u0001ACTION (.*?)\u0001?$/, '$1');
+  return { user: m[1].toLowerCase(), text };
 }
 
 export class NotConfigured extends Error {}
 
 /**
- * Twitch chat: NOT CONNECTED. This is the place for an IRC or EventSub reader, and that's all it
- * is: there is no socket here, no address to connect to, and no credentials are read. start()
- * refuses. (When it is written, it wants a channel name and a token from the environment, never
- * from a file in the repository, and it only ever reads.)
+ * Twitch chat over a WebSocket, as an anonymous visitor.
+ *   url       where
+ *   quiet     with nothing heard for this long (s), it's asked whether it's still there (a PING)…
+ *   wait      …and with no answer in this long (s), or no joining in this long after connecting, the line is taken for dead
+ *   backoff   how long before trying again (s): `first`, then `factor` times as long each time, up to `most`
+ *   settled   a connection that's lasted this long (s) was a good one: the next wait is `first` again
+ */
+export const TWITCH = { url: 'wss://irc-ws.chat.twitch.tv:443', quiet: 60, wait: 15, backoff: { first: 1, factor: 2, most: 60 }, settled: 30 };
+
+/** The only things it ever sends: who it is (nobody), which channel, what it'd like to be told, and that it's still there. Never a message to chat. */
+const SENDS = /^(?:CAP REQ :[a-z./ ]+|NICK justinfan\d+|JOIN #[a-z0-9_]+|PONG(?: :\S*)?|PING :\S+)$/;
+
+/** Accounts that are programs, not people: what they say isn't chat's. */
+const BOTS = new Set(['nightbot', 'streamelements', 'streamlabs', 'moobot', 'fossabot', 'wizebot', 'soundalerts', 'sery_bot', 'kofistreambot', 'own3d']);
+
+/**
+ * A channel's chat on Twitch, read as it's said. Anonymous and read-only: it logs in as
+ * "justinfan" and a number, which is how Twitch lets anyone watch a chat without an account; there
+ * is no token, and nothing is ever said (SENDS). It answers Twitch's PINGs, asks after a line
+ * that's gone quiet, and when the line drops (or Twitch says to reconnect) it joins again, waiting
+ * a little longer each time it fails.
+ *
+ *   new TwitchSource({ channel: 'somechannel', log: (line) => … })
+ *
+ * `state`: 'idle' | 'connecting' | 'connected' | 'joined' | 'waiting' (to try again) | 'stopped'.
+ * `counts`: { connects, joins, drops, pings, pongs, messages }. `url`, `quiet`, `wait`, `backoff`,
+ * `settled` are TWITCH's unless given (the checks give a server of their own, and shorter times).
  */
 export class TwitchSource extends Source {
-  constructor({ channel = '' } = {}) {
+  constructor({ channel = '', url = TWITCH.url, quiet = TWITCH.quiet, wait = TWITCH.wait, backoff = TWITCH.backoff, settled = TWITCH.settled, log = () => {}, random = Math.random } = {}) {
     super();
-    this.channel = channel;
-    this.configured = false;
+    this.channel = String(channel ?? '').trim().replace(/^#/, '').toLowerCase();
+    /** There's a channel to read, by a name that could be one. */
+    this.configured = /^[a-z0-9_]{2,25}$/.test(this.channel);
+    this.url = url;
+    this.quiet = quiet;
+    this.wait = wait;
+    this.backoff = { ...TWITCH.backoff, ...backoff };
+    this.settled = settled;
+    this.log = log;
+    this.random = random;
+    this.state = 'idle';
+    this.counts = { connects: 0, joins: 0, drops: 0, pings: 0, pongs: 0, messages: 0 };
+    this.fails = 0;
+    this.socket = null;
+    this.timers = {};
   }
 
-  start() {
-    throw new NotConfigured('Twitch is not set up in this build: there are no credentials, and nothing connects. Use the fake feed.');
+  start(say) {
+    if (!this.configured) throw new NotConfigured('Twitch needs a channel to read: --source=twitch --channel=name');
+    this.say = say;
+    this.stopped = false;
+    this._connect();
+  }
+
+  stop() {
+    this.stopped = true;
+    this.state = 'stopped';
+    for (const t of Object.values(this.timers)) clearTimeout(t);
+    this.timers = {};
+    try {
+      this.socket?.terminate();
+    } catch {}
+    this.socket = null;
+  }
+
+  /** One line to Twitch, if it's one of the few it may send. */
+  _send(ws, line) {
+    if (!SENDS.test(line)) throw new Error(`not sent to Twitch (this only reads): ${line.split(' ')[0]}`);
+    if (ws.readyState === WebSocket.OPEN) ws.send(`${line}\r\n`);
+  }
+
+  _connect() {
+    if (this.stopped) return;
+    this.state = 'connecting';
+    const nick = `justinfan${10000 + Math.floor(this.random() * 89999)}`;
+    const host = (() => {
+      try {
+        return new URL(this.url).host;
+      } catch {
+        return this.url;
+      }
+    })();
+    let ws;
+    try {
+      ws = new WebSocket(this.url, { handshakeTimeout: this.wait * 1000 });
+    } catch (e) {
+      return this._again(`couldn't connect (${e.message})`);
+    }
+    this.socket = ws;
+    let over = false;
+    let joined = false;
+    let at = 0;
+    const timer = (name, ms, then) => {
+      clearTimeout(this.timers[name]);
+      this.timers[name] = setTimeout(then, ms);
+    };
+    /** This line is done with (once): on to the next. */
+    const drop = (why) => {
+      if (over) return;
+      over = true;
+      for (const t of ['quiet', 'pong', 'join']) clearTimeout(this.timers[t]);
+      try {
+        ws.terminate();
+      } catch {}
+      if (this.socket === ws) this.socket = null;
+      if (this.stopped) return;
+      this.counts.drops++;
+      // (A line that held for a while was a good one, and the next try is soon; one that didn't, waits longer.)
+      if (joined && Date.now() - at >= this.settled * 1000) this.fails = 0;
+      this._again(why);
+    };
+    /** Something's been heard: the line's alive. If it now goes quiet, ask; if there's no answer, it's dead. */
+    const heard = () => {
+      clearTimeout(this.timers.pong);
+      timer('quiet', this.quiet * 1000, () => {
+        this.counts.pings++;
+        try {
+          this._send(ws, 'PING :still-there');
+        } catch {}
+        timer('pong', this.wait * 1000, () => drop(`nothing heard for ${this.quiet + this.wait} s, not even an answer to a ping`));
+      });
+    };
+
+    ws.on('open', () => {
+      if (over) return;
+      this.state = 'connected';
+      this.counts.connects++;
+      this.log(`Twitch IRC: connected to ${host} as ${nick} (anonymous, read-only)`);
+      this._send(ws, 'CAP REQ :twitch.tv/tags twitch.tv/commands');
+      this._send(ws, `NICK ${nick}`);
+      this._send(ws, `JOIN #${this.channel}`);
+      heard();
+      timer('join', this.wait * 1000, () => drop(`not let into #${this.channel} within ${this.wait} s`));
+    });
+    ws.on('message', (data) => {
+      if (over) return;
+      heard();
+      for (const line of String(data).split(/\r?\n/)) {
+        if (!line) continue;
+        // (Twitch asks if this end is still there, and is told so.)
+        const ping = /^PING(?: (:\S*))?/.exec(line);
+        if (ping) {
+          this.counts.pongs++;
+          this._send(ws, ping[1] ? `PONG ${ping[1]}` : 'PONG');
+          continue;
+        }
+        const said = readIrc(line);
+        if (said) {
+          if (BOTS.has(said.user)) continue;
+          this.counts.messages++;
+          this.say?.({ user: said.user, text: said.text, time: Date.now() });
+          continue;
+        }
+        const rest = line.replace(/^@\S+ /, '');
+        if (!joined && new RegExp(`^:\\S+ (?:JOIN #${this.channel}\\b|366 \\S+ #${this.channel}\\b|ROOMSTATE #${this.channel}\\b)`).test(rest)) {
+          joined = true;
+          at = Date.now();
+          this.state = 'joined';
+          this.counts.joins++;
+          clearTimeout(this.timers.join);
+          this.log(`Twitch IRC: joined #${this.channel}, reading chat`);
+        } else if (/^:\S+ RECONNECT\b/.test(rest)) drop('Twitch asked for a reconnect');
+        else if (/^:\S+ NOTICE \* :(?:Login|Improperly)/.test(rest)) drop(`Twitch refused the login (${rest.split(' :')[1] ?? ''})`);
+      }
+    });
+    ws.on('close', (code) => drop(`the connection closed${code ? ` (${code})` : ''}`));
+    ws.on('error', (e) => drop(`the connection failed (${e.code ?? e.message})`));
+  }
+
+  /** Try again in a while: a second at first, then twice as long each time, up to a minute (and never all at the same instant as everyone else). */
+  _again(why) {
+    if (this.stopped) return;
+    const { first, factor, most } = this.backoff;
+    const wait = Math.min(most, first * factor ** this.fails) * (0.75 + this.random() * 0.5);
+    this.fails++;
+    this.state = 'waiting';
+    this.log(`Twitch IRC: ${why}; connecting again in ${wait < 10 ? wait.toFixed(1) : Math.round(wait)} s (try ${this.fails})`);
+    clearTimeout(this.timers.again);
+    this.timers.again = setTimeout(() => this._connect(), wait * 1000);
   }
 }

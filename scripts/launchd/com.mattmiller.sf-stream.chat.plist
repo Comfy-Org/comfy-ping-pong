@@ -7,10 +7,10 @@
   <array>
     <string>/opt/homebrew/bin/node</string>
     <string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-duo-touch/scripts/stream-chat.mjs</string>
-    <string>--loop</string>
-    <string>--crowd=14</string>
-    <string>--round-every=60</string>
-    <string>--round-length=60</string>
+    <string>--source=twitch</string>
+    <string>--channel=mattmillerai</string>
+    <string>--round-every=7200</string>
+    <string>--round-length=7200</string>
   </array>
   <key>WorkingDirectory</key><string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-duo-touch</string>
   <key>EnvironmentVariables</key>

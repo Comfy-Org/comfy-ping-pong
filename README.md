@@ -288,8 +288,10 @@ sides. On Spear and Howard, where there's traffic, it keeps to the sidewalk and 
 With the walk is what's recently been built, as a before and an after:
 
 - **Beside the walk**, a panel down the right-hand third of the screen: one build at a time (45 s each),
-  the before above the after, the date under each, and what was done. The words are sized to be read when
-  the 1920×1080 picture is watched on a phone. The game draws itself in the left two thirds.
+  the before above the after, the date beside each, and what was done. The words are sized to be read when
+  the 1920×1080 picture is watched on a phone. The game draws itself in the left two thirds. The panel
+  also has parts that are always there: "Building now" at its top, a notice when the host has one, and a
+  support card at its foot (below: "The panel's own settings").
 - **Over the walk**, every few minutes, "Recently changed" has the whole screen for about half a minute:
   three builds one after another, before on the left and after on the right. It carries on round the
   builds from where it left off, comes when the walker reaches a stop (who waits there), and comes soon
@@ -366,11 +368,14 @@ and the tour carries on on foot from the stop nearest to where the walker was le
 ### Chat suggestions and votes
 
 `server/chat/` is a small Node service that reads a chat, sorts what's said, keeps a backlog of
-suggestions, runs a vote on the top three every few minutes, and turns a winner that passes every check
-into a brief. It runs on this machine and connects to nothing but a decision model, which also runs on
-this machine. **Nothing goes live from it:** the only chat it can read is a fake one replayed from a file
-(the Twitch reader is a stub that refuses to start, with no socket and no credentials), and a brief is a
-file on disk that nobody is sent.
+suggestions, runs a vote on the top three every so often, and turns a winner that passes every check
+into a brief. It runs on this machine, with a decision model that also runs on this machine. The chat is
+either a fake one replayed from a file, or a Twitch channel's real one (`--source=twitch
+--channel=NAME`), which it **only reads**: it joins Twitch's chat as an anonymous visitor (`NICK
+justinfan…` over `wss://irc-ws.chat.twitch.tv`, which needs no account and no token), answers Twitch's
+PINGs, notices a line that's gone dead, and reconnects by itself, waiting a little longer each time.
+There's no credential anywhere, and no code that could say anything in chat. A brief is a file on disk
+that nobody is sent.
 
 ```
 scripts/jev-local.sh install          # once: the decision model, ~770 MB under var/jev (checksums verified)
@@ -378,9 +383,14 @@ scripts/jev-local.sh serve            # by default on the GPU (Metal, llama.cpp,
                                       # against 1.5 on the CPU build. JEV_ENGINE=cpu runs the CPU build instead.
 scripts/stream-stack.sh install       # keep the model, the chat service and the preview on 5181 running (launchd), starting at login
 scripts/stream-stack.sh status        # also: restart | stop | start | uninstall, each optionally with jev, chat or preview
-node scripts/stream-chat.mjs --loop --crowd=14 --round-every=60 --round-length=60 --fresh
+node scripts/stream-chat.mjs --source=twitch --channel=mattmillerai --round-every=7200 --round-length=7200   # real chat, two-hour rounds (what launchd runs)
+node scripts/stream-chat.mjs --loop --crowd=14 --round-every=60 --round-length=60 --fresh                    # the fake chat, round and round
 node scripts/stream-chat.mjs --flood=20 --crowd=40 --fresh      # a made-up busy chat, 20 messages a second
 ```
+
+`--fresh` forgets the board (ideas, votes, what was picked) and starts again; the logs of what was
+decided and built stay. A board that starts with nothing saved shows and counts nothing built before it
+began, so a demo's builds aren't shown as chat's and don't use up the day's cap.
 
 - **The decision model** is [jevos](https://github.com/feder-cr/jev) (MIT, 0.9B), spoken to in Jev's
   format: `POST {base}/v1/systemone` with typed questions (`noul` yes/no, `choice`, `score`), answered
@@ -402,6 +412,15 @@ node scripts/stream-chat.mjs --flood=20 --crowd=40 --fresh      # a made-up busy
   thing?", and has to be sure. (It's cautious: asked about twenty-four pairs it never called two
   different ideas the same, and caught few rewordings the lists hadn't. The lists do most of the work,
   so that's where to add a word.)
+- **Abilities and emotes for the avatar** are ideas too: "dance", "teach him to dance", "add a wave
+  emote", "backflip", "skateboard", "make him able to ride a bike". They're recognised by rule, from a
+  fixed list in `words.mjs` (`ABILITIES`: about twenty-five, each with its own title, "Teach the avatar
+  to dance", "Add a wave emote", "Let the avatar ride a skateboard"), and only when the message plainly
+  asks for one and names nobody but the avatar: "i love to dance" and "my dog can do a backflip" are
+  chatter. The model isn't asked whether such a message is a suggestion (told there's an avatar, it
+  calls everything one); it's still asked whether it's trolling, offensive or spam, and the rules for
+  prompt injection, links and abuse apply as they do to everything. One with a door number in it, or
+  that's about upstairs, or that names a game or a person ("the fortnite dance"), isn't taken by rule.
 - **Nothing anyone typed is ever shown.** An idea's title ("Add a few seagulls at Pier 7") and its one
   line ("Seagulls at Pier 7") are written from the fixed parts. A suggestion that can't be put into
   them is counted for an open idea it's another way of saying, if there is one, and is otherwise Matt's
@@ -409,8 +428,8 @@ node scripts/stream-chat.mjs --flood=20 --crowd=40 --fresh      # a made-up busy
 - **One idea a person in two minutes** is counted (`CHAT_IDEA_EVERY`); what else they suggest in that
   time isn't read. An idea is ranked by how many different people are behind it, each counting for half
   as much every half hour, so two people just now outrank three from two hours ago.
-- **Voting**: every round the top three go up as `!1 !2 !3`; one vote a person a round (voting again
-  moves it). The live tally is `public/stream/vote.json`. The rest stay in the backlog and gather
+- **Voting**: every round (`--round-every`, `--round-length`: two hours each on the stream) the top
+  three go up as `!1 !2 !3`; one vote a person a round (voting again moves it). The live tally is `public/stream/vote.json`. The rest stay in the backlog and gather
   support; what loses a vote goes back with its voters behind it; an idea nobody mentions for three
   hours goes. What chat has picked isn't taken as a new idea again for three hours. People are kept as
   salted hashes only, and only counts reach the page.
@@ -433,8 +452,11 @@ node scripts/stream-chat.mjs --flood=20 --crowd=40 --fresh      # a made-up busy
   chat typed is in it. Nothing is sent to Codex.
 
 While the service is running, the stream's right-hand panel goes round its cards: Recently changed,
-Ideas coming in, the leaderboard, what chat picked, and how to suggest; and while a vote is open the
-vote has the panel, with the tally as it stands. "Ideas coming in" has three numbers for the round
+Ideas coming in, the leaderboard, and how to suggest. A vote that's open has the panel to itself for its
+last five minutes, with the tally as it stands; one with longer to go takes turns with the other cards,
+and counts down in hours and minutes ("1h 59m left"). With nothing suggested yet, "Ideas coming in" is
+an invitation instead ("Drop an idea in chat!"). What chat's vote picked is said at the top of the
+panel, under "Building now". "Ideas coming in" has three numbers for the round
 (ideas counted, how many distinct ideas they came to, and how many messages were read and filtered out)
 over a list of up to eight ideas, one line each with how many are behind it ("Seagulls at Pier 7 ×14").
 A count goes up where it is; a new idea slides in at the top, one every couple of seconds at most
@@ -445,11 +467,44 @@ username is ever on the screen, no address, and nothing about upstairs (such a s
 `var/` isn't in git (who voted, the logs, the briefs, the model), and neither are the two files the
 service writes for the page.
 
+**The panel's own settings** are one small file, `/stream/sidebar.json`, which the page reads again
+every six seconds (never from a cache), so it can be edited while the stream is live and the change is
+on the screen in a moment, with nothing restarted:
+
+```json
+{
+  "support": { "title": "Support the AI Compute", "raised": 0, "goal": 500, "unit": "/mo", "url": "https://buymeacoffee.com/yOd1JU9MQe" },
+  "notice": "",
+  "building": { "label": "Refining SF waterfront details", "status": "Waiting for next 2h chat vote winner" }
+}
+```
+
+- `support` is the card at the foot of the panel: `url` as a QR code (made on the page by
+  `src/stream/Qr.js`, with nothing fetched from anywhere; dark on white with its quiet border, each
+  square a whole number of pixels), "Keep the AI Running" (`label`), `title`, and a bar of `raised` out
+  of `goal`: "$0 / $500 mo". To update the amount, change `raised`.
+- `notice` (or `announcement`) is a line from the host near the top of the panel, shown while it isn't
+  empty.
+- `building` is what "Building now" says while chat hasn't picked anything this round: what's being
+  worked on (`label`) and a line under it (`status`). When chat's vote has a winner the block says that
+  instead: the winner's title, "WON CHAT VOTE • QUEUED FOR CODEX" (or "• WAITING FOR HOST OK" for one
+  that needs Matt), and when it was picked, until the next round has had its turn. To say by hand what's
+  being built, give `building` a `title` (and a `state`: `building`, `queued`, `held` or `built`); take
+  the title out to go back.
+
+The file that's live is `dist/stream/sidebar.json` (it's what `vite preview` serves). `npm run build`
+puts `public/stream/sidebar.json` there the first time and afterwards leaves dist's own alone
+(`keepLive` in `vite.config.js`), so a build doesn't undo an edit. The chat service never writes it. A
+file that's missing or broken changes nothing: the page keeps what it last read (the defaults above, to
+begin with). What's shown of it goes by the stream's rules whoever wrote it: a door number is taken
+out, and a line about upstairs isn't shown at all.
+
 | File | What it is |
 | --- | --- |
 | `public/stream/feed.json`, `img/` | The newest street and lobby builds that have a before-and-after picture, each with its two dates. `node scripts/stream-feed.mjs` writes it from the git log of `feat/mocap-walk` and Codex's galleries (read only); `--why` lists what it left out and what for. Look at the pictures before committing (they're the game as it's played, so one of the entrance can have the door number in it), then commit the result, or just let the running stream pick the new file up. With no feed there's no panel, and the walk has the whole screen. |
 | `public/stream/approved.json` | Ideas Matt has approved, copied by the same script from the "Approved" list in `~/codex-watch/idea-queue.md`, for an "Up next" line at the foot of the panel. Empty until he approves one. |
 | `public/stream/music/` | The music: eight `.mp3`s and `tracks.json`, which lists them. |
+| `public/stream/sidebar.json` | The defaults for the panel's own settings (above). The live copy is `dist/stream/sidebar.json`. |
 
 `&as=deep` (or `steven`) changes who walks; `&pace=brisk` hurries everything, for looking it over (the
 checks use it); `&from=bocce` begins at a stop, every time the page loads (the ids are in

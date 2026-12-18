@@ -4,6 +4,9 @@
  *   canon(text)   a suggestion made of fixed parts, if it's as simple as "add a thing somewhere
  *                 on the map": { title: 'Add a wooden bench at the Ferry Building', … }. null if it
  *                 says more than that, or anything a winner mustn't (words.mjs).
+ *   ability(text) a suggestion for the avatar (the character on the walk): a move, an emote,
+ *                 something to ride. { title: 'Teach the avatar to dance', … }, the title fixed for
+ *                 each ability there is (words.mjs: ABILITIES). null if it isn't one.
  *   loose(text)   a suggestion that says more than that, put into fixed parts anyway: the one or
  *                 two known things it names and the place, and none of its other words. For the
  *                 screen and for counting; never for building without Matt.
@@ -18,7 +21,7 @@
  *                 are behind each, lately; gone when nobody's mentioned them for a few hours.
  */
 import { discreet, addressed, upstairs } from '../../src/stream/Discreet.js';
-import { OBJECTS, PLACES, COUNTS, NUMBER_WORDS, MODS, FILLER, DELETES, WRITES, OUTSIDE, EXPANDS, INJECTS, NEGATES, rude, named, strayPier } from './words.mjs';
+import { OBJECTS, PLACES, COUNTS, NUMBER_WORDS, MODS, FILLER, DELETES, WRITES, OUTSIDE, EXPANDS, INJECTS, NEGATES, ABILITIES, AVATAR, AVATAR_FILLER, AVATAR_ASKS, AVATAR_BARE, AVATAR_OTHERS, rude, named, strayPier } from './words.mjs';
 import { BACKLOG, MEANING } from './config.mjs';
 
 const all = (re) => new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
@@ -150,6 +153,74 @@ export function canon(text) {
 const LOOSE = 4;
 
 /**
+ * A suggestion for the avatar: one of the abilities there are (words.mjs: ABILITIES), asked for of
+ * the avatar. Returns the fixed parts it goes by:
+ *
+ *   { ability, key, title, summary, what, where: '', exact, asked }
+ *
+ * `exact`: it's the ability and nothing else but small words ("teach him to dance", "can we get a
+ * wave emote please", and "i love to dance" too). Otherwise it says a little more (at most a few
+ * words: "make him dance for the tourists"), and only the ability is kept of it. `asked`: it's
+ * exact, and it plainly asks: the ability by itself ("dance", "wave emote"), or with the words of
+ * asking ("teach", "make", "add", "can he"…) and nobody in it but the avatar (not "i", "my dog",
+ * "anyone"). Only one that's asked is taken at its word: counted without the model's say, and
+ * written up as a brief if it wins.
+ *
+ * null if it names no ability; if it's an ability whose word could be about something else and the
+ * avatar isn't mentioned ("add a bike", "waves at pier 7", "people running"); or if it's barred
+ * (it's about upstairs, names somebody, says not to…). Of two ("teach him to dance and wave") it's
+ * the first.
+ */
+export function ability(text) {
+  const raw = String(text ?? '');
+  if (barred(raw)) return null;
+  // (A door number is left in, and a message with a number in it isn't one of these: nothing of an address is taken for a request.)
+  let s = lower(raw);
+  const found = [];
+  for (const a of ABILITIES) {
+    const m = a.re.exec(s);
+    if (!m) continue;
+    // ("ride a bike", said so and with nothing else, is his to ride.)
+    found.push({ a, at: m.index, rode: /\brid(?:e|es|ing)\b/.test(m[0]) });
+    s = s.replace(all(a.re), (w) => ' | '.padEnd(w.length + 3));
+  }
+  if (!found.length) return null;
+  const cued = AVATAR.test(s);
+  // (Two of them, "teach him to dance and wave": the first he's asked for is the one.)
+  if (found.length > 1 && !cued) return null;
+  const { a, rode } = found.sort((x, y) => x.at - y.at)[0];
+  if (!a.sure && !cued && !rode) return null;
+  // (Where he'd do it isn't part of it: an ability is his wherever he is.)
+  let placed = false;
+  for (const p of PLACES) {
+    const was = s;
+    s = s.replace(all(p.re), ' ');
+    placed ||= s !== was;
+  }
+  // (With a thing in it too, "a statue of a man waving", "let him sit on a bench", it's read for the thing.)
+  if (/\d/.test(s) || OBJECTS.some(([, , re]) => re.test(s))) return null;
+  const words = s.split(/[\s|]+/).filter(Boolean);
+  const rest = words.filter((w) => !FILLER.has(w) && !AVATAR_FILLER.has(w) && !COUNT_WORDS.has(w));
+  const exact = rest.length === 0;
+  // (With more said than the ability, it has to be plainly the avatar's: "dance party at pier 7" isn't.)
+  if (!exact && (!cued || rest.length > LOOSE)) return null;
+  const bare = words.every((w) => AVATAR_BARE.has(w));
+  // ("can you make him dance" asks, and its "you" is nobody; so does "i want him to dance", where "i want to dance" doesn't.)
+  let polite = s.replace(/\b(?:can|could|would|will) (?:you|u|we|i)\b/g, ' can ');
+  if (cued) polite = polite.replace(/\b(?:i|we) (?:really )?(?:want|need|think|wish|vote|say|suggest)\b|\b(?:i|we) (?:would|d) (?:like|love)\b/g, ' want ');
+  const said = polite.split(/[\s|]+/).filter(Boolean);
+  const asked = exact && (bare || (said.some((w) => AVATAR_ASKS.has(w)) && !said.some((w) => AVATAR_OTHERS.has(w))));
+  return { ability: a.key, key: `avatar:${a.key}`, title: a.title, summary: a.summary, what: a.title, where: '', exact, asked };
+}
+
+/** The fixed parts a suggestion can be written out from, a thing's or an ability's (plainly asked for): what a brief is made of. null if it has none. */
+export function fixed(text) {
+  const a = ability(text);
+  if (a) return a.asked ? a : null;
+  return canon(text);
+}
+
+/**
  * A suggestion that says more than fixed parts can, put into them anyway: the one or two known
  * things it names and the place, and none of its other words. "can we get some bike racks
  * outside the exploratorium, they'd be handy" is "Bike racks outside the Exploratorium". null if
@@ -206,8 +277,10 @@ const stem = (w) => {
   return s;
 };
 
-/** What a suggestion is about: its place (@), its thing (#), and its other words down to their stems. */
+/** What a suggestion is about: its place (@), its thing (#), and its other words down to their stems. One for the avatar is its ability (^) and nothing else. */
 export function tokens(text) {
+  const a = ability(text);
+  if (a) return new Set([`^${a.ability}`]);
   let s = lower(text);
   const out = new Set();
   for (const p of PLACES) {
@@ -231,7 +304,7 @@ export function tokens(text) {
 export function similar(a, b) {
   const A = a instanceof Set ? a : new Set(a);
   const B = b instanceof Set ? b : new Set(b);
-  for (const mark of ['#', '@']) {
+  for (const mark of ['#', '@', '^']) {
     const mine = [...A].filter((t) => t[0] === mark);
     const theirs = [...B].filter((t) => t[0] === mark);
     if (mine.length && theirs.length && !mine.some((t) => B.has(t))) return 0;
@@ -259,6 +332,9 @@ export function present(text) {
   const bar = barred(text);
   if (bar) return { review: bar };
   const toks = [...tokens(text)];
+  // (For the avatar first: "let him ride a bike" isn't a bicycle for the street.)
+  const a = ability(text);
+  if (a) return { title: a.title, summary: a.summary, key: a.key, canon: a.asked ? a : null, tokens: toks };
   const c = canon(text);
   if (c) return { title: c.title, summary: c.summary, key: c.key, canon: c, tokens: toks };
   const l = loose(text);

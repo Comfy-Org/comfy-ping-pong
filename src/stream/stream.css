@@ -17,8 +17,13 @@
  *
  * Everything's sized from the frame (--u is a hundredth of a 16:9 frame's width), so it's the same
  * picture at 1080p, 720p or in a window; and sized to be read when that frame is the width of a
- * phone: the dates are 2.2u (42px of a 1080p picture) and what was done 2.4u, and nothing's set
- * smaller than 1.7u. The pictures have what's left, which is most of it.
+ * phone: the dates are 2.2u (42px of a 1080p picture) and what was done 2.3u, and nothing's set
+ * smaller than 1.7u.
+ *
+ * The panel, top to bottom: what's being built now; a notice from the host, when there is one; a
+ * card at a time (what's recently changed, and the chat's cards), which has whatever room is left;
+ * and at the foot how to support the stream, with a QR code. The pictures of "Recently changed"
+ * are made as tall as the room allows (Overlay: _room), so nothing ever lies over anything else.
  */
 
 body.stream { cursor: none; --side: 0px; --u: min(1vw, 1.7778vh); --strip: calc(3.3 * var(--u)); }
@@ -67,7 +72,8 @@ body.stream .bocce { top: calc(var(--strip) + 0.8 * var(--u)); }
   --sign: 'Avenir Next Condensed', 'DIN Condensed', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
   position: fixed; inset: 0; z-index: 41; pointer-events: none; color: var(--fog); overflow: hidden;
 }
-.so-side[hidden], .so-show[hidden], .so-next[hidden], .so-map[hidden], .so-host[hidden], .so-credit[hidden], .so-here[hidden] { display: none; }
+.so-side[hidden], .so-show[hidden], .so-next[hidden], .so-map[hidden], .so-host[hidden], .so-credit[hidden], .so-here[hidden],
+.so-notice[hidden], .so-note[hidden], .so-qr[hidden], .so-none[hidden], .so-give-label[hidden], .so-ideas li[hidden] { display: none; }
 
 /* A cut: the walk goes to black (the panel stays), or all of it does. */
 .so-black { position: absolute; inset: 0 var(--side) 0 0; background: #06141a; opacity: 0; transition: opacity 0.5s ease; }
@@ -153,24 +159,53 @@ body.stream .bocce { top: calc(var(--strip) + 0.8 * var(--u)); }
 
 /* ---- beside the walk: the right-hand third */
 .so-side {
-  --ph: calc(15.7 * var(--u));
+  --ph: calc(9 * var(--u));
   position: absolute; inset: 0 0 0 auto; width: var(--side); box-sizing: border-box;
-  padding: calc(1.5 * var(--u)) calc(1.6 * var(--u)) calc(1.4 * var(--u));
-  display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: calc(1.3 * var(--u)) calc(1.6 * var(--u)) calc(1.2 * var(--u));
+  display: flex; flex-direction: column;
   background: rgb(var(--ink)); box-shadow: calc(-0.3 * var(--u)) 0 calc(1.6 * var(--u)) rgba(3, 10, 13, 0.5);
 }
-/* The panel shows a card at a time, each in the same place: one goes, then the next comes. */
+
+/* At its top: what's being built now. A small tag, what it is, and a line under it. When it's chat's pick the tag is the orange thing. */
+.so-top { flex: none; padding-bottom: calc(0.9 * var(--u)); border-bottom: calc(0.1 * var(--u)) solid rgba(195, 208, 203, 0.28); }
+.so-tag {
+  margin: 0; display: inline-flex; align-items: center; gap: 0.55em; box-sizing: border-box; max-width: 100%;
+  font: 600 calc(1.7 * var(--u)) / 1 var(--sign); letter-spacing: 0.075em; color: var(--mist); white-space: nowrap;
+}
+.so-tag::before { content: ''; flex: none; width: 0.6em; height: 0.6em; border-radius: 50%; background: var(--orange); }
+.so-top.won .so-tag { padding: 0.36em 0.62em 0.3em; letter-spacing: 0.05em; color: var(--fog); background: var(--orange); }
+.so-top.won .so-tag::before { display: none; }
+.so-doing {
+  margin: calc(0.55 * var(--u)) 0 0; font: 400 calc(2.35 * var(--u)) / 1.14 var(--serif); letter-spacing: 0.002em;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.so-note { margin: calc(0.4 * var(--u)) 0 0; font: 500 calc(1.8 * var(--u)) / 1.2 var(--sign); letter-spacing: 0.014em; color: var(--mist); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Under it, when the host has something to say: a line or two, set off by a bar of the orange. */
+.so-notice {
+  flex: none; margin: calc(0.9 * var(--u)) 0 0; padding: calc(0.1 * var(--u)) 0 calc(0.1 * var(--u)) calc(0.9 * var(--u));
+  border-left: calc(0.4 * var(--u)) solid var(--orange);
+  font: 600 calc(1.9 * var(--u)) / 1.2 var(--sign); letter-spacing: 0.01em; color: #fff;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+
+/* Then a card at a time, each in the same place, with what room is left: one goes, then the next comes. */
+.so-deck { flex: 1 1 0; min-height: 0; margin: calc(1 * var(--u)) 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .so-card {
   grid-area: 1 / 1; min-width: 0; min-height: 0; display: flex; flex-direction: column;
   opacity: 0; visibility: hidden; transition: opacity 0.4s ease, visibility 0s linear 0.4s;
 }
 .so-card.on { opacity: 1; visibility: visible; transition: opacity 0.5s ease 0.35s, visibility 0s linear 0.35s; }
-.so-side .so-title { margin-bottom: calc(0.75 * var(--u)); }
-.so-side .so-print { margin-bottom: calc(0.9 * var(--u)); }
-.so-side .so-what { margin-top: calc(0.2 * var(--u)); }
+.so-side .so-title { margin-bottom: calc(0.7 * var(--u)); font-size: calc(2.65 * var(--u)); }
+.so-side .so-print { margin-bottom: calc(0.8 * var(--u)); }
+.so-side .so-what { margin-top: calc(0.1 * var(--u)); font-size: calc(2.3 * var(--u)); }
 .so-side .so-dates .so-date + .so-date { margin-top: calc(0.3 * var(--u)); }
-/* (An idea's a sentence: two lines of it at most, at the foot of the panel. The pictures give it the room.) */
-.so-side.has-next { --ph: calc(13.3 * var(--u)); }
+/* A before and an after, one above the other: each picture with its date beside it, the tag over the day and the time. */
+.so-side .so-pair:not(.whole) .so-print { width: auto; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: calc(1.1 * var(--u)); align-items: center; }
+.so-side .so-pair:not(.whole) .so-mat { width: min(calc(17.6 * var(--u)), calc(var(--ph) * var(--a, 1.3) + 0.6 * var(--u))); box-sizing: border-box; }
+.so-side .so-pair:not(.whole) figcaption { margin: 0; }
+.so-side .so-pair:not(.whole) .so-date { flex-direction: column; align-items: flex-start; gap: calc(0.5 * var(--u)); white-space: normal; }
+/* (An idea's a sentence: two lines of it at most, at the foot of the card.) */
 .so-next {
   margin: auto 0 0; padding-top: calc(0.5 * var(--u)); font: italic 400 calc(1.7 * var(--u)) / 1.25 var(--serif); color: var(--mist);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
@@ -178,61 +213,83 @@ body.stream .bocce { top: calc(var(--strip) + 0.8 * var(--u)); }
 
 /* ---- the chat's cards (only while the chat service is running): the vote, the board, what was picked, how to join in.
    Counts and titles; nobody's name. The one orange thing on each is what's ahead. */
-.so-head { margin: 0; font: 400 calc(2.9 * var(--u)) / 1.1 var(--serif); letter-spacing: 0.002em; }
-.so-sub { margin: calc(0.55 * var(--u)) 0 0; font: 500 calc(2 * var(--u)) / 1.2 var(--sign); letter-spacing: 0.012em; color: var(--mist); }
-.so-foot { margin: auto 0 0; padding-top: calc(0.8 * var(--u)); font: 500 calc(2 * var(--u)) / 1.25 var(--sign); letter-spacing: 0.012em; color: var(--mist); font-variant-numeric: tabular-nums; }
-.so-opts, .so-ideas, .so-steps { list-style: none; margin: calc(1.5 * var(--u)) 0 0; padding: 0; display: flex; flex-direction: column; }
-.so-opts { gap: calc(1.7 * var(--u)); }
-.so-ideas { gap: calc(1.15 * var(--u)); }
+.so-head { margin: 0; font: 400 calc(2.65 * var(--u)) / 1.1 var(--serif); letter-spacing: 0.002em; }
+.so-sub { margin: calc(0.4 * var(--u)) 0 0; font: 500 calc(1.9 * var(--u)) / 1.2 var(--sign); letter-spacing: 0.012em; color: var(--mist); }
+.so-foot { margin: auto 0 0; padding-top: calc(0.6 * var(--u)); font: 500 calc(1.9 * var(--u)) / 1.25 var(--sign); letter-spacing: 0.012em; color: var(--mist); font-variant-numeric: tabular-nums; }
+.so-opts, .so-ideas, .so-steps { list-style: none; margin: calc(1.1 * var(--u)) 0 0; padding: 0; display: flex; flex-direction: column; }
+.so-opts { gap: calc(1.15 * var(--u)); }
+.so-ideas { gap: calc(0.85 * var(--u)); }
 .so-opts li, .so-ideas li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: calc(1 * var(--u)); align-items: center; transition: opacity 0.5s ease; }
 .so-n {
-  min-width: calc(3.5 * var(--u)); height: calc(3.5 * var(--u)); box-sizing: border-box; padding: 0 0.3em; display: grid; place-items: center;
-  font: 600 calc(2.3 * var(--u)) / 1 var(--sign); letter-spacing: 0.02em; color: var(--fog); background: rgba(242, 244, 239, 0.16); transition: background 0.4s ease;
+  min-width: calc(3.1 * var(--u)); height: calc(3.1 * var(--u)); box-sizing: border-box; padding: 0 0.3em; display: grid; place-items: center;
+  font: 600 calc(2.1 * var(--u)) / 1 var(--sign); letter-spacing: 0.02em; color: var(--fog); background: rgba(242, 244, 239, 0.16); transition: background 0.4s ease;
 }
-.so-idea { font: 600 calc(2.3 * var(--u)) / 1.16 var(--sign); letter-spacing: 0.008em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.so-pts { min-width: 1.6ch; text-align: right; font: 600 calc(3 * var(--u)) / 1 var(--sign); font-variant-numeric: tabular-nums; }
-.so-bar { grid-column: 1 / -1; height: calc(0.6 * var(--u)); margin-top: calc(0.6 * var(--u)); background: rgba(242, 244, 239, 0.13); }
+.so-idea { font: 600 calc(2.15 * var(--u)) / 1.16 var(--sign); letter-spacing: 0.008em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.so-pts { min-width: 1.6ch; text-align: right; font: 600 calc(2.7 * var(--u)) / 1 var(--sign); font-variant-numeric: tabular-nums; }
+.so-bar { grid-column: 1 / -1; height: calc(0.5 * var(--u)); margin-top: calc(0.45 * var(--u)); background: rgba(242, 244, 239, 0.13); }
 .so-bar i { display: block; height: 100%; min-width: 1px; background: var(--mist); transition: width 0.7s ease, background 0.4s ease; }
 .so-opts li.lead .so-n, .so-opts li.lead .so-bar i { background: var(--orange); }
 .so-opts li.lost { opacity: 0.42; }
-.so-ideas .so-n { min-width: calc(2.9 * var(--u)); height: calc(2.9 * var(--u)); font-size: calc(2 * var(--u)); }
-.so-ideas .so-idea { font-size: calc(2.15 * var(--u)); }
-.so-ideas .so-pts { font-size: calc(2.5 * var(--u)); }
+.so-ideas .so-n { min-width: calc(2.7 * var(--u)); height: calc(2.7 * var(--u)); font-size: calc(1.9 * var(--u)); }
+.so-ideas .so-idea { font-size: calc(2 * var(--u)); }
+.so-ideas .so-pts { font-size: calc(2.3 * var(--u)); }
 .so-ideas li:first-child .so-n { background: var(--orange); }
-.so-pick { margin: calc(1.8 * var(--u)) 0 0; font: 400 calc(3.5 * var(--u)) / 1.14 var(--serif); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
-.so-now .so-sub { margin-top: calc(1.2 * var(--u)); }
+/* (A card with more in it than there's room for, when a notice is up say, is set closer, and then closer again: Overlay, _roomCards.) */
+.so-card.tight .so-opts, .so-card.tight .so-steps { margin-top: calc(0.75 * var(--u)); gap: calc(0.65 * var(--u)); }
+.so-card.tight .so-bar { margin-top: calc(0.3 * var(--u)); }
+.so-how.tight .so-foot { display: none; }
+.so-card.tighter .so-idea { -webkit-line-clamp: 1; }
+.so-how.tighter .so-steps span { display: none; }
 
 /* "Ideas coming in": three figures, then what chat's asking for, the newest line sliding in on top. */
-.so-stats { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; column-gap: calc(1.5 * var(--u)); margin: calc(1.3 * var(--u)) 0 0; padding: 0 0 calc(1.2 * var(--u)); border-bottom: calc(0.1 * var(--u)) solid rgba(195, 208, 203, 0.28); }
+.so-stats { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; column-gap: calc(1.5 * var(--u)); margin: calc(0.5 * var(--u)) 0 0; padding: 0 0 calc(0.55 * var(--u)); border-bottom: calc(0.1 * var(--u)) solid rgba(195, 208, 203, 0.28); }
 .so-stats div { padding-right: calc(1.5 * var(--u)); border-right: calc(0.1 * var(--u)) solid rgba(195, 208, 203, 0.28); }
 .so-stats div:last-child { padding-right: 0; border-right: 0; }
-.so-stats dd { margin: 0; font: 600 calc(3.6 * var(--u)) / 1 var(--sign); font-variant-numeric: tabular-nums; letter-spacing: 0.005em; }
-.so-stats dt { margin-top: calc(0.35 * var(--u)); font: 500 calc(1.7 * var(--u)) / 1.15 var(--sign); letter-spacing: 0.014em; color: var(--mist); white-space: nowrap; }
-.so-lines { position: relative; margin: calc(0.5 * var(--u)) 0 0; flex: 1 1 0; min-height: 0; overflow: hidden; }
+.so-stats dd { margin: 0; font: 600 calc(2.4 * var(--u)) / 1 var(--sign); font-variant-numeric: tabular-nums; letter-spacing: 0.005em; }
+.so-stats dt { margin-top: calc(0.25 * var(--u)); font: 500 calc(1.7 * var(--u)) / 1.15 var(--sign); letter-spacing: 0.014em; color: var(--mist); white-space: nowrap; }
+.so-lines { position: relative; margin: calc(0.4 * var(--u)) 0 0; flex: 1 1 0; min-height: 0; overflow: hidden; }
 /* (What doesn't fit goes out of sight under the panel's own colour, not through a mask: nothing to redraw.) */
 .so-lines::after { content: ''; position: absolute; inset: auto 0 0; height: calc(3 * var(--u)); background: linear-gradient(rgba(var(--ink), 0), rgb(var(--ink))); pointer-events: none; }
 .so-rows { list-style: none; margin: 0; padding: 0; will-change: transform; }
 .so-rows li {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: calc(1 * var(--u)); align-items: baseline;
-  padding: calc(0.62 * var(--u)) 0; border-bottom: calc(0.1 * var(--u)) solid rgba(195, 208, 203, 0.14);
+  padding: calc(0.25 * var(--u)) 0; border-bottom: calc(0.1 * var(--u)) solid rgba(195, 208, 203, 0.14);
   transition: opacity 0.3s ease;
 }
 .so-rows li.out { opacity: 0; }
-.so-line { font: 600 calc(2.1 * var(--u)) / 1.16 var(--sign); letter-spacing: 0.008em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.so-line { font: 600 calc(2 * var(--u)) / 1.12 var(--sign); letter-spacing: 0.008em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .so-rows li:first-child .so-line { color: #fff; }
-.so-times { display: inline-block; transform-origin: 100% 60%; font: 600 calc(2.3 * var(--u)) / 1 var(--sign); font-variant-numeric: tabular-nums; color: var(--mist); white-space: nowrap; }
+.so-times { display: inline-block; transform-origin: 100% 60%; font: 600 calc(2.1 * var(--u)) / 1 var(--sign); font-variant-numeric: tabular-nums; color: var(--mist); white-space: nowrap; }
 .so-lines + .so-foot { margin-top: 0; }
-.so-status { align-self: flex-start; margin: calc(1.3 * var(--u)) 0 0; padding: 0.36em 0.66em 0.3em; font: 600 calc(1.9 * var(--u)) / 1 var(--sign); letter-spacing: 0.03em; background: var(--orange); }
-.so-now .so-earlier { margin-top: auto; padding-top: calc(1.4 * var(--u)); }
-.so-before { list-style: none; margin: calc(0.5 * var(--u)) 0 0; padding: 0; display: flex; flex-direction: column; gap: calc(0.5 * var(--u)); font: 600 calc(2.1 * var(--u)) / 1.18 var(--sign); letter-spacing: 0.008em; }
-.so-before li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.so-steps { gap: calc(1.6 * var(--u)); counter-reset: step; }
-.so-steps li { position: relative; padding-left: calc(4.5 * var(--u)); min-height: calc(3.5 * var(--u)); counter-increment: step; font: 400 calc(2 * var(--u)) / 1.24 var(--sign); letter-spacing: 0.01em; color: var(--mist); }
+/* With no ideas yet: that it's waiting for one, and what one might be. (No figures: they'd be three noughts.) */
+.so-feed.none .so-stats, .so-feed.none .so-lines::after { display: none; }
+.so-feed.none .so-lines { margin-top: 0; }
+.so-none p { margin: calc(0.5 * var(--u)) 0 0; font: 500 calc(2 * var(--u)) / 1.24 var(--sign); letter-spacing: 0.012em; color: var(--mist); }
+.so-such { list-style: none; margin: calc(1.1 * var(--u)) 0 0; padding: 0; display: flex; flex-direction: column; gap: calc(0.75 * var(--u)); }
+.so-such li { padding: calc(0.5 * var(--u)) calc(0.9 * var(--u)) calc(0.45 * var(--u)); border-left: calc(0.4 * var(--u)) solid rgba(242, 244, 239, 0.3); background: rgba(242, 244, 239, 0.08); font: 600 calc(2.1 * var(--u)) / 1.16 var(--sign); letter-spacing: 0.008em; color: #fff; }
+.so-such li:first-child { border-left-color: var(--orange); }
+.so-steps { gap: calc(1 * var(--u)); counter-reset: step; }
+.so-steps li { position: relative; padding-left: calc(4.1 * var(--u)); min-height: calc(3.1 * var(--u)); counter-increment: step; font: 400 calc(1.9 * var(--u)) / 1.22 var(--sign); letter-spacing: 0.01em; color: var(--mist); }
 .so-steps li::before {
-  content: counter(step); position: absolute; left: 0; top: 0; width: calc(3.5 * var(--u)); height: calc(3.5 * var(--u)); display: grid; place-items: center;
-  font: 600 calc(2.3 * var(--u)) / 1 var(--sign); color: var(--fog); background: rgba(242, 244, 239, 0.16);
+  content: counter(step); position: absolute; left: 0; top: 0; width: calc(3.1 * var(--u)); height: calc(3.1 * var(--u)); display: grid; place-items: center;
+  font: 600 calc(2.1 * var(--u)) / 1 var(--sign); color: var(--fog); background: rgba(242, 244, 239, 0.16);
 }
-.so-steps li b { display: block; margin-bottom: 0.12em; font: 600 calc(2.3 * var(--u)) / 1.16 var(--sign); letter-spacing: 0.008em; color: var(--fog); }
+.so-steps li b { display: block; margin-bottom: 0.1em; font: 600 calc(2.15 * var(--u)) / 1.16 var(--sign); letter-spacing: 0.008em; color: var(--fog); }
+
+/* ---- at the foot of the panel: how to support the stream. A QR code, dark on white with its quiet border (its size is set to
+   whole pixels a square: Overlay, _room), and beside it what it's for and how much of the month's goal has come in. */
+.so-support {
+  flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: calc(1.2 * var(--u)); align-items: center;
+  padding-top: calc(0.9 * var(--u)); border-top: calc(0.1 * var(--u)) solid rgba(195, 208, 203, 0.28);
+}
+.so-qr { width: calc(9.6 * var(--u)); height: calc(9.6 * var(--u)); background: #fff; }
+.so-qr svg { display: block; width: 100%; height: 100%; }
+.so-give { min-width: 0; }
+.so-give-label { margin: 0 0 calc(0.45 * var(--u)); font: 600 calc(1.7 * var(--u)) / 1.1 var(--sign); letter-spacing: 0.075em; text-transform: uppercase; color: var(--mist); }
+.so-give-title { margin: 0; font: 600 calc(1.95 * var(--u)) / 1.14 var(--sign); letter-spacing: 0.004em; color: #fff; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.so-give-bar { display: block; margin-top: calc(0.8 * var(--u)); height: calc(0.8 * var(--u)); background: rgba(242, 244, 239, 0.16); }
+.so-give-bar i { display: block; height: 100%; background: var(--orange); transition: width 0.8s ease; }
+.so-give-sum { margin: calc(0.6 * var(--u)) 0 0; font: 600 calc(2.2 * var(--u)) / 1 var(--sign); letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
 
 /* ---- over the walk, under the strip: it's the host walking, not the tour */
 .so-host {
@@ -262,7 +319,7 @@ body.stream .bocce { top: calc(var(--strip) + 0.8 * var(--u)); }
 .so-show .so-dates { display: grid; grid-template-columns: 1fr 1fr; }
 
 @media (prefers-reduced-motion: reduce) {
-  .so-build, .so-black, .so-show, .so-banner, .so-map, .so-credit, .so-here, .so-card, .so-card.on, .so-bar i { transition: none; }
+  .so-build, .so-black, .so-show, .so-banner, .so-map, .so-credit, .so-here, .so-card, .so-card.on, .so-bar i, .so-give-bar i { transition: none; }
   .so-rows li { transition: none; }
   .so-here.turn { transform: none; }
 }

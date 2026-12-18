@@ -59,6 +59,78 @@ export const OBJECTS = [
   ['pedestrian', 'pedestrians', /\bpedestrians?\b|\bpassers?[- ]?by\b/],
 ];
 
+/**
+ * What the avatar (the character on the walk) could be taught: a move, an emote, something to ride.
+ * Each is { key, title, summary, re: how chat says it, sure }. The title is the whole of what goes on
+ * the board for it, however it was asked for: fixed words, as an added thing's are.
+ *
+ * `sure`: the word can't well be about anything else, so it's taken for the avatar's by itself
+ * ("backflip", "dance"). Without it the message has to be about the avatar in so many words ("make
+ * him wave", "a wave emote", "let him ride a bike"): a wave is also what the bay has, a bike is also
+ * a thing to add to the street, and people running are joggers.
+ */
+export const ABILITIES = [
+  { key: 'dance', title: 'Teach the avatar to dance', summary: 'Avatar dance', re: /\b(?:break ?)?danc(?:e|es|ing)(?: moves?)?\b|\bboogie\b|\bmoon ?walk(?:s|ing)?\b|\bbust(?:ing)? a move\b/, sure: true },
+  { key: 'backflip', title: 'Teach the avatar to do a backflip', summary: 'Avatar backflip', re: /\b(?:back|front) ?flip(?:s|ping)?\b|\bflips?\b(?! (?:off|out|him|her|it|the|a|over)\b)|\bsomersaults?\b/, sure: true },
+  { key: 'cartwheel', title: 'Teach the avatar to do a cartwheel', summary: 'Avatar cartwheel', re: /\bcart ?wheel(?:s|ing)?\b/, sure: true },
+  { key: 'handstand', title: 'Teach the avatar to do a handstand', summary: 'Avatar handstand', re: /\bhand ?stands?\b/, sure: true },
+  { key: 'rollerskate', title: 'Let the avatar roller skate', summary: 'Avatar on roller skates', re: /\broller ?(?:skat(?:e|es|ing)|blad(?:e|es|ing))\b/, sure: true },
+  { key: 'skateboard', title: 'Let the avatar ride a skateboard', summary: 'Avatar on a skateboard', re: /\b(?:rid(?:e|es|ing) (?:on )?(?:a |an |his |the )?)?skate ?board(?:s|ing)?\b|\bskat(?:e|es|ing)\b|\bkick ?flips?\b|\bollies?\b/, sure: true },
+  { key: 'bike', title: 'Let the avatar ride a bike', summary: 'Avatar on a bike', re: /\b(?:rid(?:e|es|ing) (?:on )?(?:a |an |his |the )?)?(?:bike|bicycle)\b|\bbiking\b|\bcycl(?:e|ing)\b/, sure: false },
+  { key: 'scooter', title: 'Let the avatar ride a scooter', summary: 'Avatar on a scooter', re: /\b(?:rid(?:e|es|ing) (?:on )?(?:a |an |his |the )?)?scooter\b|\bscooting\b/, sure: false },
+  { key: 'juggle', title: 'Teach the avatar to juggle', summary: 'Avatar juggling', re: /\bjuggl(?:e|es|ing)\b/, sure: true },
+  { key: 'selfie', title: 'Add a selfie emote', summary: 'Selfie emote', re: /\b(?:tak(?:e|es|ing) (?:a )?)?selfies?\b/, sure: true },
+  { key: 'highfive', title: 'Add a high five emote', summary: 'High five emote', re: /\bhigh[ -]?(?:five|5)s?\b/, sure: true },
+  { key: 'thumbsup', title: 'Add a thumbs up emote', summary: 'Thumbs up emote', re: /\bthumbs?[ -]?up\b/, sure: true },
+  { key: 'wave', title: 'Add a wave emote', summary: 'Wave emote', re: /\bwav(?:e|es|ing)\b(?: (?:hello|hi|back|at (?:us|chat|people|the camera)))?/, sure: false },
+  { key: 'jump', title: 'Teach the avatar to jump', summary: 'Avatar jump', re: /\bjump(?:s|ing)?\b|\bhop(?:s|ping)?\b/, sure: false },
+  { key: 'run', title: 'Teach the avatar to run', summary: 'Avatar run', re: /\b(?:run|runs|running|sprint(?:s|ing)?|jog|jogs|jogging)\b/, sure: false },
+  { key: 'sit', title: 'Let the avatar sit down', summary: 'Avatar sitting down', re: /\bsit(?:s|ting)?(?: down)?\b|\btak(?:e|es|ing) a seat\b/, sure: false },
+  { key: 'spin', title: 'Teach the avatar to spin', summary: 'Avatar spin', re: /\bspin(?:s|ning)?\b|\btwirl(?:s|ing)?\b|\bpirouettes?\b/, sure: false },
+  { key: 'bow', title: 'Add a bow emote', summary: 'Bow emote', re: /\bbow(?:s|ing)?\b|\bcurts(?:y|ies)\b/, sure: false },
+  { key: 'clap', title: 'Add a clap emote', summary: 'Clap emote', re: /\bclap(?:s|ping)?\b|\bapplau(?:d|ds|ding|se)\b/, sure: false },
+  { key: 'cheer', title: 'Add a cheer emote', summary: 'Cheer emote', re: /\bcheer(?:s|ing)?\b|\bcelebrat(?:e|es|ing|ion)\b|\bfist ?pump(?:s|ing)?\b/, sure: false },
+  { key: 'salute', title: 'Add a salute emote', summary: 'Salute emote', re: /\bsalut(?:e|es|ing)\b/, sure: false },
+  { key: 'shrug', title: 'Add a shrug emote', summary: 'Shrug emote', re: /\bshrug(?:s|ging)?\b/, sure: false },
+  { key: 'laugh', title: 'Add a laugh emote', summary: 'Laugh emote', re: /\blaugh(?:s|ing)?\b/, sure: false },
+  { key: 'stretch', title: 'Teach the avatar to stretch', summary: 'Avatar stretch', re: /\bstretch(?:es|ing)?\b|\byoga\b/, sure: false },
+  { key: 'whistle', title: 'Teach the avatar to whistle', summary: 'Avatar whistling', re: /\bwhistl(?:e|es|ing)\b/, sure: false },
+];
+
+/** A message is about the avatar in so many words: him, or the character; or it asks for an emote, an ability, to be taught. */
+export const AVATAR = /\b(?:him|he|his|himself|she|her|herself|avatar|character|walker|player|guy|dude|protagonist|emotes?|emoting|abilit(?:y|ies)|animations?|tricks?|teach|learn|able)\b/;
+
+/** The words of asking for one, besides FILLER below: what's left of "can you teach him how to do a backflip" once the backflip's out of it. */
+export const AVATAR_FILLER = new Set(
+  `him he his himself she her herself avatar character walker player guy dude protagonist emote emotes emoting ability
+   abilities animation animations trick tricks move moves teach teaching taught learn learning able new perform performing
+   ride riding rides use using when idle sometimes randomly random once every time times quick little own himself as
+   while occasionally whenever stops stop waiting wait pass passes passing reach reaches reaching arrive arrives gets`
+    .split(/\s+/)
+    .filter(Boolean),
+);
+
+/**
+ * A message that's an ability and small words asks for it, by rule, if it's said barely (these and
+ * nothing else: "dance", "a wave emote", "new emote: thumbs up")…
+ */
+export const AVATAR_BARE = new Set(`a an the new do doing emote emotes ability move animation trick please pls plz`.split(/\s+/).filter(Boolean));
+
+/** …or with one of the words of asking ("teach him to dance", "can he do a backflip", "he should moonwalk when he stops")… */
+export const AVATAR_ASKS = new Set(`add teach make let lets give can could should would want need able please pls plz get`.split(/\s+/).filter(Boolean));
+
+/**
+ * …and nobody in it but the avatar: with one of these it's about the writer or somebody else ("i
+ * love to dance", "my dog can do a backflip", "anyone here skateboard"), and it's the model's to
+ * read. (ideas.mjs sets aside the "you" of "can you…" and the "i" of "i want him to…" first.)
+ */
+export const AVATAR_OTHERS = new Set(
+  `i im me my mine myself you u your yours yourself they them their people anyone anybody someone somebody everyone everybody
+   who dog dogs cat cats kid kids lol lmao haha irl once used here there`
+    .split(/\s+/)
+    .filter(Boolean),
+);
+
 /** A suggestion that says not to: it isn't put into fixed parts, whatever things it names. */
 export const NEGATES = /\b(?:no|not|never|none|without|stop|fewer|less|don'?t|do not|doesn'?t|isn'?t|aren'?t|shouldn'?t|can'?t|won'?t|enough|too many|too much|instead of|rather than|get rid|take (?:away|out|down))\b/i;
 
