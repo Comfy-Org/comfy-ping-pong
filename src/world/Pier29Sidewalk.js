@@ -40,16 +40,8 @@ function tsunamiSign(parent,w,x,depth) {
   face.name='Pier 29 tsunami zone sign';parent.add(face);
 }
 
-export function entranceFixtures(batch,w,solid,parent){
-  const silver=solid('#9ea396'),iron=solid('#585b54'),red=solid('#b34336');
-  red.emissive.set('#701e16');
-  const blue=solid('#336778'),pale=solid('#ceccb8');
-  const [post,postD]=entranceLantern,signDepth=-postD;
-  w.box(silver,post-.409,post+.409,3.13,3.65,signDepth+.055,signDepth+.09);
-  tsunamiSign(parent,w,post,signDepth);
-  for(const y of [3.23,3.55])w.box(blue,post-.12,post+.12,y,y+.035,signDepth-.12,signDepth+.06);
-
-  const [x,d]=callBox, offset=-d, [cx,,cz]=w.point(x,0,offset);
+export function streetCallBox(batch,w,x,d,red,iron,pale){
+  const offset=-d,[cx,,cz]=w.point(x,0,offset);
   turned(batch,red,cx,cz,[[.054,.065],[.12,.072],[.20,.052],[.99,.052],[1.05,.09]],12);
   w.box(red,x-.13,x+.13,1,1.54,offset-.10,offset+.10);
   w.box(red,x-.16,x+.16,1.51,1.56,offset-.13,offset+.13);
@@ -63,6 +55,18 @@ export function entranceFixtures(batch,w,solid,parent){
   w.box(red,x-.097,x+.097,1.075,1.43,offset+.10,offset+.113);
   w.panel(pale,x-.054,x+.054,1.29,1.32,offset+.116);
   w.box(iron,x+.063,x+.081,1.14,1.20,offset+.114,offset+.125);
+}
+
+export function entranceFixtures(batch,w,solid,parent){
+  const silver=solid('#9ea396'),iron=solid('#585b54'),red=solid('#b34336');
+  red.emissive.set('#701e16');
+  const blue=solid('#336778'),pale=solid('#ceccb8');
+  const [post,postD]=entranceLantern,signDepth=-postD;
+  w.box(silver,post-.409,post+.409,3.13,3.65,signDepth+.055,signDepth+.09);
+  tsunamiSign(parent,w,post,signDepth);
+  for(const y of [3.23,3.55])w.box(blue,post-.12,post+.12,y,y+.035,signDepth-.12,signDepth+.06);
+
+  streetCallBox(batch,w,...callBox,red,iron,pale);
 
   const [r,rd]=pipe,[rx,,rz]=w.point(r,0,-rd);
   turned(batch,silver,rx,rz,[[.055,.065],[.53,.067],[.59,.12],[.75,.14],[.82,.105],[.92,.09]],12);

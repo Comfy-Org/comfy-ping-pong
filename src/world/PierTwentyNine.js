@@ -12,7 +12,7 @@ import {CurtainWallGlazing} from './CurtainWallGlazing.js';
 import {RoomReflectionProbe} from './RoomReflectionProbe.js';
 import {StreetReflections} from './StreetReflections.js';
 import {allowBeltOffice,beltOfficeZone,buildBeltOffice} from './BeltRailroadOffice.js';
-import {pedestrianDoor,entranceLantern,entranceObstacles,entranceFixtures,sidewalkCovers} from './Pier29Sidewalk.js';
+import {pedestrianDoor,entranceLantern,entranceObstacles,entranceFixtures,sidewalkCovers,streetCallBox} from './Pier29Sidewalk.js';
 import {buildNorthPointMedian} from './NorthPointMedian.js';
 import {allowAlcatrazLanding,buildAlcatrazLanding,landingZone} from './AlcatrazLanding.js';
 import landing from './AlcatrazLandingPlan.json';
@@ -22,11 +22,14 @@ import {allowBayStop,buildBayStop,bayStopZone} from './BayStreetStop.js';
 import {allowAquarium,aquariumZone,buildAquarium} from './AquariumPlaza.js';
 import {allowMarinaPark,buildMarinaPark,marinaParkZone} from './SidneyRudyPark.js';
 import {surveyedTracks} from './ChestnutStreetcar.js';
+import {pier31Entrance,pier31WheelGuards} from './Pier31Entrance.js';
 import {beam,turned,muniShelter} from './WaterfrontFixtures.js';
 
 const axis=[.98091,.19448];
 const site=(x,depth)=>[-1179.97+x*axis[0]-depth*axis[1],-15.39+x*axis[1]+depth*axis[0]];
 const portals=[{x:0,number:29},{x:-121.05,number:31}];
+// Offset from the arch fitted to the 2012 street photo and September 2026 view.
+const pier31CallBox=[-121.05+15.12,-7.28];
 const path=[[-1055.4,3.69],[-1087.26,-1.64],[-1108.02,-4.69],[-1118.83,-6.3],
   [-1133.6,-9.60],[-1158.98,-15.33],[-1179.10,-19.63],[-1216.55,-27.02],
   [-1268.17,-37.22],[-1297.76,-43.01],[-1328.65,-49.29],
@@ -120,6 +123,12 @@ export function allowNorthPointFront(extend,colliders){
       minZ:Math.min(z,v)-pad,maxZ:Math.max(z,v)+pad});
   };
   for(const [u,d,r,name] of entranceObstacles)block(site(u,d),site(u,d),r,name);
+  for(const [station,depth] of pier31WheelGuards){
+    const guard=site(-121.05+station,-depth);
+    block(guard,guard,.22,'Pier 31 cast wheel guard');
+  }
+  const post=site(...pier31CallBox);
+  block(post,post,.17,'Pier 31 street call box');
   for(const {centre:[u,v]} of shelters)
     block([u-1.99,v-.40],[u+1.99,v+.40],.32,'Chestnut shelter bench');
   for(const [a,b] of roadsideRails){
@@ -197,7 +206,7 @@ function pavilion(batch,w,parent,m,number,archedGlass){
     w.panel(m.iron,...span(9.95,10.72),2.13,4.07,.013);
     w.panel(m.glass,...span(10.03,10.64),2.21,3.98,.020);
 
-    w.box(m.iron,...span(radius-.18,radius+.05),.055,.49,-2.47,.12);
+    if(number!==31)w.box(m.iron,...span(radius-.18,radius+.05),.055,.49,-2.47,.12);
   }
   const crest=[[-12.62,14.04],[-8.15,14.04],[-7.92,13.58],[-1.50,16.05],[-1.50,16.59],
     [1.50,16.59],[1.50,16.05],[7.92,13.58],[8.15,14.04],[12.62,14.04]];
@@ -218,18 +227,33 @@ function pavilion(batch,w,parent,m,number,archedGlass){
     }
   }
   facadeLettering(parent,w,'· P I E R · '+number+' ·',0,13.38,.043,4.83,1.22,'#454541','Georgia',{archRise:.19,weight:500});
-  w.box(m.reveal,-7.66,-5.94,2.15,2.77,.143,.184);
-  w.box(m.lip,-7.60,-6.00,2.20,2.71,.184,.197);
-  w.panel(m.iron,-7.54,-6.06,2.25,2.66,.205);
-  facadeLettering(parent,w,'PIER·'+number,-6.8,2.46,.211,1.32,.34,'#eee8d9');
-  // Recess the shutter behind the arch. At 31 the left leaf is lifted over a grille.
+  if(number===31){
+    pier31Entrance(batch,w,m,parent);
+  }else{
+    w.box(m.reveal,-7.66,-5.94,2.15,2.77,.143,.184);
+    w.box(m.lip,-7.60,-6.00,2.20,2.71,.184,.197);
+    w.panel(m.iron,-7.54,-6.06,2.25,2.66,.205);
+    facadeLettering(parent,w,'PIER·'+number,-6.8,2.46,.211,1.32,.34,'#eee8d9');
+    pavilionShutter(w,m,archedGlass,radius,rise,spring);
+  }
+  const [fx,,fz]=w.point(0,0,-1.03);
+  turned(batch,m.lip,fx,fz,[[16.0,.068],[23.55,.035],[23.61,.07],[23.72,.018]],10);
+  if(number===29){
+    const flag=(u,h)=>w.point(u,h,-1.03+Math.sin(u*4.5)*.14);
+    for(let j=0;j<8;j++){
+      const a=.04+j*.177,b=a+.177;
+      batch.quad(m.trim,flag(a,23.18-.14*a),flag(b,23.18-.14*b),flag(b,22.33-.14*b),flag(a,22.33-.14*a));
+    }
+  }
+}
+function pavilionShutter(w,m,archedGlass,radius,rise,spring){
+  // Shutters sit behind the arched stone reveal.
   w.panel(m.iron,-radius,radius,.055,11.1,-2.51);
   const top=archedGlass?4.21:6.05;
   for(let y=.1;y<11.0;y+=.11){
     const extent=y<spring?radius:radius*Math.sqrt(Math.max(0,1-((y-spring)/(rise+.10))**2));
     if(archedGlass && y>=4.7) break;
-    const a=number===31 && y<4.54 ? 0:-extent;
-    w.panel(m.shutter,a,extent,y,y+.10,-2.46);
+    w.panel(m.shutter,-extent,extent,y,y+.10,-2.46);
   }
   if(archedGlass){
     const topAt=x=>spring+(rise-.54)*Math.sqrt(Math.max(0,1-(x/(radius-.52))**2));
@@ -245,22 +269,10 @@ function pavilion(batch,w,parent,m,number,archedGlass){
     }
     w.box(m.lip,-radius+.5,radius-.5,4.21,4.73,-2.48,-2.34);
   }
-  if(number===31){
-    for(let u=-5.73;u<0;u+=.31)w.box(m.frame,u,u+.027,.11,4.55,-2.43,-2.39);
-    for(const y of [.82,2.47,4.43])w.box(m.frame,-5.72,0,y,y+.052,-2.42,-2.38);
-  }
   w.box(m.iron,-.055,.055,.08,top,-2.46,-2.35);
   w.box(m.iron,-5.66,5.66,top,top+.085,-2.46,-2.29);
-  const [fx,,fz]=w.point(0,0,-1.03);
-  turned(batch,m.lip,fx,fz,[[16.0,.068],[23.55,.035],[23.61,.07],[23.72,.018]],10);
-  if(number===29){
-    const flag=(u,h)=>w.point(u,h,-1.03+Math.sin(u*4.5)*.14);
-    for(let j=0;j<8;j++){
-      const a=.04+j*.177,b=a+.177;
-      batch.quad(m.trim,flag(a,23.18-.14*a),flag(b,23.18-.14*b),flag(b,22.33-.14*b),flag(a,22.33-.14*a));
-    }
-  }
 }
+
 function windowWing(w,m,glass,left,right,count,entrance=false,backingDepth=10.8){
   const width=(right-left)/count;
   w.box(m.stucco,left,right,.055,11.12,-backingDepth,-.34);
@@ -564,6 +576,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   const [lx,,lz]=door.point(0,0,.21);
   turned(batch,m.frame,lx,lz,[[4.71,.15],[4.76,.13],[4.81,.073],[4.84,.045]],14);
   entranceFixtures(batch,facade,solid,parent);
+  streetCallBox(batch,facade,...pier31CallBox,solid('#aa4037'),m.iron,m.trim);
   sidewalkCovers(facade,solid);
   glass.finish(parent,'North Point bulkhead sash');
   for(const {x,number} of portals){
