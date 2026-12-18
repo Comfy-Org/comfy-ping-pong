@@ -7,9 +7,12 @@
  *   over the walk     every few minutes "Recently changed" has the whole screen for half a minute:
  *                     a few builds one after another, before on the left and after on the right
  *                     (Stream.js says when: `show()`)
- *   along its top     a slim strip that says what this is (STREAM_BANNER_TEXT, below). It and the
- *                     map in the corner (stream/Minimap.js) are put away while "Recently changed"
- *                     has the screen
+ *   along its top     a slim strip: on the left "Up next", what's queued to be built (what chat
+ *                     picked, then the passes to come along the waterfront: stream/Queue.js, which
+ *                     checks every line of it twice); and at its right-hand end the vote's clock,
+ *                     "NEXT VOTE 42:18", or "VOTE CLOSING 0:20 · !1 !2 !3" while one's open. The
+ *                     strip and the map in the corner (stream/Minimap.js) are put away while
+ *                     "Recently changed" has the screen; the clock stays, whatever else is up
  *
  * Everything it shows is read from two static files, written ahead of time and served with the
  * game. Nothing is asked of a model, nothing is typed in by anybody watching, and nothing comes
@@ -30,9 +33,12 @@
  * While the chat service is running (server/chat/, scripts/stream-chat.mjs) the panel has more to
  * say, a card at a time: what's recently changed, the ideas chat is having (or, with none yet, that
  * it's waiting for one), the ones with the most behind them, and how to suggest something. A vote
- * has its own card: the three ideas and the count for each, as it stands. A short vote has the
- * panel until it's over; a long one (hours) takes turns with the other cards until its last few
- * minutes. All of that is read from two more files the service writes, /stream/ideas.json and
+ * has its own card: the ideas (three, or two if that's all there were) and the count for each, as
+ * it stands. A short vote has the panel until it's over; a long one (an hour) takes turns with the
+ * other cards until its last few minutes, and from then until its result has been up it's pinned:
+ * nothing else has a turn, and nothing takes the whole screen. How long is left, there and in the
+ * strip, is counted down steadily, and never steps back up between one reading of the service's
+ * files and the next. All of that is read from two more files the service writes, /stream/ideas.json and
  * /stream/vote.json, which hold titles and counts and nobody's name. With no service writing them
  * (they're missing, or they've stopped changing) none of it shows.
  *
@@ -50,12 +56,18 @@
 import { discreet, showable } from './Discreet.js';
 import { qr, qrPath, QUIET } from './Qr.js';
 import { SIDEBAR_URL, SIDEBAR_DEFAULTS, BUILD_STATES, readSidebar, raisedOf } from './Sidebar.js';
+import { upNext, UP_NEXT, FROM_CHAT } from './Queue.js';
 
 /**
- * What the strip along the top of the walk says. Change it here. A " · " in it sets what follows
- * a little apart. (No address in it: the stream doesn't say which building the walk begins in.)
+ * The strip along the top of the walk. What's up next in it is as many of the queue's lines as fit
+ * whole beside the vote's clock, the first first; the rest aren't shown until they're nearer the
+ * front. Nothing in it scrolls or takes turns: it changes when the queue does, with a fade this
+ * long (s). `least`: how much smaller its words may be set to fit one long line (1.84 hundredths
+ * of the frame, by the stylesheet: this keeps them over 1.7).
  */
-export const STREAM_BANNER_TEXT = 'San Francisco, rebuilt live by AI, one detail at a time · Rincon Hill to Pier 39';
+const STRIP = { fade: 0.5, least: 0.93 };
+/** What the vote's clock says before the time: with no vote open, and with one. */
+export const PILL = { next: 'NEXT VOTE', vote: 'VOTE CLOSING' };
 
 const TITLE = 'Recently changed';
 /** How long a build stays in the panel (s), and how often the files are looked at again. */
@@ -77,10 +89,11 @@ const CARDS = ['changed', 'feed', 'board', 'how'];
 const CARD = { changed: BUILD, feed: 24, board: 20, how: 14, vote: 40 };
 const TOP = 6;
 /**
- * A vote with no longer than this to go (s) has the panel to itself, and nothing takes the whole
- * screen from it. One with longer (a two-hour round) takes turns with the other cards instead.
+ * A vote with no longer than this to go (s) is pinned: it has the panel to itself until it's
+ * closed and its result has been up, and nothing takes the whole screen from it. One with longer
+ * (an hour's round, for most of it) takes turns with the other cards instead.
  */
-const HOLD = 300;
+export const HOLD = 300;
 /** How often the panel's settings are read again (s). */
 const SIDEBAR = { poll: 6 };
 /** The pictures in the panel: no taller than this, and no shorter (hundredths of the frame). What there's room for is in between (_room). */
@@ -148,12 +161,11 @@ export class Overlay {
     // A cut to black over the walk, for when the walker has to be put somewhere else.
     this.black = el('div', 'so-black', this.root);
 
-    // Along the top of it: what this is.
+    // Along the top of it: what's up next.
     this.banner = el('header', 'so-banner', this.root);
-    const line = el('p', '', this.banner);
-    const [what, ...where] = STREAM_BANNER_TEXT.split(' · ');
-    el('span', 'so-what-is', line).textContent = what;
-    if (where.length) el('span', 'so-where', line).textContent = ` · ${where.join(' · ')}`;
+    const line = el('p', 'so-queue', this.banner);
+    el('b', 'so-queue-tag', line).textContent = UP_NEXT;
+    this.queueList = el('span', 'so-queue-list', line);
     window.addEventListener('resize', () => (this._fit(), this._room()));
     document.fonts?.ready.then(() => (this._fit(), this._room()));
 
@@ -197,9 +209,24 @@ export class Overlay {
     this.stage.hidden = true;
     el('h2', 'so-title', this.stage).textContent = TITLE;
     this.stageBuild = el('div', 'so-build', this.stage);
+    // And over the right-hand end of the strip, whatever else is up: the vote's clock. (It's no part of the strip or of
+    // the panel's cards, so it doesn't go when they do.)
+    this.pill = el('div', 'so-pill', this.root);
+    this.pill.hidden = true;
+    const chip = el('p', '', this.pill);
+    this.pillTag = el('b', '', chip);
+    // (A space between them that's in the words and not only in the look of it: read out, or copied, it's "NEXT VOTE 42:18".)
+    chip.append(' ');
+    this.pillClock = el('time', '', chip);
+    this.pillHow = el('span', 'so-pill-how', chip);
 
     /** For the checks, and anyone looking from the console. `build`: what's in the panel. `show`: what has the whole screen, while something has. */
-    this.state = { build: null, builds: 0, side: false, upNext: '', show: null, shows: 0, loads: 0, banner: STREAM_BANNER_TEXT, card: 'changed', chat: { live: false, ideas: 0, round: null }, host: false, sidebar: { loads: 0, ok: false, notice: '', support: null, building: null } };
+    /**
+     * `queue`: what's up next along the top ({ items: [{ text, from }], up: [the ones showing, as they read] }).
+     * `pill`: the vote's clock ({ on, form: 'next' | 'vote' | '', text, left, closing, options }). `votePinned`: the vote's card is being
+     * held in the panel (its last minutes, or its result).
+     */
+    this.state = { build: null, builds: 0, side: false, upNext: '', show: null, shows: 0, loads: 0, queue: { items: [], up: [] }, pill: { on: false, form: '', text: '', left: null, closing: false, options: '' }, votePinned: false, card: 'changed', chat: { live: false, ideas: 0, round: null }, host: false, sidebar: { loads: 0, ok: false, notice: '', support: null, building: null } };
     this.entries = [];
     /** A build newer than any shown yet has come in (Stream.js gives it the whole screen at the next stop). */
     this.fresh = false;
@@ -211,13 +238,23 @@ export class Overlay {
     this._loadedAt = -Infinity;
     this._swapping = false;
     this._showing = false;
-    /** The chat service's files, as last read. `changed`: when they were last seen to have changed (what "running" is judged by). */
-    this.chat = { ideas: null, vote: null, stamp: undefined, changed: -Infinity, at: -Infinity, read: 0, live: false, busy: false };
+    /**
+     * The chat service's files, as last read. `changed`: when they were last seen to have changed (what "running" is judged by).
+     * `nextAt`: when the next vote is, by this screen's clock (s; NaN if it isn't known). The vote's own end is `vote.at`.
+     */
+    this.chat = { ideas: null, vote: null, stamp: undefined, changed: -Infinity, at: -Infinity, read: 0, live: false, busy: false, nextAt: NaN };
+    /** The times being counted down to, as reckoned so far (_due). */
+    this._dues = {};
+    /** What's up next, and the pieces of the strip it's drawn in. */
+    this._queue = { items: [], nodes: [] };
     this._cardAt = performance.now() / 1000;
     this._pinned = '';
     this._drawn = {};
-    /** The panel's settings as last read (stream/Sidebar.js): the defaults until there's a file, and the last good one after. */
-    this.bar = { config: SIDEBAR_DEFAULTS, at: -Infinity, busy: false };
+    /**
+     * The panel's settings as last read (stream/Sidebar.js): the defaults until there's a file, and the last good one after.
+     * `queue`: the host's own list of what's coming up, if the file has one (stream/Queue.js); null if it hasn't.
+     */
+    this.bar = { config: SIDEBAR_DEFAULTS, at: -Infinity, busy: false, queue: null };
     this._other = '';
     this._sideDraw();
   }
@@ -259,6 +296,8 @@ export class Overlay {
       }
       this.state.builds = this.entries.length;
       if (!this.entries.length) this._none();
+      // (What's just been built isn't what's coming up.)
+      this._queueDraw();
     }
     if (approved !== LATER) {
       // Up next: the first idea that's been approved. There are none until Matt approves one.
@@ -289,6 +328,9 @@ export class Overlay {
     this._sidebar(now);
     this._chat(now);
     this._turn(now);
+    this._pillDraw(now);
+    // (A vote that comes into its last minutes while "Recently changed" has the screen has it back: its card is under that.)
+    if (this._showing && !this._cancelled && this.voting) this.cancel();
     // The panel: round the recent builds, slowly. (With the chat's cards going round too, the next build is put up as its card comes round.)
     if (this.entries.length && !this._swapping && this.state.card === 'changed' && now - this._buildAt > BUILD * this.pace) this._showBuild((this._buildI + 1) % this.entries.length, now);
   }
@@ -301,7 +343,30 @@ export class Overlay {
    */
   get voting() {
     const v = this.chat.vote;
-    return this.chat.live && v?.state === 'open' && v.left - (performance.now() / 1000 - this.chat.read) <= HOLD;
+    return this.chat.live && v?.state === 'open' && v.at - performance.now() / 1000 <= HOLD;
+  }
+
+  /**
+   * When something the service gives a time for is due, by this screen's clock (s). The service
+   * says "it's now `updated`, and that's at `target`"; the file was read at `read`. NaN if it
+   * doesn't say.
+   *
+   * The file is written every few seconds and read every couple, so a reading may be of a file
+   * that's some seconds old: taken as it comes, each reading puts the time that much too late (never
+   * too early), and by a different amount each time. Counting down from each in turn is a clock that
+   * ticks down two and jumps back up two. So of the readings of one time, the earliest is the
+   * nearest, and it's kept: the count only ever goes down, until there's a new time to count to.
+   */
+  _due(slot, target, updated, read) {
+    const left = (Date.parse(target) - Date.parse(updated)) / 1000;
+    if (typeof target !== 'string' || !Number.isFinite(left)) {
+      delete this._dues[slot];
+      return NaN;
+    }
+    const was = this._dues[slot];
+    const at = was?.target === target ? Math.min(was.at, read + left) : read + left;
+    this._dues[slot] = { target, at };
+    return at;
   }
 
   /** Holds the panel on one card ('changed', 'vote', 'feed', 'board', 'how'), or lets it go round again (''). For the checks, and for looking. */
@@ -333,7 +398,12 @@ export class Overlay {
     try {
       const ideas = await this._json('/stream/ideas.json');
       if (ideas === LATER) return;
+      const got = performance.now() / 1000;
       const stamp = typeof ideas?.updated === 'string' && Array.isArray(ideas.ideas) ? ideas.updated : '';
+      // (A reading with nothing in it while the service is going isn't the service stopping: a build of the game empties the
+      // folder its files are in, and they're back in a moment. What's showing stays, a vote that's pinned with it, until
+      // it's been long enough to be a stop.)
+      if (!stamp && c.live && got - c.changed < CHAT.gone * quick) return;
       if (stamp !== c.stamp) {
         // (The first sight of a file says nothing: it may have been lying there since yesterday.)
         if (c.stamp !== undefined && stamp) c.changed = performance.now() / 1000;
@@ -343,8 +413,11 @@ export class Overlay {
       if (!live) return void this._chatLive(false);
       const vote = await this._json('/stream/vote.json');
       if (vote === LATER) return;
+      // (And the same of the vote's file by itself: not there this once, with a vote up, changes nothing.)
+      if ((!vote || typeof vote !== 'object') && c.live && c.vote) return;
       c.read = performance.now() / 1000;
       c.ideas = ideas;
+      c.nextAt = this._due('next', ideas.round?.next, ideas.updated, got);
       // A round, with nothing in it that shouldn't be on the screen.
       const r = vote?.round;
       const options = (Array.isArray(r?.options) ? r.options : []).filter((o) => o && Number.isFinite(o.n) && typeof o.title === 'string').slice(0, 3);
@@ -353,8 +426,9 @@ export class Overlay {
           ? {
               id: r.id,
               state: r.state === 'open' ? 'open' : 'closed',
-              // (How long is left is reckoned from the service's own clock, not this screen's.)
+              // (How long is left is reckoned from the service's own clock, not this screen's; `at` is when that comes to, by this screen's, kept steady: _due.)
               left: (Date.parse(r.ends) - Date.parse(vote.updated)) / 1000,
+              at: this._due('vote', r.ends, vote.updated, c.read),
               options: options.map((o) => ({ n: o.n, title: this._title(o.title) || `Idea ${o.n}`, votes: Math.max(0, Math.round(o.votes) || 0) })),
               winner: Number.isFinite(r.winner) ? r.winner : null,
               outcome: typeof r.outcome === 'string' ? r.outcome : '',
@@ -379,13 +453,15 @@ export class Overlay {
     c.live = on;
     if (!on) {
       c.vote = c.ideas = null;
+      c.nextAt = NaN;
+      this._dues = {};
       this._feedClear();
     }
     this.state.chat = { live: on, ideas: 0, round: null };
     this._cardAt = -Infinity;
     // (With chat going there's a panel even if there are no builds to show in it.)
     this._beside(on || !!this.state.build);
-    this._nowDraw();
+    this._queueDraw(this._nowDraw());
   }
 
   /** The words of a card, set where they've changed. */
@@ -566,7 +642,7 @@ export class Overlay {
 
     // The vote.
     const v = c.vote;
-    key = JSON.stringify(v && { ...v, left: 0 });
+    key = JSON.stringify(v && { ...v, left: 0, at: 0 });
     if (key !== this._drawn.vote) {
       this._drawn.vote = key;
       const card = this.cards.vote;
@@ -591,26 +667,40 @@ export class Overlay {
       this._roomCards();
     }
 
-    // What chat last picked is said at the top of the panel, all the time (_nowDraw).
+    // What chat last picked is said at the top of the panel, all the time (_nowDraw); and, while it's queued, first in what's up next.
     const picked = this._nowDraw();
+    this._queueDraw(picked);
     const feed = this._feedDraw(c.ideas);
     // (The feed's card is there with nothing in it too: it says it's waiting for an idea.)
     this._has = { changed: this.entries.length > 0, feed: true, board: ideas.length > 0, how: true, vote: !!v };
     this.state.chat = { live: true, ideas: total, shown: ideas.length, feed, waiting: !feed.rows.length, round: v ? { id: v.id, open: v.state === 'open', options: v.options, total: v.options.reduce((a, o) => a + o.votes, 0), winner: v.winner, outcome: v.outcome, left: v.left } : null, picked: picked?.won ? picked.title : '' };
-    this._feet(performance.now() / 1000);
+    // (The lines that count down, and the strip's clock with them: the two say the same time at every moment.)
+    const at = performance.now() / 1000;
+    this._feet(at);
+    this._pillDraw(at);
   }
 
-  /** Which card the panel's on: the vote while there's one, and round the rest otherwise. And the lines that count down. */
+  /**
+   * Which card the panel's on: the vote while there's one, and round the rest otherwise. And the lines that count down.
+   *
+   * A vote in its last minutes is pinned: from HOLD seconds before it closes, through the count,
+   * until its result has been up and the service has taken it away, its card is the panel's and no
+   * other has a turn, however long any of them has been waiting for one. (By the steady clock: a
+   * reading of the files that's a few seconds old doesn't unpin it for a moment. And "Recently
+   * changed" doesn't take the whole screen meanwhile: `voting`, and update().)
+   */
   _turn(now) {
     const c = this.chat;
     let want = 'changed';
+    let pinned = false;
     if (this._pinned) want = this._pinned;
     else if (c.live) {
       const has = this._has ?? {};
       const v = c.vote;
-      // A vote that's closing (or just has) keeps the panel. One with hours to go takes turns: itself, a card, itself, the next card.
-      const long = !!v && v.state === 'open' && v.left - (now - c.read) > HOLD;
-      if (v && !long) want = 'vote';
+      // A vote that's closing (or just has) keeps the panel. One with most of an hour to go takes turns: itself, a card, itself, the next card.
+      const long = !!v && v.state === 'open' && v.at - now > HOLD;
+      pinned = !!v && !long;
+      if (pinned) want = 'vote';
       else {
         want = this.state.card;
         if (long && this._voteUp !== v.id) {
@@ -634,6 +724,7 @@ export class Overlay {
       }
       if (!v) this._voteUp = null;
     }
+    this.state.votePinned = pinned;
     if (want !== this.state.card) {
       const was = this.state.card;
       for (const [name, card] of Object.entries(this.cards)) card.classList.toggle('on', name === want);
@@ -650,20 +741,97 @@ export class Overlay {
   _feet(now) {
     const c = this.chat;
     if (!c.live) return;
-    const since = now - c.read;
+    // (All three by the steady clock, the one the strip's clock goes by: _due.)
     if (c.vote && this.voteFoot) {
       const sum = c.vote.options.reduce((a, o) => a + o.votes, 0);
       const outcome = { building: 'Queued for the builder', review: "Waiting for the host's OK", none: 'Next vote soon' }[c.vote.outcome] ?? 'Counting';
-      this._set(this.voteFoot, c.vote.state === 'open' ? `${sum ? `${count(sum, 'vote')} so far.` : 'No votes yet. Be the first!'} ${clock(c.vote.left - since)} left` : outcome);
+      this._set(this.voteFoot, c.vote.state === 'open' ? `${sum ? `${count(sum, 'vote')} so far.` : 'No votes yet. Be the first!'} ${clock(c.vote.at - now)} left` : outcome);
     }
+    const next = c.nextAt - now;
     if (this.boardFoot) {
-      const next = Date.parse(c.ideas?.round?.next) - Date.parse(c.ideas?.updated);
       const n = this.state.chat.ideas;
-      this._set(this.boardFoot, `${count(n, 'idea')} so far${Number.isFinite(next) ? `. Next vote in ${clock(Math.max(0, next / 1000 - since))}` : ''}`);
+      this._set(this.boardFoot, `${count(n, 'idea')} so far${Number.isFinite(next) ? `. Next vote in ${clock(next)}` : ''}`);
     }
-    if (this.feedFoot) {
-      const next = Date.parse(c.ideas?.round?.next) - Date.parse(c.ideas?.updated);
-      this._set(this.feedFoot, `The top three go to a vote${Number.isFinite(next) ? `. Next in ${clock(Math.max(0, next / 1000 - since))}` : ''}`);
+    if (this.feedFoot) this._set(this.feedFoot, `The top three go to a vote${Number.isFinite(next) ? `. Next in ${clock(next)}` : ''}`);
+  }
+
+  // ------------------------------------------------------------------ along the top: what's up next, and the vote's clock
+
+  /**
+   * "Up next", from what's known now: what chat picked, while "Building now" has it as queued; then
+   * the passes to come along the waterfront, the host's list of them if the settings have one
+   * (stream/Queue.js makes it, and checks every line twice). `now`: what "Building now" is showing
+   * (_nowDraw gives it). Drawn again only when it's changed. Returns what's in it.
+   */
+  _queueDraw(now = this._nowDraw()) {
+    let picked = '';
+    if (now.won && now.state === 'queued') {
+      // (Chat's pick in the service's own short form, if it gave one: "Avatar dance". As it came: a line the rules would have to rewrite is left out, not rewritten.)
+      const p = now.from === 'chat' ? this.chat.ideas?.picked : null;
+      picked = p ? (typeof p.summary === 'string' && p.summary.trim()) || String(p.title ?? '') : now.title;
+    }
+    const items = upNext({ picked, listed: this.bar.queue, building: this.bar.config.building.label, recent: this.entries.map((e) => e.text) });
+    const key = JSON.stringify(items);
+    if (key === this._drawn.queue) return items;
+    this._drawn.queue = key;
+    this.queueList.textContent = '';
+    const nodes = items.map((item) => {
+      const node = el('span', `so-item${item.from === 'chat' ? ' chat' : ''}`, this.queueList);
+      el('i', 'so-sep', node).textContent = ' · ';
+      const chat = item.from === 'chat' && item.text.endsWith(` ${FROM_CHAT}`);
+      el('span', 'so-item-text', node).textContent = chat ? item.text.slice(0, -FROM_CHAT.length - 1) : item.text;
+      if (chat) el('em', '', node).textContent = ` ${FROM_CHAT}`;
+      return node;
+    });
+    // (Not the first time, when there's nothing for it to have changed from: then it's just there.)
+    const changed = this._queue.nodes.length > 0;
+    this._queue = { items, nodes };
+    this._fit();
+    // A change comes in softly: the line is there again in half a second, and nothing slides.
+    if (changed && !calm() && this.queueList.animate) this.queueList.animate([{ opacity: 0 }, { opacity: 1 }], { duration: STRIP.fade * 1000, easing: 'ease-out' });
+    return items;
+  }
+
+  /**
+   * The vote's clock, at the right-hand end of the strip: how long till the next vote, or, with one
+   * open, how long till it closes and what to type for each idea that's in it ("!1 !2" for a vote
+   * between two). Always there while chat's being read: it isn't one of the panel's cards, so it
+   * doesn't go when they take their turns. In a vote's last minutes (HOLD) it's marked.
+   */
+  _pillDraw(now) {
+    const c = this.chat;
+    const v = c.live ? c.vote : null;
+    let form = '';
+    let left = NaN;
+    let how = '';
+    if (v?.state === 'open' && Number.isFinite(v.at)) {
+      form = 'vote';
+      left = v.at - now;
+      how = v.options.map((o) => `!${o.n}`).join(' ');
+    } else if (c.live && Number.isFinite(c.nextAt)) {
+      form = 'next';
+      left = c.nextAt - now;
+    }
+    const time = form ? clock(left) : '';
+    const closing = form === 'vote' && left <= HOLD;
+    const key = `${form}|${time}|${how}|${closing}`;
+    if (key === this._drawn.pill) {
+      // (Nothing to draw: only how long is left, to the moment, for whoever's watching it. tests/stream-test.mjs does.)
+      this.state.pill.left = form ? Math.max(0, left) : null;
+      return;
+    }
+    this._drawn.pill = key;
+    this.pill.hidden = !form;
+    this.pill.classList.toggle('closing', closing);
+    this._set(this.pillTag, form ? PILL[form] : '');
+    this._set(this.pillClock, time);
+    this._set(this.pillHow, how ? ` · ${how}` : '');
+    this.state.pill = { on: !!form, form, text: form ? `${PILL[form]} ${time}${how ? ` · ${how}` : ''}` : '', left: form ? Math.max(0, left) : null, closing, options: how };
+    // (How wide it is changes with what it says, not with each second: what's up next is fitted beside it again only then.)
+    const shape = `${form}|${time.length}|${how}`;
+    if (shape !== this._pillShape) {
+      this._pillShape = shape;
+      this._fit();
     }
   }
 
@@ -682,10 +850,13 @@ export class Overlay {
       this.state.sidebar.loads++;
       this.state.sidebar.ok = !!read;
       if (!read) return;
-      const key = JSON.stringify(read);
+      // (What's coming up, if the host has said: a list of lines. Each is checked twice before it's shown: stream/Queue.js.)
+      const queue = Array.isArray(file.queue) ? file.queue.filter((q) => typeof q === 'string') : null;
+      const key = JSON.stringify([read, queue]);
       if (key === b.key) return;
       b.key = key;
       b.config = read;
+      b.queue = queue;
       this._sideDraw();
     } finally {
       b.busy = false;
@@ -729,7 +900,7 @@ export class Overlay {
     this._set(this.notice, notice);
     this.notice.hidden = !notice;
     this.state.sidebar = { ...this.state.sidebar, notice, support: { label: support.label, title: support.title, sum, part: +part.toFixed(4), url: support.url, squares: this._squares } };
-    this._nowDraw();
+    this._queueDraw(this._nowDraw());
     this._room();
   }
 
@@ -894,13 +1065,38 @@ export class Overlay {
     this._room();
   }
 
-  /** The strip along the top is one line, whatever it says and however much room the walk has: set smaller if it must be. */
+  /**
+   * The strip along the top is one line, however much room the walk has: what's up next, as many
+   * of its lines as fit whole beside the vote's clock, from the front of the queue (a line cut
+   * short says nothing, and what's furthest off is what can best wait). There's always the first:
+   * if that alone is too long for the room it's set a little smaller, though never under the size
+   * the rest of the frame keeps to (1.7 hundredths of it), and past that it ends in "…".
+   */
   _fit() {
     const b = this.banner;
+    const q = this._queue;
+    if (!q) return;
+    const pad = parseFloat(getComputedStyle(b).paddingLeft) || 0;
+    // (The clock isn't in the strip, but it's over its right-hand end: the strip keeps clear of it.)
+    b.style.paddingRight = this.pill.hidden ? '' : `${Math.ceil(this.pill.firstElementChild.offsetWidth + pad * 2)}px`;
     b.style.removeProperty('--fit');
-    const room = b.clientWidth - parseFloat(getComputedStyle(b).paddingLeft) * 2;
-    const wide = b.firstElementChild.scrollWidth;
-    if (room > 0 && wide > room) b.style.setProperty('--fit', Math.max(0.5, room / wide).toFixed(3));
+    for (const node of q.nodes) node.hidden = false;
+    const room = this.queueList.clientWidth;
+    let used = 0;
+    let up = 0;
+    for (const node of q.nodes) {
+      // (The first has no dot before it.)
+      const wide = node.offsetWidth - (up ? 0 : node.firstElementChild.offsetWidth);
+      if (up && used + wide > room) break;
+      used += wide;
+      up++;
+    }
+    q.nodes.forEach((node, i) => {
+      node.hidden = i >= up;
+      node.classList.toggle('first', i === 0);
+    });
+    if (room > 0 && used > room) b.style.setProperty('--fit', Math.max(STRIP.least, room / used).toFixed(3));
+    this.state.queue = { items: q.items, up: q.items.slice(0, up).map((item) => item.text) };
   }
 
   _none() {

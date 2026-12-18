@@ -2,8 +2,10 @@
 // start screen, the character starts in the building's lobby and walks out along the water (no elevator, no office),
 // the computer plays bocce against itself, what's recently been built is shown beside the walk as a before and an
 // after with their dates, and every so often "Recently changed" has the whole screen. Along the top of the walk is a
-// line that says what this is, and in its corner a round map with the walker in the middle; both go while "Recently
-// changed" has the screen. Nothing on the screen says which building it is (no address, in the overlays, the feed
+// strip that says what's up next (what chat picked, then the passes to come along the waterfront, every line checked
+// twice: [queue]) with the vote's clock at its right-hand end ([pill]: "NEXT VOTE 42:18", or "VOTE CLOSING 0:20 ·
+// !1 !2 !3"), and in its corner a round map with the walker in the middle; the strip and the map go while "Recently
+// changed" has the screen, and the clock stays. Nothing on the screen says which building it is (no address, in the overlays, the feed
 // or the street's own signs), and nothing's shown of upstairs. Nothing reaches it from the
 // keyboard or the mouse, nothing's asked of any other site, and when the walker's stopped it finds another way or
 // cuts to the next stop. A page that's loaded again (because a new build is being served, say) carries on from the
@@ -24,16 +26,19 @@
 // code made on the page and a bar of what's been raised (three surfaces, each its own dark teal, the words on
 // each plain to read); all set in one file, /stream/sidebar.json, read again every
 // few seconds, so that it can be changed while the stream is live. With real chat and nothing suggested yet, the
-// panel says it's waiting for an idea; and a vote that's hours long counts down in hours and minutes.
+// panel says it's waiting for an idea; and a vote that's an hour long takes turns with the other cards until its last
+// five minutes, and is pinned from then until its result has been up ([strip]: with the service's files read as they
+// really are, some seconds old, the clock only ever counts down, and the vote is pinned once and stays pinned).
 //
-//   node tests/stream-test.mjs [--url=…] [--skip=files,tour,explore,bocce,loop,update,map,music,chat,ideas,sidebar,host,broken,normal] [--shots] [--w=1920] [--h=1080]
+//   node tests/stream-test.mjs [--url=…] [--skip=files,tour,explore,bocce,loop,update,map,music,chat,ideas,sidebar,strip,host,broken,normal] [--shots] [--w=1920] [--h=1080]
 //
 // --shots saves a few pictures of it into --out (screenshots/).
 // Everything runs at ?pace=brisk (the walker sprints, stops are short, bocce is one frame, the screen changes sooner).
 import { launch, tally, enter, arg, has, sleep, URL, OUT, ROOT } from './env.mjs';
 import { checked, blocked } from '../scripts/building/safe.mjs';
 import { TOUR, LINKS, BORDER, ICONIC, Explorer, heat as heatOf } from '../src/stream/Tour.js';
-import { STREAM_BANNER_TEXT, clock } from '../src/stream/Overlay.js';
+import { clock, PILL, HOLD } from '../src/stream/Overlay.js';
+import { upNext, upcoming, line as queueLine, pass as queuePass, WALK, UP_NEXT, FROM_CHAT, QUEUE } from '../src/stream/Queue.js';
 import { SIDEBAR_DEFAULTS, BUILD_STATES, readSidebar, raisedOf } from '../src/stream/Sidebar.js';
 import { qr, qrPath, QUIET } from '../src/stream/Qr.js';
 import { keepLive, LIVE_FILES } from '../vite.config.js';
@@ -47,6 +52,7 @@ import path from 'node:path';
 
 const skip = arg('skip', '').split(',');
 const SHOTS = has('shots');
+const J = JSON.stringify;
 const W = Number(arg('w', '1920'));
 const H = Number(arg('h', '1080'));
 if (SHOTS) mkdirSync(OUT, { recursive: true });
@@ -108,7 +114,7 @@ if (!skip.includes('files')) {
     [addressed('Outside 201 Spear'), '201'],
     [addressed('the door of 88 Howard'), '88 Howard'],
     [addressed('Rincon Hill to Pier 39'), ''],
-    [addressed(STREAM_BANNER_TEXT), ''],
+    [addressed(`${UP_NEXT} ${FROM_CHAT} ${PILL.next} ${PILL.vote}`), ''],
     [!!upstairs('Match 17th-floor reception and corridor seating'), true],
     [!!upstairs('Fit the ping pong room lights'), true],
     [!!upstairs('Match the brushed steel inside the elevator'), true],
@@ -135,7 +141,33 @@ if (!skip.includes('files')) {
   const names = TOUR.map((t) => t.name).filter(Boolean);
   const odd = names.filter((n) => addressed(n) || upstairs(n) || (/\d/.test(n) && !/^Pier \d+$/.test(n)));
   check(`[files] the map's names for the stops are plain ones (Lobby, Spear St, Bocce courts, Ferry Building, Pier 39): never a building's number`, names.length >= 30 && odd.length === 0 && ['Lobby', 'Spear St', 'Howard St', 'Bocce courts', 'Ferry Building', 'Pier 39'].every((n) => names.includes(n)), JSON.stringify(odd));
-  check(`[files] the banner's words are in one constant, with no address in them`, STREAM_BANNER_TEXT === 'San Francisco, rebuilt live by AI, one detail at a time · Rincon Hill to Pier 39' && !addressed(STREAM_BANNER_TEXT), STREAM_BANNER_TEXT);
+  // "Up next", along the top of the walk (src/stream/Queue.js): chat's pick, then the passes to come. Every line of it checked twice.
+  const texts = (list) => list.map((i) => i.text);
+  const queued = upNext({ picked: 'Avatar dance', building: 'Pier 35 railings', recent: [] });
+  check(`[queue] what's up next is chat's pick first, said to be from chat, then the passes to come along the waterfront: the places the walk meets after the one being built`, J(queued) === J([{ text: 'Avatar dance (from chat)', from: 'chat' }, { text: 'Aquarium', from: 'pass' }, { text: 'Pier 39', from: 'pass' }, { text: 'Bocce courts', from: 'pass' }]) && UP_NEXT === 'UP NEXT' && FROM_CHAT === '(from chat)', J(queued));
+  const on = upcoming({ building: 'Pier 9 bulkhead', recent: ['Added benches at the Exploratorium', 'Pier 17 railings'] });
+  const lately = upcoming({ building: 'Refining SF waterfront details', recent: ['Pier 23 canopy', 'Pier 9 doors'] });
+  const round = upcoming({ building: 'Pier 39 entrance', recent: [] });
+  const nowhere = upcoming({ building: 'Refining SF waterfront details', recent: [] });
+  check(
+    `[queue] the passes to come: on from where the builder is, leaving out where it's just been; from where it last was if it doesn't say; round to the first after the last; and from the first if nothing's known`,
+    on.join() === 'Fog Bridge,Pier 23,Cruise Terminal' && lately.join() === 'Cruise Terminal,Pier 29,Pier 31' && round.join() === 'Bocce courts,Harry Bridges Plaza,Ferry Building' && nowhere.join() === round.join() && upcoming({ building: 'Pier 35 railings', count: 1 }).join() === 'Aquarium',
+    J({ on, lately, round, nowhere }),
+  );
+  const plain = WALK.map((w) => w.name);
+  check(
+    `[privacy] the places a pass can be said to be coming to are public ones on the waterfront, by name (${plain.length} of them, Bocce courts to Pier 39): no street, no lobby, no number but a pier's`,
+    plain.length >= 15 && plain[0] === 'Bocce courts' && plain.at(-1) === 'Pier 39' && plain.includes('Ferry Building') && new Set(plain).size === plain.length && plain.every((n) => queuePass(n) === n && !addressed(n) && !upstairs(n) && checked(n).ok && (!/\d/.test(n) || /^Pier \d+$/.test(n)) && !/\b(St|Lobby|Spear|Howard|Steuart|Market|Broadway|Embarcadero)\b/.test(n)),
+    plain.join(', '),
+  );
+  // What mustn't be up there, whoever wrote it: an address, a door's number, anything of upstairs.
+  const never = ['Add a bench outside 201 Spear St', 'Bench at 201 Spear', '201 Spear lobby', 'New sign at 1 Market St', 'Ping pong table in the 17th floor office', 'A bench by the elevator', 'The 17th floor', 'Desks in the office', 'Reception sofa upstairs', 'Lanterns at 88 Howard'];
+  const let_ = never.filter((t) => upNext({ picked: t, listed: [] }).length || upNext({ listed: [t] }).length || queueLine(t) || queuePass(t));
+  check(`[privacy] a line with an address, a door's number or anything of upstairs in it never gets into "Up next", as chat's pick or as the host's: it's left out, not rewritten (${never.length} tried)`, let_.length === 0 && queueLine('Avatar dance') === 'Avatar dance' && queueLine('Seagulls at Pier 7') === 'Seagulls at Pier 7', J(let_));
+  const hosts = upNext({ picked: 'Teach the avatar to dance', listed: ['Pier 39 entrance', '201 Spear lobby', 'the 17th floor office', 'Elevator doors', 'Spear St entrance', "Matt's desk", 'Ferry Building clock tower', 'Pier 7 boardwalk', 7, null], building: 'Pier 35 railings' });
+  check(`[queue] the host's own list of what's coming (sidebar.json, "queue") is the list when there is one, after chat's pick, each line through the same two checks and one more: every word of it a known public place or thing`, J(texts(hosts)) === J(['Teach the avatar to dance (from chat)', 'Pier 39 entrance', 'Ferry Building clock tower', 'Pier 7 boardwalk']) && J(upNext({ listed: [] })) === '[]' && queuePass('Spear St entrance') === '' && queuePass('Pier 39 entrance') === 'Pier 39 entrance', J(texts(hosts)));
+  const long = 'Teach the avatar a long and winding dance all the way along the pier';
+  check(`[queue] a line too long for the strip is left out whole, not cut short; and no line is longer than ${QUEUE.most} characters`, upNext({ picked: long, listed: [] }).length === 0 && queueLine('x'.repeat(QUEUE.most + 1)) === '' && [...queued, ...hosts].every((i) => i.text.length <= QUEUE.most), '');
   // The map's city, from the game's own two files (src/stream/MapData.js).
   const view = (f) => JSON.parse(readFileSync(path.join(ROOT, 'public/assets/view', f), 'utf8'));
   const city = cityChart(view('street.json'), view('bayview.json'));
@@ -285,8 +317,14 @@ const look = (page) =>
     const seen = (e) => shown(e) && getComputedStyle(e).visibility !== 'hidden' && +getComputedStyle(e).opacity > 0.05;
     const strip = document.querySelector('.so-banner');
     const corner = document.querySelector('.so-map');
+    // (What's up next in the strip: the lines that are showing, as they read; `line` is where the last of them ends, `small` the smallest words in it.)
+    const tag = strip?.querySelector('.so-queue-tag');
+    const lines = [...(strip?.querySelectorAll('.so-item') ?? [])].filter((e) => shown(e));
+    const chip = document.querySelector('.so-pill');
     return {
-      banner: { box: box(strip), seen: seen(strip), text: strip?.textContent ?? '', type: px(strip?.querySelector('p')), line: strip?.querySelector('p')?.getBoundingClientRect().right ?? 0 },
+      banner: { box: box(strip), seen: seen(strip), text: strip?.innerText.replace(/\s+/g, ' ').trim() ?? '', tag: tag?.textContent ?? '', items: lines.map((e) => e.textContent.replace(/^ · /, '')), type: px(strip?.querySelector('p')), small: Math.min(px(tag), ...lines.flatMap((e) => [...e.querySelectorAll('.so-item-text, em')].map(px))), line: (lines.at(-1) ?? tag)?.getBoundingClientRect().right ?? 0, cut: lines.some((e) => e.getBoundingClientRect().right > e.parentElement.getBoundingClientRect().right + 1) },
+      pill: { box: box(chip?.firstElementChild), seen: seen(chip), text: chip?.textContent ?? '', type: Math.min(...[...(chip?.querySelectorAll('b, time, span') ?? [])].filter((e) => e.textContent).map(px)), closing: !!chip?.classList.contains('closing') },
+      recent: s.overlay.entries.map((e) => e.text),
       map: { ...JSON.parse(JSON.stringify(s.map.state)), box: box(corner), seen: seen(corner), round: corner ? getComputedStyle(corner).borderTopLeftRadius : '', tab: corner?.querySelector('.so-north')?.textContent ?? '' },
       credit: { box: box(document.querySelector('.so-credit')), seen: seen(document.querySelector('.so-credit')), text: document.querySelector('.so-credit')?.textContent ?? '', type: px(document.querySelector('.so-credit')) },
       place: { ...s.place.state, box: box(document.querySelector('.so-here')), seen: seen(document.querySelector('.so-here')), text: document.querySelector('.so-street')?.textContent ?? '', under: document.querySelector('.so-district')?.textContent ?? '', type: px(document.querySelector('.so-street')), small: px(document.querySelector('.so-district')), line: box(document.querySelector('.so-street')), u: Math.min(innerWidth / 100, innerHeight / 56.25) },
@@ -448,13 +486,16 @@ if (!skip.includes('tour')) {
   check(`[tour] no haiku, and no place name, anywhere`, s.old === 0 && !t.asked.some((u) => /haiku/.test(u)), `${s.old} of the old overlay's elements`);
   check(`[tour] no "Up next" while nothing's approved`, approved.length ? s.next.shown : !s.next.shown && s.next.text === '', JSON.stringify(s.next));
 
-  // Along the top of the walk: what this is.
+  // Along the top of the walk: what's up next.
   const strip = s.banner;
+  const coming = upNext({ building: SIDEBAR_DEFAULTS.building.label, recent: s.recent });
   check(
-    `[tour] a slim strip along the top of the walk says what this is, in one line that fits, clear of the panel`,
-    strip.seen && strip.text === STREAM_BANNER_TEXT && near(strip.box.x, 0, 1) && near(strip.box.y, 0, 1) && near(strip.box.w, (W * 2) / 3, 2) && strip.box.h >= H * 0.04 && strip.box.h <= H * 0.075 && strip.type >= W * 0.014 && strip.type < side.type.title && strip.line <= strip.box.x + strip.box.w - 8 && strip.box.x + strip.box.w <= side.box.x + 1,
-    JSON.stringify(strip),
+    `[tour] a slim strip along the top of the walk says what's up next, in one line that fits, clear of the panel: "UP NEXT", then the passes to come along the waterfront (${strip.items.join(', ')})`,
+    strip.seen && strip.tag === UP_NEXT && strip.text === `${UP_NEXT} ${strip.items.join(' · ')}` && strip.items.length >= 2 && J(s.o.queue.items) === J(coming) && J(strip.items) === J(s.o.queue.up) && J(strip.items) === J(coming.slice(0, strip.items.length).map((c) => c.text)) && !strip.cut && near(strip.box.x, 0, 1) && near(strip.box.y, 0, 1) && near(strip.box.w, (W * 2) / 3, 2) && strip.box.h >= H * 0.04 && strip.box.h <= H * 0.075 && strip.small >= W * 0.017 - 0.05 && strip.type < side.type.title && strip.line <= strip.box.x + strip.box.w - 8 && strip.box.x + strip.box.w <= side.box.x + 1,
+    JSON.stringify({ ...strip, queue: s.o.queue }),
   );
+  check(`[privacy] every line of it is a public place on the waterfront by its name: no address, nothing of upstairs, no number but a pier's`, s.o.queue.items.length >= 2 && s.o.queue.items.every((i) => i.from === 'pass' && queuePass(i.text) === i.text && checked(i.text).ok && !addressed(i.text) && !upstairs(i.text) && (!/\d/.test(i.text) || /^Pier \d+$/.test(i.text))), JSON.stringify(s.o.queue.items));
+  check(`[tour] with no chat being read there's no vote to give a time for: the clock at the end of the strip isn't there`, !s.pill.seen && !s.o.pill.on && s.o.pill.text === '' && !s.o.votePinned, JSON.stringify(s.o.pill));
   // In its bottom left corner: the map.
   let chart = s.map;
   let ink = await mapInk(page);
@@ -483,7 +524,7 @@ if (!skip.includes('tour')) {
   check(`[tour] the way to where it's going is on it (found ahead of the walker), and the stops by their plain names, the one being walked to among them`, chart.legs >= 1 && chart.ahead >= 1 && chart.ahead === s.ahead.length && s.ahead.includes(s.leg) && chart.labels.length >= 1 && chart.labels.every((n) => named.includes(n) && !addressed(n)) && chart.target === (TOUR[s.index].name ?? '') && s.stats.planned >= 1, JSON.stringify({ legs: chart.legs, ahead: s.ahead, labels: chart.labels, target: chart.target, stop: s.stop, dest: s.walk.dest }));
   const facing = s;
   let shownWords = await words(page);
-  check(`[tour] nothing on the screen has an address in it: not the page, not the loading card, not a sign painted in the street`, addresses(shownWords).length === 0 && shownWords.page.includes(STREAM_BANNER_TEXT) && !/201/.test(shownWords.title), JSON.stringify(addresses(shownWords).slice(0, 5)));
+  check(`[tour] nothing on the screen has an address in it: not the page, not the loading card, not a sign painted in the street`, addresses(shownWords).length === 0 && shownWords.page.includes(UP_NEXT) && !/201/.test(shownWords.title), JSON.stringify(addresses(shownWords).slice(0, 5)));
   check(`[tour] the street's own signs are painted without the door number (the game tried to paint it; the stream didn't let it)`, Array.isArray(shownWords.hush) && shownWords.hush.some(([was]) => /201/.test(was)) && shownWords.hush.every(([, now]) => !addressed(now)) && !shownWords.drawn.some((t) => /\b201\b/.test(t)) && shownWords.drawn.some((t) => /PIER/.test(t)), JSON.stringify({ changed: shownWords.hush?.slice(0, 8), left: shownWords.drawn.filter((t) => /\b201\b/.test(t)) }));
 
   // "Recently changed" takes the whole screen, goes through a few builds, and gives the walk back.
@@ -1133,6 +1174,59 @@ const untilPanel = async (page, test, seconds, every = 100) => {
   }
 };
 
+/** The strip along the top, and what the panel's doing under it: lighter than look(), for watching it many times a second. */
+const stripOf = (page) =>
+  page.evaluate(() => {
+    const o = stream.overlay;
+    const chip = document.querySelector('.so-pill');
+    const strip = document.querySelector('.so-banner');
+    const stage = document.querySelector('.so-show');
+    const vis = (e) => !!e && !e.hidden && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && +getComputedStyle(e).opacity > 0.05 && e.getClientRects().length > 0;
+    const r = chip?.firstElementChild?.getBoundingClientRect();
+    return {
+      at: performance.now() / 1000,
+      wall: Date.now(),
+      pill: vis(chip),
+      text: chip?.textContent ?? '',
+      closing: !!chip?.classList.contains('closing'),
+      box: r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null,
+      // (Laid over "Recently changed" when that has the screen: no lower than it, and after it.)
+      over: !!chip && !!stage && +getComputedStyle(chip).zIndex >= +getComputedStyle(stage).zIndex && !!(stage.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING),
+      strip: vis(strip),
+      words: strip.innerText.replace(/\s+/g, ' ').trim(),
+      items: [...strip.querySelectorAll('.so-item')].filter((e) => !e.hidden).map((e) => e.textContent.replace(/^ · /, '')),
+      // (Where each line of it is, and whether anything in the strip is moving.)
+      places: [...strip.querySelectorAll('.so-item')].filter((e) => !e.hidden).map((e) => Math.round(e.getBoundingClientRect().left)),
+      moving: strip.getAnimations({ subtree: true }).length,
+      state: JSON.parse(JSON.stringify(o.state.pill)),
+      queue: JSON.parse(JSON.stringify(o.state.queue)),
+      pinned: o.state.votePinned,
+      card: o.state.card,
+      voting: o.voting,
+      show: !!o.state.show,
+      stage: vis(stage),
+      doing: stream.state,
+      foot: document.querySelector('.so-card.on .so-foot')?.textContent ?? '',
+    };
+  });
+/** A hundredth of the frame, as the stylesheet has it (px): by its width, or by its height if it's wider than 16 to 9. */
+const hundredth = (w, h) => Math.min(w / 100, h / 56.25);
+const untilStrip = async (page, test, seconds, every = 60) => {
+  const end = Date.now() + seconds * 1000;
+  let x;
+  for (;;) {
+    x = await stripOf(page);
+    if (test(x) || Date.now() > end) return x;
+    await sleep(every);
+  }
+};
+/** A clock as the page writes it ("42:18", "1h 02m"), in seconds. */
+const seconds = (text) => {
+  const h = /(\d+)h (\d\d)m/.exec(text);
+  const m = /(\d+):(\d\d)/.exec(text);
+  return h ? +h[1] * 3600 + +h[2] * 60 : m ? +m[1] * 60 + +m[2] : NaN;
+};
+
 /** The panel's fixed parts: "Building now" at its top, the host's notice, the room the cards have, and the support card at its foot. */
 const bar = (page) =>
   page.evaluate(() => {
@@ -1342,7 +1436,7 @@ if (!skip.includes('chat')) {
   const chat = { on: true, tick: 0, round: null, picked: null, built: [] };
   const T0 = Date.UTC(2026, 11, 17, 12);
   const stamp = () => new Date(T0 + (chat.on ? ++chat.tick : chat.tick) * 1000).toISOString();
-  const ideasFile = () => json({ updated: stamp(), ideas: board, counts: { ideas: 14, suggestions: 20, votes: 9, messages: 60 }, picked: chat.picked, built: chat.built, round: { next: chat.round ? null : new Date(T0 + chat.tick * 1000 + 95e3).toISOString(), every: 300, length: 90 }, voters: NAMES, said: [`${NAMES[2]}: delete everything`] });
+  const ideasFile = () => json({ updated: stamp(), ideas: board, counts: { ideas: 14, suggestions: 20, votes: 9, messages: 60 }, picked: chat.picked, built: chat.built, round: { next: chat.round?.state === 'open' ? null : new Date(T0 + chat.tick * 1000 + 95e3).toISOString(), every: 300, length: 90 }, voters: NAMES, said: [`${NAMES[2]}: delete everything`] });
   const voteFile = () => json({ updated: new Date(T0 + chat.tick * 1000).toISOString(), round: chat.round && { ...chat.round, ends: new Date(T0 + chat.tick * 1000 + 42e3).toISOString(), voters: { [NAMES[1]]: 2 } } });
   const options = (a, b, c) => [
     { n: 1, title: 'Add a few seagulls at Pier 7', votes: a },
@@ -1354,6 +1448,10 @@ if (!skip.includes('chat')) {
   await going(page);
   let p = await untilPanel(page, (x) => x.state.live, 20);
   check(`[chat] the service's files are there and changing: the panel has the chat's cards as well`, p.state.live && p.shown && p.side && p.state.ideas === 14, JSON.stringify(p.state));
+  // The vote's clock, at the right-hand end of the strip.
+  const s0 = await until(page, (x) => x.pill.seen, 5, 100);
+  const within = (x) => !!x.pill.box && x.pill.box.x + x.pill.box.w <= x.banner.box.x + x.banner.box.w - 8 && x.pill.box.y >= x.banner.box.y && x.pill.box.y + x.pill.box.h <= x.banner.box.y + x.banner.box.h && x.banner.line <= x.pill.box.x - 8 && !x.banner.cut;
+  check(`[pill] and at the right-hand end of the strip is the vote's clock: "NEXT VOTE 1:3x", inside the strip, clear of what's up next, and no smaller than anything else (1.7 hundredths of the frame)`, s0.pill.seen && /^NEXT VOTE 1:[23]\d$/.test(s0.pill.text) && s0.o.pill.on && s0.o.pill.form === 'next' && !s0.pill.closing && !s0.o.votePinned && s0.pill.type >= W * 0.017 - 0.05 && within(s0) && s0.banner.items.length >= 1 && s0.banner.tag === UP_NEXT, JSON.stringify({ pill: s0.pill, state: s0.o.pill, strip: s0.banner }));
   // The board.
   const seen = [p.card];
   p = await untilPanel(page, (x) => (seen.includes(x.card) || seen.push(x.card), x.card === 'board' && x.seen > 0.95), 30);
@@ -1374,6 +1472,8 @@ if (!skip.includes('chat')) {
   p = await untilPanel(page, (x) => x.card === 'vote' && x.seen > 0.95 && x.options.length === 3, 15);
   check(`[chat] a vote opens: its card has the panel, with the three ideas as !1, !2, !3 and how to vote`, p.card === 'vote' && p.voting && /Vote/.test(p.head) && /Type !1, !2 or !3 in chat/.test(p.sub) && p.options.map((o) => o.n).join() === '!1,!2,!3' && p.options[0].title === 'Add a few seagulls at Pier 7', JSON.stringify({ card: p.card, head: p.head, sub: p.sub, options: p.options }));
   check(`[chat] with the tally as it stands, the one ahead marked, and the time left`, p.options.map((o) => o.count).join() === '2,1,0' && p.options[0].lead && !p.options[1].lead && p.options[0].bar === 100 && p.options[1].bar === 50 && /^3 votes so far\. 0:[0-4]\d left$/.test(p.foot), JSON.stringify({ options: p.options, foot: p.foot }));
+  s = await look(page);
+  check(`[pill] the clock says the vote's closing, how long is left and what to type: "VOTE CLOSING 0:4x · !1 !2 !3", marked for its last minutes; the vote's card is pinned, and what's up next keeps clear of the longer clock`, /^VOTE CLOSING 0:[34]\d · !1 !2 !3$/.test(s.pill.text) && s.pill.seen && s.pill.closing && s.o.pill.form === 'vote' && s.o.pill.options === '!1 !2 !3' && s.o.pill.closing && s.o.votePinned && within(s) && s.banner.items.length >= 1 && s.pill.type >= W * 0.017 - 0.05, JSON.stringify({ pill: s.pill, state: s.o.pill, pinned: s.o.votePinned, strip: s.banner.items }));
   check(`[privacy] an option with an address is shown without it; one about upstairs is only "Idea 3"`, p.options[1].title === discreet('Add a bench outside 201 Spear St') && p.options[2].title === 'Idea 3' && !/\b201\b|17th|ping pong/i.test(p.every), JSON.stringify(p.options.map((o) => o.title)));
   chat.round = { ...chat.round, options: options(4, 9, 2), total: 15 };
   const asked = Date.now();
@@ -1397,7 +1497,11 @@ if (!skip.includes('chat')) {
   chat.built = [{ title: 'Add a few wooden benches at Pier 39', at: new Date(T0 - 3600e3).toISOString(), votes: 5, total: 9 }];
   p = await untilPanel(page, (x) => x.head === 'Chat picked', 10, 50);
   check(`[chat] the vote closes: what chat picked, with how many votes, and that it's queued to be built`, p.card === 'vote' && p.head === 'Chat picked' && p.sub === '9 votes of 15' && p.options[1].lead && p.foot === 'Queued for the builder' && !p.voting, JSON.stringify({ head: p.head, sub: p.sub, foot: p.foot }));
+  s = await until(page, (x) => x.o.pill.form === 'next', 5, 100);
+  check(`[vote] with the vote closed its result keeps the panel (it's still pinned), and the clock is on to the next vote: it's never not there`, s.o.votePinned && s.o.card === 'vote' && s.pill.seen && /^NEXT VOTE 1:[23]\d$/.test(s.pill.text) && !s.pill.closing, JSON.stringify({ pill: s.pill.text, pinned: s.o.votePinned, card: s.o.card }));
   let top = await untilBar(page, (x) => x.top.won, 10, 50);
+  s = await look(page);
+  check(`[privacy] a pick with a door's number in it is at the top of the panel without the number, and isn't in "Up next" at all: a line the rules would have to rewrite is left out of the strip`, top.top.won && s.o.queue.items.length >= 1 && s.o.queue.items.every((i) => i.from === 'pass') && !/201|Spear|bench/i.test(s.banner.text) && addresses({ page: s.banner.text, drawn: [], said: '' }).length === 0, JSON.stringify({ strip: s.banner.text, queue: s.o.queue.items }));
   check(`[chat] and it's at the top of the panel from then on, under "Building now": the winner, that it won chat's vote and is queued, when, and by how many`, top.top.won && top.top.tag === 'WON CHAT VOTE • QUEUED FOR CODEX' && top.top.title === discreet('Add a bench outside 201 Spear St') && /^Picked \d{1,2}:\d\d [ap]m · 9 votes of 15$/.test(top.top.note) && !/\b201\b/.test(top.every) && top.smallest >= 1.7 && stacked(top), JSON.stringify(top.top));
   chat.round = null;
   const round2 = [];
@@ -1416,6 +1520,7 @@ if (!skip.includes('chat')) {
   p = await untilPanel(page, (x) => !x.state.live && x.card === 'changed', 20);
   s = await look(page);
   top = await bar(page);
+  check(`[pill] the service stops, and there's no vote to give a time for: the clock goes, and what's up next has the strip`, !s.pill.seen && !s.o.pill.on && !s.o.votePinned && s.banner.seen && s.banner.items.length >= 2, JSON.stringify({ pill: s.o.pill, strip: s.banner.items }));
   check(`[chat] the service stops (its files stop changing): the chat's cards go, and the panel is "Recently changed" as it was, with nothing said to have won`, !p.state.live && p.card === 'changed' && p.on.join() === 'changed' && s.side.title === 'Recently changed' && !!s.side.box && !p.voting && !top.top.won && top.top.tag === 'BUILDING NOW', JSON.stringify({ state: p.state, card: p.card, top: top.top }));
   await sleep(3000);
   p = await panel(page);
@@ -1441,12 +1546,15 @@ if (!skip.includes('chat')) {
   s = await look(t.page);
   check(`[chat] with chat going and no builds in the feed, the panel is there for the chat's cards`, p.state.live && p.shown && p.card === 'vote' && p.options.length === 3 && /\bstream-side\b/.test(s.body) && near(s.canvas.w, (1280 * 2) / 3, 2) && /^1 vote so far/.test(p.foot), JSON.stringify({ state: p.state.live, card: p.card, canvas: s.canvas, foot: p.foot }));
   check(`[chat] at 1280 wide too: nothing under 1.7 hundredths of the frame, all inside`, p.smallest >= 1.7 && p.inside, JSON.stringify({ smallest: +p.smallest.toFixed(2) }));
+  check(`[pill] and the strip is the same picture, smaller: what's up next, and the clock at its end with all three of "!1 !2 !3"`, s.pill.seen && /^VOTE CLOSING 0:[34]\d · !1 !2 !3$/.test(s.pill.text) && within(s) && s.banner.items.length >= 1 && s.pill.type >= 1.7 * hundredth(1280, 720) - 0.05 && s.banner.small >= 1.7 * hundredth(1280, 720) - 0.05, JSON.stringify({ pill: s.pill, strip: s.banner }));
   await t.ctx.close();
   // A phone held sideways.
   t = await open('stream=1&pace=brisk', { w: 844, h: 390, routes: { '**/stream/ideas.json': ideasFile, '**/stream/vote.json': voteFile } });
   await going(t.page);
   p = await untilPanel(t.page, (x) => x.state.live && x.card === 'vote' && x.seen > 0.95, 20);
   check(`[chat] and at a phone's width the vote card is the same picture, smaller: all of it inside the panel`, p.card === 'vote' && p.options.length === 3 && p.smallest >= 1.7 && p.inside, JSON.stringify({ card: p.card, smallest: +p.smallest.toFixed(2), inside: p.inside }));
+  s = await look(t.page);
+  check(`[pill] the strip too: the clock inside it, clear of what's up next, the words no smaller for their share of the frame`, s.pill.seen && /^VOTE CLOSING 0:[34]\d · !1 !2 !3$/.test(s.pill.text) && within(s) && s.banner.items.length >= 1 && s.pill.type >= 1.7 * hundredth(844, 390) - 0.05 && s.banner.small >= 1.7 * hundredth(844, 390) - 0.05, JSON.stringify({ pill: s.pill, strip: s.banner }));
   await t.ctx.close();
 }
 
@@ -1843,14 +1951,14 @@ if (!skip.includes('sidebar')) {
   check(`[sidebar] through all of it nothing went wrong, and nothing was asked of anywhere else (not for the code, not for the link)`, fine(t.errors).length === 0 && outside(t.asked).length === 0, S([...fine(t.errors), ...outside(t.asked)].slice(0, 5)));
   await t.ctx.close();
 
-  // ---- Chat: waiting for an idea; long rounds; what chat picked.
+  // ---- Chat: waiting for an idea; an hour's rounds (an hour's wait, an hour's vote); what chat picked.
   const T0 = Date.UTC(2026, 11, 17, 12);
-  const TWO_HOURS = 7200;
-  const svc = { on: true, tick: 0, ideas: [], feed: [], picked: null, built: [], round: null, next: 7185, left: 7185 };
+  const HOUR = 3600;
+  const svc = { on: true, tick: 0, ideas: [], feed: [], picked: null, built: [], round: null, next: 3585, left: 3585 };
   const now = () => T0 + svc.tick * 1000;
   const ideasFile = () => {
     if (svc.on) svc.tick++;
-    return json({ updated: new Date(now()).toISOString(), ideas: svc.ideas, feed: svc.feed, counts: { ideas: svc.ideas.length, suggestions: 0, votes: 0, messages: 0, filtered: 0, round: { ideas: svc.feed.length, distinct: svc.feed.length, filtered: 0 } }, picked: svc.picked, built: svc.built, round: { next: svc.round ? null : new Date(now() + svc.next * 1000).toISOString(), every: TWO_HOURS, length: TWO_HOURS } });
+    return json({ updated: new Date(now()).toISOString(), ideas: svc.ideas, feed: svc.feed, counts: { ideas: svc.ideas.length, suggestions: 0, votes: 0, messages: 0, filtered: 0, round: { ideas: svc.feed.length, distinct: svc.feed.length, filtered: 0 } }, picked: svc.picked, built: svc.built, round: { next: svc.round?.state === 'open' ? null : new Date(now() + svc.next * 1000).toISOString(), every: HOUR, length: HOUR } });
   };
   const voteFile = () => json({ updated: new Date(now()).toISOString(), round: svc.round && { ...svc.round, ends: new Date(now() + svc.left * 1000).toISOString() } });
   file.body = given;
@@ -1859,10 +1967,12 @@ if (!skip.includes('sidebar')) {
   await going(page);
   let p = await untilPanel(page, (x) => x.state.live, 20);
   const round = [];
+  const ticks = [];
   const end = Date.now() + 14000;
   while (Date.now() < end) {
     p = await panel(page);
     if (round.at(-1) !== p.card) round.push(p.card);
+    ticks.push(await stripOf(page));
     await sleep(120);
   }
   check(`[waiting] real chat, and nobody's suggested anything yet: the cards are "Recently changed", the invitation and how to join in. No board, no vote, nothing made up`, p.state.live && p.state.waiting && round.includes('feed') && round.includes('how') && round.includes('changed') && !round.includes('board') && !round.includes('vote') && p.options.length === 0 && p.ideas.length === 0 && p.state.picked === '', S({ round, state: p.state }));
@@ -1874,7 +1984,12 @@ if (!skip.includes('sidebar')) {
     return { none: card.classList.contains('none'), text: card.querySelector('.so-none p')?.textContent ?? '', such: [...card.querySelectorAll('.so-such li')].map((li) => li.textContent), shown: seen(card.querySelector('.so-none')), stats: seen(card.querySelector('.so-stats')), rows: card.querySelectorAll('.so-rows li').length, over: card.scrollHeight - card.clientHeight };
   });
   check(`[waiting] with no ideas the card invites one: "Drop an idea in chat!", "Waiting for chat ideas. Suggest a new SF detail or an avatar ability", and a few of each to start from`, p.head === 'Drop an idea in chat!' && none.none && none.shown && /^Waiting for chat ideas\. Suggest a new SF detail or an avatar ability/.test(none.text) && none.such.length === 3 && none.such.some((x) => /dance/.test(x)) && none.such.some((x) => /Pier 7|Ferry Building/.test(x)) && !none.stats && none.rows === 0 && none.over <= 1 && p.smallest >= 1.7 && p.inside, S({ head: p.head, none, smallest: +p.smallest.toFixed(2) }));
-  check(`[timer] and says when the vote is: with two hours to go, "Next in 1h 59m" (not "119:45")`, /^The top three go to a vote\. Next in 1h 5\dm$/.test(p.foot), p.foot);
+  check(`[timer] and says when the vote is: most of an hour off, "Next in 59:4x"`, /^The top three go to a vote\. Next in 59:[34]\d$/.test(p.foot), p.foot);
+  check(
+    `[pill] the same time is at the end of the strip, whichever card is up: looked at ${ticks.length} times while the cards took their turns, "NEXT VOTE 59:4x" was there every time, in the same place`,
+    ticks.length >= 30 && ticks.every((x) => x.pill && /^NEXT VOTE 59:[34]\d$/.test(x.text) && x.state.form === 'next' && !x.closing && !x.pinned) && new Set(ticks.map((x) => x.card)).size >= 3 && new Set(ticks.map((x) => Math.round(x.box.x + x.box.w))).size === 1 && new Set(ticks.map((x) => Math.round(x.box.w))).size === 1,
+    S({ cards: [...new Set(ticks.map((x) => x.card))], texts: [...new Set(ticks.map((x) => x.text))], missing: ticks.filter((x) => !x.pill).length }),
+  );
   b = await bar(page);
   check(`[building] nothing's been picked in this round: "Building now" says what's being worked on, and that chat's vote is what it's waiting for`, !b.top.won && b.top.tag === 'BUILDING NOW' && b.top.title === 'Refining SF waterfront details' && b.top.note === 'Waiting for next 2h chat vote winner' && b.state.building.from === 'settings' && stacked(b), S(b.top));
   if (SHOTS) await shot(page, 12, 'sidebar-waiting');
@@ -1896,34 +2011,41 @@ if (!skip.includes('sidebar')) {
   ];
   await page.evaluate(() => stream.overlay.pin('board'));
   p = await untilPanel(page, (x) => x.card === 'board' && x.seen > 0.95 && x.ideas.length === 3, 10);
-  check(`[timer] the board says how long till the vote the same way: "Next vote in 1h 59m"`, /^3 ideas so far\. Next vote in 1h 5\dm$/.test(p.foot) && p.ideas[0].title === 'Teach the avatar to dance' && p.ideas[2].title === discreet('Add a bench outside 201 Spear St'), p.foot);
+  check(`[timer] the board says how long till the vote the same way: "Next vote in 59:4x"`, /^3 ideas so far\. Next vote in 59:[34]\d$/.test(p.foot) && p.ideas[0].title === 'Teach the avatar to dance' && p.ideas[2].title === discreet('Add a bench outside 201 Spear St'), p.foot);
   svc.next = 3725;
   p = await untilPanel(page, (x) => /1h 0\dm/.test(x.foot), 10, 50);
   svc.next = 3599;
   const under = await untilPanel(page, (x) => /59:\d\d$/.test(x.foot), 10, 50);
-  check(`[timer] an hour and a bit is "1h 02m"; under the hour it's minutes and seconds again ("59:${under.foot.slice(-2)}")`, /Next vote in 1h 0[12]m$/.test(p.foot) && /Next vote in 59:\d\d$/.test(under.foot), S([p.foot, under.foot]));
+  check(`[timer] a wait of an hour and a bit (a longer round than the stream's) is "1h 02m"; under the hour it's minutes and seconds again ("59:${under.foot.slice(-2)}")`, /Next vote in 1h 0[12]m$/.test(p.foot) && /Next vote in 59:\d\d$/.test(under.foot), S([p.foot, under.foot]));
   await page.evaluate(() => stream.overlay.pin(''));
 
-  // A two-hour vote.
+  // An hour's vote.
   const options = (a, b2, c) => [
     { n: 1, title: 'Teach the avatar to dance', votes: a },
     { n: 2, title: 'Add a few seagulls at Pier 7', votes: b2 },
     { n: 3, title: 'Add a bench outside 201 Spear St', votes: c },
   ];
   svc.round = { id: 1, state: 'open', opened: new Date(T0).toISOString(), options: options(0, 0, 0), total: 0, winner: null, outcome: null };
-  svc.left = 7185;
+  svc.left = 3585;
   p = await untilPanel(page, (x) => x.card === 'vote' && x.seen > 0.95 && x.options.length === 3, 15);
-  check(`[timer] a vote opens for two hours: its card comes up at once, and says "1h 59m left", and that nobody's voted yet`, p.card === 'vote' && /^Vote/.test(p.head) && /Type !1, !2 or !3 in chat/.test(p.sub) && /^No votes yet\. Be the first! 1h 5\dm left$/.test(p.foot) && p.options.every((o) => o.count === 0 && !o.lead) && p.smallest >= 1.7 && p.inside, S({ card: p.card, head: p.head, foot: p.foot }));
+  check(`[timer] a vote opens for an hour: its card comes up at once, and says "59:4x left", and that nobody's voted yet`, p.card === 'vote' && /^Vote/.test(p.head) && /Type !1, !2 or !3 in chat/.test(p.sub) && /^No votes yet\. Be the first! 59:[34]\d left$/.test(p.foot) && p.options.every((o) => o.count === 0 && !o.lead) && p.smallest >= 1.7 && p.inside, S({ card: p.card, head: p.head, foot: p.foot }));
   if (SHOTS) await shot(page, 13, 'sidebar-long-vote');
   const turns = [];
+  const during = [];
   const until2 = Date.now() + 16000;
   while (Date.now() < until2) {
     p = await panel(page);
     if (turns.at(-1) !== p.card) turns.push(p.card);
+    during.push(await stripOf(page));
     await sleep(100);
   }
   const others = turns.filter((c) => c !== 'vote');
-  check(`[vote] a vote with hours to go doesn't keep the panel to itself: it takes turns with the other cards (the vote, a card, the vote, the next card), and isn't yet "voting" as far as the whole screen goes`, turns.length >= 5 && turns.every((c, i) => i === 0 || (c === 'vote') !== (turns[i - 1] === 'vote')) && new Set(others).size >= 2 && !p.voting && p.state.round?.open, S(turns));
+  check(
+    `[pill] and while its card is away the clock isn't: "VOTE CLOSING 59:xx · !1 !2 !3" at the end of the strip every time it was looked at (${during.length} times), not yet marked, the vote not yet pinned`,
+    during.length >= 30 && during.every((x) => x.pill && /^VOTE CLOSING 59:[0-4]\d · !1 !2 !3$/.test(x.text) && x.state.form === 'vote' && !x.closing && !x.pinned) && during.some((x) => x.card !== 'vote') && during.some((x) => x.card === 'vote'),
+    S({ texts: [...new Set(during.map((x) => x.text))].slice(0, 4), missing: during.filter((x) => !x.pill).length, pinned: during.filter((x) => x.pinned).length }),
+  );
+  check(`[vote] a vote with most of an hour to go doesn't keep the panel to itself: it takes turns with the other cards (the vote, a card, the vote, the next card), and isn't yet "voting" as far as the whole screen goes`, turns.length >= 5 && turns.every((c, i) => i === 0 || (c === 'vote') !== (turns[i - 1] === 'vote')) && new Set(others).size >= 2 && !p.voting && p.state.round?.open, S(turns));
   svc.round = { ...svc.round, options: options(4, 9, 2), total: 15 };
   svc.left = 3000;
   await page.evaluate(() => stream.overlay.pin('vote'));
@@ -1942,6 +2064,8 @@ if (!skip.includes('sidebar')) {
   p = await panel(page);
   // (Four minutes are left when the service is read, so in the frame it's read in the line says "4:00", and "3:59" from the next.)
   check(`[vote] in its last five minutes the vote has the panel to itself, as a short one always does ("3:5x left")`, p.voting && held.join() === 'vote' && /^15 votes so far\. (?:4:00|3:[45]\d) left$/.test(p.foot), S({ held, foot: p.foot, voting: p.voting }));
+  let tk = await stripOf(page);
+  check(`[vote] it's pinned (the cards that were taking turns with it get none), and the clock is marked: "VOTE CLOSING 3:5x · !1 !2 !3"`, tk.pinned && tk.card === 'vote' && tk.pill && tk.closing && tk.state.closing && /^VOTE CLOSING (?:4:00|3:[45]\d) · !1 !2 !3$/.test(tk.text), S({ pinned: tk.pinned, text: tk.text, closing: tk.closing }));
 
   // It closes: what chat picked is said at the top.
   svc.round = { ...svc.round, state: 'closed', winner: 2, outcome: 'building' };
@@ -1949,10 +2073,19 @@ if (!skip.includes('sidebar')) {
   b = await untilBar(page, (x) => x.top.won, 10, 40);
   const pickedAt = new Date(svc.picked.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase().replace(/\s+/g, ' ');
   check(`[building] chat's vote is won: "Building now" has the winner, "WON CHAT VOTE • QUEUED FOR CODEX", and when it was picked with how many votes`, b.top.won && b.top.tag === 'WON CHAT VOTE • QUEUED FOR CODEX' && b.top.title === 'Add a few seagulls at Pier 7' && b.top.note === `Picked ${pickedAt} · 9 votes of 15` && /^Picked \d{1,2}:\d\d [ap]m · 9 votes of 15$/.test(b.top.note) && b.state.building.from === 'chat' && b.state.building.state === 'queued' && b.chat.picked === 'Add a few seagulls at Pier 7' && stacked(b) && b.clipped.length === 0 && b.smallest >= 1.7, S(b.top));
+  // And it's what's up next, along the top.
+  tk = await untilStrip(page, (x) => x.queue.items[0]?.from === 'chat', 5);
+  const after = tk.queue.items.slice(1);
+  check(`[queue] and it's first in "Up next" along the top, said to be from chat, with the passes to come after it; the vote's result still has the panel, and the clock is on to the next vote`, tk.items[0] === 'Add a few seagulls at Pier 7 (from chat)' && tk.queue.items[0].text === tk.items[0] && after.length >= 2 && after.every((i) => i.from === 'pass' && queuePass(i.text) === i.text) && tk.words.startsWith(`${UP_NEXT} Add a few seagulls at Pier 7 (from chat)`) && tk.pinned && tk.card === 'vote' && tk.pill && /^NEXT VOTE 59:\d\d$/.test(tk.text) && !tk.closing, S({ items: tk.items, queue: tk.queue.items, text: tk.text, pinned: tk.pinned }));
+  svc.picked = { ...svc.picked, summary: 'Seagulls at Pier 7' };
+  tk = await untilStrip(page, (x) => /^Seagulls/.test(x.items[0] ?? ''), 5);
+  check(`[queue] in the service's own short form of it, when it gives one: "Seagulls at Pier 7 (from chat)"`, tk.items[0] === 'Seagulls at Pier 7 (from chat)' && tk.items.length >= 1 && tk.queue.items.length === after.length + 1, S(tk.items));
   if (SHOTS) await shot(page, 14, 'sidebar-won');
   svc.round = null;
   svc.picked = { ...svc.picked, state: 'held' };
   b = await untilBar(page, (x) => /HOST/.test(x.top.tag), 10, 40);
+  tk = await untilStrip(page, (x) => x.queue.items.every((i) => i.from === 'pass'), 5);
+  check(`[queue] a pick that's waiting for the host's OK isn't said to be up next: only what's queued to be built is`, tk.queue.items.length === after.length && tk.queue.items.every((i) => i.from === 'pass') && !/chat/.test(tk.words) && !tk.pinned, S(tk.items));
   check(`[building] a winner that needs Matt's say isn't called building: "WON CHAT VOTE • WAITING FOR HOST OK"`, b.top.tag === 'WON CHAT VOTE • WAITING FOR HOST OK' && b.top.title === 'Add a few seagulls at Pier 7' && b.top.won, S(b.top));
   svc.picked = { ...svc.picked, state: 'building' };
   b = await untilBar(page, (x) => /BUILDING NOW/.test(x.top.tag), 10, 40);
@@ -1960,27 +2093,47 @@ if (!skip.includes('sidebar')) {
   svc.picked = { title: 'Add a bench outside 201 Spear St', state: 'queued', votes: 3, total: 4, round: 1, at: new Date(now()).toISOString() };
   b = await untilBar(page, (x) => /bench/.test(x.top.title), 10, 40);
   check(`[privacy] a winner with a door number in it is shown without the number`, b.top.title === discreet('Add a bench outside 201 Spear St') && !/\b201\b/.test(b.every) && addresses({ page: b.every, drawn: [], said: '' }).length === 0, b.top.title);
+  await sleep(600);
+  tk = await stripOf(page);
+  check(`[privacy] and it isn't put in "Up next" at all, with or without it: the strip has only the waterfront's public places`, tk.queue.items.length === after.length && tk.queue.items.every((i) => i.from === 'pass' && queuePass(i.text) === i.text) && !/201|Spear|bench|chat/i.test(tk.words), tk.words);
   svc.picked = { title: 'Add a ping pong table in the 17th floor office', state: 'queued', votes: 3, total: 4, round: 1, at: new Date(now()).toISOString() };
   b = await untilBar(page, (x) => !x.top.won, 10, 40);
   check(`[privacy] and one about upstairs isn't shown: it's back to what's being worked on`, !b.top.won && b.top.title === D.building.label && !/17th|ping pong|office/i.test(b.every), S(b.top));
+  await sleep(600);
+  tk = await stripOf(page);
+  check(`[privacy] nor is it up next: nothing of upstairs is anywhere in the strip`, tk.queue.items.every((i) => i.from === 'pass') && !/17th|ping pong|office|floor|chat/i.test(tk.words), tk.words);
   // The host's word over chat's.
   svc.picked = { title: 'Add a few seagulls at Pier 7', state: 'queued', votes: 9, total: 15, round: 1, at: new Date(now()).toISOString() };
   b = await untilBar(page, (x) => x.top.title === 'Add a few seagulls at Pier 7', 10, 40);
   file.body = { ...given, building: { ...tracked.building, title: 'Teach the avatar to dance', state: 'building' } };
   b = await untilBar(page, (x) => x.top.title === 'Teach the avatar to dance', 10, 40);
   check(`[building] a title in sidebar.json is said over chat's pick`, b.top.title === 'Teach the avatar to dance' && b.top.tag === 'WON CHAT VOTE • BUILDING NOW' && b.state.building.from === 'host', S(b.top));
+  tk = await untilStrip(page, (x) => x.queue.items.every((i) => i.from === 'pass'), 5);
+  check(`[queue] and what's being built now isn't what's up next`, tk.queue.items.every((i) => i.from === 'pass') && !/dance|seagulls/i.test(tk.words), tk.words);
   file.body = given;
   b = await untilBar(page, (x) => x.top.title === 'Add a few seagulls at Pier 7', 10, 40);
+  // The host's own list of what's coming up.
+  file.body = { ...given, queue: ['Pier 39 entrance', '201 Spear lobby', 'the 17th floor office', 'Elevator doors', 'Spear St entrance', 'Ferry Building clock tower', 7, null] };
+  tk = await untilStrip(page, (x) => x.queue.items.some((i) => /entrance/.test(i.text)), 10);
+  const before = await bar(page);
+  check(`[queue] a "queue" in sidebar.json is the list of what's coming, after chat's pick: read while it's live, no reload`, J(tk.queue.items.map((i) => i.text)) === J(['Add a few seagulls at Pier 7 (from chat)', 'Pier 39 entrance', 'Ferry Building clock tower']) && tk.items[0] === 'Add a few seagulls at Pier 7 (from chat)', S(tk.queue.items));
+  check(`[privacy] of the host's lines, the ones with an address, a street's doorway or anything of upstairs aren't shown: checked the same as anybody's, twice, and for words that aren't a public place's`, !/201|Spear|17th|office|Elevator|floor/i.test(tk.words) && tk.queue.items.slice(1).every((i) => queuePass(i.text) === i.text) && addresses({ page: tk.words, drawn: [], said: '' }).length === 0, tk.words);
+  check(`[building] and none of it touches "Building now": the top of the panel is as it was`, J(before.top) === J(b.top) && before.top.title === 'Add a few seagulls at Pier 7' && before.top.tag === 'WON CHAT VOTE • QUEUED FOR CODEX', S(before.top));
+  file.body = given;
+  tk = await untilStrip(page, (x) => !x.queue.items.some((i) => /entrance/.test(i.text)), 10);
+  check(`[queue] the list taken out of the file, it's back to the passes the walk comes to next`, tk.queue.items.length === after.length + 1 && J(tk.queue.items.slice(1)) === J(after), S(tk.queue.items));
   // An old pick isn't news.
-  svc.picked = { ...svc.picked, at: new Date(now() - (2 * TWO_HOURS + 60) * 1000).toISOString() };
+  svc.picked = { ...svc.picked, at: new Date(now() - (2 * HOUR + 60) * 1000).toISOString() };
   b = await untilBar(page, (x) => !x.top.won, 10, 40);
   check(`[building] a pick from before the last round isn't said to be building now (a demo's "picked" winner, left lying, never is)`, !b.top.won && b.top.tag === 'BUILDING NOW' && b.top.title === D.building.label && b.top.note === D.building.status && b.chat.picked === '', S(b.top));
-  svc.picked = { ...svc.picked, at: new Date(now() - (2 * TWO_HOURS - 600) * 1000).toISOString() };
+  svc.picked = { ...svc.picked, at: new Date(now() - (2 * HOUR - 600) * 1000).toISOString() };
   b = await untilBar(page, (x) => x.top.won, 10, 40);
   check(`[building] (one from this round, or the one before with its build not yet due to be replaced, is)`, b.top.won && b.top.title === 'Add a few seagulls at Pier 7');
   // The service stops.
   svc.on = false;
   b = await untilBar(page, (x) => !x.chat.live, 20);
+  tk = await untilStrip(page, (x) => !x.pill, 5);
+  check(`[pill] with it the clock goes, and chat's pick from "Up next": what's left is the passes to come`, !tk.pill && !tk.state.on && tk.queue.items.length === after.length && tk.queue.items.every((i) => i.from === 'pass'), S({ pill: tk.state, items: tk.items }));
   check(`[building] the chat service stops (its files stop changing): what it picked isn't shown either, only what's being worked on`, !b.chat.live && !b.top.won && b.top.title === D.building.label && b.support.sum === '$0 / $500 mo' && stacked(b), S(b.top));
   check(`[sidebar] nothing went wrong in any of that`, fine(t.errors).length === 0 && outside(t.asked).length === 0, S([...fine(t.errors), ...outside(t.asked)].slice(0, 5)));
   await t.ctx.close();
@@ -1999,9 +2152,205 @@ if (!skip.includes('sidebar')) {
     const sq = b.qr ? b.qr.box.w / b.qr.squares : 0;
     seenCode = await scan(t.page);
     onScreen = await smear(t.page);
+    const sv = await look(t.page);
+    check(`[pill] ${what} the strip is the same picture, smaller: "VOTE CLOSING 3:xx · !1 !2 !3" inside it, marked, clear of what's up next, nothing under 1.7 hundredths of the frame`, sv.pill.seen && sv.pill.closing && /^VOTE CLOSING 3:[12]\d · !1 !2 !3$/.test(sv.pill.text) && sv.pill.box.x + sv.pill.box.w <= sv.banner.box.x + sv.banner.box.w - 4 && sv.banner.line <= sv.pill.box.x - 4 && !sv.banner.cut && sv.banner.items.length >= 1 && sv.pill.type >= 1.7 * hundredth(w, h) - 0.05 && sv.banner.small >= 1.7 * hundredth(w, h) - 0.05 && sv.o.votePinned, S({ pill: sv.pill, strip: sv.banner }));
     check(`[sidebar] ${what}, with a notice and a vote up: the top, the notice, the vote and the support card all there, one under the other, nothing on top of anything, the three surfaces as plain as at 1080p; the code's squares still whole pixels (${sq}), and none smeared on the screen`, stacked(b) && zoned(b) && b.card.name === 'vote' && b.card.over <= 1 && b.smallest >= 1.7 && Number.isInteger(+sq.toFixed(3)) && sq >= 2 && seenCode.grey === 0 && onScreen.grey === 0 && seenCode.dark === squaresOf(D.support.url) && b.support.sum === '$0 / $500 mo', S({ top: b.top.box, notice: b.notice.box, deck: b.deck, support: b.support.box, panel: b.panel, card: b.card, smallest: +b.smallest.toFixed(2), sq }));
     await t.ctx.close();
   }
+}
+
+// ------------------------------------------------------------------ the strip's clock, kept steady; a vote between two; pinned to its end
+
+if (!skip.includes('strip')) {
+  // The chat service as it really is. Its files are written every so often and read more often than that, so most
+  // readings are of a file that's a while old: on the stream, written every five seconds on a quiet chat and read every
+  // two; here, at the quick pace, every second and a half and every third of a second (the same five to one). The times
+  // in them are real ones, as the service's are, and what's in a file is what was so when it was written.
+  const WRITE = 1500;
+  const began = Date.now();
+  const iso = (ms) => new Date(ms).toISOString();
+  const svc = {
+    next: began + 2650e3,
+    round: null,
+    // (The one idea of the round before, picked with no vote: server/chat/service.mjs.)
+    picked: { title: 'Teach the avatar to dance', summary: 'Avatar dance', state: 'queued', votes: 0, total: 0, round: 1, at: iso(began - 60e3), alone: true },
+    ideas: [{ id: 'c2', title: 'Add a few seagulls at Pier 7', source: 'chat', points: 2, supporters: 2, votes: 0 }],
+  };
+  const file = { at: 0, ideas: null, vote: null };
+  const written = () => {
+    const at = began + Math.floor((Date.now() - began) / WRITE) * WRITE;
+    if (at !== file.at) {
+      file.at = at;
+      file.ideas = { updated: iso(at), ideas: svc.ideas, feed: [{ id: 'c2', summary: 'Seagulls at Pier 7', count: 2 }], counts: { ideas: svc.ideas.length, suggestions: 2, votes: 0, messages: 4, filtered: 0, round: { ideas: 1, distinct: 1, filtered: 0 } }, picked: svc.picked, built: [], round: { next: svc.round?.state === 'open' ? null : iso(svc.next), every: 3600, length: 3600 } };
+      file.vote = { updated: iso(at), round: svc.round };
+    }
+    return file;
+  };
+  const t = await open('stream=1&pace=brisk&from=pier-9', { routes: { '**/stream/ideas.json': () => json(written().ideas), '**/stream/vote.json': () => json(written().vote) } });
+  const { page } = t;
+  await going(page);
+  let x = await untilStrip(page, (y) => y.pill && y.queue.items.length > 0, 20);
+  const top = await bar(page);
+  check(`[queue] the one idea of a round, picked with no vote, is first in "Up next": "Avatar dance (from chat)", then the passes to come; and at the top of the panel as any pick is`, x.items[0] === 'Avatar dance (from chat)' && x.queue.items[0].from === 'chat' && x.queue.items.slice(1).every((i) => i.from === 'pass' && queuePass(i.text) === i.text) && x.queue.items.length >= 3 && top.top.won && top.top.title === 'Teach the avatar to dance' && /^Picked \d{1,2}:\d\d [ap]m$/.test(top.top.note), JSON.stringify({ items: x.items, top: top.top }));
+  // (No shows of its own meanwhile: the one below is asked for.)
+  await page.evaluate(() => (stream._showAt = Infinity));
+
+  // ---- The time to the next vote, watched for eight seconds, many times a second.
+  await page.evaluate(() => stream.overlay.pin('feed'));
+  await sleep(2500);
+  let seen = [];
+  let end = Date.now() + 8000;
+  while (Date.now() < end) {
+    seen.push(await stripOf(page));
+    await sleep(40);
+  }
+  const ups = (list) => list.filter((y, i) => i > 0 && seconds(y.text) > seconds(list[i - 1].text)).length;
+  const backs = (list) => list.filter((y, i) => i > 0 && y.state.left > list[i - 1].state.left + 0.02).length;
+  const first = seen[0];
+  const last = seen.at(-1);
+  const ran = last.at - first.at;
+  const fell = first.state.left - last.state.left;
+  // (How far the page's time is from the real one: never early, and late by no more than one reading and the time it takes to fetch.)
+  const late = last.state.left - (svc.next - last.wall) / 1000;
+  check(
+    `[timer] the clock only counts down: read ${seen.length} times in ${ran.toFixed(1)} s from files up to a second and a half old, "NEXT VOTE ${first.state.text.slice(-5)}" to "${last.state.text.slice(-5)}", it never once stepped back up (it used to, with every reading of a file some seconds old)`,
+    seen.length >= 60 && seen.every((y) => y.pill && y.state.form === 'next' && /^NEXT VOTE 4[0-4]:\d\d$/.test(y.text)) && ups(seen) === 0 && backs(seen) === 0 && new Set(seen.map((y) => y.text)).size >= 7,
+    JSON.stringify({ ups: ups(seen), backs: backs(seen), texts: [...new Set(seen.map((y) => y.text))] }),
+  );
+  check(`[timer] and it keeps time: ${fell.toFixed(2)} s counted off in ${ran.toFixed(2)} s, ${late.toFixed(2)} s behind the service's own clock and never ahead of it`, near(fell, ran, 0.2) && late > -0.3 && late < 0.9, JSON.stringify({ fell, ran, late }));
+  check(
+    `[queue] and what's up next doesn't scroll or take turns: through those ${ran.toFixed(0)} seconds every line of it stayed where it was (${first.items.join(' · ')}), and the clock's box didn't move as its figures changed`,
+    first.items.length >= 2 && seen.every((y) => J(y.items) === J(first.items) && J(y.places) === J(first.places) && y.moving === 0 && y.strip) && new Set(seen.map((y) => `${Math.round(y.box.x)} ${Math.round(y.box.w)}`)).size === 1,
+    JSON.stringify({ items: first.items, places: [...new Set(seen.map((y) => J(y.places)))], moving: seen.filter((y) => y.moving).length, boxes: [...new Set(seen.map((y) => `${Math.round(y.box.x)} ${Math.round(y.box.w)}`))] }),
+  );
+  const feet = seen.filter((y) => y.card === 'feed' && /Next in/.test(y.foot));
+  check(`[timer] the card in the panel says the same time as the strip, to the second, every time (${feet.length} looked at)`, feet.length >= 30 && feet.every((y) => y.foot.endsWith(` ${y.text.replace('NEXT VOTE ', '')}`)), JSON.stringify(feet.filter((y) => !y.foot.endsWith(` ${y.text.replace('NEXT VOTE ', '')}`)).slice(0, 3).map((y) => [y.foot, y.text])));
+  await page.evaluate(() => stream.overlay.pin(''));
+
+  // ---- A vote between two, opened while "Recently changed" has the whole screen, with a little over five minutes to go.
+  await page.evaluate(() => (stream._showAt = 0));
+  x = await untilStrip(page, (y) => y.doing === 'showing' && y.show && y.stage, 120, 40);
+  const showing = x.doing === 'showing' && x.stage;
+  const shows = await page.evaluate(() => stream.stats.shows);
+  const two = [
+    { n: 1, title: 'Add a few seagulls at Pier 7', votes: 3 },
+    { n: 2, title: 'Add a patch of fog at the Ferry Building', votes: 1 },
+  ];
+  const ends = Date.now() + (HOLD + 3.6) * 1000;
+  svc.round = { id: 2, state: 'open', opened: iso(Date.now()), ends: iso(ends), options: two, total: 4, winner: null, outcome: null };
+  seen = [];
+  end = Date.now() + 9500;
+  while (Date.now() < end) {
+    seen.push(await stripOf(page));
+    await sleep(40);
+  }
+  const voteSeen = seen.filter((y) => y.state.form === 'vote');
+  const flip = voteSeen.findIndex((y) => y.pinned);
+  const early = flip > 0 ? voteSeen.slice(0, flip) : [];
+  const pinnedFrom = flip >= 0 ? voteSeen.slice(flip) : [];
+  const flips = voteSeen.filter((y, i) => i > 0 && y.pinned !== voteSeen[i - 1].pinned).length;
+  check(
+    `[pill] a vote between two: the clock says "VOTE CLOSING 5:0x · !1 !2", only the two there are (no "!3")`,
+    voteSeen.length >= 60 && voteSeen.every((y) => y.pill && /^VOTE CLOSING (?:5:0[0-3]|4:5\d) · !1 !2$/.test(y.text) && y.state.options === '!1 !2' && !/!3/.test(y.text)) && /^VOTE CLOSING 5:0[0-3] · !1 !2$/.test(voteSeen[0]?.text ?? ''),
+    JSON.stringify([...new Set(voteSeen.map((y) => y.text))]),
+  );
+  check(
+    `[pill] while "Recently changed" has the whole screen, the strip and the map are put away and the clock isn't: it's laid over it, where it always is (${early.filter((y) => y.stage).length} looks)`,
+    showing && early.filter((y) => y.stage && y.show).length >= 5 && early.filter((y) => y.stage).every((y) => y.pill && y.over && !y.strip && !y.closing) && seen.filter((y) => y.stage).every((y) => y.pill),
+    JSON.stringify({ showing, early: early.length, staged: early.filter((y) => y.stage).length, strip: early.filter((y) => y.stage && y.strip).length }),
+  );
+  const at = pinnedFrom[0];
+  const cut = pinnedFrom.filter((y) => y.at > (at?.at ?? 0) + 1.6);
+  check(
+    `[vote] with five minutes to go the vote is pinned: once, at "${at?.text.slice(13, 17)}", and it stays pinned (the reading of a file a second old doesn't unpin it for a moment), the clock marked from then on`,
+    flip > 0 && flips === 1 && early.length >= 5 && early.every((y) => !y.pinned && !y.closing) && early.slice(0, -1).every((y) => !y.voting) && pinnedFrom.length >= 30 && pinnedFrom.every((y) => y.pinned && y.voting && y.closing) && at.state.left <= HOLD + 0.01 && at.state.left > HOLD - 0.5 && ups(voteSeen) === 0 && backs(voteSeen) === 0,
+    JSON.stringify({ flip, flips, at: at?.state, ups: ups(voteSeen), backs: backs(voteSeen), early: early.length, held: pinnedFrom.length, odd: voteSeen.filter((y) => y.pinned !== y.closing || y.pinned !== y.voting).length }),
+  );
+  check(
+    `[vote] and "Recently changed", which had the whole screen, gives it back at once: the vote's card is under it. The walk goes on, and that show isn't counted as shown`,
+    showing && flip > 0 && voteSeen[flip - 1].stage && cut.length >= 10 && cut.every((y) => !y.stage && !y.show && y.doing !== 'showing' && y.card === 'vote' && y.strip) && (await page.evaluate(() => stream.stats.shows)) === shows,
+    JSON.stringify({ before: voteSeen[flip - 1]?.stage, after: cut.filter((y) => y.stage || y.doing === 'showing').length, cards: [...new Set(cut.map((y) => y.card))], shows }),
+  );
+  let p = await untilPanel(page, (y) => y.card === 'vote' && y.seen > 0.95, 5);
+  check(`[vote] its card has the two ideas as !1 and !2, and says "Type !1 or !2 in chat"`, p.options.length === 2 && p.options.map((o) => o.n).join() === '!1,!2' && p.sub === 'Type !1 or !2 in chat' && p.options[0].count === 3 && p.options[0].lead && /^4 votes so far\. 4:5\d left$/.test(p.foot) && p.smallest >= 1.7 && p.inside, JSON.stringify({ sub: p.sub, options: p.options, foot: p.foot }));
+  if (SHOTS) await shot(page, 15, 'strip-vote-closing');
+
+  // ---- To its end: the last seconds, the count, the result. Nothing else has the panel, and the clock is never away.
+  await page.evaluate(() => (stream._showAt = 0));
+  svc.round = { ...svc.round, ends: iso(Date.now() + 5500) };
+  seen = [];
+  end = Date.now() + 9000;
+  while (Date.now() < end) {
+    seen.push(await stripOf(page));
+    await sleep(40);
+  }
+  const counted = seen.filter((y) => /^VOTE CLOSING 0:00/.test(y.text)).length;
+  svc.round = { ...svc.round, state: 'closed', winner: 1, outcome: 'building' };
+  svc.picked = { title: 'Add a few seagulls at Pier 7', summary: 'Seagulls at Pier 7', state: 'queued', votes: 3, total: 4, round: 2, at: iso(Date.now()) };
+  svc.next = Date.now() + 3600e3;
+  end = Date.now() + 6000;
+  const closed = [];
+  while (Date.now() < end) {
+    closed.push(await stripOf(page));
+    await sleep(40);
+  }
+  const all = [...seen, ...closed];
+  const result = closed.filter((y) => y.state.form === 'next');
+  check(
+    `[vote] it's pinned to the end: through its last seconds, the count ("0:00", ${counted} looks) and the result, ${all.length} looks in all, the card was the vote's every time; and until it closed nothing took the whole screen, though "Recently changed" was due`,
+    all.length >= 150 && all.every((y) => y.pinned && y.card === 'vote') && seen.every((y) => !y.stage && !y.show && y.doing !== 'showing') && counted >= 10 && result.length >= 20,
+    JSON.stringify({ unpinned: all.filter((y) => !y.pinned).length, cards: [...new Set(all.map((y) => y.card))], staged: seen.filter((y) => y.stage).length, counted, result: result.length }),
+  );
+  check(
+    `[pill] and the clock was there every time: closing, then counted down to "0:00", then on to the next vote ("NEXT VOTE 59:5x") with the mark off`,
+    all.every((y) => y.pill && y.state.on) && ups(seen) === 0 && seen.some((y) => /^VOTE CLOSING 0:0[1-5] · !1 !2$/.test(y.text) && y.closing) && result.every((y) => /^NEXT VOTE (?:60:00|59:5\d)$/.test(y.text) && !y.closing) && ups(result) === 0,
+    JSON.stringify({ away: all.filter((y) => !y.pill).length, texts: [...new Set(all.map((y) => y.text))].slice(-6) }),
+  );
+  x = closed.at(-1);
+  check(`[queue] what won is up next, first in the strip: "Seagulls at Pier 7 (from chat)"`, x.items[0] === 'Seagulls at Pier 7 (from chat)' && x.queue.items[0].from === 'chat' && x.queue.items.slice(1).every((i) => i.from === 'pass'), JSON.stringify(x.items));
+  if (SHOTS) await shot(page, 16, 'strip-chat-picked');
+  // The service takes the result away: the cards have their turns again.
+  svc.round = null;
+  x = await untilStrip(page, (y) => !y.pinned, 6);
+  const turns = [];
+  end = Date.now() + 12000;
+  while (Date.now() < end) {
+    const y = await stripOf(page);
+    if (turns.at(-1) !== y.card) turns.push(y.card);
+    seen.push(y);
+    await sleep(80);
+  }
+  check(`[vote] with the result taken away it's unpinned, and the cards take their turns again (${turns.join(', ')}); the clock still there`, !x.pinned && new Set(turns).size >= 2 && !turns.includes('vote') && seen.every((y) => y.pill), JSON.stringify({ turns, pinned: x.pinned }));
+
+  // ---- The service's files not there for a moment (a build of the game empties the folder they're in), in a vote's last minutes.
+  svc.round = { id: 3, state: 'open', opened: iso(Date.now()), ends: iso(Date.now() + 200e3), options: two, total: 4, winner: null, outcome: null };
+  x = await untilStrip(page, (y) => y.pinned && y.state.form === 'vote', 6);
+  const was = x.pinned && x.card === 'vote';
+  await page.route('**/stream/ideas.json', (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' }));
+  await page.route('**/stream/vote.json', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><p>hello' }));
+  seen = [];
+  end = Date.now() + 900;
+  while (Date.now() < end) {
+    seen.push(await stripOf(page));
+    await sleep(40);
+  }
+  await page.unroute('**/stream/ideas.json');
+  await page.unroute('**/stream/vote.json');
+  await page.route('**/stream/ideas.json', (route) => route.fulfill(json(written().ideas)));
+  await page.route('**/stream/vote.json', (route) => route.fulfill(json(written().vote)));
+  end = Date.now() + 2500;
+  while (Date.now() < end) {
+    seen.push(await stripOf(page));
+    await sleep(40);
+  }
+  check(
+    `[vote] the service's files gone for a moment in a vote's last minutes (a build of the game does that: three readings running find nothing): the vote stays pinned and the clock goes on counting, with no step back when they return`,
+    was && seen.length >= 40 && seen.every((y) => y.pinned && y.card === 'vote' && y.pill && y.closing && /^VOTE CLOSING 3:[012]\d · !1 !2$/.test(y.text)) && ups(seen) === 0 && backs(seen) === 0,
+    JSON.stringify({ was, unpinned: seen.filter((y) => !y.pinned).length, away: seen.filter((y) => !y.pill).length, ups: ups(seen), texts: [...new Set(seen.map((y) => y.text))].slice(0, 8) }),
+  );
+  const s = await look(page);
+  check(`[strip] nothing went wrong in any of that, and nothing was asked of anywhere else`, fine(t.errors).length === 0 && s.stats.errors.length === 0 && outside(t.asked).length === 0, JSON.stringify([...fine(t.errors), ...s.stats.errors, ...outside(t.asked)].slice(0, 5)));
+  await t.ctx.close();
 }
 
 // ------------------------------------------------------------------ host mode
@@ -2175,7 +2524,7 @@ if (!skip.includes('broken')) {
   await sleep(2500);
   s = await look(t.page);
   check(`[broken] an empty feed: no panel, nothing over the walk`, !s.side.box && !s.show.box && !s.next.shown && near(s.canvas.w, 1280, 1) && fine(t.errors).length === 0 && s.stats.errors.length === 0, JSON.stringify({ side: s.side.box, canvas: s.canvas }));
-  check(`[broken] the strip then runs the whole width of the walk, and the map is still in its corner`, s.banner.seen && near(s.banner.box.w, 1280, 2) && s.banner.text === STREAM_BANNER_TEXT && s.map.seen && s.map.box.x < 1280 * 0.04 && s.map.box.y + s.map.box.h > 720 * 0.95, JSON.stringify({ banner: s.banner.box, map: s.map.box }));
+  check(`[broken] the strip then runs the whole width of the walk, and the map is still in its corner`, s.banner.seen && near(s.banner.box.w, 1280, 2) && s.banner.tag === UP_NEXT && s.banner.items.join() === 'Bocce courts,Harry Bridges Plaza,Ferry Building' && !s.pill.seen && s.map.seen && s.map.box.x < 1280 * 0.04 && s.map.box.y + s.map.box.h > 720 * 0.95, JSON.stringify({ banner: s.banner.box, map: s.map.box }));
   await t.ctx.close();
 }
 
@@ -2202,11 +2551,11 @@ if (!skip.includes('normal')) {
     lens: game.camera.fov,
     hush: typeof window.__hush,
     signs: [...window.__drawn].filter((t) => /\b201\b/.test(t)),
-    map: !!document.querySelector('.so-map, .so-banner'),
+    map: !!document.querySelector('.so-map, .so-banner, .so-pill'),
   }));
   check(`[normal] without ?stream=1: the start screen, your choice remembered, and no stream`, n.menu > 0 && n.stream === 'undefined' && n.game === 'undefined' && !/\bstream\b/.test(n.body) && !n.over && n.start === 'street' && n.kept === null, JSON.stringify(n));
   check(`[normal] the game has the whole window and its own lens; the TV and the narrator are there, and bocce is yours to throw`, n.wide === 1280 && n.lens === 50 && n.tv === 'function' && n.narrator && n.auto === false, JSON.stringify(n));
-  check(`[normal] none of the stream's code or files is fetched`, !t.asked.some((u) => /\/stream\/|\/Stream[-.]|stream\.css|Overlay|Tour[-.]|Nav[-.]|Minimap|Discreet/.test(u.slice(ORIGIN.length))), JSON.stringify(t.asked.filter((u) => /stream/i.test(u.slice(ORIGIN.length))).slice(0, 4)));
+  check(`[normal] none of the stream's code or files is fetched`, !t.asked.some((u) => /\/stream\/|\/Stream[-.]|stream\.css|Overlay|Tour[-.]|Nav[-.]|Minimap|Discreet|Queue[-.]|\/scripts\/building\//.test(u.slice(ORIGIN.length))), JSON.stringify(t.asked.filter((u) => /stream/i.test(u.slice(ORIGIN.length))).slice(0, 4)));
   check(`[normal] and the street's signs are as they were: the stream's rule about door numbers is the stream's alone`, n.hush === 'undefined' && n.signs.includes('201 SPEAR') && !n.map, JSON.stringify({ hush: n.hush, signs: n.signs }));
   // And the keys are yours.
   const at = await page.evaluate(() => [game.players[game.localSide].walk.pos.x, game.players[game.localSide].walk.pos.z]);

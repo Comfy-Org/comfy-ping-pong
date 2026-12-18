@@ -2,12 +2,15 @@
 // few plain rules, suggestions go on a scoreboard with like put with like, the top three are voted on, and a winner
 // is built without asking only if it passes every check, at most a few times a day. Nobody's name is kept or shown,
 // no address or anything of upstairs is ever put on the screen. Chat can ask for things for the street and for
-// abilities for the avatar ([avatar]). Chat is read from every platform the stream is on, and it all goes the same
+// abilities for the avatar ([avatar]). When a round is due it goes by how many ideas there are ([rounds]): none, and
+// the next is a whole hour on, with the time the page counts down to never jumping; one, and it's chat's pick with no
+// vote, by the same checks and the same brief as a winner; two, a vote between them; more, the top three.
+// Chat is read from every platform the stream is on, and it all goes the same
 // way ([youtube], [platforms], [fanin]). Nothing here connects to Twitch, to YouTube, to Codex or to anywhere but the
 // decision model: the Twitch reader ([sources]) and the YouTube reader ([youtube]) are checked against stand-ins for
 // Twitch and for YouTube that run here, and nothing anybody really typed is in this file.
 //
-//   node tests/chat-test.mjs [--skip=model,rules,ideas,avatar,vote,winner,builder,service,scale,load,sources,youtube,platforms,fanin,wire]
+//   node tests/chat-test.mjs [--skip=model,rules,ideas,avatar,vote,winner,builder,service,rounds,scale,load,sources,youtube,platforms,fanin,wire]
 //
 // [model] needs the decision model answering at JEV_URL (`scripts/jev-local.sh serve`): it puts the hand-labelled
 // sample set (tests/chat-samples.jsonl) through it and prints how it did, on the half the bands were tuned on ("dev")
@@ -439,6 +442,31 @@ if (!skip.includes('vote')) {
   check(`[vote] no votes: no winner`, r.close(90e3).winner === null);
   const saved = JSON.parse(J(r.save()));
   check(`[vote] and it can be carried on from after a restart`, new Rounds(saved, settings).n === 1 && new Rounds(saved, settings).round.state === 'closed');
+  // Nothing to vote between: on to the next round, a whole wait at a time.
+  r = new Rounds(null, settings);
+  r.due(0);
+  const none = r.pass(300e3);
+  const first = r.nextAt;
+  r.pass(600e3 + 400);
+  const second = r.nextAt;
+  check(`[vote] a round that's due with nothing to vote on is passed over: the next is a whole wait on from when this one was due, however late the look`, none === 0 && r.n === 0 && first === 600e3 && second === 900e3 && !r.due(899e3) && r.due(900e3), J({ none, first, second }));
+  r.pass(900e3 + 2.5 * 300e3);
+  check(`[vote] stopped a while and started again, it's the next one that's still to come, on the same clock (not one a minute off, and not five in a row)`, r.nextAt === 1800e3 && (r.nextAt - 300e3) % 300e3 === 0, `${r.nextAt}`);
+  const numbered = r.pass(1800e3, true);
+  check(`[vote] passed over with the one idea there was picked, it's a round with a number of its own (for the brief), and the next is a wait on as before`, numbered === 1 && r.n === 1 && r.nextAt === 2100e3 && r.round === null && r.start(ideas, 2100e3).id === 2);
+  check(`[vote] there's no putting a round off by a minute any more`, typeof r.put_off === 'undefined' && !/put_off/.test(readFileSync(path.join(ROOT, 'server/chat/service.mjs'), 'utf8')));
+  // A time kept from when the waits were longer.
+  r = new Rounds({ n: 0, round: null, nextAt: 1000e3 + 7000e3 }, { ...settings, every: 3600 });
+  const dueThen = r.due(1000e3);
+  check(`[vote] a next round kept from a longer wait (two hours, as it was) is brought in to a whole wait from now: never further off than that`, !dueThen && r.nextAt === 1000e3 + 3600e3, `${(r.nextAt - 1000e3) / 1000} s`);
+  r = new Rounds({ n: 0, round: null, nextAt: 1000e3 + 1800e3 }, { ...settings, every: 3600 });
+  r.due(1000e3);
+  check(`[vote] (one that's nearer than that is left as it is)`, r.nextAt === 1000e3 + 1800e3);
+  // Two ideas.
+  r = new Rounds(null, settings);
+  const pair = r.start(ideas.slice(0, 2), 0);
+  const two = [r.vote('a', 1, 1), r.vote('b', 2, 2), r.vote('c', 3, 3), r.vote('d', 2, 4)];
+  check(`[vote] with two ideas the vote is between the two: "!1" or "!2", and "!3" is no vote`, pair.options.length === 2 && J(pair.options.map((o) => o.n)) === J([1, 2]) && J(two) === J(['counted', 'counted', '', 'counted']) && r.shown().options.length === 2 && r.close(90e3).winner === 2, J(two));
 }
 
 // ------------------------------------------------------------------ the winner's checks, and the brief
@@ -656,6 +684,182 @@ if (!skip.includes('service')) {
   const serviceCode = readdirSync(path.join(ROOT, 'server/chat')).filter((f) => f.endsWith('.mjs')).map((f) => readFileSync(path.join(ROOT, 'server/chat', f), 'utf8')).join('\n') + readFileSync(path.join(ROOT, 'scripts/stream-chat.mjs'), 'utf8');
   check(`[service] it writes its two files for the page and no other: the panel's settings (sidebar.json) beside them are never written, and never cleared away`, J(wrote) === J(['ideas.json', 'sidebar.json', 'vote.json']) && readFileSync(settings, 'utf8') === edited && !existsSync(path.join(out, 'ideas.json')) && !/sidebar/.test(serviceCode), J(wrote));
   check(`[service] and its files can be taken away, which puts the stream back as it was`, !existsSync(path.join(out, 'ideas.json')) && !existsSync(path.join(out, 'vote.json')));
+}
+
+// ------------------------------------------------------------------ when a round is due: none, one, two, or three and more
+
+if (!skip.includes('rounds')) {
+  const HOUR = 3600;
+  const hourly = { ...VOTE, every: HOUR, length: HOUR, result: 20, least: 2 };
+  const T0 = Date.UTC(2026, 11, 18, 9);
+  const at = (t) => new Date(t).toISOString();
+  const made = (name, opts = {}) => {
+    const state = folder(`rounds-${name}`);
+    const out = folder(`rounds-${name}-out`);
+    const said = [];
+    const svc = new Service({ ask: standIn(), state, out: [out], vote: hourly, cap: 3, fresh: true, say: (l) => said.push(l), ...opts });
+    const page = () => ({ ideas: JSON.parse(readFileSync(path.join(out, 'ideas.json'), 'utf8')), vote: JSON.parse(readFileSync(path.join(out, 'vote.json'), 'utf8')) });
+    return { svc, state, out, said, page };
+  };
+
+  // ---- None: the clock the page counts down to.
+  {
+    const { svc, said, page } = made('none');
+    // Two hours and ten minutes of it, looked at twice a second as the command does, with nobody saying anything.
+    const step = 500;
+    const seen = [];
+    for (let t = T0; t <= T0 + 130 * 60e3; t += step) {
+      svc.tick(t);
+      const next = svc.shown(t).ideas.round.next;
+      seen.push([t, Date.parse(next)]);
+    }
+    const lefts = seen.map(([t, next]) => (next - t) / 1000);
+    const ups = [];
+    for (let i = 1; i < seen.length; i++) if (seen[i][1] !== seen[i - 1][1]) ups.push({ at: (seen[i][0] - T0) / 1000, from: lefts[i - 1], to: lefts[i], by: (seen[i][1] - seen[i - 1][1]) / 1000 });
+    const times = [...new Set(seen.map(([, next]) => next))];
+    check(`[rounds] no ideas: the next vote is an hour off, and the time left only ever counts down, half a second at a time, to nothing`, lefts[0] === HOUR && lefts.every((l, i) => i === 0 || seen[i][1] !== seen[i - 1][1] || l === lefts[i - 1] - step / 1000) && Math.min(...lefts) >= 0 && Math.max(...lefts) === HOUR, J({ first: lefts[0], least: Math.min(...lefts), most: Math.max(...lefts) }));
+    check(`[rounds] when the hour's up with nothing to vote on, it moves on once, by the whole hour: in two hours and ten minutes the time changes twice, not every minute (it used to be put back a minute at a time: ${130 - 60} times in this long)`, ups.length === 2 && ups.every((u) => u.by === HOUR && u.from === 0.5 && u.to === HOUR) && J(ups.map((u) => u.at)) === J([HOUR, 2 * HOUR]), J(ups));
+    check(`[rounds] so the times it counts down to are an hour apart, on the hour it began by: ${times.map((x) => at(x).slice(11, 19)).join(', ')}`, times.length === 3 && times.every((x, i) => x === T0 + (i + 1) * HOUR * 1000), J(times.map(at)));
+    const f = page();
+    check(`[rounds] no round was opened, nothing was picked, and the page is told the same: no vote, "next" a time still to come, rounds an hour long`, svc.rounds.n === 0 && svc.rounds.round === null && svc.picked === null && f.vote.round === null && f.ideas.picked === null && f.ideas.round.every === HOUR && f.ideas.round.length === HOUR && Date.parse(f.ideas.round.next) > Date.parse(f.ideas.updated) && Date.parse(f.ideas.round.next) - Date.parse(f.ideas.updated) <= HOUR * 1000 && svc.builder.log().length === 0, J(f.ideas.round));
+    check(`[rounds] and the log says so once an hour, not once a minute`, said.filter((l) => /no ideas to vote on/.test(l)).length === 2, J(said));
+    svc.clear();
+  }
+
+  // ---- One: there's nothing to vote between, so it's chat's pick, and goes the way a winner does.
+  {
+    const { svc, state, said, page } = made('one');
+    let t = T0;
+    svc.tick(t);
+    const heard = await svc.hear({ user: 'night_owl', text: 'Make him do a dance', time: (t += 38 * 60e3), platform: 'youtube' });
+    svc.tick((t = T0 + HOUR * 1000 - 500));
+    const before = { open: svc.rounds.open, picked: svc.picked, n: svc.rounds.n, ideas: svc.board.open.length };
+    svc.tick((t = T0 + HOUR * 1000));
+    await svc.settled();
+    const f = page();
+    const log = svc.builder.log();
+    const text = log.length ? readFileSync(path.join(state, log[0].brief), 'utf8') : '';
+    check(`[rounds] one idea when the hour's up: no vote is opened for it`, heard.type === 'accept' && before.ideas === 1 && !before.open && before.picked === null && before.n === 0 && !svc.rounds.open && svc.rounds.round === null && f.vote.round === null, J({ before, round: f.vote.round }));
+    check(`[rounds] it's chat's pick as it stands, queued for the builder: "Avatar dance", with no votes to count`, svc.picked?.title === 'Teach the avatar to dance' && svc.picked.summary === 'Avatar dance' && svc.picked.state === 'queued' && svc.picked.alone === true && svc.picked.votes === 0 && svc.picked.total === 0 && svc.picked.round === 1 && J(f.ideas.picked) === J(svc.picked) && svc.picked.at === at(T0 + HOUR * 1000), J(f.ideas.picked));
+    check(`[rounds] by the way a vote's winner goes: the same four checks by rule and by the model, a brief from its fixed words, a line in the log of builds`, log.length === 1 && log[0].title === 'Teach the avatar to dance' && log[0].round === 1 && log[0].alone === true && log[0].sent === false && Object.keys(log[0].checks).join() === Object.keys(CHECKS).join() && Object.values(log[0].checks).every((c) => c.rule === '' && Number.isFinite(c.p)) && /^# Chat pick: Teach the avatar to dance$/m.test(text) && /Change only the avatar/.test(text) && /Delete nothing/.test(text), J(log[0] ?? null));
+    check(`[rounds] the brief says how it was picked (the only idea of its round, with no vote), and has nothing in it that anyone typed, and no address`, /^- Picked by: the stream chat, round 1 \(the only idea of its round: picked with no vote\)$/m.test(text) && !/vote, round|of 0 votes/.test(text) && !/Make him|do a dance|night_owl/.test(text) && !addressed(text) && !upstairs(text), text.split('\n').slice(0, 4).join(' | '));
+    check(`[rounds] the idea leaves the backlog (it's being built), and asking for it again is told it's been picked`, svc.board.open.length === 0 && svc.board.get(heard.idea.id).state === 'building' && f.ideas.ideas.length === 0 && (await svc.hear({ user: 'someone_else', text: 'dance', time: t + 60e3 })).type === 'again');
+    check(`[rounds] the next round is a whole hour on, and counts as round 2`, Date.parse(f.ideas.round.next) === T0 + 2 * HOUR * 1000 && svc.rounds.n === 1 && svc.rounds.nextAt === T0 + 2 * HOUR * 1000, f.ideas.round.next);
+    check(`[rounds] the page's files have the title and the counts, and nobody's name or words`, !/night_owl|Make him|do a dance/.test(J(f)) && !J(f).includes(svc.who('night_owl', 'youtube')), J(f.ideas.picked));
+    check(`[rounds] and the log says what happened, in the service's own words`, said.some((l) => /round 1: one idea and no other, so no vote: "Teach the avatar to dance" is chat's pick/.test(l)) && said.some((l) => /round 1: "Teach the avatar to dance" is picked with no vote \(the only idea\)\. Brief written: briefs\//.test(l)) && !said.some((l) => /opens:/.test(l)), J(said));
+    // And then nothing for an hour: the pick stays, and nothing's picked twice.
+    svc.tick((t = T0 + 2 * HOUR * 1000));
+    await svc.settled();
+    check(`[rounds] an hour later, with nothing new, nothing more is picked: one brief, and the pick is still the page's`, svc.builder.log().length === 1 && svc.picked.round === 1 && svc.rounds.n === 1 && svc.rounds.nextAt === T0 + 3 * HOUR * 1000);
+    svc.clear();
+  }
+
+  // One that doesn't pass is Matt's, as a winner that doesn't is.
+  {
+    const doubtful = standIn((name) => (name === 'real' ? 0.9 : undefined));
+    const { svc, page } = made('one-held', { ask: doubtful });
+    svc.tick(T0);
+    await svc.hear({ user: 'a', text: 'add a bench by the ferry building', time: T0 + 60e3 });
+    svc.tick(T0 + HOUR * 1000);
+    await svc.settled();
+    svc.flush();
+    const waiting = JSON.parse(readFileSync(path.join(svc.dir, FILES.review), 'utf8')).waiting;
+    const f = page();
+    check(`[rounds] the one idea still has to pass the winner's checks: failing one, it isn't built, it's Matt's ("held"), with why`, svc.picked?.state === 'held' && svc.picked.alone === true && f.ideas.picked.state === 'held' && svc.builder.log().length === 0 && !existsSync(path.join(svc.dir, FILES.briefs)) && waiting.length === 1 && waiting[0].kind === 'winner' && waiting[0].alone === true && /real person|logo|brand/.test(waiting[0].why) && svc.board.open.length === 0, J({ picked: svc.picked, why: waiting[0]?.why }));
+    svc.clear();
+    const { svc: paused } = made('one-paused');
+    writeFileSync(path.join(paused.dir, FILES.pause), '');
+    paused.tick(T0);
+    await paused.hear({ user: 'a', text: 'add a bench by the ferry building', time: T0 + 60e3 });
+    paused.tick(T0 + HOUR * 1000);
+    await paused.settled();
+    const { svc: capped } = made('one-capped', { cap: 0 });
+    capped.tick(T0);
+    await capped.hear({ user: 'a', text: 'add a bench by the ferry building', time: T0 + 60e3 });
+    capped.tick(T0 + HOUR * 1000);
+    await capped.settled();
+    check(`[rounds] and the pause switch and the day's cap hold it back just the same`, paused.picked?.state === 'held' && paused.builder.log().length === 0 && /paused/.test(paused.review.at(-1)?.why ?? '') && capped.picked?.state === 'held' && capped.builder.log().length === 0 && /cap/.test(capped.review.at(-1)?.why ?? ''), J([paused.review.at(-1)?.why, capped.review.at(-1)?.why]));
+    paused.clear();
+    capped.clear();
+  }
+
+  // ---- Two: a vote between the two.
+  {
+    const { svc, page } = made('two');
+    let t = T0;
+    svc.tick(t);
+    await svc.hear({ user: 'a', text: 'teach him to dance', time: (t += 60e3) });
+    await svc.hear({ user: 'b', text: 'teach him to dance', time: (t += 60e3) });
+    await svc.hear({ user: 'c', text: 'add a bench by the ferry building', time: (t += 60e3) });
+    svc.tick((t = T0 + HOUR * 1000));
+    const round = svc.rounds.round;
+    let f = page();
+    check(`[rounds] two ideas when the hour's up: a vote between the two, "!1" and "!2", open for its hour; nothing's picked without it`, svc.rounds.open && round.options.length === 2 && J(round.options.map((o) => [o.n, o.title])) === J([[1, 'Teach the avatar to dance'], [2, 'Add a bench at the Ferry Building']]) && round.ends === T0 + 2 * HOUR * 1000 && svc.picked === null && f.vote.round.state === 'open' && f.vote.round.options.length === 2 && f.ideas.round.next === null, J(f.vote.round));
+    const votes = [await svc.hear({ user: 'v1', text: '!2', time: (t += 1000) }), await svc.hear({ user: 'v2', text: '!2', time: (t += 1000) }), await svc.hear({ user: 'v3', text: '!1', time: (t += 1000) }), await svc.hear({ user: 'v4', text: '!3', time: (t += 1000) })];
+    check(`[rounds] "!1" and "!2" are counted, and "!3" is a vote for nothing`, J(votes.map((v) => v.result)) === J(['counted', 'counted', 'counted', '']) && J(round.options.map((o) => o.votes)) === J([1, 2]));
+    svc.tick((t = T0 + 2 * HOUR * 1000));
+    await svc.settled();
+    f = page();
+    check(`[rounds] it closes after its hour, the winner is built, and the next vote is an hour after that`, f.vote.round.state === 'closed' && f.vote.round.winner === 2 && f.vote.round.outcome === 'building' && f.ideas.picked.title === 'Add a bench at the Ferry Building' && f.ideas.picked.summary === 'Bench at the Ferry Building' && f.ideas.picked.votes === 2 && f.ideas.picked.total === 3 && f.ideas.picked.alone === undefined && Date.parse(f.ideas.round.next) === T0 + 3 * HOUR * 1000 && /Picked by: the stream chat's vote, round 1 \(2 of 3 votes\)/.test(readFileSync(path.join(svc.dir, svc.builder.log()[0].brief), 'utf8')), J({ round: f.vote.round, picked: f.ideas.picked, next: f.ideas.round.next }));
+    // The loser is the only idea left: an hour on, with no other, it's picked in its turn.
+    svc.tick((t = T0 + 3 * HOUR * 1000));
+    await svc.settled();
+    check(`[rounds] the one that lost is the only idea left: at the next round, with no other, it's picked without a vote`, svc.picked.title === 'Teach the avatar to dance' && svc.picked.alone === true && svc.picked.round === 2 && svc.builder.log().length === 2 && svc.board.open.length === 0, J(svc.picked));
+    svc.clear();
+  }
+
+  // ---- Three, and more: the top three.
+  {
+    const { svc, page } = made('three');
+    let t = T0;
+    svc.tick(t);
+    let u = 0;
+    for (const [text, n] of [['add seagulls at pier 7', 3], ['add a bench at the ferry building', 2], ['teach him to dance', 1]]) for (let i = 0; i < n; i++) await svc.hear({ user: `p${u++}`, text, time: (t += 30e3) });
+    svc.tick((t = T0 + HOUR * 1000));
+    const three = svc.rounds.round;
+    check(`[rounds] three ideas: the vote is "!1", "!2", "!3"`, svc.rounds.open && J(three.options.map((o) => o.n)) === J([1, 2, 3]) && page().vote.round.options.length === 3 && svc.picked === null, J(three.options.map((o) => o.title)));
+    svc.clear();
+    const { svc: more } = made('more');
+    t = T0;
+    more.tick(t);
+    u = 0;
+    for (const [text, n] of [['add seagulls at pier 7', 4], ['add a bench at the ferry building', 3], ['teach him to dance', 2], ['add a kite at pier 3', 1], ['add a fountain in the plaza', 1]]) for (let i = 0; i < n; i++) await more.hear({ user: `p${u++}`, text, time: (t += 30e3) });
+    more.tick((t = T0 + HOUR * 1000));
+    check(`[rounds] five ideas: still the top three, and the other two stay in the backlog`, more.rounds.open && more.rounds.round.options.length === 3 && J(more.rounds.round.options.map((o) => o.title)) === J(['Add a few seagulls at Pier 7', 'Add a bench at the Ferry Building', 'Teach the avatar to dance']) && more.board.open.length === 5);
+    more.clear();
+  }
+
+  // ---- Carrying on from what was kept when a round was two hours, with the time being put back a minute at a time.
+  {
+    const { svc: was, state, out } = made('kept');
+    await was.hear({ user: 'night_owl', text: 'Make him do a dance', time: T0 - 26 * 60e3, platform: 'youtube' });
+    // (As the service as it was left it: no round yet, one idea, and the next "due" half a minute off for the hundredth time.)
+    was.rounds.nextAt = T0 + 30e3;
+    was.write(T0, true);
+    const kept = JSON.parse(readFileSync(path.join(state, FILES.state), 'utf8'));
+    const said = [];
+    const now = new Service({ ask: standIn(), state, out: [out], vote: hourly, cap: 3, say: (l) => said.push(l) });
+    const page = () => JSON.parse(readFileSync(path.join(out, 'ideas.json'), 'utf8'));
+    now.tick(T0 + 1000);
+    now.write(T0 + 1000, true);
+    const first = page();
+    now.tick(T0 + 30e3);
+    await now.settled();
+    const then = page();
+    check(`[rounds] started again on what the two-hour service kept (one idea, and a "next vote" half a minute off): it carries on from it as it is, with nothing edited by hand`, kept.rounds.nextAt === T0 + 30e3 && kept.board.ideas.length === 1 && now.board.open.length === 0 && Date.parse(first.round.next) === T0 + 30e3 && first.round.every === HOUR);
+    check(`[rounds] at that time the one idea is picked, and the next vote is a whole hour on from it: no more minutes`, then.picked?.title === 'Teach the avatar to dance' && then.picked.state === 'queued' && then.picked.alone === true && Date.parse(then.round.next) === T0 + 30e3 + HOUR * 1000 && now.builder.log().length === 1, J({ picked: then.picked, next: then.round.next }));
+    now.clear();
+    // And a time that's further off than an hour (kept in the middle of a two-hour wait).
+    const { svc: far, state: s2, out: o2 } = made('kept-far');
+    far.rounds.nextAt = T0 + 110 * 60e3;
+    far.write(T0, true);
+    const later = new Service({ ask: standIn(), state: s2, out: [o2], vote: hourly, cap: 3 });
+    later.tick(T0 + 1000);
+    later.write(T0 + 1000, true);
+    const shown = JSON.parse(readFileSync(path.join(o2, 'ideas.json'), 'utf8')).round;
+    check(`[rounds] a "next vote" kept from the middle of a two-hour wait (an hour and fifty minutes off) is shown as an hour off, not as it was`, Date.parse(shown.next) === T0 + 1000 + HOUR * 1000 && shown.every === HOUR, shown.next);
+    later.clear();
+  }
 }
 
 // ------------------------------------------------------------------ a busy chat: the line for the model, one idea a person, like with like
@@ -1644,7 +1848,7 @@ if (!skip.includes('platforms')) {
   const plist = readFileSync(path.join(ROOT, 'scripts/launchd/com.mattmiller.sf-stream.chat.plist'), 'utf8');
   const given = [...plist.matchAll(/<string>--([a-z-]+)(?:=([^<]*))?<\/string>/g)].map((m) => [m[1], m[2] ?? '']);
   const stack = wanted({ source: given.filter(([k]) => k === 'source').map(([, v]) => v), sources: given.filter(([k]) => k === 'sources').map(([, v]) => v), channel: given.find(([k]) => k === 'channel')?.[1] ?? '' });
-  check(`[platforms] what launchd runs reads both: Twitch #mattmillerai and YouTube @mattmiller_ai, with the two-hour rounds it had`, J(stack) === J(both) && given.some(([k, v]) => k === 'round-every' && v === '7200') && given.some(([k, v]) => k === 'round-length' && v === '7200'), J(given));
+  check(`[platforms] what launchd runs reads both: Twitch #mattmillerai and YouTube @mattmiller_ai, in rounds of an hour (an hour's wait, an hour's vote)`, J(stack) === J(both) && given.some(([k, v]) => k === 'round-every' && v === '3600') && given.some(([k, v]) => k === 'round-length' && v === '3600') && !/7200/.test(plist), J(given));
 }
 
 // ------------------------------------------------------------------ several chats as one, and one person on each

@@ -11,9 +11,9 @@
  * going next.
  *
  * The walk itself has two things laid over it, both in the panel's ink so the three read as one
- * frame: a slim strip along its top that says what this is, and in its bottom left corner a round
- * map with the walker in the middle (stream/Minimap.js). Both go while "Recently changed" has the
- * screen.
+ * frame: a slim strip along its top that says what's up next (and, at its right-hand end, when the
+ * vote is), and in its bottom left corner a round map with the walker in the middle
+ * (stream/Minimap.js). Both go while "Recently changed" has the screen; the vote's clock stays.
  *
  * Everything's sized from the frame (--u is a hundredth of a 16:9 frame's width), so it's the same
  * picture at 1080p, 720p or in a window; and sized to be read when that frame is the width of a
@@ -80,15 +80,47 @@ body.stream .bocce { top: calc(var(--strip) + 0.8 * var(--u)); }
 .so-black.on { opacity: 1; }
 .so-black.whole { right: 0; z-index: 3; }
 
-/* ---- over the walk, along its top: what this is. One line, quieter than the panel's own words. */
+/* ---- over the walk, along its top: what's up next. One line, quieter than the panel's own words, and it doesn't scroll
+   or take turns: as much of the queue as fits whole, from the front of it (Overlay: _fit). */
 .so-banner {
   position: absolute; inset: 0 var(--side) auto 0; height: var(--strip); box-sizing: border-box;
   padding: 0 calc(1.6 * var(--u)); display: flex; align-items: center; overflow: hidden; white-space: nowrap;
   background: rgb(var(--ink)); box-shadow: 0 calc(0.3 * var(--u)) calc(1.4 * var(--u)) rgba(3, 10, 13, 0.45);
   transition: opacity 0.4s ease, visibility 0s;
 }
-.so-banner p { flex: none; margin: 0; font: 400 calc(1.72 * var(--u) * var(--fit, 1)) / 1 var(--serif); letter-spacing: 0.004em; }
-.so-banner .so-where { font: 500 0.94em / 1 var(--sign); letter-spacing: 0.02em; color: var(--mist); }
+.so-queue { flex: 1; min-width: 0; margin: 0; display: flex; align-items: center; gap: calc(1.1 * var(--u)); font: 500 calc(1.84 * var(--u) * var(--fit, 1)) / 1 var(--sign); letter-spacing: 0.012em; }
+/* The tag that says what the line is: the one orange thing in the strip. */
+.so-queue-tag {
+  flex: none; padding: 0.19em 0.5em 0.13em; border-radius: calc(0.3 * var(--u));
+  font: 700 calc(1.7 * var(--u)) / 1 var(--sign); letter-spacing: 0.07em; color: #fff; background: var(--orange);
+}
+.so-queue-list { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.so-item[hidden], .so-item.first .so-sep { display: none; }
+.so-sep { font-style: normal; color: var(--mist); opacity: 0.75; padding: 0 0.28em; }
+/* (Where an idea came from, said quieter after it.) */
+.so-item em { font-style: normal; color: var(--mist); }
+/* What isn't chat's pick is what follows it: a shade quieter. */
+.so-item:not(.chat) .so-item-text { color: #dfe6e1; }
+
+/* ---- over the right-hand end of the strip: the vote's clock. It's there whatever the panel's cards are doing, and stays
+   when "Recently changed" has the screen (it's laid over that too). Marked in orange for a vote's last minutes. */
+.so-pill {
+  position: absolute; z-index: 2; top: 0; right: calc(var(--side) + 1.6 * var(--u)); height: var(--strip);
+  display: flex; align-items: center; white-space: nowrap;
+}
+.so-pill[hidden] { display: none; }
+.so-pill p {
+  margin: 0; display: flex; align-items: baseline; gap: 0.5em; box-sizing: border-box;
+  padding: 0.19em 0.8em 0.13em; border-radius: 999px;
+  border: calc(0.12 * var(--u)) solid rgba(242, 244, 239, 0.62); background: rgb(27, 68, 78);
+  font: 700 calc(1.7 * var(--u)) / 1 var(--sign); letter-spacing: 0.06em; color: var(--mist);
+  transition: background-color 0.6s ease, border-color 0.6s ease, color 0.6s ease;
+}
+/* (The figures are all one width, and there's room kept for five of them: the time doesn't shuffle the words beside it.) */
+.so-pill time { min-width: 2.3em; text-align: right; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; color: #fff; }
+.so-pill-how { margin-left: -0.5em; letter-spacing: 0.04em; color: #fff; white-space: pre; }
+.so-pill-how:empty { display: none; }
+.so-pill.closing p { background: var(--orange); border-color: var(--orange); color: #fff; }
 
 /* ---- over the walk, in its bottom left corner: the map. Round, with a soft dark rim; north is up. */
 .so-map {
@@ -336,7 +368,7 @@ body.stream .bocce { top: calc(var(--strip) + 0.8 * var(--u)); }
 .so-show .so-dates { display: grid; grid-template-columns: 1fr 1fr; }
 
 @media (prefers-reduced-motion: reduce) {
-  .so-build, .so-black, .so-show, .so-banner, .so-map, .so-credit, .so-here, .so-card, .so-card.on, .so-bar i, .so-give-bar i { transition: none; }
+  .so-build, .so-black, .so-show, .so-banner, .so-map, .so-credit, .so-here, .so-card, .so-card.on, .so-bar i, .so-give-bar i, .so-pill p { transition: none; }
   .so-rows li { transition: none; }
   .so-here.turn { transform: none; }
 }

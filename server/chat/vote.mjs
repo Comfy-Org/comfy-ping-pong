@@ -2,6 +2,19 @@
  * Voting. Every so often the top few ideas are put up as 1, 2 and 3, and chat votes with
  * "!1", "!2" or "!3". One vote a person a round: voting again moves your vote, it doesn't add one.
  * Who voted is kept only as a hash, and only until the round is over; what's shown is counts.
+ *
+ * When a round is due, what happens goes by how many ideas there are to choose between
+ * (service.mjs does it):
+ *
+ *   none          nothing happens, and the next round is a whole wait away (pass)
+ *   one           there's nothing to vote between: it's chat's pick as it stands (pass, with a
+ *                 number for it; service.mjs then deals with it as it does a vote's winner)
+ *   two           a vote between the two, "!1" or "!2" (start)
+ *   three or more the top three, "!1", "!2" or "!3" (start)
+ *
+ * The time of the next round is only ever moved on by whole waits. The page counts down to it, and
+ * a time that kept being put back a minute (as it once was, while there was nothing to vote on)
+ * is a clock that jumps.
  */
 import { VOTE } from './config.mjs';
 
@@ -28,7 +41,10 @@ export class Rounds {
   /** Is it time for a round? (Not while one's open.) */
   due(now) {
     if (this.open) return false;
-    this.nextAt ??= now + this.settings.every * 1000;
+    const wait = this.settings.every * 1000;
+    this.nextAt ??= now + wait;
+    // (Never further off than a whole wait. A time that is was kept from when the waits were longer: two hours, once.)
+    if (this.nextAt - now > wait) this.nextAt = now + wait;
     return now >= this.nextAt;
   }
 
@@ -47,9 +63,18 @@ export class Rounds {
     return this.round;
   }
 
-  /** Not enough to vote between just now: look again in a while. */
-  put_off(now) {
-    this.nextAt = now + Math.min(60, this.settings.every) * 1000;
+  /**
+   * A round was due and there's no vote to hold: the next is a whole wait on from when this one was
+   * due (as many waits as it takes to be after `now`, if this has been stopped a while). So the time
+   * the page counts down to moves on once, by the whole wait, and never by a little at a time.
+   * `counted`: it's a round all the same (the one idea there was is chat's pick), and has a number:
+   * that's what's returned (0 otherwise).
+   */
+  pass(now, counted = false) {
+    const wait = Math.max(1, this.settings.every * 1000);
+    const from = Number.isFinite(this.nextAt) ? Math.min(this.nextAt, now) : now;
+    this.nextAt = from + (Math.floor((now - from) / wait) + 1) * wait;
+    return counted ? ++this.n : 0;
   }
 
   /** A vote from `who` (a hash) for option n. Returns 'counted', 'moved' (they'd voted for another), 'same', or '' if it isn't one. */

@@ -8,8 +8,8 @@
     <string>/opt/homebrew/bin/node</string>
     <string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-duo-touch/scripts/stream-chat.mjs</string>
     <string>--sources=twitch:mattmillerai,youtube:@mattmiller_ai</string>
-    <string>--round-every=7200</string>
-    <string>--round-length=7200</string>
+    <string>--round-every=3600</string>
+    <string>--round-length=3600</string>
   </array>
   <key>WorkingDirectory</key><string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-duo-touch</string>
   <key>EnvironmentVariables</key>

@@ -19,9 +19,11 @@
  *                         ignore   chatter or a question
  *   every so often      a round: the three with most people behind them lately, "vote !1 !2 !3"
  *                       (vote.mjs). The rest stay, and gather support, and go after a few hours
- *                       with nobody mentioning them
- *   a round's winner    checked, and built without asking only if it passes everything
- *                       (winner.mjs); if not, it's Matt's
+ *                       with nobody mentioning them. With two ideas it's a vote between the two;
+ *                       with one, there's nothing to vote between and it's chat's pick as it
+ *                       stands; with none, the next round is a whole wait away
+ *   chat's pick         a round's winner, or the one idea there was: checked, and built without
+ *                       asking only if it passes everything (winner.mjs); if not, it's Matt's
  *
  * What it writes:
  *
@@ -138,7 +140,7 @@ export class Service {
     /** Since the last round opened: { since, ideas, filtered, touched: [idea ids] }. */
     this.lap = { since: Date.now(), ideas: 0, filtered: 0, touched: [], ...saved?.lap };
     this.touched = new Set(this.lap.touched);
-    /** The last winner, for the page: { title, state: 'queued' | 'held', votes, total, round, at }. */
+    /** The last winner, for the page: { title, summary, state: 'queued' | 'held', votes, total, round, at }; and `alone: true` if it was the only idea of its round, picked with no vote. */
     this.picked = saved?.picked ?? null;
     /**
      * When this board began (ms): at the first thing heard or the first tick of the clock, if
@@ -499,7 +501,25 @@ export class Service {
         this.say(`round ${round.id} opens: ${round.options.map((o) => `!${o.n} ${o.title}`).join(' | ')}`);
         this.onRound?.(round);
         this.write(now, true);
-      } else r.put_off(now);
+      } else {
+        // Nothing to vote between. The next round is a whole wait on (vote.mjs: pass: the time the page counts down to
+        // moves once, and doesn't jump). And an idea that's the only one there is, is chat's pick as it stands.
+        const alone = top.length === 1 ? top[0] : null;
+        const id = r.pass(now, !!alone);
+        this.lap = { since: now, ideas: 0, filtered: 0, touched: [] };
+        this.touched = new Set();
+        this.dirty = true;
+        const next = new Date(r.nextAt).toTimeString().slice(0, 5);
+        if (alone) {
+          this.say(`round ${id}: one idea and no other, so no vote: "${alone.title}" is chat's pick. The next round is at ${next}`);
+          this.settling = true;
+          this.settle = this._won(alone, { id, votes: 0, total: 0, alone: true }, now)
+            .then(() => this.write(now, true))
+            .catch((e) => this.say(`chat's pick couldn't be dealt with: ${e.message}`))
+            .finally(() => (this.settling = false));
+        } else this.say(`no ideas to vote on: the next round is at ${next}`);
+        this.write(now, true);
+      }
     }
     this.flush();
     if ((this.dirty && now - this.wrote >= PAGE * 1000) || now - this.wrote >= BEAT * 1000) this.write(now);
@@ -522,24 +542,31 @@ export class Service {
     if (!idea) {
       round.outcome = 'none';
       this.say(`round ${round.id} closes with no votes`);
-    } else {
-      const result = await this.builder.handle(idea, { id: round.id, votes: won.votes, total: round.total }, now);
-      if (result.outcome === 'built') {
-        this.board.close(idea, 'building', now);
-        round.outcome = 'building';
-        this.picked = { title: result.title, state: 'queued', votes: won.votes, total: round.total, round: round.id, at: iso(now) };
-        this.say(`round ${round.id}: "${result.title}" wins with ${won.votes} of ${round.total}. Brief written: ${path.relative(this.dir, result.file)}`);
-      } else {
-        this.board.close(idea, 'review', now);
-        round.outcome = 'review';
-        this.picked = { title: idea.title, state: 'held', votes: won.votes, total: round.total, round: round.id, at: iso(now) };
-        this._forMatt({ time: now, kind: 'winner', title: idea.title, said: idea.said, why: result.reasons.join('; '), round: round.id, votes: won.votes, total: round.total });
-        this.say(`round ${round.id}: "${idea.title}" wins with ${won.votes} of ${round.total}. Needs Matt: ${result.reasons.join('; ')}`);
-      }
-    }
+    } else round.outcome = await this._won(idea, { id: round.id, votes: won.votes, total: round.total }, now);
     this.dirty = true;
     this.write(now, true);
     return round;
+  }
+
+  /**
+   * Chat's pick is dealt with: a vote's winner, or the one idea there was when a round was due
+   * (`round.alone`: no vote was held). Either way it goes the same way: built without asking if it
+   * passes everything (winner.mjs: a brief is written, and it's queued), Matt's if it doesn't.
+   * `round`: { id, votes, total, alone }. Resolves what became of it: 'building' or 'review'.
+   */
+  async _won(idea, round, now) {
+    const how = round.alone ? 'is picked with no vote (the only idea)' : `wins with ${round.votes} of ${round.total}`;
+    const result = await this.builder.handle(idea, round, now);
+    const built = result.outcome === 'built';
+    this.board.close(idea, built ? 'building' : 'review', now);
+    this.picked = { title: built ? result.title : idea.title, summary: idea.summary ?? '', state: built ? 'queued' : 'held', votes: round.votes, total: round.total, round: round.id, at: iso(now), ...(round.alone ? { alone: true } : {}) };
+    if (built) this.say(`round ${round.id}: "${result.title}" ${how}. Brief written: ${path.relative(this.dir, result.file)}`);
+    else {
+      this._forMatt({ time: now, kind: 'winner', title: idea.title, said: idea.said, why: result.reasons.join('; '), round: round.id, votes: round.votes, total: round.total, ...(round.alone ? { alone: true } : {}) });
+      this.say(`round ${round.id}: "${idea.title}" ${how}. Needs Matt: ${result.reasons.join('; ')}`);
+    }
+    this.dirty = true;
+    return built ? 'building' : 'review';
   }
 
   /** What the page is given. */

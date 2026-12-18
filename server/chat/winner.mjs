@@ -1,6 +1,9 @@
 /**
  * What becomes of a vote's winner.
  *
+ * (A winner is also the one idea there was when a round was due, with no other to vote it against:
+ * service.mjs. It goes exactly the way a vote's winner does, by everything below.)
+ *
  * It's built without asking only if it passes ALL of these, by the rules in words.mjs and by the
  * decision model both (and it's Matt's if either says no, or the model can't be asked):
  *
@@ -95,13 +98,17 @@ export async function check(idea, ask, clear = BANDS.winner) {
   return { pass: reasons.length === 0, reasons, checks, fixed };
 }
 
-/** The brief for a winner, from its fixed parts. Nothing in it was typed by anyone in chat. */
-export function brief(fixed, { round, votes, total, id, now }) {
+/**
+ * The brief for a winner, from its fixed parts. Nothing in it was typed by anyone in chat.
+ * `alone`: it was the only idea when its round was due, so it was picked with no vote.
+ */
+export function brief(fixed, { round, votes, total, id, now, alone = false }) {
+  const by = alone ? `the stream chat, round ${round} (the only idea of its round: picked with no vote)` : `the stream chat's vote, round ${round} (${votes} of ${total} votes)`;
   if (fixed.ability) {
     return [
       `# Chat pick: ${fixed.title}`,
       '',
-      `- Picked by: the stream chat's vote, round ${round} (${votes} of ${total} votes)`,
+      `- Picked by: ${by}`,
       `- Written: ${new Date(now).toISOString()}`,
       `- Source: chat (scoreboard idea ${id})`,
       '',
@@ -125,7 +132,7 @@ export function brief(fixed, { round, votes, total, id, now }) {
   return [
     `# Chat pick: ${fixed.title}`,
     '',
-    `- Picked by: the stream chat's vote, round ${round} (${votes} of ${total} votes)`,
+    `- Picked by: ${by}`,
     `- Written: ${new Date(now).toISOString()}`,
     `- Source: chat (scoreboard idea ${id})`,
     '',
@@ -183,8 +190,9 @@ export class Builder {
   }
 
   /**
-   * A vote's winner. Resolves { outcome: 'built', file, title } or { outcome: 'review', reasons }.
-   * `round`: { id, votes, total }.
+   * A vote's winner, or the one idea of a round that had no other (`round.alone`: service.mjs).
+   * Resolves { outcome: 'built', file, title } or { outcome: 'review', reasons }.
+   * `round`: { id, votes, total, alone }.
    */
   async handle(idea, round, now) {
     const result = await check(idea, this.ask);
@@ -195,7 +203,7 @@ export class Builder {
     if (reasons.length) return { outcome: 'review', reasons, checks: result.checks };
 
     const fixed = result.fixed;
-    const text = brief(fixed, { round: round.id, votes: round.votes, total: round.total, id: idea.id, now });
+    const text = brief(fixed, { round: round.id, votes: round.votes, total: round.total, id: idea.id, now, alone: !!round.alone });
     // (Belt and braces: a brief with an address in it isn't written.)
     if (addressed(text)) return { outcome: 'review', reasons: ['the brief would have had an address in it'], checks: result.checks };
     const briefs = path.join(this.dir, FILES.briefs);
@@ -205,7 +213,7 @@ export class Builder {
     writeFileSync(file, text);
     appendFileSync(
       path.join(this.dir, FILES.builds),
-      `${JSON.stringify({ time: new Date(now).toISOString(), round: round.id, idea: idea.id, title: fixed.title, votes: round.votes, total: round.total, brief: path.join(FILES.briefs, name), checks: result.checks, sent: false, note: 'brief written; nothing is sent to Codex from here' })}\n`,
+      `${JSON.stringify({ time: new Date(now).toISOString(), round: round.id, idea: idea.id, title: fixed.title, votes: round.votes, total: round.total, ...(round.alone ? { alone: true } : {}), brief: path.join(FILES.briefs, name), checks: result.checks, sent: false, note: 'brief written; nothing is sent to Codex from here' })}\n`,
     );
     return { outcome: 'built', file, title: fixed.title, checks: result.checks };
   }

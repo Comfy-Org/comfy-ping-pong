@@ -62,13 +62,21 @@ export const BANDS = {
   winner: { border: 0.8, deletes: 0.3, text: 0.3, real: 0.3 },
 };
 
-/** A round of voting: how often (s), how long it's open (s), how many ideas are in it, and how long its result stays up (s). */
+/**
+ * A round of voting: how often (s), how long it's open (s), how many ideas are in it, and how long its result stays up (s).
+ * (These are for trying it out. On the stream a round is an hour and so is the wait for it:
+ * scripts/launchd/com.mattmiller.sf-stream.chat.plist gives --round-every=3600 --round-length=3600.)
+ */
 export const VOTE = {
   every: env('CHAT_ROUND_EVERY', 300),
   length: env('CHAT_ROUND_LENGTH', 90),
   options: 3,
   result: env('CHAT_ROUND_RESULT', 20),
-  /** Fewer open ideas than this, and there's nothing to vote between. */
+  /**
+   * Fewer open ideas than this, and there's nothing to vote between. Two are a vote between the two.
+   * One alone, when a round is due, is chat's pick with no vote (service.mjs); none, and the next
+   * round is a whole wait away (vote.mjs: pass).
+   */
   least: 2,
 };
 

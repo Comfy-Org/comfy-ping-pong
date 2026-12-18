@@ -4,7 +4,7 @@
  *
  *   node scripts/stream-chat.mjs                 the fake chat, once through
  *   node scripts/stream-chat.mjs --loop --crowd=14 --round-every=45 --round-length=60
- *   node scripts/stream-chat.mjs --sources=twitch:NAME,youtube:@HANDLE --round-every=7200 --round-length=7200
+ *   node scripts/stream-chat.mjs --sources=twitch:NAME,youtube:@HANDLE --round-every=3600 --round-length=3600
  *   node scripts/stream-chat.mjs --sources=twitch:NAME,youtube:@HANDLE --probe
  *
  *   --source=WHERE      a real chat, read and only read: no account, no token, no key, and nothing is
@@ -24,8 +24,10 @@
  *   --flood=N           instead of the file: a made-up busy chat, N messages a second (a load test)
  *   --viewers=N         from this many made-up people                 (default 1500)
  *   --idea-every=S      seconds before another idea from one person is counted   (default 120)
- *   --round-every=S     seconds between rounds        (default 300)
- *   --round-length=S    seconds a round is open       (default 90)
+ *   --round-every=S     seconds between rounds        (default 300; on the stream, 3600: an hour)
+ *   --round-length=S    seconds a round is open       (default 90; on the stream, 3600)
+ *                       When a round is due: no ideas, and the next is a whole wait on; one idea, and
+ *                       it's chat's pick with no vote; two, a vote between them; more, the top three
  *   --cap=N             most auto-builds a day        (default 3)
  *   --fresh             forget the board and start again
  *   --for=S             stop after S seconds

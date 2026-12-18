@@ -859,11 +859,12 @@ export class Stream {
     if (!o.entries.length || o.voting || (now < this._showAt && !(o.fresh && now > this._showAt - every * 0.8))) return;
     this.state = 'showing';
     this._stickOff();
-    // (However it goes, the walk has the screen back in a minute and a half; at once, if the host wants the walker.)
+    // (However it goes, the walk has the screen back in a minute and a half; at once, if the host wants the walker, or
+    // if chat's vote comes into its last minutes meanwhile: its card is in the panel, and the panel's under this.)
     let over = false;
-    const out = await Promise.race([o.show(), this._wait(90).then(() => 'late'), this._until(() => over || this.host.wanted).then(() => (over ? '' : 'host'))]);
+    const out = await Promise.race([o.show(), this._wait(90).then(() => 'late'), this._until(() => over || this.host.wanted || o.voting).then(() => (over ? '' : this.host.wanted ? 'host' : 'vote'))]);
     over = true;
-    if (out === 'late' || out === 'host') await o.cancel();
+    if (out === 'late' || out === 'host' || out === 'vote') await o.cancel();
     this._showAt = performance.now() + every;
     if (out === true) this.stats.shows++;
     this._onward();

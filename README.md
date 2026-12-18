@@ -320,10 +320,27 @@ With the walk is what's recently been built, as a before and an after:
 The "after" date is when the change was committed. The "before" date is when what it changed was last
 built before that: the commit before it that touched any of the same files.
 
-Over the walk itself are three more things, all put away while "Recently changed" has the screen:
+Over the walk itself are three more things, all put away while "Recently changed" has the screen
+(but for the vote's clock, which never is):
 
-- **A strip along the top** that says what this is. Its words are one constant, `STREAM_BANNER_TEXT` in
-  `src/stream/Overlay.js`.
+- **A strip along the top.** On its left, **"UP NEXT"**: what's queued to be built, in order. First
+  what chat picked, while it's waiting to be built ("Avatar dance (from chat)"); then the passes to
+  come along the waterfront ("Aquarium · Pier 39"). It's one line that doesn't scroll or take turns: as
+  many of the queue's lines as fit whole, from the front, and it changes only when the queue does. At
+  its right-hand end is **the vote's clock**, there whenever chat is being read, whichever card the
+  panel is on: "NEXT VOTE 42:18", or while a vote is open "VOTE CLOSING 0:20 · !1 !2 !3" with only
+  the options there are ("!1 !2" for a vote between two), marked in orange for the vote's last five
+  minutes. The time is counted down steadily: the service's files are a few seconds old when they're
+  read, and the page keeps the nearest reading of a time, so the clock never steps back up.
+  - The passes to come are a reckoning (`src/stream/Queue.js`): nothing says where the builder goes
+    next, so they're the public places the walk comes to after the one "Building now" names, leaving
+    out what "Recently changed" says was just built. To say instead, give `/stream/sidebar.json` a
+    `"queue": ["Pier 39 entrance", "Ferry Building clock tower"]`; take it out to go back.
+  - Every line of it is checked twice before it's shown, whoever wrote it: by the stream's own rules
+    (`src/stream/Discreet.js`: no address, nothing of upstairs) and by the strict list
+    (`scripts/building/safe.mjs`: no number but a pier's, nothing of the inside of a building), and a
+    pass by one more (every word a known public place or thing). A line the rules would have to
+    rewrite is left out, not rewritten.
 - **A round map in the bottom left corner** (`src/stream/Minimap.js`), a little over 300 px across at
   1080p, drawn the way a driving game's is: north up, the walker a white arrowhead in the middle that
   turns as the walker turns, some 200 m of the city round it, the way round as a yellow line, and the
@@ -418,7 +435,7 @@ scripts/jev-local.sh serve            # by default on the GPU (Metal, llama.cpp,
 scripts/stream-stack.sh install       # keep the model, the chat service, the preview on 5181 and building-status running (launchd), starting at login
 scripts/stream-stack.sh status        # also: restart | stop | start | uninstall, each optionally with jev, chat, preview or building-status
 scripts/stream-stack.sh install chat  # one piece alone: how a change to its agent's arguments (scripts/launchd/) is taken up
-node scripts/stream-chat.mjs --sources=twitch:mattmillerai,youtube:@mattmiller_ai --round-every=7200 --round-length=7200   # real chat, two-hour rounds (what launchd runs)
+node scripts/stream-chat.mjs --sources=twitch:mattmillerai,youtube:@mattmiller_ai --round-every=3600 --round-length=3600   # real chat, one-hour rounds: an hour's wait, an hour's vote (what launchd runs)
 node scripts/stream-chat.mjs --sources=twitch:mattmillerai,youtube:@mattmiller_ai --probe   # only try them for 20 s: is each there to be read? Nothing is kept
 node scripts/stream-chat.mjs --loop --crowd=14 --round-every=60 --round-length=60 --fresh                    # the fake chat, round and round
 node scripts/stream-chat.mjs --flood=20 --crowd=40 --fresh      # a made-up busy chat, 20 messages a second
@@ -464,8 +481,14 @@ began, so a demo's builds aren't shown as chat's and don't use up the day's cap.
 - **One idea a person in two minutes** is counted (`CHAT_IDEA_EVERY`); what else they suggest in that
   time isn't read. An idea is ranked by how many different people are behind it, each counting for half
   as much every half hour, so two people just now outrank three from two hours ago.
-- **Voting**: every round (`--round-every`, `--round-length`: two hours each on the stream) the top
-  three go up as `!1 !2 !3`; one vote a person a round (voting again moves it). The live tally is `public/stream/vote.json`. The rest stay in the backlog and gather
+- **Voting**: every round (`--round-every`, `--round-length`: an hour each on the stream) the top
+  three go up as `!1 !2 !3`; one vote a person a round (voting again moves it). What happens when the
+  wait is up goes by how many ideas there are: **none**, and the next round is a whole wait on (the
+  time to the next vote is only ever moved on by whole waits, so the clock on the stream counts down
+  and doesn't jump); **one**, and there's no vote: it's chat's pick as it stands, and goes the way a
+  vote's winner goes (the same checks, the same brief, the same cap; "picked with no vote" in the brief
+  and `"alone": true` in the log); **two**, and the vote is between the two (`!1 !2`); **three or
+  more**, the top three. The live tally is `public/stream/vote.json`. The rest stay in the backlog and gather
   support; what loses a vote goes back with its voters behind it; an idea nobody mentions for three
   hours goes. What chat has picked isn't taken as a new idea again for three hours. People are kept as
   salted hashes only, and only counts reach the page.
@@ -488,9 +511,11 @@ began, so a demo's builds aren't shown as chat's and don't use up the day's cap.
   chat typed is in it. Nothing is sent to Codex.
 
 While the service is running, the stream's right-hand panel goes round its cards: Recently changed,
-Ideas coming in, the leaderboard, and how to suggest. A vote that's open has the panel to itself for its
-last five minutes, with the tally as it stands; one with longer to go takes turns with the other cards,
-and counts down in hours and minutes ("1h 59m left"). With nothing suggested yet, "Ideas coming in" is
+Ideas coming in, the leaderboard, and how to suggest. A vote that's open is pinned for its last five
+minutes, with the tally as it stands: its card has the panel to itself until the vote has closed and its
+result has been up, no other card gets a turn, and "Recently changed" doesn't take the whole screen (if
+it has it when the five minutes begin, it gives it back). One with longer to go takes turns with the
+other cards, and its time is in the strip's clock all the while. With nothing suggested yet, "Ideas coming in" is
 an invitation instead ("Drop an idea in chat!"). What chat's vote picked is said at the top of the
 panel, under "Building now". "Ideas coming in" has three numbers for the round
 (ideas counted, how many distinct ideas they came to, and how many messages were read and filtered out)
