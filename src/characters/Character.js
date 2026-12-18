@@ -459,8 +459,13 @@ export class Character {
     this.table?.swing(power);
   }
 
-  /** Play a named clip, or one of CHEERS; `loop` repeats until stopEmote(). Returns false if missing. */
-  emote(name, { loop = false } = {}) {
+  /**
+   * Play a named clip, or one of CHEERS; `loop` repeats until stopEmote(). Returns false if missing.
+   * `walk`: the clip is played out on a walk too (the stream's dance: _poseClip): the walker stands
+   * where they are and the clip has the body, until it's over or stopEmote(). (Without it, a clip
+   * asked for while out walking is as it always was: the walk keeps the body.)
+   */
+  emote(name, { loop = false, walk = false } = {}) {
     if (CHEERS[name] && this.table) {
       this.stopEmote();
       this._emote = { cheer: name, t: 0, loop: THREE.LoopOnce, stop() {} };
@@ -481,12 +486,14 @@ export class Character {
     action.clampWhenFinished = false;
     action.play(); // (_easePose fades it in and out)
     this._emote = action;
+    this._emoteOnWalk = !!walk;
     return true;
   }
 
   stopEmote() {
     this._emote?.stop();
     this._emote = null;
+    this._emoteOnWalk = false;
     this.mixer = null;
   }
 
@@ -1697,6 +1704,8 @@ export class Character {
     if (this.walk) {
       this._savePose();
       this._updateWalk(dt);
+      // An emote out on the walk (a dance): its clip has the body, where the walk has put it. (_easePose flows into it and out.)
+      if (this._emoteOnWalk && this._emote && !this._emote.cheer && !this._seatAnim) this._poseClip(dt);
       // Sitting isn't posed from the recordings, so a drink in hand is put on afterwards.
       const st = this._seatAnim?.st;
       if (st && this.drink && this.mocap && this.model) this.drink.settle(this.mocap, dt, st.y, st.table?.top);
@@ -1746,6 +1755,28 @@ export class Character {
     }
     this.head?.scale.setScalar(this._headNow);
     this._placeholderHead?.scale.setScalar(this._headNow);
+  }
+
+  /**
+   * A clip playing while out walking: the whole body from the clip, standing where the walk has it
+   * (and facing the way the walk has it face). At the table it's _poseModel that plays it.
+   */
+  _poseClip(dt) {
+    if (!this.model || !this.mixer) return;
+    // (From a clean pose, as _poseModel does: the mixer doesn't write a bone its clip is holding still.)
+    for (const [bone, pos, quat] of this._clipPose || this._rest) {
+      bone.position.copy(pos);
+      bone.quaternion.copy(quat);
+    }
+    this.mixer.update(dt);
+    // (The clip may have ended in that, and stopped itself: then the pose is the walk's again from the next frame.)
+    if (!this.mixer) return;
+    this._clipPose ??= this._rest.map(([bone]) => [bone, new THREE.Vector3(), new THREE.Quaternion()]);
+    for (const [bone, pos, quat] of this._clipPose) {
+      pos.copy(bone.position);
+      quat.copy(bone.quaternion);
+    }
+    this.model.updateMatrixWorld(true);
   }
 
   _poseModel(dt) {

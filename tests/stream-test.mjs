@@ -30,13 +30,18 @@
 // five minutes, and is pinned from then until its result has been up ([strip]: with the service's files read as they
 // really are, some seconds old, the clock only ever counts down, and the vote is pinned once and stays pinned).
 //
+// Chat can make the avatar dance ([emote]: src/stream/Emotes.js, "!dance", and "!cheer"): the chat service says when, in
+// /stream/ideas.json, and the walker stops, turns to the camera and does it, with "CHAT TRIGGERED !dance" over the walk,
+// then walks on; &emote=dance does one with no chat. The panel says what the service has taken note of ("Added to the
+// next vote", "Already built. Type !dance in chat!"), and suggests ideas three at a time from a bank of them ([prompts]:
+// src/stream/Prompts.js), none of them something that's built.
 // The update screen ([brb]: src/stream/Brb.js, "Updating San Francisco. Be right back") is off unless /stream/maintenance.json
 // says `"active": true` or the address says &brb=1: a second's fade over the whole picture and a second's fade back, its
 // lines of status taking turns, the file's own words in place of the screen's where they may be shown. The file is always
 // a made-up one here (a route), and the script that writes it is run in a folder of its own: the stream's own file is
 // never written, so nothing here can put the screen up for anybody watching.
 //
-//   node tests/stream-test.mjs [--url=…] [--skip=files,tour,explore,bocce,loop,update,map,music,chat,ideas,sidebar,strip,brb,host,broken,normal] [--shots] [--w=1920] [--h=1080]
+//   node tests/stream-test.mjs [--url=…] [--skip=files,tour,explore,bocce,loop,update,map,music,chat,ideas,sidebar,strip,emote,brb,host,broken,normal] [--shots] [--w=1920] [--h=1080]
 //
 // --shots saves a few pictures of it into --out (screenshots/).
 // Everything runs at ?pace=brisk (the walker sprints, stops are short, bocce is one frame, the screen changes sooner).
@@ -53,6 +58,8 @@ import { chart as cityChart, inside as within } from '../src/stream/MapData.js';
 import { placeAt, fit, STREETS, SPOTS, DISTRICTS } from '../src/stream/Places.js';
 import { Shuffle, files as musicFiles, control as musicControl, VOLUME, DUCK, FADE, CREDIT } from '../src/stream/Music.js';
 import { MAINTENANCE_URL, BRB, BRB_MOST, BRB_WORDS, readMaintenance, headlineOf, forcedBy } from '../src/stream/Maintenance.js';
+import { EMOTES, EMOTE, ACK, ACK_SAYS, emoteOf, builtAs, readAction, readCommands, readAcks } from '../src/stream/Emotes.js';
+import { PROMPTS, PROMPT_BANK, pool as promptPool, trio as promptTrio, done as promptDone } from '../src/stream/Prompts.js';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -312,6 +319,64 @@ if (!skip.includes('files')) {
     const usage = run('sideways');
     check(`[brb] and none of that touched the stream's own two files (the script was run in a folder of its own); a word it doesn't know changes nothing`, J(['public/stream/maintenance.json', 'dist/stream/maintenance.json'].map((f) => (existsSync(path.join(ROOT, f)) ? readFileSync(path.join(ROOT, f), 'utf8') : null))) === J(real) && usage.code === 1 && J(both()) === J(clean), J(real));
     rmSync(tmp, { recursive: true, force: true });
+  }
+  // ---- "!dance": what the page makes of the chat service's word. (No browser.)
+  {
+    const at = '2026-12-18T18:00:00.000Z';
+    const plus = (s) => new Date(Date.parse(at) + s * 1000).toISOString();
+    const file = (action, more = {}) => ({ updated: plus(2), action, ...more });
+    const glb = (name) => {
+      const b = readFileSync(path.join(ROOT, 'public/models', name));
+      return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString('utf8'));
+    };
+    const models = readdirSync(path.join(ROOT, 'public/models')).filter((f) => /^(matt|deep|steven)\.glb$/.test(f));
+    const clips = models.map((m) => [m, (glb(m).animations ?? []).map((a) => a.name)]);
+    check(`[emote] chat's commands for the avatar are "!dance" and "!cheer": each is a clip every character has (${models.join(', ')}), played for a few seconds. There's no "!wave": the models have no clip of one`, J(Object.keys(EMOTES)) === J(['dance', 'cheer']) && EMOTES.dance.clip === 'win_floss' && EMOTES.dance.seconds >= 5 && EMOTES.dance.seconds <= 8 && EMOTES.cheer.clip === 'win_victory_jump' && models.length === 3 && clips.every(([, names]) => Object.values(EMOTES).every((e) => names.includes(e.clip))) && !clips.some(([, names]) => names.some((n) => /wave/i.test(n))) && !emoteOf('wave'), J(clips));
+    check(`[emote] a command is known by its word, with or without the "!", in any case`, emoteOf('dance') === EMOTES.dance && emoteOf('!Dance') === EMOTES.dance && emoteOf(' !CHEER ') === EMOTES.cheer && emoteOf('') === null && emoteOf(null) === null && emoteOf('constructor') === null && emoteOf('toString') === null);
+    const a = { id: 'dance-abc123', cmd: 'dance', at, cooldownUntil: plus(75) };
+    check(`[emote] the service's record is read for which command, how old it is and how long before the next: { id, cmd, age, cooldown }`, J(readAction(file(a))) === J({ id: 'dance-abc123', cmd: 'dance', age: 2, cooldown: 75 }) && readAction(file({ ...a, cmd: 'cheer' })).cmd === 'cheer' && readAction(file({ ...a, cooldownUntil: 'soon' })).cooldown === 0, J(readAction(file(a))));
+    const bad = [null, undefined, 'dance', 7, [], [a], { ...a, cmd: 'wave' }, { ...a, cmd: 'constructor' }, { ...a, cmd: 7 }, { ...a, id: '' }, { ...a, id: 'x'.repeat(60) }, { ...a, id: '<b>dance</b>' }, { ...a, id: 7 }, { ...a, at: 'now' }, { ...a, at: undefined }];
+    check(`[emote] what isn't one is nothing: no record, a command the page doesn't know, an id that isn't one, no time (${bad.length} tried)`, bad.every((x) => readAction(file(x)) === null) && readAction(null) === null && readAction({}) === null && readAction({ action: a }) === null, J(bad.filter((x) => readAction(file(x)) !== null)));
+    check(`[emote] what chat can type is what the service says it takes, of what the page can do`, J(readCommands({ commands: [{ cmd: 'dance', cooldown: 75 }, { cmd: 'cheer', cooldown: 75 }] })) === J(['dance', 'cheer']) && J(readCommands({ commands: ['dance', { cmd: 'wave' }, { cmd: 'dance' }, null, 7, { cmd: 'toString' }] })) === J(['dance']) && J(readCommands({})) === '[]' && J(readCommands(null)) === '[]' && J(readCommands({ commands: 'dance' })) === '[]');
+    // What the service has taken note of.
+    const k = (o) => ({ id: `k${Math.random().toString(36).slice(2, 9)}`, at, ...o });
+    const acks = (...list) => readAcks({ updated: plus(3), acks: list });
+    const said = acks(k({ kind: 'queued', summary: 'Seagulls at Pier 7' }), k({ kind: 'backed', summary: 'Bench at the Ferry Building' }), k({ kind: 'built', cmd: 'dance' }), k({ kind: 'live', summary: 'Avatar dance', cmd: 'dance' }), k({ kind: 'live', summary: 'Seagulls at Pier 7' }), k({ kind: 'built', cmd: 'cheer' }));
+    check(`[acks] what the service has taken note of is said in fixed words: "Added to the next vote" and the idea; "One more vote of support"; "Already built" and "Type !dance in chat!"; "Now live" and what it is`, J(said.map((x) => [x.kind, x.tag, x.text])) === J([['queued', 'Added to the next vote', 'Seagulls at Pier 7'], ['backed', 'One more vote of support', 'Bench at the Ferry Building'], ['built', 'Already built', 'Type !dance in chat!'], ['live', "Now live · chat's pick", 'Avatar dance. Type !dance in chat!'], ['live', "Now live · chat's pick", 'Seagulls at Pier 7'], ['built', 'Already built', 'Type !cheer in chat!']]) && said.every((x) => x.age === 3), J(said.map((x) => [x.tag, x.text])));
+    const never = ['Bench outside 201 Spear St', 'Add a bench at 1 Market St', 'Ping pong in the 17th floor office', 'A plant by the elevator', '@pier_pal wants a bench', 'pier_pal: add a bench', 'BayBridge_Bea asked for gulls', 'visit twitch.tv/freefollowers', 'Bench at the Ferry Building <b>', 'x'.repeat(80), '', 7, null];
+    const let_ = never.flatMap((summary) => [acks(k({ kind: 'queued', summary })), acks(k({ kind: 'backed', summary })), acks(k({ kind: 'live', summary })), acks(k({ kind: 'live', summary, cmd: 'dance' }))]).flat();
+    check(`[privacy] a summary with an address, a number, anything of upstairs, somebody's handle, a link or markup in it is never said: that acknowledgement is left out, not rewritten (${never.length} tried, each four ways)`, let_.length === 0, J(let_.map((x) => x.text)));
+    const odd = acks(k({ kind: 'thanks', summary: 'Seagulls at Pier 7' }), k({ kind: 'built' }), k({ kind: 'built', cmd: 'wave' }), k({ kind: 'queued' }), k({ kind: 'queued', summary: 'Avatar dance' }), k({ kind: 'backed', summary: 'Cheer emote' }), { kind: 'queued', summary: 'Seagulls at Pier 7', at }, { id: 'k1', kind: 'queued', summary: 'Seagulls at Pier 7' }, null, 'built', k({ kind: 'toString', summary: 'Pier 7' }));
+    const stale = readAcks({ updated: plus(ACK.fresh + 5), acks: [k({ kind: 'built', cmd: 'dance' })] });
+    const twice = acks({ id: 'k7', kind: 'built', cmd: 'dance', at }, { id: 'k7', kind: 'built', cmd: 'dance', at });
+    check(`[acks] one of a kind the page doesn't know, with nothing to say, with no id or time, or that's old news, isn't said; nor that something built already is "in the running" (a dance, from a service that didn't know); nor the same one twice`, odd.length === 0 && stale.length === 0 && twice.length === 1 && readAcks(null).length === 0 && readAcks({ updated: at, acks: 'built' }).length === 0, J([odd, stale, twice.length]));
+    check(`[acks] its words are short enough for the panel, and none says a name`, Object.values(ACK_SAYS).every((t) => t.length <= 26 && queueLine(t.replace(/[·’']/g, ' ').replace(/\s+/g, ' '), 40) !== '') && ACK.show >= 5 && ACK.show <= 10, J(ACK_SAYS));
+    check(`[emote] something to build that's really an emote the avatar has is known for it: the service's own words for it, or anything that says it of the avatar; not a thing for the waterfront with the word in it`, builtAs('Teach the avatar to dance') === EMOTES.dance && builtAs('Avatar dance') === EMOTES.dance && builtAs('teach him to dance') === EMOTES.dance && builtAs('Cheer emote') === EMOTES.cheer && builtAs('a dance floor at Pier 39') === null && builtAs('Avatar juggling') === null && builtAs('Add a bench at the Ferry Building') === null && builtAs('') === null && builtAs(null) === null);
+  }
+
+  // ---- What the panel suggests. (No browser.)
+  {
+    const all = [...PROMPT_BANK.details, ...PROMPT_BANK.abilities];
+    const from = promptPool();
+    const says = all.map((p) => p.say);
+    check(`[prompts] the panel's suggestions are a bank of them (${PROMPT_BANK.details.length} for the waterfront, ${PROMPT_BANK.abilities.length} for the avatar), not three written into the page`, all.length >= 24 && PROMPT_BANK.details.length >= 16 && PROMPT_BANK.abilities.length >= 8 && new Set(says).size === says.length && from.details.length === PROMPT_BANK.details.length && from.abilities.length === PROMPT_BANK.abilities.length && !/teach him to dance|\['a bench by the Ferry Building'/.test(readFileSync(path.join(ROOT, 'src/stream/Overlay.js'), 'utf8')), `${all.length}`);
+    check(`[prompts] "teach him to dance" is gone: nothing that's built is suggested (no dancing, no cheering)`, !says.some((t) => /danc|cheer|floss|boogie/i.test(t)) && all.every((p) => !builtAs(p.say) && !promptDone(p)) && promptDone({ say: 'teach the avatar to dance', has: ['dance'] }) && promptDone({ say: 'teach him to dance', has: [] }) && J(promptPool({ bank: { details: [], abilities: [{ say: 'teach the avatar to dance', has: ['dance'] }, { say: 'add a cheer emote', has: ['cheer'] }, { say: 'teach the avatar to juggle', has: ['juggle'] }] } }).abilities) === J(['teach the avatar to juggle']), J(says.filter((t) => builtAs(t))));
+    const failing = says.filter((t) => queueLine(t, PROMPTS.most) !== t || !checked(t).ok || addressed(t) || upstairs(t) || /\d/.test(t.replace(/\bPier \d{1,2}\b/g, '')) || t.length > PROMPTS.most);
+    check(`[privacy] every suggestion passes the stream's two checks as it stands: a public place on the waterfront or the avatar, no address, no number but a pier's, nothing of indoors`, failing.length === 0, J(failing));
+    const unfit = { details: [{ say: 'a bench outside 201 Spear St', has: ['bench'] }, { say: 'a plant in the 17th floor office', has: ['plant'] }, { say: 'a statue by the elevator', has: ['statue'] }, { say: 'gulls on Pier 7', has: ['seagull', 'pier 7'] }, { say: 7, has: [] }, null, { say: 'a kite over Rudy Park' }], abilities: [{ say: 'teach the avatar to juggle upstairs', has: ['juggle'] }] };
+    check(`[privacy] one that didn't pass would be left out, not rewritten`, J(promptPool({ bank: unfit })) === J({ details: ['gulls on Pier 7'], abilities: [] }), J(promptPool({ bank: unfit })));
+    const turns = Array.from({ length: 40 }, (_, n) => promptTrio(from, n));
+    const kinds = (t) => [t.filter((x) => from.details.includes(x)).length, t.filter((x) => from.abilities.includes(x)).length];
+    check(`[prompts] three are up at a time: two for the waterfront and one for the avatar, none twice`, turns.every((t) => t.length === 3 && new Set(t).size === 3 && J(kinds(t)) === J([2, 1])), J(turns.slice(0, 3)));
+    const seen = new Set(turns.flat());
+    const again = turns.findIndex((t, i) => i > 0 && J(t) === J(turns[0]));
+    check(`[prompts] and they rotate: each turn is three others, every one in the bank has its turn, and the same three don't come round together for a long while (${again < 0 ? 'not in 40 turns' : `${again} turns`})`, turns.every((t, i) => i === 0 || !t.some((x) => turns[i - 1].includes(x))) && seen.size === all.length && (again < 0 || again >= 12), `${seen.size} of ${all.length}`);
+    check(`[prompts] three are up for about half a minute (${PROMPTS.every} s), with a fade between`, PROMPTS.every >= 20 && PROMPTS.every <= 30 && PROMPTS.fade > 0.2 && PROMPTS.fade < 1);
+    const taken = promptPool({ built: ['Add a bench at the Ferry Building', 'Teach the avatar to juggle', 'Add a few seagulls at Pier 7', null, 7] });
+    check(`[prompts] what chat has picked already, built or waiting to be, isn't suggested again: with the bench, the gulls and juggling picked, those three are out and the rest stay`, !taken.details.includes('a bench by the Ferry Building') && !taken.details.includes('gulls on Pier 7') && !taken.abilities.includes('teach the avatar to juggle') && taken.details.length === from.details.length - 2 && taken.abilities.length === from.abilities.length - 1 && taken.details.includes('a streetcar at the Ferry Building') && taken.details.includes('fog rolling over Pier 7'), J([taken.details.length, taken.abilities.length]));
+    check(`[prompts] with few left to go round there are fewer up, and with none, none`, J(promptTrio({ details: ['a'], abilities: [] }, 3)) === J(['a']) && J(promptTrio({ details: [], abilities: [] }, 1)) === '[]' && promptTrio({ details: ['a', 'b', 'c'], abilities: ['x'] }, 1).length === 3 && promptTrio(from, -4).length === 3 && promptTrio(from, NaN).length === 3);
+    const pure = ['Emotes.js', 'Prompts.js'].map((f) => readFileSync(path.join(ROOT, 'src/stream', f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''));
+    check(`[prompts] nothing is asked of a model or of anywhere else for them: the bank is in the page's own code`, pure.every((src) => !/fetch\(|XMLHttpRequest|WebSocket|https?:\/\//.test(src)));
   }
   check(`[files] the haiku are gone`, !existsSync(path.join(ROOT, 'public/stream/haiku.json')) && !existsSync(path.join(ROOT, 'scripts/haiku-check.mjs')), '');
 }
@@ -2094,7 +2159,7 @@ if (!skip.includes('sidebar')) {
     const seen = (e) => !!e && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0;
     return { none: card.classList.contains('none'), text: card.querySelector('.so-none p')?.textContent ?? '', such: [...card.querySelectorAll('.so-such li')].map((li) => li.textContent), shown: seen(card.querySelector('.so-none')), stats: seen(card.querySelector('.so-stats')), rows: card.querySelectorAll('.so-rows li').length, over: card.scrollHeight - card.clientHeight };
   });
-  check(`[waiting] with no ideas the card invites one: "Drop an idea in chat!", "Waiting for chat ideas. Suggest a new SF detail or an avatar ability", and a few of each to start from`, p.head === 'Drop an idea in chat!' && none.none && none.shown && /^Waiting for chat ideas\. Suggest a new SF detail or an avatar ability/.test(none.text) && none.such.length === 3 && none.such.some((x) => /dance/.test(x)) && none.such.some((x) => /Pier 7|Ferry Building/.test(x)) && !none.stats && none.rows === 0 && none.over <= 1 && p.smallest >= 1.7 && p.inside, S({ head: p.head, none, smallest: +p.smallest.toFixed(2) }));
+  check(`[waiting] with no ideas the card invites one: "Drop an idea in chat!", "Waiting for chat ideas. Suggest a new SF detail or an avatar ability", and a few of each to start from`, p.head === 'Drop an idea in chat!' && none.none && none.shown && /^Waiting for chat ideas\. Suggest a new SF detail or an avatar ability/.test(none.text) && none.such.length === 3 && !none.such.some((x) => /danc/i.test(x)) && none.such.every((x) => PROMPT_BANK.details.some((b) => b.say === x) || PROMPT_BANK.abilities.some((b) => b.say === x)) && none.such.filter((x) => PROMPT_BANK.abilities.some((b) => b.say === x)).length === 1 && !none.stats && none.rows === 0 && none.over <= 1 && p.smallest >= 1.7 && p.inside, S({ head: p.head, none, smallest: +p.smallest.toFixed(2) }));
   check(`[timer] and says when the vote is: most of an hour off, "Next in 59:4x"`, /^The top three go to a vote\. Next in 59:[34]\d$/.test(p.foot), p.foot);
   check(
     `[pill] the same time is at the end of the strip, whichever card is up: looked at ${ticks.length} times while the cards took their turns, "NEXT VOTE 59:4x" was there every time, in the same place`,
@@ -2285,7 +2350,7 @@ if (!skip.includes('strip')) {
     next: began + 2650e3,
     round: null,
     // (The one idea of the round before, picked with no vote: server/chat/service.mjs.)
-    picked: { title: 'Teach the avatar to dance', summary: 'Avatar dance', state: 'queued', votes: 0, total: 0, round: 1, at: iso(began - 60e3), alone: true },
+    picked: { title: 'Teach the avatar to juggle', summary: 'Avatar juggling', state: 'queued', votes: 0, total: 0, round: 1, at: iso(began - 60e3), alone: true },
     ideas: [{ id: 'c2', title: 'Add a few seagulls at Pier 7', source: 'chat', points: 2, supporters: 2, votes: 0 }],
   };
   const file = { at: 0, ideas: null, vote: null };
@@ -2304,10 +2369,10 @@ if (!skip.includes('strip')) {
   let x = await untilStrip(page, (y) => y.pill && y.queue.items.length > 0, 20);
   const top = await bar(page);
   const first0 = await look(page);
-  check(`[queue] the one idea of a round, picked with no vote, is first in "Building next": "Avatar dance (from chat)", then the passes to come`, x.items[0] === 'Avatar dance (from chat)' && x.queue.items[0].from === 'chat' && x.queue.items.slice(1).every((i) => i.from === 'pass' && queuePass(i.text) === i.text) && x.queue.items.length >= 3 && x.words.startsWith('BUILDING NEXT Avatar dance (from chat)'), JSON.stringify({ items: x.items, words: x.words }));
+  check(`[queue] the one idea of a round, picked with no vote, is first in "Building next": "Avatar juggling (from chat)", then the passes to come`, x.items[0] === 'Avatar juggling (from chat)' && x.queue.items[0].from === 'chat' && x.queue.items.slice(1).every((i) => i.from === 'pass' && queuePass(i.text) === i.text) && x.queue.items.length >= 3 && x.words.startsWith('BUILDING NEXT Avatar juggling (from chat)'), JSON.stringify({ items: x.items, words: x.words }));
   check(
     `[building] and "BUILDING NOW" is in the top right-hand card at the same time: with chat's pick queued, the card still says what's being built (the settings' own words), and the strip beside it is badged "BUILDING NEXT", its clock at its right-hand end`,
-    !top.top.won && top.top.tag === 'BUILDING NOW' && top.top.title === SIDEBAR_DEFAULTS.building.label && top.top.note === SIDEBAR_DEFAULTS.building.status && !!top.top.box && top.top.box.x >= W * (2 / 3) - 2 && top.top.box.y < H * 0.05 && !/WON CHAT VOTE|QUEUED FOR CODEX/.test(top.every) && top.chat.picked === 'Avatar dance' && first0.banner.seen && first0.banner.tag === 'BUILDING NEXT' && first0.banner.items[0] === 'Avatar dance (from chat)' && first0.pill.seen && /^NEXT VOTE 4\d:\d\d$/.test(first0.pill.text) && first0.banner.line <= first0.pill.box.x - 8 && first0.pill.box.x + first0.pill.box.w <= top.top.box.x,
+    !top.top.won && top.top.tag === 'BUILDING NOW' && top.top.title === SIDEBAR_DEFAULTS.building.label && top.top.note === SIDEBAR_DEFAULTS.building.status && !!top.top.box && top.top.box.x >= W * (2 / 3) - 2 && top.top.box.y < H * 0.05 && !/WON CHAT VOTE|QUEUED FOR CODEX/.test(top.every) && top.chat.picked === 'Avatar juggling' && first0.banner.seen && first0.banner.tag === 'BUILDING NEXT' && first0.banner.items[0] === 'Avatar juggling (from chat)' && first0.pill.seen && /^NEXT VOTE 4\d:\d\d$/.test(first0.pill.text) && first0.banner.line <= first0.pill.box.x - 8 && first0.pill.box.x + first0.pill.box.w <= top.top.box.x,
     JSON.stringify({ top: top.top, strip: first0.banner.text, pill: first0.pill.text }),
   );
   // (No shows of its own meanwhile: the one below is asked for.)
@@ -2498,6 +2563,328 @@ if (!skip.includes('strip')) {
   );
   const s = await look(page);
   check(`[strip] nothing went wrong in any of that, and nothing was asked of anywhere else`, fine(t.errors).length === 0 && s.stats.errors.length === 0 && outside(t.asked).length === 0, JSON.stringify([...fine(t.errors), ...s.stats.errors, ...outside(t.asked)].slice(0, 5)));
+  await t.ctx.close();
+}
+
+// ------------------------------------------------------------------ "!dance": chat makes the avatar dance; what the panel says back; what it suggests
+
+if (!skip.includes('emote')) {
+  const S = JSON.stringify;
+  const iso = (ms) => new Date(ms).toISOString();
+  // A chat service's files, as it would write them: real times, a new file every half second.
+  const svc = { action: null, acks: [], picked: null, built: [], round: null, commands: [{ cmd: 'dance', cooldown: 75 }, { cmd: 'cheer', cooldown: 75 }] };
+  const ideasFile = () => json({ updated: iso(Date.now()), ideas: [], feed: [], counts: { ideas: 0, suggestions: 0, votes: 0, messages: 3, filtered: 0, round: { ideas: 0, distinct: 0, filtered: 0 } }, picked: svc.picked, built: svc.built, commands: svc.commands, action: svc.action, acks: svc.acks, round: { next: svc.round ? null : iso(Date.now() + 2400e3), every: 3600, length: 3600 } });
+  const voteFile = () => json({ updated: iso(Date.now()), round: svc.round });
+  // (The host's settings, as the page first finds them: something chat picked a while ago, built.)
+  const side = { body: { building: { title: 'Add a bench at the Ferry Building', state: 'built' } } };
+  const action = (cmd, ago = 0, id = `${cmd}-${Math.random().toString(36).slice(2, 9)}`) => ({ id, cmd, at: iso(Date.now() - ago * 1000), cooldownUntil: iso(Date.now() - ago * 1000 + 75e3) });
+  /** The walker, the callout and the panel's line, as they are. */
+  const see = (page) =>
+    page.evaluate(() => {
+      const u = Math.min(innerWidth / 100, innerHeight / 56.25);
+      const p = game.players[game.localSide];
+      const w = p.walk;
+      const ex = game.explore;
+      const o = stream.overlay;
+      const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+      let hand = null;
+      p.model?.traverse((b) => (hand ??= b.isBone && /hand/i.test(b.name) && !/thumb|index|middle|ring|pinky/i.test(b.name) ? b : null));
+      const m = hand?.matrixWorld.elements;
+      const box = (e) => {
+        if (!e || e.hidden || getComputedStyle(e).display === 'none') return null;
+        const r = e.getBoundingClientRect();
+        const cs = getComputedStyle(e);
+        return { x: r.x, y: r.y, w: r.width, h: r.height, opacity: +cs.opacity, text: e.textContent, size: parseFloat(cs.fontSize) / u };
+      };
+      const shout = document.querySelector('.so-shout');
+      const ack = document.querySelector('.so-ack');
+      return {
+        state: stream.state,
+        stop: stream.stop?.id ?? '',
+        zone: stream.where?.zone ?? '',
+        emote: { ...stream.emote, waiting: !!stream.emote.waiting },
+        speed: w?.speed ?? 0,
+        at: w ? [w.pos.x, w.pos.z] : null,
+        facing: w ? Math.abs(wrap((w._body ?? w.yaw) - ex.yaw)) : null,
+        stick: [ex.stick.x, ex.stick.y],
+        dist: ex.dist,
+        clip: p._emote?.getClip?.().name ?? '',
+        hand: m && w ? [m[12] - w.pos.x, m[13], m[14] - w.pos.z] : null,
+        said: o.state.emote,
+        ack: o.state.ack,
+        prompts: o.state.prompts,
+        commands: o.state.commands,
+        card: o.state.card,
+        shout: box(shout),
+        shoutParts: shout ? [...shout.children].map((c) => ({ text: c.textContent, size: parseFloat(getComputedStyle(c).fontSize) / u })) : [],
+        shoutOn: !!shout && !shout.hidden && shout.classList.contains('on'),
+        ackBox: box(ack),
+        ackParts: ack ? [...ack.querySelectorAll('b, span')].map((c) => ({ text: c.textContent, size: parseFloat(getComputedStyle(c).fontSize) / u })) : [],
+        ackOn: !!ack && !ack.hidden && ack.classList.contains('on'),
+        deck: box(document.querySelector('.so-deck')),
+        such: [...document.querySelectorAll('.so-such li')].map((li) => li.textContent),
+        like: document.querySelector('.so-how .so-steps li span')?.textContent ?? '',
+        tryLine: (() => {
+          const e = document.querySelector('.so-try');
+          return e && !e.hidden ? [...e.children].map((c) => c.textContent) : null;
+        })(),
+        words: document.querySelector('.stream-over')?.textContent ?? '',
+        errors: stream.stats.errors.length,
+      };
+    });
+  const until = async (page, test, seconds, every = 80) => {
+    const end = Date.now() + seconds * 1000;
+    let x = await see(page);
+    while (!test(x) && Date.now() < end) {
+      await sleep(every);
+      x = await see(page);
+    }
+    return x;
+  };
+  /** Watched from now until `test` says so (or `seconds` are up): every look at it. */
+  const watch = async (page, test, seconds, every = 70) => {
+    const looks = [];
+    const end = Date.now() + seconds * 1000;
+    do {
+      looks.push(await see(page));
+      if (test(looks.at(-1), looks)) break;
+      await sleep(every);
+    } while (Date.now() < end);
+    return looks;
+  };
+
+  // ---- A page that comes while the service has one in its file: that's old news.
+  svc.action = action('dance', 4, 'dance-before');
+  let t = await open('stream=1&pace=brisk&from=pier-7', { routes: { '**/stream/ideas.json': ideasFile, '**/stream/vote.json': voteFile, '**/stream/sidebar.json': () => json(side.body) } });
+  let { page } = t;
+  await going(page);
+  // ("Recently changed" doesn't take the screen in the middle of these: it has a check of its own, below.)
+  await page.evaluate(() => (stream._showAt = Infinity));
+  let x = await until(page, (y) => y.said.heard >= 1 && y.commands.length > 0, 20);
+  await sleep(1500);
+  x = await see(page);
+  check(`[emote] a page that's just come doesn't dance for a "!dance" that was typed before it did: what the service says the first time it's heard from is old news`, x.said.heard === 1 && x.said.old === 1 && x.emote.times === 0 && !x.emote.on && !x.emote.waiting && !x.shoutOn && x.said.shown === 0, S({ said: x.said, emote: x.emote }));
+  check(`[acks] nor is it told that something's "now live" because the host's settings said so before it came: that's old news too`, x.ack.shown === 0 && !x.ackOn && x.ack.waiting === 0, S(x.ack));
+  check(`[emote] the panel knows what chat can type, from the service: "!dance" and "!cheer", said in "Suggest something"`, S(x.commands) === S(['dance', 'cheer']) && S(x.tryLine) === S(['!dance', '!cheer', 'Type one in chat!']), S([x.commands, x.tryLine]));
+
+  // ---- What the panel suggests, meanwhile.
+  await page.evaluate(() => stream.overlay.pin('feed'));
+  const first = await until(page, (y) => y.such.length === 3, 10);
+  const ups = [];
+  const end = Date.now() + 9500;
+  while (Date.now() < end) {
+    const y = await see(page);
+    if (y.such.length && S(ups.at(-1)) !== S(y.such)) ups.push(y.such);
+    await sleep(90);
+  }
+  const from = promptPool();
+  check(`[prompts] with no ideas yet the card suggests three: two for the waterfront and one for the avatar, from the bank, each as the checks let it through`, first.such.length === 3 && S(first.such) === S(first.prompts.up) && first.such.filter((s) => from.details.includes(s)).length === 2 && first.such.filter((s) => from.abilities.includes(s)).length === 1 && first.such.every((s) => queueLine(s, PROMPTS.most) === s) && first.prompts.pool === from.details.length + from.abilities.length, S(first.such));
+  check(`[prompts] and they rotate: in ten seconds at the quick pace there were ${ups.length} different threes, each three others than the last`, ups.length >= 3 && ups.every((u, i) => u.length === 3 && new Set(u).size === 3 && (i === 0 || !u.some((s) => ups[i - 1].includes(s)))) && new Set(ups.flat()).size >= 9, S(ups));
+  check(`[prompts] "teach him to dance" isn't among them, nor anything else that's built: not in ${ups.length} turns, and not anywhere on the screen`, !ups.flat().some((s) => /danc|cheer/i.test(s)) && !/teach him to dance/i.test(first.words) && ups.flat().every((s) => from.details.includes(s) || from.abilities.includes(s)), S(ups.flat().filter((s) => /danc|cheer/i.test(s))));
+  check(`[prompts] "Suggest something" says what an idea might be too, and not a dance: "a bench, gulls on Pier 7, a backflip"`, first.like === ' For the waterfront or the avatar: a bench, gulls on Pier 7, a backflip.' && !/danc/i.test(first.like), first.like);
+  await page.evaluate(() => stream.overlay.pin(''));
+
+  // ---- "!dance", typed now.
+  const before = await until(page, (y) => y.state === 'walking' && y.speed > 0.8, 20);
+  svc.action = action('dance');
+  const dance = await watch(page, (y, all) => all.some((z) => z.emote.phase === 'dancing') && !y.emote.on, 20);
+  const going_ = dance.filter((y) => y.emote.on);
+  const dancing = dance.filter((y) => y.emote.phase === 'dancing');
+  const mid = dancing[Math.floor(dancing.length / 2)] ?? dance.at(-1);
+  const spread = (list, i) => (list.length ? Math.max(...list.map((y) => y.hand?.[i] ?? 0)) - Math.min(...list.map((y) => y.hand?.[i] ?? 0)) : 0);
+  const moved = dancing.length ? Math.hypot(dancing.at(-1).at[0] - dancing[0].at[0], dancing.at(-1).at[1] - dancing[0].at[1]) : 99;
+  check(`[emote] "!dance" typed in chat: within a few seconds the walker, which was walking, stops where it is`, before.speed > 0.8 && going_.length > 3 && dancing.length > 5 && dancing.every((y) => y.speed < 0.25 && y.stick[0] === 0 && y.stick[1] === 0) && moved < 0.3, S({ before: before.speed, looks: dance.length, dancing: dancing.length, moved: +moved.toFixed(2), speeds: dancing.slice(0, 4).map((y) => +y.speed.toFixed(2)) }));
+  check(`[emote] turns to the camera, which comes in closer`, dancing.length > 0 && dancing.slice(Math.floor(dancing.length / 2)).every((y) => y.facing < 0.75) && mid.dist < before.dist && mid.dist < 4.2, S({ facing: dancing.map((y) => +y.facing.toFixed(2)).slice(-5), dist: [before.dist, mid.dist].map((d) => +d.toFixed(2)) }));
+  check(`[emote] and dances: the model's dance is what's playing ("${EMOTES.dance.clip}"), and its hands swing (${(spread(dancing, 0) * 100).toFixed(0)} cm by ${(spread(dancing, 1) * 100).toFixed(0)} by ${(spread(dancing, 2) * 100).toFixed(0)} while it stood in one place)`, dancing.every((y) => y.clip === EMOTES.dance.clip) && Math.max(spread(dancing, 0), spread(dancing, 1), spread(dancing, 2)) > 0.15, S(dancing.slice(0, 6).map((y) => y.hand?.map((v) => +v.toFixed(2)))));
+  const u = Math.min(W / 100, H / 56.25);
+  check(
+    `[emote] over the walk meanwhile, a line that says chat did it: "CHAT TRIGGERED", "!dance" large, and "Type !dance in chat" with how long before chat can again ("${mid.said.note}")`,
+    going_.every((y) => y.shoutOn && y.said.on) && mid.said.tag === 'Chat triggered' && mid.said.word === '!dance' && /^Type !dance in chat · again in 1:[01]\d$/.test(mid.said.note) && S(mid.shoutParts.map((c) => c.text)) === S(['Chat triggered', '!dance', mid.said.note]) && mid.shout.opacity > 0.95,
+    S({ parts: mid.shoutParts, box: mid.shout }),
+  );
+  check(`[emote] it's under the strip at the left of the walk, clear of the panel, and nothing in it is small`, !!mid.shout && mid.shout.x >= 0 && mid.shout.x + mid.shout.w < W * (2 / 3) - 4 * u && mid.shout.y >= 3.3 * u && mid.shout.y + mid.shout.h < H * 0.45 && mid.shoutParts.every((c) => c.size >= 1.7) && mid.shoutParts[1].size >= 5, S(mid.shout));
+  check(`[emote] it lasts a few seconds (${(EMOTES.dance.seconds * 0.4).toFixed(1)} s at the quick pace; ${EMOTES.dance.seconds} on the stream), and then it's over: the line goes, the clip stops`, dance.at(-1).emote.on === false && dance.at(-1).emote.times === 1 && dance.at(-1).emote.last === svc.action.id && !dance.at(-1).shoutOn && !dance.at(-1).said.on && dance.at(-1).clip === '', S({ last: dance.at(-1).emote, n: dance.length }));
+  const after = await until(page, (y) => y.speed > 0.8 && Math.hypot(y.at[0] - mid.at[0], y.at[1] - mid.at[1]) > 2, 15);
+  check(`[emote] and the walk goes on from where it stopped, to where it was going: nothing of the tour is skipped, and nothing went wrong`, after.speed > 0.8 && Math.hypot(after.at[0] - mid.at[0], after.at[1] - mid.at[1]) > 2 && ['walking', 'lingering', 'routing'].includes(after.state) && after.errors === 0 && after.dist > mid.dist, S({ state: after.state, stop: [before.stop, after.stop], speed: after.speed, dist: after.dist }));
+  // The same record is still in the file, for as long as its cooldown: it's one dance.
+  await sleep(2500);
+  x = await see(page);
+  check(`[emote] the record stays in the service's file for a while, and it's still one dance`, x.emote.times === 1 && !x.emote.on && !x.emote.waiting && x.said.shown === 1, S(x.emote));
+
+  // ---- "!cheer"; and what isn't a command, or is old.
+  svc.action = action('cheer');
+  const cheer = await watch(page, (y, all) => all.some((z) => z.emote.phase === 'dancing') && !y.emote.on, 20);
+  const cheering = cheer.filter((y) => y.emote.phase === 'dancing');
+  check(`[emote] "!cheer" is the same with its own clip and its own word: the walker stops, throws its arms up, and walks on`, cheering.length > 3 && cheering.every((y) => y.clip === EMOTES.cheer.clip && y.speed < 0.25) && cheering[0].said.word === '!cheer' && cheering[0].shoutParts[1].text === '!cheer' && Math.max(spread(cheering, 0), spread(cheering, 1), spread(cheering, 2)) > 0.15 && cheer.at(-1).emote.times === 2, S({ n: cheering.length, clip: cheering[0]?.clip, word: cheering[0]?.said.word }));
+  svc.action = action('wave');
+  await sleep(1200);
+  svc.action = { id: 'dance-noTimes', cmd: 'dance' };
+  await sleep(1200);
+  svc.action = action('dance', 120);
+  await sleep(1500);
+  x = await see(page);
+  check(`[emote] a command the page doesn't know, a record with no times, and one from two minutes ago aren't done`, x.emote.times === 2 && !x.emote.on && !x.emote.waiting && x.said.shown === 2, S({ emote: x.emote, said: x.said }));
+
+  // ---- It waits for the walker to be free, a little while.
+  svc.action = null;
+  await page.evaluate(() => stream.hostToggle(true));
+  x = await until(page, (y) => y.state === 'host', 10);
+  const asked = await page.evaluate(() => ({ free: stream._emoteFree(), took: stream.act({ id: 'dance-hosted', cmd: 'dance' }), again: stream.act({ id: 'dance-hosted-2', cmd: 'dance' }) }));
+  await sleep(1500);
+  const held = await see(page);
+  await page.evaluate(() => stream.hostToggle(false));
+  const back = await until(page, (y) => y.emote.times === 3, 25);
+  check(`[emote] while the host is driving it isn't done: it waits (one, not a queue of them), and it's done when the tour has the walker back`, x.state === 'host' && asked.free === false && asked.took === true && asked.again === false && held.emote.waiting && !held.emote.on && !held.shoutOn && back.emote.times === 3 && back.emote.last === 'dance-hosted' && back.emote.dropped === 0, S({ asked, held: held.emote, back: back.emote }));
+  check(`[emote] how long it waits is ${EMOTE.wait} seconds; after that it's let go, and an old one (over ${EMOTE.fresh} s) is never begun`, EMOTE.wait >= 15 && EMOTE.wait <= 40 && EMOTE.fresh >= 20 && EMOTE.fresh <= 60);
+  await until(page, (y) => !y.emote.on, 10);
+
+  // ---- Nor while "Recently changed" has the whole screen: it's done when the walk is back.
+  {
+    const n = (await see(page)).emote.times;
+    await page.evaluate(() => (stream._showAt = 0));
+    const shown = await until(page, (y) => y.state === 'showing', 20);
+    await sleep(700);
+    svc.action = action('dance');
+    const during = await watch(page, (y) => y.state !== 'showing', 30, 100);
+    await page.evaluate(() => (stream._showAt = Infinity));
+    const then = await until(page, (y) => y.emote.times === n + 1, 25);
+    const while_ = during.filter((y) => y.state === 'showing');
+    check(`[emote] nor while "Recently changed" has the whole screen (looked at ${while_.length} times): nobody would see it. It's done when the walk is back`, shown.state === 'showing' && while_.length > 5 && while_.every((y) => !y.emote.on && !y.shoutOn) && while_.at(-1).emote.waiting && then.emote.times === n + 1 && then.emote.last === svc.action.id, S({ showing: while_.length, then: then.emote }));
+    svc.action = null;
+    await until(page, (y) => !y.emote.on && (y.state === 'walking' || y.state === 'lingering'), 15);
+  }
+
+  // ---- What the service has taken note of: a line in the panel.
+  const ack = async (o) => {
+    const was = (await see(page)).ack.shown;
+    svc.acks = [{ id: `k${Math.random().toString(36).slice(2, 9)}`, at: iso(Date.now()), ...o }];
+    const up = await until(page, (y) => y.ack.shown > was && y.ackOn && (y.ackBox?.opacity ?? 0) > 0.95, 8, 50);
+    const down = await until(page, (y) => !y.ack.on && !y.ackBox, 8, 50);
+    return { was, up, down };
+  };
+  const built = await ack({ kind: 'built', cmd: 'dance' });
+  check(`[acks] somebody asks for a dance, which is built: the panel says "ALREADY BUILT" and "Type !dance in chat!"`, built.up.ack.shown === built.was + 1 && built.up.ack.kind === 'built' && S(built.up.ackParts.map((c) => c.text)) === S(['Already built', 'Type !dance in chat!']), S(built.up.ackParts));
+  const d = built.up.deck;
+  const a = built.up.ackBox;
+  check(`[acks] it's a line across the foot of the cards, in the panel, with nothing in it small; and it's gone again in a few seconds (${ACK.show} on the stream)`, !!a && a.x >= W * (2 / 3) - 1 && Math.abs(a.x - d.x) < 2 && Math.abs(a.w - d.w) < 2 && Math.abs(a.y + a.h - (d.y + d.h)) < 2 && a.h < d.h * 0.35 && built.up.ackParts.every((c) => c.size >= 1.7) && !built.down.ack.on && !built.down.ackBox, S({ a, d: { x: d.x, y: d.y, w: d.w, h: d.h } }));
+  const queued = await ack({ kind: 'queued', summary: 'Seagulls at Pier 7' });
+  const backed = await ack({ kind: 'backed', summary: 'Bench at the Ferry Building' });
+  const live = await ack({ kind: 'live', summary: 'Avatar dance', cmd: 'dance' });
+  check(`[acks] an idea that's gone on the board: "ADDED TO THE NEXT VOTE" and the idea in the service's summary of it; another for one that's there: "ONE MORE VOTE OF SUPPORT"`, S(queued.up.ackParts.map((c) => c.text)) === S(['Added to the next vote', 'Seagulls at Pier 7']) && S(backed.up.ackParts.map((c) => c.text)) === S(['One more vote of support', 'Bench at the Ferry Building']), S([queued.up.ackParts, backed.up.ackParts]));
+  check(`[acks] and when something chat picked is live: "NOW LIVE", what it is, and what to type`, S(live.up.ackParts.map((c) => c.text)) === S(["Now live · chat's pick", 'Avatar dance. Type !dance in chat!']) && live.up.ack.kind === 'live', S(live.up.ackParts));
+  // The host says a pick of chat's is built (sidebar.json, "building": { "title", "state": "built" }).
+  {
+    const n = (await see(page)).ack.shown;
+    side.body = { building: { title: 'Add a few seagulls at Pier 7', state: 'queued' } };
+    await sleep(2500);
+    const queuedOnly = await see(page);
+    side.body = { building: { title: 'Add a few seagulls at Pier 7', state: 'built' } };
+    const up = await until(page, (y) => y.ack.shown > n && y.ackOn, 12, 50);
+    await until(page, (y) => !y.ack.on && !y.ackBox, 8, 50);
+    await sleep(2500);
+    const once = await see(page);
+    side.body = { building: { title: 'Add a bench outside 201 Spear St', state: 'built' } };
+    const numbered = await watch(page, () => false, 4, 100);
+    check(`[acks] when the host marks something chat picked as built, the panel says so, once: "NOW LIVE" and what it is, when it changes to built and not before`, queuedOnly.ack.shown === n && up.ack.shown === n + 1 && S(up.ackParts.map((c) => c.text)) === S(["Now live · chat's pick", 'Add a few seagulls at Pier 7']) && once.ack.shown === n + 1, S({ n, up: up.ackParts, once: once.ack.shown }));
+    check(`[privacy] and a title of the host's with a door's number in it never has the number on the screen, there or anywhere`, !numbered.some((y) => /201/.test(y.words)), S(numbered.at(-1).ackParts));
+    side.body = {};
+    await until(page, (y) => !y.ack.on && !y.ackBox, 8, 50);
+    await sleep(1800);
+  }
+
+  // What mustn't be said, isn't.
+  const shownBefore = (await see(page)).ack.shown;
+  const unfit = ['Bench outside 201 Spear St', 'Ping pong in the 17th floor office', 'A plant by the elevator', '@pier_pal wants a bench', 'visit twitch.tv/freefollowers'];
+  const seenWords = [];
+  for (const summary of unfit) {
+    svc.acks = [{ id: `k${Math.random().toString(36).slice(2, 9)}`, kind: 'queued', summary, at: iso(Date.now()) }, { id: `k${Math.random().toString(36).slice(2, 9)}`, kind: 'live', summary, cmd: 'dance', at: iso(Date.now()) }];
+    for (let i = 0; i < 8; i++) {
+      await sleep(110);
+      seenWords.push((await see(page)).words);
+    }
+  }
+  svc.acks = [{ id: 'k-odd', kind: 'thanks', summary: 'Seagulls at Pier 7', at: iso(Date.now()) }, { id: 'k-old', kind: 'built', cmd: 'dance', at: iso(Date.now() - 120e3) }, { id: 'k-wave', kind: 'built', cmd: 'wave', at: iso(Date.now()) }];
+  await sleep(1200);
+  x = await see(page);
+  check(`[privacy] an acknowledgement whose summary has an address, anything of upstairs, a handle or a link in it is never put on the screen (${unfit.length} tried, as "added" and as "live"); nor one of no known kind, an old one, or one for a command there isn't`, x.ack.shown === shownBefore && !x.ack.on && !seenWords.some((w) => /201|Spear St|17th|office|elevator|pier_pal|twitch\.tv/i.test(w)), S({ shown: [shownBefore, x.ack.shown] }));
+
+  // ---- A dance that chat picked before it was built isn't "Building next".
+  svc.acks = [];
+  svc.picked = { title: 'Teach the avatar to dance', summary: 'Avatar dance', state: 'queued', votes: 0, total: 0, round: 1, at: iso(Date.now() - 60e3), alone: true };
+  svc.built = [{ title: 'Teach the avatar to dance', at: iso(Date.now() - 60e3), votes: 0, total: 0 }];
+  await sleep(1500);
+  const strips = [];
+  for (let i = 0; i < 12; i++) {
+    strips.push(await stripOf(page));
+    await sleep(120);
+  }
+  check(`[queue] a dance that chat picked before it was built, and that a service still says is queued, isn't in "Building next": the avatar dances already`, strips.every((y) => y.queue.items.length > 0 && y.queue.items.every((i) => i.from !== 'chat') && !/danc/i.test(y.items.join(' '))), S(strips.at(-1).items));
+  svc.picked = { ...svc.picked, title: 'Teach the avatar to juggle', summary: 'Avatar juggling' };
+  let strip = await untilStrip(page, (y) => y.queue.items[0]?.from === 'chat', 10);
+  const sug = await see(page);
+  check(`[queue] an ability that isn't built is there as it always was ("Avatar juggling (from chat)"), and once it's picked the panel stops suggesting it`, strip.items[0] === 'Avatar juggling (from chat)' && sug.prompts.pool === from.details.length + from.abilities.length - 1, S([strip.items, sug.prompts.pool]));
+  svc.picked = { ...svc.picked, title: 'Teach the avatar to dance', summary: 'Avatar dance', state: 'built', cmd: 'dance' };
+  strip = await untilStrip(page, (y) => y.queue.items.length > 0 && y.queue.items[0].from !== 'chat', 10);
+  check(`[queue] and what the service says is built isn't next either`, strip.queue.items.every((i) => i.from !== 'chat') && !/danc/i.test(strip.items.join(' ')), S(strip.items));
+
+  // ---- A vote in its last minutes has the panel to itself: nothing's put over its card.
+  {
+    const ends = Date.now() + 200e3;
+    svc.picked = null;
+    svc.round = { id: 3, state: 'open', opened: iso(Date.now() - 3400e3), ends: iso(ends), options: [{ n: 1, title: 'Add a few seagulls at Pier 7', votes: 2 }, { n: 2, title: 'Add a bench at the Ferry Building', votes: 1 }, { n: 3, title: 'Add a wave emote', votes: 0 }], total: 3, winner: null, outcome: null };
+    const voting = await until(page, (y) => y.card === 'vote', 15);
+    const was = voting.ack.shown;
+    svc.acks = [{ id: 'k-voting', kind: 'queued', summary: 'Kite in Rudy Park', at: iso(Date.now()) }];
+    const looks = await watch(page, () => false, 2.5, 90);
+    svc.action = action('dance');
+    const danced = await until(page, (y) => y.emote.phase === 'dancing', 20);
+    check(`[acks] while a vote is in its last minutes its card has the panel to itself: the panel's line isn't put over it (looked at ${looks.length} times). The walker still dances if chat says so: that's over the walk`, voting.card === 'vote' && looks.length > 10 && looks.every((y) => y.card === 'vote' && !y.ackOn && y.ack.shown === was) && danced.emote.phase === 'dancing' && danced.shoutOn && danced.card === 'vote', S({ card: voting.card, shown: [was, looks.at(-1).ack.shown], emote: danced.emote.phase }));
+    svc.round = null;
+    svc.acks = [];
+    svc.action = null;
+    await until(page, (y) => !y.emote.on && y.card !== 'vote', 20);
+  }
+
+  // ---- With less motion asked for, the line is just there.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const calm = await page.evaluate(() => ['.so-shout', '.so-ack', '.so-such'].map((q) => getComputedStyle(document.querySelector(q)).transitionDuration));
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  check(`[emote] where less motion is asked for, the line over the walk, the panel's line and the suggestions don't slide or fade: they're there, and then they aren't`, calm.every((d) => d.split(',').every((v) => parseFloat(v) === 0)), S(calm));
+  const s = await look(page);
+  check(`[emote] nothing went wrong in any of that, and nothing was asked of anywhere else`, fine(t.errors).length === 0 && s.stats.errors.length === 0 && outside(t.asked).length === 0, S({ errors: fine(t.errors).slice(0, 3), stats: s.stats.errors.slice(0, 3) }));
+  if (SHOTS) await shot(page, 15, 'emote');
+  await t.ctx.close();
+
+  // ---- &emote=dance: one with no chat at all, to look at. And not indoors where the walk sets out.
+  t = await open('stream=1&pace=brisk&emote=dance');
+  page = t.page;
+  await going(page);
+  const indoors = [];
+  const solo = await watch(
+    page,
+    (y) => {
+      if (y.zone === 'lobby' || y.zone === 'cafe') indoors.push(y);
+      return y.emote.phase === 'dancing';
+    },
+    60,
+    100,
+  );
+  const one = solo.at(-1);
+  check(`[emote] &emote=dance in the address: with no chat service at all the walker dances by itself, with the same line over it (and no countdown: there's no cooldown to count)`, one.emote.phase === 'dancing' && /^preview-\d+$/.test(one.emote.id) && one.clip === EMOTES.dance.clip && one.said.word === '!dance' && one.said.note === 'Type !dance in chat' && one.commands.length === 0 && one.tryLine === null, S({ emote: one.emote, said: one.said }));
+  check(`[emote] it isn't done indoors where the walk sets out (looked at ${indoors.length} times in there): the first is out in the street`, indoors.length > 3 && indoors.every((y) => !y.emote.on && !y.shoutOn) && one.zone !== 'lobby' && one.zone !== 'cafe', S({ zone: one.zone, stop: one.stop }));
+  const twice = await until(page, (y) => y.emote.times >= 2, 30);
+  check(`[emote] and again every so often, for as long as the page is open`, twice.emote.times >= 2 && twice.errors === 0, S(twice.emote));
+  await t.ctx.close();
+  check(`[emote] an address that asks for an emote there isn't asks for none`, emoteOf('wave') === null && emoteOf('') === null && emoteOf(null) === null);
+
+  // ---- Under the update screen it isn't done: that's over everything.
+  t = await open('stream=1&pace=brisk&from=pier-7&emote=dance&brb=1');
+  page = t.page;
+  await going(page);
+  await page.waitForFunction(() => window.brb?.state?.on, null, { timeout: 20000 });
+  await sleep(7000);
+  const under = await page.evaluate(() => ({ brb: window.brb.state.on, emote: { ...stream.emote, waiting: !!stream.emote.waiting }, shout: !document.querySelector('.so-shout').hidden, z: [getComputedStyle(document.querySelector('.brb')).zIndex, getComputedStyle(document.querySelector('.stream-over')).zIndex].map(Number) }));
+  check(`[emote] with the update screen up nobody would see it: the walker doesn't dance, no line is put up, and the update screen is still over everything`, under.brb === true && under.emote.times === 0 && !under.emote.on && !under.shout && under.z[0] > under.z[1], S(under));
   await t.ctx.close();
 }
 
@@ -2959,7 +3346,7 @@ if (!skip.includes('normal')) {
   }));
   check(`[normal] without ?stream=1: the start screen, your choice remembered, and no stream`, n.menu > 0 && n.stream === 'undefined' && n.game === 'undefined' && !/\bstream\b/.test(n.body) && !n.over && n.start === 'street' && n.kept === null, JSON.stringify(n));
   check(`[normal] the game has the whole window and its own lens; the TV and the narrator are there, and bocce is yours to throw`, n.wide === 1280 && n.lens === 50 && n.tv === 'function' && n.narrator && n.auto === false, JSON.stringify(n));
-  check(`[normal] none of the stream's code or files is fetched`, !t.asked.some((u) => /\/stream\/|\/Stream[-.]|stream\.css|Overlay|Tour[-.]|Nav[-.]|Minimap|Discreet|Queue[-.]|Brb[-.]|brb-|Maintenance[-.]|\/scripts\/building\//.test(u.slice(ORIGIN.length))), JSON.stringify(t.asked.filter((u) => /stream/i.test(u.slice(ORIGIN.length))).slice(0, 4)));
+  check(`[normal] none of the stream's code or files is fetched`, !t.asked.some((u) => /\/stream\/|\/Stream[-.]|stream\.css|Overlay|Tour[-.]|Nav[-.]|Minimap|Discreet|Queue[-.]|Brb[-.]|brb-|Maintenance[-.]|Emotes[-.]|Prompts[-.]|\/scripts\/building\//.test(u.slice(ORIGIN.length))), JSON.stringify(t.asked.filter((u) => /stream/i.test(u.slice(ORIGIN.length))).slice(0, 4)));
   check(`[normal] and the street's signs are as they were: the stream's rule about door numbers is the stream's alone`, n.hush === 'undefined' && n.signs.includes('201 SPEAR') && !n.map, JSON.stringify({ hush: n.hush, signs: n.signs }));
   // And the keys are yours.
   const at = await page.evaluate(() => [game.players[game.localSide].walk.pos.x, game.players[game.localSide].walk.pos.z]);

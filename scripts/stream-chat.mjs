@@ -29,6 +29,8 @@
  *                       When a round is due: no ideas, and the next is a whole wait on; one idea, and
  *                       it's chat's pick with no vote; two, a vote between them; more, the top three
  *   --cap=N             most auto-builds a day        (default 3)
+ *   --emote-cooldown=S  seconds after chat's "!dance" is taken before another is, whoever types it
+ *                       (default 75: one for the whole chat at a time; typed sooner, it's ignored)
  *   --fresh             forget the board and start again
  *   --for=S             stop after S seconds
  *   --clear             take the page's files away on the way out
@@ -40,7 +42,7 @@
  * YouTube's public pages and the public polling behind its chat box). Nothing is sent to any chat,
  * to Codex or anywhere.
  */
-import { JEV, PATHS, VOTE, AUTO, FILES, RATE } from '../server/chat/config.mjs';
+import { JEV, PATHS, VOTE, AUTO, FILES, RATE, EMOTE } from '../server/chat/config.mjs';
 import { health } from '../server/chat/jev.mjs';
 import { Service } from '../server/chat/service.mjs';
 import { FakeFeed, Flood, NotConfigured } from '../server/chat/sources.mjs';
@@ -127,6 +129,7 @@ const service = new Service({
   vote: { ...VOTE, every: num('round-every', VOTE.every), length: num('round-length', VOTE.length) },
   cap: num('cap', AUTO.cap),
   rate: { ...RATE, within: num('idea-every', RATE.within) },
+  emote: { ...EMOTE, cooldown: Math.max(0, num('emote-cooldown', EMOTE.cooldown)) },
   fresh: !!args.fresh,
   say,
 });
@@ -143,7 +146,8 @@ try {
     }
     service.hear(message).then(
       (done) => {
-        if (done.type === 'vote' || done.type === 'ignore' || done.type === 'rate' || done.type === 'shed' || done.type === 'again') return;
+        // (A command says its own line when it's taken, and nothing when it's too soon: service.mjs.)
+        if (done.type === 'vote' || done.type === 'ignore' || done.type === 'rate' || done.type === 'shed' || done.type === 'again' || done.type === 'command') return;
         // (Nobody's name, and not what they typed: this may be on a screen too.)
         if (done.type === 'accept' && !done.merged) say(`new idea: ${done.idea.title}`);
         // (A busy chat is told in sums, below.)
@@ -157,7 +161,7 @@ try {
   console.error(e.message);
   process.exit(1);
 }
-say(`listening to ${real.length ? source.name : source.constructor.name}; a round every ${service.rounds.settings.every} s, open ${service.rounds.settings.length} s`);
+say(`listening to ${real.length ? source.name : source.constructor.name}; a round every ${service.rounds.settings.every} s, open ${service.rounds.settings.length} s; ${service.emote.commands.map((c) => `!${c}`).join(', ')} at most every ${service.emote.cooldown} s`);
 
 const clock = setInterval(() => service.tick(), 500);
 // With more than a couple of messages a second, a line every ten seconds says how it's going instead of a line a message.

@@ -85,6 +85,23 @@ export const AUTO = {
   cap: env('CHAT_AUTOBUILD_CAP', 3),
 };
 
+/**
+ * What chat can make the avatar do there and then, by typing its word ("!dance", "!cheer":
+ * emotes.mjs; the ones the page can do: src/stream/Emotes.js). One at a time for the whole chat:
+ * after one is taken, no other is for `cooldown` seconds, whichever it is and whoever types it.
+ * (The walk stops for a dance of six seconds or so, and it mustn't stop for ever.)
+ * scripts/stream-chat.mjs: --emote-cooldown=S.
+ */
+export const EMOTE = { cooldown: env('CHAT_EMOTE_COOLDOWN', 75), commands: ['dance', 'cheer'] };
+
+/**
+ * Abilities that have been built: the ability (words.mjs: ABILITIES, by its key) and the command
+ * that does it. Asking for one of these isn't an idea any more: it isn't put on the board, voted on
+ * or written up for the builder, and the page says what to type instead. One that chat had already
+ * picked, and that was waiting to be built, isn't waiting any more.
+ */
+export const BUILT = { dance: 'dance', cheer: 'cheer' };
+
 /** One person can't fill the board: at most this many messages are read from them in this long (s). */
 export const FLOOD = { most: 4, within: 120 };
 
