@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { boothSignFittings, counterDispenser, counterDisplay, diningSupplies, finishDiningBooths, islandSetting, kitchenPierDisplay, kitchenPlanterVines, linedBasket, reflectBoothLight } from './OfficeKitchenFixtures.js';
-import { addDeskWindowFinishes } from './OfficeWindowShades.js';
+import { addDeskWindowFinishes, rollerScreenMaterial } from './OfficeWindowShades.js';
 import { addOfficeWindowTree } from './OfficeWindowTree.js';
 import { finishWorktops, finishDeskChairBacks, keyboardCase, desktopMouse, firstDeskAccessories, loungeDeskAccessories, windowDeskBasket } from './OfficePeripherals.js';
 import { fitOfficeLanding, officeJambPlate, officeEntranceLeaf, landingAirReturn, officeExitBlade } from './OfficeLiftHall.js';
@@ -63,6 +63,9 @@ const CLOSET_WALL_END = 7.78;
  * glass front runs on a slant beside the corridor, (n, 6.0) to (s, 10.4). */
 const CONF = { minX: GAME.minX, maxX: 3.15, minZ: GAME.maxZ, maxZ: RECEPTION.minZ };
 const CONF_GLASS = { n: 2.9, s: 2.2 };
+// The walkthrough at 0:17 shows a rectangular, bound rug inside the
+// glazing. Its extent is estimated against the tabletop and caster bases.
+const CONF_RUG = { minX:-2.78, maxX:1.34, minZ:6.07, maxZ:9.33 };
 /** Where the elevators are in the lift lobby (door centres, z), each side. */
 const LIFT_DOORS = { east: [-4.25, -1.85], west: [-4.25, -1.85, 0.55] };
 const WALL_H = 3.6;
@@ -85,7 +88,8 @@ export const ZONES = [
   { id: 'corridor', name: 'Corridor', surface: 'wood', ...CORRIDOR },
   { id: 'elevators', name: 'Lift lobby', surface: 'concrete', ...liftHall.bounds(LIFT) },
   ...[FRONT_ROOM, RECEPTION].map(bounds => ({ id: 'reception', name: 'Reception', surface: 'wood', ...bounds })),
-  { id: 'conference', name: 'Conference room', surface: 'carpet', ...CONF },
+  { id: 'conference', name: 'Conference room', surface: 'carpet', ...CONF_RUG },
+  { id: 'conference', name: 'Conference room', surface: 'wood', ...CONF },
   { id: 'meeting', name: 'Meeting room', surface: 'carpet', ...END_MEETING },
   { id: 'desks', name: 'Desk aisle', surface: 'wood', ...TURN },
   { id: 'meeting', name: 'Meeting room', surface: 'carpet', ...deskWing.bounds(RETURN_MEETING) },
@@ -262,11 +266,36 @@ export function buildFloor(scene, shell, arena) {
   g = floor;
   // The west bay beyond the conference room throws a narrow diagonal across
   // the carpet through the reception glass. Only fixed furniture is baked.
-  const conferenceCarpet=carpet.clone();
-  conferenceCarpet.lightMap=lightMap(new URL('./textures/conference-sun-carpet.webp',import.meta.url).href);
-  conferenceCarpet.lightMapIntensity=3.5;
-  const conferenceFloor=finish({...CONF,maxX:CONF_GLASS.s},conferenceCarpet,1.2,.001);
-  conferenceFloor.geometry.setAttribute('uv1',new THREE.Float32BufferAttribute([0,1,1,1,0,0,1,0],2));
+  const conferenceBounds={...CONF,maxX:CONF_GLASS.s};
+  const conferenceLight=lightMap(new URL('./textures/conference-sun-carpet.webp',import.meta.url).href);
+  const conferenceOak=oak.clone();
+  conferenceOak.lightMap=conferenceLight;
+  conferenceOak.lightMapIntensity=3.5;
+  const boardsInRoom=oakFloor(conferenceBounds);
+  boardsInRoom.material=conferenceOak;
+  boardsInRoom.geometry.setAttribute('uv1',new THREE.Float32BufferAttribute([0,1,1,1,0,0,1,0],2));
+  const pile=finishMap(new URL('./textures/conference-ribbed-rug.webp',import.meta.url).href);
+  const rugMaterial=mat(0xffffff,{map:pile,bumpMap:pile,bumpScale:.0008,roughness:1,
+    lightMap:conferenceLight,lightMapIntensity:3.5});
+  const conferenceRug=finish(CONF_RUG,rugMaterial,.38,.005);
+  conferenceRug.name='Conference room bound rug';
+  const lightUv=[],edgeUv=[];
+  for(const z of [CONF_RUG.minZ,CONF_RUG.maxZ])for(const x of [CONF_RUG.minX,CONF_RUG.maxX]){
+    lightUv.push((x-CONF.minX)/(CONF_GLASS.s-CONF.minX),(CONF.maxZ-z)/(CONF.maxZ-CONF.minZ));
+    edgeUv.push(x-CONF_RUG.minX,z-CONF_RUG.minZ);
+  }
+  conferenceRug.geometry.setAttribute('uv1',new THREE.Float32BufferAttribute(lightUv,2));
+  conferenceRug.geometry.setAttribute('rugPoint',new THREE.Float32BufferAttribute(edgeUv,2));
+  rugMaterial.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute vec2 rugPoint; varying vec2 vRugPoint;\n'+shader.vertexShader.replace(
+      '#include <uv_vertex>','#include <uv_vertex>\n vRugPoint=rugPoint;');
+    shader.fragmentShader='varying vec2 vRugPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      vec2 toEdge=min(vRugPoint,vec2(${(CONF_RUG.maxX-CONF_RUG.minX).toFixed(3)},${(CONF_RUG.maxZ-CONF_RUG.minZ).toFixed(3)})-vRugPoint);
+      float binding=1.-smoothstep(.005,.010,min(toEdge.x,toEdge.y));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.063,.057,.049),binding);
+    `);
+  };
   const aggregate=finishMap(new URL('./textures/office-kitchen-concrete.webp',import.meta.url).href);
   const concrete=mat(0xffffff,{map:aggregate,roughness:.36,metalness:.035});
   g = wing;
@@ -611,6 +640,20 @@ export function buildFloor(scene, shell, arena) {
     const oak = mat(0xa0723f, { roughness: 0.7 });
     for (let x = CONF.minX + 0.35; x < CONF_GLASS.s - 0.05; x += 0.16) box(0.05, 0.08, dz - 0.2, oak, x, 2.85, (CONF.minZ + CONF.maxZ) / 2, { cast: false });
     plane(CONF_GLASS.s - CONF.minX, dz, mat(0x2a2522, { roughness: 1, side: THREE.DoubleSide }), (CONF.minX + CONF_GLASS.s) / 2, 3.0, (CONF.minZ + CONF.maxZ) / 2, true);
+    // Immediately to the right of the rose print at 0:17 there is daylight
+    // below a partly lowered solar shade. Estimate its 38 cm drop against
+    // the case above the glass. The outside facade shows through the weave.
+    const bayCenter=7.5,shadeWidth=3-PIER.w-.045;
+    const fabric=rollerScreenMaterial();
+    fabric.opacity=.54;
+    fabric.color.set('#aaa69c');
+    const roller=new THREE.Mesh(new THREE.PlaneGeometry(shadeWidth,.38),fabric);
+    roller.rotation.y=Math.PI/2;
+    roller.position.set(CONF.minX+.116,2.63-.19,bayCenter);
+    roller.renderOrder=1;
+    roller.name='Conference west solar shade';
+    g.add(roller);
+    box(.020,.015,shadeWidth,shade,CONF.minX+.117,2.242,bayCenter,{cast:false});
     // The rose print is on the white pier between two west windows.
     const art=finishMap(new URL('./textures/conference-pier-print.webp',import.meta.url).href);
     const print=new THREE.Mesh(new THREE.PlaneGeometry(.54,.86),mat(0xffffff,{map:art,roughness:.81}));
