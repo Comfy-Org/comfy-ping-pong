@@ -50,7 +50,7 @@ function surfaceMap(size,paint) {
   return map;
 }
 
-function apronFinish(roads){
+function apronFinish(roads,w){
   const m=roads.clone();m.color.set('#ffffff');
   m.map=surfaceMap(512,random=>{
     const lattice=Float32Array.from({length:256},random);
@@ -66,22 +66,67 @@ function apronFinish(roads){
     };
   });
   m.map.repeat.setScalar(1/6.2);
+  // Long seams in the July photograph lead from the jambs to a patched
+  // apron edge. Keep their estimated positions fixed to the loading door.
+  const wear=new THREE.TextureLoader().load(new URL('./textures/pier-seventeen-apron-wear.webp',import.meta.url).href);
+  const [x,z]=w.origin, {tx,tz}=w;
+  wear.matrixAutoUpdate=false;
+  wear.matrix.set(tx/44,-tz/44,-(tx*x+tz*z)/44,
+    -tz/22,-tx/22,(tz*x-tx*z)/22,0,0,1);
+  wear.anisotropy=4;
+  m.roughnessMap=wear;
+  m.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      vec3 apronWear=texture2D(roughnessMap,vRoughnessMapUv).rgb;
+      diffuseColor.rgb*=apronWear.r*1.91;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.43,.42,.39),apronWear.b);
+    `);
+  };
   return m;
 }
 
-function slidingLeaf(batch,w,a,b,wood,rim){
-  const lo=.18,hi=4.87,step=(b-a)/19;
-  for(let i=0;i<19;i++){
-    const start=a+i*step;
-    w.box(wood[(i*7+Math.floor(i/4))%wood.length],start,start+step-.012,lo,hi,-.10,.045);
+// July 2022 and the view from the rack show three boarded panels above and
+// below the waist rail. The corner boards are diagonal and flush with the
+// vertical centre panel. Frame sections and fixing sizes are estimated.
+function slidingLeaf(batch,w,a,b,map,half,solid,iron) {
+  const lo=.18, hi=4.87, width=b-a;
+  const timber=solid('#f6f1eb',.91);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.anisotropy=8;
+  map.repeat.set(.5/width,1/(hi-lo));
+  const origin=w.tx*w.origin[0]+w.tz*w.origin[1];
+  map.offset.set(half*.5-(origin+a)*map.repeat.x,-lo*map.repeat.y);
+  timber.map=timber.bumpMap=map;
+  timber.bumpScale=.009;
+  timber.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
+  w.box(timber,a,b,lo,hi,-.10,.042);
+  const stiles=[a+.064,a+width/3,a+2*width/3,b-.064];
+  for(const x of stiles)
+    w.box(timber,x-.063,x+.063,lo,hi,.039,.084);
+  for(const y of [lo+.087,1.34,3.15,hi-.085]) {
+    w.box(timber,a,b,y-.082,y+.082,.081,.127);
+    for(const x of stiles) {
+      const at=(i,d)=>w.point(x+.027*Math.cos(i*Math.PI/3),y+.027*Math.sin(i*Math.PI/3),d);
+      for(let i=0;i<6;i++)
+        batch.triangle(iron,at(i,.129),at(i+1,.129),w.point(x,y,.139));
+    }
   }
-  for(const y of [lo+.12,1.34,3.15,hi-.12])w.box(rim,a+.06,b-.06,y-.061,y+.061,.046,.095);
-  for(const at of [a+.06,(a+b)/2,b-.06])w.box(rim,at-.058,at+.058,lo,hi,.05,.107);
-  for(const [bottom,top] of [[lo+.2,1.29],[3.22,hi-.16]]){
-    const mid=(a+b)/2;
-    beam(batch,rim,w.point(a+.15,bottom,.091),w.point(mid-.09,top,.091),.095);
-    beam(batch,rim,w.point(mid+.09,top,.091),w.point(b-.15,bottom,.091),.095);
+}
+
+// The three enamel lamps project from the wall on bent metal stems.
+function freightLamp(batch,w,at,iron,enamel,lens) {
+  const y=5.83;
+  w.box(iron,at-.06,at+.06,y-.018,y+.14,-.015,.064);
+  const stem=[[.05,.05],[.18,.135],[.38,.17],[.51,.135],[.55,.06],[.55,-.035]];
+  for(let i=1;i<stem.length;i++) {
+    const point=([d,h])=>w.point(at,y+h,d);
+    beam(batch,iron,point(stem[i-1]),point(stem[i]),.028);
   }
+  const [x,,z]=w.point(at,y,.55);
+  turned(batch,enamel,x,z,[[y-.205,.205],[y-.17,.209],[y-.15,.157],
+    [y-.084,.086],[y-.036,.063],[y+.002,.040],[y+.002,0]],20);
+  turned(batch,lens,x,z,[[y-.215,0],[y-.209,.094],[y-.197,.198]],20);
 }
 
 // The photograph shows a rolling rack of stacked blue, yellow and green
@@ -110,7 +155,8 @@ function boardStorage(batch,wall,solid,m){
 export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads,buildings,project){
   // The public frontage remains connected to the museum plaza at its south end.
   ground.floor(concrete,[[-572.18,curb(-572.18)],[-669.25,curb(-669.25)],[-669.25,8.22],[-655.44,8.10],[-612.1,8],[-572.18,6.15]].map(xy),.056);
-  const asphalt=apronFinish(roads);
+  const w=wall(xy(left),xy(right));
+  const asphalt=apronFinish(roads,w);
   ground.floor(asphalt,apron.map(xy),.061);
   // The loading driveway crosses the concrete promenade in front of the doors.
   ground.floor(asphalt,[[-654.4,4.65],[-629.5,4.23],[-626.4,8.18],[-655.3,8.22]].map(xy),.062);
@@ -119,9 +165,9 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   const curbWall=wall(xy([-572.18,curb(-572.18)]),xy([-669.25,curb(-669.25)]));
   curbWall.box(m.trim,0,90,-.10,.056,-.06,.07);
 
-  const w=wall(xy(left),xy(right)),gable=29.74,peak=12.05,eave=6.65,mid=gable/2;
+  const gable=29.74,peak=12.05,eave=6.65,mid=gable/2;
   const p=(s,y,d)=>w.point(s,y,d);
-  const plaster=solid('#d9d4c2'),edge=solid('#c7c6be'),white=solid('#d8d9ce'),frame=solid('#454742');
+  const plaster=solid('#d5d4c9'),edge=solid('#c7c6be'),white=solid('#eef1ed'),frame=solid('#454742');
   plaster.emissive.set('#b0a999');plaster.emissiveIntensity=.12;
   const render=surfaceMap(256,random=>(u,v)=>{
     const mottling=2.1*Math.cos(6.28*u)+2.8*Math.sin(12.57*v+1.9*Math.cos(6.28*u));
@@ -129,17 +175,8 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   });
   render.repeat.setScalar(.37);
   plaster.map=render;plaster.userData.wallTiling=true;plaster.userData.wallBasis=[w.tx,w.tz];
-  const wood=['#916443','#775941','#9c795b','#72513b','#816f57','#986d50'].map(c=>solid(c));
-  const grain=surfaceMap(256,random=>(u,v)=>{
-    const twist=.012*Math.sin(2*Math.PI*v)+.004*Math.sin(6*Math.PI*v+6.28*u);
-    const fibres=Math.cos((u+twist)*Math.PI*86)+.5*Math.cos((u-twist*.4)*Math.PI*146);
-    return 214+18*fibres+23*(random()-.5);
-  });
-  grain.repeat.set(.82,.37);
-  for(const finish of wood){
-    finish.map=grain;finish.userData.wallTiling=true;finish.userData.wallBasis=[w.tx,w.tz];
-  }
-  const trimWood=solid('#705943'),shutter=solid('#62635a');
+  const timber=new THREE.TextureLoader().load(new URL('./textures/pier-seventeen-freight-timber.webp',import.meta.url).href);
+  const shutter=solid('#636357',.73), jamb=solid('#5b5c50',.80);
   const opening=[mid-7.45,mid+7.45],header=7.88;
   // Exposed wood freight leaves frame the later recessed rolling shutter.
   w.box(plaster,0,opening[0],.05,eave,-.21,0);
@@ -161,24 +198,33 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   w.panel(m.industrial,mid-2.25,mid+2.25,9.2,10.8,rear);
   batch.triangle(m.shed,p(mid-2.25,10.8,rear),p(mid,11.54,rear),p(mid+2.25,10.8,rear));
   w.box(frame,...opening,.07,5.09,-.43,-.32);
-  slidingLeaf(batch,w,opening[0]+.13,mid-3.76,wood,trimWood);
-  slidingLeaf(batch,w,mid+3.76,opening[1]-.13,wood,trimWood);
-  w.panel(shutter,mid-3.71,mid+3.71,.11,4.96,-.237);
-  for(const side of [-1,1]){
-    const at=mid+side*3.59;
-    w.box(trimWood,at-.08,at+.08,.12,4.94,-.235,-.16);
-    w.box(edge,at-.028,at+.028,.12,4.94,-.16,-.12);
+  slidingLeaf(batch,w,opening[0]+.13,mid-3.76,timber,0,solid,frame);
+  slidingLeaf(batch,w,mid+3.76,opening[1]-.13,timber.clone(),1,solid,frame);
+
+  // The rolling portion sits between two fixed olive jamb panels. Its
+  // steel guides and horizontal slats are recessed behind the timber.
+  const halfRoll=2.49, deep=-.236;
+  w.panel(shutter,mid-halfRoll,mid+halfRoll,.11,4.86,deep);
+  for(let y=.25;y<4.79;y+=.095)
+    w.panel(frame,mid-halfRoll,mid+halfRoll,y,y+.012,deep+.014);
+  for(const side of [-1,1]) {
+    const a=side<0?mid-3.71:mid+halfRoll, b=side<0?mid-halfRoll:mid+3.71;
+    w.box(jamb,a,b,.10,4.89,-.307,deep+.033);
+    w.box(frame,a,b,2.11,2.14,deep+.033,deep+.048);
+    const guide=mid+side*halfRoll;
+    w.box(frame,guide-.052,guide+.052,.10,4.86,deep-.02,deep+.092);
+    w.box(edge,guide-.014,guide+.014,.12,4.79,deep+.092,deep+.101);
   }
-  w.box(frame,mid-3.51,mid+3.51,.09,.21,-.24,-.15);
-  w.box(m.shadow,mid-3.50,mid+3.50,4.62,4.93,-.234,-.19);
-  for(let y=.22;y<4.95;y+=.097)w.panel(m.shadow,mid-3.71,mid+3.71,y,y+.014,-.225);
+  w.box(frame,mid-halfRoll,mid+halfRoll,.09,.18,deep-.03,deep+.10);
+  w.box(m.shadow,mid-3.71,mid+3.71,4.64,4.97,-.31,-.144);
+  // Bridge the narrow gap between the apron and the recessed shutter.
+  w.box(jamb,...opening,.018,.076,-.52,.19);
   for(const at of opening)w.box(white,at-.20,at+.20,.08,header,-.11,.26);
   w.box(white,opening[0]-.20,opening[1]+.20,header-.32,header,-.09,.27);
   w.box(white,...opening,4.91,5.13,-.22,.21);
-  for(const at of [mid-3.2,mid+3.35,gable-1.2]){
-    beam(batch,frame,p(at,5.80,.03),p(at,5.91,.38),.04);
-    w.box(white,at-.17,at+.17,5.72,5.81,.29,.52);
-  }
+  const lens=solid('#dddccf',.49);
+  for(const at of [mid-3.2,mid+3.35,gable-1.2])
+    freightLamp(batch,w,at,frame,white,lens);
   w.box(frame,mid-1.63,mid+1.63,9.34,10.17,.015,.095);
   w.panel(white,mid-1.55,mid+1.55,9.42,10.09,.104);
   facadeLettering(parent,w,'✦ PIER 17 ✦',mid,9.75,.12,3.07,.77,'#242624');
