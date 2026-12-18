@@ -7,7 +7,7 @@ import { allowPier17Front, buildPier17Front, pier17FrontZone } from './PierSeven
 import { addBuckyballColliders, buildBuckyball } from './Buckyball.js';
 import { allowFogBridge, buildFogBridge, fogBridgeZone } from './FogBridge.js';
 import { allowSeaglass, seaglassZone } from './Seaglass.js';
-import { bayEndEdge, bayEndReturn, northHead, harpBase, buildNorthHead, buildBayObservatory, lagoonFixtures } from './BayObservatory.js';
+import { bayEndEdge, bayEndReturn, bayEndWalkReturn, northHeadWalk, pier17RailStart, harpBase, buildNorthHead, buildBayObservatory, lagoonFixtures } from './BayObservatory.js';
 import * as THREE from 'three';
 import { pierPoint as xy, pierCoordinates, archedBay, reflectionBox } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
@@ -23,7 +23,9 @@ const frontAt=u=>center[1]+(u-center[0])*(u>center[0]?-.044:.0108);
 const archWidth=4.42,doorDepth=1.42;
 const southEdge=[[-502.68,19.40],[-502.07,49.44],[-509.60,49.57],[-512.93,49.50],
   [-510.41,205.18],[-503.47,204.96],[-502.81,263.01]];
-const southApron=[...southEdge,...bayEndReturn,[-518.11,58.35],[-520,48.69],[-523.67,37],[-516.04,36.89],[-516.22,19.10],[-510.25,18.61]];
+const apronTail=[[-518.11,58.35],[-520,48.69],[-523.67,37],[-516.04,36.89],[-516.22,19.10],[-510.25,18.61]];
+const southApron=[...southEdge,...bayEndReturn,...apronTail];
+const southApronWalk=[...southEdge,...bayEndWalkReturn,...apronTail];
 const quay=[[join,curb(join)],[north,curb(north)],[north,16.5],[-565.7,16.5],leftCorner,
   [center[0]-archWidth,frontAt(center[0]-archWidth)],[center[0]-archWidth,center[1]+doorDepth-.16],
   [center[0]+archWidth,center[1]+doorDepth-.16],[center[0]+archWidth,frontAt(center[0]+archWidth)],
@@ -64,7 +66,7 @@ export function allowPierFifteen(extend,colliders){
   addBuckyballColliders(colliders);
   allowPier17Front(extend,colliders);
   allowMuseumEntrance(extend,colliders);
-  for(const ring of [quay,southApron,northHead,sidewalk,cross,island])allowFootprint(ring.map(xy),extend,.13,.24);
+  for(const ring of [quay,southApronWalk,northHeadWalk,sidewalk,cross,island])allowFootprint(ring.map(xy),extend,.13,.24);
   allowFootprint([[-599,259],[-596.8,259],[-596.8,262.5],[-599,262.5]].map(xy),extend,.13);
   // Bridge the two paving polygons across their coincident survey edge.
   allowFootprint([[-509,17.5],[-504,17.5],[-504,21.0],[-509,21.0]].map(xy),extend,.14);
@@ -478,7 +480,8 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
       turned(batch,m.pile,x,z,[[-2.8,.23],[-.68,.25]],8);
     }
     // The bay-facing rail seen through Seaglass has close vertical infill.
-    pierGuardrail(w,m.iron,b===bayEndEdge[0]);
+    if(b===bayEndEdge[0])pierGuardrail(wall(xy(a),xy(pier17RailStart)),m.iron,true);
+    else pierGuardrail(w,m.iron);
   }
   for(const [u,v,h] of lamps){
     const [x,z]=xy([u,v]);
