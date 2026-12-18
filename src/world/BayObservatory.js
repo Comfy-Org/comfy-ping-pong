@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { pavilionDepth as depth, pavilionWidth as width, pavilionSite as site, bayDoor, patioDoor, buildSeaglass } from './Seaglass.js';
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 import { StreetReflections } from './StreetReflections.js';
-import { pierPoint as xy, pierCoordinates } from './PierOne.js';
+import { CurtainWallGlazing } from './CurtainWallGlazing.js';
+import { pierPoint as xy, pierCoordinates, reflectionBox } from './PierOne.js';
 import { uprightReflection } from './WaterfrontReflections.js';
 import { beam, turned, pierGuardrail } from './WaterfrontFixtures.js';
 
@@ -35,7 +36,9 @@ export function lagoonReflectors(){
     face(site(0,0),site(width,0),4.4,8.87,'#afc2be'),
     face(site(0,0),site(width,0),8.87,10.2,'#545b59'),
     face([-561.48,207.4],[-564.30,37],-.65,6.8,'#8b8880'),
-    face([-608.20,255.12],[-611.97,23.01],-.65,6.50,'#9b9990')];
+    face([-608.20,255.12],[-611.97,23.01],.05,4.1,'#6c6a62'),
+    face([-604.60,255.06],[-608.37,22.95],4.02,4.35,'#acaa91'),
+    face([-608.20,255.12],[-611.97,23.01],4.69,5.94,'#6a7776')];
 }
 
 const gyroidBase=[-582.6,181.8];
@@ -198,23 +201,132 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
   }
 }
 
+// South elevation of Pier 17, seen across the lagoon in Bruce Damonte's EHDD
+// photographs. The historic district survey (section 7, p.128) identifies
+// the steel sash and suspended wood-and-steel canopy of the 1950s addition.
+// Bay spacing, canopy projection and tie heights are photographic estimates.
+function pier17LoadingDock(batch, w, solid, m, parent) {
+  const frame = solid('#4a514e'), flashing = solid('#777966');
+  const soffit = solid('#867e65'), fascia = solid('#b8ad8c');
+  const shutter = solid('#625f56'), rail = solid('#444742');
+  const siding = solid('#aaa99c'), base = solid('#88867a');
+  const boards = new THREE.TextureLoader().load(new URL('./textures/pier-17-lagoon-siding.webp',import.meta.url).href);
+  boards.wrapS = boards.wrapT = THREE.RepeatWrapping;
+  boards.colorSpace = THREE.SRGBColorSpace;
+  boards.repeat.set(.20,.50);
+  boards.anisotropy = 8;
+  siding.map = boards;
+  siding.userData = {wallTiling:true, wallBasis:[w.tx,w.tz]};
+  // Diffuse bounce from the open lagoon lifts the painted wood in the deep eave.
+  soffit.emissive.set('#504b3d'); soffit.emissiveIntensity=.45;
+  siding.emissive.set('#514e43'); siding.emissiveIntensity=.26;
+  soffit.map=boards;
+  soffit.userData.groundTiling=true;
+  const opposite = [[-564.3,37],[-561.28,219.36],[-518,219],[-521,37]];
+  const glass = new CurtainWallGlazing([reflectionBox(opposite.map(xy),7.5)], {
+    waterLevel:-2.2, steelSash:true,
+  });
+
+  // Dividing the painted wall at the openings exposes the jambs under the
+  // canopy. Its windows and freight bays share a single batch of glazing.
+  const length = w.length, bays = Math.round(length/9.5), pitch = length/bays;
+  // The lean-to rises from the dock wall to meet the original monitor roof.
+  const roof = solid('#dacdc2');
+  roof.map = new THREE.TextureLoader().load(new URL('./textures/pier41-roof.webp',import.meta.url).href);
+  roof.map.wrapS = roof.map.wrapT = THREE.RepeatWrapping;
+  roof.map.colorSpace = THREE.SRGBColorSpace;
+  roof.map.repeat.setScalar(.38);
+  roof.map.rotation = Math.atan2(-w.tz,w.tx);
+  roof.map.anisotropy = 8;
+  roof.userData.groundTiling = true;
+  const roofSpan = 20.6;
+  batch.quad(roof,w.point(0,6.71,0),w.point(length,6.71,0),
+    w.point(length,7.97,-roofSpan),w.point(0,7.97,-roofSpan));
+  for (const x of [0,length]) {
+    batch.triangle(siding,w.point(x,6.65,0),w.point(x,7.97,-roofSpan),w.point(x,6.65,-roofSpan));
+  }
+  const ribbonSill = 4.69, ribbonHead = 5.94;
+  w.box(siding,0,length,ribbonHead,6.65,-.22,0);
+  w.box(siding,0,length,3.72,ribbonSill,-.22,0);
+  w.box(flashing,0,length,6.56,6.76,-.18,.115);
+  w.box(frame,0,length,ribbonSill-.07,ribbonSill,-.19,.055);
+  w.box(frame,0,length,ribbonHead,ribbonHead+.055,-.19,.055);
+  for (let i=0; i<bays; i++) {
+    const l=i*pitch, r=(i+1)*pitch, center=(l+r)/2;
+    const left=center-2.48, right=center+2.48;
+    for (const [a,b] of [[l,left],[right,r]]) {
+      w.box(base,a,b,.045,.53,-.22,0);
+      w.box(siding,a,b,.53,3.72,-.22,0);
+    }
+    w.box(frame,l,l+.12,ribbonSill,ribbonHead,-.2,.035);
+    glass.addPanel(w,[l+.12,r],[ribbonSill,ribbonHead], {
+      columns:[i*8,(i+1)*8],rows:[0,2],depth:-.15,filter:[.70,.73,.63],
+    });
+    for (let k=1; k<8; k++) {
+      const x=l+k*pitch/8;
+      w.panel(frame,x-.023,x+.023,ribbonSill,ribbonHead,-.085);
+    }
+    w.panel(frame,l+.12,r,5.53,5.56,-.081);
+
+    w.box(base,left,right,-.03,.06,-.34,.015);
+    w.box(rail,left,right,.055,3.72,-.33,-.30);
+    if (i >= bays-6) {
+      // TEF's Swissnex conversion at the bay end glazed former freight bays.
+      glass.addPanel(w,[left+.07,right-.07],[.18,3.62], {
+        columns:[0,4],rows:[0,2],depth:-.25,filter:[.64,.79,.77],
+      });
+      for (let k=1; k<4; k++) {
+        const x=left+(right-left)*k/4;
+        w.box(frame,x-.032,x+.032,.16,3.65,-.255,-.18);
+      }
+      w.box(frame,left,right,2.57,2.64,-.255,-.18);
+    } else {
+      w.panel(shutter,left+.065,right-.065,.13,3.69,-.26);
+      for (let y=.23; y<3.69; y+=.105)
+        w.panel(rail,left+.065,right-.065,y,y+.014,-.244);
+    }
+    w.box(rail,left-.05,left+.065,.08,3.72,-.3,-.075);
+    w.box(rail,right-.065,right+.05,.08,3.72,-.3,-.075);
+  }
+
+  // The canopy is hung from the wall. Its outer beam runs over the dock
+  // with enough headroom for the Fog Bridge landing and the whole bay walk.
+  const at=(x,y,d)=>w.point(x,y,d);
+  const projection=3.62, wallHeight=4.54, edgeHeight=4.30;
+  batch.quad(m.roof,at(0,wallHeight,0),at(length,wallHeight,0),
+    at(length,edgeHeight,projection),at(0,edgeHeight,projection));
+  batch.quad(soffit,at(0,wallHeight-.14,0),at(length,wallHeight-.14,0),
+    at(length,edgeHeight-.14,projection),at(0,edgeHeight-.14,projection));
+  w.box(fascia,0,length,edgeHeight-.28,edgeHeight+.04,projection-.13,projection+.04);
+  w.box(flashing,0,length,edgeHeight+.04,edgeHeight+.075,projection-.15,projection+.07);
+  w.box(rail,0,length,edgeHeight-.31,edgeHeight-.25,projection-.17,projection-.015);
+  for (const d of [1.18,2.43]) {
+    const y=wallHeight+(edgeHeight-wallHeight)*d/projection-.14;
+    w.box(soffit,0,length,y-.09,y,d-.045,d+.045);
+  }
+  for (let i=0; i<=bays*2; i++) {
+    const x=Math.min(length-.045,Math.max(.045,i*pitch/2));
+    batch.quad(soffit,at(x,wallHeight-.12,0),at(x,edgeHeight-.12,projection),
+      at(x,edgeHeight-.23,projection),at(x,wallHeight-.32,0));
+    beam(batch,frame,at(x,6.22,.08),at(x,edgeHeight+.065,projection-.16),.035);
+    w.box(flashing,x-.095,x+.095,6.12,6.32,0,.105);
+  }
+  glass.finish(parent,'Pier 17 lagoon ribbon and Swissnex glazing');
+}
+
 // Only the lagoon-facing shed and bay head are visible on this approach.
 // OSM 25489458 and 1390720126 locate the step in the Pier 17 roof and apron.
-export function buildNorthHead(batch,ground,wall,solid,m,concrete){
+export function buildNorthHead(batch,ground,wall,solid,m,concrete,parent){
   ground.floor(concrete,northHead.map(xy),.055);
   // The street-facing end is built around the freight doors in PierSeventeen.
-  for(let i=1;i<northShed.length;i++){
+  for(let i=2;i<northShed.length;i++){
     const w=wall(xy(northShed[i]),xy(northShed[(i+1)%northShed.length]));
     w.box(m.shed,0,w.length,.04,6.65,-.12,.02);
     w.box(m.roof,-.05,w.length+.05,6.58,6.79,-.16,.13);
-    if(i===1)for(let k=4;k<w.length-3;k+=9.5){
-      w.box(m.shadow,k-2.64,k+2.64,.1,3.60,-.07,.09);
-      w.panel(m.door,k-2.52,k+2.52,.12,3.49,.10);
-      w.panel(m.industrial,k-2.5,k+2.5,5.18,5.95,.06);
-    }
   }
   batch.floor(m.roof,northShed.map(xy),6.65);
   const apron=wall(xy(northShed[1]),xy(northShed[2]));
+  pier17LoadingDock(batch,apron,solid,m,parent);
   apron.box(m.roof,0,apron.length,-.66,.055,0,3.45);
   for(let x=1;x<apron.length;x+=3.4){
     const [a,,b]=apron.point(x,0,3.04);

@@ -435,7 +435,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   buildBuckyball(parent,waterTime);
   buildFogBridge(batch,ground,wall,solid,parent,m,wharfConcrete,waterTime);
   buildPier17Front(batch,ground,wall,solid,parent,m,wharfConcrete,roads,buildings,project);
-  buildNorthHead(batch,ground,wall,solid,m,wharfConcrete);
+  buildNorthHead(batch,ground,wall,solid,m,wharfConcrete,parent);
   fill(wharfConcrete,quay,.055);fill(wharfConcrete,southApron,.055);fill(wharfConcrete,sidewalk,.052);
   fill(roads,[[-466,-56],[north,-56],[north,curb(north)+.08],[-466,curb(-466)+.08]],-.09);
   fill(concrete,island,.121);
