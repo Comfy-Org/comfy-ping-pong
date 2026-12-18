@@ -1,6 +1,8 @@
 // Pier 29 Annex. The Port's historic-district survey gives the original block
 // as 35 by 30 feet. Roof pitch, openings and ramp rise are photographic estimates.
 // OSM way 95623733 locates the roof and the separate flat-roofed rear addition.
+import * as THREE from 'three';
+import {RoomReflectionProbe} from './RoomReflectionProbe.js';
 import {pierPoint,pierCoordinates} from './PierOne.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {beam,turned} from './WaterfrontFixtures.js';
@@ -45,8 +47,30 @@ function sash(w,m,x,half,lo,hi,depth,cols=2,rows=2){
   for(let i=1;i<rows;i++){const y=lo+(hi-lo)*i/rows;w.panel(m.wood,a,b,y-.028,y+.028,depth+.028);}
   w.box(m.sill,a-.045,b+.045,lo-.075,lo,depth-.07,depth+.071);
 }
+// A single opaque street probe gives the five recessed lights a continuous
+// reflection as the player passes. Its street distances are approximate.
+function streetWindows(front,m){
+  const [x,,z]=front.point(5.34,0,0);
+  const probe=new RoomReflectionProbe(new URL('./textures/pier-35-street-probe.webp',import.meta.url).href,{
+    origin:[x,z],axis:[front.tx,front.tz],min:[-65,-.2,-38],max:[65,24,38],capture:[0,3,0],
+  });
+  const pane=probe.apply(m.pane.clone(),{strength:.49,normalWeight:.42,blur:1.2});
+  pane.color.set('#303a38');
+  return {...m,pane};
+}
+
+function streetSash(w,m,x){
+  // The meeting rail overlaps the lower sash. Both sit behind the plaster return.
+  sash(w,m,x,.38,2.09,3.93,-.145,1,1);
+  const left=x-.322,right=x+.322;
+  w.box(m.wood,left,right,2.16,3.04,-.141,-.104);
+  w.panel(m.pane,left+.035,right-.035,2.20,2.99,-.099);
+  w.box(m.wood,left-.014,right+.014,3.00,3.055,-.143,-.081);
+  w.box(m.sill,x-.425,x+.425,2.034,2.087,-.139,.051);
+}
+
 function diamond(batch,w,m,x,y){
-  for(const [r,depth,mat] of [[.335,.026,m.brick],[.219,.032,m.cream],[.175,.038,m.green]]){
+  for(const [r,depth,mat] of [[.335,.026,m.tileBorder],[.269,.033,m.sill],[.225,.039,m.tileBorder],[.188,.045,m.green],[.095,.051,m.sill]]){
     batch.quad(mat,w.point(x-r,y,depth),w.point(x,y-r*1.13,depth),w.point(x+r,y,depth),w.point(x,y+r*1.13,depth));
   }
 }
@@ -99,40 +123,59 @@ function tileRoof(batch,wall,m){
 }
 export function buildBeltOffice(batch,ground,wall,solid,concrete){
   const m={cream:solid('#e9e7dc'),sill:solid('#bdbaaa'),wood:solid('#4a4436'),soffit:solid('#5d5545'),
-    pane:solid('#63757a',.26),blind:solid('#948e79'),brick:solid('#a56b51'),green:solid('#48695b',.34),
-    metal:solid('#838682',.46),cabinet:solid('#586052'),tile:['#965c45','#a66750','#ad7056','#a26951','#97634e'].map(c=>solid(c))};
+    pane:solid('#63757a',.26),blind:solid('#686456'),brick:solid('#a56b51'),green:solid('#48695b',.34),
+    metal:solid('#838682',.46),cabinet:solid('#455548'),tileBorder:solid('#746958'),tile:['#965c45','#a66750','#ad7056','#a26951','#97634e'].map(c=>solid(c))};
   m.cream.emissive.set('#e6e2d8');m.cream.emissiveIntensity=.24;
   const face=(a,b)=>wall(point(...a),point(...b));
   const ring=[[.94,.80],[11.61,.80],[11.61,9.94],[.94,9.94]];
   const faces=ring.map((p,i)=>face(p,ring[(i+1)%4]));
+  // Map the stucco continuously in metres. The top of the seven-metre texture
+  // includes soft ambient shade from the overhang, independent of sun direction.
+  const finish=new THREE.TextureLoader().load(new URL('./textures/belt-office-stucco.webp',import.meta.url).href);
+  finish.colorSpace=THREE.SRGBColorSpace;
+  finish.wrapS=THREE.RepeatWrapping;
+  finish.repeat.set(1/4.8,1/7.04);
+  finish.anisotropy=4;
+  const plaster=m.cream.clone();
+  plaster.map=plaster.emissiveMap=finish;
+  plaster.userData={wallTiling:true,wallBasis:[faces[0].tx-faces[0].tz,faces[0].tz+faces[0].tx]};
   for(const w of faces){
     if(w===faces[0]){
       // Actual jambs and deep sills around the five lower sash windows.
-      w.box(m.cream,0,w.length,.045,7,-.27,-.20);
-      for(const [lo,hi] of [[.045,2.09],[3.93,7]])w.box(m.cream,0,w.length,lo,hi,-.20,0);
+      w.box(plaster,0,w.length,.045,7,-.27,-.20);
+      for(const [lo,hi] of [[.045,2.09],[3.93,7]])w.box(plaster,0,w.length,lo,hi,-.20,0);
       let edge=0;
       for(let i=0;i<5;i++){
         const x=5.34+(i-2)*1.16;
-        w.box(m.cream,edge,x-.40,2.09,3.93,-.20,0);
+        w.box(plaster,edge,x-.40,2.09,3.93,-.20,0);
         edge=x+.40;
       }
-      w.box(m.cream,edge,w.length,2.09,3.93,-.20,0);
-    }else w.box(m.cream,0,w.length,.045,7,-.14,0);
+      w.box(plaster,edge,w.length,2.09,3.93,-.20,0);
+    }else w.box(plaster,0,w.length,.045,7,-.14,0);
     for(const y of [.29,1.08,1.19])w.box(m.sill,0,w.length,y,y+.044,0,.035);
   }
   const [front,south,,north]=faces;
-  upperWindows(batch,front,m,5.34,5,1.16);
+  const street=streetWindows(front,m);
+  upperWindows(batch,front,street,5.34,5,1.16);
   for(let i=0;i<5;i++){
     const x=5.34+(i-2)*1.16;
-    sash(front,m,x,.38,2.09,3.93,-.145,1,2);
+    streetSash(front,street,x);
     for(const y of [4.01,5.07])for(let j=0;j<4;j++)front.panel(m.brick,x-.385+j*.194,x-.20+j*.194,y,y+.105,.028);
     diamond(batch,front,m,x,4.60);
   }
-  front.box(m.cabinet,6.11,7.72,.07,1.60,.02,.60);
+  // Folded cabinet doors and a small worn label are visible in the street view.
+  front.box(m.sill,6.11,7.72,.07,.17,.02,.60);
+  front.box(m.wood,6.11,7.72,.17,1.60,.02,.585);
+  front.box(m.cabinet,6.11,7.72,1.56,1.60,.02,.60);
   for(const x of [6.52,7.31]){
-    front.box(m.cabinet,x-.38,x+.38,.14,1.53,.60,.62);
-    front.box(m.metal,x+.21,x+.24,.76,.88,.62,.66);
+    front.box(m.cabinet,x-.375,x+.375,.18,1.551,.585,.60);
+    for(const y of [.40,1.27])front.box(m.wood,x-.36,x-.333,y,y+.082,.60,.612);
   }
+  front.box(m.wood,6.76,6.82,.81,.95,.60,.618);
+  front.box(m.metal,6.779,6.807,.83,.925,.618,.633);
+  front.panel(m.sill,6.24,6.43,1.29,1.43,.603);
+  for(const [a,b,y] of [[6.26,6.40,1.397],[6.26,6.32,1.363],[6.34,6.39,1.363],[6.26,6.366,1.337]])
+    front.panel(m.cabinet,a,b,y,y+.006,.606);
   for(const x of [8.18,9.25,9.69]){
     const [px,,pz]=front.point(x,0,.26);
     turned(batch,m.sill,px,pz,[[.07,.081],[.55,.081],[.58,.105],[.64,.105],[.68,.068]],8);
@@ -140,8 +183,17 @@ export function buildBeltOffice(batch,ground,wall,solid,concrete){
   beam(batch,m.metal,front.point(9.25,.57,.26),front.point(9.69,.57,.26),.089);
   upperWindows(batch,south,m,4.14,4,1.14);
   south.box(m.sill,.62,1.91,.68,3.10,0,.07);
-  south.panel(m.metal,.71,1.82,.70,3.01,.083);
-  south.box(m.wood,1.59,1.76,1.62,1.66,.085,.15);
+  south.box(m.wood,.68,1.85,.70,3.04,.07,.086);
+  south.panel(m.cabinet,.716,1.814,.726,3.005,.091);
+  south.box(m.metal,.71,1.82,.686,.723,.075,.142);
+  south.box(m.wood,1.60,1.684,1.56,1.76,.092,.108);
+  south.box(m.metal,1.56,1.66,1.655,1.68,.108,.151);
+  // Shallow folded hood with a turned-down lip, above the raised landing.
+  for(const u of [.735,1.792])
+    beam(batch,m.wood,south.point(u,3.06,.08),south.point(u,3.198,.339),.029);
+  batch.quad(m.metal,south.point(.57,3.246,.01),south.point(1.96,3.246,.01),
+    south.point(1.96,3.204,.39),south.point(.57,3.204,.39));
+  south.box(m.wood,.57,1.96,3.165,3.205,.365,.39);
   for(const x of [3.28,5.38]){
     sash(south,m,x,.27,2.32,3.75,.055,1,2);
     batch.triangle(m.wood,south.point(x-.29,3.75,.05),south.point(x+.29,3.75,.05),south.point(x,3.84,.05));
