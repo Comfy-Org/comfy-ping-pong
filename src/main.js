@@ -6,7 +6,8 @@ const lobby = new Lobby(document.body);
 const asked = new URLSearchParams(location.search);
 const room = asked.get('room');
 // ?stream=1: no start screen. The game plays itself, for a screen nobody's holding (stream/Stream.js).
-if (asked.has('stream') && asked.get('stream') !== '0') lobby.stream({ as: asked.get('as'), brisk: asked.get('pace') === 'brisk', from: asked.get('from') ?? '', host: asked.get('host') === '1' });
+// (&brb=1: with the stream's update screen over it, to look at; &brb=0: never. Without either, a file says: stream/Brb.js.)
+if (asked.has('stream') && asked.get('stream') !== '0') lobby.stream({ as: asked.get('as'), brisk: asked.get('pace') === 'brisk', from: asked.get('from') ?? '', host: asked.get('host') === '1', brb: asked.get('brb') });
 else if (room) lobby.connect(room.toUpperCase());
 else lobby.showMenu(notice());
 

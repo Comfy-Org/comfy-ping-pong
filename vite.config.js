@@ -108,12 +108,18 @@ function slowLinks(server) {
 }
 
 /**
- * Files in the build that are edited by hand while the stream is live (stream/Sidebar.js: the
- * panel's settings). A build empties dist and copies public/ into it again, which would put the
- * default back over whatever was there; so what's there is read before the build and written back
- * after it. With no such file in dist yet, the default from public/ is what the build leaves.
+ * Files in the build that are changed while the stream is live: the panel's settings, edited by
+ * hand (stream/Sidebar.js), and whether the update screen is up (stream/Brb.js: maintenance.json,
+ * which scripts/stream-maintenance.mjs writes). A build empties dist and copies public/ into it
+ * again, which would put the default back over whatever was there; so what's there is read before
+ * the build and written back after it. With no such file in dist yet, the default from public/ is
+ * what the build leaves.
+ *
+ * For the update screen that's the whole point of it: it's put up so that a build can be made
+ * behind it, and the build mustn't be what takes it down. Nor what puts it up: whatever public/
+ * says, a build leaves the screen as the stream has it.
  */
-export const LIVE_FILES = ['stream/sidebar.json'];
+export const LIVE_FILES = ['stream/sidebar.json', 'stream/maintenance.json'];
 export function keepLive(files = LIVE_FILES) {
   let out = path.resolve('dist');
   const kept = new Map();

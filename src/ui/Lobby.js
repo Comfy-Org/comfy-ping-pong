@@ -289,8 +289,9 @@ export class Lobby {
    * and the stream's own code walks the character from there on (stream/Stream.js). Nothing's
    * remembered from it: what you picked for yourself the last time you played is as you left it.
    * `as`: whose walk it is (a character id). If it can't be set going, the page tries again shortly.
+   * `brb`: what the address says of the update screen ('1', '0' or nothing: stream/Brb.js).
    */
-  async stream({ as = '', brisk = false, from = '', host = false } = {}) {
+  async stream({ as = '', brisk = false, from = '', host = false, brb = null } = {}) {
     if (this._busy) return;
     this._busy = true;
     this.streaming = true;
@@ -314,6 +315,8 @@ export class Lobby {
     try {
       const code = import('../stream/Stream.js');
       code.catch(() => {}); // (waited for below)
+      // The update screen, before anything else is put on the page: if it's on, it's up at once, and the loading card comes behind it.
+      await this._updating(brb, brisk);
       // (The stream doesn't show a building's number: the street's signs are painted without one. Before any of it is built.)
       (await import('../stream/Discreet.js')).hush();
       const g = await this._prepare();
@@ -324,6 +327,21 @@ export class Lobby {
       stream.begin();
     } catch (e) {
       again(e);
+    }
+  }
+
+  /**
+   * The stream's update screen ("Updating San Francisco. Be right back": stream/Brb.js), set going and
+   * its first reading waited for. It's off unless a file or the address says otherwise. If it can't
+   * be had, the stream goes on without it.
+   */
+  async _updating(asked, brisk) {
+    try {
+      const { Brb, forcedBy } = await import('../stream/Brb.js');
+      this.brb = window.brb = new Brb({ force: forcedBy(asked), brisk });
+      await this.brb.ready;
+    } catch (e) {
+      console.error('[stream] no update screen:', e);
     }
   }
 

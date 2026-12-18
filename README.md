@@ -605,6 +605,7 @@ out, and a line about upstairs isn't shown at all.
 | `public/stream/approved.json` | Ideas Matt has approved, copied by the same script from the "Approved" list in `~/codex-watch/idea-queue.md`, for an "Up next" line at the foot of the panel. Empty until he approves one. |
 | `public/stream/music/` | The music: eight `.mp3`s and `tracks.json`, which lists them. |
 | `public/stream/sidebar.json` | The defaults for the panel's own settings (above). The live copy is `dist/stream/sidebar.json`. |
+| `public/stream/maintenance.json` | Whether the update screen is up (below): `{ "active": false }`, as it's given. The live copy is `dist/stream/maintenance.json`; `node scripts/stream-maintenance.mjs` writes both. |
 
 `&as=deep` (or `steven`) changes who walks; `&pace=brisk` hurries everything, for looking it over (the
 checks use it); `&from=bocce` begins at a stop, every time the page loads (the ids are in
@@ -635,6 +636,47 @@ Browsers keep a page silent until someone has clicked or pressed a key in it, un
 otherwise. The browser source in OBS plays sound by itself, so there the music (and the street) is heard
 from the start. In an ordinary browser window the music starts at the first key or click; stream mode
 still passes neither on to the game.
+
+### The update screen ("Be right back")
+
+For when something bigger is going in than the page picks up as it walks (a build that loads the scene
+again), there's a screen to put over the whole picture first: **"UPDATING SAN FRANCISCO"**, "BE RIGHT
+BACK" (`src/stream/Brb.js`). The work's done behind it and it's taken down when the walk is back. The
+broadcast never stops, so it stays one broadcast. **It's off unless it's turned on.**
+
+| To | Do |
+| --- | --- |
+| put it up, on every page showing the stream | `node scripts/stream-maintenance.mjs on` |
+| …with words of its own | `on --headline "Rebuilding Pier 39" --detail "A new boardwalk is going in."`, and `--status "Counting sea lions"` (as many as twelve) for the lines along its foot |
+| take it down | `node scripts/stream-maintenance.mjs off` (`off --reset` also puts the screen's own words back) |
+| see what the files say | `node scripts/stream-maintenance.mjs status` |
+| look at it without putting it up for anybody | `&brb=1` in the address: that page only, whatever the file says, and nothing is written. (`&brb=0`: never on that page.) |
+
+It fades in over a second and out over a second, with no reload. It's set out as a driving game's
+loading screen is: the end of Pier 7 at dusk with the Bay Bridge over the water, moving slowly across
+the frame; dark bars above and below; the title heavy and at a slant in the bottom left; and along the
+foot a line of what's being seen to ("Retuning the Ferry Building clock…", "Counting seagulls on Pier
+7…"), a new one every few seconds, beside a bar that fills. The walk goes on under it.
+
+- The script writes `public/stream/maintenance.json` and `dist/stream/maintenance.json` (the one
+  `vite preview` serves), each whole to a file beside it and then moved into place. The page reads it
+  every two seconds. On is `"active": true` and nothing else. The file can also be edited by hand:
+  `"headline"`, `"detail"` and `"status"` (a list) are the words. Public's copy is in git, and is
+  what a first build starts from: it's committed saying off (`off --reset` leaves it exactly so), and
+  the checks fail while it says anything else.
+- `npm run build` leaves dist's copy as it is (`keepLive` in `vite.config.js`), so a build made while
+  the screen is up doesn't take it down, and one made while it's down never puts it up. While the
+  build has the folder empty the page keeps what it last read; a file that stays gone (20 s) is off.
+- A page that's opened, or loaded again, while it's on has it up from the start, with no fade, over
+  the loading card: the screen is the first thing the stream page sets going, before any of the game
+  is fetched. So the new build the page loads behind it (at the walker's next stop, as ever) isn't
+  seen loading.
+- The words go by the stream's rules whoever wrote them, checked twice as every line of the strip is
+  (no address, no number but a pier's, nothing of indoors). A line that doesn't pass isn't shown: the
+  screen says its own in its place, and the script won't write one (it says which, and why).
+- The picture is the game's own, taken at a public place and nothing else:
+  `node scripts/stream-brb-backdrop.mjs --url=…` draws it again (2560 by 1440, so the slow move across
+  it stays sharp) if the pier or the bridge is built further. Look at it before keeping it.
 
 ## Online multiplayer
 

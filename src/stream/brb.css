@@ -1,0 +1,123 @@
+/*
+ * The stream's update screen (stream/Brb.js): "Updating San Francisco. Be right back." Over all of
+ * the picture, the panel too, while something bigger is going in behind it.
+ *
+ * It's set out as a loading screen in a driving game is: the place itself, large, with a slow move
+ * across it; dark bars above and below; the title heavy and at a slant in the bottom left, white
+ * with a dark edge and a hard orange shadow; and along the foot what's being seen to, beside a bar
+ * that fills. The stream's own two faces and its colours (stream.css): fog and ink, and the
+ * bridge's orange for the one thing that's to be read first.
+ *
+ * Sized from the frame, as the rest of the stream is (--u is a hundredth of a 16:9 frame's width),
+ * and nothing's set smaller than 1.7u.
+ */
+.brb {
+  --u: min(1vw, 1.7778vh);
+  --fog: #f2f4ef;
+  --mist: #c3d0cb;
+  --ink: 8, 22, 27;
+  --orange: #c0362c;
+  --dusk: #ffbe7a;
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --sign: 'Avenir Next Condensed', 'DIN Condensed', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
+  --bar: calc(4.1 * var(--u));
+  position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: none; cursor: none;
+  color: var(--fog); background: #0a1c22;
+  opacity: 0; transition: opacity var(--brb-fade, 1s) ease;
+}
+.brb[hidden] { display: none; }
+.brb.on { opacity: 1; }
+/* (A page that's only just been opened has nothing to fade from: it's there at once.) */
+.brb.now { transition: none; }
+
+/* ---- the place. Until the picture's in, the same sky in paint. It's larger than the frame and moves across it, slowly, out and back. */
+.brb-scene {
+  position: absolute; inset: 0; overflow: hidden;
+  background: linear-gradient(#27375f 0%, #6b4a72 26%, #d0785c 42%, #f6bf86 50.5%, #1f5560 52%, #123842 78%, #0d2a32 100%);
+}
+.brb-art {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  transform-origin: 60% 46%; transform: scale(1.05) translate3d(1.4%, 0.5%, 0);
+  animation: brb-drift 46s ease-in-out infinite alternate; will-change: transform;
+}
+@keyframes brb-drift {
+  from { transform: scale(1.05) translate3d(1.4%, 0.5%, 0); }
+  to { transform: scale(1.14) translate3d(-1.8%, -1%, 0); }
+}
+/* The edges drawn in, and the corner the words are in made dark enough to read them over. (It doesn't move with the picture.) */
+.brb-grade {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(125% 95% at 56% 42%, rgba(var(--ink), 0) 46%, rgba(var(--ink), 0.5) 82%, rgba(var(--ink), 0.78) 100%),
+    radial-gradient(64% 62% at 0% 100%, rgba(var(--ink), 0.86) 0%, rgba(var(--ink), 0.6) 42%, rgba(var(--ink), 0) 100%);
+}
+/* The bars, as a film has. The upper one says what the stream is; the lower one has the line of status in it. */
+.brb-bar {
+  position: absolute; left: 0; right: 0; height: var(--bar); background: #050f13;
+  display: flex; align-items: center; justify-content: space-between; gap: calc(3 * var(--u)); padding: 0 calc(4.4 * var(--u)); box-sizing: border-box;
+}
+.brb-bar.top { top: 0; box-shadow: 0 calc(0.1 * var(--u)) 0 rgba(242, 244, 239, 0.06); }
+.brb-bar.foot { bottom: 0; box-shadow: 0 calc(-0.1 * var(--u)) 0 rgba(242, 244, 239, 0.06); }
+
+.brb-kicker {
+  margin: 0; display: flex; align-items: center; gap: 0.8em; white-space: nowrap;
+  font: 600 calc(1.7 * var(--u)) / 1 var(--sign); letter-spacing: 0.22em; text-transform: uppercase; color: var(--dusk);
+}
+.brb-kicker::before { content: ''; flex: none; width: 2.6em; height: calc(0.24 * var(--u)); background: var(--orange); }
+
+/* ---- the words, in the bottom left: the title at a slant, and under it that it won't be long. */
+.brb-card {
+  position: absolute; left: calc(4.4 * var(--u)); bottom: calc(var(--bar) + 3 * var(--u)); width: calc(50 * var(--u));
+  display: flex; flex-direction: column; align-items: flex-start;
+  transform: rotate(-2.2deg); transform-origin: 0 100%;
+}
+.brb-title {
+  margin: 0; display: flex; flex-direction: column; align-items: flex-start; white-space: nowrap;
+  font: 900 calc(8.3 * var(--u) * var(--fit, 1)) / 0.9 var(--sign); letter-spacing: 0.002em; text-transform: uppercase; color: #fff;
+  -webkit-text-stroke: 0.055em rgb(var(--ink)); paint-order: stroke fill;
+  text-shadow: 0.045em 0.05em 0 var(--orange), 0.05em 0.11em 0.22em rgba(var(--ink), 0.7);
+}
+.brb-top { font-size: 0.5em; letter-spacing: 0.035em; line-height: 1; margin: 0 0 0.06em 0.03em; color: var(--fog); }
+.brb-top[hidden] { display: none; }
+.brb-sub {
+  margin: calc(1.5 * var(--u)) 0 0; padding: 0.24em 0.72em 0.16em; transform: skewX(-9deg);
+  font: 800 calc(2.9 * var(--u)) / 1 var(--sign); letter-spacing: 0.16em; text-transform: uppercase; color: #fff;
+  background: var(--orange); box-shadow: calc(0.34 * var(--u)) calc(0.34 * var(--u)) 0 rgb(var(--ink));
+}
+.brb-detail {
+  margin: calc(1.9 * var(--u)) 0 0; max-width: calc(48 * var(--u)); text-wrap: balance;
+  font: italic 400 calc(2.15 * var(--u)) / 1.22 var(--serif); color: var(--fog);
+  text-shadow: 0 calc(0.1 * var(--u)) calc(0.6 * var(--u)) rgba(var(--ink), 0.9);
+}
+
+/* ---- along the foot: what's being seen to (a new line every few seconds, each fading out for the next), and a bar that fills. */
+.brb-status {
+  flex: 1; min-width: 0; margin: 0; display: flex; align-items: center; gap: 0.62em; white-space: nowrap;
+  font: 500 calc(2.05 * var(--u)) / 1 var(--sign); letter-spacing: 0.02em; color: var(--fog);
+}
+.brb-dot { flex: none; width: 0.5em; height: 0.5em; border-radius: 50%; background: var(--orange); animation: brb-pulse 1.5s ease-in-out infinite; }
+@keyframes brb-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.72); } }
+.brb-line { overflow: hidden; text-overflow: ellipsis; transition: opacity 0.4s ease, transform 0.4s ease; }
+.brb-line.turn { opacity: 0; transform: translateY(0.3em); }
+.brb-load { flex: none; display: flex; align-items: center; gap: calc(1.1 * var(--u)); }
+.brb-load b { font: 700 calc(1.7 * var(--u)) / 1 var(--sign); letter-spacing: 0.2em; text-transform: uppercase; color: var(--mist); }
+.brb-track { display: block; width: calc(21 * var(--u)); height: calc(0.62 * var(--u)); border-radius: 999px; overflow: hidden; background: rgba(195, 208, 203, 0.2); }
+.brb-track i {
+  display: block; height: 100%; width: 100%; border-radius: inherit; transform-origin: 0 50%;
+  background: linear-gradient(90deg, var(--orange), #e2603f 70%, var(--dusk));
+  animation: brb-fill 9s cubic-bezier(0.3, 0.1, 0.2, 1) infinite;
+}
+/* (It fills, stays a moment, and begins again: nobody's told how long it'll be.) */
+@keyframes brb-fill {
+  0% { transform: scaleX(0.02); opacity: 1; }
+  30% { transform: scaleX(0.38); }
+  55% { transform: scaleX(0.56); }
+  88% { transform: scaleX(1); opacity: 1; }
+  96% { transform: scaleX(1); opacity: 0; }
+  100% { transform: scaleX(0.02); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brb, .brb-line { transition: none; }
+  .brb-art, .brb-dot, .brb-track i { animation: none; }
+}

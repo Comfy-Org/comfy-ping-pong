@@ -30,7 +30,13 @@
 // five minutes, and is pinned from then until its result has been up ([strip]: with the service's files read as they
 // really are, some seconds old, the clock only ever counts down, and the vote is pinned once and stays pinned).
 //
-//   node tests/stream-test.mjs [--url=…] [--skip=files,tour,explore,bocce,loop,update,map,music,chat,ideas,sidebar,strip,host,broken,normal] [--shots] [--w=1920] [--h=1080]
+// The update screen ([brb]: src/stream/Brb.js, "Updating San Francisco. Be right back") is off unless /stream/maintenance.json
+// says `"active": true` or the address says &brb=1: a second's fade over the whole picture and a second's fade back, its
+// lines of status taking turns, the file's own words in place of the screen's where they may be shown. The file is always
+// a made-up one here (a route), and the script that writes it is run in a folder of its own: the stream's own file is
+// never written, so nothing here can put the screen up for anybody watching.
+//
+//   node tests/stream-test.mjs [--url=…] [--skip=files,tour,explore,bocce,loop,update,map,music,chat,ideas,sidebar,strip,brb,host,broken,normal] [--shots] [--w=1920] [--h=1080]
 //
 // --shots saves a few pictures of it into --out (screenshots/).
 // Everything runs at ?pace=brisk (the walker sprints, stops are short, bocce is one frame, the screen changes sooner).
@@ -46,7 +52,9 @@ import { discreet, plainSign, addressed, upstairs, numbered, showable } from '..
 import { chart as cityChart, inside as within } from '../src/stream/MapData.js';
 import { placeAt, fit, STREETS, SPOTS, DISTRICTS } from '../src/stream/Places.js';
 import { Shuffle, files as musicFiles, control as musicControl, VOLUME, DUCK, FADE, CREDIT } from '../src/stream/Music.js';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { MAINTENANCE_URL, BRB, BRB_MOST, BRB_WORDS, readMaintenance, headlineOf, forcedBy } from '../src/stream/Maintenance.js';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -217,6 +225,94 @@ if (!skip.includes('files')) {
   check(`[music] the control file is taken at its word only where it's what it should be`, JSON.stringify(musicControl({ music: false, mic: true, volume: 0.2 })) === '{"music":false,"mic":true,"volume":0.2}' && JSON.stringify(musicControl({ music: 'no', mic: 1, volume: 7 })) === '{}' && JSON.stringify(musicControl(null)) === '{}' && JSON.stringify(musicControl([false])) === '{}', '');
   const player = readFileSync(path.join(ROOT, 'src/stream/Music.js'), 'utf8');
   check(`[privacy] a track's title is never read, and the one thing said on the screen is "${CREDIT}"`, !/\.title\b|\btitle:/.test(player) && CREDIT === '♪ AI-generated music' && music.tracks.every((t) => t.title && !player.includes(t.title)), '');
+  // The update screen (src/stream/Brb.js, src/stream/Maintenance.js): its file, its words, and the script that writes the file.
+  {
+    const given = readFileSync(path.join(ROOT, 'public/stream/maintenance.json'), 'utf8');
+    check(`[brb] the update screen's file is in the repo and says it's off: { "active": false }, and nothing else; and a build leaves the stream's own copy as it is`, J(JSON.parse(given)) === '{"active":false}' && MAINTENANCE_URL === '/stream/maintenance.json' && LIVE_FILES.includes('stream/maintenance.json'), given);
+    const on = [true].map((active) => readMaintenance({ active })?.active);
+    const off = [false, 'true', 1, 'on', null, undefined, {}, []].map((active) => readMaintenance({ active })?.active);
+    check(`[brb] on is "active": true and nothing else: not "true", not 1, not a file with no say; and what isn't a file at all is no reading`, J(on) === '[true]' && off.every((a) => a === false) && readMaintenance(null) === null && readMaintenance([]) === null && readMaintenance('on') === null && readMaintenance({})?.active === false, J(off));
+    const own = [BRB_WORDS.kicker, BRB_WORDS.headline, BRB_WORDS.sub, BRB_WORDS.detail, ...BRB_WORDS.status];
+    const notOk = own.filter((t) => !checked(t).ok || addressed(t) || discreet(t) !== t || /\d/.test(t.replace(/\bPier \d{1,2}\b/g, '')));
+    check(`[privacy] the screen's own words pass both checks every line of the stream does: no address, no number but a pier's, nothing of indoors (${own.length} lines)`, notOk.length === 0 && BRB_WORDS.headline === 'Updating San Francisco' && BRB_WORDS.sub === 'Be right back' && BRB_WORDS.status.length >= 5 && new Set(BRB_WORDS.status).size === BRB_WORDS.status.length && BRB_WORDS.status.every((t) => t.length <= BRB_MOST.status && !/[.…]$/.test(t)), J(notOk));
+    const read = readMaintenance({ active: true, headline: 'Rebuilding Pier 39', detail: '  A new   boardwalk is going in.  ', status: ['Counting sea lions...', 'Feeding the gulls…', 'Counting sea lions', 7, null, ''] });
+    check(`[brb] the file's own words are taken where it gives some: a headline, a detail, lines of status (tidied, said once each, with no "…" of their own)`, J(read) === J({ active: true, headline: 'Rebuilding Pier 39', detail: 'A new boardwalk is going in.', status: ['Counting sea lions', 'Feeding the gulls'] }), J(read));
+    const never = ['Rebuilding 201 Spear', 'New doors at 201 Spear St', 'Polishing the lobby at 211 Main', 'Fixing the 17th floor office', 'Tidying the ping pong room', 'Riding the elevator', 'Back in 10 minutes', 'See mattmiller.dev for more', 'Sweeping Spear St entrance'];
+    const let_ = never.filter((t) => readMaintenance({ active: true, headline: t }).headline || readMaintenance({ active: true, detail: t }).detail || readMaintenance({ active: true, status: [t] }).status.length);
+    const long = readMaintenance({ active: true, headline: 'x'.repeat(BRB_MOST.headline + 1), detail: 'y '.repeat(BRB_MOST.detail), status: Array.from({ length: 30 }, (_, i) => `Counting gulls on Pier ${i + 1}`) });
+    check(`[privacy] a line of the file's with an address, a door's number, anything of upstairs or a number that isn't a pier's is never shown, as headline, detail or status: it's left out, and the screen says its own (${never.length} tried)`, let_.length === 0 && long.headline === '' && long.detail === '' && long.status.length === BRB_MOST.lines, J(let_));
+    check(`[brb] a headline is its first word small over the rest large ("Updating" over "San Francisco"); and &brb=1 is on, &brb=0 off, anything else the file's to say`, J(headlineOf(BRB_WORDS.headline)) === J({ top: 'Updating', big: 'San Francisco' }) && J(headlineOf('Paused')) === J({ top: '', big: 'Paused' }) && J(headlineOf('Rebuilding Pier 39')) === J({ top: 'Rebuilding', big: 'Pier 39' }) && forcedBy('1') === true && forcedBy('0') === false && forcedBy(null) === null && forcedBy('yes') === null && forcedBy('') === null, '');
+    check(`[brb] it fades in about a second, reads its file every couple, and a line of status has a few seconds`, BRB.fade >= 0.8 && BRB.fade <= 1.2 && BRB.poll >= 1 && BRB.poll <= 5 && BRB.turn >= 3 && BRB.turn <= 8 && BRB.swap < 1, J(BRB));
+
+    // A build of the game leaves the stream's own copy of the file as it is (vite.config.js: keepLive), whichever way it says.
+    {
+      const tmp = mkdtempSync(path.join(tmpdir(), 'stream-brb-build-'));
+      const kept = path.join(tmp, 'dist/stream/maintenance.json');
+      /** What a build does to dist: empties it, and copies public into it (`says`: what public's file says). */
+      const build = async (says) => {
+        const plugin = keepLive();
+        plugin.configResolved({ root: tmp, build: { outDir: 'dist' } });
+        await plugin.buildStart();
+        rmSync(path.join(tmp, 'dist'), { recursive: true, force: true });
+        mkdirSync(path.dirname(kept), { recursive: true });
+        writeFileSync(kept, says);
+        await plugin.closeBundle();
+        return readFileSync(kept, 'utf8');
+      };
+      const first = await build(given);
+      writeFileSync(kept, '{"active":true,"detail":"Up, while a build is made"}');
+      const up = await build(given);
+      writeFileSync(kept, given);
+      const down = await build('{"active":true}');
+      check(`[brb] a build of the game doesn't take the update screen down, or put it up: the first build gives the stream the repo's file (off); after that the stream's own copy is left as it is, whatever public's says`, first === given && up === '{"active":true,"detail":"Up, while a build is made"}' && down === given, J({ first, up, down }));
+      rmSync(tmp, { recursive: true, force: true });
+    }
+
+    // The picture behind it: large enough for the screen and the slow move across it.
+    const art = readFileSync(path.join(ROOT, 'src/stream/brb-backdrop.jpg'));
+    let size = null;
+    for (let i = 2; i < art.length - 9 && !size; ) {
+      if (art[i] !== 0xff) break;
+      const kind = art[i + 1];
+      const len = art.readUInt16BE(i + 2);
+      if (kind >= 0xc0 && kind <= 0xc3) size = [art.readUInt16BE(i + 7), art.readUInt16BE(i + 5)];
+      i += 2 + len;
+    }
+    check(`[brb] the picture behind it is there, a JPEG larger than the screen (so the move across it never shows a soft edge), and not a heavy one`, art[0] === 0xff && art[1] === 0xd8 && !!size && size[0] >= 2400 && Math.abs(size[0] / size[1] - 16 / 9) < 0.01 && art.length > 150e3 && art.length < 900e3, J({ size, kb: Math.round(art.length / 1024) }));
+
+    // The script that writes the file (scripts/stream-maintenance.mjs), in a folder of its own: never the stream's.
+    const tmp = mkdtempSync(path.join(tmpdir(), 'stream-brb-'));
+    for (const d of ['public/stream', 'dist/stream']) {
+      mkdirSync(path.join(tmp, d), { recursive: true });
+      writeFileSync(path.join(tmp, d, 'maintenance.json'), given);
+    }
+    const real = ['public/stream/maintenance.json', 'dist/stream/maintenance.json'].map((f) => (existsSync(path.join(ROOT, f)) ? readFileSync(path.join(ROOT, f), 'utf8') : null));
+    const run = (...args) => {
+      try {
+        return { code: 0, out: execFileSync(process.execPath, [path.join(ROOT, 'scripts/stream-maintenance.mjs'), ...args, `--root=${tmp}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) };
+      } catch (e) {
+        return { code: e.status, out: `${e.stdout ?? ''}${e.stderr ?? ''}` };
+      }
+    };
+    const both = () => ['dist/stream', 'public/stream'].map((d) => readFileSync(path.join(tmp, d, 'maintenance.json'), 'utf8'));
+    const said = [run('status')];
+    said.push(run('on'));
+    const up = both();
+    said.push(run('on', '--headline', 'Rebuilding Pier 39', '--detail', 'A new boardwalk is going in.', '--status', 'Counting sea lions...', '--status', 'Rolling the fog back in'));
+    const worded = both();
+    check(`[brb] the script puts it up: "on" writes { "active": true } to the build's file and to public's, whole and the same, and says so; with words, those too`, said[0].code === 0 && /update screen: off/.test(said[0].out) && said[1].code === 0 && /update screen: ON/.test(said[1].out) && up[0] === up[1] && J(JSON.parse(up[0])) === '{"active":true}' && said[2].code === 0 && worded[0] === worded[1] && J(JSON.parse(worded[0])) === J({ active: true, headline: 'Rebuilding Pier 39', detail: 'A new boardwalk is going in.', status: ['Counting sea lions', 'Rolling the fog back in'] }) && /Rebuilding \/ Pier 39/.test(said[2].out), said.map((r) => r.code).join());
+    const bad = run('on', '--detail', 'New doors at 201 Spear St', '--status', 'Fixing the 17th floor office');
+    check(`[privacy] the script won't write a line the stream wouldn't show: it says which and why, and the files are as they were`, bad.code === 1 && /201 Spear St/.test(bad.out) && /an address/.test(bad.out) && /upstairs/.test(bad.out) && J(both()) === J(worded), bad.out.slice(0, 200));
+    const down = run('off');
+    const kept = both();
+    const reset = run('off', '--reset');
+    const clean = both();
+    const left = ['dist/stream', 'public/stream'].flatMap((d) => readdirSync(path.join(tmp, d))).filter((f) => f !== 'maintenance.json');
+    check(`[brb] "off" takes it down and keeps the words for next time (saying it has); "off --reset" leaves the file as the repo has it, byte for byte; nothing's left beside either file`, down.code === 0 && /update screen: off/.test(down.out) && /kept from before/.test(down.out) && JSON.parse(kept[0]).active === false && JSON.parse(kept[0]).headline === 'Rebuilding Pier 39' && kept[0] === kept[1] && reset.code === 0 && clean[0] === given && clean[1] === given && left.length === 0, J({ kept: kept[0], left }));
+    const usage = run('sideways');
+    check(`[brb] and none of that touched the stream's own two files (the script was run in a folder of its own); a word it doesn't know changes nothing`, J(['public/stream/maintenance.json', 'dist/stream/maintenance.json'].map((f) => (existsSync(path.join(ROOT, f)) ? readFileSync(path.join(ROOT, f), 'utf8') : null))) === J(real) && usage.code === 1 && J(both()) === J(clean), J(real));
+    rmSync(tmp, { recursive: true, force: true });
+  }
   check(`[files] the haiku are gone`, !existsSync(path.join(ROOT, 'public/stream/haiku.json')) && !existsSync(path.join(ROOT, 'scripts/haiku-check.mjs')), '');
 }
 
@@ -238,8 +334,8 @@ async function open(query, { routes = {}, w = W, h = H, keep = null } = {}) {
   page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text().slice(0, 200)}`));
   page.on('request', (r) => asked.push(r.url()));
   // (The chat service's files aren't there unless a check serves them: whatever a run of the service has left in public/stream is no part of this.
-  // Nor are the panel's settings: it has its defaults.)
-  for (const f of ['ideas', 'vote', 'control', 'sidebar']) await page.route(`**/stream/${f}.json`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }));
+  // Nor are the panel's settings: it has its defaults. Nor the update screen's file: it's off, whatever anyone has left it at.)
+  for (const f of ['ideas', 'vote', 'control', 'sidebar', 'maintenance']) await page.route(`**/stream/${f}.json`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }));
   for (const [pattern, reply] of Object.entries(routes)) await page.route(pattern, (route) => route.fulfill(typeof reply === 'function' ? reply() : reply));
   await page.addInitScript((keep) => {
     if (keep && !sessionStorage.getItem('kept')) {
@@ -2405,6 +2501,262 @@ if (!skip.includes('strip')) {
   await t.ctx.close();
 }
 
+// ------------------------------------------------------------------ the update screen: "Updating San Francisco. Be right back"
+
+if (!skip.includes('brb')) {
+  /** What the update screen is doing, and what's on the page with it. */
+  const brbOf = (page) =>
+    page.evaluate(() => {
+      const b = window.brb;
+      const root = document.querySelector('.brb');
+      const vis = (e) => !!e && !e.hidden && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && e.getClientRects().length > 0;
+      const box = (e) => {
+        if (!vis(e)) return null;
+        const r = e.getBoundingClientRect();
+        return { x: r.left, y: r.top, w: r.width, h: r.height };
+      };
+      const q = (sel) => root?.querySelector(sel) ?? null;
+      const art = q('.brb-art');
+      const line = q('.brb-line');
+      const text = (sel) => q(sel)?.textContent ?? '';
+      const walk = document.querySelector('#app canvas');
+      return {
+        at: performance.now() / 1000,
+        there: !!root,
+        seen: vis(root),
+        opacity: root && vis(root) ? +getComputedStyle(root).opacity : 0,
+        now: !!root?.classList.contains('now'),
+        fade: root ? getComputedStyle(root).transitionDuration : '',
+        z: root ? +getComputedStyle(root).zIndex : 0,
+        over: Math.max(...['.stream-over', '.stream-shield', '.lobby'].map((sel) => +getComputedStyle(document.querySelector(sel) ?? document.body).zIndex || 0)),
+        box: box(root),
+        state: b ? JSON.parse(JSON.stringify(b.state)) : null,
+        top: text('.brb-top'),
+        topSeen: vis(q('.brb-top')),
+        big: text('.brb-big'),
+        sub: text('.brb-sub'),
+        detail: text('.brb-detail'),
+        kicker: text('.brb-kicker'),
+        line: line?.textContent ?? '',
+        lineOpacity: line ? +getComputedStyle(line).opacity : 1,
+        caps: q('.brb-title') ? getComputedStyle(q('.brb-title')).textTransform : '',
+        art: art ? { asked: !!art.getAttribute('src'), in: art.complete && art.naturalWidth > 0, size: [art.naturalWidth, art.naturalHeight], moving: art.getAnimations().filter((a) => a.playState === 'running').length, shape: getComputedStyle(art).transform } : null,
+        bar: q('.brb-track i') ? { moving: q('.brb-track i').getAnimations().filter((a) => a.playState === 'running').length, box: box(q('.brb-track')) } : null,
+        boxes: Object.fromEntries(['.brb-bar.top', '.brb-bar.foot', '.brb-title', '.brb-sub', '.brb-detail', '.brb-status', '.brb-load', '.brb-kicker'].map((sel) => [sel, box(q(sel))])),
+        small: root && vis(root) ? Math.min(...[...root.querySelectorAll('p, h1, span, b')].filter((e) => vis(e) && e.textContent.trim() && !e.children.length).map((e) => parseFloat(getComputedStyle(e).fontSize))) : 0,
+        words: root && vis(root) ? root.innerText.replace(/\s+/g, ' ').trim() : '',
+        // (The walk under it: there, drawn, and going.)
+        walk: walk ? { w: walk.getBoundingClientRect().width, h: walk.getBoundingClientRect().height } : null,
+        stream: window.stream ? { state: window.stream.state, going: !!window.stream.stop && window.stream.state !== 'starting', frames: window.game?.renderer?.info?.render?.frame ?? 0, stops: window.stream.stats?.stops ?? 0 } : null,
+        card: document.querySelector('.lobby .card.loading') ? vis(document.querySelector('.lobby')) : false,
+        size: [innerWidth, innerHeight],
+      };
+    });
+  /** Looks at it every `every` ms for `ms`. */
+  const watch = async (page, ms, every = 40) => {
+    const seen = [];
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      seen.push(await brbOf(page));
+      await sleep(every);
+    }
+    return seen;
+  };
+  const untilBrb = async (page, test, seconds, every = 60) => {
+    const end = Date.now() + seconds * 1000;
+    let b;
+    for (;;) {
+      b = await brbOf(page);
+      if (test(b) || Date.now() > end) return b;
+      await sleep(every);
+    }
+  };
+  const rising = (seen) => seen.every((b, i) => i === 0 || b.opacity >= seen[i - 1].opacity - 0.02);
+  const falling = (seen) => seen.every((b, i) => i === 0 || b.opacity <= seen[i - 1].opacity + 0.02);
+  const whole = (b) => !!b.box && near(b.box.x, 0, 1) && near(b.box.y, 0, 1) && near(b.box.w, b.size[0], 1) && near(b.box.h, b.size[1], 1);
+  const OWN = BRB_WORDS.status.map((t) => `${t}…`);
+  /** The picture behind it, itself: not the line of code that says where it is (which comes with the rest of the screen's code). */
+  const PICTURE = /brb-backdrop[\w.-]*\.jpg(?:\?(?!.*\bimport\b).*)?$/;
+
+  // ---- Off, unless something says otherwise: with no file, and with the file as the repo has it.
+  const file = { body: null, status: 200, asked: 0 };
+  const served = () => (file.asked++, file.status === 200 ? json(file.body) : { status: file.status, contentType: 'text/plain', body: 'Not found' });
+  let t = await open('stream=1&pace=brisk&from=pier-9', { routes: { '**/stream/maintenance.json': served } });
+  let { page } = t;
+  await going(page);
+  let b = await untilBrb(page, (x) => x.state?.reads >= 2, 10);
+  let s = await look(page);
+  check(
+    `[brb] it's off by default: with no maintenance.json at all the update screen isn't on the page, the walk and the panel are, and the picture behind it has never been asked for`,
+    !!b.state && !b.state.on && !b.state.shown && b.state.forced === null && !b.there && !b.seen && b.state.reads >= 2 && b.stream.going && s.banner.seen && !!s.side.box && s.canvas.w > 1000 && !t.asked.some((u) => PICTURE.test(u)),
+    J({ state: b.state, there: b.there, banner: s.banner.seen }),
+  );
+  file.body = JSON.parse(readFileSync(path.join(ROOT, 'public/stream/maintenance.json'), 'utf8'));
+  const reads0 = b.state.reads;
+  b = await untilBrb(page, (x) => x.state.reads >= reads0 + 2 && x.state.ok, 10);
+  s = await look(page);
+  check(`[brb] and with the file as it's given ({ "active": false }) the same: read, and nothing shown; the live view is as it was`, b.state.ok && !b.state.on && !b.there && !b.seen && s.banner.seen && !!s.side.box && b.stream.going, J(b.state));
+  if (SHOTS) await shot(page, 17, 'brb-off');
+
+  // ---- The file says it's on: it comes up over all of it, with a second's fade.
+  const frames0 = b.stream.frames;
+  file.body = { active: true };
+  let seen = [];
+  let end = Date.now() + 4000;
+  while (Date.now() < end && !seen.some((x) => x.opacity >= 0.999 && x.state.shown)) {
+    seen.push(await brbOf(page));
+    await sleep(30);
+  }
+  seen.push(...(await watch(page, 400)));
+  let rise = seen.filter((x) => x.seen);
+  const took = (rise.find((x) => x.opacity >= 0.999)?.at ?? Infinity) - (rise[0]?.at ?? 0);
+  b = seen.at(-1);
+  check(
+    `[brb] maintenance.json says "active": true and the update screen fades in over the live view: seen part way (${rise.filter((x) => x.opacity > 0.03 && x.opacity < 0.97).length} looks between nothing and all of it), never stepping back, there in about a second (${took.toFixed(2)} s), with no reload of the page`,
+    rise.length >= 8 && rise.filter((x) => x.opacity > 0.03 && x.opacity < 0.97).length >= 4 && rising(rise) && rise[0].opacity < 0.5 && took >= 0.6 && took <= 1.6 && b.opacity === 1 && b.fade === '1s' && !b.now && b.state.on && b.state.shown && b.state.ups === 1,
+    J({ looks: rise.length, first: rise[0]?.opacity, took, fade: b.fade }),
+  );
+  check(
+    `[brb] it's over the whole picture, the panel too (${b.size.join(' by ')}), above everything else on the page; the walk goes on under it`,
+    whole(b) && b.z > b.over && b.stream.going && near(b.boxes['.brb-bar.top'].y, 0, 1) && near(b.boxes['.brb-bar.foot'].y + b.boxes['.brb-bar.foot'].h, b.size[1], 1),
+    J({ box: b.box, z: b.z, over: b.over }),
+  );
+  b = await untilBrb(page, (x) => x.art?.in, 10);
+  const moved = await watch(page, 1500, 300);
+  check(
+    `[brb] the title is "UPDATING SAN FRANCISCO", large and in capitals, with "BE RIGHT BACK" under it, a line of what's going on, and what the stream is along the top`,
+    b.top === 'Updating' && b.topSeen && b.big === 'San Francisco' && b.caps === 'uppercase' && b.sub === 'Be right back' && b.detail === BRB_WORDS.detail && b.kicker === BRB_WORDS.kicker && /UPDATING\s+SAN FRANCISCO/.test(b.words) && /BE RIGHT BACK/.test(b.words) && b.boxes['.brb-title'].h > b.size[1] * 0.15 && b.boxes['.brb-title'].y + b.boxes['.brb-title'].h < b.boxes['.brb-sub'].y + b.boxes['.brb-sub'].h && b.boxes['.brb-sub'].y < b.boxes['.brb-detail'].y,
+    b.words,
+  );
+  check(
+    `[brb] behind it the waterfront, sharp at this size (${b.art.size.join(' by ')}) and moving slowly across the frame; along the foot a bar that fills; nothing set smaller than 1.7 hundredths of the frame, and all of it inside the frame`,
+    b.art.in && b.art.size[0] >= 2400 && b.art.moving === 1 && new Set(moved.map((x) => x.art.shape)).size >= 3 && b.bar.moving === 1 && b.bar.box.w > 200 && b.small >= 1.7 * hundredth(W, H) - 0.05 && Object.values(b.boxes).every((r) => r && r.x >= -1 && r.y >= -1 && r.x + r.w <= W + 1 && r.y + r.h <= H + 1),
+    J({ art: b.art, small: b.small }),
+  );
+  check(`[privacy] nothing on it but the waterfront's public names: no address, no door's number, nothing of upstairs`, addresses({ page: b.words, drawn: [], said: '' }).length === 0 && !/\b201\b|Spear|17th|office|elevator|lobby/i.test(b.words) && !/\d/.test(b.words.replace(/\bPier \d{1,2}\b/gi, '')), b.words);
+  if (SHOTS) await shot(page, 18, 'brb-on');
+
+  // ---- The lines of status take turns, each fading out for the next.
+  seen = await watch(page, 5200, 35);
+  let lines = [...new Set(seen.map((x) => x.line))];
+  const turns = seen.filter((x, i) => i > 0 && x.line !== seen[i - 1].line).length;
+  check(
+    `[brb] the status lines take turns, a new one every few seconds (${lines.length} in these five, at the checks' pace): each one of the screen's own, each said with "…", one after another in the list's order`,
+    lines.length >= 3 && lines.every((l) => OWN.includes(l)) && turns === lines.length - 1 && lines.every((l, i) => i === 0 || OWN.indexOf(l) === (OWN.indexOf(lines[i - 1]) + 1) % OWN.length) && seen.at(-1).state.turns >= 3,
+    J(lines),
+  );
+  check(`[brb] and with a small fade: the line goes faint as it changes, and is whole again after (${seen.filter((x) => x.lineOpacity < 0.9).length} looks of it part gone)`, seen.some((x) => x.lineOpacity < 0.9) && seen.filter((x) => x.lineOpacity > 0.99).length > seen.length / 2 && seen.every((x) => x.opacity === 1 && whole(x)), '');
+  check(`[brb] the walk went on under it all the while (it's the page that's covered, not the game that's stopped)`, seen.at(-1).stream.going && seen.at(-1).stream.frames > frames0 + 60, J({ was: frames0, now: seen.at(-1).stream.frames }));
+
+  // ---- The file's own words.
+  file.body = { active: true, headline: 'Rebuilding Pier 39', detail: 'A new boardwalk is going in.', status: ['Counting sea lions...', 'Rolling the fog back in'] };
+  b = await untilBrb(page, (x) => x.big === 'Pier 39', 6);
+  seen = await watch(page, 3200, 40);
+  lines = [...new Set(seen.map((x) => x.line))];
+  check(
+    `[brb] the file can say the words: its headline ("REBUILDING" over "PIER 39"), its detail, and its own lines of status taking turns; with no reload, and without the screen going or fading again`,
+    b.top === 'Rebuilding' && b.big === 'Pier 39' && b.detail === 'A new boardwalk is going in.' && b.sub === 'Be right back' && J(lines.slice().sort()) === J(['Counting sea lions…', 'Rolling the fog back in…']) && seen.every((x) => x.opacity === 1 && x.state.ups === 1) && b.state.lines.length === 2,
+    J({ top: b.top, big: b.big, detail: b.detail, lines }),
+  );
+  if (SHOTS) await shot(page, 19, 'brb-words');
+  file.body = { active: true, headline: 'Rebuilding 201 Spear', detail: 'New doors at 201 Spear St, by the elevator', status: ['Fixing the 17th floor office', 'Back in 10 minutes', 'Counting gulls on Pier 7'] };
+  b = await untilBrb(page, (x) => x.big === 'San Francisco' && x.line === 'Counting gulls on Pier 7…', 6);
+  check(
+    `[privacy] words in the file with an address, a door's number or anything of upstairs aren't shown: the screen says its own headline and detail, and of three lines of status only the one about a pier`,
+    b.top === 'Updating' && b.big === 'San Francisco' && b.detail === BRB_WORDS.detail && J(b.state.lines) === J(['Counting gulls on Pier 7']) && b.line === 'Counting gulls on Pier 7…' && !/\b201\b|Spear|17th|office|elevator|minutes/i.test(b.words) && addresses({ page: b.words, drawn: [], said: '' }).length === 0,
+    b.words,
+  );
+
+  // ---- The file's not there for a moment (a build of the game empties the folder it's in): the screen stays.
+  file.body = { active: true };
+  await untilBrb(page, (x) => x.state.lines.length > 2, 6);
+  file.status = 404;
+  seen = await watch(page, 2200, 60);
+  file.status = 200;
+  seen.push(...(await watch(page, 1200, 60)));
+  check(`[brb] the file gone for a moment while it's up (a build of the game does that) doesn't take it down: it's there every time it was looked at (${seen.length} times), whole`, seen.length >= 30 && seen.every((x) => x.opacity === 1 && x.state.on && whole(x)) && seen.some((x) => !x.state.ok) && seen.at(-1).state.ok, J({ notOk: seen.filter((x) => !x.state.ok).length }));
+
+  // ---- Off again: it fades away, and the live view is there as it was.
+  file.body = { active: false };
+  seen = [];
+  end = Date.now() + 5000;
+  while (Date.now() < end && !seen.some((x) => !x.seen && !x.state.shown)) {
+    seen.push(await brbOf(page));
+    await sleep(30);
+  }
+  const fall = seen.filter((x) => !x.state.on && x.seen);
+  const went = (seen.find((x) => !x.seen)?.at ?? Infinity) - (fall[0]?.at ?? 0);
+  b = await brbOf(page);
+  s = await look(page);
+  check(
+    `[brb] maintenance.json says "active": false and it fades back to the live view: seen part way (${fall.filter((x) => x.opacity > 0.03 && x.opacity < 0.97).length} looks), never stepping back up, gone in about a second (${went.toFixed(2)} s)`,
+    fall.length >= 8 && fall.filter((x) => x.opacity > 0.03 && x.opacity < 0.97).length >= 4 && falling(fall) && went >= 0.6 && went <= 1.8 && !b.seen && !b.state.on && !b.state.shown,
+    J({ looks: fall.length, went }),
+  );
+  check(`[brb] and the live view is as it was: the walk, the strip along its top and the panel, the stream still going where it had got to (not loaded again)`, s.banner.seen && !!s.side.box && b.stream.going && b.stream.frames > frames0 + 200 && s.canvas.w > 1000 && !b.card && t.asked.filter((u) => PICTURE.test(u)).length === 1, J({ banner: s.banner.seen, side: !!s.side.box, going: b.stream.going, frames: [frames0, b.stream.frames], canvas: s.canvas.w, card: b.card, picture: t.asked.filter((u) => PICTURE.test(u)).length }));
+  // And up and down again, as often as it's asked.
+  file.body = { active: true };
+  b = await untilBrb(page, (x) => x.opacity === 1 && x.state.ups === 2, 6);
+  file.body = { active: false };
+  const off2 = await untilBrb(page, (x) => !x.seen && !x.state.shown, 6);
+  check(`[brb] it can be put up and taken down again, as often as it's asked`, b.opacity === 1 && b.state.ups === 2 && whole(b) && !off2.seen && !off2.state.on, J(off2.state));
+  // A file that stays gone is off.
+  file.body = { active: true };
+  await untilBrb(page, (x) => x.opacity === 1, 6);
+  file.status = 404;
+  b = await untilBrb(page, (x) => !x.seen && !x.state.shown, BRB.gone * 0.25 + 6, 100);
+  check(`[brb] and a file that's gone for good is off, not on for ever`, !b.seen && !b.state.on && !b.state.ok, J(b.state));
+  check(`[brb] nothing went wrong in any of that, and nothing was asked of anywhere else`, fine(t.errors).length === 0 && outside(t.asked).length === 0 && (await look(page)).stats.errors.length === 0, J(fine(t.errors).slice(0, 4)));
+  await t.ctx.close();
+
+  // ---- &brb=1 in the address: this page shows it whatever the file says, from the first moment, to be looked at.
+  const quiet = { asked: 0 };
+  t = await open('stream=1&brb=1&pace=brisk&from=pier-9', { routes: { '**/stream/maintenance.json': () => (quiet.asked++, json({ active: false })) } });
+  page = t.page;
+  b = await untilBrb(page, (x) => x.state?.shown && x.art?.in, 20);
+  check(
+    `[brb] &brb=1 shows it on this page whatever the file says (the file says off): up at once with no fade, before the walk's begun and over the loading card, whole`,
+    b.state.forced === true && b.state.on && b.opacity === 1 && b.now && whole(b) && b.big === 'San Francisco' && b.sub === 'Be right back' && (!b.stream || !b.stream.going),
+    J({ state: b.state, stream: b.stream }),
+  );
+  if (SHOTS) await page.screenshot({ path: path.join(OUT, 'brb-preview.png') });
+  await going(page);
+  seen = await watch(page, 2500, 80);
+  check(`[brb] and it stays up with the walk going under it and the file still saying off (${quiet.asked} readings): the address has the say on this page`, seen.every((x) => x.opacity === 1 && x.state.on && whole(x)) && seen.at(-1).stream.going && quiet.asked >= 3 && seen.at(-1).state.ok, J(seen.at(-1).state));
+  // (At a smaller size it's the same picture.)
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await sleep(500);
+  b = await brbOf(page);
+  check(`[brb] at 1280 by 720 it's the same picture, smaller: over all of it, the words inside the frame and no smaller than 1.7 hundredths of it`, whole(b) && b.size[0] === 1280 && b.small >= 1.7 * hundredth(1280, 720) - 0.05 && Object.values(b.boxes).every((r) => r && r.x >= -1 && r.y >= -1 && r.x + r.w <= 1281 && r.y + r.h <= 721), J({ small: b.small, boxes: b.boxes }));
+  check(`[brb] nothing went wrong, and the page asked for nothing but its own site's files`, fine(t.errors).length === 0 && outside(t.asked).length === 0, J(fine(t.errors).slice(0, 4)));
+  await t.ctx.close();
+
+  // ---- &brb=0: never on this page, whatever the file says.
+  quiet.asked = 0;
+  t = await open('stream=1&brb=0&pace=brisk&from=pier-9', { routes: { '**/stream/maintenance.json': () => (quiet.asked++, json({ active: true })) } });
+  page = t.page;
+  await going(page);
+  await sleep(1500);
+  b = await brbOf(page);
+  check(`[brb] &brb=0 keeps it off this page whatever the file says (the file says on): nothing shown, and the file isn't even read`, b.state.forced === false && !b.state.on && !b.there && quiet.asked === 0 && b.stream.going && !t.asked.some((u) => PICTURE.test(u)), J({ state: b.state, asked: quiet.asked }));
+  await t.ctx.close();
+
+  // ---- A page that's opened (or loaded again) while it's on comes up with it: at once, over the loading card.
+  quiet.asked = 0;
+  t = await open('stream=1&pace=brisk&from=pier-9', { routes: { '**/stream/maintenance.json': () => (quiet.asked++, json({ active: true, detail: 'The piers are being relaid.' })) } });
+  page = t.page;
+  b = await untilBrb(page, (x) => x.state?.shown, 20, 20);
+  check(
+    `[brb] a page opened while the file says on has the update screen up from the start: at once, with no fade, over the loading card, before any of the walk is there; so a page that's loaded again behind it doesn't show itself loading`,
+    b.state.on && b.opacity === 1 && b.now && whole(b) && b.state.forced === null && b.detail === 'The piers are being relaid.' && (!b.stream || !b.stream.going),
+    J({ state: b.state, stream: b.stream, card: b.card }),
+  );
+  await going(page);
+  b = await brbOf(page);
+  check(`[brb] and it's still up when the walk has begun behind it`, b.opacity === 1 && b.state.on && whole(b) && b.stream.going && fine(t.errors).length === 0, J(fine(t.errors).slice(0, 3)));
+  await t.ctx.close();
+}
+
 // ------------------------------------------------------------------ host mode
 
 if (!skip.includes('host')) {
@@ -2607,7 +2959,7 @@ if (!skip.includes('normal')) {
   }));
   check(`[normal] without ?stream=1: the start screen, your choice remembered, and no stream`, n.menu > 0 && n.stream === 'undefined' && n.game === 'undefined' && !/\bstream\b/.test(n.body) && !n.over && n.start === 'street' && n.kept === null, JSON.stringify(n));
   check(`[normal] the game has the whole window and its own lens; the TV and the narrator are there, and bocce is yours to throw`, n.wide === 1280 && n.lens === 50 && n.tv === 'function' && n.narrator && n.auto === false, JSON.stringify(n));
-  check(`[normal] none of the stream's code or files is fetched`, !t.asked.some((u) => /\/stream\/|\/Stream[-.]|stream\.css|Overlay|Tour[-.]|Nav[-.]|Minimap|Discreet|Queue[-.]|\/scripts\/building\//.test(u.slice(ORIGIN.length))), JSON.stringify(t.asked.filter((u) => /stream/i.test(u.slice(ORIGIN.length))).slice(0, 4)));
+  check(`[normal] none of the stream's code or files is fetched`, !t.asked.some((u) => /\/stream\/|\/Stream[-.]|stream\.css|Overlay|Tour[-.]|Nav[-.]|Minimap|Discreet|Queue[-.]|Brb[-.]|brb-|Maintenance[-.]|\/scripts\/building\//.test(u.slice(ORIGIN.length))), JSON.stringify(t.asked.filter((u) => /stream/i.test(u.slice(ORIGIN.length))).slice(0, 4)));
   check(`[normal] and the street's signs are as they were: the stream's rule about door numbers is the stream's alone`, n.hush === 'undefined' && n.signs.includes('201 SPEAR') && !n.map, JSON.stringify({ hush: n.hush, signs: n.signs }));
   // And the keys are yours.
   const at = await page.evaluate(() => [game.players[game.localSide].walk.pos.x, game.players[game.localSide].walk.pos.z]);
