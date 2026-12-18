@@ -1,0 +1,172 @@
+// The OSM footprint (25489458) steps back at the postwar addition. The Swiss
+// building office's east elevation sets the proportions of both end walls.
+// Door recesses, trim depths and paint tones are fitted to TEF's exterior views.
+import * as THREE from 'three';
+import { pierPoint as xy } from './PierOne.js';
+import { RoomReflectionProbe } from './RoomReflectionProbe.js';
+
+export const pier17EndCorners = [[-608.20,255.12],[-621.73,255.33],[-621.69,261.01],[-651.40,261.48]];
+
+export const pier17EndRoof = { eave:6.72, shoulder:10.49, monitorEave:12.47, ridge:13.72, halfMonitor:3.47 };
+
+function surfaceMap(url) {
+  const map=new THREE.TextureLoader().load(url);
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.anisotropy=8;
+  return map;
+}
+
+export function pier17RoofFinish(solid,w) {
+  const roof=solid('#dde8f0');
+  roof.map=surfaceMap(new URL('./textures/pier-17-roof-finish.webp',import.meta.url).href);
+  roof.emissiveMap=roof.map; roof.emissive.set('#97a7b7'); roof.emissiveIntensity=.25;
+  roof.map.repeat.set(.135,.14);
+  roof.map.rotation=Math.atan2(-w.tz,w.tx);
+  roof.userData.groundTiling=true;
+  return roof;
+}
+
+function paintedBoards(w,solid,colour,weathered=false) {
+  const material=solid(colour);
+  const url=weathered ? new URL('./textures/pier-17-east-weatherboards.webp',import.meta.url)
+    : new URL('./textures/pier-17-lagoon-siding.webp',import.meta.url);
+  const map=surfaceMap(url.href);
+  if(weathered) {
+    map.repeat.set(1/w.length,1/13.9);
+    map.offset.x=-(w.tx*w.origin[0]+w.tz*w.origin[1])/w.length;
+  } else {
+    map.repeat.set(.2,.28);
+  }
+  material.map=material.emissiveMap=map;
+  material.emissive.set('#7c8890'); material.emissiveIntensity=weathered ? .42 : .27;
+  material.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
+  return material;
+}
+
+function freightGable(batch,w,solid,parent) {
+  const half=w.length/2;
+  const {eave,shoulder,monitorEave,ridge,halfMonitor}=pier17EndRoof;
+  const boards=paintedBoards(w,solid,'#eef1ea',true), trim=solid('#aeb8b7'), shadow=solid('#515856');
+  const inset=paintedBoards(w,solid,'#a3b3b7');
+  inset.map.rotation=Math.PI*.5;
+  const leaf=solid('#b8c4c4');
+  const rust=solid('#9b6950'), iron=solid('#414a4b'), dark=solid('#212928');
+  const a=half-3.00, b=half+3.00, head=5.25;
+  w.box(boards,0,a,.045,eave,-.24,0);
+  w.box(boards,b,w.length,.045,eave,-.24,0);
+  w.box(boards,a,b,head,eave,-.24,0);
+  w.box(dark,a,b,.055,head,-1.25,-1.20);
+  w.box(shadow,a-.02,a+.05,.06,head,-1.22,.02);
+  w.box(shadow,b-.05,b+.02,.06,head,-1.22,.02);
+  w.box(shadow,a,b,head-.09,head,-1.22,.02);
+  w.box(shadow,a,b,-.015,.065,-1.23,.10);
+  // The bay photograph shows the historic leaves drawn apart. A paired
+  // metal gate closes the lower part of the dark opening between them.
+  const gap=1.57;
+  w.panel(iron,half-gap,half+gap,.08,2.23,-.19);
+  for(const x of [half-gap,half,half+gap])w.box(trim,x-.023,x+.023,.09,2.26,-.19,-.14);
+  w.box(trim,half-gap,half+gap,2.22,2.27,-.21,-.13);
+  for(const [l,r] of [[a-gap,half-gap],[half+gap,b+gap]]) {
+    w.box(inset,l,r,.09,head-.055,.025,.105);
+    for(const x of [l+.065,l+(r-l)/3,l+(r-l)*2/3,r-.065])
+      w.box(leaf,x-.060,x+.060,1.53,head-.055,.106,.162);
+    for(const y of [.13,1.55,3.31,head-.14])
+      w.box(leaf,l,r,y-.075,y+.075,.106,.17);
+    w.box(inset,l+.05,r-.05,.22,1.45,.107,.13);
+  }
+  w.box(rust,a-gap-.20,b+gap+.20,head-.02,head+.17,.015,.46);
+  w.box(trim,a-gap-.23,b+gap+.23,head+.17,head+.26,.005,.51);
+  w.box(trim,0,.17,.06,eave,-.20,.09);
+  w.box(trim,w.length-.17,w.length,.06,eave,-.20,.09);
+  const profile=[[0,eave],[half-halfMonitor,shoulder],[half-halfMonitor,monitorEave],
+    [half,ridge],[half+halfMonitor,monitorEave],[half+halfMonitor,shoulder],[w.length,eave]];
+  for(let i=1;i<profile.length;i++){
+    const [x,h]=profile[i-1], [y,k]=profile[i];
+    if(y>x)batch.quad(boards,w.point(x,eave,-.01),w.point(y,eave,-.01),w.point(y,k,-.01),w.point(x,h,-.01));
+    if(x===y) {
+      w.box(trim,x-.075,x+.075,Math.min(h,k),Math.max(h,k)+.06,-.13,.105);
+    } else {
+      batch.quad(trim,w.point(x,h-.105,.105),w.point(y,k-.105,.105),w.point(y,k+.08,.105),w.point(x,h+.08,.105));
+      batch.quad(trim,w.point(x,h+.08,.105),w.point(y,k+.08,.105),w.point(y,k+.08,-.23),w.point(x,h+.08,-.23));
+    }
+  }
+  const signWidth=11.55, lo=6.02, hi=8.20;
+  const l=half-signWidth/2, r=half+signWidth/2;
+  w.box(shadow,l,r,lo,lo+.085,-.02,.21);
+  w.box(shadow,l,r,hi-.085,hi,-.02,.21);
+  w.box(shadow,l,l+.085,lo+.085,hi-.085,-.02,.21);
+  w.box(shadow,r-.085,r,lo+.085,hi-.085,-.02,.21);
+  const signMap=surfaceMap(new URL('./textures/pier-17-east-sign.webp',import.meta.url).href);
+  const paint=solid('#e2e8e4');
+  paint.map=paint.emissiveMap=signMap; paint.emissive.set('#81919a'); paint.emissiveIntensity=.42;
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(signWidth-.14,hi-lo-.14),paint);
+  sign.name='Pier No. 17 painted bay-end sign';
+  sign.position.fromArray(w.point(half,(lo+hi)/2,.19));
+  sign.rotation.y=-Math.atan2(w.tz,w.tx);
+  parent.add(sign);
+
+}
+
+function glassBay(batch,w,solid) {
+  const siding=paintedBoards(w,solid,'#c5ccca'), cement=solid('#a4a7a0');
+  const flashing=solid('#89918c'),frame=solid('#434b48'),jamb=solid('#8e938a');
+  const left=3.11,right=10.92,sill=.08,head=4.40;
+  const top=x=>8.02-.90*x/w.length;
+  for(const [a,b,lo] of [[0,left,.66],[left,right,head],[right,w.length,.66]]) {
+    batch.quad(siding,w.point(a,lo,0),w.point(b,lo,0),w.point(b,top(b),0),w.point(a,top(a),0));
+  }
+  for(const [a,b] of [[0,left],[right,w.length]])w.box(cement,a,b,.045,.66,-.22,0);
+  for(const [a,b] of [[left-.056,left+.035],[right-.035,right+.056]])
+    w.box(jamb,a,b,.065,head+.04,-.28,.035);
+  w.box(flashing,left-.07,right+.07,head-.03,head+.08,-.28,.055);
+  w.box(cement,left,right,.035,.08,-3.65,.02);
+  batch.quad(flashing,w.point(0,top(0)-.08,.042),w.point(w.length,top(w.length)-.08,.042),
+    w.point(w.length,top(w.length)+.03,.042),w.point(0,top(0)+.03,.042));
+
+  // Return the parapet to the existing shed roof behind the stepped facade.
+  batch.quad(flashing,w.point(0,top(0)+.03,.042),w.point(w.length,top(w.length)+.03,.042),
+    w.point(w.length,top(w.length)+.03,-.12),w.point(0,top(0)+.03,-.12));
+  // In the architect's views the folded door opens as one broad aperture.
+  // Show its closed daytime elevation with a shallow, daylit reveal behind it.
+  const lining=solid('#d9d7c8'), oak=solid('#ab926f');
+  w.box(lining,left,right,.08,head,-3.72,-3.67);
+  w.box(lining,left,left+.05,.08,head,-3.68,-.26);
+  w.box(lining,right-.05,right,.08,head,-3.68,-.26);
+  w.box(lining,left,right,head,head+.05,-3.68,-.24);
+  w.box(oak,left+.12,right-.12,.12,.27,-3.65,-3.55);
+  for(const y of [2.65,3.63])w.box(lining,left,right,y,y+.08,-3.64,-3.53);
+  const probe=new RoomReflectionProbe(new URL('./textures/pier-17-bay-door-reflection.webp',import.meta.url).href,{
+    origin:xy([-614.97,255.85]),axis:[1,0],min:[-70,-2.2,-70],max:[70,32,70],capture:[0,2.35,0],
+  });
+  const pane=solid('#526c66',.23);
+  pane.transparent=true; pane.opacity=.85; pane.depthWrite=false;
+  probe.apply(pane,{strength:.69,blur:.12,normalWeight:.41});
+  w.panel(pane,left+.04,right-.04,sill,head-.04,-.235);
+  for(let i=0;i<=4;i++){
+    const x=left+(right-left)*i/4;
+    w.box(frame,x-.038,x+.038,sill,head,-.26,-.16);
+  }
+  for(let i=0;i<=6;i++){
+    const y=sill+(head-sill)*i/6;
+    w.box(frame,left,right,y-.033,y+.033,-.26,-.15);
+  }
+  // A flush personnel door and the folding glazed door are separate openings.
+  w.box(jamb,11.32,12.38,.08,2.21,-.025,.03);
+  w.box(siding,11.38,12.32,.11,2.15,.03,.047);
+}
+
+export function buildPier17BayEnd(batch,wall,solid,parent) {
+  const [a,b,c,d]=pier17EndCorners.map(xy);
+  glassBay(batch,wall(a,b),solid);
+  // The inset return has a separate olive rolling shutter facing south.
+  const step=wall(b,c), mid=step.length/2, radius=1.90;
+  const side=paintedBoards(step,solid,'#c5ccca'), metal=solid('#535a53');
+  step.box(side,0,mid-radius,.045,6.73,-.20,.01);
+  step.box(side,mid+radius,step.length,.045,6.73,-.20,.01);
+  step.box(side,mid-radius,mid+radius,3.60,6.73,-.20,.01);
+  step.box(metal,mid-radius,mid+radius,.065,3.6,-.24,-.17);
+  for(let y=.17;y<3.59;y+=.13)step.panel(side,mid-radius+.05,mid+radius-.05,y,y+.016,-.16);
+  step.box(metal,mid-radius-.08,mid+radius+.08,3.54,3.76,-.04,.14);
+  freightGable(batch,wall(c,d),solid,parent);
+}

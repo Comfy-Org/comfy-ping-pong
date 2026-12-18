@@ -3,6 +3,7 @@
 // door sizes are photo fits to Benoît Prieur's July 2022 street photograph.
 import * as THREE from 'three';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
+import { pier17EndRoof, pier17EndCorners, pier17RoofFinish } from './Pier17BayEnd.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { StreetReflections } from './StreetReflections.js';
 import { facadeLettering } from './FacadeLettering.js';
@@ -183,20 +184,48 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   w.box(plaster,opening[1],gable,.05,eave,-.21,0);
   w.box(plaster,opening[0],opening[1],5.08,eave,-.24,0);
   batch.triangle(plaster,p(0,eave,0),p(gable,eave,0),p(mid,peak,0));
-  for(const [a,b,ya,yb] of [[0,mid,eave,peak],[mid,gable,peak,eave]]){
-    beam(batch,edge,p(a,ya,.015),p(b,yb,.015),.105);
-    // The historical longitudinal roof rises to a glazed monitor. Its end
-    // sits behind the stucco false front and follows the mapped shed angle.
-    const inn=a===0?mid-2.25:mid+2.25,outer=a===0?0:gable;
-    batch.quad(m.roof,p(outer,6.62,-.07),p(inn,9.2,-.07),p(inn,9.2,-237.3),p(outer,6.62,-237.3));
-    batch.triangle(m.shed,p(outer,6.62,-237.3),p(inn,6.62,-237.3),p(inn,9.2,-237.3));
-    batch.quad(m.industrial,p(inn,9.16,-.1),p(inn,10.8,-.1),p(inn,10.8,-237.3),p(inn,9.16,-237.3));
-    batch.quad(m.roof,p(inn,10.8,-.12),p(mid,11.54,-.12),p(mid,11.54,-237.3),p(inn,10.8,-237.3));
+  const end=wall(xy(pier17EndCorners[3]),xy(pier17EndCorners[2]));
+  const roof=pier17EndRoof, membrane=pier17RoofFinish(solid,w);
+  // Join the two surveyed ends. The Embarcadero gable hides the start of the
+  // monitor; the taller bay gable exposes its full profile in elevation.
+  for(const hand of [-1,1]) {
+    const outer=mid+hand*mid, inner=mid+hand*2.25;
+    const farOuter=end.length*(1+hand)/2, farInner=end.length/2+hand*roof.halfMonitor;
+    beam(batch,edge,p(outer,eave,.015),p(mid,peak,.015),.105);
+    batch.quad(membrane,p(outer,6.62,-.07),p(inner,9.2,-.07),
+      end.point(farInner,roof.shoulder,.04),end.point(farOuter,roof.eave,.04));
+    // Continuous monitor sash is interrupted by louvered vents on a
+    // three-bay rhythm, as recorded in the historic district survey.
+    const footing=p(inner,9.2,-.07), farFoot=end.point(farInner,roof.shoulder,.04);
+    const light=(t,row)=>{
+      const height=9.2+1.6*row+(roof.shoulder-9.2+(roof.monitorEave-roof.shoulder-1.6)*row)*t;
+      return [footing[0]+(farFoot[0]-footing[0])*t,height,footing[2]+(farFoot[2]-footing[2])*t];
+    };
+    const strip=(mat,a,b,lo,hi)=>batch.quad(mat,light(a,lo),light(b,lo),light(b,hi),light(a,hi));
+    const lights=72;
+    for(let i=0;i<lights;i++){
+      const a=i/lights,b=(i+1)/lights, margin=.10/lights;
+      strip(frame,a,a+margin,0,1);
+      const l=a+margin;
+      if(i%3===2){
+        for(let row=0;row<7;row++){
+          strip(frame,l,b,row/7,(row+.22)/7);
+          strip(edge,l,b,(row+.22)/7,(row+1)/7);
+        }
+      } else {
+        const step=(b-l)/4;
+        for(let k=0;k<4;k++){
+          const x=l+k*step, bar=.035*step;
+          strip(m.industrial,x,x+step-bar,0,.57);
+          strip(frame,x,x+step-bar,.57,.60);
+          strip(m.industrial,x,x+step-bar,.60,1);
+          strip(frame,x+step-bar,x+step,0,1);
+        }
+      }
+    }
+    batch.quad(membrane,p(inner,10.8,-.07),p(mid,11.54,-.07),
+      end.point(end.length/2,roof.ridge,.04),end.point(farInner,roof.monitorEave,.04));
   }
-  const rear=-237.3;
-  w.panel(m.shed,mid-2.25,mid+2.25,6.62,9.2,rear);
-  w.panel(m.industrial,mid-2.25,mid+2.25,9.2,10.8,rear);
-  batch.triangle(m.shed,p(mid-2.25,10.8,rear),p(mid,11.54,rear),p(mid+2.25,10.8,rear));
   w.box(frame,...opening,.07,5.09,-.43,-.32);
   slidingLeaf(batch,w,opening[0]+.13,mid-3.76,timber,0,solid,frame);
   slidingLeaf(batch,w,mid+3.76,opening[1]-.13,timber.clone(),1,solid,frame);

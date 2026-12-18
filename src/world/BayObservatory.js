@@ -4,6 +4,7 @@
 // Damonte's lagoon and upper-gallery photographs on the architect's project page.
 import * as THREE from 'three';
 import { pavilionDepth as depth, pavilionWidth as width, pavilionSite as site, bayDoor, patioDoor, buildSeaglass } from './Seaglass.js';
+import { buildPier17BayEnd, pier17EndCorners, pier17RoofFinish } from './Pier17BayEnd.js';
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 import { StreetReflections } from './StreetReflections.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
@@ -20,8 +21,7 @@ export const bayEndReturn=[...bayEndEdge,[-575.24,207.64],[-571.12,207.56],
   [-570.73,218.92],[-561.28,218.76],[-561.03,231.12],[-582.56,231.44],
   [-582.20,256.22],[-552.33,255.78],[-552.29,258.65],[-514.87,258.20]];
 
-const northShed=[[-655.22,23.69],[-611.97,23.01],[-608.2,255.12],[-621.73,255.33],
-    [-621.69,261.01],[-651.4,261.48]];
+const northShed=[[-655.22,23.69],[-611.97,23.01],...pier17EndCorners];
 // Only remove the coarse land cells east of the pier bulkheads. The water
 // surface and the individual pile-supported aprons render at their own grades.
 const u=([x,,z])=>pierCoordinates(x,z)[0], v=([x,,z])=>pierCoordinates(x,z)[1];
@@ -37,8 +37,8 @@ export function lagoonReflectors(){
     face(site(0,0),site(width,0),8.87,10.2,'#545b59'),
     face([-561.48,207.4],[-564.30,37],-.65,6.8,'#8b8880'),
     face([-608.20,255.12],[-611.97,23.01],.05,4.1,'#6c6a62'),
-    face([-604.60,255.06],[-608.37,22.95],4.02,4.35,'#acaa91'),
-    face([-608.20,255.12],[-611.97,23.01],4.69,5.94,'#6a7776')];
+    face([-604.92,235.72],[-608.37,22.95],4.02,4.35,'#acaa91'),
+    face([-608.52,235.78],[-611.97,23.01],4.69,5.94,'#6a7776')];
 }
 
 const gyroidBase=[-582.6,181.8];
@@ -231,27 +231,28 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
   // canopy. Its windows and freight bays share a single batch of glazing.
   const length = w.length, bays = Math.round(length/9.5), pitch = length/bays;
   // The lean-to rises from the dock wall to meet the original monitor roof.
-  const roof = solid('#dacdc2');
-  roof.map = new THREE.TextureLoader().load(new URL('./textures/pier41-roof.webp',import.meta.url).href);
-  roof.map.wrapS = roof.map.wrapT = THREE.RepeatWrapping;
-  roof.map.colorSpace = THREE.SRGBColorSpace;
-  roof.map.repeat.setScalar(.38);
-  roof.map.rotation = Math.atan2(-w.tz,w.tx);
-  roof.map.anisotropy = 8;
-  roof.userData.groundTiling = true;
+  const roof=pier17RoofFinish(solid,w);
   const roofSpan = 20.6;
-  batch.quad(roof,w.point(0,6.71,0),w.point(length,6.71,0),
-    w.point(length,7.97,-roofSpan),w.point(0,7.97,-roofSpan));
-  for (const x of [0,length]) {
-    batch.triangle(siding,w.point(x,6.65,0),w.point(x,7.97,-roofSpan),w.point(x,6.65,-roofSpan));
+  const coveredBays=bays-2, coveredEnd=coveredBays*pitch;
+  const endReturn=coveredEnd, annexWidth=13.53;
+  batch.quad(roof,w.point(0,6.71,0),w.point(endReturn,6.71,0),
+    w.point(endReturn,7.97,-roofSpan),w.point(0,7.97,-roofSpan));
+  const joinHeight=6.71+(7.97-6.71)*annexWidth/roofSpan;
+  for (const [from,to,lo,hi,endLo,endHi] of [
+    [0,annexWidth,6.71,joinHeight,8.02,7.12],
+    [annexWidth,roofSpan,joinHeight,7.97,7.12,7.97],
+  ]) {
+    batch.quad(roof,w.point(endReturn,lo,-from),w.point(length,endLo,-from),
+      w.point(length,endHi,-to),w.point(endReturn,hi,-to));
   }
+  batch.triangle(siding,w.point(0,6.65,0),w.point(0,7.97,-roofSpan),w.point(0,6.65,-roofSpan));
   const ribbonSill = 4.69, ribbonHead = 5.94;
-  w.box(siding,0,length,ribbonHead,6.65,-.22,0);
-  w.box(siding,0,length,3.72,ribbonSill,-.22,0);
-  w.box(flashing,0,length,6.56,6.76,-.18,.115);
-  w.box(frame,0,length,ribbonSill-.07,ribbonSill,-.19,.055);
-  w.box(frame,0,length,ribbonHead,ribbonHead+.055,-.19,.055);
-  for (let i=0; i<bays; i++) {
+  w.box(siding,0,coveredEnd,ribbonHead,6.65,-.22,0);
+  w.box(siding,0,coveredEnd,3.72,ribbonSill,-.22,0);
+  w.box(flashing,0,coveredEnd,6.56,6.76,-.18,.115);
+  w.box(frame,0,coveredEnd,ribbonSill-.07,ribbonSill,-.19,.055);
+  w.box(frame,0,coveredEnd,ribbonHead,ribbonHead+.055,-.19,.055);
+  for (let i=0; i<coveredBays; i++) {
     const l=i*pitch, r=(i+1)*pitch, center=(l+r)/2;
     const left=center-2.48, right=center+2.48;
     for (const [a,b] of [[l,left],[right,r]]) {
@@ -289,23 +290,44 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
     w.box(rail,right-.065,right+.05,.08,3.72,-.3,-.075);
   }
 
+  // In the 2025 bay view the canopy ends before the broad, uncovered
+  // Swissnex corner window. The parapet rises to meet the folding-door wall.
+  const corner=siding.clone(); corner.color.set('#d0d5d0');
+  const winLeft=length-10.7, winRight=length-3.1, winTop=4.35;
+  const wallTop=x=>6.71+(8.02-6.71)*(x-coveredEnd)/(length-coveredEnd);
+  for(const [a,b,lo] of [[coveredEnd,winLeft,.55],[winLeft,winRight,winTop],[winRight,length,.55]]){
+    batch.quad(corner,w.point(a,lo,.012),w.point(b,lo,.012),
+      w.point(b,wallTop(b),.012),w.point(a,wallTop(a),.012));
+    if(lo<winTop)w.box(base,a,b,.045,lo,-.18,.01);
+  }
+  w.box(frame,winLeft,winRight,.045,winTop,-.24,-.18);
+  glass.addPanel(w,[winLeft+.065,winRight-.065],[.16,winTop-.055],{
+    columns:[0,5],rows:[0,2],depth:-.11,filter:[.58,.70,.69],
+  });
+  for(let i=0;i<=5;i++) {
+    const x=winLeft+(winRight-winLeft)*i/5;
+    w.box(frame,x-.033,x+.033,.12,winTop,-.125,.02);
+  }
+  w.box(frame,winLeft,winRight,2.61,2.68,-.14,.018);
+  w.box(base,winLeft,winRight,.035,.125,-.25,.035);
+
   // The canopy is hung from the wall. Its outer beam runs over the dock
   // with enough headroom for the Fog Bridge landing and the whole bay walk.
   const at=(x,y,d)=>w.point(x,y,d);
   const projection=3.62, wallHeight=4.54, edgeHeight=4.30;
-  batch.quad(m.roof,at(0,wallHeight,0),at(length,wallHeight,0),
-    at(length,edgeHeight,projection),at(0,edgeHeight,projection));
-  batch.quad(soffit,at(0,wallHeight-.14,0),at(length,wallHeight-.14,0),
-    at(length,edgeHeight-.14,projection),at(0,edgeHeight-.14,projection));
-  w.box(fascia,0,length,edgeHeight-.28,edgeHeight+.04,projection-.13,projection+.04);
-  w.box(flashing,0,length,edgeHeight+.04,edgeHeight+.075,projection-.15,projection+.07);
-  w.box(rail,0,length,edgeHeight-.31,edgeHeight-.25,projection-.17,projection-.015);
+  batch.quad(m.roof,at(0,wallHeight,0),at(coveredEnd,wallHeight,0),
+    at(coveredEnd,edgeHeight,projection),at(0,edgeHeight,projection));
+  batch.quad(soffit,at(0,wallHeight-.14,0),at(coveredEnd,wallHeight-.14,0),
+    at(coveredEnd,edgeHeight-.14,projection),at(0,edgeHeight-.14,projection));
+  w.box(fascia,0,coveredEnd,edgeHeight-.28,edgeHeight+.04,projection-.13,projection+.04);
+  w.box(flashing,0,coveredEnd,edgeHeight+.04,edgeHeight+.075,projection-.15,projection+.07);
+  w.box(rail,0,coveredEnd,edgeHeight-.31,edgeHeight-.25,projection-.17,projection-.015);
   for (const d of [1.18,2.43]) {
     const y=wallHeight+(edgeHeight-wallHeight)*d/projection-.14;
-    w.box(soffit,0,length,y-.09,y,d-.045,d+.045);
+    w.box(soffit,0,coveredEnd,y-.09,y,d-.045,d+.045);
   }
-  for (let i=0; i<=bays*2; i++) {
-    const x=Math.min(length-.045,Math.max(.045,i*pitch/2));
+  for (let i=0; i<=coveredBays*2; i++) {
+    const x=Math.min(coveredEnd-.045,Math.max(.045,i*pitch/2));
     batch.quad(soffit,at(x,wallHeight-.12,0),at(x,edgeHeight-.12,projection),
       at(x,edgeHeight-.23,projection),at(x,wallHeight-.32,0));
     beam(batch,frame,at(x,6.22,.08),at(x,edgeHeight+.065,projection-.16),.035);
@@ -317,13 +339,19 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
 // Only the lagoon-facing shed and bay head are visible on this approach.
 // OSM 25489458 and 1390720126 locate the step in the Pier 17 roof and apron.
 export function buildNorthHead(batch,ground,wall,solid,m,concrete,parent){
-  ground.floor(concrete,northHead.map(xy),.055);
+  const apronFinish=concrete.clone();
+  apronFinish.map=new THREE.TextureLoader().load(new URL('./textures/ferry-promenade-concrete.webp',import.meta.url).href);
+  apronFinish.map.wrapS=apronFinish.map.wrapT=THREE.RepeatWrapping;
+  apronFinish.map.colorSpace=THREE.SRGBColorSpace;
+  apronFinish.map.repeat.setScalar(.20);
+  apronFinish.map.anisotropy=8;
+  apronFinish.color.set('#c4c3bc'); apronFinish.userData.groundTiling=true;
+  ground.floor(apronFinish,northHead.map(xy),.055);
   // The street-facing end is built around the freight doors in PierSeventeen.
-  for(let i=2;i<northShed.length;i++){
-    const w=wall(xy(northShed[i]),xy(northShed[(i+1)%northShed.length]));
-    w.box(m.shed,0,w.length,.04,6.65,-.12,.02);
-    w.box(m.roof,-.05,w.length+.05,6.58,6.79,-.16,.13);
-  }
+  buildPier17BayEnd(batch,wall,solid,parent);
+  const northFlank=wall(xy(northShed[5]),xy(northShed[0]));
+  northFlank.box(m.shed,0,northFlank.length,.04,6.65,-.12,.02);
+  northFlank.box(m.roof,-.05,northFlank.length+.05,6.58,6.79,-.16,.13);
   batch.floor(m.roof,northShed.map(xy),6.65);
   const apron=wall(xy(northShed[1]),xy(northShed[2]));
   pier17LoadingDock(batch,apron,solid,m,parent);
