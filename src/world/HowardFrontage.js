@@ -676,7 +676,7 @@ export class HowardFrontage {
     allowMarketApproach(extend,colliders);
     allowParkWalk(extend);
     this.harborCourt?.addWalkingArea(rects, cameras, colliders);
-    colliders.push(...this.streetFurniture);
+    colliders.push(...this.streetFurniture, ...this.ground.shadowHouse.colliders);
   }
 
   // The piece of sidewalk beside the bayward crosswalk is bounded by Steuart
