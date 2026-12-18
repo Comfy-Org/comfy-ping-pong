@@ -96,6 +96,10 @@ const FINE = [
   check(`[second] nor whose building the walk begins in, nor its own front door (where its number is)`, whose.every((l) => !second(l).ok) && second('Spear St street trees').ok && second('Spear St sidewalk').ok, J(whose.filter((l) => second(l).ok)));
   const inside = ['the lift corridor', 'reception rug', 'tenant lounge ceiling', 'the front desk', 'security badge reader', 'a sofa by the window', 'laptop on the table', 'the kitchen counter', 'restroom tile', 'stairwell door', 'mezzanine rail', 'second floor windows', 'the walkthrough video', 'whiteboard wall', 'server room', 'penthouse terrace', 'ground level tree well', 'a bedroom window', 'apartment balcony'];
   check(`[second] nor the inside of the building, by any room or piece of furniture (${inside.length})`, inside.every((l) => !second(l).ok), J(inside.filter((l) => second(l).ok)));
+  // (Eating at the kerb is of the street, and a pier's café has its name on its front; eating indoors is a room like any other.)
+  const eating = ['the dining room', 'dining table and chairs', 'the staff dining area', 'private dining', 'Dining nook by the window', 'the cafeteria line', 'the office cafe', 'the cafe on the 17th floor'];
+  const kerb = ['Match the Pier 23 café sidewalk entrance to the Waterside Dining photograph', 'sidewalk dining along the Embarcadero', 'outdoor dining at Pier 39', 'the dining terrace at the Ferry Building', 'Pier 23 café'];
+  check(`[second] eating indoors is refused as any room is; a café's front on a pier and tables at the kerb are the street's, and pass (${eating.length} and ${kerb.length})`, eating.every((l) => !second(l).ok) && kerb.every((l) => second(l).ok && !blocked(l)), J([eating.filter((l) => second(l).ok), kerb.filter((l) => !second(l).ok).map((l) => [l, second(l).why])]));
   const personal = ['ask Matt about the pier', 'Miller’s desk', 'mail a@b.co', 'see https://example.com/x', 'www.example.com', '~/Documents/Codex', '/Users/someone/work', 'src/world/Lobby.js', 'the wifi password', 'stream key', 'api_key', '$500 a month', 'phone number'];
   check(`[second] nor anything of a person, an account or a machine: a name, an address to write to, a file, a key (${personal.length})`, personal.every((l) => !second(l).ok), J(personal.filter((l) => second(l).ok)));
   const odd = ['Pier 7 <b>boardwalk</b>', 'Pier 7\nboardwalk', 'Pier 7 "boardwalk"', 'Pier 7 🚢', 'Pier 7 {x}', 'Pier 7 ‮9', 'Pier 7 = 9', 'Pier\t7'];
@@ -173,6 +177,7 @@ const FINE = [
     ['Separate the weathered shaft and dark finial on the Pier 7 posts', 'Pier 7 details'],
     ['Repaint the bulkheads at Piers 19 and 23', 'Pier 19 & Pier 23 freight shed'],
     ['Lay the promenade paving along the Embarcadero', 'Embarcadero paving'],
+    ['Match the Pier 23 café sidewalk entrance to the Waterside Dining photograph', 'Pier 23 café'],
   ];
   const got = made.map(([text]) => compose([{ text, weight: 1 }]).label);
   check(`[places] a line of Codex's is read for the place and the thing built there, and the label is specific: "${made[1][1]}", "${made[2][1]}", "${made[3][1]}" (${made.length} lines from its log)`, made.every(([, want], i) => got[i] === want), J(made.map(([text, want], i) => (got[i] === want ? null : [text, got[i], want])).filter(Boolean)));

@@ -60,6 +60,8 @@ function piersIn(text) {
 export const FEATURES = [
   { name: 'west facade', test: /\bwest(?:ern)?[\s-]+(?:fa[cç]ade|elevation|front|stonework|wing|approach)\b/i },
   { name: 'clock tower', test: /\bclock\b/i },
+  // (No \b after an "é": it isn't a letter to a regular expression.)
+  { name: 'café', test: /\bcaf(?:es?\b|és?(?![a-zÀ-ÿ]))/i },
   { name: 'entrance', test: /\bentrances?\b|\barchway\b|\bgateway\b|\bportal\b/i },
   { name: 'stonework', test: /\bstonework\b|\bmasonry\b|\bcornice\b|\bkeystone\b|\bmo(?:u)?ldings?\b|\bpediment\b/i },
   { name: 'arcade', test: /\barcade\b|\barches\b/i },
