@@ -273,7 +273,7 @@ function pavilionShutter(w,m,archedGlass,radius,rise,spring){
   w.box(m.iron,-5.66,5.66,top,top+.085,-2.46,-2.29);
 }
 
-function windowWing(w,m,glass,left,right,count,entrance=false,backingDepth=10.8){
+function windowWing(w,m,glass,left,right,count,entrance=false,backingDepth=10.8,finishSash=null){
   const width=(right-left)/count;
   w.box(m.stucco,left,right,.055,11.12,-backingDepth,-.34);
   function sashRow(a,b,bottom,top,n,aperture,bay,lower){
@@ -284,6 +284,11 @@ function windowWing(w,m,glass,left,right,count,entrance=false,backingDepth=10.8)
       const x=entrance ? (a+b)/2+(centre-(a+b)/2)*.73 : centre;
       const l=x-aperture/2,r=x+aperture/2;
       w.box(m.stucco,previous,l,bottom,top,-.34,0);
+      if(finishSash){
+        finishSash(w,m,glass,l,r,bottom,top,lower);
+        previous=r;
+        continue;
+      }
       w.panel(m.iron,l,r,bottom,top,-.332);
       glass.addPanel(w,[l+.06,r-.06],[bottom+.07,top-.07],{
         columns:[bay*4+j,bay*4+j+1],rows:[0,1],depth:-.318,filter:entrance?[1.31,1.28,1.0]:[.40,.43,.43],interiorGlow:.025});
@@ -389,10 +394,67 @@ function terminalOpening(w,m,parent,a,b,passenger){
     for(let h=.1;h<7.60;h+=.17)w.panel(m.shutter,left+.08,right-.08,h,h+.15,-.40);
   }
 }
+// The 2015 facade elevation and the March 2026 Bay Street photograph show
+// separate steel lights above a heavy meeting rail. Section sizes are estimated.
+function pier35Sash(w,m,glass,left,right,bottom,top,lower){
+  const wide=lower && Math.abs((left+right)/2)<29;
+  const cols=lower?(wide?6:4):3;
+  const jamb=.046,back=-.265,front=-.193;
+  const l=left+jamb,r=right-jamb;
+  const pitch=(r-l)/cols;
+  const start=Math.round(left*4);
+  w.box(m.sash,left,l,bottom,top,back-.035,front);
+  w.box(m.sash,r,right,bottom,top,back-.035,front);
+  const rail=(lo,hi)=>w.box(m.sash,l,r,lo,hi,back-.026,front);
+  rail(bottom,bottom+.052);
+  rail(top-.042,top);
+  const lights=(lo,hi,rows,tint)=>{
+    glass.addPanel(w,[l,r],[lo,hi],{columns:[start,start+cols],rows:[0,rows],depth:back,filter:tint});
+    for(let i=1;i<cols;i++){
+      const u=l+i*pitch;
+      w.box(m.sash,u-.015,u+.015,lo,hi,back-.002,front-.027);
+    }
+    for(let i=1;i<rows;i++){
+      const h=lo+(hi-lo)*i/rows;
+      w.box(m.sash,l,r,h-.014,h+.014,back-.004,front-.030);
+    }
+  };
+  if(lower){
+    const split=bottom+(top-bottom)*.66;
+    lights(bottom+.052,split-.062,5,[.42,.42,.36]);
+    rail(split-.062,split+.060);
+    lights(split+.060,top-.042,3,[.25,.26,.24]);
+    // The broader windows have a dull, opaque bottom row below the putty line.
+    if(wide){
+      const h=bottom+.052+(split-.114-bottom)/5;
+      for(let i=0;i<cols;i++)w.panel(m.infill,l+i*pitch+.016,l+(i+1)*pitch-.016,bottom+.053,h-.015,back+.004);
+    }
+  }else{
+    lights(bottom+.052,top-.042,5,[.39,.39,.36]);
+  }
+  // Raised stucco margin, sloping sill and its small drip edge at sidewalk scale.
+  for(const [a,b] of [[left-.14,left],[right,right+.14]])w.box(m.stucco,a,b,bottom-.08,top+.12,-.016,.027);
+  w.box(m.stucco,left,right,top,top+.12,-.015,.027);
+  const a=left-.095,b=right+.095;
+  w.batch.quad(m.lip,w.point(a,bottom,-.285),w.point(b,bottom,-.285),
+    w.point(b,bottom-.033,.056),w.point(a,bottom-.033,.056));
+  w.box(m.lip,a,b,bottom-.079,bottom-.033,-.01,.056);
+}
+
 function buildPier35(batch,ground,wall,parent,m,glass,concrete){
   const at=(s,d)=>xy(site35(s,d));
   const face=wall(at(0,0),at(1,0));
   pavilion(batch,face,parent,m,35,glass);
+  const stucco=m.stucco.clone();
+  const plaster=new THREE.TextureLoader().load(new URL('./textures/pier-35-wing-plaster.webp',import.meta.url).href);
+  plaster.colorSpace=THREE.SRGBColorSpace;plaster.wrapS=plaster.wrapT=THREE.RepeatWrapping;
+  plaster.repeat.set(1/11.5,1/11.4);plaster.anisotropy=8;
+  stucco.map=plaster;stucco.userData={wallTiling:true,wallBasis:[face.tx,face.tz]};
+  stucco.color.set('#e6e5e0');
+  const sash=m.frame.clone();sash.color.set('#8c8b78');sash.roughness=.61;
+  const infill=m.iron.clone();infill.color.set('#706e64');
+  const wing={...m,stucco,sash,infill};
+
   for(const [s,d,scale] of pier35Lamps)curbLantern(batch,at(s,d),m.enamel,m.lamp,scale);
   const flagPoint=(s,y)=>face.point(s,y-.11*s,-1.03+Math.sin(s*5)*.14);
   for(let stripe=0;stripe<13;stripe++){
@@ -405,15 +467,22 @@ function buildPier35(batch,ground,wall,parent,m,glass,concrete){
   }
   for(const sign of [-1,1]){
     const span=(a,b)=>sign>0?[a,b]:[-b,-a];
-    windowWing(face,m,glass,...span(12.55,17.5),1,false,.45);
-    windowWing(face,m,glass,...span(17.5,29.0),1,false,.45);
-    terminalOpening(face,m,parent,...span(29.0,38.35),sign>0);
-    windowWing(face,m,glass,...span(38.35,width35/2),1,false,.45);
+    for(const [a,b] of [[12.55,17.5],[17.5,29.0],[38.35,width35/2]]){
+      const [l,r]=span(a,b);
+      windowWing(face,wing,glass,l,r,1,false,.45,pier35Sash);
+      face.box(stucco,l,r,.055,.597,-.007,.034);
+      face.box(stucco,l,r,.606,.975,-.007,.021);
+    }
+    terminalOpening(face,wing,parent,...span(29.0,38.35),sign>0);
   }
   const half=width35/2;
   batch.floor(m.roof,[at(-half,-.35),at(half,-.35),at(half,-10.05),at(-half,-10.05)],10.96);
   for(const s of [-half,half])face.box(m.stucco,s-.06,s+.06,.055,11.12,-10.05,-.35);
   face.box(m.stucco,-half,half,.055,11.12,-10.05,-9.9);
+  // The mapped sidewalk stops 12 cm short of the building in pier coordinates.
+  // Carry the same concrete to the wall foot, including below the recessed sills.
+  const apron=[north35,south35,[south35[0],south35[1]-.12],[north35[0],north35[1]-.12]];
+  ground.floor(concrete,apron.map(xy),.055);
   ground.floor(concrete,portico35.map(xy),.057);
   // The three-gabled transit shed runs diagonally out from the back of the street building.
   const outer=pier35Ring[1],inner=pier35Ring[2];
