@@ -220,20 +220,153 @@ function renderBulkhead(batch,wall,parent,m,buildings,project){
   glass.finish(parent,'Pier 15 recessed industrial sash');
 }
 
-function transitShed(batch,wall,m){
+// The Port's June 2024 slip and aerial views show scored precast panels,
+// paired high lights and green glazed freight doors. Section 7, p. 132 of
+// the historic district nomination identifies the gabled monitor and sash.
+// Heights, recesses and the PV maintenance aisles are photographic estimates.
+function southShedWall(w, m, glazing, freight) {
+  const count = Math.max(1, Math.round(w.length / (freight ? 11.8 : 5.2)));
+  const pitch = w.length / count;
+  function light(left, right, sill, head, columns, rows, tint) {
+    w.box(m.sash, left, right, sill, head, -.24, -.19);
+    glazing.addPanel(w, [left + .045, right - .045], [sill + .045, head - .045], {
+      columns: [0, columns], rows: [0, rows], depth: -.18, filter: tint,
+    });
+    for (let col = 1; col < columns; col++) {
+      const x = left + (right - left) * col / columns;
+      w.panel(m.sash, x - .022, x + .022, sill, head, -.13);
+    }
+    for (let row = 1; row < rows; row++) {
+      const y = sill + (head - sill) * row / rows;
+      w.panel(m.sash, left, right, y - .025, y + .025, -.13);
+    }
+    w.box(m.roof, left - .035, right + .035, sill - .075, sill, -.19, .045);
+  }
+  for (let bay = 0; bay < count; bay++) {
+    const a = bay * pitch, b = a + pitch, mid = (a + b) / 2;
+    const sill = freight ? 5.03 : 4.55, head = sill + .9;
+    // Narrow shadow joints remain visible in the oblique view down the slip.
+    w.panel(m.reveal, a, b, .055, 7.45, -.26);
+    const panel = (left, right, lo, hi) => w.box(m.precast, left, right, lo, hi, -.245, 0);
+    panel(a + .022, b - .022, head, 7.47);
+    const lights = freight ? 2 : 1;
+    for (let i = 0; i < lights; i++) {
+      const l = a + i * pitch / lights, r = a + (i + 1) * pitch / lights;
+      const margin = (r - l) * .16;
+      panel(l + .022, l + margin, sill, head);
+      panel(r - margin, r - .022, sill, head);
+      light(l + margin, r - margin, sill, head, freight ? 6 : 5, 2, [.57,.64,.61]);
+    }
+    if (freight) {
+      const radius = bay % 5 === 2 ? 3.35 : 2.55;
+      panel(a + .022, mid - radius, .055, sill);
+      panel(mid + radius, b - .022, .055, sill);
+      panel(mid - radius, mid + radius, 3.87, sill);
+      w.box(m.door, mid - radius, mid + radius, .07, .72, -.21, -.14);
+      light(mid - radius, mid + radius, .72, 3.87, 6, 4, [.48,.74,.68]);
+      w.box(m.door, mid - radius - .12, mid + radius + .12, 3.87, 4.12, -.04, .22);
+    } else {
+      panel(a + .022, b - .022, .055, sill);
+    }
+    w.panel(m.reveal, a, b, .36, .39, .007);
+  }
+}
+
+function shedRoof(batch, m) {
+  // Surveyed eaves track the setbacks at the shop entrance and Observatory.
+  // Each row runs from the northern eave to the southern eave at this station.
+  const sections = [
+    [19.15,-555.0,-516.3], [36.75,-555.8,-516.18], [37.05,-564.15,-523.61],
+    [48.69,-564.0,-520.08], [58.35,-563.85,-518.19],
+    [219.36,-561.2,-515.58], [230.98,-561.02,-515.40],
+    [231.20,-552.65,-515.38], [255.78,-552.26,-514.99], [258.13,-552.22,-514.96],
+  ];
+  function profile(v, northEave, southEave) {
+    const ridge = -539.9 + .0162 * (v - 19.15);
+    return [[northEave,7.51],[ridge-5.35,8.53],[ridge-5.35,9.59],
+      [ridge,10.16],[ridge+5.35,9.59],[ridge+5.35,8.53],[southEave,7.51]];
+  }
+  const point = (u,v,h) => { const [x,z] = xy([u,v]); return [x,h,z]; };
+  for (let i = 1; i < sections.length; i++) {
+    const [start, end] = [sections[i-1], sections[i]];
+    const near = profile(...start), far = profile(...end);
+    for (let side = 0; side < near.length - 1; side++) {
+      const monitor = side === 1 || side === 4;
+      function surface(along, across, lift = 0) {
+        const coord = k => {
+          const a = near[side][k] + across * (near[side+1][k] - near[side][k]);
+          const b = far[side][k] + across * (far[side+1][k] - far[side][k]);
+          return a + along * (b - a);
+        };
+        // The monitor's vertical sash needs a lateral offset from the glazing.
+        const offset = monitor ? (side === 1 ? -lift : lift) : 0;
+        return point(coord(0)+offset, start[0] + along*(end[0]-start[0]), coord(1)+(monitor ? 0 : lift));
+      }
+      function strip(mat, a, b, left, right, lift) {
+        batch.quad(mat,surface(a,left,lift),surface(b,left,lift),surface(b,right,lift),surface(a,right,lift));
+      }
+      strip(monitor ? m.industrial : m.roof, 0, 1, 0, 1, 0);
+      // Keep a continuous array pitch as the shed's footprint changes below it.
+      for (let station = 20; station < end[0]; station += 3.2) {
+        const lo = Math.max(start[0], station), hi = Math.min(end[0], station + 3.12);
+        if (hi <= lo) continue;
+        const a = (lo-start[0])/(end[0]-start[0]), b = (hi-start[0])/(end[0]-start[0]);
+        if (monitor) {
+          const jamb = (hi-.07-start[0])/(end[0]-start[0]);
+          if (jamb >= a) strip(m.sash, jamb,b,0,1,.018);
+        } else if (Math.round((station-20)/3.2)%12 !== 11) {
+          const lanes = side === 0 || side === 5 ? 4 : 2;
+          for (let lane=0; lane<lanes; lane++) {
+            const left=.06+.88*lane/lanes;
+            strip(m.solar,a,b,left,left+.88/lanes-.006,.052);
+          }
+        }
+      }
+    }
+  }
+  for (const section of [sections[0],sections[sections.length-1]]) {
+    const v=section[0], outline=profile(...section);
+    for(let i=1;i<outline.length;i++){
+      const [a,h]=outline[i-1],[b,k]=outline[i];
+      if(a!==b)batch.quad(m.precast,point(a,v,7.47),point(b,v,7.47),point(b,v,k),point(a,v,h));
+    }
+  }
+}
+
+function transitShed(batch,wall,m,parent){
   // Surveyed shoreline and shed perimeter. The stepped south wall and glass
   // sash are visible across the open slip from the approach at Pier 9.
   const ring=[[-565.62,15.47],[-564.31,15.49],[-555.95,36.51],[-564.32,36.86],
     [-561.28,219.36],[-561.10,231.15],[-552.67,231.03],
     [-552.33,255.78],[-552.29,258.65],[-514.87,258.20],[-518.11,58.35],[-520,48.69],
     [-523.67,37],[-516.04,36.89],[-516.22,19.10],[-510.25,18.61]];
+  const grain = new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href);
+  grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
+  grain.colorSpace = THREE.SRGBColorSpace;
+  grain.repeat.set(.24,.34);
+  grain.anisotropy = 4;
+  const axis = wall(xy(ring[10]),xy(ring[9]));
+  m.precast = m.shed.clone();
+  m.precast.map = grain;
+  m.precast.color.set('#d3c9b7');
+  m.precast.userData.wallTiling = true;
+  m.precast.userData.wallBasis = [axis.tx,axis.tz];
+  // The Pier 9 bulkhead across the slip interrupts the water and sky reflections.
+  const pierNine = [[-454.55,7.31],[-405.20,6.26],[-405.52,16.9],[-454.55,18.62]];
+  const glass = new CurtainWallGlazing([reflectionBox(pierNine.map(xy),9.3)], {
+    steelSash: true, waterLevel: -1.85,
+  });
   batch.floor(m.roof,ring.map(xy),7.47);
   for(let i=0;i<ring.length;i++){
     if(i===2)continue; // The public portal replaces this short end of the shed.
     const a=i===3?[-564.17,46.0]:ring[i],b=ring[(i+1)%ring.length];
     const w=wall(xy(b),xy(a)),len=w.length;
-    w.box(m.shed,0,len,.055,7.47,-.12,.015);
     w.box(m.roof,-.04,len+.04,7.42,7.63,-.29,.13);
+    if (i >= 9 && i <= 14) {
+      southShedWall(w, m, glass, i === 9);
+      continue;
+    }
+    w.box(m.shed,0,len,.055,7.47,-.12,.015);
     if(len<10)continue;
     const bays=Math.max(1,Math.round(len/10.8)),pitch=len/bays;
     for(let j=0;j<bays;j++){
@@ -255,15 +388,8 @@ function transitShed(batch,wall,m){
       }
     }
   }
-  // The aerial photograph shows dark PV fields in parallel rows with clear
-  // maintenance strips. They sit on the long sloping shed roofs.
-  for(const [lo,hi] of [[-562,-551],[-549,-538],[-536,-525]]){
-    for(let v=48;v<247;v+=10.4){
-      const x=(u,z)=>u+(z-48)*.014;
-      const corner=(u,z,y)=>{const [a,b]=xy([x(u,z),z]);return [a,y,b];};
-      batch.quad(m.solar,corner(lo,v,7.58),corner(hi,v,7.92),corner(hi,v+9.98,7.92),corner(lo,v+9.98,7.58));
-    }
-  }
+  glass.finish(parent,'Pier 15 slip-side industrial glazing');
+  shedRoof(batch,m);
 }
 
 function southQuay(batch,ground,wall,m,roads){
@@ -298,7 +424,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   }
   renderBulkhead(batch,wall,parent,m,buildings,project);
   buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project);
-  transitShed(batch,wall,m);
+  transitShed(batch,wall,m,parent);
   buildBayObservatory(batch,ground,wall,solid,m,parent);
   southQuay(batch,ground,wall,m,roads);
   const fill=(mat,ring,y)=>ground.floor(mat,ring.map(xy),y);
