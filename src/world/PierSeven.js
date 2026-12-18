@@ -180,7 +180,9 @@ function deckShade(){
     ctx.strokeStyle=gray;ctx.lineWidth=thickness;ctx.beginPath();
     ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();
   }
-  const shadow=(u,v,h)=>[u-.94*h,v-.52*h];
+  // In the north-rail photograph the lamp heads cast long shadows across
+  // the boards toward the centre aisle. Their bearings are estimated.
+  const shadow=(u,v,h)=>[u+1.08*h,v+.28*h];
   for(const [[u,v],[x,y]] of railEdges){
     stroke(shadow(u,v,1.07),shadow(x,y,1.07),.078,'#686868');
     stroke(shadow(u,v,.84),shadow(x,y,.84),.050,'#808080');
@@ -268,6 +270,37 @@ export function pierNineReflectors(buildings,project){
   return faces;
 }
 
+// Mike Peel's view across the slip shows tall freight bays interspersed with
+// smaller dark doors and pale shutters. Exact sections and spacing are estimates.
+function loadingElevation(w, m) {
+  const head = 7.95;
+  let start = 0;
+  const tallOpenings = [];
+  for (let bay = 0, left = 5; left + 6 < w.length; bay++, left += 15.6) {
+    const tall = bay % 4 === 0;
+    const right = left + (tall ? 5.7 : 4.3), top = tall ? 5.96 : 4.07;
+    if (tall) tallOpenings.push([left,right]);
+    w.box(m.shell,start,left,.2,head,-.42,0);
+    w.box(m.shell,left,right,top,head,-.42,0);
+    w.box(m.sill,left-.12,right+.12,top,top+.12,-.04,.12);
+    w.box(m.frame,left,left+.085,.28,top,-.38,-.035);
+    w.box(m.frame,right-.085,right,.28,top,-.38,-.035);
+    if (bay % 3 === 1) {
+      w.panel(m.shutter,left+.075,right-.075,.28,top,-.35);
+      for (let y=.48; y<top-.12; y+=.22)
+        w.panel(m.sill,left+.075,right-.075,y,y+.025,-.33);
+    } else {
+      w.panel(m.door,left+.075,right-.075,.28,top,-.52);
+      w.box(m.frame,left+.075,right-.075,top*.59,top*.59+.10,-.5,-.43);
+      const mid=(left+right)/2;
+      w.box(m.frame,mid-.044,mid+.044,.28,top,-.5,-.43);
+    }
+    start = right;
+  }
+  w.box(m.shell,start,w.length,.2,head,-.42,0);
+  return tallOpenings;
+}
+
 function pierNine(batch,wall,solid,buildings,project){
   const ring=pierNineRing(buildings,project);
   if(!ring.length)return;
@@ -277,10 +310,16 @@ function pierNine(batch,wall,solid,buildings,project){
   const shell=solid('#d9d2bc'),sash=solid('#566268'),roof=solid('#99988d'),door=solid('#606660');
   shell.emissive.set('#bbb5a1');shell.emissiveIntensity=.48;
   const waterline=solid('#665b4c'),underdock=solid('#494b45');
+  const loading={ shell:solid('#e5d5be'), door:solid('#353e40'), shutter:solid('#a69e91'),
+    frame:solid('#525955'), sill:solid('#918b7a') };
+  loading.shell.emissive.set('#c3ac8e');loading.shell.emissiveIntensity=.65;
+  const pile=solid('#84644e'), wetPile=solid('#514943');
   batch.floor(roof,ring,7.95);
   for(let i=0;i<ring.length;i++){
     const w=wall(ring[i],ring[(i+1)%ring.length]),len=w.length;
-    w.box(shell,0,len,.2,7.95,-.15,0);
+    const facesPierSeven = i === 2;
+    const tallOpenings = facesPierSeven ? loadingElevation(w,loading) : [];
+    if (!facesPierSeven) w.box(shell,0,len,.2,7.95,-.15,0);
     w.box(waterline,0,len,-.54,.3,-1.8,1.8);
     // Shadow beneath the apron shows between the outside row of timber piles.
     w.box(waterline,0,len,-1.23,-.52,-1.8,1.14);
@@ -289,15 +328,29 @@ function pierNine(batch,wall,solid,buildings,project){
       const [x,,z]=w.point(u,0,1.42);
       turned(batch,waterline,x,z,[[-2.8,.19],[.2,.19]],8);
     }
+    if (facesPierSeven) {
+      // Paired timber fenders rise above the outer apron, in front of the
+      // smaller supporting piles. Darker wet feet carry down to the water.
+      for (let u=23; u+1<len; u+=46) {
+        for (const offset of [0,.69]) {
+          const [x,,z]=w.point(u+offset,0,2.08);
+          turned(batch,wetPile,x,z,[[-2.8,.30],[-.48,.30]],12);
+          turned(batch,pile,x,z,[[-.48,.30],[1.34,.28],[1.39,.26],[1.39,0]],12);
+        }
+      }
+    }
     if(len<85)continue;
     w.box(shell,4,len-4,7.94,9.05,-4.7,-4);
     w.box(roof,3.7,len-3.7,9.04,9.24,-7.8,-3.75);
     for(let u=2;u+2.65<len;u+=3.12){
-      w.panel(sash,u,u+2.65,5.49,6.32,.055);
-      w.box(shell,u+1.25,u+1.34,5.49,6.32,.056,.076);
-      w.panel(sash,u+3,u+5,8.08,8.72,-3.98);
+      // The taller loading doors interrupt the ribbon of clerestory lights.
+      if(!tallOpenings.some(([left,right]) => u < right && u+2.65 > left)) {
+        w.panel(sash,u,u+2.65,5.49,6.32,.055);
+        w.box(shell,u+1.25,u+1.34,5.49,6.32,.056,.076);
+      }
+      if(u+3>=4 && u+5<=len-4) w.panel(sash,u+3,u+5,8.08,8.72,-3.98);
     }
-    for(let u=7;u+4<len;u+=18)w.box(door,u,u+3.9,.3,3.68,0,.07);
+    if (!facesPierSeven) for(let u=7;u+4<len;u+=18)w.box(door,u,u+3.9,.3,3.68,0,.07);
   }
 }
 
@@ -354,7 +407,7 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
           }`);
     };
   }
-  const wood=new THREE.TextureLoader().load(new URL('./textures/pier-seven-deck.webp',import.meta.url).href);
+  const wood=new THREE.TextureLoader().load(new URL('./textures/pier-seven-weathered-deck.webp',import.meta.url).href);
   wood.wrapS=wood.wrapT=THREE.RepeatWrapping;wood.colorSpace=THREE.SRGBColorSpace;wood.anisotropy=8;
   const c=Math.cos(axisAngle),s=Math.sin(axisAngle);
   // In the end-on photograph the timber fasteners run between the bench
