@@ -570,7 +570,13 @@ function corridorPlanterGlints(beds, lamps, ornaments) {
         vec2 image=mix(bulb.xy,eye.xy,bulb.z/(bulb.z+front));
         float grazing=1.-front/max(length(eye),front);
         spotUv=position.xy;
-        facePoint=image+spotUv*vec2(.039+.092*grazing+2.5*bulb.w,.015+2.1*bulb.w);
+        // Brushing spreads a lamp over nearby horizontal sightlines.
+        // At grazing incidence those sightlines meet the steel at different
+        // heights. Project the lobe onto the face at its elevation angle.
+        vec2 toEye=vec2(eye.x-image.x,front);
+        float elevationSlope=(eye.y-image.y)*toEye.x/max(dot(toEye,toEye),.01);
+        float run=spotUv.x*(.044+.16*grazing+2.5*bulb.w);
+        facePoint=image+vec2(run,run*clamp(elevationSlope,-2.,2.)+spotUv.y*(.016+2.1*bulb.w));
         width=halfWidth;
         vec3 bounce=vec3(image,0.)-bulb.xyz;
         float t=clamp(dot(blocker.xyz-bulb.xyz,bounce)/max(dot(bounce,bounce),.00001),0.,1.);
