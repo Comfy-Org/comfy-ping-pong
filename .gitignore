@@ -22,3 +22,6 @@ public/stream/ideas.json
 public/stream/vote.json
 # the stream's remote switches, written while it runs (scripts/stream-music.mjs)
 public/stream/control.json
+
+# Norfolk's picture of the day, three views a day (scripts/norfolk-timelapse.mjs): big, and made again from any commit
+timelapse/

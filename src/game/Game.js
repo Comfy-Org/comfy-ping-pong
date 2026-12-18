@@ -28,6 +28,7 @@ import { Scooters } from '../world/Scooter.js';
 import { Bocce } from './Bocce.js';
 import { Backstage } from '../render/Backstage.js';
 import { PLACES } from './Places.js';
+import { city } from '../cities/index.js';
 
 /** Split a spin vector into topspin (+) / backspin (−) and sidespin, relative to travel. */
 function spinParts(vel, spin) {
@@ -45,11 +46,15 @@ export class Game {
    * `start`: where you begin (game/Places.js). It's all that's fetched and built at first: the office if you
    * begin in it, and otherwise the street, with the office left until the elevator first takes you up to it.
    * `side`: which of the two characters is yours. `online`: someone else will be the other one.
+   * `world`: the city's scene, where that isn't the game's own (cities/index.js: Norfolk's; San Francisco has none).
    */
-  constructor(container, { characters = [ROSTER.matt, ROSTER.deep], difficulty = 'medium', side = 0, start = 'office', online = false } = {}) {
+  constructor(container, { characters = [ROSTER.matt, ROSTER.deep], difficulty = 'medium', side = 0, start = 'office', online = false, world = null } = {}) {
     this.container = container;
+    /** The city this page is (cities/index.js), and its scene if it brought one. */
+    this.city = city;
+    this.cityWorld = world;
     /** Where you chose to begin: a place id, and the place (game/Places.js). */
-    this.startAt = start in PLACES ? start : 'office';
+    this.startAt = start in PLACES ? start : city.start;
     this.place = PLACES[this.startAt];
     /**
      * Down until the place you chose is ready and you're standing in it (ui/Lobby.js lifts it: begin()).
@@ -119,7 +124,7 @@ export class Game {
     this._slowmo = 0;
     this._shake = 0;
     this._shakeOffset = new THREE.Vector3();
-    this.hud = new HUD(container, characters.map((c) => c.name));
+    this.hud = new HUD(container, characters.map((c) => c.name), { office: city.office });
     this.sfx = new Sfx();
     this.roomTone = new RoomTone(this.sfx);
 
@@ -223,7 +228,7 @@ export class Game {
    * `now`: the elevator's been called, so several at once.
    */
   async prefetchOffice(now = false) {
-    if (this._office) return;
+    if (this._office || !this.city.office) return; // (or there's no office over this city's street)
     const ahead = (this._ahead ??= { lanes: 0, list: fetchLayout().then((layout) => {
       const urls = [...new Set(layout.map((item) => `/assets/office/${item.file}`))];
       for (const p of this.players) if (!p.model && !p.def.model && ROSTER[p.def.id]?.model) urls.push(ROSTER[p.def.id].model);
@@ -818,8 +823,9 @@ export class Game {
     }
     this.emit('tick', dt); // (before anyone's moved: stream/Stream.js pushes the stick from here)
     this.explore.update(dt);
-    this.scooters.update(dt);
-    this.bocce.update(dt);
+    // (San Francisco's, both: a city says whether they're on its street. cities/index.js)
+    if (this.city.rides) this.scooters.update(dt);
+    if (this.city.bocce) this.bocce.update(dt);
     this.edgeHints.update(dt);
     this._showOpponent();
 

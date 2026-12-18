@@ -189,6 +189,8 @@ export class Explore {
 
   /** The roof, the street, and the elevator that goes between them and the office. (None of them is built until it's wanted.) */
   _buildFloors() {
+    // A city that brings its own scene puts up its own street, and what stands in for the elevator (cities/index.js).
+    if (this.game.cityWorld?.floors) return void this.game.cityWorld.floors(this.game, this);
     this.rooftop = new Rooftop(this.game, this);
     this.lobby = new Lobby(this.game, this);
     // (The office is the scene itself: nothing to swap. Called for before it's in, its files are sent for, to be put up behind the car's doors.)
@@ -349,9 +351,9 @@ export class Explore {
     w.pos.z = at.z;
     w.yaw = at.yaw;
     w._body = undefined;
-    // The camera's behind you already, not on its way down from the 17th floor.
+    // The camera's behind you already, not on its way down from the 17th floor. (A place can say how far it looks down: `pitch`.)
     this.yaw = at.yaw + Math.PI;
-    this.pitch = 0.25;
+    this.pitch = at.pitch ?? 0.25;
     const back = this.dist * Math.cos(this.pitch);
     const eye = 1.45 + (this.lobby.groundAt?.(at.x, at.z) ?? 0); // (the ground isn't level out here)
     this._camLook.set(at.x, eye, at.z);

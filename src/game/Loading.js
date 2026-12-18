@@ -108,6 +108,8 @@ export class Loading {
     if (!street) {
       // The office: where you chose to begin, or (as it's always been) where you are if the street couldn't be put up.
       if (g.place.world !== 'office') {
+        // (A city with no office over its street has nowhere else to put you: the start screen says it went wrong.)
+        if (!g.city.office) throw new Error(`${g.city.name} could not be put up`);
         this.fellBack = true;
         console.warn('[start] the street could not be put up: the office instead');
         await this.office();

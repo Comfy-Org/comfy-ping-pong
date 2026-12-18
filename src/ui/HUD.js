@@ -1,6 +1,7 @@
 /** DOM overlay: scoreboard, center messages, help line. */
 export class HUD {
-  constructor(root, names) {
+  /** `office`: is there an office to walk about in (its drinks, its TV, the narrator)? A city without one isn't told their keys. */
+  constructor(root, names, { office = true } = {}) {
     this.el = document.createElement('div');
     this.el.className = 'hud';
     this.el.innerHTML = `
@@ -19,7 +20,7 @@ export class HUD {
       </div>
       <div class="help explore-help">
         <span>WASD / arrows: walk</span><span>Shift: jog</span><span>Double-tap Shift and hold: sprint</span><span>Click: mouse look (Esc frees the cursor)</span><span>Wheel: zoom</span>
-        <span>F: interact</span><span>Q: put a drink down / pick it up</span><span>T: TV sound</span><span>Y: next clip</span><span>C: narrator</span><span>H: hide hints</span>
+        <span>F: interact</span>${office ? '<span>Q: put a drink down / pick it up</span><span>T: TV sound</span><span>Y: next clip</span><span>C: narrator</span>' : ''}<span>H: hide hints</span>
       </div>
       <div class="hints-tip">H: show controls</div>
       <div class="prompt"></div>

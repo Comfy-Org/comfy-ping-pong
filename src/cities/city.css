@@ -1,0 +1,14 @@
+/*
+ * A city's own layer over the game, when it's you that's walking (cities/CityMap.js): the stream's
+ * map in the top left corner, a little smaller than the stream draws it. Its sizes are the
+ * overlay's (--u is a hundredth of a 16:9 frame's width: stream/stream.css), which the stream sets
+ * on the page and this sets for itself.
+ */
+.city-hud { --u: min(0.74vw, 1.3156vh); --side: 0px; z-index: 5; }
+.city-hud[hidden] { display: none; }
+.city-hud .so-map { left: calc(2.2 * var(--u)); top: calc(2.6 * var(--u)); bottom: auto; }
+.city-hud .so-credit { left: calc(2.4 * var(--u)); top: calc(20.2 * var(--u)); bottom: auto; }
+@media (max-width: 700px) { .city-hud { --u: min(1.5vw, 2.6667vh); } }
+
+/* A picture's being taken (cities/norfolk/Ground.js: photo): nothing over it. */
+body.photo .hud, body.photo .city-hud, body.photo .touch-ui { visibility: hidden !important; }

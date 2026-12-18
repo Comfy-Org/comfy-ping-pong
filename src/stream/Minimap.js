@@ -21,10 +21,8 @@
  * dark.
  */
 
-/** North, in the street's frame: the frame is the real one turned this far (world/Lobby.js: BEARING). */
+/** North, in San Francisco's frame: the frame is the real one turned this far (world/Lobby.js: BEARING). Another city says its own (`north`). */
 const NORTH = (44 * Math.PI) / 180;
-const COS = Math.cos(NORTH);
-const SIN = Math.sin(NORTH);
 /** How much of the street the map shows, across (m). */
 const SPAN = 210;
 /** The map's width on the page, rim and all, in the overlay's units (stream.css: .so-map). What's drawn in it is sized from this. */
@@ -37,10 +35,6 @@ const R = 0.26;
 const TYPE = 1.3;
 /** The roadway's found a few rows of this a frame (m). */
 const ROAD = 1;
-
-/** The street's [x, z] on the map, in metres: x to the east, y to the south. */
-const east = (x, z) => x * COS - z * SIN;
-const south = (x, z) => x * SIN + z * COS;
 
 const el = (tag, cls, parent) => {
   const e = document.createElement(tag);
@@ -103,8 +97,12 @@ export class Minimap {
    * `overlay`: the stream's overlay (the map goes in it, under the cut to black, so it goes dark with the walk).
    * `explore`: the game's Explore, for the ground. `stops`: the tour.
    * `road`: `{ is(x, z), minX, maxX, minZ, maxZ }`, where the ground that can be walked on is roadway, and the box that's all in.
+   * `north`: how far the street's frame is turned from the compass (rad): San Francisco's, unless it's said.
    */
-  constructor(overlay, { explore, stops, road = null }) {
+  constructor(overlay, { explore, stops, road = null, north = NORTH }) {
+    this.north = north;
+    this.cos = Math.cos(north);
+    this.sin = Math.sin(north);
     this.ex = explore;
     this.stops = stops;
     this.road = road;
@@ -137,6 +135,15 @@ export class Minimap {
     this._roads = null;
     this._row = null;
     this._looked = 0;
+  }
+
+  /** The street's [x, z] on the map, in metres: x to the east, y to the south. */
+  east(x, z) {
+    return x * this.cos - z * this.sin;
+  }
+
+  south(x, z) {
+    return x * this.sin + z * this.cos;
   }
 
   /** The city to draw under the ground: `{ land, blocks, parks, streets, credit }` (stream/MapData.js). */
@@ -222,8 +229,9 @@ export class Minimap {
     const c = this.c;
     const d = this.data;
     const s = this._scale;
-    const mx = east(x, z);
-    const my = south(x, z);
+    const { cos: COS, sin: SIN } = this;
+    const mx = this.east(x, z);
+    const my = this.south(x, z);
     const reach = SPAN * Math.SQRT2;
     const place = (g) => g.setTransform(s * COS, s * SIN, -s * SIN, s * COS, n / 2 - s * mx, n / 2 - s * my);
 
@@ -331,8 +339,9 @@ export class Minimap {
     const s = this._scale;
     const u = this._u;
     const half = n / 2;
-    const mx = east(at.x, at.z);
-    const my = south(at.x, at.z);
+    const { cos: COS, sin: SIN } = this;
+    const mx = this.east(at.x, at.z);
+    const my = this.south(at.x, at.z);
     if (!this._keptAt || Math.max(Math.abs(mx - this._keptAt[0]), Math.abs(my - this._keptAt[1])) > SPAN * 0.45) this._keep(at.x, at.z);
 
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -379,7 +388,7 @@ export class Minimap {
     this._stops(at, mx, my);
 
     // The walker: a white arrowhead with a dark edge, pointing the way it's facing. Big enough to be found at a glance, on pale ground or dark.
-    const turn = Math.PI - at.yaw + NORTH;
+    const turn = Math.PI - at.yaw + this.north;
     g.translate(half, half);
     g.rotate(turn);
     g.beginPath();
@@ -419,8 +428,8 @@ export class Minimap {
       const target = i === at.index;
       if (!stop.name && !target) continue;
       const [x, z] = at.spot(i);
-      let px = half + (east(x, z) - mx) * s;
-      let py = half + (south(x, z) - my) * s;
+      let px = half + (this.east(x, z) - mx) * s;
+      let py = half + (this.south(x, z) - my) * s;
       const d = Math.hypot(px - half, py - half);
       if (d > rim) {
         if (!target) continue;

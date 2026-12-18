@@ -1,6 +1,7 @@
 import './stream.css';
 import { Nav, Follower, wrap } from './Nav.js';
-import { TOUR, Explorer, heat, placeOf } from './Tour.js';
+import { TOUR, HOME, Explorer, heat, placeOf } from './Tour.js';
+import { city } from '../cities/index.js';
 import { Overlay } from './Overlay.js';
 import { Minimap } from './Minimap.js';
 import { loadChart } from './MapData.js';
@@ -76,7 +77,7 @@ const ROADS = { minX: -60, maxX: 300, minZ: -110, maxZ: 60 };
 /** How long finding the way round for the map may take of each frame (ms): it's found ahead of the walker, a leg at a time. */
 const AHEAD = 1.2;
 /** Where the walk has got to, kept for a page that's loaded again (localStorage), and how long that's good for (ms). */
-const KEPT = 'stream-walk';
+const KEPT = city.id === 'sf' ? 'stream-walk' : `stream-walk:${city.id}`; // (each city's walk is picked up where that city's had got to)
 const KEEP = 30 * 60e3;
 
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -133,11 +134,16 @@ export class Stream {
     this._keys = new Set();
     this._padStart = false;
     this.overlay = new Overlay({ brisk, layout: () => game._resize() });
-    this.map = new Minimap(this.overlay, { explore: game.explore, stops: TOUR, road: { ...ROADS, is: (x, z) => this._roadway(x, z) } });
+    /**
+     * What a city that isn't San Francisco says of itself for the walk (cities/index.js: world().stream): which
+     * way is north, its shapes for the map, where its roadway is, its words for where a point is. Null in San Francisco.
+     */
+    const own = (this.city = game.cityWorld?.stream ?? null);
+    this.map = new Minimap(this.overlay, { explore: game.explore, stops: TOUR, north: own?.north, road: { ...(own?.roads ?? ROADS), is: (x, z) => this._roadway(x, z) } });
     // The city under the map's ground: the bay and the buildings' footprints, from the files the street's laid out from. (Without them the map is the ground alone.)
-    loadChart().then((city) => this.map.chart(city), () => {});
+    (own?.chart ?? loadChart)().then((city) => this.map.chart(city), () => {});
     /** Where the walker is, in words, in the walk's other bottom corner. */
-    this.place = new Whereabouts(this.overlay, { stops: TOUR });
+    this.place = new Whereabouts(this.overlay, { stops: TOUR, say: own?.whereabouts ? (x, z) => own.whereabouts(game.explore.lobby, x, z) : null });
     /** Music under the walk: quiet, quieter while the host has the walker or is talking. (?music=0 for none, ?mic=1 if the microphone's live from the start.) */
     const said = new URLSearchParams(location.search);
     this.music = new Music(this.overlay, { on: said.get('music') !== '0', mic: said.get('mic') === '1' });
@@ -150,7 +156,7 @@ export class Stream {
     const kept = from ? null : recall();
     const begin = placeOf(from || kept?.stop);
     /** Where the walk goes next (stream/Tour.js): the place it's heading for, the places on the way, where it's been lately. */
-    this.walk = new Explorer({ seed: seed ?? said.get('seed'), at: begin || 'lobby', memory: kept && begin ? kept.walk : null });
+    this.walk = new Explorer({ seed: seed ?? said.get('seed'), at: begin || HOME, memory: kept && begin ? kept.walk : null });
     /** The stretch it's on (Explorer.hop): which place, and whether that's where it's going or only on the way. */
     this.hop = this.walk.hop;
     this.index = TOUR.findIndex((s) => s.id === this.walk.at);
@@ -521,7 +527,7 @@ export class Stream {
     else {
       const out = await this._walk(this._spot(stop), { fine: !!stop.fine, pace: this.brisk ? 2 : hop.pace });
       if (out !== 'there') await this._cut(stop, out);
-      if (hop.arrive && stop.id === 'lobby') this.lap++;
+      if (hop.arrive && stop.id === HOME) this.lap++;
     }
     // Between one thing and the next: the stop's kept, a new build of the game is loaded if there is one,
     // and what's recently changed has the screen if it's time.
@@ -582,6 +588,8 @@ export class Stream {
   _roadway(x, z) {
     const g = this.game;
     const ex = g.explore;
+    // (Another city's ground says for itself what's roadway: its streets needn't be a kerb lower.)
+    if (this.city) return ex.world === 'lobby' && !!this.city.road(ex.lobby, x, z);
     return ex.world === 'lobby' && x > ROADS.minX && z > ROADS.minZ && ex.lobby.groundAt(x, z, g.players[g.localSide]) < -0.1;
   }
 

@@ -1,0 +1,185 @@
+import * as THREE from 'three';
+
+/**
+ * The two kinds of shape the Norfolk scene is made of, each gathered into one piece of geometry
+ * however many things are in it (a mesh a material, so a draw call a material: world/Materials.js).
+ *
+ *   Flat      what lies on the ground: a street as a ribbon along its centre line, a square or a
+ *             lawn as its outline filled in. All of it at y = 0, facing up.
+ *   Massing   what stands on it: a footprint drawn up to a height, with a flat roof. Walls and roof
+ *             are coloured at their corners, so a whole city of buildings in a few tones is one mesh.
+ *             The edges that make a building read as a solid (its roof line, its corners, its foot)
+ *             are kept as lines, to be drawn over it.
+ *
+ * Shapes are [x, z] points once round, the way plan.js hands them over (the outline one way round,
+ * holes the other).
+ */
+
+const UP = [0, 1, 0];
+const v2 = (ring) => ring.map(([x, z]) => new THREE.Vector2(x, z));
+
+export class Flat {
+  constructor() {
+    this.at = [];
+  }
+
+  get empty() {
+    return this.at.length === 0;
+  }
+
+  _tri(ax, az, bx, bz, cx, cz) {
+    // (Whichever way round it came, it faces up.)
+    if ((bx - ax) * (cz - az) - (bz - az) * (cx - ax) > 0) this.at.push(ax, 0, az, cx, 0, cz, bx, 0, bz);
+    else this.at.push(ax, 0, az, bx, 0, bz, cx, 0, cz);
+  }
+
+  /** A round patch: where a ribbon turns or ends, so two that meet leave no notch. */
+  disc(x, z, r, sides = 12) {
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      const b = ((i + 1) / sides) * Math.PI * 2;
+      this._tri(x, z, x + Math.cos(a) * r, z + Math.sin(a) * r, x + Math.cos(b) * r, z + Math.sin(b) * r);
+    }
+    return this;
+  }
+
+  /** A line of points as a strip `width` across, rounded where it turns. `caps`: and at its two ends. */
+  ribbon(pts, width, caps = true) {
+    const h = width / 2;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, az] = pts[i - 1];
+      const [bx, bz] = pts[i];
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 1e-4) continue;
+      const nx = (-(bz - az) / len) * h;
+      const nz = ((bx - ax) / len) * h;
+      this._tri(ax + nx, az + nz, bx + nx, bz + nz, bx - nx, bz - nz);
+      this._tri(ax + nx, az + nz, bx - nx, bz - nz, ax - nx, az - nz);
+    }
+    for (let i = caps ? 0 : 1; i < pts.length - (caps ? 0 : 1); i++) this.disc(pts[i][0], pts[i][1], h);
+    return this;
+  }
+
+  /** A line of points as a row of bars across it, `bar` long with `gap` between: a crossing's stripes. */
+  stripes(pts, width, bar = 0.6, gap = 0.6) {
+    const h = width / 2;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, az] = pts[i - 1];
+      const [bx, bz] = pts[i];
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < bar) continue;
+      const ux = (bx - ax) / len;
+      const uz = (bz - az) / len;
+      const n = Math.max(1, Math.floor((len + gap) / (bar + gap)));
+      const lead = (len - (n * bar + (n - 1) * gap)) / 2;
+      for (let k = 0; k < n; k++) {
+        const s = lead + k * (bar + gap);
+        const [x0, z0, x1, z1] = [ax + ux * s, az + uz * s, ax + ux * (s + bar), az + uz * (s + bar)];
+        this._tri(x0 - uz * h, z0 + ux * h, x1 - uz * h, z1 + ux * h, x1 + uz * h, z1 - ux * h);
+        this._tri(x0 - uz * h, z0 + ux * h, x1 + uz * h, z1 - ux * h, x0 + uz * h, z0 - ux * h);
+      }
+    }
+    return this;
+  }
+
+  /** An outline filled in, less its holes. */
+  shape(ring, holes = []) {
+    const all = [ring, ...holes].flat();
+    for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(v2(ring), holes.map(v2))) this._tri(all[a][0], all[a][1], all[b][0], all[b][1], all[c][0], all[c][1]);
+    return this;
+  }
+
+  /** The geometry: flat, facing up, and mapped by where it is (one unit of the picture to `tile` metres). */
+  geometry(tile = 1) {
+    const n = this.at.length / 3;
+    const g = new THREE.BufferGeometry();
+    const normal = new Float32Array(n * 3);
+    const uv = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      normal.set(UP, i * 3);
+      uv[i * 2] = this.at[i * 3] / tile;
+      uv[i * 2 + 1] = this.at[i * 3 + 2] / tile;
+    }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.at, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return g;
+  }
+}
+
+const _c = new THREE.Color();
+
+export class Massing {
+  constructor() {
+    this.at = [];
+    this.normal = [];
+    this.colour = [];
+    this.lines = [];
+  }
+
+  _corner(x, y, z, nx, ny, nz, c) {
+    this.at.push(x, y, z);
+    this.normal.push(nx, ny, nz);
+    this.colour.push(c.r, c.g, c.b);
+  }
+
+  /**
+   * A footprint drawn up from `base` to `top`, in one tone (`roof`: the tone of its top, a little
+   * paler unless it's said). `edges`: keep its outline for the lines; a corner counts when the wall
+   * turns by more than `crease` there (so a round wall has a roof line but no stripes down it).
+   */
+  block(ring, { holes = [], base = 0, top, tone, roof = null, edges = true, crease = 0.3 }) {
+    const wall = _c.set(tone).clone();
+    const cap = roof ? _c.set(roof).clone() : wall.clone().lerp(_c.set('#ffffff'), 0.22);
+    for (const loop of [ring, ...holes]) {
+      const n = loop.length;
+      for (let i = 0; i < n; i++) {
+        const [ax, az] = loop[i];
+        const [bx, bz] = loop[(i + 1) % n];
+        const len = Math.hypot(bx - ax, bz - az);
+        if (len < 1e-4) continue;
+        // (Outlines go one way round and holes the other, so the same side is always the outside: plan.js.)
+        const nx = (bz - az) / len;
+        const nz = -(bx - ax) / len;
+        this._corner(ax, base, az, nx, 0, nz, wall);
+        this._corner(bx, top, bz, nx, 0, nz, wall);
+        this._corner(bx, base, bz, nx, 0, nz, wall);
+        this._corner(ax, base, az, nx, 0, nz, wall);
+        this._corner(ax, top, az, nx, 0, nz, wall);
+        this._corner(bx, top, bz, nx, 0, nz, wall);
+        if (!edges) continue;
+        this.lines.push(ax, top, az, bx, top, bz, ax, base, az, bx, base, bz);
+        const [px, pz] = loop[(i + n - 1) % n];
+        const before = Math.atan2(az - pz, ax - px);
+        const after = Math.atan2(bz - az, bx - ax);
+        if (Math.abs(Math.atan2(Math.sin(after - before), Math.cos(after - before))) > crease) this.lines.push(ax, base, az, ax, top, az);
+      }
+    }
+    const all = [ring, ...holes].flat();
+    for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(v2(ring), holes.map(v2))) {
+      const [p, q, r] = [all[a], all[b], all[c]];
+      const up = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) < 0;
+      for (const [x, z] of up ? [p, q, r] : [p, r, q]) this._corner(x, top, z, 0, 1, 0, cap);
+    }
+    return this;
+  }
+
+  get empty() {
+    return this.at.length === 0;
+  }
+
+  geometry() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.at, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.colour, 3));
+    return g;
+  }
+
+  /** The outlines, for a LineSegments. */
+  edges() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.lines, 3));
+    return g;
+  }
+}

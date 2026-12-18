@@ -30,13 +30,18 @@
  * The ids are remembered (Stream.js keeps the place the walk has got to, to carry on from it when
  * the page is loaded again): a place that's renamed is one the walk can't be picked up at.
  *
+ * These are San Francisco's. Another city brings its own places, links and icons, in the same
+ * words (cities/index.js: `tour`; Norfolk's are cities/norfolk/tour.js), and they're what TOUR, LINKS,
+ * ICONIC and HOME are then.
+ *
  * Nothing here needs a browser, or anything else of the game.
  */
+import { city } from '../cities/index.js';
 
 /** "Pier 7", "Piers 7 and 9", "Pier 5 & Pier 7": a line that names this pier (and not Pier 70). */
 const pier = (n) => new RegExp(`\\bpiers?\\s+(?:\\d{1,2}\\s*(?:,|and|&)\\s*(?:piers?\\s+)?)*${n}(?![\\d½])`, 'i');
 
-export const TOUR = [
+const SF_TOUR = [
   // The lobby: where it begins, and where it looks in again once in a long while.
   { id: 'lobby', name: 'Lobby', at: [6.0, 7.4], fine: true, linger: 10, w: 0.22 },
   // Through the doors onto Spear St, and round the corner onto Howard.
@@ -83,7 +88,7 @@ export const TOUR = [
  * (through the Ferry Building's hall or round by its bayside, out along Pier 7 or past the end of
  * it, over the Fog Bridge or by the road) it takes one this time and the other another.
  */
-export const LINKS = [
+const SF_LINKS = [
   ['lobby', 'spear-out'],
   ['spear-out', 'spear-howard'],
   ['spear-howard', 'howard'],
@@ -124,7 +129,14 @@ export const LINKS = [
 ];
 
 /** The places the stream is for. However it wanders, it's never long without each of these. */
-export const ICONIC = ['Ferry Building', 'Pier 7', 'Pier 39', 'Harry Bridges Plaza', 'Bocce courts', 'Embarcadero'];
+const SF_ICONIC = ['Ferry Building', 'Pier 7', 'Pier 39', 'Harry Bridges Plaza', 'Bocce courts', 'Embarcadero'];
+
+/** The walk's places, which are next to which, and the ones it's for: this page's city's, which is San Francisco's unless it brought its own. */
+export const TOUR = city.tour?.stops ?? SF_TOUR;
+export const LINKS = city.tour?.links ?? SF_LINKS;
+export const ICONIC = city.tour?.iconic ?? SF_ICONIC;
+/** Where the walk begins, where "onward" is measured from, and what a lap is back to. */
+export const HOME = city.tour?.home ?? 'lobby';
 
 /**
  * The game's border, as the walk keeps to it: every place is inside this box (the street's frame,
@@ -142,7 +154,7 @@ const BY_ID = new Map(TOUR.map((p, i) => [p.id, i]));
 /** The place an id is (one of TOUR's), whichever way round it was remembered. '' if it's nowhere. */
 export function placeOf(id) {
   if (typeof id !== 'string') return '';
-  return BY_ID.has(id) ? id : (ONCE[id] ?? '');
+  return BY_ID.has(id) ? id : BY_ID.has(ONCE[id]) ? ONCE[id] : '';
 }
 
 // ------------------------------------------------------------------ what's been built lately
@@ -245,7 +257,7 @@ const known = (p) => p.name ?? p.id;
  * doesn't go straight back to where it's just been.
  */
 export class Explorer {
-  constructor({ seed = null, at = 'lobby', memory = null, random = null } = {}) {
+  constructor({ seed = null, at = HOME, memory = null, random = null } = {}) {
     this.seed = seed === null || seed === undefined || seed === '' ? null : String(seed);
     this.random = random ?? (this.seed === null ? Math.random : seeded(this.seed));
     this.places = new Map(TOUR.map((p) => [p.id, p]));
@@ -257,7 +269,7 @@ export class Explorer {
       this.next.get(b).push([a, len]);
     }
     /** How far along the water each place is, from the lobby (m): which way is onward. */
-    this.along = this._far('lobby');
+    this.along = this._far(HOME);
     /** How many times it's chosen somewhere to go. */
     this.picks = 0;
     /** name → the choice it was last gone to at; id → the choice it was last walked past at. */
@@ -274,7 +286,7 @@ export class Explorer {
     /** Where it's chosen to go, oldest first (the last sixty): for the checks, and anyone looking. */
     this.trail = [];
     this._paused = false;
-    this.at = placeOf(at) || 'lobby';
+    this.at = placeOf(at) || HOME;
     if (memory && this.at === placeOf(memory.at)) this._recall(memory);
     const here = this.places.get(this.at);
     const arrive = !this.path.length;

@@ -2,6 +2,7 @@ import './lobby.css';
 import { NetSession } from '../net/NetSession.js';
 import { ROSTER, PICKS } from '../characters/roster.js';
 import { PLACES, loadStart, saveStart } from '../game/Places.js';
+import { city, home, query } from '../cities/index.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
 const newCode = () => Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
@@ -66,13 +67,14 @@ export class Lobby {
       try {
         sessionStorage.setItem('notice', error);
       } catch {}
-      location.href = location.pathname;
+      location.href = home();
       return;
     }
     this._show();
     this.el.innerHTML = `
       <div class="card menu">
         <h1>Matt <span>vs</span> Deep</h1>
+        ${city.id === 'sf' ? '' : `<p class="label city">${city.title}</p>`}
         ${error ? `<p class="err">${error}</p>` : ''}
         <div class="part who">
           <p class="label">Choose your character</p>
@@ -90,11 +92,16 @@ export class Lobby {
             .join('')}</div>
           <button data-a="ai" class="primary">${PLACES[this.start].go}</button>
         </div>
-        <div class="part more">
+        ${
+          // (The narrator calls the match, and a room is for playing one: both want the office's table.)
+          city.office
+            ? `<div class="part more">
           <label class="toggle"><input type="checkbox" data-a="narr" ${narrator.on ? 'checked' : ''}/> Narrator <kbd>C</kbd></label>
           <button data-a="host">Host an online game</button>
           <form class="join"><input name="code" placeholder="Room code" maxlength="8" autocomplete="off" /><button>Join</button></form>
-        </div>
+        </div>`
+            : ''
+        }
       </div>`;
     this.el.querySelectorAll('.char').forEach((b) => {
       b.onclick = () => {
@@ -119,15 +126,17 @@ export class Lobby {
         this.el.querySelector('[data-a=ai]').textContent = PLACES[this.start].go;
       };
     });
-    const narr = this.el.querySelector('[data-a=narr]');
-    narr.onchange = () => (narrator.on = narr.checked);
     this.el.querySelector('[data-a=ai]').onclick = () => this.playAI();
-    this.el.querySelector('[data-a=host]').onclick = () => this.connect(newCode());
-    this.el.querySelector('form').onsubmit = (e) => {
-      e.preventDefault();
-      const code = e.target.code.value.trim().toUpperCase();
-      if (code) this.connect(code);
-    };
+    if (city.office) {
+      const narr = this.el.querySelector('[data-a=narr]');
+      narr.onchange = () => (narrator.on = narr.checked);
+      this.el.querySelector('[data-a=host]').onclick = () => this.connect(newCode());
+      this.el.querySelector('form').onsubmit = (e) => {
+        e.preventDefault();
+        const code = e.target.code.value.trim().toUpperCase();
+        if (code) this.connect(code);
+      };
+    }
     this._fetchCode();
   }
 
@@ -158,7 +167,8 @@ export class Lobby {
   }
 
   _codeNow() {
-    this._code ??= import('../boot.js');
+    // (A city that brings its own scene has it fetched alongside, and handed to boot(): cities/index.js. San Francisco's is the game's own.)
+    this._code ??= city.world ? Promise.all([import('../boot.js'), city.world()]).then(([code, world]) => ({ boot: (how) => code.boot({ ...how, world }) })) : import('../boot.js');
     // (A dropped connection: asked for again the next time, not remembered as failed.)
     this._code.catch(() => (this._code = null));
     return this._code;
@@ -172,7 +182,7 @@ export class Lobby {
     if (this._count) return;
     this._show();
     const place = PLACES[this.start];
-    const what = this.streaming ? (this.resuming ? 'Picking the walk back up' : 'Setting out from the lobby') : place.loading;
+    const what = this.streaming ? (this.resuming ? 'Picking the walk back up' : (city.streamLoading ?? 'Setting out from the lobby')) : place.loading;
     this.el.innerHTML = `
       <div class="card loading" role="status" aria-live="polite">
         <p class="wait"><span class="what">${what}…</span> <b>0%</b></p>
@@ -205,7 +215,7 @@ export class Lobby {
     this.el.querySelector('[data-a=back]').onclick = () => {
       this._count?.stop();
       this._gone = true;
-      location.href = location.pathname;
+      location.href = home();
     };
   }
 
@@ -235,7 +245,7 @@ export class Lobby {
   _failed() {
     this._show();
     this.el.innerHTML = '<div class="card"><p class="err">Something went wrong setting that up.</p><button data-a="back" class="primary">Start again</button></div>';
-    this.el.querySelector('[data-a=back]').onclick = () => (location.href = location.pathname);
+    this.el.querySelector('[data-a=back]').onclick = () => (location.href = home());
   }
 
   /**
@@ -266,7 +276,7 @@ export class Lobby {
     // (On a touch screen there's a stick under your left thumb: ui/TouchControls.js.)
     const touch = document.body.classList.contains('touch');
     const walk = touch ? 'Left thumb walks · right thumb looks' : 'Walk with WASD';
-    const place = g.explore.world === 'lobby' ? g.place : PLACES.office; // (the office, if the street couldn't be put up)
+    const place = g.explore.world === 'lobby' ? g.place : (PLACES.office ?? g.place); // (the office, if the street couldn't be put up)
     if (place.world === 'office') return g.hud.message(you, touch ? walk : `${walk} · F at a table to play`, 3);
     const tip = place.tip ? `${walk} · ${place.tip}` : walk;
     setTimeout(() => g.explore.world === 'lobby' && g.hud.message(you, tip, 4), 1700);
@@ -277,7 +287,7 @@ export class Lobby {
     this._busy = true;
     const g = await this._prepare();
     if (!g) return void (this._busy = false);
-    history.replaceState(null, '', location.pathname);
+    history.replaceState(null, '', home());
     await this._begin();
   }
 
@@ -298,12 +308,12 @@ export class Lobby {
     // (Loaded again part way round, it carries on from where it was: stream/Stream.js keeps the stop.)
     this.resuming = !from && (() => {
       try {
-        return Date.now() - JSON.parse(localStorage.getItem('stream-walk')).time < 30 * 60e3;
+        return Date.now() - JSON.parse(localStorage.getItem(city.id === 'sf' ? 'stream-walk' : `stream-walk:${city.id}`)).time < 30 * 60e3;
       } catch {
         return false;
       }
     })();
-    this.start = 'street';
+    this.start = city.streamStart;
     this.pick = PICKS.includes(as) ? as : 'matt';
     const again = (e) => {
       console.error('[stream]', e);
@@ -352,7 +362,9 @@ export class Lobby {
    * the two of you are introduced both are ready to go: from there it's as it always was.
    */
   async connect(code, tries = 0) {
-    history.replaceState(null, '', `?room=${code}`);
+    // (A room is for a match, and a match wants the office's table: a city with no office has its start screen, and that's all.)
+    if (!city.office) return this.showMenu();
+    history.replaceState(null, '', query(`room=${code}`));
     if (!this.game?.loading.prepared) {
       if (this._busy) return;
       this._busy = true;
@@ -398,7 +410,7 @@ export class Lobby {
       } catch {}
     }
     if (this._started) return; // they joined while we looked up the link
-    const link = `${base}${location.pathname}?room=${code}`;
+    const link = `${base}${location.pathname}${query(`room=${code}`)}`;
     const you = this.game.players[side].def.name;
     this._panel(`
       <p>Room <b class="code">${code}</b> · you'll play as ${you}</p>
@@ -421,7 +433,7 @@ export class Lobby {
     this.el.querySelector('[data-a=back]').onclick = () => {
       this.game?.goOffline();
       // (A game's been made for the room: the menu is a fresh page, with nothing behind it.)
-      location.search || this.game ? (location.href = location.pathname) : this.showMenu();
+      location.search || this.game ? (location.href = home()) : this.showMenu();
     };
   }
 }

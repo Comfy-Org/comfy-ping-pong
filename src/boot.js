@@ -12,17 +12,23 @@ import { TouchControls } from './ui/TouchControls.js';
  * `online`: there'll be another player (both characters are wanted from the start).
  * `stream`: nobody's playing (stream/Stream.js walks the character about). The office TV and the
  * narrator are left out, and the touch controls: nothing is fetched from anywhere but this site.
+ * `world`: the city's scene, for a city that brings one (cities/index.js). One with no office over its
+ * street has no wall for the TV and no match for the narrator, so they're left out there too.
  */
-export function boot({ lobby, pick, start, online = false, stream = false }) {
+export function boot({ lobby, pick, start, online = false, stream = false, world = null }) {
   const app = document.getElementById('app');
   const lineup = lineupFor(pick);
-  const game = new Game(app, { characters: lineup.characters, side: lineup.side, start, online });
+  const game = new Game(app, { characters: lineup.characters, side: lineup.side, start, online, world });
   game.lineup = lineup.characters.map((c) => c.id).join(',');
   game.start();
-  if (stream) {
+  if (stream || !game.city.office) {
     // (A TV that's off, and stays off: the elevator's screen goes by it, and plays nothing either.)
     game.tv = { asleep: true, waking: false, items: [], wake() {} };
     window.game = game;
+    if (stream) return game;
+    const touch = new TouchControls(game, lobby);
+    if (lobby.pointer === 'touch') touch.enable();
+    window.touch = touch;
     return game;
   }
   const tv = new TV(game); // purz.tv on the office wall

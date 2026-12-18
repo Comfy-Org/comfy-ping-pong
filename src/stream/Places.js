@@ -96,8 +96,13 @@ const HOLD = 0.9;
 const TURN = 0.32;
 
 export class Whereabouts {
-  /** `overlay`: the stream's overlay (this goes in it, under the cut to black). `stops`: the tour. */
-  constructor(overlay, { stops }) {
+  /**
+   * `overlay`: the stream's overlay (this goes in it, under the cut to black). `stops`: the tour.
+   * `say`: another city's own word for where a point is, (x, z) → { name, district, street }, in place
+   * of San Francisco's streets (placeAt, above).
+   */
+  constructor(overlay, { stops, say = null }) {
+    this.say = say;
     this.ids = new Map(stops.map((s, i) => [s.id, i]));
     this.el = document.createElement('div');
     this.el.className = 'so-here';
@@ -125,7 +130,7 @@ export class Whereabouts {
     if (this.el.hidden === on) this.el.hidden = !on;
     this.state.shown = on;
     if (!on) return;
-    const p = placeAt(at.x, at.z, zone, (id) => (this.ids.has(id) ? at.spot(this.ids.get(id)) : null), this._street);
+    const p = this.say ? this.say(at.x, at.z) : placeAt(at.x, at.z, zone, (id) => (this.ids.has(id) ? at.spot(this.ids.get(id)) : null), this._street);
     this._street = p.street;
     const key = `${p.name}\n${p.district}`;
     const have = `${this.state.name}\n${this.state.district}`;

@@ -272,6 +272,28 @@ purz.tv can't be put in an iframe and its clips have no CORS headers, so the dev
 `/purz/*` to `https://purz.tv` (see `vite.config.js`) and `src/world/TV.js` plays the clips as a video
 texture laid over the front of `wall_tv.glb`. Each player's TV runs independently online.
 
+## Cities
+
+The game is San Francisco. `?city=norfolk` (say `http://localhost:5173/?city=norfolk`) is Norfolk,
+Virginia instead: Scope Plaza and the downtown blocks round it, laid out from OpenStreetMap, on its
+first day. Every building in the map data stands on its own footprint as a plain block, the real
+streets, sidewalks and the plaza's paving are on the ground, and the two buildings the plaza is for
+(Norfolk Scope's arena, a shallow dome on a ring of struts, and Chrysler Hall with its colonnade)
+are made by hand. You begin on the plaza facing the arena, with the map in the corner. There's no
+office over this street, so no elevator, match, TV or narrator. `?city=sf`, or no `city` at all, is
+San Francisco exactly as before, and nothing of Norfolk is fetched for it.
+
+`src/cities/index.js` is the registry and says what a city provides; `src/cities/norfolk/` has all of
+Norfolk (`AGENTS.md` has the layout and the rules). Its map data is kept in the repo
+(`src/cities/norfolk/osm-scope.json`, © OpenStreetMap contributors), so a build needs no network:
+`node scripts/fetch-norfolk-osm.mjs` fetches it again from Overpass, and `--check` reads back what's
+kept. No photograph is used anywhere in it. `?city=norfolk&stream=1` is the stream's walk, in Norfolk.
+
+`node scripts/norfolk-timelapse.mjs [--day=N]` builds the game, serves it on a port of its own, and
+takes the same three 1920×1080 pictures every time (`01-scope-hero.png`, `02-plaza-walk.png`,
+`03-aerial-overview.png`) into `timelapse/norfolk/dayN-<commit>/`, which git ignores: one set a day,
+to lay end to end as the city's built.
+
 ## Stream mode
 
 `?stream=1` (say `http://localhost:5173/?stream=1`) is the game playing itself, for a screen nobody's
@@ -745,7 +767,8 @@ src/
   render/Warmup.js          shaders built and pictures sent before you first look at a thing
   render/Backstage.js       the street and the roof built a little a frame, and ready before the elevator's doors open
   main.js                   the start screen and nothing else; boot.js (the game itself) is fetched once you've chosen
-  game/Places.js            where you can begin: the office, Spear St, the bocce courts, the Ferry Building, Pier 39
+  game/Places.js            where you can begin, in this page's city: the office, Spear St, the bocce courts, the Ferry Building, Pier 39
+  cities/index.js           which city the page is (?city=): San Francisco, or Norfolk (cities/norfolk/, from OpenStreetMap)
   game/Loading.js           what the start screen waits for before it lets you in: the one place you chose
   stream/Stream.js          ?stream=1: the game plays itself (the walk, the camera, bocce, getting unstuck, carrying on after a reload)
   stream/Tour.js            the places the walk can go, which are next to which, and the explorer that chooses where to go next

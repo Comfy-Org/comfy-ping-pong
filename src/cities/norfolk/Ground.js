@@ -1,0 +1,461 @@
+import * as THREE from 'three';
+import { breathe } from '../../render/Backstage.js'; // (the build stops for breath between its steps)
+import { quality } from '../../render/Quality.js';
+import { CityMap } from '../CityMap.js';
+import { BEARING, WALK, toward } from './frame.js';
+import { plan, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
+import { Flat, Massing } from './geometry.js';
+import * as surface from './materials.js';
+import { buildScopeArena } from './landmarks/ScopeArena.js';
+import { buildChryslerHall } from './landmarks/ChryslerHall.js';
+import { buildTrees } from './props/Trees.js';
+import { chart } from './chart.js';
+import { STOPS } from './tour.js';
+
+/**
+ * Norfolk at street level: Scope Plaza and downtown round it, on Day 0.
+ *
+ * It's the game's street, as world/Lobby.js is San Francisco's: the same few things are asked of
+ * it (`ready`, `enter`, `leave`, `update`, the lists a walker keeps to, the ground's height and its
+ * names), so everything that walks a street walks this one: Explore and its camera, your
+ * character, the edge pegs, the stream's walker and its map. It's still called 'lobby' where the
+ * game says which world you're in; here that only means the ground.
+ *
+ * What's drawn is the map and nothing invented (plan.js: OpenStreetMap's data, kept in the repo):
+ *
+ *   the ground     pale land; lawns, car parks and the plaza's paving as their outlines; every
+ *                  street as a ribbon of asphalt between two kerb lines; sidewalks; crossings
+ *   the buildings  each footprint drawn up to its height as a plain block, in a few quiet tones,
+ *                  with its edges lined in
+ *   the landmarks  Norfolk Scope's arena and Chrysler Hall, made by hand (landmarks/)
+ *   the light      a summer evening's sun from a little north of west, low enough to throw every
+ *                  block's shadow across the street; a clear sky, warm toward the sun
+ *
+ * The ground is flat (Norfolk very nearly is), and all of it but the buildings can be walked on,
+ * inside a square that the map data covers (frame.js: WALK). Kerbs to step off, doors to go in by
+ * and what's inside them come later: this is the canvas they're built on.
+ */
+/**
+ * Where the sun is: its compass bearing and how high (degrees). About seven on an evening in June:
+ * it's come round north of west, so it lights the arena and Chrysler Hall's front across the plaza,
+ * and the bank's tower south of the plaza throws its shadow along Charlotte Street and not over them.
+ */
+const SUN = { bearing: 285, elevation: 26 };
+/** The haze far-off things go into, and the sky's colour at the horizon (the same, so the land has no edge). */
+const HAZE = '#e8e3db';
+/** How far round you shadows are drawn (m), on foot. (A picture from further off asks for more: photo.) */
+const SHADOWS = 120;
+/** The camera never needs to know of a wall further from you than this (m). */
+const NEAR = 18;
+const CELL = 24;
+
+export class Ground {
+  constructor(game, explore) {
+    this.game = game;
+    this.explore = explore;
+    this.group = new THREE.Group();
+    this.group.name = 'norfolk';
+    this.group.visible = false;
+    /** What a walker's pushed out of: every building's footprint, a row at a time (plan.js: strips). */
+    this.colliders = [];
+    this.spots = [];
+    /** Where a walker's centre may be: anywhere in the square. */
+    this.rects = [{ ...WALK }];
+    this.camRects = [{ minX: WALK.minX - 30, maxX: WALK.maxX + 30, minZ: WALK.minZ - 30, maxZ: WALK.maxZ + 30, top: 160 }];
+    /** The walls near you, for the camera: a few dozen of `colliders`, chosen again as you move (_nearby). */
+    this.camBlocks = [];
+    this.active = false;
+    this._built = null;
+    this._focus = null;
+    game.scene.add(this.group);
+  }
+
+  /** Builds it the first time; resolves when it's ready. */
+  ready() {
+    return (this._built ??= this._build().catch((e) => {
+      console.error('norfolk', e);
+      this._built = null;
+    }));
+  }
+
+  zoneAt(x, z) {
+    return this.laid.zone(x, z);
+  }
+
+  /** The ground's height: flat, on Day 0. */
+  groundAt() {
+    return 0;
+  }
+
+  surfaceAt() {
+    return 'concrete';
+  }
+
+  /** Is this roadway? (The stream's walker keeps to the sidewalk where it can, and its map draws the streets from this.) */
+  roadAt(x, z) {
+    return this.laid.road(x, z);
+  }
+
+  // ------------------------------------------------------------------ build
+
+  async _build() {
+    await breathe();
+    this._lights();
+    this._sky();
+    await breathe();
+    this._land();
+    await breathe();
+    this._streets();
+    await breathe();
+    this._buildings();
+    await breathe();
+    this._landmarks();
+    await breathe();
+    this._planting();
+    await breathe();
+    this._walls();
+    await breathe();
+    /** The ground by the metre: what's roadway, and what each place is called (plan.js: lay). */
+    this.laid = lay();
+    await breathe();
+    this.group.updateMatrixWorld(true);
+    /** What it's made of, for the checks and anyone looking from the console. */
+    this.stats = { ...counts(), massed: this._massed, colliders: this.colliders.length, landmarks: ['Scope Arena', 'Chrysler Hall'].filter((name) => this.group.getObjectByName(name)) };
+  }
+
+  _lights() {
+    const g = this.group;
+    // (A low sun lights a wall three times as much as it lights the ground. The sky's own light is what keeps the ground from going dim under it.)
+    this.hemi = new THREE.HemisphereLight('#d8e6f8', '#cfc4b2', 1.4);
+    g.add(this.hemi);
+    const sun = (this.sun = new THREE.DirectionalLight('#ffe9cf', 3));
+    this._sunDir = new THREE.Vector3(...toward(SUN.bearing, SUN.elevation)).normalize();
+    sun.castShadow = true;
+    const size = quality.name === 'high' ? 4096 : 2048;
+    sun.shadow.mapSize.set(size, size);
+    sun.shadow.bias = -0.0004;
+    g.add(sun, sun.target);
+    this._aim(0, 0, SHADOWS);
+  }
+
+  /**
+   * The sun's shadows are drawn for a square of ground round (x, z), `span` to each side. It moves
+   * with you, a whole dot of the shadow's picture at a time, so the edges of shadows don't crawl.
+   */
+  _aim(x, z, span) {
+    const sun = this.sun;
+    const dot = (span * 2) / sun.shadow.mapSize.x;
+    const at = this._aimed;
+    if (at && at.span === span && Math.abs(at.x - x) < 6 && Math.abs(at.z - z) < 6) return;
+    const fx = Math.round(x / dot) * dot;
+    const fz = Math.round(z / dot) * dot;
+    this._aimed = { x: fx, z: fz, span };
+    sun.target.position.set(fx, 0, fz);
+    sun.position.copy(sun.target.position).addScaledVector(this._sunDir, 900);
+    Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 100, far: 1900 });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.normalBias = dot * 1.7;
+    sun.target.updateMatrixWorld();
+    sun.updateMatrixWorld();
+  }
+
+  _sky() {
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: { uSun: { value: this._sunDir.clone() }, uHaze: { value: new THREE.Color(HAZE).convertLinearToSRGB() } },
+      vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      // A clear sky an hour or two before sunset: blue overhead, paling to haze at the horizon, and warm toward the sun.
+      fragmentShader: `
+        varying vec3 vDir; uniform vec3 uSun; uniform vec3 uHaze;
+        void main() {
+          vec3 d = normalize(vDir);
+          float h = max(d.y, 0.0);
+          float toSun = max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(uSun.x, 0.0, uSun.z))), 0.0);
+          vec3 low = mix(uHaze, vec3(1.0, 0.86, 0.66), pow(toSun, 3.0) * (1.0 - smoothstep(0.0, 0.5, h)));
+          vec3 c = mix(low, vec3(0.34, 0.55, 0.84), pow(h, 0.5));
+          float s = max(dot(d, uSun), 0.0);
+          c += vec3(1.0, 0.86, 0.62) * (pow(s, 900.0) * 2.4 + pow(s, 14.0) * 0.26);
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    });
+    // It follows the camera (see update), inside the camera's far plane.
+    const sky = (this._skyMesh = new THREE.Mesh(new THREE.SphereGeometry(2400, 32, 16), mat));
+    sky.name = 'sky';
+    sky.renderOrder = -100;
+    sky.frustumCulled = false;
+    this.group.add(sky);
+  }
+
+  /**
+   * One flat thing of one surface. They're drawn in the order they're laid, each over the last and
+   * before anything that stands up (materials.js says why): `_laid` counts them.
+   */
+  _lay(flat, material, name, tile = 1) {
+    if (flat.empty) return null;
+    const mesh = new THREE.Mesh(flat.geometry(tile), material);
+    mesh.name = name;
+    mesh.receiveShadow = true;
+    mesh.renderOrder = -50 + (this._laid = (this._laid ?? 0) + 1);
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
+    return mesh;
+  }
+
+  /** The land, and what the map says lies on it in patches: water, grass, car parks, the plaza. */
+  _land() {
+    const far = 3000;
+    this._lay(new Flat().shape([[-far, -far], [far, -far], [far, far], [-far, far]]), surface.land(), 'land');
+    const patch = (kind, material, name) => {
+      const flat = new Flat();
+      for (const a of plan.areas) if (a.kind === kind) flat.shape(a.ring, a.holes);
+      this._lay(flat, material, name);
+    };
+    patch('water', surface.water(), 'water');
+    patch('grass', surface.lawn(), 'lawns');
+    patch('park', surface.park(), 'parks');
+    patch('parking', surface.lot(), 'car parks');
+    if (PLAZA) this._plaza = this._lay(new Flat().shape(PLAZA.ring, PLAZA.holes), surface.plaza(), 'Scope Plaza', surface.PAVER * 4);
+  }
+
+  /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
+  _streets() {
+    const kerbs = new Flat();
+    const roadway = new Flat();
+    for (const r of plan.roads) {
+      // (A driveway or a car park's aisle has no kerb of its own.)
+      if (r.kind !== 'service') kerbs.ribbon(r.pts, r.width + 0.56);
+      roadway.ribbon(r.pts, r.width);
+    }
+    this._lay(kerbs, surface.kerb(), 'kerbs');
+    this._lay(roadway, surface.asphalt(), 'streets');
+    const walks = new Flat();
+    const bars = new Flat();
+    for (const p of plan.paths) {
+      if (p.kind === 'crossing') bars.stripes(p.pts, p.width);
+      else walks.ribbon(p.pts, p.width);
+    }
+    this._lay(walks, surface.sidewalk(), 'sidewalks');
+    this._lay(bars, surface.paint(), 'crossings');
+  }
+
+  /** Every footprint but the two landmarks', drawn up to its height: one mesh, and its outlines over it. */
+  _buildings() {
+    const mass = new Massing();
+    const pick = (list, id) => list[(Math.imul(id, 2654435761) >>> 0) % list.length];
+    const T = surface.TONES;
+    let n = 0;
+    for (const b of plan.buildings) {
+      if (b.id === SCOPE_ARENA || b.id === CHRYSLER_HALL) continue;
+      const tones = b.use === 'parking' ? T.parking : ['school', 'university', 'church', 'fire_station'].includes(b.kind) || b.use === 'post_office' ? T.civic : (T[b.kind] ?? T.plain);
+      // (A roof with nothing under it, a canopy, is its slab alone.)
+      const base = b.kind === 'roof' ? Math.max(b.base, b.top - 0.6) : b.base;
+      mass.block(b.ring, { holes: b.holes, base, top: b.top, tone: pick(tones, b.id) });
+      n++;
+    }
+    this._massed = n;
+    if (mass.empty) return;
+    const blocks = (this.massing = new THREE.Mesh(mass.geometry(), surface.massing()));
+    blocks.name = 'buildings';
+    blocks.castShadow = blocks.receiveShadow = true;
+    blocks.frustumCulled = false;
+    const lines = new THREE.LineSegments(mass.edges(), surface.outline());
+    lines.name = 'building outlines';
+    lines.renderOrder = 1;
+    lines.frustumCulled = false;
+    this.group.add(blocks, lines);
+  }
+
+  _landmarks() {
+    const scope = building(SCOPE_ARENA);
+    if (scope) {
+      this.arena = buildScopeArena(scope.ring);
+      this.group.add(this.arena.group);
+    }
+    const hall = building(CHRYSLER_HALL);
+    if (hall) {
+      this.hall = buildChryslerHall(hall.ring);
+      this.group.add(this.hall.group);
+    }
+  }
+
+  _planting() {
+    this.trees = buildTrees(plan.trees);
+    this.group.add(this.trees.group);
+  }
+
+  /** What stops a walker, and (sorted by where it is) what stops the camera. */
+  _walls() {
+    const inSquare = (b) => b.maxX > WALK.minX - 2 && b.minX < WALK.maxX + 2 && b.maxZ > WALK.minZ - 2 && b.minZ < WALK.maxZ + 2;
+    for (const b of plan.buildings) {
+      // (A canopy is walked under.)
+      if (b.kind === 'roof' || !inSquare(b.box)) continue;
+      for (const box of strips(b.ring)) if (inSquare(box)) this.colliders.push(box);
+    }
+    this.colliders.push(...(this.arena?.colliders ?? []), ...this.trees.colliders);
+    this._cells = new Map();
+    for (const c of this.colliders)
+      for (let i = Math.floor(c.minX / CELL); i <= Math.floor(c.maxX / CELL); i++)
+        for (let j = Math.floor(c.minZ / CELL); j <= Math.floor(c.maxZ / CELL); j++) {
+          const key = `${i},${j}`;
+          let cell = this._cells.get(key);
+          if (!cell) this._cells.set(key, (cell = []));
+          cell.push(c);
+        }
+  }
+
+  /**
+   * The camera's kept out of walls by asking every one of `camBlocks` about every step of its line
+   * of sight (world/Explore.js: _clearTo), which is a few dozen boxes in San Francisco and would be
+   * thousands here. It only ever looks a few metres from you, so it's given the walls near you.
+   */
+  _nearby(x, z) {
+    const at = this._nearAt;
+    if (at && Math.abs(at.x - x) < 4 && Math.abs(at.z - z) < 4) return;
+    this._nearAt = { x, z };
+    const reach = NEAR + 4;
+    const seen = new Set();
+    for (let i = Math.floor((x - reach) / CELL); i <= Math.floor((x + reach) / CELL); i++)
+      for (let j = Math.floor((z - reach) / CELL); j <= Math.floor((z + reach) / CELL); j++) for (const c of this._cells.get(`${i},${j}`) ?? []) if (c.name === 'wall') seen.add(c);
+    this.camBlocks.length = 0;
+    for (const c of seen) if (c.maxX > x - reach && c.minX < x + reach && c.maxZ > z - reach && c.minZ < z + reach) this.camBlocks.push(c);
+  }
+
+  // ------------------------------------------------------------------ in and out
+
+  /** Whatever's showing goes out and Norfolk comes in. (As world/Lobby.js: enter, without a building to have come down from.) */
+  enter() {
+    const g = this.game;
+    const ex = this.explore;
+    const me = g.players[g.localSide];
+    const keep = new Set([this.group, me.root, me.paddle.group, me.arm]);
+    this._hidden = g.scene.children.filter((c) => c.visible && !keep.has(c));
+    for (const c of this._hidden) c.visible = false;
+    this.group.visible = true;
+    this._far = g.camera.far;
+    g.camera.far = Math.max(this._far, 5200);
+    g.camera.updateProjectionMatrix();
+    this._fog = g.scene.fog;
+    this._bg = g.scene.background;
+    g.scene.fog = new THREE.Fog(HAZE, 500, 6000);
+    g.scene.background = new THREE.Color(HAZE);
+    this._was = { colliders: ex.colliders, rects: ex.rects, camRects: ex.camRects, camBlocks: ex.camBlocks, spots: ex.spots, seats: ex.seats };
+    Object.assign(ex, { colliders: this.colliders, rects: this.rects, camRects: this.camRects, camBlocks: this.camBlocks, spots: [...this.spots], seats: null });
+    ex.world = 'lobby';
+    ex.zoneAt = (x, z) => this.zoneAt(x, z);
+    ex.surfaceAt = (x, z) => this.surfaceAt(x, z);
+    this._groundFns = new Map();
+    for (const p of g.players) {
+      const sample = (x, z) => this.groundAt(x, z);
+      this._groundFns.set(p, sample);
+      p.groundAt = sample;
+    }
+    ex.zone = ''; // (so the place you begin in is said, as you arrive)
+    this.active = true;
+    this._city = g.sfx.city?.();
+    this._cityK = 0;
+    // The map in the corner, when it's you that's walking. (The stream has its own, in its overlay: stream/Stream.js.)
+    if (!g.stream && !this.map) this.map = new CityMap({ explore: ex, stops: STOPS, north: BEARING, chart: chart(), road: { ...WALK, is: (x, z) => this.roadAt(x, z) } });
+    this.map?.show(true);
+  }
+
+  leave() {
+    const g = this.game;
+    const ex = this.explore;
+    for (const c of this._hidden ?? []) c.visible = true;
+    this._hidden = null;
+    this.group.visible = false;
+    g.camera.far = this._far;
+    g.camera.updateProjectionMatrix();
+    g.scene.fog = this._fog;
+    g.scene.background = this._bg;
+    if (this._was) Object.assign(ex, this._was);
+    ex.world = 'office';
+    ex.zoneAt = null;
+    ex.surfaceAt = null;
+    for (const [p, sample] of this._groundFns ?? []) if (p.groundAt === sample) p.groundAt = () => 0;
+    this.active = false;
+    this._city?.stop();
+    this._city = null;
+    this.map?.show(false);
+  }
+
+  // ------------------------------------------------------------------ per frame
+
+  update(dt) {
+    if (!this.active) return;
+    const g = this.game;
+    const w = g.players[g.localSide].walk;
+    this._skyMesh.position.copy(g.camera.position);
+    if (w) this._nearby(w.pos.x, w.pos.z);
+    // Shadows where you are; or where a picture's being taken of.
+    const f = this._focus;
+    if (f) this._aim(f.x, f.z, f.span);
+    else if (w) this._aim(w.pos.x, w.pos.z, SHADOWS);
+    if (this._city) {
+      this._cityK += (0.8 - this._cityK) * Math.min(1, dt * 2);
+      this._city.set(this._cityK);
+    }
+    if (w) this.map?.update(w.pos.x, w.pos.z, w.yaw);
+  }
+
+  // ------------------------------------------------------------------ pictures
+
+  /**
+   * Holds the camera at one of the city's fixed views (cities/norfolk/index.js: `shots`, by name;
+   * or a shot of your own: { from, to, fov, span, stand }), with nothing over the picture, until
+   * it's called again with nothing. Resolves once the view's been drawn a few times: it's then the
+   * same picture every time it's asked for, which is what scripts/norfolk-timelapse.mjs is for.
+   */
+  async photo(shot = null) {
+    const g = this.game;
+    const ex = this.explore;
+    const cam = g.camera;
+    if (typeof shot === 'string') shot = g.city?.shots?.[shot] ?? null;
+    const was = this._photo;
+    if (!shot) {
+      if (!was) return false;
+      this._photo = this._focus = null;
+      if (ex.cinematic === was.hold) ex.cinematic = null;
+      Object.assign(cam, { fov: was.fov, near: was.near });
+      cam.updateProjectionMatrix();
+      g.edgeHints.on = was.hints;
+      g.resolution.configure(quality.profile);
+      document.body.classList.remove('photo');
+      return true;
+    }
+    const w = g.players[g.localSide].walk;
+    if (!this.active || !w) return false;
+    const { from, to, fov = 50, span = SHADOWS, stand = null } = shot;
+    if (stand) {
+      Object.assign(w.pos, { x: stand.x, z: stand.z });
+      Object.assign(w, { yaw: stand.yaw, speed: 0, _body: undefined });
+      ex._vel?.set(0, 0, 0);
+    }
+    const look = new THREE.Vector3(...to);
+    const hold = {
+      photo: true,
+      update: () => {
+        cam.position.set(...from);
+        cam.lookAt(look);
+      },
+    };
+    this._photo = { hold, fov: was?.fov ?? cam.fov, near: was?.near ?? cam.near, hints: was?.hints ?? g.edgeHints.on };
+    ex.cinematic = hold;
+    // (A long lens from far off: nothing's nearer than a few metres, and the depth is better spent further out.)
+    Object.assign(cam, { fov, near: Math.max(0.05, Math.min(4, look.distanceTo(new THREE.Vector3(...from)) / 120)) });
+    cam.updateProjectionMatrix();
+    this._focus = { x: to[0], z: to[2], span };
+    g.edgeHints.on = false;
+    // Every dot of the picture, however long a frame takes (render/DynamicResolution.js draws fewer when frames are slow).
+    g.resolution.configure({ pixelRatio: Math.max(1, Math.min(2, window.devicePixelRatio || 1)), floor: 1 });
+    document.body.classList.add('photo');
+    await new Promise((done) => {
+      let n = 8;
+      const tick = () => (--n > 0 ? requestAnimationFrame(tick) : done());
+      requestAnimationFrame(tick);
+    });
+    return true;
+  }
+}
