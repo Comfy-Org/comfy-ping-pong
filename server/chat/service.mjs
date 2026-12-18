@@ -3,10 +3,14 @@
  * rounds of voting, and at most a few briefs a day.
  *
  *   a vote ("!2")       counted at once, one a person a round. No model.
+ *   a command ("!dance") the avatar does it, there and then, if nothing of the kind has been done
+ *                       for a while: one for the whole chat every so often (emotes.mjs). No model.
  *   anything else       sorted on the spot where it can be, with no model:
  *                         one person saying a lot           not read (FLOOD)
  *                         one person, an idea just counted  not read (RATE: an idea a person in two minutes)
  *                         plainly spam, or worse            dropped (the rules: classify.mjs screen)
+ *                         asks for what's been built        not an idea: the page says what to type
+ *                                                           instead ("teach him to dance": !dance)
  *                         the same words as a moment ago    what was made of them then
  *                         exactly an idea that's open       one more for it
  *                       and what's left waits in a line for the decision model, which is slow
@@ -29,7 +33,10 @@
  *
  *   public/stream/ideas.json, vote.json   for the stream page (and dist/stream, if there's a build).
  *                                         Ideas in fixed words, and counts. No one's name, and
- *                                         nothing anyone typed.
+ *                                         nothing anyone typed. With them, in ideas.json: `action`,
+ *                                         the last thing chat made the avatar do ({ id, cmd, at,
+ *                                         cooldownUntil }), and `acks`, what's just been taken note
+ *                                         of, for a line in the panel (emotes.mjs)
  *   var/chat/state.json                   to carry on from after a restart
  *   var/chat/needs-matt.json              what's waiting for Matt, and why
  *   var/chat/decisions.jsonl              every message's verdict, with the model's numbers
@@ -42,9 +49,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { AUTO, BACKLOG, FILES, FLOOD, MEANING, PATHS, QUEUE, RATE, VOTE } from './config.mjs';
+import { AUTO, BACKLOG, BUILT, EMOTE, FILES, FLOOD, MEANING, PATHS, QUEUE, RATE, VOTE } from './config.mjs';
 import { classify, screen, brief as numbers } from './classify.mjs';
-import { Board, present } from './ideas.mjs';
+import { ACKS, command } from './emotes.mjs';
+import { Board, present, ability } from './ideas.mjs';
+import { ABILITIES } from './words.mjs';
 import { decide } from './jev.mjs';
 import { ballot, Rounds } from './vote.mjs';
 import { Builder } from './winner.mjs';
@@ -99,6 +108,8 @@ export class Service {
    * `ask`: the decision model (jev.mjs's decide, or a stand-in). `state`: the private folder.
    * `out`: the folders the page's files go in (those that exist). `fresh`: forget what was saved.
    * `rate`, `queue`, `backlog`, `meaning`: config.mjs. `random`: which of those waiting is let go.
+   * `emote`: what chat can make the avatar do, and how long between (config.mjs: EMOTE). `built`: the
+   * abilities that have been built, each with its command (config.mjs: BUILT; {} for none).
    */
   constructor({
     ask = decide,
@@ -111,11 +122,15 @@ export class Service {
     queue = QUEUE,
     backlog = BACKLOG,
     meaning = MEANING,
+    emote = EMOTE,
+    built = BUILT,
     random = Math.random,
     fresh = false,
     say = () => {},
   } = {}) {
     this.ask = ask;
+    this.emote = { ...EMOTE, ...emote };
+    this.built = { ...built };
     this.dir = state;
     this.out = out;
     this.flood = flood;
@@ -136,7 +151,16 @@ export class Service {
      * because the line was full or they'd waited too long. again: asking for what chat's already
      * picked. asked: put to the model.
      */
-    this.counts = { heard: 0, votes: 0, accepted: 0, merged: 0, dropped: 0, review: 0, ignored: 0, flooded: 0, limited: 0, shed: 0, again: 0, asked: 0, ...saved?.counts };
+    this.counts = { heard: 0, votes: 0, accepted: 0, merged: 0, dropped: 0, review: 0, ignored: 0, flooded: 0, limited: 0, shed: 0, again: 0, asked: 0, commands: 0, cooled: 0, built: 0, ...saved?.counts };
+    /**
+     * The last thing chat made the avatar do, and when another may be: { id, cmd, at, until } (ms), or
+     * null. commands: taken. cooled: typed too soon after one, and ignored. built: asked for what's
+     * been built.
+     */
+    this.action = saved?.action && Number.isFinite(saved.action.at) && Number.isFinite(saved.action.until) ? saved.action : null;
+    /** What's just been taken note of, for a line in the page's panel: [{ id, kind, summary, cmd, key, at }] (emotes.mjs). */
+    this.acks = [];
+    this.acked = 0;
     /** Since the last round opened: { since, ideas, filtered, touched: [idea ids] }. */
     this.lap = { since: Date.now(), ideas: 0, filtered: 0, touched: [], ...saved?.lap };
     this.touched = new Set(this.lap.touched);
@@ -230,6 +254,9 @@ export class Service {
       }
       return Promise.resolve({ type: 'vote', result, n });
     }
+    // A command for the avatar: taken if nothing of the kind has been for a while, and ignored if not.
+    const cmd = command(said, this.emote.commands);
+    if (cmd) return Promise.resolve(this._command(cmd, said, who, time, via));
     // One person, a few at a time.
     const span = this.flood.within * 1000;
     const times = (this.recent.get(who) ?? []).filter((t) => time - t < span);
@@ -254,6 +281,9 @@ export class Service {
     const screened = screen(said);
     const flags = ['injection', 'spam', 'offensive'].filter((f) => screened[f]);
     if (flags.length) return Promise.resolve(this._done({ outcome: 'drop', why: `flagged: ${flags.join(', ')}`, flags }, said, who, time, via));
+    // Plainly asking for something that's been built ("teach him to dance", "can he dance?"): it isn't an idea any more.
+    const was = this._builtAsk(said);
+    if (was) return Promise.resolve(this._done({ outcome: 'built', why: `already built: !${was}`, cmd: was }, said, who, time, via));
     if (screened.question) return Promise.resolve(this._done({ outcome: 'ignore', why: 'a question' }, said, who, time, via));
     // The same words as a moment ago: what was made of them then.
     const before = this.known.get(key);
@@ -283,6 +313,87 @@ export class Service {
       if (this.line.length > this.limits.most) this._drop(Math.floor(this.random() * this.line.length), 'the line was full');
       this._work();
     });
+  }
+
+  /**
+   * A command for the avatar ("!dance"). ONE FOR THE WHOLE CHAT at a time: it's taken if none has been
+   * for `emote.cooldown` seconds, whoever typed that one; typed sooner, it's ignored, and it isn't kept
+   * for later. Taken, the page is told with a record of its own (shown: `action`), which says the
+   * command and when, and nothing of who or of what was typed.
+   */
+  _command(cmd, text, who, time, via = '') {
+    const last = this.action;
+    const where = via ? { platform: via } : {};
+    if (last && time >= last.at && time < last.until) {
+      // (Counted, and that's all: like a vote that isn't counted, it's not written down, however many type it.)
+      this.counts.cooled++;
+      return { type: 'command', cmd, result: 'cooldown', left: (last.until - time) / 1000 };
+    }
+    this.counts.commands++;
+    this.action = { id: `${cmd}-${Math.round(time).toString(36)}`, cmd, at: time, until: time + this.emote.cooldown * 1000 };
+    this._decided({ time, who, text, outcome: 'command', cmd, why: 'taken', ...where });
+    this.say(`!${cmd}: taken (the next may be in ${this.emote.cooldown} s)`);
+    this.dirty = true;
+    return { type: 'command', cmd, result: 'taken', id: this.action.id };
+  }
+
+  /**
+   * Does this plainly ask for an ability that's been built? Its command if so ('dance'), '' if not.
+   * Plainly: by the rules alone it asks for it of the avatar ("dance", "teach him to dance", "can he
+   * dance?", "make him dance for the tourists"). What only mentions one ("i love to dance") is read
+   * as it always was, and if it comes to that ability after all, _done says the same.
+   */
+  _builtAsk(text) {
+    const a = ability(text);
+    const cmd = a ? this.built[a.ability] : '';
+    return cmd && (a.asked || !a.exact) ? cmd : '';
+  }
+
+  /** The command for a suggestion's ability, if that ability has been built: by its key ("avatar:dance"). '' if not. */
+  _builtKey(key) {
+    return (typeof key === 'string' && key.startsWith('avatar:') && this.built[key.slice(7)]) || '';
+  }
+
+  /**
+   * Something's taken note of, for a line in the page's panel (emotes.mjs: ACKS). `summary` is the
+   * service's own fixed words for an idea, never what was typed. The same thing isn't said twice in
+   * a little while (`key`: what it's about).
+   */
+  _ack(kind, { summary = '', cmd = '', key = '' } = {}, time = Date.now()) {
+    const same = this.acks.find((a) => a.kind === kind && a.key === key && Math.abs(time - a.at) < ACKS.again * 1000);
+    if (same) return null;
+    const ack = { id: `k${Math.round(time).toString(36)}${(this.acked++ % 36).toString(36)}`, kind, summary, cmd, key, at: time };
+    this.acks.push(ack);
+    if (this.acks.length > ACKS.most) this.acks.splice(0, this.acks.length - ACKS.most);
+    this.dirty = true;
+    return ack;
+  }
+
+  /**
+   * What chat had picked, or has open, that's since been built (config.mjs: BUILT) isn't waiting to
+   * be built any more: an open idea for it leaves the board, a pick that was queued is marked built
+   * (so the page stops saying it's next, and says it's live), and its brief is put aside. Looked at
+   * when the service starts, and now and then.
+   */
+  _retire(now) {
+    if (!Object.keys(this.built).length) return;
+    for (const idea of this.board.ideas) {
+      if (!this._builtKey(idea.key) || (idea.state !== 'open' && idea.state !== 'building' && idea.state !== 'review')) continue;
+      // (Not one that's in a vote that's open: that's settled when the vote is. _won.)
+      if (this.rounds.open && this.rounds.round.options.some((o) => o.idea === idea.id)) continue;
+      this.board.close(idea, 'built', now);
+      this.dirty = true;
+    }
+    const p = this.picked;
+    const title = typeof p?.title === 'string' ? p.title : '';
+    const was = ABILITIES.find((a) => a.title === title && this.built[a.key]);
+    if (!was || (p.state !== 'queued' && p.state !== 'held')) return;
+    const cmd = this.built[was.key];
+    this.picked = { ...p, state: 'built', cmd, builtAt: iso(now) };
+    const aside = this.builder.retire(title);
+    this._ack('live', { summary: was.summary, cmd, key: `avatar:${was.key}` }, now);
+    this.say(`"${title}" is built (chat types !${cmd}): it isn't waiting to be built any more${aside.length ? `. Put aside: ${aside.join(', ')}` : ''}`);
+    this.dirty = true;
   }
 
   /** Has an idea of theirs been counted too lately for another to be? */
@@ -368,7 +479,8 @@ export class Service {
    * A verdict is carried out for one person's saying of it. (The verdict is of the words; whose
    * idea is counted, and what's on the board by now, is of the moment.)
    */
-  _done(verdict, text, who, time, via = '') {
+  _done(given, text, who, time, via = '') {
+    let verdict = given;
     let { outcome, why } = verdict;
     let idea = null;
     let merged = false;
@@ -377,6 +489,11 @@ export class Service {
       if (shown.review) {
         outcome = 'review';
         why = shown.review;
+      } else if (this._builtKey(shown.key)) {
+        // (An ability that's been built, come to by the model's reading: it isn't an idea either.)
+        outcome = 'built';
+        why = `already built: !${this._builtKey(shown.key)}`;
+        verdict = { ...verdict, cmd: this._builtKey(shown.key) };
       } else if (!this.board.like(shown) && this.board.picked(shown, time)) {
         outcome = 'again';
         why = "chat's already picked that";
@@ -398,8 +515,14 @@ export class Service {
           if (this.counted.size > 20000) for (const [k, t] of this.counted) if (time - t > this.rate.within * 1000) this.counted.delete(k);
           this.lap.ideas++;
           this.touched.add(idea.id);
+          // (For the page: it's in the running for the next vote, or it's one more for an idea that is.)
+          this._ack(merged ? 'backed' : 'queued', { summary: idea.summary, key: idea.id }, time);
         }
       }
+    }
+    if (outcome === 'built') {
+      this.counts.built++;
+      this._ack('built', { cmd: verdict.cmd, key: verdict.cmd }, time);
     }
     if (outcome === 'rate') this.counts.limited++;
     if (outcome === 'again') this.counts.again++;
@@ -410,7 +533,7 @@ export class Service {
     if (outcome === 'review' && !this._waiting(text, verdict.shown)) this._forMatt({ time, kind: 'message', text, why, numbers: verdict.numbers ?? null, ...(verdict.shown?.key ? { idea: verdict.shown.title, key: verdict.shown.key } : {}), times: 1 });
     this._decided({ time, who, text, outcome, why, flags: verdict.flags, idea: idea?.id, merged, numbers: verdict.numbers, rules: verdict.rules, ...(via ? { platform: via } : {}) });
     this.dirty = true;
-    return { type: outcome, why, flags: verdict.flags ?? [], idea, merged };
+    return { type: outcome, why, flags: verdict.flags ?? [], idea, merged, ...(outcome === 'built' ? { cmd: verdict.cmd } : {}) };
   }
 
   /** Is this already waiting for Matt (the same words, or the same idea in others)? If so it's one more time for that, not another to read. */
@@ -483,6 +606,7 @@ export class Service {
     }
     if (now - this.tidied >= TIDY * 1000) {
       this.tidied = now;
+      this._retire(now);
       const went = this.board.tidy(now, r.open ? r.round.options.map((o) => o.idea) : []);
       if (went) {
         this.dirty = true;
@@ -556,6 +680,16 @@ export class Service {
    */
   async _won(idea, round, now) {
     const how = round.alone ? 'is picked with no vote (the only idea)' : `wins with ${round.votes} of ${round.total}`;
+    // (Something that's been built since it went on the board isn't built again: the page says it's live.)
+    const cmd = this._builtKey(idea.key);
+    if (cmd) {
+      this.board.close(idea, 'built', now);
+      this.picked = { title: idea.title, summary: idea.summary ?? '', state: 'built', cmd, builtAt: iso(now), votes: round.votes, total: round.total, round: round.id, at: iso(now), ...(round.alone ? { alone: true } : {}) };
+      this._ack('live', { summary: idea.summary ?? '', cmd, key: idea.key }, now);
+      this.say(`round ${round.id}: "${idea.title}" ${how}. It's built already (chat types !${cmd}): nothing's written for the builder`);
+      this.dirty = true;
+      return 'built';
+    }
     const result = await this.builder.handle(idea, round, now);
     const built = result.outcome === 'built';
     this.board.close(idea, built ? 'building' : 'review', now);
@@ -574,6 +708,7 @@ export class Service {
     const open = this.board.top(Infinity, now);
     const built = this.builder.log().filter((b) => Date.parse(b.time) >= (this.began ?? now));
     const c = this.counts;
+    const a = this.action;
     return {
       ideas: {
         updated: iso(now),
@@ -595,6 +730,12 @@ export class Service {
         },
         picked: this.picked,
         built: built.slice(-5).map((b) => ({ title: b.title, at: b.time, votes: b.votes, total: b.total })),
+        /** What chat can make the avatar do by typing its word ("!dance"), and how long there is between one and the next (s). */
+        commands: this.emote.commands.map((cmd) => ({ cmd, cooldown: this.emote.cooldown })),
+        /** The last of those that was taken, while it's news: the command and two times. Nobody's name, and nothing anyone typed. */
+        action: a && now >= a.at && now < Math.max(a.until, a.at + 30e3) ? { id: a.id, cmd: a.cmd, at: iso(a.at), cooldownUntil: iso(a.until) } : null,
+        /** What's just been taken note of, for a line in the panel: a kind, and at most the service's own summary of an idea or a command's word. */
+        acks: this.acks.filter((k) => now - k.at < ACKS.keep * 1000 && now >= k.at).map((k) => ({ id: k.id, kind: k.kind, ...(k.summary ? { summary: k.summary } : {}), ...(k.cmd ? { cmd: k.cmd } : {}), at: iso(k.at) })),
         round: { next: !this.rounds.open && this.rounds.nextAt ? iso(this.rounds.nextAt) : null, every: this.rounds.settings.every, length: this.rounds.settings.length },
       },
       vote: { updated: iso(now), round: this.rounds.shown() },
@@ -611,7 +752,7 @@ export class Service {
     }
     if (all || now - this.saved >= STATE * 1000) {
       this.lap.touched = [...this.touched];
-      put(path.join(this.dir, FILES.state), { saved: iso(now), began: this.began, board: this.board.save(), rounds: this.rounds.save(), counts: this.counts, lap: this.lap, picked: this.picked }, 0);
+      put(path.join(this.dir, FILES.state), { saved: iso(now), began: this.began, board: this.board.save(), rounds: this.rounds.save(), counts: this.counts, lap: this.lap, picked: this.picked, action: this.action }, 0);
       this.saved = now;
     }
     this.flush();

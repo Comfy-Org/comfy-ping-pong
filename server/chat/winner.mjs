@@ -23,7 +23,7 @@
  * What chat typed is never in a brief. A brief is the template below with a thing, a place, a
  * number and a couple of plain adjectives in it, each from a fixed list.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { AUTO, BANDS, FILES } from './config.mjs';
 import { DELETES, WRITES, OUTSIDE, EXPANDS, named, strayPier } from './words.mjs';
@@ -182,6 +182,27 @@ export class Builder {
     } catch {
       return [];
     }
+  }
+
+  /**
+   * Something that was written up has been built since (service.mjs: _retire): its briefs aren't
+   * waiting for anybody any more, and are put aside, in briefs/built/. Nothing's deleted, and the
+   * log of builds stays as it is. Returns the names of the files that were moved.
+   */
+  retire(title) {
+    const moved = [];
+    for (const b of this.log()) {
+      if (b.title !== title || typeof b.brief !== 'string') continue;
+      const from = path.join(this.dir, b.brief);
+      if (!existsSync(from)) continue;
+      const aside = path.join(this.dir, FILES.briefs, 'built');
+      try {
+        mkdirSync(aside, { recursive: true });
+        renameSync(from, path.join(aside, path.basename(from)));
+        moved.push(path.basename(from));
+      } catch {}
+    }
+    return moved;
   }
 
   /** How many have been built on the day of `now`. */

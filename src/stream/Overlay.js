@@ -42,6 +42,15 @@
  * /stream/vote.json, which hold titles and counts and nobody's name. With no service writing them
  * (they're missing, or they've stopped changing) none of it shows.
  *
+ * Chat can also make the avatar dance, by typing "!dance" (stream/Emotes.js; the service says when,
+ * in ideas.json: `action`). Stream.js has the walker do it; what's here is the line over the walk
+ * that says chat did ("CHAT TRIGGERED !dance"), and a line that comes and goes at the top of the
+ * cards when the service has taken note of something (`acks`): an idea's in the running for the
+ * next vote, somebody's asked for what's built already ("Already built. Type !dance in chat!"),
+ * something chat picked is live. The stream never answers in chat: it answers here. And while it
+ * waits for ideas the panel suggests some, three at a time from a bank of them (stream/Prompts.js),
+ * the next three every half a minute or so.
+ *
  * Above the cards and below them the panel has two things that are always there, and a third when
  * the host has something to say. They're set in /stream/sidebar.json (stream/Sidebar.js), which is
  * read again every few seconds, so it can be edited while the stream is live:
@@ -58,6 +67,8 @@ import { discreet, showable } from './Discreet.js';
 import { qr, qrPath, QUIET } from './Qr.js';
 import { SIDEBAR_URL, SIDEBAR_DEFAULTS, BUILD_STATES, readSidebar, raisedOf } from './Sidebar.js';
 import { upNext, BUILDING_NEXT, FROM_CHAT } from './Queue.js';
+import { EMOTES, EMOTE, ACK, builtAs, readAction, readCommands, readAcks } from './Emotes.js';
+import { PROMPTS, pool, trio } from './Prompts.js';
 
 /**
  * The strip along the top of the walk. What's up next in it is as many of the queue's lines as fit
@@ -152,11 +163,13 @@ export class Overlay {
   /**
    * `brisk`: everything changes many times as often (the checks don't have all day).
    * `layout()`: called when the panel beside the walk comes or goes, for the game to fit its picture to the room that's left.
+   * `act(action)`: called when chat's made the avatar do something ({ id, cmd, cooldown }: stream/Emotes.js), for the walker to do it.
    */
-  constructor({ brisk = false, layout = null } = {}) {
+  constructor({ brisk = false, layout = null, act = null } = {}) {
     this.brisk = brisk;
     this.pace = brisk ? 0.05 : 1;
     this.layout = layout;
+    this.act = act;
     this.root = el('div', 'stream-over', document.body);
     this.root.setAttribute('aria-live', 'off');
     // A cut to black over the walk, for when the walker has to be put somewhere else.
@@ -192,6 +205,12 @@ export class Overlay {
     for (const name of ['vote', 'feed', 'board', 'how']) this.cards[name] = el('div', `so-card so-${name}`, this.deck);
     this._howTo();
     this._feedCard();
+    // Over the top of whichever card is up, for a few seconds: what the chat service has just taken note of.
+    this.ack = el('p', 'so-ack', this.deck);
+    this.ack.hidden = true;
+    this.ackTag = el('b', '', this.ack);
+    this.ack.append(' ');
+    this.ackText = el('span', '', this.ack);
     // And at its foot: how to support the stream.
     this.support = el('section', 'so-support', this.side);
     this.code = el('div', 'so-qr', this.support);
@@ -204,6 +223,12 @@ export class Overlay {
     this.tag = el('p', 'so-host', this.root);
     this.tag.textContent = 'Host driving';
     this.tag.hidden = true;
+    // And when chat's made the avatar do something: what it was, over the walk, while it lasts.
+    this.shoutBox = el('div', 'so-shout', this.root);
+    this.shoutBox.hidden = true;
+    this.shoutTag = el('p', 'so-shout-tag', this.shoutBox);
+    this.shoutWord = el('p', 'so-shout-word', this.shoutBox);
+    this.shoutNote = el('p', 'so-shout-note', this.shoutBox);
 
     // Over it.
     this.stage = el('section', 'so-show', this.root);
@@ -227,7 +252,13 @@ export class Overlay {
      * `pill`: the vote's clock ({ on, form: 'next' | 'vote' | '', text, left, closing, options }). `votePinned`: the vote's card is being
      * held in the panel (its last minutes, or its result).
      */
-    this.state = { build: null, builds: 0, side: false, upNext: '', show: null, shows: 0, loads: 0, queue: { items: [], up: [] }, pill: { on: false, form: '', text: '', left: null, closing: false, options: '' }, votePinned: false, card: 'changed', chat: { live: false, ideas: 0, round: null }, host: false, sidebar: { loads: 0, ok: false, notice: '', support: null, building: null } };
+    /**
+     * `emote`: the line over the walk for something chat's made the avatar do ({ on, cmd, tag, word, note, shown: how many times, heard:
+     * how many the service has told of, old: how many of those weren't news }). `ack`: the line over the foot of the cards ({ on, kind, tag,
+     * text, shown, waiting }). `prompts`: what the panel's suggesting ({ turn, turns, up: [the three], pool: how many there are to go
+     * round }). `commands`: what the service says chat can type (['dance']).
+     */
+    this.state = { build: null, builds: 0, side: false, upNext: '', show: null, shows: 0, loads: 0, queue: { items: [], up: [] }, pill: { on: false, form: '', text: '', left: null, closing: false, options: '' }, votePinned: false, card: 'changed', chat: { live: false, ideas: 0, round: null }, host: false, sidebar: { loads: 0, ok: false, notice: '', support: null, building: null }, emote: { on: false, cmd: '', tag: '', word: '', note: '', shown: 0, heard: 0, old: 0 }, ack: { on: false, kind: '', tag: '', text: '', shown: 0, waiting: 0 }, prompts: { turn: 0, turns: 0, up: [], pool: 0 }, commands: [] };
     this.entries = [];
     /** A build newer than any shown yet has come in (Stream.js gives it the whole screen at the next stop). */
     this.fresh = false;
@@ -257,6 +288,14 @@ export class Overlay {
      */
     this.bar = { config: SIDEBAR_DEFAULTS, at: -Infinity, busy: false, queue: null };
     this._other = '';
+    /** The last thing the service said chat made the avatar do, by its id (undefined until the service's been heard from: what it says then is old news). */
+    this._actionId = undefined;
+    /** The acknowledgements waiting their turn, the ones that have had it (by id), and when the one that's up went up (s). */
+    this._acks = { waiting: [], seen: new Set(), at: -Infinity, up: null };
+    this._hostSaid = 0;
+    /** What's being suggested: which three (a turn of the bank, begun somewhere different each time the page loads), and when they came up. */
+    this._prompts = { turn: Math.floor(Math.random() * 1000), at: performance.now() / 1000, key: '', swap: 0 };
+    this._promptsDraw(true);
     this._sideDraw();
   }
 
@@ -330,6 +369,15 @@ export class Overlay {
     this._chat(now);
     this._turn(now);
     this._pillDraw(now);
+    this._ackTurn(now);
+    if (this.state.emote.on) this._shoutNote(now);
+    // What's suggested: the next three, when these have had their time. (However brisk, long enough to be read.)
+    if (now - this._prompts.at > Math.max(2.5, PROMPTS.every * this.pace)) {
+      this._prompts.at = now;
+      this._prompts.turn++;
+      this.state.prompts.turns++;
+      this._promptsDraw();
+    }
     // (A vote that comes into its last minutes while "Recently changed" has the screen has it back: its card is under that.)
     if (this._showing && !this._cancelled && this.voting) this.cancel();
     // The panel: round the recent builds, slowly. (With the chat's cards going round too, the next build is put up as its card comes round.)
@@ -419,6 +467,7 @@ export class Overlay {
       c.read = performance.now() / 1000;
       c.ideas = ideas;
       c.nextAt = this._due('next', ideas.round?.next, ideas.updated, got);
+      this._heard(ideas);
       // A round, with nothing in it that shouldn't be on the screen.
       const r = vote?.round;
       const options = (Array.isArray(r?.options) ? r.options : []).filter((o) => o && Number.isFinite(o.n) && typeof o.title === 'string').slice(0, 3);
@@ -476,7 +525,7 @@ export class Overlay {
     el('h2', 'so-head', card).textContent = 'Suggest something';
     const steps = el('ol', 'so-steps', card);
     for (const [lead, rest] of [
-      ['Type an idea in chat.', 'For the waterfront or the avatar: a bench, gulls on Pier 7, a dance.'],
+      ['Type an idea in chat.', 'For the waterfront or the avatar: a bench, gulls on Pier 7, a backflip.'],
       ['The top three go to a vote.', 'Type !1, !2 or !3. One vote each.'],
       ['The winner gets built.', 'Watch for it up top, in "Building next".'],
     ]) {
@@ -484,7 +533,165 @@ export class Overlay {
       el('b', '', li).textContent = lead;
       el('span', '', li).textContent = ` ${rest}`;
     }
+    // What chat can do there and then, while the service says it can: "!dance", "!cheer". (_heard)
+    this.howTry = el('p', 'so-try', card);
+    this.howTry.hidden = true;
     el('p', 'so-foot', card).textContent = 'On the waterfront, Ferry Building to Pier 39. No names, logos or writing.';
+  }
+
+  // ------------------------------------------------------------------ chat: "!dance", and what the service has taken note of
+
+  /**
+   * What the service's file says besides ideas: what chat can type, the last thing it made the
+   * avatar do, and what's just been taken note of. An action is done (the walker is told: `act`)
+   * when its id is one that hasn't been seen and it's news. What the service says the first time
+   * it's heard from is old news whatever its time: the page has only just come, and whoever typed
+   * it has had their dance.
+   */
+  _heard(file) {
+    const commands = readCommands(file);
+    if (commands.join() !== this.state.commands.join()) {
+      this.state.commands = commands;
+      // ("!dance  !cheer  Type one in chat!": the avatar does it, there and then.)
+      this.howTry.textContent = '';
+      for (const cmd of commands) el('b', '', this.howTry).textContent = EMOTES[cmd].say;
+      if (commands.length) el('span', '', this.howTry).textContent = commands.length > 1 ? 'Type one in chat!' : `Type it: the avatar ${EMOTES[commands[0]].does}!`;
+      this.howTry.hidden = !commands.length;
+      this._roomCards();
+    }
+    const a = readAction(file);
+    const first = this._actionId === undefined;
+    if ((a?.id ?? '') !== (this._actionId ?? '') || first) {
+      this._actionId = a?.id ?? '';
+      if (a) {
+        this.state.emote.heard++;
+        // (`until`: when chat can do another, on this page's clock, s.)
+        if (!first && a.age <= EMOTE.fresh && a.age > -EMOTE.fresh) this.act?.({ id: a.id, cmd: a.cmd, until: a.cooldown > 0 ? performance.now() / 1000 + a.cooldown - a.age : 0 });
+        else this.state.emote.old++;
+      }
+    }
+    this._ackQueue(readAcks(file));
+  }
+
+  /** Acknowledgements that have passed the checks (Emotes.js: readAcks), put in line for their turn in the panel: each once. */
+  _ackQueue(acks) {
+    const k = this._acks;
+    for (const ack of acks) {
+      if (k.seen.has(ack.id)) continue;
+      k.seen.add(ack.id);
+      // (What's asked for and built already, and what's just gone live, are said before the rest; of the rest, the latest few.)
+      if (ack.kind === 'built' || ack.kind === 'live') k.waiting.splice(k.waiting.filter((w) => w.kind === 'built' || w.kind === 'live').length, 0, { ...ack, since: performance.now() / 1000 });
+      else k.waiting.push({ ...ack, since: performance.now() / 1000 });
+      while (k.waiting.length > ACK.waiting) {
+        const oldest = k.waiting.findIndex((w) => w.kind !== 'built' && w.kind !== 'live');
+        k.waiting.splice(oldest >= 0 ? oldest : 0, 1);
+      }
+    }
+    if (k.seen.size > 400) k.seen = new Set([...k.seen].slice(-200));
+    this.state.ack.waiting = k.waiting.length;
+  }
+
+  /**
+   * The line over the walk while the avatar does what chat told it to: "CHAT TRIGGERED" and the
+   * command's word, large, and under them how to do it again, and how long before chat can (counted
+   * down). `until`: when the service will take another, on this page's clock (s; 0 if that isn't
+   * known). Stream.js puts it up as the walker begins, and takes it down (hush) when it's done.
+   */
+  shout(cmd, { until = 0 } = {}) {
+    const emote = EMOTES[cmd];
+    if (!emote) return;
+    this._shout = { emote, until };
+    this._set(this.shoutTag, EMOTE.said);
+    this._set(this.shoutWord, emote.say);
+    clearTimeout(this._hushing);
+    this.shoutBox.hidden = false;
+    void this.shoutBox.offsetWidth; // (so that it comes in, the first time too)
+    this.shoutBox.classList.add('on');
+    this.state.emote = { ...this.state.emote, on: true, cmd: emote.cmd, tag: EMOTE.said, word: emote.say, note: '', shown: this.state.emote.shown + 1 };
+    this._shoutNote(performance.now() / 1000);
+  }
+
+  /** "Type !dance in chat · again in 1:09": what's under the word, while it's up. */
+  _shoutNote(now) {
+    const { emote, until } = this._shout;
+    const left = until - now;
+    const note = `Type ${emote.say} in chat${left >= 1 ? ` · again in ${clock(left)}` : ''}`;
+    if (note === this.state.emote.note) return;
+    this._set(this.shoutNote, note);
+    this.state.emote = { ...this.state.emote, note };
+  }
+
+  hush() {
+    if (!this.state.emote.on) return;
+    this.shoutBox.classList.remove('on');
+    this.state.emote = { ...this.state.emote, on: false };
+    clearTimeout(this._hushing);
+    this._hushing = setTimeout(() => (this.shoutBox.hidden = true), 450);
+  }
+
+  /**
+   * The acknowledgements, one at a time: each is up for a few seconds, and then the next that's
+   * waiting (if it's still news). Not over the vote's card: that has the tally down to its foot, and
+   * in a vote's last minutes the panel to itself. One that's up when the vote's card comes goes.
+   */
+  _ackTurn(now) {
+    const k = this._acks;
+    const quick = this.brisk ? 0.3 : 1;
+    const vote = this.state.card === 'vote';
+    if (k.up) {
+      if (now - k.at < ACK.show * quick && !vote) return;
+      k.up = null;
+      this.ack.classList.remove('on');
+      this.state.ack = { ...this.state.ack, on: false };
+      clearTimeout(this._ackGone);
+      this._ackGone = setTimeout(() => !this._acks.up && (this.ack.hidden = true), ACK.fade * 1000 + 50);
+      k.at = now;
+      return;
+    }
+    // (A breath between one and the next; and none while the whole screen's taken up with something else.)
+    if (!k.waiting.length || now - k.at < ACK.fade + 0.25 || this._showing || vote) return;
+    const next = k.waiting.shift();
+    this.state.ack.waiting = k.waiting.length;
+    if (now - next.since > ACK.fresh * quick) return;
+    k.up = next;
+    k.at = now;
+    this._set(this.ackTag, next.tag);
+    this._set(this.ackText, next.text);
+    this.ack.dataset.kind = next.kind;
+    clearTimeout(this._ackGone);
+    this.ack.hidden = false;
+    void this.ack.offsetWidth;
+    this.ack.classList.add('on');
+    this.state.ack = { on: true, kind: next.kind, tag: next.tag, text: next.text, shown: this.state.ack.shown + 1, waiting: k.waiting.length };
+  }
+
+  /**
+   * What the panel's suggesting now: three from the bank (stream/Prompts.js), two for the waterfront
+   * and one for the avatar, in the card that waits for ideas. Not what's built already, nor what
+   * chat has picked. When the three change they fade out and the next fade in; `now`: just put there
+   * (the first time).
+   */
+  _promptsDraw(now = false) {
+    const c = this.chat;
+    const taken = c.live && c.ideas ? [...(Array.isArray(c.ideas.built) ? c.ideas.built.map((b) => b?.title) : []), c.ideas.picked?.title] : [];
+    const from = pool({ built: taken.filter((t) => typeof t === 'string') });
+    const up = trio(from, this._prompts.turn);
+    const key = JSON.stringify(up);
+    this.state.prompts = { ...this.state.prompts, turn: this._prompts.turn, pool: from.details.length + from.abilities.length };
+    if (key === this._prompts.key) return;
+    this._prompts.key = key;
+    const put = () => {
+      this.such.textContent = '';
+      for (const one of up) el('li', '', this.such).textContent = one;
+      this.such.hidden = !up.length;
+      this.such.classList.remove('turn');
+      this.state.prompts = { ...this.state.prompts, up };
+      this._roomCards();
+    };
+    const swap = ++this._prompts.swap;
+    if (now || calm()) return put();
+    this.such.classList.add('turn');
+    setTimeout(() => swap === this._prompts.swap && put(), PROMPTS.fade * 1000);
   }
 
   // "Ideas coming in": what chat's suggesting, as the service has put it into its own fixed words.
@@ -511,8 +718,8 @@ export class Overlay {
     // With no ideas yet, what's there instead: that it's waiting for one, and what one might be.
     this.feedNone = el('div', 'so-none', lines);
     el('p', '', this.feedNone).textContent = 'Waiting for chat ideas. Suggest a new SF detail or an avatar ability:';
-    const such = el('ul', 'so-such', this.feedNone);
-    for (const one of ['a bench by the Ferry Building', 'gulls on Pier 7', 'teach him to dance']) el('li', '', such).textContent = one;
+    // (Which ones: three at a time from a bank of them, the next three every so often. _promptsDraw.)
+    this.such = el('ul', 'so-such', this.feedNone);
     this.feedFoot = el('p', 'so-foot', card);
     /** The lines that are up, the top one first: [{ id, summary, count, node, text, times }]. And how many each idea had when it was last up. */
     this.rows = [];
@@ -671,6 +878,7 @@ export class Overlay {
     // What chat last picked is first in what's building next, along the top, while it's queued. (The top of the panel is
     // what's being built now, whatever chat picked: _nowDraw.)
     this._queueDraw();
+    this._promptsDraw();
     const feed = this._feedDraw(c.ideas);
     // (The feed's card is there with nothing in it too: it says it's waiting for an idea.)
     this._has = { changed: this.entries.length > 0, feed: true, board: ideas.length > 0, how: true, vote: !!v };
@@ -766,7 +974,8 @@ export class Overlay {
    * service's own short form of it, if it gave one: "Avatar dance". As it came: stream/Queue.js
    * leaves out a line the rules would have to rewrite. (A title the host has put in the settings
    * with "queued" beside it is said first instead; one the host says is being built is "Building
-   * now"'s, and isn't next.)
+   * now"'s, and isn't next.) Nor is it next if it's been built since: the service says so (its
+   * state is "built"), and the page knows for itself what the avatar can already do (Emotes.js).
    */
   _picked() {
     const cfg = this.bar.config.building;
@@ -775,6 +984,8 @@ export class Overlay {
     const p = c.live ? c.ideas?.picked : null;
     const title = p?.state === 'queued' ? this._title(p.title) : '';
     if (!title || title === cfg.title) return '';
+    // (Something that's been built since it was picked isn't waiting to be: the avatar's dance, which chat now does by typing "!dance".)
+    if (builtAs(p.title) || builtAs(p.summary)) return '';
     const age = (Date.parse(c.ideas.updated) - Date.parse(p.at)) / 1000;
     const turn = (Number(c.ideas.round?.every) || 3600) + (Number(c.ideas.round?.length) || 3600);
     if (!(age >= 0 && age < turn)) return '';
@@ -887,6 +1098,14 @@ export class Overlay {
       b.key = key;
       b.config = read;
       b.queue = queue;
+      // (The host says something chat picked is built: the panel says it's live, once. Not what the file says when the page first
+      // reads it: that's old news. The title's been through the settings' own checks, and goes through the acknowledgements' too.)
+      const built = read.building.title && read.building.state === 'built' ? read.building.title : '';
+      if (b.built !== undefined && built && built !== b.built) {
+        const at = new Date().toISOString();
+        this._ackQueue(readAcks({ updated: at, acks: [{ id: `host-${++this._hostSaid}`, kind: 'live', summary: built, at, ...(builtAs(built) ? { cmd: builtAs(built).cmd } : {}) }] }));
+      }
+      b.built = built;
       this._sideDraw();
     } finally {
       b.busy = false;

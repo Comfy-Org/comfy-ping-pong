@@ -6,6 +6,12 @@ import { Minimap } from './Minimap.js';
 import { loadChart } from './MapData.js';
 import { Whereabouts } from './Places.js';
 import { Music } from './Music.js';
+import { EMOTES, EMOTE, emoteOf } from './Emotes.js';
+
+/** How far off the camera is while the walker does what chat told it to (m): near enough to see it done. */
+const EMOTE_SHOT = { indoors: 2.6, outdoors: 3.3 };
+/** Where it isn't done (world/Lobby.js: the zones): indoors where the walk sets out. It's done a few steps on, out in the street. */
+const EMOTE_NOT_IN = new Set(['lobby', 'cafe']);
 
 /**
  * Stream mode (?stream=1): the game plays itself, for a screen nobody's holding. Your character
@@ -51,6 +57,15 @@ import { Music } from './Music.js';
  *
  *   keys      W A S D to walk, Shift to run, the arrows (or Q and E) to look
  *   gamepad   left stick to walk, right stick to look, A or the right trigger to run
+ *
+ * And for one thing chat can do: "!dance" (stream/Emotes.js). The chat service says when (one for
+ * the whole chat every so often), and then the walker stops where it is, turns to the camera,
+ * dances for a few seconds with a line over the walk that says chat did it, and walks on: the way
+ * it was following is kept, and nothing of the tour is skipped. If it can't just then (the game of
+ * bocce has the walker, "Recently changed" or the update screen has the screen, the host is
+ * driving, the walk's still indoors where it sets out) it does when it can, if that's soon; if
+ * not, it's let go. &emote=dance in the address
+ * does one every so often with no chat, to look at.
  */
 
 /** How fast the walker goes at each pace (m/s; world/Explore.js). */
@@ -132,7 +147,13 @@ export class Stream {
     this.host = { wanted: !!host, on: false, idle: HOST_IDLE, last: 0, times: 0, from: '', resumed: '' };
     this._keys = new Set();
     this._padStart = false;
-    this.overlay = new Overlay({ brisk, layout: () => game._resize() });
+    /**
+     * What chat's made the avatar do (stream/Emotes.js). `on`: it's doing it; `phase`: 'turning' (coming
+     * round to the camera) or 'dancing'. `waiting`: one that's been asked for and can't be done yet.
+     * `times`: how many it's done; `dropped`: how many it couldn't do in time. `last`: the last one's id.
+     */
+    this.emote = { on: false, cmd: '', id: '', phase: '', t: 0, hold: 0, side: 1, waiting: null, times: 0, dropped: 0, last: '' };
+    this.overlay = new Overlay({ brisk, layout: () => game._resize(), act: (action) => this.act(action) });
     this.map = new Minimap(this.overlay, { explore: game.explore, stops: TOUR, road: { ...ROADS, is: (x, z) => this._roadway(x, z) } });
     // The city under the map's ground: the bay and the buildings' footprints, from the files the street's laid out from. (Without them the map is the ground alone.)
     loadChart().then((city) => this.map.chart(city), () => {});
@@ -141,6 +162,8 @@ export class Stream {
     /** Music under the walk: quiet, quieter while the host has the walker or is talking. (?music=0 for none, ?mic=1 if the microphone's live from the start.) */
     const said = new URLSearchParams(location.search);
     this.music = new Music(this.overlay, { on: said.get('music') !== '0', mic: said.get('mic') === '1' });
+    /** &emote=dance: the walker does it every so often with no chat, to be looked at. (`at`: when the next is, ms.) */
+    this._preview = { emote: emoteOf(said.get('emote')), at: Infinity, n: 0 };
     this._at = { x: 0, z: 0, yaw: 0, index: 0, leg: '', ahead: [], spot: (i) => this._spot(TOUR[i]) };
     this._placed = false;
     this._planning = null;
@@ -214,6 +237,7 @@ export class Stream {
     if (this._running) return;
     this._running = true;
     this._showAt = performance.now() + SHOW_FIRST * (this.brisk ? 0.1 : 1) * 1000;
+    this._preview.at = performance.now() + 3000;
     this._run();
   }
 
@@ -396,7 +420,9 @@ export class Stream {
     if (start && !this._padStart) this.hostToggle();
     this._padStart = start;
     for (let i = this._tasks.length - 1; i >= 0; i--) if (this._tasks[i](dt)) this._tasks.splice(i, 1);
+    this._emoting();
     if (this.host.on) this._steer(dt);
+    else if (this.emote.on) this._emoteHold(dt); // (the walk waits where it is: the way it was following is kept)
     else {
       this._drive(dt);
       this._camera(dt);
@@ -436,6 +462,136 @@ export class Stream {
 
   _wait(seconds) {
     return this._until((dt, t) => t >= seconds);
+  }
+
+  // ------------------------------------------------------------------ what chat can make the avatar do: "!dance"
+
+  /**
+   * Chat's made the avatar do something (the overlay says so, from the chat service's file), or the
+   * address asks for it: { id, cmd, until } (`until`: when chat can do another, on the page's clock,
+   * s; 0 if that isn't known). It's done as soon as it can be. One at a time: with
+   * one going, or one waiting, another isn't kept (the service doesn't send them that close).
+   */
+  act(action) {
+    const e = this.emote;
+    if (!EMOTES[action?.cmd] || e.on || e.waiting) return false;
+    e.waiting = { id: String(action.id ?? ''), cmd: action.cmd, until: Number(action.until) || 0, asked: performance.now() };
+    return true;
+  }
+
+  /** Can the walker do it now? On its feet on the street, in the picture, with nothing else having it or the screen. */
+  _emoteFree() {
+    const g = this.game;
+    const ex = g.explore;
+    if (!this._running || g.curtain || this.host.on || this.host.wanted || !ex.active || ex.cinematic || ex.world !== 'lobby') return false;
+    if (this.state !== 'walking' && this.state !== 'lingering' && this.state !== 'routing') return false;
+    // (Nor while something's over the walk: what's recently changed, a cut to black, the update screen.)
+    if (this.overlay.state.show || this.overlay.black.classList.contains('on') || window.brb?.state?.on) return false;
+    // (Out on the street and the waterfront, where the camera can come round to the walker: not in the building the walk sets out from.)
+    if (EMOTE_NOT_IN.has(this.where?.zone)) return false;
+    const p = g.players[g.localSide];
+    return !!p.walk && !p._seatAnim && !!p.clips;
+  }
+
+  /** Each frame: one that's waiting is begun when it can be, or let go if that's taken too long; and &emote=… asks for the next. */
+  _emoting() {
+    const e = this.emote;
+    const v = this._preview;
+    const now = performance.now();
+    if (v.emote && !e.on && !e.waiting && now >= v.at) this.act({ id: `preview-${++v.n}`, cmd: v.emote.cmd });
+    const w = e.waiting;
+    if (!w || e.on) return;
+    if (now - w.asked > EMOTE.wait * 1000) {
+      e.waiting = null;
+      e.dropped++;
+      v.at = now + 2000;
+      return void this._note(`!${w.cmd}: not done (the walker wasn't free in time: ${this.state})`);
+    }
+    if (!this._emoteFree()) return;
+    e.waiting = null;
+    this._emote(w);
+  }
+
+  /**
+   * The walker does it: stops, comes round to the camera, and the clip has the body for a few
+   * seconds (characters/Character.js: emote), with the overlay's line up meanwhile. Then it's the
+   * walk's again. It ends early if something else needs the walker (the host, a cut to another stop).
+   */
+  async _emote({ id, cmd, until }) {
+    const e = this.emote;
+    const emote = EMOTES[cmd];
+    const g = this.game;
+    const ex = g.explore;
+    const p = g.players[g.localSide];
+    const quick = this.brisk ? 0.4 : 1;
+    // (The camera's about where it is, and stays there: the walker turns to it, a little to one side so it's seen three-quarters on.)
+    Object.assign(e, { on: true, cmd, id, phase: 'turning', t: 0, hold: this._emoteView(ex.yaw), side: Math.random() < 0.5 ? -1 : 1 });
+    this._stickOff();
+    this.overlay.shout(cmd, { until });
+    this._note(`!${cmd}: the walker stops to do it (${this.state} at ${this.stop?.id})`);
+    // (It's the walk's own time that it has: not once bocce has the walker, "Recently changed" the screen, or the walk's cut to somewhere else.)
+    const still = () => !this.host.on && !this.host.wanted && (this.state === 'walking' || this.state === 'lingering' || this.state === 'routing') && ex.active && !ex.cinematic && !!p.walk;
+    try {
+      // Round to the camera, and to a stop.
+      await this._until((dt, t) => !still() || (t >= EMOTE.turn * quick && (p.walk?.speed ?? 0) < 0.4 && Math.abs(wrap(p.walk.yaw - (p.walk._body ?? p.walk.yaw))) < 0.5), 2.5);
+      if (!still()) return;
+      if (!p.emote(emote.clip, { loop: true, walk: true })) throw new Error(`there's no clip "${emote.clip}"`);
+      e.phase = 'dancing';
+      const mine = p._emote;
+      await this._until((dt, t) => !still() || p._emote !== mine || t >= emote.seconds * quick, emote.seconds * quick + 2);
+      if (p._emote === mine) p.stopEmote();
+    } catch (err) {
+      this._note(`!${cmd}: ${err?.message ?? err}`);
+    } finally {
+      this.overlay.hush();
+      Object.assign(e, { on: false, phase: '', times: e.times + 1, last: id });
+      this._preview.at = performance.now() + EMOTE.again * (this.brisk ? 0.3 : 1) * 1000;
+      this._onward();
+    }
+  }
+
+  /**
+   * Where the camera looks from while the walker does it (the direction from the walker to it, rad):
+   * where it is now, if there's nothing in between; if there is (a column, a kiosk, the corner of a
+   * wall), the nearest way round from there that's clear. Where it is, if nowhere is.
+   */
+  _emoteView(yaw) {
+    const ex = this.game.explore;
+    const w = this._walker();
+    if (!w) return yaw;
+    const far = (this._cam.indoors ? EMOTE_SHOT.indoors : EMOTE_SHOT.outdoors) + 0.3;
+    const in2 = (x, z, r, pad = 0) => x > r.minX - pad && x < r.maxX + pad && z > r.minZ - pad && z < r.maxZ + pad;
+    const clear = (a) => {
+      const [cx, cz] = [w.pos.x + Math.sin(a) * far, w.pos.z + Math.cos(a) * far];
+      // (Somewhere the camera may be: Explore pulls it in from anywhere else.)
+      if (!ex.camRects.some((r) => !r.closed && in2(cx, cz, r)) || ex.camBlocks?.some((r) => in2(cx, cz, r))) return false;
+      // And nothing as tall as the walker's middle on the line between them (a few points along it are enough).
+      for (let k = 1; k <= 8; k++) {
+        const [x, z] = [w.pos.x + (cx - w.pos.x) * (k / 8), w.pos.z + (cz - w.pos.z) * (k / 8)];
+        if (ex.colliders.some((c) => (c.top ?? Infinity) > 0.9 && in2(x, z, c, 0.12))) return false;
+      }
+      return true;
+    };
+    for (const turn of [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.8, -1.8]) if (clear(yaw + turn)) return yaw + turn;
+    return yaw;
+  }
+
+  /** While it lasts, each frame: the stick's let go, the walker faces the camera, and the camera comes in a little and holds. */
+  _emoteHold(dt) {
+    const e = this.emote;
+    const ex = this.game.explore;
+    const w = this._walker();
+    const c = this._cam;
+    this._stickOff();
+    if (!w || !ex.active || ex.cinematic) return;
+    e.t += dt;
+    c.t += dt;
+    this._inside(dt);
+    ex._lastLook = performance.now(); // (it's being held: Explore doesn't swing it in behind)
+    w.yaw += wrap(e.hold + e.side * 0.35 - w.yaw) * ease(6, dt);
+    ex.yaw += wrap(e.hold + e.side * 0.1 * Math.sin(e.t * 0.6) - ex.yaw) * ease(2, dt);
+    ex.pitch += ((c.indoors ? 0.2 : 0.1) - ex.pitch) * ease(1.6, dt);
+    ex.dist += ((c.indoors ? EMOTE_SHOT.indoors : EMOTE_SHOT.outdoors) - ex.dist) * ease(1.6, dt);
   }
 
   _walker() {
@@ -855,8 +1011,8 @@ export class Stream {
     const o = this.overlay;
     const now = performance.now();
     const every = SHOW_EVERY * (this.brisk ? 0.1 : 1) * 1000;
-    // (Not while chat's voting: the count is in the panel, and the panel's under this.)
-    if (!o.entries.length || o.voting || (now < this._showAt && !(o.fresh && now > this._showAt - every * 0.8))) return;
+    // (Not while chat's voting: the count is in the panel, and the panel's under this. Nor while the walker's dancing for chat, or about to.)
+    if (!o.entries.length || o.voting || this.emote.on || this.emote.waiting || (now < this._showAt && !(o.fresh && now > this._showAt - every * 0.8))) return;
     this.state = 'showing';
     this._stickOff();
     // (However it goes, the walk has the screen back in a minute and a half; at once, if the host wants the walker, or

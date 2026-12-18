@@ -528,6 +528,58 @@ however fast chat is going. The page takes the service to be running while its t
 with no service (or one that's stopped) the panel is "Recently changed" alone, as before. No chat
 username is ever on the screen, no address, and nothing about upstairs (such a suggestion goes to Matt).
 
+#### "!dance": what chat can make the avatar do
+
+Typed in chat, `!dance` makes the walker stop where it is, turn to the camera and dance for six seconds,
+with "CHAT TRIGGERED !dance" over the walk; then it walks on to where it was going. `!cheer` is the same
+with its arms thrown up. (Those two are the ones that are seen to work on the walk: each is a clip every
+character has. There's no `!wave`: the models have no clip of one.) Any case, a space after the `!`, or
+anything after the word, is the same command.
+
+- **One for the whole chat at a time.** After one is taken, no other is for 75 seconds, whichever
+  command it is and whoever types it (`--emote-cooldown=S`, or `CHAT_EMOTE_COOLDOWN`; `EMOTE` in
+  `server/chat/config.mjs`). One typed in that time is ignored: it isn't kept for later, and it isn't
+  an idea, a vote, or anybody's turn used up.
+- **What the page is told** is a record of its own in `ideas.json`: `"action": { "id", "cmd", "at",
+  "cooldownUntil" }`, and `"commands"`, what chat can type. A command's word and two times: nobody's
+  name, and nothing anybody typed. The page does one when its id is new and it's news (one that's in
+  the file when the page first loads is old news), and the line over the walk counts down to when
+  chat can do the next.
+- **When it can't just then** (bocce has the walker, "Recently changed" or the update screen has the
+  screen, the host is driving, the walk is still indoors where it sets out) it's done when it can be,
+  if that's within 25 seconds, and let go if not. The camera looks for a clear line to the walker
+  first (a column or a kiosk in the way, and it comes round), and "Recently changed" doesn't take the
+  screen while the walker's dancing.
+- **To look at it with no chat:** `&emote=dance` (or `cheer`) in the address does one every so often.
+  `src/stream/Emotes.js` has the list; `Stream.js` (`act`) has the walker do it.
+
+The stream never says anything in a chat, so what it has to say back it says in the panel, in a line
+that comes up over the foot of the cards for a few seconds (`"acks"` in `ideas.json`):
+
+| When | The panel says |
+| --- | --- |
+| a suggestion goes on the board | ADDED TO THE NEXT VOTE, and the idea in the service's own summary of it |
+| it's one more for an idea that's there | ONE MORE VOTE OF SUPPORT, and the same |
+| somebody asks for what's built ("teach him to dance") | ALREADY BUILT. Type !dance in chat! |
+| something chat picked is live | NOW LIVE, what it is, and what to type |
+
+"Live" is said by the service for an ability that's built (below), and by the page when the host marks
+a pick as built in `sidebar.json` (`"building": { "title": "…", "state": "built" }`): once, when it
+changes. The line isn't put over the vote's card, which has the tally down to its foot.
+
+An ability that's built this way (`BUILT` in `config.mjs`: dancing, cheering) **isn't an idea any more**:
+asking for it isn't put on the board, voted on or written up as a brief. One that chat had picked before
+it was built, and that was still waiting, is let go when the service starts: it's marked built (so it's
+never "Building next"), and its brief is moved to `var/chat/briefs/built/`. A summary is checked twice by
+the page like every other line, and an acknowledgement whose summary doesn't pass isn't said.
+
+While it waits for ideas the panel suggests some, three at a time (two for the waterfront, one for the
+avatar) from a bank of thirty-five written by hand (`src/stream/Prompts.js`), the next three every 24
+seconds. Each is something that works typed as it stands (the chat checks put every one through the
+service's rules), each passes the stream's two checks, and none is for something that's built or that
+chat has already picked. They aren't asked of a model: the service's own answers yes or no, and doesn't
+write.
+
 `var/` isn't in git (who voted, the logs, the briefs, the model), and neither are the two files the
 service writes for the page.
 
