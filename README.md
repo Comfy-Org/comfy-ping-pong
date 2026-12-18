@@ -479,9 +479,28 @@ began, so a demo's builds aren't shown as chat's and don't use up the day's cap.
   (`var/chat/needs-matt.json`), not the scoreboard. A few plain rules back the model up (prompt
   injections, links, abuse), and the message is always what's asked *about*, never part of a question.
   The bands are in `config.mjs`.
+- **What chat gets to add** is what comes and goes on a street, and nothing permanent. A thing chat
+  can name is in one of two lists in `server/chat/words.mjs`. `OBJECTS` are chat's, and go on the board
+  as they always did: street musician, jogger, angler, cyclist, pedestrian, food cart, bicycle,
+  umbrella, kite, balloon, dog, cat, seagull, pigeon, pelican, sea lion; kayak, sailboat, ferry,
+  streetcar, wave; puddle, patch of fog, cloud. `FIXTURES` are **Matt's to decide**: fountain, picnic
+  table, bench, planter, tree, palm tree, string of lights, street lamp, bike rack, trash can, mailbox,
+  fire hydrant, bollard. What's really on a pier isn't chat's to change (no made-up fountain on Pier 7).
+  A fixture is still read for what it is, however it's said ("somewhere to sit", "flowers", "lanterns",
+  "street lights", "bike racks", which aren't bicycles), so it isn't dropped or taken for something
+  else: it goes on the "needs Matt" list (`var/chat/needs-matt.json`) once, in fixed words, with
+  `fixture` saying which and `times` how often it's been asked for, and never onto the board, into a
+  vote or into a brief. So does a suggestion that asks for one along with something else ("a bench and
+  some seagulls"). It's put to the model first like any message, so a troll's is dropped and isn't put
+  in front of Matt. To let chat have a thing, move its line from `FIXTURES` to `OBJECTS`; to take one
+  away, move it the other way. An idea for a fixture that was on the board before this was the rule
+  leaves it for Matt's list the next time the service looks (at its start, every twenty seconds, and
+  before every round opens); one that's in a vote that's open is left to the vote, and if it wins it's
+  held for Matt, not built; one that had been picked and was waiting to be built is held, and its brief
+  is moved to `var/chat/briefs/held/` (nothing is deleted).
 - **The backlog** (`public/stream/ideas.json`, source "chat") puts like with like by what's meant, not
-  by the words: "add a bench by the Ferry Building" and "somewhere to sit near the clock tower" are one
-  idea with two people behind it. That's done in three steps. A suggestion is put into fixed parts, a
+  by the words: "add a street musician by the Ferry Building" and "how about a busker near the clock
+  tower" are one idea with two people behind it. That's done in three steps. A suggestion is put into fixed parts, a
   thing and a place from the lists in `words.mjs` ("gulls", "sea birds" and "seagulls" are all seagulls;
   "the promenade" is the Embarcadero), and the same thing in the same place is the same idea. Failing
   that, two suggestions whose words are mostly the same are. Failing that, for a suggestion with no
@@ -527,7 +546,7 @@ began, so a demo's builds aren't shown as chat's and don't use up the day's cap.
 - **The winner** is built without asking only if it passes all of: inside the fixed map (the building's
   block, and the Embarcadero from the Ferry Building to Pier 39; no more map), deletes nothing, puts none
   of chat's words on a sign or a wall, no real people, logos or brands; and it can be written from the
-  fixed parts; and today's cap (3, `CHAT_AUTOBUILD_CAP` or `--cap=`) isn't reached; and
+  fixed parts; and it isn't for a permanent fixture (above); and today's cap (3, `CHAT_AUTOBUILD_CAP` or `--cap=`) isn't reached; and
   `var/chat/PAUSE` isn't there (`touch` it to stop auto-builds, remove it to allow them). Anything else
   goes to "needs Matt" with the reasons.
 - **"Built"** means a brief in `var/chat/briefs/` and a line in `var/chat/auto-builds.jsonl`. The brief
@@ -597,9 +616,14 @@ the page like every other line, and an acknowledgement whose summary doesn't pas
 
 While it waits for ideas the panel suggests some, three at a time (two for the waterfront, one for the
 avatar) from a bank of thirty-five written by hand (`src/stream/Prompts.js`), the next three every 24
-seconds. Each is something that works typed as it stands (the chat checks put every one through the
-service's rules), each passes the stream's two checks, and none is for something that's built or that
-chat has already picked. They aren't asked of a model: the service's own answers yes or no, and doesn't
+seconds. Each is something that works typed as it stands, so each is an asking ("add gulls on Pier 7",
+"teach the avatar to juggle": the decision model takes a bare "gulls on Pier 7" for chatter). The chat
+checks and the stream checks put every one through the service's rules (an idea, and not one for Matt's
+list), and the chat checks put every one to the model itself, as shown and in small letters. So none
+asks for anything permanent: they're street life, boats and streetcars, the weather, and abilities.
+(None is about pelicans: the model flags the word as offensive whatever's said of them, so a suggestion
+for pelicans is dropped for now.) Each passes the stream's two checks, and none is for something that's
+built or that chat has already picked. They aren't asked of a model: the service's own answers yes or no, and doesn't
 write.
 
 `var/` isn't in git (who voted, the logs, the briefs, the model), and neither are the two files the

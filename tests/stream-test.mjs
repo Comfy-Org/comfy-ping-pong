@@ -62,6 +62,8 @@ import { Music, Shuffle, files as musicFiles, listed as musicListed, control as 
 import { MAINTENANCE_URL, BRB, BRB_MOST, BRB_WORDS, readMaintenance, headlineOf, forcedBy } from '../src/stream/Maintenance.js';
 import { EMOTES, EMOTE, ACK, ACK_SAYS, emoteOf, builtAs, readAction, readCommands, readAcks } from '../src/stream/Emotes.js';
 import { PROMPTS, PROMPT_BANK, pool as promptPool, trio as promptTrio, done as promptDone } from '../src/stream/Prompts.js';
+import { present as chatPresent, fixed as chatFixed } from '../server/chat/ideas.mjs';
+import { FIXTURES as CHAT_FIXTURES, OBJECTS as CHAT_OBJECTS } from '../server/chat/words.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -178,7 +180,7 @@ if (!skip.includes('files')) {
     plain.join(', '),
   );
   // What mustn't be up there, whoever wrote it: an address, a door's number, anything of upstairs.
-  const never = ['Add a bench outside 201 Spear St', 'Bench at 201 Spear', '201 Spear lobby', 'New sign at 1 Market St', 'Ping pong table in the 17th floor office', 'A bench by the elevator', 'The 17th floor', 'Desks in the office', 'Reception sofa upstairs', 'Lanterns at 88 Howard'];
+  const never = ['Add a dog outside 201 Spear St', 'Dog at 201 Spear', '201 Spear lobby', 'New sign at 1 Market St', 'Ping pong table in the 17th floor office', 'A dog by the elevator', 'The 17th floor', 'Desks in the office', 'Reception sofa upstairs', 'Lanterns at 88 Howard'];
   const let_ = never.filter((t) => upNext({ picked: t, listed: [] }).length || upNext({ listed: [t] }).length || queueLine(t) || queuePass(t));
   check(`[privacy] a line with an address, a door's number or anything of upstairs in it never gets into "Building next", as chat's pick or as the host's: it's left out, not rewritten (${never.length} tried)`, let_.length === 0 && queueLine('Avatar dance') === 'Avatar dance' && queueLine('Seagulls at Pier 7') === 'Seagulls at Pier 7', J(let_));
   const hosts = upNext({ picked: 'Teach the avatar to dance', listed: ['Pier 39 entrance', '201 Spear lobby', 'the 17th floor office', 'Elevator doors', 'Spear St entrance', "Matt's desk", 'Ferry Building clock tower', 'Pier 7 boardwalk', 7, null], building: 'Pier 35 railings' });
@@ -675,9 +677,9 @@ if (!skip.includes('files')) {
     // What the service has taken note of.
     const k = (o) => ({ id: `k${Math.random().toString(36).slice(2, 9)}`, at, ...o });
     const acks = (...list) => readAcks({ updated: plus(3), acks: list });
-    const said = acks(k({ kind: 'queued', summary: 'Seagulls at Pier 7' }), k({ kind: 'backed', summary: 'Bench at the Ferry Building' }), k({ kind: 'built', cmd: 'dance' }), k({ kind: 'live', summary: 'Avatar dance', cmd: 'dance' }), k({ kind: 'live', summary: 'Seagulls at Pier 7' }), k({ kind: 'built', cmd: 'cheer' }));
-    check(`[acks] what the service has taken note of is said in fixed words: "Added to the next vote" and the idea; "One more vote of support"; "Already built" and "Type !dance in chat!"; "Now live" and what it is`, J(said.map((x) => [x.kind, x.tag, x.text])) === J([['queued', 'Added to the next vote', 'Seagulls at Pier 7'], ['backed', 'One more vote of support', 'Bench at the Ferry Building'], ['built', 'Already built', 'Type !dance in chat!'], ['live', "Now live · chat's pick", 'Avatar dance. Type !dance in chat!'], ['live', "Now live · chat's pick", 'Seagulls at Pier 7'], ['built', 'Already built', 'Type !cheer in chat!']]) && said.every((x) => x.age === 3), J(said.map((x) => [x.tag, x.text])));
-    const never = ['Bench outside 201 Spear St', 'Add a bench at 1 Market St', 'Ping pong in the 17th floor office', 'A plant by the elevator', '@pier_pal wants a bench', 'pier_pal: add a bench', 'BayBridge_Bea asked for gulls', 'visit twitch.tv/freefollowers', 'Bench at the Ferry Building <b>', 'x'.repeat(80), '', 7, null];
+    const said = acks(k({ kind: 'queued', summary: 'Seagulls at Pier 7' }), k({ kind: 'backed', summary: 'Dog at the Ferry Building' }), k({ kind: 'built', cmd: 'dance' }), k({ kind: 'live', summary: 'Avatar dance', cmd: 'dance' }), k({ kind: 'live', summary: 'Seagulls at Pier 7' }), k({ kind: 'built', cmd: 'cheer' }));
+    check(`[acks] what the service has taken note of is said in fixed words: "Added to the next vote" and the idea; "One more vote of support"; "Already built" and "Type !dance in chat!"; "Now live" and what it is`, J(said.map((x) => [x.kind, x.tag, x.text])) === J([['queued', 'Added to the next vote', 'Seagulls at Pier 7'], ['backed', 'One more vote of support', 'Dog at the Ferry Building'], ['built', 'Already built', 'Type !dance in chat!'], ['live', "Now live · chat's pick", 'Avatar dance. Type !dance in chat!'], ['live', "Now live · chat's pick", 'Seagulls at Pier 7'], ['built', 'Already built', 'Type !cheer in chat!']]) && said.every((x) => x.age === 3), J(said.map((x) => [x.tag, x.text])));
+    const never = ['Dog outside 201 Spear St', 'Add a dog at 1 Market St', 'Ping pong in the 17th floor office', 'A plant by the elevator', '@pier_pal wants a dog', 'pier_pal: add a dog', 'BayBridge_Bea asked for gulls', 'visit twitch.tv/freefollowers', 'Dog at the Ferry Building <b>', 'x'.repeat(80), '', 7, null];
     const let_ = never.flatMap((summary) => [acks(k({ kind: 'queued', summary })), acks(k({ kind: 'backed', summary })), acks(k({ kind: 'live', summary })), acks(k({ kind: 'live', summary, cmd: 'dance' }))]).flat();
     check(`[privacy] a summary with an address, a number, anything of upstairs, somebody's handle, a link or markup in it is never said: that acknowledgement is left out, not rewritten (${never.length} tried, each four ways)`, let_.length === 0, J(let_.map((x) => x.text)));
     const odd = acks(k({ kind: 'thanks', summary: 'Seagulls at Pier 7' }), k({ kind: 'built' }), k({ kind: 'built', cmd: 'wave' }), k({ kind: 'queued' }), k({ kind: 'queued', summary: 'Avatar dance' }), k({ kind: 'backed', summary: 'Cheer emote' }), { kind: 'queued', summary: 'Seagulls at Pier 7', at }, { id: 'k1', kind: 'queued', summary: 'Seagulls at Pier 7' }, null, 'built', k({ kind: 'toString', summary: 'Pier 7' }));
@@ -685,7 +687,7 @@ if (!skip.includes('files')) {
     const twice = acks({ id: 'k7', kind: 'built', cmd: 'dance', at }, { id: 'k7', kind: 'built', cmd: 'dance', at });
     check(`[acks] one of a kind the page doesn't know, with nothing to say, with no id or time, or that's old news, isn't said; nor that something built already is "in the running" (a dance, from a service that didn't know); nor the same one twice`, odd.length === 0 && stale.length === 0 && twice.length === 1 && readAcks(null).length === 0 && readAcks({ updated: at, acks: 'built' }).length === 0, J([odd, stale, twice.length]));
     check(`[acks] its words are short enough for the panel, and none says a name`, Object.values(ACK_SAYS).every((t) => t.length <= 26 && queueLine(t.replace(/[·’']/g, ' ').replace(/\s+/g, ' '), 40) !== '') && ACK.show >= 5 && ACK.show <= 10, J(ACK_SAYS));
-    check(`[emote] something to build that's really an emote the avatar has is known for it: the service's own words for it, or anything that says it of the avatar; not a thing for the waterfront with the word in it`, builtAs('Teach the avatar to dance') === EMOTES.dance && builtAs('Avatar dance') === EMOTES.dance && builtAs('teach him to dance') === EMOTES.dance && builtAs('Cheer emote') === EMOTES.cheer && builtAs('a dance floor at Pier 39') === null && builtAs('Avatar juggling') === null && builtAs('Add a bench at the Ferry Building') === null && builtAs('') === null && builtAs(null) === null);
+    check(`[emote] something to build that's really an emote the avatar has is known for it: the service's own words for it, or anything that says it of the avatar; not a thing for the waterfront with the word in it`, builtAs('Teach the avatar to dance') === EMOTES.dance && builtAs('Avatar dance') === EMOTES.dance && builtAs('teach him to dance') === EMOTES.dance && builtAs('Cheer emote') === EMOTES.cheer && builtAs('a dance floor at Pier 39') === null && builtAs('Avatar juggling') === null && builtAs('Add a dog at the Ferry Building') === null && builtAs('') === null && builtAs(null) === null);
   }
 
   // ---- What the panel suggests. (No browser.)
@@ -693,11 +695,19 @@ if (!skip.includes('files')) {
     const all = [...PROMPT_BANK.details, ...PROMPT_BANK.abilities];
     const from = promptPool();
     const says = all.map((p) => p.say);
-    check(`[prompts] the panel's suggestions are a bank of them (${PROMPT_BANK.details.length} for the waterfront, ${PROMPT_BANK.abilities.length} for the avatar), not three written into the page`, all.length >= 24 && PROMPT_BANK.details.length >= 16 && PROMPT_BANK.abilities.length >= 8 && new Set(says).size === says.length && from.details.length === PROMPT_BANK.details.length && from.abilities.length === PROMPT_BANK.abilities.length && !/teach him to dance|\['a bench by the Ferry Building'/.test(readFileSync(path.join(ROOT, 'src/stream/Overlay.js'), 'utf8')), `${all.length}`);
+    check(`[prompts] the panel's suggestions are a bank of them (${PROMPT_BANK.details.length} for the waterfront, ${PROMPT_BANK.abilities.length} for the avatar), not three written into the page`, all.length >= 24 && PROMPT_BANK.details.length >= 16 && PROMPT_BANK.abilities.length >= 8 && new Set(says).size === says.length && from.details.length === PROMPT_BANK.details.length && from.abilities.length === PROMPT_BANK.abilities.length && !/teach him to dance|\['(?:a bench by the Ferry Building|add a ferry at Alcatraz Landing)'/.test(readFileSync(path.join(ROOT, 'src/stream/Overlay.js'), 'utf8')), `${all.length}`);
     check(`[prompts] "teach him to dance" is gone: nothing that's built is suggested (no dancing, no cheering)`, !says.some((t) => /danc|cheer|floss|boogie/i.test(t)) && all.every((p) => !builtAs(p.say) && !promptDone(p)) && promptDone({ say: 'teach the avatar to dance', has: ['dance'] }) && promptDone({ say: 'teach him to dance', has: [] }) && J(promptPool({ bank: { details: [], abilities: [{ say: 'teach the avatar to dance', has: ['dance'] }, { say: 'add a cheer emote', has: ['cheer'] }, { say: 'teach the avatar to juggle', has: ['juggle'] }] } }).abilities) === J(['teach the avatar to juggle']), J(says.filter((t) => builtAs(t))));
     const failing = says.filter((t) => queueLine(t, PROMPTS.most) !== t || !checked(t).ok || addressed(t) || upstairs(t) || /\d/.test(t.replace(/\bPier \d{1,2}\b/g, '')) || t.length > PROMPTS.most);
     check(`[privacy] every suggestion passes the stream's two checks as it stands: a public place on the waterfront or the avatar, no address, no number but a pier's, nothing of indoors`, failing.length === 0, J(failing));
-    const unfit = { details: [{ say: 'a bench outside 201 Spear St', has: ['bench'] }, { say: 'a plant in the 17th floor office', has: ['plant'] }, { say: 'a statue by the elevator', has: ['statue'] }, { say: 'gulls on Pier 7', has: ['seagull', 'pier 7'] }, { say: 7, has: [] }, null, { say: 'a kite over Rudy Park' }], abilities: [{ say: 'teach the avatar to juggle upstairs', has: ['juggle'] }] };
+    // And each is one the chat service takes (server/chat: its rules alone, no model): the panel doesn't ask for what would be turned away.
+    const turned = all.filter((p) => {
+      const s = chatPresent(p.say);
+      return !!s.review || !!s.fixture || !s.canon || !chatFixed(p.say) || !p.has.every((h) => s.title.toLowerCase().includes(h));
+    });
+    const permanent = says.filter((t) => CHAT_FIXTURES.some(([, , re]) => re.test(t.toLowerCase())));
+    const street = new Set(CHAT_OBJECTS.map((o) => o[0]));
+    check(`[prompts] all ${all.length} are taken by the chat service as they stand: each an idea in its fixed parts (what comes and goes on the waterfront, or an ability), and none for Matt's list. Nothing permanent is suggested: no bench, string lights, palm trees, fountain, picnic tables, bike racks, flowers or lanterns. And each is an asking ("add …", "teach the avatar …"), which is what the service's model takes for a suggestion`, all.length >= 32 && all.length <= 38 && PROMPT_BANK.details.every((p) => /^add /.test(p.say)) && PROMPT_BANK.abilities.every((p) => /^(?:add|teach|let|make) /.test(p.say)) && turned.length === 0 && permanent.length === 0 && PROMPT_BANK.details.every((p) => street.has(chatPresent(p.say).canon?.object)) && chatPresent('a bench by the Ferry Building').fixture?.[0] === 'bench' && !!chatPresent('a fountain in Harry Bridges Plaza').review, J({ turned: turned.map((p) => p.say), permanent }));
+    const unfit = { details: [{ say: 'a dog outside 201 Spear St', has: ['dog'] }, { say: 'a plant in the 17th floor office', has: ['plant'] }, { say: 'a statue by the elevator', has: ['statue'] }, { say: 'gulls on Pier 7', has: ['seagull', 'pier 7'] }, { say: 7, has: [] }, null, { say: 'a kite over Rudy Park' }], abilities: [{ say: 'teach the avatar to juggle upstairs', has: ['juggle'] }] };
     check(`[privacy] one that didn't pass would be left out, not rewritten`, J(promptPool({ bank: unfit })) === J({ details: ['gulls on Pier 7'], abilities: [] }), J(promptPool({ bank: unfit })));
     const turns = Array.from({ length: 40 }, (_, n) => promptTrio(from, n));
     const kinds = (t) => [t.filter((x) => from.details.includes(x)).length, t.filter((x) => from.abilities.includes(x)).length];
@@ -706,8 +716,8 @@ if (!skip.includes('files')) {
     const again = turns.findIndex((t, i) => i > 0 && J(t) === J(turns[0]));
     check(`[prompts] and they rotate: each turn is three others, every one in the bank has its turn, and the same three don't come round together for a long while (${again < 0 ? 'not in 40 turns' : `${again} turns`})`, turns.every((t, i) => i === 0 || !t.some((x) => turns[i - 1].includes(x))) && seen.size === all.length && (again < 0 || again >= 12), `${seen.size} of ${all.length}`);
     check(`[prompts] three are up for about half a minute (${PROMPTS.every} s), with a fade between`, PROMPTS.every >= 20 && PROMPTS.every <= 30 && PROMPTS.fade > 0.2 && PROMPTS.fade < 1);
-    const taken = promptPool({ built: ['Add a bench at the Ferry Building', 'Teach the avatar to juggle', 'Add a few seagulls at Pier 7', null, 7] });
-    check(`[prompts] what chat has picked already, built or waiting to be, isn't suggested again: with the bench, the gulls and juggling picked, those three are out and the rest stay`, !taken.details.includes('a bench by the Ferry Building') && !taken.details.includes('gulls on Pier 7') && !taken.abilities.includes('teach the avatar to juggle') && taken.details.length === from.details.length - 2 && taken.abilities.length === from.abilities.length - 1 && taken.details.includes('a streetcar at the Ferry Building') && taken.details.includes('fog rolling over Pier 7'), J([taken.details.length, taken.abilities.length]));
+    const taken = promptPool({ built: ['Add a streetcar at the Ferry Building', 'Teach the avatar to juggle', 'Add a few seagulls at Pier 7', null, 7] });
+    check(`[prompts] what chat has picked already, built or waiting to be, isn't suggested again: with the streetcar, the gulls and juggling picked, those three are out and the rest stay`, from.details.includes('add a streetcar at the Ferry Building') && from.details.includes('add gulls on Pier 7') && !taken.details.includes('add a streetcar at the Ferry Building') && !taken.details.includes('add gulls on Pier 7') && !taken.abilities.includes('teach the avatar to juggle') && taken.details.length === from.details.length - 2 && taken.abilities.length === from.abilities.length - 1 && taken.details.includes('add clouds over the Ferry Building') && taken.details.includes('add fog rolling over Pier 7'), J([taken.details.length, taken.abilities.length]));
     check(`[prompts] with few left to go round there are fewer up, and with none, none`, J(promptTrio({ details: ['a'], abilities: [] }, 3)) === J(['a']) && J(promptTrio({ details: [], abilities: [] }, 1)) === '[]' && promptTrio({ details: ['a', 'b', 'c'], abilities: ['x'] }, 1).length === 3 && promptTrio(from, -4).length === 3 && promptTrio(from, NaN).length === 3);
     const pure = ['Emotes.js', 'Prompts.js'].map((f) => readFileSync(path.join(ROOT, 'src/stream', f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''));
     check(`[prompts] nothing is asked of a model or of anywhere else for them: the bank is in the page's own code`, pure.every((src) => !/fetch\(|XMLHttpRequest|WebSocket|https?:\/\//.test(src)));
@@ -2075,7 +2085,7 @@ if (!skip.includes('chat')) {
   const board = [
     { id: 'c2', title: 'Add a few seagulls at Pier 7', source: 'chat', points: 7, supporters: 3, votes: 4, user: NAMES[0] },
     { id: 'c3', title: 'Add a patch of fog at the Ferry Building', source: 'chat', points: 4, supporters: 2, votes: 2 },
-    { id: 'c4', title: 'Add a bench outside 201 Spear St', source: 'chat', points: 3, supporters: 3, votes: 0 },
+    { id: 'c4', title: 'Add a dog outside 201 Spear St', source: 'chat', points: 3, supporters: 3, votes: 0 },
     { id: 'c5', title: 'Add a ping pong table in the 17th floor office', source: 'chat', points: 3, supporters: 3, votes: 0 },
     { id: 'c6', title: 'Add a food cart by the bocce courts', source: 'chat', points: 2, supporters: 2, votes: 0 },
     { id: 'c7', title: 'Add a red kite at Pier 7', source: 'chat', points: 1, supporters: 1, votes: 0 },
@@ -2087,7 +2097,7 @@ if (!skip.includes('chat')) {
   const voteFile = () => json({ updated: new Date(T0 + chat.tick * 1000).toISOString(), round: chat.round && { ...chat.round, ends: new Date(T0 + chat.tick * 1000 + 42e3).toISOString(), voters: { [NAMES[1]]: 2 } } });
   const options = (a, b, c) => [
     { n: 1, title: 'Add a few seagulls at Pier 7', votes: a },
-    { n: 2, title: 'Add a bench outside 201 Spear St', votes: b },
+    { n: 2, title: 'Add a dog outside 201 Spear St', votes: b },
     { n: 3, title: 'Add a ping pong table in the 17th floor office', votes: c, user: NAMES[1] },
   ];
   let t = await open('stream=1&pace=brisk&from=pier-9', { routes: { '**/stream/ideas.json': ideasFile, '**/stream/vote.json': voteFile } });
@@ -2105,7 +2115,7 @@ if (!skip.includes('chat')) {
   const up = p.ideas.filter((i) => !i.hidden);
   check(`[chat] the leaderboard: chat's ideas, the most behind them first, each with its points; as many as there's room for whole (${up.length} of ${p.ideas.length}), no title cut short`, p.card === 'board' && p.on.join() === 'board' && p.head === "Chat's ideas" && p.ideas.length === 5 && up.length >= 3 && p.ideas.slice(0, up.length).every((i) => !i.hidden) && p.over <= 1 && p.ideas[0].title === 'Add a few seagulls at Pier 7' && p.ideas[0].count === 7 && p.ideas.every((i, k) => k === 0 || i.count <= p.ideas[k - 1].count) && /14 ideas so far/.test(p.foot) && /Next vote in \d:\d\d/.test(p.foot), JSON.stringify({ card: p.card, ideas: p.ideas.map((i) => [i.title, i.count, i.hidden]), foot: p.foot, over: p.over }));
   check(`[chat] it reads at 1080p and at a phone's width: nothing smaller than 1.7 hundredths of the frame (${(1.7 * 19.2).toFixed(0)}px of 1080p), and nothing outside the panel`, p.smallest >= 1.7 && p.inside, JSON.stringify({ smallest: +p.smallest.toFixed(2), inside: p.inside }));
-  check(`[privacy] an idea with an address in it is shown without the number, and one about upstairs isn't shown`, up.some((i) => i.title === discreet('Add a bench outside 201 Spear St')) && !/\b201\b|17th|ping pong|office/i.test(p.every) && addresses({ page: p.every, drawn: [], said: '' }).length === 0, JSON.stringify(p.ideas.map((i) => i.title)));
+  check(`[privacy] an idea with an address in it is shown without the number, and one about upstairs isn't shown`, up.some((i) => i.title === discreet('Add a dog outside 201 Spear St')) && !/\b201\b|17th|ping pong|office/i.test(p.every) && addresses({ page: p.every, drawn: [], said: '' }).length === 0, JSON.stringify(p.ideas.map((i) => i.title)));
   if (SHOTS) await shot(page, 7, 'chat-board');
   // And round to how it's done.
   p = await untilPanel(page, (x) => (seen.includes(x.card) || seen.push(x.card), x.card === 'how' && x.seen > 0.95), 30);
@@ -2121,7 +2131,7 @@ if (!skip.includes('chat')) {
   check(`[chat] with the tally as it stands, the one ahead marked, and the time left`, p.options.map((o) => o.count).join() === '2,1,0' && p.options[0].lead && !p.options[1].lead && p.options[0].bar === 100 && p.options[1].bar === 50 && /^3 votes so far\. 0:[0-4]\d left$/.test(p.foot), JSON.stringify({ options: p.options, foot: p.foot }));
   s = await look(page);
   check(`[pill] the clock says the vote's closing, how long is left and what to type: "VOTE CLOSING 0:4x · !1 !2 !3", marked for its last minutes; the vote's card is pinned, and what's up next keeps clear of the longer clock`, /^VOTE CLOSING 0:[34]\d · !1 !2 !3$/.test(s.pill.text) && s.pill.seen && s.pill.closing && s.o.pill.form === 'vote' && s.o.pill.options === '!1 !2 !3' && s.o.pill.closing && s.o.votePinned && within(s) && s.banner.items.length >= 1 && s.pill.type >= W * 0.017 - 0.05, JSON.stringify({ pill: s.pill, state: s.o.pill, pinned: s.o.votePinned, strip: s.banner.items }));
-  check(`[privacy] an option with an address is shown without it; one about upstairs is only "Idea 3"`, p.options[1].title === discreet('Add a bench outside 201 Spear St') && p.options[2].title === 'Idea 3' && !/\b201\b|17th|ping pong/i.test(p.every), JSON.stringify(p.options.map((o) => o.title)));
+  check(`[privacy] an option with an address is shown without it; one about upstairs is only "Idea 3"`, p.options[1].title === discreet('Add a dog outside 201 Spear St') && p.options[2].title === 'Idea 3' && !/\b201\b|17th|ping pong/i.test(p.every), JSON.stringify(p.options.map((o) => o.title)));
   chat.round = { ...chat.round, options: options(4, 9, 2), total: 15 };
   const asked = Date.now();
   p = await untilPanel(page, (x) => x.options[1]?.count === 9, 10, 50);
@@ -2140,8 +2150,8 @@ if (!skip.includes('chat')) {
 
   // It closes.
   chat.round = { ...chat.round, state: 'closed', winner: 2, outcome: 'building' };
-  chat.picked = { title: 'Add a bench outside 201 Spear St', state: 'queued', votes: 9, total: 15, round: 3, at: new Date(T0).toISOString() };
-  chat.built = [{ title: 'Add a few wooden benches at Pier 39', at: new Date(T0 - 3600e3).toISOString(), votes: 5, total: 9 }];
+  chat.picked = { title: 'Add a dog outside 201 Spear St', state: 'queued', votes: 9, total: 15, round: 3, at: new Date(T0).toISOString() };
+  chat.built = [{ title: 'Add a few small dogs at Pier 39', at: new Date(T0 - 3600e3).toISOString(), votes: 5, total: 9 }];
   p = await untilPanel(page, (x) => x.head === 'Chat picked', 10, 50);
   check(`[chat] the vote closes: what chat picked, with how many votes, and that it's queued to be built`, p.card === 'vote' && p.head === 'Chat picked' && p.sub === '9 votes of 15' && p.options[1].lead && p.foot === 'Queued for the builder' && !p.voting, JSON.stringify({ head: p.head, sub: p.sub, foot: p.foot }));
   s = await until(page, (x) => x.o.pill.form === 'next', 5, 100);
@@ -2151,7 +2161,7 @@ if (!skip.includes('chat')) {
   s = await look(page);
   // ("Building now", as the settings have it: here, their defaults.)
   const building = (x) => !x.top.won && x.top.tag === 'BUILDING NOW' && x.top.title === SIDEBAR_DEFAULTS.building.label && x.top.note === SIDEBAR_DEFAULTS.building.status && !!x.top.box && !/WON CHAT VOTE|QUEUED FOR CODEX|HOST OK/.test(x.every);
-  check(`[privacy] a pick with a door's number in it isn't in "Building next" at all (a line the rules would have to rewrite is left out of the strip), and the number is nowhere on the page`, s.o.queue.items.length >= 1 && s.o.queue.items.every((i) => i.from === 'pass') && !/201|Spear|bench/i.test(s.banner.text) && addresses({ page: s.banner.text, drawn: [], said: '' }).length === 0 && !/\b201\b/.test(top.every), JSON.stringify({ strip: s.banner.text, queue: s.o.queue.items }));
+  check(`[privacy] a pick with a door's number in it isn't in "Building next" at all (a line the rules would have to rewrite is left out of the strip), and the number is nowhere on the page`, s.o.queue.items.length >= 1 && s.o.queue.items.every((i) => i.from === 'pass') && !/201|Spear|dog/i.test(s.banner.text) && addresses({ page: s.banner.text, drawn: [], said: '' }).length === 0 && !/\b201\b/.test(top.every), JSON.stringify({ strip: s.banner.text, queue: s.o.queue.items }));
   check(`[building] and what chat picked doesn't take the top of the panel: that's "BUILDING NOW" still, with what's being worked on, as it was before the vote`, building(top) && top.smallest >= 1.7 && stacked(top), JSON.stringify(top.top));
   // A winner that can be shown as it is.
   chat.picked = { title: 'Add a few seagulls at Pier 7', summary: 'Seagulls at Pier 7', state: 'queued', votes: 9, total: 15, round: 3, at: new Date(T0 + chat.tick * 1000).toISOString() };
@@ -2167,7 +2177,7 @@ if (!skip.includes('chat')) {
   p = await untilPanel(page, (x) => (round2.includes(x.card) || round2.push(x.card), round2.includes('board') && round2.includes('how') && round2.includes('changed')), 40);
   top = await bar(page);
   s = await look(page);
-  check(`[chat] then the cards go round again (there's no card for what chat picked: it's first in the strip, all the while, and "Building now" is what's being built)`, round2.includes('board') && round2.includes('how') && round2.includes('changed') && !round2.includes('now') && building(top) && s.banner.items[0] === 'Seagulls at Pier 7 (from chat)' && !/Add a few wooden benches at Pier 39/.test(top.every), JSON.stringify({ round2, top: top.top, strip: s.banner.items }));
+  check(`[chat] then the cards go round again (there's no card for what chat picked: it's first in the strip, all the while, and "Building now" is what's being built)`, round2.includes('board') && round2.includes('how') && round2.includes('changed') && !round2.includes('now') && building(top) && s.banner.items[0] === 'Seagulls at Pier 7 (from chat)' && !/Add a few small dogs at Pier 39/.test(top.every), JSON.stringify({ round2, top: top.top, strip: s.banner.items }));
   chat.picked = { ...chat.picked, state: 'held' };
   s = await until(page, (x) => x.o.queue.items.every((i) => i.from === 'pass'), 10, 100);
   top = await bar(page);
@@ -2231,15 +2241,15 @@ if (!skip.includes('ideas')) {
     busy: 0,
     lines: [
       { id: 'c1', summary: 'Seagulls at Pier 7', count: 14 },
-      { id: 'c2', summary: 'Bench at the Ferry Building', count: 6 },
+      { id: 'c2', summary: 'Dog at the Ferry Building', count: 6 },
       { id: 'c3', summary: 'Food cart along the Embarcadero', count: 3 },
-      { id: 'c4', summary: 'Bench outside 201 Spear St', count: 2 },
+      { id: 'c4', summary: 'Dog outside 201 Spear St', count: 2 },
       { id: 'c5', summary: 'Ping pong table in the 17th floor office', count: 2, user: NAMES[0] },
       { id: 'c6', summary: 'Kite at Pier 3', count: 1 },
     ],
     round: { ideas: 37, distinct: 9, filtered: 112 },
   };
-  const MANY = ['Sea lions at Pier 39', 'Planters on Spear St', 'String lights by the bocce courts', 'Street musician in Harry Bridges Plaza', 'Fog at Pier 7', 'Dogs in Rudy Park', 'Pelicans at Pier 1', 'Sailboats', 'Fountain in Harry Bridges Plaza', 'Bike rack outside the Exploratorium', 'Street lamps on Howard St', 'Umbrellas by the bocce courts', 'Kites along the Embarcadero', 'Trees on Steuart St'];
+  const MANY = ['Sea lions at Pier 39', 'Pigeons on Spear St', 'Balloons by the bocce courts', 'Street musician in Harry Bridges Plaza', 'Fog at Pier 7', 'Dogs in Rudy Park', 'Pelicans at Pier 1', 'Sailboats', 'Streetcar in Harry Bridges Plaza', 'Food cart outside the Exploratorium', 'Puddles on Howard St', 'Umbrellas by the bocce courts', 'Kites along the Embarcadero', 'Cyclists on Steuart St'];
   const ideasFile = () => {
     chat.tick++;
     if (chat.busy) {
@@ -2312,10 +2322,10 @@ if (!skip.includes('ideas')) {
   await page.evaluate(() => stream.overlay.pin('feed'));
   let f = await feed(page);
   check(`[ideas] at the top, the round's numbers: ideas this round, distinct, filtered out`, JSON.stringify(f.figures) === JSON.stringify([['37', 'ideas this round'], ['9', 'distinct'], ['112', 'filtered out']]), JSON.stringify(f.figures));
-  check(`[ideas] then a line an idea, in the service's words, with how many are behind it once it's more than one ("Seagulls at Pier 7 ×14")`, f.rows.map((r) => `${r.line} ${r.times}`.trim()).join('|') === `Seagulls at Pier 7 ×14|Bench at the Ferry Building ×6|Food cart along the Embarcadero ×3|${discreet('Bench outside 201 Spear St')} ×2|Kite at Pier 3`, JSON.stringify(f.rows.map((r) => `${r.line} ${r.times}`.trim())));
+  check(`[ideas] then a line an idea, in the service's words, with how many are behind it once it's more than one ("Seagulls at Pier 7 ×14")`, f.rows.map((r) => `${r.line} ${r.times}`.trim()).join('|') === `Seagulls at Pier 7 ×14|Dog at the Ferry Building ×6|Food cart along the Embarcadero ×3|${discreet('Dog outside 201 Spear St')} ×2|Kite at Pier 3`, JSON.stringify(f.rows.map((r) => `${r.line} ${r.times}`.trim())));
   check(`[ideas] the foot says where they go, and when`, /^The top three go to a vote\. Next in \d:\d\d$/.test(p.foot), p.foot);
   check(`[ideas] it reads at 1080p: nothing smaller than 1.7 hundredths of the frame (${(1.7 * 19.2).toFixed(0)}px of 1080p), all of it inside the panel, every line whole`, p.smallest >= 1.7 && p.inside && f.rows.every((r) => r.whole && r.seen === 1), JSON.stringify({ smallest: +p.smallest.toFixed(2), inside: p.inside, rows: f.rows.map((r) => r.h) }));
-  check(`[privacy] a line with an address in it is shown without the number, and one about upstairs isn't shown at all`, f.rows.some((r) => r.line === discreet('Bench outside 201 Spear St')) && !/\b201\b|17th|ping pong|office/i.test(p.every) && addresses({ page: p.every, drawn: [], said: '' }).length === 0, JSON.stringify(f.rows.map((r) => r.line)));
+  check(`[privacy] a line with an address in it is shown without the number, and one about upstairs isn't shown at all`, f.rows.some((r) => r.line === discreet('Dog outside 201 Spear St')) && !/\b201\b|17th|ping pong|office/i.test(p.every) && addresses({ page: p.every, drawn: [], said: '' }).length === 0, JSON.stringify(f.rows.map((r) => r.line)));
   check(`[privacy] no chat username on the screen, and nothing anyone typed: the lines and the counts are all there is`, NAMES.every((n) => !p.every.includes(n)) && TYPED.every((x) => !p.every.includes(x)) && !/viewer|@\w/.test(p.text), p.text.slice(0, 160));
   if (SHOTS) await shot(page, 8, 'ideas-coming-in');
 
@@ -2324,7 +2334,7 @@ if (!skip.includes('ideas')) {
   chat.round = { ideas: 40, distinct: 9, filtered: 118 };
   const asked = Date.now();
   f = await untilFeed(page, (x) => x.rows[1]?.times === '×9', 10, 40);
-  check(`[ideas] it's live: more behind an idea and its count changes where it is, within a couple of seconds, no reload`, f.rows[1].line === 'Bench at the Ferry Building' && f.rows[1].times === '×9' && f.rows[0].line === 'Seagulls at Pier 7' && f.rows.length === 5 && Date.now() - asked < 4000, JSON.stringify({ rows: f.rows.map((r) => r.times), ms: Date.now() - asked }));
+  check(`[ideas] it's live: more behind an idea and its count changes where it is, within a couple of seconds, no reload`, f.rows[1].line === 'Dog at the Ferry Building' && f.rows[1].times === '×9' && f.rows[0].line === 'Seagulls at Pier 7' && f.rows.length === 5 && Date.now() - asked < 4000, JSON.stringify({ rows: f.rows.map((r) => r.times), ms: Date.now() - asked }));
   f = await untilFeed(page, (x) => x.figures[0][0] === '40', 5, 40);
   check(`[ideas] (the count that went up is marked for a moment, and no other) and so do the numbers at the top`, f.marks.join() === '0,1,0,0,0' && f.figures.map((x) => x[0]).join() === '40,9,118', JSON.stringify({ marks: f.marks, figures: f.figures }));
 
@@ -2415,13 +2425,13 @@ if (!skip.includes('ideas')) {
   chat.round = { ideas: 1234, distinct: 41, filtered: 20567 };
   chat.lines = [
     { id: 'e1', summary: 'Seagulls at Pier 7', count: 1402 },
-    { id: 'e2', summary: 'Bench outside 1 Market St', count: 3 },
+    { id: 'e2', summary: 'Dog outside 1 Market St', count: 3 },
     { id: 'e3', summary: 'Call 4155550123 for a good time', count: 9 },
-    { id: 'e4', summary: '<b>Benches</b> at the Ferry Building', count: 2 },
+    { id: 'e4', summary: '<b>Dogs</b> at the Ferry Building', count: 2 },
     { id: 'e5', summary: '', count: 5 },
     { id: 'e1', summary: 'Seagulls at Pier 7', count: 99 },
     { summary: 'No id', count: 4 },
-    { id: 'e6', summary: 'Planters and string lights along the Embarcadero', count: 0 },
+    { id: 'e6', summary: 'Kites and fog along the Embarcadero', count: 0 },
   ];
   t = await open('stream=1&pace=brisk', { w: 844, h: 390, routes: { '**/stream/ideas.json': ideasFile, '**/stream/vote.json': noVote } });
   await going(t.page);
@@ -2430,7 +2440,7 @@ if (!skip.includes('ideas')) {
   p = await untilPanel(t.page, (x) => x.card === 'feed' && x.seen > 0.95, 10);
   f = await feed(t.page);
   check(`[ideas] at a phone's width it's the same picture, smaller: all inside the panel, and big numbers have their commas`, p.card === 'feed' && p.smallest >= 1.7 && p.inside && f.figures.map((x) => x[0]).join(' ') === '1,234 41 20,567' && f.rows[0].times === '×1,402', JSON.stringify({ smallest: +p.smallest.toFixed(2), inside: p.inside, figures: f.figures }));
-  check(`[privacy] whatever the file says, a line is plain words: no address, no long number, no markup read as markup, nothing empty, nothing twice`, f.rows.map((r) => r.line).join('|') === `Seagulls at Pier 7|${discreet('Bench outside 1 Market St')}|<b>Benches</b> at the Ferry Building|Planters and string lights along the Embarcadero` && !/\d{3}/.test(f.rows.map((r) => r.line).join(' ')) && (await t.page.evaluate(() => document.querySelectorAll('.so-rows b:not(.so-times)').length)) === 0 && f.rows[3].times === '', JSON.stringify(f.rows.map((r) => [r.line, r.times])));
+  check(`[privacy] whatever the file says, a line is plain words: no address, no long number, no markup read as markup, nothing empty, nothing twice`, f.rows.map((r) => r.line).join('|') === `Seagulls at Pier 7|${discreet('Dog outside 1 Market St')}|<b>Dogs</b> at the Ferry Building|Kites and fog along the Embarcadero` && !/\d{3}/.test(f.rows.map((r) => r.line).join(' ')) && (await t.page.evaluate(() => document.querySelectorAll('.so-rows b:not(.so-times)').length)) === 0 && f.rows[3].times === '', JSON.stringify(f.rows.map((r) => [r.line, r.times])));
   await t.ctx.close();
 }
 
@@ -2458,9 +2468,9 @@ if (!skip.includes('sidebar')) {
   check(`[sidebar] how much of the goal there is, is said plainly: "$0 / $500 mo" ("/mo" is "mo"), with commas in thousands and cents only when there are any`, sums.every(([got, want]) => got === want), S(sums));
   check(`[sidebar] a notice is one line of the host's; "announcement" is read if there's no notice`, readSidebar({ notice: '  Back in\nfive   minutes ' }).notice === 'Back in five minutes' && readSidebar({ announcement: 'Voting at noon' }).notice === 'Voting at noon' && readSidebar({ notice: 'This one', announcement: 'Not this' }).notice === 'This one' && readSidebar({ notice: '   ', announcement: 'This then' }).notice === 'This then' && readSidebar({ notice: 'x'.repeat(400) }).notice.length <= 140);
   const hidden = ['Come up to the 17th floor office', 'Ping pong upstairs at five', 'We are in the elevator'].map((n) => readSidebar({ notice: n, building: { label: n, title: n, status: n }, support: { title: n } }));
-  const numbered = readSidebar({ notice: 'Say hi outside 201 Spear St', building: { label: 'Fixing the doors at 201 Spear St', status: 'Then on to 1 Market St', title: 'Add a bench outside 201 Spear St' }, support: { title: 'Tips to 201 Spear St' } });
-  check(`[privacy] whoever wrote the file: a door number in a notice, a title or a label is taken out before it's shown, and a line about upstairs isn't shown at all`, hidden.every((r) => r.notice === '' && r.building.label === D.building.label && r.building.title === '' && r.building.status === '' && r.support.title === D.support.title) && !/\d/.test(S([numbered.notice, numbered.building, numbered.support.title])) && numbered.notice === discreet('Say hi outside 201 Spear St') && numbered.building.title === discreet('Add a bench outside 201 Spear St') && !addressed(numbered.notice) && !addressed(numbered.building.label), S([numbered.notice, numbered.building, hidden[0].notice]));
-  check(`[sidebar] what's being built can be said by hand: a title (and whether it's building, queued, held or built; "building" unless it says)`, S(readSidebar({ building: { title: 'Add a bench at Pier 7' } }).building) === S({ ...D.building, title: 'Add a bench at Pier 7', state: 'building' }) && ['building', 'queued', 'held', 'built'].every((st) => readSidebar({ building: { title: 'A kite', state: st } }).building.state === st) && readSidebar({ building: { title: 'A kite', state: 'exploded' } }).building.state === 'building' && readSidebar({ building: { state: 'queued' } }).building.state === '' && readSidebar({ building: { title: 'A kite', at: '2026-12-17T19:20:00Z' } }).building.at === '2026-12-17T19:20:00Z' && readSidebar({ building: { title: 'A kite', at: 'teatime' } }).building.at === '' && Object.values(BUILD_STATES).every((t) => /^WON CHAT VOTE • /.test(t)) && BUILD_STATES.building === 'WON CHAT VOTE • BUILDING NOW' && BUILD_STATES.queued === 'WON CHAT VOTE • QUEUED FOR CODEX');
+  const numbered = readSidebar({ notice: 'Say hi outside 201 Spear St', building: { label: 'Fixing the doors at 201 Spear St', status: 'Then on to 1 Market St', title: 'Add a dog outside 201 Spear St' }, support: { title: 'Tips to 201 Spear St' } });
+  check(`[privacy] whoever wrote the file: a door number in a notice, a title or a label is taken out before it's shown, and a line about upstairs isn't shown at all`, hidden.every((r) => r.notice === '' && r.building.label === D.building.label && r.building.title === '' && r.building.status === '' && r.support.title === D.support.title) && !/\d/.test(S([numbered.notice, numbered.building, numbered.support.title])) && numbered.notice === discreet('Say hi outside 201 Spear St') && numbered.building.title === discreet('Add a dog outside 201 Spear St') && !addressed(numbered.notice) && !addressed(numbered.building.label), S([numbered.notice, numbered.building, hidden[0].notice]));
+  check(`[sidebar] what's being built can be said by hand: a title (and whether it's building, queued, held or built; "building" unless it says)`, S(readSidebar({ building: { title: 'Add a dog at Pier 7' } }).building) === S({ ...D.building, title: 'Add a dog at Pier 7', state: 'building' }) && ['building', 'queued', 'held', 'built'].every((st) => readSidebar({ building: { title: 'A kite', state: st } }).building.state === st) && readSidebar({ building: { title: 'A kite', state: 'exploded' } }).building.state === 'building' && readSidebar({ building: { state: 'queued' } }).building.state === '' && readSidebar({ building: { title: 'A kite', at: '2026-12-17T19:20:00Z' } }).building.at === '2026-12-17T19:20:00Z' && readSidebar({ building: { title: 'A kite', at: 'teatime' } }).building.at === '' && Object.values(BUILD_STATES).every((t) => /^WON CHAT VOTE • /.test(t)) && BUILD_STATES.building === 'WON CHAT VOTE • BUILDING NOW' && BUILD_STATES.queued === 'WON CHAT VOTE • QUEUED FOR CODEX');
   // How long is left, said.
   const clocks = [[0, '0:00'], [42, '0:42'], [65, '1:05'], [3599, '59:59'], [3600, '1h 00m'], [3661, '1h 01m'], [7185, '1h 59m'], [7199.9, '1h 59m'], [7200, '2h 00m'], [14400, '4h 00m'], [-5, '0:00'], [NaN, '0:00']].map(([s, want]) => [s, clock(s), want]);
   check(`[timer] a long countdown is said in hours and minutes: "1h 59m", not "119:45"; under an hour it's minutes and seconds as it was`, clocks.every(([, got, want]) => got === want), S(clocks.filter(([, got, want]) => got !== want)));
@@ -2600,9 +2610,9 @@ if (!skip.includes('sidebar')) {
   if (seenCode.read) check(`[qr] which a scanner reads as the new link`, seenCode.read[0] === 'https://example.com/tip', S(seenCode.read));
 
   // What's building, said by hand.
-  file.body = { ...given, building: { title: 'Add a bench outside 201 Spear St', state: 'building', at: '2026-12-17T19:20:00' } };
+  file.body = { ...given, building: { title: 'Add a dog outside 201 Spear St', state: 'building', at: '2026-12-17T19:20:00' } };
   b = await untilBar(page, (x) => x.top.won, 10, 40);
-  check(`[building] the host can say what's being built: its title (no door number), "WON CHAT VOTE • BUILDING NOW", and when it was picked`, b.top.won && b.top.tag === 'WON CHAT VOTE • BUILDING NOW' && b.top.title === discreet('Add a bench outside 201 Spear St') && b.top.note === 'Picked 7:20 pm' && b.state.building.from === 'host' && !/\b201\b/.test(b.every) && stacked(b) && b.clipped.length === 0, S(b.top));
+  check(`[building] the host can say what's being built: its title (no door number), "WON CHAT VOTE • BUILDING NOW", and when it was picked`, b.top.won && b.top.tag === 'WON CHAT VOTE • BUILDING NOW' && b.top.title === discreet('Add a dog outside 201 Spear St') && b.top.note === 'Picked 7:20 pm' && b.state.building.from === 'host' && !/\b201\b/.test(b.every) && stacked(b) && b.clipped.length === 0, S(b.top));
   file.body = { ...given, building: { title: 'Teach the avatar to dance', state: 'queued' } };
   b = await untilBar(page, (x) => /QUEUED/.test(x.top.tag), 10, 40);
   check(`[building] or that it's queued: "WON CHAT VOTE • QUEUED FOR CODEX"`, b.top.tag === 'WON CHAT VOTE • QUEUED FOR CODEX' && b.top.title === 'Teach the avatar to dance' && b.top.note === 'Picked by chat', S(b.top));
@@ -2668,11 +2678,11 @@ if (!skip.includes('sidebar')) {
   svc.ideas = [
     { id: 'c1', title: 'Teach the avatar to dance', source: 'chat', points: 5, supporters: 5, votes: 0 },
     { id: 'c2', title: 'Add a few seagulls at Pier 7', source: 'chat', points: 4, supporters: 4, votes: 0 },
-    { id: 'c3', title: 'Add a bench outside 201 Spear St', source: 'chat', points: 2, supporters: 2, votes: 0 },
+    { id: 'c3', title: 'Add a dog outside 201 Spear St', source: 'chat', points: 2, supporters: 2, votes: 0 },
   ];
   await page.evaluate(() => stream.overlay.pin('board'));
   p = await untilPanel(page, (x) => x.card === 'board' && x.seen > 0.95 && x.ideas.length === 3, 10);
-  check(`[timer] the board says how long till the vote the same way: "Next vote in 59:4x"`, /^3 ideas so far\. Next vote in 59:[34]\d$/.test(p.foot) && p.ideas[0].title === 'Teach the avatar to dance' && p.ideas[2].title === discreet('Add a bench outside 201 Spear St'), p.foot);
+  check(`[timer] the board says how long till the vote the same way: "Next vote in 59:4x"`, /^3 ideas so far\. Next vote in 59:[34]\d$/.test(p.foot) && p.ideas[0].title === 'Teach the avatar to dance' && p.ideas[2].title === discreet('Add a dog outside 201 Spear St'), p.foot);
   svc.next = 3725;
   p = await untilPanel(page, (x) => /1h 0\dm/.test(x.foot), 10, 50);
   svc.next = 3599;
@@ -2684,7 +2694,7 @@ if (!skip.includes('sidebar')) {
   const options = (a, b2, c) => [
     { n: 1, title: 'Teach the avatar to dance', votes: a },
     { n: 2, title: 'Add a few seagulls at Pier 7', votes: b2 },
-    { n: 3, title: 'Add a bench outside 201 Spear St', votes: c },
+    { n: 3, title: 'Add a dog outside 201 Spear St', votes: c },
   ];
   svc.round = { id: 1, state: 'open', opened: new Date(T0).toISOString(), options: options(0, 0, 0), total: 0, winner: null, outcome: null };
   svc.left = 3585;
@@ -2753,11 +2763,11 @@ if (!skip.includes('sidebar')) {
   b = await bar(page);
   tk = await stripOf(page);
   check(`[building] whatever the chat service says of its pick, the top of the panel is the settings' "BUILDING NOW", and only a queued one is next`, building(b) && tk.queue.items.every((i) => i.from === 'pass'), S(b.top));
-  svc.picked = { title: 'Add a bench outside 201 Spear St', state: 'queued', votes: 3, total: 4, round: 1, at: new Date(now()).toISOString() };
+  svc.picked = { title: 'Add a dog outside 201 Spear St', state: 'queued', votes: 3, total: 4, round: 1, at: new Date(now()).toISOString() };
   await sleep(900);
   b = await bar(page);
   tk = await stripOf(page);
-  check(`[privacy] a winner with a door number in it isn't put in "Building next" at all, with the number or without it: the strip has only the waterfront's public places, and the number is nowhere on the page`, building(b) && !/\b201\b/.test(b.every) && addresses({ page: b.every, drawn: [], said: '' }).length === 0 && tk.queue.items.length === after.length && tk.queue.items.every((i) => i.from === 'pass' && queuePass(i.text) === i.text) && !/201|Spear|bench|chat/i.test(tk.words), tk.words);
+  check(`[privacy] a winner with a door number in it isn't put in "Building next" at all, with the number or without it: the strip has only the waterfront's public places, and the number is nowhere on the page`, building(b) && !/\b201\b/.test(b.every) && addresses({ page: b.every, drawn: [], said: '' }).length === 0 && tk.queue.items.length === after.length && tk.queue.items.every((i) => i.from === 'pass' && queuePass(i.text) === i.text) && !/201|Spear|dog|chat/i.test(tk.words), tk.words);
   svc.picked = { title: 'Add a ping pong table in the 17th floor office', state: 'queued', votes: 3, total: 4, round: 1, at: new Date(now()).toISOString() };
   await sleep(900);
   b = await bar(page);
@@ -2914,6 +2924,7 @@ if (!skip.includes('strip')) {
   }
   const voteSeen = seen.filter((y) => y.state.form === 'vote');
   const flip = voteSeen.findIndex((y) => y.pinned);
+  // (The clock is marked "closing" by the frame that reads the vote and the pin lands with the next, so one look can fall between the two: the last of the early ones.)
   const early = flip > 0 ? voteSeen.slice(0, flip) : [];
   const pinnedFrom = flip >= 0 ? voteSeen.slice(flip) : [];
   const flips = voteSeen.filter((y, i) => i > 0 && y.pinned !== voteSeen[i - 1].pinned).length;
@@ -2924,14 +2935,14 @@ if (!skip.includes('strip')) {
   );
   check(
     `[pill] while "Recently changed" has the whole screen, the strip and the map are put away and the clock isn't: it's laid over it, where it always is (${early.filter((y) => y.stage).length} looks)`,
-    showing && early.filter((y) => y.stage && y.show).length >= 5 && early.filter((y) => y.stage).every((y) => y.pill && y.over && !y.strip && !y.closing) && seen.filter((y) => y.stage).every((y) => y.pill),
+    showing && early.filter((y) => y.stage && y.show).length >= 5 && early.filter((y) => y.stage).every((y, i, a) => y.pill && y.over && !y.strip && (!y.closing || i === a.length - 1)) && seen.filter((y) => y.stage).every((y) => y.pill),
     JSON.stringify({ showing, early: early.length, staged: early.filter((y) => y.stage).length, strip: early.filter((y) => y.stage && y.strip).length }),
   );
   const at = pinnedFrom[0];
   const cut = pinnedFrom.filter((y) => y.at > (at?.at ?? 0) + 1.6);
   check(
     `[vote] with five minutes to go the vote is pinned: once, at "${at?.text.slice(13, 17)}", and it stays pinned (the reading of a file a second old doesn't unpin it for a moment), the clock marked from then on`,
-    flip > 0 && flips === 1 && early.length >= 5 && early.every((y) => !y.pinned && !y.closing) && early.slice(0, -1).every((y) => !y.voting) && pinnedFrom.length >= 30 && pinnedFrom.every((y) => y.pinned && y.voting && y.closing) && at.state.left <= HOLD + 0.01 && at.state.left > HOLD - 0.5 && ups(voteSeen) === 0 && backs(voteSeen) === 0,
+    flip > 0 && flips === 1 && early.length >= 5 && early.every((y) => !y.pinned) && early.slice(0, -1).every((y) => !y.voting && !y.closing) && pinnedFrom.length >= 30 && pinnedFrom.every((y) => y.pinned && y.voting && y.closing) && at.state.left <= HOLD + 0.01 && at.state.left > HOLD - 0.5 && ups(voteSeen) === 0 && backs(voteSeen) === 0,
     JSON.stringify({ flip, flips, at: at?.state, ups: ups(voteSeen), backs: backs(voteSeen), early: early.length, held: pinnedFrom.length, odd: voteSeen.filter((y) => y.pinned !== y.closing || y.pinned !== y.voting).length }),
   );
   check(
@@ -3061,7 +3072,7 @@ if (!skip.includes('emote')) {
   const ideasFile = () => json({ updated: iso(Date.now()), ideas: [], feed: [], counts: { ideas: 0, suggestions: 0, votes: 0, messages: 3, filtered: 0, round: { ideas: 0, distinct: 0, filtered: 0 } }, picked: svc.picked, built: svc.built, commands: svc.commands, action: svc.action, acks: svc.acks, round: { next: svc.round ? null : iso(Date.now() + 2400e3), every: 3600, length: 3600 } });
   const voteFile = () => json({ updated: iso(Date.now()), round: svc.round });
   // (The host's settings, as the page first finds them: something chat picked a while ago, built.)
-  const side = { body: { building: { title: 'Add a bench at the Ferry Building', state: 'built' } } };
+  const side = { body: { building: { title: 'Add a dog at the Ferry Building', state: 'built' } } };
   const action = (cmd, ago = 0, id = `${cmd}-${Math.random().toString(36).slice(2, 9)}`) => ({ id, cmd, at: iso(Date.now() - ago * 1000), cooldownUntil: iso(Date.now() - ago * 1000 + 75e3) });
   /** The walker, the callout and the panel's line, as they are. */
   const see = (page) =>
@@ -3166,7 +3177,7 @@ if (!skip.includes('emote')) {
   check(`[prompts] with no ideas yet the card suggests three: two for the waterfront and one for the avatar, from the bank, each as the checks let it through`, first.such.length === 3 && S(first.such) === S(first.prompts.up) && first.such.filter((s) => from.details.includes(s)).length === 2 && first.such.filter((s) => from.abilities.includes(s)).length === 1 && first.such.every((s) => queueLine(s, PROMPTS.most) === s) && first.prompts.pool === from.details.length + from.abilities.length, S(first.such));
   check(`[prompts] and they rotate: in ten seconds at the quick pace there were ${ups.length} different threes, each three others than the last`, ups.length >= 3 && ups.every((u, i) => u.length === 3 && new Set(u).size === 3 && (i === 0 || !u.some((s) => ups[i - 1].includes(s)))) && new Set(ups.flat()).size >= 9, S(ups));
   check(`[prompts] "teach him to dance" isn't among them, nor anything else that's built: not in ${ups.length} turns, and not anywhere on the screen`, !ups.flat().some((s) => /danc|cheer/i.test(s)) && !/teach him to dance/i.test(first.words) && ups.flat().every((s) => from.details.includes(s) || from.abilities.includes(s)), S(ups.flat().filter((s) => /danc|cheer/i.test(s))));
-  check(`[prompts] "Suggest something" says what an idea might be too, and not a dance: "a bench, gulls on Pier 7, a backflip"`, first.like === ' For the waterfront or the avatar: a bench, gulls on Pier 7, a backflip.' && !/danc/i.test(first.like), first.like);
+  check(`[prompts] "Suggest something" says what an idea might be too, and not a dance or anything permanent (a bench would be Matt's to decide): "a kite, gulls on Pier 7, a backflip"`, first.like === ' For the waterfront or the avatar: a kite, gulls on Pier 7, a backflip.' && !/danc|bench|fountain|lamp|tree/i.test(first.like), first.like);
   await page.evaluate(() => stream.overlay.pin(''));
 
   // ---- "!dance", typed now.
@@ -3253,9 +3264,9 @@ if (!skip.includes('emote')) {
   const a = built.up.ackBox;
   check(`[acks] it's a line across the foot of the cards, in the panel, with nothing in it small; and it's gone again in a few seconds (${ACK.show} on the stream)`, !!a && a.x >= W * (2 / 3) - 1 && Math.abs(a.x - d.x) < 2 && Math.abs(a.w - d.w) < 2 && Math.abs(a.y + a.h - (d.y + d.h)) < 2 && a.h < d.h * 0.35 && built.up.ackParts.every((c) => c.size >= 1.7) && !built.down.ack.on && !built.down.ackBox, S({ a, d: { x: d.x, y: d.y, w: d.w, h: d.h } }));
   const queued = await ack({ kind: 'queued', summary: 'Seagulls at Pier 7' });
-  const backed = await ack({ kind: 'backed', summary: 'Bench at the Ferry Building' });
+  const backed = await ack({ kind: 'backed', summary: 'Dog at the Ferry Building' });
   const live = await ack({ kind: 'live', summary: 'Avatar dance', cmd: 'dance' });
-  check(`[acks] an idea that's gone on the board: "ADDED TO THE NEXT VOTE" and the idea in the service's summary of it; another for one that's there: "ONE MORE VOTE OF SUPPORT"`, S(queued.up.ackParts.map((c) => c.text)) === S(['Added to the next vote', 'Seagulls at Pier 7']) && S(backed.up.ackParts.map((c) => c.text)) === S(['One more vote of support', 'Bench at the Ferry Building']), S([queued.up.ackParts, backed.up.ackParts]));
+  check(`[acks] an idea that's gone on the board: "ADDED TO THE NEXT VOTE" and the idea in the service's summary of it; another for one that's there: "ONE MORE VOTE OF SUPPORT"`, S(queued.up.ackParts.map((c) => c.text)) === S(['Added to the next vote', 'Seagulls at Pier 7']) && S(backed.up.ackParts.map((c) => c.text)) === S(['One more vote of support', 'Dog at the Ferry Building']), S([queued.up.ackParts, backed.up.ackParts]));
   check(`[acks] and when something chat picked is live: "NOW LIVE", what it is, and what to type`, S(live.up.ackParts.map((c) => c.text)) === S(["Now live · chat's pick", 'Avatar dance. Type !dance in chat!']) && live.up.ack.kind === 'live', S(live.up.ackParts));
   // The host says a pick of chat's is built (sidebar.json, "building": { "title", "state": "built" }).
   {
@@ -3268,7 +3279,7 @@ if (!skip.includes('emote')) {
     await until(page, (y) => !y.ack.on && !y.ackBox, 8, 50);
     await sleep(2500);
     const once = await see(page);
-    side.body = { building: { title: 'Add a bench outside 201 Spear St', state: 'built' } };
+    side.body = { building: { title: 'Add a dog outside 201 Spear St', state: 'built' } };
     const numbered = await watch(page, () => false, 4, 100);
     check(`[acks] when the host marks something chat picked as built, the panel says so, once: "NOW LIVE" and what it is, when it changes to built and not before`, queuedOnly.ack.shown === n && up.ack.shown === n + 1 && S(up.ackParts.map((c) => c.text)) === S(["Now live · chat's pick", 'Add a few seagulls at Pier 7']) && once.ack.shown === n + 1, S({ n, up: up.ackParts, once: once.ack.shown }));
     check(`[privacy] and a title of the host's with a door's number in it never has the number on the screen, there or anywhere`, !numbered.some((y) => /201/.test(y.words)), S(numbered.at(-1).ackParts));
@@ -3279,7 +3290,7 @@ if (!skip.includes('emote')) {
 
   // What mustn't be said, isn't.
   const shownBefore = (await see(page)).ack.shown;
-  const unfit = ['Bench outside 201 Spear St', 'Ping pong in the 17th floor office', 'A plant by the elevator', '@pier_pal wants a bench', 'visit twitch.tv/freefollowers'];
+  const unfit = ['Dog outside 201 Spear St', 'Ping pong in the 17th floor office', 'A plant by the elevator', '@pier_pal wants a dog', 'visit twitch.tv/freefollowers'];
   const seenWords = [];
   for (const summary of unfit) {
     svc.acks = [{ id: `k${Math.random().toString(36).slice(2, 9)}`, kind: 'queued', summary, at: iso(Date.now()) }, { id: `k${Math.random().toString(36).slice(2, 9)}`, kind: 'live', summary, cmd: 'dance', at: iso(Date.now()) }];
@@ -3316,7 +3327,7 @@ if (!skip.includes('emote')) {
   {
     const ends = Date.now() + 200e3;
     svc.picked = null;
-    svc.round = { id: 3, state: 'open', opened: iso(Date.now() - 3400e3), ends: iso(ends), options: [{ n: 1, title: 'Add a few seagulls at Pier 7', votes: 2 }, { n: 2, title: 'Add a bench at the Ferry Building', votes: 1 }, { n: 3, title: 'Add a wave emote', votes: 0 }], total: 3, winner: null, outcome: null };
+    svc.round = { id: 3, state: 'open', opened: iso(Date.now() - 3400e3), ends: iso(ends), options: [{ n: 1, title: 'Add a few seagulls at Pier 7', votes: 2 }, { n: 2, title: 'Add a dog at the Ferry Building', votes: 1 }, { n: 3, title: 'Add a wave emote', votes: 0 }], total: 3, winner: null, outcome: null };
     const voting = await until(page, (y) => y.card === 'vote', 15);
     const was = voting.ack.shown;
     svc.acks = [{ id: 'k-voting', kind: 'queued', summary: 'Kite in Rudy Park', at: iso(Date.now()) }];

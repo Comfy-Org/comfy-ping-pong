@@ -113,23 +113,26 @@ export class FakeFeed extends Source {
 
 // ------------------------------------------------------------------ a busy chat, made up
 
-/** What a busy chat asks for: [what it comes to (ideas.mjs: the thing @ the place), how often, ways of saying the thing, ways of saying the place]. */
+/**
+ * What a busy chat asks for: [what it comes to (ideas.mjs: the thing @ the place), how often, ways of saying the thing, ways of saying the place].
+ * All of it what comes and goes on a street, which is what chat gets to add (words.mjs: OBJECTS; a bench or a fountain would be Matt's).
+ */
 const ASKS = [
   ['seagull@Pier 7', 14, ['seagulls', 'gulls', 'some sea birds'], ['at pier 7', 'on pier 7', 'around pier 7']],
-  ['bench@Ferry Building', 11, ['a bench', 'somewhere to sit', 'some seating'], ['at the ferry building', 'by the ferry building', 'near the clock tower']],
+  ['jogger@Ferry Building', 11, ['joggers', 'a runner', 'some runners'], ['at the ferry building', 'by the ferry building', 'near the clock tower']],
   ['food cart@Embarcadero', 9, ['a coffee cart', 'a taco truck', 'a hot dog stand'], ['on the embarcadero', 'along the waterfront', 'on the promenade']],
   ['street musician@Harry Bridges Plaza', 7, ['a busker', 'a street musician', 'a guitarist'], ['in the plaza', 'in harry bridges plaza']],
-  ['string of lights@Bocce courts', 6, ['string lights', 'fairy lights', 'festoon lights'], ['by the bocce courts', 'at the bocce courts']],
+  ['balloon@Bocce courts', 6, ['balloons', 'a balloon', 'some balloons'], ['by the bocce courts', 'at the bocce courts']],
   ['sea lion@Pier 39', 6, ['sea lions', 'some seals', 'a sea lion'], ['at pier 39', 'near pier 39']],
-  ['planter@Spear St', 5, ['planters', 'some flowers', 'flower pots'], ['on spear st', 'on spear street']],
+  ['pigeon@Spear St', 5, ['pigeons', 'some pigeons', 'a pigeon'], ['on spear st', 'on spear street']],
   ['kite@Embarcadero', 4, ['kites', 'a kite', 'some kites'], ['along the embarcadero', 'on the waterfront']],
   ['dog@Rudy Park', 4, ['dogs', 'a puppy', 'some doggos'], ['in rudy park']],
-  ['bike rack@Exploratorium', 3, ['bike racks', 'a bike rack', 'bike parking'], ['outside the exploratorium', 'at the exploratorium']],
+  ['cyclist@Exploratorium', 3, ['cyclists', 'a cyclist', 'some cyclists'], ['outside the exploratorium', 'at the exploratorium']],
   ['patch of fog@Pier 7', 3, ['fog', 'some mist', 'a patch of fog'], ['at pier 7', 'around pier 7']],
-  ['street lamp@Howard St', 3, ['street lamps', 'a lamp post', 'lanterns'], ['on howard st', 'on howard street']],
+  ['puddle@Howard St', 3, ['puddles', 'a puddle', 'some puddles'], ['on howard st', 'on howard street']],
   ['sailboat@', 2, ['sailboats', 'some boats', 'a sailboat'], ['']],
   ['pelican@Pier 1', 2, ['pelicans', 'a pelican'], ['at pier 1', 'on pier 1']],
-  ['fountain@Harry Bridges Plaza', 2, ['a fountain', 'a water feature'], ['in the plaza', 'in harry bridges plaza']],
+  ['streetcar@Harry Bridges Plaza', 2, ['a streetcar', 'a tram'], ['in the plaza', 'in harry bridges plaza']],
   ['umbrella@Bocce courts', 1, ['umbrellas', 'some parasols'], ['by the bocce courts']],
 ];
 /** How it's asked: T is the thing, P the place. */

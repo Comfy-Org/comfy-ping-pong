@@ -2,8 +2,10 @@
  * The scoreboard: what chat has suggested, with like put with like.
  *
  *   canon(text)   a suggestion made of fixed parts, if it's as simple as "add a thing somewhere
- *                 on the map": { title: 'Add a wooden bench at the Ferry Building', … }. null if it
- *                 says more than that, or anything a winner mustn't (words.mjs).
+ *                 on the map": { title: 'Add a few seagulls at Pier 7', … }. null if it says more
+ *                 than that, or anything a winner mustn't (words.mjs). `fixture`: the thing is one
+ *                 of the permanent ones (words.mjs: FIXTURES: a bench, a fountain, a street lamp),
+ *                 which chat doesn't get to add: it's read, and it's Matt's.
  *   ability(text) a suggestion for the avatar (the character on the walk): a move, an emote,
  *                 something to ride. { title: 'Teach the avatar to dance', … }, the title fixed for
  *                 each ability there is (words.mjs: ABILITIES). null if it isn't one.
@@ -13,7 +15,8 @@
  *   present(text) how a suggestion goes on the board: its title and one-line summary, both made
  *                 of fixed parts. NOTHING ANYONE TYPED IS EVER A TITLE: a suggestion that can't be
  *                 put into fixed parts is counted for an idea it's another way of saying, if
- *                 there is one, and is otherwise Matt's to read.
+ *                 there is one, and is otherwise Matt's to read. One for a permanent fixture
+ *                 doesn't go on the board at all: it's Matt's, with its fixed words for his list.
  *   clean(text)   a suggestion's own words tidied (plain characters, no links, no address). Not
  *                 shown anywhere now; kept for the "needs Matt" list.
  *   Board         the ideas that are open: the backlog. One that means the same as one already
@@ -21,7 +24,7 @@
  *                 are behind each, lately; gone when nobody's mentioned them for a few hours.
  */
 import { discreet, addressed, upstairs } from '../../src/stream/Discreet.js';
-import { OBJECTS, PLACES, COUNTS, NUMBER_WORDS, MODS, FILLER, DELETES, WRITES, OUTSIDE, EXPANDS, INJECTS, NEGATES, ABILITIES, AVATAR, AVATAR_FILLER, AVATAR_ASKS, AVATAR_BARE, AVATAR_OTHERS, rude, named, strayPier } from './words.mjs';
+import { THINGS, FIXTURES, PLACES, COUNTS, NUMBER_WORDS, MODS, FILLER, DELETES, WRITES, OUTSIDE, EXPANDS, INJECTS, NEGATES, ABILITIES, AVATAR, AVATAR_FILLER, AVATAR_ASKS, AVATAR_BARE, AVATAR_OTHERS, rude, named, strayPier } from './words.mjs';
 import { BACKLOG, MEANING } from './config.mjs';
 
 const all = (re) => new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
@@ -60,7 +63,22 @@ export function clean(text) {
 const an = (word) => (/^[aeiou]/i.test(word) ? 'an' : 'a');
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 /** What a one-line summary calls a thing, where that isn't just its plural: "fog", not "patches of fog". */
-const SHORT = new Map(OBJECTS.filter((o) => o[3]).map((o) => [o[0], o[3]]));
+const SHORT = new Map(THINGS.filter((o) => o[3]).map((o) => [o[0], o[3]]));
+/** The things that are permanent (words.mjs: FIXTURES), by name: what chat doesn't get to add. */
+const PERMANENT = new Set(FIXTURES.map((f) => f[0]));
+
+/**
+ * The permanent fixtures an idea is for, from its key ("bench@Ferry Building", "bench+seagull@Pier 7"):
+ * ['bench']. None for an ability's, or a key that isn't one.
+ */
+export function fixtures(key) {
+  const s = typeof key === 'string' ? key : '';
+  if (!s.includes('@') || s.startsWith('avatar:')) return [];
+  return s.slice(0, s.indexOf('@')).split('+').filter((name) => PERMANENT.has(name));
+}
+
+/** Why a suggestion for one is Matt's: what his list says of it. */
+export const fixtureWhy = (names) => `it asks for a permanent fixture (${names.join(', ')}): Matt's to decide, not chat's vote`;
 
 /**
  * Why a suggestion can't be put into fixed parts at all, whatever it names ('' if it can): it
@@ -98,7 +116,7 @@ export function canon(text) {
   if (places.length > 1) return null;
   // What: one kind of thing.
   const things = [];
-  for (const [one, many, re] of OBJECTS) {
+  for (const [one, many, re] of THINGS) {
     let hit = false;
     let plural = false;
     s = s.replace(all(re), (m) => {
@@ -137,6 +155,8 @@ export function canon(text) {
   const what = [qty, ...mods, noun].join(' ');
   return {
     object: thing.one,
+    /** It's one of the permanent things: read, and Matt's (present, fixed). */
+    fixture: PERMANENT.has(thing.one),
     count,
     mods,
     place: place?.name ?? null,
@@ -144,7 +164,7 @@ export function canon(text) {
     where: place?.at ?? '',
     key: `${thing.one}@${place?.name ?? ''}`,
     title: `Add ${what}${place ? ` ${place.at}` : ''}`,
-    /** One line for a list: "Seagulls at Pier 7", "Wooden bench at the Ferry Building". */
+    /** One line for a list: "Seagulls at Pier 7", "Small dog in Rudy Park". */
     summary: cap([...mods, SHORT.get(thing.one) ?? (count === 1 ? thing.one : thing.many)].join(' ')) + (place ? ` ${place.at}` : ''),
   };
 }
@@ -198,7 +218,7 @@ export function ability(text) {
     placed ||= s !== was;
   }
   // (With a thing in it too, "a statue of a man waving", "let him sit on a bench", it's read for the thing.)
-  if (/\d/.test(s) || OBJECTS.some(([, , re]) => re.test(s))) return null;
+  if (/\d/.test(s) || THINGS.some(([, , re]) => re.test(s))) return null;
   const words = s.split(/[\s|]+/).filter(Boolean);
   const rest = words.filter((w) => !FILLER.has(w) && !AVATAR_FILLER.has(w) && !COUNT_WORDS.has(w));
   const exact = rest.length === 0;
@@ -213,18 +233,32 @@ export function ability(text) {
   return { ability: a.key, key: `avatar:${a.key}`, title: a.title, summary: a.summary, what: a.title, where: '', exact, asked };
 }
 
-/** The fixed parts a suggestion can be written out from, a thing's or an ability's (plainly asked for): what a brief is made of. null if it has none. */
-export function fixed(text) {
+/**
+ * The fixed parts a suggestion is made of and nothing else, a thing's or an ability's (plainly asked
+ * for). null if it has none, or says more than them. A permanent fixture's are among these: it's
+ * read as exactly as anything is.
+ */
+export function parts(text) {
   const a = ability(text);
   if (a) return a.asked ? a : null;
   return canon(text);
 }
 
 /**
+ * The fixed parts a suggestion can be written out from: what a brief is made of. null if it has
+ * none, and for a permanent fixture: no brief is ever made of one of those.
+ */
+export function fixed(text) {
+  const p = parts(text);
+  return p && !p.fixture ? p : null;
+}
+
+/**
  * A suggestion that says more than fixed parts can, put into them anyway: the one or two known
- * things it names and the place, and none of its other words. "can we get some bike racks
- * outside the exploratorium, they'd be handy" is "Bike racks outside the Exploratorium". null if
- * it names nothing known, more than two things or two places, or is barred.
+ * things it names and the place, and none of its other words. "can we get some food trucks
+ * outside the exploratorium, they'd be handy" is "Food carts outside the Exploratorium". null if
+ * it names nothing known, more than two things or two places, or is barred. `fixture`: one of the
+ * things it names is permanent (FIXTURES).
  */
 export function loose(text) {
   const raw = String(text ?? '');
@@ -239,7 +273,7 @@ export function loose(text) {
   if (places.length > 1) return null;
   const things = [];
   let theirs = false;
-  for (const [one, many, re] of OBJECTS) {
+  for (const [one, many, re] of THINGS) {
     let hit = false;
     let plural = false;
     s = s.replace(all(re), (m, ...rest) => {
@@ -261,6 +295,7 @@ export function loose(text) {
   const named_ = things.map((t) => SHORT.get(t.one) ?? (t.plural ? t.many : t.one)).join(' and ');
   return {
     objects: things.map((t) => t.one),
+    fixture: things.some((t) => PERMANENT.has(t.one)),
     place: place?.name ?? null,
     key: `${things.map((t) => t.one).sort().join('+')}@${place?.name ?? ''}`,
     title: `Add ${asked}${place ? ` ${place.at}` : ''}`,
@@ -288,7 +323,7 @@ export function tokens(text) {
     s = s.replace(all(p.re), ' ');
     if (s !== was) out.add(`@${p.name}`);
   }
-  for (const [one, , re] of OBJECTS) {
+  for (const [one, , re] of THINGS) {
     const was = s;
     s = s.replace(all(re), ' ');
     if (s !== was) out.add(`#${one}`);
@@ -327,6 +362,10 @@ export const MAYBE = MEANING.maybe;
  *   { unsaid, tokens }                       it can't: it can be counted for an idea it's another way of
  *                                            saying, and if there's none it's Matt's
  *   { review }                               it's barred: Matt's, and counted for nothing
+ *   { review, fixture, title, summary, key } it's for something permanent (FIXTURES), exactly or loosely:
+ *                                            Matt's, and counted for nothing. The fixed words are for his
+ *                                            list (and so that it's on it once, however it's said): there's
+ *                                            no `canon`, so nothing takes it for an idea that can be built
  */
 export function present(text) {
   const bar = barred(text);
@@ -336,9 +375,12 @@ export function present(text) {
   const a = ability(text);
   if (a) return { title: a.title, summary: a.summary, key: a.key, canon: a.asked ? a : null, tokens: toks };
   const c = canon(text);
-  if (c) return { title: c.title, summary: c.summary, key: c.key, canon: c, tokens: toks };
-  const l = loose(text);
-  if (l) return { title: l.title, summary: l.summary, key: l.key, canon: null, tokens: toks };
+  const said = c ?? loose(text);
+  if (said?.fixture) {
+    const names = fixtures(said.key);
+    return { review: fixtureWhy(names), fixture: names, title: said.title, summary: said.summary, key: said.key, canon: null, tokens: toks };
+  }
+  if (said) return { title: said.title, summary: said.summary, key: said.key, canon: c, tokens: toks };
   return { unsaid: "it can't be put into fixed words for the screen", tokens: toks };
 }
 

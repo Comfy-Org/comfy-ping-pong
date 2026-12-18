@@ -525,7 +525,7 @@ export class Overlay {
     el('h2', 'so-head', card).textContent = 'Suggest something';
     const steps = el('ol', 'so-steps', card);
     for (const [lead, rest] of [
-      ['Type an idea in chat.', 'For the waterfront or the avatar: a bench, gulls on Pier 7, a backflip.'],
+      ['Type an idea in chat.', 'For the waterfront or the avatar: a kite, gulls on Pier 7, a backflip.'],
       ['The top three go to a vote.', 'Type !1, !2 or !3. One vote each.'],
       ['The winner gets built.', 'Watch for it up top, in "Building next".'],
     ]) {
