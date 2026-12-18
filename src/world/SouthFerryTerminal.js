@@ -2,7 +2,7 @@
 // float outlines 661723971/3, roofs 979811981/7 and footways 740435241, 780026878.
 // Above-deck dimensions are estimated from ROMA and the Gate G opening photographs.
 import * as THREE from 'three';
-import { beam, turned } from './WaterfrontFixtures.js';
+import { beam, turned, waterfrontSeatTimber } from './WaterfrontFixtures.js';
 import { allowFootprint } from './WalkableFootprint.js';
 
 import { PLAZA_HEIGHT, allowPlazaWalk, buildGranitePlaza } from './GranitePlaza.js';
@@ -322,28 +322,6 @@ function waitingCanopy(a,b,ctx) {
   }
 }
 
-function waitingSeatTimber(solid) {
-  const map=new THREE.TextureLoader().load(new URL('./textures/ferry-seat-hardwood.webp',import.meta.url).href);
-  map.colorSpace=THREE.SRGBColorSpace;
-  map.wrapS=map.wrapT=THREE.RepeatWrapping;
-  map.anisotropy=4;
-  return ['#fbf8f1','#f2e7dc','#f1eddf'].map(tint=>{
-    const mat=solid(tint,.49);
-    mat.map=map;
-    mat.userData.groundTiling=true;
-    mat.onBeforeCompile=shader=>{
-      shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
-        #include <uv_vertex>
-        vMapUv=vec2(position.x*.46,position.z*1.78+position.y*1.61);
-        #ifdef USE_INSTANCING
-          vMapUv+=fract(instanceMatrix[3].xz*.183);
-        #endif
-`);
-    };
-    return mat;
-  });
-}
-
 // Map both slab joints and shade in the fixed wharf's coordinate frame.
 // The cast shadows in the photograph soften under the translucent roof.
 function concourseConcrete(solid){
@@ -401,7 +379,7 @@ export function buildSouthFerryTerminal(parent,batch,ground,wall,solid,paving) {
   glass.transparent=true;glass.opacity=.40;glass.depthWrite=false;
   glazing.transparent=true;glazing.opacity=.89;glazing.depthWrite=false;
   glazing.emissive.set('#a4c4c7');glazing.emissiveIntensity=.55;
-  const slats=waitingSeatTimber(solid);
+  const slats=waterfrontSeatTimber(solid);
   const seatMaterials={slats,aluminum:solid('#a7aaa8',.37),gasket:solid('#595a56',.76)};
   const seatPlacements=[];
   const ctx={parent,batch,wall,steel,white,dark,stone,seatPlacements,glazing,glass,

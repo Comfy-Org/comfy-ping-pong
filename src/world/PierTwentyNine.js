@@ -430,6 +430,48 @@ function buildPier35(batch,ground,wall,parent,m,glass,concrete){
   }
 }
 
+// Surveyed curb vertices at the Pier 33 entrance. Intersect the offset edges
+// at each bend to keep the painted top continuous in a walking-height view.
+function landingCurbPaint(parent,solid,points){
+  const edges=points.slice(1).map((p,i)=>new THREE.Vector2(p[0]-points[i][0],p[1]-points[i][1]));
+  const normals=edges.map(e=>new THREE.Vector2(-e.y,e.x).normalize());
+  const length=edges.reduce((sum,e)=>sum+e.length(),0);
+  const positions=[],uv=[];
+  const profile=[[-.070,-.09,0],[-.070,.041,.277],[-.067,.058,.309],
+    [-.059,.064,.332],[.31,.064,1],[.31,-.09,1]];
+  let distance=0,previous;
+  for(const [i,[x,z]] of points.entries()){
+    const left=normals[Math.max(0,i-1)],right=normals[Math.min(i,normals.length-1)];
+    const miter=left.clone().add(right).normalize();
+    miter.multiplyScalar(1/miter.dot(right));
+    if(i>0)distance+=edges[i-1].length();
+    const ring=profile.map(([d,y,v])=>({p:[x+miter.x*d,y,z+miter.y*d],uv:[distance/length,v]}));
+    if(i===0 || i===points.length-1){
+      for(let j=1;j<ring.length-1;j++){
+        const face=i===0?[ring[0],ring[j+1],ring[j]]:[ring[0],ring[j],ring[j+1]];
+        for(const vertex of face){positions.push(...vertex.p);uv.push(...vertex.uv);}
+      }
+    }
+    if(previous){
+      for(let j=1;j<ring.length;j++){
+        for(const vertex of [previous[j-1],previous[j],ring[j],previous[j-1],ring[j],ring[j-1]]){
+          positions.push(...vertex.p);uv.push(...vertex.uv);
+        }
+      }
+    }
+    previous=ring;
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geometry.computeVertexNormals();
+  const paint=solid('#ffffff',.88);
+  paint.map=new THREE.TextureLoader().load(new URL('./textures/pier-33-curb-paint.webp',import.meta.url).href);
+  paint.map.colorSpace=THREE.SRGBColorSpace;paint.map.anisotropy=8;
+  const curbStrip=new THREE.Mesh(geometry,paint);curbStrip.name='Alcatraz Landing painted curb';
+  curbStrip.receiveShadow=true;parent.add(curbStrip);
+}
+
 export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concrete,paving,sea}){
   const m={entryShade:solid('#20272a'),stucco:solid('#e1e4e9'),trim:solid('#eff0f0'),lip:solid('#ced1d6'),reveal:solid('#696d74'),vault:solid('#cacbd0'),
     flagRed:solid('#966368'),shutter:solid('#6e706c'),iron:solid('#444642'),frame:solid('#535950'),glass:solid('#758078'),
@@ -455,7 +497,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   buildMarinaPark(batch,ground,wall,solid,parent,{roads,concrete,sea});
   buildAquarium(batch,ground,wall,solid,parent,{roads,concrete});
   const baySurface=buildBayStop(batch,ground,wall,point35,(x,z)=>relative35(...pierCoordinates(x,z)),parent,solid,{concrete,roads,paving,trim:m.trim});
-  const cycleway=solid('#789782'),redCurb=solid('#a45347');
+  const cycleway=solid('#789782');
   for(let i=1;i<curb.length;i++){
     const a=curb[i-1],b=curb[i];
     const band=(lo,hi)=>[[a[0],a[1]+lo],[b[0],b[1]+lo],[b[0],b[1]+hi],[a[0],a[1]+hi]];
@@ -467,8 +509,9 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     if(oppositeArch)fill(band(-1.82,-1.70),-.067,m.trim);
     const f=wall(xy(a),xy(b));
     const painted=landingCurb.includes(a) && landingCurb.includes(b) && a[0]<=-1342.4;
-    f.box(painted?redCurb:m.lip,0,f.length,-.09,.056,-.07,painted ? .31 : .06);
+    if(!painted)f.box(m.lip,0,f.length,-.09,.056,-.07,.06);
   }
+  landingCurbPaint(parent,solid,landingCurb.slice(1).map(xy));
   buildNorthPointMedian(ground,wall,paving,solid('#9b978e'));
   // Twin-arm median light and paired waterfront banners, September 2026 Street View.
   const pole=site(-134.55,-19.56);
