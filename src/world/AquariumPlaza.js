@@ -97,6 +97,30 @@ function graphic(parent,frame,url,x0,x1,lo,hi,d,transparent=false){
   return mesh;
 }
 
+// Sweep a rail section in its vertical plane. Keeping one ring at each bend
+// avoids seams where the sloping grip meets a level or downturned return.
+function railSweep(batch,mat,path,profile){
+  const centres=path.map(vertex=>new THREE.Vector3(...vertex));
+  const tangents=centres.slice(1).map((p,i)=>p.clone().sub(centres[i]).normalize());
+  const along=tangents[0];
+  const side=new THREE.Vector3(-along.z,0,along.x).normalize();
+  let previous;
+  for(const [i,centre] of centres.entries()){
+    const tangent=tangents[Math.max(0,i-1)].clone().add(tangents[Math.min(i,tangents.length-1)]).normalize();
+    const up=side.clone().cross(tangent).normalize();
+    const ring=profile.map(([x,y])=>centre.clone().addScaledVector(side,x).addScaledVector(up,y).toArray());
+    for(let j=0;j<ring.length;j++){
+      const k=(j+1)%ring.length;
+      if(previous)batch.quad(mat,previous[j],previous[k],ring[k],ring[j]);
+      if(j>0 && j<ring.length-1){
+        if(i===0)batch.triangle(mat,ring[0],ring[j],ring[k]);
+        if(i===centres.length-1)batch.triangle(mat,ring[0],ring[k],ring[j]);
+      }
+    }
+    previous=ring;
+  }
+}
+
 export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
   buildPier39Entrance(batch,ground,wall,solid,parent,point,roads);
   const w=wall(point([0,0]),point([1,0]));
@@ -106,14 +130,26 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
   white.emissive.set('#696f72');
   const ceiling=solid('#c9c6be'),glass=solid('#416072',.29),joint=solid('#b6b2ac');
   const handrail=solid('#ac653e'),woodchips=solid('#ad8d68'),lawn=solid('#829160');
-  const plinth=solid('#a19e95'),tread=solid('#bebbb3'),nosing=solid('#d9d7d0');
+  const plinth=solid('#adaea7'),tread=solid('#dbd9d2'),nosing=solid('#c6c7bf');
   const grain=new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href);
   grain.colorSpace=THREE.SRGBColorSpace;grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
   grain.repeat.set(.31,.48);grain.anisotropy=8;
-  for(const material of [ceiling,plinth]){
-    material.map=grain;material.userData.wallTiling=true;material.userData.wallBasis=[w.tx,w.tz];
-    material.emissive.set('#484947');
-  }
+  ceiling.map=grain;ceiling.userData.wallTiling=true;ceiling.userData.wallBasis=[w.tx,w.tz];
+  ceiling.emissive.set('#484947');
+  const aggregate=new THREE.TextureLoader().load(new URL('./textures/aquarium-stair-aggregate.webp',import.meta.url).href);
+  aggregate.colorSpace=THREE.SRGBColorSpace;aggregate.wrapS=aggregate.wrapT=THREE.RepeatWrapping;
+  aggregate.repeat.setScalar(1/1.08);aggregate.anisotropy=8;
+  plinth.map=aggregate;plinth.userData.wallTiling=true;plinth.userData.wallBasis=[w.tx-w.tz,w.tz+w.tx];
+  tread.map=aggregate;tread.userData.groundTiling=true;
+  const oak=solid('#e7a184',.42);
+  oak.map=new THREE.TextureLoader().load(new URL('./textures/ferry-seat-hardwood.webp',import.meta.url).href);
+  oak.map.colorSpace=THREE.SRGBColorSpace;oak.map.wrapS=oak.map.wrapT=THREE.RepeatWrapping;
+  oak.map.repeat.set(.58,.34);oak.map.anisotropy=4;
+  oak.userData.wallTiling=true;oak.userData.wallBasis=[w.tx-w.tz,w.tz+w.tx];
+  const capProfile=[[-.053,-.029],[.053,-.029],[.060,-.019],[.060,.017],
+    [.047,.030],[-.047,.030],[-.060,.017],[-.060,-.019]];
+  const gripProfile=Array.from({length:10},(_,i)=>[.023*Math.cos(i*Math.PI/5),.023*Math.sin(i*Math.PI/5)]);
+  const cap=(a,b)=>railSweep(batch,oak,[p(...a),p(...b)],capProfile);
   const line=(m,a,b,width)=>beam(batch,m,p(...a),p(...b),width);
   const paint=(text,x,y,d,width,height,color,serif=false)=>
     facadeLettering(parent,w,text,x,y,d,width,height,color,serif?'Georgia, serif':'Arial, sans-serif');
@@ -271,7 +307,7 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
       line(blue,[x,y,d],[x,y+height,d],i%7===0?.049:.022);
     }
     line(blue,[a[0],a[1]+.12,a[2]],[b[0],b[1]+.12,b[2]],.043);
-    line(handrail,[a[0],a[1]+height,a[2]],[b[0],b[1]+height,b[2]],.072);
+    cap([a[0],a[1]+height,a[2]],[b[0],b[1]+height,b[2]]);
   }
   for(const [a,b] of [[-14,-6.23],[1.92,13.7]]){
     const edge=a>0?-8.76:-5.54;
@@ -288,6 +324,32 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
     rail([-4.11,halfLanding,depth],[-3.19,halfLanding,depth]);
     line(blue,[-4.11,halfLanding-.25,depth],[-3.19,halfLanding-.25,depth],.135);
   }
+  // Paired steel stringers follow both upper flights and carry through the
+  // level landing. Flange, web and bearing dimensions are photo estimates.
+  const upper=flights.filter(f=>f.suspended);
+  const joints=upper.flatMap(f=>[[f.start[0],f.base],[f.end[0],f.top]]);
+  joints.unshift([joints[0][0]+.22,joints[0][1]]);
+  joints.push([joints.at(-1)[0]-.22,joints.at(-1)[1]]);
+  const flange=.11,web=.049;
+  const section=[[-flange,-.135],[flange,-.135],[flange,-.159],[web,-.159],[web,-.377],
+    [flange,-.377],[flange,-.402],[-flange,-.402],[-flange,-.377],[-web,-.377],[-web,-.159],[-flange,-.159]];
+  for(const side of [-1,1]){
+    const depth=upper[0].start[1]+side*upper[0].width*.35;
+    let previous;
+    for(const [i,[x,h]] of joints.entries()){
+      const ring=section.map(([offset,y])=>p(x,h+y,depth+offset));
+      if(previous){
+        for(let j=0;j<ring.length;j++){
+          const k=(j+1)%ring.length;
+          batch.quad(blue,previous[j],previous[k],ring[k],ring[j]);
+        }
+      }
+      if(i===0 || i===joints.length-1){
+        for(const [a,b,c,d] of [[0,1,2,11],[10,3,4,9],[8,5,6,7]])batch.quad(blue,ring[a],ring[b],ring[c],ring[d]);
+      }
+      previous=ring;
+    }
+  }
   for(const {start,end,count,width,base,top,suspended} of flights){
     const [x,d]=start,dx=end[0]-x,dd=end[1]-d,len=Math.hypot(dx,dd);
     const nx=-dd/len,nz=dx/len;
@@ -297,14 +359,32 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
       const near=i/count,far=(i+1)/count,A=edge(near,-1),B=edge(near,1);
       floor([A,B,edge(far,1),edge(far,-1)],hi,tread);
       const v=(q,y)=>p(q[0],y,q[1]);
-      batch.quad(plinth,v(A,lo),v(B,lo),v(B,hi),v(A,hi));
-      line(nosing,[A[0],hi+.006,A[1]],[B[0],hi+.006,B[1]],.022);
+      const lip=.026/len,frontLeft=edge(near-lip,-1),frontRight=edge(near-lip,1);
+      batch.quad(nosing,v(A,hi),v(B,hi),v(frontRight,hi-.010),v(frontLeft,hi-.010));
+      batch.quad(plinth,v(frontLeft,hi-.010),v(frontRight,hi-.010),v(frontRight,hi-.044),v(frontLeft,hi-.044));
+      batch.quad(ceiling,v(frontLeft,hi-.044),v(frontRight,hi-.044),v(B,hi-.044),v(A,hi-.044));
+      // The upper flights are individual precast treads. Their back and
+      // underside are visible from the plaza between the two steel stringers.
+      const bottom=suspended?hi-.13:lo;
+      batch.quad(plinth,v(A,bottom),v(B,bottom),v(B,hi-.044),v(A,hi-.044));
       for(const side of [-1,1]){
-        const nearPt=edge(near,side),farPt=edge(far,side);
-        const bottomNear=suspended?lo-.24:base-.10,bottomFar=suspended?hi-.24:base-.10;
-        batch.quad(ceiling,v(nearPt,bottomNear),v(farPt,bottomFar),v(farPt,hi),v(nearPt,hi));
-        if(suspended && side===1){
-          batch.quad(shade,v(A,bottomNear),v(edge(far,-1),bottomFar),v(farPt,bottomFar),v(B,bottomNear));
+        const nearPt=edge(near,side),farPt=edge(far,side),sideBase=suspended?bottom:base-.10;
+        batch.quad(plinth,v(nearPt,sideBase),v(farPt,sideBase),v(farPt,hi),v(nearPt,hi));
+        const lipPt=edge(near-lip,side);
+        batch.quad(plinth,v(nearPt,hi),v(lipPt,hi-.010),v(lipPt,hi-.044),v(nearPt,hi-.044));
+      }
+      if(suspended){
+        const C=edge(far,1),D=edge(far,-1);
+        batch.quad(plinth,v(C,bottom),v(D,bottom),v(D,hi),v(C,hi));
+        batch.quad(ceiling,v(A,bottom),v(D,bottom),v(C,bottom),v(B,bottom));
+        for(const side of [-.70,.70]){
+          // Folded steel seats carry the horizontal tread onto the sloping web.
+          const a=edge(near,side-.055),b=edge(near,side+.055);
+          const c=edge(far,side+.055),d=edge(far,side-.055);
+          const low=lo-.135;
+          batch.quad(blue,v(a,low),v(a,bottom),v(d,bottom),v(d,hi-.135));
+          batch.quad(blue,v(b,low),v(b,bottom),v(c,bottom),v(c,hi-.135));
+          batch.quad(blue,v(a,low),v(b,low),v(b,bottom),v(a,bottom));
         }
       }
     }
@@ -312,37 +392,56 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
       const a=edge(0,side),b=edge(1,side);
       if(suspended){
         rail([a[0],base,a[1]],[b[0],top,b[1]]);
-        line(blue,[a[0],base-.25,a[1]],[b[0],top-.25,b[1]],.135);
-      }
-      else{
-        stairRail(a,b,base,top,count===15);
+      }else{
+        stairRail(a,b,base,top,count,count===15);
       }
     }
-    if(count===15)stairRail(start,end,base,top,false);
+    if(count===15)stairRail(start,end,base,top,count,false,true);
   }
 
   // A tubular return extends on the level past each slope. The outside
   // rails of the main flight also have varnished timber caps and blue infill.
-  function stairRail(a,b,base,top,timber){
+  function stairRail(a,b,base,top,countForRail,timber,centre=false){
     const run=Math.hypot(b[0]-a[0],b[1]-a[1]);
     const along=(t,h)=>[a[0]+t*(b[0]-a[0]),h,a[1]+t*(b[1]-a[1])];
-    const metal=timber?blue:silver,overhang=railReturn/run;
-    const cap=timber?handrail:metal,thickness=timber?.093:.048;
+    const overhang=railReturn/run;
     const heights=[base,top];
-    line(cap,along(0,base+.94),along(1,top+.94),thickness);
+    const metal=timber?blue:silver;
+    if(timber){
+      cap(along(-.035/run,base+.972),along(1+.035/run,top+.972));
+      line(blue,along(0,base+.912),along(1,top+.912),.043);
+    }else{
+      const path=[along(-overhang,base+.94),along(-.028/run,base+.94),along(.028/run,base+.95),
+        along(1-.028/run,top+.93),along(1+.028/run,top+.94),along(1+overhang,top+.94)];
+      railSweep(batch,silver,path.map(q=>p(...q)),gripProfile);
+    }
     for(const end of [0,1]){
-      const direction=end===0?-1:1,h=heights[end]+.94;
-      const t=end+direction*overhang;
-      line(cap,along(end,h),along(t,h),thickness);
-      line(metal,along(t,h),along(t+direction*.065/run,h-.075),.048);
-      line(metal,along(t+direction*.065/run,h-.075),along(t+direction*.065/run,h-.22),.048);
-      line(metal,along(t+direction*.065/run,h-.22),along(t,h-.29),.048);
-      line(metal,along(t,h-.29),along(end,h-.29),.048);
+      const dir=end===0?-1:1,h=heights[end]+(timber?.90:.94),t=end+dir*overhang;
+      if(centre){
+        const q=along(t,heights[end]);
+        const height=end===0?entry:landing;
+        const [x,,z]=p(...q);
+        turned(batch,blue,x,z,[[height,.056],[height+.018,.056],[height+.024,.025],[h,.025]],12);
+      }else{
+        const path=[];
+        if(timber)path.push(along(end,h));
+        path.push(along(t,h));
+        for(let i=1;i<=6;i++){
+          const angle=Math.PI*i/6;
+          path.push(along(t+dir*.085*Math.sin(angle)/run,h-.085*(1-Math.cos(angle))));
+        }
+        path.push(along(end,h-.17));
+        railSweep(batch,metal,path.map(q=>p(...q)),gripProfile);
+      }
     }
     const bays=Math.ceil(run/1.38);
     for(let i=0;i<=bays;i++){
+      if(centre && (i===0 || i===bays))continue;
       const t=i/bays,h=base+t*(top-base);
-      line(metal,along(t,h),along(t,h+.94),.047);
+      const [x,,z]=p(...along(t,h));
+      const step=Math.min(1,(Math.floor(t*countForRail)+1)/countForRail);
+      const foot=base+step*(top-base);
+      turned(batch,blue,x,z,[[foot,.057],[foot+.017,.057],[foot+.023,.024],[h+.94,.024]],12);
     }
     if(timber){
       line(blue,along(0,base+.18),along(1,top+.18),.044);
