@@ -1,4 +1,6 @@
-import { buildPierPavilion, streetLamp } from './PierBulkhead.js';
+import * as THREE from 'three';
+import { RoomReflectionProbe } from './RoomReflectionProbe.js';
+import { buildPierPavilion, corniceMoulding, streetLamp } from './PierBulkhead.js';
 // Central Embarcadero Piers. Plan coordinates in metres from the Pier 1 doorway.
 // © OpenStreetMap contributors: bulkhead 25489470, wharf 281428977, Herb Caen
 // Way 659132373, building passages 1178140754 and 563105549. Heights, fenestration
@@ -30,6 +32,67 @@ export function allowPierThree(extend){
   for(const ring of [streetWalk,northPassage])allowFootprint(ring.map(xy),extend,.14);
   // Fine slices retain an unbroken walking strip along the metre-wide quay edge.
   allowFootprint(southApron.map(xy),extend,.12,.16);
+}
+
+function pierThreeFinishes(front,m){
+  const finish=new THREE.TextureLoader().load(new URL('./textures/pier-three-street-plaster.webp',import.meta.url).href);
+  finish.colorSpace=THREE.SRGBColorSpace;
+  finish.anisotropy=8;
+  finish.repeat.set(1/82,1/17.2);
+  finish.offset.x=(51-front.tx*front.origin[0]-front.tz*front.origin[1])/82;
+  m.stucco.map=finish;m.stucco.emissiveMap=finish;
+  m.stucco.userData={wallTiling:true,wallBasis:[front.tx,front.tz]};
+  m.stucco.color.set('#c2c8d2');m.stucco.emissive.set('#677489');m.stucco.emissiveIntensity=.28;
+  m.trim.color.set('#dfe4e6');m.reveal.color.set('#8e9296');
+  const street=new RoomReflectionProbe(new URL('./textures/pier-35-street-probe.webp',import.meta.url).href,{
+    origin:front.origin,axis:[front.tx,front.tz],min:[-70,-.2,-42],max:[70,28,42],capture:[0,3,0],
+  });
+  m.smoke=street.apply(m.smoke,{strength:.44,normalWeight:.34,blur:.85});
+}
+
+function wingLights(w,m,a,b,lo,hi,centres,half,upper){
+  let edge=a;
+  for(const x of centres){
+    const left=x-half,right=x+half;
+    w.box(m.stucco,edge,left,lo,hi,-.28,0);
+    w.box(m.sash,left,right,lo,hi,-.29,-.225);
+    w.panel(m.smoke,left+.055,right-.055,lo+.065,hi-.065,-.216);
+    if(!upper){
+      for(const dx of [-half/3,half/3])
+        w.box(m.sash,x+dx-.020,x+dx+.020,lo+.065,hi-.065,-.218,-.17);
+    }
+    const split=lo+(hi-lo)*(upper?.51:.72);
+    w.box(m.sash,left+.035,right-.035,split-.036,split+.036,-.218,-.14);
+    w.box(m.trim,left-.075,right+.075,lo-.105,lo,-.28,.12);
+    edge=right;
+  }
+  w.box(m.stucco,edge,b,lo,hi,-.28,0);
+}
+
+// Group the windows between rusticated piers. Each opening returns to the
+// recessed wood sash, so the shadowed jamb changes width along the walk.
+function streetWing(w,m){
+  const n=Math.max(1,Math.round(w.length/5)),pitch=w.length/n;
+  const lower=[],upper=[];
+  for(let j=0;j<n;j++){
+    const x=(j+.5)*pitch;
+    lower.push(x);upper.push(x-.92,x+.92);
+  }
+  for(const [lo,hi] of [[.05,.42],[4.62,7.02],[9.10,10.99]])
+    w.box(m.stucco,0,w.length,lo,hi,-.28,0);
+  wingLights(w,m,0,w.length,.42,4.62,lower,.92,false);
+  wingLights(w,m,0,w.length,7.02,9.10,upper,.49,true);
+  // Close the back and ends of the original flat-roofed wing.
+  w.box(m.stucco,0,w.length,.05,10.99,-9.30,-.30);
+  for(let j=0;j<n;j+=2){
+    const u=j*pitch+.05;
+    for(let y=.50;y<9.82;y+=.70)
+      w.box(m.trim,u,u+.57,y,Math.min(y+.67,9.85),-.01,.11);
+  }
+  w.box(m.trim,0,w.length,6.80,6.90,-.035,.09);
+  corniceMoulding(w.batch,w,[[0,10.48],[w.length,10.48]],
+    [[-.18,0],[-.16,.22],[-.05,.40],[.12,.40],[.17,.03]],[m.trim,m.reveal,m.trim,m.trim,m.stucco]);
+  w.box(m.roof,0,w.length,10.91,11.05,-9.35,.15);
 }
 
 export function buildPierThree(batch,ground,wall,solid,parent,glass,concrete,asphalt){
@@ -72,34 +135,13 @@ export function buildPierThree(batch,ground,wall,solid,parent,glass,concrete,asp
     for(const u of [-113,-91])batch.strip(m.trim,[xy([u,v]),xy([u+4.6,v])],.075,.065);
   }
   const center=-102.19,front=wall(xy([center,.06]),xy([center+1,.06]));
+  pierThreeFinishes(front,m);
   buildPierPavilion(batch,front,parent,m,3);
   // Paired clerestories sit above tall, recessed lower windows in the wings.
   const pass=-128.26;
-  function wing(a,b,v){
-    const w=wall(xy([a,v]),xy([a+1,v]));
-    const len=b-a;
-    w.box(m.stucco,0,len,.05,10.95,-9.30,0);
-    w.box(m.reveal,0,len,10.27,10.42,-.1,.13);
-    w.box(m.trim,0,len,10.43,10.68,-.1,.22);
-    w.box(m.roof,0,len,10.88,11.05,-9.35,.31);
-    const n=Math.max(1,Math.round(len/5.0)),width=len/n;
-    for(let j=0;j<n;j++){
-      const x=(j+.5)*width;
-      if(j%2===0){
-        w.box(m.trim,x-width/2,x-width/2+.42,.05,9.9,-.04,.11);
-        for(let y=.85;y<9.9;y+=.71)w.panel(m.reveal,x-width/2,x-width/2+.42,y,y+.026,.12);
-      }
-      for(const dx of [-.78,.78]){
-        w.box(m.reveal,x+dx-.46,x+dx+.46,7.03,8.8,-.04,.05);
-        w.panel(m.smoke,x+dx-.4,x+dx+.4,7.10,8.75,.058);
-      }
-      w.box(m.trim,x-1.02,x+1.02,.46,4.45,-.06,.11);
-      w.panel(m.smoke,x-.83,x+.83,.55,4.31,.12);
-      w.panel(m.sash,x-.022,x+.022,.55,4.31,.14);
-      w.panel(m.sash,x-.83,x+.83,3.52,3.58,.14);
-    }
+  for(const [a,b,v] of [[-151.24,pass-1.4,1.25],[pass+1.4,center-12.1,1.10],[center+13.1,-73,.93]]){
+    streetWing(wall(xy([a,v]),xy([b,v])),m);
   }
-  wing(-151.24,pass-1.4,1.25);wing(pass+1.4,center-12.1,1.10);wing(center+13.1,-73,.93);
   const pedestrian=wall(xy([pass,1.16]),xy([pass+1,1.16]));
   archedBay(batch,pedestrian,m,0,1.4,.5,3.12,11.05,9.7,.16);
   for(const x of [-1.4,1.4])pedestrian.box(m.reveal,x-.035,x+.035,.04,3.13,-9.7,0);

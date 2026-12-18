@@ -6,17 +6,30 @@ import { facadeLettering } from './FacadeLettering.js';
 import { turned, beam } from './WaterfrontFixtures.js';
 
 export function buildPierPavilion(batch,front,parent,m,number){
-  const entryHalf=4.92,spring=5.18,rise=4.82,shoulder=12.4;
+  const pierThree=number===3;
+  const entryHalf=pierThree?5.32:4.92,spring=pierThree?5.42:5.18,rise=pierThree?5.16:4.82,shoulder=12.4;
+  const band=pierThree?1.52:1.45;
+  const lining=pierThree?vaultLining(front,2.1,[[0,'#ebe6de'],[.2,'#c5c5bd'],[.63,'#a2a098'],[1,'#747571']]):m.reveal;
   const face=(a,b,y,h,d=0)=>front.box(m.stucco,a,b,y,h,-.27,d);
-  archedBay(batch,front,m,0,entryHalf,rise,spring,shoulder,2.1,1.45);
+  archedBay(batch,front,{...m,reveal:lining},0,entryHalf,rise,spring,shoulder,2.1,band);
   // Dark mortar between the light radial stones, and a bevel returning into the vault.
   for(let j=0;j<24;j++){
     const angle=j*Math.PI/24, next=(j+1)*Math.PI/24;
     const edge=(a,r,h,d)=>front.point(r*Math.cos(a),spring+h*Math.sin(a),d);
     batch.quad(m.reveal,edge(angle,entryHalf,rise,.02),edge(next,entryHalf,rise,.02),
-      edge(next,entryHalf+1.45,rise+1.45,.02),edge(angle,entryHalf+1.45,rise+1.45,.02));
-    batch.quad(m.trim,edge(angle,entryHalf,rise,.08),edge(next,entryHalf,rise,.08),
-      edge(next,entryHalf-.18,rise-.18,-.23),edge(angle,entryHalf-.18,rise-.18,-.23));
+      edge(next,entryHalf+band,rise+band,.02),edge(angle,entryHalf+band,rise+band,.02));
+    if(pierThree){
+      // Splayed plaster soffit narrows to the dark timber fanlight.
+      const sections=[[entryHalf,rise,.085],[entryHalf-.092,rise-.092,.015],
+        [entryHalf-.13,rise-.13,-.14],[entryHalf-.53,rise-.84,-2.095]];
+      for(let k=1;k<sections.length;k++){
+        const from=sections[k-1],to=sections[k];
+        batch.quad(k===1?m.trim:lining,edge(angle,...from),edge(next,...from),edge(next,...to),edge(angle,...to));
+      }
+    }else{
+      batch.quad(m.trim,edge(angle,entryHalf,rise,.08),edge(next,entryHalf,rise,.08),
+        edge(next,entryHalf-.18,rise-.18,-.23),edge(angle,entryHalf-.18,rise-.18,-.23));
+    }
   }
   for(const s of [-1,1]){
     const a=s<0?-12.1:entryHalf,b=s<0?-entryHalf:13.1;
@@ -31,35 +44,69 @@ export function buildPierPavilion(batch,front,parent,m,number){
     front.box(m.reveal,plaque-.43,plaque+.43,2.04,2.47,.04,.13);
     front.panel(m.sash,plaque-.39,plaque+.39,2.08,2.43,.14);
     front.box(m.reveal,s*entryHalf-.035,s*entryHalf+.035,.05,spring,-2.1,0);
+    if(pierThree){
+      const x=s*entryHalf,inner=s*(entryHalf-.53);
+      batch.quad(lining,front.point(x,.05,.015),front.point(x,spring,.015),
+        front.point(inner,spring,-2.095),front.point(inner,.05,-2.095));
+    }
     for(let y=.15;y<spring;y+=.53){
-      const lo=s<0?-entryHalf-1.45:entryHalf;
-      front.box(m.trim,lo,lo+1.45,y,Math.min(spring,y+.49),-.04,.10);
+      const lo=s<0?-entryHalf-band:entryHalf;
+      front.box(m.trim,lo,lo+band,y,Math.min(spring,y+.49),-.04,.10);
     }
     front.box(m.trim,a,b,.52,.73,-.02,.17);
     front.panel(m.glass,s*9.25-.32,s*9.25+.32,1.99,3.72,.025);
   }
-  const crown=[[-12.1,13.55],[-8.5,13.55],[-7.1,13.36],[-1.40,16.48],[-1.31,16.75],
+  const crown=pierThree?[[-12.1,13.88],[-8.1,13.88],[-7.94,13.62],[-6.84,13.62],
+    [-1.51,16.42],[-1.43,16.91],[1.43,16.91],[1.51,16.42],[6.84,13.62],
+    [7.94,13.62],[8.1,13.88],[13.1,13.88]]:[[-12.1,13.55],[-8.5,13.55],[-7.1,13.36],[-1.40,16.48],[-1.31,16.75],
     [1.31,16.75],[1.40,16.48],[7.1,13.36],[8.5,13.55],[13.1,13.55]];
   for(let i=1;i<crown.length;i++){
     const [a,h]=crown[i-1],[b,k]=crown[i];
     batch.quad(m.stucco,front.point(a,shoulder,0),front.point(b,shoulder,0),front.point(b,k,0),front.point(a,h,0));
     batch.quad(m.roof,front.point(a,h,-11.8),front.point(b,k,-11.8),front.point(b,k,0),front.point(a,h,0));
-    for(const [lo,hi,d,mat] of [[-.85,-.69,.19,m.reveal],[-.45,-.18,.28,m.trim],[-.17,.05,.35,m.roof]]){
+    if(!pierThree)for(const [lo,hi,d,mat] of [[-.85,-.69,.19,m.reveal],[-.45,-.18,.28,m.trim],[-.17,.05,.35,m.roof]]){
       batch.quad(mat,front.point(a,h+lo,d),front.point(b,k+lo,d),front.point(b,k+hi,d),front.point(a,h+hi,d));
     }
-    const n=Math.floor((b-a)/.28);
+    const n=pierThree?0:Math.floor((b-a)/.28);
     for(let j=0;j<n;j++){
       const t=(j+.5)/n,x=a+t*(b-a),y=h+t*(k-h);
       front.box(m.trim,x-.075,x+.075,y-.69,y-.45,.04,.17);
     }
   }
+  if(pierThree){
+    // The pediment cornice projects beyond the parapet. Its soffit and
+    // fascia remain visible from the sidewalk, including beneath the peak.
+    const ledge=[[-12.1,13.01],[-6.87,13.01],[0,16.00],[6.87,13.01],[13.1,13.01]];
+    for(let j=1;j<ledge.length;j++){
+      const [a,h]=ledge[j-1],[b,k]=ledge[j],count=Math.round((b-a)/.28);
+      for(let n=0;n<count;n++){
+        const t=(n+.5)/count,x=a+(b-a)*t,y=h+(k-h)*t;
+        front.box(m.trim,x-.071,x+.071,y-.47,y-.26,.015,.22);
+      }
+    }
+    for(const x of [-9.34,9.34])pavilionPier(batch,front,m,x);
+    const key=[[-.60,10.48], [.60,10.48], [.78,12.27],[-.78,12.27]];
+    batch.quad(m.trim,...key.map(([x,y])=>front.point(x,y,.22)));
+    for(let j=0;j<4;j++){
+      const a=key[j],b=key[(j+1)%4];
+      batch.quad(m.reveal,front.point(...a,.04),front.point(...b,.04),front.point(...b,.22),front.point(...a,.22));
+    }
+    corniceMoulding(batch,front,ledge,[[-.27,-.015],[-.27,.20],[-.17,.39],[-.12,.65],
+      [0,.67],[.09,.52],[.09,.02]],[m.trim,m.reveal,m.reveal,m.trim,m.trim,m.roof,m.stucco]);
+    corniceMoulding(batch,front,crown,[[-.12,-.04],[-.12,.13],[.015,.15],[.055,-.04]],
+      [m.reveal,m.trim,m.roof,m.stucco]);
+  }
   for(const [x,h] of [crown[0],crown.at(-1)]){
-    front.box(m.stucco,x-.045,x+.045,10.8,h,-11.8,0);
+    front.box(m.stucco,x-.045,x+.045,pierThree?.05:10.8,h,-11.8,0);
   }
   facadeLettering(parent,front,'· P I E R · '+number+' ·',0,13.77,.025,4.70,1.07,'#474746');
   const [fx,,fz]=front.point(0,0,-1.59);
   turned(batch,m.iron,fx,fz,[[16.35,.065],[23.2,.045],[23.28,.075],[23.34,.01]],10);
-  // The recessed steel transom spans the opening in both bulkheads.
+  if(pierThree){
+    pierThreeFanlight(batch,front,m,entryHalf-.53,spring,rise-.84);
+    return;
+  }
+  // Pier 5's glazed entry sits below a steel transom.
   front.box(m.sash,-entryHalf,entryHalf,3.84,4.28,-2.19,-2.1);
   front.panel(m.smoke,-entryHalf,entryHalf,4.27,spring,-2.18);
   for(let j=0;j<32;j++){
@@ -73,6 +120,55 @@ export function buildPierPavilion(batch,front,parent,m,number){
   for(let y=4.9;y<spring+rise;y+=.68){
     const span=entryHalf*Math.sqrt(1-(Math.max(0,y-spring)/rise)**2);
     front.box(m.iron,-span,span,y,y+.068,-2.16,-2.1);
+  }
+}
+
+// Broad square piers taper to the shoulders of the pediment. The narrow
+// window is recessed into the battered face above the horizontal base courses.
+function pavilionPier(batch,w,m,x){
+  const base=1.62,top=11.08,half=y=>1.98-.28*(y-base)/(top-base);
+  const depth=y=>.59-.40*(y-base)/(top-base);
+  const at=(u,y)=>w.point(x+u,y,depth(y));
+  for(const [lo,hi] of [[base,2.12],[2.12,3.93],[3.93,top]]){
+    for(const side of [-1,1]){
+      const a=side*half(lo),b=side*half(hi),edge=lo===2.12?side*.33:0;
+      batch.quad(m.stucco,at(a,lo),at(edge,lo),at(edge,hi),at(b,hi));
+      batch.quad(m.reveal,at(a,lo),at(b,hi),w.point(x+b,hi,.01),w.point(x+a,lo,.01));
+    }
+  }
+  w.box(m.sash,x-.34,x+.34,2.115,3.935,.085,.115);
+  w.panel(m.smoke,x-.28,x+.28,2.17,3.87,.121);
+  w.box(m.sash,x-.32,x+.32,3.32,3.37,.121,.16);
+  for(const side of [-1,1]){
+    const u=side*.33;
+    batch.quad(m.reveal,at(u,2.12),at(u,3.93),w.point(x+u,3.93,.11),w.point(x+u,2.12,.11));
+  }
+  for(const y of [2.12,3.93])batch.quad(m.trim,at(-.33,y),at(.33,y),w.point(x+.33,y,.11),w.point(x-.33,y,.11));
+  for(const [lo,hi,width,d] of [[.055,.40,2.19,.76],[.40,.61,2.10,.68],
+    [.61,1.47,2.03,.60],[1.47,base,2.11,.68],[top,11.28,1.84,.35]]){
+    w.box(m.trim,x-width,x+width,lo,hi,.005,d);
+  }
+}
+
+// The 2012 street elevation and the Port nomination (section 7, p.143)
+// show heavy wood mullions over the vehicle portal and a deep transom rail.
+function pierThreeFanlight(batch,w,m,r,spring,rise){
+  const head=x=>spring+rise*Math.sqrt(Math.max(0,1-(x/r)**2));
+  const rail=5.14;
+  w.box(m.sash,-r,r,3.90,rail,-2.28,-2.085);
+  w.box(m.iron,-r,r,3.86,3.99,-2.27,-1.995);
+  for(let j=0;j<32;j++){
+    const a=-r*Math.cos(j*Math.PI/32),b=-r*Math.cos((j+1)*Math.PI/32);
+    batch.quad(m.smoke,w.point(a,rail,-2.22),w.point(b,rail,-2.22),
+      w.point(b,head(b),-2.22),w.point(a,head(a),-2.22));
+  }
+  for(let i=-5;i<=5;i++){
+    const x=i*r/6;
+    w.box(m.sash,x-.070,x+.070,rail,head(x),-2.23,-2.045);
+  }
+  for(const h of [rail,6.03,7.12,8.32,9.20]){
+    const width=r*Math.sqrt(1-(Math.max(0,h+.12-spring)/rise)**2);
+    w.box(m.sash,-width,width,h,h+.12,-2.23,-2.035);
   }
 }
 
@@ -228,13 +324,13 @@ function freightStucco(w, halfWidth, cornice) {
 
 // Map distance into the vault along its axis. The exposed stone lip catches
 // daylight, while the long inner jambs fall into the shadow of the freight shed.
-function vaultLining(w, depth) {
+function vaultLining(w, depth, stops) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 2;
   const ctx = canvas.getContext('2d');
   const light = ctx.createLinearGradient(0, 0, canvas.width, 0);
-  for (const [stop,tone] of [[0,'#d6cfc2'], [.04,'#bab5a8'], [.16,'#727579'],
+  for (const [stop,tone] of stops ?? [[0,'#d6cfc2'], [.04,'#bab5a8'], [.16,'#727579'],
     [.30,'#3d4044'], [.64,'#27292b'], [1,'#191c1f']]) light.addColorStop(stop,tone);
   ctx.fillStyle = light;
   ctx.fillRect(0,0,canvas.width,canvas.height);
