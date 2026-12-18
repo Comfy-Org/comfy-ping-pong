@@ -184,6 +184,76 @@ function cafeRoofFlags(batch,w,parent,polePaint) {
   }
 }
 
+// The July 2022 CC0 sidewalk photograph by Benoît Prieur shows the wall cases and a folded canopy. Their depths are estimated from that view.
+function cafeEntrance(batch,w,solid,parent,door,blue,cream,iron) {
+  const dark=solid('#242a2c'), paintedSteel=solid('#324765',.56);
+  const interior=solid('#898377'), timber=solid('#765e48');
+  for(const side of [-1,1]){
+    const jamb=door+side*.625;
+    w.box(blue,jamb-.055,jamb+.055,.06,2.58,-.11,.132);
+  }
+  w.box(blue,door-.68,door+.68,2.47,2.6,-.10,.135);
+  w.box(interior,door-.58,door+.58,.06,2.49,-.53,-.50);
+  w.box(timber,door+.34,door+.57,.06,2.48,-.49,-.47);
+  w.box(dark,door-.58,door+.58,.056,.079,-.53,.132);
+  for(const side of [-1,1]){
+    const edge=door+side*.58;
+    w.box(interior,edge-.015,edge+.015,.077,2.48,-.51,-.08);
+  }
+  w.box(interior,door-.59,door+.59,2.46,2.50,-.52,-.09);
+
+  // Two sloping sheets share a ridge. The back edge pitches up slightly
+  // toward the wall, exposing the blue underside to a pedestrian.
+  const canopy=solid('#28374a',.70);
+  for(const side of [-1,1]){
+    const eave=door+side*.87;
+    const corners=[w.point(door,2.94,.06),w.point(eave,2.68,.06),
+      w.point(eave,2.63,.97),w.point(door,2.88,.97)];
+    const lower=corners.map(([x,y,z])=>[x,y-.026,z]);
+    batch.quad(canopy,...corners);
+    batch.quad(paintedSteel,...lower.slice().reverse());
+    for(const i of [1,2]){
+      const j=i+1;
+      batch.quad(blue,corners[i],corners[j],lower[j],lower[i]);
+    }
+    w.box(iron,eave-.022,eave+.022,2.54,2.71,.045,.10);
+    beam(batch,iron,w.point(eave,2.57,.10),w.point(eave,2.633,.68),.023);
+  }
+
+  // Only the display faces use rectified photo pixels. The cases, trim
+  // and double-sided folded canopy have their own geometry and shading.
+  function display(url,name,u,y,d,width,height){
+    const map=new THREE.TextureLoader().load(url);
+    map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+    const face=new THREE.Mesh(new THREE.PlaneGeometry(width,height),
+      new THREE.MeshStandardMaterial({map,roughness:.76}));
+    face.name=name;face.position.fromArray(w.point(u,y,d));
+    face.rotation.y=-Math.atan2(w.tz,w.tx);
+    parent.add(face);
+  }
+  for(const offset of [-.83,.83]){
+    w.box(iron,door+offset-.031,door+offset+.031,3.08,3.37,-.042,.025);
+  }
+  w.box(dark,door-1.06,door+1.06,3.24,3.72,-.083,.075);
+  display(new URL('./textures/pier-23-waterside-sign.webp',import.meta.url).href,
+    'Waterside Dining sign',door,3.48,.078,2.10,.47);
+
+  const menu=door-.863;
+  w.box(timber,menu-.166,menu+.166,1.11,1.98,.018,.124);
+  w.box(dark,menu-.149,menu+.149,1.144,1.947,.124,.13);
+  display(new URL('./textures/pier-23-menu-display.webp',import.meta.url).href,
+    'Pier 23 sidewalk menu',menu,1.545,.132,.278,.757);
+  const cabinet=door+.91;
+  w.box(dark,cabinet-.18,cabinet+.18,1.25,1.83,.02,.173);
+  w.box(iron,cabinet-.155,cabinet+.155,1.271,1.8,.172,.181);
+  w.box(cream,cabinet-.143,cabinet-.129,1.524,1.542,.18,.185);
+
+  // The two notices are visible on the wall just inside the reveal.
+  w.box(dark,door-.46,door+.13,1.11,2.02,-.505,-.463);
+  display(new URL('./textures/pier-23-entry-notices.webp',import.meta.url).href,
+    'Notices inside the Pier 23 doorway',door-.165,1.565,-.46,.55,.874);
+}
+
 function buildCafe(batch,ground,wall,solid,parent,m,buildings,project) {
   const wallAt=(a,b)=>wall(xy(a),xy(b));
   const south=cafe[0],north=cafe.at(-1);
@@ -195,10 +265,20 @@ function buildCafe(batch,ground,wall,solid,parent,m,buildings,project) {
   const stucco=solid('#f1ebd6'),blue=solid('#194c77'),red=solid('#87453e'),roof=solid('#4b4a45');
   const frame=solid('#27383b'),cream=solid('#d7cfb7');
   ground.floor(m.concrete,cafe.map(xy),.056);
-  // Street facade has six sash windows, the red door and a lower blank annex.
-  for(let i=0;i<cafe.length;i++){
+  const door=-878.73;
+  const wallMap=new THREE.TextureLoader().load(new URL('./textures/pier-23-painted-masonry.webp',import.meta.url).href);
+  wallMap.colorSpace=THREE.SRGBColorSpace;wallMap.wrapS=wallMap.wrapT=THREE.RepeatWrapping;
+  wallMap.repeat.set(1/1.6,1/1.2);wallMap.anisotropy=8;
+  const masonry=solid('#fffef9',.91);
+  masonry.map=masonry.bumpMap=wallMap;masonry.bumpScale=.009;
+  masonry.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
+  // Split the existing frontage around the shallow entrance reveal.
+  for(let i=0;i<cafe.length-1;i++){
     const side=wallAt(cafe[i],cafe[(i+1)%cafe.length]); side.box(stucco,0,side.length,.06,3.09,-.10,.01);
   }
+  w.box(masonry,south[0]-w.length,door-.58,.06,3.09,-.10,.01);
+  w.box(masonry,door+.58,south[0],.06,3.09,-.10,.01);
+  w.box(masonry,door-.58,door+.58,2.48,3.09,-.10,.01);
   const frontNorth=-888.94,frontSouth=-873.21;
   batch.floor(roof,cafe.map(xy),3.1);
   for(const [v,h,nextV,nextH] of [[0,3.14,3.60,4.05],[3.60,4.05,8.9,3.08]]) {
@@ -220,7 +300,6 @@ function buildCafe(batch,ground,wall,solid,parent,m,buildings,project) {
     const [x,,z]=w.point(u,2.98,.16);
     turned(batch,shade,x,z,[[2.88,.035],[2.90,.070],[2.98,.079]],12);
   }
-  for(let h=.18;h<3.04;h+=.145)w.panel(cream,-893.30,-873.21,h,h+.009,.024);
   const glass=new CurtainWallGlazing(buildings.filter(b=>!b.part && b.p?.length).filter(b=>{
     const [u,v]=pierCoordinates(...project(b.p[0]));return Math.abs(u+883)<130 && v<0;
   }).map(b=>reflectionBox(b.p.map(project),b.h)),{steelSash:true,waterLevel:-2});
@@ -257,14 +336,7 @@ function buildCafe(batch,ground,wall,solid,parent,m,buildings,project) {
   patio.box(red,6.36,7.47,.08,2.49,.09,.12);
   patio.panel(frame,6.48,7.34,1.03,2.31,.134);
   glass.finish(parent,'Pier 23 Café double-hung windows');
-  const door=-878.73;
-  w.box(blue,door-.68,door+.68,.06,2.61,.02,.16);w.box(red,door-.55,door+.55,.065,2.48,.165,.19);
-  w.panel(frame,door-.32,door+.32,1.08,2.19,.198);
-  w.box(m.iron,door+.38,door+.41,.97,1.22,.191,.25);
-  w.box(blue,door-.86,door+.86,2.65,2.75,-.04,.94);
-  for(const s of [-1,1])beam(batch,blue,w.point(door+s*.78,2.30,.10),w.point(door+s*.78,2.65,.88),.046);
-  w.box(cream,door-1.04,door+1.04,3.29,3.71,-.07,.08);
-  facadeLettering(parent,w,'PIER 23 CAFE',door,3.49,.091,1.92,.29,'#413e37','Georgia, serif');
+  cafeEntrance(batch,w,solid,parent,door,blue,cream,m.iron);
   // A painted plank seat sits between the planters. Its blue nosing and
   // diagonal brackets are visible along the sidewalk in the July photograph.
   const seatPaint=solid('#dfdecb'),bracket=solid('#abaea1');
