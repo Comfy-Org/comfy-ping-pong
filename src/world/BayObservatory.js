@@ -29,6 +29,14 @@ export const lagoonTerrainCut=[p=>u(p)+659,p=>-501-u(p),p=>v(p)-21,p=>282-v(p)];
 export const northHead=[[-597.79,264.82],[-604.52,264.99],[-657.87,266.05],
   [-657.96,261.59],[-651.40,261.48],[-621.69,261.01],[-621.73,255.33],
   [-608.20,255.12],[-604.73,256.22],[-597.91,256.08]];
+// Photo-fit the inset at the paired service gates to the concrete edge in the
+// September 2025 bay views. The metre of setback and the end returns are estimates.
+export const pier17RailStart=[-593.6,264.74];
+const insetStart=[-593.62,263.67], insetSeam=[-597.81,263.75];
+const insetCorner=[-612.48,264.05], outerCorner=[-612.46,265.12];
+const freightEdge=[-621.62,265.30];
+export const bayEndWalkReturn=[pier17RailStart,insetStart,insetSeam,...bayEndReturn.slice(1)];
+export const northHeadWalk=[insetSeam,insetCorner,outerCorner,...northHead.slice(2)];
 export const harpBase=[-600.9,263.30];
 export function lagoonReflectors(){
   const face=(a,b,bottom,top,colour)=>uprightReflection(xy(a),xy(b),bottom,top,colour);
@@ -336,6 +344,61 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
   glass.finish(parent,'Pier 17 lagoon ribbon and Swissnex glazing');
 }
 
+// The apron's pale galvanized panels have a broad flat cap and square pickets.
+// Both sides of the cross-pier deck have a pair of narrower, framed gate leaves.
+function buildApronRails(wall,solid) {
+  const galvanized=solid('#bcc3bf'), cap=solid('#e1e3da'), hardware=solid('#616e70');
+  galvanized.roughness=.59; galvanized.metalness=.35;
+  cap.roughness=.44; cap.metalness=.32;
+  function panel(w,a,b,gate=false) {
+    const bottom=gate ? .18 : .135, top=gate ? 1.055 : 1.085;
+    w.box(galvanized,a,b,bottom,bottom+.045,-.023,.023);
+    w.box(cap,a,b,top,top+.051,-.047,.047);
+    const spaces=Math.max(2,Math.round((b-a)/.123));
+    for(let i=1;i<spaces;i++) {
+      const x=a+(b-a)*i/spaces;
+      w.box(galvanized,x-.010,x+.010,bottom+.044,top,-.015,.015);
+    }
+    if(gate) {
+      for(const x of [a+.021,b-.021])w.box(galvanized,x-.021,x+.021,bottom,top,-.026,.026);
+    }
+  }
+  function post(w,x) {
+    w.box(galvanized,x-.028,x+.028,.056,1.146,-.034,.034);
+    w.box(cap,x-.044,x+.044,.056,.076,-.052,.052);
+  }
+  function run(a,b,{gateAt,startPost=false}={}) {
+    const w=wall(xy(a),xy(b));
+    function fixed(start,end) {
+      const bays=Math.ceil((end-start)/1.88);
+      const pitch=(end-start)/bays;
+      for(let i=1;i<=bays;i++) {
+        const x=start+i*pitch;
+        panel(w,x-pitch+.028,x-.028);
+        post(w,x);
+      }
+    }
+    // Consecutive runs share the preceding panel's end post at each return.
+    if(startPost)post(w,0);
+    if(gateAt===undefined) { fixed(0,w.length); return; }
+    const half=1.05, left=gateAt-half, right=gateAt+half;
+    fixed(0,left);
+    post(w,right);
+    fixed(right,w.length);
+    panel(w,left+.057,gateAt-.012,true);
+    panel(w,gateAt+.012,right-.057,true);
+    for(const x of [left+.042,right-.042]) {
+      for(const y of [.32,.86])w.box(hardware,x-.026,x+.026,y,y+.076,-.037,.037);
+    }
+    w.box(hardware,gateAt-.09,gateAt+.065,.86,.896,-.039,.039);
+  }
+  run(pier17RailStart,insetStart,{startPost:true});
+  run(insetStart,insetCorner,{gateAt:7.50});
+  run(insetCorner,outerCorner);
+  run(outerCorner,freightEdge);
+  run(northHead[8],northHead[9],{gateAt:3.55,startPost:true});
+}
+
 // Only the lagoon-facing shed and bay head are visible on this approach.
 // OSM 25489458 and 1390720126 locate the step in the Pier 17 roof and apron.
 export function buildNorthHead(batch,ground,wall,solid,m,concrete,parent){
@@ -364,7 +427,12 @@ export function buildNorthHead(batch,ground,wall,solid,m,concrete,parent){
     [northHead[8],northHead[9]]]){
     const edge=wall(xy(a),xy(b));
     edge.box(m.shadow,0,edge.length,-.67,.055,-.10,.10);
-    pierGuardrail(edge,m.iron);
+  }
+  buildApronRails(wall,solid);
+  // The quay in front of the historic freight doors is an open working edge.
+  // Preserve the older return beyond the photographed face.
+  for(const [a,b] of [[[-651.40,265.92],northHead[2]],[northHead[2],northHead[3]]]){
+    pierGuardrail(wall(xy(a),xy(b)),m.iron);
   }
   const [u,v]=harpBase,w=wall(xy([u,v]),xy([u+1,v]));
   // Douglas Hollis's wind harp, 27 ft and seven strings per the museum.
