@@ -60,7 +60,17 @@ if (args.source === 'twitch') {
 
 const model = await health();
 if (model.ok) say(`decision model: ${model.model} at ${JEV.url}`);
-else say(`NO decision model at ${JEV.url}: nothing will be accepted, everything waits for Matt. (scripts/jev-local.sh serve)`);
+else {
+  say(`NO decision model at ${JEV.url}: nothing will be accepted, everything waits for Matt. (scripts/jev-local.sh serve)`);
+  // (Started together at login, the model takes longer to be ready than this does. When it answers, say so.)
+  const again = setInterval(async () => {
+    const m = await health();
+    if (!m.ok) return;
+    clearInterval(again);
+    say(`decision model: ${m.model} at ${JEV.url} (answering now)`);
+  }, 5000);
+  again.unref();
+}
 
 const service = new Service({
   vote: { ...VOTE, every: num('round-every', VOTE.every), length: num('round-length', VOTE.length) },

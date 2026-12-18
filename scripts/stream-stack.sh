@@ -25,6 +25,13 @@ U=$(id -u)
 PATH="/opt/homebrew/bin:$PATH"
 pieces() { if [ -n "${1:-}" ]; then echo "$1"; else echo "jev chat preview"; fi; }
 label() { echo "com.mattmiller.sf-stream.$1"; }
+# Unloads an agent and waits until it's gone: launchd takes a moment to let go of one that was running, and
+# loading it again before then fails ("Bootstrap failed: 5").
+unload() {
+  launchctl bootout "gui/$U/$1" 2>/dev/null || true
+  n=0
+  while launchctl print "gui/$U/$1" >/dev/null 2>&1 && [ "$n" -lt 40 ]; do sleep 0.5; n=$((n + 1)); done
+}
 state() { launchctl print "gui/$U/$1" 2>/dev/null | awk '/^\tstate = /{s=$3} /^\tpid = /{pid=$3} END{if (s) printf "%s pid %s", s, pid; else printf "not loaded"}'; }
 # The broadcaster goes nowhere without somewhere to send to: a target that's enabled, with its key filled in.
 # (Only the file counts: the agent isn't given this shell's STREAM_RTMP.)
@@ -40,7 +47,7 @@ case "${1:-} ${2:-}" in
   l=$(label broadcast)
   mkdir -p "$D" "$ROOT/var/log"
   cp "$ROOT/scripts/launchd/$l.plist" "$D/$l.plist"
-  launchctl bootout "gui/$U/$l" 2>/dev/null || true
+  unload "$l"
   launchctl bootstrap "gui/$U" "$D/$l.plist"
   sleep 8; "$0" status; exit 0 ;;
 "restart broadcast")
@@ -63,7 +70,7 @@ install)
   for p in $(pieces); do
     l=$(label "$p")
     cp "$ROOT/scripts/launchd/$l.plist" "$D/$l.plist"
-    launchctl bootout "gui/$U/$l" 2>/dev/null || true
+    unload "$l"
     launchctl bootstrap "gui/$U" "$D/$l.plist"
   done
   sleep 8; "$0" status ;;
