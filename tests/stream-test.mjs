@@ -20,7 +20,9 @@
 // credit), and in the walk's other bottom corner is where the walker is in words: the street or the place, and the
 // part of town, never a building's number. And there's music under it: the tracks in public/stream/music in a shuffled
 // order with none twice running, each fading into the next, quiet, quieter in host mode or with the microphone live,
-// off with ?music=0, M, or the control file (no reload), and nothing about a track on the screen. And the panel has
+// off with ?music=0, M, or the control file (no reload), and nothing about a track on the screen; its list of tracks
+// is read again every half minute ([tracks]), so one can be added or taken away with the stream going: what's playing
+// plays on, a list that can't be read changes nothing, and a stream with no tracks starts when it's given some. And the panel has
 // parts of its own that are always there ([sidebar]): "Building now" at its top (what's being built right now, from
 // the settings: always that, whatever chat has picked; a pick that's queued is first in "Building next"), a notice from the host when there is one, and at its foot a support card with a QR
 // code made on the page and a bar of what's been raised (three surfaces, each its own dark teal, the words on
@@ -41,7 +43,7 @@
 // a made-up one here (a route), and the script that writes it is run in a folder of its own: the stream's own file is
 // never written, so nothing here can put the screen up for anybody watching.
 //
-//   node tests/stream-test.mjs [--url=…] [--skip=files,tour,explore,bocce,loop,update,map,music,chat,ideas,sidebar,strip,emote,brb,host,broken,normal] [--shots] [--w=1920] [--h=1080]
+//   node tests/stream-test.mjs [--url=…] [--skip=files,tour,explore,bocce,loop,update,map,music,tracks,chat,ideas,sidebar,strip,emote,brb,host,broken,normal] [--shots] [--w=1920] [--h=1080]
 //
 // --shots saves a few pictures of it into --out (screenshots/).
 // Everything runs at ?pace=brisk (the walker sprints, stops are short, bocce is one frame, the screen changes sooner).
@@ -56,7 +58,7 @@ import { keepLive, LIVE_FILES } from '../vite.config.js';
 import { discreet, plainSign, addressed, upstairs, numbered, showable } from '../src/stream/Discreet.js';
 import { chart as cityChart, inside as within } from '../src/stream/MapData.js';
 import { placeAt, fit, STREETS, SPOTS, DISTRICTS } from '../src/stream/Places.js';
-import { Shuffle, files as musicFiles, control as musicControl, VOLUME, DUCK, FADE, CREDIT } from '../src/stream/Music.js';
+import { Music, Shuffle, files as musicFiles, listed as musicListed, control as musicControl, VOLUME, DUCK, FADE, LIST, CREDIT } from '../src/stream/Music.js';
 import { MAINTENANCE_URL, BRB, BRB_MOST, BRB_WORDS, readMaintenance, headlineOf, forcedBy } from '../src/stream/Maintenance.js';
 import { EMOTES, EMOTE, ACK, ACK_SAYS, emoteOf, builtAs, readAction, readCommands, readAcks } from '../src/stream/Emotes.js';
 import { PROMPTS, PROMPT_BANK, pool as promptPool, trio as promptTrio, done as promptDone } from '../src/stream/Prompts.js';
@@ -216,7 +218,7 @@ if (!skip.includes('files')) {
   // The music (src/stream/Music.js).
   const music = JSON.parse(readFileSync(path.join(ROOT, 'public/stream/music/tracks.json'), 'utf8'));
   const tunes = musicFiles(music);
-  check(`[files] the music: eight tracks listed, each a file that's there`, tunes.length === 8 && music.tracks.length === 8 && tunes.every((f) => existsSync(path.join(ROOT, 'public/stream/music', f)) && statSync(path.join(ROOT, 'public/stream/music', f)).size > 500e3), JSON.stringify(tunes));
+  check(`[files] the music: ${tunes.length} tracks listed (it can be added to: [tracks]), each a file that's there`, tunes.length >= 3 && music.tracks.length === tunes.length && tunes.every((f) => existsSync(path.join(ROOT, 'public/stream/music', f)) && statSync(path.join(ROOT, 'public/stream/music', f)).size > 500e3), JSON.stringify(tunes));
   check(`[files] only plain .mp3 names are taken from the list: nothing from another folder or another site`, musicFiles({ tracks: [{ file: '../secret.mp3' }, { file: 'https://example.com/a.mp3' }, { file: 'a b.mp3' }, { file: 'fine-1.mp3' }, { file: 'fine-1.mp3' }, { file: 7 }, null] }).join() === 'fine-1.mp3' && musicFiles(null).length === 0 && musicFiles({ tracks: 'x' }).length === 0, '');
   let twice = 0;
   let whole = true;
@@ -232,6 +234,338 @@ if (!skip.includes('files')) {
   check(`[music] the control file is taken at its word only where it's what it should be`, JSON.stringify(musicControl({ music: false, mic: true, volume: 0.2 })) === '{"music":false,"mic":true,"volume":0.2}' && JSON.stringify(musicControl({ music: 'no', mic: 1, volume: 7 })) === '{}' && JSON.stringify(musicControl(null)) === '{}' && JSON.stringify(musicControl([false])) === '{}', '');
   const player = readFileSync(path.join(ROOT, 'src/stream/Music.js'), 'utf8');
   check(`[privacy] a track's title is never read, and the one thing said on the screen is "${CREDIT}"`, !/\.title\b|\btitle:/.test(player) && CREDIT === '♪ AI-generated music' && music.tracks.every((t) => t.title && !player.includes(t.title)), '');
+
+  // The list of tracks, read again with the stream going (Music.js: _list, _relist; Shuffle.relist). The order first, by itself.
+  const lcg = (seed) => () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  check(
+    `[tracks] what's read from tracks.json is a list to go by only if it is one: a list with nothing in it is ("no tracks"), and nothing at all, or a list of things that aren't tracks here, isn't`,
+    JSON.stringify(musicListed({ tracks: [{ file: 'a.mp3' }, { file: '../b.mp3' }, { file: 'c.mp3' }] })) === '["a.mp3","c.mp3"]' && JSON.stringify(musicListed({ tracks: [] })) === '[]' && [null, undefined, 'a.mp3', 7, ['a.mp3'], {}, { tracks: 'all' }, { tracks: null }, { tracks: [{ file: '../x.mp3' }, { file: 7 }, null] }].every((v) => musicListed(v) === null),
+    '',
+  );
+  {
+    // Two tracks added, with none, some or all of the round gone: they're in the round that's going.
+    let wrong = 0;
+    let next = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      const order = new Shuffle(5, lcg(seed));
+      const gone = Array.from({ length: seed % 6 }, () => order.next());
+      const left = order.bag.length;
+      order.relist(7, [0, 1, 2, 3, 4], gone.at(-1) ?? -1);
+      const round = Array.from({ length: left + 2 }, () => order.next());
+      if (new Set(round).size !== left + 2 || !round.includes(5) || !round.includes(6) || round.some((i) => gone.includes(i)) || round[0] === gone.at(-1)) wrong++;
+      if (round[0] >= 5) next++;
+      // (And then it's a round of all seven, as ever.)
+      const after = Array.from({ length: 7 }, () => order.next());
+      if (new Set(after).size !== 7 || after[0] === round.at(-1)) wrong++;
+    }
+    check(`[tracks] tracks added to the list are in the round that's going, anywhere in what's left of it (the very next one, ${next} times in 300), before anything that's been played comes round again`, wrong === 0 && next > 60 && next < 290, JSON.stringify({ wrong, next }));
+  }
+  {
+    // The list changing every which way under it: tracks taken off (what's playing among them), new ones, another order, one taken off and put back.
+    let bad = 0;
+    let draws = 0;
+    let changes = 0;
+    for (let seed = 1; seed <= 80; seed++) {
+      const random = lcg(seed);
+      const mix = (list) => list.map((f) => [random(), f]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+      let names = ['a', 'b', 'c', 'd'];
+      let made = 0;
+      let playing = '';
+      const order = new Shuffle(names.length, random);
+      for (let step = 0; step < 60; step++) {
+        if (random() < 0.5) {
+          const fresh = Array.from({ length: Math.floor(random() * 3) }, () => `new-${++made}`);
+          const back = random() < 0.3 && playing && !names.includes(playing) ? [playing] : [];
+          const list = mix([...names.filter(() => random() < 0.7), ...fresh, ...back]);
+          const added = list.filter((f) => !names.includes(f));
+          const rest = order.bag.map((i) => names[i]).filter((f) => list.includes(f));
+          order.relist(list.length, names.map((f) => list.indexOf(f)), list.indexOf(playing));
+          const now = order.bag.map((i) => list[i]);
+          // (What was left of the round, in its order, less what's gone; every new one, once; nothing that isn't on the list.)
+          if (JSON.stringify(now.filter((f) => !added.includes(f))) !== JSON.stringify(rest) || added.some((f) => now.filter((g) => g === f).length !== 1) || now.some((f) => f === undefined)) bad++;
+          names = list;
+          changes++;
+        }
+        for (let k = Math.floor(random() * 3); k > 0; k--) {
+          const i = order.next();
+          draws++;
+          if (names.length ? !(Number.isInteger(i) && i >= 0 && i < names.length) || (names.length > 1 && names[i] === playing) : i !== -1) bad++;
+          if (i >= 0) playing = names[i];
+        }
+      }
+    }
+    check(`[tracks] and with the list changed every which way (${changes} times: tracks taken off, the one playing among them, new ones, another order, one taken off and put back while it plays), what's left of the round is kept in its order, nothing that's gone is chosen, and the track that's playing is never the next (${draws} tracks chosen)`, bad === 0 && changes > 1500 && draws > 3000, JSON.stringify({ bad, changes, draws }));
+  }
+  // Then the player itself, with stand-ins for what the browser gives it: two <audio>s whose clocks go on when they're told to, and a server
+  // that answers as it's told to.
+  {
+    const real = { fetch: globalThis.fetch, document: globalThis.document };
+    const turn = () => new Promise((done) => setImmediate(done));
+    const says = (body) => ({ ok: true, status: 200, json: async () => body });
+    const ok = (...names) => says({ tracks: names.map((file) => ({ file, title: 'A title nobody reads' })) });
+    const fails = (status) => ({ ok: false, status, json: async () => ({ tracks: [{ file: 'wrong.mp3' }] }) });
+    const ABC = ['a.mp3', 'b.mp3', 'c.mp3'];
+    const rig = async ({ reply, on = true, seed = 7, length = 200 } = {}) => {
+      const net = { reply, asked: [] };
+      const chosen = [];
+      const audio = () => {
+        const heard = {};
+        let src = '';
+        const a = {
+          volume: 1,
+          paused: true,
+          ended: false,
+          error: null,
+          readyState: 0,
+          currentTime: 0,
+          duration: NaN,
+          begun: 0,
+          addEventListener: (type, fn) => (heard[type] = fn),
+          fire: (type) => heard[type]?.(),
+          play: () => ((a.paused = false), a.begun++, Promise.resolve()),
+          pause: () => void (a.paused = true),
+          get src() {
+            return src;
+          },
+          set src(v) {
+            src = v;
+            chosen.push(v.split('/').pop());
+            Object.assign(a, { paused: true, ended: false, error: null, readyState: 4, currentTime: 0, duration: length });
+          },
+        };
+        return a;
+      };
+      globalThis.document = { createElement: (tag) => (tag === 'audio' ? audio() : { hidden: false }) };
+      globalThis.fetch = (url, opts) => {
+        if (!/\/tracks\.json$/.test(url)) return Promise.resolve(says(null));
+        net.asked.push({ url, cache: opts?.cache });
+        const r = typeof net.reply === 'function' ? net.reply() : net.reply;
+        return r === 'down' ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(r);
+      };
+      const music = new Music({ root: { appendChild() {}, insertBefore() {} }, black: null }, { on, random: lcg(seed) });
+      /** `seconds` go by, a frame at a time, and the players' clocks with them. */
+      const run = async (seconds, dt = 0.25) => {
+        for (let t = 0; t < seconds - 1e-9; t += dt) {
+          for (const a of music.players) {
+            if (a.paused || a.ended) continue;
+            a.currentTime = Math.min(a.duration, a.currentTime + dt);
+            if (a.currentTime >= a.duration) {
+              a.ended = true;
+              a.fire('ended');
+            }
+          }
+          music.update(dt);
+          await turn();
+        }
+      };
+      /** The list's read now, as it is at the half minute, and a frame goes by. */
+      const reread = () => ((music._due = 0), run(0.25));
+      /** What mustn't change when the list does: which player it is, what each has, whether it's going, how many times it's been begun. */
+      const hold = () => JSON.stringify({ cur: music.cur, fading: music._fading > 0, players: music.players.map((a) => [a.src, a.paused, a.ended, a.begun]), file: music.file, plays: music.state.plays, errors: music.state.errors });
+      await turn();
+      return { music, net, chosen, run, reread, hold };
+    };
+    try {
+      // When it's read.
+      let r = await rig({ reply: ok(...ABC) });
+      let m = r.music;
+      const first = { asked: r.net.asked.length, tracks: m.state.tracks, going: !m.now.paused, file: m.file[m.cur] };
+      await r.run(LIST - 0.5);
+      const before = r.net.asked.length;
+      await r.run(1);
+      const after = r.net.asked.length;
+      await r.run(270);
+      check(
+        `[tracks] tracks.json is read as the page starts and again every ${LIST} s (${r.net.asked.length} times in five minutes), never from a cache; the same list again changes nothing`,
+        LIST === 30 && first.asked === 1 && first.tracks === 3 && first.going && ABC.includes(first.file) && before === 1 && after === 2 && r.net.asked.length === 11 && r.net.asked.every((q) => q.url === '/stream/music/tracks.json' && q.cache === 'no-store') && m.state.lists === 11 && m.state.kept === 0 && m.state.changes === 1,
+        JSON.stringify({ first, before, after, asked: r.net.asked.length, state: [m.state.lists, m.state.kept, m.state.changes] }),
+      );
+
+      // A track's added (at the head of the list: everything else's place in it moves).
+      r = await rig({ reply: ok(...ABC) });
+      m = r.music;
+      await r.run(20);
+      const X = m.state.file;
+      let was = { hold: r.hold(), now: m.now, time: m.now.currentTime, track: m.state.track, volume: m.now.volume, part: m.part.join() };
+      r.net.reply = ok('new.mp3', ...ABC);
+      await r.reread();
+      const added = { same: r.hold() === was.hold && m.now === was.now && m.part.join() === was.part && m.now.volume === was.volume, went: m.now.currentTime - was.time, tracks: m.state.tracks, track: m.state.track, at: m.tracks[m.index[m.cur]], file: m.file[m.cur] };
+      const begun = r.chosen.length;
+      await r.run(600);
+      const round = r.chosen.slice(begun);
+      check(
+        `[tracks] a track added while another plays: the list has it at its next reading, and what's playing isn't touched (the same player, the same file, its clock going on, nothing begun again), only found again by its name in the new list`,
+        added.same && added.went === 0.25 && added.tracks === 4 && added.track === was.track + 1 && added.at === X && added.file === X && m.state.changes === 2,
+        JSON.stringify({ added, was: was.track }),
+      );
+      check(`[tracks] and the new track is played in the round that's going: the next three are it and the two that hadn't been played, before the first comes round again`, round.length === 3 && [...round].sort().join() === [...ABC.filter((f) => f !== X), 'new.mp3'].sort().join(), JSON.stringify({ first: X, round }));
+
+      // The track that's playing is taken off the list.
+      r = await rig({ reply: ok(...ABC) });
+      m = r.music;
+      await r.run(20);
+      const Z = m.state.file;
+      const rest = ABC.filter((f) => f !== Z);
+      was = { hold: r.hold(), now: m.now, time: m.now.currentTime };
+      r.net.reply = ok(...rest);
+      await r.reread();
+      const off = { same: r.hold() === was.hold && m.now === was.now, went: m.now.currentTime - was.time, tracks: m.state.tracks, track: m.state.track };
+      await r.run(1);
+      off.file = m.state.file;
+      off.playing = m.state.playing;
+      await r.run(176);
+      const fade = { fading: m.state.fading, both: m.players.every((a) => !a.paused && !a.ended), out: m.file[m.cur], into: m.file[1 - m.cur] };
+      await r.run(1200);
+      const since = r.chosen.slice(1);
+      check(
+        `[tracks] a track taken off the list while it's playing plays on, known by its name still (and by no place in the list), to its end and its fade into one that is on the list; and it isn't chosen again (${since.length} tracks on)`,
+        off.same && off.went === 0.25 && off.tracks === 2 && off.track === -1 && off.file === Z && off.playing && fade.fading && fade.both && fade.out === Z && rest.includes(fade.into) && since.length >= 6 && since.every((f, i) => rest.includes(f) && f !== (i ? since[i - 1] : Z)),
+        JSON.stringify({ Z, off, fade, since }),
+      );
+
+      // The list changes part way through a fade from one track into the next: both of them taken off it.
+      r = await rig({ reply: ok(...ABC) });
+      m = r.music;
+      await r.run(198);
+      const [out, into] = [m.file[m.cur], m.file[1 - m.cur]];
+      const third = ABC.find((f) => f !== out && f !== into);
+      was = { hold: r.hold(), fading: m._fading, part: [...m.part], cur: m.cur };
+      r.net.reply = ok(third);
+      await r.reread();
+      const mid = { same: r.hold() === was.hold, fading: m._fading, part: [...m.part], both: m.players.every((a) => !a.paused && !a.ended), tracks: m.state.tracks };
+      await r.run(4);
+      const done = { file: m.state.file, track: m.state.track, sounding: m.players.filter((a) => !a.paused && !a.ended).length, cur: m.cur };
+      await r.run(600);
+      const then = r.chosen.slice(2);
+      check(
+        `[tracks] a change of list part way through a fade leaves the fade going (both tracks taken off the list: they cross all the same, and the one coming in plays to its end); then it's on to what the list has, the one track, over again`,
+        was.fading > 0 && was.fading < FADE && mid.same && mid.tracks === 1 && was.fading - mid.fading === 0.25 && mid.both && mid.part[was.cur] < was.part[was.cur] && mid.part[1 - was.cur] > was.part[1 - was.cur] && mid.part.every((v) => v > 0 && v < 1) && done.file === into && done.track === -1 && done.sounding === 1 && done.cur === 1 - was.cur && then.length >= 2 && then.every((f) => f === third),
+        JSON.stringify({ out, into, third, was: [was.fading, was.part], mid, done, then }),
+      );
+
+      // What can't be read, or isn't a list.
+      r = await rig({ reply: ok(...ABC) });
+      m = r.music;
+      await r.run(20);
+      was = { hold: r.hold(), time: m.now.currentTime, tracks: m.tracks.join(), bag: m.order.bag.join() };
+      const bad = {
+        'the server answers 500': fails(500),
+        'the file is gone (404)': fails(404),
+        'no answer at all': 'down',
+        'half a file': { ok: true, status: 200, json: async () => Promise.reject(new SyntaxError('Unexpected end of JSON input')) },
+        'a file that says nothing': says(null),
+        'no list in it': says({ updated: 'today' }),
+        'a list that is not one': says({ tracks: 'all of them' }),
+        'a list of things that are not tracks here': says({ tracks: [{ file: '../../secret.mp3' }, { file: 'https://example.com/a.mp3' }, { file: 7 }] }),
+        'only names': says(['a.mp3']),
+        'only a word': says('a.mp3'),
+      };
+      const changed = [];
+      for (const [what, reply] of Object.entries(bad)) {
+        const kept = m.state.kept;
+        r.net.reply = reply;
+        await r.reread();
+        if (m.state.kept !== kept + 1 || m.tracks.join() !== was.tracks || m.order.bag.join() !== was.bag || r.hold() !== was.hold || m.state.changes !== 1 || m.state.tracks !== 3) changed.push(what);
+      }
+      const went = m.now.currentTime - was.time;
+      r.net.reply = ok(...ABC, 'd.mp3');
+      await r.reread();
+      check(
+        `[tracks] a tracks.json that can't be read, or isn't a list, changes nothing (${Object.keys(bad).length} ways: ${Object.keys(bad).join('; ')}): the tracks it had, the round it was in, and what's playing, which plays on; and the next good one is taken`,
+        changed.length === 0 && went === 0.25 * Object.keys(bad).length && m.state.kept === Object.keys(bad).length && m.state.tracks === 4 && m.state.changes === 2 && r.hold() === was.hold,
+        JSON.stringify({ changed, went, kept: m.state.kept, tracks: m.state.tracks }),
+      );
+
+      // "tracks": [] is no tracks: what's playing plays out, and that's all. Then there are some again.
+      r = await rig({ reply: ok('a.mp3', 'b.mp3') });
+      m = r.music;
+      await r.run(20);
+      was = { hold: r.hold() };
+      r.net.reply = ok();
+      await r.reread();
+      const none = { same: r.hold() === was.hold, tracks: m.state.tracks, playing: m.state.playing };
+      await r.run(190);
+      const over = { playing: m.state.playing, fading: m.state.fading, chosen: r.chosen.length, errors: m.state.errors, credit: m.state.credit };
+      r.net.reply = ok('e.mp3', 'f.mp3');
+      await r.run(LIST + 1);
+      const back = { playing: m.state.playing, file: m.state.file, chosen: r.chosen.length, plays: m.state.plays, credit: m.state.credit };
+      check(
+        `[tracks] a list with nothing in it is no tracks: what's playing plays to its end and nothing follows it; and when the list has tracks again, the music starts by itself at the next reading`,
+        none.same && none.tracks === 0 && none.playing && !over.playing && !over.fading && over.chosen === 1 && over.errors === 0 && !over.credit && back.playing && ['e.mp3', 'f.mp3'].includes(back.file) && back.chosen === 2 && back.plays === 2 && back.credit,
+        JSON.stringify({ none, over, back }),
+      );
+
+      // None at first.
+      r = await rig({ reply: fails(404) });
+      m = r.music;
+      await r.run(65);
+      const empty = { asked: r.net.asked.length, kept: m.state.kept, tracks: m.state.tracks, chosen: r.chosen.length, playing: m.state.playing, errors: m.state.errors };
+      r.net.reply = ok('a.mp3', 'b.mp3');
+      await r.run(LIST);
+      const found = { playing: m.state.playing, tracks: m.state.tracks, chosen: r.chosen.length, plays: m.state.plays, file: m.state.file };
+      check(
+        `[tracks] with no tracks.json when the page starts it's silent, and goes on asking; when there is one, the music starts by itself (within ${LIST} s)`,
+        empty.asked === 3 && empty.kept === 3 && empty.tracks === 0 && empty.chosen === 0 && !empty.playing && empty.errors === 0 && found.playing && found.tracks === 2 && found.chosen === 1 && found.plays === 1 && ['a.mp3', 'b.mp3'].includes(found.file),
+        JSON.stringify({ empty, found }),
+      );
+      // With the music off: nothing's asked for, and nothing starts till it's on.
+      r = await rig({ reply: ok('a.mp3', 'b.mp3'), on: false });
+      await r.run(65);
+      const offAsked = r.net.asked.length;
+      r.music.mute(false);
+      await r.run(1);
+      const onNow = { asked: r.net.asked.length, playing: r.music.state.playing, chosen: r.chosen.length };
+      r = await rig({ reply: ok() });
+      r.music.mute(true);
+      r.net.reply = ok('a.mp3', 'b.mp3');
+      await r.run(65);
+      const quiet = { asked: r.net.asked.length, chosen: r.chosen.length, tracks: r.music.state.tracks };
+      r.music.mute(false);
+      await r.run(1);
+      const loud = { asked: r.net.asked.length, chosen: r.chosen.length, playing: r.music.state.playing, tracks: r.music.state.tracks };
+      check(
+        `[tracks] with the music off the list isn't asked for, and tracks that come meanwhile start nothing; turned on, it's read at once and the music starts`,
+        offAsked === 0 && onNow.asked === 1 && onNow.playing && onNow.chosen === 1 && quiet.asked === 1 && quiet.chosen === 0 && quiet.tracks === 0 && loud.asked === 2 && loud.chosen === 1 && loud.playing && loud.tracks === 2,
+        JSON.stringify({ offAsked, onNow, quiet, loud }),
+      );
+
+      // Taken off the list and put back while it's still playing: it's on the list again, and it isn't the next.
+      let twice = 0;
+      let lost = 0;
+      for (let seed = 1; seed <= 24; seed++) {
+        r = await rig({ reply: ok(...ABC), seed, length: 40 });
+        await r.run(5);
+        const P = r.music.state.file;
+        const others = ABC.filter((f) => f !== P);
+        r.net.reply = ok(...others);
+        await r.reread();
+        const list = seed % 2 ? [...others, P] : [P, ...others];
+        r.net.reply = ok(...list);
+        await r.reread();
+        if (r.music.state.track !== list.indexOf(P) || r.music.file[r.music.cur] !== P || r.chosen.length !== 1) lost++;
+        await r.run(120);
+        if (r.chosen.length < 3 || r.chosen.some((f, i) => i > 0 && f === r.chosen[i - 1])) twice++;
+      }
+      check(`[tracks] a track taken off the list and put back while it's still playing is found on the list again, and isn't the next one played (24 orders tried)`, twice === 0 && lost === 0, JSON.stringify({ twice, lost }));
+
+      // An answer that comes after a later one's.
+      r = await rig({ reply: ok('a.mp3', 'b.mp3') });
+      const slow = {};
+      r.net.reply = () => new Promise((answer) => (slow.answer = answer));
+      await r.reread();
+      r.net.reply = ok(...ABC);
+      await r.reread();
+      const newer = r.music.state.tracks;
+      slow.answer(ok('a.mp3'));
+      await turn();
+      await turn();
+      check(`[tracks] an answer that comes late, after a later reading's, isn't taken for news`, newer === 3 && r.music.state.tracks === 3 && r.music.tracks.join() === ABC.join() && r.music.state.changes === 2 && r.net.asked.length === 3, JSON.stringify({ newer, tracks: r.music.tracks, asked: r.net.asked.length }));
+    } finally {
+      globalThis.fetch = real.fetch;
+      if (real.document === undefined) delete globalThis.document;
+      else globalThis.document = real.document;
+    }
+  }
   // The update screen (src/stream/Brb.js, src/stream/Maintenance.js): its file, its words, and the script that writes the file.
   {
     const given = readFileSync(path.join(ROOT, 'public/stream/maintenance.json'), 'utf8');
@@ -388,8 +722,11 @@ const browser = await launch();
 /**
  * The game at `query`, watched from its first moment: whether the start screen's menu was ever shown, what was
  * asked for, and anything that went wrong. `routes`: files to answer with something else ({ pattern: reply, or a
- * function that makes one }). `keep`: what's in localStorage before the page first loads.
+ * function that makes one; CUT for no answer }). `keep`: what's in localStorage before the page first loads.
  */
+/** For `routes`: the connection drops, and there's no answer at all. */
+const CUT = { cut: true };
+
 async function open(query, { routes = {}, w = W, h = H, keep = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
@@ -401,7 +738,12 @@ async function open(query, { routes = {}, w = W, h = H, keep = null } = {}) {
   // (The chat service's files aren't there unless a check serves them: whatever a run of the service has left in public/stream is no part of this.
   // Nor are the panel's settings: it has its defaults. Nor the update screen's file: it's off, whatever anyone has left it at.)
   for (const f of ['ideas', 'vote', 'control', 'sidebar', 'maintenance']) await page.route(`**/stream/${f}.json`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }));
-  for (const [pattern, reply] of Object.entries(routes)) await page.route(pattern, (route) => route.fulfill(typeof reply === 'function' ? reply() : reply));
+  for (const [pattern, reply] of Object.entries(routes)) {
+    await page.route(pattern, (route) => {
+      const r = typeof reply === 'function' ? reply() : reply;
+      return r === CUT ? route.abort('connectionreset') : route.fulfill(r);
+    });
+  }
   await page.addInitScript((keep) => {
     if (keep && !sessionStorage.getItem('kept')) {
       for (const [k, v] of Object.entries(keep)) localStorage.setItem(k, v);
@@ -1148,7 +1490,7 @@ if (!skip.includes('music')) {
   const then = Date.now();
   await sleep(2000);
   let n = await tune(page);
-  check(`[music] it plays: the track's own clock goes on (${(n.time - m.time).toFixed(1)} s in ${((Date.now() - then) / 1000).toFixed(1)} s), one of the eight`, m.playing && n.playing && n.time - m.time > 1.2 && n.tracks === 8 && n.track >= 0 && n.track < 8 && /^music-0\d-[\w-]+\.mp3$/.test(n.file) && n.players[0].src === n.file && n.plays === 1 && n.errors === 0 && n.tags === 2, JSON.stringify({ time: [m.time, n.time], file: n.file, plays: n.plays, errors: n.errors }));
+  check(`[music] it plays: the track's own clock goes on (${(n.time - m.time).toFixed(1)} s in ${((Date.now() - then) / 1000).toFixed(1)} s), one of the ${listed.length} listed`, m.playing && n.playing && n.time - m.time > 1.2 && n.tracks === listed.length && n.track >= 0 && n.track < listed.length && listed[n.track].file === n.file && /^[\w-]+\.mp3$/.test(n.file) && n.players[0].src === n.file && n.plays === 1 && n.errors === 0 && n.tags === 2, JSON.stringify({ time: [m.time, n.time], file: n.file, plays: n.plays, errors: n.errors }));
   check(`[music] quietly: ${VOLUME} of full, to sit under the street's own sound`, about(n.volume, VOLUME) && n.volume >= 0.25 && n.volume <= 0.35 && !n.ducked && !n.muted, JSON.stringify({ volume: n.volume, level: n.level }));
   check(`[music] nothing about the track is on the screen: only a small "${CREDIT}" by the map`, n.credit.seen && n.credit.text === CREDIT && n.credit.type <= 1.3 * U && n.credit.box.y > H * 0.9 && n.credit.box.x < W * 0.35 && listed.every((x) => !n.page.includes(x.title) && !n.page.includes(x.file)) && !/lo-?fi|rhodes|bossa|jazz|chillhop|downtempo/i.test(n.page), JSON.stringify(n.credit));
   if (SHOTS) await shot(page, 12, 'music');
@@ -1214,7 +1556,7 @@ if (!skip.includes('music')) {
     ran.push(after.track);
   }
   check(`[music] near a track's end the next comes in under it and they cross (both sounding, each under full), then the next plays alone`, crossed && !!both, JSON.stringify({ mid: both?.players.map((a) => [a.src, a.volume]), ran }));
-  check(`[music] and it's never the same track twice running`, ran.every((v, i) => i === 0 || v !== ran[i - 1]) && ran.every((v) => v >= 0 && v < 8), JSON.stringify(ran));
+  check(`[music] and it's never the same track twice running`, ran.every((v, i) => i === 0 || v !== ran[i - 1]) && ran.every((v) => v >= 0 && v < listed.length), JSON.stringify(ran));
   let s = await look(page);
   check(`[music] nothing went wrong, and nothing was asked of anywhere else`, fine(t.errors).length === 0 && s.stats.errors.length === 0 && outside(t.asked).length === 0 && t.asked.some((u) => u.startsWith(`${ORIGIN}/stream/music/music-0`)), JSON.stringify([...fine(t.errors), ...s.stats.errors, ...outside(t.asked)].slice(0, 5)));
   await t.ctx.close();
@@ -1239,14 +1581,15 @@ if (!skip.includes('music')) {
   check(`[music] ?mic=1: turned down from the start`, m.playing && m.mic && m.ducked && about(m.volume, VOLUME * DUCK), JSON.stringify({ mic: m.mic, volume: m.volume }));
   await t.ctx.close();
 
-  // Files that aren't there are passed over (here, seven of the eight); none there at all, and it's a silent stream with nothing wrong.
+  // Files that aren't there are passed over (here, all but the last on the list); none there at all, and it's a silent stream with nothing wrong.
   let missed = 0;
   const lost = () => (missed++, gone);
-  t = await open('stream=1&pace=brisk', { w: 1280, h: 720, routes: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((k) => [`**/stream/music/music-0${k}-*.mp3`, lost])) });
+  const others = listed.slice(0, -1).map((x) => x.file);
+  t = await open('stream=1&pace=brisk', { w: 1280, h: 720, routes: Object.fromEntries(others.map((f) => [`**/stream/music/${f}`, lost])) });
   page = t.page;
   await going(page);
   m = await untilTune(page, (x) => x.playing && x.time > 0.3, 30, 50);
-  check(`[music] a track that can't be played is passed over: with seven of the eight gone, the eighth is found and played`, m.playing && /^music-08-/.test(m.file) && m.plays === 1 && m.errors === missed && m.errors <= 7, JSON.stringify({ file: m.file, errors: m.errors, plays: m.plays, missed }));
+  check(`[music] a track that can't be played is passed over: with ${others.length} of the ${listed.length} gone, the one that's left is found and played`, m.playing && m.file === listed.at(-1).file && m.plays === 1 && m.errors === missed && m.errors <= others.length, JSON.stringify({ file: m.file, errors: m.errors, plays: m.plays, missed }));
   await t.ctx.close();
   t = await open('stream=1&pace=brisk', { w: 1280, h: 720, routes: { '**/stream/music/tracks.json': gone } });
   page = t.page;
@@ -1287,6 +1630,148 @@ if (!skip.includes('music')) {
   n = await untilTune(spage, (x) => x.playing && x.time > 0.5 && about(x.volume, VOLUME), 20, 50);
   check(`[music] and starts at the first click`, n.playing && !n.blocked && n.time > 0.5 && about(n.volume, VOLUME) && n.credit.seen, JSON.stringify({ blocked: n.blocked, playing: n.playing, time: n.time }));
   await sctx.close();
+}
+
+// ------------------------------------------------------------------ music: the list of tracks, changed with the stream going
+
+if (!skip.includes('tracks')) {
+  const about = (v, want, by = 0.012) => Math.abs(v - want) <= by;
+  // (Three of the tracks that are there. The list is this check's own, whatever the folder's has in it by now.)
+  const [A, B, C] = musicFiles(JSON.parse(readFileSync(path.join(ROOT, 'public/stream/music/tracks.json'), 'utf8')));
+  const tracks = (...names) => json({ tracks: names.map((file) => ({ file, title: 'A title that is never read' })) });
+  const list = { says: tracks(A, B) };
+  let t = await open('stream=1&pace=brisk', { routes: { '**/stream/music/tracks.json': () => list.says } });
+  let { page } = t;
+  await going(page);
+  await page.evaluate(() => (window.__music = 'same page'));
+  let m = await untilTune(page, (x) => x.playing && x.time > 0.5 && about(x.volume, VOLUME), 30);
+  const X = m.file;
+  const Y = X === A ? B : A;
+  /** The list is read now (not at its half minute), and this waits for what's read to have been taken in. */
+  const reread = async (test, seconds = 10) => {
+    await page.evaluate(() => (stream.music._due = 0));
+    return untilTune(page, test, seconds, 50);
+  };
+  /** A couple of seconds of it, looked at often: is it the track it was, playing on, with nothing begun again and nothing faded? */
+  const steady = async (from, seconds = 2) => {
+    const seen = [];
+    const end = Date.now() + seconds * 1000;
+    while (Date.now() < end) {
+      seen.push(await tune(page));
+      await sleep(120);
+    }
+    const on = seen.every((x, i) => x.playing && !x.fading && x.file === from.file && x.plays === from.plays && x.errors === from.errors && about(x.volume, VOLUME) && x.time >= (i ? seen[i - 1].time : from.time) && x.players.map((a) => `${a.src} ${a.paused}`).join() === from.players.map((a) => `${a.src} ${a.paused}`).join());
+    return { on, looks: seen.length, went: seen.at(-1).time - from.time, last: seen.at(-1) };
+  };
+  /** The track that's playing is taken to its last seconds: it fades into the next. */
+  const cross = async () => {
+    const before = await tune(page);
+    await page.evaluate(() => (stream.music.now.currentTime = stream.music.now.duration - 5));
+    const mid = await untilTune(page, (x) => x.fading && x.players.every((a) => !a.paused && a.volume > 0.05), 10, 50);
+    const after = await untilTune(page, (x) => !x.fading && x.file !== before.file && x.playing && about(x.volume, VOLUME), 12, 50);
+    return { before, mid, after };
+  };
+
+  // ---- A track's added (at the head of the list, so everything else's place in it moves).
+  list.says = tracks(C, A, B);
+  let n = await reread((x) => x.tracks === 3);
+  let still = await steady(m);
+  check(
+    `[tracks] a track added to tracks.json with the stream going is on the list at its next reading, with no reload; and what's playing plays on, the same track with its clock going on (${still.went.toFixed(1)} s more, looked at ${still.looks} times), nothing begun again`,
+    m.tracks === 2 && m.track === [A, B].indexOf(X) && n.tracks === 3 && n.changes === m.changes + 1 && n.track === [C, A, B].indexOf(X) && n.file === X && still.on && still.went > 1.2 && still.last.mark === 'same page',
+    JSON.stringify({ was: [m.tracks, m.track, m.file, m.time], now: [n.tracks, n.track, n.file, still.last.time], on: still.on }),
+  );
+  const next = [(await cross()).after.file, (await cross()).after.file];
+  check(`[tracks] and the new track is played in the round that's going: the next two are it and the one that hadn't been played, before the first comes round again`, new Set(next).size === 2 && next.includes(C) && next.includes(Y) && !next.includes(X), JSON.stringify({ first: X, next }));
+
+  // ---- The track that's playing is taken off the list.
+  m = await tune(page);
+  const Z = m.file;
+  const rest = [C, A, B].filter((f) => f !== Z);
+  list.says = tracks(...rest);
+  n = await reread((x) => x.tracks === 2);
+  still = await steady(m);
+  check(
+    `[tracks] a track taken off the list while it's playing plays on (${still.went.toFixed(1)} s more), and is still known by its name, with no place in the list`,
+    n.tracks === 2 && n.file === Z && n.track === -1 && still.on && still.went > 1.2 && still.last.file === Z && still.last.track === -1,
+    JSON.stringify({ Z, now: [n.tracks, n.track, n.file], on: still.on }),
+  );
+  const out = await cross();
+  const since = [out.after.file, (await cross()).after.file, (await cross()).after.file];
+  check(
+    `[tracks] at its end it fades into a track that is on the list, as any track does, and it isn't played again`,
+    out.mid.fading && out.mid.players.some((a) => a.src === Z && !a.paused) && out.mid.players.some((a) => rest.includes(a.src) && !a.paused) && since.every((f, i) => rest.includes(f) && f !== (i ? since[i - 1] : Z)),
+    JSON.stringify({ Z, mid: out.mid.players.map((a) => [a.src, a.volume]), since }),
+  );
+
+  // ---- A list that can't be read, or isn't one: nothing changes.
+  m = await tune(page);
+  const bad = {
+    'the server answers 500': { status: 500, contentType: 'text/plain', body: 'Internal Server Error' },
+    'the file is gone (404)': gone,
+    'the connection drops': CUT,
+    'the file is half written': { status: 200, contentType: 'application/json', body: '{ "tracks": [ { "file": "mus' },
+    'the file says nothing': json(null),
+    'there is no list in it': json({ updated: 'today' }),
+    'its list is not one': json({ tracks: 'all of them' }),
+    'its list has no track of this folder in it': json({ tracks: [{ file: '../../secret.mp3' }, { file: 'https://example.com/a.mp3' }] }),
+  };
+  const changed = [];
+  for (const [what, reply] of Object.entries(bad)) {
+    const was = await tune(page);
+    list.says = reply;
+    const now = await reread((x) => x.lists > was.lists);
+    if (now.kept !== was.kept + 1 || now.tracks !== 2 || now.changes !== was.changes || now.file !== m.file || !now.playing || now.plays !== m.plays || now.fading) changed.push(what);
+  }
+  still = await steady(m, 1.5);
+  check(
+    `[tracks] a tracks.json that can't be read, or isn't a list, changes nothing (${Object.keys(bad).length} ways: ${Object.keys(bad).join('; ')}): the list is as it was, and the same track plays on through all of it (${still.went.toFixed(1)} s)`,
+    changed.length === 0 && still.on && still.last.tracks === 2 && still.last.kept === m.kept + Object.keys(bad).length && still.last.mark === 'same page',
+    JSON.stringify({ changed, on: still.on, kept: [m.kept, still.last.kept], tracks: still.last.tracks }),
+  );
+  list.says = tracks(A, B, C);
+  n = await reread((x) => x.tracks === 3);
+  still = await steady(m, 1);
+  check(`[tracks] and the next one that can be read is taken, with the same track still playing`, n.tracks === 3 && n.file === m.file && n.track === [A, B, C].indexOf(m.file) && still.on, JSON.stringify({ tracks: n.tracks, track: n.track, file: n.file }));
+  let s = await look(page);
+  n = await tune(page);
+  check(
+    `[tracks] through all of that nothing went wrong, nothing was asked of anywhere else, and the screen's as it was: only "${CREDIT}", and nothing about a track`,
+    fine(t.errors).length === 0 && s.stats.errors.length === 0 && outside(t.asked).length === 0 && n.errors === 0 && n.tags === 2 && n.credit.seen && n.credit.text === CREDIT && ![A, B, C].some((f) => n.page.includes(f)) && !/never read|\.mp3|tracks?\b/i.test(n.page),
+    JSON.stringify({ errors: [...fine(t.errors), ...s.stats.errors].slice(0, 4), outside: outside(t.asked).slice(0, 3), credit: n.credit.text }),
+  );
+  if (SHOTS) await shot(page, 13, 'tracks');
+  await t.ctx.close();
+
+  // ---- No tracks at first (no file, then a list with nothing in it): a silent stream. Given some, it starts by itself.
+  list.says = gone;
+  t = await open('stream=1&pace=brisk', { w: 1280, h: 720, routes: { '**/stream/music/tracks.json': () => list.says } });
+  page = t.page;
+  await going(page);
+  await page.evaluate(() => (window.__music = 'same page'));
+  await sleep(2000);
+  const missing = await tune(page);
+  list.says = tracks();
+  await reread((x) => x.lists > missing.lists);
+  await sleep(800);
+  const silent = await tune(page);
+  s = await look(page);
+  check(
+    `[tracks] with no tracks.json, and then with one that has no tracks in it, it's a silent stream with nothing wrong`,
+    [missing, silent].every((x) => !x.playing && x.tracks === 0 && x.plays === 0 && x.errors === 0 && !x.credit.seen && x.players.every((a) => a.paused && a.src === '')) && missing.kept >= 1 && silent.lists > missing.lists && silent.kept === missing.kept && s.stats.errors.length === 0 && fine(t.errors).length === 0 && ['routing', 'walking', 'lingering'].includes(s.state),
+    JSON.stringify({ missing: [missing.lists, missing.kept], silent: [silent.lists, silent.kept, silent.tracks], state: s.state, errors: fine(t.errors).slice(0, 3) }),
+  );
+  // (Now there are tracks. Nothing tells the page to look: it does, within its half minute.)
+  list.says = tracks(A, B, C);
+  const given = Date.now();
+  n = await untilTune(page, (x) => x.playing && x.time > 0.5 && about(x.volume, VOLUME), LIST + 20, 200);
+  const took = (Date.now() - given) / 1000;
+  check(
+    `[tracks] given tracks, it starts playing by itself at the list's next reading (${took.toFixed(0)} s on; it's read every ${LIST} s), with no reload, and the credit comes`,
+    n.playing && n.tracks === 3 && [A, B, C].includes(n.file) && n.plays === 1 && n.errors === 0 && n.credit.seen && n.mark === 'same page' && took <= LIST + 8 && n.lists > silent.lists,
+    JSON.stringify({ took, playing: n.playing, tracks: n.tracks, file: n.file, plays: n.plays, lists: [silent.lists, n.lists] }),
+  );
+  await t.ctx.close();
 }
 
 // ------------------------------------------------------------------ chat: the vote, the board, what was picked

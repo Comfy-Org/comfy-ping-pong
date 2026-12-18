@@ -677,7 +677,7 @@ out, and a line about upstairs isn't shown at all.
 | --- | --- |
 | `public/stream/feed.json`, `img/` | The newest street and lobby builds that have a before-and-after picture, each with its two dates. `node scripts/stream-feed.mjs` writes it from the git log of `feat/mocap-walk` and Codex's galleries (read only); `--why` lists what it left out and what for. `building-status` runs it every ten minutes (above), so this is only for doing it by hand. Look at the pictures before committing (they're the game as it's played, so one of the entrance can have the door number in it), then commit the result, or just let the running stream pick the new file up. With no feed there's no panel, and the walk has the whole screen. |
 | `public/stream/approved.json` | Ideas Matt has approved, copied by the same script from the "Approved" list in `~/codex-watch/idea-queue.md`, for an "Up next" line at the foot of the panel. Empty until he approves one. |
-| `public/stream/music/` | The music: eight `.mp3`s and `tracks.json`, which lists them. |
+| `public/stream/music/` | The music: the `.mp3`s and `tracks.json`, which lists them. |
 | `public/stream/sidebar.json` | The defaults for the panel's own settings (above). The live copy is `dist/stream/sidebar.json`. |
 | `public/stream/maintenance.json` | Whether the update screen is up (below): `{ "active": false }`, as it's given. The live copy is `dist/stream/maintenance.json`; `node scripts/stream-maintenance.mjs` writes both. |
 
@@ -688,7 +688,7 @@ checks use it); `&from=bocce` begins at a stop, every time the page loads (the i
 
 ### Music
 
-Stream mode has music under it (`src/stream/Music.js`): the eight tracks in `public/stream/music/`, in a
+Stream mode has music under it (`src/stream/Music.js`): the tracks in `public/stream/music/`, in a
 shuffled order that plays every track once a round and never the same one twice running, each fading into
 the next over four seconds. It's quiet, 0.3 of full, to sit under the street's own sound, and it's turned
 down to 30% of that while the host has the walker (host mode) or the host's microphone is live.
@@ -698,6 +698,7 @@ down to 30% of that while the host has the walker (host mode) or the host's micr
 | have no music | `&music=0` in the address; or `M` on the keyboard (again to bring it back); or `node scripts/stream-music.mjs mute` (`unmute`), from anywhere, with no reload |
 | say the microphone's live | `&mic=1`; or `T` (again when it isn't); or `node scripts/stream-music.mjs mic on` (`mic off`) |
 | change how loud | `node scripts/stream-music.mjs volume 0.25` |
+| add a track, or take one away | put the `.mp3` in the folder and its name in `tracks.json` (or take its name out), with no reload: see below |
 
 The script writes `public/stream/control.json` (and `dist/stream/control.json`, the one `vite preview`
 serves), which the page reads every four seconds. It isn't in git, and `clear` removes it.
@@ -705,6 +706,26 @@ serves), which the page reads every four seconds. It isn't in git, and `clear` r
 Nothing about a track is shown: only the file names are read from `tracks.json`, never the titles, and the
 one thing on the screen is a small "♪ AI-generated music" beside the map while there's music to hear. The
 tracks were generated for this (`tracks.json` says with what) and are loudness-normalized to -16 LUFS.
+
+**Adding and removing tracks with the stream going.** The page reads `tracks.json` again every 30 seconds
+while the music's on (never from a cache), so the list can change under it:
+
+- **A track that's added** is in the round that's going: it's put somewhere into what's left of it, and is
+  heard before anything that's already been played comes round again. Put the `.mp3` in place first and
+  then its name in the list (a name whose file isn't there yet is passed over).
+- **A track that's taken off the list** isn't chosen again. If it's the one playing, it plays to its end
+  and fades into the next as any track does: nothing is ever cut short by a change of list, nor is a fade
+  that's under way.
+- **A list that can't be read** (the file half written, a 404 or a 500, the server not answering, a list
+  with no track of this folder in it) changes nothing: the page keeps the one it has and asks again.
+- **`"tracks": []`** is no tracks: what's playing plays out and then it's a silent stream. When the list
+  has tracks again (or when a stream that began with no `tracks.json` gets one) the music starts by
+  itself at the next reading.
+
+The stream shows the build, so on the machine that's streaming the files to change are the ones in
+`dist/stream/music/` (the ones `vite preview` serves); change `public/stream/music/` as well, which is where
+the next build takes them from. With the music off (`&music=0`, `M`, the control file) the list isn't
+asked for; it's read at once when the music's turned on.
 
 Browsers keep a page silent until someone has clicked or pressed a key in it, unless they've been told
 otherwise. The browser source in OBS plays sound by itself, so there the music (and the street) is heard

@@ -18,6 +18,13 @@
  * Only the tracks' file names are read from tracks.json. Their titles aren't, and nothing about a
  * track is put on the screen: the one thing shown is a small "♪ AI-generated music" by the map,
  * while there's music to hear.
+ *
+ * The list is read again every half minute while the music's on, so a track can be added or taken
+ * away with the stream going and no reload. What's playing is never cut short by that: a track
+ * that's been taken off the list plays to its end and fades into the next as ever, and isn't
+ * chosen again; one that's been added is in the round that's going, not after it. A list that
+ * can't be read (the file half written, the server not answering) changes nothing. A stream that
+ * had no tracks starts playing when it's given some.
  */
 
 /** How loud, of full: under the street's own sound. */
@@ -30,6 +37,8 @@ export const FADE = 4;
 const EASE = 0.6;
 /** The control file is read this often (s). */
 const POLL = 4;
+/** And the list of tracks this often (s), while the music's on. */
+export const LIST = 30;
 const FOLDER = '/stream/music/';
 const CONTROL = '/stream/control.json';
 export const CREDIT = '♪ AI-generated music';
@@ -50,18 +59,42 @@ export class Shuffle {
   next() {
     const n = this.n;
     if (n <= 0) return -1;
-    if (n === 1) return (this.last = 0);
+    if (n === 1) {
+      this.bag = [];
+      return (this.last = 0);
+    }
+    // (All that's left of the round may be the one just played, once the list has changed under it: then the round's over.)
+    if (this.bag.length === 1 && this.bag[0] === this.last) this.bag = [];
     if (!this.bag.length) {
       const bag = Array.from({ length: n }, (_, i) => i);
       for (let i = n - 1; i > 0; i--) {
         const j = Math.floor(this.random() * (i + 1));
         [bag[i], bag[j]] = [bag[j], bag[i]];
       }
-      // (It's taken from the end: if that's the one just played, it goes to the front.)
-      if (bag[n - 1] === this.last) [bag[0], bag[n - 1]] = [bag[n - 1], bag[0]];
       this.bag = bag;
     }
+    // (It's taken from the end: if that's the one just played, it goes to the front.)
+    const end = this.bag.length - 1;
+    if (this.bag[end] === this.last) [this.bag[0], this.bag[end]] = [this.bag[end], this.bag[0]];
     return (this.last = this.bag.pop());
+  }
+
+  /**
+   * The list's changed: there are `n` tracks now. `moved[i]` is where the track that was `i` is in
+   * the new list (-1: it's gone), and `last` where the one that's playing is (-1: it isn't in it).
+   * What's left of the round is kept, less the ones that have gone, and the new ones are put into
+   * it anywhere: they're heard this round, not after everything else has been round again. The
+   * one that's playing still isn't the next.
+   */
+  relist(n, moved = [], last = -1) {
+    n = Math.max(0, Math.floor(n) || 0);
+    const now = (i) => (Number.isInteger(moved[i]) && moved[i] >= 0 && moved[i] < n ? moved[i] : -1);
+    const bag = [...new Set(this.bag.map(now).filter((j) => j >= 0))];
+    const old = new Set(Array.from({ length: this.n }, (_, i) => now(i)));
+    for (let j = 0; j < n; j++) if (!old.has(j)) bag.splice(Math.floor(this.random() * (bag.length + 1)), 0, j);
+    this.n = n;
+    this.bag = bag;
+    this.last = Number.isInteger(last) && last >= 0 && last < n ? last : -1;
   }
 }
 
@@ -69,6 +102,17 @@ export class Shuffle {
 export function files(json) {
   const list = Array.isArray(json?.tracks) ? json.tracks : [];
   return [...new Set(list.map((t) => t?.file).filter((f) => typeof f === 'string' && /^[\w][\w.-]{0,80}\.mp3$/.test(f)))];
+}
+
+/**
+ * The list tracks.json gives, or null if what was read isn't a list to go by: it couldn't be read,
+ * it isn't one, or it names tracks and not one of them is a file that could be played (somebody's
+ * slip, not a wish for silence: that's `"tracks": []`, or the control file).
+ */
+export function listed(json) {
+  if (!json || typeof json !== 'object' || !Array.isArray(json.tracks)) return null;
+  const list = files(json);
+  return list.length || !json.tracks.length ? list : null;
 }
 
 /** What the control file says, with anything that isn't what it should be left out: `{ music?, mic?, volume? }`. */
@@ -95,7 +139,7 @@ export class Music {
     this.host = false;
     this.loud = VOLUME;
     this.tracks = [];
-    this.order = null;
+    this.order = new Shuffle(0, this.random);
     /** Two players: the one that's playing, and the one the next track comes in on. */
     this.players = [0, 1].map((i) => {
       const a = document.createElement('audio');
@@ -115,16 +159,29 @@ export class Music {
     this.cur = 0;
     this.part = [0, 0]; // how much of each player is let through: 1 the one playing, and between while one fades into the other
     this.level = 0; // how loud it all is just now: eased toward what it should be
+    /**
+     * What each player has: the file, by its name ('' for none yet), and where that is in the list
+     * as the list is now (-1 if it's been taken off it: the player plays on all the same).
+     */
+    this.file = ['', ''];
     this.index = [-1, -1];
+    this._last = ''; // the file that was chosen last: it isn't chosen next
+    this._played = []; // the last few that began, by name
     this._fading = 0;
     this._new = [false, false];
-    this._loading = null;
     this._ctl = null;
     this._poll = 0;
+    this._due = LIST; // till the list's read again (s)
+    this._asks = 0;
+    this._heard = 0;
     this._errors = 0;
-    /** For the checks. `time`: how far into the track that's playing (s). `volume`: what the player's is set to. */
-    this.state = { tracks: 0, muted: this.muted, mic: this.mic, host: false, ducked: false, blocked: false, playing: false, fading: false, track: -1, file: '', time: 0, volume: 0, level: 0, loud: this.loud, plays: 0, played: [], errors: 0, credit: false, control: 0 };
-    if (!this.muted) this._start();
+    /**
+     * For the checks. `time`: how far into the track that's playing (s). `volume`: what the player's is set to. `track`: where the
+     * file that's playing is in the list (-1 if it isn't in it any more). `lists`: how many times the list's been read; `kept`: how
+     * many of those weren't a list, and changed nothing; `changes`: how many times it was a different list.
+     */
+    this.state = { tracks: 0, muted: this.muted, mic: this.mic, host: false, ducked: false, blocked: false, playing: false, fading: false, track: -1, file: '', time: 0, volume: 0, level: 0, loud: this.loud, plays: 0, played: [], errors: 0, credit: false, control: 0, lists: 0, kept: 0, changes: 0 };
+    if (!this.muted) this._list();
   }
 
   get now() {
@@ -138,6 +195,8 @@ export class Music {
     if (this.muted === !!off) return;
     this.muted = !!off;
     if (this.muted) return;
+    // (The list isn't read while there's no music: it is now.)
+    this._list();
     this._start();
     // (Turned off part way from one track into the next: both carry on.)
     if (this._fading) this._play(1 - this.cur);
@@ -155,22 +214,21 @@ export class Music {
 
   // ------------------------------------------------------------------ playing
 
-  /** Sets it going: the list first, if it hasn't been read, then a track. */
+  /** Sets it going, if there's anything to play: the track that was playing carries on, or the next one begins. */
   _start() {
-    if (this.tracks.length) {
-      if (this.index[this.cur] < 0) this._put(this.cur);
-      return void this._play(this.cur);
-    }
-    this._loading ??= fetch(`${FOLDER}tracks.json`)
-      .then((res) => (res.ok ? res.json() : null))
-      .catch(() => null)
-      .then((json) => {
-        this.tracks = files(json);
-        this.order = new Shuffle(this.tracks.length, this.random);
-        this.state.tracks = this.tracks.length;
-        this._loading = null;
-        if (this.tracks.length && !this.muted) this._start();
-      });
+    if (this._idle() && !this._put(this.cur)) return;
+    this._play(this.cur);
+  }
+
+  /** Is nothing playing, and nothing about to? No track's been put on yet, or the last one ran out (or couldn't be played) with none to follow it. */
+  _idle() {
+    const a = this.now;
+    return !this._fading && (!this.file[this.cur] || a.ended || !!a.error);
+  }
+
+  /** Is there another track to go to from the one that's playing? (With only the one, it plays again when it ends.) */
+  _another() {
+    return this.tracks.length > (this.index[this.cur] >= 0 ? 1 : 0);
   }
 
   /** The next track, on player `i` (not playing yet). */
@@ -178,9 +236,10 @@ export class Music {
     const n = this.order.next();
     if (n < 0) return false;
     this.index[i] = n;
+    this.file[i] = this._last = this.tracks[n];
     this._new[i] = true;
     const a = this.players[i];
-    a.src = FOLDER + this.tracks[n];
+    a.src = FOLDER + this.file[i];
     a.volume = 0;
     return true;
   }
@@ -197,7 +256,8 @@ export class Music {
         if (!this._new[i]) return;
         this._new[i] = false;
         this.state.plays++;
-        this.state.played = [...this.state.played, this.index[i]].slice(-16);
+        this._played = [...this._played, this.file[i]].slice(-16);
+        this.state.played = this._played.map((f) => this.tracks.indexOf(f));
       },
       (e) => {
         // (Not allowed till the page has been touched: `poke` tries again. Anything else is the file's own trouble, and its 'error' says so.)
@@ -223,7 +283,7 @@ export class Music {
     this._play(i);
   }
 
-  /** A track that can't be played is passed over. If none can, it stops trying. */
+  /** A track that can't be played is passed over. If none can, it stops trying (till the list's next read: then one more is tried). */
   _broken(i) {
     this.state.errors++;
     if (++this._errors > Math.max(2, this.tracks.length)) return;
@@ -235,6 +295,48 @@ export class Music {
       this.part[this.cur] = 1;
       this.part[i] = 0;
     }
+  }
+
+  // ------------------------------------------------------------------ the list of tracks
+
+  /** Reads the list (again). Whatever comes back that isn't a list changes nothing: the one it has is kept. */
+  _list() {
+    this._due = LIST;
+    const n = ++this._asks;
+    fetch(`${FOLDER}tracks.json`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null)
+      .then((json) => {
+        // (An answer that's come after a later one's isn't news.)
+        if (n < this._heard) return;
+        this._heard = n;
+        this.state.lists++;
+        const list = listed(json);
+        if (!list) return void this.state.kept++;
+        this._relist(list);
+      });
+  }
+
+  /**
+   * The list as it's just been read. If it's a different one: the players are left exactly as they
+   * are (what's playing plays on, and so does a fade from one track into the next), each player's
+   * place in the list is found again by its file's name, and the order to come is told what's new
+   * and what's gone (Shuffle.relist). Then, if nothing's playing and there's something to play
+   * (there were no tracks till now, or the last of them had run out), it starts.
+   */
+  _relist(list) {
+    const was = this.tracks;
+    if (list.length !== was.length || list.some((f, i) => f !== was[i])) {
+      this.tracks = list;
+      this.index = this.file.map((f) => (f ? list.indexOf(f) : -1));
+      this.order.relist(list.length, was.map((f) => list.indexOf(f)), list.indexOf(this._last));
+      this._errors = 0;
+      this.state.tracks = list.length;
+      this.state.track = this.index[this.cur];
+      this.state.played = this._played.map((f) => list.indexOf(f));
+      this.state.changes++;
+    }
+    if (!this.muted && list.length && this._idle()) this._start();
   }
 
   // ------------------------------------------------------------------ the control file
@@ -263,6 +365,8 @@ export class Music {
       this._poll = POLL;
       this._read();
     }
+    // (The list, while there's music to play from it: with the music off, nothing of it is asked for.)
+    if (!this.muted && (this._due -= dt) <= 0) this._list();
     this.host = !!host;
     const ducked = this.host || this.mic;
     const want = this.muted ? 0 : this.loud * (ducked ? DUCK : 1);
@@ -285,7 +389,7 @@ export class Music {
         this.cur = 1 - this.cur;
         this.part[this.cur] = 1;
       }
-    } else if (!this._fading && playing && !this.muted && this.tracks.length > 1 && Number.isFinite(a.duration) && a.duration > FADE * 3 && a.currentTime >= a.duration - FADE) this._cross();
+    } else if (!this._fading && playing && !this.muted && this._another() && Number.isFinite(a.duration) && a.duration > FADE * 3 && a.currentTime >= a.duration - FADE) this._cross();
 
     // Off: once it's faded right down, it's stopped where it is. On again: it carries on from there.
     if (stopped) {
@@ -308,7 +412,7 @@ export class Music {
     s.playing = !now.paused && !now.ended && now.readyState >= 2;
     s.fading = this._fading > 0;
     s.track = this.index[this.cur];
-    s.file = this.tracks[this.index[this.cur]] ?? '';
+    s.file = this.file[this.cur];
     s.time = now.currentTime || 0;
     s.volume = now.volume;
     s.level = this.level;
