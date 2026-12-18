@@ -66,46 +66,102 @@ export function allowBayStop(point,extend,colliders){
   }
 }
 
-function islandShelter(batch,w,parent,{metal,roof,seat,glass}){
-  const point=(u,y,d)=>w.point(u,floor+y,d);
-  const top=u=>3.18-.063*u*u;
-  for(let i=0;i<8;i++){
-    const a=-2.88+i*.72,b=a+.72;
-    batch.quad(roof,point(a,top(a),-.99),point(b,top(b),-.99),point(b,top(b),.99),point(a,top(a),.99));
-    for(const d of [-1.01,1.01])beam(batch,metal,point(a,top(a),d),point(b,top(b),d),.068);
-    beam(batch,metal,point(a,top(a),-1.02),point(a,top(a),1.02),.054);
+// The March 2026 Bay Street photograph fixes the silhouette of the two-seat unit.
+// Slat pitch, folded edges and base plates are estimated in metres.
+function shelterSeats(batch,w,metal,seat){
+  const point=(u,h,d)=>w.point(u,floor+h,d);
+  w.box(metal,.39,1.50,floor+.30,floor+.36,-.24,-.14);
+  const rail=[[.90,-.402],[.51,-.314],[.463,-.287],[.439,-.23],[.454,.082],[.44,.11],[.408,.112]];
+  for(const u of [.66,1.23]){
+    w.box(metal,u-.084,u+.084,floor,floor+.019,-.24,-.09);
+    w.box(metal,u-.032,u+.032,floor+.019,floor+.34,-.21,-.125);
+    w.box(metal,u-.029,u+.029,floor+.34,floor+.42,-.31,.075);
+    for(const side of [-1,1]){
+      // Each side rail turns under the backrest and over the front lip.
+      const edge=u+side*.223;
+      for(let i=1;i<rail.length;i++){
+        const [h,d]=rail[i-1],[k,e]=rail[i];
+        batch.quad(seat,point(edge-.027,h,d),point(edge+.027,h,d),point(edge+.027,k,e),point(edge-.027,k,e));
+        batch.quad(seat,point(edge+side*.027,h,d),point(edge+side*.027,k,e),point(edge+side*.027,k-.017,e-.009),point(edge+side*.027,h-.017,d-.009));
+      }
+    }
+    for(let i=0;i<5;i++){
+      const h=.534+i*.075,d=-.315-(h-.51)*.23;
+      batch.quad(seat,point(u-.20,h,d),point(u+.20,h,d),point(u+.20,h+.064,d-.015),point(u-.20,h+.064,d-.015));
+      batch.quad(metal,point(u-.20,h,d),point(u+.20,h,d),point(u+.20,h-.005,d-.013),point(u-.20,h-.005,d-.013));
+    }
+    for(let i=0;i<4;i++){
+      const d=-.256+i*.086,h=.438+(d+.23)*.052;
+      batch.quad(seat,point(u-.20,h,d),point(u+.20,h,d),point(u+.20,h+.004,d+.079),point(u-.20,h+.004,d+.079));
+    }
   }
-  beam(batch,metal,point(2.88,top(2.88),-1.02),point(2.88,top(2.88),1.02),.054);
+  const arm=[[.34,-.245],[.61,-.245],[.64,-.217],[.64,.002],[.61,.034],[.345,.034]];
+  for(let i=1;i<arm.length;i++)beam(batch,metal,point(.945,...arm[i-1]),point(.945,...arm[i]),.04);
+}
+
+function islandShelter(batch,w,parent,{metal,roof,seat,glass,frame,display}){
+  const point=(u,y,d)=>w.point(u,floor+y,d);
+  const top=u=>3.18-.071*u*u;
+  const ribs=[-3.08,-1.93,-.97,0,.97,1.93,3.08];
+  // The glazing projects beyond two deep arched edge beams. Narrow transverse
+  // members sit under the sheet, with exposed clips at the leading edge.
+  for(let i=1;i<ribs.length;i++){
+    const a=ribs[i-1],b=ribs[i];
+    batch.quad(roof,point(a,top(a),-1.04),point(b,top(b),-1.04),point(b,top(b),1.04),point(a,top(a),1.04));
+    for(const side of [-1,1]){
+      const d=.92*side,e=.875*side;
+      batch.quad(metal,point(a,top(a)-.016,d),point(b,top(b)-.016,d),point(b,top(b)-.144,d),point(a,top(a)-.144,d));
+      batch.quad(frame,point(a,top(a)-.144,d),point(b,top(b)-.144,d),point(b,top(b)-.144,e),point(a,top(a)-.144,e));
+      beam(batch,metal,point(a,top(a),1.04*side),point(b,top(b),1.04*side),.024);
+    }
+  }
+  for(const u of ribs){
+    const h=top(u);
+    beam(batch,frame,point(u,h-.045,-1.04),point(u,h-.045,1.04),.066);
+    for(const d of [-1,1])w.box(metal,u-.031,u+.031,floor+h+.002,floor+h+.012,d-.042,d+.042);
+  }
   for(const u of [-1.93,1.93]){
     for(const d of [-.8,.8]){
       const [x,,z]=point(u,0,d);
-      turned(batch,metal,x,z,[[floor,.079],[floor+.06,.077],[floor+.12,.068],[floor+top(u)-.022,.068]],10);
+      turned(batch,metal,x,z,[[floor,.087],[floor+.036,.087],[floor+.044,.081],
+        [floor+2.11,.081],[floor+2.115,.074],[floor+top(u)-.079,.074]],16);
+      w.box(frame,u-.065,u+.065,floor+top(u)-.13,floor+top(u)-.041,d-.113,d+.113);
     }
     batch.quad(glass,point(u,.16,-.76),point(u,.16,.76),point(u,2.1,.76),point(u,2.1,-.76));
-    batch.quad(metal,point(u,.17,-.75),point(u,.17,.75),point(u,.76,.75),point(u,.76,-.75));
-    for(const h of [.16,.76,2.12])beam(batch,metal,point(u,h,-.8),point(u,h,.8),.058);
-    beam(batch,metal,point(u,2.15,-.72),point(u*.53,top(u*.53),-.72),.040);
-  }
-  w.box(metal,-1.88,1.88,2.18+floor,2.34+floor,-.79,-.71);
-  facadeLettering(parent,w,'BAY & THE EMBARCADERO',0,2.26+floor,-.70,2.46,.105,'#505754','Arial');
-  w.box(metal,.42,1.47,floor+.29,floor+.35,-.20,.06);
-  for(const u of [.66,1.23]){
-    w.box(metal,u-.038,u+.038,floor,floor+.45,-.14,-.045);
-    for(let i=0;i<5;i++){
-      const d=-.34+i*.087;
-      w.box(seat,u-.25,u+.25,floor+.44,floor+.48,d,d+.079);
-      w.box(seat,u-.25,u+.25,floor+.49+i*.074,floor+.553+i*.074,-.32-i*.016,-.28-i*.016);
+    for(const h of [2.12,2.32])beam(batch,metal,point(u,h,-.8),point(u,h,.8),.051);
+    // One end carries a full-height display. On the other end the
+    // narrow upright leaves the roadway visible through the glazing.
+    if(u<0){
+      w.box(metal,u-.045,u+.045,floor+.10,floor+2.115,-.735,.735);
+      w.box(frame,u-.049,u+.049,floor+.24,floor+2.04,-.69,.69);
+      const poster=new THREE.Mesh(new THREE.PlaneGeometry(1.32,1.74),display);
+      poster.position.fromArray(point(u+.052,1.14,0));
+      poster.rotation.y=Math.atan2(w.tx,w.tz);
+      parent.add(poster);
+    }else{
+      w.box(metal,u-.07,u+.07,floor+.02,floor+1.48,.13,.44);
     }
   }
+  w.box(frame,-1.90,1.90,floor+2.13,floor+2.36,-.845,-.69);
+  for(const u of [-1.78,0,1.78]){
+    beam(batch,metal,point(u,2.36,-.765),point(u,top(u)-.11,-.765),.041);
+  }
+  for(const side of [-1,1]){
+    beam(batch,frame,point(0,2.36,-.765),point(side*.99,top(.99)-.11,-.765),.032);
+    beam(batch,frame,point(side*1.06,2.36,-.765),point(side*1.91,top(1.91)-.12,-.765),.032);
+    beam(batch,metal,point(side*1.06,2.36,-.765),point(side*1.06,top(1.06)-.11,-.765),.038);
+  }
+  facadeLettering(parent,w,'BAY & THE EMBARCADERO',0,floor+2.245,-.685,1.87,.124,'#d3cbb5','Georgia',{weight:500});
+  shelterSeats(batch,w,metal,seat);
 }
 
 // Bake the two fixed shelters into one small ground mask. The same triangles
 // that form the canopy, seats and screens determine their shadows. Projection
 // and glass transmission are estimated from the March street-level photo.
-function shelterSun(batch,point,{glass,roof,metal,seat}){
+function shelterSun(batch,point,{glass,roof,metal,seat,frame}){
   const origin=point(12,18);
   const axis=(s,d)=>point(s,d).map((v,i)=>v-origin[i]);
-  const layers=[[glass,'#353535'],[roof,'#e7e7e7'],[seat,'#fcfcfc'],[metal,'#ffffff']]
+  const layers=[[glass,'#353535'],[roof,'#c8c8c8'],[frame,'#ffffff'],[seat,'#fcfcfc'],[metal,'#ffffff']]
     .map(([material,ink])=>[batch.parts.get(material)??[],ink]);
   return GroundSunMask.fromTriangles(layers,{
     origin,axisU:axis(13,18),axisV:axis(12,19),size:[16,22],
@@ -152,14 +208,22 @@ export function buildBayStop(batch,ground,wall,point,coordinates,parent,solid,ma
   };
   const slabs=['#e4dacf','#d3c5b8','#e0d4c7','#cbbfb2'].map(surface);
   const curb=solid('#ede9df'),joint=solid('#6b655f'),cover=surface('#d2ccc2');
-  const metal=solid('#a4a5a0'),roof=solid('#abbcb4'),seat=solid('#b9b8a7'),yellow=surface('#ffe37a'),rail=solid('#557779');
+  const metal=solid('#b9bdba',.48),shelterFrame=solid('#817f71',.57),seat=solid('#c4c2ae',.50),yellow=surface('#ffe37a'),rail=solid('#557779');
+  const brushed=new THREE.TextureLoader().load(new URL('./textures/bay-stop-aluminium.webp',import.meta.url).href);
+  brushed.colorSpace=THREE.SRGBColorSpace;brushed.wrapS=brushed.wrapT=THREE.RepeatWrapping;
+  brushed.repeat.set(.95,1.2);metal.map=brushed;metal.userData.wallTiling=true;
+  const print=new THREE.TextureLoader().load(new URL('./textures/bay-stop-display.webp',import.meta.url).href);
+  print.colorSpace=THREE.SRGBColorSpace;print.anisotropy=4;
+  const display=new THREE.MeshStandardMaterial({map:print,roughness:.65});
   const edgeAxis=point(1,0),origin=point(0,0);
   curb.map=new THREE.TextureLoader().load(new URL('./textures/transit-curb.webp',import.meta.url).href);
   curb.map.colorSpace=THREE.SRGBColorSpace;curb.map.wrapS=THREE.RepeatWrapping;
   curb.map.repeat.set(1/1.5,1/(floor-road));curb.map.offset.y=-road/(floor-road);
   curb.map.anisotropy=8;curb.userData.wallTiling=true;
   curb.userData.wallBasis=edgeAxis.map((v,i)=>v-origin[i]);
-  roof.emissive.set('#899b8e');roof.emissiveIntensity=.54;
+  const roof=new THREE.MeshStandardMaterial({color:'#c1d0c5',roughness:.52,emissive:'#b0bfb2',
+    emissiveIntensity:.61,transparent:true,opacity:.90,depthWrite:false,side:THREE.DoubleSide});
+  roof.name='Bay Street shelter glazing';
   const glass=new THREE.MeshBasicMaterial({color:'#bcc5bb',transparent:true,opacity:.31,depthWrite:false,side:THREE.DoubleSide});
   const draw=(polygon,h,mat)=>ground.floor(mat,polygon.map(p=>point(...p)),h);
   draw(crossing,road,roads);
@@ -195,7 +259,7 @@ export function buildBayStop(batch,ground,wall,point,coordinates,parent,solid,ma
     }
     batch.floor(yellow,band(t,t.pad-2.58,t.pad,1.075,1.185).map(p=>point(...p)),raised+.004);
     const frame=wall(point(t.centre,depthAt(t,t.centre)+.14*t.sign),point(t.centre+t.sign,depthAt(t,t.centre+t.sign)+.14*t.sign));
-    islandShelter(batch,frame,parent,{metal,roof,seat,glass});
+    islandShelter(batch,frame,parent,{metal,roof,seat,glass,frame:shelterFrame,display});
     for(const [x,text] of [[-1.32,'STAY BEHIND YELLOW LINE'],[1.02,'USE X-WALK TO CROSS STREET']]){
       const stopMark=facadeLettering(parent,frame,text,x,floor+.009,t.edge-.31,x<0?1.16:1.42,.13,'#37362c','Arial');
       stopMark.rotateX(-Math.PI/2);stopMark.rotateZ(Math.PI);
@@ -212,7 +276,7 @@ export function buildBayStop(batch,ground,wall,point,coordinates,parent,solid,ma
       }
     }
   }
-  const mask=shelterSun(batch,point,{glass,roof,metal,seat});
+  const mask=shelterSun(batch,point,{glass,roof,metal,seat,frame:shelterFrame});
   const receive=mat=>mask.apply(mat,new THREE.Vector3(1,0,0));
   for(const mat of [...slabs,cover,curb,yellow,joint])receive(mat);
   return {road:receive(roads.clone()),median:receive(paving.clone())};
