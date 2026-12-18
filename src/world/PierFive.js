@@ -2,6 +2,7 @@
 // footway 1178140746, Herb Caen Way 659132373 and three mapped wooden benches.
 // The Port's National Register nomination, section 7 p. 138–139, identifies the
 // four wing bays and surviving rail door. Vertical dimensions are photographic estimates.
+import * as THREE from 'three';
 import { pierPoint as xy, pierCoordinates, archedBay, reflectionBox } from './PierOne.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { makeCar } from './Cars.js';
@@ -23,6 +24,13 @@ const waterside=[[-151.8,15.4],...shore,[-235,1.6],[-227.38,1.6],...rear,[-161.2
 const porch=[[center-4.85,1.7],[center+4.85,1.7],[center+4.85,4.65],[center-4.85,4.65]];
 const seats=[[-156.85,18.73],[-175.87,18.74],[-194.81,18.83]];
 const lampSites=[[-167.0,-4.85],[-189.4,-4.8]],hydrant=[-161.9,-4.88];
+// Metres along the street face. The curved casting sits against the jamb
+// at all four positions in the two street elevations.
+const guardStations=[-5.2,5.2,24.38,30.41];
+function guardSite(station){
+  const scale=1/Math.hypot(1,.006),depth=.18;
+  return [center+(station-.006*depth)*scale,frontV-(.006*station+depth)*scale];
+}
 const zone={id:'pier-five',name:'Pier 5 · Bayside Walk'};
 export function pierFiveZone(x,z){
   const [u,v]=pierCoordinates(x,z);
@@ -35,6 +43,10 @@ export function allowPierFive(extend,colliders){
   allowFootprint(porch.map(xy),extend,.13,.12);
   for(const site of [...lampSites,hydrant]){
     const [x,z]=xy(site);colliders.push({name:'pier sidewalk fixture',minX:x-.15,maxX:x+.15,minZ:z-.15,maxZ:z+.15});
+  }
+  for(const station of guardStations){
+    const [x,z]=xy(guardSite(station));
+    colliders.push({name:'Pier 5 wheel guard',minX:x-.27,maxX:x+.27,minZ:z-.27,maxZ:z+.27});
   }
   for(const site of seats){
     const [x,z]=xy(site);
@@ -76,22 +88,79 @@ function cornice(w,m,a,b){
   }
 }
 
+function loadingDoor(batch,w,m,x,r){
+  const spring=4.25,rise=.64,back=-.56;
+  // The street photo shows a continuous painted moulding and a deep,
+  // shaded reveal above the shutter. The moulding sections are estimates.
+  archedBay(batch,w,m,x,r,rise,spring,11.62,-back,0);
+  const profile=[[0,.015],[0,.075],[.042,.099],[.165,.099],[.19,.064],[.208,.064],[.22,.021],[.22,.004]];
+  for(let i=1;i<profile.length;i++){
+    const [a,da]=profile[i-1],[b,db]=profile[i];
+    const at=(angle,offset,d)=>w.point(x+(r+offset)*Math.cos(angle),spring+(rise+offset)*Math.sin(angle),d);
+    for(let j=0;j<24;j++){
+      const t=j*Math.PI/24,u=(j+1)*Math.PI/24;
+      batch.quad(m.trim,at(t,a,da),at(u,a,da),at(u,b,db),at(t,b,db));
+    }
+    for(const side of [-1,1]){
+      const left=x+side*(r+a),right=x+side*(r+b);
+      batch.quad(m.trim,w.point(left,.055,da),w.point(right,.055,db),
+        w.point(right,spring,db),w.point(left,spring,da));
+    }
+  }
+  // Folded steel laths interlock across the opening. Clip each fold to the
+  // segmental head so the same profile continues around the two shoulders.
+  const crown=spring+rise;
+  const span=y=>r*Math.sqrt(Math.max(0,1-Math.max(0,(y-spring)/rise)**2));
+  const finish=new THREE.TextureLoader().load(new URL('./textures/pier-five-shutter-finish.webp',import.meta.url).href);
+  finish.colorSpace=THREE.SRGBColorSpace;
+  finish.anisotropy=4;
+  const [sx,,sz]=w.point(x-r,0,0);
+  finish.repeat.set(1/(2*r),1/crown);
+  finish.offset.x=-(sx*w.tx+sz*w.tz)/(2*r);
+  m.shutter.map=finish;
+  m.shutter.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
+  const slats=m.shutter.clone();
+  const pitch=.076;
+  // When several folds fit in a pixel, shade their mean plane. Individual
+  // facet normals otherwise make a moving moiré pattern across the street.
+  slats.onBeforeCompile=shader=>{
+    shader.uniforms.shutterNormal={value:new THREE.Vector3(-w.tz,0,w.tx)};
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nvarying float shutterHeight;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nshutterHeight=position.y;');
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nvarying float shutterHeight;\nuniform vec3 shutterNormal;')
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        float coverage=smoothstep(0.12,0.55,fwidth(shutterHeight)/${pitch});
+        normal=normalize(mix(normal,mat3(viewMatrix)*shutterNormal,coverage));`);
+  };
+  for(let y=.095;y<crown;y+=pitch){
+    const fold=[[0,.005],[.012,.024],[.055,.019],[pitch,.005]];
+    for(let j=1;j<fold.length;j++){
+      const [lo,d0]=fold[j-1],[hi,d1]=fold[j];
+      if(y+lo>=crown)break;
+      const low=y+lo,high=Math.min(y+hi,crown),a=span(low),b=span(high);
+      batch.quad(slats,w.point(x-a,low,back+d0),w.point(x+a,low,back+d0),
+        w.point(x+b,high,back+d1),w.point(x-b,high,back+d1));
+    }
+  }
+  for(const side of [-1,1]){
+    const jamb=x+side*r;
+    batch.quad(m.reveal,w.point(jamb,.055,-.45),w.point(jamb,.055,back),
+      w.point(jamb,spring,back),w.point(jamb,spring,-.45));
+    const edge=x+side*(r-.045);
+    w.box(m.sash,edge-.045,edge+.045,.055,spring,back-.01,back+.055);
+    w.box(m.shutter,edge-.025,edge+.025,.055,spring,back+.055,back+.067);
+  }
+  w.box(m.sash,x-r+.07,x+r-.07,.052,.10,back-.01,back+.045);
+}
+
 function wing(batch,w,m,a,b,loading){
   const x=(a+b)/2-(loading ? .68 : 0),garage=2.90;
   if(loading){
     w.box(m.stucco,a,x-garage,.05,11.62,-.45,0);
     w.box(m.stucco,x+garage,b,.05,11.62,-.45,0);
-    archedBay(batch,w,m,x,garage,.64,4.25,11.62,.33,.23);
-    w.panel(m.sash,x-garage,x+garage,.06,4.90,-.38);
-    for(let j=0;j<18;j++){
-      const edge=t=>w.point(x+garage*Math.cos(t),3.90+.53*Math.sin(t),-.365);
-      const a=edge(j*Math.PI/18),b=edge((j+1)*Math.PI/18);
-      batch.quad(m.shutter,[a[0],.06,a[2]],[b[0],.06,b[2]],b,a);
-    }
-    for(let h=.24;h<=4.40;h+=.12){
-      const span=garage*Math.sqrt(1-(Math.max(0,h-3.90)/.53)**2);
-      w.panel(m.reveal,x-span,x+span,h,h+.013,-.35);
-    }
+    loadingDoor(batch,w,m,x,garage);
   }else{
     w.box(m.stucco,a,b,.05,11.62,-.45,0);
     for(const offset of [-2.37,2.37])sash(w,m,x+offset,.45,1.52,4.44,false);
@@ -128,6 +197,35 @@ function overlookBench(batch,m,site){
     }
     const [lx,,lz]=at(a,1.03,.05);
     turned(batch,m.iron,lx,lz,[[.052,.047],[.43,.047]],8);
+  }
+}
+
+// The oblique elevation resolves a pale barrel, flanged foot, two hose
+// outlets and a bonnet with a low nut. The cap sections are photo estimates.
+function curbHydrant(batch,wall,solid){
+  const [x,z]=xy(hydrant),w=wall([x,z],xy([hydrant[0]+1,hydrant[1]]));
+  const paint=solid('#e6e8de',.53),seam=solid('#798583',.62);
+  paint.emissive.set('#67716b');paint.emissiveIntensity=.22;
+  turned(batch,paint,x,z,[[.052,.166],[.062,.187],[.105,.187],[.119,.156],
+    [.17,.144],[.23,.132],[.45,.123],[.56,.139],[.625,.155],[.646,.166]],24);
+  turned(batch,seam,x,z,[[.645,.168],[.658,.169]],24);
+  turned(batch,paint,x,z,[[.657,.175],[.683,.175],[.696,.16],[.727,.154],
+    [.759,.136],[.785,.103],[.799,.060],[.800,0]],24);
+  turned(batch,paint,x,z,[[.795,.036],[.828,.036],[.838,.025],[.838,0]],5);
+  for(const side of [-1,1]){
+    const neck=[[.104,.081],[.151,.093],[.167,.093],[.175,.078],[.186,.091],
+      [.209,.087],[.229,.051],[.229,0]];
+    for(let j=1;j<neck.length;j++){
+      const at=(section,k)=>w.point(side*section[0],.49+section[1]*Math.cos(k*Math.PI/8),
+        section[1]*Math.sin(k*Math.PI/8));
+      for(let k=0;k<16;k++)
+        batch.quad(j===4?seam:paint,at(neck[j-1],k),at(neck[j-1],k+1),at(neck[j],k+1),at(neck[j],k));
+    }
+    const nut=(depth,k)=>w.point(side*depth,.49+.033*Math.cos(k*Math.PI/3),.033*Math.sin(k*Math.PI/3));
+    for(let k=0;k<6;k++){
+      batch.quad(paint,nut(.229,k),nut(.250,k),nut(.250,k+1),nut(.229,k+1));
+      batch.triangle(paint,nut(.250,k),nut(.250,k+1),w.point(side*.250,.49,0));
+    }
   }
 }
 
@@ -212,9 +310,18 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
   front.box(m.iron,-4.90,4.90,2.45,2.54,-2.08,-2.00);
   for(const x of [-.17,.17])front.box(m.trim,x-.024,x+.024,.86,1.53,-2.0,-1.92);
   for(const x of [-6.43,6.43])facadeLettering(parent,front,'PIER 5',x,2.25,.15,.65,.24,'#e8e2cc','Arial');
-  for(const x of [-5.2,5.2,24.2,30.7]){
-    const [gx,,gz]=front.point(x,0,.35);
-    turned(batch,m.reveal,gx,gz,[[.052,.26],[.18,.26],[.54,.16],[.76,.055]],12);
+  const cast=solid('#8e8980',.47);
+  const patina=new THREE.TextureLoader().load(new URL('./textures/pier-39-cast-metal.webp',import.meta.url).href);
+  patina.colorSpace=THREE.SRGBColorSpace;
+  patina.wrapS=patina.wrapT=THREE.RepeatWrapping;
+  patina.repeat.setScalar(1.5);
+  cast.map=patina;cast.userData.wallTiling=true;
+  // Flared foot, narrow waist and rolled collar follow the cast-iron silhouette.
+  for(const station of guardStations){
+    const [x,z]=xy(guardSite(station));
+    turned(batch,cast,x,z,[[.049,.30],[.063,.32],[.101,.31],[.13,.284],
+      [.22,.236],[.32,.171],[.41,.135],[.51,.125],[.54,.139],
+      [.598,.138],[.615,.122],[.63,.062],[.63,0]],24);
   }
   wing(batch,front,m,-33.06,-22.55,false);wing(batch,front,m,-22.55,-12.10,false);
   wing(batch,front,m,13.10,23.1,false);wing(batch,front,m,23.1,33.06,true);
@@ -248,11 +355,7 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
     turned(batch,m.lamp,x,z,[[5.82,.11],[5.94,.20],[6.15,.19],[6.23,.08]],12);
     turned(batch,m.iron,x,z,[[6.20,.18],[6.30,.09],[6.39,.023]],12);
   }
-  const [hx,hz]=xy(hydrant);
-  turned(batch,m.trim,hx,hz,[[.054,.17],[.14,.19],[.19,.135],[.59,.13],[.63,.17],[.70,.17],
-    [.76,.12],[.81,.07],[.85,.045]],12);
-  const nozzle=wall(xy(hydrant),xy([hydrant[0]+1,hydrant[1]]));
-  nozzle.box(m.trim,-.195,.195,.44,.59,-.067,.067);
+  curbHydrant(batch,wall,solid);
   m.glazing.finish(parent,'Pier 5 bulkhead glazing');
   streetLamp(batch,wall,m,-180.3,-29.2,9.2);
 }
