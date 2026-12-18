@@ -5,7 +5,10 @@
 # what Codex is doing). They start at login and are started again if they stop. The dev server on 5180
 # isn't one of them.
 #
-#   scripts/stream-stack.sh install     copy the agents into ~/Library/LaunchAgents and start them
+#   scripts/stream-stack.sh install [jev|chat|preview|building-status]
+#                                       copy the agents (or the one named) into ~/Library/LaunchAgents and start
+#                                       them. It's how a change to an agent's arguments is taken up: restart only
+#                                       starts it again as it was
 #   scripts/stream-stack.sh status      are they running, and is each answering?
 #   scripts/stream-stack.sh restart [jev|chat|preview|building-status]
 #   scripts/stream-stack.sh stop [jev|chat|preview|building-status]      stop until the next login (or start)
@@ -68,8 +71,9 @@ case "${1:-} ${2:-}" in
 esac
 case "${1:-}" in
 install)
+  case "${2:-}" in "" | jev | chat | preview | building-status) ;; *) echo "There's no piece called \"$2\" to install (jev, chat, preview, building-status)." >&2; exit 2 ;; esac
   mkdir -p "$D" "$ROOT/var/log"
-  for p in $(pieces); do
+  for p in $(pieces "${2:-}"); do
     l=$(label "$p")
     cp "$ROOT/scripts/launchd/$l.plist" "$D/$l.plist"
     unload "$l"
@@ -96,5 +100,5 @@ status)
   printf 'preview 5181: '; curl -fsS -m 3 -o /dev/null -w '%{http_code}\n' http://100.91.164.68:5181/ || echo "not answering"
   printf 'chat:         '; ls -l "$ROOT/dist/stream/ideas.json" 2>/dev/null || echo "no ideas.json yet"
   printf 'building:     '; node "$ROOT/scripts/stream-building-status.mjs" --health || true ;;
-*) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+*) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

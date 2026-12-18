@@ -4,11 +4,19 @@
  *
  *   node scripts/stream-chat.mjs                 the fake chat, once through
  *   node scripts/stream-chat.mjs --loop --crowd=14 --round-every=45 --round-length=60
- *   node scripts/stream-chat.mjs --source=twitch --channel=NAME --round-every=7200 --round-length=7200
+ *   node scripts/stream-chat.mjs --sources=twitch:NAME,youtube:@HANDLE --round-every=7200 --round-length=7200
+ *   node scripts/stream-chat.mjs --sources=twitch:NAME,youtube:@HANDLE --probe
  *
- *   --source=twitch     a Twitch channel's real chat, read as an anonymous visitor: no account, no
- *                       token, and nothing is ever said in it. Needs --channel
- *   --channel=NAME      which channel
+ *   --source=WHERE      a real chat, read and only read: no account, no token, no key, and nothing is
+ *                       ever said in it. As often as there are chats: every one of them goes the same
+ *                       way (the same votes, ideas and filters), each person counted on their platform
+ *                         twitch:NAME        a Twitch channel's chat, as an anonymous visitor
+ *                         youtube:@HANDLE    a YouTube channel's live chat: whatever it's streaming
+ *                                            now is found by itself, and found again if it restarts
+ *   --sources=A,B       the same, several at once
+ *   --source=twitch --channel=NAME     the older way of saying twitch:NAME
+ *   --probe[=S]         only try the real chats for S seconds (20): connect, listen, say how each is
+ *                       doing and how many messages came, and leave. Nothing is counted, kept or written
  *   --feed=FILE         the fake chat to replay (default server/chat/samples/demo.jsonl)
  *   --speed=N           N times as fast
  *   --loop              over again when it ends
@@ -26,32 +34,73 @@
  * It needs the decision model answering at JEV_URL (server/chat/config.mjs); `scripts/jev-local.sh
  * serve` runs one on this machine. Without it nothing is accepted: everything waits for Matt.
  *
- * It connects to nothing else but, with --source=twitch, Twitch's chat, which it only reads.
- * Nothing is sent to Twitch's chat, to Codex or anywhere.
+ * It connects to nothing else but the chats it's given, which it only reads (Twitch's chat server;
+ * YouTube's public pages and the public polling behind its chat box). Nothing is sent to any chat,
+ * to Codex or anywhere.
  */
 import { JEV, PATHS, VOTE, AUTO, FILES, RATE } from '../server/chat/config.mjs';
 import { health } from '../server/chat/jev.mjs';
 import { Service } from '../server/chat/service.mjs';
-import { FakeFeed, Flood, TwitchSource, NotConfigured } from '../server/chat/sources.mjs';
+import { FakeFeed, Flood, NotConfigured } from '../server/chat/sources.mjs';
+import { Many, PLATFORMS, open, wanted } from '../server/chat/platforms.mjs';
 import path from 'node:path';
 
-const args = Object.fromEntries(
-  process.argv.slice(2).map((a) => {
-    const m = /^--([a-z-]+)(?:=(.*))?$/.exec(a);
-    if (!m) {
-      console.error(`Not understood: ${a}`);
-      process.exit(2);
-    }
-    return [m[1], m[2] ?? true];
-  }),
-);
+/** These may be given more than once, and every one counts. */
+const EACH = new Set(['source', 'sources']);
+const args = {};
+for (const a of process.argv.slice(2)) {
+  const m = /^--([a-z-]+)(?:=(.*))?$/.exec(a);
+  if (!m) {
+    console.error(`Not understood: ${a}`);
+    process.exit(2);
+  }
+  if (EACH.has(m[1])) (args[m[1]] ??= []).push(m[2] ?? '');
+  else args[m[1]] = m[2] ?? true;
+}
 const num = (name, otherwise) => (Number.isFinite(Number(args[name])) && args[name] !== true && args[name] !== undefined ? Number(args[name]) : otherwise);
 const stamp = () => new Date().toTimeString().slice(0, 8);
 const say = (line) => console.log(`${stamp()}  ${line}`);
 
+/** The real chats asked for, each a source of its own; none, and it's the fake chat. */
+let real = [];
+try {
+  real = wanted({ source: args.source, sources: args.sources, channel: typeof args.channel === 'string' ? args.channel : '' }).map((which) => open(which, { log: say }));
+  // (One asked for without what it needs, a channel, is said now: before the board is opened or anything's connected.)
+  new Many(real).check();
+} catch (e) {
+  if (!(e instanceof NotConfigured)) throw e;
+  console.error(e.message);
+  process.exit(1);
+}
+const platform = (key) => PLATFORMS[key]?.name ?? key;
+
+if (args.probe) {
+  // Only a look: is each chat there to be read? No model, no board, nothing kept.
+  if (!real.length) {
+    console.error('--probe tries real chats: give it some (--sources=twitch:name,youtube:@handle)');
+    process.exit(2);
+  }
+  const many = new Many(real, { log: say });
+  const length = num('probe', 20);
+  try {
+    many.start(() => {});
+  } catch (e) {
+    if (!(e instanceof NotConfigured)) throw e;
+    console.error(e.message);
+    process.exit(1);
+  }
+  say(`trying ${many.name} for ${length} s: reading only, and nothing heard is kept, counted or written`);
+  await new Promise((r) => setTimeout(r, length * 1000));
+  for (const line of many.status()) say(line);
+  say(`heard meanwhile: ${Object.entries(many.heard).map(([k, n]) => `${n} from ${platform(k)}`).join(', ') || 'nothing (nobody said anything)'}`);
+  const ok = real.every((s) => s.reading);
+  many.stop();
+  process.exit(ok ? 0 : 1);
+}
+
 let source;
-if (args.source === 'twitch') {
-  source = new TwitchSource({ channel: typeof args.channel === 'string' ? args.channel : '', log: say });
+if (real.length) {
+  source = new Many(real, { log: say });
 } else if (num('flood', 0) > 0) {
   source = new Flood({ rate: num('flood', 20), viewers: num('viewers', 1500), crowd: num('crowd', 0) });
 } else {
@@ -82,8 +131,14 @@ const service = new Service({
 service.onRound = (round) => source.round(round);
 if (service.builder.paused) say(`auto-building is PAUSED (${path.join(PATHS.state, FILES.pause)} is there)`);
 
+/** Which platforms something's come from yet: said once each, so the log shows a chat is getting through. */
+const arrived = new Set();
 try {
   source.start((message) => {
+    if (message.platform && !arrived.has(message.platform)) {
+      arrived.add(message.platform);
+      say(`the first message from ${platform(message.platform)}'s chat is in: it goes the way all chat does (a vote, an idea, or the filters)`);
+    }
     service.hear(message).then(
       (done) => {
         if (done.type === 'vote' || done.type === 'ignore' || done.type === 'rate' || done.type === 'shed' || done.type === 'again') return;
@@ -100,7 +155,7 @@ try {
   console.error(e.message);
   process.exit(1);
 }
-say(`listening to ${source instanceof TwitchSource ? `Twitch chat, #${source.channel} (read-only)` : source.constructor.name}; a round every ${service.rounds.settings.every} s, open ${service.rounds.settings.length} s`);
+say(`listening to ${real.length ? source.name : source.constructor.name}; a round every ${service.rounds.settings.every} s, open ${service.rounds.settings.length} s`);
 
 const clock = setInterval(() => service.tick(), 500);
 // With more than a couple of messages a second, a line every ten seconds says how it's going instead of a line a message.
@@ -124,6 +179,12 @@ const sums = setInterval(() => {
   before = { ...c };
   lag = 0;
 }, 10000);
+// How each real chat is doing, and what's come through from it: a minute in, then every quarter of an hour. (Counts only.)
+const report = () => {
+  const through = Object.entries(service.from).map(([k, f]) => `${platform(k)} ${f.heard} heard, ${f.votes} vote${f.votes === 1 ? '' : 's'}, ${f.ideas} idea${f.ideas === 1 ? '' : 's'}`);
+  say(`reading: ${source.status().join('; ')}. Through the pipeline: ${through.join('; ') || 'nothing yet'}`);
+};
+const reports = real.length ? [setTimeout(report, 60e3), setInterval(report, 900e3)] : [];
 let last = '';
 const tally = setInterval(() => {
   const r = service.rounds.round;
@@ -137,6 +198,7 @@ async function leave() {
   clearInterval(tally);
   clearInterval(sums);
   clearInterval(pulse);
+  for (const t of reports) clearTimeout(t);
   source.stop();
   await service.settled();
   service.write();

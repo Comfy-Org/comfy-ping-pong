@@ -390,12 +390,26 @@ and the tour carries on on foot from the stop nearest to where the walker was le
 `server/chat/` is a small Node service that reads a chat, sorts what's said, keeps a backlog of
 suggestions, runs a vote on the top three every so often, and turns a winner that passes every check
 into a brief. It runs on this machine, with a decision model that also runs on this machine. The chat is
-either a fake one replayed from a file, or a Twitch channel's real one (`--source=twitch
---channel=NAME`), which it **only reads**: it joins Twitch's chat as an anonymous visitor (`NICK
-justinfan…` over `wss://irc-ws.chat.twitch.tv`, which needs no account and no token), answers Twitch's
-PINGs, notices a line that's gone dead, and reconnects by itself, waiting a little longer each time.
-There's no credential anywhere, and no code that could say anything in chat. A brief is a file on disk
-that nobody is sent.
+either a fake one replayed from a file, or the real chat of every platform the stream is on, all at
+once (`--sources=twitch:NAME,youtube:@HANDLE`, or `--source=` once for each; the older `--source=twitch
+--channel=NAME` still means what it did). Each is **only read**, as nobody:
+
+- **Twitch**: it joins the channel's chat as an anonymous visitor (`NICK justinfan…` over
+  `wss://irc-ws.chat.twitch.tv`, which needs no account and no token), answers Twitch's PINGs, notices a
+  line that's gone dead, and reconnects by itself, waiting a little longer each time.
+- **YouTube**: it opens `youtube.com/@HANDLE/live`, which is whatever the channel is streaming now, so no
+  video id is ever given; opens that stream's chat; and asks what's been said since, as often as YouTube
+  says to (the same public polling the chat box on the page does: no OAuth, no API key, no quota). If the
+  stream ends or begins again as another video, or its place in the chat stops being good, it finds the
+  stream again by itself. What was said before it began listening isn't acted on, and nothing is passed
+  on twice.
+
+They're each on their own (`server/chat/platforms.mjs`): one that's down, or not live, keeps trying in
+the background and the others never know. Whatever's said, wherever, goes the same way: the same votes,
+ideas, avatar abilities and filters. A person is who they are *on their platform*, so the same name on
+Twitch and on YouTube is two people, each with one vote and their own two minutes between ideas. There's
+no credential anywhere, and no code that could say anything in any chat. A brief is a file on disk that
+nobody is sent.
 
 ```
 scripts/jev-local.sh install          # once: the decision model, ~770 MB under var/jev (checksums verified)
@@ -403,7 +417,9 @@ scripts/jev-local.sh serve            # by default on the GPU (Metal, llama.cpp,
                                       # against 1.5 on the CPU build. JEV_ENGINE=cpu runs the CPU build instead.
 scripts/stream-stack.sh install       # keep the model, the chat service, the preview on 5181 and building-status running (launchd), starting at login
 scripts/stream-stack.sh status        # also: restart | stop | start | uninstall, each optionally with jev, chat, preview or building-status
-node scripts/stream-chat.mjs --source=twitch --channel=mattmillerai --round-every=7200 --round-length=7200   # real chat, two-hour rounds (what launchd runs)
+scripts/stream-stack.sh install chat  # one piece alone: how a change to its agent's arguments (scripts/launchd/) is taken up
+node scripts/stream-chat.mjs --sources=twitch:mattmillerai,youtube:@mattmiller_ai --round-every=7200 --round-length=7200   # real chat, two-hour rounds (what launchd runs)
+node scripts/stream-chat.mjs --sources=twitch:mattmillerai,youtube:@mattmiller_ai --probe   # only try them for 20 s: is each there to be read? Nothing is kept
 node scripts/stream-chat.mjs --loop --crowd=14 --round-every=60 --round-length=60 --fresh                    # the fake chat, round and round
 node scripts/stream-chat.mjs --flood=20 --crowd=40 --fresh      # a made-up busy chat, 20 messages a second
 ```

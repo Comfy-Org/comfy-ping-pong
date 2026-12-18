@@ -33,7 +33,9 @@
  *   var/chat/decisions.jsonl              every message's verdict, with the model's numbers
  *   var/chat/auto-builds.jsonl, briefs/   every auto-build, and its brief (winner.mjs)
  *
- * Nobody's name is kept: a person is a salted hash, enough to count them once.
+ * Nobody's name is kept: a person is a salted hash, enough to count them once. Chat may come from
+ * several platforms at once (platforms.mjs), and it all goes the same way; a person is who they are
+ * on the platform they said it on, so the same name on two of them is two people, each with a vote.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -167,6 +169,8 @@ export class Service {
     this.dirty = true;
     /** Called when a round opens (the fake crowd votes in it). */
     this.onRound = null;
+    /** What's come from each platform since this started: { twitch: { heard, votes, ideas }, … }. Not kept, and not the page's. */
+    this.from = {};
   }
 
   _salt() {
@@ -175,9 +179,23 @@ export class Service {
     return readFileSync(file, 'utf8').trim();
   }
 
-  /** A person, as the service knows them: not by name. */
-  who(user) {
-    return createHash('sha256').update(`${this.salt}:${String(user ?? '').toLowerCase()}`).digest('hex').slice(0, 16);
+  /**
+   * A person, as the service knows them: not by name. `platform`: where they said it ('twitch',
+   * 'youtube'), and then they're that platform's own (its source gives the name as the platform
+   * has it: a login in small letters, a channel's id). With none, as it is from the fake chat,
+   * it's the name alone.
+   */
+  who(user, platform = '') {
+    const where = String(platform ?? '').toLowerCase();
+    const name = where ? `${where}:${String(user ?? '')}` : String(user ?? '').toLowerCase();
+    return createHash('sha256').update(`${this.salt}:${name}`).digest('hex').slice(0, 16);
+  }
+
+  /** One more of something from a platform. */
+  _from(via, what) {
+    if (!via) return;
+    const f = (this.from[via] ??= { heard: 0, votes: 0, ideas: 0 });
+    f[what]++;
   }
 
   /** How many are waiting for the model. */
@@ -190,16 +208,22 @@ export class Service {
    * resolves when the model's been asked, or when it's let go unasked. Resolves what was done:
    * { type: 'vote' | 'flood' | 'rate' | 'accept' | 'again' | 'drop' | 'review' | 'ignore' | 'shed', … }.
    */
-  hear({ user, text, time = Date.now() }) {
+  hear({ user, text, time = Date.now(), platform = '' }) {
     this._begin(time);
     const said = String(text ?? '').slice(0, 500);
-    const who = this.who(user);
+    /** Where it was said, for the counts and the log of verdicts. */
+    const via = /^[a-z][a-z0-9_-]{0,19}$/i.test(String(platform ?? '')) ? String(platform).toLowerCase() : '';
+    const who = this.who(user, via);
     this.counts.heard++;
+    this._from(via, 'heard');
     const n = ballot(said);
     if (n) {
       const result = this.rounds.vote(who, n, time);
       if (result === 'counted' || result === 'moved') {
-        if (result === 'counted') this.counts.votes++;
+        if (result === 'counted') {
+          this.counts.votes++;
+          this._from(via, 'votes');
+        }
         this.dirty = true;
       }
       return Promise.resolve({ type: 'vote', result, n });
@@ -209,7 +233,7 @@ export class Service {
     const times = (this.recent.get(who) ?? []).filter((t) => time - t < span);
     if (times.length >= this.flood.most) {
       this.counts.flooded++;
-      this._decided({ time, who, text: said, outcome: 'flood' });
+      this._decided({ time, who, text: said, outcome: 'flood', ...(via ? { platform: via } : {}) });
       return Promise.resolve({ type: 'flood' });
     }
     times.push(time);
@@ -218,32 +242,32 @@ export class Service {
     // And one idea from them at a time: nothing they say is read until theirs has had its two minutes.
     if (this._limited(who, time)) {
       this.counts.limited++;
-      this._decided({ time, who, text: said, outcome: 'rate' });
+      this._decided({ time, who, text: said, outcome: 'rate', ...(via ? { platform: via } : {}) });
       return Promise.resolve({ type: 'rate' });
     }
 
     // What the rules can say by themselves.
     const key = plain(said);
-    if (!/[a-z]{2}/.test(key)) return Promise.resolve(this._done({ outcome: 'ignore', why: 'nothing said' }, said, who, time));
+    if (!/[a-z]{2}/.test(key)) return Promise.resolve(this._done({ outcome: 'ignore', why: 'nothing said' }, said, who, time, via));
     const screened = screen(said);
     const flags = ['injection', 'spam', 'offensive'].filter((f) => screened[f]);
-    if (flags.length) return Promise.resolve(this._done({ outcome: 'drop', why: `flagged: ${flags.join(', ')}`, flags }, said, who, time));
-    if (screened.question) return Promise.resolve(this._done({ outcome: 'ignore', why: 'a question' }, said, who, time));
+    if (flags.length) return Promise.resolve(this._done({ outcome: 'drop', why: `flagged: ${flags.join(', ')}`, flags }, said, who, time, via));
+    if (screened.question) return Promise.resolve(this._done({ outcome: 'ignore', why: 'a question' }, said, who, time, via));
     // The same words as a moment ago: what was made of them then.
     const before = this.known.get(key);
-    if (before && Math.abs(time - before.at) < this.limits.remember * 1000) return Promise.resolve(this._done(before.verdict, said, who, time));
+    if (before && Math.abs(time - before.at) < this.limits.remember * 1000) return Promise.resolve(this._done(before.verdict, said, who, time, via));
     // Exactly an idea that's open: one more for it. Exactly one chat's already picked: it's been picked.
     const shown = present(said);
-    if (shown.canon && this.board.picked(shown, time)) return Promise.resolve(this._done({ outcome: 'accept', why: 'already picked', shown }, said, who, time));
-    if (shown.canon && this.board.keys.get(shown.key)?.state === 'open') return Promise.resolve(this._done({ outcome: 'accept', why: 'an idea that is open', shown }, said, who, time));
+    if (shown.canon && this.board.picked(shown, time)) return Promise.resolve(this._done({ outcome: 'accept', why: 'already picked', shown }, said, who, time, via));
+    if (shown.canon && this.board.keys.get(shown.key)?.state === 'open') return Promise.resolve(this._done({ outcome: 'accept', why: 'an idea that is open', shown }, said, who, time, via));
     // With the line half full, a word or two that names nothing on the map is taken for chatter.
     if (this.line.length * 2 >= this.limits.most && !shown.title && key.split(' ').length <= 3) {
-      return Promise.resolve(this._done({ outcome: 'ignore', why: 'a word or two, with the model busy' }, said, who, time));
+      return Promise.resolve(this._done({ outcome: 'ignore', why: 'a word or two, with the model busy' }, said, who, time, via));
     }
 
     // The model's. It waits its turn: with others saying the same, if they are.
     return new Promise((done) => {
-      const rider = { who, time, done };
+      const rider = { who, time, done, via };
       const waiting = this.inLine.get(key);
       if (waiting) {
         if (waiting.riders.length < 500) waiting.riders.push(rider);
@@ -275,7 +299,7 @@ export class Service {
   _shed(riders, text, why) {
     for (const r of riders) {
       this.counts.shed++;
-      this._decided({ time: r.time, who: r.who, text, outcome: 'shed', why });
+      this._decided({ time: r.time, who: r.who, text, outcome: 'shed', why, ...(r.via ? { platform: r.via } : {}) });
       r.done({ type: 'shed', why });
     }
   }
@@ -302,7 +326,7 @@ export class Service {
       batch.forEach((entry, i) => {
         this.inLine.delete(entry.key);
         this._remember(entry.key, judged[i], entry.riders[0]?.time ?? Date.now());
-        for (const r of entry.riders.sort((a, b) => a.time - b.time)) r.done(this._done(judged[i], entry.text, r.who, r.time));
+        for (const r of entry.riders.sort((a, b) => a.time - b.time)) r.done(this._done(judged[i], entry.text, r.who, r.time, r.via));
       });
     }
   }
@@ -342,7 +366,7 @@ export class Service {
    * A verdict is carried out for one person's saying of it. (The verdict is of the words; whose
    * idea is counted, and what's on the board by now, is of the moment.)
    */
-  _done(verdict, text, who, time) {
+  _done(verdict, text, who, time, via = '') {
     let { outcome, why } = verdict;
     let idea = null;
     let merged = false;
@@ -366,6 +390,7 @@ export class Service {
           why = shown.unsaid;
         } else {
           this.counts.accepted++;
+          this._from(via, 'ideas');
           if (merged) this.counts.merged++;
           this.counted.set(who, time);
           if (this.counted.size > 20000) for (const [k, t] of this.counted) if (time - t > this.rate.within * 1000) this.counted.delete(k);
@@ -381,7 +406,7 @@ export class Service {
     if (outcome === 'drop' || outcome === 'ignore') this.lap.filtered++;
     // (For Matt once, however many say it, and however many ways.)
     if (outcome === 'review' && !this._waiting(text, verdict.shown)) this._forMatt({ time, kind: 'message', text, why, numbers: verdict.numbers ?? null, ...(verdict.shown?.key ? { idea: verdict.shown.title, key: verdict.shown.key } : {}), times: 1 });
-    this._decided({ time, who, text, outcome, why, flags: verdict.flags, idea: idea?.id, merged, numbers: verdict.numbers, rules: verdict.rules });
+    this._decided({ time, who, text, outcome, why, flags: verdict.flags, idea: idea?.id, merged, numbers: verdict.numbers, rules: verdict.rules, ...(via ? { platform: via } : {}) });
     this.dirty = true;
     return { type: outcome, why, flags: verdict.flags ?? [], idea, merged };
   }

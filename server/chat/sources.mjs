@@ -1,14 +1,18 @@
 /**
  * Where chat comes from. A source is anything with these:
  *
- *   start(say)     begin; call say({ user, text, time }) for each message (time in ms; now if left out)
+ *   start(say)     begin; call say({ user, text, time, platform }) for each message (time in ms; now
+ *                  if left out). `platform` is where it was said ('twitch', 'youtube'): a real chat
+ *                  always says, because the same name on two of them is two people (service.mjs: who)
  *   stop()         end
  *   round(round)   told when a round of voting opens or closes (a source may do nothing with it)
  *
- * There are three. FakeFeed replays a file of sample messages, and Flood makes up a busy chat:
+ * There are three here. FakeFeed replays a file of sample messages, and Flood makes up a busy chat:
  * both for building and testing with. TwitchSource reads a channel's real chat, and only reads it:
  * it joins as an anonymous visitor (Twitch lets anybody do that, with no account and no token), so
  * there's nothing it could say, and no way in the code for it to try.
+ *
+ * YouTube's live chat is read by youtube.mjs, and platforms.mjs is how several are read at once.
  */
 import { readFileSync } from 'node:fs';
 import { WebSocket } from 'ws';
@@ -250,8 +254,8 @@ export const TWITCH = { url: 'wss://irc-ws.chat.twitch.tv:443', quiet: 60, wait:
 /** The only things it ever sends: who it is (nobody), which channel, what it'd like to be told, and that it's still there. Never a message to chat. */
 const SENDS = /^(?:CAP REQ :[a-z./ ]+|NICK justinfan\d+|JOIN #[a-z0-9_]+|PONG(?: :\S*)?|PING :\S+)$/;
 
-/** Accounts that are programs, not people: what they say isn't chat's. */
-const BOTS = new Set(['nightbot', 'streamelements', 'streamlabs', 'moobot', 'fossabot', 'wizebot', 'soundalerts', 'sery_bot', 'kofistreambot', 'own3d']);
+/** Accounts that are programs, not people: what they say isn't chat's. (On any platform: by name, in small letters, no spaces.) */
+export const BOTS = new Set(['nightbot', 'streamelements', 'streamlabs', 'moobot', 'fossabot', 'wizebot', 'soundalerts', 'sery_bot', 'kofistreambot', 'own3d']);
 
 /**
  * A channel's chat on Twitch, read as it's said. Anonymous and read-only: it logs in as
@@ -269,6 +273,8 @@ const BOTS = new Set(['nightbot', 'streamelements', 'streamlabs', 'moobot', 'fos
 export class TwitchSource extends Source {
   constructor({ channel = '', url = TWITCH.url, quiet = TWITCH.quiet, wait = TWITCH.wait, backoff = TWITCH.backoff, settled = TWITCH.settled, log = () => {}, random = Math.random } = {}) {
     super();
+    /** Where its messages are from: everything it hears says so. */
+    this.platform = 'twitch';
     this.channel = String(channel ?? '').trim().replace(/^#/, '').toLowerCase();
     /** There's a channel to read, by a name that could be one. */
     this.configured = /^[a-z0-9_]{2,25}$/.test(this.channel);
@@ -286,8 +292,24 @@ export class TwitchSource extends Source {
     this.timers = {};
   }
 
+  /** What it is, for the log. */
+  get name() {
+    return `Twitch chat, #${this.channel} (read-only)`;
+  }
+
+  /** How it's doing, in a line. Nobody's name, and nothing anyone said. */
+  status() {
+    const c = this.counts;
+    return `Twitch #${this.channel}: ${this.state}, ${c.messages} message${c.messages === 1 ? '' : 's'} heard, ${c.drops} drop${c.drops === 1 ? '' : 's'}`;
+  }
+
+  /** Is it in the channel and hearing what's said? */
+  get reading() {
+    return this.state === 'joined';
+  }
+
   start(say) {
-    if (!this.configured) throw new NotConfigured('Twitch needs a channel to read: --source=twitch --channel=name');
+    if (!this.configured) throw new NotConfigured('Twitch needs a channel to read: --source=twitch:name (or --source=twitch --channel=name)');
     this.say = say;
     this.stopped = false;
     this._connect();
@@ -389,7 +411,7 @@ export class TwitchSource extends Source {
         if (said) {
           if (BOTS.has(said.user)) continue;
           this.counts.messages++;
-          this.say?.({ user: said.user, text: said.text, time: Date.now() });
+          this.say?.({ platform: this.platform, user: said.user, text: said.text, time: Date.now() });
           continue;
         }
         const rest = line.replace(/^@\S+ /, '');

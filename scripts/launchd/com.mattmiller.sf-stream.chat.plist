@@ -7,8 +7,7 @@
   <array>
     <string>/opt/homebrew/bin/node</string>
     <string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-duo-touch/scripts/stream-chat.mjs</string>
-    <string>--source=twitch</string>
-    <string>--channel=mattmillerai</string>
+    <string>--sources=twitch:mattmillerai,youtube:@mattmiller_ai</string>
     <string>--round-every=7200</string>
     <string>--round-length=7200</string>
   </array>
