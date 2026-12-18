@@ -1221,6 +1221,31 @@ const stacked = (b) => {
   const rows = [b.top.box, b.notice.box, b.deck, b.support.box].filter(Boolean);
   return rows.length >= 3 && rows.every((r, i) => r.h > 0 && r.x >= b.panel.x - 1 && r.r <= b.panel.r + 1 && r.y >= b.panel.y - 1 && r.b <= b.panel.b + 1 && (i === 0 || r.y >= rows[i - 1].b - 1));
 };
+/** The QR code as it is on the screen (a picture of that part of the page, not the code drawn again): how many of its pixels are dark, white, and neither. */
+const smear = async (page) => {
+  const clip = await page.evaluate(() => {
+    const r = document.querySelector('.so-qr svg').getBoundingClientRect();
+    return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
+  });
+  const png = (await page.screenshot({ clip })).toString('base64');
+  return page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    const out = { all: d.length / 4, dark: 0, white: 0, grey: 0 };
+    for (let i = 0; i < d.length; i += 4) {
+      const v = (d[i] + d[i + 1] + d[i + 2]) / 3;
+      out[v < 60 ? 'dark' : v > 215 ? 'white' : 'grey']++;
+    }
+    return out;
+  }, png);
+};
 /**
  * The panel's three surfaces: "Building now" at the top, the cards in the middle, the code and the support card at the foot.
  * Each is a surface of its own (three paints, none the ground they sit on), a dark teal like the rest, told apart by a little
@@ -1722,6 +1747,8 @@ if (!skip.includes('sidebar')) {
   check(`[qr] beside it, the link as a QR code: dark on white, square, ${b.qr?.squares} squares with the quiet border, each a whole number of pixels (${perSquare}) and on whole pixels, so none is blurred`, !!b.qr && b.qr.path === qrPath(qr(D.support.url)) && b.qr.squares === 29 + 2 * QUIET && b.qr.ground === '#fff' && /^#0[0-9a-f]1[0-9a-f]{3}$/.test(b.qr.ink) && b.qr.crisp === 'crispEdges' && near(b.qr.box.w, b.qr.box.h, 0.01) && Number.isInteger(+perSquare.toFixed(3)) && perSquare >= 4 && near(b.qr.box.x, Math.round(b.qr.box.x), 0.01) && near(b.qr.box.y, Math.round(b.qr.box.y), 0.01) && b.qr.box.w >= 8 * b.u, S(b.qr && { ...b.qr, path: b.qr.path.length }));
   let seenCode = await scan(page);
   check(`[qr] drawn at its size on the page, every square is the one the code has: wholly dark or wholly white, none grey`, seenCode.dark === squaresOf(D.support.url) && seenCode.grey === 0 && seenCode.n === b.qr.squares && Number.isInteger(seenCode.px), S({ n: seenCode.n, px: seenCode.px, grey: seenCode.grey, same: seenCode.dark === squaresOf(D.support.url) }));
+  let onScreen = await smear(page);
+  check(`[qr] and on the screen itself (a picture of the page, at 1920 by 1080) every pixel of it is dark or white: no grey line down the side of any square`, onScreen.grey === 0 && onScreen.dark > 0.2 * onScreen.all && onScreen.white > 0.4 * onScreen.all && onScreen.all === b.qr.box.w * b.qr.box.h, S(onScreen));
   if (seenCode.read) check(`[qr] and a scanner reads the link from it`, seenCode.read.length === 1 && seenCode.read[0] === D.support.url, S(seenCode.read));
   else console.log(`     [qr] (this browser has no scanner of its own to read it back with: it's checked square by square above)`);
   check(`[sidebar] nothing is on top of anything: the top, the cards and the support card are one under the other, inside the panel, and the card that's up fits its room`, stacked(b) && b.card.over <= 1 && b.clipped.length === 0, S({ top: b.top.box, deck: b.deck, support: b.support.box, panel: b.panel, card: b.card, clipped: b.clipped }));
@@ -1901,7 +1928,7 @@ if (!skip.includes('sidebar')) {
   svc.left = 3000;
   await page.evaluate(() => stream.overlay.pin('vote'));
   p = await untilPanel(page, (x) => x.card === 'vote' && x.options[1]?.count === 9 && /^15 votes/.test(x.foot), 10, 50);
-  check(`[timer] with fifty minutes to go it's "15 votes so far. 49:59 left"`, /^15 votes so far\. 49:\d\d left$/.test(p.foot) && p.options[1].lead && !p.voting, p.foot);
+  check(`[timer] with fifty minutes to go it's "15 votes so far. 49:59 left"`, /^15 votes so far\. (?:50:00|49:\d\d) left$/.test(p.foot) && p.options[1].lead && !p.voting, p.foot);
   await page.evaluate(() => stream.overlay.pin(''));
   svc.left = 240;
   p = await untilPanel(page, (x) => x.voting && x.card === 'vote', 15, 50);
@@ -1913,7 +1940,8 @@ if (!skip.includes('sidebar')) {
     await sleep(100);
   }
   p = await panel(page);
-  check(`[vote] in its last five minutes the vote has the panel to itself, as a short one always does ("3:5x left")`, p.voting && held.join() === 'vote' && /^15 votes so far\. 3:[45]\d left$/.test(p.foot), S({ held, foot: p.foot, voting: p.voting }));
+  // (Four minutes are left when the service is read, so in the frame it's read in the line says "4:00", and "3:59" from the next.)
+  check(`[vote] in its last five minutes the vote has the panel to itself, as a short one always does ("3:5x left")`, p.voting && held.join() === 'vote' && /^15 votes so far\. (?:4:00|3:[45]\d) left$/.test(p.foot), S({ held, foot: p.foot, voting: p.voting }));
 
   // It closes: what chat picked is said at the top.
   svc.round = { ...svc.round, state: 'closed', winner: 2, outcome: 'building' };
@@ -1970,7 +1998,8 @@ if (!skip.includes('sidebar')) {
     b = await untilBar(t.page, (x) => !!x.notice.box && !!x.qr, 10);
     const sq = b.qr ? b.qr.box.w / b.qr.squares : 0;
     seenCode = await scan(t.page);
-    check(`[sidebar] ${what}, with a notice and a vote up: the top, the notice, the vote and the support card all there, one under the other, nothing on top of anything, the three surfaces as plain as at 1080p; the code's squares still whole pixels (${sq})`, stacked(b) && zoned(b) && b.card.name === 'vote' && b.card.over <= 1 && b.smallest >= 1.7 && Number.isInteger(+sq.toFixed(3)) && sq >= 2 && seenCode.grey === 0 && seenCode.dark === squaresOf(D.support.url) && b.support.sum === '$0 / $500 mo', S({ top: b.top.box, notice: b.notice.box, deck: b.deck, support: b.support.box, panel: b.panel, card: b.card, smallest: +b.smallest.toFixed(2), sq }));
+    onScreen = await smear(t.page);
+    check(`[sidebar] ${what}, with a notice and a vote up: the top, the notice, the vote and the support card all there, one under the other, nothing on top of anything, the three surfaces as plain as at 1080p; the code's squares still whole pixels (${sq}), and none smeared on the screen`, stacked(b) && zoned(b) && b.card.name === 'vote' && b.card.over <= 1 && b.smallest >= 1.7 && Number.isInteger(+sq.toFixed(3)) && sq >= 2 && seenCode.grey === 0 && onScreen.grey === 0 && seenCode.dark === squaresOf(D.support.url) && b.support.sum === '$0 / $500 mo', S({ top: b.top.box, notice: b.notice.box, deck: b.deck, support: b.support.box, panel: b.panel, card: b.card, smallest: +b.smallest.toFixed(2), sq }));
     await t.ctx.close();
   }
 }

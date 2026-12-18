@@ -781,9 +781,14 @@ export class Overlay {
     if (this._squares) {
       const side = Math.max(2, Math.floor((CODE * u) / this._squares)) * this._squares;
       this.code.style.width = this.code.style.height = `${side}px`;
-      this.code.style.transform = '';
+      // (Moved onto whole pixels by where it's laid out, not by a transform: a picture transformed by part of a pixel is drawn
+      // smeared by that part, a grey line down the side of every square, whatever it's told about crisp edges.)
+      this.code.style.left = this.code.style.top = '0px';
       const r = this.code.getBoundingClientRect();
-      this.code.style.transform = `translate(${(Math.round(r.left) - r.left).toFixed(3)}px, ${(Math.round(r.top) - r.top).toFixed(3)}px)`;
+      // (To the sixty-fourth of a pixel the layout is kept in, and written out in full: "0.031" is cut down to one sixty-fourth, and it's two.)
+      const whole = (v) => `${(Math.round((Math.round(v) - v) * 64) / 64).toFixed(6)}px`;
+      this.code.style.left = whole(r.left);
+      this.code.style.top = whole(r.top);
     }
     const card = this.cards.changed;
     const fits = () => card.scrollHeight <= card.clientHeight + 1;
