@@ -4,6 +4,7 @@
 // Damonte's lagoon and upper-gallery photographs on the architect's project page.
 import * as THREE from 'three';
 import { pavilionDepth as depth, pavilionWidth as width, pavilionSite as site, bayDoor, patioDoor, buildSeaglass } from './Seaglass.js';
+import { buildObservatoryExterior } from './BayObservatoryExterior.js';
 import { buildPier17BayEnd, pier17EndCorners, pier17RoofFinish } from './Pier17BayEnd.js';
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 import { StreetReflections } from './StreetReflections.js';
@@ -98,7 +99,7 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
   // The two glazed stories share an exposed slab. The low glazed connector
   // beside them has a separate flat terrace roof in EHDD's transverse section.
   for(const [x1,x2,d1,d2,high,mat] of [[0,width,0,depth,4.46,slab],
-    [0,width,0,depth,10.17,m.roof],[width,30.5,0,depth,4.46,slab]]){
+    [width,30.5,0,depth,4.46,slab]]){
     floor(mat,x1,x2,d1,d2,high);
   }
   floor(ceiling,.04,width-.04,.04,depth-.04,9.85);
@@ -106,12 +107,14 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
   const core=face(12,9,18,9);
   buildSeaglass(batch,ground,wall,solid,glass);
   core.box(slab,2.0,5.9,4.46,8.52,-.15,.15);
-  function glazed(w,upper,bays,door=null,base=.08,panes=glass){
+  function glazed(w,upper,bays,door=null,base=.08,panes=glass,upperPanes=null){
     const h=upper?10.17:4.46,pitch=w.length/bays;
     const spans=door?[[0,door[0]],[door[1],w.length]]:[[0,w.length]];
-    for(const [a,b] of spans)w.panel(panes,a,b,base+.03,h-.15,-.05);
+    const paneTop=upperPanes?4.47:h-.15;
+    for(const [a,b] of spans)w.panel(panes,a,b,base+.03,paneTop,-.05);
+    if(upperPanes)w.panel(upperPanes,0,w.length,4.47,h-.15,-.05);
     if(door){
-      w.panel(panes,...door,2.40,h-.15,-.05);
+      w.panel(panes,...door,2.40,paneTop,-.05);
       w.box(frame,...door,2.34,2.40,-.10,.035);
       for(const [i,jamb] of door.entries()){
         w.box(frame,jamb-.035,jamb+.035,.08,2.40,-.10,.035);
@@ -131,11 +134,11 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
       w.box(frame,x-.028,x+.028,lo,h-.13,-.10,.035);
       if(i%4===0)w.box(cap,x-.075,x+.075,lo,h-.13,-.37,-.17);
     }
-    if(upper)w.panel(cap,0,w.length,8.88,9.87,-.065);
+    if(upper&&!upperPanes)w.panel(cap,0,w.length,8.88,9.87,-.065);
   }
+  const cornerGlass=buildObservatoryExterior(batch,face(0,depth,0,0),width,solid);
   glazed(front,true,16,patioDoor);
-  glazed(face(width,depth,0,depth),true,16,[width-bayDoor[1],width-bayDoor[0]],.08,bayGlass);
-  glazed(face(0,depth,0,0),true,17);
+  glazed(face(width,depth,0,depth),true,16,[width-bayDoor[1],width-bayDoor[0]],.08,bayGlass,cornerGlass);
   glazed(face(width,0,width,depth),true,17,null,4.46);
   glazed(face(width,0,30.5,0),false,6);
   glazed(face(30.5,depth,width,depth),false,6);
@@ -159,8 +162,6 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
     w.box(m.pile,-1.02,1.02,5.41,5.50,-.49,.49);
     for(const u of [-.79,.79])w.box(frame,u-.04,u+.04,4.46,5.41,-.34,.34);
   }
-  front.box(cap,3.2,7.05,10.18,10.72,-9.4,-6.6);
-  front.box(m.roof,4.1,5.6,10.72,11.25,-8.8,-7.4);
   const patioSeat=solid('#b5ad45'),wood=solid('#a88053');
   for(const [u,v] of terraceTables){
     const [x,z]=xy([u,v]);
