@@ -409,6 +409,6 @@ export function buildSouthFerryTerminal(parent,batch,ground,wall,solid,paving) {
   for(const [start,end] of canopies)waitingCanopy(start,end,ctx);
   batch.instanceFixture(parent,'South terminal waiting seats',seatPlacements,
     (fixture,local)=>terminalSeats(fixture,local,seatMaterials));
-  buildGranitePlaza(batch,ground,wall,solid,paving);
+  buildGranitePlaza(batch,ground,wall,solid,paving,parent);
   for(const g of gates)ferryGate(g,ctx);
 }

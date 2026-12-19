@@ -2,6 +2,7 @@
 // stair flights 979811988–991, Herb Caen Way 162324916. Riser heights and
 // furniture dimensions are estimated from the Port and ROMA completion photos.
 import * as THREE from 'three';
+import { addGraniteBenchCollisions, buildGraniteBenches, shadeGraniteBenches } from './GranitePlazaBenches.js';
 import { turned } from './WaterfrontFixtures.js';
 import { allowFootprint } from './WalkableFootprint.js';
 
@@ -29,7 +30,6 @@ const fronts=[
   {a:[-285.4,-255.4],b:[-285.5,-227.5],flights:[8.5,24.0]},
 ];
 const stairDepth=6, streetHeight=.055;
-const seatSites=[[-282.5,-248],[-282.7,-243.6],[-282.8,-239.2],[-262,-238],[-261.25,-242.4],[-260.49,-246.8]];
 export const PLAZA_HEIGHT=1.42;
 
 function stairPoint(front,u,d){
@@ -51,7 +51,7 @@ export function allowPlazaWalk(extend,colliders){
   const seam=stairPoint.bind(null,{a:seamStart,b:seamEnd});
   const length=Math.hypot(seamEnd[0]-seamStart[0],seamEnd[1]-seamStart[1]);
   allowFootprint([seam(.45,-1),seam(length-.45,-1),seam(length-.45,1),seam(.45,1)],extend,0);
-  for(const [x,z] of seatSites)colliders.push({minX:x-.44,maxX:x+.44,minZ:z-1.48,maxZ:z+1.48});
+  addGraniteBenchCollisions(colliders);
 }
 
 function plazaStone(solid){
@@ -72,15 +72,16 @@ function plazaStone(solid){
     pixels.data[p]=color;pixels.data[p+1]=color;pixels.data[p+2]=color-1;pixels.data[p+3]=255;
   }
   g.putImageData(pixels,0,0);
+  shadeGraniteBenches(g);
   const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;
   // SurfaceBatch lays ground UVs out as (world x, -world z).
   map.repeat.set(1/41,1/42);map.offset.set(290/41,-225/42);map.anisotropy=4;
   const mat=solid('#ffffff');mat.map=map;mat.userData.groundTiling=true;return mat;
 }
 
-export function buildGranitePlaza(batch,ground,wall,solid,paving){
+export function buildGranitePlaza(batch,ground,wall,solid,paving,parent){
   const stripe=plazaStone(solid),granite=solid('#999a99'),vertical=solid('#63686a');
-  const metal=solid('#979c99',.38),wood=solid('#a77b51'),soil=solid('#76756a');
+  const metal=solid('#979c99',.38),soil=solid('#76756a');
   const greens=['#658144','#788e47','#57795c','#829a62'].map(c=>solid(c));
   ground.floor(paving,[[-291.2,-266.6],[-294.8,-256],[-294.8,-217.7],[-254,-215.8],[-246.3,-258.2]],.039);
   for(const [i,apron] of aprons.entries())ground.floor(paving,apron,streetHeight-.004*i);
@@ -120,12 +121,7 @@ export function buildGranitePlaza(batch,ground,wall,solid,paving){
       stairPoint(fronts[1],27.9,e),[corner[0]-e,corner[1]+e],stairPoint(fronts[0],0,e)];
     batch.floor(granite,pts,h);
   }
-  // Timber seats on paired steel runners, along the two long margins of the plaza.
-  for(const [x,z] of seatSites){
-    const w=wall([x-.22,z+1.47],[x+.22,z-1.47]);
-    for(const u of [.4,2.50])w.box(metal,u-.065,u+.065,PLAZA_HEIGHT,PLAZA_HEIGHT+.42,-.37,.37);
-    for(let k=0;k<8;k++)w.box(wood,0,w.length,PLAZA_HEIGHT+.4,PLAZA_HEIGHT+.48,-.38+k*.096,-.30+k*.096);
-  }
+  buildGraniteBenches(batch,parent,solid,PLAZA_HEIGHT);
   const inlet=arc;
   const bed=[...inlet,[-291.2,-255.4],[-291.2,-266.6],[-277.4,-264.3]];
   batch.floor(soil,bed,PLAZA_HEIGHT-.15);
