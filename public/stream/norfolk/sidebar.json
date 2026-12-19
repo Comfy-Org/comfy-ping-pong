@@ -8,8 +8,8 @@
   },
   "notice": "",
   "building": {
-    "label": "Laying out downtown Norfolk",
-    "status": "Waiting for the next chat vote winner",
-    "auto": false
+    "label": "Refining downtown Norfolk details",
+    "status": "Waiting for the next build",
+    "auto": true
   }
 }

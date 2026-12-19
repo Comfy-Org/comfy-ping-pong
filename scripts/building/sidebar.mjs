@@ -1,21 +1,9 @@
 /**
- * Writing what's building into the stream panel's settings (dist/stream/sidebar.json: the page
- * reads it every few seconds; src/stream/Sidebar.js says what's in it).
+ * Writing what's building (and "queue" for "Building next") into the stream panel's settings
+ * (dist/stream/sidebar.json: the page reads it every few seconds; src/stream/Sidebar.js says what's in it).
  *
- * Only two things in the file are ever changed: "label" and "status", inside "building". The file
- * is the host's, edited by hand while the stream is live, so the rest of it is left exactly as it
- * was, to the letter: the support card, the notice, the spacing, anything else in "building" (a
- * title the host has given is the host's word, and the page shows that first). The two values are
- * changed where they stand in the text; nothing is read in and written out again.
- *
- *   - a file that isn't there, or isn't settings (not JSON, not an object): left alone
- *   - "building": { "auto": false }: left alone (the host is saying what's building by hand)
- *   - written to a file beside it, then moved over it: a page that's reading sees the old
- *     file or the new, never half of one
- *   - if the file changed between being read and being written (the host saved an edit in that
- *     moment): left alone this time
- *
- * Nothing here knows what may be said: the caller has checked (status.mjs, settle).
+ * Only the targeted keys are changed where they stand in the text; everything else (support card,
+ * notice, spacing, host edits) is left untouched.
  */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -100,14 +88,12 @@ export function patch(text, { label, status }) {
   let out = text;
   const b = top.list.find((m) => m.key === 'building');
   if (!b) {
-    // No "building" yet: it's put in before the closing brace, on a line of its own.
     const body = `"building": { "label": ${JSON.stringify(label)}, "status": ${JSON.stringify(status)} }`;
     const before = text.slice(0, top.close).replace(/\s+$/, '');
     out = `${before}${top.list.length ? ',' : ''}\n  ${body}\n${text.slice(top.close)}`;
   } else {
     const inner = members(text, b.at);
     if (!inner) return null;
-    // (Last first, so the places found earlier in the text are still where they were.)
     const edits = [];
     const missing = [];
     for (const key of ['label', 'status']) {
@@ -116,14 +102,12 @@ export function patch(text, { label, status }) {
       else missing.push(`"${key}": ${JSON.stringify(want[key])}`);
     }
     if (missing.length) {
-      // (After what's there already, so what's there keeps its place.)
       const last = inner.list.at(-1);
       if (last) edits.push([last.end, last.end, `, ${missing.join(', ')}`]);
       else edits.push([b.at + 1, inner.close, ` ${missing.join(', ')} `]);
     }
     for (const [from, to, value] of edits.sort((x, y) => y[0] - x[0])) out = out.slice(0, from) + value + out.slice(to);
   }
-  // What comes of it is the settings as they were, with those two changed, or it isn't written.
   let now;
   try {
     now = JSON.parse(out);
@@ -135,17 +119,48 @@ export function patch(text, { label, status }) {
 }
 
 /**
- * Changes "label" and "status" in the file, as above. Resolves 'written', 'same' (they were that
- * already), 'left' (the file says to leave it, or changed meanwhile), 'missing' or 'unreadable'.
+ * The file's text with top-level "queue" changed to `queue` (an array of strings), preserving
+ * support, notice, building, and all other keys untouched.
  */
-export async function write(file, building) {
+export function patchQueue(text, queue) {
+  if (!Array.isArray(queue) || !queue.every((q) => typeof q === 'string')) return null;
+  let was;
+  try {
+    was = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isObject(was)) return null;
+  if (Array.isArray(was.queue) && JSON.stringify(was.queue) === JSON.stringify(queue)) return text;
+  const top = members(text, text.indexOf('{'));
+  if (!top) return null;
+  const serialized = JSON.stringify(queue);
+  let out = text;
+  const q = top.list.find((m) => m.key === 'queue');
+  if (q) {
+    out = text.slice(0, q.at) + serialized + text.slice(q.end);
+  } else {
+    const before = text.slice(0, top.close).replace(/\s+$/, '');
+    out = `${before}${top.list.length ? ',' : ''}\n  "queue": ${serialized}\n${text.slice(top.close)}`;
+  }
+  let now;
+  try {
+    now = JSON.parse(out);
+  } catch {
+    return null;
+  }
+  const expect = { ...was, queue };
+  return JSON.stringify(now) === JSON.stringify(expect) ? out : null;
+}
+
+async function atomicWrite(file, transform) {
   let text;
   try {
     text = await fs.readFile(file, 'utf8');
   } catch (e) {
     return e?.code === 'ENOENT' ? 'missing' : 'unreadable';
   }
-  const next = patch(text, building);
+  const next = transform(text);
   if (next === null) {
     try {
       const was = JSON.parse(text);
@@ -164,7 +179,6 @@ export async function write(file, building) {
     } finally {
       await fh.close();
     }
-    // (The host may have saved an edit of their own while this was being worked out: theirs stands.)
     if ((await fs.readFile(file, 'utf8')) !== text) {
       await fs.rm(tmp, { force: true });
       return 'left';
@@ -177,13 +191,42 @@ export async function write(file, building) {
   }
 }
 
-/** What "building" says in the file now: { label, status } ('' for what isn't there), or null if the file can't be read. */
+/**
+ * Changes "label" and "status" in the file, as above. Resolves 'written', 'same', 'left', 'missing' or 'unreadable'.
+ */
+export async function write(file, building) {
+  return atomicWrite(file, (text) => patch(text, building));
+}
+
+/**
+ * Changes top-level "queue" in the file, preserving support, notice, and building.
+ * Resolves 'written', 'same', 'left', 'missing' or 'unreadable'.
+ */
+export async function writeQueue(file, queue) {
+  return atomicWrite(file, (text) => patchQueue(text, queue));
+}
+
+/** What "building" and "queue" say in the file now, or null if the file can't be read. */
 export async function read(file) {
   try {
-    const was = JSON.parse(await fs.readFile(file, 'utf8'));
+    const was = JSON.parse(await fs.readFile(file, "utf8"));
     if (!isObject(was)) return null;
     const b = isObject(was.building) ? was.building : {};
-    return { label: typeof b.label === 'string' ? b.label : '', status: typeof b.status === 'string' ? b.status : '', auto: b.auto !== false };
+    return {
+      label: typeof b.label === "string" ? b.label : "",
+      status: typeof b.status === "string" ? b.status : "",
+      auto: b.auto !== false,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function readQueue(file) {
+  try {
+    const was = JSON.parse(await fs.readFile(file, "utf8"));
+    if (!isObject(was) || !Array.isArray(was.queue)) return null;
+    return was.queue.filter((q) => typeof q === "string");
   } catch {
     return null;
   }

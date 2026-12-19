@@ -2,12 +2,15 @@
  * What "Building now" can say (scripts/stream-building-status.mjs): the public places along the
  * walk, the things there are to build at them, and how a line is made of the two.
  *
+ * City-aware for both San Francisco ('sf') and Norfolk ('norfolk').
+ *
  * Nothing Codex writes is ever copied to the stream. What it writes is only read for which of
  * these places it names, and which of these things; the line is then put together from the names
  * as they're written HERE: "Pier 9 Embarcadero entrance", "Pier 7 boardwalk & Pier 9 freight
- * shed", "Ferry Building west facade". So whatever else is in what Codex wrote (an address, a
- * room upstairs, somebody's name) has no way onto the screen: there's no word for it in this file.
- * And a line of Codex's that has any of that in it isn't read at all (safe.mjs, twice over).
+ * shed", "Ferry Building west facade", "Scope Arena dome", "Chrysler Hall colonnade". So whatever
+ * else is in what Codex wrote (an address, a room upstairs, somebody's name) has no way onto the
+ * screen: there's no word for it in this file. And a line of Codex's that has any of that in it
+ * isn't read at all (safe.mjs, twice over).
  *
  * Every place here is somewhere anyone can stand: a pier, a plaza, a landmark, a street by its
  * name. No building is here by its number, and the building the walk begins in isn't here at all.
@@ -16,15 +19,17 @@
  */
 import { first, blocked } from './safe.mjs';
 
-/** The piers along the walk, Ferry Building to Pier 39 (and Pier 14, just south of it). A pier that isn't one of these isn't named. */
+export const normalizeCity = (city) => (String(city ?? 'sf').trim().toLowerCase() === 'norfolk' ? 'norfolk' : 'sf');
+
+/** The piers along the SF walk, Ferry Building to Pier 39 (and Pier 14, just south of it). A pier that isn't one of these isn't named. */
 export const PIERS = [1, 3, 5, 7, 9, 14, 15, 17, 19, 23, 27, 29, 31, 33, 35, 39];
 
 /**
- * The places, most particular first. `area`: it's a street or a stretch of the waterfront, which
- * most lines mention in passing ("from across the Embarcadero"): it's what's being built only when
- * nothing more particular is.
+ * San Francisco places, most particular first. `area`: it's a street or a stretch of the waterfront,
+ * which most lines mention in passing ("from across the Embarcadero"): it's what's being built only
+ * when nothing more particular is.
  */
-export const LANDMARKS = [
+export const SF_LANDMARKS = [
   { name: 'Ferry Building', test: /\bferry\s+(?:building|plaza|terminal|hall|arcade|clock|tower|portico)\b|\bferry\s+(?:west|south|north|east)\b/i },
   { name: 'Harry Bridges Plaza', test: /\bharry\s+bridges\b/i },
   { name: 'Embarcadero Plaza', test: /\bembarcadero\s+plaza\b|\bvaillancourt\b/i },
@@ -42,6 +47,32 @@ export const LANDMARKS = [
   { name: 'Steuart St', test: /\bsteuart\b/i, area: true },
   { name: 'Broadway', test: /\bbroadway\b/i, area: true },
 ];
+
+/**
+ * Downtown Norfolk places, most particular first.
+ */
+export const NORFOLK_LANDMARKS = [
+  { name: 'Scope Arena', test: /\b(?:norfolk\s+)?scope\s+arena\b|\bscope(?:'s|’s)?\s+(?:dome|flying|supports?|gates?|facade|shell|buttress|podium)\b|\bscope\b(?!\s+plaza)|\barena\b|\bdome\b/i },
+  { name: 'Chrysler Hall', test: /\bchrysler\s+hall\b|\bchrysler\b/i },
+  { name: 'Scope Plaza', test: /\bscope\s+plaza\b|\bfountain\s+plaza\b|\bplaza\b/i },
+  { name: 'MacArthur Green', test: /\bmacarthur(?:\s+center)?\s+green\b|\bmacarthur\b/i },
+  { name: 'Waterside District', test: /\bwaterside(?:\s+district)?\b/i },
+  { name: 'Monticello Avenue', test: /\bmonticello(?:\s+ave(?:nue)?)?\b/i, area: true },
+  { name: 'Brambleton Avenue', test: /\bbrambleton(?:\s+ave(?:nue)?)?\b/i, area: true },
+  { name: 'Saint Pauls Boulevard', test: /\b(?:saint|st\.?)\s+pauls?(?:\s+(?:blvd|boulevard))?\b/i, area: true },
+  { name: 'Charlotte Street', test: /\bcharlotte(?:\s+st(?:reet)?)?\b/i, area: true },
+  { name: 'Granby Street', test: /\bgranby(?:\s+st(?:reet)?)?\b/i, area: true },
+  { name: 'Boush Street', test: /\bboush(?:\s+st(?:reet)?)?\b/i, area: true },
+  { name: 'Downtown Norfolk', test: /\bdowntown(?:\s+norfolk)?\b|\bnorfolk\b/i, area: true },
+];
+
+/** Backward-compatible default export (San Francisco). */
+export const LANDMARKS = SF_LANDMARKS;
+
+export const landmarksFor = (city = 'sf') => (normalizeCity(city) === 'norfolk' ? NORFOLK_LANDMARKS : SF_LANDMARKS);
+export const piersFor = (city = 'sf') => (normalizeCity(city) === 'norfolk' ? [] : PIERS);
+export const areasFor = (city = 'sf') => new Set(landmarksFor(city).filter((l) => l.area).map((l) => l.name));
+export const bothFor = (city = 'sf') => (normalizeCity(city) === 'norfolk' ? 'downtown' : 'waterfront');
 
 /** "Pier 7", "Piers 19 and 23", "Pier 7 & Pier 9": the piers a line names, in the order it names them. */
 const PIER_RUN = /\bpiers?\s+(\d{1,2})(?![\d½])((?:\s*(?:,|and|&)\s*(?:piers?\s+)?\d{1,2}(?![\d½]))*)/gi;
@@ -81,14 +112,43 @@ export const FEATURES = [
   { name: 'terrace', test: /\bterrace\b/i },
   { name: 'facade', test: /\bfa[cç]ade\b|\belevation\b|\bfrontage\b/i },
   { name: 'promenade', test: /\bpromenade\b|\bherb\s+caen\b/i, street: true },
+  // Additional architectural & streetscape features (used by both SF and Norfolk, and perpetual queue).
+  { name: 'dome', test: /\bdome\b|\bshell\b/i },
+  { name: 'fountain', test: /\bfountains?\b|\bwater\s+feature\b/i },
+  { name: 'buttresses', test: /\bbuttress(?:es)?\b|\bflying\s+supports?\b/i },
+  { name: 'colonnade', test: /\bcolonnades?\b|\bpillars?\b|\bcolumns?\b/i },
+  { name: 'roofline', test: /\brooflines?\b|\bparapets?\b|\beaves?\b|\bgables?\b/i },
+  { name: 'silhouette', test: /\bsilhouettes?\b|\bmassing\b|\bprofile\b/i },
+  { name: 'awnings', test: /\bawnings?\b|\boverhangs?\b/i, street: true },
+  { name: 'planters', test: /\bplanters?\b|\bplanting\b|\bflowerbeds?\b/i, street: true },
+  { name: 'crosswalk', test: /\bcrosswalks?\b|\bintersections?\b/i, street: true },
+  { name: 'gates', test: /\bgates?\b|\bbollards?\b/i, street: true },
+  { name: 'steps', test: /\bsteps?\b|\bramps?\b|\bpodium\b/i, street: true },
+  { name: 'plaza', test: /\bplazas?\b|\bcourtyards?\b/i },
+  { name: 'lighting', test: /\blighting\b|\bfixtures?\b/i, street: true },
+  { name: 'skyline', test: /\bskylines?\b/i },
+  { name: 'approach', test: /\bapproach(?:es)?\b/i, street: true },
 ];
 /** What's said of a street when nothing more particular is. */
 const STREETSCAPE = 'streetscape';
 /** And of two places at once, when what was built at each doesn't fit in a line. */
 const BOTH = 'waterfront';
 
-/** Every name and thing a line can be made of: what safe.mjs's vocabulary is built from. */
-export const PHRASES = [...LANDMARKS.map((l) => l.name), ...FEATURES.map((f) => f.name), STREETSCAPE, BOTH, 'Pier', 'details'];
+/** Every name and thing a line can be made of for a city: what safe.mjs's vocabulary is built from. */
+export const phrasesFor = (city = 'sf') => {
+  const c = normalizeCity(city);
+  return [
+    ...landmarksFor(c).map((l) => l.name),
+    ...FEATURES.map((f) => f.name),
+    STREETSCAPE,
+    bothFor(c),
+    ...(c === 'sf' ? ['Pier', BOTH] : ['downtown', 'Norfolk']),
+    'details',
+  ];
+};
+
+/** Backward-compatible SF phrases export. */
+export const PHRASES = phrasesFor('sf');
 
 /** A "Building now" line is two short lines of the panel at most. */
 export const MOST = 44;
@@ -106,10 +166,11 @@ export function readable(text) {
  * place and before the next, in the same part of the sentence): [{ name, area, pier, feature }],
  * in the order they're named. [] if the line may not be read.
  */
-export function mentions(text) {
+export function mentions(text, { city = 'sf' } = {}) {
   if (!readable(text)) return [];
-  const found = [...piersIn(text)];
-  for (const l of LANDMARKS) {
+  const c = normalizeCity(city);
+  const found = c === 'sf' ? [...piersIn(text)] : [];
+  for (const l of landmarksFor(c)) {
     const m = l.test.exec(text);
     if (m) found.push({ name: l.name, index: m.index, area: !!l.area });
   }
@@ -145,19 +206,15 @@ function featureIn(text, street) {
  * What's being built, from what's been read: `lines` is [{ text, weight }], what Codex has lately
  * said or committed, each worth more the newer and surer it is (status.mjs weighs them). Returns
  * { label, places } ('' if no line names anywhere that can be said).
- *
- *   one place                  "Ferry Building west facade"       (the place, and the thing built there)
- *   a pier, from the street    "Pier 9 Embarcadero entrance"
- *   two places                 "Pier 7 boardwalk & Pier 9 freight shed", or "Pier 7 & Pier 9 waterfront" if that's too long
- *   a street, near a place     "Embarcadero street lamps near Pier 5"
- *   a street alone             "Spear St streetscape"
  */
-export function compose(lines) {
+export function compose(lines, { city = 'sf' } = {}) {
+  const c = normalizeCity(city);
+  const both = bothFor(c);
   const score = new Map();
   for (const line of Array.isArray(lines) ? lines : []) {
     const weight = Number.isFinite(line?.weight) ? line.weight : 1;
     if (!(weight > 0)) continue;
-    const found = mentions(line?.text);
+    const found = mentions(line?.text, { city: c });
     found.forEach((m, i) => {
       const s = score.get(m.name) ?? score.set(m.name, { name: m.name, area: m.area, pier: m.pier, score: 0, features: new Map(), with: new Map() }).get(m.name);
       // (The place a line names first is what the line is about; the rest are where it's seen from.)
@@ -184,7 +241,7 @@ export function compose(lines) {
       const [fx, fy] = [top(x), top(y)];
       const each = fx && fy && fx !== fy ? `${x.name} ${fx} & ${y.name} ${fy}` : '';
       const same = fx && (fx === fy || !fy) ? `${x.name} & ${y.name} ${fx}` : !fx && fy ? `${x.name} & ${y.name} ${fy}` : '';
-      label = [each, same, `${x.name} & ${y.name} ${BOTH}`].find((l) => l && fits(l)) ?? '';
+      label = [each, same, `${x.name} & ${y.name} ${both}`].find((l) => l && fits(l)) ?? '';
     }
     if (!label) {
       // A pier's front is on the Embarcadero: said so when that's where it was built from.

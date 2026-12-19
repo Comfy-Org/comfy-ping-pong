@@ -21,10 +21,15 @@
  */
 import { discreet, addressed, upstairs, numbered } from '../../src/stream/Discreet.js';
 
-/** What "Building now" says when what it would have said can't be shown. */
+/** What "Building now" says when what it would have said can't be shown (SF default). */
 export const SAFE_LABEL = 'Embarcadero waterfront details';
-/** And when Codex has built nothing lately that can be named: nothing's wrong, there's just nothing to name. */
+/** And when Codex has built nothing lately that can be named (SF default). */
 export const IDLE_LABEL = 'Refining SF waterfront details';
+
+/** Norfolk safe/idle defaults. */
+export const NORFOLK_SAFE_LABEL = 'Downtown Norfolk plaza details';
+export const NORFOLK_IDLE_LABEL = 'Refining downtown Norfolk details';
+export const NORFOLK_SAFE_STATUS = 'Codex is working around downtown Norfolk';
 
 /** The line under it. One of these, word for word: nothing else is ever written there. */
 export const STATUS = Object.freeze({
@@ -35,7 +40,15 @@ export const STATUS = Object.freeze({
   idle: 'Waiting for the next build',
   safe: 'Codex is working along the waterfront',
 });
-const STATUSES = new Set(Object.values(STATUS));
+const STATUSES = new Set([...Object.values(STATUS), NORFOLK_SAFE_STATUS]);
+
+/** City-specific safe/idle labels and fallback status. */
+export function cityLabels(city = 'sf') {
+  if (String(city ?? 'sf').trim().toLowerCase() === 'norfolk') {
+    return { safe: NORFOLK_SAFE_LABEL, idle: NORFOLK_IDLE_LABEL, safeStatus: NORFOLK_SAFE_STATUS };
+  }
+  return { safe: SAFE_LABEL, idle: IDLE_LABEL, safeStatus: STATUS.safe };
+}
 
 // ------------------------------------------------------------------ first: the stream's own rules
 
@@ -144,9 +157,7 @@ export const isStatus = (text) => STATUSES.has(text);
 // ------------------------------------------------------------------ the third opinion
 
 /**
- * How sure the model must be that a line isn't of somewhere public before it's taken away on its word alone. (Measured on 117
- * labels made from Codex's own log and a spread of place and thing: what's really an address or indoors it calls at 0.89 to
- * 0.99; of the good ones it miscalls two, at 0.61 and 0.75.)
+ * How sure the model must be that a line isn't of somewhere public before it's taken away on its word alone.
  */
 export const SURE = 0.8;
 const QUESTION = {
