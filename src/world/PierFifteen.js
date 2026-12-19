@@ -2,6 +2,7 @@
 // 659132373 and 405280553. Heights and setbacks are fitted to the Port's June
 // 2024 street photograph (slide 18). NPS district nomination, section 7, p.133,
 // records two bays per wing, the gabled pavilion and the industrial sash.
+import { addTerraceLampColliders, buildTerraceRail } from './Pier15Terrace.js';
 import { buildShadowHouse } from './ShadowHouse.js';
 import { buildPier15LoadingGallery } from './Pier15LoadingGallery.js';
 import { allowMuseumEntrance, buildMuseumEntrance, museumEntranceZone } from './ExploratoriumEntrance.js';
@@ -66,6 +67,7 @@ export function allowPierFifteen(extend,colliders){
   allowSeaglass(extend,colliders);
   allowFogBridge(extend);
   addBuckyballColliders(colliders);
+  addTerraceLampColliders(colliders);
   allowPier17Front(extend,colliders);
   allowMuseumEntrance(extend,colliders);
   for(const ring of [quay,southApronWalk,northHeadWalk,sidewalk,cross,island])allowFootprint(ring.map(xy),extend,.13,.24);
@@ -475,6 +477,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   strip(m.green,[-466,-4.76],[-559.83,-3.33],1.44,-.079);
   for(const v of [-.79,.79])strip(m.white,[-466,-4.76+v],[-559.83,-3.33+v],.08,-.074);
   for(const [a,b] of [[[-466,-26.10],[-516,-24.59]],[[-466,-15.08],[-516,-13.62]]])ground.strip(paving,[xy(a),xy(b)],3.72,.082);
+  const terraceEnds=new Set(bayEndEdge.slice(3)), terraceRails=[];
   const shore=[[join,18.81],...southEdge,...bayEndEdge];
   for(let i=1;i<shore.length;i++){
     const a=shore[i-1],b=shore[i];
@@ -488,8 +491,10 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
     }
     // The bay-facing rail seen through Seaglass has close vertical infill.
     if(b===bayEndEdge[0])pierGuardrail(wall(xy(a),xy(pier17RailStart)),m.iron,true);
+    else if(terraceEnds.has(b))terraceRails.push(w);
     else pierGuardrail(w,m.iron);
   }
+  buildTerraceRail(batch,parent,solid,terraceRails);
   for(const [u,v,h] of lamps){
     const [x,z]=xy([u,v]);
     turned(batch,m.iron,x,z,[[.05,.27],[.16,.29],[.22,.23],[.65,.17],[.79,.20],[.86,.13],[h-.57,.073],[h-.53,.14]],12);
