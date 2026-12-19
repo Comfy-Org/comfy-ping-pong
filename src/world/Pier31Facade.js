@@ -14,14 +14,26 @@ export function pier31Finishes(shared,solid) {
   stucco.emissiveMap=stucco.map;stucco.emissiveIntensity=.35;
   const stone=solid('#e5e6e3'), edge=solid('#bec0bf'), joint=solid('#858686');
   stone.emissive.set('#b7b4ad');stone.emissiveIntensity=.30;
-  return {...shared,stucco,stone,edge,joint};
+  const cool=stone.clone(),warm=stone.clone();
+  cool.color.set('#dadddd');warm.color.set('#e8e5de');
+  return {...shared,stucco,stone,edge,joint,archTones:[stone,cool,stone,warm,stone]};
 }
 
+// Radius offset and outward depth in metres. The close view of Pier 31
+// shows a rounded outer bead, a recessed joint, then a second shoulder
+// running around the vault just in front of the steel infill.
+const pier31Lining=[
+  [.065,.16],[.034,.175],[-.007,.166],[-.045,.135],[-.076,.083],[-.094,.018],
+  [-.094,-.049],[-.073,-.071],[-.073,-.097],[-.103,-.12],[-.15,-.26],
+  [-.203,-.59],[-.188,-.61],[-.207,-.632],[-.25,-1.15],[-.25,-1.29],
+  [-.30,-1.32],[-.49,-1.40],[-.565,-1.48],[-.60,-1.62],[-.60,-2.56],
+];
+const pier29Lining=[[.065,.16],[.015,.12],[-.06,.055],[-.11,-.08],[-.14,-.19],[-.18,-.22],[-.26,-.46],[-.60,-2.47]];
+
 // The paired North Point pavilions have the same surveyed opening.
-export function northPointArchStones(batch,w,m,{count=31,keyWidth=1,keyHeight=1.87}={}) {
+export function northPointArchStones(batch,w,m,{count=31,keyWidth=1,keyHeight=1.87,profile=pier29Lining}={}) {
   const at=(a,offset,d)=>w.point((radius+offset)*Math.cos(a),spring+(rise+offset)*Math.sin(a),d);
   const lining=vaultLining(w,2.47,[[0,'#dfdcd3'],[.15,'#c5c0b6'],[.65,'#a09c94'],[1,'#716e68']]);
-  const profile=[[.065,.16],[.015,.12],[-.06,.055],[-.11,-.08],[-.14,-.19],[-.18,-.22],[-.26,-.46],[-.60,-2.47]];
   // Continue the bullnose and splayed soffit straight down each jamb.
   for(let j=1;j<profile.length;j++){
     const [a,d]=profile[j-1],[b,e]=profile[j],mat=j<=3?m.edge:lining;
@@ -48,7 +60,7 @@ export function northPointArchStones(batch,w,m,{count=31,keyWidth=1,keyHeight=1.
   }
 }
 
-export function northPointEntrancePier(batch,w,m,side) {
+export function northPointEntrancePier(batch,w,m,side,course=.69) {
   const span=(a,b)=>side<0?[-b,-a]:[a,b];
   const box=(mat,a,b,lo,hi,back,face)=>w.box(mat,...span(a,b),lo,hi,back,face);
   const footing=1.96;
@@ -56,8 +68,8 @@ export function northPointEntrancePier(batch,w,m,side) {
   // independently of the ring and its narrow light is set back in the plaster.
   for(const [lo,hi,d] of [[.055,.22,.31],[.22,.96,.255],[.96,1.08,.32],[1.08,1.64,.19],[1.64,1.78,.32],[1.78,footing,.37]])
     box(m.stucco,radius,half,lo,hi,-.32,d);
-  for(let y=footing;y<spring-.01;y+=.69)
-    box(m.stone,radius+.06,radius+1.56,y,Math.min(y+.655,spring),-.02,.17);
+  for(let y=footing;y<spring-.01;y+=course)
+    box(m.stone,radius+.06,radius+1.56,y,Math.min(y+course-.035,spring),-.02,.17);
   const light=10.28, left=light-.35, right=light+.35;
   const body=(y,inner,outer,d)=>[inner,outer,outer,inner].map((u,i)=>w.point(side*u,y,i<2?d:-.26));
   function taper(lo,hi,l0,r0,l1,r1,d0,d1){
@@ -89,16 +101,41 @@ function pediment(batch,w,m) {
     batch.quad(m.roof,w.point(a,y,0),w.point(b,h,0),w.point(b,h,-.68),w.point(a,y,-.68));
   }
   for(const u of [-half,half])w.box(m.stucco,u-.035,u+.035,10.95,14.04,-.68,0);
-  corniceMoulding(batch,w,crest,[[0,-.72],[.07,-.72],[.095,.075],[0,.075]],[m.roof,m.edge,m.stone,m.edge]);
+  corniceMoulding(batch,w,crest,[[0,-.72],[.08,-.72],[.10,.095],[.015,.095],[-.015,.045],[-.015,-.025]],
+    [m.roof,m.edge,m.stone,m.edge,m.joint,m.stucco]);
   const rake=[[-12.60,12.83],[-8.07,12.83],[-7.86,12.63],[0,15.45],[7.86,12.63],[8.07,12.83],[12.60,12.83]];
-  corniceMoulding(batch,w,rake,[[.02,-.03],[.03,.57],[-.23,.57],[-.29,.50],[-.30,.22],[-.39,.17],[-.39,-.03]],
-    [m.stone,m.stone,m.edge,m.joint,m.edge,m.stucco,m.stucco]);
+  // Plain projecting fascia with a drip and a recessed bed below the
+  // rake. The surviving street elevation has no row of dentils here.
+  corniceMoulding(batch,w,rake,[[.075,-.05],[.09,.55],[.045,.63],[-.245,.63],
+    [-.275,.594],[-.275,.51],[-.236,.49],[-.236,.43],[-.32,.25],[-.405,.18],[-.405,-.03]],
+    [m.roof,m.edge,m.stone,m.edge,m.stone,m.joint,m.joint,m.edge,m.stone,m.joint,m.stucco]);
 }
 
 export function buildPier31Pavilion(batch,w,parent,m) {
   archedBay(batch,w,m,0,radius,rise,spring,12.90,.14,0);
-  northPointArchStones(batch,w,m);
-  for(const side of [-1,1])northPointEntrancePier(batch,w,m,side);
+  northPointArchStones(batch,w,m,{profile:pier31Lining});
+  // Fine joints divide the round bead into shorter cast sections.
+  for(let i=1;i<31;i++){
+    const angle=i*Math.PI/31;
+    const point=([r,d],side)=>w.point((radius+r-.002)*Math.cos(angle+side*.0008),
+      spring+(rise+r-.002)*Math.sin(angle+side*.0008),d+.002);
+    for(let j=1;j<=6;j++){
+      const a=pier31Lining[j-1],b=pier31Lining[j];
+      batch.quad(m.joint,point(a,-1),point(a,1),point(b,1),point(b,-1));
+    }
+  }
+  for(const side of [-1,1]){
+    northPointEntrancePier(batch,w,m,side,(spring-1.96)/4);
+    const span=(a,b)=>side<0?[-b,-a]:[a,b];
+    // Return the plaster behind the arch stones and through the gap to
+    // the tapered pier. The two pier lights stay set back in the reveal.
+    w.box(m.stucco,...span(radius,8.20),1.96,12.89,-.30,0);
+    w.box(m.edge,...span(radius,half),1.74,1.78,.31,.335);
+    w.box(m.edge,...span(9.88,10.68),2.10,2.15,-.20,.33);
+    w.panel(m.glass,...span(9.98,10.58),2.17,4.07,-.174);
+    w.box(m.frame,...span(10.26,10.30),2.17,4.07,-.175,-.145);
+    for(const y of [2.78,3.43])w.box(m.frame,...span(9.98,10.58),y,y+.037,-.175,-.14);
+  }
   pediment(batch,w,m);
   facadeLettering(parent,w,'· PIER · 31 ·',0,13.56,.055,4.95,1.22,'#474640','Georgia',{archRise:.16,weight:500});
   pier31Entrance(batch,w,m,parent);
