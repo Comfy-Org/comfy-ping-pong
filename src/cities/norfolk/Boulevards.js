@@ -64,6 +64,61 @@ function mark(seg, junctions, white, yellow) {
   }
 }
 
+const insideBorder = ([x, z]) =>
+  x > WALK.minX + 2 && x < WALK.maxX - 2 && z > WALK.minZ + 2 && z < WALK.maxZ - 2;
+
+// Follow the public sidewalks, including the split carriageways. The
+// centre line of a street alone would run the kerb through the walk at
+// several bends. Positive side is to the left along each mapped path.
+function brambletonWalks(avenue, roads, paths, trees) {
+  const cuts = roads.filter((r) => !avenue.includes(r)).concat(paths.filter(({ road }) => road.kind === 'crossing'));
+  const runs = [];
+  for (const path of paths) {
+    const { road, at, length, u, v } = path;
+    if (road.kind !== 'sidewalk' || length < 10) continue;
+    const half = road.width / 2;
+    if (!insideBorder(at(0, 0)) || !insideBorder(at(length, 0))) continue;
+    const [x, z] = at(length / 2, 0);
+    const street = avenue.find((r) => Math.abs(r.u * u + r.v * v) > 0.965 && near(r, x, z, 5.6));
+    if (!street) continue;
+    const side = Math.sign((street.x - x) * v - (street.z - z) * u);
+    const breaks = cuts.filter((r) => near(r, x, z, length / 2 + 3));
+    // Leave road mouths and crossings flush, with a half-metre margin.
+    const kerbs = [];
+    let start = 0.3;
+    const end = length - 0.3;
+    for (let t = start; t < end; t += 0.5) {
+      const b = Math.min(t + 0.5, end);
+      const p = at((t + b) / 2, side * (half + 0.11));
+      if (!breaks.some((r) => near(r, ...p, 0.86))) continue;
+      if (t - start > 1) kerbs.push([start, t]);
+      start = b;
+    }
+    if (end - start > 1) kerbs.push([start, end]);
+    runs.push({ at, length, half, side, kerbs, turn: Math.atan2(-v, u) });
+  }
+  // Only fit guards to street trees behind the kerb. Keep the entire
+  // 64 cm guard outside the walk, including at cross streets.
+  const wells = [], narrow = [];
+  for (const tree of trees) {
+    const { at: [x, z] } = tree;
+    if (!insideBorder(tree.at)) continue;
+    if (paths.some((p) => near(p, x, z, 0.41))) continue;
+    for (const run of runs) {
+      const { at, length, half, side, turn } = run;
+      const [a, b] = at(0, 0);
+      const t = (x - a) * Math.cos(turn) - (z - b) * Math.sin(turn);
+      const offset = ((x - a) * Math.sin(turn) + (z - b) * Math.cos(turn)) * side;
+      if (t < 0 || t > length || offset < half + 0.36 || offset > half + 3.6) continue;
+      tree.guardRadius = 0.32;
+      const tight = paths.some((p) => near(p, x, z, 0.76));
+      (tight ? narrow : wells).push([x, z, turn]);
+      break;
+    }
+  }
+  return { runs, wells, narrow };
+}
+
 export function boulevards(plan, plaza) {
   const white = new Flat(), yellow = new Flat(), grass = new Flat(), stalls = new Flat();
   const brick = new Flat();
@@ -89,7 +144,6 @@ export function boulevards(plan, plaza) {
     if (nearBuilding(x, z) || roads.some((r) => near(r, x, z, 1.4)) || paths.some((p) => near(p, x, z, 0.35))) return;
     if (trees.some(({ at }) => Math.hypot(x - at[0], z - at[1]) < 9)) return;
     trees.push({ id: -1000 - trees.length, at: [x, z], size: 0.88 + 0.08 * (trees.length % 4) });
-    grass.disc(x, z, 1.2);
     return true;
   };
 
@@ -187,10 +241,27 @@ export function boulevards(plan, plaza) {
   for (const p of plan.paths) {
     if (p.kind !== 'crossing') walks.ribbon(p.pts, p.width);
   }
+  const avenue = roads.filter(({ road }) => road.name === 'West Brambleton Avenue' || road.name === 'East Brambleton Avenue');
   for (const { road, at, length } of crossings) {
     const pts = [at(0, 0), at(length, 0)];
     const mid = at(length / 2, 0);
-    if (roads.some((r) => near(r, ...mid, 0))) bars.stripes(pts, road.width);
+    // A long crossing can have its midpoint on Brambleton's median.
+    // Split at the actual road edges to keep the islands and ramps clear.
+    if (pts.every(insideBorder) && avenue.some((r) => near(r, ...mid, 12))) {
+      const local = roads.filter((r) => r.road.kind !== 'service' && near(r, ...mid, length / 2 + 1));
+      const n = Math.ceil(length / 0.2);
+      let start = 0, asphalt;
+      for (let i = 0; i <= n; i++) {
+        const onRoad = i < n && local.some((r) => near(r, ...at((i + 0.5) * length / n, 0), 0));
+        if (i && (onRoad !== asphalt || i === n)) {
+          const run = [at(start, 0), at(i * length / n, 0)];
+          if (asphalt) bars.stripes(run, road.width);
+          else walks.ribbon(run, road.width, false);
+          start = i * length / n;
+        }
+        asphalt = onRoad;
+      }
+    } else if (roads.some((r) => near(r, ...mid, 0))) bars.stripes(pts, road.width);
     else walks.ribbon(pts, road.width);
   }
   const clear = bays.filter(({ x, z }) => !trees.some(({ at }) => Math.hypot(at[0] - x, at[1] - z) < 3.4));
@@ -201,5 +272,7 @@ export function boulevards(plan, plaza) {
       tree.clearance = Math.hypot(x + 175, z - 198) < 4 ? 5.75 : 4.35;
     }
   }
-  return { white, yellow, grass, brick, stalls, trees, bars, walks, bays: clear };
+  const brambleton = brambletonWalks(avenue, roads, paths, trees);
+  for (const { at, guardRadius } of trees) if (!guardRadius) grass.disc(...at, 1.2);
+  return { white, yellow, grass, brick, stalls, trees, bars, walks, bays: clear, brambleton };
 }

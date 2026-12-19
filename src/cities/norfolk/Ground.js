@@ -25,6 +25,7 @@ import { addFreemason } from './landmarks/Freemason.js';
 import { garageDeck, parkInLots } from './props/Parking.js';
 import { buildSignals } from './props/Signals.js';
 import { buildChryslerBenches } from './props/ChryslerBenches.js';
+import { AvenueSlabs, buildBrambletonWalk } from './props/BrambletonWalk.js';
 import { buildWatersideLamps } from './props/WatersideLamps.js';
 import { buildTrees } from './props/Trees.js';
 import { chart } from './chart.js';
@@ -119,9 +120,9 @@ export class Ground {
     await breathe();
     this._land();
     await breathe();
-    this._streets();
-    await breathe();
     const shadows = new Shadows();
+    this._streets(shadows);
+    await breathe();
     this._buildings(shadows);
     await breathe();
     this._landmarks(shadows);
@@ -259,7 +260,7 @@ export class Ground {
   }
 
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
-  _streets() {
+  _streets(shadows) {
     const kerbs = new Flat();
     const roadway = new Flat();
     for (const r of plan.roads) {
@@ -281,6 +282,8 @@ export class Ground {
     this._lay(avenues.yellow, surface.yellow(), 'Dividing lines');
     this._lay(avenues.white, surface.paint(), 'Lane lines');
     this._lay(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25);
+    this._lay(new AvenueSlabs(avenues.brambleton.runs), surface.avenuePaving(), 'Brambleton paving');
+    this.group.add(buildBrambletonWalk(avenues.brambleton, shadows));
     this._lay(avenues.bars, surface.paint(), 'crossings');
     const signals = buildSignals();
     signals.group.position.y = STREET;

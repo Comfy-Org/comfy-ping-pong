@@ -48,7 +48,7 @@ export function buildTrees(trees, groundAt, shadows) {
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
-  trees.forEach(({ id, at: [x, z], size = 1, spreading = false, clearance = 0 }, i) => {
+  trees.forEach(({ id, at: [x, z], size = 1, spreading = false, clearance = 0, guardRadius = 0.22 }, i) => {
     const k = (Math.imul(id ^ (id >>> 13), 2246822519) >>> 0) / 4294967296;
     const base = groundAt(x, z);
     const trunk = Math.max(clearance, (2.8 + 1.2 * k) * size);
@@ -67,7 +67,7 @@ export function buildTrees(trees, groundAt, shadows) {
       mesh.setMatrixAt(index, m.compose(pos, q, new THREE.Vector3(spread * 1.08, spread * (spreading ? 0.56 : 0.84), spread)));
       mesh.setColorAt(index, new THREE.Color(0.65 + k * 0.52, 0.84 + k * 0.32, 1.06 - k * 0.36).multiplyScalar(j ? 0.86 : 1.16));
     }
-    colliders.push({ minX: x - 0.22, maxX: x + 0.22, minZ: z - 0.22, maxZ: z + 0.22, name: 'tree' });
+    colliders.push({ minX: x - guardRadius, maxX: x + guardRadius, minZ: z - guardRadius, maxZ: z + guardRadius, name: 'tree' });
   });
   for (const mesh of [trunks, crowns, lobes]) {
     mesh.castShadow = mesh.receiveShadow = true;

@@ -44,6 +44,41 @@ export function sidewalk() {
   return ground('#ffffff', { map: slabs });
 }
 
+// One bay of the Brambleton walk. Brick soldiers run across the two
+// edges, with a narrow granite stripe inside each band. UVs follow the
+// walk, so the expansion joints stay square even at the gradual bends.
+let avenueSlab;
+export function avenuePaving() {
+  if (!avenueSlab) {
+    avenueSlab = canvasMap(512, 512, (g, w, h) => {
+      g.fillStyle = '#b4aa9a';
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#dbd7cd';
+      g.fillRect(2, 58, w - 4, h - 116);
+      for (const y of [0, h - 49]) {
+        g.fillStyle = '#694e45';
+        g.fillRect(0, y, w, 49);
+        for (let i = 0; i < 20; i++) {
+          g.fillStyle = clay[(i * 7 + Math.floor(i / 3) + y) % clay.length];
+          g.fillRect(Math.round(i * w / 20) + 1, y + 1, 24, 47);
+        }
+      }
+      g.fillStyle = '#868786';
+      for (const y of [50, h - 56]) g.fillRect(0, y, w, 6);
+      grain(g, w, h, 26);
+    });
+    avenueSlab.wrapS = THREE.RepeatWrapping;
+    avenueSlab.anisotropy = 8;
+  }
+  return ground('#ffffff', { map: avenueSlab });
+}
+
+/** Light concrete units at the outside edge of the Brambleton walk. */
+export const avenueKerb = () => standard({ color: '#cfc9bb', roughness: 0.9 }, 'instanced');
+
+/** Dark cast iron with machined edges and bronze collars along Brambleton. */
+export const walkMetal = () => standard({ vertexColors: true, roughness: 0.51, metalness: 0.22 }, 'instanced');
+
 /** Red and green lenses on the mast arms across the main approaches. */
 export const stopLens = () => basic({ color: '#ff4938' });
 export const goLens = () => basic({ color: '#42efae' });
