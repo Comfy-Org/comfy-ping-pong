@@ -14,6 +14,12 @@ export function pier19Reflections(){
     uprightReflection(from,to,.05,eave,'#a6a491')];
 }
 
+export function pier23Reflections(){
+  const north=xy([-864.99,266.19]),inshore=xy([-861.39,67.78]);
+  return [uprightReflection(north,inshore,.05,eave,'#92948f'),
+    uprightReflection(xy([-874.77,262.74]),xy([-872.26,55.12]),-2.2,.05,'#58574f')];
+}
+
 function tile(url,x,y){
   const map=new THREE.TextureLoader().load(url);
   map.wrapS=map.wrapT=THREE.RepeatWrapping;
@@ -23,7 +29,7 @@ function tile(url,x,y){
   return map;
 }
 
-function freightSide(w,m,south){
+function freightSide(w,m,south,enlargedBays){
   const surface=(base,map)=>{
     const mat=base.clone();
     mat.map=mat.emissiveMap=map;
@@ -38,7 +44,7 @@ function freightSide(w,m,south){
   stations.sort((a,b)=>a-b);
   let edge=0;
   stations.forEach((x,i)=>{
-    const enlarged=south && [4,6,10].includes(i);
+    const enlarged=enlargedBays.includes(i);
     const half=enlarged?3.16:2.32,head=enlarged?6.45:4.78;
     const left=x-half,right=x+half;
     const next=i+1===stations.length?w.length:(x+stations[i+1])*.5;
@@ -52,7 +58,7 @@ function freightSide(w,m,south){
       for(const [a,b] of [[edge,left-.14],[right+.14,next]])
         w.panel(patch,a,b,.15,2.05,.012);
     }
-    // Six separate steel sashes per bay. The three taller doors interrupt this ribbon.
+    // Six separate steel sashes per bay. The taller doors interrupt this ribbon.
     for(let j=0;j<6;j++){
       const center=x+(j-2.5)*doorPitch/6,a=center-.84,b=center+.84;
       if(a<.05 || b>w.length-.05 || (enlarged && a<right+.10 && b>left-.10))continue;
@@ -73,8 +79,8 @@ function freightSide(w,m,south){
 
 // Roof fractions run from the south eaves to the north eaves. The same
 // section closes the gabled bay end and both sides of the continuous monitor.
-function shedRoof(batch,wall,shed,m){
-  const near=wall(xy([-730.34,23.05]),xy([-765.80,23.24]));
+function shedRoof(batch,wall,shed,m,nearCorners){
+  const near=wall(...nearCorners.map(xy));
   const far=wall(xy(shed[2]),xy(shed[3]));
   const pt=(end,t,y)=>end.point(t*end.length,y,0);
   for(let i=1;i<section.length;i++){
@@ -107,16 +113,21 @@ function shedRoof(batch,wall,shed,m){
   }
 }
 
-function apron(batch,wall,shed,m,roads){
-  const rim=[[-716.58,23.50],[-719.25,29.77],[-720.78,36.36],[-721.67,43.17],[-721.56,45.93],
+const rim19=[[-716.58,23.50],[-719.25,29.77],[-720.78,36.36],[-721.67,43.17],[-721.56,45.93],
     [-718.65,263.68],[-718.88,264.82],[-719.63,265.79],[-720.54,266.51],[-721.60,266.98],
     [-762.06,267.47],[-763.19,267.09],[-764.13,266.21],[-764.65,265.19],[-764.89,264.06],[-768.55,73.86]];
-  batch.floor(roads,[...rim,shed[4],shed[3],shed[2],shed[1],shed[0]].map(xy),.05);
+const rim23=[[-823.74,74.90],[-825.84,265.28],[-826.22,266.55],[-827.12,267.74],[-828.28,268.47],
+  [-829.65,268.88],[-870.20,268.38],[-871.18,268.23],[-872.17,267.91],[-873.05,267.35],
+  [-873.80,266.57],[-874.28,265.80],[-874.65,264.92],[-874.79,263.98],[-874.77,262.74],
+  [-872.26,55.12],[-873.56,52.93],[-883.38,36.25],[-889.52,25.84]];
+
+function apron(batch,wall,shed,m,paving,rim,returnEdge){
+  batch.floor(paving,[...rim,...returnEdge].map(xy),.05);
   // Recessed longitudinal beams and pile bents carry the concrete shed deck.
-  // The timber apron in front of them stays open down to the water.
+  // Keep the apron open below its edge beams so the slip is visible between piles.
   for(const [a,b] of [[1,2],[2,3],[3,4]]){
     const side=wall(xy(shed[a]),xy(shed[b]));
-    side.box(m.timber,0,side.length,-1.12,.047,-.62,.03);
+    side.box(m.beam,0,side.length,-1.12,.047,-.62,.03);
     side.panel(m.underDeck,0,side.length,-2.9,-.38,-3.2);
     const n=Math.ceil(side.length/4.15);
     for(let j=0;j<n;j++){
@@ -126,34 +137,67 @@ function apron(batch,wall,shed,m,roads){
   }
   for(let i=1;i<rim.length;i++){
     const w=wall(xy(rim[i-1]),xy(rim[i]));
-    w.box(m.timber,0,w.length,-.53,.048,-.39,.02);
+    w.box(m.beam,0,w.length,-.53,.048,-.39,.02);
     const n=Math.floor(w.length/3.15);
     for(let j=0;j<n;j++){
       const x=(j+.5)*w.length/n;
-      w.box(m.timber,x-.28,x+.28,-.74,-.46,-2.6,.04);
+      w.box(m.beam,x-.28,x+.28,-.74,-.46,-2.6,.04);
       w.box(m.pile,x-.18,x+.18,-2.7,-.65,-.36,0);
       w.box(m.pile,x-.17,x+.17,-2.7,-.66,-2.38,-2.04);
     }
   }
 }
 
-export function buildPier19Shed(batch,wall,shed,solid,roads){
+function shedMaterials(solid){
   const cast=solid('#d3cfb8'),door=solid('#898a80'),plate=solid('#e6e4cc');
   cast.emissive.set('#a09e8c');cast.emissiveIntensity=.65;
   door.emissive.set('#797a73');door.emissiveIntensity=.37;
   plate.emissive.set('#bbbbad');plate.emissiveIntensity=.54;
   const m={cast,door,plate,patch:solid('#c7c5bd'),cap:solid('#c0bfae'),jamb:solid('#41453f'),
-    steel:solid('#676c63'),glass:solid('#465951',.47),endDoor:solid('#767a71'),timber:solid('#665f50'),pile:solid('#5a5347'),underDeck:solid('#292e2b'),
+    steel:solid('#676c63'),glass:solid('#465951',.47),endDoor:solid('#767a71'),beam:solid('#665f50'),pile:solid('#5a5347'),underDeck:solid('#292e2b'),
     concreteMap:tile(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href,.32,.32),
     doorMap:tile(new URL('./textures/pier-35-roller-steel.webp',import.meta.url).href,.27,.22),
     plateMap:tile(new URL('./textures/pier-19-steel-plates.webp',import.meta.url).href,.14,.88)};
   m.glass.emissive.set('#556361');m.glass.emissiveIntensity=.39;
   m.patch.emissive.set('#a7a59d');m.patch.emissiveIntensity=.69;
+  return m;
+}
+
+export function buildPier19Shed(batch,wall,shed,solid,roads){
+  const m=shedMaterials(solid);
   m.roof=solid('#f0ece2');
   m.roof.map=tile(new URL('./textures/pier-19-roof.webp',import.meta.url).href,.095,.042);
   m.roof.userData.groundTiling=true;
-  freightSide(wall(xy(shed[1]),xy(shed[2])),m,true);
-  freightSide(wall(xy(shed[3]),xy(shed[4])),m,false);
-  shedRoof(batch,wall,shed,m);
-  apron(batch,wall,shed,m,roads);
+  freightSide(wall(xy(shed[1]),xy(shed[2])),m,true,[4,6,10]);
+  freightSide(wall(xy(shed[3]),xy(shed[4])),m,false,[]);
+  shedRoof(batch,wall,shed,m,[[-730.34,23.05],[-765.80,23.24]]);
+  apron(batch,wall,shed,m,roads,rim19,shed.slice(0,5).reverse());
+}
+
+// The north wall is visible from the café terrace. Section 7 of the Port
+// nomination records four enlarged openings here and three on the south.
+// Their stations and heights are estimated from the café and Coit Tower views.
+export function buildPier23Shed(batch,wall,shed,solid){
+  const m=shedMaterials(solid);
+  m.door.color.set('#585952');
+  m.cast.color.set('#bac1bf');
+  m.cast.emissiveIntensity=.40;
+  m.beam.color.set('#79776d');
+  m.pile.color.set('#696a65');
+  const near=[[-827.63,23.27],[-860.58,23.55]];
+  m.roof=solid('#d2cec2');
+  const map=tile(new URL('./textures/pier-23-roof.webp',import.meta.url).href,1,1);
+  // Map the roof once from the landward south corner to the bayward end.
+  const [ox,oz]=xy(near[0]),[wx,wz]=xy(near[1]),[lx,lz]=xy(shed[2]);
+  const ax=wx-ox,ay=oz-wz,bx=lx-ox,by=oz-lz,det=ax*by-ay*bx;
+  map.matrixAutoUpdate=false;
+  map.matrix.set(by/det,-bx/det,(-bx*oz-by*ox)/det,
+    -ay/det,ax/det,(ay*ox+ax*oz)/det,0,0,1);
+  map.wrapS=map.wrapT=THREE.ClampToEdgeWrapping;
+  m.roof.map=map;
+  m.roof.userData.groundTiling=true;
+  freightSide(wall(xy(shed[1]),xy(shed[2])),m,true,[3,6,10]);
+  freightSide(wall(xy(shed[3]),xy(shed[4])),m,false,[4,7,10,13]);
+  shedRoof(batch,wall,shed,m,near);
+  apron(batch,wall,shed,m,solid('#adab9e'),rim23,shed.slice(1,9).reverse());
 }

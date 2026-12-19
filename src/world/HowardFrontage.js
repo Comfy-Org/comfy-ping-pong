@@ -2,8 +2,8 @@ import { ANNEX_ID, buildRinconAnnex } from './RinconAnnex.js';
 import {northPointPalms} from './NorthPointMedian.js';
 import {alcatrazSlipReflections,buildNorthPointFront,northPointCut} from './PierTwentyNine.js';
 import { buildCruisePlaza, cruiseMedianPalms, cruiseTerrainCut } from './CruiseTerminalPlaza.js';
-import { buildPier23, cafeGardenPalms, pier23Palms, pier23TerrainCut } from './PierTwentyThree.js';
-import { pier19Reflections } from './Pier19Shed.js';
+import { buildPier23, cafeGardenPalms, pier23Palms, pier23TerrainCuts } from './PierTwentyThree.js';
+import { pier19Reflections, pier23Reflections } from './PierTransitSheds.js';
 import { buildPierNineteen, pierNineteenPalms, pier19TerrainCuts } from './PierNineteen.js';
 import { pier17TerrainCut } from './PierSeventeen.js';
 import { museumPlazaTerrainCut } from './ExploratoriumEntrance.js';
@@ -739,6 +739,7 @@ export class HowardFrontage {
       {faces:pierSevenReflectors(),distance:55},
       {faces:lagoonReflectors(),distance:94},
       {faces:pier19Reflections(),distance:120},
+      {faces:pier23Reflections(),distance:95},
       {faces:pierNineReflectors(bay?.buildings ?? [],project),distance:150},
     ]);
     this.waterTime = sea.uniforms.time;
@@ -1040,7 +1041,7 @@ export class HowardFrontage {
     this.parent.getObjectByName('Distant bay horizon').children.forEach(mesh=>{ mesh.frustumCulled=false; });
     this.parent.add(buildNorthBayTerrain(project), buildBayIslands(project), buildAlcatrazIsland(project), buildWestBayBridge(project));
     const skyline = new SurfaceBatch();
-    buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset, [broadwayTerrainCut,lagoonTerrainCut,museumPlazaTerrainCut,pier17TerrainCut,...pier19TerrainCuts,pier23TerrainCut,cruiseTerrainCut,northPointCut], this.parent);
+    buildFinancialDistrict(skyline, bay.buildings, project, (a,b) => new Wall(skyline,a,b), inset, [broadwayTerrainCut,lagoonTerrainCut,museumPlazaTerrainCut,pier17TerrainCut,...pier19TerrainCuts,...pier23TerrainCuts,cruiseTerrainCut,northPointCut], this.parent);
     skyline.finish(this.parent, 'Financial District skyline', false);
   }
 }
