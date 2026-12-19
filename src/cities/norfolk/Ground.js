@@ -365,6 +365,10 @@ export class Ground {
       this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands', 1, 0);
       this.group.add(this.gardens.group);
     }
+    if (this.arena) {
+      this._lay(this.arena.apron, surface.entranceStone(), 'Arena entry paving', 1, 0);
+      this._lay(this.arena.joints, surface.entranceInlay(), 'Arena entry inlays', 1, 0);
+    }
   }
 
   _planting(shadows) {

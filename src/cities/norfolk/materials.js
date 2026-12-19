@@ -347,6 +347,43 @@ export function glazing(hall, envMap = null) {
   return phong({ map, transparent: true, color: '#354c76', opacity: 0.83, depthWrite: false, specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.135 });
 }
 
+/** Narrow walnut soffit slats and the matching vestibule lining. */
+let entrySlats;
+export function entryTimber() {
+  entrySlats ??= canvasMap(512, 512, (g, w, h) => {
+    const boards = ['#874f38', '#8a533b', '#9c6043', '#93583b'];
+    for (let x = 0; x < w; x += 32) {
+      g.fillStyle = boards[(x / 32) % boards.length];
+      g.fillRect(x, 0, 32, h);
+      g.fillStyle = '#482517';
+      g.fillRect(x, 0, 2, h);
+      g.fillStyle = '#ceb993';
+      g.fillRect(x + 2, 0, 1, h);
+    }
+    grain(g, w, h, 26);
+  });
+  entrySlats.anisotropy = 8;
+  return standard({ map: entrySlats, roughness: 0.75, emissiveMap: entrySlats, emissive: '#b9876e' });
+}
+
+/** Clearer door leaves below the bronze concourse glass, sharing its reflection probe. */
+export const entranceGlass = (envMap = null) => phong({
+  color: '#50718a', transparent: true, opacity: 0.41, depthWrite: false,
+  specular: '#536065', shininess: 86, envMap, combine: THREE.MixOperation, reflectivity: 0.11,
+});
+/** Sawn stone fan with inset granite joints and mats at the arena thresholds. */
+let terrazzo;
+export function entranceStone() {
+  terrazzo ??= canvasMap(256, 256, (g, w, h) => {
+    g.fillStyle = '#dbd7cd';
+    g.fillRect(0, 0, w, h);
+    grain(g, w, h, 46);
+  });
+  terrazzo.wrapS = terrazzo.wrapT = THREE.RepeatWrapping;
+  return ground('#ffffff', { map: terrazzo });
+}
+export const entranceInlay = () => ground('#555657');
+
 /** Lettering for the hall and downtown frontages. */
 const signs = new Map();
 export function lettering(text) {

@@ -93,7 +93,7 @@ export function buildScopeArena(footprint, shadows) {
   sweep(edges, [[-0.55, 15.78], [0.85, 15.96], [1.02, 16.13], [1.02, 16.27],
     [0.82, RIM_Y], [0.28, RIM_Y], [-1.92, RIM_Y + 1.08]]);
   sweep(trim, [[0.92, 16.02], [1.08, 16.09], [1.08, 16.14], [1.01, 16.14]]);
-  const reflect = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES);
+  const gallery = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES);
   const width = 2 * R * Math.sin(step / 2);
 
   // Both legs start on one narrow pad. They spread as they lean inward,
@@ -173,5 +173,5 @@ export function buildScopeArena(footprint, shadows) {
     shell.mesh(domeSkin(), 'Scope shell'), edges.mesh(coping(), 'Rim coping'),
     solid.mesh(castStone(), 'Scope Arena structure'), shade.mesh(concreteDeep(), 'Bearing pads and soffit'),
     trim.mesh(granite(), 'Reveals and lantern'));
-  return { group, centre: { x: cx, z: cz }, radius: R, reach: FOOT_R, top: APEX_Y + 0.71, colliders, trees, reflect };
+  return { group, centre: { x: cx, z: cz }, radius: R, reach: FOOT_R, top: APEX_Y + 0.71, colliders, trees, ...gallery };
 }

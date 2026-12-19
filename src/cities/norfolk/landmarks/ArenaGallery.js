@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { concreteDeep, satinMetal, bowlLining, walnut } from '../materials.js';
+import { concreteDeep, satinMetal, bowlLining, entryTimber, entranceGlass } from '../materials.js';
+import { Flat } from '../geometry.js';
+import { addEntrance } from './ArenaEntrance.js';
 import { Facade } from './Facade.js';
 import { Parts } from './parts.js';
 
@@ -12,6 +14,7 @@ export function buildGallery(group, cx, cz, radius, height, bays) {
   const facade = new Facade();
   const { frames, bands: reveals, light, glass: panes } = facade;
   const decks = new Parts(), lining = new Parts(), metal = new Parts(), canopy = new Parts();
+  const doors = new Parts(), apron = new Flat(), joints = new Flat();
   const step = Math.PI * 2 / bays;
   const arc = step / PANES;
   const at = (angle, depth, y) => [cx + Math.cos(angle) * (radius - depth), y, cz + Math.sin(angle) * (radius - depth)];
@@ -26,8 +29,6 @@ export function buildGallery(group, cx, cz, radius, height, bays) {
   // The glazed upper storey projects beyond the entrance level. With
   // radial normals the reflection runs continuously around the drum.
   course(panes, 0.08, GALLERY, height - GALLERY, true);
-  course(panes, 0.38, 0.06, GALLERY - 0.06, true);
-  course(reveals, 0.06, 0, 0.12);
   course(lining, 9.5, 0, height, true);
   // An annular edge beam spans the stairwells. The concrete floor
   // returns to the glazing only between the stair flights.
@@ -110,35 +111,24 @@ export function buildGallery(group, cx, cz, radius, height, bays) {
     }
 
     if (!entry) {
+      const lower = new THREE.CylinderGeometry(radius - 0.38, radius - 0.38, GALLERY - 0.06, PANES, 1, true, turn - step / 2, step);
+      panes.add(lower, cx, (GALLERY + 0.06) / 2, cz);
       const sill = new THREE.CylinderGeometry(radius - 0.04, radius - 0.04, 0.28, PANES, 1, true, turn - step / 2, step);
       reveals.add(sill, cx, 0.14, cz);
       continue;
     }
-    // Four double doors under one floating, cantilevered canopy. All
-    // projecting elements clear the walk, including the outer drip edge.
-    const width = 2 * radius * Math.sin(step / 2);
-    box(reveals, axis, -1.21, 3.18, width + 0.2, 0.49, 3.56);
-    box(metal, axis, -1.22, 3.67, width + 0.48, 0.13, 3.77);
-    box(frames, axis, -2.99, 3.35, width + 0.27, 0.24, 0.11);
-    for (let j = 0; j < 4; j++) {
-      const a = start + (j * 2 + 1) * arc;
-      box(frames, a, 0.21, 2.56, 3.46, 0.13, 0.32);
-      box(frames, a, 0.2, 0.08, 0.11, 2.48, 0.29);
-      for (const side of [-1, 1]) {
-        box(frames, a + side * 0.022, 0.19, 0, 0.15, 3.18, 0.38);
-        box(frames, a + side * 0.011, 0.2, 0.09, 1.12, 0.22, 0.3);
-        box(metal, a + side * 0.003, -0.015, 0.8, 0.052, 0.83, 0.105);
-      }
-      const offset = (j - 1.5) * width / 4;
-      const [x, , z] = at(axis, -1.44, 0);
-      const sx = x + offset * Math.cos(turn), sz = z - offset * Math.sin(turn);
-      canopy.box(width / 4 - 0.14, 0.08, 2.59, sx, 3.11, sz, turn);
-      light.box(width / 4 - 0.36, 0.05, 0.15, sx, 3.08, sz, turn);
-    }
+    addEntrance({ facade, decks, metal, canopy, doors, apron, joints }, cx, cz, radius, turn, step, height);
   }
 
-  group.add(decks.mesh(concreteDeep(), 'Concourse frames and stairs'), lining.mesh(bowlLining(), 'Bowl lining'),
-    canopy.mesh(walnut(), 'Canopy soffits'),
+  const glass = doors.mesh(entranceGlass(), 'Arena vestibule glass');
+  glass.castShadow = false;
+  group.add(glass, decks.mesh(concreteDeep(), 'Concourse frames and stairs'), lining.mesh(bowlLining(), 'Bowl lining'),
+    canopy.mesh(entryTimber(), 'Canopy soffits'),
     metal.mesh(satinMetal(), 'Mullion caps and door fittings'));
-  return facade.build(group, false);
+  const gallery = facade.build(group, false);
+  const reflect = (envMap) => {
+    gallery(envMap);
+    glass.material = entranceGlass(envMap);
+  };
+  return { reflect, apron, joints };
 }
