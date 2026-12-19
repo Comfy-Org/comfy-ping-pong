@@ -166,7 +166,7 @@ export const PIERS = [1, 3, 5, 7, 9, 15, 17, 19, 23, 27, 29, 31, 33, 35, 39];
  * brief says it. All of them are inside the fixed border: the building's block, and the
  * Embarcadero from the Ferry Building to Pier 39. No address among them.
  */
-export const PLACES = [
+export const SF_PLACES = [
   { name: 'Lobby', at: 'in the lobby', re: /\b(?:the )?lobby\b/ },
   { name: 'Spear St', at: 'on Spear St', re: /\bspear(?: st(?:reet)?)?\b/ },
   { name: 'Howard St', at: 'on Howard St', re: /\bhoward(?: st(?:reet)?)?\b/ },
@@ -184,6 +184,35 @@ export const PLACES = [
   ...[1, 3, 5, 7, 9, 17, 23, 29, 31, 35, 39].map((n) => ({ name: `Pier ${n}`, at: `at Pier ${n}`, re: new RegExp(`\\bpier ?${n}\\b`) })),
   { name: 'Embarcadero', at: 'along the Embarcadero', re: /\b(?:the )?embarcadero\b|\b(?:the )?promenade\b|\b(?:the )?waterfront\b|\b(?:the )?boardwalk\b/ },
 ];
+
+/**
+ * WHICH CITY'S MAP. The chat service reads suggestions for one city: San Francisco's, unless it's run
+ * with STREAM_CITY=norfolk (the Norfolk stream: scripts/norfolk-chat.sh, scripts/launchd/com.mattmiller.norfolk-stream.chat.plist).
+ * Another city's places are its own (below), and what's "somewhere off the map" is said for that city:
+ * downtown and the waterfront are Norfolk's, where in San Francisco "downtown" is off the walk.
+ */
+export const CITY = String(process.env.STREAM_CITY ?? 'sf').trim().toLowerCase() === 'norfolk' ? 'norfolk' : 'sf';
+
+/**
+ * Norfolk's places: Scope Plaza and downtown round it, as the walk names them (src/cities/norfolk/tour.js),
+ * and the streets on its map. No address, and no number, among them.
+ */
+export const NORFOLK_PLACES = [
+  { name: 'Scope Plaza', at: 'on Scope Plaza', re: /\bscope plaza\b|\b(?:the )?plaza\b/ },
+  { name: 'Scope Arena', at: 'at Scope Arena', re: /\b(?:norfolk )?scope(?: arena)?\b|\b(?:the )?arena\b|\b(?:the )?dome\b/ },
+  { name: 'Chrysler Hall', at: 'outside Chrysler Hall', re: /\bchrysler hall\b|\b(?:the )?hall\b/ },
+  { name: 'Monticello Avenue', at: 'on Monticello Avenue', re: /\bmonticello(?: ave(?:nue)?)?\b/ },
+  { name: 'Brambleton Avenue', at: 'on Brambleton Avenue', re: /\b(?:east |west )?brambleton(?: ave(?:nue)?)?\b/ },
+  { name: 'Saint Pauls Boulevard', at: 'on Saint Pauls Boulevard', re: /\b(?:saint|st\.?) pauls?(?: blvd| boulevard)?\b/ },
+  { name: 'Charlotte Street', at: 'on Charlotte Street', re: /\b(?:east |west )?charlotte(?: st(?:reet)?)?\b/ },
+  { name: 'MacArthur Green', at: 'in MacArthur Green', re: /\bmacarthur(?: center)? green\b|\b(?:the )?green\b/ },
+  { name: 'Granby Street', at: 'on Granby Street', re: /\bgranby(?: st(?:reet)?)?\b/ },
+  { name: 'Boush Street', at: 'on Boush Street', re: /\bboush(?: st(?:reet)?)?\b/ },
+  { name: 'Downtown Norfolk', at: 'in downtown Norfolk', re: /\bdowntown(?: norfolk)?\b|\bnorfolk\b/ },
+];
+
+/** Where on the map: San Francisco's, or Norfolk's (CITY). */
+export const PLACES = CITY === 'norfolk' ? NORFOLK_PLACES : SF_PLACES;
 
 /** How many: [how chat says it, the number, or 'few']. More than twelve of anything isn't a fixed part. */
 export const COUNTS = [
@@ -265,8 +294,18 @@ export const PEOPLE =
   /\b(?:elon|musk|trump|biden|obama|kamala|taylor swift|kanye|drake|beyonce|mr ?beast|pewdiepie|kai cenat|xqc|pokimane|zuckerberg|bezos|bill gates|steve jobs|sam altman|tom hanks|lebron|steph curry|messi|ronaldo|the pope|the president|the mayor|celebrit\w*|famous (?:people|person|actor|singer|guy)|streamers?|influencers?|youtubers?|politicians?|my (?:face|self|mom|dad|friend|girlfriend|boyfriend|wife|husband|boss|teacher)|your (?:face|mom)|myself|matt)\b|@\w+|\b(?:statue|photo|picture|portrait|painting|bust|hologram|cutout|mural) of (?!an? |the |some |sea|dogs?\b|cats?\b|birds?\b)\w+/i;
 
 /** Somewhere that isn't on the map: the map is the building's block and the Embarcadero from the Ferry Building to Pier 39, and it stays that. */
-export const OUTSIDE =
+const SF_OUTSIDE =
   /\b(?:golden gate|bay bridge|alcatraz(?! landing)|oakland|berkeley|sausalito|treasure island|angel island|coit tower|telegraph hill|chinatown|north beach|fisherman'?s wharf|ghirardelli|lombard|twin peaks|the mission|mission (?:district|st\w*)|castro|haight|presidio|marina|sunset district|union square|market st\w*|soma|financial district|downtown|transamerica|salesforce tower|oracle park|chase center|city hall|civic center|airport|sfo|silicon valley|san jose|los angeles|new york|nyc|tokyo|paris|london|las vegas|hawaii|the moon|mars|outer space|in space|another (?:city|planet|country)|other (?:cities|side of the bay)|across the bay|whole (?:city|bay|world|state)|entire (?:city|bay|world)|rest of (?:the )?(?:city|sf|san francisco|bay)|all of (?:sf|san francisco|california))\b/i;
+
+/**
+ * Somewhere that isn't on Norfolk's map: San Francisco's own places, and other cities. Downtown Norfolk is
+ * on it ("downtown" isn't here), and so is its waterfront.
+ */
+const NORFOLK_OUTSIDE =
+  /\b(?:san francisco|embarcadero|ferry building|pier \d+|alcatraz|golden gate|bay bridge|fisherman'?s wharf|spear|steuart|harry bridges|exploratorium|rudy park|bocce|virginia beach|chesapeake|portsmouth|richmond|washington|new york|nyc|tokyo|paris|london|las vegas|hawaii|the moon|mars|outer space|in space|another (?:city|planet|country)|whole (?:city|world|state)|entire (?:city|world)|rest of (?:the )?(?:city|state)|all of (?:norfolk|virginia))\b/i;
+
+/** Somewhere that isn't on the map: the map is the building's block and the Embarcadero from the Ferry Building to Pier 39, and it stays that. (Norfolk's: NORFOLK_OUTSIDE.) */
+export const OUTSIDE = CITY === 'norfolk' ? NORFOLK_OUTSIDE : SF_OUTSIDE;
 
 /** The map made bigger. */
 export const EXPANDS =
@@ -300,7 +339,7 @@ export function named(text) {
   const s = String(text ?? '');
   const listed = PEOPLE.exec(s)?.[0] ?? BRANDS.exec(s)?.[0];
   if (listed) return listed;
-  let rest = s.replace(/\bSan Francisco\b|\bSF\b/g, ' ');
+  let rest = s.replace(/\bSan Francisco\b|\bSF\b|\bNorfolk\b|\bVirginia\b/g, ' ');
   for (const p of PLACES) rest = rest.replace(new RegExp(p.re.source, 'gi'), ' . ');
   // (Not the first word of a sentence, which has its capital for another reason.)
   const m = /(?<![.!?]\s)(?<!^)\b([A-Z][a-z]+)\s+([A-Z][a-z]+)\b/.exec(rest);
@@ -309,6 +348,11 @@ export function named(text) {
 
 /** A pier that isn't one of the walk's: its number, or 0. */
 export function strayPier(text) {
+  // (Norfolk has no piers on its map: any pier is somewhere else.)
+  if (CITY === 'norfolk') {
+    const t = String(text ?? '');
+    return +( /\bpiers? ?(\d+)\b/i.exec(t)?.[1] ?? 0) || (/\bpiers?\b/i.test(t) ? 1 : 0);
+  }
   for (const m of String(text ?? '').matchAll(/\bpiers? ?(\d+)\b/gi)) if (!PIERS.includes(+m[1])) return +m[1];
   return 0;
 }

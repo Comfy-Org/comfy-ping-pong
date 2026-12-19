@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.mattmiller.norfolk-stream.chat</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-norfolk/scripts/stream-chat.mjs</string>
+    <string>--sources=youtube:@mattmiller_ai</string>
+    <string>--round-every=3600</string>
+    <string>--round-length=3600</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-norfolk</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>STREAM_CITY</key><string>norfolk</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-norfolk/var/norfolk-log/com.mattmiller.norfolk-stream.chat.log</string>
+  <key>StandardErrorPath</key><string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-norfolk/var/norfolk-log/com.mattmiller.norfolk-stream.chat.log</string>
+</dict>
+</plist>

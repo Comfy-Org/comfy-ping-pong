@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The Norfolk broadcaster (scripts/norfolk-broadcast.mjs): the Norfolk preview on 127.0.0.1:5182, sent directly
+  over RTMP to YouTube and/or X Live Studio with the keys in .env.norfolk. Not installed ahead of time: it's
+  installed and started only by scripts/norfolk-stream-stack.sh start broadcast, which refuses unless a key is
+  filled in, and taken away again by stop broadcast. With no key it says so and exits cleanly, and is left stopped.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.mattmiller.norfolk-stream.broadcast</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-norfolk/scripts/norfolk-broadcast.mjs</string>
+    <string>--service</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-norfolk</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key><false/>
+  </dict>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>ExitTimeOut</key><integer>60</integer>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>StandardOutPath</key><string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-norfolk/var/norfolk-log/com.mattmiller.norfolk-stream.broadcast.log</string>
+  <key>StandardErrorPath</key><string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-norfolk/var/norfolk-log/com.mattmiller.norfolk-stream.broadcast.log</string>
+</dict>
+</plist>

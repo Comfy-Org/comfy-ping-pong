@@ -1,6 +1,10 @@
 import './brb.css';
 import backdrop from './brb-backdrop.jpg';
-import { MAINTENANCE_URL, BRB, BRB_WORDS, readMaintenance, headlineOf } from './Maintenance.js';
+import { MAINTENANCE_URL, BRB, readMaintenance, headlineOf } from './Maintenance.js';
+import { CITY_STREAM, streamFile } from './CityStream.js';
+
+/** This city's own words for the screen (stream/CityStream.js): San Francisco's unless it's another city. */
+const BRB_WORDS = CITY_STREAM.brb;
 
 export { forcedBy } from './Maintenance.js';
 
@@ -54,7 +58,7 @@ export class Brb {
    * `force`: true, this page shows it whatever the file says; false, it never does; null, the file
    * says. `brisk`: for the checks, everything sooner.
    */
-  constructor({ force = null, brisk = false, url = MAINTENANCE_URL } = {}) {
+  constructor({ force = null, brisk = false, url = CITY_STREAM.id === 'sf' ? MAINTENANCE_URL : streamFile('maintenance.json') } = {}) {
     this.force = force;
     this.url = url;
     this.quick = brisk ? 0.25 : 1;

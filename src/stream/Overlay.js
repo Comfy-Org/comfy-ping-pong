@@ -69,6 +69,7 @@ import { SIDEBAR_URL, SIDEBAR_DEFAULTS, BUILD_STATES, readSidebar, raisedOf } fr
 import { upNext, BUILDING_NEXT, FROM_CHAT } from './Queue.js';
 import { EMOTES, EMOTE, ACK, builtAs, readAction, readCommands, readAcks } from './Emotes.js';
 import { PROMPTS, pool, trio } from './Prompts.js';
+import { CITY_STREAM, streamFile } from './CityStream.js';
 
 /**
  * The strip along the top of the walk. What's up next in it is as many of the queue's lines as fit
@@ -149,7 +150,7 @@ const fetched = (src) =>
     img.onerror = () => done(null);
     img.src = src;
   });
-const source = (e) => `/stream/${e.image.replace(/^\/+/, '')}`;
+const source = (e) => `${CITY_STREAM.dir}${e.image.replace(/^\/+/, '')}`;
 /** Whether a build's picture has its two views marked in it (the feed's `before` and `after`: [x, y, w, h]). */
 const paired = (e) => {
   const [W, H] = Array.isArray(e.size) ? e.size : [0, 0];
@@ -315,7 +316,7 @@ export class Overlay {
   /** Reads the files again, and shows what's changed in them. (Per minute, from update(); the checks ask for it sooner.) */
   async refresh() {
     this._loadedAt = performance.now() / 1000;
-    const [feed, approved] = await Promise.all([this._json('/stream/feed.json'), this._json('/stream/approved.json')]);
+    const [feed, approved] = await Promise.all([this._json(streamFile('feed.json')), this._json(streamFile('approved.json'))]);
     this.state.loads++;
     if (feed !== LATER) {
       // (What may be shown of it: nothing from upstairs, and what was done said without an address.)
@@ -674,7 +675,7 @@ export class Overlay {
   _promptsDraw(now = false) {
     const c = this.chat;
     const taken = c.live && c.ideas ? [...(Array.isArray(c.ideas.built) ? c.ideas.built.map((b) => b?.title) : []), c.ideas.picked?.title] : [];
-    const from = pool({ built: taken.filter((t) => typeof t === 'string') });
+    const from = pool({ built: taken.filter((t) => typeof t === 'string'), bank: CITY_STREAM.prompts });
     const up = trio(from, this._prompts.turn);
     const key = JSON.stringify(up);
     this.state.prompts = { ...this.state.prompts, turn: this._prompts.turn, pool: from.details.length + from.abilities.length };
@@ -717,7 +718,7 @@ export class Overlay {
     this.feedList = el('ol', 'so-rows', lines);
     // With no ideas yet, what's there instead: that it's waiting for one, and what one might be.
     this.feedNone = el('div', 'so-none', lines);
-    el('p', '', this.feedNone).textContent = 'Waiting for chat ideas. Suggest a new SF detail or an avatar ability:';
+    el('p', '', this.feedNone).textContent = `Waiting for chat ideas. Suggest a new ${CITY_STREAM.short} detail or an avatar ability:`;
     // (Which ones: three at a time from a bank of them, the next three every so often. _promptsDraw.)
     this.such = el('ul', 'so-such', this.feedNone);
     this.feedFoot = el('p', 'so-foot', card);
@@ -1085,7 +1086,7 @@ export class Overlay {
     b.busy = true;
     b.at = now;
     try {
-      const file = await this._json(SIDEBAR_URL);
+      const file = await this._json(CITY_STREAM.id === 'sf' ? SIDEBAR_URL : streamFile('sidebar.json'));
       if (file === LATER) return;
       const read = readSidebar(file);
       this.state.sidebar.loads++;

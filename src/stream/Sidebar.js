@@ -29,14 +29,18 @@
  * Nothing here needs a browser.
  */
 import { discreet, addressed, showable } from './Discreet.js';
+import { CITY_STREAM } from './CityStream.js';
 
 export const SIDEBAR_URL = '/stream/sidebar.json';
 
-export const SIDEBAR_DEFAULTS = Object.freeze({
+const DEFAULTS = Object.freeze({
   support: Object.freeze({ title: 'Support the AI Compute', label: 'Keep the AI Running', raised: 0, goal: 500, unit: 'mo', url: 'https://buymeacoffee.com/yOd1JU9MQe' }),
   notice: '',
   building: Object.freeze({ label: 'Refining SF waterfront details', status: 'Waiting for next 2h chat vote winner', title: '', state: '', at: '' }),
 });
+
+/** The defaults for this page's city: another city's "Building now" starts from its own words (stream/CityStream.js). */
+export const SIDEBAR_DEFAULTS = CITY_STREAM.id === 'sf' ? DEFAULTS : Object.freeze({ ...DEFAULTS, building: Object.freeze({ ...DEFAULTS.building, label: CITY_STREAM.idle }) });
 
 /** The states a build can be said to be in, and what the panel says for each. */
 export const BUILD_STATES = Object.freeze({

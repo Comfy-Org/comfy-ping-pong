@@ -1,0 +1,27 @@
+{
+  "branch": "feat/norfolk-city",
+  "head": "55d0546",
+  "entries": [
+    {
+      "id": "55d0546",
+      "time": "2026-12-18T05:17:00-08:00",
+      "text": "Day 0: Scope Plaza laid out from OpenStreetMap, with Scope Arena and Chrysler Hall",
+      "place": "street",
+      "image": "img/01-scope-hero.jpg"
+    },
+    {
+      "id": "55d0546",
+      "time": "2026-12-18T05:17:00-08:00",
+      "text": "Day 0: the walk sets out on Scope Plaza, in front of the arena",
+      "place": "street",
+      "image": "img/02-plaza-walk.jpg"
+    },
+    {
+      "id": "55d0546",
+      "time": "2026-12-18T05:17:00-08:00",
+      "text": "Day 0: downtown Norfolk round Scope Plaza, from above",
+      "place": "street",
+      "image": "img/03-aerial-overview.jpg"
+    }
+  ]
+}
