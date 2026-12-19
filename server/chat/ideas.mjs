@@ -24,7 +24,7 @@
  *                 are behind each, lately; gone when nobody's mentioned them for a few hours.
  */
 import { discreet, addressed, upstairs } from '../../src/stream/Discreet.js';
-import { THINGS, FIXTURES, PLACES, COUNTS, NUMBER_WORDS, MODS, FILLER, DELETES, WRITES, OUTSIDE, EXPANDS, INJECTS, NEGATES, ABILITIES, AVATAR, AVATAR_FILLER, AVATAR_ASKS, AVATAR_BARE, AVATAR_OTHERS, rude, named, strayPier } from './words.mjs';
+import { THINGS, FIXTURES, PLACES, DETAIL_ASKS, DETAIL_WORDS, INTERIOR, INTERIORS, COUNTS, NUMBER_WORDS, MODS, FILLER, DELETES, WRITES, OUTSIDE, EXPANDS, INJECTS, NEGATES, ABILITIES, AVATAR, AVATAR_FILLER, AVATAR_ASKS, AVATAR_BARE, AVATAR_OTHERS, rude, named, strayPier } from './words.mjs';
 import { BACKLOG, MEANING } from './config.mjs';
 
 const all = (re) => new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
@@ -249,6 +249,8 @@ export function parts(text) {
  * none, and for a permanent fixture: no brief is ever made of one of those.
  */
 export function fixed(text) {
+  const d = detail(text);
+  if (d) return d;
   const p = parts(text);
   return p && !p.fixture ? p : null;
 }
@@ -303,7 +305,58 @@ export function loose(text) {
   };
 }
 
+/**
+ * A request for more detail on a landmark or a place that's already there ("work on the details on
+ * the interior of the ferry building", "polish the bocce courts", "add more details to Scope Arena"):
+ * not something new, and not a change to what's there, so it's an idea of its own in fixed words:
+ *
+ *   { detail: true, interior, place, key, title, summary, what, where }
+ *
+ * `title` is "Add more detail to the Ferry Building", or "… to the Ferry Building interior" if the
+ * inside of a public landmark (words.mjs: INTERIORS) is asked for. Nothing of what was typed is in it.
+ *
+ * It has to ask for detail in so many words (DETAIL_ASKS), name one place on the map, and have
+ * nothing else in it but the words of asking and of detail (DETAIL_WORDS). So it isn't one if it
+ * names a thing to add, a permanent fixture among them (a bench, a statue, a new building), or says
+ * anything else. null then, and for anything barred (barred: upstairs, off the map, a name…).
+ */
+export function detail(text) {
+  const raw = String(text ?? '');
+  if (!DETAIL_ASKS.test(raw) || barred(raw) || addressed(raw)) return null;
+  // (A door's number, "201 Spear": not a request to detail the street.)
+  if (DOOR.test(raw)) { DOOR.lastIndex = 0; return null; }
+  DOOR.lastIndex = 0;
+  let s = lower(raw.replace(DOOR, ''));
+  const places = [];
+  for (const p of PLACES) {
+    const was = s;
+    s = s.replace(all(p.re), ' | ');
+    if (s !== was) places.push(p);
+  }
+  if (places.length !== 1) return null;
+  const place = places[0];
+  if (THINGS.some(([, , re]) => re.test(s)) || /\d/.test(s)) return null;
+  const inside = INTERIOR.test(s);
+  if (inside && !INTERIORS.has(place.name)) return null;
+  s = s.replace(all(INTERIOR), ' ');
+  const rest = s.split(/[\s|]+/).filter((w) => w && !FILLER.has(w) && !DETAIL_WORDS.has(w) && !COUNT_WORDS.has(w));
+  if (rest.length) return null;
+  const the = /^(?:Pier \d+|Broadway)$|\bPark$|\b(?:Arena|Hall|Plaza|District)$|^Downtown Norfolk|\b(?:St|Street|Avenue|Boulevard)$/.test(place.name) ? '' : 'the ';
+  const name = `${the}${place.name}${inside ? ' interior' : ''}`;
+  return {
+    detail: true,
+    interior: inside,
+    place: place.name,
+    key: `detail@${place.name}${inside ? ' interior' : ''}`,
+    title: `Add more detail to ${name}`,
+    summary: `More detail for ${name}`,
+    what: `more detail to ${name}`,
+    where: '',
+  };
+}
+
 // ------------------------------------------------------------------ like with like
+
 
 const COUNT_WORDS = new Set(['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'dozen', 'one']);
 const stem = (w) => {
@@ -316,6 +369,9 @@ const stem = (w) => {
 export function tokens(text) {
   const a = ability(text);
   if (a) return new Set([`^${a.ability}`]);
+  // (One for more detail is its place, inside or out, and nothing else: never one for a thing to add there.)
+  const d = detail(text);
+  if (d) return new Set([`~${d.key}`]);
   let s = lower(text);
   const out = new Set();
   for (const p of PLACES) {
@@ -339,7 +395,7 @@ export function tokens(text) {
 export function similar(a, b) {
   const A = a instanceof Set ? a : new Set(a);
   const B = b instanceof Set ? b : new Set(b);
-  for (const mark of ['#', '@', '^']) {
+  for (const mark of ['#', '@', '^', '~']) {
     const mine = [...A].filter((t) => t[0] === mark);
     const theirs = [...B].filter((t) => t[0] === mark);
     if (mine.length && theirs.length && !mine.some((t) => B.has(t))) return 0;
@@ -374,6 +430,9 @@ export function present(text) {
   // (For the avatar first: "let him ride a bike" isn't a bicycle for the street.)
   const a = ability(text);
   if (a) return { title: a.title, summary: a.summary, key: a.key, canon: a.asked ? a : null, tokens: toks };
+  // (More detail on what's there: before it's read for a thing to add.)
+  const d = detail(text);
+  if (d) return { title: d.title, summary: d.summary, key: d.key, canon: d, tokens: toks };
   const c = canon(text);
   const said = c ?? loose(text);
   if (said?.fixture) {
