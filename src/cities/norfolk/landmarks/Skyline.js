@@ -69,6 +69,57 @@ function offices(frame, left, right, base, top, floors, bays) {
   }
 }
 
+// A deep two-storey surround interrupts the regular grid over the
+// Charlotte entrance. The blades start above the public walk.
+function charlotteLobby({ length: w, band, panel }, n, bay, lobby) {
+  const centre = Math.floor(n / 2), mid = centre * bay + 0.26;
+  for (let j = 0; j < n; j++) {
+    const x = j * bay;
+    const jamb = Math.abs(j - centre) === 2;
+    const outer = j < centre - 2 || j >= centre + 2;
+    if (outer) {
+      band(x + 0.52, x + bay, 0, 0.48, 0.21, slate);
+      for (let k = 0; k < 3; k++) {
+        const l = x + 0.55 + k * (bay - 0.58) / 3;
+        panel(l, l + (bay - 0.58) / 3 - 0.071, 0.51, 3.52, recess, 0.17, officeGlass[(k + j) % 4]);
+      }
+      band(x + 0.52, x + bay, 3.52, 3.73, 0.55, silver);
+    }
+    if (Math.abs(j - centre) < 2) continue;
+    const depth = jamb ? 1.12 : 0.61;
+    band(x, x + 0.52, 3.02, lobby, depth, precast);
+    band(x + 0.1, x + 0.42, 3.35, lobby, depth + 0.09, lintel);
+    band(x, x + 0.52, 0, 0.76, 0.235, slate);
+  }
+  const l = mid - bay * 2, r = mid + bay * 2;
+  band(l, r, lobby - 0.82, lobby + 0.11, 1.21, precast);
+  band(l - 0.44, r + 0.44, lobby + 0.11, lobby + 0.27, 1.32, lintel);
+  for (let j = -5; j <= 5; j++) {
+    const x = mid + j * bay / 3;
+    band(x - 0.058, x + 0.058, 4.23, lobby - 0.82, 0.61, silver);
+  }
+  // Paired doors sit beneath a broad, thin-edged canopy. Bronze ribs
+  // return across its underside so it reads from the sidewalk below.
+  for (const s of [-1, 1]) {
+    const u = mid + s * bay / 2;
+    panel(u - 1.39, u + 1.39, 0, 3.76, slate, 0.198);
+    for (const side of [-1, 1]) {
+      const a = u + side * 0.68;
+      panel(a - 0.61, a + 0.61, 0.11, 2.82, windows[2], 0.218, tones.shop);
+      panel(a - 0.61, a + 0.61, 2.93, 3.68, officeGlass[1], 0.218, sky);
+      const handle = u + side * 0.17;
+      panel(handle - 0.036, handle + 0.036, 0.73, 1.71, silver, 0.24);
+    }
+  }
+  band(l + 0.35, r - 0.35, 3.79, 4.12, 3.29, slate);
+  band(l + 0.25, r - 0.25, 4.12, 4.24, 3.41, silver);
+  for (let j = -8; j <= 8; j++) {
+    const x = mid + j * bay * 0.22;
+    band(x - 0.06, x + 0.06, 3.69, 3.79, 3.17, tones.bronze, 0.24);
+  }
+  band(0, w, lobby - 0.16, lobby, 0.7, cornice);
+}
+
 // 440 Monticello. Interpolate across the original skewed footprint so
 // the lower lobby follows both street walls. Above it, a narrow glazed
 // link separates the taller Monticello end from the long Charlotte wing.
@@ -88,7 +139,8 @@ function monticello(mass, { ring, top }) {
       panel(j * bay + 0.53, (j + 1) * bay, 3.79, 4.11, recess, 0.136, tones.shop);
     }
     band(0, w, lobby - 0.57, lobby - 0.22, 0.54, slate);
-    if (i === 3 || i === 0) {
+    if (i === 3) charlotteLobby(face, n, bay, lobby);
+    if (i === 0) {
       const mid = Math.floor(n / 2) * bay + 0.26;
       band(mid - bay, mid + bay, 3.55, 3.87, 2.82, slate);
       band(mid - bay - 0.13, mid + bay + 0.13, 3.87, 4, 2.95, silver);

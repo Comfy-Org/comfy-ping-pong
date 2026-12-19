@@ -10,6 +10,8 @@ import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
 import { Parts } from './landmarks/parts.js';
 import { addMonticello, monticelloMedian } from './landmarks/Monticello.js';
+import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
+import { buildPavilion } from './landmarks/PerryPavilion.js';
 import { addBoush } from './landmarks/Boush.js';
 import { addSkyline } from './landmarks/Skyline.js';
 import { addFrontage, distantFront, facesPlaza, supportRoof, wallTones } from './landmarks/Frontage.js';
@@ -267,6 +269,7 @@ export class Ground {
     }
     const avenues = boulevards(plan, PLAZA);
     brambletonGround(plan, avenues.grass, avenues.walks);
+    charlottePaving(avenues);
     monticelloMedian(avenues, kerbs, roadway);
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
@@ -301,7 +304,8 @@ export class Ground {
         addFreemason(mass, b);
         continue;
       }
-      const street = addBoush(mass, b, streetBrick) || addMonticello(mass, b, streetBrick);
+      const street = addBoush(mass, b, streetBrick) || addMonticello(mass, b, streetBrick) ||
+        addCharlotte(mass, b, streetBrick);
       if (street || (b.top > 6 && !b.base && b.kind !== 'roof' && Math.abs(b.box.minX) < 235 && Math.abs(b.box.minZ) < 300)) {
         for (let i = 0; i < b.ring.length; i++) {
           const [x, z] = b.ring[i], [u, v] = b.ring[(i + 1) % b.ring.length];
@@ -352,6 +356,9 @@ export class Ground {
       this.arena = buildScopeArena(scope.ring, shadows);
       this.group.add(this.arena.group);
     }
+    const pavilion = buildPavilion(shadows);
+    this.group.add(pavilion.group);
+    this.colliders.push(...pavilion.colliders);
     const benches = [];
     const hall = building(CHRYSLER_HALL);
     if (hall) {

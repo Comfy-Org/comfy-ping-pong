@@ -124,7 +124,8 @@ export function boulevards(plan, plaza) {
       }
     }
     const boush = road.name === 'Boush Street';
-    if (!boush && !avenues.has(road.name)) continue;
+    const westCharlotte = road.name === 'West Charlotte Street';
+    if (!boush && !westCharlotte && !avenues.has(road.name)) continue;
     if (boush) {
       const margin = road.width / 2;
       if ([at(0, 0), at(length, 0)].some(([px, pz]) => px < WALK.minX + margin || px > WALK.maxX - margin ||
@@ -133,6 +134,7 @@ export function boulevards(plan, plaza) {
     const mid = at(length / 2, 0);
     const junctions = streets.filter((r) => r.road.name !== road.name && near(r, ...mid, length / 2 + road.width));
     mark(seg, junctions, white, yellow);
+    if (westCharlotte) continue;
     // The divided section of Boush has room for a paved verge
     // and a planted centre strip. Keep the mapped walking lines intact.
     if (boush) {

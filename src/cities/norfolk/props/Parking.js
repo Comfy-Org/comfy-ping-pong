@@ -59,6 +59,8 @@ export function garageDeck(mass, top) {
   for (const x of [-23, -10, -4, 10, 16, 31]) {
     for (let i = 0; i < 30; i++) {
       const z = 167 + i * 2.85;
+      // Leave the northeast corner clear for the glazed Charlotte stair.
+      if (x === 31 && z < 173) continue;
       if ((x === -23 && z < 179) || (x === 31 && z > 236)) continue;
       slab(x, z, 5.3, 0.12, 0, 0.045, tones.lintel);
       const hash = Math.imul(313 * (x + 39) + i * 43, 2654435761);
