@@ -7,6 +7,7 @@ import { allowFootprint } from './WalkableFootprint.js';
 import { buildFreightBulkhead, streetLamp, curbLantern } from './PierBulkhead.js';
 import { beam, turned, pierGuardrail, bikeHoop } from './WaterfrontFixtures.js';
 import { StreetReflections } from './StreetReflections.js';
+import { buildPier19Shed } from './Pier19Shed.js';
 import { makeCar } from './Cars.js';
 import { palmMedianPaving } from './WaterfrontPalms.js';
 
@@ -51,6 +52,13 @@ export function allowPierNineteen(extend,colliders){
 }
 // Follow the roadway and pier face when cutting the coarse skyline terrain.
 export const pier19TerrainCuts=[
+  // Cut the existing water between the adjacent mapped aprons to the north.
+  [p=>pierCoordinates(p[0],p[2])[0]+823.74+.0105*(pierCoordinates(p[0],p[2])[1]-74.9),
+    p=>-768.9-pierCoordinates(p[0],p[2])[0],p=>pierCoordinates(p[0],p[2])[1]-74.9,p=>282-pierCoordinates(p[0],p[2])[1]],
+  // In the existing slip the coarse land mesh sits above the bay water.
+  // Stop at the surveyed wharf, the Pier 17 apron and the adjoining connector.
+  [p=>pierCoordinates(p[0],p[2])[0]+769,p=>-657.9-pierCoordinates(p[0],p[2])[0],
+    p=>pierCoordinates(p[0],p[2])[1]-23.0,p=>282-pierCoordinates(p[0],p[2])[1]],
   [p=>pierCoordinates(p[0],p[2])[0]-north,p=>-668-pierCoordinates(p[0],p[2])[0],
     p=>pierCoordinates(p[0],p[2])[1]+44,p=>26-pierCoordinates(p[0],p[2])[1]],
   [p=>pierCoordinates(p[0],p[2])[0]+669.25,p=>westStart-pierCoordinates(p[0],p[2])[0],
@@ -58,14 +66,18 @@ export const pier19TerrainCuts=[
     p=>{const [u,v]=pierCoordinates(p[0],p[2]);return west(u)+2-v;}]
 ];
 
-function freightShed(batch,wall,m){
+function freightShed(batch,wall,m,solid,roads){
   // The postwar connector turns north at the back of the bulkhead. Follow
   // the south shed to the bay rather than carrying a rectangular block across the slip.
   const shed=[[-723.19,21.15],[-729.98,33.43],[-722.11,264.63],[-757.09,265.14],
     [-764.01,72.69],[north,72.75],[north,faceAt(north)],[-768.07,faceAt(-768.07)],
     [-768.07,23.25],[-723.19,23.05]];
-  batch.floor(m.roof,shed.map(xy),7.55);
+  buildPier19Shed(batch,wall,shed,solid,roads);
+  // The stepped connector and triangular landward return meet the main shed at the eaves.
+  batch.floor(m.roof,shed.slice(4).concat([[-730.34,23.05]]).map(xy),7.55);
+  batch.floor(m.roof,[shed[0],shed[1],[-730.34,23.05],shed[9]].map(xy),7.55);
   for(let i=0;i<shed.length;i++){
+    if(i>=1 && i<=3)continue;
     const w=wall(xy(shed[i]),xy(shed[(i+1)%shed.length]));
     // The wall between the wings is open on the freight-bay axis.
     if(i===8){
@@ -73,13 +85,6 @@ function freightShed(batch,wall,m){
       w.box(m.shed,halfWidth+5.2,w.length,.055,7.55,-.14,0);
     }else w.box(m.shed,0,w.length,.055,7.55,-.14,0);
     w.box(m.roof,0,w.length,7.40,7.65,-.18,.12);
-    if(i!==1)continue;
-    for(let s=2.4;s<w.length-6;s+=8.7){
-      w.box(m.frame,s,s+6.1,.15,4.8,-.06,.09);
-      w.panel(m.shutter,s+.12,s+5.98,.19,4.68,.098);
-      w.panel(m.frame,s,s+6.10,5.25,6.52,.09);
-      for(let j=0;j<6;j++)w.panel(m.sash,s+j+ .08,s+j+.97,5.32,6.44,.10);
-    }
   }
   const link=wall(xy([north,faceAt(north)]),xy([north+1,faceAt(north+1)]));
   const width=-768.07-north;
@@ -95,7 +100,7 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
   buildFreightBulkhead(batch,wall,solid,parent,buildings,project,{center,face,faceAt,halfWidth,number:19,rollerDoor:true,gateDepth});
   const m={roof:solid('#9b9c97'),shed:solid('#b0afa4'),stucco:solid('#c8c6bd'),trim:solid('#d3d0c5'),
     frame:solid('#4a504f'),shutter:solid('#808580'),sash:solid('#788685'),iron:solid('#526062'),lamp:solid('#e8e9d8')};
-  freightShed(batch,wall,m);
+  freightShed(batch,wall,m,solid,roads);
   const fill=(material,ring,y)=>ground.floor(material,ring.map(xy),y);
   fill(concrete,frontage,.055);fill(concrete,landSide,.055);
   fill(roads,[[north,-44],[south,-44],[south,curb(south)],[north,curb(north)]],-.09);
