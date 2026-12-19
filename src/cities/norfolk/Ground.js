@@ -18,6 +18,7 @@ import { buildScopePlaza } from './landmarks/ScopePlaza.js';
 import { addFreemason } from './landmarks/Freemason.js';
 import { garageDeck, parkInLots } from './props/Parking.js';
 import { buildSignals } from './props/Signals.js';
+import { buildWatersideLamps } from './props/WatersideLamps.js';
 import { buildTrees } from './props/Trees.js';
 import { chart } from './chart.js';
 import { STOPS } from './tour.js';
@@ -118,6 +119,9 @@ export class Ground {
     await breathe();
     this._landmarks(shadows);
     await breathe();
+    const lamps = buildWatersideLamps(shadows);
+    this.group.add(lamps.group);
+    this.colliders.push(...lamps.colliders);
     this._planting(shadows);
     this.group.add(shadows.mesh());
     await breathe();

@@ -252,6 +252,11 @@ export function leaf() {
   return standard({ map: canopy, alphaTest: 0.44, roughness: 1, vertexColors: true }, 'instanced');
 }
 
+// Slate enamel, warm brass collars and opal diffusers on the waterfront lanterns.
+export const lampIron = () => standard({ color: '#384653', roughness: 0.46, metalness: 0.18 }, 'instanced');
+export const lampBrass = () => standard({ color: '#ceb993', roughness: 0.36, metalness: 0.24 }, 'instanced');
+export const lampGlass = () => standard({ color: '#fffaf0', emissive: '#f2bb68', roughness: 0.47 }, 'instanced');
+
 /** Recesses between the roof slabs, dark granite at the waterline and the feet of piers. */
 export const granite = () => standard({ color: '#555657', roughness: 0.78 });
 /** Bronze anodized sections around the glazing and entrance doors. */
