@@ -2,12 +2,15 @@
 // Building operator's September 2026 map, scaled to the 201.6 m envelope.
 // Heights, counter depths and bridge spacing are estimated from nave photos.
 import * as THREE from 'three';
+import { buildBakery, hangBakerySign } from './FerryMarketBakery.js';
 import { facadeLettering } from './FacadeLettering.js';
 import { sidePassages, outsideOpenings } from './FerrySidePassages.js';
 import { beam, turned } from './WaterfrontFixtures.js';
 
 export const marketBounds = [-100.8,100.8,21.45,29.15];
 export const marketZone = {id:'ferry-marketplace', name:'Ferry Building · Marketplace'};
+// Clear depth between the photograph’s gallery handrail and office doors (estimated metres).
+const galleryDepth=1.38;
 const merchants = [
   [-60,1,'Epicurean Trader'],[-36,1,'Fatted Calf'],[-26,1,'Acme Bread'],
   [-51,-1,'Miette'],[-43,-1,'Heath Ceramics'],[-34,-1,'Dandelion Chocolate'],
@@ -55,7 +58,9 @@ function naveStone(floor, point) {
   const centre=new THREE.Vector2(...point(0,middle));
   const along=new THREE.Vector2(...point(1,middle)).sub(centre);
   const across=new THREE.Vector2(...point(0,middle+1)).sub(centre);
-  material.name='Ferry marketplace honed aisle stone';
+  material.name='Ferry marketplace polished concrete aisle';
+  material.color.set('#a9a7a2');
+  material.emissiveIntensity=.036;
   material.roughness=.45;
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{
@@ -78,6 +83,9 @@ function naveStone(floor, point) {
       float sky=(1.-smoothstep(.0,5.5,abs(roof.y)))
                 * smoothstep(naveLimits.x-2.,naveLimits.x+2.,roof.x)
                 * (1.-smoothstep(naveLimits.y-2.,naveLimits.y+2.,roof.x));
+      // Broad tonal changes run from pour to pour beneath the skylight.
+      float mottling=sin(uv.x*1.31+sin(uv.y*2.3))*.025+sin(uv.x*.82-uv.y*1.57)*.026;
+      outgoingLight*=.86+mottling;
       float edge=smoothstep(2.2,4.0,abs(uv.y));
       float bay=cos(uv.x*6.283185/7.754);
       float shopLight=.5+.5*bay;
@@ -91,7 +99,7 @@ function naveStone(floor, point) {
       float line=clamp((.003+.5*aa-joint)/aa,0.,1.)*min(1.,.006/aa);
       outgoingLight*=1.-edge*(.13+.16*(1.-shopLight))-.46*line-.60*contact;
       outgoingLight+=vec3(.058,.041,.022)*edge*shopLight;
-      outgoingLight+=vec3(.19,.188,.182)*sky*mix(.23,1.,smoothstep(-1.2,1.4,bridge))
+      outgoingLight+=vec3(.136,.144,.151)*sky*mix(.23,1.,smoothstep(-1.2,1.4,bridge))
                     * (1.-.8*ray.y)*(1.-.6*line);
       #include <opaque_fragment>`);
   };
@@ -276,8 +284,8 @@ function floristWheels(batch,cart,iron,wood) {
 function arcadeKnees(parent,point,pitch,steel) {
   const [start,,front,back]=marketBounds;
   const path=new THREE.CubicBezierCurve(
-    new THREE.Vector2(.105,7.34),new THREE.Vector2(.11,10.96),
-    new THREE.Vector2(.28,13.02),new THREE.Vector2(1.90,14.65));
+    new THREE.Vector2(.105,7.44),new THREE.Vector2(.12,11.94),
+    new THREE.Vector2(2.26,15.25),new THREE.Vector2((back-front)/2+galleryDepth,15.25));
   // Across the flange and through the web, in metres.
   const profile=[[-.067,-.091],[.067,-.091],[.067,-.079],[.009,-.079],
     [.009,.079],[.067,.079],[.067,.091],[-.067,.091],[-.067,.079],
@@ -300,20 +308,21 @@ function arcadeKnees(parent,point,pitch,steel) {
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geo.computeVertexNormals();
   const count=25*2,mat=steel.clone();
-  mat.side=THREE.DoubleSide;mat.color.set('#5d554c');mat.roughness=.57;
+  mat.side=THREE.DoubleSide;mat.color.set('#6d6254');mat.roughness=.57;
+  mat.emissive.set('#645c52');mat.emissiveIntensity=.27;
   const ribs=new THREE.InstancedMesh(geo,mat,count);
   const shoes=new THREE.InstancedMesh(new THREE.BoxGeometry(.23,.56,.125),mat,count);
   ribs.name='Marketplace curved iron roof supports';
   shoes.name='Marketplace roof support seats';
   let n=0;
-  for(const [wall,sign] of [[front,1],[back,-1]]){
+  for(const [wall,sign] of [[front-galleryDepth,1],[back+galleryDepth,-1]]){
     for(let i=1;i<=25;i++){
       const u=start+i*pitch,[x,z]=point(u,wall),[vx,vz]=point(u,wall+sign);
       const inward=new THREE.Vector3(vx-x,0,vz-z).normalize();
       const pose=new THREE.Matrix4().makeBasis(new THREE.Vector3(inward.z,0,-inward.x),
         new THREE.Vector3(0,1,0),inward);
       ribs.setMatrixAt(n,pose.setPosition(x,0,z));
-      shoes.setMatrixAt(n,pose.setPosition(x+.056*inward.x,7.33,z+.056*inward.z));
+      shoes.setMatrixAt(n,pose.setPosition(x+.056*inward.x,7.44,z+.056*inward.z));
       n++;
     }
   }
@@ -355,6 +364,8 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
     mat.emissive.copy(mat.color);
     mat.emissiveIntensity=.35;
   }
+  const bakeryGlass=solid('#cfb28c',.22);
+  bakeryGlass.transparent=true;bakeryGlass.opacity=.22;bakeryGlass.depthWrite=false;
   const stockedBack=solid('#8b7059'), light=solid('#f7dda4');
   light.emissive.set('#ffe2a5');light.emissiveIntensity=1.45;
   const stock=['#d6a66c','#93604a','#e3c395','#8b9980','#b8ae91'].map(c=>solid(c));
@@ -363,11 +374,21 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
   for(const [a,b] of [[front-1.76,front],[back,back+1.76]]) slab(floor,start,end,a,b,.05);
 
   const pitch=(end-start)/26;
+  const galleryTile=solid('#e7e5df',.59);
+  const mosaic=new THREE.TextureLoader().load(new URL('./textures/ferry-gallery-mosaic.webp',import.meta.url).href);
+  mosaic.colorSpace=THREE.SRGBColorSpace;
+  mosaic.wrapS=mosaic.wrapT=THREE.RepeatWrapping;
+  mosaic.repeat.setScalar(1.2);mosaic.anisotropy=8;
+  galleryTile.map=mosaic;galleryTile.userData.groundTiling=true;
+  const doorOak=solid('#c4a073'),officePane=solid('#829593',.33);
   const grilleFrames=[];
-  const spring=8.48, grilleSill=6.98, radius=(pitch-.54)/2-.25;
+  const spring=8.65, grilleSill=7.55, radius=(pitch-.54)/2-.25;
   for(const sign of [-1,1]) {
     const v=sign>0?back:front;
     const wallFace=wall(point(0,v),point(sign,v));
+    const upperV=v+sign*galleryDepth;
+    const upper=wall(point(0,upperV),point(sign,upperV));
+    slab(galleryTile,start,end,Math.min(v,upperV)-.025,Math.max(v,upperV)+.025,5.172);
     const openings=sidePassages.map(p=>sign>0?p.mouth:[-p.west[1],-p.west[0]]).sort((a,b)=>a[0]-b[0]);
     for(let j=0;j<26;j++){
       const a=start+j*pitch,b=a+pitch,u=(a+b)/2;
@@ -392,12 +413,14 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
             wallFace.point(z,5.1,0),wallFace.point(x,5.1,0));
         }
         const floristBay=sign<0 && left<19.5 && b>19.5;
-        wallFace.box(floristBay?flowers.leaves:stockedBack,left,b,.055,4.8,-1.75,-1.69);
+        const bakeryBay=sign===1 && left<-26 && b>-26;
+        if(!bakeryBay)wallFace.box(floristBay?flowers.leaves:stockedBack,left,b,.055,4.8,-1.75,-1.69);
         wallFace.box(shop,a,left,.055,4.6,-1.74,-.37);
-        wallFace.box(soffit,left,b,3.01,3.09,-1.74,-.24);
+        if(!bakeryBay)wallFace.box(soffit,left,b,3.01,3.09,-1.74,-.24);
         wallFace.box(light,left+.45,b-.45,2.99,3.015,-1.13,-1.05);
-        shopTransom(batch,wallFace,left,b,transom);
-        if(floristBay) floristShelves(batch,wallFace,left,b,trestle,flowers);
+        shopTransom(batch,wallFace,left,b,bakeryBay?{...transom,pane:bakeryGlass}:transom);
+        if(bakeryBay)buildBakery(batch,parent,wallFace,left,b,solid,steel,light);
+        else if(floristBay) floristShelves(batch,wallFace,left,b,trestle,flowers);
         else {
           wallFace.box(wood,left+.18,b-.18,.055,.91,-.66,-.17);
           wallFace.box(base,left+.12,b-.12,.90,1.00,-.71,-.11);
@@ -417,8 +440,8 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
           for(const x of [left+.12,left+span*.45,b-.15])
             wallFace.box(wood,x,x+.055,.075,2.92,-1.65,-1.48);
         }
-        for(const y of [1.55,2.26])wallFace.box(wood,left+.12,b-.12,y,y+.07,-1.66,-1.24);
-        for(let k=0;k<16;k++){
+        if(!bakeryBay)for(const y of [1.55,2.26])wallFace.box(wood,left+.12,b-.12,y,y+.07,-1.66,-1.24);
+        for(let k=0;!bakeryBay && k<16;k++){
           const pos=left+.35+(k%8)*span/8, y=k<8?1.62:2.33,mat=stock[(j+Math.floor(k/3))%stock.length];
           if(floristBay){
             // Terracotta vessels grouped on the dark shelves in the renovation photograph.
@@ -431,7 +454,7 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
             turned(batch,mat,x,z,[[y,.105],[y+.20,.105],[y+.24,.065],[y+.29,.06],[y+.29,0]],8);
           }else wallFace.box(mat,pos,pos+.28+(k%3)*.05,y,y+.19+((k+j)%3)*.07,-1.56,-1.32);
         }
-        for(let k=0;!floristBay && k<3;k++){
+        for(let k=0;!floristBay && !bakeryBay && k<3;k++){
           const x=left+.83+k*span*.28,mat=stock[(j+k)%stock.length];
           wallFace.box(wood,x-.43,x+.43,1,1.085,-.62,-.17);
           for(let n=0;n<3;n++){
@@ -442,38 +465,62 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
         }
       }
       // Upper arcade and iron grilles, seen through second-floor cutouts.
-      wallFace.box(galleryWall,a,b,5.1,7.0,-.58,-.48);
+      upper.box(galleryWall,a,b,5.1,7.63,-.30,-.06);
+      upper.box(soffit,a,a+.34,5.17,7.62,-.065,.095);
+      // Paired timber door leaves, narrow lights and a solid transom under each arch.
+      const doorCentre=u+.18,doorWidth=1.16;
+      upper.panel(doorOak,doorCentre-doorWidth/2,doorCentre+doorWidth/2,5.174,7.36,-.035);
+      for(const side of [-1,1]){
+        const at=doorCentre+side*.284;
+        upper.panel(officePane,at-.184,at+.184,5.53,6.99,-.019);
+        upper.panel(soffit,at-.182,at+.182,6.78,6.80,-.012);
+        upper.box(bronze,doorCentre+side*.06-.012,doorCentre+side*.06+.012,5.99,6.17,-.006,.029);
+      }
+      upper.panel(base,doorCentre-.009,doorCentre+.009,5.174,7.08,-.015);
+      upper.panel(base,doorCentre-.56,doorCentre+.56,7.08,7.10,-.014);
       wallFace.box(steel,a,b,4.96,5.10,-.10,.01);
-      wallFace.box(soffit,a,b,5.06,5.26,-.08,.32);
-      wallFace.box(base,a,b,6.82,6.94,-.05,.15);
-      wallFace.box(tile,a,a+.54,6.95,12.8,-.58,0);
+      wallFace.box(soffit,a,b,5.06,5.17,-galleryDepth,.15);
+      upper.box(base,a,b,7.39,7.48,-.05,.15);
+      upper.box(tile,a,a+.54,7.48,12.8,-.58,0);
       const left=a+.54,center=(left+b)/2,rad=radius;
-      wallFace.panel(glass,left,b,6.95,12.75,-.16);
+      upper.panel(glass,left,b,7.48,12.75,-.16);
       for(let k=0;k<20;k++){
-        const crown=t=>wallFace.point(center+rad*Math.cos(t),spring+rad*Math.sin(t),0);
+        const crown=t=>upper.point(center+rad*Math.cos(t),spring+rad*Math.sin(t),0);
         const l=k*Math.PI/20,r=(k+1)*Math.PI/20,L=crown(l),R=crown(r);
         batch.quad(tile,L,R,[R[0],12.82,R[2]],[L[0],12.82,L[2]]);
       }
-      const grilleFrame=new THREE.Matrix4().makeRotationY(-Math.atan2(wallFace.tz,wallFace.tx));
-      const anchor=wallFace.point(center,(spring+rad+grilleSill)/2,-.064);
+      const grilleFrame=new THREE.Matrix4().makeRotationY(-Math.atan2(upper.tz,upper.tx));
+      const anchor=upper.point(center,(spring+rad+grilleSill)/2,-.064);
       grilleFrame.setPosition(...anchor);
       grilleFrames.push(grilleFrame);
-      // In the renovation view the slender bronze rail is set forward of a
-      // pale gallery wall. Some panels reveal the recessed, shaded opening.
+      // Daylight from the small high-level lights outlines the ironwork.
       for(let k=0;k<4;k++){
-        const l=a+.022+k*pitch/4,r=a+(k+1)*pitch/4-.022;
-        if((j*4+k)%7===2 || (j*4+k)%7===3){
-          wallFace.panel(bridge,l+.048,r-.048,5.28,6.65,-.465);
-          wallFace.box(base,l+.048,r-.048,6.52,6.62,-.46,-.38);
-        }
-        wallFace.panel(railGlass,l,r,5.25,6.58,.125);
-        wallFace.box(bronze,l-.022,l+.009,5.24,6.66,.107,.152);
-        wallFace.box(steel,l-.031,l+.018,5.24,5.30,.088,.16);
+        const x=a+.55+k*(pitch-.72)/4,ww=(pitch-.72)/4-.17;
+        upper.panel(soffit,x,x+ww,12.08,12.75,.014);
+        upper.panel(skylight,x+.048,x+ww-.048,12.14,12.69,.018);
+        upper.panel(sash,x+ww*.5-.016,x+ww*.5+.016,12.14,12.69,.021);
+        const l=a+.02+k*pitch/4,r=a+(k+1)*pitch/4-.02;
+        wallFace.panel(railGlass,l,r,5.23,6.19,.125);
+        wallFace.box(bronze,l-.022,l+.009,5.18,6.24,.104,.155);
       }
-      wallFace.box(bronze,a,b,6.59,6.635,.100,.162);
-      wallFace.box(soffit,a,b,6.77,6.88,-.48,.10);
-      wallFace.box(soffit,a,b,6.88,6.97,-.49,.20);
+      wallFace.box(bronze,a,b,6.20,6.25,.100,.165);
+      upper.box(soffit,a,b,7.44,7.54,-.18,.13);
     }
+  }
+  // Interior face at the north termination. The 2026 mezzanine view shows
+  // a divided fanlight beyond the bridges; its height and radius are estimates.
+  const northEnd=wall(point(start+.07,front-galleryDepth),point(start+.07,back+galleryDepth));
+  const centre=northEnd.length/2,fanSill=9.04,fanRadius=2.4;
+  northEnd.panel(galleryWall,0,northEnd.length,4.64,14.83);
+  northEnd.box(soffit,0,northEnd.length,fanSill-.14,fanSill,-.01,.10);
+  const hub=northEnd.point(centre,fanSill,.031);
+  const arc=(angle,r,d)=>northEnd.point(centre+r*Math.cos(angle),fanSill+r*Math.sin(angle),d);
+  for(let k=0;k<36;k++){
+    const a=k*Math.PI/36,b=(k+1)*Math.PI/36;
+    batch.triangle(skylight,hub,arc(a,fanRadius,.031),arc(b,fanRadius,.031));
+    batch.quad(soffit,arc(a,fanRadius,.05),arc(b,fanRadius,.05),arc(b,fanRadius+.18,.05),arc(a,fanRadius+.18,.05));
+    beam(batch,sash,arc(a,.70,.053),arc(b,.70,.053),.044);
+    if(k%6===0)beam(batch,sash,arc(a,.70,.055),arc(a,fanRadius,.055),.062);
   }
   arcadeKnees(parent,point,pitch,steel);
   const grilles=new THREE.InstancedMesh(
@@ -483,7 +530,9 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
   grilles.computeBoundingSphere();
   parent.add(grilles);
   const vertex=(u,v,y)=>{const [x,z]=point(u,v);return [x,y,z]};
-  const member=(u,v,y,t,w,h,r)=>steelMember(batch,steel,vertex(u,v,y),vertex(t,w,h),r);
+  const truss=solid('#716758',.62);
+  truss.emissive.set('#665d51');truss.emissiveIntensity=.38;
+  const member=(u,v,y,t,w,h,r)=>steelMember(batch,truss,vertex(u,v,y),vertex(t,w,h),r);
   // Narrow clear lights between cream roof boards in the renovation view.
   // All purlins and glazing bars join the existing static nave batch.
   const glazingBar=solid('#9c9c96',.54), ceilingRib=solid('#a99883');
@@ -491,16 +540,24 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
   const roofLining=soffit.clone();
   roofLining.emissive.set('#b9a589');
   roofLining.onBeforeCompile=shader=>{
-    shader.vertexShader='varying float clerestoryLight;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\n clerestoryLight=smoothstep(12.72,15.02,position.y);');
-    shader.fragmentShader='varying float clerestoryLight;\n'+shader.fragmentShader.replace(
-      '#include <emissivemap_fragment>',
-      '#include <emissivemap_fragment>\n totalEmissiveRadiance*=mix(.35,.92,clerestoryLight);');
+    const origin=point(0,0),end=point(1,0);
+    shader.uniforms.boardAxis={value:new THREE.Vector2(end[0]-origin[0],end[1]-origin[1])};
+    shader.vertexShader='uniform vec2 boardAxis; varying float boardU, clerestoryLight;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\n boardU=dot(position.xz,boardAxis); clerestoryLight=smoothstep(12.72,15.02,position.y);');
+    shader.fragmentShader='varying float boardU, clerestoryLight;\n'+shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',`
+      #include <emissivemap_fragment>
+      float course=boardU/.145;
+      float aa=max(.001,fwidth(course));
+      float seam=(1.-smoothstep(.005,.005+aa,abs(fract(course+.5)-.5)))*min(1.,.036/aa);
+      float boards=1.-.17*seam+.017*cos(2.3*floor(course));
+      diffuseColor.rgb*=boards;
+      totalEmissiveRadiance*=mix(.52,1.0,clerestoryLight)*boards;`);
   };
   const clearBay=skylight.clone();
   clearBay.color.set('#c0cdda');clearBay.emissive.set('#d8e5ed');
   for(const side of [-1,1]){
-    const eave=mid+side*(back-front)/2,edge=mid+side*1.63;
+    const eave=mid+side*((back-front)/2+galleryDepth),edge=mid+side*1.63;
     batch.quad(roofLining,vertex(start,eave,12.72),vertex(end,eave,12.72),
       vertex(end,edge,15.02),vertex(start,edge,15.02));
     for(let i=0;i<52;i++){
@@ -523,11 +580,25 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
     member(start,edge,14.91,end,edge,14.91,.062);
   }
   steelMember(batch,glazingBar,vertex(start,mid,15.81),vertex(end,mid,15.81),.044);
-  for(let u=start+.2;u<end;u+=pitch)member(u,front,12.6,u,back,12.6,.058);
+  // The arch carries the pitched lights on short crown hangers. The open
+  // centre is visible from the crossbridge and along the ground-floor aisle.
+  for(let j=1;j<26;j++){
+    const u=start+j*pitch;
+    beam(batch,steel,vertex(u,mid,15.26),vertex(u,mid,15.84),.078);
+    for(const side of [-1,1]){
+      member(u,mid+side*1.42,15.02,u,mid,15.76,.043);
+      const v=mid+side*2.82;
+      const [x,,z]=vertex(u,v,0);
+      turned(batch,steel,x,z,[[13.89,.082],[14.03,.11],[14.17,.080]],10);
+      turned(batch,light,x,z,[[13.88,0],[13.88,.074]],10);
+      beam(batch,steel,vertex(u,v,14.16),vertex(u,v,14.43),.032);
+    }
+  }
   // Retained mosaic floor sections span the aisle between the daylight wells.
   for(const [u,half] of [[-64,1.18],[-34,1.28],[0,4.4],[34,1.28],[64,1.18]]){
     const cross=wall(point(u,front),point(u,back));
     cross.box(bridge,0,cross.length,4.72,5.16,-half,half);
+    slab(galleryTile,u-half,u+half,front,back,5.172);
     for(const side of [-1,1]){
       const d=side*half,edge=d+side*.018;
       // The dark fascia sits between a pale lower lip and a narrow deck edge.
@@ -588,6 +659,11 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
   }
   for(const [u,side,text] of merchants){
     const v=side>0?back:front, face=wall(point(u,v),point(u,v-side));
+    if(text==='Acme Bread'){
+      const jamb=start+Math.ceil((u-start)/pitch)*pitch+.19;
+      hangBakerySign(batch,parent,wall(point(jamb,v),point(jamb,v-side)),steel);
+      continue;
+    }
     face.box(steel,0,1.1,3.89,3.95,-.03,.03);
     face.box(soffit,.12,1.07,3.32,3.84,-.04,.04);
     facadeLettering(parent,face,text,.595,3.57,.045,.87,.26,'#503929');
