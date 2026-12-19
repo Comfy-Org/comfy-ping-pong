@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 
+// The two square wells framing the Griffon canopy share the trunk centres.
+export const griffonTrees = [[-131.1,-95.2,'ficus'], [-122.3,-95.0,'ficus']];
+
 // SF Public Works street tree inventory (tkzw-k3nq), projected into game metres.
 // Curb positions are surveyed. Crown dimensions are estimates from the SFMTA
 // photograph looking southeast through the Steuart and Mission intersection.

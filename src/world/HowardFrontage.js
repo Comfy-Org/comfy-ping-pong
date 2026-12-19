@@ -38,6 +38,7 @@ import { buildAudiffred } from './AudiffredBuilding.js';
 import { HarborCourt } from './HarborCourt.js';
 import { buildEmbarcaderoYMCA } from './EmbarcaderoYMCA.js';
 import { buildOneHotel } from './OneHotel.js';
+import { buildSteuartSidewalk } from './SteuartSidewalk.js';
 import { buildHotelGriffon } from './HotelGriffon.js';
 
 // At Steuart the close-up street meshes meet the mapped waterfront streets.
@@ -355,7 +356,7 @@ export class HowardFrontage {
     const griffon = byId.get(GRIFFON);
     if (griffon) {
       const ring = footprint(griffon), batch = new SurfaceBatch();
-      buildHotelGriffon(this.parent, batch, walls(batch, ring), ring, griffon.h, this);
+      this.griffonFront = buildHotelGriffon(this.parent, batch, walls(batch, ring), ring, griffon.h, this);
     }
     const harbor = byId.get(HARBOR_COURT);
     if (harbor) {
@@ -812,16 +813,11 @@ export class HowardFrontage {
     waterbarPaving(this.ground,walk);
     this.steuartSidewalk(batch, concrete);
     const west = STEUART_END_X, east = STEUART_START_X;
-    const curbEdge = x => [x, steuartCurbZ(x)];
-    const pavingRing = [[west, steuartWallZ(west)-.35],[east,steuartWallZ(east)-.35],curbEdge(east),curbEdge(west)];
-    this.ground.floor(concrete, pavingRing, 0);
+    buildSteuartSidewalk(batch, this.ground, waterfrontWall, solid, concrete, {
+      west, east, curbZ: steuartCurbZ, wallZ: steuartWallZ,
+      harbor: this.harborCourt, griffon: this.griffonFront, parent: this.parent,
+    });
     const curb = solid('#b3b0a8'), seam = solid('#a29f96');
-    batch.quad(curb, [west,-.17,steuartCurbZ(west)], [east,-.17,steuartCurbZ(east)],
-      [east,0,steuartCurbZ(east)], [west,0,steuartCurbZ(west)]);
-    batch.strip(curb, [curbEdge(west),curbEdge(east)], .22, .003);
-    for (let x = west+.8; x < east; x += 2.05) {
-      batch.strip(seam, [[x,steuartWallZ(x)],[x,steuartCurbZ(x)-.12]], .014,.004);
-    }
     // The public face on Mission runs the length of the Audiffred parcel.
     const turnZ = -100, endZ = MISSION_END_Z, frontZ = steuartCurbZ(west);
     const curbLine = [[west,frontZ],[west-1.6,frontZ-.3],[west-3.1,frontZ-1.15],

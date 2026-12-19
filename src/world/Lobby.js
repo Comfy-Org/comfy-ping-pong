@@ -32,7 +32,7 @@ import { ferryZone } from './SouthFerryTerminal.js';
 import { pierZone } from './Pier14.js';
 import { waterbarZone } from './Waterbar.js';
 import { addEntrancePlanters } from './EntrancePlanters.js';
-import { addSteuartStreetTree, steuartStreetTrees } from './SteuartStreetTrees.js';
+import { addSteuartStreetTree, griffonTrees, steuartStreetTrees } from './SteuartStreetTrees.js';
 import { PollardedPlanes } from './PollardedPlanes.js';
 import { EntranceTrees } from './EntranceTree.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -3105,7 +3105,7 @@ export class Lobby {
       if (x > -85 && x < 70 && z < -65 && z > this.frontage.shore(x) + 2) trees.push([x, z, 'plane']);
     }
     // Two curbside trees frame the Griffon canopy in the hotel's Steuart photo.
-    trees.push([-131.1,-95.2,'ficus'], [-122.3,-95.0,'ficus']);
+    trees.push(...griffonTrees);
     trees.push(...steuartStreetTrees);
     // In Dead.rabbit's April 2021 court view the pruned trees stand in front
     // of the greener building-side canopy. Positions and heights are estimates.
