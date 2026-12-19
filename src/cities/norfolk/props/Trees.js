@@ -48,10 +48,10 @@ export function buildTrees(trees, groundAt, shadows) {
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
-  trees.forEach(({ id, at: [x, z], size = 1, spreading = false }, i) => {
+  trees.forEach(({ id, at: [x, z], size = 1, spreading = false, clearance = 0 }, i) => {
     const k = (Math.imul(id ^ (id >>> 13), 2246822519) >>> 0) / 4294967296;
     const base = groundAt(x, z);
-    const trunk = (2.8 + 1.2 * k) * size;
+    const trunk = Math.max(clearance, (2.8 + 1.2 * k) * size);
     shadows.disc(x, base, z, 0.32 * size, 3.4 * size, 0.54);
     const crown = (2.6 + 1.2 * k) * size * (spreading ? 1.14 : 1);
     q.setFromAxisAngle(up, k * Math.PI * 2);

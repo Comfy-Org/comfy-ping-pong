@@ -9,6 +9,7 @@ import { Shadows } from './Shadows.js';
 import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
 import { addMonticelloTower, addFrontage, distantFront, facesPlaza, supportRoof, wallTones } from './landmarks/Frontage.js';
+import { Granby } from './landmarks/Granby.js';
 import { buildScopeArena } from './landmarks/ScopeArena.js';
 import { buildChryslerHall } from './landmarks/ChryslerHall.js';
 import { buildPodium, STREET } from './landmarks/Podium.js';
@@ -258,6 +259,7 @@ export class Ground {
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
     this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays');
+    this._lay(avenues.brick, surface.granbyPavers(), 'Granby brick walks', 1.92);
     this._lay(avenues.grass, surface.lawn(), 'Medians and verges');
     this._lay(kerbs, surface.kerb(), 'kerbs');
     this._lay(roadway, surface.asphalt(), 'streets');
@@ -274,6 +276,7 @@ export class Ground {
   /** Every footprint but the two landmarks', drawn up to its height: one mesh, and its outlines over it. */
   _buildings(shadows) {
     const mass = new Massing();
+    const granby = new Granby(mass);
     const pick = (list, id) => list[(Math.imul(id, 2654435761) >>> 0) % list.length];
     const T = surface.TONES;
     let n = 0;
@@ -307,13 +310,16 @@ export class Ground {
       if (b.id === 407973485) garageDeck(mass, b.top);
       if (b.kind === 'roof' && b.id === 407403274) this.colliders.push(...supportRoof(mass, b.ring, base));
       if (nearby) {
-        const sign = addFrontage(mass, b);
+        const sign = addFrontage(mass, b, granby);
         if (sign) {
           sign.position.y = STREET;
           this.group.add(sign);
         }
       }
     }
+    const shops = granby.build(STREET);
+    this._shopGlass = shops.glass;
+    this.group.add(shops.group);
     parkInLots(mass, this._parkingBays, shadows, this.colliders);
     this._massed = n;
     if (mass.empty) return;
@@ -417,6 +423,9 @@ export class Ground {
       this._arenaProbe = capture(new THREE.Vector3(x, 5, z), this.arena.group);
       this.arena.reflect(this._arenaProbe.texture);
     }
+    // Capture once at street height between the two rows of shop windows.
+    this._streetProbe = capture(new THREE.Vector3(-168.6, STREET + 1.65, 188), this._shopGlass);
+    this._shopGlass.material = surface.shopGlass(this._streetProbe.texture);
     this._probe = capture(this.gardens.surface.position, this.gardens.group);
     this.gardens.surface.material = surface.pool(this._probe.texture);
     this.hall?.reflect(this._probe.texture);

@@ -60,6 +60,11 @@ const chance = (id) => (Math.imul(id ^ (id >>> 15), 2654435761) >>> 0) / 4294967
  */
 function heightOf(b, area) {
   if (b.h > 0) return b.h;
+  // Estimate the untagged Granby roof heights from the visible storeys.
+  if (b.id === 407402022) return 31.8; // The James, nine storeys at Freemason
+  if (b.id === 408624606) return 18.6; // Metro, two brick floors under three of flats
+  if (b.id === 407402098) return 10.5; // Granby Theater
+  if (b.id === 407402119) return 13.3; // narrow three-storey neighbour
   const r = chance(b.id);
   const big = Math.min(1, Math.sqrt(area) / 90);
   switch (b.building) {

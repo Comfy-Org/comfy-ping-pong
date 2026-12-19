@@ -346,12 +346,11 @@ export function glazing(hall, envMap = null) {
 const signs = new Map();
 export function lettering(text) {
   if (!signs.has(text)) {
-    const vertical = text === 'GRANBY';
-    const map = canvasMap(vertical ? 160 : text.length * 112, vertical ? text.length * 144 : 160, (g, w, h) => {
+    const map = canvasMap(text.length * 112, 160, (g, w, h) => {
       g.font = 'bold 122px sans-serif';
       g.textAlign = 'center';
       g.fillStyle = '#ffefd2';
-      [...text].forEach((c, i) => g.fillText(c, vertical ? w / 2 : (i + 0.5) * w / text.length, vertical ? 144 * i + 115 : h * 0.78));
+      [...text].forEach((c, i) => g.fillText(c, (i + 0.5) * w / text.length, h * 0.78));
     });
     signs.set(text, map);
   }
@@ -464,4 +463,61 @@ export function aeration() {
     grain(g, 128, 128, 76);
   });
   return basic({ map: froth, depthWrite: false, transparent: true, opacity: 0.82 });
+}
+
+/** Granby running bond. Tint the brick per building, preserving one batch. */
+let bond;
+function brickMap() {
+  if (!bond) {
+    bond = canvasMap(512, 256, (g, w, h) => {
+      g.fillStyle = '#b4aa9a';
+      g.fillRect(0, 0, w, h);
+      for (let row = 0; row < 12; row++) for (let col = -1; col < 8; col++) {
+        const grey = 218 + (col * 27 + row * 19 + row * col * 17 + 32) % 38;
+        g.fillStyle = 'rgb(' + [grey, grey, grey].join(',') + ')';
+        g.fillRect(col * 64 + row % 2 * 32, row * h / 12, 62, h / 12 - 1.6);
+      }
+      grain(g, w, h, 19);
+    });
+    bond.wrapS = bond.wrapT = THREE.RepeatWrapping;
+    bond.anisotropy = 8;
+  }
+  return bond;
+}
+export const granbyBrick = () => standard({ map: brickMap(), vertexColors: true, roughness: 0.94 });
+/** Brick edging between the tree wells and Granby's concrete walks. */
+export const granbyPavers = () => ground(FRONTAGE.brick[0], { map: brickMap() });
+
+/** Shop windows. A warm ceiling, interior partitions and cool reflected
+ * daylight sit behind the projecting door stiles and display frames. */
+let display;
+export function shopGlass(envMap = null) {
+  if (!display) {
+    display = canvasMap(512, 384, (g, w, h) => {
+      const wash = g.createLinearGradient(0, 0, 0, h);
+      for (const [t, color] of [[0, '#384653'], [0.22, '#b9876e'], [0.42, '#506473'], [0.84, '#26282b'], [1, '#607582']]) {
+        wash.addColorStop(t, color);
+      }
+      g.fillStyle = wash;
+      g.fillRect(0, 0, w, h);
+      // A whole shop spans one repeat. Dark timber frames separate
+      // the warm interior bays from the cool band of reflected sky.
+      for (let i = 0; i < 6; i++) {
+        const x = 31 + 90 * i;
+        g.fillStyle = '#ffe8a6';
+        g.fillRect(x - 16, 60, 33, 5);
+        g.fillStyle = i % 3 ? '#cfab7b88' : '#384653';
+        g.fillRect(x - 38, 109, 77, 146);
+        g.fillStyle = '#26282b99';
+        for (let j = 0; j < 3; j++) g.fillRect(x - 38, 148 + 38 * j, 77, 10);
+        g.fillStyle = '#26282b';
+        g.fillRect(x + 39, 105, 12, 149);
+      }
+      g.fillStyle = '#90acb744';
+      g.beginPath();
+      g.moveTo(0, 84); g.lineTo(w, 142); g.lineTo(w, 287); g.lineTo(0, 307); g.fill();
+      grain(g, w, h, 6);
+    });
+  }
+  return phong({ map: display, shininess: 44, specular: '#71848b', envMap, combine: THREE.MixOperation, reflectivity: 0.23 });
 }

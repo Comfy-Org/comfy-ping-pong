@@ -65,6 +65,7 @@ function mark(seg, junctions, white, yellow) {
 
 export function boulevards(plan, plaza) {
   const white = new Flat(), yellow = new Flat(), grass = new Flat(), stalls = new Flat();
+  const brick = new Flat();
   const roads = segments(plan.roads);
   const paths = segments(plan.paths);
   const crossings = paths.filter((s) => s.road.kind === 'crossing');
@@ -125,6 +126,20 @@ export function boulevards(plan, plaza) {
     const mid = at(length / 2, 0);
     const junctions = streets.filter((r) => r.road.name !== road.name && near(r, ...mid, length / 2 + road.width));
     mark(seg, junctions, white, yellow);
+    // Brick aprons follow Granby's bends under the mapped sidewalks.
+    // Leave both the side streets and narrower service alleys open.
+    if (road.name === 'Granby Street' && mid[1] > 65 && mid[1] < 410) {
+      const pieces = Math.ceil(length);
+      for (const side of [-1, 1]) {
+        const edge = (t, d) => at(t, side * (road.width / 2 + d));
+        for (let i = 0; i < pieces; i++) {
+          const a = length * i / pieces, b = length * (i + 1) / pieces;
+          const p = edge((a + b) / 2, 3);
+          if (roads.some((r) => r.road.name !== road.name && near(r, ...p, 0.8))) continue;
+          brick.shape([edge(a, 0.62), edge(b, 0.62), edge(b, 6.9), edge(a, 6.9)]);
+        }
+      }
+    }
     if (road.oneWay && road.kind === 'primary') {
       const median = road.width / 2 + 0.8;
       grass.ribbon([at(0, median), at(length, median)], 3.6);
@@ -151,5 +166,12 @@ export function boulevards(plan, plaza) {
     else walks.ribbon(pts, road.width);
   }
   const clear = bays.filter(({ x, z }) => !trees.some(({ at }) => Math.hypot(at[0] - x, at[1] - z) < 3.4));
-  return { white, yellow, grass, stalls, trees, bars, walks, bays: clear };
+  // Raise the canopy over display windows, especially the theater prow.
+  for (const tree of trees) {
+    const [x, z] = tree.at;
+    if (x > -178 && x < -159 && z > 70 && z < 410) {
+      tree.clearance = Math.hypot(x + 175, z - 198) < 4 ? 5.75 : 4.35;
+    }
+  }
+  return { white, yellow, grass, brick, stalls, trees, bars, walks, bays: clear };
 }

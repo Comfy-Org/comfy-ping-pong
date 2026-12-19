@@ -165,7 +165,7 @@ function station(mass, { ring, top }) {
   }
 }
 
-export function addFrontage(mass, building) {
+export function addFrontage(mass, building, granbyStreet) {
   const { ring, id, top, use, kind } = building;
   if (id === 6108879) {
     station(mass, building);
@@ -182,11 +182,14 @@ export function addFrontage(mass, building) {
   const storey = (top - 0.9) / floors;
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i], b = ring[(i + 1) % ring.length];
-    const { point, band, length, nx } = edge(mass, a, b);
+    const frame = edge(mass, a, b);
+    const { point, band, length, nx } = frame;
     if (length < 0.1) continue;
     const shop = row && Math.abs(nx) > 0.87 && Math.abs(a[0] + 169) < 15 && !garage;
+    // Keep the simple distant shop treatment where the footprint straddles
+    // the walk boundary. The full street fronts also turn the main corners.
+    if (row && length >= 3.6 && granbyStreet.front(building, i, frame, shop)) continue;
     const postFront = civic && nx > 0.96 && length > 60;
-    const marquee = shop && id === 407402098;
     const feature = shop || tower || civic;
     // Brambleton hotel wings meet at a pale, uninterrupted elevator core.
     if (hotel && length > 12 && (i === 10 || i === 11)) {
@@ -211,7 +214,7 @@ export function addFrontage(mass, building) {
         sign = face.mesh(lettering('NORFOLK POST OFFICE'), 'Monticello post office');
       }
       if (hotel) band(0, length, top - 1.2, top - 0.42, 0.28, tones.recess);
-      if (shop && !marquee) {
+      if (shop) {
         const rise = 0.65 + (id % 4) * 0.4;
         band(length * 0.15, length * 0.85, top + 0.82, top + rise + 0.82, 0.28, tones.masonry[id % tones.masonry.length], -0.24);
         band(length * 0.15 - 0.2, length * 0.85 + 0.2, top + rise + 0.82, top + rise + 1, 0.43, tones.lintel, -0.39);
@@ -229,23 +232,9 @@ export function addFrontage(mass, building) {
       if (shop) {
         const color = tones.awnings[id % tones.awnings.length];
         // A sloping canvas return over the display glazing.
-        if (!marquee) {
-          const outline = (depth) => [point(0.25, depth), point(length - 0.25, depth), point(length - 0.25), point(0.25)];
-          mass.loft(outline(1.26), outline(0.21), storey - 0.29, storey + 0.19, color, { cap: true });
-        }
-        band(0.25, length - 0.25, storey - 0.83, storey - 0.3, marquee ? 3.1 : 1.26, color);
-        if (marquee) {
-          band(0.25, length - 0.25, storey - 0.3, storey + 1, 3, tones.lintel);
-          band(0.18, length - 0.18, storey + 1, storey + 1.24, 3.16, color);
-          const middle = length / 2;
-          band(middle - 1, middle + 1, storey + 1.24, top + 3.4, 2.5, color);
-          const blade = new Parts(), turn = -Math.atan2(b[1] - a[1], b[0] - a[0]);
-          for (const side of [-1, 1]) {
-            const [x, z] = point(middle + side * 1.04, 1.25);
-            blade.add(new THREE.PlaneGeometry(1.76, top - storey + 1), x, (top + storey + 4.64) / 2, z, turn + side * Math.PI / 2);
-          }
-          sign = blade.mesh(lettering('GRANBY'), 'Granby Theater blade');
-        }
+        const outline = (depth) => [point(0.25, depth), point(length - 0.25, depth), point(length - 0.25), point(0.25)];
+        mass.loft(outline(1.26), outline(0.21), storey - 0.29, storey + 0.19, color, { cap: true });
+        band(0.25, length - 0.25, storey - 0.83, storey - 0.3, 1.26, color);
       }
     }
     if (hotel) {
