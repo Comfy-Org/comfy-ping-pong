@@ -179,10 +179,13 @@ export function streetLamp(batch,wall,m,u,v,height,acrossTracks=false){
 // sloping ledge below the flagpole. Sections are estimated from the photograph.
 const pier9Cornice = [[-10.55,10.95],[-6.63,10.95],[-6.63,10.34],
   [0,13.15],[6.63,10.34],[6.63,10.95],[10.55,10.95]];
-// Pier 19's projecting cornice passes below the raised coping and has its own
-// peak over the arch. Heights and projections are fitted to the street photo.
-const pier19Cornice = [[-10.65, 11.45], [-6.44, 11.45], [-6.44, 10.83],
+const traditionalCornice = [[-10.65, 11.45], [-6.44, 11.45], [-6.44, 10.83],
   [0, 13.32], [6.44, 10.83], [6.44, 11.45], [10.65, 11.45]];
+
+// The west photograph shows the lower ledge meeting the rake at shoulder
+// height, with only a shallow step below the raised parapet.
+const pier19Cornice = [[-10.65,11.45],[-6.68,11.45],[-6.49,11.37],
+  [0,13.57],[6.49,11.37],[6.68,11.45],[10.65,11.45]];
 
 // Sweep a closed moulding section along the elevation, including its underside
 // and end returns, so a pedestrian sees the projection when approaching obliquely.
@@ -398,6 +401,57 @@ function pierNineOfficeAwning(batch, w, solid, parent, center) {
   facadeLettering(parent,w,'PIER 9',center,lip-.17,nose+.012,.83,.28,'#e6e5db');
 }
 
+// Pier 19's west photograph resolves eleven courses between the pedestal
+// and capital of each entrance pier. The narrow bevel is visible in raking
+// light on the south corner. All offsets are estimates in metres.
+function rusticatedPier(batch,w,m,a,b,sill,head,count,depth){
+  const pitch=(head-sill)/count, arris=.027, joint=.031;
+  w.box(m.reveal,a,b,sill,head,.01,depth-.065);
+  for(let i=0;i<count;i++){
+    const lo=sill+i*pitch+joint,hi=sill+(i+1)*pitch;
+    const face=[w.point(a+arris,lo+arris,depth),w.point(b-arris,lo+arris,depth),
+      w.point(b-arris,hi-arris,depth),w.point(a+arris,hi-arris,depth)];
+    const back=[w.point(a,lo,depth-.062),w.point(b,lo,depth-.062),
+      w.point(b,hi,depth-.062),w.point(a,hi,depth-.062)];
+    batch.quad(m.trim,...face);
+    for(let j=0;j<4;j++){
+      const k=(j+1)%4;
+      batch.quad(m.trim,back[j],back[k],face[k],face[j]);
+    }
+  }
+}
+
+// The south elevation is the one exposed end bay; the north end meets
+// the connector. Lund's January 2018 photograph shows the sash opening
+// immediately behind the wraparound pilaster and under the cornice.
+function pier19SouthBay(batch,w,m,glass,iron){
+  const len=w.length,a=1.98,b=3.92,sill=.105,head=5.64,d=-.34;
+  const plaster=m.stucco.clone();
+  plaster.map=null;plaster.color.set('#c8c6c1');plaster.emissiveIntensity=.12;
+  w.box(plaster,0,a,.05,8.63,-.49,0);
+  w.box(plaster,b,len,.05,8.63,-.49,0);
+  w.box(plaster,a,b,.05,sill,-.49,0);
+  w.box(plaster,a,b,head,8.63,-.49,0);
+  w.box(iron,a,b,sill,head,-.46,d-.06);
+  glass.addPanel(w,[a+.07,b-.07],[sill+.14,head-.07],{columns:[0,3],rows:[0,7],
+    depth:d,filter:[.36,.40,.39],interiorGlow:.02});
+  for(const x of [a+(b-a)/3,b-(b-a)/3])w.box(iron,x-.026,x+.026,sill,head,d,d+.043);
+  for(const y of [1.11,2.40,3.21,4.01,4.81])w.box(iron,a,b,y,y+.054,d,d+.054);
+  for(const x of [a,b])w.box(m.trim,x-.075,x+.075,sill,head+.12,-.37,.05);
+  w.box(m.trim,a-.075,b+.075,head,head+.13,-.36,.06);
+  w.box(m.trim,a-.075,b+.075,.06,sill+.035,-.36,.07);
+  // Both faces of the corner meet at the same joint heights. Carry each
+  // course back past the street plane to meet the projecting front face.
+  rusticatedPier(batch,w,m,-.157,1.28,1.49,7.62,10,.17);
+  for(const [lo,hi,depth] of [[.12,.54,.31],[.55,.67,.28],[.70,1.38,.22],[1.38,1.48,.28]]){
+    w.box(m.trim,-depth,1.31,lo,hi,-.03,depth);
+  }
+  const edge=[[0,8.64],[len,8.64]];
+  corniceMoulding(batch,w,edge,[[-1.05,.01],[-1.05,.12],[-.96,.13],[-.89,.24],[-.79,.35],
+    [-.60,.35],[-.55,.15],[-.13,.15],[-.085,.22],[.08,.22],[.08,-.48]],
+    [m.stucco,m.trim,m.reveal,m.trim,m.trim,m.trim,plaster,m.trim,m.trim,m.trim,plaster]);
+}
+
 // Classical timber-framed and stucco-faced bulkheads at Piers 9 and 19.
 export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,site){
   const {center,face,faceAt,number,halfWidth,rollerDoor}=site;
@@ -406,7 +460,7 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
   for(const mat of [m.stucco,m.trim]){
     mat.emissive.set('#c6cad4');mat.emissiveIntensity=.27;
   }
-  const cornice = number === 9 ? pier9Cornice : pier19Cornice;
+  const cornice = number === 9 ? pier9Cornice : number === 19 ? pier19Cornice : traditionalCornice;
   m.stucco.map = freightStucco(w, halfWidth, cornice);
   m.stucco.userData.wallTiling = true;
   m.stucco.userData.wallBasis = [w.tx, w.tz];
@@ -466,7 +520,10 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     w.box(m.stucco,...interval(r,10.55),.045,shoulder,-10.55,0);
     // Fill the spaces between the openings and leave their jambs exposed.
     const openings = [[12.72,1.78,.10,true], [halfWidth-5.63,1.68,1.50,false], [halfWidth-2.45,1.68,1.50,false]];
-    w.box(m.stucco,...interval(10.55,halfWidth),.045,8.63,-10.53,-recess);
+    const exposedEnd=number===19 && side===1;
+    const coreEnd=exposedEnd?halfWidth-.52:halfWidth;
+    w.box(m.stucco,...interval(10.55,coreEnd),.045,8.63,-10.53,-recess);
+    if(exposedEnd)w.box(m.stucco,coreEnd,halfWidth,8.48,8.63,-10.53,-recess);
     let previous = 10.55;
     for (const [x,width,sill] of openings) {
       const left = x-width/2-.10, right = x+width/2+.10;
@@ -479,7 +536,22 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     for(const [a,b,lo,hi,d] of [[10.5,halfWidth+.15,7.64,7.83,.25],[10.5,halfWidth+.15,7.83,8.12,.36],
       [10.5,halfWidth+.15,8.55,8.77,.23],[r,10.55,.12,.56,.25],[r,10.55,.65,.89,.20],
       [r,10.55,1.35,1.5,.21]])w.box(m.trim,...interval(a,b),lo,hi,-.14,d);
-    for(const [x,width,hi] of [[7.8,1.52,11.04],[9.53,1.37,11.04],[10.55+(halfWidth-10.55)*.38216,1.04,7.73],[halfWidth-.42,.70,7.73]])courses(x*side,width,hi);
+    if(number===19){
+      const shaftBase=2.30,shaftTop=10.63;
+      for(const [near,far] of [[6.74,8.27],[8.86,10.36]]){
+        rusticatedPier(batch,w,m,...interval(near,far),shaftBase,shaftTop,11,.28);
+      }
+      // One broad capital spans both shafts under each shoulder.
+      const cap=interval(6.56,10.54).map(x=>[x,shaftTop]);
+      corniceMoulding(batch,w,cap,[[0,.02],[0,.29],[.07,.37],[.16,.37],[.21,.23],
+        [.62,.23],[.70,.39],[.77,.42],[.78,.01]],
+        [m.trim,m.trim,m.trim,m.reveal,m.stucco,m.trim,m.trim,m.trim,m.stucco]);
+      for(const [x,width] of [[10.55+(halfWidth-10.55)*.38216,1.12],[halfWidth-.61,1.18]]){
+        const corner=exposedEnd && x>halfWidth-1;
+        rusticatedPier(batch,w,m,...interval(x-width/2,corner?halfWidth+.155:x+width/2),1.49,7.62,10,.17);
+      }
+      w.box(m.trim,...interval(6.56,10.54),2.04,shaftBase,-.02,.36);
+    }else for(const [x,width,hi] of [[7.8,1.52,11.04],[9.53,1.37,11.04],[10.55+(halfWidth-10.55)*.38216,1.04,7.73],[halfWidth-.42,.70,7.73]])courses(x*side,width,hi);
     // Rusticated bases stop at the side door. The plinth steps out below each pier.
     for(const [a,b] of [[r+.03,10.5],[10.56,11.67],[13.77,halfWidth]]){
       for(const [lo,hi,d] of [[.12,.54,.31],[.55,.67,.28],[.70,1.38,.22],[1.38,1.48,.28]]){
@@ -490,8 +562,11 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     for (const [x,width,lo,door] of openings) sash(side*x,width,lo,5.58,door);
     const returnWall=wall(xy([center+side*halfWidth,faceAt(center+side*halfWidth)]),
       xy([center+side*halfWidth,faceAt(center+side*halfWidth)+10.5]));
-    returnWall.box(m.stucco,0,10.5,.04,8.64,-.1,.12);
-    returnWall.box(m.trim,0,10.5,7.83,8.12,-.27,.27);
+    if(exposedEnd)pier19SouthBay(batch,returnWall,m,glass,iron);
+    else{
+      returnWall.box(m.stucco,0,10.5,.04,8.64,-.1,.12);
+      returnWall.box(m.trim,0,10.5,7.83,8.12,-.27,.27);
+    }
     if (rollerDoor) {
       const x = side*(r-.025);
       batch.quad(lining,w.point(x,.05,-.008),w.point(x,shoulder,-.008),
@@ -517,6 +592,22 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
   corniceMoulding(batch, w, cornice, [[.045, -.02], [.045, .59], [-.085, .60], [-.17, .47], [-.28, .21], [-.28, -.02]],
     [m.trim, m.trim, m.trim, m.reveal, m.reveal, m.stucco]);
 
+  if(number===19){
+    // Carry the projecting cornice and metal coping around the short
+    // sides of the raised parapet; both are visible from the promenade.
+    for(const hand of [-1,1]){
+      const ends=[0,-3.5].map(d=>{
+        const [x,,z]=w.point(hand*10.55,0,d);return [x,z];
+      });
+      if(hand<0)ends.reverse();
+      const flank=wall(...ends);
+      corniceMoulding(batch,flank,[[0,11.45],[flank.length,11.45]],
+        [[.045,.0],[.045,.59],[-.085,.60],[-.17,.47],[-.28,.21],[-.28,.0]],
+        [m.trim,m.trim,m.trim,m.reveal,m.reveal,m.stucco]);
+      corniceMoulding(batch,flank,[[0,12.12],[flank.length,12.12]],
+        [[-.13,-.04],[-.13,.13],[0,.17],[.045,-.04]],[m.reveal,coping,m.trim,m.stucco]);
+    }
+  }
   // The keystone has a sloped face and a projecting cap. Its wider top
   // interrupts the curved moulding, immediately below the pier lettering.
   const front = [[-.46, 9.48, .43], [.46, 9.48, .43], [.68, 10.87, .70], [-.68, 10.87, .70]];
