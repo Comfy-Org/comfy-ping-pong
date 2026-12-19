@@ -16,6 +16,7 @@ import {pedestrianDoor,entranceLantern,entranceObstacles,entranceFixtures,sidewa
 import {buildNorthPointMedian} from './NorthPointMedian.js';
 import {allowAlcatrazLanding,buildAlcatrazLanding,landingZone} from './AlcatrazLanding.js';
 import landing from './AlcatrazLandingPlan.json';
+import { buildPier33Shed } from './Pier33Shed.js';
 import { buildPier35Shed } from './Pier35Shed.js';
 import {shedMaterials,freightWall,freightRoof} from './PierFreightShed.js';
 import plazaPlan from './CruisePlazaPlan.json';
@@ -723,14 +724,8 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     const back=wall(xy(b[a]),xy(b[e]));back.box(m.stucco,0,back.length,.055,10.95,-.1,.1);
   }
   // Pier 33's tapered transit shed forms the far side of the boat slip.
-  const shed33=[b[4],b[5],b[6],b[7],b[8],b[11]];
-  batch.floor(m.roof,shed33.map(xy),8.3);
-  for(let i=0;i<shed33.length;i++){
-    const side=wall(xy(shed33[i]),xy(shed33[(i+1)%shed33.length]));
-    side.box(m.stucco,0,side.length,.055,8.3,-.11,.11);
-    side.box(m.lip,0,side.length,8.08,8.37,-.22,.22);
-    if(side.length>16)quayWindows(side,glass33);
-  }
+  buildPier33Shed(batch,wall,solid,glass33,
+    [b[4],b[5],b[6],b[7],b[8],b[11]].map(xy),xy([-1406.8,-14.3]));
   // Steel clerestories and freight doors repeat down the two sides of the slip.
   function quayWindows(side,glass){
     const bays=Math.max(1,Math.round(side.length/9.8)),pitch=side.length/bays;
