@@ -2,6 +2,7 @@
 // against the NPS embarkation site plan. Heights and furnishings estimated
 // from the August 2024 Embarcadero panorama and the NPS visitor-area photo.
 import * as THREE from 'three';
+import {buildLandingPaving} from './AlcatrazLandingPaving.js';
 import {GroundSunMask} from './GroundSunMask.js';
 import {pierPoint as xy} from './PierOne.js';
 import {allowFootprint} from './WalkableFootprint.js';
@@ -70,7 +71,7 @@ export function allowAlcatrazLanding(extend,colliders){
 }
 
 function courtSunlight(){
-  const origin=xy([-1410,-62]),size=[100,80],scale=8;
+  const origin=xy([-1410,-62]),size=[100,80],scale=12;
   const canvas=document.createElement('canvas');
   canvas.width=size[0]*scale;canvas.height=size[1]*scale;
   const ctx=canvas.getContext('2d');
@@ -88,7 +89,7 @@ function courtSunlight(){
   shade(canopyShadowOutline,0,'rgb(246 246 0)');shade(booth,2.9,'rgb(228 228 0)');
   for(const center of tables){
     const project=([s,d,h])=>[...tablePoint(center,s,d),h];
-    const silhouette=points=>shade(points.map(project),0,'rgb(224 0 0)');
+    const silhouette=points=>shade(points.map(project),0,'rgb(244 0 0)');
     for(const [d,width,h] of [[0,.77,.81],[-.66,.30,.46],[.66,.30,.46]]){
       silhouette([[-1,d-width/2,h],[1,d-width/2,h],[1,d+width/2,h],[-1,d+width/2,h]]);
     }
@@ -106,9 +107,44 @@ function courtSunlight(){
   panelShadow(exhibit,.86,2.81);
   for(const [u,v] of exhibit)panelShadow([[u-.06,v],[u+.06,v]],.057,2.92);
   for(const rail of queueRails)panelShadow(rail,.27,1.08);
+  // Blue stores short-range contact occlusion for paving only. Keep it
+  // separate from the red cast shadows and the green furniture receiver.
+  function contact([u,v],rx,ry,strength){
+    ctx.save();ctx.globalCompositeOperation='screen';
+    ctx.translate((u+1410)*scale,canvas.height-(v+62)*scale);
+    ctx.rotate(-Math.atan(.36));ctx.scale(rx*scale,ry*scale);
+    const falloff=ctx.createRadialGradient(0,0,0,0,0,1);
+    falloff.addColorStop(0,'rgba(115,0,255,'+strength+')');
+    falloff.addColorStop(.42,'rgba(115,0,255,'+(strength*.70)+')');
+    falloff.addColorStop(1,'rgba(115,0,255,0)');
+    ctx.fillStyle=falloff;ctx.fillRect(-1,-1,2,2);ctx.restore();
+  }
+  for(const center of tables){
+    contact(center,1.13,.83,.44);
+    for(const s of [-.67,.67])for(const d of [-.53,.53])
+      contact(tablePoint(center,s,d),.26,.28,1);
+  }
+  for(const p of canopyColumns){
+    panelShadow([[p[0]-.095,p[1]],[p[0]+.095,p[1]]],.057,3.14);
+    contact(p,.36,.36,1);
+  }
+  for(const p of exhibit)contact(p,.26,.26,1);
+  for(const p of parasols)contact(p,.45,.45,1);
+  for(const rail of queueRails)for(const p of rail)contact(p,.35,.43,.95);
+  for(const [u,v] of signs)for(const dx of [-.40,.40])
+    contact([u+dx/Math.hypot(1,.32),v+.32*dx/Math.hypot(1,.32)],.17,.20,.95);
+  contact(lantern,.51,.51,1);contact(bin,.69,.65,1);
+  const binCorners=[[-.37,-.34],[.37,-.34],[.37,.34],[-.37,.34]].map(([a,b])=>tablePoint(bin,a,b));
+  shade(binCorners,1.16,'rgb(230 0 0)');
+  for(let i=0;i<4;i++)panelShadow([binCorners[i],binCorners[(i+1)%4]],.06,1.16);
+  const [lx,lv]=lantern;
+  for(const [width,lo,hi] of [[.19,.06,.96],[.073,.96,5.17],[.17,5.17,5.70]])
+    panelShadow([[lx-width,lv],[lx+width,lv]],lo,hi);
   const axis=(u,v)=>xy([-1410+u,-62+v]).map((x,i)=>x-origin[i]);
-  return new GroundSunMask(new THREE.CanvasTexture(canvas),{origin,axisU:axis(1,0),axisV:axis(0,1),size,
-    throwPerMetre:[-.73,.35],referenceHeight:.057,shade:[.35,.41,.52]});
+  const mask=new THREE.CanvasTexture(canvas);
+  const frame={origin,axisU:axis(1,0),axisV:axis(0,1),size,throwPerMetre:[-.73,.35],referenceHeight:.057};
+  return {furniture:new GroundSunMask(mask,{...frame,shade:[.35,.41,.52]}),
+    paving:new GroundSunMask(mask,{...frame,shade:[.07,.09,.14]})};
 }
 
 // Three broad tabletop boards and single-plank seats are visible in the NPS
@@ -232,12 +268,12 @@ function visitorQueue(batch,wall,parent,m){
   }
 }
 
-export function buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,paint){
+export function buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,paint,curb){
   const m={white:paint,steel:solid('#69777b'),navy:solid('#304d77'),fabric:solid('#f1eee1'),
     parasol:solid('#43434b'),banner:solid('#708744'),wood:solid('#b4834c'),roof:solid('#746b55'),glass:solid('#516268'),rail:solid('#bec5c8',.48)};
   m.fabric.emissive.set('#c2bfb2');m.fabric.emissiveIntensity=.57;
   m.rail.emissive.set('#676f76');m.rail.emissiveIntensity=.34;
-  const sunlight=courtSunlight();
+  const {furniture:sunlight,paving:pavingLight}=courtSunlight();
   sunlight.apply(m.wood,[0,1,0]);
   // Street View shows slab joints at the entry. The NPS court photograph
   // shows exposed aggregate at the tables. The joint behind the kiosk is estimated.
@@ -246,10 +282,13 @@ export function buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,pai
   const picnicCourt=[northJoint,deck[6],deck[7],southJoint];
   const aggregate=new THREE.TextureLoader().load(new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href);
   aggregate.colorSpace=THREE.SRGBColorSpace;aggregate.wrapS=aggregate.wrapT=THREE.RepeatWrapping;
-  aggregate.repeat.setScalar(.28);aggregate.anisotropy=8;
-  const asphalt=solid('#faf7f3');asphalt.map=aggregate;asphalt.userData.groundTiling=true;
-  ground.floor(sunlight.apply(concrete.clone(),[1,0,0]),entry.map(xy),.057);
-  ground.floor(sunlight.apply(asphalt,[1,0,0]),picnicCourt.map(xy),.057);
+  aggregate.repeat.setScalar(.63);aggregate.anisotropy=8;
+  const asphalt=solid('#fcf7ef');asphalt.map=aggregate;
+  asphalt.emissive.set('#8b8075');asphalt.emissiveIntensity=.42;
+  asphalt.userData.groundTiling=true;
+  ground.floor(pavingLight.apply(concrete.clone(),[1,0,0]),entry.map(xy),.057);
+  ground.floor(pavingLight.apply(asphalt,[.93,0,.07]),picnicCourt.map(xy),.057);
+  buildLandingPaving(parent,pavingLight,entry,curb);
   const quayWall=wall(...quay.map(xy));quayWall.box(m.steel,0,quayWall.length,-2.25,.054,-.10,.1);
   function railing(a,b,banner){
     const w=wall(xy(a),xy(b)),n=Math.ceil(w.length/1.8);

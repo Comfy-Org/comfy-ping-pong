@@ -708,7 +708,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   const bayEnd=landing.building[6],southEnd=shed31[2];
   batch.floor(sea,[[-1406.8,-14.3],[-1330.4,13.1],southEnd,
     [southEnd[0]-88,southEnd[1]+225],[bayEnd[0]-88,bayEnd[1]+225],bayEnd].map(xy),-2.2);
-  buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,m.trim);
+  buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,m.trim,curb);
   const b=landing.building,end=b.at(-1),front33=wall(xy(end),xy(b[0]));
   const arch=62.8,wallLength=front33.length;
   const at33=(s,d)=>{const [x,,z]=front33.point(s,0,d);return [x,z];};
