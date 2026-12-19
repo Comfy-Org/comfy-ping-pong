@@ -51,22 +51,38 @@ export function allowHarryBridgesPlaza(extend,colliders) {
 }
 
 function plazaPavement(solid) {
-  const tile=document.createElement('canvas'); tile.width=tile.height=256;
-  const ctx=tile.getContext('2d'),pixels=ctx.createImageData(256,256);
+  // The dark and pale fields interlock in a single narrow course of
+  // alternating square stones. Stagger the larger blocks between courses.
+  const tile=document.createElement('canvas');
+  const unit=32;
+  tile.width=24*unit; tile.height=12*unit;
+  const ctx=tile.getContext('2d');
   let seed=2642389;
-  for (let y=0;y<256;y++) for(let x=0;x<256;x++) {
-    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-    const seam=x%32===0 || y%32===0;
-    const dark=(x<120)!==(y<16 && x%48<20);
-    const stone=(dark?125:184)+(seed/4294967296-.5)*20-(seam?11:0);
-    const k=(y*256+x)*4;
-    pixels.data.set([stone+3,stone+1,stone-2,255],k);
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  for(let row=0;row<12;row++) {
+    for(let col=0;col<24;) {
+      const index=col%12;
+      const cross=row===0;
+      const width=cross || (index===0 && row%2) || index===11 ? 1 : 2;
+      const dark=(col<12)!==(cross && (index<3 || index===5 || index===7 || index>=10));
+      const shade=(dark?112:184)+Math.round(14*random()-7);
+      ctx.fillStyle=dark?'#48484a':'#89867e';
+      ctx.fillRect(col*unit,row*unit,width*unit,unit);
+      ctx.fillStyle=dark ? `rgb(${shade},${shade},${shade+2})` : `rgb(${shade+5},${shade+1},${shade-5})`;
+      ctx.fillRect(col*unit+1,row*unit+1,width*unit-1,unit-1);
+      col+=width;
+    }
+  }
+  const pixels=ctx.getImageData(0,0,tile.width,tile.height);
+  for(let k=0;k<pixels.data.length;k+=4) {
+    const grit=(random()-.5)*28;
+    for(let i=0;i<3;i++) pixels.data[k+i]+=grit;
   }
   ctx.putImageData(pixels,0,0);
   const m=solid('#ffffff');
   m.map=new THREE.CanvasTexture(tile);
   m.map.wrapS=m.map.wrapT=THREE.RepeatWrapping;
-  m.map.repeat.set(1/9,1/5.5);m.map.rotation=-.174;
+  m.map.repeat.set(1/9,1/4.5);m.map.rotation=-.174;
   m.map.colorSpace=THREE.SRGBColorSpace;m.map.anisotropy=4;
   m.userData.groundTiling=true;
   return m;
@@ -85,72 +101,173 @@ function tier(batch,material,lower,upper,y0,y1) {
   batch.floor(material,upper,y1);
 }
 
+// Granite compass inlays on the two raised landings in the aerial. Split
+// each ray down the middle so the polished and honed halves alternate.
+function compass(batch,ring,x,z,m) {
+  const inner=scaled(ring,x,z,.40), outer=scaled(ring,x,z,.77);
+  for(let i=0;i<8;i++) {
+    const j=(i+1)%8;
+    const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    const root=mid(inner[i],inner[j]), tip=mid(outer[i],outer[j]);
+    batch.floor(m.inlay,[inner[i],root,tip],.676);
+    batch.floor(m.step,[root,inner[j],tip],.676);
+    batch.floor(m.light,[outer[i],inner[i],tip],.676);
+    batch.floor(m.light,[outer[j],tip,inner[j]],.676);
+  }
+}
+
+// Face the four sides along the plaza axes. The photographs show a cruciform
+// support under an open-topped, louvred reflector, with a continuous centre pin.
+function beacon(batch,wall,x,z,m) {
+  turned(batch,m.metal,x,z,[[6.28,1.10],[6.40,1.10],[6.52,1.01],[6.58,.88],
+    [6.62,.88],[6.69,.70],[6.79,.67],[6.83,.60],[6.90,.58]],24);
+  turned(batch,m.flute,x,z,[[6.84,.51],[10.04,.51]],24);
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/6;
+    turned(batch,m.metal,x+.50*Math.cos(a),z+.50*Math.sin(a),[[6.84,.089],[10.05,.089]],8);
+  }
+  turned(batch,m.metal,x,z,[[9.98,.59],[10.04,.66],[10.13,.66],[10.25,.53],
+    [10.65,.51],[10.68,.55],[10.79,.55],[10.81,.48]],24);
+  turned(batch,m.flute,x,z,[[10.75,.22],[13.66,.22],[13.71,.46],[13.78,.46]],16);
+  const corner=(i,r)=>{
+    const a=.174+Math.PI/4+i*Math.PI/2;
+    return [x+r*Math.SQRT2*Math.cos(a),z+r*Math.SQRT2*Math.sin(a)];
+  };
+  const square=r=>[0,1,2,3].map(i=>corner(i,r));
+  batch.floor(m.flute,square(1.09),13.77);
+  tier(batch,m.flute,square(1.09),square(1.09),13.77,13.95);
+  tier(batch,m.metal,square(1.13),square(1.13),13.95,14.02);
+  batch.floor(m.rim,square(1.82),16.04);
+  tier(batch,m.rim,square(1.82),square(1.82),16.04,16.14);
+  batch.floor(m.joint,square(1.73),16.15);
+  for(let i=0;i<4;i++) {
+    const a=.174+i*Math.PI/2, dx=Math.cos(a), dz=Math.sin(a);
+    const side=wall([x,z],[x+dx,z+dz]);
+    // Thin radial webs widen into the collar and leave daylight at the head.
+    const web=(u,v)=>[[u,-.058],[v,-.058],[v,.058],[u,.058]].map(([s,d])=>{
+      const [px,,pz]=side.point(s,0,d);return [px,pz];
+    });
+    tier(batch,m.metal,web(.13,.46),web(.13,.76),10.76,12.46);
+    tier(batch,m.metal,web(.48,.76),web(.74,1.04),12.46,13.78);
+    side.box(m.rim,.20,.25,10.79,13.73,-.046,.046);
+
+    // Coordinates on the pitched skin, measured from the centre of each face.
+    const face=(u,t,offset=0)=>side.point(1.01+.77*t+offset,14.02+2.02*t,u*(1.01+.77*t));
+    const panel=(material,l,r,b,h,d=0)=>batch.quad(material,
+      face(l,b,d),face(l,h,d),face(r,h,d),face(r,b,d));
+    panel(m.metal,-1,1,0,1);
+    panel(m.flute,-.018,.018,0,1,.022);
+    panel(m.flute,-1,1,.787,.802,.018);
+    for(const sign of [-1,1]) {
+      panel(m.flute,sign*.976,sign,0,1,.012);
+      for(let j=0;j<3;j++) {
+        const t=.087+j*.061;
+        panel(m.joint,sign*.103,sign*.77,t,t+.036,.022);
+        panel(m.rim,sign*.103,sign*.77,t+.036,t+.047,.029);
+      }
+    }
+  }
+  turned(batch,m.rim,x,z,[[16.13,.113],[16.70,.094],[16.83,.052],[20,.024],[20,0]],12);
+}
+
 function lightTower(batch,ground,wall,ring,m) {
   const [x,z]=center(ring);
-  // Four shallow octagonal courses retain the surveyed outline at the bottom.
+  // Keep the four existing walk surfaces in sync with their visible risers.
   for(let i=0;i<4;i++) {
     const face=scaled(ring,x,z,1-i*.047),y=.05+i*.155;
     for(let j=0;j<face.length;j++) {
-      const w=wall(face[j],face[(j+1)%face.length]);w.panel(m.step,0,w.length,y,y+.155);
+      const w=wall(face[j],face[(j+1)%face.length]);
+      w.panel(m.base,0,w.length,y,y+.128);
+      w.panel(m.rimStone,0,w.length,y+.128,y+.155);
     }
     ground.floor(m.step,face,y+.155);
   }
-  const shaft=scaled(ring,x,z,.18);
+  compass(batch,ring,x,z,m);
+  const outline=r=>scaled(ring,x,z,r);
+  tier(batch,m.base,outline(.266),outline(.266),.67,1.17);
+  tier(batch,m.rimStone,outline(.266),outline(.256),1.17,1.22);
+  tier(batch,m.base,outline(.204),outline(.204),1.22,1.59);
+  tier(batch,m.rimStone,outline(.204),outline(.181),1.59,1.67);
+  const shaft=outline(.172);
   if (THREE.ShapeUtils.area(shaft.map(([u,v])=>new THREE.Vector2(u,v)))>0) shaft.reverse();
-  tier(batch,m.base,scaled(ring,x,z,.266),scaled(ring,x,z,.266),.67,1.22);
-  tier(batch,m.stone,scaled(ring,x,z,.212),scaled(ring,x,z,.205),1.22,1.67);
-  tier(batch,m.stone,shaft,shaft,1.67,6.87);
-  // Fluting and horizontal joints on the eight tall granite faces.
+  // Six courses of ribbed grey granite with recessed dark joints.
+  tier(batch,m.joint,shaft,shaft,1.67,6.32);
   for(let i=0;i<shaft.length;i++) {
     const w=wall(shaft[i],shaft[(i+1)%shaft.length]);
-    for(let j=1;j<10;j++) w.panel(m.joint,w.length*j/10-.009,w.length*j/10+.009,1.70,6.84,.012);
-    for(let j=1;j<6;j++) w.panel(m.joint,0,w.length,1.67+j*.87,1.69+j*.87,.014);
+    for(let j=0;j<6;j++) {
+      const y=1.67+j*.775;
+      w.box(m.stone,.008,w.length-.008,y+.008,y+.767,-.012,.026);
+    }
+    for(let j=1;j<5;j++){
+      const u=w.length*j/5;
+      w.panel(m.base,u-.009,u+.009,1.68,6.31,.031);
+    }
   }
-  turned(batch,m.metal,x,z,[[6.80,1.21],[7.02,1.18],[7.12,.88],[7.30,.77],[7.38,.65],
-    [11.0,.61],[11.10,.78],[11.26,.79],[11.35,.65],[11.9,.63],[12.05,.73]],20);
-  for(let i=0;i<10;i++){
-    const a=i*Math.PI/5;
-    turned(batch,m.flute,x+.608*Math.cos(a),z+.608*Math.sin(a),[[7.36,.092],[11.05,.085]],7);
+  beacon(batch,wall,x,z,m);
+}
+
+// Alternating bays above the platforms. The pale soffit follows the ribs,
+// while the thin folded eaves hide the ends of the darker outer sheets.
+function shelter(batch,w,m) {
+  const arc=(u,t,r)=>w.point(u,2.61+(.83+r)*Math.cos(t), (1.27+r)*Math.sin(t));
+  const span=(mat,u,v,r,s,a,b)=>batch.quad(mat,arc(u,a,r),arc(v,a,s),arc(v,b,s),arc(u,b,r));
+  const posts=[1,7,13,19];
+  for(let j=0;j<16;j++) {
+    const a=(j/16-.5)*Math.PI, b=a+Math.PI/16;
+    span(m.soffit,0,20,0,0,a,b);
+    for(let i=0;i<10;i++)span(i%2?m.flute:m.metal,i*2,i*2+2,.08,.08,a,b);
+    // The structural ribs land on the posts. Intermediate ribs subdivide
+    // the three main spans, and the two end ribs close the roof section.
+    for(const station of [0,1,3,5,7,9,11,13,15,17,19,20]) {
+      const half=posts.includes(station) ? .085 : .046;
+      const u=Math.max(0,station-half),v=Math.min(20,station+half);
+      span(m.flute,u,v,-.102,-.102,a,b);
+      span(m.flute,u,u,-.102,u===0 ? .08 : 0,a,b);
+      span(m.flute,v,v,-.102,v===20 ? .08 : 0,a,b);
+    }
   }
-  // Four open, flared supports surround the lamp beneath its square hood.
-  const square=(r,y)=>Array.from({length:4},(_,i)=>{
-    const angle=.174+Math.PI/4+i*Math.PI/2;
-    return [x+r*Math.cos(angle),y,z+r*Math.sin(angle)];
-  });
-  const lower=square(.52,12),upper=square(1.62,14.95);
-  for(let i=0;i<4;i++) {
-    const leg=(p,w)=>[[p[0]-w,p[2]-w],[p[0]+w,p[2]-w],[p[0]+w,p[2]+w],[p[0]-w,p[2]+w]];
-    tier(batch,m.metal,leg(lower[i],.16),leg(upper[i],.23),12,14.95);
+  for(const sign of [-1,1]) {
+    const edge=sign*1.26;
+    w.box(m.rim,0,20,2.58,2.70,edge-.10,edge+.10);
   }
-  turned(batch,m.lens,x,z,[[14.25,.13],[14.45,.49],[14.93,.52]],16);
-  const hood=r=>square(r,0).map(([u,,v])=>[u,v]);
-  tier(batch,m.base,hood(1.74),hood(1.74),14.92,15.19);
-  tier(batch,m.metal,hood(1.77),hood(2.70),15.19,16.62);
-  tier(batch,m.rim,hood(2.74),hood(2.74),16.62,16.79);
-  turned(batch,m.flute,x,z,[[16.79,.085],[17.17,.08],[20.0,.047]],10);
+  w.box(m.flute,0,20,3.19,3.45,-.092,.092);
+  for(const u of posts) {
+    w.box(m.flute,u-.06,u+.06,.15,3.22,-.08,.08);
+    w.box(m.metal,u-.11,u+.11,3.08,3.22,-.14,.14);
+  }
 }
 
 export function buildHarryBridgesPlaza(batch,ground,wall,solid) {
-  const m={step:solid('#71716d'),base:solid('#676961'),stone:solid('#a2a19a'),
-    joint:solid('#706e66'),metal:solid('#b2b0a5',.40),flute:solid('#858982',.46),
-    lens:solid('#dadccc'),rim:solid('#9a9d91',.40)};
+  const grain=new THREE.TextureLoader().load(new URL('./textures/bocce-terrace-stone.webp',import.meta.url).href);
+  grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
+  grain.colorSpace=THREE.SRGBColorSpace;
+  grain.repeat.setScalar(1.45);
+  grain.anisotropy=4;
+  function granite(tint,vertical=false) {
+    const mat=solid(tint);
+    mat.map=grain;
+    if(vertical) {
+      mat.userData.wallTiling=true;
+      mat.userData.wallBasis=[1.19,.76];
+    } else mat.userData.groundTiling=true;
+    // The shared aggregate sample is mid-grey in sRGB. Compensate in linear space.
+    mat.color.multiplyScalar(4);
+    return mat;
+  }
+  const m={
+    step:granite('#77746f'),light:granite('#c7c3ba'),inlay:granite('#494846'),
+    base:granite('#686562',true),stone:granite('#ada9a2',true),rimStone:solid('#89867d'),
+    joint:solid('#373837'),metal:solid('#b2b0a5',.40),flute:solid('#777974',.46),
+    soffit:solid('#c7c5bb'),rim:solid('#d7d7cd',.36),
+  };
   m.stone.emissive.set('#7e7c75');m.stone.emissiveIntensity=.42;
   m.flute.emissive.set('#555c57');m.flute.emissiveIntensity=.35;
   m.metal.emissive.set('#605e54');m.metal.emissiveIntensity=.30;
   ground.floor(plazaPavement(solid),island,.05);
   for(const ring of towers) lightTower(batch,ground,wall,ring,m);
-  // Barrel-vaulted shelters follow the long edge of each mapped streetcar stop.
-  const roof=solid('#919a96',.50);
   for(const ring of platforms) {
     const [x,z]=center(ring);
     ground.floor(m.step,ring,.15);
-    const w=wall([x-10*.985,z-10*.174],[x+10*.985,z+10*.174]);
-    for(const u of [1,7,13,19]) w.box(m.flute,u-.06,u+.06,.15,2.73,-.08,.08);
-    for(let bay=0;bay<10;bay++) for(let j=0;j<14;j++) {
-      const lip=k=>{const a=(k/14-.5)*Math.PI;return [Math.sin(a)*1.35,2.34+Math.cos(a)*.70];};
-      const [d,h]=lip(j),[e,v]=lip(j+1);
-      const u=bay*2;
-      batch.quad(bay%2?m.flute:roof,w.point(u,h,d),w.point(u+2,h,d),w.point(u+2,v,e),w.point(u,v,e));
-    }
+    shelter(batch,wall([x-10*.985,z-10*.174],[x+10*.985,z+10*.174]),m);
   }
 }
