@@ -133,6 +133,30 @@ export function brief(fixed, { round, votes, total, id, now, alone = false }) {
       '',
     ].join('\n');
   }
+  if (fixed.detail) {
+    return [
+      `# Chat pick: ${fixed.title}`,
+      '',
+      `- Picked by: ${by}`,
+      `- Written: ${new Date(now).toISOString()}`,
+      `- Source: chat (scoreboard idea ${id})`,
+      '',
+      'This brief was put together by code from a fixed list of places. None of its words were typed by anyone in chat.',
+      '',
+      '## Build',
+      '',
+      `${fixed.title}${fixed.interior ? ', meaning the public inside of it' : ''}: refine what is already there so that it is closer to the reference photos. Nothing new is asked for.`,
+      '',
+      '## Limits',
+      '',
+      '1. Stay inside the fixed map border. Do not extend the map.',
+      '2. Delete nothing. Do not remove anything that is already there; refine what is.',
+      '3. Add no new permanent fixtures (benches, statues, buildings, street furniture).',
+      "4. Add no text: no words, names, numbers or messages on signs, walls or anything else.",
+      '5. No real people, no logos, no brands.',
+      '',
+    ].join('\n');
+  }
   const where = fixed.where || 'somewhere along the walk, where it suits';
   return [
     `# Chat pick: ${fixed.title}`,

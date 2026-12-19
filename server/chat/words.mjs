@@ -183,6 +183,7 @@ export const SF_PLACES = [
   { name: 'Broadway', at: 'at Broadway', re: /\bbroadway\b/ },
   ...[1, 3, 5, 7, 9, 17, 23, 29, 31, 35, 39].map((n) => ({ name: `Pier ${n}`, at: `at Pier ${n}`, re: new RegExp(`\\bpier ?${n}\\b`) })),
   { name: 'Embarcadero', at: 'along the Embarcadero', re: /\b(?:the )?embarcadero\b|\b(?:the )?promenade\b|\b(?:the )?waterfront\b|\b(?:the )?boardwalk\b/ },
+  { name: 'Rincon Park', at: 'in Rincon Park', re: /\brincon park\b|\bcupid'?s span\b/ },
 ];
 
 /**
@@ -209,6 +210,7 @@ export const NORFOLK_PLACES = [
   { name: 'Granby Street', at: 'on Granby Street', re: /\bgranby(?: st(?:reet)?)?\b/ },
   { name: 'Boush Street', at: 'on Boush Street', re: /\bboush(?: st(?:reet)?)?\b/ },
   { name: 'Downtown Norfolk', at: 'in downtown Norfolk', re: /\bdowntown(?: norfolk)?\b|\bnorfolk\b/ },
+  { name: 'Waterside District', at: 'in the Waterside District', re: /\b(?:the )?waterside(?: district)?\b/ },
 ];
 
 /** Where on the map: San Francisco's, or Norfolk's (CITY). */
@@ -274,6 +276,28 @@ export const FILLER = new Set(
     .split(/\s+/)
     .filter(Boolean),
 );
+
+/**
+ * Asking for more detail on something that's already there, rather than for something new: the words
+ * that say so (DETAIL_ASKS), and the few others such a request can have in it besides a place and the
+ * words of asking (DETAIL_WORDS). ideas.mjs: detail.
+ */
+export const DETAIL_ASKS =
+  /\b(?:details?|detailed|detailing|polish(?:es|ed|ing)?|refin(?:e|es|ed|ing|ements?)|fidelity|finish(?:es|ing)? touch(?:es)?|more realistic|life ?like|truer to life)\b/i;
+export const DETAIL_WORDS = new Set(
+  `detail details detailed detailing polish polished polishing refine refined refining refinement fidelity finish finishes finishing
+   touch touches realistic life like lifelike truer true accuracy accurate look looks looking match matches matching real reference
+   references photo photos photograph photographs picture pictures work working improve improved improving improvement improvements
+   upgrade upgraded upgrading enhance enhanced enhancing enhancement better nicer texture textures lighting shadows shadow geometry
+   model models modelling modeling rendering render quality visual visuals appearance exterior facade facade facades front outside
+   use uses used architecture architectural features feature focus attention spend time pass`
+    .split(/\s+/)
+    .filter(Boolean),
+);
+/** The inside of a landmark that's open to the public, as chat says it. */
+export const INTERIOR = /\b(?:interiors?|inside|indoors)\b/;
+/** Which of the places have an inside the walk can show: a public landmark, never the building the walk begins in. */
+export const INTERIORS = new Set(['Ferry Building', 'Exploratorium', 'Aquarium', 'Cruise Terminal', 'Scope Arena', 'Chrysler Hall']);
 
 // ------------------------------------------------------------------ the rules a winner is held to
 

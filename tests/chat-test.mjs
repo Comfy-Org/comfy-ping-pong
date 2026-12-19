@@ -2584,6 +2584,78 @@ if (!skip.includes('wire')) {
   check(`[wire] no key or token is written in the code`, !/sk-[A-Za-z0-9]{8,}|Bearer [A-Za-z0-9]{12,}|oauth:[a-z0-9]{10,}/.test(src));
 }
 
+// ------------------------------------------------------------------ [detail] more detail on what's already there
+
+if (!skip.includes('detail')) {
+  const DETAIL = [
+    ['Work on the details on the interior of the ferry building', 'Add more detail to the Ferry Building interior'],
+    ['add more detail to the ferry building interior', 'Add more detail to the Ferry Building interior'],
+    ['can we get more details inside the ferry building?', 'Add more detail to the Ferry Building interior'],
+    ['Add more detail to the Ferry Building', 'Add more detail to the Ferry Building'],
+    ['the ferry building could use more detail', 'Add more detail to the Ferry Building'],
+    ['refine the ferry building, make it look like the photos', 'Add more detail to the Ferry Building'],
+    ['polish the bocce courts', 'Add more detail to the Bocce courts'],
+    ['more detail on the embarcadero please', 'Add more detail to the Embarcadero'],
+    ['add more details to pier 39', 'Add more detail to Pier 39'],
+    ['add more detail to rincon park', 'Add more detail to Rincon Park'],
+    ['improve the details of the clock tower', 'Add more detail to the Ferry Building'],
+  ];
+  const read = DETAIL.map(([t, want]) => [t, want, present(t)]);
+  check("[detail] asking for more detail, polish or refinement on a landmark or place that's already there is an idea in fixed words, inside a public landmark too: \"Work on the details on the interior of the ferry building\" is \"Add more detail to the Ferry Building interior\"", read.every(([t, want, s]) => s.title === want && s.canon?.detail === true && s.key === want.replace(/^Add more detail to (?:the )?/, 'detail@') && !s.review && !s.unsaid && fixed(t)?.key === s.key), J(read.map(([t, want, s]) => [t, s.title ?? s.review ?? s.unsaid, want])));
+  check('[detail] and what goes on the screen is only those words: no number, no address, nothing of upstairs', read.every(([, , s]) => !/\d/.test(s.title.replace(/\bPier \d+\b/, '')) && !addressed(s.title) && !upstairs(s.title)));
+  const held = [
+    ['add a bench at the Ferry Building', /permanent fixture \(bench\)/],
+    ['add more detail to the ferry building and a bench', /permanent fixture \(bench\)/],
+    ['add more detail to the ferry building office interior', /upstairs/],
+    ['more detail on the 17th floor', /upstairs/],
+    ['detail the elevator', /upstairs/],
+    ['add more detail to the golden gate bridge', /off the map/],
+    ['remove the details from the ferry building', /taken away/],
+    ['put a sign with more detail on the ferry building', /words on a sign/],
+  ];
+  check("[detail] what's still Matt's is still his: a permanent fixture (even asked for as detail), the office or anything upstairs, somewhere off the map, taking something away, words on a sign", held.every(([t, why]) => why.test(present(t).review ?? '') && !present(t).canon), J(held.map(([t]) => [t, present(t).review ?? present(t).title ?? present(t).unsaid])));
+  const unsaid = ['add more detail to the benches at the ferry building', 'add more detail to 201 spear', 'add more detail to the lobby interior', 'add more details to one market plaza', 'add a statue with more detail at the ferry building', 'add more detail to the interior of pier 7', 'more details', 'add more detail to the ferry building and pier 39', 'make the ferry building details spell our names'];
+  check('[detail] and one with a door number, the lobby or the building the walk begins in, a new statue, the inside of a pier, no place, two places, or words on something, has no fixed words: it isn\'t taken for one', unsaid.every((t) => !present(t).canon?.detail && present(t).title !== 'Add more detail to Spear St'), J(unsaid.map((t) => [t, present(t).title ?? present(t).review ?? present(t).unsaid])));
+  check('[detail] a thing to add at a place is still that thing, not detail: "a ferry at the ferry building", "add seagulls at Pier 7"', present('a ferry at the ferry building').key === 'ferry@Ferry Building' && present('add seagulls at Pier 7').key === 'seagull@Pier 7');
+  check("[detail] and it's never the same idea as a thing to add at the same place", similar(tokens('Work on the details on the interior of the ferry building'), tokens('a ferry at the ferry building')) === 0 && similar(tokens('add more detail to the ferry building'), tokens('add seagulls at the ferry building')) === 0 && similar(tokens('add more detail to the ferry building'), tokens('polish the ferry building')) === 1);
+
+  // The service, start to finish.
+  {
+    const state = folder('detail');
+    const out = folder('detail-out');
+    const svc = new Service({ ask: standIn(), state, out: [out], vote: { ...VOTE, every: 100, length: 60, result: 20, least: 2 }, cap: 3, fresh: true, built: {} });
+    let t = Date.UTC(2026, 11, 19, 12);
+    svc.tick(t);
+    const hear = (user, text) => svc.hear({ user, text, time: (t += 1000) });
+    const ferry = await hear('matt-chat', 'Work on the details on the interior of the ferry building');
+    const again = await hear('second', 'add more details inside the ferry building');
+    const outside = await hear('third', 'Add more detail to the Ferry Building');
+    const bench = await hear('fourth', 'add a bench at the Ferry Building');
+    const office = await hear('fifth', 'add more detail to the ferry building office interior');
+    svc.write(t, true);
+    const waiting = existsSync(path.join(state, FILES.review)) ? JSON.parse(readFileSync(path.join(state, FILES.review), 'utf8')).waiting : [];
+    check('[detail] the service takes it: on the board in fixed words, said again in other words it\'s the same idea, and the outside is its own', ferry.type === 'accept' && again.type === 'accept' && again.merged && outside.type === 'accept' && !outside.merged && J(svc.board.open.map((i) => i.title).sort()) === J(['Add more detail to the Ferry Building', 'Add more detail to the Ferry Building interior']), J([ferry.type, again.type, again.merged, outside.type, svc.board.open.map((i) => i.title)]));
+    check("[detail] and only the bench and the office are on Matt's list (needs-matt.json)", bench.type === 'review' && office.type === 'review' && waiting.length === 2 && !waiting.some((w) => /details on the interior/.test(w.text ?? '')), J(waiting.map((w) => [w.text, w.why])));
+    const page = readFileSync(path.join(out, 'ideas.json'), 'utf8');
+    check("[detail] the page is given the fixed words, and nothing that was typed", /Add more detail to the Ferry Building interior|More detail for the Ferry Building interior/.test(page) && !/Work on the details|inside the ferry/i.test(page), page.slice(0, 300));
+    // Picked with no vote or by one, it's written up from its fixed words.
+    const idea = svc.board.open.find((i) => i.title === 'Add more detail to the Ferry Building interior');
+    const verdict = await checkWinner(idea, standIn());
+    const text = verdict.pass ? brief(verdict.fixed, { round: 1, votes: 2, total: 3, id: idea.id, now: t }) : '';
+    check("[detail] if it's picked, it passes the winner's checks and is written up as a brief from its fixed words: refine what's there, add nothing new, delete nothing", verdict.pass && /^# Chat pick: Add more detail to the Ferry Building interior$/m.test(text) && /refine what is already there/.test(text) && /Add no new permanent fixtures/.test(text) && /Delete nothing/.test(text) && !/Work on|inside the ferry/i.test(text) && !addressed(text), J({ reasons: verdict.reasons, text: text.slice(0, 200) }));
+    svc.clear();
+  }
+
+  // Norfolk, whose chat service runs with STREAM_CITY=norfolk.
+  const nf = spawnSync(process.execPath, ['--input-type=module', '-e', "const { present } = await import(process.argv[1] + '/server/chat/ideas.mjs'); console.log(JSON.stringify(['Add more details to Scope Arena', 'add more detail to the scope arena interior', 'Work on the details inside Chrysler Hall', 'polish Scope Plaza', 'refine Granby Street', 'more detail downtown', 'add a bench at Scope Arena', 'add more detail to the ferry building', 'add more detail to Scope Arena office'].map((t) => [t, present(t)])));", ROOT], { env: { ...process.env, STREAM_CITY: 'norfolk' }, encoding: 'utf8' });
+  let nfr = [];
+  try { nfr = JSON.parse(nf.stdout); } catch {}
+  const n = Object.fromEntries(nfr);
+  const want = { 'Add more details to Scope Arena': 'Add more detail to Scope Arena', 'add more detail to the scope arena interior': 'Add more detail to Scope Arena interior', 'Work on the details inside Chrysler Hall': 'Add more detail to Chrysler Hall interior', 'polish Scope Plaza': 'Add more detail to Scope Plaza', 'refine Granby Street': 'Add more detail to Granby Street', 'more detail downtown': 'Add more detail to Downtown Norfolk' };
+  check("[detail] Norfolk's places too, with STREAM_CITY=norfolk: Scope Arena and its interior, Chrysler Hall interior, Scope Plaza, Granby Street, Downtown Norfolk", Object.keys(want).length > 0 && Object.entries(want).every(([t, title]) => n[t]?.title === title && n[t]?.canon?.detail === true), nf.stderr.slice(0, 300) + J(nfr.map(([t, s]) => [t, s.title ?? s.review ?? s.unsaid])));
+  check("[detail] and in Norfolk too a bench is Matt's, the office is upstairs, and San Francisco's Ferry Building is off the map", /permanent fixture \(bench\)/.test(n['add a bench at Scope Arena']?.review ?? '') && /upstairs/.test(n['add more detail to Scope Arena office']?.review ?? '') && /off the map/.test(n['add more detail to the ferry building']?.review ?? ''), J(nfr.slice(6).map(([t, s]) => [t, s.review ?? s.title ?? s.unsaid])));
+}
+
 rmSync(tmp, { recursive: true, force: true });
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exitCode = 1;
