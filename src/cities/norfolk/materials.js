@@ -69,7 +69,7 @@ function grain(g, w, h, amplitude) {
 export const PAVER = 0.31;
 const clay = ['#ad8166', '#bf9175', '#ae8069', '#b88b71', '#c4997d', '#b88d76'];
 let paving;
-export function plaza() {
+function plazaBrick() {
   if (!paving) {
     paving = canvasMap(512, 512, (g, w, h) => {
       g.fillStyle = '#694e45';
@@ -93,7 +93,38 @@ export function plaza() {
     paving.wrapS = paving.wrapT = THREE.RepeatWrapping;
     paving.anisotropy = 8;
   }
-  return ground('#ffffff', { map: paving });
+  return paving;
+}
+export const plaza = () => ground('#ffffff', { map: plazaBrick() });
+/** Raised stair landings share the plaza brick but take a normal depth test. */
+export const landingBrick = () => standard({ map: plazaBrick(), roughness: 1 });
+
+/** A sawn slab from back to front, wrapping over the bullnose and down the
+ * recessed riser. The section in Podium.js uses these same fractions. */
+let stairSlab;
+export function stairStone() {
+  if (!stairSlab) {
+    stairSlab = canvasMap(512, 256, (g, w, h) => {
+      const finish = g.createLinearGradient(0, 0, 0, h);
+      for (const [at, color] of [
+        [0, '#a99d8d'], [0.09, '#cfc9bb'], [0.59, '#dbd7cd'],
+        [0.63, '#f1ede3'], [0.72, '#e3d3bb'], [0.76, '#555657'],
+        [0.82, '#8a7152'], [0.92, '#bdb8ac'], [1, '#a99d8d'],
+      ]) finish.addColorStop(at, color);
+      g.fillStyle = finish;
+      g.fillRect(0, 0, w, h);
+      // Flush traction strip and a narrow control joint between adjacent slabs.
+      g.fillStyle = '#555657';
+      g.fillRect(0, 0.47 * h, w, 0.054 * h);
+      g.fillRect(0, 0, 3, h);
+      g.fillStyle = '#f1ede3';
+      g.fillRect(3, 0, 1, h);
+      grain(g, w, h, 38);
+    });
+    stairSlab.wrapS = THREE.RepeatWrapping;
+    stairSlab.anisotropy = 8;
+  }
+  return standard({ map: stairSlab, roughness: 0.87 });
 }
 
 /**
