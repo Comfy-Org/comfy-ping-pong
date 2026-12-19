@@ -8,7 +8,8 @@ import { boulevards } from './Boulevards.js';
 import { Shadows } from './Shadows.js';
 import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
-import { addMonticelloTower, addFrontage, distantFront, facesPlaza, supportRoof, wallTones } from './landmarks/Frontage.js';
+import { addSkyline } from './landmarks/Skyline.js';
+import { addFrontage, distantFront, facesPlaza, supportRoof, wallTones } from './landmarks/Frontage.js';
 import { Brambleton, brambletonGround } from './landmarks/Brambleton.js';
 import { Granby } from './landmarks/Granby.js';
 import { buildScopeArena } from './landmarks/ScopeArena.js';
@@ -301,11 +302,7 @@ export class Ground {
           if (length > 4) shadows.pad((x + u) / 2, STREET, (z + v) / 2, length, 0.16, Math.atan2(z - v, u - x), 2.5);
         }
       }
-      if (brambleton.add(b)) continue;
-      if (b.id === 833942976 && b.ring.length === 4) {
-        addMonticelloTower(mass, b);
-        continue;
-      }
+      if (brambleton.add(b) || addSkyline(mass, b)) continue;
       const tones = b.use === 'parking' ? T.parking : ['school', 'university', 'church', 'fire_station'].includes(b.kind) || b.use === 'post_office' ? T.civic : (T[b.kind] ?? T.plain);
       // (A roof with nothing under it, a canopy, is its slab alone.)
       const base = b.kind === 'roof' ? Math.max(b.base, b.top - 0.6) : b.base;

@@ -59,6 +59,11 @@ const chance = (id) => (Math.imul(id ^ (id >>> 15), 2654435761) >>> 0) / 4294967
  * a little more for a big one, and a little either way by its id so a row of them isn't one height.
  */
 function heightOf(b, area) {
+  // The kept heights for these three are estimates from level counts.
+  // Architectural heights include the glazed crowns and mechanical floors.
+  if (b.id === 833942976) return 91; // 440 Monticello, Skyscraper Center
+  if (b.id === 408722029) return 49.5; // 500 Boush, SKYDB
+  if (b.id === 407402081) return 31.2; // Rotunda, including the added penthouse
   if (b.h > 0) return b.h;
   // Estimate the untagged Granby roof heights from the visible storeys.
   if (b.id === 407402022) return 31.8; // The James, nine storeys at Freemason

@@ -52,59 +52,6 @@ export function edge(mass, a, b) {
   return { ...frame, band };
 }
 
-/** 440 Monticello. The long stone base, recessed curtain wall and taller
- * end facing Monticello share one skewed footprint at Charlotte Street. */
-export function addMonticelloTower(mass, { ring, top }) {
-  const [ne, se, sw, nw] = ring;
-  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-  const at = (u, v) => mix(mix(nw, ne, u), mix(sw, se, u), v);
-  function wing(left, back, right, front, base, height, floors, glass) {
-    const outline = [at(left, back), at(right, back), at(right, front), at(left, front)];
-    const storey = (height - base - 0.9) / floors;
-    mass.block(outline, { base, top: height, tone: glass ? tones.recess : tones.cornice, roof: tones.roofs[1] });
-    for (let i = 0; i < 4; i++) {
-      const { point, band, length } = edge(mass, outline[i], outline[(i + 1) % 4]);
-      const bays = Math.round(length / (glass ? 2.4 : 4.9));
-      const pitch = length / bays;
-      for (let j = 0; j < bays; j++) {
-        const x = j * pitch;
-        const half = glass ? 0.065 : 0.42;
-        band(x - half, x + half, base, height - 0.6, glass ? 0.32 : 0.5, glass ? tones.windows[1] : tones.lintel);
-        for (let k = 0; k < floors; k++) {
-          const y = base + k * storey;
-          const a = point(x + half), b = point(x + pitch - half);
-          mass.panel(a, b, y + (glass ? 0.19 : 0.52), y + storey, tones.recess, 0.08, glass ? tones.sky : tones.windows[1]);
-          if (!glass) {
-            const mid = x + pitch / 2;
-            mass.panel(point(mid - 0.07), point(mid + 0.07), y, y + storey, tones.recess, 0.14);
-            mass.panel(a, b, y + 0.39, y + 0.53, tones.shop, 0.13);
-          }
-        }
-      }
-      if (!base && (i === 0 || i === 3)) {
-        // The Charlotte and Monticello entrances sit below projecting hoods.
-        const mid = pitch * Math.floor(bays / 2);
-        band(mid - pitch, mid + pitch, storey - 0.23, storey + 0.08, 2.8, tones.recess);
-        band(mid - pitch, mid + pitch, storey + 0.08, storey + 0.22, 2.95, tones.lintel);
-        for (const side of [-1, 1]) {
-          const centre = mid + side * pitch / 2;
-          const a = point(centre - 1.32), b = point(centre + 1.32);
-          mass.panel(a, b, 0, 3, tones.windows[0], 0.25, tones.sky);
-          mass.panel(a, b, 2.5, 2.64, tones.recess, 0.28);
-          mass.panel(point(centre - 0.07), point(centre + 0.07), 0, 2.5, tones.recess, 0.28);
-        }
-      }
-      band(-0.4, length + 0.4, height - 0.91, height - 0.5, 0.56, tones.recess);
-      band(-1, length + 1, height - 0.5, height, 1.15, tones.lintel);
-    }
-  }
-  const ledge = top * 0.56;
-  wing(0, 0, 1, 1, 0, ledge, 10, false);
-  wing(0.24, 0.12, 0.92, 0.85, ledge, top - 6, 6, true);
-  wing(0.01, 0.23, 0.24, 0.8, ledge, top - 4.8, 7, false);
-  wing(0.015, 0.235, 0.235, 0.795, top - 4.8, top, 1, true);
-}
-
 /** At the edge of the map, a few courses of windows and a roof cap
  * are enough to carry the street wall through to the horizon. */
 export function distantFront(mass, { ring, id, top }) {
@@ -222,6 +169,22 @@ export function addFrontage(mass, building, granbyStreet) {
       if (feature) band(0, length, top - 0.7, top - 0.43, 0.54, tones.lintel);
     }
     if (length < 3.6) continue;
+    // The Bank Street deck stands immediately behind the tower in the
+    // view across the fountain. Carry the precast grid round its corner.
+    if (id === 407973485 && (i === 5 || i === 6)) {
+      for (let k = 1; k < floors; k++) {
+        const y = k * storey;
+        band(0, length, y - 0.22, y + 0.24, 0.28, tones.precast);
+        mass.panel(a, b, y + 1.13, y + 1.22, tones.silver, 0.16);
+      }
+      const n = Math.round(length / 8);
+      for (let j = 0; j <= n; j++) {
+        const u = Math.min(length - 0.33, Math.max(0.33, j * length / n));
+        band(u - 0.33, u + 0.33, 0, top, 0.2, tones.lintel);
+      }
+      band(0, length, top, top + 0.83, 0.36, tones.precast, -0.26);
+      band(-0.45, length + 0.45, top + 0.83, top + 1.04, 0.5, tones.lintel, -0.38);
+    }
     const bays = Math.max(1, Math.round(length / (garage ? 8 : flats || shop || civic ? 3.4 : 4.2)));
     const pitch = length / bays;
     const inset = garage ? 0.05 : civic ? 0.32 : flats || shop ? 0.24 : tower ? 0.035 : 0.13;
