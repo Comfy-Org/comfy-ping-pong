@@ -3,6 +3,7 @@
 // Elevations and furniture positions are estimates from the street photographs.
 import * as THREE from 'three';
 import {pierPoint as xy, pierCoordinates, reflectionBox} from './PierOne.js';
+import {buildPier23Shed} from './PierTransitSheds.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {buildFreightBulkhead, streetLamp} from './PierBulkhead.js';
 import {muniShelter,beam, turned, pierGuardrail} from './WaterfrontFixtures.js';
@@ -63,8 +64,12 @@ export function pier23Zone(x,z) {
   if (u>end-1 && u<join && v>west(u)-2.2 && v<27) return zones[v<curb(u) ? 2 : u < -870 ? 1 : 0];
   return null;
 }
-export const pier23TerrainCut=[p=>pierCoordinates(p[0],p[2])[0]-end,p=>join-pierCoordinates(p[0],p[2])[0],
-  p=>pierCoordinates(p[0],p[2])[1]+43,p=>30-pierCoordinates(p[0],p[2])[1]];
+export const pier23TerrainCuts=[[p=>pierCoordinates(p[0],p[2])[0]-end,p=>join-pierCoordinates(p[0],p[2])[0],
+  p=>pierCoordinates(p[0],p[2])[1]+43,p=>30-pierCoordinates(p[0],p[2])[1]],
+  // Existing water between the Pier 23 quay and the diagonal Pier 27 seawall.
+  [p=>{const [u,v]=pierCoordinates(p[0],p[2]);return -823.74-.0105*(v-74.9)-u;},
+   p=>{const [u,v]=pierCoordinates(p[0],p[2]);return u+905.9+1.073*(v-26.43);},
+   p=>pierCoordinates(p[0],p[2])[1]-30,p=>282-pierCoordinates(p[0],p[2])[1]]];
 
 function pathRing(a,b,width) {
   const [u,v]=a,du=b[0]-u,dv=b[1]-v,len=Math.hypot(du,dv);
@@ -705,12 +710,14 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
     number:23,halfWidth,rollerDoor:true,gateDepth:2.55});
   const shed=[[-780,72.75],[-828.13,72.92],[-830.07,266.01],[-864.99,266.19],[-861.39,67.78],[-861.28,58.35],
     [-858.05,47.22],[-865.45,47.09],[-865.55,23.67],[-868.59,23.68],[-868.8,23.50],[-780,23.15]];
-  batch.floor(m.roof,shed.map(xy),7.64);
-  for(let i=0;i<9;i++){
-    const a=shed[i],b=shed[i+1],edge=wall(xy(a),xy(b));edge.box(m.edge,0,edge.length,.05,7.64,-.12,.02);
-    if(i!==3)continue;
-    for(let s=3;s<edge.length-4;s+=8.4)edge.panel(m.iron,s,s+5.8,.18,4.85,.033);
+  // The low roof only covers the shared bulkhead connector and café-side wing.
+  batch.floor(m.roof,[shed[0],shed[1],[-827.63,23.27],shed[11]].map(xy),7.64);
+  batch.floor(m.roof,[shed[4],shed[5],shed[6],shed[7],shed[8],[-860.58,23.55]].map(xy),7.64);
+  for(const i of [0,4,5,6,7,8]){
+    const edge=wall(xy(shed[i]),xy(shed[i+1]));
+    edge.box(m.edge,0,edge.length,.05,7.64,-.12,.02);
   }
+  buildPier23Shed(batch,wall,shed,solid);
   buildCafe(batch,ground,wall,solid,parent,m,buildings,project);
   beerGarden(batch,ground,wall,solid,m);
   // The artwork carries across the freight frontage. Its bearings use the

@@ -7,7 +7,7 @@ import { allowFootprint } from './WalkableFootprint.js';
 import { buildFreightBulkhead, streetLamp, curbLantern } from './PierBulkhead.js';
 import { beam, turned, pierGuardrail, bikeHoop } from './WaterfrontFixtures.js';
 import { StreetReflections } from './StreetReflections.js';
-import { buildPier19Shed } from './Pier19Shed.js';
+import { buildPier19Shed } from './PierTransitSheds.js';
 import { makeCar } from './Cars.js';
 import { palmMedianPaving } from './WaterfrontPalms.js';
 
