@@ -16,6 +16,7 @@ import {pedestrianDoor,entranceLantern,entranceObstacles,entranceFixtures,sidewa
 import {buildNorthPointMedian} from './NorthPointMedian.js';
 import {allowAlcatrazLanding,buildAlcatrazLanding,landingZone} from './AlcatrazLanding.js';
 import landing from './AlcatrazLandingPlan.json';
+import { buildPier35Shed } from './Pier35Shed.js';
 import {shedMaterials,freightWall,freightRoof} from './PierFreightShed.js';
 import plazaPlan from './CruisePlazaPlan.json';
 import {allowBayStop,buildBayStop,bayStopZone} from './BayStreetStop.js';
@@ -441,7 +442,7 @@ function pier35Sash(w,m,glass,left,right,bottom,top,lower){
   w.box(m.lip,a,b,bottom-.079,bottom-.033,-.01,.056);
 }
 
-function buildPier35(batch,ground,wall,parent,m,glass,concrete){
+function buildPier35(batch,ground,wall,parent,m,glass,concrete,solid){
   const at=(s,d)=>xy(site35(s,d));
   const face=wall(at(0,0),at(1,0));
   pavilion(batch,face,parent,m,35,glass);
@@ -484,19 +485,8 @@ function buildPier35(batch,ground,wall,parent,m,glass,concrete){
   const apron=[north35,south35,[south35[0],south35[1]-.12],[north35[0],north35[1]-.12]];
   ground.floor(concrete,apron.map(xy),.055);
   ground.floor(concrete,portico35.map(xy),.057);
-  // The three-gabled transit shed runs diagonally out from the back of the street building.
-  const outer=pier35Ring[1],inner=pier35Ring[2];
-  const near=[pier35Ring[9],pier35Ring[3]].map(xy),far=[outer,inner].map(xy);
-  const section=[[0,8.2],[.16,10.5],[.32,8.2],[.32,11.3],[.5,14.1],[.68,11.3],[.68,8.2],[.84,10.5],[1,8.2]];
-  const point=(ends,t,h)=>[ends[0][0]+t*(ends[1][0]-ends[0][0]),h,ends[0][1]+t*(ends[1][1]-ends[0][1])];
-  for(let i=1;i<section.length;i++){
-    const [a,h]=section[i-1],[b,k]=section[i];
-    batch.quad(m.roof,point(near,a,h),point(near,b,k),point(far,b,k),point(far,a,h));
-    if(a!==b)batch.quad(m.stucco,point(far,a,.04),point(far,b,.04),point(far,b,k),point(far,a,h));
-  }
-  for(let side=0;side<2;side++){
-    const run=wall(near[side],far[side]);run.box(m.stucco,0,run.length,.04,8.20,-.07,.07);
-  }
+  buildPier35Shed(batch,wall,parent,solid,[pier35Ring[9],pier35Ring[3]].map(xy),
+    [pier35Ring[1],pier35Ring[2]].map(xy));
 }
 
 // Surveyed curb vertices at the Pier 33 entrance. Intersect the offset edges
@@ -755,7 +745,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     }
   }
   quayWindows(wall(xy(shed31[2]),xy(shed31[3])),glass33);
-  buildPier35(batch,ground,wall,parent,m,glass33,concrete);
+  buildPier35(batch,ground,wall,parent,m,glass33,concrete,solid);
   glass33.finish(parent,'Pier 33 and 35 bulkhead glazing');
   const shed=shedMaterials(solid);
   const yardGlass=new CurtainWallGlazing([reflectionBox(plazaPlan.terminal.map(xy),12.5)],{steelSash:true});
