@@ -6,14 +6,16 @@ import { BEARING, WALK, toward } from './frame.js';
 import { plan, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
+import { addFrontage, facesPlaza } from './landmarks/Frontage.js';
 import { buildScopeArena } from './landmarks/ScopeArena.js';
 import { buildChryslerHall } from './landmarks/ChryslerHall.js';
+import { buildScopePlaza } from './landmarks/ScopePlaza.js';
 import { buildTrees } from './props/Trees.js';
 import { chart } from './chart.js';
 import { STOPS } from './tour.js';
 
 /**
- * Norfolk at street level: Scope Plaza and downtown round it, on Day 0.
+ * Norfolk at street level: Scope Plaza and downtown round it.
  *
  * It's the game's street, as world/Lobby.js is San Francisco's: the same few things are asked of
  * it (`ready`, `enter`, `leave`, `update`, the lists a walker keeps to, the ground's height and its
@@ -21,19 +23,16 @@ import { STOPS } from './tour.js';
  * character, the edge pegs, the stream's walker and its map. It's still called 'lobby' where the
  * game says which world you're in; here that only means the ground.
  *
- * What's drawn is the map and nothing invented (plan.js: OpenStreetMap's data, kept in the repo):
+ * The scene starts with the map (plan.js: OpenStreetMap's data, kept in the repo):
  *
  *   the ground     pale land; lawns, car parks and the plaza's paving as their outlines; every
  *                  street as a ribbon of asphalt between two kerb lines; sidewalks; crossings
  *   the buildings  each footprint drawn up to its height as a plain block, in a few quiet tones,
  *                  with its edges lined in
- *   the landmarks  Norfolk Scope's arena and Chrysler Hall, made by hand (landmarks/)
+ *   the landmarks  Norfolk Scope's arena and Chrysler Hall, the pool and its gardens, made by hand (landmarks/)
  *   the light      a summer evening's sun from a little north of west, low enough to throw every
  *                  block's shadow across the street; a clear sky, warm toward the sun
  *
- * The ground is flat (Norfolk very nearly is), and all of it but the buildings can be walked on,
- * inside a square that the map data covers (frame.js: WALK). Kerbs to step off, doors to go in by
- * and what's inside them come later: this is the canvas they're built on.
  */
 /**
  * Where the sun is: its compass bearing and how high (degrees). About seven on an evening in June:
@@ -82,9 +81,9 @@ export class Ground {
     return this.laid.zone(x, z);
   }
 
-  /** The ground's height: flat, on Day 0. */
-  groundAt() {
-    return 0;
+  /** The plaza rises at the pool and the entrance to the hall. */
+  groundAt(x, z) {
+    return this.hall?.groundAt(x, z) || this.gardens?.groundAt(x, z) || 0;
   }
 
   surfaceAt() {
@@ -251,7 +250,10 @@ export class Ground {
       const tones = b.use === 'parking' ? T.parking : ['school', 'university', 'church', 'fire_station'].includes(b.kind) || b.use === 'post_office' ? T.civic : (T[b.kind] ?? T.plain);
       // (A roof with nothing under it, a canopy, is its slab alone.)
       const base = b.kind === 'roof' ? Math.max(b.base, b.top - 0.6) : b.base;
-      mass.block(b.ring, { holes: b.holes, base, top: b.top, tone: pick(tones, b.id) });
+      const nearby = facesPlaza(b);
+      const brick = nearby && (b.kind === 'apartments' || b.kind === 'residential' || (b.kind === 'commercial' && b.area < 900));
+      mass.block(b.ring, { holes: b.holes, base, top: b.top, tone: pick(brick ? surface.FRONTAGE.brick : tones, b.id), roof: nearby ? surface.FRONTAGE.roof : null });
+      if (nearby) addFrontage(mass, b);
       n++;
     }
     this._massed = n;
@@ -278,10 +280,15 @@ export class Ground {
       this.hall = buildChryslerHall(hall.ring);
       this.group.add(this.hall.group);
     }
+    this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena);
+    if (this.gardens) {
+      this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands');
+      this.group.add(this.gardens.group);
+    }
   }
 
   _planting() {
-    this.trees = buildTrees(plan.trees);
+    this.trees = buildTrees([...plan.trees, ...(this.gardens?.trees ?? [])]);
     this.group.add(this.trees.group);
   }
 
@@ -293,7 +300,7 @@ export class Ground {
       if (b.kind === 'roof' || !inSquare(b.box)) continue;
       for (const box of strips(b.ring)) if (inSquare(box)) this.colliders.push(box);
     }
-    this.colliders.push(...(this.arena?.colliders ?? []), ...this.trees.colliders);
+    this.colliders.push(...(this.arena?.colliders ?? []), ...(this.gardens?.colliders ?? []), ...this.trees.colliders);
     this._cells = new Map();
     for (const c of this.colliders)
       for (let i = Math.floor(c.minX / CELL); i <= Math.floor(c.maxX / CELL); i++)
@@ -322,6 +329,22 @@ export class Ground {
     for (const c of seen) if (c.maxX > x - reach && c.minX < x + reach && c.maxZ > z - reach && c.minZ < z + reach) this.camBlocks.push(c);
   }
 
+  // Capture the buildings and sky once, before applying the reflections to
+  // glass and water. A single probe avoids an extra scene render every frame.
+  _reflections() {
+    if (!this.gardens || this._probe) return;
+    this._probe = new THREE.WebGLCubeRenderTarget(256, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const camera = new THREE.CubeCamera(0.1, 3000, this._probe);
+    camera.position.copy(this.gardens.surface.position);
+    this.gardens.group.visible = false;
+    camera.update(this.game.renderer, this.group);
+    this.gardens.group.visible = true;
+    const env = this._probe.texture;
+    this.gardens.surface.material = surface.pool(env);
+    this.arena?.reflect(env);
+    this.hall?.reflect(env);
+  }
+
   // ------------------------------------------------------------------ in and out
 
   /** Whatever's showing goes out and Norfolk comes in. (As world/Lobby.js: enter, without a building to have come down from.) */
@@ -333,6 +356,7 @@ export class Ground {
     this._hidden = g.scene.children.filter((c) => c.visible && !keep.has(c));
     for (const c of this._hidden) c.visible = false;
     this.group.visible = true;
+    this._reflections();
     this._far = g.camera.far;
     g.camera.far = Math.max(this._far, 5200);
     g.camera.updateProjectionMatrix();
@@ -388,6 +412,11 @@ export class Ground {
     const g = this.game;
     const w = g.players[g.localSide].walk;
     this._skyMesh.position.copy(g.camera.position);
+    if (this.gardens && (!this._photo || !this._photo.frozen)) {
+      this._time = (this._time ?? 0) + dt;
+      this.gardens.update(this._photo ? 0 : this._time);
+      if (this._photo) this._photo.frozen = true;
+    }
     if (w) this._nearby(w.pos.x, w.pos.z);
     // Shadows where you are; or where a picture's being taken of.
     const f = this._focus;

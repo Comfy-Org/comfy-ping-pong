@@ -11,7 +11,7 @@ const _q = new THREE.Quaternion();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3(1, 1, 1);
 const _up = new THREE.Vector3(0, 1, 0);
-const _dir = new THREE.Vector3();
+
 
 export class Parts {
   constructor() {
@@ -30,19 +30,17 @@ export class Parts {
     return this.add(new THREE.BoxGeometry(w, h, d), x, y + h / 2, z, turn);
   }
 
-  /** A straight member from a to b ([x, y, z] each): `across` wide (round the building) and `deep` (toward it). */
-  strut(a, b, across, deep) {
-    _dir.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-    const len = _dir.length();
-    const g = new THREE.BoxGeometry(across, len, deep);
-    // Its length along the line, its depth turned to face the upright through the line's middle (so every strut of a ring looks the same).
-    const y = _dir.clone().normalize();
-    const out = new THREE.Vector3((a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2);
-    const z = out.sub(y.clone().multiplyScalar(out.dot(y))).normalize();
-    const x = new THREE.Vector3().crossVectors(y, z).normalize();
-    _m.makeBasis(x, y, z).setPosition((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
-    this.list.push(g.applyMatrix4(_m));
-    return this;
+  /** A rectangular pier through [height, width, depth, sideways, outward] sections.
+   * Runs in local +Y. +Z points out from the facade, even on a sloping buttress. */
+  pier(x, z, turn, sections) {
+    const g = new THREE.BoxGeometry(1, 1, 1, 1, sections.length - 1, 1);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const [y, w, d, dx = 0, dz = 0] = sections[Math.round((p.getY(i) + 0.5) * (sections.length - 1))];
+      p.setXYZ(i, dx + w * p.getX(i), y, dz + d * p.getZ(i));
+    }
+    g.computeVertexNormals();
+    return this.add(g, x, 0, z, turn);
   }
 
   get empty() {

@@ -123,6 +123,18 @@ export class Massing {
     this.colour.push(c.r, c.g, c.b);
   }
 
+  /** A coloured rectangle on an outward-facing wall, in metres along
+   * its edge. These share the massing buffer with the wall behind them. */
+  panel(a, b, bottom, top, color, offset) {
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    const nx = dz / len, nz = -dx / len;
+    const tone = _c.set(color);
+    const at = (p, y) => this._corner(p[0] + nx * offset, y, p[1] + nz * offset, nx, 0, nz, tone);
+    at(a, bottom); at(b, top); at(b, bottom);
+    at(a, bottom); at(a, top); at(b, top);
+  }
+
   /**
    * A footprint drawn up from `base` to `top`, in one tone (`roof`: the tone of its top, a little
    * paler unless it's said). `edges`: keep its outline for the lines; a corner counts when the wall

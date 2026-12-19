@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { standard, shared } from '../../world/Materials.js';
+import { standard, shared, phong, basic } from '../../world/Materials.js';
 
 /**
  * Norfolk's surfaces, each named once. Every one of them is a shared material from
@@ -92,11 +92,122 @@ export const TONES = {
 export const concrete = () => standard({ color: '#e9e4d8', roughness: 0.86 });
 /** Concrete in shade: the underside of the dome's rim, the reveal behind a colonnade. */
 export const concreteDeep = () => standard({ color: '#cfc9bb', roughness: 0.9 });
-/** A wall of glass behind the concrete, as plain dark glazing: nothing's seen through it yet. */
-export const glazing = () => standard({ color: '#46586a', roughness: 0.3, metalness: 0.1 });
 /** The dome's own skin, a shade off the concrete that carries it. */
 export const domeSkin = () => standard({ color: '#f1ede3', roughness: 0.8 });
 
 // What grows.
 export const bark = () => standard({ color: '#6d5a48', roughness: 0.95 }, 'instanced');
 export const leaf = () => standard({ color: '#6f9460', roughness: 0.95, flatShading: true }, 'instanced');
+
+/** Recesses between the roof slabs, dark granite at the waterline and the feet of piers. */
+export const granite = () => standard({ color: '#555657', roughness: 0.78 });
+/** Bronze anodized sections around the glazing and entrance doors. */
+export const bronze = () => standard({ color: '#736355', roughness: 0.46, metalness: 0.25 });
+/** The warm light behind the foyer's transoms. */
+export const foyerLight = () => basic({ color: '#ffdfa1' });
+/** The narrow standing seams on the shell. */
+export const seam = () => standard({ color: '#d8d2c5', roughness: 0.77 });
+
+function canvasMap(w, h, draw) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  draw(canvas.getContext('2d'), w, h);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+
+// One repeat behind the mullions. A cooler upper floor, warm light at the
+// gallery edge and a dark ceiling just below the concrete overhang.
+const windows = new Map();
+export function glazing(hall, envMap = null) {
+  if (!windows.has(hall)) {
+    const map = canvasMap(512, 512, (g, w, h) => {
+      const sky = g.createLinearGradient(0, 0, 0, h);
+      for (const [t, color] of [[0, '#233341'], [0.22, '#50718a'], [0.48, '#8bb1bf'], [0.59, '#425967'], [0.62, '#24323e'], [0.9, '#567381'], [1, '#263b47']]) sky.addColorStop(t, color);
+      g.fillStyle = sky;
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 8; i++) {
+        g.fillStyle = i % 3 ? '#aacfd51a' : '#11223333';
+        g.fillRect(i * 64, 0, 64, h);
+      }
+      if (hall) {
+        // Pendant clusters seen through the tall glass.
+        for (let i = -6; i <= 6; i++) {
+          const y = 163 + Math.abs(i) * 6;
+          g.fillStyle = '#463c32';
+          g.fillRect(256 + i * 7, 0, 2, y);
+          g.fillStyle = '#ffe8b8';
+          g.fillRect(254 + i * 7, y, 5, 53 - Math.abs(i) * 7);
+        }
+      }
+      g.fillStyle = '#26333d';
+      g.fillRect(0, 291, w, 23);
+      g.fillStyle = '#eac590';
+      g.fillRect(0, 314, w, 5);
+    });
+    map.wrapS = THREE.RepeatWrapping;
+    windows.set(hall, map);
+  }
+  const map = windows.get(hall);
+  return phong({ map, emissiveMap: map, emissive: '#999999', specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.24 });
+}
+
+/** Spaced capitals on the Hall fascia and over Scope's entrances. */
+const signs = new Map();
+export function lettering(text) {
+  if (!signs.has(text)) {
+    const map = canvasMap(text.length * 112, 160, (g, w, h) => {
+      g.font = 'bold 122px sans-serif';
+      g.textAlign = 'center';
+      g.fillStyle = text === 'SCOPE' ? '#ffefd2' : '#373938';
+      [...text].forEach((c, i) => g.fillText(c, (i + 0.5) * w / text.length, h * 0.78));
+    });
+    signs.set(text, map);
+  }
+  return basic({ map: signs.get(text), alphaTest: 0.4 });
+}
+
+/** Dark aggregate bands set flush into the plaza paving. */
+export const inlay = () => ground('#a99d8d');
+/** The low evergreen beds under the plaza trees. */
+export const planting = () => standard({ color: '#607747', roughness: 1 });
+/** Aerated water at the jets and where the streams land. */
+export const foam = () => standard({ color: '#d5f6fa', emissive: '#74939b', roughness: 0.24 });
+/** Windblown drops over the pool. */
+export const spray = () => shared(THREE.PointsMaterial, { color: '#efffff', size: 0.105, opacity: 0.82, transparent: true, depthWrite: false }, 'points');
+
+/** Small crossing waves. The UVs of the water plane move over this repeating
+ * normal field, so every part of the reflection shimmers at very little cost. */
+let waves;
+export function pool(envMap = null) {
+  if (!waves) {
+    const n = 256;
+    const data = new Uint8Array(n * n * 4);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = i * 2 * Math.PI / n, z = j * 2 * Math.PI / n;
+      const a = 8 * x + 21 * z + 3 * Math.sin(4 * x + z);
+      const b = 13 * x - 7 * z + 2 * Math.cos(6 * z - x);
+      const c = 5 * x + 39 * z + 4 * Math.cos(7 * x - 3 * z);
+      data.set([128 + 15 * Math.cos(a) + 22 * Math.sin(b), 128 + 32 * Math.cos(a) - 16 * Math.sin(b) + 18 * Math.cos(c), 255, 255], 4 * (j * n + i));
+    }
+    waves = new THREE.DataTexture(data, n, n);
+    waves.wrapS = waves.wrapT = THREE.RepeatWrapping;
+    waves.magFilter = THREE.LinearFilter;
+    waves.minFilter = THREE.LinearMipmapLinearFilter;
+    waves.generateMipmaps = waves.needsUpdate = true;
+  }
+  return phong({ color: '#248f9b', specular: '#acd9dc', shininess: 95, normalMap: waves, normalScale: new THREE.Vector2(0.18, 0.18), envMap, combine: THREE.MixOperation, reflectivity: 0.42 });
+}
+
+/** Vertex colours on the blocks facing the plaza. */
+export const FRONTAGE = {
+  windows: ['#506473', '#607582', '#455964', '#71848b'],
+  recess: '#3a444b',
+  cornice: '#b4aa9a',
+  lintel: '#eee9dc',
+  roof: '#9e9a92',
+  brick: ['#b7876b', '#c29881', '#a77b67'],
+};
