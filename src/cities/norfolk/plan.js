@@ -79,10 +79,16 @@ function heightOf(b, area) {
 /** How wide a street is, kerb to kerb (m): as it's tagged, or by its lanes, or by what kind it is. */
 const CAR = { motorway: 11, motorway_link: 6.5, trunk: 11, trunk_link: 6.5, primary: 10.5, primary_link: 6.5, secondary: 9.5, secondary_link: 6, tertiary: 8.5, tertiary_link: 6, residential: 7.5, unclassified: 7, living_street: 6, busway: 7, service: 4.6 };
 const SERVICE = { parking_aisle: 6, driveway: 3.8, alley: 4.2, 'drive-through': 3.4 };
-function roadWidth(s) {
+function laneCount(s, pts) {
+  if (s.lanes) return parseInt(s.lanes, 10);
+  // Two short untagged links would otherwise neck down to half the width
+  // of the adjoining five-lane section of Monticello Avenue.
+  if (s.name === 'Monticello Avenue' && pts.every(([, z]) => z >= -117 && z <= 5)) return 5;
+  return 0;
+}
+function roadWidth(s, lanes) {
   const tagged = parseFloat(s.width);
   if (tagged > 2 && tagged < 40) return tagged;
-  const lanes = parseFloat(s.lanes);
   if (lanes > 0) return Math.max(5, lanes * 3.35 + 0.8);
   return (s.kind === 'service' && SERVICE[s.service]) || CAR[s.kind];
 }
@@ -108,8 +114,10 @@ function read() {
   for (const s of data.streets) {
     if (under(s) || s.p.length < 2) continue;
     const pts = s.p.map(toGame);
-    if (CAR[s.kind]) roads.push({ id: s.id, name: s.name ?? '', kind: s.kind, service: s.service ?? '', pts, width: roadWidth(s), rank: RANK.indexOf(s.kind) });
-    else if (FOOT.has(s.kind) && s.area !== 'yes') {
+    if (CAR[s.kind]) {
+      const lanes = laneCount(s, pts);
+      roads.push({ id: s.id, name: s.name ?? '', kind: s.kind, service: s.service ?? '', pts, width: roadWidth(s, lanes), lanes, oneWay: s.oneway === 'yes', rank: RANK.indexOf(s.kind) });
+    } else if (FOOT.has(s.kind) && s.area !== 'yes') {
       const kind = s.kind === 'steps' ? 'steps' : s.footway === 'crossing' ? 'crossing' : s.footway === 'sidewalk' ? 'sidewalk' : 'path';
       paths.push({ id: s.id, kind, pts, width: kind === 'crossing' ? 3.2 : kind === 'sidewalk' ? 2.4 : 2.2 });
     }

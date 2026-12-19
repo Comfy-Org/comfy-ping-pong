@@ -4,9 +4,10 @@ import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
+import { boulevards } from './Boulevards.js';
 import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
-import { addFrontage, facesPlaza } from './landmarks/Frontage.js';
+import { addFrontage, facesPlaza, supportRoof, wallTones } from './landmarks/Frontage.js';
 import { buildScopeArena } from './landmarks/ScopeArena.js';
 import { buildChryslerHall } from './landmarks/ChryslerHall.js';
 import { buildScopePlaza } from './landmarks/ScopePlaza.js';
@@ -226,8 +227,14 @@ export class Ground {
       if (r.kind !== 'service') kerbs.ribbon(r.pts, r.width + 0.56);
       roadway.ribbon(r.pts, r.width);
     }
+    const avenues = boulevards(plan, PLAZA);
+    this._streetTrees = avenues.trees;
+    this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays');
+    this._lay(avenues.grass, surface.lawn(), 'Medians and verges');
     this._lay(kerbs, surface.kerb(), 'kerbs');
     this._lay(roadway, surface.asphalt(), 'streets');
+    this._lay(avenues.yellow, surface.yellow(), 'Dividing lines');
+    this._lay(avenues.white, surface.paint(), 'Lane lines');
     const walks = new Flat();
     const bars = new Flat();
     for (const p of plan.paths) {
@@ -250,9 +257,14 @@ export class Ground {
       // (A roof with nothing under it, a canopy, is its slab alone.)
       const base = b.kind === 'roof' ? Math.max(b.base, b.top - 0.6) : b.base;
       const nearby = facesPlaza(b);
-      const brick = nearby && (b.kind === 'apartments' || b.kind === 'residential' || (b.kind === 'commercial' && b.area < 900));
-      mass.block(b.ring, { holes: b.holes, base, top: b.top, tone: pick(brick ? surface.FRONTAGE.brick : tones, b.id), roof: nearby ? surface.FRONTAGE.roof : null });
-      if (nearby) addFrontage(mass, b);
+      const tone = pick(nearby ? wallTones(b, tones) : tones, b.id);
+      const roof = nearby ? pick(surface.FRONTAGE.roofs, b.id) : null;
+      mass.block(b.ring, { holes: b.holes, base, top: b.top, tone, roof, soffit: b.kind === 'roof' });
+      if (b.kind === 'roof' && b.id === 407403274) this.colliders.push(...supportRoof(mass, b.ring, base));
+      if (nearby) {
+        const sign = addFrontage(mass, b);
+        if (sign) this.group.add(sign);
+      }
       n++;
     }
     this._massed = n;
@@ -283,12 +295,13 @@ export class Ground {
     if (this.gardens) {
       this._lay(this.gardens.lawns, surface.lawn(), 'Monticello lawns');
       this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands');
+      this._lay(this.gardens.brick, surface.brickBand(), 'Brick inlays');
       this.group.add(this.gardens.group);
     }
   }
 
   _planting() {
-    this.trees = buildTrees([...plan.trees, ...(this.gardens?.trees ?? [])]);
+    this.trees = buildTrees([...plan.trees, ...this._streetTrees, ...(this.gardens?.trees ?? [])]);
     this.group.add(this.trees.group);
   }
 
@@ -300,7 +313,7 @@ export class Ground {
       if (b.kind === 'roof' || !inSquare(b.box)) continue;
       for (const box of strips(b.ring)) if (inSquare(box)) this.colliders.push(box);
     }
-    this.colliders.push(...(this.arena?.colliders ?? []), ...(this.gardens?.colliders ?? []), ...this.trees.colliders);
+    this.colliders.push(...(this.arena?.colliders ?? []), ...(this.hall?.colliders ?? []), ...(this.gardens?.colliders ?? []), ...this.trees.colliders);
     this._cells = new Map();
     for (const c of this.colliders)
       for (let i = Math.floor(c.minX / CELL); i <= Math.floor(c.maxX / CELL); i++)
@@ -365,7 +378,7 @@ export class Ground {
     g.camera.updateProjectionMatrix();
     this._fog = g.scene.fog;
     this._bg = g.scene.background;
-    g.scene.fog = new THREE.Fog(HAZE, 500, 6000);
+    g.scene.fog = new THREE.Fog(HAZE, 230, 1650);
     g.scene.background = new THREE.Color(HAZE);
     this._was = { colliders: ex.colliders, rects: ex.rects, camRects: ex.camRects, camBlocks: ex.camBlocks, spots: ex.spots, seats: ex.seats };
     Object.assign(ex, { colliders: this.colliders, rects: this.rects, camRects: this.camRects, camBlocks: this.camBlocks, spots: [...this.spots], seats: null });

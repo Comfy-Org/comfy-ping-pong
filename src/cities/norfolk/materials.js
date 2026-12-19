@@ -97,7 +97,7 @@ export const domeSkin = () => standard({ color: '#f1ede3', roughness: 0.8 });
 
 // What grows.
 export const bark = () => standard({ color: '#6d5a48', roughness: 0.95 }, 'instanced');
-export const leaf = () => standard({ color: '#6f9460', roughness: 0.95, flatShading: true }, 'instanced');
+export const leaf = () => standard({ color: '#6f9460', roughness: 0.95, flatShading: true, vertexColors: true }, 'instanced');
 
 /** Recesses between the roof slabs, dark granite at the waterline and the feet of piers. */
 export const granite = () => standard({ color: '#555657', roughness: 0.78 });
@@ -121,9 +121,9 @@ function canvasMap(w, h, draw) {
 
 // One repeat behind the mullions. A cooler upper floor, warm light at the
 // gallery edge and a dark ceiling just below the concrete overhang.
-const windows = new Map();
+let windowMap;
 export function glazing(hall, envMap = null) {
-  if (!windows.has(hall)) {
+  if (!windowMap) {
     const map = canvasMap(512, 512, (g, w, h) => {
       const sky = g.createLinearGradient(0, 0, 0, h);
       for (const [t, color] of [[0, '#233341'], [0.22, '#50718a'], [0.48, '#8bb1bf'], [0.59, '#425967'], [0.62, '#24323e'], [0.9, '#567381'], [1, '#263b47']]) sky.addColorStop(t, color);
@@ -133,25 +133,17 @@ export function glazing(hall, envMap = null) {
         g.fillStyle = i % 3 ? '#aacfd51a' : '#11223333';
         g.fillRect(i * 64, 0, 64, h);
       }
-      if (hall) {
-        // Pendant clusters seen through the tall glass.
-        for (let i = -6; i <= 6; i++) {
-          const y = 163 + Math.abs(i) * 6;
-          g.fillStyle = '#463c32';
-          g.fillRect(256 + i * 7, 0, 2, y);
-          g.fillStyle = '#ffe8b8';
-          g.fillRect(254 + i * 7, y, 5, 53 - Math.abs(i) * 7);
-        }
-      }
       g.fillStyle = '#26333d';
       g.fillRect(0, 291, w, 23);
       g.fillStyle = '#eac590';
       g.fillRect(0, 314, w, 5);
     });
     map.wrapS = THREE.RepeatWrapping;
-    windows.set(hall, map);
+    windowMap = map;
   }
-  const map = windows.get(hall);
+  const map = windowMap;
+  // Behind the Hall glass is a full-height foyer, lit by pendant clusters.
+  if (hall) return phong({ map, transparent: true, opacity: 0.39, depthWrite: false, specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.51 });
   return phong({ map, emissiveMap: map, emissive: '#999999', specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.24 });
 }
 
@@ -159,11 +151,12 @@ export function glazing(hall, envMap = null) {
 const signs = new Map();
 export function lettering(text) {
   if (!signs.has(text)) {
-    const map = canvasMap(text.length * 112, 160, (g, w, h) => {
+    const vertical = text === 'GRANBY';
+    const map = canvasMap(vertical ? 160 : text.length * 112, vertical ? text.length * 144 : 160, (g, w, h) => {
       g.font = 'bold 122px sans-serif';
       g.textAlign = 'center';
-      g.fillStyle = text === 'SCOPE' ? '#ffefd2' : '#373938';
-      [...text].forEach((c, i) => g.fillText(c, (i + 0.5) * w / text.length, h * 0.78));
+      g.fillStyle = text === 'CHRYSLER HALL' ? '#373938' : '#ffefd2';
+      [...text].forEach((c, i) => g.fillText(c, vertical ? w / 2 : (i + 0.5) * w / text.length, vertical ? 144 * i + 115 : h * 0.78));
     });
     signs.set(text, map);
   }
@@ -197,7 +190,8 @@ export function pool(envMap = null) {
     waves.wrapS = waves.wrapT = THREE.RepeatWrapping;
     waves.magFilter = THREE.LinearFilter;
     waves.minFilter = THREE.LinearMipmapLinearFilter;
-    waves.generateMipmaps = waves.needsUpdate = true;
+    waves.generateMipmaps = true;
+    waves.needsUpdate = true;
   }
   return phong({ color: '#248f9b', specular: '#acd9dc', shininess: 95, normalMap: waves, normalScale: new THREE.Vector2(0.18, 0.18), envMap, combine: THREE.MixOperation, reflectivity: 0.42 });
 }
@@ -208,6 +202,30 @@ export const FRONTAGE = {
   recess: '#3a444b',
   cornice: '#b4aa9a',
   lintel: '#eee9dc',
-  roof: '#9e9a92',
+  // Ballasted roofs, including the pale caps on mechanical penthouses.
+  roofs: ['#9e9a92', '#868786', '#b0a697', '#a19f99'],
+  // Reflected sky at the heads of panes and warm light on the ground floor.
+  sky: '#90acb7',
+  shop: '#cfab7b',
+  // Granby storefront fascias and the projecting theatre marquee.
+  awnings: ['#8d4141', '#296561', '#3c4f61', '#ac6339'],
+  masonry: ['#a06451', '#b9876e', '#83564a', '#dab992', '#c8bba8'],
   brick: ['#b7876b', '#c29881', '#a77b67'],
 };
+
+/** Centre lines and the left edge of each divided carriageway. */
+export const yellow = () => ground('#eab852');
+/** Weathered paint in the surface lots. */
+export const parkingStripe = () => ground('#c4c2bc');
+
+/** The warm wall of the auditorium seen through the foyer. */
+export const walnut = () => standard({ color: '#874f38', roughness: 0.75, emissive: '#482517' });
+/** The dark membrane inside the parapets of the hall. */
+export const roofDeck = () => standard({ color: FRONTAGE.roofs[0], roughness: 0.92 });
+
+/** Terracotta strips crossing the paving between the hall and pool. */
+export const brickBand = () => ground(FRONTAGE.brick[1]);
+/** A shallow ring of white water spreading from the falling jets. */
+export const ripples = () => basic({ color: '#d5f6fa', transparent: true, opacity: 0.4, depthWrite: false }, 'instanced');
+/** Small-leaved shrubs above the trimmed hedges. */
+export const hedge = () => standard({ color: '#789351', roughness: 1, flatShading: true });

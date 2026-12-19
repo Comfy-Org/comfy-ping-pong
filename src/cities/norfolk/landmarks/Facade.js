@@ -47,6 +47,7 @@ export class Facade {
 
   build(group, hall) {
     const glass = this.glass.mesh(glazing(hall), 'Foyer glazing');
+    glass.castShadow = !hall;
     group.add(glass, this.frames.mesh(bronze(), 'Window frames'), this.bands.mesh(granite(), 'Gallery and door hoods'), this.light.mesh(foyerLight(), 'Entry lights'));
     return (envMap) => { glass.material = glazing(hall, envMap); };
   }

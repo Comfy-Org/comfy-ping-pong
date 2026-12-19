@@ -1,0 +1,119 @@
+import { Flat } from './geometry.js';
+import { within } from './plan.js';
+import { STOPS } from './tour.js';
+
+const avenues = new Set(['Monticello Avenue', 'Saint Pauls Boulevard', 'East Brambleton Avenue', 'West Brambleton Avenue', 'East Charlotte Street', 'Granby Street']);
+
+/** Oriented pieces of road. Along a one-way line the median is on the left. */
+function segments(roads) {
+  const out = [];
+  for (const road of roads) {
+    let travelled = 0;
+    for (let i = 1; i < road.pts.length; i++) {
+      const [x, z] = road.pts[i - 1], [bx, bz] = road.pts[i];
+      const length = Math.hypot(bx - x, bz - z);
+      if (length < 0.1) continue;
+      const u = (bx - x) / length, v = (bz - z) / length;
+      const at = (t, left) => [x + t * u + left * v, z + t * v - left * u];
+      out.push({ road, x, z, length, travelled, at, u, v });
+      travelled += length;
+    }
+  }
+  return out;
+}
+
+function near({ x, z, u, v, length, road }, px, pz, clearance) {
+  const t = Math.max(0, Math.min(length, (px - x) * u + (pz - z) * v));
+  return (px - x - t * u) ** 2 + (pz - z - t * v) ** 2 < (road.width / 2 + clearance) ** 2;
+}
+
+/** Break lane lines at other streets and marked crossings. Keep the dash
+ * spacing continuous round bends, including very short pieces of a curve. */
+function mark(seg, junctions, white, yellow) {
+  const { at, road, length, travelled } = seg;
+  const half = road.width / 2;
+  const lanes = road.lanes || Math.max(2, Math.round(road.width / 3.5));
+  const line = (flat, left, width, dash = false) => {
+    const interval = dash ? 9 : length;
+    for (let t = dash ? -(travelled % interval) : 0; t < length; t += interval) {
+      const start = Math.max(0, t), end = Math.min(length, t + (dash ? 3 : length));
+      if (end <= start) continue;
+      const count = Math.ceil((end - start) / 1.5);
+      let open = null;
+      for (let j = 0; j <= count; j++) {
+        const s = start + (end - start) * j / count;
+        const [x, z] = at(s, left);
+        if (j === count || junctions.some((r) => near(r, x, z, 1))) {
+          if (open !== null) flat.ribbon([at(open, left), [x, z]], width, false);
+          open = null;
+        } else if (open === null) open = s;
+      }
+    }
+  };
+  line(white, -half + 0.32, 0.14);
+  line(road.oneWay ? yellow : white, half - 0.32, 0.14);
+  for (let k = 1; k < lanes; k++) {
+    const offset = road.width * (k / lanes - 0.5);
+    if (road.oneWay || Math.abs(k - lanes / 2) > 0.5) line(white, offset, 0.16, true);
+    else {
+      line(yellow, offset - 0.135, 0.115);
+      line(yellow, offset + 0.135, 0.115);
+    }
+  }
+}
+
+export function boulevards(plan, plaza) {
+  const white = new Flat(), yellow = new Flat(), grass = new Flat(), stalls = new Flat();
+  const roads = segments(plan.roads);
+  const paths = segments(plan.paths);
+  const crossings = paths.filter((s) => s.road.kind === 'crossing');
+  const lots = plan.areas.filter((a) => a.kind === 'parking');
+  const streets = roads.filter((s) => s.road.kind !== 'service').concat(crossings);
+  const trees = [];
+  const nearBuilding = (x, z) => plan.buildings.some(({ box, ring }) => {
+    if (x < box.minX - 3 || x > box.maxX + 3 || z < box.minZ - 3 || z > box.maxZ + 3) return false;
+    return within(ring, x, z) || [-2.4, 2.4].some((dx) => [-2.4, 2.4].some((dz) => within(ring, x + dx, z + dz)));
+  });
+  const plant = (x, z) => {
+    if (plaza && within(plaza.ring, x, z)) return;
+    // Keep open views across Monticello to the flying buttresses and
+    // avoid crowding the plaza approaches on Charlotte Street.
+    if (x > -98 && x < -81 && z > -84 && z < 8) return;
+    if (z > 97 && z < 104 && (Math.abs(x - 19) < 6 || Math.abs(x + 50) < 6 || Math.abs(x - 73) < 6)) return;
+    if (STOPS.some(({ at }) => Math.hypot(x - at[0], z - at[1]) < 5)) return;
+    if (nearBuilding(x, z) || roads.some((r) => near(r, x, z, 1.4)) || paths.some((p) => near(p, x, z, 0.35))) return;
+    if (trees.some(({ at }) => Math.hypot(x - at[0], z - at[1]) < 9)) return;
+    trees.push({ id: -1000 - trees.length, at: [x, z], size: 0.88 + 0.08 * (trees.length % 4) });
+    grass.disc(x, z, 1.2);
+    return true;
+  };
+
+  for (const seg of roads) {
+    const { road, length, at, travelled, x, z } = seg;
+    if (Math.abs(x) > 465 || Math.abs(z) > 475) continue;
+    // Short stripes flank the actual parking aisles, clipped to mapped lots.
+    if (road.service === 'parking_aisle' && length > 18) {
+      for (const side of [-1, 1]) for (let t = 4; t < length - 4; t += 2.8) {
+        const a = at(t, side * 3.15), b = at(t, side * 7.9);
+        if (lots.some((lot) => within(lot.ring, ...a, lot.holes) && within(lot.ring, ...b, lot.holes))) stalls.ribbon([a, b], 0.105, false);
+      }
+    }
+    if (!avenues.has(road.name)) continue;
+    const mid = at(length / 2, 0);
+    const junctions = streets.filter((r) => r.road.name !== road.name && near(r, ...mid, length / 2 + road.width));
+    mark(seg, junctions, white, yellow);
+    if (road.oneWay && road.kind === 'primary') {
+      const median = road.width / 2 + 0.8;
+      grass.ribbon([at(0, median), at(length, median)], 3.6);
+    }
+    // Try the verge first. If the sidewalk occupies it, try its other side.
+    for (const side of road.oneWay ? [-1] : [-1, 1]) {
+      for (let t = (17 + side * 3 - travelled % 15) % 15; t < length; t += 15) {
+        for (const setback of [2.2, 5.4]) {
+          if (plant(...at(t, side * (road.width / 2 + setback)))) break;
+        }
+      }
+    }
+  }
+  return { white, yellow, grass, stalls, trees };
+}

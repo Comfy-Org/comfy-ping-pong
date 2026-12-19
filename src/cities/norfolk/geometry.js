@@ -125,12 +125,13 @@ export class Massing {
 
   /** A coloured rectangle on an outward-facing wall, in metres along
    * its edge. These share the massing buffer with the wall behind them. */
-  panel(a, b, bottom, top, color, offset) {
+  panel(a, b, bottom, top, color, offset, upper = color) {
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const len = Math.hypot(dx, dz);
     const nx = dz / len, nz = -dx / len;
     const tone = _c.set(color);
-    const at = (p, y) => this._corner(p[0] + nx * offset, y, p[1] + nz * offset, nx, 0, nz, tone);
+    const high = upper === color ? tone : new THREE.Color(upper);
+    const at = (p, y) => this._corner(p[0] + nx * offset, y, p[1] + nz * offset, nx, 0, nz, y === top ? high : tone);
     at(a, bottom); at(b, top); at(b, bottom);
     at(a, bottom); at(a, top); at(b, top);
   }
@@ -140,7 +141,7 @@ export class Massing {
    * paler unless it's said). `edges`: keep its outline for the lines; a corner counts when the wall
    * turns by more than `crease` there (so a round wall has a roof line but no stripes down it).
    */
-  block(ring, { holes = [], base = 0, top, tone, roof = null, edges = true, crease = 0.3 }) {
+  block(ring, { holes = [], base = 0, top, tone, roof = null, soffit = false, edges = true, crease = 0.3 }) {
     const wall = _c.set(tone).clone();
     const cap = roof ? _c.set(roof).clone() : wall.clone().lerp(_c.set('#ffffff'), 0.22);
     for (const loop of [ring, ...holes]) {
@@ -172,6 +173,7 @@ export class Massing {
       const [p, q, r] = [all[a], all[b], all[c]];
       const up = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) < 0;
       for (const [x, z] of up ? [p, q, r] : [p, r, q]) this._corner(x, top, z, 0, 1, 0, cap);
+      if (soffit) for (const [x, z] of up ? [p, r, q] : [p, q, r]) this._corner(x, base, z, 0, -1, 0, wall);
     }
     return this;
   }

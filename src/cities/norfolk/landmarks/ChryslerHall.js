@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { concrete, concreteDeep, domeSkin, granite, lettering } from '../materials.js';
+import { concrete, concreteDeep, domeSkin, granite, lettering, walnut, roofDeck } from '../materials.js';
 import { Parts } from './parts.js';
 import { Facade } from './Facade.js';
 
@@ -7,6 +7,51 @@ const PIER_H = 19.5;
 const STAGE_TOP = 31;
 const STEPS = 7, RISE = 0.15, TREAD = 0.54;
 const FLOOR = STEPS * RISE;
+
+/** A warm auditorium core, a wraparound gallery and twin flights in
+ * the deep west lobby. All dimensions start at the inside of the glass. */
+function foyer(group, facade, shade, x, z, w, d) {
+  const wood = new Parts();
+  const { frames, light } = facade;
+  const west = x - w / 2;
+  const balcony = FLOOR + (PIER_H - FLOOR) * 0.42;
+  const coreX = x + 3;
+  wood.box(w - 16, PIER_H - FLOOR, d - 10, coreX, FLOOR, z);
+  shade.box(w - 7, 0.46, d - 2.8, x + 2.1, balcony - 0.46, z);
+  for (const dir of [-1, 1]) {
+    light.box(w - 7, 0.13, 0.14, x + 2.1, balcony - 0.39, z + dir * (d / 2 - 1.4));
+    // The flights climb outwards to landings at opposite ends of the gallery.
+    const steps = 40, run = 0.355, rise = (balcony - FLOOR) / steps;
+    for (let i = 0; i < steps; i++) {
+      const pz = z + dir * (3 + (i + 0.5) * run);
+      const y = FLOOR + rise * (i + 1);
+      shade.box(3.15, 0.48, run, west + 4, y - 0.48, pz);
+      if (i % 3 === 0) frames.box(0.085, 1.02, 0.085, west + 2.5, y, pz);
+    }
+    const slope = Math.atan2(rise, run);
+    frames.add(new THREE.BoxGeometry(0.12, 0.13, steps * Math.hypot(rise, run)).rotateX(-dir * slope),
+      west + 2.5, (balcony + FLOOR) / 2 + 1.1, z + dir * (3 + steps * run / 2));
+    shade.box(4, 0.46, 4.3, west + 4.4, balcony - 0.46, z + dir * (3 + steps * run + 2.15));
+  }
+  light.box(0.12, 0.15, d - 2.8, west + 5.6, balcony - 0.4, z);
+  for (let j = -10; j <= 10; j++) {
+    frames.box(0.36, PIER_H - FLOOR, 0.25, west + 11, FLOOR, z + j * 1.75);
+  }
+  // Two staggered tiers of luminous rods, visible between the piers.
+  const pendant = (px, pz) => {
+    frames.box(0.055, 4.4, 0.055, px, PIER_H - 4.4, pz);
+    frames.add(new THREE.CylinderGeometry(0.84, 0.84, 0.13, 16), px, PIER_H - 4.4, pz);
+    for (let i = 0; i < 12; i++) {
+      const a = Math.PI * i / 6, h = i % 2 ? 1.55 : 2.3;
+      light.box(0.13, h, 0.13, px + Math.cos(a) * 0.68, PIER_H - 4.4 - h, pz + Math.sin(a) * 0.68, a);
+    }
+  };
+  for (let i = -3; i <= 3; i++) {
+    pendant(west + 3.6, z + i * d / 7);
+    for (const side of [-1, 1]) pendant(x + i * w / 8, z + side * (d / 2 - 2.4));
+  }
+  group.add(wood.mesh(walnut(), 'Auditorium lining'));
+}
 
 /** A continuous arcade on the mapped rectangle. Its west front faces the pool. */
 export function buildChryslerHall(footprint) {
@@ -59,6 +104,20 @@ export function buildChryslerHall(footprint) {
     facade.run(x, FLOOR, z + side * (d / 2 - setback), side < 0 ? Math.PI : 0, w - 2 * setback, PIER_H - FLOOR, 9, (i) => Math.abs(i - 4) < 2);
   }
 
+  foyer(group, facade, shade, x, z, w - 2 * setback, d - 2 * setback);
+  // The steps are framed by low returns and thin bronze nosings, so the
+  // individual risers remain legible when the whole flight is in sunlight.
+  for (const { edge, span, top } of treads) {
+    facade.frames.box(0.05, 0.038, 2 * span, edge + 0.02, top - 0.032, z);
+  }
+  const colliders = [];
+  for (const side of [-1, 1]) {
+    const pz = z + side * 21.7;
+    colliders.push({ minX: x0 - 3.8, maxX: x0, minZ: pz - 0.78, maxZ: pz + 0.78, name: 'wall' });
+    shade.box(3.7, FLOOR + 0.38, 1.4, x0 - 1.85, 0, z + side * 21.7);
+    caps.box(3.9, 0.16, 1.55, x0 - 1.85, FLOOR + 0.38, z + side * 21.7);
+  }
+
   // A projecting cornice with a shadow line above and below the lettered fascia.
   shade.box(w + 0.6, 0.38, d + 0.6, x, PIER_H, z);
   trim.box(w, 0.38, d, x, PIER_H + 0.38, z);
@@ -72,6 +131,16 @@ export function buildChryslerHall(footprint) {
   // runs behind the vertical fins, just below a second, thinner coping.
   const sx = x + w * 0.17, sw = w * 0.42, sd = d * 0.61;
   const roof = PIER_H + 3.26;
+  const decks = new Parts();
+  decks.box(w - 1.6, 0.1, d - 1.6, x, roof, z);
+  decks.box(sw - 1, 0.1, sd - 1, sx, STAGE_TOP, z);
+  for (const side of [-1, 1]) {
+    stone.box(w + 0.4, 0.58, 0.42, x, roof, z + side * d / 2);
+    stone.box(0.42, 0.58, d - 0.42, x + side * w / 2, roof, z);
+    trim.box(4.6, 0.9, sd * 0.32, x - w * 0.23, roof + 0.1, z + side * sd * 0.22);
+    shade.box(4.9, 0.18, sd * 0.34, x - w * 0.23, roof + 1, z + side * sd * 0.22);
+  }
+  group.add(decks.mesh(roofDeck(), 'Chrysler roof decks'));
   trim.box(sw + 1.4, 0.56, sd + 1.4, sx, roof, z);
   shade.box(sw, STAGE_TOP - roof - 1.68, sd, sx, roof + 0.56, z);
   trim.box(sw - 0.3, 0.82, sd - 0.3, sx, STAGE_TOP - 1.12, z);
@@ -84,5 +153,5 @@ export function buildChryslerHall(footprint) {
   const reflect = facade.build(group, true);
   group.add(stone.mesh(concrete(), 'Fascia, fins and steps'), piers.mesh(concrete(), 'Chrysler Hall piers'),
     shade.mesh(concreteDeep(), 'Podium and stage house'), trim.mesh(granite(), 'Recessed courses'), caps.mesh(domeSkin(), 'Roof coping'));
-  return { group, box: { minX: x0, maxX: x1, minZ: z0, maxZ: z1 }, top: STAGE_TOP, groundAt, reflect };
+  return { group, box: { minX: x0, maxX: x1, minZ: z0, maxZ: z1 }, top: STAGE_TOP, groundAt, reflect, colliders };
 }

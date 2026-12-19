@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { concrete, concreteDeep, foam, granite, planting, pool, spray } from '../materials.js';
+import { concrete, concreteDeep, foam, granite, planting, pool, spray, ripples, hedge } from '../materials.js';
 import { Parts } from './parts.js';
 import { Flat } from '../geometry.js';
 
@@ -10,12 +10,13 @@ const LEVEL = 0.49;
  * Moving drops follow the same trajectories with a little spread at the crest. */
 function fountain(group, x, z) {
   const streams = new Parts();
-  const jets = [];
+  const jets = [], splash = [];
   for (const station of [-1, 0, 1]) {
     const cx = x + station * 11.5;
     const h = station ? 3.65 : 6.2;
     // Stagger the heights and azimuths of the inner jets so the plume
     // breaks up into spray instead of ending on a flat cap.
+    splash.push([cx, z, 1.4]);
     streams.add(new THREE.SphereGeometry(0.94, 14, 6).scale(1, 0.22, 1), cx, LEVEL, z);
     for (let i = 0; i < 16; i++) {
       const a = TAU * i / 16;
@@ -30,7 +31,8 @@ function fountain(group, x, z) {
       streams.add(new THREE.TubeGeometry(curve, 24, ring ? 0.046 : 0.073, 5));
       if (!ring) continue;
       const end = at(1);
-      streams.add(new THREE.TorusGeometry(0.48, 0.033, 4, 18).rotateX(Math.PI / 2), end.x, LEVEL + 0.018, end.z);
+      splash.push([end.x, end.z, 0.49]);
+      streams.add(new THREE.SphereGeometry(0.33, 10, 5).scale(1, 0.34, 1), end.x, LEVEL, end.z);
     }
   }
   const water = streams.mesh(foam(), 'Fountain jets');
@@ -41,7 +43,11 @@ function fountain(group, x, z) {
   geom.setAttribute('position', pos);
   const drops = new THREE.Points(geom, spray());
   drops.name = 'Fountain spray';
-  group.add(water, drops);
+  const rings = new THREE.InstancedMesh(new THREE.RingGeometry(0.962, 1, 32).rotateX(-Math.PI / 2), ripples(), 2 * splash.length);
+  rings.name = 'Expanding ripples';
+  rings.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const m = new THREE.Matrix4();
+  group.add(water, drops, rings);
   // Fixed offsets for each droplet, so a held view can always show the same instant.
   const seeds = Array.from({ length: count }, (_, i) => ({
     phase: (i * 0.618034) % 1, dx: Math.sin(i * 27.1), dz: Math.cos(i * 43.7), rise: 0.85 + 0.3 * ((i * 0.371) % 1),
@@ -55,6 +61,13 @@ function fountain(group, x, z) {
       pos.setXYZ(i, j.cx + j.dx * r + drift * seed.dx, LEVEL + 4 * j.height * seed.rise * t * (1 - t), z + j.dz * r + drift * seed.dz);
     }
     pos.needsUpdate = true;
+    for (let i = 0; i < rings.count; i++) {
+      const [px, pz, size] = splash[Math.floor(i / 2)];
+      const phase = (time * 0.56 + (i % 2) / 2 + Math.floor(i / 2) * 0.29) % 1;
+      const r = size * (0.53 + 1.77 * phase);
+      rings.setMatrixAt(i, m.makeScale(r, 1, r).setPosition(px, LEVEL + 0.016, pz));
+    }
+    rings.instanceMatrix.needsUpdate = true;
   };
 }
 
@@ -69,7 +82,8 @@ export function buildScopePlaza(plaza, arena) {
   const group = new THREE.Group();
   group.name = 'Scope Plaza gardens';
   const stone = new Parts(), dark = new Parts(), green = new Parts();
-  const bands = new Flat();
+  const bands = new Flat(), brick = new Flat();
+  const shrubs = new Parts();
   const colliders = [], trees = [];
   const barrier = (x, z, w, d, name) => colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, name });
   const border = (width, depth, thickness) => {
@@ -78,11 +92,24 @@ export function buildScopePlaza(plaza, arena) {
   };
   border(w + 3.6, d + 3.6, 0.65);
   border(w + 5.1, d + 5.1, 0.16);
+  // Paving courses pick up the pool edges, the broad stair and the
+  // spacing of the bays on the drum. Keep the middle of the walk open.
+  for (const side of [-1, 1]) {
+    const pz = z + side * (d / 2 + 1.8);
+    brick.ribbon([[x - w / 2 - 1.8, pz], [48.5, pz]], 0.44, false);
+    bands.ribbon([[x + w / 2 + 2.7, pz + side * 0.69], [48.5, pz + side * 0.69]], 0.22, false);
+    brick.ribbon([[x + side * (w / 2 + 1.8), z - d / 2 - 1.8], [x + side * (w / 2 + 1.8), z + d / 2 + 1.8]], 0.44, false);
+  }
   if (arena) {
     const { centre, reach } = arena;
-    for (const r of [reach - 3.3, reach + 2.6]) {
+    for (let i = 0; i < 24; i++) {
+      const a = (i + 0.5) * TAU / 24;
+      const radial = (r) => [centre.x + r * Math.cos(a), centre.z + r * Math.sin(a)];
+      bands.ribbon([radial(arena.radius), radial(reach + 2.6)], 0.42, false);
+    }
+    for (const r of [reach - 3.3, reach + 2.6, reach + 3.3]) {
       const points = Array.from({ length: 145 }, (_, i) => [centre.x + r * Math.cos(i * TAU / 144), centre.z + r * Math.sin(i * TAU / 144)]);
-      bands.ribbon(points, 0.5, false);
+      (r > reach + 3 ? brick : bands).ribbon(points, r > reach + 3 ? 0.24 : 0.5, false);
     }
   }
 
@@ -131,6 +158,12 @@ export function buildScopePlaza(plaza, arena) {
     steps.box(width, 0.18, depth, px, 0, pz);
     stone.box(width - 0.6, 0.28, depth - 0.6, px, 0.18, pz);
     green.box(width - 1.1, 0.32, depth - 1.1, px, 0.46, pz);
+    const n = Math.floor(Math.max(width, depth) / 1.8);
+    for (let i = 0; i < n; i++) {
+      const u = (i + 0.5) / n - 0.5;
+      const crown = new THREE.IcosahedronGeometry(1, 0).scale(1.3, 0.35 + 0.12 * Math.sin(i * 6.9), 1.2);
+      shrubs.add(crown, px + (width > depth ? u * (width - 1) : 0), 0.77, pz + (depth > width ? u * (depth - 1) : 0), i);
+    }
     barrier(px, pz, width, depth, 'planter');
   };
   for (const side of [-1, 1]) {
@@ -163,7 +196,7 @@ export function buildScopePlaza(plaza, arena) {
   for (let i = 0; i < 6; i++) tree(48 + i * 8.7, 10 - i * 3.6, 1.1);
   for (let i = 0; i < 10; i++) tree(57, -105 + i * 10, 1.09);
   for (let i = 0; i < 6; i++) tree(2 + i * 9, -106 - i * 2.2, 1.1);
-  group.add(stone.mesh(concrete(), 'Pool coping and planters'), steps.mesh(concreteDeep(), 'Pool terrace'),
+  group.add(shrubs.mesh(hedge(), 'Plaza hedges'), stone.mesh(concrete(), 'Pool coping and planters'), steps.mesh(concreteDeep(), 'Pool terrace'),
     dark.mesh(granite(), 'Basin'), green.mesh(planting(), 'Garden beds'));
-  return { group, colliders, trees, bands, lawns, groundAt, update, surface };
+  return { group, colliders, trees, bands, brick, lawns, groundAt, update, surface };
 }
