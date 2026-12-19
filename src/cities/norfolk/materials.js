@@ -479,6 +479,9 @@ export const FRONTAGE = {
   officeGlass: ['#476379', '#527a94', '#648ca4', '#496d87'],
   silver: '#b9c9cc',
   precast: '#d6c6ac',
+  // Bronze mullions and smoke-tinted glass on the Monticello hotel.
+  bronze: '#493936',
+  hotelGlass: ['#78584b', '#968273', '#968e86', '#818a8c'],
   // Bodywork, tires and windscreens in the lots and on the garage deck.
   paint: ['#e8e3db', '#a2acb4', '#384653', '#9d4840', '#597691', '#d2cebe', '#333a41'],
   tires: '#26282b',

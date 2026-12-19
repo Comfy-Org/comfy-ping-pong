@@ -47,11 +47,16 @@ function entry({ band, panel, point }, x, span, mass) {
 /** The Monticello hotel. Two angled room wings sit well back from the
  * ballroom roof. Only the pale central core reaches the mapped 47.8 m. */
 function hotel(mass, { ring, top }) {
+  const { hotelGlass, bronze } = FRONTAGE;
   const lobby = 9.4, shoulder = 13.1, eaves = top - 3.4;
   mass.block(ring, { top: lobby, tone: lintel, roof: roofs[1] });
   around(mass, ring, (f, i) => {
     const { band, panel, w } = f;
-    band(0, w, lobby - 0.36, lobby + 0.16, 0.27, cornice, -0.26);
+    band(0, w, lobby - 0.36, lobby + 0.16, 0.38, cornice, -0.26);
+    if (i >= 8 && i <= 12) {
+      band(0, w, lobby + 0.16, lobby + 0.89, 0.08, bronze, -0.22);
+      band(0, w, lobby + 0.89, lobby + 1.04, 0.24, lintel, -0.28);
+    }
     band(0, w, lobby - 0.52, lobby - 0.36, 0.19, slate);
     if (i === 9 || i === 10 || i === 14 || i === 6) {
       const n = Math.round(w / 1.95);
@@ -98,36 +103,66 @@ function hotel(mass, { ring, top }) {
       i % 4 === 1 ? windows[2] : cornice, 0.07, i % 4 === 1 ? sky : lintel);
     band(0, w, shoulder - 0.28, shoulder, 0.24, slate);
   });
-  around(mass, wings, ({ w, panel, band }) => {
+  // Bronze spandrel glass runs through at each slab. The deep fins mark
+  // room divisions, with thinner mullions across the view from each room.
+  const dy = (eaves - shoulder) / 10;
+  around(mass, wings, ({ w, panel, band }, i) => {
     const n = Math.round(w / 3.72), pitch = w / n;
-    const dy = (eaves - shoulder) / 10;
-    // Each room has a narrow opening light in a three-part bronze frame.
-    for (let j = 0; j < n; j++) {
-      const x = j * pitch;
-      for (let p = 0; p < 3; p++) {
-        const l = x + pitch * p / 3, r = l + pitch / 3;
-        band(l, l + 0.09, shoulder, eaves, 0.23, recess);
-        for (let k = 0; k < 10; k++) {
-          const y = shoulder + k * dy;
-          const blind = (k + 7 * j + 3 * p) % 5;
-          panel(l + 0.09, r, y + 0.06, y + 0.91, cornice, 0.075, lintel);
-          panel(l + 0.09, r, y + 0.98, y + dy - 0.08, blind ? roofs[blind - 1] : windows[1], 0.08, blind ? lintel : sky);
-          if (p === 1) panel(l + 0.09, r, y + 1, y + 1.62, recess, 0.12);
-        }
+    for (let k = 0; k < 10; k++) {
+      const y = shoulder + k * dy;
+      panel(0, w, y, y + 0.88, bronze, 0.06, hotelGlass[0]);
+      band(0, w, y + 0.78, y + 0.91, 0.23, bronze);
+      for (let j = 0; j < n; j++) {
+        const x = j * pitch;
+        const room = (k * 17 + j * 13 + i * 3 + k * j) % 23;
+        const head = room < 3 ? sky : hotelGlass[1 + room % 3];
+        panel(x, x + pitch, y + 0.91, y + dy - 0.09, room < 3 ? windows[2] : bronze, 0.08, head);
+        if (room % 5 === 0) panel(x + 0.08, x + pitch * 0.3, y + 0.94, y + dy - 0.12, hotelGlass[0], 0.11, cornice);
       }
     }
-    band(0, w, eaves - 0.12, eaves + 0.2, 0.24, recess, -0.28);
-  });
-  const core = [[-47, -258], [-30, -261], [-26, -247], [-36, -240], [-46, -242]];
-  mass.block(core, { base: lobby, top, tone: lintel, roof: roofs[0] });
-  around(mass, core, ({ w, band }) => {
-    band(0, w, top - 0.27, top, 0.12, cornice);
-    for (let k = 0; k < 10; k++) {
-      const h = shoulder + k * (eaves - shoulder) / 10;
-      band(0, w, h, h + 0.042, 0.035, cornice);
+    for (let j = 0; j < n; j++) {
+      const x = pitch * j;
+      band(x, x + 0.14, shoulder, eaves, 0.32, bronze);
+      for (const u of [0.3, 0.7]) panel(x + pitch * u, x + pitch * u + 0.075, shoulder, eaves, bronze, 0.14);
     }
+    if (i === 2 || i === 5) {
+      for (const x of [0, w - 0.82]) band(x, x + 0.82, shoulder, eaves, 0.4, lintel);
+    }
+    band(-0.28, w + 0.28, eaves - 0.23, eaves + 0.18, 0.45, bronze, -0.28);
+    band(-0.37, w + 0.37, eaves + 0.18, eaves + 0.44, 0.56, cornice, -0.33);
   });
-  mass.block([[-55, -271], [-32, -274], [-31, -264], [-54, -261]], { base: eaves, top: top - 1.42, tone: cornice, roof: roofs[1] });
+
+  const core = [[-47, -258], [-30, -261], [-26, -247], [-36, -240], [-46, -242]];
+  mass.block(core, { base: lobby, top: top - 1.8, tone: lintel, roof: roofs[0] });
+  around(mass, core, ({ w, band, panel }, i) => {
+    if (!i) return;
+    for (let k = 0; k < 11; k++) {
+      const y = shoulder + k * dy;
+      panel(0, w, y, y + 0.055, cornice, 0.045);
+    }
+    for (const x of [0.52, w - 0.82]) band(x, x + 0.3, lobby, top - 1.8, 0.16, lintel);
+    if (i === 1 || i === 4) {
+      const x = i === 1 ? w - 2.8 : 1.15;
+      band(x, x + 1.65, lobby, eaves, 0.09, bronze);
+      for (let k = 0; k < 10; k++) {
+        const y = shoulder + k * dy;
+        panel(x + 0.13, x + 1.52, y + 0.6, y + dy - 0.12, recess, 0.12, sky);
+      }
+    }
+    band(0, w, top - 2.27, top - 1.8, 0.26, lintel, -0.15);
+  });
+
+  // Recessed plant screens behind the parapets, stepped down on the wings.
+  function screen(loop, base, cap) {
+    mass.block(loop, { base, top: cap, tone: slate, roof: roofs[1] });
+    around(mass, loop, ({ w, band, panel }) => {
+      for (let y = base + 0.15; y < cap - 0.3; y += 0.29) panel(0, w, y, y + 0.12, roofs[1], 0.05);
+      band(-0.1, w + 0.1, cap - 0.28, cap, 0.18, lintel, -0.2);
+    });
+  }
+  screen(core.map(p => mix([-37, -250], p, 0.87)), top - 1.8, top);
+  screen([[-68, -265], [-49, -262], [-50, -255], [-69, -258]], eaves, top - 1.15);
+  screen([[-32, -266], [-17, -277], [-12, -271], [-27, -260]], eaves, top - 0.85);
 }
 
 // Streamlined station at Monticello. The long wing faces Brambleton.
@@ -334,6 +369,242 @@ export function brambletonGround(plan, grass, walks) {
   }
 }
 
+// Smaller loft opposite the corner shops. Run a raised daylight monitor
+// down the centre, far enough back to see the parapet from the pavement.
+function brambletonLoft(mass, { ring, top }) {
+  mass.block(ring, { top, tone: masonry[1], roof: roofs[1] });
+  around(mass, ring, (f, side) => {
+    const { w, band, panel } = f;
+    band(0, w, top - 0.3, top + 0.12, 0.42, lintel, -0.4);
+    band(0, w, top - 0.61, top - 0.3, 0.24, slate);
+    if (w < 3) return;
+    const n = Math.round(w / 4.6), bay = (w - 0.76) / n;
+    band(0, w, 0, 0.68, 0.12, cornice);
+    band(0, w, 4.1, 4.44, 0.34, lintel);
+    for (let j = 0; j <= n; j++) {
+      const a = j * bay;
+      band(a, a + 0.76, 0, top - 0.62, 0.21, masonry[3]);
+      band(a, a + 0.76, top - 1.26, top - 0.62, 0.38, lintel);
+      if (j === n) break;
+      const l = a + 0.76, r = a + bay;
+      for (let k = 0; k < 3; k++) {
+        if (!k && side <= 1 && j === Math.floor(n / 2)) {
+          entry(f, (l + r) / 2, r - l);
+          continue;
+        }
+        const y = 0.71 + k * 4.14;
+        panel(l, r, y, y + 3.14, recess, 0.04, sky);
+        for (let p = 1; p <= 3; p++) {
+          const x = l + (r - l) * p / 4;
+          panel(x - 0.045, x + 0.045, y, y + 3.14, slate, 0.09);
+        }
+        panel(l, r, y + 2.14, y + 2.24, slate, 0.09);
+        band(l, r, y - 0.18, y, 0.17, lintel);
+      }
+    }
+  });
+  const { point, length } = edgeFrame(ring[0], ring[1]);
+  const roof = half => [point(4, half - 11), point(length - 4, half - 11),
+    point(length - 4, -half - 11), point(4, -half - 11)];
+  mass.block(roof(5), { base: top, top: top + 1.9, tone: slate });
+  around(mass, roof(5), ({ w, panel }) => {
+    const n = Math.round(w / 2.3);
+    for (let j = 0; j < n; j++) panel(w * j / n + 0.13, w * (j + 1) / n, top + 0.2, top + 1.74, windows[1], 0.08, sky);
+  });
+  mass.loft(roof(5.4), roof(0.1), top + 1.9, top + 4.46, slate, { cap: true, soffit: true });
+}
+
+// One continuous mapped perimeter on Granby north of Brambleton. Cut
+// across the taper of the block to keep the party walls shared all the way
+// through. Each parcel ends at a fraction of the original street frontage.
+function granbyRow(mass, [sw, nw, ne, se]) {
+  const lots = [
+    // end, storeys, masonry, storefront fascia
+    [0.14, 3, 0, 2], [0.22, 2, 4, 1], [0.33, 2, 2, 0],
+    [0.47, 1, 3, 2], [0.56, 3, 1, 1], [0.68, 2, 0, 3],
+    [0.74, 2, 4, 2], [0.88, 1, 2, 1], [1, 3, 3, 0],
+  ];
+  const plan = (a, b, l, r) => {
+    const cross = (t, u) => mix(mix(sw, nw, t), mix(se, ne, t), u);
+    return [cross(a, l), cross(b, l), cross(b, r), cross(a, r)];
+  };
+  lots.forEach(([end, floors, color, trim], index) => {
+    const start = index ? lots[index - 1][0] : 0;
+    const loop = plan(start, end, 0, 1);
+    const tone = masonry[color], cap = color === 4 ? cornice : lintel;
+    const top = 5.95 + (floors - 1) * 3.85 + (index % 3) * 0.42;
+    mass.block(loop, { top, tone, roof: roofs[index % roofs.length] });
+    around(mass, loop, (f, side) => {
+      if ((side === 3 && start > 0) || (side === 1 && end < 1)) return;
+      const { band, panel, w } = f;
+      const n = Math.round(w / (side === 0 ? 7 : 5)), pitch = (w - 1) / n;
+      band(0, w, 0, 0.54, 0.1, cornice);
+      band(0, w, 4.14, 4.38, 0.32, cap);
+      for (let j = 0; j < n; j++) {
+        const x = 0.5 + pitch * (j + 0.5), half = pitch / 2 - 0.34;
+        const a = x - half, b = x + half;
+        band(a, b, 0.54, 4.14, 0.055, recess);
+        if (j === Math.floor(n / 2) && side !== 0) entry(f, x, half * 2);
+        else {
+          for (let p = 0; p < 3; p++) {
+            const l = a + p * (b - a) / 3;
+            panel(l + 0.08, l + (b - a) / 3 - 0.04, 0.6, 2.99, recess, 0.09, p === 1 ? sky : windows[3]);
+          }
+          panel(a + 0.08, b - 0.08, 3.09, 3.5, windows[1], 0.09, shop);
+        }
+        band(a, b, 3.58, 4.12, 0.19, FRONTAGE.awnings[trim]);
+        for (let k = 1; k < floors; k++) {
+          const y = 5.08 + (k - 1) * 3.85;
+          const count = index % 2 ? 3 : 2;
+          band(a, b, y, y + 2.55, 0.04, recess);
+          for (let p = 0; p < count; p++) {
+            const l = a + p * (b - a) / count, r = a + (p + 1) * (b - a) / count;
+            panel(l + 0.13, r - 0.13, y + 0.12, y + 2.42, windows[(p + j + k) % 3], 0.075, sky);
+            panel(l, r, y + 1.45, y + 1.56, recess, 0.1);
+            if (p) panel(l - 0.08, l + 0.08, y, y + 2.55, cap, 0.12);
+          }
+          band(a - 0.13, b + 0.13, y - 0.18, y, 0.29, cap);
+          band(a - 0.1, b + 0.1, y + 2.55, y + 2.8, 0.18, cap);
+        }
+      }
+      // Full-height end piers frame the raised centre of the parapet.
+      for (const x of [0, w - 0.6]) {
+        band(x, x + 0.6, 0, top + 0.5, 0.2, tone, -0.52);
+        band(x - 0.04, x + 0.64, top + 0.5, top + 0.68, 0.3, cap, -0.61);
+      }
+      band(0, w, top - 0.92, top - 0.68, 0.26, recess);
+      band(0, w, top - 0.68, top - 0.42, 0.48, cap);
+      band(0, w, top, top + 0.16, 0.18, cap, -0.5);
+      if (side && index % 2 === 0) {
+        for (let step = 0; step < 2; step++) {
+          const l = w * (0.17 + step * 0.1), h = top + step * 0.62;
+          band(l, w - l, h, h + 0.62, 0.21, tone, -0.6);
+          band(l - 0.08, w - l + 0.08, h + 0.62, h + 0.76, 0.27, cap, -0.64);
+        }
+      }
+    });
+    if (floors === 1) {
+      // Long glazed roof monitors over the deep single-storey galleries.
+      for (const u of [0.2, 0.55]) {
+        const light = (s) => plan(start + 0.024, end - 0.024, u + s, u + 0.24 - s);
+        mass.loft(light(0), light(0.05), top, top + 1.75, windows[3], { cap: true });
+        mass.block(light(0.04), { base: top + 1.75, top: top + 2, tone: cornice });
+      }
+    } else {
+      const stair = plan(start + 0.012, start + 0.044, 0.54, 0.75);
+      mass.block(stair, { base: top, top: top + 2.72, tone, roof: roofs[1] });
+      around(mass, stair, ({ w, band, panel }) => {
+        panel(w * 0.2, w * 0.8, top + 0.92, top + 2.23, recess, 0.06, windows[1]);
+        band(0, w, top + 2.54, top + 2.83, 0.19, cap, -0.21);
+      });
+    }
+  });
+}
+
+// Queen Street Baptist Church, 413 E Brambleton. The historic sanctuary
+// occupies the western arm of the mapped U. The two-storey school wraps
+// behind it. Proportions interpreted from Virginia DHR survey 122-0165.
+function queenStreet(mass, ring) {
+  const tone = masonry[2], eaves = 12.4, ridge = 19.2;
+  const front = wall(mass, ring[8], ring[9]), mid = front.w / 2;
+  const nave = [ring[8], ring[9], ring[10], ring[7]];
+  const annex = [...ring.slice(0, 8), ...ring.slice(10)];
+  mass.block(annex, { top: 8.6, tone: masonry[0], roof: roofs[1] });
+  around(mass, annex, (f, i) => {
+    const { w, panel, band } = f;
+    if (i === 7 || w < 3) return;
+    band(0, w, 8.45, 8.83, 0.23, cornice, -0.36);
+    band(0, w, 4.06, 4.28, 0.12, lintel);
+    const n = Math.round(w / 4.6);
+    for (let j = 0; j < n; j++) {
+      const x = (j + 0.5) * w / n, r = 0.36 * w / n;
+      for (const y of [1.1, 5.19]) {
+        if (i === 10 && j === 1 && y < 2) {
+          entry(f, x, r * 2);
+          continue;
+        }
+        panel(x - r, x + r, y, y + 2.31, recess, 0.04, sky);
+        panel(x - r, x + r, y + 1.58, y + 1.68, slate, 0.07);
+        panel(x - 0.06, x + 0.06, y, y + 2.31, slate, 0.07);
+        band(x - r - 0.12, x + r + 0.12, y - 0.17, y, 0.18, cornice);
+      }
+    }
+  });
+
+  mass.block(nave, { top: eaves, tone, roof: slate });
+  // Keep the ridge parallel to the sides despite the angled rear join.
+  const peak = (s) => [front.point(mid - s), front.point(mid + s),
+    front.point(mid + s, -25), front.point(mid - s, -25)];
+  mass.loft(nave, peak(0.12), eaves, ridge, slate, { cap: true });
+  mass.block(peak(0.18), { base: ridge, top: ridge + 0.22, tone: slate });
+
+  // Nested pointed arches in thin slices of the facade. Taper the two
+  // shoulders before bringing the stone and glass to separate points.
+  function arch({ point, band, panel }, x, r, sill, spring, apex, out, door = false) {
+    for (const inset of [0, 0.17]) {
+      const d = out + (inset ? 0.04 : 0), w = r - inset;
+      const color = inset ? lancet : lintel;
+      const slice = (a) => [point(x - a, d), point(x + a, d), point(x + a), point(x - a)];
+      band(x - w, x + w, sill + inset, spring, d, color);
+      const knee = spring + (apex - spring) * 0.46;
+      mass.loft(slice(w), slice(w * 0.73), spring, knee, color);
+      mass.loft(slice(w * 0.73), slice(0.015), knee, apex - inset * 1.6, color, { cap: true });
+    }
+    if (door) {
+      for (const s of [-1, 1]) {
+        const t = x + s * 0.39;
+        panel(t - 0.36, t + 0.36, sill, spring, FRONTAGE.bronze, out + 0.06);
+      }
+    } else {
+      // Three lights with a reflected gradient below the tracery.
+      const third = (2 * r - 0.34) / 3;
+      for (let i = 0; i < 3; i++) {
+        const l = x - r + 0.17 + i * third;
+        panel(l, l + third, sill + 0.17, spring, i === 1 ? windows[1] : windows[2], out + 0.06, lancet);
+        if (i) panel(l - 0.065, l + 0.065, sill, spring + (apex - spring) * 0.755 - 0.14, lintel, out + 0.08);
+      }
+      for (const y of [sill + 1.3, spring]) panel(x - r, x + r, y, y + 0.11, cornice, out + 0.08);
+    }
+  }
+
+  for (const side of [wall(mass, nave[1], nave[2]), wall(mass, nave[3], nave[0])]) {
+    side.band(0, side.w, 0.8, 1.12, 0.14, lintel);
+    side.band(0, side.w, eaves - 0.34, eaves, 0.29, cornice);
+    const bay = (side.w - 0.72) / 6;
+    for (let j = 0; j <= 6; j++) {
+      const a = j * bay;
+      side.band(a, a + 0.72, 0, 10.98, 0.22, masonry[0]);
+      side.band(a, a + 0.72, 10.98, 11.29, 0.34, lintel);
+      if (j < 6) arch(side, a + 0.36 + bay / 2, 1.21, 2.15, 7.86, 10.13, 0.07);
+    }
+  }
+  // Stepped brick gable carried above the roof, with limestone coping.
+  for (let j = -5; j <= 5; j++) {
+    const pitch = front.w / 11, x = mid + j * pitch, r = pitch / 2;
+    const h = ridge + 0.96 - Math.abs(j) * 1.17;
+    front.band(x - r, x + r, eaves - 0.15, h, 0.09, tone, -0.42);
+    front.band(x - r, x + r, h, h + 0.23, 0.18, lintel, -0.5);
+    if (Math.abs(j) > 2) {
+      front.band(x - 0.37, x + 0.37, 0, h + 0.63, 0.19, masonry[0]);
+      front.band(x - 0.43, x + 0.43, h + 0.63, h + 0.88, 0.27, lintel, -0.37);
+      front.panel(x - 0.1, x + 0.1, 4.72, h - 0.26, cornice, 0.22);
+    }
+  }
+  front.band(mid - 4.14, mid + 4.14, 0, 4.36, 0.09, masonry[0]);
+  for (const x of [mid - 2.55, mid, mid + 2.55]) arch(front, x, 1.02, 0, 2.57, 3.94, 0.14, true);
+  front.band(mid - 4.3, mid + 4.3, 4.36, 4.74, 0.65, lintel);
+  arch(front, mid, 2.96, 5.71, 11.6, 16.55, 0.17);
+  front.band(mid - 3.15, mid + 3.15, 5.44, 5.71, 0.34, lintel);
+
+  const octagon = r => Array.from({ length: 8 }, (_, i) => {
+    const a = i * Math.PI / 4;
+    return front.point(mid + r * Math.cos(a), -4 - r * Math.sin(a));
+  });
+  mass.block(octagon(1.21), { base: ridge - 1.6, top: ridge + 1.8, tone: cornice });
+  mass.loft(octagon(1.57), octagon(0.86), ridge + 1.8, ridge + 3.1, slate, { soffit: true });
+  mass.loft(octagon(0.86), octagon(0.04), ridge + 3.1, ridge + 9.8, slate, { cap: true });
+}
+
 export class Brambleton {
   metal = new Parts();
   dark = new Parts();
@@ -347,6 +618,9 @@ export class Brambleton {
     if (b.id === 407402442) hotel(this.mass, b);
     else if (b.id === 407402449) terminal(this.mass, b.ring, this.metal, this.dark, this.brickwork);
     else if (b.id === 407403104) pilot(this.mass, b);
+    else if (b.id === 407402895) brambletonLoft(this.mass, b);
+    else if (b.id === 407403198) granbyRow(this.mass, b.ring);
+    else if (b.id === 407247220) queenStreet(this.mass, b.ring);
     else if (rows.has(b.id) && b.ring.length === 4) housing(this.mass, b, this.brickwork);
     else return false;
     return true;
