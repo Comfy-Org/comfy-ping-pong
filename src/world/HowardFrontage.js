@@ -3,6 +3,7 @@ import {northPointPalms} from './NorthPointMedian.js';
 import {alcatrazSlipReflections,buildNorthPointFront,northPointCut} from './PierTwentyNine.js';
 import { buildCruisePlaza, cruiseMedianPalms, cruiseTerrainCut } from './CruiseTerminalPlaza.js';
 import { buildPier23, cafeGardenPalms, pier23Palms, pier23TerrainCut } from './PierTwentyThree.js';
+import { pier19Reflections } from './Pier19Shed.js';
 import { buildPierNineteen, pierNineteenPalms, pier19TerrainCuts } from './PierNineteen.js';
 import { pier17TerrainCut } from './PierSeventeen.js';
 import { museumPlazaTerrainCut } from './ExploratoriumEntrance.js';
@@ -737,6 +738,7 @@ export class HowardFrontage {
       {faces:pierHalfReflectors(),distance:110},
       {faces:pierSevenReflectors(),distance:55},
       {faces:lagoonReflectors(),distance:94},
+      {faces:pier19Reflections(),distance:120},
       {faces:pierNineReflectors(bay?.buildings ?? [],project),distance:150},
     ]);
     this.waterTime = sea.uniforms.time;
