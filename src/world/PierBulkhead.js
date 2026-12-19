@@ -202,11 +202,11 @@ export function corniceMoulding(batch, wall, edge, section, materials) {
 }
 
 // Blend the jambs into the semicircular head with the same stepped section.
-function mouldedArch(batch, wall, r, spring, rise, stone, bevel, reveal) {
+export function mouldedArch(batch, wall, r, spring, rise, stone, bevel, reveal, sill = 2.04) {
   const section = [[0, .021], [0, .15], [.08, .25], [.15, .265],
     [.21, .16], [.73, .16], [.80, .22], [.90, .22], [.94, .12], [.94, -.01]];
   const finishes = [reveal, bevel, stone, reveal, stone, bevel, stone, bevel, reveal];
-  const foot = side => section.map(([offset, depth]) => wall.point(side * (r + offset), 2.04, depth));
+  const foot = side => section.map(([offset, depth]) => wall.point(side * (r + offset), sill, depth));
   let previous = foot(1);
   function connect(next) {
     for (let j = 0; j < finishes.length; j++) {
