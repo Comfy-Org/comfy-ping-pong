@@ -21,13 +21,16 @@ export function around(mass, ring, draw) {
 // building, keeping the brick skin behind the window frames.
 export function brickBlock(mass, bricks, ring, top, tone, skip = -1) {
   mass.block(ring, { top, tone, roof: roofs[1] });
-  ring.forEach(([x, z], i) => {
-    const [u, v] = ring[(i + 1) % ring.length];
-    const w = Math.hypot(u - x, v - z);
-    if (i === skip || w < 2.5) return;
-    const [px, pz] = edgeFrame(ring[i], ring[(i + 1) % ring.length]).point(w / 2, 0.017);
-    bricks.add(brickPanel(w, top, tone), px, top / 2, pz, Math.atan2(v - z, x - u));
+  ring.forEach((a, i) => {
+    if (i !== skip) brickFace(bricks, a, ring[(i + 1) % ring.length], top, tone);
   });
+}
+
+export function brickFace(bricks, a, b, top, tone, base = 0) {
+  const { length: w, point } = edgeFrame(a, b);
+  if (w < 2.5) return;
+  const [x, z] = point(w / 2, 0.017);
+  bricks.add(brickPanel(w, top - base, tone), x, (base + top) / 2, z, Math.atan2(b[1] - a[1], a[0] - b[0]));
 }
 
 // Sashes behind stone sills, with a transom across the upper lights.

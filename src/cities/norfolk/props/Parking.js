@@ -69,3 +69,18 @@ export function garageDeck(mass, top) {
     }
   }
 }
+
+// MacArthur's north deck. Break the paired rows for cross aisles
+// and leave the turning space at both stair towers open.
+export function northDeck(mass, top) {
+  for (const z of [333, 338.8, 352, 357.8]) {
+    for (const start of [23, 78, 133, 188]) {
+      for (let i = 0; i <= 15; i++) {
+        const x = start + i * 2.85;
+        mass.block(space(x, z, 0)(0.06, 2.62), { base: top, top: top + 0.045, tone: tones.lintel, edges: false });
+        const seed = Math.imul(Math.round(10 * z) + start * 73 + i * 43, 2654435761) >>> 0;
+        if (i < 15 && seed % 13 === 0) car(mass, space(x + 1.425, z, seed & 1 ? 0 : Math.PI), top, seed);
+      }
+    }
+  }
+}

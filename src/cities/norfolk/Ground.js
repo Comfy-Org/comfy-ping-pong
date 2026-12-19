@@ -12,6 +12,8 @@ import { Parts } from './landmarks/parts.js';
 import { addMonticello, monticelloMedian } from './landmarks/Monticello.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
 import { buildPavilion } from './landmarks/PerryPavilion.js';
+import { addDowntown } from './landmarks/Downtown.js';
+import { greenFront, greenPaving } from './landmarks/MacArthur.js';
 import { addBoush } from './landmarks/Boush.js';
 import { addSkyline } from './landmarks/Skyline.js';
 import { addFrontage, distantFront, facesPlaza, supportRoof, wallTones } from './landmarks/Frontage.js';
@@ -271,6 +273,7 @@ export class Ground {
     const avenues = boulevards(plan, PLAZA);
     brambletonGround(plan, avenues.grass, avenues.walks);
     charlottePaving(avenues);
+    greenPaving(avenues);
     monticelloMedian(avenues, kerbs, roadway);
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
@@ -308,7 +311,7 @@ export class Ground {
         continue;
       }
       const street = addBoush(mass, b, streetBrick) || addMonticello(mass, b, streetBrick) ||
-        addCharlotte(mass, b, streetBrick);
+        addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick);
       if (street || (b.top > 6 && !b.base && b.kind !== 'roof' && Math.abs(b.box.minX) < 235 && Math.abs(b.box.minZ) < 300)) {
         for (let i = 0; i < b.ring.length; i++) {
           const [x, z] = b.ring[i], [u, v] = b.ring[(i + 1) % b.ring.length];
@@ -328,7 +331,10 @@ export class Ground {
       if (distant) distantFront(mass, b);
       if (b.id === 407973485) garageDeck(mass, b.top);
       if (b.kind === 'roof' && b.id === 407403274) this.colliders.push(...supportRoof(mass, b.ring, base));
-      if (nearby) addFrontage(mass, b, granby);
+      if (b.id === 407402658) {
+        addFrontage(mass, b, granby, 25);
+        greenFront(mass, streetBrick, b);
+      } else if (nearby) addFrontage(mass, b, granby);
     }
     if (!streetBrick.empty) {
       const brick = streetBrick.mesh(surface.streetBrick(), 'Downtown street masonry');

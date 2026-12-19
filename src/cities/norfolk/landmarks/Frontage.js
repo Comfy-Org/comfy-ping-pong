@@ -69,7 +69,7 @@ export function distantFront(mass, { ring, id, top }) {
   }
 }
 
-export function addFrontage(mass, building, granbyStreet) {
+export function addFrontage(mass, building, granbyStreet, edgeCount = building.ring.length) {
   const { ring, id, top, use, kind } = building;
   const garage = use === 'parking';
   const flats = kind === 'apartments' || kind === 'residential';
@@ -78,7 +78,7 @@ export function addFrontage(mass, building, granbyStreet) {
   const row = granby(building);
   const floors = Math.max(1, Math.round((top - 0.9) / (garage || flats ? 3.15 : 4)));
   const storey = (top - 0.9) / floors;
-  for (let i = 0; i < ring.length; i++) {
+  for (let i = 0; i < edgeCount; i++) {
     const a = ring[i], b = ring[(i + 1) % ring.length];
     const frame = edge(mass, a, b);
     const { point, band, length, nx } = frame;
