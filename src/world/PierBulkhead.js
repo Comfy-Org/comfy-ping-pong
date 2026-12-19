@@ -305,7 +305,7 @@ function freightStucco(w, halfWidth, cornice) {
 
 // Map distance into the vault along its axis. The exposed stone lip catches
 // daylight, while the long inner jambs fall into the shadow of the freight shed.
-function vaultLining(w, depth, stops) {
+export function vaultLining(w, depth, stops) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 2;
