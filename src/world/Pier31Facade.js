@@ -17,7 +17,8 @@ export function pier31Finishes(shared,solid) {
   return {...shared,stucco,stone,edge,joint};
 }
 
-function archStones(batch,w,m) {
+// The paired North Point pavilions have the same surveyed opening.
+export function northPointArchStones(batch,w,m,{count=31,keyWidth=1,keyHeight=1.87}={}) {
   const at=(a,offset,d)=>w.point((radius+offset)*Math.cos(a),spring+(rise+offset)*Math.sin(a),d);
   const lining=vaultLining(w,2.47,[[0,'#dfdcd3'],[.15,'#c5c0b6'],[.65,'#a09c94'],[1,'#716e68']]);
   const profile=[[.065,.16],[.015,.12],[-.06,.055],[-.11,-.08],[-.14,-.19],[-.18,-.22],[-.26,-.46],[-.60,-2.47]];
@@ -34,19 +35,20 @@ function archStones(batch,w,m) {
     }
   }
   // Each wedge has a bevel and a darker recessed bed. The keystone stands proud.
-  for(let i=0;i<31;i++){
-    const a=i*Math.PI/31,b=(i+1)*Math.PI/31;
-    const top=i===15?1.87:1.57, d=i===15 ? .27 : .18;
+  const key=Math.floor(count/2), pitch=Math.PI/(count-1+keyWidth);
+  for(let i=0;i<count;i++){
+    const a=(i+(i>key?keyWidth-1:0))*pitch,b=a+pitch*(i===key?keyWidth:1);
+    const top=i===key?keyHeight:1.57, d=i===key ? .27 : .18;
     const ring=(l,r,inner,outer,depth)=>[at(l,inner,depth),at(r,inner,depth),at(r,outer,depth),at(l,outer,depth)];
     batch.quad(m.joint,...ring(a,b,.055,top,.032));
     const base=ring(a+.0018,b-.0018,.055,top,.045);
     const face=ring(a+.0043,b-.0043,.083,top-.032,d);
-    batch.quad(m.stone,...face);
+    batch.quad(m.archTones ? m.archTones[i%m.archTones.length] : m.stone,...face);
     for(let j=0;j<4;j++)batch.quad(m.edge,base[j],base[(j+1)%4],face[(j+1)%4],face[j]);
   }
 }
 
-function shoulder(batch,w,m,side) {
+export function northPointEntrancePier(batch,w,m,side) {
   const span=(a,b)=>side<0?[-b,-a]:[a,b];
   const box=(mat,a,b,lo,hi,back,face)=>w.box(mat,...span(a,b),lo,hi,back,face);
   const footing=1.96;
@@ -95,8 +97,8 @@ function pediment(batch,w,m) {
 
 export function buildPier31Pavilion(batch,w,parent,m) {
   archedBay(batch,w,m,0,radius,rise,spring,12.90,.14,0);
-  archStones(batch,w,m);
-  for(const side of [-1,1])shoulder(batch,w,m,side);
+  northPointArchStones(batch,w,m);
+  for(const side of [-1,1])northPointEntrancePier(batch,w,m,side);
   pediment(batch,w,m);
   facadeLettering(parent,w,'· PIER · 31 ·',0,13.56,.055,4.95,1.22,'#474640','Georgia',{archRise:.16,weight:500});
   pier31Entrance(batch,w,m,parent);

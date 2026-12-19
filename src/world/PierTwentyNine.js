@@ -25,6 +25,7 @@ import {allowAquarium,aquariumZone,buildAquarium} from './AquariumPlaza.js';
 import {allowMarinaPark,buildMarinaPark,marinaParkZone} from './SidneyRudyPark.js';
 import {surveyedTracks} from './ChestnutStreetcar.js';
 import {pier31WheelGuards} from './Pier31Entrance.js';
+import {buildPier29Stonework,pier29Finishes} from './Pier29Stonework.js';
 import {buildPier31Pavilion,pier31Finishes,pier31Wing} from './Pier31Facade.js';
 import {beam,turned,muniShelter} from './WaterfrontFixtures.js';
 
@@ -178,8 +179,8 @@ export function chestnutCarGlass(){
     xy,{chestnut:{position:{x,y:2.2,z}}});
   return reflections.clearGlass('chestnut',{color:'#435756',opacity:.40,reflectivity:.23});
 }
-function pavilion(batch,w,parent,m,number,archedGlass){
-  const radius=5.83,rise=6.05,spring=4.85,shoulder=12.88;
+function standardPavilionStonework(batch,w,m,radius,rise,spring){
+  const shoulder=12.88;
   archedBay(batch,w,m,0,radius,rise,spring,shoulder,.14,0);
   // The light outer arch tapers into the smaller, shaded roll-up opening.
   const section=[[0,-.01,m.trim],[.12,-.21,m.lip],[.22,-.38,m.trim],[.60,-2.47,m.vault]];
@@ -229,6 +230,12 @@ function pavilion(batch,w,parent,m,number,archedGlass){
       w.box(m.trim,u-.085,u+.085,y-.60,y-.35,.025,.19);
     }
   }
+}
+
+function pavilion(batch,w,parent,m,number,archedGlass){
+  const radius=5.83,rise=6.05,spring=4.85;
+  if(number===29)buildPier29Stonework(batch,w,m,radius,rise,spring);
+  else standardPavilionStonework(batch,w,m,radius,rise,spring);
   facadeLettering(parent,w,'· P I E R · '+number+' ·',0,13.38,.043,4.83,1.22,'#454541','Georgia',{archRise:.19,weight:500});
   w.box(m.reveal,-7.66,-5.94,2.15,2.77,.143,.184);
   w.box(m.lip,-7.60,-6.00,2.20,2.71,.184,.197);
@@ -322,7 +329,12 @@ function windowWing(w,m,glass,left,right,count,entrance=false,backingDepth=10.8,
     const narrow=doorBay || b-a<5.4;
     sashRow(a,b,1,4.68,narrow?1:2,1.82,i,true);
     sashRow(a,b,6.55,8.69,narrow?2:4,1.02,i,false);
-    for(let y=1.35;y<8.61;y+=.69)w.box(m.trim,a-.31,a+.31,y,Math.min(y+.64,8.67),-.006,.06);
+    for(let y=1.35;y<8.61;y+=.69){
+      if(entrance){
+        // The south wing has wide rusticated strips between its window groups.
+        w.box(m.trim,a-.49,a+.49,y,Math.min(y+.64,8.67),-.006,.105);
+      }else w.box(m.trim,a-.31,a+.31,y,Math.min(y+.64,8.67),-.006,.06);
+    }
   }
   for(const [lo,hi,d] of [[8.86,9.02,.12],[9.62,9.85,.21],[9.86,10.13,.35],[10.99,11.17,.20]])
     w.box(m.trim,left,right,lo,hi,-.1,d);
@@ -661,7 +673,8 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   const joint=-108.50+3*(108.50-12.55)/11;
   pier31Wing(facade,pier31,glass,[-108.50,-103.78,-93.06,joint],0);
   windowWing(facade,m,glass,joint,-12.55,8,false,10.8,null,3);
-  windowWing(facade,m,glass,12.55,38.17,3,true);
+  const pier29=pier29Finishes(m,solid);
+  windowWing(facade,pier29,glass,12.55,38.17,3,true);
   const door=wall(xy(site(pedestrianDoor,0)),xy(site(pedestrianDoor+1,0)));
   const metal=solid('#a6a395'),gasket=solid('#5f6158');
   metal.emissive.set('#615f50');
@@ -686,7 +699,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   for(const {x,number} of portals){
     const portal=wall(xy(site(x,0)),xy(site(x+1,0)));
     if(number===31)buildPier31Pavilion(batch,portal,parent,pier31);
-    else pavilion(batch,portal,parent,m,number);
+    else pavilion(batch,portal,parent,pier29,number);
     fill([[x-5.85,-.42],[x+5.85,-.42],[x+5.85,2.50],[x-5.85,2.50]].map(([u,d])=>site(u,d)),.057,concrete);
   }
   // The south end of the Pier 33 bulkhead faces the landing. Its narrow
