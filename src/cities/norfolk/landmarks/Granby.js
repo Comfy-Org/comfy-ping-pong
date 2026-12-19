@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WALK } from '../frame.js';
 import { FRONTAGE, granbyBrick, shopGlass, foyerLight, coping } from '../materials.js';
-import { Parts } from './parts.js';
+import { Parts, brickPanel } from './parts.js';
 
 const { cornice, lintel, recess, lancet, slate, shop, sky, windows, awnings, masonry } = FRONTAGE;
 const THEATER = 407402098, ROPER = 408722003, METRO = 408624606, JAMES = 407402022;
@@ -55,15 +55,7 @@ export class Granby {
     const civic = id === 407401707 || id === 408722005 || id === ROPER;
     const brick = id === THEATER ? lintel : james ? masonry[3] : metro ? masonry[0]
       : civic ? masonry[4] : masonry[id % masonry.length];
-    const wall = new THREE.PlaneGeometry(w, top);
-    const { uv } = wall.attributes;
-    const tint = new THREE.Color(brick), colors = [];
-    for (let j = 0; j < uv.count; j++) {
-      uv.setXY(j, uv.getX(j) * w / 1.76, uv.getY(j) * top / 0.88);
-      colors.push(tint.r, tint.g, tint.b);
-    }
-    wall.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    put(this.brick, wall, w / 2, top / 2, 0.026);
+    put(this.brick, brickPanel(w, top, brick), w / 2, top / 2, 0.026);
 
     const base = id === THEATER ? 4.6 : james || civic ? 4.8 : 4.05;
     const floors = james ? 8 : metro ? 4 : id === THEATER ? 1 : Math.max(1, Math.round((top - base - 0.7) / 3.65));

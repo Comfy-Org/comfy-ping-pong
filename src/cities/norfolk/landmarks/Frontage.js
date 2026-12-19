@@ -36,14 +36,20 @@ function roofHouse(mass, { ring, holes, box, area, top, id, use }) {
 
 /** The edge frame measures metres along and out from a building. Projecting
  * sills, piers, cornices and canopies stay in the same mesh as the blocks. */
-function edge(mass, a, b) {
+export function edgeFrame(a, b) {
   const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
   const point = (t, out = 0) => [a[0] + (t * dx + out * dz) / length, a[1] + (t * dz - out * dx) / length];
+  return { point, length, nx: dz / length };
+}
+
+export function edge(mass, a, b) {
+  const frame = edgeFrame(a, b);
+  const { point } = frame;
   const band = (start, end, base, top, depth, tone, back = 0) => {
     const outline = [point(start, depth), point(end, depth), point(end, back), point(start, back)];
     mass.block(outline, { base, top, tone, edges: false, soffit: true });
   };
-  return { point, band, length, nx: dz / length };
+  return { ...frame, band };
 }
 
 /** 440 Monticello. The long stone base, recessed curtain wall and taller
@@ -174,11 +180,10 @@ export function addFrontage(mass, building, granbyStreet) {
   let sign;
   const garage = use === 'parking';
   const flats = kind === 'apartments' || kind === 'residential';
-  const hotel = id === 407402442;
-  const tower = top > 40 && !hotel;
+  const tower = top > 40;
   const civic = use === 'post_office';
   const row = granby(building);
-  const floors = Math.max(1, Math.round((top - 0.9) / (garage || flats || hotel ? 3.15 : 4)));
+  const floors = Math.max(1, Math.round((top - 0.9) / (garage || flats ? 3.15 : 4)));
   const storey = (top - 0.9) / floors;
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i], b = ring[(i + 1) % ring.length];
@@ -191,11 +196,6 @@ export function addFrontage(mass, building, granbyStreet) {
     if (row && length >= 3.6 && granbyStreet.front(building, i, frame, shop)) continue;
     const postFront = civic && nx > 0.96 && length > 60;
     const feature = shop || tower || civic;
-    // Brambleton hotel wings meet at a pale, uninterrupted elevator core.
-    if (hotel && length > 12 && (i === 10 || i === 11)) {
-      const start = i === 10 ? length - 5.5 : 0;
-      band(start, start + 5.5, 0, top + 2.9, 1.25, tones.lintel, -2);
-    }
     if (length >= 3) {
       band(0, length, top - 0.42, top + (shop ? 0.82 : 0.32), feature ? 0.38 : 0.18, tones.cornice, -0.26);
       if (civic && length > 10) {
@@ -213,7 +213,6 @@ export function addFrontage(mass, building, granbyStreet) {
           Math.atan2(b[1] - a[1], a[0] - b[0]));
         sign = face.mesh(lettering('NORFOLK POST OFFICE'), 'Monticello post office');
       }
-      if (hotel) band(0, length, top - 1.2, top - 0.42, 0.28, tones.recess);
       if (shop) {
         const rise = 0.65 + (id % 4) * 0.4;
         band(length * 0.15, length * 0.85, top + 0.82, top + rise + 0.82, 0.28, tones.masonry[id % tones.masonry.length], -0.24);
@@ -223,9 +222,9 @@ export function addFrontage(mass, building, granbyStreet) {
       if (feature) band(0, length, top - 0.7, top - 0.43, 0.54, tones.lintel);
     }
     if (length < 3.6) continue;
-    const bays = Math.max(1, Math.round(length / (garage ? 8 : flats || shop || hotel || civic ? 3.4 : 4.2)));
+    const bays = Math.max(1, Math.round(length / (garage ? 8 : flats || shop || civic ? 3.4 : 4.2)));
     const pitch = length / bays;
-    const inset = garage ? 0.05 : civic ? 0.32 : hotel ? 0.08 : flats || shop ? 0.24 : tower ? 0.035 : 0.13;
+    const inset = garage ? 0.05 : civic ? 0.32 : flats || shop ? 0.24 : tower ? 0.035 : 0.13;
     mass.panel(a, b, 0, 0.52, tones.cornice, 0.05);
     if (shop || civic || tower) {
       band(0, length, storey - 0.14, storey + 0.15, 0.45, tones.lintel);
@@ -235,11 +234,6 @@ export function addFrontage(mass, building, granbyStreet) {
         const outline = (depth) => [point(0.25, depth), point(length - 0.25, depth), point(length - 0.25), point(0.25)];
         mass.loft(outline(1.26), outline(0.21), storey - 0.29, storey + 0.19, color, { cap: true });
         band(0.25, length - 0.25, storey - 0.83, storey - 0.3, 1.26, color);
-      }
-    }
-    if (hotel) {
-      for (let k = 1; k < floors; k++) {
-        mass.panel(a, b, k * storey - 0.37, k * storey + 0.78, tones.masonry[2], 0.095);
       }
     }
     for (let j = 0; j < bays; j++) {

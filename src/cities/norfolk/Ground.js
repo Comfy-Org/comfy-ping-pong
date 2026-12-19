@@ -9,6 +9,7 @@ import { Shadows } from './Shadows.js';
 import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
 import { addMonticelloTower, addFrontage, distantFront, facesPlaza, supportRoof, wallTones } from './landmarks/Frontage.js';
+import { Brambleton, brambletonGround } from './landmarks/Brambleton.js';
 import { Granby } from './landmarks/Granby.js';
 import { buildScopeArena } from './landmarks/ScopeArena.js';
 import { buildChryslerHall } from './landmarks/ChryslerHall.js';
@@ -256,6 +257,7 @@ export class Ground {
       roadway.ribbon(r.pts, r.width);
     }
     const avenues = boulevards(plan, PLAZA);
+    brambletonGround(plan, avenues.grass, avenues.walks);
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
     this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays');
@@ -277,6 +279,7 @@ export class Ground {
   _buildings(shadows) {
     const mass = new Massing();
     const granby = new Granby(mass);
+    const brambleton = new Brambleton(mass);
     const pick = (list, id) => list[(Math.imul(id, 2654435761) >>> 0) % list.length];
     const T = surface.TONES;
     let n = 0;
@@ -294,6 +297,7 @@ export class Ground {
           if (length > 4) shadows.pad((x + u) / 2, STREET, (z + v) / 2, length, 0.16, Math.atan2(z - v, u - x), 2.5);
         }
       }
+      if (brambleton.add(b)) continue;
       if (b.id === 833942976 && b.ring.length === 4) {
         addMonticelloTower(mass, b);
         continue;
@@ -319,7 +323,7 @@ export class Ground {
     }
     const shops = granby.build(STREET);
     this._shopGlass = shops.glass;
-    this.group.add(shops.group);
+    this.group.add(shops.group, brambleton.build(STREET));
     parkInLots(mass, this._parkingBays, shadows, this.colliders);
     this._massed = n;
     if (mass.empty) return;
