@@ -2630,9 +2630,10 @@ export class Lobby {
     // The skyline beyond, out to the edge of the haze.
     if (bay) {
       const oneMarket = HowardFrontage.buildOneMarket(this.group, bay.buildings, toGame, this.reflections, looks.masonry.tex);
+      const hotel = HowardFrontage.buildWaterfrontHotel(this.group, bay.buildings, toGame, this.reflections, looks.masonry.tex);
       const far = [];
       for (const b of bay.buildings) {
-        if (oneMarket.has(b) || b.h < 15 || b.n === AUDIFFRED || b.n === AGRICULTURE_BUILDING) continue;
+        if (oneMarket.has(b) || hotel.has(b) || b.h < 15 || b.n === AUDIFFRED || b.n === AGRICULTURE_BUILDING) continue;
         const ring = b.p.map(toGame);
         const box = bbox(ring);
         const d = Math.hypot(box.cx - 14.6, box.cz + 6);

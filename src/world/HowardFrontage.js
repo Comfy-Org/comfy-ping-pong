@@ -36,6 +36,7 @@ import * as THREE from 'three';
 import { allowMissionCrossing, buildMissionCrossing, MISSION_PALMS, PROMENADE_START, promenadeZ } from './MissionCrossing.js';
 import { buildAudiffred } from './AudiffredBuilding.js';
 import { HarborCourt } from './HarborCourt.js';
+import { buildOneHotel } from './OneHotel.js';
 import { buildHotelGriffon } from './HotelGriffon.js';
 
 // At Steuart the close-up street meshes meet the mapped waterfront streets.
@@ -289,6 +290,15 @@ export class HowardFrontage {
     const modeled = buildOneMarketPlaza(parent, buildings, b => openRing(b.p.map(project)), batch,
       ring => walls(batch, ring), solid, glass, brickMap);
     if (modeled.size) batch.finish(parent, 'One Market Plaza');
+    return modeled;
+  }
+
+  static buildWaterfrontHotel(parent, buildings, project, reflections, brickMap) {
+    const batch = new SurfaceBatch();
+    const glass = reflections.glass('steuart', { color: '#415768', reflectivity: .24, side: THREE.DoubleSide });
+    const modeled = buildOneHotel(buildings, project, batch, ring => walls(batch, ring),
+      (a,b) => new Wall(batch,a,b), solid, glass, brickMap);
+    if (modeled.size) batch.finish(parent, '1 Hotel San Francisco');
     return modeled;
   }
 
