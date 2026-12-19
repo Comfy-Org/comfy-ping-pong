@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { bronze, foyerLight, glazing, granite } from '../materials.js';
 import { Parts } from './parts.js';
 
-/** The two buildings share a curtain wall. Each run faces local +Z and
- * spans one or more structural bays, with a double door at selected bays. */
+/** Shared curtain wall batches. Chrysler Hall uses straight runs facing
+ * local +Z. The arena builds the same layers around a circular gallery. */
 export class Facade {
   frames = new Parts();
   glass = new Parts();
@@ -52,7 +52,7 @@ export class Facade {
 
   build(group, hall) {
     const glass = this.glass.mesh(glazing(hall), 'Foyer glazing');
-    glass.castShadow = !hall;
+    glass.castShadow = false;
     group.add(glass, this.frames.mesh(bronze(), 'Window frames'), this.bands.mesh(granite(), 'Gallery and door hoods'), this.light.mesh(foyerLight(), 'Entry lights'));
     return (envMap) => { glass.material = glazing(hall, envMap); };
   }

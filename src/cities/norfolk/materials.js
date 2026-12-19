@@ -130,20 +130,46 @@ export function concrete() {
 export const concreteDeep = () => standard({ color: '#cfc9bb', roughness: 0.9 });
 /** Pale capstones along the edges of the podium and roofs. */
 export const coping = () => standard({ color: '#f1ede3', roughness: 0.8 });
+/** Clean buff concrete. Subtle pour variation at full scale and a finer
+ * bump pattern for the bearing faces a walker passes close to. */
+let formwork;
+export function castStone() {
+  if (!formwork) {
+    formwork = canvasMap(512, 1024, (g, w, h) => {
+      g.fillStyle = '#e3d3bb';
+      g.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 32) {
+        g.fillStyle = 'rgba(151,130,105,' + (0.032 + 0.025 * Math.cos(x * 0.53)) + ')';
+        g.fillRect(x, 0, 32, h);
+        g.fillStyle = '#8e776411';
+        g.fillRect(x, 0, 1, h);
+      }
+      grain(g, w, h, 22);
+    });
+    formwork.wrapS = formwork.wrapT = THREE.RepeatWrapping;
+  }
+  return standard({ map: formwork, bumpMap: formwork, bumpScale: 0.01, roughness: 0.83 });
+}
 /** Warm shell with fine panel lines. The longitudinal spacing closes at the crown. */
 let shell;
 export function domeSkin() {
   shell ??= canvasMap(2048, 512, (g, w, h) => {
-    g.fillStyle = '#c4a58a';
+    g.fillStyle = '#bf9972';
     g.fillRect(0, 0, w, h);
     for (let i = 0; i < 96; i++) {
-      g.fillStyle = 'rgba(97,64,41,' + (0.034 + 0.032 * Math.sin(i * 1.71)) + ')';
+      g.fillStyle = 'rgba(97,64,41,' + (0.022 + 0.017 * Math.sin(i * 1.71)) + ')';
       g.fillRect(i * w / 96, 0, w / 96, h);
-      g.fillStyle = '#6b443920';
+      g.fillStyle = '#6b443916';
       g.fillRect(i * w / 96, 0, 1, h);
     }
-    g.fillStyle = '#78574238';
-    for (let j = 0; j < 16; j++) g.fillRect(0, j * 32, w, 1);
+    // Fine seams on the horizontal courses catch the late sun.
+    for (let j = 1; j < 27; j++) {
+      const y = Math.round(j * h / 27);
+      g.fillStyle = '#7857422e';
+      g.fillRect(0, y, w, 1);
+      g.fillStyle = '#fff0d52b';
+      g.fillRect(0, y + 1, w, 1);
+    }
     grain(g, w, h, 19);
   });
   return standard({ map: shell, roughness: 0.93 });
@@ -199,6 +225,33 @@ export function leaf() {
 export const granite = () => standard({ color: '#555657', roughness: 0.78 });
 /** Bronze anodized sections around the glazing and entrance doors. */
 export const bronze = () => standard({ color: '#8a7152', roughness: 0.46, metalness: 0.25 });
+/** The slatted walnut wall of the arena bowl seen through the gallery. */
+let wallPanels;
+export function bowlLining() {
+  if (!wallPanels) {
+    wallPanels = canvasMap(512, 512, (g, w, h) => {
+      g.fillStyle = '#704933';
+      g.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 8) {
+        g.fillStyle = x % 128 ? '#493322' : '#281f1c';
+        g.fillRect(x, 0, x % 128 ? 1 : 3, h);
+        g.fillStyle = '#ad7c4a';
+        g.fillRect(x + 2, 0, 1, h);
+      }
+      const shade = g.createLinearGradient(0, 0, 0, h);
+      for (const [t, a] of [[0, 0.87], [0.11, 0.1], [0.66, 0.52], [0.75, 0.85], [0.83, 0.22], [1, 0.5]]) {
+        shade.addColorStop(t, 'rgba(18, 14, 16, ' + a + ')');
+      }
+      g.fillStyle = shade;
+      g.fillRect(0, 0, w, h);
+    });
+    wallPanels.wrapS = THREE.RepeatWrapping;
+    wallPanels.repeat.x = 24;
+  }
+  return standard({ map: wallPanels, emissiveMap: wallPanels, emissive: '#573524', roughness: 0.82 });
+}
+/** Anodized champagne trim on Scope's exterior mullions and entrance pulls. */
+export const satinMetal = () => standard({ color: '#ceb993', roughness: 0.36, metalness: 0.24 });
 /** The warm light behind the foyer's transoms. */
 export const foyerLight = () => basic({ color: '#ffe8a6' });
 /** Light travertine screens at the ends of Chrysler Hall's glass walls. */
@@ -230,6 +283,11 @@ function canvasMap(w, h, draw) {
 // gallery edge and a dark ceiling just below the concrete overhang.
 let windowMap;
 export function glazing(hall, envMap = null) {
+  // Transparent bronze plate over Scope's two visible concourses.
+  if (!hall) return phong({
+    color: '#233341', transparent: true, opacity: 0.7, depthWrite: false,
+    specular: '#536065', shininess: 86, envMap, combine: THREE.MixOperation, reflectivity: 0.125,
+  });
   if (!windowMap) {
     const map = canvasMap(512, 512, (g, w, h) => {
       const sky = g.createLinearGradient(0, 0, 0, h);
@@ -250,11 +308,10 @@ export function glazing(hall, envMap = null) {
   }
   const map = windowMap;
   // Behind the Hall glass is a full-height foyer, lit by pendant clusters.
-  if (hall) return phong({ map, transparent: true, color: '#354c76', opacity: 0.83, depthWrite: false, specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.135 });
-  return phong({ map, color: '#352f2d', emissiveMap: map, emissive: '#261f19', specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.095 });
+  return phong({ map, transparent: true, color: '#354c76', opacity: 0.83, depthWrite: false, specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.135 });
 }
 
-/** Spaced capitals on the Hall fascia and over Scope's entrances. */
+/** Lettering for the hall and downtown frontages. */
 const signs = new Map();
 export function lettering(text) {
   if (!signs.has(text)) {
@@ -357,47 +414,6 @@ export const hedge = () => standard({ color: '#789351', roughness: 1, flatShadin
 export const globe = () => standard({ color: '#fffaf0', emissive: '#a9a28d', roughness: 0.47 });
 /** Aluminium flagstaffs on the south side of the pool. */
 export const aluminium = () => standard({ color: '#dbd7cd', roughness: 0.54, metalness: 0.18 });
-
-/** Screen-printed wayfinding banners hung inside the arena's concrete forks.
- * The graphic is drawn from the dome's own profile and radial structure. */
-let banner;
-export function arenaBanner() {
-  banner ??= canvasMap(256, 768, (g, w, h) => {
-    g.fillStyle = '#123248';
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = '#21888e';
-    for (let i = -2; i < 5; i++) {
-      g.beginPath();
-      g.moveTo(0, i * 196);
-      g.lineTo(w, i * 196 + 196);
-      g.lineTo(w, i * 196 + 230);
-      g.lineTo(0, i * 196 + 34);
-      g.fill();
-    }
-    g.fillStyle = '#123248';
-    g.fillRect(0, 120, w, 440);
-    g.fillStyle = '#f3bc68';
-    g.textAlign = 'center';
-    g.font = 'bold 40px sans-serif';
-    g.fillText('NORFOLK', 128, 218);
-    g.beginPath();
-    g.ellipse(128, 365, 94, 67, 0, Math.PI, 2 * Math.PI);
-    g.fill();
-    g.lineWidth = 10;
-    g.strokeStyle = '#fff2d7';
-    for (let i = 0; i < 5; i++) {
-      g.beginPath();
-      g.moveTo(28 + i * 40, 374);
-      g.lineTo(48 + i * 40, 422);
-      g.lineTo(68 + i * 40, 374);
-      g.stroke();
-    }
-    g.fillStyle = '#fff2d7';
-    g.font = 'bold 56px sans-serif';
-    g.fillText('SCOPE', 128, 512);
-  });
-  return standard({ map: banner, roughness: 0.8, emissiveMap: banner, emissive: '#686868' });
-}
 
 /** Coloured fabric at the pool, shaded on both faces as it billows. */
 export const flagColors = ['#177e94', '#309fad', '#e6a344', '#c45539', '#f2d696'];

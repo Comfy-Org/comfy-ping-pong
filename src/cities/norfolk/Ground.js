@@ -395,23 +395,31 @@ export class Ground {
     for (const c of seen) if (c.maxX > x - reach && c.minX < x + reach && c.maxZ > z - reach && c.minZ < z + reach) this.camBlocks.push(c);
   }
 
-  // Capture the buildings and sky once, before applying the reflections to
-  // glass and water. A single probe avoids an extra scene render every frame.
+  // Capture the surroundings once at each centre. A view from the pool
+  // includes the arena itself, which would appear in its own north glass.
   _reflections() {
     if (!this.gardens || this._probe) return;
-    this._probe = new THREE.WebGLCubeRenderTarget(256, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-    const camera = new THREE.CubeCamera(0.1, 3000, this._probe);
-    camera.position.copy(this.gardens.surface.position);
-    this.gardens.group.visible = false;
-    try {
-      camera.update(this.game.renderer, this.group);
-    } finally {
-      this.gardens.group.visible = true;
+    const capture = (position, omit) => {
+      const probe = new THREE.WebGLCubeRenderTarget(256, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+      const camera = new THREE.CubeCamera(0.1, 3000, probe);
+      camera.position.copy(position);
+      const visible = omit.visible;
+      omit.visible = false;
+      try {
+        camera.update(this.game.renderer, this.group);
+      } finally {
+        omit.visible = visible;
+      }
+      return probe;
+    };
+    if (this.arena) {
+      const { x, z } = this.arena.centre;
+      this._arenaProbe = capture(new THREE.Vector3(x, 5, z), this.arena.group);
+      this.arena.reflect(this._arenaProbe.texture);
     }
-    const env = this._probe.texture;
-    this.gardens.surface.material = surface.pool(env);
-    this.arena?.reflect(env);
-    this.hall?.reflect(env);
+    this._probe = capture(this.gardens.surface.position, this.gardens.group);
+    this.gardens.surface.material = surface.pool(this._probe.texture);
+    this.hall?.reflect(this._probe.texture);
   }
 
   // ------------------------------------------------------------------ in and out
