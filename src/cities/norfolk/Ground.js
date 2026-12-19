@@ -19,6 +19,7 @@ import { buildScopePlaza } from './landmarks/ScopePlaza.js';
 import { addFreemason } from './landmarks/Freemason.js';
 import { garageDeck, parkInLots } from './props/Parking.js';
 import { buildSignals } from './props/Signals.js';
+import { buildChryslerBenches } from './props/ChryslerBenches.js';
 import { buildWatersideLamps } from './props/WatersideLamps.js';
 import { buildTrees } from './props/Trees.js';
 import { chart } from './chart.js';
@@ -346,9 +347,10 @@ export class Ground {
       this.arena = buildScopeArena(scope.ring, shadows);
       this.group.add(this.arena.group);
     }
+    const benches = [];
     const hall = building(CHRYSLER_HALL);
     if (hall) {
-      this.hall = buildChryslerHall(hall.ring, shadows);
+      this.hall = buildChryslerHall(hall.ring, shadows, benches);
       this.group.add(this.hall.group);
     }
     if (PLAZA) {
@@ -356,7 +358,8 @@ export class Ground {
       this.group.add(this.podium.group);
       this._plaza = this._lay(new Flat().shape(PLAZA.ring, PLAZA.holes), surface.plaza(), 'Scope Plaza', surface.PAVER * 16, 0);
     }
-    this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena, shadows);
+    this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena, shadows, benches);
+    if (benches.length) this.group.add(buildChryslerBenches(benches, shadows));
     if (this.gardens) {
       this._lay(this.gardens.lawns, surface.lawn(), 'Monticello lawns');
       this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands', 1, 0);

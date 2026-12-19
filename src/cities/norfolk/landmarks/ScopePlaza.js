@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { concrete, foam, granite, planting, pool, spray, ripples, hedge, globe, aluminium, ribbed, coping, flagColors, flagCloth, aeration } from '../materials.js';
 import { Parts } from './parts.js';
 import { Terrace, poolTerrace, terracePaving, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
+import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Flat } from '../geometry.js';
 
 const TAU = Math.PI * 2;
@@ -122,7 +123,7 @@ function flags(group, poles, shadows, barrier, x, z) {
 
 /** Fit the pool to the rectangular opening in the OSM paving. The other
  * opening is the arena. Leave the walks between the pool and both venues free. */
-export function buildScopePlaza(plaza, arena, shadows) {
+export function buildScopePlaza(plaza, arena, shadows, benches) {
   const opening = plaza.holes.find((h) => h.length === 4);
   if (!opening) return null;
   const bounds = new THREE.Box2().setFromPoints(opening.map(([x, z]) => new THREE.Vector2(x, z)));
@@ -191,11 +192,20 @@ export function buildScopePlaza(plaza, arena, shadows) {
   // Paired groves flank the walk to the hall, leaving the axis clear.
   for (const side of [-1, 1]) {
     const pz = side < 0 ? 47 : 86;
-    bed(32, pz, 22, 7.2);
-    // Lift the canopy above the seven globes, stepping down to the hall.
-    tree(25, pz, 1.08, 7.35);
-    tree(32, pz, 1.08, 6.15);
-    tree(39, pz, 1.08, 5.1);
+    // Pair seats under the three trees. Keep the back of the south
+    // bed as a seat wall where the Charlotte planting comes up to it.
+    const faces = side < 0 ? [-1, 1] : [-1];
+    const offset = side < 0 ? 0 : BENCH_DEPTH / 2;
+    terrace.bed(32, pz + offset, 22, 7.2 - faces.length * BENCH_DEPTH,
+      { dark, green, shrubs, shadows }, faces);
+    barrier(32, pz, 22, 7.2, 'planter');
+    // Lift the canopy above the globes, stepping down to the hall.
+    for (const [px, clearance] of [[25, 7.35], [32, 6.15], [39, 5.1]]) {
+      tree(px, pz, 1.08, clearance);
+      for (const face of faces) {
+        for (const dx of [-1.38, 1.38]) benches.push([px + dx, pz + face * 3.6, face]);
+      }
+    }
   }
   bed(-62, 35, 5.7, 20);
   for (const pz of [29, 35, 41]) tree(-62, pz);

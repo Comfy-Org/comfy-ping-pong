@@ -120,7 +120,7 @@ export class Terrace {
 
   // Step the planting back to make a continuous seat wall. Even the
   // outside of the projecting cap stays inside the old planter box.
-  bed(x, z, w, d, { dark, green, shrubs, shadows }) {
+  bed(x, z, w, d, { dark, green, shrubs, shadows }, benchSides = []) {
     const vertical = d > w, length = Math.max(w, d), depth = Math.min(w, d);
     const at = (u, v) => vertical ? [x + v, z + u] : [x + u, z + v];
     const wrap = (batch, section) => course(batch, x, z, w, d, 0.87, section);
@@ -134,6 +134,7 @@ export class Terrace {
 
     // Three bays of timber slats between the stone ends.
     for (const side of [-1, 1]) for (const bay of [-1, 0, 1]) {
+      if (benchSides.includes(side)) continue;
       const span = (length - 3.6) / 3;
       for (let i = 0; i < 5; i++) {
         const [px, pz] = at(bay * span, side * (depth / 2 - 0.12 - i * 0.113));

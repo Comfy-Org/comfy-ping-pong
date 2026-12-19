@@ -499,6 +499,27 @@ export const parkingStripe = () => ground('#c4c2bc');
 
 /** The warm wall of the auditorium seen through the foyer. */
 export const walnut = () => standard({ color: '#874f38', roughness: 0.75, emissive: '#482517' });
+// Ten planks of oiled hardwood on the benches outside Chrysler Hall.
+let hardwood;
+export function benchTimber() {
+  hardwood ??= canvasMap(1024, 512, (g, w, h) => {
+    for (let i = 0; i < 10; i++) {
+      g.fillStyle = [FRONTAGE.brick[0], FRONTAGE.masonry[1], FRONTAGE.brick[2]][i % 3];
+      g.fillRect(0, Math.floor(i * h / 10), w, Math.ceil(h / 10) + 1);
+      for (let j = 0; j < 36; j++) {
+        const y = (i + (j + Math.sin(7 * j + i)) / 36) * h / 10;
+        const bend = 3 * Math.sin(i * 4 + j * 0.31);
+        g.beginPath();
+        g.moveTo(0, y);
+        g.bezierCurveTo(w * 0.31, y + bend, w * 0.64, y - bend * 2, w, y);
+        g.strokeStyle = j % 4 ? 'rgba(70,32,16,0.18)' : 'rgba(255,222,171,0.24)';
+        g.stroke();
+      }
+    }
+  });
+  return standard({ map: hardwood, roughness: 0.62 }, 'instanced');
+}
+
 /** The dark membrane inside the parapets of the hall. */
 export const roofDeck = () => standard({ color: FRONTAGE.roofs[0], roughness: 0.92 });
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { concrete, concreteDeep, coping, travertine, granite, lettering, walnut, roofDeck } from '../materials.js';
 import { Parts } from './parts.js';
 import { STREET } from './Podium.js';
+import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Facade } from './Facade.js';
 
 const PIER_H = 17;
@@ -56,7 +57,7 @@ function foyer(group, facade, shade, x, z, w, d) {
 }
 
 /** A continuous arcade on the mapped rectangle. Its west front faces the pool. */
-export function buildChryslerHall(footprint, shadows) {
+export function buildChryslerHall(footprint, shadows, benches) {
   const xs = footprint.map((p) => p[0]);
   const zs = footprint.map((p) => p[1]);
   const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
@@ -167,8 +168,12 @@ export function buildChryslerHall(footprint, shadows) {
   for (const side of [-1, 1]) {
     const pz = z + side * 21.7;
     colliders.push({ minX: x0 - 3.8, maxX: x0, minZ: pz - 0.78, maxZ: pz + 0.78, name: 'wall' });
-    shade.box(3.7, FLOOR + 0.38, 1.4, x0 - 1.85, 0, z + side * 21.7);
-    caps.box(3.9, 0.16, 1.55, x0 - 1.85, FLOOR + 0.38, z + side * 21.7);
+    // Recess a seat into the outside of each return. Keep the face
+    // against the steps and the walking limit exactly where they were.
+    const wallZ = pz - side * BENCH_DEPTH / 2;
+    shade.box(3.7, FLOOR + 0.38, 1.4 - BENCH_DEPTH, x0 - 1.85, 0, wallZ);
+    caps.box(3.9, 0.16, 1.55 - BENCH_DEPTH, x0 - 1.85, FLOOR + 0.38, wallZ);
+    benches.push([x0 - 1.9, pz + side * 0.78, side]);
   }
 
   // Low continuous fascia, with a curved auditorium roof stepping up
