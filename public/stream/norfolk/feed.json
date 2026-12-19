@@ -1,27 +1,249 @@
 {
   "branch": "feat/norfolk-city",
-  "head": "55d0546",
+  "head": "6f4f92f",
   "entries": [
     {
-      "id": "55d0546",
-      "time": "2026-12-18T05:17:00-08:00",
-      "text": "Day 0: Scope Plaza laid out from OpenStreetMap, with Scope Arena and Chrysler Hall",
+      "id": "6f4f92f",
+      "time": "2026-12-18T23:59:20-08:00",
+      "previous": {
+        "id": "87c1d39",
+        "time": "2026-12-18T23:08:21-08:00"
+      },
+      "text": "Rebuild Scope Arena's unbranded curtain wall, concrete forks and dome rim",
       "place": "street",
-      "image": "img/01-scope-hero.jpg"
+      "image": "img/norfolk-day5-6f4f92f-plaza-walk-before.jpg",
+      "size": [
+        1452,
+        478
+      ],
+      "before": [
+        12,
+        54,
+        704,
+        396
+      ],
+      "after": [
+        732,
+        54,
+        704,
+        396
+      ]
     },
     {
-      "id": "55d0546",
-      "time": "2026-12-18T05:17:00-08:00",
-      "text": "Day 0: the walk sets out on Scope Plaza, in front of the arena",
+      "id": "6f4f92f",
+      "time": "2026-12-18T23:59:20-08:00",
+      "previous": {
+        "id": "87c1d39",
+        "time": "2026-12-18T23:08:21-08:00"
+      },
+      "text": "Rebuild Scope Arena's unbranded curtain wall, concrete forks and dome rim",
       "place": "street",
-      "image": "img/02-plaza-walk.jpg"
+      "image": "img/norfolk-day5-6f4f92f-scope-hero-before.jpg",
+      "size": [
+        1452,
+        478
+      ],
+      "before": [
+        12,
+        54,
+        704,
+        396
+      ],
+      "after": [
+        732,
+        54,
+        704,
+        396
+      ]
     },
     {
-      "id": "55d0546",
-      "time": "2026-12-18T05:17:00-08:00",
-      "text": "Day 0: downtown Norfolk round Scope Plaza, from above",
+      "id": "87c1d39",
+      "time": "2026-12-18T23:08:21-08:00",
+      "previous": {
+        "id": "465e2ec",
+        "time": "2026-12-18T22:08:12-08:00"
+      },
+      "text": "Refine Scope's concrete forks, Chrysler Hall and fountain, and fill out the Norfolk skyline",
       "place": "street",
-      "image": "img/03-aerial-overview.jpg"
+      "image": "img/norfolk-day4-87c1d39-aerial-overview-before.jpg",
+      "size": [
+        1452,
+        478
+      ],
+      "before": [
+        12,
+        54,
+        704,
+        396
+      ],
+      "after": [
+        732,
+        54,
+        704,
+        396
+      ]
+    },
+    {
+      "id": "87c1d39",
+      "time": "2026-12-18T23:08:21-08:00",
+      "previous": {
+        "id": "465e2ec",
+        "time": "2026-12-18T22:08:12-08:00"
+      },
+      "text": "Refine Scope's concrete forks, Chrysler Hall and fountain, and fill out the Norfolk skyline",
+      "place": "street",
+      "image": "img/norfolk-day4-87c1d39-plaza-walk-before.jpg",
+      "size": [
+        1452,
+        478
+      ],
+      "before": [
+        12,
+        54,
+        704,
+        396
+      ],
+      "after": [
+        732,
+        54,
+        704,
+        396
+      ]
+    },
+    {
+      "id": "87c1d39",
+      "time": "2026-12-18T23:08:21-08:00",
+      "previous": {
+        "id": "465e2ec",
+        "time": "2026-12-18T22:08:12-08:00"
+      },
+      "text": "Refine Scope's concrete forks, Chrysler Hall and fountain, and fill out the Norfolk skyline",
+      "place": "street",
+      "image": "img/norfolk-day4-87c1d39-scope-hero-before.jpg",
+      "size": [
+        1452,
+        478
+      ],
+      "before": [
+        12,
+        54,
+        704,
+        396
+      ],
+      "after": [
+        732,
+        54,
+        704,
+        396
+      ]
+    },
+    {
+      "id": "465e2ec",
+      "time": "2026-12-18T22:08:12-08:00",
+      "previous": {
+        "id": "e02700a",
+        "time": "2026-12-18T21:02:05-08:00"
+      },
+      "text": "Reshape Scope and Chrysler Hall, raise the walkable plaza and refine Norfolk's downtown approaches",
+      "place": "street",
+      "image": "img/norfolk-day3-465e2ec-aerial-overview-before.jpg",
+      "size": [
+        1452,
+        478
+      ],
+      "before": [
+        12,
+        54,
+        704,
+        396
+      ],
+      "after": [
+        732,
+        54,
+        704,
+        396
+      ]
+    },
+    {
+      "id": "465e2ec",
+      "time": "2026-12-18T22:08:12-08:00",
+      "previous": {
+        "id": "e02700a",
+        "time": "2026-12-18T21:02:05-08:00"
+      },
+      "text": "Reshape Scope and Chrysler Hall, raise the walkable plaza and refine Norfolk's downtown approaches",
+      "place": "street",
+      "image": "img/norfolk-day3-465e2ec-plaza-walk-before.jpg",
+      "size": [
+        1452,
+        478
+      ],
+      "before": [
+        12,
+        54,
+        704,
+        396
+      ],
+      "after": [
+        732,
+        54,
+        704,
+        396
+      ]
+    },
+    {
+      "id": "465e2ec",
+      "time": "2026-12-18T22:08:12-08:00",
+      "previous": {
+        "id": "e02700a",
+        "time": "2026-12-18T21:02:05-08:00"
+      },
+      "text": "Reshape Scope and Chrysler Hall, raise the walkable plaza and refine Norfolk's downtown approaches",
+      "place": "street",
+      "image": "img/norfolk-day3-465e2ec-scope-hero-before.jpg",
+      "size": [
+        1452,
+        478
+      ],
+      "before": [
+        12,
+        54,
+        704,
+        396
+      ],
+      "after": [
+        732,
+        54,
+        704,
+        396
+      ]
+    },
+    {
+      "id": "e02700a",
+      "time": "2026-12-18T21:02:05-08:00",
+      "previous": {
+        "id": "ebf0a82",
+        "time": "2026-12-18T20:20:39-08:00"
+      },
+      "text": "Deepen Scope and Chrysler Hall, frame the fountain and build out downtown Norfolk avenues",
+      "place": "street",
+      "image": "img/norfolk-day2-e02700a-aerial-overview-before.jpg",
+      "size": [
+        1452,
+        478
+      ],
+      "before": [
+        12,
+        54,
+        704,
+        396
+      ],
+      "after": [
+        732,
+        54,
+        704,
+        396
+      ]
     }
   ]
 }

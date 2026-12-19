@@ -8,7 +8,7 @@
     <string>/opt/homebrew/bin/node</string>
     <string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-norfolk/scripts/stream-building-status.mjs</string>
     <string>--every=45</string>
-    <string>--no-feed</string>
+    <string>--feed-every=600</string>
     <string>--repo=/Users/mattmiller/Documents/Comfy/comfy-ping-pong-norfolk</string>
     <string>--branch=feat/norfolk-city</string>
     <string>--tmux=norfolk-codex</string>

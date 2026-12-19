@@ -30,7 +30,7 @@ const QUEUE_EVERY = seconds('queue-every', 300, 30);
 /** A new commit's pictures are saved a moment after it: the feed is made this long after one is seen (s). */
 const FEED_AFTER = 120;
 const SIDEBAR = path.resolve(home(arg('sidebar', path.join(ROOT, CITY === 'norfolk' ? 'dist/stream/norfolk/sidebar.json' : 'dist/stream/sidebar.json'))));
-const FEED_TO = arg('feed-to', `${path.join(ROOT, 'public/stream')},${path.join(ROOT, 'dist/stream')}`).split(',').filter(Boolean).map((d) => path.resolve(home(d)));
+const FEED_TO = arg('feed-to', CITY === 'norfolk' ? `${path.join(ROOT, 'public/stream/norfolk')},${path.join(ROOT, 'dist/stream/norfolk')}` : `${path.join(ROOT, 'public/stream')},${path.join(ROOT, 'dist/stream')}`).split(',').filter(Boolean).map((d) => path.resolve(home(d)));
 const STATE = path.resolve(home(arg('state', path.join(ROOT, CITY === 'norfolk' ? 'var/norfolk-building' : 'var/building'))));
 const HEALTH = path.join(STATE, 'status.json');
 const where = {
@@ -155,7 +155,7 @@ async function feed() {
     script: path.join(ROOT, 'scripts/stream-feed.mjs'),
     staged: path.join(STATE, 'feed'),
     to: DRY ? [] : FEED_TO,
-    args: [`--repo=${home(where.repo)}`, `--branch=${where.branch}`, `--codex=${home(where.dir)}`, ...['galleries', 'queue', 'count'].filter((n) => arg(n, '')).map((n) => `--${n}=${arg(n, '')}`)],
+    args: [`--city=${CITY}`, `--repo=${home(where.repo)}`, `--branch=${where.branch}`, `--codex=${home(where.dir)}`, ...['timelapse'].filter((n) => arg(n, '')).map((n) => `--${n}=${arg(n, '')}`), ...['galleries', 'queue', 'count'].filter((n) => arg(n, '')).map((n) => `--${n}=${arg(n, '')}`)],
     ask: await model(),
   }).catch((e) => ({ ok: false, why: `failed (${e?.code ?? e?.message ?? e})` }));
   report.feed = { at: stamp(), ok: made.ok, entries: made.entries ?? 0, newest: made.newest ?? '', head: made.head ?? '', ids: made.ids ?? [], left: (made.left ?? []).length, why: made.why ?? '' };

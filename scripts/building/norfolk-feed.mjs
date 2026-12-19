@@ -1,0 +1,215 @@
+/**
+ * Norfolk's "Recently changed" (scripts/stream-feed.mjs --city=norfolk): the same feed San
+ * Francisco's has, made from Norfolk's own pictures of each pass.
+ *
+ * San Francisco's feed is made from the before-and-after pictures in Codex's galleries
+ * (outputs/*.html). Norfolk's Codex saves the same three views of the city after each pass
+ * instead (scripts/norfolk-timelapse.mjs): timelapse/norfolk/day<N>-<shortsha>/01-scope-hero.png,
+ * 02-plaza-walk.png and 03-aerial-overview.png, with shots.json saying which commit and when.
+ *
+ * Each pass is laid beside the pass before it, view by view, the way the galleries lay a before
+ * beside an after: one picture on the same cream paper, "Before - …" over the left view and
+ * "After - …" over the right, and the feed says where each view is in it (size, before, after), so
+ * the stream shows just the two views (src/stream/Overlay.js). A view that didn't change between
+ * two passes isn't a change, and isn't in the feed.
+ *
+ * The line for a pass is its commit's subject on feat/norfolk-city, and a pass is left out if that
+ * commit changed nothing of the city (only the stream's own files), or is of something upstairs.
+ * Every line passes the same two checks as San Francisco's (src/stream/Discreet.js, then
+ * scripts/building/safe.mjs), and scripts/building/feed.mjs checks the feed once more, with the
+ * local model, before it's put on the stream.
+ *
+ * It writes feed.json and img/ into --out (a folder of its own when
+ * scripts/stream-building-status.mjs runs it), never into the stream itself. approved.json is
+ * written as null, so Norfolk's own approved list is left as it is.
+ */
+import { execFileSync } from 'node:child_process';
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { discreet, addressed, upstairs, numbered } from '../../src/stream/Discreet.js';
+import { second, blocked, checked } from './safe.mjs';
+
+/** The three views, and what each is called over its pictures. */
+const VIEWS = {
+  'scope-hero': 'Scope Plaza and the arena',
+  'plaza-walk': 'the plaza walk',
+  'aerial-overview': 'downtown from above',
+};
+
+/** The page the two views are laid on: the galleries' places for the views, on their cream paper. */
+const PAGE = { width: 1452, left: 12, top: 54, view: [704, 396], gap: 16, bottom: 28 };
+
+/** Lays two pictures side by side on the page, with their labels over them, as a JPEG. */
+const LAY = [
+  'import sys',
+  'from PIL import Image, ImageDraw, ImageFont',
+  'before, after, out, left_label, right_label, font_path = sys.argv[1:7]',
+  'W, LEFT, TOP, VW, VH, GAP, BOTTOM, SIZE = 1452, 12, 54, 704, 396, 16, 28, 22',
+  "page = Image.new('RGB', (W, TOP + VH + BOTTOM), (245, 242, 235))",
+  'for file, x in ((before, LEFT), (after, LEFT + VW + GAP)):',
+  "    im = Image.open(file).convert('RGB')",
+  '    scale = max(VW / im.width, VH / im.height)',
+  '    im = im.resize((round(im.width * scale), round(im.height * scale)), Image.LANCZOS)',
+  '    cx, cy = (im.width - VW) // 2, (im.height - VH) // 2',
+  '    page.paste(im.crop((cx, cy, cx + VW, cy + VH)), (x, TOP))',
+  'draw = ImageDraw.Draw(page)',
+  'try:',
+  '    font = ImageFont.truetype(font_path, SIZE)',
+  'except Exception:',
+  '    font = ImageFont.load_default()',
+  'for text, x in ((left_label, LEFT + 2), (right_label, LEFT + VW + GAP + 2)):',
+  "    draw.text((x, TOP - 12), text, font=font, fill=(38, 48, 39), anchor='ls')",
+  "page.save(out, 'JPEG', quality=88, optimize=True)",
+].join('\n');
+
+const git = (repo, ...args) => execFileSync('git', ['--no-optional-locks', '-C', repo, ...args], { encoding: 'utf8', maxBuffer: 16 << 20, stdio: ['ignore', 'pipe', 'ignore'] });
+
+/** The passes there are pictures of: [{ day, id, dir, commit, taken, shots: Map(view → file) }], oldest first. */
+async function passes(timelapse, repo, branch) {
+  const out = [];
+  let names = [];
+  try {
+    names = await fs.readdir(timelapse);
+  } catch {}
+  for (const name of names) {
+    const m = /^day(\d+)-([0-9a-f]{6,40})$/.exec(name);
+    if (!m) continue;
+    const dir = path.join(timelapse, name);
+    const shots = new Map();
+    for (const f of await fs.readdir(dir).catch(() => [])) {
+      const v = /^\d+-([\w-]+)\.png$/.exec(f);
+      if (v) shots.set(v[1], path.join(dir, f));
+    }
+    if (!shots.size) continue;
+    let meta = {};
+    try {
+      meta = JSON.parse(await fs.readFile(path.join(dir, 'shots.json'), 'utf8'));
+    } catch {}
+    let commit = null;
+    try {
+      const [id, time, text] = git(repo, 'show', '-s', '--format=%h%x1f%cI%x1f%s', m[2]).trim().split('\x1f');
+      git(repo, 'merge-base', '--is-ancestor', m[2], branch);
+      const files = git(repo, 'show', '--no-renames', '--name-only', '--format=', m[2]).split('\n').map((s) => s.trim()).filter(Boolean);
+      commit = { id, time, text: (text ?? '').trim(), files };
+    } catch {}
+    if (!commit) continue;
+    const taken = Date.parse(meta.taken ?? '');
+    out.push({ day: +m[1], id: commit.id, dir, commit, taken: Number.isFinite(taken) ? taken : Date.parse(commit.time), shots });
+  }
+  return out.sort((a, b) => a.day - b.day || a.taken - b.taken);
+}
+
+/** Whether two pictures are the same, near enough (a view that didn't change between two passes). */
+async function unchanged(a, b, tmp) {
+  try {
+    const small = async (file, name) => {
+      const to = path.join(tmp, name);
+      execFileSync('/usr/bin/sips', ['-s', 'format', 'bmp', '-z', '68', '120', file, '--out', to], { stdio: 'ignore' });
+      return fs.readFile(to);
+    };
+    const [x, y] = await Promise.all([small(a, 'a.bmp'), small(b, 'b.bmp')]);
+    if (x.length !== y.length) return false;
+    let sum = 0;
+    for (let i = 54; i < x.length; i++) sum += Math.abs(x[i] - y[i]);
+    return sum / Math.max(1, x.length - 54) < 0.6;
+  } catch {
+    return false;
+  }
+}
+
+/** Why a pass can't be shown ('' if it can): the same two checks as San Francisco's feed, and the ones on its picture. */
+function refused(commit, said, name) {
+  const why = upstairs(commit.text) || commit.files.find((f) => /office|elevator|rooftop|ping-?pong/i.test(f)) || '';
+  if (why) return 'upstairs';
+  if (numbered(commit.text) || numbered(said)) return "has a building's number on it";
+  const text = discreet(commit.text);
+  if (addressed(text)) return 'still has an address in it';
+  const strict = [second(commit.text), second(text)].find((c) => !c.ok);
+  if (strict) return 'the second check (' + strict.why + ')';
+  const pic = blocked(said) || blocked(name.replace(/[-_.]/g, ' '));
+  if (pic) return 'its picture: ' + pic.what;
+  if (!checked(text).ok) return 'the checks (' + checked(text).why + ')';
+  return '';
+}
+
+/** Whether a commit changed the city itself, and not only the stream's own files. */
+const cityChanged = (files) => files.some((f) => !/^(scripts|tests|public|server|docs|var|timelapse)\//.test(f) && !/^src\/stream\//.test(f) && !/\.(md|plist)$/.test(f) && !/^(package(-lock)?\.json|vite\.config\..*)$/.test(f));
+
+export async function norfolkFeed({ repo, branch = 'feat/norfolk-city', timelapse, out, count = 9, why = false }) {
+  const OUT = path.resolve(out);
+  const all = await passes(timelapse, repo, branch);
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'norfolk-feed-'));
+  const left = { unchanged: 0, strict: 0, stream: 0 };
+  const entries = [];
+  const pictures = [];
+  try {
+    // Newest pass first; within a pass, the three views in their order.
+    for (let i = all.length - 1; i >= 1 && entries.length < count; i--) {
+      const now = all[i];
+      const was = all[i - 1];
+      const say = (line) => why && console.log('  left out  ' + now.id + '  ' + line);
+      if (!cityChanged(now.commit.files)) {
+        left.stream++;
+        say('changed nothing of the city: ' + now.commit.text);
+        continue;
+      }
+      for (const [view, file] of [...now.shots].sort(([a], [b]) => a.localeCompare(b))) {
+        if (entries.length >= count) break;
+        const before = was.shots.get(view);
+        if (!before) continue;
+        const words = VIEWS[view] ?? view.replace(/-/g, ' ');
+        const name = 'norfolk-day' + now.day + '-' + now.id + '-' + view + '-before.jpg';
+        const said = 'Before - ' + words + ', the pass before and After - ' + words;
+        const no = refused(now.commit, said, name);
+        if (no) {
+          left.strict++;
+          say(view + ': ' + no);
+          continue;
+        }
+        if (await unchanged(before, file, tmp)) {
+          left.unchanged++;
+          say(view + ': the same as the pass before');
+          continue;
+        }
+        const picture = path.join(tmp, name);
+        execFileSync('python3', ['-c', LAY, before, file, picture, 'Before - ' + words + ', the pass before', 'After - ' + words, '/System/Library/Fonts/Supplemental/Georgia.ttf'], { stdio: 'ignore' });
+        const [vw, vh] = PAGE.view;
+        entries.push({
+          id: now.id,
+          time: now.commit.time,
+          previous: { id: was.id, time: was.commit.time },
+          text: discreet(now.commit.text),
+          place: 'street',
+          image: 'img/' + name,
+          size: [PAGE.width, PAGE.top + vh + PAGE.bottom],
+          before: [PAGE.left, PAGE.top, vw, vh],
+          after: [PAGE.left + vw + PAGE.gap, PAGE.top, vw, vh],
+        });
+        pictures.push([picture, name]);
+        console.log(now.id + '  ' + now.commit.time.slice(5, 16).replace('T', ' ') + '  ' + discreet(now.commit.text) + '\n         before: ' + was.id + ' ' + was.commit.time.slice(5, 16).replace('T', ' ') + '   ' + name);
+      }
+    }
+    if (!entries.length) {
+      console.log('0 builds (of ' + all.length + ' passes): nothing written');
+      return { entries: 0 };
+    }
+    await fs.mkdir(path.join(OUT, 'img'), { recursive: true });
+    for (const [picture, name] of pictures) await fs.copyFile(picture, path.join(OUT, 'img', name));
+    // (The pictures the feed that was here named and this one doesn't go. Nothing else in the folder is touched.)
+    const keep = new Set(pictures.map(([, name]) => name));
+    let had = [];
+    try {
+      had = (JSON.parse(await fs.readFile(path.join(OUT, 'feed.json'), 'utf8')).entries ?? []).map((e) => (typeof e?.image === 'string' ? path.basename(e.image) : '')).filter((n) => /^[\w.-]+\.jpe?g$/i.test(n));
+    } catch {}
+    for (const f of await fs.readdir(path.join(OUT, 'img'))) if (had.includes(f) && !keep.has(f)) await fs.rm(path.join(OUT, 'img', f));
+    const head = git(repo, 'rev-parse', '--short', branch).trim();
+    await fs.writeFile(path.join(OUT, 'feed.json'), JSON.stringify({ branch, head, entries }, null, 2) + '\n');
+    await fs.writeFile(path.join(OUT, 'approved.json'), 'null\n');
+    console.log('\n' + entries.length + ' builds (of ' + all.length + ' passes) → ' + path.join(OUT, 'feed.json'));
+    console.log('Left out on the way to them: ' + left.unchanged + ' views that did not change, ' + left.stream + ' passes that changed nothing of the city, ' + left.strict + ' by the checks.');
+    return { entries: entries.length };
+  } finally {
+    await fs.rm(tmp, { recursive: true, force: true });
+  }
+}

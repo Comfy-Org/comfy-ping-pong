@@ -76,6 +76,23 @@ const QUEUE = home(arg('queue', '~/codex-watch/idea-queue.md'));
 const OUT = path.resolve(home(arg('out', path.join(HERE, '../public/stream'))));
 const COUNT = Math.max(1, Math.min(10, Math.round(+arg('count', 9)) || 9)); // (nine: three times round "Recently changed", three at a time)
 
+// Norfolk (--city=norfolk, or STREAM_CITY=norfolk): its feed is made from its pictures of each pass
+// (scripts/building/norfolk-feed.mjs), into --out, which is public/stream/norfolk unless --out says otherwise.
+const CITY = arg('city', process.env.STREAM_CITY ?? 'sf').toLowerCase();
+if (CITY === 'norfolk') {
+  const { norfolkFeed } = await import('./building/norfolk-feed.mjs');
+  const repo = home(arg('repo', path.join(HERE, '..')));
+  await norfolkFeed({
+    repo,
+    branch: arg('branch', 'feat/norfolk-city'),
+    timelapse: home(arg('timelapse', path.join(repo, 'timelapse/norfolk'))),
+    out: home(arg('out', path.join(HERE, '../public/stream/norfolk'))),
+    count: COUNT,
+    why: process.argv.includes('--why'),
+  });
+  process.exit(0);
+}
+
 /** A commit can be this long before its picture (ms), or this long after. */
 const BEFORE = 60 * 60e3;
 const AFTER = 5 * 60e3;
