@@ -1,43 +1,38 @@
 import * as THREE from 'three';
-import { concrete, concreteDeep, foam, granite, planting, pool, spray, ripples, hedge } from '../materials.js';
+import { concrete, concreteDeep, foam, granite, planting, pool, spray, ripples, hedge, globe, aluminium, ribbed, coping } from '../materials.js';
 import { Parts } from './parts.js';
 import { Flat } from '../geometry.js';
 
 const TAU = Math.PI * 2;
 const LEVEL = 0.49;
 
-/** Three plumes, each surrounded by a ring of lower parabolic streams.
- * Moving drops follow the same trajectories with a little spread at the crest. */
+/** Jets on two concentric ovals surround a taller fan in the centre.
+ * The dark nozzles stay still while drops follow ballistic arcs. */
 function fountain(group, x, z) {
-  const streams = new Parts();
+  const streams = new Parts(), nozzles = new Parts();
   const jets = [], splash = [];
-  for (const station of [-1, 0, 1]) {
-    const cx = x + station * 11.5;
-    const h = station ? 3.65 : 6.2;
-    // Stagger the heights and azimuths of the inner jets so the plume
-    // breaks up into spray instead of ending on a flat cap.
-    splash.push([cx, z, 1.4]);
-    streams.add(new THREE.SphereGeometry(0.94, 14, 6).scale(1, 0.22, 1), cx, LEVEL, z);
-    for (let i = 0; i < 16; i++) {
-      const a = TAU * i / 16;
-      const ring = i % 2;
-      const height = ring ? h * 0.48 : h * (0.91 + 0.12 * Math.cos(i * 2.8));
-      const start = ring ? 1.15 : 0.06;
-      const range = ring ? 3.5 : 0.42 + (i % 5) * 0.19;
+  for (const [rx, rz, count, peak, reach] of [[14, 8.4, 56, 2.25, 1.85], [8.8, 4.7, 32, 3.15, 1.2], [2.8, 1.3, 16, 4.75, 0.64]]) {
+    for (let i = 0; i < count; i++) {
+      const a = TAU * i / count;
       const dx = Math.cos(a), dz = Math.sin(a);
-      const at = (t) => new THREE.Vector3(cx + dx * (start + range * t), LEVEL + height * 4 * t * (1 - t), z + dz * (start + range * t));
-      jets.push({ cx, dx, dz, height, start, range, duration: Math.sqrt(8 * height / 9.81) });
-      const curve = new THREE.QuadraticBezierCurve3(at(0), at(0.5).setY(LEVEL + height * 2), at(1));
-      streams.add(new THREE.TubeGeometry(curve, 24, ring ? 0.046 : 0.073, 5));
-      if (!ring) continue;
-      const end = at(1);
-      splash.push([end.x, end.z, 0.49]);
-      streams.add(new THREE.SphereGeometry(0.33, 10, 5).scale(1, 0.34, 1), end.x, LEVEL, end.z);
+      const cx = x + rx * dx, cz = z + rz * dz;
+      const height = peak * (0.79 + 0.21 * Math.cos(4 * a));
+      const range = -reach;
+      jets.push({ cx, cz, dx, dz, height, range, duration: Math.sqrt(8 * height / 9.81) });
+      nozzles.add(new THREE.CylinderGeometry(0.061, 0.1, 0.26, 6), cx, LEVEL + 0.11, cz);
+      const start = new THREE.Vector3(cx, LEVEL + 0.22, cz);
+      const end = new THREE.Vector3(cx + dx * range, LEVEL, cz + dz * range);
+      const control = start.clone().lerp(end, 0.5).setY(LEVEL + 2 * height);
+      const curve = new THREE.QuadraticBezierCurve3(start, control, end);
+      streams.add(new THREE.TubeGeometry(curve, 12, 0.052, 4));
+      splash.push([end.x, end.z, 0.42]);
+      streams.add(new THREE.SphereGeometry(0.26, 7, 4).scale(1, 0.41, 1), end.x, LEVEL, end.z);
     }
   }
+  group.add(nozzles.mesh(granite(), 'Pool nozzles'));
   const water = streams.mesh(foam(), 'Fountain jets');
   water.castShadow = false;
-  const count = 56 * jets.length;
+  const count = 44 * jets.length;
   const geom = new THREE.BufferGeometry();
   const pos = new THREE.BufferAttribute(new Float32Array(3 * count), 3).setUsage(THREE.DynamicDrawUsage);
   geom.setAttribute('position', pos);
@@ -56,9 +51,9 @@ function fountain(group, x, z) {
     for (let i = 0; i < count; i++) {
       const j = jets[i % jets.length], seed = seeds[i];
       const t = (time / j.duration + seed.phase) % 1;
-      const r = j.start + t * j.range;
-      const drift = t * (j.start > 1 ? 0.37 : 1.25);
-      pos.setXYZ(i, j.cx + j.dx * r + drift * seed.dx, LEVEL + 4 * j.height * seed.rise * t * (1 - t), z + j.dz * r + drift * seed.dz);
+      const r = t * j.range;
+      const drift = t * 0.48;
+      pos.setXYZ(i, j.cx + j.dx * r + drift * seed.dx, LEVEL + (0.22 + 4 * j.height * seed.rise * t) * (1 - t), j.cz + j.dz * r + drift * seed.dz);
     }
     pos.needsUpdate = true;
     for (let i = 0; i < rings.count; i++) {
@@ -82,35 +77,16 @@ export function buildScopePlaza(plaza, arena) {
   const group = new THREE.Group();
   group.name = 'Scope Plaza gardens';
   const stone = new Parts(), dark = new Parts(), green = new Parts();
-  const bands = new Flat(), brick = new Flat();
+  const bands = new Flat();
   const shrubs = new Parts();
   const colliders = [], trees = [];
   const barrier = (x, z, w, d, name) => colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, name });
-  const border = (width, depth, thickness) => {
-    const a = width / 2, b = depth / 2;
-    bands.ribbon([[x - a, z - b], [x + a, z - b], [x + a, z + b], [x - a, z + b], [x - a, z - b]], thickness);
-  };
-  border(w + 3.6, d + 3.6, 0.65);
-  border(w + 5.1, d + 5.1, 0.16);
-  // Paving courses pick up the pool edges, the broad stair and the
-  // spacing of the bays on the drum. Keep the middle of the walk open.
-  for (const side of [-1, 1]) {
-    const pz = z + side * (d / 2 + 1.8);
-    brick.ribbon([[x - w / 2 - 1.8, pz], [48.5, pz]], 0.44, false);
-    bands.ribbon([[x + w / 2 + 2.7, pz + side * 0.69], [48.5, pz + side * 0.69]], 0.22, false);
-    brick.ribbon([[x + side * (w / 2 + 1.8), z - d / 2 - 1.8], [x + side * (w / 2 + 1.8), z + d / 2 + 1.8]], 0.44, false);
-  }
+  // A single fine perimeter stripe follows the feet of the flying buttresses.
   if (arena) {
     const { centre, reach } = arena;
-    for (let i = 0; i < 24; i++) {
-      const a = (i + 0.5) * TAU / 24;
-      const radial = (r) => [centre.x + r * Math.cos(a), centre.z + r * Math.sin(a)];
-      bands.ribbon([radial(arena.radius), radial(reach + 2.6)], 0.42, false);
-    }
-    for (const r of [reach - 3.3, reach + 2.6, reach + 3.3]) {
-      const points = Array.from({ length: 145 }, (_, i) => [centre.x + r * Math.cos(i * TAU / 144), centre.z + r * Math.sin(i * TAU / 144)]);
-      (r > reach + 3 ? brick : bands).ribbon(points, r > reach + 3 ? 0.24 : 0.5, false);
-    }
+    const r = reach + 1.55;
+    const points = Array.from({ length: 145 }, (_, i) => [centre.x + r * Math.cos(i * TAU / 144), centre.z + r * Math.sin(i * TAU / 144)]);
+    bands.ribbon(points, 0.26, false);
   }
 
   // Two walkable terraces around a low granite edge and pale overhanging coping.
@@ -144,59 +120,79 @@ export function buildScopePlaza(plaza, arena) {
   };
   update(0);
 
-  // Paired rows frame the water, with breaks along the paths to Charlotte
-  // and Monticello. Additional groves wrap the open edges of the plaza.
+  const planters = new Parts(), rims = new Parts();
   const tree = (px, pz, size = 1) => {
-    trees.push({ id: -1 - trees.length, at: [px, pz], size });
-    stone.box(3.6, 0.42, 3.6, px, 0, pz);
-    green.box(3.14, 0.18, 3.14, px, 0.42, pz);
-    barrier(px, pz, 3.6, 3.6, 'planter');
+    trees.push({ id: -1 - trees.length, at: [px, pz], size, spreading: true });
+  };
+  const planter = (px, pz) => {
+    planters.add(new THREE.CylinderGeometry(1.72, 1.55, 0.79, 24), px, 0.395, pz);
+    rims.add(new THREE.CylinderGeometry(1.79, 1.79, 0.14, 24), px, 0.86, pz);
+    green.add(new THREE.CylinderGeometry(1.54, 1.54, 0.04, 24), px, 0.95, pz);
+    barrier(px, pz, 3.25, 3.25, 'planter');
+    tree(px, pz, 0.67);
   };
   // Low, stepped planting beds along Charlotte. Gaps line up with the
   // mapped stairs from the sidewalk and the central approach to the water.
   const bed = (px, pz, width, depth) => {
     steps.box(width, 0.18, depth, px, 0, pz);
-    stone.box(width - 0.6, 0.28, depth - 0.6, px, 0.18, pz);
-    green.box(width - 1.1, 0.32, depth - 1.1, px, 0.46, pz);
+    planters.box(width - 0.6, 0.55, depth - 0.6, px, 0.18, pz);
+    rims.box(width - 0.48, 0.15, depth - 0.48, px, 0.73, pz);
+    green.box(width - 1.1, 0.32, depth - 1.1, px, 0.88, pz);
     const n = Math.floor(Math.max(width, depth) / 1.8);
     for (let i = 0; i < n; i++) {
       const u = (i + 0.5) / n - 0.5;
       const crown = new THREE.IcosahedronGeometry(1, 0).scale(1.3, 0.35 + 0.12 * Math.sin(i * 6.9), 1.2);
-      shrubs.add(crown, px + (width > depth ? u * (width - 1) : 0), 0.77, pz + (depth > width ? u * (depth - 1) : 0), i);
+      shrubs.add(crown, px + (width > depth ? u * (width - 1) : 0), 1.19, pz + (depth > width ? u * (depth - 1) : 0), i);
     }
     barrier(px, pz, width, depth, 'planter');
   };
+  // Paired groves flank the walk to the hall, leaving the axis clear.
   for (const side of [-1, 1]) {
-    const px = x + side * (w / 2 + 6.4);
-    for (const j of [-2, 2]) tree(px, z + j * 8.3, 0.86);
-    for (const j of [-1, 1]) bed(px, z + j * 8.5, 3.6, 9);
-    bed(x + side * 15, 94.7, 23, 4.8);
+    const pz = side < 0 ? 47 : 86;
+    bed(32, pz, 22, 7.2);
+    for (const px of [25, 32, 39]) tree(px, pz, 1.08);
   }
-  for (let i = 0; i < 4; i++) tree(26 + i * 8, 89, 1.04);
-  for (let i = 0; i < 4; i++) tree(-69 + i * 1.85, 17 + i * 9.6, 0.94);
-  tree(-58, 84, 1.08);
-  bed(46, 96, 40, 4.8);
-  bed(99, 96, 37, 4.8);
+  bed(-62, 35, 5.7, 20);
+  for (const pz of [29, 35, 41]) tree(-62, pz);
+  bed(45, 92, 22, 4.4);
+  bed(-27, 93, 26, 3.7);
+  bed(0, 93.3, 19, 3.3);
 
   // Lawns between the slanted plaza edge and the Monticello sidewalk,
   // split at the path up from the crossing.
   const lawns = new Flat()
     .shape([[-88, 10], [-81, 10], [-71, 54], [-85, 57], [-88, 42]])
     .shape([[-82, 69], [-68, 66], [-62, 95], [-76, 95]]);
-  for (const [ax, az, bx, bz] of [[-81, 10, -71, 54], [-68, 66, -62, 95]]) {
-    const length = Math.hypot(bx - ax, bz - az);
-    const turn = Math.atan2(bx - ax, bz - az);
-    stone.box(0.65, 0.48, length, (ax + bx) / 2, 0, (az + bz) / 2, turn);
-    const count = Math.ceil(length / 2);
+  // The planters on the St. Paul's side are a grid cut on the diagonal
+  // by the street. Two cross aisles give access to the arena.
+  for (const [px, first, count] of [[56, -98, 9], [64, -89, 8], [72, -71, 7], [80, -53, 5], [88, -35, 3]]) {
     for (let i = 0; i < count; i++) {
-      const f = (i + 0.5) / count;
-      barrier(ax + (bx - ax) * f, az + (bz - az) * f, 0.84, length / count, 'planter');
+      const pz = first + i * 9 + (i >= count / 2 ? 9 : 0);
+      planter(px, pz);
     }
   }
-  for (let i = 0; i < 6; i++) tree(48 + i * 8.7, 10 - i * 3.6, 1.1);
-  for (let i = 0; i < 10; i++) tree(57, -105 + i * 10, 1.09);
-  for (let i = 0; i < 6; i++) tree(2 + i * 9, -106 - i * 2.2, 1.1);
+
+  const poles = new Parts(), lamps = new Parts();
+  for (let i = 0; i < 16; i++) {
+    const px = x + (i - 7.5) * 2.65;
+    poles.add(new THREE.CylinderGeometry(0.047, 0.096, 10.6, 8), px, 5.3, 84.4);
+    poles.add(new THREE.SphereGeometry(0.115, 8, 5), px, 10.64, 84.4);
+    barrier(px, 84.4, 0.21, 0.21, 'post');
+  }
+  // Original seven-globe concrete standards at the Monticello landing.
+  for (const [px, pz] of [[-64.7, 48.6], [-59.6, 71.8]]) {
+    stone.pier(px, pz, 0, [[0, 0.88, 0.88], [0.7, 0.46, 0.46], [5.7, 0.34, 0.34]]);
+    barrier(px, pz, 0.85, 0.85, 'post');
+    lamps.add(new THREE.SphereGeometry(0.5, 16, 10), px, 6.11, pz);
+    for (let j = 0; j < 6; j++) {
+      const angle = TAU * j / 6;
+      stone.pier(px, pz, angle, [[3.7, 0.24, 0.22], [4.79, 0.24, 0.48, 0, 1.66], [5.01, 0.24, 0.48, 0, 1.66]]);
+      lamps.add(new THREE.SphereGeometry(0.44, 14, 9), px + 1.66 * Math.sin(angle), 5.43, pz + 1.66 * Math.cos(angle));
+    }
+  }
+  group.add(planters.mesh(ribbed(), 'Fluted planters'), rims.mesh(coping(), 'Planter rims'),
+    poles.mesh(aluminium(), 'Fountain flagpoles'), lamps.mesh(globe(), 'Podium globes'));
   group.add(shrubs.mesh(hedge(), 'Plaza hedges'), stone.mesh(concrete(), 'Pool coping and planters'), steps.mesh(concreteDeep(), 'Pool terrace'),
     dark.mesh(granite(), 'Basin'), green.mesh(planting(), 'Garden beds'));
-  return { group, colliders, trees, bands, brick, lawns, groundAt, update, surface };
+  return { group, colliders, trees, bands, lawns, groundAt, update, surface };
 }

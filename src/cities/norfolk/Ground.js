@@ -7,10 +7,12 @@ import { plan, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL 
 import { boulevards } from './Boulevards.js';
 import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
-import { addFrontage, facesPlaza, supportRoof, wallTones } from './landmarks/Frontage.js';
+import { addMonticelloTower, addFrontage, facesPlaza, supportRoof, wallTones } from './landmarks/Frontage.js';
 import { buildScopeArena } from './landmarks/ScopeArena.js';
 import { buildChryslerHall } from './landmarks/ChryslerHall.js';
+import { buildPodium, STREET } from './landmarks/Podium.js';
 import { buildScopePlaza } from './landmarks/ScopePlaza.js';
+import { buildSignals } from './props/Signals.js';
 import { buildTrees } from './props/Trees.js';
 import { chart } from './chart.js';
 import { STOPS } from './tour.js';
@@ -81,9 +83,9 @@ export class Ground {
     return this.laid.zone(x, z);
   }
 
-  /** The plaza rises at the pool and the entrance to the hall. */
+  /** Steps from the street to the plaza, the pool terrace and the hall. */
   groundAt(x, z) {
-    return this.hall?.groundAt(x, z) || this.gardens?.groundAt(x, z) || 0;
+    return this.hall?.groundAt(x, z) || this.gardens?.groundAt(x, z) || this.podium?.groundAt(x, z) || 0;
   }
 
   surfaceAt() {
@@ -191,10 +193,11 @@ export class Ground {
    * One flat thing of one surface. They're drawn in the order they're laid, each over the last and
    * before anything that stands up (materials.js says why): `_laid` counts them.
    */
-  _lay(flat, material, name, tile = 1) {
+  _lay(flat, material, name, tile = 1, y = STREET) {
     if (flat.empty) return null;
     const mesh = new THREE.Mesh(flat.geometry(tile), material);
     mesh.name = name;
+    mesh.position.y = y;
     mesh.receiveShadow = true;
     mesh.renderOrder = -50 + (this._laid = (this._laid ?? 0) + 1);
     mesh.frustumCulled = false;
@@ -215,7 +218,6 @@ export class Ground {
     patch('grass', surface.lawn(), 'lawns');
     patch('park', surface.park(), 'parks');
     patch('parking', surface.lot(), 'car parks');
-    if (PLAZA) this._plaza = this._lay(new Flat().shape(PLAZA.ring, PLAZA.holes), surface.plaza(), 'Scope Plaza', surface.PAVER * 4);
   }
 
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
@@ -235,14 +237,12 @@ export class Ground {
     this._lay(roadway, surface.asphalt(), 'streets');
     this._lay(avenues.yellow, surface.yellow(), 'Dividing lines');
     this._lay(avenues.white, surface.paint(), 'Lane lines');
-    const walks = new Flat();
-    const bars = new Flat();
-    for (const p of plan.paths) {
-      if (p.kind === 'crossing') bars.stripes(p.pts, p.width);
-      else walks.ribbon(p.pts, p.width);
-    }
-    this._lay(walks, surface.sidewalk(), 'sidewalks');
-    this._lay(bars, surface.paint(), 'crossings');
+    this._lay(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25);
+    this._lay(avenues.bars, surface.paint(), 'crossings');
+    const signals = buildSignals();
+    signals.group.position.y = STREET;
+    this.group.add(signals.group);
+    this.colliders.push(...signals.colliders);
   }
 
   /** Every footprint but the two landmarks', drawn up to its height: one mesh, and its outlines over it. */
@@ -253,6 +253,11 @@ export class Ground {
     let n = 0;
     for (const b of plan.buildings) {
       if (b.id === SCOPE_ARENA || b.id === CHRYSLER_HALL) continue;
+      n++;
+      if (b.id === 833942976 && b.ring.length === 4) {
+        addMonticelloTower(mass, b);
+        continue;
+      }
       const tones = b.use === 'parking' ? T.parking : ['school', 'university', 'church', 'fire_station'].includes(b.kind) || b.use === 'post_office' ? T.civic : (T[b.kind] ?? T.plain);
       // (A roof with nothing under it, a canopy, is its slab alone.)
       const base = b.kind === 'roof' ? Math.max(b.base, b.top - 0.6) : b.base;
@@ -263,9 +268,11 @@ export class Ground {
       if (b.kind === 'roof' && b.id === 407403274) this.colliders.push(...supportRoof(mass, b.ring, base));
       if (nearby) {
         const sign = addFrontage(mass, b);
-        if (sign) this.group.add(sign);
+        if (sign) {
+          sign.position.y = STREET;
+          this.group.add(sign);
+        }
       }
-      n++;
     }
     this._massed = n;
     if (mass.empty) return;
@@ -277,6 +284,7 @@ export class Ground {
     lines.name = 'building outlines';
     lines.renderOrder = 1;
     lines.frustumCulled = false;
+    blocks.position.y = lines.position.y = STREET;
     this.group.add(blocks, lines);
   }
 
@@ -291,17 +299,21 @@ export class Ground {
       this.hall = buildChryslerHall(hall.ring);
       this.group.add(this.hall.group);
     }
+    if (PLAZA) {
+      this.podium = buildPodium(PLAZA, plan.paths, this.hall?.box);
+      this.group.add(this.podium.group);
+      this._plaza = this._lay(new Flat().shape(PLAZA.ring, PLAZA.holes), surface.plaza(), 'Scope Plaza', surface.PAVER * 16, 0);
+    }
     this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena);
     if (this.gardens) {
       this._lay(this.gardens.lawns, surface.lawn(), 'Monticello lawns');
-      this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands');
-      this._lay(this.gardens.brick, surface.brickBand(), 'Brick inlays');
+      this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands', 1, 0);
       this.group.add(this.gardens.group);
     }
   }
 
   _planting() {
-    this.trees = buildTrees([...plan.trees, ...this._streetTrees, ...(this.gardens?.trees ?? [])]);
+    this.trees = buildTrees([...plan.trees, ...this._streetTrees, ...(this.gardens?.trees ?? [])], this.podium?.groundAt);
     this.group.add(this.trees.group);
   }
 
@@ -313,7 +325,7 @@ export class Ground {
       if (b.kind === 'roof' || !inSquare(b.box)) continue;
       for (const box of strips(b.ring)) if (inSquare(box)) this.colliders.push(box);
     }
-    this.colliders.push(...(this.arena?.colliders ?? []), ...(this.hall?.colliders ?? []), ...(this.gardens?.colliders ?? []), ...this.trees.colliders);
+    this.colliders.push(...(this.arena?.colliders ?? []), ...(this.hall?.colliders ?? []), ...(this.podium?.colliders ?? []), ...(this.gardens?.colliders ?? []), ...this.trees.colliders);
     this._cells = new Map();
     for (const c of this.colliders)
       for (let i = Math.floor(c.minX / CELL); i <= Math.floor(c.maxX / CELL); i++)

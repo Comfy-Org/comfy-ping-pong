@@ -19,8 +19,8 @@ export class Facade {
     const uv = pane.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * bays);
     this.glass.add(pane, x, base + height / 2, z, turn);
-    for (const y of [0.42, 0.73]) box(this.frames, 0, height * y, 0.05, width, 0.12, 0.16);
-    box(this.bands, 0, height * 0.4, 0.1, width, 0.43, 0.28);
+    for (const y of [0.31, 0.75]) box(this.frames, 0, height * y, 0.05, width, 0.12, 0.16);
+    box(this.bands, 0, height * 0.29, 0.1, width, 0.29, 0.28);
     const panes = Math.round(bay / 1.8);
     for (let i = 0; i < bays; i++) {
       const u = -width / 2 + i * bay;

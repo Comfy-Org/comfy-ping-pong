@@ -12,7 +12,7 @@ import { standard, shared, phong, basic } from '../../world/Materials.js';
  */
 
 /**
- * The ground is painted, not stacked. Everything flat lies at y = 0 and is drawn before anything
+ * The ground is painted, not stacked. Each flat layer lies at street or plaza level and is drawn before anything
  * else, the land first and each layer over the one before (Ground.js gives them their order), with
  * the depth test passed whatever's there already. So a street doesn't flicker against the land it's
  * on from a kilometre up, as two sheets a centimetre apart would, and what stands on the ground is
@@ -27,42 +27,68 @@ export const asphalt = () => ground('#4b4e53');
 export const kerb = () => ground('#bdb8ac');
 /** Car parks: asphalt that's had less traffic. */
 export const lot = () => ground('#73767a');
-export const sidewalk = () => ground('#dbd7cd');
+// Sawn joints between concrete sidewalk panels.
+let slabs;
+export function sidewalk() {
+  slabs ??= canvasMap(256, 256, (g, w, h) => {
+    g.fillStyle = '#dbd7cd';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#b4aa9a';
+    g.lineWidth = 3;
+    g.strokeRect(0, 0, w, h);
+    grain(g, w, h, 19);
+  });
+  slabs.wrapS = slabs.wrapT = THREE.RepeatWrapping;
+  return ground('#ffffff', { map: slabs });
+}
+
+/** Red and green lenses on the mast arms across the main approaches. */
+export const stopLens = () => basic({ color: '#ff4938' });
+export const goLens = () => basic({ color: '#42efae' });
 /** The bars of a crossing. */
 export const paint = () => ground('#efeee8');
 export const lawn = () => ground('#93a777');
 export const park = () => ground('#85a06b');
 export const water = () => ground('#6c9cc0', { roughness: 0.35 });
 
-/**
- * Scope Plaza's paving: pale concrete laid in big squares, a darker joint between them. The picture
- * is drawn here, once, a square to a tile; Ground.js maps it by the metre.
- */
-export const PAVER = 3.6;
-let paving = null;
+/** Deterministic aggregate and weathering for the local masonry textures. */
+function grain(g, w, h, amplitude) {
+  const pixels = g.getImageData(0, 0, w, h);
+  let seed = 1971;
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const v = amplitude * (seed / 4294967296 - 0.5);
+    for (let j = 0; j < 3; j++) pixels.data[i + j] += v;
+  }
+  g.putImageData(pixels, 0, 0);
+}
+
+/** Plaza field of clipped octagonal brick pavers and small square keys. */
+export const PAVER = 0.31;
+const clay = ['#ad8166', '#bf9175', '#ae8069', '#b88b71', '#c4997d', '#b88d76'];
+let paving;
 export function plaza() {
   if (!paving) {
-    const size = 256;
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = size;
-    const g = canvas.getContext('2d');
-    g.fillStyle = '#ebe6d9';
-    g.fillRect(0, 0, size, size);
-    // (A little unevenness slab to slab, the same every time: no two pours are one colour.)
-    for (let i = 0; i < 4; i++)
-      for (let j = 0; j < 4; j++) {
-        const shade = ((i * 7 + j * 13) % 5) - 2;
-        g.fillStyle = shade < 0 ? `rgba(60, 52, 40, ${-shade * 0.018})` : `rgba(255, 255, 255, ${shade * 0.03})`;
-        g.fillRect((i * size) / 4, (j * size) / 4, size / 4, size / 4);
+    paving = canvasMap(512, 512, (g, w, h) => {
+      g.fillStyle = '#694e45';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i <= 16; i++) for (let j = 0; j <= 16; j++) {
+        g.save();
+        g.translate(32 * i, 32 * j);
+        g.fillStyle = '#996c53';
+        g.beginPath();
+        g.moveTo(0, -7); g.lineTo(7, 0); g.lineTo(0, 7); g.lineTo(-7, 0);
+        g.fill();
+        g.fillStyle = clay[(i * 7 + j * 13 + i * j * 3 + j * j) % clay.length];
+        g.beginPath();
+        g.moveTo(9, 0.9); g.lineTo(23, 0.9); g.lineTo(31, 9); g.lineTo(31, 23);
+        g.lineTo(23, 31); g.lineTo(9, 31); g.lineTo(1, 23); g.lineTo(1, 9);
+        g.fill();
+        g.restore();
       }
-    g.fillStyle = '#b3ad9f';
-    for (let i = 0; i < 4; i++) {
-      g.fillRect((i * size) / 4 - 1, 0, 2, size);
-      g.fillRect(0, (i * size) / 4 - 1, size, 2);
-    }
-    paving = new THREE.CanvasTexture(canvas);
+      grain(g, w, h, 27);
+    });
     paving.wrapS = paving.wrapT = THREE.RepeatWrapping;
-    paving.colorSpace = THREE.SRGBColorSpace;
     paving.anisotropy = 8;
   }
   return ground('#ffffff', { map: paving });
@@ -89,11 +115,51 @@ export const TONES = {
 };
 
 // The landmarks: Norfolk Scope's arena and Chrysler Hall, both of the same pale concrete.
-export const concrete = () => standard({ color: '#e9e4d8', roughness: 0.86 });
+let aggregate;
+export function concrete() {
+  aggregate ??= canvasMap(256, 256, (g, w, h) => {
+    g.fillStyle = '#e3d3bb';
+    g.fillRect(0, 0, w, h);
+    grain(g, w, h, 29);
+  });
+  return standard({ map: aggregate, roughness: 0.86 });
+}
 /** Concrete in shade: the underside of the dome's rim, the reveal behind a colonnade. */
 export const concreteDeep = () => standard({ color: '#cfc9bb', roughness: 0.9 });
-/** The dome's own skin, a shade off the concrete that carries it. */
-export const domeSkin = () => standard({ color: '#f1ede3', roughness: 0.8 });
+/** Pale capstones along the edges of the podium and roofs. */
+export const coping = () => standard({ color: '#f1ede3', roughness: 0.8 });
+/** Warm shell with fine panel lines. The longitudinal spacing closes at the crown. */
+let shell;
+export function domeSkin() {
+  shell ??= canvasMap(2048, 512, (g, w, h) => {
+    g.fillStyle = '#c4a58a';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 96; i++) {
+      g.fillStyle = 'rgba(97,64,41,' + (0.034 + 0.032 * Math.sin(i * 1.71)) + ')';
+      g.fillRect(i * w / 96, 0, w / 96, h);
+      g.fillStyle = '#6b443920';
+      g.fillRect(i * w / 96, 0, 1, h);
+    }
+    g.fillStyle = '#78574238';
+    for (let j = 0; j < 16; j++) g.fillRect(0, j * 32, w, 1);
+    grain(g, w, h, 19);
+  });
+  return standard({ map: shell, roughness: 0.93 });
+}
+/** Buff fluted fascia on the retaining walls and planter faces. */
+let flutes;
+export function ribbed() {
+  flutes ??= canvasMap(512, 128, (g, w, h) => {
+    g.fillStyle = '#c4b097';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < w; i += 8) {
+      g.fillStyle = '#978269'; g.fillRect(i, 0, 2, h);
+      g.fillStyle = '#d6c6ac'; g.fillRect(i + 2, 0, 1, h);
+    }
+    grain(g, w, h, 36);
+  });
+  return standard({ map: flutes, roughness: 0.98 });
+}
 
 // What grows.
 export const bark = () => standard({ color: '#6d5a48', roughness: 0.95 }, 'instanced');
@@ -105,8 +171,19 @@ export const granite = () => standard({ color: '#555657', roughness: 0.78 });
 export const bronze = () => standard({ color: '#736355', roughness: 0.46, metalness: 0.25 });
 /** The warm light behind the foyer's transoms. */
 export const foyerLight = () => basic({ color: '#ffdfa1' });
-/** The narrow standing seams on the shell. */
-export const seam = () => standard({ color: '#d8d2c5', roughness: 0.77 });
+/** Light travertine screens at the ends of Chrysler Hall's glass walls. */
+let veining;
+export function travertine() {
+  veining ??= canvasMap(512, 512, (g, w, h) => {
+    g.fillStyle = '#eae1d4'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < w; i++) {
+      g.fillStyle = 'rgba(114,90,71,' + (0.075 + 0.06 * Math.sin(3.7 * i) * Math.cos(i * 0.26)) + ')';
+      g.fillRect(i, 0, 1, h);
+    }
+    grain(g, w, h, 11);
+  });
+  return standard({ map: veining, roughness: 0.74 });
+}
 
 function canvasMap(w, h, draw) {
   const canvas = document.createElement('canvas');
@@ -134,17 +211,17 @@ export function glazing(hall, envMap = null) {
         g.fillRect(i * 64, 0, 64, h);
       }
       g.fillStyle = '#26333d';
-      g.fillRect(0, 291, w, 23);
+      g.fillRect(0, 350, w, 15);
       g.fillStyle = '#eac590';
-      g.fillRect(0, 314, w, 5);
+      g.fillRect(0, 365, w, 3);
     });
     map.wrapS = THREE.RepeatWrapping;
     windowMap = map;
   }
   const map = windowMap;
   // Behind the Hall glass is a full-height foyer, lit by pendant clusters.
-  if (hall) return phong({ map, transparent: true, opacity: 0.39, depthWrite: false, specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.51 });
-  return phong({ map, emissiveMap: map, emissive: '#999999', specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.24 });
+  if (hall) return phong({ map, transparent: true, color: '#414e72', opacity: 0.8, depthWrite: false, specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.18 });
+  return phong({ map, color: '#59483e', emissiveMap: map, emissive: '#261f19', specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.14 });
 }
 
 /** Spaced capitals on the Hall fascia and over Scope's entrances. */
@@ -155,7 +232,7 @@ export function lettering(text) {
     const map = canvasMap(vertical ? 160 : text.length * 112, vertical ? text.length * 144 : 160, (g, w, h) => {
       g.font = 'bold 122px sans-serif';
       g.textAlign = 'center';
-      g.fillStyle = text === 'CHRYSLER HALL' ? '#373938' : '#ffefd2';
+      g.fillStyle = '#ffefd2';
       [...text].forEach((c, i) => g.fillText(c, vertical ? w / 2 : (i + 0.5) * w / text.length, vertical ? 144 * i + 115 : h * 0.78));
     });
     signs.set(text, map);
@@ -168,9 +245,19 @@ export const inlay = () => ground('#a99d8d');
 /** The low evergreen beds under the plaza trees. */
 export const planting = () => standard({ color: '#607747', roughness: 1 });
 /** Aerated water at the jets and where the streams land. */
-export const foam = () => standard({ color: '#d5f6fa', emissive: '#74939b', roughness: 0.24 });
+export const foam = () => standard({ color: '#d5f6fa', emissive: '#74939b', roughness: 0.24, transparent: true, opacity: 0.57, depthWrite: false });
 /** Windblown drops over the pool. */
-export const spray = () => shared(THREE.PointsMaterial, { color: '#efffff', size: 0.105, opacity: 0.82, transparent: true, depthWrite: false }, 'points');
+let mist;
+export function spray() {
+  mist ??= canvasMap(32, 32, (g) => {
+    const fade = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    fade.addColorStop(0, '#ffffff');
+    fade.addColorStop(1, '#ffffff00');
+    g.fillStyle = fade;
+    g.fillRect(0, 0, 32, 32);
+  });
+  return shared(THREE.PointsMaterial, { map: mist, color: '#efffff', size: 0.28, opacity: 0.67, transparent: true, depthWrite: false }, 'points');
+}
 
 /** Small crossing waves. The UVs of the water plane move over this repeating
  * normal field, so every part of the reflection shimmers at very little cost. */
@@ -193,7 +280,7 @@ export function pool(envMap = null) {
     waves.generateMipmaps = true;
     waves.needsUpdate = true;
   }
-  return phong({ color: '#248f9b', specular: '#acd9dc', shininess: 95, normalMap: waves, normalScale: new THREE.Vector2(0.18, 0.18), envMap, combine: THREE.MixOperation, reflectivity: 0.42 });
+  return phong({ color: '#135e84', specular: '#acd9dc', shininess: 95, normalMap: waves, normalScale: new THREE.Vector2(0.21, 0.21), envMap, combine: THREE.MixOperation, reflectivity: 0.2 });
 }
 
 /** Vertex colours on the blocks facing the plaza. */
@@ -223,9 +310,12 @@ export const walnut = () => standard({ color: '#874f38', roughness: 0.75, emissi
 /** The dark membrane inside the parapets of the hall. */
 export const roofDeck = () => standard({ color: FRONTAGE.roofs[0], roughness: 0.92 });
 
-/** Terracotta strips crossing the paving between the hall and pool. */
-export const brickBand = () => ground(FRONTAGE.brick[1]);
 /** A shallow ring of white water spreading from the falling jets. */
 export const ripples = () => basic({ color: '#d5f6fa', transparent: true, opacity: 0.4, depthWrite: false }, 'instanced');
 /** Small-leaved shrubs above the trimmed hedges. */
 export const hedge = () => standard({ color: '#789351', roughness: 1, flatShading: true });
+
+/** Pearly acrylic spheres on the two Monticello podium lights. */
+export const globe = () => standard({ color: '#fffaf0', emissive: '#a9a28d', roughness: 0.47 });
+/** Aluminium flagstaffs on the south side of the pool. */
+export const aluminium = () => standard({ color: '#dbd7cd', roughness: 0.54, metalness: 0.18 });

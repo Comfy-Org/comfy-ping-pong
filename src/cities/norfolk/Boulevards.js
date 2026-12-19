@@ -1,5 +1,6 @@
 import { Flat } from './geometry.js';
 import { within } from './plan.js';
+import { nearSignal } from './props/Signals.js';
 import { STOPS } from './tour.js';
 
 const avenues = new Set(['Monticello Avenue', 'Saint Pauls Boulevard', 'East Brambleton Avenue', 'West Brambleton Avenue', 'East Charlotte Street', 'Granby Street']);
@@ -79,6 +80,8 @@ export function boulevards(plan, plaza) {
     // Keep open views across Monticello to the flying buttresses and
     // avoid crowding the plaza approaches on Charlotte Street.
     if (x > -98 && x < -81 && z > -84 && z < 8) return;
+    if (x > -96 && x < -68 && z > 51 && z < 76) return;
+    if (nearSignal(x, z)) return;
     if (z > 97 && z < 104 && (Math.abs(x - 19) < 6 || Math.abs(x + 50) < 6 || Math.abs(x - 73) < 6)) return;
     if (STOPS.some(({ at }) => Math.hypot(x - at[0], z - at[1]) < 5)) return;
     if (nearBuilding(x, z) || roads.some((r) => near(r, x, z, 1.4)) || paths.some((p) => near(p, x, z, 0.35))) return;
@@ -115,5 +118,17 @@ export function boulevards(plan, plaza) {
       }
     }
   }
-  return { white, yellow, grass, stalls, trees };
+  // A mapped crossing may include a long link along the sidewalk.
+  // Paint only runs that cross the roadway, leaving the rest as concrete.
+  const bars = new Flat(), walks = new Flat();
+  for (const p of plan.paths) {
+    if (p.kind !== 'crossing') walks.ribbon(p.pts, p.width);
+  }
+  for (const { road, at, length } of crossings) {
+    const pts = [at(0, 0), at(length, 0)];
+    const mid = at(length / 2, 0);
+    if (roads.some((r) => near(r, ...mid, 0))) bars.stripes(pts, road.width);
+    else walks.ribbon(pts, road.width);
+  }
+  return { white, yellow, grass, stalls, trees, bars, walks };
 }
