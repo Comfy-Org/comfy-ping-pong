@@ -14,26 +14,28 @@ function fountain(group, x, z) {
   for (const station of [-1, 0, 1]) {
     const cx = x + station * 11.5;
     const h = station ? 3.65 : 6.2;
-    streams.add(new THREE.CylinderGeometry(0.11, 0.32, h, 12), cx, LEVEL + h / 2, z);
+    // Stagger the heights and azimuths of the inner jets so the plume
+    // breaks up into spray instead of ending on a flat cap.
+    streams.add(new THREE.SphereGeometry(0.94, 14, 6).scale(1, 0.22, 1), cx, LEVEL, z);
     for (let i = 0; i < 16; i++) {
       const a = TAU * i / 16;
       const ring = i % 2;
-      const height = ring ? h * 0.48 : h * 0.93;
-      const start = ring ? 1.15 : 0.15;
-      const range = ring ? 3.5 : 0.86;
+      const height = ring ? h * 0.48 : h * (0.91 + 0.12 * Math.cos(i * 2.8));
+      const start = ring ? 1.15 : 0.06;
+      const range = ring ? 3.5 : 0.42 + (i % 5) * 0.19;
       const dx = Math.cos(a), dz = Math.sin(a);
       const at = (t) => new THREE.Vector3(cx + dx * (start + range * t), LEVEL + height * 4 * t * (1 - t), z + dz * (start + range * t));
       jets.push({ cx, dx, dz, height, start, range, duration: Math.sqrt(8 * height / 9.81) });
-      if (!ring) continue;
       const curve = new THREE.QuadraticBezierCurve3(at(0), at(0.5).setY(LEVEL + height * 2), at(1));
-      streams.add(new THREE.TubeGeometry(curve, 14, 0.062, 5));
+      streams.add(new THREE.TubeGeometry(curve, 24, ring ? 0.046 : 0.073, 5));
+      if (!ring) continue;
       const end = at(1);
       streams.add(new THREE.TorusGeometry(0.48, 0.033, 4, 18).rotateX(Math.PI / 2), end.x, LEVEL + 0.018, end.z);
     }
   }
   const water = streams.mesh(foam(), 'Fountain jets');
   water.castShadow = false;
-  const count = 32 * jets.length;
+  const count = 56 * jets.length;
   const geom = new THREE.BufferGeometry();
   const pos = new THREE.BufferAttribute(new Float32Array(3 * count), 3).setUsage(THREE.DynamicDrawUsage);
   geom.setAttribute('position', pos);
@@ -123,15 +125,45 @@ export function buildScopePlaza(plaza, arena) {
     green.box(3.14, 0.18, 3.14, px, 0.42, pz);
     barrier(px, pz, 3.6, 3.6, 'planter');
   };
+  // Low, stepped planting beds along Charlotte. Gaps line up with the
+  // mapped stairs from the sidewalk and the central approach to the water.
+  const bed = (px, pz, width, depth) => {
+    steps.box(width, 0.18, depth, px, 0, pz);
+    stone.box(width - 0.6, 0.28, depth - 0.6, px, 0.18, pz);
+    green.box(width - 1.1, 0.32, depth - 1.1, px, 0.46, pz);
+    barrier(px, pz, width, depth, 'planter');
+  };
   for (const side of [-1, 1]) {
-    for (let i = -2; i <= 2; i++) tree(x + side * (w / 2 + 6.4), z + i * 8.3, 0.92);
-    for (let i = 0; i < 5; i++) tree(x + side * (7 + i * 8), 87, 1.17);
+    const px = x + side * (w / 2 + 6.4);
+    for (const j of [-2, 2]) tree(px, z + j * 8.3, 0.86);
+    for (const j of [-1, 1]) bed(px, z + j * 8.5, 3.6, 9);
+    bed(x + side * 15, 94.7, 23, 4.8);
   }
-  for (let i = 0; i < 7; i++) tree(-68 + i * 1.85, 14 + i * 9.6, 1.12);
+  for (let i = 0; i < 4; i++) tree(26 + i * 8, 89, 1.04);
+  for (let i = 0; i < 4; i++) tree(-69 + i * 1.85, 17 + i * 9.6, 0.94);
+  tree(-58, 84, 1.08);
+  bed(46, 96, 40, 4.8);
+  bed(99, 96, 37, 4.8);
+
+  // Lawns between the slanted plaza edge and the Monticello sidewalk,
+  // split at the path up from the crossing.
+  const lawns = new Flat()
+    .shape([[-88, 10], [-81, 10], [-71, 54], [-85, 57], [-88, 42]])
+    .shape([[-82, 69], [-68, 66], [-62, 95], [-76, 95]]);
+  for (const [ax, az, bx, bz] of [[-81, 10, -71, 54], [-68, 66, -62, 95]]) {
+    const length = Math.hypot(bx - ax, bz - az);
+    const turn = Math.atan2(bx - ax, bz - az);
+    stone.box(0.65, 0.48, length, (ax + bx) / 2, 0, (az + bz) / 2, turn);
+    const count = Math.ceil(length / 2);
+    for (let i = 0; i < count; i++) {
+      const f = (i + 0.5) / count;
+      barrier(ax + (bx - ax) * f, az + (bz - az) * f, 0.84, length / count, 'planter');
+    }
+  }
   for (let i = 0; i < 6; i++) tree(48 + i * 8.7, 10 - i * 3.6, 1.1);
   for (let i = 0; i < 10; i++) tree(57, -105 + i * 10, 1.09);
   for (let i = 0; i < 6; i++) tree(2 + i * 9, -106 - i * 2.2, 1.1);
   group.add(stone.mesh(concrete(), 'Pool coping and planters'), steps.mesh(concreteDeep(), 'Pool terrace'),
     dark.mesh(granite(), 'Basin'), green.mesh(planting(), 'Garden beds'));
-  return { group, colliders, trees, bands, groundAt, update, surface };
+  return { group, colliders, trees, bands, lawns, groundAt, update, surface };
 }

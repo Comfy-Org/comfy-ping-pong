@@ -54,7 +54,8 @@ export function buildScopeArena(footprint) {
     const [x, , z] = around(inset, a);
     const entry = i % 2 === 0;
     drum.run(x, 0, z, Math.PI / 2 - a, 2 * R * Math.sin(step / 2), wallH, 3, () => entry);
-    if (entry) {
+    // Reserve the name for the four main gates.
+    if (i % 6 === 4) {
       const turn = Math.PI / 2 - a;
       trim.box(9, 2.05, 0.32, ...around(inset + 0.38, a, 4.2), turn);
       signs.add(new THREE.PlaneGeometry(7.9, 1.95), ...around(inset + 0.58, a, 5.22), turn);
@@ -102,9 +103,9 @@ export function buildScopeArena(footprint) {
     }
   }
   const shell = new Parts().add(new THREE.LatheGeometry(profile, 144), cx, 0, cz);
+  // The last few metres disappear beneath the lantern.
+  const sections = profile.slice(0, -1).map(({ x: r, y }) => [y, 0.09 + 0.18 * r / rimR, 0.56, 0, r - 0.09]);
   for (let i = 0; i < BUTTRESSES * 2; i++) {
-    // The last few metres disappear beneath the lantern.
-    const sections = profile.slice(0, -1).map(({ x: r, y }) => [y, 0.09 + 0.18 * r / rimR, 0.56, 0, r - 0.09]);
     ribs.pier(cx, cz, i * step / 2, sections);
   }
   ring(shade, 6.1, APEX_Y - 0.36, 0.53, 72);

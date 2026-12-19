@@ -28,11 +28,10 @@ import { STOPS } from './tour.js';
  *   the ground     pale land; lawns, car parks and the plaza's paving as their outlines; every
  *                  street as a ribbon of asphalt between two kerb lines; sidewalks; crossings
  *   the buildings  each footprint drawn up to its height as a plain block, in a few quiet tones,
- *                  with its edges lined in
+ *                  with windows and cornices around the plaza
  *   the landmarks  Norfolk Scope's arena and Chrysler Hall, the pool and its gardens, made by hand (landmarks/)
  *   the light      a summer evening's sun from a little north of west, low enough to throw every
  *                  block's shadow across the street; a clear sky, warm toward the sun
- *
  */
 /**
  * Where the sun is: its compass bearing and how high (degrees). About seven on an evening in June:
@@ -282,6 +281,7 @@ export class Ground {
     }
     this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena);
     if (this.gardens) {
+      this._lay(this.gardens.lawns, surface.lawn(), 'Monticello lawns');
       this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands');
       this.group.add(this.gardens.group);
     }
@@ -337,8 +337,11 @@ export class Ground {
     const camera = new THREE.CubeCamera(0.1, 3000, this._probe);
     camera.position.copy(this.gardens.surface.position);
     this.gardens.group.visible = false;
-    camera.update(this.game.renderer, this.group);
-    this.gardens.group.visible = true;
+    try {
+      camera.update(this.game.renderer, this.group);
+    } finally {
+      this.gardens.group.visible = true;
+    }
     const env = this._probe.texture;
     this.gardens.surface.material = surface.pool(env);
     this.arena?.reflect(env);
@@ -412,10 +415,9 @@ export class Ground {
     const g = this.game;
     const w = g.players[g.localSide].walk;
     this._skyMesh.position.copy(g.camera.position);
-    if (this.gardens && (!this._photo || !this._photo.frozen)) {
+    if (this.gardens && !this._photo) {
       this._time = (this._time ?? 0) + dt;
-      this.gardens.update(this._photo ? 0 : this._time);
-      if (this._photo) this._photo.frozen = true;
+      if (g.camera.position.distanceToSquared(this.gardens.surface.position) < 250 ** 2) this.gardens.update(this._time);
     }
     if (w) this._nearby(w.pos.x, w.pos.z);
     // Shadows where you are; or where a picture's being taken of.
@@ -470,6 +472,7 @@ export class Ground {
         cam.lookAt(look);
       },
     };
+    this.gardens?.update(0); // Hold the water at the same instant in every fixed view.
     this._photo = { hold, fov: was?.fov ?? cam.fov, near: was?.near ?? cam.near, hints: was?.hints ?? g.edgeHints.on };
     ex.cinematic = hold;
     // (A long lens from far off: nothing's nearer than a few metres, and the depth is better spent further out.)

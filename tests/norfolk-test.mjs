@@ -106,6 +106,16 @@ if (only.includes('norfolk')) {
         massing: tris(street.massing),
         outlines: named('building outlines')?.geometry.attributes.position.count ?? 0,
         plaza: tris(named('Scope Plaza')),
+        pool: (() => {
+          const water = named('Reflecting pool');
+          if (!water) return null;
+          const { x, z } = water.position;
+          const edge = ex.colliders.find((c) => c.name === 'pool' && x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ);
+          return { blocked: !!edge, jets: tris(named('Fountain jets')), reflected: !!water.material.envMap, terrace: edge && street.groundAt(edge.minX - 0.3, z) };
+        })(),
+        steps: street.hall && Array.from({ length: 21 }, (_, i) => street.groundAt(street.hall.box.minX - 5 + i / 4, 62)),
+        obstructed: g.city.tour.stops.filter(({ at: [x, z] }) => ex.colliders.some((c) =>
+          x > c.minX - 0.26 && x < c.maxX + 0.26 && z > c.minZ - 0.26 && z < c.maxZ + 0.26)).map((stop) => stop.id),
         streets: tris(named('streets')),
         sidewalks: tris(named('sidewalks')),
         arena: street.arena ? { r: street.arena.radius, centre: street.arena.centre, top: street.arena.top, meshes: street.arena.group.children.length } : null,
@@ -131,6 +141,9 @@ if (only.includes('norfolk')) {
     check('[norfolk] the streets, the sidewalks and Scope Plaza’s paving are laid', s.streets > 1000 && s.sidewalks > 1000 && s.plaza > 20 && s.stats.roads > 400 && s.stats.paths > 500, `${s.stats.roads} roads (${s.stats.streets} named streets), ${s.stats.paths} paths; plaza ${Math.round(s.plaza)} triangles`);
     check('[norfolk] Scope’s arena stands on its round footprint, under a dome', !!s.arena && Math.abs(s.arena.r - 52.7) < 2 && s.arena.top > 25 && s.arena.meshes >= 4 && s.stats.landmarks.includes('Scope Arena'), s.arena && `r ${s.arena.r.toFixed(1)} m at (${s.arena.centre.x.toFixed(1)}, ${s.arena.centre.z.toFixed(1)}), ${s.arena.top} m high`);
     check('[norfolk] and Chrysler Hall across the plaza from it', !!s.hall && s.hall.box.maxX - s.hall.box.minX > 50 && s.hall.meshes >= 4 && s.stats.landmarks.includes('Chrysler Hall'), s.hall && JSON.stringify(Object.values(s.hall.box).map(Math.round)));
+    check('[norfolk] the fountain has a reflecting pool with a walkable terrace and a solid rim', s.pool?.blocked && s.pool.jets > 0 && s.pool.reflected && s.pool.terrace > 0, JSON.stringify(s.pool));
+    check('[norfolk] the steps rise in walkable increments to the front of the hall', s.steps?.[0] === 0 && s.steps.at(-1) > 0.5 && s.steps.every((y, i) => !i || (y >= s.steps[i - 1] && y - s.steps[i - 1] < 0.2)), s.steps && `${new Set(s.steps).size - 1} risers`);
+    check('[norfolk] every tour stop has room for the walker', !s.obstructed.length, s.obstructed.join(', '));
     check('[norfolk] your character is on Scope Plaza, on its feet, in the picture', s.me.visible && s.me.onScreen && s.zone === 'scope-plaza' && s.zoneName === 'Scope Plaza' && Math.hypot(s.at[0] - s.place.x, s.at[1] - s.place.z) < 0.5 && Math.abs(s.me.y) < 0.2, `${s.me.id} at (${s.at.map((n) => n.toFixed(1))}), ${s.zoneName}; model ${s.me.model}`);
     check('[norfolk] a low sun with shadows, and a sky', s.sun.shadows && s.sun.y > 100 && s.sky && s.drawn.triangles > 50000, `${s.drawn.calls} draw calls, ${s.drawn.triangles} triangles`);
     check('[norfolk] the map in the corner is up, north to the top, on Scope Plaza, drawn from OpenStreetMap’s shapes', !!s.map && s.map.shown && s.map.north === 'up' && s.map.labels.includes('Scope Plaza') && s.map.city.blocks === data.buildings.length && /OpenStreetMap/.test(s.map.credit) && !!s.mapEl && s.mapEl[2] > 60, s.map && `${s.map.labels.join(', ')}; ${s.map.city.blocks} blocks, ${s.map.city.streets} streets; ${s.map.credit}; at ${s.mapEl}`);

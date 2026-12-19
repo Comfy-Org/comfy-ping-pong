@@ -12,7 +12,6 @@ const _p = new THREE.Vector3();
 const _s = new THREE.Vector3(1, 1, 1);
 const _up = new THREE.Vector3(0, 1, 0);
 
-
 export class Parts {
   constructor() {
     this.list = [];

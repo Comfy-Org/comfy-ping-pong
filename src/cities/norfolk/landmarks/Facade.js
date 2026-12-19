@@ -20,15 +20,19 @@ export class Facade {
     for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * bays);
     this.glass.add(pane, x, base + height / 2, z, turn);
     for (const y of [0.42, 0.73]) box(this.frames, 0, height * y, 0.05, width, 0.12, 0.16);
-    box(this.bands, 0, 0, 0.04, width, 0.32, 0.22);
     box(this.bands, 0, height * 0.4, 0.1, width, 0.43, 0.28);
     const panes = Math.round(bay / 1.8);
     for (let i = 0; i < bays; i++) {
       const u = -width / 2 + i * bay;
+      const doors = entrance(i);
       for (let j = 0; j < panes; j++) {
-        box(this.frames, u + j * bay / panes, 0, 0.05, j ? 0.09 : 0.19, height, j ? 0.18 : 0.35);
+        const start = doors && Math.abs(j / panes - 0.5) * bay < 1.45 ? 3.2 : 0;
+        box(this.frames, u + j * bay / panes, start, 0.05, j ? 0.09 : 0.19, height - start, j ? 0.18 : 0.35);
       }
-      if (!entrance(i)) continue;
+      if (!doors) {
+        box(this.bands, u + bay / 2, 0, 0.04, bay, 0.32, 0.22);
+        continue;
+      }
       const mid = u + bay / 2;
       box(this.bands, mid, 3.2, 0.75, bay, 0.33, 1.65);
       box(this.light, mid, 3.22, 1.59, bay - 0.18, 0.09, 0.05);
