@@ -36,6 +36,7 @@ import * as THREE from 'three';
 import { allowMissionCrossing, buildMissionCrossing, MISSION_PALMS, PROMENADE_START, promenadeZ } from './MissionCrossing.js';
 import { buildAudiffred } from './AudiffredBuilding.js';
 import { HarborCourt } from './HarborCourt.js';
+import { buildEmbarcaderoYMCA } from './EmbarcaderoYMCA.js';
 import { buildOneHotel } from './OneHotel.js';
 import { buildHotelGriffon } from './HotelGriffon.js';
 
@@ -620,35 +621,7 @@ export class HowardFrontage {
 
   ymca(ring, height) {
     const batch = new SurfaceBatch();
-    const brick = solid('#9b5944'), clay = solid('#cfaf8b'), sash = solid('#464945');
-    for (const w of walls(batch, ring)) {
-      const L = w.length, bays = Math.max(1, Math.round(L / 3.7)), span = L / bays;
-      w.panel(brick, 0, L, -0.18, height);
-      for (const y of [0.3, 6.25, height - 6.5]) w.box(clay, 0, L, y, y + 0.24, 0, 0.17);
-      w.box(clay, 0, L, height - 0.9, height - 0.54, 0, 0.21);
-      w.box(clay, 0, L, height - 0.53, height, 0, 0.46);
-      for (let i = 0; i < bays; i++) {
-        const mid = (i + 0.5) * span, half = span * 0.31;
-        w.panel(this.glass, mid - half, mid + half, 0.5, 4.2, 0.04);
-        // Brick piers between the arched ground-floor bays, with a terra-cotta surround.
-        for (let j = 0; j < 10; j++) {
-          const arch = (step, r) => {
-            const angle = Math.PI * step / 10;
-            return w.point(mid + Math.cos(angle) * r, 4.2 + Math.sin(angle) * r, 0.05);
-          };
-          batch.triangle(this.glass, w.point(mid, 4.2, 0.05), arch(j, half), arch(j + 1, half));
-          batch.quad(clay, arch(j, half), arch(j, half + 0.16), arch(j + 1, half + 0.16), arch(j + 1, half));
-        }
-        for (let level = 0; level < 8; level++) {
-          const y = 7.15 + level * (height - 8.3) / 8;
-          w.panel(this.glass, mid - half, mid + half, y, y + 2.05, 0.04);
-          w.panel(sash, mid - 0.055, mid + 0.055, y, y + 2.05, 0.06);
-          w.panel(sash, mid - half, mid + half, y + 1.32, y + 1.38, 0.06);
-          w.box(clay, mid - half - 0.1, mid + half + 0.1, y - 0.13, y, 0, 0.13);
-        }
-      }
-    }
-    batch.floor(this.joint, ring, height);
+    buildEmbarcaderoYMCA(batch, walls(batch, ring), ring, height, solid, this.glass);
     this.harborCourt?.robata.cutPartyWalls(batch);
     batch.finish(this.parent, 'Embarcadero YMCA');
   }
