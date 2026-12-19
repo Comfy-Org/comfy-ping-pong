@@ -37,7 +37,7 @@ export function buildGallery(group, cx, cz, radius, height, bays) {
   const beam = section.map(([depth, dy]) => new THREE.Vector2(radius - depth, GALLERY + dy));
   reveals.add(new THREE.LatheGeometry(beam, bays * PANES), cx, 0, cz);
   course(metal, -0.12, GALLERY - 0.09, 0.1, true);
-  course(frames, -0.04, 9.38, 0.105, true);
+  course(frames, -0.04, (GALLERY + height) / 2, 0.105, true);
   course(reveals, -0.03, height - 0.34, 0.34, true);
   // Handrail, floor trim and indirect lighting behind the glazing.
   course(metal, 1.18, GALLERY + 1.07, 0.08, true);

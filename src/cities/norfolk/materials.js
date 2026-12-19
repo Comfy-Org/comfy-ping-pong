@@ -199,29 +199,40 @@ export function castStone() {
   }
   return standard({ map: formwork, bumpMap: formwork, bumpScale: 0.01, roughness: 0.83 });
 }
-/** Warm shell with fine panel lines. The longitudinal spacing closes at the crown. */
+/** Smooth membrane over the internal ribs. Slight changes of tone
+ * between radial strips and circumferential joints follow the curvature. */
 let shell;
 export function domeSkin() {
-  shell ??= canvasMap(2048, 512, (g, w, h) => {
-    g.fillStyle = '#bf9972';
+  shell ??= canvasMap(3072, 768, (g, w, h) => {
+    const finish = g.createLinearGradient(0, 0, 0, h);
+    finish.addColorStop(0, '#bf9972');
+    finish.addColorStop(0.92, '#c1a183');
+    finish.addColorStop(1, '#b49575');
+    g.fillStyle = finish;
     g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 96; i++) {
-      g.fillStyle = 'rgba(97,64,41,' + (0.022 + 0.017 * Math.sin(i * 1.71)) + ')';
-      g.fillRect(i * w / 96, 0, w / 96, h);
-      g.fillStyle = '#6b443916';
-      g.fillRect(i * w / 96, 0, 1, h);
-    }
-    // Fine seams on the horizontal courses catch the late sun.
-    for (let j = 1; j < 27; j++) {
-      const y = Math.round(j * h / 27);
-      g.fillStyle = '#7857422e';
+    // Longer panels near the cap, where the circumference closes in.
+    for (let j = 0; j < 24; j++) {
+      const y = j * h / 24, depth = h / 24;
+      const count = j < 6 ? 24 : j < 12 ? 48 : 96;
+      const pitch = w / count;
+      for (let i = 0; i < count; i++) {
+        const x = i * pitch;
+        const variation = Math.sin(1.76 * i) + 0.22 * Math.cos(j * 4 + i);
+        g.fillStyle = 'rgba(97,64,41,' + (0.072 + 0.034 * variation) + ')';
+        g.fillRect(x, y, pitch, depth);
+        g.fillStyle = '#6b44392b';
+        g.fillRect(x, y, 1, depth);
+        g.fillStyle = '#fff0d527';
+        g.fillRect(x + 1, y, 1, depth);
+      }
+      g.fillStyle = j % 4 ? '#78574235' : '#78574250';
       g.fillRect(0, y, w, 1);
-      g.fillStyle = '#fff0d52b';
+      g.fillStyle = '#fff0d535';
       g.fillRect(0, y + 1, w, 1);
     }
     grain(g, w, h, 19);
   });
-  return standard({ map: shell, roughness: 0.93 });
+  return standard({ map: shell, bumpMap: shell, bumpScale: 0.016, roughness: 0.86 });
 }
 /** Buff fluted fascia on the retaining walls and planter faces. */
 let flutes;
