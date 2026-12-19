@@ -6,7 +6,7 @@ import { pierCoordinates, pierPoint as xy } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { beam, parkBench, turned } from './WaterfrontFixtures.js';
 
-const deck=[
+const surveyedDeck=[
   [-241.91,14.77],[-241.96,16.8],[-242.04,20.23],[-242.24,24.36],[-242.46,25.03],
   [-242.86,25.57],[-243.34,25.99],[-243.82,26.42],[-244.48,26.71],[-245.1,26.81],
   [-246.32,26.8],[-246.52,121.13],[-245.29,123.38],[-244.38,123.43],[-241.87,127.72],
@@ -34,6 +34,35 @@ const benches=[
 
 const apron=[[-233,-5.74],[-263,-5.50],[-263,19.72],[-241.96,19.8],
   [-237.70,19.76],[-237.76,21.86],[-233,21.84]];
+// Landward photo from the outer platform: the timber edge steps out over
+// each pale concrete cap. The surveyed line bounds these shallow projections.
+// The setback, cap section and pile sizes are photographic estimates in metres.
+const stations=[];
+for(let v=30.45;v<=257;v+=7.70)stations.push(v);
+
+function deckSpan(v){
+  const ends=[];
+  for(let i=0;i<surveyedDeck.length;i++){
+    const [u0,v0]=surveyedDeck[i],[u1,v1]=surveyedDeck[(i+1)%surveyedDeck.length];
+    if((v0>v)!==(v1>v))ends.push(u0+(u1-u0)*(v-v0)/(v1-v0));
+  }
+  return [Math.min(...ends),Math.max(...ends)];
+}
+
+const deck=surveyedDeck.flatMap((a,i)=>{
+  const b=surveyedDeck[(i+1)%surveyedDeck.length],run=b[1]-a[1];
+  if(Math.abs(run)<80)return [a];
+  const side=Math.sign(run),along=[];
+  for(const v of stations){
+    if(Math.min(Math.abs(v-a[1]),Math.abs(v-b[1]))<2.8 || (v-a[1])*(v-b[1])>=0)continue;
+    for(const [offset,inset] of [[-2.18,.46],[-.72,0],[.72,0],[2.18,.46]]){
+      const t=(v+offset-a[1])/run;
+      along.push([a[0]+t*(b[0]-a[0])-side*inset,v+offset]);
+    }
+  }
+  return [a,...(run>0?along:along.reverse())];
+});
+
 // Only the waterside portion of each edge carries a railing. The landward flare
 // overlaps the promenade, which crosses the pier mouth at v = 16.8 m.
 const railEdges=[];
@@ -45,15 +74,10 @@ for(let i=0;i<deck.length;i++){
 }
 const zone={id:'pier-seven',name:'Pier 7 · Fishing Pier'};
 const axisAngle=Math.atan2(11,63.9);
-const lampSites=[];
-for(let station=30.45;station<=257;station+=7.70) {
-  const spans=[];
-  for(let i=0;i<deck.length;i++){
-    const [x,y]=deck[i],[u,v]=deck[(i+1)%deck.length];
-    if((y>station)!==(v>station))spans.push(x+(u-x)*(station-y)/(v-y));
-  }
-  lampSites.push([Math.min(...spans)+.46,station],[Math.max(...spans)-.46,station]);
-}
+const lampSites=stations.flatMap(v=>{
+  const [a,b]=deckSpan(v);
+  return [[a+.46,v],[b-.46,v]];
+});
 lampSites.push([-263.16,265],[-237.31,265]);
 
 export function pierSevenZone(x,z){
@@ -247,7 +271,9 @@ function railBasket(batch,m){
 
 export function pierSevenReflectors(){
   // The long timber fascia and the fishing platform dominate the reflected silhouette.
-  return railEdges.filter(([a,b])=>Math.hypot(b[0]-a[0],b[1]-a[1])>4)
+  // Keep the distant water approximation at survey resolution.
+  return surveyedDeck.map((a,i)=>[a,surveyedDeck[(i+1)%surveyedDeck.length]])
+    .filter(([a,b])=>Math.min(a[1],b[1])>=19.76 && Math.hypot(b[0]-a[0],b[1]-a[1])>4)
     .map(([a,b])=>uprightReflection(xy(a),xy(b),-.40,.08,'#5f4e42'));
 }
 
@@ -354,6 +380,68 @@ function pierNine(batch,wall,solid,buildings,project){
   }
 }
 
+// Rounded cap ends read below the timber fascia in the long view from the
+// south corner. In the widened fishing areas the transverse beams span the
+// full platform and gain interior piles rather than cantilevering its wings.
+function supportingFrame(batch,wall,solid,grain){
+  const wood=solid('#dac8b6'),concrete=solid('#cccac2');
+  const frame=wall(xy([-250,20]),xy([-250,21]));
+  wood.map=grain;
+  wood.userData.wallTiling=true;
+  wood.userData.wallBasis=[(frame.tx-frame.tz)*.38,(frame.tz+frame.tx)*.38];
+  wood.emissive.set('#272218');
+  const cast=new THREE.TextureLoader().load(new URL('./textures/ferry-promenade-concrete.webp',import.meta.url).href);
+  cast.wrapS=cast.wrapT=THREE.RepeatWrapping;cast.colorSpace=THREE.SRGBColorSpace;
+  concrete.map=cast;
+  concrete.userData.wallTiling=true;
+  concrete.emissive.set('#363833');
+  // Tidal staining fades up the piles. Break up the wet line with the
+  // aggregate texture; the sheltered beam ends above it stay pale.
+  concrete.onBeforeCompile=shader=>{
+    shader.vertexShader='varying float pileHeight;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\n pileHeight=position.y;');
+    shader.fragmentShader='varying float pileHeight;\n'+shader.fragmentShader.replace(
+      '#include <map_fragment>',`#include <map_fragment>
+        float weather=smoothstep(-2.15,-1.25,pileHeight+.65*(diffuseColor.r-.4));
+        diffuseColor.rgb*=mix(vec3(.33,.37,.30),vec3(1.),weather);`);
+  };
+  const girders=[-252.85,-250.22,-247.55];
+  for(const u of girders){
+    const w=wall(xy([u,20]),xy([u,271.83]));
+    w.box(wood,0,w.length,-.46,-.075,-.15,.15);
+  }
+  for(const v of [23,...stations,263.4,269.7]){
+    const [left,right]=deckSpan(v),w=wall(xy([left,v]),xy([right,v]));
+    // Rounded corners on the ends of the beam leave a shadow underneath
+    // the facing boards. Trim the span at splayed edges of the platforms.
+    const [l0,r0]=deckSpan(v-.64),[l1,r1]=deckSpan(v+.64);
+    const a=Math.max(left,l0,l1)-left+.035,b=Math.min(right,r0,r1)-left-.035;
+    function layer(mat,inset,lo,hi){
+      const outline=[];
+      for(const [end,sign] of [[b-inset,-1],[a+inset,1]]){
+        for(let j=0;j<=8;j++){
+          const angle=j*Math.PI/8;
+          outline.push([end+sign*.34*(1-Math.sin(angle)),sign*.61*Math.cos(angle)]);
+        }
+      }
+      const ring=outline.map(([x,d])=>{const [wx,,wz]=w.point(x,0,d);return [wx,wz]});
+      batch.floor(mat,ring,hi);batch.floor(mat,ring,lo);
+      for(let i=0;i<outline.length;i++){
+        const [x,d]=outline[i],[xx,dd]=outline[(i+1)%outline.length];
+        batch.quad(mat,w.point(x,lo,d),w.point(xx,lo,dd),w.point(xx,hi,dd),w.point(x,hi,d));
+      }
+    }
+    layer(concrete,.09,-1.02,-.46);
+    layer(wood,0,-.46,-.079);
+    const count=Math.max(2,Math.ceil((b-a-2)/5)+1);
+    for(let i=0;i<count;i++){
+      const [x,,z]=w.point(a+.91+i*(b-a-1.82)/(count-1),0,0);
+      turned(batch,concrete,x,z,[[-3.1,.32],[-1.02,.32]],16);
+    }
+  }
+  return wood;
+}
+
 export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,buildings,project,instanceFixture){
   const m={iron:solid('#435558',.57),patina:solid('#718780',.62),cap:solid('#776957',.54),
     fascia:solid('#6b5442'),stone:solid('#b6afa4'),bulb:solid('#daceb9',.72),castEdge:solid('#91a197',.44),
@@ -429,10 +517,13 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
   ground.floor(concrete,apron.map(xy),.054);
   ground.floor(roads,[[-235,-5.75],[-263,-5.51],[-263,-12.35],[-235,-12.8]].map(xy),.049);
   ground.floor(timber,deck.map(xy),.083);
+  const edgeTimber=supportingFrame(batch,wall,solid,seatGrain);
+  batch.floor(edgeTimber,deck.map(xy),-.076);
   const panels=[],posts=[];
   for(const [a,b] of railEdges){
     const left=xy(a),right=xy(b),w=wall(left,right);
-    w.box(m.fascia,0,w.length,-.40,.08,-.10,.10);
+    w.box(edgeTimber,0,w.length,-.079,.081,-.14,0);
+    w.box(edgeTimber,0,w.length,-.46,-.080,-.27,-.07);
     const n=Math.max(1,Math.round(w.length/1.8)),span=w.length/n,yaw=-Math.atan2(w.tz,w.tx);
     for(let j=0;j<n;j++){
       const pos=[left[0]+w.tx*span*j,left[1]+w.tz*span*j];
@@ -449,10 +540,5 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
     (b,w)=>parkBench(b,w,benchFinish,true));
   const baskets=[[-254.27,53.39],[-254.31,99.59],[-254.33,191.99],[-254.32,238.19]];
   instanceFixture(parent,'Pier 7 rail baskets',baskets.map(p=>placement(xy(p))),b=>railBasket(b,m));
-  for(let v=26;v<=266;v+=5.4){
-    for(const u of [-253.32,-247.04]){
-      const [x,z]=xy([u,v]);turned(batch,m.fascia,x,z,[[-3.1,.19],[-.21,.22]],8);
-    }
-  }
   pierNine(batch,wall,solid,buildings,project);
 }
