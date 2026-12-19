@@ -6,17 +6,23 @@ import * as THREE from 'three';
 import { beam, turned } from './WaterfrontFixtures.js';
 
 const ends=[-100.8,-21.9], pitch=(ends[1]-ends[0])/18;
+const pier=pitch*.10+.025;
+const pierFoot={half: pier+.054, front:8.81, back:9.72};
 const zone={id:'ferry-north-arcade',name:'Ferry Building · North Arcade'};
 const kiosks=[[-61.5,'Peaches Patties'],[-43.8,'Fort Point'],[-34.9,'Blue Bottle'],[-26.1,'Mishka']];
 export function northArcadeZone(u,v){
   if(u>=-73.4 && u<=ends[1] && v>=8.85 && v<17.3)return zone;
   return null;
 }
-export function allowNorthArcade(rect,extend) {
+export function allowNorthArcade(rect,extend,colliders,block) {
   allowFootprint(rect(-73.4,ends[1]-.18,9.85,12.8),extend,.15);
   allowFootprint(rect(-73.4,ends[1]-.18,-5.7,8.86),extend,.14);
   for(let j=0;j<18;j++){
-    const center=ends[0]+(j+.5)*pitch;
+    const a=ends[0]+j*pitch, center=a+.5*pitch;
+    // The walk rectangles leave arch openings, but do not account for the
+    // walker's radius when sliding along the projecting plinths.
+    const {half,front,back}=pierFoot;
+    block(colliders,rect(a-half,a+half,front,back),'north arcade pier');
     if(center>=-72.4)allowFootprint(rect(center-1.33,center+1.33,7.55,11.3),extend,.12);
   }
 }
@@ -162,9 +168,8 @@ export function buildNorthArcade(batch,ground,solid,wall,point,rect,parent,floor
   const lamps=[];
   for(let j=0;j<18;j++){
     const a=ends[0]+j*pitch,b=a+pitch,mid=(a+b)/2;
-    const pier=pitch*.10+.025;
     w.box(cream,a-pier,a+pier,.25,2.68,-9.67,-8.86);
-    w.box(foot,a-pier-.054,a+pier+.054,.05,.28,-9.72,-8.81);
+    w.box(foot,a-pierFoot.half,a+pierFoot.half,.05,.28,-pierFoot.back,-pierFoot.front);
     w.box(trim,a-pier-.065,a+pier+.065,2.63,2.78,-9.74,-8.78);
     for(const y of [.82,1.37,1.92,2.47]) w.box(grout,a-pier,a+pier,y,y+.011,-9.674,-8.855);
     // Narrow radial joints continue over the stone arch and into its soffit.

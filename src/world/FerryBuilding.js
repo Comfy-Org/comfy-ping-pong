@@ -24,6 +24,9 @@ function rectangle(a,b,front,back) {
 const bays = [-21.9,-14.2,-4.9,4.9,14.2,21.9];
 // Local wharf coordinates span the seven bays with six café lights apiece.
 const cafeGalleryMin=-5*galleryPostPitch, cafeGalleryMax=2*galleryPostPitch;
+// The central bay has open doors below a continuous transom. Use the same
+// jamb line for the visible framing and the collision strips on either side.
+const bayDoorHalf = 2.75;
 const portico = {id:'ferry-portico',name:'Ferry Building · West Entrance'};
 const passage = {id:'ferry-passage',name:'Ferry Building · Central Passage'};
 const publicAreas = [
@@ -45,7 +48,7 @@ function block(colliders,ring,name) {
   colliders.push({minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs),name});
 }
 export function allowFerryBuilding(extend,colliders) {
-  allowNorthArcade(rectangle,extend);
+  allowNorthArcade(rectangle,extend,colliders,block);
   allowSidePassages(rectangle,point,extend,colliders,block);
   addMarketCartCollisions(rectangle,block,colliders);
   allowFootprint(rectangle(...marketBounds),extend,.15);
@@ -62,7 +65,7 @@ export function allowFerryBuilding(extend,colliders) {
   for (const [u0,u1,v] of [[-1,1,9],[-3.5,3.5,21.7],[-3.2,2.2,29.2],[-3.2,2.2,47.4],[-2.6,2.6,55.9]]) {
     allowFootprint(rectangle(u0,u1,v-2,v+2),extend,.05);
   }
-  for (const [a,b] of [[-13.4,-2.75],[2.75,12.9]]) {
+  for (const [a,b] of [[-13.4,-bayDoorHalf],[bayDoorHalf,12.9]]) {
     for(let u=a;u<b;u+=.7) block(colliders,rectangle(u,Math.min(b,u+.7),56.10,56.25),'bayside glazing');
   }
   for (const u of bays) block(colliders,rectangle(u-.77,u+.77,-1,.77),'portico pier');
@@ -654,7 +657,11 @@ function baysideElevation(parent,batch,wall,solid,m,glass,aggregate) {
   cafeMetal.edge.emissive.set('#898274');
   const gallery=galleryGlass(glass);
   const windowMaterials={...m,glass:gallery,sash:trim};
-  const openings=sidePassages.map(p=>[-p.hall[1],-p.hall[0]]).reverse();
+  // The east wall faces the opposite direction. Cut every public opening
+  // out of the repeating storefront posts as well as the glass.
+  const openings=sidePassages.map(p=>[-p.hall[1],-p.hall[0]]);
+  openings.push([-bayDoorHalf,bayDoorHalf]);
+  openings.sort((a,b)=>a[0]-b[0]);
   const halfWidth=100.8, pitch=halfWidth/11;
   for(let i=0;i<22;i++) {
     const a=-halfWidth+i*pitch, b=a+pitch, mid=(a+b)/2, r=pitch*.423;
@@ -676,7 +683,7 @@ function baysideElevation(parent,batch,wall,solid,m,glass,aggregate) {
           east.box(trim,u,end,4.62,4.68,3.01,3.19);
         }
       }
-      if (u>=2.72 || end<=-2.72) {
+      if (u>=bayDoorHalf || end<=-bayDoorHalf) {
         for(const [l,r] of outsideOpenings(u,end,openings)){
           if (besideCafe) {
             const pairedDoors=j===1 && r-l>2.15;
@@ -712,9 +719,13 @@ function baysideElevation(parent,batch,wall,solid,m,glass,aggregate) {
     end.box(trim,1.48,1.58,4.63,8.08,-.06,.06);
   }
   // Glazed sidelights frame the open central doors at the end of the passage.
-  for(const [a,b] of [[-4.59,-2.75],[2.75,4.59]]) east.panel(glass,a,b,.04,4.28,0);
-  east.panel(glass,-2.75,2.75,3.22,4.28,0);
-  east.box(trim,-2.76,2.76,3.17,3.23,-.06,.08);
+  for(const [a,b] of [[-pitch/2,-bayDoorHalf],[bayDoorHalf,pitch/2]]) {
+    east.panel(glass,a,b,.04,4.28,0);
+    const jamb=a<0 ? b-.08 : a;
+    east.box(shop,jamb,jamb+.08,.045,3.17,-.06,.05);
+  }
+  east.panel(glass,-bayDoorHalf,bayDoorHalf,3.22,4.28,0);
+  east.box(trim,-bayDoorHalf-.08,bayDoorHalf+.08,3.17,3.23,-.06,.08);
   const roof=wall(point(0,32),point(-1,32));
   for(const [text,u,width] of [['PORT OF',-25.2,19.6],['SAN FRANCISCO',26.8,34.0]]) {
     for(let x=u-width/2+.4;x<u+width/2;x+=2.8) {
