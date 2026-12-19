@@ -49,7 +49,8 @@ class Foliage {
         .addScaledVector(outward,length*v*(1-.35*v)+ridge*.25);
       point.y += length*v*(tilt-.45*v)+ridge;
       this.positions.push(point.x,point.y,point.z);
-      this.colors.push(tint.r,tint.g,tint.b);
+      const light=ridge>0 ? 1.40 : .70+.38*v;
+      this.colors.push(tint.r*light,tint.g*light,tint.b*light);
     };
     vertex(0,.46,width*.27);
     for (const [u,v] of outline) vertex(u,v,0);
@@ -116,10 +117,10 @@ function stem(start,end,radius,taper,segments=6,open=false) {
 }
 
 function shrub(origin, radius, random, foliage, twigs, cores, leafPairs, streetPot=false) {
-  const center = origin.clone().addScaledVector(up,.38);
-  const crown = radius*1.02;
+  const center = origin.clone().addScaledVector(up,streetPot ? .392 : .38);
+  const crown = radius*(streetPot ? .94 : 1.02);
   // A shaded inner mass sits behind a clipped shell of individual leaf pairs.
-  const core = new THREE.IcosahedronGeometry(1,2).scale(crown*.85,crown*(streetPot ? .46 : .60),crown*.85);
+  const core = new THREE.IcosahedronGeometry(1,2).scale(crown*.85,crown*(streetPot ? .41 : .60),crown*.85);
   if(streetPot){
     // The shaded mass shows through the outer shoots at standing height.
     // Vary the interior with the branch lobes rather than leaving a smooth ball.
@@ -139,13 +140,21 @@ function shrub(origin, radius, random, foliage, twigs, cores, leafPairs, streetP
   for (let i=0;i<23;i++) {
     const dir = radial(i*2.40+random()*.25);
     const base = origin.clone().addScaledVector(dir,.02+random()*.09);
-    const fork = base.clone().addScaledVector(dir,.06+random()*.07).addScaledVector(up,.16);
-    twigs.push(stem(base,fork,.009,.7));
+    const reach=.06+random()*.07;
+    const fork = base.clone().addScaledVector(dir,reach).addScaledVector(up,.16);
+    if(streetPot){
+      fork.y+=.045*Math.sin(i*3.7);
+      fork.addScaledVector(radial(i*1.82),.041);
+    }
+    twigs.push(stem(base,fork,streetPot ? .0065 : .009,.7));
     for (const angle of [-.38,.38]) {
       const tip = fork.clone().addScaledVector(dir.clone().applyAxisAngle(up,angle),.13).addScaledVector(up,.17);
-      twigs.push(stem(fork,tip,.006,.44));
+      twigs.push(stem(fork,tip,streetPot ? .0045 : .006,.44));
       if(streetPot){
         const leader=dir.clone().applyAxisAngle(up,angle);
+        const side=fork.clone().lerp(tip,.31).addScaledVector(radial(3*i+angle),.074);
+        twigs.push(stem(fork,side,.003,.58,4,true));
+        twigs.push(stem(side,side.clone().addScaledVector(leader,.056).addScaledVector(up,.087),.0018,.32,4,true));
         const shoot=tip.clone().addScaledVector(leader,.085).addScaledVector(up,.095);
         twigs.push(stem(tip,shoot,.0036,.30,4));
       }
@@ -160,8 +169,10 @@ function shrub(origin, radius, random, foliage, twigs, cores, leafPairs, streetP
     // projecting in patches beyond the clipped outline near the top.
     const spray=streetPot ? .055*Math.sin(5*a+1.4*y)+.035*Math.cos(8*a-5*y) : 0;
     if(streetPot && y<-.34 && spray<-.025 && i%3!==0)continue;
+    // Clip the underside higher to expose the branching above the pot rim.
+    const vertical=streetPot ? (y<0 ? .52 : .62) : .72;
     const base=center.clone().addScaledVector(dir,r*crown*(.94+.065*random()+spray))
-      .addScaledVector(up,y*crown*(.72+spray));
+      .addScaledVector(up,y*crown*(vertical+spray));
     for (const hand of [-1,1]) {
       const axis=dir.clone().applyAxisAngle(up,hand*(.91+random()*.82)).multiplyScalar(.038+.022*random());
       axis.y=-.014+.053*random()+.017*y;
@@ -299,13 +310,13 @@ function fern(origin, radius, random, foliage, underplanting) {
     const outer = n%4!==0;
     const spread = (underplanting ? .76 : 1)*radius*(outer ? 1.04+.44*random() : .29+.50*random());
     const lift = outer ? .23+.13*random() : .30+.18*random();
-    const drop = outer ? .11+.24*random() : -.10;
+    const drop = outer ? (.11+.24*random())*(underplanting ? .46 : 1) : -.10;
     const bend = (random()-.5)*.28;
     const rootOffset=radius*(.09+random()*.40);
     const point = t => origin.clone().addScaledVector(dir,rootOffset+t*spread*.87)
       .addScaledVector(across,bend*t*t).addScaledVector(up,(underplanting ? 2.0 : 4.0)*lift*t*(1-t)-drop*t*t);
     const points = [point(0)];
-    const light=.27+random()*.16;
+    const light=.22+random()*.19;
     for(let j=1;j<=14;j++) {
       const t=j/14, at=point(t);
       points.push(at);
@@ -339,15 +350,16 @@ function trailingSprays(origin,radius,random,foliage) {
   // Angles are measured around the pot. Leave stripes of charcoal showing
   // between the long centre cascade and the wider one spilling down its right.
   const clumps = [
-    { angle:.60, width:.11, fall:.22 }, { angle:1.05, width:.21, fall:.39 },
-    { angle:2.01, width:.15, fall:.45 }, { angle:2.82, width:.13, fall:.23 },
+    { angle:.60, width:.11, fall:.22 }, { angle:1.05, width:.21, fall:.41 },
+    { angle:1.92, width:.125, fall:.335 }, { angle:2.82, width:.13, fall:.23 },
     { angle:3.54, width:.11, fall:.15 },
   ];
   for (const {angle,width,fall} of clumps) {
     const dir=radial(angle), tangent=radial(angle+Math.PI/2);
     for (let strand=0;strand<6;strand++) {
       const offset=((strand+.4*random())/5.4-.5)*width;
-      const drop=fall*(1.0-.21*Math.abs(offset)/(width*.5)+.07*random());
+      const drop=fall*(.89-.21*Math.abs(offset)/(width*.5)+.07*random());
+      const points=[origin.clone().addScaledVector(dir,radius*.39).addScaledVector(tangent,offset)];
       for (let j=0;j<13;j++) {
         const t=j/12;
         // Sweep out past the widest part of the pot before turning down.
@@ -355,14 +367,17 @@ function trailingSprays(origin,radius,random,foliage) {
         const at=origin.clone().addScaledVector(dir,reach)
           .addScaledVector(tangent,offset*(1-.44*t)+.014*Math.sin(4*t+strand))
           .addScaledVector(up,.19+.065*Math.sin(t*Math.PI)-drop*t**1.35);
+        points.push(at);
         for (const hand of [-1,1]) {
-          const length=(.047+.025*random())*(1-.24*t);
+          const length=(.042+.025*random())*(1-.18*t);
           const direction=dir.clone().multiplyScalar(.63).addScaledVector(tangent,hand*.77);
           const across=new THREE.Vector3(-direction.z,0,direction.x);
-          tint.setHSL(.222+.041*random(),.22+.13*random(),.27+.17*random()-.035*t,THREE.SRGBColorSpace);
-          foliage.trailingLeaf(at,direction,across,length,length*.45,.28-1.12*t,tint);
+          tint.setHSL(.222+.041*random(),.22+.13*random(),.28+.28*random()-.035*t,THREE.SRGBColorSpace);
+          const curl=.25*Math.sin(j*1.82+strand*3.4+hand);
+          foliage.trailingLeaf(at,direction,across,length,length*.40,.34-1.12*t+curl,tint);
         }
       }
+      foliage.frondStem(points,tangent);
     }
   }
   for(let j=0;j<20;j++) {
@@ -372,7 +387,7 @@ function trailingSprays(origin,radius,random,foliage) {
     const middle=root.clone().addScaledVector(dir,.07).addScaledVector(up,lift*.62);
     const base=origin.clone().addScaledVector(dir,reach).addScaledVector(up,lift);
     foliage.frondStem([root,middle,base],radial(2.4+.94*Math.sin(2.4*j)+Math.PI/2));
-    tint.setHSL(.224,.17,.32+random()*.14,THREE.SRGBColorSpace);
+    tint.setHSL(.224,.17,.46+random()*.14,THREE.SRGBColorSpace);
     for(const angle of [-.63,0,.63]) {
       const blade=dir.clone().applyAxisAngle(up,angle).multiplyScalar(.108+.065*random());
       blade.y=.043-random()*.087;
@@ -381,19 +396,49 @@ function trailingSprays(origin,radius,random,foliage) {
   }
 }
 
-// A soft contact patch keeps the rounded base grounded on the stone in shade.
-function contactPatch(x,z,radius,waterMark) {
+// The low bowls read widest below the shoulder. The tall urns taper over
+// a longer run. Both profiles share the same recessed foot and rolled lip.
+// Section sizes are estimated from IMG_0208 relative to the existing diameters.
+function potShell({x,z,radius,height,fern},foot) {
+  const body=fern
+    ? [[.71,.065],[.82,.135],[.92,.25],[.98,.39],[1,.51],[.99,.63],[.95,.76],[.87,.885]]
+    : [[.68,.065],[.78,.143],[.88,.25],[.96,.38],[1,.52],[.995,.64],[.958,.76],[.883,.88]];
+  const profile=[
+    [.49,0],[.53,0],[.54,.011],[.54,.021],[.595,.023],[.62,.031],...body,
+    [.815,.963],[.804,.986],[.795,.997],[.785,1],[.755,1],[.742,.993],[.739,.985],[.754,.915],
+  ];
+  const shell=new THREE.LatheGeometry(profile.map(([r,h])=>new THREE.Vector2(r*radius,h*height)),48);
+  const {uv}=shell.attributes,shade=[];
+  for(let i=0;i<uv.count;i++){
+    const row=i%profile.length,h=profile[row][1];
+    // Preserve the vertical scale of the glaze over the closely spaced bevels.
+    uv.setXY(i,uv.getX(i)+x*.37,h);
+    const inside=row>=profile.length-3;
+    const value=inside ? .20 : .13+.87*THREE.MathUtils.smoothstep(h,.015,.29);
+    shade.push(value,value,value);
+  }
+  shell.setAttribute('color',new THREE.Float32BufferAttribute(shade,3));
+  return shell.translate(x,foot,z);
+}
+
+// Tight occlusion under the foot, then a soft penumbra toward the glazing.
+// Only the right-hand pair has the irregular watering marks in the photo.
+function contactPatch({x,z,radius,trailing,waterMark}) {
   const positions=[], colors=[], indices=[];
-  for (const [ring,[r,alpha]] of [[.05,.27],[.48,.25],[.64,.13],[.86,.05],[1.14,0]].entries()) {
-    for (let j=0;j<=32;j++) {
-      const angle=j*Math.PI/16;
-      const spread=waterMark ? 1+.21*Math.cos(2*angle-.7)+.12*Math.sin(5*angle)+.06*Math.cos(7*angle) : 1;
-      const reach=radius*r*(1+(spread-1)*r);
-      positions.push(x+reach*Math.cos(angle),.006,z+reach*Math.sin(angle));
-      colors.push(.025,.019,.013,waterMark ? alpha*(1+.65*r) : alpha);
-      if (ring && j) {
-        const n=ring*33+j;
-        indices.push(n-34,n-1,n,n-34,n,n-33);
+  const damp=trailing||waterMark;
+  const rings=[[.43,.92],[.54,.94],[.62,.80],[.73,.56],[.93,.25],[1.14,.09],[1.48,0]];
+  const segments=48;
+  for(const [ring,[r,alpha]] of rings.entries()){
+    for(let j=0;j<segments;j++){
+      const angle=j*2*Math.PI/segments;
+      const fade=THREE.MathUtils.smoothstep(r,.54,1.45);
+      const ripple=damp ? .10*Math.sin(5*angle+x)+.07*Math.cos(9*angle-z) : 0;
+      const reach=radius*r*(1+ripple*fade);
+      positions.push(x+reach*Math.cos(angle)+.064*fade,.006,z+reach*Math.sin(angle)-.108*fade);
+      colors.push(.027,.019,.013,alpha*(1+fade*(damp ? .65+ripple : 0)));
+      if(ring){
+        const n=ring*segments+j,next=ring*segments+(j+1)%segments;
+        indices.push(n-segments,n,next,next,next-segments,n-segments);
       }
     }
   }
@@ -412,22 +457,9 @@ export function addEntrancePlanters(group,colliders,environment,random) {
   group.add(arrangement);
   for(const pot of pots) {
     const {x,z,radius,height}=pot;
-    const foot=.005;
-    patches.push(contactPatch(x,z,radius,pot.trailing || pot.waterMark));
-    const profile=[[.46,0],[.57,.025],[.70,.10],[.87,.26],[.98,.46],[1,.61],
-      [.96,.78],[.86,.94],[.80,1],[.75,1],[.74,.96],[.74,.89]];
-    const vessel=new THREE.LatheGeometry(profile.map(([r,h])=>new THREE.Vector2(r*radius,h*height)),48);
-    // Slightly duller toward the foot where it meets the paving.
-    const uv=vessel.getAttribute('uv');
-    const shade=[];
-    for(let i=0;i<uv.count;i++) {
-      const h=vessel.attributes.position.getY(i)/height;
-      const value=.80+.20*THREE.MathUtils.smoothstep(h,.04,.33);
-      shade.push(value,value,value);
-      uv.setX(i,uv.getX(i)+x*.37);
-    }
-    vessel.setAttribute('color',new THREE.Float32BufferAttribute(shade,3));
-    vessels.push(vessel.translate(x,foot,z));
+    const foot=.003;
+    patches.push(contactPatch(pot));
+    vessels.push(potShell(pot,foot));
     soil.push(new THREE.CircleGeometry(.75*radius,32).rotateX(-Math.PI/2).translate(x,foot+.93*height,z));
     const plant = new THREE.Vector3(x,foot+height*.93,z);
     if(pot.fern) fern(plant,radius,random,foliage,pot.trailing);
@@ -445,8 +477,24 @@ export function addEntrancePlanters(group,colliders,environment,random) {
   // Both lobes follow the street environment as the viewer passes the pots.
   const glaze=new THREE.TextureLoader().load(new URL('./textures/spear-pot-glaze.webp',import.meta.url).href);
   glaze.wrapS=THREE.RepeatWrapping;
-  batch(vessels,new THREE.MeshPhysicalMaterial({color:'#565756',metalness:.47,vertexColors:true,
-    roughness:.45,roughnessMap:glaze,clearcoat:.58,clearcoatRoughness:.24,clearcoatRoughnessMap:glaze,envMap:environment,envMapIntensity:1.04}));
+  const ceramic=new THREE.MeshPhysicalMaterial({color:'#595959',metalness:.56,vertexColors:true,
+    roughness:.36,roughnessMap:glaze,clearcoat:.78,clearcoatRoughness:.22,clearcoatRoughnessMap:glaze,
+    envMap:environment,envMapIntensity:1.38});
+  ceramic.onBeforeCompile=shader=>{
+    // The broad street environment misses the thin high windows reflected
+    // in IMG_0208. Their estimated directions stay fixed as the eye moves.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+      vec2 streak=(ray.xy-vec2(.09,.43))*vec2(7.,4.5);
+      vec2 glint=(ray.xy-vec2(.29,.32))*vec2(19.,22.);
+      float sky=smoothstep(.4,.75,ray.z);
+      outgoingLight+=sky*(vec3(.44,.50,.59)*exp(-dot(streak,streak))
+                         +vec3(.67,.56,.39)*exp(-dot(glint,glint)));
+      // Occlude the clearcoat too, especially where the foot meets stone.
+      outgoingLight*=vColor.r;
+      #include <opaque_fragment>`);
+  };
+  batch(vessels,ceramic);
   batch(soil,new THREE.MeshLambertMaterial({color:'#352d23'}));
   batch(cores,new THREE.MeshLambertMaterial({vertexColors:true}));
   batch(wood,new THREE.MeshLambertMaterial({color:'#514634'}));
