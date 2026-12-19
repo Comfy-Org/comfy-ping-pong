@@ -131,4 +131,6 @@ export function buildHotelGriffon(parent, batch, sides, ring, height, materials)
   batch.finish(hotel,'Masonry and ironwork');
   hotel.add(letteringGroup);
   parent.add(hotel);
+  const {origin, tx, tz, length} = front;
+  return {origin, tx, tz, length};
 }
