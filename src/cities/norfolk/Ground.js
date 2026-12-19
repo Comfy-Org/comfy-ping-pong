@@ -9,6 +9,7 @@ import { Shadows } from './Shadows.js';
 import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
 import { Parts } from './landmarks/parts.js';
+import { addMonticello, monticelloMedian } from './landmarks/Monticello.js';
 import { addBoush } from './landmarks/Boush.js';
 import { addSkyline } from './landmarks/Skyline.js';
 import { addFrontage, distantFront, facesPlaza, supportRoof, wallTones } from './landmarks/Frontage.js';
@@ -266,10 +267,11 @@ export class Ground {
     }
     const avenues = boulevards(plan, PLAZA);
     brambletonGround(plan, avenues.grass, avenues.walks);
+    monticelloMedian(avenues, kerbs, roadway);
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
     this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays');
-    this._lay(avenues.brick, surface.granbyPavers(), 'Granby brick walks', 1.92);
+    this._lay(avenues.brick, surface.granbyPavers(), 'Brick walks and station platform', 1.92);
     this._lay(avenues.grass, surface.lawn(), 'Medians and verges');
     this._lay(kerbs, surface.kerb(), 'kerbs');
     this._lay(roadway, surface.asphalt(), 'streets');
@@ -287,7 +289,7 @@ export class Ground {
   _buildings(shadows) {
     const mass = new Massing();
     const granby = new Granby(mass);
-    const boushBrick = new Parts();
+    const streetBrick = new Parts();
     const brambleton = new Brambleton(mass);
     const pick = (list, id) => list[(Math.imul(id, 2654435761) >>> 0) % list.length];
     const T = surface.TONES;
@@ -299,15 +301,15 @@ export class Ground {
         addFreemason(mass, b);
         continue;
       }
-      const boush = addBoush(mass, b, boushBrick);
-      if (boush || (b.top > 6 && !b.base && b.kind !== 'roof' && Math.abs(b.box.minX) < 235 && Math.abs(b.box.minZ) < 300)) {
+      const street = addBoush(mass, b, streetBrick) || addMonticello(mass, b, streetBrick);
+      if (street || (b.top > 6 && !b.base && b.kind !== 'roof' && Math.abs(b.box.minX) < 235 && Math.abs(b.box.minZ) < 300)) {
         for (let i = 0; i < b.ring.length; i++) {
           const [x, z] = b.ring[i], [u, v] = b.ring[(i + 1) % b.ring.length];
           const length = Math.hypot(u - x, v - z);
           if (length > 4) shadows.pad((x + u) / 2, STREET, (z + v) / 2, length, 0.16, Math.atan2(z - v, u - x), 2.5);
         }
       }
-      if (boush || brambleton.add(b) || addSkyline(mass, b)) continue;
+      if (street || brambleton.add(b) || addSkyline(mass, b)) continue;
       const tones = b.use === 'parking' ? T.parking : ['school', 'university', 'church', 'fire_station'].includes(b.kind) || b.use === 'post_office' ? T.civic : (T[b.kind] ?? T.plain);
       // (A roof with nothing under it, a canopy, is its slab alone.)
       const base = b.kind === 'roof' ? Math.max(b.base, b.top - 0.6) : b.base;
@@ -319,16 +321,10 @@ export class Ground {
       if (distant) distantFront(mass, b);
       if (b.id === 407973485) garageDeck(mass, b.top);
       if (b.kind === 'roof' && b.id === 407403274) this.colliders.push(...supportRoof(mass, b.ring, base));
-      if (nearby) {
-        const sign = addFrontage(mass, b, granby);
-        if (sign) {
-          sign.position.y = STREET;
-          this.group.add(sign);
-        }
-      }
+      if (nearby) addFrontage(mass, b, granby);
     }
-    if (!boushBrick.empty) {
-      const brick = boushBrick.mesh(surface.boushBrick(), 'Boush Street masonry');
+    if (!streetBrick.empty) {
+      const brick = streetBrick.mesh(surface.streetBrick(), 'Downtown street masonry');
       brick.position.y = STREET;
       this.group.add(brick);
     }

@@ -586,9 +586,9 @@ function brickMap() {
   return bond;
 }
 export const granbyBrick = () => standard({ map: brickMap(), vertexColors: true, roughness: 0.94 });
-// Match the massing depth bias so the Boush brick never covers the
+// Match the massing depth bias so the brick skin never covers the
 // window panels in long, oblique views down the street.
-export const boushBrick = () => standard({ map: brickMap(), vertexColors: true, roughness: 0.94,
+export const streetBrick = () => standard({ map: brickMap(), vertexColors: true, roughness: 0.94,
   polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 /** Brick edging between the tree wells and Granby's concrete walks. */
 export const granbyPavers = () => ground(FRONTAGE.brick[0], { map: brickMap() });

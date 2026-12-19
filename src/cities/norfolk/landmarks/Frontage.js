@@ -1,6 +1,4 @@
-import * as THREE from 'three';
-import { Parts } from './parts.js';
-import { FRONTAGE as tones, lettering } from '../materials.js';
+import { FRONTAGE as tones } from '../materials.js';
 import { within } from '../plan.js';
 
 /** The first several blocks of each approach, out to Granby and the green. */
@@ -71,60 +69,8 @@ export function distantFront(mass, { ring, id, top }) {
   }
 }
 
-// Monticello Station's pale upper floor and red-brick middle storeys
-// step back behind bay windows, projecting balconies and a corner lantern.
-function station(mass, { ring, top }) {
-  for (let i = 0; i < ring.length; i++) {
-    const { length, band, point } = edge(mass, ring[i], ring[(i + 1) % ring.length]);
-    if (length < 9) continue;
-    const count = Math.max(2, Math.round(length / 7));
-    const span = length / count;
-    const dy = (top - 4.6) / 5;
-    band(0, length, 0, 4.6, 0.16, tones.cornice);
-    band(0, length, 4.3, 4.7, 0.64, tones.lintel);
-    band(0, length, top - dy - 0.36, top, 0.24, tones.lintel);
-    band(0, length, top - 0.24, top + 0.48, 0.62, tones.cornice, -0.35);
-    for (let j = 0; j < count; j++) {
-      const u = j * span, mid = u + span / 2;
-      const porch = j % 3 === 1;
-      const a = point(u + 0.46), b = point(u + span - 0.46);
-      mass.panel(a, b, 0.22, 4.18, tones.recess, 0.21, tones.windows[3]);
-      band(u, u + span, 3.52, 3.85, 1.42, tones.awnings[2]);
-      band(u - 0.37, u + 0.37, 0, top - dy, 0.51, tones.lintel);
-      if (!porch) band(u + 0.38, u + span - 0.38, 4.7, top - dy, 0.28, tones.masonry[2]);
-      for (let k = 0; k < 5; k++) {
-        const y = 4.6 + k * dy;
-        for (const side of [-1, 1]) {
-          const cx = mid + side * span * 0.185;
-          const w = span * 0.135;
-          mass.panel(point(cx - w), point(cx + w), y + 0.59, y + dy - 0.57, tones.recess, 0.33, tones.sky);
-          mass.panel(point(cx - w), point(cx + w), y + 1.61, y + 1.71, tones.lintel, 0.37);
-        }
-        if (porch && k < 4) {
-          band(u + 0.3, u + span - 0.3, y, y + 0.23, 1.58, tones.lintel);
-          band(u + 0.3, u + span - 0.3, y + 0.26, y + 1.19, 1.48, tones.cornice, 1.28);
-        }
-      }
-    }
-  }
-  const x = -61.9, z = 260.1;
-  const tower = (r) => [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
-  mass.block(tower(3.75), { base: top, top: top + 6.2, tone: tones.cornice });
-  mass.block(tower(4.32), { base: top + 6.2, top: top + 6.8, tone: tones.lintel, soffit: true });
-  const loop = tower(3.75);
-  for (let j = 0; j < 4; j++) {
-    const { point } = edge(mass, loop[j], loop[(j + 1) % 4]);
-    for (let i = 0; i < 3; i++) mass.panel(point(i * 2 + 0.87), point(i * 2 + 2.6), top + 0.85, top + 5.77, tones.recess, 0.08, tones.sky);
-  }
-}
-
 export function addFrontage(mass, building, granbyStreet) {
   const { ring, id, top, use, kind } = building;
-  if (id === 6108879) {
-    station(mass, building);
-    return;
-  }
-  let sign;
   const garage = use === 'parking';
   const flats = kind === 'apartments' || kind === 'residential';
   const tower = top > 40;
@@ -141,7 +87,6 @@ export function addFrontage(mass, building, granbyStreet) {
     // Keep the simple distant shop treatment where the footprint straddles
     // the walk boundary. The full street fronts also turn the main corners.
     if (row && length >= 3.6 && granbyStreet.front(building, i, frame, shop)) continue;
-    const postFront = civic && nx > 0.96 && length > 60;
     const feature = shop || tower || civic;
     if (length >= 3) {
       band(0, length, top - 0.42, top + (shop ? 0.82 : 0.32), feature ? 0.38 : 0.18, tones.cornice, -0.26);
@@ -151,15 +96,6 @@ export function addFrontage(mass, building, granbyStreet) {
         band(0, length, top + 1.18, top + 1.38, 0.4, tones.lintel, -0.45);
       }
       if (garage) band(0, length, top + 0.29, top + 1.11, 0.13, tones.cornice, -0.28);
-      if (postFront) {
-        const mid = length / 2;
-        band(mid - 7.4, mid + 7.4, top + 1.38, top + 2.12, 0.45, tones.lintel, -0.46);
-        band(mid - 7.4, mid + 7.4, storey - 0.28, storey + 0.81, 0.87, tones.recess);
-        const [px, pz] = point(mid, 0.91);
-        const face = new Parts().add(new THREE.PlaneGeometry(11.5, 0.69), px, storey + 0.29, pz,
-          Math.atan2(b[1] - a[1], a[0] - b[0]));
-        sign = face.mesh(lettering('NORFOLK POST OFFICE'), 'Monticello post office');
-      }
       if (shop) {
         const rise = 0.65 + (id % 4) * 0.4;
         band(length * 0.15, length * 0.85, top + 0.82, top + rise + 0.82, 0.28, tones.masonry[id % tones.masonry.length], -0.24);
@@ -244,16 +180,7 @@ export function addFrontage(mass, building, granbyStreet) {
     }
   }
 
-  if (id === 407402277) {
-    // Long clerestories on the flat roof of the post office.
-    for (const x of [-157, -139]) {
-      const slot = (w, d) => [[x - w, -16 - d], [x + w, -16 - d], [x + w, -16 + d], [x - w, -16 + d]];
-      mass.block(slot(4.1, 25), { base: top, top: top + 0.87, tone: tones.cornice });
-      mass.block(slot(3.82, 24.8), { base: top + 0.87, top: top + 1.72, tone: tones.windows[2] });
-      mass.loft(slot(4.1, 25), slot(0.12, 24.5), top + 1.72, top + 2.85, tones.lintel, { cap: true });
-    }
-  } else roofHouse(mass, building);
-  return sign;
+  roofHouse(mass, building);
 }
 
 /** The exhibition entrance on St. Paul's. The two shallow inverted

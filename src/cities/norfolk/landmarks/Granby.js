@@ -9,9 +9,9 @@ const THEATER = 407402098, ROPER = 408722003, METRO = 408624606, JAMES = 4074020
 // Public side elevations at cross streets and alleys, in ring order.
 // Party walls on the same row keep the simpler treatment behind the shops.
 const sideFronts = new Map([
-  [407403143, [1, 3]], [407401707, [1, 3]], [407402133, [0]], [408624608, [4]], [408624598, [2]], [407402857, [0, 2]],
+  [407403143, [1, 3]], [407401707, [0, 1, 3]], [407402133, [0]], [408624608, [4]], [408624598, [2]], [407402857, [0, 2]],
   [408624610, [1]], [407402790, [5]], [407402936, [2]],
-  [METRO, [13]], [JAMES, [0]], [408722005, [1]],
+  [METRO, [13]], [JAMES, [0]], [408722005, [1, 2]], [ROPER, [3]], [407402893, [0]],
 ]);
 
 /** The wall itself stays at the mapped footprint. The reveals, cornices
