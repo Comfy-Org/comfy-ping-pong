@@ -40,11 +40,111 @@ export function allowFogBridge(extend){
   for(const ring of [deck,...seam])allowFootprint(ring.map(pierPoint),extend,.19,.16);
 }
 
+const bays=16, pitch=length/bays, railOffset=halfWidth-.055;
+
+// Share the spray envelope and along-span gusts between the plumes and
+// the moving shade they cast. Use the existing water clock for both.
+const sprayGLSL=`
+  float spray(float t){
+    float cycle=mod(t+12.,74.);
+    return smoothstep(0.,9.,cycle)*(1.-smoothstep(39.,58.,cycle));
+  }
+  float gustAt(vec2 p,float t){
+    return sin(dot(p,vec2(.61,.29))+.54*t);
+  }
+`;
+
+// This crossing lies outside the main shadow camera. Project the fixed top
+// rail and posts onto the wet boards using the lobby's afternoon sun vector.
+function bridgeTimber(span,solid,time) {
+  const boards=new THREE.TextureLoader().load(new URL('./textures/pier-39-deck-boards.webp',import.meta.url).href);
+  boards.wrapS=boards.wrapT=THREE.RepeatWrapping;
+  boards.colorSpace=THREE.SRGBColorSpace;
+  boards.anisotropy=8;
+  // The ground batch supplies (x,-z). Run twelve 17 cm boards across the
+  // bridge in each repeat, with the texture origin on the south landing.
+  const {tx,tz,origin:[x,z]}=span;
+  const width=4.08, run=2.04;
+  boards.matrixAutoUpdate=false;
+  boards.matrix.set(-tz/width,-tx/width,.5+(tz*x-tx*z)/width,
+    tx/run,-tz/run,-(tx*x+tz*z)/run,0,0,1);
+  const mat=solid('#978983',.57);
+  mat.map=boards;
+  mat.userData.groundTiling=true;
+  mat.name='Fog Bridge wet timber';
+  mat.onBeforeCompile=shader=>{
+    shader.uniforms.fogClock=time;
+    shader.fragmentShader='uniform float fogClock;\n'+sprayGLSL+shader.fragmentShader;
+    // vMapUv is unwrapped. Recover metres before sampling the shadow profile.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`
+      #include <lights_fragment_end>
+      vec2 deck=(vMapUv-vec2(.5,0.))*vec2(${width},${run});
+      const vec2 sunSlope=vec2(${(.30*-tz-.72*tx)/.62},${(.30*tx-.72*tz)/.62});
+      float reach=deck.x+${railOffset};
+      float intercept=deck.y-reach*sunSlope.y/sunSlope.x;
+      float post=abs(fract(intercept/${pitch}+.5)-.5)*${pitch};
+      // Sample the up-sun mist bank in the same world frame as the emitters.
+      vec2 source=vec2(${x+tz*railOffset},${z-tx*railOffset})+vec2(${tx},${tz})*intercept;
+      float haze=spray(fogClock)*(.52+.36*gustAt(source,fogClock));
+      float blur=min(.23,.015+fwidth(intercept)*.55+.13*haze);
+      float screen=1.-smoothstep(.95,1.04,reach/sunSlope.x);
+      float pier=1.-smoothstep(.048,.048+blur,post);
+      float cap=1.-smoothstep(.085,.085+blur,abs(reach-1.035*sunSlope.x));
+      float shadow=max(cap,screen*(.21+.79*pier));
+      float edge=${railOffset}-abs(deck.x);
+      float contact=1.-smoothstep(0.,.20,edge);
+      float cover=smoothstep(-.04,.04,intercept)*(1.-smoothstep(${length-.04},${length+.04},intercept));
+      float transmission=1.-.48*haze*cover;
+      reflectedLight.directDiffuse*=transmission*(1.-(.79-.40*haze)*shadow*cover);
+      reflectedLight.directSpecular*=transmission*(1.-shadow*cover);
+      reflectedLight.indirectDiffuse*=1.-.40*contact;
+      // Cool sky sheen on the damp outer courses at grazing angles.
+      float grazing=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);
+      reflectedLight.indirectSpecular+=vec3(.022,.039,.064)*grazing*(.34+.66*contact);
+    `);
+  };
+  return mat;
+}
+
+function bridgeRails(batch,span,solid) {
+  const frame=solid('#bfc2b7',.48);
+  const mesh=railMesh();
+  const header=solid('#376079',.41),lip=solid('#d1d3c6',.32),recess=solid('#354047');
+  // Folded covers over the mist pipes, with paired uprights at the joins.
+  // Sizes estimated from the Exploratorium overhead and side photographs.
+  for(const side of [-1,1]){
+    const d=side*railOffset;
+    // A recessed steel web between the deck trim and lower flange.
+    const line=side*(halfWidth-.035);
+    span.box(recess,0,length,-.425,-.36,line-.035,line+.035);
+    span.box(frame,0,length,-.047,.058,line-.035,line+.035);
+    for(let j=0;j<bays;j++){
+      const a=j*pitch,b=a+pitch;
+      span.panel(mesh,a+.05,b-.05,.20,1.035,d);
+      span.box(frame,a+.04,b-.04,.155,.206,d-.032,d+.032);
+      for(const u of [a+.036,b-.036]){
+        span.box(frame,u-.018,u+.018,grade,1.12,d-.042,d+.042);
+      }
+      span.box(recess,a+.022,b-.022,1.008,1.046,d-.057,d+.057);
+      span.box(header,a+.028,b-.028,1.045,1.126,d-.079,d+.079);
+      span.box(side<0?header:lip,a+.024,b-.024,1.126,1.142,d-.085,d+.085);
+      // A continuous bevel catches a thin highlight on the walk side.
+      const inner=d-side*.079;
+      batch.quad(lip,span.point(a+.028,1.126,inner),span.point(b-.028,1.126,inner),
+        span.point(b-.028,1.097,inner-side*.016),span.point(a+.028,1.097,inner-side*.016));
+    }
+    for(let i=0;i<=bays;i++){
+      const u=i*pitch;
+      span.box(frame,Math.max(0,u-.059),Math.min(length,u+.059),1.038,1.151,d-.087,d+.087);
+    }
+  }
+}
+
 function railMesh(){
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=32;
   const ctx=canvas.getContext('2d');
-  ctx.fillStyle='#a5abac';ctx.fillRect(0,0,32,6);ctx.fillRect(0,0,4,32);
+  ctx.fillStyle='#848a89';ctx.fillRect(0,0,32,6);ctx.fillRect(0,0,4,32);
   const map=new THREE.CanvasTexture(canvas);map.wrapS=map.wrapT=THREE.RepeatWrapping;
   map.anisotropy=4;map.colorSpace=THREE.SRGBColorSpace;
   const mat=new THREE.MeshBasicMaterial({map,transparent:true,opacity:.94,side:THREE.DoubleSide,depthWrite:false});
@@ -75,7 +175,7 @@ function mist(parent,time){
     const [x,z]=pierPoint(at(1+random()*(length-2),(i%2?1:-1)*(halfWidth-.05)));
     const phase=random(),size=random(),turn=random(),offset=positions.length/3;
     for(const [a,b] of [[0,0],[1,0],[1,1],[0,1]]){
-      positions.push(x,.34+size*.46,z);uv.push(a,b);seeds.push(phase,size,turn,i%2?1:-1);
+      positions.push(x,.82+size*.30,z);uv.push(a,b);seeds.push(phase,size,turn,i%2?1:-1);
     }
     indices.push(offset,offset+1,offset+2,offset,offset+2,offset+3);
   }
@@ -86,24 +186,30 @@ function mist(parent,time){
   const material=new THREE.ShaderMaterial({
     uniforms:{time,noiseMap:{value:noise},outward:{value:new THREE.Vector2(rx-cx,rz-cz)}},transparent:true,depthWrite:false,
     vertexShader:`
+      ${sprayGLSL}
       attribute vec4 mistSeed;uniform float time;uniform vec2 outward;
-      varying vec2 coord;varying float alpha;varying float curl;
+      varying vec2 coord;varying float alpha;varying float curl;varying float daylight;
       void main(){
         float age=fract(mistSeed.x+time*(.11+.055*mistSeed.y));
-        float cycle=mod(time+12.,74.);
-        float flow=smoothstep(0.,9.,cycle)*(1.-smoothstep(39.,58.,cycle));
-        float size=(.60+3.45*age)*(.8+.55*mistSeed.y);
+        float flow=spray(time);
+        float size=(.56+3.18*age)*(.8+.55*mistSeed.y);
+        // A shared gust breaks up both banks along the length of the bridge.
+        float gust=gustAt(position.xz,time);
+        float drift=age*age*(3.6+.62*gust);
         vec3 center=position;
-        center.xz+=outward*mistSeed.w*(.30+3.8*age*age)+vec2(-.65,-.22)*age*(1.5+2.*age);
-        center.y+=(mistSeed.z-.45)*3.9*age-.48*age*age;
+        center.xz+=outward*mistSeed.w*(.32+drift)+vec2(-.44,-.16)*age*(1.3+1.7*age);
+        center.y+=(mistSeed.z-.48)*3.72*age-.93*age*age+.36*gust*age;
+        // The western bank catches direct light. The bank in the shadow
+        // of the walkway picks up cooler light from the sky and lagoon.
+        daylight=smoothstep(-1.12,1.06,mistSeed.w+.32*gust+.27*center.y);
         vec4 view=modelViewMatrix*vec4(center,1.);
-        view.xy+=(uv-.5)*size*vec2(2.7,2.);
+        view.xy+=(uv-.5)*size*vec2(2.22,1.87);
         coord=uv*2.-1.;curl=6.283*mistSeed.z+.7*age;
-        alpha=flow*smoothstep(.01,.2,age)*(1.-smoothstep(.63,1.,age))*.66;
+        alpha=flow*smoothstep(.01,.2,age)*(1.-smoothstep(.60,1.,age))*(.59+.10*gust);
         gl_Position=projectionMatrix*view;
       }`,
     fragmentShader:`
-      varying vec2 coord;varying float alpha;varying float curl;
+      varying vec2 coord;varying float alpha;varying float curl;varying float daylight;
       uniform sampler2D noiseMap;
       void main(){
         vec2 p=coord;float theta=atan(p.y,p.x);
@@ -112,7 +218,10 @@ function mist(parent,time){
         vec2 st=vec2(.13*curl,-.16*curl)+p*.054;
         float billows=.58*texture2D(noiseMap,st).r+.29*texture2D(noiseMap,st*2.2).r+.13*texture2D(noiseMap,st*4.9).r;
         float vapor=alpha*cloud*smoothstep(.13,.88,billows+.08*cloud);
-        gl_FragColor=vec4(mix(vec3(.53,.61,.67),vec3(.88,.90,.91),billows),vapor);
+        float light=smoothstep(.04,1.06,billows+.26*p.y-.13*cloud);
+        vec3 shade=mix(vec3(.135,.226,.342),vec3(.60,.70,.79),light);
+        vec3 sun=mix(vec3(.46,.42,.36),vec3(1.,.935,.826),light);
+        gl_FragColor=vec4(mix(shade,sun,daylight),vapor);
         #include <colorspace_fragment>
       }`,
   });
@@ -121,29 +230,12 @@ function mist(parent,time){
 }
 
 export function buildFogBridge(batch,ground,wall,solid,parent,m,paving,time){
-  const wood=solid('#665952'),edge=solid('#596976'),frame=solid('#aeb6b5'),mesh=railMesh();
+  const edge=solid('#46545a'),frame=solid('#aeb6b5');
   for(const outline of [southWalk,northWalk,westQuay])ground.floor(paving,outline.map(pierPoint),.055);
-  ground.floor(wood,deck.map(pierPoint),grade);
   const span=wall(pierPoint(south),pierPoint(north));
-  span.box(edge,0,length,-.43,.059,-halfWidth,halfWidth);
-  const walkBoards=['#60544d','#6c6057','#655950','#71665b'].map(c=>solid(c));
-  for(let i=0;i<Math.ceil(length/.17);i++){
-    const lo=i*.17,hi=Math.min(length,lo+.164);
-    const mat=walkBoards[(i*13+Math.floor(i/5))%4],top=grade+.003;
-    batch.quad(mat,span.point(lo,top,-halfWidth+.03),span.point(lo,top,halfWidth-.03),
-      span.point(hi,top,halfWidth-.03),span.point(hi,top,-halfWidth+.03));
-  }
-  for(const side of [-1,1]){
-    const d=side*(halfWidth-.055),pitch=length/16;
-    for(let j=0;j<16;j++){
-      const a=j*pitch,b=a+pitch;
-      span.panel(mesh,a+.04,b-.04,.22,1.045,d);
-      span.box(frame,a,a+.07,.074,1.14,d-.045,d+.045);
-      span.box(frame,a+.03,b-.02,.16,.22,d-.035,d+.035);
-      span.box(edge,a+.04,b-.025,1.045,1.14,d-.08,d+.08);
-    }
-    span.box(frame,length-.07,length,.074,1.14,d-.045,d+.045);
-  }
+  ground.floor(bridgeTimber(span,solid,time),deck.map(pierPoint),grade);
+  span.box(edge,0,length,-.43,.059,-halfWidth+.035,halfWidth-.035);
+  bridgeRails(batch,span,solid);
   for(const s of [length/3,2*length/3])for(const d of [-1.22,1.22]){
     const [x,,z]=span.point(s,0,d);turned(batch,m.pile,x,z,[[-3.4,.26],[-.42,.28]],12);
   }
