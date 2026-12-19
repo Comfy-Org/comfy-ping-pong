@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
 import { pier17EndRoof, pier17EndCorners, pier17RoofFinish } from './Pier17BayEnd.js';
+import { corniceMoulding } from './PierBulkhead.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { StreetReflections } from './StreetReflections.js';
 import { facadeLettering } from './FacadeLettering.js';
@@ -153,6 +154,75 @@ function boardStorage(batch,wall,solid,m){
   }
 }
 
+// Glazing sits inside real openings in the west wall. The glass, gasket
+// and outer frame occupy separate planes, including in the oblique view.
+function westWindow(w,frame,pane,a,b,lo,hi,count,depth){
+  const rim=.065,glassDepth=depth-.045;
+  w.panel(pane,a,b,lo,hi,glassDepth);
+  for(let i=0;i<=count;i++){
+    const x=a+(b-a)*i/count;
+    w.box(frame,Math.max(a,x-rim/2),Math.min(b,x+rim/2),lo,hi,glassDepth-.01,depth+.028);
+  }
+  for(const y of [lo,hi-rim])w.box(frame,a,b,y,y+rim,glassDepth-.01,depth+.028);
+}
+
+// Elevation fitted to Alexandre Ultré's oblique street photograph. The
+// transom sill, glazing setback and rise of the parapet are estimates.
+function officeWing(batch,w,solid,plaster,pane,frame,gable){
+  const end=w.length,first=gable+1.19,split=first+5.73,last=end-.77;
+  const wing=plaster.clone();wing.color.set('#777370');wing.emissive.set('#57514e');
+  const metal=solid('#666361',.59),flashing=solid('#535350',.68);
+  const ribbed=solid('#b6babd',.48);
+  const flutes=surfaceMap(128,random=>(x,y)=>229+10*Math.cos(2*Math.PI*x*8)+2*Math.sin(y*2*Math.PI)+4*(random()-.5));
+  flutes.repeat.set(1/.65,1);ribbed.bumpMap=flutes;ribbed.bumpScale=.006;
+  ribbed.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
+  // Deeper upper rebates shade the tops of the translucent lights. The
+  // pressed glass scatters reflected sky differently across its narrow panes.
+  const transomWidth=last-first;
+  const glassTone=surfaceMap(512,random=>(u,v)=>{
+    const cell=u*16,variation=Math.sin(Math.floor(cell)*4.17);
+    const sheen=.5+.5*Math.cos(7.7*u+2.3*v+variation*.62);
+    return 187+33*sheen+9*variation+8*Math.sin(v*Math.PI)-23*v**8+5*(random()-.5);
+  });
+  glassTone.repeat.set(1/transomWidth,1/(4.96-3.55));
+  glassTone.offset.set(-(w.origin[0]*w.tx+w.origin[1]*w.tz+first)/transomWidth,-3.55/(4.96-3.55));
+  ribbed.map=glassTone;ribbed.emissiveMap=glassTone;
+  ribbed.emissive.set('#abb9c2');ribbed.emissiveIntensity=.35;
+  const depth=-.32;
+  w.box(wing,gable,first,.05,4.96,depth,0);
+  w.box(wing,last,end,.05,4.96,depth,0);
+  w.box(wing,first,last,3.31,3.55,depth,0);
+  w.box(wing,first,split,.05,.78,depth,0);
+  // The lower lights are clear above a deep internal sill. Keep the dark
+  // backing within the existing shed; only the reveal is visible to walkers.
+  w.box(frame,first,split,.78,3.31,-1.16,-1.12);
+  for(const at of [first,split])w.box(metal,at-.025,at+.025,.78,3.31,-1.16,-.26);
+  w.box(metal,first,split,.78,.825,-1.14,-.24);
+  w.box(metal,first,split,.91,.97,-1.12,-.78);
+  for(const jamb of [first+1.74,first+3.68])w.box(metal,jamb-.036,jamb+.036,.83,3.26,-1.12,-1.04);
+  w.box(frame,first,split,3.26,3.31,-1.14,-.24);
+  westWindow(w,metal,pane,first,split,.78,3.31,3,-.21);
+  w.box(metal,first-.04,split+.05,.76,.83,depth,.045);
+  // The right bay has a solid spandrel and a broad inset service door.
+  const doorL=split+.72,doorR=last-.91;
+  w.box(wing,split,doorL,.05,3.31,depth,0);
+  w.box(wing,doorR,last,.05,3.31,depth,0);
+  w.box(wing,doorL,doorR,2.43,3.31,depth,0);
+  w.panel(frame,doorL,doorR,.10,2.43,-.38);
+  westWindow(w,frame,pane,doorL,doorR,.10,2.43,2,-.28);
+  w.box(metal,doorL,doorR,.10,.32,-.31,-.23);
+  westWindow(w,metal,ribbed,first,last,3.55,4.96,16,-.15);
+  w.box(flashing,first-.06,last+.06,4.92,5.06,-.05,.10);
+  const edge=[[gable,6.75],[end,7.86]],back=-.36;
+  for(const d of [0,back])batch.quad(wing,w.point(gable,4.96,d),w.point(end,4.96,d),
+    w.point(end,edge[1][1],d),w.point(gable,edge[0][1],d));
+  batch.quad(wing,w.point(end,4.96,0),w.point(end,7.86,0),w.point(end,7.86,back),w.point(end,4.96,back));
+  corniceMoulding(batch,w,edge,[[-.07,.035],[.025,.035],[.025,back-.04],[-.06,back-.04]],
+    [flashing,metal,flashing,wing]);
+  // A continuous drip over the clerestory separates the dark parapet from the glass.
+  w.box(metal,gable,end,5.065,5.16,-.03,.07);
+}
+
 export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads,buildings,project){
   // The public frontage remains connected to the museum plaza at its south end.
   ground.floor(concrete,[[-572.18,curb(-572.18)],[-669.25,curb(-669.25)],[-669.25,8.22],[-655.44,8.10],[-612.1,8],[-572.18,6.15]].map(xy),.056);
@@ -168,10 +238,10 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
 
   const gable=29.74,peak=12.05,eave=6.65,mid=gable/2;
   const p=(s,y,d)=>w.point(s,y,d);
-  const plaster=solid('#d5d4c9'),edge=solid('#c7c6be'),white=solid('#eef1ed'),frame=solid('#454742');
-  plaster.emissive.set('#b0a999');plaster.emissiveIntensity=.12;
+  const plaster=solid('#dddcd6'),edge=solid('#c7c6be'),white=solid('#eef1ed'),frame=solid('#454742');
+  plaster.emissive.set('#acb1b4');plaster.emissiveIntensity=.24;
   const render=surfaceMap(256,random=>(u,v)=>{
-    const mottling=2.1*Math.cos(6.28*u)+2.8*Math.sin(12.57*v+1.9*Math.cos(6.28*u));
+    const mottling=1.1*Math.cos(6.28*u)+1.5*Math.sin(12.57*v+1.9*Math.cos(6.28*u));
     return 246+mottling+12*(random()-.5);
   });
   render.repeat.setScalar(.37);
@@ -181,30 +251,67 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   const opening=[mid-7.45,mid+7.45],header=7.88;
   // Exposed wood freight leaves frame the later recessed rolling shutter.
   w.box(plaster,0,opening[0],.05,eave,-.21,0);
-  w.box(plaster,opening[1],gable,.05,eave,-.21,0);
-  w.box(plaster,opening[0],opening[1],5.08,eave,-.24,0);
-  batch.triangle(plaster,p(0,eave,0),p(gable,eave,0),p(mid,peak,0));
+  // Split the plaster around the receiving windows and doors, including
+  // the opening above the freight leaves, so their jambs have real depth.
+  const officeL=opening[1]+.83,officeR=officeL+4.55;
+  w.box(plaster,opening[1],gable,2.51,3.17,-.37,0);
+  w.box(plaster,opening[1],officeL,3.17,5.22,-.37,0);
+  w.box(plaster,officeR,gable,3.17,5.22,-.37,0);
+  w.box(plaster,opening[1],gable,5.22,eave,-.37,0);
+  const entries=[[officeL,officeL+1.36],[officeR-1.36,officeR]];
+  let pier=opening[1];
+  for(const [a,b] of entries){
+    w.box(plaster,pier,a,.05,2.51,-.37,0);pier=b;
+  }
+  w.box(plaster,pier,gable,.05,2.51,-.37,0);
+  w.box(plaster,...opening,5.07,header,-.43,.008);
+  const crest=[[0,eave],[mid,peak],[gable,eave]];
+  const roofAt=x=>peak-Math.abs(mid-x)*(peak-eave)/mid;
+  for(const [a,b,bottom] of [[0,opening[0],eave],[opening[0],mid,header],
+    [mid,opening[1],header],[opening[1],gable,eave]]){
+    batch.quad(plaster,p(a,bottom,0),p(b,bottom,0),p(b,roofAt(b),0),p(a,roofAt(a),0));
+    batch.quad(edge,p(a,roofAt(a),-.34),p(b,roofAt(b),-.34),p(b,roofAt(b),0),p(a,roofAt(a),0));
+  }
+  corniceMoulding(batch,w,crest,[[-.08,.045],[.018,.045],[.018,-.38],[-.055,-.38]],
+    [edge,white,edge,edge]);
   const end=wall(xy(pier17EndCorners[3]),xy(pier17EndCorners[2]));
   const roof=pier17EndRoof, membrane=pier17RoofFinish(solid,w);
+  const monitorSkin=solid('#767a78',.72);
+  const ribs=surfaceMap(128,random=>u=>225+15*Math.cos(2*Math.PI*8*u)+3*random());
+  ribs.repeat.set(1/.72,.28);monitorSkin.map=monitorSkin.bumpMap=ribs;monitorSkin.bumpScale=.012;
+  monitorSkin.emissiveMap=ribs;monitorSkin.emissive.set('#a5afb0');monitorSkin.emissiveIntensity=.35;
+  monitorSkin.userData={wallTiling:true,wallBasis:[-w.tz,w.tx]};
   // Join the two surveyed ends. The Embarcadero gable hides the start of the
   // monitor; the taller bay gable exposes its full profile in elevation.
   for(const hand of [-1,1]) {
-    const outer=mid+hand*mid, inner=mid+hand*2.25;
+    const outer=mid+hand*mid, inner=mid+hand*roof.halfMonitor;
     const farOuter=end.length*(1+hand)/2, farInner=end.length/2+hand*roof.halfMonitor;
-    beam(batch,edge,p(outer,eave,.015),p(mid,peak,.015),.105);
-    batch.quad(membrane,p(outer,6.62,-.07),p(inner,9.2,-.07),
+    // From the south approach a ribbed monitor rises behind the white gable.
+    // Its setback and eave are fitted to the street photo, with the end gable setting the opposite roof section.
+    const setback=7.2, shoulder=9.71,monitorEave=12.13,ridge=12.92;
+    const frontInner=mid+hand*2.25;
+    batch.quad(membrane,p(outer,6.62,-.07),p(frontInner,9.2,-.07),
+      p(frontInner,9.2,-setback),p(outer,6.62,-setback));
+    batch.quad(monitorSkin,p(frontInner,9.2,-.07),p(frontInner,10.8,-.07),
+      p(frontInner,10.8,-setback),p(frontInner,9.2,-setback));
+    batch.quad(membrane,p(frontInner,10.8,-.07),p(mid,11.54,-.07),
+      p(mid,11.54,-setback),p(frontInner,10.8,-setback));
+    batch.triangle(edge,p(outer,6.62,-setback),p(inner,shoulder,-setback),p(inner,6.62,-setback));
+    batch.quad(monitorSkin,p(inner,6.62,-setback),p(inner,monitorEave,-setback),
+      p(mid,ridge,-setback),p(mid,6.62,-setback));
+    batch.quad(membrane,p(outer,6.62,-setback),p(inner,shoulder,-setback),
       end.point(farInner,roof.shoulder,.04),end.point(farOuter,roof.eave,.04));
-    // Continuous monitor sash is interrupted by louvered vents on a
-    // three-bay rhythm, as recorded in the historic district survey.
-    const footing=p(inner,9.2,-.07), farFoot=end.point(farInner,roof.shoulder,.04);
+    const footing=p(inner,shoulder,-setback),farFoot=end.point(farInner,roof.shoulder,.04);
     const light=(t,row)=>{
-      const height=9.2+1.6*row+(roof.shoulder-9.2+(roof.monitorEave-roof.shoulder-1.6)*row)*t;
-      return [footing[0]+(farFoot[0]-footing[0])*t,height,footing[2]+(farFoot[2]-footing[2])*t];
+      const lo=THREE.MathUtils.lerp(shoulder,roof.shoulder,t);
+      const hi=THREE.MathUtils.lerp(monitorEave,roof.monitorEave,t);
+      return [footing[0]+(farFoot[0]-footing[0])*t,THREE.MathUtils.lerp(lo,hi,row),footing[2]+(farFoot[2]-footing[2])*t];
     };
     const strip=(mat,a,b,lo,hi)=>batch.quad(mat,light(a,lo),light(b,lo),light(b,hi),light(a,hi));
     const lights=72;
     for(let i=0;i<lights;i++){
       const a=i/lights,b=(i+1)/lights, margin=.10/lights;
+      if(i<4){strip(monitorSkin,a,b,0,.96);strip(frame,a,b,.96,1);continue;}
       strip(frame,a,a+margin,0,1);
       const l=a+margin;
       if(i%3===2){
@@ -223,7 +330,7 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
         }
       }
     }
-    batch.quad(membrane,p(inner,10.8,-.07),p(mid,11.54,-.07),
+    batch.quad(membrane,p(inner,monitorEave,-setback),p(mid,ridge,-setback),
       end.point(end.length/2,roof.ridge,.04),end.point(farInner,roof.monitorEave,.04));
   }
   w.box(frame,...opening,.07,5.09,-.43,-.32);
@@ -234,8 +341,13 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   // steel guides and horizontal slats are recessed behind the timber.
   const halfRoll=2.49, deep=-.236;
   w.panel(shutter,mid-halfRoll,mid+halfRoll,.11,4.86,deep);
-  for(let y=.25;y<4.79;y+=.095)
-    w.panel(frame,mid-halfRoll,mid+halfRoll,y,y+.012,deep+.014);
+  const steelLip=solid('#66665d',.74);
+  // Rolled steel catches narrow bands of daylight below the lintel.
+  for(let y=.19;y<4.70;y+=.095){
+    const a=mid-halfRoll,b=mid+halfRoll;
+    batch.quad(steelLip,p(a,y,deep+.003),p(b,y,deep+.003),p(b,y+.018,deep+.009),p(a,y+.018,deep+.009));
+    batch.quad(shutter,p(a,y+.018,deep+.009),p(b,y+.018,deep+.009),p(b,y+.085,deep+.004),p(a,y+.085,deep+.004));
+  }
   for(const side of [-1,1]) {
     const a=side<0?mid-3.71:mid+halfRoll, b=side<0?mid-halfRoll:mid+3.71;
     w.box(jamb,a,b,.10,4.89,-.307,deep+.033);
@@ -249,8 +361,23 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   // Bridge the narrow gap between the apron and the recessed shutter.
   w.box(jamb,...opening,.018,.076,-.52,.19);
   for(const at of opening)w.box(white,at-.20,at+.20,.08,header,-.11,.26);
-  w.box(white,opening[0]-.20,opening[1]+.20,header-.32,header,-.09,.27);
-  w.box(white,...opening,4.91,5.13,-.22,.21);
+  w.box(white,opening[0]-.20,opening[1]+.20,header-.32,header,-.20,.32);
+  w.box(white,...opening,4.91,5.13,-.22,.24);
+  // The deep head shades the panel and the top of the shutter even outside
+  // the live shadow camera. Fade the shade in the plane of each receiver.
+  const shade=solid('#ffffff');shade.vertexColors=true;
+  const positions=[],colours=[];
+  for(const [a,b,lo,hi,d,base,top] of [
+    [opening[0]+.20,opening[1]-.20,header-.50,header-.32,.016,'#dddcd6','#96978f'],
+    [mid-3.71,mid+3.71,4.56,4.90,-.117,'#626155','#292b27']]){
+    for(const [x,y,tone] of [[a,lo,base],[b,lo,base],[b,hi,top],[a,lo,base],[b,hi,top],[a,hi,top]]){
+      positions.push(...p(x,y,d));const col=new THREE.Color(tone);colours.push(col.r,col.g,col.b);
+    }
+  }
+  const bands=new THREE.BufferGeometry();
+  bands.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  bands.setAttribute('color',new THREE.Float32BufferAttribute(colours,3));
+  bands.computeVertexNormals();parent.add(new THREE.Mesh(bands,shade));
   const lens=solid('#dddccf',.49);
   for(const at of [mid-3.2,mid+3.35,gable-1.2])
     freightLamp(batch,w,at,frame,white,lens);
@@ -282,20 +409,29 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   }));
   const reflections=new StreetReflections({buildings:nearby},project,
     {freight:{position:{x:px,y:2.9,z:pz},exclude:[25489458]}});
-  const pane=reflections.glass('freight',{color:'#323e3b',reflectivity:.42});
-  function window(a,b,lo,hi,count){
-    w.box(frame,a,b,lo,hi,.012,.084);w.panel(pane,a+.065,b-.065,lo+.07,hi-.07,.093);
-    for(let i=1;i<count;i++){const u=a+(b-a)*i/count;w.box(edge,u-.035,u+.035,lo,hi,.093,.135);}
+  const pane=reflections.clearGlass('freight',{color:'#3b4442',reflectivity:.32,opacity:.50});
+  const interior=solid('#2b302e');
+  w.panel(interior,officeL,officeR,3.17,5.22,-.72);
+  westWindow(w,frame,pane,officeL,officeR,3.17,5.22,3,-.22);
+  const officeBay=(officeR-officeL)/3;
+  for(const index of [0,2]){
+    const a=officeL+index*officeBay+.04,b=a+officeBay-.08;
+    w.box(frame,a,b,4.42,4.48,-.26,-.17);
+    const louverR=a+(b-a)*.51;
+    for(let i=0;i<5;i++){
+      const y=4.49+.14*i;
+      batch.quad(jamb,p(a,y,-.158),p(louverR,y,-.158),p(louverR,y+.086,-.196),p(a,y+.086,-.196));
+    }
   }
-  window(opening[1]+.54,gable-.65,3.19,4.85,4);
-  for(const at of [24.2,27.25]){
-    window(at,at+1.18,.10,2.45,1);
-    w.box(edge,at+.18,at+.23,.88,1.23,.095,.15);
+  w.box(edge,officeL-.05,officeR+.05,3.12,3.19,-.25,.055);
+  for(const [a,b] of entries){
+    w.panel(interior,a,b,.09,2.51,-.44);
+    westWindow(w,frame,pane,a,b,.09,2.51,1,-.26);
+    w.box(frame,a,b,.09,.44,-.31,-.21);
+    w.box(edge,a+.14,a+.185,.88,1.23,-.23,-.17);
   }
-  facadeLettering(parent,w,'RECEIVING',24.72,2.75,.11,1.53,.24,'#363e38','Arial, sans-serif');
-  w.box(m.shadow,gable,w.length,.055,eave,-.18,0);
-  window(gable+.4,w.length-.63,.18,4.70,8);
-  w.box(m.roof,gable,w.length,6.48,6.75,-.30,.12);
+  facadeLettering(parent,w,'RECEIVING',entries[0][0]+.68,2.83,.02,1.53,.24,'#363e38','Arial, sans-serif');
+  officeWing(batch,w,solid,plaster,pane,frame,gable);
   boardStorage(batch,wall,solid,m);
   const binBody=solid('#848982'),lid=solid('#42624d');
   for(const [u,v] of bins){
