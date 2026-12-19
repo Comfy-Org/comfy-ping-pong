@@ -21,7 +21,7 @@ const shore=[[-151.78,19.33],[-152.45,20.84],[-153.59,22.17],[-155.15,23.01],[-1
 const rear=[[-227.23,17.91],[-211.70,17.84],[-211.79,13.67],[-161.10,13.36]];
 const street=[[-155.9,-6.0],[-235,-5.8],[-235,3.0],[-227.38,2.87],[-161.26,2.48],[-155.9,2.05]];
 const waterside=[[-151.8,15.4],...shore,[-235,1.6],[-227.38,1.6],...rear,[-161.26,1.6],[-156.2,1.6],[-156.2,15.4]];
-const porch=[[center-4.85,1.7],[center+4.85,1.7],[center+4.85,4.65],[center-4.85,4.65]];
+const porch=[[center-4.85,1.7],[center+4.85,1.7],[center+4.83,2.67],[center+4.14,4.65],[center-4.14,4.65],[center-4.83,2.67]];
 const seats=[[-156.85,18.73],[-175.87,18.74],[-194.81,18.83]];
 const lampSites=[[-167.0,-4.85],[-189.4,-4.8]],hydrant=[-161.9,-4.88];
 // Metres along the street face. The curved casting sits against the jamb
@@ -169,6 +169,43 @@ function wing(batch,w,m,a,b,loading){
   cornice(w,m,a,b);
 }
 
+// The two Embarcadero views put a deep bronze spandrel between the doors
+// and the arched steel sash. The reveal depth and frame sections are estimates.
+function pavilionEntrance(w,m,solid){
+  const radius=4.14,spring=5.18,rise=3.98,rail=4.18,doorHead=2.52;
+  const bronze=solid('#635b4f',.50),lip=solid('#827969',.46),recess=solid('#49443d',.65);
+  const head=x=>spring+rise*Math.sqrt(Math.max(0,1-(x/radius)**2));
+  for(let j=0;j<24;j++){
+    const a=-radius*Math.cos(j*Math.PI/24),b=-radius*Math.cos((j+1)*Math.PI/24);
+    m.glazing.addPanel(w,[a,b],[rail,spring+rise],{head:[head(a),head(b)],
+      columns:[a/radius*5,b/radius*5],rows:[0,5],depth:-2.18,
+      filter:[.58,.77,.62],interiorGlow:.045});
+  }
+  for(let i=-5;i<=5;i++){
+    const x=i*radius/5;
+    w.box(bronze,x-.046,x+.046,rail,head(x),-2.20,-2.065);
+  }
+  for(const y of [rail,5.18,6.33,7.55,8.54]){
+    const span=radius*Math.sqrt(1-(Math.max(0,y+.08-spring)/rise)**2);
+    w.box(bronze,-span,span,y,y+.08,-2.21,-2.04);
+  }
+  w.box(bronze,-radius,radius,doorHead,rail,-2.23,-2.07);
+  for(const y of [doorHead,doorHead+.19,rail-.16]){
+    w.box(lip,-radius,radius,y,y+.075,-2.08,-1.99);
+  }
+  for(const x of [-1.46,0,1.46]){
+    w.panel(recess,x-.60,x+.60,doorHead+.42,rail-.30,-2.064);
+    w.panel(bronze,x-.52,x+.52,doorHead+.48,rail-.36,-2.058);
+  }
+  m.glazing.addPanel(w,[-radius,radius],[.052,doorHead],{columns:[0,6],rows:[0,1],
+    depth:-2.07,filter:[.38,.44,.45],interiorGlow:.025});
+  for(let i=-3;i<=3;i++){
+    const x=i*radius/3;
+    w.box(m.sash,x-.037,x+.037,.052,doorHead,-2.10,-2.00);
+  }
+  for(const x of [-.17,.17])w.box(lip,x-.024,x+.024,.86,1.53,-2.01,-1.92);
+}
+
 function pavilionFlag(batch,w,solid){
   // Narrow cloth billow and a sagging fly end, as in both street photographs.
   const red=solid('#af4945'),white=solid('#e4dfcd'),blue=solid('#354868');
@@ -291,24 +328,19 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
     for(const d of [-.72,.72])batch.strip(m.iron,[xy([-161,a+d]),xy([-235,b+d])],.065,-.028);
   }
   const front=wall(xy([center,frontV]),xy([center+1,frontV-.006]));
-  buildPierPavilion(batch,front,parent,m,5);
+  // Facade-scale plaster grain and shade under the projecting west cornice.
+  const plaster=m.stucco.clone();
+  const finish=new THREE.TextureLoader().load(new URL('./textures/pier-five-pavilion-stucco.webp',import.meta.url).href);
+  finish.colorSpace=THREE.SRGBColorSpace;
+  finish.anisotropy=4;
+  finish.repeat.set(1/27,1/17.4);
+  finish.offset.x=(13-front.origin[0]*front.tx-front.origin[1]*front.tz)/27;
+  plaster.map=finish;
+  plaster.color.set('#cdd0d6');
+  plaster.userData={wallTiling:true,wallBasis:[front.tx,front.tz]};
+  buildPierPavilion(batch,front,parent,{...m,stucco:plaster},5);
   pavilionFlag(batch,front,solid);
-  // Reflect the surrounding city across the fanlight while retaining the stone
-  // vault and steel transoms in front of the individual panes.
-  const rad=4.92;
-  for(let j=0;j<24;j++){
-    const a=rad*Math.cos((j+1)*Math.PI/24),b=rad*Math.cos(j*Math.PI/24);
-    const head=x=>5.18+4.82*Math.sqrt(Math.max(0,1-(x/rad)**2));
-    m.glazing.addPanel(front,[a,b],[4.28,10],{head:[head(a),head(b)],columns:[a/.72,b/.72],rows:[0,6],
-      depth:-2.169,filter:[.97,1.19,.88],interiorGlow:.17});
-  }
-  // The glazed street doors enclose the ground floor of the arched pavilion.
-  front.panel(m.glass,-4.90,4.90,.052,3.84,-2.06);
-  for(const x of [-4.88,-3.30,-1.68,0,1.68,3.30,4.88])front.box(m.iron,x-.038,x+.038,.06,3.84,-2.08,-1.99);
-  m.glazing.addPanel(front,[-4.89,4.89],[.14,3.82],{columns:[0,6],rows:[0,2],
-    depth:-2.055,filter:[.69,.83,.84],interiorGlow:.04});
-  front.box(m.iron,-4.90,4.90,2.45,2.54,-2.08,-2.00);
-  for(const x of [-.17,.17])front.box(m.trim,x-.024,x+.024,.86,1.53,-2.0,-1.92);
+  pavilionEntrance(front,m,solid);
   for(const x of [-6.43,6.43])facadeLettering(parent,front,'PIER 5',x,2.25,.15,.65,.24,'#e8e2cc','Arial');
   const cast=solid('#8e8980',.47);
   const patina=new THREE.TextureLoader().load(new URL('./textures/pier-39-cast-metal.webp',import.meta.url).href);
