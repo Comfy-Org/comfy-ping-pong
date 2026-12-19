@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { pierPoint as xy, pierCoordinates, archedBay, reflectionBox } from './PierOne.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { makeCar } from './Cars.js';
-import { buildPierPavilion, streetLamp } from './PierBulkhead.js';
+import { buildPierPavilion, corniceMoulding, streetLamp } from './PierBulkhead.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { turned } from './WaterfrontFixtures.js';
 import { facadeLettering } from './FacadeLettering.js';
@@ -76,11 +76,6 @@ function sash(w,m,x,y,width,height,upper){
   w.box(m.trim,a-.14,b+.14,y-.13,y-.055,.025,.21);
 }
 
-function pilaster(w,m,x){
-  w.box(m.trim,x-.39,x+.39,.07,11.47,.00,.19);
-  for(let y=.84;y<10.94;y+=.72)w.panel(m.reveal,x-.39,x+.39,y,y+.027,.195);
-}
-
 function cornice(w,m,a,b){
   for(const [lo,hi,d,material] of [[10.73,10.89,.19,m.reveal],[10.89,11.15,.28,m.trim],
     [11.45,11.67,.22,m.trim],[11.67,11.8,.32,m.roof]]){
@@ -92,7 +87,7 @@ function loadingDoor(batch,w,m,x,r){
   const spring=4.25,rise=.64,back=-.56;
   // The street photo shows a continuous painted moulding and a deep,
   // shaded reveal above the shutter. The moulding sections are estimates.
-  archedBay(batch,w,m,x,r,rise,spring,11.62,-back,0);
+  archedBay(batch,w,m,x,r,rise,spring,belt,-back,0);
   const profile=[[0,.015],[0,.075],[.042,.099],[.165,.099],[.19,.064],[.208,.064],[.22,.021],[.22,.004]];
   for(let i=1;i<profile.length;i++){
     const [a,da]=profile[i-1],[b,db]=profile[i];
@@ -155,18 +150,128 @@ function loadingDoor(batch,w,m,x,r){
   w.box(m.sash,x-r+.07,x+r-.07,.052,.10,back-.01,back+.045);
 }
 
-function wing(batch,w,m,a,b,loading){
-  const x=(a+b)/2-(loading ? .68 : 0),garage=2.90;
-  if(loading){
-    w.box(m.stucco,a,x-garage,.05,11.62,-.45,0);
-    w.box(m.stucco,x+garage,b,.05,11.62,-.45,0);
-    loadingDoor(batch,w,m,x,garage);
-  }else{
-    w.box(m.stucco,a,b,.05,11.62,-.45,0);
-    for(const offset of [-2.37,2.37])sash(w,m,x+offset,.45,1.52,4.44,false);
+// The street photographs show four double-hung units over each bay. Model the
+// returns to the sash so the visible width changes on the oblique approach.
+// Opening depths, bar sections and the transom heights are estimates in metres.
+function recessedSash(w,m,a,b,sill,head,upper,door){
+  const inset=upper ? .34 : .42;
+  const p=(x,y)=>w.point(x,y,0),q=(x,y)=>w.point(x,y,-inset);
+  for(const x of [a,b])w.batch.quad(m.jamb,p(x,sill),p(x,head),q(x,head),q(x,sill));
+  w.batch.quad(m.sash,p(a,head),p(b,head),q(b,head),q(a,head));
+  w.batch.quad(m.reveal,p(a,sill),p(b,sill),q(b,sill),q(a,sill));
+  if(!upper){
+    for(const x of [a,b])w.box(m.trim,x-.085,x+.085,sill,head+.12,-.04,.052);
+    w.box(m.trim,a-.085,b+.085,head,head+.13,-.04,.06);
+    if(!door)w.box(m.trim,a-.11,b+.11,sill-.12,sill,-.04,.105);
   }
-  for(const offset of [-2.85,-.95,.95,2.85])sash(w,m,(a+b)/2+offset,7.05,1.08,2.46,true);
-  cornice(w,m,a,b);
+  const left=a+.075,right=b-.075,lo=sill+.08,hi=head-.08;
+  const frame=(l,r,y,z)=>w.box(m.paint,l,r,y,z,-inset,-inset+.074);
+  w.panel(m.sash,a,b,sill,head,-inset-.01);
+  frame(a,left,sill,head);
+  frame(right,b,sill,head);
+  frame(left,right,sill,lo);
+  frame(left,right,hi,head);
+  function lights(bottom,top,cols,rows,filter){
+    const col=Math.round(a*5),row=Math.round(bottom*3);
+    m.glazing.addPanel(w,[left,right],[bottom,top],{columns:[col,col+cols],
+      rows:[row,row+rows],depth:-inset,filter});
+    for(let i=1;i<cols;i++){
+      const x=left+(right-left)*i/cols;
+      w.panel(m.paint,x-.014,x+.014,bottom,top,-inset+.043);
+    }
+    for(let i=1;i<rows;i++){
+      const y=bottom+(top-bottom)*i/rows;
+      w.panel(m.paint,left,right,y-.014,y+.014,-inset+.046);
+    }
+  }
+  const split=upper?(lo+hi)/2:2.37;
+  frame(left,right,split-.055,split+.055);
+  if(door){
+    // Paired panelled leaves beneath the glazed transom. This bay stays closed.
+    const mid=(a+b)/2;
+    lights(lo+.56,split-.055,2,1,[.84,1.03,.98]);
+    frame(left,right,lo,lo+.56);
+    frame(mid-.074,mid+.074,lo+.56,split-.055);
+    for(const x of [left,mid])w.panel(m.sash,x+.09,x+(right-left)/2-.09,lo+.075,lo+.48,-inset+.08);
+  }else{
+    lights(lo,split-.055,3,upper?2:3,[.68,.86,1.05]);
+  }
+  if(upper){
+    lights(split+.055,hi,3,2,[1.08,1.19,1.19]);
+    const drop=.79+.25*Math.sin(9*a);
+    w.panel(m.linen,left,right,hi-drop,hi,-inset+.014);
+    w.panel(m.reveal,left,right,hi-.14,hi,-inset+.018);
+    w.panel(m.paint,left,right,hi-drop,hi-drop+.026,-inset+.02);
+  }else{
+    const hopper=3.72;
+    lights(split+.055,hopper-.065,3,2,[1.27,1.52,1.38]);
+    frame(left,right,hopper-.065,hopper+.065);
+    w.box(m.jamb,left,right,hopper-.085,hopper-.057,-inset+.074,-inset+.12);
+    lights(hopper+.065,hi,3,2,[.65,.69,.63]);
+  }
+}
+
+const belt=7.03;
+function wing(batch,w,m,a,b,kind){
+  const mid=(a+b)/2;
+  function course(bottom,top,sill,head,offsets,width,upper){
+    let start=a;
+    for(const offset of offsets){
+      const left=mid+offset-width/2,right=left+width;
+      const door=!upper&&(kind==='end'||(kind==='entry'&&offset>0));
+      const foot=door?bottom:sill;
+      w.panel(m.stucco,start,left,bottom,top);
+      if(foot>bottom)w.panel(m.stucco,left,right,bottom,foot);
+      w.panel(m.stucco,left,right,head,top);
+      recessedSash(w,m,left,right,foot,head,upper,door);
+      start=right;
+    }
+    w.panel(m.stucco,start,b,bottom,top);
+  }
+  if(kind==='rail'){
+    const x=mid-.68,r=2.90;
+    w.box(m.stucco,a,x-r,.05,belt,-.45,0);
+    w.box(m.stucco,x+r,b,.05,belt,-.45,0);
+    loadingDoor(batch,w,m,x,r);
+  }else{
+    course(.05,belt,.66,5.03,kind==='end'?[0]:[-2.04,2.04],2.12,false);
+  }
+  course(belt,11.63,7.19,9.59,[-2.97,-.99,.99,2.97],1.22,true);
+  w.box(m.reveal,a,b,belt-.055,belt,-.02,.047);
+  w.box(m.trim,a,b,belt,7.19,-.03,.12);
+}
+
+function wingTrim(w,m,a,b,piers){
+  // Broad rusticated strips terminate at the continuous lintel. Keep the
+  // plinth behind the original pilaster line throughout the public walk.
+  for(const [left,right] of piers){
+    w.box(m.reveal,left,right,.055,9.67,0,.065);
+    w.box(m.stucco,left,right,.055,1.79,.065,.13);
+    for(let i=0;i<11;i++){
+      const y=1.82+i*.71;
+      w.box(m.stucco,left,right,y,y+.67,.065,.16);
+    }
+  }
+  w.box(m.reveal,a,b,9.63,9.68,-.01,.086);
+  w.box(m.trim,a,b,9.68,9.81,-.01,.18);
+  w.panel(m.reveal,a,b,10.63,10.81,.008);
+}
+
+// Carry the profile around the rail bay with a mitred corner, so even the
+// outermost drip meets its return when looking up from the sidewalk.
+function wingCrown(batch,w,m,a,b,end){
+  const path={point(u,y,d){
+    if(u===0)return w.point(a,y,d);
+    if(u===1)return w.point(end?b+d:b,y,d);
+    return end.point(end.length,y,d);
+  }};
+  const edge=[[0,10.81],[1,10.81]];
+  if(end)edge.push([2,10.81]);
+  corniceMoulding(batch,path,edge,
+    [[0,-.06],[0,.19],[.08,.23],[.08,.44],[.31,.44],[.37,.54],
+      [.46,.54],[.48,.28],[.66,.12],[.96,.12],[.96,.16],[1.04,.16],[1.04,-.18]],
+    [m.reveal,m.trim,m.reveal,m.stucco,m.trim,m.trim,m.trim,m.trim,m.stucco,
+      m.roof,m.roof,m.roof,m.roof]);
 }
 
 // The two Embarcadero views put a deep bronze spandrel between the doors
@@ -355,14 +460,36 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
       [.22,.236],[.32,.171],[.41,.135],[.51,.125],[.54,.139],
       [.598,.138],[.615,.122],[.63,.062],[.63,0]],24);
   }
-  wing(batch,front,m,-33.06,-22.55,false);wing(batch,front,m,-22.55,-12.10,false);
-  wing(batch,front,m,13.10,23.1,false);wing(batch,front,m,23.1,33.06,true);
-  for(const x of [-32.67,-22.55,13.50,23.1,32.67])pilaster(front,m,x);
+  const grain=new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href);
+  grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
+  grain.repeat.set(.56,.69);
+  grain.colorSpace=THREE.SRGBColorSpace;
+  const stucco=m.stucco.clone();
+  stucco.map=grain;
+  stucco.userData={wallTiling:true};
+  stucco.color.set('#cccbd0');
+  stucco.emissive.set('#d2d1d2');
+  stucco.emissiveIntensity=.63;
+  const wings={...m,stucco,jamb:solid('#615352'),paint:solid('#9b8d74'),linen:solid('#dae4db')};
+  wing(batch,front,wings,-33.06,-22.55,'fixed');
+  wing(batch,front,wings,-22.55,-12.10,'fixed');
+  wing(batch,front,wings,13.10,23.1,'entry');
+  wing(batch,front,wings,23.1,33.06,'rail');
+  wingTrim(front,wings,-33.06,-12.10,[[-33.06,-31.58],[-23.4,-21.7],[-13.62,-12.1]]);
+  wingTrim(front,wings,13.10,33.06,[[13.1,14.42],[22.01,24.15],[31.76,33.22]]);
+  wingCrown(batch,front,wings,-33.06,-12.10);
   const ring=[[-161.26,2.48],[-161.1,13.36],[-211.79,13.67],[-211.70,17.84],
     [-227.23,17.91],[-227.38,2.87]];
   batch.floor(m.roof,ring.map(xy),11.63);
   for(let i=1;i<ring.length;i++){
     const w=wall(xy(ring[i-1]),xy(ring[i])),len=w.length;
+    if(i===1){
+      // The short return next to the rail door is also visible from the street.
+      wing(batch,w,wings,0,len,'end');
+      wingTrim(w,wings,0,len,[[0,1.69],[len-1.69,len]]);
+      wingCrown(batch,front,wings,13.1,33.06,w);
+      continue;
+    }
     w.box(m.stucco,0,len,.05,11.63,-.14,0);
     cornice(w,m,0,len);
     const bays=Math.round(len/4.3);
