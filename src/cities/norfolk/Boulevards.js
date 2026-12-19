@@ -1,4 +1,5 @@
 import { Flat } from './geometry.js';
+import { WALK } from './frame.js';
 import { within } from './plan.js';
 import { nearSignal } from './props/Signals.js';
 import { STOPS } from './tour.js';
@@ -122,10 +123,35 @@ export function boulevards(plan, plaza) {
         bays.push({ x: px, z: pz, yaw, seed });
       }
     }
-    if (!avenues.has(road.name)) continue;
+    const boush = road.name === 'Boush Street';
+    if (!boush && !avenues.has(road.name)) continue;
+    if (boush) {
+      const margin = road.width / 2;
+      if ([at(0, 0), at(length, 0)].some(([px, pz]) => px < WALK.minX + margin || px > WALK.maxX - margin ||
+        pz < WALK.minZ + margin || pz > WALK.maxZ - margin)) continue;
+    }
     const mid = at(length / 2, 0);
     const junctions = streets.filter((r) => r.road.name !== road.name && near(r, ...mid, length / 2 + road.width));
     mark(seg, junctions, white, yellow);
+    // The divided section of Boush has room for a paved verge
+    // and a planted centre strip. Keep the mapped walking lines intact.
+    if (boush) {
+      if (road.oneWay && mid[1] > 152 && mid[1] < 420) {
+        // Merge adjacent clear metres into one ribbon on each side.
+        const half = road.width / 2;
+        for (const [flat, offset, width] of [[grass, half + 1.8, 4.1], [brick, -half - 2.65, 4.9]]) {
+          let start = 0;
+          for (let t = 0; t < length; t++) {
+            const end = Math.min(t + 1, length);
+            if (!junctions.some(r => near(r, ...at((t + end) / 2, offset), 1.45))) continue;
+            if (start < t) flat.ribbon([at(start, offset), at(t, offset)], width, false);
+            start = end;
+          }
+          if (start < length) flat.ribbon([at(start, offset), at(length, offset)], width, false);
+        }
+      }
+      continue;
+    }
     // Brick aprons follow Granby's bends under the mapped sidewalks.
     // Leave both the side streets and narrower service alleys open.
     if (road.name === 'Granby Street' && mid[1] > 65 && mid[1] < 410) {
