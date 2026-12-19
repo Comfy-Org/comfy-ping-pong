@@ -100,6 +100,10 @@
       .lobby .char:hover img, .lobby .char.on img { transform: scale(1.08); }
       .lobby .char small { opacity: 0.55; font-weight: 500; font-size: 12px; text-transform: capitalize; }
       .lobby .char.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); }
+      .lobby .starts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .lobby .start { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 8px; border-width: 2px; }
+      .lobby .start small { opacity: 0.55; font-weight: 500; font-size: 12px; }
+      .lobby .start.on { border-color: #3b82f6; background: rgba(59, 130, 246, 0.18); }
       .lobby .toggle { display: flex; align-items: center; gap: 8px; font-size: 14px; opacity: 0.85; cursor: pointer; padding: 2px 2px; }
       .lobby .toggle input { width: 16px; height: 16px; padding: 0; accent-color: #3b82f6; }
       .lobby kbd { font: 11px ui-monospace, monospace; padding: 1px 5px; border-radius: 4px; background: rgba(255,255,255,0.12); }

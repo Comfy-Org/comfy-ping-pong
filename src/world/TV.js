@@ -33,10 +33,18 @@ export class TV {
   _mount() {
     const prop = this.game.arena.props?.find((p) => p.file === 'wall_tv.glb');
     if (!prop) return console.warn('[tv] no wall_tv in the office layout');
-    prop.obj.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(prop.obj);
+    // Measured in the TV's own frame (its screen faces +Z there), so it can hang on any wall.
+    const { obj } = prop;
+    const turn = obj.quaternion.clone();
+    obj.quaternion.identity();
+    obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(obj);
+    obj.quaternion.copy(turn);
+    obj.updateMatrixWorld(true);
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
+    /** A point in that frame, where it is in the room. */
+    const at = (x, y, z) => new THREE.Vector3(x, y, z).sub(obj.position).applyQuaternion(turn).add(obj.position);
     // Panel inside the bezel: as wide as fits, 16:9.
     let w = size.x * 0.9;
     let h = (w * 9) / 16;
@@ -48,13 +56,13 @@ export class TV {
       new THREE.PlaneGeometry(w, h),
       new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false })
     );
-    // The TV hangs on the back wall facing +Z; sit the panel just proud of its front face.
-    this.screen.position.set(center.x, center.y + size.y * 0.02, box.max.z + 0.004);
-    this.screen.rotation.y = prop.obj.rotation.y;
+    // Just proud of its front face.
+    this.screen.position.copy(at(center.x, center.y + size.y * 0.02, box.max.z + 0.004));
+    this.screen.quaternion.copy(turn);
     this.game.scene.add(this.screen);
     // A little light spill onto the room.
     this.glow = new THREE.PointLight(0x9fb7ff, 0, 3.5, 2);
-    this.glow.position.set(center.x, center.y, box.max.z + 0.6);
+    this.glow.position.copy(at(center.x, center.y, box.max.z + 0.6));
     this.game.scene.add(this.glow);
   }
 

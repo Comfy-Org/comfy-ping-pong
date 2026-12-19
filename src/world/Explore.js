@@ -6,7 +6,10 @@ import { zoneAt } from './Floor.js';
 import { Seats } from './Seats.js';
 import { Basketball } from './Basketball.js';
 import { Pet } from './Pet.js';
-import { Elevator, ELEVATOR_CAM_RECTS } from './Elevator.js';
+import { CoffeeMachine } from './CoffeeMachine.js';
+import { Surfaces } from './Surfaces.js';
+import { Fridge, FRIDGES } from './Fridge.js';
+import { Elevator, ELEVATOR_SPOT } from './Elevator.js';
 import { Rooftop } from './Rooftop.js';
 import { Lobby } from './Lobby.js';
 
@@ -14,7 +17,7 @@ import { Lobby } from './Lobby.js';
  * Free-roam ("explore") mode: walk your avatar around the office.
  *
  *   F at the table  → walk away (the match pauses; a live point is replayed)
- *   WASD / arrows   → walk, relative to the camera · Shift → jog
+ *   WASD / arrows   → walk, relative to the camera · Shift → jog · double-tap Shift and hold → sprint
  *   drag mouse      → orbit camera · wheel → zoom
  *   F near a spot   → interact (ping pong = back to the match)
  *
@@ -25,14 +28,26 @@ import { Lobby } from './Lobby.js';
 /** The game room (walls at x -4.2 … 3.2, z -6.6 … 6). Used when the rest of the floor isn't built. */
 export const ROOM = { minX: -3.6, maxX: 2.95, minZ: -6.35, maxZ: 5.75, ceiling: 2.85 };
 const RADIUS = 0.26;
+/**
+ * Where a street-level start puts you (startOnStreet): the Spear St sidewalk in front of the
+ * building's doors, facing them. In the street's own frame (Lobby.js: DOORS, FRONT_Z).
+ */
+const STREET_START = { x: 5.6, z: 12.3, yaw: Math.PI };
 /** Other characters' footprint (shoulders are wider than the walker's feet circle, but this feels fair). */
 const BODY_RADIUS = 0.24;
+/** How far off a doorway's clear width you can be and still slip round its edge (m). */
+const CORNER = 0.2;
+/** The furthest a walker moves between collision checks (m). */
+const STRIDE = 0.1;
 const WALK = 1.5;
 const JOG = 3.3;
+const SPRINT = 5.2;
+/** How soon after one press of Shift the next makes it a double tap (ms). */
+const DOUBLE_TAP = 350;
 
 /** Furniture that blocks walking (wall art, lights and signs don't). */
 const SOLID =
-  /cafe_table|cafe_chair|coat_rack|sofa|lounge_chair|ladder_shelf|pingpong_table|booth_bench_grey|booth_table|green_booth|standing_desk|office_chair_mesh|foosball_table|drinks_fridge|fridge_steel|arcade_basketball|rolling_whiteboard|marble_coffee_table|tv_rolling_stand|potted_tree|kids_bookshelf|beanbag|dining_table_wood|dining_chair_black|kitchen_island|floor_lamp_paper|coffee_bar|high_top_table|printer_bench|shop_stool/;
+  /cafe_table|cafe_chair|coat_rack|sofa|lounge_chair|ladder_shelf|pingpong_table|booth_bench_grey|booth_table|green_booth|standing_desk|walking_pad|office_chair_mesh|foosball_table|weight_rack|drinks_fridge|fridge_steel|arcade_basketball|rolling_whiteboard|marble_coffee_table|tv_rolling_stand|potted_tree|kids_bookshelf|beanbag|dining_table_wood|dining_chair_black|kitchen_island|floor_lamp_(?:paper|globes)|coffee_bar|high_top_table|printer_bench|shop_stool/;
 
 export class Explore {
   constructor(game) {
@@ -76,7 +91,7 @@ export class Explore {
       if (!SOLID.test(file)) continue;
       obj.updateMatrixWorld(true);
       box.setFromObject(obj);
-      const c = { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, top: box.max.y, name: file.replace('.glb', '') };
+      const c = { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, top: box.max.y, name: file.replace('.glb', ''), obj };
       if (file === 'pingpong_table.glb') this.colliders[0] = { ...c, name: 'pingpong' };
       else this.colliders.push(c);
       // Only the game room's café tables host chess and cards.
@@ -132,6 +147,17 @@ export class Explore {
       this.pet = new Pet(this.game, this, plush.obj);
       this.spots.push(this.pet.spot);
     }
+    // The fridges, the drinks one in the game room and the kitchen's: open one and take a drink.
+    for (const [file, as] of [['drinks_fridge.glb', 'fridge'], ['fridge_steel.glb', 'kitchenFridge']]) {
+      const placed = props.find((p) => p.file === file);
+      if (!placed) continue;
+      this[as] = new Fridge(this.game, this, placed.obj, FRIDGES[file]);
+      if (this[as].ok) this.spots.push(this[as].spot());
+    }
+    // The coffee machine in the kitchen (it adds its own spot once it's loaded and stood there).
+    this.coffee = new CoffeeMachine(this.game, this);
+    // The tables a drink can be stood on (not the two that are for chess and cards).
+    this.surfaces = new Surfaces(this.game, this, { skip: back.slice(0, 2) });
     // Every chair, stool, sofa, booth and beanbag (the chess chairs belong to chess).
     this.seats = new Seats(this.game, this, props, this.chess?.seats ?? []);
     this.spots.push(...this.seats.spots());
@@ -141,7 +167,7 @@ export class Explore {
     this.lobby = new Lobby(this.game, this);
     this.elevator = new Elevator(this.game, this, { office: { enter() {}, leave() {} }, roof: this.rooftop, lobby: this.lobby });
     this.spots.push(this.elevator.spot());
-    this.camRects = [...this.camRects, ...ELEVATOR_CAM_RECTS];
+    this.camRects = [...this.camRects, ...this.elevator.officeCamRects];
   }
 
   /** The place you stand to play, for each side. */
@@ -156,9 +182,17 @@ export class Explore {
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement) return;
       this.keys.add(e.code);
-      if (e.code === 'KeyF') this._onF();
+      if (e.code.startsWith('Shift') && !e.repeat) {
+        this._sprint = e.timeStamp - this._shiftAt < DOUBLE_TAP;
+        this._shiftAt = e.timeStamp;
+      }
+      if (e.code === 'KeyF') e.repeat || this._onF(); // (holding it down isn't pressing it again)
+      else if (e.code === 'KeyQ') e.repeat || this.surfaces?.onKey();
       // A spot's second action (e.g. the fire pit: F warms your hands, T touches the fire).
-      else if (this.active && !this.cinematic && e.code === this._nearSpot?.alt?.code) this._nearSpot.alt.act();
+      else if (this.active && !this.cinematic && e.code === this._nearSpot?.alt?.code) {
+        this.putDrinkBack();
+        this._nearSpot.alt.act();
+      }
       if (this.active && e.code.startsWith('Arrow')) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -217,6 +251,8 @@ export class Explore {
     if (this.hoops?.playing) return this.hoops.stand();
     const spot = this._nearSpot;
     if (!spot) return;
+    // Unless it's a seat, it takes both hands: a drink you're carrying goes back.
+    if (spot.id !== 'seat') this.putDrinkBack(spot.id);
     if (spot.id === 'pingpong') this.exit();
     else if (spot.id === 'chess' && this.chess) this.chess.sit();
     else if (spot.id === 'hoops' && this.hoops) this.hoops.sit();
@@ -233,6 +269,7 @@ export class Explore {
   // ---------------------------------------------------------------- enter/exit
 
   /** `start`: the game opens in the office (not a walk-away from a match). */
+  /** `start`: the game's just begun (true, or 'street' to begin down there: see startOnStreet). */
   enter({ start = false } = {}) {
     const g = this.game;
     const me = g.players[g.localSide];
@@ -248,7 +285,50 @@ export class Explore {
     g.renderer.domElement.style.cursor = 'grab';
     g.hud.setMode('explore');
     g.onWalkAway();
-    g.emit(start ? 'officeStart' : 'walkAway');
+    g.emit(start === 'street' ? 'streetStart' : start ? 'officeStart' : 'walkAway');
+  }
+
+  /**
+   * Begin at street level instead of on the 17th floor: on the Spear St sidewalk, facing the
+   * building's doors. Call it straight after enter(). Resolves true once you're there, and
+   * false if the street couldn't be put up (you're in the office, as usual).
+   */
+  async startOnStreet() {
+    const me = this.game.players[this.game.localSide];
+    // Nothing moves while the street's built.
+    const hold = (this.cinematic = { update() {} });
+    let there = false;
+    try {
+      there = await this.elevator.startOn('lobby');
+    } catch (e) {
+      console.warn('street start', e);
+    }
+    if (this.cinematic === hold) this.cinematic = null;
+    const w = me.walk;
+    if (!there || !w || !this.active || this.world !== 'lobby') return false;
+    // Outside the doors, if that's still open sidewalk; else where the elevator lets you out.
+    const { x, z } = STREET_START;
+    const clear = this.lobby.zoneAt(x, z)?.id === 'street' && !this.colliders.some((c) => x > c.minX - 0.4 && x < c.maxX + 0.4 && z > c.minZ - 0.4 && z < c.maxZ + 0.4);
+    const at = clear ? STREET_START : { x: ELEVATOR_SPOT.x - 0.9, z: ELEVATOR_SPOT.z, yaw: -Math.PI / 2 };
+    w.pos.x = at.x;
+    w.pos.z = at.z;
+    w.yaw = at.yaw;
+    w._body = undefined;
+    // The camera's behind you already, not on its way down from the 17th floor.
+    this.yaw = at.yaw + Math.PI;
+    this.pitch = 0.25;
+    const back = this.dist * Math.cos(this.pitch);
+    this._camLook.set(at.x, 1.45, at.z);
+    this._camPos.set(at.x + Math.sin(this.yaw) * back, 1.45 + Math.sin(this.pitch) * this.dist, at.z + Math.cos(this.yaw) * back);
+    return true;
+  }
+
+  /**
+   * A drink you're carrying goes back where it came from. (Not at the spot with the id `at`, if
+   * it's the one it came from: what F does there is its own business.)
+   */
+  putDrinkBack(at) {
+    for (const from of [this.fridge, this.kitchenFridge, this.coffee]) if (from?.held && from.spot().id !== at) from.putBack();
   }
 
   exit() {
@@ -257,7 +337,9 @@ export class Explore {
     // Called back to the match from somewhere else: come home first.
     if (this.world !== 'office') this.elevator.goHome();
     this.cinematic = null;
+    this.putDrinkBack();
     this.active = false;
+    this.seats?.reset();
     this.chess?.onMatchResume();
     me.stopWalking();
     g.renderer.domElement.style.cursor = '';
@@ -270,11 +352,24 @@ export class Explore {
 
   // ----------------------------------------------------------------- update
 
+  /** Which way the keys point, on the floor, as the camera looks at it. Returns forward (1), back (-1) or neither (0). */
+  steer(out) {
+    const k = this.keys;
+    const f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+    const r = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+    // Camera looks along -(sin yaw, cos yaw) toward the player… forward = away from camera.
+    const fx = -Math.sin(this.yaw);
+    const fz = -Math.cos(this.yaw);
+    out.set(fx * f - fz * r, 0, fz * f + fx * r);
+    return f;
+  }
+
   update(dt) {
     this.chess?.update(dt);
     // The chess board, the arcade and the computer need a free cursor.
     if (this._dom && document.pointerLockElement === this._dom && !this._canLook()) document.exitPointerLock();
     this.hoops?.update(dt);
+    this.seats?.tick(dt);
     this._leanSeatedHeads(dt);
     this.pet?.update(dt);
     // Doors swing for everyone walking (you can be stopped by one; the other player only pushes).
@@ -287,12 +382,20 @@ export class Explore {
     this.elevator?.tick(dt);
     this.rooftop?.update(dt);
     this.lobby?.update(dt);
+    this.fridge?.update(dt);
+    this.kitchenFridge?.update(dt);
+    this.coffee?.update(dt);
+    this.surfaces?.update(dt);
     if (!this.active) return;
     const g = this.game;
     const me = g.players[g.localSide];
     const w = me.walk;
     if (this.cinematic) {
       this._nearSpot = null;
+      // It may leave you somewhere else: the follow camera sizes up the walls afresh.
+      this._close = undefined;
+      this._over = 0;
+      this._coast(dt, w);
       this.cinematic.update(dt);
       return;
     }
@@ -314,14 +417,10 @@ export class Explore {
 
     // Input → desired direction, relative to the camera's yaw.
     const k = this.keys;
-    const f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
-    const r = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
-    // Camera looks along -(sin yaw, cos yaw) toward the player… forward = away from camera.
-    const fx = -Math.sin(this.yaw);
-    const fz = -Math.cos(this.yaw);
-    this._move.set(fx * f - fz * r, 0, fz * f + fx * r);
+    const f = this.steer(this._move);
     const moving = this._move.lengthSq() > 0;
-    let speed = moving ? (k.has('ShiftLeft') || k.has('ShiftRight') ? JOG : WALK) : 0;
+    const shift = k.has('ShiftLeft') || k.has('ShiftRight');
+    let speed = moving ? (shift ? (this._sprint ? SPRINT : JOG) : WALK) : 0;
     if (moving) {
       this._move.normalize();
       // Input moves the root target (walk.yaw points at it); the body turns toward it itself
@@ -337,10 +436,17 @@ export class Explore {
       if (this._move.lengthSq() > 1e-4) this._move.normalize();
     }
     // Momentum: velocity eases toward where you're steering (~0.3 s to get going, a little
-    // quicker to stop). Changing direction goes through it too, so a reversal slows, turns, goes.
+    // quicker to stop; a sprint takes longer, both ways). Changing direction goes through it too,
+    // so a reversal slows, turns, goes.
     this._vel ??= new THREE.Vector3();
     const want = this._move.clone().multiplyScalar(speed);
-    this._vel.lerp(want, Math.min(1, dt * (speed > 0 ? 5.5 : 7)));
+    const fast = THREE.MathUtils.clamp(((speed > 0 ? speed : this._vel.length()) - JOG) / (SPRINT - JOG), 0, 1);
+    const rate = speed > 0 ? 5.8 - 2.4 * fast : 7.5 - 2 * fast;
+    // How far that carries you this frame, eased all the way through it (not at the end speed
+    // throughout), so you stop in the same distance however slow the frame.
+    const a = ease(rate, dt);
+    const step = this._vel.clone().sub(want).multiplyScalar(a / rate).addScaledVector(want, dt);
+    this._vel.lerp(want, a);
     if (this._vel.lengthSq() < 1e-4 && !moving) this._vel.set(0, 0, 0);
     const before = { x: w.pos.x, z: w.pos.z };
     // Like most open-world games: walking forward, the camera swings in behind you unless
@@ -349,12 +455,10 @@ export class Explore {
       const behind = w.yaw + Math.PI;
       this.yaw += wrapAngle(behind - this.yaw) * Math.min(1, dt * 1.6 * (w.speed / WALK));
     }
-    w.pos.x += this._vel.x * dt;
-    w.pos.z += this._vel.z * dt;
-    this.collide(w.pos);
+    this._carry(w.pos, step);
     // The legs follow how fast you actually moved (pushing into a wall slows them down).
     const moved = Math.hypot(w.pos.x - before.x, w.pos.z - before.z) / Math.max(dt, 1e-3);
-    w.speed += (moved - w.speed) * Math.min(1, dt * 12);
+    w.speed += (moved - w.speed) * ease(13.4, dt);
     if (this._hitWall) this._vel.multiplyScalar(Math.max(0, 1 - dt * 6));
     // Pushing into a wall for a moment counts as a bump (the narrator keeps score).
     this._wallPush = moving && this._hitWall ? (this._wallPush ?? 0) + dt : 0;
@@ -363,7 +467,31 @@ export class Explore {
 
     this._updateZone(w.pos);
     this._updateSpots(w.pos);
-    this._updateCamera(dt, w.pos);
+    const lift = this.world === 'lobby' ? (w._ground ?? 0) : 0;
+    this._updateCamera(dt, w.pos, 1.45 + lift);
+  }
+
+  /** Moves the walker by `step`, in short steps so that a slow frame can't carry you right through a wall. */
+  _carry(pos, step) {
+    const steps = Math.max(1, Math.ceil(step.length() / STRIDE));
+    let hit = false;
+    for (let i = 0; i < steps; i++) {
+      pos.x += step.x / steps;
+      pos.z += step.z / steps;
+      this.collide(pos);
+      hit ||= this._hitWall;
+    }
+    this._hitWall = hit;
+  }
+
+  /** Something took over while you were on the move (the elevator, say): slow to a stop, rather than run on the spot. */
+  _coast(dt, w) {
+    if (!this._vel?.lengthSq()) return;
+    const a = ease(8, dt);
+    this._carry(w.pos, this._vel.clone().multiplyScalar(a / 8));
+    this._vel.multiplyScalar(1 - a);
+    if (this._vel.lengthSq() < 4e-4) this._vel.set(0, 0, 0);
+    w.speed = this._vel.length();
   }
 
   /**
@@ -416,7 +544,7 @@ export class Explore {
    * treatment, so a big head doesn't poke through them either. `p` is where the body is going;
    * the head keeps its current offset from the body.
    */
-  _collideHeads(p, self) {
+  _collideHeads(p, self, colliders = this.colliders) {
     if (!self?.headSphere) return;
     const body = self.walk?.pos ?? self.root.position;
     const r = self.headSphere(_head);
@@ -444,7 +572,7 @@ export class Explore {
     // Walls: only matters once the head sticks out past the body's own radius.
     const reach = r + Math.hypot(ox, oz);
     if (reach <= RADIUS) return;
-    for (const c of this.colliders) {
+    for (const c of colliders) {
       if (c.name !== 'wall') continue;
       const hx = p.x + ox;
       const hz = p.z + oz;
@@ -462,10 +590,15 @@ export class Explore {
 
   /** Push a point out of furniture and keep it in the room. */
   collide(p, self = this.game.players[this.game.localSide]) {
+    const walkway = this.world === 'lobby' ? this.lobby?.frontage?.ground.raisedWalk : null;
+    const upper = walkway?.at(self, p.x, p.z);
+    const colliders = upper?.colliders ?? this.colliders;
+    const rects = upper?.rects ?? this.rects;
     // Other characters are circles too: walking into someone stops you (and they shove you if they walk into you).
     for (const other of this.game.players) {
       if (other === self || !other.root.visible) continue;
       const o = other.walk?.pos ?? other.root.position;
+      if (walkway && Boolean(upper) !== Boolean(walkway.at(other, o.x, o.z))) continue;
       const dx = p.x - o.x;
       const dz = p.z - o.z;
       const min = RADIUS + BODY_RADIUS;
@@ -477,8 +610,8 @@ export class Explore {
         p.z = o.z + (dz / d) * min;
       } else p.x = o.x + min;
     }
-    this._collideHeads(p, self);
-    for (const c of this.colliders) {
+    this._collideHeads(p, self, colliders);
+    for (const c of colliders) {
       const cx = THREE.MathUtils.clamp(p.x, c.minX, c.maxX);
       const cz = THREE.MathUtils.clamp(p.z, c.minZ, c.maxZ);
       const dx = p.x - cx;
@@ -503,10 +636,10 @@ export class Explore {
     // step back to the nearest point of the nearest one.
     const bx = p.x;
     const bz = p.z;
-    if (!this.rects.some((r) => p.x >= r.minX && p.x <= r.maxX && p.z >= r.minZ && p.z <= r.maxZ)) {
+    if (!rects.some((r) => p.x >= r.minX && p.x <= r.maxX && p.z >= r.minZ && p.z <= r.maxZ)) {
       let best = null;
       let bestD = Infinity;
-      for (const r of this.rects) {
+      for (const r of rects) {
         const x = THREE.MathUtils.clamp(bx, r.minX, r.maxX);
         const z = THREE.MathUtils.clamp(bz, r.minZ, r.maxZ);
         const d = (x - bx) ** 2 + (z - bz) ** 2;
@@ -514,8 +647,29 @@ export class Explore {
       }
       p.x = best.x;
       p.z = best.z;
+      this._roundCorner(p, bx - p.x, bz - p.z, rects);
     }
     if (self === this.game.players[this.game.localSide]) this._hitWall = bx !== p.x || bz !== p.z;
+  }
+
+  /**
+   * Stopped by a wall right next to a doorway: slip round its edge instead of standing against it.
+   * (ox, oz) is how far into the wall you were heading.
+   */
+  _roundCorner(p, ox, oz, rects = this.rects) {
+    const far = Math.hypot(ox, oz);
+    if (far < 1e-5) return;
+    const tx = -oz / far, tz = ox / far; // along the wall
+    for (let d = 0.04; d <= CORNER; d += 0.04)
+      for (const s of [1, -1]) {
+        const x = p.x + tx * s * d, z = p.z + tz * s * d;
+        // Open floor a little past the wall there (not just another corner of this room).
+        if (!rects.some((r) => x + (ox / far) * 0.2 >= r.minX && x + (ox / far) * 0.2 <= r.maxX && z + (oz / far) * 0.2 >= r.minZ && z + (oz / far) * 0.2 <= r.maxZ)) continue;
+        const go = Math.min(d, far * (1.2 - d / CORNER)); // quicker the nearer you are, like sliding round a post
+        p.x += tx * s * go;
+        p.z += tz * s * go;
+        return;
+      }
   }
 
   /** Which part of the office you're in: its name shows briefly as you walk in (GTA-style). */
@@ -546,7 +700,10 @@ export class Explore {
     }
     this._nearSpot = best;
     const alt = best?.alt ? ` · <kbd>${best.alt.code.replace('Key', '')}</kbd> ${best.alt.label}` : '';
-    g.hud.setPrompt(best ? `<kbd>F</kbd> ${best.label}${best.soon ? ' <em>soon</em>' : ''}${alt}` : '');
+    const f = best ? `<kbd>F</kbd> ${best.label}${best.soon ? ' <em>soon</em>' : ''}${alt}` : '';
+    // And what Q would do, if there's a drink to put down or pick up here.
+    const q = this.surfaces?.hint;
+    g.hud.setPrompt(f && q ? `${f} · ${q}` : f || q || '');
   }
 
   _updateCamera(dt, pos, lookY = 1.45) {
@@ -562,40 +719,92 @@ export class Explore {
     // front of the first wall (or ceiling). Checking only the end point let the camera sit on the
     // far side of a wall, e.g. still in the game room while you walked out through the doorway.
     const a = Math.min(1, dt * 8);
+    this._closeIn(look, want, dt);
     this._clampToView(look, want);
     this._camPos.lerp(want, a);
     // The eased position can lag behind a wall too: pull it in at once (it eases back out).
     this._clampToView(look, this._camPos);
     this._camLook.lerp(look, a);
     cam.position.copy(this._camPos);
-    cam.lookAt(this._camLook);
+    // Squeezed up against you (your back to a wall): over your head instead of into your shirt.
+    const near = 1 - THREE.MathUtils.smoothstep(this._camPos.distanceTo(look), 0.35, 1.2);
+    this._over = THREE.MathUtils.lerp(this._over ?? near, near, ease(10, dt));
+    if (this._over > 0.001) {
+      const { x, z } = this._camPos;
+      const top = Math.max(0, ...this.camRects.filter((r) => !r.closed && x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ).map((r) => r.top));
+      cam.position.y += Math.max(0, Math.min(0.8 * this._over, top - 0.05 - cam.position.y));
+      look.copy(this._camLook);
+      look.x -= Math.sin(this.yaw) * 0.65 * this._over;
+      look.z -= Math.cos(this.yaw) * 0.65 * this._over;
+      cam.lookAt(look);
+    } else cam.lookAt(this._camLook);
   }
 }
 
 const _ray = new THREE.Vector3();
 const _bodyFwd = new THREE.Vector3();
 const _probe = new THREE.Vector3();
+const _feel = new THREE.Vector3();
 const _head = new THREE.Vector3();
 const _otherHead = new THREE.Vector3();
 
+/** Feelers either side of the camera: how far round (rad), and how much they matter (1 = as much as a wall in the way). */
+const FEELERS = [[0.22, 0.75], [0.45, 0.5], [0.75, 0.25]];
+
+/**
+ * With a wall edge coming up beside the line to the camera (rounding a corner, going through a
+ * doorway), brings `want` closer ahead of time, so that the camera has less far to jump once
+ * the wall is between you.
+ */
+Explore.prototype._closeIn = function (from, want, dt) {
+  _ray.subVectors(want, from);
+  const { x, y, z } = _ray;
+  const full = _ray.length();
+  let near = full;
+  for (const [turn, weight] of FEELERS)
+    for (const t of [turn, -turn]) {
+      _feel.set(from.x + x * Math.cos(t) + z * Math.sin(t), from.y + y, from.z + z * Math.cos(t) - x * Math.sin(t));
+      near = Math.min(near, full + (this._clearTo(from, _feel) - full) * weight);
+    }
+  const ratio = near / full;
+  this._close = THREE.MathUtils.lerp(this._close ?? ratio, ratio, ease(ratio < (this._close ?? 1) ? 9 : 3, dt));
+  want.copy(from).addScaledVector(_ray.set(x, y, z), this._close);
+};
+
 /** Moves `p` toward `from` so the segment between them stays inside the camera's space. */
 Explore.prototype._clampToView = function (from, p) {
-  const within = (v, r) => v.x > r.minX && v.x < r.maxX && v.z > r.minZ && v.z < r.maxZ;
-  const inside = (v) => this.camRects.some((r) => !r.closed && within(v, r) && v.y < r.top) && !this.camBlocks?.some((r) => within(v, r));
+  const clear = this._clearTo(from, p);
   _ray.subVectors(p, from);
   const len = _ray.length();
-  if (len < 1e-4) return;
+  if (clear < len) p.copy(from).addScaledVector(_ray, clear / len);
+};
+
+/** How far you can see from `from` toward `p` (the whole way if nothing's between them). */
+Explore.prototype._clearTo = function (from, p) {
+  const within = (v, r) => v.x > r.minX && v.x < r.maxX && v.z > r.minZ && v.z < r.maxZ;
+  const upper = this.world === 'lobby' && this.lobby?.frontage?.ground.raisedWalk;
+  const inside = (v) => (!upper || !upper.blocksCamera(v.x,v.y,v.z)) && this.camRects.some((r) => !r.closed && within(v, r) && v.y < r.top) && !this.camBlocks?.some((r) => within(v, r));
+  _ray.subVectors(p, from);
+  const len = _ray.length();
+  if (len < 1e-4) return len;
   const STEP = 0.06; // well under the 0.4 m gap a wall leaves between the camera rects
   let clear = len;
+  // Standing in a gap between two of the camera's spaces (a doorway, say): that isn't a wall in the way.
+  let gap = inside(from) ? 0 : 0.6;
   for (let d = STEP; d < len + STEP; d += STEP) {
     _probe.copy(from).addScaledVector(_ray, Math.min(d, len) / len);
-    if (!inside(_probe)) {
+    const open = inside(_probe);
+    if (open) gap = 0;
+    else if (d > gap) {
       clear = Math.max(0.25, d - STEP - 0.12); // stop a little short so the near plane doesn't clip it
       break;
     }
   }
-  if (clear < len) p.copy(from).addScaledVector(_ray, clear / len);
+  return clear;
 };
+
+/** How much of the way to go this frame, easing at `rate` per second: the same at any frame rate. */
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 function wrapAngle(a) {
   return Math.atan2(Math.sin(a), Math.cos(a));

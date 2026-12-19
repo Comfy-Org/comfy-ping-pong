@@ -1,0 +1,118 @@
+// © OpenStreetMap contributors: Pier 9 (25478417), Herb Caen Way (659132373),
+// west sidewalk (774711632), entrance, bicycle racks and palm survey nodes.
+// Bay proportions and vertical dimensions are estimated from Michael Rivera's
+// 2012 elevation and the Port's June 2024 retrofit presentation, slide 20.
+import { palmMedianPaving } from './WaterfrontPalms.js';
+import { pierPoint as xy, pierCoordinates } from './PierOne.js';
+import { allowFootprint } from './WalkableFootprint.js';
+import { beam, bikeHoop, turned } from './WaterfrontFixtures.js';
+import { buildFreightBulkhead } from './PierBulkhead.js';
+
+const center=-429.78,face=6.79;
+const faceAt=u=>face-(u-center)*.0216;
+const curbAt=u=>-3.74-(u+374)*.02;
+const westAt=u=>-42.88-(u+358.73)*.0195;
+const end=-466;
+const racks=[[-414.84,4.89],[-443.27,5.58]];
+const lampSite=[-443.37,-2.56];
+export const pierNinePalms=[[-403.14,-16.53],[-403.74,-27.8],[-421.3,-17.12],
+  [-421.89,-27.88],[-451.43,-14.80],[-451.67,-25.80]].map(xy);
+const zone={id:'pier-nine',name:'Pier 9 · The Embarcadero'};
+const frontage=[[-372.8,curbAt(-372.8)],[end,curbAt(end)],[end,18.82],
+  [-454.55,18.62],[-454.55,faceAt(-454.55)], [center-4.51,faceAt(center-4.51)],
+  [center-4.51,faceAt(center-4.51)+4.20],[center+4.51,faceAt(center+4.51)+4.20],
+  [center+4.51,faceAt(center+4.51)],[-405.20,faceAt(-405.20)],[-405.52,16.9],
+  [-400.20,17.15],[-372.8,16.82]];
+const westWalk=[[-371,westAt(-371)-2.15],[end,westAt(end)-2.15],
+  [end,westAt(end)+2.15],[-371,westAt(-371)+2.15]];
+const platformLink=[[-386.4,-16.15],[-398.36,-15.91],[-400.82,-15.83],[-400.89,-18.99],
+  [-398.46,-18.97],[-398.40,-17.53],[-386.4,-17.78]];
+export function pierNineZone(x,z){
+  const [u,v]=pierCoordinates(x,z);
+  if(u>=-389 && v< -6 && v> -40)return null;
+  return u>=end && u< -373.7 && v>=-50 && v<=19.4 ? zone:null;
+}
+export function allowPierNine(extend,colliders){
+  for(const ring of [frontage,westWalk,platformLink])allowFootprint(ring.map(xy),extend,.15,.24);
+  for(const [u,v] of racks){
+    for(const delta of [-.44,.44]){
+      const [x,z]=xy([u+delta,v]);
+      colliders.push({name:'Pier 9 bicycle stand',minX:x-.12,maxX:x+.12,minZ:z-.46,maxZ:z+.46});
+    }
+  }
+  const [x,z]=xy(lampSite);
+  colliders.push({name:'Pier 9 streetlight',minX:x-.32,maxX:x+.32,minZ:z-.32,maxZ:z+.32});
+}
+
+// The curb lamp in the west elevation has a pale skirted foot and pendant
+// glass below two swept arms. Heights and cast sections are photo estimates.
+function pierNineStreetLamp(batch,wall,solid) {
+  const [u,v]=lampSite, [x,z]=xy(lampSite);
+  const w=wall([x,z],xy([u+1,v]));
+  const shaft=solid('#889593',.62), base=solid('#acb4b0',.74);
+  const casting=solid('#566561',.53), lip=solid('#83968e',.51), glass=solid('#dce1dc',.39);
+  turned(batch,base,x,z,[[.035,.32],[.09,.34],[.15,.32],[.21,.27],[.80,.235],
+    [.84,.28],[.96,.28],[1.00,.24],[1.20,.22],[1.24,.17],[1.30,.14]],12);
+  turned(batch,shaft,x,z,[[1.20,.15],[1.34,.137],[11.93,.088],[11.99,.143],
+    [12.09,.15],[12.14,.13],[12.30,.125],[12.38,.17],[12.44,.16],[12.44,0]],16);
+  for(const side of [-1,1]) {
+    const at=(a,h)=>w.point(side*a,h,0);
+    const curve=[[.06,12.04],[.32,12.15],[.56,12.36],[.80,12.64],
+      [1.04,12.77],[1.18,12.74],[1.23,12.61]];
+    for(let j=1;j<curve.length;j++)
+      beam(batch,casting,at(...curve[j-1]),at(...curve[j]),.067);
+    beam(batch,lip,at(.13,12.38),at(.38,12.38),.052);
+    beam(batch,lip,at(.38,12.38),at(.68,12.50),.047);
+    const [lx,,lz]=at(1.23,0);
+    turned(batch,casting,lx,lz,[[12.11,.235],[12.16,.255],[12.23,.22],
+      [12.34,.168],[12.42,.14],[12.44,.17],[12.49,.14],[12.53,.083],[12.66,.049]],20);
+    turned(batch,glass,lx,lz,[[11.63,0],[11.64,.035],[11.70,.097],[11.83,.156],
+      [12.03,.201],[12.12,.203]],20);
+    turned(batch,lip,lx,lz,[[12.075,.203],[12.086,.215],[12.126,.219],[12.139,.207]],20);
+  }
+}
+
+export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buildings,project,paving){
+  buildFreightBulkhead(batch,wall,solid,parent,buildings,project,{center,face,faceAt,number:9,halfWidth:24.34,rollerDoor:false});
+  const iron=solid('#535f60',.4),edge=solid('#9b9990'),joint=solid('#8a8981');
+  const strip=(material,a,b,width,y)=>batch.strip(material,[xy(a),xy(b)],width,y);
+  // Close the existing paving at its survey joint and carry it to the next quay.
+  ground.floor(concrete,[[-389,curbAt(-389)],[end,curbAt(end)],[end,18.82],[-451.5,18.57],
+    [-405.83,16.79],[-400.13,17.27],[-389,17.07]].map(xy),.054);
+  ground.floor(concrete,westWalk.map(xy),.051);
+  ground.floor(concrete,platformLink.map(xy),.122);
+  ground.floor(roads,[[-389,-56],[end,-56],[end,curbAt(end)+.1],[-389,curbAt(-389)+.1]].map(xy),-.09);
+  for(const v of [-26.4,-22.78]){
+    const a=[-389,v],b=[end,v+1.56];
+    for(const d of [-.7175,.7175]){
+      strip(joint,[a[0],a[1]+d],[b[0],b[1]+d],.145,-.067);
+      strip(iron,[a[0],a[1]+d],[b[0],b[1]+d],.064,-.06);
+    }
+    beam(batch,iron,[xy(a)[0],5.75,xy(a)[1]],[xy(b)[0],5.75,xy(b)[1]],.018);
+  }
+  const setts=palmMedianPaving(paving,pierNinePalms,{left:end,right:-389,near:-32,far:-12});
+  ground.floor(setts,[[-389,-28.65],[end,-26.55],[end,-16.2],[-389,-18.90]].map(xy),-.08);
+  for(const v of [-28.20,-17.18]){
+    const a=[-401.25,v],b=[end,v+2.10],w=wall(xy(a),xy(b));
+    w.box(edge,0,w.length,-.09,.075,-1.95,1.95);
+    const top=[w.point(0,0,-1.88),w.point(w.length,0,-1.88),w.point(w.length,0,1.88),w.point(0,0,1.88)];
+    ground.floor(setts,top.map(([x,,z])=>[x,z]),.085);
+  }
+  const curb=wall(xy([-374,curbAt(-374)]),xy([end,curbAt(end)]));
+  curb.box(edge,0,curb.length,-.09,.082,-.09,.09);
+  for(let u=-376;u>end;u-=3.05){
+    strip(joint,[u,curbAt(u)],[u,faceAt(u)],.018,.059);
+  }
+  for(const [u,v] of racks){
+    for(const delta of [-.44,.44]){
+      const w=wall(xy([u+delta,v]),xy([u+delta,v+1]));
+      bikeHoop(batch,w,iron);
+    }
+  }
+  pierNineStreetLamp(batch,wall,solid);
+  for(const [a,b] of [[[-373.5,16.85],[-400.13,17.27]],[[-454.55,18.62],[end,18.82]]]){
+    const w=wall(xy(a),xy(b));w.box(edge,0,w.length,-.68,.055,-.12,.10);
+    w.box(iron,0,w.length,.95,1.01,-.03,.03);
+    for(let u=0;u<w.length;u+=.18)w.box(iron,u,u+.025,.08,.95,-.02,.02);
+  }
+}

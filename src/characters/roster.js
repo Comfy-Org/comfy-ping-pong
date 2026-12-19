@@ -13,7 +13,7 @@ export const ROSTER = {
     handedness: 'left',
     model: '/models/matt.glb',
     modelYaw: 0,
-    emotes: { point: ['point_fist_pump', 'point_flex'], win: 'win_floss' },
+    emotes: { point: ['fist_pump', 'racket_up'], win: 'win_floss' },
   },
   deep: {
     id: 'deep',
@@ -24,7 +24,7 @@ export const ROSTER = {
     handedness: 'right',
     model: '/models/deep.glb',
     modelYaw: 0,
-    emotes: { point: ['point_fist_pump', 'point_flex'], win: 'win_victory_jump' },
+    emotes: { point: ['fist_pump', 'racket_up'], win: 'win_victory_jump' },
   },
   steven: {
     id: 'steven',
@@ -35,7 +35,7 @@ export const ROSTER = {
     handedness: 'left',
     model: '/models/steven.glb',
     modelYaw: 0,
-    emotes: { point: ['point_fist_pump', 'point_flex'], win: 'win_victory_jump' },
+    emotes: { point: ['fist_pump', 'racket_up'], win: 'win_victory_jump' },
   },
 };
 

@@ -187,7 +187,7 @@ export class Sfx {
    * @param surface 'wood' (game room), 'carpet' (desks, lounge, meeting rooms) or 'concrete' (kitchen)
    */
   step(pos, speed = 1.4, surface = 'carpet', muffled = false) {
-    const jog = Math.min(1, Math.max(0, (speed - 1.6) / 1.7));
+    const jog = Math.min(2, Math.max(0, (speed - 1.6) / 1.7)); // 0 walking, 1 jogging, 2 sprinting
     const gain = (surface === 'carpet' ? 0.12 : 0.1) * (0.75 + 0.45 * jog);
     // Steep fall-off: your own steps (about 3 m from the camera) are clear, someone across
     // the room is faint, and the far end of the office is silent.
@@ -564,6 +564,56 @@ export class Sfx {
   clunk() {
     this._blip(90, 0.18, { type: 'square', gain: 0.08, slide: 0.5 });
     this._noise(0.08, { gain: 0.1, freq: 500, q: 1 });
+  }
+
+  /** A fridge door: the seal letting go as it opens, or the thud of it shutting, `far` metres off. */
+  fridge(open = true, far = 0) {
+    const gain = 1 / (1 + (far / 4) ** 2);
+    if (open) {
+      this._noise(0.12, { gain: 0.05 * gain, freq: 900, q: 0.7 });
+      this._blip(140, 0.09, { type: 'sine', gain: 0.07 * gain, slide: 0.6 });
+    } else {
+      this._blip(85, 0.14, { type: 'sine', gain: 0.1 * gain, slide: 0.5 });
+      this._noise(0.06, { gain: 0.05 * gain, freq: 400, q: 1 });
+    }
+  }
+
+  /** A can cracked open: the click of the tab, then the hiss. */
+  canOpen() {
+    this._blip(2100, 0.03, { type: 'square', gain: 0.04, slide: 0.5 });
+    setTimeout(() => this._noise(0.32, { gain: 0.07, freq: 6500, q: 0.6 }), 40);
+  }
+
+  /** A drink stood on a table: a soft knock. */
+  setDown() {
+    this._blip(190, 0.05, { type: 'sine', gain: 0.05, slide: 0.6 });
+    this._noise(0.03, { gain: 0.025, freq: 1200, q: 0.8 });
+  }
+
+  /** The cap of a bottle twisted off: the seal cracking, twice. */
+  capOff() {
+    this._blip(1500, 0.02, { type: 'square', gain: 0.03, slide: 0.7 });
+    setTimeout(() => this._blip(1700, 0.02, { type: 'square', gain: 0.025, slide: 0.7 }), 70);
+  }
+
+  /**
+   * A cup of coffee from the machine, `far` metres off: the button, the grinder for `grind`
+   * seconds, then the pump and the trickle into the cup for `pour`.
+   */
+  coffee({ grind, pour }, far = 0) {
+    const gain = 1 / (1 + (far / 4) ** 2);
+    this._blip(1250, 0.05, { type: 'sine', gain: 0.05 * gain, slide: 1 });
+    // The grinder: a motor's drone with the beans rattling through it.
+    setTimeout(() => this._blip(172, grind - 0.2, { type: 'sawtooth', gain: 0.035 * gain, slide: 0.94 }), 120);
+    for (let t = 0.14; t < grind - 0.1; t += 0.045) {
+      setTimeout(() => this._noise(0.05, { gain: (0.035 + Math.random() * 0.03) * gain, freq: 1500 + Math.random() * 1800, q: 1.6 }), t * 1000);
+    }
+    // The pump's hum, and the coffee running into the cup, dying away as it fills.
+    setTimeout(() => {
+      this._blip(98, pour, { type: 'triangle', gain: 0.05 * gain, slide: 1 });
+      this._noise(pour, { gain: 0.03 * gain, freq: 2300, q: 0.9 });
+      this._noise(pour, { gain: 0.022 * gain, freq: 650, q: 1.4 });
+    }, grind * 1000);
   }
 
   /** Ice in a shaker, then a clink. */

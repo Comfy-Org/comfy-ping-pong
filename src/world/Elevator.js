@@ -1,3 +1,5 @@
+import { officeJambPlate } from './OfficeLiftHall.js';
+import { liftHall } from './OfficeWorkspace.js';
 import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { CSS3DObject, CSS3DRenderer } from 'three/addons/renderers/CSS3DRenderer.js';
@@ -8,8 +10,8 @@ import { LIFT } from './Floor.js';
  * walk in and turn round, pick a floor (W/S) and press its button, the doors close and the music
  * plays while it rides; then the doors open on another world (the roof, Rooftop.js, or the lobby
  * and the street, Lobby.js) and you walk out. The same car (and its doors, frame and panels)
- * serves every world: they share the game's coordinates and only one of them is shown at a time,
- * so the ride needs no teleport.
+ * serves every world. The 17th-floor lift hall has a rotated landing, so a closed-door
+ * floor change preserves the positions of the walker and camera relative to the car.
  *
  *            x 7.5 7.7                9.9
  *   game room  │ ▒ │  car (2.2 × 2.2)  │   doors at z 0 … 1.1, in the wall's thickness
@@ -62,6 +64,9 @@ export class Elevator {
     this._build();
     this._cutGameRoomWall();
     game.scene.add(this.group);
+    liftHall.place(this.officeWall);
+    this._placeCar();
+    this.officeCamRects = ELEVATOR_CAM_RECTS.map(liftHall.bounds);
     // Choosing a floor in the car: W/S (or the arrows) move the lit button up and down the panel.
     window.addEventListener('keydown', (e) => {
       if (!this._onF || !this._choices) return;
@@ -87,8 +92,39 @@ export class Elevator {
     return `${pick}<kbd>F</kbd> Press ${FLOORS[to]} — ${NAMES[to]}`;
   }
 
-  spot() {
-    return { id: 'elevator', label: 'Call the elevator', x: ELEVATOR_SPOT.x, z: ELEVATOR_SPOT.z, r: 0.95, act: () => this.call() };
+  _placeCar() {
+    this.group.position.set(0, 0, 0);
+    this.group.rotation.y = 0;
+    if (this.world === 'office') liftHall.place(this.group);
+    const landing = this.world === 'office' ? this.game.arena.floor : this.worlds[this.world];
+    const landingFinish = landing?.landingDoorMaterial ?? this.carDoorMaterial;
+    const inLobby=this.world==='lobby';
+    for (const leaf of this.leaves) {
+      leaf.material=landingFinish;
+      leaf.scale.z=inLobby ? 1-.003/((DOOR.z1-DOOR.z0)/2) : 1;
+    }
+    // At street level IMG_0215 shows limestone up to the closed leaves.
+    // Keep the car-side edge fixed while shortening the exposed steel track.
+    const sillWidth=inLobby ? .112 : WALL_T+.08;
+    this.sill.scale.x=sillWidth/(WALL_T+.08);
+    this.sill.position.x=WALL_X+WALL_T-sillWidth/2;
+    if (this._video) this._alignScreen(this._video.obj);
+  }
+
+  _alignScreen(obj) {
+    this.news.getWorldPosition(obj.position);
+    this.news.getWorldQuaternion(obj.quaternion);
+    obj.translateZ(0.002);
+  }
+
+  _worldPoint(pos) {
+    if (this.world === 'office') Object.assign(pos, liftHall.point(pos));
+    return pos;
+  }
+
+  spot(world = this.world) {
+    const point = world === 'office' ? liftHall.point(ELEVATOR_SPOT) : ELEVATOR_SPOT;
+    return { id: 'elevator', label: 'Call the elevator', ...point, r: 0.95, act: () => this.call() };
   }
 
   // ------------------------------------------------------------------ build
@@ -96,7 +132,7 @@ export class Elevator {
   _build() {
     const g = this.group;
     const steel = new THREE.MeshStandardMaterial({ color: '#b8bdc2', metalness: 0.75, roughness: 0.32 });
-    const doorMat = new THREE.MeshStandardMaterial({ color: '#c9ccd0', metalness: 0.85, roughness: 0.22, map: brushedTexture() });
+    const doorMat = this.carDoorMaterial = new THREE.MeshStandardMaterial({ color: '#c9ccd0', metalness: 0.85, roughness: 0.22, map: brushedTexture() });
     // As in the real cars: brushed stainless all round, round rails on standoffs, a grey ceiling
     // ringed with LED strips, the same pale limestone as the lobby underfoot.
     const carWall = new THREE.MeshStandardMaterial({ color: '#cfd1d4', metalness: 0.5, roughness: 0.3, map: brushedTexture() });
@@ -221,7 +257,7 @@ export class Elevator {
     box(0.03, DOOR.h + 0.08, 0.06, steel, fx, 0, DOOR.z0 - 0.03);
     box(0.03, DOOR.h + 0.08, 0.06, steel, fx, 0, DOOR.z1 + 0.03);
     box(0.03, 0.08, DOOR.z1 - DOOR.z0 + 0.12, steel, fx, DOOR.h, MID_Z);
-    box(WALL_T + 0.08, 0.01, DOOR.z1 - DOOR.z0, steel, WALL_X + WALL_T / 2 - 0.04, 0, MID_Z);
+    this.sill=box(WALL_T + .08, .01, DOOR.z1 - DOOR.z0, steel, WALL_X + WALL_T/2 - .04, 0, MID_Z);
 
     // Floor indicators, outside above the doors and inside over them.
     this.indicator = makeIndicator();
@@ -304,27 +340,13 @@ export class Elevator {
     add(0.02, 0.09, DOOR.z0 - z0, baseMat, WALL_X - 0.01, 0, (z0 + DOOR.z0) / 2);
     add(0.02, 0.09, z1 - DOOR.z1, baseMat, WALL_X - 0.01, 0, (DOOR.z1 + z1) / 2);
     // As on the real 17th floor: a deep stainless portal round the doors, the black 17 / E plaque.
-    const steel = new THREE.MeshStandardMaterial({ color: '#b9bcbf', metalness: 0.85, roughness: 0.28 });
-    for (const z of [DOOR.z0 - 0.08, DOOR.z1 + 0.08]) add(0.08, DOOR.h + 0.16, 0.16, steel, WALL_X - 0.04, 0, z);
-    add(0.08, 0.16, DOOR.z1 - DOOR.z0 + 0.32, steel, WALL_X - 0.04, DOOR.h, MID_Z);
-    const cv = document.createElement('canvas');
-    cv.width = 64;
-    cv.height = 112;
-    const c = cv.getContext('2d');
-    c.fillStyle = '#121214';
-    c.fillRect(0, 0, 64, 112);
-    c.fillStyle = '#f1f1ee';
-    c.font = '30px ui-sans-serif, Helvetica, sans-serif';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText('17', 32, 30);
-    c.fillRect(14, 56, 36, 2);
-    c.fillText('E', 32, 82);
-    const t = new THREE.CanvasTexture(cv);
-    t.colorSpace = THREE.SRGBColorSpace;
-    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.2), new THREE.MeshBasicMaterial({ map: t }));
-    plaque.position.set(WALL_X - 0.081, 1.55, DOOR.z1 + 0.08);
-    plaque.rotation.y = -Math.PI / 2;
+    const steel = this.game.arena.floor?.landingJambMaterial ??
+      new THREE.MeshStandardMaterial({color:'#b9bcbf',metalness:.30,roughness:.38});
+    for (const z of [DOOR.z0-.031,DOOR.z1+.031])
+      add(.140,DOOR.h,.062,steel,WALL_X+.037,0,z);
+    add(.140,.082,DOOR.z1-DOOR.z0+.124,steel,WALL_X+.037,DOOR.h,MID_Z);
+    const plaque=officeJambPlate('E');
+    plaque.position.set(WALL_X+.036,1.51,DOOR.z1-.001);
     parent.add(plaque);
     scene.add(parent);
   }
@@ -400,7 +422,14 @@ export class Elevator {
     this.worlds[from].leave();
     await ready[to];
     this.worlds[to].enter();
+    // Preserve car-local positions while switching the displayed floor behind closed doors.
+    for (const pos of [w.pos, this._pos, this._look]) {
+      if (from === 'office') Object.assign(pos, liftHall.local(pos));
+      if (to === 'office') Object.assign(pos, liftHall.point(pos));
+    }
+    w.yaw += (from === 'office' ? Math.PI / 2 : 0) - (to === 'office' ? Math.PI / 2 : 0);
     this.world = to;
+    this._placeCar();
     // Count the floors going by: a short hop takes ~3 s, the whole building ~4.5 s.
     const passing = [];
     for (let f = LEVEL[from] + dir; f !== LEVEL[to]; f += dir) passing.push(f === 19 ? 'R' : String(f));
@@ -427,10 +456,18 @@ export class Elevator {
     // The camera follows you right out, so the doors don't shut with it still in the car.
     this._camGoal(new THREE.Vector3(WALL_X - 0.6, 1.8, MID_Z + (office ? -0.15 : 0.35)), look, 2.3);
     await this._walkTo(w, ELEVATOR_SPOT.x - 0.9, MID_Z, 1.3);
-    if (office) await this._turnTo(w, 0);
-    // Hand the camera back, behind you.
-    ex.yaw = office ? Math.PI : Math.PI / 2;
+    // Hand the camera back, behind you (swinging round there as you turn, not once you're walking).
+    ex.yaw = Math.PI / 2;
     ex.pitch = 0.25;
+    if (office) {
+      const back = ex.dist * Math.cos(ex.pitch);
+      // Zoomed right out, that's above the lift lobby's ceiling: keep under it, as the follow camera does.
+      const up = Math.min(1.45 + Math.sin(ex.pitch) * ex.dist, LIFT.ceil - 0.1);
+      const local = liftHall.local(w.pos);
+      this._camGoal(new THREE.Vector3(local.x, up, local.z - back), new THREE.Vector3(local.x, 1.45, local.z), 0.7);
+      // Both the turn and the camera's swing finish before you've control again.
+      await Promise.all([this._turnTo(w, 0), this._wait(0.7)]);
+    }
     ex._camPos.copy(g.camera.position);
     ex._camLook.copy(this._look);
     ex.cinematic = null;
@@ -461,7 +498,7 @@ export class Elevator {
     const e = this.doorT * this.doorT * (3 - 2 * this.doorT);
     const leafW = (DOOR.z1 - DOOR.z0) / 2;
     for (const l of this.leaves) l.position.z = MID_Z + (l.userData.side * leafW) / 2 + l.userData.side * leafW * 0.98 * e;
-    ELEVATOR_CAM_RECTS[0].closed = !this._busy;
+    this.officeCamRects[0].closed = ELEVATOR_CAM_RECTS[0].closed = !this._busy;
     if (this._video) this._renderVideo();
     // The car's light is on whenever you can see in: doors opening, or you're inside.
     this.light.intensity = this._busy || this.doorT > 0.001 ? this._lightOn : 0;
@@ -490,6 +527,8 @@ export class Elevator {
   }
 
   _camGoal(pos, look, dur) {
+    this._worldPoint(pos);
+    this._worldPoint(look);
     const cam = this.game.camera;
     this._pos ??= cam.position.clone();
     this._look ??= this.explore._camLook.clone();
@@ -503,8 +542,8 @@ export class Elevator {
 
   _camCut(pos, look) {
     this._camTo = null;
-    this._pos.copy(pos);
-    this._look.copy(look);
+    this._pos.copy(this._worldPoint(pos));
+    this._look.copy(this._worldPoint(look));
   }
 
   _wait(s) {
@@ -516,6 +555,7 @@ export class Elevator {
 
   /** Walk the local walker to (x, z) at a stroll. */
   _walkTo(w, x, z, speed = 1.3) {
+    ({ x, z } = this._worldPoint({ x, z }));
     return new Promise((res) => {
       this._tasks.push((dt) => {
         const dx = x - w.pos.x;
@@ -539,6 +579,7 @@ export class Elevator {
   }
 
   _turnTo(w, yaw) {
+    if (this.world === 'office') yaw -= Math.PI / 2;
     return new Promise((res) => {
       this._tasks.push((dt) => {
         w.speed *= Math.max(0, 1 - dt * 10);
@@ -554,11 +595,33 @@ export class Elevator {
     });
   }
 
+  /**
+   * Start out on another floor, as if you'd ridden there already: no ride, and the doors are
+   * shut. Resolves true once that floor is the one showing (it's built first, as for a ride).
+   */
+  async startOn(to) {
+    if (this._busy || to === this.world || !this.worlds[to]) return false;
+    this._busy = true;
+    try {
+      const from = this.world;
+      await this.worlds[to].ready?.();
+      this.worlds[from].leave();
+      this.worlds[to].enter();
+      this.world = to;
+      this._placeCar();
+      this.indicator.set(FLOORS[to], 0);
+      return true;
+    } finally {
+      this._busy = false;
+    }
+  }
+
   /** Called back to the match from another floor: home to the office, doors shut. */
   goHome() {
     this._stopVideo();
     if (this.world !== 'office') this.worlds[this.world]?.leave();
     this.world = 'office';
+    this._placeCar();
     this.indicator.set(FLOORS.office, 0);
   }
 
@@ -586,9 +649,7 @@ export class Elevator {
     frame.title = 'Elevator TV';
     Object.assign(frame.style, { width: PX + 'px', height: PY + 'px', border: '0', background: '#000', backfaceVisibility: 'hidden' });
     const obj = new CSS3DObject(frame);
-    this.news.getWorldPosition(obj.position);
-    obj.position.x += 0.002;
-    this.news.getWorldQuaternion(obj.quaternion);
+    this._alignScreen(obj);
     obj.scale.setScalar(0.4 / PX);
     this._cssScene.add(obj);
     this._video = { frame, obj, clip };

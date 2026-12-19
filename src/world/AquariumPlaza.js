@@ -1,0 +1,523 @@
+// © OpenStreetMap contributors. Building 288396169, park path 196831101,
+// sidewalk 364406250, approaches 128240112 and staircase 1332073248–51.
+// The 2018 Aquarium of the Bay exterior photo supplies the balcony and finishes.
+import * as THREE from 'three';
+import plan from './AquariumPlazaPlan.json';
+import {allowTopiary,buildPier39Entrance,pier39PlazaWalks} from './Pier39Entrance.js';
+import {pierPoint} from './PierOne.js';
+import {offsetPath} from './MissionCrossing.js';
+import {allowFootprint} from './WalkableFootprint.js';
+import {facadeLettering} from './FacadeLettering.js';
+import {beam,turned} from './WaterfrontFixtures.js';
+
+const foot=[-1801.19,-249.42],run=Math.hypot(1.17,5.27),s=1.17/run,c=5.27/run;
+const site=([x,d])=>[foot[0]+c*x-s*d,foot[1]-s*x-c*d];
+const point=p=>pierPoint(site(p));
+const rect=(x0,x1,d0,d1)=>[[x0,d0],[x1,d0],[x1,d1],[x0,d1]];
+const strip=(line,half)=>offsetPath(line,half).concat(offsetPath(line,-half).reverse());
+const grade=.065,entry=.745,landing=3.295,halfLanding=4.375,balcony=5.635;
+const apron=[[27.9,-39.7],[26.5,-28.3],[27.6,-23.0],[19.6,-9.1],[16.4,-6.4],
+  [12.7,-7.1],[2.25,-7.1],[2.25,2.47],[-3.22,2.47],[-3.22,-4.7],[-14.4,-4.7],
+  [-18,-6.9],[-20.23,-1.01],[-20.92,1.14],[-12.03,6.60],[-11.64,7.8],
+  [.76,16.09],[-.49,19.68],[-4.26,25.39],[-.20,36.2],[17.0,18.4],[33.5,-9.5],[46,-19.8],[34.5,-32.2]];
+const approaches=[strip(plan.park,2.05),strip(plan.sidewalk.slice(0,3),2.22),strip([[44.43,-21.25],[53.85,-25.11],[60.28,-31.46]],1.55),apron];
+const flights=[
+  {start:[0,2.37],end:[0,1.01],width:5.7,count:4,base:grade,top:entry},
+  {start:[0,0],end:[0,-5.40],width:3.75,count:15,base:entry,top:landing},
+  {start:[-1.38,-7.18],end:[-3.19,-7.18],width:3.2,count:6,base:landing,top:halfLanding,suspended:true},
+  {start:[-4.11,-7.18],end:[-6.23,-7.18],width:3.2,count:7,base:halfLanding,top:balcony,suspended:true},
+];
+const landings=[
+  {ring:rect(-2.85,2.85,-.08,1.02),height:entry},
+  {ring:rect(-1.45,1.90,-8.80,-5.34),height:landing},
+  {ring:rect(-4.12,-3.18,-8.78,-5.58),height:halfLanding},
+  {ring:rect(-14,-6.16,-11.71,-5.58),height:balcony},
+];
+function flightOutline(flight){
+  const {start,end,width}=flight;
+  return strip([start,end],width/2);
+}
+const entranceStandX=-2.49;
+const railReturn=.27;
+const mainFlight=flights[1];
+const zone={id:'aquarium-plaza',name:'Pier 39 · Aquarium of the Bay'};
+function within([x,d],ring){
+  let hit=false;
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const [a,b]=ring[i],[u,v]=ring[j];
+    if((b>d)!==(v>d) && x<a+(u-a)*(d-b)/(v-b))hit=!hit;
+  }
+  return hit;
+}
+// Extend past the seams on the walking rectangles only. Visible stair dimensions
+// stay tied to the surveyed runs and the inset never leaves a gap at a landing.
+function connectedFlight(f){
+  const [x,d]=f.start,dx=f.end[0]-x,dd=f.end[1]-d;
+  const t=.47/Math.hypot(dx,dd);
+  return flightOutline({...f,start:[x-dx*t,d-dd*t],end:[f.end[0]+dx*t,f.end[1]+dd*t]});
+}
+// Overlap the apron and first tread across the full stair mouth.
+const walk=[...approaches,rect(-2.84,2.84,2.12,3.85),...landings.map(p=>p.ring),...flights.map(connectedFlight)];
+const entranceZone={id:'pier-39-entrance',name:'Pier 39 · Entrance Plaza'};
+const corners=[...walk,...pier39PlazaWalks].flat().map(site);
+const bounds=new THREE.Box2().setFromPoints(corners.map(([u,v])=>new THREE.Vector2(u,v)));
+export function aquariumZone(u,v){
+  if(u<bounds.min.x || u>bounds.max.x || v<bounds.min.y || v>bounds.max.y)return null;
+  const a=u-foot[0],b=v-foot[1],local=[a*c-b*s,-a*s-b*c];
+  if(walk.some(ring=>within(local,ring)))return zone;
+  return pier39PlazaWalks.some(ring=>within(local,ring))?entranceZone:null;
+}
+export function allowAquarium(extend,colliders){
+  const [x,z]=point([4.38,-4.3]);
+  colliders.push({name:"Aquarium plaza lamp",minX:x-.10,maxX:x+.10,minZ:z-.10,maxZ:z+.10});
+  const feet=rect(entranceStandX-.42,entranceStandX+.42,.26,.72).map(point);
+  colliders.push({name:'Aquarium entrance sign',minX:Math.min(...feet.map(p=>p[0])),maxX:Math.max(...feet.map(p=>p[0])),
+    minZ:Math.min(...feet.map(p=>p[1])),maxZ:Math.max(...feet.map(p=>p[1]))});
+  // A single axis-aligned box around the diagonal would also block the lanes.
+  const depthStart=mainFlight.start[1]+railReturn,depthEnd=mainFlight.end[1]-railReturn;
+  const segments=Math.ceil((depthStart-depthEnd)/.45);
+  const railPoint=i=>point([mainFlight.start[0],depthStart+(depthEnd-depthStart)*i/segments]);
+  for(let i=0;i<segments;i++){
+    const [x0,z0]=railPoint(i),[x1,z1]=railPoint(i+1);
+    colliders.push({name:'Aquarium stair divider',minX:Math.min(x0,x1)-.027,maxX:Math.max(x0,x1)+.027,
+      minZ:Math.min(z0,z1)-.027,maxZ:Math.max(z0,z1)+.027});
+  }
+  allowTopiary(point,colliders);
+  for(const ring of [...walk,...pier39PlazaWalks])allowFootprint(ring.map(point),extend,.095,.34);
+}
+
+function graphic(parent,frame,url,x0,x1,lo,hi,d,transparent=false){
+  const tex=new THREE.TextureLoader().load(url);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,hi-lo),new THREE.MeshStandardMaterial({
+    map:tex,transparent,depthWrite:!transparent,roughness:.73,emissive:'#243038',emissiveIntensity:.4,
+  }));
+  mesh.position.fromArray(frame.point((x0+x1)/2,(lo+hi)/2,d));
+  mesh.rotation.y=-Math.atan2(frame.tz,frame.tx);
+  parent.add(mesh);
+  return mesh;
+}
+
+// Sweep a rail section in its vertical plane. Keeping one ring at each bend
+// avoids seams where the sloping grip meets a level or downturned return.
+function railSweep(batch,mat,path,profile){
+  const centres=path.map(vertex=>new THREE.Vector3(...vertex));
+  const tangents=centres.slice(1).map((p,i)=>p.clone().sub(centres[i]).normalize());
+  const along=tangents[0];
+  const side=new THREE.Vector3(-along.z,0,along.x).normalize();
+  let previous;
+  for(const [i,centre] of centres.entries()){
+    const tangent=tangents[Math.max(0,i-1)].clone().add(tangents[Math.min(i,tangents.length-1)]).normalize();
+    const up=side.clone().cross(tangent).normalize();
+    const ring=profile.map(([x,y])=>centre.clone().addScaledVector(side,x).addScaledVector(up,y).toArray());
+    for(let j=0;j<ring.length;j++){
+      const k=(j+1)%ring.length;
+      if(previous)batch.quad(mat,previous[j],previous[k],ring[k],ring[j]);
+      if(j>0 && j<ring.length-1){
+        if(i===0)batch.triangle(mat,ring[0],ring[j],ring[k]);
+        if(i===centres.length-1)batch.triangle(mat,ring[0],ring[k],ring[j]);
+      }
+    }
+    previous=ring;
+  }
+}
+
+export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
+  buildPier39Entrance(batch,ground,wall,solid,parent,point,roads);
+  const w=wall(point([0,0]),point([1,0]));
+  const p=(x,y,d)=>w.point(x,y,d);
+  const floor=(ring,y,m)=>ground.floor(m,ring.map(point),y);
+  const white=solid('#e9e7e6'),blue=solid('#16577b'),trim=solid('#174462'),silver=solid('#cdd2cf',.40);
+  white.emissive.set('#696f72');
+  const ceiling=solid('#c9c6be'),glass=solid('#416072',.29),joint=solid('#b6b2ac');
+  const handrail=solid('#ac653e'),woodchips=solid('#ad8d68'),lawn=solid('#829160');
+  const plinth=solid('#adaea7'),tread=solid('#dbd9d2'),nosing=solid('#c6c7bf');
+  const grain=new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href);
+  grain.colorSpace=THREE.SRGBColorSpace;grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
+  grain.repeat.set(.31,.48);grain.anisotropy=8;
+  ceiling.map=grain;ceiling.userData.wallTiling=true;ceiling.userData.wallBasis=[w.tx,w.tz];
+  ceiling.emissive.set('#484947');
+  const aggregate=new THREE.TextureLoader().load(new URL('./textures/aquarium-stair-aggregate.webp',import.meta.url).href);
+  aggregate.colorSpace=THREE.SRGBColorSpace;aggregate.wrapS=aggregate.wrapT=THREE.RepeatWrapping;
+  aggregate.repeat.setScalar(1/1.08);aggregate.anisotropy=8;
+  plinth.map=aggregate;plinth.userData.wallTiling=true;plinth.userData.wallBasis=[w.tx-w.tz,w.tz+w.tx];
+  tread.map=aggregate;tread.userData.groundTiling=true;
+  const oak=solid('#e7a184',.42);
+  oak.map=new THREE.TextureLoader().load(new URL('./textures/ferry-seat-hardwood.webp',import.meta.url).href);
+  oak.map.colorSpace=THREE.SRGBColorSpace;oak.map.wrapS=oak.map.wrapT=THREE.RepeatWrapping;
+  oak.map.repeat.set(.58,.34);oak.map.anisotropy=4;
+  oak.userData.wallTiling=true;oak.userData.wallBasis=[w.tx-w.tz,w.tz+w.tx];
+  const capProfile=[[-.053,-.029],[.053,-.029],[.060,-.019],[.060,.017],
+    [.047,.030],[-.047,.030],[-.060,.017],[-.060,-.019]];
+  const gripProfile=Array.from({length:10},(_,i)=>[.023*Math.cos(i*Math.PI/5),.023*Math.sin(i*Math.PI/5)]);
+  const cap=(a,b)=>railSweep(batch,oak,[p(...a),p(...b)],capProfile);
+  const line=(m,a,b,width)=>beam(batch,m,p(...a),p(...b),width);
+  const paint=(text,x,y,d,width,height,color,serif=false)=>
+    facadeLettering(parent,w,text,x,y,d,width,height,color,serif?'Georgia, serif':'Arial, sans-serif');
+
+  // Fill the junction between the two branches traced in the previous park pass.
+  floor([[29,-46.5],[62,-76.8],[66,-72],[60,-31],[44.65,-20.3],[26.15,-39.9]],grade-.009,lawn);
+  floor(plan.play,grade-.005,woodchips);
+  const field=[[14.5,-40],[28,-41.4],[45.5,-21.1],[32.2,-9.3],[13,20.9],
+    [-.2,36.6],[-8.3,17.4],[-22.8,2.1],[-16,-15],[-25,-18],[-19,-29]];
+  floor(field,grade-.01,concrete);
+  // The return view looks inland across the Embarcadero and Beach Street.
+  // Opposite blocks follow mapped outlines. Window spacing and garage decks are estimated.
+  const streetEdge=offsetPath(plan.sidewalk,-3.1);
+  batch.floor(roads,[...streetEdge,[-48,134],[21,260],[137,160],[137,-18],[65,-22]].map(point),-.09);
+  batch.floor(concrete,[...offsetPath(plan.sidewalk,3.1),...streetEdge.toReversed()].map(point),grade-.025);
+  const trackMetal=solid('#6d7373',.36);
+  for(const alignment of plan.trackLines){
+    batch.strip(plinth,alignment.map(point),2.65,-.078);
+    for(const offset of [-.7175,.7175])batch.strip(trackMetal,offsetPath(alignment,offset).map(point),.064,-.065);
+  }
+  const blockWall=solid('#c7beb0'),shadeGlass=solid('#586775',.42),deckShadow=solid('#5e5d59');
+  for(const [index,block] of plan.viewBlocks.entries()){
+    batch.floor(blockWall,block.ring.map(point),block.height);
+    for(let i=0;i<block.ring.length;i++){
+      const a=block.ring[(i+1)%block.ring.length],b=block.ring[i],f=wall(point(a),point(b));
+      f.panel(blockWall,0,f.length,-.09,block.height);
+      const bays=Math.floor(f.length/(index===2?7.4:4.15));
+      for(let bay=0;bay<bays;bay++)for(let level=0;level<block.levels;level++){
+        const u=bay*f.length/bays+.24,h=level*block.height/block.levels;
+        // Draw on both sides of the polygon face, honoring either survey winding.
+        for(const depth of [-.022,.022])f.panel(index===2?deckShadow:shadeGlass,u,(bay+1)*f.length/bays-.24,h+.78,h+block.height/block.levels-.42,depth);
+      }
+    }
+  }
+  for(const [index,ring] of approaches.entries())floor(ring,grade+index*.001,concrete);
+
+  // Ground-floor volumes and the set-back shed above the cantilevered deck.
+  const ring=plan.footprint;
+  for(let i=0;i<ring.length;i++){
+    const frame=wall(point(ring[i]),point(ring[(i+1)%ring.length]));
+    // On the front deck the open colonnade projects ahead of the ground-floor
+    // wall. The surveyed perimeter follows the upper slab in these three bays.
+    if(i!==31 && i!==32 && i!==33 && i!==34)frame.panel(white,0,frame.length,grade,balcony-.24);
+    frame.box(ceiling,0,frame.length,balcony-.24,balcony,-.05,.055);
+  }
+  batch.floor(ceiling,ring.map(point),balcony);
+  const roofHeight=x=>12.73-.13*(x+3.3);
+  function roof(ring,height){
+    batch.floor(white,ring.map(point),(x,z)=>height((x-w.origin[0])*w.tx+(z-w.origin[1])*w.tz));
+    for(let i=0;i<ring.length;i++){
+      const a=ring[i],b=ring[(i+1)%ring.length],f=wall(point(a),point(b));
+      const left=height(a[0]),right=height(b[0]);
+      batch.quad(white,f.point(0,balcony,0),f.point(f.length,balcony,0),
+        f.point(f.length,right,0),f.point(0,left,0));
+      f.box(blue,-.025,.025,left-.14,left+.14,-.09,.09);
+      for(const offset of [-.10,.10])batch.quad(blue,f.point(0,left-.13,offset),f.point(f.length,right-.13,offset),
+        f.point(f.length,right+.12,offset),f.point(0,left+.12,offset));
+      batch.quad(blue,f.point(0,left+.12,-.10),f.point(f.length,right+.12,-.10),
+        f.point(f.length,right+.12,.10),f.point(0,left+.12,.10));
+    }
+  }
+  roof([[-3.30,-11.85],[-3.30,-40.70],[9,-38],[22,-26],[14.4,-12]],roofHeight);
+  roof([[-43,-31],[-42,-43],[-3.34,-40.69],[-3.34,-15.4],[-14.2,-15.4],[-29.4,-24]],
+    x=>9.52-.028*Math.abs(x+10));
+  // The blue-capped roof exhaust is visible behind the sign in the public plaza photos.
+  const [ventX,,ventZ]=p(1.6,0,-14.2),roofY=roofHeight(1.6);
+  turned(batch,trim,ventX,ventZ,[[roofY-.05,.29],[roofY+.41,.29],[roofY+.43,.39],[roofY+.50,.39],[roofY+.56,.10]],16);
+  // Narrow expansion joints and louvres in the high white facade.
+  for(let a=-2.5;a<14.4;a+=3.55)w.box(joint,a,a+.018,balcony,roofHeight(a)-.13,-11.99,-11.84);
+  for(const [x,y] of [[-2.1,10.46],[-.65,8.34],[13.0,9.88]]){
+    w.box(ceiling,x-.43,x+.43,y-.30,y+.30,-11.82,-11.75);
+    for(let k=0;k<5;k++)w.box(trim,x-.35,x+.35,y-.20+k*.092,y-.17+k*.092,-11.74,-11.71);
+  }
+  graphic(parent,w,new URL('./textures/aquarium-facade-sign.webp',import.meta.url).href,
+    .58,6.16,8.55,11.65,-11.68,true);
+  for(const [a,b] of [[3.3,4.7],[6.8,8.25],[12.8,14.2],[-10.2,-8.5]]){
+    const depth=a<0?-11.76:-11.71;
+    w.box(trim,a,b,balcony,balcony+2.05,depth-.055,depth);
+    w.panel(glass,a+.08,b-.08,balcony+.13,balcony+1.95,depth+.012);
+    w.box(silver,(a+b)/2-.018,(a+b)/2+.018,balcony+.1,balcony+1.98,depth+.014,depth+.035);
+  }
+  const tile=solid('#214865'),darkGlass=solid('#294451',.30);
+  const shade=solid('#a5a6a3'),recess=solid('#868c8a');
+  w.box(shade,-14.25,-6.20,grade,balcony,-12.28,-11.82);
+
+  const returnWall=wall(point([-23.55,-11.64]),point([-14.24,-11.85]));
+  returnWall.panel(recess,0,returnWall.length,grade,balcony);
+  w.box(ceiling,-13.8,-6.3,balcony-.60,balcony-.31,-6.9,-6.68);
+  w.box(tile,-14.1,-6.26,grade,1.71,-11.82,-11.76);
+  for(const x of [-12.70,-8.40]){
+    w.box(trim,x-.51,x+.51,grade,2.24,-11.74,-11.67);
+    w.panel(darkGlass,x-.43,x+.43,.18,2.14,-11.65);
+    w.box(silver,x+.29,x+.32,.91,1.22,-11.64,-11.57);
+  }
+  for(const x of [-12.4,-10.85,-9.25,-7.62]){
+    w.box(trim,x-.38,x+.38,3.73,4.78,-11.80,-11.73);
+    w.panel(glass,x-.33,x+.33,3.80,4.72,-11.72);
+  }
+  for(let x=-13.96;x<-6.25;x+=.30)w.panel(joint,x,x+.009,.12,1.7,-11.74);
+  graphic(parent,w,new URL('./textures/aquarium-facade-sign.webp',import.meta.url).href,
+    -11.55,-9.5,2.20,3.34,-11.70,true);
+  // The blue shed awning runs up to the high wall, with the west end
+  // receding around the balcony. Heights and projection are photo estimates.
+  const awning=solid('#2868ac'),awningSeat=solid('#67869e'),bracket=solid('#455663');
+  const canopySections=[
+    {x:-20.4,d:-16.15,high:8.63},{x:-13.35,d:-11.87,high:9.07},
+    {x:-3.32,d:-11.87,high:9.78},
+  ];
+  for(let i=1;i<canopySections.length;i++){
+    const a=canopySections[i-1],b=canopySections[i];
+    const span=wall(point([a.x,a.d]),point([b.x,b.d]));
+    const at=(t,drop,depth)=>span.point(t*span.length,a.high+(b.high-a.high)*t-drop,depth);
+    batch.quad(white,span.point(0,balcony,-.02),span.point(span.length,balcony,-.02),
+      at(1,-.06,-.02),at(0,-.06,-.02));
+    batch.quad(awning,at(0,.28,0),at(1,.28,0),at(1,1.04,1.62),at(0,1.04,1.62));
+    batch.quad(awning,at(0,1.04,1.62),at(1,1.04,1.62),at(1,1.27,1.62),at(0,1.27,1.62));
+    batch.quad(white,at(0,-.06,-.04),at(1,-.06,-.04),at(1,.28,0),at(0,.28,0));
+    beam(batch,trim,at(0,-.06,.02),at(1,-.06,.02),.075);
+    beam(batch,awningSeat,at(0,1.27,1.61),at(1,1.27,1.61),.035);
+    const bays=Math.ceil(span.length/2.15);
+    for(let j=0;j<bays;j++){
+      const t=j/bays+.035;
+      beam(batch,bracket,at(t,1.80,0),at(t,1.08,1.60),.045);
+      beam(batch,bracket,at(t,.27,0),at(t,1.08,1.60),.042);
+    }
+  }
+  paint('Elevator',-9.35,7.91,-11.70,1.08,.20,'#445661');
+  for(const [x,depth] of [[-13.30,-11.85],[-5.55,-11.85]]){
+    w.box(trim,x-.48,x+.48,balcony,balcony+2.03,depth-.03,depth+.06);
+    w.panel(glass,x-.43,x+.43,balcony+.13,balcony+1.93,depth+.074);
+  }
+  const mural=new URL('./textures/aquarium-whale-mural.webp',import.meta.url).href;
+  const jelly=new URL('./textures/aquarium-jelly-windows.webp',import.meta.url).href;
+  graphic(parent,w,mural,-5.40,2.04,2.60,6.63,-8.70);
+  w.box(white,2.04,13.8,4.7,balcony-.24,-11.82,-8.82);
+  // The graphic is printed continuously behind the blue sash. Preserve
+  // some daylight on the amber bells even under the balcony soffit.
+  const print=graphic(parent,w,jelly,2.16,12.50,.22,3.04,-8.75);
+  print.material.emissiveMap=print.material.map;
+  print.material.emissive.set('#c7d7e6');
+  print.material.emissiveIntensity=.36;
+  print.material.roughness=.39;
+  for(let a=2.16;a<=12.51;a+=1.715)w.box(trim,a-.041,a+.041,.16,3.1,-8.78,-8.68);
+  for(const h of [.18,1.35,2.38,3.06]){
+    w.box(trim,2.12,12.54,h,h+.067,-8.77,-8.64);
+    w.box(darkGlass,2.16,12.50,h-.011,h,-8.75,-8.68);
+  }
+  w.box(ceiling,-14,-6.16,balcony-.32,balcony,-11.82,-5.56);
+  w.box(trim,-14,-6.16,balcony-.055,balcony+.018,-5.58,-5.51);
+
+  function rail(a,b,height=1.04){
+    const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/.145));
+    for(let i=0;i<=n;i++){
+      const t=i/n,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,d=a[2]+(b[2]-a[2])*t;
+      line(blue,[x,y,d],[x,y+height,d],i%7===0?.049:.022);
+    }
+    line(blue,[a[0],a[1]+.12,a[2]],[b[0],b[1]+.12,b[2]],.043);
+    cap([a[0],a[1]+height,a[2]],[b[0],b[1]+height,b[2]]);
+  }
+  for(const [a,b] of [[-14,-6.23],[1.92,13.7]]){
+    const edge=a>0?-8.76:-5.54;
+    if(a>0)w.box(ceiling,a,b,balcony-.34,balcony,-11.82,edge);
+    rail([a,balcony,edge],[b,balcony,edge]);
+  }
+  // A short level section breaks the upper flight. The blue stringers
+  // remain visible below its exposed pale concrete treads and landing.
+  w.box(ceiling,-4.11,-3.19,halfLanding-.23,halfLanding,-8.78,-5.58);
+  w.box(ceiling,-1.45,1.90,landing-.24,landing,-8.80,-5.34);
+  rail([-1.38,landing,-5.58],[-1.875,landing,-5.40]);
+  rail([1.88,landing,-5.40],[1.88,landing,-8.78]);
+  for(const depth of [-8.78,-5.58]){
+    rail([-4.11,halfLanding,depth],[-3.19,halfLanding,depth]);
+    line(blue,[-4.11,halfLanding-.25,depth],[-3.19,halfLanding-.25,depth],.135);
+  }
+  // Paired steel stringers follow both upper flights and carry through the
+  // level landing. Flange, web and bearing dimensions are photo estimates.
+  const upper=flights.filter(f=>f.suspended);
+  const joints=upper.flatMap(f=>[[f.start[0],f.base],[f.end[0],f.top]]);
+  joints.unshift([joints[0][0]+.22,joints[0][1]]);
+  joints.push([joints.at(-1)[0]-.22,joints.at(-1)[1]]);
+  const flange=.11,web=.049;
+  const section=[[-flange,-.135],[flange,-.135],[flange,-.159],[web,-.159],[web,-.377],
+    [flange,-.377],[flange,-.402],[-flange,-.402],[-flange,-.377],[-web,-.377],[-web,-.159],[-flange,-.159]];
+  for(const side of [-1,1]){
+    const depth=upper[0].start[1]+side*upper[0].width*.35;
+    let previous;
+    for(const [i,[x,h]] of joints.entries()){
+      const ring=section.map(([offset,y])=>p(x,h+y,depth+offset));
+      if(previous){
+        for(let j=0;j<ring.length;j++){
+          const k=(j+1)%ring.length;
+          batch.quad(blue,previous[j],previous[k],ring[k],ring[j]);
+        }
+      }
+      if(i===0 || i===joints.length-1){
+        for(const [a,b,c,d] of [[0,1,2,11],[10,3,4,9],[8,5,6,7]])batch.quad(blue,ring[a],ring[b],ring[c],ring[d]);
+      }
+      previous=ring;
+    }
+  }
+  for(const {start,end,count,width,base,top,suspended} of flights){
+    const [x,d]=start,dx=end[0]-x,dd=end[1]-d,len=Math.hypot(dx,dd);
+    const nx=-dd/len,nz=dx/len;
+    const edge=(t,side)=>[x+dx*t+side*nx*width/2,d+dd*t+side*nz*width/2];
+    for(let i=0;i<count;i++){
+      const lo=base+(top-base)*i/count,hi=base+(top-base)*(i+1)/count;
+      const near=i/count,far=(i+1)/count,A=edge(near,-1),B=edge(near,1);
+      floor([A,B,edge(far,1),edge(far,-1)],hi,tread);
+      const v=(q,y)=>p(q[0],y,q[1]);
+      const lip=.026/len,frontLeft=edge(near-lip,-1),frontRight=edge(near-lip,1);
+      batch.quad(nosing,v(A,hi),v(B,hi),v(frontRight,hi-.010),v(frontLeft,hi-.010));
+      batch.quad(plinth,v(frontLeft,hi-.010),v(frontRight,hi-.010),v(frontRight,hi-.044),v(frontLeft,hi-.044));
+      batch.quad(ceiling,v(frontLeft,hi-.044),v(frontRight,hi-.044),v(B,hi-.044),v(A,hi-.044));
+      // The upper flights are individual precast treads. Their back and
+      // underside are visible from the plaza between the two steel stringers.
+      const bottom=suspended?hi-.13:lo;
+      batch.quad(plinth,v(A,bottom),v(B,bottom),v(B,hi-.044),v(A,hi-.044));
+      for(const side of [-1,1]){
+        const nearPt=edge(near,side),farPt=edge(far,side),sideBase=suspended?bottom:base-.10;
+        batch.quad(plinth,v(nearPt,sideBase),v(farPt,sideBase),v(farPt,hi),v(nearPt,hi));
+        const lipPt=edge(near-lip,side);
+        batch.quad(plinth,v(nearPt,hi),v(lipPt,hi-.010),v(lipPt,hi-.044),v(nearPt,hi-.044));
+      }
+      if(suspended){
+        const C=edge(far,1),D=edge(far,-1);
+        batch.quad(plinth,v(C,bottom),v(D,bottom),v(D,hi),v(C,hi));
+        batch.quad(ceiling,v(A,bottom),v(D,bottom),v(C,bottom),v(B,bottom));
+        for(const side of [-.70,.70]){
+          // Folded steel seats carry the horizontal tread onto the sloping web.
+          const a=edge(near,side-.055),b=edge(near,side+.055);
+          const c=edge(far,side+.055),d=edge(far,side-.055);
+          const low=lo-.135;
+          batch.quad(blue,v(a,low),v(a,bottom),v(d,bottom),v(d,hi-.135));
+          batch.quad(blue,v(b,low),v(b,bottom),v(c,bottom),v(c,hi-.135));
+          batch.quad(blue,v(a,low),v(b,low),v(b,bottom),v(a,bottom));
+        }
+      }
+    }
+    for(const side of [-1,1]){
+      const a=edge(0,side),b=edge(1,side);
+      if(suspended){
+        rail([a[0],base,a[1]],[b[0],top,b[1]]);
+      }else{
+        stairRail(a,b,base,top,count,count===15);
+      }
+    }
+    if(count===15)stairRail(start,end,base,top,count,false,true);
+  }
+
+  // A tubular return extends on the level past each slope. The outside
+  // rails of the main flight also have varnished timber caps and blue infill.
+  function stairRail(a,b,base,top,countForRail,timber,centre=false){
+    const run=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    const along=(t,h)=>[a[0]+t*(b[0]-a[0]),h,a[1]+t*(b[1]-a[1])];
+    const overhang=railReturn/run;
+    const heights=[base,top];
+    const metal=timber?blue:silver;
+    if(timber){
+      cap(along(-.035/run,base+.972),along(1+.035/run,top+.972));
+      line(blue,along(0,base+.912),along(1,top+.912),.043);
+    }else{
+      const path=[along(-overhang,base+.94),along(-.028/run,base+.94),along(.028/run,base+.95),
+        along(1-.028/run,top+.93),along(1+.028/run,top+.94),along(1+overhang,top+.94)];
+      railSweep(batch,silver,path.map(q=>p(...q)),gripProfile);
+    }
+    for(const end of [0,1]){
+      const dir=end===0?-1:1,h=heights[end]+(timber?.90:.94),t=end+dir*overhang;
+      if(centre){
+        const q=along(t,heights[end]);
+        const height=end===0?entry:landing;
+        const [x,,z]=p(...q);
+        turned(batch,blue,x,z,[[height,.056],[height+.018,.056],[height+.024,.025],[h,.025]],12);
+      }else{
+        const path=[];
+        if(timber)path.push(along(end,h));
+        path.push(along(t,h));
+        for(let i=1;i<=6;i++){
+          const angle=Math.PI*i/6;
+          path.push(along(t+dir*.085*Math.sin(angle)/run,h-.085*(1-Math.cos(angle))));
+        }
+        path.push(along(end,h-.17));
+        railSweep(batch,metal,path.map(q=>p(...q)),gripProfile);
+      }
+    }
+    const bays=Math.ceil(run/1.38);
+    for(let i=0;i<=bays;i++){
+      if(centre && (i===0 || i===bays))continue;
+      const t=i/bays,h=base+t*(top-base);
+      const [x,,z]=p(...along(t,h));
+      const step=Math.min(1,(Math.floor(t*countForRail)+1)/countForRail);
+      const foot=base+step*(top-base);
+      turned(batch,blue,x,z,[[foot,.057],[foot+.017,.057],[foot+.023,.024],[h+.94,.024]],12);
+    }
+    if(timber){
+      line(blue,along(0,base+.18),along(1,top+.18),.044);
+      const pickets=Math.ceil(run/.15);
+      for(let i=1;i<pickets;i++){
+        const t=i/pickets,h=base+t*(top-base);
+        line(blue,along(t,h+.18),along(t,h+.91),.025);
+      }
+    }
+  }
+  for(const {ring,height} of landings)floor(ring,height,tread);
+
+  for(const [x,d] of [[-12.5,-6.33],[-7.6,-6.4],[12.7,-9.12]]){
+    const [a,,b]=p(x,grade,d);turned(batch,ceiling,a,b,[[grade,.22],[balcony-.26,.22]],14);
+  }
+  // The long street-facing return has a second run of blue-framed shop windows.
+  const side=wall(point(ring[28]),point(ring[25])),span=side.length;
+  side.box(ceiling,0,span,6.16,6.48,-.12,1.10);
+  side.box(blue,0,span,6.49,6.54,1.03,1.09);
+  side.box(handrail,0,span,7.44,7.51,1.03,1.09);
+  for(let i=.08;i<span;i+=.19)side.box(blue,i-.011,i+.011,6.53,7.44,1.04,1.07);
+  side.box(white,.25,span-.25,.08,6.16,.08,.20);
+  const bays=6,step=(span-.92)/bays;
+  for(let i=0;i<bays;i++){
+    const a=.46+i*step,b=a+step;
+    side.box(trim,a,b,.16,2.72,.21,.27);
+    side.panel(glass,a+.07,b-.07,.28,2.62,.28);
+    side.box(blue,(a+b)/2-.026,(a+b)/2+.026,.24,2.67,.285,.306);
+    side.box(trim,a,b,4.45,5.39,.21,.26);
+    side.panel(glass,a+.09,b-.09,4.54,5.30,.27);
+  }
+  facadeLettering(parent,side,'AQUARIUM OF THE BAY',span*.49,3.64,.291,9.4,.74,'#1c6693','Georgia, serif');
+  const lamp=solid('#305b70'),opal=solid('#e3ddbd',.55);
+  const [lx,,lz]=p(4.38,grade,-4.3);
+  turned(batch,lamp,lx,lz,[[grade,.135],[.33,.116],[.43,.082],[5.93,.059],[6.04,.13]],16);
+  const ferrule=solid('#b49a68',.45);
+  turned(batch,ferrule,lx,lz,[[5.97,.096],[6.00,.137],[6.04,.134],[6.075,.103]],16);
+  turned(batch,opal,lx,lz,[[6.065,.102],[6.13,.155],[6.33,.20],[6.47,.172],[6.53,.127],[6.57,.075]],20);
+  turned(batch,ferrule,lx,lz,[[6.55,.100],[6.58,.077],[6.61,.044],[6.68,.029],[6.72,.008]],12);
+  const banner=solid('#14739b');
+  w.box(banner,2.60,3.90,3.56,5.68,-8.72,-8.64);
+  for(const x of [2.72,3.78])line(trim,[x,5.68,-8.68],[x,balcony+.36,-8.76],.035);
+  graphic(parent,w,new URL('./textures/aquarium-entry-banner.webp',import.meta.url).href,
+    2.60,3.90,3.56,5.68,-8.633);
+  for(const y of [3.56,5.68])w.box(silver,2.58,3.92,y-.014,y+.014,-8.72,-8.635);
+  const sign=entranceStandX;
+  w.box(silver,sign-.42,sign+.42,entry+.25,entry+1.83,.65,.72);
+  w.box(banner,sign-.37,sign+.37,entry+.32,entry+1.76,.716,.733);
+  for(const x of [sign-.37,sign+.37]){
+    line(silver,[x,entry,.67],[x,entry+.32,.67],.033);
+    line(silver,[x,entry,.26],[x,entry+1.64,.67],.033);
+  }
+  graphic(parent,w,new URL('./textures/aquarium-entry-stand.webp',import.meta.url).href,
+    sign-.37,sign+.37,entry+.32,entry+1.76,.739);
+  for(const u of [sign-.37,sign+.37]){
+    w.box(silver,u-.035,u+.035,entry,entry+.029,.22,.77);
+    w.box(trim,u-.027,u+.027,entry+1.59,entry+1.63,.56,.745);
+  }
+  // Painted steel flagpoles and fabric in shallow folds along the balcony.
+  const flagX=-2.74;
+  line(silver,[flagX,balcony,-10.82],[flagX,17.85,-10.82],.069);
+  const red=solid('#ac4047'),navy=solid('#213e65');
+  for(let stripe=0;stripe<13;stripe++)for(let i=0;i<8;i++){
+    const fp=(j,k)=>p(flagX+j*.19,17.74-k*.071-j*.043,-10.82+Math.sin(j*.99)*.11);
+    batch.quad(stripe<7 && i<3?navy:stripe%2?white:red,fp(i,stripe),fp(i+1,stripe),fp(i+1,stripe+1),fp(i,stripe+1));
+  }
+  // Plaza flags hang in long folds with only the fly edge catching the breeze.
+  for(const [i,x] of [-16.1,-11.96,-6.18,6.83,13.0].entries()){
+    const d=x>0?-8.83:x< -14?-7.1:-5.65,h=balcony+5.42+(i===2?.61:0);
+    line(silver,[x,balcony-.15,d],[x,h,d],.062);
+    const cloth=i===3?solid('#c2dbe1'):white;
+    const flagPoint=(u,v)=>p(x+u*(.16+.25*Math.sin(v*2.8))+.10*v,
+      h-.10-.28*u-(1.60+.63*u)*v,d+.18*u*Math.sin(v*5+i)+.095*Math.sin(u*7-v*2));
+    for(let row=0;row<6;row++)for(let col=0;col<4;col++){
+      const u=col/4,v=row/6;
+      batch.quad(cloth,flagPoint(u,v),flagPoint(u+.25,v),flagPoint(u+.25,v+1/6),flagPoint(u,v+1/6));
+    }
+  }
+}
