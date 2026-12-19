@@ -18,12 +18,14 @@ function foliage(detail) {
   const p = g.attributes.position, colors = [];
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const k = 1 + 0.14 * Math.sin(13 * x + 19 * y - 7 * z);
+    const k = 1 + 0.1 * Math.sin(13 * x + 19 * y - 7 * z);
     p.setXYZ(i, x * k, y * k, z * k);
-    const light = 0.87 + 0.34 * y + 0.65 * (k - 1);
+    const light = 0.85 + 0.52 * y + 0.65 * (k - 1);
     colors.push(light * (1 + y * 0.13), light, light * (1 - y * 0.13));
   }
-  g.computeVertexNormals();
+  // Smooth light over the leaf clusters while keeping the outline irregular.
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from(p.array), 3));
+  g.normalizeNormals();
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   return g;
 }
@@ -35,7 +37,7 @@ function foliage(detail) {
  * `trees`: [{ id, at: [x, z] }] (plan.js). Each is a little taller or shorter and turned by its id,
  * the same every time. Returns the group to add, and `colliders` (the trunks).
  */
-export function buildTrees(trees, groundAt = () => 0) {
+export function buildTrees(trees, groundAt, shadows) {
   const group = new THREE.Group();
   group.name = 'trees';
   const colliders = [];
@@ -50,6 +52,7 @@ export function buildTrees(trees, groundAt = () => 0) {
     const k = (Math.imul(id ^ (id >>> 13), 2246822519) >>> 0) / 4294967296;
     const base = groundAt(x, z);
     const trunk = (2.8 + 1.2 * k) * size;
+    shadows.disc(x, base, z, 0.32 * size, 3.4 * size, 0.54);
     const crown = (2.6 + 1.2 * k) * size * (spreading ? 1.14 : 1);
     q.setFromAxisAngle(up, k * Math.PI * 2);
     trunks.setMatrixAt(i, m.compose(new THREE.Vector3(x, base + trunk / 2, z), q, new THREE.Vector3(size, trunk, size)));
@@ -62,7 +65,7 @@ export function buildTrees(trees, groundAt = () => 0) {
       const mesh = j ? lobes : crowns;
       const index = j ? 4 * i + j - 1 : i;
       mesh.setMatrixAt(index, m.compose(pos, q, new THREE.Vector3(spread * 1.08, spread * (spreading ? 0.56 : 0.84), spread)));
-      mesh.setColorAt(index, new THREE.Color(0.73 + k * 0.52, 0.8 + k * 0.35, 0.83 - k * 0.23).multiplyScalar(j ? 0.83 : 1.18));
+      mesh.setColorAt(index, new THREE.Color(0.65 + k * 0.52, 0.84 + k * 0.32, 1.06 - k * 0.36).multiplyScalar(j ? 0.86 : 1.16));
     }
     colliders.push({ minX: x - 0.22, maxX: x + 0.22, minZ: z - 0.22, maxZ: z + 0.22, name: 'tree' });
   });

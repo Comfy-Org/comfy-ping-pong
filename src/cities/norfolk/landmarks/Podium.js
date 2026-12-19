@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { within, strips } from '../plan.js';
-import { coping, concreteDeep, ribbed } from '../materials.js';
+import { coping, concreteDeep, ribbed, bronze } from '../materials.js';
 import { Parts } from './parts.js';
 
 // The fixed cameras, arena and start are relative to the plaza (y = 0).
@@ -27,11 +27,11 @@ function flight(bottom, top, width) {
   return { top, u, v, at, steps, width, end, turn: Math.atan2(u, v) };
 }
 
-export function buildPodium(plaza, paths, hall) {
+export function buildPodium(plaza, paths, hall, shadows) {
   const group = new THREE.Group();
   group.name = 'Scope podium';
   const flights = [], colliders = [];
-  const walls = new Parts(), cap = new Parts(), stair = new Parts();
+  const rails = new Parts(), walls = new Parts(), cap = new Parts(), stair = new Parts();
   const onRim = (p) => plaza.ring.some(([x, z]) => Math.hypot(x - p[0], z - p[1]) < 0.2);
   for (const path of paths) {
     if (path.kind !== 'steps') continue;
@@ -41,8 +41,12 @@ export function buildPodium(plaza, paths, hall) {
     const width = top[1] > 90 ? 10 : top[0] < -60 && top[1] > 0 ? 20 : 4;
     const f = flight(bottom, top, width);
     flights.push(f);
+    const [bx, bz] = f.at(f.end);
+    shadows.pad(bx, STREET, bz, width, 0.08, f.turn, 0.9, 0.48);
     for (const { start, end, y } of f.steps) {
       const [x, z] = f.at((start + end) / 2);
+      const [rx, rz] = f.at(start);
+      if (start) shadows.pad(rx, y, rz, width, 0.06, f.turn, 0.35, 0.44);
       stair.box(width, y - STREET, end - start, x, STREET, z, f.turn);
       cap.box(width, 0.043, 0.07, ...stepEdge(f, end, y), f.turn);
     }
@@ -53,6 +57,21 @@ export function buildPodium(plaza, paths, hall) {
       for (const { start, end, y } of f.steps) {
         const [x, z] = f.at((start + end) / 2, offset);
         walls.box(0.44, y - STREET + 0.28, end - start, x, STREET, z, f.turn);
+      }
+      // Follow the actual landings with a continuous bronze handrail.
+      let previous;
+      for (let j = 0; j < f.steps.length; j++) {
+        const { start, end, y } = f.steps[j];
+        const t = (start + end) / 2;
+        const [x, z] = f.at(t, offset);
+        if (j % 2 === 0) rails.box(0.085, 0.78, 0.085, x, y + 0.24, z, f.turn);
+        if (previous !== undefined) {
+          const run = t - previous;
+          const [cx, cz] = f.at(t - run / 2, offset);
+          const segment = new THREE.BoxGeometry(0.1, 0.09, Math.hypot(run, RISE) + 0.02);
+          rails.add(segment.rotateX(Math.atan2(RISE, run)), cx, y + 1.01 + RISE / 2, cz, f.turn);
+        }
+        previous = t;
       }
       const sideWall = [f.at(0, offset - 0.22), f.at(f.end, offset - 0.22), f.at(f.end, offset + 0.22), f.at(0, offset + 0.22)];
       colliders.push(...strips(sideWall, { step: 0.55 }));
@@ -79,6 +98,7 @@ export function buildPodium(plaza, paths, hall) {
       return gap;
     };
     const [x, z] = point(len / 2, -0.1);
+    shadows.pad(x, STREET, z, len, 0.23, turn, 2.4, 0.57);
     walls.box(len + 0.06, -STREET, 0.23, x, STREET, z, turn);
     const first = opening(a), last = len - opening(b);
     if (last <= first) continue;
@@ -88,7 +108,7 @@ export function buildPodium(plaza, paths, hall) {
     const edge = [point(first, -0.24), point(last, -0.24), point(last, 0.24), point(first, 0.24)];
     colliders.push(...strips(edge, { step: 0.8 }));
   }
-  group.add(walls.mesh(ribbed(), 'Plaza retaining walls'), cap.mesh(coping(), 'Podium coping'), stair.mesh(concreteDeep(), 'Plaza stairs'));
+  group.add(rails.mesh(bronze(), 'Podium handrails'), walls.mesh(ribbed(), 'Plaza retaining walls'), cap.mesh(coping(), 'Podium coping'), stair.mesh(concreteDeep(), 'Plaza stairs'));
 
   const { minX, maxX, minZ, maxZ } = plaza.box;
   function groundAt(x, z) {

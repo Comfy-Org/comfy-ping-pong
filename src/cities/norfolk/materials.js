@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+// Shared vertex-alpha gradients on pavement below the structures.
+export { groundShade } from '../../world/Materials.js';
 import { standard, shared, phong, basic } from '../../world/Materials.js';
 
 /**
@@ -163,14 +165,42 @@ export function ribbed() {
 
 // What grows.
 export const bark = () => standard({ color: '#6d5a48', roughness: 0.95 }, 'instanced');
-export const leaf = () => standard({ color: '#6f9460', roughness: 0.95, flatShading: true, vertexColors: true }, 'instanced');
+// Overlapping sprays of leaves break up both the silhouette and the
+// light on the crown. Wrap clusters over the UV seam before mipmapping.
+let canopy;
+export function leaf() {
+  if (!canopy) {
+    canopy = canvasMap(512, 256, (g, w, h) => {
+      let seed = 701;
+      const random = () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296;
+      const tints = ['#527647', '#628b51', '#4a7845', '#74954d', '#3a653f'];
+      for (let i = 0; i < 520; i++) {
+        const x = random() * w, y = random() * h;
+        const tint = tints[Math.floor(random() * tints.length)];
+        for (let j = 0; j < 26; j++) {
+          const angle = random() * Math.PI * 2, radius = random() * 18;
+          const px = x + Math.cos(angle) * radius, py = y + Math.sin(angle) * radius;
+          g.fillStyle = j < 18 ? tint : py > y ? '#325435' : '#89ab57';
+          const length = 2 + random() * 4;
+          for (const u of [px, px + (px < w / 2 ? w : -w)]) {
+            g.beginPath();
+            g.ellipse(u, py, length, length * 0.55, angle, 0, 2 * Math.PI);
+            g.fill();
+          }
+        }
+      }
+    });
+    canopy.wrapS = THREE.RepeatWrapping;
+  }
+  return standard({ map: canopy, alphaTest: 0.44, roughness: 1, vertexColors: true }, 'instanced');
+}
 
 /** Recesses between the roof slabs, dark granite at the waterline and the feet of piers. */
 export const granite = () => standard({ color: '#555657', roughness: 0.78 });
 /** Bronze anodized sections around the glazing and entrance doors. */
-export const bronze = () => standard({ color: '#736355', roughness: 0.46, metalness: 0.25 });
+export const bronze = () => standard({ color: '#8a7152', roughness: 0.46, metalness: 0.25 });
 /** The warm light behind the foyer's transoms. */
-export const foyerLight = () => basic({ color: '#ffdfa1' });
+export const foyerLight = () => basic({ color: '#ffe8a6' });
 /** Light travertine screens at the ends of Chrysler Hall's glass walls. */
 let veining;
 export function travertine() {
@@ -220,8 +250,8 @@ export function glazing(hall, envMap = null) {
   }
   const map = windowMap;
   // Behind the Hall glass is a full-height foyer, lit by pendant clusters.
-  if (hall) return phong({ map, transparent: true, color: '#414e72', opacity: 0.8, depthWrite: false, specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.18 });
-  return phong({ map, color: '#59483e', emissiveMap: map, emissive: '#261f19', specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.14 });
+  if (hall) return phong({ map, transparent: true, color: '#354c76', opacity: 0.83, depthWrite: false, specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.135 });
+  return phong({ map, color: '#352f2d', emissiveMap: map, emissive: '#261f19', specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.095 });
 }
 
 /** Spaced capitals on the Hall fascia and over Scope's entrances. */
@@ -256,7 +286,7 @@ export function spray() {
     g.fillStyle = fade;
     g.fillRect(0, 0, 32, 32);
   });
-  return shared(THREE.PointsMaterial, { map: mist, color: '#efffff', size: 0.28, opacity: 0.67, transparent: true, depthWrite: false }, 'points');
+  return shared(THREE.PointsMaterial, { map: mist, color: '#efffff', size: 0.37, opacity: 0.49, transparent: true, depthWrite: false }, 'points');
 }
 
 /** Small crossing waves. The UVs of the water plane move over this repeating
@@ -280,7 +310,7 @@ export function pool(envMap = null) {
     waves.generateMipmaps = true;
     waves.needsUpdate = true;
   }
-  return phong({ color: '#135e84', specular: '#acd9dc', shininess: 95, normalMap: waves, normalScale: new THREE.Vector2(0.21, 0.21), envMap, combine: THREE.MixOperation, reflectivity: 0.2 });
+  return phong({ color: '#07547b', specular: '#b7eeff', shininess: 125, normalMap: waves, normalScale: new THREE.Vector2(0.34, 0.34), envMap, combine: THREE.MixOperation, reflectivity: 0.14 });
 }
 
 /** Vertex colours on the blocks facing the plaza. */
@@ -294,6 +324,14 @@ export const FRONTAGE = {
   // Reflected sky at the heads of panes and warm light on the ground floor.
   sky: '#90acb7',
   shop: '#cfab7b',
+  // Slate, warm masonry and blue-green window glass on Freemason Street.
+  slate: '#394551',
+  stone: '#bc9b84',
+  lancet: '#385563',
+  // Bodywork, tires and windscreens in the lots and on the garage deck.
+  paint: ['#e8e3db', '#a2acb4', '#384653', '#9d4840', '#597691', '#d2cebe', '#333a41'],
+  tires: '#26282b',
+  glass: '#3f5362',
   // Granby storefront fascias and the projecting theatre marquee.
   awnings: ['#8d4141', '#296561', '#3c4f61', '#ac6339'],
   masonry: ['#a06451', '#b9876e', '#83564a', '#dab992', '#c8bba8'],
@@ -319,3 +357,64 @@ export const hedge = () => standard({ color: '#789351', roughness: 1, flatShadin
 export const globe = () => standard({ color: '#fffaf0', emissive: '#a9a28d', roughness: 0.47 });
 /** Aluminium flagstaffs on the south side of the pool. */
 export const aluminium = () => standard({ color: '#dbd7cd', roughness: 0.54, metalness: 0.18 });
+
+/** Screen-printed wayfinding banners hung inside the arena's concrete forks.
+ * The graphic is drawn from the dome's own profile and radial structure. */
+let banner;
+export function arenaBanner() {
+  banner ??= canvasMap(256, 768, (g, w, h) => {
+    g.fillStyle = '#123248';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#21888e';
+    for (let i = -2; i < 5; i++) {
+      g.beginPath();
+      g.moveTo(0, i * 196);
+      g.lineTo(w, i * 196 + 196);
+      g.lineTo(w, i * 196 + 230);
+      g.lineTo(0, i * 196 + 34);
+      g.fill();
+    }
+    g.fillStyle = '#123248';
+    g.fillRect(0, 120, w, 440);
+    g.fillStyle = '#f3bc68';
+    g.textAlign = 'center';
+    g.font = 'bold 40px sans-serif';
+    g.fillText('NORFOLK', 128, 218);
+    g.beginPath();
+    g.ellipse(128, 365, 94, 67, 0, Math.PI, 2 * Math.PI);
+    g.fill();
+    g.lineWidth = 10;
+    g.strokeStyle = '#fff2d7';
+    for (let i = 0; i < 5; i++) {
+      g.beginPath();
+      g.moveTo(28 + i * 40, 374);
+      g.lineTo(48 + i * 40, 422);
+      g.lineTo(68 + i * 40, 374);
+      g.stroke();
+    }
+    g.fillStyle = '#fff2d7';
+    g.font = 'bold 56px sans-serif';
+    g.fillText('SCOPE', 128, 512);
+  });
+  return standard({ map: banner, roughness: 0.8, emissiveMap: banner, emissive: '#686868' });
+}
+
+/** Coloured fabric at the pool, shaded on both faces as it billows. */
+export const flagColors = ['#177e94', '#309fad', '#e6a344', '#c45539', '#f2d696'];
+export const flagCloth = () => standard({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
+
+/** Aeration where the jets hit, tapering into clear water around the edges. */
+let froth;
+export function aeration() {
+  froth ??= canvasMap(128, 128, (g) => {
+    const fade = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    fade.addColorStop(0, '#e8fffffb');
+    fade.addColorStop(0.16, '#b2fbffe6');
+    fade.addColorStop(0.44, '#50cee88c');
+    fade.addColorStop(1, '#1093d400');
+    g.fillStyle = fade;
+    g.fillRect(0, 0, 128, 128);
+    grain(g, 128, 128, 76);
+  });
+  return basic({ map: froth, depthWrite: false, transparent: true, opacity: 0.82 });
+}

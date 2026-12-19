@@ -70,7 +70,7 @@ export function boulevards(plan, plaza) {
   const crossings = paths.filter((s) => s.road.kind === 'crossing');
   const lots = plan.areas.filter((a) => a.kind === 'parking');
   const streets = roads.filter((s) => s.road.kind !== 'service').concat(crossings);
-  const trees = [];
+  const trees = [], bays = [];
   const nearBuilding = (x, z) => plan.buildings.some(({ box, ring }) => {
     if (x < box.minX - 3 || x > box.maxX + 3 || z < box.minZ - 3 || z > box.maxZ + 3) return false;
     return within(ring, x, z) || [-2.4, 2.4].some((dx) => [-2.4, 2.4].some((dz) => within(ring, x + dx, z + dz)));
@@ -98,7 +98,27 @@ export function boulevards(plan, plaza) {
     if (road.service === 'parking_aisle' && length > 18) {
       for (const side of [-1, 1]) for (let t = 4; t < length - 4; t += 2.8) {
         const a = at(t, side * 3.15), b = at(t, side * 7.9);
-        if (lots.some((lot) => within(lot.ring, ...a, lot.holes) && within(lot.ring, ...b, lot.holes))) stalls.ribbon([a, b], 0.105, false);
+        const lot = lots.find((l) => within(l.ring, ...a, l.holes) && within(l.ring, ...b, l.holes));
+        if (!lot) continue;
+        stalls.ribbon([a, b], 0.105, false);
+        // A parked car needs both stripes in the same lot, and clearance
+        // from sidewalks, other aisles and cars in the opposite row.
+        if (t + 2.8 >= length - 4 || ![3.15, 7.9].every((d) => within(lot.ring, ...at(t + 2.8, side * d), lot.holes))) continue;
+        const [px, pz] = at(t + 1.4, side * 5.53);
+        const seed = Math.imul(Math.round(px * 89 + pz * 317), 2654435761) >>> 0;
+        if (Math.hypot(px, pz) > 350 || seed % 10 > 4 || nearBuilding(px, pz) || nearSignal(px, pz)) continue;
+        if (STOPS.some(({ at }) => Math.hypot(px - at[0], pz - at[1]) < 5)) continue;
+        if (paths.some((p) => near(p, px, pz, 2.5)) || roads.some((r) => near(r, px, pz, 2.36))) continue;
+        const yaw = Math.atan2(seg.v, -seg.u) + (seed & 2 ? Math.PI : 0);
+        // Parallel aisles sometimes describe the same strip of pavement.
+        // Measure car length along the stall, not along the parking aisle.
+        if (bays.some((b) => {
+          const dx = b.x - px, dz = b.z - pz;
+          if (dx * dx + dz * dz >= 25) return false;
+          if (Math.abs(Math.sin(b.yaw - yaw)) > 0.08) return true;
+          return Math.abs(dx * seg.u + dz * seg.v) < 2.3 && Math.abs(dx * seg.v - dz * seg.u) < 4.72;
+        })) continue;
+        bays.push({ x: px, z: pz, yaw, seed });
       }
     }
     if (!avenues.has(road.name)) continue;
@@ -130,5 +150,6 @@ export function boulevards(plan, plaza) {
     if (roads.some((r) => near(r, ...mid, 0))) bars.stripes(pts, road.width);
     else walks.ribbon(pts, road.width);
   }
-  return { white, yellow, grass, stalls, trees, bars, walks };
+  const clear = bays.filter(({ x, z }) => !trees.some(({ at }) => Math.hypot(at[0] - x, at[1] - z) < 3.4));
+  return { white, yellow, grass, stalls, trees, bars, walks, bays: clear };
 }

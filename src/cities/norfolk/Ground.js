@@ -5,13 +5,16 @@ import { CityMap } from '../CityMap.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 import { boulevards } from './Boulevards.js';
+import { Shadows } from './Shadows.js';
 import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
-import { addMonticelloTower, addFrontage, facesPlaza, supportRoof, wallTones } from './landmarks/Frontage.js';
+import { addMonticelloTower, addFrontage, distantFront, facesPlaza, supportRoof, wallTones } from './landmarks/Frontage.js';
 import { buildScopeArena } from './landmarks/ScopeArena.js';
 import { buildChryslerHall } from './landmarks/ChryslerHall.js';
 import { buildPodium, STREET } from './landmarks/Podium.js';
 import { buildScopePlaza } from './landmarks/ScopePlaza.js';
+import { addFreemason } from './landmarks/Freemason.js';
+import { garageDeck, parkInLots } from './props/Parking.js';
 import { buildSignals } from './props/Signals.js';
 import { buildTrees } from './props/Trees.js';
 import { chart } from './chart.js';
@@ -43,7 +46,7 @@ import { STOPS } from './tour.js';
  */
 const SUN = { bearing: 285, elevation: 26 };
 /** The haze far-off things go into, and the sky's colour at the horizon (the same, so the land has no edge). */
-const HAZE = '#e8e3db';
+const HAZE = '#d2dce3';
 /** How far round you shadows are drawn (m), on foot. (A picture from further off asks for more: photo.) */
 const SHADOWS = 120;
 /** The camera never needs to know of a wall further from you than this (m). */
@@ -108,11 +111,13 @@ export class Ground {
     await breathe();
     this._streets();
     await breathe();
-    this._buildings();
+    const shadows = new Shadows();
+    this._buildings(shadows);
     await breathe();
-    this._landmarks();
+    this._landmarks(shadows);
     await breathe();
-    this._planting();
+    this._planting(shadows);
+    this.group.add(shadows.mesh());
     await breathe();
     this._walls();
     await breathe();
@@ -127,9 +132,9 @@ export class Ground {
   _lights() {
     const g = this.group;
     // (A low sun lights a wall three times as much as it lights the ground. The sky's own light is what keeps the ground from going dim under it.)
-    this.hemi = new THREE.HemisphereLight('#d8e6f8', '#cfc4b2', 1.4);
+    this.hemi = new THREE.HemisphereLight('#d8e6f8', '#c4b5a6', 1.23);
     g.add(this.hemi);
-    const sun = (this.sun = new THREE.DirectionalLight('#ffe9cf', 3));
+    const sun = (this.sun = new THREE.DirectionalLight('#ffead4', 3.15));
     this._sunDir = new THREE.Vector3(...toward(SUN.bearing, SUN.elevation)).normalize();
     sun.castShadow = true;
     const size = quality.name === 'high' ? 4096 : 2048;
@@ -170,12 +175,32 @@ export class Ground {
       // A clear sky an hour or two before sunset: blue overhead, paling to haze at the horizon, and warm toward the sun.
       fragmentShader: `
         varying vec3 vDir; uniform vec3 uSun; uniform vec3 uHaze;
+        // Project one fixed bank of high clouds onto the sky. Value noise
+        // in the horizontal plane keeps it continuous at the azimuth seam.
+        float hash(vec2 p) {
+          vec3 t = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+          t += dot(t, t.yzx + 33.33);
+          return fract((t.x + t.y) * t.z);
+        }
+        float noise2d(vec2 p) {
+          vec2 q = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(q), hash(q + vec2(1,0)), f.x),
+                     mix(hash(q + vec2(0,1)), hash(q + vec2(1,1)), f.x), f.y);
+        }
         void main() {
           vec3 d = normalize(vDir);
           float h = max(d.y, 0.0);
           float toSun = max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(uSun.x, 0.0, uSun.z))), 0.0);
           vec3 low = mix(uHaze, vec3(1.0, 0.86, 0.66), pow(toSun, 3.0) * (1.0 - smoothstep(0.0, 0.5, h)));
-          vec3 c = mix(low, vec3(0.34, 0.55, 0.84), pow(h, 0.5));
+          vec3 c = mix(low, vec3(0.15, 0.43, 0.79), pow(h, 0.4));
+          if (h > 0.015) {
+            vec2 p = d.xz * vec2(1.7, 3.1) / (h + 0.04);
+            float field = 0.51 * noise2d(p) + 0.26 * noise2d(2.1*p) + 0.13 * noise2d(4.4*p)
+                        + 0.07 * noise2d(9.3*p) + 0.03 * noise2d(18.9*p);
+            float cloud = smoothstep(0.5, 0.78, field) * smoothstep(0.015, 0.14, h);
+            c = mix(c, vec3(1.0, 0.97, 0.94), cloud * (0.43 + 0.33 * toSun));
+          }
           float s = max(dot(d, uSun), 0.0);
           c += vec3(1.0, 0.86, 0.62) * (pow(s, 900.0) * 2.4 + pow(s, 14.0) * 0.26);
           gl_FragColor = vec4(c, 1.0);
@@ -231,6 +256,7 @@ export class Ground {
     }
     const avenues = boulevards(plan, PLAZA);
     this._streetTrees = avenues.trees;
+    this._parkingBays = avenues.bays;
     this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays');
     this._lay(avenues.grass, surface.lawn(), 'Medians and verges');
     this._lay(kerbs, surface.kerb(), 'kerbs');
@@ -246,7 +272,7 @@ export class Ground {
   }
 
   /** Every footprint but the two landmarks', drawn up to its height: one mesh, and its outlines over it. */
-  _buildings() {
+  _buildings(shadows) {
     const mass = new Massing();
     const pick = (list, id) => list[(Math.imul(id, 2654435761) >>> 0) % list.length];
     const T = surface.TONES;
@@ -254,6 +280,17 @@ export class Ground {
     for (const b of plan.buildings) {
       if (b.id === SCOPE_ARENA || b.id === CHRYSLER_HALL) continue;
       n++;
+      if (b.id === 407403299) {
+        addFreemason(mass, b);
+        continue;
+      }
+      if (b.top > 6 && !b.base && b.kind !== 'roof' && Math.abs(b.box.minX) < 235 && Math.abs(b.box.minZ) < 300) {
+        for (let i = 0; i < b.ring.length; i++) {
+          const [x, z] = b.ring[i], [u, v] = b.ring[(i + 1) % b.ring.length];
+          const length = Math.hypot(u - x, v - z);
+          if (length > 4) shadows.pad((x + u) / 2, STREET, (z + v) / 2, length, 0.16, Math.atan2(z - v, u - x), 2.5);
+        }
+      }
       if (b.id === 833942976 && b.ring.length === 4) {
         addMonticelloTower(mass, b);
         continue;
@@ -263,8 +300,11 @@ export class Ground {
       const base = b.kind === 'roof' ? Math.max(b.base, b.top - 0.6) : b.base;
       const nearby = facesPlaza(b);
       const tone = pick(nearby ? wallTones(b, tones) : tones, b.id);
-      const roof = nearby ? pick(surface.FRONTAGE.roofs, b.id) : null;
+      const distant = !nearby && b.area > 110 && b.top >= 5 && !base && b.kind !== 'roof';
+      const roof = nearby || distant ? pick(surface.FRONTAGE.roofs, b.id) : null;
       mass.block(b.ring, { holes: b.holes, base, top: b.top, tone, roof, soffit: b.kind === 'roof' });
+      if (distant) distantFront(mass, b);
+      if (b.id === 407973485) garageDeck(mass, b.top);
       if (b.kind === 'roof' && b.id === 407403274) this.colliders.push(...supportRoof(mass, b.ring, base));
       if (nearby) {
         const sign = addFrontage(mass, b);
@@ -274,6 +314,7 @@ export class Ground {
         }
       }
     }
+    parkInLots(mass, this._parkingBays, shadows, this.colliders);
     this._massed = n;
     if (mass.empty) return;
     const blocks = (this.massing = new THREE.Mesh(mass.geometry(), surface.massing()));
@@ -288,23 +329,23 @@ export class Ground {
     this.group.add(blocks, lines);
   }
 
-  _landmarks() {
+  _landmarks(shadows) {
     const scope = building(SCOPE_ARENA);
     if (scope) {
-      this.arena = buildScopeArena(scope.ring);
+      this.arena = buildScopeArena(scope.ring, shadows);
       this.group.add(this.arena.group);
     }
     const hall = building(CHRYSLER_HALL);
     if (hall) {
-      this.hall = buildChryslerHall(hall.ring);
+      this.hall = buildChryslerHall(hall.ring, shadows);
       this.group.add(this.hall.group);
     }
     if (PLAZA) {
-      this.podium = buildPodium(PLAZA, plan.paths, this.hall?.box);
+      this.podium = buildPodium(PLAZA, plan.paths, this.hall?.box, shadows);
       this.group.add(this.podium.group);
       this._plaza = this._lay(new Flat().shape(PLAZA.ring, PLAZA.holes), surface.plaza(), 'Scope Plaza', surface.PAVER * 16, 0);
     }
-    this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena);
+    this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena, shadows);
     if (this.gardens) {
       this._lay(this.gardens.lawns, surface.lawn(), 'Monticello lawns');
       this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands', 1, 0);
@@ -312,8 +353,8 @@ export class Ground {
     }
   }
 
-  _planting() {
-    this.trees = buildTrees([...plan.trees, ...this._streetTrees, ...(this.gardens?.trees ?? [])], this.podium?.groundAt);
+  _planting(shadows) {
+    this.trees = buildTrees([...plan.trees, ...this._streetTrees, ...(this.arena?.trees ?? []), ...(this.gardens?.trees ?? [])], this.podium?.groundAt, shadows);
     this.group.add(this.trees.group);
   }
 

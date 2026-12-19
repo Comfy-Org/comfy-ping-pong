@@ -123,6 +123,26 @@ export class Massing {
     this.colour.push(c.r, c.g, c.b);
   }
 
+  /** Join two convex plans, one above the other. Each inclined face
+   * has its own normal, from roof slopes to the facets of a spire. */
+  loft(lower, upper, base, top, tone, { cap = false, soffit = false } = {}) {
+    const color = _c.set(tone);
+    const n = lower.length;
+    const corner = ([x, z], y, normal) => this._corner(x, y, z, normal.x, normal.y, normal.z, color);
+    const normal = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const a = lower[i], b = lower[j], c = upper[j], d = upper[i];
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      normal.set(dz, (d[1] - a[1]) * dx / (top - base) - (d[0] - a[0]) * dz / (top - base), -dx).normalize();
+      corner(a, base, normal); corner(c, top, normal); corner(b, base, normal);
+      corner(a, base, normal); corner(d, top, normal); corner(c, top, normal);
+      if (i === 0 || j === 0) continue;
+      if (cap) for (const p of [upper[0], c, d]) corner(p, top, normal.set(0, 1, 0));
+      if (soffit) for (const p of [lower[0], a, b]) corner(p, base, normal.set(0, -1, 0));
+    }
+  }
+
   /** A coloured rectangle on an outward-facing wall, in metres along
    * its edge. These share the massing buffer with the wall behind them. */
   panel(a, b, bottom, top, color, offset, upper = color) {

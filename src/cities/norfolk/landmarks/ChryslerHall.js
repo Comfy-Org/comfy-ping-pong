@@ -56,7 +56,7 @@ function foyer(group, facade, shade, x, z, w, d) {
 }
 
 /** A continuous arcade on the mapped rectangle. Its west front faces the pool. */
-export function buildChryslerHall(footprint) {
+export function buildChryslerHall(footprint, shadows) {
   const xs = footprint.map((p) => p[0]);
   const zs = footprint.map((p) => p[1]);
   const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
@@ -70,9 +70,13 @@ export function buildChryslerHall(footprint) {
   // Stepped podium with returns on both ends of the flight. The same
   // treads drive the character's foot placement, including at the corners.
   shade.box(w, FLOOR - STREET, d, x, STREET, z);
+  shadows.pad(x, STREET, z, w, d, 0, 4);
+  shadows.pad(x, 0, z, w, d, 0, 5);
+  shadows.pad(x, FLOOR, z, w - 10.6, d - 10.6, 0, 6.2, 0.72);
   const treads = [];
   for (let i = 0; i < STEPS; i++) {
     const run = (STEPS - i) * TREAD, span = 17 + run;
+    shadows.pad(x0 - run, i * RISE, z, 0.04, span * 2, 0, 0.45);
     stone.box(run, RISE, span * 2, x0 - run / 2, i * RISE, z);
     treads.push({ edge: x0 - run, span, top: (i + 1) * RISE });
   }
@@ -89,12 +93,19 @@ export function buildChryslerHall(footprint) {
   const row = (ax, az, bx, bz, count) => {
     for (let i = 0; i < count; i++) {
       const px = ax + (bx - ax) * i / count, pz = az + (bz - az) * i / count;
+      shadows.pad(px, FLOOR, pz, 0.63, 0.63, Math.PI / 4, 1.35);
       piers.pier(px, pz, Math.PI / 4, [
-        [FLOOR, 0.55, 0.55], [GALLERY, 1.42, 1.42], [PIER_H, 0.69, 0.69],
+        [FLOOR, 0.61, 0.61], [GALLERY, 1.38, 1.38], [PIER_H - 0.35, 0.81, 0.81], [PIER_H, 0.85, 0.85],
       ]);
       const ox = (bz - az) / Math.hypot(bx - ax, bz - az);
       const oz = (ax - bx) / Math.hypot(bx - ax, bz - az);
+      // Vertical joints and paired floodlights above the fascia.
       stone.box(0.76, 2.61, 0.76, px + ox * inset, PIER_H, pz + oz * inset);
+      for (const side of [-1, 1]) {
+        const fx = px + ox * inset + side * oz * 0.4, fz = pz + oz * inset - side * ox * 0.4;
+        trim.box(0.12, 2.26, 0.12, fx + ox * 0.18, PIER_H + 0.26, fz + oz * 0.18);
+      }
+      trim.box(0.46, 0.36, 0.46, px + ox * (inset + 0.46), PIER_H + 2.36, pz + oz * (inset + 0.46));
       trim.box(0.64, 0.35, 0.64, px + ox * inset, PIER_H + 2.61, pz + oz * inset);
     }
   };
@@ -118,7 +129,7 @@ export function buildChryslerHall(footprint) {
     panels.box(0.68, height, endWidth, west, FLOOR, z + side * (span + endWidth) / 2);
     const pz = z + side * (d / 2 - setback);
     for (const dir of [-1, 1]) panels.box(cheek, height, 0.68, x + dir * (sideSpan + cheek) / 2, FLOOR, pz);
-    facade.run(x, FLOOR, pz, side < 0 ? Math.PI : 0, sideSpan, height, 7, (i) => Math.abs(i - 3) < 2);
+    facade.run(x, FLOOR, pz, side < 0 ? Math.PI : 0, sideSpan, height, 7, (i) => Math.abs(i - 3) === 1);
   }
   panels.box(1.7, GALLERY - FLOOR, span / 5, west - 0.81, FLOOR, z);
   for (const u of [-2, 0, 2]) {
@@ -137,6 +148,13 @@ export function buildChryslerHall(footprint) {
   for (let j = 0; j <= 120; j++) {
     const t = j % 6 ? 0.045 : 0.092;
     facade.frames.box(t, 1.09, t, rail, GALLERY, z + span * (j / 120 - 0.5));
+  }
+  // A second ticket counter faces the long Charlotte Street colonnade.
+  const south = z1 - setback;
+  panels.box(sideSpan / 7, GALLERY - FLOOR, 1.65, x, FLOOR, south + 0.78);
+  for (const offset of [-2, 0, 2]) {
+    trim.box(1.08, 1.92, 0.14, x + offset, FLOOR + 1, south + 1.64);
+    stone.box(1.32, 0.14, 0.4, x + offset, FLOOR + 0.95, south + 1.72);
   }
   group.add(panels.mesh(travertine(), 'Travertine screens and dress circle'));
   foyer(group, facade, shade, x, z, w - 2 * setback, d - 2 * setback);
@@ -157,13 +175,21 @@ export function buildChryslerHall(footprint) {
   // to the rectangular stage house at the back.
   const roof = PIER_H + 2.55;
   shade.box(w, 0.37, d, x, PIER_H, z);
+  // A recessed soffit and stepped limestone drip edge line the arcade.
+  trim.box(w - 0.36, 0.24, d - 0.36, x, PIER_H - 0.19, z);
+  caps.box(w + 0.64, 0.22, d + 0.64, x, PIER_H + 0.13, z);
   stone.box(w + 0.32, 2, d + 0.32, x, PIER_H + 0.37, z);
   trim.box(w + 0.48, 0.18, d + 0.48, x, roof - 0.18, z);
   const decks = new Parts().box(w - 1.2, 0.08, d - 1.2, x, roof, z);
   const sx = x + w * 0.29, sw = w * 0.29, sd = d * 0.65;
-  const drum = (h) => new THREE.CylinderGeometry(1, 1, h, 80).scale(w * 0.34, 1, d * 0.35);
-  shade.add(drum(3.15), x - 3, roof + 1.58, z);
-  decks.add(drum(0.24), x - 3, roof + 3.27, z);
+  const drum = (h, eaves = 0) => new THREE.CylinderGeometry(1, 1, h, 96).scale(w * 0.35 + eaves, 1, d * 0.36 + eaves);
+  shade.add(drum(4.1), x - 5, roof + 2.05, z);
+  trim.add(drum(0.28, 0.4), x - 5, roof + 4.15, z);
+  decks.add(drum(0.11, 0.26), x - 5, roof + 4.34, z);
+  for (let i = 0; i < 40; i++) {
+    const a = Math.PI * i / 20;
+    stone.box(0.13, 4.05, 0.21, x - 5 + w * 0.35 * Math.sin(a), roof + 0.06, z + d * 0.36 * Math.cos(a), a);
+  }
   stone.box(sw, STAGE_TOP - roof, sd, sx, roof, z);
   decks.box(sw + 0.46, 0.22, sd + 0.46, sx, STAGE_TOP, z);
   for (let i = -2; i <= 2; i++) {

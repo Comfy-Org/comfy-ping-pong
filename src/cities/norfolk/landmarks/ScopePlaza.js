@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { concrete, concreteDeep, foam, granite, planting, pool, spray, ripples, hedge, globe, aluminium, ribbed, coping } from '../materials.js';
+import { concrete, concreteDeep, foam, granite, planting, pool, spray, ripples, hedge, globe, aluminium, ribbed, coping, flagColors, flagCloth, aeration } from '../materials.js';
 import { Parts } from './parts.js';
 import { Flat } from '../geometry.js';
 
@@ -9,9 +9,9 @@ const LEVEL = 0.49;
 /** Jets on two concentric ovals surround a taller fan in the centre.
  * The dark nozzles stay still while drops follow ballistic arcs. */
 function fountain(group, x, z) {
-  const streams = new Parts(), nozzles = new Parts();
+  const streams = new Parts(), nozzles = new Parts(), froth = new Parts();
   const jets = [], splash = [];
-  for (const [rx, rz, count, peak, reach] of [[14, 8.4, 56, 2.25, 1.85], [8.8, 4.7, 32, 3.15, 1.2], [2.8, 1.3, 16, 4.75, 0.64]]) {
+  for (const [rx, rz, count, peak, reach] of [[16.4, 10.4, 56, 2.1, 1.16], [10.4, 6.1, 32, 3.46, 1.2], [3.1, 1.7, 16, 5.18, 0.83]]) {
     for (let i = 0; i < count; i++) {
       const a = TAU * i / count;
       const dx = Math.cos(a), dz = Math.sin(a);
@@ -25,14 +25,18 @@ function fountain(group, x, z) {
       const control = start.clone().lerp(end, 0.5).setY(LEVEL + 2 * height);
       const curve = new THREE.QuadraticBezierCurve3(start, control, end);
       streams.add(new THREE.TubeGeometry(curve, 12, 0.052, 4));
-      splash.push([end.x, end.z, 0.42]);
+      splash.push([end.x, end.z, 0.63]);
+      froth.add(new THREE.PlaneGeometry(3.9, 3).rotateX(-Math.PI / 2), end.x, LEVEL + 0.011, end.z, -a);
       streams.add(new THREE.SphereGeometry(0.26, 7, 4).scale(1, 0.41, 1), end.x, LEVEL, end.z);
     }
   }
   group.add(nozzles.mesh(granite(), 'Pool nozzles'));
   const water = streams.mesh(foam(), 'Fountain jets');
   water.castShadow = false;
-  const count = 44 * jets.length;
+  const churn = froth.mesh(aeration(), 'White water');
+  churn.castShadow = false;
+  group.add(churn);
+  const count = 64 * jets.length;
   const geom = new THREE.BufferGeometry();
   const pos = new THREE.BufferAttribute(new Float32Array(3 * count), 3).setUsage(THREE.DynamicDrawUsage);
   geom.setAttribute('position', pos);
@@ -42,6 +46,11 @@ function fountain(group, x, z) {
   rings.name = 'Expanding ripples';
   rings.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const m = new THREE.Matrix4();
+  // Transparent layers must keep their order from both sides of the pool.
+  churn.renderOrder = 1;
+  rings.renderOrder = 2;
+  water.renderOrder = 3;
+  drops.renderOrder = 4;
   group.add(water, drops, rings);
   // Fixed offsets for each droplet, so a held view can always show the same instant.
   const seeds = Array.from({ length: count }, (_, i) => ({
@@ -52,7 +61,7 @@ function fountain(group, x, z) {
       const j = jets[i % jets.length], seed = seeds[i];
       const t = (time / j.duration + seed.phase) % 1;
       const r = t * j.range;
-      const drift = t * 0.48;
+      const drift = t * (0.54 + 0.13 * j.height);
       pos.setXYZ(i, j.cx + j.dx * r + drift * seed.dx, LEVEL + (0.22 + 4 * j.height * seed.rise * t) * (1 - t), j.cz + j.dz * r + drift * seed.dz);
     }
     pos.needsUpdate = true;
@@ -66,9 +75,53 @@ function fountain(group, x, z) {
   };
 }
 
+// A shared grid for the row of cloth flags. Pin each hoist to its staff,
+// propagating the gust along the free edge with a little sag at the tip.
+function flags(group, poles, shadows, barrier, x, z) {
+  const count = 16, cols = 12, rows = 6;
+  const colors = [], indices = [], mounts = [];
+  for (let i = 0; i < count; i++) {
+    const px = x + (i - (count - 1) / 2) * 2.65;
+    poles.add(new THREE.CylinderGeometry(0.047, 0.096, 10.6, 8), px, 5.3, z);
+    poles.add(new THREE.SphereGeometry(0.115, 8, 5), px, 10.64, z);
+    barrier(px, z, 0.21, 0.21, 'post');
+    shadows.disc(px, 0, z, 0.12, 0.64, 0.61);
+    mounts.push(px);
+    const color = new THREE.Color(flagColors[i % flagColors.length]);
+    for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {
+      const a = colors.length / 3;
+      colors.push(color.r, color.g, color.b);
+      if (c && r) indices.push(a - cols - 2, a - 1, a, a, a - cols - 1, a - cols - 2);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  const pos = new THREE.BufferAttribute(new Float32Array(colors.length), 3).setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('position', pos);
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.setIndex(indices);
+  const mesh = new THREE.Mesh(g, flagCloth());
+  mesh.name = 'Plaza flags';
+  mesh.castShadow = true;
+  group.add(mesh);
+  return (time) => {
+    let i = 0;
+    for (const px of mounts) {
+      const gust = time * 3.7 - px * 0.53;
+      for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {
+        const u = c / cols, v = r / rows;
+        const curl = u * Math.sin(7 * u - gust + v);
+        pos.setXYZ(i++, px + 1.64 * u + 0.14 * curl, 10.38 - v * 1.28 - 0.57 * u + 0.18 * curl,
+          z + 0.69 * u + 0.26 * curl + u * 0.3 * Math.cos(gust * 0.35));
+      }
+    }
+    pos.needsUpdate = true;
+    g.computeVertexNormals();
+  };
+}
+
 /** Fit the pool to the rectangular opening in the OSM paving. The other
  * opening is the arena. Leave the walks between the pool and both venues free. */
-export function buildScopePlaza(plaza, arena) {
+export function buildScopePlaza(plaza, arena, shadows) {
   const opening = plaza.holes.find((h) => h.length === 4);
   if (!opening) return null;
   const bounds = new THREE.Box2().setFromPoints(opening.map(([x, z]) => new THREE.Vector2(x, z)));
@@ -91,6 +144,9 @@ export function buildScopePlaza(plaza, arena) {
 
   // Two walkable terraces around a low granite edge and pale overhanging coping.
   const steps = new Parts();
+  shadows.pad(x, 0, z, w + 1.5, d + 1.5, 0, 1.1);
+  shadows.pad(x, 0.13, z, w + 0.58, d + 0.58, 0, 0.56);
+  shadows.pad(x, 0.26, z, w - 0.5, d - 0.5, 0, 0.47);
   steps.box(w + 1.5, 0.13, d + 1.5, x, 0, z);
   stone.box(w + 0.58, 0.13, d + 0.58, x, 0.13, z);
   dark.box(w - 0.5, 0.18, d - 0.5, x, 0.26, z);
@@ -112,11 +168,14 @@ export function buildScopePlaza(plaza, arena) {
   surface.receiveShadow = true;
   group.add(surface);
   const jets = fountain(group, x, z);
+  const poles = new Parts(), lamps = new Parts();
+  const wave = flags(group, poles, shadows, barrier, x, 84.4);
   const uv = surface.geometry.attributes.uv;
   const update = (time) => {
     for (let i = 0; i < 4; i++) uv.setXY(i, (i % 2) * 4 + (time * 0.021) % 1, (i < 2 ? 3 : 0) + (time * 0.034) % 1);
     uv.needsUpdate = true;
     jets(time);
+    wave(time);
   };
   update(0);
 
@@ -125,6 +184,7 @@ export function buildScopePlaza(plaza, arena) {
     trees.push({ id: -1 - trees.length, at: [px, pz], size, spreading: true });
   };
   const planter = (px, pz) => {
+    shadows.disc(px, 0, pz, 1.57, 1.7, 0.54, 20);
     planters.add(new THREE.CylinderGeometry(1.72, 1.55, 0.79, 24), px, 0.395, pz);
     rims.add(new THREE.CylinderGeometry(1.79, 1.79, 0.14, 24), px, 0.86, pz);
     green.add(new THREE.CylinderGeometry(1.54, 1.54, 0.04, 24), px, 0.95, pz);
@@ -134,6 +194,7 @@ export function buildScopePlaza(plaza, arena) {
   // Low, stepped planting beds along Charlotte. Gaps line up with the
   // mapped stairs from the sidewalk and the central approach to the water.
   const bed = (px, pz, width, depth) => {
+    shadows.pad(px, 0, pz, width, depth);
     steps.box(width, 0.18, depth, px, 0, pz);
     planters.box(width - 0.6, 0.55, depth - 0.6, px, 0.18, pz);
     rims.box(width - 0.48, 0.15, depth - 0.48, px, 0.73, pz);
@@ -172,15 +233,9 @@ export function buildScopePlaza(plaza, arena) {
     }
   }
 
-  const poles = new Parts(), lamps = new Parts();
-  for (let i = 0; i < 16; i++) {
-    const px = x + (i - 7.5) * 2.65;
-    poles.add(new THREE.CylinderGeometry(0.047, 0.096, 10.6, 8), px, 5.3, 84.4);
-    poles.add(new THREE.SphereGeometry(0.115, 8, 5), px, 10.64, 84.4);
-    barrier(px, 84.4, 0.21, 0.21, 'post');
-  }
   // Original seven-globe concrete standards at the Monticello landing.
   for (const [px, pz] of [[-64.7, 48.6], [-59.6, 71.8]]) {
+    shadows.disc(px, 0, pz, 0.44, 1.54, 0.65);
     stone.pier(px, pz, 0, [[0, 0.88, 0.88], [0.7, 0.46, 0.46], [5.7, 0.34, 0.34]]);
     barrier(px, pz, 0.85, 0.85, 'post');
     lamps.add(new THREE.SphereGeometry(0.5, 16, 10), px, 6.11, pz);
