@@ -4,6 +4,7 @@
 // Damonte's lagoon and upper-gallery photographs on the architect's project page.
 import * as THREE from 'three';
 import { pavilionDepth as depth, pavilionWidth as width, pavilionSite as site, bayDoor, patioDoor, buildSeaglass } from './Seaglass.js';
+import { buildTerraceLamps } from './Pier15Terrace.js';
 import { buildObservatoryExterior } from './BayObservatoryExterior.js';
 import { buildPier17BayEnd, pier17EndCorners, pier17RoofFinish } from './Pier17BayEnd.js';
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
@@ -52,8 +53,8 @@ export function lagoonReflectors(){
 
 const gyroidBase=[-582.6,181.8];
 const terraceTables=[[-578.8,225.4],[-573.2,225.3],[-567.2,225.2]];
-const lagoonLamps=[[-594.2,239,4.3],[-590.4,209.7,4.3],[-585.5,179,4.3],[-565.4,220.4,8.55]];
-export const lagoonFixtures=[[...gyroidBase,1.55],...terraceTables.map(([u,v])=>[u,v,1.23]),...lagoonLamps.map(([u,v])=>[u,v,.15])];
+const highLamp=[-565.4,220.4];
+export const lagoonFixtures=[[...gyroidBase,1.55],...terraceTables.map(([u,v])=>[u,v,1.23]),[...highLamp,.15]];
 
 // The Exploratorium's Geometry Playground exhibit is a thick gyroid clipped
 // to a cube. Sampling the periodic surface leaves genuine sightlines through it.
@@ -190,12 +191,11 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
       for(const j of [-.16,.16])for(const k of [-.14,.14])chair.box(cap,j-.015,j+.015,.06,.44,k-.015,k+.015);
     }
   }
-  for(const [u,v,h] of lagoonLamps){
-    const [x,z]=xy([u,v]),arm=wall(xy([u,v]),xy([u+1,v]));
-    turned(batch,cap,x,z,[[.055,.15],[.13,.15],[.21,.085],[h,.069]],10);
-    arm.box(cap,-.45,h>6?2.83:.53,h-.12,h,-.075,.075);
-    arm.box(warm,h>6?1.55:-.37,h>6?2.8:.43,h-.17,h-.12,-.09,.09);
-  }
+  buildTerraceLamps(batch,wall,parent,solid);
+  const [lampX,lampZ]=xy(highLamp), highArm=wall(xy(highLamp),xy([highLamp[0]+1,highLamp[1]]));
+  turned(batch,cap,lampX,lampZ,[[.055,.15],[.13,.15],[.21,.085],[8.55,.069]],10);
+  highArm.box(cap,-.45,2.83,8.43,8.55,-.075,.075);
+  highArm.box(warm,1.55,2.8,8.38,8.43,-.09,.09);
   // Instrument buoy seen in the lagoon photograph.
   const [bx,bz]=xy([-590.72,164.4]);
   turned(batch,m.roof,bx,bz,[[-2.47,.42],[-2.21,.59],[-2.01,.56],[-1.91,.43],[-1.90,.01]],18);
