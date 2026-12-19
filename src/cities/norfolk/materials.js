@@ -96,6 +96,24 @@ function plazaBrick() {
   return paving;
 }
 export const plaza = () => ground('#ffffff', { map: plazaBrick() });
+/** Darker clay framing the pool, aligned with the plaza brick field. */
+export const terraceBrick = () => ground('#d6b9a4', { map: plazaBrick() });
+/** Honed precast sections, with one recessed joint per slab. */
+let precast;
+export function terraceStone() {
+  precast ??= canvasMap(512, 256, (g, w, h) => {
+    g.fillStyle = '#e3d3bb';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#555657';
+    g.fillRect(0, 0, 4, h);
+    g.fillStyle = '#f1ede3';
+    g.fillRect(4, 0, 3, h);
+    grain(g, w, h, 37);
+  });
+  precast.wrapS = THREE.RepeatWrapping;
+  precast.anisotropy = 8;
+  return standard({ map: precast, roughness: 0.87 });
+}
 /** Raised stair landings share the plaza brick but take a normal depth test. */
 export const landingBrick = () => standard({ map: plazaBrick(), roughness: 1 });
 
@@ -482,7 +500,7 @@ export const ripples = () => basic({ color: '#d5f6fa', transparent: true, opacit
 /** Small-leaved shrubs above the trimmed hedges. */
 export const hedge = () => standard({ color: '#789351', roughness: 1, flatShading: true });
 
-/** Pearly acrylic spheres on the two Monticello podium lights. */
+/** Pearly acrylic spheres on the plaza light standards. */
 export const globe = () => standard({ color: '#fffaf0', emissive: '#a9a28d', roughness: 0.47 });
 /** Aluminium flagstaffs on the south side of the pool. */
 export const aluminium = () => standard({ color: '#dbd7cd', roughness: 0.54, metalness: 0.18 });

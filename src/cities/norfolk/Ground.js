@@ -363,6 +363,10 @@ export class Ground {
     if (this.gardens) {
       this._lay(this.gardens.lawns, surface.lawn(), 'Monticello lawns');
       this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands', 1, 0);
+      const { brick, slabs, seams } = this.gardens.paving;
+      this._lay(brick, surface.terraceBrick(), 'Pool apron', surface.PAVER * 16, 0);
+      this._lay(slabs, surface.entranceStone(), 'Plaza stone bands', 1, 0);
+      this._lay(seams, surface.entranceInlay(), 'Plaza control joints', 1, 0);
       this.group.add(this.gardens.group);
     }
     if (this.arena) {

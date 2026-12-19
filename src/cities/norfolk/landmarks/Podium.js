@@ -147,6 +147,39 @@ function cheek(f, offset, parts, shadows) {
   }
 }
 
+// Along Charlotte the terrace is seen from below as well as from the
+// fountain. Frame the fluted panels in pale precast ribs and continue
+// the two bronze handrails over the parapet between the stair openings.
+function terraceFront(parts, point, first, length, turn) {
+  const { rails, walls, cap, trim } = parts;
+  const count = Math.ceil(length / 4.5), span = length / count;
+  const box = (batch, t, y, w, h, d) => {
+    const [x, z] = point(first + t);
+    batch.box(w, h, d, x, y, z, turn);
+  };
+  const mid = length / 2;
+  box(trim, mid, STREET, length, 0.21, 0.44);
+  box(trim, mid, STREET + 0.21, length, 0.28 - STREET, 0.29);
+  box(cap, mid, 0.34, length, 0.084, 0.48);
+  box(trim, mid, 0.424, length, 0.052, 0.4);
+  for (let i = 0; i < count; i++) {
+    const t = (i + 0.5) * span;
+    box(walls, t, STREET + 0.27, span - 0.24, 0.235 - STREET, 0.375);
+    box(cap, t, 0.476, span - 0.014, 0.094, 0.57);
+    for (let j = 0; j < 3; j++) {
+      const seat = (i + (j + 0.5) / 3) * span;
+      box(trim, seat, 0.57, 0.15, 0.04, 0.15);
+      box(rails, seat, 0.61, 0.062, 0.45, 0.062);
+    }
+  }
+  for (let i = 0; i <= count; i++) {
+    const end = i === 0 || i === count;
+    const t = Math.min(length - 0.105, Math.max(0.105, i * span));
+    box(cap, t, STREET + 0.21, end ? 0.21 : 0.16, 0.13 - STREET, 0.47);
+  }
+  for (const y of [0.805, 1.06]) box(rails, mid, y - 0.034, length, 0.068, 0.078);
+}
+
 export function buildPodium(plaza, paths, hall, shadows) {
   const group = new THREE.Group();
   group.name = 'Scope podium';
@@ -203,6 +236,10 @@ export function buildPodium(plaza, paths, hall, shadows) {
     const first = left > 0 ? left + 0.04 : left;
     const last = right < len ? right - 0.04 : right;
     if (last <= first) continue;
+    if (a[1] > 94 && b[1] > 94 && last - first > 2) {
+      terraceFront(parts, point, first, last - first, turn);
+      continue;
+    }
     const [px, pz] = point((last + first) / 2);
     // Short precast bays keep the fluting at the same scale on either
     // side of a stair, even where the next opening is a block away.

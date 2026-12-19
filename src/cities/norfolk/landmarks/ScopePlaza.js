@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { concrete, concreteDeep, foam, granite, planting, pool, spray, ripples, hedge, globe, aluminium, ribbed, coping, flagColors, flagCloth, aeration } from '../materials.js';
+import { concrete, foam, granite, planting, pool, spray, ripples, hedge, globe, aluminium, ribbed, coping, flagColors, flagCloth, aeration } from '../materials.js';
 import { Parts } from './parts.js';
+import { Terrace, poolTerrace, terracePaving, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
 import { Flat } from '../geometry.js';
 
 const TAU = Math.PI * 2;
@@ -78,10 +79,10 @@ function fountain(group, x, z) {
 // A shared grid for the row of cloth flags. Pin each hoist to its staff,
 // propagating the gust along the free edge with a little sag at the tip.
 function flags(group, poles, shadows, barrier, x, z) {
-  const count = 16, cols = 12, rows = 6;
+  const count = FLAG_COUNT, cols = 12, rows = 6;
   const colors = [], indices = [], mounts = [];
   for (let i = 0; i < count; i++) {
-    const px = x + (i - (count - 1) / 2) * 2.65;
+    const px = x + (i - (count - 1) / 2) * FLAG_SPACING;
     poles.add(new THREE.CylinderGeometry(0.047, 0.096, 10.6, 8), px, 5.3, z);
     poles.add(new THREE.SphereGeometry(0.115, 8, 5), px, 10.64, z);
     barrier(px, z, 0.21, 0.21, 'post');
@@ -142,20 +143,10 @@ export function buildScopePlaza(plaza, arena, shadows) {
     bands.ribbon(points, 0.26, false);
   }
 
-  // Two walkable terraces around a low granite edge and pale overhanging coping.
-  const steps = new Parts();
-  shadows.pad(x, 0, z, w + 1.5, d + 1.5, 0, 1.1);
-  shadows.pad(x, 0.13, z, w + 0.58, d + 0.58, 0, 0.56);
-  shadows.pad(x, 0.26, z, w - 0.5, d - 0.5, 0, 0.47);
-  steps.box(w + 1.5, 0.13, d + 1.5, x, 0, z);
-  stone.box(w + 0.58, 0.13, d + 0.58, x, 0.13, z);
-  dark.box(w - 0.5, 0.18, d - 0.5, x, 0.26, z);
-  for (const side of [-1, 1]) {
-    dark.box(w - 0.5, 0.09, 0.46, x, 0.44, z + side * (d / 2 - 0.48));
-    dark.box(0.46, 0.09, d - 1.42, x + side * (w / 2 - 0.48), 0.44, z);
-    stone.box(w - 0.3, 0.16, 0.62, x, 0.53, z + side * (d / 2 - 0.46));
-    stone.box(0.62, 0.16, d - 1.54, x + side * (w / 2 - 0.46), 0.53, z);
-  }
+  const terrace = new Terrace();
+  const flagsZ = 84.4;
+  const paving = terracePaving(x, z, w, d, flagsZ);
+  poolTerrace(x, z, w, d, terrace.stone, dark, shadows);
   barrier(x, z, w - 0.3, d - 0.3, 'pool');
   const groundAt = (px, pz) => {
     const outside = Math.max(Math.abs(px - x) - w / 2, Math.abs(pz - z) - d / 2);
@@ -169,7 +160,7 @@ export function buildScopePlaza(plaza, arena, shadows) {
   group.add(surface);
   const jets = fountain(group, x, z);
   const poles = new Parts(), lamps = new Parts();
-  const wave = flags(group, poles, shadows, barrier, x, 84.4);
+  const wave = flags(group, poles, shadows, barrier, x, flagsZ);
   const uv = surface.geometry.attributes.uv;
   const update = (time) => {
     for (let i = 0; i < 4; i++) uv.setXY(i, (i % 2) * 4 + (time * 0.021) % 1, (i < 2 ? 3 : 0) + (time * 0.034) % 1);
@@ -180,8 +171,8 @@ export function buildScopePlaza(plaza, arena, shadows) {
   update(0);
 
   const planters = new Parts(), rims = new Parts();
-  const tree = (px, pz, size = 1) => {
-    trees.push({ id: -1 - trees.length, at: [px, pz], size, spreading: true });
+  const tree = (px, pz, size = 1, clearance = 0) => {
+    trees.push({ id: -1 - trees.length, at: [px, pz], size, clearance, spreading: true });
   };
   const planter = (px, pz) => {
     shadows.disc(px, 0, pz, 1.57, 1.7, 0.54, 20);
@@ -194,24 +185,17 @@ export function buildScopePlaza(plaza, arena, shadows) {
   // Low, stepped planting beds along Charlotte. Gaps line up with the
   // mapped stairs from the sidewalk and the central approach to the water.
   const bed = (px, pz, width, depth) => {
-    shadows.pad(px, 0, pz, width, depth);
-    steps.box(width, 0.18, depth, px, 0, pz);
-    planters.box(width - 0.6, 0.55, depth - 0.6, px, 0.18, pz);
-    rims.box(width - 0.48, 0.15, depth - 0.48, px, 0.73, pz);
-    green.box(width - 1.1, 0.32, depth - 1.1, px, 0.88, pz);
-    const n = Math.floor(Math.max(width, depth) / 1.8);
-    for (let i = 0; i < n; i++) {
-      const u = (i + 0.5) / n - 0.5;
-      const crown = new THREE.IcosahedronGeometry(1, 0).scale(1.3, 0.35 + 0.12 * Math.sin(i * 6.9), 1.2);
-      shrubs.add(crown, px + (width > depth ? u * (width - 1) : 0), 1.19, pz + (depth > width ? u * (depth - 1) : 0), i);
-    }
+    terrace.bed(px, pz, width, depth, { dark, green, shrubs, shadows });
     barrier(px, pz, width, depth, 'planter');
   };
   // Paired groves flank the walk to the hall, leaving the axis clear.
   for (const side of [-1, 1]) {
     const pz = side < 0 ? 47 : 86;
     bed(32, pz, 22, 7.2);
-    for (const px of [25, 32, 39]) tree(px, pz, 1.08);
+    // Lift the canopy above the seven globes, stepping down to the hall.
+    tree(25, pz, 1.08, 7.35);
+    tree(32, pz, 1.08, 6.15);
+    tree(39, pz, 1.08, 5.1);
   }
   bed(-62, 35, 5.7, 20);
   for (const pz of [29, 35, 41]) tree(-62, pz);
@@ -233,11 +217,12 @@ export function buildScopePlaza(plaza, arena, shadows) {
     }
   }
 
-  // Original seven-globe concrete standards at the Monticello landing.
-  for (const [px, pz] of [[-64.7, 48.6], [-59.6, 71.8]]) {
+  // Repeat the Monticello globe standards in the two planters framing
+  // the approach to Chrysler Hall. Their bases sit inside the seat walls.
+  for (const [px, pz, inBed] of [[-64.7, 48.6], [-59.6, 71.8], [22.5, 49, true], [22.5, 84, true]]) {
     shadows.disc(px, 0, pz, 0.44, 1.54, 0.65);
     stone.pier(px, pz, 0, [[0, 0.88, 0.88], [0.7, 0.46, 0.46], [5.7, 0.34, 0.34]]);
-    barrier(px, pz, 0.85, 0.85, 'post');
+    if (!inBed) barrier(px, pz, 0.85, 0.85, 'post');
     lamps.add(new THREE.SphereGeometry(0.5, 16, 10), px, 6.11, pz);
     for (let j = 0; j < 6; j++) {
       const angle = TAU * j / 6;
@@ -247,7 +232,8 @@ export function buildScopePlaza(plaza, arena, shadows) {
   }
   group.add(planters.mesh(ribbed(), 'Fluted planters'), rims.mesh(coping(), 'Planter rims'),
     poles.mesh(aluminium(), 'Fountain flagpoles'), lamps.mesh(globe(), 'Podium globes'));
-  group.add(shrubs.mesh(hedge(), 'Plaza hedges'), stone.mesh(concrete(), 'Pool coping and planters'), steps.mesh(concreteDeep(), 'Pool terrace'),
-    dark.mesh(granite(), 'Basin'), green.mesh(planting(), 'Garden beds'));
-  return { group, colliders, trees, bands, lawns, groundAt, update, surface };
+  terrace.build(group);
+  group.add(shrubs.mesh(hedge(), 'Plaza hedges'), stone.mesh(concrete(), 'Plaza light standards'),
+    dark.mesh(granite(), 'Basin and seat walls'), green.mesh(planting(), 'Garden beds'));
+  return { group, colliders, trees, bands, lawns, paving, groundAt, update, surface };
 }
