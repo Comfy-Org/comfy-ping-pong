@@ -62,6 +62,7 @@ export function boushStreet(roads, { grass, brick, trees, walks }, kerbs, asphal
     }
   }
   yorkBend(roads, { brick, grass, kerbs, asphalt, mass });
+  exchangeGround(roads, { brick, grass, walks, kerbs, asphalt, mass });
   island(129, 155);
   island(166, 264);
   island(282, 375);
@@ -194,4 +195,46 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass }) {
   brick.shape([[-298, 110], [-275, 105.8], [-237, 105.4], [-237, 114.4], [-263, 113.8],
     [-283.5, 115.6], [-290.1, 119.5], [-289.5, 158.5], [-297.1, 158.5], [-297.5, 136], [-300.2, 115.8]]);
   brick.shape([[-335.8, 129], [-319.7, 121.6], [-314, 157], [-324.3, 157], [-325.5, 136.5], [-334.9, 141]]);
+}
+
+// York stops at the service court. Only the walk continues across
+// the open green to Granby, between the two long strips of lawn.
+function exchangeGround(roads, { brick, grass, walks, kerbs, asphalt, mass }) {
+  grass.shape([[-251.6, 1.3], [-267.1, -35.9], [-212.2, -61.1], [-205.3, -57], [-194.8, -12.2]]);
+  grass.shape([[-252, 1.4], [-194.8, -12.2], [-178.8, 53], [-178.7, 60.3],
+    [-223.6, 73.7], [-226.1, 69.9], [-236.9, 37.4], [-244.7, 14.4], [-250.8, 15.8]]);
+  walks.ribbon([[-251.2, 18.3], [-244.9, 16.2], [-191.2, 3.1]], 2.65);
+  walks.ribbon([[-194.8, -12.2], [-178.8, 53], [-177.1, 61.2]], 2.4);
+  walks.ribbon([[-244.9, 16.2], [-237.7, 37.8], [-234.7, 46.4], [-226.1, 70.1], [-223.4, 74.9]], 2.2);
+  brick.shape([[-258.8, 78.7], [-228.4, 70.4], [-223.8, 73.4], [-181, 60.5],
+    [-180, 66.8], [-240.5, 88], [-257.1, 98.7], [-261, 102], [-264, 100]]);
+  brick.shape([[-324.7, 35.9], [-325.3, 30], [-285, 13.7], [-278.3, 18.4]]);
+  brick.shape([[-274.2, 17.2], [-275.9, 10.4], [-251.4, 0.2], [-249.6, 10.8]]);
+  // Ease the right-angle entry from York into the parking apron.
+  for (const [layer, extra] of [[kerbs, 0.28], [asphalt, 0]]) {
+    layer.ribbon([[-258.1, 13.5], [-254.7, 12.6], [-252.9, 12.9], [-251.8, 15.7]], 6 + 2 * extra);
+  }
+  // A stone edge over the flat gutter. Use the same normal for
+  // successive sections so the bevel follows the tightening Bute bend.
+  function rim(id, side, start, end) {
+    const road = roads.find(r => r.id === id);
+    const run = carriagewayEdges(road)[side].filter(at => {
+      const x = at(0)[0];
+      return x >= start && x <= end;
+    });
+    for (let j = 1; j < run.length; j++) {
+      const a = run[j - 1], b = run[j];
+      const strip = inset => {
+        const l = 0.015 + inset, r = 0.335 - inset;
+        const ring = [a(l), b(l), b(r), a(r)];
+        return side === 'left' ? ring.reverse() : ring;
+      };
+      mass.loft(strip(0), strip(0.038), 0, 0.114, FRONTAGE.cornice, { cap: true });
+    }
+  }
+  rim(400685088, 'left', -323, -257.5);
+  rim(400685088, 'right', -323, -282);
+  rim(400685088, 'right', -274, -255);
+  rim(20597704, 'right', -258, -234);
+  rim(20597704, 'left', -255, -239);
 }

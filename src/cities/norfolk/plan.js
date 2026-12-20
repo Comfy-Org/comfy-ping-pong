@@ -68,6 +68,7 @@ function heightOf(b, area) {
   // Five-storey brick warehouse at 435 Monticello (Downtown Norfolk
   // Historic District inventory), including the deeper shop floor.
   if (b.id === 407402130) return 20.28;
+  if (b.id === 408722026) return 8.45; // two-storey office at 118 W Bute
   // Low Auto Row buildings. Eaves before the folded roofs and parapets.
   if (b.id === 407402600) return 5.92;
   if (b.id === 407402594) return 4.68;

@@ -641,6 +641,8 @@ export const FRONTAGE = {
   officeGlass: ['#476379', '#527a94', '#648ca4', '#496d87'],
   silver: '#b9c9cc',
   precast: '#d6c6ac',
+  // Cool white aggregate over the warm board texture of the Boush exchange.
+  exchangeStone: '#d6e6ff',
   // Bronze mullions and smoke-tinted glass on the Monticello hotel.
   bronze: '#493936',
   hotelGlass: ['#78584b', '#968273', '#968e86', '#818a8c'],
