@@ -4,7 +4,8 @@
 // 43008440. Heights and street fixtures are fitted to Michael Rivera's view.
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
-import { buildFreightBulkhead, streetLamp, curbLantern } from './PierBulkhead.js';
+import { promenadeLanterns } from './EmbarcaderoLamps.js';
+import { buildFreightBulkhead, streetLamp } from './PierBulkhead.js';
 import { beam, turned, pierGuardrail, bikeHoop } from './WaterfrontFixtures.js';
 import { StreetReflections } from './StreetReflections.js';
 import { buildPier19Shed } from './PierTransitSheds.js';
@@ -159,7 +160,7 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
   streetLamp(batch,wall,m,...outerLamp,11.55);
   const frameAt = ([u,v]) => wall(xy([u,v]),xy([u+1,v]));
   const enamel=solid('#435750'),lip=solid('#707873'),dark=solid('#272e30');
-  for (const site of lanterns) curbLantern(batch,xy(site),enamel,m.lamp);
+  promenadeLanterns(batch,parent,lanterns.map(xy),enamel,m.lamp);
   const [binX,binZ]=xy(bin);
   turned(batch,dark,binX,binZ,[[.06,.31],[.13,.32],[1.03,.32]],20);
   for (let i=0;i<20;i++) {

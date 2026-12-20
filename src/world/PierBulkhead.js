@@ -193,17 +193,50 @@ export function curbLantern(batch,[x,z],enamel,glass,scale=1){
   turned(batch,enamel,x,z,profile([[6.60,.23],[6.65,.23],[6.75,.10],[6.86,.028]]),16);
 }
 
+// Sweep a continuous round casting through the bend. Adjacent sections
+// share the same ring, including the tight turn into the pendant socket.
+function pendantArm(batch,paint,w,side,height){
+  const curve=[[.055,-.34],[.24,-.267],[.40,-.16],[.56,.007],[.72,.19],
+    [.83,.263],[.95,.294],[1.045,.278],[1.12,.216],[1.15,.132],[1.15,.07]];
+  let previous;
+  for(let i=0;i<curve.length;i++){
+    const [x,y]=curve[i],a=curve[Math.max(0,i-1)],b=curve[Math.min(curve.length-1,i+1)];
+    const tilt=Math.atan2(b[1]-a[1],b[0]-a[0]);
+    const ring=Array.from({length:6},(_,j)=>{
+      const t=j*Math.PI/3,offset=.037*Math.cos(t);
+      return w.point(side*(x-offset*Math.sin(tilt)),height+y+offset*Math.cos(tilt),.037*Math.sin(t));
+    });
+    if(previous)for(let j=0;j<6;j++){
+      const next=(j+1)%6;
+      batch.quad(paint,previous[j],previous[next],ring[next],ring[j]);
+    }
+    previous=ring;
+  }
+}
+
 export function streetLamp(batch,wall,m,u,v,height,acrossTracks=false){
   const end=acrossTracks ? [u,v+1] : [u+1,v];
   const w=wall(xy([u,v]),xy(end)),[x,z]=xy([u,v]);
-  turned(batch,m.iron,x,z,[[0,.34],[.19,.36],[.25,.29],[.48,.24],[.54,.27],[.68,.20],
-    [1.12,.15],[height-.35,.095],[height,.12],[height+.14,.07]],12);
+  // A swept pair of arms carries pendant globes, as seen from the
+  // Embarcadero opposite Pier 3. Keep the surveyed shaft and wire heights.
+  const foot=acrossTracks ? [[.69,.17]] : [[0,.34],[.19,.36],[.25,.29],
+    [.48,.24],[.54,.27],[.68,.20]];
+  turned(batch,m.iron,x,z,[...foot,[1.12,.15],[1.16,.17],[1.22,.17],[1.25,.134],
+    [height-.43,.087],[height-.405,.132],[height-.35,.132],[height-.32,.106],
+    [height-.065,.106],[height-.043,.149],[height+.022,.149],
+    [height+.084,.064],[height+.145,0]],12);
   for(const s of [-1,1]){
-    const arm=[[0,height-.32],[s*.54,height+.18],[s*1.03,height+.25],[s*1.15,height+.12]];
-    for(let i=1;i<arm.length;i++)beam(batch,m.iron,w.point(...arm[i-1],0),w.point(...arm[i],0),.075);
-    const [lx,,lz]=w.point(s*1.15,height+.12,0);
-    turned(batch,m.iron,lx,lz,[[height-.25,.21],[height-.16,.24],[height+.02,.10],[height+.17,.055]],12);
-    turned(batch,m.lamp,lx,lz,[[height-.70,.060],[height-.61,.16],[height-.38,.218],[height-.25,.20]],12);
+    const at=(a,h)=>w.point(s*a,height+h,0);
+    pendantArm(batch,m.iron,w,s,height);
+    beam(batch,m.iron,at(.09,-.025),at(.36,-.025),.042);
+    beam(batch,m.iron,at(.36,-.025),at(.65,.109),.042);
+    const [lx,,lz]=at(1.15,0);
+    const pendant=(mat,profile)=>turned(batch,mat,lx,lz,profile.map(([h,r])=>[height+h,r]),12);
+    pendant(m.iron,[[.14,0],[.14,.046],[.078,.061],[.063,.114],[.027,.114],[-.014,.089],
+      [-.127,.152],[-.185,.215],[-.20,.241],[-.246,.241],[-.262,.19]]);
+    pendant(m.lamp,[[-.25,.188],[-.316,.202],[-.439,.192],[-.577,.14],
+      [-.652,.087],[-.70,.024],[-.70,0]]);
+    pendant(m.iron,[[-.29,.2],[-.29,.208],[-.32,.208],[-.32,.197]]);
   }
 }
 
