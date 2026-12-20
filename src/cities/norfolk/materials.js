@@ -100,6 +100,46 @@ function grain(g, w, h, amplitude) {
   g.putImageData(pixels, 0, 0);
 }
 
+// Mowing passes and broad patches of warmer grass on the event lawn.
+let turf;
+export function greenTurf() {
+  turf ??= canvasMap(512, 512, (g, w, h) => {
+    g.fillStyle = '#8da462';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(55,85,41,0.09)';
+    for (let i = 0; i < 5; i++) g.fillRect(w * i / 5, 0, w / 10, h);
+    for (let i = 0; i < 98; i++) {
+      const x = (i * 167) % w, y = (i * i * 37 + 59 * i) % h;
+      const r = 28 + (i * 53) % 106;
+      for (const u of [x, x < w / 2 ? x + w : x - w]) {
+        for (const v of [y, y < h / 2 ? y + h : y - h]) {
+          if (u + r < 0 || v + r < 0 || u - r > w || v - r > h) continue;
+          const patch = g.createRadialGradient(u, v, 0, u, v, r);
+          patch.addColorStop(0, i % 3 ? 'rgba(208,181,100,0.11)' : 'rgba(57,96,49,0.11)');
+          patch.addColorStop(1, 'transparent');
+          g.fillStyle = patch;
+          g.fillRect(u - r, v - r, 2 * r, 2 * r);
+        }
+      }
+    }
+    grain(g, w, h, 34);
+  });
+  turf.wrapS = turf.wrapT = THREE.RepeatWrapping;
+  return ground('#ffffff', { map: turf });
+}
+
+// Fine aggregate in the dark paths and paved event apron.
+let pathStone;
+export function greenAggregate() {
+  pathStone ??= canvasMap(256, 256, (g, w, h) => {
+    g.fillStyle = '#85807a';
+    g.fillRect(0, 0, w, h);
+    grain(g, w, h, 47);
+  });
+  pathStone.wrapS = pathStone.wrapT = THREE.RepeatWrapping;
+  return ground('#ffffff', { map: pathStone });
+}
+
 /** Plaza field of clipped octagonal brick pavers and small square keys. */
 export const PAVER = 0.31;
 const clay = ['#ad8166', '#bf9175', '#ae8069', '#b88b71', '#c4997d', '#b88d76'];

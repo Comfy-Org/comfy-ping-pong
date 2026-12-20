@@ -7,6 +7,7 @@ import { plan, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL 
 import { boulevardIslands, paveApproach } from './SaintPauls.js';
 import { brambletonStreet } from './BrambletonStreet.js';
 import { boushStreet } from './BoushStreet.js';
+import { GREEN, greenPaths, greenStreets } from './MacArthurGreen.js';
 import { boulevards } from './Boulevards.js';
 import { Shadows } from './Shadows.js';
 import { Flat, Massing } from './geometry.js';
@@ -263,12 +264,14 @@ export class Ground {
     this._lay(new Flat().shape([[-far, -far], [far, -far], [far, far], [-far, far]]), surface.land(), 'land');
     const patch = (kind, material, name) => {
       const flat = new Flat();
-      for (const a of plan.areas) if (a.kind === kind) flat.shape(a.ring, a.holes);
+      for (const a of plan.areas) if (a.kind === kind && a.id !== GREEN) flat.shape(a.ring, a.holes);
       this._lay(flat, material, name);
     };
     patch('water', surface.water(), 'water');
     patch('grass', surface.lawn(), 'lawns');
     patch('park', surface.park(), 'parks');
+    const green = plan.areas.find(a => a.id === GREEN);
+    this._lay(new Flat().shape(green.ring, green.holes), surface.greenTurf(), 'MacArthur Green', 32);
     patch('parking', surface.lot(), 'car parks');
   }
 
@@ -286,6 +289,8 @@ export class Ground {
     brambletonGround(plan, avenues.grass, avenues.walks);
     charlottePaving(avenues);
     greenPaving(avenues);
+    const paths = greenPaths(plan.paths, avenues);
+    greenStreets(avenues, kerbs, roadway, mass);
     terraceLawns(plan.buildings, avenues);
     transitAprons(avenues, plan);
     const seats = buildGreenBenches(plan.paths, avenues, shadows);
@@ -305,6 +310,7 @@ export class Ground {
     this._lay(avenues.yellow, surface.yellow(), 'Dividing lines');
     this._lay(avenues.white, surface.paint(), 'Lane lines');
     this._lay(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25);
+    this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3);
     this._lay(new AvenueSlabs(avenues.brambleton.runs), surface.avenuePaving(), 'Brambleton paving');
     this.group.add(buildBrambletonWalk(avenues.brambleton, shadows));
     this._lay(avenues.bars, surface.paint(), 'crossings');

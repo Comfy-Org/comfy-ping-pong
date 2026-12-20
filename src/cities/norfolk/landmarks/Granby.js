@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WALK } from '../frame.js';
 import { FRONTAGE, streetBrick, shopGlass, foyerLight, coping } from '../materials.js';
+import { collegeFront } from './College.js';
 import { Parts, brickPanel } from './parts.js';
 
 const { cornice, lintel, recess, lancet, slate, shop, sky, windows, awnings, masonry } = FRONTAGE;
@@ -40,10 +41,12 @@ export class Granby {
     return { group, glass };
   }
 
-  front({ id, top, box }, i, frame, front) {
+  front(building, i, frame, front) {
+    const { id, top, box } = building;
     if (!front && !sideFronts.get(id)?.includes(i)) return false;
     // Only the north elevation of the Martin lies wholly inside the map.
     if (box.maxZ >= WALK.maxZ && !(id === MARTIN && i === 3)) return false;
+    if (collegeFront(this.mass, this.brick, building, i)) return true;
     const inset = (id === JAMES && i >= 3 && i <= 5) || (id === ANDREWS && i === 8);
     if (frame.length < 3.6 && !inset) return false;
     const { point, band, length: w } = frame;

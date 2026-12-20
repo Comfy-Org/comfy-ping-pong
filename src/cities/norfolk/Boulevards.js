@@ -1,3 +1,4 @@
+import { CIRCLE } from './MacArthurGreen.js';
 import { boulevardSection } from './SaintPauls.js';
 import { brambletonSection } from './BrambletonStreet.js';
 import { flare } from './BoushStreet.js';
@@ -267,7 +268,7 @@ export function boulevards(plan, plaza) {
   // Paint only runs that cross the roadway, leaving the rest as concrete.
   const bars = new Flat(), walks = new Flat();
   for (const p of plan.paths) {
-    if (p.kind !== 'crossing') walks.ribbon(p.pts, p.width);
+    if (p.kind !== 'crossing' && p.id !== CIRCLE) walks.ribbon(p.pts, p.width);
   }
   const avenue = roads.filter(({ road }) => road.name === 'West Brambleton Avenue' || road.name === 'East Brambleton Avenue');
   for (const { road, at, length } of crossings) {
