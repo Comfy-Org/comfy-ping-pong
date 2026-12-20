@@ -37,6 +37,12 @@ export function allowTerminalArcade(extend,colliders){
   allowWaitingCourt(extend,(x,d)=>xy(site(x,d)),obstacle);
   allowPassengerWalk(extend,(x,d)=>xy(site(x,d)),obstacle);
   allowRegistration(extend,(x,d)=>xy(site(x,d)),obstacle);
+  // Beyond the planted bed, the last four metres of the low screen
+  // project over the plaza polygon. Keep the walk around its end clear.
+  for(let i=0;i<=9;i++){
+    const x=14.23+.43*i;
+    for(const d of [-.25,.18,.61])obstacle(x,d,.285,'Terminal screen');
+  }
   for(const d of posts)obstacle(.13,d,.19,'Terminal canopy column');
   for(let x=flowerBed.minX+.32;x<flowerBed.maxX;x+=.52)
     for(const d of [-1.74,-1.19])obstacle(x,d,.36,'Pier 27 flax bed');
@@ -148,35 +154,95 @@ function roofEdge(batch, frame, bounds, metal, dark, trim, opening) {
   }
 }
 
-// Recessed entrance on the plaza side. The two banks are separated by
-// a metal pier and each has four narrow leaves below a continuous transom.
+// SF Public Works' plaza and dusk views show a double door and four
+// narrower leaves with sidelights. The second line of frames, about 3 m
+// behind the outer glass, is scenery. Only registration is enterable.
 function plazaDoors(frame, deck, finishes) {
-  const {sidingMetal,shade,dark,metal,doorGlass,clamp} = finishes;
-  const start = 22.28, middle = 28.82, end = 35.36;
-  const head = 4.86, transom = 3.84;
-  frame.box(sidingMetal,17.6,start,deck,head,-4.4,-3.4);
-  frame.box(sidingMetal,end,39,deck,head,-4.4,-3.4);
-  frame.box(sidingMetal,17.6,39,head,5.82,-4.4,-3.4);
-  for (let y=deck+.79; y<5.8; y+=.79) {
-    frame.panel(shade,17.6,start,y,y+.024,-3.394);
-    frame.panel(shade,end,39,y,y+.024,-3.394);
-  }
-  frame.box(dark,start,end,deck,head,-4.38,-4.16);
-  frame.box(shade,start,end,head-.075,head,-4.2,-3.38);
-  frame.box(metal,middle-.15,middle+.15,deck,head,-4.2,-3.42);
-  for (const [a,b] of [[start,middle-.15],[middle+.15,end]]) {
-    frame.box(shade,a,b,deck,deck+.052,-4.16,-3.39);
-    frame.box(metal,a,b,transom-.12,transom,-4.16,-3.96);
-    for (const x of [a,b-.08]) frame.box(shade,x,x+.08,deck,head,-4.16,-3.39);
-    const pitch = (b-a-.16)/4;
-    for (let i=0; i<4; i++) {
-      const x=a+.08+i*pitch;
-      frame.panel(doorGlass,x,x+pitch,deck+.06,transom-.12,-4.09);
-      for (const u of [x,x+pitch-.067]) frame.box(metal,u,u+.067,deck+.05,transom-.12,-4.13,-3.99);
-      frame.box(clamp,x,x+pitch,deck+.05,deck+.23,-4.12,-3.985);
-      const pull = i%2===0 ? x+pitch-.16 : x+.16;
-      frame.box(clamp,pull-.022,pull+.022,deck+.73,deck+1.52,-4.11,-3.91);
+  const {sidingMetal,shade,dark,metal,doorGlass,clamp,trim,ceiling,seal} = finishes;
+  const start=22.28, middle=28.82, end=35.36;
+  const head=4.86, transom=3.84;
+  const wall=sidingMetal.clone();
+  wall.color.set('#c6cedb');
+  // The gate is well outside the dynamic shadow camera. Shade the siding
+  // beneath the projecting hall, retaining the ribbed metal finish.
+  wall.onBeforeCompile=shader=>{
+    shader.vertexShader='varying float apronHeight;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\napronHeight=position.y;');
+    shader.fragmentShader='varying float apronHeight;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float spill=1.-smoothstep(2.4,5.85,apronHeight);
+        outgoingLight*=mix(vec3(.21,.26,.34),vec3(.85,.9,.97),spill)
+                      *mix(.66,1.,smoothstep(1.06,1.37,apronHeight));
+        #include <opaque_fragment>
+      `);
+  };
+  frame.box(wall,17.6,start,deck,head,-4.4,-3.4);
+  frame.box(wall,end,38.78,deck,head,-4.4,-3.4);
+  frame.box(wall,17.6,38.78,head,5.82,-4.4,-3.4);
+  for(const y of [1.33,2.25,3.17,4.09,5.01]){
+    const spans=y<head?[[17.6,start],[end,39]]:[[17.6,39]];
+    for(const [a,b] of spans){
+      frame.box(shade,a,b,y-.025,y,-3.405,-3.38);
+      frame.box(metal,a,b,y,y+.044,-3.405,-3.365);
     }
+  }
+  for(const x of [19.2,middle,38.18])
+    frame.box(clamp,x-.047,x+.047,x===middle?head:deck,5.82,-3.41,-3.34);
+
+  // The inner frames and soffit show through the front glazing from the lawn.
+  frame.box(ceiling,start,end,head-.075,head,-7.68,-3.38);
+  frame.box(shade,start,end,deck,deck+.048,-7.68,-3.39);
+  // The mapped paving ends just shy of the wall. Return the sill to
+  // the slab without extending the public floor into the closed bays.
+  frame.box(shade,17.62,39.06,deck-.17,deck-.003,-3.48,-3.28);
+  for(const x of [start,end])frame.box(shade,x-.055,x+.055,deck,head,-7.68,-3.39);
+  frame.box(dark,start,end,deck,head,-7.70,-7.66);
+  frame.box(metal,middle-.15,middle+.15,deck,head,-4.2,-3.42);
+  for(const [a,b,count,width] of [[start,middle-.15,2,1.39],[middle+.15,end,4,1.32]]){
+    const left=(a+b-count*width)/2, right=b-(left-a);
+    frame.panel(doorGlass,a,b,deck+.05,head-.075,-4.09);
+    frame.box(shade,a,b,transom-.09,transom,-4.16,-3.97);
+    for(const x of [a+.075,b-.075])frame.box(shade,x-.04,x+.04,deck,head,-4.13,-3.39);
+    for(const x of [left,right])frame.box(clamp,x-.04,x+.04,deck,transom,-4.15,-4.01);
+    for(let i=0;i<count;i++){
+      const x=left+i*width;
+      frame.box(trim,x,x+width,deck+.05,deck+.22,-4.13,-3.985);
+      frame.box(trim,x,x+width,transom-.19,transom-.09,-4.13,-3.985);
+      for(const u of [x,x+width-.083])
+        frame.box(trim,u,u+.083,deck+.22,transom-.19,-4.13,-3.985);
+      const pull=i%2===0?x+width-.16:x+.16;
+      frame.box(clamp,pull-.022,pull+.022,deck+.73,deck+1.52,-4.11,-3.91);
+      if(i%2===0)frame.box(seal,x-.022,x+.022,transom,head,-4.12,-4.05);
+    }
+    for(let i=0;i<=5;i++){
+      const x=a+(b-a)*i/5;
+      frame.box(clamp,x-.042,x+.042,deck,head,-7.33,-7.21);
+    }
+    for(const y of [deck+.16,transom-.16])
+      frame.box(clamp,a,b,y,y+.09,-7.33,-7.21);
+    frame.box(metal,a+.67,b-.67,head-.116,head-.07,-6.13,-5.91);
+  }
+}
+
+// Closed plaza doors below the second transom at the stair, separate
+// from the open registration doors around the corner on the west arcade.
+function stairFront(local,deck,m,metal,shade){
+  const w=local(glassLine,.25,15,.25);
+  const bay=w.length/7, sill=deck+.05, top=11.53, head=sill+(top-sill)/4;
+  glassWall(w,m,{sill:head,head:top,pitch:1.8,rows:6});
+  w.panel(m.glass,0,w.length,sill,head);
+  for(let i=0;i<=7;i++){
+    const x=i*bay;
+    w.box(m.seal,x-.03,x+.03,sill,head,-.115,.023);
+  }
+  w.box(shade,0,w.length,head-.045,head+.042,-.12,.052);
+  w.box(shade,0,w.length,deck-.01,sill+.08,-.09,.045);
+  w.box(metal,bay-.09,3*bay+.09,head-.09,head+.095,-.12,.14);
+  for(let i=1;i<=2;i++){
+    const x=i*bay;
+    for(const u of [x,x+bay-.089])w.box(metal,u,u+.089,sill,head,-.105,.086);
+    w.box(metal,x,x+bay,sill,sill+.15,-.09,.083);
+    w.box(metal,x+.086,x+bay-.09,sill+1,sill+1.052,-.071,.091);
   }
 }
 
@@ -213,16 +279,37 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   const plaza=new RoomReflectionProbe(new URL('./textures/pier-27-plaza-probe.webp',import.meta.url).href,{
     origin:xy([-1014,73.5]),axis:[1,0],min:[-170,deck,-160],max:[170,50,160],capture:[0,7.1,0],
   });
-  const glazing=plaza.apply(new THREE.MeshStandardMaterial({color:'#10302f',roughness:.21,transparent:true,
-    opacity:.67,side:THREE.DoubleSide,depthWrite:false}),{strength:.67,blur:.28,normalWeight:.020,backOpacity:.27});
+  const glazing=plaza.apply(new THREE.MeshStandardMaterial({color:'#18435b',roughness:.21,transparent:true,
+    opacity:.59,side:THREE.DoubleSide,depthWrite:false}),{strength:.69,blur:.28,normalWeight:.25,backOpacity:.27});
   glazing.forceSinglePass=true;
   const sideGlazing=plaza.apply(new THREE.MeshStandardMaterial({color:'#487573',roughness:.23,
     transparent:true,opacity:.38,depthWrite:false,side:THREE.DoubleSide}),{strength:.51,blur:.32,normalWeight:.028,backOpacity:.45});
   sideGlazing.forceSinglePass=true;
   const materials={glass:glazing,lightGlass:sideGlazing,seal,clamp};
-  const trim=solid('#d7dfdf',.38), spandrel=solid('#839d99');
+  const trim=solid('#d7dfdf',.38), spandrel=solid('#8faeba',.38);
+  // The west roof shades the link and the first panes. The opaque
+  // backing is behind the lower lights only, never across the clear glass.
+  spandrel.onBeforeCompile=shader=>{
+    shader.uniforms.hallFace={value:new THREE.Vector4(...frame.origin,frame.tx,frame.tz)};
+    shader.vertexShader='uniform vec4 hallFace; varying vec2 pane;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`
+        #include <begin_vertex>
+        pane=vec2(dot(position.xz-hallFace.xy,hallFace.zw),position.y);
+      `);
+    shader.fragmentShader='varying vec2 pane;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float sky=smoothstep(19.3,19.55,pane.x-(11.9-pane.y)*1.32);
+        float edge=smoothstep(6.42,6.69,pane.y)*(1.-smoothstep(8.72,8.91,pane.y));
+        outgoingLight*=mix(vec3(.29,.36,.46),vec3(1.),sky)*(.62+.38*edge);
+        #include <opaque_fragment>
+      `);
+  };
   const fascia=solid('#899ba2',.44);
-  const inside=solid('#182622'),ceiling=solid('#2f3a3b'),doorGlass=plaza.apply(solid('#162427',.24),{strength:.77,blur:.34});
+  const inside=solid('#182622'),ceiling=solid('#2f3a3b');
+  const doorGlass=plaza.apply(new THREE.MeshStandardMaterial({color:'#10232b',roughness:.22,
+    transparent:true,opacity:.71,depthWrite:false,side:THREE.DoubleSide}),
+    {strength:.68,blur:.26,normalWeight:.23});
+  doorGlass.forceSinglePass=true;
   // Keep the dark interior floor within the occupied hall. The quay
   // and the open service court sit at the lower apron elevation.
   batch.floor(inside,[[3.05,.25],[15,.25],[15,3.4],[39,3.4],[39,70.5],[6.9,70.5],
@@ -256,8 +343,8 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   registrationCorner(local,frame,deck,westMaterials,metal,shade);
   buildParkingWalk(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,apronAsphalt,tactile);
   buildWaitingCourt(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,parent,instanceFixture,banner,deck,tactile);
-  const westFront=local(glassLine,.25,15,.25);
-  glassWall(westFront,westMaterials,{sill:deck+.04,head:11.53,pitch:1.8,rows:8});
+  stairFront(local,deck,westMaterials,metal,shade);
+  frame.box(concrete,glassLine,15,deck-.14,deck,-.25,0);
   const {start,end}=registrationDoor;
   glassWall(local(glassLine,start,glassLine,.25),westMaterials,{sill:deck+.05,head:11.53,pitch:1.78,rows:8});
   const lintel=local(glassLine,end,glassLine,start);
@@ -265,16 +352,28 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   lintel.box(shade,0,lintel.length,3.46,3.58,-.19,.11);
   buildRegistration(batch,ground,frame,(x,d)=>xy(site(x,d)),solid,deck);
   // The link sits back between the two curtain walls, behind the low screen.
-  frame.box(sidingMetal,15.04,19.10,deck,12.13,-3.5,-2.92);
+  frame.box(sidingMetal,15.04,19.10,5.82,12.13,-3.5,-2.92);
+  frame.box(sidingMetal,15.04,17.67,deck,5.82,-3.49,-1.53);
+  frame.box(trim,15.05,19.10,12.10,12.21,-3.52,-2.75);
+  frame.box(shade,15.08,19.09,11.89,12.10,-2.98,-2.81);
+  frame.box(fascia,15.09,19.09,11.57,11.91,-3.10,-2.72);
   for(let y=5.8;y<11.98;y+=.84)frame.panel(clamp,15.04,19.08,y,y+.028,-2.91);
   frame.box(shade,14.98,15.08,deck,11.96,-2.94,-.22);
   frame.box(shade,19.10,19.27,11.95,14.08,-70.5,-3.39);
-  frame.box(sidingMetal,18.30,19.11,deck,6.38,-3.48,-2.89);
+  frame.box(shade,15.05,17.67,deck-.14,deck-.004,-1.59,-1.47);
   const eastFront=local(19.1,1.06,39.0,1.06),eastSide=local(39.0,1.06,39.0,21.5);
   const upperHall={sill:6.43,head:13.85,rows:3};
   glassWall(eastFront,materials,{...upperHall,pitch:1.26,spandrel});
   glassWall(eastSide,{...materials,glass:sideGlazing},{...upperHall,pitch:1.71});
-  eastSide.box(shade,0,eastSide.length,deck,6.43,-.22,0);
+  // Only the upper hall projects to the fence. The lower return starts
+  // at the mapped corner, in line with the doors, 2.34 m behind the glass.
+  const returnStart=3.4-1.06;
+  eastSide.box(sidingMetal,returnStart,eastSide.length,.055,6.43,-.22,0);
+  eastSide.box(shade,returnStart,eastSide.length,.055,deck,-.26,.026);
+  for(let i=0;i<5;i++){
+    const u=returnStart+(eastSide.length-returnStart)*i/5;
+    eastSide.box(metal,u,u+.075,deck,6.43,-.03,.054);
+  }
   const fin=solid('#587a79');
   for(let d=1.4;d<eastSide.length;d+=2.24){
     eastSide.box(fin,d-.022,d+.022,6.48,13.73,-.51,-.09);
@@ -319,23 +418,36 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
     frame.box(lamp,1.26,1.43,11.41,11.43,z-1.315,z-1.165);
   }
   frame.box(inside,13.14,31.8,deck,13.52,-21.8,-21.6);
-  // The diagonal return meets the first transom, leaving the view through
-  // the upper hall to the bay windows open between the columns.
-  const transom=upperHall.sill+(upperHall.head-upperHall.sill)/upperHall.rows;
-  batch.triangle(spandrel,frame.point(19.1,13.65,-1.22),frame.point(19.1,transom,-1.22),frame.point(25.15,transom,-1.22));
+  // Keep the sightline through the upper hall to the quay glazing open.
+  frame.box(ceiling,19.12,38.98,6.27,6.44,-21.68,-1.18);
+  for(let i=0;i<5;i++){
+    const x=19.34+i*4.84;
+    frame.box(shade,x-.09,x+.09,6.43,13.92,-2.31,-2.05);
+    frame.box(metal,x-.16,x+.16,13.31,13.66,-20.8,-1.23);
+  }
   frame.box(ceiling,15.2,38,5.6,5.82,-21.6,-5);
   for(let x=16.35;x<39;x+=3.75){
     frame.box(dark,x-.103,x+.103,deck,13.49,-9.50,-9.18);
-    if(x>=18)frame.box(shade,x-.07,x+.07,12.71,13.04,-20,-3);
   }
   for(let d=4.5;d<20;d+=3.6){
     frame.box(shade,37.82,38.03,6.2,13.7,-d-.10,-d+.10);
     frame.box(dark,36.88,37.92,10.93,11.10,-d-.08,-d+.08);
   }
-  plazaDoors(frame,deck,{sidingMetal,shade,dark,metal,doorGlass,clamp});
-  frame.box(sidingMetal,8.1,18.3,deck,5.23,-.92,.57);
+  // Folded soffit returns to the door plane across the full width.
+  frame.box(shade,19.03,39.1,5.765,5.82,-3.47,-1.03);
+  for(let i=1;i<8;i++){
+    const x=18.96+20.27*i/8;
+    frame.box(dark,x-.023,x+.023,5.754,5.78,-3.45,-1.04);
+  }
+  plazaDoors(frame,deck,{sidingMetal,shade,dark,metal,doorGlass,clamp,trim,ceiling,seal});
+  // The screen in front of registration uses a coarser ribbed finish
+  // than the service wings. Wrap the courses around the short ends.
+  const screen=sidingMetal.clone();
+  screen.map=ribs.clone();screen.map.repeat.y=9.4;screen.map.needsUpdate=true;
+  screen.color.set('#e0e6ef');
+  frame.box(screen,8.1,18.3,deck,5.23,-.92,.57);
   frame.box(metal,8.07,18.33,5.23,5.30,-.96,.59);
-  for(const x of [9.06,17.76])frame.box(clamp,x-.024,x+.024,deck,5.23,.57,.588);
+  for(const x of [8.26,9.06,17.76,18.15])frame.box(clamp,x-.024,x+.024,deck,5.23,.57,.588);
   facadeLettering(parent,frame,'JAMES R. HERMAN CRUISE TERMINAL',13.2,5.49,.59,10.3,.48,'#929b9c','Arial');
   facadeLettering(parent,frame,'PIER',14.07,4.24,.60,1.54,.62,'#144778','Arial');
   facadeLettering(parent,frame,'27',16.37,3.71,.61,3.47,2.95,'#134c91','Arial');
