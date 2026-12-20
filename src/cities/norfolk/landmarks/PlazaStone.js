@@ -124,7 +124,7 @@ export function poolCoping(batch, x, z, w, d, pitch) {
       const u = (i + 0.5) * span - length / 2;
       for (const v of [-offset, offset]) {
         cast(batch, x + (end ? v : u), 0, z + (end ? u : v), end ? Math.PI / 2 : 0, [
-          [0.53, span - 0.038, depth - 0.05], [0.556, span - 0.016, depth],
+          [0.281, span - 0.034, depth - 0.044], [0.306, span - 0.016, depth],
           [0.684, span - 0.016, depth], [0.708, span - 0.054, depth - 0.048],
         ]);
       }

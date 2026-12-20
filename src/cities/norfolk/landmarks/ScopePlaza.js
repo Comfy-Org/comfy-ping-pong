@@ -9,28 +9,33 @@ import { Flat } from '../geometry.js';
 const TAU = Math.PI * 2;
 const LEVEL = 0.49;
 
-/** Jets on two concentric ovals surround a taller fan in the centre.
- * The dark nozzles stay still while drops follow ballistic arcs. */
-function fountain(group, x, z) {
+// Four inward fans leave an uninterrupted mirror along the perimeter.
+// Space the heads on straight runs, stopping short of each corner.
+function fountain(group, x, z, w, d) {
   const streams = new Parts(), nozzles = new Parts(), froth = new Parts();
   const jets = [], splash = [];
-  for (const [rx, rz, count, peak, reach] of [[16.4, 10.4, 56, 2.1, 1.16], [10.4, 6.1, 32, 3.46, 1.2], [3.1, 1.7, 16, 5.18, 0.83]]) {
+  const a = w * 0.284, b = d * 0.275;
+  for (const side of [-1, 1]) for (const alongX of [false, true]) {
+    const half = (alongX ? a : b) - 0.65;
+    const count = Math.round(half * 2 / 1.02) + 1;
+    const dx = alongX ? 0 : side, dz = alongX ? side : 0;
     for (let i = 0; i < count; i++) {
-      const a = TAU * i / count;
-      const dx = Math.cos(a), dz = Math.sin(a);
-      const cx = x + rx * dx, cz = z + rz * dz;
-      const height = peak * (0.79 + 0.21 * Math.cos(4 * a));
-      const range = -reach;
+      const u = 2 * i / (count - 1) - 1;
+      const cx = x + (alongX ? half * u : side * a);
+      const cz = z + (alongX ? side * b : half * u);
+      const crown = 1 - u * u;
+      const height = 0.82 + (alongX ? 1.14 : 1.64) * crown;
+      const range = -0.56 - 1.08 * crown;
       jets.push({ cx, cz, dx, dz, height, range, duration: Math.sqrt(8 * height / 9.81) });
-      nozzles.add(new THREE.CylinderGeometry(0.061, 0.1, 0.26, 6), cx, LEVEL + 0.11, cz);
-      const start = new THREE.Vector3(cx, LEVEL + 0.22, cz);
+      nozzles.add(new THREE.CylinderGeometry(0.055, 0.085, 0.18, 6), cx, LEVEL + 0.07, cz);
+      const start = new THREE.Vector3(cx, LEVEL + 0.16, cz);
       const end = new THREE.Vector3(cx + dx * range, LEVEL, cz + dz * range);
       const control = start.clone().lerp(end, 0.5).setY(LEVEL + 2 * height);
       const curve = new THREE.QuadraticBezierCurve3(start, control, end);
-      streams.add(new THREE.TubeGeometry(curve, 12, 0.052, 4));
-      splash.push([end.x, end.z, 0.63]);
-      froth.add(new THREE.PlaneGeometry(3.9, 3).rotateX(-Math.PI / 2), end.x, LEVEL + 0.011, end.z, -a);
-      streams.add(new THREE.SphereGeometry(0.26, 7, 4).scale(1, 0.41, 1), end.x, LEVEL, end.z);
+      streams.add(new THREE.TubeGeometry(curve, 12, 0.04, 5));
+      splash.push([end.x, end.z, 0.52]);
+      froth.add(new THREE.PlaneGeometry(2.7, 2).rotateX(-Math.PI / 2), end.x, LEVEL + 0.011, end.z, alongX ? 0 : Math.PI / 2);
+      streams.add(new THREE.SphereGeometry(0.2, 7, 4).scale(1, 0.41, 1), end.x, LEVEL, end.z);
     }
   }
   group.add(nozzles.mesh(granite(), 'Pool nozzles'));
@@ -65,7 +70,7 @@ function fountain(group, x, z) {
       const t = (time / j.duration + seed.phase) % 1;
       const r = t * j.range;
       const drift = t * (0.54 + 0.13 * j.height);
-      pos.setXYZ(i, j.cx + j.dx * r + drift * seed.dx, LEVEL + (0.22 + 4 * j.height * seed.rise * t) * (1 - t), j.cz + j.dz * r + drift * seed.dz);
+      pos.setXYZ(i, j.cx + j.dx * r + drift * seed.dx, LEVEL + (0.16 + 4 * j.height * seed.rise * t) * (1 - t), j.cz + j.dz * r + drift * seed.dz);
     }
     pos.needsUpdate = true;
     for (let i = 0; i < rings.count; i++) {
@@ -146,6 +151,11 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     const { centre, reach } = arena;
     const point = (i, d) => [centre.x + (reach + d) * Math.cos(i * TAU / 144),
       centre.z + (reach + d) * Math.sin(i * TAU / 144)];
+    // Two stone joints run out between the rows of trees to St Paul's.
+    // The third turns at the top of the court beside Chrysler Hall.
+    for (const [i, end] of [[-13, [76.35, -78.9]], [0, [93.1, -37]], [17, [54.3, 16.1]]]) {
+      paving.slabs.ribbon([point(i, 2.42), end], 0.32, false);
+    }
     for (let i = 0; i < 144; i++) {
       const strip = (flat, a, b) => flat.shape([point(i, a), point(i + 1, a), point(i + 1, b), point(i, b)]);
       strip(bands, 1.84, 2.49);
@@ -165,7 +175,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   surface.position.set(x, LEVEL, z);
   surface.receiveShadow = true;
   group.add(surface);
-  const jets = fountain(group, x, z);
+  const jets = fountain(group, x, z, w, d);
   const poles = new Parts(), lamps = new Parts();
   const wave = flags(group, poles, shadows, barrier, x, flagsZ);
   const uv = surface.geometry.attributes.uv;
@@ -203,9 +213,9 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     terrace.bed(32, pz + offset, 22, 7.2 - faces.length * BENCH_DEPTH,
       { dark, green, shrubs, shadows }, faces);
     barrier(32, pz, 22, 7.2, 'planter');
-    // Lift the canopy above the globes, stepping down to the hall.
-    for (const [px, clearance] of [[25, 7.35], [32, 6.15], [39, 5.1]]) {
-      tree(px, pz, 1.08, clearance);
+    // Overlapping crowns form two continuous groves framing the hall.
+    for (const [px, clearance] of [[25, 5.15], [32, 4.84], [39, 4.57]]) {
+      tree(px, pz, 1.29, clearance);
       for (const face of faces) {
         for (const dx of [-1.38, 1.38]) benches.push([px + dx, pz + face * 3.6, face]);
       }

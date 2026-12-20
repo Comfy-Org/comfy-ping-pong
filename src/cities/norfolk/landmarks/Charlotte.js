@@ -38,6 +38,18 @@ function artsCentre(mass, { ring }) {
       lights(f, 0.81, w - 0.81, y, y + 1.45, Math.ceil(w / 2), 1);
     }
   });
+  // The stone is hung in large panels with narrow open joints.
+  // Turn the pale reveals back to the glazing on all four sides.
+  function cladding(f, l, r, base, top, depth, cols, rows) {
+    const dx = (r - l) / cols, dy = (top - base) / rows;
+    f.band(l, r, base, top, depth - 0.08, cornice);
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      const x = l + i * dx, y = base + j * dy;
+      f.band(x + 0.02, x + dx - 0.02, y + 0.019, y + dy - 0.019, depth, lintel, depth - 0.1);
+      f.panel(x + 0.02, x + dx - 0.02, y + 0.019, y + dy - 0.019,
+        (i + j) % 3 ? precast : FRONTAGE.masonry[4], depth + 0.012, lintel);
+    }
+  }
   const { band, panel, length: w } = bank;
   lights(bank, 0, 4.6, 1.1, 3.37, 4, 2);
   lights(bank, 0, 1.92, 3.45, 13.21, 2, 5);
@@ -45,13 +57,11 @@ function artsCentre(mass, { ring }) {
     const y = 3.42 + j * 1.95;
     band(-0.24, 2.15, y, y + 0.14, 0.67, slate);
   }
-  band(1.92, 13.34, 3.5, 13.97, 0.92, lintel);
-  for (let j = 1; j < 5; j++) {
-    const x = 1.92 + j * 11.42 / 5;
-    panel(x, x + 0.045, 3.5, 13.96, cornice, 0.94);
-  }
+  cladding(bank, 1.92, 13.34, 3.5, 13.97, 1.06, 5, 1);
+  band(4.61, 13.34, 0.53, 3.49, 0.14, precast);
+  for (const y of [1.48, 2.42, 3.37]) panel(4.61, 13.34, y, y + 0.045, cornice, 0.156);
   lights(bank, 13.34, 20.77, 3.79, 12.54, 6, 3);
-  band(13.34, 20.77, 12.54, 13.97, 0.93, lintel);
+  cladding(bank, 13.34, 20.77, 12.54, 13.97, 1.06, 3, 1);
   band(14.28, 16.37, 3.5, 12.54, 1.15, precast);
   shopWindows(bank, 17.04, 6.52, true);
   band(13.46, 20.77, 3.42, 3.76, 2.43, slate);
@@ -62,9 +72,11 @@ function artsCentre(mass, { ring }) {
   band(20.63, 23.29, 16.24, 16.43, 1.46, slate, -4.44);
   lights(bank, 23.15, w, 0.86, 3.08, 12, 2);
   lights(bank, 24.32, w - 1.03, 4.39, 12.25, 10, 3);
-  for (const x of [23.15, w - 1.03]) band(x, x + 1.03, 3.08, 13.97, 0.96, lintel);
-  band(23.15, w, 3.08, 4.39, 0.96, lintel);
-  band(23.15, w, 12.25, 13.97, 0.96, lintel);
+  for (const x of [23.15, w - 1.03]) cladding(bank, x, x + 1.03, 3.08, 13.97, 1.38, 1, 5);
+  cladding(bank, 24.18, w - 1.03, 3.08, 4.39, 1.38, 6, 1);
+  cladding(bank, 24.18, w - 1.03, 12.25, 13.97, 1.38, 6, 1);
+  // Recess the rehearsal window behind a bronze inner lining.
+  for (const y of [4.39, 12.07]) band(24.18, w - 1.03, y, y + 0.18, 1.03, FRONTAGE.bronze);
   for (let j = 1; j < 10; j++) {
     const x = 24.32 + j * (w - 25.35) / 10;
     band(x - 0.07, x + 0.07, 4.39, 12.25, 0.46, slate);
@@ -82,12 +94,25 @@ function artsCentre(mass, { ring }) {
   stair.band(0, stair.length, 13.94, 15.47, 0.12, precast, -5.46);
   stair.band(-0.16, stair.length + 0.16, 15.47, 15.66, 0.32, slate, -5.62);
   for (const y of [5.45, 9.88]) lights(north, 1.22, 10.49, y, y + 1.72, 6, 1);
-  north.band(0, 0.95, 3.08, 13.97, 0.66, lintel);
-  north.band(10.55, 15.16, 3.08, 13.97, 0.56, lintel);
-  north.band(0, 15.16, 12.32, 13.97, 0.66, lintel);
-  const attic = bank.rect(0.37, w - 0.4, -0.37, -15.32);
-  mass.block(attic, { base: 13.9, top: 15.14, tone: windows[0], roof: roofs[1] });
-  around(mass, attic, ({ length, band }) => band(0, length, 15.14, 15.37, 0.16, slate, -0.28));
+  cladding(north, 0, 1.22, 3.08, 13.97, 0.72, 1, 5);
+  cladding(north, 10.49, north.length, 3.08, 13.97, 0.72, 2, 5);
+  for (const [a, b] of [[3.08, 5.45], [7.17, 9.88], [11.6, 13.97]]) {
+    cladding(north, 1.22, 10.49, a, b, 0.72, 4, 1);
+  }
+  // The dark metal penthouse steps up over the offices. A recessed
+  // centre bay leaves the tall entry pier distinct against the sky.
+  for (const [l, r, top] of [[0.32, 19.8, 15.83], [23.64, w - 0.52, 14.91]]) {
+    const attic = bank.rect(l, r, -0.42, -15.32);
+    mass.block(attic, { base: 13.9, top, tone: slate, roof: roofs[1] });
+    around(mass, attic, ({ length, band, panel }) => {
+      const n = Math.round(length / 2.4);
+      for (let i = 0; i < n; i++) {
+        panel(length * i / n + 0.025, length * (i + 1) / n - 0.025, 13.97, top,
+          windows[2], 0.026, officeGlass[1]);
+      }
+      band(-0.16, length + 0.16, top, top + 0.21, 0.18, slate, -0.27);
+    });
+  }
 }
 
 // Station 1 across St Paul's. The tall apparatus bays have a lower,
@@ -188,7 +213,8 @@ export function addCharlotte(mass, b, bricks) {
 
 // Brick borders around the mapped concrete walks, below the crossings.
 // Keep the three broad stairs and the drive at the east end in stone.
-export function charlottePaving({ brick, walks, grass }) {
+export function charlottePaving({ brick, walks, grass }, roads, kerbs, asphalt, mass) {
+  bankJunction(roads, { brick, walks, grass }, kerbs, asphalt, mass);
   for (const [l, r] of [[-72, -56], [-45, 13], [25, 67], [79, 138]]) {
     brick.ribbon([[l, 99.7], [r, 99.7]], 7.6, false);
   }
@@ -203,4 +229,43 @@ export function charlottePaving({ brick, walks, grass }) {
   grass.shape([[-243, 98.74], [-178.94, 98.74], [-179.35, 104.92], [-237.6, 104.13], [-243, 102.84]]);
   brick.ribbon([[-240, 98.42], [-179, 98.42]], 1.07, false);
   brick.ribbon([[-235, 111.28], [-179, 111.86]], 3.12, false);
+}
+
+// The east end of the terrace looks down Bank between the festival
+// lawn and the arts centre. Curve the gutters into the two corners,
+// leaving the entire crossing flush between the tangents.
+function bankJunction(roads, { brick, walks, grass }, kerbs, asphalt, mass) {
+  const bank = roads.find(r => r.id === 20587031);
+  const [[x, z], [u, v]] = bank.pts.slice(1, 3);
+  for (const side of [-1, 1]) {
+    const edge = (t, offset) => [x + (u - x) * (t - z) / (v - z) + side * (bank.width / 2 + offset), t];
+    const strip = (a, b, l, r) => {
+      const loop = [edge(a, l), edge(b, l), edge(b, r), edge(a, r)];
+      return side < 0 ? loop : loop.reverse();
+    };
+    kerbs.shape(strip(126, 164, -0.12, 0.52));
+    mass.loft(strip(126, 164, 0, 0.32), strip(126, 164, 0.032, 0.288),
+      0, 0.116, cornice, { cap: true });
+    brick.shape(strip(120.4, 166, 0, side < 0 ? 9.9 : 5.4));
+    grass.shape(strip(129.3, 162, 0.52, side < 0 ? 3.48 : 1.19));
+    const r = 5.45, start = 120.52;
+    for (const [layer, inset] of [[kerbs, 0.45], [asphalt, 0]]) {
+      const arc = Array.from({ length: 13 }, (_, i) => {
+        const angle = i * Math.PI / 24;
+        return edge(start + r - (r - inset) * Math.sin(angle), r - (r - inset) * Math.cos(angle));
+      });
+      layer.shape([edge(start - 0.28, -0.3), ...arc]);
+    }
+  }
+  // Carry the Charlotte walk around the theatre and along the glazed
+  // entry. Leave a broad paved forecourt on the axis of the canopy.
+  // The mapped line hugs the stair tower. Widen the concrete out to
+  // the Charlotte gutter for a clear route along the whole frontage.
+  walks.shape([[89.9, 121.63], [92.3, 120.86], [113.5, 120.86], [115.9, 121.55],
+    [115.9, 123.04], [89.9, 123.04]]);
+  walks.shape([[87.8, 142.1], [89.6, 140.3], [92.2, 140.3], [92.1, 150.2], [89.4, 150.2], [87.8, 148.6]]);
+  brick.shape([[86, 120.25], [145, 120.3], [145, 132], [111, 132], [111, 123.7], [86, 124.5]]);
+  grass.shape([[117, 133.1], [142, 132.8], [142, 144.8], [117, 144.8]]);
+  grass.shape([[117, 150], [138.5, 150], [141.3, 152.8], [141.3, 162.5], [117, 162.5]]);
+  brick.shape([[108, 128], [117.2, 128], [117.2, 165.7], [108, 165.7]]);
 }

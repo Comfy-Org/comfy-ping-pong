@@ -193,25 +193,26 @@ export function greenFlags() {
 }
 
 /** Plaza field of clipped octagonal brick pavers and small square keys. */
-export const PAVER = 0.31;
+export const PAVER = 0.22;
 const clay = ['#ad8166', '#bf9175', '#ae8069', '#b88b71', '#c4997d', '#b88d76'];
+const plazaClay = ['#9f7b6b', '#af8a77', '#a37d70', '#ad8675', '#b08c7c', '#ab8472'];
 let paving;
 function plazaBrick() {
   if (!paving) {
     paving = canvasMap(512, 512, (g, w, h) => {
-      g.fillStyle = '#694e45';
+      g.fillStyle = '#775f56';
       g.fillRect(0, 0, w, h);
       for (let i = 0; i <= 16; i++) for (let j = 0; j <= 16; j++) {
         g.save();
         g.translate(32 * i, 32 * j);
-        g.fillStyle = '#996c53';
+        g.fillStyle = '#866b5e';
         g.beginPath();
         g.moveTo(0, -7); g.lineTo(7, 0); g.lineTo(0, 7); g.lineTo(-7, 0);
         g.fill();
-        g.fillStyle = clay[(i * 7 + j * 13 + i * j * 3 + j * j) % clay.length];
+        g.fillStyle = plazaClay[((i * 71 + j * 139 + i * j * 3 + j * j) % 43) % plazaClay.length];
         g.beginPath();
-        g.moveTo(9, 0.9); g.lineTo(23, 0.9); g.lineTo(31, 9); g.lineTo(31, 23);
-        g.lineTo(23, 31); g.lineTo(9, 31); g.lineTo(1, 23); g.lineTo(1, 9);
+        g.moveTo(8, 0.54); g.lineTo(24, 0.54); g.lineTo(31.46, 8); g.lineTo(31.46, 24);
+        g.lineTo(24, 31.46); g.lineTo(8, 31.46); g.lineTo(0.54, 24); g.lineTo(0.54, 8);
         g.fill();
         g.restore();
       }
@@ -675,7 +676,7 @@ export function pool(envMap = null) {
     waves.generateMipmaps = true;
     waves.needsUpdate = true;
   }
-  return phong({ color: '#07547b', specular: '#b7eeff', shininess: 125, normalMap: waves, normalScale: new THREE.Vector2(0.34, 0.34), envMap, combine: THREE.MixOperation, reflectivity: 0.14 });
+  return phong({ color: '#183634', specular: '#b7eeff', shininess: 168, normalMap: waves, normalScale: new THREE.Vector2(0.118, 0.118), envMap, combine: THREE.MixOperation, reflectivity: 0.36 });
 }
 
 /** Vertex colours on the blocks facing the plaza. */
@@ -780,9 +781,9 @@ export function aeration() {
   froth ??= canvasMap(128, 128, (g) => {
     const fade = g.createRadialGradient(64, 64, 0, 64, 64, 64);
     fade.addColorStop(0, '#e8fffffb');
-    fade.addColorStop(0.16, '#b2fbffe6');
-    fade.addColorStop(0.44, '#50cee88c');
-    fade.addColorStop(1, '#1093d400');
+    fade.addColorStop(0.16, '#d1e3e5ce');
+    fade.addColorStop(0.44, '#9bbfc868');
+    fade.addColorStop(1, '#66959a00');
     g.fillStyle = fade;
     g.fillRect(0, 0, 128, 128);
     grain(g, 128, 128, 76);
