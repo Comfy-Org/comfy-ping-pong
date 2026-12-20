@@ -73,6 +73,41 @@ function monticello({ brick, white, yellow }, kerbs, road, mass) {
   mass.block(nose, { top: 0.104, tone: FRONTAGE.cornice, roof: FRONTAGE.roofs[2], edges: false });
 }
 
+// Bute meets the grand stair obliquely. Follow the fan of the
+// five-lane road, leaving both ends of the marked crossing flush.
+function buteLanding({ brick, walks }, kerbs, road, mass) {
+  curb([[-94.26, 45.43], [-93.8, 48], [-92.85, 53.31]], kerbs, mass);
+  curb([[-91.64, 60.8], [-90.68, 65.86]], kerbs, mass);
+  curb([[-109.53, 62.1], [-107.86, 69.42]], kerbs, mass);
+  // The six-metre service aisle and Bute share a flared mouth. The
+  // walk covers the inside edge at the brick return of 500 Granby.
+  road.ribbon([[-123.9, 48.9], [-122.85, 53.2], [-121.63, 59.8], [-120.48, 68.2], [-120.3, 76.6]], 4.7);
+  curb([[-124.3, 60.84], [-123.14, 70.8], [-122.64, 77.02]], kerbs, mass);
+
+  // Round the Bute turns. Use the same curve for asphalt and stone.
+  const corners = [
+    [[-115.86, 42.92], [-112.13, 42.37], [-112.44, 38.77]],
+    [[-115.3, 50.51], [-111.55, 49.93], [-110.85, 54.38]],
+    [[-120.07, 55.72], [-120.75, 51.64], [-117.91, 51.02], true],
+  ];
+  for (const [a, b, c, crossing] of corners) {
+    const bend = Array.from({ length: 11 }, (_, i) => {
+      const t = i / 10;
+      return b.map((v, j) => v + (a[j] - v) * (1 - t) ** 2 + (c[j] - v) * t ** 2);
+    });
+    road.shape([b, ...bend]);
+    // The third return carries the crossing to the post office.
+    if (crossing) kerbs.ribbon(bend, 0.68, false);
+    else curb(bend, kerbs, mass);
+  }
+  brick.shape([[-126.8, 56], [-128.2, 51.6], [-111.1, 48.72], [-105, 80.8],
+    [-112.8, 82.7], [-118.2, 59], [-123.95, 60.1], [-122.2, 75.4], [-125.95, 76.2]]);
+  brick.shape([[-125.85, 79.54], [-126.94, 60.15], [-124.1, 59.1], [-120.32, 77.66]]);
+  brick.shape([[-114.6, 75.4], [-107.8, 69.34], [-101.6, 97.1], [-108.5, 98.7]]);
+  walks.ribbon([[-158.84, 65.65], [-129, 57.7], [-125.76, 58.52], [-125.49, 63.77], [-124.33, 78.34]], 2.16);
+  walks.shape([[-91, 55.18], [-86.54, 54.36], [-82.39, 72.82], [-85.43, 73.56]]);
+}
+
 // Continue the two pairs of running rails from monticelloMedian.
 // Ease the spacing down through the turn to fit between the walk
 // and the eastbound lane. The entire brick track bed stays at grade.
@@ -102,6 +137,7 @@ function tide(rails) {
 
 export function plazaApproach(avenues, kerbs, road, mass) {
   monticello(avenues, kerbs, road, mass);
+  buteLanding(avenues, kerbs, road, mass);
   // Follow the two carriageways independently. The varying gap
   // between them opens up for two short crossovers by the lobby.
   const north = [[-73.37, 108.22], [-68.53, 108.16], [-31.98, 108.06], [-11.72, 108.11], [6.13, 108.08], [74.62, 108.29]];

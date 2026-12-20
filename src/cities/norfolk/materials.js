@@ -243,6 +243,26 @@ export function terraceStone() {
 /** Raised stair landings share the plaza brick but take a normal depth test. */
 export const landingBrick = () => standard({ map: plazaBrick(), roughness: 1 });
 
+// Broad, pale concrete flags at the Monticello entrance. The same
+// warm aggregate runs through the landings and the nosings below.
+let stairFlags;
+export function landingStone() {
+  stairFlags ??= canvasMap(512, 512, (g, w, h) => {
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+      const x = i * w / 2, y = j * h / 2;
+      g.fillStyle = '#8a8175';
+      g.fillRect(x, y, w / 2, h / 2);
+      g.fillStyle = '#f1ede3';
+      g.fillRect(x + 2, y + 2, w / 2 - 2, h / 2 - 2);
+      g.fillStyle = ['#dbd7cd', '#d5d1c7', '#d9d3c8', '#d3cec4'][i + j * 2];
+      g.fillRect(x + 4, y + 4, w / 2 - 5, h / 2 - 5);
+    }
+    grain(g, w, h, 37);
+  });
+  stairFlags.wrapS = stairFlags.wrapT = THREE.RepeatWrapping;
+  return standard({ map: stairFlags, roughness: 0.9 });
+}
+
 /** A sawn slab from back to front, wrapping over the bullnose and down the
  * recessed riser. The section in Podium.js uses these same fractions. */
 let stairSlab;

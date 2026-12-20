@@ -3,6 +3,7 @@ import { within, strips } from '../plan.js';
 import { Flat } from '../geometry.js';
 import { concrete, coping, granite, ribbed, bronze, landingBrick, stairStone, PAVER } from '../materials.js';
 import { cheekStones, parapet } from './PlazaStone.js';
+import { grandStair, stoneLanding } from './PlazaSteps.js';
 import { Parts } from './parts.js';
 
 // The fixed cameras, arena and start are relative to the plaza (y = 0).
@@ -17,7 +18,9 @@ function flight(bottom, top, width) {
   const length = Math.hypot(dx, dz);
   const u = dx / length, v = dz / length;
   const at = (along, across = 0) => [top[0] + along * u + across * v, top[1] + along * v - across * u];
-  const end = length - 0.9; // leave the sidewalk clear
+  // The oblique Monticello walk spans the full width of the stair.
+  const grand = width > 10;
+  const end = length - (grand ? 1.75 : 0.9);
   const breaks = end > 14 ? [4, 7] : end > 6 ? [6] : [];
   const run = Math.min(breaks.length === 2 ? 0.46 : 0.38, end / RISERS);
   const spare = end - RISERS * run;
@@ -35,7 +38,7 @@ function flight(bottom, top, width) {
     steps.push({ start, end: t, y, landing: extra > 0 });
   }
   profile.push([end, steps.at(-1).y]);
-  return { top, u, v, at, steps, width, end, run, profile, turn: Math.atan2(u, v) };
+  return { top, u, v, at, steps, width, grand, end, run, profile, turn: Math.atan2(u, v) };
 }
 
 // Fold one sheet over each tread. World-space depth and the height returned
@@ -51,9 +54,10 @@ function stairs(f, parts, shadows) {
     const back = start ? start - 0.024 : -0.25;
     const level = start ? y : 0.006;
     const front = landing ? end - run : back;
-    if (landing) {
+    if (landing && f.grand) stoneLanding(f, parts.flags, back, front, level);
+    else if (landing) {
       const depth = front - back;
-      const border = width > 10 ? 2 * PAVER : PAVER;
+      const border = PAVER;
       const half = width / 2 - border;
       // Use plaza coordinates so the paver pattern continues over the lip.
       const bed = new Flat().shape([f.at(back, -half), f.at(back, half), f.at(front, half), f.at(front, -half)]);
@@ -155,7 +159,7 @@ export function buildPodium(plaza, paths, hall, shadows) {
   const flights = [], colliders = [];
   const rails = new Parts(), walls = new Parts(), cap = new Parts(), stair = new Parts();
   const brick = new Parts(), trim = new Parts(), stone = new Parts();
-  const parts = { rails, walls, cap, stair, brick, trim, stone };
+  const parts = { rails, walls, cap, stair, brick, trim, stone, flags: new Parts() };
   const onRim = (p) => plaza.ring.some(([x, z]) => Math.hypot(x - p[0], z - p[1]) < 0.2);
   for (const path of paths) {
     if (path.kind !== 'steps') continue;
@@ -166,6 +170,7 @@ export function buildPodium(plaza, paths, hall, shadows) {
     const f = flight(bottom, top, width);
     flights.push(f);
     stairs(f, parts, shadows);
+    if (f.grand) grandStair(f, parts, group, shadows, colliders, STREET);
     for (const side of [-1, 1]) {
       const offset = side * (width / 2 + 0.22);
       cheek(f, offset, parts, shadows);

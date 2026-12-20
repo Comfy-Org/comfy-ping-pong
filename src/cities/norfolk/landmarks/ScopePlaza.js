@@ -231,6 +231,12 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     }
   }
 
+  // Shade trees stop at the ends of the stepped beds. Leave the
+  // view across all three landings open from the Bute crossing.
+  for (const [px, pz] of [[-81, 19], [-79, 28], [-77.5, 37], [-71.5, 83], [-70, 91]]) {
+    tree(px, pz, 1.26, 4.96);
+  }
+
   // Repeat the Monticello globe standards in the two planters framing
   // the approach to Chrysler Hall. Their bases sit inside the seat walls.
   for (const [px, pz, inBed] of [[-64.7, 48.6], [-59.6, 71.8], [22.5, 49, true], [22.5, 84, true]]) {

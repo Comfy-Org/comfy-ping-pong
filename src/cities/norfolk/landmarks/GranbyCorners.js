@@ -1,5 +1,5 @@
 import { FRONTAGE } from '../materials.js';
-import { around, brickBlock, brickFace, face, windowBay } from './StreetFront.js';
+import { around, brickBlock, brickFace, face, shopWindows, windowBay } from './StreetFront.js';
 
 const { bronze, lintel, precast, cornice, slate, silver, tires, masonry, roofs, officeGlass, windows, sky } = FRONTAGE;
 
@@ -21,9 +21,57 @@ function canopy(mass, f, l, r, low, high, depth, tone) {
   mass.loft(f.rect(l, r, depth, 0), f.rect(l, r, 0.14, 0), low, high, tone, { cap: true, soffit: true });
 }
 
+// The long view down the Scope steps ends on the short east wing
+// across Monticello. A white stair tower divides the steel sashes.
+// The dark openings at grade turn the brick service wing along Bute.
+function loftReturn({ mass, brick, formwork }, glass, lower, upper, base, top) {
+  const lane = face(mass, lower[5], lower[0]);
+  const { length: w, band, panel } = lane;
+  brickFace(brick, lower[5], lower[0], base, masonry[1]);
+  band(0, w, 0, 0.46, 0.14, roofs[0]);
+  band(0, w, base - 0.38, base, 0.22, lintel, -0.25);
+  band(0, w, base, base + 0.17, 0.1, cornice, -0.22);
+  for (const x of [2.37, 6.06, 15.96]) {
+    lights(glass, lane, x - 1.39, x + 1.39, 1.09, 3.81, 4, bronze);
+    panel(x - 1.4, x + 1.4, 2.82, 2.93, bronze, 0.094);
+    band(x - 1.48, x + 1.48, 0.94, 1.08, 0.17, precast);
+  }
+  shopWindows(lane, 10.76, 4.12, true);
+  band(8.04, 13.48, 3.72, 4.09, 1.28, slate);
+  band(8.04, 13.48, 4.09, 4.2, 1.31, silver);
+
+  const end = face(mass, upper.at(-1), upper[0]);
+  brickFace(formwork, upper.at(-1), upper[0], top, FRONTAGE.exchangeStone, base, { scale: 0.63 });
+  for (const [l, r] of [[0.64, 7.73], [11.74, end.length - 0.58]]) {
+    const pitch = (r - l) / 2;
+    for (let j = 0; j < 2; j++) {
+      const x = l + pitch * (0.5 + j);
+      for (let i = 0; i < 4; i++) {
+        const y = base + 0.71 + 3.49 * i;
+        lights(glass, end, x - 1.21, x + 1.21, y, y + 2.01, 3, slate, i + j);
+        end.panel(x - 1.21, x + 1.21, y + 1.36, y + 1.43, silver, 0.09);
+        end.band(x - 1.3, x + 1.3, y - 0.14, y, 0.19, lintel);
+      }
+    }
+    end.band(l - 0.4, r + 0.4, top - 0.36, top + 0.16, 0.21, lintel, -0.4);
+  }
+  // A recessed vertical slot continues past the roof into the
+  // headhouse. Keep the low roof behind it inside the L-shaped plan.
+  end.band(7.73, 11.74, base, top + 1.92, 0.18, slate, -4.6);
+  for (const [l, r] of [[7.73, 8.56], [9.61, 11.74]]) {
+    end.band(l, r, base, top + 2.4, 1.21, lintel, -4.67);
+    end.band(l - 0.06, r + 0.06, top + 2.4, top + 2.58, 1.32, silver, -4.78);
+  }
+  for (let i = 0; i < 4; i++) {
+    const y = base + i * 3.49;
+    end.panel(8.56, 9.61, y + 0.36, y + 3.36, windows[2], 0.23, sky);
+  }
+}
+
 // 500 Granby. The Bute end is a low brick annex against the stair
 // tower. Above it, the north elevation steps back from the lot line.
-function lofts({ mass, formwork, brick }, { ring, top }, glass) {
+function lofts(granby, { ring, top }, glass) {
+  const { mass, formwork, brick } = granby;
   const front = face(mass, ring[3], ring[4]);
   const w = front.length - 9.1, split = front.point(w);
   const base = 5.34;
@@ -35,15 +83,21 @@ function lofts({ mass, formwork, brick }, { ring, top }, glass) {
   lower[3] = front.point(setback);
   mass.block(lower, { top: 4.18, tone: lintel, edges: false });
   mass.block(ring, { base: 4.18, top: base, tone: lintel, roof: roofs[2], soffit: true });
-  const upper = [...ring.slice(0, 4), split, front.point(w, -12.2), front.point(w + 6.1, -12.2),
-    front.point(w + 6.1, -25), front.point(w + 9.8, -25), ring[5]];
+  // Set the east wall back behind the brick parapet at pavement level.
+  const upper = [face(mass, ring[0], ring[1]).point(1.38), ...ring.slice(1, 4), split,
+    front.point(w, -12.2), front.point(w + 6.1, -12.2), front.point(w + 6.1, -25),
+    front.point(w + 9.8, -25), face(mass, ring[5], ring[4]).point(1.44)];
   mass.block(upper, { base, top, tone: lintel, roof: roofs[1] });
+  loftReturn(granby, glass, lower, upper, base, top);
   around(mass, upper, (f, i) => {
     const { length: span, band } = f;
+    if (i === upper.length - 1) return;
     band(-0.08, span + 0.08, top, top + 0.18, 0.09, cornice, -0.32);
     if (i === 3 || i === 4 || i === 5 || i === 7) return;
-    // Smooth walls facing Bute and the lane with smaller punched pairs.
-    const n = Math.floor(span / 4.55);
+    if (span < 2.5) return;
+    brickFace(formwork, f.point(0), f.point(span), top, FRONTAGE.exchangeStone, base, { scale: 0.63 });
+    // The two faces above the parking court have smaller punched pairs.
+    const n = Math.max(1, Math.floor(span / 4.55));
     for (let row = 0; row < 4; row++) {
       const y = base + 0.57 + row * 3.49;
       for (let j = 0; j < n; j++) {
@@ -52,6 +106,11 @@ function lofts({ mass, formwork, brick }, { ring, top }, glass) {
     }
     if (i <= 2) {
       const shop = face(mass, lower[i], lower[i + 1]);
+      if (i < 2) {
+        shop.band(0, shop.length, 4.04, 4.24, 0.77, slate);
+        shop.band(0, shop.length, 4.24, 4.36, 0.8, silver);
+        shop.band(0, shop.length, base - 0.33, base, 0.17, lintel);
+      }
       for (let j = 0; j < n; j++) {
         const x = (j + 0.5) * shop.length / n;
         lights(glass, shop, x - 1.72, x + 1.72, 0.54, 3.85, 3, slate, j);
