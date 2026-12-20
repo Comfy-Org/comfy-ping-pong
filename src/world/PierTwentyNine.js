@@ -26,7 +26,7 @@ import {allowAquarium,aquariumZone,buildAquarium} from './AquariumPlaza.js';
 import {allowMarinaPark,buildMarinaPark,marinaParkZone} from './SidneyRudyPark.js';
 import {surveyedTracks} from './ChestnutStreetcar.js';
 import {pier31WheelGuards} from './Pier31Entrance.js';
-import {buildPier29Stonework,pier29Finishes} from './Pier29Stonework.js';
+import {buildPier29Stonework,pier29Finishes,pier29Wing} from './Pier29Stonework.js';
 import {buildPier31Pavilion,pier31Finishes,pier31Wing} from './Pier31Facade.js';
 import {beam,turned,muniShelter} from './WaterfrontFixtures.js';
 
@@ -282,15 +282,14 @@ function pavilionShutter(w,m,archedGlass,radius,rise,spring){
   w.box(m.iron,-5.66,5.66,top,top+.085,-2.46,-2.29);
 }
 
-function windowWing(w,m,glass,left,right,count,entrance=false,backingDepth=10.8,finishSash=null,firstBay=0){
+function windowWing(w,m,glass,left,right,count,finishSash=null){
   const width=(right-left)/count;
-  w.box(m.stucco,left,right,.055,11.12,-backingDepth,-.34);
+  w.box(m.stucco,left,right,.055,11.12,-.45,-.34);
   function sashRow(a,b,bottom,top,n,aperture,bay,lower){
     const pitch=(b-a)/n;
     let previous=a;
     for(let j=0;j<n;j++){
-      const centre=a+(j+.5)*pitch;
-      const x=entrance ? (a+b)/2+(centre-(a+b)/2)*.73 : centre;
+      const x=a+(j+.5)*pitch;
       const l=x-aperture/2,r=x+aperture/2;
       w.box(m.stucco,previous,l,bottom,top,-.34,0);
       if(finishSash){
@@ -300,43 +299,23 @@ function windowWing(w,m,glass,left,right,count,entrance=false,backingDepth=10.8,
       }
       w.panel(m.iron,l,r,bottom,top,-.332);
       glass.addPanel(w,[l+.06,r-.06],[bottom+.07,top-.07],{
-        columns:[bay*4+j,bay*4+j+1],rows:[0,1],depth:-.318,filter:entrance?[1.31,1.28,1.0]:[.40,.43,.43],interiorGlow:.025});
+        columns:[bay*4+j,bay*4+j+1],rows:[0,1],depth:-.318,filter:[.40,.43,.43],interiorGlow:.025});
       const cols=lower?4:2,rows=lower?8:3;
       for(let k=1;k<cols;k++){const u=l+k*aperture/cols;w.panel(m.frame,u-.017,u+.017,bottom,top,-.307);}
       for(let k=1;k<rows;k++){const y=bottom+(top-bottom)*k/rows;w.panel(m.frame,l,r,y,y+.032,-.305);}
-      if(entrance && lower && n===1){
-        for(const [u,v] of [[l-.06,x-.54],[x+.54,r+.06]])w.box(m.lip,u,v,bottom-.06,bottom,-.31,.07);
-      }else w.box(m.lip,l-.06,r+.06,bottom-.06,bottom,-.31,.07);
+      w.box(m.lip,l-.06,r+.06,bottom-.06,bottom,-.31,.07);
       previous=r;
     }
     w.box(m.stucco,previous,b,bottom,top,-.34,0);
   }
-  // The south wing starts with one narrow bay, then two pairs of windows.
-  const edges=entrance ? [left,2*pedestrianDoor-left,27.86,right] : null;
   for(let i=0;i<count;i++){
-    const a=entrance?edges[i]:left+i*width,b=entrance?edges[i+1]:a+width;
-    const doorBay=entrance && i===0;
-    if(firstBay+count===11 && (firstBay+i===7 || firstBay+i===6)){
-      w.box(m.stucco,a,a+.51,.055,8.69,-.34,0);w.box(m.stucco,b-.51,b,.055,8.69,-.34,0);
-      w.box(m.stucco,a,b,8.69,11.1,-.34,0);
-      w.panel(m.iron,a+.51,b-.51,.12,8.6,-.32);
-      for(let y=.2;y<8.56;y+=.21)w.panel(m.shutter,a+.58,b-.58,y,y+.17,-.31);
-      continue;
-    }
-    for(const [lo,hi] of [[.055,1.0],[4.68,6.55],[8.69,11.1]]){
-      if(doorBay && lo===.055){
-        w.box(m.stucco,a,pedestrianDoor-.54,lo,hi,-.34,0);
-        w.box(m.stucco,pedestrianDoor+.54,b,lo,hi,-.34,0);
-      }else w.box(m.stucco,a,b,lo,hi,-.34,0);
-    }
-    const narrow=doorBay || b-a<5.4;
+    const a=left+i*width,b=a+width;
+    for(const [lo,hi] of [[.055,1.0],[4.68,6.55],[8.69,11.1]])w.box(m.stucco,a,b,lo,hi,-.34,0);
+    const narrow=b-a<5.4;
     sashRow(a,b,1,4.68,narrow?1:2,1.82,i,true);
     sashRow(a,b,6.55,8.69,narrow?2:4,1.02,i,false);
     for(let y=1.35;y<8.61;y+=.69){
-      if(entrance){
-        // The south wing has wide rusticated strips between its window groups.
-        w.box(m.trim,a-.49,a+.49,y,Math.min(y+.64,8.67),-.006,.105);
-      }else w.box(m.trim,a-.31,a+.31,y,Math.min(y+.64,8.67),-.006,.06);
+      w.box(m.trim,a-.31,a+.31,y,Math.min(y+.64,8.67),-.006,.06);
     }
   }
   for(const [lo,hi,d] of [[8.86,9.02,.12],[9.62,9.85,.21],[9.86,10.13,.35],[10.99,11.17,.20]])
@@ -483,7 +462,7 @@ function buildPier35(batch,ground,wall,parent,m,glass,concrete,solid){
     const span=(a,b)=>sign>0?[a,b]:[-b,-a];
     for(const [a,b] of [[12.55,17.5],[17.5,29.0],[38.35,width35/2]]){
       const [l,r]=span(a,b);
-      windowWing(face,wing,glass,l,r,1,false,.45,pier35Sash);
+      windowWing(face,wing,glass,l,r,1,pier35Sash);
       face.box(stucco,l,r,.055,.597,-.007,.034);
       face.box(stucco,l,r,.606,.975,-.007,.021);
     }
@@ -569,19 +548,28 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   buildMarinaPark(batch,ground,wall,solid,parent,{roads,concrete,sea});
   buildAquarium(batch,ground,wall,solid,parent,{roads,concrete});
   const baySurface=buildBayStop(batch,ground,wall,point35,(x,z)=>relative35(...pierCoordinates(x,z)),parent,solid,{concrete,roads,paving,trim:m.trim});
-  const cycleway=solid('#789782');
+  const cycleway=solid('#789782'),gutter=solid('#918e87'),curbstone=solid('#b4ada1');
   for(let i=1;i<curb.length;i++){
     const a=curb[i-1],b=curb[i];
     const band=(lo,hi)=>[[a[0],a[1]+lo],[b[0],b[1]+lo],[b[0],b[1]+hi],[a[0],a[1]+hi]];
     const besidePier35=a[0]<=south35[0] && b[0]>=north35[0]-8;
     fill(band(-48,0),-.09,besidePier35?baySurface.road:roads);
     fill(band(-23,-10.9),-.08,besidePier35?baySurface.median:paving);
-    const oppositeArch=a[0]>=-1181 && a[0]<=-1158;
+    // December 2024 view toward Chestnut. A continuous white line follows
+    // the plain asphalt cycle lane across the station approach.
+    const oppositeArch=a[0]>=-1181 && a[0]<=-1133.6;
     fill(band(-1.72,-.16),-.077,oppositeArch?roads:cycleway);
-    if(oppositeArch)fill(band(-1.82,-1.70),-.067,m.trim);
+    if(oppositeArch){
+      fill(band(-1.96,-1.84),-.065,m.trim);
+      fill(band(-.38,0),-.063,gutter);
+      fill(band(-5.24,-5.10),-.066,m.trim);
+    }
     const f=wall(xy(a),xy(b));
     const painted=landingCurb.includes(a) && landingCurb.includes(b) && a[0]<=-1342.4;
-    if(!painted)f.box(m.lip,0,f.length,-.09,.056,-.07,.06);
+    if(oppositeArch){
+      f.box(curbstone,0,f.length,-.09,.06,-.24,.075);
+      f.box(m.reveal,0,f.length,-.064,-.039,.074,.083);
+    }else if(!painted)f.box(m.lip,0,f.length,-.09,.056,-.07,.06);
   }
   landingCurbPaint(parent,solid,landingCurb.slice(1).map(xy));
   buildNorthPointMedian(ground,wall,paving,solid('#9b978e'));
@@ -609,6 +597,13 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     }
   }
   fill(sidewalk,.055,concrete);fill(westWalk,.055,concrete);
+  // Bridge the narrow render seam between the inset walking polygon and
+  // the facade. Keep collision limits and all threshold elevations unchanged.
+  batch.floor(concrete,[site(-83,-.85),site(38.17,-.85),site(38.17,.65),site(-83,.65)].map(xy),.045);
+  // Continue the existing service paving up to the freight shed behind
+  // the south corner. Neither infill extends the walkable polygon.
+  batch.floor(paving,[site(38,-1),site(75,-1),site(75,1),site(38,1)].map(xy),.028);
+  batch.floor(paving,[site(37.9,0),site(40,0),shed29[0],shed29[1],site(37.9,10.8)].map(xy),.032);
   fill(crossing,-.081,roads);fill(turnIsland,.14,paving);
   const trafficPaint=solid('#d5ad62');
   for(let i=0;i<turnIsland.length;i++){
@@ -624,16 +619,20 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   // ground is outside the walking strip, as is the working yard behind it.
   fill([[-1055.5,8.1],[-1142.54,-7.53],[-1156.48,31.86],[-1189.45,199.11],[-1055.44,87.88],[-1055.5,41]],.035,paving);
   buildBeltOffice(batch,ground,wall,solid,concrete);
-  const asphalt=solid('#807e79'),yellow=solid('#d7ad57');
+  const yellow=solid('#d7ad57');
   fill(inboundRamp,(x,z)=>{
     const [u]=pierCoordinates(x,z);
     return -.063+.188*THREE.MathUtils.clamp((u+1153.5)/4.9,0,1);
   },concrete);
-  fill(platform,.125,concrete);fill(inboundPlatform,.125,concrete);fill(platformWalk,.02,asphalt);
+  fill(platform,.125,concrete);fill(inboundPlatform,.125,concrete);fill(platformWalk,-.082,roads);
+  // The two parallel edges and the bars run perpendicular to the platform.
+  const crossingFace=wall(xy([-1158.95,-19.29]),xy([-1156.94,-29.24]));
+  for(const offset of [-1.52,1.52])
+    crossingFace.box(m.trim,0,crossingFace.length,-.059,-.053,offset-.06,offset+.06);
   for(let j=0;j<7;j++){
-    const v=-19.75-j*1.48,u=-1158.22+j*.31;
+    const v=-19.75-j*1.48,u=-1158.86+j*.30;
     const w=wall(xy([u-1.48,v-.29]),xy([u+1.48,v+.29]));
-    w.box(m.trim,0,w.length,.021,.027,-.21,.21);
+    w.box(m.trim,0,w.length,-.057,-.052,-.245,.245);
   }
   for(const ring of [platform,inboundPlatform]){
     for(let i=0;i<ring.length;i++){
@@ -673,12 +672,21 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   const glass=new CurtainWallGlazing([reflectionBox(shed29.map(xy),9.8)],{steelSash:true,waterLevel:-2.2});
   const pier31=pier31Finishes(m,solid);
   pier31Wing(facade,pier31,glass,[-149.29,-138.32,-133.60],1);
-  // Retain the measured eleven-bay run and both truck doors toward Pier 29.
-  const joint=-108.50+3*(108.50-12.55)/11;
+  // Three existing Pier 31 bays and eight Pier 29 bays share this run.
+  // Keep the truck openings on their surveyed stations. Compress the bay
+  // against the arch to the width of the pedestrian bay opposite.
+  const pitch=(108.50-12.55)/11, joint=-108.50+3*pitch;
   pier31Wing(facade,pier31,glass,[-108.50,-103.78,-93.06,joint],0);
-  windowWing(facade,m,glass,joint,-12.55,8,false,10.8,null,3);
   const pier29=pier29Finishes(m,solid);
-  windowWing(facade,pier29,glass,12.55,38.17,3,true);
+  const northBays=Array.from({length:6},(_,i)=>joint+pitch*i);
+  const jamb=2*pedestrianDoor-12.55;
+  northBays.push((northBays.at(-1)-jamb)/2,-jamb,-12.55);
+  pier29Wing(facade,pier29,glass,northBays,{truckBays:[3,4]});
+  pier29Wing(facade,pier29,glass,[12.55,jamb,27.86,38.17],{door:pedestrianDoor,corner:true});
+  const end29=wall(xy(site(38.17,0)),xy(site(38.17,10.8)));
+  const endPlaster=pier29.stucco.clone();
+  endPlaster.userData.wallBasis=[end29.tx,end29.tz];
+  pier29Wing(end29,{...pier29,stucco:endPlaster},glass,[0,5.40,10.8],{returnWall:true});
   const door=wall(xy(site(pedestrianDoor,0)),xy(site(pedestrianDoor+1,0)));
   const metal=solid('#a6a395'),gasket=solid('#5f6158');
   metal.emissive.set('#615f50');
@@ -719,14 +727,14 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   const glass33=new CurtainWallGlazing([reflectionBox(shed31.map(xy),9.82)],{steelSash:true});
   const archWall=wall(at33(arch,0),at33(arch+1,0));
   pavilion(batch,archWall,parent,m,33);
-  windowWing(front33,m,glass33,0,arch-12.55,6,false,.45);
-  windowWing(front33,m,glass33,arch+12.55,wallLength,4,false,.45);
+  windowWing(front33,m,glass33,0,arch-12.55,6);
+  windowWing(front33,m,glass33,arch+12.55,wallLength,4);
   const endWall=wall(xy(b[0]),xy(b[2]));
-  windowWing(endWall,m,glass33,0,endWall.length,1,false,.45);
+  windowWing(endWall,m,glass33,0,endWall.length,1);
   // The opposite return also has a full two-storey window bay. Set its sash
   // outside the existing bulkhead shell rather than burying it in the end cap.
   const return31=wall(xy(site(-149.80,10.8)),xy(site(-149.80,0)));
-  windowWing(return31,m,glass33,0,return31.length,1,false,.45);
+  windowWing(return31,m,glass33,0,return31.length,1);
   // The recessed storefront and shallow fabric awning face the sidewalk.
   const shop=wall(at33(wallLength-6.3,.09),at33(wallLength-5.3,.09));
   shop.box(m.iron,-1.04,1.04,.059,3.15,-.22,.045);
@@ -770,7 +778,8 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     if(isFreight)freightRoof(batch,wall(xy(ring[2]),xy(ring[3])),ring.map(xy),shed);
     else batch.floor(m.roof,ring.map(xy),h);
     for(let i=0;i<ring.length;i++){
-      if(ring===roofPlan && i===2)continue;
+      // The front and south return are now built around the openings.
+      if(ring===roofPlan && (i===1 || i===2))continue;
       const w=wall(xy(ring[i]),xy(ring[(i+1)%ring.length]));
       if(isFreight && (i===2 || i===3)){
         freightWall(batch,w,shed,yardGlass,i===2);
