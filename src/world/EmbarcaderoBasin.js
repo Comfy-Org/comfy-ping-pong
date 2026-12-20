@@ -253,4 +253,5 @@ export function buildBasinPlaza(batch,ground,wall,solid,parent) {
   batch.floor(bed,basin,floorY);
   basinFinishes(batch,wall,solid,parent);
   fencing(parent,wall,batch,solid,[brick,inlay,bed,coping]);
+  return brick;
 }

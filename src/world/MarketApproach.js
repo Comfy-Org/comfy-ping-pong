@@ -1,3 +1,4 @@
+import { buildCourtPlaza, buildPlayingSurfaces } from './BoccePlaza.js';
 import { buildEmbarcaderoApproach, northRoadJoin } from './EmbarcaderoApproach.js';
 import { allowBasinPlaza, basinTerrainCut, buildBasinPlaza, inBasinPlaza } from './EmbarcaderoBasin.js';
 import { postalLobbyZone } from './RinconPostalLobby.js';
@@ -265,14 +266,17 @@ function paintCrossing(batch, material, a, b) {
 
 export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concrete,walk,white,paving,parent,baysideGlass}) {
   const roadbed=solid('#8b8982'),rail=solid('#7d7c77',.43),groove=solid('#514f49');
-  const courtMat=solid('#ad9c7e'),curb=solid('#98948c');
+  const courtWalkway=concrete.clone();
+  courtWalkway.color.set('#d5ccba');
   // Tie into the two existing ground meshes at x=-310 and the inland side of the plaza.
   ground.floor(concrete,[[-310,-218.8],[-416.1,-237.4],[-522.6,-255.8],[-540,-258.8],[-540,-100],[-435,-80],[-435,8],[-310,8]],-.18);
   ground.floor(concrete,[[-530,-256],[-695,-282.5],[-701,-230],[-535,-191]],-.17);
   batch.cutPlanes(basinTerrainCut);
   buildEmbarcaderoApproach(batch,ground,solid,roads,tracks,{asphalt,concrete,paving,white});
   for(const [i,path] of roads.entries()){
-    const segment=i===0?path.filter(([x])=>x<=northRoadJoin):path;
+    // The court frontage now has two independent curb lines up to Don Chee.
+    const segment=i===0?path.filter(([x])=>x<=northRoadJoin)
+      :i===2?path.filter(([x])=>x>=-331.2):path;
     ground.strip(asphalt,segment,i<2?10.8:i===2?10:8.4,-.081);
   }
   for(const path of [...tracks,...junctionTracks]) {
@@ -284,10 +288,12 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
     }
   }
   ground.floor(concrete,[[-309,-103],[-402,-105],[-405,-138.5],[-397,-147.2],[-358,-148.3],[-310.9,-156.5]],-.035);
+  const terracePaths=[courtWalk,courtWest,steuartWalk,southWalk,courtLoop,westLink,eastLink,courtEast];
   for(const path of walks){
     // These two paths now run on the actual bayside apron and its ramps.
     if(path===ferryLanding || path===promenade)continue;
-    ground.strip(path===buildingWalk||path===marketPromenade?paving:walk,path,path===marketPromenade?8:4.3,.012);
+    const finish=path===buildingWalk||path===marketPromenade ? paving : terracePaths.includes(path) ? courtWalkway : walk;
+    ground.strip(finish,path,path===marketPromenade?8:4.3,.012);
   }
   ground.floor(paving,entranceApron,.024);
   for(const path of crossings) {
@@ -298,7 +304,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
     } else if(path===crossing){
       // The continuous track bed carries the crossing up to the island.
       ground.strip(asphalt,path.slice(9),4,-.062);
-    } else if(path===steuartCrossing)ground.strip(asphalt,path,4.0,-.062);
+    }
   }
   for(const [x,z] of [missionSidewalk[0],missionSidewalk.at(-1),buildingWalk.at(-1),steuartWalk.at(-1)]) {
     ground.floor(walk,[[x-1.5,z-1.38],[x+1.5,z-1.38],[x+1.5,z+1.38],[x-1.5,z+1.38]],.013);
@@ -309,18 +315,13 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   });
   buildOneMarketCurb(batch,wall,solid,paving,buildingWalk);
   buildSteuartJunction(batch,wall,solid,parent,[tracks[2].slice(-7),tracks[3].slice(-6),...junctionTracks]);
-  for(const [a,b] of [[crossing.at(-3),[-311.5,-158.4]],
-    [steuartCrossing[0],steuartCrossing.at(-1)]])paintCrossing(batch,white,a,b);
+  paintCrossing(batch,white,crossing.at(-3),[-311.5,-158.4]);
   buildFerryBuilding(batch,ground,wall,solid,paving,parent,baysideGlass);
   buildHarryBridgesPlaza(batch,ground,wall,solid);
-  buildBocceTerrace(parent,ground,wall,solid,lawn,courts,walk);
-  buildBasinPlaza(batch,ground,wall,solid,parent);
-  for(const outline of courts) {
-    ground.floor(courtMat,outline,.075);
-    for(let i=1;i<outline.length;i++){
-      const w=wall(outline[i-1],outline[i]);w.box(curb,0,w.length,.04,.18,-.065,.065);
-    }
-  }
+  buildBocceTerrace(parent,ground,wall,solid,lawn,courts,courtWalkway);
+  const brick=buildBasinPlaza(batch,ground,wall,solid,parent);
+  buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,white});
+  buildPlayingSurfaces(ground,wall,solid,courts);
   const post=solid('#303f48'), streetPost=solid('#344b59',.47), seam=solid('#879398',.52);
   const rib=solid('#394b53',.52),socket=solid('#25333c',.42);
   // The near globe in the Steuart photograph is opal below the joint. Its

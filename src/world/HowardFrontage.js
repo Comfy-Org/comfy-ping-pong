@@ -1,3 +1,4 @@
+import { courtPlazaPalms } from './BoccePlaza.js';
 import { ANNEX_ID, buildRinconAnnex } from './RinconAnnex.js';
 import {northPointPalms} from './NorthPointMedian.js';
 import {alcatrazSlipReflections,buildNorthPointFront,northPointCut} from './PierTwentyNine.js';
@@ -930,6 +931,7 @@ export class HowardFrontage {
       ['Pier 9 median palms', pierNinePalms, 1.42],
       ['Mission median palms', MISSION_PALMS],
       ['Harry Bridges Plaza palms', plazaPalms],
+      ['Bocce plaza palms',courtPlazaPalms,1.04,1.04,0,true],
     ]);
     const metal = solid('#697473');
     const quayRail = (a,b) => {
