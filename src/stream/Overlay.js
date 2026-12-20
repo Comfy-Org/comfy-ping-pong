@@ -83,7 +83,7 @@ export const PILL = { next: 'NEXT VOTE', vote: 'VOTE CLOSING' };
 
 const TITLE = 'Recently changed';
 /** How long a build stays in the panel (s), and how often the files are looked at again. */
-const BUILD = 45;
+const BUILD = 15;
 const REFRESH = 60;
 /** The most builds gone round. */
 const MOST = 10;
@@ -98,7 +98,7 @@ const EACH = 8;
  */
 const CHAT = { poll: 2, look: 10, gone: 20 };
 const CARDS = ['changed', 'feed', 'board', 'how'];
-const CARD = { changed: BUILD, feed: 24, board: 20, how: 14, vote: 40 };
+const CARD = { changed: 45, feed: 24, board: 20, how: 14, vote: 40 };
 const TOP = 6;
 /**
  * A vote with no longer than this to go (s) is pinned: it has the panel to itself until it's
@@ -381,7 +381,7 @@ export class Overlay {
     // (A vote that comes into its last minutes while "Recently changed" has the screen has it back: its card is under that.)
     if (this._showing && !this._cancelled && this.voting) this.cancel();
     // The panel: round the recent builds, slowly. (With the chat's cards going round too, the next build is put up as its card comes round.)
-    if (this.entries.length && !this._swapping && this.state.card === 'changed' && now - this._buildAt > BUILD * this.pace) this._showBuild((this._buildI + 1) % this.entries.length, now);
+    if (this.entries.length && !this._swapping && this.state.card === 'changed' && now - this._buildAt > Math.max(2.5, BUILD * this.pace)) this._showBuild((this._buildI + 1) % this.entries.length, now);
   }
 
   // ------------------------------------------------------------------ chat: ideas and votes
@@ -941,7 +941,8 @@ export class Overlay {
       this._cardAt = now;
       // "Recently changed" comes back with the next build in it; it's put there once the card's out of sight.
       if (was === 'changed' && this.entries.length > 1) setTimeout(() => this.state.card !== 'changed' && !this._swapping && this._showBuild((this._buildI + 1) % this.entries.length, performance.now() / 1000), 700);
-      if (want === 'changed') this._buildAt = now;
+      // (Unless the feed changed while another card was up and the newest is still to be put up: then it goes up straight away.)
+      if (want === 'changed' && this._buildI >= 0) this._buildAt = now;
     }
     this._feet(now);
   }
@@ -1372,6 +1373,8 @@ export class Overlay {
       const img = await fetched(source(e));
       if (this.entries[i] !== e) return void (this._buildAt = -Infinity); // (the feed changed meanwhile)
       if (!img) {
+        // (Passed over for now; the files are read again next time, so a picture missing only while a new build is being put in place comes back.)
+        this._key = null;
         this.entries.splice(i, 1);
         this.state.builds = this.entries.length;
         this._buildI = Math.min(this._buildI, this.entries.length - 1);
