@@ -2,6 +2,7 @@
 // Origin is artwork node 5455625122. Building outlines follow ways 466623895,
 // 128240149 and 288396171. Heights, fixtures and finish dimensions are estimates.
 import * as THREE from 'three';
+import {buildPlazaCorner} from './Pier39PlazaCorner.js';
 import plan from './Pier39EntrancePlan.json';
 import {offsetPath} from './MissionCrossing.js';
 import {allowFootprint} from './WalkableFootprint.js';
@@ -73,15 +74,28 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   const environment=new THREE.TextureLoader().load(new URL('./textures/pier-39-plaza-probe.webp',import.meta.url).href);
   environment.colorSpace=THREE.SRGBColorSpace;environment.mapping=THREE.EquirectangularReflectionMapping;
   const glass=StreetReflections.tintedGlass(environment,{color:'#40505b',reflectivity:.27,side:THREE.DoubleSide});
-  const honey=solid('#d5b36c'),navy=solid('#254f77'),red=solid('#843f36'),gold=solid('#c39b51');
+  const navy=solid('#254f77'),gold=solid('#c39b51');
   const tiles=new THREE.TextureLoader().load(new URL('./textures/pier-31-setts.webp',import.meta.url).href);
   tiles.colorSpace=THREE.SRGBColorSpace;tiles.wrapS=tiles.wrapT=THREE.RepeatWrapping;
   tiles.repeat.set(.39,.39);tiles.anisotropy=8;pave.map=tiles;pave.userData.groundTiling=true;
-  // Carry the visible curb and carriageway past the previous end of the
-  // aquarium frontage. The tram rails and asphalt already meet it on the east.
-  const curb=[[-33.0,4.16],[5.92,6.49],[48.67,9.23]];
+  // Match the aquarium sidewalk's 3.1 m offset from the mapped path.
+  // Carry the kerb face and gutter down to the asphalt without changing
+  // the walk polygon or the track bed farther out in the road.
+  const curb=[[-33,4.72],[5.92,7.05],[48.67,9.79]];
   slab([...curb,[50.2,48.4],[-34,43.0]],-.102,roads);
   slab([[-33.0,-3.2],[49,2.4],...curb.toReversed()],.045,pave);
+  const granite=solid('#ada699'),gutter=solid('#787672');
+  for(let i=1;i<curb.length;i++){
+    const f=wall(xy(curb[i-1]),xy(curb[i]));
+    f.box(granite,0,f.length,-.106,.053,-.24,.015);
+    f.box(gutter,0,f.length,-.107,-.081,.015,.47);
+    // The turning lane follows the curb rather than the curving tram rails.
+    for(let u=1;u<f.length;u+=9)
+      batch.strip(cream,[u,Math.min(u+3,f.length)].map(a=>{
+        const [x,,z]=f.point(a,0,5.9);
+        return [x,z];
+      }),.115,-.074);
+  }
   ground.floor(pave,plaza.map(xy),.077);
   slab([[-28,1.25],[49,9.31],[50,-6],[-8,-31],[-29,-17]],.048,pave);
   const decking=solid('#ebe7e1');
@@ -215,7 +229,7 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   trishWall.box(oxide,end+.02,portal,2.52,3.08,-1.55,.08);
   letters(trishWall,'GOLDEN GATE',end+1.14,2.83,.10,2.08,.48,'#ffefd6','Georgia, serif',{archRise:.11});
   shell(plan.eagle,6.15,cream);
-  shell(plan.east,6.85,honey);
+  buildPlazaCorner(batch,wall,xy,solid,plan.east,environment,shell);
   shell(plan.west,7.75,cream);
   const eagle=wall(xy(plan.eagle[2]),xy(plan.eagle[3]));
   gable(eagle,-.12,eagle.length+.14,6.16,1.68,14,roof);
@@ -237,29 +251,6 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   windows(fog,.41,fog.length-.4,4.51,7.27,.06);
   gable(fog,2.4,8.65,7.76,1.67,7.3,roof);
   letters(fog,'FOG HARBOR',5.47,7.96,.19,4.34,.53,'#354756');
-  // The red entrance faces diagonally out between the front wall and shop row.
-  const cafe=wall(xy([12.71,-11.54]),xy([16.80,-7.60]));
-  cafe.box(red,-.13,cafe.length+.13,.08,5.28,-.07,.16);
-  windows(cafe,cafe.length/2-.81,cafe.length/2+.81,.08,2.54,.19,true);
-  cafe.box(navy,-.14,cafe.length+.14,4.54,5.40,.17,.24);
-  letters(cafe,'PIER 39',cafe.length/2,4.97,.25,5.14,.84,'#f5edd6');
-  // The two gold guitars are mounted to either side of the glazed doors.
-  for(const side of [-1,1]){
-    const base=cafe.length/2+side*1.87;
-    const gp=(u,y)=>cafe.point(base+u-side*.18*(y-.87),y,.22);
-    const outline=[[-.08,.27],[-.33,.32],[-.43,.53],[-.36,.78],[-.22,.91],[-.30,1.13],[-.22,1.35],[-.08,1.42],[.08,1.42],[.23,1.37],[.28,1.18],[.20,.95],[.35,.82],[.43,.60],[.34,.38],[.15,.28]];
-    for(let i=0;i<outline.length;i++)batch.triangle(gold,gp(0,.79),gp(...outline[i]),gp(...outline[(i+1)%outline.length]));
-    beam(batch,gold,gp(0,1.21),gp(0,2.94),.093);
-    beam(batch,gold,gp(0,2.86),gp(.033,3.20),.19);
-  }
-  letters(cafe,'ALL IS ONE',cafe.length/2,4.12,.185,4.60,.49,'#dfbd70');
-  cafe.box(frame,cafe.length/2-1.20,cafe.length/2+1.20,2.65,3.32,.21,.77);
-  letters(cafe,'Hard Rock',cafe.length/2,2.99,.79,1.98,.43,'#ecd287','Georgia, serif');
-  const front=wall(xy([16.8,-7.6]),xy([39.39,-5.42]));
-  for(let u=.42;u+2.4<front.length;u+=3.15){
-    windows(front,u,u+2.82,.45,3.09,.07);
-    windows(front,u+.1,u+2.72,4.18,6.37,.07);
-  }
   const shop=wall(xy([15.54,-29.75]),xy([14.28,-13.15]));
   for(let u=.22;u+2.28<shop.length;u+=2.61)windows(shop,u,u+2.40,.34,2.96,.075);
   balcony(shop,.1,shop.length-.08,3.45,.85);
