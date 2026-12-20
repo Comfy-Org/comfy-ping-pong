@@ -23,6 +23,7 @@ function campusWalk({ brick, walks, grass }) {
 
 export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
   campusWalk(avenues);
+  charlotteCorners(avenues, kerbs, asphalt, mass);
   // Granite edges run parallel to the mapped lanes. Stop short of the
   // marked crossings, the loading drives and the lane beside the James.
   function edge(a, b, side) {
@@ -69,8 +70,8 @@ export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
   for (const z of [196.15, 202.6]) avenues.walks.ribbon([[-178.5, z], [-172.73, z]], 0.33, false);
   for (const side of [-1, 1]) {
     const runs = side < 0
-      ? [[117, 144.75], [154.3, 262], [284, 311.9], [320.6, 409.1]]
-      : [[117, 129.35], [138.8, 197.3], [206.7, 222.3], [231.7, 262], [284, 403.4]];
+      ? [[71.9, 93.1], [98.84, 102.18], [117, 144.75], [154.3, 262], [284, 311.9], [320.6, 409.1]]
+      : [[71.9, 93.1], [98.84, 102.18], [117, 129.35], [138.8, 197.3], [206.7, 222.3], [231.7, 262], [284, 403.4]];
     for (const [start, end] of runs) {
       for (let i = 1; i < granby.pts.length; i++) {
         const [x, z] = granby.pts[i], [u, v] = granby.pts[i - 1];
@@ -101,4 +102,47 @@ export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
   brick.shape([[-220, 264], [-95, 265.9], [-95, 281.2], [-220, 281.1]]);
   walks.ribbon([[-145.2, 266.2], [-145.2, 270.2]], 4.2, false);
   brick.shape([[-164.9, 230], [-141.1, 230], [-138.2, 233.6], [-138.2, 236.3], [-164.9, 236.3]]);
+}
+
+// Tie the two narrower Charlotte lanes into Granby. The gutters follow
+// the turn at grade through all four crossings, including the rail end.
+function charlotteCorners({ brick, walks }, kerbs, asphalt, mass) {
+  for (const side of [-1, 1]) {
+    for (const dir of [-1, 1]) {
+      const x = -169.79 + side * 3.75 + dir * 0.08;
+      const z = 108.54 + dir * 2.5 + (side < 0 ? -0.18 : 0.05);
+      const corner = [x - side * 0.47, z - dir * 0.47];
+      const radius = dir === -1 ? 3.36 : 2.53;
+      const arc = r => Array.from({ length: 13 }, (_, i) => {
+        const t = i * Math.PI / 24;
+        return [x + side * (radius - r * Math.cos(t)), z + dir * (radius - r * Math.sin(t))];
+      });
+      asphalt.shape([corner, ...arc(radius)]);
+      kerbs.shape([corner, ...arc(radius - 0.47)]);
+    }
+  }
+  // The Charlotte sidewalks turn into wide brick aprons in front
+  // of the chamfered entrances. Maintain the concrete through-walk.
+  brick.shape([[-178.9, 98.8], [-172, 98.8], [-172, 106.2], [-178.9, 105.9]]);
+  brick.shape([[-167, 96.5], [-139, 96.5], [-139, 114.2], [-167, 115.4]]);
+  brick.shape([[-201, 110], [-172.8, 110], [-172.8, 115.4], [-201, 113.9]]);
+  walks.ribbon([[-178.4, 112.12], [-176.42, 113.84]], 2.18, false);
+  kerbs.ribbon([[-199, 109.85], [-187, 110.24], [-179.68, 110.56]], 0.83, false);
+  kerbs.ribbon([[-160.6, 100.99], [-138.58, 100.99]], 0.85, false);
+  kerbs.ribbon([[-159.18, 111.04], [-151.1, 110.75], [-132.28, 110.68]], 0.71, false);
+  // Bute crosses obliquely. Carry the walk round the brick annex and
+  // flare the outer gutter into the existing service drive.
+  brick.shape([[-167.1, 64.3], [-131.4, 53.51], [-129, 61.62], [-160, 70.82], [-167.1, 71.92]]);
+  const edge = [[-160.14, 62.49], [-152.37, 60.31], [-134.46, 55.38]];
+  walks.ribbon([[-162.9, 67.6], [-158.9, 65.1], [-131.9, 57.72]], 2.43, false);
+  kerbs.ribbon(edge, 0.88, false);
+  for (let i = 1; i < edge.length; i++) {
+    const [x, z] = edge[i - 1], [u, v] = edge[i];
+    const strip = d => [[x, z - d], [u, v - d], [u, v + d], [x, z + d]];
+    mass.loft(strip(0.17), strip(0.14), 0, 0.104, FRONTAGE.cornice, { cap: true });
+  }
+  const turn = [[-166.6, 62.4], [-166.48, 67.51], [-166.19, 66.24], [-165.47, 65.12],
+    [-164.46, 64.38], [-161.82, 63.15], [-160.14, 62.49]];
+  kerbs.ribbon(turn.slice(1), 0.8, false);
+  asphalt.shape(turn);
 }

@@ -70,6 +70,10 @@ function heightOf(b, area) {
   if (b.id === 407402594) return 4.68;
   if (b.id === 407401826) return 6.4;
   // Estimate the untagged Granby roof heights from the visible storeys.
+  if (b.id === 407402936) return 19.6; // 500 Granby, four ribbons of windows above the shops
+  if (b.id === 407402790) return 8.25; // two storeys at 456 Granby
+  if (b.id === 408624610) return 4.93; // open dining terrace at 455
+  if (b.id === 408624609) return 5.47; // adjoining single-storey storefront
   if (b.id === 407402022) return 31.8; // The James, nine storeys at Freemason
   if (b.id === 408624606) return 18.6; // Metro, two brick floors under three of flats
   if (b.id === 408624607) return 23.8; // six concrete floors at 411–419 Granby

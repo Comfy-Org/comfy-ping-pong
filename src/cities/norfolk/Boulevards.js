@@ -93,8 +93,8 @@ function mark(seg, junctions, white, yellow) {
     }
   };
   // The west edge beside the Green follows the sidewalk cutbacks.
-  // On the Granby theatre block the granite gutter is the lane edge.
-  if (road.id !== 1217201552 || seg.z > 227.1 || seg.z < 118) {
+  // From Bute to the Granby theatre the granite gutter is the lane edge.
+  if (road.id !== 1217201552 || seg.z > 227.1) {
     if (road.id !== 1585467992) line(white, -half + 0.32, 0.14);
     line(road.oneWay ? yellow : white, half - 0.32, 0.14);
   }
@@ -308,6 +308,7 @@ export function boulevards(plan, plaza) {
     1324737886, 1478676484, 1478676485, 1492972451, 1492972452, // Scope Plaza
     392769143, 1304309776, 1304309778, 1312125744, 1492961072, 1492961075, // York and Bute
     392769141, 392769221, 1492978517, 1492978519, 1492978520, // Boush
+    1492972455, 1492972456, 1492972457, 392769147, // Bute at Granby
     625191256, 392769150, 1492978521, 1492978522, 1492978523, // Granby
   ]);
   for (const { road, at, length } of crossings) {
