@@ -3,6 +3,7 @@
 // south openings are fitted to the south view. OSM way 43008440 fixes the apron.
 import * as THREE from 'three';
 import { pierPoint as xy } from './PierOne.js';
+import { beam } from './WaterfrontFixtures.js';
 import { uprightReflection } from './WaterfrontReflections.js';
 
 const eave=7.55, doorPitch=44*.3048;
@@ -36,7 +37,7 @@ function wallSurface(w,base,map){
   return mat;
 }
 
-function freightSide(w,m,south,enlargedBays){
+function freightSide(w,m,south,enlargedBays,finishBay){
   const surface=(base,map)=>wallSurface(w,base,map);
   const cast=surface(m.cast,m.concreteMap),door=surface(m.door,m.doorMap),plate=surface(m.plate,m.plateMap);
   // Both elevations use the same stations measured back from the bay end.
@@ -54,7 +55,8 @@ function freightSide(w,m,south,enlargedBays){
     w.box(cast,right,next,.048,eave,-.27,0);
     w.box(cast,left,right,head,eave,-.27,0);
     w.panel(m.jamb,left,right,.06,head,-.215);
-    w.panel(door,left+.09,right-.09,.10,head-.09,-.20);
+    const doorTop=finishBay?.(w,m,{left,right,head,edge,enlarged,index:i}) ?? head-.09;
+    w.panel(door,left+.09,right-.09,.10,doorTop,-.20);
     w.box(m.steel,left-.09,right+.09,head-.05,head+.10,-.23,.055);
     if(south && i<4){
       for(const [a,b] of [[edge,left-.14],[right+.14,next]])
@@ -304,13 +306,172 @@ export function buildPier19Shed(batch,wall,shed,solid,roads){
   apron(batch,wall,shed,m,roads,rim19,shed.slice(0,5).reverse());
 }
 
+// The 1961 freight link has a shallow street roof in front of a higher
+// hall. Fit the door and roof step to the 2017 Coit Tower photograph
+// and the 2019 Greenwich stop view. Depths behind the opening are estimates.
+function freightLink23(w,m,solid,shed){
+  const L=w.length, a=L-14.2,b=L-3.4,head=7.08;
+  const wall=wallSurface(w,solid('#e2e1df'),m.concreteMap);
+  const trim=solid('#e4e3df'),joint=solid('#858589');
+  const dark=solid('#222629'),frame=solid('#51555a');
+  const roof=solid('#bfbab2');
+  roof.map=tile(new URL('./textures/pier-19-roof.webp',import.meta.url).href,.027,.021);
+  roof.userData.groundTiling=true;
+  // The original bulkhead bay remains visible within the loading hall.
+  // Face the promenade in negative depth, reserving the entire sidewalk.
+  w.box(wall,0,a,.05,7.66,0,.48);
+  w.box(wall,b,L,.05,7.66,0,.48);
+  w.box(wall,a,b,head,7.66,0,.48);
+  for(const [x,y] of [[0,a],[b,L]]){
+    w.box(m.cap,x,y,.046,.42,-.044,.02);
+    w.box(trim,x,y,2.06,2.13,-.022,.01);
+    for(let u=x+.18;u<y;u+=2.82)w.panel(joint,u,u+.024,.44,7.55,-.012);
+  }
+  w.box(frame,a-4.56,a-3.43,.055,2.58,-.047,.024);
+  w.panel(dark,a-4.48,a-3.51,.11,2.49,-.051);
+  w.box(joint,0,L,7.42,7.71,-.08,.07);
+  w.box(trim,0,L,7.67,8.08,-.31,.24);
+  w.box(wall,0,L,8.08,8.55,-.045,.35);
+  w.box(trim,0,L,8.51,8.67,-.15,.41);
+  w.box(roof,0,L,7.64,8.06,.34,10.76);
+  // Wrap the raised roof to the angled back wall of the mapped link.
+  const ring=[shed[0],shed[1],[-827.63,23.27],shed[11]].map(xy);
+  w.batch.floor(roof,ring,9.73);
+  const skin=wallSurface(w,solid('#868885'),m.plateMap);
+  for(let i=0;i<4;i++){
+    const p=ring[i],q=ring[(i+1)%4];
+    const edge=(t,h)=>[p[0]+t*(q[0]-p[0]),h,p[1]+t*(q[1]-p[1])];
+    w.batch.quad(skin,edge(0,7.55),edge(1,7.55),edge(1,9.73),edge(0,9.73));
+    const n=Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])/2.6);
+    for(let k=0;k<n;k++)beam(w.batch,frame,edge(k/n,7.59),edge(k/n,9.72),.065);
+    beam(w.batch,trim,edge(0,9.74),edge(1,9.74),.12);
+  }
+
+  // The driveway is scenery behind the walk boundary. Concrete meets
+  // the promenade at grade and falls into shade through the opening.
+  const depth=16.5;
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=512;
+  const ctx=canvas.getContext('2d');
+  const falloff=ctx.createLinearGradient(0,512,0,0);
+  for(const [t,c] of [[0,'#aaa69e'],[.08,'#77756f'],[.27,'#3e4142'],[1,'#191e20']])
+    falloff.addColorStop(t,c);
+  ctx.fillStyle=falloff;ctx.fillRect(0,0,512,512);
+  for(const x of [103,225,287,409]){
+    const track=ctx.createLinearGradient(x-14,0,x+14,0);
+    track.addColorStop(0,'#18151200');track.addColorStop(.5,'#1815123b');track.addColorStop(1,'#18151200');
+    ctx.fillStyle=track;ctx.fillRect(x-14,0,28,512);
+  }
+  ctx.fillStyle='rgba(18,16,15,.46)';
+  for(let i=1;i<4;i++)ctx.fillRect(128*i,0,1,512);
+  for(let i=1;i<6;i++)ctx.fillRect(0,512*i/6,512,1.5);
+  const mat=solid('#ffffff'),map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  const [x,,z]=w.point(a,0,0),span=b-a;
+  map.matrixAutoUpdate=false;
+  map.matrix.set(w.tx/span,-w.tz/span,(-x*w.tx-z*w.tz)/span,
+    -w.tz/depth,-w.tx/depth,(x*w.tz-z*w.tx)/depth,0,0,1);
+  mat.map=map;mat.userData.groundTiling=true;
+  w.batch.quad(mat,w.point(a-.05,.054,-.04),w.point(b+.05,.054,-.04),
+    w.point(b+.05,.054,depth),w.point(a-.05,.054,depth));
+  for(const x of [a,b]){
+    w.box(dark,x-.1,x+.1,.05,head,.44,depth);
+    w.box(frame,x-.12,x+.12,.05,head,-.025,.45);
+  }
+  w.box(dark,a,b,.05,head,depth-.04,depth);
+  const shutter=wallSurface(w,dark,m.doorMap);
+  w.panel(shutter,a+.4,b-.4,.06,head-.4,depth-.06);
+  w.box(dark,a,b,head,head+.16,.4,depth);
+  for(const d of [.27,4.2,8.2,12.2]){
+    w.box(frame,a,b,head-.34,head,d,d+.21);
+    for(const x of [a+.15,b-.15])w.box(frame,x-.09,x+.09,.05,head,d,d+.21);
+  }
+}
+
+// The north elevation in the Coit view has darker head panels on the
+// two inshore large openings and divided glazing on the last small one.
+// Keep the rolling shutters behind the reveals at the surveyed stations.
+function northBay23(w,m,{left,right,head,edge,enlarged,index}){
+  if(edge>0)w.panel(m.steel,edge-.017,edge+.017,.09,eave-.21,.018);
+  for(const x of [left,right]){
+    w.box(m.jamb,x-.078,x+.078,.06,head,-.21,.033);
+    w.box(m.steel,x-.035,x+.035,.06,head,-.038,.062);
+  }
+  if(enlarged){
+    w.box(m.cap,left-.21,right+.21,head+.1,head+.33,-.02,.205);
+    if(index>=10){
+      // The upper lights sit in the door plane, set back 20 cm from the wall.
+      w.panel(m.glass,left+.19,right-.19,3.52,head-.18,-.20);
+      for(let j=1;j<5;j++){
+        const x=left+j*(right-left)/5;
+        w.panel(m.steel,x-.035,x+.035,3.52,head-.18,-.158);
+      }
+      w.panel(m.steel,left+.18,right-.18,4.87,4.94,-.158);
+      return 3.36;
+    }
+  }else if(index===14){
+    w.panel(m.jamb,left+.14,right-.14,.12,head-.11,-.13);
+    const pitch=(right-left-.40)/4;
+    for(let j=0;j<4;j++){
+      const a=left+.2+pitch*j;
+      w.panel(m.glass,a,a+pitch-.085,.29,3.27,-.09);
+    }
+    w.panel(m.cap,left+.13,right-.13,3.32,3.49,-.085);
+  }
+}
+
+// Continue the scored concrete shell around the staggered café-side
+// shoulder. The high steel sashes are visible above the café from Coit
+// Tower. Window pitch and the position of the infilled leaves are estimates.
+function inshore23(batch,wall,shed,m,near){
+  const roof=[shed[4],shed[5],shed[6],shed[7],shed[8],near[1]];
+  batch.floor(m.roof,roof.map(xy),7.64);
+  for(const i of [4,5,6,7,8]){
+    const w=wall(xy(shed[i]),xy(shed[i+1])),L=w.length;
+    const cast=wallSurface(w,m.cast,m.concreteMap);
+    const n=Math.floor(L/2.46);
+    w.box(cast,0,L,.05,5.28,-.29,0);
+    w.box(cast,0,L,6.30,7.64,-.29,0);
+    w.box(m.cap,0,L,7.46,7.71,-.24,.13);
+    w.box(m.steel,0,L,.05,.36,-.04,.032);
+    for(let j=0;j<n;j++){
+      const a=j*L/n,b=(j+1)*L/n;
+      w.box(cast,a,a+.44,5.28,6.30,-.29,0);
+      w.box(cast,b-.44,b,5.28,6.30,-.29,0);
+      w.panel(m.glass,a+.44,b-.44,5.28,6.30,-.15);
+      w.box(m.cap,a+.38,b-.38,5.22,5.3,-.18,.075);
+      for(let k=1;k<4;k++){
+        const x=a+.44+k*(b-a-.88)/4;
+        w.panel(m.steel,x-.027,x+.027,5.29,6.30,-.08);
+      }
+      w.panel(m.steel,a+.44,b-.44,5.76,5.81,-.074);
+      if(j%2===0)w.panel(m.cap,a,a+.047,.36,7.46,.02);
+    }
+  }
+  // The wharf continues through the narrow passage alongside the café.
+  // Join the existing apron edge, leaving the water outside it untouched.
+  batch.floor(m.paving,[[-873.21,13.91],[-868.80,13.15],shed[10],shed[8],
+    rim23.at(-1),[-889.52,22.90],[-873.62,22.90]].map(xy),.05);
+  // Port survey §7, p.119: the north rail spur is flush with the deck.
+  // Its offset from the shed and the position of the turn are estimates.
+  const spine=[[-867.35,31],[-867.40,47],[-866.06,68],[-869.48,262]];
+  for(const offset of [-.718,.718]){
+    const path=spine.map(([u,v])=>xy([u+offset,v]));
+    batch.strip(m.jamb,path,.145,.056);
+    batch.strip(m.cap,path,.067,.063);
+  }
+}
+
 // The north wall is visible from the café terrace. Section 7 of the Port
 // nomination records four enlarged openings here and three on the south.
 // Their stations and heights are estimated from the café and Coit Tower views.
-export function buildPier23Shed(batch,wall,shed,solid){
+export function buildPier23Shed(batch,wall,shed,solid,front){
   const m=shedMaterials(solid);
   m.door.color.set('#585952');
-  m.cast.color.set('#bac1bf');
+  m.cast.color.set('#adb8bf');
+  m.cast.emissive.set('#93a1ac');
+  m.cap.color.set('#a8aea9');
+  m.glass.color.set('#354856');
   m.cast.emissiveIntensity=.40;
   m.beam.color.set('#79776d');
   m.pile.color.set('#696a65');
@@ -327,7 +488,12 @@ export function buildPier23Shed(batch,wall,shed,solid){
   m.roof.map=map;
   m.roof.userData.groundTiling=true;
   freightSide(wall(xy(shed[1]),xy(shed[2])),m,true,[3,6,10]);
-  freightSide(wall(xy(shed[3]),xy(shed[4])),m,false,[4,7,10,13]);
+  freightSide(wall(xy(shed[3]),xy(shed[4])),m,false,[4,7,10,13],northBay23);
   shedRoof(batch,wall,wall(xy(shed[2]),xy(shed[3])),m,near);
-  apron(batch,wall,shed,m,solid('#adab9e'),rim23,shed.slice(1,9).reverse());
+  m.paving=solid('#bbb9b4');
+  m.paving.map=tile(new URL('./textures/transit-concrete.webp',import.meta.url).href,.16,.16);
+  m.paving.userData.groundTiling=true;
+  freightLink23(front,m,solid,shed);
+  inshore23(batch,wall,shed,m,near);
+  apron(batch,wall,shed,m,m.paving,rim23,shed.slice(1,9).reverse());
 }

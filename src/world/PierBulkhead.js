@@ -557,11 +557,13 @@ function pierNineReturn(batch,wall,front,m,glass,iron,side,halfWidth){
     [m.reveal,m.reveal,m.reveal,m.trim,m.trim,m.trim,m.trim,plaster,m.reveal,m.trim,m.trim,plaster]);
 }
 
-// The south elevation is the one exposed end bay; the north end meets
-// the connector. Lund's January 2018 photograph shows the sash opening
-// immediately behind the wraparound pilaster and under the cornice.
-function pier19SouthBay(batch,w,m,glass,iron){
-  const len=w.length,a=1.98,b=3.92,sill=.105,head=5.64,d=-.34;
+// The connector hides the facing ends of 19 and 23. The two outside
+// bays retain the street detailing (Port survey, §7). Fit the north
+// return at 23 to the Coit view using 19's exposed sash as a scale.
+function exposedFreightBay(batch,w,m,glass,iron,north){
+  const len=w.length,sill=.105,head=5.64,d=-.34;
+  const interval=(a,b)=>north?[len-b,len-a]:[a,b];
+  const [a,b]=interval(1.98,3.92);
   const plaster=m.stucco.clone();
   plaster.map=null;plaster.color.set('#c8c6c1');plaster.emissiveIntensity=.12;
   w.box(plaster,0,a,.05,8.63,-.49,0);
@@ -578,9 +580,9 @@ function pier19SouthBay(batch,w,m,glass,iron){
   w.box(m.trim,a-.075,b+.075,.06,sill+.035,-.36,.07);
   // Both faces of the corner meet at the same joint heights. Carry each
   // course back past the street plane to meet the projecting front face.
-  rusticatedPier(batch,w,m,-.157,1.28,1.49,7.62,10,.17);
+  rusticatedPier(batch,w,m,...interval(-.157,1.28),1.49,7.62,10,.17);
   for(const [lo,hi,depth] of [[.12,.54,.31],[.55,.67,.28],[.70,1.38,.22],[1.38,1.48,.28]]){
-    w.box(m.trim,-depth,1.31,lo,hi,-.03,depth);
+    w.box(m.trim,...interval(-depth,1.31),lo,hi,-.03,depth);
   }
   const edge=[[0,8.64],[len,8.64]];
   corniceMoulding(batch,w,edge,[[-1.05,.01],[-1.05,.12],[-.96,.13],[-.89,.24],[-.79,.35],
@@ -677,10 +679,10 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     w.box(m.stucco,...interval(r,10.55),.045,shoulder,-10.55,0);
     // Fill the spaces between the openings and leave their jambs exposed.
     const openings = [[12.72,1.78,.10,true], [halfWidth-5.63,1.68,1.50,false], [halfWidth-2.45,1.68,1.50,false]];
-    const exposedEnd=number===19 && side===1;
+    const exposedEnd=(number===19 && side===1) || (number===23 && side===-1);
     const coreEnd=exposedEnd||number===9 ? halfWidth-.52 : halfWidth;
     w.box(m.stucco,...interval(10.55,coreEnd),.045,8.63,-10.53,-recess);
-    if(exposedEnd)w.box(m.stucco,coreEnd,halfWidth,8.48,8.63,-10.53,-recess);
+    if(exposedEnd)w.box(m.stucco,...interval(coreEnd,halfWidth),8.48,8.63,-10.53,-recess);
     let previous = 10.55;
     for (const [x,width,sill] of openings) {
       const left = x-width/2-.10, right = x+width/2+.10;
@@ -719,10 +721,11 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     }
     w.box(m.reveal,...interval(10.55,halfWidth),7.32,7.63,.02,.05);
     for (const [x,width,lo,door] of openings) sash(side*x,width,lo,5.58,door);
-    const returnWall=wall(xy([center+side*halfWidth,faceAt(center+side*halfWidth)]),
-      xy([center+side*halfWidth,faceAt(center+side*halfWidth)+10.5]));
+    const u=center+side*halfWidth;
+    const start=xy([u,faceAt(u)]),back=xy([u,faceAt(u)+10.5]);
+    const returnWall=exposedEnd && side<0?wall(back,start):wall(start,back);
     if(number===9)pierNineReturn(batch,wall,w,m,glass,iron,side,halfWidth);
-    else if(exposedEnd)pier19SouthBay(batch,returnWall,m,glass,iron);
+    else if(exposedEnd)exposedFreightBay(batch,returnWall,m,glass,iron,side<0);
     else{
       returnWall.box(m.stucco,0,10.5,.04,8.64,-.1,.12);
       returnWall.box(m.trim,0,10.5,7.83,8.12,-.27,.27);

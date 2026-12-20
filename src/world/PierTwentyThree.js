@@ -606,21 +606,46 @@ function greenwichRoutePanel(){
 }
 
 export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving,buildings,project) {
-  const m={concrete,iron:solid('#566462'),edge:solid('#b7b7ac'),roof:solid('#96958d'),globe:solid('#e2e4d8')};
+  const m={concrete,iron:solid('#566462'),edge:solid('#b7b7ac'),globe:solid('#e2e4d8')};
   const fill=(mat,ring,y)=>ground.floor(mat,ring.map(xy),y);
   const quad=(a,b,near,far)=>[[a,near(a)],[b,near(b)],[b,far(b)],[a,far(a)]];
-  fill(concrete,sidewalk,.055);fill(concrete,westSide,.055);
+  // Three interruptions in the curb: Greenwich crossing, arch and
+  // freight link. Fit the last drop between the existing standards.
+  // The sidewalk and the sampled grade share the same ramp triangles.
+  const cuts=[[-857.1,-854], [arch-3.1,arch+3.1], [-812.52,-805.82]];
+  const edgePoints=[];
+  const street=-.088,top=.055,run=1.62,flare=.56;
+  for(const [a,b] of cuts){
+    const foot=u=>[u,curb(u)],back=u=>[u,curb(u)+run];
+    const slope=(x,z)=>{
+      const [u,v]=pierCoordinates(x,z);
+      return street+(top-street)*(v-curb(u))/run;
+    };
+    fill(concrete,[foot(a),foot(b),back(b),back(a)],slope);
+    for(const [u,sign] of [[a,-1],[b,1]]){
+      fill(concrete,[foot(u),back(u),foot(u+sign*flare)],(x,z)=>
+        slope(x,z)+(top-street)*sign*(pierCoordinates(x,z)[0]-u)/flare);
+    }
+    edgePoints.push(foot(a-flare),back(a),back(b),foot(b+flare));
+  }
+  fill(concrete,[sidewalk[0],...edgePoints.reverse(),...sidewalk.slice(1)],top);
+  fill(concrete,westSide,top);
   const track=u=>-11.72-(u-join)*.0173;
   fill(roads,quad(end,join,()=>-43,curb),-.088);
   const bed=palmMedianPaving(paving,pier23Palms,{left:end,right:join,near:-24,far:-3});
   fill(bed,quad(end,join,u=>track(u)-7.95,u=>track(u)+4.3),-.080);
   const stripe=(mat,a,b,width,y)=>batch.strip(mat,[xy(a),xy(b)],width,y);
   const green=roads.clone();green.color.set('#93c6ac');
-  for(const [a,b] of [[end,-857.1],[-854.0,arch-3.1],[arch+3.1,join]]){
+  const pieces=[];
+  let start=end;
+  for(const [a,b] of cuts){
+    pieces.push([start,a-flare]);
+    start=b+flare;
+  }
+  pieces.push([start,join]);
+  for(const [a,b] of pieces){
     fill(green,quad(a,b,u=>curb(u)-1.87,u=>curb(u)-.18),-.074);
     stripe(m.edge,[a,curb(a)-1.92],[b,curb(b)-1.92],.095,-.065);
-  }
-  for(const [a,b] of [[end,-857.1],[-854.0,arch-3.1],[arch+3.1,join]]){
     const edge=wall(xy([a,curb(a)]),xy([b,curb(b)]));
     edge.box(m.edge,0,edge.length,-.09,.056,-.14,.01);
   }
@@ -694,27 +719,14 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
     greenwichShelterEnd(batch,w,wall,parent,shelterMats,routeMap);
   }
   promenadeLanterns(batch,parent,lanterns.map(xy),m.iron,m.globe);
-  const w=wall(xy([join,face(join)]),xy([join-1,face(join-1)]));
-  // Low connector between the two pavilions, with a recessed loading portal.
-  const length=join-(arch+halfWidth);
-  w.box(m.edge,0,length,7.60,8.34,-.14,54.2);
-  for(const [a,b] of [[0,length-13.4],[length-3.4,length]])w.box(m.edge,a,b,.055,7.62,-.02,54.1);
-  w.box(m.iron,length-13.4,length-3.4,6.83,7.62,.13,.22);
-  w.box(m.iron,length-13.4,length-3.4,.06,7.6,16.4,16.6);
-  for(let s=1.8;s<length-13.4;s+=2.4)w.panel(m.roof,s,s+.025,1.16,7.6,-.027);
-
+  const link=wall(xy([join,face(join)]),xy([arch+halfWidth,face(arch+halfWidth)]));
   buildFreightBulkhead(batch,wall,solid,parent,buildings,project,{center:arch,face:face(arch),faceAt:face,
     number:23,halfWidth,rollerDoor:true,gateDepth:2.55});
   const shed=[[-780,72.75],[-828.13,72.92],[-830.07,266.01],[-864.99,266.19],[-861.39,67.78],[-861.28,58.35],
     [-858.05,47.22],[-865.45,47.09],[-865.55,23.67],[-868.59,23.68],[-868.8,23.50],[-780,23.15]];
-  // The low roof only covers the shared bulkhead connector and café-side wing.
-  batch.floor(m.roof,[shed[0],shed[1],[-827.63,23.27],shed[11]].map(xy),7.64);
-  batch.floor(m.roof,[shed[4],shed[5],shed[6],shed[7],shed[8],[-860.58,23.55]].map(xy),7.64);
-  for(const i of [0,4,5,6,7,8]){
-    const edge=wall(xy(shed[i]),xy(shed[i+1]));
-    edge.box(m.edge,0,edge.length,.05,7.64,-.12,.02);
-  }
-  buildPier23Shed(batch,wall,shed,solid);
+  const back=wall(xy(shed[0]),xy(shed[1]));
+  back.box(m.edge,0,back.length,.05,7.64,-.12,.02);
+  buildPier23Shed(batch,wall,shed,solid,link);
   buildCafe(batch,ground,wall,solid,parent,m,buildings,project);
   beerGarden(batch,ground,wall,solid,m);
   // The artwork carries across the freight frontage. Its bearings use the
