@@ -3,6 +3,7 @@
 // grade estimated from Olaf Meister's April 2023 photograph and the 2009 aerial
 // by BrokenSphere. ROMA's two millennium lights are approximately 65 feet high.
 import * as THREE from 'three';
+import { buildPlazaBenches, addPlazaBenchCollisions, shadePlazaBench } from './HarryBridgesBenches.js';
 import { GroundSunMask } from './GroundSunMask.js';
 import { turned } from './WaterfrontFixtures.js';
 import { allowFootprint } from './WalkableFootprint.js';
@@ -45,6 +46,7 @@ export function onHarryBridgesPlaza(x,z) {
 
 export function allowHarryBridgesPlaza(extend,colliders) {
   allowFootprint(island,extend);
+  addPlazaBenchCollisions(colliders,benches);
   for(const ring of towers) {
     const [x,z]=center(ring);
     colliders.push({minX:x-1.70,maxX:x+1.70,minZ:z-1.70,maxZ:z+1.70,name:'millennium light'});
@@ -59,6 +61,17 @@ const cs=Math.cos(angle),sn=Math.sin(angle);
 const station=([x,z])=>(x-origin[0])*cs+(z-origin[1])*sn;
 const across=([x,z])=>(z-origin[1])*cs-(x-origin[0])*sn;
 const posts=[1,7,13,19];
+
+// BrokenSphere, Embarcadero from Steuart Tower 1, shows three bench
+// pairs south of the shelter. Fit the row to the granite bands and the
+// bend of the track-side edge. Centres and the 1.08 m gaps are estimates.
+const outerPitch=8.76;
+const benches=[];
+for(let i=0;i<3;i++)for(const offset of [-1.48,1.48]){
+  const distance=outerPitch*i+offset;
+  const u=58.45+distance,v=-6-.09*distance;
+  benches.push({x:origin[0]+cs*u-sn*v,z:origin[1]+sn*u+cs*v,yaw:angle-Math.atan(.09)});
+}
 
 function stoneTile(){
   // Olaf Meister's south view shows staggered stretchers and a single
@@ -115,7 +128,7 @@ function plazaPavement(ground,solid,mask){
   // SurfaceBatch projects (x,-z). Centre a dark band on the main walk
   // and carry the same square keys continuously over each change of pitch.
   for(const side of [-1,0,1]){
-    const span=side===0?period:8.76;
+    const span=side===0?period:outerPitch;
     const map=tile.clone();
     map.matrixAutoUpdate=false;
     map.matrix.set(cs/span,-sn/span,.25+(station([0,0])-side*cut)/span,
@@ -133,7 +146,8 @@ function plazaPavement(ground,solid,mask){
 // the walk, green shades the platform top without darkening its own edge.
 function pavingShade(){
   const canvas=document.createElement('canvas'),scale=18;
-  canvas.width=112*scale;canvas.height=40*scale;
+  const length=138; // Include the last bench without moving the tower masks.
+  canvas.width=length*scale;canvas.height=40*scale;
   const ctx=canvas.getContext('2d');
   ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);
   const path=ring=>{
@@ -179,9 +193,16 @@ function pavingShade(){
     }
     ctx.restore();
   }
+  for(const {x,z,yaw} of benches){
+    ctx.save();
+    ctx.translate((station([x,z])+56)*scale,(17-across([x,z]))*scale);
+    ctx.scale(scale,-scale);
+    shadePlazaBench(ctx,yaw-angle);
+    ctx.restore();
+  }
   return new GroundSunMask(new THREE.CanvasTexture(canvas),{
     origin:[origin[0]-56*cs+23*sn,origin[1]-56*sn-23*cs],
-    axisU:[cs,sn],axisV:[-sn,cs],size:[112,40],
+    axisU:[cs,sn],axisV:[-sn,cs],size:[length,40],
     throwPerMetre:[0,0],referenceHeight:.05,shade:[.25,.28,.35],
   });
 }
@@ -381,7 +402,7 @@ function shelter(batch,w,m) {
   }
 }
 
-export function buildHarryBridgesPlaza(batch,ground,wall,solid) {
+export function buildHarryBridgesPlaza(batch,ground,wall,solid,parent) {
   const grain=new THREE.TextureLoader().load(new URL('./textures/bocce-terrace-stone.webp',import.meta.url).href);
   grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
   grain.colorSpace=THREE.SRGBColorSpace;
@@ -410,6 +431,7 @@ export function buildHarryBridgesPlaza(batch,ground,wall,solid) {
   const shade=pavingShade();
   plazaPavement(ground,solid,shade);
   curbCourses(batch,wall,m);
+  buildPlazaBenches(batch,parent,solid,benches);
   const platform=shade.apply(m.step.clone(),new THREE.Vector3(0,1,0));
   for(const ring of towers) lightTower(batch,ground,wall,ring,m);
   for(const ring of platforms) {

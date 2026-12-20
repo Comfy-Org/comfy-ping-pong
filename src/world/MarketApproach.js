@@ -317,7 +317,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   buildSteuartJunction(batch,wall,solid,parent,[tracks[2].slice(-7),tracks[3].slice(-6),...junctionTracks]);
   paintCrossing(batch,white,crossing.at(-3),[-311.5,-158.4]);
   buildFerryBuilding(batch,ground,wall,solid,paving,parent,baysideGlass);
-  buildHarryBridgesPlaza(batch,ground,wall,solid);
+  buildHarryBridgesPlaza(batch,ground,wall,solid,parent);
   buildBocceTerrace(parent,ground,wall,solid,lawn,courts,courtWalkway);
   const brick=buildBasinPlaza(batch,ground,wall,solid,parent);
   buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,white});
