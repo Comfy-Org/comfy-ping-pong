@@ -6,6 +6,7 @@ import { flare } from './BoushStreet.js';
 import { Flat } from './geometry.js';
 import { WALK } from './frame.js';
 import { within } from './plan.js';
+import { saintPaulsCuts } from './props/SaintPaulsCrossings.js';
 import { nearSignal } from './props/Signals.js';
 import { STOPS } from './tour.js';
 
@@ -73,7 +74,8 @@ function mark(seg, junctions, white, yellow) {
       for (let j = 0; j <= count; j++) {
         const s = start + (end - start) * j / count;
         const [x, z] = edge(s);
-        if (j === count || junctions.some((r) => near(r, x, z, 1))) {
+        // Leave space for the setback stop bars on Saint Pauls.
+        if (j === count || junctions.some((r) => near(r, x, z, dash && saintPaulsCuts.has(r.road.id) ? 3.4 : 1))) {
           if (open !== null) {
             const points = [edge(open)];
             if (arena || taper || gaining || boulevard) {
@@ -302,6 +304,7 @@ export function boulevards(plan, plaza) {
     625191256, 392769150, 1492978521, 1492978522, 1492978523, // Granby
   ]);
   for (const { road, at, length } of crossings) {
+    if (saintPaulsCuts.has(road.id)) continue;
     const pts = [at(0, 0), at(length, 0)];
     // The Bute approaches are paved between the two carriageways.
     // Each of these middle links runs from one road centre to the other.

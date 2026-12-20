@@ -82,6 +82,8 @@ export const walkMetal = () => standard({ vertexColors: true, roughness: 0.51, m
 /** Red and green lenses on the mast arms across the main approaches. */
 export const stopLens = () => basic({ color: '#ff4938' });
 export const goLens = () => basic({ color: '#42efae' });
+/** White pedestrian silhouette in the hooded signal head. */
+export const walkLens = () => basic({ color: '#fffaf0' });
 /** The bars of a crossing. */
 export const paint = () => ground('#efeee8');
 export const lawn = () => ground('#93a777');

@@ -79,7 +79,7 @@ function guard(radius) {
 
 // Mapped crosswalk landings, west to east. Keep each plate level with
 // the curb cut and square to the crossing at each corner.
-const landings = [
+const brambletonPlates = [
   [-358.91, -25.33, 0.49], [-347.19, -0.31, 0.39],
   [-215.68, -89.61, 0.01], [-212.31, -61.14, 0.33],
   [-198.71, -95.72, 0.24], [-192.36, -69.48, 0.24],
@@ -109,11 +109,12 @@ function kerb() {
   return new THREE.ExtrudeGeometry(profile, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5).rotateY(-Math.PI / 2);
 }
 
-export function buildBrambletonWalk({ runs, wells, narrow }, shadows) {
+export function buildSidewalkDetails({ runs, wells, narrow }, crossings, shadows) {
   const group = new THREE.Group();
-  group.name = 'Brambleton sidewalks';
+  group.name = 'Brambleton and Saint Pauls sidewalks';
   group.position.y = STREET;
-  const stones = [], drains = [];
+  const stones = [], drains = [...crossings.drains];
+  const landings = [...brambletonPlates, ...crossings.plates];
   for (const { at, side, half, turn, kerbs } of runs) {
     for (const [a, b] of kerbs) {
       const n = Math.max(1, Math.round((b - a) / 1.54)), step = (b - a) / n;
@@ -128,10 +129,10 @@ export function buildBrambletonWalk({ runs, wells, narrow }, shadows) {
         const t = a + (j + 0.5) * (b - a) / count;
         const [dx, dz] = at(t, offset + side * 0.35);
         drains.push([dx, dz, turn]);
-        shadows.pad(dx, STREET, dz, 0.91, 0.43, turn, 0.15, 0.75);
       }
     }
   }
+  for (const [x, z, turn] of drains) shadows.pad(x, STREET, z, 0.91, 0.43, turn, 0.15, 0.75);
   for (const [x, z, turn] of landings) shadows.pad(x, STREET, z, 2.04, 0.62, turn, 0.07, 0.14);
   for (const [x, z] of wells) shadows.disc(x, STREET, z, 0.72, 0.28, 0.52, 16);
   for (const [x, z] of narrow) shadows.disc(x, STREET, z, 0.38, 0.26, 0.52, 16);

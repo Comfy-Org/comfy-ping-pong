@@ -41,7 +41,8 @@ import { garageDeck, parkInLots } from './props/Parking.js';
 import { buildSignals } from './props/Signals.js';
 import { buildChryslerBenches } from './props/ChryslerBenches.js';
 import { buildGreenBenches } from './props/GreenBenches.js';
-import { AvenueSlabs, buildBrambletonWalk } from './props/BrambletonWalk.js';
+import { saintPaulsCrossings } from './props/SaintPaulsCrossings.js';
+import { AvenueSlabs, buildSidewalkDetails } from './props/BrambletonWalk.js';
 import { buildWatersideLamps } from './props/WatersideLamps.js';
 import { buildTrees } from './props/Trees.js';
 import { chart } from './chart.js';
@@ -289,6 +290,7 @@ export class Ground {
       roadway.ribbon(r.pts, r.width);
     }
     const avenues = boulevards(plan, PLAZA);
+    const crossings = saintPaulsCrossings(plan.paths, avenues, roadway, mass, shadows);
     brambletonGround(plan, avenues.grass, avenues.walks);
     charlottePaving(avenues);
     const tracks = plazaApproach(avenues, kerbs, roadway, mass);
@@ -321,9 +323,9 @@ export class Ground {
     this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3);
     this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8);
     this._lay(new AvenueSlabs(avenues.brambleton.runs), surface.avenuePaving(), 'Brambleton paving');
-    this.group.add(buildBrambletonWalk(avenues.brambleton, shadows));
+    this.group.add(buildSidewalkDetails(avenues.brambleton, crossings, shadows));
     this._lay(avenues.bars, surface.paint(), 'crossings');
-    const signals = buildSignals();
+    const signals = buildSignals(shadows);
     signals.group.position.y = STREET;
     this.group.add(signals.group);
     this.colliders.push(...signals.colliders);
