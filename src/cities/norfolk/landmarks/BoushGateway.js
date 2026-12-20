@@ -81,6 +81,45 @@ export function residenceInn(mass, bricks, { ring, top }) {
   front.band(11.75, 43.25, top + 1.23, top + 1.43, -6.16, silver, -14.07);
 }
 
+// The white clock tower stands above the hip at the Boush fork.
+// Leave the eight bays of the lantern open against the sky.
+function clockTower(mass, { point, rect }) {
+  const square = r => rect(14 - r, 14 + r, -17 + r, -17 - r);
+  const octagon = r => Array.from({ length: 8 }, (_, i) => {
+    const a = (i + 0.5) * Math.PI / 4;
+    return point(14 + r * Math.cos(a), -17 - r * Math.sin(a));
+  });
+  const tower = square(1.93);
+  mass.block(tower, { base: 11, top: 18.67, tone: lintel });
+  for (const y of [13.36, 15.72, 18.49]) {
+    mass.block(square(2.17), { base: y, top: y + 0.24, tone: precast, soffit: true });
+  }
+  around(mass, tower, ({ band, panel, rect }) => {
+    for (const x of [0.24, 3.62]) band(x - 0.13, x + 0.13, 13.6, 18.49, 0.13, precast);
+    // A dark bezel under the pale dial, without lettering.
+    for (const [r, out, tone] of [[0.98, 0.07, slate], [0.86, 0.105, silver]]) {
+      const strip = y => {
+        const w = r * Math.sqrt(1 - y * y);
+        return rect(1.93 - w, 1.93 + w, out, 0);
+      };
+      for (let j = -5; j < 5; j++) {
+        mass.loft(strip(j / 5), strip((j + 1) / 5), 17.22 + r * j / 5, 17.22 + r * (j + 1) / 5, tone);
+      }
+    }
+    panel(1.87, 2, 17.16, 17.98, slate, 0.13);
+    panel(1.42, 1.87, 17.16, 17.28, slate, 0.13);
+  });
+  const centre = point(14, -17);
+  for (const [x, z] of octagon(1.66)) {
+    const post = octagon(0.21).map(([u, v]) => [x + u - centre[0], z + v - centre[1]]);
+    mass.block(post, { base: 18.73, top: 21.03, tone: lintel, edges: false });
+  }
+  mass.block(octagon(2.04), { base: 21.03, top: 21.31, tone: lintel, soffit: true });
+  mass.loft(octagon(2.13), octagon(1.44), 21.31, 22.25, roofs[1], { soffit: true });
+  mass.loft(octagon(1.44), octagon(0.18), 22.25, 22.87, silver, { cap: true });
+  mass.block(square(0.089), { base: 22.87, top: 23.74, tone: bronze });
+}
+
 // The law building turns to face the fork, with an angled entrance
 // beneath a pale pediment. Pilasters sit inside the wall clearance.
 export function lawBuilding(mass, bricks, { ring }) {
@@ -114,8 +153,11 @@ export function lawBuilding(mass, bricks, { ring }) {
   mass.loft(rect(-0.38, w + 0.38, 0.73, -6.73), rect(w / 2 - 0.06, w / 2 + 0.06, 0.73, -6.73),
     9.11, 11.35, lintel, { cap: true });
   const side = face(mass, ring[8], ring[9]);
-  mass.loft(side.rect(-0.29, 28, 0.31, -21.73), side.rect(6.8, 21.4, -10.71, -11.72),
-    top, 12.34, slate, { cap: true, soffit: true });
+  // Carry the hip around the clipped south corner up to the ridge.
+  const eaves = [8, 9, 10, 0, 2, 5, 6].map(i => ring[i]);
+  const ridge = [[13.7, 10], [14.3, 10], [14.3, 23], [14, 23.2], [13.7, 23], [13.7, 19], [13.7, 14]];
+  mass.loft(eaves, ridge.map(([x, d]) => side.point(x, -d)), top, 13.4, slate, { cap: true });
+  clockTower(mass, side);
 }
 
 // Epworth's school wing faces the boulevard across a small forecourt.

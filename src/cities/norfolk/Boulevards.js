@@ -248,9 +248,9 @@ export function boulevards(plan, plaza) {
         }
       }
     }
-    // SaintPauls lays the full-width planted beds and rounds off each
-    // end at the crosswalk. Keep the simple strip beyond those blocks.
-    const islands = road.name === 'Saint Pauls Boulevard' && mid[1] > -274 && mid[1] < 385;
+    // The dedicated medians stop short of the marked crossings.
+    const islands = (road.name === 'Saint Pauls Boulevard' && mid[1] > -274 && mid[1] < 385) ||
+      (road.name === 'West Brambleton Avenue' && mid[0] > -360);
     if (road.oneWay && road.kind === 'primary' && !islands) {
       const median = road.width / 2 + 0.8;
       grass.ribbon([at(0, median), at(length, median)], 3.6);

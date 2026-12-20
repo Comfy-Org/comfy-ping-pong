@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FRONTAGE, granite, satinMetal, granbyBrick } from '../materials.js';
 import { edge, edgeFrame } from './Frontage.js';
+import { pilotPlace, pilotAnnex } from './PilotPlace.js';
 import { Parts, brickPanel } from './parts.js';
 
 const { brick, masonry, windows, recess, slate, lintel, cornice, roofs, sky, shop, lancet } = FRONTAGE;
@@ -249,48 +250,6 @@ function terminal(mass, ring, metal, dark, brickwork) {
   ribbon(depot, 6.2, 7.24, 38);
 }
 
-// The former newspaper office has a tall ground storey, narrow paired
-// lights and a shallow attic above the four occupied floors.
-function pilot(mass, { ring, top }) {
-  mass.block(ring, { top, tone: cornice, roof: roofs[0] });
-  around(mass, ring, (f, i) => {
-    const { band, panel, w } = f;
-    if (w < 4) return;
-    const main = i >= 9 && i <= 11;
-    const n = Math.max(1, Math.round(w / (main ? 4.7 : 6.3)));
-    const pitch = w / n;
-    band(0, w, 0, 0.64, 0.14, roofs[1]);
-    band(0, w, 4.13, 4.46, 0.32, lintel);
-    band(0, w, top - 0.78, top - 0.58, 0.27, roofs[1]);
-    band(0, w, top - 0.58, top - 0.34, 0.38, lintel);
-    band(0, w, top - 0.34, top + 0.52, 0.17, cornice, -0.32);
-    band(0, w, top + 0.52, top + 0.68, 0.31, lintel, -0.36);
-    for (let j = 0; j < n; j++) {
-      const x = pitch * (j + 0.5);
-      const portal = i === 10 && j === Math.floor(n / 2);
-      if (portal) {
-        entry(f, x, pitch - 0.6);
-        band(x - pitch / 2, x + pitch / 2, top + 0.68, top + 1.45, 0.35, lintel, -0.35);
-      }
-      if (main) {
-        band(j * pitch, j * pitch + 0.36, 0.64, top - 0.78, 0.19, lintel);
-        band(x - 0.15, x + 0.15, 4.5, top - 0.8, 0.15, cornice);
-      }
-      for (let k = 0; k < 4; k++) {
-        if (portal && !k) continue;
-        const y = k ? 5.07 + 3.31 * (k - 1) : 0.86;
-        const h = y + (k ? 2.14 : 2.94);
-        for (const s of [-1, 1]) {
-          const t = x + s * pitch * 0.18, half = pitch * (main ? 0.126 : 0.149);
-          panel(t - half, t + half, y, h, recess, 0.06, windows[(j + k) % 4]);
-          panel(t - half, t + half, h - 0.73, h - 0.66, cornice, 0.09);
-          if (main) band(t - half - 0.1, t + half + 0.1, y - 0.13, y, 0.21, lintel);
-        }
-      }
-    }
-  });
-}
-
 // Long, shallow residential rows east of St. Paul's. Follow each mapped
 // rectangle's long axis, including where the rows turn end-on to the road.
 function housing(mass, { ring, top, id }, brickwork) {
@@ -367,51 +326,6 @@ export function brambletonGround(plan, grass, walks) {
       }
     }
   }
-}
-
-// Smaller loft opposite the corner shops. Run a raised daylight monitor
-// down the centre, far enough back to see the parapet from the pavement.
-function brambletonLoft(mass, { ring, top }) {
-  mass.block(ring, { top, tone: masonry[1], roof: roofs[1] });
-  around(mass, ring, (f, side) => {
-    const { w, band, panel } = f;
-    band(0, w, top - 0.3, top + 0.12, 0.42, lintel, -0.4);
-    band(0, w, top - 0.61, top - 0.3, 0.24, slate);
-    if (w < 3) return;
-    const n = Math.round(w / 4.6), bay = (w - 0.76) / n;
-    band(0, w, 0, 0.68, 0.12, cornice);
-    band(0, w, 4.1, 4.44, 0.34, lintel);
-    for (let j = 0; j <= n; j++) {
-      const a = j * bay;
-      band(a, a + 0.76, 0, top - 0.62, 0.21, masonry[3]);
-      band(a, a + 0.76, top - 1.26, top - 0.62, 0.38, lintel);
-      if (j === n) break;
-      const l = a + 0.76, r = a + bay;
-      for (let k = 0; k < 3; k++) {
-        if (!k && side <= 1 && j === Math.floor(n / 2)) {
-          entry(f, (l + r) / 2, r - l);
-          continue;
-        }
-        const y = 0.71 + k * 4.14;
-        panel(l, r, y, y + 3.14, recess, 0.04, sky);
-        for (let p = 1; p <= 3; p++) {
-          const x = l + (r - l) * p / 4;
-          panel(x - 0.045, x + 0.045, y, y + 3.14, slate, 0.09);
-        }
-        panel(l, r, y + 2.14, y + 2.24, slate, 0.09);
-        band(l, r, y - 0.18, y, 0.17, lintel);
-      }
-    }
-  });
-  const { point, length } = edgeFrame(ring[0], ring[1]);
-  const roof = half => [point(4, half - 11), point(length - 4, half - 11),
-    point(length - 4, -half - 11), point(4, -half - 11)];
-  mass.block(roof(5), { base: top, top: top + 1.9, tone: slate });
-  around(mass, roof(5), ({ w, panel }) => {
-    const n = Math.round(w / 2.3);
-    for (let j = 0; j < n; j++) panel(w * j / n + 0.13, w * (j + 1) / n, top + 0.2, top + 1.74, windows[1], 0.08, sky);
-  });
-  mass.loft(roof(5.4), roof(0.1), top + 1.9, top + 4.46, slate, { cap: true, soffit: true });
 }
 
 // One continuous mapped perimeter on Granby north of Brambleton. Cut
@@ -617,8 +531,8 @@ export class Brambleton {
   add(b) {
     if (b.id === 407402442) hotel(this.mass, b);
     else if (b.id === 407402449) terminal(this.mass, b.ring, this.metal, this.dark, this.brickwork);
-    else if (b.id === 407403104) pilot(this.mass, b);
-    else if (b.id === 407402895) brambletonLoft(this.mass, b);
+    else if (b.id === 407403104) pilotPlace(this.mass, this.brickwork, b);
+    else if (b.id === 407402895) pilotAnnex(this.mass, this.brickwork, b);
     else if (b.id === 407403198) granbyRow(this.mass, b.ring);
     else if (b.id === 407247220) queenStreet(this.mass, b.ring);
     else if (rows.has(b.id) && b.ring.length === 4) housing(this.mass, b, this.brickwork);
@@ -631,7 +545,7 @@ export class Brambleton {
     group.name = 'Brambleton Avenue';
     group.position.y = y;
     group.add(this.metal.mesh(satinMetal(), 'Terminal oculus rim'), this.dark.mesh(granite(), 'Terminal oculus'),
-      this.brickwork.mesh(granbyBrick(), 'Terminal and residential masonry'));
+      this.brickwork.mesh(granbyBrick(), 'Brambleton masonry'));
     return group;
   }
 }
