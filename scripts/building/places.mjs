@@ -96,7 +96,7 @@ export const FEATURES = [
   { name: 'entrance', test: /\bentrances?\b|\barchway\b|\bgateway\b|\bportal\b/i },
   { name: 'stonework', test: /\bstonework\b|\bmasonry\b|\bcornice\b|\bkeystone\b|\bmo(?:u)?ldings?\b|\bpediment\b/i },
   { name: 'arcade', test: /\barcade\b|\barches\b/i },
-  { name: 'boardwalk', test: /\bboardwalk\b|\bdeck\b|\bplanks?\b|\btimbers?\b/i },
+  { name: 'boardwalk', test: /\bboardwalk\b|\bdeck\b|\bplanks?\b|\btimbers?\b(?!\s+bench)/i },
   { name: 'freight doors', test: /\bfreight\s+doors?\b|\bloading\s+(?:doors?|apron|bays?)\b/i },
   { name: 'freight shed', test: /\bfreight\b|\bsheds?\b|\bbulkheads?\b|\bfenders?\b/i },
   { name: 'street lamps', test: /\blamps?\b|\blanterns?\b|\bstreet\s?lights?\b/i, street: true },
@@ -110,15 +110,15 @@ export const FEATURES = [
   { name: 'sidewalk', test: /\bsidewalks?\b|\bcurbs?\b|\bkerbs?\b|\bcrosswalks?\b/i, street: true },
   { name: 'street trees', test: /\btree\s+wells?\b|\btrees?\b|\bbark\b/i, street: true },
   { name: 'terrace', test: /\bterrace\b/i },
-  { name: 'facade', test: /\bfa[cç]ade\b|\belevation\b|\bfrontage\b/i },
+  { name: 'facade', test: /\bfa[cç]ades?\b|\belevations?\b|\bfrontages?\b/i, street: true },
   { name: 'promenade', test: /\bpromenade\b|\bherb\s+caen\b/i, street: true },
   // Additional architectural & streetscape features (used by both SF and Norfolk, and perpetual queue).
   { name: 'dome', test: /\bdome\b|\bshell\b/i },
   { name: 'fountain', test: /\bfountains?\b|\bwater\s+feature\b/i },
   { name: 'buttresses', test: /\bbuttress(?:es)?\b|\bflying\s+supports?\b/i },
   { name: 'colonnade', test: /\bcolonnades?\b|\bpillars?\b|\bcolumns?\b/i },
-  { name: 'roofline', test: /\brooflines?\b|\bparapets?\b|\beaves?\b|\bgables?\b/i },
-  { name: 'silhouette', test: /\bsilhouettes?\b|\bmassing\b|\bprofile\b/i },
+  { name: 'roofline', test: /\brooflines?\b|\bparapets?\b|\beaves?\b|\bgables?\b/i, street: true },
+  { name: 'silhouette', test: /\bsilhouettes?\b|\bmassing\b|\bprofile\b/i, street: true },
   { name: 'awnings', test: /\bawnings?\b|\boverhangs?\b/i, street: true },
   { name: 'planters', test: /\bplanters?\b|\bplanting\b|\bflowerbeds?\b/i, street: true },
   { name: 'crosswalk', test: /\bcrosswalks?\b|\bintersections?\b/i, street: true },
@@ -126,7 +126,7 @@ export const FEATURES = [
   { name: 'steps', test: /\bsteps?\b|\bramps?\b|\bpodium\b/i, street: true },
   { name: 'plaza', test: /\bplazas?\b|\bcourtyards?\b/i },
   { name: 'lighting', test: /\blighting\b|\bfixtures?\b/i, street: true },
-  { name: 'skyline', test: /\bskylines?\b/i },
+  { name: 'skyline', test: /\bskylines?\b/i, street: true },
   { name: 'approach', test: /\bapproach(?:es)?\b/i, street: true },
 ];
 /** What's said of a street when nothing more particular is. */
@@ -186,15 +186,17 @@ export function mentions(text, { city = 'sf' } = {}) {
     const next = places.slice(i + 1).find((q) => p.area || !q.area);
     const after = text.slice(p.index, next?.index ?? text.length);
     const before = i === 0 ? text.slice(0, p.index) : '';
-    out.push({ name: p.name, area: !!p.area, pier: p.pier ?? 0, feature: featureIn(after, !!p.area) || featureIn(before, !!p.area) });
+    out.push({ name: p.name, area: !!p.area, pier: p.pier ?? 0, feature: featureIn(after, !!p.area, p.name) || featureIn(before, !!p.area, p.name) });
   }
   return out;
 }
 
-function featureIn(text, street) {
+function featureIn(text, street, placeName = '') {
   let best = null;
+  const placeWords = new Set(placeName.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
   for (const f of FEATURES) {
     if (street && !f.street) continue;
+    if (placeWords.has(f.name.toLowerCase())) continue;
     const m = f.test.exec(text);
     // (The first one said; of two said together, the more telling: FEATURES is in that order.)
     if (m && (!best || m.index < best.index - 12)) best = { name: f.name, index: m.index };
@@ -254,10 +256,13 @@ export function compose(lines, { city = 'sf' } = {}) {
     label = fits(`${a.name} ${fa}`) ? `${a.name} ${fa}` : `${a.name} ${STREETSCAPE}`;
   }
   // A street that's what's being built, with a place it's near: "Embarcadero street lamps near Pier 5".
+  // If "near <spot>" won't fit (or the spot is a tiny leftover from older commits), fall back to the street itself.
   if (spots.length && areas.length && areas[0].score > 1.5 * spots[0].score) {
     const a = areas[0];
-    const near = `${a.name} ${top(a) || STREETSCAPE} near ${spots[0].name}`;
-    if (fits(near)) label = near;
+    const fa = top(a) || STREETSCAPE;
+    const near = a.name + " " + fa + " near " + spots[0].name;
+    if (fits(near) && areas[0].score <= 10 * spots[0].score) label = near;
+    else label = fits(a.name + " " + fa) ? (a.name + " " + fa) : (a.name + " " + STREETSCAPE);
   }
   return { label, places };
 }
