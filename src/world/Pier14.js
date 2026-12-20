@@ -1,3 +1,4 @@
+import { southApronEdge } from './EmbarcaderoApproach.js';
 import { facadeLettering } from './FacadeLettering.js';
 import { turned, beam } from './WaterfrontFixtures.js';
 // © OpenStreetMap contributors (ODbL), pier 23605173 and approach 91911713.
@@ -18,7 +19,9 @@ const deck = [...outline.slice(0,3),...headPoints,outline.at(-1)];
 // The bulkhead jogs outward here. The footway and pier meet halfway along the apron.
 export const apronEdge = [[-310,-219.5],[-251.3,-217.7],[-191.5,-214.8],[-181.7,-214.5],
   [-179.8,-214.2],[-177.6,-213.8],deck[1]];
-const plaza = [[-310,-188],...apronEdge,deck[0],[-138.3,-196.2],[-138.5,-188]];
+// End the plaza at the promenade rather than covering the carriageway.
+const plaza = [...apronEdge,deck[0],[-138.3,-196.2],[-138.5,-188],
+  [-202,-188],[-208,-191.1],...southApronEdge];
 const seats = [
   // Use the mapped stations along the deck, set back from the rail as in the photos.
   ...[[-335.3,-1.7],[-348,-1.2],[-359.4,-1.68],[-370,-1.1]].map(([z,angle]) =>

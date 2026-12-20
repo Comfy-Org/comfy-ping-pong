@@ -763,7 +763,9 @@ export class HowardFrontage {
     this.ground.strip(
       walk,
       [
-        [-300, shore(-300) + 3.5],
+        // Pier 14 supplies the surveyed paving north of Mission. The old
+        // straight extension covered the bike track beside the terminal.
+        [-209, shore(-209) + 3.5],
         [215, shore(215) + 3.5],
       ],
       7.0,

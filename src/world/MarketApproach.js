@@ -1,3 +1,4 @@
+import { buildEmbarcaderoApproach, northRoadJoin } from './EmbarcaderoApproach.js';
 import { allowBasinPlaza, basinTerrainCut, buildBasinPlaza, inBasinPlaza } from './EmbarcaderoBasin.js';
 import { postalLobbyZone } from './RinconPostalLobby.js';
 import { allowAnnexLandings, buildAnnexLandings } from './RinconAnnex.js';
@@ -269,7 +270,11 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   ground.floor(concrete,[[-310,-218.8],[-416.1,-237.4],[-522.6,-255.8],[-540,-258.8],[-540,-100],[-435,-80],[-435,8],[-310,8]],-.18);
   ground.floor(concrete,[[-530,-256],[-695,-282.5],[-701,-230],[-535,-191]],-.17);
   batch.cutPlanes(basinTerrainCut);
-  for(const [i,path] of roads.entries()) ground.strip(asphalt,path,i<2?10.8:i===2?10:8.4,-.081);
+  buildEmbarcaderoApproach(batch,ground,solid,roads,tracks,{asphalt,concrete,paving,white});
+  for(const [i,path] of roads.entries()){
+    const segment=i===0?path.filter(([x])=>x<=northRoadJoin):path;
+    ground.strip(asphalt,segment,i<2?10.8:i===2?10:8.4,-.081);
+  }
   for(const path of [...tracks,...junctionTracks]) {
     ground.strip(roadbed,path,3.15,-.075);
     for(const side of [-.7175,.7175]) {
@@ -279,14 +284,21 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
     }
   }
   ground.floor(concrete,[[-309,-103],[-402,-105],[-405,-138.5],[-397,-147.2],[-358,-148.3],[-310.9,-156.5]],-.035);
-  for(const path of walks)ground.strip(path===promenade||path===buildingWalk||path===marketPromenade?paving:walk,path,path===marketPromenade?8:4.3,.012);
+  for(const path of walks){
+    // These two paths now run on the actual bayside apron and its ramps.
+    if(path===ferryLanding || path===promenade)continue;
+    ground.strip(path===buildingWalk||path===marketPromenade?paving:walk,path,path===marketPromenade?8:4.3,.012);
+  }
   ground.floor(paving,entranceApron,.024);
   for(const path of crossings) {
     if(path===donCheeCrossing) {
       // Ramp at either curb, with exposed rail heads through the concrete.
       const height=x=>.012-.067*Math.max(0,Math.min(1,(x+309.9)/1.1,(-295.1-x)/1.1));
       ground.strip(concrete,path,3.7,height);
-    } else ground.strip(asphalt,path,4.0,-.062);
+    } else if(path===crossing){
+      // The continuous track bed carries the crossing up to the island.
+      ground.strip(asphalt,path.slice(9),4,-.062);
+    } else if(path===steuartCrossing)ground.strip(asphalt,path,4.0,-.062);
   }
   for(const [x,z] of [missionSidewalk[0],missionSidewalk.at(-1),buildingWalk.at(-1),steuartWalk.at(-1)]) {
     ground.floor(walk,[[x-1.5,z-1.38],[x+1.5,z-1.38],[x+1.5,z+1.38],[x-1.5,z+1.38]],.013);
@@ -297,8 +309,8 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   });
   buildOneMarketCurb(batch,wall,solid,paving,buildingWalk);
   buildSteuartJunction(batch,wall,solid,parent,[tracks[2].slice(-7),tracks[3].slice(-6),...junctionTracks]);
-  for(const [a,b] of [[crossing[1],crossing[4]],[crossing.at(-3),crossing.at(-1)],
-    [steuartCrossing[0],steuartCrossing.at(-1)],[marketCrossings[0][0],marketCrossings[0].at(-1)],[marketCrossings[1][5],marketCrossings[1][8]]])paintCrossing(batch,white,a,b);
+  for(const [a,b] of [[crossing.at(-3),[-311.5,-158.4]],
+    [steuartCrossing[0],steuartCrossing.at(-1)]])paintCrossing(batch,white,a,b);
   buildFerryBuilding(batch,ground,wall,solid,paving,parent,baysideGlass);
   buildHarryBridgesPlaza(batch,ground,wall,solid);
   buildBocceTerrace(parent,ground,wall,solid,lawn,courts,walk);

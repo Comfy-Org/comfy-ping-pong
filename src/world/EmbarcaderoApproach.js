@@ -1,0 +1,196 @@
+// Ferry Building approach. Local metres from OpenStreetMap contributors
+// (ODbL), cycle track 1435896595 / 913953321 and roadways 850162146–148.
+// Widths, curb heights and paint are estimates from the plaza aerials.
+const cycle=[
+  [-228,-191.3],[-233.9,-192.1],[-246.3,-196.7],[-259.9,-197.9],
+  [-293.7,-201],[-301.2,-199.8],[-307.1,-198.9],[-311.6,-199.4],
+  [-315.9,-199.9],[-320.8,-200.5],[-332.1,-205.1],[-348.7,-206.9],
+  [-353.7,-207.5],[-368.1,-209.3],[-384.7,-212.6],[-398.7,-211.7],
+  [-404,-212.7],[-417.5,-215],[-432.3,-217.6],[-436.2,-218.3],
+  [-447,-223],[-450.3,-224.4],[-502.9,-233.8],[-515.6,-232.5],
+  [-519.8,-233.3],[-524.8,-234.2],[-535.9,-239.7],
+];
+const roadY=-.079, walkY=.031;
+export const northRoadJoin=-535;
+const crossings=[[-315.9,2.05],[-418,11.9],[-519.8,2.1]];
+const lip=1.58, run=1.62;
+
+// All survey lines run north (decreasing x). Intersect each at the same
+// stations so the sloping gutter never cuts diagonally across a bike bend.
+function pathZ(path,x){
+  const i=path.findIndex(([a])=>a<=x);
+  if(i<0)return path.at(-1)[1];
+  if(!i)return path[0][1];
+  const [a,b]=path[i-1],[c,d]=path[i];
+  return b+(d-b)*(x-a)/(c-a);
+}
+const edge=x=>pathZ(cycle,x)-lip;
+export const southApronEdge=cycle.filter(([x])=>x>=-310).map(([x])=>[x,edge(x)-run]);
+southApronEdge.push([-310,edge(-310)-run]);
+
+export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks,{asphalt,concrete,paving,white}){
+  const green=asphalt.clone(),gutter=solid('#928e84'),stone=solid('#b7b2a4');
+  green.color.set('#a3ffcd');
+  green.emissive.set('#35614c');
+  green.emissiveIntensity=.56;
+  const ballast=concrete.clone();
+  ballast.color.set('#ceae91');
+  const start=cycle[0][0],end=northRoadJoin;
+  const landward=x=>pathZ(inland,x);
+  const bike=x=>pathZ(cycle,x);
+  const axis=x=>pathZ(road,x);
+  const railEdge=x=>pathZ(tracks[0],x)-1.72;
+  const clearance=x=>Math.min(...crossings.map(([c,w])=>Math.abs(x-c)-w));
+  const curbHeight=x=>{
+    const distance=clearance(x);
+    if(distance<.001)return roadY;
+    if(distance>1.349)return walkY;
+    return roadY+(walkY-roadY)*distance/1.35;
+  };
+  const stations=new Set([start,end,-310]);
+  for(const line of [cycle,road,...tracks.slice(0,2)]){
+    for(const [x] of line)if(x<start && x>end)stations.add(x);
+  }
+  for(const [c,w] of crossings){
+    for(const s of [-1,1])for(const d of [0,1.35])stations.add(c+s*(w+d));
+  }
+  const stops=[...stations].sort((a,b)=>b-a);
+  const ring=(a,b,lo,hi)=>[[a,lo(a)],[b,lo(b)],[b,hi(b)],[a,hi(a)]];
+  const paint=(mat,a,b,lo,hi,y)=>batch.floor(mat,ring(a,b,lo,hi),y);
+  const line=(a,b,path,offset,width,y)=>paint(white,a,b,
+    x=>path(x)+offset-width/2,x=>path(x)+offset+width/2,y);
+
+  // The boarding platform sits between the two tracks and the road, so
+  // follow the rail alignment rather than broadening a constant road strip.
+  for(let i=1;i<stops.length;i++){
+    const a=stops[i-1],b=stops[i],mid=(a+b)/2;
+    ground.floor(asphalt,ring(a,b,edge,railEdge),roadY);
+    if(mid<-235){
+      ground.floor(ballast,ring(a,b,railEdge,x=>pathZ(tracks[1],x)+1.66),-.073);
+    }
+    const h0=curbHeight(a),h1=curbHeight(b);
+    const za=edge(a),zb=edge(b);
+    const grade=(x,z)=>{
+      const base=h0+(h1-h0)*(x-a)/(b-a);
+      const curb=za+(zb-za)*(x-a)/(b-a);
+      return Math.min(walkY,base+(walkY-roadY)*(curb-z)/run);
+    };
+    const top=x=>edge(x)-run*(walkY-curbHeight(x))/(walkY-roadY);
+    // The flares are triangular. Eliminate the coincident vertex at their tips.
+    if(h0<walkY || h1<walkY){
+      const ramp=ring(a,b,top,edge);
+      if(h0===walkY)ramp.pop();
+      if(h1===walkY)ramp.splice(1,1);
+      ground.floor(paving,ramp,grade);
+    }
+    ground.floor(paving,ring(a,b,x=>edge(x)-7.5,top),walkY);
+    if(h0>roadY || h1>roadY){
+      batch.quad(stone,[a,roadY,edge(a)],[b,roadY,edge(b)],[b,h1,edge(b)],[a,h0,edge(a)]);
+      paint(gutter,a,b,edge,x=>edge(x)+.17,roadY+.004);
+    }
+    if(clearance(mid)<=0)continue;
+    // The protected lane shifts behind loading bays and returns to the
+    // carriageway at crossings. Leave the gutter exposed along the curb.
+    paint(green,a,b,x=>bike(x)-1.36,x=>bike(x)+1.42,-.069);
+    for(const offset of [-1.36,1.42])line(a,b,bike,offset,.105,-.057);
+    line(a,b,railEdge,-.22,.12,-.057);
+  }
+
+  // A flush concrete landing meets the tram crossing. The two ends
+  // follow the skew of the mapped plaza edge between the platforms.
+  const toe=x=>-192.1+(x+420.3)*(x< -420.3?17.7/104:3.1/17);
+  const ramp=(x,z)=>.05+.123*(z-toe(x))/1.4;
+  for(const [l,r] of [[-425,-420.3],[-420.3,-414]]){
+    ground.floor(concrete,ring(l,r,x=>toe(x)-1.4,toe),ramp);
+  }
+
+  // At Don Chee the track diverges just before the island tip. Bridge
+  // the exposed subgrade on both sides of the triangular refuge.
+  for(const [a,b,k] of [[-320.5,-318.1,1.5/3.5],[-318.1,-315.7,1.4/4.6]]){
+    const rim=x=>-178.1+(x+318.1)*k;
+    ground.floor(concrete,ring(a,b,x=>rim(x)-1.7,rim),
+      (x,z)=>.05+.123*(z-rim(x))/1.7);
+  }
+  for(const [a,b,k] of [[-319.1,-317.1,-1/5.2],[-317.1,-315.1,-1.4/3.6]]){
+    const rim=x=>-175.3+(x+317.1)*k;
+    ground.floor(concrete,ring(a,b,rim,x=>rim(x)+1.5),
+      (x,z)=>.05-.112*(z-rim(x))/1.5);
+  }
+  ground.floor(paving,[[-314,-158.4],[-309.4,-158.4],[-308.8,-156.5],[-313.4,-156.5]],
+    (x,z)=>.012+.074*(z+156.5)/1.9);
+
+  // Keep stripe ends on the tapered road and stop the bars before the rails.
+  for(const [c,w] of crossings){
+    const left=c+w,right=c-w;
+    paint(white,left+1.1,left+.77,x=>bike(x)+1.61,x=>railEdge(x)-.19,-.054);
+    const n=Math.round((railEdge(c)-edge(c)-.4)/1.28);
+    const at=t=>x=>edge(x)+.2+t*(railEdge(x)-edge(x)-.4);
+    const split=[left,...stops.filter(x=>x<left && x>right),right];
+    for(let i=1;i<split.length;i++){
+      const a=split[i-1],b=split[i];
+      for(let j=0;j<n;j++)paint(white,a,b,at((j+.23)/n),at((j+.68)/n),-.048);
+    }
+  }
+  // Two through lanes, with a third lane at the main entrance. The solid
+  // line along the parking pockets bends back toward the green track.
+  for(let x=start-3;x>end+3;x-=9){
+    if(clearance(x-1.45)<3.4)continue;
+    const divider=u=>railEdge(u)-3.52;
+    line(x,x-2.9,divider,0,.135,-.055);
+    if(x<-391 && x>-448)line(x,x-2.9,divider,-3.18,.135,-.055);
+  }
+  for(const [a,b] of [[-246.3,-293.7],[-332.1,-384.7],[-450.3,-502.9]]){
+    const drop=x=>axis(x)-4.38;
+    // Diagonal painted buffers taper into the curbside loading pockets.
+    for(const [base,sign] of [[a,1],[b,-1]]){
+      const tip=base+sign*6;
+      batch.strip(white,[[base,drop(base)],[tip,bike(tip)+1.45]],.13,-.054);
+      for(let d=1;d<5;d+=1.45){
+        const x=base+sign*d;
+        const high=drop(base)+(bike(tip)+1.45-drop(base))*d/6;
+        batch.strip(white,[[x,high],[x-sign*.65,bike(x-sign*.65)+1.48]],.12,-.055);
+      }
+    }
+    const knots=stops.filter(x=>x<=a && x>=b);
+    for(let j=1;j<knots.length;j++)line(knots[j-1],knots[j],drop,0,.13,-.057);
+    for(let x=a;x>=b;x-=6.6){
+      batch.strip(white,[[x,drop(x)],[x-.42,bike(x)+1.52]],.105,-.057);
+    }
+  }
+
+  // Two lanes wrap the inland side of the island. Follow the mapped
+  // curve and leave the Market and Don Chee crossings clear of paint.
+  for(let x=-327;x>-520;x-=9){
+    if(Math.abs(x-1.5+414)<7)continue;
+    line(x,x-3,landward,.5,.13,-.056);
+  }
+  const curb=x=>landward(x)+5.4;
+  for(const [a,b] of [[-325,-407],[-421,-523]]){
+    const path=[a,...inland.map(([x])=>x).filter(x=>x<a && x>b),b];
+    for(let i=1;i<path.length;i++){
+      const l=path[i-1],r=path[i];
+      const z0=curb(l),z1=curb(r);
+      ground.floor(paving,ring(l,r,curb,x=>curb(x)+5.2),.01);
+      batch.quad(stone,[l,-.17,z0],[r,-.17,z1],[r,.01,z1],[l,.01,z0]);
+      paint(gutter,l,r,x=>curb(x)-.33,curb,-.071);
+      line(l,r,curb,-1.97,.105,-.057);
+    }
+  }
+
+  // Market Street's inland curb drops across the full painted crossing.
+  const approach=(x,z)=>-.081+.091*(z-curb(x))/run;
+  for(const [a,b] of [[-407,-413.6],[-413.6,-421]]){
+    ground.floor(concrete,ring(a,b,curb,x=>curb(x)+run),approach);
+    ground.floor(paving,ring(a,b,x=>curb(x)+run,x=>curb(x)+5.2),.01);
+  }
+  // The broad inland zebra ends at the sloping plaza lip.
+  for(const [a,b,k] of [[-420,-413.3,.4/6.3],[-413.3,-408,1.4/16.8]]){
+    const rim=x=>-165.8+(x+413.3)*k;
+    ground.floor(concrete,ring(a,b,rim,x=>rim(x)+1.45),
+      (x,z)=>.05-.131*(z-rim(x))/1.45);
+    for(let i=0;i<6;i++){
+      const at=t=>x=>rim(x)+1.45+(curb(x)-rim(x)-1.45)*t/6;
+      paint(white,a,b,at(i+.25),at(i+.68),-.053);
+    }
+  }
+}
