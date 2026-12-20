@@ -52,9 +52,9 @@ export function edge(mass, a, b) {
 
 /** At the edge of the map, a few courses of windows and a roof cap
  * are enough to carry the street wall through to the horizon. */
-export function distantFront(mass, { ring, id, top }) {
+export function distantFront(mass, { ring, id, top }, firstEdge = 0) {
   const rows = Math.max(1, Math.floor(top / 3.35)), dy = top / rows;
-  for (let i = 0; i < ring.length; i++) {
+  for (let i = firstEdge; i < ring.length; i++) {
     const { length, point } = edge(mass, ring[i], ring[(i + 1) % ring.length]);
     if (length < 4) continue;
     const bays = Math.round(length / 5.5);
@@ -86,7 +86,7 @@ export function addFrontage(mass, building, granbyStreet, edgeCount = building.r
     const shop = row && Math.abs(nx) > 0.87 && Math.abs(a[0] + 169) < 15 && !garage;
     // Keep the simple distant shop treatment where the footprint straddles
     // the walk boundary. The full street fronts also turn the main corners.
-    if (row && length >= 3.6 && granbyStreet.front(building, i, frame, shop)) continue;
+    if (row && granbyStreet.front(building, i, frame, shop)) continue;
     const feature = shop || tower || civic;
     if (length >= 3) {
       band(0, length, top - 0.42, top + (shop ? 0.82 : 0.32), feature ? 0.38 : 0.18, tones.cornice, -0.26);

@@ -210,7 +210,7 @@ export function boulevards(plan, plaza) {
     }
     // Brick aprons follow Granby's bends under the mapped sidewalks.
     // Leave both the side streets and narrower service alleys open.
-    if (road.name === 'Granby Street' && mid[1] > 65 && mid[1] < 410) {
+    if (road.name === 'Granby Street' && mid[1] > -390 && mid[1] < 410) {
       const pieces = Math.ceil(length);
       for (const side of [-1, 1]) {
         const edge = (t, d) => at(t, side * (road.width / 2 + d));

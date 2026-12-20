@@ -18,6 +18,7 @@ import { addBoush } from './landmarks/Boush.js';
 import { addSkyline } from './landmarks/Skyline.js';
 import { addFrontage, distantFront, facesPlaza, supportRoof, wallTones } from './landmarks/Frontage.js';
 import { Brambleton, brambletonGround } from './landmarks/Brambleton.js';
+import { addGranbyApproach, northStudios } from './landmarks/GranbyApproach.js';
 import { Granby } from './landmarks/Granby.js';
 import { buildScopeArena } from './landmarks/ScopeArena.js';
 import { buildChryslerHall } from './landmarks/ChryslerHall.js';
@@ -311,7 +312,7 @@ export class Ground {
         continue;
       }
       const street = addBoush(mass, b, streetBrick) || addMonticello(mass, b, streetBrick) ||
-        addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick);
+        addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick) || addGranbyApproach(granby, b);
       if (street || (b.top > 6 && !b.base && b.kind !== 'roof' && Math.abs(b.box.minX) < 235 && Math.abs(b.box.minZ) < 300)) {
         for (let i = 0; i < b.ring.length; i++) {
           const [x, z] = b.ring[i], [u, v] = b.ring[(i + 1) % b.ring.length];
@@ -328,7 +329,10 @@ export class Ground {
       const distant = !nearby && b.area > 110 && b.top >= 5 && !base && b.kind !== 'roof';
       const roof = nearby || distant ? pick(surface.FRONTAGE.roofs, b.id) : null;
       mass.block(b.ring, { holes: b.holes, base, top: b.top, tone, roof, soffit: b.kind === 'roof' });
-      if (distant) distantFront(mass, b);
+      if (b.id === 407403019) {
+        northStudios(granby, b);
+        distantFront(mass, b, 2);
+      } else if (distant) distantFront(mass, b);
       if (b.id === 407973485) garageDeck(mass, b.top);
       if (b.kind === 'roof' && b.id === 407403274) this.colliders.push(...supportRoof(mass, b.ring, base));
       if (b.id === 407402658) {

@@ -1,17 +1,19 @@
 import * as THREE from 'three';
 import { WALK } from '../frame.js';
-import { FRONTAGE, granbyBrick, shopGlass, foyerLight, coping } from '../materials.js';
+import { FRONTAGE, streetBrick, shopGlass, foyerLight, coping } from '../materials.js';
 import { Parts, brickPanel } from './parts.js';
 
 const { cornice, lintel, recess, lancet, slate, shop, sky, windows, awnings, masonry } = FRONTAGE;
-const THEATER = 407402098, ROPER = 408722003, METRO = 408624606, JAMES = 407402022;
+const THEATER = 407402098, ROPER = 408722003, METRO = 408624606, JAMES = 407402022, ANDREWS = 408624596;
+const MARTIN = 407401929;
 
 // Public side elevations at cross streets and alleys, in ring order.
 // Party walls on the same row keep the simpler treatment behind the shops.
 const sideFronts = new Map([
   [407403143, [1, 3]], [407401707, [0, 1, 3]], [407402133, [0]], [408624608, [0, 4, 5]], [408624598, [2]], [407402857, [0, 2]],
-  [408624609, [0]], [408624610, [1]], [408624611, [0, 1]], [407402790, [5, 6]], [407402936, [0, 1, 2]],
-  [METRO, [13]], [JAMES, [0]], [408722005, [1, 2]], [ROPER, [3]], [407402893, [0]],
+  [408624609, [0]], [408624610, [1]], [408624611, [0, 1]], [407402790, [5, 6]], [407402936, [0, 1, 2, 4]],
+  [METRO, [13]], [JAMES, [0, 2, 3, 4, 5, 6, 7, 10, 11, 12]], [408722005, [1, 2]], [ROPER, [3]], [407402893, [0, 1, 4, 5, 8, 9, 10]],
+  [ANDREWS, [0, 1, 3, 4, 8, 11, 12]], [MARTIN, [3]],
 ]);
 
 /** The wall itself stays at the mapped footprint. The reveals, cornices
@@ -32,7 +34,7 @@ export class Granby {
     group.name = 'Granby Street';
     group.position.y = y;
     const glass = this.glass.mesh(shopGlass(), 'Display windows');
-    group.add(this.brick.mesh(granbyBrick(), 'Granby running bond'),
+    group.add(this.brick.mesh(streetBrick(), 'Granby running bond'),
       glass, this.stone.mesh(coping(), 'Stone arches'),
       this.lamps.mesh(foyerLight(), 'Marquee lamps'));
     return { group, glass };
@@ -40,7 +42,10 @@ export class Granby {
 
   front({ id, top, box }, i, frame, front) {
     if (!front && !sideFronts.get(id)?.includes(i)) return false;
-    if (box.maxZ >= WALK.maxZ) return false;
+    // Only the north elevation of the Martin lies wholly inside the map.
+    if (box.maxZ >= WALK.maxZ && !(id === MARTIN && i === 3)) return false;
+    const inset = (id === JAMES && i >= 3 && i <= 5) || (id === ANDREWS && i === 8);
+    if (frame.length < 3.6 && !inset) return false;
     const { point, band, length: w } = frame;
     const [x, z] = point(0), [u, v] = point(w);
     const turn = Math.atan2(v - z, x - u);
@@ -57,6 +62,24 @@ export class Granby {
       : civic ? masonry[4] : masonry[id % masonry.length];
     put(this.brick, brickPanel(w, top, brick), w / 2, top / 2, 0.026);
 
+    // Narrow returns inside the light well need masonry as well. Keep
+    // the courses tight to the inner corners, clear of the facing wall.
+    if (inset) {
+      band(0, w, 0, 0.54, 0.12, cornice);
+      band(0, w, 4.58, 4.96, 0.21, lintel);
+      band(0, w, top - 0.4, top + 0.05, 0.24, lintel);
+      if (james) {
+        band(0, w, top + 0.05, top + 1.22, 0.13, brick, -0.18);
+        band(0, w, top + 1.22, top + 1.38, 0.23, lintel, -0.27);
+        if (i === 4) for (let j = 0; j < 8; j++) {
+          const sill = 5.48 + j * (top - 5.52) / 8;
+          panel(0.67, w - 0.67, sill, sill + 2.05, recess, 0.08, windows[j % 3]);
+          panel(w / 2 - 0.05, w / 2 + 0.05, sill, sill + 2.05, slate, 0.115);
+          band(0.52, w - 0.52, sill - 0.15, sill, 0.21, lintel);
+        }
+      }
+      return true;
+    }
     const base = id === THEATER ? 4.6 : james || civic ? 4.8 : 4.05;
     const floors = james ? 8 : metro ? 4 : id === THEATER ? 1 : Math.max(1, Math.round((top - base - 0.7) / 3.65));
     const n = id === THEATER ? 3 : Math.max(2, Math.round(w / (metro ? 5.7 : civic ? 4.1 : james ? 3 : 3.3)));
@@ -145,8 +168,61 @@ export class Granby {
       }
     }
     this.crown(face, brick, james || civic || id === THEATER);
+    if (james && w > 10) this.hotelCrown(face, i);
+    if (id === ANDREWS && (i === 7 || i === 1)) this.bays(face, pitch, base);
     if (id === THEATER || (id === ROPER && i === 1)) this.marquee(face);
     return true;
+  }
+
+  // Carry the limestone courses around the returns of the James.
+  // Above the fire stairs a set-back lift house rises over the parapet.
+  hotelCrown({ band, w, top, panel }, edge) {
+    for (let i = 0; i < 2; i++) {
+      const a = i ? w - 4.2 : 0;
+      band(a, a + 4.2, top + 0.12, top + 1.66, 0.28, lintel, -0.57);
+      band(a - 0.09, a + 4.29, top + 1.66, top + 1.92, 0.44, cornice, -0.7);
+      panel(a + 0.38, a + 3.82, top + 0.43, top + 1.41, masonry[3], 0.31);
+      for (const u of [1.04, 2.1, 3.16]) band(a + u - 0.09, a + u + 0.09, top + 0.36, top + 1.53, 0.42, lintel);
+    }
+    if (edge !== 1) return;
+    const x = w / 2;
+    band(x - 5.4, x + 5.4, top, top + 3.7, -4.6, masonry[3], -12.2);
+    band(x - 4.6, x + 4.6, top + 1.2, top + 3.14, -4.48, recess, -4.6);
+    for (let i = -4; i <= 4; i++) {
+      const t = x + i * 0.98;
+      band(t - 0.092, t + 0.092, top + 1.2, top + 3.14, -4.29, lintel, -4.6);
+    }
+    band(x - 5.74, x + 5.74, top + 3.7, top + 4.04, -4.28, lintel, -12.5);
+    band(x - 3.62, x + 3.62, top + 4.04, top + 5.12, -5.87, slate, -11);
+  }
+
+  // Faceted oriels at the south approach. The diagonal cheeks and
+  // metal hoods return to the wall above the storefront entablature.
+  bays({ point, band, w, top }, pitch, base) {
+    for (const x of [pitch * 1.5, w - pitch * 1.5]) {
+      const outline = (d, half) => [point(x - half, 0.02), point(x - half + 0.58, d),
+        point(x + half - 0.58, d), point(x + half, 0.02)];
+      const body = outline(1.08, 1.62);
+      const sill = outline(1.24, 1.74);
+      this.mass.loft(outline(0.28, 1.34), sill, base + 0.16, base + 0.57, cornice, { soffit: true });
+      this.mass.block(body, { base: base + 0.57, top: top - 0.42, tone: lintel, edges: false });
+      for (let i = 0; i < 3; i++) {
+        const a = body[i], b = body[i + 1];
+        const at = (t) => a.map((v, k) => v + t * (b[k] - v));
+        const n = i === 1 ? 2 : 1;
+        for (let j = 0; j < n; j++) for (let k = 0; k < 2; k++) {
+          const left = at((j + 0.085) / n), right = at((j + 0.915) / n);
+          const y = base + 0.81 + k * 2.96;
+          this.mass.panel(left, right, y, y + 2.18, recess, 0.035, sky);
+          this.mass.panel(left, right, y + 1.42, y + 1.5, slate, 0.067);
+        }
+      }
+      for (const y of [base + 0.57, base + 3.38, top - 0.56]) {
+        this.mass.block(sill, { base: y, top: y + 0.16, tone: cornice, edges: false, soffit: true });
+      }
+      this.mass.loft(sill, outline(0.33, 1.18), top - 0.4, top + 0.86, lancet, { cap: true });
+      band(x - 1.28, x + 1.28, top + 0.86, top + 1, 0.41, slate, -0.22);
+    }
   }
 
   shops({ point, panel, band, put, w, id, front }, base, frame) {
