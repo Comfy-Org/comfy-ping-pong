@@ -3,6 +3,7 @@
 // grade estimated from Olaf Meister's April 2023 photograph and the 2009 aerial
 // by BrokenSphere. ROMA's two millennium lights are approximately 65 feet high.
 import * as THREE from 'three';
+import { GroundSunMask } from './GroundSunMask.js';
 import { turned } from './WaterfrontFixtures.js';
 import { allowFootprint } from './WalkableFootprint.js';
 
@@ -50,42 +51,171 @@ export function allowHarryBridgesPlaza(extend,colliders) {
   }
 }
 
-function plazaPavement(solid) {
-  // The dark and pale fields interlock in a single narrow course of
-  // alternating square stones. Stagger the larger blocks between courses.
-  const tile=document.createElement('canvas');
-  const unit=32;
-  tile.width=24*unit; tile.height=12*unit;
+// Aligned to the centreline of the two lights. Distances estimated from
+// Esri World Imagery. The return bands repeat about every 2.35 m, twice
+// as often as the broad changes from grey to pale stone.
+const origin=[-418.74,-180.19],angle=.174;
+const cs=Math.cos(angle),sn=Math.sin(angle);
+const station=([x,z])=>(x-origin[0])*cs+(z-origin[1])*sn;
+const across=([x,z])=>(z-origin[1])*cs-(x-origin[0])*sn;
+const posts=[1,7,13,19];
+
+function stoneTile(){
+  // Olaf Meister's south view shows staggered stretchers and a single
+  // course of square keys at the seams, with longer runs at the ends.
+  const tile=document.createElement('canvas'),unit=40;
+  tile.width=24*unit;tile.height=12*unit;
   const ctx=tile.getContext('2d');
   let seed=2642389;
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-  for(let row=0;row<12;row++) {
-    for(let col=0;col<24;) {
-      const index=col%12;
-      const cross=row===0;
-      const width=cross || (index===0 && row%2) || index===11 ? 1 : 2;
-      const dark=(col<12)!==(cross && (index<3 || index===5 || index===7 || index>=10));
-      const shade=(dark?112:184)+Math.round(14*random()-7);
-      ctx.fillStyle=dark?'#48484a':'#89867e';
-      ctx.fillRect(col*unit,row*unit,width*unit,unit);
-      ctx.fillStyle=dark ? `rgb(${shade},${shade},${shade+2})` : `rgb(${shade+5},${shade+1},${shade-5})`;
-      ctx.fillRect(col*unit+1,row*unit+1,width*unit-1,unit-1);
-      col+=width;
+  for(let row=0;row<12;row++){
+    for(let col=0;col<24;){
+      const i=col%12,key=row%6===0;
+      const span=key || (i===0 && row%2) || i===11 ? 1 : 2;
+      const swap=key && (i<3 || i===5 || i===7 || i>=10);
+      const dark=(col<12)!==swap;
+      const shade=(dark?106:189)+Math.round(17*random()-8);
+      const x=col*unit,y=row*unit,w=span*unit;
+      ctx.fillStyle=dark?'#444346':'#797870';
+      ctx.fillRect(x,y,w,unit);
+      ctx.fillStyle=dark?`rgb(${shade-3},${shade},${shade+5})`:`rgb(${shade+3},${shade+1},${shade-4})`;
+      ctx.fillRect(x+1,y+1,w-1,unit-1);
+      ctx.fillStyle='rgba(255,255,250,.16)';
+      ctx.fillRect(x+1,y+1,w-1,1);ctx.fillRect(x+1,y+1,1,unit-1);
+      col+=span;
     }
   }
   const pixels=ctx.getImageData(0,0,tile.width,tile.height);
-  for(let k=0;k<pixels.data.length;k+=4) {
-    const grit=(random()-.5)*28;
-    for(let i=0;i<3;i++) pixels.data[k+i]+=grit;
+  for(let k=0;k<pixels.data.length;k+=4){
+    const grit=(random()+random()-1)*28+(random()<.032?-38:0);
+    for(let i=0;i<3;i++)pixels.data[k+i]+=grit;
   }
   ctx.putImageData(pixels,0,0);
-  const m=solid('#ffffff');
-  m.map=new THREE.CanvasTexture(tile);
-  m.map.wrapS=m.map.wrapT=THREE.RepeatWrapping;
-  m.map.repeat.set(1/9,1/4.5);m.map.rotation=-.174;
-  m.map.colorSpace=THREE.SRGBColorSpace;m.map.anisotropy=4;
-  m.userData.groundTiling=true;
-  return m;
+  const map=new THREE.CanvasTexture(tile);
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  return map;
+}
+
+// The narrow end runs start at the lights. Keep all three
+// sections at the original walking grade.
+function clip(ring,at,sign){
+  const result=[];
+  for(let i=0;i<ring.length;i++){
+    const a=ring[i],b=ring[(i+1)%ring.length];
+    const da=(station(a)-at)*sign,db=(station(b)-at)*sign;
+    if(da>=0)result.push(a);
+    if(da*db<0)result.push(a.map((v,j)=>v+(b[j]-v)*da/(da-db)));
+  }
+  return result;
+}
+
+function plazaPavement(ground,solid,mask){
+  const tile=stoneTile(),period=9.74,cut=3*period;
+  // SurfaceBatch projects (x,-z). Centre a dark band on the main walk
+  // and carry the same square keys continuously over each change of pitch.
+  for(const side of [-1,0,1]){
+    const span=side===0?period:8.76;
+    const map=tile.clone();
+    map.matrixAutoUpdate=false;
+    map.matrix.set(cs/span,-sn/span,.25+(station([0,0])-side*cut)/span,
+      -sn/4.7,-cs/4.7,(across([0,0])+.3)/4.7,0,0,1);
+    const mat=solid('#ffffff',.91);
+    mat.map=map;mat.bumpMap=map;mat.bumpScale=.002;
+    mat.userData.groundTiling=true;
+    mask.apply(mat,new THREE.Vector3(1,0,0));
+    const ring=side ? clip(island,side*cut,side) : clip(clip(island,-cut,1),cut,-1);
+    ground.floor(mat,ring,.05);
+  }
+}
+
+// One local mask for both tower landings and station roofs. Red shades
+// the walk, green shades the platform top without darkening its own edge.
+function pavingShade(){
+  const canvas=document.createElement('canvas'),scale=18;
+  canvas.width=112*scale;canvas.height=40*scale;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);
+  const path=ring=>{
+    ctx.beginPath();
+    for(const p of ring)ctx.lineTo((station(p)+56)*scale,(17-across(p))*scale);
+    ctx.closePath();
+  };
+  ctx.lineJoin='round';
+  for(const ring of [...towers,...platforms]){
+    path(ring);
+    for(const [width,red] of [[.78,29],[.38,59],[.18,101],[.09,161]]){
+      ctx.strokeStyle=`rgb(${red},0,0)`;ctx.lineWidth=width*scale;ctx.stroke();
+    }
+  }
+  ctx.globalCompositeOperation='lighten';
+  for(const ring of towers){
+    const [x,z]=center(ring);
+    // Project the granite shaft, pin and square cap towards the tracks.
+    const u=station([x,z]),v=across([x,z]);
+    ctx.save();
+    ctx.translate((u+56)*scale,(17-v)*scale);
+    ctx.scale(scale,scale);
+    ctx.strokeStyle=ctx.fillStyle='#a90000';
+    ctx.lineWidth=2.25;
+    ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-3.4,4.3);ctx.stroke();
+    ctx.lineWidth=.76;
+    ctx.beginPath();ctx.moveTo(-3.4,4.3);ctx.lineTo(-8.6,10.9);ctx.stroke();
+    ctx.fillRect(-8.6-1.82,10.9-1.82,3.64,3.64);
+    ctx.restore();
+  }
+  for(const ring of platforms){
+    const p=center(ring);
+    ctx.save();
+    ctx.translate((station(p)+56)*scale,(17-across(p))*scale);
+    ctx.scale(scale,scale);
+    ctx.fillStyle='#999900';ctx.fillRect(-11.6,.69,20,2.7);
+    for(const u of posts){
+      ctx.beginPath();ctx.moveTo(u-10,0);ctx.lineTo(u-11.6,2);
+      ctx.lineWidth=.15;ctx.strokeStyle='#999900';ctx.stroke();
+      const contact=ctx.createRadialGradient(u-10,0,.08,u-10,0,.46);
+      contact.addColorStop(0,'#ffff00');contact.addColorStop(1,'#000');
+      ctx.fillStyle=contact;ctx.fillRect(u-10.5,-.5,1,1);
+    }
+    ctx.restore();
+  }
+  return new GroundSunMask(new THREE.CanvasTexture(canvas),{
+    origin:[origin[0]-56*cs+23*sn,origin[1]-56*sn-23*cs],
+    axisU:[cs,sn],axisV:[-sn,cs],size:[112,40],
+    throwPerMetre:[0,0],referenceHeight:.05,shade:[.25,.28,.35],
+  });
+}
+
+// Dress the exposed island edges with flush cut stones. Skip the two
+// platform returns and leave the four existing ramp mouths uninterrupted.
+function curbCourses(batch,wall,m){
+  const ramps=[[-425,-414,-195,-190],[-421,-408,-167,-164],[-321,-313,-180,-173]];
+  for(let i=0;i<island.length;i++){
+    const a=island[i],b=island[(i+1)%island.length];
+    const f=wall(a,b);
+    const stops=[0,f.length];
+    for(const [left,right] of ramps){
+      for(const x of [left,right]){
+        if((a[0]-x)*(b[0]-x)<0)stops.push((x-a[0])/f.tx);
+      }
+    }
+    stops.sort((p,q)=>p-q);
+    for(let j=1;j<stops.length;j++){
+      const u=stops[j-1],v=stops[j];
+      const [x,,z]=f.point((u+v)/2,0,0);
+      if(ramps.some(([l,r,lo,hi])=>x>=l && x<=r && z>=lo && z<=hi))continue;
+      if(x>=-403.7 && x<=-366.6 && z< -179.7)continue;
+      f.panel(m.base,u,v,-.17,.05);
+      const count=Math.max(1,Math.round((v-u)/1.2));
+      for(let k=0;k<count;k++){
+        const start=u+(v-u)*k/count+.006,end=u+(v-u)*(k+1)/count-.006;
+        batch.quad(m.step,f.point(start,.05,0),f.point(start,.055,.018),
+          f.point(end,.055,.018),f.point(end,.05,0));
+        batch.quad(m.rimStone,f.point(start,.055,.018),f.point(start,.055,.285),
+          f.point(end,.055,.285),f.point(end,.055,.018));
+      }
+    }
+  }
 }
 
 function scaled(ring,x,z,r) {
@@ -172,13 +302,28 @@ function beacon(batch,wall,x,z,m) {
 
 function lightTower(batch,ground,wall,ring,m) {
   const [x,z]=center(ring);
+  // Both stair rims need inward-facing tread joints. The source outlines
+  // wind in opposite directions, so normalise only the stair copy.
+  const stairs=ring.slice();
+  if(THREE.ShapeUtils.area(stairs.map(p=>new THREE.Vector2(...p)))<0)stairs.reverse();
   // Keep the four existing walk surfaces in sync with their visible risers.
   for(let i=0;i<4;i++) {
-    const face=scaled(ring,x,z,1-i*.047),y=.05+i*.155;
+    const face=scaled(stairs,x,z,1-i*.047),y=.05+i*.155;
     for(let j=0;j<face.length;j++) {
       const w=wall(face[j],face[(j+1)%face.length]);
       w.panel(m.base,0,w.length,y,y+.128);
       w.panel(m.rimStone,0,w.length,y+.128,y+.155);
+      // Recessed toe, cut joints and a thin honed nosing along each tread.
+      w.panel(m.joint,0,w.length,y,y+.025,-.003);
+      batch.quad(m.rimStone,w.point(0,y+.157,0),w.point(0,y+.157,.038),
+        w.point(w.length,y+.157,.038),w.point(w.length,y+.157,0));
+      const blocks=Math.round(w.length/1.14);
+      for(let k=1;k<blocks;k++){
+        const u=k*w.length/blocks;
+        w.panel(m.joint,u-.005,u+.005,y+.025,y+.155,-.003);
+        batch.quad(m.joint,w.point(u-.005,y+.158,0),w.point(u+.005,y+.158,0),
+          w.point(u+.005,y+.157,.305),w.point(u-.005,y+.157,.305));
+      }
     }
     ground.floor(m.step,face,y+.155);
   }
@@ -211,7 +356,6 @@ function lightTower(batch,ground,wall,ring,m) {
 function shelter(batch,w,m) {
   const arc=(u,t,r)=>w.point(u,2.61+(.83+r)*Math.cos(t), (1.27+r)*Math.sin(t));
   const span=(mat,u,v,r,s,a,b)=>batch.quad(mat,arc(u,a,r),arc(v,a,s),arc(v,b,s),arc(u,b,r));
-  const posts=[1,7,13,19];
   for(let j=0;j<16;j++) {
     const a=(j/16-.5)*Math.PI, b=a+Math.PI/16;
     span(m.soffit,0,20,0,0,a,b);
@@ -263,11 +407,20 @@ export function buildHarryBridgesPlaza(batch,ground,wall,solid) {
   m.stone.emissive.set('#7e7c75');m.stone.emissiveIntensity=.42;
   m.flute.emissive.set('#555c57');m.flute.emissiveIntensity=.35;
   m.metal.emissive.set('#605e54');m.metal.emissiveIntensity=.30;
-  ground.floor(plazaPavement(solid),island,.05);
+  const shade=pavingShade();
+  plazaPavement(ground,solid,shade);
+  curbCourses(batch,wall,m);
+  const platform=shade.apply(m.step.clone(),new THREE.Vector3(0,1,0));
   for(const ring of towers) lightTower(batch,ground,wall,ring,m);
   for(const ring of platforms) {
     const [x,z]=center(ring);
-    ground.floor(m.step,ring,.15);
-    shelter(batch,wall([x-10*.985,z-10*.174],[x+10*.985,z+10*.174]),m);
+    ground.floor(platform,ring,.15);
+    for(let i=0;i<ring.length;i++){
+      const f=wall(ring[i],ring[(i+1)%ring.length]);
+      f.panel(m.base,0,f.length,-.10,.137);
+      f.panel(m.rimStone,0,f.length,.137,.15);
+    }
+    const frame=wall([x-10*cs,z-10*sn],[x+10*cs,z+10*sn]);
+    shelter(batch,frame,m);
   }
 }
