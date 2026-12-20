@@ -2218,6 +2218,7 @@ export class Lobby {
     // Streetlights: grey poles with cobra heads out over the road (gulls sit on the arms).
     const pole = (this._poleMat = new THREE.MeshStandardMaterial({ color: '#80868a', metalness: 0.6, roughness: 0.5 }));
     const lampMat = new THREE.MeshStandardMaterial({ color: '#f0ead8', emissive: '#fff1c8', emissiveIntensity: 0.15 });
+    lampMat.userData.streamLamp = true; // (lit at twilight: stream/Daylight.js)
     this._perches = [];
     const light = (x, z, dx, dz) => {
       const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 8.5, 10), pole);

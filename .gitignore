@@ -22,3 +22,6 @@ public/stream/ideas.json
 public/stream/vote.json
 # the stream's remote switches, written while it runs (scripts/stream-music.mjs)
 public/stream/control.json
+
+# world stats written while the stream runs (scripts/stream-stats.mjs)
+public/stream/stats.json

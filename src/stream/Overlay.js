@@ -83,7 +83,7 @@ export const PILL = { next: 'NEXT VOTE', vote: 'VOTE CLOSING' };
 
 const TITLE = 'Recently changed';
 /** How long a build stays in the panel (s), and how often the files are looked at again. */
-const BUILD = 15;
+const BUILD = 10;
 const REFRESH = 60;
 /** The most builds gone round. */
 const MOST = 10;
@@ -97,8 +97,13 @@ const EACH = 8;
  * is up; how many ideas the board lists.
  */
 const CHAT = { poll: 2, look: 10, gone: 20 };
-const CARDS = ['changed', 'feed', 'board', 'how'];
-const CARD = { changed: 45, feed: 24, board: 20, how: 14, vote: 40 };
+// (How to suggest isn't a card of its own any more: it's the line under the cards, always there: _cta.)
+const CARDS = ['changed', 'stats', 'feed', 'board'];
+const CARD = { changed: 30, stats: 12, feed: 12, board: 12, how: 12, vote: 24 };
+/** Without chat's cards, the panel still goes round "Recently changed" and the world stats. */
+const CALM_CARDS = ['changed', 'stats'];
+/** How often the world stats are read again, and the live scene counted again (s). */
+const STATS = { poll: 60, scene: 5 };
 const TOP = 6;
 /**
  * A vote with no longer than this to go (s) is pinned: it has the panel to itself until it's
@@ -202,7 +207,8 @@ export class Overlay {
     this.next = el('p', 'so-next', changed);
     this.next.hidden = true;
     this.cards = { changed };
-    for (const name of ['vote', 'feed', 'board', 'how']) this.cards[name] = el('div', `so-card so-${name}`, this.deck);
+    for (const name of ['vote', 'feed', 'board', 'how', 'stats']) this.cards[name] = el('div', `so-card so-${name === 'stats' ? 'worldstats' : name}`, this.deck);
+    this._statsCard();
     this._howTo();
     this._feedCard();
     // Over the top of whichever card is up, for a few seconds: what the chat service has just taken note of.
@@ -211,6 +217,12 @@ export class Overlay {
     this.ackTag = el('b', '', this.ack);
     this.ack.append(' ');
     this.ackText = el('span', '', this.ack);
+    // Under the cards, always there while chat's going: how to join in.
+    this.cta = el('p', 'so-cta', this.side);
+    this.cta.hidden = true;
+    el('b', '', this.cta).textContent = 'Drop ideas in chat';
+    this.ctaRest = el('span', '', this.cta);
+    this.ctaRest.textContent = ' · vote with !1 !2 !3';
     // And at its foot: how to support the stream.
     this.support = el('section', 'so-support', this.side);
     this.code = el('div', 'so-qr', this.support);
@@ -368,6 +380,7 @@ export class Overlay {
     this._sidebar(now);
     this._chat(now);
     this._turn(now);
+    this._statsDraw(now);
     this._pillDraw(now);
     this._ackTurn(now);
     if (this.state.emote.on) this._shoutNote(now);
@@ -382,6 +395,82 @@ export class Overlay {
     if (this._showing && !this._cancelled && this.voting) this.cancel();
     // The panel: round the recent builds, slowly. (With the chat's cards going round too, the next build is put up as its card comes round.)
     if (this.entries.length && !this._swapping && this.state.card === 'changed' && now - this._buildAt > Math.max(2.5, BUILD * this.pace)) this._showBuild((this._buildI + 1) % this.entries.length, now);
+  }
+
+  // ------------------------------------------------------------------ the world stats
+
+  /** "World stats": how much has been built, counted from git (scripts/stream-stats.mjs) and from the live scene. */
+  _statsCard() {
+    const card = this.cards.stats;
+    const head = el('h2', 'so-head', card);
+    head.textContent = 'World stats';
+    this.statsDay = el('span', 'so-stats-day', head);
+    const grid = el('div', 'so-world', card);
+    this.worldFigs = {};
+    for (const [key, label] of [
+      ['builds', 'builds shipped'],
+      ['lines', 'lines of world code'],
+      ['objects', '3D objects in the scene'],
+      ['ideas', 'viewer ideas built'],
+      ['live', 'hours live'],
+    ]) {
+      const d = el('div', 'so-world-fig', grid);
+      const dd = el('b', '', d);
+      dd.textContent = '–';
+      el('span', '', d).textContent = label;
+      this.worldFigs[key] = dd;
+    }
+    this.statsFoot = el('p', 'so-foot', card);
+    this.statsFoot.textContent = 'Built live, around the clock, by an AI agent and chat';
+    this.stats = { file: null, at: -Infinity, sceneAt: -Infinity, busy: false, scene: null };
+  }
+
+  async _statsRead(now) {
+    const st = this.stats;
+    if (st.busy || now - st.at < STATS.poll * (this.brisk ? 0.15 : 1)) return;
+    st.busy = true;
+    st.at = now;
+    try {
+      const file = await this._json('/stream/stats.json');
+      if (file !== LATER && file && typeof file === 'object') st.file = file;
+    } finally {
+      st.busy = false;
+    }
+  }
+
+  /** What's in the live scene: every mesh drawn, instances counted one by one. */
+  _sceneCount(now) {
+    const st = this.stats;
+    const scene = this.game?.scene;
+    if (!scene || now - st.sceneAt < STATS.scene) return;
+    st.sceneAt = now;
+    let meshes = 0;
+    scene.traverse((o) => {
+      if ((!o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh) || o.visible === false) return;
+      if (o.geometry?.type === 'SphereGeometry' && o.material?.side === 1) return; // (the sky)
+      meshes += o.isInstancedMesh ? o.count : 1;
+    });
+    st.scene = { meshes };
+  }
+
+  _statsDraw(now) {
+    const st = this.stats;
+    this._statsRead(now);
+    this._sceneCount(now);
+    const f = st.file ?? {};
+    const num = (v) => (Number.isFinite(v) && v > 0 ? figure(v) : '–');
+    const ideas = this.chat.ideas;
+    const built = Array.isArray(ideas?.built) ? ideas.built.length : null;
+    const since = Date.parse(f.since ?? '');
+    const hours = Number.isFinite(since) ? Math.max(0, (Date.now() - since) / 3600e3) : null;
+    const day = hours === null ? '' : `Day ${Math.floor(hours / 24) + 1}`;
+    this._set(this.statsDay, day);
+    this._set(this.worldFigs.builds, num(f.builds));
+    this._set(this.worldFigs.lines, num(f.lines));
+    this._set(this.worldFigs.objects, st.scene ? num(st.scene.meshes) : '–');
+    this._set(this.worldFigs.ideas, built === null ? '–' : figure(built));
+    this._set(this.worldFigs.live, hours === null ? '–' : figure(hours));
+    this.state.stats = { builds: f.builds ?? null, lines: f.lines ?? null, objects: st.scene?.meshes ?? null, ideas: built, day };
   }
 
   // ------------------------------------------------------------------ chat: ideas and votes
@@ -511,11 +600,15 @@ export class Overlay {
     this._cardAt = -Infinity;
     // (With chat going there's a panel even if there are no builds to show in it.)
     this._beside(on || !!this.state.build);
+    this.cta.hidden = !on;
+    if (on) this._room();
     this._queueDraw();
   }
 
   /** The words of a card, set where they've changed. */
   _set(node, text) {
+    // (The stream never names the tool that builds: "Codex is building" is "The AI agent is building".)
+    if (typeof text === 'string' && /codex/i.test(text)) text = text.replace(/\bcodex(['’]s)\b/gi, "the AI agent's").replace(/\bcodex\b/gi, (m) => (m[0] === 'C' ? 'The AI agent' : 'the AI agent'));
     if (node.textContent !== text) node.textContent = text;
   }
 
@@ -881,7 +974,7 @@ export class Overlay {
     this._promptsDraw();
     const feed = this._feedDraw(c.ideas);
     // (The feed's card is there with nothing in it too: it says it's waiting for an idea.)
-    this._has = { changed: this.entries.length > 0, feed: true, board: ideas.length > 0, how: true, vote: !!v };
+    this._has = { changed: this.entries.length > 0, stats: true, feed: true, board: ideas.length > 0, how: true, vote: !!v };
     this.state.chat = { live: true, ideas: total, shown: ideas.length, feed, waiting: !feed.rows.length, round: v ? { id: v.id, open: v.state === 'open', options: v.options, total: v.options.reduce((a, o) => a + o.votes, 0), winner: v.winner, outcome: v.outcome, left: v.left } : null, picked: this._picked() };
     // (The lines that count down, and the strip's clock with them: the two say the same time at every moment.)
     const at = performance.now() / 1000;
@@ -903,7 +996,10 @@ export class Overlay {
     let want = 'changed';
     let pinned = false;
     if (this._pinned) want = this._pinned;
-    else if (c.live) {
+    else if (!c.live) {
+      want = CALM_CARDS.includes(this.state.card) ? this.state.card : 'changed';
+      if (now - this._cardAt > Math.max(2.5, CARD[want] * this.pace)) want = CALM_CARDS[(CALM_CARDS.indexOf(want) + 1) % CALM_CARDS.length];
+    } else if (c.live) {
       const has = this._has ?? {};
       const v = c.vote;
       // A vote that's closing (or just has) keeps the panel. One with most of an hour to go takes turns: itself, a card, itself, the next card.
@@ -934,6 +1030,14 @@ export class Overlay {
       if (!v) this._voteUp = null;
     }
     this.state.votePinned = pinned;
+    // (While a vote's card is up it says how to vote itself, and it needs the room: the line under the cards steps aside.)
+    if (c.live) {
+      const hide = want === 'vote';
+      if (this.cta.hidden !== hide) {
+        this.cta.hidden = hide;
+        this._room();
+      }
+    }
     if (want !== this.state.card) {
       const was = this.state.card;
       for (const [name, card] of Object.entries(this.cards)) card.classList.toggle('on', name === want);

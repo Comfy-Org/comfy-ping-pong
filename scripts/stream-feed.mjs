@@ -394,6 +394,11 @@ for (const f of await fs.readdir(path.join(OUT, 'img'))) if ((PICTURE.test(f) ||
 const ideas = await approved();
 await fs.writeFile(path.join(OUT, 'feed.json'), `${JSON.stringify({ branch: BRANCH, head: all[0]?.id ?? '', entries }, null, 2)}\n`);
 await fs.writeFile(path.join(OUT, 'approved.json'), `${JSON.stringify(ideas, null, 2)}\n`);
+// The world stats (scripts/stream-stats.mjs), counted again from the same repo and branch whenever the feed is remade.
+try {
+  execFileSync(process.execPath, [path.join(HERE, 'stream-stats.mjs'), `--repo=${REPO}`, `--branch=${BRANCH}`, `--city=${/norfolk/i.test(BRANCH) ? 'norfolk' : 'sf'}`], { stdio: 'ignore', timeout: 120000 });
+} catch {}
+
 console.log(`\n${entries.length} builds (of ${all.length} commits and ${pics.length} before-and-after pictures) → ${path.join(OUT, 'feed.json')}`);
 console.log(`Left out on the way to them: ${left.upstairs} of upstairs (the office, the elevator, the roof), ${left.numbered} of something with the building's number on it, ${left.strict} by the second check, ${left.whole} whose two views couldn't be found${left.addressed ? `, ${left.addressed} that still had an address in what was done` : ''}.`);
 console.log(`Look at the pictures before committing: they're the game as it's played, and one of the entrance can have the door number in it.`);

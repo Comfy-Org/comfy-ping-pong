@@ -7,6 +7,7 @@ import { loadChart } from './MapData.js';
 import { Whereabouts } from './Places.js';
 import { Music } from './Music.js';
 import { EMOTES, EMOTE, emoteOf } from './Emotes.js';
+import { Daylight } from './Daylight.js';
 
 /** How far off the camera is while the walker does what chat told it to (m): near enough to see it done. */
 const EMOTE_SHOT = { indoors: 2.6, outdoors: 3.3 };
@@ -154,6 +155,8 @@ export class Stream {
      */
     this.emote = { on: false, cmd: '', id: '', phase: '', t: 0, hold: 0, side: 1, waiting: null, times: 0, dropped: 0, last: '' };
     this.overlay = new Overlay({ brisk, layout: () => game._resize(), act: (action) => this.act(action) });
+    this.overlay.game = game; // (the live scene, for the world stats: stream/Overlay.js)
+    this.daylight = null;
     this.map = new Minimap(this.overlay, { explore: game.explore, stops: TOUR, road: { ...ROADS, is: (x, z) => this._roadway(x, z) } });
     // The city under the map's ground: the bay and the buildings' footprints, from the files the street's laid out from. (Without them the map is the ground alone.)
     loadChart().then((city) => this.map.chart(city), () => {});
@@ -431,6 +434,10 @@ export class Stream {
     this.music.update(dt, this.host.on);
     this._chart();
     this.overlay.update();
+    // The time of day, going round (stream/Daylight.js), once the city's ground is there.
+    const ground = game.cityWorld ?? game.explore?.lobby;
+    if (!this.daylight && ground?.sun) this.daylight = new Daylight(ground, game.scene);
+    this.daylight?.update();
   }
 
   /**

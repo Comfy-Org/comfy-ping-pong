@@ -41,7 +41,7 @@ export const SIDEBAR_DEFAULTS = Object.freeze({
 /** The states a build can be said to be in, and what the panel says for each. */
 export const BUILD_STATES = Object.freeze({
   building: 'WON CHAT VOTE • BUILDING NOW',
-  queued: 'WON CHAT VOTE • QUEUED FOR CODEX',
+  queued: 'WON CHAT VOTE • QUEUED FOR THE AI AGENT',
   held: 'WON CHAT VOTE • WAITING FOR HOST OK',
   built: 'WON CHAT VOTE • BUILT',
 });
