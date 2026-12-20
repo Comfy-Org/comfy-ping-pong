@@ -28,6 +28,7 @@ import { addFreemason } from './landmarks/Freemason.js';
 import { garageDeck, parkInLots } from './props/Parking.js';
 import { buildSignals } from './props/Signals.js';
 import { buildChryslerBenches } from './props/ChryslerBenches.js';
+import { buildGreenBenches } from './props/GreenBenches.js';
 import { AvenueSlabs, buildBrambletonWalk } from './props/BrambletonWalk.js';
 import { buildWatersideLamps } from './props/WatersideLamps.js';
 import { buildTrees } from './props/Trees.js';
@@ -275,6 +276,9 @@ export class Ground {
     brambletonGround(plan, avenues.grass, avenues.walks);
     charlottePaving(avenues);
     greenPaving(avenues);
+    const seats = buildGreenBenches(plan.paths, avenues, shadows);
+    this.group.add(seats.group);
+    this.colliders.push(...seats.colliders);
     monticelloMedian(avenues, kerbs, roadway);
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;

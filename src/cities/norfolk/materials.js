@@ -556,7 +556,7 @@ export const parkingStripe = () => ground('#c4c2bc');
 
 /** The warm wall of the auditorium seen through the foyer. */
 export const walnut = () => standard({ color: '#874f38', roughness: 0.75, emissive: '#482517' });
-// Ten planks of oiled hardwood on the benches outside Chrysler Hall.
+// Ten planks of oiled hardwood on the benches at Chrysler Hall and MacArthur Green.
 let hardwood;
 export function benchTimber() {
   hardwood ??= canvasMap(1024, 512, (g, w, h) => {
