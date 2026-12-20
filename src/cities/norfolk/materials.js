@@ -50,27 +50,53 @@ export function sidewalk() {
 let avenueSlab;
 export function avenuePaving() {
   if (!avenueSlab) {
-    avenueSlab = canvasMap(512, 512, (g, w, h) => {
-      g.fillStyle = '#b4aa9a';
-      g.fillRect(0, 0, w, h);
+    avenueSlab = canvasMap(1024, 1024, (g, w, h) => {
+      // A smooth trowelled margin around a transverse broom finish.
+      const border = h / 8;
       g.fillStyle = '#dbd7cd';
-      g.fillRect(2, 58, w - 4, h - 116);
-      for (const y of [0, h - 49]) {
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#cfc9bb';
+      g.fillRect(31, border + 27, w - 62, h - 2 * border - 54);
+      for (let i = 31; i < w - 31; i += 2) {
+        g.fillStyle = i % 3 ? '#eae1d443' : '#b4aa9a36';
+        const gap = 14 + Math.round(12 * Math.sin(i * 0.93));
+        g.fillRect(i, border + 27 + gap, 1, h - 2 * (border + 27 + gap));
+      }
+      g.lineWidth = 2;
+      g.strokeStyle = '#b4aa9a';
+      g.strokeRect(31, border + 27, w - 62, h - 2 * border - 54);
+      for (let i = 0; i < 5200; i++) {
+        const x = (i * 137.17) % w, y = (i * i * 0.327 + i * 71) % h;
+        g.fillStyle = i % 3 ? '#86878640' : '#f1ede3a0';
+        g.fillRect(x, y, 1 + i % 3, 1.6);
+      }
+
+      // Reuse the same brick course across the wider movement joints.
+      for (const y of [0, h - border]) {
+        g.fillStyle = '#555657';
+        g.fillRect(0, y, w, border);
+        g.fillStyle = '#868786';
+        for (const v of [2, border - 13]) g.fillRect(0, y + v, w, 11);
         g.fillStyle = '#694e45';
-        g.fillRect(0, y, w, 49);
+        g.fillRect(0, y + 15, w, border - 30);
         for (let i = 0; i < 20; i++) {
+          const x = Math.round(i * w / 20);
           g.fillStyle = clay[(i * 7 + Math.floor(i / 3) + y) % clay.length];
-          g.fillRect(Math.round(i * w / 20) + 1, y + 1, 24, 47);
+          g.fillRect(x + 2, y + 17, 48, border - 34);
+          g.fillStyle = '#e3d3bb8c';
+          g.fillRect(x + 2, y + 17, 2, border - 34);
+          g.fillRect(x + 2, y + 17, 48, 2);
+          g.fillStyle = '#694e4566';
+          g.fillRect(x + 48, y + 19, 2, border - 36);
+          g.fillRect(x + 4, y + border - 19, 46, 2);
         }
       }
-      g.fillStyle = '#868786';
-      for (const y of [50, h - 56]) g.fillRect(0, y, w, 6);
-      grain(g, w, h, 26);
+      grain(g, w, h, 32);
     });
     avenueSlab.wrapS = THREE.RepeatWrapping;
     avenueSlab.anisotropy = 8;
   }
-  return ground('#ffffff', { map: avenueSlab });
+  return ground('#ffffff', { map: avenueSlab, vertexColors: true });
 }
 
 /** Light concrete units at the outside edge of the Brambleton walk. */

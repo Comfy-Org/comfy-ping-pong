@@ -10,14 +10,14 @@ export class Shadows {
 
   // A sequence of concentric contours, innermost first. Positive winding
   // in the city plan, so the strip faces the sky.
-  patch(x, y, z, turn, contours) {
+  patch(x, y, z, turn, contours, lift = 0.028) {
     const c = Math.cos(turn), s = Math.sin(turn);
     const n = contours[0][0].length;
     for (let row = 0; row < contours.length; row++) {
       const [points, alpha] = contours[row];
       const start = this.positions.length / 3;
       for (const [i, [u, v]] of points.entries()) {
-        this.positions.push(x + c * u + s * v, y + 0.028, z - s * u + c * v);
+        this.positions.push(x + c * u + s * v, y + lift, z - s * u + c * v);
         this.colors.push(0.01, 0.008, 0.018, alpha);
         const a = start + i, b = start + (i + 1) % n;
         if (row) this.indices.push(a - n, b, a, a - n, b - n, b);
@@ -36,12 +36,12 @@ export class Shadows {
     this.patch(x, y, z, turn, [[box(0), strength], [box(fade * 0.32), strength * 0.38], [box(fade), 0]]);
   }
 
-  disc(x, y, z, radius, fade, strength, n = 10) {
+  disc(x, y, z, radius, fade, strength, n = 10, lift) {
     const circle = (r) => Array.from({ length: n }, (_, i) => {
       const a = i * Math.PI * 2 / n;
       return [Math.cos(a) * r, Math.sin(a) * r];
     });
-    this.patch(x, y, z, 0, [[circle(radius), strength], [circle(radius + fade * 0.29), strength * 0.47], [circle(radius + fade), 0]]);
+    this.patch(x, y, z, 0, [[circle(radius), strength], [circle(radius + fade * 0.29), strength * 0.47], [circle(radius + fade), 0]], lift);
   }
 
   mesh() {
