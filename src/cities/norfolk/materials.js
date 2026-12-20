@@ -283,40 +283,56 @@ export function castStone() {
   }
   return standard({ map: formwork, bumpMap: formwork, bumpScale: 0.01, roughness: 0.83, vertexColors: true });
 }
-/** Smooth membrane over the internal ribs. Slight changes of tone
- * between radial strips and circumferential joints follow the curvature. */
+// Courses measured over the spherical surface, from the rolled edge
+// to the crown vent. The structural ribs are inside the shell.
+export const DOME_COURSES = 40;
 let shell;
 export function domeSkin() {
-  shell ??= canvasMap(3072, 768, (g, w, h) => {
-    const finish = g.createLinearGradient(0, 0, 0, h);
-    finish.addColorStop(0, '#bf9972');
-    finish.addColorStop(0.92, '#c1a183');
-    finish.addColorStop(1, '#b49575');
-    g.fillStyle = finish;
-    g.fillRect(0, 0, w, h);
-    // Longer panels near the cap, where the circumference closes in.
-    for (let j = 0; j < 24; j++) {
-      const y = j * h / 24, depth = h / 24;
-      const count = j < 6 ? 24 : j < 12 ? 48 : 96;
-      const pitch = w / count;
-      for (let i = 0; i < count; i++) {
-        const x = i * pitch;
-        const variation = Math.sin(1.76 * i) + 0.22 * Math.cos(j * 4 + i);
-        g.fillStyle = 'rgba(97,64,41,' + (0.072 + 0.034 * variation) + ')';
-        g.fillRect(x, y, pitch, depth);
-        g.fillStyle = '#6b44392b';
-        g.fillRect(x, y, 1, depth);
-        g.fillStyle = '#fff0d527';
-        g.fillRect(x + 1, y, 1, depth);
+  if (!shell) {
+    shell = canvasMap(3072, DOME_COURSES * 24, (g, w, h) => {
+      const finish = g.createLinearGradient(0, 0, 0, h);
+      finish.addColorStop(0, '#c9b79e');
+      finish.addColorStop(0.66, '#c2ac91');
+      finish.addColorStop(0.96, '#bfa88e');
+      finish.addColorStop(1, '#ac937c');
+      g.fillStyle = finish;
+      g.fillRect(0, 0, w, h);
+      // The strips shorten around the crown. Break joints between
+      // courses and keep the wrap continuous at the last bay.
+      const depth = h / DOME_COURSES;
+      for (let row = 0; row < DOME_COURSES; row++) {
+        const y = row * depth;
+        const count = row < 6 ? 16 : row < 16 ? 32 : row < 27 ? 48 : 64;
+        const pitch = w / count;
+        const offset = (row % 3) * pitch / 3;
+        for (let i = -1; i < count; i++) {
+          const x = i * pitch + offset;
+          const k = (i + count) % count;
+          const v = Math.sin(7.37 * k + row * 13.2) * Math.cos(k * 11.3 - row * 4.5);
+          const tone = v + 0.44 * Math.sin(row * 2.21) + 0.38 * Math.cos(12 * Math.PI * k / count);
+          g.fillStyle = tone > 0 ? 'rgba(255,243,219,0.11)' : 'rgba(97,64,41,0.085)';
+          g.globalAlpha = Math.min(1, Math.abs(tone));
+          g.fillRect(x, y, pitch, depth);
+          g.globalAlpha = 1;
+          g.fillStyle = '#78574229';
+          g.fillRect(x, y, 1.15, depth);
+        }
+        const wash = g.createLinearGradient(0, y, 0, y + depth);
+        wash.addColorStop(0, '#ffefd51d');
+        wash.addColorStop(0.22, '#ffefd500');
+        wash.addColorStop(0.84, '#78574200');
+        wash.addColorStop(1, '#78574229');
+        g.fillStyle = wash;
+        g.fillRect(0, y, w, depth);
+        g.fillStyle = row % 5 ? '#78574235' : '#7857424a';
+        g.fillRect(0, y + depth - 1.25, w, 1.25);
       }
-      g.fillStyle = j % 4 ? '#78574235' : '#78574250';
-      g.fillRect(0, y, w, 1);
-      g.fillStyle = '#fff0d535';
-      g.fillRect(0, y + 1, w, 1);
-    }
-    grain(g, w, h, 19);
-  });
-  return standard({ map: shell, bumpMap: shell, bumpScale: 0.016, roughness: 0.86 });
+      grain(g, w, h, 27);
+    });
+    shell.wrapS = THREE.RepeatWrapping;
+    shell.anisotropy = 8;
+  }
+  return standard({ map: shell, bumpMap: shell, bumpScale: 0.012, roughness: 0.9 });
 }
 /** Buff fluted fascia on the retaining walls and planter faces. */
 let flutes;

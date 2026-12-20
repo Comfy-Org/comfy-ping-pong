@@ -1,6 +1,6 @@
 import { CIRCLE } from './MacArthurGreen.js';
 import { boulevardSection } from './SaintPauls.js';
-import { brambletonSection } from './BrambletonStreet.js';
+import { arenaHalfWidth, brambletonSection } from './BrambletonStreet.js';
 import { flare } from './BoushStreet.js';
 import { Flat } from './geometry.js';
 import { WALK } from './frame.js';
@@ -42,9 +42,14 @@ function mark(seg, junctions, white, yellow) {
   const taper = road.name === 'Boush Street' && road.width === 5;
   const approach = brambletonSection(road.id, seg.x + seg.u * length);
   const gaining = approach && lanes === 2;
+  const arena = road.id === 1379124914;
   const boulevard = boulevardSection(road, seg.z);
   const line = (flat, left, width, dash = false, pocket = false) => {
     const edge = (t) => {
+      if (arena) {
+        const w = arenaHalfWidth(road, seg.z + t * seg.v);
+        return at(t, dash ? left * w / half : left + Math.sign(left) * (w - half));
+      }
       if (taper) return at(t, left + Math.sign(left) * flare(road.id, seg.z + t * seg.v));
       const section = boulevard ? boulevardSection(road, seg.z + t * seg.v)
         : approach && brambletonSection(road.id, seg.x + t * seg.u);
@@ -68,7 +73,7 @@ function mark(seg, junctions, white, yellow) {
         if (j === count || junctions.some((r) => near(r, x, z, 1))) {
           if (open !== null) {
             const points = [edge(open)];
-            if (taper || gaining || boulevard) {
+            if (arena || taper || gaining || boulevard) {
               for (let d = open + 2; d < s; d += 2) points.push(edge(d));
             }
             points.push([x, z]);

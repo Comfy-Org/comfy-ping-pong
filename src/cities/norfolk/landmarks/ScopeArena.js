@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { castStone, concreteDeep, domeSkin, granite, coping, planting, ribbed } from '../materials.js';
+import { castStone, concreteDeep, granite, coping, planting, ribbed } from '../materials.js';
 import { strips } from '../plan.js';
 import { Parts } from './parts.js';
 import { buttress, padStone, rimPanel } from './ArenaStone.js';
+import { arenaDome } from './ArenaDome.js';
 import { buildGallery } from './ArenaGallery.js';
 
 /** Norfolk Scope. The mapped circle is the drum inside the supports. */
@@ -10,7 +11,6 @@ const BUTTRESSES = 24;
 // Adapt the section in Segal & Adriaenssens (2013), fig. 13, to
 // the mapped gallery radius and the existing plaza datum.
 const RIM_Y = 14.16;
-const APEX_Y = 31.6;
 const FOOT_R = 67;
 const SOFFIT = 12.95;
 
@@ -53,15 +53,19 @@ export function buildScopeArena(footprint, shadows) {
   ring(shade, R + 0.15, -0.14, 0.155);
   ring(shade, R + 0.17, SOFFIT, 0.39, 192);
 
-  // The dark backing stays visible in the joints between the cast
-  // panels. The underside steps back to the glass above each bearing.
+  // The thick part of the ring beam sits behind the glass line.
+  // Leave a narrow shadow under its cantilevered, upturned edge.
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
-  sweep(shade, [[R + 0.12, SOFFIT], [R + 1.66, SOFFIT], [R + 1.88, SOFFIT + 0.19],
-    [R + 1.88, SOFFIT + 0.38], [R + 1.66, SOFFIT + 0.43]]);
-  sweep(trim, [[R + 1.66, SOFFIT + 0.42], [R + 1.66, SOFFIT + 0.62], [R + 2.85, SOFFIT + 2.06]]);
-  sweep(edges, [[R + 2.77, SOFFIT + 2.01], [R + 3.19, SOFFIT + 2.01],
-    [R + 3.22, SOFFIT + 2.12], [R + 3.08, SOFFIT + 2.21], [R + 2.88, SOFFIT + 2.2]]);
-  sweep(shade, [[R + 2.88, SOFFIT + 2.2], [R + 2.2, RIM_Y + 0.08], [shellR - 0.1, RIM_Y]]);
+  sweep(shade, [[R + 0.12, SOFFIT], [R + 1.59, SOFFIT], [R + 1.78, SOFFIT + 0.16],
+    [R + 1.78, SOFFIT + 0.29]]);
+  sweep(trim, [[R + 1.78, SOFFIT + 0.29], [R + 1.78, SOFFIT + 0.56],
+    [R + 2.14, SOFFIT + 0.71], [R + 3.01, SOFFIT + 1.78]]);
+  sweep(edges, [[R + 2.89, SOFFIT + 1.73], [R + 3.15, SOFFIT + 1.73],
+    [R + 3.16, SOFFIT + 1.83], [R + 3.1, SOFFIT + 1.86], [R + 2.82, SOFFIT + 1.86]]);
+  // Recessed perimeter gutter, with the membrane turned up against
+  // the back of the coping and a sloping flashing into the shell.
+  sweep(trim, [[R + 2.84, SOFFIT + 1.86], [R + 2.74, RIM_Y + 0.04],
+    [shellR + 0.37, RIM_Y + 0.04], [shellR - 0.25, RIM_Y + 0.14]]);
   const gallery = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES);
   const width = 2 * R * Math.sin(step / 2);
 
@@ -115,45 +119,19 @@ export function buildScopeArena(footprint, shadows) {
       const seat = axis + side * step / 4;
       const yaw = Math.PI / 2 - seat;
       solid.add(panel.clone(), cx, 0, cz, yaw);
-      trim.box(3.95, 0.12, 1.88, ...around(seatR, seat, SOFFIT - 0.11), yaw);
-      const [sx, , sz] = around(seatR, seat);
-      shade.pier(sx, sz, yaw, [
-        [SOFFIT - 0.48, 3.52, 1.7], [SOFFIT - 0.21, 3.96, 1.94], [SOFFIT - 0.11, 3.96, 1.94],
-      ]);
+      trim.box(3.74, 0.08, 1.69, ...around(seatR, seat, SOFFIT - 0.07), yaw);
       // A tilted round floodlight above each bearing.
-      trim.box(0.12, 0.28, 0.13, ...around(R + 2.96, seat, RIM_Y + 0.96), yaw);
-      trim.add(lamp.clone(), ...around(R + 2.94, seat, RIM_Y + 1.29), yaw);
+      trim.box(0.12, 0.28, 0.13, ...around(R + 2.96, seat, RIM_Y + 0.65), yaw);
+      trim.add(lamp.clone(), ...around(R + 2.94, seat, RIM_Y + 0.98), yaw);
     }
     const rx = 1.48 * Math.abs(Math.cos(turn)) + 2.62 * Math.abs(Math.sin(turn));
     const rz = 1.48 * Math.abs(Math.sin(turn)) + 2.62 * Math.abs(Math.cos(turn));
     colliders.push({ minX: bx - rx, maxX: bx + rx, minZ: bz - rz, maxZ: bz + rz, name: 'wall' });
   }
 
-  // The structural lattice is inside the dome. Outside, a continuous
-  // weathered cap and shallow circular cover break the skyline.
-  const rise = APEX_Y - RIM_Y;
-  const rho = (shellR * shellR + rise * rise) / (2 * rise);
-  const spread = Math.asin(shellR / rho);
-  const shell = new Parts();
-  const profile = [];
-  const crown = Math.asin(5.4 / rho);
-  for (let i = 0; i <= 32; i++) {
-    const a = spread + (crown - spread) * i / 32;
-    profile.push([rho * Math.sin(a), APEX_Y - rho + rho * Math.cos(a)]);
-  }
-  sweep(shell, profile);
-
-  // The cap projects over a dark ventilation slot. Set its flashing
-  // on the spherical surface, and carry the same skin over the cover.
-  const curb = profile.at(-1)[1];
-  sweep(shade, [[6.24, curb - 0.09], [6.24, curb - 0.03], [5.49, curb + 0.16], [5.49, curb + 0.21]], 96);
-  ring(trim, 5.5, curb, 0.78, 96);
-  ring(shade, 6.14, curb + 0.78, 0.11, 96);
-  const top = curb + 1.39;
-  sweep(shell, [[6.14, curb + 0.89], [5.46, curb + 1.12], [3.36, top - 0.08], [0, top]], 96);
-
+  const { mesh, top } = arenaDome(cx, cz, shellR, RIM_Y, { sweep, trim, shade, edges });
   group.add(beds.mesh(ribbed(), 'Gallery planting walls'), leaves.mesh(planting(), 'Gallery gardens'),
-    shell.mesh(domeSkin(), 'Scope shell'), edges.mesh(coping(), 'Rim and gallery coping'),
+    mesh, edges.mesh(coping(), 'Rim and gallery coping'),
     solid.mesh(castStone(), 'Scope Arena structure'), shade.mesh(concreteDeep(), 'Bearing pads and soffit'),
     trim.mesh(granite(), 'Reveals and lantern'));
   return { group, centre: { x: cx, z: cz }, radius: R, reach: FOOT_R, top, colliders, trees, ...gallery };

@@ -1,4 +1,4 @@
-import { hedge, planting } from './materials.js';
+import { FRONTAGE, hedge, planting } from './materials.js';
 import { medianIsland } from './Median.js';
 
 // The westbound roadway gains two approach lanes at St Paul's. Its
@@ -11,6 +11,60 @@ export function brambletonSection(id, x) {
   const mix = t * t * (3 - 2 * t);
   const north = 5.1 + 0.003 * (x - 100);
   return [3.75 + (north - 3.75) * mix, 3.75 + 3.35 * mix];
+}
+
+// The four-lane portion of Monticello between the arena and Bute
+// widens into both junctions. Blend the extra half lane
+// on each side into the adjoining sections, including the paint.
+export function arenaHalfWidth(road, z) {
+  const end = Math.min(z - road.pts[0][1], road.pts.at(-1)[1] - z);
+  const t = Math.min(1, Math.max(0, 1 - end / 17));
+  return road.width / 2 + 1.675 * t * t * (3 - 2 * t);
+}
+
+function scopeCorner(roads, { brick, walks }, kerbs, asphalt, mass) {
+  const street = roads.find(r => r.id === 1379124914);
+  const west = [], east = [];
+  for (let i = 1; i < street.pts.length; i++) {
+    const [x, z] = street.pts[i - 1], [u, v] = street.pts[i];
+    const steps = Math.ceil((v - z) / 1.5);
+    for (let j = i === 1 ? 0 : 1; j <= steps; j++) {
+      const t = j / steps, station = z + (v - z) * t, centre = x + (u - x) * t;
+      const half = arenaHalfWidth(street, station);
+      west.push([centre - half, station]);
+      east.push([centre + half, station]);
+    }
+  }
+  asphalt.shape([...east, ...west.slice().reverse()]);
+  // The west edge opens out into Bute. Keep the entire Brambleton
+  // crosswalk and the landing of the north stairs flush.
+  const rim = [[-95.18, -90.6], [-95.14, -49.93], [-95.14, -20.39], ...east];
+  kerbs.ribbon(west, 0.83, false);
+  kerbs.ribbon(rim, 0.88, false);
+  for (let i = 1; i < rim.length; i++) {
+    const a = rim[i - 1], b = rim[i];
+    const edge = (p, d) => [p[0] + d, p[1]];
+    const strip = (l, r) => [edge(a, l), edge(a, r), edge(b, r), edge(b, l)];
+    mass.loft(strip(0, 0.32), strip(0.026, 0.29), 0, 0.104, FRONTAGE.cornice, { cap: true });
+  }
+  const corner = [-95.18, -98.26];
+  for (const [layer, lip] of [[kerbs, 0.36], [asphalt, 0]]) {
+    const arc = Array.from({ length: 13 }, (_, i) => {
+      const t = i / 12;
+      return [corner[0] + 5.2 * t * t + lip, corner[1] + 5.35 * (1 - t) ** 2 - 1.26 * t * t + lip];
+    });
+    layer.shape([corner, ...arc]);
+  }
+
+  // The sawn walk passes through the brick apron. Its cross bands
+  // reach the podium wall and widen into the foot of the stairs.
+  brick.shape([...rim, [-88.2, 45.44], [-89.2, 30], [-90.1, 6], [-91.4, -39], [-90.45, -90.6]]);
+  brick.shape([[-90.4, -89], [-83.55, -89], [-83.55, -82.5], [-84.1, -39.4],
+    [-84.1, -28.6], [-83.8, -20], [-82.95, -12.3], [-76.2, 16.4], [-90.9, 16.4], [-92.45, -39]]);
+  for (const [x, z, end] of [[-91.7, -83.13, -84], [-92, -66, -84],
+    [-92.4, -39.4, -84], [-92, -20, -83.6], [-91.3, 5.5, -78.8]]) {
+    walks.ribbon([[x, z], [end, z]], z < -80 ? 5.05 : 0.52, false);
+  }
 }
 
 // Round the mouths of Voss, the former press drive and Magazine Lane.
@@ -69,7 +123,9 @@ function medianBeds(mass, left, right) {
   }
 }
 
-export function brambletonStreet(roads, { grass, walks, brick }, kerbs, asphalt, mass) {
+export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
+  const { grass, walks, brick } = avenues;
+  scopeCorner(roads, avenues, kerbs, asphalt, mass);
   westCorners(roads, kerbs, asphalt);
   // Carry the sidewalk through both stone portals to the recessed doors.
   walks.shape([[-324, -45], [-323.5, -41.5], [-291.2, -56.1], [-292.6, -58.6]]);
