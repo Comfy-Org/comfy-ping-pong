@@ -166,6 +166,13 @@ const CYCLE_T = CYCLE.reduce((s, c) => s + c[2], 0);
 // The roadway sits a curb's height below the sidewalks.
 const ROAD_Y = -0.15;
 const CURB_W = 0.25;
+// Estimated radius between the two perpendicular curb ramps. The gutter
+// sweeps around the old square corner, clear of the signal pole footings.
+const RETURN_RADIUS = 1.06;
+const RETURNS = [HOWARD.near, HOWARD.far].flatMap(x => [SPEAR.near, SPEAR.far].map(z => {
+  const sx = x === HOWARD.near ? 1 : -1, sz = z === SPEAR.near ? -1 : 1;
+  return { x, z, sx, sz, cx: x + sx * RETURN_RADIUS, cz: z + sz * RETURN_RADIUS };
+}));
 const RAMP_D = 1.2;
 // Curb ramps where the crosswalks meet the curbs, kept clear of each corner's flat landing:
 // [axis the curb runs along, curb line, the sidewalk's side (+1/−1), span along the curb].
@@ -319,7 +326,12 @@ export class Lobby {
     const inSpear = z > SPEAR.near && z < SPEAR.far;
     const inHoward = x > HOWARD.far && x < HOWARD.near;
     if (inHoward && !inSpear && x > -32.8 && x < -32.0 && (z < SPEAR.near - 4.4 || z > SPEAR.far + 4.4)) return ROAD_Y + 0.12;
-    return inSpear || inHoward ? ROAD_Y : 0;
+    if (inSpear || inHoward) return ROAD_Y;
+    for (const {x: edgeX, z: edgeZ, cx, cz} of RETURNS) {
+      if (Math.abs(x - edgeX) < RETURN_RADIUS && Math.abs(z - edgeZ) < RETURN_RADIUS &&
+          (x - cx) ** 2 + (z - cz) ** 2 > RETURN_RADIUS ** 2) return ROAD_Y;
+    }
+    return 0;
   }
 
   surfaceAt(x, z) {
@@ -2592,8 +2604,9 @@ export class Lobby {
       const own = bbox(street.own.p.map(toGame));
       const list = street.buildings.map((b) => ({ ...b, ring: b.p.map(toGame) })).map((b) => ({ ...b, box: bbox(b.ring) }));
       const parts = list.filter((b) => b.part);
+      const skyline = HowardFrontage.buildSpearSkyline(this.group, list, looks.masonry.tex);
       for (const b of list) {
-        if (HowardFrontage.models(b.id)) continue;
+        if (skyline.has(b.id) || HowardFrontage.models(b.id)) continue;
         // 201 Spear itself: its parts, from the ground floor's top up.
         if (inside({ ...own, minX: own.minX - 0.5, maxX: own.maxX + 0.5, minZ: own.minZ - 0.5, maxZ: own.maxZ + 0.5 }, b.box.cx, b.box.cz)) {
           if (b.part) add('spear', b.ring, PODIUM_H, b.h, true);
@@ -2624,8 +2637,7 @@ export class Lobby {
         }
         // The Rincon towers and their podium across Howard are white concrete bands.
         const rincon = /Rincon|MIRA/.test(name);
-        const spearRibbon = b.id === 288714525; // pale horizontal bands beyond the Folger wing
-        const look = rincon || spearRibbon ? 'ribbon' : /Steuart/.test(name) ? 'glass' : b.h >= 60 ? (b.id % 2 ? 'glass' : 'precast') : b.h >= 25 ? 'precast' : 'brick';
+        const look = rincon ? 'ribbon' : /Steuart/.test(name) ? 'glass' : b.h >= 60 ? (b.id % 2 ? 'glass' : 'precast') : b.h >= 25 ? 'precast' : 'brick';
         add(look, b.ring, b.m ?? 0, b.h);
       }
     }
@@ -2740,6 +2752,9 @@ export class Lobby {
       const [v0, v1] = [c + side * CURB_W * 0, c + side * (RAMP_D + 0.001)].sort((a, b) => a - b);
       return ax === 'x' ? [a0, a1, v0, v1] : [v0, v1, a0, a1];
     });
+    for (const {x, z, cx, cz} of RETURNS) {
+      notches.push([Math.min(x,cx), Math.max(x,cx), Math.min(z,cz), Math.max(z,cz)]);
+    }
     // The west end of this original block now carries the Mission roadbed.
     notches.push([-235,-201,HOWARD_JOIN,SPEAR.near]);
     const concrete = { pos: [], uv: [], mat };
@@ -2799,11 +2814,12 @@ export class Lobby {
     const gutter = new THREE.MeshStandardMaterial({ color: '#8d8a84', roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     const h = -ROAD_Y + 0.03;
     // Each curb line: [axis, line, sidewalk side, from, to].
+    const r = RETURN_RADIUS;
     const lines = [
-      ['x', SPEAR.near, -1, -Z, HOWARD.far], ['x', SPEAR.near, -1, HOWARD.near, Z],
-      ['x', SPEAR.far, 1, -Z, HOWARD.far], ['x', SPEAR.far, 1, HOWARD.near, Z],
-      ['z', HOWARD.near, 1, HOWARD_JOIN, SPEAR.near], ['z', HOWARD.near, 1, SPEAR.far, Z],
-      ['z', HOWARD.far, -1, HOWARD_JOIN, SPEAR.near], ['z', HOWARD.far, -1, SPEAR.far, Z],
+      ['x', SPEAR.near, -1, -Z, HOWARD.far - r], ['x', SPEAR.near, -1, HOWARD.near + r, Z],
+      ['x', SPEAR.far, 1, -Z, HOWARD.far - r], ['x', SPEAR.far, 1, HOWARD.near + r, Z],
+      ['z', HOWARD.near, 1, HOWARD_JOIN, SPEAR.near - r], ['z', HOWARD.near, 1, SPEAR.far + r, Z],
+      ['z', HOWARD.far, -1, HOWARD_JOIN, SPEAR.near - r], ['z', HOWARD.far, -1, SPEAR.far + r, Z],
     ];
     for (const [ax, c, side, a, b] of lines) {
       // Split around the ramps on this line.
@@ -2830,6 +2846,33 @@ export class Lobby {
     const padMat = new THREE.MeshStandardMaterial({ map: domesTexture(), roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const P = (ax, u, y, v) => (ax === 'x' ? [u, y, v] : [v, y, u]);
     const pos = [];
+    const returns = [], gutters = [];
+    for (const {cx, cz, sx, sz} of RETURNS) {
+      const point = (i, radius, y) => {
+        const a = i * Math.PI / 24;
+        return [cx - sx * radius * Math.cos(a), y, cz - sz * radius * Math.sin(a)];
+      };
+      for (let i = 0; i < 12; i++) {
+        const strip = (out, inner, y0, outer, y1) => {
+          const a = point(i, inner, y0), b = point(i+1, inner, y0);
+          const c = point(i+1, outer, y1), d = point(i, outer, y1);
+          out.push(...a, ...b, ...c, ...a, ...c, ...d);
+        };
+        pos.push(cx, 0, cz, ...point(i, r - CURB_W, 0), ...point(i+1, r - CURB_W, 0));
+        strip(returns, r - CURB_W, 0, r, 0);
+        strip(returns, r, 0, r, ROAD_Y);
+        strip(gutters, r, ROAD_Y + .004, r + .44, ROAD_Y + .004);
+      }
+    }
+    for (const [data, mat] of [[returns, granite], [gutters, gutter]]) {
+      mat.side = THREE.DoubleSide;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(data, 3));
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+    }
     const pad = [];
     const padUv = [];
     for (const [ax, c, side, a0, a1] of RAMPS) {

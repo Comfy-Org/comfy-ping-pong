@@ -1,3 +1,4 @@
+import { buildSpearSkyline } from './SpearSkyline.js';
 import { courtPlazaPalms } from './BoccePlaza.js';
 import { ANNEX_ID, buildRinconAnnex } from './RinconAnnex.js';
 import {northPointPalms} from './NorthPointMedian.js';
@@ -290,6 +291,13 @@ function inset(ring, scale) {
 
 export class HowardFrontage {
   static rinconIds = RINCON_IDS;
+  static buildSpearSkyline(parent, list, brickMap) {
+    const batch = new SurfaceBatch();
+    const modeled = buildSpearSkyline(parent, list, batch, ring => walls(batch, ring), solid, brickMap);
+    if (modeled.size) batch.finish(parent, 'Spear Street skyline');
+    return modeled;
+  }
+
   static buildOneMarket(parent, buildings, project, reflections, brickMap) {
     const batch = new SurfaceBatch();
     const glass = reflections.glass('oneMarket', { color: '#1c374e', specular: '#1b3042', reflectivity: .105, side: THREE.DoubleSide });
