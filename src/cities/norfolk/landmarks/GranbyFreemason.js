@@ -1,0 +1,251 @@
+import { display } from './GranbyRow.js';
+import { FRONTAGE } from '../materials.js';
+import { around, balcony, brickFace, face, windowBay } from './StreetFront.js';
+
+const { bronze, cornice, lintel, masonry, precast, recess, roofs, shop, sky, slate, windows } = FRONTAGE;
+
+// A narrow painted surround, upper sash and recessed reflective panes.
+// Share the city glazing batch with the other corners along Granby.
+function sash(glass, { panel, point }, x, width, sill, head, seed, out = 0) {
+  const a = x - width / 2, b = x + width / 2;
+  panel(a - 0.1, b + 0.1, sill - 0.08, head + 0.08, recess, out + 0.04);
+  panel(a, b, sill, head, lintel, out + 0.066);
+  glass.panel(point(a + 0.075), point(b - 0.075), sill + 0.07, head - 0.07,
+    windows[seed % 3], out + 0.085, seed % 7 ? sky : shop);
+  const y = sill + (head - sill) * 0.56;
+  panel(a, b, y, y + 0.068, lintel, out + 0.11);
+  if (width > 1) panel(x - 0.025, x + 0.025, sill, head, lintel, out + 0.12);
+}
+
+// The old hotel's projecting cornice turns both street corners. Keep
+// the smaller cap through the returns of the narrow light well.
+function hotelEaves(mass, { band, length: w, rect }, top, main) {
+  if (!main) {
+    band(0, w, top - 0.32, top + 0.53, 0.16, precast, -0.3);
+    band(-0.08, w + 0.08, top + 0.53, top + 0.69, 0.25, lintel, -0.39);
+    return;
+  }
+  band(-0.15, w + 0.15, top - 1.38, top - 1.17, 0.35, lintel);
+  band(0, w, top - 1.17, top - 0.43, 0.18, cornice);
+  const n = Math.round(w / 0.95);
+  for (let i = 0; i < n; i++) {
+    const x = w * (i + 0.5) / n;
+    mass.loft(rect(x - 0.13, x + 0.13, 0.36, 0.12), rect(x - 0.19, x + 0.19, 1.15, 0.12),
+      top - 1.15, top - 0.41, precast, { soffit: true });
+  }
+  band(-1.24, w + 1.24, top - 0.43, top - 0.22, 1.24, cornice, -0.1);
+  band(-1.31, w + 1.31, top - 0.22, top + 0.04, 1.31, lintel, -0.26);
+  band(-0.16, w + 0.16, top + 0.04, top + 0.61, 0.16, precast, -0.35);
+  band(-0.28, w + 0.28, top + 0.61, top + 0.74, 0.28, lintel, -0.44);
+}
+
+// Granby's suspended entrance canopy has a shallow bow in plan.
+function hotelEntry(mass, { point, band, length: w }) {
+  const x = w / 2;
+  const hood = extra => [
+    point(x - 3.1 - extra, 0.1),
+    ...Array.from({ length: 17 }, (_, i) => {
+      const a = Math.PI * (i / 16 - 0.5);
+      return point(x + (3.1 + extra) * Math.sin(a), 1.54 + (1.56 + extra) * Math.cos(a));
+    }),
+    point(x + 3.1 + extra, 0.1),
+  ];
+  mass.block(hood(0), { base: 3.37, top: 3.73, tone: bronze, soffit: true, edges: false });
+  mass.block(hood(0.08), { base: 3.73, top: 3.85, tone: slate, roof: roofs[1], edges: false });
+  band(x - 2.5, x + 2.5, 4.16, 6.84, 0.2, lintel);
+  band(x - 2.68, x + 2.68, 6.84, 7.04, 0.31, precast);
+  band(x - 2.04, x + 2.04, 4.51, 6.42, 0.22, cornice);
+  band(x - 1.92, x + 1.92, 4.62, 6.31, 0.235, precast);
+  for (const s of [-1, 1]) {
+    const t = x + s * 1.93;
+    const link = d => [point(t - 0.05, d + 0.06), point(t + 0.05, d + 0.06),
+      point(t + 0.05, d - 0.06), point(t - 0.05, d - 0.06)];
+    mass.loft(link(2.64), link(0.17), 3.82, 6.19, bronze);
+  }
+}
+
+function hotelStreet({ mass, glass: shops }, glass, f, top, onGranby) {
+  const { band, panel, length: w, rect } = f;
+  const base = 7.58, floor = (top - base - 1.32) / 7;
+  // Two storeys of channelled limestone with deep shop reveals.
+  band(0, w, 0, base, 0.055, precast);
+  band(0, w, 0, 0.52, 0.15, cornice);
+  const bay = (w - 3.6) / 5;
+  for (let j = 0; j < 5; j++) {
+    const x = 1.8 + (j + 0.5) * bay;
+    display(shops, f, x, bay - 0.61, j === 2);
+    if (j !== 2 || !onGranby) {
+      for (const side of [-1, 1]) sash(glass, f, x + side * 0.87, 1.24, 4.79, 6.83, j, 0.06);
+    }
+    for (let y = 4.61; y < 6.96; y += 0.59) {
+      panel(x - bay / 2, x - bay / 2 + 0.31, y, y + 0.038, cornice, 0.12);
+      panel(x + bay / 2 - 0.31, x + bay / 2, y, y + 0.038, cornice, 0.12);
+    }
+  }
+  for (let j = 1; j < 5; j++) {
+    const x = 1.8 + j * bay;
+    band(x - 0.29, x + 0.29, 0, 3.99, 0.18, precast);
+    band(x - 0.39, x + 0.39, 3.67, 3.99, 0.27, lintel);
+  }
+  band(0, w, 3.99, 4.23, 0.28, cornice);
+  band(-0.38, w + 0.38, base - 0.35, base, 0.46, lintel);
+  band(0, w, base, base + 0.16, 0.25, cornice);
+  // Broad rusticated piers flank a field of buff running bond. The
+  // narrower openings by the corners light the service rooms.
+  for (const a of [0, w - 2.16]) {
+    band(a, a + 2.16, 0, top - 1.38, 0.16, precast);
+    for (let y = 0.48; y < top - 1.38; y += 0.52) {
+      panel(a, a + 2.16, y, y + 0.035, cornice, 0.19);
+    }
+  }
+  for (let k = 0; k < 7; k++) {
+    const y = base + floor * k;
+    for (let j = 0; j < 9; j++) {
+      const x = 3.82 + j * (w - 7.64) / 8;
+      const width = j === 1 || j === 7 ? 0.66 : 1.31;
+      const door = k === 6 || (k === 5 && !onGranby && j !== 1 && j !== 7);
+      const sill = y + (door ? 0.29 : 0.74);
+      sash(glass, f, x, width, sill, y + floor - 0.45, 3 * j + k);
+      band(x - width / 2 - 0.15, x + width / 2 + 0.15, sill - 0.13, sill, 0.26, lintel);
+      if (k >= 4) band(x - 0.12, x + 0.12, y + floor - 0.42, y + floor - 0.1, 0.17, precast);
+    }
+  }
+  // The long iron galleries cast a continuous shadow beneath the
+  // cornice, with a shorter second balcony on Freemason.
+  balcony(f, w / 2, w - 5.4, base + floor * 6 + 0.24, 1.1);
+  if (onGranby) {
+    hotelEntry(mass, f);
+    const x = w * 0.22;
+    for (let k = 0; k < 6; k++) {
+      const y = base + floor * k + 0.24;
+      balcony(f, x, 3.88, y, 1.41);
+      const run = k % 2 ? -1.54 : 1.54;
+      const flight = t => rect(t - 0.11, t + 0.11, 1.29, 0.42);
+      mass.loft(flight(x - run), flight(x + run), y, y + floor, slate);
+    }
+  } else {
+    balcony(f, w / 2, w * 0.46, base + floor * 5 + 0.24, 1.02);
+    for (const x of [3.82, w - 3.82]) balcony(f, x, 1.94, base + floor * 5 + 0.24, 0.64);
+  }
+}
+
+export function james(granby, { ring, top }, glass) {
+  const { mass, brick } = granby;
+  // The projecting west annex drops below the hotel. Retain the
+  // mapped notch in the lane wall all the way up to the roof.
+  const tower = [...ring.slice(0, 11), ring[13]], annex = ring.slice(10);
+  const tone = masonry[3];
+  mass.block(tower, { top, tone, roof: roofs[1] });
+  around(mass, tower, (f, i) => {
+    const { length: w, point, band } = f;
+    brickFace(brick, point(0), point(w), top, tone);
+    hotelEaves(mass, f, top, i <= 1 || i === 6 || i === 7);
+    if (i <= 1) return hotelStreet(granby, glass, f, top, i === 1);
+    if (w < 2.5) return;
+    const count = Math.max(1, Math.floor(w / 3.18));
+    const base = i === 10 ? 18.65 : 0;
+    band(0, w, 0, 0.56, 0.16, cornice);
+    for (let j = 0; j < count; j++) {
+      const x = (j + 0.5) * w / count;
+      for (let k = 0; k < 9; k++) {
+        const y = k ? 4.96 + (k - 1) * 3.24 : 1.17;
+        if (y > base) windowBay(f, x, 1.22, y, 2.04, j + k, 0, 1);
+      }
+    }
+  });
+  mass.block(annex, { top: 18.65, tone: masonry[2], roof: roofs[0] });
+  around(mass, annex, (f, i) => {
+    if (i === 3) return;
+    const { length: w, band, point } = f;
+    brickFace(brick, point(0), point(w), 18.65, masonry[2]);
+    band(0, w, 18.44, 18.98, 0.29, precast, -0.45);
+    for (const x of [w / 3, 2 * w / 3]) {
+      for (let k = 0; k < 5; k++) windowBay(f, x, 1.32, 1.8 + k * 3.58, 2.26, k);
+    }
+  });
+  // A low, recessed plant room sits behind the roof edge.
+  const front = face(mass, ring[1], ring[2]);
+  const housing = front.rect(9.6, 21, -11, -18.4);
+  mass.block(housing, { base: top, top: top + 2.16, tone: cornice, roof: roofs[0] });
+  around(mass, housing, ({ band, panel, length: w }) => {
+    band(-0.19, w + 0.19, top + 2.07, top + 2.28, 0.22, lintel, -0.22);
+    panel(0.65, w - 0.65, top + 0.3, top + 1.88, slate, 0.06);
+  });
+}
+
+// Metro's balconies are cut back behind the brick piers. The deep
+// white roof plates shade selected bays on both sides of the corner.
+function apartmentFront({ mass, brick, glass: shops }, glass, f, count, base, top) {
+  const { length: w, band, point, panel } = f;
+  const step = (w - 1.16) / count, dy = (top - base) / 3;
+  brickFace(brick, point(0), point(w), base, masonry[0]);
+  band(0, w, 0, 0.49, 0.12, masonry[2]);
+  band(0, w, 4.22, 4.39, 0.17, masonry[2]);
+  band(0, w, base - 0.4, base - 0.18, 0.38, masonry[2]);
+  band(0, w, base - 0.18, base, 0.32, masonry[0]);
+  for (let j = 0; j < count; j++) {
+    const l = j * step + 1.16, r = l + step - 1.16, x = (l + r) / 2;
+    const loggia = j === 0 || j === count - 1 || j % 3 === 2;
+    display(shops, f, x, r - l, j === 1 || j === count - 1);
+    const hood = d => f.rect(l - 0.1, r + 0.1, d, 0);
+    mass.loft(hood(1.08), hood(0.13), 3.17, 3.99, bronze, { cap: true, soffit: true });
+    band(l - 0.1, r + 0.1, 3, 3.18, 1.08, bronze, 0.94);
+    for (const s of [-1, 0, 1]) sash(glass, f, x + s * 1.05, 0.91, 5.02, base - 0.94, j + s + 1);
+    // Bring the solid bays out to the face of the lower wall.
+    const depth = loggia ? -0.94 : -0.08;
+    band(l, r, base, top, depth, lintel, -1.21);
+    for (let k = 0; k < 3; k++) {
+      const y = base + k * dy;
+      const sill = y + (loggia ? 0.19 : 0.75);
+      panel(l + 0.32, r - 0.32, sill, y + dy - 0.38, cornice, depth + 0.035);
+      const span = (r - l - 0.64) / 3;
+      for (let p = 0; p < 3; p++) {
+        const a = l + 0.32 + p * span;
+        glass.panel(point(a + 0.06), point(a + span - 0.06), sill + 0.08, y + dy - 0.46,
+          windows[(p + k) % 3], depth + 0.063, (j + p + k) % 5 ? sky : shop);
+      }
+      if (loggia && k) {
+        band(l, r, y - 0.13, y + 0.04, 0.26, lintel, -0.96);
+        band(l, r, y + 1.04, y + 1.13, 0.21, lintel, 0.1);
+        for (let t = l + 0.1; t < r; t += 0.19) panel(t, t + 0.047, y, y + 1.05, lintel, 0.15);
+      }
+    }
+    band(l - 1.16, r, top - 0.11, top + 0.36, 0.26, precast, -1.72);
+    if (loggia) {
+      band(l - 1.32, r + 0.67, top + 0.36, top + 0.57, 1.18, lintel, -1.73);
+      band(l - 1.32, r + 0.67, top + 0.57, top + 0.68, 1.18, cornice, -1.73);
+    }
+  }
+  for (let j = 0; j <= count; j++) {
+    const x = j * step;
+    band(x, x + 1.16, base, top - 0.11, 0.16, masonry[0], -1.22);
+    brickFace(brick, point(x, 0.16), point(x + 1.16, 0.16), top - 0.11, masonry[0], base);
+    band(x, x + 1.16, 0, 0.54, 0.17, masonry[2]);
+  }
+  band(w - 1.16, w, top - 0.11, top + 0.36, 0.26, precast, -1.72);
+}
+
+export function metro(granby, { ring, top }, glass) {
+  const { mass, brick } = granby;
+  const base = 7.97;
+  mass.block(ring, { top: base, tone: masonry[0], roof: roofs[0] });
+  const front = face(mass, ring[12], ring[13]), side = face(mass, ring[13], ring[14]);
+  // Follow the courtyard and every jog on the rear service lane.
+  const upper = [...ring.slice(0, 12), front.point(0, -1.18),
+    front.point(front.length - 1.18, -1.18), side.point(side.length, -1.18)];
+  mass.block(upper, { base, top, tone: precast, roof: roofs[1] });
+  around(mass, upper, (f, i) => {
+    if (i === 12 || i === 13) return;
+    const { length: w, band } = f;
+    brickFace(brick, ring[i], ring[(i + 1) % ring.length], base, masonry[0]);
+    band(0, w, top - 0.13, top + 0.34, 0.15, lintel, -0.28);
+    if (w < 3.8 || i === 11) return;
+    const n = Math.floor(w / 3.8);
+    for (let j = 0; j < n; j++) {
+      const x = (j + 0.5) * w / n;
+      for (let k = 0; k < 3; k++) windowBay(f, x, 2.13, base + 0.77 + k * 3.52, 2.19, j + k);
+    }
+  });
+  apartmentFront(granby, glass, front, 6, base, top);
+  apartmentFront(granby, glass, side, 7, base, top);
+}

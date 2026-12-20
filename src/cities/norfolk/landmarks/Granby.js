@@ -5,14 +5,14 @@ import { collegeFront } from './College.js';
 import { Parts, brickPanel } from './parts.js';
 
 const { cornice, lintel, recess, lancet, slate, shop, sky, windows, awnings, masonry } = FRONTAGE;
-const ROPER = 408722003, METRO = 408624606, JAMES = 407402022;
+const ROPER = 408722003;
 const MARTIN = 407401929;
 
 // Public side elevations at cross streets and alleys, in ring order.
 // Party walls on the same row keep the simpler treatment behind the shops.
 const sideFronts = new Map([
   [407403143, [1, 3]], [407402133, [0]], [408624608, [0, 4, 5]], [408624598, [2]], [407402857, [0, 2]],
-  [METRO, [13]], [JAMES, [0, 2, 3, 4, 5, 6, 7, 10, 11, 12]], [408722005, [1, 2]], [ROPER, [3]],
+  [408722005, [1, 2]], [ROPER, [3]],
   [MARTIN, [3]],
 ]);
 
@@ -48,8 +48,7 @@ export class Granby {
     // Only the north elevation of the Martin lies wholly inside the map.
     if (box.maxZ >= WALK.maxZ && !(id === MARTIN && i === 3)) return false;
     if (collegeFront(this.mass, this.brick, building, i)) return true;
-    const inset = id === JAMES && i >= 3 && i <= 5;
-    if (frame.length < 3.6 && !inset) return false;
+    if (frame.length < 3.6) return false;
     const { point, band, length: w } = frame;
     const [x, z] = point(0), [u, v] = point(w);
     const turn = Math.atan2(v - z, x - u);
@@ -60,60 +59,39 @@ export class Granby {
       parts.add(g, px, y, pz, turn);
     };
     const face = { ...frame, panel, put, id, top, w, front };
-    const metro = id === METRO, james = id === JAMES;
     const civic = id === ROPER;
-    const brick = james ? masonry[3] : metro ? masonry[0]
-      : civic ? masonry[4] : masonry[id % masonry.length];
+    const brick = civic ? masonry[4] : masonry[id % masonry.length];
     put(this.brick, brickPanel(w, top, brick), w / 2, top / 2, 0.026);
 
-    // Narrow returns inside the light well need masonry as well. Keep
-    // the courses tight to the inner corners, clear of the facing wall.
-    if (inset) {
-      band(0, w, 0, 0.54, 0.12, cornice);
-      band(0, w, 4.58, 4.96, 0.21, lintel);
-      band(0, w, top - 0.4, top + 0.05, 0.24, lintel);
-      band(0, w, top + 0.05, top + 1.22, 0.13, brick, -0.18);
-      band(0, w, top + 1.22, top + 1.38, 0.23, lintel, -0.27);
-      if (i === 4) for (let j = 0; j < 8; j++) {
-        const sill = 5.48 + j * (top - 5.52) / 8;
-        panel(0.67, w - 0.67, sill, sill + 2.05, recess, 0.08, windows[j % 3]);
-        panel(w / 2 - 0.05, w / 2 + 0.05, sill, sill + 2.05, slate, 0.115);
-        band(0.52, w - 0.52, sill - 0.15, sill, 0.21, lintel);
-      }
-      return true;
-    }
-    const base = james || civic ? 4.8 : 4.05;
-    const floors = james ? 8 : metro ? 4 : Math.max(1, Math.round((top - base - 0.7) / 3.65));
-    const n = Math.max(2, Math.round(w / (metro ? 5.7 : civic ? 4.1 : james ? 3 : 3.3)));
+    const base = civic ? 4.8 : 4.05;
+    const floors = Math.max(1, Math.round((top - base - 0.7) / 3.65));
+    const n = Math.max(2, Math.round(w / (civic ? 4.1 : 3.3)));
     const pitch = w / n, dy = (top - base - 0.72) / floors;
-    const frameColor = metro || civic || id % 5 === 0 ? lintel : id % 2 ? slate : lancet;
+    const frameColor = civic || id % 5 === 0 ? lintel : id % 2 ? slate : lancet;
     this.shops(face, base, frameColor);
     band(0, w, base - 0.18, base, 0.29, cornice);
     band(0, w, base, base + 0.16, 0.42, lintel);
 
     for (let j = 0; j < n; j++) {
       const t = (j + 0.5) * pitch;
-      if (metro || civic) {
+      if (civic) {
         const a = j * pitch;
-        const color = metro ? brick : lintel;
-        band(a, a + 0.46, base, top - 0.55, 0.33, color);
-        band(a - 0.08, a + 0.54, top - 1.06, top - 0.72, 0.44, color);
-        if (metro) band(a + 0.46, a + pitch, base + dy, top - 0.62, 0.1, lintel);
+        band(a, a + 0.46, base, top - 0.55, 0.33, lintel);
+        band(a - 0.08, a + 0.54, top - 1.06, top - 0.72, 0.44, lintel);
       }
       for (let k = 0; k < floors; k++) {
         const y = base + k * dy;
-        const arch = k === floors - 1 && !metro && !james && (id % 3 === 0 || id === ROPER);
-        const wide = metro || civic;
-        const half = Math.min(pitch * (wide ? 0.36 : 0.263), james ? 0.78 : 1.92);
-        const cx = t + (wide ? 0.12 : 0);
-        const sill = y + (metro ? 0.43 : 0.68);
+        const arch = k === floors - 1 && (id % 3 === 0 || id === ROPER);
+        const half = Math.min(pitch * (civic ? 0.36 : 0.263), 1.92);
+        const cx = t + (civic ? 0.12 : 0);
+        const sill = y + 0.68;
         const head = y + dy - (arch ? 1.14 : 0.44);
         const l = cx - half, r = cx + half;
         const shade = windows[(id + j + k * 3) % windows.length];
-        const out = metro ? 0.16 : 0.09;
+        const out = 0.09;
         panel(l - 0.11, r + 0.11, sill - 0.09, head + 0.1, recess, out);
         panel(l, r, sill, head, k % 3 ? recess : windows[2], out + 0.025, (j + k) % 4 ? shade : sky);
-        const count = wide ? 3 : 2;
+        const count = civic ? 3 : 2;
         for (let m = 1; m < count; m++) {
           const bar = l + (r - l) * m / count;
           panel(bar - 0.037, bar + 0.037, sill, head, frameColor, out + 0.052);
@@ -127,72 +105,15 @@ export class Granby {
           const hood = new THREE.RingGeometry(half, half + 0.21, 16, 1, 0, Math.PI).scale(1, 0.69 / half, 1);
           put(this.stone, hood, cx, head, 0.19);
           band(cx - 0.12, cx + 0.12, head + 0.59, head + 0.96, 0.27, lintel);
-        } else if (!james || k === floors - 1) {
-          band(l - 0.16, r + 0.16, head + 0.04, head + 0.24, 0.27, wide ? cornice : lintel);
-        }
-        if (metro && k > 0 && (j % 3 !== 1)) {
-          band(l - 0.18, r + 0.18, sill - 0.26, sill - 0.08, 1.12, lintel);
-          band(l - 0.14, r + 0.14, sill + 0.76, sill + 0.84, 1.08, lintel, 0.99);
-          for (let p = l - 0.1; p < r + 0.15; p += 0.24) panel(p, p + 0.045, sill - 0.1, sill + 0.77, lintel, 1.04);
+        } else {
+          band(l - 0.16, r + 0.16, head + 0.04, head + 0.24, 0.27, civic ? cornice : lintel);
         }
       }
     }
-    if (metro || civic) {
-      band(w - 0.32, w, base, top - 0.55, 0.33, metro ? brick : lintel);
-    }
-    if (james || metro) {
-      const y = base + (metro ? 1 : floors - 1) * dy;
-      band(0, w, y - 0.22, y + 0.12, 0.48, metro ? masonry[0] : lintel);
-    }
-    if (james && front) {
-      // Paired iron landings run up the centre of the old hotel. Nothing
-      // reaches the sidewalk below the second floor.
-      const mid = w / 2;
-      for (let k = 0; k < floors - 1; k++) {
-        const y = base + dy * k + 0.34;
-        band(mid - 2.8, mid + 2.8, y, y + 0.13, 1.43, slate);
-        band(mid - 2.8, mid + 2.8, y + 1.05, y + 1.13, 1.43, slate, 1.34);
-        for (let m = -12; m <= 12; m++) {
-          const x = mid + m * 0.23;
-          panel(x - 0.024, x + 0.024, y + 0.12, y + 1.05, slate, 1.39);
-        }
-        for (const side of [-1, 1]) {
-          const x = mid + side * 2.76;
-          band(x - 0.04, x + 0.04, y + 1.05, y + 1.13, 1.42, slate);
-        }
-        if (k < floors - 2) {
-          const side = k % 2 ? -1 : 1;
-          const tread = (t) => [point(t - 0.11, 1.24), point(t + 0.11, 1.24), point(t + 0.11, 0.53), point(t - 0.11, 0.53)];
-          this.mass.loft(tread(mid - side * 1.9), tread(mid + side * 1.9), y, y + dy, slate);
-        }
-      }
-    }
-    this.crown(face, brick, james || civic);
-    if (james && w > 10) this.hotelCrown(face, i);
+    if (civic) band(w - 0.32, w, base, top - 0.55, 0.33, lintel);
+    this.crown(face, brick, civic);
     if (id === ROPER && i === 1) this.marquee(face);
     return true;
-  }
-
-  // Carry the limestone courses around the returns of the James.
-  // Above the fire stairs a set-back lift house rises over the parapet.
-  hotelCrown({ band, w, top, panel }, edge) {
-    for (let i = 0; i < 2; i++) {
-      const a = i ? w - 4.2 : 0;
-      band(a, a + 4.2, top + 0.12, top + 1.66, 0.28, lintel, -0.57);
-      band(a - 0.09, a + 4.29, top + 1.66, top + 1.92, 0.44, cornice, -0.7);
-      panel(a + 0.38, a + 3.82, top + 0.43, top + 1.41, masonry[3], 0.31);
-      for (const u of [1.04, 2.1, 3.16]) band(a + u - 0.09, a + u + 0.09, top + 0.36, top + 1.53, 0.42, lintel);
-    }
-    if (edge !== 1) return;
-    const x = w / 2;
-    band(x - 5.4, x + 5.4, top, top + 3.7, -4.6, masonry[3], -12.2);
-    band(x - 4.6, x + 4.6, top + 1.2, top + 3.14, -4.48, recess, -4.6);
-    for (let i = -4; i <= 4; i++) {
-      const t = x + i * 0.98;
-      band(t - 0.092, t + 0.092, top + 1.2, top + 3.14, -4.29, lintel, -4.6);
-    }
-    band(x - 5.74, x + 5.74, top + 3.7, top + 4.04, -4.28, lintel, -12.5);
-    band(x - 3.62, x + 3.62, top + 4.04, top + 5.12, -5.87, slate, -11);
   }
 
   shops({ point, panel, band, put, w, id, front }, base, frame) {
@@ -257,15 +178,15 @@ export class Granby {
     band(0, w, top - 0.71, top - 0.51, 0.34, dark);
     band(0, w, top - 0.51, top - 0.22, 0.15, recess);
     const count = Math.ceil(w / (classical ? 0.57 : 1.12));
-    if (id !== METRO) for (let j = 0; j < count; j++) {
+    for (let j = 0; j < count; j++) {
       const x = w * (j + 0.5) / count;
       band(x - 0.106, x + 0.106, top - 0.51, top - 0.2, 0.48, cap);
     }
     band(-0.06, w + 0.06, top - 0.22, top + 0.05, classical ? 0.85 : 0.61, cap, -0.32);
-    const h = top + (id === METRO ? 0.27 : classical ? 1.23 : 0.48);
+    const h = top + (classical ? 1.23 : 0.48);
     band(0, w, top + 0.05, h, 0.17, brick, -0.32);
     band(-0.04, w + 0.04, h, h + 0.15, 0.32, cap, -0.36);
-    if (classical || id === METRO) return;
+    if (classical) return;
     if (id % 3 === 0) {
       const course = (s) => [point(s, 0.21), point(w - s, 0.21), point(w - s, -0.24), point(s, -0.24)];
       this.mass.loft(course(w * 0.11), course(w * 0.46), h + 0.15, h + 1.55, brick, { cap: true });

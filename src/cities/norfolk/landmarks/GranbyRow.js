@@ -20,7 +20,7 @@ export function addGranbyRow(granby, b) {
 
 // Fit one continuous reflected shop interior across the display panes.
 // Crop the texture at the entrance so the double doors remain recessed.
-function display(glass, f, x, w, door) {
+export function display(glass, f, x, w, door) {
   shopWindows(f, x, w, door);
   const [a, b] = f.point(0), [u, v] = f.point(f.length);
   const n = door ? 4 : Math.round(w / 1.4), pitch = w / n;

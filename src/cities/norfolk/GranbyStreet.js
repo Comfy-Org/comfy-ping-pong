@@ -21,16 +21,66 @@ function campusWalk({ brick, walks, grass }) {
   grass.shape([[-183.5, 416.2], [-177.4, 414.4], [-177.6, 420.9], [-196.2, 420.7]]);
 }
 
+export const hotelLaneId = 408624599;
+
+// The lane behind The James bends twice between Granby and Madison
+// Mews. Round the sharp inside turn and ease back onto the mapped
+// aisle before the striped stalls. Keep the through walk flush.
+function hotelLane(roads, { brick, walks }, kerbs, asphalt, mass) {
+  const lane = roads.find(r => r.id === hotelLaneId);
+  const [[x, z], , [u, v], [p, q], [end, last]] = lane.pts;
+  const half = lane.width / 2;
+  for (const dir of [-1, 1]) {
+    const corner = [x - 3.5, z + dir * (half - 0.27)];
+    const arc = r => Array.from({ length: 11 }, (_, j) => {
+      const a = Math.PI * j / 20;
+      return [x - 5.12 + r * Math.cos(a), z + dir * (half + 1.37 - r * Math.sin(a))];
+    });
+    kerbs.shape([corner, ...arc(1.02)]);
+    asphalt.shape([corner, ...arc(1.37)]);
+  }
+  const bend = [lane.pts[0], lane.pts[1], [u, v], [u - 2, v + 0.47]];
+  for (let j = 0; j <= 12; j++) {
+    const t = j / 12;
+    bend.push([p + 4 - 8 * t, q - 1.2 * (1 - t) ** 2]);
+  }
+  bend.push([end, last]);
+  // Offset both banks along the same sampled normals so the gutter
+  // follows the changing direction without a seam at every station.
+  const bank = d => bend.map(([x, z], i) => {
+    const [a, b] = bend[Math.max(0, i - 1)], [c, e] = bend[Math.min(i + 1, bend.length - 1)];
+    const scale = d / Math.hypot(c - a, e - b);
+    return [x + scale * (e - b), z - scale * (c - a)];
+  });
+  for (const [layer, width] of [[kerbs, half + 0.29], [asphalt, half]]) {
+    layer.shape([...bank(width), ...bank(-width).reverse()]);
+  }
+  brick.shape([[-180, 311], [-172, 311], [-172, 330], [-180, 330]]);
+  walks.ribbon([[-175.2, 311], [u, v], [-174.91, 328.22]], 2.4, false);
+  // The wider south apron tapers from Granby to a paved path along
+  // the shop wall. The narrow north apron lines the service court.
+  walks.shape([[-178, 320.6], [-186, 323.06], [-190, 324.6], [-229.7, 324.48],
+    [-229.7, 327.16], [-180, 327.59], [-178, 326]]);
+  brick.shape([[-230.35, 327.12], [-177, 327.57], [-177, 329.1], [-230.35, 329.1]]);
+  walks.ribbon([[-211.9, 312], [-185.6, 311.67], [-180, 311.73]], 1.37, false);
+  for (const [a, b] of [[-227.8, -193.8], [-191.5, -181.2]]) {
+    const at = (x, d) => [x, 327.12 + (x + 230.35) * 0.45 / 53.35 + d];
+    const strip = d => [at(a, -d), at(b, -d), at(b, d), at(a, d)];
+    mass.loft(strip(0.13), strip(0.1), 0, 0.09, FRONTAGE.cornice, { cap: true });
+  }
+}
+
 export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
   campusWalk(avenues);
+  hotelLane(roads, avenues, kerbs, asphalt, mass);
   charlotteCorners(avenues, kerbs, asphalt, mass);
   // Granite edges run parallel to the mapped lanes. Stop short of the
   // marked crossings, the loading drives and the lane beside the James.
-  function edge(a, b, side) {
+  function edge(a, b, side, half = 3.75) {
     const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
     const offset = ([x, z], d) => [x + dz * d / len, z - dx * d / len];
     const strip = (l, r) => [offset(a, r), offset(b, r), offset(b, l), offset(a, l)];
-    const d = 3.75 * side;
+    const d = half * side;
     kerbs.shape(strip(d - 0.41, d + 0.41));
     mass.block(strip(d + Math.min(0, side * 0.31), d + Math.max(0, side * 0.31)),
       { top: 0.108, tone: FRONTAGE.cornice, roof: FRONTAGE.lintel, edges: false });
@@ -82,10 +132,10 @@ export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
       }
     }
   }
-  // East and West Freemason are different widths. Each turn meets the
-  // corresponding tangent outside the lane, below the crossing paint.
+  // Both Freemason ways are seven metres across. Leave the south
+  // channel flush where the walk abuts the carriageway at The James.
   for (const side of [-1, 1]) {
-    const x = -168.4 + side * 3.75, half = side < 0 ? 3.5 : 3.75;
+    const x = -168.4 + side * 3.75, half = 3.5;
     for (const dir of [-1, 1]) {
       const z = 273.9 + dir * half, radius = 4.76;
       const corner = [x - side * 0.4, z - dir * 0.4];
@@ -97,7 +147,12 @@ export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
       asphalt.shape([corner, ...arc(radius)]);
     }
   }
-  for (const side of [-1, 1]) edge([-154.1, 273.92], [-112.34, 274.16], side);
+  for (const id of [1492978528, 1585467993]) {
+    const { pts, width } = roads.find(r => r.id === id);
+    const [a, b] = id === 1492978528 ? [pts[3], pts[2]] : [pts[4], pts[3]];
+    edge(a, b, 1, width / 2);
+    kerbs.ribbon([a, b].map(([x, z]) => [x, z + width / 2]), 0.68, false);
+  }
   const { brick, walks } = avenues;
   brick.shape([[-220, 264], [-95, 265.9], [-95, 281.2], [-220, 281.1]]);
   walks.ribbon([[-145.2, 266.2], [-145.2, 270.2]], 4.2, false);

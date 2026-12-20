@@ -1,3 +1,4 @@
+import { james, metro } from './GranbyFreemason.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickBlock, brickFace, face, shopWindows, windowBay } from './StreetFront.js';
 
@@ -313,6 +314,8 @@ function neighbour({ mass, brick }, { id, ring, top }, glass) {
 
 export function granbyCorners(granby, b, glass) {
   switch (b.id) {
+    case 407402022: james(granby, b, glass); break;
+    case 408624606: metro(granby, b, glass); break;
     case 407402936: lofts(granby, b, glass); break;
     case 407402790: stripedCorner(granby, b, glass); break;
     case 408624610: terrace(granby, b, glass); break;
