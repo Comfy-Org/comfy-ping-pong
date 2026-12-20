@@ -68,6 +68,9 @@ function heightOf(b, area) {
   // Estimate the untagged Granby roof heights from the visible storeys.
   if (b.id === 407402022) return 31.8; // The James, nine storeys at Freemason
   if (b.id === 408624606) return 18.6; // Metro, two brick floors under three of flats
+  if (b.id === 408624607) return 23.8; // six concrete floors at 411–419 Granby
+  if (b.id === 407402121) return 5.25; // low shops beside 427
+  if (b.id === 407402124) return 6.16;
   if (b.id === 407402098) return 10.5; // Granby Theater
   if (b.id === 407402119) return 13.3; // narrow three-storey neighbour
   const r = chance(b.id);

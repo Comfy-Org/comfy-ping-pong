@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { WALK } from '../frame.js';
-import { FRONTAGE, streetBrick, shopGlass, foyerLight, coping } from '../materials.js';
+import { FRONTAGE, streetBrick, castStone, shopGlass, foyerLight, coping } from '../materials.js';
 import { collegeFront } from './College.js';
 import { Parts, brickPanel } from './parts.js';
 
 const { cornice, lintel, recess, lancet, slate, shop, sky, windows, awnings, masonry } = FRONTAGE;
-const THEATER = 407402098, ROPER = 408722003, METRO = 408624606, JAMES = 407402022;
+const ROPER = 408722003, METRO = 408624606, JAMES = 407402022;
 const MARTIN = 407401929;
 
 // Public side elevations at cross streets and alleys, in ring order.
@@ -22,6 +22,7 @@ const sideFronts = new Map([
  * collected across both sides of the street, one mesh per material. */
 export class Granby {
   brick = new Parts();
+  formwork = new Parts();
   glass = new Parts();
   stone = new Parts();
   lamps = new Parts();
@@ -36,6 +37,7 @@ export class Granby {
     group.position.y = y;
     const glass = this.glass.mesh(shopGlass(), 'Display windows');
     group.add(this.brick.mesh(streetBrick(), 'Granby running bond'),
+      this.formwork.mesh(castStone(), 'Granby cast panels'),
       glass, this.stone.mesh(coping(), 'Stone arches'),
       this.lamps.mesh(foyerLight(), 'Marquee lamps'));
     return { group, glass };
@@ -61,7 +63,7 @@ export class Granby {
     const face = { ...frame, panel, put, id, top, w, front };
     const metro = id === METRO, james = id === JAMES;
     const civic = id === ROPER;
-    const brick = id === THEATER ? lintel : james ? masonry[3] : metro ? masonry[0]
+    const brick = james ? masonry[3] : metro ? masonry[0]
       : civic ? masonry[4] : masonry[id % masonry.length];
     put(this.brick, brickPanel(w, top, brick), w / 2, top / 2, 0.026);
 
@@ -81,18 +83,18 @@ export class Granby {
       }
       return true;
     }
-    const base = id === THEATER ? 4.6 : james || civic ? 4.8 : 4.05;
-    const floors = james ? 8 : metro ? 4 : id === THEATER ? 1 : Math.max(1, Math.round((top - base - 0.7) / 3.65));
-    const n = id === THEATER ? 3 : Math.max(2, Math.round(w / (metro ? 5.7 : civic ? 4.1 : james ? 3 : 3.3)));
+    const base = james || civic ? 4.8 : 4.05;
+    const floors = james ? 8 : metro ? 4 : Math.max(1, Math.round((top - base - 0.7) / 3.65));
+    const n = Math.max(2, Math.round(w / (metro ? 5.7 : civic ? 4.1 : james ? 3 : 3.3)));
     const pitch = w / n, dy = (top - base - 0.72) / floors;
-    const frameColor = metro || civic || id === THEATER || id % 5 === 0 ? lintel : id % 2 ? slate : lancet;
+    const frameColor = metro || civic || id % 5 === 0 ? lintel : id % 2 ? slate : lancet;
     this.shops(face, base, frameColor);
     band(0, w, base - 0.18, base, 0.29, cornice);
     band(0, w, base, base + 0.16, 0.42, lintel);
 
     for (let j = 0; j < n; j++) {
       const t = (j + 0.5) * pitch;
-      if (metro || civic || id === THEATER) {
+      if (metro || civic) {
         const a = j * pitch;
         const color = metro ? brick : lintel;
         band(a, a + 0.46, base, top - 0.55, 0.33, color);
@@ -102,7 +104,7 @@ export class Granby {
       for (let k = 0; k < floors; k++) {
         const y = base + k * dy;
         const arch = k === floors - 1 && !metro && !james && (id % 3 === 0 || id === ROPER);
-        const wide = metro || civic || id === THEATER;
+        const wide = metro || civic;
         const half = Math.min(pitch * (wide ? 0.36 : 0.263), james ? 0.78 : 1.92);
         const cx = t + (wide ? 0.12 : 0);
         const sill = y + (metro ? 0.43 : 0.68);
@@ -112,15 +114,13 @@ export class Granby {
         const out = metro ? 0.16 : 0.09;
         panel(l - 0.11, r + 0.11, sill - 0.09, head + 0.1, recess, out);
         panel(l, r, sill, head, k % 3 ? recess : windows[2], out + 0.025, (j + k) % 4 ? shade : sky);
-        const count = id === THEATER ? 6 : wide ? 3 : 2;
+        const count = wide ? 3 : 2;
         for (let m = 1; m < count; m++) {
           const bar = l + (r - l) * m / count;
           panel(bar - 0.037, bar + 0.037, sill, head, frameColor, out + 0.052);
         }
-        for (let m = 1; m < (id === THEATER ? 4 : 2); m++) {
-          const bar = sill + (head - sill) * m / (id === THEATER ? 4 : 2);
-          panel(l, r, bar, bar + 0.072, frameColor, out + 0.06);
-        }
+        const transom = (sill + head) / 2;
+        panel(l, r, transom, transom + 0.072, frameColor, out + 0.06);
         band(l - 0.2, r + 0.2, sill - 0.19, sill, 0.35, lintel);
         if (arch) {
           const fan = new THREE.CircleGeometry(half, 16, 0, Math.PI).scale(1, 0.69 / half, 1);
@@ -138,7 +138,7 @@ export class Granby {
         }
       }
     }
-    if (metro || civic || id === THEATER) {
+    if (metro || civic) {
       band(w - 0.32, w, base, top - 0.55, 0.33, metro ? brick : lintel);
     }
     if (james || metro) {
@@ -168,9 +168,9 @@ export class Granby {
         }
       }
     }
-    this.crown(face, brick, james || civic || id === THEATER);
+    this.crown(face, brick, james || civic);
     if (james && w > 10) this.hotelCrown(face, i);
-    if (id === THEATER || (id === ROPER && i === 1)) this.marquee(face);
+    if (id === ROPER && i === 1) this.marquee(face);
     return true;
   }
 
@@ -197,7 +197,7 @@ export class Granby {
   }
 
   shops({ point, panel, band, put, w, id, front }, base, frame) {
-    const theater = id === THEATER || id === ROPER;
+    const theater = id === ROPER;
     const shops = theater ? 3 : Math.max(1, Math.round(w / (front ? 8.5 : 10)));
     const span = w / shops;
     const hood = Math.min(3.13, base - 0.98);
@@ -279,17 +279,11 @@ export class Granby {
     }
   }
 
-  marquee({ id, point, put, w, band }) {
-    const center = w / 2, granby = id === THEATER;
-    // The Granby canopy comes to a rounded prow over the doors. Roper's
-    // has a straight front with a swept crest. Both faces are unlettered.
+  marquee({ point, put, w }) {
+    const center = w / 2;
     const layer = (base, top, extra, tone) => {
       const half = 4.14 + extra;
       const outline = [[-half, 2.45 + extra]];
-      if (granby) for (let i = -3; i <= 3; i++) {
-        const theta = i * 0.21;
-        outline.push([Math.sin(theta), 2.78 + Math.cos(theta) + extra]);
-      }
       outline.push([half, 2.45 + extra], [half, 0], [-half, 0]);
       this.mass.block(outline.map(([t, d]) => point(t + center, d)), { base, top, tone, edges: false, soffit: true });
     };
@@ -301,18 +295,7 @@ export class Granby {
     for (let j = -6; j <= 6; j++) {
       for (const d of [0.7, 1.84]) put(this.lamps, new THREE.SphereGeometry(0.092, 8, 4), center + j * 0.6, 3.32, d);
     }
-    if (granby) {
-      // The paired roundels flank a solid wall above the entrance.
-      band(center - 2.4, center + 2.4, 4.87, 9.38, 0.24, cornice);
-      put(this.stone, new THREE.RingGeometry(1.22, 1.38, 24, 1, 0, Math.PI), center, 7.32, 0.28);
-      for (const side of [-1, 1]) {
-        const x = center + side * 2;
-        put(this.stone, new THREE.TorusGeometry(0.45, 0.098, 6, 24), x, 8.32, 0.35);
-        band(x - 0.41, x + 0.41, 7.94, 8.7, 0.29, slate);
-      }
-    } else {
-      const crest = new THREE.CircleGeometry(3.65, 32, 0, Math.PI).scale(1, 0.26, 1);
-      put(this.stone, crest, center, 4.56, 2.61);
-    }
+    const crest = new THREE.CircleGeometry(3.65, 32, 0, Math.PI).scale(1, 0.26, 1);
+    put(this.stone, crest, center, 4.56, 2.61);
   }
 }

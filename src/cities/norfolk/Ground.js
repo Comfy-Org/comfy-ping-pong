@@ -31,6 +31,7 @@ import { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/B
 import { addEastBrambleton, eastCorner } from './landmarks/EastBrambleton.js';
 import { Brambleton, brambletonGround } from './landmarks/Brambleton.js';
 import { addGranbyApproach, northStudios } from './landmarks/GranbyApproach.js';
+import { addGranbyRow } from './landmarks/GranbyRow.js';
 import { Granby } from './landmarks/Granby.js';
 import { buildScopeArena } from './landmarks/ScopeArena.js';
 import { buildChryslerHall } from './landmarks/ChryslerHall.js';
@@ -353,6 +354,7 @@ export class Ground {
       }
       const street = addBoush(mass, b, streetBrick) || addMonticello(mass, b, streetBrick) ||
         addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick) || addGranbyApproach(granby, b) ||
+        addGranbyRow(granby, b) ||
         addEastBrambleton(mass, b, streetBrick) || addBoulevard(mass, b, streetBrick);
       if (street || (b.top > 6 && !b.base && b.kind !== 'roof' && Math.abs(b.box.minX) < 235 && Math.abs(b.box.minZ) < 300)) {
         for (let i = 0; i < b.ring.length; i++) {

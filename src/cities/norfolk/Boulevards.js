@@ -90,8 +90,11 @@ function mark(seg, junctions, white, yellow) {
     }
   };
   // The west edge beside the Green follows the sidewalk cutbacks.
-  if (road.id !== 1585467992) line(white, -half + 0.32, 0.14);
-  line(road.oneWay ? yellow : white, half - 0.32, 0.14);
+  // On the Granby theatre block the granite gutter is the lane edge.
+  if (road.id !== 1217201552 || seg.z > 227.1 || seg.z < 118) {
+    if (road.id !== 1585467992) line(white, -half + 0.32, 0.14);
+    line(road.oneWay ? yellow : white, half - 0.32, 0.14);
+  }
   if (road.id === 555199920 && seg.z > 50) line(white, 0, 0.16, true);
   if (gaining) {
     for (const side of [-1, 1]) line(white, side * road.width / 4, 0.16, true, true);
