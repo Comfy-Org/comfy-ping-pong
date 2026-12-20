@@ -19,64 +19,94 @@ export function curtain({ band, panel }, l, r, base, top, cols, rows, depth) {
   }
 }
 
-// The hotel extends beyond the western border. Keep its mapped mass
-// and work only on the Boush end and the in-bounds lengths of the two
-// long walls. The upper glass band runs behind the wide eaves.
+// The long hotel walls have six floors of punched openings below two
+// glass levels. Stop the Brambleton elevation just inside the map edge.
 export function residenceInn(mass, bricks, { ring, top }) {
   const front = face(mass, ring[0], ring[1]);
-  for (const f of [face(mass, front.point(4.6), ring[1]), face(mass, ring[8], ring[9])]) {
-    const { length: w, band, point } = f;
-    brickFace(bricks, point(0), point(w), top - 7.16, masonry[1]);
-    const pitch = w / 6;
-    for (let j = 0; j < 6; j++) {
-      const l = pitch * j, r = l + pitch;
-      const bay = j === 1 || j === 4;
-      shopWindows(f, (l + r) / 2, pitch - 0.66, j === 4);
-      band(l, l + 0.41, 0, 4.47, 0.2, precast);
-      if (bay) {
-        curtain(f, l + 0.52, r - 0.52, 4.47, top - 7.16, 4, 12, 0.46);
-        for (const x of [l, r - 0.52]) band(x, x + 0.52, 4.47, top - 7.16, 0.7, precast);
-      } else {
-        for (let k = 0; k < 6; k++) {
-          const y = 5.27 + k * 3.52;
-          for (const t of [0.25, 0.75]) windowBay(f, l + t * pitch, 2.73, y, 2.23, j + k);
+  const lobby = 4.8, sill = top - 7.1;
+  const brick = masonry[0];
+  const wing = (f, from, to, entry) => {
+    const { point, band, panel } = f;
+    const pitch = (to - from) / 4;
+    band(from, to, 0, lobby, 0.035, slate);
+    for (let j = 0; j < 4; j++) {
+      const l = from + j * pitch, r = l + pitch, bay = l + pitch * 0.34;
+      shopWindows(f, l + pitch / 2, pitch - 0.64, j === entry);
+      band(l, l + 0.6, 0, lobby, 0.15, brick);
+      // Glazing runs continuously behind the projecting masonry bays.
+      curtain(f, l, bay, lobby, sill, 3, 12, 0.1);
+      band(bay, r, lobby, sill, 0.69, brick, -0.12);
+      brickFace(bricks, point(bay, 0.69), point(r, 0.69), sill, brick, lobby);
+      for (let k = 0; k < 6; k++) {
+        const y = lobby + (sill - lobby) * k / 6 + 0.71;
+        for (const t of [0.27, 0.73]) {
+          const x = bay + (r - bay) * t, half = (r - bay) * 0.193;
+          panel(x - half, x + half, y, y + 1.92, bronze, 0.73);
+          for (const side of [-1, 1]) {
+            const a = x + side * half * 0.5;
+            panel(a - half * 0.44, a + half * 0.44, y + 0.085, y + 1.82,
+              recess, 0.751, FRONTAGE.hotelGlass[(j + k + side + 1) % 4]);
+          }
+          panel(x - half, x + half, y + 0.57, y + 0.66, bronze, 0.77);
         }
       }
-      curtain(f, l, r, top - 7.16, top - 0.47, 5, 5, bay ? 0.48 : 0.16);
-      band(l, l + 0.42, top - 7.16, top - 0.33, 0.58, bronze);
+      curtain(f, l, r, sill, top - 0.56, 6, 6, 0.74);
+      band(l, l + 0.28, sill, top - 0.43, 1.15, slate, 0.64);
     }
-    band(0, w, 3.92, 4.47, 0.76, precast);
-    band(0, w, top - 0.47, top + 0.12, 1.27, lintel, -0.45);
-    band(0, w, top + 0.12, top + 0.31, 1.33, bronze, -0.58);
+    band(from, to, 3.86, 4.31, 0.32, bronze);
+    band(from, to, 4.31, lobby, 1.13, silver);
+    band(from, to, sill - 0.19, sill, 0.91, bronze);
+    band(from, to, top - 0.56, top - 0.38, 1.49, bronze, -0.32);
+    band(from, to, top - 0.38, top + 0.16, 1.55, lintel, -0.46);
+    band(from, to, top + 0.16, top + 0.29, 1.62, slate, -0.54);
+  };
+  const w = front.length;
+  wing(front, 4.6, w - 6.2, 3);
+  const york = face(mass, ring[8], ring[9]);
+  wing(york, 0, york.length, 2);
+
+  // The broad brick blade and its narrow glazed slot stand above the
+  // main cornice. A curved canopy sweeps back to the lobby on the left.
+  front.band(w - 6.2, w, lobby, top + 2.18, 0.95, brick, -1.45);
+  front.band(w - 6.2, w, 0, lobby, 0.15, brick);
+  brickFace(bricks, front.point(w - 6.2, 0.95), front.point(w, 0.95), top + 2.18, brick, lobby);
+  curtain(front, w - 5.64, w - 4.1, lobby, top + 0.31, 2, 16, 1.01);
+  front.band(w - 6.32, w + 0.12, top + 2.18, top + 2.39, 1.07, bronze, -1.52);
+  const canopy = [[w - 17, 0]];
+  for (let i = 0; i <= 20; i++) {
+    const a = Math.PI * i / 20;
+    canopy.push([w - 10.8 - 6.2 * Math.cos(a), 0.56 + 3.18 * Math.sin(a)]);
   }
-  // The stepped return carries a tall glazed lantern above the roof.
+  canopy.push([w - 4.6, 0]);
+  for (const [base, high, tone] of [[3.72, 3.86, bronze], [3.86, 4.29, silver]]) {
+    mass.block(canopy.map(([x, d]) => front.point(x, d)), { base, top: high, tone, soffit: true });
+  }
+
+  // The stair core shields most of the short end. Return the two tall
+  // strips of glass around it and carry them up into the roof lantern.
   for (let i = 1; i < 8; i++) {
-    const f = face(mass, ring[i], ring[i + 1]), w = f.length;
-    const high = i < 5 ? top + 1.54 : top + 0.5;
-    f.band(0, w, 0, high, 0.074, precast, -0.31);
-    if (i === 3 || i === 7 || i === 2) curtain(f, 0.18, w - 0.18, 4.42, high - 0.45, 3, 16, 0.34);
-    if (w > 3 && i !== 5) {
-      curtain(f, 0.21, w - 0.21, 0.53, 3.86, 3, 2, 0.13);
-      f.band(0, w, 3.86, 4.41, 0.46, cornice);
-    }
+    const f = face(mass, ring[i], ring[i + 1]);
+    f.band(0, f.length, 0, top + 0.46, 0.06, i === 1 ? brick : precast, -0.54);
     if (i === 5) {
-      shopWindows(f, w / 2, w - 0.9, true);
-      f.band(-0.28, w + 0.28, 3.75, 4.23, 2.18, bronze);
-      brickFace(bricks, f.point(0, 0.08), f.point(w, 0.08), top - 5, masonry[1], 4.23);
-      for (let k = 0; k < 6; k++) {
-        windowBay(f, w / 2, 4.81, 5.3 + k * 3.65, 2.36, k, 0.13, 4);
+      f.band(0, f.length, 0, 0.59, 0.13, cornice);
+      for (let j = 1; j < 9; j++) {
+        const h = j * top / 9;
+        f.panel(0, f.length, h, h + 0.045, cornice, 0.083);
       }
+    } else if (f.length > 2) {
+      curtain(f, 0.1, f.length - 0.1, 0.35, top + 0.32, 4, 18, 0.18);
     }
-    f.band(-0.09, w + 0.09, high - 0.37, high, 0.4, cornice, -0.38);
+    f.band(-0.12, f.length + 0.12, top + 0.3, top + 0.59, 0.44, lintel, -0.62);
   }
   const end = face(mass, ring[5], ring[6]);
-  const tower = end.rect(0.62, end.length - 0.62, 0.61, -6.82);
-  mass.block(tower, { base: top - 5.14, top: top + 4.29, tone: bronze, soffit: true });
+  const tower = end.rect(-0.27, end.length + 0.27, 0.37, -7.36);
+  mass.block(tower, { base: top - 5.62, top: top + 3.25, tone: slate, soffit: true });
   around(mass, tower, (f) => {
-    curtain(f, 0.32, f.length - 0.32, top - 4.98, top + 4.25, 4, 7, 0.12);
-    f.band(-0.78, f.length + 0.78, top + 4.24, top + 4.6, 0.8, lintel, -0.46);
+    curtain(f, 0.06, f.length - 0.06, top - 5.54, top + 3.23, 6, 7, 0.12);
   });
-  end.band(-0.26, end.length + 0.26, top + 4.6, top + 4.79, 1.48, bronze, -7.73);
+  for (const [y, h, d, tone] of [[3.23, 3.48, 1.78, bronze], [3.48, 3.89, 2, lintel], [3.89, 4, 2.08, slate]]) {
+    end.band(-d, end.length + d, top + y, top + h, d, tone, -7 - d);
+  }
   front.band(12, 43, top, top + 1.23, -6.42, roofs[1], -13.81);
   front.band(11.75, 43.25, top + 1.23, top + 1.43, -6.16, silver, -14.07);
 }

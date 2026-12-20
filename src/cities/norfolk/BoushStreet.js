@@ -143,19 +143,32 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass }) {
     const bank = banks[sign > 0 ? 0 : 1];
     for (const at of left) bank.push(at(0.16));
     // Keep the outer lip below the walk at both sets of crossings.
-    const spans = sign > 0 ? [[58, 109], [135, 161]] : [[51, 97], [125, 160]];
+    const spans = sign > 0
+      ? [[21, 41], [58, 109], [135, 161]]
+      : [[7, 12], [20, 30], [51, 97], [125, 160]];
     for (const [start, end] of spans) {
       const run = right.filter(at => at(0)[1] >= start && at(0)[1] <= end);
       if (run.length < 2) continue;
       const strip = (a, b) => [...run.map(at => at(a)), ...run.map(at => at(b)).reverse()];
       kerbs.shape(strip(-0.14, 0.57));
+      if (sign > 0 && end < 45) grass.shape(strip(0.52, 3.76));
       mass.block(strip(0, 0.34), { top: 0.11, tone: FRONTAGE.cornice, roof: FRONTAGE.lintel, edges: false });
     }
   }
   const section = medianSection(...banks);
+  const divider = medianIsland(16.6, 43.6, section, grass, kerbs, mass);
+  // Carry the asphalt around the rounded ends of the narrow divider.
+  // Fill only the space outside the gutter so the grass stays visible.
+  for (const [i, bank] of divider.entries()) {
+    const side = i ? 1 : -1;
+    for (const tip of [bank.slice(0, 7), bank.slice(-7)]) {
+      const outside = tip.map(([, z]) => [section(z, 1)[i][0] + side * 0.45, z]);
+      asphalt.shape([...tip, ...outside.reverse()]);
+    }
+  }
   medianIsland(55, 103.9, section, grass, kerbs, mass);
   // Pave the ends between the two carriageways through the crossings.
-  for (const [start, end] of [[45, 55], [103.9, 129]]) {
+  for (const [start, end] of [[9, 16.6], [43.6, 55], [103.9, 129]]) {
     const a = [], b = [];
     for (let i = 0; i <= 16; i++) {
       const z = start + (end - start) * i / 16;
@@ -167,9 +180,14 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass }) {
     asphalt.shape([...a, ...b.reverse()]);
   }
 
-  // Bute cuts diagonally across the bend. The return on each corner
-  // is tangent to the two gutters, with flush stone at the crossings.
+  // Tangent returns on York and Bute. Keep the curved gutter flush
+  // where it meets a sidewalk or a diagonal crossing.
   for (const [a, corner, b] of [
+    [[-366.8, 14], [-366.9, 10.38], [-372.3, 12.6]],
+    [[-346.8, 7.2], [-348.97, 2.63], [-344.2, 0.55]],
+    [[-353.9, 40.7], [-350.66, 47.41], [-357.3, 47.94]],
+    [[-336.4, 28.9], [-331.96, 38.55], [-324.5, 35.6]],
+    [[-326.3, 51.9], [-328.6, 45.08], [-322.5, 42.6]],
     [[-323.4, 109.3], [-321.55, 114.53], [-326.5, 116.9]],
     [[-306.7, 100.5], [-304.33, 106.17], [-299.4, 103.8]],
     [[-317, 127.1], [-318.1, 121.1], [-323.3, 123.7]],
@@ -184,6 +202,19 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass }) {
       layer.shape([corner, ...bend]);
     }
   }
+
+  // The hotel forecourt between Brambleton and York. Break the long
+  // planted strip at the lobby canopy and return it around the stair.
+  brick.shape([[-428, 39.6], [-367, 10], [-350, 47.8], [-414, 76], [-419, 67], [-369, 42],
+    [-386, 30.6], [-428, 52.2]]);
+  grass.shape([[-428, 43], [-399.4, 30.6], [-397.5, 34.9], [-428, 50.1]]);
+  grass.shape([[-390.5, 26.7], [-375.3, 20.1], [-373, 25.1], [-386.5, 31.8], [-388, 31.6]]);
+  grass.shape([[-372.4, 26.6], [-366, 40.9], [-368.8, 42.2], [-376.1, 30], [-376, 28.4]]);
+  // Brick shoulders frame the walk along the York shop windows.
+  // Leave the service lane behind it open.
+  brick.shape([[-349.1, 1.9], [-341, -1.7], [-335.2, 10.7], [-342.7, 14.1]]);
+  brick.shape([[-342.7, 19.2], [-337.2, 16.5], [-329.1, 31.2],
+    [-286.4, 14.5], [-284.3, 20.3], [-331.3, 39.6]]);
 
   // Brick aprons reach from the stone kerbs to the two lift entrances,
   // around the exchange, and under the projecting corner of 450 Boush.
@@ -232,6 +263,9 @@ function exchangeGround(roads, { brick, grass, walks, kerbs, asphalt, mass }) {
       mass.loft(strip(0), strip(0.038), 0, 0.114, FRONTAGE.cornice, { cap: true });
     }
   }
+  // On the hotel side the sidewalk turns in to the kerb west of
+  // the garage. Keep the raised section east of that bend.
+  rim(20600544, 'right', -409, -373);
   rim(400685088, 'left', -323, -257.5);
   rim(400685088, 'right', -323, -282);
   rim(400685088, 'right', -274, -255);

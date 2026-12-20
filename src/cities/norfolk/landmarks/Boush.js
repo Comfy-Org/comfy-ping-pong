@@ -7,7 +7,7 @@ import { edgeApartments } from './EdgeApartments.js';
 import { face, around, brickFace, brickBlock, windowBay, storefront, balcony } from './StreetFront.js';
 import { brickPanel } from './parts.js';
 
-const { lintel, cornice, precast, masonry, windows, sky, recess, slate, silver, roofs, patina } = FRONTAGE;
+const { lintel, cornice, precast, masonry, windows, officeGlass, sky, recess, slate, silver, roofs, patina } = FRONTAGE;
 
 // A sloping metal skirt with projecting, individually capped dormers.
 // Local +Z is the street, so the crown recedes towards the flat deck.
@@ -131,11 +131,77 @@ function apartments(mass, bricks, { ring, top }) {
   });
 }
 
-// The V-shaped Wainwright and the smaller slab at 142 W York both
-// have nine storeys. Carry the piers through the Wainwright's stone
-// attic, and turn the cornice continuously around the red York block.
-function tower(mass, bricks, { ring, top }, wainwright) {
-  const tone = wainwright ? masonry[3] : masonry[0];
+// 142 West York. The short elevation groups its windows 2–3–2.
+// Alternating singles and pairs run down York above a stone arcade.
+function yorkApartments(mass, bricks, { ring, top }) {
+  const base = 5.18, pitch = (top - base - 0.94) / 8;
+  // The two east edges are separated by a short jog at the annex.
+  mass.block(ring, { top, tone: masonry[3], roof: roofs[1] });
+  around(mass, ring, (f, i) => {
+    const { band, panel, point, length: w } = f;
+    if (i === 1) return;
+    const long = w > 25, bays = long ? 9 : 3;
+    const span = (w - 0.6) / bays;
+    brickFace(bricks, point(0), point(w), top - 0.91, masonry[3], base);
+    // Deep stone jambs frame the dark, transomed shop windows.
+    band(0, w, 0, base, 0.04, recess);
+    for (let j = 0; j <= bays; j++) {
+      const x = 0.3 + j * span;
+      band(x - 0.31, x + 0.31, 0, base, 0.22, precast);
+      if (j === bays) break;
+      const door = i === 2 && j === 4;
+      const left = x + 0.31, right = x + span - 0.31;
+      const panes = door ? 4 : 3;
+      for (let k = 0; k < panes; k++) {
+        const a = left + k * (right - left) / panes;
+        const b = a + (right - left) / panes;
+        const bottom = door && (k === 1 || k === 2) ? 0.08 : 0.48;
+        panel(a + 0.045, b - 0.045, bottom, 3.27, FRONTAGE.tires, 0.078, windows[2]);
+        panel(a + 0.045, b - 0.045, 3.45, 4.19, recess, 0.078, windows[1]);
+      }
+      if (!door) band(left, right, 0, 0.41, 0.16, precast);
+      else {
+        band(left - 0.36, right + 0.36, 3.19, 3.36, 2.35, slate);
+        band(left - 0.39, right + 0.39, 3.36, 3.52, 2.39, lintel);
+      }
+      const group = long ? (j % 2 ? [-0.75, 0.75] : [0]) :
+        (j === 1 ? [-1.61, 0, 1.61] : [-0.88, 0.88]);
+      for (const shift of group) {
+        const mid = x + span / 2 + shift;
+        const half = group.length === 3 && shift ? 0.41 : group.length === 2 ? 0.55 : 0.68;
+        const l = mid - half, r = mid + half;
+        for (let k = 0; k < 8; k++) {
+          const y = base + k * pitch + 0.48;
+          const light = officeGlass[(j * 5 + k + i) % 3];
+          panel(l, r, y, y + 2.31, FRONTAGE.tires, 0.037);
+          panel(l + 0.07, r - 0.07, y + 0.075, y + 1.25, recess, 0.058, light);
+          panel(l + 0.07, r - 0.07, y + 1.34, y + 2.23, windows[2], 0.058, k > 5 ? sky : light);
+          band(l - 0.07, r + 0.07, y - 0.1, y, 0.135, cornice);
+        }
+      }
+    }
+    band(-0.2, w + 0.2, 4.19, base, 0.24, precast);
+    band(-0.37, w + 0.37, base - 0.24, base, 0.41, lintel);
+    const belt = base + 6 * pitch;
+    band(-0.18, w + 0.18, belt - 0.23, belt + 0.02, 0.21, precast);
+    band(-0.36, w + 0.36, belt, belt + 0.14, 0.39, lintel);
+    band(-0.19, w + 0.19, top - 0.99, top - 0.31, 0.21, precast);
+    band(-0.34, w + 0.34, top - 0.34, top + 0.08, 0.36, cornice, -0.34);
+    for (let j = 0; j < bays * 6; j++) {
+      const x = w * (j + 0.5) / (bays * 6);
+      band(x - 0.11, x + 0.11, top - 0.29, top + 0.12, 0.55, lintel, 0.31);
+    }
+    band(-0.59, w + 0.59, top + 0.08, top + 0.28, 0.63, lintel, -0.41);
+    band(-0.6, w + 0.6, top + 0.28, top + 0.38, 0.65, slate, -0.43);
+  });
+  const roof = face(mass, ring[2], ring[3]);
+  roof.band(4, 14, top, top + 1.82, -5, roofs[0], -11);
+  roof.band(3.8, 14.2, top + 1.82, top + 2, -4.8, slate, -11.2);
+}
+
+// Carry the piers through the Wainwright's stone attic.
+function wainwright(mass, bricks, { ring, top }) {
+  const tone = masonry[3];
   const base = 5.1, floor = (top - base - 1.15) / 8;
   brickBlock(mass, bricks, ring, top, tone);
   around(mass, ring, (f, i) => {
@@ -147,32 +213,29 @@ function tower(mass, bricks, { ring, top }, wainwright) {
     band(0, w, top - 1.14, top - 0.64, 0.32, cornice);
     band(-0.26, w + 0.26, top - 0.64, top - 0.38, 0.65, lintel);
     band(0, w, top, top + 0.33, 0.38, lintel, -0.39);
-    const n = Math.max(1, Math.round(w / (wainwright ? 3.45 : 4.12))), pitch = (w - 0.75) / n;
+    const n = Math.max(1, Math.round(w / 3.45)), pitch = (w - 0.75) / n;
     for (let j = 0; j < n; j++) {
       const x = 0.375 + (j + 0.5) * pitch;
-      if (j === Math.floor(n / 2) && (wainwright ? i === 10 || i === 11 : i === 3 || i === 2)) {
+      if (j === Math.floor(n / 2) && (i === 10 || i === 11)) {
         storefront(f, x, pitch - 0.34, true, slate);
       } else windowBay(f, x, pitch - 0.92, 0.96, 3.08, j);
       const l = x - pitch / 2;
-      if (wainwright) {
-        const raised = j % 3 === 0 || j === n - 1;
-        const h = raised ? top + 1.32 : top - 1.15;
-        band(l - 0.23, l + 0.23, base, h, 0.49, precast, -0.27);
-        if (raised) {
-          band(l - 0.39, l + 0.39, h - 1.3, h, 0.56, lintel, -0.3);
-          mass.loft(f.rect(l - 0.4, l + 0.4, 0.6, -0.34), f.rect(l - 0.08, l + 0.08, 0.27, 0.04),
-            h, h + 0.79, cornice, { cap: true });
-        }
+      const raised = j % 3 === 0 || j === n - 1;
+      const h = raised ? top + 1.32 : top - 1.15;
+      band(l - 0.23, l + 0.23, base, h, 0.49, precast, -0.27);
+      if (raised) {
+        band(l - 0.39, l + 0.39, h - 1.3, h, 0.56, lintel, -0.3);
+        mass.loft(f.rect(l - 0.4, l + 0.4, 0.6, -0.34), f.rect(l - 0.08, l + 0.08, 0.27, 0.04),
+          h, h + 0.79, cornice, { cap: true });
       }
       for (let k = 0; k < 8; k++) {
         const y = base + k * floor;
         windowBay(f, x, pitch - 1.12, y + 0.54, 2.28, j + 11 * k);
-        if (wainwright || k === 7) panel(l + 0.35, l + pitch - 0.35, y + 2.82, y + 3.09, lintel, 0.12);
+        panel(l + 0.35, l + pitch - 0.35, y + 2.82, y + 3.09, lintel, 0.12);
       }
     }
   });
-  const i = wainwright ? 10 : 2;
-  const f = face(mass, ring[i], ring[i + 1]);
+  const f = face(mass, ring[10], ring[11]);
   const attic = f.rect(9, 23, -3.1, -10.9);
   mass.block(attic, { base: top, top: top + 2.75, tone, roof: roofs[1] });
   around(mass, attic, ({ length, band, panel }) => {
@@ -326,8 +389,8 @@ export function addBoush(mass, b, bricks) {
     case 408624605: condominiums(mass, bricks, b); break;
     case 408624623: edgeApartments(mass, bricks, b); break;
     case 408624616: apartments(mass, bricks, b); break;
-    case 407403020: tower(mass, bricks, b, true); break;
-    case 408722027: tower(mass, bricks, b, false); break;
+    case 407403020: wainwright(mass, bricks, b); break;
+    case 408722027: yorkApartments(mass, bricks, b); break;
     case 335844961: yorkGarage(mass, bricks, b); break;
     case 407401868: lowRise(mass, bricks, b, true); break;
     case 407401893: westOffices(mass, bricks, b); break;
