@@ -1,3 +1,4 @@
+import { flare } from './BoushStreet.js';
 import { Flat } from './geometry.js';
 import { WALK } from './frame.js';
 import { within } from './plan.js';
@@ -35,7 +36,9 @@ function mark(seg, junctions, white, yellow) {
   const { at, road, length, travelled } = seg;
   const half = road.width / 2;
   const lanes = road.lanes || Math.max(2, Math.round(road.width / 3.5));
+  const taper = road.name === 'Boush Street' && road.width === 5;
   const line = (flat, left, width, dash = false) => {
+    const edge = (t) => taper ? at(t, left + Math.sign(left) * flare(road.id, seg.z + t * seg.v)) : at(t, left);
     const interval = dash ? 9 : length;
     for (let t = dash ? -(travelled % interval) : 0; t < length; t += interval) {
       const start = Math.max(0, t), end = Math.min(length, t + (dash ? 3 : length));
@@ -44,9 +47,16 @@ function mark(seg, junctions, white, yellow) {
       let open = null;
       for (let j = 0; j <= count; j++) {
         const s = start + (end - start) * j / count;
-        const [x, z] = at(s, left);
+        const [x, z] = edge(s);
         if (j === count || junctions.some((r) => near(r, x, z, 1))) {
-          if (open !== null) flat.ribbon([at(open, left), [x, z]], width, false);
+          if (open !== null) {
+            const points = [edge(open)];
+            if (taper) {
+              for (let d = open + 2; d < s; d += 2) points.push(edge(d));
+            }
+            points.push([x, z]);
+            flat.ribbon(points, width, false);
+          }
           open = null;
         } else if (open === null) open = s;
       }
@@ -189,22 +199,18 @@ export function boulevards(plan, plaza) {
     const junctions = streets.filter((r) => r.road.name !== road.name && near(r, ...mid, length / 2 + road.width));
     mark(seg, junctions, white, yellow);
     if (westCharlotte) continue;
-    // The divided section of Boush has room for a paved verge
-    // and a planted centre strip. Keep the mapped walking lines intact.
+    // Pave the outer verge. BoushStreet follows both carriageways to lay the median.
     if (boush) {
       if (road.oneWay && mid[1] > 152 && mid[1] < 420) {
-        // Merge adjacent clear metres into one ribbon on each side.
-        const half = road.width / 2;
-        for (const [flat, offset, width] of [[grass, half + 1.8, 4.1], [brick, -half - 2.65, 4.9]]) {
-          let start = 0;
-          for (let t = 0; t < length; t++) {
-            const end = Math.min(t + 1, length);
-            if (!junctions.some(r => near(r, ...at((t + end) / 2, offset), 1.45))) continue;
-            if (start < t) flat.ribbon([at(start, offset), at(t, offset)], width, false);
-            start = end;
-          }
-          if (start < length) flat.ribbon([at(start, offset), at(length, offset)], width, false);
+        const offset = -road.width / 2 - 2.65;
+        let start = 0;
+        for (let t = 0; t < length; t++) {
+          const end = Math.min(t + 1, length);
+          if (!junctions.some(r => near(r, ...at((t + end) / 2, offset), 1.45))) continue;
+          if (start < t) brick.ribbon([at(start, offset), at(t, offset)], 4.9, false);
+          start = end;
         }
+        if (start < length) brick.ribbon([at(start, offset), at(length, offset)], 4.9, false);
       }
       continue;
     }

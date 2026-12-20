@@ -4,6 +4,7 @@ import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
+import { boushStreet } from './BoushStreet.js';
 import { boulevards } from './Boulevards.js';
 import { Shadows } from './Shadows.js';
 import { Flat, Massing } from './geometry.js';
@@ -15,6 +16,7 @@ import { buildPavilion } from './landmarks/PerryPavilion.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { addDowntown } from './landmarks/Downtown.js';
 import { greenFront, greenPaving } from './landmarks/MacArthur.js';
+import { northOffices, residenceInn } from './landmarks/BoushGateway.js';
 import { addBoush } from './landmarks/Boush.js';
 import { addSkyline } from './landmarks/Skyline.js';
 import { addFrontage, distantFront, facesPlaza, supportRoof, wallTones } from './landmarks/Frontage.js';
@@ -126,9 +128,10 @@ export class Ground {
     this._land();
     await breathe();
     const shadows = new Shadows();
-    this._streets(shadows);
+    const mass = new Massing();
+    this._streets(shadows, mass);
     await breathe();
-    this._buildings(shadows);
+    this._buildings(shadows, mass);
     await breathe();
     this._landmarks(shadows);
     await breathe();
@@ -265,7 +268,7 @@ export class Ground {
   }
 
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
-  _streets(shadows) {
+  _streets(shadows, mass) {
     const kerbs = new Flat();
     const roadway = new Flat();
     for (const r of plan.roads) {
@@ -282,6 +285,7 @@ export class Ground {
     this.group.add(seats.group);
     this.colliders.push(...seats.colliders);
     monticelloMedian(avenues, kerbs, roadway);
+    boushStreet(plan.roads, avenues, kerbs, roadway, mass);
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
     this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays');
@@ -302,8 +306,7 @@ export class Ground {
   }
 
   /** Every footprint but the two landmarks', drawn up to its height: one mesh, and its outlines over it. */
-  _buildings(shadows) {
-    const mass = new Massing();
+  _buildings(shadows, mass) {
     const granby = new Granby(mass);
     const streetBrick = new Parts();
     const brambleton = new Brambleton(mass);
@@ -341,7 +344,13 @@ export class Ground {
       } else if (distant) distantFront(mass, b);
       if (b.id === 407973485) garageDeck(mass, b.top);
       if (b.kind === 'roof' && b.id === 407403274) this.colliders.push(...supportRoof(mass, b.ring, base));
-      if (b.id === 407402658) {
+      if (b.id === 407402930) {
+        residenceInn(mass, streetBrick, b);
+        addFrontage(mass, b, granby, b.ring.length, 9);
+      } else if (b.id === 407403094) {
+        northOffices(mass, streetBrick, b);
+        addFrontage(mass, b, granby, b.ring.length, 6);
+      } else if (b.id === 407402658) {
         addFrontage(mass, b, granby, 25);
         greenFront(mass, streetBrick, b);
       } else if (nearby) addFrontage(mass, b, granby);
