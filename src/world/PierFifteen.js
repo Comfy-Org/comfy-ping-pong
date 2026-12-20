@@ -141,10 +141,54 @@ function portalPier(batch,w,m,x){
   w.panel(m.sash,x-.48,x+.48,2.04,2.57,.51);
 }
 
+// Four window finishes in one atlas. The Port photograph shows a blue
+// display between dark optical exhibits and pale light through the returns.
+// These are original, unlettered light studies, painted behind the steel.
+const windowTiles=['clear','prism','blue','frost'];
+function windowFinishes(){
+  const canvas=document.createElement('canvas');
+  canvas.width=1024;canvas.height=384;
+  const ctx=canvas.getContext('2d');
+  for(const [index,kind] of windowTiles.entries()){
+    ctx.save();
+    ctx.translate(index*256,0);
+    ctx.beginPath();ctx.rect(0,0,256,384);ctx.clip();
+    const wash=ctx.createLinearGradient(0,0,0,384);
+    wash.addColorStop(0,'rgba(6,11,22,.88)');
+    wash.addColorStop(.24,'rgba(15,26,33,.25)');
+    wash.addColorStop(.86,kind==='frost'?'rgba(152,167,162,.53)':'rgba(116,125,121,.28)');
+    wash.addColorStop(1,'rgba(29,39,44,.44)');
+    ctx.fillStyle=wash;ctx.fillRect(0,0,256,384);
+    if(kind==='prism' || kind==='blue'){
+      ctx.fillStyle=kind==='blue'?'rgba(9,73,136,.79)':'rgba(12,11,26,.85)';
+      ctx.fillRect(0,76,256,231);
+      const glow=ctx.createRadialGradient(130,170,6,130,170,118);
+      glow.addColorStop(0,kind==='blue'?'#3095c2':'#332040');
+      glow.addColorStop(1,'transparent');
+      ctx.fillStyle=glow;ctx.fillRect(0,76,256,231);
+      ctx.lineWidth=1.45;
+      for(let i=0;i<38;i++){
+        const t=i/37;
+        ctx.strokeStyle=kind==='blue'?'rgba(117,206,239,.22)':`hsla(${196+202*t},62%,60%,.46)`;
+        ctx.beginPath();
+        ctx.ellipse(128,166,70-29*t,17+60*t,Math.PI*t,0,Math.PI*2);
+        ctx.stroke();
+      }
+    }
+    const shade=ctx.createLinearGradient(0,0,256,0);
+    for(const [x,alpha] of [[0,.81],[.11,0],[.89,0],[1,.81]])shade.addColorStop(x,`rgba(6,10,16,${alpha})`);
+    ctx.fillStyle=shade;ctx.fillRect(0,0,256,384);
+    ctx.restore();
+  }
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+  return map;
+}
+
 function renderBulkhead(batch,wall,parent,m,buildings,project){
   const glass=new CurtainWallGlazing(buildings.filter(b=>!b.part && b.p.length).filter(b=>{
     const [u,v]=pierCoordinates(...project(b.p[0]));return v<0 && Math.hypot(u-center[0],v)<190;
-  }).map(b=>reflectionBox(b.p.map(project),b.h)),{steelSash:true});
+  }).map(b=>reflectionBox(b.p.map(project),b.h)),{steelSash:true,backingMap:windowFinishes()});
   const front=wall(xy(center),xy([center[0]+1,center[1]]));
   // Reuse the painted-plaster finish on this bulkhead alone. Its fine grain
   // and soft base course are scaled to the wing elevation.
@@ -156,47 +200,54 @@ function renderBulkhead(batch,wall,parent,m,buildings,project){
   plaster.userData={wallTiling:true};
   const bevel=m.trim.clone();bevel.color.set('#bbbcb8');
   m={...m,stucco:plaster,bevel};
-  // Build the wall around each opening. The return faces give the sash depth
-  // when viewed obliquely from the south sidewalk.
-  function windowRow(w,openings,lo,hi,bars){
+  // The district survey gives 25 lights below and nine above. Keep the
+  // glass cell boundaries under the steel, including the heavier cross rail.
+  // Frame widths, reveal depths and sill profiles are photographic estimates.
+  const lowerRow={lo:1.02,hi:4.05,count:3,bars:5,step:.238,span:.182};
+  const upperRow={lo:5.30,hi:7.28,count:4,bars:3,step:.184,span:.126};
+  function windowRow(w,bays,row){
+    const {lo,hi,count,bars,step,span}=row;
+    const pitch=w.length/bays, spacing=pitch*step, width=pitch*span;
+    const upper=row===upperRow,side=bays===1;
+    const finishes=side?['prism','blue','prism']:['clear','blue','prism'];
     let last=0;
-    for(const [index,[at,width]] of openings.entries()){
+    for(let i=0;i<bays*count;i++){
+      const col=i%count,mid=(Math.floor(i/count)+.5)*pitch;
+      const at=mid+(col-(count-1)/2)*spacing;
       const a=at-width/2,b=at+width/2;
       w.box(m.stucco,last,a,lo,hi,-.45,0);
       w.panel(m.sash,a,b,lo,hi,-.455);
-      // The overhanging lintel and inner steel stop are visible from below.
       batch.quad(m.reveal,w.point(a,hi-.012,0),w.point(b,hi-.012,0),w.point(b,hi-.012,-.45),w.point(a,hi-.012,-.45));
-      for(const x of [a+.034,b-.034])w.box(m.sash,x-.034,x+.034,lo,hi,-.45,-.36);
-      glass.addPanel(w,[a+.03,b-.03],[lo+.04,hi-.04],{columns:[0,bars],rows:[0,bars],
-        depth:-.425,filter:[.56,.60,.59],interiorGlow:.033});
-      for(let i=1;i<bars;i++){
-        const x=a+width*i/bars,y=lo+(hi-lo)*i/bars;
-        w.box(m.sash,x-.018,x+.018,lo,hi,-.422,-.378);
-        w.box(m.sash,a,b,y-.018,y+.018,-.422,-.378);
+      const left=a+.062,right=b-.062,base=lo+.07,head=hi-.07;
+      for(const [x0,x1] of [[a,left],[right,b]])w.box(m.sash,x0,x1,lo,hi,-.45,-.335);
+      for(const [y0,y1] of [[lo,base],[head,hi]])w.box(m.sash,left,right,y0,y1,-.45,-.335);
+      const finish=upper?(side?'frost':'clear'):finishes[col];
+      const tile=windowTiles.indexOf(finish);
+      const start=i*bars;
+      glass.addPanel(w,[left,right],[base,head],{columns:[start,start+bars],rows:[0,bars],
+        depth:-.425,filter:upper && !side?[.48,.52,.55]:[.76,.81,.81],
+        backingRect:[(tile+.01)/4,0,(tile+.99)/4,1]});
+      for(let j=1;j<bars;j++){
+        const x=left+(right-left)*j/bars,y=base+(head-base)*j/bars;
+        w.box(m.sash,x-.014,x+.014,base,head,-.425,-.382);
+        const rail=j===bars-1;
+        const half=rail ? .028 : .015;
+        w.box(m.sash,left,right,y-half,y+half,-.425,rail?-.35:-.374);
       }
-      if(lo<2 && index%3!==0){
-        const wide=width*.72,mat=index%3===1?m.posterBlue:m.banner;
-        w.panel(mat,at-wide/2,at+wide/2,lo+.49,hi-.46,-.357);
-        const y=(lo+hi)/2;
-        for(let j=0;j<24;j++){
-          const arc=(k,rad)=>w.point(at+rad*Math.cos(k*Math.PI/12),y+rad*Math.sin(k*Math.PI/12),-.351);
-          batch.quad(m.posterInk,arc(j,.32),arc(j+1,.32),arc(j+1,.332),arc(j,.332));
-        }
-        w.panel(m.posterInk,at-wide*.23,at+wide*.23,y-.48,y-.448,-.346);
+      // Lower sills project individually. The upper row shares a belt course.
+      if(!upper){
+        batch.quad(m.trim,w.point(a,lo,-.36),w.point(b,lo,-.36),w.point(b,lo-.035,.055),w.point(a,lo-.035,.055));
+        w.box(m.bevel,a-.035,b+.035,lo-.10,lo-.035,-.02,.055);
       }
-      w.box(m.trim,a-.04,b+.04,lo-.095,lo,-.32,.055);
       last=b;
     }
     w.box(m.stucco,last,w.length,lo,hi,-.45,0);
   }
   function wing(w,bays){
     const pitch=w.length/bays;
-    const openings=count=>Array.from({length:bays*count},(_,i)=>{
-      const col=i%count,mid=Math.floor(i/count)*pitch;
-      return [mid+pitch*(.12+.76*(col+.5)/count),pitch*(count===3?.59:.51)/count];
-    });
-    for(const [lo,hi] of [[.04,1.08],[3.99,5.30],[7.34,8.73]])w.box(m.stucco,0,w.length,lo,hi,-.45,0);
-    windowRow(w,openings(3),1.08,3.99,5);windowRow(w,openings(4),5.30,7.34,3);
+    for(const [lo,hi] of [[.04,lowerRow.lo],[lowerRow.hi,upperRow.lo],[upperRow.hi,8.73]])w.box(m.stucco,0,w.length,lo,hi,-.45,0);
+    windowRow(w,bays,lowerRow);
+    windowRow(w,bays,upperRow);
     // Broad piers separate the groups of three lower and four upper lights.
     for(let i=0;i<=bays;i++){
       const a=Math.max(0,i*pitch-.44),b=Math.min(w.length,i*pitch+.44);
@@ -496,7 +547,7 @@ function southQuay(batch,ground,wall,m,roads){
 
 export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,paving,buildings,project,waterTime){
   const mats={stucco:'#c6c6c8',trim:'#deddd8',reveal:'#88898c',shadow:'#74767a',iron:'#4b646b',sash:'#323e42',roof:'#9b9b96',
-    banner:'#222833',lamp:'#e4e4d8',white:'#dedfd7',green:'#518c78',shed:'#adae9f',industrial:'#73817d',solar:'#354863',glassPaver:'#8eaa98',joint:'#93928a',navy:'#454e68',red:'#a95553',door:'#5b686a',pile:'#6a5c4d',posterBlue:'#317290',posterInk:'#c6c5c1'};
+    banner:'#222833',lamp:'#e4e4d8',white:'#dedfd7',green:'#518c78',shed:'#adae9f',industrial:'#73817d',solar:'#354863',glassPaver:'#8eaa98',joint:'#93928a',navy:'#454e68',red:'#a95553',door:'#5b686a',pile:'#6a5c4d'};
   const m=Object.fromEntries(Object.entries(mats).map(([k,c])=>[k,solid(c)]));
   for(const mat of [m.stucco,m.trim,m.shed]){
     mat.emissive.set('#b9c0ca');mat.emissiveIntensity=.23;
