@@ -20,7 +20,7 @@ import landing from './AlcatrazLandingPlan.json';
 import { buildPier33Bulkhead } from './Pier33Bulkhead.js';
 import { buildPier33Shed } from './Pier33Shed.js';
 import { buildPier35Shed } from './Pier35Shed.js';
-import {shedMaterials,freightWall,freightRoof} from './PierFreightShed.js';
+import {shedMaterials,freightWall,freightRoof,freightReturn,freightCutback,freightEdge} from './PierFreightShed.js';
 import plazaPlan from './CruisePlazaPlan.json';
 import {allowBayStop,buildBayStop,bayStopZone} from './BayStreetStop.js';
 import {allowAquarium,aquariumZone,buildAquarium} from './AquariumPlaza.js';
@@ -161,8 +161,8 @@ export function northPointSignals(mast,head){
   const [cx,cz]=xy([-1156.85,-32.28]);
   mast(cx,cz,[],4.72);head(cx,4.65,cz,dx,dz,'S');
 }
-const shed29=[[-1146.88,14.8],[-1149.93,14.48],[-1156.48,31.86],[-1184.17,174.54],
-  [-1189.45,199.11],[-1207.31,216.01],[-1212.43,215.06],[-1242,209.24],[-1206.41,36.29],[-1201.9,14.4]];
+const shed29=[[-1146.88,14.8],[-1149.93,14.48],...freightEdge,
+  [-1189.45,199.11],[-1207.31,216.01],[-1212.43,215.06],[-1242,209.24],[-1206.41,36.29],[-1201.9,14.4],site(-16,23.25)];
 const shed31=[[-1290.65,19.2],[-1361.96,207.64],[-1394.07,195.66],[-1312.96,-17.54],[-1317.06,-19.34],[-1312.88,-30.97]];
 export function alcatrazSlipReflections(){
   const b=landing.building;
@@ -693,10 +693,12 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   northBays.push((northBays.at(-1)-jamb)/2,-jamb,-12.55);
   pier29Wing(facade,pier29,glass,northBays,{truckBays:[3,4]});
   pier29Wing(facade,pier29,glass,[12.55,jamb,27.86,38.17],{door:pedestrianDoor,corner:true});
-  const end29=wall(xy(site(38.17,0)),xy(site(38.17,10.8)));
+  // The aerial shows the deeper street wing meeting the green shed
+  // roof. Continue the return bays to that joint (spacing estimated).
+  const end29=wall(xy(site(38.17,0)),xy(shed29[0]));
   const endPlaster=pier29.stucco.clone();
   endPlaster.userData.wallBasis=[end29.tx,end29.tz];
-  pier29Wing(end29,{...pier29,stucco:endPlaster},glass,[0,5.40,10.8],{returnWall:true});
+  pier29Wing(end29,{...pier29,stucco:endPlaster},glass,[0,5.40,10.8,17.02,end29.length],{returnWall:true});
   const door=wall(xy(site(pedestrianDoor,0)),xy(site(pedestrianDoor+1,0)));
   const metal=solid('#a6a395'),gasket=solid('#5f6158');
   metal.emissive.set('#615f50');
@@ -762,19 +764,28 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   glass33.finish(parent,'Pier 33 and 35 bulkhead glazing');
   const shed=shedMaterials(solid);
   const yardGlass=new CurtainWallGlazing([reflectionBox(plazaPlan.terminal.map(xy),12.5)],{steelSash:true});
-  const roofPlan=[site(-149.29,10.8),site(38.17,10.8),site(38.17,.38),site(-149.29,.38)];
+  const roofPlan=[site(-149.29,10.8),site(-16,10.8),shed29.at(-1),shed29[0],
+    site(38.17,.38),site(-149.29,.38)];
   for(const [ring,h] of [[roofPlan,10.95],[shed29,6.86],[shed31,9.82]]){
     const isFreight=ring===shed29;
-    if(isFreight)freightRoof(batch,wall(xy(ring[2]),xy(ring[3])),ring.map(xy),shed);
-    else batch.floor(m.roof,ring.map(xy),h);
+    if(isFreight){
+      const side=wall(xy(ring[2]),xy(ring[3]));
+      freightRoof(batch,side,ring.map(xy),shed);
+    }else batch.floor(m.roof,ring.map(xy),h);
     for(let i=0;i<ring.length;i++){
+      // The bulkhead back closes the shared seam with the freight shed.
+      if(isFreight && i===ring.length-1)continue;
       // The front and south return are now built around the openings.
-      if(ring===roofPlan && (i===1 || i===2))continue;
+      if(ring===roofPlan && (i===3 || i===4))continue;
       const w=wall(xy(ring[i]),xy(ring[(i+1)%ring.length]));
-      if(isFreight && (i===2 || i===3)){
+      if(isFreight && i===1){
+        freightReturn(w,shed,yardGlass);
+      }else if(isFreight && i===4){
+        freightCutback(w,shed);
+      }else if(isFreight && (i===2 || i===3)){
         freightWall(batch,w,shed,yardGlass,i===2);
       }else{
-        w.box(isFreight?shed.concrete:m.stucco,0,w.length,.055,h,-.09,.09);
+        w.box(isFreight?shed.concrete:m.stucco,0,w.length,isFreight ? -.32 : .055,h,-.09,.09);
         w.box(isFreight?shed.cornice:m.lip,0,w.length,h-.20,h+.08,-.15,.15);
       }
     }

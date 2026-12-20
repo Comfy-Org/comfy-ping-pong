@@ -9,6 +9,7 @@ import {facadeLettering} from './FacadeLettering.js';
 import {GroundSunMask} from './GroundSunMask.js';
 import {offsetPath} from './MissionCrossing.js';
 import {allowFootprint} from './WalkableFootprint.js';
+import {freightApron,freightEdge} from './PierFreightShed.js';
 import {turned,beam,bikeHoop} from './WaterfrontFixtures.js';
 
 // The sloping bicycle court shares its entire upper edge with the flat plaza.
@@ -19,7 +20,8 @@ const garden=[...curb,[-1056.0,85.4],[-1034.5,64.78],[-1051.3,41.98],
   [-1060.05,28.1],[-1075.62,22.46],[-1092.70,18.87],court[2]];
 const bedBase=1.06, rim=1.63;
 const courtDepth=([u,v])=>(v+6.2)-(u+1110.15)*.21;
-const grade=p=>.065+.995*Math.max(0,Math.min(1,courtDepth(p)/23.65));
+const riseLength=23.65;
+const grade=p=>.065+.995*Math.max(0,Math.min(1,courtDepth(p)/riseLength));
 const approachWalk=[[-1133.6,-9.60],[-1138.70,13.68],[-1132.7,14.96]];
 const crossings=[[[-1132.7,14.96],[-1114.34,18.86]],[[-1117.31,37.59],[-1111.79,31.94]]];
 const island=[[-1116.61,35.76],[-1115.38,37.33],[-1118.55,40.27],[-1119.7,38.64]];
@@ -186,7 +188,19 @@ export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil}
   const roadY=bedBase-.15;
   const approach=[[-1129,-9.6],[-1138.85,16.5],[-1122.55,39.5],...shoulders.slice(4),...curb.toReversed(),[-1110.7,-6.20]];
   batch.floor(asphalt,approach.map(xy),(x,z)=>Math.max(.04,grade(pierCoordinates(x,z))-.16));
-  floor(concrete,strip(approachWalk,1.85),(x,z)=>grade(pierCoordinates(x,z)));
+  // Split at the crest. Otherwise a triangle spanning the bend cuts
+  // below the walking surface as the drive climbs toward the crossing.
+  const walk=strip(approachWalk,1.85);
+  for(const side of [-1,1]){
+    const part=[];
+    for(let i=0;i<walk.length;i++){
+      const a=walk[i],b=walk[(i+1)%walk.length];
+      const da=courtDepth(a)-riseLength,db=courtDepth(b)-riseLength;
+      if(side*da>=0)part.push(a);
+      if(da*db<0)part.push(a.map((v,k)=>v+(b[k]-v)*da/(da-db)));
+    }
+    floor(concrete,part,(x,z)=>grade(pierCoordinates(x,z)));
+  }
   floor(sidewalk,island,bedBase);
   floor(sidewalk,strip([[-1112.70,32.8],[-1108.95,29.26]],1.40),bedBase);
   for(const ring of crossingWalks)floor(asphalt,ring,roadY+.003);
@@ -208,6 +222,7 @@ export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil}
     for(let i=0;i<count;i++)w.box(paint,(i+.13)*pitch,(i+.68)*pitch,roadY+.004,roadY+.012,-span/2,span/2);
   }
   const bays=f([-1118.6,39.12],[-1080.65,78.74]);
+  freightApron(batch,f(...freightEdge),asphalt,concrete,paint,edge);
   const parkingY=.10; // The parking stalls meet the lower waiting walk.
   batch.floor(asphalt,[[-1165.05,163.13],[-1141.97,50.37],[-1125.07,35],[-1080.20,82.49],[-1103.78,104.94],[-1125.50,125.56],[-1146.97,145.96]].map(xy),parkingY);
   for(let x=1.40;x<bays.length-2.7;x+=2.88)bays.box(paint,x,x+.08,parkingY+.003,parkingY+.008,-5.45,-.38);
