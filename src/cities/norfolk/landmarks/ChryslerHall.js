@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { concrete, concreteDeep, coping, travertine, granite, lettering, walnut, roofDeck } from '../materials.js';
 import { Parts } from './parts.js';
 import { STREET } from './Podium.js';
+import { hallRailings, RAIL_SILL } from '../props/ChryslerRailings.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Facade } from './Facade.js';
 
@@ -197,11 +198,6 @@ export function buildChryslerHall(footprint, shadows, benches) {
 
   const rail = x0 + 1.7;
   panels.box(west - rail + 0.3, 0.92, span, (west + rail) / 2, GALLERY - 0.92, z);
-  for (const h of [0.1, 1.08]) facade.frames.box(0.13, 0.1, span, rail, GALLERY + h, z);
-  for (let j = 0; j <= 120; j++) {
-    const t = j % 6 ? 0.045 : 0.092;
-    facade.frames.box(t, 1.09, t, rail, GALLERY, z + span * (j / 120 - 0.5));
-  }
   // A second ticket counter faces the long Charlotte Street colonnade.
   const south = z1 - setback;
   panels.box(sideSpan / 7, GALLERY - FLOOR, 1.65, x, FLOOR, south + 0.78);
@@ -217,16 +213,24 @@ export function buildChryslerHall(footprint, shadows, benches) {
     facade.frames.box(0.05, 0.038, 2 * span, edge + 0.02, top - 0.032, z);
   }
   const colliders = [];
+  const returnOffset = 21.7, wallOffset = returnOffset - BENCH_DEPTH / 2;
   for (const side of [-1, 1]) {
-    const pz = z + side * 21.7;
+    const pz = z + side * returnOffset;
     colliders.push({ minX: x0 - 3.8, maxX: x0, minZ: pz - 0.78, maxZ: pz + 0.78, name: 'wall' });
     // Recess a seat into the outside of each return. Keep the face
     // against the steps and the walking limit exactly where they were.
-    const wallZ = pz - side * BENCH_DEPTH / 2;
-    shade.box(3.7, FLOOR + 0.38, 1.4 - BENCH_DEPTH, x0 - 1.85, 0, wallZ);
-    caps.box(3.9, 0.16, 1.55 - BENCH_DEPTH, x0 - 1.85, FLOOR + 0.38, wallZ);
+    const wallZ = z + side * wallOffset;
+    shadows.pad(x0 - 1.85, 0, wallZ, 3.7, 1.4 - BENCH_DEPTH, 0, 0.56, 0.52);
+    shade.box(3.7, RAIL_SILL - 0.12, 1.4 - BENCH_DEPTH, x0 - 1.85, 0, wallZ);
+    caps.box(3.9, 0.12, 1.55 - BENCH_DEPTH, x0 - 1.85, RAIL_SILL - 0.12, wallZ);
     benches.push([x0 - 1.9, pz + side * 0.78, side]);
   }
+
+  group.add(hallRailings(facade, shadows, {
+    x0, x1, z0, z1, inset, floor: FLOOR, gallery: GALLERY, rail, span, west,
+  }, {
+    offset: wallOffset, first: treads[0].edge, last: treads.at(-1).edge, slope: RISE / TREAD,
+  }));
 
   // Low continuous fascia, with a curved auditorium roof stepping up
   // to the rectangular stage house at the back.
