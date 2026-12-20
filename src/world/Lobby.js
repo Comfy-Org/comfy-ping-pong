@@ -20,6 +20,7 @@ import { receptionParcels, staffChairMat } from './ReceptionParcels.js';
 import { receptionChair } from './ReceptionTaskChair.js';
 import { folgerArchBrickwork, folgerArchInfill } from './FolgerArch.js';
 import { folgerCurbMarker } from './FolgerCurbMarker.js';
+import { spearPaving, apronDepth, drainWidth, headerDepth, settWidth } from './SpearPaving.js';
 import { entranceTreeWells } from './EntranceTreeWells.js';
 import { receptionCart } from './ReceptionCart.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
@@ -115,6 +116,7 @@ const DOORS = { x0: 3.64, x1: 7.56, h: 2.90 };
 const DOOR_MID = (DOORS.x0 + DOORS.x1) / 2;
 // Spear St runs along x: curb lines and the building line across the street.
 const SPEAR = { near: 15.0, far: 30.0, farWall: 34.5 };
+const entranceWells = [2.5,7.6], wellZ = SPEAR.near-.9;
 // Howard St runs along z: curb lines, the building line across it, its double yellow.
 const HOWARD = { near: -17.1, far: -35.2, farWall: -40, yellow: -22.8 };
 // You can walk this far each way (the sidewalks are barricaded beyond).
@@ -2767,7 +2769,11 @@ export class Lobby {
             pos.push(x, -0.003, z); // a hair below the floors laid at 0 (lobby, café)
             // The long axes of the setts run down each sidewalk, then turn the corner.
             if (frontage && mz < FRONT_Z) uv.push(z, x);
-            else uv.push(x, -z);
+            else if (frontage) {
+              // Start a full row at the header. The map contains six setts
+              // across and twelve staggered rows per 1.2 m repeat.
+              uv.push((x-SPEAR_PIERS[1])*.2/settWidth, FRONT_Z+apronDepth+drainWidth+headerDepth-z);
+            } else uv.push(x, -z);
           }
         }
     };
@@ -3091,9 +3097,9 @@ export class Lobby {
     const g = this.group;
     // Trees, where Street View has them.
     const trees = [];
-    for (const x of [-10.5, -4, 2.5, 7.6, 15.5, 22, 28.5, 35, 41.5, 48, 54.5]) {
-      const side = x === 2.5 ? 'left' : x === 7.6 ? 'right' : null;
-      trees.push([x, SPEAR.near - 0.9, side ? 'entrancePlane' : 'plane', side]);
+    for (const x of [-10.5, -4, ...entranceWells, 15.5, 22, 28.5, 35, 41.5, 48, 54.5]) {
+      const side = x === entranceWells[0] ? 'left' : x === entranceWells[1] ? 'right' : null;
+      trees.push([x, wellZ, side ? 'entrancePlane' : 'plane', side]);
     }
     for (const x of [-12, -5, 2, 9, 16, 23, 30, 37, 44, 51]) trees.push([x, SPEAR.far + 0.9, 'ficus']);
     for (const z of [-24, -17.5, -6, 0.5]) trees.push([HOWARD.near + 0.75, z, 'plane']);
@@ -3324,32 +3330,15 @@ export class Lobby {
   /** The three rows of stone outside the doors end against a continuous slotted drain. */
   _entrancePaving() {
     const left=SPEAR_PIERS[1], right=SPEAR_PIERS[4];
-    // The mapped Spear curb and glass line share an axis. Use straight photo
-    // IMG_0212 for depth; the stitched IMG_0208 bows even the drain channel.
-    // Scaled from the door opening, the three stone courses total about 1.8 m.
-    const stoneDepth=1.80, drainWidth=.075, headerWidth=.19;
-    const channelZ=FRONT_Z+stoneDepth, headerZ=channelZ+drainWidth;
-    const tileWidth=(DOORS.x1-DOORS.x0)/12;
-    const strip=(material,z,depth,repeatWidth,originX,x0=left,x1=right)=>{
-      const mesh=this._flat(x1-x0,depth,material,(x0+x1)/2,z+depth/2,.003);
-      const uv=mesh.geometry.attributes.uv;
-      for(let i=0;i<uv.count;i++)uv.setX(i,(x0+(x1-x0)*uv.getX(i)-originX)/repeatWidth);
-    };
     const stone=new THREE.MeshStandardMaterial({name:'Entrance paving',
       map:stoneTexture(new URL('./textures/spear-threshold-stone.webp',import.meta.url),
         THREE.ClampToEdgeWrapping),roughness:.78});
-    // IMG_0208 resolves plain limestone beneath the fern, and a square
-    // recessed fitting by the pier toe. Keep the straight course joints.
-    const plainStart=DOOR_MID+11*tileWidth,plainEnd=plainStart+2*tileWidth;
-    strip(stone,FRONT_Z,stoneDepth,7*tileWidth,DOOR_MID,left,plainStart);
-    strip(stone,FRONT_Z,stoneDepth,7*tileWidth,plainStart,plainStart,plainEnd);
-    strip(stone,FRONT_Z,stoneDepth,7*tileWidth,DOOR_MID,plainEnd,right);
-    const socket=this._flat(.147,.151,entranceSocketMaterial(),9.42,10.39,.004);
-    socket.name='Spear pier pavement socket';
-    strip(entranceGrateMaterial(),channelZ,drainWidth,1.5,left);
     const header=frontageGranite(true);
     header.name='Entrance granite header';
-    strip(header,headerZ,headerWidth,1.2,left);
+    spearPaving(this.group,{left,right,front:FRONT_Z,center:DOOR_MID,piers:[LEFT_ENTRY,RIGHT_ENTRY],
+      tileWidth:(DOORS.x1-DOORS.x0)/12,stone,grate:entranceGrateMaterial(),header});
+    const socket=this._flat(.147,.151,entranceSocketMaterial(),9.42,10.39,.004);
+    socket.name='Spear pier pavement socket';
   }
 
   /**
@@ -5276,7 +5265,7 @@ function grateTexture() {
 }
 
 // IMG_0208: flamed, speckled granite with a recessed sand joint. The
-// estimated 20 × 10 cm field setts turn end-on at the straight entrance drain.
+// estimated 13 × 10 cm Spear setts turn end-on at the straight entrance drain.
 function frontageGranite(header = false) {
   const color = header ? new URL('./textures/spear-sett-header.webp',import.meta.url)
     : new URL('./textures/spear-setts.webp',import.meta.url);
@@ -5300,7 +5289,13 @@ function frontageGranite(header = false) {
        // The outer setts already see most of the sky a step beyond the canopy.
        float openSky=smoothstep(9.8,13.2,settPosition.y);
        float frontage=smoothstep(-7.,-4.,settPosition.x)*(1.-smoothstep(13.,16.,settPosition.x));
-       reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.92,1.45,2.20)*frontage*openSky;`);
+       reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.94,1.29,1.68)*frontage*openSky;
+       // Narrow contact falloff where the granite meets the radial well rims.
+       vec2 dx=abs(settPosition.x-vec2(${entranceWells.join(',')}));
+       float rim=length(vec2(min(dx.x,dx.y),settPosition.y-${wellZ}));
+       float contact=mix(.35,1.,smoothstep(.855,.905,rim));
+       reflectedLight.directDiffuse*=contact;
+       reflectedLight.indirectDiffuse*=contact;`);
   };
   return granite;
 }
