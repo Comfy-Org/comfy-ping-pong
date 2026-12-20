@@ -798,7 +798,7 @@ export class HowardFrontage {
     buildPierNineteen(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project);
     buildPierFifteen(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project,this.waterTime);
     buildSouthFerryTerminal(this.parent,batch,this.ground,waterfrontWall,solid,paving);
-    buildPier14(batch,this.ground,waterfrontWall,{frame:this.frame,concrete,dark:this.dark,paving});
+    buildPier14(batch,this.ground,waterfrontWall,{parent:this.parent,concrete,dark:this.dark,paving});
     buildMissionCrossing(batch, this.ground, shore, {roads,concrete,walk,white,yellow,green,dark:this.dark,frame:this.frame,joint:this.joint});
     buildRinconPark(this.parent,batch,this.ground,{
       stone: solid('#bfb596'), gravel: solid('#ffffff'), lawn: solid('#ffffff'),
