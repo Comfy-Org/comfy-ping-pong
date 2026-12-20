@@ -66,9 +66,18 @@ export function boulevardSection(road, z) {
       const h = half + 1.675 * ease(z, 160, 120);
       return [h, h];
     }
-    case 1477357012: {
-      const h = half + 3.35 * ease(z, 246, 268);
-      return [h, h];
+    // At the Rotunda the mapped centreline hugs the sidewalk. Fit
+    // the two extra southbound lanes towards the median and recover
+    // the full outside width as the Market Street slip lane opens.
+    case 1477357012:
+    case 690929588:
+    case 1064331020: {
+      const split = ease(z, 246, 267.95);
+      const bend = ease(z, 290, 313);
+      const release = ease(z, 335, 355);
+      const outer = 5.45 + 0.91 * bend, inner = 9.825 - 0.41 * bend;
+      const width = target => 5.425 + split * (target - 5.425 + release * (8.775 - target));
+      return [width(outer), width(inner)];
     }
     // Boush gains a pair of northbound lanes at York. Across the
     // divider, southbound traffic gains a turn lane approaching Bute.
@@ -90,6 +99,9 @@ export function carriagewayEdges(road) {
   const { pts, width } = road;
   const left = [], right = [];
   const slope = (i) => {
+    // Keep the normals common at the two way splits along the bend.
+    if ((i === 0 && road.id === 690929588) || (i === pts.length - 1 && road.id === 1477357012)) return 0.69;
+    if ((i === 0 && road.id === 1064331020) || (i === pts.length - 1 && road.id === 690929588)) return 0.32;
     const [a, b] = pts[Math.max(0, i - 1)], [x, z] = pts[Math.min(i + 1, pts.length - 1)];
     return (x - a) / (z - b);
   };

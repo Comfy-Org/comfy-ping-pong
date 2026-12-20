@@ -87,3 +87,57 @@ export function hallApproach(roads, { brick, walks, grass }, asphalt, kerbs, mas
     }
   }
 }
+
+// The boulevard curves tightly past the Rotunda. Follow the same
+// sampled edge as the asphalt, leaving the crosswalk and slip lane open.
+export function rotundaApproach({ roads, paths, buildings }, { brick, walks, grass }, asphalt, kerbs, mass) {
+  const stations = [];
+  for (const id of [1477357012, 690929588, 1064331020]) {
+    const { right } = carriagewayEdges(roads.find(r => r.id === id));
+    for (const at of right.slice(stations.length ? 1 : 0)) {
+      const z = at(0)[1];
+      if (z > 264 && z < 358) stations.push(at);
+    }
+  }
+  function curb(edges) {
+    for (let i = 1; i < edges.length; i++) {
+      const a = edges[i - 1], b = edges[i];
+      const strip = (l, r) => [a(r), a(l), b(l), b(r)];
+      mass.loft(strip(0, 0.235), strip(0.024, 0.211), 0, 0.105, FRONTAGE.cornice, { cap: true });
+    }
+  }
+  curb(stations);
+  kerbs.ribbon(stations.map(at => at(0)), 0.74, false);
+  const walk = paths.find(p => p.id === 392769158);
+  brick.ribbon(walk.pts.slice(1, 9), 4.35, false);
+
+  // Low planted returns between the two apartment blocks and the
+  // turning court. Leave the middle of the drive open to Market Street.
+  grass.shape([[268, 295], [284, 291], [287, 297], [297, 294], [296, 310],
+    [298, 317], [275, 328], [269, 320]]);
+  grass.shape([[328, 279], [335, 290], [328, 288], [317, 290], [314, 289]]);
+  grass.shape([[349, 318], [351, 320], [358, 336], [361, 356], [357, 354], [349, 327]]);
+  // Round off the inner ends of the parking rows at the access aisle.
+  const island = [[330, 336], [339, 334], [342, 334.5], [343, 337], [342, 339],
+    [331, 341], [328, 340], [327, 338]];
+  grass.shape(island);
+  kerbs.ribbon([...island, island[0]], 0.42, false);
+
+  // The masonry drum sits on a concentric concrete walk. The low
+  // parking curb stops either side of the west entry and its forecourt.
+  const { box } = buildings.find(b => b.id === 407402081);
+  const x = (box.minX + box.maxX) / 2, z = (box.minZ + box.maxZ) / 2;
+  const radius = (box.maxX - box.minX) / 2;
+  const at = a => d => [x + Math.cos(a) * (radius + d), z + Math.sin(a) * (radius + d)];
+  const rim = Array.from({ length: 97 }, (_, i) => at(i * Math.PI / 48));
+  brick.disc(x, z, radius + 2.2, 96);
+  walks.ribbon(rim.map(p => p(0.67)), 1.98, false);
+  for (const [a, b] of [[9, 37], [47, 55]]) {
+    const arc = rim.slice(a, b + 1);
+    kerbs.ribbon(arc.map(p => p(1.79)), 0.54, false);
+    curb(arc.reverse().map(p => d => p(1.65 + d)));
+  }
+  // Widen the service spur to a squared paved court behind the houses.
+  asphalt.shape([[301, 297], [304, 292], [323, 279.4], [326.5, 284.8],
+    [324.4, 287], [314, 290], [305, 298]]);
+}

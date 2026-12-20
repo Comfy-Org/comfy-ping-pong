@@ -4,7 +4,7 @@ import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
-import { boulevardIslands, hallApproach } from './SaintPauls.js';
+import { boulevardIslands, hallApproach, rotundaApproach } from './SaintPauls.js';
 import { paveApproach } from './Median.js';
 import { brambletonStreet, scopeDrives } from './BrambletonStreet.js';
 import { monticelloNorth, olneyFork } from './MonticelloNorth.js';
@@ -311,6 +311,7 @@ export class Ground {
     monticelloNorth(avenues, kerbs, roadway, mass);
     boulevardIslands(plan.roads, avenues, kerbs, mass);
     hallApproach(plan.roads, avenues, roadway, kerbs, mass);
+    rotundaApproach(plan, avenues, roadway, kerbs, mass);
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass);
     granbyStreet(plan.roads, avenues, kerbs, roadway, mass);
@@ -368,7 +369,7 @@ export class Ground {
           if (length > 4) shadows.pad((x + u) / 2, STREET, (z + v) / 2, length, 0.16, Math.atan2(z - v, u - x), 2.5);
         }
       }
-      if (street || brambleton.add(b) || addSkyline(mass, b, towerPanes)) continue;
+      if (street || brambleton.add(b) || addSkyline(mass, b, towerPanes, streetBrick, shadows)) continue;
       const tones = b.use === 'parking' ? T.parking : ['school', 'university', 'church', 'fire_station'].includes(b.kind) || b.use === 'post_office' ? T.civic : (T[b.kind] ?? T.plain);
       // (A roof with nothing under it, a canopy, is its slab alone.)
       const base = b.kind === 'roof' ? Math.max(b.base, b.top - 0.6) : b.base;
@@ -414,7 +415,7 @@ export class Ground {
     }
     if (!towerPanes.empty) {
       const panes = new THREE.Mesh(towerPanes.geometry(), surface.towerGlass());
-      panes.name = '440 Monticello glazing';
+      panes.name = 'Monticello and Rotunda glazing';
       panes.receiveShadow = true;
       panes.position.y = STREET;
       this._towerGlass = panes;
