@@ -1,13 +1,12 @@
 import * as THREE from 'three';
-import { concrete, concreteDeep, coping, travertine, granite, lettering, walnut, roofDeck } from '../materials.js';
+import { concrete, concreteDeep, coping, travertine, granite, walnut } from '../materials.js';
 import { Parts } from './parts.js';
 import { STREET } from './Podium.js';
 import { hallRailings, RAIL_SILL } from '../props/ChryslerRailings.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Facade } from './Facade.js';
+import { colonnade, hallRoof, PIER_H, STAGE_TOP } from './HallColonnade.js';
 
-const PIER_H = 17;
-const STAGE_TOP = 26;
 const STEPS = 7, RISE = 0.15, TREAD = 0.54;
 const FLOOR = STEPS * RISE;
 const GALLERY = FLOOR + 4.9;
@@ -57,19 +56,27 @@ function foyer(group, facade, shade, x, z, w, d) {
   group.add(wood.mesh(walnut(), 'Auditorium lining'));
 }
 
+// The corner returns and the long east screen use the same coursing.
+// Recess the bed behind the joints to keep the pale stone legible in shade.
+function stoneScreen(panels, trim, x, z, turn, width) {
+  const rows = 6, columns = Math.ceil(width / 2.72);
+  const h = (PIER_H - FLOOR) / rows, pitch = width / columns;
+  const c = Math.cos(turn), s = Math.sin(turn);
+  trim.box(width, PIER_H - FLOOR, 0.48, x, FLOOR, z, turn);
+  for (let i = 0; i < columns; i++) {
+    const u = (i + 0.5) * pitch - width / 2;
+    for (let j = 0; j < rows; j++) {
+      panels.box(pitch - 0.026, h - 0.025, 0.13,
+        x + u * c + 0.29 * s, FLOOR + j * h, z - u * s + 0.29 * c, turn);
+    }
+  }
+}
+
 // Saint Pauls faces the travertine screen and the lower-level Little
 // Hall entrance. Keep the bronze doors and ticket windows behind the
 // established edge of the podium. Only the overhead hood projects.
 function eastFront(panels, facade, shade, trim, caps, edge, wall, z, depth, bay) {
-  const rows = 6, columns = 18;
-  const h = (PIER_H - FLOOR) / rows, pitch = depth / columns;
-  shade.box(0.52, PIER_H - FLOOR, depth, wall, FLOOR, z);
-  for (let i = 0; i < columns; i++) {
-    const t = z + (i + 0.5 - columns / 2) * pitch;
-    for (let j = 0; j < rows; j++) {
-      panels.box(0.12, h - 0.037, pitch - 0.042, wall + 0.295, FLOOR + j * h, t);
-    }
-  }
+  stoneScreen(panels, trim, wall, z, Math.PI / 2, depth);
   const width = 3 * bay, side = (depth - width) / 2;
   for (const dir of [-1, 1]) {
     const t = z + dir * (width + side) / 2;
@@ -104,6 +111,30 @@ function eastFront(panels, facade, shade, trim, caps, edge, wall, z, depth, bay)
   band(light, 0, width - 0.26, 2.67, 0.045, 1.41, 0.14);
 }
 
+// Recess the loading opening under the north gallery. The dock and its
+// threshold stay behind the existing wall, clear of the service court.
+function northDock({ shade, caps, panels, trim }, x0, x1, z0, centre, pitch) {
+  const height = FLOOR - STREET;
+  const left = centre - pitch / 2, right = centre + pitch / 2;
+  for (const [lo, hi] of [[x0, left], [right, x1 - 1]]) {
+    shade.box(hi - lo, height, 1.92, (lo + hi) / 2, STREET, z0 + 1.04);
+    const n = Math.ceil((hi - lo) / 3.2), w = (hi - lo) / n;
+    for (let i = 0; i < n; i++) {
+      panels.box(w - 0.046, height - 0.52, 0.12, lo + (i + 0.5) * w, STREET + 0.28, z0 + 0.06);
+    }
+    caps.box(hi - lo, 0.19, 0.18, (lo + hi) / 2, FLOOR - 0.19, z0 + 0.09);
+  }
+  trim.box(pitch, height, 0.24, centre, STREET, z0 + 1.89);
+  trim.box(pitch, 0.18, 1.84, centre, FLOOR - 0.18, z0 + 0.92);
+  shade.box(pitch, 0.08, 1.8, centre, STREET, z0 + 0.9);
+  for (const side of [-1, 1]) {
+    shade.box(0.74, height, 1.76, centre + side * (pitch / 2 - 0.37), STREET, z0 + 0.9);
+  }
+  for (let i = 0; i < 10; i++) {
+    shade.box(pitch - 1.92, 0.201, 0.12, centre, STREET + 0.26 + 0.22 * i, z0 + 1.68);
+  }
+}
+
 /** A continuous arcade on the mapped rectangle. Its west front faces the pool. */
 export function buildChryslerHall(footprint, shadows, benches) {
   const xs = footprint.map((p) => p[0]);
@@ -113,13 +144,17 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
   const group = new THREE.Group();
   group.name = 'Chrysler Hall';
-  const stone = new Parts(), piers = new Parts(), trim = new Parts(), shade = new Parts();
+  const stone = new Parts(), trim = new Parts(), shade = new Parts();
   const facade = new Facade(), caps = new Parts();
 
   // Recess the centre of the street wall for the lower lobby.
   const inset = 2.6, setback = 5.3;
   const entryWidth = (d - 2 * inset) * 3 / 7;
-  shade.box(w - 1, FLOOR - STREET, d, x - 0.5, STREET, z);
+  const panels = new Parts();
+  const structure = { group, shade, trim, caps, stone, panels };
+  const pitch = (w - 2 * inset) / 9;
+  northDock(structure, x0, x1, z0, x + pitch, pitch);
+  shade.box(w - 1, FLOOR - STREET, d - 2, x - 0.5, STREET, z + 1);
   for (const dir of [-1, 1]) {
     shade.box(1, FLOOR - STREET, (d - entryWidth) / 2, x1 - 0.5, STREET, z + dir * (d + entryWidth) / 4);
   }
@@ -142,36 +177,13 @@ export function buildChryslerHall(footprint, shadows, benches) {
     return 0;
   };
 
-  // Seven bays across the west elevation. The diamond section is widest
-  // at the dress circle and narrows towards both ends of the column.
-  const row = (ax, az, bx, bz, count) => {
-    for (let i = 0; i < count; i++) {
-      const px = ax + (bx - ax) * i / count, pz = az + (bz - az) * i / count;
-      shadows.pad(px, FLOOR, pz, 0.63, 0.63, Math.PI / 4, 1.35);
-      piers.pier(px, pz, Math.PI / 4, [
-        [FLOOR, 0.61, 0.61], [GALLERY, 1.38, 1.38], [PIER_H - 0.35, 0.81, 0.81], [PIER_H, 0.85, 0.85],
-      ]);
-      const ox = (bz - az) / Math.hypot(bx - ax, bz - az);
-      const oz = (ax - bx) / Math.hypot(bx - ax, bz - az);
-      // Vertical joints and paired floodlights above the fascia.
-      stone.box(0.76, 2.61, 0.76, px + ox * inset, PIER_H, pz + oz * inset);
-      for (const side of [-1, 1]) {
-        const fx = px + ox * inset + side * oz * 0.4, fz = pz + oz * inset - side * ox * 0.4;
-        trim.box(0.12, 2.26, 0.12, fx + ox * 0.18, PIER_H + 0.26, fz + oz * 0.18);
-      }
-      trim.box(0.46, 0.36, 0.46, px + ox * (inset + 0.46), PIER_H + 2.36, pz + oz * (inset + 0.46));
-      trim.box(0.64, 0.35, 0.64, px + ox * inset, PIER_H + 2.61, pz + oz * inset);
-    }
-  };
+  const rail = x0 + 1.7;
+  const plan = { x, z, w, d, floor: FLOOR, gallery: GALLERY, inset, rail };
+  colonnade(structure, shadows, plan);
+  hallRoof(structure, plan);
   const [a, b, c, e] = [x0 + inset, x1 - inset, z0 + inset, z1 - inset];
-  row(a, c, b, c, 9);
-  row(b, c, b, e, 7);
-  row(b, e, a, e, 9);
-  row(a, e, a, c, 7);
-
   // Travertine at the corners and across the back frames the three glass
   // elevations. The central west bay has a ticket booth under the balcony.
-  const panels = new Parts(), signs = new Parts();
   const west = x0 + setback, height = PIER_H - FLOOR;
   const span = (e - c) * 5 / 7;
   const endWidth = (d - 2 * setback - span) / 2;
@@ -180,9 +192,12 @@ export function buildChryslerHall(footprint, shadows, benches) {
   eastFront(panels, facade, shade, trim, caps, x1, x1 - setback, z, d - 2 * setback, entryWidth / 3);
   facade.run(west, FLOOR, z, -Math.PI / 2, span, height, 5, (i) => i !== 2);
   for (const side of [-1, 1]) {
-    panels.box(0.68, height, endWidth, west, FLOOR, z + side * (span + endWidth) / 2);
+    stoneScreen(panels, trim, west, z + side * (span + endWidth) / 2, -Math.PI / 2, endWidth);
     const pz = z + side * (d / 2 - setback);
-    for (const dir of [-1, 1]) panels.box(cheek, height, 0.68, x + dir * (sideSpan + cheek) / 2, FLOOR, pz);
+    for (const dir of [-1, 1]) {
+      stoneScreen(panels, trim, x + dir * (sideSpan + cheek) / 2, pz, side < 0 ? Math.PI : 0, cheek);
+      panels.box(0.7, height, 0.7, x + dir * (w / 2 - setback), FLOOR, pz);
+    }
     facade.run(x, FLOOR, pz, side < 0 ? Math.PI : 0, sideSpan, height, 7, (i) => Math.abs(i - 3) === 1);
   }
   panels.box(1.7, GALLERY - FLOOR, span / 5, west - 0.81, FLOOR, z);
@@ -190,14 +205,6 @@ export function buildChryslerHall(footprint, shadows, benches) {
     trim.box(0.11, 1.92, 1.08, west - 1.7, FLOOR + 1, z + u);
     stone.box(0.35, 0.14, 1.32, west - 1.8, FLOOR + 0.95, z + u);
   }
-  for (const side of [-1, 1]) {
-    signs.add(new THREE.PlaneGeometry(4.05, 0.58), west - 1.62, FLOOR + 3.76, z + side * span / 5, -Math.PI / 2);
-    trim.box(0.18, 0.69, 4.4, west - 1.5, FLOOR + 3.41, z + side * span / 5);
-  }
-  group.add(signs.mesh(lettering('Chrysler Hall'), 'Chrysler Hall entrances'));
-
-  const rail = x0 + 1.7;
-  panels.box(west - rail + 0.3, 0.92, span, (west + rail) / 2, GALLERY - 0.92, z);
   // A second ticket counter faces the long Charlotte Street colonnade.
   const south = z1 - setback;
   panels.box(sideSpan / 7, GALLERY - FLOOR, 1.65, x, FLOOR, south + 0.78);
@@ -205,7 +212,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
     trim.box(1.08, 1.92, 0.14, x + offset, FLOOR + 1, south + 1.64);
     stone.box(1.32, 0.14, 0.4, x + offset, FLOOR + 0.95, south + 1.72);
   }
-  group.add(panels.mesh(travertine(), 'Travertine screens and dress circle'));
+  group.add(panels.mesh(travertine(), 'Travertine screens, auditorium and ticket windows'));
   foyer(group, facade, shade, x, z, w - 2 * setback, d - 2 * setback);
   // The steps are framed by low returns and thin bronze nosings, so the
   // individual risers remain legible when the whole flight is in sunlight.
@@ -232,44 +239,8 @@ export function buildChryslerHall(footprint, shadows, benches) {
     offset: wallOffset, first: treads[0].edge, last: treads.at(-1).edge, slope: RISE / TREAD,
   }));
 
-  // Low continuous fascia, with a curved auditorium roof stepping up
-  // to the rectangular stage house at the back.
-  const roof = PIER_H + 2.55;
-  shade.box(w, 0.37, d, x, PIER_H, z);
-  // A recessed soffit and stepped limestone drip edge line the arcade.
-  trim.box(w - 0.36, 0.24, d - 0.36, x, PIER_H - 0.19, z);
-  caps.box(w + 0.64, 0.22, d + 0.64, x, PIER_H + 0.13, z);
-  stone.box(w + 0.32, 2, d + 0.32, x, PIER_H + 0.37, z);
-  trim.box(w + 0.48, 0.18, d + 0.48, x, roof - 0.18, z);
-  const decks = new Parts().box(w - 1.2, 0.08, d - 1.2, x, roof, z);
-  const sx = x + w * 0.29, sw = w * 0.29, sd = d * 0.65;
-  const drum = (h, eaves = 0) => new THREE.CylinderGeometry(1, 1, h, 96).scale(w * 0.35 + eaves, 1, d * 0.36 + eaves);
-  shade.add(drum(4.1), x - 5, roof + 2.05, z);
-  trim.add(drum(0.28, 0.4), x - 5, roof + 4.15, z);
-  decks.add(drum(0.11, 0.26), x - 5, roof + 4.34, z);
-  for (let i = 0; i < 40; i++) {
-    const a = Math.PI * i / 20;
-    stone.box(0.13, 4.05, 0.21, x - 5 + w * 0.35 * Math.sin(a), roof + 0.06, z + d * 0.36 * Math.cos(a), a);
-  }
-  stone.box(sw, STAGE_TOP - roof, sd, sx, roof, z);
-  // Recessed joints break the fly tower into bays above the colonnade.
-  const back = sx + sw / 2;
-  for (let i = -3; i <= 3; i++) {
-    const pz = z + i * sd / 7;
-    shade.box(0.16, STAGE_TOP - roof - 0.37, sd / 7 - 0.18, back, roof, pz);
-    stone.box(0.34, STAGE_TOP - roof, 0.25, back, roof, pz - sd / 14);
-  }
-  trim.box(sw + 0.32, 0.32, sd + 0.32, sx, STAGE_TOP - 0.32, z);
-  caps.box(sw + 0.66, 0.18, sd + 0.66, sx, STAGE_TOP, z);
-  decks.box(sw + 0.46, 0.22, sd + 0.46, sx, STAGE_TOP, z);
-  for (let i = -2; i <= 2; i++) {
-    trim.box(4.7, 0.95, 4.2, sx, STAGE_TOP + 0.22, z + i * 6);
-    shade.box(5, 0.15, 4.5, sx, STAGE_TOP + 1.17, z + i * 6);
-  }
-  group.add(decks.mesh(roofDeck(), 'Chrysler roof decks'));
-
   const reflect = facade.build(group, true);
-  group.add(stone.mesh(concrete(), 'Fascia, fins and steps'), piers.mesh(concrete(), 'Chrysler Hall piers'),
+  group.add(stone.mesh(concrete(), 'Fascia, fins and steps'),
     shade.mesh(concreteDeep(), 'Podium and stage house'), trim.mesh(granite(), 'Recessed courses'), caps.mesh(coping(), 'Roof coping'));
   return { group, box: { minX: x0, maxX: x1, minZ: z0, maxZ: z1 }, top: STAGE_TOP, groundAt, reflect, colliders };
 }

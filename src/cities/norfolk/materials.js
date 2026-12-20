@@ -455,9 +455,19 @@ export function travertine() {
       g.fillStyle = 'rgba(114,90,71,' + (0.075 + 0.06 * Math.sin(3.7 * i) * Math.cos(i * 0.26)) + ')';
       g.fillRect(i, 0, 1, h);
     }
-    grain(g, w, h, 11);
+    // Mineral bands run vertically, with short open pores along the vein.
+    for (let i = 0; i < 64; i++) {
+      const x = (i * 83) % w;
+      g.fillStyle = i % 3 ? '#bc9b841c' : '#f1ede355';
+      g.fillRect(x, 0, 3 + 9 * Math.cos(i) ** 2, h);
+      g.fillStyle = '#8e776447';
+      for (let j = 0; j < 21; j++) {
+        g.fillRect(x + (j * i) % 11, (i * 77 + j * 193) % h, 1.25, 1 + (i + j) % 7);
+      }
+    }
+    grain(g, w, h, 21);
   });
-  return standard({ map: veining, roughness: 0.74 });
+  return standard({ map: veining, bumpMap: veining, bumpScale: 0.016, roughness: 0.74 });
 }
 
 function canvasMap(w, h, draw) {
@@ -471,8 +481,8 @@ function canvasMap(w, h, draw) {
   return map;
 }
 
-// One repeat behind the mullions. A cooler upper floor, warm light at the
-// gallery edge and a dark ceiling just below the concrete overhang.
+// One repeat behind the mullions. Cooler sky at the upper floor,
+// with the shadow of the gallery and the deep concrete overhang.
 let windowMap;
 export function glazing(hall, envMap = null) {
   // Faceted, blue-green plate glass over Scope's two visible concourses.
@@ -491,16 +501,14 @@ export function glazing(hall, envMap = null) {
         g.fillRect(i * 64, 0, 64, h);
       }
       g.fillStyle = '#26333d';
-      g.fillRect(0, 350, w, 15);
-      g.fillStyle = '#eac590';
-      g.fillRect(0, 365, w, 3);
+      g.fillRect(0, 354, w, 15);
     });
     map.wrapS = THREE.RepeatWrapping;
     windowMap = map;
   }
   const map = windowMap;
   // Behind the Hall glass is a full-height foyer, lit by pendant clusters.
-  return phong({ map, transparent: true, color: '#354c76', opacity: 0.83, depthWrite: false, specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.135 });
+  return phong({ map, transparent: true, color: '#3a444b', opacity: 0.78, depthWrite: false, specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.1 });
 }
 
 /** Narrow walnut soffit slats and the matching vestibule lining. */
@@ -544,21 +552,6 @@ export function entranceStone() {
   return ground('#ffffff', { map: terrazzo });
 }
 export const entranceInlay = () => ground('#555657');
-
-/** Lettering for the hall and downtown frontages. */
-const signs = new Map();
-export function lettering(text) {
-  if (!signs.has(text)) {
-    const map = canvasMap(text.length * 112, 160, (g, w, h) => {
-      g.font = 'bold 122px sans-serif';
-      g.textAlign = 'center';
-      g.fillStyle = '#ffefd2';
-      [...text].forEach((c, i) => g.fillText(c, (i + 0.5) * w / text.length, h * 0.78));
-    });
-    signs.set(text, map);
-  }
-  return basic({ map: signs.get(text), alphaTest: 0.4 });
-}
 
 /** Dark aggregate bands set flush into the plaza paving. */
 export const inlay = () => ground('#a99d8d');
@@ -666,7 +659,22 @@ export function benchTimber() {
 }
 
 /** The dark membrane inside the parapets of the hall. */
-export const roofDeck = () => standard({ color: FRONTAGE.roofs[0], roughness: 0.92 });
+let membrane;
+export function roofDeck() {
+  membrane ??= canvasMap(1024, 1024, (g, w, h) => {
+    g.fillStyle = FRONTAGE.roofs[1];
+    g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 32) {
+      g.fillStyle = x % 96 ? '#b4aa9a26' : '#eae1d41c';
+      g.fillRect(x, 0, 31, h);
+      g.fillStyle = '#55565755';
+      g.fillRect(x, 0, 1.6, h);
+      for (let y = x % 160; y < h; y += 320) g.fillRect(x, y, 32, 1);
+    }
+    grain(g, w, h, 27);
+  });
+  return standard({ map: membrane, roughness: 0.92 });
+}
 
 /** A shallow ring of white water spreading from the falling jets. */
 export const ripples = () => basic({ color: '#d5f6fa', transparent: true, opacity: 0.4, depthWrite: false }, 'instanced');

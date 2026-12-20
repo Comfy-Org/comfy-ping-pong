@@ -4,7 +4,7 @@ import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
-import { boulevardIslands } from './SaintPauls.js';
+import { boulevardIslands, hallApproach } from './SaintPauls.js';
 import { paveApproach } from './Median.js';
 import { brambletonStreet, scopeDrives } from './BrambletonStreet.js';
 import { monticelloNorth, olneyFork } from './MonticelloNorth.js';
@@ -310,6 +310,7 @@ export class Ground {
     monticelloMedian(avenues, kerbs, roadway);
     monticelloNorth(avenues, kerbs, roadway, mass);
     boulevardIslands(plan.roads, avenues, kerbs, mass);
+    hallApproach(plan.roads, avenues, roadway, kerbs, mass);
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass);
     granbyStreet(plan.roads, avenues, kerbs, roadway, mass);

@@ -15,23 +15,24 @@ export class Facade {
     const c = Math.cos(turn), s = Math.sin(turn);
     const box = (parts, u, y, offset, w, h, d) =>
       parts.box(w, h, d, x + u * c + offset * s, base + y, z - u * s + offset * c, turn);
+    // Three tall lights per structural bay above the dress circle.
+    // Each plate samples its own strip of the reflected skyline.
+    const panes = 3;
     const pane = new THREE.PlaneGeometry(width, height);
     const uv = pane.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * bays);
+    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * bays * panes / 8);
     this.glass.add(pane, x, base + height / 2, z, turn);
-    for (const y of [0.31, 0.71]) box(this.frames, 0, height * y, 0.05, width, 0.12, 0.16);
+    for (const y of [0.31, 0.46, 0.72, 0.925]) box(this.bands, 0, height * y, 0.05, width, 0.092, 0.16);
     box(this.bands, 0, height * 0.29, 0.1, width, 0.29, 0.28);
-    // Deeper box mullions and a bright outer cap catch the low sun.
-    const panes = Math.max(2, Math.round(bay / 1.8));
-    box(this.frames, width / 2, 0, 0.09, 0.2, height, 0.35);
+    box(this.bands, width / 2, 0, 0.09, 0.2, height, 0.35);
     for (let i = 0; i < bays; i++) {
       const u = -width / 2 + i * bay;
       const doors = entrance(i);
-      box(this.frames, u, 0, 0.22, 0.115, height, 0.31);
+      box(this.bands, u, 0, 0.12, 0.17, height, 0.36);
       box(this.bands, u + bay / 2, height - 0.42, 0.11, bay, 0.42, 0.26);
-      for (let j = 0; j < panes; j++) {
+      for (let j = 1; j < panes; j++) {
         const start = doors && Math.abs(j / panes - 0.5) * bay < 1.45 ? 3.2 : 0;
-        box(this.frames, u + j * bay / panes, start, 0.05, j ? 0.09 : 0.19, height - start, j ? 0.18 : 0.35);
+        box(this.bands, u + j * bay / panes, start, 0.08, 0.098, height - start, 0.22);
       }
       if (!doors) {
         box(this.bands, u + bay / 2, 0, 0.04, bay, 0.32, 0.22);
