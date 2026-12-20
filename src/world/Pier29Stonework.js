@@ -86,3 +86,94 @@ export function buildPier29Stonework(batch,w,m,radius,rise,spring){
     }
   }
 }
+
+// Section 7, pp.112–113 of the district nomination describes the two-bay
+// end, hopper transoms, double-hung upper sash and two converted truck bays.
+// Heights and projections estimated from the CAST elevation and December
+// 2024 pedestrian-door view. The end uses the narrow street bay as a model.
+export function pier29Wing(w,m,glass,stations,{door,truckBays=[],corner=false,returnWall=false}={}){
+  const first=stations[0],last=stations.at(-1);
+  const wall=(a,b,lo,hi)=>w.box(m.stucco,a,b,lo,hi,-.46,0);
+  function window(x,upper,entry,id,lo,hi,half){
+    const a=x-half,b=x+half;
+    const rail=upper?7.55:3.47;
+    w.panel(m.iron,a,b,lo,hi,-.44);
+    for(const u of [a,b-.065])w.box(m.frame,u,u+.065,lo,hi,-.43,-.31);
+    for(const [bottom,top,rows,shade] of [
+      [lo+.06,rail-.06,upper?2:5,upper ? .62 : .92],
+      [rail+.06,hi-.06,2,upper ? .41 : .47]
+    ]){
+      const cols=upper?2:5,l=a+.065,r=b-.065;
+      glass.addPanel(w,[l,r],[bottom,top],{columns:[id,id+cols],rows:[0,rows],
+        depth:-.405,filter:[shade,shade*.97,shade*.86]});
+      for(let j=1;j<cols;j++){
+        const u=l+(r-l)*j/cols;
+        w.panel(m.frame,u-.021,u+.021,bottom,top,-.375);
+      }
+      for(let j=1;j<rows;j++){
+        const y=bottom+(top-bottom)*j/rows;
+        w.panel(m.frame,l,r,y-.02,y+.02,-.37);
+      }
+    }
+    w.box(m.frame,a,b,rail-.06,rail+.06,-.42,-.305);
+    if(!upper){
+      // Shallow plaster surround, with the sill broken at the service leaf.
+      w.box(m.stone,a-.14,b+.14,hi,hi+.14,-.43,.05);
+      for(const [l,r] of [[a-.14,a],[b,b+.14]])w.box(m.stone,l,r,lo,hi,-.02,.05);
+      const spans=entry?[[a,x-.54],[x+.54,b]]:[[a,b]];
+      for(const [l,r] of spans)w.box(m.edge,l,r,lo-.075,lo,-.43,.08);
+    }
+  }
+  for(let i=0;i<stations.length-1;i++){
+    const a=stations[i],b=stations[i+1],mid=(a+b)*.5;
+    const entry=door!==undefined && door>a && door<b;
+    const truck=truckBays.includes(i);
+    wall(a,b,8.53,11.12);
+    if(truck){
+      wall(a,a+.58,.055,8.53);
+      wall(b-.58,b,.055,8.53);
+      w.panel(m.iron,a+.58,b-.58,.055,8.53,-.45);
+      w.panel(m.shutter,a+.68,b-.68,.06,8.37,-.41);
+      for(let y=.23;y<8.35;y+=.16)w.panel(m.frame,a+.68,b-.68,y,y+.017,-.39);
+      w.box(m.reveal,a+.58,b-.58,8.37,8.53,-.45,-.08);
+    }else{
+      const base=(l,r)=>w.box(m.stucco,l,r,.055,.94,-.46,.035);
+      if(entry){base(a,door-.54);base(door+.54,b);}
+      else base(a,b);
+      wall(a,b,4.62,6.52);
+      for(const upper of [false,true]){
+        const count=(b-a<6?1:2)*(upper?2:1);
+        const pitch=count===1?0:(b-a<6?1.78:(b-a)*.70/count);
+        const lo=upper?6.52:.94,hi=upper?8.53:4.62,half=upper ? .48 : .97;
+        let edge=a;
+        for(let j=0;j<count;j++){
+          const x=mid+(j-(count-1)/2)*pitch;
+          wall(edge,x-half,lo,hi);
+          window(x,upper,entry,i*12+j*(upper?2:5),lo,hi,half);
+          edge=x+half;
+        }
+        wall(edge,b,lo,hi);
+      }
+      w.box(m.stone,a,b,6.42,6.52,-.37,.075);
+    }
+    // Keep the widened freight portals clear of the original pilasters.
+    if(i>0 && !truck && !truckBays.includes(i-1))pilaster(a-.78,a+.78);
+  }
+  function pilaster(a,b){
+    for(let j=0;j<11;j++){
+      const y=1.34+j*.655;
+      w.box(m.joint,a,b,y,y+.655,-.02,.025);
+      w.box(m.stone,a,b,y+.039,y+.655,.024,.145);
+    }
+  }
+  if(returnWall)pilaster(last-.95,last);
+  if(corner)pilaster(last-1.11,last+.145);
+  else pilaster(first,first+.95);
+  // Return the projecting coping and the shadow under the fascia around
+  // the corner. Extend only the street run to cap the end mouldings.
+  for(const [lo,hi,d,mat] of [
+    [8.53,8.71,.12,m.stone],[9.44,9.56,.15,m.edge],[9.56,9.67,.20,m.joint],
+    [9.67,9.94,.35,m.stone],[9.94,10.06,.43,m.edge],[10.06,10.15,.43,m.stone],
+    [11.03,11.17,.19,m.stone]
+  ])w.box(mat,first,corner?last+d:last,lo,hi,-.07,d);
+}
