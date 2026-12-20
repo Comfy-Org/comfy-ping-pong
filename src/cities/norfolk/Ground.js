@@ -7,6 +7,7 @@ import { plan, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL 
 import { boulevardIslands } from './SaintPauls.js';
 import { paveApproach } from './Median.js';
 import { brambletonStreet } from './BrambletonStreet.js';
+import { monticelloNorth, olneyFork } from './MonticelloNorth.js';
 import { granbyStreet } from './GranbyStreet.js';
 import { boushStreet } from './BoushStreet.js';
 import { GREEN, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
@@ -31,6 +32,7 @@ import { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/B
 import { addEastBrambleton, eastCorner } from './landmarks/EastBrambleton.js';
 import { Brambleton, brambletonGround } from './landmarks/Brambleton.js';
 import { addGranbyApproach, northStudios } from './landmarks/GranbyApproach.js';
+import { addAutoRow } from './landmarks/AutoRow.js';
 import { addGranbyRow } from './landmarks/GranbyRow.js';
 import { Granby } from './landmarks/Granby.js';
 import { buildScopeArena } from './landmarks/ScopeArena.js';
@@ -285,7 +287,7 @@ export class Ground {
     const kerbs = new Flat();
     const roadway = new Flat();
     for (const r of plan.roads) {
-      if (plazaFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
+      if (plazaFork.has(r.id) || olneyFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
       // (A driveway or a car park's aisle has no kerb of its own.)
       if (r.kind !== 'service') kerbs.ribbon(r.pts, r.width + 0.56);
       roadway.ribbon(r.pts, r.width);
@@ -305,6 +307,7 @@ export class Ground {
     this.group.add(seats.group);
     this.colliders.push(...seats.colliders);
     monticelloMedian(avenues, kerbs, roadway);
+    monticelloNorth(avenues, kerbs, roadway, mass);
     boulevardIslands(plan.roads, avenues, kerbs, mass);
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass);
@@ -354,7 +357,7 @@ export class Ground {
       }
       const street = addBoush(mass, b, streetBrick) || addMonticello(mass, b, streetBrick) ||
         addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick) || addGranbyApproach(granby, b) ||
-        addGranbyRow(granby, b) ||
+        addGranbyRow(granby, b) || addAutoRow(granby, b) ||
         addEastBrambleton(mass, b, streetBrick) || addBoulevard(mass, b, streetBrick);
       if (street || (b.top > 6 && !b.base && b.kind !== 'roof' && Math.abs(b.box.minX) < 235 && Math.abs(b.box.minZ) < 300)) {
         for (let i = 0; i < b.ring.length; i++) {

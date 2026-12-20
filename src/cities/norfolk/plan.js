@@ -65,6 +65,10 @@ function heightOf(b, area) {
   if (b.id === 408722029) return 49.5; // 500 Boush, SKYDB
   if (b.id === 407402081) return 31.2; // Rotunda, including the added penthouse
   if (b.h > 0) return b.h;
+  // Low Auto Row buildings. Eaves before the folded roofs and parapets.
+  if (b.id === 407402600) return 5.92;
+  if (b.id === 407402594) return 4.68;
+  if (b.id === 407401826) return 6.4;
   // Estimate the untagged Granby roof heights from the visible storeys.
   if (b.id === 407402022) return 31.8; // The James, nine storeys at Freemason
   if (b.id === 408624606) return 18.6; // Metro, two brick floors under three of flats

@@ -1,3 +1,4 @@
+import { olneyFork } from './MonticelloNorth.js';
 import { plazaJunction, crossesFork } from './PlazaApproach.js';
 import { CIRCLE } from './MacArthurGreen.js';
 import { boulevardSection } from './Median.js';
@@ -40,7 +41,9 @@ function near({ x, z, u, v, length, road }, px, pz, clearance) {
 function mark(seg, junctions, white, yellow) {
   const { at, road, length, travelled } = seg;
   const half = road.width / 2;
-  const lanes = road.lanes || Math.max(2, Math.round(road.width / 3.5));
+  // The undivided stretch south of Olney has one centre stripe pair.
+  const monticello = road.name === 'Monticello Avenue' && road.width === 9.5;
+  const lanes = road.lanes || (monticello ? 2 : Math.max(2, Math.round(road.width / 3.5)));
   const taper = road.name === 'Boush Street' && road.width === 5 && road.id !== 555199920;
   const approach = brambletonSection(road.id, seg.x + seg.u * length);
   const gaining = approach && lanes === 2;
@@ -245,7 +248,7 @@ export function boulevards(plan, plaza) {
     const mid = at(length / 2, 0);
     const junctions = streets.filter((r) => r.road.name !== road.name && near(r, ...mid, length / 2 + road.width));
     // The two forks share one paved intersection at the plaza.
-    if (!plazaJunction(road.id, ...mid)) mark(seg, junctions, white, yellow);
+    if (!olneyFork.has(road.id) && !plazaJunction(road.id, ...mid)) mark(seg, junctions, white, yellow);
     if (westCharlotte) continue;
     // Pave the outer verge. BoushStreet follows both carriageways to lay the median.
     if (boush) {
@@ -300,6 +303,7 @@ export function boulevards(plan, plaza) {
   }
   const avenue = roads.filter(({ road }) => road.name === 'West Brambleton Avenue' || road.name === 'East Brambleton Avenue');
   const splitCrossings = new Set([
+    1304312514, 1304312516, 1304312518, 1304312519, 1304312522, // Olney
     392769156, 1454030440, 1454030438, 1454030443, 407973508, 625191248, // Freemason
     1324737886, 1478676484, 1478676485, 1492972451, 1492972452, // Scope Plaza
     392769143, 1304309776, 1304309778, 1312125744, 1492961072, 1492961075, // York and Bute
