@@ -190,6 +190,8 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, t
     const [e,n] = centroid(points);
     const inland = e >= west+50 && e <= -490 && n >= 275 && n <= north-25;
     if (!inland && !gateway && !embarcadero && name !== 'Transamerica Pyramid' && name !== 'One Maritime Plaza') continue;
+    // OSM 941869555 is rebuilt from the stepped Broadway footprint.
+    if (!name && points[0][0]===-567 && points[0][1]===756.8) continue;
     // OSM 91913152 (both freight sheds) and 91913151 (Pier 23 Café)
     // now have surveyed ground-level shells along the promenade.
     if (!name && ((points[0][0]===-491.1 && points[0][1]===1363.1) ||
