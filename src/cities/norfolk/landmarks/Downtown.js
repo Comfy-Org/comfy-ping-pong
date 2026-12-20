@@ -1,3 +1,5 @@
+import { assembly } from './Assembly.js';
+import { andrews, studentCenter } from './College.js';
 import { stPaulsCourt } from './StPauls.js';
 import { transitCenter, transitPavilion } from './TransitCenter.js';
 import { northGarage } from './MacArthur.js';
@@ -161,7 +163,10 @@ function freemasonHouses(mass, bricks, { ring }, [rear, entrances, depth, top, t
 }
 
 export function addDowntown(mass, b, bricks) {
-  if (b.id === 407402259) northGarage(mass, bricks, b);
+  if (b.id === 407401707) assembly(mass, bricks, b);
+  else if (b.id === 408624596) andrews(mass, bricks, b);
+  else if (b.id === 407402893) studentCenter(mass, bricks, b);
+  else if (b.id === 407402259) northGarage(mass, bricks, b);
   else if (b.id === 624555760) transitCenter(mass, b);
   else if (b.id === 624555761) transitPavilion(mass, b);
   else if ([407402136, 407402128, 407402105].includes(b.id)) stPaulsCourt(mass, bricks, b);

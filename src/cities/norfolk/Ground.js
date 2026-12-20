@@ -6,6 +6,7 @@ import { BEARING, WALK, toward } from './frame.js';
 import { plan, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 import { boulevardIslands, paveApproach } from './SaintPauls.js';
 import { brambletonStreet } from './BrambletonStreet.js';
+import { granbyStreet } from './GranbyStreet.js';
 import { boushStreet } from './BoushStreet.js';
 import { GREEN, greenPaths, greenStreets } from './MacArthurGreen.js';
 import { boulevards } from './Boulevards.js';
@@ -300,6 +301,7 @@ export class Ground {
     boulevardIslands(plan.roads, avenues, kerbs, mass);
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass);
+    granbyStreet(plan.roads, avenues, kerbs, roadway, mass);
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
     this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays');

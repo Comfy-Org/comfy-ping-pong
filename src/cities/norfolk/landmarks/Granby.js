@@ -5,16 +5,16 @@ import { collegeFront } from './College.js';
 import { Parts, brickPanel } from './parts.js';
 
 const { cornice, lintel, recess, lancet, slate, shop, sky, windows, awnings, masonry } = FRONTAGE;
-const THEATER = 407402098, ROPER = 408722003, METRO = 408624606, JAMES = 407402022, ANDREWS = 408624596;
+const THEATER = 407402098, ROPER = 408722003, METRO = 408624606, JAMES = 407402022;
 const MARTIN = 407401929;
 
 // Public side elevations at cross streets and alleys, in ring order.
 // Party walls on the same row keep the simpler treatment behind the shops.
 const sideFronts = new Map([
-  [407403143, [1, 3]], [407401707, [0, 1, 3]], [407402133, [0]], [408624608, [0, 4, 5]], [408624598, [2]], [407402857, [0, 2]],
+  [407403143, [1, 3]], [407402133, [0]], [408624608, [0, 4, 5]], [408624598, [2]], [407402857, [0, 2]],
   [408624609, [0]], [408624610, [1]], [408624611, [0, 1]], [407402790, [5, 6]], [407402936, [0, 1, 2, 4]],
-  [METRO, [13]], [JAMES, [0, 2, 3, 4, 5, 6, 7, 10, 11, 12]], [408722005, [1, 2]], [ROPER, [3]], [407402893, [0, 1, 4, 5, 8, 9, 10]],
-  [ANDREWS, [0, 1, 3, 4, 8, 11, 12]], [MARTIN, [3]],
+  [METRO, [13]], [JAMES, [0, 2, 3, 4, 5, 6, 7, 10, 11, 12]], [408722005, [1, 2]], [ROPER, [3]],
+  [MARTIN, [3]],
 ]);
 
 /** The wall itself stays at the mapped footprint. The reveals, cornices
@@ -47,7 +47,7 @@ export class Granby {
     // Only the north elevation of the Martin lies wholly inside the map.
     if (box.maxZ >= WALK.maxZ && !(id === MARTIN && i === 3)) return false;
     if (collegeFront(this.mass, this.brick, building, i)) return true;
-    const inset = (id === JAMES && i >= 3 && i <= 5) || (id === ANDREWS && i === 8);
+    const inset = id === JAMES && i >= 3 && i <= 5;
     if (frame.length < 3.6 && !inset) return false;
     const { point, band, length: w } = frame;
     const [x, z] = point(0), [u, v] = point(w);
@@ -60,7 +60,7 @@ export class Granby {
     };
     const face = { ...frame, panel, put, id, top, w, front };
     const metro = id === METRO, james = id === JAMES;
-    const civic = id === 407401707 || id === 408722005 || id === ROPER;
+    const civic = id === ROPER;
     const brick = id === THEATER ? lintel : james ? masonry[3] : metro ? masonry[0]
       : civic ? masonry[4] : masonry[id % masonry.length];
     put(this.brick, brickPanel(w, top, brick), w / 2, top / 2, 0.026);
@@ -71,15 +71,13 @@ export class Granby {
       band(0, w, 0, 0.54, 0.12, cornice);
       band(0, w, 4.58, 4.96, 0.21, lintel);
       band(0, w, top - 0.4, top + 0.05, 0.24, lintel);
-      if (james) {
-        band(0, w, top + 0.05, top + 1.22, 0.13, brick, -0.18);
-        band(0, w, top + 1.22, top + 1.38, 0.23, lintel, -0.27);
-        if (i === 4) for (let j = 0; j < 8; j++) {
-          const sill = 5.48 + j * (top - 5.52) / 8;
-          panel(0.67, w - 0.67, sill, sill + 2.05, recess, 0.08, windows[j % 3]);
-          panel(w / 2 - 0.05, w / 2 + 0.05, sill, sill + 2.05, slate, 0.115);
-          band(0.52, w - 0.52, sill - 0.15, sill, 0.21, lintel);
-        }
+      band(0, w, top + 0.05, top + 1.22, 0.13, brick, -0.18);
+      band(0, w, top + 1.22, top + 1.38, 0.23, lintel, -0.27);
+      if (i === 4) for (let j = 0; j < 8; j++) {
+        const sill = 5.48 + j * (top - 5.52) / 8;
+        panel(0.67, w - 0.67, sill, sill + 2.05, recess, 0.08, windows[j % 3]);
+        panel(w / 2 - 0.05, w / 2 + 0.05, sill, sill + 2.05, slate, 0.115);
+        band(0.52, w - 0.52, sill - 0.15, sill, 0.21, lintel);
       }
       return true;
     }
@@ -172,7 +170,6 @@ export class Granby {
     }
     this.crown(face, brick, james || civic || id === THEATER);
     if (james && w > 10) this.hotelCrown(face, i);
-    if (id === ANDREWS && (i === 7 || i === 1)) this.bays(face, pitch, base);
     if (id === THEATER || (id === ROPER && i === 1)) this.marquee(face);
     return true;
   }
@@ -197,35 +194,6 @@ export class Granby {
     }
     band(x - 5.74, x + 5.74, top + 3.7, top + 4.04, -4.28, lintel, -12.5);
     band(x - 3.62, x + 3.62, top + 4.04, top + 5.12, -5.87, slate, -11);
-  }
-
-  // Faceted oriels at the south approach. The diagonal cheeks and
-  // metal hoods return to the wall above the storefront entablature.
-  bays({ point, band, w, top }, pitch, base) {
-    for (const x of [pitch * 1.5, w - pitch * 1.5]) {
-      const outline = (d, half) => [point(x - half, 0.02), point(x - half + 0.58, d),
-        point(x + half - 0.58, d), point(x + half, 0.02)];
-      const body = outline(1.08, 1.62);
-      const sill = outline(1.24, 1.74);
-      this.mass.loft(outline(0.28, 1.34), sill, base + 0.16, base + 0.57, cornice, { soffit: true });
-      this.mass.block(body, { base: base + 0.57, top: top - 0.42, tone: lintel, edges: false });
-      for (let i = 0; i < 3; i++) {
-        const a = body[i], b = body[i + 1];
-        const at = (t) => a.map((v, k) => v + t * (b[k] - v));
-        const n = i === 1 ? 2 : 1;
-        for (let j = 0; j < n; j++) for (let k = 0; k < 2; k++) {
-          const left = at((j + 0.085) / n), right = at((j + 0.915) / n);
-          const y = base + 0.81 + k * 2.96;
-          this.mass.panel(left, right, y, y + 2.18, recess, 0.035, sky);
-          this.mass.panel(left, right, y + 1.42, y + 1.5, slate, 0.067);
-        }
-      }
-      for (const y of [base + 0.57, base + 3.38, top - 0.56]) {
-        this.mass.block(sill, { base: y, top: y + 0.16, tone: cornice, edges: false, soffit: true });
-      }
-      this.mass.loft(sill, outline(0.33, 1.18), top - 0.4, top + 0.86, lancet, { cap: true });
-      band(x - 1.28, x + 1.28, top + 0.86, top + 1, 0.41, slate, -0.22);
-    }
   }
 
   shops({ point, panel, band, put, w, id, front }, base, frame) {
@@ -270,7 +238,7 @@ export class Granby {
         band(x - 0.12, x + 0.12, 0, base, 0.19, id % 3 ? cornice : masonry[2]);
         band(x - 0.12, x + 0.12, 0, 0.54, 0.22, slate);
       }
-      if (theater || id === 407401707 || (id + j) % 4 === 0) continue;
+      if (theater || (id + j) % 4 === 0) continue;
       if ((id + j) % 4 === 1) {
         band(mid - 1.38, mid + 1.38, hood - 0.21, hood, 1.46, slate);
         band(mid - 1.41, mid + 1.41, hood, hood + 0.09, 1.5, shop);
