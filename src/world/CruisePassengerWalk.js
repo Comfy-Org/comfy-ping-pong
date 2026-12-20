@@ -37,15 +37,15 @@ function warningTile(solid){
 }
 
 export function buildPassengerWalk(ground,frame,local,point,parent,solid,siding,probe,deck,start){
-  const end=passengerEnd,base=deck+.05,canopy=deck+6.75;
+  const end=passengerEnd,base=deck+.05,canopy=11.56;
   const steel=solid('#77899e'),soffit=solid('#627489'),joint=solid('#586575'),trim=solid('#b9c2d0');
   soffit.emissive.set('#252e39');
   const sign=solid('#374250'),slabs=solid('#78869a'),road=solid('#a5b9d7'),paint=solid('#dadad5');
   const asphalt=new THREE.TextureLoader().load(new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href);
   asphalt.colorSpace=THREE.SRGBColorSpace;asphalt.wrapS=asphalt.wrapT=THREE.RepeatWrapping;
   asphalt.repeat.setScalar(.26);asphalt.anisotropy=4;road.map=asphalt;road.userData.groundTiling=true;
-  const windows=['#6683a9','#6d8ab2','#5c80a8','#718cb0'].map(tint=>
-    probe.apply(solid(tint,.28),{strength:.20,blur:.20}));
+  const windows=['#365975','#436580','#345572','#466a83'].map(tint=>
+    probe.apply(solid(tint,.24),{strength:.43,blur:.20,normalWeight:.50}));
   const under=probe.apply(solid('#142339',.26),{strength:.19,blur:.22});
   const slot=probe.apply(solid('#454c49',.26),{strength:.75,blur:.18,normalWeight:.39});
   const floor=(mat,ring,h)=>ground.floor(mat,ring.map(([x,d])=>point(x,d)),h);
@@ -68,16 +68,38 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,siding,
   floor(slabs,walk,base);
   road.emissive.set('#1e2634');
   // The one-way drive continues past the terminal to its turning apron.
-  floor(road,[[-15.45,start],[curb,start],[curb,156],[-5.6,164.2],[-9.5,167],
-    [-17.3,168.1],[-17.3,162.4],[-13.8,159.6],[-15.45,152]],deck+.004);
+  // Retain the raised lane along its existing perimeter. The turning
+  // apron previously ended in a paper-thin edge above the lower lot.
+  const drive=[[-15.45,start],[curb,start],[curb,156],[-5.6,164.2],[-9.5,167],
+    [-17.3,168.1],[-17.3,162.4],[-13.8,159.6],[-15.45,152]];
+  floor(road,drive,deck+.004);
+  for(let i=1;i<drive.length;i++){
+    const a=drive[i],b=drive[(i+1)%drive.length];
+    const side=local(...a,...b);
+    side.panel(joint,0,side.length,-2.24,deck+.004);
+    if(i>=2 && i<drive.length-1)side.box(trim,0,side.length,deck,deck+.115,-.08,.08);
+  }
+  // Close the exposed edge between the covered walk and service wing.
+  frame.box(slabs,curb,9.32,.041,deck-.01,-156,-end);
+  // Lower service pavement beneath the inside of the turn, outside nav.
+  frame.batch.floor(road,[[curb,155],[9.32,155],[9.32,168.1],[-10,168.1]]
+    .map(([x,d])=>point(x,d)),.054);
+  frame.box(joint,curb,9.32,.041,deck+.05,-end,-end+.03);
   box(solid('#a6aeb9'),curb-1.05,curb,start,end,deck+.005,deck+.015);
   box(trim,curb-.09,curb+.04,start,end,deck+.013,base+.004);
   const tactile=warningTile(solid);
   box(tactile,curb+.10,curb+.80,start+.3,end-.3,base,base+.009);
   box(tactile,-14.16,-13.47,43.12,46.03,base,base+.009);
-  for(const [a,b] of [[start,42.7],[46.6,end]])box(paint,-10.69,-10.60,a,b,deck+.005,deck+.009);
-  for(let d=48;d<end-2;d+=6.1)box(paint,-5.42,-5.33,d,d+2.1,deck+.005,deck+.009);
-  for(let d=48;d<end-2;d+=6.1)box(paint,-13.75,-13.66,d,d+2.1,deck+.005,deck+.009);
+  for(const [a,b] of [[start,42.7],[46.6,112]])box(paint,-10.69,-10.60,a,b,deck+.005,deck+.009);
+  for(let d=48;d<110;d+=6.1)box(paint,-5.42,-5.33,d,d+2.1,deck+.005,deck+.009);
+  for(let d=48;d<110;d+=6.1)box(paint,-13.75,-13.66,d,d+2.1,deck+.005,deck+.009);
+  // Far crossing and taper visible at the canopy break in the aerial.
+  box(paint,-15.28,curb-.22,112,112.34,deck+.005,deck+.009);
+  for(let x=-15.05;x<curb-.42;x+=.92)box(paint,x,x+.42,114,117.10,deck+.005,deck+.009);
+  for(let d=119;d<150;d+=6.1)box(paint,-5.42,-5.33,d,d+2.1,deck+.005,deck+.009);
+  const taper=local(-13.7,119,-10.65,136);
+  taper.box(paint,0,taper.length,deck+.005,deck+.009,-.05,.05);
+  box(paint,-10.69,-10.60,136,155,deck+.005,deck+.009);
   const roadMark=local(0,0,1,0);
   for(const [word,x,d] of [['ONLY',-12.85,72],['MERGE',-12.85,52.6]]){
     const label=facadeLettering(parent,roadMark,word,x,deck+.023,-d,1.43,3.54,'#dfdfd9','Arial',{weight:800});
@@ -91,14 +113,24 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,siding,
   for(let d=start;d<end;d+=1.82)box(joint,curb+.82,wallX,d,d+.012,base,base+.004);
   for(let x=curb+2.25;x<wallX;x+=2.25)box(joint,x,x+.012,start,end,base,base+.004);
 
-  box(soffit,-1.12,3.85,start,end,canopy,canopy+.13);
-  for(let d=start+.45;d<end-.12;d+=1.48)box(steel,-1.10,3.83,d-.024,d+.024,canopy-.034,canopy+.003);
-  box(steel,-1.15,-1.02,start,end,canopy-.09,canopy+.17);
-  box(steel,3.78,3.90,start,end,canopy-.07,canopy+.15);
+  // The Public Works view across the steps shows a continuous high
+  // soffit. Only the window bank has an open strip between roof and wall.
+  const slotStart=62.5,slotEnd=85.25;
+  box(soffit,-1.08,3.85,start,end,canopy,11.81);
+  for(const [a,b] of [[start,slotStart],[slotEnd,end]])
+    box(soffit,3.85,wallX,a,b,canopy,11.86);
+  box(joint,3.79,3.85,slotStart,slotEnd,canopy,12.07);
+  box(steel,wallX,wallX+.12,start,end,11.59,11.87);
+  for(const d of [slotStart,slotEnd])box(joint,3.85,wallX,d-.06,d+.06,canopy,12.09);
+  for(let d=start+.45;d<end-.12;d+=1.48){
+    const span=d>slotStart && d<slotEnd?3.83:wallX;
+    box(steel,-1.06,span,d-.035,d+.035,canopy-.14,canopy);
+  }
   const lamp=solid('#efe5c9');
   for(const d of posts){
     box(steel,.01,.29,d-.15,d+.15,base,canopy);
-    box(soffit,-1.06,wallX,d-.068,d+.068,canopy-.18,canopy+.035);
+    box(joint,-1.06,wallX,d-.052,d+.052,canopy-.31,canopy+.035);
+    box(steel,-1.06,wallX,d-.13,d+.13,canopy-.35,canopy-.30);
     box(joint,1.45,1.65,d+1.72,d+1.94,canopy-.16,canopy);
     box(lamp,1.46,1.64,d+1.73,d+1.93,canopy-.18,canopy-.16);
   }
@@ -119,15 +151,15 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,siding,
     for(let j=0;j<5;j++)face.panel(flute,0,face.length,y+j*.071,y+j*.071+.021,.024);
     face.panel(whiteEdge,0,face.length,y+.36,y+.38,.026);
   }
-  const sky=solid('#406aba',.25);
-  for(let d=62.5;d<85.25;d+=1.75){
-    const a=u(d+1.75)+.016,b=u(d)-.016,i=Math.round((d-62.5)/1.75);
+  const sky=probe.apply(solid('#325782',.25),{strength:.42,blur:.22,normalWeight:.42});
+  for(let d=slotStart;d<slotEnd;d+=1.75){
+    const a=u(d+1.75)+.016,b=u(d)-.016,i=Math.round((d-slotStart)/1.75);
     face.panel(windows[i%4],a,b,deck+3.88,deck+4.95,.056);
     face.panel(under,a,b,deck+4.97,deck+6.65,.056);
-    face.panel(windows[(i+1)%4],a,b,deck+6.67,9.13,.056);
-    face.panel(sky,a,b,9.15,10.70,.056);
+    face.panel(windows[(i+1)%4],a,b,deck+6.67,10.18,.056);
+    face.panel(sky,a,b,10.20,10.70,.056);
   }
-  for(const y of [deck+3.83,deck+6.64,9.13,10.72])face.box(trim,u(85.25),u(62.5),y,y+.055,.037,.093);
+  for(const y of [deck+3.83,deck+6.64,10.18,10.72])face.box(trim,u(slotEnd),u(slotStart),y,y+.055,.037,.093);
   for(const d of [42,63.5,78.3,93]){
     const a=u(d+5.95),b=u(d);
     face.box(sign,a,b,deck+1.89,deck+2.46,.03,.085);
