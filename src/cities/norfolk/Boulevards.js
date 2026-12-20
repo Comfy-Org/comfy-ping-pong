@@ -1,3 +1,4 @@
+import { brambletonSection } from './BrambletonStreet.js';
 import { flare } from './BoushStreet.js';
 import { Flat } from './geometry.js';
 import { WALK } from './frame.js';
@@ -37,12 +38,26 @@ function mark(seg, junctions, white, yellow) {
   const half = road.width / 2;
   const lanes = road.lanes || Math.max(2, Math.round(road.width / 3.5));
   const taper = road.name === 'Boush Street' && road.width === 5;
-  const line = (flat, left, width, dash = false) => {
-    const edge = (t) => taper ? at(t, left + Math.sign(left) * flare(road.id, seg.z + t * seg.v)) : at(t, left);
+  const approach = brambletonSection(road.id, seg.x + seg.u * length);
+  const gaining = approach && lanes === 2;
+  const line = (flat, left, width, dash = false, pocket = false) => {
+    const edge = (t) => {
+      if (taper) return at(t, left + Math.sign(left) * flare(road.id, seg.z + t * seg.v));
+      if (approach) {
+        const section = brambletonSection(road.id, seg.x + t * seg.u);
+        if (section) {
+          const [north, south] = section;
+          if (!dash) return at(t, left < 0 ? -north + 0.32 : south - 0.32);
+          return at(t, (south - north) / 2 + (south + north) * left / road.width);
+        }
+      }
+      return at(t, left);
+    };
     const interval = dash ? 9 : length;
     for (let t = dash ? -(travelled % interval) : 0; t < length; t += interval) {
       const start = Math.max(0, t), end = Math.min(length, t + (dash ? 3 : length));
-      if (end <= start) continue;
+      // Start the additional dividers once both pockets have room.
+      if (end <= start || (pocket && seg.x + start * seg.u > 191)) continue;
       const count = Math.ceil((end - start) / 1.5);
       let open = null;
       for (let j = 0; j <= count; j++) {
@@ -51,7 +66,7 @@ function mark(seg, junctions, white, yellow) {
         if (j === count || junctions.some((r) => near(r, x, z, 1))) {
           if (open !== null) {
             const points = [edge(open)];
-            if (taper) {
+            if (taper || gaining) {
               for (let d = open + 2; d < s; d += 2) points.push(edge(d));
             }
             points.push([x, z]);
@@ -64,6 +79,9 @@ function mark(seg, junctions, white, yellow) {
   };
   line(white, -half + 0.32, 0.14);
   line(road.oneWay ? yellow : white, half - 0.32, 0.14);
+  if (gaining) {
+    for (const side of [-1, 1]) line(white, side * road.width / 4, 0.16, true, true);
+  }
   for (let k = 1; k < lanes; k++) {
     const offset = road.width * (k / lanes - 0.5);
     if (road.oneWay || Math.abs(k - lanes / 2) > 0.5) line(white, offset, 0.16, true);

@@ -26,11 +26,11 @@ export function brickBlock(mass, bricks, ring, top, tone, skip = -1) {
   });
 }
 
-export function brickFace(bricks, a, b, top, tone, base = 0) {
+export function brickFace(bricks, a, b, top, tone, base = 0, bond) {
   const { length: w, point } = edgeFrame(a, b);
-  if (w < 2.5) return;
+  if (w < 2.5 && !bond) return;
   const [x, z] = point(w / 2, 0.017);
-  bricks.add(brickPanel(w, top - base, tone), x, (base + top) / 2, z, Math.atan2(b[1] - a[1], a[0] - b[0]));
+  bricks.add(brickPanel(w, top - base, tone, bond), x, (base + top) / 2, z, Math.atan2(b[1] - a[1], a[0] - b[0]));
 }
 
 // Sashes behind stone sills, with a transom across the upper lights.

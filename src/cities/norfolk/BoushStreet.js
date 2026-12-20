@@ -1,4 +1,4 @@
-import { FRONTAGE } from './materials.js';
+import { medianIsland } from './Median.js';
 
 // One-lane links narrow gradually at the three turn pockets between
 // Bute and College Place. Share the taper between asphalt and paint.
@@ -44,46 +44,14 @@ export function boushStreet(roads, { grass, brick, trees }, kerbs, asphalt, mass
   // A low chamfered stone rim encloses the planted ground. A second
   // contour leaves room for the gutter. Both turn back at each crossing.
   function island(start, end) {
-    const west = [], east = [];
-    function course(z, scale = 1) {
+    const [west, east] = medianIsland(start, end, (z, scale) => {
       const pair = runs.filter((r) => z >= r.start && z < r.end).sort((a, b) => a.centre(z) - b.centre(z));
       if (pair.length !== 2) return;
       const [a, b] = pair;
       const l = a.centre(z) + a.half(z) + 0.14, r = b.centre(z) - b.half(z) - 0.14;
       const mid = (l + r) / 2, half = (r - l) * scale / 2;
-      west.push([mid - half, z]);
-      east.push([mid + half, z]);
-    }
-    for (let i = 0; i < 6; i++) {
-      const t = i * Math.PI / 12;
-      course(start + 2 * (1 - Math.cos(t)), Math.sin(t));
-    }
-    for (let z = start + 2; z < end - 2; z += 2) course(z);
-    for (let i = 6; i >= 0; i--) {
-      const t = i * Math.PI / 12;
-      course(end - 2 * (1 - Math.cos(t)), Math.sin(t));
-    }
-    const loop = [...west, ...east.slice(1, -1).reverse()];
-    if (loop.length < 3) return;
-    grass.shape(loop);
-    kerbs.ribbon([...loop, loop[0]], 0.47);
-    // Adjacent lengths share their end sections, including around
-    // the two radiused noses. This keeps daylight out of the joints.
-    const normal = loop.map(([x, z], i) => {
-      const [u, v] = loop[(i + 1) % loop.length];
-      const length = Math.hypot(u - x, v - z);
-      return [(v - z) / length, (x - u) / length];
-    });
-    const joints = loop.map(([x, z], i) => {
-      const [a, b] = normal[(i + loop.length - 1) % loop.length], [c, d] = normal[i];
-      const scale = 1 / (1 + a * c + b * d);
-      return (w) => [x + w * (a + c) * scale, z + w * (b + d) * scale];
-    });
-    joints.forEach((p, i) => {
-      const q = joints[(i + 1) % loop.length];
-      const strip = (w) => [p(w), q(w), q(-w), p(-w)];
-      mass.loft(strip(0.154), strip(0.128), 0, 0.108, FRONTAGE.cornice, { cap: true });
-    });
+      return [[mid - half, z], [mid + half, z]];
+    }, grass, kerbs, mass);
     // Keep the crossings and turn pockets open. Stagger the crowns
     // away from the view down Freemason and the Epworth entrance.
     for (let i = 9; i < west.length - 8; i += 9) {

@@ -14,12 +14,12 @@ const _up = new THREE.Vector3(0, 1, 0);
 
 /** Running bond in world metres. Tint each facade without splitting the
  * brick batch by building. Local +Z faces the street. */
-export function brickPanel(w, h, tone) {
+export function brickPanel(w, h, tone, { scale = 1, offset = 0 } = {}) {
   const wall = new THREE.PlaneGeometry(w, h);
   const { uv } = wall.attributes;
   const tint = new THREE.Color(tone), colors = [];
   for (let j = 0; j < uv.count; j++) {
-    uv.setXY(j, uv.getX(j) * w / 1.76, uv.getY(j) * h / 0.88);
+    uv.setXY(j, (uv.getX(j) * w + offset) / (1.76 * scale), uv.getY(j) * h / (0.88 * scale));
     colors.push(tint.r, tint.g, tint.b);
   }
   wall.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));

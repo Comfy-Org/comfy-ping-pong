@@ -4,6 +4,7 @@ import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
+import { brambletonStreet } from './BrambletonStreet.js';
 import { boushStreet } from './BoushStreet.js';
 import { boulevards } from './Boulevards.js';
 import { Shadows } from './Shadows.js';
@@ -20,6 +21,7 @@ import { northOffices, residenceInn } from './landmarks/BoushGateway.js';
 import { addBoush } from './landmarks/Boush.js';
 import { addSkyline } from './landmarks/Skyline.js';
 import { addFrontage, distantFront, facesPlaza, supportRoof, wallTones } from './landmarks/Frontage.js';
+import { addEastBrambleton, eastCorner } from './landmarks/EastBrambleton.js';
 import { Brambleton, brambletonGround } from './landmarks/Brambleton.js';
 import { addGranbyApproach, northStudios } from './landmarks/GranbyApproach.js';
 import { Granby } from './landmarks/Granby.js';
@@ -285,6 +287,7 @@ export class Ground {
     this.group.add(seats.group);
     this.colliders.push(...seats.colliders);
     monticelloMedian(avenues, kerbs, roadway);
+    brambletonStreet(plan.roads, avenues, kerbs, roadway, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass);
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
@@ -321,7 +324,8 @@ export class Ground {
         continue;
       }
       const street = addBoush(mass, b, streetBrick) || addMonticello(mass, b, streetBrick) ||
-        addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick) || addGranbyApproach(granby, b);
+        addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick) || addGranbyApproach(granby, b) ||
+        addEastBrambleton(mass, b, streetBrick);
       if (street || (b.top > 6 && !b.base && b.kind !== 'roof' && Math.abs(b.box.minX) < 235 && Math.abs(b.box.minZ) < 300)) {
         for (let i = 0; i < b.ring.length; i++) {
           const [x, z] = b.ring[i], [u, v] = b.ring[(i + 1) % b.ring.length];
@@ -344,7 +348,10 @@ export class Ground {
       } else if (distant) distantFront(mass, b);
       if (b.id === 407973485) garageDeck(mass, b.top);
       if (b.kind === 'roof' && b.id === 407403274) this.colliders.push(...supportRoof(mass, b.ring, base));
-      if (b.id === 407402930) {
+      if (b.id === 407246559) {
+        eastCorner(mass, streetBrick, b);
+        addFrontage(mass, b, granby);
+      } else if (b.id === 407402930) {
         residenceInn(mass, streetBrick, b);
         addFrontage(mass, b, granby, b.ring.length, 9);
       } else if (b.id === 407403094) {
