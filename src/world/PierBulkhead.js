@@ -97,6 +97,10 @@ export function buildPierPavilion(batch,front,parent,m,number){
   for(let i=1;i<crown.length;i++){
     const [a,h]=crown[i-1],[b,k]=crown[i];
     batch.quad(m.stucco,front.point(a,shoulder,0),front.point(b,shoulder,0),front.point(b,k,0),front.point(a,h,0));
+    if(pierThree){
+      batch.quad(m.stucco,front.point(a,10.9,-11.8),front.point(b,10.9,-11.8),
+        front.point(b,k,-11.8),front.point(a,h,-11.8));
+    }
     batch.quad(m.roof,front.point(a,h,-11.8),front.point(b,k,-11.8),front.point(b,k,0),front.point(a,h,0));
   }
   // The projecting entablature has its own continuous rake under the stepped parapet.

@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { buildPierThreeShed } from './PierThreeShed.js';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 import { buildPierPavilion, corniceMoulding, streetLamp } from './PierBulkhead.js';
 // Central Embarcadero Piers. Plan coordinates in metres from the Pier 1 doorway.
 // © OpenStreetMap contributors: bulkhead 25489470, wharf 281428977, Herb Caen
 // Way 659132373, building passages 1178140754 and 563105549. Heights, fenestration
 // and street furniture estimated from Michael Rivera's street elevation (2012).
+import { palmMedianPaving } from './WaterfrontPalms.js';
 import { makeCar } from './Cars.js';
 import { pierPoint as xy, pierCoordinates, archedBay } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
@@ -165,38 +167,85 @@ function streetWing(w,m,doorBay){
   wingCornice(w,m,0,w.length);
 }
 
+// The cycleway bends around the driveway (OSM 913953321, 1092462969).
+// Curb offsets, painted buffer and island widths fit the aerial. Keep the
+// whole pedestrian route level while the apron falls to the road.
+function pierThreeRoad(batch,ground,wall,m,concrete,asphalt){
+  const fill=(mat,ring,y)=>ground.floor(mat,ring.map(xy),y);
+  const stripe=(a,b,width=.11)=>batch.strip(m.trim,[xy(a),xy(b)],width,-.055);
+  const curb=[[-151,-5.88],[-127.33,-6.04],[-121,-6.91],[-115.34,-9.16],
+    [-108.4,-9.22],[-96,-9.3],[-90.73,-9.37],[-85.8,-7.13],[-80.02,-6.36],[-72,-6.43],[-70,-8]];
+  fill(concrete,[...curb,[-70,15.4],[-74.51,15.48],[-128.24,19.32],[-160,16.7],
+    [-160,-10.8],[-151,-10.8]],.049);
+  const driveway=curb[4];
+  for(let j=1;j<curb.length;j++){
+    const a=curb[j-1],b=curb[j];
+    if(a===driveway){
+      const lip=[a,b].map(([u,v])=>[u,v-1.2]);
+      fill(concrete,[a,b,lip[1],lip[0]],(x,z)=>{
+        const [u,v]=pierCoordinates(x,z);
+        return .049+.10*(v-a[1]-(u-a[0])*(b[1]-a[1])/(b[0]-a[0]));
+      });
+    }else{
+      const w=wall(xy(a),xy(b));
+      w.box(m.reveal,0,w.length,-.09,.047,-.03,.095);
+      w.box(m.trim,0,w.length,.042,.052,-.09,.095);
+    }
+  }
+  // Set the track bed between the two raised palm islands. Their end
+  // sections meet the existing rail heads at Pier 5.
+  // Continue underneath the adjoining slabs to seal the two angled joins.
+  const north=-161.18,south=-67.89;
+  const band=(lo,hi,a,b)=>[[north,lo],[south,a],[south,b],[north,hi]];
+  fill(asphalt,band(-45.1,-22,-48,-22.7),-.075);
+  fill(asphalt,band(-22.1,-5.78,-23.2,-5.9),-.078);
+  const paving=palmMedianPaving(concrete,pierThreePalms,{left:north,right:-67,near:-38,far:-19});
+  fill(paving,band(-32.2,-23.8,-33,-25.15),-.04);
+  for(const ring of [band(-35.5,-31.95,-37.2,-32.72),band(-24.28,-21.05,-25.45,-22.33)]){
+    fill(paving,ring,.065);
+    for(let j=0;j<4;j++){
+      const w=wall(xy(ring[j]),xy(ring[(j+1)%4]));
+      w.panel(m.reveal,0,w.length,-.09,.065);
+    }
+  }
+  for(const [a,b] of [[-26.3,-27.7],[-30,-30.4]]){
+    for(const shift of [-.72,.72]){
+      const path=[[north,a+shift],[south,b+shift]].map(xy);
+      batch.strip(m.sash,path,.145,-.032);
+      batch.strip(m.iron,path,.068,-.024);
+    }
+  }
+  const bike=[[-151,-8.10],[-127.33,-8.32],[-115.34,-10.22],[-108.4,-10.32],
+    [-96,-10.47],[-90.73,-10.54],[-80.02,-8.50],[-70,-8.61]];
+  const green=asphalt.clone();green.color.set('#a8ccb7');
+  for(let i=1;i<bike.length;i++){
+    const [a,v]=bike[i-1],[b,z]=bike[i];
+    fill(green,[[a,v+.93],[b,z+.93],[b,z-.93],[a,v-.93]],-.066);
+    if(a===driveway[0])continue;
+    stripe([a,v-.98],[b,z-.98]);
+    stripe([a,-13.55],[b,-13.55]);
+    for(let u=a+.65;u<b-1.52;u+=3.85){
+      stripe([u,-13.55],[u+1.46,v+(z-v)*(u+1.46-a)/(b-a)-.98]);
+    }
+  }
+  for(let u=-157;u < -71;u+=8.4){
+    const v=-17.8-(u+68)*.8/93;
+    stripe([u,v],[u+2.8,v-.025]);
+  }
+}
+
 export function buildPierThree(batch,ground,wall,solid,parent,glass,concrete,asphalt){
   const m={stucco:solid('#cecfd1'),trim:solid('#e1e0dc'),reveal:solid('#a3a4a3'),roof:solid('#79786e'),
     metal:solid('#999589',.42),iron:solid('#455052',.49),sash:solid('#323532'),smoke:solid('#151c21',.36),drive:solid('#373937'),lamp:solid('#e4dfce'),glass:glass.clone()};
   m.glass.color.set('#46515a');
   const floor=(material,ring,y)=>ground.floor(material,ring.map(xy),y);
   floor(concrete,[[-67,-55],[-161,-53.6],[-161,16.7],[-128.24,19.32],[-74.51,15.48],[-67,15.40]],-.14);
-  floor(concrete,[[-70,-11.7],[-160,-10.8],[-160,16.7],[-128.24,19.32],[-74.51,15.48],[-70,15.4]],.049);
+  pierThreeRoad(batch,ground,wall,m,concrete,asphalt);
   floor(concrete,wharf,.052);
   for(let i=0;i<wharf.length;i++){
     if(i===11)continue;
     const w=wall(xy(wharf[i]),xy(wharf[(i+1)%wharf.length]));
     w.box(m.reveal,0,w.length,-.55,.052,-.06,.06);
-  }
-  for(const [v,end] of [[-17.8,-17.0],[-40.7,-37.5]])ground.strip(asphalt,[xy([-68,v]),xy([-161,end])],10.7,-.080);
-  // The southbound lanes widen at the palm median.
-  ground.strip(asphalt,[xy([-68,-42.1]),xy([-161,-39.25])],11.8,-.075);
-  for(const [near,far] of [[-35.9,-32.5],[-23.1,-22.0]]){
-    const median=[[-68,near],[-161,near+2.0],[-161,far+2.0],[-68,far]];
-    floor(concrete,median,.065);
-    for(const j of [0,2]){
-      const curb=wall(xy(median[j]),xy(median[j+1]));
-      curb.box(m.reveal,0,curb.length,-.085,.068,-.035,.035);
-    }
-  }
-  for(let u=-157;u < -71;u+=8.4){
-    const v=-17.8+(u+68)*(-.8/93);
-    batch.strip(m.trim,[xy([u,v]),xy([u+2.8,v-.025])],.10,-.070);
-  }
-  for(const v of [-27.3,-30.0]){
-    const path=[[ -68,v-.4],[-161,v+.45]];
-    ground.strip(m.reveal,path.map(xy),2.9,-.04);
-    for(const shift of [-.72,.72])batch.strip(m.iron,path.map(([u,d])=>xy([u,d+shift])),.065,-.028);
   }
   // Keep the parking surface visible through the vehicle arch. The waterfront
   // promenade and the pedestrian passage have independent walking boundaries.
@@ -216,27 +265,7 @@ export function buildPierThree(batch,ground,wall,solid,parent,glass,concrete,asp
   archedBay(batch,pedestrian,m,0,1.4,.5,3.12,11.04,9.7,.16);
   wingCornice(pedestrian,m,-1.4,1.4);
   for(const x of [-1.4,1.4])pedestrian.box(m.reveal,x-.035,x+.035,.04,3.13,-9.7,0);
-  // Warehouse walls alongside the covered drive follow the mapped building ring.
-  const halves=[
-    [[-125.64,10.74],[-124.62,13.05],[-118.58,28.09],[-118.57,47.47],[-105.5,47.47],[-106.36,12.79],[-107.11,2.16]],
-    [[-97.27,2.16],[-97.54,12.79],[-96.52,47.46],[-81.65,47.54],[-81.64,21.56],[-76.15,14.39],[-73,14.30],[-73,9.9]]
-  ];
-  for(const ring of halves){
-    batch.floor(m.roof,ring.map(xy),8.1);
-    for(let j=1;j<ring.length;j++){
-      const w=wall(xy(ring[j-1]),xy(ring[j]));
-      const internal=Math.abs(ring[j][0]-center)<7 && Math.abs(ring[j-1][0]-center)<7;
-      w.box(internal?m.drive:m.stucco,0,w.length,.05,8.1,-.08,0);
-      if(internal){
-        w.box(m.sash,0,w.length,.06,.52,-.11,.05);
-        continue;
-      }
-      for(let u=1.15;u<w.length-1.05;u+=3.05){
-        w.panel(m.glass,u-.70,u+.70,2.0,5.32,.018);
-        w.panel(m.glass,u-.70,u+.70,2.0,5.32,-.095);
-      }
-    }
-  }
+  buildPierThreeShed(batch,wall,solid,front,m);
   floor(asphalt,[[-107.11,.06],[-97.27,.06],[-96.52,47.46],[-105.5,47.47]],.062);
   batch.floor(m.drive,[[-107.11,2.16],[-97.27,2.16],[-96.52,47.46],[-105.5,47.47]].map(xy),6.05);
   // Frame the dark vehicle opening without closing the daylight sightline
