@@ -19,6 +19,7 @@ import {allowAlcatrazLanding,buildAlcatrazLanding,landingZone} from './AlcatrazL
 import landing from './AlcatrazLandingPlan.json';
 import { buildPier33Bulkhead } from './Pier33Bulkhead.js';
 import { buildPier33Shed } from './Pier33Shed.js';
+import { buildPier35Gates } from './Pier35Gates.js';
 import { buildPier35Shed } from './Pier35Shed.js';
 import {shedMaterials,freightWall,freightRoof,freightReturn,freightCutback,freightEdge} from './PierFreightShed.js';
 import plazaPlan from './CruisePlazaPlan.json';
@@ -236,7 +237,7 @@ function standardPavilionStonework(batch,w,m,radius,rise,spring){
   }
 }
 
-function pavilion(batch,w,parent,m,number,archedGlass){
+function pavilion(batch,w,parent,m,number){
   const radius=5.83,rise=6.05,spring=4.85;
   if(number===29)buildPier29Stonework(batch,w,m,radius,rise,spring);
   else standardPavilionStonework(batch,w,m,radius,rise,spring);
@@ -245,7 +246,7 @@ function pavilion(batch,w,parent,m,number,archedGlass){
   w.box(m.lip,-7.60,-6.00,2.20,2.71,.184,.197);
   w.panel(m.iron,-7.54,-6.06,2.25,2.66,.205);
   facadeLettering(parent,w,'PIER·'+number,-6.8,2.46,.211,1.32,.34,'#eee8d9');
-  pavilionShutter(w,m,archedGlass,radius,rise,spring);
+  if(number===29)pavilionShutter(w,m,radius,rise,spring);
   const [fx,,fz]=w.point(0,0,-1.03);
   turned(batch,m.lip,fx,fz,[[16.0,.068],[23.55,.035],[23.61,.07],[23.72,.018]],10);
   if(number===29){
@@ -256,28 +257,13 @@ function pavilion(batch,w,parent,m,number,archedGlass){
     }
   }
 }
-function pavilionShutter(w,m,archedGlass,radius,rise,spring){
+function pavilionShutter(w,m,radius,rise,spring){
   // Shutters sit behind the arched stone reveal.
   w.panel(m.iron,-radius,radius,.055,11.1,-2.51);
-  const top=archedGlass?4.21:6.05;
+  const top=6.05;
   for(let y=.1;y<11.0;y+=.11){
     const extent=y<spring?radius:radius*Math.sqrt(Math.max(0,1-((y-spring)/(rise+.10))**2));
-    if(archedGlass && y>=4.7) break;
     w.panel(m.shutter,-extent,extent,y,y+.10,-2.46);
-  }
-  if(archedGlass){
-    const topAt=x=>spring+(rise-.54)*Math.sqrt(Math.max(0,1-(x/(radius-.52))**2));
-    for(let j=0;j<10;j++){
-      const a=(2*j/10-1)*(radius-.52),b=(2*(j+1)/10-1)*(radius-.52);
-      const head=[topAt(a),topAt(b)];
-      archedGlass.addPanel(w,[a,b],[4.72,10.5],{columns:[j,j+1],rows:[0,5],head,depth:-2.43,filter:[.53,.58,.56]});
-      w.panel(m.frame,a,a+.044,4.70,head[0],-2.39);
-    }
-    for(let y=5.22;y<10.23;y+=1.04){
-      const half=(radius-.52)*Math.sqrt(1-((y-spring)/(rise-.54))**2);
-      w.box(m.frame,-half,half,y,y+.048,-2.43,-2.37);
-    }
-    w.box(m.lip,-radius+.5,radius-.5,4.21,4.73,-2.48,-2.34);
   }
   w.box(m.iron,-.055,.055,.08,top,-2.46,-2.35);
   w.box(m.iron,-5.66,5.66,top,top+.085,-2.46,-2.29);
@@ -383,10 +369,8 @@ function terminalOpening(w,m,parent,a,b,passenger){
       w.box(m.frame,handle-.022,handle+.022,.89,1.15,-.38,-.19);
     }
     w.box(m.trim,right-.075,right,.07,2.38,-.43,-.28);
-  }else{
-    w.panel(m.iron,left,right,.06,7.64,-.42);
-    for(let h=.1;h<7.60;h+=.17)w.panel(m.shutter,left+.08,right-.08,h,h+.15,-.40);
   }
+  return [left,right];
 }
 // The 2015 facade elevation and the March 2026 Bay Street photograph show
 // separate steel lights above a heavy meeting rail. Section sizes are estimated.
@@ -438,7 +422,7 @@ function pier35Sash(w,m,glass,left,right,bottom,top,lower){
 function buildPier35(batch,ground,wall,parent,m,glass,concrete,solid){
   const at=(s,d)=>xy(site35(s,d));
   const face=wall(at(0,0),at(1,0));
-  pavilion(batch,face,parent,m,35,glass);
+  pavilion(batch,face,parent,m,35);
   const stucco=m.stucco.clone();
   const plaster=new THREE.TextureLoader().load(new URL('./textures/pier-35-wing-plaster.webp',import.meta.url).href);
   plaster.colorSpace=THREE.SRGBColorSpace;plaster.wrapS=plaster.wrapT=THREE.RepeatWrapping;
@@ -459,6 +443,7 @@ function buildPier35(batch,ground,wall,parent,m,glass,concrete,solid){
       batch.quad(mat,flagPoint(a,top),flagPoint(b,top),flagPoint(b,top-.065),flagPoint(a,top-.065));
     }
   }
+  const openings=[];
   for(const sign of [-1,1]){
     const span=(a,b)=>sign>0?[a,b]:[-b,-a];
     for(const [a,b] of [[12.55,17.5],[17.5,29.0],[38.35,width35/2]]){
@@ -467,8 +452,9 @@ function buildPier35(batch,ground,wall,parent,m,glass,concrete,solid){
       face.box(stucco,l,r,.055,.597,-.007,.034);
       face.box(stucco,l,r,.606,.975,-.007,.021);
     }
-    terminalOpening(face,wing,parent,...span(29.0,38.35),sign>0);
+    openings.push(terminalOpening(face,wing,parent,...span(29.0,38.35),sign>0));
   }
+  buildPier35Gates(face,parent,m,glass,concrete,solid,...openings);
   const half=width35/2;
   batch.floor(m.roof,[at(-half,-.35),at(half,-.35),at(half,-10.05),at(-half,-10.05)],10.96);
   for(const s of [-half,half])face.box(m.stucco,s-.06,s+.06,.055,11.12,-10.05,-.35);
