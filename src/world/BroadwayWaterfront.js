@@ -21,7 +21,12 @@ const rect=(a,b,v,w)=>[[a,v],[b,v],[b,w],[a,w]];
 const quayOrigin=xy([-572.18,-56]),along=xy([-571.18,-56]),out=xy([-572.18,-55]);
 const quayU=([x,,z])=>(x-quayOrigin[0])*(along[0]-quayOrigin[0])+(z-quayOrigin[1])*(along[1]-quayOrigin[1]);
 const quayV=([x,,z])=>(x-quayOrigin[0])*(out[0]-quayOrigin[0])+(z-quayOrigin[1])*(out[1]-quayOrigin[1]);
-export const broadwayTerrainCut=[quayU,p=>311.38-quayU(p),quayV,p=>96-quayV(p)];
+// Cut the coarse hillside only under the paved approach. Carry the grade
+// back to the face of the existing block so it does not crest at the ramp.
+export const broadwayTerrainCuts=[
+  [quayU,p=>311.38-quayU(p),quayV,p=>96-quayV(p)],
+  [p=>quayU(p)-183.18,p=>260.18-quayU(p),p=>quayV(p)+22,p=>-quayV(p)],
+];
 // Keep the front sidewalk and both public bayside pockets in one polygon.
 const promenadeWalk=[[-260.8,curb(-260.8)],[-374,curb(-374)],[-374,16.82],[-364.62,16.69],
   [-364.49,20.66],[-357.25,20.42],[-357.25,3.35],[-305.5,3.29],[-305.5,15.31],
@@ -377,15 +382,18 @@ function sidewalk(batch,ground,wall,solid,concrete,warning){
   }
 }
 
+// Keep landscaping and pavement on the same slope behind the crossing.
+function approachGrade(u,v){
+  if(u>-312)return .045+(-v-49)*1.175/7;
+  if(v>=-78)return .045+(-v-49)*1.255/29;
+  return 1.30+(-v-78)*.13/38.8;
+}
+
 // Meet the existing terrain behind the Broadway curb without extending
 // the navigation polygons. The north pad fronts OSM parking area 25478371.
 function westFrontage(batch,wall,solid,concrete,roads){
   const border=solid('#98958a'),line=solid('#d7d4c1'),yellow=solid('#be994d'),turf=solid('#768157');
-  const rise=(x,z)=>{
-    const [,v]=pierCoordinates(x,z);
-    return .045+(-v-49)*.137;
-  };
-  const roadGrade=(x,z)=>rise(x,z)-.13;
+  const rise=(x,z)=>approachGrade(...pierCoordinates(x,z));
   const fill=(mat,points,y)=>batch.floor(mat,points.map(xy),y);
   // Grade the parking apron up from the landward edge of the existing
   // Pier 9 / Pier 15 walk. Estimated rear elevations follow the DEM at
@@ -438,21 +446,68 @@ function westFrontage(batch,wall,solid,concrete,roads){
   const frontage=wall(xy([-312,-42.7]),xy([-261,-42.7]));
   frontage.box(border,0,frontage.length,-.09,.055,-.09,.09);
   fill(concrete,rect(-389,-374,-49,-44.7),.044);
-  fill(concrete,rect(-337,-261,-56.6,-49),rise);
-  fill(roads,rect(-389,-357.25,-56.6,-49),rise);
-  fill(roads,rect(-357.25,-337,-57.1,-49),roadGrade);
+  // Broadway turns along the south edge of the triangular parking lot.
+  // Follow the angle of the NorthPark arcade in the JLL aerial, ending
+  // at its far corner. Widths and the transition off the DEM are estimates.
+  // Everything behind the crossing is scenery, outside the walk polygons.
+  const sections = [
+    // v, lot curb, yellow line, arcade curb
+    [-49, -357.25, -346.215, -337],
+    [-56, -357.8, -346.65, -336.1],
+    [-63, -359, -348, -336.3],
+    [-69, -361, -350.3, -338.4],
+    [-78, -365.7, -355, -343.1],
+    [-116.8, -385.7, -375, -363.1],
+  ];
+  // Join each cross section exactly at the curb faces. Use the same
+  // longitudinal slope for paint, carriageway, gutter and sidewalk.
+  const point=([v],u,lift)=>{
+    const [x,z]=xy([u,v]);
+    return [x,approachGrade(u,v)+lift,z];
+  };
+  const low=s=>s[1], high=s=>s[3];
+  const outer=()=>-389, inner=()=>-312;
+  for (let i=1; i<sections.length; i++) {
+    const a=sections[i-1], b=sections[i];
+    const band=(mat,left,right,lo=0,hi=lo)=>{
+      batch.quad(mat,point(a,left(a),lo),point(b,left(b),lo),
+        point(b,right(b),hi),point(a,right(a),hi));
+    };
+    band(roads,low,high,-.13);
+    band(concrete,high,inner);
+    band(concrete,s=>low(s)-3.1,low);
+    band(roads,outer,s=>low(s)-3.1);
+    for (const [edge,dir] of [[low,1],[high,-1]]) {
+      band(border,edge,edge,-.13,.006);
+      band(border,edge,s=>edge(s)-dir*.22,.006);
+      band(border,edge,s=>edge(s)+dir*.42,-.124);
+      band(line,s=>edge(s)+dir*2.4,s=>edge(s)+dir*2.51,-.117);
+    }
+    for(const offset of [-.135,.135])
+      band(yellow,s=>s[2]+offset-.055,s=>s[2]+offset+.055,-.117);
+    // Cap the shoulder above the backdrop along the lot and at Davis.
+    for(const edge of [inner,outer]){
+      const bottom=s=>point(s,edge(s),-approachGrade(edge(s),s[0])-.2);
+      batch.quad(border,bottom(a),bottom(b),point(b,edge(b),0),point(a,edge(a),0));
+    }
+    if(i===sections.length-1){
+      for(const [l,r,h] of [[outer,low,0],[low,high,-.13],[high,inner,0]]){
+        batch.quad(border,point(b,l(b),h),point(b,r(b),h),point(b,r(b),-.65),point(b,l(b),-.65));
+      }
+    }
+  }
+  // Close the short grade change behind the chamfer.
+  fill(concrete,rect(-312,-261,-56,-49),(x,z)=>approachGrade(-311,pierCoordinates(x,z)[1]));
+  const [x,z]=xy([-312,-56]);
+  batch.triangle(border,point(sections[0],-312,0),[x,approachGrade(-312,-56),z],[x,approachGrade(-311,-56),z]);
   for(const u of [-357.25,-337]){
     const w=wall(xy([u,-49]),xy([u,-41]));
     const center=u===-337?3.11:5.92;
     w.box(border,0,center-1.45,-.1,.056,-.085,.085);
     w.box(border,center+1.45,u===-337?6.3:8.25,-.1,.056,-.085,.085);
-    const point=(v,h)=>{const [x,z]=xy([u,v]);return [x,rise(x,z)+h,z];};
-    batch.quad(border,point(-49,-.14),point(-49,0),point(-56.6,0),point(-56.6,-.14));
   }
-  for(const u of [-346.35,-346.08]){
+  for(const u of [-346.35,-346.08])
     batch.strip(yellow,[xy([u,-48.99]),xy([u,-46.6])],.11,-.074);
-    fill(yellow,rect(u-.055,u+.055,-56.9,-49),(x,z)=>roadGrade(x,z)+.012);
-  }
   for(const [a,b] of [[-388,-362],[-327,-263]]){
     for(const offset of [0,3.45]){
       const v=u=>-35.34-(u+331)*.018+offset;
@@ -462,7 +517,7 @@ function westFrontage(batch,wall,solid,concrete,roads){
   }
   // Lawn and paving follow the diagonal face of the existing complex.
   fill(turf,[[-308,-49],[-295,-49],[-295,-52.7],[-303,-51.8]],(x,z)=>rise(x,z)+.014);
-  fill(turf,rect(-293,-267,-56.5,-49.1),(x,z)=>rise(x,z)+.014);
+  fill(turf,rect(-293,-267,-55.95,-49.1),(x,z)=>rise(x,z)+.014);
   fill(turf,[[-359,-49],[-370,-49],[-368,-54],[-360,-55]],(x,z)=>rise(x,z)+.014);
   for(let u=-386;u<-371;u+=2.7)
     fill(line,rect(u,u+.095,-54.5,-49.55),(x,z)=>rise(x,z)+.012);
@@ -551,6 +606,6 @@ export function buildBroadwayWaterfront(batch,ground,wall,solid,parent,concrete,
   promenade(batch,ground,wall,solid,parent,concrete,instanceFixture);
   crossing(batch,ground,wall,solid,concrete,roads);
   westFrontage(batch,wall,solid,concrete,roads);
-  buildBroadwayCorner(batch,wall,solid,parent,footprint.map(xy));
+  buildBroadwayCorner(batch,wall,solid,parent,footprint.map(xy),approachGrade);
   facade(batch,wall,solid,parent,buildings,project);
 }
