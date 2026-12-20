@@ -1,6 +1,6 @@
 import { plazaJunction, crossesFork } from './PlazaApproach.js';
 import { CIRCLE } from './MacArthurGreen.js';
-import { boulevardSection } from './SaintPauls.js';
+import { boulevardSection } from './Median.js';
 import { arenaHalfWidth, brambletonSection } from './BrambletonStreet.js';
 import { flare } from './BoushStreet.js';
 import { Flat } from './geometry.js';
@@ -40,7 +40,7 @@ function mark(seg, junctions, white, yellow) {
   const { at, road, length, travelled } = seg;
   const half = road.width / 2;
   const lanes = road.lanes || Math.max(2, Math.round(road.width / 3.5));
-  const taper = road.name === 'Boush Street' && road.width === 5;
+  const taper = road.name === 'Boush Street' && road.width === 5 && road.id !== 555199920;
   const approach = brambletonSection(road.id, seg.x + seg.u * length);
   const gaining = approach && lanes === 2;
   const arena = road.id === 1379124914;
@@ -66,6 +66,8 @@ function mark(seg, junctions, white, yellow) {
       const start = Math.max(0, t), end = Math.min(length, t + (dash ? 3 : length));
       // Start the additional dividers once both pockets have room.
       if (end <= start || (pocket && seg.x + start * seg.u > 191)) continue;
+      // The outer dashes begin once the two York turn lanes fit.
+      if (dash && road.id === 277422288 && left && seg.z + start * seg.v > 56) continue;
       const count = Math.ceil((end - start) / 1.5);
       let open = null;
       for (let j = 0; j <= count; j++) {
@@ -87,6 +89,7 @@ function mark(seg, junctions, white, yellow) {
   };
   line(white, -half + 0.32, 0.14);
   line(road.oneWay ? yellow : white, half - 0.32, 0.14);
+  if (road.id === 555199920 && seg.z > 50) line(white, 0, 0.16, true);
   if (gaining) {
     for (const side of [-1, 1]) line(white, side * road.width / 4, 0.16, true, true);
   }
@@ -292,11 +295,18 @@ export function boulevards(plan, plaza) {
   const avenue = roads.filter(({ road }) => road.name === 'West Brambleton Avenue' || road.name === 'East Brambleton Avenue');
   const splitCrossings = new Set([
     1324737886, 1478676484, 1478676485, 1492972451, 1492972452, // Scope Plaza
+    392769143, 1304309776, 1304309778, 1312125744, 1492961072, 1492961075, // York and Bute
     392769141, 392769221, 1492978517, 1492978519, 1492978520, // Boush
     625191256, 392769150, 1492978521, 1492978522, 1492978523, // Granby
   ]);
   for (const { road, at, length } of crossings) {
     const pts = [at(0, 0), at(length, 0)];
+    // The Bute approaches are paved between the two carriageways.
+    // Each of these middle links runs from one road centre to the other.
+    if ((road.id === 392769143 && length > 10) || (road.id === 1312125744 && length > 11)) {
+      bars.stripes(pts, road.width);
+      continue;
+    }
     const mid = at(length / 2, 0);
     // A long crossing can have its midpoint on the median or sidewalk.
     // Split at the actual road edges to keep the islands and ramps clear.

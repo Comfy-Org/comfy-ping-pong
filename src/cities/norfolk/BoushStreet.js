@@ -1,5 +1,5 @@
 import { FRONTAGE } from './materials.js';
-import { medianIsland } from './Median.js';
+import { medianIsland, medianSection, carriagewayEdges } from './Median.js';
 
 // One-lane links narrow gradually at the three turn pockets between
 // Bute and College Place. Share the taper between asphalt and paint.
@@ -61,6 +61,7 @@ export function boushStreet(roads, { grass, brick, trees, walks }, kerbs, asphal
       trees.push({ id: -1000 - trees.length, at, clearance: 4.1, size: 0.94 });
     }
   }
+  yorkBend(roads, { brick, grass, kerbs, asphalt, mass });
   island(129, 155);
   island(166, 264);
   island(282, 375);
@@ -129,4 +130,68 @@ function freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass }) 
     [-365, 318], [-389, 318], [-393, 314]]);
   grass.shape([[-396.5, 282.1], [-366, 281.2], [-366, 294], [-381.7, 294], [-381.7, 282.6]]);
   grass.shape([[-394.9, 348.1], [-377, 348.1], [-376.3, 400], [-394.9, 400]]);
+}
+
+// Two different lane transitions share the curve between York and Bute.
+// Sample the gutter and the asphalt on the same normals through both.
+function yorkBend(roads, { brick, grass, kerbs, asphalt, mass }) {
+  const banks = [[], []];
+  for (const road of roads) {
+    if (![277422288, 555199920, 1061019852, 1366371721, 1061019849, 1492961073].includes(road.id)) continue;
+    const { left, right, sign } = carriagewayEdges(road);
+    const bank = banks[sign > 0 ? 0 : 1];
+    for (const at of left) bank.push(at(0.16));
+    // Keep the outer lip below the walk at both sets of crossings.
+    const spans = sign > 0 ? [[58, 109], [135, 161]] : [[51, 97], [125, 160]];
+    for (const [start, end] of spans) {
+      const run = right.filter(at => at(0)[1] >= start && at(0)[1] <= end);
+      if (run.length < 2) continue;
+      const strip = (a, b) => [...run.map(at => at(a)), ...run.map(at => at(b)).reverse()];
+      kerbs.shape(strip(-0.14, 0.57));
+      mass.block(strip(0, 0.34), { top: 0.11, tone: FRONTAGE.cornice, roof: FRONTAGE.lintel, edges: false });
+    }
+  }
+  const section = medianSection(...banks);
+  medianIsland(55, 103.9, section, grass, kerbs, mass);
+  // Pave the ends between the two carriageways through the crossings.
+  for (const [start, end] of [[45, 55], [103.9, 129]]) {
+    const a = [], b = [];
+    for (let i = 0; i <= 16; i++) {
+      const z = start + (end - start) * i / 16;
+      const pair = section(z, 1);
+      if (!pair) continue;
+      a.push([pair[0][0] - 0.52, z]);
+      b.push([pair[1][0] + 0.52, z]);
+    }
+    asphalt.shape([...a, ...b.reverse()]);
+  }
+
+  // Bute cuts diagonally across the bend. The return on each corner
+  // is tangent to the two gutters, with flush stone at the crossings.
+  for (const [a, corner, b] of [
+    [[-323.4, 109.3], [-321.55, 114.53], [-326.5, 116.9]],
+    [[-306.7, 100.5], [-304.33, 106.17], [-299.4, 103.8]],
+    [[-317, 127.1], [-318.1, 121.1], [-323.3, 123.7]],
+    [[-299.5, 120.3], [-301.23, 112.99], [-294.6, 110]],
+  ]) {
+    for (const [layer, inset] of [[kerbs, 0.23], [asphalt, 0]]) {
+      const bend = Array.from({ length: 13 }, (_, i) => {
+        const t = i / 12;
+        return corner.map((v, k) => v + (a[k] - v) * (1 - t) ** 2 + (b[k] - v) * t ** 2
+          + inset * t * (1 - t) * (a[k] + b[k] - 2 * v));
+      });
+      layer.shape([corner, ...bend]);
+    }
+  }
+
+  // Brick aprons reach from the stone kerbs to the two lift entrances,
+  // around the exchange, and under the projecting corner of 450 Boush.
+  brick.shape([[-402.8, 81.75], [-403.9, 76.4], [-357, 52.7], [-348, 51.8],
+    [-323, 117.6], [-360.7, 134.6], [-363.45, 129.27], [-327.9, 111.7], [-354.8, 57.6]]);
+  brick.shape([[-375.9, 135.3], [-369.2, 132.3], [-366.6, 137.5], [-374.2, 140.9]]);
+  brick.shape([[-328.9, 43.8], [-257, 15.8], [-257, 23.6], [-323.2, 48],
+    [-298.7, 98.4], [-250, 78.4], [-250, 98.9], [-301.6, 104.9]]);
+  brick.shape([[-298, 110], [-275, 105.8], [-237, 105.4], [-237, 114.4], [-263, 113.8],
+    [-283.5, 115.6], [-290.1, 119.5], [-289.5, 158.5], [-297.1, 158.5], [-297.5, 136], [-300.2, 115.8]]);
+  brick.shape([[-335.8, 129], [-319.7, 121.6], [-314, 157], [-324.3, 157], [-325.5, 136.5], [-334.9, 141]]);
 }

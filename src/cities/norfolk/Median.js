@@ -42,3 +42,99 @@ export function medianIsland(start, end, section, grass, kerbs, mass) {
   });
   return [left, right];
 }
+
+// Half widths from the way centre, first towards the footway and then
+// towards the median. North of Brambleton the turn lanes are all on
+// the inside. A symmetric five-lane ribbon would cover the west walk.
+function ease(z, a, b) {
+  const t = Math.min(1, Math.max(0, (z - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+export function boulevardSection(road, z) {
+  const half = road.width / 2;
+  switch (road.id) {
+    case 619538114:
+      return [half - 0.87 * ease(z, -267, -238), half + 3.35 * ease(z, -255, -226)];
+    case 1355600007:
+      return [4.55 - 0.53 * ease(z, -199, -173), half];
+    case 47973224: {
+      const h = half + 1.675 * ease(z, -221, -249);
+      return [h, h];
+    }
+    case 1477357010: {
+      const h = half + 1.675 * ease(z, 160, 120);
+      return [h, h];
+    }
+    case 1477357012: {
+      const h = half + 3.35 * ease(z, 246, 268);
+      return [h, h];
+    }
+    // Boush gains a pair of northbound lanes at York. Across the
+    // divider, southbound traffic gains a turn lane approaching Bute.
+    case 277422288: {
+      const h = half - 3.35 * ease(z, 45, 75.22);
+      return [h, h];
+    }
+    case 555199920: {
+      const h = half + 1.25 * ease(z, 56, 82.09);
+      return [h, h];
+    }
+    default: return null;
+  }
+}
+
+// Offset along the local normal. Adjacent segments share a common
+// tangent at their join, including the short links at the intersections.
+export function carriagewayEdges(road) {
+  const { pts, width } = road;
+  const left = [], right = [];
+  const slope = (i) => {
+    const [a, b] = pts[Math.max(0, i - 1)], [x, z] = pts[Math.min(i + 1, pts.length - 1)];
+    return (x - a) / (z - b);
+  };
+  const sign = Math.sign(pts.at(-1)[1] - pts[0][1]);
+  for (let j = 1; j < pts.length; j++) {
+    const [a, b] = pts[j - 1], [x, z] = pts[j];
+    const n = Math.ceil(Math.hypot(x - a, z - b) / 2);
+    for (let i = j === 1 ? 0 : 1; i <= n; i++) {
+      const t = i / n, station = b + t * (z - b);
+      const k = slope(j - 1) * (1 - t) + slope(j) * t;
+      const u = sign / Math.hypot(1, k);
+      const at = (d) => [a + (x - a) * t + d * u, station - d * u * k];
+      const [outer, inner] = boulevardSection(road, station) ?? [width / 2, width / 2];
+      left.push((extra) => at(inner + extra));
+      right.push((extra) => at(-outer - extra));
+    }
+  }
+  return { left, right, sign };
+}
+
+// Replace the constant-width asphalt only on the flaring links.
+export function paveApproach(road, kerbs, roadway) {
+  if (!boulevardSection(road, road.pts[0][1])) return false;
+  const { left, right } = carriagewayEdges(road);
+  for (const [layer, extra] of [[kerbs, 0.28], [roadway, 0]]) {
+    const contour = (at) => at(extra);
+    layer.shape([...left.map(contour), ...right.map(contour).reverse()]);
+  }
+  return true;
+}
+
+export function medianSection(west, east) {
+  // Sample the facing gutters at the same northing, not at the same
+  // distance along each carriageway. Their lengths differ on the curve.
+  function bankAt(bank, z) {
+    const i = bank.findIndex((p) => p[1] > z);
+    if (i <= 0) return;
+    const [a, b] = bank[i - 1], [x, end] = bank[i];
+    return a + (x - a) * (z - b) / (end - b);
+  }
+  for (const bank of [west, east]) bank.sort((a, b) => a[1] - b[1]);
+  return (z, scale) => {
+    const l = bankAt(west, z), r = bankAt(east, z);
+    if (l === undefined || r === undefined || r - l < 0.55) return;
+    const mid = (l + r) / 2, half = (r - l) * scale / 2;
+    return [[mid - half, z], [mid + half, z]];
+  };
+}

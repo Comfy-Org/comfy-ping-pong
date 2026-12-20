@@ -2,7 +2,8 @@ import { taylorWhittle, westOffices } from './WestFreemason.js';
 import { abbey, abbeyNeighbor } from './FreemasonAbbey.js';
 import { curtain, lawBuilding, schoolWing, yorkOffices } from './BoushGateway.js';
 import { FRONTAGE } from '../materials.js';
-import { edgeFrame } from './Frontage.js';
+import { yorkGarage } from './YorkGarage.js';
+import { edgeApartments } from './EdgeApartments.js';
 import { face, around, brickFace, brickBlock, windowBay, storefront, balcony } from './StreetFront.js';
 import { brickPanel } from './parts.js';
 
@@ -87,39 +88,26 @@ function condominiums(mass, bricks, { ring, top }) {
   });
 }
 
-// Mid-rise brick apartments at Bute and Greens Court. The chamfered
-// corner at 450 carries a glass stair up past the parapet.
-function apartments(mass, bricks, { ring, top }, corner) {
-  const tone = corner ? masonry[0] : masonry[2];
+// Mid-rise brick apartments at Greens Court.
+function apartments(mass, bricks, { ring, top }) {
+  const tone = masonry[2];
   brickBlock(mass, bricks, ring, top, tone);
   around(mass, ring, (f, i) => {
     const { length: w, band, panel } = f;
     if (w < 2.8) return;
-    const main = corner ? i < 6 : i === 5 || i === 4;
+    const main = i === 5 || i === 4;
     const n = Math.max(1, Math.round(w / 5.8)), dx = w / n;
     const floor = (top - 5.3) / 5;
-    if (corner && i === 3) {
-      band(0, w, 4.4, top + 2.6, 0.22, slate, -5.4);
-      for (let j = 0; j < 5; j++) {
-        const x = j * w / 5;
-        panel(x + 0.09, x + w / 5, 4.48, top + 2.2, windows[2], 0.26, sky);
-        band(x, x + 0.09, 4.4, top + 2.2, 0.39, silver);
-      }
-      for (let j = 1; j <= 5; j++) band(0, w, 4.4 + j * floor, 4.66 + j * floor, 0.38, slate);
-      band(-0.34, w + 0.34, top + 2.22, top + 2.62, 0.69, lintel, -0.56);
-      storefront(f, w / 2, w - 0.75, true, slate);
-      return;
-    }
     band(0, w, 4.23, 4.58, 0.48, precast);
     band(0, w, top - 0.66, top - 0.29, 0.36, slate);
     band(-0.14, w + 0.14, top - 0.29, top + 0.18, 0.59, lintel, -0.3);
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * dx;
-      const bay = main && (corner ? (j + i) % 3 === 1 : j % 3 === 0);
+      const bay = main && j % 3 === 0;
       const l = j * dx, r = l + dx;
       storefront(f, x, dx - 0.68, main && j === Math.floor(n / 2), main && j % 2 ? slate : null);
       if (bay) {
-        band(l + 0.08, r - 0.08, 4.58, top + 0.88, 0.63, corner ? precast : masonry[1], -1.9);
+        band(l + 0.08, r - 0.08, 4.58, top + 0.88, 0.63, masonry[1], -1.9);
         band(l - 0.14, r + 0.14, top + 0.88, top + 1.13, 0.87, lintel, -2.1);
       }
       for (let k = 0; k < 5; k++) {
@@ -129,12 +117,12 @@ function apartments(mass, bricks, { ring, top }, corner) {
           balcony(f, x, dx - 1, y - 0.08, 1.52);
         } else {
           for (const dir of [-1, 1]) windowBay(f, x + dir * dx * 0.213, dx * 0.323, y + 0.13, 2.25, j + 3 * k + dir + 1);
-          if (!corner) panel(l + 0.43, r - 0.43, y + 2.38, y + 2.63, cornice, 0.12);
+          panel(l + 0.43, r - 0.43, y + 2.38, y + 2.63, cornice, 0.12);
         }
       }
     }
   });
-  const f = face(mass, ring[corner ? 2 : 5], ring[corner ? 3 : 6]);
+  const f = face(mass, ring[5], ring[6]);
   const screen = f.rect(4, 17, -6, -14);
   mass.block(screen, { base: top, top: top + 2.27, tone: slate, roof: roofs[1] });
   around(mass, screen, ({ length, panel, band }) => {
@@ -190,46 +178,6 @@ function tower(mass, bricks, { ring, top }, wainwright) {
   around(mass, attic, ({ length, band, panel }) => {
     panel(1.2, length - 1.2, top + 0.5, top + 2.13, slate, 0.05, windows[1]);
     band(-0.08, length + 0.08, top + 2.62, top + 3, 0.29, lintel, -0.28);
-  });
-}
-
-// Open decks rather than a painted grid across York. Keep the interior
-// shaded with an inset core. The parapets stop short of the stair tower.
-function yorkGarage(mass, { ring, top }) {
-  const f = face(mass, ring[0], ring[1]);
-  const depth = edgeFrame(ring[1], ring[2]).length;
-  mass.block(f.rect(6, f.length - 6, -6, 6 - depth), { top: top - 0.4, tone: recess });
-  for (let k = 1; k <= 4; k++) {
-    const y = top * k / 4;
-    mass.block(ring, { base: y - 0.4, top: y, tone: cornice, roof: roofs[1], soffit: true });
-  }
-  around(mass, ring, ({ length: w, band, panel }, side) => {
-    const n = Math.round(w / 7.7);
-    // Stop the bands at the brick stair instead of running them across its glazing.
-    const left = side === 1 ? 7.4 : 0, right = side === 0 ? w - 7.4 : w;
-    for (let j = 0; j <= n; j++) {
-      const x = 0.42 + (w - 0.84) * j / n;
-      if (x < left || x > right) continue;
-      band(x - 0.42, x + 0.42, 0, top + 1.22, 0.16, precast, -0.86);
-    }
-    for (let k = 0; k <= 4; k++) {
-      const y = top * k / 4;
-      const gap = k === 0 && (side === 0 || side === 1);
-      const start = gap ? left + w / n + 0.49 : left;
-      band(start, right, y, y + 0.87, 0.08, precast, -0.27);
-      panel(start, right, y + 0.6, y + 0.75, cornice, 0.12);
-      band(start, right, y + 0.87, y + 1.08, 0.08, slate, -0.03);
-      if (gap) band(left, start, 2.76, 3.08, 0.94, slate);
-    }
-    band(left - 0.12, right + 0.12, top + 1.08, top + 1.34, 0.26, lintel, -0.36);
-  });
-  const stair = f.rect(f.length - 7.4, f.length + 0.02, 0.02, -7.4);
-  mass.block(stair, { top: top + 4.2, tone: masonry[0], roof: roofs[1] });
-  around(mass, stair, (s, i) => {
-    if (i < 2) {
-      for (let j = 0; j < 5; j++) windowBay(s, s.length / 2, 4.14, j * top / 4 + 0.69, 2.23, j, 0, 3);
-    }
-    s.band(0, s.length, top + 3.91, top + 4.38, 0.47, lintel, -0.3);
   });
 }
 
@@ -376,11 +324,11 @@ export function addBoush(mass, b, bricks) {
     case 408624617: schoolWing(mass, bricks, b); break;
     case 408624601: freemasonGarage(mass, bricks, b); break;
     case 408624605: condominiums(mass, bricks, b); break;
-    case 408624623: apartments(mass, bricks, b, true); break;
-    case 408624616: apartments(mass, bricks, b, false); break;
+    case 408624623: edgeApartments(mass, bricks, b); break;
+    case 408624616: apartments(mass, bricks, b); break;
     case 407403020: tower(mass, bricks, b, true); break;
     case 408722027: tower(mass, bricks, b, false); break;
-    case 335844961: yorkGarage(mass, b); break;
+    case 335844961: yorkGarage(mass, bricks, b); break;
     case 407401868: lowRise(mass, bricks, b, true); break;
     case 407401893: westOffices(mass, bricks, b); break;
     case 407401900: taylorWhittle(mass, bricks, b); break;

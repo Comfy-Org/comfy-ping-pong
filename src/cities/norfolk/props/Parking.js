@@ -84,3 +84,21 @@ export function northDeck(mass, top) {
     }
   }
 }
+
+// A pair of banks either side of York's central ramp. The outside
+// banks end before the lift towers, the inside ones before each turn.
+export function yorkDeck(mass, { point, rect }, top) {
+  const a = point(0), b = point(1);
+  const yaw = Math.atan2(a[1] - b[1], b[0] - a[0]);
+  for (const [x, start, n] of [[3.75, 2, 20], [18.8, 11, 13], [34.7, 11, 13], [49.6, 8, 15]]) {
+    for (let i = 0; i <= n; i++) {
+      const t = start + 2.8 * i;
+      mass.block(rect(x - 2.55, x + 2.55, -t, -t - 0.12),
+        { base: top, top: top + 0.027, tone: tones.lintel, edges: false });
+      const seed = Math.imul(Math.round(x * 100) + i * 47, 2654435761) >>> 0;
+      if (i === n || seed % 11 > 2) continue;
+      const [u, v] = point(x, -t - 1.45);
+      car(mass, space(u, v, yaw + (seed & 1 ? 1 : -1) * Math.PI / 2), top, seed);
+    }
+  }
+}
