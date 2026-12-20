@@ -8,7 +8,7 @@ import { buildShadowHouse } from './ShadowHouse.js';
 import { buildPier15Roof } from './Pier15Roof.js';
 import { buildPier15LoadingGallery } from './Pier15LoadingGallery.js';
 import { allowMuseumEntrance, buildMuseumEntrance, museumEntranceZone } from './ExploratoriumEntrance.js';
-import { allowPier17Front, buildPier17Front, pier17FrontZone } from './PierSeventeen.js';
+import { allowPier17Front, buildPier17Front, pier17MedianPalms, pier17FrontZone } from './PierSeventeen.js';
 import { addBuckyballColliders, buildBuckyball } from './Buckyball.js';
 import { allowFogBridge, buildFogBridge, fogBridgeZone } from './FogBridge.js';
 import { allowSeaglass, seaglassZone } from './Seaglass.js';
@@ -48,7 +48,7 @@ const covers=[[-471.8,12.8,1.95],[-478.7,16.4,2.18],[-485.1,11.4,1.15],
 const pylon=[-502.41,7.95];
 const headZone={id:'pier-seventeen',name:'Pier 17 · Bay walk'};
 const zone={id:'pier-fifteen',name:'Pier 15 · Exploratorium'};
-export const pierFifteenPalms=[[-481.17,-14.74],[-481.48,-25.35],[-512.68,-13.88]].map(xy);
+export const pierFifteenPalms=[[-481.17,-14.74],[-481.48,-25.35],[-512.68,-13.88]].map(xy).concat(pier17MedianPalms);
 
 export function pierFifteenZone(x,z){
   const [u,v]=pierCoordinates(x,z);

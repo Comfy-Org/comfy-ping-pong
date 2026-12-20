@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { pavilionDepth as depth, pavilionWidth as width, pavilionSite as site, bayDoor, patioDoor, buildSeaglass } from './Seaglass.js';
 import { buildTerraceLamps } from './Pier15Terrace.js';
 import { buildObservatoryExterior } from './BayObservatoryExterior.js';
-import { buildPier17BayEnd, pier17EndCorners, pier17RoofFinish } from './Pier17BayEnd.js';
+import { buildPier17North, buildPier17BayEnd, pier17EndCorners, pier17RoofFinish } from './Pier17BayEnd.js';
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 import { StreetReflections } from './StreetReflections.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
@@ -423,8 +423,8 @@ export function buildNorthHead(batch,ground,wall,solid,m,concrete,parent){
   // The street-facing end is built around the freight doors in PierSeventeen.
   buildPier17BayEnd(batch,wall,solid,parent);
   const northFlank=wall(xy(northShed[5]),xy(northShed[0]));
-  northFlank.box(m.shed,0,northFlank.length,.04,6.65,-.12,.02);
-  northFlank.box(m.roof,-.05,northFlank.length+.05,6.58,6.79,-.16,.13);
+  const apronWidth=Math.hypot(northHead[3][0]-northHead[4][0],northHead[3][1]-northHead[4][1]);
+  buildPier17North(batch,northFlank,solid,m,apronFinish,apronWidth);
   batch.floor(m.roof,northShed.map(xy),6.65);
   const apron=wall(xy(northShed[1]),xy(northShed[2]));
   pier17LoadingDock(batch,apron,solid,m,parent);

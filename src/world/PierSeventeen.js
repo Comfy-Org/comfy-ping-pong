@@ -8,19 +8,22 @@ import { corniceMoulding } from './PierBulkhead.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { StreetReflections } from './StreetReflections.js';
 import { facadeLettering } from './FacadeLettering.js';
+import { palmMedianPaving } from './WaterfrontPalms.js';
 import { beam, turned } from './WaterfrontFixtures.js';
 
 const left=[-655.22,23.69],right=[-611.97,23.01];
 const curb=u=>.21-(u+613)*.018;
+// Centre of the opposite walk shared with Pier 19.
+const west=u=>-36.31-(u+698.91)*.0275;
 const walk=[[-572.18,curb(-572.18)],[-669.25,curb(-669.25)],[-669.25,8.22],
   [-655.44,8.1],left,right,[-611.7,20.75],[-612.1,8],[-572.18,6.15]];
-const apron=[[-655.44,8.1],[-655.22,23.69],[-611.97,23.01],[-612.1,8]];
+const drive=[[-655.44,8.1],[-654.4,4.65],[-629.5,4.23],[-626.4,8.03]];
 const boardRack=[-624.25,20.65];
 const bins=[[-651.9,9.45],[-651.45,11.47]];
 const zone={id:'pier-seventeen-front',name:'Pier 17 · Embarcadero frontage'};
 export const pier17TerrainCut=[
-  ([x,,z])=>pierCoordinates(x,z)[0]+669.25,([x,,z])=>-594-pierCoordinates(x,z)[0],
-  ([x,,z])=>pierCoordinates(x,z)[1]-curb(pierCoordinates(x,z)[0]),([x,,z])=>23.8-pierCoordinates(x,z)[1]
+  ([x,,z])=>pierCoordinates(x,z)[0]+669.25,([x,,z])=>-572.18-pierCoordinates(x,z)[0],
+  ([x,,z])=>{const [u,v]=pierCoordinates(x,z);return v-west(u);},([x,,z])=>23.8-pierCoordinates(x,z)[1]
 ];
 export function pier17FrontZone(u,v){
   return u>=-669.25 && u<=-610 && v>=curb(u) && v<24 ? zone:null;
@@ -223,18 +226,76 @@ function officeWing(batch,w,solid,plaster,pane,frame,gable){
   w.box(metal,gable,end,5.065,5.16,-.03,.07);
 }
 
+const trackNorth=-666, trackSouth=-572.18;
+const track=(a,b)=>u=>a+(b-a)*(u-trackNorth)/(trackSouth-trackNorth);
+const outbound=track(-13.43-17.22*.01733,-17.72), inbound=track(outbound(trackNorth)-3.68,-21.34);
+const islands=[-5.99,2.84];
+export const pier17MedianPalms=islands.map(d=>xy([-638,outbound(-638)+d]));
+
+// Close the road gap between the Pier 19 palm islands and Green Street.
+// Rails meet the existing track ends. Island noses and lane widths are
+// estimates from the aerial, with the public walk remaining at full width.
+function frontageRoad(batch,ground,wall,m,concrete,roads){
+  const north=trackNorth, south=trackSouth;
+  const fill=(mat,ring,y)=>ground.floor(mat,ring.map(xy),y);
+  const line=(mat,a,b,width,h)=>batch.strip(mat,[xy(a),xy(b)],width,h);
+  const band=(a,b,axis,l,r)=>[[a,axis(a)+l],[b,axis(b)+l],[b,axis(b)+r],[a,axis(a)+r]];
+  // A small overlap under the adjacent pavements seals the floating-point
+  // seams. Inset the track bed into the asphalt to avoid depth fighting.
+  const bed=band(north,-587,outbound,-7.95,4.3);
+  const a=-668.06,b=south+.06;
+  fill(roads,[[a,-41],[b,-42],[b,curb(b)],[-587,curb(-587)],bed[1],bed[0],
+    [north,curb(north)],[a,curb(a)]],-.09);
+  fill(roads,[bed[3],bed[2],[-587,curb(-587)],[north,curb(north)]],-.09);
+  const lip=wall(xy([south,curb(south)]),xy([-668,curb(-668)]));
+  lip.box(m.trim,0,lip.length,-.10,.056,-.07,.07);
+  const land=wall(xy([-668,west(-668)+1.94]),xy([south,west(south)+1.94]));
+  land.box(m.trim,0,land.length,-.10,.055,-.07,.07);
+  const green=roads.clone();green.color.set('#94c9b0');
+  green.polygonOffset=true;green.polygonOffsetUnits=-1;
+  for(const [axis,inner,outer,end] of [[curb,-.15,-1.93,-605],[west,1.99,3.81,-589]]){
+    const lane=band(-668,end,axis,inner,outer);
+    fill(green,lane,-.077);
+    line(m.white,lane[2],lane[3],.095,-.055);
+  }
+
+  const brick=palmMedianPaving(concrete,pier17MedianPalms,{left:north,right:-586,near:-26,far:-7});
+  fill(brick,bed,-.082);
+  for(const offset of islands){
+    const tip=-588;
+    const ring=[[north,-1.35],[tip-1,-1.35],[tip,-.56],[tip,.56],[tip-1,1.35],[north,1.35]]
+      .map(([u,d])=>[u,outbound(u)+offset+d]);
+    fill(brick,ring,.082);
+    for(let i=1;i<ring.length;i++){
+      const edge=wall(xy(ring[i-1]),xy(ring[i]));
+      edge.panel(m.reveal,0,edge.length,-.09,.082);
+    }
+  }
+  // Diagonal painted buffer on the landward side at the island end.
+  for(let u=-627;u<-589;u+=5.65){
+    line(m.white,[u,outbound(u)-7.52],[u+1.60,outbound(u+1.60)-9.42],.13,-.063);
+  }
+  for(const axis of [inbound,outbound]){
+    for(const d of [-.7175,.7175]){
+      const a=[north,axis(north)+d],b=[south,axis(south)+d];
+      line(m.sash,a,b,.14,-.066);
+      line(m.iron,a,b,.065,-.059);
+    }
+    const wire=wall(xy([north,axis(north)]),xy([south,axis(south)]));
+    beam(batch,m.iron,wire.point(0,5.77,0),wire.point(wire.length,5.75,0),.018);
+  }
+}
+
 export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads,buildings,project){
   // The public frontage remains connected to the museum plaza at its south end.
-  ground.floor(concrete,[[-572.18,curb(-572.18)],[-669.25,curb(-669.25)],[-669.25,8.22],[-655.44,8.10],[-612.1,8],[-572.18,6.15]].map(xy),.056);
+  // Share driveway vertices so the asphalt cannot shimmer through the walk.
+  ground.floor(concrete,[[-572.18,curb(-572.18)],[-669.25,curb(-669.25)],[-669.25,8.22],
+    ...drive,[-612.1,8],[-572.18,6.15]].map(xy),.056);
   const w=wall(xy(left),xy(right));
   const asphalt=apronFinish(roads,w);
-  ground.floor(asphalt,apron.map(xy),.061);
-  // The loading driveway crosses the concrete promenade in front of the doors.
-  ground.floor(asphalt,[[-654.4,4.65],[-629.5,4.23],[-626.4,8.18],[-655.3,8.22]].map(xy),.062);
-  ground.floor(roads,[[-669.25,8.22],[-655.44,8.1],left,[-669.25,23]].map(xy),.059);
-  ground.floor(roads,[[-572.18,-42],[-669.25,-40],[-669.25,curb(-669.25)],[-572.18,curb(-572.18)]].map(xy),-.09);
-  const curbWall=wall(xy([-572.18,curb(-572.18)]),xy([-669.25,curb(-669.25)]));
-  curbWall.box(m.trim,0,90,-.10,.056,-.06,.07);
+  ground.floor(asphalt,[...drive,[-612.1,8],right,left].map(xy),.056);
+  ground.floor(roads,[[-669.25,8.22],drive[0],left,[-661.78,23.80],[-661.78,23],[-669.25,23]].map(xy),.059);
+  frontageRoad(batch,ground,wall,m,concrete,roads);
 
   const gable=29.74,peak=12.05,eave=6.65,mid=gable/2;
   const p=(s,y,d)=>w.point(s,y,d);

@@ -3,6 +3,7 @@
 // Door recesses, trim depths and paint tones are fitted to TEF's exterior views.
 import * as THREE from 'three';
 import { pierPoint as xy } from './PierOne.js';
+import { turned } from './WaterfrontFixtures.js';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 
 export const pier17EndCorners = [[-608.20,255.12],[-621.73,255.33],[-621.69,261.01],[-651.40,261.48]];
@@ -42,6 +43,73 @@ function paintedBoards(w,solid,colour,weathered=false) {
   material.emissive.set('#7c8890'); material.emissiveIntensity=weathered ? .42 : .27;
   material.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
   return material;
+}
+
+// Port historic district nomination, section 7, pp. 127–128. The north wall
+// shares the bay gable's timber construction. Door locations and openings
+// are estimates on the monitor's four-light grid, measured from the bay.
+export function buildPier17North(batch,w,solid,m,concrete,width) {
+  const length=w.length, pitch=(length-7.2)/18;
+  const boards=paintedBoards(w,solid,'#e4ecec'), panels=paintedBoards(w,solid,'#81949b');
+  panels.map.rotation=Math.PI/2;
+  const stile=solid('#aab9bb'), recess=solid('#232f35');
+  const head=5.15;
+  const siding=(a,b)=>{
+    w.panel(boards,a,b,.26,head);
+    w.box(m.shadow,a,b,.045,.26,-.04,.065);
+  };
+  // Leave the last truss group solid where the west gable returns.
+  let start=0;
+  for(let i=0;i<17;i++){
+    const center=(i+.5)*pitch, half=3.32, a=center-half, b=center+half;
+    siding(start,a);
+    start=b;
+    w.panel(recess,a,b,.055,head,-.55);
+    w.box(m.door,a,a+.12,.06,head,-.56,.02);
+    w.box(m.door,b-.12,b,.06,head,-.56,.02);
+    w.box(m.door,a,b,head-.09,head,-.56,.02);
+    w.box(m.shadow,a,b,0,.065,-.56,.01);
+    if(i===15){
+      // Single recessed replacement shutter.
+      w.panel(m.industrial,a,b,.07,head,-.25);
+      for(let h=.37;h<head;h+=.32)w.panel(m.door,a,b,h,h+.036,-.24);
+      w.box(m.sash,a-.12,b+.12,head-.08,head+.34,-.05,.35);
+      continue;
+    }
+    const slide=[2,7,12,16].includes(i) ? 1.34 : .032;
+    for(const l of [a-slide,center+slide]){
+      const r=l+half;
+      w.box(panels,l,r,.09,head,.03,.115);
+      for(const x of [l+.08,l+half/3,r-half/3,r-.08])
+        w.box(stile,x-.075,x+.075,.12,head,.115,.185);
+      for(const h of [.18,1.52,3.29,head-.1])
+        w.box(stile,l,r,h-.085,h+.085,.115,.20);
+    }
+    w.box(m.door,center-5.5,center+5.5,head,head+.19,.01,.39);
+    w.box(stile,center-5.54,center+5.54,head+.19,head+.27,0,.45);
+  }
+  siding(start,length);
+  w.panel(boards,0,length,head,6.64);
+  for(let i=1;i<=17;i++)w.box(stile,i*pitch-.10,i*pitch+.10,.25,6.55,-.02,.12);
+  // Deep soffit shadow under the sloping white roof and a folded drip edge.
+  w.box(m.door,0,length,6.32,6.62,-.14,.34);
+  w.box(stile,0,length,6.48,6.74,-.15,.40);
+  w.box(m.trim,0,length,6.74,6.80,-.15,.43);
+
+  // The freight apron is scenery only. Tie its outer edge to the surveyed
+  // northeast corner and carry the flush rail spur back to the seawall.
+  w.box(concrete,0,length,-.63,.055,-.05,width);
+  for(const d of [2.56,3.995])w.box(m.iron,.45,length-.15,.052,.061,d-.055,d+.055);
+  w.box(m.pile,0,length,-.48,.11,width-.17,width+.04);
+  for(let i=0;i<72;i++){
+    const s=(i+.5)*length/72;
+    const [x,,z]=w.point(s,0,width-.55);
+    turned(batch,m.pile,x,z,[[-3,.24],[-.62,.26]],8);
+    if(i%2===0){
+      const [fx,,fz]=w.point(s,0,width+.21), top=i%6===0 ? 1.05 : .18;
+      turned(batch,m.pile,fx,fz,[[-3,.22],[top,.19],[top,0]],8);
+    }
+  }
 }
 
 function freightGable(batch,w,solid,parent) {
