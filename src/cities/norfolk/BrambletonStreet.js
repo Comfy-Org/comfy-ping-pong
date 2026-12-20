@@ -69,6 +69,59 @@ function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
   walks.shape(apron(0.22));
 }
 
+// Twin drives opposite the north forks of Scope. Each way has a
+// node at the through walk. Use those nodes as the apron datum and
+// measure back to the parking aisle along each actual drive.
+function hotelDrives(roads, { grass, walks }, kerbs, asphalt, mass) {
+  const drives = [407837866, 407837867].map(id => roads.find(r => r.id === id));
+  const [[x, z], [u, v]] = drives.map(r => r.pts[1]);
+  const span = Math.hypot(u - x, v - z);
+  const along = (u - x) / span, slope = (v - z) / span;
+  const inner = [], aisle = [];
+  for (const [i, road] of drives.entries()) {
+    const [[a, b], [p, q]] = i ? road.pts.slice().reverse() : road.pts;
+    const length = Math.hypot(a - p, b - q), half = road.width / 2;
+    const at = (t, d) => [p + t * (a - p) / length + d * along, q + t * (b - q) / length + d * slope];
+    const end = length - half - 0.65;
+    aisle.push([a, b]);
+    for (const side of [-1, 1]) {
+      // Flare the apron just beyond the walk. At the aisle two
+      // tangent quarter circles replace the square asphalt junction.
+      const lip = side * half;
+      const arc = (inset) => Array.from({ length: 9 }, (_, j) => {
+        const angle = j * Math.PI / 16, r = 2.3 - inset;
+        return at(end - 2.3 + r * Math.sin(angle), lip + side * (2.3 - r * Math.cos(angle)));
+      });
+      for (const [layer, inset] of [[kerbs, 0.32], [asphalt, 0]]) {
+        layer.shape([at(3.04, 0), at(3.04, lip + side * inset), ...arc(inset),
+          at(length, lip + side * 2.3), at(length, 0)]);
+      }
+      if (side === (i ? -1 : 1)) {
+        inner.push(inset => [at(1.78 + inset, lip + side * (1.26 + inset)),
+          at(3.04 + inset, lip + side * (0.16 + inset)), ...arc(0.16 + inset)]);
+      }
+    }
+    const apron = d => [at(-1.2, -d), at(1.78, -d), at(3.04, -half),
+      at(3.04, half), at(1.78, d), at(-1.2, d)];
+    kerbs.shape(apron(half + 1.25));
+    walks.shape(apron(half + 1));
+  }
+
+  // Leave the island open to the lawn material. Loft only the kerb
+  // itself, well behind the full width of the pedestrian crossing.
+  const loop = d => [...inner[0](d), ...inner[1](d).reverse()];
+  const outer = loop(0), inside = loop(0.22), top = loop(0.03), back = loop(0.19);
+  // Bridge to the mapped aisle even where its centreline bends
+  // away from the tangent between the two curb returns.
+  asphalt.shape([aisle[0], inner[0](0.16).at(-1), inner[1](0.16).at(-1), aisle[1]]);
+  grass.shape(outer);
+  for (let i = 0; i < outer.length; i++) {
+    const j = (i + 1) % outer.length;
+    const strip = (a, b) => [a[i], a[j], b[j], b[i]];
+    mass.loft(strip(outer, inside), strip(top, back), 0, 0.105, FRONTAGE.cornice, { cap: true });
+  }
+}
+
 function scopeCorner(roads, { brick, walks }, kerbs, asphalt, mass) {
   const street = roads.find(r => r.id === 1379124914);
   const west = [], east = [];
@@ -173,6 +226,7 @@ function medianBeds(mass, left, right) {
 export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
   const { grass, walks, brick } = avenues;
   scopeCorner(roads, avenues, kerbs, asphalt, mass);
+  hotelDrives(roads, avenues, kerbs, asphalt, mass);
   for (const road of roads) {
     if (scopeDrives.has(road.id)) podiumDrive(road, avenues, kerbs, asphalt, mass);
   }

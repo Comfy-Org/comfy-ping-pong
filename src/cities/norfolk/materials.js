@@ -362,9 +362,9 @@ export function domeSkin() {
   if (!shell) {
     shell = canvasMap(3072, DOME_COURSES * 24, (g, w, h) => {
       const finish = g.createLinearGradient(0, 0, 0, h);
-      finish.addColorStop(0, '#c9b79e');
-      finish.addColorStop(0.66, '#c2ac91');
-      finish.addColorStop(0.96, '#bfa88e');
+      finish.addColorStop(0, '#c4b29f');
+      finish.addColorStop(0.66, '#bda68e');
+      finish.addColorStop(0.96, '#b9a28b');
       finish.addColorStop(1, '#ac937c');
       g.fillStyle = finish;
       g.fillRect(0, 0, w, h);
@@ -375,13 +375,17 @@ export function domeSkin() {
         const y = row * depth;
         const count = row < 6 ? 16 : row < 16 ? 32 : row < 27 ? 48 : 64;
         const pitch = w / count;
-        const offset = (row % 3) * pitch / 3;
+        const offset = (row * 0.382 % 1) * pitch;
         for (let i = -1; i < count; i++) {
           const x = i * pitch + offset;
           const k = (i + count) % count;
           const v = Math.sin(7.37 * k + row * 13.2) * Math.cos(k * 11.3 - row * 4.5);
-          const tone = v + 0.44 * Math.sin(row * 2.21) + 0.38 * Math.cos(12 * Math.PI * k / count);
-          g.fillStyle = tone > 0 ? 'rgba(255,243,219,0.11)' : 'rgba(97,64,41,0.085)';
+          // A broader tonal change across adjacent sheets follows the
+          // slope. Integer waves close at the seam of the lathe.
+          const angle = 2 * Math.PI * (x + pitch / 2) / w;
+          const sector = Math.cos(9 * angle + row * 0.11) * Math.sin(4 * angle - row * 0.34);
+          const tone = v + 0.84 * sector + 0.23 * Math.sin(row * 2.21);
+          g.fillStyle = tone > 0 ? 'rgba(255,243,219,0.15)' : 'rgba(97,64,41,0.12)';
           g.globalAlpha = Math.min(1, Math.abs(tone));
           g.fillRect(x, y, pitch, depth);
           g.globalAlpha = 1;
@@ -389,14 +393,14 @@ export function domeSkin() {
           g.fillRect(x, y, 1.15, depth);
         }
         const wash = g.createLinearGradient(0, y, 0, y + depth);
-        wash.addColorStop(0, '#ffefd51d');
+        wash.addColorStop(0, '#ffefd514');
         wash.addColorStop(0.22, '#ffefd500');
         wash.addColorStop(0.84, '#78574200');
         wash.addColorStop(1, '#78574229');
         g.fillStyle = wash;
         g.fillRect(0, y, w, depth);
-        g.fillStyle = row % 5 ? '#78574235' : '#7857424a';
-        g.fillRect(0, y + depth - 1.25, w, 1.25);
+        g.fillStyle = '#78574224';
+        g.fillRect(0, y + depth - 1, w, 1);
       }
       grain(g, w, h, 27);
     });

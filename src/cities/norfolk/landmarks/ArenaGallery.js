@@ -69,7 +69,8 @@ export function buildGallery(group, cx, cz, radius, height, bays) {
       const a = start + j * arc;
       const mid = a + arc / 2;
       const tint = 0.95 + 0.12 * Math.cos(13 * i + 5 * j);
-      pane(mid, 0.08, GALLERY, height, tint);
+      // Deep shade behind the buttresses and the projecting rim.
+      pane(mid, 0.08, GALLERY, height, tint * 0.68);
       box(fins, a, 0.035, GALLERY, 0.078, height - GALLERY, 0.26);
       if (j % 2 === 0) {
         box(fins, a, -0.52, GALLERY - 0.52, 0.135, height - GALLERY + 0.52, 0.21);

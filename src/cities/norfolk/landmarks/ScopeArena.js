@@ -37,7 +37,7 @@ export function buildScopeArena(footprint, shadows) {
   group.name = 'Scope Arena';
   // The glass follows the mapped drum. The bearing line is just
   // outside it and the folded lip projects beyond the head of each V.
-  const shellR = R + 1.02;
+  const shellR = R + 2.15;
   const around = (r, a, y = 0) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   const step = Math.PI * 2 / BUTTRESSES;
   const solid = new Parts(), shade = new Parts(), trim = new Parts();
@@ -56,20 +56,19 @@ export function buildScopeArena(footprint, shadows) {
   // The thick part of the ring beam sits behind the glass line.
   // Leave a narrow shadow under its cantilevered, upturned edge.
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
-  sweep(shade, [[R + 0.12, SOFFIT], [R + 1.59, SOFFIT], [R + 1.78, SOFFIT + 0.16],
-    [R + 1.78, SOFFIT + 0.29]]);
-  sweep(trim, [[R + 1.78, SOFFIT + 0.29], [R + 2.06, SOFFIT + 0.32],
-    [R + 2.65, SOFFIT + 0.61], [R + 3.01, SOFFIT + 1.78]]);
-  sweep(edges, [[R + 2.89, SOFFIT + 1.73], [R + 3.15, SOFFIT + 1.73],
-    [R + 3.16, SOFFIT + 1.83], [R + 3.1, SOFFIT + 1.86], [R + 2.82, SOFFIT + 1.86]]);
-  // Recessed perimeter gutter, with the membrane turned up against
-  // the back of the coping and a sloping flashing into the shell.
-  sweep(trim, [[R + 2.84, SOFFIT + 1.86], [R + 2.74, RIM_Y + 0.04],
-    [shellR + 0.37, RIM_Y + 0.04], [shellR - 0.25, RIM_Y + 0.14]]);
+  sweep(shade, [[R + 0.12, SOFFIT], [R + 1.65, SOFFIT], [R + 1.72, SOFFIT + 0.38]]);
+  // The inboard face backs the panel joints. Return the narrow cap
+  // down to a flashing that disappears into the first roof course.
+  sweep(trim, [[R + 1.7, SOFFIT + 0.02], [R + 2.56, SOFFIT + 0.22],
+    [R + 3.06, SOFFIT + 1.43]]);
+  sweep(edges, [[R + 3.02, SOFFIT + 1.43], [R + 3.18, SOFFIT + 1.43],
+    [R + 3.18, SOFFIT + 1.51], [R + 2.84, SOFFIT + 1.51], [R + 2.77, RIM_Y + 0.05]]);
+  sweep(trim, [[R + 2.8, RIM_Y + 0.05], [shellR + 0.28, RIM_Y + 0.05],
+    [shellR - 0.22, RIM_Y + 0.12]]);
   const gallery = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES);
   const width = 2 * R * Math.sin(step / 2);
 
-  const seatR = R + 0.96;
+  const seatR = R + 1.12;
   const support = buttress(FOOT_R, seatR, SOFFIT, step);
   const panel = rimPanel(R, SOFFIT, step / 2);
   const lamp = new THREE.CylinderGeometry(0.21, 0.16, 0.27, 10).rotateX(-0.94);
@@ -119,10 +118,9 @@ export function buildScopeArena(footprint, shadows) {
       const seat = axis + side * step / 4;
       const yaw = Math.PI / 2 - seat;
       solid.add(panel.clone(), cx, 0, cz, yaw);
-      trim.box(3.21, 0.08, 1.86, ...around(seatR, seat, SOFFIT - 0.07), yaw);
       // A tilted round floodlight above each bearing.
-      trim.box(0.12, 0.28, 0.13, ...around(R + 2.96, seat, RIM_Y + 0.65), yaw);
-      trim.add(lamp.clone(), ...around(R + 2.94, seat, RIM_Y + 0.98), yaw);
+      trim.box(0.12, 0.28, 0.13, ...around(R + 2.96, seat, RIM_Y + 0.3), yaw);
+      trim.add(lamp.clone(), ...around(R + 2.94, seat, RIM_Y + 0.63), yaw);
     }
     const rx = 1.48 * Math.abs(Math.cos(turn)) + 2.62 * Math.abs(Math.sin(turn));
     const rz = 1.48 * Math.abs(Math.sin(turn)) + 2.62 * Math.abs(Math.cos(turn));

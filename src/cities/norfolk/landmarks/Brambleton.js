@@ -49,7 +49,7 @@ function entry({ band, panel, point }, x, span, mass) {
  * ballroom roof. Only the pale central core reaches the mapped 47.8 m. */
 function hotel(mass, { ring, top }) {
   const { hotelGlass, bronze } = FRONTAGE;
-  const lobby = 9.4, shoulder = 13.1, eaves = top - 3.4;
+  const lobby = 10.8, shoulder = 14.1, eaves = top - 5.6;
   mass.block(ring, { top: lobby, tone: lintel, roof: roofs[1] });
   around(mass, ring, (f, i) => {
     const { band, panel, w } = f;
@@ -60,26 +60,24 @@ function hotel(mass, { ring, top }) {
     }
     band(0, w, lobby - 0.52, lobby - 0.36, 0.19, slate);
     if (i === 9 || i === 10 || i === 14 || i === 6) {
+      // On the two faces towards Scope, the ballroom glazing sits
+      // above a solid plinth. Keep the two side entrances at grade.
+      const raised = i === 9 || i === 10;
+      const base = raised ? 3.14 : 0.27;
       const n = Math.round(w / 1.95);
-      band(0, w, 0.27, lobby - 0.36, 0.045, recess);
+      if (raised) {
+        band(0, w, 0, 0.55, 0.11, cornice);
+        band(0, w, base - 0.22, base, 0.21, lintel);
+      }
+      band(0, w, base, lobby - 0.36, 0.045, recess);
       for (let j = 0; j < n; j++) {
         const a = j * w / n, b = (j + 1) * w / n;
-        panel(a + 0.05, b - 0.05, 0.36, 3.55, windows[j % 3], 0.07, j % 3 ? sky : shop);
-        panel(a + 0.05, b - 0.05, 3.55, 4.78, cornice, 0.08);
-        panel(a + 0.05, b - 0.05, 4.78, lobby - 0.45, recess, 0.07, sky);
-        panel(a + 0.05, b - 0.05, 2.68, 2.78, recess, 0.1);
-        panel(a + 0.05, b - 0.05, 4.64, 4.78, slate, 0.1);
-        band(a, a + 0.09, 0.32, lobby - 0.36, 0.19, slate);
+        panel(a + 0.05, b - 0.05, base + 0.08, 6.18, windows[j % 3], 0.07, j % 3 ? sky : shop);
+        panel(a + 0.05, b - 0.05, 6.18, 7.32, hotelGlass[0], 0.08, cornice);
+        panel(a + 0.05, b - 0.05, 7.32, lobby - 0.45, recess, 0.07, sky);
+        band(a, a + 0.11, base, lobby - 0.36, 0.24, bronze);
       }
-      if (i === 14 || i === 6) entry(f, w / 2, 6.6);
-      else {
-        for (const s of [-1, 1]) {
-          const t = w / 2 + s * 0.98;
-          panel(t - 0.92, t + 0.92, 0.06, 2.62, recess, 0.2, windows[1]);
-          panel(t - s * 0.76 - 0.04, t - s * 0.76 + 0.04, 0.87, 1.42, shop, 0.22);
-        }
-        band(w / 2 - 2, w / 2 + 2, 2.64, 2.78, 0.26, slate);
-      }
+      if (!raised) entry(f, w / 2, 6.6);
     } else {
       band(0, w, 0, 0.55, 0.11, cornice);
       band(0, w, 4.12, 4.25, 0.1, cornice);
@@ -104,27 +102,25 @@ function hotel(mass, { ring, top }) {
       i % 4 === 1 ? windows[2] : cornice, 0.07, i % 4 === 1 ? sky : lintel);
     band(0, w, shoulder - 0.28, shoulder, 0.24, slate);
   });
-  // Bronze spandrel glass runs through at each slab. The deep fins mark
-  // room divisions, with thinner mullions across the view from each room.
-  const dy = (eaves - shoulder) / 10;
+  // Continuous bronze fins split the two angled wings into tall
+  // stacks of paired lights with recessed, warm spandrel glass.
+  const floors = 9, dy = (eaves - shoulder) / floors;
   around(mass, wings, ({ w, panel, band }, i) => {
-    const n = Math.round(w / 3.72), pitch = w / n;
-    for (let k = 0; k < 10; k++) {
+    const n = Math.round(w / 3.45), pitch = w / n;
+    for (let k = 0; k < floors; k++) {
       const y = shoulder + k * dy;
-      panel(0, w, y, y + 0.88, bronze, 0.06, hotelGlass[0]);
-      band(0, w, y + 0.78, y + 0.91, 0.23, bronze);
       for (let j = 0; j < n; j++) {
-        const x = j * pitch;
-        const room = (k * 17 + j * 13 + i * 3 + k * j) % 23;
+        const x = j * pitch, room = (k * 17 + j * 13 + i * 3 + k * j) % 23;
         const head = room < 3 ? sky : hotelGlass[1 + room % 3];
-        panel(x, x + pitch, y + 0.91, y + dy - 0.09, room < 3 ? windows[2] : bronze, 0.08, head);
-        if (room % 5 === 0) panel(x + 0.08, x + pitch * 0.3, y + 0.94, y + dy - 0.12, hotelGlass[0], 0.11, cornice);
+        panel(x, x + pitch, y, y + 1.18, hotelGlass[0], 0.07, cornice);
+        panel(x, x + pitch, y + 1.23, y + dy - 0.06, room < 3 ? recess : hotelGlass[0], 0.08, head);
+        if (room % 5 === 0) panel(x + 0.1, x + pitch * 0.47, y + 1.24, y + dy - 0.08, hotelGlass[1], 0.11, lintel);
       }
     }
     for (let j = 0; j < n; j++) {
       const x = pitch * j;
-      band(x, x + 0.14, shoulder, eaves, 0.32, bronze);
-      for (const u of [0.3, 0.7]) panel(x + pitch * u, x + pitch * u + 0.075, shoulder, eaves, bronze, 0.14);
+      band(x, x + 0.16, shoulder, eaves, 0.44, bronze);
+      band(x + pitch / 2, x + pitch / 2 + 0.09, shoulder, eaves, 0.21, slate);
     }
     if (i === 2 || i === 5) {
       for (const x of [0, w - 0.82]) band(x, x + 0.82, shoulder, eaves, 0.4, lintel);
@@ -133,24 +129,21 @@ function hotel(mass, { ring, top }) {
     band(-0.37, w + 0.37, eaves + 0.18, eaves + 0.44, 0.56, cornice, -0.33);
   });
 
-  const core = [[-47, -258], [-30, -261], [-26, -247], [-36, -240], [-46, -242]];
-  mass.block(core, { base: lobby, top: top - 1.8, tone: lintel, roof: roofs[0] });
+  const core = [[-47, -258], [-30, -261], [-25, -247], [-35, -238], [-47, -241]];
+  mass.block(core, { base: lobby, top, tone: lintel, roof: roofs[0] });
   around(mass, core, ({ w, band, panel }, i) => {
     if (!i) return;
-    for (let k = 0; k < 11; k++) {
-      const y = shoulder + k * dy;
-      panel(0, w, y, y + 0.055, cornice, 0.045);
-    }
-    for (const x of [0.52, w - 0.82]) band(x, x + 0.3, lobby, top - 1.8, 0.16, lintel);
+    // Keep the two broad faces of the projecting lift core plain.
+    // The return windows stop at the shoulders of its concrete crown.
     if (i === 1 || i === 4) {
       const x = i === 1 ? w - 2.8 : 1.15;
       band(x, x + 1.65, lobby, eaves, 0.09, bronze);
-      for (let k = 0; k < 10; k++) {
+      for (let k = 0; k < floors; k++) {
         const y = shoulder + k * dy;
         panel(x + 0.13, x + 1.52, y + 0.6, y + dy - 0.12, recess, 0.12, sky);
       }
     }
-    band(0, w, top - 2.27, top - 1.8, 0.26, lintel, -0.15);
+    band(0, w, top - 0.32, top, 0.26, lintel, -0.15);
   });
 
   // Recessed plant screens behind the parapets, stepped down on the wings.
@@ -161,9 +154,8 @@ function hotel(mass, { ring, top }) {
       band(-0.1, w + 0.1, cap - 0.28, cap, 0.18, lintel, -0.2);
     });
   }
-  screen(core.map(p => mix([-37, -250], p, 0.87)), top - 1.8, top);
-  screen([[-68, -265], [-49, -262], [-50, -255], [-69, -258]], eaves, top - 1.15);
-  screen([[-32, -266], [-17, -277], [-12, -271], [-27, -260]], eaves, top - 0.85);
+  screen([[-68, -265], [-49, -262], [-50, -255], [-69, -258]], eaves, eaves + 1.36);
+  screen([[-32, -266], [-17, -277], [-12, -271], [-27, -260]], eaves, eaves + 1.62);
 }
 
 // Streamlined station at Monticello. The long wing faces Brambleton.
