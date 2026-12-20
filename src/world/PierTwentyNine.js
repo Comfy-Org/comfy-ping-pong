@@ -17,6 +17,7 @@ import {pedestrianDoor,entranceLantern,entranceObstacles,entranceFixtures,sidewa
 import {buildNorthPointMedian} from './NorthPointMedian.js';
 import {allowAlcatrazLanding,buildAlcatrazLanding,landingZone} from './AlcatrazLanding.js';
 import landing from './AlcatrazLandingPlan.json';
+import { buildPier33Bulkhead } from './Pier33Bulkhead.js';
 import { buildPier33Shed } from './Pier33Shed.js';
 import { buildPier35Shed } from './Pier35Shed.js';
 import {shedMaterials,freightWall,freightRoof} from './PierFreightShed.js';
@@ -569,6 +570,15 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     if(oppositeArch){
       f.box(curbstone,0,f.length,-.09,.06,-.24,.075);
       f.box(m.reveal,0,f.length,-.064,-.039,.074,.083);
+    }else if(a[0]===-1357.32){
+      // The straight run past Pier 33 has a flush gutter beside the
+      // green lane. Stop at the painted return and the Bay stop.
+      fill(band(-1.85,-1.72),-.073,m.trim);
+      fill(band(-.33,0),-.071,gutter);
+      f.box(curbstone,0,f.length,-.09,.055,-.09,.06);
+      batch.quad(m.lip,f.point(0,.055,-.09),f.point(f.length,.055,-.09),
+        f.point(f.length,-.015,-.135),f.point(0,-.015,-.135));
+      f.panel(m.reveal,0,f.length,-.072,-.015,-.135);
     }else if(!painted)f.box(m.lip,0,f.length,-.09,.056,-.07,.06);
   }
   landingCurbPaint(parent,solid,landingCurb.slice(1).map(xy));
@@ -721,33 +731,13 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   batch.floor(sea,[[-1406.8,-14.3],[-1330.4,13.1],southEnd,
     [southEnd[0]-88,southEnd[1]+225],[bayEnd[0]-88,bayEnd[1]+225],bayEnd].map(xy),-2.2);
   buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,m.trim,curb);
-  const b=landing.building,end=b.at(-1),front33=wall(xy(end),xy(b[0]));
-  const arch=62.8,wallLength=front33.length;
-  const at33=(s,d)=>{const [x,,z]=front33.point(s,0,d);return [x,z];};
+  const b=landing.building;
   const glass33=new CurtainWallGlazing([reflectionBox(shed31.map(xy),9.82)],{steelSash:true});
-  const archWall=wall(at33(arch,0),at33(arch+1,0));
-  pavilion(batch,archWall,parent,m,33);
-  windowWing(front33,m,glass33,0,arch-12.55,6);
-  windowWing(front33,m,glass33,arch+12.55,wallLength,4);
-  const endWall=wall(xy(b[0]),xy(b[2]));
-  windowWing(endWall,m,glass33,0,endWall.length,1);
+  buildPier33Bulkhead(batch,wall,solid,parent,b.map(xy),pier29,glass33,concrete);
   // The opposite return also has a full two-storey window bay. Set its sash
   // outside the existing bulkhead shell rather than burying it in the end cap.
   const return31=wall(xy(site(-149.80,10.8)),xy(site(-149.80,0)));
   windowWing(return31,m,glass33,0,return31.length,1);
-  // The recessed storefront and shallow fabric awning face the sidewalk.
-  const shop=wall(at33(wallLength-6.3,.09),at33(wallLength-5.3,.09));
-  shop.box(m.iron,-1.04,1.04,.059,3.15,-.22,.045);
-  glass33.addPanel(shop,[-.93,.93],[.15,3.03],{columns:[0,2],rows:[0,2],depth:.058,filter:[.57,.58,.54]});
-  for(const s of [-.97,0,.97])shop.box(m.frame,s-.028,s+.028,.06,3.12,.05,.077);
-  const cloth33=solid('#a49886');
-  batch.quad(cloth33,shop.point(-6.25,3.67,.1),shop.point(5.9,3.67,.1),
-    shop.point(5.9,3.14,1.78),shop.point(-6.25,3.14,1.78));
-  facadeLettering(parent,shop,'ALCATRAZ LANDING',0,5.55,.11,5.94,.49,'#454a48','Arial');
-  batch.floor(m.roof,[at33(0,-.35),at33(wallLength,-.35),xy(b[2]),xy(b.at(-2))],10.95);
-  for(const [a,e] of [[2,3],[3,4],[9,10],[10,11],[11,12]]){
-    const back=wall(xy(b[a]),xy(b[e]));back.box(m.stucco,0,back.length,.055,10.95,-.1,.1);
-  }
   // Pier 33's tapered transit shed forms the far side of the boat slip.
   buildPier33Shed(batch,wall,solid,glass33,
     [b[4],b[5],b[6],b[7],b[8],b[11]].map(xy),xy([-1406.8,-14.3]));

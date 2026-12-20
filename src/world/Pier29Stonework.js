@@ -49,6 +49,14 @@ export function buildPier29Stonework(batch,w,m,radius,rise,spring){
 
   const crest=[[-12.55,14.03],[-8.13,14.03],[-7.89,13.63],[-1.48,16.02],[-1.48,16.47],
     [1.48,16.47],[1.48,16.02],[7.89,13.63],[8.13,14.03],[12.55,14.03]];
+  const rake=[[-12.63,12.91],[-8.14,12.91],[-7.89,12.72],[0,15.64],
+    [7.89,12.72],[8.14,12.91],[12.63,12.91]];
+  dentilledPediment(batch,w,m,crest,rake);
+}
+
+// Both bulkheads use a capped parapet and a separate dentilled rake.
+// Pier 33 samples the curves for the masonry, but spaces teeth by full run.
+export function dentilledPediment(batch,w,m,crest,rake,profile=rake){
   const thickness=.62;
   for(let i=1;i<crest.length;i++){
     const [a,h]=crest[i-1],[b,k]=crest[i];
@@ -65,11 +73,9 @@ export function buildPier29Stonework(batch,w,m,radius,rise,spring){
   corniceMoulding(batch,w,crest,[[.025,-.69],[.025,.09],[-.072,.11],[-.105,.015],[-.105,-.69]],
     [m.stone,m.stone,m.edge,m.stucco,m.roof]);
 
-  const rake=[[-12.63,12.91],[-8.14,12.91],[-7.89,12.72],[0,15.64],
-    [7.89,12.72],[8.14,12.91],[12.63,12.91]];
   const moulding=[[.07,-.03],[.07,.54],[0,.60],[-.14,.60],[-.21,.46],[-.26,.36],
     [-.29,.27],[-.50,.16],[-.54,.22],[-.63,.21],[-.66,-.03]];
-  corniceMoulding(batch,w,rake,moulding,
+  corniceMoulding(batch,w,profile,moulding,
     [m.stone,m.stone,m.stone,m.edge,m.stone,m.edge,m.joint,m.edge,m.stone,m.edge,m.stucco]);
   // Centre the teeth along each run. Their undersides follow the rake,
   // and the recessed bed remains visible through the gaps.
@@ -91,7 +97,7 @@ export function buildPier29Stonework(batch,w,m,radius,rise,spring){
 // end, hopper transoms, double-hung upper sash and two converted truck bays.
 // Heights and projections estimated from the CAST elevation and December
 // 2024 pedestrian-door view. The end uses the narrow street bay as a model.
-export function pier29Wing(w,m,glass,stations,{door,truckBays=[],corner=false,returnWall=false}={}){
+export function pier29Wing(w,m,glass,stations,{door,truckBays=[],corner=false,returnWall=false,storefront}={}){
   const first=stations[0],last=stations.at(-1);
   const wall=(a,b,lo,hi)=>w.box(m.stucco,a,b,lo,hi,-.46,0);
   function window(x,upper,entry,id,lo,hi,half){
@@ -137,11 +143,15 @@ export function pier29Wing(w,m,glass,stations,{door,truckBays=[],corner=false,re
       for(let y=.23;y<8.35;y+=.16)w.panel(m.frame,a+.68,b-.68,y,y+.017,-.39);
       w.box(m.reveal,a+.58,b-.58,8.37,8.53,-.45,-.08);
     }else{
-      const base=(l,r)=>w.box(m.stucco,l,r,.055,.94,-.46,.035);
-      if(entry){base(a,door-.54);base(door+.54,b);}
-      else base(a,b);
-      wall(a,b,4.62,6.52);
-      for(const upper of [false,true]){
+      const shop=storefront?.bay===i;
+      if(shop)storefront.build(a,b);
+      else{
+        const base=(l,r)=>w.box(m.stucco,l,r,.055,.94,-.46,.035);
+        if(entry){base(a,door-.54);base(door+.54,b);}
+        else base(a,b);
+        wall(a,b,4.62,6.52);
+      }
+      for(const upper of shop?[true]:[false,true]){
         const count=(b-a<6?1:2)*(upper?2:1);
         const pitch=count===1?0:(b-a<6?1.78:(b-a)*.70/count);
         const lo=upper?6.52:.94,hi=upper?8.53:4.62,half=upper ? .48 : .97;
