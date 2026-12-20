@@ -1,3 +1,4 @@
+import { boulevardSection } from './SaintPauls.js';
 import { brambletonSection } from './BrambletonStreet.js';
 import { flare } from './BoushStreet.js';
 import { Flat } from './geometry.js';
@@ -40,16 +41,16 @@ function mark(seg, junctions, white, yellow) {
   const taper = road.name === 'Boush Street' && road.width === 5;
   const approach = brambletonSection(road.id, seg.x + seg.u * length);
   const gaining = approach && lanes === 2;
+  const boulevard = boulevardSection(road, seg.z);
   const line = (flat, left, width, dash = false, pocket = false) => {
     const edge = (t) => {
       if (taper) return at(t, left + Math.sign(left) * flare(road.id, seg.z + t * seg.v));
-      if (approach) {
-        const section = brambletonSection(road.id, seg.x + t * seg.u);
-        if (section) {
-          const [north, south] = section;
-          if (!dash) return at(t, left < 0 ? -north + 0.32 : south - 0.32);
-          return at(t, (south - north) / 2 + (south + north) * left / road.width);
-        }
+      const section = boulevard ? boulevardSection(road, seg.z + t * seg.v)
+        : approach && brambletonSection(road.id, seg.x + t * seg.u);
+      if (section) {
+        const [outer, inner] = section;
+        if (!dash) return at(t, left < 0 ? -outer + 0.32 : inner - 0.32);
+        return at(t, (inner - outer) / 2 + (inner + outer) * left / road.width);
       }
       return at(t, left);
     };
@@ -66,7 +67,7 @@ function mark(seg, junctions, white, yellow) {
         if (j === count || junctions.some((r) => near(r, x, z, 1))) {
           if (open !== null) {
             const points = [edge(open)];
-            if (taper || gaining) {
+            if (taper || gaining || boulevard) {
               for (let d = open + 2; d < s; d += 2) points.push(edge(d));
             }
             points.push([x, z]);
@@ -246,7 +247,10 @@ export function boulevards(plan, plaza) {
         }
       }
     }
-    if (road.oneWay && road.kind === 'primary') {
+    // SaintPauls lays the full-width planted beds and rounds off each
+    // end at the crosswalk. Keep the simple strip beyond those blocks.
+    const islands = road.name === 'Saint Pauls Boulevard' && mid[1] > -274 && mid[1] < 385;
+    if (road.oneWay && road.kind === 'primary' && !islands) {
       const median = road.width / 2 + 0.8;
       grass.ribbon([at(0, median), at(length, median)], 3.6);
     }

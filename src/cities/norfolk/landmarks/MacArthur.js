@@ -269,3 +269,43 @@ export function greenPaving({ brick, walks }) {
   brick.shape([[78, 319.6], [78, 310], [81.5, 307.5], [92, 307.5], [95.5, 310], [95.5, 319.4]]);
   walks.ribbon([[86.8, 305], [86.8, 314]], 3.85, false);
 }
+
+// Market Street side of the anchor store, seen across the Rotunda.
+// Carry the tall salmon masonry screens and limestone piers around
+// the stepped plan. The unseen southern wing keeps its original mass.
+export function marketFront(mass, bricks, { ring, top }) {
+  const high = 15.8;
+  const roof = [...ring.slice(5, 15), [233.9, 420], [233.9, 371.3]];
+  mass.block(roof, { base: top, top: high, tone: brick[0], roof: roofs[1] });
+  for (let i = 5; i <= 13; i++) {
+    const f = face(mass, ring[i], ring[i + 1]), { length: w, band, panel } = f;
+    brickFace(bricks, ring[i], ring[i + 1], high, brick[0]);
+    band(0, w, 0, 1.05, 0.13, cornice);
+    band(0, w, high - 0.62, high, 0.43, lintel, -0.21);
+    band(0, w, high, high + 0.33, 0.65, precast, -0.32);
+    if (w < 3) continue;
+    const door = i === 10;
+    const n = Math.max(1, Math.round(w / 7.7)), dx = w / n;
+    for (let j = 0; j <= n; j++) {
+      const t = 0.46 + j * (w - 0.92) / n;
+      band(t - 0.46, t + 0.46, 0, high - 0.62, 0.22, precast);
+      band(t - 0.65, t + 0.65, high - 1.27, high - 0.62, 0.56, lintel);
+      if (j === n || door) continue;
+      const mid = (j + 0.5) * dx, half = dx * 0.27;
+      panel(mid - half, mid + half, 1.1, 7.95, masonry[1], 0.051);
+      arch(mass, f, mid, half, 7.12, 0.83, 0.36);
+      for (const side of [-1, 1]) {
+        const u = mid + side * (half + 0.12);
+        band(u - 0.12, u + 0.12, 1.05, 7.12, 0.19, lintel);
+      }
+      panel(mid - 0.82, mid + 0.82, 11.16, 12.92, masonry[2], 0.05);
+      panel(mid - 0.7, mid + 0.7, 11.16, 12.64, masonry[1], 0.083);
+    }
+    if (door) {
+      shopWindows(f, w / 2, 7.18, true);
+      glass(f, 1.55, w - 1.55, 4.15, high - 1.42, 6, 9);
+      band(0.91, w - 0.91, 3.64, 4.14, 2.51, patina);
+      band(-0.14, w + 0.14, high + 0.33, high + 1.68, 0.55, lintel, -8.37);
+    }
+  }
+}

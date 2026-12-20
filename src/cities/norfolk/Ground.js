@@ -4,6 +4,7 @@ import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
+import { boulevardIslands, paveApproach } from './SaintPauls.js';
 import { brambletonStreet } from './BrambletonStreet.js';
 import { boushStreet } from './BoushStreet.js';
 import { boulevards } from './Boulevards.js';
@@ -16,11 +17,13 @@ import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
 import { buildPavilion } from './landmarks/PerryPavilion.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { addDowntown } from './landmarks/Downtown.js';
-import { greenFront, greenPaving } from './landmarks/MacArthur.js';
+import { greenFront, greenPaving, marketFront } from './landmarks/MacArthur.js';
 import { northOffices, residenceInn } from './landmarks/BoushGateway.js';
 import { addBoush } from './landmarks/Boush.js';
 import { addSkyline } from './landmarks/Skyline.js';
-import { addFrontage, distantFront, facesPlaza, supportRoof, wallTones } from './landmarks/Frontage.js';
+import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
+import { exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
+import { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
 import { addEastBrambleton, eastCorner } from './landmarks/EastBrambleton.js';
 import { Brambleton, brambletonGround } from './landmarks/Brambleton.js';
 import { addGranbyApproach, northStudios } from './landmarks/GranbyApproach.js';
@@ -274,6 +277,7 @@ export class Ground {
     const kerbs = new Flat();
     const roadway = new Flat();
     for (const r of plan.roads) {
+      if (paveApproach(r, kerbs, roadway)) continue;
       // (A driveway or a car park's aisle has no kerb of its own.)
       if (r.kind !== 'service') kerbs.ribbon(r.pts, r.width + 0.56);
       roadway.ribbon(r.pts, r.width);
@@ -282,11 +286,13 @@ export class Ground {
     brambletonGround(plan, avenues.grass, avenues.walks);
     charlottePaving(avenues);
     greenPaving(avenues);
+    terraceLawns(plan.buildings, avenues);
     transitAprons(avenues, plan);
     const seats = buildGreenBenches(plan.paths, avenues, shadows);
     this.group.add(seats.group);
     this.colliders.push(...seats.colliders);
     monticelloMedian(avenues, kerbs, roadway);
+    boulevardIslands(plan.roads, avenues, kerbs, mass);
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass);
     this._streetTrees = avenues.trees;
@@ -323,9 +329,13 @@ export class Ground {
         addFreemason(mass, b);
         continue;
       }
+      if (b.id === 407403274) {
+        this.colliders.push(...exhibitionCanopy(mass, b, shadows));
+        continue;
+      }
       const street = addBoush(mass, b, streetBrick) || addMonticello(mass, b, streetBrick) ||
         addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick) || addGranbyApproach(granby, b) ||
-        addEastBrambleton(mass, b, streetBrick);
+        addEastBrambleton(mass, b, streetBrick) || addBoulevard(mass, b, streetBrick);
       if (street || (b.top > 6 && !b.base && b.kind !== 'roof' && Math.abs(b.box.minX) < 235 && Math.abs(b.box.minZ) < 300)) {
         for (let i = 0; i < b.ring.length; i++) {
           const [x, z] = b.ring[i], [u, v] = b.ring[(i + 1) % b.ring.length];
@@ -345,10 +355,18 @@ export class Ground {
       if (b.id === 407403019) {
         northStudios(granby, b);
         distantFront(mass, b, 2);
-      } else if (distant) distantFront(mass, b);
+      } else if (b.id === 407401930) {
+        bendFront(mass, streetBrick, b);
+        distantFront(mass, b, 2);
+      } else if (distant) {
+        const covered = olneyFront(mass, streetBrick, b);
+        distantFront(mass, b, 0, covered);
+      }
       if (b.id === 407973485) garageDeck(mass, b.top);
-      if (b.kind === 'roof' && b.id === 407403274) this.colliders.push(...supportRoof(mass, b.ring, base));
-      if (b.id === 407246559) {
+      if (b.id === 722606829) {
+        marketFront(mass, streetBrick, b);
+        addFrontage(mass, b, granby, b.ring.length, 14);
+      } else if (b.id === 407246559) {
         eastCorner(mass, streetBrick, b);
         addFrontage(mass, b, granby);
       } else if (b.id === 407402930) {

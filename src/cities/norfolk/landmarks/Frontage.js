@@ -52,7 +52,7 @@ export function edge(mass, a, b) {
 
 /** At the edge of the map, a few courses of windows and a roof cap
  * are enough to carry the street wall through to the horizon. */
-export function distantFront(mass, { ring, id, top }, firstEdge = 0) {
+export function distantFront(mass, { ring, id, top }, firstEdge = 0, covered) {
   const rows = Math.max(1, Math.floor(top / 3.35)), dy = top / rows;
   for (let i = firstEdge; i < ring.length; i++) {
     const { length, point } = edge(mass, ring[i], ring[(i + 1) % ring.length]);
@@ -61,6 +61,7 @@ export function distantFront(mass, { ring, id, top }, firstEdge = 0) {
     const pitch = length / bays;
     const inset = Math.min(1, pitch * 0.22);
     for (let j = 0; j < bays; j++) {
+      if (covered?.(i, j)) continue;
       const a = point(j * pitch + inset), b = point((j + 1) * pitch - inset);
       for (let k = 0; k < rows; k++) {
         mass.panel(a, b, dy * (k + 0.25), dy * (k + 0.76), tones.recess, 0.14, tones.windows[(j + id) % 4]);
@@ -208,40 +209,4 @@ export function addFrontage(mass, building, granbyStreet, edgeCount = building.r
   }
 
   roofHouse(mass, building);
-}
-
-/** The exhibition entrance on St. Paul's. The two shallow inverted
- * shells hang between three pairs of tapered concrete supports. */
-export function supportRoof(mass, ring, height) {
-  const [a, b, c, d] = ring;
-  const lerp = (a, b, t) => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
-  const at = (u, v) => lerp(lerp(a, b, u), lerp(d, c, u), v);
-  const pillars = [];
-  for (const u of [0.09, 0.5, 0.91]) {
-    for (const v of [0.16, 0.84]) {
-      const [x, z] = at(u, v);
-      const diamond = (r) => [at(u - r, v), at(u, v - r * 2), at(u + r, v), at(u, v + r * 2)];
-      mass.loft(diamond(0.018), diamond(0.043), 0, 1.9, tones.cornice);
-      mass.loft(diamond(0.043), diamond(0.02), 1.9, height, tones.lintel);
-      pillars.push({ minX: x - 0.77, maxX: x + 0.77, minZ: z - 0.77, maxZ: z + 0.77, name: 'wall' });
-    }
-  }
-  for (const u of [0.29, 0.71]) {
-    const circle = (r) => Array.from({ length: 32 }, (_, i) => {
-      const t = i * Math.PI / 16;
-      return at(u + r * Math.cos(t), 0.5 + 2 * r * Math.sin(t));
-    });
-    for (let i = 0; i < 4; i++) {
-      const radius = (j) => 0.028 + 0.042 * j;
-      const level = (j) => height - 1.12 + 0.07 * j * j;
-      mass.loft(circle(radius(i)), circle(radius(i + 1)), level(i), level(i + 1), tones.cornice, { soffit: i === 0 });
-    }
-    mass.block(circle(0.029), { base: height - 1.2, top: height - 1.12, tone: tones.recess, soffit: true });
-  }
-  for (let i = 0; i < 4; i++) {
-    const { length, band } = edge(mass, ring[i], ring[(i + 1) % 4]);
-    band(-0.25, length + 0.25, height - 0.12, height + 0.52, 0.25, tones.cornice);
-    band(-0.36, length + 0.36, height + 0.52, height + 0.76, 0.36, tones.lintel, -0.33);
-  }
-  return pillars;
 }
