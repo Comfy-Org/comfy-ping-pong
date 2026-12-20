@@ -1,4 +1,4 @@
-import { olneyFork } from './MonticelloNorth.js';
+import { olneyFork, starkeRoad, approachWidth } from './MonticelloNorth.js';
 import { plazaJunction, crossesFork } from './PlazaApproach.js';
 import { CIRCLE } from './MacArthurGreen.js';
 import { boulevardSection } from './Median.js';
@@ -48,9 +48,16 @@ function mark(seg, junctions, white, yellow) {
   const approach = brambletonSection(road.id, seg.x + seg.u * length);
   const gaining = approach && lanes === 2;
   const arena = road.id === 1379124914;
+  const starke = road.id === starkeRoad;
   const boulevard = boulevardSection(road, seg.z);
-  const line = (flat, left, width, dash = false, pocket = false) => {
+  const line = (flat, left, width, dash = false, pocket = false, split = 0) => {
     const edge = (t) => {
+      if (starke) {
+        const { halfWidth, turn } = approachWidth(seg.z + t * seg.v);
+        if (split) return at(t, left + split * turn);
+        if (dash) return at(t, Math.sign(left) * (halfWidth - 3.51));
+        return at(t, left + Math.sign(left) * (halfWidth - half));
+      }
       if (arena) {
         const w = arenaHalfWidth(road, seg.z + t * seg.v);
         return at(t, dash ? left * w / half : left + Math.sign(left) * (w - half));
@@ -69,6 +76,7 @@ function mark(seg, junctions, white, yellow) {
     for (let t = dash ? -(travelled % interval) : 0; t < length; t += interval) {
       const start = Math.max(0, t), end = Math.min(length, t + (dash ? 3 : length));
       // Start the additional dividers once both pockets have room.
+      if (starke && dash && approachWidth(seg.z + start * seg.v).halfWidth < 6.8) continue;
       if (end <= start || (pocket && seg.x + start * seg.u > 191)) continue;
       // The outer dashes begin once the two York turn lanes fit.
       if (dash && road.id === 277422288 && left && seg.z + start * seg.v > 56) continue;
@@ -77,11 +85,14 @@ function mark(seg, junctions, white, yellow) {
       for (let j = 0; j <= count; j++) {
         const s = start + (end - start) * j / count;
         const [x, z] = edge(s);
+        // The inner pair starts inside the open pocket so the lines
+        // never cross or double back through the undivided stretch.
+        const closed = split * left < 0 && approachWidth(z).turn < 0.29;
         // Leave space for the setback stop bars on Saint Pauls.
-        if (j === count || junctions.some((r) => near(r, x, z, dash && saintPaulsCuts.has(r.road.id) ? 3.4 : 1))) {
+        if (j === count || closed || junctions.some((r) => near(r, x, z, dash && saintPaulsCuts.has(r.road.id) ? 3.4 : 1))) {
           if (open !== null) {
             const points = [edge(open)];
-            if (arena || taper || gaining || boulevard) {
+            if (arena || taper || gaining || boulevard || starke) {
               for (let d = open + 2; d < s; d += 2) points.push(edge(d));
             }
             points.push([x, z]);
@@ -97,6 +108,15 @@ function mark(seg, junctions, white, yellow) {
   if (road.id !== 1217201552 || seg.z > 227.1) {
     if (road.id !== 1585467992) line(white, -half + 0.32, 0.14);
     line(road.oneWay ? yellow : white, half - 0.32, 0.14);
+  }
+  if (starke) {
+    // Open a centre turn pocket and carry all six dividers through
+    // to the five-lane section at the bus station.
+    for (const side of [-1, 1]) {
+      line(white, side, 0.16, true);
+      for (const offset of [-0.135, 0.135]) line(yellow, offset, 0.115, false, false, side);
+    }
+    return;
   }
   if (road.id === 555199920 && seg.z > 50) line(white, 0, 0.16, true);
   if (gaining) {
@@ -305,6 +325,7 @@ export function boulevards(plan, plaza) {
   const avenue = roads.filter(({ road }) => road.name === 'West Brambleton Avenue' || road.name === 'East Brambleton Avenue');
   const splitCrossings = new Set([
     1304312514, 1304312516, 1304312518, 1304312519, 1304312522, // Olney
+    1304315911, 1304315915, // Starke and the entrance at 741 Monticello
     392769156, 1454030440, 1454030438, 1454030443, 407973508, 625191248, // Freemason
     1324737886, 1478676484, 1478676485, 1492972451, 1492972452, // Scope Plaza
     392769143, 1304309776, 1304309778, 1312125744, 1492961072, 1492961075, // York and Bute

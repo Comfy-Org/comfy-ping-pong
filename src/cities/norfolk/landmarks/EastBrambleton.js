@@ -234,7 +234,7 @@ export function addEastBrambleton(mass, b, bricks) {
   else if (b.id === 407246527) firstBaptist(mass, bricks, b.ring);
   else if (b.id === 407246552) poseyOffices(mass, bricks, b);
   else if (halls.has(b.id)) tulipHall(mass, bricks, b, halls.get(b.id));
-  else if (b.id === 407246542 || b.id === 407402517 || b.id === 407402669) {
+  else if (b.id === 407246542) {
     brickBlock(mass, bricks, b.ring, 7.86, masonry[b.id % 3]);
     around(mass, b.ring, (f, i) => hallFace(f, 7.86, i === 4 || i === 0, i));
   } else return false;

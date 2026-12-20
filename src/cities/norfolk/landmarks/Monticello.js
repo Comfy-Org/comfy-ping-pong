@@ -1,3 +1,4 @@
+import { humanServices, starkeOffices, cornerShop } from './Starke.js';
 import { warehouse, officeRow } from './MonticelloRow.js';
 import { stationFront } from './MonticelloApartments.js';
 import { FRONTAGE } from '../materials.js';
@@ -208,40 +209,14 @@ function norva(mass, bricks, { ring }) {
   }
 }
 
-// Human Services offices north of Brambleton.
-function offices(mass, bricks, { ring, top }) {
-  const floors = 4;
-  const dy = (top - 0.35) / floors;
-  brickBlock(mass, bricks, ring, top, masonry[0]);
-  around(mass, ring, (f, i) => {
-    const { length: w, band } = f;
-    if (w < 3) return;
-    const n = Math.max(1, Math.round(w / 4.9)), dx = w / n;
-    band(0, w, 0, 0.53, 0.13, cornice);
-    band(0, w, dy - 0.08, dy + 0.11, 0.31, lintel);
-    band(0, w, top - 0.33, top + 0.37, 0.29, cornice, -0.28);
-    band(-0.33, w + 0.33, top + 0.37, top + 0.59, 0.46, lintel, -0.35);
-    for (let j = 0; j < n; j++) {
-      const x = dx * (j + 0.5), lobby = i === 2 && j === Math.floor(n / 2);
-      if (lobby) {
-        storefront(f, x, dx - 0.44, true, slate);
-        band(x - dx / 2, x + dx / 2, top + 0.59, top + 2.35, 0.19, precast, -6);
-        band(x - dx / 2 - 0.21, x + dx / 2 + 0.21, top + 2.35, top + 2.54, 0.43, slate, -6.18);
-      }
-      for (let k = lobby ? 1 : 0; k < floors; k++) {
-        windowBay(f, x, dx * 0.79, k * dy + 0.76, dy - 1.21, i + j + k, 0, 3);
-      }
-      band(j * dx, j * dx + 0.29, 0, top - 0.33, 0.2, precast);
-    }
-  });
-}
-
 export function addMonticello(mass, building, bricks, glass) {
   switch (building.id) {
     case 407402277: courthouse(mass, building); break;
     case 6108879: station(mass, bricks, building, glass); break;
     case 408721998: norva(mass, bricks, building); break;
-    case 407402655: offices(mass, bricks, building); break;
+    case 407402655: humanServices(mass, bricks, building, glass); break;
+    case 407402669: starkeOffices(mass, bricks, building); break;
+    case 407402517: cornerShop(mass, bricks, building, glass); break;
     case 407402112: officeRow(mass, bricks, building); break;
     case 407402130: warehouse(mass, bricks, building, glass); break;
     default: return false;

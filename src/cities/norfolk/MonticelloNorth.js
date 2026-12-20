@@ -5,7 +5,112 @@ import { medianIsland } from './Median.js';
 // centre lines to their common node puts an X across the southbound lane.
 export const olneyFork = new Set([619538116, 1074513921]);
 
-export function monticelloNorth({ grass, walks, yellow, white }, kerbs, road, mass) {
+// The two-way avenue gains a centre pocket and two outside lanes
+// before Brambleton. Use the same section for paint, asphalt and curbs.
+export const starkeRoad = 1215394621;
+const flareStart = -183.4, flareEnd = -162.316;
+export function approachWidth(z) {
+  const t = Math.min(1, Math.max(0, (z - flareStart) / (flareEnd - flareStart)));
+  const ease = t * t * (3 - 2 * t);
+  return { halfWidth: 4.75 + 4.025 * ease, turn: 1.755 * ease };
+}
+
+function starkeApproach(roads, { grass, walks, brick }, kerbs, road, mass) {
+  const { pts } = roads.find(r => r.id === starkeRoad);
+  const [x, z] = pts[2]; // Starke Street
+  const bank = (station, side, offset = 0) => {
+    const i = pts.findIndex((p, index) => index > 0 && p[1] >= station);
+    const [a, b] = pts[i - 1], [c, d] = pts[i];
+    const m = (c - a) / (d - b);
+    const dist = side * (approachWidth(station).halfWidth + offset) / Math.hypot(1, m);
+    return [a + m * (station - b) + dist, station - dist * m];
+  };
+  const run = (a, b) => {
+    // One strip per straight reach. Sample more closely on the flare.
+    const stations = pts.map(p => p[1]);
+    for (let t = flareStart; t < flareEnd; t += 1.25) stations.push(t);
+    return [a, ...stations.filter(t => t > a && t < b).sort((l, r) => l - r), b];
+  };
+  const stations = run(pts[0][1], pts.at(-1)[1]);
+  for (const [layer, lip] of [[kerbs, 0.33], [road, 0]]) {
+    layer.shape([...stations.map(t => bank(t, -1, lip)), ...stations.map(t => bank(t, 1, lip)).reverse()]);
+  }
+  for (const side of [-1, 1]) {
+    // Break the raised edge at drives, crosswalks and the tighter
+    // east sidewalk beside the five-lane mouth.
+    const runs = [[-265.7, -249.3], [-242.7, -221.8], [-207, side < 0 ? -162.7 : -170.2]];
+    for (const [a, b] of runs) {
+      const points = run(a, b);
+      for (let j = 1; j < points.length; j++) {
+        const strip = (l, r) => {
+          const ring = [bank(points[j - 1], side, l), bank(points[j - 1], side, r),
+            bank(points[j], side, r), bank(points[j], side, l)];
+          return side === 1 ? ring : ring.reverse();
+        };
+        mass.loft(strip(0.01, 0.28), strip(0.04, 0.26), 0, 0.105, FRONTAGE.cornice, { cap: true });
+      }
+    }
+  }
+  // Fillets tangent to Starke's 7.5 m carriageway. Keep the corners
+  // level across the north-south pedestrian crossing.
+  for (const dir of [-1, 1]) {
+    const at = (u, d) => [x - 4.75 - u + (dir < 0 ? 0.078 : -0.02) * dir * d, z + dir * d];
+    const radius = 3.32;
+    for (const [layer, lip] of [[kerbs, 0.39], [road, 0]]) {
+      const arc = Array.from({ length: 13 }, (_, j) => {
+        const t = j * Math.PI / 24;
+        return at(radius - (radius - lip) * Math.cos(t), 3.75 + radius - (radius - lip) * Math.sin(t));
+      });
+      layer.shape([at(-0.45, 3.4), ...arc]);
+    }
+  }
+  // Green strips stop at the two crossing landings. The outer edge
+  // tracks the footway so the lawn narrows as the avenue widens.
+  for (const [side, a, b, start, end] of [
+    [-1, -265.7, -247.2, -117.42, -115.88], [-1, -242.7, -222, -115.55, -114.44],
+    [-1, -206.6, -162.7, -114.54, -113.39], [1, -267, -249.6, -95.5, -95.06],
+    [1, -245.2, -170, -95.04, -93.45],
+  ]) {
+    grass.shape([...run(a, b).map(t => bank(t, side, 0.17)), [end, b], [start, a]]);
+  }
+  brick.shape([[-120.6, -261.9], [-116.8, -262.18], [-114.93, -222.31], [-118.95, -221.79]]);
+  walks.shape([[-119.95, -246.25], [-116.46, -246.58], [-115.96, -239.61], [-119.55, -239.29]]);
+}
+
+// The service lane off Starke turns behind the narrow offices.
+// Splay the blind end into a turnaround, leaving a continuous paved
+// connection from the court to the sidewalk and the recessed lobby.
+function serviceCourt(roads, { brick, grass, walks }, kerbs, road, mass) {
+  const lane = roads.find(r => r.id === 946203301);
+  const [x, z] = lane.pts.at(-1);
+  const apron = inset => [
+    [x - 9, z - 2.3 + inset], [x - 6, z - 4.86 + inset], [x - 0.84, z - 4.86 + inset],
+    [x + 1.17 - inset, z - 2.75], [x + 1.17 - inset, z + 2.64],
+    [x - 0.84, z + 4.69 - inset], [x - 5.91, z + 4.69 - inset], [x - 9, z + 2.3 - inset],
+  ];
+  kerbs.ribbon(lane.pts.slice(1, -1), lane.width + 0.58, false);
+  kerbs.shape(apron(0));
+  road.shape(apron(0.32));
+  walks.ribbon([[x + 1.14, z], [-115.49, z]], 3.36, false);
+  brick.shape([[-145, -199.92], [-116.13, -199.61], [-116, -195.6], [-144.1, -195.88]]);
+  walks.ribbon([[-143.62, -197.64], [-115.66, -197.32]], 1.78, false);
+  walks.ribbon([[-132.31, -200.04], [-132.31, -196.91]], 2.64, false);
+  walks.ribbon([[-121.82, -186.01], [-121.82, -180.17]], 2.16, false);
+  brick.shape([[-128.57, -182.4], [-115.11, -182.4], [-115.05, -165.1], [-128.57, -165.1]]);
+  grass.shape([[-139.42, -187.62], [-128.15, -187.62], [-125.35, -185.12],
+    [-123.76, -185.12], [-123.76, -182.55], [-129.29, -182.55], [-129.29, -172.7],
+    [-146.6, -172.7], [-146.6, -187.11], [-142.8, -187.11]]);
+  // Kerb only the two long stretches, stopping before both paths.
+  for (const [a, b, edge] of [[-140.4, -128.52, -192.91], [-139.23, -128.2, -187.72]]) {
+    const strip = d => [[a, edge - d], [b, edge - d], [b, edge + d], [a, edge + d]];
+    mass.loft(strip(0.13), strip(0.11), 0, 0.102, FRONTAGE.cornice, { cap: true });
+  }
+}
+
+export function monticelloNorth(roads, avenues, kerbs, road, mass) {
+  starkeApproach(roads, avenues, kerbs, road, mass);
+  serviceCourt(roads, avenues, kerbs, road, mass);
+  const { grass, walks, yellow, white } = avenues;
   // The island narrows as the lanes merge. Both carriageways terminate
   // at the same cross section of the 9.5 m avenue by the first driveway.
   const island = (z, scale) => {

@@ -7,7 +7,7 @@ import { plan, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL 
 import { boulevardIslands, hallApproach, rotundaApproach } from './SaintPauls.js';
 import { paveApproach } from './Median.js';
 import { brambletonStreet, scopeDrives } from './BrambletonStreet.js';
-import { monticelloNorth, olneyFork } from './MonticelloNorth.js';
+import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { granbyStreet, hotelLaneId } from './GranbyStreet.js';
 import { boushStreet } from './BoushStreet.js';
 import { GREEN, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
@@ -290,7 +290,7 @@ export class Ground {
     const roadway = new Flat();
     for (const r of plan.roads) {
       if (scopeDrives.has(r.id) || r.id === hotelLaneId) continue; // laid with their sidewalks
-      if (plazaFork.has(r.id) || olneyFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
+      if (r.id === starkeRoad || plazaFork.has(r.id) || olneyFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
       // (A driveway or a car park's aisle has no kerb of its own.)
       if (r.kind !== 'service') kerbs.ribbon(r.pts, r.width + 0.56);
       roadway.ribbon(r.pts, r.width);
@@ -315,7 +315,7 @@ export class Ground {
     screens.name = 'Monticello platform windbreaks';
     screens.position.y = STREET;
     this.group.add(screens);
-    monticelloNorth(avenues, kerbs, roadway, mass);
+    monticelloNorth(plan.roads, avenues, kerbs, roadway, mass);
     boulevardIslands(plan.roads, avenues, kerbs, mass);
     hallApproach(plan.roads, avenues, roadway, kerbs, mass);
     rotundaApproach(plan, avenues, roadway, kerbs, mass);
