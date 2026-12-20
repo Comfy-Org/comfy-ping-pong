@@ -9,7 +9,7 @@ import { paveApproach } from './Median.js';
 import { brambletonStreet } from './BrambletonStreet.js';
 import { granbyStreet } from './GranbyStreet.js';
 import { boushStreet } from './BoushStreet.js';
-import { GREEN, greenPaths, greenStreets } from './MacArthurGreen.js';
+import { GREEN, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
 import { plazaApproach, plazaFork } from './PlazaApproach.js';
 import { boulevards } from './Boulevards.js';
 import { Shadows } from './Shadows.js';
@@ -294,6 +294,7 @@ export class Ground {
     const tracks = plazaApproach(avenues, kerbs, roadway, mass);
     greenPaving(avenues);
     const paths = greenPaths(plan.paths, avenues);
+    const terrace = greenTerrace(avenues);
     greenStreets(avenues, kerbs, roadway, mass);
     terraceLawns(plan.buildings, avenues);
     transitAprons(avenues, plan);
@@ -318,6 +319,7 @@ export class Ground {
     this._lay(tracks.grooves, surface.asphalt(), 'Charlotte rail grooves');
     this._lay(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25);
     this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3);
+    this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8);
     this._lay(new AvenueSlabs(avenues.brambleton.runs), surface.avenuePaving(), 'Brambleton paving');
     this.group.add(buildBrambletonWalk(avenues.brambleton, shadows));
     this._lay(avenues.bars, surface.paint(), 'crossings');
@@ -391,7 +393,9 @@ export class Ground {
         addFrontage(mass, b, granby, b.ring.length, 6);
       } else if (b.id === 407402658) {
         addFrontage(mass, b, granby, 25);
-        greenFront(mass, streetBrick, b);
+        const panels = greenFront(mass, streetBrick, b);
+        panels.position.y = STREET;
+        this.group.add(panels);
       } else if (nearby) addFrontage(mass, b, granby);
     }
     if (!streetBrick.empty) {

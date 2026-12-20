@@ -140,6 +140,29 @@ export function greenAggregate() {
   return ground('#ffffff', { map: pathStone });
 }
 
+// Large, staggered granite flags on the two event terraces.
+let greenSlabs;
+export function greenFlags() {
+  greenSlabs ??= canvasMap(512, 512, (g, w, h) => {
+    const tones = ['#a49b91', '#a99f92', '#a69d94', '#afa69a', '#aba397'];
+    g.fillStyle = '#71695f';
+    g.fillRect(0, 0, w, h);
+    for (let j = 0; j < 6; j++) {
+      const y = Math.round(h * j / 6);
+      for (let i = -1; i < 3; i++) {
+        const x = Math.round((i + (j % 2) / 2) * w / 3);
+        g.fillStyle = tones[((i + 3) % 3 * 3 + 2 * j + j * j) % tones.length];
+        g.fillRect(x + 1, y + 1, 169, 83);
+        g.fillStyle = '#d5cbbd';
+        g.fillRect(x + 1, y + 1, 169, 1);
+      }
+    }
+    grain(g, w, h, 32);
+  });
+  greenSlabs.wrapS = greenSlabs.wrapT = THREE.RepeatWrapping;
+  return ground('#ffffff', { map: greenSlabs });
+}
+
 /** Plaza field of clipped octagonal brick pavers and small square keys. */
 export const PAVER = 0.31;
 const clay = ['#ad8166', '#bf9175', '#ae8069', '#b88b71', '#c4997d', '#b88d76'];

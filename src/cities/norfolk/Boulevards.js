@@ -87,7 +87,8 @@ function mark(seg, junctions, white, yellow) {
       }
     }
   };
-  line(white, -half + 0.32, 0.14);
+  // The west edge beside the Green follows the sidewalk cutbacks.
+  if (road.id !== 1585467992) line(white, -half + 0.32, 0.14);
   line(road.oneWay ? yellow : white, half - 0.32, 0.14);
   if (road.id === 555199920 && seg.z > 50) line(white, 0, 0.16, true);
   if (gaining) {
@@ -294,6 +295,7 @@ export function boulevards(plan, plaza) {
   }
   const avenue = roads.filter(({ road }) => road.name === 'West Brambleton Avenue' || road.name === 'East Brambleton Avenue');
   const splitCrossings = new Set([
+    392769156, 1454030440, 1454030438, 1454030443, 407973508, 625191248, // Freemason
     1324737886, 1478676484, 1478676485, 1492972451, 1492972452, // Scope Plaza
     392769143, 1304309776, 1304309778, 1312125744, 1492961072, 1492961075, // York and Bute
     392769141, 392769221, 1492978517, 1492978519, 1492978520, // Boush
@@ -316,7 +318,10 @@ export function boulevards(plan, plaza) {
       let start = 0, asphalt;
       for (let i = 0; i <= n; i++) {
         const sample = at((i + 0.5) * length / n, 0);
-        const onRoad = i < n && (crossesFork(road.id, ...sample) || local.some((r) => near(r, ...sample, 0)));
+        const tracks = (road.id === 392769156 || road.id === 1454030440) && sample[0] > -90 && sample[0] < -78;
+        const garage = road.id === 625191248 && sample[0] > 13.25 && sample[0] < 21.95;
+        const onRoad = i < n && (tracks || garage || crossesFork(road.id, ...sample)
+          || local.some((r) => near(r, ...sample, 0)));
         if (i && (onRoad !== asphalt || i === n)) {
           const run = [at(start, 0), at(i * length / n, 0)];
           if (asphalt) bars.stripes(run, road.width);

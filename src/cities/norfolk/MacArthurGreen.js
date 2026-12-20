@@ -46,7 +46,7 @@ function mouth(flat, [x, z], [u, v], half, radius) {
 }
 
 export function greenPaths(paths, avenues) {
-  const { walks, brick } = avenues, paving = new Flat();
+  const { walks } = avenues, paving = new Flat();
   roundel(avenues, paving);
   for (const { id, pts } of paths) {
     if (!spokes.has(id)) continue;
@@ -58,27 +58,49 @@ export function greenPaths(paths, avenues) {
       mouth(flat, approach[0], approach[1], half, radius);
     }
   }
-  // Tie the two branches at the mall doors into one arrival.
-  walks.disc(-28.12, 364.83, 2.79, 32);
-  paving.disc(-28.12, 364.83, 2.62, 32);
-  // Broad paved landing at the end of the short southwest spoke. Leave
-  // the Monticello sidewalk continuous across its open side.
-  const edge = [[-71.7, 334], [-54, 334], [-51.5, 336.5], [-51.3, 358.6], [-56.4, 364.1], [-71, 364.3]];
-  brick.shape(edge);
-  const apron = [[-71.7, 335], [-54.6, 335], [-52.5, 337.1], [-52.3, 358.2], [-56.8, 363.1], [-71, 363.3]];
-  paving.shape(apron);
-  walks.ribbon(apron, 0.42, false);
   return paving;
+}
+
+// The west event apron narrows around the street trees. Leave the
+// pavement continuous where the diagonal path meets the open floor.
+export function greenTerrace({ brick, walks }) {
+  const flags = new Flat();
+  const stage = [[-71.7, 334.2], [-56.1, 334.2], [-51.5, 338.8], [-51.5, 358.7],
+    [-57.1, 364.3], [-70.9, 364.3], [-70.9, 361.5], [-68.34, 361.5],
+    [-68.34, 358.12], [-70.87, 358.12], [-71.28, 346.52], [-68.4, 346.52],
+    [-68.4, 343.12], [-71.48, 343.12]];
+  brick.shape(stage);
+  walks.ribbon(stage, 0.4, false);
+  const field = [[-67.61, 335.15], [-56.5, 335.15], [-52.45, 339.2],
+    [-52.45, 358.3], [-57.5, 363.35], [-67.61, 363.35]];
+  walks.ribbon([...field, field[0]], 0.43, false);
+  flags.shape(field);
+  // Stone thresholds on both sides of the tree wells.
+  for (const [a, b] of [[335.15, 342.56], [347.12, 357.54], [362, 363.35]]) {
+    flags.shape([[-70.87, a], [-68, a], [-68, b], [-70.87, b]]);
+  }
+  // Splayed landings at the mall and garage. The granite continues
+  // across the full width of the approach, including the path junction.
+  for (const apron of [
+    [[-38.6, 371.25], [-38.6, 368.4], [-31.2, 361], [-24.4, 361], [-17.4, 368], [-17.4, 371.17]],
+    [[8.15, 325.2], [3.73, 325.2], [-0.18, 329.11], [-0.18, 335.3], [4.04, 339.52], [8.23, 339.52]],
+  ]) {
+    walks.ribbon(apron, 0.66, false);
+    flags.shape(apron);
+  }
+  return flags;
 }
 
 // Rounded returns at Freemason, with brick bordering the mapped sidewalks.
 // Keep the crosswalks, service entrances and tracks at grade.
-export function greenStreets({ brick, walks }, kerbs, roadway, mass) {
+export function greenStreets(avenues, kerbs, roadway, mass) {
+  const { brick, walks, white, yellow } = avenues;
+  garageApproach(avenues, kerbs, roadway, mass);
   brick.shape([[-94, 278], [-69.6, 278], [-69.9, 336], [-69.2, 371], [-66, 371],
     [-66, 409], [-95.9, 405], [-96.5, 281]]);
   brick.shape([[-73, 277], [13, 278], [13, 318], [9, 318], [8.3, 288], [-3, 289.4],
     [-2, 284.2], [-67, 284], [-71, 289]]);
-  walks.ribbon([[-3.03, 289.28], [8, 288.26], [10.35, 285.25]], 2.4);
+  walks.shape([[-3.03, 289.28], [-0.5, 285.34], [11.49, 284.06], [11.51, 289.26], [-3.03, 290.48]]);
   // The outer edges of the two five-metre carriageways taper back
   // towards the tracks as they pass the theatre.
   const { lintel, cornice } = FRONTAGE;
@@ -89,9 +111,16 @@ export function greenStreets({ brick, walks }, kerbs, roadway, mass) {
     mass.block(side > 0 ? strip(0.32, 0) : strip(0, 0.32), { top: 0.105, tone: cornice, roof: lintel, edges: false });
     roadway.shape(strip(-0.72, 0));
   }
-  curb([[-73.7, 284.3], [-75.38, 329.38], [-75.13, 369.4]], 1);
-  curb([[-93.98, 280.65], [-92.01, 333.44], [-91.81, 349.7]], -1);
-  curb([[-91.72, 357.8], [-91.17, 403.4]], -1);
+  curb([[-73.7, 284.3], [-75.38, 329.38], [-75.13, 369.4], [-74.91, 404.3]], 1);
+  const west = [[-92.16, 284.6], [-92.32, 315.9], [-92.01, 333.44], [-91.81, 349.7]];
+  curb(west, -1);
+  white.ribbon(west.map(([x, z]) => [x + 0.32, z]), 0.14, false);
+  walks.shape([[-95, 280.65], [-92.49, 284.6], [-92.64, 315.9], [-94.5, 315.9]]);
+  // The sidewalk shifts towards the tracks at the theatre.
+  curb([[-90.98, 358.2], [-90.84, 403.4]], -1);
+  white.ribbon([[-90.66, 358.2], [-90.52, 403.4]], 0.14, false);
+  white.ribbon([[-90.74, 412.4], [-90.56, 426.6]], 0.14, false);
+
   const bend = (x, z, r, side) => Array.from({ length: 13 }, (_, i) => {
     const a = Math.PI * i / 24;
     return [x - side * r * Math.cos(a), z - r * Math.sin(a)];
@@ -102,7 +131,51 @@ export function greenStreets({ brick, walks }, kerbs, roadway, mass) {
     roadway.shape([corner, ...bend(x, z, r, side)]);
   }
   // Continuous granite edge on the long north boundary of the lawn.
-  const lip = [[-65.2, 276.46], [-10.05, 276.34], [-5.98, 276.5], [-2.82, 276.81]];
-  mass.block([...lip, ...lip.map(([x, z]) => [x, z + 0.29]).reverse()],
-    { top: 0.105, tone: cornice, roof: lintel, edges: false });
+  const centre = [[-65.2, 272.7], [-10.05, 272.59], [-5.98, 272.75], [-2.82, 273.06],
+    [0.4, 273.7], [4.6, 274.4], [8.1, 274.8]];
+  const edge = (line, d) => line.map(([x, z]) => [x, z + d]);
+  for (const line of [centre, [[33.2, 275.02], [74.7, 275.38]]]) {
+    mass.block([...edge(line, 3.75), ...edge(line, 4.04).reverse()],
+      { top: 0.105, tone: cornice, roof: lintel, edges: false });
+    white.ribbon(edge(line, 3.43), 0.14, false);
+  }
+  white.ribbon([[-65.2, 269.27], [-10, 269.16], [-3, 269.63]], 0.14, false);
+  white.ribbon([[4.55, 270.96], [8.1, 271.37], [12.5, 271.57], [27.7, 271.57]], 0.14, false);
+  white.ribbon([[35, 271.6], [74.7, 271.95]], 0.14, false);
+  for (const line of [centre, [[23, 275], [74.7, 275.38]]]) {
+    for (const d of [-0.135, 0.135]) yellow.ribbon(edge(line, d), 0.115, false);
+  }
+}
+
+// The garage access meets Freemason just east of the Green. The single
+// mapped drive opens into two lanes under the arch. Keep the sidewalk
+// across the mouth and both ends of the divider flush.
+function garageApproach({ brick, grass, walks, white, yellow }, kerbs, roadway, mass) {
+  const drive = [[17.42, 275], [17.6, 280.4], [17.68, 308], [17.5, 319.52]];
+  kerbs.ribbon(drive, 9.42, false);
+  roadway.ribbon(drive, 8.7, false);
+  for (const side of [-1, 1]) {
+    for (const [layer, r] of [[kerbs, 4.4], [roadway, 4.86]]) {
+      const arc = Array.from({ length: 13 }, (_, i) => {
+        const t = Math.PI * i / 24;
+        return [17.6 + side * (9.21 - r * Math.cos(t)), 283.61 - r * Math.sin(t)];
+      });
+      layer.shape([[17.6 + side * 4.1, 278.45], ...arc]);
+    }
+    const x = 17.65 + side * 4.54;
+    mass.block([[x - 0.16, 284.4], [x + 0.16, 284.4], [x + 0.16, 315.7], [x - 0.16, 315.7]],
+      { top: 0.105, tone: FRONTAGE.cornice, roof: FRONTAGE.lintel, edges: false });
+    white.ribbon([[17.6 + side * 4, 283.4], [17.6 + side * 4, 316.7]], 0.14, false);
+    yellow.ribbon([[17.6 + side * 0.14, 284.1], [17.6 + side * 0.14, 311.7]], 0.13, false);
+  }
+  white.ribbon([[13.7, 282.95], [17.4, 282.95]], 0.43, false);
+  // Brick at the garage entry and a lawn between the approach and
+  // the stepped Bank Street frontage. Paths remain on the top layer.
+  brick.shape([[7.5, 278.6], [78.7, 279], [78.9, 305.6], [88.2, 315], [86, 319.6], [8, 319.6]]);
+  grass.shape([[22.46, 286], [26.15, 282.31], [44.55, 282.31], [46.1, 283.86],
+    [46.1, 300.68], [41.4, 305.38], [23.84, 305.38], [22.46, 304]]);
+  grass.shape([[50.2, 305.7], [58.3, 300.3], [74.4, 300.3], [74.4, 304], [69.4, 309], [50.2, 309]]);
+  walks.ribbon([[11.7, 317.3], [11.7, 319.6]], 2.4, false);
+  walks.ribbon([[46.9, 280.8], [47.28, 303.2], [48.45, 311.2], [73.4, 311.2], [78.6, 305.7]], 2.3, false);
+  walks.ribbon([[22.45, 317.6], [46.68, 317.6], [48.45, 311.2]], 2.3, false);
 }
