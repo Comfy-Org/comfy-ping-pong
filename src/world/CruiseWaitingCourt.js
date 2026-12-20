@@ -2,6 +2,7 @@
 // crossing, stairs and parallel walks. The shelter runs from 49 to 99 m
 // on the terminal axis in the aerial. Elevations and framing are estimated
 // from the April 2022 panoramas joR_Yvbv9fABakBXpQiwZw and Hnvq0Q6zfkEIDEKLvGcMsA.
+import {curbCut} from './CruisePassengerWalk.js';
 import * as THREE from 'three';
 import {allowFootprint} from './WalkableFootprint.js';
 import {beam,parkBench,turned} from './WaterfrontFixtures.js';
@@ -37,7 +38,7 @@ export function allowWaitingCourt(extend,point,obstacle){
   for(let i=0;i<10;i++)obstacle(-27.53,51.63+i*4.96,.11,'Waiting shelter mast');
 }
 
-export function buildWaitingCourt(batch,ground,frame,local,point,solid,parent,instanceFixture,banner,deck){
+export function buildWaitingCourt(batch,ground,frame,local,point,solid,parent,instanceFixture,banner,deck,tactile){
   const slab=solid('#adb1ad'),edge=solid('#989c95'),white=solid('#ece9db'),red=solid('#a44e49');
   const steel=solid('#687472'),aluminum=solid('#abb6b3'),top=solid('#a5aaa4'),underside=solid('#545e5d');
   const soil=solid('#6d6150'),lamp=solid('#dee1d6');
@@ -46,7 +47,8 @@ export function buildWaitingCourt(batch,ground,frame,local,point,solid,parent,in
   const ringWorld=ring=>ring.map(([x,d])=>point(x,d));
   const floor=(m,ring,h)=>ground.floor(m,ringWorld(ring),h);
   const member=(m,a,b,width)=>beam(batch,m,frame.point(a[0],a[2],-a[1]),frame.point(b[0],b[2],-b[1]),width);
-  floor(slab,upper,topY);
+  const ramp=curbCut(ground,frame,point,slab,tactile,-13.40,-1,deck);
+  floor(slab,[...upper.slice(0,3),...ramp,...upper.slice(4)],topY);
   floor(slab,lower,lowerY);
   const shade=solid('#969994'),seam=solid('#8d9694');
   for(let d=40.5;d<106.4;d+=2.62)box(seam,-19.40,-15.46,d,d+.014,topY,topY+.004);
@@ -55,10 +57,9 @@ export function buildWaitingCourt(batch,ground,frame,local,point,solid,parent,in
     batch.floor(shade,ringWorld(cast),lowerY+.004);
   }
   // The marked aisle is flush with the shallow transitions at either curb.
-
   for(let x=-13.25;x<-2.40;x+=1.49)box(white,x,x+.62,43.08,46.24,deck+.010,deck+.016);
-  for(let i=1;i<6;i++){
-    const [a,b]=[upper[i],upper[i+1]],w=local(...a,...b);
+  for(const i of [1,3,4,5]){
+    const a=i===3?ramp.at(-1):upper[i],b=upper[i+1],w=local(...a,...b);
     w.box(i===3?red:edge,0,w.length,deck-.10,topY+.014,-.055,.055);
   }
   for(const [a,b] of [[39,stairs[0]-1.48],[stairs[0]+1.48,stairs[1]-1.48],

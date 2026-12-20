@@ -22,6 +22,26 @@ export function allowPassengerWalk(extend,point,obstacle){
   for(const d of bollards)obstacle(curb+.25,d,.12,'Passenger curb bollard');
 }
 
+// A flush throat at each side of the zebra crossing. The 46 mm rise
+// follows the existing road and sidewalk grades. Flare lengths and the
+// 0.9 m transition are estimated. Share the slope with the ground sampler.
+export function curbCut(ground,frame,point,mat,tile,x,sign,deck){
+  const top=deck+.05,low=deck+.004,back=x+sign*.90;
+  const along=(wx,wz)=>(wx-frame.origin[0])*frame.tx+(wz-frame.origin[1])*frame.tz;
+  const y=(wx,wz)=>low+(top-low)*(along(wx,wz)-x)/(back-x);
+  const strip=(a,b,c,d)=>[point(a,c),point(b,c),point(b,d),point(a,d)];
+  ground.floor(mat,strip(x,back,43,46.3),y);
+  frame.batch.floor(tile,strip(x+sign*.10,x+sign*.8,43.12,46.08),(wx,wz)=>y(wx,wz)+.006);
+  for(const [end,outer] of [[43,42.55],[46.3,46.75]]){
+    const a=point(x,end),b=point(x,outer),c=point(back,end);
+    const length2=(b[0]-a[0])**2+(b[1]-a[1])**2;
+    ground.floor(mat,[a,b,c],(wx,wz)=>y(wx,wz)+(top-low)*
+      ((wx-a[0])*(b[0]-a[0])+(wz-a[1])*(b[1]-a[1]))/length2);
+  }
+  // Trace the adjoining sidewalk edge from south to north.
+  return [[x,42.55],[back,43],[back,46.3],[x,46.75]];
+}
+
 function warningTile(solid){
   const n=32,data=new Uint8Array(n*n*4);
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
@@ -36,7 +56,30 @@ function warningTile(solid){
   const mat=solid('#ffffff');mat.map=map;mat.userData.groundTiling=true;return mat;
 }
 
-export function buildPassengerWalk(ground,frame,local,point,parent,solid,siding,probe,deck,start){
+// SF Public Works' pickup view and the April 2022 curbside panorama
+// show groups of deep aluminum flutes separated by smooth courses.
+// Project one height tile in metres so the folds continue around the
+// door reveals. Shade the lower plinth and the band under the canopy.
+function passengerMetal(solid,base,top){
+  const height=2048, pixels=new Uint8Array(4*height);
+  for(let i=0;i<height;i++){
+    const y=(i+.5)/height*(top-base), t=y%.81;
+    const rib=t<.56?Math.cos(t/.07*Math.PI*2):0;
+    const shade=1-.36*Math.exp(-y*5)-.45*Math.exp((y+base-top)*.74);
+    const v=Math.round((t<.016?130:218+27*rib)*shade);
+    pixels.set([v,v,v,255],i*4);
+  }
+  const map=new THREE.DataTexture(pixels,1,height);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.repeat.y=1/(top-base);map.offset.y=-base/(top-base);
+  map.generateMipmaps=true;map.minFilter=THREE.LinearMipmapLinearFilter;
+  map.magFilter=THREE.LinearFilter;map.anisotropy=4;map.needsUpdate=true;
+  const mat=solid('#d5dfea',.46);
+  mat.map=map;mat.userData.wallTiling=true;
+  return mat;
+}
+
+export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,deck,start){
   const end=passengerEnd,base=deck+.05,canopy=11.56;
   const steel=solid('#77899e'),soffit=solid('#627489'),joint=solid('#586575'),trim=solid('#b9c2d0');
   soffit.emissive.set('#252e39');
@@ -65,7 +108,9 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,siding,
   grain.magFilter=THREE.LinearFilter;grain.anisotropy=4;grain.needsUpdate=true;
   slabs.map=grain;slabs.userData.groundTiling=true;
   floor(slabs,apron,base);
-  floor(slabs,walk,base);
+  const tactile=warningTile(solid);
+  const ramp=curbCut(ground,frame,point,slabs,tactile,curb,1,deck);
+  floor(slabs,[...walk,...ramp.toReversed()],base);
   road.emissive.set('#1e2634');
   // The one-way drive continues past the terminal to its turning apron.
   // Retain the raised lane along its existing perimeter. The turning
@@ -85,11 +130,12 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,siding,
   frame.batch.floor(road,[[curb,155],[9.32,155],[9.32,168.1],[-10,168.1]]
     .map(([x,d])=>point(x,d)),.054);
   frame.box(joint,curb,9.32,.041,deck+.05,-end,-end+.03);
-  box(solid('#a6aeb9'),curb-1.05,curb,start,end,deck+.005,deck+.015);
-  box(trim,curb-.09,curb+.04,start,end,deck+.013,base+.004);
-  const tactile=warningTile(solid);
-  box(tactile,curb+.10,curb+.80,start+.3,end-.3,base,base+.009);
-  box(tactile,-14.16,-13.47,43.12,46.03,base,base+.009);
+  const gutter=solid('#a6aeb9');
+  for(const [a,b] of [[start,ramp[0][1]],[ramp.at(-1)[1],end]]){
+    box(gutter,curb-1.05,curb,a,b,deck+.005,deck+.015);
+    box(trim,curb-.09,curb+.04,a,b,deck+.013,base+.004);
+    box(tactile,curb+.10,curb+.80,a+.3,b-.3,base,base+.009);
+  }
   for(const [a,b] of [[start,42.7],[46.6,112]])box(paint,-10.69,-10.60,a,b,deck+.005,deck+.009);
   for(let d=48;d<110;d+=6.1)box(paint,-5.42,-5.33,d,d+2.1,deck+.005,deck+.009);
   for(let d=48;d<110;d+=6.1)box(paint,-13.75,-13.66,d,d+2.1,deck+.005,deck+.009);
@@ -110,7 +156,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,siding,
     w.box(paint,0,1.65,deck+.006,deck+.014,-.116,.116);
     w.batch.triangle(paint,w.point(1.56,deck+.014,-.42),w.point(1.56,deck+.014,.42),w.point(2.65,deck+.014,0));
   }
-  for(let d=start;d<end;d+=1.82)box(joint,curb+.82,wallX,d,d+.012,base,base+.004);
+  for(let d=start;d<end;d+=1.82)box(joint,curb+.92,wallX,d,d+.012,base,base+.004);
   for(let x=curb+2.25;x<wallX;x+=2.25)box(joint,x,x+.012,start,end,base,base+.004);
 
   // The Public Works view across the steps shows a continuous high
@@ -121,6 +167,10 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,siding,
     box(soffit,3.85,wallX,a,b,canopy,11.86);
   box(joint,3.79,3.85,slotStart,slotEnd,canopy,12.07);
   box(steel,wallX,wallX+.12,start,end,11.59,11.87);
+  // Fold the roof skin down to meet the recessed glazing on the
+  // inboard edge of the daylight slot.
+  box(joint,wallX+.12,wallX+.46,slotStart,slotEnd,11.52,12.10);
+  box(trim,wallX-.04,wallX+.46,slotStart,slotEnd,12.08,12.14);
   for(const d of [slotStart,slotEnd])box(joint,3.85,wallX,d-.06,d+.06,canopy,12.09);
   for(let d=start+.45;d<end-.12;d+=1.48){
     const span=d>slotStart && d<slotEnd?3.83:wallX;
@@ -135,41 +185,80 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,siding,
     box(lamp,1.46,1.64,d+1.73,d+1.93,canopy-.18,canopy-.16);
   }
   for(const d of bollards)box(steel,curb+.14,curb+.36,d-.11,d+.11,base,base+.94);
-  // Work in the outward-facing wall frame so lettering reads left-to-right
-  // from the vehicle lane. Reflect the canopy as a continuous dark ribbon.
-  const face=local(wallX,end,wallX,start);
+  // From the glass return to the far pickup bay, station d increases
+  // northward. Recesses go into the terminal, clear of the covered walk.
+  const face=local(wallX,end,wallX,29.22);
   const u=d=>end-d;
-  const cladding=siding.clone();cladding.color.set('#b8c4d5');
-  face.box(cladding,0,face.length,deck,11.60,-.16,0);
-  for(let d=start+.4;d<end;d+=6)face.box(trim,u(d)-.025,u(d)+.025,base,11.58,.01,.033);
-  // Deep flutes alternate with smooth, shallow horizontal bands. Both are
-  // visible at eye level under the blue skylight reflected from the curb.
-  const silver=siding.clone();silver.color.set('#b9c5d4');
-  const flute=solid('#a3b0c2'),whiteEdge=solid('#c7cfd8');
-  for(let y=deck+.18;y<11.44;y+=.72){
-    face.box(silver,0,face.length,y,y+.37,.003,.021);
-    for(let j=0;j<5;j++)face.panel(flute,0,face.length,y+j*.071,y+j*.071+.021,.024);
-    face.panel(whiteEdge,0,face.length,y+.36,y+.38,.026);
+  const cladding=passengerMetal(solid,base,canopy);
+  const head=base+3.34, sill=base+4.0;
+  // Positions and recess depths estimated from the columns in the
+  // curbside view. The widest pair sits opposite the waiting court.
+  const openings=[[32.6,35.8,.36,slot],[38.1,40.6,.36,steel],[44.4,49.8,.94,cladding]];
+  function skin(near,far,lo,hi){
+    face.box(cladding,u(far),u(near),lo,hi,-.14,0);
+    for(let d=30;d<far;d+=5.4){
+      if(d<=near)continue;
+      face.box(joint,u(d)-.022,u(d)+.022,lo,hi,.001,.015);
+      face.panel(trim,u(d),u(d)+.018,lo,hi,.017);
+    }
   }
-  const sky=probe.apply(solid('#325782',.25),{strength:.42,blur:.22,normalWeight:.42});
-  for(let d=slotStart;d<slotEnd;d+=1.75){
-    const a=u(d+1.75)+.016,b=u(d)-.016,i=Math.round((d-slotStart)/1.75);
-    face.panel(windows[i%4],a,b,deck+3.88,deck+4.95,.056);
-    face.panel(under,a,b,deck+4.97,deck+6.65,.056);
-    face.panel(windows[(i+1)%4],a,b,deck+6.67,10.18,.056);
-    face.panel(sky,a,b,10.20,10.70,.056);
+  skin(29.22,slotStart,sill,canopy);
+  skin(slotEnd,end,sill,canopy);
+  skin(29.22,end,head,sill);
+  let last=29.22;
+  for(const [near,far,depth,leaf] of openings){
+    skin(last,near,deck,head);
+    last=far;
+    const a=u(far),b=u(near);
+    face.box(joint,a,b,base,head,-depth-.12,-depth);
+    face.box(steel,a,b,deck,base,-depth,0);
+    for(const x of [a,b-.13])face.box(cladding,x,x+.13,base,head,-depth,.026);
+    face.box(joint,a,b,head-.28,head,-depth,.07);
+    face.box(trim,a-.20,b+.20,head-.14,head+.10,-.05,.54);
+    face.panel(steel,a-.20,b+.20,head-.14,head-.095,.546);
+    if(depth>.5){
+      face.box(sign,a+.12,b-.12,head-.31,head-.27,-depth,.06);
+      face.box(steel,a+.12,b-.12,head-.27,head-.16,-.02,.15);
+    }
+    const pitch=(b-a-.32)/2;
+    for(const x of [a+.16,a+.16+pitch]){
+      face.panel(leaf,x,x+pitch-.034,base+.08,head-.32,-depth+.03);
+      face.panel(trim,x,x+pitch-.034,base+.08,base+.23,-depth+.044);
+      if(leaf===cladding){
+        face.box(sign,x+.17,x+pitch-.20,base+1.33,base+1.98,-depth+.03,-depth+.09);
+        face.panel(slot,x+.20,x+pitch-.23,base+1.38,base+1.93,-depth+.096);
+      }
+    }
   }
-  for(const y of [deck+3.83,deck+6.64,10.18,10.72])face.box(trim,u(slotEnd),u(slotStart),y,y+.055,.037,.093);
-  for(const d of [42,63.5,78.3,93]){
+  skin(last,end,deck,head);
+  // Louver banks above the service entries and at the far end.
+  for(const [d,y] of [[34,5.56],[34,9.12],[91,8.65],[97,8.65]]){
+    const x=u(d);
+    face.box(trim,x-1.13,x+1.13,y,y+.61,0,.05);
+    face.panel(sign,x-1.08,x+1.08,y+.05,y+.56,.054);
+    for(let k=1;k<6;k++)face.panel(steel,x-1.08,x+1.08,y+k*.09,y+k*.09+.027,.062);
+  }
+
+  // Set the ribbon behind the sill. The dark reflection of the canopy
+  // crosses the glass between two strips of sky, interrupted by fins.
+  const left=u(slotEnd),right=u(slotStart),low=sill+1.12,high=low+1.65;
+  face.box(steel,left,right,sill-.16,sill+.04,-.44,.09);
+  face.box(joint,left,right,canopy-.32,canopy,-.44,.06);
+  for(const x of [left,right])face.box(trim,x-.07,x+.07,sill,canopy,-.44,.05);
+  for(let i=0;i<13;i++){
+    const a=left+(right-left)*i/13,b=left+(right-left)*(i+1)/13;
+    face.panel(windows[i%4],a,b,sill,low,-.30);
+    face.panel(under,a,b,low,high,-.30);
+    face.panel(windows[(i+1)%4],a,b,high,canopy-.31,-.30);
+    face.box(joint,a-.021,a+.021,sill,canopy-.30,-.32,-.24);
+    if(i%3===1)face.box(steel,a-.056,a+.056,sill,canopy-.30,-.26,-.028);
+  }
+  for(const y of [low,high])face.box(steel,left,right,y-.025,y+.025,-.31,-.215);
+  for(const d of [52,63.5,78.3,93]){
     const a=u(d+5.95),b=u(d);
     face.box(sign,a,b,deck+1.89,deck+2.46,.03,.085);
     face.panel(slot,a+.065,b-.065,deck+1.95,deck+2.40,.091);
     for(let x=a+1.55;x<b;x+=1.55)face.box(steel,x,x+.035,deck+1.94,deck+2.42,.088,.105);
-  }
-  for(const d of [44.2,75.9,99.4]){
-    const x=u(d);
-    face.box(sign,x-1.7,x+1.7,deck+2.02,deck+2.40,.09,.13);
-    facadeLettering(parent,face,'Passenger Pick-up & Drop-off',x,deck+2.21,.14,3.29,.27,'#eff1f3','Arial');
   }
   for(let i=0;i<posts.length;i+=2){
     const d=posts[i],w=local(-.01,d+.18,-.01,d-.18);
@@ -180,7 +269,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,siding,
   marker.box(sign,-.08,.50,deck+2.40,deck+2.96,0,.046);
   for(const [line,y] of [['Pick-up',2.81],['Drop-off',2.54]])
     facadeLettering(parent,marker,line,.21,deck+y,.052,.54,.22,'#eff1f3','Arial');
-  for(const d of [38.2,95.4,108]){
+  for(const d of [95.4,108]){
     const a=u(d+1.18),b=u(d);
     face.box(steel,a,b,base,base+2.27,.025,.058);
     face.panel(soffit,a+.055,b-.055,base+.025,base+2.21,.064);

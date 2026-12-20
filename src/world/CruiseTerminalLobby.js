@@ -42,7 +42,9 @@ export function buildRegistration(batch,ground,frame,point,solid,deck){
   for(let x=4.55;x<9;x+=1.52)frame.box(joint,x-.007,x+.007,deck+.05,deck+.052,-29.05,-.25);
   // The registration passage wraps the main stair. Its open balustrade
   // exposes the treads to the west glass at the south end of the terminal.
-  frame.box(core,3.05,12.96,deck+.06,11.54,-29.22,-29.04);
+  // The core ends at the passenger wall. Leave the outer bay clear
+  // behind the glass return, including the view along the stairs.
+  frame.box(core,6.9,12.96,deck+.06,11.54,-29.22,-29.04);
   frame.box(core,12.95,13.13,deck+.06,6.22,-29.05,-23.30);
   frame.box(core,9.0,12.95,deck+.06,6.22,-23.30,-23.12);
   frame.box(core,14.98,15.14,deck+.06,11.55,-23.2,-.25);
@@ -50,7 +52,7 @@ export function buildRegistration(batch,ground,frame,point,solid,deck){
   frame.box(sill,9.0,9.13,deck+.05,1.95,-23.29,-5.92);
   for(let y=2.65;y<11.55;y+=1.58){
     frame.box(sill,14.968,14.98,y,y+.018,-23.18,-.27);
-    frame.panel(sill,3.05,12.95,y,y+.018,-29.035);
+    frame.panel(sill,6.9,12.95,y,y+.018,-29.035);
   }
   frame.box(sill,12.92,12.95,deck+.06,deck+.16,-29.05,-23.3);
   frame.box(sill,3.05,12.95,deck+.06,deck+.16,-29.05,-29.0);
@@ -81,7 +83,10 @@ export function buildRegistration(batch,ground,frame,point,solid,deck){
   }
   frame.box(nosings,2.96,3.20,deck+.049,deck+.054,-end,-start);
   const soffit=solid('#929995'),seam=solid('#717a76'),fixture=new THREE.MeshBasicMaterial({color:'#eeeade'});
-  frame.box(soffit,3.05,15.0,11.51,11.62,-29.1,-.25);
+  // Diffuse light from the two glass returns reaches the soffit above
+  // the stair. The transverse seams align with the arcade ceiling.
+  soffit.emissive.set('#525650');
+  frame.box(soffit,3.05,15.0,11.51,11.62,-29.22,-.25);
   for(let d=.7;d<29.1;d+=2.45)frame.box(seam,3.05,14.98,11.49,11.51,-d-.022,-d+.022);
   for(let d=3;d<29;d+=5.2){
     frame.box(dark,5.71,7.17,11.43,11.50,-d-.18,-d+.18);

@@ -70,6 +70,42 @@ function glassWall(w, materials, {sill, head, pitch, rows, spandrel}) {
   }
 }
 
+// Public Works' view down the colonnade shows glass wrapping the short
+// return. These doors are closed. The open pair at registration stays
+// separate, with its existing floor and collision geometry.
+function registrationCorner(local,frame,deck,materials,metal,shade) {
+  const {seal,clamp,glass}=materials;
+  const corner=29.22;
+  const sill=deck+.05,head=11.53,doorTop=sill+(head-sill)/4;
+  const panel=(w,pitch)=>glassWall(w,materials,{sill,head,pitch,rows:8});
+  function portal(w,count){
+    const L=w.length;
+    glassWall(w,materials,{sill:doorTop,head,pitch:L/count+.01,rows:6});
+    w.box(shade,-.07,L+.07,doorTop-.1,doorTop+.12,-.14,.15);
+    w.box(metal,-.08,L+.08,doorTop+.04,doorTop+.12,-.15,.16);
+    for(const u of [0,L])w.box(shade,u-.067,u+.067,sill,doorTop,-.12,.13);
+    for(let i=0;i<count;i++){
+      const a=i*L/count,b=(i+1)*L/count;
+      w.panel(glass,a,b,sill+.14,doorTop-.1,-.046);
+      for(const x of [a,b-.045])w.box(seal,x,x+.045,sill,doorTop-.1,-.086,.018);
+      w.box(clamp,a,b,sill,sill+.15,-.07,.018);
+      w.box(metal,a,b,sill+.96,sill+.998,-.072,-.048);
+    }
+  }
+  const front=(a,b)=>local(glassLine,b,glassLine,a);
+  panel(front(registrationDoor.end,23.65),1.68);
+  portal(front(23.65,27.35),4);
+  panel(front(27.35,corner),1.03);
+  const back=(a,b)=>local(b,corner,a,corner);
+  panel(back(glassLine,4.02),1);
+  portal(back(4.02,5.94),2);
+  panel(back(5.94,6.9),1);
+  frame.box(shade,glassLine,6.9,head,11.8,-corner-.03,-corner+.12);
+  frame.box(shade,glassLine,6.9,deck,sill,-29.26,-29.04);
+  frame.box(metal,glassLine,6.9,sill-.045,sill,-29.28,-corner);
+  frame.box(shade,glassLine-.06,glassLine+.09,deck,sill,-corner,-.25);
+}
+
 // Public Works' lawn view shows a folded cap, dark reveal and a second
 // projecting lip on both roofs. Follow each roof pitch around the corners.
 function roofEdge(batch, frame, bounds, metal, dark, trim, opening) {
@@ -211,21 +247,23 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   ribs.generateMipmaps=true;ribs.minFilter=THREE.LinearMipmapLinearFilter;ribs.magFilter=THREE.LinearFilter;ribs.needsUpdate=true;
   const sidingMetal=solid('#c3cdd0',.48);sidingMetal.map=ribs;sidingMetal.userData.wallTiling=true;
   buildTerminalQuay(batch,frame,local,solid,{metal,shade,dark,seal,trim,sidingMetal,plaza,concrete});
-  const tactile=buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,sidingMetal,plaza,deck,westDepth);
-  frame.box(sidingMetal,glassLine,6.9,deck,11.70,-29.26,-29.22);
+  const tactile=buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,plaza,deck,westDepth);
+  const registrationGlass=plaza.apply(new THREE.MeshStandardMaterial({color:'#205559',roughness:.19,
+    transparent:true,opacity:.46,side:THREE.DoubleSide,depthWrite:false}),
+    {strength:.57,blur:.20,normalWeight:.12,backOpacity:.42});
+  registrationGlass.forceSinglePass=true;
+  const westMaterials={...materials,glass:registrationGlass};
+  registrationCorner(local,frame,deck,westMaterials,metal,shade);
   buildParkingWalk(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,apronAsphalt,tactile);
-  buildWaitingCourt(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,parent,instanceFixture,banner,deck);
+  buildWaitingCourt(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,parent,instanceFixture,banner,deck,tactile);
   const westFront=local(glassLine,.25,15,.25);
-  glassWall(westFront,materials,{sill:deck+.04,head:11.53,pitch:1.8,rows:8});
+  glassWall(westFront,westMaterials,{sill:deck+.04,head:11.53,pitch:1.8,rows:8});
   const {start,end}=registrationDoor;
-  for(const [near,far] of [[.25,start],[end,westDepth]]){
-    glassWall(local(glassLine,far,glassLine,near),materials,{sill:deck+.04,head:11.53,pitch:1.78,rows:8});
-  }
+  glassWall(local(glassLine,start,glassLine,.25),westMaterials,{sill:deck+.05,head:11.53,pitch:1.78,rows:8});
   const lintel=local(glassLine,end,glassLine,start);
-  glassWall(lintel,materials,{sill:3.58,head:11.53,pitch:1.78,rows:6});
+  glassWall(lintel,westMaterials,{sill:3.58,head:11.53,pitch:1.78,rows:6});
   lintel.box(shade,0,lintel.length,3.46,3.58,-.19,.11);
   buildRegistration(batch,ground,frame,(x,d)=>xy(site(x,d)),solid,deck);
-  local(glassLine,29.05,glassLine,westDepth).panel(shade,0,29.05-westDepth,deck,11.75);
   // The link sits back between the two curtain walls, behind the low screen.
   frame.box(sidingMetal,15.04,19.10,deck,12.13,-3.5,-2.92);
   for(let y=5.8;y<11.98;y+=.84)frame.panel(clamp,15.04,19.08,y,y+.028,-2.91);
@@ -265,21 +303,10 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   roofEdge(batch,frame,[19.1,40.7,-133.2,-.15,13.96,.12,true],metal,dark,trim);
   // Close the clerestory heads under the pitched overhangs.
   frame.box(shade,3.00,15.09,11.51,11.94,-.42,-.19);
-  frame.box(shade,2.94,3.17,11.51,11.82,-westDepth,-.19);
+  frame.box(shade,2.94,3.17,11.51,11.82,-29.22,-.19);
   frame.box(shade,19.04,39.09,13.84,14.10,-1.19,-.99);
   frame.box(shade,19.04,19.19,13.84,14.10,-3.42,-1.18);
   frame.box(shade,38.93,39.08,13.84,14.10,-70.5,-1.18);
-  const siding=local(glassLine,22.7,glassLine,11.8);
-  siding.box(sidingMetal,0,siding.length,deck+.045,5.44,-.17,.085);
-  const vent=solid('#3f4c4d');
-  siding.box(vent,3.42,5.36,3.69,4.04,.08,.107);
-  for(let y=3.73;y<4.04;y+=.07)siding.panel(metal,3.43,5.35,y,y+.021,.112);
-  const sideEntry=local(glassLine,27.35,glassLine,24.0);
-  sideEntry.box(shade,0,sideEntry.length,deck+.045,3.58,-.18,.08);
-  for(const x of [.11,1.72]){
-    sideEntry.panel(doorGlass,x,x+1.48,deck+.15,3.44,.091);
-    sideEntry.box(clamp,x+.14,x+.19,deck+.68,deck+1.51,.092,.16);
-  }
   const lamp=solid('#d6d7cb');
   // The arcade soffit has a row of transverse steel beams, with a single
   // recessed downlight centred between successive webs.
