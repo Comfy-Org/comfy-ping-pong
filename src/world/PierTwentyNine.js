@@ -7,6 +7,7 @@ import {pierPoint as xy,pierCoordinates,archedBay,reflectionBox} from './PierOne
 import {uprightReflection} from './WaterfrontReflections.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {facadeLettering} from './FacadeLettering.js';
+import {promenadeLanterns} from './EmbarcaderoLamps.js';
 import {corniceMoulding,curbLantern,streetLamp} from './PierBulkhead.js';
 import {CurtainWallGlazing} from './CurtainWallGlazing.js';
 import {RoomReflectionProbe} from './RoomReflectionProbe.js';
@@ -57,7 +58,9 @@ const westCurb=path.map(([u,v])=>[u,v-40.95]);
 const westWalk=[...westCurb,...westCurb.toReversed().map(([u,v])=>[u,v-3.50])];
 const crossing=[[-1154.34,-30.76],[-1157.02,-31.33],[-1151.45,-58.85],[-1148.64,-58.36]];
 const turnPole=site(-5.25,-25.6);
-const lanterns=[[-1077.3,-1.55],[-1090.6,-4.03],site(...entranceLantern),site(-121.05-8.95,-6.9),site(-121.05+10.1,-6.9)];
+const northLanterns=[[-1077.3,-1.55],[-1090.6,-4.03]];
+const doorLantern=site(...entranceLantern);
+const pier31Lanterns=[site(-121.05-8.95,-6.9),site(-121.05+10.1,-6.9)];
 // OSM 91913150. The original bulkhead is 316 by 33 ft in the Port's historic district survey.
 const pier35Ring=[[-1761.34,25.67],[-1782.97,39.17],[-1756.64,80.33],[-1487.66,-91.29],
   [-1465.17,-82.54],[-1461.39,-92.08],[-1552.14,-126.70],[-1554.78,-120.39],[-1556.18,-117.06],
@@ -144,7 +147,7 @@ export function allowNorthPointFront(extend,colliders){
     const p=site35(s,d);
     block(p,p,.21,'Pier 35 lantern');
   }
-  for(const p of lanterns){
+  for(const p of [...northLanterns,doorLantern,...pier31Lanterns]){
     const [x,z]=xy(p);
     colliders.push({name:'North Point curb lantern',minX:x-.23,maxX:x+.23,minZ:z-.23,maxZ:z+.23});
   }
@@ -660,11 +663,12 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   }
   const entranceBlue=solid('#427589');
   entranceBlue.emissive.set('#204053');
-  for(const p of lanterns){
-    const atDoor=p===lanterns[2];
-    const atPier31=p===lanterns[3] || p===lanterns[4];
-    curbLantern(batch,xy(p),atDoor?entranceBlue:m.enamel,m.lamp,atDoor || atPier31 ? .85 : 1);
-  }
+  // Keep the skirt inside the existing 23 cm half-width of the obstacles.
+  promenadeLanterns(batch,parent,[
+    ...northLanterns.map(p=>[...xy(p),1,.85]),
+    ...pier31Lanterns.map(p=>[...xy(p),.85])
+  ],m.enamel,m.lamp);
+  promenadeLanterns(batch,parent,[[...xy(doorLantern),.85]],entranceBlue,m.lamp);
   const facade=wall(xy(site(0,0)),xy(site(1,0)));
   const glass=new CurtainWallGlazing([reflectionBox(shed29.map(xy),9.8)],{steelSash:true,waterLevel:-2.2});
   const pier31=pier31Finishes(m,solid);

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {pierPoint as xy, pierCoordinates, reflectionBox} from './PierOne.js';
 import {buildPier23Shed} from './PierTransitSheds.js';
 import {allowFootprint} from './WalkableFootprint.js';
+import {promenadeLanterns,platformFeet} from './EmbarcaderoLamps.js';
 import {buildFreightBulkhead, streetLamp} from './PierBulkhead.js';
 import {muniShelter,beam, turned, pierGuardrail} from './WaterfrontFixtures.js';
 import {CurtainWallGlazing} from './CurtainWallGlazing.js';
@@ -679,6 +680,7 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
     }
   }
   const platformEnamel=solid('#4c5a60',.59);
+  platformFeet(batch,parent,platformLamps.map(xy),platformEnamel);
   for(const [u,v] of platformLamps){
     streetLamp(batch,wall,{iron:platformEnamel,lamp:m.globe},u,v,7.05,true);
   }
@@ -691,12 +693,7 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
     muniShelter(batch,w,parent,shelterMats,'GREENWICH',true);
     greenwichShelterEnd(batch,w,wall,parent,shelterMats,routeMap);
   }
-  for(const site of lanterns) {
-    const [x,z]=xy(site);
-    turned(batch,m.iron,x,z,[[.055,.28],[.18,.25],[.68,.17],[1.17,.12],[6.03,.073],[6.16,.15]],12);
-    turned(batch,m.globe,x,z,[[6.16,.13],[6.35,.21],[6.56,.17]],12);
-    turned(batch,m.iron,x,z,[[6.56,.23],[6.62,.20],[6.75,.028]],12);
-  }
+  promenadeLanterns(batch,parent,lanterns.map(xy),m.iron,m.globe);
   const w=wall(xy([join,face(join)]),xy([join-1,face(join-1)]));
   // Low connector between the two pavilions, with a recessed loading portal.
   const length=join-(arch+halfWidth);
