@@ -4,7 +4,8 @@
  * and Codex's next pass when there is no chat-vote winner.
  *
  * Enforces:
- *   - 80/20 split: 4 "major" (high-visibility landmarks, facades, silhouettes, rooflines, plazas)
+ *   - 80/20 split: 4 "major" (macro-first: whole-block building shapes and massing, exterior facades
+ *     and wall textures, rooflines, silhouettes, plazas, and street/roadway geometry)
  *     for every 1 "props" (fine street-level details: lamps, benches, railings, planters, awnings, paving).
  *   - Strict privacy vetting on every title and prompt (Discreet.js + safe.mjs + city vocabulary vet
  *     + extra privacy rules blocking door numbers, office/upstairs/One Market, brands, real people,
@@ -104,33 +105,41 @@ export function isQueueSafe(title, prompt, city = 'sf') {
 // ------------------------------------------------------------------ candidate catalog
 
 const SF_MAJOR_SPECS = [
-  { place: 'Ferry Building', aspects: ['west facade', 'clock tower', 'arcade', 'stonework', 'entrance', 'roofline', 'windows'] },
-  { place: 'Harry Bridges Plaza', aspects: ['plaza', 'promenade', 'stonework', 'steps'] },
-  { place: 'Embarcadero Plaza', aspects: ['plaza', 'fountain', 'stonework', 'steps', 'terrace'] },
+  // Macro-first: whole building forms, exterior surfaces, rooflines and street corridors.
+  // Fine sub-parts (stonework, windows, steps, lighting, entrances) are left to the 20% props tier.
+  { place: 'Ferry Building', aspects: ['west facade', 'clock tower', 'arcade', 'roofline'] },
+  { place: 'Harry Bridges Plaza', aspects: ['plaza', 'promenade'] },
+  { place: 'Embarcadero Plaza', aspects: ['plaza', 'fountain', 'terrace'] },
   { place: 'Bocce courts', aspects: ['terrace', 'plaza', 'approach'] },
-  { place: 'Rincon Park', aspects: ['promenade', 'terrace', 'waterfront', 'silhouette'] },
-  { place: 'Bay Bridge', aspects: ['silhouette', 'skyline', 'lighting'] },
-  { place: 'Exploratorium', aspects: ['facade', 'entrance', 'roofline', 'windows', 'waterfront'] },
-  { place: 'Fog Bridge', aspects: ['silhouette', 'waterfront', 'lighting'] },
-  { place: 'Cruise Terminal', aspects: ['facade', 'roofline', 'entrance', 'windows', 'waterfront'] },
-  { place: 'Alcatraz Landing', aspects: ['entrance', 'facade', 'boardwalk', 'waterfront'] },
-  { place: 'Aquarium of the Bay', aspects: ['facade', 'entrance', 'roofline', 'windows'] },
-  { place: 'Pier 1', aspects: ['facade', 'entrance', 'stonework', 'roofline', 'windows'] },
-  { place: 'Pier 3', aspects: ['facade', 'entrance', 'roofline', 'boardwalk'] },
-  { place: 'Pier 5', aspects: ['facade', 'entrance', 'boardwalk', 'waterfront'] },
-  { place: 'Pier 7', aspects: ['boardwalk', 'entrance', 'waterfront', 'silhouette'] },
-  { place: 'Pier 9', aspects: ['freight shed', 'entrance', 'facade', 'roofline'] },
-  { place: 'Pier 14', aspects: ['boardwalk', 'waterfront', 'silhouette'] },
-  { place: 'Pier 15', aspects: ['facade', 'entrance', 'roofline', 'windows'] },
-  { place: 'Pier 17', aspects: ['freight shed', 'facade', 'entrance', 'roofline'] },
-  { place: 'Pier 19', aspects: ['freight shed', 'facade', 'entrance', 'windows'] },
-  { place: 'Pier 23', aspects: ['freight shed', 'facade', 'entrance', 'roofline'] },
-  { place: 'Pier 27', aspects: ['facade', 'roofline', 'waterfront', 'windows'] },
-  { place: 'Pier 29', aspects: ['freight shed', 'facade', 'entrance', 'stonework'] },
-  { place: 'Pier 31', aspects: ['freight shed', 'facade', 'entrance', 'roofline'] },
-  { place: 'Pier 33', aspects: ['entrance', 'facade', 'waterfront', 'roofline'] },
-  { place: 'Pier 35', aspects: ['freight shed', 'facade', 'entrance', 'roofline'] },
-  { place: 'Pier 39', aspects: ['entrance', 'facade', 'boardwalk', 'roofline', 'waterfront'] },
+  { place: 'Rincon Park', aspects: ['promenade', 'waterfront', 'silhouette'] },
+  { place: 'Bay Bridge', aspects: ['silhouette', 'skyline'] },
+  { place: 'Exploratorium', aspects: ['facade', 'roofline', 'waterfront'] },
+  { place: 'Fog Bridge', aspects: ['silhouette', 'waterfront'] },
+  { place: 'Cruise Terminal', aspects: ['facade', 'roofline', 'waterfront'] },
+  { place: 'Alcatraz Landing', aspects: ['facade', 'waterfront'] },
+  { place: 'Aquarium of the Bay', aspects: ['facade', 'roofline'] },
+  { place: 'Pier 1', aspects: ['facade', 'roofline'] },
+  { place: 'Pier 3', aspects: ['facade', 'roofline'] },
+  { place: 'Pier 5', aspects: ['facade', 'waterfront'] },
+  { place: 'Pier 7', aspects: ['silhouette', 'waterfront'] },
+  { place: 'Pier 9', aspects: ['freight shed', 'facade', 'roofline'] },
+  { place: 'Pier 14', aspects: ['silhouette', 'waterfront'] },
+  { place: 'Pier 15', aspects: ['facade', 'roofline'] },
+  { place: 'Pier 17', aspects: ['freight shed', 'facade', 'roofline'] },
+  { place: 'Pier 19', aspects: ['freight shed', 'facade'] },
+  { place: 'Pier 23', aspects: ['freight shed', 'facade', 'roofline'] },
+  { place: 'Pier 27', aspects: ['facade', 'roofline', 'waterfront'] },
+  { place: 'Pier 29', aspects: ['freight shed', 'facade'] },
+  { place: 'Pier 31', aspects: ['freight shed', 'facade', 'roofline'] },
+  { place: 'Pier 33', aspects: ['facade', 'roofline', 'waterfront'] },
+  { place: 'Pier 35', aspects: ['freight shed', 'facade', 'roofline'] },
+  { place: 'Pier 39', aspects: ['facade', 'roofline', 'waterfront'] },
+  // Street corridors: whole-block facades, building shapes and street geometry.
+  { place: 'Embarcadero', aspects: ['streetscape', 'facade', 'skyline', 'approach'] },
+  { place: 'Spear St', aspects: ['streetscape', 'facade', 'skyline', 'approach'] },
+  { place: 'Howard St', aspects: ['streetscape', 'facade', 'skyline'] },
+  { place: 'Steuart St', aspects: ['streetscape', 'facade', 'skyline', 'approach'] },
+  { place: 'Broadway', aspects: ['streetscape', 'facade', 'skyline'] },
 ];
 
 const SF_PROPS_SPECS = [
@@ -157,18 +166,20 @@ const SF_PROPS_SPECS = [
 ];
 
 const NORFOLK_MAJOR_SPECS = [
-  { place: 'Scope Arena', aspects: ['dome', 'buttresses', 'facade', 'roofline', 'silhouette', 'entrance', 'stonework', 'plaza'] },
-  { place: 'Chrysler Hall', aspects: ['colonnade', 'facade', 'arcade', 'roofline', 'silhouette', 'entrance', 'stonework', 'windows'] },
-  { place: 'Scope Plaza', aspects: ['fountain', 'plaza', 'steps', 'terrace', 'stonework', 'approach'] },
-  { place: 'MacArthur Green', aspects: ['plaza', 'terrace', 'approach', 'silhouette'] },
-  { place: 'Waterside District', aspects: ['facade', 'roofline', 'silhouette', 'promenade', 'terrace'] },
-  { place: 'Monticello Avenue', aspects: ['streetscape', 'approach', 'skyline'] },
-  { place: 'Brambleton Avenue', aspects: ['streetscape', 'approach', 'skyline'] },
-  { place: 'Saint Pauls Boulevard', aspects: ['streetscape', 'approach', 'skyline'] },
-  { place: 'Charlotte Street', aspects: ['streetscape', 'approach'] },
-  { place: 'Granby Street', aspects: ['streetscape', 'approach', 'skyline'] },
-  { place: 'Boush Street', aspects: ['streetscape', 'approach'] },
-  { place: 'Downtown Norfolk', aspects: ['skyline', 'streetscape', 'approach'] },
+  // Macro-first: the hero venues keep only their core forms, and the surrounding streets and
+  // districts carry whole-block shapes, exterior facades, rooflines and street geometry.
+  { place: 'Scope Arena', aspects: ['dome', 'facade', 'silhouette'] },
+  { place: 'Chrysler Hall', aspects: ['colonnade', 'facade', 'roofline'] },
+  { place: 'Scope Plaza', aspects: ['plaza', 'terrace'] },
+  { place: 'MacArthur Green', aspects: ['plaza', 'terrace', 'approach'] },
+  { place: 'Waterside District', aspects: ['facade', 'roofline', 'silhouette', 'promenade'] },
+  { place: 'Monticello Avenue', aspects: ['streetscape', 'facade', 'skyline', 'approach'] },
+  { place: 'Brambleton Avenue', aspects: ['streetscape', 'facade', 'skyline', 'approach'] },
+  { place: 'Saint Pauls Boulevard', aspects: ['streetscape', 'facade', 'skyline', 'approach'] },
+  { place: 'Charlotte Street', aspects: ['streetscape', 'facade', 'roofline', 'approach'] },
+  { place: 'Granby Street', aspects: ['streetscape', 'facade', 'skyline', 'approach'] },
+  { place: 'Boush Street', aspects: ['streetscape', 'facade', 'roofline', 'approach'] },
+  { place: 'Downtown Norfolk', aspects: ['skyline', 'streetscape', 'roofline', 'approach'] },
 ];
 
 const NORFOLK_PROPS_SPECS = [
@@ -188,7 +199,7 @@ const NORFOLK_PROPS_SPECS = [
 function buildPrompt(city, tier, place, aspect) {
   const area = city === "norfolk" ? "downtown Norfolk" : "the San Francisco waterfront";
   if (tier === "major") {
-    return `High-impact visual pass: refine the ${place} ${aspect} in ${area}, improving architectural proportions, silhouette, rooflines, and material depth visible along the public walk. Stay strictly within the existing map border, keep all walking routes clear, and keep surfaces clean and unbranded.`;
+    return `Macro form and surfaces first: at the ${place} ${aspect} in ${area}, fix the most unfinished, boxy, or flat-textured buildings and street stretches. Correct building shapes and massing, exterior wall textures and materials, rooflines and silhouettes, and street, roadway and curb geometry to match reference photos, rather than re-polishing small details on already-detailed spots. Stay strictly within the existing map border, keep all walking routes clear, and keep surfaces clean and unbranded.`;
   }
   return `Fine street-level detail pass: refine the ${place} ${aspect} in ${area}, adding crisp pedestrian-scale geometry, rhythm, and grounded contact shadows along the public walk. Stay strictly within the existing map border, keep walking paths clear, and keep surfaces clean and unbranded.`;
 }
