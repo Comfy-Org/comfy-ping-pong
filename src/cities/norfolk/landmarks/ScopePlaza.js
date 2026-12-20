@@ -136,17 +136,22 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   const shrubs = new Parts();
   const colliders = [], trees = [];
   const barrier = (x, z, w, d, name) => colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, name });
-  // A single fine perimeter stripe follows the feet of the flying buttresses.
-  if (arena) {
-    const { centre, reach } = arena;
-    const r = reach + 1.55;
-    const points = Array.from({ length: 145 }, (_, i) => [centre.x + r * Math.cos(i * TAU / 144), centre.z + r * Math.sin(i * TAU / 144)]);
-    bands.ribbon(points, 0.26, false);
-  }
-
   const terrace = new Terrace();
   const flagsZ = 84.4;
   const paving = terracePaving(x, z, w, d, flagsZ);
+  // Flush sawn stone follows the toes of the arena. Six stones to
+  // each bay with a narrow aggregate border outside the last joint.
+  if (arena) {
+    const { centre, reach } = arena;
+    const point = (i, d) => [centre.x + (reach + d) * Math.cos(i * TAU / 144),
+      centre.z + (reach + d) * Math.sin(i * TAU / 144)];
+    for (let i = 0; i < 144; i++) {
+      const strip = (flat, a, b) => flat.shape([point(i, a), point(i + 1, a), point(i + 1, b), point(i, b)]);
+      strip(bands, 1.84, 2.49);
+      strip(paving.slabs, 1.91, 2.42);
+      paving.seams.ribbon([point(i, 1.91), point(i, 2.42)], i % 3 ? 0.023 : 0.048, false);
+    }
+  }
   poolTerrace(x, z, w, d, terrace.stone, dark, shadows);
   barrier(x, z, w - 0.3, d - 0.3, 'pool');
   const groundAt = (px, pz) => {

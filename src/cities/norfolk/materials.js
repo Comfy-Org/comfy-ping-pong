@@ -220,19 +220,28 @@ let formwork;
 export function castStone() {
   if (!formwork) {
     formwork = canvasMap(512, 1024, (g, w, h) => {
+      // Long form boards, with lightly eased edges and a few fine
+      // streaks from the wood. No stains or painted markings.
       g.fillStyle = '#e3d3bb';
       g.fillRect(0, 0, w, h);
       for (let x = 0; x < w; x += 32) {
-        g.fillStyle = 'rgba(151,130,105,' + (0.032 + 0.025 * Math.cos(x * 0.53)) + ')';
+        g.fillStyle = 'rgba(151,130,105,' + (0.058 + 0.04 * Math.cos(x * 0.53)) + ')';
         g.fillRect(x, 0, 32, h);
-        g.fillStyle = '#8e776411';
-        g.fillRect(x, 0, 1, h);
+        g.fillStyle = '#8e776444';
+        g.fillRect(x, 0, 1.4, h);
+        g.fillStyle = '#f1ede3a0';
+        g.fillRect(x + 1.4, 0, 1, h);
+        for (let i = 0; i < 9; i++) {
+          g.fillStyle = '#8e776411';
+          g.fillRect(x + 3 + (17 * i + x) % 28, (91 * i + x * 3) % h, 1, 190);
+        }
       }
-      grain(g, w, h, 22);
+      grain(g, w, h, 36);
     });
     formwork.wrapS = formwork.wrapT = THREE.RepeatWrapping;
+    formwork.anisotropy = 8;
   }
-  return standard({ map: formwork, bumpMap: formwork, bumpScale: 0.01, roughness: 0.83 });
+  return standard({ map: formwork, bumpMap: formwork, bumpScale: 0.01, roughness: 0.83, vertexColors: true });
 }
 /** Smooth membrane over the internal ribs. Slight changes of tone
  * between radial strips and circumferential joints follow the curvature. */

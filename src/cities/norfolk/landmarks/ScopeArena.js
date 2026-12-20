@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { castStone, concreteDeep, domeSkin, granite, coping, planting, ribbed } from '../materials.js';
 import { strips } from '../plan.js';
 import { Parts } from './parts.js';
+import { buttress, padStone, rimPanel } from './ArenaStone.js';
 import { buildGallery } from './ArenaGallery.js';
 
 /** Norfolk Scope. The mapped circle is the drum inside the supports. */
@@ -23,44 +24,6 @@ function circle(ring) {
   let r = 0;
   for (const p of ring) r += Math.hypot(p[0] - x, p[1] - z);
   return { x, z, r: r / ring.length };
-}
-
-/** A concrete casting with clipped corners. A section is its height,
- * width, depth, local centre, optional cross slope and corner cut.
- * Build each face separately so the broad
- * planes stay flat, with a narrow bevel that catches light along the edge. */
-function casting(sections, bevel) {
-  const faces = [], uv = [];
-  const loops = sections.map(([y, w, d, x, z, slope = 0, cut = bevel]) => {
-    const a = w / 2, b = d / 2, k = Math.min(a * 0.48, b * 0.48, cut);
-    return [[k - a, -b], [a - k, -b], [a, k - b], [a, b - k],
-      [a - k, b], [k - a, b], [-a, b - k], [-a, k - b]]
-      .map(([u, v]) => [x + u, y + v * slope, z + v]);
-  });
-  for (let row = 1; row < loops.length; row++) {
-    const lo = loops[row - 1], hi = loops[row];
-    for (let i = 0; i < 8; i++) {
-      const j = (i + 1) % 8;
-      const a = lo[i], b = lo[j], c = hi[j], d = hi[i];
-      faces.push(...a, ...d, ...c, ...a, ...c, ...b);
-      const u = Math.hypot(a[0] - b[0], a[2] - b[2]) / 4;
-      const v = Math.hypot(d[0] - c[0], d[2] - c[2]) / 4;
-      uv.push(0, a[1] / 8, 0, d[1] / 8, v, c[1] / 8, 0, a[1] / 8, v, c[1] / 8, u, b[1] / 8);
-    }
-  }
-  for (const [loop, upper] of [[loops[0], false], [loops.at(-1), true]]) {
-    for (let i = 1; i < 7; i++) {
-      for (const j of upper ? [0, i + 1, i] : [0, i, i + 1]) {
-        faces.push(...loop[j]);
-        uv.push(loop[j][0] / 4, loop[j][2] / 4);
-      }
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(faces, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.computeVertexNormals();
-  return g;
 }
 
 /**
@@ -85,63 +48,30 @@ export function buildScopeArena(footprint, shadows) {
     parts.add(new THREE.CylinderGeometry(r, r, h, sides), cx, y + h / 2, cz);
   const sweep = (parts, profile, sides = 192) => {
     const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides);
-    if (parts === solid) {
-      // Keep the form boards at the same scale as the inclined castings.
-      const { uv } = g.attributes;
-      for (let i = 0; i < uv.count; i++) {
-        uv.setXY(i, uv.getX(i) * 86, profile[i % profile.length][1] / 8);
-      }
-    }
     parts.add(g, cx, 0, cz);
   };
   ring(shade, R + 0.15, -0.14, 0.155);
   ring(shade, R + 0.17, SOFFIT, 0.39, 192);
 
-  // Section through the edge beam. A recessed bearing, outward sloping
-  // concrete face, bevel and gutter give four distinct bands in low sun.
+  // The dark backing stays visible in the joints between the cast
+  // panels. The underside steps back to the glass above each bearing.
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
-  sweep(shade, [[R + 0.12, SOFFIT], [R + 1.51, SOFFIT], [R + 1.68, SOFFIT + 0.16]]);
-  sweep(solid, [[R + 1.68, SOFFIT + 0.16], [R + 1.68, SOFFIT + 0.47]]);
-  sweep(trim, [[R + 1.68, SOFFIT + 0.47], [R + 1.82, SOFFIT + 0.47], [R + 1.82, SOFFIT + 0.54]]);
-  sweep(solid, [[R + 1.82, SOFFIT + 0.54], [R + 2.98, RIM_Y + 0.53]]);
-  sweep(edges, [[R + 2.98, RIM_Y + 0.53], [R + 3.04, RIM_Y + 0.64],
-    [R + 2.88, RIM_Y + 0.78], [R + 2.72, RIM_Y + 0.76]]);
-  sweep(shade, [[R + 2.72, RIM_Y + 0.76], [R + 2.2, RIM_Y + 0.08], [shellR - 0.1, RIM_Y]]);
+  sweep(shade, [[R + 0.12, SOFFIT], [R + 1.66, SOFFIT], [R + 1.88, SOFFIT + 0.19],
+    [R + 1.88, SOFFIT + 0.38], [R + 1.66, SOFFIT + 0.43]]);
+  sweep(trim, [[R + 1.66, SOFFIT + 0.42], [R + 1.66, SOFFIT + 0.62], [R + 2.85, SOFFIT + 2.06]]);
+  sweep(edges, [[R + 2.77, SOFFIT + 2.01], [R + 3.19, SOFFIT + 2.01],
+    [R + 3.22, SOFFIT + 2.12], [R + 3.08, SOFFIT + 2.21], [R + 2.88, SOFFIT + 2.2]]);
+  sweep(shade, [[R + 2.88, SOFFIT + 2.2], [R + 2.2, RIM_Y + 0.08], [shellR - 0.1, RIM_Y]]);
   const gallery = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES);
   const width = 2 * R * Math.sin(step / 2);
 
-  // A low flared toe and a diagonal construction joint at the fork.
-  // These coordinates are relative to the original pad, +Z outward.
-  // The inclined section cuts across both legs, normal to their thrust.
-  const heel = [2.7, 1.31, 1.4, 0, -2.42, 0.91];
-  const neck = [2.74, 1.29, 1.4, 0, -2.44, 0.91];
-  const foot = casting([
-    [0, 2.95, 5.2, 0, -0.95, 0, 0.66],
-    [0.37, 2.92, 5.14, 0, -0.95, 0, 0.64],
-    heel,
-  ], 0.11);
-  const joint = casting([heel, neck], 0.11);
   const seatR = R + 0.96;
-  const offset = seatR * Math.sin(step / 4);
-  const lean = seatR * Math.cos(step / 4) - FOOT_R;
-  // The upper end is a wide, thin blade. The waist is much deeper
-  // radially, so the two castings turn from fins to wedges as you pass.
-  const forks = [-1, 1].map(side => casting([
-    [neck[0], neck[1] / 2, neck[2], side * neck[1] / 4, neck[4], neck[5]],
-    [SOFFIT - 0.27, 3.34, 1.36, side * offset, lean + 0.25],
-    [SOFFIT + 0.08, 3.44, 1.29, side * offset, lean],
-  ], 0.075));
-  // A narrow radial joint midway between successive lights on the
-  // inclined fascia. Both ends follow the actual section of the lip.
-  const lip = new THREE.BoxGeometry(0.034, Math.hypot(1.16, 1.2), 0.018).rotateX(Math.atan2(1.16, 1.2));
+  const support = buttress(FOOT_R, seatR, SOFFIT, step);
+  const panel = rimPanel(R, SOFFIT, step / 2);
   const lamp = new THREE.CylinderGeometry(0.21, 0.16, 0.27, 10).rotateX(-0.94);
   for (let i = 0; i < BUTTRESSES; i++) {
     const a = i * step;
     const radial = Math.PI / 2 - a;
-    for (const seam of [a, a + step / 2]) {
-      trim.add(lip.clone(), ...around(R + 2.4, seam, SOFFIT + 1.14), Math.PI / 2 - seam);
-    }
-
     // Planting recessed under the south gallery, clear of the doors.
     // Follow the chords between bearings to keep a walk along the glass.
     if ([3, 5, 6, 7, 9].includes(i)) {
@@ -149,8 +79,19 @@ export function buildScopeArena(footprint, shadows) {
       const [gx, , gz] = around(r, a);
       const point = (u, v) => [gx + u * Math.cos(radial) + v * Math.sin(radial), gz - u * Math.sin(radial) + v * Math.cos(radial)];
       const length = width - 1.25;
-      beds.box(length, 0.46, 3.2, gx, 0, gz, radial);
-      edges.box(length + 0.2, 0.13, 3.4, gx, 0.46, gz, radial);
+      // The gallery seat walls carry the same stepped shadow line as
+      // the eaves. Individual capstones stay inside the original lip.
+      trim.box(length - 0.14, 0.08, 3.03, gx, 0, gz, radial);
+      beds.box(length, 0.31, 3.2, gx, 0.08, gz, radial);
+      trim.box(length - 0.05, 0.16, 3.12, gx, 0.39, gz, radial);
+      const pitch = (length + 0.2) / 8;
+      for (let j = 0; j < 8; j++) {
+        const [px, pz] = point((j - 3.5) * pitch, 0);
+        edges.pier(px, pz, radial, [
+          [0.43, pitch - 0.1, 3.28], [0.48, pitch - 0.025, 3.4],
+          [0.56, pitch - 0.025, 3.4], [0.59, pitch - 0.066, 3.36],
+        ]);
+      }
       leaves.box(length - 0.5, 0.27, 2.7, gx, 0.59, gz, radial);
       shadows.pad(gx, 0, gz, length, 3.2, radial);
       const ends = length / 2;
@@ -164,21 +105,24 @@ export function buildScopeArena(footprint, shadows) {
     const axis = a + step / 2;
     const turn = Math.PI / 2 - axis;
     const [fx, , fz] = around(FOOT_R, axis);
-    solid.add(foot.clone(), fx, 0, fz, turn);
-    trim.add(joint.clone(), fx, 0, fz, turn);
-    for (const leg of forks) solid.add(leg.clone(), fx, 0, fz, turn);
+    for (const piece of support.stone) solid.add(piece.clone(), fx, 0, fz, turn);
+    for (const piece of support.joints) trim.add(piece.clone(), fx, 0, fz, turn);
     const [bx, , bz] = around(FOOT_R - 0.95, axis);
+    padStone(gallery, bx, bz, turn);
     shadows.pad(bx, 0, bz, 2.52, 4.8, turn, 2.1, 0.59);
     shadows.pad(bx, 0, bz, 2.53, 4.87, turn, 0.48, 0.72);
     for (const side of [-1, 1]) {
       const seat = axis + side * step / 4;
       const yaw = Math.PI / 2 - seat;
-      // Each blade lands on its own short seat, visible below the
-      // continuous beam when looking up from the concourse.
-      shade.box(3.61, 0.19, 1.48, ...around(seatR, seat, SOFFIT - 0.16), yaw);
+      solid.add(panel.clone(), cx, 0, cz, yaw);
+      trim.box(3.95, 0.12, 1.88, ...around(seatR, seat, SOFFIT - 0.11), yaw);
+      const [sx, , sz] = around(seatR, seat);
+      shade.pier(sx, sz, yaw, [
+        [SOFFIT - 0.48, 3.52, 1.7], [SOFFIT - 0.21, 3.96, 1.94], [SOFFIT - 0.11, 3.96, 1.94],
+      ]);
       // A tilted round floodlight above each bearing.
-      trim.box(0.12, 0.28, 0.13, ...around(R + 2.74, seat, RIM_Y + 0.69), yaw);
-      trim.add(lamp.clone(), ...around(R + 2.72, seat, RIM_Y + 1.02), yaw);
+      trim.box(0.12, 0.28, 0.13, ...around(R + 2.96, seat, RIM_Y + 0.96), yaw);
+      trim.add(lamp.clone(), ...around(R + 2.94, seat, RIM_Y + 1.29), yaw);
     }
     const rx = 1.48 * Math.abs(Math.cos(turn)) + 2.62 * Math.abs(Math.sin(turn));
     const rz = 1.48 * Math.abs(Math.sin(turn)) + 2.62 * Math.abs(Math.cos(turn));
@@ -209,7 +153,7 @@ export function buildScopeArena(footprint, shadows) {
   sweep(shell, [[6.14, curb + 0.89], [5.46, curb + 1.12], [3.36, top - 0.08], [0, top]], 96);
 
   group.add(beds.mesh(ribbed(), 'Gallery planting walls'), leaves.mesh(planting(), 'Gallery gardens'),
-    shell.mesh(domeSkin(), 'Scope shell'), edges.mesh(coping(), 'Rim coping'),
+    shell.mesh(domeSkin(), 'Scope shell'), edges.mesh(coping(), 'Rim and gallery coping'),
     solid.mesh(castStone(), 'Scope Arena structure'), shade.mesh(concreteDeep(), 'Bearing pads and soffit'),
     trim.mesh(granite(), 'Reveals and lantern'));
   return { group, centre: { x: cx, z: cz }, radius: R, reach: FOOT_R, top, colliders, trees, ...gallery };
