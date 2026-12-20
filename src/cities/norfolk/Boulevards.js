@@ -131,6 +131,7 @@ function brambletonWalks(avenue, roads, paths, trees) {
   // 64 cm guard outside the walk, including at cross streets.
   const wells = [], narrow = [];
   for (const tree of trees) {
+    if (tree.boulevard) continue;
     const { at: [x, z] } = tree;
     if (!insideBorder(tree.at)) continue;
     if (paths.some((p) => near(p, x, z, 0.41))) continue;
@@ -162,7 +163,7 @@ export function boulevards(plan, plaza) {
     if (x < box.minX - 3 || x > box.maxX + 3 || z < box.minZ - 3 || z > box.maxZ + 3) return false;
     return within(ring, x, z) || [-2.4, 2.4].some((dx) => [-2.4, 2.4].some((dz) => within(ring, x + dx, z + dz)));
   });
-  const plant = (x, z) => {
+  const plant = (x, z, segment) => {
     if (plaza && within(plaza.ring, x, z)) return;
     // Keep open views across Monticello to the flying buttresses and
     // avoid crowding the plaza approaches on Charlotte Street.
@@ -173,7 +174,18 @@ export function boulevards(plan, plaza) {
     if (STOPS.some(({ at }) => Math.hypot(x - at[0], z - at[1]) < 5)) return;
     if (nearBuilding(x, z) || roads.some((r) => near(r, x, z, 1.4)) || paths.some((p) => near(p, x, z, 0.35))) return;
     if (trees.some(({ at }) => Math.hypot(x - at[0], z - at[1]) < 9)) return;
-    trees.push({ id: -1000 - trees.length, at: [x, z], size: 0.88 + 0.08 * (trees.length % 4) });
+    const tree = { id: -1000 - trees.length, at: [x, z], size: 0.88 + 0.08 * (trees.length % 4) };
+    // Match the grate to the free verge, including the short diagonal
+    // approaches to crossings. Keep the entire crown inside the map.
+    if (segment.road.name === 'Saint Pauls Boulevard' &&
+        x > WALK.minX + 8 && x < WALK.maxX - 8 && z > WALK.minZ + 8 && z < WALK.maxZ - 8) {
+      const fits = radius => !paths.some(p => near(p, x, z, radius + 0.04));
+      const radius = fits(0.94) ? 0.94 : fits(0.57) ? 0.57 : 0.34;
+      tree.boulevard = { turn: Math.atan2(-segment.v, segment.u), radius };
+      tree.clearance = 3.92;
+      if (radius > 0.34) tree.guardRadius = 0.33;
+    }
+    trees.push(tree);
     return true;
   };
 
@@ -259,7 +271,7 @@ export function boulevards(plan, plaza) {
     for (const side of road.oneWay ? [-1] : [-1, 1]) {
       for (let t = (17 + side * 3 - travelled % 15) % 15; t < length; t += 15) {
         for (const setback of [2.2, 5.4]) {
-          if (plant(...at(t, side * (road.width / 2 + setback)))) break;
+          if (plant(...at(t, side * (road.width / 2 + setback)), seg)) break;
         }
       }
     }
@@ -306,6 +318,6 @@ export function boulevards(plan, plaza) {
     }
   }
   const brambleton = brambletonWalks(avenue, roads, paths, trees);
-  for (const { at, guardRadius } of trees) if (!guardRadius) grass.disc(...at, 1.2);
+  for (const { at, guardRadius, boulevard } of trees) if (!guardRadius && !boulevard) grass.disc(...at, 1.2);
   return { white, yellow, grass, brick, stalls, trees, bars, walks, bays: clear, brambleton };
 }

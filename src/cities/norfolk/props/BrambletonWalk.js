@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { casting } from './Casting.js';
 import { Flat } from '../geometry.js';
 import { avenueKerb, walkMetal, FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
@@ -28,18 +28,6 @@ export class AvenueSlabs extends Flat {
 }
 
 const { slate, silver, precast, windows, tires } = FRONTAGE;
-
-// Bake the contrasting faces into each casting before instancing it.
-function casting(pieces) {
-  return mergeGeometries(pieces.map(([geometry, color]) => {
-    const g = geometry.index ? geometry.toNonIndexed() : geometry;
-    const tint = new THREE.Color(color);
-    const rgb = new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3);
-    for (let i = 0; i < rgb.count; i++) rgb.setXYZ(i, tint.r, tint.g, tint.b);
-    g.setAttribute('color', rgb);
-    return g;
-  }));
-}
 
 const top = (w, d, y) => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(0, y, 0);
 const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
