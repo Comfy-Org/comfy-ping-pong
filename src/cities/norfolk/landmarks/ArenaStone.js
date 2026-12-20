@@ -79,9 +79,9 @@ export function buttress(radius, seat, soffit, step) {
     // way to the rim and fold back into the underside of the seat.
     stone.push(casting([
       [neck[0], neck[1] / 2, neck[2], side * neck[1] / 4, neck[4], neck[5], 0.09],
-      [6.87, 1.64, 1.95, side * (offset * 0.51), lean * 0.4 + neck[4] * 0.6, 0.55, 0.32],
-      [soffit - 0.36, 3.54, 1.78, side * (offset - 0.06), lean + 0.29, 0, 0.24],
-      [soffit - 0.06, 3.69, 1.6, side * offset, lean, 0, 0.17],
+      [6.87, 1.48, 2.12, side * (offset * 0.54), lean * 0.4 + neck[4] * 0.6, 0.55, 0.32],
+      [soffit - 0.36, 3.04, 1.97, side * (offset - 0.06), lean + 0.29, 0, 0.24],
+      [soffit - 0.06, 3.16, 1.78, side * offset, lean, 0, 0.17],
     ], 0.1, [0.89, 1, 0.97, 0.65]));
   }
   return { stone, joints };
@@ -90,8 +90,8 @@ export function buttress(radius, seat, soffit, step) {
 // A complete curved unit with a projecting drip, a battered face and
 // returns into the joint. Bend a straight extrusion around the drum.
 export function rimPanel(radius, soffit, span) {
-  const outline = [[1.55, 0.43], [1.99, 0.43], [2.15, 0.55], [2.15, 0.64],
-    [3.09, 1.62], [3.09, 1.75], [2.78, 1.75], [1.55, 0.76]];
+  const outline = [[1.55, 0.3], [2.14, 0.3], [2.28, 0.39], [2.28, 0.53],
+    [2.71, 0.53], [2.8, 0.6], [3.09, 1.67], [3.09, 1.75], [2.78, 1.75], [1.55, 0.76]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (radius + 2.5) * span - 0.064;
   const g = new THREE.ExtrudeGeometry(face, { depth: length, steps: 6, bevelEnabled: false });

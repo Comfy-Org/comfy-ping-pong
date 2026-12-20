@@ -22,6 +22,53 @@ export function arenaHalfWidth(road, z) {
   return road.width / 2 + 1.675 * t * t * (3 - 2 * t);
 }
 
+// Along the north wall of Scope the two service drives share their
+// mouths with the public walk. Measure inward from each crossing, with
+// positive offsets towards the podium on both sides of the tree row.
+const westDrive = 1018874673;
+export const scopeDrives = new Set([westDrive, 1018874672]);
+
+function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
+  const points = road.id === westDrive ? road.pts.slice().reverse() : road.pts;
+  const [x, z] = points.at(-2), [u, v] = points.at(-1);
+  const length = Math.hypot(u - x, v - z), half = road.width / 2;
+  const c = (u - x) / length, s = (v - z) / length, sign = Math.sign(c);
+  const at = (t, d) => [x + c * t - sign * s * d, z + s * t + sign * c * d];
+  const strip = (a, b, lo, hi) => {
+    const ring = [at(a, lo), at(b, lo), at(b, hi), at(a, hi)];
+    return sign > 0 ? ring : ring.reverse();
+  };
+
+  // Ease away from the sidewalk before the raised kerbs begin. Leave
+  // the approach and the entire concrete apron flush for pedestrians.
+  const shift = 1.06, end = length - 5;
+  asphalt.ribbon(points.slice(0, -1), road.width);
+  const stations = [0, 2, 4, 6, 8, 10, end];
+  const edge = (t, side) => {
+    const f = Math.min(t / 10, 1);
+    return at(t, shift * f * f * (3 - 2 * f) + side * half);
+  };
+  asphalt.shape([...stations.map(t => edge(t, -1)), ...stations.map(t => edge(t, 1)).reverse()]);
+  brick.shape(strip(7, length + 2, -1.55, 3.8));
+  for (const side of [-1, 1]) {
+    const lip = shift + side * half;
+    kerbs.shape(strip(10, end, lip - 0.34, lip + 0.34));
+    const centre = lip + side * 0.13;
+    const course = (r) => strip(10, end, centre - r, centre + r);
+    mass.loft(course(0.13), course(0.105), 0, 0.105, FRONTAGE.cornice, { cap: true });
+  }
+
+  // Splayed concrete panels with a continuous contrasting border.
+  const apron = (inset) => [
+    at(end, shift - half + inset), at(end + 1, -1.25 + inset),
+    at(length + 0.56, -1.25 + inset), at(length + 1.35 - inset, -0.46 + inset),
+    at(length + 1.35 - inset, 2.66 - inset), at(length + 0.56, 3.45 - inset),
+    at(end + 1, 3.45 - inset), at(end, shift + half - inset),
+  ];
+  kerbs.shape(apron(0));
+  walks.shape(apron(0.22));
+}
+
 function scopeCorner(roads, { brick, walks }, kerbs, asphalt, mass) {
   const street = roads.find(r => r.id === 1379124914);
   const west = [], east = [];
@@ -126,6 +173,12 @@ function medianBeds(mass, left, right) {
 export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
   const { grass, walks, brick } = avenues;
   scopeCorner(roads, avenues, kerbs, asphalt, mass);
+  for (const road of roads) {
+    if (scopeDrives.has(road.id)) podiumDrive(road, avenues, kerbs, asphalt, mass);
+  }
+  // A planted verge between the two aprons, behind the through walk.
+  grass.shape([[-36, -110.69], [8.86, -121.58], [10, -120.9], [10.54, -118.5],
+    [9.86, -117.35], [-34.96, -106.68], [-36.1, -107.36], [-36.64, -109.54]]);
   westCorners(roads, kerbs, asphalt);
   // Carry the sidewalk through both stone portals to the recessed doors.
   walks.shape([[-324, -45], [-323.5, -41.5], [-291.2, -56.1], [-292.6, -58.6]]);

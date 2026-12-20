@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { concreteDeep, satinMetal, bowlLining, entryTimber, entranceGlass } from '../materials.js';
+import { concreteDeep, galleryMetal, satinMetal, bowlLining, entryTimber, entranceGlass } from '../materials.js';
 import { Flat } from '../geometry.js';
 import { addEntrance } from './ArenaEntrance.js';
 import { Facade } from './Facade.js';
 import { Parts } from './parts.js';
 
-// A section of the concentric concourses. The outside of the door frames
-// follows the mapped wall. All of the gallery sits inside that line.
+// The entrance level stays within the mapped drum. Only the high
+// spandrel and its sun fins project above the public walk.
 const GALLERY = 3.96;
 const PANES = 8; // panes between successive forks
 
@@ -14,7 +14,7 @@ export function buildGallery(group, cx, cz, radius, height, bays) {
   const facade = new Facade();
   const { frames, bands: reveals, light, glass: panes } = facade;
   const decks = new Parts(), lining = new Parts(), metal = new Parts(), canopy = new Parts();
-  const doors = new Parts(), apron = new Flat(), joints = new Flat();
+  const fins = new Parts(), doors = new Parts(), apron = new Flat(), joints = new Flat();
   const step = Math.PI * 2 / bays;
   const arc = step / PANES;
   const at = (angle, depth, y) => [cx + Math.cos(angle) * (radius - depth), y, cz + Math.sin(angle) * (radius - depth)];
@@ -26,9 +26,21 @@ export function buildGallery(group, cx, cz, radius, height, bays) {
     parts.add(geo, cx, y + h / 2, cz);
   };
 
-  // The glazed upper storey projects beyond the entrance level. With
-  // radial normals the reflection runs continuously around the drum.
-  course(panes, 0.08, GALLERY, height - GALLERY, true);
+  // Flat sheets meet on chords, so each catches a different slice of
+  // the plaza reflection. Shade the heads under the projecting slabs.
+  function pane(angle, depth, bottom, top, tint) {
+    const r = radius - depth;
+    const sheet = new THREE.PlaneGeometry(2 * r * Math.sin(arc / 2), top - bottom, 1, 4);
+    const colors = [];
+    for (const level of [0.14, 0.83, 1, 0.62, 0.28]) {
+      const v = tint * level;
+      colors.push(v, v, v, v, v, v);
+    }
+    sheet.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    const inset = radius - r * Math.cos(arc / 2);
+    panes.add(sheet, ...at(angle, inset, (top + bottom) / 2), Math.PI / 2 - angle);
+  }
+
   course(lining, 9.5, 0, height, true);
   // An annular edge beam spans the stairwells. The concrete floor
   // returns to the glazing only between the stair flights.
@@ -36,9 +48,9 @@ export function buildGallery(group, cx, cz, radius, height, bays) {
   const section = [[1.67, 0], [1.67, -0.5], [-0.04, -0.5], [-0.04, 0], [1.67, 0]];
   const beam = section.map(([depth, dy]) => new THREE.Vector2(radius - depth, GALLERY + dy));
   reveals.add(new THREE.LatheGeometry(beam, bays * PANES), cx, 0, cz);
-  course(metal, -0.12, GALLERY - 0.09, 0.1, true);
-  course(frames, -0.04, (GALLERY + height) / 2, 0.105, true);
-  course(reveals, -0.03, height - 0.34, 0.34, true);
+  const transom = (GALLERY + height) / 2;
+  course(fins, -0.07, transom, 0.085, true);
+  course(fins, -0.09, height - 0.4, 0.4, true);
   // Handrail, floor trim and indirect lighting behind the glazing.
   course(metal, 1.18, GALLERY + 1.07, 0.08, true);
   course(frames, 1.18, GALLERY + 0.18, 0.08, true);
@@ -51,16 +63,28 @@ export function buildGallery(group, cx, cz, radius, height, bays) {
     const axis = i * step, turn = Math.PI / 2 - axis;
     const entry = i % 6 === 4;
     const start = axis - step / 2;
-    // Paired structural mullions at the bay joints and slimmer snap-on
-    // caps between them. A dark gasket sits either side of each cap.
+    // The outer fins stand off the glass on short arms. Their feet
+    // divide the folded spandrel into panels above the recessed lobby.
     for (let j = 0; j < PANES; j++) {
       const a = start + j * arc;
-      const w = j === 0 ? 0.2 : 0.105;
-      box(reveals, a, 0.04, GALLERY, w + 0.055, height - GALLERY, 0.24);
-      box(frames, a, -0.1, GALLERY, w, height - GALLERY, 0.13);
-      box(metal, a, -0.172, GALLERY, w * 0.42, height - GALLERY, 0.025);
+      const mid = a + arc / 2;
+      const tint = 0.95 + 0.12 * Math.cos(13 * i + 5 * j);
+      pane(mid, 0.08, GALLERY, height, tint);
+      box(fins, a, 0.035, GALLERY, 0.078, height - GALLERY, 0.26);
+      if (j % 2 === 0) {
+        box(fins, a, -0.52, GALLERY - 0.52, 0.135, height - GALLERY + 0.52, 0.21);
+        for (const y of [GALLERY, transom, height - 0.24]) {
+          box(fins, a, -0.25, y, 0.105, 0.14, 0.54);
+        }
+      }
       box(frames, a, 1.18, GALLERY, 0.075, 1.07, 0.075);
-      if (!entry || j === 0) box(frames, a, 0.23, 0, w + 0.04, GALLERY - 0.43, 0.39);
+      if (!entry || j === 0) box(fins, a, 0.23, 0, 0.11, GALLERY - 0.43, 0.39);
+      if (!entry) {
+        pane(mid, 0.38, 0.26, GALLERY - 0.5, tint * 0.75);
+        const width = 2 * (radius + 0.37) * Math.tan(arc / 2);
+        box(fins, mid, -0.2, GALLERY - 0.5, width - 0.035, 0.5, 0.34);
+        box(frames, mid, -0.22, GALLERY - 0.045, width, 0.05, 0.46);
+      }
     }
 
     // Deep concrete frames, the wood-lined bowl and ceiling coffers are
@@ -111,8 +135,6 @@ export function buildGallery(group, cx, cz, radius, height, bays) {
     }
 
     if (!entry) {
-      const lower = new THREE.CylinderGeometry(radius - 0.38, radius - 0.38, GALLERY - 0.06, PANES, 1, true, turn - step / 2, step);
-      panes.add(lower, cx, (GALLERY + 0.06) / 2, cz);
       const sill = new THREE.CylinderGeometry(radius - 0.04, radius - 0.04, 0.28, PANES, 1, true, turn - step / 2, step);
       reveals.add(sill, cx, 0.14, cz);
       continue;
@@ -123,8 +145,9 @@ export function buildGallery(group, cx, cz, radius, height, bays) {
   const glass = doors.mesh(entranceGlass(), 'Arena vestibule glass');
   glass.castShadow = false;
   group.add(glass, decks.mesh(concreteDeep(), 'Concourse frames and stairs'), lining.mesh(bowlLining(), 'Bowl lining'),
+    fins.mesh(galleryMetal(), 'Gallery fins and spandrels'),
     canopy.mesh(entryTimber(), 'Canopy soffits'),
-    metal.mesh(satinMetal(), 'Mullion caps and door fittings'));
+    metal.mesh(satinMetal(), 'Gallery rails and door fittings'));
   const gallery = facade.build(group, false);
   const reflect = (envMap) => {
     gallery(envMap);

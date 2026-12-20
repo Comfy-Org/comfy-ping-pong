@@ -413,6 +413,8 @@ export const lampGlass = () => standard({ color: '#fffaf0', emissive: '#f2bb68',
 
 /** Recesses between the roof slabs, dark granite at the waterline and the feet of piers. */
 export const granite = () => standard({ color: '#555657', roughness: 0.78 });
+/** Black anodized fins and spandrels outside Scope's curtain wall. */
+export const galleryMetal = () => standard({ color: '#26323c', roughness: 0.46, metalness: 0.25 });
 /** Bronze anodized sections around the glazing and entrance doors. */
 export const bronze = () => standard({ color: '#8a7152', roughness: 0.46, metalness: 0.25 });
 /** The slatted walnut wall of the arena bowl seen through the gallery. */
@@ -473,10 +475,10 @@ function canvasMap(w, h, draw) {
 // gallery edge and a dark ceiling just below the concrete overhang.
 let windowMap;
 export function glazing(hall, envMap = null) {
-  // Transparent bronze plate over Scope's two visible concourses.
+  // Faceted, blue-green plate glass over Scope's two visible concourses.
   if (!hall) return phong({
-    color: '#233341', transparent: true, opacity: 0.7, depthWrite: false,
-    specular: '#536065', shininess: 86, envMap, combine: THREE.MixOperation, reflectivity: 0.125,
+    color: '#205062', vertexColors: true, transparent: true, opacity: 0.84, depthWrite: false,
+    specular: '#26323c', shininess: 96, envMap, combine: THREE.MixOperation, reflectivity: 0.11,
   });
   if (!windowMap) {
     const map = canvasMap(512, 512, (g, w, h) => {
@@ -525,7 +527,7 @@ export const towerGlass = (envMap = null) => phong({
   vertexColors: true, specular: '#536065', shininess: 86, envMap, combine: THREE.MixOperation, reflectivity: 0.125,
 });
 
-/** Clearer door leaves below the bronze concourse glass, sharing its reflection probe. */
+/** Clearer door leaves below the tinted concourse glass, sharing its reflection probe. */
 export const entranceGlass = (envMap = null) => phong({
   color: '#50718a', transparent: true, opacity: 0.41, depthWrite: false,
   specular: '#536065', shininess: 86, envMap, combine: THREE.MixOperation, reflectivity: 0.11,

@@ -58,8 +58,8 @@ export function buildScopeArena(footprint, shadows) {
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
   sweep(shade, [[R + 0.12, SOFFIT], [R + 1.59, SOFFIT], [R + 1.78, SOFFIT + 0.16],
     [R + 1.78, SOFFIT + 0.29]]);
-  sweep(trim, [[R + 1.78, SOFFIT + 0.29], [R + 1.78, SOFFIT + 0.56],
-    [R + 2.14, SOFFIT + 0.71], [R + 3.01, SOFFIT + 1.78]]);
+  sweep(trim, [[R + 1.78, SOFFIT + 0.29], [R + 2.06, SOFFIT + 0.32],
+    [R + 2.65, SOFFIT + 0.61], [R + 3.01, SOFFIT + 1.78]]);
   sweep(edges, [[R + 2.89, SOFFIT + 1.73], [R + 3.15, SOFFIT + 1.73],
     [R + 3.16, SOFFIT + 1.83], [R + 3.1, SOFFIT + 1.86], [R + 2.82, SOFFIT + 1.86]]);
   // Recessed perimeter gutter, with the membrane turned up against
@@ -119,7 +119,7 @@ export function buildScopeArena(footprint, shadows) {
       const seat = axis + side * step / 4;
       const yaw = Math.PI / 2 - seat;
       solid.add(panel.clone(), cx, 0, cz, yaw);
-      trim.box(3.74, 0.08, 1.69, ...around(seatR, seat, SOFFIT - 0.07), yaw);
+      trim.box(3.21, 0.08, 1.86, ...around(seatR, seat, SOFFIT - 0.07), yaw);
       // A tilted round floodlight above each bearing.
       trim.box(0.12, 0.28, 0.13, ...around(R + 2.96, seat, RIM_Y + 0.65), yaw);
       trim.add(lamp.clone(), ...around(R + 2.94, seat, RIM_Y + 0.98), yaw);
