@@ -175,7 +175,9 @@ class SurfaceBatch {
     for (const [mat, positions] of this.parts) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      if (mat.map && (mat.userData.groundTiling || mat.userData.wallTiling)) {
+      if (this.surfaceUVs?.has(mat)) {
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(this.surfaceUVs.get(mat), 2));
+      } else if (mat.map && (mat.userData.groundTiling || mat.userData.wallTiling)) {
         const uv = [];
         const [uX, uZ] = mat.userData.wallBasis ?? [.811, 1.159];
         for (let i = 0; i < positions.length; i += 3) {

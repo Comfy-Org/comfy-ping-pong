@@ -1,3 +1,4 @@
+import { broadwayBlocks } from './BroadwaySkyline.js';
 import { basinTerrainCut } from './EmbarcaderoBasin.js';
 // Street-level skyline looking inland from Pier 1. Horizontal geometry and heights
 // come from bayview.json (© OpenStreetMap contributors). NASA's Transamerica spire
@@ -178,6 +179,7 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, t
     const low=Math.min(...points.map(p=>terrainAt(...p)))-.4, top=terrainAt(e,n)+height;
     shell(batch,ring,ring,low,top,houseFinish(e,n),m.roof);
   }
+  const broadway = broadwayBlocks(batch,wall,finish,shell,inset);
   const parts = buildings.filter(b=>b.part).map(b=>({building:b,center:centroid(b.p.slice(0,-1))}));
   for (const building of buildings) {
     if (building.part) continue;
@@ -198,6 +200,7 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, t
         (points[0][0]===-782.6 && points[0][1]===1336.8))) continue;
     const ring=points.map(project);
     const base=terrainAt(e,n),h=building.h;
+    if (broadway(name,points[0],ring,base,h)) continue;
     if (name === 'Coit Tower') buildCoitTower(batch,project,m.quartz,m.steel,m.roof);
     else if (name === 'Transamerica Pyramid') pyramid(batch, ring, base,h,m,inset);
     else if (name === 'One Maritime Plaza') maritime(batch,ring,base,h,m,wall,inset);
@@ -240,4 +243,30 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, t
       shell(batch,ring,ring,low,base+h,facade,m.roof);
     }
   }
+  packSkylineColours(batch);
+}
+
+// All untextured skyline colours share the same Lambert response and
+// skylight multiplier. Index a single row of swatches so the new bands
+// and window tints cost no additional material passes.
+function packSkylineColours(batch) {
+  const solids = [...batch.parts].filter(([mat]) => !mat.map);
+  const rgb = new Uint8Array(solids.length*4);
+  const positions = [], uv = [];
+  for (const [i,[mat,points]] of solids.entries()) {
+    const hex = mat.color.getHex();
+    rgb.set([hex>>16,(hex>>8)&255,hex&255,255],i*4);
+    for (let j=0;j<points.length;j+=3) {
+      positions.push(points[j],points[j+1],points[j+2]);
+      uv.push((i+.5)/solids.length,.5);
+    }
+    batch.parts.delete(mat);
+  }
+  const palette = new THREE.DataTexture(rgb,solids.length,1);
+  palette.colorSpace = THREE.SRGBColorSpace;
+  palette.needsUpdate = true;
+  const material = finish('#ffffff');
+  material.map = material.emissiveMap = palette;
+  batch.parts.set(material,positions);
+  batch.surfaceUVs = new Map([[material,uv]]);
 }

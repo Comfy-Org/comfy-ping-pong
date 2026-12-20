@@ -387,10 +387,53 @@ function westFrontage(batch,wall,solid,concrete,roads){
   };
   const roadGrade=(x,z)=>rise(x,z)-.13;
   const fill=(mat,points,y)=>batch.floor(mat,points.map(xy),y);
-  // Seal the cut face continuing north behind the existing parking
-  // area. Otherwise the bay plane shows under the lifted terrain.
-  const end=wall(xy([-466,-56]),xy([-389,-56]));
-  end.panel(border,0,end.length,-.15,1.02);
+  // Grade the parking apron up from the landward edge of the existing
+  // Pier 9 / Pier 15 walk. Estimated rear elevations follow the DEM at
+  // the -56 cut. Keep the rendered slope entirely behind the walk.
+  const rear=[[-572.18,1.08],[-565.3,1.12],[-561.09,1.17],[-532,1.51],
+    [-510,1.46],[-486,1.229],[-466,1.089],[-459,1.04],[-389,1.04]];
+  const backWalk=u=>u<=-565.3?-41.9:u< -466?-41.31-(u+561.09)*1.63/95.09:-42.94-(u+466)*.0195;
+  const at=(u,v,y)=>{const [x,z]=xy([u,v]);return [x,y,z];};
+  for(let i=1;i<rear.length;i++){
+    const [a,ha]=rear[i-1],[b,hb]=rear[i];
+    const apron=a< -486?concrete:roads;
+    const front=u=>at(u,backWalk(u),u<=-466 ? .052 : .051);
+    batch.quad(apron,front(a),front(b),at(b,-56,hb),at(a,-56,ha));
+    batch.quad(border,at(a,-56,ha),at(b,-56,hb),at(b,-56,-.15),at(a,-56,-.15));
+    // Drop the road-facing curb at the existing signalised crossing.
+    if(b<=-561.09)continue;
+    const w=wall(xy([a,backWalk(a)+4.3]),xy([b,backWalk(b)+4.3]));
+    w.box(border,0,w.length,-.09,.052,-.04,.12);
+  }
+  // Surface the triangular lot and the existing gap up Vallejo. From
+  // the promenade, the asphalt previously stopped at the terrain cut.
+  // Carry one plane up to the Davis facades, with the diagonal curb
+  // and shorter parking rows following the angle in World Imagery.
+  const lotGrade=(x,z)=>1.04+(-56-pierCoordinates(x,z)[1])*.019;
+  const lot=[[-459,-56],[-389,-56],[-389,-123],[-459,-87]];
+  fill(roads,lot,lotGrade);
+  fill(roads,[[-486,-56],[-459,-56],[-459,-87],[-478,-124],[-497,-115],[-478,-76]],
+    (x,z)=>lotGrade(x,z)+Math.max(0,-459-pierCoordinates(x,z)[0])*.007);
+  function ribbon(mat,a,b,width,lift){
+    const w=wall(xy(a),xy(b));
+    const edge=(u,d)=>{
+      const [x,,z]=w.point(u,0,d);
+      return [x,lotGrade(x,z)+lift,z];
+    };
+    batch.quad(mat,edge(0,0),edge(w.length,0),edge(w.length,width),edge(0,width));
+  }
+  ribbon(border,[-459,-83],[-389,-119],2.8,.08);
+  for(let u=-454;u< -392;u+=2.65){
+    const v=-83-(u+459)*36/70;
+    ribbon(line,[u,v],[u+2.2,v+4.3],.1,.022);
+    if(u> -441)ribbon(line,[u,-56.4],[u+1.4,-61.4],.1,.022);
+    if(u> -427)ribbon(line,[u,-73],[u+2.2,-78],.1,.022);
+  }
+  // Return the exposed edges to the sloping terrain.
+  for(const [a,b] of [[lot[1],lot[2]],[lot[2],lot[3]]]){
+    const [x,z]=xy(a),[r,s]=xy(b);
+    batch.quad(border,[x,lotGrade(x,z),z],[r,lotGrade(r,s),s],[r,0,s],[x,0,z]);
+  }
   fill(concrete,rect(-312,-261,-49,-42.7),.045);
   const frontage=wall(xy([-312,-42.7]),xy([-261,-42.7]));
   frontage.box(border,0,frontage.length,-.09,.055,-.09,.09);

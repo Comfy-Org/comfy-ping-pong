@@ -9,7 +9,7 @@ import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 const podium=[[-239.03,-79.81],[-271.77,-62.92],[-272.76,-64.81],[-295.03,-53.32],[-296.64,-56.34],
   [-312.35,-48.19],[-316.99,-50.1],[-351.48,-116.82],[-277.93,-155]];
 
-function brickFinish(solid,axis){
+export function broadwayBrick(solid,axis){
   const tile=document.createElement('canvas');
   tile.width=512;tile.height=256;
   const ctx=tile.getContext('2d');
@@ -38,7 +38,7 @@ function brickFinish(solid,axis){
 export function buildBroadwayCorner(batch,wall,solid,parent,opposite){
   const ring=podium.map(xy);
   const sides=ring.map((p,i)=>wall(p,ring[(i+1)%ring.length]));
-  const brick=brickFinish(solid,sides[0]);
+  const brick=broadwayBrick(solid,sides[0]);
   const blue=solid('#2b4556',.45),frame=solid('#242326'),lintel=solid('#c4b49d'),roof=solid('#776b62');
   const glass=new CurtainWallGlazing([reflectionBox(opposite,10.8)],{steelSash:true,waterLevel:-2.2});
 
