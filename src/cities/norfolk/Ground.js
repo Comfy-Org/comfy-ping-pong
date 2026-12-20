@@ -17,7 +17,8 @@ import { Shadows } from './Shadows.js';
 import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
 import { Parts } from './landmarks/parts.js';
-import { addMonticello, monticelloMedian } from './landmarks/Monticello.js';
+import { monticelloMedian } from './MonticelloMedian.js';
+import { addMonticello } from './landmarks/Monticello.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
 import { buildPavilion } from './landmarks/PerryPavilion.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
@@ -308,7 +309,12 @@ export class Ground {
     const seats = buildGreenBenches(plan.paths, avenues, shadows);
     this.group.add(seats.group);
     this.colliders.push(...seats.colliders);
-    monticelloMedian(avenues, kerbs, roadway);
+    const platform = monticelloMedian(plan.roads, avenues, tracks, kerbs, roadway, mass, shadows);
+    this.colliders.push(...platform.colliders);
+    const screens = new THREE.Mesh(platform.screens.geometry(), surface.entranceGlass());
+    screens.name = 'Monticello platform windbreaks';
+    screens.position.y = STREET;
+    this.group.add(screens);
     monticelloNorth(avenues, kerbs, roadway, mass);
     boulevardIslands(plan.roads, avenues, kerbs, mass);
     hallApproach(plan.roads, avenues, roadway, kerbs, mass);
@@ -319,14 +325,14 @@ export class Ground {
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
     this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays');
-    this._lay(avenues.brick, surface.granbyPavers(), 'Brick walks and station platform', 1.92);
+    this._lay(avenues.brick, surface.granbyPavers(), 'Brick walks and shop aprons', 1.92);
     this._lay(avenues.grass, surface.lawn(), 'Medians and verges');
     this._lay(kerbs, surface.kerb(), 'kerbs');
     this._lay(roadway, surface.asphalt(), 'streets');
     this._lay(avenues.yellow, surface.yellow(), 'Dividing lines');
     this._lay(avenues.white, surface.paint(), 'Lane lines');
-    this._lay(tracks.bed, surface.granbyPavers(), 'Charlotte track paving', 1.92);
-    this._lay(tracks.grooves, surface.asphalt(), 'Charlotte rail grooves');
+    this._lay(tracks.bed, surface.granbyPavers(), 'Tide track paving', 1.92);
+    this._lay(tracks.grooves, surface.asphalt(), 'Tide rail grooves');
     this._lay(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25);
     this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3);
     this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8);
@@ -359,7 +365,7 @@ export class Ground {
         this.colliders.push(...exhibitionCanopy(mass, b, shadows));
         continue;
       }
-      const street = addBoush(mass, b, streetBrick) || addMonticello(mass, b, streetBrick) ||
+      const street = addBoush(mass, b, streetBrick) || addMonticello(mass, b, streetBrick, towerPanes) ||
         addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick) || addGranbyApproach(granby, b) ||
         granbyCorners(granby, b, towerPanes) || addGranbyRow(granby, b) || addAutoRow(granby, b) ||
         addEastBrambleton(mass, b, streetBrick) || addBoulevard(mass, b, streetBrick);

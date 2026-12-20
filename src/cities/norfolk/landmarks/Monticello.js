@@ -1,8 +1,9 @@
-import { WALK } from '../frame.js';
+import { warehouse, officeRow } from './MonticelloRow.js';
+import { stationFront } from './MonticelloApartments.js';
 import { FRONTAGE } from '../materials.js';
 import { face, around, brickBlock, windowBay, shopWindows, storefront, balcony } from './StreetFront.js';
 
-const { lintel, cornice, precast, masonry, windows, sky, recess, slate, silver, roofs, officeGlass } = FRONTAGE;
+const { lintel, cornice, precast, masonry, windows, sky, recess, slate, silver, roofs } = FRONTAGE;
 
 // The old Post Office and Courthouse. The low sorting floor fills the
 // footprint. Above it the offices step back around an open light court.
@@ -110,55 +111,31 @@ function courthouse(mass, { ring }) {
   east.band(30, 60, 20.46, 21.22, -5.7, cornice, -12.3);
 }
 
-// A glazed lantern marks the Freemason corner. The cap and mullions turn
-// all four faces so the tower also reads above the apartments from Scope.
-function stationCorner(mass, f) {
-  const tower = f.rect(-0.53, 7.8, 0.53, -7.8);
-  mass.block(tower, { base: 4.5, top: 29.1, tone: precast, soffit: true });
-  around(mass, tower, ({ length: w, panel, band }, i) => {
-    const visible = i === 0 || i === 3;
-    const base = visible ? 4.8 : 21.91;
-    panel(0.56, w - 0.56, base, 25.1, slate, 0.04);
-    for (let k = visible ? 0 : 5; k < 7; k++) {
-      const y = k === 6 ? 26 : 4.86 + k * 3.41;
-      for (let j = 0; j < 5; j++) {
-        const l = k === 6 ? 0.09 : 0.62;
-        const pitch = (w - 2 * l) / 5, a = l + j * pitch;
-        panel(a, a + pitch - 0.085, y, y + 2.91, officeGlass[(k + j) % 4], 0.07, sky);
-        if (j) band(a - 0.09, a, y, y + 3, 0.18, slate);
-      }
-      panel(0.56, w - 0.56, y + 2.02, y + 2.09, slate, 0.12);
-    }
-    band(-0.18, w + 0.18, 25.53, 25.92, 0.22, lintel);
-  });
-  const cap = (d) => f.rect(-0.53 - d, 7.8 + d, 0.53 + d, -7.8 - d);
-  mass.block(cap(0.71), { base: 29.1, top: 29.38, tone: cornice, soffit: true });
-  mass.block(cap(1.05), { base: 29.38, top: 29.72, tone: lintel, soffit: true });
-}
-
-function station(mass, bricks, { ring, box }) {
+function station(mass, bricks, { ring, box }, glass) {
   const main = box.minX < 0;
   brickBlock(mass, bricks, ring, 17.08, masonry[2]);
   mass.block(ring, { base: 17.08, top: 21.43, tone: precast, roof: roofs[1] });
   around(mass, ring, (f, i) => {
     const { length: w, band } = f;
     const street = main ? i >= 12 : i <= 2;
-    const l = main && i === 15 ? 7.8 : 0, r = main && i === 14 ? w - 7.8 : w;
-    if (l) stationCorner(mass, f);
+    if (main && (i === 14 || i === 15)) {
+      stationFront(mass, glass, f, i === 15);
+      return;
+    }
     band(0, w, 0, 4.46, 0.046, precast);
     band(0, w, 4.46, 4.83, 0.49, lintel);
-    band(l, r, 16.86, 17.27, 0.44, lintel);
-    band(l - 0.3, r + 0.3, 21.22, 21.57, 0.45, cornice, -0.32);
-    band(l - 0.5, r + 0.5, 21.57, 21.82, 0.69, lintel, -0.43);
+    band(0, w, 16.86, 17.27, 0.44, lintel);
+    band(-0.3, w + 0.3, 21.22, 21.57, 0.45, cornice, -0.32);
+    band(-0.5, w + 0.5, 21.57, 21.82, 0.69, lintel, -0.43);
     const n = Math.max(1, Math.round(w / 6.4));
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * w / n;
       if (street) storefront(f, x, w / n - 0.64, j % 3 === 1 || j === 0, j % 2 ? slate : null);
       else windowBay(f, x, w / n * 0.67, 0.8, 2.95, i + j, 0.044, 3);
     }
-    const bays = Math.max(1, Math.round((r - l) / 5.2)), dx = (r - l) / bays;
+    const bays = Math.max(1, Math.round(w / 5.2)), dx = w / bays;
     for (let j = 0; j < bays; j++) {
-      const x = l + (j + 0.5) * dx;
+      const x = (j + 0.5) * dx;
       const loggia = street && j % 4 === 1;
       if (loggia) {
         for (const s of [-1, 1]) {
@@ -231,13 +208,11 @@ function norva(mass, bricks, { ring }) {
   }
 }
 
-// Smaller masonry blocks north of Brambleton and opposite the station.
-function offices(mass, bricks, { ring, id, top }) {
-  const north = id === 407402655;
-  const entry = id === 407402112 ? 0 : 2;
-  const floors = north ? 4 : entry ? 2 : 3;
+// Human Services offices north of Brambleton.
+function offices(mass, bricks, { ring, top }) {
+  const floors = 4;
   const dy = (top - 0.35) / floors;
-  brickBlock(mass, bricks, ring, top, masonry[north ? 0 : entry ? 1 : 2]);
+  brickBlock(mass, bricks, ring, top, masonry[0]);
   around(mass, ring, (f, i) => {
     const { length: w, band } = f;
     if (w < 3) return;
@@ -247,51 +222,29 @@ function offices(mass, bricks, { ring, id, top }) {
     band(0, w, top - 0.33, top + 0.37, 0.29, cornice, -0.28);
     band(-0.33, w + 0.33, top + 0.37, top + 0.59, 0.46, lintel, -0.35);
     for (let j = 0; j < n; j++) {
-      const x = dx * (j + 0.5), lobby = i === entry && j === Math.floor(n / 2);
+      const x = dx * (j + 0.5), lobby = i === 2 && j === Math.floor(n / 2);
       if (lobby) {
         storefront(f, x, dx - 0.44, true, slate);
         band(x - dx / 2, x + dx / 2, top + 0.59, top + 2.35, 0.19, precast, -6);
         band(x - dx / 2 - 0.21, x + dx / 2 + 0.21, top + 2.35, top + 2.54, 0.43, slate, -6.18);
       }
       for (let k = lobby ? 1 : 0; k < floors; k++) {
-        windowBay(f, x, dx * (north ? 0.79 : 0.66), k * dy + 0.76, dy - 1.21, i + j + k, 0, north ? 3 : 2);
+        windowBay(f, x, dx * 0.79, k * dy + 0.76, dy - 1.21, i + j + k, 0, 3);
       }
-      if (north) band(j * dx, j * dx + 0.29, 0, top - 0.33, 0.2, precast);
+      band(j * dx, j * dx + 0.29, 0, top - 0.33, 0.2, precast);
     }
   });
 }
 
-export function addMonticello(mass, building, bricks) {
+export function addMonticello(mass, building, bricks, glass) {
   switch (building.id) {
     case 407402277: courthouse(mass, building); break;
-    case 6108879: station(mass, bricks, building); break;
+    case 6108879: station(mass, bricks, building, glass); break;
     case 408721998: norva(mass, bricks, building); break;
-    case 407402655:
-    case 407402112:
-    case 407402130: offices(mass, bricks, building); break;
+    case 407402655: offices(mass, bricks, building); break;
+    case 407402112: officeRow(mass, bricks, building); break;
+    case 407402130: warehouse(mass, bricks, building, glass); break;
     default: return false;
   }
   return true;
-}
-
-// The Tide shares Monticello's median south of Charlotte. Offsets from
-// the median centre flare around the island and narrow past Freemason.
-// Reuse the street layers in paint order, below the mapped crossings.
-export function monticelloMedian({ brick, yellow, white }, kerbs, roadway) {
-  const alignment = [
-    [-86.4, 127.5, 1.95], [-85.6, 143, 2.06], [-85.12, 172, 3.42],
-    [-84.8, 187, 3.56], [-83.82, 265, 3.56], [-83.8, 280, 3.45],
-    [-83.74, 315, 1.94], [-83.7, 330, 1.84], [-82.7, WALK.maxZ - 0.1, 1.84],
-  ];
-  const platform = (d) => [[-84.61 + d, 202], [-83.82 + d, 265]];
-  brick.ribbon(platform(0), 4.2, false);
-  for (const side of [-1, 1]) {
-    yellow.ribbon(platform(side * 1.85), 0.23, false);
-    const track = (d) => alignment.map(([x, z, offset]) => [x + side * offset + d, z]);
-    kerbs.ribbon(track(0), 2.87, false);
-    for (const gauge of [-0.72, 0.72]) {
-      roadway.ribbon(track(gauge), 0.21, false);
-      white.ribbon(track(gauge), 0.072, false);
-    }
-  }
 }

@@ -54,6 +54,12 @@ function ease(z, a, b) {
 export function boulevardSection(road, z) {
   const half = road.width / 2;
   switch (road.id) {
+    // Southbound Monticello passes within 2.8 m of the Assembly
+    // frontage. Narrow the outside of the lane to leave a through-walk.
+    case 794634701: {
+      const taper = ease(z, 130, 156);
+      return [half - taper * (1.66 - 0.47 * ease(z, 211, 263)), half];
+    }
     case 619538114:
       return [half - 0.87 * ease(z, -267, -238), half + 3.35 * ease(z, -255, -226)];
     case 1355600007:

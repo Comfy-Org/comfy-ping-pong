@@ -1,0 +1,152 @@
+import { Massing } from './geometry.js';
+import { WALK } from './frame.js';
+import { FRONTAGE } from './materials.js';
+import { carriagewayEdges } from './Median.js';
+import { STREET } from './landmarks/Podium.js';
+
+const { lintel, cornice, precast, patina, slate, silver } = FRONTAGE;
+
+// The Tide shares Monticello south of Charlotte. Tracks flare around
+// the boarding island, then come together again beyond Freemason.
+const alignment = [
+  [-86.4, 127.5, 1.95], [-85.6, 143, 2.06], [-85.12, 172, 3.42],
+  [-84.8, 187, 3.56], [-83.82, 265, 3.56], [-83.8, 280, 3.45],
+  [-83.74, 315, 1.94], [-83.7, 330, 1.84], [-82.7, WALK.maxZ - 0.1, 1.84],
+];
+
+// One local frame for the white colonnade, standing-seam roof and
+// boarding strips. Keep the aisle open all the way to the crossing.
+const at = (x, z) => [-84.8 + (z - 187) * 0.98 / 78 + x, z];
+const rect = (l, r, a, b) => [at(l, a), at(r, a), at(r, b), at(l, b)];
+
+function shelter(mass, shadows) {
+  const colliders = [], screens = new Massing();
+  const start = 235.4, end = 248.6;
+  const box = (l, r, a, b, base, top, tone) =>
+    mass.block(rect(l, r, a, b), { base, top, tone, soffit: true, edges: false });
+  const [cx, cz] = at(0, (start + end) / 2);
+  shadows.pad(cx, STREET, cz, 2.84, end - start, 0.0126, 1.5, 0.3);
+  for (const s of [-1, 1]) {
+    const x = 1.36 * s;
+    for (let j = 0; j <= 4; j++) {
+      const z = start + j * (end - start) / 4;
+      const [px, pz] = at(x, z);
+      for (const [d, base, top, tone] of [
+        [0.22, 0, 0.16, cornice], [0.186, 0.16, 0.32, lintel], [0.143, 0.32, 3.09, lintel],
+        [0.18, 3.09, 3.18, precast], [0.228, 3.18, 3.34, lintel],
+      ]) box(x - d, x + d, z - d, z + d, base, top, tone);
+      shadows.pad(px, STREET, pz, 0.43, 0.43, 0, 0.46);
+      colliders.push({ name: 'post', minX: px - 0.224, maxX: px + 0.224, minZ: pz - 0.22, maxZ: pz + 0.22 });
+      if (s === 1) box(-1.38, 1.38, z - 0.094, z + 0.094, 3.24, 3.45, precast);
+    }
+    box(x - 0.155, x + 0.155, start - 0.36, end + 0.36, 3.32, 3.58, lintel);
+    // Stagger the windbreaks. Each occupies one bay between posts,
+    // leaving both ends open and an uninterrupted route down the middle.
+    const pitch = (end - start) / 4;
+    const a = start + (s < 0 ? 1 : 2) * pitch, b = a + pitch;
+    screens.block(rect(x - 0.017, x + 0.017, a, b), { base: 0.31, top: 3.11, tone: silver, edges: false });
+    for (const y of [0.27, 1.07, 2.49, 3.08]) box(x - 0.065, x + 0.065, a, b, y, y + 0.09, lintel);
+    for (let j = 1; j < 4; j++) {
+      const z = a + j * pitch / 4;
+      box(x - 0.057, x + 0.057, z - 0.043, z + 0.043, 0.27, 3.16, lintel);
+    }
+    colliders.push({ name: 'screen', minX: at(x, a)[0] - 0.07, maxX: at(x, b)[0] + 0.07, minZ: a, maxZ: b });
+  }
+  // The gable ends project beyond both rows of columns. The seams
+  // climb the two pitches from the eaves to the capped ridge.
+  box(-1.81, 1.81, start - 0.55, end + 0.55, 3.53, 3.69, cornice);
+  box(-1.93, 1.93, start - 0.63, end + 0.63, 3.69, 3.81, lintel);
+  const gable = (w, a, b, y, tone) => mass.loft(rect(-w, w, a, b), rect(-0.06, 0.06, a, b),
+    3.81, y, tone, { cap: true });
+  gable(1.83, start - 0.47, end + 0.47, 4.79, lintel);
+  for (const s of [-1, 1]) {
+    const slope = (a, b, h, tone) => {
+      const section = x => rect(s * x - 0.074, s * x + 0.074, a, b);
+      mass.loft(section(1.84), section(0.02), h, h + 1.01, tone, { cap: true, soffit: true });
+    };
+    slope(start - 0.57, end + 0.57, 3.83, patina);
+    for (let j = 0; j <= 32; j++) {
+      const z = start - 0.56 + j * (end - start + 1.12) / 32;
+      slope(z - 0.022, z + 0.022, 3.88, j % 32 ? slate : silver);
+    }
+  }
+  box(-0.12, 0.12, start - 0.64, end + 0.64, 4.82, 4.97, patina);
+  return { colliders, screens };
+}
+
+// Use the same normals as the asphalt and edge paint. Interrupt the
+// raised granite at the alleys and before the flush crossing landings.
+function shopWalks(roads, { brick, walks }, kerbs, roadway, mass) {
+  for (const [id, runs] of [
+    [794634701, [[146, 168], [179, 203], [213, 263]]],
+    [1585467994, [[136, 263]]],
+  ]) {
+    const { right } = carriagewayEdges(roads.find(r => r.id === id));
+    for (const [start, end] of runs) {
+      const run = right.filter(p => p(0)[1] >= start && p(0)[1] <= end);
+      kerbs.ribbon(run.map(p => p(0)), 0.81, false);
+      if (id === 794634701) walks.ribbon(run.map(p => p(1.07)), 1.34, false);
+      for (let i = 1; i < run.length; i++) {
+        const a = run[i - 1], b = run[i];
+        const strip = (l, r) => [a(r), a(l), b(l), b(r)];
+        mass.loft(strip(0, 0.265), strip(0.025, 0.25), 0, 0.106, cornice, { cap: true });
+      }
+    }
+  }
+  // Ease the two outside turns into Freemason, keeping the returning
+  // curb flush at the pedestrian ramps. Inside the bend the rails stay straight.
+  for (const [x, z, side, radius] of [[-92.76, 269.8, -1, 2.03], [-73.43, 269.11, 1, 3.74]]) {
+    const corner = [x - 0.45 * side, z + 0.44];
+    const arc = r => Array.from({ length: 13 }, (_, i) => {
+      const t = i * Math.PI / 24;
+      return [x + side * (radius - r * Math.cos(t)), z - radius + r * Math.sin(t)];
+    });
+    kerbs.shape([corner, ...arc(radius - 0.45)]);
+    roadway.shape([corner, ...arc(radius)]);
+  }
+  // The west walk narrows against the long warehouse. On the east
+  // side the brick apron continues round the corner to the shop doors.
+  brick.shape([[-97.5, 143], [-94, 143], [-92, 264.9], [-96, 266.8]]);
+  // Return the granite round the service lane between 425 and 435.
+  for (const side of [-1, 1]) {
+    const z = 173.52 + side * 3;
+    const corner = [-93.27, z - side * 0.36];
+    const arc = r => Array.from({ length: 9 }, (_, i) => {
+      const t = i * Math.PI / 16;
+      return [-95.58 + r * Math.cos(t), z + side * (1.94 - r * Math.sin(t))];
+    });
+    kerbs.shape([corner, ...arc(1.53)]);
+    roadway.shape([corner, ...arc(1.94)]);
+    kerbs.ribbon([[-95.58, z], [-110.4, z + 0.35]], 0.62, false);
+  }
+  // Fan the paving into the parking court on the south side of 425.
+  brick.shape([[-121.8, 194.29], [-96.93, 194.29], [-96, 196.27], [-121.8, 196.16]]);
+  brick.shape([[-76.3, 135], [-65, 135], [-65, 264.5], [-40, 264], [-40, 269.5], [-74.8, 270]]);
+  for (const z of [169.6, 202.7, 228.9, 253.7]) walks.ribbon([[-69.8, z], [-65.4, z]], 1.58, false);
+}
+
+export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, shadows) {
+  shopWalks(roads, avenues, kerbs, roadway, mass);
+  const { bars, yellow, walks } = avenues;
+  // The island is flush with the pedestrian ground. Leave the last
+  // metres free of posts and edging for the Freemason crossing.
+  // Fill between the rails up to each end of the island. Stop
+  // before the yellow edge strips so the brick cannot bury them.
+  const centre = alignment.slice(0, 4).map(([x, z, offset]) => [x, z, offset - 1.44]);
+  centre.push([-84.62, 201.98, 2.12]);
+  tracks.bed.shape([...centre.map(([x, z, d]) => [x - d, z]),
+    ...centre.reverse().map(([x, z, d]) => [x + d, z])]);
+  tracks.bed.shape(rect(-2.12, 2.12, 264.9, 269.45));
+  walks.shape(rect(-1.61, 1.61, 202, 264.9));
+  for (const side of [-1, 1]) {
+    const track = d => alignment.map(([x, z, offset]) => [x + side * offset + d, z]);
+    tracks.bed.ribbon(track(0), 3.04, false);
+    for (const gauge of [-0.72, 0.72]) {
+      tracks.grooves.ribbon(track(gauge), 0.21, false);
+      bars.ribbon(track(gauge), 0.072, false);
+    }
+    yellow.ribbon([at(side * 1.82, 202), at(side * 1.82, 264.9)], 0.43, false);
+    kerbs.ribbon([at(side * 1.82, 202), at(side * 1.82, 264.9)], 0.58, false);
+  }
+  return shelter(mass, shadows);
+}

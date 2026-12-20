@@ -65,6 +65,9 @@ function heightOf(b, area) {
   if (b.id === 408722029) return 49.5; // 500 Boush, SKYDB
   if (b.id === 407402081) return 31.2; // Rotunda, including the added penthouse
   if (b.h > 0) return b.h;
+  // Five-storey brick warehouse at 435 Monticello (Downtown Norfolk
+  // Historic District inventory), including the deeper shop floor.
+  if (b.id === 407402130) return 20.28;
   // Low Auto Row buildings. Eaves before the folded roofs and parapets.
   if (b.id === 407402600) return 5.92;
   if (b.id === 407402594) return 4.68;
