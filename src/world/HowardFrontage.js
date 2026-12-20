@@ -40,6 +40,7 @@ import { HarborCourt } from './HarborCourt.js';
 import { buildEmbarcaderoYMCA } from './EmbarcaderoYMCA.js';
 import { buildOneHotel } from './OneHotel.js';
 import { buildSteuartSidewalk } from './SteuartSidewalk.js';
+import { buildSteuartRow, steuartParcels } from './SteuartRow.js';
 import { buildHotelGriffon } from './HotelGriffon.js';
 
 // At Steuart the close-up street meshes meet the mapped waterfront streets.
@@ -308,7 +309,7 @@ export class HowardFrontage {
   }
 
   static models(id) {
-    return id === ANNEX_ID || id === EPIC_ID || RINCON_IDS.includes(id) || id === STEUART || id === EMBARCADERO_188 || id === YMCA || id === GRIFFON || id === HARBOR_COURT;
+    return steuartParcels.has(id) || id === ANNEX_ID || id === EPIC_ID || RINCON_IDS.includes(id) || id === STEUART || id === EMBARCADERO_188 || id === YMCA || id === GRIFFON || id === HARBOR_COURT;
   }
 
   constructor(parent, reflections, paving, asphalt) {
@@ -356,6 +357,9 @@ export class HowardFrontage {
     if (steuart) this.steuart(footprint(steuart), steuart.h);
     const offices = byId.get(EMBARCADERO_188);
     if (offices) this.embarcaderoOffices(footprint(offices), offices.h);
+    const batchRow = new SurfaceBatch();
+    buildSteuartRow(batchRow, this.parent, byId, footprint, walls,
+      (a,b)=>new Wall(batchRow,a,b), solid, this);
     const griffon = byId.get(GRIFFON);
     if (griffon) {
       const ring = footprint(griffon), batch = new SurfaceBatch();
@@ -819,7 +823,7 @@ export class HowardFrontage {
     this.steuartSidewalk(batch, concrete);
     const west = STEUART_END_X, east = STEUART_START_X;
     buildSteuartSidewalk(batch, this.ground, waterfrontWall, solid, concrete, {
-      west, east, curbZ: steuartCurbZ, wallZ: steuartWallZ,
+      west, east, asphalt: roads, curbZ: steuartCurbZ, wallZ: steuartWallZ,
       harbor: this.harborCourt, griffon: this.griffonFront, parent: this.parent,
     });
     const curb = solid('#b3b0a8'), seam = solid('#a29f96');

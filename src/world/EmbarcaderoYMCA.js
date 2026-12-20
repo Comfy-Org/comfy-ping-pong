@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // OSM 32862485 supplies the building outline and 36 m height. Bay centres and
 // floor divisions follow Dale Cruse's elevation (Flickr 52842250632). Roof depths
 // and relief are estimated from McGinnis Chen's Embarcadero YMCA restoration views.
-function masonry(solid, colors, mortar, unit, course) {
+export function masonry(solid, colors, mortar, unit, course) {
   const canvas=document.createElement('canvas');
   canvas.width=512; canvas.height=256;
   const ctx=canvas.getContext('2d'), cols=8, rows=12;
