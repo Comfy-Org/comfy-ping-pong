@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Flat } from '../geometry.js';
+import { poolCoping } from './PlazaStone.js';
 import { Parts } from './parts.js';
 import { terraceStone, walnut } from '../materials.js';
 
@@ -53,10 +54,7 @@ export function poolTerrace(x, z, w, d, stone, dark, shadows) {
   course(dark, x, z, w - 0.5, d - 0.5, 0, [
     [0, 0.44], [0, 0.49], [0.045, 0.49], [0.045, 0.54], [0.46, 0.54], [0.46, 0.44],
   ]);
-  course(stone, x, z, w - 0.3, d - 0.3, 0, [
-    [0.62, 0.53], [0.02, 0.53], [0, 0.55], [0, 0.668],
-    [0.022, 0.69], [0.6, 0.69], [0.62, 0.67], [0.62, 0.53],
-  ]);
+  poolCoping(stone, x, z, w - 0.3, d - 0.3, SLAB);
 }
 
 // A darker brick apron around the fountain, framed in sawn stone.
@@ -100,6 +98,51 @@ export function terracePaving(x, z, w, d, flagsZ) {
         const u = (i / n - 0.5) * (len - 0.3);
         line(seams, at(u, 0.75), at(u, 1.36), 0.018);
         line(seams, at(u, 4.12), at(u, 4.65), 0.018);
+      }
+    }
+  }
+  // Across the two broad approaches, set out the stone by divisions
+  // of the actual landing. The west edge follows the skew of the stair.
+  for (const side of [-1, 1]) {
+    const start = x + side * (w / 2 + 4.65);
+    const bays = side < 0 ? 4 : 6;
+    const at = (t, v) => {
+      const end = side < 0 ? -66.35 + v * 3.64 / 17 : 48.35;
+      return [start + t * (end - start), z + v];
+    };
+    const rail = 5.58;
+    for (const v of [-rail, rail]) {
+      line(slabs, at(0, v), at(1, v), 0.47);
+      const outside = v + Math.sign(v) * 0.27;
+      // End the fine border at each diagonal corner block.
+      for (let i = 0; i < bays; i++) {
+        const [a] = at(i / bays, outside), [b] = at((i + 1) / bays, outside);
+        const l = a + side * (i ? 0.59 : 0);
+        const r = b - side * (i + 1 < bays ? 0.59 : 0);
+        line(seams, [l, outside], [r, outside], 0.042);
+        for (let j = 1; j < 4; j++) {
+          const u = a + (b - a) * j / 4;
+          line(seams, [u, v - 0.235], [u, v + 0.235], 0.023);
+        }
+      }
+    }
+    for (let i = 1; i < bays; i++) {
+      const t = i / bays;
+      const width = i % 2 ? 0.33 : 0.72;
+      for (const sign of [-1, 1]) {
+        line(slabs, at(t, sign * rail), at(t, sign * 8.32), width);
+        const [u, v] = at(t, sign * rail);
+        const diamond = (r) => [[u - r, v], [u, v - r], [u + r, v], [u, v + r]];
+        slabs.shape(diamond(0.88));
+        seams.shape(diamond(0.56), [diamond(0.48)]);
+        seams.shape(diamond(0.16));
+      }
+      // Keep the brick field open down the middle of the walk.
+      if (i % 2) continue;
+      line(slabs, at(t, -rail), at(t, rail), width);
+      for (let j = -3; j <= 3; j++) {
+        const [u, v] = at(t, j * rail / 4);
+        line(seams, [u - width / 2, v], [u + width / 2, v], 0.026);
       }
     }
   }

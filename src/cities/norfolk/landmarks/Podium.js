@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { within, strips } from '../plan.js';
 import { Flat } from '../geometry.js';
-import { coping, granite, ribbed, bronze, landingBrick, stairStone, PAVER } from '../materials.js';
+import { concrete, coping, granite, ribbed, bronze, landingBrick, stairStone, PAVER } from '../materials.js';
+import { cheekStones, parapet } from './PlazaStone.js';
 import { Parts } from './parts.js';
 
 // The fixed cameras, arena and start are relative to the plaza (y = 0).
@@ -88,7 +89,7 @@ function stairs(f, parts, shadows) {
 // The two cheeks occupy the existing 44 cm retaining strips. Their sloping
 // caps meet the flat parapet at the head and level out on each landing.
 function cheek(f, offset, parts, shadows) {
-  const { walls, cap, trim, rails } = parts;
+  const { walls, trim, rails } = parts;
   const { profile, turn } = f;
   const [mx, mz] = f.at(f.end / 2, offset);
   shadows.pad(mx, STREET, mz, 0.4, f.end, turn, 0.84, 0.5);
@@ -109,15 +110,16 @@ function cheek(f, offset, parts, shadows) {
       g.computeVertexNormals();
       batch.add(g, x, 0, z, turn);
     };
-    course(walls, 0.44, null, 0.39);
+    course(walls, 0.376, null, 0.332);
+    course(parts.stone, 0.434, 0.317, 0.39);
     course(trim, 0.35, 0.39, 0.45);
-    course(cap, 0.44, 0.45, 0.574);
 
     // Two bronze tubes follow the break in pitch, with sockets set into
     // the coping. Space the uprights by distance, including on the flats.
     const first = j === 1, last = j === profile.length - 1;
     const slope = (y1 - y0) / length;
     const n = Math.ceil(length / 1.55);
+    cheekStones(parts, f, offset, a, b, y0, slope, STREET + 0.16, n);
     for (let i = 0; i <= n; i++) {
       if (i === 0 && !first) continue;
       const t = Math.max(0.12, Math.min(f.end - 0.12, a + i * length / n));
@@ -147,46 +149,13 @@ function cheek(f, offset, parts, shadows) {
   }
 }
 
-// Along Charlotte the terrace is seen from below as well as from the
-// fountain. Frame the fluted panels in pale precast ribs and continue
-// the two bronze handrails over the parapet between the stair openings.
-function terraceFront(parts, point, first, length, turn) {
-  const { rails, walls, cap, trim } = parts;
-  const count = Math.ceil(length / 4.5), span = length / count;
-  const box = (batch, t, y, w, h, d) => {
-    const [x, z] = point(first + t);
-    batch.box(w, h, d, x, y, z, turn);
-  };
-  const mid = length / 2;
-  box(trim, mid, STREET, length, 0.21, 0.44);
-  box(trim, mid, STREET + 0.21, length, 0.28 - STREET, 0.29);
-  box(cap, mid, 0.34, length, 0.084, 0.48);
-  box(trim, mid, 0.424, length, 0.052, 0.4);
-  for (let i = 0; i < count; i++) {
-    const t = (i + 0.5) * span;
-    box(walls, t, STREET + 0.27, span - 0.24, 0.235 - STREET, 0.375);
-    box(cap, t, 0.476, span - 0.014, 0.094, 0.57);
-    for (let j = 0; j < 3; j++) {
-      const seat = (i + (j + 0.5) / 3) * span;
-      box(trim, seat, 0.57, 0.15, 0.04, 0.15);
-      box(rails, seat, 0.61, 0.062, 0.45, 0.062);
-    }
-  }
-  for (let i = 0; i <= count; i++) {
-    const end = i === 0 || i === count;
-    const t = Math.min(length - 0.105, Math.max(0.105, i * span));
-    box(cap, t, STREET + 0.21, end ? 0.21 : 0.16, 0.13 - STREET, 0.47);
-  }
-  for (const y of [0.805, 1.06]) box(rails, mid, y - 0.034, length, 0.068, 0.078);
-}
-
 export function buildPodium(plaza, paths, hall, shadows) {
   const group = new THREE.Group();
   group.name = 'Scope podium';
   const flights = [], colliders = [];
   const rails = new Parts(), walls = new Parts(), cap = new Parts(), stair = new Parts();
-  const brick = new Parts(), trim = new Parts();
-  const parts = { rails, walls, cap, stair, brick, trim };
+  const brick = new Parts(), trim = new Parts(), stone = new Parts();
+  const parts = { rails, walls, cap, stair, brick, trim, stone };
   const onRim = (p) => plaza.ring.some(([x, z]) => Math.hypot(x - p[0], z - p[1]) < 0.2);
   for (const path of paths) {
     if (path.kind !== 'steps') continue;
@@ -236,23 +205,10 @@ export function buildPodium(plaza, paths, hall, shadows) {
     const first = left > 0 ? left + 0.04 : left;
     const last = right < len ? right - 0.04 : right;
     if (last <= first) continue;
-    if (a[1] > 94 && b[1] > 94 && last - first > 2) {
-      terraceFront(parts, point, first, last - first, turn);
-      continue;
-    }
-    const [px, pz] = point((last + first) / 2);
-    // Short precast bays keep the fluting at the same scale on either
-    // side of a stair, even where the next opening is a block away.
-    const bays = Math.ceil((last - first) / 5.5), span = (last - first) / bays;
-    trim.box(last - first, 0.16, 0.45, px, STREET, pz, turn);
-    for (let bay = 0; bay < bays; bay++) {
-      const [cx, cz] = point(first + (bay + 0.5) * span);
-      walls.box(span, -STREET + 0.23, 0.42, cx, STREET + 0.16, cz, turn);
-    }
-    trim.box(last - first, 0.06, 0.39, px, 0.39, pz, turn);
-    cap.box(last - first, 0.12, 0.57, px, 0.45, pz, turn);
+    parapet(parts, point, first, last - first, turn, STREET);
   }
-  group.add(rails.mesh(bronze(), 'Podium handrails'), walls.mesh(ribbed(), 'Plaza retaining walls'),
+  group.add(stone.mesh(concrete(), 'Plaza cast piers and fascia'),
+    rails.mesh(bronze(), 'Podium handrails'), walls.mesh(ribbed(), 'Plaza retaining walls'),
     cap.mesh(coping(), 'Podium coping'), trim.mesh(granite(), 'Podium plinth and reveals'),
     stair.mesh(stairStone(), 'Plaza stairs'), brick.mesh(landingBrick(), 'Plaza landings'));
 

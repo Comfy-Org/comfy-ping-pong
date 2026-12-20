@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { concrete, foam, granite, planting, pool, spray, ripples, hedge, globe, aluminium, ribbed, coping, flagColors, flagCloth, aeration } from '../materials.js';
+import { concrete, foam, granite, planting, pool, spray, ripples, hedge, globe, aluminium, ribbed, flagColors, flagCloth, aeration } from '../materials.js';
+import { treeWell } from './PlazaStone.js';
 import { Parts } from './parts.js';
 import { Terrace, poolTerrace, terracePaving, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
@@ -176,15 +177,13 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   };
   update(0);
 
-  const planters = new Parts(), rims = new Parts();
+  const planters = new Parts();
   const tree = (px, pz, size = 1, clearance = 0) => {
     trees.push({ id: -1 - trees.length, at: [px, pz], size, clearance, spreading: true });
   };
   const planter = (px, pz) => {
     shadows.disc(px, 0, pz, 1.57, 1.7, 0.54, 20);
-    planters.add(new THREE.CylinderGeometry(1.72, 1.55, 0.79, 24), px, 0.395, pz);
-    rims.add(new THREE.CylinderGeometry(1.79, 1.79, 0.14, 24), px, 0.86, pz);
-    green.add(new THREE.CylinderGeometry(1.54, 1.54, 0.04, 24), px, 0.95, pz);
+    treeWell({ planters, dark, stone: terrace.stone, green }, px, pz);
     barrier(px, pz, 3.25, 3.25, 'planter');
     tree(px, pz, 0.67);
   };
@@ -245,7 +244,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
       lamps.add(new THREE.SphereGeometry(0.44, 14, 9), px + 1.66 * Math.sin(angle), 5.43, pz + 1.66 * Math.cos(angle));
     }
   }
-  group.add(planters.mesh(ribbed(), 'Fluted planters'), rims.mesh(coping(), 'Planter rims'),
+  group.add(planters.mesh(ribbed(), 'Fluted planters'),
     poles.mesh(aluminium(), 'Fountain flagpoles'), lamps.mesh(globe(), 'Podium globes'));
   terrace.build(group);
   group.add(shrubs.mesh(hedge(), 'Plaza hedges'), stone.mesh(concrete(), 'Plaza light standards'),
