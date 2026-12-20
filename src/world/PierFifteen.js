@@ -5,6 +5,7 @@
 import { corniceMoulding, mouldedArch, vaultLining } from './PierBulkhead.js';
 import { addTerraceLampColliders, buildTerraceRail } from './Pier15Terrace.js';
 import { buildShadowHouse } from './ShadowHouse.js';
+import { buildPier15Roof } from './Pier15Roof.js';
 import { buildPier15LoadingGallery } from './Pier15LoadingGallery.js';
 import { allowMuseumEntrance, buildMuseumEntrance, museumEntranceZone } from './ExploratoriumEntrance.js';
 import { allowPier17Front, buildPier17Front, pier17FrontZone } from './PierSeventeen.js';
@@ -398,67 +399,6 @@ function southShedWall(w, m, glazing, freight) {
   }
 }
 
-function shedRoof(batch, m) {
-  // Surveyed eaves track the setbacks at the shop entrance and Observatory.
-  // Each row runs from the northern eave to the southern eave at this station.
-  const sections = [
-    [19.15,-555.0,-516.3], [36.75,-555.8,-516.18], [37.05,-564.15,-523.61],
-    [48.69,-564.0,-520.08], [58.35,-563.85,-518.19],
-    [219.36,-561.2,-515.58], [230.98,-561.02,-515.40],
-    [231.20,-552.65,-515.38], [255.78,-552.26,-514.99], [258.13,-552.22,-514.96],
-  ];
-  function profile(v, northEave, southEave) {
-    const ridge = -539.9 + .0162 * (v - 19.15);
-    return [[northEave,7.51],[ridge-5.35,8.53],[ridge-5.35,9.59],
-      [ridge,10.16],[ridge+5.35,9.59],[ridge+5.35,8.53],[southEave,7.51]];
-  }
-  const point = (u,v,h) => { const [x,z] = xy([u,v]); return [x,h,z]; };
-  for (let i = 1; i < sections.length; i++) {
-    const [start, end] = [sections[i-1], sections[i]];
-    const near = profile(...start), far = profile(...end);
-    for (let side = 0; side < near.length - 1; side++) {
-      const monitor = side === 1 || side === 4;
-      function surface(along, across, lift = 0) {
-        const coord = k => {
-          const a = near[side][k] + across * (near[side+1][k] - near[side][k]);
-          const b = far[side][k] + across * (far[side+1][k] - far[side][k]);
-          return a + along * (b - a);
-        };
-        // The monitor's vertical sash needs a lateral offset from the glazing.
-        const offset = monitor ? (side === 1 ? -lift : lift) : 0;
-        return point(coord(0)+offset, start[0] + along*(end[0]-start[0]), coord(1)+(monitor ? 0 : lift));
-      }
-      function strip(mat, a, b, left, right, lift) {
-        batch.quad(mat,surface(a,left,lift),surface(b,left,lift),surface(b,right,lift),surface(a,right,lift));
-      }
-      strip(monitor ? m.industrial : m.roof, 0, 1, 0, 1, 0);
-      // Keep a continuous array pitch as the shed's footprint changes below it.
-      for (let station = 20; station < end[0]; station += 3.2) {
-        const lo = Math.max(start[0], station), hi = Math.min(end[0], station + 3.12);
-        if (hi <= lo) continue;
-        const a = (lo-start[0])/(end[0]-start[0]), b = (hi-start[0])/(end[0]-start[0]);
-        if (monitor) {
-          const jamb = (hi-.07-start[0])/(end[0]-start[0]);
-          if (jamb >= a) strip(m.sash, jamb,b,0,1,.018);
-        } else if (Math.round((station-20)/3.2)%12 !== 11) {
-          const lanes = side === 0 || side === 5 ? 4 : 2;
-          for (let lane=0; lane<lanes; lane++) {
-            const left=.06+.88*lane/lanes;
-            strip(m.solar,a,b,left,left+.88/lanes-.006,.052);
-          }
-        }
-      }
-    }
-  }
-  for (const section of [sections[0],sections[sections.length-1]]) {
-    const v=section[0], outline=profile(...section);
-    for(let i=1;i<outline.length;i++){
-      const [a,h]=outline[i-1],[b,k]=outline[i];
-      if(a!==b)batch.quad(m.precast,point(a,v,7.47),point(b,v,7.47),point(b,v,k),point(a,v,h));
-    }
-  }
-}
-
 function transitShed(batch,wall,solid,m,parent){
   // Surveyed shoreline and shed perimeter. The stepped south wall and glass
   // sash are visible across the open slip from the approach at Pier 9.
@@ -482,6 +422,11 @@ function transitShed(batch,wall,solid,m,parent){
   const glass = new CurtainWallGlazing([reflectionBox(pierNine.map(xy),9.3)], {
     steelSash: true, waterLevel: -1.85,
   });
+  // Turn the scored concrete basis around the bay end. The long
+  // slip-side texture would project to a single column on this wall.
+  const endWall=m.precast.clone();
+  const endAxis=wall(xy(ring[9]),xy(ring[8]));
+  endWall.userData.wallBasis=[endAxis.tx,endAxis.tz];
   batch.floor(m.roof,ring.map(xy),7.47);
   for(let i=0;i<ring.length;i++){
     if(i===2)continue; // The public portal replaces this short end of the shed.
@@ -496,7 +441,7 @@ function transitShed(batch,wall,solid,m,parent){
       southShedWall(w, m, glass, i === 9);
       continue;
     }
-    w.box(m.shed,0,len,.055,7.47,-.12,.015);
+    w.box(i===8?endWall:m.precast,0,len,.055,7.47,-.12,.015);
     if(len<10)continue;
     const bays=Math.max(1,Math.round(len/10.8)),pitch=len/bays;
     for(let j=0;j<bays;j++){
@@ -509,7 +454,13 @@ function transitShed(batch,wall,solid,m,parent){
         w.box(m.roof,x-span-.20,x+span+.20,4.04,4.21,.0,.45);
       }
       for(const [lo,hi] of [[len>80?2.53:1.13,3.76],[5.93,6.58]]){
-        w.panel(m.industrial,x-span,x+span,lo,hi,.05);
+        if(i===8 || i===1){
+          w.box(m.sash,x-span-.10,x+span+.10,lo-.10,hi+.10,.016,.038);
+          glass.addPanel(w,[x-span,x+span],[lo,hi],{
+            columns:[0,7],rows:[0,2],depth:.05,filter:[.48,.67,.70],
+          });
+          w.box(m.reveal,x-span-.13,x+span+.13,lo-.14,lo-.05,.01,.18);
+        }else w.panel(m.industrial,x-span,x+span,lo,hi,.05);
         for(let k=1;k<7;k++){
           const at=x-span+span*k/3.5;
           w.box(m.sash,at-.027,at+.027,lo,hi,.051,.071);
@@ -519,7 +470,7 @@ function transitShed(batch,wall,solid,m,parent){
     }
   }
   glass.finish(parent,'Pier 15 slip-side industrial glazing');
-  shedRoof(batch,m);
+  buildPier15Roof(batch,wall,m);
 }
 
 function southQuay(batch,ground,wall,m,roads){
@@ -545,9 +496,31 @@ function southQuay(batch,ground,wall,m,roads){
   }
 }
 
+function boardingIsland(batch,ground,wall,concrete,m){
+  const fill=(mat,ring,y)=>ground.floor(mat,ring.map(xy),y);
+  // The Green Street stripe runs through the tip of the boarding island.
+  // Leave a flush crossing, then rise in the direction of the platform.
+  const low=-559.88,high=-557.22;
+  const islandTop=u=>-.078+.199*THREE.MathUtils.clamp((u-low)/(high-low),0,1);
+  const [a,b]=island,c=island.at(-2),d=island.at(-1);
+  const along=(p,q,u)=>[u,p[1]+(q[1]-p[1])*(u-p[0])/(q[0]-p[0])];
+  const footA=along(a,b,low),footB=along(d,c,low);
+  const topA=along(a,b,high),topB=along(d,c,high);
+  fill(concrete,[a,footA,footB,d],islandTop(low));
+  ground.floor(concrete,[footA,topA,topB,footB].map(xy),(x,z)=>islandTop(pierCoordinates(x,z)[0]));
+  fill(concrete,[topA,...island.slice(1,-1),topB],islandTop(high));
+  // Concrete returns on the raised boarding island.
+  const edges=[a,footA,topA,...island.slice(1,-1),topB,footB,d,a];
+  for(let i=1;i<edges.length;i++){
+    const side=wall(xy(edges[i-1]),xy(edges[i]));
+    batch.quad(m.reveal,side.point(0,-.09,0),side.point(side.length,-.09,0),
+      side.point(side.length,islandTop(edges[i][0]),0),side.point(0,islandTop(edges[i-1][0]),0));
+  }
+}
+
 export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,paving,buildings,project,waterTime){
   const mats={stucco:'#c6c6c8',trim:'#deddd8',reveal:'#88898c',shadow:'#74767a',iron:'#4b646b',sash:'#323e42',roof:'#9b9b96',
-    banner:'#222833',lamp:'#e4e4d8',white:'#dedfd7',green:'#518c78',shed:'#adae9f',industrial:'#73817d',solar:'#354863',glassPaver:'#8eaa98',joint:'#93928a',navy:'#454e68',red:'#a95553',door:'#5b686a',pile:'#6a5c4d'};
+    banner:'#222833',lamp:'#e4e4d8',white:'#dedfd7',green:'#518c78',shed:'#adae9f',industrial:'#73817d',glassPaver:'#8eaa98',joint:'#93928a',navy:'#454e68',red:'#a95553',door:'#5b686a',pile:'#6a5c4d'};
   const m=Object.fromEntries(Object.entries(mats).map(([k,c])=>[k,solid(c)]));
   for(const mat of [m.stucco,m.trim,m.shed]){
     mat.emissive.set('#b9c0ca');mat.emissiveIntensity=.23;
@@ -567,13 +540,37 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   buildFogBridge(batch,ground,wall,solid,parent,m,wharfConcrete,waterTime);
   buildPier17Front(batch,ground,wall,solid,parent,m,wharfConcrete,roads,buildings,project);
   buildNorthHead(batch,ground,wall,solid,m,wharfConcrete,parent);
-  fill(wharfConcrete,quay,.055);fill(wharfConcrete,southApron,.055);fill(wharfConcrete,sidewalk,.052);
+  // Cut the Green Street ramp into the walking surface itself. The
+  // raised corners flare out to the existing curb, clear of the bike lane.
+  const cut=[-560.2,-562.9],run=1.74;
+  const landing=cut.map(u=>[u,curb(u)+run]);
+  const toe=cut.map(u=>[u,curb(u)]);
+  const flare=[[-559.42,curb(-559.42)],[-563.68,curb(-563.68)]];
+  fill(wharfConcrete,[quay[0],flare[0],...landing,flare[1],...quay.slice(1)],.055);
+  fill(wharfConcrete,southApron,.055);
+  fill(wharfConcrete,sidewalk,.052);
   fill(roads,[[-466,-56],[north,-56],[north,curb(north)+.08],[-466,curb(-466)+.08]],-.09);
-  fill(concrete,island,.121);
-  // Each curb drops to road grade at the Green Street crosswalk.
-  for(const [a,b] of [[-466,-560.2],[-562.9,north]]){
+  boardingIsland(batch,ground,wall,concrete,m);
+  const grade=(x,z)=>{
+    const [u,v]=pierCoordinates(x,z);
+    return -.085+.14*(v-curb(u))/run;
+  };
+  ground.floor(concrete,[toe[0],...landing,toe[1]].map(xy),grade);
+  for(const i of [0,1]){
+    const u=cut[i];
+    const direction=i===0?1:-1;
+    ground.floor(wharfConcrete,[flare[i],toe[i],landing[i]].map(xy),(x,z)=>{
+      const [a,b]=pierCoordinates(x,z);
+      return -.085+.14*((b-curb(a))/run+direction*(a-u)/.78);
+    });
+    const [x,z]=xy(flare[i]),[tx,tz]=xy(toe[i]);
+    batch.triangle(m.trim,[x,.055,z],[x,-.089,z],[tx,-.085,tz]);
+  }
+  // A shallow concrete gutter follows the quay to either side of the ramp.
+  for(const [a,b] of [[-466,flare[0][0]],[flare[1][0],north]]){
     const w=wall(xy([a,curb(a)]),xy([b,curb(b)]));
     w.box(m.trim,0,w.length,-.11,.055,-.065,.065);
+    w.box(m.reveal,0,w.length,-.09,-.083,-.43,-.065);
   }
   for(const [a,b] of [[-519.1,-511.0],[-501.9,-494.3]]){
     const w=wall(xy([a,curb(a)-.72]),xy([b,curb(b)-.72]));
@@ -584,7 +581,10 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
     }
   }
   const road=wall(xy([-561.57,-2.20]),xy([-561.12,-36.62]));
-  for(let d=.4;d<road.length-.38;d+=1.18)road.box(m.white,d,d+.54,-.088,-.074,-1.22,1.22);
+  for(let d=.4;d<road.length-.55;d+=1.18){
+    if(d>18.9 && d<21.3)continue; // Keep paint off the boarding island.
+    road.box(m.white,d,d+.54,-.088,-.074,-1.22,1.22);
+  }
   for(const v of [-24.84,-21.22]){
     const a=[-466,v],b=[north,v+3.5];
     for(const off of [-.7175,.7175]){
@@ -596,7 +596,12 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   // Painted cycle lane beside the boarding refuge visible in the Port photograph.
   strip(m.green,[-466,-4.76],[-559.83,-3.33],1.44,-.079);
   for(const v of [-.79,.79])strip(m.white,[-466,-4.76+v],[-559.83,-3.33+v],.08,-.074);
-  for(const [a,b] of [[[-466,-26.10],[-516,-24.59]],[[-466,-15.08],[-516,-13.62]]])ground.strip(paving,[xy(a),xy(b)],3.72,.082);
+  for(const [a,b] of [[[-466,-26.10],[-516,-24.59]],[[-466,-15.08],[-516,-13.62]]]){
+    const median=wall(xy(a),xy(b));
+    ground.strip(paving,[xy(a),xy(b)],3.72,.082);
+    for(const side of [-1,1])median.panel(m.reveal,0,median.length,-.09,.082,side*1.86);
+    median.box(m.reveal,median.length-.05,median.length,-.09,.081,-1.86,1.86);
+  }
   const terraceEnds=new Set(bayEndEdge.slice(3)), terraceRails=[];
   const shore=[[join,18.81],...southEdge,...bayEndEdge];
   for(let i=1;i<shore.length;i++){
