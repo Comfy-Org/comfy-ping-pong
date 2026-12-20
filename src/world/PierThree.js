@@ -9,7 +9,7 @@ import { makeCar } from './Cars.js';
 import { pierPoint as xy, pierCoordinates, archedBay } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { facadeLettering } from './FacadeLettering.js';
-import { turned } from './WaterfrontFixtures.js';
+import { beam, turned } from './WaterfrontFixtures.js';
 
 const streetWalk=[[-67,-5.8],[-157.8,-5.05],[-157.8,2],[-151.24,1.46],[-114.23,1.04],
   [-114.29,.21],[-89.09,-.01],[-89.06,1.01],[-67,.87]];
@@ -47,57 +47,127 @@ function pierThreeFinishes(front,m){
   const street=new RoomReflectionProbe(new URL('./textures/pier-35-street-probe.webp',import.meta.url).href,{
     origin:front.origin,axis:[front.tx,front.tz],min:[-70,-.2,-42],max:[70,28,42],capture:[0,3,0],
   });
-  m.smoke=street.apply(m.smoke,{strength:.44,normalWeight:.34,blur:.85});
+  // The shaded upper fanlight picks up much less sky than the wings.
+  m.fanGlass=street.apply(m.smoke.clone(),{strength:.18,normalWeight:.14,blur:.48});
+  m.smoke=street.apply(m.smoke,{strength:.28,normalWeight:.22,blur:.55});
 }
 
-function wingLights(w,m,a,b,lo,hi,centres,half,upper){
-  let edge=a;
-  for(const x of centres){
-    const left=x-half,right=x+half;
-    w.box(m.stucco,edge,left,lo,hi,-.28,0);
-    w.box(m.sash,left,right,lo,hi,-.29,-.225);
-    w.panel(m.smoke,left+.055,right-.055,lo+.065,hi-.065,-.216);
-    if(!upper){
-      for(const dx of [-half/3,half/3])
-        w.box(m.sash,x+dx-.020,x+dx+.020,lo+.065,hi-.065,-.218,-.17);
+// Michael Rivera's street elevation shows a pair of glazed leaves beside
+// each side of the pavilion. Keep both closed. The walk through the block
+// is the separate segmental arch to the north.
+function pairedDoors(w,m,x,half,head){
+  for(const side of [-1,1]){
+    const mid=x+side*half/2,span=half/2-.105;
+    w.box(m.sash,mid-half/2+.008,mid+half/2-.008,.055,head,-.235,-.151);
+    w.panel(m.smoke,mid-span,mid+span,1.02,head-.10,-.143);
+    w.box(m.iron,mid-span,mid+span,.18,.92,-.152,-.126);
+    w.panel(m.sash,mid-span+.04,mid+span-.04,.22,.88,-.123);
+    const pull=x+side*.071;
+    w.box(m.metal,pull-.014,pull+.014,.89,1.21,-.15,-.075);
+  }
+}
+
+// Thin painted muntins sit in front of the recessed glass. The transom
+// above the southern door is propped out in the street photograph.
+function sashGrid(w,m,a,b,lo,hi,cols,rows,tilt=0){
+  const at=(u,y,d=0)=>w.point(u,y,-.216+tilt*(hi-y)/(hi-lo)+d);
+  const pane=(mat,l,r,y,z,d)=>w.batch.quad(mat,at(l,y,d),at(r,y,d),at(r,z,d),at(l,z,d));
+  pane(m.smoke,a,b,lo,hi,0);
+  for(let j=1;j<cols;j++){
+    const u=a+(b-a)*j/cols;
+    pane(m.sash,u-.016,u+.016,lo,hi,.026);
+  }
+  for(let j=1;j<rows;j++){
+    const y=lo+(hi-lo)*j/rows;
+    pane(m.sash,a,b,y-.016,y+.016,.028);
+  }
+  if(tilt){
+    for(const u of [a,b]){
+      beam(w.batch,m.metal,at(u,lo),at(u,hi),.045);
+      beam(w.batch,m.iron,at(u,lo),at(u,lo,-tilt),.027);
     }
-    const split=lo+(hi-lo)*(upper?.51:.72);
-    w.box(m.sash,left+.035,right-.035,split-.036,split+.036,-.218,-.14);
-    w.box(m.trim,left-.075,right+.075,lo-.105,lo,-.28,.12);
-    edge=right;
+    beam(w.batch,m.metal,at(a,lo),at(b,lo),.064);
   }
-  w.box(m.stucco,edge,b,lo,hi,-.28,0);
 }
 
-// Group the windows between rusticated piers. Each opening returns to the
-// recessed wood sash, so the shadowed jamb changes width along the walk.
-function streetWing(w,m){
-  const n=Math.max(1,Math.round(w.length/5)),pitch=w.length/n;
-  const lower=[],upper=[];
+function wingWindow(w,m,x,half,lo,hi,upper,door=false,tilt=0){
+  const left=x-half,right=x+half,a=left+.068,b=right-.068;
+  w.box(m.sash,left,right,lo,hi,-.29,-.225);
+  const rail=(y,h)=>w.box(m.sash,a,b,y-h,y+h,-.224,-.139);
+  for(const u of [left,right-.068])w.box(m.sash,u,u+.068,lo,hi,-.225,-.158);
+  if(upper){
+    const split=(lo+hi)/2;
+    sashGrid(w,m,a,b,lo+.066,split-.04,3,2);
+    sashGrid(w,m,a,b,split+.04,hi-.066,3,2);
+    rail(split,.04);
+  }else{
+    const head=2.27,transom=3.81;
+    if(door){
+      pairedDoors(w,m,x,half,head);
+      rail(head,.063);
+      sashGrid(w,m,a,b,head+.063,transom-.07,5,3);
+    }else{
+      sashGrid(w,m,a,b,lo+.07,transom-.07,5,5);
+    }
+    rail(transom,.07);
+    sashGrid(w,m,a,b,transom+.07,hi-.07,5,2,tilt);
+    w.box(m.trim,left-.10,right+.10,hi,hi+.115,-.06,.092);
+    for(const u of [left-.088,right])w.box(m.trim,u,u+.088,lo,hi,-.22,.058);
+    if(!door)w.box(m.trim,left-.11,right+.11,lo-.11,lo,-.28,.125);
+  }
+}
+
+// Run the same flat-roof parapet and projecting courses over the pedestrian
+// arch. The three wing stretches sit at slightly different mapped setbacks.
+function wingCornice(w,m,a,b){
+  w.box(m.reveal,a,b,6.83,6.89,-.02,.064);
+  w.box(m.trim,a,b,6.89,7.02,-.04,.13);
+  w.box(m.trim,a,b,9.10,9.21,-.045,.105);
+  corniceMoulding(w.batch,w,[[a,10.12],[b,10.12]],
+    [[0,-.05],[0,.16],[.095,.20],[.16,.39],[.36,.39],[.395,.48],
+      [.49,.48],[.52,.24],[.69,.10],[.92,.10],[.92,-.05]],
+    [m.reveal,m.trim,m.reveal,m.trim,m.trim,m.trim,m.trim,m.trim,m.stucco,m.roof,m.roof]);
+  w.box(m.roof,a,b,11.04,11.12,-9.35,.145);
+}
+
+function streetWing(w,m,doorBay){
+  const n=Math.max(1,Math.round(w.length/5)),pitch=w.length/n,head=5.17;
+  // Leave the wall in the reveals instead of placing glass on the plaster.
+  const wall=(l,r,lo,hi)=>w.box(m.stucco,l,r,lo,hi,-.28,0);
   for(let j=0;j<n;j++){
-    const x=(j+.5)*pitch;
-    lower.push(x);upper.push(x-.92,x+.92);
+    const x=(j+.5)*pitch,a=j*pitch,b=(j+1)*pitch;
+    const door=j===doorBay,half=1.04,lo=door ? .05 : 1.02;
+    wall(a,x-half,.05,head);
+    wall(x+half,b,.05,head);
+    if(!door)wall(x-half,x+half,.05,lo);
+    wingWindow(w,m,x,half,lo,head,false,door,door&&j===0 ? .51 : 0);
+    wall(a,x-1.45,7.02,9.10);
+    wall(x-.39,x+.39,7.02,9.10);
+    wall(x+1.45,b,7.02,9.10);
+    for(const dx of [-.92,.92])wingWindow(w,m,x+dx,.53,7.02,9.10,true);
   }
-  for(const [lo,hi] of [[.05,.42],[4.62,7.02],[9.10,10.99]])
-    w.box(m.stucco,0,w.length,lo,hi,-.28,0);
-  wingLights(w,m,0,w.length,.42,4.62,lower,.92,false);
-  wingLights(w,m,0,w.length,7.02,9.10,upper,.49,true);
-  // Close the back and ends of the original flat-roofed wing.
+  wall(0,w.length,head,7.02);
+  wall(0,w.length,9.10,11.04);
   w.box(m.stucco,0,w.length,.05,10.99,-9.30,-.30);
-  for(let j=0;j<n;j+=2){
-    const u=j*pitch+.05;
-    for(let y=.50;y<9.82;y+=.70)
-      w.box(m.trim,u,u+.57,y,Math.min(y+.67,9.85),-.01,.11);
+  // The wider paired bays are separated by channelled plaster piers.
+  const width=Math.min(1.65,pitch-3.12);
+  for(let j=0;j<=n;j++){
+    if(j>0&&j<n&&j%2!==(doorBay===0?1:0))continue;
+    const a=Math.max(0,j*pitch-width/2),b=Math.min(w.length,j*pitch+width/2);
+    w.box(m.stucco,a,b,.05,1.31,0,.068);
+    w.box(m.trim,a,b,1.31,1.40,0,.12);
+    w.box(m.reveal,a,b,1.40,9.12,0,.045);
+    for(let k=0;k<12;k++){
+      const y=1.40+k*.642;
+      w.box(m.trim,a,b,y,y+.609,.045,.162);
+    }
   }
-  w.box(m.trim,0,w.length,6.80,6.90,-.035,.09);
-  corniceMoulding(w.batch,w,[[0,10.48],[w.length,10.48]],
-    [[-.18,0],[-.16,.22],[-.05,.40],[.12,.40],[.17,.03]],[m.trim,m.reveal,m.trim,m.trim,m.stucco]);
-  w.box(m.roof,0,w.length,10.91,11.05,-9.35,.15);
+  wingCornice(w,m,0,w.length);
 }
 
 export function buildPierThree(batch,ground,wall,solid,parent,glass,concrete,asphalt){
   const m={stucco:solid('#cecfd1'),trim:solid('#e1e0dc'),reveal:solid('#a3a4a3'),roof:solid('#79786e'),
-    iron:solid('#455052',.49),sash:solid('#32393a'),smoke:solid('#232c30',.36),drive:solid('#595a58'),lamp:solid('#e4dfce'),glass:glass.clone()};
+    metal:solid('#999589',.42),iron:solid('#455052',.49),sash:solid('#323532'),smoke:solid('#151c21',.36),drive:solid('#373937'),lamp:solid('#e4dfce'),glass:glass.clone()};
   m.glass.color.set('#46515a');
   const floor=(material,ring,y)=>ground.floor(material,ring.map(xy),y);
   floor(concrete,[[-67,-55],[-161,-53.6],[-161,16.7],[-128.24,19.32],[-74.51,15.48],[-67,15.40]],-.14);
@@ -139,11 +209,12 @@ export function buildPierThree(batch,ground,wall,solid,parent,glass,concrete,asp
   buildPierPavilion(batch,front,parent,m,3);
   // Paired clerestories sit above tall, recessed lower windows in the wings.
   const pass=-128.26;
-  for(const [a,b,v] of [[-151.24,pass-1.4,1.25],[pass+1.4,center-12.1,1.10],[center+13.1,-73,.93]]){
-    streetWing(wall(xy([a,v]),xy([b,v])),m);
+  for(const [a,b,v,door] of [[-151.24,pass-1.4,1.25,-1],[pass+1.4,center-12.1,1.10,2],[center+13.1,-73,.93,0]]){
+    streetWing(wall(xy([a,v]),xy([b,v])),m,door);
   }
   const pedestrian=wall(xy([pass,1.16]),xy([pass+1,1.16]));
-  archedBay(batch,pedestrian,m,0,1.4,.5,3.12,11.05,9.7,.16);
+  archedBay(batch,pedestrian,m,0,1.4,.5,3.12,11.04,9.7,.16);
+  wingCornice(pedestrian,m,-1.4,1.4);
   for(const x of [-1.4,1.4])pedestrian.box(m.reveal,x-.035,x+.035,.04,3.13,-9.7,0);
   // Warehouse walls alongside the covered drive follow the mapped building ring.
   const halves=[
@@ -167,10 +238,18 @@ export function buildPierThree(batch,ground,wall,solid,parent,glass,concrete,asp
     }
   }
   floor(asphalt,[[-107.11,.06],[-97.27,.06],[-96.52,47.46],[-105.5,47.47]],.062);
-  batch.floor(m.reveal,[[-107.11,2.16],[-97.27,2.16],[-96.52,47.46],[-105.5,47.47]].map(xy),6.05);
-  for(let v=7;v<47;v+=7.6){
+  batch.floor(m.drive,[[-107.11,2.16],[-97.27,2.16],[-96.52,47.46],[-105.5,47.47]].map(xy),6.05);
+  // Frame the dark vehicle opening without closing the daylight sightline
+  // to the lot. Post sections and the spacing behind the first bay are estimates.
+  for(let v=2.63;v<47;v+=7.6){
     const w=wall(xy([center+v*.024,v]),xy([center+1+v*.024,v]));
-    w.box(m.sash,-4.7,4.7,5.64,6.05,-.11,.11);
+    w.box(m.sash,-4.82,4.82,5.51,6.05,-.16,.16);
+    for(const side of [-1,1]){
+      const x=side*4.58;
+      w.box(m.sash,x-.135,x+.135,.062,5.51,-.15,.15);
+      w.box(m.iron,x-.175,x+.175,.062,.65,-.19,.19);
+      beam(batch,m.sash,w.point(x,4.30,0),w.point(x-side*1.16,5.57,0),.16);
+    }
   }
   const cone=solid('#c75e29'),stripe=solid('#ddd9c8');
   for(const x of [-3.9,4.1]){
