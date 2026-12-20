@@ -785,7 +785,7 @@ export class HowardFrontage {
     buildAgricultureBuilding(batch,waterfrontWall,solid);
     const paving=waterfrontPavers();
     buildMarketApproach(batch,this.ground,waterfrontWall,solid,{roads,concrete,walk,white,paving,parent:this.parent,baysideGlass:this.baysideGlass});
-    buildPierOne(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,bay?.buildings ?? [],project);
+    buildPierOne(batch,this.ground,waterfrontWall,solid,this.parent,roads,concrete,bay?.buildings ?? [],project);
     buildPierHalf(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete);
     buildPierThree(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,roads);
     buildPierFive(batch,this.ground,waterfrontWall,solid,this.parent,this.baysideGlass,concrete,roads,bay?.buildings ?? [],project);
