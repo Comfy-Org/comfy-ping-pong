@@ -5,9 +5,10 @@ import * as THREE from 'three';
 import plan from './CruisePlazaPlan.json';
 import {pierPoint as xy} from './PierOne.js';
 import {registrationDoor, registrationZone, allowRegistration, buildRegistration} from './CruiseTerminalLobby.js';
-import {allowPassengerWalk,buildPassengerWalk,passengerZone,passengerEnd} from './CruisePassengerWalk.js';
+import {allowPassengerWalk,buildPassengerWalk,passengerZone} from './CruisePassengerWalk.js';
 import {allowWaitingCourt,buildWaitingCourt,waitingCourtZone} from './CruiseWaitingCourt.js';
 import {allowParkingWalk,buildParkingWalk,parkingWalkZone} from './CruiseParkingWalk.js';
+import {buildTerminalQuay} from './CruiseTerminalQuay.js';
 import {RoomReflectionProbe} from './RoomReflectionProbe.js';
 import {facadeLettering} from './FacadeLettering.js';
 import {allowFootprint} from './WalkableFootprint.js';
@@ -71,7 +72,7 @@ function glassWall(w, materials, {sill, head, pitch, rows, spandrel}) {
 
 // Public Works' lawn view shows a folded cap, dark reveal and a second
 // projecting lip on both roofs. Follow each roof pitch around the corners.
-function roofEdge(batch, frame, bounds, metal, dark, trim) {
+function roofEdge(batch, frame, bounds, metal, dark, trim, opening) {
   const [a,b,back,front,y,rise,folded] = bounds;
   const corners = [[a,back],[b,back],[b,front],[a,front]];
   const point = (i,h,inset=0) => {
@@ -85,8 +86,23 @@ function roofEdge(batch, frame, bounds, metal, dark, trim) {
     [.396,.055,trim],[.396,.26,metal],[.24,.26,metal],
   ] : [[0,0],[.24,0,metal]];
   const ring = section.map(([h,inset])=>corners.map((_,i)=>point(i,h,inset)));
-  batch.quad(dark,...ring[0]);
-  batch.quad(metal,...ring.at(-1).slice().reverse());
+  // Split both skins around the daylight slot so no solid polygon
+  // crosses the opening. Keep the continuous folded outer edge.
+  function skin(mat,index){
+    if(!opening){
+      batch.quad(mat,...(index===0?ring[index]:ring[index].slice().reverse()));
+      return;
+    }
+    const [h,inset]=section[index], [left,right,far,near]=opening;
+    const p=(x,d)=>frame.point(x,y+rise*(x-a-inset)/(b-a-2*inset)+h,d);
+    const strip=(l,r,f,n)=>batch.quad(mat,p(l,f),p(r,f),p(r,n),p(l,n));
+    strip(a+inset,b-inset,back+inset,far);
+    strip(a+inset,b-inset,near,front-inset);
+    strip(a+inset,left,far,near);
+    strip(right,b-inset,far,near);
+  }
+  skin(dark,0);
+  skin(metal,ring.length-1);
   for (let j=1; j<ring.length; j++) {
     const prev = ring[j-1], curr = ring[j];
     for (let i=0; i<4; i++) {
@@ -171,35 +187,13 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   const trim=solid('#d7dfdf',.38), spandrel=solid('#839d99');
   const fascia=solid('#899ba2',.44);
   const inside=solid('#182622'),ceiling=solid('#2f3a3b'),doorGlass=plaza.apply(solid('#162427',.24),{strength:.77,blur:.34});
-  const upperGlass=solid('#283b3d');
-  batch.floor(inside,shell.map(xy),deck+.023);
+  // Keep the dark interior floor within the occupied hall. The quay
+  // and the open service court sit at the lower apron elevation.
+  batch.floor(inside,[[3.05,.25],[15,.25],[15,3.4],[39,3.4],[39,70.5],[6.9,70.5],
+    [6.9,29.26],[3.05,29.26]].map(([x,d])=>xy(site(x,d))),deck+.023);
   ground.floor(concrete,arcade.map(xy),deck+.045);
   const joint=solid('#898b82');
   for(let d=1.4;d<westDepth;d+=2.68)frame.box(joint,-.80,glassLine,deck+.045,deck+.047,-d-.011,-d+.011);
-  // Close the remote footprint without continuing the atrium through the
-  // entire freight apron. The surveyed changes of width remain in the roof.
-  const depthAt=([u,v])=>(u-origin[0])*along[0]+(v-origin[1])*along[1];
-  const rearRoof=[];
-  for(let i=0;i<shell.length;i++){
-    const a=shell[i],b=shell[(i+1)%shell.length],da=depthAt(a),db=depthAt(b);
-    if(da>=70 && i!==4)rearRoof.push(i===3 ? site(6.9,da) : a);
-    if((da>=70)!==(db>=70)){
-      const t=(70-da)/(db-da);rearRoof.push(i===2 ? site(6.9,70) : [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);
-    }
-  }
-  batch.floor(metal,rearRoof.map(xy),11.55);
-  for(let i=5;i<=14;i++){
-    const f=i===14 ? local(39.0,21.5,39.0,71.2) : edge(shell[i],shell[i+1]);
-    const head=i===14 ? 13.85 : 11.55;
-    f.panel(i===14?glazing:upperGlass,0,f.length,deck,head);
-    const count=Math.ceil(f.length/3.0);
-    for(let j=0;j<=count;j++){
-      const x=f.length*j/count;f.box(shade,x-.035,x+.035,deck,head,-.045,.045);
-    }
-    for(const y of [3.52,6.03,8.58])f.box(shade,0,f.length,y,y+.051,-.035,.035);
-  }
-  // Transparent return faces allow the bay to read through the eastern
-  // corner; the actual steel columns are set inside the glass.
   // The western arcade opens onto the paved passenger drop-off. The
   // nearest drive aisle and its turn follow OSM ways 562991038/562991041.
   const forecourt=[[-1034.69,71.92],[-1120.62,152.23],site(-19.40,117.58),site(-19.40,32.05),
@@ -216,9 +210,9 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   ribs.wrapS=ribs.wrapT=THREE.RepeatWrapping;ribs.repeat.set(1,13.4);
   ribs.generateMipmaps=true;ribs.minFilter=THREE.LinearMipmapLinearFilter;ribs.magFilter=THREE.LinearFilter;ribs.needsUpdate=true;
   const sidingMetal=solid('#c3cdd0',.48);sidingMetal.map=ribs;sidingMetal.userData.wallTiling=true;
+  buildTerminalQuay(batch,frame,local,solid,{metal,shade,dark,seal,trim,sidingMetal,plaza,concrete});
   const tactile=buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,sidingMetal,plaza,deck,westDepth);
   frame.box(sidingMetal,glassLine,6.9,deck,11.70,-29.26,-29.22);
-  frame.box(sidingMetal,6.9,9.40,deck,11.70,-passengerEnd-.07,-passengerEnd+.07);
   buildParkingWalk(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,apronAsphalt,tactile);
   buildWaitingCourt(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,parent,instanceFixture,banner,deck);
   const westFront=local(glassLine,.25,15,.25);
@@ -263,10 +257,12 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
     frame.box(fascia,-.06,.32,deck,11.64,-d-.18,-d+.18);
     frame.box(shade,-.10,.36,11.55,11.81,-d-.21,-d+.21);
   }
-  for (const roof of [[-1.25,15.7,-westDepth,2.05,11.78,.14,true],[6.9,15.7,-117.8,-westDepth,11.85,.07],
-    [15.7,19.1,-70.5,-2.9,11.9,.24],[19.1,40.7,-70.5,-.15,13.96,.12,true]]) {
-    roofEdge(batch,frame,roof,metal,dark,trim);
-  }
+  // One west eave from the registration arcade to the last pickup
+  // bay. The higher passenger hall runs beyond the drop-off to the quay.
+  roofEdge(batch,frame,[-1.25,15.7,-117.8,2.05,11.78,.14,true],metal,dark,trim,
+    [3.85,6.9,-85.25,-62.5]);
+  roofEdge(batch,frame,[15.7,19.1,-117.8,-2.9,11.9,.24],metal,dark,trim);
+  roofEdge(batch,frame,[19.1,40.7,-133.2,-.15,13.96,.12,true],metal,dark,trim);
   // Close the clerestory heads under the pitched overhangs.
   frame.box(shade,3.00,15.09,11.51,11.94,-.42,-.19);
   frame.box(shade,2.94,3.17,11.51,11.82,-westDepth,-.19);
