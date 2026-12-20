@@ -160,6 +160,7 @@ function brambletonWalks(avenue, roads, paths, trees) {
       const offset = ((x - a) * Math.sin(turn) + (z - b) * Math.cos(turn)) * side;
       if (t < 0 || t > length || offset < half + 0.36 || offset > half + 3.6) continue;
       tree.guardRadius = 0.32;
+      tree.brambleton = true;
       const tight = paths.some((p) => near(p, x, z, 0.76));
       (tight ? narrow : wells).push([x, z, turn]);
       break;

@@ -402,35 +402,66 @@ export function ribbed() {
 
 // What grows.
 export const bark = () => standard({ color: '#6d5a48', roughness: 0.95 }, 'instanced');
+// Broken vertical ridges on the street trees, visible through the guards.
+let ridges;
+export function avenueBark() {
+  ridges ??= canvasMap(256, 512, (g, w, h) => {
+    g.fillStyle = '#6d5a48';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 540; i++) {
+      const x = i * 97 % w, y = i * 157 % h;
+      const lean = Math.sin(i * 7.1) * 6, length = 14 + i * 47 % 86;
+      g.lineWidth = 1 + i % 5;
+      g.strokeStyle = i % 3 ? '#33292358' : '#dbceaa66';
+      for (const t of [y, y - h]) {
+        g.beginPath();
+        g.moveTo(x, t);
+        g.lineTo(x + lean, t + length * 0.56);
+        g.lineTo(x + lean * 0.75, t + length);
+        g.stroke();
+      }
+    }
+    grain(g, w, h, 32);
+  });
+  ridges.wrapS = ridges.wrapT = THREE.RepeatWrapping;
+  return standard({ map: ridges, bumpMap: ridges, bumpScale: 0.014, roughness: 0.95 }, 'instanced');
+}
+
 // Overlapping sprays of leaves break up both the silhouette and the
 // light on the crown. Wrap clusters over the UV seam before mipmapping.
-let canopy;
-export function leaf() {
-  if (!canopy) {
-    canopy = canvasMap(512, 256, (g, w, h) => {
-      let seed = 701;
-      const random = () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296;
-      const tints = ['#527647', '#628b51', '#4a7845', '#74954d', '#3a653f'];
-      for (let i = 0; i < 520; i++) {
-        const x = random() * w, y = random() * h;
-        const tint = tints[Math.floor(random() * tints.length)];
-        for (let j = 0; j < 26; j++) {
-          const angle = random() * Math.PI * 2, radius = random() * 18;
-          const px = x + Math.cos(angle) * radius, py = y + Math.sin(angle) * radius;
-          g.fillStyle = j < 18 ? tint : py > y ? '#325435' : '#89ab57';
-          const length = 2 + random() * 4;
-          for (const u of [px, px + (px < w / 2 ? w : -w)]) {
-            g.beginPath();
-            g.ellipse(u, py, length, length * 0.55, angle, 0, 2 * Math.PI);
-            g.fill();
-          }
+function leafSprays(sprays) {
+  const canopy = canvasMap(512, 256, (g, w, h) => {
+    let seed = 701;
+    const random = () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296;
+    const tints = ['#527647', '#628b51', '#4a7845', '#74954d', '#3a653f'];
+    for (let i = 0; i < sprays; i++) {
+      const x = random() * w, y = random() * h;
+      const tint = tints[Math.floor(random() * tints.length)];
+      for (let j = 0; j < 26; j++) {
+        const angle = random() * Math.PI * 2, radius = random() * 18;
+        const px = x + Math.cos(angle) * radius, py = y + Math.sin(angle) * radius;
+        g.fillStyle = j < 18 ? tint : py > y ? '#325435' : '#89ab57';
+        const length = 2 + random() * 4;
+        for (const u of [px, px + (px < w / 2 ? w : -w)]) {
+          g.beginPath();
+          g.ellipse(u, py, length, length * 0.55, angle, 0, 2 * Math.PI);
+          g.fill();
         }
       }
-    });
-    canopy.wrapS = THREE.RepeatWrapping;
-  }
-  return standard({ map: canopy, alphaTest: 0.44, roughness: 1, vertexColors: true }, 'instanced');
+    }
+  });
+  canopy.wrapS = THREE.RepeatWrapping;
+  return canopy;
 }
+
+function foliage(map) {
+  return standard({ map, alphaTest: 0.44, roughness: 1, vertexColors: true }, 'instanced');
+}
+
+let canopy, streetLeaves;
+export const leaf = () => foliage(canopy ??= leafSprays(520));
+// More sky between the leaves on Brambleton's overlapping branch tips.
+export const avenueLeaf = () => foliage(streetLeaves ??= leafSprays(305));
 
 // Slate enamel, warm brass collars and opal diffusers on the waterfront lanterns.
 export const lampIron = () => standard({ color: '#384653', roughness: 0.46, metalness: 0.18 }, 'instanced');

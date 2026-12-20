@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { brambletonTrees } from './BrambletonTrees.js';
 import { boulevardWells, boulevardWood } from './BoulevardTrees.js';
 import { bark, leaf } from '../materials.js';
 
@@ -38,11 +39,17 @@ function foliage(detail) {
  * `trees`: [{ id, at: [x, z] }] (plan.js). Each is a little taller or shorter and turned by its id,
  * the same every time. Returns the group to add, and `colliders` (the trunks).
  */
-export function buildTrees(trees, groundAt, shadows) {
+export function buildTrees(sites, groundAt, shadows) {
   const group = new THREE.Group();
   group.name = 'trees';
   const colliders = [];
-  if (!trees.length) return { group, colliders };
+  if (!sites.length) return { group, colliders };
+  const avenue = [], trees = [];
+  for (const site of sites) {
+    const { at: [x, z], guardRadius: r = 0.22 } = site;
+    colliders.push({ minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r, name: 'tree' });
+    (site.brambleton ? avenue : trees).push(site);
+  }
   const count = trees.filter(t => t.boulevard).length;
   const wells = [];
   const trunks = new THREE.InstancedMesh(wood(), bark(), trees.length - count);
@@ -52,7 +59,7 @@ export function buildTrees(trees, groundAt, shadows) {
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
-  trees.forEach(({ id, at: [x, z], size = 1, spreading = false, clearance = 0, guardRadius = 0.22, boulevard }, i) => {
+  trees.forEach(({ id, at: [x, z], size = 1, spreading = false, clearance = 0, boulevard }, i) => {
     const k = (Math.imul(id ^ (id >>> 13), 2246822519) >>> 0) / 4294967296;
     const base = groundAt(x, z);
     const trunk = Math.max(clearance, (2.8 + 1.2 * k) * size);
@@ -101,9 +108,9 @@ export function buildTrees(trees, groundAt, shadows) {
       mesh.setMatrixAt(index, m.compose(pos, q, new THREE.Vector3(spread * 1.08, spread * (spreading ? 0.56 : 0.84), spread)));
       mesh.setColorAt(index, new THREE.Color(0.65 + k * 0.52, 0.84 + k * 0.32, 1.06 - k * 0.36).multiplyScalar(j ? 0.86 : 1.16));
     }
-    colliders.push({ minX: x - guardRadius, maxX: x + guardRadius, minZ: z - guardRadius, maxZ: z + guardRadius, name: 'tree' });
   });
   const meshes = [trunks, crowns, lobes];
+  if (avenue.length) meshes.push(...brambletonTrees(avenue, groundAt, shadows));
   if (forks) {
     forks.name = 'Saint Pauls forked trunks';
     meshes.push(forks, ...boulevardWells(wells, shadows));
