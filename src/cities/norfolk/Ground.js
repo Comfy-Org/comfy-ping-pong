@@ -12,6 +12,7 @@ import { Parts } from './landmarks/parts.js';
 import { addMonticello, monticelloMedian } from './landmarks/Monticello.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
 import { buildPavilion } from './landmarks/PerryPavilion.js';
+import { transitAprons } from './landmarks/TransitCenter.js';
 import { addDowntown } from './landmarks/Downtown.js';
 import { greenFront, greenPaving } from './landmarks/MacArthur.js';
 import { addBoush } from './landmarks/Boush.js';
@@ -276,6 +277,7 @@ export class Ground {
     brambletonGround(plan, avenues.grass, avenues.walks);
     charlottePaving(avenues);
     greenPaving(avenues);
+    transitAprons(avenues, plan);
     const seats = buildGreenBenches(plan.paths, avenues, shadows);
     this.group.add(seats.group);
     this.colliders.push(...seats.colliders);

@@ -1,3 +1,5 @@
+import { stPaulsCourt } from './StPauls.js';
+import { transitCenter, transitPavilion } from './TransitCenter.js';
 import { northGarage } from './MacArthur.js';
 import { FRONTAGE } from '../materials.js';
 import { around, balcony, brickBlock, face, storefront, windowBay } from './StreetFront.js';
@@ -13,6 +15,9 @@ const apartments = new Map([
   [893883327, [3, 2, [17]]],
   [893883328, [3, 0, [1]]],
   [893883329, [4, 1, [3, 7]]],
+  [893883333, [3, 1, []]],
+  [893883334, [3, 0, []]],
+  [1390753082, [4, 3, []]],
 ]);
 
 function apartmentWing(mass, bricks, { ring }, [floors, tint, shared]) {
@@ -57,10 +62,17 @@ function apartmentWing(mass, bricks, { ring }, [floors, tint, shared]) {
 
 // Taller shop windows and a raised, two-stage cornice on the corners
 // of Bank and Freemason. The upper sashes follow each short return.
-function cornerShops(mass, bricks, { id, ring }) {
-  const bank = id === 407401982;
-  const floors = bank ? 2 : 1, top = 5 + 3.72 * floors;
-  brickBlock(mass, bricks, ring, top, bank ? masonry[2] : masonry[0]);
+const shops = new Map([
+  // OSM way, upper storeys, front edge, optional offset of roof enclosure
+  [407401982, [2, 0, 4.4]],
+  [407402042, [1, 1]],
+  [407402115, [2, 2]],
+  [407402283, [1, 4]],
+]);
+
+function cornerShops(mass, bricks, { ring }, [floors, front, offset]) {
+  const top = 5 + 3.72 * floors;
+  brickBlock(mass, bricks, ring, top, floors === 2 ? masonry[2] : masonry[0]);
   around(mass, ring, (f, i) => {
     const { length: w, band } = f;
     band(0, w, top - 0.25, top + 0.08, 0.52, lintel, -0.38);
@@ -79,8 +91,8 @@ function cornerShops(mass, bricks, { id, ring }) {
       }
     }
   });
-  const f = face(mass, ring[bank ? 0 : 1], ring[bank ? 1 : 2]);
-  const x = bank ? 4.4 : f.length / 2;
+  const f = face(mass, ring[front], ring[front + 1]);
+  const x = offset ?? f.length / 2;
   f.band(x - 3.6, x + 3.6, top, top + 1.72, 0.07, masonry[2], -6.28);
   f.band(x - 3.86, x + 3.86, top + 1.72, top + 2.12, 0.44, lintel, -6.53);
   f.panel(x - 2.96, x + 2.96, top + 0.48, top + 1.34, recess, 0.13);
@@ -95,6 +107,10 @@ const houses = new Map([
   [407402111, [7, [3], 13.68, 7.34, 1]],
   [407402129, [19, [3, 15], 13.92, 7.63, 2]],
   [407402138, [0, [2], 13.59, 7.16, 0]],
+  [407402137, [0, [4, 8], 13.59, 7.49, 1]],
+  [407402149, [0, [6, 14], 13.92, 7.78, 0]],
+  [407402217, [4, [0], 13.35, 7.56, 2]],
+  [407403147, [0, [4], 13.24, 7.19, 1]],
 ]);
 
 function freemasonHouses(mass, bricks, { ring }, [rear, entrances, depth, top, tint]) {
@@ -146,9 +162,12 @@ function freemasonHouses(mass, bricks, { ring }, [rear, entrances, depth, top, t
 
 export function addDowntown(mass, b, bricks) {
   if (b.id === 407402259) northGarage(mass, bricks, b);
+  else if (b.id === 624555760) transitCenter(mass, b);
+  else if (b.id === 624555761) transitPavilion(mass, b);
+  else if ([407402136, 407402128, 407402105].includes(b.id)) stPaulsCourt(mass, bricks, b);
   else if (apartments.has(b.id)) apartmentWing(mass, bricks, b, apartments.get(b.id));
   else if (houses.has(b.id)) freemasonHouses(mass, bricks, b, houses.get(b.id));
-  else if (b.id === 407401982 || b.id === 407402042) cornerShops(mass, bricks, b);
+  else if (shops.has(b.id)) cornerShops(mass, bricks, b, shops.get(b.id));
   else return false;
   return true;
 }
