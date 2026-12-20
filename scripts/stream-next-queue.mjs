@@ -84,6 +84,7 @@ export function isQueueSafe(title, prompt, city = 'sf') {
   const t = title.replace(/\s+/g, ' ').trim();
   const p = prompt.replace(/\s+/g, ' ').trim();
   if (!t || t.length > 44) return { ok: false, why: 'title empty or > 44 chars' };
+  if (/\b(\w+)\s+\1\b/i.test(t)) return { ok: false, why: 'doubled word in title' };
   if (!p || p.length > 600) return { ok: false, why: 'prompt empty or too long' };
   if (discreet(t) !== t || !showable({ text: t })) return { ok: false, why: 'title failed discreet' };
   const tc = checked(t, { most: 44 });
@@ -108,8 +109,8 @@ const SF_MAJOR_SPECS = [
   // Macro-first: whole building forms, exterior surfaces, rooflines and street corridors.
   // Fine sub-parts (stonework, windows, steps, lighting, entrances) are left to the 20% props tier.
   { place: 'Ferry Building', aspects: ['west facade', 'clock tower', 'arcade', 'roofline'] },
-  { place: 'Harry Bridges Plaza', aspects: ['plaza', 'promenade'] },
-  { place: 'Embarcadero Plaza', aspects: ['plaza', 'fountain', 'terrace'] },
+  { place: 'Harry Bridges Plaza', aspects: ['terrace', 'promenade', 'approach'] },
+  { place: 'Embarcadero Plaza', aspects: ['fountain', 'terrace', 'approach'] },
   { place: 'Bocce courts', aspects: ['terrace', 'plaza', 'approach'] },
   { place: 'Rincon Park', aspects: ['promenade', 'waterfront', 'silhouette'] },
   { place: 'Bay Bridge', aspects: ['silhouette', 'skyline'] },
@@ -170,7 +171,7 @@ const NORFOLK_MAJOR_SPECS = [
   // districts carry whole-block shapes, exterior facades, rooflines and street geometry.
   { place: 'Scope Arena', aspects: ['dome', 'facade', 'silhouette'] },
   { place: 'Chrysler Hall', aspects: ['colonnade', 'facade', 'roofline'] },
-  { place: 'Scope Plaza', aspects: ['plaza', 'terrace'] },
+  { place: 'Scope Plaza', aspects: ['terrace', 'steps', 'approach'] },
   { place: 'MacArthur Green', aspects: ['plaza', 'terrace', 'approach'] },
   { place: 'Waterside District', aspects: ['facade', 'roofline', 'silhouette', 'promenade'] },
   { place: 'Monticello Avenue', aspects: ['streetscape', 'facade', 'skyline', 'approach'] },

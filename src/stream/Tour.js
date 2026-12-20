@@ -41,36 +41,36 @@ export const TOUR = [
   { id: 'lobby', name: 'Lobby', at: [6.0, 7.4], fine: true, linger: 10, w: 0.22 },
   // Through the doors onto Spear St, and round the corner onto Howard.
   { id: 'spear-out', at: [5.6, 12.6], fine: true },
-  { id: 'spear-howard', name: 'Spear St', at: [-14.5, 12.4], linger: 9, look: [-60, 40], w: 0.9, hot: /\bspear\b/i },
-  { id: 'howard', name: 'Howard St', at: [-15.2, -60], linger: 6, w: 0.6, hot: /\bhoward\b/i },
-  { id: 'howard-steuart', name: 'Steuart St', at: [-15, -94], linger: 6, w: 0.4, hot: /\bsteuart\b/i },
-  { id: 'steuart', name: 'Steuart St', at: [-129.8, -96], linger: 6, w: 0.6, hot: /\bsteuart\b/i },
+  { id: 'spear-howard', name: 'Spear St', at: [-14.5, 12.4], linger: 9, look: [-60, 40], w: 1.05, hot: /\bspear\b/i },
+  { id: 'howard', name: 'Howard St', at: [-15.2, -60], linger: 6, w: 0.9, hot: /\bhoward\b/i },
+  { id: 'howard-steuart', name: 'Steuart St', at: [-15, -94], linger: 6, w: 0.75, hot: /\bsteuart\b/i },
+  { id: 'steuart', name: 'Steuart St', at: [-129.8, -96], linger: 6, w: 0.9, hot: /\bsteuart\b/i },
   // The courts, and a game on them.
-  { id: 'bocce', name: 'Bocce courts', at: 'bocce', act: 'bocce', linger: 6, w: 1.7, icon: 'Bocce courts', hot: /\bbocce\b/i },
+  { id: 'bocce', name: 'Bocce courts', at: 'bocce', act: 'bocce', linger: 6, w: 1.45, icon: 'Bocce courts', hot: /\bbocce\b/i },
   // The Ferry Building: across the plaza, through its hall, out to the water.
-  { id: 'harry-bridges', name: 'Harry Bridges Plaza', at: [-416.2, -180], linger: 12, look: [-412, -246], w: 2.0, icon: 'Harry Bridges Plaza', hot: /harry\s+bridges|\bplaza\b/i },
+  { id: 'harry-bridges', name: 'Harry Bridges Plaza', at: [-416.2, -180], linger: 12, look: [-412, -246], w: 1.5, icon: 'Harry Bridges Plaza', hot: /harry\s+bridges|\bplaza\b/i },
   { id: 'ferry-portico', name: 'Ferry Building', at: [-414.8, -231.8], linger: 5, w: 0.7, icon: 'Ferry Building', hot: /\bferry\b/i },
   { id: 'ferry-hall', name: 'Ferry Building', at: [-408, -261.8], linger: 8, w: 1.0, icon: 'Ferry Building', hot: /\bferry\b/i },
-  { id: 'ferry-bayside', name: 'Ferry Building', at: [-405, -290.2], linger: 12, look: [-380, -420], w: 1.5, icon: 'Ferry Building', hot: /\bferry\b/i },
+  { id: 'ferry-bayside', name: 'Ferry Building', at: [-405, -290.2], linger: 12, look: [-380, -420], w: 1.3, icon: 'Ferry Building', hot: /\bferry\b/i },
   // North along the Embarcadero.
   { id: 'pier-1', name: 'Pier 1', at: [-589.5, -302.2], linger: 6, w: 0.9, hot: pier(1) },
-  { id: 'pier-3', name: 'Pier 3', at: [-739.5, -297], linger: 6, w: 0.7, hot: pier(3) },
-  { id: 'pier-5', name: 'Pier 5', at: [-810.8, -299.2], linger: 6, w: 0.7, hot: pier(5) },
+  { id: 'pier-3', name: 'Pier 3', at: [-739.5, -297], linger: 6, w: 0.9, hot: pier(3) },
+  { id: 'pier-5', name: 'Pier 5', at: [-810.8, -299.2], linger: 6, w: 0.9, hot: pier(5) },
   // (The promenade itself, where Pier 7 leaves it: the palms, the streetcars, the piers' fronts either way.)
-  { id: 'embarcadero', name: 'Embarcadero', at: [-852, -318], linger: 9, look: [-1000, -330], w: 1.5, icon: 'Embarcadero', hot: /\bembarcadero\b|\bpromenade\b|herb\s+caen/i },
+  { id: 'embarcadero', name: 'Embarcadero', at: [-852, -318], linger: 9, look: [-1000, -330], w: 1.35, icon: 'Embarcadero', hot: /\bembarcadero\b|\bpromenade\b|herb\s+caen/i },
   { id: 'pier-7', name: 'Pier 7', at: [-846, -420], linger: 8, w: 0.9, icon: 'Pier 7', hot: pier(7) },
-  { id: 'pier-7-end', name: 'Pier 7', at: [-823, -571], linger: 14, look: [-700, -700], w: 1.9, icon: 'Pier 7', hot: pier(7) }, // (by the rail at the tip, with the deck behind for the camera)
-  { id: 'broadway', name: 'Broadway', at: [-935.2, -312.8], linger: 6, w: 0.5, hot: /\bbroadway\b/i },
+  { id: 'pier-7-end', name: 'Pier 7', at: [-823, -571], linger: 14, look: [-700, -700], w: 1.45, icon: 'Pier 7', hot: pier(7) }, // (by the rail at the tip, with the deck behind for the camera)
+  { id: 'broadway', name: 'Broadway', at: [-935.2, -312.8], linger: 6, w: 0.9, hot: /\bbroadway\b/i },
   { id: 'pier-9', name: 'Pier 9', at: [-1029.8, -330.8], linger: 6, w: 0.9, hot: pier(9) },
   { id: 'exploratorium', name: 'Exploratorium', at: [-1136.3, -351], linger: 8, w: 1.2, hot: /\bexploratorium\b|\bpier\s+15\b/i },
   { id: 'fog-bridge', name: 'Fog Bridge', at: [-1182.8, -465.8], linger: 12, w: 1.0, hot: /\bfog\s+bridge\b/i },
-  { id: 'pier-17', name: 'Pier 17', at: [-1242, -381], linger: 6, w: 0.7, hot: pier(17) },
-  { id: 'pier-23', name: 'Pier 23', at: [-1430.2, -411], linger: 7, w: 0.9, hot: pier(23) },
+  { id: 'pier-17', name: 'Pier 17', at: [-1242, -381], linger: 6, w: 0.95, hot: pier(17) },
+  { id: 'pier-23', name: 'Pier 23', at: [-1430.2, -411], linger: 7, w: 1.05, hot: pier(23) },
   { id: 'cruise-terminal', name: 'Cruise Terminal', at: [-1601.2, -474.8], linger: 12, w: 1.1, hot: /\bcruise\b|\bpier\s+27\b/i },
-  { id: 'pier-29', name: 'Pier 29', at: [-1763.2, -429.8], linger: 6, w: 0.6, hot: pier(29) },
-  { id: 'pier-31', name: 'Pier 31', at: [-1890.8, -437.2], linger: 6, w: 0.6, hot: pier(31) },
+  { id: 'pier-29', name: 'Pier 29', at: [-1763.2, -429.8], linger: 6, w: 0.95, hot: pier(29) },
+  { id: 'pier-31', name: 'Pier 31', at: [-1890.8, -437.2], linger: 6, w: 0.95, hot: pier(31) },
   { id: 'alcatraz-landing', name: 'Alcatraz Landing', at: [-1979.2, -453], linger: 12, look: [-1960, -700], w: 1.2, hot: /\balcatraz\b|\bpier\s+33\b/i },
-  { id: 'pier-35', name: 'Pier 35', at: [-2130, -401.2], linger: 6, w: 0.7, hot: pier(35) },
+  { id: 'pier-35', name: 'Pier 35', at: [-2130, -401.2], linger: 6, w: 1.0, hot: pier(35) },
   { id: 'rudy-park', name: 'Rudy Park', at: [-2276.2, -369.8], linger: 10, w: 0.9 },
   { id: 'aquarium', name: 'Aquarium', at: [-2421.8, -318], linger: 6, w: 1.1, hot: /\baquarium\b/i },
   { id: 'pier-39', name: 'Pier 39', at: [-2571.8, -363], linger: 14, w: 2.1, icon: 'Pier 39', hot: pier(39) },
@@ -181,16 +181,16 @@ const FRESH = 1.25;
 /** Somewhere just walked past is worth this much of itself: it's been seen. */
 const PASSED = 0.45;
 /** Somewhere this far off (m, by the street) is worth half what it would be next door. */
-const REACH = 1150;
+const REACH = 2200;
 /** Nearer than this (m) is hardly a walk at all. */
 const CLOSE = 70;
 /** Onward, the way it was already going, is worth this much more than back the way it came. */
 const ONWARD = 1.45;
 /** Somewhere just built on is worth this many times more (and somewhere built on a day ago, part of that). */
-const HEAT = 4;
+const HEAT = 2.2;
 /** One of the places the stream is for (ICONIC) that hasn't been gone to in this many choices is worth more with each one after; and in this many, it's where the walk goes next, whatever else. */
-export const DUE = 9;
-export const MUST = 15;
+export const DUE = 11;
+export const MUST = 18;
 /** Passing a place with a name, it stops for a moment about this often. */
 const PAUSE = 0.3;
 /** A walk longer than this (m) is jogged, but for its last stretch (m). */
