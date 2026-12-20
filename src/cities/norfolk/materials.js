@@ -157,15 +157,16 @@ export function greenTurf() {
 }
 
 // Fine aggregate in the dark paths and paved event apron.
+export const GREEN_STONE = '#85807a';
 let pathStone;
 export function greenAggregate() {
   pathStone ??= canvasMap(256, 256, (g, w, h) => {
-    g.fillStyle = '#85807a';
+    g.fillStyle = GREEN_STONE;
     g.fillRect(0, 0, w, h);
     grain(g, w, h, 47);
   });
   pathStone.wrapS = pathStone.wrapT = THREE.RepeatWrapping;
-  return ground('#ffffff', { map: pathStone });
+  return ground('#ffffff', { map: pathStone, vertexColors: true });
 }
 
 // Large, staggered granite flags on the two event terraces.

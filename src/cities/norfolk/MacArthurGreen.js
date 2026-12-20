@@ -1,4 +1,5 @@
 import { Flat } from './geometry.js';
+import { GreenPaving, HALF_WALK, HALF_FIELD } from './props/GreenPaving.js';
 import { FRONTAGE } from './materials.js';
 
 export const GREEN = 407973532;
@@ -13,8 +14,7 @@ function roundel({ brick, walks }, paving) {
   const ring = r => Array.from({ length: 80 }, (_, i) => point(r, i * Math.PI / 40));
   brick.shape(ring(3.4));
   walks.shape(ring(6.25), [ring(2.87).reverse()]);
-  paving.shape(ring(6.08), [ring(3.18).reverse()]);
-  paving.shape(ring(2.95), [ring(2.81).reverse()]);
+  paving.roundel(point);
   for (let i = 0; i < 16; i++) {
     const a = i * Math.PI / 8;
     const petal = (r, h, w) => [point(r, a), point(h, a - w), point(2.64, a), point(h, a + w)];
@@ -33,31 +33,36 @@ function mouth(flat, [x, z], [u, v], half, radius) {
   const along = (CX - x) * dx + (CZ - z) * dz;
   const across = (CX - x) * dz - (CZ - z) * dx;
   const r = 8.9 - radius;
+  let start = 0;
   for (const side of [-1, 1]) {
     const d = side * (half + r);
     const angle = Math.acos(side * (d - across) / (radius + r));
     const t = along + (radius + r) * Math.sin(angle);
+    start = Math.max(start, t);
     const arc = Array.from({ length: 13 }, (_, i) => {
       const a = angle * i / 12;
       return point(t - r * Math.sin(a), d - side * r * Math.cos(a));
     });
     flat.shape([[x, z], point(t, 0), ...arc]);
   }
+  return start;
 }
 
 export function greenPaths(paths, avenues) {
-  const { walks } = avenues, paving = new Flat();
-  roundel(avenues, paving);
+  const { walks } = avenues, paving = new GreenPaving();
   for (const { id, pts } of paths) {
     if (!spokes.has(id)) continue;
     const approach = id === 407973523 || id === 407973528 ? pts.slice().reverse() : pts.slice();
     if (id === 1055784497) approach.push([-55, 349.9]);
     if (id === 407973525) approach.push([4.8, 280.4]);
-    for (const [flat, half, radius] of [[walks, 1.54, 6.25], [paving, 1.37, 6.08]]) {
-      flat.ribbon(approach, half * 2, false);
-      mouth(flat, approach[0], approach[1], half, radius);
-    }
+    walks.ribbon(approach, 2 * HALF_WALK, false);
+    paving.ribbon(approach, 2 * HALF_FIELD, false);
+    mouth(walks, approach[0], approach[1], HALF_WALK, 6.25);
+    const start = mouth(paving, approach[0], approach[1], HALF_FIELD, 6.08);
+    paving.walk(approach, start);
   }
+  // Finish the ring over the overlapping ends of all five flares.
+  roundel(avenues, paving);
   return paving;
 }
 
