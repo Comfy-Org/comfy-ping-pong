@@ -2,6 +2,7 @@
 // Origin is artwork node 5455625122. Building outlines follow ways 466623895,
 // 128240149 and 288396171. Heights, fixtures and finish dimensions are estimates.
 import * as THREE from 'three';
+import {buildWestEntrance,buildStairFront} from './Pier39WestEntrance.js';
 import {buildPlazaCorner} from './Pier39PlazaCorner.js';
 import plan from './Pier39EntrancePlan.json';
 import {offsetPath} from './MissionCrossing.js';
@@ -97,7 +98,9 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
       }),.115,-.074);
   }
   ground.floor(pave,plaza.map(xy),.077);
-  slab([[-28,1.25],[49,9.31],[50,-6],[-8,-31],[-29,-17]],.048,pave);
+  // Meet the back of the existing west curb and lap under the marina
+  // decking. This is a visual infill behind the edge of the walk polygon.
+  slab([[-33,1.25],[49,9.31],[50,-6],[-8,-31],[-29,-17],[-33,-9]],.048,pave);
   const decking=solid('#ebe7e1');
   const boards=new THREE.TextureLoader().load(new URL('./textures/pier-39-deck-boards.webp',import.meta.url).href);
   boards.colorSpace=THREE.SRGBColorSpace;boards.wrapS=boards.wrapT=THREE.RepeatWrapping;
@@ -228,29 +231,9 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   }
   trishWall.box(oxide,end+.02,portal,2.52,3.08,-1.55,.08);
   letters(trishWall,'GOLDEN GATE',end+1.14,2.83,.10,2.08,.48,'#ffefd6','Georgia, serif',{archRise:.11});
-  shell(plan.eagle,6.15,cream);
+  buildWestEntrance(wall,xy,solid,plan.eagle,glass);
   buildPlazaCorner(batch,wall,xy,solid,plan.east,environment,shell);
   shell(plan.west,7.75,cream);
-  const eagle=wall(xy(plan.eagle[2]),xy(plan.eagle[3]));
-  gable(eagle,-.12,eagle.length+.14,6.16,1.68,14,roof);
-  for(let u=.40;u<eagle.length-2;u+=2.32){
-    windows(eagle,u,u+2.12,.48,2.87,.08);
-    windows(eagle,u,u+2.12,3.99,5.68,.08);
-  }
-  balcony(eagle,-.10,eagle.length+.08,3.50,1.10);
-  eagle.box(cream,1.48,eagle.length-1.48,2.88,3.43,.09,.30);
-  letters(eagle,'Only in San Francisco',eagle.length*.50,3.17,.31,8.71,.42,'#71392e');
-  letters(eagle,'EAGLE CAFE',eagle.length*.53,6.56,.17,5.32,.64,'#425154');
-  const west=wall(xy([-11.01,-16]),xy([-10.04,-30.46]));
-  for(let u=.31;u<west.length-2;u+=2.55){
-    windows(west,u,u+2.35,.30,2.94,.07);
-    windows(west,u,u+2.35,4.05,5.76,.07);
-  }
-  balcony(west,0,west.length,3.5,1.13);
-  const fog=wall(xy([-20.56,-36.15]),xy([-9.61,-35.27]));
-  windows(fog,.41,fog.length-.4,4.51,7.27,.06);
-  gable(fog,2.4,8.65,7.76,1.67,7.3,roof);
-  letters(fog,'FOG HARBOR',5.47,7.96,.19,4.34,.53,'#354756');
   const shop=wall(xy([15.54,-29.75]),xy([14.28,-13.15]));
   for(let u=.22;u+2.28<shop.length;u+=2.61)windows(shop,u,u+2.40,.34,2.96,.075);
   balcony(shop,.1,shop.length-.08,3.45,.85);
@@ -298,12 +281,13 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
       const step=i*run/7,h=.077+rise*i/7;
       beam(batch,edge,st(x,h,step),st(x,h+1.02,step),.065);
     }
-    beam(batch,edge,st(x,.077,run+1.9),st(x,rise+3.1,run+1.9),.14);
   }
-  stairs.box(navy,-1.55,1.55,rise+2.25,rise+2.9,-run-.36,-run-.18);
-  letters(stairs,'FOG HARBOR',0,rise+2.57,-run-.15,2.86,.41,'#ede7cd');
-  gable({point:(u,y,d)=>stairs.point(u,y,d-run-.18)},-1.68,1.68,rise+2.92,.86,2.28,roof);
+  buildStairFront(batch,wall,xy,plan.west,solid,glass,stairs,run);
   ground.floor(wood,deckRing.map(xy),.077+rise);
+  // Close the exposed end of the upper gallery at the existing walk limit.
+  const endGuard=wall(xy(offsetPath(landingPath,-.93).at(-1)),xy(offsetPath(landingPath,.93).at(-1)));
+  endGuard.box(edge,0,endGuard.length,rise+.99,rise+1.06,-.04,.04);
+  for(let u=.06;u<endGuard.length;u+=.16)endGuard.box(wood,u-.022,u+.022,rise+.077,rise+1,-.025,.025);
   for(const sign of [-1,1]){
     const edgePath=offsetPath(landingPath,.93*sign);
     for(let i=1;i<edgePath.length;i++){
