@@ -10,7 +10,8 @@ const flights = [
   {from:[-383.8,-132.42], to:[-333.17,-131.555], center:24.6, link:[[-359.2,-134.1],[-359.2,-129]]},
   {from:[-333.17,-131.555], to:[-333.67,-106.575], center:12.54},
 ];
-const sphere = {x:-336.9,z:-118.6,radius:.62};
+const sphere = {x:-336.9,z:-118.6,radius:.62,halfBase:.76};
+const soilY=.142, capY=.166, toeY=.025;
 const low = .024, rise = .15, top = low + 3*rise, tread = .44, halfWidth = 1.85;
 
 export function allowBocceTerrace(extend, colliders) {
@@ -39,7 +40,7 @@ export function allowBocceTerrace(extend, colliders) {
 // The older court photograph shows low grass with uneven clover patches.
 // Only the near view needs individual blades. The existing lawn supplies
 // the color and clover flecks at the distance of the One Market view.
-function courtGroundcover(parent,lawn){
+function courtGroundcover(parent,lawn,fringe){
   let seed=196662083;
   const random=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
   function tuft(flowered){
@@ -107,6 +108,16 @@ function courtGroundcover(parent,lawn){
         groups[blooming && random()<.53?1:0].push(pose.matrix.clone());
       }
     }
+    // Shorter tufts along the inside of the cap break up the clipped
+    // grass line. Share the existing nearby patches and their draw calls.
+    for(const [x,z] of fringe){
+      if(x<left || x>=left+12 || !inside(x,z))continue;
+      pose.position.set(x-mid,0,z-centerZ);
+      pose.rotation.y=random()*Math.PI*2;
+      pose.scale.setScalar(.78+random()*.54);
+      pose.updateMatrix();
+      groups[0].push(pose.matrix.clone());
+    }
     const near=new THREE.Group();
     groups.forEach((poses,i)=>{
       if(!poses.length)return;
@@ -115,7 +126,7 @@ function courtGroundcover(parent,lawn){
       mesh.receiveShadow=true;near.add(mesh);
     });
     const patch=new THREE.LOD();patch.name='Bocce lawn groundcover';
-    patch.position.set(mid,.046,centerZ);
+    patch.position.set(mid,soilY+.001,centerZ);
     patch.addLevel(near,0);patch.addLevel(new THREE.Group(),23,.1);parent.add(patch);
   }
 }
@@ -195,7 +206,112 @@ function buildEdge(w,center,ground,stone,cap,joint,pointing,rail) {
   }
 }
 
-export function buildBocceTerrace(parent,ground,wall,solid,lawn) {
+// The Ferry Bocce League's courts-palms photograph shows a low stone
+// perimeter with a broad toe, a slightly proud cap and grass just below it.
+// Sections and joint spacing are estimates in metres. Positive offsets face
+// the planting, keeping the full raised section inside the surveyed lawn.
+function planterBeds(parent,ground,lawn,courts,stone,cap,solid,walk){
+  const batch=ground.batch;
+  const [south,north]=courts;
+  // Follow the outer boundary from one side of the west entrance to the
+  // other. Let the short returns finish against the existing court boards.
+  const ends=[...lawn.slice(3,-1),...lawn.slice(0,3)];
+  ends[0]=[north[2][0]+.02,lawn[3][1]];
+  ends[ends.length-1]=[south[1][0]-.05,lawn[2][1]];
+  ground.floor(walk,[ends[0],ends[1],ends.at(-2),ends.at(-1)],.014);
+  const edges=ends.slice(1).map(([x,z],i)=>{
+    const dx=x-ends[i][0],dz=z-ends[i][1],length=Math.hypot(dx,dz);
+    return {length,nx:dz/length,nz:-dx/length};
+  });
+  // Bisect the corners once so the slab, bevel, lip and shade turn together.
+  const corners=ends.map(([x,z],i)=>{
+    const a=edges[i-1]??edges[0],b=edges[i]??edges.at(-1);
+    const scale=1/(1+a.nx*b.nx+a.nz*b.nz);
+    return d=>[x+d*(a.nx+b.nx)*scale,z+d*(a.nz+b.nz)*scale];
+  });
+  const shadePositions=[],shadeColors=[],fringe=[];
+  const face=stone.clone(),foot=stone.clone(),mortar=solid('#424843');
+  face.onBeforeCompile=stone.onBeforeCompile;
+  face.color.setScalar(.68);
+  foot.color.setScalar(.84);
+  const lift=([x,z],y)=>[x,y,z];
+  // Each straight run has one continuous foundation under the individual
+  // stones. Only the east run is broken, where it meets the sphere plinth.
+  for(const [i,{length}] of edges.entries()){
+    const at=(s,d)=>{
+      const [x,z]=corners[i](d),[u,v]=corners[i+1](d);
+      return [x+(u-x)*s/length,z+(v-z)*s/length];
+    };
+    const point=(s,d,y)=>lift(at(s,d),y);
+    const band=(a,b,d,e)=>[at(a,d),at(b,d),at(b,e),at(a,e)];
+    const station=z=>length*(z-ends[i][1])/(ends[i+1][1]-ends[i][1]);
+    const runs=ends[i]===lawn[6] ? [
+      [0,station(sphere.z+sphere.halfBase)],
+      [station(sphere.z-sphere.halfBase),length],
+    ] : [[0,length]];
+    for(const [start,end] of runs){
+      const side=(mat,a,b,d,y,e,h)=>batch.quad(mat,
+        point(a,d,y),point(b,d,y),point(b,e,h),point(a,e,h));
+      function shade(d,e,y,from,to){
+        const ring=band(start,end,d,e);
+        for(const j of [0,1,2,0,2,3]){
+          shadePositions.push(...lift(ring[j],y));
+          shadeColors.push(.012,.017,.022,j<2?from:to);
+        }
+      }
+      ground.floor(foot,band(start,end,-.055,.15),toeY);
+      side(face,start,end,-.055,-.04,-.055,toeY);
+      side(mortar,start,end,.127,toeY,.127,capY-.006);
+      // Register a single continuous walking height per run. The narrow
+      // stone joints and edge bevels are visual, never steps for the player.
+      ground.floor(mortar,band(start,end,.11,.266),capY-.006);
+      const count=Math.round((end-start)/1.43);
+      for(let j=0;j<count;j++){
+        const a=start+(end-start)*j/count+.004,b=start+(end-start)*(j+1)/count-.004;
+        side(face,a,b,.114,toeY,.114,capY-.032);
+        side(mortar,a,b,.114,capY-.032,.101,capY-.024);
+        side(stone,a,b,.101,capY-.024,.101,capY-.008);
+        side(cap,a,b,.101,capY-.008,.109,capY);
+        batch.floor(stone,band(a,b,.109,.266),capY);
+        side(cap,a,b,.266,capY,.272,capY-.006);
+        side(face,a,b,.272,capY-.006,.272,soilY-.006);
+        for(const s of [a,b]){
+          batch.quad(face,point(s,.114,toeY),point(s,.27,toeY),
+            point(s,.266,capY),point(s,.109,capY));
+        }
+      }
+      for(let s=start+.12;s<end-.12;s+=.058){
+        const cluster=Math.sin(s*4.5+i)+Math.sin(s*1.17);
+        if(cluster>-.6)fringe.push(at(s,.334+.04*Math.cos(s*57)));
+        if(cluster>.62)fringe.push(at(s+.024,.405+.063*Math.sin(s*38)));
+      }
+      // Near-black contact inside the reveal, fading across the ledge.
+      // Keep the path and turf falloffs independent of the time of day.
+      shade(.114,.082,toeY+.001,.63,.31);
+      shade(.082,-.055,toeY+.001,.31,.025);
+      const pathY=i===0 || i===edges.length-1 ? .015 : .013;
+      shade(-.055,-.084,pathY,.46,.20);
+      shade(-.084,-.19,pathY,.20,0);
+      shade(.272,.31,soilY+.001,.51,.21);
+      shade(.31,.415,soilY+.001,.21,0);
+    }
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(shadePositions,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(shadeColors,4));
+  const shade=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({
+    vertexColors:true,side:THREE.DoubleSide,transparent:true,depthWrite:false,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+  }));
+  shade.name='Bocce planter contact shade';
+  parent.add(shade);
+  // Both lanes remain below the grass. Trace their outside edges instead
+  // of drawing a solid lawn through the middle of the playing surfaces.
+  const grass=[...corners.map(c=>c(.269)),south[2],south[3],south[4],north[1],north[2]];
+  return {grass,fringe};
+}
+
+export function buildBocceTerrace(parent,ground,wall,solid,lawn,courts,walk) {
   const stone=solid('#ffffff',.92);
   const aggregate=new THREE.TextureLoader().load(new URL('./textures/bocce-terrace-stone.webp',import.meta.url).href);
   aggregate.colorSpace=THREE.SRGBColorSpace;aggregate.wrapS=aggregate.wrapT=THREE.RepeatWrapping;
@@ -226,12 +342,13 @@ export function buildBocceTerrace(parent,ground,wall,solid,lawn) {
   turf.map.wrapS=turf.map.wrapT=THREE.RepeatWrapping;
   turf.map.repeat.setScalar(.68);turf.map.anisotropy=8;
   turf.userData.groundTiling=true;
-  ground.floor(turf,lawn,.045);
-  courtGroundcover(parent,lawn);
+  const {grass,fringe}=planterBeds(parent,ground,lawn,courts,stone,cap,solid,walk);
+  ground.floor(turf,grass,soilY);
+  courtGroundcover(parent,grass,fringe);
   const rail=solid('#4c6069',.48);
   for (const {from,to,center,link} of flights) buildEdge(wall(from,to),center,ground,stone,cap,joint,pointing,link && rail);
-  const {x,z,radius}=sphere;
-  const base=wall([x-.76,z],[x+.76,z]);
+  const {x,z,radius,halfBase}=sphere;
+  const base=wall([x-halfBase,z],[x+halfBase,z]);
   const plinth=stone.clone();
   plinth.onBeforeCompile=shader=>{
     stone.onBeforeCompile(shader);
@@ -243,7 +360,8 @@ export function buildBocceTerrace(parent,ground,wall,solid,lawn) {
       diffuseColor.rgb*=mix(vec3(.32,.41,.32),vec3(1.),smoothstep(.26,.56,damp));
     `);
   };
-  base.box(plinth,0,base.length,.045,.14,-.76,.76);
+  const seat=soilY+.095;
+  base.box(plinth,0,base.length,-.035,seat,-halfBase,halfBase);
   // A sphere has continuous normals and UVs. The silvery aggregate and
   // irregular dark growth near the base follow the 2021 court photograph.
   const map=new THREE.TextureLoader().load(new URL('./textures/bocce-sphere-stone.webp',import.meta.url).href);
@@ -254,7 +372,7 @@ export function buildBocceTerrace(parent,ground,wall,solid,lawn) {
     new THREE.MeshStandardMaterial({map,roughness:.91,emissiveMap:map,
       emissive:'#bdcbd1',emissiveIntensity:.29}));
   orb.name='Bocce terrace stone sphere';
-  orb.position.set(x,.09+radius,z);
+  orb.position.set(x,seat-.05+radius,z);
   orb.castShadow=orb.receiveShadow=true;
   parent.add(orb);
 }
