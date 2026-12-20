@@ -76,9 +76,27 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
   buildFreightBulkhead(batch,wall,solid,parent,buildings,project,{center,face,faceAt,number:9,halfWidth:24.34,rollerDoor:false});
   const iron=solid('#535f60',.4),edge=solid('#9b9990'),joint=solid('#8a8981');
   const strip=(material,a,b,width,y)=>batch.strip(material,[xy(a),xy(b)],width,y);
-  // Close the existing paving at its survey joint and carry it to the next quay.
-  ground.floor(concrete,[[-389,curbAt(-389)],[end,curbAt(end)],[end,18.82],[-451.5,18.57],
+  // The driveway lines up with the freight arch. Its flare and 1.85 m
+  // slope are estimated from the west elevation. Use the same grade for feet.
+  const run=1.85,half=4.6,flare=1.25;
+  const at=(u,d=0)=>[u,curbAt(u)+d];
+  const cut=[center+half,center-half],lip=cut.map(u=>at(u));
+  const corners=[at(cut[0]+flare),at(cut[1]-flare)];
+  const landing=cut.map(u=>at(u,run));
+  ground.floor(concrete,[at(-389),corners[0],...landing,corners[1],at(end),[end,18.82],[-451.5,18.57],
     [-405.83,16.79],[-400.13,17.27],[-389,17.07]].map(xy),.054);
+  const grade=(x,z)=>{
+    const [u,v]=pierCoordinates(x,z);
+    return -.085+.139*(v-curbAt(u))/run;
+  };
+  ground.floor(concrete,[lip[0],...landing,lip[1]].map(xy),grade);
+  for(const i of [0,1]){
+    const sign=i===0?1:-1;
+    ground.floor(concrete,[corners[i],landing[i],lip[i]].map(xy),
+      (x,z)=>grade(x,z)+.139*sign*(pierCoordinates(x,z)[0]-cut[i])/flare);
+    const [x,z]=xy(corners[i]),[tx,tz]=xy(lip[i]);
+    batch.triangle(edge,[x,.054,z],[x,-.09,z],[tx,-.085,tz]);
+  }
   ground.floor(concrete,westWalk.map(xy),.051);
   ground.floor(concrete,platformLink.map(xy),.122);
   ground.floor(roads,[[-389,-56],[end,-56],[end,curbAt(end)+.1],[-389,curbAt(-389)+.1]].map(xy),-.09);
@@ -98,11 +116,23 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
     const top=[w.point(0,0,-1.88),w.point(w.length,0,-1.88),w.point(w.length,0,1.88),w.point(0,0,1.88)];
     ground.floor(setts,top.map(([x,,z])=>[x,z]),.085);
   }
-  const curb=wall(xy([-374,curbAt(-374)]),xy([end,curbAt(end)]));
-  curb.box(edge,0,curb.length,-.09,.082,-.09,.09);
-  for(let u=-376;u>end;u-=3.05){
-    strip(joint,[u,curbAt(u)],[u,faceAt(u)],.018,.059);
+  for(const [a,b] of [[at(-374),corners[0]],[corners[1],at(end)]]){
+    const curb=wall(xy(a),xy(b));
+    curb.box(edge,0,curb.length,-.09,.054,-.075,.075);
+    curb.box(joint,0,curb.length,-.095,-.083,-.45,-.075);
   }
+  for(let u=-376;u>end;u-=3.05){
+    strip(joint,at(u,Math.abs(u-center)<half+flare?run:0),[u,faceAt(u)],.018,.059);
+  }
+  // Continue the neighbouring cycle lane through the mapped road width.
+  const green=solid('#518c78'),paint=solid('#dedfd7');
+  const lane=(mat,a,b,d,width,h)=>strip(mat,at(a,-d),at(b,-d),width,h);
+  lane(green,end,-401,2.86,1.44,-.079);
+  for(const d of [2.07,3.65]){
+    lane(paint,end,-401,d,.08,-.074);
+    for(let u=-401;u<-389;u+=3)lane(paint,u+1.5,u+3,d,.08,-.074);
+  }
+  for(let u=end+2;u+3<-389;u+=12)lane(paint,u,u+3,7.45,.12,-.074);
   for(const [u,v] of racks){
     for(const delta of [-.44,.44]){
       const w=wall(xy([u+delta,v]),xy([u+delta,v+1]));

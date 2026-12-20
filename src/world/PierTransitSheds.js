@@ -6,7 +6,7 @@ import { pierPoint as xy } from './PierOne.js';
 import { uprightReflection } from './WaterfrontReflections.js';
 
 const eave=7.55, doorPitch=44*.3048;
-const section=[[0,eave],[.255,8.12],[.255,9.30],[.5,9.79],[.745,9.30],[.745,8.12],[1,eave]];
+const wideSection=[[0,eave],[.255,8.12],[.255,9.30],[.5,9.79],[.745,9.30],[.745,8.12],[1,eave]];
 
 export function pier19Reflections(){
   const from=xy([-729.98,33.43]),to=xy([-722.11,264.63]);
@@ -29,13 +29,15 @@ function tile(url,x,y){
   return map;
 }
 
+function wallSurface(w,base,map){
+  const mat=base.clone();
+  mat.map=mat.emissiveMap=map;
+  mat.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
+  return mat;
+}
+
 function freightSide(w,m,south,enlargedBays){
-  const surface=(base,map)=>{
-    const mat=base.clone();
-    mat.map=mat.emissiveMap=map;
-    mat.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
-    return mat;
-  };
+  const surface=(base,map)=>wallSurface(w,base,map);
   const cast=surface(m.cast,m.concreteMap),door=surface(m.door,m.doorMap),plate=surface(m.plate,m.plateMap);
   // Both elevations use the same stations measured back from the bay end.
   const patch=surface(m.patch,m.concreteMap);
@@ -79,9 +81,8 @@ function freightSide(w,m,south,enlargedBays){
 
 // Roof fractions run from the south eaves to the north eaves. The same
 // section closes the gabled bay end and both sides of the continuous monitor.
-function shedRoof(batch,wall,shed,m,nearCorners){
+function shedRoof(batch,wall,far,m,nearCorners,section=wideSection){
   const near=wall(...nearCorners.map(xy));
-  const far=wall(xy(shed[2]),xy(shed[3]));
   const pt=(end,t,y)=>end.point(t*end.length,y,0);
   for(let i=1;i<section.length;i++){
     const [a,lo]=section[i-1],[b,hi]=section[i];
@@ -92,21 +93,24 @@ function shedRoof(batch,wall,shed,m,nearCorners){
       w.panel(m.glass,0,w.length,bottom,top);
       const n=Math.round(w.length/1.15);
       for(let j=0;j<n;j++){
-        const x=j*w.length/n;w.panel(m.steel,x,x+.045,bottom,top,.045*face);
+        const x=j*w.length/n;
+        if(m.monitorFrame && j%4===0)w.panel(m.monitorFrame,x,x+.15,bottom,top,.11*face);
+        else w.panel(m.steel,x,x+.045,bottom,top,.045*face);
       }
       for(const y of [bottom,top-.1])w.box(m.cap,0,w.length,y,y+.1,-.08,.08);
       continue;
     }
-    batch.quad(m.roof,start,finish,pt(far,b,hi),pt(near,b,hi));
-    batch.quad(m.cast,pt(far,a,eave),pt(far,b,eave),pt(far,b,hi),pt(far,a,lo));
+    batch.quad(m.slopes?.[i] ?? m.roof,start,finish,pt(far,b,hi),pt(near,b,hi));
+    batch.quad(m.endWall ?? m.cast,pt(far,a,eave),pt(far,b,eave),pt(far,b,hi),pt(far,a,lo));
     batch.quad(m.cast,pt(near,a,eave),pt(near,b,eave),pt(near,b,hi),pt(near,a,lo));
   }
-  far.box(m.cast,0,far.length,.052,eave,-.24,0);
+  far.box(m.endWall ?? m.cast,0,far.length,.052,eave,-.24,0);
   const mid=far.length/2;
   far.box(m.jamb,mid-3.0,mid+3.0,.055,5.95,0,.06);
   far.panel(m.endDoor,mid-2.89,mid+2.89,.10,5.84,.065);
   // Six cast piers rise just above the gabled parapet (district survey, section 7).
-  for(const [t,h] of [[.012,eave],[.135,7.85],[.255,9.30],[.745,9.30],[.865,7.85],[.988,eave]]){
+  const shoulder=section[2][0];
+  for(const [t,h] of [[.012,eave],[.135,7.85],[shoulder,9.30],[1-shoulder,9.30],[.865,7.85],[.988,eave]]){
     const x=t*far.length;
     far.box(m.cap,x-.23,x+.23,.08,h+.15,-.08,.16);
     batch.triangle(m.cap,far.point(x-.23,h+.15,.16),far.point(x+.23,h+.15,.16),far.point(x,h+.44,.16));
@@ -163,6 +167,132 @@ function shedMaterials(solid){
   return m;
 }
 
+// Pier 9, OSM way 25478417 behind the street bulkhead. Preserve the
+// angled south shoulder and the step out to the short north wing.
+export const pier9Ring=[[-450.96,17.24],[-405.83,16.79],[-410.26,27.19],
+  [-410.12,31.68],[-407.39,260.46],[-442.37,259.72],[-446.10,55.63],
+  [-444.76,43.68],[-450.86,43.75]];
+
+// Open the concrete at the windows rather than stacking near-coplanar
+// overlays, which break up at the distance of the public fishing pier.
+function pier9Elevation(w,m,south){
+  const cast=wallSurface(w,m.cast,m.concreteMap),shutter=wallSurface(w,m.door,m.doorMap);
+  const count=Math.round(w.length/doorPitch),pitch=w.length/count;
+  const screened=[0,2,3,6,7,9,11,12,15];
+  for(let j=0;j<count;j++){
+    const start=j*pitch,end=(j+1)*pitch,x=(start+end)/2;
+    const tall=south && (j===0 || j===7);
+    const half=tall?3.16:2.32,head=tall?6.45:4.78;
+    const left=x-half,right=x+half;
+    w.box(cast,start,left,.28,5.22,-.29,0);
+    w.box(cast,right,end,.28,5.22,-.29,0);
+    if(!tall)w.box(cast,left,right,head,5.22,-.29,0);
+    w.box(cast,start,end,6.45,eave,-.29,0);
+    w.box(m.steel,left-.09,right+.09,head-.05,head+.10,-.3,.08);
+    const glazed=south && screened.includes(j);
+    w.panel(glazed?m.glass:shutter,left,right,.28,head,-.26);
+    if(glazed){
+      w.panel(m.steel,x-.055,x+.055,.28,head,-.12);
+      w.panel(m.steel,left,right,head*.63,head*.63+.11,-.11);
+    }
+    const lights=(a,b,n)=>{
+      const span=(b-a)/n;
+      for(let k=0;k<n;k++){
+        const l=a+k*span,r=l+span;
+        w.box(cast,l,l+.22,5.22,6.45,-.29,0);
+        w.box(cast,r-.22,r,5.22,6.45,-.29,0);
+        w.panel(cast,l+.22,r-.22,6.32,6.45);
+        w.panel(m.glass,l+.22,r-.22,5.22,6.32,-.15);
+        w.panel(m.steel,l+.22,r-.22,5.75,5.8,-.025);
+        for(let h=1;h<4;h++){
+          const bar=l+.22+(span-.44)*h/4;
+          w.panel(m.steel,bar-.024,bar+.024,5.22,6.32,-.025);
+        }
+      }
+      w.box(m.cap,a,b,5.14,5.24,-.19,.08);
+      w.box(m.cap,a,b,6.29,6.38,-.19,.08);
+    };
+    if(tall){lights(start,left,2);lights(right,end,2);}
+    else lights(start,end,6);
+  }
+  w.box(m.cap,0,w.length,eave-.20,eave+.04,-.12,.13);
+}
+
+// The Port's district survey (section 7, pp. 135–136) pairs this shed
+// with Pier 19. Widths and roof finishes follow the aerial. Heights and
+// stations of the two taller gates are estimates from the Pier 7 view.
+export function buildPier9Shed(batch,wall,solid){
+  const m=shedMaterials(solid);
+  const ring=pier9Ring.map(xy),edge=(a,b)=>wall(ring[a],ring[b]);
+  m.cast.color.set('#e1d1ba');
+  m.cast.emissive.set('#b39f88');
+  m.glass.color.set('#303d40');
+  m.glass.emissiveIntensity=.19;
+  m.monitorFrame=m.cap;
+  m.cap.emissive.set('#8e897b');
+  m.cap.emissiveIntensity=.32;
+  m.roof=solid('#cbd9ec');
+  m.roof.map=tile(new URL('./textures/pier-19-roof.webp',import.meta.url).href,.095,.042);
+  m.roof.userData.groundTiling=true;
+  const tar=m.roof.clone(),ridge=m.roof.clone();
+  tar.color.set('#52565d');
+  ridge.color.set('#bcc7cb');
+  m.slopes={3:ridge,4:ridge,6:tar};
+  // Project the straight eaves back through the two shoulder vertices.
+  const extend=(i,j,v)=>{
+    const [u0,v0]=pier9Ring[i],[u1,v1]=pier9Ring[j];
+    return [u0+(u1-u0)*(v-v0)/(v1-v0),v];
+  };
+  const near=[extend(2,4,16.86),extend(7,5,17.55)];
+  const far=edge(4,5);
+  m.endWall=wallSurface(far,m.cast,m.concreteMap);
+  m.endDoor=wallSurface(far,m.door,m.doorMap);
+  pier9Elevation(edge(3,4),m,true);
+  pier9Elevation(edge(5,6),m,false);
+  // One 10.8 m glazed monitor above the two differently surfaced aisles.
+  const section=[[0,eave],[.345,8.12],[.345,9.30],[.5,9.79],[.655,9.30],[.655,8.12],[1,eave]];
+  shedRoof(batch,wall,far,m,near,section);
+
+  // The two infill roofs meet the long pitches at the low eaves.
+  batch.floor(m.roof,[xy(near[0]),ring[1],ring[2]],eave);
+  batch.floor(m.roof,[ring[2],ring[3],ring[4]],eave);
+  // The wing and taper meet at just one point. Triangulating them as a
+  // single ring can throw a triangle outside the wall over the water.
+  batch.floor(tar,[xy(near[1]),ring[7],ring[8],ring[0]],eave);
+  batch.floor(tar,[ring[7],ring[5],ring[6]],eave);
+  const wing=wallSurface(edge(8,0),m.cast,m.concreteMap);
+  for(const [a,b] of [[1,2],[2,3],[6,7],[7,8],[8,0]]){
+    const w=edge(a,b);
+    w.box(a===7?m.endWall:wing,0,w.length,.05,eave,-.28,0);
+    w.box(m.cap,0,w.length,eave-.2,eave+.04,-.12,.13);
+    for(let x=.75;x+1.68<w.length-.25;x+=2.24){
+      w.panel(m.glass,x,x+1.68,5.27,6.32,.04);
+      w.panel(m.steel,x+.81,x+.87,5.27,6.32,.07);
+    }
+  }
+  // Close the back of the existing street wings on their own skew.
+  const back=wall(xy([-454.34,17.84]),xy([-405.67,16.79]));
+  back.box(m.cast,0,back.length,.04,8.61,-.15,.01);
+
+  // Dark rectangular banks follow the south pitch with a break near the end.
+  const start=wall(...near.map(xy));
+  const roofPoint=(t,d)=>{
+    const y=9.30+.49*(t-.345)/.155+.075;
+    const a=start.point(t*start.length,y,0),b=far.point(t*far.length,y,0);
+    return a.map((v,i)=>v+(b[i]-v)*d/243);
+  };
+  for(const [lo,hi] of [[26,212],[217,228]]){
+    for(let d=lo;d<hi;d+=1.9){
+      const stop=Math.min(d+1.81,hi);
+      for(const t of [.364,.417])
+        batch.quad(m.glass,roofPoint(t,d),roofPoint(t,stop),roofPoint(t+.05,stop),roofPoint(t+.05,d));
+    }
+  }
+  const mid=far.length/2;
+  far.box(m.cap,mid-.46,mid+.46,9.56,10.13,-.24,.15);
+  far.box(m.steel,mid-.05,mid+.05,10.12,14.6,-.11,-.01);
+}
+
 export function buildPier19Shed(batch,wall,shed,solid,roads){
   const m=shedMaterials(solid);
   m.roof=solid('#f0ece2');
@@ -170,7 +300,7 @@ export function buildPier19Shed(batch,wall,shed,solid,roads){
   m.roof.userData.groundTiling=true;
   freightSide(wall(xy(shed[1]),xy(shed[2])),m,true,[4,6,10]);
   freightSide(wall(xy(shed[3]),xy(shed[4])),m,false,[]);
-  shedRoof(batch,wall,shed,m,[[-730.34,23.05],[-765.80,23.24]]);
+  shedRoof(batch,wall,wall(xy(shed[2]),xy(shed[3])),m,[[-730.34,23.05],[-765.80,23.24]]);
   apron(batch,wall,shed,m,roads,rim19,shed.slice(0,5).reverse());
 }
 
@@ -198,6 +328,6 @@ export function buildPier23Shed(batch,wall,shed,solid){
   m.roof.userData.groundTiling=true;
   freightSide(wall(xy(shed[1]),xy(shed[2])),m,true,[3,6,10]);
   freightSide(wall(xy(shed[3]),xy(shed[4])),m,false,[4,7,10,13]);
-  shedRoof(batch,wall,shed,m,near);
+  shedRoof(batch,wall,wall(xy(shed[2]),xy(shed[3])),m,near);
   apron(batch,wall,shed,m,solid('#adab9e'),rim23,shed.slice(1,9).reverse());
 }

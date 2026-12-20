@@ -1,6 +1,7 @@
 // Pier 7 in local metres. © OpenStreetMap contributors, pier 23605169, path 91913156
 // and bench survey nodes. Railing, deck and fittings follow Mike Peel’s 2015 photographs.
 import * as THREE from 'three';
+import { buildPier9Shed, pier9Ring } from './PierTransitSheds.js';
 import { uprightReflection } from './WaterfrontReflections.js';
 import { pierCoordinates, pierPoint as xy } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
@@ -277,75 +278,25 @@ export function pierSevenReflectors(){
     .map(([a,b])=>uprightReflection(xy(a),xy(b),-.40,.08,'#5f4e42'));
 }
 
-function pierNineRing(buildings,project){
-  const shed=buildings.find(b=>b.n==='Pier 9' && !b.part);
-  return shed ? shed.p.slice(0,-1).map(project) : [];
-}
-
-export function pierNineReflectors(buildings,project){
-  const ring=pierNineRing(buildings,project),faces=[];
-  // Water-facing side and the end wall seen past the Pier 7 rail.
-  if(ring.length<5)return faces;
-  for(const i of [2,3]){
+export function pierNineReflectors(){
+  const ring=pier9Ring.map(xy),faces=[];
+  for(const i of [3,4]){
     const a=ring[i],b=ring[i+1];
-    for(const [lo,hi,color] of [[-2.2,-.54,'#414746'],[-.54,.30,'#554c40'],[.30,5.49,'#999d96'],
-      [5.49,6.32,i===2?'#667375':'#999d96'],[6.32,7.95,'#999d96']]){
+    for(const [lo,hi,color] of [[-2.2,-.54,'#414746'],[-.54,.30,'#554c40'],[.30,5.22,'#999d96'],
+      [5.22,6.37,i===3?'#667375':'#999d96'],[6.37,7.55,'#999d96']]){
       faces.push(uprightReflection(a,b,lo,hi,color));
     }
   }
   return faces;
 }
 
-// Mike Peel's view across the slip shows tall freight bays interspersed with
-// smaller dark doors and pale shutters. Exact sections and spacing are estimates.
-function loadingElevation(w, m) {
-  const head = 7.95;
-  let start = 0;
-  const tallOpenings = [];
-  for (let bay = 0, left = 5; left + 6 < w.length; bay++, left += 15.6) {
-    const tall = bay % 4 === 0;
-    const right = left + (tall ? 5.7 : 4.3), top = tall ? 5.96 : 4.07;
-    if (tall) tallOpenings.push([left,right]);
-    w.box(m.shell,start,left,.2,head,-.42,0);
-    w.box(m.shell,left,right,top,head,-.42,0);
-    w.box(m.sill,left-.12,right+.12,top,top+.12,-.04,.12);
-    w.box(m.frame,left,left+.085,.28,top,-.38,-.035);
-    w.box(m.frame,right-.085,right,.28,top,-.38,-.035);
-    if (bay % 3 === 1) {
-      w.panel(m.shutter,left+.075,right-.075,.28,top,-.35);
-      for (let y=.48; y<top-.12; y+=.22)
-        w.panel(m.sill,left+.075,right-.075,y,y+.025,-.33);
-    } else {
-      w.panel(m.door,left+.075,right-.075,.28,top,-.52);
-      w.box(m.frame,left+.075,right-.075,top*.59,top*.59+.10,-.5,-.43);
-      const mid=(left+right)/2;
-      w.box(m.frame,mid-.044,mid+.044,.28,top,-.5,-.43);
-    }
-    start = right;
-  }
-  w.box(m.shell,start,w.length,.2,head,-.42,0);
-  return tallOpenings;
-}
-
-function pierNine(batch,wall,solid,buildings,project){
-  const ring=pierNineRing(buildings,project);
-  if(!ring.length)return;
-  // The street bulkhead occupies the front ten metres of the mapped shed.
-  ring[0]=xy([-450.96,17.24]);
-  ring[1]=xy([-405.83,16.79]);
-  const shell=solid('#d9d2bc'),sash=solid('#566268'),roof=solid('#99988d'),door=solid('#606660');
-  shell.emissive.set('#bbb5a1');shell.emissiveIntensity=.48;
+function pierNine(batch,wall,solid){
+  const ring=pier9Ring.map(xy);
+  buildPier9Shed(batch,wall,solid);
   const waterline=solid('#665b4c'),underdock=solid('#494b45');
-  const loading={ shell:solid('#e5d5be'), door:solid('#353e40'), shutter:solid('#a69e91'),
-    frame:solid('#525955'), sill:solid('#918b7a') };
-  loading.shell.emissive.set('#c3ac8e');loading.shell.emissiveIntensity=.65;
   const pile=solid('#84644e'), wetPile=solid('#514943');
-  batch.floor(roof,ring,7.95);
-  for(let i=0;i<ring.length;i++){
+  for(let i=1;i<ring.length;i++){
     const w=wall(ring[i],ring[(i+1)%ring.length]),len=w.length;
-    const facesPierSeven = i === 2;
-    const tallOpenings = facesPierSeven ? loadingElevation(w,loading) : [];
-    if (!facesPierSeven) w.box(shell,0,len,.2,7.95,-.15,0);
     w.box(waterline,0,len,-.54,.3,-1.8,1.8);
     // Shadow beneath the apron shows between the outside row of timber piles.
     w.box(waterline,0,len,-1.23,-.52,-1.8,1.14);
@@ -354,7 +305,7 @@ function pierNine(batch,wall,solid,buildings,project){
       const [x,,z]=w.point(u,0,1.42);
       turned(batch,waterline,x,z,[[-2.8,.19],[.2,.19]],8);
     }
-    if (facesPierSeven) {
+    if (i===3) {
       // Paired timber fenders rise above the outer apron, in front of the
       // smaller supporting piles. Darker wet feet carry down to the water.
       for (let u=23; u+1<len; u+=46) {
@@ -365,18 +316,6 @@ function pierNine(batch,wall,solid,buildings,project){
         }
       }
     }
-    if(len<85)continue;
-    w.box(shell,4,len-4,7.94,9.05,-4.7,-4);
-    w.box(roof,3.7,len-3.7,9.04,9.24,-7.8,-3.75);
-    for(let u=2;u+2.65<len;u+=3.12){
-      // The taller loading doors interrupt the ribbon of clerestory lights.
-      if(!tallOpenings.some(([left,right]) => u < right && u+2.65 > left)) {
-        w.panel(sash,u,u+2.65,5.49,6.32,.055);
-        w.box(shell,u+1.25,u+1.34,5.49,6.32,.056,.076);
-      }
-      if(u+3>=4 && u+5<=len-4) w.panel(sash,u+3,u+5,8.08,8.72,-3.98);
-    }
-    if (!facesPierSeven) for(let u=7;u+4<len;u+=18)w.box(door,u,u+3.9,.3,3.68,0,.07);
   }
 }
 
@@ -540,5 +479,5 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
     (b,w)=>parkBench(b,w,benchFinish,true));
   const baskets=[[-254.27,53.39],[-254.31,99.59],[-254.33,191.99],[-254.32,238.19]];
   instanceFixture(parent,'Pier 7 rail baskets',baskets.map(p=>placement(xy(p))),b=>railBasket(b,m));
-  pierNine(batch,wall,solid,buildings,project);
+  pierNine(batch,wall,solid);
 }

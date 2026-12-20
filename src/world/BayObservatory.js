@@ -27,9 +27,9 @@ const northShed=[[-655.22,23.69],[-611.97,23.01],...pier17EndCorners];
 // Only remove the coarse land cells east of the pier bulkheads. The water
 // surface and the individual pile-supported aprons render at their own grades.
 const u=([x,,z])=>pierCoordinates(x,z)[0], v=([x,,z])=>pierCoordinates(x,z)[1];
-// Include the south slip under the Pier 9 shed. Stopping at the Pier 15 apron
+// Include both slips around Pier 9. Stopping under the transit shed
 // leaves triangular pieces of hillside across the water beside the shed.
-export const lagoonTerrainCut=[p=>u(p)+659,p=>-434-u(p),p=>v(p)-21,p=>282-v(p)];
+export const lagoonTerrainCut=[p=>u(p)+659,p=>-365-u(p),p=>v(p)-21,p=>282-v(p)];
 export const northHead=[[-597.79,264.82],[-604.52,264.99],[-657.87,266.05],
   [-657.96,261.59],[-651.40,261.48],[-621.69,261.01],[-621.73,255.33],
   [-608.20,255.12],[-604.73,256.22],[-597.91,256.08]];
