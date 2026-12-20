@@ -1,3 +1,4 @@
+import { plazaJunction, crossesFork } from './PlazaApproach.js';
 import { CIRCLE } from './MacArthurGreen.js';
 import { boulevardSection } from './SaintPauls.js';
 import { arenaHalfWidth, brambletonSection } from './BrambletonStreet.js';
@@ -234,7 +235,8 @@ export function boulevards(plan, plaza) {
     }
     const mid = at(length / 2, 0);
     const junctions = streets.filter((r) => r.road.name !== road.name && near(r, ...mid, length / 2 + road.width));
-    mark(seg, junctions, white, yellow);
+    // The two forks share one paved intersection at the plaza.
+    if (!plazaJunction(road.id, ...mid)) mark(seg, junctions, white, yellow);
     if (westCharlotte) continue;
     // Pave the outer verge. BoushStreet follows both carriageways to lay the median.
     if (boush) {
@@ -289,6 +291,7 @@ export function boulevards(plan, plaza) {
   }
   const avenue = roads.filter(({ road }) => road.name === 'West Brambleton Avenue' || road.name === 'East Brambleton Avenue');
   const splitCrossings = new Set([
+    1324737886, 1478676484, 1478676485, 1492972451, 1492972452, // Scope Plaza
     392769141, 392769221, 1492978517, 1492978519, 1492978520, // Boush
     625191256, 392769150, 1492978521, 1492978522, 1492978523, // Granby
   ]);
@@ -302,7 +305,8 @@ export function boulevards(plan, plaza) {
       const n = Math.ceil(length / 0.2);
       let start = 0, asphalt;
       for (let i = 0; i <= n; i++) {
-        const onRoad = i < n && local.some((r) => near(r, ...at((i + 0.5) * length / n, 0), 0));
+        const sample = at((i + 0.5) * length / n, 0);
+        const onRoad = i < n && (crossesFork(road.id, ...sample) || local.some((r) => near(r, ...sample, 0)));
         if (i && (onRoad !== asphalt || i === n)) {
           const run = [at(start, 0), at(i * length / n, 0)];
           if (asphalt) bars.stripes(run, road.width);

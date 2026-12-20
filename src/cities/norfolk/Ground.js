@@ -9,6 +9,7 @@ import { brambletonStreet } from './BrambletonStreet.js';
 import { granbyStreet } from './GranbyStreet.js';
 import { boushStreet } from './BoushStreet.js';
 import { GREEN, greenPaths, greenStreets } from './MacArthurGreen.js';
+import { plazaApproach, plazaFork } from './PlazaApproach.js';
 import { boulevards } from './Boulevards.js';
 import { Shadows } from './Shadows.js';
 import { Flat, Massing } from './geometry.js';
@@ -281,7 +282,7 @@ export class Ground {
     const kerbs = new Flat();
     const roadway = new Flat();
     for (const r of plan.roads) {
-      if (paveApproach(r, kerbs, roadway)) continue;
+      if (plazaFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
       // (A driveway or a car park's aisle has no kerb of its own.)
       if (r.kind !== 'service') kerbs.ribbon(r.pts, r.width + 0.56);
       roadway.ribbon(r.pts, r.width);
@@ -289,6 +290,7 @@ export class Ground {
     const avenues = boulevards(plan, PLAZA);
     brambletonGround(plan, avenues.grass, avenues.walks);
     charlottePaving(avenues);
+    const tracks = plazaApproach(avenues, kerbs, roadway, mass);
     greenPaving(avenues);
     const paths = greenPaths(plan.paths, avenues);
     greenStreets(avenues, kerbs, roadway, mass);
@@ -311,6 +313,8 @@ export class Ground {
     this._lay(roadway, surface.asphalt(), 'streets');
     this._lay(avenues.yellow, surface.yellow(), 'Dividing lines');
     this._lay(avenues.white, surface.paint(), 'Lane lines');
+    this._lay(tracks.bed, surface.granbyPavers(), 'Charlotte track paving', 1.92);
+    this._lay(tracks.grooves, surface.asphalt(), 'Charlotte rail grooves');
     this._lay(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25);
     this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3);
     this._lay(new AvenueSlabs(avenues.brambleton.runs), surface.avenuePaving(), 'Brambleton paving');
@@ -326,6 +330,7 @@ export class Ground {
   _buildings(shadows, mass) {
     const granby = new Granby(mass);
     const streetBrick = new Parts();
+    const towerPanes = new Massing();
     const brambleton = new Brambleton(mass);
     const pick = (list, id) => list[(Math.imul(id, 2654435761) >>> 0) % list.length];
     const T = surface.TONES;
@@ -351,7 +356,7 @@ export class Ground {
           if (length > 4) shadows.pad((x + u) / 2, STREET, (z + v) / 2, length, 0.16, Math.atan2(z - v, u - x), 2.5);
         }
       }
-      if (street || brambleton.add(b) || addSkyline(mass, b)) continue;
+      if (street || brambleton.add(b) || addSkyline(mass, b, towerPanes)) continue;
       const tones = b.use === 'parking' ? T.parking : ['school', 'university', 'church', 'fire_station'].includes(b.kind) || b.use === 'post_office' ? T.civic : (T[b.kind] ?? T.plain);
       // (A roof with nothing under it, a canopy, is its slab alone.)
       const base = b.kind === 'roof' ? Math.max(b.base, b.top - 0.6) : b.base;
@@ -392,6 +397,14 @@ export class Ground {
       const brick = streetBrick.mesh(surface.streetBrick(), 'Downtown street masonry');
       brick.position.y = STREET;
       this.group.add(brick);
+    }
+    if (!towerPanes.empty) {
+      const panes = new THREE.Mesh(towerPanes.geometry(), surface.towerGlass());
+      panes.name = '440 Monticello glazing';
+      panes.receiveShadow = true;
+      panes.position.y = STREET;
+      this._towerGlass = panes;
+      this.group.add(panes);
     }
     const shops = granby.build(STREET);
     this._shopGlass = shops.glass;
@@ -518,6 +531,7 @@ export class Ground {
     this._probe = capture(this.gardens.surface.position, this.gardens.group);
     this.gardens.surface.material = surface.pool(this._probe.texture);
     this.hall?.reflect(this._probe.texture);
+    if (this._towerGlass) this._towerGlass.material = surface.towerGlass(this._probe.texture);
   }
 
   // ------------------------------------------------------------------ in and out

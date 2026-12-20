@@ -495,6 +495,11 @@ export function entryTimber() {
   return standard({ map: entrySlats, roughness: 0.75, emissiveMap: entrySlats, emissive: '#b9876e' });
 }
 
+// Blue office glass across Charlotte, reflecting the existing plaza probe.
+export const towerGlass = (envMap = null) => phong({
+  vertexColors: true, specular: '#536065', shininess: 86, envMap, combine: THREE.MixOperation, reflectivity: 0.125,
+});
+
 /** Clearer door leaves below the bronze concourse glass, sharing its reflection probe. */
 export const entranceGlass = (envMap = null) => phong({
   color: '#50718a', transparent: true, opacity: 0.41, depthWrite: false,

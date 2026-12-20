@@ -1,0 +1,135 @@
+import { Flat } from './geometry.js';
+import { FRONTAGE } from './materials.js';
+import { medianIsland } from './Median.js';
+
+// At the south end of Scope, the five-lane avenue divides into
+// one-way streets. Pave the four overlapping ways as one junction.
+export const plazaFork = new Set([159589309, 1492972450, 1037142320, 690831571]);
+
+// Stop the lane edges before the track crossing and the two Charlotte turns.
+export function plazaJunction(id, x, z) {
+  return plazaFork.has(id) || (id === 48778211 && x > -107) ||
+    ((id === 794634701 || id === 1585467994) && z < 125) ||
+    ((id === 1078758125 || id === 20613336) && x < -73);
+}
+
+// Stripes continue through the gaps between the mapped carriageways
+// and across the street-running track bed, up to the actual kerbs.
+export function crossesFork(id, x, z) {
+  if (id === 1478676485) return z >= 100.98 || (x >= -101.8 && z < 99);
+  if (id === 1492972451) return x <= -81.65;
+  if (id === 1492972452) return x >= -97.5 && x <= -75.8;
+  return false;
+}
+
+// A low bevel on the street edge. Stop the raised parts either side
+// of the flush crossings, leaving the flat gutter continuous.
+function curb(pts, kerbs, mass) {
+  kerbs.ribbon(pts, 0.68, false);
+  for (let i = 1; i < pts.length; i++) {
+    const [x, z] = pts[i - 1], [u, v] = pts[i];
+    const length = Math.hypot(u - x, v - z);
+    const dx = (v - z) / length, dz = (x - u) / length;
+    const strip = w => [[x + w * dx, z + w * dz], [u + w * dx, v + w * dz],
+      [u - w * dx, v - w * dz], [x - w * dx, z - w * dz]];
+    mass.loft(strip(0.16), strip(0.134), 0, 0.105, FRONTAGE.cornice, { cap: true });
+  }
+}
+
+function monticello({ brick, white, yellow }, kerbs, road, mass) {
+  const west = [[-107.86, 69.42], [-105.2, 78], [-102.6, 90], [-101.55, 99],
+    [-101.72, 101.3], [-102.5, 103.3], [-104.1, 105.1], [-106.94, 106.2]];
+  const east = [[-90.68, 65.86], [-88.52, 74], [-84.51, 87], [-81.22, 98.4],
+    [-80.17, 100.74], [-78.65, 102.57], [-76.82, 103.69], [-73.37, 104.47]];
+  road.shape([...west, [-107, 111.18], [-103, 112.6], [-100.51, 114.1],
+    [-98.68, 117], [-97.35, 126], [-76, 125.25], [-75.6, 123.31],
+    [-74.2, 121.42], [-71.1, 120.02], [-68, 120], [-68, 104.47], ...east.slice().reverse()]);
+  kerbs.ribbon(west, 0.66, false);
+  kerbs.ribbon(east, 0.66, false);
+  curb(west.slice(0, 3), kerbs, mass);
+  curb(east.slice(0, 3), kerbs, mass);
+  brick.shape([[-94.39, 45.44], [-88.7, 42], [-83.2, 68], [-76.2, 95.9],
+    [-69.4, 95.9], [-69.4, 104.47], ...east.slice().reverse()]);
+  brick.shape([[-76, 125.25], [-73.8, 121.7], [-70.2, 119.62], [12, 120.6],
+    [12, 125], [-67.04, 125.07], [-67.5, 163.91], [-74.12, 164], [-74.7, 133]]);
+  curb([[-75.1, 128], [-74.85, 134.6], [-74.54, 163.9]], kerbs, mass);
+
+  // The turning pocket tapers out before the zebra crossing.
+  white.ribbon([[-107.55, 69.35], [-104.88, 78], [-102.26, 90], [-101.7, 95]], 0.14, false);
+  white.ribbon([[-90.99, 65.93], [-88.84, 74], [-84.83, 87], [-82.73, 94.5]], 0.14, false);
+  for (const [x, z, end] of [[-104.42, 68.71, -98.44], [-94.11, 66.57, -86.58]]) {
+    for (let t = 1; t < 26; t += 9) {
+      const at = d => [x + (end - x) * d / 27, z + d];
+      white.ribbon([at(t), at(t + 3)], 0.16, false);
+    }
+  }
+  yellow.ribbon([[-101, 68], [-96.44, 83.4], [-94.62, 95]], 0.14, false);
+  yellow.ribbon([[-97.55, 67.28], [-95.84, 83.4], [-90.48, 94.68]], 0.14, false);
+  white.ribbon([[-101.28, 95.6], [-94.69, 95.08]], 0.37, false);
+  white.ribbon([[-80.5, 127.9], [-75.94, 127.62]], 0.37, false);
+  white.ribbon([[-69.95, 104.96], [-68.38, 111.34]], 0.37, false);
+  const nose = [[-96.12, 83.4], [-91.28, 93.73], [-91.32, 94.12], [-91.7, 94.35],
+    [-93.51, 94.48], [-94, 94.22]];
+  mass.block(nose, { top: 0.104, tone: FRONTAGE.cornice, roof: FRONTAGE.roofs[2], edges: false });
+}
+
+// Continue the two pairs of running rails from monticelloMedian.
+// Ease the spacing down through the turn to fit between the walk
+// and the eastbound lane. The entire brick track bed stays at grade.
+function tide(rails) {
+  const bed = new Flat(), grooves = new Flat();
+  const curve = (side, offset) => {
+    const pts = [];
+    for (let i = 0; i <= 32; i++) {
+      const angle = i * Math.PI / 64;
+      const radius = 23.4 + side * (1.95 - 0.39 * Math.sin(angle) ** 2) + offset;
+      pts.push([-109.8 + radius * Math.cos(angle), 127.5 - radius * Math.sin(angle)]);
+    }
+    pts.push([-160.5, 104.1 - side * 1.56 - offset]);
+    return pts;
+  };
+  bed.ribbon(curve(0, 0), 0.81, false);
+  for (const side of [-1, 1]) {
+    bed.ribbon(curve(side, 0), 3.12, false);
+    for (const offset of [-0.72, 0.72]) {
+      const line = curve(side, offset);
+      grooves.ribbon(line, 0.21, false);
+      rails.ribbon(line, 0.072, false);
+    }
+  }
+  return { bed, grooves };
+}
+
+export function plazaApproach(avenues, kerbs, road, mass) {
+  monticello(avenues, kerbs, road, mass);
+  // Follow the two carriageways independently. The varying gap
+  // between them opens up for two short crossovers by the lobby.
+  const north = [[-73.37, 108.22], [-68.53, 108.16], [-31.98, 108.06], [-11.72, 108.11], [6.13, 108.08], [74.62, 108.29]];
+  const south = [[-71.31, 116.34], [-11.89, 116.84], [5.49, 117], [18.62, 117.09], [74.69, 116.81]];
+  function level(line, x) {
+    const i = line.findIndex(([u]) => u > x);
+    const [l, a] = line[i - 1], [r, b] = line[i];
+    return a + (x - l) * (b - a) / (r - l);
+  }
+  const section = (x, scale) => {
+    const a = level(north, x), b = level(south, x);
+    const mid = (a + b) / 2, half = (b - a - 7.5) / 2 * scale;
+    return [[x, mid - half], [x, mid + half]];
+  };
+  for (const [l, r] of [[-68, -15.6], [-8, 2.25], [9.5, 71]]) {
+    medianIsland(l, r, section, avenues.grass, kerbs, mass);
+  }
+  for (const [l, r] of [[-77, -68], [-15.6, -8], [2.25, 9.5], [71, 83]]) {
+    road.ribbon([[l, 112.5], [r, 112.5]], 3.4, false);
+  }
+  const rim = north.map(([x, z]) => [x, z - 3.9]);
+  rim[0][0] = -70;
+  rim[rim.length - 1][0] = 71;
+  curb(rim, kerbs, mass);
+  avenues.brick.shape([[-71, 102.2], [71, 102.2], ...rim.slice().reverse()]);
+  curb([[-67, 120.27], [-23.5, 120.65]], kerbs, mass);
+  // The south sidewalk widens over the gutter east of the drive.
+  // Leave its narrow section flush until the sidewalk bends away.
+  curb([[68.4, 120.73], [71, 120.73]], kerbs, mass);
+  return tide(avenues.bars);
+}
