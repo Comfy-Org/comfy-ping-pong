@@ -309,10 +309,18 @@ export function addParkedScooters(parent,colliders,environment) {
       colliders.push({name:'Parked scooter',minX:bounds.min.x,maxX:bounds.max.x,
         minZ:bounds.min.z,maxZ:bounds.max.z,top:station>.1 ? 1.20 : .29});
     }
-    for (const axle of [frontAxle,rearAxle]) {
-      const p=new THREE.Vector3(axle,0,0).applyMatrix4(batch.transform);
-      contacts.push([p.x,p.z,.10,.076]);
+    // Keep the granite joints visible beneath the low deck. Use the same
+    // local stations as the wheel and stand geometry, including the yaw.
+    function shade(station,offset,rx,rz) {
+      const p=new THREE.Vector3(station,0,offset).applyMatrix4(batch.transform);
+      contacts.push([p.x,p.z,rx,rz]);
     }
+    for (const axle of [frontAxle,rearAxle]) {
+      shade(axle,0,.14,.13);
+      shade(axle,0,.058,.05);
+    }
+    for (const side of [-1,1]) shade(.057,.08*side,.055,.05);
+    for (let i=-2;i<=2;i++) shade(i*.14,0,.18,.18);
   }
   curbLeaves(batch);
   const group=batch.finish('Spear curb scooters',environment);

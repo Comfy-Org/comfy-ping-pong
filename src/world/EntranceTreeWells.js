@@ -98,10 +98,10 @@ export function entranceTreeWells(sites,environment) {
   const material=new THREE.MeshStandardMaterial({map,roughnessMap:surface,metalnessMap:surface,
     roughness:1,metalness:1,envMap:environment,envMapIntensity:.64});
   // A low raised ring catches light at the inner ends of the stone setts.
-  // Section heights are estimates. The bottom stays above the sidewalk mesh.
+  // Section heights are estimates. The outer bevel returns to the sidewalk at -3 mm.
   const profile=[[.001,-.006],[.327,-.006],[.35,-.001],[.36,.000],
     [.628,-.004],[.639,-.003],[.645,.009],[.651,.013],[.661,.012],
-    [.667,.004],[.674,0],[.849,0],[.86,0]];
+    [.667,.004],[.674,0],[.849,0],[.859,-.002],[.86,-.012]];
   const points=[],uv=[],indices=[],segments=96;
   for(const [row,[r,h]] of profile.entries()){
     for(let j=0;j<=segments;j++){
