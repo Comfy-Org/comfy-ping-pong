@@ -4,6 +4,7 @@ import { piazzaPoint } from './RinconPiazza.js';
 // return 548762878 meet Herb Caen Way at both ends. Widths and rise are estimated.
 import * as THREE from 'three';
 
+import { meetPromenade, parkPaving, walkSection } from './RinconPaving.js';
 import { buildCupidsSpan } from './CupidsSpan.js';
 
 const ARC = [[55.4,-181.6],[59.1,-175.1],[64,-169.8],[74.8,-160.9],[89.1,-150.4],
@@ -45,11 +46,11 @@ export function allowParkWalk(extend) {
 }
 
 // One small repeat tile per surface. Mipmaps smooth the fine grains at walking distance.
-function groundGrain(material, base, seed) {
+function groundGrain(material, base, seed, contrast=34) {
   const size=128, data=new Uint8Array(size*size*4);
   for(let i=0;i<data.length;i+=4) {
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-    const value=(seed/4294967296-.5)*34;
+    const value=(seed/4294967296-.5)*contrast;
     for(let c=0;c<3;c++) data[i+c]=base[c]+value;
     data[i+3]=255;
   }
@@ -60,6 +61,7 @@ function groundGrain(material, base, seed) {
   map.minFilter=THREE.LinearMipmapLinearFilter;
   map.magFilter=THREE.LinearFilter;
   map.repeat.setScalar(.8);
+  map.anisotropy=4;
   map.needsUpdate=true;
   material.map=map;
   material.userData.groundTiling=true;
@@ -67,14 +69,75 @@ function groundGrain(material, base, seed) {
 
 export function buildRinconPark(parent,batch,ground,materials) {
   const {stone,gravel,lawn,concrete}=materials;
-  groundGrain(gravel,[163,161,148],9105);
+  groundGrain(gravel,[158,157,146],9105,74);
   groundGrain(lawn,[121,143,77],405);
-  for(const path of [SOUTH_PROMENADE,RESTAURANT_WALK,BAY_WALK])ground.strip(concrete,path,4.9,.052);
+  const paving=parkPaving(batch,ground,stone);
+  const cast=gravel.clone();
+  groundGrain(cast,[158,158,155],2136,22);
+  materials.straw.emissive.set('#80623b');
+  const arc=walkSection(ARC,1.42).slice(0,-2);
+  const back=walkSection(RETURN,1.33).slice(2);
+  const spur=meetPromenade(PARK_TO_BAY,SOUTH_PROMENADE[2],2.45);
+  const descent=spur.rows.slice(2);
+  const grade=(x,z)=>pathHeight(x,z)+.033;
+  paving.pave(arc,gravel,grade,1.84,{start:1,city:.48,lawn:.108,scored:false});
+  // Flatten the full width at the return, including the higher uphill
+  // corner. The tangent is perpendicular to the last section's cut line.
+  const [tx,tz]=RETURN.at(-1),[px,pz]=RETURN.at(-2);
+  const run=Math.hypot(px-tx,pz-tz);
+  const returnGrade=(x,z)=>{
+    const distance=((x-tx)*(px-tx)+(z-tz)*(pz-tz))/run;
+    const blend=THREE.MathUtils.clamp(distance/4.8,0,1);
+    return .052+(grade(x,z)-.052)*blend;
+  };
+  paving.pave(back,cast,returnGrade,1.84,{end:3.8});
+  for(const path of [SOUTH_PROMENADE,BAY_WALK])ground.strip(concrete,path,4.9,.052);
+  // Round only the landscaped frontage. Preserve the square turn into
+  // the restaurant court and the clear access to the EPIC entrance.
+  const approach=walkSection(RESTAURANT_WALK.slice(0,-1),1.4);
+  paving.pave(approach,cast,()=>.053,2.45,{start:4,end:4,lawn:.42,city:.31});
+  ground.strip(concrete,RESTAURANT_WALK.slice(-2),4.9,.052);
   ground.strip(concrete,EPIC_ENTRY,3.8,.051);
   // Descend from the sculpture landing to the flat waterside promenade.
-  const spurHeight=(x,z)=>.05+.65*Math.min(1,Math.max(0,(193.6-x)/23.5));
-  ground.strip(concrete,PARK_TO_BAY,3.9,spurHeight);
-  for(const [x,z] of [PARK_TO_BAY[1],PIAZZA_JUNCTION,BAY_WALK.at(-1),RESTAURANT_WALK.at(-1)]){
+  const spurHeight=(x,z)=>Math.min(grade(x,z),.052+.027*Math.max(0,spur.remaining(x,z)));
+  paving.pave(descent,cast,spurHeight,1.95,{end:1});
+  // The three cut lines form the perimeter of a single landing. No
+  // coplanar overlapping strips or wedges of grass between their ends.
+  const entry=arc.at(-1),exit=back[0],slope=descent[0];
+  ground.floor(cast,[entry.offset(-1.84),entry.offset(1.84),
+    exit.offset(1.84),exit.offset(-1.84),slope.offset(1.95),slope.offset(-1.95)],grade);
+  // Support the entire coping on a level verge before sloping down
+  // to the park. Close the exposed shoulders where the three paths meet.
+  function verge(rows,half,height,outer,inner){
+    for(const sign of [-1,1]){
+      const rim=half+(sign<0?outer:inner)+.025;
+      const section=row=>{
+        const points=[half-.01,rim,3.9].map(w=>{
+          const [x,z]=row.offset(sign*w);
+          return [x,w>3 ? -.017 : height(x,z)-.014,z];
+        });
+        return points;
+      };
+      let prev=section(rows[0]);
+      for(const row of rows.slice(1)){
+        const next=section(row);
+        for(let j=0;j<2;j++)batch.quad(lawn,prev[j],next[j],next[j+1],prev[j+1]);
+        prev=next;
+      }
+    }
+  }
+  verge(arc,1.84,grade,.48,.108);
+  verge(back,1.84,returnGrade,.18,.18);
+  verge(descent,1.95,spurHeight,.18,.18);
+  const apron=(a,b)=>{
+    const top=([x,z])=>[x,grade(x,z),z],foot=([x,z])=>[x,-.017,z];
+    batch.quad(stone,top(a),top(b),foot(b),foot(a));
+  };
+  apron(entry.offset(1.84),exit.offset(1.84));
+  apron(exit.offset(-1.84),slope.offset(1.95));
+  apron(slope.offset(-1.95),entry.offset(-1.84));
+  paving.finish(parent);
+  for(const [x,z] of [PIAZZA_JUNCTION,BAY_WALK.at(-1),RESTAURANT_WALK.at(-1)]){
     const ring=Array.from({length:12},(_,i)=>[x+2.45*Math.cos(i*Math.PI/6),z+2.45*Math.sin(i*Math.PI/6)]);
     ground.floor(concrete,ring,.054);
   }
@@ -82,11 +145,13 @@ export function buildRinconPark(parent,batch,ground,materials) {
   span.position.set(116.1,1.25,-147.9);
   parent.add(span);
   // Sweep the raised lawn between the two paths, tapering into the promenade.
-  const boundary=[...ARC,...RETURN.slice(1)];
+  // The mound stops at the inner lip. A fan reaching the centreline
+  // would climb through the gravel before it reached the grass verge.
+  const boundary=[...arc,...back].map(row=>row.offset(1.96));
   const center=[115,-158], rings=6;
   const vertex=(p,t)=>{
     const x=center[0]+(p[0]-center[0])*t, z=center[1]+(p[1]-center[1])*t;
-    const rise=Math.min(1,Math.max(0,(1-t)*Math.hypot(p[0]-center[0],p[1]-center[1])-2.3));
+    const rise=Math.min(1,Math.max(0,(1-t)*Math.hypot(p[0]-center[0],p[1]-center[1])));
     return [x,pathHeight(x,z)-.02+2.15*(1-t*t)*rise,z];
   };
   for(let i=0;i<boundary.length;i++){
@@ -95,40 +160,20 @@ export function buildRinconPark(parent,batch,ground,materials) {
       batch.quad(lawn,vertex(a,j/rings),vertex(b,j/rings),vertex(b,(j+1)/rings),vertex(a,(j+1)/rings));
     }
   }
-  // Tawny tufts follow the inside of the gravel arc in the landscape architect's photos.
-  const straw=materials.straw;
-  for(let i=2;i<ARC.length-1;i++) {
-    const [x,z]=ARC[i], [u,v]=ARC[i+1], length=Math.hypot(u-x,v-z);
-    for(let k=0;k<length;k+=.48) {
-      const phase=i*37+k*11, inset=2.7+.7*Math.sin(phase);
-      const bx=x+(u-x)*k/length+(v-z)*inset/length;
-      const bz=z+(v-z)*k/length-(u-x)*inset/length;
-      for(let blade=0;blade<10;blade++) {
-        const angle=blade*2.4+phase, dx=Math.cos(angle), dz=Math.sin(angle);
-        const y=pathHeight(bx,bz)+.06;
-        batch.triangle(straw,[bx+.14*dx-.06*dz,y,bz+.14*dz+.06*dx],
-          [bx+.14*dx+.06*dz,y,bz+.14*dz-.06*dx],
-          [bx+.41*dx,y+.41+.12*Math.cos(angle+phase),bz+.41*dz]);
+  // Keep the tussock bases in the verge, clear of the junctions.
+  for(let i=10;i<=arc.length-5;i++){
+    const a=arc[i-1],b=arc[i];
+    for(let k=0;k<4;k++){
+      const phase=i*37+k*11,inset=2.28+.17*Math.sin(phase);
+      const [x,z]=a.offset(inset),[u,v]=b.offset(inset);
+      const bx=x+(u-x)*k/4,bz=z+(v-z)*k/4;
+      const y=pathHeight(bx,bz)-.012;
+      for(let blade=0;blade<14;blade++){
+        const angle=blade*2.4+phase,dx=Math.cos(angle),dz=Math.sin(angle);
+        batch.triangle(materials.straw,[bx+.13*dx-.048*dz,y,bz+.13*dz+.048*dx],
+          [bx+.13*dx+.048*dz,y,bz+.13*dz-.048*dx],
+          [bx+.40*dx,y+.43+.11*Math.cos(i*.31)+.14*Math.cos(angle+phase),bz+.40*dz]);
       }
     }
-  }
-  // The paths share a paved landing. Cap the cut ends at the three-way junction.
-  const [jx,jz]=RETURN[0];
-  const landing=Array.from({length:16},(_,i)=>{
-    const angle=i*Math.PI/8;
-    return [jx+1.98*Math.cos(angle),jz+1.98*Math.sin(angle)];
-  });
-  ground.floor(concrete,landing,(x,z)=>pathHeight(x,z)+.038);
-  for(const [path,mat] of [[ARC,gravel],[RETURN,concrete]]){
-    for(let i=1;i<path.length;i++){
-      const a=path[i-1],b=path[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
-      for(const side of [-1,1]) {
-        const shoulder=(p,w,y)=>[p[0]+side*w*(b[1]-a[1])/len,y,p[1]-side*w*(b[0]-a[0])/len];
-        batch.quad(lawn,shoulder(a,1.97,pathHeight(...a)),shoulder(b,1.97,pathHeight(...b)),
-          shoulder(b,3.9,-.017),shoulder(a,3.9,-.017));
-      }
-    }
-    ground.strip(stone,path,3.98,(x,z)=>pathHeight(x,z)+.023);
-    ground.strip(mat,path,3.68,(x,z)=>pathHeight(x,z)+.033);
   }
 }
