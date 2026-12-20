@@ -271,12 +271,13 @@ export function boulevards(plan, plaza) {
     if (p.kind !== 'crossing' && p.id !== CIRCLE) walks.ribbon(p.pts, p.width);
   }
   const avenue = roads.filter(({ road }) => road.name === 'West Brambleton Avenue' || road.name === 'East Brambleton Avenue');
+  const boushCrossings = new Set([392769141, 392769221, 1492978517, 1492978519, 1492978520]);
   for (const { road, at, length } of crossings) {
     const pts = [at(0, 0), at(length, 0)];
     const mid = at(length / 2, 0);
-    // A long crossing can have its midpoint on Brambleton's median.
+    // A long crossing can have its midpoint on the median or sidewalk.
     // Split at the actual road edges to keep the islands and ramps clear.
-    if (pts.every(insideBorder) && avenue.some((r) => near(r, ...mid, 12))) {
+    if (pts.every(insideBorder) && (boushCrossings.has(road.id) || avenue.some((r) => near(r, ...mid, 12)))) {
       const local = roads.filter((r) => r.road.kind !== 'service' && near(r, ...mid, length / 2 + 1));
       const n = Math.ceil(length / 0.2);
       let start = 0, asphalt;

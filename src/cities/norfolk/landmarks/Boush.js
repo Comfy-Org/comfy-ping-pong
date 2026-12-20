@@ -1,3 +1,5 @@
+import { taylorWhittle, westOffices } from './WestFreemason.js';
+import { abbey, abbeyNeighbor } from './FreemasonAbbey.js';
 import { curtain, lawBuilding, schoolWing, yorkOffices } from './BoushGateway.js';
 import { FRONTAGE } from '../materials.js';
 import { edgeFrame } from './Frontage.js';
@@ -380,9 +382,11 @@ export function addBoush(mass, b, bricks) {
     case 408722027: tower(mass, bricks, b, false); break;
     case 335844961: yorkGarage(mass, b); break;
     case 407401868: lowRise(mass, bricks, b, true); break;
+    case 407401893: westOffices(mass, bricks, b); break;
+    case 407401900: taylorWhittle(mass, bricks, b); break;
+    case 407401887: abbey(mass, bricks, b); break;
+    case 407401888: abbeyNeighbor(mass, bricks, b); break;
     case 407402047:
-    case 407401888:
-    case 407401887:
     case 408624612: lowRise(mass, bricks, b, false); break;
     default: return false;
   }
