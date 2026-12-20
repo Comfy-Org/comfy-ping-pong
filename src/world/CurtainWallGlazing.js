@@ -4,9 +4,11 @@ import * as THREE from 'three';
 // Nearby reflected buildings use their footprint bounds and roof heights.
 // The floor grid, blinds and ceiling lights stay in the facade's local coordinates.
 export class CurtainWallGlazing {
-  constructor(buildings, { waterLevel, steelSash = false } = {}) {
+  constructor(buildings, { waterLevel, steelSash = false, backingMap } = {}) {
     this.waterLevel = waterLevel;
     this.steelSash = steelSash;
+    this.backingMap = backingMap;
+    if (backingMap) this.backingUVs = [];
     this.buildings = buildings;
     this.positions = [];
     this.cells = [];
@@ -26,11 +28,14 @@ export class CurtainWallGlazing {
 
   // A recessed ribbon or storefront can share the tower material and draw call.
   // Cell coordinates stay continuous across adjacent bays at different depths.
-  addPanel(w, span, heights, {columns, rows, depth = -.34, shadeBank, blindDrop = -1, filter = [1,1,1], interiorGlow = 0, head}) {
+  addPanel(w, span, heights, {columns, rows, depth = -.34, shadeBank, blindDrop = -1, filter = [1,1,1], interiorGlow = 0, head, backingRect}) {
     const start = this.positions.length / 3;
     for (const [i,j] of [[0,0],[1,0],[1,1],[0,1]]) {
       this.positions.push(...w.point(span[i],j && head ? head[i] : heights[j],depth));
       this.cells.push(columns[i],rows[j]);
+      // Optional UV rectangle [left, bottom, right, top] for an interior
+      // display. Ordinary panes in the same batch have no backing.
+      if (this.backingMap) this.backingUVs.push(backingRect?.[2*i] ?? -1, backingRect?.[2*j+1] ?? -1);
       this.shadeBays.push(...(shadeBank ?? [0,0,0]),blindDrop);
       this.glassFinishes.push(...filter,interiorGlow);
       this.normals.push(-w.tz, 0, w.tx);
@@ -57,13 +62,16 @@ export class CurtainWallGlazing {
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(this.cells,2));
     geometry.setAttribute('shadeBank', new THREE.Float32BufferAttribute(this.shadeBays,4));
     geometry.setAttribute('glassFinish', new THREE.Float32BufferAttribute(this.glassFinishes,4));
+    if (this.backingMap) geometry.setAttribute('backingUV', new THREE.Float32BufferAttribute(this.backingUVs,2));
     geometry.setIndex(this.indices);
     const material = new THREE.ShaderMaterial({
       side: THREE.DoubleSide, fog: true,
       defines: { BUILDING_COUNT: this.buildings.length, DAYLIGHT_OPENINGS: this.daylightOpenings.length,
+        ...(this.backingMap ? { BACKING_MAP: 1 } : {}),
         ...(this.steelSash ? { STEEL_SASH: 1 } : {}),
         ...(this.waterLevel == null ? {} : { WATERFRONT: 1 }) },
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+        ...(this.backingMap ? { backingMap: { value: this.backingMap } } : {}),
         waterLevel: { value: this.waterLevel ?? 0 },
         footprint: { value: this.buildings.map(b => new THREE.Vector4(b.min.x,b.min.z,b.max.x,b.max.z)) },
         roofHeight: { value: this.buildings.map(b => b.max.y) },
@@ -86,9 +94,16 @@ varying vec3 face;
 varying vec2 cell;
 varying vec4 cornerShades;
 varying vec4 finishColor;
+#ifdef BACKING_MAP
+attribute vec2 backingUV;
+varying vec2 displayUV;
+#endif
 attribute vec4 shadeBank;
 attribute vec4 glassFinish;
 void main() {
+  #ifdef BACKING_MAP
+  displayUV = backingUV;
+  #endif
   cornerShades = shadeBank;
   finishColor = glassFinish;
   world = (modelMatrix * vec4(position,1.)).xyz;
@@ -102,6 +117,10 @@ void main() {
 const fragment = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
+#ifdef BACKING_MAP
+uniform sampler2D backingMap;
+varying vec2 displayUV;
+#endif
 uniform vec4 footprint[BUILDING_COUNT];
 uniform float roofHeight[BUILDING_COUNT];
 #if DAYLIGHT_OPENINGS > 0
@@ -250,6 +269,11 @@ void main() {
   #endif
   #if DAYLIGHT_OPENINGS > 0
   color+=vec3(.24,.35,.39)*finishColor.rgb*transmittedDaylight(viewRay)*(1.-grazing);
+  #endif
+  #ifdef BACKING_MAP
+  // Retain street reflections over the display, especially at grazing angles.
+  vec4 backing=texture2D(backingMap,displayUV);
+  color=mix(color,backing.rgb,backing.a*step(0.,displayUV.x)*(1.-grazing));
   #endif
   gl_FragColor=vec4(color,1.);
   #include <tonemapping_fragment>
