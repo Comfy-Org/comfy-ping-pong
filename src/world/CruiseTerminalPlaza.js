@@ -7,6 +7,7 @@ import {buildArrivalPlaza,allowArrivalPlaza,arrivalZone} from './CruiseArrivalPl
 import {GroundSunMask} from './GroundSunMask.js';
 import {buildCruiseTerminal, allowTerminalArcade, terminalZone} from './CruiseTerminalFacade.js';
 import {buildOrnamentalBeds} from './OrnamentalBeds.js';
+import {buildCruiseStreet} from './CruiseTerminalStreet.js';
 import plan from './CruisePlazaPlan.json';
 import {pierPoint as xy, pierCoordinates} from './PierOne.js';
 import {allowFootprint} from './WalkableFootprint.js';
@@ -197,23 +198,14 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
   sun.apply(pavement,deckMask);sun.apply(grass,deckMask);sun.apply(soil,bedMask);
   const lowerConcrete=sun.apply(concrete.clone(),lowerMask);
   const stairConcrete=sun.apply(concrete.clone(),deckMask);
-  // Match the Pier 23 carriageway at the southern joint and follow the bend.
-  for(let i=1;i<curb.length;i++){
-    const a=curb[i-1],b=curb[i];
-    const band=(lo,hi)=>[[a[0],a[1]+lo],[b[0],b[1]+lo],[b[0],b[1]+hi],[a[0],a[1]+hi]];
-    fill(band(-48,0),-.09,roads);fill(band(-23,-10.9),-.08,paving);
-    for(const offset of [-15.06,-18.74]){
-      const f=w([a[0],a[1]+offset],[b[0],b[1]+offset]);
-      for(const side of [-.7175,.7175])f.box(iron,0,f.length,-.08,-.055,side-.04,side+.04);
-      beam(batch,iron,f.point(0,5.78,0),f.point(f.length,5.78,0),.02);
-    }
-  }
+  buildCruiseStreet(batch,fill,w,solid,curb,lower.slice(curb.length),cruiseMedianPalms,
+    {roads,paving,concrete,lowerConcrete,grass});
   batch.floor(solid('#71929b'),[[-908,6],[-1240,-1],[-1240,650],[-908,650]].map(xy),-2.2);
   for(let i=0;i<plan.apron.length;i++){
     const edgeWall=w(plan.apron[i],plan.apron[(i+1)%plan.apron.length]);
     edgeWall.box(iron,0,edgeWall.length,-1.92,street-.01,-.12,.12);
   }
-  fill(plan.apron,street-.01,lowerConcrete);fill(entry,street,lowerConcrete);fill(lower,street,lowerConcrete);fill(upper,deck,pavement);
+  fill(plan.apron,street-.01,lowerConcrete);fill(entry,street,lowerConcrete);fill(upper,deck,pavement);
   fill(plan.grass,deck+.014,grass);
   for(const ring of [bed,...raisedBeds]){
     fill(ring,deck+.14,soil);
