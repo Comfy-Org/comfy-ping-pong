@@ -47,6 +47,7 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     if(distance>1.349)return walkY;
     return roadY+(walkY-roadY)*distance/1.35;
   };
+  const capWidth=.29;
   const stations=new Set([start,end,-310]);
   for(const line of [cycle,road,...tracks.slice(0,2)]){
     for(const [x] of line)if(x<start && x>end)stations.add(x);
@@ -54,6 +55,9 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   for(const [c,w] of crossings){
     for(const s of [-1,1])for(const d of [0,1.35])stations.add(c+s*(w+d));
   }
+  // Break the back of the cap where each flare meets level pavement.
+  const [market,half]=crossings[1];
+  for(const sign of [-1,1])stations.add(market+sign*(half+1.35*(1-capWidth/run)));
   const stops=[...stations].sort((a,b)=>b-a);
   const ring=(a,b,lo,hi)=>[[a,lo(a)],[b,lo(b)],[b,hi(b)],[a,hi(a)]];
   const paint=(mat,a,b,lo,hi,y)=>batch.floor(mat,ring(a,b,lo,hi),y);
@@ -87,6 +91,17 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     if(h0>roadY || h1>roadY){
       batch.quad(stone,[a,roadY,edge(a)],[b,roadY,edge(b)],[b,h1,edge(b)],[a,h0,edge(a)]);
       paint(gutter,a,b,edge,x=>edge(x)+.17,roadY+.004);
+      // Stone curb at the Ferry Building. Carry the cap down each flare
+      // to the flush crossing, following the changing grade of the ramp.
+      if(mid>=-450.3 && mid<=-384.7){
+        const cap=(x,z)=>[x,grade(x,z)+.004,z];
+        // Align the quad diagonal with the triangular end of the flare.
+        if(h1===walkY && h0<walkY){
+          batch.quad(stone,cap(b,zb),cap(b,zb-capWidth),cap(a,za-capWidth),cap(a,za));
+        } else {
+          batch.quad(stone,cap(a,za),cap(b,zb),cap(b,zb-capWidth),cap(a,za-capWidth));
+        }
+      }
     }
     if(clearance(mid)<=0)continue;
     // The protected lane shifts behind loading bays and returns to the

@@ -114,7 +114,7 @@ export function arcadePaving(w,floor,firstPier) {
       float aa=clamp(fwidth(joint),.001,.025);
       float score=1.-smoothstep(.003-aa,.003+aa,joint);
       outgoingLight*=mix(vec3(1.),vec3(.58,.66,.73),covered);
-      outgoingLight+=covered*sun*diffuseColor.rgb*vec3(1.6,1.52,1.34);
+      outgoingLight+=covered*sun*diffuseColor.rgb*vec3(.56,.52,.44);
       outgoingLight*=1.-.31*score;
       #include <opaque_fragment>`);
   };
@@ -163,7 +163,7 @@ export function buildNorthArcade(batch,ground,solid,wall,point,rect,parent,floor
     mat.emissive.set(color);mat.emissiveIntensity=intensity;
   }
   const w=wall(point(0,0),point(1,0));
-  ground.floor(arcadePaving(w,floor,ends[0]),rect(ends[0],ends[1],-3,17.24),.049);
+  ground.floor(arcadePaving(w,floor,ends[0]),rect(ends[0],ends[1],8.86,17.24),.049);
   batch.floor(ceiling,rect(ends[0],ends[1],9.35,17.26),4.61);
   const lamps=[];
   for(let j=0;j<18;j++){

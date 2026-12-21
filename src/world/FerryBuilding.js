@@ -27,6 +27,9 @@ const cafeGalleryMin=-5*galleryPostPitch, cafeGalleryMax=2*galleryPostPitch;
 // The central bay has open doors below a continuous transom. Use the same
 // jamb line for the visible framing and the collision strips on either side.
 const bayDoorHalf = 2.75;
+// Estimated from the short elevation seen from Steuart Tower. Both ends
+// open onto the existing paved apron between the front pier and rear jamb.
+const returnStart = .77, returnEnd = 7.07, returnFace = 22.54;
 const portico = {id:'ferry-portico',name:'Ferry Building · West Entrance'};
 const passage = {id:'ferry-passage',name:'Ferry Building · Central Passage'};
 const publicAreas = [
@@ -69,6 +72,12 @@ export function allowFerryBuilding(extend,colliders) {
     for(let u=a;u<b;u+=.7) block(colliders,rectangle(u,Math.min(b,u+.7),56.10,56.25),'bayside glazing');
   }
   for (const u of bays) block(colliders,rectangle(u-.77,u+.77,-1,.77),'portico pier');
+  // Bridge the narrow seams between the apron, portico and north arcade.
+  for (const sign of [-1,1]) {
+    allowFootprint(rectangle(sign*20,sign*27,returnStart+.4,returnEnd-.4),extend,.16);
+    block(colliders,rectangle(sign*21.8,sign*(returnFace+.14),returnEnd,8.9),'portico return');
+  }
+  allowFootprint(rectangle(23.5,27,-5.6,returnEnd-.4),extend,.16);
   // Split the jamb collision along the rotated frame, leaving the centre doors open.
   for (const [a,b] of [[-21.8,-1.12],[1.12,21.8]]) {
     for (let u=a;u<b;u+=.7) block(colliders,rectangle(u,Math.min(b,u+.7),8.88,9.02),'entrance glazing');
@@ -374,49 +383,108 @@ function drawClock(batch,face,m) {
   }
 }
 
-function clockTower(batch,wall,m) {
+// Proportions estimated from the 2026 Hyatt Regency view, scaling the
+// openings and setbacks against the known 22-foot clock dial.
+function clockTower(batch,wall,m,west) {
   const v=13.93;
   const ring=r=>rectangle(-r,r,v-r,v+r);
+  const shaft=west.stone.clone();
+  shaft.color.set('#fff7e9');
+  shaft.emissive.set('#63605a');
+  shaft.emissiveIntensity=.34;
   const tier=(r,lo,hi,mat)=>{
     const corners=ring(r);
     for(let i=0;i<4;i++) {
-      const w=wall(corners[i],corners[(i+1)%4]);w.panel(mat,0,w.length,lo,hi);
+      const w=wall(corners[i],corners[(i+1)%4]);
+      w.panel(mat,0,w.length,lo,hi);
     }
     batch.floor(mat,corners,hi);
   };
-  tier(5.55,14.6,42.5,m.stone);
-  for(const [r,lo,hi] of [[5.68,18.45,18.80],[5.68,41.60,41.88],[5.95,42.5,43.5],[5.62,43.5,45.0],
-    [5.95,45.0,45.55],[5.73,50.15,50.65],[5.26,50.65,51.42],[4.55,51.42,52.25],
-    [3.75,52.25,53.55],[3.85,53.55,54.1],[3.10,58.9,59.55],[2.64,59.55,60.45],
-    [2.13,63.8,64.3]]) tier(r,lo,hi,m.trim);
+  // Close each overhang from below without doubling the adjoining roof.
+  const ledge=(r,inner,lo,hi,mat)=>{
+    if (!inner) {
+      batch.floor(m.reveal,ring(r),lo);
+      tier(r,lo,hi,mat);
+      return;
+    }
+    const outer=ring(r), inset=ring(inner);
+    const at=([x,z])=>[x,lo,z];
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;
+      batch.quad(m.reveal,at(outer[i]),at(outer[j]),at(inset[j]),at(inset[i]));
+    }
+    tier(r,lo,hi,mat);
+  };
+  tier(5.55,14.6,41.55,shaft);
+  ledge(5.68,5.55,18.45,18.80,m.trim);
+  ledge(5.95,5.55,41.55,41.94,m.trim);
+  tier(5.23,41.94,43.43,m.shade);
+  ledge(6.02,5.23,43.43,43.79,m.reveal);
+  ledge(6.16,6.02,43.79,44.27,m.trim);
+  tier(5.62,44.27,45.24,shaft);
   const corners=ring(5.55);
   for(let i=0;i<4;i++) {
     const a=corners[i],b=corners[(i+1)%4], mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
     const w=wall(mid,b);
     drawClock(batch,w,m);
-    // Pierced parapet under the projecting belfry cornice.
-    for(let j=-3;j<=3;j++){
-      w.panel(m.shade,j*1.34-.46,j*1.34+.46,42.01,42.47,.065);
+    for(const x of [-2.74,0,2.74]){
+      for(const half of [1.10,.82]){
+        w.panel(m.reveal,x-half,x-half+.042,18.8,32.41,.045);
+        w.panel(m.trim,x+half-.034,x+half,18.8,32.41,.045);
+      }
+      const bottom=x===0 ? 29.36 : 24.63;
+      w.box(m.reveal,x-.37,x+.37,bottom,bottom+2.02,.01,.075);
+      w.panel(m.clockIron,x-.28,x+.28,bottom+.07,bottom+1.94,.081);
+      w.box(m.trim,x-.43,x+.43,bottom-.12,bottom,.01,.19);
+      w.panel(m.sash,x-.28,x+.28,bottom+.66,bottom+.73,.09);
     }
-    w.box(m.reveal,-5.74,5.74,42.77,42.97,-.04,.28);
-    for(const x of [-3.6,0,3.6]) w.panel(m.sash,x-.21,x+.21,x===0?29:24,x===0?30.9:25.5,.06);
+    for(let j=-4;j<=4;j++) {
+      const x=j*1.25,half=Math.abs(j)===4 ? .59 : .19;
+      w.box(shaft,x-half,x+half,41.94,43.43,-.38,.04);
+    }
   }
-  for(const [r,lo,hi,count] of [[5.04,45.55,50.15,5],[3.06,54.1,58.9,3],[2.03,60.45,63.8,3]]) {
-    tier(r*.72,lo,hi,m.shade);
-    const corners=ring(r);
+  // Deep corner piers frame four free columns on the belfry and two on
+  // the smaller lantern. Leave the sight lines through the corners open.
+  function colonnade(r,lo,hi,jamb,columns,radius) {
+    const square=ring(r);
     for(let i=0;i<4;i++) {
-      const w=wall(corners[i],corners[(i+1)%4]);
-      for(let j=0;j<count;j++) {
-        const u=(j+.5)*w.length/count;
-        const [x,,z]=w.point(u,0,0);
-        turned(batch,m.stone,x,z,[[lo,.28],[lo+.13,.32],[lo+.24,.235],
-          [hi-.34,.185],[hi-.26,.25],[hi-.14,.29],[hi,.30]],12);
-        w.box(m.trim,u-.31,u+.31,hi-.12,hi,-.32,.32);
+      const w=wall(square[i],square[(i+1)%4]);
+      w.box(shaft,0,jamb,lo,hi,-jamb,0);
+      w.box(m.trim,-.07,jamb+.07,lo,lo+.29,-jamb-.07,.07);
+      w.box(m.trim,-.10,jamb+.10,hi-.36,hi,-jamb-.10,.10);
+      for(let j=1;j<=columns;j++){
+        const u=jamb+(2*r-2*jamb)*j/(columns+1);
+        const [x,,z]=w.point(u,0,-radius*1.25);
+        turned(batch,m.trim,x,z,[[lo,radius*1.38],[lo+.23,radius*1.38],
+          [lo+.38,radius],[hi-.46,radius*.84],[hi-.18,radius*1.32],[hi,radius*1.32]],12);
       }
     }
   }
+  colonnade(5.53,45.24,50.16,1.54,4,.225);
   const [x,z]=point(0,v);
-  turned(batch,m.cap,x,z,[[64.2,1.73],[65,1.76],[66.6,1.25],[67.65,1.42],[68.4,.88],[69,.12]],20);
+  turned(batch,m.iron,x,z,[[46.1,1.74],[46.36,1.74],[46.66,1.37],
+    [48.48,1.05],[48.88,.75],[49.11,.29],[50.16,.29]],20);
+  ledge(5.78,0,50.16,50.48,m.reveal);
+  tier(5.78,50.48,51.4,shaft);
+  ledge(6.03,5.78,51.4,51.73,m.trim);
+  tier(4.64,51.73,53.29,shaft);
+  ledge(4.86,4.64,53.29,53.68,m.trim);
+  tier(3.81,53.68,54.44,shaft);
+  colonnade(3.26,54.44,58.83,1.28,2,.19);
+  tier(1.37,54.44,58.83,m.shade);
+  ledge(3.64,1.37,58.83,59.38,m.trim);
+  // The top two stages are round, with a shallow dome behind the flag.
+  for(const [r,lo,hi,count] of [[1.84,59.38,63.86,10],[1.12,64.45,66.89,8]]) {
+    for(let j=0;j<count;j++){
+      const a=2*Math.PI*j/count;
+      turned(batch,m.trim,x+r*Math.cos(a),z+r*Math.sin(a),
+        [[lo,.29],[lo+.32,.20],[hi-.25,.157],[hi,.25]],10);
+    }
+  }
+  turned(batch,m.trim,x,z,[[59.38,1.92],[59.81,1.92],[60.09,1.05],[63.45,1.05],
+    [63.86,2.28],[64.45,2.28],[64.45,0]],24);
+  turned(batch,m.cap,x,z,[[66.89,0],[66.89,1.52],[67.23,1.52],
+    [67.49,1.24],[68.13,1.08],[68.59,.69],[68.81,.27],[69,.13]],24);
   turned(batch,m.iron,x,z,[[69,.08],[74.7,.035]],8);
   const flag=wall([x,z],point(2.35,v+.18));
   // Stripes follow the same rippled cloth surface as the blue canton.
@@ -742,6 +810,32 @@ function baysideElevation(parent,batch,wall,solid,m,glass,aggregate) {
   }
 }
 
+// Keep the pale double course parallel to the facade all the way across
+// Market. Its spacing and the shaded depth under the portico are estimates.
+function westApron(ground,paving) {
+  const border=paving.clone(), joint=paving.clone(), covered=paving.clone();
+  border.color.setRGB(1.43,1.38,1.23);
+  joint.color.set('#827a72');
+  covered.onBeforeCompile=shader=>{
+    shader.uniforms.apronOrigin={value:new THREE.Vector2(...origin)};
+    shader.uniforms.apronAxis={value:new THREE.Vector2(cs,sn)};
+    shader.vertexShader=`varying vec2 apron;
+      uniform vec2 apronOrigin,apronAxis;
+    `+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      vec2 pos=(modelMatrix*vec4(position,1.)).xz-apronOrigin;
+      apron=vec2(dot(pos,apronAxis),dot(pos,vec2(apronAxis.y,-apronAxis.x)));`);
+    shader.fragmentShader='varying vec2 apron;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float depth=min(22.55-abs(apron.x),apron.y);
+      float shade=smoothstep(-.45,2.8,depth);
+      outgoingLight*=mix(vec3(1.),vec3(.22,.265,.32),shade);
+      #include <opaque_fragment>`);
+  };
+  for(const [a,b,finish] of [[-6.7,-4.77,paving],[-4.77,-4.18,border],
+    [-4.18,-4.04,joint],[-4.04,-3.45,border],[-3.45,9.2,covered]]) {
+    ground.floor(finish,rectangle(-103,103,a,b),.035);
+  }
+}
+
 export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,baysideGlass) {
   const m={stone:solid('#cbc8ba'),trim:solid('#dcd9cc'),reveal:solid('#a5a497'),shade:solid('#555951'),
     glass:solid('#687777',.35),sash:solid('#505952'),iron:solid('#414641'),dial:solid('#f0e6c9'),
@@ -770,7 +864,7 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   const wallAt=(u,a,b,lo,hi,mat)=>{
     const side=wall(point(u,a),point(u,b));side.panel(mat,0,side.length,lo,hi);
   };
-  ground.floor(paving,rectangle(-103,103,-6.7,9.2),.035);
+  westApron(ground,paving);
   ground.floor(paving,rectangle(-14,14,8.7,58.5),.045);
   const west = westElevationFinishes(solid, m);
   westWing(batch,w,west,-100.8,bays[0]);
@@ -832,33 +926,39 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   const transomFrame = solid('#82948e');
   const transomGlass = solid('#39494b',.29);
   const transomBlind = [solid('#b4c6c4'),solid('#95a9ab'),solid('#c4c6bb')];
+  // The same small arch and triplet turn the corner onto both short faces.
+  function endBay(w,a,b) {
+    const u=(a+b)/2,r=(b-a)/2;
+    const spring=4.74;
+    arch(batch,w,west,u,spring,spring,r,8.35,.02,true,true);
+    westArchMolding(batch,w,west.trim,u,r,spring);
+    fanlightGrid(batch,w,west,u,spring,r);
+    // A projecting sill separates the glazed semicircle from the open passage.
+    w.box(west.reveal,a,b,spring-.39,spring-.25,-.68,.09);
+    w.box(west.trim,a-.04,b+.04,spring-.25,spring-.10,-.70,.20);
+    w.box(west.stone,a,b,spring-.10,spring+.035,-.70,.25);
+    // The end bays have three deep rectangular lights under a heavy lintel.
+    const sill=9.22, head=12.72, margin=.41, post=.25;
+    w.box(west.stone,a,b,8.35,sill,-.73,.04);
+    w.box(west.stone,a,b,head,13.85,-.73,.04);
+    w.box(west.trim,a,b,8.48,8.64,-.26,.20);
+    w.box(west.trim,a,b,sill-.16,sill,-.74,.16);
+    w.box(west.stone,a,a+margin,sill,head,-.73,.04);
+    w.box(west.stone,b-margin,b,sill,head,-.73,.04);
+    const pane=(b-a-2*margin-2*post)/3;
+    for(let j=0;j<3;j++){
+      const left=a+margin+j*(pane+post), right=left+pane;
+      w.panel(west.glass,left,right,sill,head,-.72);
+      w.box(west.reveal,left,right,head-.14,head,-.72,.05);
+      w.box(m.sash,left,right,sill+2.20,sill+2.25,-.72,-.66);
+      w.box(m.sash,left+pane/2-.025,left+pane/2+.025,sill,head,-.72,-.66);
+      if(j<2) w.box(west.stone,right,right+post,sill,head,-.73,.04);
+    }
+  }
   for(let i=0;i<5;i++) {
     const a=bays[i]+.70,b=bays[i+1]-.70,u=(a+b)/2,r=(b-a)/2;
     if (i===0 || i===4) {
-      const spring=4.74;
-      arch(batch,w,west,u,spring,spring,r,8.35,.02,true,true);
-      westArchMolding(batch,w,west.trim,u,r,spring);
-      fanlightGrid(batch,w,west,u,spring,r);
-      // A projecting sill separates the glazed semicircle from the open passage.
-      w.box(west.reveal,a,b,spring-.39,spring-.25,-.68,.09);
-      w.box(west.trim,a-.04,b+.04,spring-.25,spring-.10,-.70,.20);
-      w.box(west.stone,a,b,spring-.10,spring+.035,-.70,.25);
-      // The end bays have three deep rectangular lights under a heavy lintel.
-      const sill=9.22, head=12.72, margin=.41, post=.25;
-      w.box(west.stone,a,b,8.35,sill,-.73,.04);
-      w.box(west.stone,a,b,head,13.85,-.73,.04);
-      w.box(west.trim,a,b,8.48,8.64,-.26,.20);
-      w.box(west.trim,a,b,sill-.16,sill,-.74,.16);
-      w.box(west.stone,a,a+margin,sill,head,-.73,.04);
-      w.box(west.stone,b-margin,b,sill,head,-.73,.04);
-      const pane=(b-a-2*margin-2*post)/3;
-      for(let j=0;j<3;j++){
-        const left=a+margin+j*(pane+post), right=left+pane;
-        w.panel(transomGlass,left,right,sill,head,-.72);
-        w.box(m.sash,left,right,sill+2.20,sill+2.25,-.72,-.66);
-        w.box(m.sash,left+pane/2-.025,left+pane/2+.025,sill,head,-.72,-.66);
-        if(j<2) w.box(west.stone,right,right+post,sill,head,-.73,.04);
-      }
+      endBay(w,a,b);
     } else {
       arch(batch,w,west,u,5.0,8.8,r,13.85,.02,true);
       westArchMolding(batch,w,west.trim,u,r,8.8);
@@ -897,16 +997,37 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   }
   if (edge < 22.7) cornice(edge,22.7,0);
   w.box(west.trim,-22.7,22.7,15.56,15.94,-9.35,.24);
-  slab(west.reveal,-21.9,21.9,.1,9.1,4.79);
+  slab(west.reveal,-21.9,21.9,-.06,9.1,4.79);
   slab(m.roof,-22.45,22.45,-.25,9.2,16.09);
-  for (const u of [-21.9,21.9]) wallAt(u,0,8.95,0,13.85,west.stone);
+  for (const sign of [-1,1]) {
+    // Run the local axis in the opposite direction on the north side so
+    // that the window recesses and exterior projections face outwards.
+    const side=wall(point(sign*returnFace,0),point(sign*returnFace,sign));
+    const [a,b]=sign>0 ? [returnStart,returnEnd] : [-returnEnd,-returnStart];
+    endBay(side,a,b);
+    const [l,r]=sign>0 ? [returnEnd,8.96] : [-8.96,-returnEnd];
+    side.box(west.stone,l,r,0,13.85,-.74,.035);
+    side.box(west.reveal,a,b,4.73,4.81,-.74,-.39);
+    side.box(west.plinth,l,r,.035,.97,-.74,.095);
+    side.box(west.trim,l,r,.97,1.17,-.74,.14);
+    side.box(west.trim,l,r,4.49,4.71,-.74,.135);
+    const [start,end]=sign>0 ? [-.46,9.1] : [-9.1,.46];
+    side.box(west.stone,start,end,13.31,13.85,-.75,.105);
+    side.box(west.trim,start,end,13.82,14.03,-.09,.21);
+    side.box(west.reveal,start,end,15.42,15.55,-.09,.24);
+    side.box(west.trim,start,end,15.55,15.74,-.09,.30);
+    side.box(west.stone,start,end,15.74,15.98,-.09,.38);
+  }
   // Lift and stair bays flank the central opening. Set the outboard doorways
   // back at the second column line per the Port's existing-conditions plan.
+  const vestibuleShade=solid('#242c32');
   const entryGlass=solid('#738781',.25);
   entryGlass.transparent=true;entryGlass.opacity=.27;entryGlass.depthWrite=false;
   for(const [a,b] of [[-21.9,-1.12],[1.12,21.9]]) {
     w.panel(entryGlass,a,b,0,4.79,-8.96);
-    w.panel(m.shade,a<0?a:4.12,a<0?-4:b,0,4.78,-14.0);
+    // Return the back wall to the edge of the glazing inside the recess.
+    wallAt(a<0?a:b,8.96,14,0,4.78,vestibuleShade);
+    w.panel(vestibuleShade,a<0?a:4.12,a<0?-4:b,0,4.78,-14.0);
     slab(m.reveal,a,b,8.96,14.0,4.78);
     slab(m.reveal,a,b,8.96,14.0,.046);
   }
@@ -921,7 +1042,7 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
     w.box(m.sash,u-.046,u+.046,0,4.79,-9.05,-8.90);
   w.panel(m.glass,-1.12,1.12,2.72,4.79,-8.96);
   w.box(m.sash,-21.9,21.9,2.64,2.75,-9.06,-8.90);
-  for(let j=0;j<13;j++) w.box(m.reveal,5.7,13.3,0,(j+1)*.15,-3.1-(j+1)*.42,-3.10-j*.42);
+  for(let j=0;j<13;j++) w.box(west.reveal,5.7,13.3,0,(j+1)*.15,-3.1-(j+1)*.42,-3.10-j*.42);
 
   // Open the central passage onto the marketplace aisle and east vestibule.
   const interior=solid('#d8d1bc'), soffit=solid('#c7c3b5'), floorTrim=solid('#868076');
@@ -947,5 +1068,5 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
     slab(floorTrim,-2.4,2.4,v,v+.032,.052);
   }
 
-  clockTower(batch,wall,m);
+  clockTower(batch,wall,m,west);
 }
