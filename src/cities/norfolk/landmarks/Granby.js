@@ -6,14 +6,12 @@ import { Parts, brickPanel } from './parts.js';
 
 const { cornice, lintel, recess, lancet, slate, shop, sky, windows, awnings, masonry } = FRONTAGE;
 const ROPER = 408722003;
-const MARTIN = 407401929;
 
 // Public side elevations at cross streets and alleys, in ring order.
 // Party walls on the same row keep the simpler treatment behind the shops.
 const sideFronts = new Map([
   [407403143, [1, 3]], [407402133, [0]], [408624608, [0, 4, 5]], [407402857, [0, 2]],
   [408722005, [1, 2]], [ROPER, [3]],
-  [MARTIN, [3]],
 ]);
 
 /** The wall itself stays at the mapped footprint. The reveals, cornices
@@ -45,8 +43,7 @@ export class Granby {
   front(building, i, frame, front) {
     const { id, top, box } = building;
     if (!front && !sideFronts.get(id)?.includes(i)) return false;
-    // Only the north elevation of the Martin lies wholly inside the map.
-    if (box.maxZ >= WALK.maxZ && !(id === MARTIN && i === 3)) return false;
+    if (box.maxZ >= WALK.maxZ) return false;
     if (collegeFront(this.mass, this.brick, building, i)) return true;
     if (frame.length < 3.6) return false;
     const { point, band, length: w } = frame;

@@ -4,19 +4,42 @@ import { FRONTAGE } from './materials.js';
 
 // The two campus courts meet at the diagonal crossing. Carry the brick
 // past the tree wells, with stone bands turning towards each entrance.
-function campusWalk({ brick, walks, grass }) {
+function campusWalk({ brick, walks, grass }, kerbs, asphalt, mass) {
   brick.shape([[-224, 388], [-173, 387.8], [-171.6, 424], [-225, 424.1]]);
   brick.shape([[-164.2, 390.7], [-148, 390.7], [-148, 395.4], [-125.3, 394.4], [-117, 396],
     [-111, 399.6], [-105.8, 405], [-95, 405], [-95, 410.8], [-164.2, 410.9]]);
+  // Tie the two courts together across Granby and turn the promenade
+  // around the Martin corner, stopping inside the south map edge.
+  brick.shape([[-164.4, 410.8], [-156.9, 410.6], [-157, 429.87], [-164.4, 429.87]]);
+  const returnArc = r => Array.from({ length: 17 }, (_, i) => {
+    const a = Math.PI * i / 32;
+    return [-175.72 + r * Math.cos(a), 419.94 + r * Math.sin(a)];
+  });
+  const nose = [-171.31, 424.39];
+  asphalt.shape([nose, ...returnArc(4)]);
+  kerbs.ribbon(returnArc(3.86), 0.66, false);
+  // Stop the lip before both pedestrian crossings at College Place.
+  curb(returnArc(3.86).slice(0, 13), kerbs, mass);
+  curb([[-179.36, 423.75], [-205, 423.83]], kerbs, mass);
+  walks.shape([[-171.7, 408.27], [-171.72, 412.52], [-175.3, 413.6], [-175.33, 409.62]]);
+  walks.shape([[-164.03, 405.93], [-163.99, 410.08], [-159.2, 408.58], [-159.19, 404.52]]);
   // Follow the curved glass with two concentric arcs, flush with the court.
   const arc = r => Array.from({ length: 25 }, (_, i) => {
     const a = i * 0.91 / 24;
     return [-125.7 + r * Math.sin(a), 420.6 - r * Math.cos(a)];
   });
-  for (const r of [22.28, 23.04]) {
+  for (const r of [15.37, 16.07, 22.28, 23.04]) {
     walks.ribbon([[-158.9, 420.6 - r], ...arc(r)], 0.32, false);
   }
-  walks.ribbon([[-136.9, 395.1], [-136.9, 402.1]], 3.52, false);
+  // Fan out the entrance paving below the gallery. Each spoke meets
+  // the inside of the two stone bands, leaving the centre walk flush.
+  for (let i = 0; i <= 6; i++) {
+    walks.ribbon([arc(15.37)[i * 4], arc(23.04)[i * 4]], 0.32, false);
+  }
+  for (const x of [-154.8, -149.3, -143.7, -130.1]) walks.ribbon([[x, 397.55], [x, 405.23]], 0.32, false);
+  walks.shape([[-143, 395.25], [-131.4, 395.18], [-134.36, 402.21], [-139.17, 403.31]]);
+  walks.ribbon([[-137.3, 401.4], [-136.8, 410.99]], 2.52, false);
+  walks.ribbon([[-160.1, 423.94], [-157, 423.94]], 5.8, false);
   walks.ribbon([[-184, 394], [-184, 404.5], [-201, 410]], 2.6);
   walks.ribbon([[-210, 388], [-210, 394.6]], 3.22, false);
   grass.shape([[-215.1, 396.1], [-189.4, 396], [-189.1, 403.1], [-213.1, 410.4]]);
@@ -260,7 +283,7 @@ export function wilsonStreet({ pts }, { brick, white, walks, grass }, kerbs, asp
 }
 
 export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
-  campusWalk(avenues);
+  campusWalk(avenues, kerbs, asphalt, mass);
   madisonMews(roads.find(r => r.id === madisonId), avenues, kerbs, asphalt, mass);
   collegeLane(roads, avenues, kerbs, asphalt, mass);
   hotelLane(roads, avenues, kerbs, asphalt, mass);
@@ -313,8 +336,8 @@ export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
   for (const z of [196.15, 202.6]) avenues.walks.ribbon([[-178.5, z], [-172.73, z]], 0.33, false);
   for (const side of [-1, 1]) {
     const runs = side < 0
-      ? [[71.9, 93.1], [98.84, 102.18], [117, 144.75], [154.3, 262], [284, 311.9], [320.6, 409.1]]
-      : [[71.9, 93.1], [98.84, 102.18], [117, 129.35], [138.8, 197.3], [206.7, 222.3], [231.7, 262], [284, 403.4]];
+      ? [[71.9, 93.1], [98.84, 102.18], [117, 144.75], [154.3, 262], [284, 311.9], [320.6, 408.1], [412.6, 419.94]]
+      : [[71.9, 93.1], [98.84, 102.18], [117, 129.35], [138.8, 197.3], [206.7, 222.3], [231.7, 262], [284, 405.72], [410.28, 429.84]];
     curbRuns(granby, runs, side, edge);
   }
   // Both Freemason ways are seven metres across. Leave the south

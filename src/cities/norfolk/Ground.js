@@ -26,6 +26,7 @@ import { transitAprons } from './landmarks/TransitCenter.js';
 import { addDowntown } from './landmarks/Downtown.js';
 import { cinemaFootprint, greenFront, greenPaving, marketFront } from './landmarks/MacArthur.js';
 import { northOffices, residenceInn } from './landmarks/BoushGateway.js';
+import { martin } from './landmarks/Martin.js';
 import { addBoush } from './landmarks/Boush.js';
 import { addSkyline } from './landmarks/Skyline.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
@@ -369,6 +370,12 @@ export class Ground {
       n++;
       if (b.id === 407403274) {
         this.colliders.push(...exhibitionCanopy(mass, b, shadows));
+        continue;
+      }
+      // Martin straddles the map edge. Use its cut walls for the
+      // contact shadows too, keeping the surveyed colliders intact.
+      if (b.id === 407401929) {
+        martin(mass, streetBrick, towerPanes, b, shadows);
         continue;
       }
       const street = addBoush(mass, b, streetBrick, towerPanes) || addMonticello(mass, b, streetBrick, towerPanes) ||
