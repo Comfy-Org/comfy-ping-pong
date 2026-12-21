@@ -1,4 +1,4 @@
-import { CanvasTexture } from 'three';
+import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
 import { archedBay } from './PierOne.js';
 import { corniceMoulding } from './PierBulkhead.js';
 import { northPointArchStones, northPointEntrancePier } from './Pier31Facade.js';
@@ -30,9 +30,123 @@ export function pier29Finishes(shared,solid){
     archTones:[stone,mineral('#e1e3e4'),stone,mineral('#eaebea'),mineral('#e5e6e5')]};
 }
 
+// The CAST view shows a cool, shaded head over warmer paired curtains.
+// Bake the slat rolls and edge falloff in wall coordinates so they filter
+// down to a continuous surface across the tracks. One repeat per truck bay.
+function shutterFinish(w, metal, left, width, portal) {
+  const canvas=document.createElement('canvas');
+  canvas.width=512;
+  canvas.height=1024;
+  const ctx=canvas.getContext('2d');
+  const height=portal?11.1:8.53;
+  ctx.scale(canvas.width/width,-canvas.height/height);
+  ctx.translate(width/2,-height);
+  ctx.fillStyle=portal?'#6c6b69':'#777873';
+  ctx.fillRect(-width/2,0,width,height);
+  if(portal){
+    ctx.fillStyle='#525459';
+    ctx.fillRect(-width/2,6.05,width,height-6.05);
+  }
+  for(let y=0;y<height;y+=.107){
+    ctx.fillStyle='rgba(25,20,16,.31)';
+    ctx.fillRect(-width/2,y,width,.015);
+    ctx.fillStyle='rgba(244,242,230,.10)';
+    ctx.fillRect(-width/2,y+.015,width,.013);
+  }
+  const shade=(gradient,alpha)=>{
+    gradient.addColorStop(0,'rgba(19,16,17,0)');
+    gradient.addColorStop(.68,'rgba(19,16,17,'+alpha*.38+')');
+    gradient.addColorStop(1,'rgba(19,16,17,'+alpha+')');
+    ctx.fillStyle=gradient;
+    ctx.fillRect(-width/2,0,width,height);
+  };
+  const half=portal?5.23:width/2-.68;
+  for(const edge of [-half,half])
+    shade(ctx.createLinearGradient(edge*.75,0,edge,0),.52);
+  shade(ctx.createLinearGradient(0,.65,0,0),.36);
+  if(portal){
+    ctx.save();
+    ctx.beginPath();ctx.rect(-width/2,4.85,width,height);ctx.clip();
+    shade(ctx.createRadialGradient(0,4.85,3.55,0,4.85,5.44),.78);
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath();ctx.rect(-width/2,0,width,6.05);ctx.clip();
+    shade(ctx.createLinearGradient(0,5.44,0,6.05),.39);
+    shade(ctx.createRadialGradient(0,3,.04,0,3,5.2),.16);
+    ctx.restore();
+  }else shade(ctx.createLinearGradient(0,7.41,0,8.37),.55);
+  const mat=metal.clone(), map=new CanvasTexture(canvas);
+  map.colorSpace=SRGBColorSpace;
+  map.wrapS=RepeatWrapping;
+  map.repeat.set(1/width,1/height);
+  map.offset.x=-((w.origin[0]*w.tx+w.origin[1]*w.tz+left)/width)%1;
+  map.anisotropy=4;
+  mat.color.set('#ffffff');
+  mat.map=map;
+  mat.userData.wallBasis=[w.tx,w.tz];
+  mat.userData.wallTiling=true;
+  return mat;
+}
+
+export function pier29Facade(w,shared,truckStart,truckPitch){
+  // Keep the shared Pier 33 finish independent. The lower stone courses
+  // and the sheltered strip beneath the cornice read darker along Pier 29.
+  const stucco=shared.stucco.clone();
+  const canvas=document.createElement('canvas');
+  canvas.width=512;canvas.height=768;
+  const ctx=canvas.getContext('2d');
+  for(let i=0;i<3;i++)ctx.drawImage(shared.stucco.map.image,0,i*256);
+  const shadow=ctx.createLinearGradient(0,768,0,0);
+  for(const [y,alpha] of [[0,.26],[.22,.13],[1,.045],[3,0],[8.5,.04],[9.55,.24],[10,0],[19.2,0]])
+    shadow.addColorStop(y/19.2,'rgba(56,49,42,'+alpha+')');
+  ctx.fillStyle=shadow;
+  ctx.fillRect(0,0,512,768);
+  const map=new CanvasTexture(canvas);
+  map.colorSpace=SRGBColorSpace;
+  map.wrapS=RepeatWrapping;
+  map.repeat.set(shared.stucco.map.repeat.x,1/19.2);
+  map.anisotropy=8;
+  stucco.map=stucco.emissiveMap=map;
+  stucco.color.set('#dddde0');
+  stucco.emissive.set('#c7c4c2');
+  const joint=shared.joint.clone();
+  joint.color.set('#797873');
+  joint.emissiveIntensity=.08;
+  const portalPlaster=shared.stucco.clone();
+  portalPlaster.color.set('#d9dadd');
+  return {...shared,stucco,joint,portalPlaster,
+    gate:shutterFinish(w,shared.shutter,-5.83,11.66,true),
+    freight:shutterFinish(w,shared.shutter,truckStart,truckPitch,false)};
+}
+
+function recessedPortal(w,m,radius) {
+  // The crown is one recessed curtain. The paired leaves below sit
+  // farther forward, with their centre guide at the existing walk limit.
+  w.panel(m.gate,-radius,radius,6.05,11.1,-2.57);
+  w.box(m.iron,-5.26,5.26,5.97,6.10,-2.62,-2.29);
+  for(const side of [-1,1]){
+    const a=side<0?-5.27:.11;
+    const b=side<0?-.11:5.27;
+    w.panel(m.gate,a,b,.055,6.05,-2.46);
+    w.box(m.iron,a,b,.055,.14,-2.49,-2.40);
+    w.box(m.frame,side*5.19-.05,side*5.19+.05,.055,6.05,-2.5,-2.38);
+  }
+  w.box(m.iron,-.15,.15,.055,6.02,-2.51,-2.39);
+  w.box(m.shutter,-.082,.082,.055,6.02,-2.41,-2.35);
+}
+
 export function buildPier29Stonework(batch,w,m,radius,rise,spring){
   archedBay(batch,w,m,0,radius,rise,spring,12.90,.14,0);
-  northPointArchStones(batch,w,m,{count:29,keyWidth:1.34,keyHeight:1.68});
+  // A rounded lip, a broad splay and a second arch against the doors.
+  // Keep the existing clear width below the spring line.
+  northPointArchStones(batch,w,m,{
+    count:29,keyWidth:1.34,keyHeight:1.68,
+    profile:[[.065,.16],[.028,.18],[-.036,.155],[-.078,.093],[-.09,.032],
+      [-.09,-.06],[-.057,-.08],[-.08,-.13],[-.12,-.18],[-.17,-.39],
+      [-.26,-1.55],[-.28,-1.6],[-.49,-1.67],[-.57,-1.74],[-.60,-1.86],[-.60,-2.59]],
+    liningStops:[[0,'#efebe1'],[.13,'#d7d4ce'],[.6,'#99969a'],[.72,'#68676d'],[1,'#353439']],
+  });
+  recessedPortal(w,m,radius);
   for(const side of [-1,1]){
     northPointEntrancePier(batch,w,m,side);
     const x=side*10.28;
@@ -40,7 +154,18 @@ export function buildPier29Stonework(batch,w,m,radius,rise,spring){
     // Return the spandrel into the shoulder. The face carries past the
     // end of the arched mesh when viewed obliquely from the doorway.
     w.box(m.stucco,...ends(radius,8.28),1.96,12.89,-.31,0);
-    w.box(m.edge,...ends(radius,12.55),1.747,1.778,.31,.326);
+    // Projecting shoulders continue behind the thin front parapet.
+    w.box(m.stucco,...ends(8.13,12.54),10.93,14.01,-3.44,-.62);
+    w.box(m.stucco,...ends(8.13,12.54),10.93,12.89,-.62,-.40);
+    w.box(m.stone,...ends(8.08,12.59),13.95,14.055,-3.50,-.69);
+    w.box(m.edge,...ends(8.06,12.61),12.62,12.87,-3.54,-.62);
+    w.box(m.joint,...ends(8.10,12.57),12.47,12.62,-3.47,-.62);
+    for(const [lo,hi,d] of [[.91,.96,.26],[1.58,1.64,.195],[1.735,1.78,.325]])
+      w.panel(m.joint,...ends(radius,12.55),lo,hi,d);
+    for(let i=1;i<=4;i++){
+      const y=1.96+i*.69;
+      w.panel(m.joint,...ends(radius+.06,radius+1.56),y-.035,y,.03);
+    }
     w.panel(m.glass,x-.285,x+.285,2.20,4.04,-.17);
     w.box(m.frame,x-.024,x+.024,2.20,4.04,-.17,-.14);
     for(const y of [2.69,3.51])w.box(m.frame,x-.29,x+.29,y,y+.038,-.17,-.14);
@@ -139,8 +264,9 @@ export function pier29Wing(w,m,glass,stations,{door,truckBays=[],corner=false,re
       wall(a,a+.58,.055,8.53);
       wall(b-.58,b,.055,8.53);
       w.panel(m.iron,a+.58,b-.58,.055,8.53,-.45);
-      w.panel(m.shutter,a+.68,b-.68,.06,8.37,-.41);
-      for(let y=.23;y<8.35;y+=.16)w.panel(m.frame,a+.68,b-.68,y,y+.017,-.39);
+      w.panel(m.freight,a+.68,b-.68,.055,8.37,-.41);
+      for(const x of [a+.58,b-.70])w.box(m.frame,x,x+.12,.055,8.37,-.46,-.21);
+      w.box(m.iron,a+.58,b-.58,.055,.19,-.45,-.31);
       w.box(m.reveal,a+.58,b-.58,8.37,8.53,-.45,-.08);
     }else{
       const shop=storefront?.bay===i;

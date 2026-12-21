@@ -31,9 +31,9 @@ const pier31Lining=[
 const pier29Lining=[[.065,.16],[.015,.12],[-.06,.055],[-.11,-.08],[-.14,-.19],[-.18,-.22],[-.26,-.46],[-.60,-2.47]];
 
 // The paired North Point pavilions have the same surveyed opening.
-export function northPointArchStones(batch,w,m,{count=31,keyWidth=1,keyHeight=1.87,profile=pier29Lining}={}) {
+export function northPointArchStones(batch,w,m,{count=31,keyWidth=1,keyHeight=1.87,profile=pier29Lining,liningStops}={}) {
   const at=(a,offset,d)=>w.point((radius+offset)*Math.cos(a),spring+(rise+offset)*Math.sin(a),d);
-  const lining=vaultLining(w,2.47,[[0,'#dfdcd3'],[.15,'#c5c0b6'],[.65,'#a09c94'],[1,'#716e68']]);
+  const lining=vaultLining(w,2.47,liningStops ?? [[0,'#dfdcd3'],[.15,'#c5c0b6'],[.65,'#a09c94'],[1,'#716e68']]);
   // Continue the bullnose and splayed soffit straight down each jamb.
   for(let j=1;j<profile.length;j++){
     const [a,d]=profile[j-1],[b,e]=profile[j],mat=j<=3?m.edge:lining;
