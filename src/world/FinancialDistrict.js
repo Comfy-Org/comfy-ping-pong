@@ -1,3 +1,4 @@
+import { centerTowers } from './EmbarcaderoCenter.js';
 import { broadwayBlocks } from './BroadwaySkyline.js';
 import { basinTerrainCut } from './EmbarcaderoBasin.js';
 // Street-level skyline looking inland from Pier 1. Horizontal geometry and heights
@@ -283,7 +284,6 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, t
     quartz: finish('#c8c9c8'), aluminum: finish('#c5cfdb'), steel: finish('#43515c'),
     roof: finish('#868b92'),
     curtain: windowFinish('#384759',['#293b50','#2e4056','#2c3e52'],1.8,4.3,1,3),
-    office: windowFinish('#89949e',['#475969','#526477','#58677a'],1.4,3.75,1,6),
     housing: windowFinish('#b4bec9',['#576a7c','#6e8597','#7e8e99','#5b7084'],3.2,3.15,5,8),
   };
   // The upper concrete catches the warm light seen above the shaded
@@ -314,7 +314,7 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, t
   batch.surfaceUVs = new Map();
   const gatewayFace=gatewayAtlas(batch);
   const broadway = broadwayBlocks(batch,wall,finish,shell,inset);
-  const parts = buildings.filter(b=>b.part).map(b=>({building:b,center:centroid(b.p.slice(0,-1))}));
+  const buildCenter=centerTowers(batch,wall,project,finish,m.roof);
   for (const building of buildings) {
     if (building.part) continue;
     const name = building.n || '';
@@ -339,14 +339,8 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, t
     else if (name === 'Transamerica Pyramid') pyramid(batch, ring, base,h,m,inset);
     else if (name === 'One Maritime Plaza') maritime(batch,ring,base,h,m,wall,inset);
     else if (embarcadero) {
-      // The mapped building parts carry the separate heights of the stepped wings.
-      const polygon = points.map(([x,y])=>new THREE.Vector2(x,y));
-      const bounds = new THREE.Box2().setFromPoints(polygon);
-      for (const part of parts) {
-        if (!bounds.containsPoint(new THREE.Vector2(...part.center))) continue;
-        const upper = part.building.p.slice(0,-1).map(project);
-        shell(batch,upper,upper,base,base+part.building.h,m.office,m.roof);
-      }
+      const id=Number(name.at(-1));
+      buildCenter(id,id===4 ? 0 : base,id===4 ? 173.7 : h);
     } else if (gateway) {
       gatewayTower(batch,ring,base,h,wall,inset,m.sunlit,gatewayFace,name==='the Gateway East Tower' || name==='the Gateway vistaWest');
     } else {
