@@ -49,6 +49,9 @@ function mark(seg, junctions, white, yellow) {
   const gaining = approach && lanes === 2;
   const arena = road.id === 1379124914;
   const starke = road.id === starkeRoad;
+  // The court and Starke both taper to a single pair of centre lines.
+  // At the arena keep two through lanes on each side of the pocket.
+  const turnWidth = z => arena ? (arenaHalfWidth(road, z) - half) * 1.755 / 1.675 : approachWidth(z).turn;
   const boulevard = boulevardSection(road, seg.z);
   const line = (flat, left, width, dash = false, pocket = false, split = 0) => {
     const edge = (t) => {
@@ -60,7 +63,8 @@ function mark(seg, junctions, white, yellow) {
       }
       if (arena) {
         const w = arenaHalfWidth(road, seg.z + t * seg.v);
-        return at(t, dash ? left * w / half : left + Math.sign(left) * (w - half));
+        if (split) return at(t, left + split * turnWidth(seg.z + t * seg.v));
+        return at(t, left + Math.sign(left) * (w - half));
       }
       if (taper) return at(t, left + Math.sign(left) * flare(road.id, seg.z + t * seg.v));
       const section = boulevard ? boulevardSection(road, seg.z + t * seg.v)
@@ -87,7 +91,7 @@ function mark(seg, junctions, white, yellow) {
         const [x, z] = edge(s);
         // The inner pair starts inside the open pocket so the lines
         // never cross or double back through the undivided stretch.
-        const closed = split * left < 0 && approachWidth(z).turn < 0.29;
+        const closed = split * left < 0 && turnWidth(z) < 0.29;
         // Leave space for the setback stop bars on Saint Pauls.
         if (j === count || closed || junctions.some((r) => near(r, x, z, dash && saintPaulsCuts.has(r.road.id) ? 3.4 : 1))) {
           if (open !== null) {
@@ -109,11 +113,11 @@ function mark(seg, junctions, white, yellow) {
     if (road.id !== 1585467992) line(white, -half + 0.32, 0.14);
     line(road.oneWay ? yellow : white, half - 0.32, 0.14);
   }
-  if (starke) {
+  if (arena || starke) {
     // Open a centre turn pocket and carry all six dividers through
-    // to the five-lane section at the bus station.
+    // to the adjacent five-lane sections of Monticello.
     for (const side of [-1, 1]) {
-      line(white, side, 0.16, true);
+      line(white, arena ? side * half / 2 : side, 0.16, true);
       for (const offset of [-0.135, 0.135]) line(yellow, offset, 0.115, false, false, side);
     }
     return;

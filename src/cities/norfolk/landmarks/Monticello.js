@@ -1,116 +1,11 @@
+import { courthouse } from './Courthouse.js';
 import { humanServices, starkeOffices, cornerShop } from './Starke.js';
 import { warehouse, officeRow } from './MonticelloRow.js';
 import { stationFront } from './MonticelloApartments.js';
 import { FRONTAGE } from '../materials.js';
 import { face, around, brickBlock, windowBay, shopWindows, storefront, balcony } from './StreetFront.js';
 
-const { lintel, cornice, precast, masonry, windows, sky, recess, slate, silver, roofs } = FRONTAGE;
-
-// The old Post Office and Courthouse. The low sorting floor fills the
-// footprint. Above it the offices step back around an open light court.
-function courthouse(mass, { ring }) {
-  const stone = masonry[4];
-  const east = face(mass, ring[4], ring[5]);
-  const pitch = east.length / 14;
-  const upper = [
-    east.point(pitch, -1), east.point(east.length, -1), [-161.6, 30.8],
-    ...ring.slice(8, 12), [-181.2, -48],
-  ];
-  const court = [[-137, -37], [-160, -32], [-148, 15], [-137, 12]];
-  mass.block(ring, { top: 5.6, tone: stone, roof: roofs[0] });
-  mass.block(upper, { base: 5.6, top: 18.3, tone: stone, roof: roofs[2], holes: [court] });
-
-  around(mass, ring, (f, i) => {
-    const { length: w, band } = f;
-    if (w < 2) return;
-    band(0, w, 0, 0.78, 0.12, recess);
-    band(0, w, 0.78, 0.93, 0.17, cornice);
-    band(0, w, 4.93, 5.15, 0.22, cornice);
-    band(-0.2, w + 0.2, 5.38, 5.73, 0.43, lintel, -0.45);
-    const bays = i === 4 ? 14 : Math.max(1, Math.round(w / 6.2));
-    for (let j = 0; j < bays; j++) {
-      const x = (j + 0.5) * w / bays;
-      if (i === 9 || (i === 4 && (j === 1 || j === 13))) continue;
-      windowBay(f, x, Math.min(3.45, w / bays * 0.65), 1.21, 3.21, j, 0, 3);
-    }
-  });
-
-  around(mass, upper, (f, i) => {
-    const { length: w, band, panel } = f;
-    if (w < 2 || i === 4) return;
-    const bays = i === 0 ? 13 : Math.round(w / 6.2);
-    const dx = w / bays;
-    band(0, w, 5.74, 5.97, 0.28, lintel);
-    band(0, w, 16.94, 17.28, 0.34, cornice);
-    band(-0.18, w + 0.18, 18.26, 18.53, 0.26, lintel, -0.38);
-    for (let j = 0; j < bays; j++) {
-      const x = (j + 0.5) * dx;
-      if (!i && (!j || j === bays - 1)) continue;
-      // Narrow stone ribs stand forward of the fluted metal spandrels.
-      for (const dir of [-1, 1]) {
-        const a = x + dir * dx * 0.405;
-        band(a - 0.36, a + 0.36, 5.6, 17.6, 0.46, precast);
-        band(a - 0.21, a + 0.21, 6.1, 17.88, 0.55, lintel);
-        const u = x + dir * 0.99;
-        panel(u - 0.84, u + 0.84, 6, 16.73, windows[3], 0.04);
-        for (let k = 0; k < 3; k++) {
-          const y = 6.18 + 3.65 * k;
-          if (k) for (let t = -2; t <= 2; t++) {
-            const s = u + t * 0.31;
-            panel(s - 0.06, s + 0.06, y - 1.19, y - 0.13, silver, 0.09);
-          }
-          windowBay(f, u, 1.68, y, 2.46, j + k, 0.04, 1);
-        }
-      }
-    }
-  });
-
-  // Two end portals on Monticello and the wider colonnaded Granby entry.
-  function portal({ band, panel }, x, half, main) {
-    const h = main ? 22.8 : 20.2;
-    const w = half - 0.96;
-    band(x - half, x + half, 5.6, h, 0.34, precast, -6);
-    band(x - half + 0.58, x + half - 0.58, h, h + 0.75, 0.26, stone, -5.6);
-    band(x - w, x + w, h + 0.75, h + 1.16, 0.18, lintel, -5.3);
-    panel(x - w, x + w, 0, 5.6, recess, 0.18);
-    const n = main ? 8 : 4;
-    for (let j = 0; j < n; j++) {
-      const a = x - w + j * 2 * w / n;
-      panel(a + 0.08, a + 2 * w / n - 0.08, 0.12, 3.07, slate, 0.21, sky);
-      panel(a + 0.08, a + 2 * w / n - 0.08, 3.21, 4.6, windows[0], 0.21, silver);
-    }
-    band(x - half, x + half, 4.69, 5.07, 0.95, lintel);
-    panel(x - w, x + w, 5.76, 16.63, recess, 0.38);
-    const bays = main ? 5 : 2;
-    for (let j = 0; j < bays; j++) {
-      const a = x - w + j * 2 * w / bays;
-      for (let k = 0; k < 3; k++) {
-        const y = 6.04 + 3.65 * k;
-        panel(a + 0.16, a + 2 * w / bays - 0.16, y, y + 2.99, slate, 0.42, sky);
-      }
-      if (j) {
-        band(a - 0.28, a + 0.28, 5.6, 16.74, 0.86, stone);
-        for (const d of [-0.18, 0, 0.18]) band(a + d - 0.055, a + d + 0.055, 6, 16.3, 0.94, lintel, 0.86);
-        band(a - 0.43, a + 0.43, 16.3, 16.8, 1.03, lintel);
-      }
-    }
-    band(x - half, x + half, 16.8, 17.09, 0.81, lintel);
-    for (const dir of [-1, 1]) {
-      const a = x + dir * (half - 0.47);
-      band(a - 0.47, a + 0.47, 0, 5.6, 0.19, precast);
-      band(a - 0.47, a + 0.47, 5.6, h - 0.4, 0.68, lintel);
-      for (let k = 0; k < 3; k++) {
-        const t = x + dir * (0.47 + k * 0.48);
-        panel(t - 0.09, t + 0.09, 17.75, h - 0.43, cornice, 0.4);
-      }
-    }
-  }
-  for (const j of [1.5, 13.5]) portal(east, pitch * j, pitch / 2, false);
-  const west = face(mass, ring[9], ring[10]);
-  portal(west, west.length / 2, west.length / 2, true);
-  east.band(29, 61, 18.3, 20.46, -5, stone, -13);
-  east.band(30, 60, 20.46, 21.22, -5.7, cornice, -12.3);
-}
+const { lintel, cornice, precast, masonry, recess, slate, roofs } = FRONTAGE;
 
 function station(mass, bricks, { ring, box }, glass) {
   const main = box.minX < 0;
@@ -211,7 +106,7 @@ function norva(mass, bricks, { ring }) {
 
 export function addMonticello(mass, building, bricks, glass) {
   switch (building.id) {
-    case 407402277: courthouse(mass, building); break;
+    case 407402277: courthouse(mass, bricks, glass, building); break;
     case 6108879: station(mass, bricks, building, glass); break;
     case 408721998: norva(mass, bricks, building); break;
     case 407402655: humanServices(mass, bricks, building, glass); break;

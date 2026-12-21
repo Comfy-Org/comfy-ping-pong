@@ -306,7 +306,50 @@ function schoolDrive(road, { grass, walks }, kerbs, asphalt, mass) {
   }
 }
 
-function scopeCorner(roads, { brick, walks }, kerbs, asphalt, mass) {
+// East Bute's short one-way court. Both ends meet the angled street
+// within eleven metres of the wall-side aisle. Turn with concentric
+// arcs rather than two overlapping ribbons and round end caps.
+export const courtDrive = 408753395;
+function buteCourt(roads, { grass, brick, walks }, kerbs, asphalt, mass) {
+  const { pts, width } = roads.find(r => r.id === courtDrive);
+  const { length: w, point } = edgeFrame(pts[1], pts[2]);
+  const radius = 4.65, half = width / 2;
+  const edge = d => {
+    const corners = [];
+    for (const side of [-1, 1]) {
+      const x = side < 0 ? radius : w - radius;
+      const arc = Array.from({ length: 11 }, (_, i) => {
+        const t = i * Math.PI / 20;
+        return point(x + side * (radius + d) * Math.cos(t), (radius + d) * Math.sin(t) - radius);
+      });
+      corners.push(...(side > 0 ? arc.reverse() : arc));
+    }
+    return corners;
+  };
+  const outer = edge(half), inner = edge(-half);
+  asphalt.shape([...outer, ...inner.slice().reverse()]);
+  curb(outer, kerbs, mass);
+  curb(inner, kerbs, mass);
+  for (const x of [0, w]) {
+    const mouth = side => Array.from({ length: 9 }, (_, j) => {
+      const t = j / 8;
+      const end = x ? 6.81 : 6.62;
+      return point(x + side * (half + 1.94 * t * t), -radius - (end - radius) * t * (2 - t));
+    });
+    const left = mouth(-1), right = mouth(1);
+    asphalt.shape([...left, point(x - half, -8), point(x + half, -8), ...right.slice().reverse()]);
+    kerbs.ribbon(left, 0.56, false);
+    kerbs.ribbon(right, 0.56, false);
+  }
+  grass.shape([...inner, point(w - 4.94, -6.72), point(4.94, -6.53)]);
+  kerbs.ribbon([point(4.94, -6.62), point(w - 4.94, -6.81)], 0.62, false);
+  // Leave a continuous apron between the parking surface and building.
+  brick.shape([point(-3.5, 10.2), point(38.22, 8.9), point(35, -5), point(30.74, -5),
+    point(30.9, 5.79), point(-3.5, 6.91)]);
+  walks.ribbon([point(-2.43, 8.48), point(35.5, 7.18), [-116.7, 32.1]], 2.12, false);
+}
+
+function scopeCorner(roads, { brick, walks, grass }, kerbs, asphalt, mass) {
   const street = roads.find(r => r.id === 1379124914);
   const west = [], east = [];
   for (let i = 1; i < street.pts.length; i++) {
@@ -323,7 +366,28 @@ function scopeCorner(roads, { brick, walks }, kerbs, asphalt, mass) {
   // The west edge opens out into Bute. Keep the entire Brambleton
   // crosswalk and the landing of the north stairs flush.
   const rim = [[-95.18, -90.6], [-95.14, -49.93], [-95.14, -20.39], ...east];
-  kerbs.ribbon(west, 0.83, false);
+  // Follow the same taper along the courthouse. Terminate at the
+  // tangent to the Bute return and below the Brambleton crossing.
+  const court = [[-112.74, -88.7], [-112.7, -49.93], [-112.69, -20.39],
+    ...west.filter(([, z]) => z < 38.5), [-112.44, 38.77]];
+  curb(court, kerbs, mass);
+  kerbs.ribbon([court.at(-1), ...west.filter(([, z]) => z > 38.77)], 0.83, false);
+  brick.shape([...court, [-117.7, 40], [-116.08, 26], [-116.43, -87.18]]);
+  brick.shape([[-119.8, -69.89], [-116.37, -70], [-116.08, 26],
+    [-119.3, 36.4], [-124.7, 36.72], [-124.8, 28.31], [-120.3, 27.31]]);
+  // Narrow planting beds break at the two recessed entrances.
+  for (const [z, end] of [[-57.15, 14.49], [-78.84, -64.12]]) {
+    grass.shape([[-114.86, z], [-113.06, z], [-113.04, end], [-114.78, end]]);
+  }
+  for (const z of [-60.17, 17.59]) {
+    walks.ribbon([[-120.23, z], [-116.03, z]], 5.42, false);
+  }
+  const turn = Array.from({ length: 13 }, (_, i) => {
+    const t = i / 12;
+    return [-112.74 - 4.61 * t * t, -93.61 + 4.91 * (1 - t) ** 2 + 1.31 * t * t];
+  });
+  asphalt.shape([[-112.58, -93.85], ...turn]);
+  kerbs.ribbon(turn, 0.69, false);
   kerbs.ribbon(rim, 0.88, false);
   for (let i = 1; i < rim.length; i++) {
     const a = rim[i - 1], b = rim[i];
@@ -417,6 +481,7 @@ function medianBeds(mass, left, right) {
 export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
   const { grass, walks, brick } = avenues;
   scopeCorner(roads, avenues, kerbs, asphalt, mass);
+  buteCourt(roads, avenues, kerbs, asphalt, mass);
   terminalCourt(roads, avenues, kerbs, asphalt, mass);
   hotelDrives(roads, avenues, kerbs, asphalt, mass);
   for (const road of roads) {
