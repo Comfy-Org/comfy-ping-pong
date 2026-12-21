@@ -416,3 +416,25 @@ body.stream .bocce { top: calc(var(--strip) + 0.8 * var(--u)); }
   .so-here.turn { transform: none; }
   .so-shout, .so-ack, .so-such { transition: none; transform: none; }
 }
+
+/* ---- the world stats card: how much has been built, as big figures with a word under each */
+.so-stats-day { float: right; margin-top: 0.2em; font: 600 calc(1.7 * var(--u)) / 1 var(--sign); letter-spacing: 0.075em; text-transform: uppercase; color: #f2b49a; }
+.so-world { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(0.4 * var(--u)); margin-top: calc(0.45 * var(--u)); }
+.so-deck { overflow: hidden; }
+.so-world-fig { padding: calc(0.3 * var(--u)) calc(0.8 * var(--u)) calc(0.28 * var(--u)); border-radius: calc(0.25 * var(--u)); background: rgba(242, 244, 239, 0.07); box-shadow: inset 0 calc(0.1 * var(--u)) 0 rgba(242, 244, 239, 0.08); }
+.so-world-fig b { display: block; font: 600 calc(2.45 * var(--u)) / 1 var(--sign); font-variant-numeric: tabular-nums; letter-spacing: 0.002em; color: #fff; }
+.so-world-fig span { display: block; margin-top: calc(0.35 * var(--u)); font: 500 calc(1.7 * var(--u)) / 1.15 var(--sign); letter-spacing: 0.012em; color: var(--mist); }
+.so-world-fig:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.so-worldstats .so-foot { margin-top: auto; }
+
+/* ---- under the cards, always there while chat's going: how to join in */
+.so-cta {
+  flex: none; margin: 0; padding: calc(0.4 * var(--u)) var(--zone-in) calc(0.4 * var(--u)) calc(var(--zone-in) + 0.2 * var(--u)); border-radius: calc(0.3 * var(--u));
+  background: var(--zone-foot); box-shadow: inset calc(0.35 * var(--u)) 0 0 var(--orange);
+  font: 500 calc(1.85 * var(--u)) / 1.2 var(--sign); letter-spacing: 0.01em; color: var(--mist); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.so-cta[hidden] { display: none; }
+.so-cta b { font-weight: 600; color: #fff; }
+.so-worldstats .so-foot { padding-top: calc(0.35 * var(--u)); font-size: calc(1.7 * var(--u)); }
+/* (The line under the cards takes a little of their room: the panel's gaps give some of it back.) */
+.so-side:has(> .so-cta:not([hidden])) { gap: calc(0.25 * var(--u)); }

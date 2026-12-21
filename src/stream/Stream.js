@@ -8,6 +8,7 @@ import { loadChart } from './MapData.js';
 import { Whereabouts } from './Places.js';
 import { Music } from './Music.js';
 import { EMOTES, EMOTE, emoteOf } from './Emotes.js';
+import { Daylight } from './Daylight.js';
 
 /** How far off the camera is while the walker does what chat told it to (m): near enough to see it done. */
 const EMOTE_SHOT = { indoors: 2.6, outdoors: 3.3 };
@@ -155,6 +156,8 @@ export class Stream {
      */
     this.emote = { on: false, cmd: '', id: '', phase: '', t: 0, hold: 0, side: 1, waiting: null, times: 0, dropped: 0, last: '' };
     this.overlay = new Overlay({ brisk, layout: () => game._resize(), act: (action) => this.act(action) });
+    this.overlay.game = game; // (the live scene, for the world stats: stream/Overlay.js)
+    this.daylight = null;
     /**
      * What a city that isn't San Francisco says of itself for the walk (cities/index.js: world().stream): which
      * way is north, its shapes for the map, where its roadway is, its words for where a point is. Null in San Francisco.
@@ -437,6 +440,11 @@ export class Stream {
     this.music.update(dt, this.host.on);
     this._chart();
     this.overlay.update();
+    // The time of day, going round (stream/Daylight.js), once the city's ground is there.
+    // (Another city's scene is its street, explore.lobby: game.cityWorld is only the module that built it.)
+    const ground = game.explore?.lobby?.sun ? game.explore.lobby : game.cityWorld;
+    if (!this.daylight && ground?.sun) this.daylight = new Daylight(ground, game.scene);
+    this.daylight?.update();
   }
 
   /**

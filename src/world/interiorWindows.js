@@ -15,6 +15,12 @@ import * as THREE from 'three';
  *   depth    room depth, m
  *   lit      fraction of rooms with the lights on
  */
+/**
+ * How lit the windows are after dark, 0 by day to 1 at twilight (stream/Daylight.js, on the stream
+ * only). Shared by every facade with rooms behind its windows.
+ */
+export const WINDOW_LIGHT = { value: 0 };
+
 export function withInteriors(material, win) {
   const { cells = [1, 1], size, rect, mull = [1, 1], pad = [0.5, 0.8, 0.6], depth = 4.5, lit = 0.45, seed = 0 } = win;
   material.onBeforeCompile = (shader) => {
@@ -27,6 +33,7 @@ export function withInteriors(material, win) {
       uDepth: { value: depth },
       uLit: { value: lit },
       uSeed: { value: seed },
+      uNight: WINDOW_LIGHT,
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNor;')
@@ -53,6 +60,7 @@ uniform vec3 uPad;
 uniform float uDepth;
 uniform float uLit;
 uniform float uSeed;
+uniform float uNight;
 float iHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 `;
 
@@ -120,6 +128,10 @@ vec3 winEmit = vec3(0.0);
     diffuseColor.rgb = mix(glass, vec3(0.13, 0.14, 0.15), bar);
     winK = 1.0 - bar;
     winEmit = col * (blinds ? 0.15 : 0.3) * on * (1.0 - bar) * (1.0 - fres);
+    // After dark: the rooms with their lights on glow warm, and the blinds glow softly with them.
+    float lit = mix(on, 0.82, step(0.9, r1));
+    vec3 warm = mix(vec3(1.0, 0.70, 0.36), vec3(1.0, 0.84, 0.58), r3);
+    winEmit += warm * uNight * lit * (blinds ? 0.45 : 0.95) * (1.0 - bar) * (1.0 - 0.6 * fres);
   }
 }
 `;

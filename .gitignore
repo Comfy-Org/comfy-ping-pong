@@ -25,3 +25,7 @@ public/stream/control.json
 
 # Norfolk's picture of the day, three views a day (scripts/norfolk-timelapse.mjs): big, and made again from any commit
 timelapse/
+
+# world stats written while the stream runs (scripts/stream-stats.mjs)
+public/stream/stats.json
+public/stream/norfolk/stats.json
