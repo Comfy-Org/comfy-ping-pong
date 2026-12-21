@@ -37,26 +37,52 @@ export function tuft(batch, x, y, z, size, seed, bloom) {
       vertex(c, color, c === mid ? 1.3 : 0.89);
     }
   }
+  // A skirt of broad leaves fills the space below the upright blades.
+  // Fold each side down off the midrib, then turn the point out over
+  // the mulch. The short leaves also fill gaps along the stair beds.
+  for (let j = 0; j < 7; j++) {
+    const t = seed + j * TAU / 7, u = Math.cos(t), v = Math.sin(t);
+    const len = size * (0.85 + 0.13 * Math.sin(4 * t));
+    const at = (d, h, w) => [len * (u * d - v * w), size * h, len * (v * d + u * w)];
+    const tint = greens[(j + 2) % greens.length];
+    const root = at(0, 0.035, 0), fold = at(0.54, 0.62, 0);
+    const end = at(1, 0.32 + 0.16 * Math.cos(t * 3), 0);
+    for (const side of [-1, 1]) {
+      const edge = at(0.55, 0.45, side * 0.23);
+      vertex(root, tint, 0.22);
+      vertex(edge, tint, 0.84);
+      vertex(fold, tint, 1.35);
+      vertex(fold, tint, 1.35);
+      vertex(edge, tint, 0.84);
+      vertex(end, tint, 1.09);
+    }
+  }
   if (bloom) {
     const petal = new THREE.Color(bloom), centre = new THREE.Color(flagColors[2]);
     for (let j = 0; j < 3; j++) {
       const angle = seed + j * TAU / 3;
       const u = Math.cos(angle), v = Math.sin(angle);
-      const h = size * (1.36 + j * 0.134 + 0.15 * u);
+      const h = size * (1.46 + j * 0.134 + 0.15 * u);
       const a = u * size * 0.46, b = v * size * 0.46;
       const heart = [a, h, b];
-      vertex([0, 0, 0], greens[4], 0.5);
-      vertex([a - 0.01 * v, h, b + 0.01 * u], greens[1], 1);
-      vertex([a + 0.01 * v, h, b - 0.01 * u], greens[1], 1);
+      // Cross the stem planes so a flower has support from either walk.
+      for (const [dx, dz] of [[0.008, 0], [0, 0.008]]) {
+        vertex([0, 0, 0], greens[4], 0.5);
+        vertex([a - dx, h, b - dz], greens[1], 1);
+        vertex([a + dx, h, b + dz], greens[1], 1);
+      }
       // Tip the five petals away from the clump, varying the spread
       // and lift per stem so that the flowers also read in profile.
-      const radius = size * (0.25 + 0.038 * v);
+      const radius = size * (0.279 + 0.038 * v);
       const rim = (t, r, lift) => [a + Math.cos(t) * r,
         h + (lift - 0.72 * Math.cos(t - angle)) * r, b + Math.sin(t) * r];
       for (let k = 0; k < 5; k++) {
         const t = angle + k * TAU / 5;
-        const tip = rim(t, radius, 0.35), l = rim(t - 0.61, radius * 0.73, 0.36);
-        const r = rim(t + 0.61, radius * 0.73, 0.36);
+        const tip = rim(t, radius, 0.23 + 0.12 * Math.sin(3 * t));
+        const l = rim(t - 0.58, radius * 0.78, 0.4), r = rim(t + 0.58, radius * 0.78, 0.4);
+        vertex([a, h + radius * 0.26, b], centre, 1.58);
+        vertex(rim(t - TAU / 10, radius * 0.24, 0.32), centre, 0.87);
+        vertex(rim(t + TAU / 10, radius * 0.24, 0.32), centre, 0.87);
         for (const [p, q] of [[l, tip], [tip, r]]) {
           vertex(heart, centre, 1.38);
           vertex(p, petal, 1.59);
@@ -73,36 +99,73 @@ export function tuft(batch, x, y, z, size, seed, bloom) {
   batch.add(g, x, y, z);
 }
 
-// The reveal beneath the oversailing coping follows the profile of
-// the stepped beds. Eight separate sectors leave radial mortar joints.
+// Four flutes per capstone. Run the grooves out into solid shoulders
+// at each end and shade their valleys even outside the sun shadow map.
+function bowl() {
+  const profile = [[0.773, 0.105], [0.813, 0.151], [0.823, 0.176],
+    [0.882, 0.411], [0.895, 0.435], [0.895, 0.456], [0.853, 0.468]];
+  const path = profile.map(([r, h]) => new THREE.Vector2(r, h));
+  const shade = [0.48, 0.9, 1, 0.92, 0.82, 0.62, 0.46];
+  const shell = tinted(new THREE.LatheGeometry(path, 32 * 4), precast);
+  const { position, color } = shell.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const level = i % path.length;
+    const groove = Math.floor(i / path.length) % 4 === 0 && (level === 2 || level === 3);
+    const k = groove ? 1 - 0.034 / path[level].x : 1;
+    position.setX(i, position.getX(i) * k);
+    position.setZ(i, position.getZ(i) * k);
+    const light = (groove ? 0.51 : 1) * shade[level];
+    color.setXYZ(i, color.getX(i) * light, color.getY(i) * light, color.getZ(i) * light);
+  }
+  const flat = shell.toNonIndexed();
+  flat.computeVertexNormals();
+  return flat;
+}
+
 export function monticelloWells(sites, groundAt, shadows) {
-  const pieces = new Parts();
+  const pieces = new Parts(), casting = bowl();
   for (const { at: [x, z], id, guardRadius: r } of sites) {
-    const base = groundAt(x, z);
+    const base = groundAt(x, z), soil = base + 0.536;
     const ring = (section, tint, start = 0, span = TAU, n = 48) => {
       const path = section.map(([radius, h]) => new THREE.Vector2(radius, h));
       const lathe = new THREE.LatheGeometry(path, n, start, span).toNonIndexed();
       lathe.computeVertexNormals();
       pieces.add(tinted(lathe, tint), x, base, z);
     };
-    ring([[0.72, 0], [0.76, 0.05], [0.76, 0.13], [0.79, 0.15]], slate);
-    ring([[0.75, 0.12], [0.81, 0.17], [0.88, 0.44]], precast);
-    ring([[0.88, 0.44], [0.85, 0.46], [0.85, 0.52], [0.91, 0.56],
-      [0.91, 0.595], [0.74, 0.595], [0.74, 0.51]], bronze);
+    // A recessed foot, a bevel at the toe and a narrow shadow line
+    // under the coping echo the courses on the Monticello stairs.
+    ring([[0.72, 0], [0.736, 0.04], [0.736, 0.092], [0.78, 0.105]], slate);
+    ring([[0.732, 0.06], [0.784, 0.086], [0.784, 0.111], [0.772, 0.118]], cornice);
+    pieces.add(casting.clone(), x, base, z);
+    ring([[0.853, 0.468], [0.853, 0.49], [r - 0.017, 0.522], [r - 0.017, 0.584],
+      [r - 0.031, 0.603], [0.748, 0.603], [0.73, 0.585], [0.73, 0.51]], bronze);
+    // Return both cut ends of every stone into the recessed mortar.
+    const cap = [[0.84, 0.49], [r, 0.513], [r, 0.594], [r - 0.022, 0.62],
+      [0.745, 0.62], [0.72, 0.597], [0.72, 0.51]];
+    const section = new THREE.Shape(cap.map(([radius, h]) => new THREE.Vector2(radius, h)));
+    const end = tinted(new THREE.ShapeGeometry(section), cornice);
+    const pitch = TAU / 8, joint = 0.014;
     for (let i = 0; i < 8; i++) {
-      const t = i * TAU / 8;
-      ring([[0.84, 0.49], [r, 0.513], [r, 0.594], [r - 0.022, 0.62],
-        [0.745, 0.62], [0.72, 0.597], [0.72, 0.51]], lintel, t + 0.009, TAU / 8 - 0.018, 6);
-      ring([[0.792, 0.147], [0.82, 0.17], [0.89, 0.44], [0.86, 0.45]], cornice, t - 0.031, 0.062, 2);
+      const start = i * pitch + joint / 2;
+      ring(cap, lintel, start, pitch - joint, 6);
+      for (const angle of [start, start + pitch - joint]) {
+        pieces.add(end.clone(), x, base, z, angle - Math.PI / 2);
+      }
     }
-    pieces.add(tinted(new THREE.CircleGeometry(0.735, 48).rotateX(-Math.PI / 2), bronze), x, base + 0.536, z);
-    shadows.disc(x, base, z, 0.77, 0.56, 0.69, 24);
-    shadows.disc(x, base + 0.536, z, 0.27, 0.47, 0.73, 18, 0.009);
-    for (let j = 0; j < 12; j++) {
-      const t = j * TAU / 12, px = x + Math.cos(t) * 0.49, pz = z + Math.sin(t) * 0.49;
-      shadows.disc(px, base + 0.536, pz, 0.081, 0.16, 0.46, 8, 0.011);
-      tuft(pieces, px, base + 0.534, pz, j % 2 ? 0.31 : 0.273, id + 3.7 * j,
-        j % 2 ? null : flagColors[j % 4 ? 3 : 4]);
+    pieces.add(tinted(new THREE.CircleGeometry(0.735, 48).rotateX(-Math.PI / 2), bronze), x, soil, z);
+    shadows.disc(x, base, z, 0.727, 0.23, 0.83, 32, 0.014);
+    shadows.disc(x, base, z, r - 0.09, 0.62, 0.44, 24);
+    shadows.disc(x, soil, z, 0.27, 0.45, 0.73, 18, 0.009);
+
+    // Stagger low pairs of flowers around an inner ring of taller
+    // foliage. Shift the colour groups from tree to tree along the walk.
+    for (let j = 0; j < 16; j++) {
+      const t = j * TAU / 16 + id, inner = j % 2 === 1;
+      const radius = inner ? 0.39 : 0.564;
+      const px = x + Math.cos(t) * radius, pz = z + Math.sin(t) * radius;
+      const size = (inner ? 0.389 : 0.26) + 0.023 * Math.cos(3 * t);
+      shadows.disc(px, soil, pz, 0.081, 0.152, 0.49, 8, 0.011);
+      tuft(pieces, px, soil - 0.002, pz, size, id + 3.7 * j, inner ? null : flagColors[j % 8 < 4 ? 3 : 4]);
     }
   }
   return pieces.mesh(planterFinish(), 'Monticello tree planters');
