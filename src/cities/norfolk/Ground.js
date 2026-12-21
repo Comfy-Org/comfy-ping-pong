@@ -30,6 +30,7 @@ import { martin } from './landmarks/Martin.js';
 import { addBoush } from './landmarks/Boush.js';
 import { addSkyline } from './landmarks/Skyline.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
+import { academyId, buildAcademy } from './landmarks/NorfolkAcademy.js';
 import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
 import { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
 import { addEastBrambleton, eastCorner } from './landmarks/EastBrambleton.js';
@@ -122,9 +123,10 @@ export class Ground {
     return this.laid.zone(x, z);
   }
 
-  /** Steps from the street to the plaza, the pool terrace and the hall. */
+  /** Steps from the street to the plaza, the pool terrace, hall and academy. */
   groundAt(x, z) {
-    return this.hall?.groundAt(x, z) || this.gardens?.groundAt(x, z) || this.podium?.groundAt(x, z) || 0;
+    return this.academy?.groundAt(x, z) || this.hall?.groundAt(x, z) ||
+      this.gardens?.groundAt(x, z) || this.podium?.groundAt(x, z) || 0;
   }
 
   surfaceAt() {
@@ -368,6 +370,11 @@ export class Ground {
     for (const b of plan.buildings) {
       if (b.id === SCOPE_ARENA || b.id === CHRYSLER_HALL) continue;
       n++;
+      if (b.id === academyId) {
+        this.academy = buildAcademy(mass, b, granby, towerPanes, shadows, STREET);
+        this.colliders.push(...this.academy.colliders);
+        continue;
+      }
       if (b.id === canopyId) {
         this.colliders.push(...exhibitionCanopy(mass, b, shadows, towerPanes, STREET));
         continue;
@@ -507,8 +514,8 @@ export class Ground {
   _walls() {
     const inSquare = (b) => b.maxX > WALK.minX - 2 && b.minX < WALK.maxX + 2 && b.maxZ > WALK.minZ - 2 && b.minZ < WALK.maxZ + 2;
     for (const b of plan.buildings) {
-      // (A canopy is walked under.)
-      if (b.kind === 'roof' || !inSquare(b.box)) continue;
+      // Canopies and the academy's open porticoes have their own supports.
+      if (b.id === academyId || b.kind === 'roof' || !inSquare(b.box)) continue;
       for (const box of strips(b.ring)) {
         if (!inSquare(box)) continue;
         if (b.id === MEWS.building && box.maxZ > MEWS.north && box.minZ < MEWS.south) {

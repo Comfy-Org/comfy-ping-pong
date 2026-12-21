@@ -63,6 +63,7 @@ function heightOf(b, area) {
   // Architectural heights include the glazed crowns and mechanical floors.
   if (b.id === 833942976) return 91; // 440 Monticello, Skyscraper Center
   if (b.id === 408722029) return 49.5; // 500 Boush, SKYDB
+  if (b.id === 407402140) return 12.48; // Old Norfolk Academy ridge
   if (b.id === 407402081) return 31.2; // Rotunda, including the added penthouse
   if (b.h > 0) return b.h;
   // Five-storey brick warehouse at 435 Monticello (Downtown Norfolk

@@ -1,8 +1,9 @@
+import { academyGround } from './NorfolkAcademy.js';
 import { curb } from '../PlazaApproach.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickBlock, face, shopWindows, storefront, windowBay } from './StreetFront.js';
 
-const { brick, masonry, lintel, precast, cornice, roofs, slate, silver, sky, recess, windows, officeGlass, shop } = FRONTAGE;
+const { masonry, lintel, precast, cornice, roofs, slate, silver, sky, recess, windows, officeGlass, shop } = FRONTAGE;
 
 // Continuous ribbons of glazing with a shadowed head and thin metal stops.
 function lights({ band, panel }, l, r, base, top, cols, rows) {
@@ -167,15 +168,14 @@ function stationOne(mass, bricks, { ring }) {
   front.band(6.36, w - 6.36, 11.74, 11.91, -6.7, silver, -7.09);
 }
 
-// Smaller brick buildings behind the festival and at the bend.
-function bankStreet(mass, bricks, { ring, id }) {
-  const corner = id === 407402140;
-  const top = corner ? 9.48 : 12.29;
-  brickBlock(mass, bricks, ring, top, corner ? brick[0] : masonry[1]);
+// The brick building behind the festival.
+function bankStreet(mass, bricks, { ring }) {
+  const top = 12.29;
+  brickBlock(mass, bricks, ring, top, masonry[1]);
   around(mass, ring, (f, i) => {
     const { length: w, band } = f;
     if (w < 3) return;
-    const main = i === (corner ? 2 : 7);
+    const main = i === 7;
     const n = Math.max(1, Math.round(w / 5.18)), dx = w / n;
     band(0, w, 0, 0.56, 0.14, cornice);
     band(0, w, 4.14, 4.42, 0.38, lintel);
@@ -185,7 +185,7 @@ function bankStreet(mass, bricks, { ring, id }) {
       const x = dx * (j + 0.5);
       if (main) storefront(f, x, dx - 0.64, j === Math.floor(n / 2), j % 2 ? slate : null);
       else windowBay(f, x, dx * 0.67, 1, 2.58, j, 0, 3);
-      for (let k = 0; k < (corner ? 1 : 2); k++) {
+      for (let k = 0; k < 2; k++) {
         const y = 5.15 + 3.64 * k;
         windowBay(f, x, dx * 0.61, y, 2.48, j + k, 0, 3);
         band(x - dx * 0.33, x + dx * 0.33, y + 2.48, y + 2.74, 0.31, precast);
@@ -205,7 +205,6 @@ export function addCharlotte(mass, b, bricks) {
   switch (b.id) {
     case 407402134: artsCentre(mass, b); break;
     case 407402677: stationOne(mass, bricks, b); break;
-    case 407402140:
     case 407402071: bankStreet(mass, bricks, b); break;
     default: return false;
   }
@@ -301,6 +300,7 @@ function pavilionWalk(walks, kerbs, asphalt, mass) {
 export function charlottePaving({ brick, walks, grass }, roads, kerbs, asphalt, mass) {
   serviceCourts({ brick, walks, grass }, kerbs, asphalt, mass);
   bankJunction(roads, { brick, walks, grass }, kerbs, asphalt, mass);
+  academyGround({ brick, walks, grass }, kerbs, asphalt, mass);
   // The stair aprons are cut to the actual flight widths in Podium.
   // Brick fills the spaces between them, including the verge beside
   // the crossing. Turn the stone kerb down before the zebra stripes.
