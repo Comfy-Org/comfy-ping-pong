@@ -374,11 +374,14 @@ export function boulevards(plan, plaza) {
     if (p.kind !== 'crossing' && p.id !== CIRCLE) walks.ribbon(p.pts, p.width);
   }
   const avenue = roads.filter(({ road }) => road.name === 'West Brambleton Avenue' || road.name === 'East Brambleton Avenue');
-  // Bank Street's two west walks cross service entrances. Clip the
-  // stripes to those lanes just as we do for the through streets.
-  const bankDrives = new Map([[1215394584, 407973493], [1215394585, 20593380]]);
+  // Use the driveway width to end the paint at each sidewalk landing.
+  // Each of these crossings is split at the service lane's centre line.
+  const crossingDrives = new Map([
+    [1215394584, 407973493], [1215394585, 20593380], // Bank Street
+    [1215394586, 408624613], // west walk at 437 Granby
+  ]);
   const splitCrossings = new Set([
-    ...bankDrives.keys(),
+    ...crossingDrives.keys(),
     1304312514, 1304312516, 1304312518, 1304312519, 1304312522, // Olney
     1272229008, 1272229009, 1272229010, 1272229011, 1304315908, // Granby at Olney and Starke
     1304315911, 1304315915, // Starke and the entrance at 741 Monticello
@@ -403,7 +406,7 @@ export function boulevards(plan, plaza) {
     // A long crossing can have its midpoint on the median or sidewalk.
     // Split at the actual road edges to keep the islands and ramps clear.
     if (pts.every(insideBorder) && (splitCrossings.has(road.id) || avenue.some((r) => near(r, ...mid, 12)))) {
-      const drive = bankDrives.get(road.id);
+      const drive = crossingDrives.get(road.id);
       const local = roads.filter((r) => (r.road.kind !== 'service' || r.road.id === drive) && near(r, ...mid, length / 2 + 1));
       const n = Math.ceil(length / 0.2);
       let start = 0, asphalt;

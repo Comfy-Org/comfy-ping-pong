@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FRONTAGE } from '../materials.js';
-import { brickBlock, brickFace, face, shopWindows, windowBay } from './StreetFront.js';
+import { brickBlock, brickFace, canopy, face, shopWindows, windowBay } from './StreetFront.js';
 
 const { lintel, cornice, precast, silver, slate, recess, masonry, bronze, windows, sky, shop, roofs, tires } = FRONTAGE;
 
@@ -8,6 +8,9 @@ const { lintel, cornice, precast, silver, slate, recess, masonry, bronze, window
 // the jog at the theatre. The Granby elevations run north to south.
 export function addGranbyRow(granby, b) {
   switch (b.id) {
+    case 408624608:
+    case 407402133:
+    case 407402127: diningRow(granby, b); break;
     case 408624607: moderne(granby, b); break;
     case 407402098: theatre(granby, b); break;
     case 407402119: narrowFront(granby, b); break;
@@ -144,6 +147,80 @@ function narrowFront({ mass, brick, glass }, { ring, top }) {
   band(0, w, top - 0.12, top + 0.18, 0.95, slate, -0.65);
   band(0, w, top + 0.18, top + 0.55, 0.21, masonry[2], -0.44);
   band(0, w, top + 0.55, top + 0.69, 0.34, lintel, -0.54);
+}
+
+// 433 to 443. The low print shop and two dining rooms flank the
+// two-storey brick corner. The service lane sees the long party walls,
+// with high windows, a kitchen wing and doors at the back of each lot.
+function diningRow({ mass, brick, glass }, { ring, id }) {
+  const pair = id === 408624608, print = id === 407402127;
+  const i = pair ? 3 : 1;
+  const front = face(mass, ring[i], ring[i + 1]);
+  const level = print ? 5.17 : pair ? 5.82 : 8.61;
+  const tone = print ? masonry[4] : pair ? masonry[0] : masonry[2];
+  const lower = setback(front, ring, i, 0.58);
+  brickBlock(mass, brick, lower, level, tone, i);
+  const { length: w, band, point, panel } = front;
+  const count = pair ? 2 : 1;
+  for (let j = 0; j < count; j++) {
+    const l = j * w / count, r = (j + 1) * w / count, mid = (l + r) / 2;
+    const faceTone = print ? slate : tone;
+    const frame = face(mass, point(l + 0.49, -0.58), point(r - 0.49, -0.58));
+    display(glass, frame, frame.length / 2, frame.length, true);
+    for (const a of [l, r - 0.49]) {
+      band(a, a + 0.49, 0, 3.78, 0.035, faceTone, -0.58);
+      band(a, a + 0.49, 0, 0.41, 0.08, bronze, -0.01);
+    }
+    band(l, r, 3.78, level, 0.04, faceTone, -0.61);
+    if (!print) brickFace(brick, point(l, 0.04), point(r, 0.04), level, tone, 3.78);
+    if (pair && !j) {
+      // Amber and blue leaded lights across the recessed dining bay.
+      const pitch = (r - l - 0.98) / 12;
+      for (let k = 0; k < 12; k++) {
+        const a = k * pitch;
+        frame.panel(a, a + pitch - 0.036, 2.88, 3.67, k % 3 ? FRONTAGE.lancet : bronze, 0.18,
+          k % 3 ? sky : shop);
+      }
+      band(l, r, 3.76, 3.99, 0.48, bronze, -0.63);
+      band(l + 0.34, r - 0.34, 4.33, 5.39, 0.1, masonry[2]);
+    } else if (print) {
+      // A deep, continuous glazed fascia and a cantilevered blade.
+      for (let k = 0; k < 7; k++) {
+        const x = w * k / 7;
+        panel(x + 0.018, x + w / 7 - 0.018, 3.96, level - 0.09, slate, 0.08, FRONTAGE.patina);
+      }
+      band(0, w, 3.51, 3.78, 1.14, slate, -0.58);
+      band(0, w, 3.78, 3.89, 1.18, silver);
+    } else {
+      canopy(mass, front, l + 0.13, r - 0.13, 3.07, 3.85, 1.34, pair ? FRONTAGE.awnings[1] : slate);
+      if (!pair) {
+        for (const t of [mid - 2.29, mid, mid + 2.29]) {
+          windowBay(front, t, 1.66, 4.92, 2.61, 3, 0.06, 2);
+          band(t - 0.98, t + 0.98, 7.54, 7.79, 0.18, precast);
+        }
+        band(0, w, 4.11, 4.38, 0.19, lintel);
+      }
+    }
+    band(l, r, level - 0.21, level + 0.41, 0.16, faceTone, -0.42);
+    band(l, r, level + 0.41, level + 0.59, 0.33, print ? silver : lintel, -0.53);
+  }
+  if (print) return;
+  const lane = pair ? face(mass, lower[4], lower[5]) : face(mass, lower[0], lower[1]);
+  const span = lane.length;
+  lane.band(0, span, 0, 0.48, 0.07, masonry[2]);
+  lane.band(0, span, level, level + 0.39, 0.08, tone, -0.38);
+  lane.band(0, span, level + 0.39, level + 0.54, 0.14, cornice, -0.42);
+  for (let k = 0; k < 6; k++) {
+    const t = span * (k + 0.5) / 6;
+    if (!pair) windowBay(lane, t, 1.66, 4.92, 2.61, k);
+    if (pair ? k === 5 : !k) {
+      lane.panel(t - 1.21, t + 1.21, 0, 3.2, slate, 0.06, windows[1]);
+      lane.band(t - 1.4, t + 1.4, 3.23, 3.46, 0.6, bronze);
+    } else windowBay(lane, t, 2.43, 2.02, 1.27, k, 0, 3);
+  }
+  const start = pair ? span - 11 : 2;
+  lane.band(start, start + 7, level, level + 1.16, -1.76, cornice, -5.2);
+  lane.band(start - 0.14, start + 7.14, level + 1.16, level + 1.29, -1.62, slate, -5.34);
 }
 
 // Low infill on the two narrow lots north of 427. Wrap the fascia

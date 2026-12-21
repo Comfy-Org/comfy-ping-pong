@@ -1,3 +1,4 @@
+import { granbyLofts } from './GranbyLofts.js';
 import { james, metro } from './GranbyFreemason.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickBlock, brickFace, canopy, face, lights, shopWindows, windowBay } from './StreetFront.js';
@@ -332,6 +333,8 @@ function neighbour({ mass, brick }, { id, ring, top }, glass) {
 
 export function granbyCorners(granby, b, glass) {
   switch (b.id) {
+    case 407402857:
+    case 407403143: granbyLofts(granby, b, glass); break;
     case 407402022: james(granby, b, glass); break;
     case 408624606: metro(granby, b, glass); break;
     case 407402936: lofts(granby, b, glass); break;

@@ -282,8 +282,65 @@ export function wilsonStreet({ pts }, { brick, white, walks, grass }, kerbs, asp
     p(146, 46.7), p(146, 0), p(88, -2.2)]);
 }
 
+// The two Granby parking aisles flank the lofts. Carry the sidewalk
+// across each drive on a flush, flared apron. Keep the kerb returns
+// behind the walk and the parallel bays clear of the lane itself.
+function loftCourts(roads, { brick, walks, stalls }, kerbs, asphalt, mass) {
+  for (const id of [408722006, 408722016]) {
+    const { pts } = roads.find(r => r.id === id);
+    const north = id === 408722006;
+    const [[x, z], [u, v]] = north ? pts : pts.slice(-2).reverse();
+    const at = (t, d) => [t, z + (t - x) * (v - z) / (u - x) + d];
+    const axis = north ? -161.13 : -160.59;
+    const apron = (d, w) => [at(axis - w, d), at(axis + w, d)];
+    const [a, b] = apron(-3.52, 1.84), [c, e] = apron(3.52, 1.84);
+    walks.shape([a, b, at(axis + 1.2, -2.14), at(axis + 1.2, 2.14), e, c,
+      at(axis - 1.2, 2.14), at(axis - 1.2, -2.14)]);
+    for (const sign of [-1, 1]) {
+      const depth = north ? (sign < 0 ? 5.92 : 5.65) : 6.02;
+      const end = north ? -131.1 : -130.1;
+      const edge = t => at(t, sign * depth);
+      const start = at(-158.42, sign * 3.06);
+      const bend = curve(start, at(-158.42, sign * depth), edge(-155.8));
+      curb([...bend, edge(end)], kerbs, mass);
+      const finish = at(end, sign * (depth + 1.77));
+      brick.shape([...bend, edge(end), finish, at(-159.12, sign * (depth + 1.77)), at(-159.12, sign * 3.06)]);
+      // A straight gutter line separates the standing row from the
+      // through lane. Stop it at the open east ends of the courts.
+      const first = -155.34, last = end - 0.32, pitch = (last - first) / 4;
+      stalls.ribbon([at(first, sign * 3.21), at(last, sign * 3.21)], 0.11, false);
+      for (let k = 0; k <= 4; k++) {
+        const t = first + k * pitch;
+        stalls.ribbon([at(t, sign * 3.21), at(t, sign * (depth - 0.38))], 0.11, false);
+      }
+    }
+  }
+
+  // Webster ends opposite the gap between 426 and 436. Fan the
+  // carriageway into a short turning head, separated from Granby
+  // by a brick forecourt with two broad paths to the service doors.
+  const [x, z] = roads.find(r => r.id === 455838338).pts.at(-1);
+  const far = curve([x - 3.74, 165.22], [x - 3.74, z - 3.06], [-132.06, z - 3.06]);
+  const near = curve([-125.06, z + 3.06], [x + 3.75, z + 3.06], [x + 3.75, 169.82]);
+  const turn = [
+    ...curve([-143.1, z - 3.06], [-146.04, z - 3.06], [-148.16, 169.1]),
+    ...curve([-148.16, 169.1], [-154.6, 166.8], [-154.6, z]).slice(1),
+    ...curve([-154.6, z], [-154.6, 180.91], [-148.16, 178.76]).slice(1),
+    ...curve([-148.16, 178.76], [-146.04, z + 3.06], [-143.1, z + 3.06]).slice(1),
+  ];
+  brick.shape([[-161.66, 166.2], [-126.3, 166.2], [-126.1, 181.72], [-161.66, 181.72]]);
+  asphalt.shape([...far, ...turn, ...near]);
+  curb([[-127.42, 142.76], ...far, turn[0]], kerbs, mass);
+  curb([turn.at(-1), ...near.slice(0, 4)], kerbs, mass);
+  // Keep the two pedestrian shortcuts through the court level.
+  kerbs.ribbon(turn, 0.54, false);
+  for (const d of [167.58, 180.11]) walks.ribbon([[-160.84, d], [-129.23, d]], 1.82, false);
+  walks.ribbon([[-157.22, 166.3], [-157.22, 181.58]], 0.42, false);
+}
+
 export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
   campusWalk(avenues, kerbs, asphalt, mass);
+  loftCourts(roads, avenues, kerbs, asphalt, mass);
   madisonMews(roads.find(r => r.id === madisonId), avenues, kerbs, asphalt, mass);
   collegeLane(roads, avenues, kerbs, asphalt, mass);
   hotelLane(roads, avenues, kerbs, asphalt, mass);
