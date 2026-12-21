@@ -1,6 +1,7 @@
 // Jeff Brees' Crab Topiary (2003). Proportions estimated from the Port's
 // catalog and the plaza photographs by Michael Rivera and besopha.
 import * as THREE from 'three';
+import {pierBedding} from './Pier39Bedding.js';
 import {beam} from './WaterfrontFixtures.js';
 
 export const benchRadius=2.76;
@@ -140,27 +141,8 @@ export function buildCrabTopiary(batch,w,solid,parent,environment){
   const petals=['#fff9df','#ca2348','#f999bc','#e82c37'].map(c=>new THREE.Color(c));
   let seed=39;
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-  const sprigs=[],sprigUV=[],sprigTint=[];
   const greens=['#517337','#456932','#769449','#365d2d'].map(c=>new THREE.Color(c));
-  // Root each bent stem at soil level. The broad leaves and small florets
-  // are alpha-cut silhouettes and retain their shape when seen edge on in groups.
-  function sprig(x,d,angle,spread,height,width,flower,green){
-    const cs=Math.cos(angle),sn=Math.sin(angle);
-    const ends=flower?[.503,.997]:[.003,.497];
-    const bands=flower?[0,.60,.86,1]:[0,.50,1];
-    const vertex=(side,t)=>{
-      const dx=spread*t*t;
-      sprigs.push(...p(x+dx*cs-side*width*sn,.714+height*t,d+dx*sn+side*width*cs));
-      sprigUV.push(ends[side<0?0:1],t);
-      const tint=t>=.60 && flower?flower:green;
-      sprigTint.push(tint.r,tint.g,tint.b);
-    };
-    for(let j=1;j<bands.length;j++){
-      const lo=bands[j-1],hi=bands[j];
-      vertex(-1,lo);vertex(1,lo);vertex(1,hi);
-      vertex(-1,lo);vertex(1,hi);vertex(-1,hi);
-    }
-  }
+  const {sprig,finish}=pierBedding(p,.714);
   // Plant in the corners of the octagonal trough as well as along each face.
   // Flower heads sit at different heights on a continuous bed of green foliage.
   for(let i=0;i<480;i++){
@@ -197,21 +179,7 @@ export function buildCrabTopiary(batch,w,solid,parent,environment){
       for(let k=0;k<3;k++)sprig(fx,fd,angle+k*tau/3+j,.092,.16+.047*Math.sin(j+i),.084,null,greens[(i+j+k)%4]);
     }
   }
-  const atlas=new THREE.TextureLoader().load(new URL('./textures/pier-39-bedding-plants.webp',import.meta.url).href);
-  atlas.colorSpace=THREE.SRGBColorSpace;atlas.anisotropy=4;
-  const bedding=new THREE.MeshStandardMaterial({map:atlas,alphaTest:.38,roughness:.83,vertexColors:true,side:THREE.DoubleSide});
-  // Use a rounded clump normal for daylight on both sides of a thin leaf.
-  bedding.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
-      '#include <normal_fragment_begin>\nnormal=normalize(normal+mat3(viewMatrix)*vec3(0.,.80,0.));');
-  };
-  const plantGeometry=new THREE.BufferGeometry();
-  plantGeometry.setAttribute('position',new THREE.Float32BufferAttribute(sprigs,3));
-  plantGeometry.setAttribute('uv',new THREE.Float32BufferAttribute(sprigUV,2));
-  plantGeometry.setAttribute('color',new THREE.Float32BufferAttribute(sprigTint,3));
-  plantGeometry.computeVertexNormals();
-  const bed=new THREE.Mesh(plantGeometry,bedding);bed.name='Pier 39 topiary · bedding plants';
-  bed.receiveShadow=true;parent.add(bed);
+  finish(parent,'Pier 39 topiary · bedding plants');
   // Sweep oval cross sections along each forged limb. The arms flare on
   // approach to the hinged jaws, then end in separate, flattened curved tips.
   const parts=new Map();

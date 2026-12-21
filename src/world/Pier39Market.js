@@ -1,6 +1,7 @@
 // Pier 39 level-one plan F-1, OSM building 128240107 and boardwalk 128240121.
 // The canopy, patio and window dimensions are estimated from Pier Market's
 // street and balcony photographs. u runs north along the long restaurant face.
+import {buildMarketPlanters} from './Pier39Planters.js';
 import {diningAccess} from './CrabHouseDining.js';
 import {buildSwissLouisPatio,swissPatioBounds,swissPatioTables} from './SwissLouisPatio.js';
 import {addStageObstacles,buildBayEndStage,stageDeckMaterial} from './Pier39BayEndStage.js';
@@ -104,7 +105,7 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
 
   const siding=solid('#e0e0d4'), trim=solid('#f5f1dd'), cedar=solid('#ad6138'), rust=solid('#854226');
   const roof=solid('#514e4e'),shadow=solid('#4a3931'),iron=solid('#4e5051'),silver=solid('#afada6',.32);
-  const timber=solid('#93816a'),foliage=solid('#537942'), blue=solid('#0878ab');
+  const timber=solid('#93816a'),blue=solid('#0878ab');
   for(const [mat,color] of [[siding,'#777b72'],[trim,'#8a887d'],[cedar,'#683c24'],[blue,'#075880']])mat.emissive.set(color);
   finishPierTimber(f,timber);
   const sign=(frame,text,u,y,d,w,h,color)=>{
@@ -299,22 +300,9 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
   fishSide([.20,5.93],[.80,6.25],[1.36,6.08],fish);
   fishSide([.20,5.93],[1.36,6.08],[.71,5.86],fin);
   fishSide([1.12,6.05],[1.50,6.31],[1.45,5.90],fish);
-  for(const [material,color] of [[timber,'#695d4d'],[rust,'#63382a'],[foliage,'#3e5b23']])
-    material.emissive.set(color);
-  const blossom=['#d95168','#ed9666','#dfcb67'].map(c=>solid(c));
-  for(const petal of blossom)petal.emissive.copy(petal.color).multiplyScalar(.64);
-  for(const [x0,d0,x1,d1] of beds){
-    f.box(timber,x0,x1,.39,.72,d0,d1);
-    for(const u of [x0+.09,x1-.09])for(const d of [d0+.08,d1-.08])
-      f.box(timber,u-.044,u+.044,.09,.41,d-.044,d+.044);
-    const n=Math.ceil(Math.max(x1-x0,d1-d0)*4);
-    for(let i=0;i<n;i++){
-      const t=(i+.5)/n, u=x0+.10+(x1-x0-.20)*t,d=d0+.1+(d1-d0-.20)*(x1-x0>d1-d0?.50+.25*Math.sin(i*8):t);
-      const [x,,z]=p(u,0,d),y=.79+.05*Math.sin(i*3.7);
-      turned(batch,foliage,x,z,[[.68,.06],[y,.14],[y+.045,.04]],6);
-      turned(batch,blossom[i%3],x+.035,z,[[y+.027,.025],[y+.074,.070],[y+.092,.035]],5);
-    }
-  }
+  timber.emissive.set('#695d4d');
+  rust.emissive.set('#63382a');
+  buildMarketPlanters(batch,parent,f,solid,beds,baseY);
   buildBayEndStage(batch,parent,f,wall,solid,point,decking);
   ground.carousel=buildCarouselCourt(batch,parent,f,wall,solid,glass,point,carouselBoards);
   buildKeychainFrontage(batch,parent,wall,(u,d)=>project(local(u,d)),solid,glass);
