@@ -453,13 +453,18 @@ export function avenueBark() {
   return standard({ map: ridges, bumpMap: ridges, bumpScale: 0.014, roughness: 0.95 }, 'instanced');
 }
 
+// Monticello's cast bowls, dark mulch and two-sided border foliage.
+// Reuse the canopy greens and warm flag colours for the planting.
+export const planterFinish = () => standard({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
+export const leafTints = ['#527647', '#628b51', '#4a7845', '#74954d', '#3a653f'];
+
 // Overlapping sprays of leaves break up both the silhouette and the
 // light on the crown. Wrap clusters over the UV seam before mipmapping.
 function leafSprays(sprays) {
   const canopy = canvasMap(512, 256, (g, w, h) => {
     let seed = 701;
     const random = () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296;
-    const tints = ['#527647', '#628b51', '#4a7845', '#74954d', '#3a653f'];
+    const tints = leafTints;
     for (let i = 0; i < sprays; i++) {
       const x = random() * w, y = random() * h;
       const tint = tints[Math.floor(random() * tints.length)];

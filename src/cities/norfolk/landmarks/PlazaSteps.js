@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { landingStone, hedge, planting } from '../materials.js';
+import { landingStone, hedge, planterFinish, FRONTAGE, flagColors, leafTints } from '../materials.js';
+import { tinted, tuft } from '../props/MonticelloPlanters.js';
 import { strips } from '../plan.js';
 import { Parts, casting } from './parts.js';
 
@@ -60,10 +61,64 @@ function divider(f, offset, { rails, trim }, shadows, colliders) {
   }
 }
 
+// Cut individual capstones over a dark joint bed. Full-width end
+// pieces close the sides and the dressed edges slope into the soil.
+function coping(batch, f, t, offset, w, d, rim) {
+  const course = (across, along, span, depth) => {
+    const [x, z] = f.at(t + along, offset + across);
+    const block = (y, inset) => [rim + y, span - inset, depth - inset, 0, 0];
+    batch.add(casting([block(-0.13, 0.05), block(-0.106, 0), block(-0.019, 0), block(0, 0.039)], 0.018),
+      x, 0, z, f.turn);
+  };
+  const lip = 0.29, n = Math.round((d - 2 * lip) / 1.23), pitch = (d - 2 * lip) / n;
+  for (const side of [-1, 1]) {
+    for (let i = -1; i <= 1; i++) course(i * w / 3, side * (d - lip) / 2, w / 3 - 0.015, lip - 0.014);
+    for (let i = 0; i < n; i++) {
+      course(side * (w - lip) / 2, (i + 0.5 - n / 2) * pitch, lip - 0.014, pitch - 0.015);
+    }
+  }
+}
+
+// Two staggered evergreen rows, with low flowering clumps between
+// the shrubs and the coping. Keep the stair side below the handrail.
+function planting(f, side, offset, a, b, rim, { garden, shrubs }, shadows) {
+  const y = rim - 0.062, len = b - a;
+  const n = Math.ceil((len - 1.24) / 1.18), pitch = (len - 1.24) / n;
+  for (let j = 0; j < n; j++) {
+    for (const row of [-1, 1]) {
+      const seed = a + j * 13.7 + row * 5 + side;
+      const t = a + 0.62 + (j + 0.5) * pitch + 0.084 * row;
+      const [x, z] = f.at(t, offset + row * side * 0.53);
+      const h = (row === 1 ? 0.57 : 0.345) + 0.065 * Math.cos(seed);
+      const mound = new THREE.IcosahedronGeometry(1, 1).scale(0.68, h, pitch * 0.71);
+      shrubs.add(mound, x, y + h * 0.43, z, f.turn + Math.cos(seed) * 0.18);
+      shadows.pad(x, y - 0.013, z, 0.89, pitch * 0.8, f.turn, 0.47, 0.58);
+      const [u, v] = f.at(t + pitch * 0.21, offset + row * side * 0.89);
+      const lobe = new THREE.IcosahedronGeometry(1, 0).scale(0.44, h * 0.68, 0.48);
+      garden.add(tinted(lobe, leafTints[j % 3]), u, y + h * 0.58, v, seed);
+    }
+  }
+  for (const sign of [-1, 1]) {
+    const run = Math.round((len - 1.15) / 0.49);
+    for (let j = 0; j < run; j++) {
+      const t = a + 0.58 + (j + 0.5) * (len - 1.16) / run;
+      const [x, z] = f.at(t, offset + sign * 1.42);
+      shadows.disc(x, y, z, 0.09, 0.243, 0.51, 8, 0.011);
+      const flower = j % 3 === 1 ? null : flagColors[j < run / 2 ? 4 : 3];
+      tuft(garden, x, y, z, flower ? 0.276 : 0.36, t * 3.78, flower);
+    }
+    for (let j = -3; j <= 3; j++) {
+      const [x, z] = f.at(sign < 0 ? a + 0.59 : b - 0.59, offset + j * 0.41);
+      shadows.disc(x, y, z, 0.09, 0.24, 0.51, 8, 0.011);
+      tuft(garden, x, y, z, j % 2 ? 0.31 : 0.35, j * 4.7 + a, j % 2 ? flagColors[3] : flagColors[4]);
+    }
+  }
+}
+
 // Retain the lawns in three broad courses on either side of the
 // stair. Each return drops at the nose of the next terrace.
 function wing(f, side, parts, colliders, shadows, street) {
-  const { trim, stone, cap, walls, soil, shrubs } = parts;
+  const { trim, stone, cap, walls, garden } = parts;
   const width = 4.1, offset = side * (f.width / 2 + 0.44 + width / 2);
   const levels = f.steps.filter(s => s.landing);
   const last = f.end - 0.86;
@@ -73,33 +128,27 @@ function wing(f, side, parts, colliders, shadows, street) {
     const [x, z] = f.at((a + b) / 2, offset);
     const len = b - a, rim = y + 0.54;
     const box = (batch, w, d, bottom, top) => batch.box(w, top - bottom, d, x, bottom, z, f.turn);
-    box(trim, width - 0.18, len - 0.12, street, street + 0.22);
-    box(walls, width - 0.1, len - 0.06, street + 0.22, rim - 0.22);
-    box(trim, width - 0.13, len - 0.07, rim - 0.22, rim - 0.16);
-    box(stone, width, len - 0.02, rim - 0.16, rim - 0.055);
-    box(cap, width - 0.05, len - 0.04, rim - 0.055, rim);
-    box(soil, width - 0.58, len - 0.58, rim, rim + 0.023);
-    shadows.pad(x, street, z, width - 0.09, len, f.turn, 0.89, 0.62);
-    // Broad clipped masses with a lower edge towards the stair.
-    const n = Math.ceil((len - 1) / 1.65);
-    for (let j = 0; j < n; j++) {
-      const t = a + 0.53 + (j + 0.5) * (len - 1.06) / n;
-      for (const row of [-1, 1]) {
-        const [px, pz] = f.at(t, offset + row * side * 0.68);
-        const h = (row === 1 ? 0.71 : 0.43) + 0.08 * Math.cos(j + side);
-        const mound = new THREE.IcosahedronGeometry(1, 1).scale(0.94, h, (len - 1.06) / n * 0.72);
-        shrubs.add(mound, px, rim + 0.15, pz, f.turn);
-      }
-    }
+    box(trim, width - 0.21, len - 0.14, street, street + 0.16);
+    box(stone, width - 0.076, len - 0.06, street + 0.16, street + 0.234);
+    box(walls, width - 0.13, len - 0.09, street + 0.234, rim - 0.22);
+    box(trim, width - 0.16, len - 0.11, rim - 0.22, rim - 0.16);
+    box(stone, width - 0.06, len - 0.052, rim - 0.16, rim - 0.13);
+    box(trim, width - 0.09, len - 0.09, rim - 0.13, rim - 0.066);
+    coping(cap, f, (a + b) / 2, offset, width, len, rim);
+    const soil = new THREE.BoxGeometry(width - 0.56, 0.029, len - 0.56);
+    garden.add(tinted(soil, FRONTAGE.bronze), x, rim - 0.0765, z, f.turn);
+    shadows.pad(x, street, z, width - 0.19, len - 0.13, f.turn, 0.38, 0.71);
+    shadows.pad(x, street, z, width - 0.09, len, f.turn, 1.04, 0.32);
+    planting(f, side, offset, a, b, rim, parts, shadows);
   });
 }
 
 export function grandStair(f, parts, group, shadows, colliders, street) {
-  const soil = new Parts(), shrubs = new Parts();
+  const garden = new Parts(), shrubs = new Parts();
   for (const side of [-1, 1]) {
     divider(f, side * f.width / 4, parts, shadows, colliders);
-    wing(f, side, { ...parts, soil, shrubs }, colliders, shadows, street);
+    wing(f, side, { ...parts, garden, shrubs }, colliders, shadows, street);
   }
   group.add(parts.flags.mesh(landingStone(), 'Monticello stair terraces'),
-    soil.mesh(planting(), 'Stair planting beds'), shrubs.mesh(hedge(), 'Stepped entrance hedges'));
+    garden.mesh(planterFinish(), 'Monticello planting borders'), shrubs.mesh(hedge(), 'Stepped entrance hedges'));
 }

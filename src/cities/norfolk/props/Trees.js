@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { monticelloWells } from './MonticelloPlanters.js';
 import { brambletonTrees } from './BrambletonTrees.js';
 import { boulevardWells, boulevardWood } from './BoulevardTrees.js';
 import { bark, leaf } from '../materials.js';
@@ -110,6 +111,8 @@ export function buildTrees(sites, groundAt, shadows) {
     }
   });
   const meshes = [trunks, crowns, lobes];
+  const pots = trees.filter(t => t.planter);
+  if (pots.length) group.add(monticelloWells(pots, groundAt, shadows));
   if (avenue.length) meshes.push(...brambletonTrees(avenue, groundAt, shadows));
   if (forks) {
     forks.name = 'Saint Pauls forked trunks';

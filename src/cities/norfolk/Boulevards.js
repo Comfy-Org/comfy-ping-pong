@@ -203,6 +203,13 @@ export function boulevards(plan, plaza) {
     return within(ring, x, z) || [-2.4, 2.4].some((dx) => [-2.4, 2.4].some((dz) => within(ring, x + dx, z + dz)));
   });
   const plant = (x, z, segment) => {
+    // Keep the pots in the brick verge as the two turn lanes flare
+    // towards the ends of the arena block. Measure from the asphalt.
+    const planter = segment.road.id === 1379124914 && x > segment.x && z > 8 && z < 41;
+    if (planter) {
+      const axis = segment.x + (z - segment.z) * segment.u / segment.v;
+      x = Math.max(x, axis + arenaHalfWidth(segment.road, z) + 1.64);
+    }
     if (plaza && within(plaza.ring, x, z)) return;
     // Keep open views across Monticello to the flying buttresses and
     // avoid crowding the plaza approaches on Charlotte Street.
@@ -214,6 +221,10 @@ export function boulevards(plan, plaza) {
     if (nearBuilding(x, z) || roads.some((r) => near(r, x, z, 1.4)) || paths.some((p) => near(p, x, z, 0.35))) return;
     if (trees.some(({ at }) => Math.hypot(x - at[0], z - at[1]) < 9)) return;
     const tree = { id: -1000 - trees.length, at: [x, z], size: 0.88 + 0.08 * (trees.length % 4) };
+    if (planter && !paths.some(p => near(p, x, z, 1.4))) {
+      tree.planter = true;
+      tree.guardRadius = 0.94;
+    }
     // Match the grate to the free verge, including the short diagonal
     // approaches to crossings. Keep the entire crown inside the map.
     if (segment.road.name === 'Saint Pauls Boulevard' &&
