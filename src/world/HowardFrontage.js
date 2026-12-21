@@ -1,4 +1,5 @@
 import { rinconPodium } from './RinconPodium.js';
+import { buildPierSkyline } from './Pier14Skyline.js';
 import { buildSpearSkyline } from './SpearSkyline.js';
 import { courtPlazaPalms } from './BoccePlaza.js';
 import { ANNEX_ID, buildRinconAnnex } from './RinconAnnex.js';
@@ -292,6 +293,13 @@ function inset(ring, scale) {
 
 export class HowardFrontage {
   static rinconIds = RINCON_IDS;
+  static buildPierSkyline(parent, street, bay, project) {
+    const batch = new SurfaceBatch();
+    const replaced = buildPierSkyline(batch, street, bay, project, solid);
+    batch.finish(parent, 'Pier 14 skyline', false);
+    return replaced;
+  }
+
   static buildSpearSkyline(parent, list, brickMap) {
     const batch = new SurfaceBatch();
     const modeled = buildSpearSkyline(parent, list, batch, ring => walls(batch, ring), solid, brickMap);

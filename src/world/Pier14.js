@@ -127,6 +127,18 @@ const gate=2.4, level=22.4, apronY=.10;
 const grade=s=>apronY+(deckY-apronY)*THREE.MathUtils.clamp((s-gate)/(level-gate),0,1);
 const posts=[.37,width(gate)-.37].map(d=>xy(gate,d));
 
+// Only the view from the open span needs the longer atmospheric range.
+// Use the pier frame so the transition follows the walk in either direction.
+export function pierVisibility({x,z}) {
+  if(z>oz || z<outline[7][1]-24) return 0;
+  const p=[x,z], s=station(p);
+  if (s<gate || s>length+30) return 0;
+  const side=Math.abs(across(p)-width(s)/2);
+  return THREE.MathUtils.smoothstep(s,gate,150) *
+    (1-THREE.MathUtils.smoothstep(side,8,24)) *
+    (1-THREE.MathUtils.smoothstep(s,length+12,length+30));
+}
+
 function concreteDeck(){
   // The stamped squares and expansion joints run with the pier, independent
   // of the promenade's staggered pavers. Bake the edge shade into each repeat.
@@ -187,6 +199,17 @@ function substructure(batch,wall,m){
   // The ferry terminal expansion study describes a 500 ft breakwater
   // with a separate open flushing span at the landward end.
   const first=length-152.4;
+
+  // From the deck the promenade used to end at a paper-thin edge over
+  // open water. Close the exposed face from the Agriculture Building
+  // slip to the apron. Estimated cap depth and tidal stain, below grade.
+  const slip=[[-185.8,-246.3],...apronEdge.slice(2)];
+  for(let i=1;i<slip.length;i++){
+    const w=wall(slip[i-1],slip[i]);
+    w.panel(m.wet,0,w.length,-2.6,-1.48);
+    w.panel(m.base,0,w.length,-1.48,-.34);
+    w.box(m.cast,0,w.length,-.34,i===1 ? .034 : .042,0,.28);
+  }
   // The wider apron sits on a separate pile cap behind the portal.
   const cap=wall(xy(-3.7,-6.6),xy(-3.7,5.19));
   cap.box(m.base,0,cap.length,-.75,-.36,-.31,.31);

@@ -30,7 +30,7 @@ import { broadwaySignals } from './BroadwayWaterfront.js';
 import { marketApproachZone } from './MarketApproach.js';
 import { AGRICULTURE_BUILDING } from './AgricultureBuilding.js';
 import { ferryZone } from './SouthFerryTerminal.js';
-import { pierZone } from './Pier14.js';
+import { pierZone, pierVisibility } from './Pier14.js';
 import { waterbarZone } from './Waterbar.js';
 import { addEntrancePlanters } from './EntrancePlanters.js';
 import { addSteuartStreetTree, griffonTrees, steuartStreetTrees } from './SteuartStreetTrees.js';
@@ -2606,13 +2606,14 @@ export class Lobby {
       extrude(ring, y0, y1, L.w, L.h, walls[look], roofs, soffit ? soffits : null,
         look === 'spear' ? tower : null, L.win?.cells ?? (L.win ? [1, 1] : null));
     };
+    const pierSkyline = HowardFrontage.buildPierSkyline(this.group, street?.buildings ?? [], bay?.buildings ?? [], toGame);
     if (street) {
       const own = bbox(street.own.p.map(toGame));
       const list = street.buildings.map((b) => ({ ...b, ring: b.p.map(toGame) })).map((b) => ({ ...b, box: bbox(b.ring) }));
       const parts = list.filter((b) => b.part);
       const skyline = HowardFrontage.buildSpearSkyline(this.group, list, looks.masonry.tex);
       for (const b of list) {
-        if (skyline.has(b.id) || HowardFrontage.models(b.id)) continue;
+        if (pierSkyline.has(b.p) || skyline.has(b.id) || HowardFrontage.models(b.id)) continue;
         // 201 Spear itself: its parts, from the ground floor's top up.
         if (inside({ ...own, minX: own.minX - 0.5, maxX: own.maxX + 0.5, minZ: own.minZ - 0.5, maxZ: own.maxZ + 0.5 }, b.box.cx, b.box.cz)) {
           if (b.part) add('spear', b.ring, PODIUM_H, b.h, true);
@@ -2653,7 +2654,7 @@ export class Lobby {
       const hotel = HowardFrontage.buildWaterfrontHotel(this.group, bay.buildings, toGame, this.reflections, looks.masonry.tex);
       const far = [];
       for (const b of bay.buildings) {
-        if (oneMarket.has(b) || hotel.has(b) || b.h < 15 || b.n === AUDIFFRED || b.n === AGRICULTURE_BUILDING) continue;
+        if (pierSkyline.has(b.p) || oneMarket.has(b) || hotel.has(b) || b.h < 15 || b.n === AUDIFFRED || b.n === AGRICULTURE_BUILDING) continue;
         const ring = b.p.map(toGame);
         const box = bbox(ring);
         const d = Math.hypot(box.cx - 14.6, box.cz + 6);
@@ -3691,6 +3692,7 @@ export class Lobby {
     this.frontage?.ground.shadowHouse?.update(this._t);
     if (this.frontage?.waterTime) this.frontage.waterTime.value = this._t;
     this._skyMesh?.position.copy(g.camera.position);
+    g.scene.fog.far = 430 + 1450 * pierVisibility(g.camera.position);
     // The glass doors part for anyone close (a little before you reach them).
     const near = g.players.some((p) => {
       const q = p.walk?.pos;

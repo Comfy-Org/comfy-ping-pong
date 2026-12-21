@@ -17,8 +17,19 @@ const podiumHeight = 25;
 function curtainWall(w, materials, bays, floors, base, cap, floorPitch, glazing, shadeBank) {
   const { frame, glass, sash, blinds } = materials;
   const bay = w.length / bays;
-  if (glazing) glazing.addWall(w,bays,base,cap,floorPitch,shadeBank);
-  else w.panel(glass, 0, w.length, base, cap, -.34);
+  // The upper curtain wall reads as dark smoked glass behind the concrete
+  // grid from Pier 14. Preserve the lighter glazing at the podium.
+  if (glazing && base >= podiumHeight) {
+    const first = Math.round(base / floorPitch);
+    glazing.addPanel(w, [0, w.length], [base, cap], {
+      columns: [0, bays * 5], rows: [first, first + (cap - base) / floorPitch],
+      shadeBank, filter: [.36, .31, .29],
+    });
+  } else if (glazing) {
+    glazing.addWall(w,bays,base,cap,floorPitch,shadeBank);
+  } else {
+    w.panel(glass, 0, w.length, base, cap, -.34);
+  }
   // Continuous dark mullions disappear behind the pale floor bands and columns.
   for (let i = 1; i < bays * 5; i++) {
     if (i % 5) w.panel(sash, i * bay / 5 - .03, i * bay / 5 + .03, base, cap, -.30);
