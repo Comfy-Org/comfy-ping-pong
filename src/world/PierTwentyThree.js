@@ -624,6 +624,9 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
     };
     fill(concrete,[foot(a),foot(b),back(b),back(a)],slope);
     for(const [u,sign] of [[a,-1],[b,1]]){
+      // Close the exposed triangular curb face at each sloping return.
+      const [x,z]=xy(foot(u+sign*flare)),[tx,tz]=xy(foot(u));
+      batch.triangle(m.edge,[x,top,z],[x,street,z],[tx,street,tz]);
       fill(concrete,[foot(u),back(u),foot(u+sign*flare)],(x,z)=>
         slope(x,z)+(top-street)*sign*(pierCoordinates(x,z)[0]-u)/flare);
     }
@@ -636,7 +639,17 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
   const bed=palmMedianPaving(paving,pier23Palms,{left:end,right:join,near:-24,far:-3});
   fill(bed,quad(end,join,u=>track(u)-7.95,u=>track(u)+4.3),-.080);
   const stripe=(mat,a,b,width,y)=>batch.strip(mat,[xy(a),xy(b)],width,y);
-  const green=roads.clone();green.color.set('#93c6ac');
+  // The green lane in the Greenwich photograph continues past the shed.
+  // Break the outer stripe at the driveway and retain the existing grades.
+  const green=roads.clone();green.color.set('#97e6c2').multiplyScalar(1.55);
+  green.emissive.set('#244538');
+  const paint=solid('#e0ddd2');
+  const laneLine=u=>[u,curb(u)-1.92];
+  const [left,right]=cuts[2];
+  fill(green,quad(left-flare,right+flare,u=>curb(u)-1.87,u=>curb(u)-.18),-.074);
+  for(let u=left-flare;u<right+flare;u+=2.14){
+    stripe(paint,laneLine(u),laneLine(Math.min(u+1.07,right+flare)),.11,-.065);
+  }
   const pieces=[];
   let start=end;
   for(const [a,b] of cuts){
@@ -646,9 +659,10 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
   pieces.push([start,join]);
   for(const [a,b] of pieces){
     fill(green,quad(a,b,u=>curb(u)-1.87,u=>curb(u)-.18),-.074);
-    stripe(m.edge,[a,curb(a)-1.92],[b,curb(b)-1.92],.095,-.065);
+    stripe(paint,laneLine(a),laneLine(b),.11,-.065);
+    batch.floor(concrete,quad(a,b,u=>curb(u)-.18,curb).map(xy),-.078);
     const edge=wall(xy([a,curb(a)]),xy([b,curb(b)]));
-    edge.box(m.edge,0,edge.length,-.09,.056,-.14,.01);
+    edge.box(m.edge,0,edge.length,street,top,-.14,.01);
   }
   const wornSteel=solid('#bcbab2',.35);
   for(const off of [0,-3.68]){
