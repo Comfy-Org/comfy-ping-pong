@@ -6,59 +6,94 @@ import { granbyLampRows } from './WatersideLamps.js';
 
 const BAY = 1.96, FOOT = 0.092, GRIP = 1.035;
 
-// Turn the stepped foot, tapered shaft and cap as one casting. The
-// collars pick up the same warm metal as the adjacent lamp standards.
-function post(iron, brass) {
-  const turn = outline => new THREE.LatheGeometry(outline.map(([r, y]) => new THREE.Vector2(r, y)), 10);
-  return casting([
-    [turn([[FOOT, 0], [FOOT, 0.037], [0.068, 0.054], [0.061, 0.134],
-      [0.049, 0.171], [0.039, 0.207], [0.035, 0.914], [0.056, 0.96],
-      [0.056, 1.061], [0.069, 1.075], [0.069, 1.096], [0.044, 1.114], [0, 1.122]]), iron],
-    [turn([[0.057, 0.129], [0.066, 0.132], [0.066, 0.149], [0.05, 0.152]]), brass],
-    [turn([[0.055, 0.959], [0.061, 0.961], [0.061, 0.98], [0.055, 0.982]]), brass],
-  ]);
+const lathe = (outline, sides = 10) => new THREE.LatheGeometry(
+  outline.map(([r, y]) => new THREE.Vector2(r, y)), sides);
+
+// A ball finial marks each end of a run. Keep the intermediate posts
+// low so the grip reads as one continuous line between the openings.
+function post(iron, brass, end) {
+  const neck = end ? 0.052 : 0.039;
+  const cap = end ? [] : [[0, 1.122]];
+  const parts = [
+    [lathe([[FOOT, 0], [FOOT, 0.032], [0.084, 0.042], [0.063, 0.042],
+      [0.061, 0.116], [0.068, 0.137], [0.068, 0.159], [0.055, 0.193],
+      [neck, 0.224], [neck - 0.004, 0.828], [0.054, 0.866], [0.054, 0.927],
+      [0.064, 0.952], [0.064, 0.978], [0.059, 0.99], [0.059, 1.068],
+      [0.074, 1.079], [0.074, 1.101], [0.051, 1.118], ...cap]), iron],
+    [lathe([[0.068, 0.137], [0.07, 0.142], [0.07, 0.154], [0.068, 0.159]]), brass],
+    [lathe([[0.064, 0.952], [0.067, 0.956], [0.067, 0.974], [0.064, 0.978]]), brass],
+  ];
+  // Four hex heads on the flange, inside the existing shoe radius.
+  for (let j = 0; j < 4; j++) {
+    const bolt = new THREE.CylinderGeometry(0.01, 0.011, 0.015, 6);
+    parts.push([bolt.translate(0, 0.048, 0.074).rotateY((j + 0.5) * Math.PI / 2), brass]);
+  }
+  if (end) {
+    parts.push(
+      [lathe([[0.051, 1.118], [0.038, 1.137], [0.052, 1.159]]), brass],
+      [lathe([[0.052, 1.159], [0.071, 1.181], [0.081, 1.21]]), iron],
+      [lathe([[0.081, 1.21], [0.087, 1.215], [0.087, 1.229], [0.081, 1.234]]), brass],
+      [lathe([[0.081, 1.234], [0.071, 1.263], [0.052, 1.285], [0.028, 1.299], [0, 1.304]]), iron],
+    );
+  }
+  return casting(parts);
 }
 
-// Each diagonal ends in the central ring, leaving the eye open from
-// either side of the walk. The round grip seats in the wide post heads.
+// A hollow iron eye with a rolled brass lining, identical on both faces.
+// The four bows meet the outside of its rim without crossing the opening.
 function panel(iron, brass) {
   const half = BAY / 2, sill = 0.175, head = 0.881;
   const mid = (head + sill) / 2, rise = (head - sill) / 2;
-  const ring = 0.105, reach = Math.hypot(half, rise);
-  // A narrow polished crown reads against the asphalt. Both arcs
-  // meet on the same cylinder without an overlapping strip.
-  const arc = (first, count) => new THREE.CylinderGeometry(0.037, 0.037, BAY - 0.068, count, 1, true,
-    first * Math.PI / 5, count * Math.PI / 5).rotateZ(Math.PI / 2).translate(0, GRIP, 0);
+  const eye = profile => lathe(profile, 20).rotateX(Math.PI / 2).translate(0, mid, 0);
+  // The brass crown and iron underside share the two edges of the grip.
+  const arc = (first, count) => new THREE.CylinderGeometry(0.038, 0.038, BAY - 0.08, count, 1, true,
+    first * Math.PI / 6, count * Math.PI / 6).rotateZ(Math.PI / 2).translate(0, GRIP, 0);
   const parts = [
-    [arc(2, 1), brass],
-    [arc(3, 9), iron],
+    [arc(2, 2), brass],
+    [arc(4, 10), iron],
     [new THREE.BoxGeometry(BAY, 0.049, 0.049).translate(0, sill, 0), iron],
     [new THREE.BoxGeometry(BAY, 0.036, 0.045).translate(0, head, 0), iron],
-    [new THREE.TorusGeometry(ring, 0.021, 6, 16).translate(0, mid, 0), brass],
+    [eye([[0.131, -0.028], [0.148, -0.026], [0.148, 0.026], [0.131, 0.028]]), iron],
+    [eye([[0.131, 0.028], [0.122, 0.036], [0.103, 0.036], [0.098, 0.026],
+      [0.098, -0.026], [0.103, -0.036], [0.122, -0.036], [0.131, -0.028]]), brass],
   ];
-  const centre = (reach + ring) / (2 * reach);
-  for (const x of [-half, half]) for (const y of [-rise, rise]) {
-    const brace = new THREE.BoxGeometry(reach - ring, 0.036, 0.032);
-    parts.push([brace.rotateZ(Math.atan2(y, x)).translate(x * centre, mid + y * centre, 0), iron]);
+  for (const x of [-1, 1]) {
+    // Turn the sockets towards the centre and roll the lip onto the grip.
+    const socket = profile => lathe(profile, 12).rotateZ(x * Math.PI / 2).translate(x * half, GRIP, 0);
+    parts.push(
+      [socket([[0.049, 0.021], [0.049, 0.105]]), iron],
+      [socket([[0.049, 0.105], [0.05, 0.12], [0.036, 0.127]]), brass],
+    );
+    for (const y of [-1, 1]) {
+      const point = (u, v) => new THREE.Vector3(x * u, mid + y * v, 0);
+      const bow = new THREE.QuadraticBezierCurve3(
+        point(half - 0.022, rise - 0.019), point(0.49, 0.277), point(0.085, 0.102));
+      parts.push([new THREE.TubeGeometry(bow, 6, 0.021, 6), iron]);
+    }
   }
   return casting(parts);
 }
 
 export function buildWatersideRailings(shadows) {
-  const group = new THREE.Group(), colliders = [], posts = [], panels = [];
+  const group = new THREE.Group(), colliders = [], posts = [], ends = [], panels = [];
   group.name = 'Waterside railings';
   const run = ([x, z], [u, v], offset, bays) => {
     const turn = Math.atan2(z - v, u - x);
     const at = t => [x + t * Math.cos(turn), z - t * Math.sin(turn)];
     const length = bays * BAY;
-    const [cx, cz] = at(offset + length / 2);
-    shadows.pad(cx, STREET, cz, length, 0.054, turn, 0.22, 0.23);
     for (let i = 0; i <= bays; i++) {
       const t = offset + i * BAY;
       const [px, pz] = at(t);
-      posts.push([px, pz, turn]);
-      shadows.disc(px, STREET, pz, FOOT, 0.17, 0.74, 12);
-      if (i < bays) panels.push([...at(t + BAY / 2), turn]);
+      const end = i === 0 || i === bays;
+      (end ? ends : posts).push([px, pz, turn]);
+      // A tight dark seat on the brick, with a wider falloff under the
+      // heavier end castings. Let each low rail fade into its two feet.
+      shadows.disc(px, STREET, pz, FOOT, end ? 0.255 : 0.19, 0.81, 12);
+      if (i < bays) {
+        const [cx, cz] = at(t + BAY / 2);
+        panels.push([cx, cz, turn]);
+        shadows.pad(cx, STREET, cz, BAY - FOOT * 2, 0.049, turn, 0.19, 0.32);
+      }
     }
     // The verges are nearly north-south. One box covers a whole run,
     // including both shoes, without closing the gaps between runs.
@@ -85,8 +120,9 @@ export function buildWatersideRailings(shadows) {
   const iron = lampIron().color, brass = lampBrass().color;
   const matrix = new THREE.Matrix4();
   for (const [geometry, points, name] of [
-    [post(iron, brass), posts, 'Turned railing posts'],
-    [panel(iron, brass), panels, 'Cross braces and round handrails'],
+    [post(iron, brass, true), ends, 'Waterside railing finials'],
+    [post(iron, brass, false), posts, 'Turned railing posts'],
+    [panel(iron, brass), panels, 'Bowed braces and round handrails'],
   ]) {
     const mesh = new THREE.InstancedMesh(geometry, walkMetal(), points.length);
     mesh.name = name;
