@@ -177,9 +177,9 @@ function freemasonHouses(mass, bricks, { ring, id }, [rear, entrances, depth, to
   }
 }
 
-export function addDowntown(mass, b, bricks) {
+export function addDowntown(mass, b, bricks, glass) {
   if (b.id === 407403299) addFreemason(mass, bricks, b);
-  else if (b.id === 407401707) assembly(mass, bricks, b);
+  else if (b.id === 407401707) assembly(mass, bricks, b, glass);
   else if (b.id === 407401743) gronerHouse(mass, bricks, b);
   else if (b.id === 408624595) collegeHall(mass, bricks, b);
   else if (b.id === 408624596) andrews(mass, bricks, b);

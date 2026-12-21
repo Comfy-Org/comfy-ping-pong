@@ -1,3 +1,4 @@
+import { curb } from './PlazaApproach.js';
 import { Massing } from './geometry.js';
 import { WALK } from './frame.js';
 import { FRONTAGE } from './materials.js';
@@ -74,11 +75,56 @@ function shelter(mass, shadows) {
   return { colliders, screens };
 }
 
+export const assemblyDrive = 408722016;
+
+// The mapped parking aisle makes two right angles in the last eight
+// metres. A full-width ribbon there crosses the north wall of 401.
+// Sweep the single exit between the parking bays and the loading door,
+// with a flush crossing of the station walk.
+export function assemblyCourt({ pts, width }, { brick, walks }, kerbs, roadway, mass) {
+  const half = width / 2;
+  const turn = (a, b, c) => Array.from({ length: 10 }, (_, i) => {
+    const t = i / 9;
+    return a.map((v, j) => (1 - t) ** 2 * v + 2 * t * (1 - t) * b[j] + t * t * c[j]);
+  });
+  const [x, z] = pts[3];
+  const north = [[x, z - half], ...turn([-108, 199.45], [-101, 199.5], [-98.1, 201.48]),
+    ...turn([-96.7, 202.31], [-93.43, 204.14], [-93.41, 200.41])];
+  const south = [[x, z + half], ...turn([-108, 205.45], [-102, 205.53], [-99.1, 206.68]),
+    ...turn([-97.26, 207.36], [-93.28, 207.52], [-93.26, 208.55])];
+  roadway.shape([...north, [-92.45, 200.41], pts[0], ...south.slice().reverse()]);
+  kerbs.ribbon(north.slice(1), 0.49, false);
+  kerbs.ribbon(south.slice(1), 0.49, false);
+  curb(north.slice(6, 12), kerbs, mass);
+  curb(south.slice(5, 10), kerbs, mass);
+  walks.shape([[-95.16, 198.2], [-93.62, 198.2], [-93.57, 212], [-95.08, 212]]);
+  // Wrap the apron behind the stepped warehouse. The two parking
+  // aisles stay connected through the open service court.
+  brick.shape([[-117.96, 206.55], [-95.1, 206.54], [-95.12, 209.3], [-107.3, 209.3],
+    [-107.4, 226], [-117.5, 226.1], [-117.48, 233.77], [-140, 233.74], [-140, 227.46],
+    [-130.13, 227.42], [-130.18, 219], [-121.37, 210]]);
+  // Turn before the second setback. Do not round across the
+  // right angle of the building or the strip beside the back doors.
+  const inner = turn([-124.9, 222.28], [-116.1, 217.96], [-116.1, 214.6]);
+  const outer = turn([-109.63, 216.1], [-109.63, 223.78], [-119.87, 223.78]);
+  const exit = turn([-119.87, 224], [-119.87, 229.6], [-127, 229.6]);
+  roadway.shape([[-130.61, 223.63], ...inner, [-116.1, 205.23], [-109.63, 205.23],
+    ...outer, ...exit, [-130.61, 229.6]]);
+  curb([[-109.63, 209.31], ...outer], kerbs, mass);
+  curb([...exit.slice(3), [-129.6, 229.6]], kerbs, mass);
+  walks.ribbon([[-95.8, 208.03], [-108.61, 208.03], [-108.61, 224.79],
+    [-118.92, 224.79], [-118.92, 232.32], [-138.1, 232.32]], 1.46);
+  // Keep the west turn at Freemason clear of both marked crossings.
+  curb([[-112.34, 270.63], [-98.13, 269.9]], kerbs, mass);
+  brick.shape([[-96.8, 262], [-92.81, 262], [-92.75, 269.86], [-97.42, 270.15]]);
+  walks.shape([[-95.06, 260.54], [-93.23, 260.54], [-93.1, 267.85], [-95.1, 268.89]]);
+}
+
 // Use the same normals as the asphalt and edge paint. Interrupt the
 // raised granite at the alleys and before the flush crossing landings.
 function shopWalks(roads, { brick, walks }, kerbs, roadway, mass) {
   for (const [id, runs] of [
-    [794634701, [[146, 168], [179, 203], [213, 263]]],
+    [794634701, [[146, 168], [179, 200], [209, 263]]],
     [1585467994, [[136, 263]]],
   ]) {
     const { right } = carriagewayEdges(roads.find(r => r.id === id));
@@ -126,6 +172,7 @@ function shopWalks(roads, { brick, walks }, kerbs, roadway, mass) {
 }
 
 export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, shadows) {
+  assemblyCourt(roads.find(r => r.id === assemblyDrive), avenues, kerbs, roadway, mass);
   shopWalks(roads, avenues, kerbs, roadway, mass);
   const { bars, yellow, walks } = avenues;
   // The island is flush with the pedestrian ground. Leave the last

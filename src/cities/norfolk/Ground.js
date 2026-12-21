@@ -18,7 +18,7 @@ import { Shadows } from './Shadows.js';
 import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
 import { Parts } from './landmarks/parts.js';
-import { monticelloMedian } from './MonticelloMedian.js';
+import { assemblyDrive, monticelloMedian } from './MonticelloMedian.js';
 import { addMonticello } from './landmarks/Monticello.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
 import { buildPavilion } from './landmarks/PerryPavilion.js';
@@ -296,7 +296,7 @@ export class Ground {
         arenaRoad(r, kerbs, roadway, mass);
         continue;
       }
-      if (greensLanes.has(r.id) || r.id === madisonId || r.id === wilsonId) continue; // shaped with the sidewalks
+      if (greensLanes.has(r.id) || r.id === madisonId || r.id === wilsonId || r.id === assemblyDrive) continue; // shaped with the sidewalks
       if (scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
       if (r.id === starkeRoad || plazaFork.has(r.id) || olneyFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
       // (A driveway or a car park's aisle has no kerb of its own.)
@@ -372,7 +372,7 @@ export class Ground {
         continue;
       }
       const street = addBoush(mass, b, streetBrick, towerPanes) || addMonticello(mass, b, streetBrick, towerPanes) ||
-        addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick) || addGranbyApproach(granby, b) ||
+        addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick, towerPanes) || addGranbyApproach(granby, b) ||
         granbyCorners(granby, b, towerPanes) || southRow(granby, b, towerPanes) ||
         addGranbyRow(granby, b) || addAutoRow(granby, b, towerPanes) ||
         addEastBrambleton(mass, b, streetBrick) || addBoulevard(mass, b, streetBrick);

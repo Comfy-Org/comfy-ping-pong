@@ -1,8 +1,9 @@
+import { monticelloWing } from './MonticelloWing.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, shopWindows, windowBay } from './StreetFront.js';
 import { curtain } from './BoushGateway.js';
 
-const { slate, lintel, cornice, precast, masonry, bronze, brick, roofs, shop, patina, silver, officeGlass } = FRONTAGE;
+const { slate, lintel, cornice, precast, masonry, bronze, brick, roofs, shop, patina, officeGlass } = FRONTAGE;
 
 // Three connected buildings at 400 Granby. The long Freemason elevation
 // runs east to west. Keep the warehouse and middle store below the deck.
@@ -102,10 +103,15 @@ function terrace(mass, f) {
   }
 }
 
-export function assembly(mass, bricks, { ring }) {
+export function assembly(mass, bricks, { ring }, glass) {
   const south = face(mass, ring[1], ring[2]), w = south.length;
   const split = 28.1, low = 15.48;
-  mass.block(ring, { top: low, tone: masonry[0], roof: roofs[0] });
+  // The former Sears addition runs from the narrow north end
+  // along the station to the first two bays of Freemason.
+  const corner = 8.58, joint = south.point(corner);
+  const main = [joint, ...ring.slice(2, 7)];
+  mass.block(main, { top: low, tone: masonry[0], roof: roofs[0] });
+  monticelloWing(mass, bricks, glass, [ring[0], ring[1], joint, ...ring.slice(6)]);
   const block = [south.point(split), ...ring.slice(2, 5), south.point(split, -31.56)];
   mass.block(block, { base: low, top: HEIGHT, tone: lintel, roof: roofs[2] });
   const west = face(mass, ring[2], ring[3]);
@@ -115,30 +121,26 @@ export function assembly(mass, bricks, { ring }) {
   }
   terrace(mass, south);
   // A pale frame around the red middle store, with a stepped pediment.
-  const { band, rect } = south;
-  band(8.58, split, low, 16.13, 0.1, masonry[0], -0.42);
+  const { band, rect, point } = south;
+  band(corner, split, low, 16.13, 0.1, masonry[0], -0.42);
   mass.loft(rect(11, 25.7, 0.14, -0.34), rect(17.92, 18.78, 0.14, -0.34), 16.13, 17.01, masonry[0], { cap: true });
-  band(0, 8.58, low, low + 0.91, 0.032, lintel, -0.51);
-  band(0, 8.58, low + 0.91, low + 1.14, 0.41, silver, -0.66);
-  for (const [a, b, n] of [[0, 8.58, 2], [8.58, split, 4]]) {
-    brickFace(bricks, south.point(a), south.point(b), low, a ? masonry[0] : lintel, 0, { scale: a ? 1 : 3.8 });
-    for (let j = 0; j < n; j++) {
-      const pitch = (b - a) / n, x = a + (j + 0.5) * pitch;
-      shopWindows(south, x, pitch - 0.66, j === 0);
-      for (const y of [4.81, 8.32, 11.83]) windowBay(south, x, pitch - 1.03, y, 2.6, j, 0, 3);
-    }
-    band(a, b, 4.1, 4.42, 0.29, lintel);
-    band(a, b, low - 0.2, low + 0.16, 0.41, cornice);
+  brickFace(bricks, joint, point(split), low, masonry[0]);
+  const pitch = (split - corner) / 4;
+  for (let j = 0; j < 4; j++) {
+    const x = corner + (j + 0.5) * pitch;
+    shopWindows(south, x, pitch - 0.66, j === 0);
+    for (const y of [4.81, 8.32, 11.83]) windowBay(south, x, pitch - 1.03, y, 2.6, j, 0, 3);
   }
-  around(mass, ring, (wall, i) => {
-    if (i === 1 || i === 2 || wall.length < 3) return;
+  band(corner, split, 4.1, 4.42, 0.29, lintel);
+  band(corner, split, low - 0.2, low + 0.16, 0.41, cornice);
+  around(mass, main, (wall, i) => {
+    if (i < 2 || i === main.length - 1 || wall.length < 3) return;
     const { length, point, band } = wall, n = Math.max(1, Math.round(length / 4.9));
     brickFace(bricks, point(0), point(length), low, brick[2]);
     band(0, length, low - 0.26, low + 0.28, 0.32, cornice, -0.33);
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * length / n;
-      if (i === 0) shopWindows(wall, x, length / n - 0.88, j % 4 === 1);
-      else windowBay(wall, x, 2.24, 1.25, 2.4, j);
+      windowBay(wall, x, 2.24, 1.25, 2.4, j);
       for (const y of [4.81, 8.32, 11.83]) windowBay(wall, x, 2.88, y, 2.48, j, 0, 3);
     }
   });
