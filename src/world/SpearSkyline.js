@@ -1,6 +1,10 @@
+import { buildMira } from './MiraTower.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { reflectionBox } from './PierOne.js';
 
+const MIRA = 939499092;
+const TOWER = 693630796;
+const PODIUM = 693630795;
 const MAIN = 288714525;
 const FOLSOM = 93817368;
 const OFFICE = 944981401;
@@ -16,7 +20,7 @@ export function buildSpearSkyline(parent, list, batch, walls, solid, brickMap) {
   const modeled = new Set();
   const main = byId.get(MAIN);
   const folsom = byId.get(FOLSOM);
-  const reflectors = [MAIN, OFFICE, 192305907, 1550628438, 1550628439, 693630796]
+  const reflectors = [MAIN, OFFICE, 192305907, 1550628438, 1550628439, TOWER]
     .filter(id => byId.has(id)).map(id => {
       const b = byId.get(id);
       return reflectionBox(b.ring, id === OFFICE ? CORNICE : b.h);
@@ -33,6 +37,10 @@ export function buildSpearSkyline(parent, list, batch, walls, solid, brickMap) {
   m.brick.map.repeat.set(.43, .43);
   m.brick.userData = { wallTiling: true, wallBasis: [1, 1] };
 
+  if (byId.has(TOWER) && byId.has(PODIUM)) {
+    buildMira(byId.get(TOWER), byId.get(PODIUM), batch, walls, solid);
+    modeled.add(MIRA).add(TOWER).add(PODIUM);
+  }
   if (main) {
     mainStreet(main.ring, main.h, batch, walls, m);
     modeled.add(MAIN);

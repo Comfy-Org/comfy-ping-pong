@@ -2700,7 +2700,8 @@ export class Lobby {
     for (const [x0, x1] of [[-Z, HOWARD.far - 4.2], [HOWARD.near + 4, Z]]) {
       for (const z of [20.9, 21.1]) yellow.push([(x0 + x1) / 2, z, x1 - x0, 0.11]);
       for (const z of [17.4, 24.6, 26.4, 27.6]) white.push([(x0 + x1) / 2, z, x1 - x0, 0.12]);
-      green.push([(x0 + x1) / 2, 25.5, x1 - x0, 1.68]);
+      // Carry the aggregate through the painted strip between the lane lines.
+      this._cyclePaint(x1 - x0, 1.68, (x0 + x1) / 2, 25.5);
     }
     // Howard: a double yellow, a dashed line between the northbound lanes, the green bike track
     // behind its concrete island on the far side.
@@ -2823,12 +2824,7 @@ export class Lobby {
     }
   }
 
-  _howardCycleTrack() {
-    const { x, radius, from, to } = HOWARD_ISLAND;
-    // The paint ends at the inside edge of the gutter. Leave a strip of
-    // asphalt beside the divider and carry the aggregate through the green.
-    const edge = HOWARD.far + .44;
-    const width = x - radius - .08 - edge, length = to - from;
+  _cyclePaint(width, length, x, z) {
     const map = asphaltTexture();
     map.repeat.set(width / 5, length / 5);
     const paint = new THREE.MeshStandardMaterial({
@@ -2836,7 +2832,16 @@ export class Lobby {
     });
     // Asphalt texture is already dark. Tint it in linear space.
     paint.color.multiplyScalar(3.5);
-    this._flat(width, length, paint, edge + width / 2, (from + to) / 2, ROAD_Y + .005);
+    this._flat(width, length, paint, x, z, ROAD_Y + .005);
+  }
+
+  _howardCycleTrack() {
+    const { x, radius, from, to } = HOWARD_ISLAND;
+    // The paint ends at the inside edge of the gutter. Leave a strip of
+    // asphalt beside the divider and carry the aggregate through the green.
+    const edge = HOWARD.far + .44;
+    const width = x - radius - .08 - edge, length = to - from;
+    this._cyclePaint(width, length, edge + width / 2, (from + to) / 2);
 
     // Estimated nose radius and rolled concrete shoulders. Preserve the
     // 0.8 m wide, 0.12 m high crossing surface used by groundAt.
@@ -2864,6 +2869,11 @@ export class Lobby {
     const granite = new THREE.MeshStandardMaterial({ color: '#a9a69f', roughness: 0.72 });
     const gutter = new THREE.MeshStandardMaterial({ color: '#8d8a84', roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     const h = -ROAD_Y + 0.03;
+    const returns = [], gutters = [];
+    // Longitudinal strips in the existing curb and gutter batches.
+    const band = (out, a, b, z0, y0, z1, y1) => {
+      out.push(a, y0, z0, a, y1, z1, b, y1, z1, a, y0, z0, b, y1, z1, b, y0, z0);
+    };
     // Each curb line: [axis, line, sidewalk side, from, to].
     const r = RETURN_RADIUS;
     const lines = [
@@ -2873,6 +2883,7 @@ export class Lobby {
       ['z', HOWARD.far, -1, HOWARD_JOIN, SPEAR.near - r], ['z', HOWARD.far, -1, SPEAR.far + r, Z],
     ];
     for (const [ax, c, side, a, b] of lines) {
+      const southSpear = ax === 'x' && a > HOWARD.near;
       // Split around the ramps on this line.
       const cuts = RAMPS.filter((r) => r[0] === ax && r[1] === c).map((r) => [r[3], r[4]]);
       let from = a;
@@ -2883,12 +2894,22 @@ export class Lobby {
         if (u1 - u0 < 0.01) continue;
         const mid = (u0 + u1) / 2;
         const v = c + (side * CURB_W) / 2;
-        if (ax === 'x') this._box(u1 - u0, h, CURB_W, granite, mid, ROAD_Y - 0.03, v, { cast: false });
+        if (southSpear) {
+          // Straight run with an estimated 25 mm eased nose. Leave the ramps,
+          // curb line and walking heights at the original coordinates.
+          const lip = c + side * .025;
+          band(returns, u0, u1, c, ROAD_Y, c, -.025);
+          band(returns, u0, u1, c, -.025, lip, 0);
+          band(returns, u0, u1, lip, 0, c + side * CURB_W, 0);
+        } else if (ax === 'x') this._box(u1 - u0, h, CURB_W, granite, mid, ROAD_Y - 0.03, v, { cast: false });
         else this._box(CURB_W, h, u1 - u0, granite, v, ROAD_Y - 0.03, mid, { cast: false });
       }
       // The gutter: a band of concrete along the road's edge.
       const gv = c - side * 0.22;
-      if (ax === 'x') this._flat(b - a, 0.44, gutter, (a + b) / 2, gv, ROAD_Y + 0.004);
+      if (southSpear) {
+        // Shallow concrete pan falling toward the curb, within 5 mm of the returns.
+        band(gutters, a, b, c, ROAD_Y + .004, c - side * .44, ROAD_Y + .009);
+      } else if (ax === 'x') this._flat(b - a, 0.44, gutter, (a + b) / 2, gv, ROAD_Y + 0.004);
       else this._flat(0.44, b - a, gutter, gv, (a + b) / 2, ROAD_Y + 0.004);
     }
     // Ramps: a slope from the sidewalk down to the road, closed at the sides, a yellow tactile
@@ -2897,7 +2918,6 @@ export class Lobby {
     const padMat = new THREE.MeshStandardMaterial({ map: domesTexture(), roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const P = (ax, u, y, v) => (ax === 'x' ? [u, y, v] : [v, y, u]);
     const pos = [];
-    const returns = [], gutters = [];
     for (const {cx, cz, sx, sz} of RETURNS) {
       const point = (i, radius, y) => {
         const a = i * Math.PI / 24;
