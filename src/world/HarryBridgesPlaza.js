@@ -73,41 +73,60 @@ for(let i=0;i<3;i++)for(const offset of [-1.48,1.48]){
   benches.push({x:origin[0]+cs*u-sn*v,z:origin[1]+sn*u+cs*v,yaw:angle-Math.atan(.09)});
 }
 
+// In Meister's photo the long edges run across the direction of travel.
+// Count eight modules between key rows, with paired pale blocks either
+// side of a single square. The nominal 29 cm module is a photo estimate.
 function stoneTile(){
-  // Olaf Meister's south view shows staggered stretchers and a single
-  // course of square keys at the seams, with longer runs at the ends.
-  const tile=document.createElement('canvas'),unit=40;
-  tile.width=24*unit;tile.height=12*unit;
-  const ctx=tile.getContext('2d');
+  const unit=32,width=32*unit,height=16*unit;
+  const color=new Uint8ClampedArray(width*height*4),relief=new Uint8Array(width*height);
   let seed=2642389;
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-  for(let row=0;row<12;row++){
-    for(let col=0;col<24;){
-      const i=col%12,key=row%6===0;
-      const span=key || (i===0 && row%2) || i===11 ? 1 : 2;
-      const swap=key && (i<3 || i===5 || i===7 || i>=10);
-      const dark=(col<12)!==swap;
-      const shade=(dark?106:189)+Math.round(17*random()-8);
-      const x=col*unit,y=row*unit,w=span*unit;
-      ctx.fillStyle=dark?'#444346':'#797870';
-      ctx.fillRect(x,y,w,unit);
-      ctx.fillStyle=dark?`rgb(${shade-3},${shade},${shade+5})`:`rgb(${shade+3},${shade+1},${shade-4})`;
-      ctx.fillRect(x+1,y+1,w-1,unit-1);
-      ctx.fillStyle='rgba(255,255,250,.16)';
-      ctx.fillRect(x+1,y+1,w-1,1);ctx.fillRect(x+1,y+1,1,unit-1);
-      col+=span;
+  function block(col,row,span,dark){
+    const tone=(dark?105:192)+16*(random()-.5);
+    const crown=208+random()*18;
+    for(let v=0;v<span*unit;v++){
+      const start=(row*unit+v)*width+col*unit;
+      for(let u=0;u<unit;u++){
+        const i=start+u;
+        const joint=u===0 || v===0;
+        const bevel=u===1 || v===1 || u===unit-1 || v===span*unit-1;
+        const fleck=random();
+        const grit=(random()+random()-1)*(dark?19:32)+(fleck<.04?-34:fleck>.98?29:0);
+        const light=joint ? tone*.65 : tone+(u===1||v===1?12:bevel?-7:0);
+        const value=light+grit;
+        color[i*4]=value+(dark?-2:5);
+        color[i*4+1]=value;
+        color[i*4+2]=value+(dark?5:-9);
+        color[i*4+3]=255;
+        relief[i]=joint?34:bevel?160:crown+grit*.32;
+      }
     }
   }
-  const pixels=ctx.getImageData(0,0,tile.width,tile.height);
-  for(let k=0;k<pixels.data.length;k+=4){
-    const grit=(random()+random()-1)*28+(random()<.032?-38:0);
-    for(let i=0;i<3;i++)pixels.data[k+i]+=grit;
+  for(let col=0;col<32;col++){
+    const i=col%16,dark=col<16;
+    for(const row of [0,8]){
+      const reverse=i<2 || i>=14 || i===5 || i===6 || i===8 || i===10 || i===11;
+      block(col,row,1,dark!==reverse);
+      // Cut a half stretcher at alternate ends of each seven-unit run.
+      for(let j=1;j<8;){
+        const span=(j===1 && col%2) || j===7 ? 1 : 2;
+        block(col,row+j,span,dark);
+        j+=span;
+      }
+    }
   }
-  ctx.putImageData(pixels,0,0);
-  const map=new THREE.CanvasTexture(tile);
-  map.wrapS=map.wrapT=THREE.RepeatWrapping;
-  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
-  return map;
+  const stone=new THREE.DataTexture(new Uint8Array(color.buffer),width,height);
+  const cuts=new THREE.DataTexture(relief,width,height,THREE.RedFormat);
+  stone.colorSpace=THREE.SRGBColorSpace;
+  for(const map of [stone,cuts]){
+    map.wrapS=map.wrapT=THREE.RepeatWrapping;
+    map.generateMipmaps=true;
+    map.minFilter=THREE.LinearMipmapLinearFilter;
+    map.magFilter=THREE.LinearFilter;
+    map.anisotropy=8;
+    map.needsUpdate=true;
+  }
+  return {stone,cuts};
 }
 
 // The narrow end runs start at the lights. Keep all three
@@ -124,17 +143,20 @@ function clip(ring,at,sign){
 }
 
 function plazaPavement(ground,solid,mask){
-  const tile=stoneTile(),period=9.74,cut=3*period;
+  const {stone,cuts}=stoneTile(),period=9.74,cut=3*period;
   // SurfaceBatch projects (x,-z). Centre a dark band on the main walk
   // and carry the same square keys continuously over each change of pitch.
   for(const side of [-1,0,1]){
     const span=side===0?period:outerPitch;
-    const map=tile.clone();
+    const map=stone.clone(),bump=cuts.clone();
     map.matrixAutoUpdate=false;
     map.matrix.set(cs/span,-sn/span,.25+(station([0,0])-side*cut)/span,
       -sn/4.7,-cs/4.7,(across([0,0])+.3)/4.7,0,0,1);
     const mat=solid('#ffffff',.91);
-    mat.map=map;mat.bumpMap=map;mat.bumpScale=.002;
+    // Separate the relief from the pigment so the band changes stay flush.
+    bump.matrixAutoUpdate=false;
+    bump.matrix.copy(map.matrix);
+    mat.map=map;mat.bumpMap=bump;mat.bumpScale=.0035;
     mat.userData.groundTiling=true;
     mask.apply(mat,new THREE.Vector3(1,0,0));
     const ring=side ? clip(island,side*cut,side) : clip(clip(island,-cut,1),cut,-1);
@@ -143,7 +165,8 @@ function plazaPavement(ground,solid,mask){
 }
 
 // One local mask for both tower landings and station roofs. Red shades
-// the walk, green shades the platform top without darkening its own edge.
+// the walk, green shades the platforms and blue shades the stepped stone.
+// Each height receives contact only from the courses above it.
 function pavingShade(){
   const canvas=document.createElement('canvas'),scale=18;
   const length=138; // Include the last bench without moving the tower masks.
@@ -162,15 +185,25 @@ function pavingShade(){
       ctx.strokeStyle=`rgb(${red},0,0)`;ctx.lineWidth=width*scale;ctx.stroke();
     }
   }
+  // Contact along the three inner risers and the plinth on the compass.
   ctx.globalCompositeOperation='lighten';
   for(const ring of towers){
     const [x,z]=center(ring);
+    for(const r of [.953,.906,.859,.266]){
+      path(scaled(ring,x,z,r));
+      const spread=r===.266?2.8:1;
+      for(const [width,blue] of [[.25,46],[.14,102],[.075,178]]){
+        ctx.lineWidth=width*scale*spread;
+        ctx.strokeStyle=`rgb(0,0,${blue})`;
+        ctx.stroke();
+      }
+    }
     // Project the granite shaft, pin and square cap towards the tracks.
     const u=station([x,z]),v=across([x,z]);
     ctx.save();
     ctx.translate((u+56)*scale,(17-v)*scale);
     ctx.scale(scale,scale);
-    ctx.strokeStyle=ctx.fillStyle='#a90000';
+    ctx.strokeStyle=ctx.fillStyle='#a900a9';
     ctx.lineWidth=2.25;
     ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-3.4,4.3);ctx.stroke();
     ctx.lineWidth=.76;
@@ -254,16 +287,29 @@ function tier(batch,material,lower,upper,y0,y1) {
 
 // Granite compass inlays on the two raised landings in the aerial. Split
 // each ray down the middle so the polished and honed halves alternate.
-function compass(batch,ring,x,z,m) {
+function compass(batch,wall,ring,x,z,m) {
+  // Narrow cuts would be collapsed by the floor polygon simplifier.
+  const joint=(a,b,y,half)=>{
+    const w=wall(a,b);
+    batch.quad(m.joint,w.point(0,y,-half),w.point(w.length,y,-half),
+      w.point(w.length,y,half),w.point(0,y,half));
+  };
   const inner=scaled(ring,x,z,.40), outer=scaled(ring,x,z,.77);
+  const foot=scaled(ring,x,z,.266),edge=scaled(ring,x,z,.859);
+  const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
   for(let i=0;i<8;i++) {
     const j=(i+1)%8;
-    const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
     const root=mid(inner[i],inner[j]), tip=mid(outer[i],outer[j]);
     batch.floor(m.inlay,[inner[i],root,tip],.676);
     batch.floor(m.step,[root,inner[j],tip],.676);
     batch.floor(m.light,[outer[i],inner[i],tip],.676);
     batch.floor(m.light,[outer[j],tip,inner[j]],.676);
+    // Cut the collar and outer border on the same radii as the inlay.
+    joint(foot[i],inner[i],.673,.005);
+    joint(outer[i],edge[i],.673,.005);
+    joint(tip,mid(edge[i],edge[j]),.673,.005);
+    joint(inner[i],inner[j],.678,.006);
+    joint(outer[i],outer[j],.678,.006);
   }
 }
 
@@ -330,8 +376,11 @@ function lightTower(batch,ground,wall,ring,m) {
   // Keep the four existing walk surfaces in sync with their visible risers.
   for(let i=0;i<4;i++) {
     const face=scaled(stairs,x,z,1-i*.047),y=.05+i*.155;
+    const back=scaled(stairs,x,z,i===3 ? .77 : 1-(i+1)*.047);
     for(let j=0;j<face.length;j++) {
-      const w=wall(face[j],face[(j+1)%face.length]);
+      const next=(j+1)%face.length;
+      const w=wall(face[j],face[next]);
+      const cut=wall(back[j],back[next]);
       w.panel(m.base,0,w.length,y,y+.128);
       w.panel(m.rimStone,0,w.length,y+.128,y+.155);
       // Recessed toe, cut joints and a thin honed nosing along each tread.
@@ -342,13 +391,14 @@ function lightTower(batch,ground,wall,ring,m) {
       for(let k=1;k<blocks;k++){
         const u=k*w.length/blocks;
         w.panel(m.joint,u-.005,u+.005,y+.025,y+.155,-.003);
+        const v=k*cut.length/blocks;
         batch.quad(m.joint,w.point(u-.005,y+.158,0),w.point(u+.005,y+.158,0),
-          w.point(u+.005,y+.157,.305),w.point(u-.005,y+.157,.305));
+          cut.point(v+.005,y+.158,0),cut.point(v-.005,y+.158,0));
       }
     }
     ground.floor(m.step,face,y+.155);
   }
-  compass(batch,ring,x,z,m);
+  compass(batch,wall,ring,x,z,m);
   const outline=r=>scaled(ring,x,z,r);
   tier(batch,m.base,outline(.266),outline(.266),.67,1.17);
   tier(batch,m.rimStone,outline(.266),outline(.256),1.17,1.22);
@@ -370,6 +420,35 @@ function lightTower(batch,ground,wall,ring,m) {
     }
   }
   beacon(batch,wall,x,z,m);
+}
+
+// The two mapped platforms taper and wind in opposite directions.
+// Interpolate between their long edges so each estimated 1.2 m slab
+// ends on the curb. The fifth vertex is a short return at the far end.
+function platformCourses(batch,wall,ring,rim,joint){
+  const a=wall(ring[1],ring[2]),b=wall(ring[0],ring[4]);
+  const count=Math.round((a.length+b.length)/2.4);
+  const point=(w,t)=>w.point(w.length*t,.153,0);
+  const acrossAt=(t,r)=>{
+    const p=point(a,t),q=point(b,t);
+    return p.map((x,i)=>x+(q[i]-x)*r);
+  };
+  for(let i=0;i<count;i++){
+    const l=(i+.006)/count,r=(i+.994)/count;
+    for(const [edge,inside] of [[0,.092],[1,.908]]){
+      const p=acrossAt(l,edge),q=acrossAt(r,edge);
+      batch.quad(rim,p,q,acrossAt(r,inside),acrossAt(l,inside));
+      batch.quad(rim,[p[0],.15,p[2]],[q[0],.15,q[2]],q,p);
+    }
+    if(i){
+      const start=(i-.005)/count;
+      batch.quad(joint,acrossAt(start,0),acrossAt(l,0),acrossAt(l,1),acrossAt(start,1));
+    }
+  }
+  for(const r of [.096,.5,.904]){
+    batch.quad(joint,acrossAt(0,r-.0025),acrossAt(0,r+.0025),
+      acrossAt(1,r+.0025),acrossAt(1,r-.0025));
+  }
 }
 
 // Alternating bays above the platforms. The pale soffit follows the ribs,
@@ -433,10 +512,16 @@ export function buildHarryBridgesPlaza(batch,ground,wall,solid,parent) {
   curbCourses(batch,wall,m);
   buildPlazaBenches(batch,parent,solid,benches);
   const platform=shade.apply(m.step.clone(),new THREE.Vector3(0,1,0));
-  for(const ring of towers) lightTower(batch,ground,wall,ring,m);
+  const landing={...m};
+  for(const key of ['step','light','inlay','rimStone']){
+    landing[key]=shade.apply(m[key].clone(),new THREE.Vector3(0,0,1));
+  }
+  for(const ring of towers) lightTower(batch,ground,wall,ring,landing);
+  const curb=shade.apply(granite('#a9a69c'),new THREE.Vector3(0,1,0));
   for(const ring of platforms) {
     const [x,z]=center(ring);
     ground.floor(platform,ring,.15);
+    platformCourses(batch,wall,ring,curb,m.joint);
     for(let i=0;i<ring.length;i++){
       const f=wall(ring[i],ring[(i+1)%ring.length]);
       f.panel(m.base,0,f.length,-.10,.137);
