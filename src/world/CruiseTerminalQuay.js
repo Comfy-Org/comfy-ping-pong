@@ -48,11 +48,12 @@ function serviceRoof(box, {panels,membrane,trim,shade,metal,dark}) {
 }
 
 export function buildTerminalQuay(batch,frame,local,solid,materials){
-  const {metal,shade,dark,seal,trim,sidingMetal,plaza,concrete,membrane}=materials;
-  const apron=.055, end=132, top=13.96;
+  const {metal,shade,dark,trim,sidingMetal,plaza,concrete,membrane}=materials;
+  const apron=.045, end=132, top=13.96;
   const box=(m,x1,x2,d1,d2,y1,y2)=>frame.box(m,x1,x2,y1,y2,-d2,-d1);
-  const glass=plaza.apply(solid('#365665',.28),{strength:.42,blur:.29});
+  const glass=plaza.apply(solid('#477580',.28),{strength:.42,blur:.29});
   const light=plaza.apply(solid('#93b6bd',.30),{strength:.38,blur:.3});
+  glass.emissive.set('#253d45');
   const shutter=solid('#788185');
   const panels=sidingMetal.clone();
   panels.color.set('#cdd2d1');
@@ -81,50 +82,161 @@ export function buildTerminalQuay(batch,frame,local,solid,materials){
     for(const x of [a,b])w.box(metal,x-.07,x+.07,apron,height,.06,.20);
   }
 
-  // The waterside elevation is a band of high windows over a solid
-  // freight wall. Keep the glazed corner facing the plaza transparent.
-  const quay=local(39,21.5,39,end);
-  quay.box(panels,0,quay.length,apron,top+.13,-.32,0);
-  ribbon(quay,7.54,13.48,1.54,glass);
-  quay.box(metal,0,quay.length,7.21,7.53,0,.16);
-  for(let i=0;i<10;i++){
-    const center=(i+.5)*quay.length/10;
-    loadingBay(quay,center,4.05,4.48);
-    if(i>0)quay.box(metal,center-3.56,center-2.18,apron,2.48,0,.06);
+  // Separate the high ribbon from its backing wall. At ship distance a
+  // panel a centimetre off solid siding flickers through it. The actual
+  // clerestory turns the corner above the recessed freight door heads.
+  function freightWall(w,count,width){
+    const span=w.length/count;
+    w.box(panels,0,w.length,5.06,7.25,-.36,0);
+    w.box(metal,0,w.length,7.25,7.54,-.36,.14);
+    ribbon(w,7.54,13.48,1.54,glass);
+    w.box(shade,0,w.length,13.48,top+.03,-.32,.02);
+    for(let i=0;i<count;i++){
+      const start=i*span,end=start+span;
+      const a=start+(span-width)/2,b=a+width;
+      for(const [l,r] of [[start,a],[b,end]]){
+        w.box(panels,l,r,.53,5.06,-.36,0);
+        w.box(shade,l,r,apron,.53,-.36,-.035);
+      }
+      w.box(metal,start,start+.095,.52,7.25,-.05,.09);
+      w.box(shade,a,b,apron,4.71,-.5,-.40);
+      w.box(metal,a,b,4.71,5.06,-.42,.09);
+      for(const x of [a,b])w.box(trim,x-.065,x+.065,apron,4.71,-.44,.065);
+      for(let j=0;j<6;j++){
+        const y=apron+j*.77;
+        w.panel(shutter,a,b,y,y+.68,-.32);
+      }
+      for(let j=1;j<4;j++){
+        const x=a+width*j/4;
+        w.panel(metal,x-.036,x+.036,apron,4.67,-.24);
+      }
+      if(span>10 && i!==2){
+        w.box(shutter,b+.76,b+2.18,apron,2.48,-.03,.09);
+        w.panel(dark,b+.86,b+2.08,1.53,2.29,.16);
+      }
+    }
+    for(const y of [5.11,6.37])w.box(metal,0,w.length,y,y+.044,-.03,.065);
   }
-  const rear=local(39,end,19.1,end);
-  rear.box(panels,0,rear.length,apron,top+.08,-.23,0);
-  ribbon(rear,7.54,13.48,1.56,glass);
-  for(const x of [5.5,14.4])loadingBay(rear,x,5.85,4.90);
+  freightWall(local(39,21.5,39,end),10,4.25);
+  freightWall(local(39,end,19.1,end),2,5.85);
   box(panels,19.1,19.32,70.5,end,11.66,top+.06);
 
-  // Enclosed boarding gallery projecting over the quay. Its roof turns
-  // down the side of the court to the lower building at the end.
-  const gallery=local(41.48,71.25,41.48,192.95);
-  const floor=6.20,cap=9.90;
-  box(shade,38.4,41.48,71.25,192.95,floor-.40,floor);
-  box(panels,38.4,41.48,71.25,192.95,floor,floor+.88);
-  box(seal,38.4,41.48,71.25,192.95,floor+.88,cap);
-  box(panels,38.4,41.48,71.21,71.25,floor,cap);
-  box(trim,41.46,41.62,71.20,192.99,cap-.22,cap+.04);
-  ribbon(gallery,floor+.88,cap-.14,2.05,light);
-  ribbon(local(38.4,184,38.4,end),floor+.88,cap-.14,2.05,glass);
-  flatRoof(38.32,41.59,71.16,193,cap);
-  for(let i=0;i<=14;i++){
-    const d=71.6+i*8.6;
-    box(shade,40.86,41.22,d-.17,d+.17,apron,floor-.37);
-    box(metal,38.48,41.46,d-.15,d+.15,floor-.64,floor-.39);
-    if(i>=8)box(shade,38.62,38.93,d-.17,d+.17,apron,floor-.37);
+  const strut=(m,a,b,width)=>beam(batch,m,frame.point(a[0],a[2],-a[1]),frame.point(b[0],b[2],-b[1]),width);
+  // The fixed gallery begins with a cantilevered run along the hall.
+  // Beyond the corner its roof opens into a steel lattice over the court.
+  const floor=6.20,cap=9.90,start=57.6;
+  box(shade,38.4,41.48,start,192.95,floor-.40,floor);
+  box(panels,38.4,41.48,start,192.95,floor,floor+.88);
+  box(panels,38.4,41.48,start,start+.16,floor,cap);
+  box(panels,38.4,41.48,192.79,192.95,floor,cap);
+  const gallery=local(41.48,start,41.48,end);
+  gallery.box(panels,0,gallery.length,7.08,8.11,-.32,0);
+  for(const [a,b,mat] of [[0,12,glass],[12,28,panels],[28,61,glass],[61,gallery.length,panels]]){
+    if(mat===glass)ribbon(local(41.48,start+a,41.48,start+b),8.11,cap-.18,1.47,glass);
+    else gallery.box(mat,a,b,8.11,cap-.18,-.32,0);
   }
-  // Two taller truss frames above the boarding passage.
-  for(const d of [139,171]){
-    const point=(x,y,s)=>frame.point(x,y,-(d+s));
-    for(const x of [38.62,41.23]){
-      for(const s of [-1.6,1.6])box(metal,x-.12,x+.12,d+s-.12,d+s+.12,apron,14.62);
-      for(const s of [-1,1])beam(batch,metal,point(x,10.05,s*1.6),point(x,14.46,-s*1.6),.13);
+  gallery.box(shade,0,gallery.length,cap-.18,cap,-.33,.12);
+  flatRoof(38.32,41.70,start-.28,end,cap);
+  for(let i=0;i<10;i++){
+    const d=start+i*8.1;
+    box(metal,39,41.56,d-.13,d+.13,floor-.62,floor-.39);
+    strut(shade,[39,d,4.88],[41.32,d,5.67],.16);
+  }
+  // Enclose the transfer stair down to the apron between freight bays.
+  for(let i=0;i<32;i++){
+    const d=51.66+(start-51.66)*i/32;
+    const h=apron+(floor-apron)*(i+1)/32;
+    box(shade,39.25,41.26,d,d+(start-51.66)/32,h-.21,h);
+  }
+  for(const x of [39.25,41.26]){
+    const p=(d,y)=>frame.point(x,y,-d);
+    batch.quad(panels,p(51.66,apron),p(start,5.82),p(start,7.4),p(51.66,1.48));
+    strut(metal,[x,51.66,1.48],[x,start,7.4],.14);
+  }
+  batch.quad(shade,frame.point(39.25,apron,-51.66),frame.point(41.26,apron,-51.66),
+    frame.point(41.26,5.82,-start),frame.point(39.25,5.82,-start));
+  ribbon(local(41.48,end,41.48,192.95),7.08,cap-.16,1.85,light);
+  ribbon(local(38.4,184,38.4,end),7.08,cap-.16,1.85,glass);
+  for(const x of [38.52,41.36]){
+    box(metal,x-.12,x+.12,end,192.95,cap-.17,cap+.12);
+    for(let i=0;i<=7;i++){
+      const d=end+8.65*i;
+      box(shade,x-.14,x+.14,d-.16,d+.16,apron,floor-.37);
     }
-    box(metal,38.5,41.35,d-1.74,d+1.74,14.42,14.69);
   }
+  for(let i=0;i<=28;i++){
+    const d=end+i*60.8/28;
+    box(trim,38.4,41.48,d-.065,d+.065,cap-.03,cap+.13);
+  }
+
+  // Dock photograph and SFist aerial: a separate glazed ship bridge
+  // carried by three portal frames on the apron, not on the hall roof.
+  // Its parked position, spans and headroom are estimates. Keep the
+  // service lane under it and the quay edge at x > 54 clear.
+  const bridge=plaza.apply(solid('#689ba3',.32),{strength:.42,blur:.36});
+  bridge.emissive.set('#34535a');
+  const near=130,far=178;
+  const steel=solid('#c2cfd3',.46);
+  steel.emissive.set('#515d68');
+  box(shade,44,48,near,far,4.54,4.94);
+  box(metal,44,48,near,far,8.64,8.88);
+  for(let d=near;d<=far;d+=4)box(trim,43.91,48.09,d-.075,d+.075,8.88,9.02);
+  for(const x of [44,48]){
+    const w=local(x,near,x,far);
+    for(let i=0;i<6;i++){
+      w.panel(i===0||i===5?light:bridge,i*8,i*8+8,4.94,8.64);
+    }
+    for(let i=0;i<=24;i++){
+      const d=near+i*2;
+      box(metal,x-.056,x+.056,d-.05,d+.05,4.89,8.77);
+      if(i%4===0)box(trim,x-.075,x+.075,d-.065,d+.065,8.77,11.35);
+    }
+    for(const h of [4.88,8.57,11.32])box(trim,x-.09,x+.09,near,far,h,h+.14);
+  }
+  for(const d of [near,far]){
+    box(bridge,44,48,d-.06,d+.06,4.94,8.64);
+    for(const x of [44,46,48])box(trim,x-.065,x+.065,d-.12,d+.12,4.89,8.77);
+  }
+  for(const d of [near,154,far]){
+    for(const s of [-1,1]){
+      const z=d+s*1.34;
+      box(steel,43.1,48.9,z-.10,z+.1,12.77,12.96);
+      box(steel,43.1,48.9,z-.14,z+.14,14.8,15.09);
+    }
+    for(const x of [43.24,48.76]){
+      box(steel,x-.17,x+.17,d-1.49,d+1.49,4.19,4.59);
+      box(shade,x-.48,x+.48,d-1.84,d+1.84,apron,.48);
+      for(const s of [-1,1]){
+        const z=d+s*1.34;
+        box(steel,x-.145,x+.145,z-.145,z+.145,.48,14.92);
+        strut(trim,[x,z,12.05],[x,d-s*1.34,14.82],.14);
+        strut(steel,[x,z,12.9],[46,z,14.92],.18);
+      }
+      box(steel,x-.16,x+.16,d-1.46,d+1.46,14.75,15.1);
+    }
+    if(d>near){
+      box(steel,41.45,44.1,d-1.15,d+1.15,5.83,6.2);
+      box(panels,41.48,44,d-1.15,d+1.15,6.2,8.84);
+    }
+    box(steel,43.1,48.9,d-.18,d+.18,4.26,4.58);
+  }
+
+  // Two pale lane lines run between the door apron and the
+  // continuous coping. The existing apron surface is at 0.045 m.
+  const lane=concrete.clone();
+  lane.color.multiplyScalar(.64);
+  const slab=(mat,l,r,a,b,y)=>batch.quad(mat,frame.point(l,y,-a),frame.point(r,y,-a),
+    frame.point(r,y,-b),frame.point(l,y,-b));
+  slab(lane,42.25,49.6,4,197,.061);
+  for(const x of [42.25,49.46])slab(trim,x,x+.14,4,197,.074);
+  for(let d=6;d<197;d+=6){
+    slab(shutter,39,42.25,d,d+.044,.068);
+    slab(shutter,49.6,53.92,d,d+.044,.068);
+  }
+  // Use the bearings of the existing seawall for the cap and fascia.
+  const coping=local(54.54,4,54.28,197);
+  coping.box(concrete,0,coping.length,-.39,.19,-.58,.035);
+  coping.box(shade,0,coping.length,-.62,-.39,-.12,.03);
 
   // Continue the aluminum courses around the end of the arcade. Keep
   // the five existing door stations, but build real recesses and a
@@ -168,7 +280,7 @@ export function buildTerminalQuay(batch,frame,local,solid,materials){
       box(shade,x+.11,x+3.6,d+.63,d+7.37,h+1.34,h+1.42);
     }
   }
-  box(panels,19.68,38.4,184,197.06,apron,6.46);
+  box(panels,19.68,38.4,184,197.06,apron,6.47);
   flatRoof(19.68,38.4,184,197.06,6.47);
   const outboard=local(38.4,197.06,19.68,197.06);
   for(const x of [4,13])loadingBay(outboard,x,4.25,4.8);

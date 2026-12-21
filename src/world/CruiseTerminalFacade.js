@@ -342,7 +342,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   map.anisotropy=4;
   membrane.map=map;
   membrane.userData.groundTiling=true;
-  buildTerminalQuay(batch,frame,local,solid,{metal,shade,dark,seal,trim,sidingMetal,plaza,concrete,membrane});
+  buildTerminalQuay(batch,frame,local,solid,{metal,shade,dark,trim,sidingMetal,plaza,concrete,membrane});
   const tactile=buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,plaza,deck,westDepth);
   const registrationGlass=plaza.apply(new THREE.MeshStandardMaterial({color:'#205559',roughness:.19,
     transparent:true,opacity:.46,side:THREE.DoubleSide,depthWrite:false}),
@@ -409,6 +409,17 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
     [passengerSlot.outer,passengerSlot.inner,-passengerSlot.end,-passengerSlot.start]);
   roofEdge(batch,frame,[15.7,19.1,-117.8,-2.9,11.9,.24],metal,dark,trim,membrane);
   roofEdge(batch,frame,[19.1,40.7,-133.2,-.15,13.96,.12,true],metal,dark,trim,membrane);
+  // The blue-green rooflight in the aerial runs from behind the
+  // recessed entry up to the raised service spine. Its curb straddles
+  // the two low roof sheets. Glazing height and spacing are estimates.
+  const rooflight=plaza.apply(solid('#55898f',.23),{strength:.49,blur:.32});
+  frame.box(shade,14.06,19.09,12.04,12.45,-37,-12);
+  frame.box(rooflight,14.16,18.99,12.45,12.54,-37,-12);
+  for(const x of [14.12,19.03])frame.box(trim,x-.085,x+.085,12.4,12.63,-37,-12);
+  for(let i=0;i<=12;i++){
+    const z=-12-25*i/12;
+    frame.box(i===0||i===12?trim:metal,14.14,19.01,12.53,12.6,z-.055,z+.055);
+  }
   // Close the clerestory heads under the pitched overhangs.
   frame.box(shade,3.00,15.09,11.51,11.94,-.42,-.19);
   frame.box(shade,2.94,3.17,11.51,11.82,-29.22,-.19);
@@ -426,7 +437,8 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
     frame.box(dark,1.22,1.47,11.43,11.56,z-1.35,z-1.13);
     frame.box(lamp,1.26,1.43,11.41,11.43,z-1.315,z-1.165);
   }
-  frame.box(inside,13.14,31.8,deck,13.52,-21.8,-21.6);
+  frame.box(inside,13.14,19.1,deck,11.94,-21.8,-21.6);
+  frame.box(inside,19.1,31.8,deck,13.52,-21.8,-21.6);
   // Keep the sightline through the upper hall to the quay glazing open.
   frame.box(ceiling,19.12,38.98,6.27,6.44,-21.68,-1.18);
   for(let i=0;i<5;i++){
@@ -436,7 +448,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   }
   frame.box(ceiling,15.2,38,5.6,5.82,-21.6,-5);
   for(let x=16.35;x<39;x+=3.75){
-    frame.box(dark,x-.103,x+.103,deck,13.49,-9.50,-9.18);
+    frame.box(dark,x-.103,x+.103,deck,x<19.1?12.02:13.49,-9.50,-9.18);
   }
   for(let d=4.5;d<20;d+=3.6){
     frame.box(shade,37.82,38.03,6.2,13.7,-d-.10,-d+.10);

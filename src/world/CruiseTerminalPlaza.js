@@ -44,8 +44,10 @@ export function cruisePlazaZone(x,z) {
   }
   return u < -908 && u > -1066 && v>0 && v<104 ? zone : null;
 }
+// The coarse hillside mesh reaches past the fence (v=104) and through
+// the eastern apron. Clip its final cell under the existing quay too.
 export const cruiseTerrainCut=[p=>pierCoordinates(p[0],p[2])[0]+1066,p=>-908-pierCoordinates(p[0],p[2])[0],
-  p=>pierCoordinates(p[0],p[2])[1]+44,p=>104-pierCoordinates(p[0],p[2])[1]];
+  p=>pierCoordinates(p[0],p[2])[1]+44,p=>134-pierCoordinates(p[0],p[2])[1]];
 
 function strip(a,b,half,from=0,to=1){
   const dx=b[0]-a[0],dz=b[1]-a[1],scale=half/Math.hypot(dx,dz);
@@ -206,6 +208,12 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
     edgeWall.box(iron,0,edgeWall.length,-1.92,street-.01,-.12,.12);
   }
   fill(plan.apron,street-.01,lowerConcrete);fill(entry,street,lowerConcrete);fill(upper,deck,pavement);
+  // Return the raised plaza edge down to the working apron beneath
+  // the bay fence and across the recessed terminal entrance.
+  for(let i=1;i<=2;i++){
+    const face=w(upper[i],upper[i+1]);
+    face.panel(lowerConcrete,0,face.length,street-.01,deck);
+  }
   fill(plan.grass,deck+.014,grass);
   for(const ring of [bed,...raisedBeds]){
     fill(ring,deck+.14,soil);
