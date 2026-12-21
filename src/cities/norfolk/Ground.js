@@ -24,7 +24,7 @@ import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
 import { buildPavilion } from './landmarks/PerryPavilion.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { addDowntown } from './landmarks/Downtown.js';
-import { greenFront, greenPaving, marketFront } from './landmarks/MacArthur.js';
+import { cinemaFootprint, greenFront, greenPaving, marketFront } from './landmarks/MacArthur.js';
 import { northOffices, residenceInn } from './landmarks/BoushGateway.js';
 import { addBoush } from './landmarks/Boush.js';
 import { addSkyline } from './landmarks/Skyline.js';
@@ -383,7 +383,8 @@ export class Ground {
       const tone = pick(nearby ? wallTones(b, tones) : tones, b.id);
       const distant = !nearby && b.area > 110 && b.top >= 5 && !base && b.kind !== 'roof';
       const roof = nearby || distant ? pick(surface.FRONTAGE.roofs, b.id) : null;
-      mass.block(b.ring, { holes: b.holes, base, top: b.top, tone, roof, soffit: b.kind === 'roof' });
+      const outline = b.id === 407402658 ? cinemaFootprint(b.ring) : b.ring;
+      mass.block(outline, { holes: b.holes, base, top: b.top, tone, roof, soffit: b.kind === 'roof' });
       if (b.id === 407403019) {
         northStudios(granby, b);
         distantFront(mass, b, 2);
@@ -409,9 +410,7 @@ export class Ground {
         addFrontage(mass, b, granby, b.ring.length, 6);
       } else if (b.id === 407402658) {
         addFrontage(mass, b, granby, 25);
-        const panels = greenFront(mass, streetBrick, b);
-        panels.position.y = STREET;
-        this.group.add(panels);
+        greenFront(granby, streetBrick, b);
       } else if (nearby) addFrontage(mass, b, granby);
     }
     if (!streetBrick.empty) {

@@ -1,3 +1,4 @@
+import { curb as graniteCurb } from './PlazaApproach.js';
 import { Flat } from './geometry.js';
 import { GreenPaving, HALF_WALK, HALF_FIELD } from './props/GreenPaving.js';
 import { FRONTAGE } from './materials.js';
@@ -102,7 +103,7 @@ export function greenStreets(avenues, kerbs, roadway, mass) {
   const { brick, walks, white, yellow } = avenues;
   garageApproach(avenues, kerbs, roadway, mass);
   brick.shape([[-94, 278], [-69.6, 278], [-69.9, 336], [-69.2, 371], [-66, 371],
-    [-66, 409], [-95.9, 405], [-96.5, 281]]);
+    [-66, 415], [-72.5, 423.2], [-74.7, 428], [-75, 405], [-95.9, 405], [-96.5, 281]]);
   brick.shape([[-73, 277], [13, 278], [13, 318], [9, 318], [8.3, 288], [-3, 289.4],
     [-2, 284.2], [-67, 284], [-71, 289]]);
   walks.shape([[-3.03, 289.28], [-0.5, 285.34], [11.49, 284.06], [11.51, 289.26], [-3.03, 290.48]]);
@@ -117,14 +118,23 @@ export function greenStreets(avenues, kerbs, roadway, mass) {
     roadway.shape(strip(-0.72, 0));
   }
   curb([[-73.7, 284.3], [-75.38, 329.38], [-75.13, 369.4], [-74.91, 404.3]], 1);
-  const west = [[-92.16, 284.6], [-92.32, 315.9], [-92.01, 333.44], [-91.81, 349.7]];
+  const west = [[-92.16, 284.6], [-92.32, 315.9], [-92.01, 333.44], [-91.81, 348.4],
+    [-91.75, 349.7], [-91.54, 351.3], [-91.16, 353.4], [-91.02, 355], [-90.98, 357.8], [-90.84, 403.4]];
   curb(west, -1);
   white.ribbon(west.map(([x, z]) => [x + 0.32, z]), 0.14, false);
   walks.shape([[-95, 280.65], [-92.49, 284.6], [-92.64, 315.9], [-94.5, 315.9]]);
-  // The sidewalk shifts towards the tracks at the theatre.
-  curb([[-90.98, 358.2], [-90.84, 403.4]], -1);
-  white.ribbon([[-90.66, 358.2], [-90.52, 403.4]], 0.14, false);
   white.ribbon([[-90.74, 412.4], [-90.56, 426.6]], 0.14, false);
+
+  // The arcade walk follows the facade, then splays toward the diagonal
+  // service bay. Round both lips of the drive away from the track bed.
+  walks.shape([[-67.91, 371.6], [-66, 371.6], [-66, 414.98], [-67.24, 415.12],
+    [-70.87, 409.81], [-69.38, 408.12], [-67.73, 408.12]]);
+  const entry = [[-74.75, 404.3], [-74.73, 408.16], [-74.62, 409.13], [-74.32, 410.03],
+    [-73.86, 410.85], [-73.25, 411.63], [-68.9, 416.86]];
+  const exit = [[-74.34, 428], [-74.52, 420.4], [-74.43, 419.85], [-74.17, 419.52],
+    [-73.78, 419.41], [-73.41, 419.54], [-73.06, 419.9], [-71.91, 421.4]];
+  for (const lip of [entry, exit]) graniteCurb(lip, kerbs, mass);
+  roadway.shape([[-76, 404.3], ...entry, [-69.81, 420.2], ...exit.slice().reverse(), [-76, 428]]);
 
   const bend = (x, z, r, side) => Array.from({ length: 13 }, (_, i) => {
     const a = Math.PI * i / 24;
