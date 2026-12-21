@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { pavilionDepth as depth, pavilionWidth as width, pavilionSite as site, bayDoor, patioDoor, buildSeaglass } from './Seaglass.js';
 import { buildTerraceLamps } from './Pier15Terrace.js';
 import { buildObservatoryExterior } from './BayObservatoryExterior.js';
-import { buildPier17North, buildPier17BayEnd, pier17EndCorners, pier17RoofFinish } from './Pier17BayEnd.js';
+import { dockBayCount } from './Pier17WingRoof.js';
+import { buildPier17North, buildPier17BayEnd, pier17EndCorners } from './Pier17BayEnd.js';
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 import { StreetReflections } from './StreetReflections.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
@@ -305,30 +306,9 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
 
   // Dividing the painted wall at the openings exposes the jambs under the
   // canopy. Its windows and freight bays share a single batch of glazing.
-  const length = w.length, bays = Math.round(length/9.5), pitch = length/bays;
-  // The lean-to rises from the dock wall to meet the original monitor roof.
-  const roof=pier17RoofFinish(solid,w);
-  const roofSpan = 20.6;
+  const length = w.length, bays = dockBayCount(length), pitch = length/bays;
+  // The shed and lean-to share a single roof valley in Pier17WingRoof.
   const coveredBays=bays-2, coveredEnd=coveredBays*pitch;
-  const endReturn=coveredEnd, annexWidth=13.53;
-  const roofAt=(s,d,h=0)=>w.point(s,6.71+1.26*d/roofSpan+h,-d);
-  batch.quad(roof,roofAt(0,0),roofAt(endReturn,0),
-    roofAt(endReturn,roofSpan),roofAt(0,roofSpan));
-  // Sheet laps follow the shed framing, across the shallow slope.
-  for(let i=1;i<coveredBays*2;i++){
-    const x=i*pitch/2;
-    batch.quad(m.trim,roofAt(x,0,.018),roofAt(x+.065,0,.018),
-      roofAt(x+.065,roofSpan,.018),roofAt(x,roofSpan,.018));
-  }
-  const joinHeight=6.71+(7.97-6.71)*annexWidth/roofSpan;
-  for (const [from,to,lo,hi,endLo,endHi] of [
-    [0,annexWidth,6.71,joinHeight,8.02,7.12],
-    [annexWidth,roofSpan,joinHeight,7.97,7.12,7.97],
-  ]) {
-    batch.quad(roof,w.point(endReturn,lo,-from),w.point(length,endLo,-from),
-      w.point(length,endHi,-to),w.point(endReturn,hi,-to));
-  }
-  batch.triangle(siding,w.point(0,6.65,0),w.point(0,7.97,-roofSpan),w.point(0,6.65,-roofSpan));
   const ribbonSill = 4.69, ribbonHead = 5.94;
   w.box(siding,0,coveredEnd,ribbonHead,6.65,-.22,0);
   w.box(siding,0,coveredEnd,3.72,ribbonSill,-.22,0);

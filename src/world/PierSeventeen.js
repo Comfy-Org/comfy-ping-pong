@@ -5,6 +5,7 @@ import { surveyedTracks } from './ChestnutStreetcar.js';
 import * as THREE from 'three';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
 import { pier17EndRoof, pier17EndCorners, pier17RoofFinish } from './Pier17BayEnd.js';
+import { wingRoof } from './Pier17WingRoof.js';
 import { corniceMoulding } from './PierBulkhead.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { StreetReflections } from './StreetReflections.js';
@@ -174,7 +175,17 @@ function westWindow(w,frame,pane,a,b,lo,hi,count,depth){
 // transom sill, glazing setback and rise of the parapet are estimates.
 function officeWing(batch,w,solid,plaster,pane,frame,gable){
   const end=w.length,first=gable+1.19,split=first+5.73,last=end-.77;
-  const wing=plaster.clone();wing.color.set('#777370');wing.emissive.set('#57514e');
+  const wing=plaster.clone();
+  wing.color.set('#988f8b');wing.emissive.set('#564e4b');
+  // The render darkens below the cap and over the long window head.
+  // Use one projected wash to carry the shading across the sloped wall.
+  wing.map=surfaceMap(512,random=>(u,v)=>{
+    const height=(1-v)*7.88,below=6.75+1.11*u-height;
+    const base=231+4*Math.sin(u*31+v*5)+3*Math.sin(u*71-v*4)+14*(random()-.5);
+    return base-44*Math.exp(-Math.abs(below)*5)-33*Math.exp(-Math.abs(height-5.14)*3);
+  });
+  wing.map.repeat.set(1/(end-gable),1/7.88);
+  wing.map.offset.x=-(w.origin[0]*w.tx+w.origin[1]*w.tz+gable)/(end-gable);
   const metal=solid('#666361',.59),flashing=solid('#535350',.68);
   const ribbed=solid('#b6babd',.48);
   const flutes=surfaceMap(128,random=>(x,y)=>229+10*Math.cos(2*Math.PI*x*8)+2*Math.sin(y*2*Math.PI)+4*(random()-.5));
@@ -217,6 +228,12 @@ function officeWing(batch,w,solid,plaster,pane,frame,gable){
   w.box(metal,doorL,doorR,.10,.32,-.31,-.23);
   westWindow(w,metal,ribbed,first,last,3.55,4.96,16,-.15);
   w.box(flashing,first-.06,last+.06,4.92,5.06,-.05,.10);
+  // Cap the recessed service threshold and fold the street finish
+  // over the projecting cut end of the first dock wall.
+  w.box(metal,doorL,doorR,.045,.105,-.41,.033);
+  w.box(wing,end-.55,end+.034,.05,6.65,-.43,.04);
+  w.box(metal,first-.04,last+.045,3.45,3.54,-.17,.09);
+  w.box(flashing,first-.04,last+.045,3.52,3.56,-.23,.095);
   const edge=[[gable,6.75],[end,7.86]],back=-.36;
   for(const d of [0,back])batch.quad(wing,w.point(gable,4.96,d),w.point(end,4.96,d),
     w.point(end,edge[1][1],d),w.point(gable,edge[0][1],d));
@@ -246,16 +263,27 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   const band=(a,b,axis,l,r)=>[[a,axis(a)+l],[b,axis(b)+l],[b,axis(b)+r],[a,axis(a)+r]];
   // A small overlap under the adjacent pavements seals the floating-point
   // seams. Inset the track bed into the asphalt to avoid depth fighting.
-  const bed=band(north,-587,outbound,-7.95,4.3);
-  const a=-668.06,b=south+.06;
-  fill(roads,[[a,-41],[b,-42],[b,curb(b)],[-587,curb(-587)],bed[1],bed[0],
-    [north,curb(north)],[a,curb(a)]],-.09);
-  fill(roads,[bed[3],bed[2],[-587,curb(-587)],[north,curb(north)]],-.09);
-  const lip=wall(xy([south,curb(south)]),xy([-668,curb(-668)]));
-  lip.box(m.trim,0,lip.length,-.10,.056,-.07,.07);
+  // Carry the track slab all the way to the narrower museum crossing.
+  const inland=[[north,outbound(north)-7.95],[-585,outbound(-585)-7.95],
+    [-581,inbound(-581)-1.65],[south,inbound(south)-1.65]];
+  const quay=[[north,outbound(north)+4.3],[-585,outbound(-585)+4.3],
+    [-581,outbound(-581)+1.4],[south,outbound(south)+1.4]];
+  const a=-668.06;
+  fill(roads,[[a,-41],[south,-42],...inland.slice().reverse(),[north,curb(north)],[a,curb(a)]],-.09);
+  // The walk flares out beside the cycle lane before Green Street.
+  // Fit the curb outside the existing walkable polygon.
+  const flare=[[-605,0],[-603.5,-.28],[-601.6,-1.56],[-600,-1.91],[-579,-1.91],[south,0]]
+    .map(([u,d])=>[u,curb(u)+d]);
+  fill(concrete,flare,.056);
+  fill(roads,[...quay,...flare.slice().reverse(),[north,curb(north)]],-.09);
+  const kerb=[[-668,curb(-668)],...flare];
+  for(let i=1;i<kerb.length;i++){
+    const lip=wall(xy(kerb[i]),xy(kerb[i-1]));
+    lip.box(m.trim,0,lip.length,-.10,.056,-.07,.07);
+  }
   const land=wall(xy([-668,west(-668)+1.94]),xy([south,west(south)+1.94]));
   land.box(m.trim,0,land.length,-.10,.055,-.07,.07);
-  const green=roads.clone();green.color.set('#94c9b0');
+  const green=roads.clone();green.color.set('#97e6c2').multiplyScalar(1.55);green.emissive.set('#244538');
   green.polygonOffset=true;green.polygonOffsetUnits=-1;
   for(const [axis,inner,outer,end] of [[curb,-.15,-1.93,-605],[west,1.99,3.81,-589]]){
     const lane=band(-668,end,axis,inner,outer);
@@ -263,16 +291,27 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
     line(m.white,lane[2],lane[3],.095,-.055);
   }
 
-  const brick=palmMedianPaving(concrete,pier17MedianPalms,{left:north,right:-586,near:-26,far:-7});
-  fill(brick,bed,-.082);
+  for(let i=1;i<flare.length-1;i++){
+    const [u,v]=flare[i-1],[x,y]=flare[i];
+    fill(green,[[u,v-.15],[u,v-1.93],[x,y-1.93],[x,y-.15]],-.077);
+    line(m.white,[u,v-1.93],[x,y-1.93],.095,-.055);
+  }
+  for(let u=-663;u<-581;u+=12){
+    line(m.white,[u,curb(u)-6.55],[u+3,curb(u+3)-6.55],.12,-.063);
+  }
+  const brick=palmMedianPaving(concrete,pier17MedianPalms,{left:north,right:south,near:-26,far:-7});
+  fill(brick,[...inland,...quay.reverse()],-.081);
   for(const offset of islands){
-    const tip=-588;
-    const ring=[[north,-1.35],[tip-1,-1.35],[tip,-.56],[tip,.56],[tip-1,1.35],[north,1.35]]
+    // Leave at least 1.47 m from each car centreline to its island.
+    const tip=-588,lo=-1.35,hi=offset<0 ? .82 : 1.35;
+    const ring=[[north,lo],[tip-1.6,lo],[tip-.82,lo+.09],[tip-.25,lo+.34],[tip,lo+.78],
+      [tip,hi-.78],[tip-.25,hi-.34],[tip-.82,hi-.09],[tip-1.6,hi],[north,hi]]
       .map(([u,d])=>[u,outbound(u)+offset+d]);
     fill(brick,ring,.082);
     for(let i=1;i<ring.length;i++){
       const edge=wall(xy(ring[i-1]),xy(ring[i]));
-      edge.panel(m.reveal,0,edge.length,-.09,.082);
+      edge.panel(m.reveal,0,edge.length,-.09,.014);
+      edge.panel(m.trim,0,edge.length,.014,.082);
     }
   }
   // Diagonal painted buffer on the landward side at the island end.
@@ -398,10 +437,18 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
     [edge,white,edge,edge]);
   const end=wall(xy(pier17EndCorners[3]),xy(pier17EndCorners[2]));
   const roof=pier17EndRoof, membrane=pier17RoofFinish(solid,w);
+  const setback=7.2, shoulder=9.71,monitorEave=12.13,ridge=12.92;
+  const dock=wall(xy(right),xy(pier17EndCorners[0]));
+  const stepWall=wall(xy(pier17EndCorners[1]),xy(pier17EndCorners[2]));
+  const wing=wingRoof(batch,w,dock,stepWall,gable,setback,monitorBays,membrane,m);
   const lights=monitorLights(batch,solid);
   const monitorSkin=solid('#767a78',.72);
-  const ribs=surfaceMap(128,random=>u=>225+15*Math.cos(2*Math.PI*8*u)+3*random());
-  ribs.repeat.set(1/.72,.28);monitorSkin.map=monitorSkin.bumpMap=ribs;monitorSkin.bumpScale=.012;
+  // Shallow corrugations with a deeper lap between metal panels.
+  const ribs=surfaceMap(128,random=>u=>{
+    const flute=Math.cos(2*Math.PI*8*u);
+    return 222+22*flute-48*Math.pow(1-u,22)+6*random();
+  });
+  ribs.repeat.set(1/1.21,.28);monitorSkin.map=monitorSkin.bumpMap=ribs;monitorSkin.bumpScale=.012;
   monitorSkin.emissiveMap=ribs;monitorSkin.emissive.set('#a5afb0');monitorSkin.emissiveIntensity=.35;
   monitorSkin.userData={wallTiling:true,wallBasis:[-w.tz,w.tx]};
   // Join the two surveyed ends. The Embarcadero gable hides the start of the
@@ -411,15 +458,17 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
     const farOuter=end.length*(1+hand)/2, farInner=end.length/2+hand*roof.halfMonitor;
     // From the south approach a ribbed monitor rises behind the white gable.
     // Its setback and eave are fitted to the street photo, with the end gable setting the opposite roof section.
-    const setback=7.2, shoulder=9.71,monitorEave=12.13,ridge=12.92;
+    const south=hand>0;
+    const edgeStart=south?wing.west:p(outer,6.62,0);
+    const edgeBack=south?wing.valley(0):p(outer,6.62,-setback);
     const frontInner=mid+hand*2.25;
-    batch.quad(membrane,p(outer,6.62,-.07),p(frontInner,9.2,-.07),
-      p(frontInner,9.2,-setback),p(outer,6.62,-setback));
+    batch.quad(south?wing.asphalt:membrane,edgeStart,p(frontInner,9.2,0),
+      p(frontInner,9.2,-setback),edgeBack);
     batch.quad(monitorSkin,p(frontInner,9.2,-.07),p(frontInner,10.8,-.07),
       p(frontInner,10.8,-setback),p(frontInner,9.2,-setback));
     batch.quad(membrane,p(frontInner,10.8,-.07),p(mid,11.54,-.07),
       p(mid,11.54,-setback),p(frontInner,10.8,-setback));
-    batch.triangle(edge,p(outer,6.62,-setback),p(inner,shoulder,-setback),p(inner,6.62,-setback));
+    batch.triangle(south?wing.asphalt:monitorSkin,edgeBack,p(inner,shoulder,-setback),p(inner,6.62,-setback));
     batch.quad(monitorSkin,p(inner,6.62,-setback),p(inner,monitorEave,-setback),
       p(mid,ridge,-setback),p(mid,6.62,-setback));
     // Keep the seams on the sloped surface even though the two surveyed
@@ -428,7 +477,7 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
     const feet=p(inner,shoulder,-setback), farFeet=end.point(farInner,roof.shoulder,.04);
     const eaves=p(inner,monitorEave,-setback), farEaves=end.point(farInner,roof.monitorEave,.04);
     const light=(t,h)=>lerp(lerp(feet,farFeet,t),lerp(eaves,farEaves,t),h);
-    const lower=t=>lerp(p(outer,6.62,-setback),end.point(farOuter,roof.eave,.04),t);
+    const lower=south ? wing.valley : t=>lerp(edgeBack,end.point(farOuter,roof.eave,.04),t);
     const upper=t=>lerp(p(mid,ridge,-setback),end.point(end.length/2,roof.ridge,.04),t);
     const edgeAt=(t,h,d)=>{
       const [x,y,z]=light(t,h);
@@ -437,19 +486,36 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
     const bays=monitorBays;
     const run=Math.hypot(farFeet[0]-feet[0],farFeet[2]-feet[2]);
     const blank=4/bays;
+    for(let i=0;i<4;i++)beam(batch,frame,edgeAt(i/bays,0,.02),edgeAt(i/bays,1,.02),.064);
     batch.quad(monitorSkin,light(0,0),light(blank,0),light(blank,1),light(0,1));
     lights(light,blank,1);
     for(let i=0;i<bays;i++){
       const a=i/bays,b=(i+1)/bays;
-      batch.quad(membrane,lower(a),light(a,0),light(b,0),lower(b));
+      const dark=south && a<wing.patch;
+      batch.quad(dark?wing.asphalt:membrane,lower(a),light(a,0),light(b,0),lower(b));
       batch.quad(membrane,edgeAt(a,1,.24),upper(a),upper(b),edgeAt(b,1,.24));
       if(i===0)continue;
-      const width=(i===bays-1 ? .42 : .047)/run;
+      const width=(i===bays-1 ? .50 : .047)/run;
       const seam=t=>lerp(lower(t),light(t,0),.01);
       const lifted=([x,y,z])=>[x,y+.026,z];
-      batch.quad(i===bays-1 ? m.shadow : edge,lifted(seam(a)),lifted(light(a,0)),
+      batch.quad(i===bays-1 || dark ? m.shadow : edge,lifted(seam(a)),lifted(light(a,0)),
         lifted(light(a+width,0)),lifted(seam(a+width)));
       if(i%4===0)beam(batch,m.trim,edgeAt(a,0,.05),edgeAt(a,1,.05),.13);
+    }
+    if(south){
+      // Finish the exposed end above the lower wing. The apron-facing
+      // return steps back before the end gable.
+      beam(batch,m.trim,lower(wing.step),lower(1),.14);
+      // Extract hoods and a standing seam interrupt the bay-facing pitch.
+      // Seat them on the pitched sheets, following the varying truss depth.
+      for(const station of [29,34,39,47,54,63]){
+        const t=station/bays;
+        const [x,h,z]=lerp(lower(t),light(t,0),.16);
+        turned(batch,frame,x,z,[[h-.15,.40],[h+.10,.40],[h+.15,.27],[h+.40,.27]],12);
+        turned(batch,m.iron,x,z,[[h+.38,.42],[h+.51,.43],[h+.57,.19],[h+.57,0]],12);
+      }
+      for(const t of [wing.patch,51/bays])
+        beam(batch,t===wing.patch?m.trim:m.iron,lower(t),light(t,0),.135);
     }
     // Rolled head flashing, recessed soffit and continuous sill.
     for(const [lo,hi,d,e,mat] of [[.925,1,.24,.24,frame],[.925,.925,0,.24,frame],
@@ -533,8 +599,8 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   }));
   const reflections=new StreetReflections({buildings:nearby},project,
     {freight:{position:{x:px,y:2.9,z:pz},exclude:[25489458]}});
-  const pane=reflections.clearGlass('freight',{color:'#3b4442',reflectivity:.32,opacity:.50});
-  const interior=solid('#2b302e');
+  const pane=reflections.clearGlass('freight',{color:'#233041',reflectivity:.19,opacity:.75});
+  const interior=solid('#1e252d');
   w.panel(interior,officeL,officeR,3.17,5.22,-.72);
   westWindow(w,frame,pane,officeL,officeR,3.17,5.22,3,-.22);
   const officeBay=(officeR-officeL)/3;
