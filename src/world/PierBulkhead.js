@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { archedBay, reflectionBox, pierCoordinates, pierPoint as xy } from './PierOne.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { facadeLettering } from './FacadeLettering.js';
+import { buildPierNineGate } from './PierNineGate.js';
 import { turned, beam } from './WaterfrontFixtures.js';
 
 export function buildPierPavilion(batch,front,parent,m,number){
@@ -640,7 +641,7 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
   m.stucco.emissiveIntensity = .035;
   m.trim.emissiveIntensity = .055;
   m.trim.color.set('#e0e1e3');
-  const iron=solid('#3c4647',.38),bronze=solid('#463f36'),shadow=solid('#393c3b');
+  const iron=solid('#3c4647',.38),bronze=solid('#463f36');
   const glass=new CurtainWallGlazing(buildings.filter(b=>!b.part && b.p.length).filter(b=>{
     const [u,v]=pierCoordinates(...project(b.p[0]));return v<0 && Math.hypot(u-center,v)<170;
   }).map(b=>reflectionBox(b.p.map(project),b.h)),{steelSash:true,waterLevel:-2.2});
@@ -774,10 +775,11 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
       const x = side*(r-.025);
       batch.quad(lining,w.point(x,.05,-.008),w.point(x,shoulder,-.008),
         w.point(x,shoulder,-10.55),w.point(x,.05,-10.55));
+      w.box(iron,...interval(r-.11,r+.02),.12,1.09,-.41,.035);
     } else {
-      w.box(lining,...interval(r,r+.10),.05,spring,-4.56,-.008);
+      // Keep the shaded jamb clear of the coplanar stucco behind it.
+      w.box(lining,...interval(r-.018,r+.10),.05,spring,-4.59,-.008);
     }
-    w.box(iron,...interval(r-.11,r+.02),.12,1.09,-.41,.035);
   }
   // Bridge the two wings behind the gable; the vault encloses the recess.
   w.box(m.stucco,-10.55,10.55,10.95,shoulder,-10.53,-.05);
@@ -858,21 +860,7 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
   if(rollerDoor){
     screenedFreightEntry(batch,w,solid,r,site.gateDepth);
   }else{
-    // The street view resolves a wide steel bottom bar beneath the tightly
-    // spaced horizontal shutter slats. The metal sits well inside the reveal.
-    const darkSteel = solid('#222429',.68), slatEdge = solid('#46484c',.61);
-    w.panel(darkSteel,-r,r,5.17,9.48,-4.52);
-    for (let y=6.64; y<spring+rise-.023; y+=.115) {
-      const span = r*Math.sqrt(1-((y+.023-spring)/rise)**2);
-      w.panel(shadow,-span,span,y,y+.023,-4.49);
-    }
-    w.box(darkSteel,-r,r,5.49,6.63,-4.56,-4.22);
-    w.box(slatEdge,-r,r,6.27,6.57,-4.22,-4.18);
-    w.box(darkSteel,-.13,.13,6.49,6.58,-4.18,-4.16);
-    w.panel(darkSteel,-r,r,.05,5.24,-4.59);
-    glass.addPanel(w,[-r+.10,r-.10],[.13,5.16],{columns:[0,6],rows:[0,2],depth:-4.55,filter:[.028,.031,.033],interiorGlow:.002});
-    for(const x of [-4.52,-2.33,-.97,0,.97,2.33,4.52])w.box(darkSteel,x-.034,x+.034,.06,5.26,-4.56,-4.47);
-    for(const y of [.16,2.46,3.89])w.box(darkSteel,-r,r,y,y+.062,-4.57,-4.47);
+    buildPierNineGate(batch,w,solid,glass,r,spring,rise);
   }
   glass.finish(parent,'Pier '+number+' steel sash and entrance');
 }

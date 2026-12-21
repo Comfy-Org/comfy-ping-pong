@@ -35,6 +35,13 @@ export function pierNineZone(x,z){
 }
 export function allowPierNine(extend,colliders){
   for(const ring of [frontage,westWalk,platformLink])allowFootprint(ring.map(xy),extend,.15,.24);
+  // Three small boxes follow each flared gate foot along the angled
+  // reveal. Leave the original recess and its back stop intact.
+  const scale=Math.hypot(1,.0216);
+  for(const a of [-4.58,4.58])for(const d of [-.45,-.20,.05]){
+    const [x,z]=xy([center+(a-.0216*d)/scale,face-(d+.0216*a)/scale]);
+    colliders.push({name:'Pier 9 gate foot',minX:x-.104,maxX:x+.104,minZ:z-.14,maxZ:z+.14});
+  }
   for(const [u,v] of racks){
     for(const delta of [-.44,.44]){
       const [x,z]=xy([u+delta,v]);
