@@ -2,6 +2,7 @@
 // against the NPS embarkation site plan. Heights and furnishings estimated
 // from the August 2024 Embarcadero panorama and the NPS visitor-area photo.
 import * as THREE from 'three';
+import {RoomReflectionProbe} from './RoomReflectionProbe.js';
 import {buildLandingPaving} from './AlcatrazLandingPaving.js';
 import {GroundSunMask} from './GroundSunMask.js';
 import {pierPoint as xy} from './PierOne.js';
@@ -86,7 +87,18 @@ function courtSunlight(){
     ctx.closePath();ctx.fill();
   }
   ctx.globalCompositeOperation='lighten';
-  shade(canopyShadowOutline,0,'rgb(246 246 0)');shade(booth,2.9,'rgb(228 228 0)');
+  shade(canopyShadowOutline,0,'rgb(246 246 0)');
+  // Expand the wall polygon to the edges of the projecting roof.
+  const roof=booth.map(([u,v],i)=>{
+    const p=booth[(i+1)%4],q=booth[(i+3)%4];
+    const a=eave/Math.hypot(p[0]-u,p[1]-v),b=eave/Math.hypot(q[0]-u,q[1]-v);
+    return [u+a*(u-p[0])+b*(u-q[0]),v+a*(v-p[1])+b*(v-q[1])];
+  });
+  shade(roof,fascia,'rgb(228 228 0)');
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4;
+    shade([booth[i],booth[j],[...roof[j],soffit],[...roof[i],soffit]],.06,'rgb(228 228 0)');
+  }
   for(const center of tables){
     const project=([s,d,h])=>[...tablePoint(center,s,d),h];
     const silhouette=points=>shade(points.map(project),0,'rgb(244 0 0)');
@@ -118,6 +130,10 @@ function courtSunlight(){
     falloff.addColorStop(.42,'rgba(115,0,255,'+(strength*.70)+')');
     falloff.addColorStop(1,'rgba(115,0,255,0)');
     ctx.fillStyle=falloff;ctx.fillRect(-1,-1,2,2);ctx.restore();
+  }
+  for(let i=0;i<booth.length;i++){
+    const a=booth[i],b=booth[(i+1)%4],n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/.23);
+    for(let j=0;j<n;j++)contact(blend(a,b,j/n),.34,.34,.64);
   }
   for(const center of tables){
     contact(center,1.13,.83,.44);
@@ -268,13 +284,112 @@ function visitorQueue(batch,wall,parent,m){
   }
 }
 
+// NPS embarkation EIS photo 11 and the Chronicle's August 2020 end view.
+// Keep the mapped wall line. The overhang, pitch and glazing depths are
+// estimated from the counter and the width of the street-facing end.
+const eave=.78,soffit=2.48,fascia=2.96;
+function ticketOffice(batch,wall,solid,parent){
+  const w=wall(xy(booth[2]),xy(booth[1])),len=w.length;
+  const width=Math.hypot(booth[3][0]-booth[2][0],booth[3][1]-booth[2][1]);
+  const bronze=solid('#493e3b',.52),cap=solid('#726563',.43),dark=solid('#292929');
+  const teal=solid('#315457'),edge=solid('#658f8b',.48),sash=solid('#703f39',.58);
+  const metal=solid('#b0aaa1',.45);
+  // Capture from the game looking over the counter at the Pier 31 shed.
+  const probe=new RoomReflectionProbe(new URL('./textures/landing-ticket-reflection.webp',import.meta.url).href,{
+    origin:w.origin,axis:[w.tx,w.tz],capture:[len/2,1.65,.42],min:[-16,0,-.22],max:[24,10,26],
+  });
+  const glass=probe.apply(solid('#261d24',.38),{strength:.68,normalWeight:.48,blur:.82});
+  const boards=new THREE.TextureLoader().load(new URL('./textures/pier-17-lagoon-siding.webp',import.meta.url).href);
+  boards.wrapS=boards.wrapT=THREE.RepeatWrapping;
+  boards.repeat.set(.29,.45);
+  boards.colorSpace=THREE.SRGBColorSpace;
+  boards.anisotropy=4;
+  teal.map=boards;
+  teal.userData={wallTiling:true,wallBasis:[w.tx-w.tz,w.tz+w.tx]};
+  teal.color.set('#4b7377');
+  sash.emissive.set('#451f16');sash.emissiveIntensity=.38;
+  const point=(x,d,h)=>w.point(x,h,d);
+  const end=wall(xy(booth[3]),xy(booth[2]));
+
+  // Four standing-seam planes. Clip the ribs to the hips, then cover
+  // their ends with the same raised section as the short ridge.
+  const left=-eave,right=len+eave,mid=-width/2,run=width/2+eave;
+  const a=left+run,b=right-run,peak=fascia+.61;
+  w.box(bronze,left,right,soffit+.032,fascia-.04,-width-eave,eave);
+  w.box(dark,left-.02,right+.02,soffit,soffit+.036,-width-eave-.02,eave+.02);
+  w.box(cap,left-.025,right+.025,fascia-.052,fascia,-width-eave-.025,eave+.025);
+  const ridgeL=point(a,mid,peak),ridgeR=point(b,mid,peak);
+  beam(batch,bronze,ridgeL,ridgeR,.094);
+  function ribs(start,finish,at){
+    const n=Math.round((finish-start)/.52);
+    for(let i=1;i<n;i++){
+      const t=i*(finish-start)/n;
+      const rise=Math.min(t,finish-start-t,run);
+      beam(batch,cap,at(start+t,0,fascia),at(start+t,rise,fascia+(peak-fascia)*rise/run),.045);
+    }
+  }
+  for(const sign of [-1,1]){
+    const x=sign<0?left:right,d=mid+sign*run,tip=sign<0?ridgeL:ridgeR;
+    batch.quad(cap,point(left,d,fascia),point(right,d,fascia),ridgeR,ridgeL);
+    batch.triangle(cap,point(x,eave,fascia),point(x,-width-eave,fascia),tip);
+    for(const side of [-1,1])beam(batch,bronze,point(x,mid+side*run,fascia),tip,.078);
+    ribs(left,right,(u,t,y)=>point(u,d-sign*t,y));
+    ribs(-width-eave,eave,(v,t,y)=>point(x-sign*t,v,y));
+  }
+
+  // The body stops behind the glass. Two independent banks of sliding
+  // lights sit under the fascia, separated by a full-height metal post.
+  w.box(teal,0,len,.06,soffit,-width,-.27);
+  w.box(teal,0,len,.06,.964,-.27,0);
+  w.box(dark,0,len,.06,.18,-width-.012,.018);
+  w.box(bronze,0,len,2.31,soffit,-.28,.015);
+  w.box(edge,-.095,len+.095,.935,1.01,-width-.07,.155);
+  w.box(dark,0,len,.897,.937,-.025,.055);
+  for(let i=1;i<12;i++){
+    const s=i*len/12;
+    w.box(teal,s-.028,s+.028,.18,.9,0,.026);
+  }
+  for(const x of [.064,len/2,len-.064]){
+    w.box(metal,x-.064,x+.064,1.01,soffit,-.28,.026);
+    w.box(bronze,x-.072,x+.072,2.31,soffit,-.28,.046);
+  }
+  for(let i=0;i<2;i++){
+    const l=i*len/2+(i===0 ? .128 : .064),r=(i+1)*len/2-(i===0 ? .064 : .128);
+    w.panel(glass,l,r,1.01,2.32,-.19);
+    for(let j=0;j<=12;j++){
+      const x=l+(r-l)*j/12,strong=j%2===0,half=strong ? .036 : .012;
+      w.box(sash,x-half,x+half,1.01,2.32,-.215,strong?-.086:-.156);
+    }
+    for(let j=0;j<=4;j++){
+      const y=1.036+j*.314;
+      w.box(sash,l,r,y-.016,y+.016,-.20,-.142);
+    }
+    w.box(sash,l,r,2.266,2.338,-.23,-.052);
+    w.box(metal,l,r,1.014,1.038,-.22,.16);
+    const letters=facadeLettering(parent,w,i?'TICKETS':'WILL CALL',(l+r)/2,2.72,eave+.01,2.34,.452,'#f4f4eb','Arial');
+    letters.material.emissiveMap=letters.material.map;
+    letters.material.emissive.set('#87837d');
+  }
+  // The side panel and the rear use the same painted sections as the
+  // plinth. The unseen rear panel spacing is an estimate.
+  for(const x of [0,len]){
+    w.box(bronze,x-.014,x+.014,1.015,soffit,-width+.045,-.088);
+    w.box(teal,x-.024,x+.024,1.09,2.37,-width+.13,-.17);
+  }
+  for(let j=0;j<=8;j++){
+    const x=.045+j*(len-.09)/8;
+    w.box(teal,x-.035,x+.035,.18,soffit,-width-.042,-width);
+  }
+  w.box(metal,0,len,2.38,soffit,-width-.045,-width);
+  facadeLettering(parent,end,'TICKETS',width/2,2.72,eave+.02,2.12,.46,'#f4f4eb','Arial');
+}
+
 export function buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,paint,curb){
   const m={white:paint,steel:solid('#69777b'),navy:solid('#304d77'),fabric:solid('#f1eee1'),
-    parasol:solid('#43434b'),banner:solid('#708744'),wood:solid('#b4834c'),roof:solid('#746b55'),glass:solid('#516268'),rail:solid('#bec5c8',.48)};
+    parasol:solid('#43434b'),banner:solid('#708744'),rail:solid('#bec5c8',.48)};
   m.fabric.emissive.set('#c2bfb2');m.fabric.emissiveIntensity=.57;
   m.rail.emissive.set('#676f76');m.rail.emissiveIntensity=.34;
   const {furniture:sunlight,paving:pavingLight}=courtSunlight();
-  sunlight.apply(m.wood,[0,1,0]);
   // Street View shows slab joints at the entry. The NPS court photograph
   // shows exposed aggregate at the tables. The joint behind the kiosk is estimated.
   const northJoint=blend(deck[5],deck[6],.34),southJoint=blend(deck[7],deck[8],.70);
@@ -308,28 +423,8 @@ export function buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,pai
   railing(...quay,false);
   buildAlcatrazCanopy(batch,m);
   visitorQueue(batch,wall,parent,m);
-  // Three-metre kiosk on the mapped footprint. The roof ridge follows its long axis.
-  const kiosk=wall(xy(booth[2]),xy(booth[1])),wide=3.71;
-  kiosk.box(m.steel,0,kiosk.length,.06,2.62,-wide,0);
-  for(let j=0;j<3;j++){
-    const u=(j+.5)*kiosk.length/3;
-    kiosk.box(m.glass,u-.96,u+.96,1.04,2.13,.003,.042);
-    kiosk.box(m.wood,u-1.1,u+1.1,1.0,1.07,0,.20);
-    kiosk.box(m.white,u-.027,u+.027,1.05,2.14,.042,.065);
-  }
-  for(const d of [-wide-.36,.36]){
-    batch.quad(m.roof,kiosk.point(-.34,2.52,d),kiosk.point(kiosk.length+.34,2.52,d),
-      kiosk.point(kiosk.length+.34,3.14,-wide/2),kiosk.point(-.34,3.14,-wide/2));
-  }
-  for(const end of [-.02,kiosk.length+.02]){
-    batch.triangle(m.wood,kiosk.point(end,2.52,.33),kiosk.point(end,3.14,-wide/2),kiosk.point(end,2.52,-wide-.33));
-  }
-  const streetEnd=wall(xy(booth[3]),xy(booth[2]));
-  streetEnd.box(m.navy,.17,streetEnd.length-.17,1.92,2.50,0,.05);
-  facadeLettering(parent,streetEnd,'TICKETS',streetEnd.length/2,2.22,.065,2.54,.40,'#ffffff','Arial');
+  ticketOffice(batch,wall,solid,parent);
   buildOrientationSign(batch,wall(...exhibit.map(xy)),parent,m);
-  kiosk.box(m.navy,.04,kiosk.length-.04,2.17,2.55,-.02,.06);
-  facadeLettering(parent,kiosk,'ALCATRAZ  ·  TICKETS',kiosk.length/2,2.36,.068,5.74,.32,'#ffffff','Arial');
   const tableWood=waterfrontSeatTimber(solid);
   for(const wood of tableWood)sunlight.apply(wood,[0,1,0]);
   const tableFrame=sunlight.apply(solid('#292927',.76),[0,1,0]);

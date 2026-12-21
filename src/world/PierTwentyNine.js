@@ -536,6 +536,27 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   buildAquarium(batch,ground,wall,solid,parent,{roads,concrete});
   const baySurface=buildBayStop(batch,ground,wall,point35,(x,z)=>relative35(...pierCoordinates(x,z)),parent,solid,{concrete,roads,paving,trim:m.trim});
   const cycleway=solid('#789782'),gutter=solid('#918e87'),curbstone=solid('#b4ada1');
+  // At the landing the lane fans out across the red curb return.
+  // Fit the traffic side independently of the tight gutter bends. The
+  // intermediate offsets are estimates from the August 2024 street view.
+  const first=curb.indexOf(landingCurb[0]),last=first+landingCurb.length;
+  const landingLane=concrete.clone();
+  landingLane.map=new THREE.TextureLoader().load(new URL('./textures/transit-concrete.webp',import.meta.url).href);
+  landingLane.map.wrapS=landingLane.map.wrapT=THREE.RepeatWrapping;
+  landingLane.map.colorSpace=THREE.SRGBColorSpace;
+  landingLane.map.anisotropy=4;
+  landingLane.map.repeat.setScalar(.42);
+  landingLane.color.set('#94cba7');
+  const edge=new THREE.CatmullRomCurve3([
+    curb[first-2],curb[first-1],landingCurb[0],[-1342.4,-60.14],[-1349.38,-60.23],curb[last],curb[last+1],
+  ].map(([u,v])=>new THREE.Vector3(u,v-1.72,0)));
+  const outside=Array.from({length:33},(_,i)=>{
+    const {x,y}=edge.getPoint((1+i/8)/6);
+    return [x,y];
+  });
+  const inside=curb.slice(first-1,last+1).reverse().map(([u,v])=>[u,v-.30]);
+  fill([...outside,...inside],-.077,landingLane);
+  fill([...outside,...outside.toReversed().map(([u,v])=>[u,v-.13])],-.073,m.trim);
   for(let i=1;i<curb.length;i++){
     const a=curb[i-1],b=curb[i];
     const band=(lo,hi)=>[[a[0],a[1]+lo],[b[0],b[1]+lo],[b[0],b[1]+hi],[a[0],a[1]+hi]];
@@ -545,7 +566,11 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     // December 2024 view toward Chestnut. A continuous white line follows
     // the plain asphalt cycle lane across the station approach.
     const oppositeArch=a[0]>=-1181 && a[0]<=-1133.6;
-    fill(band(-1.72,-.16),-.077,oppositeArch?roads:cycleway);
+    if(i>=first && i<=last){
+      fill(band(-.32,0),-.071,gutter);
+    }else{
+      fill(band(-1.72,-.16),-.077,oppositeArch?roads:cycleway);
+    }
     if(oppositeArch){
       fill(band(-1.96,-1.84),-.065,m.trim);
       fill(band(-.38,0),-.063,gutter);
