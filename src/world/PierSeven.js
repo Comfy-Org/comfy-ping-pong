@@ -81,6 +81,18 @@ const lampSites=stations.flatMap(v=>{
 });
 lampSites.push([-263.16,265],[-237.31,265]);
 
+// From the outer platform the waterfront is 300–400 m away. Give the
+// nearer brick elevations some haze without losing them against the
+// distant skyline. Feather across the deck for the trailing camera.
+export function pierSevenVisibility({x,z}) {
+  const [u,v] = pierCoordinates(x,z);
+  const offset = Math.abs(u+250);
+  if (v<=27 || v>=296 || offset>=26) return 0;
+  return THREE.MathUtils.smoothstep(v,27,245) *
+    (1-THREE.MathUtils.smoothstep(offset,14,26)) *
+    (1-THREE.MathUtils.smoothstep(v,274,296));
+}
+
 export function pierSevenZone(x,z){
   const [u,v]=pierCoordinates(x,z);
   return u< -235 && u> -264 && v>=-5.74 && v<=272 ? zone:null;

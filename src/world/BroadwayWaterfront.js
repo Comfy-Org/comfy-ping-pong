@@ -369,6 +369,7 @@ function sidewalk(batch,ground,wall,solid,concrete,warning){
       previous=r+1;
     }
     raised(previous,b);
+    if (!back) return; // Pier 7 already supplies the walking surface.
     outline.push(point(b),...back);
     ground.floor(concrete,outline.map(xy),level);
   }
@@ -377,10 +378,9 @@ function sidewalk(batch,ground,wall,solid,concrete,warning){
   run(-374,-357.25,()=>-40.75,[-359.8],[[-357.25,-49],[-374,-49]],.045,-1);
   run(-337,-312,()=>-42.7,[-331.34],[[-312,-49],[-337,-49]],.045,-1);
 
-  // Continue the promenade curb across the Pier 7 approach.
-  const approach=wall(xy([-263,curb(-263)]),xy([-235,-5.65]));
-  approach.box(lip,0,approach.length,-.09,.082,-.12,.12);
-  approach.box(joint,0,approach.length,.048,.055,.12,.18);
+  // Carry the rolled curb and concrete pan through the full pier mouth.
+  // Match the apron endpoints between the Broadway and Pier 5 curb lines.
+  run(-263,-235,u=>-5.52-(u+263)*.13/28,[],null,.054,1);
   for(const [a,b] of [[-316,-265],[-352,-337],[-388,-364]]){
     const lane=wall(xy([a,curb(a)-6.2]),xy([b,curb(b)-6.2]));
     for(let x=0;x+3<lane.length;x+=9)lane.box(lip,x,x+3,-.089,-.078,-.057,.057);
@@ -461,6 +461,18 @@ function westFrontage(batch,wall,solid,concrete,roads){
     const [x,z]=xy(a),[r,s]=xy(b);
     batch.quad(border,[x,lotGrade(x,z),z],[r,lotGrade(r,s),s],[r,0,s],[x,0,z]);
   }
+  // The terrain grid stops at easting -450. It cuts diagonally across
+  // the block behind Pier 7, leaving water between the west pavement and
+  // the Commons. Tie the verge to the existing Pier 5 shoulder and tuck
+  // its inland edge under the terrain. Scenery only.
+  const shoulder = at(-161,-53,approachGrade(-235,-53));
+  const corner = at(-161,-102,.58);
+  batch.quad(turf,at(-235,-56,approachGrade(-235,-56)),shoulder,corner,at(-235,-61,.58));
+  // Continue across the exposed wedge behind the adjoining road slab
+  // visible on the south sightline. Stop at that slab's existing end.
+  const end = at(-67,-55,.58);
+  batch.quad(turf,shoulder,end,at(-67,-170,.58),corner);
+  batch.quad(border,shoulder,at(-161,-53,-.14),at(-67,-55,-.14),end);
   fill(concrete,rect(-312,-235,-49,-42.7),.045);
   const frontage=wall(xy([-312,-42.7]),xy([-235,-42.7]));
   frontage.box(border,0,frontage.length,-.09,.055,-.09,.09);

@@ -234,6 +234,11 @@ function frontageTrees(parent,batch,solid,gradeAt){
   const sites=[
     [-329,-52.4,7.4],[-323,-54,6.7],[-303,-50.4,5.8],
     [-291,-51.6,6.7],[-284,-52,7.8],[-277,-51,6.1],[-269,-51,7.7],
+    // The tree belt along the west shoulder opposite Pier 7 is broken
+    // at the drive. Heights and spacing follow the pier and aerial views.
+    [-260,-51.2,9.4],[-254,-51.5,8.8],[-246,-52,11.8],[-241,-51.2,10.6],
+    [-234,-51.5,8.1],[-225,-51.6,8.8],[-219,-51.4,7.4],
+    [-202,-51.2,6.6],[-195,-51.1,7.5],[-188,-51.2,7.9],
     [-363,-51.5,7.8],[-369,-50.6,6.1],
   ];
   for(let j=0;j<8;j++){

@@ -70,12 +70,65 @@ function broadcastCenter(batch, wall, ring, top, finish, shell, inset, brick, gl
   housing(35,65,54,7,1.75);
 }
 
+// One strip for the Commons. Put the glazing, brick piers and arches into
+// the same mip chain as the neighboring window tiles. The upper row folds
+// back on the mesh to form the banks of sloping windows.
+function commonsStrip(ctx) {
+  const pane = ['#456074','#718895','#344759','#587184'];
+  ctx.save();
+  ctx.translate(0,256);
+  const fill = (color,x,y,w,h) => {
+    ctx.fillStyle=color;
+    ctx.fillRect(x,y,w,h);
+  };
+  for (let i=0;i<8;i++) {
+    fill('#894234',0,0,128,256);
+    for (let y=0;y<256;y+=2) for (let x=0;x<128;x+=6) {
+      const v = Math.round(8*Math.sin(17*x+31*y));
+      fill(`rgb(${160+v},${80+v},${57+v})`,x+(y%4 ? .5 : 0),y,5.6,1.6);
+    }
+    const light=(x,y,w,h,k)=>{
+      fill('#362f30',x,y,w,h);
+      fill(pane[k%4],x+2,y+2,w-4,h-4);
+      fill('#a2a39a',x+2,y+2,w-4,1);
+    };
+    for (let j=i%3===1?2:0;j<6;j++) light(8+j*16,9,16,42,i);
+    fill('#c79278',6,51,99,3);
+    fill('#67332b',6,54,99,6);
+    const n=i%2?3:2;
+    for (let j=0;j<n;j++) {
+      const x=9+j*96/n;
+      light(x,67,96/n-4,39,i+j);
+      fill('#302931',x,76,96/n-4,2);
+    }
+    fill('#dabba3',6,112,100,3);
+    fill('#482b29',6,115,100,62);
+    for (let j=0;j<3;j++) light(12+j*30,124,30,50,i+2);
+    fill('#663830',106,0,6,188);
+    fill('#c38869',112,0,2,188);
+    fill('#51352d',0,188,128,5);
+    // Deep, paired segmental openings in the street base.
+    for (const x of [6,66]) {
+      ctx.beginPath();
+      ctx.moveTo(x,256);
+      ctx.lineTo(x,209);
+      ctx.quadraticCurveTo(x+28,195,x+56,209);
+      ctx.lineTo(x+56,256);
+      ctx.fillStyle='#30292a';
+      ctx.fill();
+      for (let j=0;j<2;j++) light(x+2+j*26,211,26,45,2);
+    }
+    ctx.translate(128,0);
+  }
+  ctx.restore();
+}
+
 // One atlas for single sashes, divided lights and broadcast ribbons.
 // Draw the framing into each tile so it stays coplanar with the pane
 // at long range. Small gutters keep the neighbouring tiles out of view.
 function skylineGlazing(batch,finish) {
   const canvas=document.createElement('canvas');
-  canvas.width=512; canvas.height=256;
+  canvas.width=1024; canvas.height=512;
   const ctx=canvas.getContext('2d');
   const glass=['#4e6671','#79929b','#445464','#61757e'];
   const ribbon=['#3b556d','#506779','#587286','#35485d','#49667f'];
@@ -95,24 +148,34 @@ function skylineGlazing(batch,finish) {
     ctx.fillRect(x,y+29,64,5);
     if (i>=4) ctx.fillRect(x+31,y,2,128);
   }
+  commonsStrip(ctx);
   const mat=finish('#ffffff'),map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;
   map.anisotropy=4;
   mat.map=mat.emissiveMap=map;
   const uv=[];
   batch.surfaceUVs.set(mat,uv);
-  return (w,a,b,lo,hi,depth,style,tone)=>{
-    const tile=style*4+tone;
-    const left=(tile%8*64+1)/512,right=left+62/512;
-    const top=1-(Math.floor(tile/8)*128+1)/256,bottom=top-126/256;
-    w.panel(mat,a,b,lo,hi,depth);
+  function tileUV(x,y,width,height) {
+    const left=(x+1)/canvas.width, right=(x+width-1)/canvas.width;
+    const top=1-(y+1)/canvas.height, bottom=1-(y+height-1)/canvas.height;
     uv.push(left,bottom,right,bottom,right,top,left,bottom,right,top,left,top);
-  };
+  }
+  function glazing(w,a,b,lo,hi,depth,style,tone) {
+    const tile=style*4+tone;
+    w.panel(mat,a,b,lo,hi,depth);
+    tileUV(tile%8*64,Math.floor(tile/8)*128,64,128);
+  }
+  function strip(w,a,b,lo,hi,d,count,y=0,end=188,first=0,back=d,inset=0) {
+    batch.quad(mat,w.point(a,lo,d),w.point(b,lo,d),w.point(b,hi,back),w.point(a+inset,hi,back));
+    tileUV(first*128,256+y,count*128,end-y);
+  }
+  return {glazing,strip};
 }
 
 // Match unnamed OSM outlines by their first east/north vertex, independent
 // of array order. Keep the courtyard cuts in the surveyed Front Street ring.
 const parcels = new Map([
+  ['-469,675.7','bayCommons'],
   ['-666.5,936.3','cove'], ['-651,895.5','davis'],
   ['-682.6,822','commons'], ['-618.4,943.5','loft'], ['-604.3,861.2','low'],
 ]);
@@ -124,7 +187,7 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
   const glass = ['#4e6671','#79929b','#445464','#61757e'].map(finish);
   let brick;
 
-  const glazing=skylineGlazing(batch,finish);
+  const {glazing,strip}=skylineGlazing(batch,finish);
   function windowBay(w,a,b,lo,hi,sign,tone,depth=0) {
     glazing(w,a,b,lo,hi,depth+.16*sign,b-a>1.6 ? 1 : 0,tone%4);
   }
@@ -333,6 +396,74 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
     }
   }
 
+  // Esri World Imagery and the Gateway aerial show two long banks, two
+  // central clusters and shorter wings around planted courts. The Pacific
+  // Avenue elevation guides the brick openings. Height, roof steps and
+  // solarium depths are estimates for the landward view from Pier 7.
+  function bayCommons(ring,base) {
+    const row=wall(ring[3],ring[0]); // north to south, depth positive inland
+    const deck=base+3.6, length=row.length;
+    const garden=finish('#526448'), roof=finish('#ac624b');
+    const point=(u,d)=>{
+      const [x,,z]=row.point(u,0,d);
+      return [x,z];
+    };
+    const side=(u,a,b)=>wall(point(u,a),point(u,b));
+    const cap=(a,b,l,r,h,mat)=>batch.quad(mat,row.point(a,h,l),row.point(b,h,l),
+      row.point(b,h,r),row.point(a,h,r));
+    for (let j=0;j<4;j++) {
+      const w=wall(ring[j],ring[(j+1)%4]);
+      strip(w,0,w.length,-.2,deck,0,8,193,256);
+    }
+    batch.floor(garden,ring,deck);
+
+    // Only the exterior faces and roof are visible above the podium.
+    function bank(a,b,front,back,high) {
+      const n=Math.round((b-a)/10);
+      for (const d of [front,back]) strip(row,a,b,deck,high,d,n);
+      for (const u of [a,b]) strip(side(u,front,back),0,back-front,deck,high,0,Math.round((back-front)/10));
+      cap(a,b,front,back,high,roof);
+    }
+    bank(2,length-2,62,80,deck+9.4);
+    bank(3,14,21,61,deck+6.7);
+    bank(length-14,length-3,21,61,deck+6.7);
+    for (const start of [18,44]) bank(start,start+20,32,51,deck+9.9);
+
+    const pitch=(length-5)/8;
+    const height=i=>deck+[9.3,10.4,9.1,9.8][i%4];
+    const depth=i=>1+[0,1.1,.55,2.2][i%4];
+    const sill=deck+6.3;
+    for (let i=0;i<8;i++) {
+      const a=2.5+i*pitch, b=a+pitch;
+      const top=height(i);
+      const front=depth(i), fold=front+1.65;
+      strip(row,a,b,deck,sill,front,1,54,188,i);
+      strip(row,a,b,sill,top,front,1,0,54,i,fold);
+      row.panel(brick,a,b,deck,top,20);
+      if (i===0 || i===7) {
+        const end=side(i===0?a:b,front,20);
+        strip(end,0,end.length,deck,sill,0,2,54,188);
+        strip(end,0,end.length,sill,top,0,2,0,54,0,0,1.65);
+      }
+      // A single party wall closes both roofs. Only the cheek beside
+      // the recessed bay and the step above the lower roof are exposed.
+      if (i>0) {
+        const edge=Math.min(front,depth(i-1));
+        const high=Math.max(top,height(i-1));
+        const p=(d,y)=>row.point(a,y,d);
+        batch.quad(brick,p(edge,deck),p(20,deck),p(20,high),p(edge,sill));
+        batch.triangle(brick,p(edge,sill),p(20,high),p(edge+1.65,high));
+      }
+      cap(a,b,fold,20,top,roof);
+      // The projecting party walls turn up into a pair of chimney faces.
+      const high=top+[1.65,.82,2.04,1.15][i%4];
+      row.panel(brick,b-1.46,b-.37,deck,high,front-.36);
+      const cheek=side(b-.37,front-.36,fold+.5);
+      cheek.panel(brick,0,cheek.length,deck,high);
+      cap(b-1.46,b-.37,front-.36,fold+.5,high,roof);
+    }
+  }
+
   // The low neighbours flank the red Davis facade in the street photo.
   // Preserve the long masonry return and two runs of lights on the north roof.
   function neighbours(ring,base,height,low) {
@@ -365,6 +496,7 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
     const side = kind==='studio'?4:0;
     brick ??= broadwayBrick(finish,wall(ring[side],ring[side+1]));
     if (kind==='studio') broadcastCenter(batch,wall,ring,base+h,finish,shell,inset,brick,glazing);
+    else if (kind==='bayCommons') bayCommons(ring,base);
     else if (kind==='commons') commons(ring,base,h);
     else if (kind==='cove' || kind==='davis') housing(ring,base,kind==='cove');
     else neighbours(ring,base,h,kind==='low');
