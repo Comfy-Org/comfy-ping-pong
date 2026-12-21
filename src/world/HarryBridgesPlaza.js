@@ -3,7 +3,7 @@
 // grade estimated from Olaf Meister's April 2023 photograph and the 2009 aerial
 // by BrokenSphere. ROMA's two millennium lights are approximately 65 feet high.
 import * as THREE from 'three';
-import { buildPlazaBenches, addPlazaBenchCollisions, shadePlazaBench } from './HarryBridgesBenches.js';
+import { buildPlazaBenches, addPlazaBenchCollisions } from './HarryBridgesBenches.js';
 import { GroundSunMask } from './GroundSunMask.js';
 import { turned } from './WaterfrontFixtures.js';
 import { allowFootprint } from './WalkableFootprint.js';
@@ -142,7 +142,7 @@ function clip(ring,at,sign){
   return result;
 }
 
-function plazaPavement(ground,solid,mask){
+function plazaPavement(ground,solid,mask,benchMask){
   const {stone,cuts}=stoneTile(),period=9.74,cut=3*period;
   // SurfaceBatch projects (x,-z). Centre a dark band on the main walk
   // and carry the same square keys continuously over each change of pitch.
@@ -158,9 +158,11 @@ function plazaPavement(ground,solid,mask){
     bump.matrix.copy(map.matrix);
     mat.map=map;mat.bumpMap=bump;mat.bumpScale=.0035;
     mat.userData.groundTiling=true;
-    mask.apply(mat,new THREE.Vector3(1,0,0));
     const ring=side ? clip(island,side*cut,side) : clip(clip(island,-cut,1),cut,-1);
-    ground.floor(mat,ring,.05);
+    // Switch masks beyond the shelter without changing grade or stone UVs.
+    const red=new THREE.Vector3(1,0,0);
+    if(side===1)ground.floor(benchMask.apply(mat.clone(),red),clip(ring,54,1),.05);
+    ground.floor(mask.apply(mat,red),side===1?clip(ring,54,-1):ring,.05);
   }
 }
 
@@ -169,7 +171,7 @@ function plazaPavement(ground,solid,mask){
 // Each height receives contact only from the courses above it.
 function pavingShade(){
   const canvas=document.createElement('canvas'),scale=18;
-  const length=138; // Include the last bench without moving the tower masks.
+  const length=112;
   canvas.width=length*scale;canvas.height=40*scale;
   const ctx=canvas.getContext('2d');
   ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -224,13 +226,6 @@ function pavingShade(){
       contact.addColorStop(0,'#ffff00');contact.addColorStop(1,'#000');
       ctx.fillStyle=contact;ctx.fillRect(u-10.5,-.5,1,1);
     }
-    ctx.restore();
-  }
-  for(const {x,z,yaw} of benches){
-    ctx.save();
-    ctx.translate((station([x,z])+56)*scale,(17-across([x,z]))*scale);
-    ctx.scale(scale,-scale);
-    shadePlazaBench(ctx,yaw-angle);
     ctx.restore();
   }
   return new GroundSunMask(new THREE.CanvasTexture(canvas),{
@@ -508,9 +503,9 @@ export function buildHarryBridgesPlaza(batch,ground,wall,solid,parent) {
   m.flute.emissive.set('#555c57');m.flute.emissiveIntensity=.35;
   m.metal.emissive.set('#605e54');m.metal.emissiveIntensity=.30;
   const shade=pavingShade();
-  plazaPavement(ground,solid,shade);
+  const benchShade=buildPlazaBenches(batch,parent,solid,benches,angle);
+  plazaPavement(ground,solid,shade,benchShade);
   curbCourses(batch,wall,m);
-  buildPlazaBenches(batch,parent,solid,benches);
   const platform=shade.apply(m.step.clone(),new THREE.Vector3(0,1,0));
   const landing={...m};
   for(const key of ['step','light','inlay','rimStone']){
