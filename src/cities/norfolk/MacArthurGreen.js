@@ -68,6 +68,26 @@ export function greenTerrace({ brick, walks }, paving) {
   return flags;
 }
 
+// The alley between the two theatres opens across the concrete walk.
+// Flare only the kerbside ends, leaving the full mapped walk flush.
+function theatreDrive(avenues, kerbs, roadway, mass) {
+  const { brick, walks } = avenues;
+  // Remove the automatically planted verge tree from the loading lane.
+  avenues.trees = avenues.trees.filter(({ at: [x, z] }) => !(x > -100 && x < -95 && z > 343 && z < 352));
+  const north = [[-92.04, 342.94], [-92.09, 343.23], [-92.2, 343.45], [-92.39, 343.61], [-92.63, 343.7]];
+  const south = [[-91.42, 352.83], [-91.51, 352.51], [-91.68, 352.27], [-91.92, 352.11], [-92.16, 352.03]];
+  for (const line of [north, south]) graniteCurb(line, kerbs, mass);
+  brick.shape([[-127, 342.36], [-95.9, 342.48], [-95.9, 352.12], [-127, 352.31]]);
+  roadway.shape([[-126.9, 344.06], [-96.38, 344.2], ...north.slice().reverse(),
+    [-90.56, 342.94], [-90.56, 352.83], ...south, [-96.38, 350.48], [-126.9, 350.76]]);
+  walks.shape([[-96.38, 342.49], [-92.84, 344.09], [-93.16, 348.47], [-92.39, 351.94], [-96.38, 352]]);
+  // Paved strips to the service doors and the entrance under the marquee.
+  walks.ribbon([[-126.88, 343.17], [-96.38, 343.31]], 1.33, false);
+  walks.ribbon([[-126.88, 351.47], [-96.38, 351.23]], 1.24, false);
+  walks.shape([[-96.4, 357.62], [-93.5, 359.34], [-93.46, 371.31], [-96.22, 372.94],
+    [-99, 370.35], [-99, 360.18]]);
+}
+
 // Rounded returns at Freemason, with brick bordering the mapped sidewalks.
 // Keep the crosswalks, service entrances and tracks at grade.
 export function greenStreets(avenues, kerbs, roadway, mass) {
@@ -89,12 +109,14 @@ export function greenStreets(avenues, kerbs, roadway, mass) {
     roadway.shape(strip(-0.72, 0));
   }
   curb([[-73.7, 284.3], [-75.38, 329.38], [-75.13, 369.4], [-74.91, 404.3]], 1);
-  const west = [[-92.16, 284.6], [-92.32, 315.9], [-92.01, 333.44], [-91.81, 348.4],
-    [-91.75, 349.7], [-91.54, 351.3], [-91.16, 353.4], [-91.02, 355], [-90.98, 357.8], [-90.84, 403.4]];
-  curb(west, -1);
-  white.ribbon(west.map(([x, z]) => [x + 0.32, z]), 0.14, false);
+  const north = [[-92.16, 284.6], [-92.32, 315.9], [-92.01, 333.44], [-91.88, 342.94]];
+  const south = [[-91.26, 352.83], [-91.16, 353.4], [-91.02, 355], [-90.98, 357.8], [-90.84, 403.4]];
+  for (const line of [north, south, [[-90.83, 412.4], [-90.68, 427.6]]]) {
+    curb(line, -1);
+    white.ribbon(line.map(([x, z]) => [x + 0.32, z]), 0.14, false);
+  }
+  theatreDrive(avenues, kerbs, roadway, mass);
   walks.shape([[-95, 280.65], [-92.49, 284.6], [-92.64, 315.9], [-94.5, 315.9]]);
-  white.ribbon([[-90.74, 412.4], [-90.56, 426.6]], 0.14, false);
 
   // The arcade walk follows the facade, then splays toward the diagonal
   // service bay. Round both lips of the drive away from the track bed.

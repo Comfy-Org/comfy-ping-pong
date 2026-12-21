@@ -1,0 +1,151 @@
+import { FRONTAGE } from '../materials.js';
+import { around, brickFace, canopy, face, lights } from './StreetFront.js';
+
+const { bronze, brick, masonry, slate, recess, roofs, silver, lintel, cornice, windows } = FRONTAGE;
+
+// The entrance is cut into the building. Keep the sloping sides of
+// the portal behind the building line, under the splayed marquee.
+function entrance(mass, bricks, glass, f) {
+  const { length: w, point, band, panel } = f;
+  const x = w / 2;
+  const lobby = [point(x - 5), point(x - 4.34, -2.35), point(x + 4.34, -2.35), point(x + 5)];
+  mass.block([point(0), ...lobby, point(w), point(w, -6), point(0, -6)],
+    { top: 3.52, tone: bronze, edges: false });
+  for (let i = 0; i < 3; i++) {
+    const wall = face(mass, lobby[i], lobby[i + 1]);
+    const n = i === 1 ? 8 : 2;
+    const step = wall.length / n;
+    for (let j = 0; j < n; j++) {
+      const a = j * step + 0.05, b = (j + 1) * step - 0.05;
+      wall.panel(a, b, 0.12, 2.46, recess, 0.05, windows[j % 3]);
+      wall.panel(a, b, 2.54, 3.43, windows[0], 0.05, recess);
+    }
+    wall.band(0, wall.length, 0, 0.21, 0.1, bronze);
+    wall.band(0, wall.length, 2.44, 2.56, 0.13, bronze);
+    if (i !== 1) continue;
+    for (let j = 1; j < n; j += 2) {
+      const t = j * wall.length / n;
+      wall.band(t - 0.08, t + 0.08, 0, 3.52, 0.17, bronze);
+      wall.panel(t - 0.27, t + 0.27, 1.04, 1.13, silver, 0.19);
+    }
+  }
+  for (const s of [-1, 1]) {
+    const t = x + s * 10;
+    const a = s < 0 ? 0 : x + 5, b = s < 0 ? x - 5 : w;
+    brickFace(bricks, point(a), point(b), 3.52, brick[2]);
+    band(a, b, 0, 0.34, 0.1, masonry[2]);
+    lights(glass, f, t - 1.34, t + 1.34, 0.36, 3.16, 3, bronze);
+    canopy(mass, f, t - 1.63, t + 1.63, 3.22, 4.09, 1.17, slate);
+    for (let j = 1; j <= 10; j++) {
+      const y = j * 0.48;
+      panel(a, t - 1.34, y, y + 0.066, bronze, 0.035);
+      panel(t + 1.34, b, y, y + 0.066, bronze, 0.035);
+      if (y > 4.09) panel(t - 1.34, t + 1.34, y, y + 0.066, bronze, 0.035);
+    }
+  }
+
+  const hood = d => [point(x - 6.48 - d), point(x - 3.23 - d, 3.24 + d),
+    point(x + 3.23 + d, 3.24 + d), point(x + 6.48 + d)];
+  mass.block(hood(0.14), { base: 3.32, top: 3.54, tone: slate, soffit: true });
+  mass.block(hood(0), { base: 3.54, top: 5.03, tone: recess });
+  mass.block(hood(0.23), { base: 5.03, top: 5.21, tone: slate, roof: roofs[1], soffit: true });
+  const sides = hood(0);
+  for (let i = 0; i < 3; i++) {
+    const wall = face(mass, sides[i], sides[i + 1]);
+    wall.panel(0.13, wall.length - 0.13, 3.66, 4.91, i === 1 ? slate : lintel, 0.03);
+    for (const y of [3.55, 4.96]) wall.band(0, wall.length, y, y + 0.06, 0.08, silver);
+  }
+}
+
+// Five blind panels, the middle one spanning the full portal. Build
+// the raised brickwork around the fields so it casts real shadows.
+function facade(bricks, { length: w, point, band }) {
+  const x = w / 2;
+  const pier = (a, b, low, high, depth) => {
+    band(a, b, low, high, depth, brick[2]);
+    brickFace(bricks, point(a, depth), point(b, depth), high, brick[0], low, { offset: a });
+  };
+  brickFace(bricks, point(0), point(w), 18.74, brick[2], 3.52);
+  band(0, w, 5.12, 5.4, 0.35, masonry[2]);
+  for (const s of [-1, 1]) {
+    for (const [d, half] of [[4.62, 0.45], [7.8, 0.48], [x - 0.59, 0.59]]) {
+      const t = x + s * d;
+      pier(t - half, t + half, 5.4, 17.48, 0.29);
+    }
+  }
+  for (const t of [-10.2, -3, 0, 3, 10.2]) {
+    const a = x + t;
+    for (const u of [a - 0.96, a + 0.96]) pier(u - 0.12, u + 0.12, 5.4, 8.38, 0.16);
+    band(a - 1.12, a + 1.12, 8.38, 8.53, 0.39, masonry[2]);
+    pier(a - 1.04, a + 1.04, 8.53, 8.77, 0.22);
+  }
+  for (const s of [-1, 1]) {
+    const a = x + 6.2 * s;
+    pier(a - 1.42, a + 1.42, 6.13, 6.51, 0.24);
+  }
+  for (const y of [14.68, 17.14]) pier(0, w, y, y + 0.6, 0.24);
+  band(0, w, 17.74, 17.96, 0.4, masonry[2]);
+  pier(0, w, 17.96, 18.74, 0.32);
+  band(-0.12, w + 0.12, 18.74, 18.91, 0.49, cornice, -0.45);
+}
+
+// The long auditorium wall is exposed across the loading alley.
+function alley(mass, bricks, glass, a, b) {
+  const wall = face(mass, a, b);
+  const { length: w, point, band, panel } = wall;
+  brickFace(bricks, a, b, 13.75, masonry[2]);
+  band(0, w, 0, 0.56, 0.12, bronze);
+  band(0, w, 13.75, 14.13, 0.15, masonry[2], -0.36);
+  band(0, w, 14.13, 14.29, 0.23, cornice, -0.47);
+  const pitch = (w - 0.84) / 5;
+  for (let i = 0; i <= 5; i++) {
+    const t = 0.42 + i * pitch;
+    band(t - 0.42, t + 0.42, 0, 13.75, 0.28, masonry[0]);
+    brickFace(bricks, point(t - 0.42, 0.28), point(t + 0.42, 0.28), 13.75, brick[2], 0, { offset: t - 0.42 });
+  }
+  for (let i = 0; i < 5; i++) {
+    const u = 0.42 + (i + 0.5) * pitch;
+    if (i === 1 || i === 4) {
+      panel(u - 1.39, u + 1.39, 0, 3.05, bronze, 0.05);
+      for (const d of [-1.24, 0.05]) panel(u + d, u + d + 1.19, 0.06, 2.86, slate, 0.09, recess);
+      canopy(mass, wall, u - 1.62, u + 1.62, 3.25, 3.84, 1.06, slate);
+    }
+    if (i >= 3) lights(glass, wall, u - 0.49, u + 0.49, 8.62, 11.64, 2, bronze, i);
+  }
+}
+
+export function norva(mass, bricks, { ring }, glass) {
+  const front = face(mass, ring[2], ring[3]);
+  const { rect, length: w, point } = front;
+  entrance(mass, bricks, glass, front);
+  const head = rect(0, w, 0, -6);
+  mass.block(head, { base: 3.52, top: 18.74, tone: brick[2], roof: roofs[1], soffit: true });
+  facade(bricks, front);
+  around(mass, head, (f, i) => {
+    if (!i) return;
+    brickFace(bricks, f.point(0), f.point(f.length), 18.74, masonry[2], i === 2 ? 13.75 : 0);
+    f.band(0, f.length, 18.74, 18.91, 0.11, cornice, -0.4);
+  });
+
+  // Step down from the street wall to the lower span between the two
+  // end blocks. Follow the survey at the party walls on Granby.
+  const body = [ring[1], point(0, -6), point(w, -6), ...ring.slice(4), ring[0]];
+  mass.block(body, { top: 13.75, tone: masonry[2], roof: roofs[0] });
+  alley(mass, bricks, glass, body[0], body[1]);
+  brickFace(bricks, body[2], body[3], 13.75, masonry[2]);
+  const rear = [ring[1], point(0, -29), point(w, -29), ring[5], ring[0]];
+  mass.block(rear, { base: 13.75, top: 15.84, tone: brick[2], roof: roofs[1] });
+  around(mass, rear, (f) => {
+    brickFace(bricks, f.point(0), f.point(f.length), 15.84, masonry[2], 13.75);
+    f.band(0, f.length, 15.84, 16.02, 0.12, cornice, -0.34);
+  });
+  for (const d of [9, 23]) {
+    const monitor = rect(2.3, w - 2.3, -d, -d - 3.7);
+    mass.block(monitor, { base: 13.75, top: 15.58, tone: cornice });
+    around(mass, monitor, f => {
+      for (let y = 14.14; y < 15.4; y += 0.24) f.panel(0, f.length, y, y + 0.12, slate, 0.04);
+    });
+    mass.loft(rect(2.08, w - 2.08, -d + 0.23, -d - 3.93), rect(2.08, w - 2.08, -d - 1.72, -d - 1.98),
+      15.58, 16.03, silver, { cap: true, soffit: true });
+  }
+}

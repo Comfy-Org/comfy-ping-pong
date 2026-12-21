@@ -4,7 +4,38 @@ import { around, brickFace, face, lights, shopWindows, windowBay } from './Stree
 
 const { lintel, precast, cornice, brick, roofs, slate, silver, recess, bronze } = FRONTAGE;
 
-function monticello(mass, bricks, { ring, top }) {
+// Return the stone base and lighter upper floor down the loading court.
+// The service doors sit behind a continuous lintel below the fly tower.
+function loadingCourt(mass, bricks, glass, a, b, top) {
+  const f = face(mass, a, b);
+  const { band, length: w, point, panel } = f;
+  band(0, w, 0, 0.51, 0.08, cornice);
+  band(0, w, 0.51, 5.05, 0.04, precast);
+  band(0, w, 5.05, 5.42, 0.42, lintel);
+  brickFace(bricks, point(0), point(w), top, brick[1], 5.42);
+  band(0, 6.7, 9.51, 9.85, 0.34, cornice);
+  band(0, 6.7, 9.85, top + 0.4, 0.12, lintel, -0.48);
+  band(0, 6.7, top + 0.4, top + 0.64, 0.37, cornice, -0.71);
+  windowBay(f, 3.35, 4.21, 10.94, 2.55, 7, 0.12, 4);
+  for (let j = 0; j < 5; j++) {
+    const x = (j + 0.5) * w / 5;
+    band(x - 3.05, x - 2.61, 0, 5.05, 0.24, lintel);
+    if (j === 0 || j === 4) {
+      lights(glass, f, x - 1.74, x + 1.74, 0.08, 3.68, 4, bronze, j);
+      band(x - 1.79, x + 1.79, 2.73, 2.89, 0.19, bronze);
+      windowBay(f, x, 4.42, 6.29, 2.42, j, 0, 4);
+    } else {
+      band(x - 2.32, x + 2.32, 0, 4.41, 0.08, recess);
+      panel(x - 2.14, x + 2.14, 0, 4.19, silver, 0.11, cornice);
+      for (let i = 1; i < 9; i++) panel(x - 2.14, x + 2.14, i * 0.47, i * 0.47 + 0.05, recess, 0.14);
+      band(x - 2.43, x + 2.43, 4.38, 4.62, 0.74, slate);
+      band(x - 2.81, x - 2.27, 5.42, top, 0.22, brick[0]);
+    }
+  }
+}
+
+function monticello(mass, bricks, { ring, top }, glass) {
+  loadingCourt(mass, bricks, glass, ring[4], ring[5], top);
   const f = face(mass, ring[3], ring[4]);
   const { length: w, band, rect } = f;
   brickFace(bricks, ring[3], ring[4], top, brick[1]);
@@ -195,5 +226,5 @@ export function roper(granby, building, glass) {
   granbyFront(granby, glass, f, crown);
   lobby(mass, f, glass, x, w / 5);
   marquee(granby, f, x);
-  monticello(mass, bricks, building);
+  monticello(mass, bricks, building, glass);
 }

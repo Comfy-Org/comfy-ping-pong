@@ -151,6 +151,60 @@ function gallery(mass, glass, ring) {
   lights(glass, step, 0, step.length, 4.81, 10.25, 2, silver);
 }
 
+// The Monticello elevation is mostly solid at street level. A narrow
+// stair light rises through three floors beside four banks of steel sash.
+function studentFront(mass, bricks, glass, wall, top, tone) {
+  const { length: w, band, panel, point } = wall;
+  panel(0, w, 0, 5.1, cornice, 0.03);
+  for (const [a, b] of [[0, 1.04], [6.94, 10.61], [16.58, w]]) band(a, b, 0, 4.21, 0.32, precast);
+  band(0, w, 4.21, 5.13, 0.32, precast);
+  band(0, w, 5.13, 5.39, 0.42, lintel);
+  for (const y of [4.24, 4.69]) panel(0, w, y, y + 0.045, cornice, 0.34);
+  panel(1.43, 6.55, 0, 3.84, recess, 0.04);
+  panel(1.76, 6.22, 0, 3.61, slate, 0.06, cornice);
+  for (const t of [1.04, 6.55]) band(t, t + 0.39, 0, 4.21, 0.24, lintel);
+  band(1.43, 6.55, 3.84, 4.21, 0.24, lintel);
+  band(10.61, 16.58, 2.91, 4.21, 0.13, precast);
+  lights(glass, wall, 11.18, 16.01, 0, 2.91, 4, slate);
+  band(10.22, 16.97, 2.91, 3.12, 2.17, silver);
+  band(10.12, 17.07, 3.12, 3.22, 2.26, lintel);
+  brickFace(bricks, point(0), point(w), top, tone, 5.39);
+  const sash = (x, span, low, high, rows, seed) => {
+    const a = x - span / 2, b = x + span / 2;
+    lights(glass, wall, a, b, low, high, 3, silver, seed);
+    for (let j = 1; j < rows; j++) {
+      const y = low + (high - low) * j / rows;
+      panel(a, b, y, y + 0.074, silver, 0.1);
+    }
+    band(a - 0.05, b + 0.05, low - 0.11, low, 0.16, lintel);
+  };
+  for (let j = 0; j < 4; j++) {
+    const x = 2.77 + j * 4.48;
+    sash(x, 2.78, 6.26, 8.58, 2, j);
+    sash(x, 2.78, 9.94, 12.26, 2, j + 1);
+    sash(x, 2.54, 13.25, 17.18, 4, j + 2);
+    sash(x, 2.78, 18.78, 20.96, 2, j + 3);
+  }
+  sash(w - 2.47, 1.82, 9.94, 17.18, 7, 1);
+  sash(w - 2.47, 1.82, 18.78, 20.96, 2, 2);
+  band(0, w, 17.81, 18.19, 0.21, lintel);
+  band(0, w, top - 0.58, top - 0.15, 0.28, lintel);
+  band(-0.25, w + 0.25, top - 0.15, top + 0.21, 0.49, silver, -0.5);
+
+  // Two offset roof screens, with the longer one facing the theatre.
+  for (const [a, b, d] of [[0.34, 18.42, -0.41], [18.42, w - 0.34, -1.26]]) {
+    const screen = wall.rect(a, b, d, -10);
+    mass.block(screen, { base: top, top: top + 2.72, tone: cornice, roof: roofs[1] });
+    around(mass, screen, f => {
+      for (let i = 0; i < 9; i++) {
+        const y = top + 0.28 + 0.27 * i;
+        f.panel(0, f.length, y, y + 0.2, silver, 0.04);
+      }
+      f.band(0, f.length, top + 2.67, top + 2.81, 0.09, silver, -0.18);
+    });
+  }
+}
+
 export function studentCenter(mass, bricks, { ring }, glass) {
   const top = 22.1, low = 12.27, tone = masonry[1];
   const upper = [...ring.slice(0, 10), [-148.83, 380.1], ...ring.slice(13)];
@@ -159,6 +213,7 @@ export function studentCenter(mass, bricks, { ring }, glass) {
   gallery(mass, glass, ring);
   around(mass, ring, (wall, i) => {
     const { length: w, point, band } = wall;
+    if (i === 0) return studentFront(mass, bricks, glass, wall, top, tone);
     if (w < 1.2) return;
     const h = i <= 8 || i >= 13 ? top : low;
     const arc = i >= 2 && i <= 6;
@@ -218,7 +273,7 @@ export function studentCenter(mass, bricks, { ring }, glass) {
     for (let j = 0; j < n; j++) {
       const x = dx * (j + 0.5);
       if (!arc && !entry && dx > 2.3) {
-        shopWindows(wall, x, dx - 0.65, i === 0 && (j === 2 || j === 3));
+        shopWindows(wall, x, dx - 0.65, false);
         for (let k = 0; k < (h === top ? 3 : 2); k++) {
           windowBay(wall, x, Math.min(2.28, dx - 0.6), 5.52 + k * 4.08, 2.6, k + j);
         }
@@ -227,15 +282,6 @@ export function studentCenter(mass, bricks, { ring }, glass) {
     }
     band(0, w, h - 0.58, h - 0.15, 0.28, lintel);
     band(-0.25, w + 0.25, h - 0.15, h + 0.21, 0.49, silver, -0.5);
-    if (!i) {
-      band(7, w - 7, 3.82, 4.17, 2.6, slate);
-      // Tall glazed stair bay at the Monticello end of the concourse.
-      const left = w - 6.54, right = w - 1.47;
-      band(left, right, 4.31, 18.03, 1.08, slate);
-      const stair = face(mass, point(left, 1.08), point(right, 1.08));
-      for (let j = 0; j < 10; j++) lights(glass, stair, 0, stair.length, 4.46 + j * 1.34, 5.8 + j * 1.34, 4, silver, j);
-      band(left - 0.1, right + 0.1, 17.95, 18.25, 1.23, silver);
-    }
     if (h === top) band(0, w, 17.81, 18.19, 0.21, lintel);
   });
   // The end wall looks over the lower Granby roof.
@@ -249,14 +295,6 @@ export function studentCenter(mass, bricks, { ring }, glass) {
     }
   }
   const east = face(mass, ring[0], ring[1]);
-  // The louvred plant screen rises above the last bay on Monticello.
-  east.band(14.04, east.length, top, top + 2.88, 0.06, cornice, -9.98);
-  for (let i = 0; i < 9; i++) {
-    const y = top + 0.18 + 0.31 * i;
-    east.band(14.04, east.length, y, y + 0.16, 0.2, silver, 0.04);
-    east.band(east.length, east.length + 0.16, y, y + 0.16, 0.2, silver, -10);
-  }
-  east.band(13.91, east.length + 0.22, top + 2.88, top + 3.05, 0.24, silver, -10.14);
   east.band(2.1, 11.8, top, top + 2.21, -8.9, cornice, -25);
   east.band(1.9, 12, top + 2.21, top + 2.46, -8.7, slate, -25.2);
 }

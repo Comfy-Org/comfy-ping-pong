@@ -217,15 +217,40 @@ function theatre({ mass, glass: shops }, ring, glass) {
   }
 }
 
+// The Monticello alley terminates in two open galleries and an
+// exterior stair. Recess the back wall inside the Granby shop lot.
+function rearGallery(mass, glass, { point, band, rect, length: w }, top) {
+  const back = face(mass, point(0, -1.87), point(w, -1.87));
+  back.panel(0, w, 0, top, masonry[2], 0.03);
+  for (const a of [0, w - 0.71]) band(a, a + 0.71, 0, top, 0.04, masonry[0], -1.87);
+  band(0.71, w - 0.71, 10.78, top, 0.04, masonry[0], -1.87);
+  for (const y of [0, 3.73, 7.33]) {
+    lights(glass, back, 1.07, 3.39, y + 0.07, y + 2.81, 2, bronze);
+    lights(glass, back, 4.29, w - 1.06, y + 0.74, y + 2.81, 3, bronze);
+    if (!y) continue;
+    band(0.71, w - 0.71, y - 0.24, y, 0.08, slate, -1.87);
+    for (const h of [y + 0.48, y + 1.02]) band(0.71, w - 0.71, h, h + 0.09, 0.08, bronze, -0.03);
+    for (let i = 1; i < 6; i++) {
+      const x = 0.71 + (w - 1.42) * i / 6;
+      band(x - 0.05, x + 0.05, y, y + 1.02, 0.07, bronze, -0.02);
+    }
+  }
+  mass.loft(rect(1.42, 1.76, 0.01, -0.91), rect(5.93, 6.27, 0.01, -0.91), 3.73, 7.33, slate, { cap: true });
+  mass.loft(rect(1.48, 1.62, 0.01, -0.08), rect(5.99, 6.13, 0.01, -0.08), 4.75, 8.35, bronze, { cap: true });
+}
+
 function narrowShop({ mass, brick, glass: shops }, { ring, id }, glass) {
   const north = id === 408722001, top = north ? 11.91 : 9.18;
   const front = north ? ring.length - 1 : 0;
   const f = face(mass, ring[front], ring[(front + 1) % ring.length]);
   const { length: w, band } = f;
-  mass.block(ring, { top, tone: masonry[1], roof: roofs[north ? 2 : 0] });
+  const end = face(mass, ring[1], ring[2]);
+  const footprint = north ? [ring[0], end.point(0, -1.87), end.point(end.length, -1.87), ...ring.slice(3)] : ring;
+  mass.block(footprint, { top, tone: masonry[1], roof: roofs[north ? 2 : 0] });
   around(mass, ring, (side, i) => {
     if (i === front) return;
-    brickFace(brick, side.point(0), side.point(side.length), top, masonry[1]);
+    if (north && i === 1) rearGallery(mass, glass, side, top);
+    else brickFace(brick, side.point(0), side.point(side.length), top, masonry[1]);
     side.band(0, side.length, top, top + 0.34, 0.04, cornice, -0.24);
   });
   band(0, w, 0, top + 0.57, 0.03, north ? precast : masonry[4], -0.42);
