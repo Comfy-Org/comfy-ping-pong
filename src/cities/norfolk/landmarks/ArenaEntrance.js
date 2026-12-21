@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// Local +Z faces the plaza. The canopy and apron follow the drum, but
+// Local +Z faces the plaza. The fascia and apron follow the drum, but
 // each pair of doors is flat and set on its own chord of the circle.
 export function addEntrance(parts, cx, cz, radius, turn, span, ceiling) {
   const { facade, decks, metal, canopy, doors, apron, joints } = parts;
@@ -8,8 +8,7 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling) {
   const pitch = span / 4;
   const point = (a, d) => [cx + (radius + d) * Math.sin(a), cz + (radius + d) * Math.cos(a)];
 
-  // Bend a slab in plan. Keeping the end faces lets the tiered fascia
-  // return around the ends of the canopy as seen along the gallery.
+  // Bend the slab in plan, closing the ends of the projecting fascia.
   function sweep(batch, back, front, y, h, angle = turn, width = span) {
     const g = new THREE.BoxGeometry(1, h, front - back, Math.ceil(width * radius));
     const p = g.attributes.position;
@@ -22,15 +21,13 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling) {
     batch.add(g);
   }
 
-  // Pale projecting cap over a recessed bronze fascia and a slender
-  // illuminated reveal. The entire span is free of posts on the plaza.
-  sweep(bands, -0.52, 4.53, 3.34, 0.51);
-  sweep(frames, -0.31, 4.62, 3.5, 0.34, turn, span + 0.002);
-  sweep(metal, -0.18, 4.69, 3.42, 0.08, turn, span + 0.004);
-  sweep(light, 4.51, 4.55, 3.365, 0.044);
-  sweep(decks, -0.19, 4.82, 3.85, 0.23, turn, span + 0.007);
-  sweep(metal, 4.71, 4.85, 3.86, 0.054, turn, span + 0.008);
-  sweep(bands, 0.12, 4.62, 4.08, 0.045);
+  // Carry the gallery spandrel straight across the doors. Its shallow
+  // folded hood shields the transoms without obscuring the tall lights.
+  sweep(decks, -0.52, 0.25, 3.34, 0.55);
+  sweep(frames, -0.31, 0.39, 3.47, 0.41);
+  sweep(metal, 0.21, 0.42, 3.88, 0.055);
+  sweep(bands, -0.45, 0.48, 3.29, 0.16);
+  sweep(light, 0.48, 0.49, 3.31, 0.035);
   sweep(metal, -0.42, 0.03, 3.13, 0.17);
 
   // The lobby floor returns to the inner door line, with darker metal
@@ -50,7 +47,7 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling) {
     frames.add(new THREE.CylinderGeometry(0.42, 0.42, 0.045, 14, 1, true), x, y - 0.14, z);
   }
 
-  // A shallow fan of stone slabs extends beyond the drip line. The
+  // A shallow fan of stone slabs leads up to the door banks. The
   // joints and dark entrance mats are painted flush with the paving.
   const edge = turn - span / 2;
   const arc = (d) => Array.from({ length: 17 }, (_, i) => point(edge + i * span / 16, d));
@@ -61,16 +58,16 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling) {
     joints.ribbon([point(a, 0), point(a, 5.5)], i % 2 ? 0.025 : 0.048, false);
   }
 
-  // The projecting ribs taper towards the lip. Each meets a mullion
-  // between the four door banks and carries a narrow metal cap.
+  // The vertical cover plates wrap the spandrel and pick up the
+  // gallery mullions directly over the four door banks.
   for (let i = 0; i <= 4; i++) {
     const a = edge + i * pitch;
-    const [x, z] = point(a, 0);
-    decks.pier(x, z, a, [
-      [2.91, 0.14, 0.64, 0, 0.03], [3.2, 0.19, 4.66, 0, 2.04], [3.35, 0.24, 4.8, 0, 2.11],
-    ]);
-    bands.box(0.26, 3.13, 0.39, x - 0.21 * Math.sin(a), 0, z - 0.21 * Math.cos(a), a);
-    metal.box(0.13, 2.95, 0.07, x, 0, z, a);
+    const [x, z] = point(a, -0.21);
+    bands.box(0.26, 3.13, 0.39, x, 0, z, a);
+    const [sx, sz] = point(a, 0);
+    metal.box(0.13, 2.95, 0.07, sx, 0, sz, a);
+    const [u, v] = point(a, 0.41);
+    metal.box(0.16, 0.56, 0.21, u, 3.4, v, a);
   }
 
   for (let j = 0; j < 4; j++) {
@@ -79,18 +76,10 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling) {
     const at = (u, y, d) => [cx + (radius + d) * s + u * c, y, cz + (radius + d) * c - u * s];
     const box = (batch, u, y, d, w, h, depth) => batch.box(w, h, depth, ...at(u, y, d), a);
 
-    // Two recessed timber fields with downlights and a deeper central
-    // slot over each door pair. Continue the ceiling into the vestibule.
-    for (const side of [-1, 1]) {
-      sweep(canopy, -0.36, 4.31, 3.255, 0.1, a + side * pitch / 4, pitch / 2 - 0.002);
-      for (const d of [0.76, 3.53]) {
-        const u = side * 0.89;
-        bands.add(new THREE.CylinderGeometry(0.17, 0.155, 0.036, 12, 1, true), ...at(u, 3.244, d));
-        light.add(new THREE.CircleGeometry(0.14, 12).rotateX(Math.PI / 2), ...at(u, 3.225, d));
-      }
-    }
-    box(bands, 0, 3.205, 2, 0.24, 0.12, 4.4);
-    box(light, 0, 3.196, 2, 0.091, 0.012, 3.83);
+    // Return the timber lining from the underside of the metal sill
+    // to the light slot inside the vestibule.
+    sweep(canopy, -0.36, 0.44, 3.245, 0.055, a, pitch - 0.002);
+    box(light, 0, 3.227, 0.26, 2.82, 0.024, 0.056);
     box(canopy, 0, 3.31, -2.2, 3.12, 0.14, 3.8);
     box(light, 0, 3.29, -1.83, 2.86, 0.04, 0.26);
 

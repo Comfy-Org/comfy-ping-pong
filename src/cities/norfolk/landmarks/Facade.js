@@ -66,7 +66,7 @@ export class Facade {
     }
   }
 
-  build(group, hall) {
+  build(group, hall, bearing) {
     const glass = this.glass.mesh(glazing(hall), 'Foyer glazing');
     glass.castShadow = false;
     group.add(glass, this.frames.mesh(bronze(), 'Window frames'), this.bands.mesh(granite(), 'Gallery and door hoods'), this.light.mesh(foyerLight(), 'Entry lights'));
@@ -76,7 +76,7 @@ export class Facade {
       group.add(doors);
     }
     return (envMap) => {
-      glass.material = glazing(hall, envMap);
+      glass.material = glazing(hall, envMap, bearing);
       if (doors) doors.material = entranceGlass(envMap);
     };
   }

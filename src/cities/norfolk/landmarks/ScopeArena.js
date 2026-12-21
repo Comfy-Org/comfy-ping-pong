@@ -64,11 +64,11 @@ export function buildScopeArena(footprint, shadows) {
     [R + 3.24, SOFFIT + 1.51], [R + 2.91, SOFFIT + 1.51], [R + 2.88, RIM_Y + 0.12]]);
   sweep(trim, [[R + 2.92, RIM_Y + 0.16], [R + 2.69, RIM_Y - 0.01],
     [shellR + 0.34, RIM_Y - 0.01], [shellR + 0.24, RIM_Y - 0.06]]);
-  const gallery = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES);
   const width = 2 * R * Math.sin(step / 2);
 
   const seatR = R + 1.12;
   const support = buttress(FOOT_R, seatR, SOFFIT, step);
+  const gallery = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES, support.bearing);
   const panel = rimPanel(R, SOFFIT, step / 2);
   const lamp = new THREE.CylinderGeometry(0.21, 0.16, 0.27, 10).rotateX(-0.94);
   for (let i = 0; i < BUTTRESSES; i++) {

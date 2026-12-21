@@ -20,6 +20,11 @@ export function buttress(radius, seat, soffit, step) {
   // Set its back in from the heels to expose the two sloping returns.
   stone.push(casting([[0.31, 1.74, 4.42, 0, -0.57], [2.5, 0.84, 0.96, 0, -2.09, 0.86]],
     0.045, [0.84, 1]));
+  // The gallery also uses these end sections for the reflections of
+  // the nearest fork. Measure the blade centres in the pad's frame.
+  const angle = step / 4, s = Math.sin(angle), c = Math.cos(angle);
+  const bearing = { bottom: neck[0], top: soffit + 0.06, inner: seat, outer: radius + neck[4],
+    root: neck[1] / 4, tip: seat * s, halfWidth: 1.67, step };
   for (const side of [-1, 1]) {
     const foot = [0.31, 0.76, 4.89, side * 1.08, -0.96, 0, 0.13];
     const shoulder = [heel[0], 0.58, heel[2], side * 0.28, heel[4], heel[5], 0.045];
@@ -28,19 +33,24 @@ export function buttress(radius, seat, soffit, step) {
     // Fan each blade from the inclined joint. Rotate only its wide
     // head so its outer arris sits tangent to the annular bearing.
     const root = [neck[0], neck[1] / 2, neck[2], side * neck[1] / 4, neck[4], neck[5], 0.06];
-    const angle = side * step / 4, s = Math.sin(angle), c = Math.cos(angle);
-    const head = [soffit + 0.06, 3.26, 1.58, seat * s, seat * c - radius, 0, 0.085];
-    const blade = casting([root, head], 0.1, [0.97, 0.82]);
+    const head = [bearing.top, 2 * bearing.halfWidth, 1.58, side * bearing.tip, seat * c - radius, 0, 0.085];
+    // Broaden the arrises through the middle of the rake. The central
+    // web stays straight from the heel to the folded edge of the roof.
+    const station = (t, cut) => [
+      ...head.slice(0, 6).map((v, j) => root[j] + (v - root[j]) * t), cut,
+    ];
+    const blade = casting([root, station(0.28, 0.23), station(0.76, 0.31), head],
+      0.1, [0.97, 1, 0.95, 0.74]);
     const p = blade.attributes.position;
     for (let i = 0; i < p.count; i++) {
       if (p.getY(i) < soffit) continue;
       const x = p.getX(i) - head[3], z = p.getZ(i) - head[4];
-      p.setXYZ(i, head[3] + x * c + z * s, head[0], head[4] + z * c - x * s);
+      p.setXYZ(i, head[3] + x * c + side * z * s, head[0], head[4] + z * c - side * x * s);
     }
     blade.computeVertexNormals();
     stone.push(blade);
   }
-  return { stone, joints };
+  return { stone, joints, bearing };
 }
 
 // A complete curved unit with a projecting drip, a battered face and

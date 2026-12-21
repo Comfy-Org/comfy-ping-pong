@@ -88,7 +88,7 @@ export function arenaHalfWidth(road, z) {
 const westDrive = 1018874673;
 export const scopeDrives = new Set([westDrive, 1018874672]);
 
-function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
+export function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
   const points = road.id === westDrive ? road.pts.slice().reverse() : road.pts;
   const [x, z] = points.at(-2), [u, v] = points.at(-1);
   const length = Math.hypot(u - x, v - z), half = road.width / 2;
@@ -103,19 +103,33 @@ function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
   // the approach and the entire concrete apron flush for pedestrians.
   const shift = 1.06, end = length - 5;
   asphalt.ribbon(points.slice(0, -1), road.width);
-  const stations = [0, 2, 4, 6, 8, 10, end];
-  const edge = (t, side) => {
+  // Ease the loading lane away from the through walk and flare the
+  // podium side into the junction. Keep both ends flush at the walks.
+  const west = road.id === westDrive;
+  const start = west ? 4 : 6;
+  const stations = [...Array.from({ length: 11 }, (_, i) => i), end];
+  const edge = (t, side, lip = 0) => {
     const f = Math.min(t / 10, 1);
-    return at(t, shift * f * f * (3 - 2 * f) + side * half);
+    const flare = side > 0 ? 1.56 * Math.max(0, 1 - t / start) ** 2 : 0;
+    return at(t, shift * f * f * (3 - 2 * f) + side * (half + lip) + flare);
   };
   asphalt.shape([...stations.map(t => edge(t, -1)), ...stations.map(t => edge(t, 1)).reverse()]);
-  brick.shape(strip(7, length + 2, -1.55, 3.8));
+  brick.shape(strip(2, length + 2, -1.55, 3.8));
   for (const side of [-1, 1]) {
-    const lip = shift + side * half;
-    kerbs.shape(strip(10, end, lip - 0.34, lip + 0.34));
-    const centre = lip + side * 0.13;
-    const course = (r) => strip(10, end, centre - r, centre + r);
-    mass.loft(course(0.13), course(0.105), 0, 0.105, FRONTAGE.cornice, { cap: true });
+    const reach = side > 0 ? start : 10;
+    const line = stations.filter(t => t >= reach).map(t => edge(t, side, 0.16));
+    curb(line, kerbs, mass);
+    kerbs.ribbon(stations.filter(t => t <= reach).map(t => edge(t, side)), 0.58, false);
+  }
+  if (west) {
+    // Follow the splayed cheek below the Monticello steps. The grey
+    // landing extends to the outer walk across a field of red brick.
+    brick.shape([[-95.18, -94.8], [-88.3, -99.1], [-75.09, -96.46], [-74.52, -85.02],
+      [-83.77, -85.4], [-83.7, -82.38], [-94.98, -84.3]]);
+    walks.shape([[-92.72, -93.68], [-88.79, -93.9], [-88.16, -90.29], [-74.65, -88.88],
+      [-74.58, -85.38], [-88.98, -86.5], [-92.79, -88.35]]);
+    walks.ribbon([[-91.64, -87.41], [-83.77, -87.41]], 0.43, false);
+    walks.ribbon([[-80.36, -95.22], [-80.09, -87.47]], 0.38, false);
   }
 
   // Splayed concrete panels with a continuous contrasting border.
@@ -127,7 +141,7 @@ function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
   ];
   kerbs.shape(apron(0));
   walks.shape(apron(0.22));
-  if (road.id !== westDrive) {
+  if (!west) {
     // Extend the brick into the wide landing below the northeast
     // stairs. The mapped walk and the drive both cross it flush.
     brick.shape([at(14, 1.7), at(14, 4.55), at(12.82, 13.26), at(5.89, 12.47),

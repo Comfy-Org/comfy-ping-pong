@@ -579,15 +579,68 @@ function canvasMap(w, h, draw) {
   return map;
 }
 
+// The distant city comes from the static cube at the centre of the drum.
+// The forks are too close to include in it. Intersect the reflected ray
+// with the cone through their end sections and unfold one sector to find
+// the two tapered blades. No additional cameras or per-frame updates.
+function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip, halfWidth, step }) {
+  const plate = surface.clone();
+  plate.onBeforeCompile = shader => {
+    shader.uniforms.drum = { value: new THREE.Vector3(cx, 0, cz) };
+    shader.uniforms.cone = { value: new THREE.Vector4(bottom, top, inner, outer) };
+    shader.uniforms.fork = { value: new THREE.Vector4(root, tip, halfWidth, step) };
+    shader.fragmentShader = `
+      uniform vec3 drum;
+      uniform vec4 cone;
+      uniform vec4 fork;
+    ` + shader.fragmentShader.replace('#include <envmap_fragment>', `
+      #include <envmap_fragment>
+      #ifdef ENVMAP_TYPE_CUBE
+        vec3 origin = cameraPosition - drum - (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
+        vec3 ray = normalize(reflectVec);
+        float slope = (cone.w - cone.z) / (cone.y - cone.x);
+        float radius = cone.z + slope * (cone.y - origin.y);
+        float dy = slope * ray.y;
+        float a = dot(ray.xz, ray.xz) - dy * dy;
+        float b = dot(ray.xz, origin.xz) + radius * dy;
+        float c = radius * radius - dot(origin.xz, origin.xz);
+        float det = b * b + a * c;
+        float t = c / max(b + sqrt(max(0.0, det)), 0.001);
+        vec3 hit = origin + ray * t;
+        float h = clamp((hit.y - cone.x) / (cone.y - cone.x), 0.0, 1.0);
+        float angle = fract(atan(hit.z, hit.x) / fork.w) - 0.5;
+        float offset = abs(angle) * fork.w * length(hit.xz);
+        float edge = abs(offset - mix(fork.x, fork.y, h)) - mix(fork.x, fork.z, h);
+        // Continue the reflection over the splayed base below the pin.
+        edge -= 1.15 * clamp(1.0 - hit.y / cone.x, 0.0, 1.0);
+        float blur = clamp(fwidth(edge), 0.04, 0.32);
+        float mask = 1.0 - smoothstep(-blur, blur, edge);
+        mask *= smoothstep(0.0, 0.12, hit.y) * step(hit.y, cone.y) * step(0.0, det);
+        vec3 underside = vec3(0.036, 0.035, 0.039) * (0.76 - 0.45 * h);
+        underside *= 1.0 + 2.5 * smoothstep(-0.24, 0.0, edge);
+        outgoingLight = mix(outgoingLight, underside, 0.85 * mask);
+        // The projecting soffit blocks the sky in the heads of the panes.
+        float ceiling = (cone.y - origin.y) / max(ray.y, 0.001);
+        float eave = length(origin.xz + ray.xz * ceiling);
+        outgoingLight *= 0.39 + 0.61 * smoothstep(cone.z + 0.7, cone.z + 1.08, eave);
+      #endif
+    `);
+  };
+  return plate;
+}
+
 // Eight lights per repeat, from the gallery sill up to the soffit.
 // The entrance level uses clear glass below this band.
 let windowMap;
-export function glazing(hall, envMap = null) {
-  // Faceted, blue-green plate glass over Scope's two visible concourses.
-  if (!hall) return phong({
-    color: '#205062', vertexColors: true, transparent: true, opacity: 0.84, depthWrite: false,
-    specular: '#26323c', shininess: 96, envMap, combine: THREE.MixOperation, reflectivity: 0.11,
-  });
+export function glazing(hall, envMap = null, bearing) {
+  if (!hall) {
+    // Bronze plate over the two concourses, cooler in the shadow of the dome.
+    const plate = phong({
+      color: '#40383a', vertexColors: true, transparent: true, opacity: 0.89, depthWrite: false,
+      specular: '#26323c', shininess: 96, envMap, combine: THREE.MixOperation, reflectivity: 0.125,
+    });
+    return envMap && bearing ? forkReflections(plate, bearing) : plate;
+  }
   if (!windowMap) {
     const map = canvasMap(512, 512, (g, w, h) => {
       const sky = g.createLinearGradient(0, 0, 0, h);
