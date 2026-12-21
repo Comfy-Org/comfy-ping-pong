@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {addCourtWells,courtPlane} from './CourtTreeWells.js';
 import {branchGeometry} from './EntranceTree.js';
 
 // Fine shoots grow alternately along a crooked leader. One tapered mesh
@@ -27,6 +28,16 @@ function winterShoot(){
   return mesh;
 }
 
+// Short pendulous fruit stalks are visible against the light upper windows.
+// The stem starts at the third node of the shared winter shoot.
+function winterFruit(){
+  const stalk=new THREE.CylinderGeometry(.004,.004,.132,4,1,true).translate(0,-.066,0);
+  const ball=new THREE.SphereGeometry(.027,6,4).translate(0,-.141,0);
+  const geometry=mergeGeometries([stalk,ball]);
+  stalk.dispose();ball.dispose();
+  return geometry;
+}
+
 // Dead.rabbit's bocce-court photo, April 2021. The curb trees fork below
 // the green row across Steuart, then spread into old knuckles and bare shoots.
 export class PollardedPlanes {
@@ -34,14 +45,21 @@ export class PollardedPlanes {
     this.stems = [];
     this.twigs = [];
     this.crowns = [];
+    this.courtTrees = [];
   }
 
   add(x,z,random,variation,limb) {
-    const sprays=[];
-    this.crowns.push({x,z,sprays});
+    const sprays=[],fruit=[];
+    const court=courtPlane(x,'pollarded');
+    this.crowns.push({x,z,sprays,fruit});
     const addShoot=(p,yaw,roll,size)=>{
       const rotation=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,-yaw,roll,'YXZ'));
-      sprays.push(new THREE.Matrix4().compose(p,rotation,new THREE.Vector3(size,size,size)));
+      const pose=new THREE.Matrix4().compose(p,rotation,new THREE.Vector3(size,size,size));
+      sprays.push(pose);
+      if(court && sprays.length%3===1){
+        const knot=new THREE.Vector3(.68,.65,-.08).applyMatrix4(pose);
+        fruit.push(new THREE.Matrix4().makeScale(1,.84+.21*size,1).setPosition(knot));
+      }
     };
     const lean=(random()-.5)*.7;
     const fork=new THREE.Vector3(x+(random()-.5)*.35,3+random(),z);
@@ -49,9 +67,35 @@ export class PollardedPlanes {
     fork.z+=(variation()-.5)*.47;
     fork.y-=.45+variation()*.50;
     const radius=.21+variation()*.055;
-    this.stems.push(branchGeometry([[x,-.025,z,radius*1.36],
+    const branches=[];
+    const stem=(path,sides)=>{
+      if(court)branches.push(path);
+      this.stems.push(branchGeometry(path,sides));
+    };
+    const trunk=[[x,-.025,z,radius*1.36],
       [x+.025,.26,z,radius],[x+(fork.x-x)*.27,1.25,z+.035,radius*.87],
-      [...fork.toArray(),radius*.78]],9));
+      [...fork.toArray(),radius*.78]];
+    if(court){
+      this.courtTrees.push({x,z,branches});
+      // One continuous sweep from the root flare to the fork. Ease the
+      // lean in above head height, inside the same collision envelope.
+      const path=[trunk[0],[x+.012,.115,z,radius*1.15],trunk[1],
+        [x+.03,.59,z+.014,radius*.94],[x+(fork.x-x)*.15,1.25,z+.035,radius*.87],
+        [x+(fork.x-x)*.29,1.72,z+.024,radius*.82],trunk[3]];
+      const wood=branchGeometry(path,22);
+      const pos=wood.attributes.position;
+      for(let i=0;i<pos.count;i++){
+        const dx=pos.getX(i)-x,dz=pos.getZ(i)-z;
+        const a=Math.atan2(dz,dx);
+        const t=1-THREE.MathUtils.smoothstep(pos.getY(i),.01,.53);
+        const k=1+t*(.06+.105*Math.cos(5*a+x)+.06*Math.sin(3*a-z));
+        pos.setXYZ(i,x+dx*k,pos.getY(i),z+dz*k);
+      }
+      wood.computeVertexNormals();
+      wood.userData.rootFlare=true;
+      this.stems.push(wood);
+      branches.push(path);
+    }else stem(trunk,9);
 
     const start=random()*Math.PI, leaders=[];
     const axis=new THREE.Vector3(Math.cos(start),0,Math.sin(start));
@@ -63,8 +107,21 @@ export class PollardedPlanes {
       const end=crotch.clone().addScaledVector(axis,side*.43);
       end.y+=.56+.46*variation();
       leaders.push(end);
-      this.stems.push(branchGeometry([[...fork.toArray(),radius*(side>0?.70:.55)],
-        [...knee.toArray(),radius*.60],[...crotch.toArray(),radius*.51],[...end.toArray(),radius*.39]],8));
+      if(court){
+        // A low, wandering lateral cuts across the darker row behind it.
+        const yaw=start+(side>0?.91:Math.PI+.91);
+        const spur=crotch.clone().add(new THREE.Vector3(Math.cos(yaw)*1.05,.36,Math.sin(yaw)*1.05));
+        const tip=spur.clone().add(new THREE.Vector3(.73*axis.x*side,.48,.73*axis.z*side));
+        const sweep=crotch.clone().lerp(spur,.54);
+        sweep.y-=.20;
+        stem([[...crotch.toArray(),.068],[...sweep.toArray(),.055],
+          [...spur.toArray(),.043],[...tip.toArray(),.031]],6);
+        addShoot(spur,yaw,-.49,1.08);
+        addShoot(tip,yaw+.48,-.25,1.24);
+        addShoot(tip,yaw-.57,.15,.98);
+      }
+      stem([[...fork.toArray(),radius*(side>0?.70:.55)],
+        [...knee.toArray(),radius*.60],[...crotch.toArray(),radius*.51],[...end.toArray(),radius*.39]],8);
     }
     for(let i=0;i<7;i++){
       const angle=start+i*Math.PI*2/7+random()*.6;
@@ -116,6 +173,12 @@ export class PollardedPlanes {
           .56,Math.sin(theta+.72)*.51)),.021);
         const lateral=knot.clone().add(new THREE.Vector3(Math.cos(theta-.83)*.82,
           .56+variation()*.47,Math.sin(theta-.83)*.82));
+        if(court && j%2){
+          // Stagger short outer sprays across the taller leaders. They
+          // share the existing winter shoot geometry and distance cutoff.
+          addShoot(bend,theta+1.27,.11+.16*Math.sin(i+x),.80);
+          addShoot(end,theta-.83,.07,.94);
+        }
         addShoot(lateral,theta-.41,-.14,.94+.095*j);
         if(j%2===0)addShoot(end,theta+.44,.25,.92+.10*j);
         limb(this.twigs,knot,lateral,.029);
@@ -126,17 +189,35 @@ export class PollardedPlanes {
 
   finish(group,baseBark,batch) {
     if(!this.stems.length)return;
+    addCourtWells(group,this.courtTrees);
     const bark=baseBark.clone();
     const plates=new THREE.TextureLoader().load(new URL('./textures/steuart-plane-bark.webp',import.meta.url).href);
     plates.colorSpace=THREE.SRGBColorSpace;plates.wrapS=plates.wrapT=THREE.RepeatWrapping;plates.anisotropy=4;
     bark.map=plates;bark.bumpMap=plates;bark.bumpScale=.0028;bark.emissive.set('#252827');
-    const stems=new THREE.Mesh(mergeGeometries(this.stems),bark);
+    const geometry=mergeGeometries(this.stems);
+    // Occlusion rises a short way up the collar, strongest at soil level.
+    const colors=new Uint8Array(3*geometry.attributes.position.count).fill(255);
+    let offset=0;
+    for(const stem of this.stems){
+      const pos=stem.attributes.position;
+      if(stem.userData.rootFlare){
+        for(let i=0;i<pos.count;i++){
+          const light=80+175*THREE.MathUtils.smoothstep(pos.getY(i),.02,.46);
+          colors.fill(light,offset+3*i,offset+3*i+3);
+        }
+      }
+      offset+=3*pos.count;
+    }
+    bark.vertexColors=true;
+    geometry.setAttribute('color',new THREE.BufferAttribute(colors,3,true));
+    const stems=new THREE.Mesh(geometry,bark);
     stems.name='Steuart pollarded plane trees';
     stems.castShadow=stems.receiveShadow=true;
     group.add(stems);
     const shootBark=new THREE.MeshStandardMaterial({color:'#6d6a61',roughness:.97});
     batch(new THREE.CylinderGeometry(.63,1,1,5),shootBark,this.twigs);
-    const shoot=winterShoot();
+    const shoot=winterShoot(),pods=winterFruit();
+    const husk=new THREE.MeshStandardMaterial({color:'#503c2b',roughness:1});
     // Cull fine wood in sections of four trees. Their meters-wide scaffolds
     // remain in the original merged mesh at every viewing distance.
     for(let i=0;i<this.crowns.length;i+=4){
@@ -147,6 +228,13 @@ export class PollardedPlanes {
       const local=new THREE.Matrix4().makeTranslation(-center.x,-center.y,-center.z);
       matrices.forEach((pose,k)=>detail.setMatrixAt(k,pose.premultiply(local)));
       detail.computeBoundingSphere();
+      const fruit=row.flatMap(crown=>crown.fruit);
+      if(fruit.length){
+        const podsInRow=new THREE.InstancedMesh(pods,husk,fruit.length);
+        podsInRow.name='Court plane seed heads';
+        fruit.forEach((pose,k)=>podsInRow.setMatrixAt(k,pose.premultiply(local)));
+        detail.add(podsInRow);
+      }
       const lod=new THREE.LOD();lod.name='Steuart winter shoots';lod.position.copy(center);
       lod.addLevel(detail,0);lod.addLevel(new THREE.Group(),95,.12);group.add(lod);
     }

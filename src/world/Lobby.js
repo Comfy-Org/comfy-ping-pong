@@ -34,6 +34,7 @@ import { pierZone } from './Pier14.js';
 import { waterbarZone } from './Waterbar.js';
 import { addEntrancePlanters } from './EntrancePlanters.js';
 import { addSteuartStreetTree, griffonTrees, steuartStreetTrees } from './SteuartStreetTrees.js';
+import { courtPlane } from './CourtTreeWells.js';
 import { PollardedPlanes } from './PollardedPlanes.js';
 import { EntranceTrees } from './EntranceTree.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -3025,7 +3026,7 @@ export class Lobby {
     };
     const entranceTrees = new EntranceTrees(mulberry(201));
     for (const [x, z, kind, side] of list) {
-      const radius = kind === 'entrancePlane' ? (side === 'right' ? 0.30 : 0.24) : kind === 'steuartBroadleaf' ? .29 : .2;
+      const radius = courtPlane(x,kind) ? .29 : kind === 'entrancePlane' ? (side === 'right' ? 0.30 : 0.24) : kind === 'steuartBroadleaf' ? .29 : .2;
       this.colliders.push({ minX: x - radius, maxX: x + radius, minZ: z - radius, maxZ: z + radius, name: 'tree' });
       if (kind === 'londonPlane' || kind === 'pohutukawa') {
         const random=mulberry(1729+Math.round(x*17+z*31));
@@ -3167,7 +3168,7 @@ export class Lobby {
     const rim = new THREE.MeshStandardMaterial({ color: '#76746d', roughness: 0.88 });
     const entrance = list.filter(([, , kind]) => kind === 'entrancePlane');
     this.group.add(entranceTreeWells(entrance,this.reflections.environment('spear')));
-    const otherTrees = list.filter(([, , kind]) => kind !== 'entrancePlane');
+    const otherTrees = list.filter(([x, , kind]) => kind !== 'entrancePlane' && !courtPlane(x,kind));
     for (const round of [true, false]) {
       const wells = otherTrees.filter(([x, z]) => (x > HOWARD.near && x <= EAST_X && z < SPEAR.near && z >= BACK_Z) === round);
       const face = round ? new THREE.CircleGeometry(0.5, 40) : new THREE.PlaneGeometry(1, 1);
