@@ -138,7 +138,7 @@ export function broadwayStorefront(batch,f,solid,glass,{sash,cloth,stone,iron}){
   f.box(steel,-4.77,4.77,5.25,5.32,-.17,1.82);
 }
 
-// Street-facing rooftop silhouettes, estimated from the same elevation.
+// Keep the rooftop plant behind the coping on both long elevations.
 export function broadwayRoof(batch,f,metal,cap,dark){
   for(const [x,width,height] of [[-13.1,1.66,.83],[-3.65,2.65,.67],[10.8,2.25,.78]]){
     const a=x-width/2,b=x+width/2;
@@ -146,8 +146,103 @@ export function broadwayRoof(batch,f,metal,cap,dark){
     f.box(cap,a-.07,b+.07,10.81+height,10.89+height,-3.47,-1.68);
     for(let i=0;i<3;i++)f.panel(dark,a+.09,b-.09,10.91+i*.17,11.03+i*.17,-1.726);
   }
+  // The Pier 7 profile shows a second bank of low ducts and several
+  // taller flues breaking the skyline on the bay side.
+  for(const [a,b,h] of [[-12,-9.1,.67],[-7.2,-3.6,.38],[1.2,4.35,.49],[8.45,10.6,.63]]){
+    f.box(metal,a,b,10.81,10.81+h,-11.56,-9.8);
+    f.box(cap,a-.06,b+.06,10.81+h,10.9+h,-11.62,-9.74);
+  }
+  for(const x of [-13.7,-8.2,-2.1,6.25]){
+    const [u,,v]=f.point(x,0,-11.55);
+    turned(batch,metal,u,v,[[10.8,.21],[11.42,.21],[11.5,.32],[11.67,.32],[11.71,0]],10);
+  }
   for(const x of [-10.4,-8.7,1.1]){
     const [u,,v]=f.point(x,0,-2.7);
     turned(batch,metal,u,v,[[10.8,.38],[11.14,.38],[11.15,.51],[11.31,.49],[11.39,.26],[11.39,0]],12);
+  }
+}
+
+
+// The two end walls have opposite tangents but share a 13 m module.
+// Project one finish along that axis, reversing it on the far return.
+// Soft sky shade under the coping and along the piers remains visible
+// beyond the sun shadow map. No signage is baked into the plaster.
+function endPlaster(south,solid){
+  const canvas=document.createElement('canvas');
+  canvas.width=768;canvas.height=576;
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(canvas.width/13,0,0,-canvas.height/9.5,0,canvas.height);
+  ctx.fillStyle='#c6bdb1';
+  ctx.fillRect(0,0,13,9.5);
+  function shade(x,y,u,v,a,b,width,height){
+    const g=ctx.createLinearGradient(x,y,u,v);
+    g.addColorStop(0,'#24203699');g.addColorStop(.36,'#312c443d');g.addColorStop(1,'#312c4400');
+    ctx.fillStyle=g;ctx.fillRect(a,b,width,height);
+  }
+  shade(0,9.4,0,8.1,0,8.1,13,1.4);
+  shade(0,8.48,0,7.85,1.12,7.85,10.76,.63);
+  shade(0,0,0,.86,0,0,13,.86);
+  for(const [x,dir] of [[1.12,1],[11.88,-1]]){
+    shade(x,0,x+dir*.55,0,Math.min(x,x+dir*.55),0,.55,8.48);
+  }
+  for(const x of [4.64,8.36]){
+    ctx.fillStyle='#524d473d';ctx.fillRect(x,8.48,.022,1);
+  }
+  const data=ctx.getImageData(0,0,canvas.width,canvas.height);
+  let seed=32016321;
+  for(let i=0;i<data.data.length;i+=4){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const grain=(seed/4294967296-.5)*18;
+    for(let k=0;k<3;k++)data.data[i+k]+=grain;
+  }
+  ctx.putImageData(data,0,0);
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapS=THREE.RepeatWrapping;
+  map.repeat.set(1/13,1/9.5);
+  map.offset.x=-(south.tx*south.origin[0]+south.tz*south.origin[1])/13;
+  map.anisotropy=4;
+  const finish=solid('#ffffff');
+  finish.map=finish.emissiveMap=map;
+  finish.emissive.set('#696970');
+  finish.emissiveIntensity=.55;
+  finish.userData={wallTiling:true,wallBasis:[south.tx,south.tz]};
+  return finish;
+}
+
+// SF Legacy Business application, terrace and Pier 7 photographs. Use
+// the patio view for the south sill and the bay view for the lower return.
+// Heights and depths are estimated. Keep the existing north window layout.
+export function broadwayEnds(south,north,solid,pane,{iron,sash,stone}){
+  const finish=endPlaster(south,solid);
+  const shadow=solid('#675f58');
+  for(const w of [south,north]){
+    const end=(a,b,lo,hi,d=-.19)=>w.box(finish,a,b,lo,hi,-.48,d);
+    for(const [a,b] of [[0,1.12],[11.88,13]])end(a,b,.05,9.33,0);
+    end(1.12,11.88,8.48,9.33,0);
+    function windowBay(a,b,lo,hi,count){
+      end(1.12,a,lo,hi);end(b,11.88,lo,hi);
+      w.box(shadow,a,b,lo,hi,-.48,-.451);
+      pane(w,a,b,lo,hi,count,-.44,[.32,.32,.4]);
+      w.box(stone,a-.06,b+.06,lo-.09,lo,-.44,-.08);
+      w.box(iron,a-.17,b+.17,hi,hi+.09,-.43,.35);
+      w.box(sash,a-.17,b+.17,hi-.21,hi+.04,.31,.38);
+      w.box(sash,a,b,hi-.4,hi-.345,-.41,-.3);
+    }
+    windowBay(3.05,9.95,6.12,8.48,4);
+    if(w===south){
+      end(1.12,11.88,4.68,6.12);
+      windowBay(3.5,9.5,2.68,4.68,3);
+      end(1.12,11.88,2.16,2.68);
+      end(1.12,8.93,.05,2.16);
+      end(10.84,11.88,.05,2.16);
+      pane(w,8.93,10.84,.055,2.16,2,-.43);
+      w.box(iron,8.8,11,2.12,2.23,-.42,.55);
+    }else{
+      end(1.12,11.88,4.52,6.12);
+      windowBay(3.14,9.86,.52,4.52,4);
+      w.box(sash,3.14,9.86,2.5,2.59,-.42,-.3);
+      end(1.12,11.88,.05,.52);
+    }
   }
 }

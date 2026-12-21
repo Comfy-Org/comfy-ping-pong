@@ -7,7 +7,7 @@ import { pierCoordinates, pierPoint as xy, reflectionBox } from './PierOne.js';
 import { beam, parkBench, turned } from './WaterfrontFixtures.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
-import { broadwayStorefront, broadwayRoof } from './BroadwayStorefront.js';
+import { broadwayStorefront, broadwayEnds, broadwayRoof } from './BroadwayStorefront.js';
 import { buildBroadwayCorner } from './BroadwayCorner.js';
 import { makeCar } from './Cars.js';
 
@@ -87,7 +87,7 @@ function facade(batch,wall,solid,parent,buildings,project){
   const [left,right]=[footprint[0],footprint.at(-1)];
   const center=(left[0]+right[0])/2,frontV=(left[1]+right[1])/2;
   const f=wall(xy([center,frontV]),xy(right));
-  const plaster=solid('#dad5cc'),stone=solid('#d3cdc3'),recess=solid('#787569');
+  const plaster=solid('#bdb9b1'),stone=solid('#c2bcb2'),recess=solid('#787569');
   const sash=solid('#302f30'),cloth=solid('#252329'),iron=solid('#48483f'),roof=solid('#aca598');
   const finish=new THREE.TextureLoader().load(new URL('./textures/belt-office-stucco.webp',import.meta.url).href);
   finish.colorSpace=THREE.SRGBColorSpace;
@@ -96,7 +96,7 @@ function facade(batch,wall,solid,parent,buildings,project){
   finish.anisotropy=4;
   plaster.map=plaster.emissiveMap=finish;
   plaster.userData={wallTiling:true,wallBasis:[f.tx-f.tz,f.tz+f.tx]};
-  for(const mat of [plaster,stone]){mat.emissive.set('#bfc8dc');mat.emissiveIntensity=.44;}
+  for(const mat of [plaster,stone]){mat.emissive.set('#bfc8dc');mat.emissiveIntensity=.26;}
   const boxes=buildings.filter(b=>b.p.length&&!b.part).filter(b=>{
     const [u,v]=pierCoordinates(...project(b.p[0]));return v<0 && Math.hypot(u-center,v)<140;
   }).map(b=>reflectionBox(b.p.map(project),b.h));
@@ -132,65 +132,57 @@ function facade(batch,wall,solid,parent,buildings,project){
   batch.quad(roof,...corners(10.81,-.17));
   broadwayRoof(batch,f,iron,roof,sash);
 
-  // The end facing Pier 7 has a single narrow stack of lights inside a
-  // much wider recessed panel. The blank cheeks continue to the quay.
   const edge=(x,d)=>{const [u,,v]=f.point(x,0,d);return [u,v];};
   const south=wall(edge(16.35,0),edge(16.35,-13));
   const north=wall(edge(-16.35,-13),edge(-16.35,0));
   const bay=wall(edge(16.35,-13),edge(-16.35,-13));
-  for(const w of [south,north]){
-    const jamb=(a,b,lo,hi,d)=>w.box(plaster,a,b,lo,hi,-.55,d);
-    for(const [a,b] of [[0,1.18],[11.82,13]])jamb(a,b,.05,9.33,0);
-    for(const [a,b] of [[1.18,3.14],[9.86,11.82]])jamb(a,b,.05,8.24,-.18);
-    jamb(1.18,11.82,8.24,9.33,0);
-    jamb(3.14,9.86,4.52,6.31,-.18);
-    jamb(3.14,9.86,.05,.52,-.18);
-    pane(w,3.14,9.86,.52,4.52,4,-.36);
-    pane(w,3.14,9.86,6.31,8.24,3,-.36);
-    for(const y of [2.5,3.94,7.78])w.box(sash,3.14,9.86,y,y+.07,-.35,-.24);
-    for(const y of [4.52,8.24]){
-      w.box(iron,3.02,9.98,y,y+.10,-.2,.39);
-      w.box(sash,3.02,9.98,y-.19,y+.02,.31,.4);
-    }
-    w.box(stone,3.04,9.96,6.21,6.31,-.35,-.07);
-  }
+  broadwayEnds(south,north,solid,pane,{iron,sash,stone});
+
   // Three pairs of projecting picture windows, with a stepped line of
   // transoms below the dark standing-seam hood. Heights estimated from
   // the bay elevation in the Legacy Business photographs.
-  const sky=[1.65,1.96,2.32];
-  bay.box(plaster,0,bay.length,8.22,9.33,-.55,0);
-  bay.box(plaster,0,bay.length,4.76,6.23,-.55,0);
-  bay.box(plaster,0,bay.length,.05,.58,-.55,0);
+  const sky=[1.48,1.77,2.12];
+  // Stop the bay-facing skin inside both returns so only the end
+  // plaster reaches the corner plane.
+  bay.box(plaster,.04,bay.length-.04,8.55,9.33,-.55,0);
+  bay.box(plaster,.04,bay.length-.04,4.76,6.23,-.55,0);
+  bay.box(plaster,.04,bay.length-.04,.05,.58,-.55,0);
   const span=bay.length/3;
   for(let i=0;i<=3;i++){
     const x=span*i;
-    bay.box(stone,Math.max(0,x-.55),Math.min(bay.length,x+.55),.05,9.32,-.53,.06);
+    bay.box(stone,Math.max(.018,x-.55),Math.min(bay.length-.018,x+.55),.05,9.32,-.53,.06);
     if(i===3)break;
     const a=x+.55,b=x+span-.55,mid=(a+b)/2;
     for(const [l,r] of [[a,mid-.17],[mid+.17,b]]){
-      pane(bay,l,r,6.23,8.22,3,.095,sky);
-      bay.box(sash,l-.05,r+.05,8.18,8.4,-.03,.55);
-      bay.box(sash,l,r,6.18,6.29,0,.32);
-      for(const j of [l,r])bay.box(iron,j-.052,j+.052,6.24,8.2,-.31,.27);
+      // Project the glazing out over the hood with solid cheek returns.
+      pane(bay,l,r,6.23,8.55,2,.30,sky);
+      bay.box(sash,l-.05,r+.05,8.42,8.64,-.03,.74);
+      bay.box(sash,l,r,6.18,6.29,-.04,.47);
+      for(const j of [l,r])bay.box(iron,j-.052,j+.052,6.23,8.55,-.31,.44);
     }
-    bay.box(plaster,mid-.17,mid+.17,6.23,8.22,-.54,0);
+    bay.box(plaster,mid-.17,mid+.17,6.23,8.55,-.54,0);
     for(let j=0;j<4;j++){
       const l=a+j*(b-a)/4,r=l+(b-a)/4;
       const base=i===0 && j<2 ? 2.34 : .58;
       if(base>.58)bay.box(plaster,l,r,.58,base,-.54,0);
-      pane(bay,l,r,base,4.76,1,-.21,[.82,1.02,1.24]);
-      if(base<2)bay.box(stone,l,r,2.15,3.04,-.27,.01);
+      const transom=base>2?base:3.04;
+      pane(bay,l,r,transom,4.76,2,-.26,[.31,.34,.4]);
+      if(base<2){
+        pane(bay,l,r,base,2.15,2,-.26,[.44,.52,.61]);
+        bay.box(plaster,l,r,2.15,3.04,-.32,.01);
+      }
+      bay.box(stone,l,r,transom-.085,transom,-.26,.06);
       if(j>0)bay.box(plaster,l-.15,l+.15,.58,4.76,-.3,.04);
     }
   }
-  const hood=(x,top)=>top ? bay.point(x,6.24,.22) : bay.point(x,5.08,1.84);
+  const hood=(x,top)=>top ? bay.point(x,6.24,.42) : bay.point(x,5.08,1.84);
   const length=bay.length;
   batch.quad(cloth,hood(0,false),hood(length,false),hood(length-1.62,true),hood(1.62,true));
   for(const [x,inset] of [[0,1.62],[length,length-1.62]]){
     batch.triangle(cloth,hood(x,false),hood(inset,true),bay.point(x,5.08,0));
     batch.triangle(sash,bay.point(x,5.08,0),hood(inset,true),bay.point(inset,6.24,0));
   }
-  bay.box(iron,1.62,length-1.62,5.06,6.24,-.06,.22);
+  bay.box(iron,1.62,length-1.62,5.06,6.24,-.06,.42);
   bay.box(stone,0,length,4.74,5.08,-.04,1.84);
   bay.box(sash,0,length,5.07,5.17,1.8,1.89);
   for(let i=0;i<=44;i++){
@@ -198,29 +190,48 @@ function facade(batch,wall,solid,parent,buildings,project){
     beam(batch,iron,hood(x,false),hood(THREE.MathUtils.clamp(x,1.62,length-1.62),true),.025);
   }
   // Low flat-roofed return between the south wall and the tented room.
-  bay.box(plaster,0,5.32,.055,2.34,-.12,1.34);
+  bay.box(plaster,.018,5.32,.055,2.34,-.12,1.34);
   pane(bay,.37,4.94,.24,2.06,3,1.36);
   bay.box(stone,-.22,5.54,1.98,2.34,0,1.67);
   bay.box(iron,-.26,5.58,2.34,2.43,0,1.75);
   {
     const terrace=wall(xy(footprint[4]),xy(footprint[3]));
-    terrace.box(sash,0,terrace.length,.08,3.25,-8.2,0);
-    for(const w of [terrace,wall(xy(footprint[5]),xy(footprint[4])),wall(xy(footprint[3]),xy(footprint[2]))]){
-      const n=w===terrace?7:4;
-      pane(w,0,w.length,.44,3.1,n,.082,[1.16,1.4,1.73]);
-      w.box(cloth,-.12,w.length+.12,2.93,3.28,-.1,.29);
-      w.box(iron,0,w.length,.97,1.05,.10,.21);
-      for(let i=0;i<=n;i++){
-        const x=w.length*i/n;
-        w.box(sash,x-.072,x+.072,.055,3.18,-.06,.27);
+    // The bay photograph shows a pale fabric hip above a dark covered
+    // link. Recess the link under the same roof, keeping the outer line
+    // on the mapped terrace and leaving the quay outside it clear.
+    const width=terrace.length,depth=8.22,link=3.42;
+    const fabric=solid('#bcb7b7'),valance=solid('#242532');
+    terrace.box(sash,.09,width-.24,.055,3.02,-depth,-.26);
+    const screen=(w,start,end,count)=>{
+      const pitch=(end-start)/count;
+      for(let i=0;i<count;i++){
+        const l=start+pitch*i,r=l+pitch;
+        pane(w,l+.06,r-.06,1.02,3.04,1,-.125,[.7,.95,1.27]);
+        pane(w,l+.06,r-.06,.17,1.02,1,-.14,[.24,.3,.38]);
       }
-    }
-    const tip=terrace.point(terrace.length/2,5.05,-4.1);
-    const eaves=[[-.29,-8.5],[terrace.length+.29,-8.5],[terrace.length+.29,.33],[-.29,.33]]
-      .map(([x,z])=>terrace.point(x,3.24,z));
+      w.box(iron,start,end,.95,1.06,-.18,.035);
+      for(let i=0;i<=count;i++){
+        const x=start+i*pitch;
+        w.box(sash,x-.064,x+.064,.055,3.23,-.22,.072);
+      }
+    };
+    screen(terrace,link,width,6);
+    const side=wall(xy(footprint[3]),xy(footprint[2]));
+    screen(side,0,side.length,4);
+    const entry=wall(xy(footprint[5]),xy(footprint[4]));
+    // Shadowed connector at the south, a tall dark portal at its end.
+    entry.box(valance,0,entry.length,.08,3.21,-.1,.012);
+    pane(entry,1.81,entry.length-.38,.12,2.61,3,.025,[.49,.74,1.03]);
+    terrace.box(valance,0,link,.08,3.22,-.26,-.19);
+    pane(terrace,.24,link-.15,.11,2.62,2,-.18,[.22,.24,.33]);
+    terrace.box(valance,-.27,width+.27,2.98,3.29,-depth-.16,.28);
+    const eaves=[[-.27,-depth-.16],[width+.27,-depth-.16],[width+.27,.28],[-.27,.28]]
+      .map(([x,z])=>terrace.point(x,3.29,z));
+    const tip=terrace.point(width*.48,5.54,-depth/2);
     eaves.forEach((p,i)=>{
-      batch.triangle(roof,p,eaves[(i+1)%4],tip);
-      beam(batch,stone,p,tip,.034);
+      const q=eaves[(i+1)%4];
+      batch.triangle(fabric,p,q,tip);
+      beam(batch,roof,p,tip,.046);
     });
   }
   glass.finish(parent,'Broadway restaurant glazing');
@@ -239,6 +250,7 @@ function facade(batch,wall,solid,parent,buildings,project){
 
 function promenade(batch,ground,wall,solid,parent,concrete,instanceFixture){
   const paving=solid('#bfafa0'),metal=solid('#4a5956'),rail=solid('#84918a'),edge=solid('#88847a');
+  const bearing=solid('#61686c'),tidal=solid('#343e43'),underDeck=solid('#20232a');
   const slats=['#a18562','#857251','#977d5b'].map(t=>solid(t));
   const groundRing=(mat,ring,y)=>ground.floor(mat,ring.map(xy),y);
   groundRing(concrete,[[-373.4,curb(-373.4)],[-389,curb(-389)],[-389,17.07],[-373.4,16.84]],.054);
@@ -254,11 +266,23 @@ function promenade(batch,ground,wall,solid,parent,concrete,instanceFixture){
     w.box(metal,0,w.length,.125,.18,-.032,.032);
     for(let j=0;j<w.length;j+=.15)w.box(metal,j,j+.018,.16,.91,-.01,.014);
     for(let j=0;j<w.length;j+=1.85)w.box(metal,j,j+.047,.055,1.01,-.024,.025);
-    for(let j=.46;j<w.length;j+=2.85){
-      const [x,,z]=w.point(j,0,-.41);
-      turned(batch,metal,x,z,[[-2.95,.34],[-1.52,.31],[-.92,.34],[-.73,.41]],10);
-      turned(batch,edge,x,z,[[-1.11,.35],[-.82,.42],[-.7,.42]],10);
+    // The Pier 7 view shows a heavy concrete pile line against the
+    // shaded wharf. Estimate the pitch from the long straight section,
+    // then centre the supports on each shorter facet of the terrace.
+    const count=Math.round(w.length/2.85);
+    for(let i=0;i<count;i++){
+      const j=(i+.5)*w.length/count;
+      const [x,,z]=w.point(j,0,-.55);
+      turned(batch,tidal,x,z,[[-2.95,.46],[-1.57,.44]],10);
+      turned(batch,bearing,x,z,[[-1.57,.44],[-1.16,.47],[-.83,.58],[-.7,.58]],10);
+      w.box(underDeck,j-.49,j+.49,-.96,-.42,-3.05,-.66);
     }
+    // Recess the dark inner face beyond the bearing caps. Follow the
+    // same outline at every bend to close the gaps under the platform.
+    const inset=([u,v])=>[u-(u+340)*.085,v-2.85];
+    const back=wall(xy(inset(a)),xy(inset(b)));
+    back.panel(underDeck,0,back.length,-2.95,.05);
+
   }
   const heading=Math.atan2(11,63.9);
   const placements=seats.map(([u,v],i)=>{
@@ -295,9 +319,31 @@ function sidewalk(batch,ground,wall,solid,concrete,warning){
     const outline=[point(a)];
     function raised(l,r){
       const w=wall(xy(point(l)),xy(point(r)));
-      w.box(lip,0,w.length,-.09,level+.008,-.1,.1);
-      w.box(gutter,0,w.length,-.09,-.076,sign*.32-.22,sign*.32+.22);
-      w.box(joint,0,w.length,-.081,-.071,sign*.13-.03,sign*.13+.03);
+      // Roll the curb crown into a battered face. Slope the gutter
+      // pan back to the toe, tapering it flush at each ramp flare.
+      const profile=[[-.10,level],[.05,level+.008],[.086,level-.016],
+        [.11,-.076],[.15,-.076],[.56,-.064],[.59,-.09]];
+      const finishes=[lip,lip,lip,joint,gutter,joint];
+      const section=(x,[d,y])=>{
+        const fade=Math.min(1,x/taper,(w.length-x)/taper);
+        return w.point(x,d>.11 && d<.59?-.076+(y+.076)*fade:y,sign*d);
+      };
+      // The north pad ends only 5 cm beyond the flare.
+      const taper=Math.min(.7,w.length/3);
+      const stations=[0,taper,w.length-taper,w.length];
+      for(let i=1;i<stations.length;i++){
+        const a=stations[i-1],b=stations[i];
+        for(let j=0;j<finishes.length;j++){
+          const from=profile[j],to=profile[j+1];
+          batch.quad(finishes[j],section(a,from),section(b,from),section(b,to),section(a,to));
+        }
+      }
+      for(const x of [0,w.length]){
+        const base=w.point(x,-.09,0);
+        for(let j=1;j<profile.length;j++){
+          batch.triangle(lip,base,section(x,profile[j-1]),section(x,profile[j]));
+        }
+      }
     }
     let previous=a;
     for(const u of cuts){
