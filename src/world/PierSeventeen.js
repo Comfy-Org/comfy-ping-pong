@@ -290,6 +290,63 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   }
 }
 
+// In the 2025 bay aerial the roof monitor has groups of small steel
+// lights interrupted by pale opening sashes and infill. Filter the sash
+// grid in a single map so it stays readable from across the lagoon.
+const monitorBays=72;
+function monitorLights(batch,solid) {
+  const sheet=document.createElement('canvas');
+  sheet.width=2048; sheet.height=96;
+  const ctx=sheet.getContext('2d');
+  const fill=(colour,x,y,w,h)=>{ctx.fillStyle=colour;ctx.fillRect(x,y,w,h);};
+  const tones=['#4a626c','#536e76','#465966','#4b6871','#536674'];
+  for(let i=0;i<16;i++){
+    const x=i*128;
+    fill('#bac4bf',x,0,128,96);
+    if(i===12){
+      fill('#9caeae',x+4,4,120,88);
+      continue;
+    }
+    const vent=i===2 || i===7 || i===10;
+    for(let col=0;col<6;col++){
+      for(let row=0;row<3;row++){
+        const u=x+4+col*20,v=5+row*29;
+        const tint=tones[(i*7+col*13+row*3)%tones.length];
+        fill(tint,u,v,18,27);
+        fill('rgba(22,35,43,.25)',u,v,18,3);
+      }
+    }
+    if(vent){
+      fill('#c1c8c3',x+9,12,110,76);
+      for(let k=0;k<3;k++){
+        fill('#354b56',x+14+k*34,18,30,27);
+        fill('#445a64',x+14+k*34,49,30,34);
+      }
+    }
+    fill('#586970',x,0,3,96);
+  }
+  const shade=ctx.createLinearGradient(0,0,0,96);
+  shade.addColorStop(0,'rgba(18,23,24,.65)');
+  shade.addColorStop(.19,'rgba(18,23,24,.05)');
+  shade.addColorStop(1,'rgba(210,222,218,.11)');
+  fill(shade,0,0,2048,96);
+  const mat=solid('#ffffff',.48),map=new THREE.CanvasTexture(sheet);
+  map.wrapS=THREE.RepeatWrapping;
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.anisotropy=8;
+  mat.name='Pier 17 monitor sash';
+  mat.map=mat.emissiveMap=map;
+  mat.emissive.set('#a7b2bc');
+  const uv=[];
+  batch.surfaceUVs ??= new Map();
+  batch.surfaceUVs.set(mat,uv);
+  return (light,from,to)=>{
+    batch.quad(mat,light(from,0),light(to,0),light(to,1),light(from,1));
+    const repeats=monitorBays*(to-from)/16;
+    uv.push(0,0,repeats,0,repeats,1,0,0,repeats,1,0,1);
+  };
+}
+
 export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads,buildings,project){
   // The public frontage remains connected to the museum plaza at its south end.
   // Share driveway vertices so the asphalt cannot shimmer through the walk.
@@ -341,6 +398,7 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
     [edge,white,edge,edge]);
   const end=wall(xy(pier17EndCorners[3]),xy(pier17EndCorners[2]));
   const roof=pier17EndRoof, membrane=pier17RoofFinish(solid,w);
+  const lights=monitorLights(batch,solid);
   const monitorSkin=solid('#767a78',.72);
   const ribs=surfaceMap(128,random=>u=>225+15*Math.cos(2*Math.PI*8*u)+3*random());
   ribs.repeat.set(1/.72,.28);monitorSkin.map=monitorSkin.bumpMap=ribs;monitorSkin.bumpScale=.012;
@@ -364,39 +422,40 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
     batch.triangle(edge,p(outer,6.62,-setback),p(inner,shoulder,-setback),p(inner,6.62,-setback));
     batch.quad(monitorSkin,p(inner,6.62,-setback),p(inner,monitorEave,-setback),
       p(mid,ridge,-setback),p(mid,6.62,-setback));
-    batch.quad(membrane,p(outer,6.62,-setback),p(inner,shoulder,-setback),
-      end.point(farInner,roof.shoulder,.04),end.point(farOuter,roof.eave,.04));
-    const footing=p(inner,shoulder,-setback),farFoot=end.point(farInner,roof.shoulder,.04);
-    const light=(t,row)=>{
-      const lo=THREE.MathUtils.lerp(shoulder,roof.shoulder,t);
-      const hi=THREE.MathUtils.lerp(monitorEave,roof.monitorEave,t);
-      return [footing[0]+(farFoot[0]-footing[0])*t,THREE.MathUtils.lerp(lo,hi,row),footing[2]+(farFoot[2]-footing[2])*t];
+    // Keep the seams on the sloped surface even though the two surveyed
+    // gables have different pitches. Each section spans one truss bay.
+    const lerp=(a,b,t)=>a.map((v,i)=>THREE.MathUtils.lerp(v,b[i],t));
+    const feet=p(inner,shoulder,-setback), farFeet=end.point(farInner,roof.shoulder,.04);
+    const eaves=p(inner,monitorEave,-setback), farEaves=end.point(farInner,roof.monitorEave,.04);
+    const light=(t,h)=>lerp(lerp(feet,farFeet,t),lerp(eaves,farEaves,t),h);
+    const lower=t=>lerp(p(outer,6.62,-setback),end.point(farOuter,roof.eave,.04),t);
+    const upper=t=>lerp(p(mid,ridge,-setback),end.point(end.length/2,roof.ridge,.04),t);
+    const edgeAt=(t,h,d)=>{
+      const [x,y,z]=light(t,h);
+      return [x+hand*d*w.tx,y,z+hand*d*w.tz];
     };
-    const strip=(mat,a,b,lo,hi)=>batch.quad(mat,light(a,lo),light(b,lo),light(b,hi),light(a,hi));
-    const lights=72;
-    for(let i=0;i<lights;i++){
-      const a=i/lights,b=(i+1)/lights, margin=.10/lights;
-      if(i<4){strip(monitorSkin,a,b,0,.96);strip(frame,a,b,.96,1);continue;}
-      strip(frame,a,a+margin,0,1);
-      const l=a+margin;
-      if(i%3===2){
-        for(let row=0;row<7;row++){
-          strip(frame,l,b,row/7,(row+.22)/7);
-          strip(edge,l,b,(row+.22)/7,(row+1)/7);
-        }
-      } else {
-        const step=(b-l)/4;
-        for(let k=0;k<4;k++){
-          const x=l+k*step, bar=.035*step;
-          strip(m.industrial,x,x+step-bar,0,.57);
-          strip(frame,x,x+step-bar,.57,.60);
-          strip(m.industrial,x,x+step-bar,.60,1);
-          strip(frame,x+step-bar,x+step,0,1);
-        }
-      }
+    const bays=monitorBays;
+    const run=Math.hypot(farFeet[0]-feet[0],farFeet[2]-feet[2]);
+    const blank=4/bays;
+    batch.quad(monitorSkin,light(0,0),light(blank,0),light(blank,1),light(0,1));
+    lights(light,blank,1);
+    for(let i=0;i<bays;i++){
+      const a=i/bays,b=(i+1)/bays;
+      batch.quad(membrane,lower(a),light(a,0),light(b,0),lower(b));
+      batch.quad(membrane,edgeAt(a,1,.24),upper(a),upper(b),edgeAt(b,1,.24));
+      if(i===0)continue;
+      const width=(i===bays-1 ? .42 : .047)/run;
+      const seam=t=>lerp(lower(t),light(t,0),.01);
+      const lifted=([x,y,z])=>[x,y+.026,z];
+      batch.quad(i===bays-1 ? m.shadow : edge,lifted(seam(a)),lifted(light(a,0)),
+        lifted(light(a+width,0)),lifted(seam(a+width)));
+      if(i%4===0)beam(batch,m.trim,edgeAt(a,0,.05),edgeAt(a,1,.05),.13);
     }
-    batch.quad(membrane,p(inner,monitorEave,-setback),p(mid,ridge,-setback),
-      end.point(end.length/2,roof.ridge,.04),end.point(farInner,roof.monitorEave,.04));
+    // Rolled head flashing, recessed soffit and continuous sill.
+    for(const [lo,hi,d,e,mat] of [[.925,1,.24,.24,frame],[.925,.925,0,.24,frame],
+      [0,.052,.04,.04,m.trim],[.052,.052,0,.04,m.trim]]){
+      batch.quad(mat,edgeAt(0,lo,d),edgeAt(1,lo,d),edgeAt(1,hi,e),edgeAt(0,hi,e));
+    }
   }
   w.box(frame,...opening,.07,5.09,-.43,-.32);
   slidingLeaf(batch,w,opening[0]+.13,mid-3.76,timber,0,solid,frame);

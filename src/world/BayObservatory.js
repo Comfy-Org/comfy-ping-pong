@@ -224,6 +224,59 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
   shed.box(cap,0,shed.length,.44,.57,8.30,8.45);
 }
 
+// The postwar freight doors sit in deep, shaded reveals. Bake the
+// corrugations and the light falloff into the steel, leaving the concrete
+// threshold and returns in relief. This avoids subpixel strips at a distance.
+function dockShutter(solid,w) {
+  const canvas=document.createElement('canvas');
+  canvas.width=256; canvas.height=512;
+  const ctx=canvas.getContext('2d');
+  for(let j=0;j<32;j++){
+    const y=j*16;
+    ctx.fillStyle=j%2 ? '#756f64' : '#726e65';
+    ctx.fillRect(0,y,256,16);
+    ctx.fillStyle='#4b4a44';ctx.fillRect(0,y,256,2);
+    ctx.fillStyle='#918f83';ctx.fillRect(0,y+2,256,1);
+  }
+  const shade=(gradient,stops)=>{
+    for(const [v,a] of stops)gradient.addColorStop(v,'rgba(16,16,18,'+a+')');
+    ctx.fillStyle=gradient;ctx.fillRect(0,0,256,512);
+  };
+  shade(ctx.createLinearGradient(0,0,0,512),[[0,.81],[.24,.33],[.85,.02],[1,.32]]);
+  shade(ctx.createLinearGradient(0,0,256,0),[[0,.73],[.14,0],[.91,0],[1,.6]]);
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  const steel=solid('#ffffff',.69);
+  steel.name='Pier 17 recessed freight shutters';
+  steel.map=steel.emissiveMap=map;
+  steel.emissive.set('#786e67');
+  const uv=[];
+  w.batch.surfaceUVs ??= new Map();
+  w.batch.surfaceUVs.set(steel,uv);
+  return (a,b)=>{
+    w.panel(steel,a,b,.13,3.69,-.45);
+    uv.push(0,0,1,0,1,1,0,0,1,1,0,1);
+  };
+}
+
+// A translucent olive backing mutes the reflection of Pier 15 in the
+// continuous clerestory. The converted loading doors below stay clear.
+function wiredGlass() {
+  const image=document.createElement('canvas');
+  image.width=512;image.height=64;
+  const ctx=image.getContext('2d');
+  ctx.globalAlpha=.68;
+  for(let i=0;i<16;i++){
+    ctx.fillStyle=['#858779','#7d8379','#747e72','#888c80'][i*7%4];
+    ctx.fillRect(i*32,0,32,64);
+    ctx.fillStyle='#bfc2ad';ctx.fillRect(i*32,0,2,64);
+  }
+  const map=new THREE.CanvasTexture(image);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.anisotropy=8;
+  return map;
+}
+
 // South elevation of Pier 17, seen across the lagoon in Bruce Damonte's EHDD
 // photographs. The historic district survey (section 7, p.128) identifies
 // the steel sash and suspended wood-and-steel canopy of the 1950s addition.
@@ -231,8 +284,8 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
 function pier17LoadingDock(batch, w, solid, m, parent) {
   const frame = solid('#4a514e'), flashing = solid('#777966');
   const soffit = solid('#867e65'), fascia = solid('#b8ad8c');
-  const shutter = solid('#625f56'), rail = solid('#444742');
-  const siding = solid('#aaa99c'), base = solid('#88867a');
+  const shutter = dockShutter(solid,w), rail = solid('#393932');
+  const siding = solid('#c1c2b8'), base = solid('#938e81');
   const boards = new THREE.TextureLoader().load(new URL('./textures/pier-17-lagoon-siding.webp',import.meta.url).href);
   boards.wrapS = boards.wrapT = THREE.RepeatWrapping;
   boards.colorSpace = THREE.SRGBColorSpace;
@@ -242,12 +295,12 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
   siding.userData = {wallTiling:true, wallBasis:[w.tx,w.tz]};
   // Diffuse bounce from the open lagoon lifts the painted wood in the deep eave.
   soffit.emissive.set('#504b3d'); soffit.emissiveIntensity=.45;
-  siding.emissive.set('#514e43'); siding.emissiveIntensity=.26;
+  siding.emissiveMap=boards; siding.emissive.set('#939289'); siding.emissiveIntensity=.34;
   soffit.map=boards;
   soffit.userData.groundTiling=true;
   const opposite = [[-564.3,37],[-561.28,219.36],[-518,219],[-521,37]];
   const glass = new CurtainWallGlazing([reflectionBox(opposite.map(xy),7.5)], {
-    waterLevel:-2.2, steelSash:true,
+    waterLevel:-2.2, steelSash:true, backingMap:wiredGlass(),
   });
 
   // Dividing the painted wall at the openings exposes the jambs under the
@@ -258,8 +311,15 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
   const roofSpan = 20.6;
   const coveredBays=bays-2, coveredEnd=coveredBays*pitch;
   const endReturn=coveredEnd, annexWidth=13.53;
-  batch.quad(roof,w.point(0,6.71,0),w.point(endReturn,6.71,0),
-    w.point(endReturn,7.97,-roofSpan),w.point(0,7.97,-roofSpan));
+  const roofAt=(s,d,h=0)=>w.point(s,6.71+1.26*d/roofSpan+h,-d);
+  batch.quad(roof,roofAt(0,0),roofAt(endReturn,0),
+    roofAt(endReturn,roofSpan),roofAt(0,roofSpan));
+  // Sheet laps follow the shed framing, across the shallow slope.
+  for(let i=1;i<coveredBays*2;i++){
+    const x=i*pitch/2;
+    batch.quad(m.trim,roofAt(x,0,.018),roofAt(x+.065,0,.018),
+      roofAt(x+.065,roofSpan,.018),roofAt(x,roofSpan,.018));
+  }
   const joinHeight=6.71+(7.97-6.71)*annexWidth/roofSpan;
   for (const [from,to,lo,hi,endLo,endHi] of [
     [0,annexWidth,6.71,joinHeight,8.02,7.12],
@@ -272,19 +332,26 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
   const ribbonSill = 4.69, ribbonHead = 5.94;
   w.box(siding,0,coveredEnd,ribbonHead,6.65,-.22,0);
   w.box(siding,0,coveredEnd,3.72,ribbonSill,-.22,0);
+  // Folded top fascia and lower head beam frame the sash band.
+  w.box(fascia,0,coveredEnd,5.98,6.59,0,.085);
   w.box(flashing,0,coveredEnd,6.56,6.76,-.18,.115);
+  w.box(frame,0,coveredEnd,3.72,3.94,-.23,.022);
+  fascia.emissive.set('#625943');
   w.box(frame,0,coveredEnd,ribbonSill-.07,ribbonSill,-.19,.055);
   w.box(frame,0,coveredEnd,ribbonHead,ribbonHead+.055,-.19,.055);
   for (let i=0; i<coveredBays; i++) {
     const l=i*pitch, r=(i+1)*pitch, center=(l+r)/2;
-    const left=center-2.48, right=center+2.48;
+    const converted=i>=bays-6;
+    const half=converted ? 2.48 : 1.85;
+    const left=center-half, right=center+half;
+    const back=converted ? -.30 : -.49;
     for (const [a,b] of [[l,left],[right,r]]) {
-      w.box(base,a,b,.045,.53,-.22,0);
-      w.box(siding,a,b,.53,3.72,-.22,0);
+      w.box(base,a,b,.045,.68,back,0);
+      w.box(siding,a,b,.68,3.72,back,0);
     }
     w.box(frame,l,l+.12,ribbonSill,ribbonHead,-.2,.035);
     glass.addPanel(w,[l+.12,r],[ribbonSill,ribbonHead], {
-      columns:[i*8,(i+1)*8],rows:[0,2],depth:-.15,filter:[.70,.73,.63],
+      columns:[i*8,(i+1)*8],rows:[0,2],depth:-.15,filter:[.70,.73,.63],backingRect:[0,0,1,1],
     });
     for (let k=1; k<8; k++) {
       const x=l+k*pitch/8;
@@ -292,9 +359,9 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
     }
     w.panel(frame,l+.12,r,5.53,5.56,-.081);
 
-    w.box(base,left,right,-.03,.06,-.34,.015);
-    w.box(rail,left,right,.055,3.72,-.33,-.30);
-    if (i >= bays-6) {
+    w.box(base,left,right,-.03,.06,back-.04,.015);
+    w.box(rail,left,right,.055,3.72,back-.03,back);
+    if (converted) {
       // TEF's Swissnex conversion at the bay end glazed former freight bays.
       glass.addPanel(w,[left+.07,right-.07],[.18,3.62], {
         columns:[0,4],rows:[0,2],depth:-.25,filter:[.64,.79,.77],
@@ -305,12 +372,11 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
       }
       w.box(frame,left,right,2.57,2.64,-.255,-.18);
     } else {
-      w.panel(shutter,left+.065,right-.065,.13,3.69,-.26);
-      for (let y=.23; y<3.69; y+=.105)
-        w.panel(rail,left+.065,right-.065,y,y+.014,-.244);
+      shutter(left+.065,right-.065);
+      w.box(rail,left-.09,right+.09,3.54,3.78,back,.035);
     }
-    w.box(rail,left-.05,left+.065,.08,3.72,-.3,-.075);
-    w.box(rail,right-.065,right+.05,.08,3.72,-.3,-.075);
+    w.box(rail,left-.05,left+.065,.08,3.72,back,.025);
+    w.box(rail,right-.065,right+.05,.08,3.72,back,.025);
   }
 
   // In the 2025 bay view the canopy ends before the broad, uncovered
@@ -428,11 +494,7 @@ export function buildNorthHead(batch,ground,wall,solid,m,concrete,parent){
   batch.floor(m.roof,northShed.map(xy),6.65);
   const apron=wall(xy(northShed[1]),xy(northShed[2]));
   pier17LoadingDock(batch,apron,solid,m,parent);
-  apron.box(m.roof,0,apron.length,-.66,.055,0,3.45);
-  for(let x=1;x<apron.length;x+=3.4){
-    const [a,,b]=apron.point(x,0,3.04);
-    turned(batch,m.pile,a,b,[[-3,.22],[-.65,.25]],8);
-  }
+  // FogBridge builds the apron slab and piles from the walking outline.
   for(const [a,b] of [[northHead[0],northHead[2]],[northHead[2],northHead[3]],
     [northHead[8],northHead[9]]]){
     const edge=wall(xy(a),xy(b));

@@ -372,6 +372,8 @@ export function buildPier17BayEnd(batch,wall,solid,parent) {
   step.box(side,0,mid-radius,.045,6.73,-.20,.01);
   step.box(side,mid+radius,step.length,.045,6.73,-.20,.01);
   step.box(side,mid-radius,mid+radius,3.60,6.73,-.20,.01);
+  // Close the exposed step between the lower wing and freight gable.
+  batch.triangle(side,step.point(0,6.73,.01),step.point(step.length,6.73,.01),step.point(0,7.12,.01));
   returnShutter(step,solid,mid-radius,mid+radius,metal,solid('#97a09c'),solid('#212928'));
   const front=wall(c,d),gap=1.57;
   freightGable(batch,front,solid,parent,gap);

@@ -229,9 +229,48 @@ function mist(parent,time){
   mesh.name='Fog Bridge mist';mesh.renderOrder=3;parent.add(mesh);
 }
 
+// The Pier 17 canopy shades the loading walk, with a brighter open
+// strip beside the parapet. Keep the concrete joints normal to the dock.
+function loadingWalk(paving,wall) {
+  const axis=wall(pierPoint(northWalk[0]),pierPoint(northWalk.at(-1)));
+  const canvas=document.createElement('canvas');
+  canvas.width=512; canvas.height=256;
+  const ctx=canvas.getContext('2d'), pixels=ctx.createImageData(512,256);
+  let seed=17;
+  for(let y=0;y<256;y++)for(let x=0;x<512;x++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const d=1-y/255, joint=x%256;
+    const light=134+29*d-56*Math.exp(-d*16)-30*Math.pow(d,12);
+    const tone=light+((seed>>>24)-128)*.14+(joint<2 ? -33 : joint===2 ? 14 : 0);
+    const i=(y*512+x)*4;
+    pixels.data[i]=tone;pixels.data[i+1]=tone-5;pixels.data[i+2]=tone-13;pixels.data[i+3]=255;
+  }
+  ctx.putImageData(pixels,0,0);
+  const map=new THREE.CanvasTexture(canvas);
+  map.wrapS=THREE.RepeatWrapping;map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  // SurfaceBatch uses x,-z for horizontal faces.
+  const {tx,tz,origin:[x,z]}=axis;
+  map.matrixAutoUpdate=false;
+  map.matrix.set(tx/6.7,-tz/6.7,-(tx*x+tz*z)/6.7,
+    -tz/3.5,-tx/3.5,(tz*x-tx*z)/3.5,0,0,1);
+  const walk=paving.clone();
+  walk.map=map;
+  return walk;
+}
+
 export function buildFogBridge(batch,ground,wall,solid,parent,m,paving,time){
   const edge=solid('#46545a'),frame=solid('#aeb6b5');
-  for(const outline of [southWalk,northWalk,westQuay])ground.floor(paving,outline.map(pierPoint),.055);
+  for(const outline of [southWalk,westQuay])ground.floor(paving,outline.map(pierPoint),.055);
+  ground.floor(loadingWalk(paving,wall),northWalk.map(pierPoint),.055);
+  const concrete=solid('#e0dacc');
+  const grain=new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href);
+  grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
+  grain.colorSpace=THREE.SRGBColorSpace;
+  grain.repeat.set(.3,.65);
+  const edgeAxis=wall(pierPoint(northEdge[0]),pierPoint(northEdge.at(-1)));
+  concrete.userData={wallTiling:true,wallBasis:[edgeAxis.tx,edgeAxis.tz]};
+  concrete.map=concrete.emissiveMap=grain;
+  concrete.emissive.set('#7b746a');
   const span=wall(pierPoint(south),pierPoint(north));
   ground.floor(bridgeTimber(span,solid,time),deck.map(pierPoint),grade);
   span.box(edge,0,length,-.43,.059,-halfWidth+.035,halfWidth-.035);
@@ -242,12 +281,18 @@ export function buildFogBridge(batch,ground,wall,solid,parent,m,paving,time){
   function edgeRail(path,gap,pierCaps=false){
     for(let i=1;i<path.length;i++){
       const w=wall(pierPoint(path[i-1]),pierPoint(path[i]));
-      w.box(m.shadow,0,w.length,-.55,.049,-.095,.095);
+      // One structural row on the north edge, with the wider cap beams
+      // turned in under the slab. The bridge landing gap remains open.
+      if(pierCaps){
+        w.box(m.shadow,0,w.length,-.53,.035,-3.52,0);
+        w.box(concrete,0,w.length,-.55,.049,-.095,.095);
+      } else w.box(m.shadow,0,w.length,-.55,.049,-.095,.095);
       for(let s=1.6;s<w.length;s+=3.35){
-        const [x,,z]=w.point(s,0,0);turned(batch,m.pile,x,z,[[-3.4,.22],[-.53,.25]],10);
+        const [x,,z]=w.point(s,0,pierCaps ? -.41 : 0);
+        turned(batch,m.pile,x,z,[[-3.4,.22],[-.53,.25]],10);
         if(pierCaps){
-          w.box(m.shed,s-.38,s+.38,-.84,-.47,-.20,.20);
-          w.box(m.shadow,s-.25,s+.25,-1.15,-.80,-.17,.17);
+          w.box(concrete,s-.27,s+.27,-1.01,-.53,-3.45,.06);
+          w.box(m.shadow,s-.27,s+.27,-.62,-.55,-.06,.065);
         }
       }
       if(i!==gap)pierGuardrail(w,frame,true);
