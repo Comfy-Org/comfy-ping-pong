@@ -7,6 +7,7 @@ import { pierCoordinates, pierPoint as xy, reflectionBox } from './PierOne.js';
 import { beam, parkBench, turned } from './WaterfrontFixtures.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
+import { broadwayStorefront, broadwayRoof } from './BroadwayStorefront.js';
 import { buildBroadwayCorner } from './BroadwayCorner.js';
 import { makeCar } from './Cars.js';
 
@@ -109,50 +110,8 @@ function facade(batch,wall,solid,parent,buildings,project){
       const x=a+(b-a)*j/panes;w.box(sash,x-.028,x+.028,lo,hi,depth+.025,depth+.106);
     }
   }
-  // The Broadway doors sit behind the pilasters. Cut the backing wall
-  // away from the openings instead of layering panels on the street face.
-  const stucco=plaster.clone();
-  stucco.color.set('#bcb5ab');
-  stucco.emissiveIntensity=.26;
-  f.box(stucco,-15.86,15.86,.05,9.33,-12.5,-.56);
-  for(const x of [-15.99,-5.44,5.44,15.99]){
-    for(let i=0;i<11;i++)f.box(stone,x-.46,x+.46,i*.85+.05,(i+1)*.85+.025,-.55,.10);
-  }
-  for(const [left,right,doors,lights] of [
-    [-15.53,-5.9,[-13.26,-9.45],[[-14.18,-10.46],[-10.14,-6.08]]],
-    [-4.98,4.98,[-2.26,1.65],[]],
-    [5.9,15.53,[8.28,12.55],[[6.01,10.07],[10.38,14.54]]],
-  ]){
-    const face=lights.length ? stucco : recess;
-    let start=left;
-    for(const x of doors){
-      f.box(face,start,x-.91,.055,4.96,-.57,-.09);
-      for(const offset of [-1.08,.91])f.box(stone,x+offset,x+offset+.17,.055,4.96,-.38,.01);
-      f.box(stone,x-.91,x+.91,4.74,4.96,-.38,.01);
-      pane(f,x-.91,x+.91,.055,4.74,2,-.33);
-      f.box(sash,x-.91,x+.91,.30,.35,-.28,-.22);
-      start=x+.91;
-    }
-    f.box(face,start,right,.055,4.96,-.57,-.09);
-    f.box(stucco,left,right,4.96,6.26,-.57,-.09);
-    start=left;
-    for(const [a,b] of lights){
-      f.box(stucco,start,a,6.26,8.34,-.57,-.09);
-      pane(f,a,b,6.26,8.34,3,-.29);
-      f.box(sash,a-.055,b+.055,8.30,8.57,-.3,.36);
-      f.box(sash,a,b,7.88,7.95,-.26,-.18);
-      start=b;
-    }
-    f.box(stucco,start,right,6.26,8.34,-.57,-.09);
-    f.box(stucco,left,right,8.34,9.33,-.57,-.09);
-  }
-  batch.quad(cloth,f.point(-4.6,5.30,1.76),f.point(4.6,5.30,1.76),f.point(4.6,8.54,-.1),f.point(-4.6,8.54,-.1));
-  for(const x of [-4.6,4.6])batch.triangle(cloth,f.point(x,5.1,-.1),f.point(x,5.30,1.76),f.point(x,8.54,-.1));
-  f.box(cloth,-4.6,4.6,4.95,5.31,1.65,1.76);
-  for(const x of [-4.1,4.14]){
-    f.box(iron,x-.15,x+.15,3.18,3.66,-.10,.34);
-    f.box(stone,x-.11,x+.11,3.26,3.55,.33,.36);
-  }
+  broadwayStorefront(batch,f,solid,glass,{sash,cloth,stone,iron});
+
   // One hipped coping runs around the entire bulkhead. Use the same corners
   // for each course so the sloping stone returns meet on a mitre.
   const corners=(y,d)=>[[-16.35-d,d],[16.35+d,d],[16.35+d,-13-d],[-16.35-d,-13-d]]
@@ -171,10 +130,7 @@ function facade(batch,wall,solid,parent,buildings,project){
   course(plaster,10.09,.64,10.77,-.13);
   course(stone,10.77,-.13,10.81,-.17);
   batch.quad(roof,...corners(10.81,-.17));
-  for(const [x,width,height] of [[-13,1.4,.49],[-3.65,2.65,.61],[10.8,1.78,.53]]){
-    f.box(iron,x-width/2,x+width/2,10.8,10.81+height,-4.4,-3.2);
-    f.box(roof,x-width/2-.07,x+width/2+.07,10.81+height,10.89+height,-4.47,-3.13);
-  }
+  broadwayRoof(batch,f,iron,roof,sash);
 
   // The end facing Pier 7 has a single narrow stack of lights inside a
   // much wider recessed panel. The blank cheeks continue to the quay.
@@ -528,18 +484,85 @@ function westFrontage(batch,wall,solid,concrete,roads){
 
 // OSM tram ways 122595702 and 706534251. The two stops sit on
 // opposite sides of Broadway. Ease back to the Pier 9 rail endpoints.
+const railStations=[
+  [-235,-24.1,-27.7],[-261,-23.22,-27.08],[-304.27,-22.04,-26.11],[-330.97,-21.97,-25.83],
+  [-345.95,-21.60,-25.47],[-358.38,-21.31,-25.07],[-368,-21.46,-25.22],[-389,-22.78,-26.4],
+];
+const bedHalf=1.32, shoulder=.65, crossingHalf=1.66;
+function trackLimits(station){
+  const i=railStations.findIndex(([u])=>u<=station);
+  const [u,a,b]=railStations[i-1],[v,c,d]=railStations[i];
+  const t=(station-u)/(v-u);
+  return [THREE.MathUtils.lerp(a,c,t)+bedHalf+shoulder,THREE.MathUtils.lerp(b,d,t)-bedHalf-shoulder];
+}
+
 function broadwayTracks(batch,ground,wall,solid,concrete,warning){
   const rail=solid('#adafa7',.36),groove=solid('#403d39'),edge=solid('#8f8c81');
-  const bed=solid('#776e64');
+  // The photograph shows a smooth concrete crossing through the
+  // cobbled right of way. Split at the walking axes so paint, panels
+  // and joints stop at the rail bed. Keep the original rail profiles.
+  const bed=solid('#b9b2ac'),panel=concrete.clone();
+  bed.map=new THREE.TextureLoader().load(new URL('./textures/pier-31-setts.webp',import.meta.url).href);
+  bed.map.colorSpace=THREE.SRGBColorSpace;
+  bed.map.wrapS=bed.map.wrapT=THREE.RepeatWrapping;
+  bed.map.repeat.setScalar(.42);
+  bed.map.rotation=-Math.atan2(11,63.9);
+  bed.map.anisotropy=8;
+  bed.userData.groundTiling=true;
+  panel.color.set('#d5d1ca');
+  const crossingAxes=[northCross[4][0],southCross[4][0]];
+  function trackSurface(u,a,b,v,c,d,level){
+    const breaks=[0,1];
+    for(const axis of crossingAxes)for(const offset of [-crossingHalf,crossingHalf]){
+      const t=(axis+offset-u)/(v-u);
+      if(t>0&&t<1)breaks.push(t);
+    }
+    // End the bevels within three metres instead of stretching the
+    // taper over an entire station interval.
+    for(const station of [-386,crossingAxes[0]-4,crossingAxes[1]+4,-265]){
+      if(station<u && station>v)breaks.push((station-u)/(v-u));
+    }
+    breaks.sort((l,r)=>l-r);
+    const x=t=>THREE.MathUtils.lerp(u,v,t);
+    const near=t=>THREE.MathUtils.lerp(a,c,t)+bedHalf;
+    const far=t=>THREE.MathUtils.lerp(b,d,t)-bedHalf;
+    for(let j=1;j<breaks.length;j++){
+      const i=breaks[j-1],k=breaks[j];
+      const cross=crossingAxes.some(axis=>Math.abs(x((i+k)/2)-axis)<crossingHalf);
+      const strip=(mat,from,to)=>ground.floor(mat,[
+        [x(i),from(i)],[x(k),from(k)],[x(k),to(k)],[x(i),to(i)]
+      ].map(xy),level);
+      strip(cross?panel:bed,near,far);
+      for(const [limit,sign] of [[near,1],[far,-1]]){
+        strip(edge,limit,t=>limit(t)+sign*.21);
+        strip(panel,t=>limit(t)+sign*.21,t=>limit(t)+sign*shoulder);
+        // Low separator opposite each platform, tapering to the flush
+        // shoulder before the crossing. The junction itself stays flat.
+        const middle=x((i+k)/2);
+        const north=middle<crossingAxes[0]-crossingHalf && sign<0;
+        const south=middle>crossingAxes[1]+crossingHalf && sign>0 && middle< -261;
+        if(!north && !south)continue;
+        const axis=north?crossingAxes[0]:crossingAxes[1];
+        const height=t=>.115*THREE.MathUtils.smoothstep(Math.abs(x(t)-axis),crossingHalf,4)
+          *THREE.MathUtils.smoothstep(x(t),-389,-386)*THREE.MathUtils.smoothstep(-x(t),261,265);
+        const vertex=(t,offset,lift)=>{
+          const [px,pz]=xy([x(t),limit(t)+sign*offset]);
+          return [px,(typeof level==='function'?level(px,pz):level)+lift*height(t),pz];
+        };
+        const rim=[[.22,0],[.26,.84],[.31,1],[.57,1],[.64,0]];
+        for(let m=1;m<rim.length;m++){
+          const a=rim[m-1],b=rim[m];
+          batch.quad(m===3?panel:edge,vertex(i,...a),vertex(k,...a),vertex(k,...b),vertex(i,...b));
+        }
+      }
+    }
+  }
+
   const railGrade=(x,z)=>-.086+.046*(pierCoordinates(x,z)[0]+261)/26;
-  const section=[
-    [-235,-24.1,-27.7],[-261,-23.22,-27.08],[-304.27,-22.04,-26.11],[-330.97,-21.97,-25.83],
-    [-345.95,-21.60,-25.47],[-358.38,-21.31,-25.07],[-368,-21.46,-25.22],[-389,-22.78,-26.4],
-  ];
-  for(let i=1;i<section.length;i++){
-    const [u,a,b]=section[i-1],[v,c,d]=section[i];
+  for(let i=1;i<railStations.length;i++){
+    const [u,a,b]=railStations[i-1],[v,c,d]=railStations[i];
     const atPierSeven=i===1;
-    batch.floor(bed,[[u,a+1.17],[v,c+1.17],[v,d-1.17],[u,b-1.17]].map(xy),atPierSeven?railGrade:-.086);
+    trackSurface(u,a,b,v,c,d,atPierSeven?railGrade:-.086);
     for(const [start,end] of [[a,c],[b,d]]){
       const w=wall(xy([u,start]),xy([v,end]));
       for(const offset of [-.7175,.7175]){
@@ -601,7 +624,11 @@ function crossing(batch,ground,wall,solid,concrete,roads){
     const a=path[0],b=path.at(-1),w=wall(xy(a),xy(b));
     // Stop paint at each curb so no crosswalk floats over the sidewalk.
     const start=a[1]-curb(a[0])+.58;
-    for(let j=start;j<w.length-2.6;j+=1.14)w.box(white,j,j+.48,-.083,-.072,-1.4,1.4);
+    const [near,far]=trackLimits(path[4][0]);
+    for(let j=start;j<w.length-2.6;j+=1.14){
+      const t=a[1]+(b[1]-a[1])*j/w.length;
+      if(t-.48>near || t<far)w.box(white,j,j+.48,-.083,-.072,-1.4,1.4);
+    }
   }
   // The diagonal crossing connects the two west pads. Follow its axis
   // for the grade as well as the paint so the ends meet both curbs.
