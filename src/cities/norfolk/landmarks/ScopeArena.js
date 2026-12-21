@@ -56,15 +56,14 @@ export function buildScopeArena(footprint, shadows) {
   // The thick part of the ring beam sits behind the glass line.
   // Leave a narrow shadow under its cantilevered, upturned edge.
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
-  sweep(shade, [[R + 0.12, SOFFIT], [R + 1.65, SOFFIT], [R + 1.72, SOFFIT + 0.38]]);
-  // The inboard face backs the panel joints. Return the narrow cap
-  // down to a flashing that disappears into the first roof course.
-  sweep(trim, [[R + 1.7, SOFFIT + 0.02], [R + 2.56, SOFFIT + 0.22],
-    [R + 3.06, SOFFIT + 1.43]]);
-  sweep(edges, [[R + 3.02, SOFFIT + 1.43], [R + 3.18, SOFFIT + 1.43],
-    [R + 3.18, SOFFIT + 1.51], [R + 2.84, SOFFIT + 1.51], [R + 2.77, RIM_Y + 0.05]]);
-  sweep(trim, [[R + 2.8, RIM_Y + 0.05], [shellR + 0.28, RIM_Y + 0.05],
-    [shellR - 0.22, RIM_Y + 0.12]]);
+  // Behind the joints in the folded beam, return the crown of the
+  // upstand down into the gutter below the edge of the roof coating.
+  sweep(trim, [[R + 0.15, SOFFIT + 0.05], [R + 1.88, SOFFIT + 0.05],
+    [R + 1.88, SOFFIT + 0.25], [R + 2.11, SOFFIT + 0.25], [R + 3.12, SOFFIT + 1.44]]);
+  sweep(edges, [[R + 3.14, SOFFIT + 1.44], [R + 3.24, SOFFIT + 1.44],
+    [R + 3.24, SOFFIT + 1.51], [R + 2.91, SOFFIT + 1.51], [R + 2.88, RIM_Y + 0.12]]);
+  sweep(trim, [[R + 2.92, RIM_Y + 0.16], [R + 2.69, RIM_Y - 0.01],
+    [shellR + 0.34, RIM_Y - 0.01], [shellR + 0.24, RIM_Y - 0.06]]);
   const gallery = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES);
   const width = 2 * R * Math.sin(step / 2);
 

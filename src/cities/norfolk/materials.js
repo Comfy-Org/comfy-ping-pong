@@ -371,60 +371,55 @@ export function castStone() {
   }
   return standard({ map: formwork, bumpMap: formwork, bumpScale: 0.01, roughness: 0.83, vertexColors: true });
 }
-// Courses measured over the spherical surface, from the rolled edge
-// to the crown vent. The structural ribs are inside the shell.
-export const DOME_COURSES = 40;
+// The foam coating runs continuously over the shell. Break up the
+// sheen at the scale of a spray pass, without a grid of panel joints.
 let shell;
 export function domeSkin() {
   if (!shell) {
-    shell = canvasMap(3072, DOME_COURSES * 24, (g, w, h) => {
+    shell = canvasMap(3072, 1024, (g, w, h) => {
       const finish = g.createLinearGradient(0, 0, 0, h);
       finish.addColorStop(0, '#c4b29f');
-      finish.addColorStop(0.66, '#bda68e');
-      finish.addColorStop(0.96, '#b9a28b');
-      finish.addColorStop(1, '#ac937c');
+      finish.addColorStop(0.62, '#b49e87');
+      finish.addColorStop(0.96, '#aa927b');
+      finish.addColorStop(1, '#99816d');
       g.fillStyle = finish;
       g.fillRect(0, 0, w, h);
-      // The strips shorten around the crown. Break joints between
-      // courses and keep the wrap continuous at the last bay.
-      const depth = h / DOME_COURSES;
-      for (let row = 0; row < DOME_COURSES; row++) {
-        const y = row * depth;
-        const count = row < 6 ? 16 : row < 16 ? 32 : row < 27 ? 48 : 64;
-        const pitch = w / count;
-        const offset = (row * 0.382 % 1) * pitch;
-        for (let i = -1; i < count; i++) {
-          const x = i * pitch + offset;
-          const k = (i + count) % count;
-          const v = Math.sin(7.37 * k + row * 13.2) * Math.cos(k * 11.3 - row * 4.5);
-          // A broader tonal change across adjacent sheets follows the
-          // slope. Integer waves close at the seam of the lathe.
-          const angle = 2 * Math.PI * (x + pitch / 2) / w;
-          const sector = Math.cos(9 * angle + row * 0.11) * Math.sin(4 * angle - row * 0.34);
-          const tone = v + 0.84 * sector + 0.23 * Math.sin(row * 2.21);
-          g.fillStyle = tone > 0 ? 'rgba(255,243,219,0.15)' : 'rgba(97,64,41,0.12)';
-          g.globalAlpha = Math.min(1, Math.abs(tone));
-          g.fillRect(x, y, pitch, depth);
-          g.globalAlpha = 1;
-          g.fillStyle = '#78574229';
-          g.fillRect(x, y, 1.15, depth);
+      // Overlapping swaths on two scales. Repeat the first sample at
+      // the last meridian and feather the edges across adjacent passes.
+      const swath = (y, depth, frequency, strength) => {
+        const stripe = g.createLinearGradient(0, 0, w, 0);
+        const n = frequency * 4;
+        for (let i = 0; i <= n; i++) {
+          const a = (i % n) * 2 * Math.PI / n;
+          const k = Math.sin(a * frequency + y * 0.13) * 0.48 + Math.sin(y * 1.17) * 0.35 +
+            Math.cos(7 * a - y * 0.023) * 0.34 + Math.sin(13 * a + y * 0.006) * 0.4;
+          const rgb = k > 0 ? '255,243,219,' : '97,64,41,';
+          stripe.addColorStop(i / n, 'rgba(' + rgb + strength * Math.abs(k) + ')');
         }
-        const wash = g.createLinearGradient(0, y, 0, y + depth);
-        wash.addColorStop(0, '#ffefd514');
-        wash.addColorStop(0.22, '#ffefd500');
-        wash.addColorStop(0.84, '#78574200');
-        wash.addColorStop(1, '#78574229');
-        g.fillStyle = wash;
-        g.fillRect(0, y, w, depth);
-        g.fillStyle = '#78574224';
-        g.fillRect(0, y + depth - 1, w, 1);
+        g.fillStyle = stripe;
+        for (let j = -2; j <= 2; j++) {
+          g.globalAlpha = 1 - Math.abs(j) / 3;
+          g.fillRect(0, y + j * depth / 2, w, depth / 2);
+        }
+        g.globalAlpha = 1;
+      };
+      for (let y = 0; y <= h; y += 32) swath(y, 32, 19, 0.058);
+      for (let y = 0; y <= h; y += 8) swath(y, 8, 41, 0.06);
+      // Shallow overlaps pick up a little side light low on the dome.
+      for (let y = 16; y < h; y += 16) {
+        g.globalAlpha = 0.06 * y / h;
+        g.fillStyle = '#785742';
+        g.fillRect(0, y, w, 1.7);
+        g.fillStyle = '#ffefd5';
+        g.fillRect(0, y + 1.7, w, 1.3);
       }
-      grain(g, w, h, 27);
+      g.globalAlpha = 1;
+      grain(g, w, h, 30);
     });
     shell.wrapS = THREE.RepeatWrapping;
     shell.anisotropy = 8;
   }
-  return standard({ map: shell, bumpMap: shell, bumpScale: 0.012, roughness: 0.9 });
+  return standard({ map: shell, bumpMap: shell, bumpScale: 0.009, roughness: 0.86 });
 }
 /** Buff fluted fascia on the retaining walls and planter faces. */
 let flutes;

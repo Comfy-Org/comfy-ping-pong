@@ -3,16 +3,74 @@ import { curb } from './PlazaApproach.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { medianIsland } from './Median.js';
 
-// The westbound roadway gains two approach lanes at St Paul's. Its
-// outside edge follows the north sidewalk, offset from the way centre.
+// The eastbound carriageway follows the jointed kerb at Scope. Offsets
+// are from the mapped road centre to the outside of the 2.4 m walk.
+export const scopeAvenue = 1070277181;
+function flare(a, b, from, to) {
+  return Array.from({ length: 5 }, (_, i) => {
+    const t = i / 4;
+    return [a + (b - a) * t, from + (to - from) * t * t * (3 - 2 * t)];
+  });
+}
+const arenaEdge = [...flare(-90.68, -84.45, 5.425, 4.28), [-24.05, 4.60], ...flare(54.83, 60.93, 4.34, 5.425)];
+
+// The westbound roadway gains two approach lanes at St Paul's.
 // Use the same cross-section for the turn lanes, gutter and median.
 const start = 216, join = 170.78;
 export function brambletonSection(id, x) {
+  if (id === scopeAvenue) {
+    for (let i = 1; i < arenaEdge.length; i++) {
+      const [a, from] = arenaEdge[i - 1], [b, to] = arenaEdge[i];
+      if (x < a || x > b) continue;
+      const t = (x - a) / (b - a);
+      return [from + (to - from) * t, 5.425];
+    }
+    return [5.425, 5.425];
+  }
   if (id !== 1055331186 && (id !== 690929534 || x > start)) return null;
   const t = Math.min(1, Math.max(0, (start - x) / (start - join)));
   const mix = t * t * (3 - 2 * t);
   const north = 5.1 + 0.003 * (x - 100);
   return [3.75 + (north - 3.75) * mix, 3.75 + 3.35 * mix];
+}
+
+// Carry all three lanes along the arena without burying the edge
+// stripe under the sidewalk. The median continues on its old line.
+export function arenaRoad({ pts }, kerbs, asphalt, mass) {
+  const outer = [], inner = [];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const { point, length } = edgeFrame(a, b);
+    // Only the two short flares need intermediate samples.
+    const stations = i === 1 ? [a[0]] : [];
+    for (const [x] of arenaEdge) if (x > a[0] + 0.01 && x < b[0] - 0.01) stations.push(x);
+    for (const x of [...stations, b[0]]) {
+      const t = (x - a[0]) / (b[0] - a[0]);
+      const [south, north] = brambletonSection(scopeAvenue, x);
+      outer.push(point(t * length, -south));
+      if (x === a[0] || x === b[0]) inner.push(point(t * length, north));
+    }
+  }
+  asphalt.shape([...outer, ...inner.reverse()]);
+  kerbs.ribbon(outer, 0.58, false);
+  kerbs.ribbon(inner, 0.56, false);
+
+  // The service lane opens immediately beside the junction. Round
+  // the narrow splitter back into the drive, then flare the other
+  // bank into St Paul's before the pedestrian crossing.
+  const { point } = edgeFrame(pts.at(-1), pts.at(-2));
+  const nose = Array.from({ length: 13 }, (_, i) => {
+    const a = i * Math.PI / 12;
+    return point(7.48 - 1.08 * Math.sin(a), 6.125 - 0.7 * Math.cos(a));
+  });
+  asphalt.shape([point(5.28, 5.25), ...nose, point(5.28, 7.04)]);
+  curb([point(12.9, 5.53), ...nose, point(12.9, 6.64)], kerbs, mass);
+  const turn = Array.from({ length: 11 }, (_, i) => {
+    const a = i * Math.PI / 20;
+    return point(7.65 - 2.12 * Math.sin(a), 12.73 - 2.12 * Math.cos(a));
+  });
+  asphalt.shape([point(5.37, 10.42), ...turn]);
+  kerbs.ribbon(turn, 0.68, false);
 }
 
 // The four-lane portion of Monticello between the arena and Bute
@@ -69,6 +127,14 @@ function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
   ];
   kerbs.shape(apron(0));
   walks.shape(apron(0.22));
+  if (road.id !== westDrive) {
+    // Extend the brick into the wide landing below the northeast
+    // stairs. The mapped walk and the drive both cross it flush.
+    brick.shape([at(14, 1.7), at(14, 4.55), at(12.82, 13.26), at(5.89, 12.47),
+      at(5.49, 15.72), at(-6.25, 14.28), at(-8.86, 3.6), at(-8.86, 1.7)]);
+    walks.ribbon([at(5.54, 14.51), at(-4.88, 13.22)], 4.1, false);
+    walks.ribbon([at(-4.86, 13.22), at(-4.44, 9.13), at(-3.67, 6.11), at(-6.5, 4.77)], 3.24);
+  }
 }
 
 // At the terminal the short drive from Brambleton turns back towards

@@ -8,25 +8,37 @@ export function buttress(radius, seat, soffit, step) {
   // under the drum. The tilted joint cuts across both legs of the V.
   const sole = [0.08, 2.94, 5.19, 0, -0.95, 0, 0.32];
   const toe = [0.32, 2.94, 5.19, 0, -0.95, 0, 0.32];
-  const heel = [2.53, 1.14, 1.36, 0, -2.21, 0.68];
-  const neck = [2.57, 1.12, 1.36, 0, -2.25, 0.68];
-  const stone = [
-    casting([sole, toe, [1.39, 1.99, 2.96, 0, -1.68, 0.18, 0.4], heel],
-      0.1, [0.6, 0.93, 1, 0.96]),
-  ];
+  const heel = [2.53, 1.14, 1.36, 0, -2.21, 0.86];
+  const neck = [2.57, 1.12, 1.36, 0, -2.25, 0.86];
+  const stone = [casting([sole, toe], 0.1, [0.6, 0.91])];
   const joints = [
     casting([[0, 2.81, 5.07, 0, -0.95, 0, 0.31], sole], 0.09),
     casting([heel, neck], 0.1),
   ];
 
-  const offset = seat * Math.sin(step / 4);
-  const lean = seat * Math.cos(step / 4) - radius;
+  // The broad ramp between the two cheeks ends just below the pin.
+  // Set its back in from the heels to expose the two sloping returns.
+  stone.push(casting([[0.31, 1.74, 4.42, 0, -0.57], [2.5, 0.84, 0.96, 0, -2.09, 0.86]],
+    0.045, [0.84, 1]));
   for (const side of [-1, 1]) {
-    // Straight arrises from the shared pin to the wide bearing. Loft
-    // between oblique and horizontal cuts with no elbow halfway up.
+    const foot = [0.31, 0.76, 4.89, side * 1.08, -0.96, 0, 0.13];
+    const shoulder = [heel[0], 0.58, heel[2], side * 0.28, heel[4], heel[5], 0.045];
+    stone.push(casting([foot, shoulder], 0.08, [0.98, 0.92]));
+
+    // Fan each blade from the inclined joint. Rotate only its wide
+    // head so its outer arris sits tangent to the annular bearing.
     const root = [neck[0], neck[1] / 2, neck[2], side * neck[1] / 4, neck[4], neck[5], 0.06];
-    const head = [soffit, 3.48, 1.86, side * offset, lean, 0, 0.21];
-    stone.push(casting([root, head], 0.1, [0.95, 0.89]));
+    const angle = side * step / 4, s = Math.sin(angle), c = Math.cos(angle);
+    const head = [soffit + 0.06, 3.26, 1.58, seat * s, seat * c - radius, 0, 0.085];
+    const blade = casting([root, head], 0.1, [0.97, 0.82]);
+    const p = blade.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      if (p.getY(i) < soffit) continue;
+      const x = p.getX(i) - head[3], z = p.getZ(i) - head[4];
+      p.setXYZ(i, head[3] + x * c + z * s, head[0], head[4] + z * c - x * s);
+    }
+    blade.computeVertexNormals();
+    stone.push(blade);
   }
   return { stone, joints };
 }
@@ -34,8 +46,8 @@ export function buttress(radius, seat, soffit, step) {
 // A complete curved unit with a projecting drip, a battered face and
 // returns into the joint. Bend a straight extrusion around the drum.
 export function rimPanel(radius, soffit, span) {
-  const outline = [[1.66, 0], [2.14, 0], [2.62, 0.21], [3.11, 1.4],
-    [3.11, 1.45], [2.81, 1.45], [1.66, 0.68]];
+  const outline = [[0.3, 0], [1.94, 0], [1.94, 0.17], [2.17, 0.2],
+    [3.19, 1.41], [3.19, 1.46], [2.9, 1.46], [1.82, 0.64], [0.3, 0.64]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (radius + 2.5) * span - 0.034;
   const g = new THREE.ExtrudeGeometry(face, { depth: length, steps: 6, bevelEnabled: false });
@@ -47,7 +59,7 @@ export function rimPanel(radius, soffit, span) {
     const a = -u / (radius + 2.5);
     position.setXYZ(i, r * Math.sin(a), soffit + y, r * Math.cos(a));
     uv.setXY(i, y / 3, u / 8);
-    const value = (Math.abs(u) > length / 2 - 0.01 ? 0.94 : 1) * (y < 0.2 ? 0.61 : 1);
+    const value = (Math.abs(u) > length / 2 - 0.01 ? 0.94 : 1) * (y < 0.2 ? 0.61 : 0.94);
     tone.push(value, value, value);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3));

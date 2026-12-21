@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DOME_COURSES, domeSkin } from '../materials.js';
+import { domeSkin } from '../materials.js';
 import { Parts } from './parts.js';
 
 // Use the section rise in Segal & Adriaenssens (2013), Table 2.
@@ -7,48 +7,53 @@ import { Parts } from './parts.js';
 const RISE = 29.7 - 12.6;
 const VENT = 5.86;
 
+// Revolve a spherical cap between two radii. Distribute the coating
+// uniformly along the slope, with a single continuous normal at the seam.
+function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
+  const rho = (radius * radius + rise * rise) / (2 * rise);
+  const centre = rim + rise - rho;
+  const foot = Math.asin(radius / rho), head = Math.asin(opening / rho);
+  const profile = skirt.map(([r, y]) => new THREE.Vector2(r, y));
+  for (let i = 0; i <= rows; i++) {
+    const a = foot + (head - foot) * (i / rows);
+    profile.push(new THREE.Vector2(rho * Math.sin(a), centre + rho * Math.cos(a)));
+  }
+  const g = new THREE.LatheGeometry(profile, sides);
+  const { uv, normal, position } = g.attributes;
+  for (let i = 0; i < uv.count; i++) {
+    const row = i % profile.length;
+    const t = Math.max(0, row - skirt.length) / rows;
+    if (opening) uv.setY(i, t);
+    else {
+      // Only a small patch of the coating fits on the raised vent lid.
+      uv.setXY(i, 0.5 + position.getX(i) / 116, 0.19 + position.getZ(i) / 58);
+    }
+    if (row < skirt.length) continue;
+    normal.setXYZ(i, position.getX(i) / rho, (profile[row].y - centre) / rho, position.getZ(i) / rho);
+  }
+  return { geometry: g, top: profile.at(-1).y };
+}
+
 export function arenaDome(cx, cz, radius, rim, { sweep, trim, shade, edges }) {
   const shell = new Parts();
-  const rho = (radius * radius + RISE * RISE) / (2 * RISE);
-  const foot = Math.asin(radius / rho), head = Math.asin(VENT / rho);
-  const centre = rim + RISE - rho;
-  const at = (t, lift = 0) => {
-    const a = foot + (head - foot) * t;
-    return new THREE.Vector2((rho + lift) * Math.sin(a), centre + (rho + lift) * Math.cos(a));
-  };
+  // Turn the continuous skin down into the recessed perimeter gutter.
+  const dome = cap(radius, RISE, rim, VENT, 64, 288, [
+    [radius + 0.46, rim - 0.04], [radius + 0.27, rim], [radius + 0.09, rim + 0.005],
+  ]);
+  shell.add(dome.geometry, cx, 0, cz);
 
-  // A short rolled lap leads into each course. Use distance up the
-  // arc for V, independent of how closely the profile is sampled.
-  const profile = [at(0)], v = [0];
-  for (let i = 0; i < DOME_COURSES; i++) {
-    for (const [s, lift] of [[0.08, 0.006], [0.24, 0.003], [1, 0]]) {
-      const t = (i + s) / DOME_COURSES;
-      profile.push(at(t, lift));
-      v.push(t);
-    }
-  }
-  const skin = new THREE.LatheGeometry(profile, 192);
-  const uv = skin.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setY(i, v[i % v.length]);
-  shell.add(skin, cx, 0, cz);
-
-  // A continuous dark air gap under the shallow cap. The foot of
-  // the flashing is seated on the slope, not on a horizontal disc.
-  const curb = at(1).y;
+  // The crown is a smaller lens floating above a recessed vent. Seat
+  // the flashing on the slope and carry the eave past the louvres.
+  const curb = dome.top;
   sweep(trim, [[6.72, curb - 0.09], [6.68, curb], [6.03, curb + 0.12],
     [5.74, curb + 0.12], [5.74, curb + 0.81]], 96);
   for (let i = 0; i < 48; i++) {
     const a = i * Math.PI / 24;
     trim.box(0.105, 0.68, 0.52, cx + Math.sin(a) * 5.98, curb + 0.12, cz + Math.cos(a) * 5.98, a);
   }
-  sweep(shade, [[5.72, curb + 0.79], [6.46, curb + 0.72], [6.46, curb + 0.8]], 96);
-  sweep(edges, [[6.44, curb + 0.79], [6.55, curb + 0.82], [6.55, curb + 0.91], [6.42, curb + 0.92]], 96);
-  const coverRise = 1.21;
-  const lid = new THREE.LatheGeometry([[6.54, 0.9], [6.32, 0.98], [5.28, 1.05],
-    [3.41, 1.15], [0, coverRise]].map(([r, h]) => new THREE.Vector2(r, curb + h)), 96);
-  // Only the upper few courses fit on the cover.
-  const capUV = lid.attributes.uv;
-  for (let i = 0; i < capUV.count; i++) capUV.setY(i, 0.875 + capUV.getY(i) * 0.125);
-  shell.add(lid, cx, 0, cz);
-  return { mesh: shell.mesh(domeSkin(), 'Scope shell'), top: curb + coverRise };
+  sweep(shade, [[5.72, curb + 0.79], [6.46, curb + 0.69], [6.46, curb + 0.8]], 96);
+  sweep(edges, [[6.44, curb + 0.69], [6.55, curb + 0.72], [6.55, curb + 0.81], [6.42, curb + 0.82]], 96);
+  const lid = cap(6.51, 1.09, curb + 0.8, 0, 12, 96);
+  shell.add(lid.geometry, cx, 0, cz);
+  return { mesh: shell.mesh(domeSkin(), 'Scope shell'), top: lid.top };
 }

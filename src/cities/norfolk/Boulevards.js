@@ -92,7 +92,7 @@ function mark(seg, junctions, white, yellow) {
         if (j === count || closed || junctions.some((r) => near(r, x, z, dash && saintPaulsCuts.has(r.road.id) ? 3.4 : 1))) {
           if (open !== null) {
             const points = [edge(open)];
-            if (arena || taper || gaining || boulevard || starke) {
+            if (arena || taper || approach || boulevard || starke) {
               for (let d = open + 2; d < s; d += 2) points.push(edge(d));
             }
             points.push([x, z]);
