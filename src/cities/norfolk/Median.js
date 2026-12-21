@@ -54,6 +54,12 @@ function ease(z, a, b) {
 export function boulevardSection(road, z) {
   const half = road.width / 2;
   switch (road.id) {
+    // The northbound outside lane tapers at the Bute crossing.
+    // Carry both the stripe and the asphalt inside the apartment walk.
+    case 1062816105: {
+      const setback = (1.43 - 0.74 * ease(z, 16, 48)) * ease(z, 0.8, 13) * (1 - ease(z, 61.75, 64.96));
+      return [half - setback, half];
+    }
     // Southbound Monticello passes within 2.8 m of the Assembly
     // frontage. Narrow the outside of the lane to leave a through-walk.
     case 794634701: {

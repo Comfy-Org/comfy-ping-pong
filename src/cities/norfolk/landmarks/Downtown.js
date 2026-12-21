@@ -2,6 +2,7 @@ import { addFreemason } from './Freemason.js';
 import { collegeHall, gronerHouse } from './CollegePlace.js';
 import { assembly } from './Assembly.js';
 import { andrews, studentCenter } from './College.js';
+import { stPaulsApartments } from './StPaulsApartments.js';
 import { stPaulsCourt } from './StPauls.js';
 import { transitCenter, transitPavilion } from './TransitCenter.js';
 import { northGarage } from './MacArthur.js';
@@ -10,25 +11,19 @@ import { around, balcony, brickBlock, face, storefront, windowBay } from './Stre
 
 const { masonry, lintel, cornice, slate, precast, recess, patina } = FRONTAGE;
 
-// Bute and Wood. Keep the setbacks of the individual apartment wings.
-// The long side on St. Paul's has its own projecting stacks of bays.
+// Apartment blocks farther east along Bute and Wood.
 const apartments = new Map([
-  // OSM way, floors, brick tone, shared wall indices
-  [893883325, [3, 1, []]],
-  [893883326, [4, 0, []]],
-  [893883327, [3, 2, [17]]],
-  [893883328, [3, 0, [1]]],
-  [893883329, [4, 1, [3, 7]]],
-  [893883333, [3, 1, []]],
-  [893883334, [3, 0, []]],
-  [1390753082, [4, 3, []]],
+  // OSM way, floors, brick tone
+  [893883325, [3, 1]],
+  [893883333, [3, 1]],
+  [893883334, [3, 0]],
+  [1390753082, [4, 3]],
 ]);
 
-function apartmentWing(mass, bricks, { ring }, [floors, tint, shared]) {
+function apartmentWing(mass, bricks, { ring }, [floors, tint]) {
   const pitch = 3.37, top = floors * pitch + 0.83;
   brickBlock(mass, bricks, ring, top, masonry[tint]);
   around(mass, ring, (f, i) => {
-    if (shared.includes(i)) return;
     const { length: w, band } = f;
     band(0, w, top - 0.29, top + 0.07, 0.36, lintel, -0.24);
     if (w < 2.5) return;
@@ -177,7 +172,7 @@ function freemasonHouses(mass, bricks, { ring, id }, [rear, entrances, depth, to
   }
 }
 
-export function addDowntown(mass, b, bricks, glass) {
+export function addDowntown(mass, b, bricks, glass, decks) {
   if (b.id === 407403299) addFreemason(mass, bricks, b);
   else if (b.id === 407401707) assembly(mass, bricks, b, glass);
   else if (b.id === 407401743) gronerHouse(mass, bricks, b);
@@ -188,6 +183,7 @@ export function addDowntown(mass, b, bricks, glass) {
   else if (b.id === 624555760) transitCenter(mass, b);
   else if (b.id === 624555761) transitPavilion(mass, b);
   else if ([407402136, 407402128, 407402105].includes(b.id)) stPaulsCourt(mass, bricks, b);
+  else if (b.id >= 893883326 && b.id <= 893883329) stPaulsApartments(mass, bricks, glass, b, decks);
   else if (apartments.has(b.id)) apartmentWing(mass, bricks, b, apartments.get(b.id));
   else if (houses.has(b.id)) freemasonHouses(mass, bricks, b, houses.get(b.id));
   else if (shops.has(b.id)) cornerShops(mass, bricks, b, shops.get(b.id));

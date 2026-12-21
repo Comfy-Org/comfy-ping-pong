@@ -63,6 +63,10 @@ function heightOf(b, area) {
   // Architectural heights include the glazed crowns and mechanical floors.
   if (b.id === 833942976) return 91; // 440 Monticello, Skyscraper Center
   if (b.id === 408722029) return 49.5; // 500 Boush, SKYDB
+  // St Paul's Apartment Homes. Three residential levels behind
+  // the low clubhouse on the clipped corner at Wood Street.
+  if (b.id === 893883329) return 6.92;
+  if (b.id >= 893883326 && b.id <= 893883328) return 10.66;
   if (b.id === 407402140) return 12.48; // Old Norfolk Academy ridge
   if (b.id === 407402081) return 31.2; // Rotunda, including the added penthouse
   if (b.h > 0) return b.h;

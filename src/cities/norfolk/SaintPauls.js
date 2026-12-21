@@ -29,12 +29,56 @@ function exhibitionWalk(bank, { brick, walks, grass }, kerbs, mass) {
     point(mid - 3.55, 5.28), point(mid - 3.55, 2.1)]);
 }
 
+// The apartment walk bends around both ends of the block. The
+// northbound gutter follows the tapered lane through to Wood Street.
+// Leave the two diagonal crossings and the clubhouse ramp at grade.
+function apartmentWalk(bank, { brick, walks, grass }, kerbs, mass) {
+  const run = bank.filter(at => {
+    const [, z] = at(0.15);
+    return z > 20 && z < 59;
+  });
+  curb(run.map(at => at(0.15)), kerbs, mass);
+  walks.shape([...run.map(at => at(0.29)), ...run.map(at => at(2.15)).reverse()]);
+
+  // South edge of Bute and north edge of Wood. Roll the kerb back
+  // from the narrow part of the sidewalk beside the eastern porches.
+  const bute = [[164.5, -3.14], [189.2, -19.0], [201.4, -26.99], [209.96, -31.65],
+    [215.38, -34.59], [223.8, -38.44], [230.4, -40.49], [240.2, -43.26], [253.4, -47.0]];
+  const wood = [[213.6, 67.4], [227.4, 55.2], [238.55, 45.71], [246.99, 39.45],
+    [253.08, 36.13], [258.76, 33.35], [264.8, 31.18]];
+  for (const edge of [bute, wood]) {
+    curb(edge, kerbs, mass);
+    const sign = edge === bute ? 1 : -1;
+    walks.shape([...edge.map(([x, z]) => [x, z + sign * 0.16]),
+      ...edge.map(([x, z]) => [x, z + sign * 2.68]).reverse()]);
+  }
+
+  // Brick aprons under the walks, with open lawn strips between the
+  // walls and the road. The existing paths cut through to every door.
+  brick.shape([...bute, [259, -29], [214, 6], [175, 25], [166, 18], [159.3, 3]]);
+  brick.shape([[166.6, 13], [181.7, 8.9], [211, 47], [253, 18], [265, 31.6],
+    ...wood.slice().reverse(), [204, 71.93], [198, 65.1]]);
+  grass.shape([[163.1, 0.4], [180.9, -11.1], [189, -15.35], [195.1, -17.25],
+    [210, -26.8], [225.1, -36.2], [237, -39.4], [240.3, -38.8],
+    [240.1, -32.1], [225, -17], [197.2, -1.1], [190.6, 4.9], [185, 12.6],
+    [171.05, 15.35], [169.9, 12.1], [167.9, 10.1]]);
+  grass.shape([[169.3, 15.24], [172.2, 12.7], [205, 52], [201.92, 64.18],
+    [200.28, 63.36], [169.92, 19.31]]);
+  grass.shape([[205.28, 56.7], [219, 45], [249, 24.8], [257, 28.6],
+    [242.57, 38.6], [221.2, 55.4], [208.9, 65.08], [205.63, 65.71]]);
+  walks.ribbon([[183.34, 40.45], [187.1, 37.8]], 2.26, false);
+  walks.ribbon([[170.99, 22.89], [174.75, 20.24]], 2.26, false);
+  walks.shape([[199.53, 67.53], [200.9, 63.9], [201.18, 55.28], [206.7, 56.29],
+    [205.35, 64.7], [206.21, 68.34]]);
+}
+
 export function boulevardIslands(roads, avenues, kerbs, mass) {
   const { grass } = avenues;
   const west = [], east = [];
   for (const road of roads) {
     if (road.name !== 'Saint Pauls Boulevard' || !road.oneWay) continue;
     const { left, right, sign } = carriagewayEdges(road);
+    if (road.id === 1062816105) apartmentWalk(right, avenues, kerbs, mass);
     if (road.id === 47973225) exhibitionWalk(right, avenues, kerbs, mass);
     const bank = sign > 0 ? west : east;
     for (const at of left) bank.push(at(0.17));

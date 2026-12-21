@@ -362,6 +362,7 @@ export class Ground {
   _buildings(shadows, mass) {
     const granby = new Granby(mass);
     const streetBrick = new Parts();
+    const apartmentRoofs = new Parts();
     const towerPanes = new Massing();
     const brambleton = new Brambleton(mass);
     const pick = (list, id) => list[(Math.imul(id, 2654435761) >>> 0) % list.length];
@@ -386,7 +387,8 @@ export class Ground {
         continue;
       }
       const street = addBoush(mass, b, streetBrick, towerPanes) || addMonticello(mass, b, streetBrick, towerPanes) ||
-        addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick, towerPanes) || addGranbyApproach(granby, b) ||
+        addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick, towerPanes, apartmentRoofs) ||
+        addGranbyApproach(granby, b) ||
         granbyCorners(granby, b, towerPanes) || southRow(granby, b, towerPanes) ||
         addGranbyRow(granby, b) || addAutoRow(granby, b, towerPanes) ||
         addEastBrambleton(mass, b, streetBrick) || addBoulevard(mass, b, streetBrick);
@@ -436,6 +438,11 @@ export class Ground {
         addFrontage(mass, b, granby, 25);
         greenFront(granby, streetBrick, b);
       } else if (nearby) addFrontage(mass, b, granby);
+    }
+    if (!apartmentRoofs.empty) {
+      const decks = apartmentRoofs.mesh(surface.roofDeck(), 'St Pauls apartment roofs');
+      decks.position.y = STREET;
+      this.group.add(decks);
     }
     if (!streetBrick.empty) {
       const brick = streetBrick.mesh(surface.streetBrick(), 'Downtown street masonry');
