@@ -1,26 +1,8 @@
 import { james, metro } from './GranbyFreemason.js';
 import { FRONTAGE } from '../materials.js';
-import { around, brickBlock, brickFace, face, shopWindows, windowBay } from './StreetFront.js';
+import { around, brickBlock, brickFace, canopy, face, lights, shopWindows, windowBay } from './StreetFront.js';
 
-const { bronze, lintel, precast, cornice, slate, silver, tires, masonry, roofs, officeGlass, windows, sky } = FRONTAGE;
-
-// A run of glazing in the same reflective batch as the downtown towers.
-// The narrow frames stay on the backing plane between the individual lights.
-function lights(glass, f, left, right, bottom, top, panes, frame, seed = 0) {
-  const step = (right - left) / panes;
-  f.panel(left, right, bottom, top, frame, 0.049);
-  for (let j = 0; j < panes; j++) {
-    const a = left + step * j;
-    const tint = officeGlass[(j + seed) % 4];
-    glass.panel(f.point(a + 0.038), f.point(a + step - 0.038), bottom + 0.07, top - 0.07,
-      windows[seed % 3], 0.068, (j + seed) % 7 ? tint : sky);
-  }
-}
-
-function canopy(mass, f, l, r, low, high, depth, tone) {
-  f.band(l, r, low - 0.19, low, depth, tone, depth - 0.1);
-  mass.loft(f.rect(l, r, depth, 0), f.rect(l, r, 0.14, 0), low, high, tone, { cap: true, soffit: true });
-}
+const { bronze, lintel, precast, cornice, slate, silver, tires, masonry, roofs, windows, sky } = FRONTAGE;
 
 // The long view down the Scope steps ends on the short east wing
 // across Monticello. A white stair tower divides the steel sashes.

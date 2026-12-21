@@ -2,7 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { edge, edgeFrame } from './Frontage.js';
 import { brickPanel } from './parts.js';
 
-const { lintel, cornice, windows, sky, recess, slate, shop, silver, roofs } = FRONTAGE;
+const { lintel, cornice, officeGlass, windows, sky, recess, slate, shop, silver, roofs } = FRONTAGE;
 
 // Distances along a mapped face and out towards the walk. At grade
 // the deepest reveal stays inside the walker's clearance from the wall.
@@ -31,6 +31,24 @@ export function brickFace(bricks, a, b, top, tone, base = 0, bond) {
   if (w < 2.5 && !bond) return;
   const [x, z] = point(w / 2, 0.017);
   bricks.add(brickPanel(w, top - base, tone, bond), x, (base + top) / 2, z, Math.atan2(b[1] - a[1], a[0] - b[0]));
+}
+
+// A run of glazing in the same reflective batch as the downtown towers.
+// The narrow frames stay on the backing plane between the individual lights.
+export function lights(glass, f, left, right, bottom, top, panes, frame, seed = 0) {
+  const step = (right - left) / panes;
+  f.panel(left, right, bottom, top, frame, 0.049);
+  for (let j = 0; j < panes; j++) {
+    const a = left + step * j;
+    const tint = officeGlass[(j + seed) % 4];
+    glass.panel(f.point(a + 0.038), f.point(a + step - 0.038), bottom + 0.07, top - 0.07,
+      windows[seed % 3], 0.068, (j + seed) % 7 ? tint : sky);
+  }
+}
+
+export function canopy(mass, f, l, r, low, high, depth, tone) {
+  f.band(l, r, low - 0.19, low, depth, tone, depth - 0.1);
+  mass.loft(f.rect(l, r, depth, 0), f.rect(l, r, 0.14, 0), low, high, tone, { cap: true, soffit: true });
 }
 
 // A narrow painted surround, upper sash and recessed reflective panes.

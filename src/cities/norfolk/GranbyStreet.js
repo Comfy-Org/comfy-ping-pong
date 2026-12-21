@@ -23,6 +23,38 @@ function campusWalk({ brick, walks, grass }) {
 }
 
 export const collegeLaneId = 625191259;
+export const madisonId = 408624602;
+
+const curve = (a, b, c) => Array.from({ length: 9 }, (_, i) => {
+  const t = i / 8;
+  return a.map((v, k) => (1 - t) ** 2 * v + 2 * (1 - t) * t * b[k] + t * t * c[k]);
+});
+
+// Madison Mews pinches twice against the garage. Round the dogleg
+// below the stair tower and open the east kerb at the loading court.
+// Meet the College Place return at its first tangent on the south.
+export function madisonMews({ pts }, { brick, walks }, kerbs, asphalt, mass) {
+  const [x, z] = pts[0], [mx, mz] = pts.at(-1);
+  const west = [[x - 3.75, z], [-234.64, 285], [-234.1, 295], [-234, 307.86],
+    ...curve([-234.12, 309], [-238.1, 317.62], [-238.1, 321.4]),
+    [-237.24, 365.7], [-238.4, 372], [mx - 3.75, mz]];
+  const east = [[x + 3.75, z], [-227.14, 304],
+    ...curve([-227.14, 307.33], [-227.14, 310.4], [-228.95, 313.2]),
+    ...curve([-228.95, 313.2], [-231.28, 317], [-227.14, 317.93]).slice(1)];
+  const shop = [...curve([-227.72, 323.94], [-231.54, 323.93], [-231.54, 327.6]),
+    [-231.41, 345.67], ...curve([-231.41, 345.67], [-231.41, 348.57], [-228.51, 348.57]).slice(1)];
+  const south = [...curve([-228.37, 362.35], [-231.2, 362.35], [-231.2, 365.12]),
+    [mx + 3.75, mz - 5], [mx + 3.75, mz]];
+  const bank = [...east, ...shop, [-223.44, 348.57], [-223.44, 362.35], ...south];
+  asphalt.shape([...west, ...bank.reverse()]);
+  kerbs.ribbon(west, 0.6, false);
+  kerbs.ribbon(east, 0.62, false);
+  curb(shop, kerbs, mass);
+  curb(south.slice(0, -1), kerbs, mass);
+  brick.shape([[-232, 325], [-229, 325], [-229, 347.7], [-217.8, 347.7],
+    [-217.8, 363.5], [-223.4, 363.5], [-223.8, 386.5], [-232, 378]]);
+  walks.ribbon([[-225.32, 363.23], [-225.31, 381.2]], 2.16, false);
+}
 
 // The six-metre service road overlaps the projecting wing at 112.
 // Ease down to one lane beside the green and flare out on College Place.
@@ -30,10 +62,6 @@ export const collegeLaneId = 625191259;
 export function collegeLane(roads, { brick, walks }, kerbs, asphalt, mass) {
   const { pts } = roads.find(r => r.id === collegeLaneId);
   const [x, z] = pts[0], [mx, mz] = pts.at(-1);
-  const curve = (a, b, c) => Array.from({ length: 9 }, (_, i) => {
-    const t = i / 8;
-    return a.map((v, k) => (1 - t) ** 2 * v + 2 * (1 - t) * t * b[k] + t * t * c[k]);
-  });
   const west = [
     ...curve([mx - 0.7, mz + 2], [-230, 384], [-230, 390]),
     ...curve([-230, 397], [-230, 399.4], [-228.74, 401.46]),
@@ -174,6 +202,7 @@ function artsWalks(roads, { brick }, kerbs, asphalt, edge) {
 
 export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
   campusWalk(avenues);
+  madisonMews(roads.find(r => r.id === madisonId), avenues, kerbs, asphalt, mass);
   collegeLane(roads, avenues, kerbs, asphalt, mass);
   hotelLane(roads, avenues, kerbs, asphalt, mass);
   charlotteCorners(avenues, kerbs, asphalt, mass);
