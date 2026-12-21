@@ -3,7 +3,7 @@ import { plazaJunction, crossesFork } from './PlazaApproach.js';
 import { CIRCLE } from './MacArthurGreen.js';
 import { boulevardSection } from './Median.js';
 import { arenaHalfWidth, brambletonSection } from './BrambletonStreet.js';
-import { flare } from './BoushStreet.js';
+import { flare, wainwrightLoop } from './BoushStreet.js';
 import { Flat } from './geometry.js';
 import { WALK } from './frame.js';
 import { within } from './plan.js';
@@ -269,7 +269,7 @@ export function boulevards(plan, plaza) {
     const { road, length, at, travelled, x, z } = seg;
     if (Math.abs(x) > 465 || Math.abs(z) > 475) continue;
     // Short stripes flank the actual parking aisles, clipped to mapped lots.
-    if (road.service === 'parking_aisle' && length > 18) {
+    if (road.service === 'parking_aisle' && road.id !== wainwrightLoop && length > 18) {
       for (const side of [-1, 1]) for (let t = 4; t < length - 4; t += 2.8) {
         const a = at(t, side * 3.15), b = at(t, side * 7.9);
         const lot = lots.find((l) => within(l.ring, ...a, l.holes) && within(l.ring, ...b, l.holes));

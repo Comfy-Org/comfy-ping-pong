@@ -4,6 +4,7 @@ import { taylorWhittle, westOffices } from './WestFreemason.js';
 import { abbey, abbeyNeighbor } from './FreemasonAbbey.js';
 import { curtain, lawBuilding, schoolWing, yorkOffices } from './BoushGateway.js';
 import { FRONTAGE } from '../materials.js';
+import { wainwright } from './Wainwright.js';
 import { yorkGarage } from './YorkGarage.js';
 import { edgeApartments } from './EdgeApartments.js';
 import { face, around, brickFace, brickBlock, windowBay, storefront, balcony } from './StreetFront.js';
@@ -93,51 +94,6 @@ function yorkApartments(mass, bricks, { ring, top }) {
   const roof = face(mass, ring[2], ring[3]);
   roof.band(4, 14, top, top + 1.82, -5, roofs[0], -11);
   roof.band(3.8, 14.2, top + 1.82, top + 2, -4.8, slate, -11.2);
-}
-
-// Carry the piers through the Wainwright's stone attic.
-function wainwright(mass, bricks, { ring, top }) {
-  const tone = masonry[3];
-  const base = 5.1, floor = (top - base - 1.15) / 8;
-  brickBlock(mass, bricks, ring, top, tone);
-  around(mass, ring, (f, i) => {
-    const { length: w, panel, band } = f;
-    if (w < 2) return;
-    band(0, w, 0, 0.74, 0.18, cornice);
-    band(0, w, base - 0.52, base, 0.45, lintel);
-    band(0, w, top - floor - 1.08, top - floor - 0.78, 0.35, lintel);
-    band(0, w, top - 1.14, top - 0.64, 0.32, cornice);
-    band(-0.26, w + 0.26, top - 0.64, top - 0.38, 0.65, lintel);
-    band(0, w, top, top + 0.33, 0.38, lintel, -0.39);
-    const n = Math.max(1, Math.round(w / 3.45)), pitch = (w - 0.75) / n;
-    for (let j = 0; j < n; j++) {
-      const x = 0.375 + (j + 0.5) * pitch;
-      if (j === Math.floor(n / 2) && (i === 10 || i === 11)) {
-        storefront(f, x, pitch - 0.34, true, slate);
-      } else windowBay(f, x, pitch - 0.92, 0.96, 3.08, j);
-      const l = x - pitch / 2;
-      const raised = j % 3 === 0 || j === n - 1;
-      const h = raised ? top + 1.32 : top - 1.15;
-      band(l - 0.23, l + 0.23, base, h, 0.49, precast, -0.27);
-      if (raised) {
-        band(l - 0.39, l + 0.39, h - 1.3, h, 0.56, lintel, -0.3);
-        mass.loft(f.rect(l - 0.4, l + 0.4, 0.6, -0.34), f.rect(l - 0.08, l + 0.08, 0.27, 0.04),
-          h, h + 0.79, cornice, { cap: true });
-      }
-      for (let k = 0; k < 8; k++) {
-        const y = base + k * floor;
-        windowBay(f, x, pitch - 1.12, y + 0.54, 2.28, j + 11 * k);
-        panel(l + 0.35, l + pitch - 0.35, y + 2.82, y + 3.09, lintel, 0.12);
-      }
-    }
-  });
-  const f = face(mass, ring[10], ring[11]);
-  const attic = f.rect(9, 23, -3.1, -10.9);
-  mass.block(attic, { base: top, top: top + 2.75, tone, roof: roofs[1] });
-  around(mass, attic, ({ length, band, panel }) => {
-    panel(1.2, length - 1.2, top + 0.5, top + 2.13, slate, 0.05, windows[1]);
-    band(-0.08, length + 0.08, top + 2.62, top + 3, 0.29, lintel, -0.28);
-  });
 }
 
 // Small commercial fronts opposite Epworth and at Bute.
@@ -258,7 +214,7 @@ export function addBoush(mass, b, bricks, glass) {
     case 408624605: condominiums(mass, bricks, b, glass); break;
     case 408624623: edgeApartments(mass, bricks, b); break;
     case 408624616: boushLofts(mass, bricks, glass, b); break;
-    case 407403020: wainwright(mass, bricks, b); break;
+    case 407403020: wainwright(mass, bricks, glass, b); break;
     case 408722027: yorkApartments(mass, bricks, b); break;
     case 335844961: yorkGarage(mass, bricks, b); break;
     case 407401868: freemasonHarbour(mass, bricks, b); break;

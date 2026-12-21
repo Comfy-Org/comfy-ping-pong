@@ -1,4 +1,5 @@
-import { MEWS } from './plan.js';
+import { edgeFrame } from './landmarks/Frontage.js';
+import { building, MEWS } from './plan.js';
 import { curb as roundedCurb } from './PlazaApproach.js';
 import { FRONTAGE } from './materials.js';
 import { medianIsland, medianSection, carriagewayEdges } from './Median.js';
@@ -77,6 +78,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass) {
   }
   yorkBend(roads, { brick, grass, kerbs, asphalt, mass });
   exchangeGround(roads, { brick, grass, walks, kerbs, asphalt, mass });
+  wainwrightCourt(roads, avenues, kerbs, asphalt, mass);
   harbourCourt(avenues, kerbs, asphalt);
   greensCourt(avenues, kerbs, asphalt, mass);
   mewsApproach(roads, avenues, kerbs, asphalt, mass);
@@ -385,4 +387,74 @@ function exchangeGround(roads, { brick, grass, walks, kerbs, asphalt, mass }) {
   rim(400685088, 'right', -274, -255);
   rim(20597704, 'right', -258, -234);
   rim(20597704, 'left', -255, -239);
+}
+
+// The two legs are only twelve metres apart. One shared row of
+// spaces fits inside the loop, with a planted nose at each turn.
+export const wainwrightLoop = 400685145;
+
+function wainwrightCourt(roads, { grass, walks, brick, stalls }, kerbs, asphalt, mass) {
+  const curve = (a, b, c) => Array.from({ length: 11 }, (_, j) => {
+    const t = j / 10;
+    return a.map((v, i) => (1 - t) ** 2 * v + 2 * t * (1 - t) * b[i] + t * t * c[i]);
+  });
+  const loop = roads.find(r => r.id === wainwrightLoop);
+  const { point: p, length } = edgeFrame(loop.pts[1], loop.pts[2]);
+  const left = loop.width / 2, right = length - left;
+  const row = i => 6.15 + 2.62 * i;
+  for (let i = 0; i <= 5; i++) stalls.ribbon([p(left, row(i)), p(right, row(i))], 0.12, false);
+  for (const [z, dir] of [[row(0), -1], [row(5), 1]]) {
+    const at = (x, t) => p(x, z + dir * t);
+    const turn = (x, sign) => curve(at(x, 0), at(x, 2.88), at(x + sign * 2.88, 2.88));
+    const nose = [...turn(left, 1), ...turn(right, -1).reverse()];
+    grass.shape(nose);
+    roundedCurb([...nose, nose[0]], kerbs, mass);
+    asphalt.shape([at(left, 3.53), ...nose, at(right, 3.53)]);
+  }
+
+  // The lobby canopy faces the inside corner of the parking court.
+  // Carry the walk around the shallow angle between the wings.
+  brick.shape([[-382, 199], [-382, 185], [-362, 175], [-363, 180], [-374, 191], [-377, 199]]);
+  walks.ribbon([[-379.6, 199.2], [-379.6, 187.43], [-362, 178.6], [-360.4, 176],
+    [-360.6, 168.68], [-345.57, 161.22], [-352.8, 146.36]], 2.14);
+  walks.shape([[-374.8, 182.6], [-366.5, 178.6], [-365.9, 183.8], [-373, 187.53]]);
+  const garden = [...curve([-345.1, 170.5], [-345.1, 173], [-347.7, 173]),
+    [-357.1, 173], [-357.1, 169.4], [-345.1, 163.48]];
+  grass.shape(garden);
+  roundedCurb(garden, kerbs, mass);
+  // The Bute arcade and the filled arches around the Duke corner.
+  brick.shape([[-401.4, 168.4], [-354.1, 144.1], [-351.2, 149.4],
+    [-392.7, 170.8], [-393.4, 200.2], [-399.1, 200.2]]);
+  const { ring } = building(407403020);
+  const { point: bute } = edgeFrame(ring[10], ring[11]);
+  brick.shape([bute(0, 0), bute(0, 7.36), bute(47, 7.48), bute(47, 0)]);
+  roundedCurb([bute(2, 7.36), bute(43, 7.46)], kerbs, mass);
+  walks.shape([bute(26.45, -0.2), bute(32.7, -0.2), bute(32.7, 3.9), bute(26.45, 3.9)]);
+
+  // Fit the long curved parking aisle to the edge of the boulevard.
+  // Stop the raised stone short of the Bute and Boush through walks.
+  const drive = roads.find(r => r.id === 400685150);
+  const east = [[-325.3, 145.4], [-324.4, 158.5], [-323.96, 209.82],
+    ...curve([-323.96, 211.6], [-324, 214.58], [-327, 214.58])];
+  grass.shape([...east, [-323.4, 214.58], [-323.08, 212], [-323.6, 145.4]]);
+  roundedCurb(east, kerbs, mass);
+  const west = [[-345.13, 150.54], [-342.84, 156.81], [-341.85, 209.28],
+    ...curve([-341.85, 210.95], [-341.85, 214.03], [-344.86, 214.03])];
+  grass.shape([...west, [-347.17, 214.01], [-347.55, 188.47], [-345.75, 177.1]]);
+  roundedCurb(west, kerbs, mass);
+  for (const sign of [-1, 1]) {
+    const a = [-333.2 + sign * 3, 211.7], b = [-333.16 + sign * 3, 214.94];
+    const turn = curve(a, b, [-333.16 + sign * 6.25, 214.94]);
+    asphalt.shape([[-333.1, 217.9], ...turn]);
+    kerbs.ribbon(turn, 0.53, false);
+  }
+  // The outside lane widens between the two curb returns.
+  const { point: driveAt } = edgeFrame(drive.pts[0], drive.pts[2]);
+  for (const [sign, offset] of [[-1, 2.62], [1, 3.84]]) {
+    const at = (x, z) => driveAt(offset + x, sign * (3 + z));
+    const turn = curve(at(0, 2.28), at(0, 0), at(2.28, 0));
+    asphalt.shape([at(-0.44, -0.4), ...turn]);
+    roundedCurb(turn, kerbs, mass);
+  }
+  walks.ribbon([[-321, 211.9], [-321.2, 224.1]], 2.4, false);
 }
