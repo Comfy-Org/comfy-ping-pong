@@ -202,18 +202,33 @@ function plazaBrick() {
     paving = canvasMap(512, 512, (g, w, h) => {
       g.fillStyle = '#775f56';
       g.fillRect(0, 0, w, h);
+      // A narrow light arris and a shaded return on the opposite edge.
+      // Split the diamond keys over the repeat so the joints stay continuous.
+      const key = [[-7, 0], [0, -7], [7, 0], [0, 7]];
+      const tile = [[0.54, 24], [0.54, 8], [8, 0.54], [24, 0.54],
+        [31.46, 8], [31.46, 24], [24, 31.46], [8, 31.46]];
+      const face = (points, color) => {
+        g.beginPath();
+        for (const [x, y] of points) g.lineTo(x, y);
+        g.closePath();
+        g.fillStyle = color;
+        g.fill();
+        g.strokeStyle = '#694e4580';
+        g.stroke();
+        g.beginPath();
+        for (let k = 0; k <= points.length / 2; k++) g.lineTo(...points[k]);
+        g.strokeStyle = '#e3d3bb80';
+        g.stroke();
+      };
+      let seed = 1971;
       for (let i = 0; i <= 16; i++) for (let j = 0; j <= 16; j++) {
         g.save();
         g.translate(32 * i, 32 * j);
-        g.fillStyle = '#866b5e';
-        g.beginPath();
-        g.moveTo(0, -7); g.lineTo(7, 0); g.lineTo(0, 7); g.lineTo(-7, 0);
-        g.fill();
-        g.fillStyle = plazaClay[((i * 71 + j * 139 + i * j * 3 + j * j) % 43) % plazaClay.length];
-        g.beginPath();
-        g.moveTo(8, 0.54); g.lineTo(24, 0.54); g.lineTo(31.46, 8); g.lineTo(31.46, 24);
-        g.lineTo(24, 31.46); g.lineTo(8, 31.46); g.lineTo(0.54, 24); g.lineTo(0.54, 8);
-        g.fill();
+        face(key, '#866b5e');
+        if (i < 16 && j < 16) {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          face(tile, plazaClay[Math.floor(seed / 4294967296 * plazaClay.length)]);
+        }
         g.restore();
       }
       grain(g, w, h, 27);

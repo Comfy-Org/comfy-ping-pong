@@ -90,10 +90,12 @@ function flags(group, poles, shadows, barrier, x, z) {
   const colors = [], indices = [], mounts = [];
   for (let i = 0; i < count; i++) {
     const px = x + (i - (count - 1) / 2) * FLAG_SPACING;
+    // Low spun covers inside the paving sockets, tapered down to the stone.
+    poles.add(new THREE.CylinderGeometry(0.088, 0.196, 0.038, 24, 1, true), px, 0.019, z);
     poles.add(new THREE.CylinderGeometry(0.047, 0.096, 10.6, 8), px, 5.3, z);
     poles.add(new THREE.SphereGeometry(0.115, 8, 5), px, 10.64, z);
     barrier(px, z, 0.21, 0.21, 'post');
-    shadows.disc(px, 0, z, 0.12, 0.64, 0.61);
+    shadows.disc(px, 0, z, 0.2, 0.46, 0.58, 24, 0.008);
     mounts.push(px);
     const color = new THREE.Color(flagColors[i % flagColors.length]);
     for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {
@@ -144,7 +146,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   const barrier = (x, z, w, d, name) => colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, name });
   const terrace = new Terrace();
   const flagsZ = 84.4;
-  const paving = terracePaving(x, z, w, d, flagsZ);
+  const paving = terracePaving(x, z, w, d, flagsZ, shadows);
   // Flush sawn stone follows the toes of the arena. Six stones to
   // each bay with a narrow aggregate border outside the last joint.
   if (arena) {

@@ -56,26 +56,69 @@ export function poolTerrace(x, z, w, d, stone, dark, shadows) {
   poolCoping(stone, x, z, w - 0.3, d - 0.3, SLAB);
 }
 
-// Keep the clay field continuous from Monticello to the hall. Narrow
-// brick headers turn at the pool corners, with a single stone drain at
-// the foot of each landing. All three layers remain flush with the deck.
-export function terracePaving(x, z, w, d, flagsZ) {
+// Flush slot drain in the stone edging. Each run owns its first corner,
+// so neither the grilles nor their contact shadows double up at a turn.
+function poolDrain(x, z, a, b, slabs, seams, shadows) {
+  for (let side = 0; side < 4; side++) {
+    const turn = -side * Math.PI / 2;
+    const c = Math.cos(turn), s = Math.sin(turn);
+    const half = side % 2 ? b : a, radius = side % 2 ? a : b;
+    const at = (u, v) => [x + c * u + s * (v - radius), z - s * u + c * (v - radius)];
+    const strip = (flat, u, v, end, depth) => flat.ribbon([at(u, v), at(end, v)], depth, false);
+    strip(slabs, -half - 0.19, 0, half - 0.19, 0.38);
+    // Four slabs between inlets. Divide the full side into equal bays
+    // so the short and long runs both meet a full square at the corner.
+    const bays = Math.round(2 * half / (4 * SLAB)), bay = 2 * half / bays;
+    for (let i = 0; i < bays; i++) {
+      const u = i * bay - half;
+      const [px, pz] = at(u, 0);
+      if (i) slabs.ribbon([at(u, 0.19), at(u, 0.81)], 0.18, false);
+      for (let j = 1; j < 4; j++) {
+        const joint = u + j * bay / 4;
+        seams.ribbon([at(joint, -0.19), at(joint, 0.19)], 0.016, false);
+      }
+      strip(seams, u + 0.14, 0, u + bay - 0.14, 0.036);
+      const [mx, mz] = at(u + bay / 2, 0);
+      shadows.pad(mx, 0, mz, bay - 0.28, 0.036, turn, 0.055, 0.35);
+      // A square rebated frame with six narrow openings between ribs.
+      const square = r => [at(u - r, -r), at(u + r, -r), at(u + r, r), at(u - r, r)];
+      seams.shape(square(0.146), [square(0.126)]);
+      for (let j = 0; j < 6; j++) strip(seams, u - 0.106, (j - 2.5) * 0.037, u + 0.106, 0.021);
+      shadows.pad(px, 0, pz, 0.292, 0.292, turn, 0.075, 0.48);
+    }
+  }
+}
+
+// Keep the clay field continuous from Monticello to the hall. All
+// three layers share the elevation of the walk, including the grilles.
+export function terracePaving(x, z, w, d, flagsZ, shadows) {
   const brick = new Flat(), slabs = new Flat(), seams = new Flat();
   const rect = extra => {
     const a = w / 2 + extra, b = d / 2 + extra;
     return [[x - a, z - b], [x + a, z - b], [x + a, z + b], [x - a, z + b]];
   };
-  brick.shape(rect(1.52), [rect(0.66)]);
-  seams.shape(rect(1.57), [rect(1.52)]);
+  const apron = 1.52;
+  brick.shape(rect(apron), [rect(0.66)]);
+  poolDrain(x, z, w / 2 + apron, d / 2 + apron, slabs, seams, shadows);
   const line = (flat, a, b, width) => flat.ribbon([a, b], width, false);
   for (const [a, b] of [[[-68.17, z - 8.5], [-64.53, z + 8.5]], [[48.35, z - 8.5], [48.35, z + 8.5]]]) {
     line(slabs, a, b, 0.46);
     line(seams, a, b, 0.052);
   }
-  line(slabs, [x - w / 2, flagsZ], [x + w / 2, flagsZ], 1.18);
+  const span = FLAG_COUNT * FLAG_SPACING;
+  line(brick, [x - span / 2 - 0.22, flagsZ], [x + span / 2 + 0.22, flagsZ], 1.62);
+  line(slabs, [x - span / 2, flagsZ], [x + span / 2, flagsZ], 1.18);
   for (let i = 0; i <= FLAG_COUNT; i++) {
     const u = x + (i - FLAG_COUNT / 2) * FLAG_SPACING;
     line(seams, [u, flagsZ - 0.59], [u, flagsZ + 0.59], 0.034);
+    if (i < FLAG_COUNT) {
+      // A square centre stone around each circular pole socket.
+      const px = u + FLAG_SPACING / 2;
+      for (const edge of [px - 0.59, px + 0.59]) {
+        line(seams, [edge, flagsZ - 0.59], [edge, flagsZ + 0.59], 0.014);
+      }
+      seams.disc(px, flagsZ, 0.22, 24);
+    }
   }
   return { brick, slabs, seams };
 }
