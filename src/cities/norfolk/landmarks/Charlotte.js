@@ -266,21 +266,55 @@ function serviceCourts({ brick, walks, grass }, kerbs, asphalt, mass) {
     [-186.89, 105.06], [-181.65, 105.28], [-180, 105.39]], kerbs, mass);
 }
 
+// Run the kerb down into a level apron between the two bevels.
+function taper(x, z, sign, run, mass) {
+  const strip = (length, w) => {
+    const end = x + sign * length, l = Math.min(x, end), r = Math.max(x, end);
+    return [[l, z - w], [r, z - w], [r, z + w], [l, z + w]];
+  };
+  mass.loft(strip(run, 0.16), strip(0.06, 0.134), 0, 0.105, cornice, { cap: true });
+}
+
+function pavilionWalk(walks, kerbs, asphalt, mass) {
+  // Follow the public walk as it drifts away from the travel lane.
+  // Ease back to the garage crossing and the radius at Bank Street.
+  const edge = [[17.4, 120.08], [41, 120.25], [65.9, 120.46], [68.4, 120.73], [71, 120.73]];
+  curb(edge, kerbs, mass);
+  taper(17.4, 120.08, -1, 1.35, mass);
+  asphalt.shape([[16.05, 119.3], [71, 119.3], ...edge.slice().reverse(), [16.05, 120.08]]);
+  walks.shape([[16.05, 120.25], [41, 120.42], [65.9, 120.63], [68.4, 120.9],
+    [68.4, 122.35], [16.05, 122.12]]);
+  // Flare the two paved forecourts under the pavilion gables. Two
+  // level walks from Charlotte pass between the trees and the posts.
+  for (const [x, sign, end] of [[62, 1, 74.4], [20, -1, 14.4]]) {
+    walks.shape([[x, 138.9], [x + sign * 1.9, 138.9], [x + sign * 4.2, 141.26],
+      [end, 141.26], [end, 146.74], [x + sign * 4.2, 146.74], [x + sign * 1.9, 149.1], [x, 149.1]]);
+  }
+  for (const x of [30.5, 44.5]) {
+    walks.shape([[x - 2.25, 122.36], [x + 2.25, 122.36], [x + 1.42, 124.5],
+      [x + 1.42, 130.82], [x + 2.8, 132.4], [x - 2.8, 132.4], [x - 1.42, 130.82], [x - 1.42, 124.5]]);
+  }
+}
+
 // Brick borders around the mapped concrete walks, below the crossings.
 // Keep the three broad stairs and the drive at the east end in stone.
 export function charlottePaving({ brick, walks, grass }, roads, kerbs, asphalt, mass) {
   serviceCourts({ brick, walks, grass }, kerbs, asphalt, mass);
   bankJunction(roads, { brick, walks, grass }, kerbs, asphalt, mass);
-  for (const [l, r] of [[-72, -56], [-45, 13], [25, 67], [79, 138]]) {
-    brick.ribbon([[l, 99.7], [r, 99.7]], 7.6, false);
-  }
-  for (const x of [-50.5, 18.6, 73.3]) walks.ribbon([[x, 99.8], [x, 103.65]], 10, false);
+  // The stair aprons are cut to the actual flight widths in Podium.
+  // Brick fills the spaces between them, including the verge beside
+  // the crossing. Turn the stone kerb down before the zebra stripes.
+  brick.shape([[-72, 95.88], [138, 94.75], [138, 104.42], [-72, 104.25]]);
+  const edge = [[77.92, 104.39], [83.1, 104.32], [118.38, 104.38], [137.3, 104.41]];
+  curb(edge, kerbs, mass);
+  asphalt.shape([...edge, [137.3, 105.13], [77.92, 105.23]]);
+  for (const [x, sign] of [[71, 1], [77.92, -1]]) taper(x, 104.39, sign, 1.6, mass);
+  walks.shape([[70.97, 103.72], [77.93, 103.72], [76.71, 104.56], [72.31, 104.56]]);
   brick.ribbon([[-66.8, 122.7], [10.6, 122.7]], 3.88, false);
   brick.ribbon([[65.7, 126], [65.7, 160]], 6.86, false);
   brick.ribbon([[90.15, 125], [89.7, 163.7]], 4.12, false);
   brick.ribbon([[112, 127], [150, 127]], 7.3, false);
-  walks.ribbon([[62, 144], [74.4, 144]], 5.48, false);
-  walks.ribbon([[14.4, 144], [20, 144]], 5.48, false);
+  pavilionWalk(walks, kerbs, asphalt, mass);
   // West of Granby the street narrows beside the long triangular green.
   grass.shape([[-243, 98.74], [-178.94, 98.74], [-179.35, 104.92], [-237.6, 104.13], [-243, 102.84]]);
   brick.ribbon([[-240, 98.42], [-179, 98.42]], 1.07, false);

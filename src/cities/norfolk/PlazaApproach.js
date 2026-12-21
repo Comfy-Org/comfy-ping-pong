@@ -164,8 +164,5 @@ export function plazaApproach(avenues, kerbs, road, mass) {
   curb(rim, kerbs, mass);
   avenues.brick.shape([[-71, 102.2], [71, 102.2], ...rim.slice().reverse()]);
   curb([[-67, 120.27], [-23.5, 120.65]], kerbs, mass);
-  // The south sidewalk widens over the gutter east of the drive.
-  // Leave its narrow section flush until the sidewalk bends away.
-  curb([[68.4, 120.73], [71, 120.73]], kerbs, mass);
   return tide(avenues.bars);
 }

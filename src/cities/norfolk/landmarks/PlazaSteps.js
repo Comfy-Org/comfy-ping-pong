@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { landingStone, hedge, planterFinish, FRONTAGE, flagColors, leafTints } from '../materials.js';
+import { hedge, planterFinish, FRONTAGE, flagColors, leafTints } from '../materials.js';
 import { tinted, tuft } from '../props/MonticelloPlanters.js';
 import { strips } from '../plan.js';
 import { Parts, casting } from './parts.js';
@@ -11,7 +11,7 @@ export function stoneLanding(f, flags, back, front, level) {
   const g = new THREE.PlaneGeometry(f.width, depth).rotateX(-Math.PI / 2);
   const { uv } = g.attributes;
   for (let i = 0; i < uv.count; i++) {
-    uv.setXY(i, 8 * uv.getX(i), Math.round(depth / 1.25) * 0.5 * uv.getY(i));
+    uv.setXY(i, f.width / 2.5 * uv.getX(i), Math.round(depth / 1.25) * 0.5 * uv.getY(i));
   }
   const [x, z] = f.at((front + back) / 2);
   flags.add(g, x, level, z, f.turn);
@@ -25,10 +25,10 @@ function barrier(f, colliders, name, a, b, offset, half) {
 // Two long bronze dividers frame the central ten-metre approach.
 // Interpolate the rail through the nosings and support it on the
 // actual stepped surface, including the final drop to street level.
-function divider(f, offset, { rails, trim }, shadows, colliders) {
-  const inset = 0.33;
+function divider(f, offset, { rails, trim, stone, cap }, shadows, colliders) {
+  const inset = f.charlotte ? 0.11 : 0.33;
   const profile = f.profile.map(([t, y]) => [Math.max(inset, Math.min(f.end - inset, t)), y]);
-  barrier(f, colliders, 'rail', inset, f.end - inset, offset, 0.1);
+  barrier(f, colliders, 'rail', inset, f.end - inset, offset, f.charlotte ? 0.17 : 0.1);
   for (let i = 1; i < profile.length; i++) {
     const [a, y0] = profile[i - 1], [b, y1] = profile[i];
     const len = b - a, slope = (y1 - y0) / len;
@@ -38,6 +38,13 @@ function divider(f, offset, { rails, trim }, shadows, colliders) {
       batch.add(casting([[h + bottom, width, len, 0, 0, slope], [h + top, width, len, 0, 0, slope]], 0.008),
         x, 0, z, f.turn);
     };
+    if (f.charlotte) {
+      // Sloping cast stringers carry the rail down the two side aisles.
+      // Cut the wedges down into the steps to close each sawtooth.
+      beam(stone, 0.29, -0.16, 0.16);
+      beam(trim, 0.27, 0.16, 0.19);
+      beam(cap, 0.34, 0.19, 0.26);
+    }
     beam(trim, 0.15, 0.77, 0.94);
     beam(rails, 0.175, 0.94, 1.005);
     beam(rails, 0.163, 0.79, 0.85);
@@ -46,18 +53,24 @@ function divider(f, offset, { rails, trim }, shadows, colliders) {
       // Set sockets back from the nosing so their whole base bears on stone.
       const station = a + j * len / n;
       const step = f.steps.find(s => station <= s.end);
-      const t = Math.min(step.end - 0.105, Math.max(step.start + 0.105, station));
+      const t = f.charlotte ? station : Math.min(step.end - 0.105, Math.max(step.start + 0.105, station));
       const [px, pz] = f.at(t, offset);
-      const y = step.y;
+      const y = f.charlotte ? y0 + slope * (t - a) + 0.26 : step.y;
       rails.box(0.079, y0 + slope * (t - a) + 0.8 - y, 0.087, px, y, pz, f.turn);
-      trim.box(0.18, 0.04, 0.18, px, y, pz, f.turn);
-      shadows.disc(px, y, pz, 0.09, 0.23, 0.54);
+      if (f.charlotte) {
+        trim.add(casting([[y - 0.014, 0.18, 0.18, 0, 0, slope], [y + 0.054, 0.18, 0.18, 0, 0, slope]], 0.01),
+          px, 0, pz, f.turn);
+      } else {
+        trim.box(0.18, 0.04, 0.18, px, y, pz, f.turn);
+        shadows.disc(px, y, pz, 0.09, 0.23, 0.54);
+      }
     }
   }
   for (const { start, end, y } of f.steps) {
     const a = Math.max(inset, start), b = Math.min(end, f.end - inset);
+    if (b <= a) continue;
     const [x, z] = f.at((a + b) / 2, offset);
-    shadows.pad(x, y, z, 0.12, b - a, f.turn, 0.25, 0.28);
+    shadows.pad(x, y, z, f.charlotte ? 0.3 : 0.12, b - a, f.turn, 0.25, f.charlotte ? 0.52 : 0.28);
   }
 }
 
@@ -149,6 +162,12 @@ export function grandStair(f, parts, group, shadows, colliders, street) {
     divider(f, side * f.width / 4, parts, shadows, colliders);
     wing(f, side, { ...parts, garden, shrubs }, colliders, shadows, street);
   }
-  group.add(parts.flags.mesh(landingStone(), 'Monticello stair terraces'),
-    garden.mesh(planterFinish(), 'Monticello planting borders'), shrubs.mesh(hedge(), 'Stepped entrance hedges'));
+  group.add(garden.mesh(planterFinish(), 'Monticello planting borders'), shrubs.mesh(hedge(), 'Stepped entrance hedges'));
+}
+
+// The wide centre aisles meet the original paths. Carry each flight's
+// slab grid across the flat sidewalk, stopping inside the gutter.
+export function charlotteStair(f, parts, shadows, colliders, street) {
+  stoneLanding(f, parts.flags, f.end - 0.024, f.end + 4.14, street + 0.006);
+  for (const side of [-1, 1]) divider(f, side * 5.18, parts, shadows, colliders);
 }

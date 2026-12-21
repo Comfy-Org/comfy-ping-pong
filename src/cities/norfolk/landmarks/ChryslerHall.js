@@ -277,7 +277,38 @@ export function buildChryslerHall(footprint, shadows, benches) {
     stone.box(run, RISE, span * 2, x0 - run / 2, i * RISE, z);
     treads.push({ edge: x0 - run, span, top: (i + 1) * RISE });
   }
+  // The opening between the south guards spans five bays. Continue
+  // from the Charlotte landing up to the foyer, returning each tread
+  // around both ends so the terrace stays open in both directions.
+  const southSteps = [];
+  for (let i = 0; i < STEPS; i++) {
+    const run = (STEPS - i) * 0.33, span = 2.5 * pitch + run;
+    const end = z1 + run, top = (i + 1) * RISE;
+    stone.box(2 * span, RISE, run, x, i * RISE, z1 + run / 2);
+    facade.frames.box(2 * span, 0.037, 0.046, x, top - 0.032, end - 0.017);
+    shadows.pad(x, i * RISE, end, 2 * span, 0.04, 0, 0.22, 0.42);
+    for (const side of [-1, 1]) {
+      const edge = x + side * span;
+      facade.frames.box(0.046, 0.037, run, edge - side * 0.017, top - 0.032, z1 + run / 2);
+      shadows.pad(edge, i * RISE, z1 + run / 2, 0.04, run, 0, 0.23);
+    }
+    southSteps.push({ end, span, top });
+  }
+  // The closed ends of the plinth sit behind the last two column bays.
+  const plinthWidth = inset + 2 * pitch;
+  for (const side of [-1, 1]) {
+    const mid = x + side * (w - plinthWidth) / 2;
+    trim.box(plinthWidth, 0.17, 0.14, mid, 0, z1);
+    panels.box(plinthWidth, FLOOR - 0.29, 0.08, mid, 0.17, z1);
+    caps.box(plinthWidth, 0.12, 0.19, mid, FLOOR - 0.12, z1);
+  }
   const groundAt = (px, pz) => {
+    if (pz >= z1 && pz <= southSteps[0].end) {
+      for (let i = STEPS - 1; i >= 0; i--) {
+        const s = southSteps[i];
+        if (pz <= s.end && Math.abs(px - x) <= s.span) return s.top;
+      }
+    }
     if (px > x0 + 1 || px < treads[0].edge) return 0;
     const dz = Math.abs(pz - z);
     for (let i = STEPS - 1; i >= 0; i--) if (px >= treads[i].edge && dz <= treads[i].span) return treads[i].top;
