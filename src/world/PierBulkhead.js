@@ -92,7 +92,23 @@ export function buildPierPavilion(batch,front,parent,m,number){
     front.panel(m.glass,s*9.25-.32,s*9.25+.32,1.99,3.72,.025);
   }
   // Pier 5 steps back behind the lower roof of the bay window wall.
-  const depth=pierThree?11.8:7.7;
+  // At Pier 3 the street gable stands above a lower flat roof.
+  // The narrow return, flat deck and side upstands follow the aerial.
+  // Their depths and the height of the rear coping are estimates.
+  const depth=pierThree?1.85:7.7,backHeight=pierThree?12.84:10.90;
+  if(pierThree){
+    front.box(m.stucco,-12.1,13.1,10.90,12.72,-11.8,-depth);
+    front.box(m.roof,-12.1,13.1,12.72,12.84,-11.8,-depth);
+    for(const x of [-12.1,13.1]){
+      const inset=x<0?.38:-.38;
+      const a=Math.min(x,x+inset),b=Math.max(x,x+inset);
+      front.box(m.stucco,a,b,12.84,13.88,-11.8,-depth);
+      front.box(m.iron,a-.07,b+.07,13.88,13.95,-11.86,.06);
+      front.box(m.reveal,a-.19,b+.19,12.65,12.82,-11.82,0);
+      front.box(m.trim,a-.43,b+.43,12.82,13.08,-11.85,.02);
+    }
+    front.box(m.trim,-12.1,13.1,12.84,13.14,-11.8,-11.54);
+  }
   const crown=pierThree?[[-12.1,13.88],[-8.1,13.88],[-7.94,13.62],[-6.84,13.62],
     [-1.51,16.42],[-1.43,16.91],[1.43,16.91],[1.51,16.42],[6.84,13.62],
     [7.94,13.62],[8.1,13.88],[13.1,13.88]]:[[-12.1,13.55],[-8.5,13.55],[-7.1,13.36],[-1.40,16.48],[-1.31,16.75],
@@ -100,7 +116,7 @@ export function buildPierPavilion(batch,front,parent,m,number){
   for(let i=1;i<crown.length;i++){
     const [a,h]=crown[i-1],[b,k]=crown[i];
     batch.quad(m.stucco,front.point(a,shoulder,0),front.point(b,shoulder,0),front.point(b,k,0),front.point(a,h,0));
-    batch.quad(m.stucco,front.point(a,10.9,-depth),front.point(b,10.9,-depth),
+    batch.quad(m.stucco,front.point(a,backHeight,-depth),front.point(b,backHeight,-depth),
       front.point(b,k,-depth),front.point(a,h,-depth));
     batch.quad(m.roof,front.point(a,h,-depth),front.point(b,k,-depth),front.point(b,k,0),front.point(a,h,0));
   }
