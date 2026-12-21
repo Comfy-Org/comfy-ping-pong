@@ -20,7 +20,7 @@ import { buildPierFive, pierFivePalms } from './PierFive.js';
 import { buildPierThree, pierThreePalms } from './PierThree.js';
 import { createBayWater, bayHorizonColor } from './BayWater.js';
 import { buildPierHalf, pierHalfReflectors } from './PierHalf.js';
-import { buildPierOne } from './PierOne.js';
+import { buildPierOne, reflectionBox } from './PierOne.js';
 import { addWaterfrontPalms } from './WaterfrontPalms.js';
 import { plazaPalms } from './HarryBridgesPlaza.js';
 import { buildMarketApproach, allowMarketApproach } from './MarketApproach.js';
@@ -42,6 +42,7 @@ import { buildAudiffred } from './AudiffredBuilding.js';
 import { HarborCourt } from './HarborCourt.js';
 import { buildEmbarcaderoYMCA } from './EmbarcaderoYMCA.js';
 import { buildOneHotel } from './OneHotel.js';
+import { buildOneSteuartLane } from './OneSteuartLane.js';
 import { buildSteuartSidewalk } from './SteuartSidewalk.js';
 import { buildSteuartRow, steuartParcels } from './SteuartRow.js';
 import { buildHotelGriffon } from './HotelGriffon.js';
@@ -340,7 +341,6 @@ export class HowardFrontage {
     this.dark = solid('#414747');
     this.frame = solid('#7f898b', 0.56);
     this.rail = solid('#586162', 0.55);
-    this.travertine = solid('#d8d3c7');
     this.travertineShade = solid('#bcb8ab');
     this.glass = reflections.glass('rincon', { color: '#263239', reflectivity: 0.18, side: THREE.DoubleSide });
     this.storefrontGlass = reflections.clearGlass('steuart', { color: '#66716d', opacity: .19, reflectivity: .30 });
@@ -367,7 +367,15 @@ export class HowardFrontage {
       buildRinconAnnex(this.parent,batch,(a,b)=>new Wall(batch,a,b),footprint(annex),solid,this.clearGlass);
     }
     const steuart = byId.get(STEUART);
-    if (steuart) this.steuart(footprint(steuart), steuart.h);
+    if (steuart) {
+      const batch = new SurfaceBatch();
+      const neighbors = [RINCON_OUTLINE, ...TOWERS, EMBARCADERO_188].filter(id => byId.has(id)).map(id => {
+        const b = byId.get(id);
+        return reflectionBox(footprint(b), id === RINCON_OUTLINE ? PODIUM : b.h);
+      });
+      buildOneSteuartLane(this.parent, batch, walls, solid, footprint(steuart), steuart.h, neighbors);
+      batch.finish(this.parent, 'One Steuart Lane');
+    }
     const offices = byId.get(EMBARCADERO_188);
     if (offices) this.embarcaderoOffices(footprint(offices), offices.h);
     const batchRow = new SurfaceBatch();
@@ -479,45 +487,6 @@ export class HowardFrontage {
     batch.finish(this.parent, 'Rincon residential tower');
   }
 
-  steuart(ring, h) {
-    const batch = new SurfaceBatch();
-    // Travertine frames wrap the glass. Successive groups of floors pull back
-    // from alternating sides, leaving terraces at each change of volume.
-    const floors = 20,
-      pitch = h / floors;
-    for (let tier = 0; tier < 5; tier++) {
-      const outline = ring.map(([x, z]) => [
-        x + (x < 0 ? tier * 0.53 : -tier * 0.26),
-        z + (z < -50 ? tier * 0.24 : -tier * 0.44),
-      ]);
-      const base = tier * 4 * pitch,
-        top = base + 4 * pitch;
-      for (const w of walls(batch, outline)) {
-        const L = w.length;
-        w.panel(this.clearGlass, 0, L, base, top, -0.66);
-        const grid = Math.max(1, Math.round(L / 2.5));
-        for (let i = 0; i < grid; i++) {
-          const a = (i * L) / grid;
-          w.panel(this.frame, a, a + Math.min(0.055, L / grid), base, top, -0.62);
-          if (i % 3 === tier % 3) w.box(this.travertine, a, a + Math.min(0.43, L / grid), base, top, -0.69, 0.02);
-        }
-        for (let f = 0; f < 4; f++) {
-          const y = base + f * pitch;
-          w.box(this.travertine, 0, L, y, y + 0.38, -0.75, 0.11);
-          if (L > 10 && (f + tier) % 3 === 0) {
-            const a = L * 0.08,
-              b = L * 0.42;
-            w.box(this.travertineShade, a, b, y, y + 0.28, 0.1, 1.05);
-            w.panel(this.frame, a, b, y + 1.08, y + 1.13, 1);
-            for (let u = a; u <= b; u += 2) w.panel(this.frame, u, u + 0.055, y + 0.28, y + 1.13, 1);
-          }
-        }
-      }
-      batch.floor(this.travertineShade, outline, top);
-    }
-    batch.finish(this.parent, 'One Steuart Lane');
-  }
-
   embarcaderoOffices(ring, height) {
     const batch = new SurfaceBatch();
     // Bayside Plaza: deep storefront piers, punched mezzanine windows and a
@@ -608,6 +577,45 @@ export class HowardFrontage {
     allowParkWalk(extend);
     this.harborCourt?.addWalkingArea(rects, cameras, colliders);
     colliders.push(...this.streetFurniture, ...this.ground.shadowHouse.colliders);
+  }
+
+  // Complete the missing corner between the straight Howard curb and the
+  // mapped Steuart Lane roadbed. The return radius and ramp run are estimates.
+  howardLanding(batch, roads, paving, curb, warning) {
+    const west = -17.1, east = -13.4, lane = -82;
+    const lip = -80.5, radius = 1.5;
+    const slope = (x,z) => -.075 * (HOWARD_JOIN - z) / (HOWARD_JOIN - lip);
+    const edge = (a, b, height) => batch.quad(curb,
+      [a[0],-.17,a[1]], [b[0],-.17,b[1]], [b[0],height(...b),b[1]], [a[0],height(...a),a[1]]);
+    const patch = (x0,x1,z0,z1) => [[x0,z0],[x1,z0],[x1,z1],[x0,z1]];
+    this.ground.floor(paving, patch(west,east,HOWARD_JOIN,lip), slope);
+    edge([west,HOWARD_JOIN],[west,lip],slope);
+    const arc = [];
+    for (let i = 0; i <= 12; i++) {
+      const angle = Math.PI * i / 24;
+      arc.push([west + radius * (1 - Math.cos(angle)), lip - radius * Math.sin(angle)]);
+    }
+    const toe = (x,z) => -.075 + (z - lip) * .025 / radius;
+    this.ground.floor(paving, [...arc,[east,lane],[east,lip]], toe);
+    // Asphalt under the sweep also closes the height discontinuity at the
+    // tapered edge of Howard. Keep markings on the asphalt side of the lip.
+    this.ground.floor(roads, patch(west-.1,east+1.35,lip,lane-.35), -.103);
+    for (let i = 1; i < arc.length; i++) edge(arc[i-1],arc[i],toe);
+    batch.floor(warning, patch(-16.33,-13.67,-81.15,-81.74), (x,z) => toe(x,z)+.004);
+    batch.floor(warning, patch(-16.91,-16.33,-79.23,lip), (x,z) => slope(x,z)+.004);
+
+    // Flare back to the level pavement along the residential frontage.
+    const flat = east + 1.35;
+    const corner = [east,HOWARD_JOIN], heel = [east,lip], foot = [east,lane];
+    const high = [flat,HOWARD_JOIN], low = [flat,lane];
+    const side = x => -.1 * (flat-x)/(flat-east);
+    this.ground.floor(paving,[corner,heel,high],slope);
+    this.ground.floor(paving,[heel,foot,low],(x,z) => toe(x,z)+.1*(x-east)/(flat-east));
+    this.ground.floor(paving,[high,heel,low],x => .75*side(x));
+    edge(foot,low,side);
+    const line = [low,[13,-81.4],[20.9,-81.9],[27.3,-83.1]];
+    this.ground.floor(paving,[[flat,HOWARD_JOIN],...line,[27.3,HOWARD_JOIN]],0);
+    for (let i = 1; i < line.length; i++) edge(line[i-1],line[i],() => 0);
   }
 
   // The piece of sidewalk beside the bayward crosswalk is bounded by Steuart
@@ -787,12 +795,24 @@ export class HowardFrontage {
     }
     // Match the full-width foreground street at the join and taper slightly
     // toward the centreline mapped through the Embarcadero intersection.
+    this.howardLanding(batch, roads, concrete, curb, solid('#dcc065'));
     const end = -172.0;
+    const blend = HOWARD_JOIN - 1.25;
+    const grade = (x,z) => -.15 + .075 * (HOWARD_JOIN-z) / (HOWARD_JOIN-blend);
+    this.ground.floor(roads, [[-35.2,HOWARD_JOIN],[-17.1,HOWARD_JOIN],[-17.1,blend],[-35.2,blend]], grade);
+    // Keep the lane paint attached to the short change in road grade.
+    batch.floor(green, [[-34.76,HOWARD_JOIN],[-32.88,HOWARD_JOIN],
+      [-32.8,blend],[-34.9,blend]], (x,z) => grade(x,z)+.006);
+    for (const dx of [-.11,.11]) {
+      const x = -22.8 + dx;
+      batch.floor(yellow, [[x-.06,HOWARD_JOIN],[x+.06,HOWARD_JOIN],
+        [x+.06,blend],[x-.06,blend]], (x,z) => grade(x,z)+.006);
+    }
     this.ground.floor(
       roads,
       [
-        [-35.2, HOWARD_JOIN],
-        [-17.1, HOWARD_JOIN],
+        [-35.2, blend],
+        [-17.1, blend],
         [-15.8, end],
         [-30.3, end],
       ],
@@ -801,7 +821,7 @@ export class HowardFrontage {
     batch.strip(
       green,
       [
-        [-33.85, HOWARD_JOIN],
+        [-33.85, blend],
         [-33.4, -81.2],
       ],
       2.1,
@@ -826,7 +846,7 @@ export class HowardFrontage {
     }
     for (const dx of [-0.11, 0.11]) {
       for (const [a, b] of [
-        [-78, -81],
+        [blend, -81],
         [-92, -132],
       ]) {
         batch.strip(
@@ -841,7 +861,7 @@ export class HowardFrontage {
       }
     }
     for (const z of [-80.8, -92.2, -131.6, -177.2]) {
-      for (let x = -30; x < -16; x += 1.03)
+      for (let x = -30; x < (z === -80.8 ? -17.4 : -16); x += 1.03)
         batch.strip(
           white,
           [
@@ -849,13 +869,13 @@ export class HowardFrontage {
             [x, z + 1.45],
           ],
           0.45,
-          -0.035,
+          z === -80.8 ? -.069 : -.035,
         );
     }
     // Cross Howard at the corners or continue bayward across the two intersecting streets.
-    for (const [start, end, x] of [[-92, -81, -15.0], [-176, -133, -14.4]]) {
+    for (const [start, end, x, y] of [[-90.7, -82.3, -15.0, -.094], [-176, -133, -14.4, -.029]]) {
       for (let z = start; z <= end; z += 1.25) {
-        batch.strip(white, [[x - 1.35, z], [x + 1.35, z]], 0.55, -0.029);
+        batch.strip(white, [[x - 1.35, z], [x + 1.35, z]], 0.55, y);
       }
     }
     // The median narrows away from Howard. The palm positions nearest it are
