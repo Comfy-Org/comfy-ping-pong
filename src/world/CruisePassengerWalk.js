@@ -8,8 +8,13 @@ import {facadeLettering} from './FacadeLettering.js';
 
 const curb=-2.15,wallX=6.9;
 export const passengerEnd=117.55;
+// Fit the long daylight strip in the aerial to the existing glazing line.
+// Both roof skins, the soffit and the window bank share the same breaks.
+export const passengerSlot={outer:3.85,inner:wallX,start:62.5,end:95};
 const posts=Array.from({length:15},(_,i)=>28.8+6*i);
-const bollards=Array.from({length:49},(_,i)=>29.55+1.78*i).filter(d=>d<43 || d>46.3);
+const northCrossing=[114,117.1];
+const bollards=Array.from({length:49},(_,i)=>29.55+1.78*i)
+  .filter(d=>(d<43 || d>46.3) && d<northCrossing[0]);
 const zone={id:'pier-27-passenger-walk',name:'Pier 27 · Passenger pick-up and drop-off'};
 const apron=[[-8.6,22],[-6.5,22],[1.3,27.9],[1.3,29.9],[curb,30.6],[-4.6,27.2],[-8.6,24.5]];
 const walk=[[curb,27.6],[3.05,27.6],[3.05,29.26],[wallX,29.26],[wallX,passengerEnd],[curb,passengerEnd]];
@@ -25,21 +30,21 @@ export function allowPassengerWalk(extend,point,obstacle){
 // A flush throat at each side of the zebra crossing. The 46 mm rise
 // follows the existing road and sidewalk grades. Flare lengths and the
 // 0.9 m transition are estimated. Share the slope with the ground sampler.
-export function curbCut(ground,frame,point,mat,tile,x,sign,deck){
+export function curbCut(ground,frame,point,mat,tile,x,sign,deck,near=43,far=46.3){
   const top=deck+.05,low=deck+.004,back=x+sign*.90;
   const along=(wx,wz)=>(wx-frame.origin[0])*frame.tx+(wz-frame.origin[1])*frame.tz;
   const y=(wx,wz)=>low+(top-low)*(along(wx,wz)-x)/(back-x);
   const strip=(a,b,c,d)=>[point(a,c),point(b,c),point(b,d),point(a,d)];
-  ground.floor(mat,strip(x,back,43,46.3),y);
-  frame.batch.floor(tile,strip(x+sign*.10,x+sign*.8,43.12,46.08),(wx,wz)=>y(wx,wz)+.006);
-  for(const [end,outer] of [[43,42.55],[46.3,46.75]]){
+  ground.floor(mat,strip(x,back,near,far),y);
+  frame.batch.floor(tile,strip(x+sign*.10,x+sign*.8,near+.12,far-.22),(wx,wz)=>y(wx,wz)+.006);
+  for(const [end,outer] of [[near,near-.45],[far,far+.45]]){
     const a=point(x,end),b=point(x,outer),c=point(back,end);
     const length2=(b[0]-a[0])**2+(b[1]-a[1])**2;
     ground.floor(mat,[a,b,c],(wx,wz)=>y(wx,wz)+(top-low)*
       ((wx-a[0])*(b[0]-a[0])+(wz-a[1])*(b[1]-a[1]))/length2);
   }
   // Trace the adjoining sidewalk edge from south to north.
-  return [[x,42.55],[back,43],[back,46.3],[x,46.75]];
+  return [[x,near-.45],[back,near],[back,far],[x,far+.45]];
 }
 
 function warningTile(solid){
@@ -79,6 +84,33 @@ function passengerMetal(solid,base,top){
   return mat;
 }
 
+// Soft falloff under the overhang, with daylight returning through the
+// open strip and at the last column. Use the same projection on both
+// surfaces so the light continues across the wall and walk without a seam.
+function canopyShade(mat,frame){
+  mat.onBeforeCompile=shader=>{
+    const {outer,start,end}=passengerSlot;
+    shader.uniforms.pickupFrame={value:new THREE.Vector4(...frame.origin,frame.tx,frame.tz)};
+    shader.uniforms.pickupSlot={value:new THREE.Vector4(outer,start,end,passengerEnd)};
+    shader.vertexShader='uniform vec4 pickupFrame; varying vec2 pickup;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec2 delta=position.xz-pickupFrame.xy;
+        pickup=vec2(dot(delta,pickupFrame.zw),dot(delta,vec2(pickupFrame.w,-pickupFrame.z)));
+      `);
+    shader.fragmentShader='uniform vec4 pickupSlot; varying vec2 pickup;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float openEnd=smoothstep(pickupSlot.w-5.,pickupSlot.w,pickup.y);
+        float lightwell=smoothstep(pickupSlot.y-2.,pickupSlot.y+2.,pickup.y)
+          *(1.-smoothstep(pickupSlot.z-2.,pickupSlot.z+2.,pickup.y))
+          *smoothstep(pickupSlot.x-2.,pickupSlot.x+1.,pickup.x);
+        float shade=smoothstep(-1.6,5.7,pickup.x)*(1.-openEnd)*(1.-.76*lightwell);
+        outgoingLight*=mix(vec3(1.),vec3(.46,.54,.63),shade);
+        #include <opaque_fragment>
+      `);
+  };
+}
+
 export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,deck,start){
   const end=passengerEnd,base=deck+.05,canopy=11.56;
   const steel=solid('#77899e'),soffit=solid('#627489'),joint=solid('#586575'),trim=solid('#b9c2d0');
@@ -107,31 +139,51 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   grain.repeat.setScalar(.61);grain.generateMipmaps=true;grain.minFilter=THREE.LinearMipmapLinearFilter;
   grain.magFilter=THREE.LinearFilter;grain.anisotropy=4;grain.needsUpdate=true;
   slabs.map=grain;slabs.userData.groundTiling=true;
+  const yard=slabs.clone();
+  yard.color.set('#a4a8a9');
+  canopyShade(slabs,frame);
   floor(slabs,apron,base);
   const tactile=warningTile(solid);
   const ramp=curbCut(ground,frame,point,slabs,tactile,curb,1,deck);
-  floor(slabs,[...walk,...ramp.toReversed()],base);
+  const northRamp=curbCut(ground,frame,point,slabs,tactile,curb,1,deck,...northCrossing);
+  floor(slabs,[...walk.slice(0,-1),...northRamp.toReversed(),...ramp.toReversed()],base);
   road.emissive.set('#1e2634');
   // The one-way drive continues past the terminal to its turning apron.
-  // Retain the raised lane along its existing perimeter. The turning
-  // apron previously ended in a paper-thin edge above the lower lot.
-  const drive=[[-15.45,start],[curb,start],[curb,156],[-5.6,164.2],[-9.5,167],
+  // Follow the inside of the bend in the aerial. The radius and the
+  // fall to the lower yard are estimated within the old apron perimeter.
+  const turn=new THREE.QuadraticBezierCurve(
+    new THREE.Vector2(curb,156),new THREE.Vector2(-5.6,164.2),new THREE.Vector2(-9.5,167)
+  ).getPoints(12).map(p=>p.toArray());
+  const drive=[[-15.45,start],[curb,start],...turn,
     [-17.3,168.1],[-17.3,162.4],[-13.8,159.6],[-15.45,152]];
   floor(road,drive,deck+.004);
   for(let i=1;i<drive.length;i++){
     const a=drive[i],b=drive[(i+1)%drive.length];
     const side=local(...a,...b);
     side.panel(joint,0,side.length,-2.24,deck+.004);
-    if(i>=2 && i<drive.length-1)side.box(trim,0,side.length,deck,deck+.115,-.08,.08);
+    if(i>=2 && i<drive.length-1)side.box(trim,-.01,side.length+.01,deck,deck+.115,-.08,.08);
   }
-  // Close the exposed edge between the covered walk and service wing.
-  frame.box(slabs,curb,9.32,.041,deck-.01,-156,-end);
-  // Lower service pavement beneath the inside of the turn, outside nav.
-  frame.batch.floor(road,[[curb,155],[9.32,155],[9.32,168.1],[-10,168.1]]
+  // Tie the loading doors to scored concrete, flush with the end of the
+  // canopy walk. The apron beyond the last post remains outside navigation.
+  const apronPoint=(x,d,y)=>frame.point(x,y,-d);
+  for(const [a,b,lo,hi] of [[end,120,base,deck+.004],[120,156,deck+.004,deck+.004]]){
+    frame.batch.quad(yard,apronPoint(curb,a,lo),apronPoint(9.32,a,lo),
+      apronPoint(9.32,b,hi),apronPoint(curb,b,hi));
+  }
+  for(let d=120;d<156;d+=4)box(joint,curb,9.32,d,d+.025,deck+.004,deck+.008);
+  for(const x of [1.66,5.48])box(joint,x,x+.025,120,156,deck+.004,deck+.008);
+  box(trim,curb-.10,curb+.03,120,156,deck,deck+.115);
+  box(solid('#d0a650'),curb-.11,curb+.035,120,156,deck+.113,deck+.12);
+  const fall=(x,z)=>{
+    const d=(x-frame.origin[0])*frame.tz-(z-frame.origin[1])*frame.tx;
+    return deck+.004-(deck-.05)*THREE.MathUtils.clamp((d-156)/11,0,1);
+  };
+  frame.batch.floor(road,[...turn,[9.32,167],[9.32,156]].map(([x,d])=>point(x,d)),fall);
+  frame.batch.floor(road,[[-9.5,167],[9.32,167],[9.32,168.1],[-10,168.1]]
     .map(([x,d])=>point(x,d)),.054);
-  frame.box(joint,curb,9.32,.041,deck+.05,-end,-end+.03);
+  box(joint,curb,9.32,end-.026,end,deck,base+.002);
   const gutter=solid('#a6aeb9');
-  for(const [a,b] of [[start,ramp[0][1]],[ramp.at(-1)[1],end]]){
+  for(const [a,b] of [[start,ramp[0][1]],[ramp.at(-1)[1],northRamp[0][1]]]){
     box(gutter,curb-1.05,curb,a,b,deck+.005,deck+.015);
     box(trim,curb-.09,curb+.04,a,b,deck+.013,base+.004);
     box(tactile,curb+.10,curb+.80,a+.3,b-.3,base,base+.009);
@@ -141,7 +193,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   for(let d=48;d<110;d+=6.1)box(paint,-13.75,-13.66,d,d+2.1,deck+.005,deck+.009);
   // Far crossing and taper visible at the canopy break in the aerial.
   box(paint,-15.28,curb-.22,112,112.34,deck+.005,deck+.009);
-  for(let x=-15.05;x<curb-.42;x+=.92)box(paint,x,x+.42,114,117.10,deck+.005,deck+.009);
+  for(let x=-15.05;x<curb-.42;x+=.92)box(paint,x,x+.42,...northCrossing,deck+.005,deck+.009);
   for(let d=119;d<150;d+=6.1)box(paint,-5.42,-5.33,d,d+2.1,deck+.005,deck+.009);
   const taper=local(-13.7,119,-10.65,136);
   taper.box(paint,0,taper.length,deck+.005,deck+.009,-.05,.05);
@@ -161,19 +213,19 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
 
   // The Public Works view across the steps shows a continuous high
   // soffit. Only the window bank has an open strip between roof and wall.
-  const slotStart=62.5,slotEnd=85.25;
-  box(soffit,-1.08,3.85,start,end,canopy,11.81);
+  const {start:slotStart,end:slotEnd,outer}=passengerSlot;
+  box(soffit,-1.08,outer,start,end,canopy,11.81);
   for(const [a,b] of [[start,slotStart],[slotEnd,end]])
-    box(soffit,3.85,wallX,a,b,canopy,11.86);
-  box(joint,3.79,3.85,slotStart,slotEnd,canopy,12.07);
+    box(soffit,outer,wallX,a,b,canopy,11.86);
+  box(joint,outer-.06,outer,slotStart,slotEnd,canopy,12.07);
   box(steel,wallX,wallX+.12,start,end,11.59,11.87);
   // Fold the roof skin down to meet the recessed glazing on the
   // inboard edge of the daylight slot.
   box(joint,wallX+.12,wallX+.46,slotStart,slotEnd,11.52,12.10);
   box(trim,wallX-.04,wallX+.46,slotStart,slotEnd,12.08,12.14);
-  for(const d of [slotStart,slotEnd])box(joint,3.85,wallX,d-.06,d+.06,canopy,12.09);
+  for(const d of [slotStart,slotEnd])box(joint,outer,wallX,d-.06,d+.06,canopy,12.09);
   for(let d=start+.45;d<end-.12;d+=1.48){
-    const span=d>slotStart && d<slotEnd?3.83:wallX;
+    const span=d>slotStart && d<slotEnd?outer-.02:wallX;
     box(steel,-1.06,span,d-.035,d+.035,canopy-.14,canopy);
   }
   const lamp=solid('#efe5c9');
@@ -190,6 +242,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   const face=local(wallX,end,wallX,29.22);
   const u=d=>end-d;
   const cladding=passengerMetal(solid,base,canopy);
+  canopyShade(cladding,frame);
   const head=base+3.34, sill=base+4.0;
   // Positions and recess depths estimated from the columns in the
   // curbside view. The widest pair sits opposite the waiting court.
@@ -232,7 +285,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   }
   skin(last,end,deck,head);
   // Louver banks above the service entries and at the far end.
-  for(const [d,y] of [[34,5.56],[34,9.12],[91,8.65],[97,8.65]]){
+  for(const [d,y] of [[34,5.56],[34,9.12],[97,8.65],[103,8.65]]){
     const x=u(d);
     face.box(trim,x-1.13,x+1.13,y,y+.61,0,.05);
     face.panel(sign,x-1.08,x+1.08,y+.05,y+.56,.054);
@@ -245,8 +298,9 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   face.box(steel,left,right,sill-.16,sill+.04,-.44,.09);
   face.box(joint,left,right,canopy-.32,canopy,-.44,.06);
   for(const x of [left,right])face.box(trim,x-.07,x+.07,sill,canopy,-.44,.05);
-  for(let i=0;i<13;i++){
-    const a=left+(right-left)*i/13,b=left+(right-left)*(i+1)/13;
+  const panes=Math.round((right-left)/1.75);
+  for(let i=0;i<panes;i++){
+    const a=left+(right-left)*i/panes,b=left+(right-left)*(i+1)/panes;
     face.panel(windows[i%4],a,b,sill,low,-.30);
     face.panel(under,a,b,low,high,-.30);
     face.panel(windows[(i+1)%4],a,b,high,canopy-.31,-.30);
@@ -254,7 +308,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
     if(i%3===1)face.box(steel,a-.056,a+.056,sill,canopy-.30,-.26,-.028);
   }
   for(const y of [low,high])face.box(steel,left,right,y-.025,y+.025,-.31,-.215);
-  for(const d of [52,63.5,78.3,93]){
+  for(const d of [52,63.5,78.3,88.6]){
     const a=u(d+5.95),b=u(d);
     face.box(sign,a,b,deck+1.89,deck+2.46,.03,.085);
     face.panel(slot,a+.065,b-.065,deck+1.95,deck+2.40,.091);

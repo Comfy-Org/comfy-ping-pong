@@ -6,13 +6,54 @@ import {beam} from './WaterfrontFixtures.js';
 // roofs around an open service court. The dockside photograph in Forever
 // Karen's San Francisco cruise port guide shows the loading bays below the
 // long strip of glass. Roof breaks, sill heights and spans are estimates.
+// The aerial shows a narrower central roof between two recessed plant
+// courts, continuing into the north service wing. Stations follow the
+// terminal survey. Screen heights and equipment profiles are estimates.
+function serviceRoof(box, {panels,membrane,trim,shade,metal,dark}) {
+  const left=9.32,right=19.1,cap=13.45;
+  for(const [a,b] of [[37,40],[54,96],[110,117.8]]){
+    box(panels,left,right,a,b,11.89,cap);
+    box(membrane,left,right,a,b,cap,cap+.08);
+    for(const x of [left,right])box(trim,x-.085,x+.085,a,b,cap-.13,cap+.15);
+    for(const d of [a,b])box(trim,left,right,d-.07,d+.07,cap-.13,cap+.15);
+  }
+  // Lower decks carry the equipment. Clear the folded edges of both
+  // adjacent roof sheets without floating the housings above them.
+  for(const [a,b] of [[40,54],[96,110]]){
+    box(shade,left,right,a,b,11.88,12.43);
+    for(const x of [left,right]){
+      box(panels,x-.08,x+.08,a,b,12.4,cap-.2);
+      box(trim,x-.12,x+.12,a,b,cap-.2,cap-.09);
+    }
+    const front=a===40?45:105;
+    box(metal,left+.56,right-.56,front,front+4.45,12.43,13.66);
+    box(trim,left+.51,right-.51,front-.06,front+4.51,13.66,13.78);
+    if(a===96){
+      for(const x of [10.32,14.6])for(const d of [97.1,100.62]){
+        box(metal,x,x+3.35,d,d+3.11,12.43,13.14);
+        box(dark,x+.18,x+3.17,d+.21,d+2.9,13.14,13.20);
+        for(let i=1;i<4;i++)box(trim,x+.18,x+3.17,d+i*.76,d+i*.76+.055,13.20,13.25);
+      }
+    }
+  }
+  // The lower cap steps down at the last column. Keep its edge distinct
+  // from the open pickup canopy and the taller waterside hall.
+  box(shade,9.23,19.78,117.8,161.6,11.60,11.84);
+  box(membrane,9.24,19.78,117.8,161.6,11.84,11.90);
+  for(const x of [9.24,19.78]){
+    box(trim,x-.08,x+.08,117.8,161.6,11.79,12.08);
+    box(metal,x-.13,x+.13,117.8,161.6,12.08,12.16);
+  }
+  for(const d of [117.8,161.6])box(trim,9.11,19.91,d-.08,d+.08,11.79,12.16);
+}
+
 export function buildTerminalQuay(batch,frame,local,solid,materials){
-  const {metal,shade,dark,seal,trim,sidingMetal,plaza,concrete}=materials;
+  const {metal,shade,dark,seal,trim,sidingMetal,plaza,concrete,membrane}=materials;
   const apron=.055, end=132, top=13.96;
   const box=(m,x1,x2,d1,d2,y1,y2)=>frame.box(m,x1,x2,y1,y2,-d2,-d1);
   const glass=plaza.apply(solid('#365665',.28),{strength:.42,blur:.29});
   const light=plaza.apply(solid('#93b6bd',.30),{strength:.38,blur:.3});
-  const shutter=solid('#788185'),membrane=solid('#858e8b');
+  const shutter=solid('#788185');
   const panels=sidingMetal.clone();
   panels.color.set('#cdd2d1');
   panels.emissive.set('#414854');
@@ -85,15 +126,42 @@ export function buildTerminalQuay(batch,frame,local,solid,materials){
     box(metal,38.5,41.35,d-1.74,d+1.74,14.42,14.69);
   }
 
-  // Low west service spine, with its own rear wall and inset roof plant.
-  box(panels,9.32,19.68,passengerEnd,161.5,apron,11.82);
-  box(sidingMetal,6.9,9.32,117.45,117.62,.055,11.87);
-  flatRoof(9.27,19.75,117.8,161.6,11.84);
+  // Continue the aluminum courses around the end of the arcade. Keep
+  // the five existing door stations, but build real recesses and a
+  // recessed plinth in place of the continuous solid west wall.
+  serviceRoof(box,{panels,membrane,trim,shade,metal,dark});
+  box(panels,10.05,19.68,passengerEnd,161.5,apron,11.60);
+  box(sidingMetal,6.9,10.05,117.45,117.62,apron,11.87);
   const west=local(9.32,161.5,9.32,117.62);
-  for(let u=4;u<west.length;u+=8)loadingBay(west,u,3.8,4.41);
+  const lintel=5.42;
+  west.box(panels,0,west.length,lintel,11.60,-.74,0);
+  for(const h of [5.58,8.64,11.41]){
+    west.box(shade,0,west.length,h,h+.07,-.02,.04);
+    west.box(metal,0,west.length,h+.07,h+.15,-.02,.09);
+  }
+  function jamb(a,b){
+    west.box(shade,a,b,apron,1.43,-.74,-.075);
+    west.box(panels,a,b,1.43,lintel,-.74,0);
+    west.box(metal,a,b,1.41,1.52,-.10,.06);
+  }
+  let last=0;
+  for(let u=4;u<west.length;u+=8){
+    const l=u-1.90,r=u+1.90;
+    jamb(last,l);
+    west.box(dark,l,r,apron,lintel,-.74,-.56);
+    west.panel(shutter,l+.10,r-.10,1.06,lintel-.13,-.50);
+    for(let h=1.43;h<lintel-.13;h+=.36)west.panel(shade,l+.10,r-.10,h,h+.022,-.48);
+    for(const x of [l,r])west.box(metal,x-.075,x+.075,apron,lintel,-.56,.06);
+    west.box(shade,l,r,lintel-.12,lintel,-.57,.10);
+    west.box(trim,l-.15,r+.15,lintel,lintel+.085,-.07,.36);
+    last=r;
+  }
+  jamb(last,west.length);
   const service=local(19.68,161.5,9.32,161.5);
   for(const h of [4.4,8.5])service.panel(shade,3.7,6.66,h,h+.64,.04);
-  for(const [d,h] of [[46,12.4],[98,12.4],[163,apron]]){
+  // Detached plant on the lower quay.
+  {
+    const d=163,h=apron;
     box(shade,9.7,18.82,d,d+8,h-.29,h+.31);
     for(const x of [10.12,14.54]){
       box(metal,x,x+3.71,d+.4,d+7.6,h+.31,h+1.34);

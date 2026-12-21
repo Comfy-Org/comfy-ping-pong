@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import plan from './CruisePlazaPlan.json';
 import {pierPoint as xy} from './PierOne.js';
 import {registrationDoor, registrationZone, allowRegistration, buildRegistration} from './CruiseTerminalLobby.js';
-import {allowPassengerWalk,buildPassengerWalk,passengerZone} from './CruisePassengerWalk.js';
+import {allowPassengerWalk,buildPassengerWalk,passengerZone,passengerSlot} from './CruisePassengerWalk.js';
 import {allowWaitingCourt,buildWaitingCourt,waitingCourtZone} from './CruiseWaitingCourt.js';
 import {allowParkingWalk,buildParkingWalk,parkingWalkZone} from './CruiseParkingWalk.js';
 import {buildTerminalQuay} from './CruiseTerminalQuay.js';
@@ -114,7 +114,7 @@ function registrationCorner(local,frame,deck,materials,metal,shade) {
 
 // Public Works' lawn view shows a folded cap, dark reveal and a second
 // projecting lip on both roofs. Follow each roof pitch around the corners.
-function roofEdge(batch, frame, bounds, metal, dark, trim, opening) {
+function roofEdge(batch, frame, bounds, metal, dark, trim, membrane, opening) {
   const [a,b,back,front,y,rise,folded] = bounds;
   const corners = [[a,back],[b,back],[b,front],[a,front]];
   const point = (i,h,inset=0) => {
@@ -144,7 +144,7 @@ function roofEdge(batch, frame, bounds, metal, dark, trim, opening) {
     strip(right,b-inset,far,near);
   }
   skin(dark,0);
-  skin(metal,ring.length-1);
+  skin(membrane,ring.length-1);
   for (let j=1; j<ring.length; j++) {
     const prev = ring[j-1], curr = ring[j];
     for (let i=0; i<4; i++) {
@@ -333,7 +333,16 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   ribs.wrapS=ribs.wrapT=THREE.RepeatWrapping;ribs.repeat.set(1,13.4);
   ribs.generateMipmaps=true;ribs.minFilter=THREE.LinearMipmapLinearFilter;ribs.magFilter=THREE.LinearFilter;ribs.needsUpdate=true;
   const sidingMetal=solid('#c3cdd0',.48);sidingMetal.map=ribs;sidingMetal.userData.wallTiling=true;
-  buildTerminalQuay(batch,frame,local,solid,{metal,shade,dark,seal,trim,sidingMetal,plaza,concrete});
+  const membrane=solid('#a3aca1',.9);
+  const map=new THREE.TextureLoader().load(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.repeat.setScalar(.14);
+  map.rotation=-Math.atan2(frame.tz,frame.tx);
+  map.anisotropy=4;
+  membrane.map=map;
+  membrane.userData.groundTiling=true;
+  buildTerminalQuay(batch,frame,local,solid,{metal,shade,dark,seal,trim,sidingMetal,plaza,concrete,membrane});
   const tactile=buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,plaza,deck,westDepth);
   const registrationGlass=plaza.apply(new THREE.MeshStandardMaterial({color:'#205559',roughness:.19,
     transparent:true,opacity:.46,side:THREE.DoubleSide,depthWrite:false}),
@@ -396,10 +405,10 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   }
   // One west eave from the registration arcade to the last pickup
   // bay. The higher passenger hall runs beyond the drop-off to the quay.
-  roofEdge(batch,frame,[-1.25,15.7,-117.8,2.05,11.78,.14,true],metal,dark,trim,
-    [3.85,6.9,-85.25,-62.5]);
-  roofEdge(batch,frame,[15.7,19.1,-117.8,-2.9,11.9,.24],metal,dark,trim);
-  roofEdge(batch,frame,[19.1,40.7,-133.2,-.15,13.96,.12,true],metal,dark,trim);
+  roofEdge(batch,frame,[-1.25,15.7,-117.8,2.05,11.78,.14,true],metal,dark,trim,membrane,
+    [passengerSlot.outer,passengerSlot.inner,-passengerSlot.end,-passengerSlot.start]);
+  roofEdge(batch,frame,[15.7,19.1,-117.8,-2.9,11.9,.24],metal,dark,trim,membrane);
+  roofEdge(batch,frame,[19.1,40.7,-133.2,-.15,13.96,.12,true],metal,dark,trim,membrane);
   // Close the clerestory heads under the pitched overhangs.
   frame.box(shade,3.00,15.09,11.51,11.94,-.42,-.19);
   frame.box(shade,2.94,3.17,11.51,11.82,-29.22,-.19);
