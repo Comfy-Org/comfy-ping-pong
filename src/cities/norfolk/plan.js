@@ -69,6 +69,10 @@ function heightOf(b, area) {
   // Historic District inventory), including the deeper shop floor.
   if (b.id === 407402130) return 20.28;
   if (b.id === 408722026) return 8.45; // two-storey office at 118 W Bute
+  // Norfolk Auto Row inventory, 122-5797-0025 and 0033. One storey
+  // at the former telegraph office and three at the motor showroom.
+  if (b.id === 407402524) return 4.92;
+  if (b.id === 407402586) return 14.35;
   // Low Auto Row buildings. Eaves before the folded roofs and parapets.
   if (b.id === 407402600) return 5.92;
   if (b.id === 407402594) return 4.68;

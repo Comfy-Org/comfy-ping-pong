@@ -1,19 +1,11 @@
 import * as THREE from 'three';
 import { northShowrooms, wilsonCorner } from './GranbyNorth.js';
+import { showroom, telegraph } from './GranbyEast.js';
 import { artsBlock } from './GranbyArts.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickBlock, brickFace, face, shopWindows, windowBay } from './StreetFront.js';
 
 const { masonry, lintel, precast, cornice, slate, patina, lancet, recess, sky, windows, awnings } = FRONTAGE;
-
-// From the north edge to the bend at York. The parallel narrow lots
-// present their short ends to Granby. The deeper ones turn the corner.
-const blocks = new Map([
-  // OSM way, storeys, brick tint, main face, other public faces
-  [407402879, [2, 0, 1, [2, 8]]],
-  [407402586, [2, 3, 2, [1, 3]]],
-  [407402524, [3, 0, 2, [1, 3]]],
-]);
 
 // The arch and the fanlight use the existing stone and shop-glass
 // batches. The sill and spring line remain aligned with the square bays.
@@ -72,7 +64,7 @@ function entrance(mass, f, x, width, top, tone, metal) {
   }
 }
 
-function elevation(granby, f, top, floors, tint, main, shops, arches) {
+function elevation(granby, f, top, floors, main, shops, arches) {
   const { length: w, band, panel } = f;
   if (w < 2.6) return;
   // On main elevations an odd bay count puts the doors on axis.
@@ -80,7 +72,7 @@ function elevation(granby, f, top, floors, tint, main, shops, arches) {
   const n = main ? 2 * Math.round((count - 1) / 2) + 1 : Math.max(1, Math.round(count));
   const pitch = (w - 0.6) / n;
   const level = 4.54, dy = (top - 0.97 - level) / (floors - 1);
-  const metal = tint % 2 ? lancet : slate;
+  const metal = slate;
   const entry = main ? Math.floor(n / 2) : -1;
   band(0, w, 0, 0.42, 0.12, cornice);
   band(0, w, 3.94, 4.18, 0.32, metal);
@@ -91,7 +83,7 @@ function elevation(granby, f, top, floors, tint, main, shops, arches) {
   for (let j = 0; j <= n; j++) {
     const a = 0.3 + j * pitch;
     band(a - 0.25, a + 0.25, 0, level, 0.204, precast);
-    band(a - 0.19, a + 0.19, level, top - 0.67, 0.27, masonry[tint]);
+    band(a - 0.19, a + 0.19, level, top - 0.67, 0.27, masonry[0]);
     band(a - 0.31, a + 0.31, top - 1.03, top - 0.56, 0.38, lintel);
     if (j === n) break;
     const x = a + pitch / 2;
@@ -108,7 +100,7 @@ function elevation(granby, f, top, floors, tint, main, shops, arches) {
       }
       if (j !== entry) {
         const awning = (d) => f.rect(a + 0.23, a + pitch - 0.23, d, 0);
-        const tone = awnings[tint];
+        const tone = awnings[0];
         granby.mass.loft(awning(1.26), awning(0.22), 3.19, 3.93, tone, { cap: true, soffit: true });
         band(a + 0.23, a + pitch - 0.23, 2.98, 3.19, 1.26, tone);
       }
@@ -121,16 +113,11 @@ function elevation(granby, f, top, floors, tint, main, shops, arches) {
       const arched = arches && k === floors - 1;
       const head = level + k * dy - (arched ? 1.32 : 0.27);
       const width = pitch - 1.18;
-      if (arched || tint % 2 === 0) {
-        loftWindow(f, x, width, bottom, head, j + 3 * k);
-        if (arched) fanlight(granby, f, x, head, width / 2);
-      } else {
-        windowBay(f, x, width, bottom, head - bottom, j + k, 0, 3);
-        band(x - width / 2 - 0.18, x + width / 2 + 0.18, head, head + 0.2, 0.3, lintel);
-      }
+      loftWindow(f, x, width, bottom, head, j + 3 * k);
+      if (arched) fanlight(granby, f, x, head, width / 2);
     }
   }
-  if (main) entrance(granby.mass, f, 0.3 + pitch * (entry + 0.5), pitch, top, masonry[tint], metal);
+  if (main) entrance(granby.mass, f, 0.3 + pitch * (entry + 0.5), pitch, top, masonry[0], metal);
 }
 
 // A row of roof lights with a glazed steep pitch over the studios.
@@ -254,28 +241,25 @@ export function addGranbyApproach(granby, b) {
     workshop(granby, b);
     return true;
   }
-  const spec = blocks.get(b.id);
-  if (!spec) return false;
-  const [floors, tint, front, sides] = spec;
-  const { mass, brick } = granby;
-  const { ring, id, top } = b;
-  brickBlock(mass, brick, ring, top, masonry[tint]);
-  around(mass, ring, (f, i) => {
-    const main = i === front, shops = main || sides.includes(i);
-    elevation(granby, f, top, floors, tint, main, shops, shops && id === 407402879);
-  });
-  const f = face(mass, ring[front], ring[front + 1]);
-  if (id === 407402879) {
-    cornerLantern(mass, f, top);
-    lights(mass, f, top, 3, 18, 8.5);
-  } else if (id === 407402586) {
-    lights(mass, f, top, 3, 18);
-  } else {
-    const x = f.length * 0.54;
-    f.band(x - 3.7, x + 3.7, top, top + 2.75, -4, masonry[tint], -9);
-    f.band(x - 3.3, x + 3.3, top + 0.64, top + 2.18, -3.95, windows[1], -4);
-    f.band(x - 4.04, x + 4.04, top + 2.75, top + 3.05, -3.6, slate, -9.35);
+  if (b.id === 407402524) {
+    telegraph(granby, b);
+    return true;
   }
+  if (b.id === 407402586) {
+    showroom(granby, b);
+    return true;
+  }
+  if (b.id !== 407402879) return false;
+  const { mass, brick } = granby;
+  const { ring, top } = b;
+  brickBlock(mass, brick, ring, top, masonry[0]);
+  around(mass, ring, (f, i) => {
+    const shops = i === 1 || i === 2 || i === 8;
+    elevation(granby, f, top, 2, i === 1, shops, shops);
+  });
+  const f = face(mass, ring[1], ring[2]);
+  cornerLantern(mass, f, top);
+  lights(mass, f, top, 3, 18, 8.5);
   return true;
 }
 
@@ -286,7 +270,7 @@ export function northStudios(granby, { ring, top }) {
     const a = ring[i], b = ring[i + 1];
     brickFace(granby.brick, a, b, top, masonry[0]);
     const f = face(granby.mass, a, b);
-    elevation(granby, f, top, 3, 0, i === 0, true, i === 1);
+    elevation(granby, f, top, 3, i === 0, true, i === 1);
     if (i === 1) lights(granby.mass, f, top, 8, 10);
   }
 }

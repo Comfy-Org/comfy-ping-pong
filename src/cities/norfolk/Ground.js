@@ -331,7 +331,7 @@ export class Ground {
     rotundaApproach(plan, avenues, roadway, kerbs, mass);
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass);
-    granbyStreet(plan.roads, avenues, kerbs, roadway, mass);
+    granbyStreet(plan, avenues, kerbs, roadway, mass);
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
     this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays');

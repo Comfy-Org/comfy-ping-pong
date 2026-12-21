@@ -408,7 +408,98 @@ function theatreWalk({ brick, walks }, kerbs, asphalt, mass) {
   }
 }
 
-export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
+// Distances north along Granby and east into the two yards. Use the
+// actual lot lines so the walks terminate at the recessed entrances.
+function eastCourts(buildings, { brick, walks, grass }, kerbs, asphalt, mass) {
+  const lot = id => {
+    const { ring } = buildings.find(b => b.id === id);
+    const { point } = edgeFrame(ring[2], ring[3]);
+    return (x, d) => point(x, -d);
+  };
+  const office = lot(407402524), motor = lot(407402586);
+  const apron = (at, a, b, d, end) => [at(a, d), at(b, d), at(b, end), at(a, end)];
+  // Leave both through walks level across the drives. The pale paving
+  // widens at the entrances and ends behind the line of tree wells.
+  for (const [at, from, to, depth] of [[office, -7.2, 28.6, -5.38], [motor, -3.2, 23.1, -4.04]]) {
+    brick.shape(apron(at, from, to, depth, 0.14));
+    walks.shape(apron(at, 0, 15.2, -1.97, 1.24));
+    walks.shape(apron(at, 5.16, 10.05, depth, 0));
+  }
+
+  // Break up the uninterrupted strip between the office and Starke.
+  // Each raised return stops before the north-south sidewalk.
+  const verge = [
+    ...curve(office(17.1, 0.14), office(21.91, 0.14), office(21.91, 4.95)),
+    ...curve(office(22.21, 25.4), office(22.21, 29.95), office(17.1, 29.95))];
+  grass.shape(verge);
+  curb(verge, kerbs, mass);
+  walks.ribbon([office(16.15, -1.88), office(16.15, 31.4), office(5.25, 31.4)], 1.73);
+  const corner = [
+    ...curve(office(30.55, 0.1), office(27.12, 0.1), office(27.12, 3.14)),
+    ...curve(office(27.46, 37.68), office(27.46, 41), office(30.82, 41))];
+  grass.shape(corner);
+  curb(corner, kerbs, mass);
+  const starke = [office(35.1, 1.32), office(36.1, 41.45)];
+  curb(starke, kerbs, mass);
+  brick.shape([...starke, office(32.35, 41.45), office(31.1, 1.32)]);
+
+  // The showroom's side lane curves into a loading court facing
+  // Starke. Carry the brick paving right around the turning head.
+  const outside = [motor(-0.23, 30.98), motor(-0.51, 14.2),
+    ...curve(motor(-0.57, 10.9), motor(-0.57, 5.89), motor(-6.65, 5.89)),
+    ...curve(motor(-17.3, 5.89), motor(-23.94, 5.89), motor(-23.94, 13.33)),
+    motor(-23.94, 34.5)];
+  asphalt.shape([...outside, motor(-20.38, 34.5), motor(-20.38, 10.8),
+    motor(-3.07, 8.28), motor(-2.65, 30.98)]);
+  kerbs.ribbon(outside, 0.63, false);
+  brick.shape([motor(0.14, -0.32), motor(0.14, 12), ...outside.slice(1, -1),
+    motor(-23.94, -0.34)]);
+  const inside = [
+    ...curve(motor(-5.46, 22), motor(-5.46, 10.98), motor(-10.7, 10.98)),
+    ...curve(motor(-13.08, 10.98), motor(-18.62, 10.98), motor(-18.62, 19.22)),
+    motor(-18.62, 33), motor(-5.46, 30.3)];
+  grass.shape(inside);
+  curb([...inside, inside[0]], kerbs, mass);
+  walks.ribbon([motor(-2.74, -1.86), motor(-2.74, 3.21), motor(-20.94, 3.21)], 2.12);
+
+  // Meet the north walk on Starke. The two street corners are flush
+  // where the crosswalk ends, then rise alongside the loading lane.
+  const north = [motor(-33.8, 1.07), motor(-34.47, 33.82)];
+  curb(north, kerbs, mass);
+  brick.shape([...north, motor(-23.94, 33.82), motor(-23.94, -2.63), motor(-32.2, -2.63)]);
+  const bed = [
+    ...curve(motor(-29.45, 5.7), motor(-29.45, 1.37), motor(-27.08, 1.37)),
+    ...curve(motor(-26.79, 1.37), motor(-24.56, 1.37), motor(-24.56, 5.7)),
+    motor(-24.56, 32), motor(-30.64, 32)];
+  grass.shape(bed);
+  curb([motor(-24.56, 5.7), motor(-24.56, 32)], kerbs, mass);
+  walks.ribbon([motor(-20.94, 3.21), motor(-22.96, -1.45)], 2.12);
+
+  // The Plot at Olney. A level checkerboard and brick apron fit
+  // between the two trees, ahead of the existing parking aisle.
+  brick.shape(apron(motor, 22.9, 48.45, -2.2, 7.44));
+  const lawn = [
+    ...curve(motor(23.61, 3.04), motor(23.61, 0.13), motor(26.7, 0.13)),
+    ...curve(motor(30.15, 0.13), motor(32.5, 0.13), motor(32.5, 2.97)),
+    ...curve(motor(32.5, 4.92), motor(32.5, 7.37), motor(29.52, 7.37)),
+    ...curve(motor(26.36, 7.37), motor(23.61, 7.37), motor(23.61, 4.69))];
+  grass.shape(lawn);
+  grass.shape(apron(motor, 42.18, 47.75, 0.12, 7.35));
+  walks.shape(apron(motor, 33.04, 41.54, -1.41, 0.55));
+  for (let row = 0; row < 8; row++) {
+    for (let j = row % 2; j < 8; j += 2) {
+      const x = 34.09 + j * 0.8, d = 0.55 + row * 0.8;
+      walks.shape(apron(motor, x, x + 0.8, d, d + 0.8));
+    }
+  }
+  // Round the entry to the parking row without crossing the walk.
+  const turn = curve(motor(22.27, 3.78), motor(22.27, 7.39), motor(26.45, 7.48));
+  asphalt.shape([motor(20.58, 10.21), motor(20.36, 3.78), ...turn, motor(26.45, 10.21)]);
+  curb([...turn, motor(46.38, 7.69)], kerbs, mass);
+}
+
+export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass) {
+  eastCourts(buildings, avenues, kerbs, asphalt, mass);
   campusWalk(avenues, kerbs, asphalt, mass);
   theatreWalk(avenues, kerbs, asphalt, mass);
   loftCourts(roads, avenues, kerbs, asphalt, mass);
