@@ -1,3 +1,5 @@
+import { roper } from './Roper.js';
+import { walker } from './College.js';
 import { FRONTAGE } from '../materials.js';
 import { display } from './GranbyRow.js';
 import { around, brickFace, canopy, face, lights, sash, windowBay } from './StreetFront.js';
@@ -8,6 +10,8 @@ const { lintel, precast, cornice, masonry, slate, recess, silver, roofs, windows
 // the switching centre. Both faces follow their own surveyed lot lines.
 export function southRow(granby, b, glass) {
   switch (b.id) {
+    case 408722003: roper(granby, b, glass); break;
+    case 408722005: walker(granby, b, glass); break;
     case 408624598: exchange(granby, b.ring, glass); break;
     case 408624597: westShops(granby, b.ring, glass); break;
     case 408721997: theatre(granby, b.ring, glass); break;

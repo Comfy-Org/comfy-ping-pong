@@ -338,8 +338,35 @@ function loftCourts(roads, { brick, walks, stalls }, kerbs, asphalt, mass) {
   walks.ribbon([[-157.22, 166.3], [-157.22, 181.58]], 0.42, false);
 }
 
+// The east gutter eases out along the theatre block and returns to
+// Granby's usual width below the marquee. Fit the widened shoulder
+// inside the line of existing lanterns. Keep the corner landing flush.
+function theatreWalk({ brick, walks }, kerbs, asphalt, mass) {
+  const north = [-164.48, 284], south = [-164.15, 351];
+  const edge = [north, ...curve([-164.46, 288], [-164.46, 289.5], [-164.17, 291.2]),
+    ...curve([-163.96, 292.5], [-163.86, 293.18], [-163.85, 294.4]),
+    ...curve([-163.63, 342.5], [-163.62, 343.86], [-163.9, 345.7]),
+    ...curve([-164.1, 347.1], [-164.16, 348.5], south)];
+  brick.shape([[-164.92, 281], [-157, 281], [-157, 352], [-164.63, 352]]);
+  asphalt.shape([[-166, 284], ...edge, [-166, 351]]);
+  curb(edge.map(([x, z]) => [x + 0.16, z]), kerbs, mass);
+  // Turn the stone threshold out from the recessed doors to the
+  // through walk. Keep brick paving around the tree wells.
+  walks.shape([[-157.6, 322.23], [-159.38, 321.75], [-160.57, 322.12],
+    [-160.56, 329.98], [-159.42, 330.45], [-157.4, 329.94]]);
+  walks.shape([[-157.65, 292.81], [-160.55, 292.32], [-160.33, 298.82], [-157.65, 298.38]]);
+  // Granite bands meet the broad window piers on both buildings.
+  for (const [start, pitch] of [[281.2, 5.7], [309.7, 6.54]]) {
+    for (let j = 0; j < 5; j++) {
+      const z = start + j * pitch;
+      walks.ribbon([[-157.45, z], [-161.25, z]], 0.28, false);
+    }
+  }
+}
+
 export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
   campusWalk(avenues, kerbs, asphalt, mass);
+  theatreWalk(avenues, kerbs, asphalt, mass);
   loftCourts(roads, avenues, kerbs, asphalt, mass);
   madisonMews(roads.find(r => r.id === madisonId), avenues, kerbs, asphalt, mass);
   collegeLane(roads, avenues, kerbs, asphalt, mass);
@@ -394,7 +421,7 @@ export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
   for (const side of [-1, 1]) {
     const runs = side < 0
       ? [[71.9, 93.1], [98.84, 102.18], [117, 144.75], [154.3, 262], [284, 311.9], [320.6, 408.1], [412.6, 419.94]]
-      : [[71.9, 93.1], [98.84, 102.18], [117, 129.35], [138.8, 197.3], [206.7, 222.3], [231.7, 262], [284, 405.72], [410.28, 429.84]];
+      : [[71.9, 93.1], [98.84, 102.18], [117, 129.35], [138.8, 197.3], [206.7, 222.3], [231.7, 262], [351, 405.72], [410.28, 429.84]];
     curbRuns(granby, runs, side, edge);
   }
   // Both Freemason ways are seven metres across. Leave the south

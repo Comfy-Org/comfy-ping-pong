@@ -2,66 +2,55 @@ import { curtain } from './BoushGateway.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickBlock, brickFace, face, lights, shopWindows, windowBay } from './StreetFront.js';
 
-const { lintel, cornice, precast, masonry, brick, roofs, slate, recess, silver } = FRONTAGE;
+const { lintel, cornice, precast, masonry, brick, roofs, slate, recess, silver, bronze } = FRONTAGE;
 
-// The low campus wings run through to Monticello. The Roper marquee
-// facing Granby stays with the other historic theatre entrances.
-export function collegeFront(mass, bricks, { ring, id, top }, i) {
-  const roper = id === 408722003 && i === 3;
-  const walker = id === 408722005 && i <= 2;
-  if (!roper && !walker) return false;
-  const f = face(mass, ring[i], ring[i + 1]);
-  const { length: w, band, panel, rect } = f;
-  const tone = roper ? brick[1] : masonry[1];
-  brickFace(bricks, ring[i], ring[i + 1], top, tone);
-  band(0, w, 0, 0.54, 0.09, cornice);
-  if (roper) {
-    // Five grouped window bays above the glass doors. The light upper
-    // storey turns the corner behind a much taller, set-back fly tower.
-    const pitch = w / 5;
-    band(0, w, 0, 5.05, 0.035, precast);
-    band(0, w, 5.05, 5.42, 0.42, lintel);
-    band(0, w, 9.51, 9.85, 0.34, cornice);
-    band(0, w, 9.85, top + 0.4, 0.12, lintel, -1);
-    for (let j = 0; j < 5; j++) {
-      const x = (j + 0.5) * pitch;
-      shopWindows(f, x, pitch - 1.27, j === 0 || j === 4);
-      band(x - pitch / 2, x - pitch / 2 + 0.38, 0, 5.05, 0.2, lintel);
-      windowBay(f, x, pitch - 1.21, 6.29, 2.42, j, 0, 5);
-      windowBay(f, x, pitch - 2.13, 10.94, 2.55, j + 7, 0.12, 4);
+// Walker's two brick colours meet at the projecting stone belt. The
+// continuous display windows turn the corner onto East Freemason.
+export function walker({ mass, brick: bricks }, { ring, top }, glass) {
+  const tone = masonry[1];
+  mass.block(ring, { top, tone, roof: roofs[2] });
+  for (let i = 0; i < 3; i++) {
+    const f = face(mass, ring[i], ring[i + 1]);
+    const { length: w, band, panel } = f;
+    brickFace(bricks, ring[i], ring[i + 1], top, tone);
+    if (i) band(0, w, 0, 0.54, 0.09, cornice);
+    else {
+      band(0, w * 0.4, 0, 0.54, 0.09, cornice);
+      band(w * 0.6, w, 0, 0.54, 0.09, cornice);
     }
-    const tower = rect(2.3, w - 2.3, -6.7, -22.5);
-    mass.block(tower, { base: top, top: 22.6, tone: lintel, roof: roofs[2] });
-    around(mass, tower, ({ length, band }) => {
-      const n = Math.round(length / 3.6);
-      for (let j = 1; j < n; j++) {
-        const t = length * j / n;
-        band(t - 0.08, t + 0.08, top, 22.2, 0.15, precast);
+    if (i < 2) {
+      const n = i ? 12 : 5, dx = w / n;
+      const end = i ? 31.2 : w;
+      band(-0.2, end, top - 0.55, top - 0.37, 0.29, masonry[2]);
+      band(-0.43, end, top - 0.37, top - 0.12, 0.43, precast);
+      band(-0.56, end, top - 0.12, top, 0.56, lintel);
+      if (i) band(end, w, top, top + 0.26, 0.29, cornice, -0.35);
+      for (let j = 0; j < n; j++) {
+        const x = (j + 0.5) * dx;
+        const a = j * dx + 0.16, b = a + dx - 0.32;
+        if (!i || j === 0) {
+          const entry = !i && j === 2;
+          lights(glass, f, a, b, entry ? 0.03 : 0.55, 4.86, entry ? 5 : 3, slate, j);
+          for (const y of entry ? [2.66, 3.69] : [1.48, 2.66, 3.69]) panel(a, b, y, y + 0.075, silver, 0.11);
+          if (entry) {
+            band(a, b, 2.6, 2.71, 0.17, lintel);
+            for (let k = 1; k <= 4; k++) {
+              const t = a + k * (b - a) / 5;
+              band(t - 0.055, t + 0.055, 0, 2.6, 0.14, silver);
+            }
+          }
+          band(a - 0.16, a, 0, 4.87, 0.14, precast);
+          band(b, b + 0.16, 0, 4.87, 0.14, precast);
+        } else {
+          lights(glass, f, x - 1.16, x + 1.16, 0.79, 4.46, 2, bronze, j);
+          band(x - 1.28, x + 1.28, 0.64, 0.79, 0.21, precast);
+        }
+        pairedLights(glass, f, x, 6.71, 2.91, j);
       }
-      band(-0.24, length + 0.24, 22.2, 22.72, 0.29, cornice, -0.35);
-    });
-    mass.loft(rect(3, w - 3, -7.1, -22.1), rect(4, w - 4, -14.4, -14.8),
-      22.6, 24.08, roofs[1], { cap: true });
-    band(0, w, top + 0.4, top + 0.64, 0.37, cornice, -1.25);
-  } else if (i < 2) {
-    // The four-storey Granby corner and the low eastern wing share a
-    // limestone belt above the storefronts, below the paired sashes.
-    const n = i ? 12 : 5, dx = w / n;
-    band(0, w, 4.81, 5.25, 0.29, lintel);
-    band(0, w, top - 0.22, top, 0.18, masonry[2]);
-    if (i) band(31.2, w, top, top + 0.26, 0.29, cornice, -0.35);
-    for (let j = 0; j < n; j++) {
-      const x = (j + 0.5) * dx;
-      if (!i || j < 2) {
-        shopWindows(f, x, dx - 0.52, j === 1 || j === 4);
-        panel(x - dx / 2 + 0.26, x + dx / 2 - 0.26, 3.9, 4.63, recess, 0.09, silver);
-      } else {
-        windowBay(f, x, 2.47, 1.78, 2.08, j, 0, 3);
-      }
-      for (const d of [-0.83, 0.83]) windowBay(f, x + d, 1.31, 6.67, 2.91, j);
-      band(j * dx, j * dx + 0.24, 5.25, top - 0.22, 0.16, masonry[1]);
+      band(0, w, 4.86, 5.09, 0.21, masonry[2]);
+      band(0, w, 6.32, 6.51, 0.13, masonry[0]);
+      continue;
     }
-  } else {
     // Lower, warmer service wing at Freemason with paired punched
     // openings and a recessed loading bay below a stepped parapet.
     band(0, w, 4.26, 4.55, 0.23, masonry[2]);
@@ -78,31 +67,37 @@ export function collegeFront(mass, bricks, { ring, id, top }, i) {
         band(x - 2.24, x + 2.24, 3.76, 3.99, 0.41, lintel);
       }
     }
-    walkerRoof(mass, bricks, ring, top);
   }
-  return true;
+  walkerRoof(mass, bricks, ring, top, glass);
+}
+
+function pairedLights(glass, wall, centre, y, height, seed) {
+  for (const d of [-0.79, 0.79]) {
+    const x = centre + d;
+    lights(glass, wall, x - 0.67, x + 0.67, y, y + height, 1, bronze, seed);
+    wall.panel(x - 0.67, x + 0.67, y + 1.34, y + 1.42, silver, 0.11);
+    wall.band(x - 0.75, x + 0.75, y - 0.12, y, 0.2, cornice);
+  }
 }
 
 // Walker's Granby end rises two floors above the long Freemason wing.
 // Keep the department store's close pairs of lights in the tall brick bays.
-function walkerRoof(mass, bricks, ring, base) {
+function walkerRoof(mass, bricks, ring, base, glass) {
   const west = face(mass, ring[0], ring[1]);
   const upper = west.rect(0.18, west.length - 0.13, -0.09, -31.2);
   const top = 19.52;
-  mass.block(upper, { base, top, tone: masonry[1], roof: roofs[1] });
+  mass.block(upper, { base, top, tone: masonry[2], roof: roofs[1] });
   around(mass, upper, (wall, i) => {
     const { length, band, point } = wall;
-    brickFace(bricks, point(0), point(length), top, masonry[1], base);
+    brickFace(bricks, point(0), point(length), top, masonry[2], base);
     const n = i % 2 ? 6 : 5, pitch = length / n;
     for (let j = 0; j < n; j++) {
-      const l = j * pitch;
-      band(l, l + 0.32, base, top - 0.33, 0.21, masonry[1]);
-      for (const d of [-0.79, 0.79]) {
-        for (const y of [12.16, 15.87]) windowBay(wall, l + pitch / 2 + d, 1.31, y, 2.56, j);
-      }
+      for (const y of [12.11, 15.82]) pairedLights(glass, wall, (j + 0.5) * pitch, y, 2.53, j);
     }
-    band(0, length, top - 0.64, top - 0.34, 0.26, masonry[2]);
-    band(-0.36, length + 0.36, top - 0.34, top + 0.12, 0.39, cornice, -0.48);
+    band(0, length, top - 0.57, top - 0.38, 0.17, brick[0]);
+    band(-0.28, length + 0.28, top - 0.22, top, 0.29, precast, -0.48);
+    band(0, length, top, top + 0.48, 0.03, masonry[2], -0.39);
+    band(-0.1, length + 0.1, top + 0.48, top + 0.61, 0.13, cornice, -0.48);
   });
 }
 
