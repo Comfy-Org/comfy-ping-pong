@@ -37,8 +37,11 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
 export function arenaDome(cx, cz, radius, rim, { sweep, trim, shade, edges }) {
   const shell = new Parts();
   // Turn the continuous skin down into the recessed perimeter gutter.
-  const dome = cap(radius, RISE, rim, VENT, 64, 288, [
-    [radius + 0.46, rim - 0.04], [radius + 0.27, rim], [radius + 0.09, rim + 0.005],
+  // Start the spherical part over the bearing line. The first metre
+  // of the apron rolls into the gutter below the lip of the precast rim.
+  const dome = cap(radius - 1.03, RISE, rim + 0.59, VENT, 64, 288, [
+    [radius + 0.46, rim - 0.04], [radius + 0.21, rim], [radius, rim + 0.035],
+    [radius - 0.37, rim + 0.18], [radius - 0.71, rim + 0.38],
   ]);
   shell.add(dome.geometry, cx, 0, cz);
 
@@ -51,9 +54,9 @@ export function arenaDome(cx, cz, radius, rim, { sweep, trim, shade, edges }) {
     const a = i * Math.PI / 24;
     trim.box(0.105, 0.68, 0.52, cx + Math.sin(a) * 5.98, curb + 0.12, cz + Math.cos(a) * 5.98, a);
   }
-  sweep(shade, [[5.72, curb + 0.79], [6.46, curb + 0.69], [6.46, curb + 0.8]], 96);
-  sweep(edges, [[6.44, curb + 0.69], [6.55, curb + 0.72], [6.55, curb + 0.81], [6.42, curb + 0.82]], 96);
-  const lid = cap(6.51, 1.09, curb + 0.8, 0, 12, 96);
+  sweep(shade, [[5.72, curb + 0.79], [6.77, curb + 0.63], [6.77, curb + 0.8]], 96);
+  sweep(edges, [[6.73, curb + 0.63], [6.86, curb + 0.71], [6.86, curb + 0.81], [6.72, curb + 0.82]], 96);
+  const lid = cap(6.82, 1.03, curb + 0.8, 0, 12, 96);
   shell.add(lid.geometry, cx, 0, cz);
   return { mesh: shell.mesh(domeSkin(), 'Scope shell'), top: lid.top };
 }

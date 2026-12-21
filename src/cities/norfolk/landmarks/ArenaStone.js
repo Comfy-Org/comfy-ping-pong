@@ -1,54 +1,88 @@
 import * as THREE from 'three';
 import { casting } from './parts.js';
 
+// The narrow joint is inclined, while the seat under the gutter is
+// horizontal and tangent to the drum. The long fold migrates from the
+// inside of each blade to its outside as the section opens out.
+function blade(side, radius, bearing, slope) {
+  const { root, tip, inner, outer, bottom, top, halfWidth, step } = bearing;
+  const vertices = [], uv = [], colors = [], triangles = [];
+  const length = Math.hypot(top - bottom, outer - inner, tip - root);
+  const mix = THREE.MathUtils.lerp;
+  const section = (t, ridge, depth) => {
+    const w = mix(root, halfWidth, t);
+    const angle = side * t * step / 4;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    const x = side * mix(root, tip, t);
+    const z = mix(outer, inner * Math.cos(step / 4), t) - radius;
+    const y = mix(bottom, top, t);
+    const cut = mix(0.045, 0.085, t);
+    const back = mix(0.59, 0.77, t);
+    const front = mix(0.59, 0.82, t);
+    const point = (u, v) => [x + u * cos + v * sin, y + slope * v * (1 - t), z + v * cos - u * sin];
+    // Keep the inner arrises slim against the glass. The widest part
+    // of the section is at the ridge, not at the two visible edges.
+    const lip = front - depth;
+    return [point(cut - w, -back), point(w - cut, -back),
+      point(w, cut - back), point(w, lip - cut), point(w - cut, lip),
+      point(side * ridge * w, front + 0.32 * depth), point(cut - w, lip),
+      point(-w, lip - cut), point(-w, cut - back)];
+  };
+  const stations = [[0, -0.48, 0, 0.86], [0.22, -0.32, 0.27, 1],
+    [0.63, 0.12, 0.48, 0.98], [0.93, 0.41, 0.23, 0.89], [1, 0.48, 0, 0.68]];
+  const loops = stations.map(args => section(...args));
+  // Share normals along each ruled face, keeping a sharp crease where
+  // adjacent faces meet. The foot matches the bevel on the pin.
+  for (let i = 0; i < loops[0].length; i++) {
+    for (let row = 0; row < loops.length; row++) {
+      const ring = loops[row], a = ring[i], b = ring[(i + 1) % ring.length];
+      const k = vertices.length / 3;
+      vertices.push(...a, ...b);
+      const [t, , , value] = stations[row];
+      const span = Math.hypot(...a.map((v, j) => v - b[j])) / 8;
+      uv.push(-span, length * t / 8, span, length * t / 8);
+      const light = value * (i === 0 ? 0.68 : i === 2 || i === 7 ? 0.87 : 1);
+      colors.push(light, light, light, light, light, light);
+      if (row) triangles.push(k - 2, k, k + 1, k - 2, k + 1, k - 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setIndex(triangles);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.computeVertexNormals();
+  return g.toNonIndexed();
+}
+
 // One assembly in the local frame of the existing pad. The bearing
 // plane is nearly normal to the thrust of the two inclined blades.
 export function buttress(radius, seat, soffit, step) {
   // A long ramp on the plaza side and a short, almost vertical heel
   // under the drum. The tilted joint cuts across both legs of the V.
-  const sole = [0.08, 2.94, 5.19, 0, -0.95, 0, 0.32];
-  const toe = [0.32, 2.94, 5.19, 0, -0.95, 0, 0.32];
-  const heel = [2.53, 1.14, 1.36, 0, -2.21, 0.86];
-  const neck = [2.57, 1.12, 1.36, 0, -2.25, 0.86];
+  const sole = [0.08, 2.52, 5.19, 0, -0.95, 0, 0.32];
+  const toe = [0.24, 2.52, 5.19, 0, -0.95, 0, 0.32];
+  const heel = [2.27, 0.96, 1.18, 0, -1.94, 0.89];
+  const neck = [2.315, 0.96, 1.18, 0, -1.98, 0.89];
   const stone = [casting([sole, toe], 0.1, [0.6, 0.91])];
   const joints = [
-    casting([[0, 2.81, 5.07, 0, -0.95, 0, 0.31], sole], 0.09),
-    casting([heel, neck], 0.1),
+    casting([[0, 2.39, 5.07, 0, -0.95, 0, 0.31], sole], 0.09),
+    casting([heel, neck], 0.045),
   ];
 
   // The broad ramp between the two cheeks ends just below the pin.
   // Set its back in from the heels to expose the two sloping returns.
-  stone.push(casting([[0.31, 1.74, 4.42, 0, -0.57], [2.5, 0.84, 0.96, 0, -2.09, 0.86]],
+  stone.push(casting([[0.23, 1.56, 4.36, 0, -0.54], [2.25, 0.86, 1.05, 0, -1.88, 0.89]],
     0.045, [0.84, 1]));
   // The gallery also uses these end sections for the reflections of
   // the nearest fork. Measure the blade centres in the pad's frame.
-  const angle = step / 4, s = Math.sin(angle), c = Math.cos(angle);
   const bearing = { bottom: neck[0], top: soffit + 0.06, inner: seat, outer: radius + neck[4],
-    root: neck[1] / 4, tip: seat * s, halfWidth: 1.67, step };
+    root: neck[1] / 4, tip: seat * Math.sin(step / 4), halfWidth: 1.82, step };
   for (const side of [-1, 1]) {
-    const foot = [0.31, 0.76, 4.89, side * 1.08, -0.96, 0, 0.13];
-    const shoulder = [heel[0], 0.58, heel[2], side * 0.28, heel[4], heel[5], 0.045];
+    const foot = [0.23, 0.67, 4.91, side * 0.88, -0.96, 0, 0.13];
+    const shoulder = [heel[0], 0.48, heel[2], side * 0.24, heel[4], heel[5], 0.045];
     stone.push(casting([foot, shoulder], 0.08, [0.98, 0.92]));
-
-    // Fan each blade from the inclined joint. Rotate only its wide
-    // head so its outer arris sits tangent to the annular bearing.
-    const root = [neck[0], neck[1] / 2, neck[2], side * neck[1] / 4, neck[4], neck[5], 0.06];
-    const head = [bearing.top, 2 * bearing.halfWidth, 1.58, side * bearing.tip, seat * c - radius, 0, 0.085];
-    // Broaden the arrises through the middle of the rake. The central
-    // web stays straight from the heel to the folded edge of the roof.
-    const station = (t, cut) => [
-      ...head.slice(0, 6).map((v, j) => root[j] + (v - root[j]) * t), cut,
-    ];
-    const blade = casting([root, station(0.28, 0.23), station(0.76, 0.31), head],
-      0.1, [0.97, 1, 0.95, 0.74]);
-    const p = blade.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      if (p.getY(i) < soffit) continue;
-      const x = p.getX(i) - head[3], z = p.getZ(i) - head[4];
-      p.setXYZ(i, head[3] + x * c + side * z * s, head[0], head[4] + z * c - side * x * s);
-    }
-    blade.computeVertexNormals();
-    stone.push(blade);
+    stone.push(blade(side, radius, bearing, neck[5]));
   }
   return { stone, joints, bearing };
 }
@@ -56,10 +90,11 @@ export function buttress(radius, seat, soffit, step) {
 // A complete curved unit with a projecting drip, a battered face and
 // returns into the joint. Bend a straight extrusion around the drum.
 export function rimPanel(radius, soffit, span) {
-  const outline = [[0.3, 0], [1.94, 0], [1.94, 0.17], [2.17, 0.2],
-    [3.19, 1.41], [3.19, 1.46], [2.9, 1.46], [1.82, 0.64], [0.3, 0.64]];
+  const outline = [[0.28, 0], [1.99, 0], [2.06, 0.08], [2.06, 0.27],
+    [2.28, 0.27], [2.6, 0.41], [2.66, 0.36], [2.76, 0.4],
+    [3.48, 1.52], [3.48, 1.61], [3.17, 1.61], [1.82, 0.64], [0.28, 0.64]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
-  const length = (radius + 2.5) * span - 0.034;
+  const length = (radius + 2.5) * span - 0.051;
   const g = new THREE.ExtrudeGeometry(face, { depth: length, steps: 6, bevelEnabled: false });
   const { position, uv } = g.attributes;
   const tone = [];
@@ -69,7 +104,7 @@ export function rimPanel(radius, soffit, span) {
     const a = -u / (radius + 2.5);
     position.setXYZ(i, r * Math.sin(a), soffit + y, r * Math.cos(a));
     uv.setXY(i, y / 3, u / 8);
-    const value = (Math.abs(u) > length / 2 - 0.01 ? 0.94 : 1) * (y < 0.2 ? 0.61 : 0.94);
+    const value = (Math.abs(u) > length / 2 - 0.01 ? 0.94 : 1) * (y < 0.3 ? 0.55 : y < 0.45 ? 0.76 : 0.98);
     tone.push(value, value, value);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3));

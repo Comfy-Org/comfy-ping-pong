@@ -59,10 +59,10 @@ export function buildScopeArena(footprint, shadows) {
   // Behind the joints in the folded beam, return the crown of the
   // upstand down into the gutter below the edge of the roof coating.
   sweep(trim, [[R + 0.15, SOFFIT + 0.05], [R + 1.88, SOFFIT + 0.05],
-    [R + 1.88, SOFFIT + 0.25], [R + 2.11, SOFFIT + 0.25], [R + 3.12, SOFFIT + 1.44]]);
-  sweep(edges, [[R + 3.14, SOFFIT + 1.44], [R + 3.24, SOFFIT + 1.44],
-    [R + 3.24, SOFFIT + 1.51], [R + 2.91, SOFFIT + 1.51], [R + 2.88, RIM_Y + 0.12]]);
-  sweep(trim, [[R + 2.92, RIM_Y + 0.16], [R + 2.69, RIM_Y - 0.01],
+    [R + 1.88, SOFFIT + 0.32], [R + 2.44, SOFFIT + 0.48], [R + 3.28, SOFFIT + 1.56]]);
+  sweep(edges, [[R + 3.31, SOFFIT + 1.56], [R + 3.53, SOFFIT + 1.58],
+    [R + 3.53, SOFFIT + 1.66], [R + 3.1, SOFFIT + 1.66], [R + 3.02, RIM_Y + 0.12]]);
+  sweep(trim, [[R + 3.08, RIM_Y + 0.16], [R + 2.69, RIM_Y - 0.01],
     [shellR + 0.34, RIM_Y - 0.01], [shellR + 0.24, RIM_Y - 0.06]]);
   const width = 2 * R * Math.sin(step / 2);
 
@@ -111,15 +111,15 @@ export function buildScopeArena(footprint, shadows) {
     for (const piece of support.joints) trim.add(piece.clone(), fx, 0, fz, turn);
     const [bx, , bz] = around(FOOT_R - 0.95, axis);
     padStone(gallery, bx, bz, turn);
-    shadows.pad(bx, 0, bz, 2.52, 4.8, turn, 2.1, 0.59);
-    shadows.pad(bx, 0, bz, 2.53, 4.87, turn, 0.48, 0.72);
+    shadows.pad(bx, 0, bz, 2.21, 4.8, turn, 2.1, 0.59);
+    shadows.pad(bx, 0, bz, 2.24, 4.87, turn, 0.48, 0.72);
     for (const side of [-1, 1]) {
       const seat = axis + side * step / 4;
       const yaw = Math.PI / 2 - seat;
       solid.add(panel.clone(), cx, 0, cz, yaw);
       // A tilted round floodlight above each bearing.
-      trim.box(0.12, 0.28, 0.13, ...around(R + 2.96, seat, RIM_Y + 0.3), yaw);
-      trim.add(lamp.clone(), ...around(R + 2.94, seat, RIM_Y + 0.63), yaw);
+      trim.box(0.12, 0.28, 0.13, ...around(R + 3.26, seat, RIM_Y + 0.42), yaw);
+      trim.add(lamp.clone(), ...around(R + 3.24, seat, RIM_Y + 0.75), yaw);
     }
     const rx = 1.48 * Math.abs(Math.cos(turn)) + 2.62 * Math.abs(Math.sin(turn));
     const rz = 1.48 * Math.abs(Math.sin(turn)) + 2.62 * Math.abs(Math.cos(turn));

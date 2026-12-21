@@ -378,10 +378,10 @@ export function domeSkin() {
   if (!shell) {
     shell = canvasMap(3072, 1024, (g, w, h) => {
       const finish = g.createLinearGradient(0, 0, 0, h);
-      finish.addColorStop(0, '#c4b29f');
-      finish.addColorStop(0.62, '#b49e87');
-      finish.addColorStop(0.96, '#aa927b');
-      finish.addColorStop(1, '#99816d');
+      finish.addColorStop(0, '#c7b798');
+      finish.addColorStop(0.62, '#b5a07f');
+      finish.addColorStop(0.96, '#aa946f');
+      finish.addColorStop(1, '#967f5e');
       g.fillStyle = finish;
       g.fillRect(0, 0, w, h);
       // Overlapping swaths on two scales. Repeat the first sample at
@@ -403,8 +403,8 @@ export function domeSkin() {
         }
         g.globalAlpha = 1;
       };
-      for (let y = 0; y <= h; y += 32) swath(y, 32, 19, 0.058);
-      for (let y = 0; y <= h; y += 8) swath(y, 8, 41, 0.06);
+      for (let y = 0; y <= h; y += 32) swath(y, 32, 13, 0.032);
+      for (let y = 0; y <= h; y += 8) swath(y, 8, 33, 0.046);
       // Shallow overlaps pick up a little side light low on the dome.
       for (let y = 16; y < h; y += 16) {
         g.globalAlpha = 0.06 * y / h;
@@ -612,7 +612,7 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         float offset = abs(angle) * fork.w * length(hit.xz);
         float edge = abs(offset - mix(fork.x, fork.y, h)) - mix(fork.x, fork.z, h);
         // Continue the reflection over the splayed base below the pin.
-        edge -= 1.15 * clamp(1.0 - hit.y / cone.x, 0.0, 1.0);
+        edge -= 0.78 * clamp(1.0 - hit.y / cone.x, 0.0, 1.0);
         float blur = clamp(fwidth(edge), 0.04, 0.32);
         float mask = 1.0 - smoothstep(-blur, blur, edge);
         mask *= smoothstep(0.0, 0.12, hit.y) * step(hit.y, cone.y) * step(0.0, det);
