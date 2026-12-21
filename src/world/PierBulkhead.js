@@ -526,6 +526,37 @@ function pierNineShoulder(batch,w,m,interval,halfWidth){
     rusticatedPier(batch,w,m,...interval(a,b),1.48,7.61,9,.17);
 }
 
+// Pier 9's gable is a short street parapet. The aerial shows a dark
+// roof behind the shoulders and a lower flat roof on each side. The
+// step depths and flashing heights are estimates, in facade coordinates.
+function pierNineRoof(w,m,halfWidth){
+  const felt=new THREE.MeshStandardMaterial({color:'#45494a',roughness:.93,side:THREE.DoubleSide});
+  felt.map=new THREE.TextureLoader().load(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href);
+  felt.map.colorSpace=THREE.SRGBColorSpace;
+  felt.map.wrapS=felt.map.wrapT=THREE.RepeatWrapping;
+  felt.map.repeat.setScalar(.16);
+  felt.map.anisotropy=4;
+  felt.userData.groundTiling=true;
+
+  // Carry the high entrance roof back just far enough to cover the vault.
+  // The lower landing closes the gap over the head of the shed monitor.
+  w.box(m.stucco,-10.55,10.55,10.95,11.62,-4.65,-.05);
+  w.box(m.reveal,-10.54,10.54,9.86,11.57,-4.67,-4.45);
+  w.box(m.reveal,-10.55,10.55,8.46,10.02,-10.55,-4.59);
+  w.box(felt,-10.55,10.55,10.02,10.13,-10.55,-4.64);
+  w.box(felt,-10.55,10.55,11.62,11.72,-4.67,-3.5);
+  w.box(m.trim,-10.59,10.59,10.13,10.24,-10.6,-10.36);
+  for(const sign of [-1,1]){
+    const span=(a,b)=>sign>0?[a,b]:[-b,-a];
+    const side=span(10.55,halfWidth-.30);
+    w.box(felt,...side,8.32,8.46,-10.54,-.24);
+    w.box(m.reveal,...side,8.46,8.63,-10.54,-10.32);
+    w.box(m.trim,...side,8.63,8.74,-10.56,-10.26);
+    w.box(m.trim,...span(10.34,10.59),10.13,10.24,-10.4,-4.63);
+    w.box(m.trim,...span(10.34,10.59),11.72,11.82,-4.7,-3.48);
+  }
+}
+
 // Section 7, p.136 of the Port district nomination describes one bay on
 // each return. Repeat the west window pair here as an estimate. Reverse
 // the north frame so both sets of sash reflect the exterior.
@@ -728,14 +759,15 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
   mouldedArch(batch,w,r,spring,rise,m.trim,solid('#b7bbc3'),m.reveal,2.04,number===9 ? 1.22 : .94);
   for(const side of [-1,1]){
     const interval=(a,b)=>[Math.min(side*a,side*b),Math.max(side*a,side*b)];
-    w.box(m.stucco,...interval(r,10.55),.045,shoulder,-10.55,0);
+    if(number===9)w.box(m.stucco,...interval(r,10.55),.045,8.46,-10.55,-4.59);
+    w.box(m.stucco,...interval(r,10.55),.045,shoulder,number===9?-4.59:-10.55,0);
     // Fill the spaces between the openings and leave their jambs exposed.
     const openings = number===19
       ? [[12.72,1.83,.12,true],[halfWidth-5.63,1.82,1.47,false],[halfWidth-2.45,1.82,1.47,false]]
       : [[12.72,1.78,.10,true], [halfWidth-5.63,1.68,1.50,false], [halfWidth-2.45,1.68,1.50,false]];
     const exposedEnd=(number===19 && side===1) || (number===23 && side===-1);
     const coreEnd=exposedEnd||number===9 ? halfWidth-.52 : halfWidth;
-    w.box(m.stucco,...interval(10.55,coreEnd),.045,8.63,-10.53,-recess);
+    w.box(m.stucco,...interval(10.55,coreEnd),.045,number===9?8.32:8.63,-10.53,-recess);
     if(exposedEnd)w.box(m.stucco,...interval(coreEnd,halfWidth),8.48,8.63,-10.53,-recess);
     let previous = 10.55;
     for (const [x,width,sill] of openings) {
@@ -798,7 +830,8 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     }
   }
   // Bridge the two wings behind the gable; the vault encloses the recess.
-  w.box(m.stucco,-10.55,10.55,10.95,shoulder,-10.53,-.05);
+  if(number===9)pierNineRoof(w,m,halfWidth);
+  else w.box(m.stucco,-10.55,10.55,10.95,shoulder,-10.53,-.05);
   const crest=number===9
     ? [[-10.55,12.12],[-6.65,12.12],[-6.48,11.83],[-1.08,14.32],[-1.04,14.96],
       [1.04,14.96],[1.08,14.32],[6.48,11.83],[6.65,12.12],[10.55,12.12]]
@@ -813,7 +846,12 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
   const coping = solid(number===9 ? '#a5a6a2' : '#797e80');
   corniceMoulding(batch, w, crest, [[-.13, -.04], [-.13, .13], [0, .17], [.045, -.04]],
     [m.reveal, coping, m.trim, m.stucco]);
-  corniceMoulding(batch, w, cornice, [[.045, -.02], [.045, .59], [-.085, .60], [-.17, .47], [-.28, .21], [-.28, -.02]],
+  // Rivera's elevation shows the light raking fascia continuing across
+  // the two capitals, with a deep shadow below its projecting soffit.
+  if(number===9)corniceMoulding(batch,w,cornice,
+    [[.12,-.02],[.12,.56],[.055,.65],[-.08,.65],[-.13,.56],[-.18,.38],[-.32,.23],[-.32,-.02]],
+    [m.trim,m.trim,m.trim,m.reveal,m.reveal,m.trim,m.reveal,m.stucco]);
+  else corniceMoulding(batch, w, cornice, [[.045, -.02], [.045, .59], [-.085, .60], [-.17, .47], [-.28, .21], [-.28, -.02]],
     [m.trim, m.trim, m.trim, m.reveal, m.reveal, m.stucco]);
 
   if(number===19 || number===9){

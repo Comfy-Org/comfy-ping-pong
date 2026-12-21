@@ -100,9 +100,16 @@ function shedRoof(batch,wall,far,m,nearCorners,section=wideSection){
         else w.panel(m.steel,x,x+.045,bottom,top,.045*face);
       }
       for(const y of [bottom,top-.1])w.box(m.cap,0,w.length,y,y+.1,-.08,.08);
+      if(m.monitorFrame){
+        // Deep pale hood and shadow line over the continuous high glazing.
+        w.box(m.jamb,0,w.length,top-.22,top-.10,-.12,.12);
+        w.box(m.cap,0,w.length,top-.10,top+.045,-.26,.26);
+      }
       continue;
     }
-    batch.quad(m.slopes?.[i] ?? m.roof,start,finish,pt(far,b,hi),pt(near,b,hi));
+    const corners=[start,finish,pt(far,b,hi),pt(near,b,hi)];
+    if(m.roofPitch)m.roofPitch(i,...corners);
+    else batch.quad(m.roof,...corners);
     batch.quad(m.endWall ?? m.cast,pt(far,a,eave),pt(far,b,eave),pt(far,b,hi),pt(far,a,lo));
     batch.quad(m.cast,pt(near,a,eave),pt(near,b,eave),pt(near,b,hi),pt(near,a,lo));
   }
@@ -220,6 +227,67 @@ function pier9Elevation(w,m,south){
   w.box(m.cap,0,w.length,eave-.20,eave+.04,-.12,.13);
 }
 
+// Esri imagery shows a straight change of membrane near the outer end.
+// Fit the seams to the taper of each roof plane rather than world axes.
+function pier9Roof(batch,m,solid){
+  const membrane=tile(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href,1,1);
+  const finish=color=>{
+    const mat=solid(color,.87);
+    mat.map=membrane;
+    batch.surfaceUVs ??= new Map();
+    batch.surfaceUVs.set(mat,[]);
+    return mat;
+  };
+  const pale=finish('#afb6b4'),patch=finish('#dedfd6'),dark=finish('#444544');
+  const bank=finish('#737973');
+  const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+  const sheet=(mat,a,b,c,d)=>{
+    const width=Math.hypot(a[0]-d[0],a[2]-d[2])/8;
+    const length=Math.hypot(a[0]-b[0],a[2]-b[2])/8;
+    batch.quad(mat,a,b,c,d);
+    batch.surfaceUVs.get(mat).push(0,0,0,length,width,length,0,0,width,length,width,0);
+  };
+  m.roofPitch=(i,a,b,c,d)=>{
+    if(i===6)sheet(dark,a,b,c,d);
+    else{
+      const l=mix(a,b,.818),r=mix(d,c,.818);
+      sheet(i===1?pale:i===3?bank:dark,a,l,r,d);
+      sheet(i===4?pale:patch,l,b,c,r);
+    }
+    if(i===3){
+      const cap=(p,offset)=>[p[0]+offset*.16,p[1]+.052,p[2]+offset*.027];
+      batch.quad(m.cap,cap(d,-1),cap(c,-1),cap(c,1),cap(d,1));
+    }
+  };
+}
+
+// The Port's 2024 retrofit photograph shows the taller north return with
+// low horizontal lights. The short south splay has the same concrete
+// finish. Sill heights and recesses are estimated from the long elevation.
+function pier9Shoulder(w,m,top){
+  const cast=wallSurface(w,m.cast,m.concreteMap),n=Math.max(1,Math.round(w.length/2.9));
+  const pitch=w.length/n,sill=5.22,head=6.24;
+  w.box(cast,0,w.length,.05,sill,-.28,0);
+  w.box(cast,0,w.length,head,top,-.28,0);
+  for(let j=0;j<n;j++){
+    const a=j*pitch,b=a+pitch,l=a+.45,r=b-.45;
+    w.box(cast,a,l,sill,head,-.28,0);
+    w.box(cast,r,b,sill,head,-.28,0);
+    w.panel(m.glass,l,r,sill,head,-.18);
+    w.box(m.cap,l-.07,r+.07,sill-.075,sill,-.19,.085);
+    w.box(m.jamb,l,r,head-.08,head,-.18,-.015);
+    for(let k=1;k<4;k++){
+      const x=l+k*(r-l)/4;
+      w.panel(m.steel,x-.03,x+.03,sill,head,-.11);
+    }
+    w.panel(m.steel,l,r,sill+.46,sill+.51,-.10);
+    if(j)w.panel(m.steel,a-.016,a+.016,.35,top-.17,.014);
+  }
+  w.box(m.steel,0,w.length,.28,.46,-.04,.043);
+  w.box(m.jamb,0,w.length,top-.23,top-.14,-.05,.024);
+  w.box(m.cap,0,w.length,top-.14,top+.045,-.3,.15);
+}
+
 // The Port's district survey (section 7, pp. 135–136) pairs this shed
 // with Pier 19. Widths and roof finishes follow the aerial. Heights and
 // stations of the two taller gates are estimates from the Pier 7 view.
@@ -236,10 +304,9 @@ export function buildPier9Shed(batch,wall,solid){
   m.roof=solid('#cbd9ec');
   m.roof.map=tile(new URL('./textures/pier-19-roof.webp',import.meta.url).href,.095,.042);
   m.roof.userData.groundTiling=true;
-  const tar=m.roof.clone(),ridge=m.roof.clone();
+  const tar=m.roof.clone();
   tar.color.set('#52565d');
-  ridge.color.set('#bcc7cb');
-  m.slopes={3:ridge,4:ridge,6:tar};
+  pier9Roof(batch,m,solid);
   // Project the straight eaves back through the two shoulder vertices.
   const extend=(i,j,v)=>{
     const [u0,v0]=pier9Ring[i],[u1,v1]=pier9Ring[j];
@@ -260,22 +327,20 @@ export function buildPier9Shed(batch,wall,solid){
   batch.floor(m.roof,[ring[2],ring[3],ring[4]],eave);
   // The wing and taper meet at just one point. Triangulating them as a
   // single ring can throw a triangle outside the wall over the water.
-  batch.floor(tar,[xy(near[1]),ring[7],ring[8],ring[0]],eave);
+  const northTop=8.34;
+  batch.floor(tar,[xy(near[1]),ring[7],ring[8],ring[0]],northTop);
+  const step=wall(xy(near[1]),ring[7]);
+  step.box(m.cast,0,step.length,eave,northTop,-.09,.09);
+  step.box(m.cap,0,step.length,northTop-.07,northTop+.045,-.12,.12);
   batch.floor(tar,[ring[7],ring[5],ring[6]],eave);
-  const wing=wallSurface(edge(8,0),m.cast,m.concreteMap);
-  for(const [a,b] of [[1,2],[2,3],[6,7],[7,8],[8,0]]){
-    const w=edge(a,b);
-    w.box(a===7?m.endWall:wing,0,w.length,.05,eave,-.28,0);
-    w.box(m.cap,0,w.length,eave-.2,eave+.04,-.12,.13);
-    for(let x=.75;x+1.68<w.length-.25;x+=2.24){
-      w.panel(m.glass,x,x+1.68,5.27,6.32,.04);
-      w.panel(m.steel,x+.81,x+.87,5.27,6.32,.07);
-    }
-  }
+  for(const [a,b] of [[1,2],[2,3],[6,7],[7,8],[8,0]])
+    pier9Shoulder(edge(a,b),m,a>=7?northTop:eave);
   // Close the back of the existing street wings on their own skew.
   const back=wall(xy([-454.34,17.84]),xy([-405.67,16.79]));
   back.box(m.cast,0,back.length,.04,8.61,-.15,.01);
 
+  const panels=solid('#29393e',.37);
+  panels.metalness=.22;
   // Dark rectangular banks follow the south pitch with a break near the end.
   const start=wall(...near.map(xy));
   const roofPoint=(t,d)=>{
@@ -287,7 +352,7 @@ export function buildPier9Shed(batch,wall,solid){
     for(let d=lo;d<hi;d+=1.9){
       const stop=Math.min(d+1.81,hi);
       for(const t of [.364,.417])
-        batch.quad(m.glass,roofPoint(t,d),roofPoint(t,stop),roofPoint(t+.05,stop),roofPoint(t+.05,d));
+        batch.quad(panels,roofPoint(t,d),roofPoint(t,stop),roofPoint(t+.05,stop),roofPoint(t+.05,d));
     }
   }
   const mid=far.length/2;

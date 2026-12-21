@@ -2,6 +2,7 @@
 // west sidewalk (774711632), entrance, bicycle racks and palm survey nodes.
 // Bay proportions and vertical dimensions are estimated from Michael Rivera's
 // 2012 elevation and the Port's June 2024 retrofit presentation, slide 20.
+import * as THREE from 'three';
 import { surveyedTracks } from './ChestnutStreetcar.js';
 import { palmMedianPaving } from './WaterfrontPalms.js';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
@@ -87,20 +88,31 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
   // The driveway lines up with the freight arch. Its flare and 1.85 m
   // slope are estimated from the west elevation. Use the same grade for feet.
   const run=1.85,half=4.6,flare=1.25;
+  // Use the same aggregate on the driveway and its flares. Align the
+  // poured bays with the curb instead of the rectangular world grid.
+  const apron=solid('#eeece6');
+  apron.map=new THREE.TextureLoader().load(new URL('./textures/transit-concrete.webp',import.meta.url).href);
+  apron.map.colorSpace=THREE.SRGBColorSpace;
+  apron.map.wrapS=apron.map.wrapT=THREE.RepeatWrapping;
+  apron.map.repeat.setScalar(.28);
+  apron.map.anisotropy=8;
+  apron.userData.groundTiling=true;
+  const ramp=apron.clone();
+  ramp.color.set('#d4d1c8');
   const at=(u,d=0)=>[u,curbAt(u)+d];
   const cut=[center+half,center-half],lip=cut.map(u=>at(u));
   const corners=[at(cut[0]+flare),at(cut[1]-flare)];
   const landing=cut.map(u=>at(u,run));
-  ground.floor(concrete,[at(-389),corners[0],...landing,corners[1],at(end),[end,18.82],[-451.5,18.57],
+  ground.floor(apron,[at(-389),corners[0],...landing,corners[1],at(end),[end,18.82],[-451.5,18.57],
     [-405.83,16.79],[-400.13,17.27],[-389,17.07]].map(xy),.054);
   const grade=(x,z)=>{
     const [u,v]=pierCoordinates(x,z);
     return -.085+.139*(v-curbAt(u))/run;
   };
-  ground.floor(concrete,[lip[0],...landing,lip[1]].map(xy),grade);
+  ground.floor(ramp,[lip[0],...landing,lip[1]].map(xy),grade);
   for(const i of [0,1]){
     const sign=i===0?1:-1;
-    ground.floor(concrete,[corners[i],landing[i],lip[i]].map(xy),
+    ground.floor(ramp,[corners[i],landing[i],lip[i]].map(xy),
       (x,z)=>grade(x,z)+.139*sign*(pierCoordinates(x,z)[0]-cut[i])/flare);
     const [x,z]=xy(corners[i]),[tx,tz]=xy(lip[i]);
     batch.triangle(edge,[x,.054,z],[x,-.09,z],[tx,-.085,tz]);
@@ -146,18 +158,39 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
   for(const [a,b] of [[at(-374),corners[0]],[corners[1],at(end)]]){
     const curb=wall(xy(a),xy(b));
     curb.box(edge,0,curb.length,-.09,.054,-.075,.075);
-    curb.box(joint,0,curb.length,-.095,-.083,-.45,-.075);
+    curb.box(joint,0,curb.length,-.095,-.077,-.11,-.075);
   }
-  for(let u=-376;u>end;u-=3.05){
-    strip(joint,at(u,Math.abs(u-center)<half+flare?run:0),[u,faceAt(u)],.018,.059);
+  // Tie the two saw cuts at the ramp head into the full-width slabs.
+  // End the transverse joints on the slight skew of the facade.
+  const jointEnd=u=>[u,faceAt(u)];
+  for(const side of [-1,1]){
+    const limit=side>0?-389:end;
+    for(let i=0;i<=(Math.abs(limit-center)-half)/3.05;i++){
+      const u=center+side*(half+i*3.05);
+      const start=i===0?run:0;
+      strip(joint,at(u,start),jointEnd(u),.023,.057);
+    }
+    const u=center+side*half/3;
+    strip(joint,at(u,run),jointEnd(u),.023,.057);
+  }
+  for(let u=-376;u>-389;u-=3.05)strip(joint,at(u),[u,faceAt(u)],.018,.059);
+  strip(joint,...landing,.036,.057);
+  for(const d of [run,run+3.05,run+6.1]){
+    for(const [a,b] of d===run?[[end,cut[1]],[cut[0],-389]]:[[end,-389]])
+      strip(joint,at(a,d),at(b,d),.022,.057);
   }
   // Continue the neighbouring cycle lane through the mapped road width.
-  const green=solid('#518c78'),paint=solid('#dedfd7');
+  const green=roads.clone(),paint=solid('#dedfd7');
+  green.color.set('#97e6c2').multiplyScalar(1.55);
+  green.emissive.set('#244538');
   const lane=(mat,a,b,d,width,h)=>strip(mat,at(a,-d),at(b,-d),width,h);
-  lane(green,end,-401,2.86,1.44,-.079);
-  for(const d of [2.07,3.65]){
-    lane(paint,end,-401,d,.08,-.074);
-    for(let u=-401;u<-389;u+=3)lane(paint,u+1.5,u+3,d,.08,-.074);
+  // Meet the Pier 15 section at the northern seam, including the lane
+  // edges. Carry the concrete drain through the drive below the ramp toe.
+  lane(ramp,end,-389,.27,.52,-.087);
+  lane(green,end,-401,2.86,1.52,-.074);
+  for(const d of [2.06,3.66]){
+    lane(paint,end,-401,d,.08,-.068);
+    for(let u=-401;u<-389;u+=3)lane(paint,u+1.5,u+3,d,.08,-.068);
   }
   for(let u=end+2;u+3<-389;u+=12)lane(paint,u,u+3,7.45,.12,-.074);
   for(const [u,v] of racks){
