@@ -1,3 +1,4 @@
+import { rinconPodium } from './RinconPodium.js';
 import { buildSpearSkyline } from './SpearSkyline.js';
 import { courtPlazaPalms } from './BoccePlaza.js';
 import { ANNEX_ID, buildRinconAnnex } from './RinconAnnex.js';
@@ -344,12 +345,8 @@ export class HowardFrontage {
     const footprint = (b) => openRing(b.p.map(project));
     const podium = byId.get(RINCON_OUTLINE);
     if (podium) {
-      // The mapped low projection in the centre is the entrance canopy.
-      const ring = footprint(podium).filter(([x, z]) => !(z > -41 && z < -28 && x > -39.7));
       const batch = new SurfaceBatch();
-      for (const wall of walls(batch, ring)) this.podiumFace(wall);
-      batch.floor(this.trim, ring, PODIUM);
-      this.entrance(batch);
+      rinconPodium(batch, footprint(podium), walls, solid, this, PODIUM, wall => this.podiumFace(wall));
       batch.finish(this.parent, 'Rincon street frontage');
     }
     for (const id of TOWERS) {
@@ -472,80 +469,6 @@ export class HowardFrontage {
       batch.floor(this.trim, crown, high);
     }
     batch.finish(this.parent, 'Rincon residential tower');
-  }
-
-  entrance(batch) {
-    // 88 Howard faces +x, between the two residential wings. The awning has
-    // a glazed pitch and spans the shallow projection in the map.
-    const w = new Wall(batch, [-39.85, -29.35], [-39.85, -39.65]);
-    // The tall arched curtain wall breaks through the podium's horizontal
-    // ribbons. Build each light to the arch so no frame ends outside the glass.
-    const centre = w.length / 2,
-      radius = centre + 0.8,
-      spring = 15.4;
-    const head = (offset) => spring + Math.sqrt(Math.max(0, radius ** 2 - offset ** 2));
-    const paneCount = 12;
-    for (let i = 0; i < paneCount; i++) {
-      const left = -radius + (2 * radius * i) / paneCount;
-      const right = -radius + (2 * radius * (i + 1)) / paneCount;
-      const a = centre + left,
-        b = centre + right;
-      batch.quad(
-        this.blueGlass,
-        w.point(a, 4.15, 0.31),
-        w.point(b, 4.15, 0.31),
-        w.point(b, head(right), 0.31),
-        w.point(a, head(left), 0.31),
-      );
-      w.panel(this.frame, a, a + 0.07, 4.15, head(left), 0.34);
-    }
-    for (let y = 6.2; y < spring + radius; y += 1.75) {
-      const width = Math.sqrt(radius ** 2 - Math.max(0, y + 0.07 - spring) ** 2);
-      w.panel(this.frame, centre - width, centre + width, y, y + 0.07, 0.35);
-    }
-    const arcPoint = (angle, r) => w.point(centre + r * Math.cos(angle), spring + r * Math.sin(angle), 0.42);
-    for (let i = 0; i < 24; i++) {
-      const a = (i * Math.PI) / 24,
-        b = ((i + 1) * Math.PI) / 24;
-      batch.quad(
-        this.trim,
-        arcPoint(a, radius - 0.03),
-        arcPoint(a, radius + 0.31),
-        arcPoint(b, radius + 0.31),
-        arcPoint(b, radius - 0.03),
-      );
-    }
-    for (const edge of [centre - radius - 0.3, centre + radius]) {
-      w.box(this.trim, edge, edge + 0.3, 4.15, spring, 0.28, 0.42);
-    }
-    w.box(this.dark, 0, 10.3, 0.08, 4.3, -1.23, -1.09);
-    for (let u = 0.24; u < 10; u += 1.22) {
-      w.panel(this.glass, u, u + 1.14, 0.12, 3.26, -1.03);
-      w.panel(this.frame, u, u + 0.045, 0.12, 3.26, -1.0);
-    }
-    const project = (u, d) => w.point(u, 5.28 - 0.31 * d, d);
-    for (let u = 0; u < 10; u += 1.7) {
-      const b = Math.min(10.24, u + 1.67);
-      batch.quad(this.blueGlass, project(u, 0), project(b, 0), project(b, 4.4), project(u, 4.4));
-      batch.quad(this.frame, project(u, 0), project(u + 0.065, 0), project(u + 0.065, 4.42), project(u, 4.42));
-    }
-    w.box(this.frame, 0, 10.3, 3.81, 3.94, 4.32, 4.46);
-    const c = document.createElement('canvas');
-    c.width = 768;
-    c.height = 72;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#393e3e';
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.fillStyle = '#e5e2d5';
-    ctx.font = '36px Georgia,serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('88    THE TOWERS AT RINCON    88', 384, 49);
-    const map = new THREE.CanvasTexture(c);
-    map.colorSpace = THREE.SRGBColorSpace;
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(8.7, 0.78), new THREE.MeshStandardMaterial({ map }));
-    sign.rotation.y = Math.PI / 2;
-    sign.position.set(-40.86, 3.69, -34.5);
-    this.parent.add(sign);
   }
 
   steuart(ring, h) {

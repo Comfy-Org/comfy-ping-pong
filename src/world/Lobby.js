@@ -166,6 +166,7 @@ const CYCLE_T = CYCLE.reduce((s, c) => s + c[2], 0);
 // The roadway sits a curb's height below the sidewalks.
 const ROAD_Y = -0.15;
 const CURB_W = 0.25;
+const HOWARD_ISLAND = { x: -32.4, radius: .4, from: HOWARD_JOIN, to: SPEAR.near - 4.4 };
 // Estimated radius between the two perpendicular curb ramps. The gutter
 // sweeps around the old square corner, clear of the signal pole footings.
 const RETURN_RADIUS = 1.06;
@@ -325,7 +326,11 @@ export class Lobby {
     }
     const inSpear = z > SPEAR.near && z < SPEAR.far;
     const inHoward = x > HOWARD.far && x < HOWARD.near;
-    if (inHoward && !inSpear && x > -32.8 && x < -32.0 && (z < SPEAR.near - 4.4 || z > SPEAR.far + 4.4)) return ROAD_Y + 0.12;
+    if (inHoward && !inSpear && Math.abs(x - HOWARD_ISLAND.x) < HOWARD_ISLAND.radius) {
+      const { x: center, radius, from, to } = HOWARD_ISLAND;
+      const dz = Math.max(from + radius - z, z - to + radius, 0);
+      if (z > SPEAR.far + 4.4 || (x - center) ** 2 + dz ** 2 < radius ** 2) return ROAD_Y + 0.12;
+    }
     if (inSpear || inHoward) return ROAD_Y;
     for (const {x: edgeX, z: edgeZ, cx, cz} of RETURNS) {
       if (Math.abs(x - edgeX) < RETURN_RADIUS && Math.abs(z - edgeZ) < RETURN_RADIUS &&
@@ -2697,11 +2702,14 @@ export class Lobby {
     }
     // Howard: a double yellow, a dashed line between the northbound lanes, the green bike track
     // behind its concrete island on the far side.
-    for (const [z0, z1] of [[HOWARD_JOIN, SPEAR.near - 4.4], [SPEAR.far + 4.4, Z]]) {
+    for (const [z0, z1] of [[HOWARD_ISLAND.from, HOWARD_ISLAND.to], [SPEAR.far + 4.4, Z]]) {
       for (const x of [HOWARD.yellow + 0.1, HOWARD.yellow - 0.1]) yellow.push([x, (z0 + z1) / 2, 0.11, z1 - z0]);
       for (const x of [-19.0, -29.6]) white.push([x, (z0 + z1) / 2, 0.12, z1 - z0]);
-      green.push([-33.85, (z0 + z1) / 2, 2.1, z1 - z0]);
-      this._box(0.8, 0.12, z1 - z0, new THREE.MeshStandardMaterial({ color: '#b8b4ab', roughness: 0.85 }), -32.4, ROAD_Y, (z0 + z1) / 2, { cast: false });
+      if (z0 === HOWARD_JOIN) this._howardCycleTrack();
+      else {
+        green.push([-33.85, (z0 + z1) / 2, 2.1, z1 - z0]);
+        this._box(0.8, 0.12, z1 - z0, new THREE.MeshStandardMaterial({ color: '#b8b4ab', roughness: 0.85 }), -32.4, ROAD_Y, (z0 + z1) / 2, { cast: false });
+      }
     }
     for (let z = HOWARD_JOIN; z < Z; z += 9) if (notZ(z, z + 3)) white.push([-26.3, z + 1.5, 0.12, 3]);
     // Crosswalks on all four legs (continental stripes), and stop lines before them.
@@ -2806,6 +2814,42 @@ export class Lobby {
       m.receiveShadow = true;
       this.group.add(m);
     }
+  }
+
+  _howardCycleTrack() {
+    const { x, radius, from, to } = HOWARD_ISLAND;
+    // The paint ends at the inside edge of the gutter. Leave a strip of
+    // asphalt beside the divider and carry the aggregate through the green.
+    const edge = HOWARD.far + .44;
+    const width = x - radius - .08 - edge, length = to - from;
+    const map = asphaltTexture();
+    map.repeat.set(width / 5, length / 5);
+    const paint = new THREE.MeshStandardMaterial({
+      map, color: '#8bd3a1', roughness: .93, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    // Asphalt texture is already dark. Tint it in linear space.
+    paint.color.multiplyScalar(3.5);
+    this._flat(width, length, paint, edge + width / 2, (from + to) / 2, ROAD_Y + .005);
+
+    // Estimated nose radius and rolled concrete shoulders. Preserve the
+    // 0.8 m wide, 0.12 m high crossing surface used by groundAt.
+    const end = length / 2 - radius, inset = radius - .03;
+    const plan = new THREE.Shape();
+    plan.absarc(0, -end, inset, Math.PI, 2 * Math.PI, false);
+    plan.absarc(0, end, inset, 0, Math.PI, false);
+    plan.closePath();
+    const divider = new THREE.ExtrudeGeometry(plan, {
+      depth: .06, bevelThickness: .03, bevelSize: .03, bevelSegments: 3, curveSegments: 8,
+    });
+    const concrete = new THREE.TextureLoader().load(new URL('./textures/transit-concrete.webp', import.meta.url).href);
+    concrete.colorSpace = THREE.SRGBColorSpace;
+    concrete.wrapS = concrete.wrapT = THREE.RepeatWrapping;
+    concrete.repeat.set(.32, .32);
+    const mesh = new THREE.Mesh(divider, new THREE.MeshStandardMaterial({ map: concrete, roughness: .88 }));
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, ROAD_Y + .03, (from + to) / 2);
+    mesh.receiveShadow = true;
+    this.group.add(mesh);
   }
 
   /** Granite curbs a curb's height above the road, a concrete gutter, and the curb ramps. */
