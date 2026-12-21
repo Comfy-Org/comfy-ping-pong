@@ -19,7 +19,8 @@ export function flare(id, z) {
 
 // The existing centre lines are monotone along the divided blocks.
 // Sample both sides at the same station so the median follows the bend.
-export function boushStreet(roads, { grass, brick, trees, walks }, kerbs, asphalt, mass) {
+export function boushStreet(roads, avenues, kerbs, asphalt, mass) {
+  const { grass, brick, trees, walks } = avenues;
   const runs = [];
   for (const r of roads) {
     if (r.name !== 'Boush Street' || !r.oneWay) continue;
@@ -53,6 +54,17 @@ export function boushStreet(roads, { grass, brick, trees, walks }, kerbs, asphal
       const mid = (l + r) / 2, half = (r - l) * scale / 2;
       return [[mid - half, z], [mid + half, z]];
     }, grass, kerbs, mass);
+    // Wrap the pavement around the median noses at Madison Mews
+    // and College Place, following the same profile as the stone.
+    if (start >= 282) {
+      for (const [line, curbX] of [[west, -311], [east, -301]]) {
+        const tips = [line.slice(-7)];
+        if (start === 385) tips.push(line.slice(0, 7));
+        for (const arc of tips) {
+          asphalt.shape([...arc, [curbX, arc.at(-1)[1]], [curbX, arc[0][1]]]);
+        }
+      }
+    }
     // Keep the crossings and turn pockets open. Stagger the crowns
     // away from the view down Freemason and the Epworth entrance.
     for (let i = 9; i < west.length - 8; i += 9) {
@@ -63,16 +75,48 @@ export function boushStreet(roads, { grass, brick, trees, walks }, kerbs, asphal
   }
   yorkBend(roads, { brick, grass, kerbs, asphalt, mass });
   exchangeGround(roads, { brick, grass, walks, kerbs, asphalt, mass });
+  harbourCourt(avenues, kerbs, asphalt);
   island(129, 155);
   island(166, 264);
   island(282, 375);
   island(385, 417);
+  for (const [a, b] of [[375, 385], [417, 427.6]]) {
+    asphalt.shape([[-311, a], [-301, a], [-301, b], [-311, b]]);
+  }
   freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass });
 
   // Continue the brick sidewalk to the school doors and across the
   // forecourt beside the sanctuary, stopping at the public walk.
   brick.shape([[-290.5, 205], [-282, 205], [-282, 221], [-259.4, 221], [-259.4, 231.8], [-290.5, 231.8]]);
   brick.shape([[-276.4, 278.7], [-235.7, 278.4], [-235.4, 281.3], [-276.4, 282.1]]);
+}
+
+// Service lanes on both sides of the apartment court end in a common
+// paved apron. Keep the walk along the galleries and both drives open.
+function harbourCourt({ brick, grass, walks, white }, kerbs, asphalt) {
+  const lot = [[-375.24, 346.3], [-347.8, 346.2], [-342.05, 350], [-341.66, 392.12],
+    [-345.21, 395.72], [-370.61, 395.94], [-374.91, 391.6]];
+  kerbs.ribbon([...lot, lot[0]], 0.63, false);
+  const bed = [[-362, 348.8], [-354.1, 348.8], [-352.16, 350.78], [-351.76, 386],
+    [-353.81, 388.12], [-361.85, 388.2], [-363.85, 386.2], [-364.17, 350.9]];
+  grass.shape(bed);
+  kerbs.ribbon([...bed, bed[0]], 0.44, false);
+  asphalt.shape(lot, [bed]);
+  brick.shape([[-376, 346], [-339.6, 346], [-339, 402], [-376, 402]]);
+  walks.ribbon([[-341.5, 350], [-341.05, 395], [-345.8, 399.68], [-373.9, 399.86]], 1.55, false);
+  for (const [x, side] of [[-370, 1], [-346.2, -1]]) {
+    const stripe = i => [x + i * 0.023, 351.8 + i * 2.77];
+    for (let i = 0; i <= 13; i++) {
+      const [u, z] = stripe(i);
+      white.ribbon([[u, z], [u + side * 5.1, z - 0.05]], 0.09, false);
+    }
+    white.ribbon([stripe(0), stripe(13)], 0.1, false);
+  }
+  // The pedestrian entrance faces the verge across a short brick walk.
+  brick.shape([[-325.4, 339], [-315.1, 339], [-315, 423.8], [-375.5, 425], [-375.5, 416], [-325, 416]]);
+  grass.shape([[-344.1, 326.1], [-321, 325.6], [-321, 337.77], [-340, 338.3],
+    [-340, 343.4], [-344.1, 341.51]]);
+  walks.ribbon([[-365, 372.06], [-351, 371.93]], 2.24, false);
 }
 
 // Follow the outside lane through the turn pockets. Interrupt the raised
@@ -180,9 +224,13 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass }) {
     asphalt.shape([...a, ...b.reverse()]);
   }
 
-  // Tangent returns on York and Bute. Keep the curved gutter flush
-  // where it meets a sidewalk or a diagonal crossing.
+  // Tangent returns on York, Bute and College Place. Keep the gutter
+  // flush where it meets a sidewalk or a diagonal crossing.
   for (const [a, corner, b] of [
+    [[-314.49, 416], [-314.49, 423.23], [-322.35, 423.21]],
+    [[-297.43, 418], [-297.43, 423.95], [-290.5, 424.18]],
+    [[-314.56, 318.5], [-314.56, 320.2], [-317.02, 320.23]],
+    [[-314.55, 327], [-314.55, 324.8], [-317.01, 324.82]],
     [[-366.8, 14], [-366.9, 10.38], [-372.3, 12.6]],
     [[-346.8, 7.2], [-348.97, 2.63], [-344.2, 0.55]],
     [[-353.9, 40.7], [-350.66, 47.41], [-357.3, 47.94]],

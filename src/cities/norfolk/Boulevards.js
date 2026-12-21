@@ -352,9 +352,10 @@ export function boulevards(plan, plaza) {
   for (const { road, at, length } of crossings) {
     if (saintPaulsCuts.has(road.id)) continue;
     const pts = [at(0, 0), at(length, 0)];
-    // The Bute approaches are paved between the two carriageways.
+    // Bute and College Place are paved between the two carriageways.
     // Each of these middle links runs from one road centre to the other.
-    if ((road.id === 392769143 && length > 10) || (road.id === 1312125744 && length > 11)) {
+    if ((road.id === 392769143 && length > 10) || (road.id === 1312125744 && length > 11) ||
+        (road.id === 392769221 && length > 10)) {
       bars.stripes(pts, road.width);
       continue;
     }
