@@ -496,7 +496,7 @@ function landingCurbPaint(parent,solid,points,batch,stone){
 
 // Chestnut crossing at the bend in the surveyed curb. The 3.1 m mouth
 // follows the stripes. The 1.85 m run and flared returns are estimates.
-function chestnutRamp(ground, wall, batch, concrete, curbStone, reveal, apron) {
+function chestnutRamp(ground, wall, batch, concrete, curbStone, reveal, apron, redCurb) {
   const index=curb.findIndex(([u])=>u===-1158.98);
   const [u0,v0]=curb[index];
   const half=1.55, flare=1.12, run=1.85, low=-.063, high=.055;
@@ -522,16 +522,23 @@ function chestnutRamp(ground, wall, batch, concrete, curbStone, reveal, apron) {
   }
   // Roll the curb into the gutter and lower the cap across each flare.
   // All segments run in decreasing station order, facing the sidewalk.
-  function lip(a,b,ya,yb){
+  function lip(a,b,ya,yb,painted=false){
     const f=wall(xy(a),xy(b));
     const section=(s,y)=>[f.point(s,y,0),f.point(s,y-.008,-.102),
       f.point(s,y-.031,-.134),f.point(s,-.105,-.134)];
     const l=section(0,ya), r=section(f.length,yb);
-    for(let i=0;i<3;i++)batch.quad(i===2?reveal:curbStone,l[i],r[i],r[i+1],l[i+1]);
+    for(let i=0;i<3;i++){
+      const material=painted?redCurb:(i===2?reveal:curbStone);
+      batch.quad(material,l[i],r[i],r[i+1],l[i+1]);
+    }
   }
   return (a,b)=>{
     if(b===curb[index]){
-      lip(a,point(half+flare),high,high);
+      // The street view shows a red curb south of the crossing. Its
+      // length is estimated. Keep the flared ramp and its mouth clear.
+      const stop=point(half+flare+5.4);
+      lip(a,stop,high,high);
+      lip(stop,point(half+flare),high,high,true);
       lip(point(half+flare),point(half),high,low);
     }else if(a===curb[index]){
       lip(point(-half),point(-half-flare),low,high);
@@ -580,7 +587,10 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   const ramp=landingLane.clone();
   ramp.color.set('#dbd6cc');
   const frontageWalk=concrete.clone();
-  const curbLip=chestnutRamp(ground,wall,batch,frontageWalk,curbstone,m.reveal,ramp);
+  const redCurb=solid('#ad4b40');
+  const curbLip=chestnutRamp(ground,wall,batch,frontageWalk,curbstone,m.reveal,ramp,redCurb);
+  const channel=ramp.clone();
+  channel.color.set('#9e9992');
   const street=roads.clone();
   street.color.multiplyScalar(1.45);
   const edge=new THREE.CatmullRomCurve3([
@@ -612,7 +622,9 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     }
     if(oppositeArch){
       fill(band(-1.96,-1.84),-.065,m.trim);
-      fill(band(-.38,0),-.063,gutter);
+      // Concrete drainage channel and asphalt seam along the bulkhead.
+      fill(band(-.50,-.45),-.064,m.iron);
+      fill(band(-.45,0),-.063,channel);
       fill(band(-5.24,-5.10),-.066,m.trim);
     }
     const f=wall(xy(a),xy(b));
