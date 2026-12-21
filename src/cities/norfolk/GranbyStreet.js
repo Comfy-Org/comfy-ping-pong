@@ -70,6 +70,67 @@ function hotelLane(roads, { brick, walks }, kerbs, asphalt, mass) {
   }
 }
 
+// Both Granby ways run north in the data. Work southward along
+// each segment so the signed offsets have the same meaning throughout.
+function curbRuns(granby, runs, side, edge) {
+  for (const [from, to] of runs) {
+    for (let i = 1; i < granby.pts.length; i++) {
+      const [x, z] = granby.pts[i], [u, v] = granby.pts[i - 1];
+      const start = Math.max(z, from), end = Math.min(v, to);
+      if (start >= end) continue;
+      const at = t => [x + (u - x) * (t - z) / (v - z), t];
+      edge(at(start), at(end), side, granby.width / 2);
+    }
+  }
+}
+
+// At Olney and Starke the avenues meet on a skew. Offset the two
+// actual centre lines to find each corner, then run a tangent arc
+// between the gutters. Keep the entire pedestrian landing at grade.
+function artsWalks(roads, { brick }, kerbs, asphalt, edge) {
+  const granby = roads.find(r => r.id === 47973198);
+  const direction = ([x, z], [u, v]) => {
+    const length = Math.hypot(u - x, v - z);
+    return [(u - x) / length, (v - z) / length];
+  };
+  const outlets = [20598812, 20613452, 20608291, 1490455833, 1557785496, 1140671177, 757256181, 757256180];
+  for (const id of outlets) {
+    const drive = roads.find(r => r.id === id);
+    const pts = id === 757256180 ? drive.pts.slice().reverse() : drive.pts;
+    const [origin, away] = pts;
+    const [x, z] = origin;
+    const i = granby.pts.findIndex(([a, b]) => Math.hypot(a - x, b - z) < 0.1);
+    const [u, v] = direction(origin, away);
+    const service = drive.kind === 'service';
+    const radius = service ? 1.55 : id === 20608291 ? 3.38 : 4.25;
+    for (const dir of [-1, 1]) {
+      const [a, b] = direction(origin, granby.pts[i + dir]);
+      const sine = Math.abs(u * b - v * a);
+      const along = drive.width / (2 * sine), out = granby.width / (2 * sine);
+      const at = (t, d) => [x + a * (along + t) + u * (out + d), z + b * (along + t) + v * (out + d)];
+      const reach = service ? 5.12 : 9.4;
+      brick.shape([at(0, 0), at(0, reach), at(6.5, reach), at(6.5, 0)]);
+      for (const [layer, inset] of [[kerbs, 0.42], [asphalt, 0]]) {
+        const arc = Array.from({ length: 11 }, (_, j) => {
+          const angle = j * Math.PI / 20, r = radius - inset;
+          return at(radius - r * Math.cos(angle), radius - r * Math.sin(angle));
+        });
+        layer.shape([at(-0.25, -0.25), ...arc]);
+      }
+      kerbs.ribbon([at(0, radius), at(0, reach)], 0.82, false);
+    }
+  }
+
+  // Continue down the shallow bend from the Olney crossing. The
+  // uninterrupted arts frontage is on the west. Leave five loading
+  // aprons and the Starke crossing open along the east walk.
+  for (const side of [-1, 1]) {
+    const runs = side < 0 ? [[-316, -297], [-269, -104]] :
+      [[-269, -253], [-242, -202], [-173, -156], [-145, -141], [-130, -125], [-115, -104]];
+    curbRuns(granby, runs, side, edge);
+  }
+}
+
 export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
   campusWalk(avenues);
   hotelLane(roads, avenues, kerbs, asphalt, mass);
@@ -85,6 +146,7 @@ export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
     mass.block(strip(d + Math.min(0, side * 0.31), d + Math.max(0, side * 0.31)),
       { top: 0.108, tone: FRONTAGE.cornice, roof: FRONTAGE.lintel, edges: false });
   }
+  artsWalks(roads, avenues, kerbs, asphalt, edge);
   const granby = roads.find(r => r.id === 1217201552);
   // Four service drives interrupt the theatre block. Follow the mapped
   // centre line at each mouth, easing the asphalt into the side lanes.
@@ -122,15 +184,7 @@ export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
     const runs = side < 0
       ? [[71.9, 93.1], [98.84, 102.18], [117, 144.75], [154.3, 262], [284, 311.9], [320.6, 409.1]]
       : [[71.9, 93.1], [98.84, 102.18], [117, 129.35], [138.8, 197.3], [206.7, 222.3], [231.7, 262], [284, 403.4]];
-    for (const [start, end] of runs) {
-      for (let i = 1; i < granby.pts.length; i++) {
-        const [x, z] = granby.pts[i], [u, v] = granby.pts[i - 1];
-        const a = Math.max(start, z), b = Math.min(end, v);
-        if (a >= b) continue;
-        const at = t => [x + (t - z) * (u - x) / (v - z), t];
-        edge(at(a), at(b), side);
-      }
-    }
+    curbRuns(granby, runs, side, edge);
   }
   // Both Freemason ways are seven metres across. Leave the south
   // channel flush where the walk abuts the carriageway at The James.

@@ -385,93 +385,6 @@ export function brambletonGround(plan, grass, walks) {
   }
 }
 
-// One continuous mapped perimeter on Granby north of Brambleton. Cut
-// across the taper of the block to keep the party walls shared all the way
-// through. Each parcel ends at a fraction of the original street frontage.
-function granbyRow(mass, [sw, nw, ne, se]) {
-  const lots = [
-    // end, storeys, masonry, storefront fascia
-    [0.14, 3, 0, 2], [0.22, 2, 4, 1], [0.33, 2, 2, 0],
-    [0.47, 1, 3, 2], [0.56, 3, 1, 1], [0.68, 2, 0, 3],
-    [0.74, 2, 4, 2], [0.88, 1, 2, 1], [1, 3, 3, 0],
-  ];
-  const plan = (a, b, l, r) => {
-    const cross = (t, u) => mix(mix(sw, nw, t), mix(se, ne, t), u);
-    return [cross(a, l), cross(b, l), cross(b, r), cross(a, r)];
-  };
-  lots.forEach(([end, floors, color, trim], index) => {
-    const start = index ? lots[index - 1][0] : 0;
-    const loop = plan(start, end, 0, 1);
-    const tone = masonry[color], cap = color === 4 ? cornice : lintel;
-    const top = 5.95 + (floors - 1) * 3.85 + (index % 3) * 0.42;
-    mass.block(loop, { top, tone, roof: roofs[index % roofs.length] });
-    around(mass, loop, (f, side) => {
-      if ((side === 3 && start > 0) || (side === 1 && end < 1)) return;
-      const { band, panel, w } = f;
-      const n = Math.round(w / (side === 0 ? 7 : 5)), pitch = (w - 1) / n;
-      band(0, w, 0, 0.54, 0.1, cornice);
-      band(0, w, 4.14, 4.38, 0.32, cap);
-      for (let j = 0; j < n; j++) {
-        const x = 0.5 + pitch * (j + 0.5), half = pitch / 2 - 0.34;
-        const a = x - half, b = x + half;
-        band(a, b, 0.54, 4.14, 0.055, recess);
-        if (j === Math.floor(n / 2) && side !== 0) entry(f, x, half * 2);
-        else {
-          for (let p = 0; p < 3; p++) {
-            const l = a + p * (b - a) / 3;
-            panel(l + 0.08, l + (b - a) / 3 - 0.04, 0.6, 2.99, recess, 0.09, p === 1 ? sky : windows[3]);
-          }
-          panel(a + 0.08, b - 0.08, 3.09, 3.5, windows[1], 0.09, shop);
-        }
-        band(a, b, 3.58, 4.12, 0.19, FRONTAGE.awnings[trim]);
-        for (let k = 1; k < floors; k++) {
-          const y = 5.08 + (k - 1) * 3.85;
-          const count = index % 2 ? 3 : 2;
-          band(a, b, y, y + 2.55, 0.04, recess);
-          for (let p = 0; p < count; p++) {
-            const l = a + p * (b - a) / count, r = a + (p + 1) * (b - a) / count;
-            panel(l + 0.13, r - 0.13, y + 0.12, y + 2.42, windows[(p + j + k) % 3], 0.075, sky);
-            panel(l, r, y + 1.45, y + 1.56, recess, 0.1);
-            if (p) panel(l - 0.08, l + 0.08, y, y + 2.55, cap, 0.12);
-          }
-          band(a - 0.13, b + 0.13, y - 0.18, y, 0.29, cap);
-          band(a - 0.1, b + 0.1, y + 2.55, y + 2.8, 0.18, cap);
-        }
-      }
-      // Full-height end piers frame the raised centre of the parapet.
-      for (const x of [0, w - 0.6]) {
-        band(x, x + 0.6, 0, top + 0.5, 0.2, tone, -0.52);
-        band(x - 0.04, x + 0.64, top + 0.5, top + 0.68, 0.3, cap, -0.61);
-      }
-      band(0, w, top - 0.92, top - 0.68, 0.26, recess);
-      band(0, w, top - 0.68, top - 0.42, 0.48, cap);
-      band(0, w, top, top + 0.16, 0.18, cap, -0.5);
-      if (side && index % 2 === 0) {
-        for (let step = 0; step < 2; step++) {
-          const l = w * (0.17 + step * 0.1), h = top + step * 0.62;
-          band(l, w - l, h, h + 0.62, 0.21, tone, -0.6);
-          band(l - 0.08, w - l + 0.08, h + 0.62, h + 0.76, 0.27, cap, -0.64);
-        }
-      }
-    });
-    if (floors === 1) {
-      // Long glazed roof monitors over the deep single-storey galleries.
-      for (const u of [0.2, 0.55]) {
-        const light = (s) => plan(start + 0.024, end - 0.024, u + s, u + 0.24 - s);
-        mass.loft(light(0), light(0.05), top, top + 1.75, windows[3], { cap: true });
-        mass.block(light(0.04), { base: top + 1.75, top: top + 2, tone: cornice });
-      }
-    } else {
-      const stair = plan(start + 0.012, start + 0.044, 0.54, 0.75);
-      mass.block(stair, { base: top, top: top + 2.72, tone, roof: roofs[1] });
-      around(mass, stair, ({ w, band, panel }) => {
-        panel(w * 0.2, w * 0.8, top + 0.92, top + 2.23, recess, 0.06, windows[1]);
-        band(0, w, top + 2.54, top + 2.83, 0.19, cap, -0.21);
-      });
-    }
-  });
-}
-
 // Queen Street Baptist Church, 413 E Brambleton. The historic sanctuary
 // occupies the western arm of the mapped U. The two-storey school wraps
 // behind it. Proportions interpreted from Virginia DHR survey 122-0165.
@@ -591,7 +504,6 @@ export class Brambleton {
     else if (b.id === 407402449) terminal(this.mass, b.ring, this.metal, this.dark, this.brickwork);
     else if (b.id === 407403104) pilotPlace(this.mass, this.brickwork, b);
     else if (b.id === 407402895) pilotAnnex(this.mass, this.brickwork, b);
-    else if (b.id === 407403198) granbyRow(this.mass, b.ring);
     else if (b.id === 407247220) queenStreet(this.mass, b.ring);
     else if (rows.has(b.id) && b.ring.length === 4) housing(this.mass, b, this.brickwork);
     else return false;

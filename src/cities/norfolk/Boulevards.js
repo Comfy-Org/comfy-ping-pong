@@ -336,6 +336,7 @@ export function boulevards(plan, plaza) {
   const avenue = roads.filter(({ road }) => road.name === 'West Brambleton Avenue' || road.name === 'East Brambleton Avenue');
   const splitCrossings = new Set([
     1304312514, 1304312516, 1304312518, 1304312519, 1304312522, // Olney
+    1272229008, 1272229009, 1272229010, 1272229011, 1304315908, // Granby at Olney and Starke
     1304315911, 1304315915, // Starke and the entrance at 741 Monticello
     392769156, 1454030440, 1454030438, 1454030443, 407973508, 625191248, // Freemason
     1324737886, 1478676484, 1478676485, 1492972451, 1492972452, // Scope Plaza

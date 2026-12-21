@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { artsBlock } from './GranbyArts.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickBlock, brickFace, face, shopWindows, windowBay } from './StreetFront.js';
 
@@ -234,6 +235,10 @@ function buteOffice({ mass, formwork, brick }, { ring, top }) {
 }
 
 export function addGranbyApproach(granby, b) {
+  if (b.id === 407403198) {
+    artsBlock(granby, b.ring);
+    return true;
+  }
   if (b.id === 408722026) {
     buteOffice(granby, b);
     return true;
