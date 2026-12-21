@@ -58,9 +58,16 @@ export function buildWaitingCourt(batch,ground,frame,local,point,solid,parent,in
   }
   // The marked aisle is flush with the shallow transitions at either curb.
   for(let x=-13.25;x<-2.40;x+=1.49)box(white,x,x+.62,43.08,46.24,deck+.010,deck+.016);
+  // The red return flares away from the crossing to meet a straight
+  // concrete gutter. Share the corner between the two runs and leave
+  // the ramp flush with the road. Pan width is estimated from Street View.
+  const flare=ramp.at(-1);
+  const gutter=[flare,upper[4],upper[5],[-14.88,upper[5][1]],[-14.88,50.28],[-13.04,46.97]];
+  batch.floor(edge,ringWorld(gutter),deck+.012);
   for(const i of [1,3,4,5]){
     const a=i===3?ramp.at(-1):upper[i],b=upper[i+1],w=local(...a,...b);
-    w.box(i===3?red:edge,0,w.length,deck-.10,topY+.014,-.055,.055);
+    w.box(underside,0,w.length,deck-.10,topY-.017,-.10,.10);
+    w.box(i===3?red:edge,0,w.length,topY-.017,topY+.008,-.086,.086);
   }
   for(const [a,b] of [[39,stairs[0]-1.48],[stairs[0]+1.48,stairs[1]-1.48],
     [stairs[1]+1.48,stairs[2]-1.48],[stairs[2]+1.48,106.4]]){
