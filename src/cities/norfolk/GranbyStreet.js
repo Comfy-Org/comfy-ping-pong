@@ -1,3 +1,4 @@
+import { curb } from './PlazaApproach.js';
 import { FRONTAGE } from './materials.js';
 
 // The two campus courts meet at the diagonal crossing. Carry the brick
@@ -19,6 +20,46 @@ function campusWalk({ brick, walks, grass }) {
   walks.ribbon([[-210, 388], [-210, 394.6]], 3.22, false);
   grass.shape([[-215.1, 396.1], [-189.4, 396], [-189.1, 403.1], [-213.1, 410.4]]);
   grass.shape([[-183.5, 416.2], [-177.4, 414.4], [-177.6, 420.9], [-196.2, 420.7]]);
+}
+
+export const collegeLaneId = 625191259;
+
+// The six-metre service road overlaps the projecting wing at 112.
+// Ease down to one lane beside the green and flare out on College Place.
+// Keep the sidewalk crossing the mouth at the same level as the court.
+export function collegeLane(roads, { brick, walks }, kerbs, asphalt, mass) {
+  const { pts } = roads.find(r => r.id === collegeLaneId);
+  const [x, z] = pts[0], [mx, mz] = pts.at(-1);
+  const curve = (a, b, c) => Array.from({ length: 9 }, (_, i) => {
+    const t = i / 8;
+    return a.map((v, k) => (1 - t) ** 2 * v + 2 * (1 - t) * t * b[k] + t * t * c[k]);
+  });
+  const west = [
+    ...curve([mx - 0.7, mz + 2], [-230, 384], [-230, 390]),
+    ...curve([-230, 397], [-230, 399.4], [-228.74, 401.46]),
+    ...curve([-228.74, 401.46], [-227.78, 402.96], [-227.78, 404.34]).slice(1),
+    ...curve([-227.78, 414.12], [-227.78, 415.6], [-229, 417.4]),
+    ...curve([-229, 417.4], [-230, 419], [-230, 421]).slice(1),
+  ];
+  const east = [...curve([mx + 3.75, mz - 5], [mx + 3.75, mz - 0.5], [-227.7, 380.95]),
+    ...curve([-227.7, 380.95], [-224, 383.4], [-224, 389]).slice(1), [-224, 421]];
+  const exit = curve(west.at(-1), [-230.16, 424.96], [x - 5.6, z - 1.58]);
+  const entry = curve(east.at(-1), [-224, 424.08], [x + 6.5, z - 2.93]);
+  asphalt.shape([[mx, mz], ...west, ...exit.slice(1), [x, z], ...entry.slice(1).reverse(), ...east.slice().reverse()]);
+  kerbs.ribbon(west, 0.42, false);
+  kerbs.ribbon(east, 0.48, false);
+  brick.shape([[-275.4, 383], [-235.36, 383], [-230, 386.4], [-223.8, 386.4],
+    [-223.8, 389.4], [-275.4, 389.4]]);
+  brick.shape([[-275, 421.3], [-244.35, 421.3], [-244.35, 418.5], [-230.65, 418.5],
+    [-229.78, 416], [-223.5, 416], [-221.34, 423.9], [-234, 425.6], [-275, 426.24]]);
+  brick.shape([[-230.77, 388], [-223.8, 388], [-223.8, 418.5], [-230.66, 418.5]]);
+  walks.ribbon([[-236.62, 419.56], [-236.62, 422.37]], 2.33, false);
+  // Start the bevel beyond the through-walk. Taper the wider Boush
+  // carriageway into the narrower section instead of a square shoulder.
+  const taper = curve([-275, 424.88], [-268, 425.99], [-260, 425.95]);
+  asphalt.shape([...taper, [-260, 428.48], [-275, 428.48]]);
+  curb([...taper, [-234.23, 425.52], ...exit.slice(4).reverse()], kerbs, mass);
+  curb([entry.at(-1), [-205, 424.04]], kerbs, mass);
 }
 
 export const hotelLaneId = 408624599;
@@ -133,6 +174,7 @@ function artsWalks(roads, { brick }, kerbs, asphalt, edge) {
 
 export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
   campusWalk(avenues);
+  collegeLane(roads, avenues, kerbs, asphalt, mass);
   hotelLane(roads, avenues, kerbs, asphalt, mass);
   charlotteCorners(avenues, kerbs, asphalt, mass);
   // Granite edges run parallel to the mapped lanes. Stop short of the

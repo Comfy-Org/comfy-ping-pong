@@ -9,7 +9,7 @@ import { paveApproach } from './Median.js';
 import { brambletonStreet, scopeDrives, stationDrive } from './BrambletonStreet.js';
 import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { bankStreet } from './BankStreet.js';
-import { granbyStreet, hotelLaneId } from './GranbyStreet.js';
+import { collegeLaneId, granbyStreet, hotelLaneId } from './GranbyStreet.js';
 import { boushStreet } from './BoushStreet.js';
 import { GREEN, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
 import { plazaApproach, plazaFork } from './PlazaApproach.js';
@@ -291,7 +291,7 @@ export class Ground {
     const kerbs = new Flat();
     const roadway = new Flat();
     for (const r of plan.roads) {
-      if (scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId) continue; // laid with their sidewalks
+      if (scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
       if (r.id === starkeRoad || plazaFork.has(r.id) || olneyFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
       // (A driveway or a car park's aisle has no kerb of its own.)
       if (r.kind !== 'service') kerbs.ribbon(r.pts, r.width + 0.56);
