@@ -114,8 +114,6 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
     const sign=i===0?1:-1;
     ground.floor(ramp,[corners[i],landing[i],lip[i]].map(xy),
       (x,z)=>grade(x,z)+.139*sign*(pierCoordinates(x,z)[0]-cut[i])/flare);
-    const [x,z]=xy(corners[i]),[tx,tz]=xy(lip[i]);
-    batch.triangle(edge,[x,.054,z],[x,-.09,z],[tx,-.085,tz]);
   }
   ground.floor(concrete,westWalk.map(xy),.051);
   ground.floor(concrete,platformLink.map(xy),.122);
@@ -155,10 +153,24 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
       side.panel(edge,0,side.length,-.09,.085);
     }
   }
-  for(const [a,b] of [[at(-374),corners[0]],[corners[1],at(end)]]){
-    const curb=wall(xy(a),xy(b));
-    curb.box(edge,0,curb.length,-.09,.054,-.075,.075);
-    curb.box(joint,0,curb.length,-.095,-.077,-.11,-.075);
+  // Roll the curb down both flares instead of stopping the full-height
+  // curb at a triangular face. Keep the walk surface on the surveyed line.
+  const curbSection=(u,h)=>{
+    const point=(d,y)=>{
+      const [x,z]=xy(at(u,-d));
+      return [x,y,z];
+    };
+    const t=(h+.085)/.139;
+    return [point(0,h),point(.106,h-.008*t),point(.14,h-.04*t),point(.14,-.089)];
+  };
+  for(const side of [-1,1]){
+    const shoulder=center+side*(half+flare);
+    const profiles=[curbSection(center+side*half,-.085),curbSection(shoulder,.054),
+      curbSection(side>0?-374:end,.054)];
+    for(let i=1;i<profiles.length;i++){
+      const a=profiles[i-1],b=profiles[i];
+      for(let j=0;j<3;j++)batch.quad(j===2?joint:edge,a[j],b[j],b[j+1],a[j+1]);
+    }
   }
   // Tie the two saw cuts at the ramp head into the full-width slabs.
   // End the transverse joints on the slight skew of the facade.
@@ -187,6 +199,7 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
   // Meet the Pier 15 section at the northern seam, including the lane
   // edges. Carry the concrete drain through the drive below the ramp toe.
   lane(ramp,end,-389,.27,.52,-.087);
+  lane(joint,end,-389,.55,.04,-.084);
   lane(green,end,-401,2.86,1.52,-.074);
   for(const d of [2.06,3.66]){
     lane(paint,end,-401,d,.08,-.068);
