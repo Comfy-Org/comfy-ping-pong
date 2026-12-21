@@ -21,7 +21,7 @@ import { buildPier33Bulkhead } from './Pier33Bulkhead.js';
 import { buildPier33Shed } from './Pier33Shed.js';
 import { buildPier35Gates } from './Pier35Gates.js';
 import { buildPier35Shed } from './Pier35Shed.js';
-import {shedMaterials,freightWall,freightRoof,freightReturn,freightCutback,freightEdge} from './PierFreightShed.js';
+import {shedMaterials,freightWall,freightRoof,freightReturn,freightCutback,freightEdge,freightQuay} from './PierFreightShed.js';
 import plazaPlan from './CruisePlazaPlan.json';
 import {allowBayStop,buildBayStop,bayStopZone} from './BayStreetStop.js';
 import {allowAquarium,aquariumZone,buildAquarium} from './AquariumPlaza.js';
@@ -814,12 +814,48 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   glass33.finish(parent,'Pier 33 and 35 bulkhead glazing');
   const shed=shedMaterials(solid);
   const yardGlass=new CurtainWallGlazing([reflectionBox(plazaPlan.terminal.map(xy),12.5)],{steelSash:true});
+  // OSM 91913149 connects the two sheds across the head of the slip.
+  // The rear hall stops at the street wing, behind the public frontage.
+  const head=wall(xy(shed29[8]),xy(shed31[0]));
+  const link=[shed29[8],shed31[0],site(-103,10.8),site(-16,10.8)].map(xy);
+  batch.floor(m.roof,link,9.82);
+  freightWall(batch,head,shed,yardGlass,'head');
+  head.box(shed.concrete,0,head.length,6.86,9.82,-.3,.09);
+  head.box(shed.cornice,0,head.length,9.56,9.84,-.32,.29);
+  for (const i of [1,3]) {
+    const side=wall(link[i],link[(i+1)%4]);
+    side.box(shed.concrete,0,side.length,.025,9.82,-.08,.08);
+  }
+
+  // Return along OSM coastline 43008440. Stop at the existing terminal
+  // apron, with no new walk polygon or change to the outside boundary.
+  const end=[-1258.08,234.69], corner=[-1222.33,58.44], west=[-1294.26,44.32];
+  const quay=[west,corner,end,plazaPlan.apron.at(-1)];
+  // Tie the clipped south corner to the same edge as the terminal
+  // pavement. The slight underlap hides the joint at oblique angles.
+  const join=plazaPlan.apron.at(-2).map((x,i)=>x*.18+quay[3][i]*.82);
+  const deck=[...quay,join,shed29[5],shed29[7],shed29[8],shed31[0]];
+  batch.floor(concrete,deck.map(xy),.057);
+  for(let i=1;i<quay.length;i++){
+    freightQuay(batch,wall(xy(quay[i-1]),xy(quay[i])),shed);
+  }
+  // Close the visible underside of the opposite side of the slip
+  // where the water previously showed sky below the existing wall.
+  const opposite=wall(xy(shed31[0]),xy(shed31[1]));
+  opposite.panel(shed.reveal,0,opposite.length,-2.35,.055,0);
+  // Close the uncovered part of the water between the two existing
+  // piers, meeting the cruise plaza water sheet exactly at -1240.
+  batch.floor(solid('#71929b'),[[-1240,18],shed31[0],shed31[1],
+    [-1361.96,279.06],[-1240,279.06]].map(xy),-2.2);
   const roofPlan=[site(-149.29,10.8),site(-16,10.8),shed29.at(-1),shed29[0],
     site(38.17,.38),site(-149.29,.38)];
   for(const [ring,h] of [[roofPlan,10.95],[shed29,6.86],[shed31,9.82]]){
     const isFreight=ring===shed29;
     if(isFreight){
       const side=wall(xy(ring[2]),xy(ring[3]));
+      // Continue the deck under the closed shed, including the
+      // recessed outshore steel panels and the rolling door sills.
+      batch.floor(concrete,ring.map(xy),.049);
       freightRoof(batch,side,ring.map(xy),shed);
     }else batch.floor(m.roof,ring.map(xy),h);
     for(let i=0;i<ring.length;i++){
@@ -830,10 +866,10 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       const w=wall(xy(ring[i]),xy(ring[(i+1)%ring.length]));
       if(isFreight && i===1){
         freightReturn(w,shed,yardGlass);
-      }else if(isFreight && i===4){
+      }else if(isFreight && i>=4 && i<=6){
         freightCutback(w,shed);
-      }else if(isFreight && (i===2 || i===3)){
-        freightWall(batch,w,shed,yardGlass,i===2);
+      }else if(isFreight && (i===2 || i===3 || i===7)){
+        freightWall(batch,w,shed,yardGlass,i===2?'court':i===7?'slip':'return');
       }else{
         w.box(isFreight?shed.concrete:m.stucco,0,w.length,isFreight ? -.32 : .055,h,-.09,.09);
         w.box(isFreight?shed.cornice:m.lip,0,w.length,h-.20,h+.08,-.15,.15);
