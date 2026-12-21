@@ -82,6 +82,32 @@ const LAY = [
   "page.save(out, 'JPEG', quality=88, optimize=True)",
 ].join('\n');
 
+/** Splits a stacked side-by-side comparison grid (Before left, After right, 16:9 rows) and saves the row that changed most. */
+const SPLIT_COMPARISON = [
+  'import sys',
+  'from PIL import Image, ImageChops, ImageStat',
+  'src, out_before, out_after = sys.argv[1:4]',
+  'im = Image.open(src).convert("RGB")',
+  'w, h = im.size',
+  'hw = w // 2',
+  'rows = max(1, round(h / (hw * 9 / 16)))',
+  'best_score, best_box = -1.0, None',
+  'for r in range(rows):',
+  '    y0 = round(r * h / rows)',
+  '    y1 = round((r + 1) * h / rows)',
+  '    left = im.crop((0, y0, hw, y1))',
+  '    right = im.crop((hw, y0, w, y1))',
+  '    diff = sum(ImageStat.Stat(ImageChops.difference(left.resize((120, 68)), right.resize((120, 68)))).mean) / 3.0',
+  '    if diff > best_score:',
+  '        best_score = diff',
+  '        best_box = (y0, y1)',
+  'if best_box is not None:',
+  '    y0, y1 = best_box',
+  '    im.crop((0, y0, hw, y1)).save(out_before, "PNG")',
+  '    im.crop((hw, y0, w, y1)).save(out_after, "PNG")',
+  'print(f"{best_score:.6f}")',
+].join('\n');
+
 const git = (repo, ...args) => execFileSync('git', ['--no-optional-locks', '-C', repo, ...args], { encoding: 'utf8', maxBuffer: 16 << 20, stdio: ['ignore', 'pipe', 'ignore'] });
 
 /** The passes there are pictures of: [{ day, id, dir, commit, taken, shots: Map(view → file), closeups: [{ stem, before, after }] }], oldest first. */
@@ -106,7 +132,12 @@ async function passes(timelapse, repo, branch) {
       .map((f) => /^([\w-]+)-before\.png$/.exec(f))
       .filter((m) => m && !/^\d+-/.test(m[1]) && files.includes(m[1] + '-after.png'))
       .map((m) => ({ stem: m[1], before: path.join(dir, m[0]), after: path.join(dir, m[1] + '-after.png') }));
-    if (!shots.size && !closeups.length) continue;
+    // (Composite before/after grids: <stem>-comparison.jpg, Before on the left, After on the right, 16:9 rows.)
+    const comparisons = files
+      .map((f) => /^([\w-]+)-comparison\.(?:jpe?g|png)$/i.exec(f))
+      .filter((m) => m && !/^\d+-/.test(m[1]))
+      .map((m) => ({ stem: m[1], file: path.join(dir, m[0]) }));
+    if (!shots.size && !closeups.length && !comparisons.length) continue;
     let meta = {};
     try {
       meta = JSON.parse(await fs.readFile(path.join(dir, 'shots.json'), 'utf8'));
@@ -120,7 +151,7 @@ async function passes(timelapse, repo, branch) {
     } catch {}
     if (!commit) continue;
     const taken = Date.parse(meta.taken ?? '');
-    out.push({ day: +m[1], id: commit.id, dir, commit, taken: Number.isFinite(taken) ? taken : Date.parse(commit.time), shots, closeups });
+    out.push({ day: +m[1], id: commit.id, dir, commit, taken: Number.isFinite(taken) ? taken : Date.parse(commit.time), shots, closeups, comparisons });
   }
   return out.sort((a, b) => a.day - b.day || a.taken - b.taken);
 }
@@ -202,6 +233,22 @@ export async function norfolkFeed({ repo, branch = 'feat/norfolk-city', timelaps
             continue;
           }
           if (!pick || score > pick.score) pick = { view: pair.stem, before: pair.before, after: pair.after, words: nice(pair.stem), score, closeup: true };
+        }
+        if (!pick) continue;
+      } else if (now.comparisons.length) {
+        for (const [ci, comp] of now.comparisons.entries()) {
+          const before = path.join(tmp, 'comp-' + now.id + '-' + ci + '-before.png');
+          const after = path.join(tmp, 'comp-' + now.id + '-' + ci + '-after.png');
+          let score = 0;
+          try {
+            score = parseFloat(execFileSync('python3', ['-c', SPLIT_COMPARISON, comp.file, before, after], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()) || 0;
+          } catch {}
+          if (score <= NOTHING) {
+            left.unchanged++;
+            say(comp.stem + ': the comparison before and after are the same');
+            continue;
+          }
+          if (!pick || score > pick.score) pick = { view: comp.stem, before, after, words: nice(comp.stem), score, closeup: true };
         }
         if (!pick) continue;
       } else {

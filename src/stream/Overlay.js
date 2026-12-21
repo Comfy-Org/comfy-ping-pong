@@ -395,7 +395,7 @@ export class Overlay {
     // (A vote that comes into its last minutes while "Recently changed" has the screen has it back: its card is under that.)
     if (this._showing && !this._cancelled && this.voting) this.cancel();
     // The panel: round the recent builds, slowly. (With the chat's cards going round too, the next build is put up as its card comes round.)
-    if (this.entries.length && !this._swapping && this.state.card === 'changed' && now - this._buildAt > Math.max(2.5, BUILD * this.pace)) this._showBuild((this._buildI + 1) % this.entries.length, now);
+    if (this.entries.length && !this._swapping && this.state.card === 'changed' && now - this._buildAt > Math.max(1.5, BUILD * this.pace)) this._showBuild((this._buildI + 1) % this.entries.length, now);
   }
 
   // ------------------------------------------------------------------ the world stats
@@ -1044,8 +1044,8 @@ export class Overlay {
       for (const [name, card] of Object.entries(this.cards)) card.classList.toggle('on', name === want);
       this.state.card = want;
       this._cardAt = now;
-      // "Recently changed" comes back with the next build in it; it's put there once the card's out of sight.
-      if (was === 'changed' && this.entries.length > 1) setTimeout(() => this.state.card !== 'changed' && !this._swapping && this._showBuild((this._buildI + 1) % this.entries.length, performance.now() / 1000), 700);
+      // "Recently changed" comes back leading with the latest build; it's put there once the card's out of sight.
+      if (was === 'changed' && this.entries.length && this._buildI !== 0) setTimeout(() => this.state.card !== 'changed' && !this._swapping && this._showBuild(0, performance.now() / 1000), 700);
       // (Unless the feed changed while another card was up and the newest is still to be put up: then it goes up straight away.)
       if (want === 'changed' && this._buildI >= 0) this._buildAt = now;
     }
@@ -1505,9 +1505,9 @@ export class Overlay {
   // ------------------------------------------------------------------ over the walk
 
   /**
-   * "Recently changed" takes the whole screen: the next few builds one after another, before and
-   * after side by side, then back to the walk. Each time it carries on round the builds from where
-   * it left off. Resolves true when it's over; false if there was nothing to show.
+   * "Recently changed" takes the whole screen: the latest few builds one after another, before and
+   * after side by side, then back to the walk. Each time it leads with the latest builds. Resolves
+   * true when it's over; false if there was nothing to show.
    */
   async show() {
     if (this._showing || !this.entries.length) return false;
@@ -1515,16 +1515,15 @@ export class Overlay {
     this._cancelled = false;
     this.fresh = false;
     try {
-      // The pictures in hand first: the next few builds that have theirs.
+      // The pictures in hand first: the latest few builds that have theirs.
       const all = this.entries;
       const list = [];
-      let k = 0;
-      for (; k < all.length && list.length < Math.min(PER, all.length); k++) {
-        const e = all[(this._showI + k) % all.length];
+      for (let k = 0; k < all.length && list.length < Math.min(PER, all.length); k++) {
+        const e = all[k];
         const img = await fetched(source(e));
         if (img) list.push([e, img]);
       }
-      if (this.entries === all) this._showI = (this._showI + k) % all.length;
+      this._showI = 0;
       if (!list.length) return false;
       const each = EACH * (this.brisk ? 0.25 : 1) * 1000;
       for (const [n, [e, img]] of list.entries()) {

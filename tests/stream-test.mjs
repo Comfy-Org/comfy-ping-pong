@@ -1121,7 +1121,7 @@ if (!skip.includes('tour')) {
   // "Recently changed" has come round again meanwhile, or soon does.
   if (feed.entries.length > 3) {
     s = await until(page, (x) => x.shows.some((y) => y.round === 1), 90, 100);
-    check(`[tour] the next time "Recently changed" comes, it carries on with the builds after those`, s.shows.find((y) => y.round === 1)?.id === feed.entries[3].id, JSON.stringify({ shows: s.shows.map((y) => `${y.round}:${y.id}`), want: feed.entries[3].id }));
+    check(`[tour] the next time "Recently changed" comes, it leads with the latest builds again`, s.shows.find((y) => y.round === 1)?.id === feed.entries[0].id, JSON.stringify({ shows: s.shows.map((y) => `${y.round}:${y.id}`), want: feed.entries[0].id }));
     s = await until(page, (x) => !x.o.show && x.state !== 'showing', 40);
   }
 
