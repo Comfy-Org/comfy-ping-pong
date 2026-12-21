@@ -24,7 +24,8 @@ export function hallApproach(roads, { brick, walks, grass }, asphalt, kerbs, mas
   // A flush loading apron at the inner end of the north drive.
   brick.shape([[55, 17], [106, -4], [125, 31], [55, 33]]);
   walks.ribbon([[57, 30.4], [120, 30.4], [135.1, 27]], 3.42, false);
-  walks.shape([[88, 26], [91.7, 22.3], [100.6, 22.3], [104.3, 26], [104.3, 32.8], [88, 32.8]]);
+  const apron = [[88, 26.9], [88, 25.8], [91.6, 22.2], [100.7, 22.2], [104.3, 25.8], [104.3, 26.9]];
+  walks.shape([...apron, [104.3, 32.8], [88, 32.8]]);
 
   // Frame the Little Hall forecourt with grass behind the mapped walks.
   // Keep a broad landing for the ticket windows and an open route from
@@ -38,28 +39,52 @@ export function hallApproach(roads, { brick, walks, grass }, asphalt, kerbs, mas
   grass.shape([[150, 75.5], [151.5, 75.5], [151.7, 98.6], [150, 98.6]]);
   grass.shape([[156, 75.5], [163.3, 75.5], [170.3, 85.6], [164.5, 90], [156, 90]]);
 
-
-  function curb(a, b) {
-    const [x, z] = a, [u, v] = b, length = Math.hypot(u - x, v - z);
-    const dx = (z - v) / length, dz = (u - x) / length;
-    const strip = (r) => [[x - dx * r, z - dz * r], [u - dx * r, v - dz * r],
-      [u + dx * r, v + dz * r], [x + dx * r, z + dz * r]];
-    kerbs.shape(strip(0.44));
-    mass.loft(strip(0.14), strip(0.115), 0, 0.11, FRONTAGE.cornice, { cap: true });
+  // A common section at each bend keeps both edges of the bevel closed.
+  function curb(...points) {
+    kerbs.ribbon(points, 0.88, false);
+    const joints = points.map(([x, z], i) => {
+      const [a, b] = points[Math.max(0, i - 1)], [c, d] = points[Math.min(i + 1, points.length - 1)];
+      const length = Math.hypot(c - a, d - b);
+      return r => [x + (d - b) * r / length, z - (c - a) * r / length];
+    });
+    for (let i = 1; i < joints.length; i++) {
+      const p = joints[i - 1], q = joints[i];
+      const strip = r => [p(r), q(r), q(-r), p(-r)];
+      mass.loft(strip(0.14), strip(0.115), 0, 0.11, FRONTAGE.cornice, { cap: true });
+    }
   }
-  // Flare the mapped service lane into a turning area facing the
-  // loading door. Leave both ends open at the continuous paving.
+
+  // Sweep the north service drive into the turning court. The kerbs
+  // terminate on either side of the apron and before the boulevard walk.
   const north = roads.find(r => r.id === 400696229);
-  const [cx, cz] = north.pts.at(-1);
-  const court = [[cx - 23, cz - 4], [cx + 10, cz - 16.9], [cx + 18.4, cz - 8.4],
-    [cx + 13, cz + 6.1], [cx + 7, cz + 9.7], [cx - 25, cz + 9.7],
-    [cx - 29, cz + 6.2], [cx - 29, cz + 0.7]];
-  asphalt.shape(court);
-  kerbs.ribbon([...court, court[0]], 0.54, false);
-  curb(court[0], court[1]);
-  curb(court[5], court[6]);
-  curb(court[6], court[7]);
-  curb(court[7], court[0]);
+  const [, , [tx, tz], [cx, cz]] = north.pts;
+  const throat = north.width / 2 + 0.95;
+  function bend([ax, az], [bx, bz], [dx, dz]) {
+    return Array.from({ length: 9 }, (_, i) => {
+      const t = i / 8, u = 1 - t;
+      return [ax * u * u + 2 * bx * t * u + dx * t * t, az * u * u + 2 * bz * t * u + dz * t * t];
+    });
+  }
+  const west = [
+    apron[0],
+    ...bend([72.7, 26.9], [67.7, 26.9], [67.7, 21.9]),
+    ...bend([67.7, 20.5], [67.7, 15.55], [72.4, 13.7]),
+    ...bend([101.5, 2.32], [106.4, 0.4], [109.4, 3.5]),
+    ...bend([111.3, 5.45], [113.7, 7.9], [117.4, 7.57]),
+    [cx - 1, cz - throat],
+  ];
+  const east = [
+    apron.at(-1),
+    ...bend([104.8, 26.9], [108.6, 26.9], [110.6, 22.5]),
+    ...bend([112.6, 18.1], [114.7, 13.5], [cx, cz + throat]),
+  ];
+  asphalt.shape([...west, [tx, tz - throat], [tx, tz + throat], ...east.slice().reverse()]);
+  curb(...west);
+  curb(...east);
+  // Flat splays at the mouth leave the paved footway uninterrupted.
+  const [mx, mz] = north.pts[0];
+  asphalt.shape([...bend([tx, tz - throat], [126, 6.5], [125.1, 3.8]),
+    [mx, mz], ...bend([131.6, 15.4], [129.5, 11.63], [tx, tz + throat])]);
 
   const drive = roads.find(r => r.id === 1246283647);
   const [[x, z], [u, v]] = drive.pts.slice(-2);

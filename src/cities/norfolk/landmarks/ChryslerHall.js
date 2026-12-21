@@ -5,7 +5,8 @@ import { STREET } from './Podium.js';
 import { hallRailings, RAIL_SILL } from '../props/ChryslerRailings.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Facade } from './Facade.js';
-import { colonnade, hallRoof, PIER_H, STAGE_TOP } from './HallColonnade.js';
+import { colonnade, PIER_H } from './HallColonnade.js';
+import { hallRoof, STAGE_TOP } from './HallRoof.js';
 
 const STEPS = 7, RISE = 0.15, TREAD = 0.54;
 const FLOOR = STEPS * RISE;
@@ -180,7 +181,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const rail = x0 + 1.7;
   const plan = { x, z, w, d, floor: FLOOR, gallery: GALLERY, inset, rail };
   colonnade(structure, shadows, plan);
-  hallRoof(structure, plan);
+  hallRoof(structure, plan, shadows);
   const [a, b, c, e] = [x0 + inset, x1 - inset, z0 + inset, z1 - inset];
   // Travertine at the corners and across the back frames the three glass
   // elevations. The central west bay has a ticket booth under the balcony.
