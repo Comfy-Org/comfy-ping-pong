@@ -112,7 +112,138 @@ export function buildPier17North(batch,w,solid,m,concrete,width) {
   }
 }
 
-function freightGable(batch,w,solid,parent) {
+// The September 2025 NorCal Aerial Vision view shows a pair of dark
+// screens between the parked timber leaves. Wire pitch, hardware and the
+// thickness of the two landing plates are estimates.
+function freightGate(w,solid,x,gap,trim,iron,dark) {
+  // Filter the fine weave into a dark screen as it recedes down the apron.
+  const tile=document.createElement('canvas');
+  tile.width=tile.height=128;
+  const ctx=tile.getContext('2d');
+  ctx.fillStyle='rgba(32,49,65,.64)';
+  ctx.fillRect(0,0,128,128);
+  for(const [width,color] of [[10,'#192733'],[5,'#8598a6']]){
+    ctx.lineWidth=width;
+    ctx.strokeStyle=color;
+    ctx.beginPath();
+    for(const k of [-128,0,128]){
+      ctx.moveTo(k,0);ctx.lineTo(k+128,128);
+      ctx.moveTo(k+128,0);ctx.lineTo(k,128);
+    }
+    ctx.stroke();
+  }
+  const screen=solid('#dfebf5');
+  screen.map=new THREE.CanvasTexture(tile);
+  screen.map.wrapS=screen.map.wrapT=THREE.RepeatWrapping;
+  screen.map.repeat.set(15,15);
+  screen.map.anisotropy=4;
+  screen.map.colorSpace=THREE.SRGBColorSpace;
+  screen.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
+  screen.transparent=true;
+  screen.depthWrite=false;
+  screen.forceSinglePass=true;
+
+  const plate=solid('#935d4d',.75);
+  plate.map=surfaceMap(new URL('./textures/pier-19-steel-plates.webp',import.meta.url).href);
+  plate.map.repeat.set(.61,1.36);
+  plate.userData.groundTiling=true;
+  for(const side of [-1,1]){
+    const post=x+side*gap,hinge=post-side*.073;
+    const l=side<0?hinge:x+.012, r=side<0?x-.012:hinge;
+    w.box(iron,post-.045,post+.045,.063,2.33,-.224,-.105);
+    w.box(trim,post-.08,post+.08,.066,.102,-.26,-.036);
+    w.panel(screen,l+.028,r-.028,.158,2.215,-.175);
+    for(const edge of [l+.021,r-.021]){
+      w.box(trim,edge-.021,edge+.021,.115,2.26,-.202,-.141);
+      w.box(iron,edge-.011,edge+.011,.16,2.21,-.141,-.133);
+    }
+    for(const y of [.115,2.21]){
+      w.box(trim,l,r,y,y+.052,-.205,-.135);
+      w.box(iron,l,r,y+.006,y+.029,-.135,-.129);
+    }
+    for(const y of [.37,1.06,2.02]){
+      const [u,,v]=w.point(hinge,y,-.115);
+      w.box(iron,hinge-.095,hinge+.095,y-.032,y+.032,-.16,-.108);
+      turned(w.batch,trim,u,v,[[y-.064,0],[y-.064,.025],[y+.064,.025],[y+.064,0]],10);
+    }
+    const mid=x+side*gap/2;
+    w.box(plate,mid-gap/2+.006,mid+gap/2-.006,.055,.068,.085,1.16);
+    for(const offset of [-.69,0,.69]){
+      const [u,,v]=w.point(mid+offset,.068,1.07);
+      turned(w.batch,iron,u,v,[[.068,.021],[.072,.014],[.072,0]],8);
+    }
+  }
+  w.box(iron,x-.118,x+.105,1.01,1.13,-.147,-.094);
+  w.box(trim,x-.14,x+.137,1.044,1.077,-.094,-.065);
+  w.box(trim,x+.064,x+.095,.97,1.064,-.076,-.041);
+  w.box(dark,x-.075,x+.075,.065,.098,-.215,-.054);
+  w.box(iron,x-.047,x-.018,.095,.49,-.14,-.102);
+}
+
+// Return gate on the short wall facing the lower wing. Close the exposed
+// strip under the shutter with a recessed sill at the apron elevation.
+function returnShutter(w,solid,l,r,metal,trim,dark) {
+  w.box(metal,l,r,.02,.056,-.27,.012);
+  w.box(dark,l,r,.055,3.60,-.26,-.195);
+  w.box(dark,l,r,3.35,3.6,-.24,.012);
+  const curtain=solid('#7d816c',.61);
+  const pitch=(3.36-.19)/26;
+  for(let i=0;i<26;i++){
+    const y=.19+i*pitch;
+    const point=(x,h,d)=>w.point(x,y+h,d);
+    w.batch.quad(curtain,point(l,.004,-.16),point(r,.004,-.16),
+      point(r,pitch-.014,-.155),point(l,pitch-.014,-.155));
+    w.batch.quad(metal,point(l,pitch-.014,-.155),point(r,pitch-.014,-.155),
+      point(r,pitch,-.19),point(l,pitch,-.19));
+  }
+  for(const x of [l,r]){
+    w.box(dark,x-.06,x+.06,.056,3.6,-.24,.012);
+    w.box(metal,x-.048,x+.048,.068,3.59,-.11,.028);
+    w.box(trim,x-.055,x+.055,.058,.28,-.15,.048);
+  }
+  w.box(metal,l,r,.094,.20,-.2,-.118);
+  w.box(trim,l,r,.164,.19,-.118,-.095);
+  w.box(metal,l-.08,r+.08,3.54,3.76,-.04,.14);
+}
+
+// One soft contact pass for the two sills and the parked leaves. The
+// gradient sits above the existing apron and never participates in picking.
+function gateShadows(parent,front,gap,step,radius) {
+  const positions=[],colors=[];
+  function strip(w,l,r,d,reach,y,strength=1) {
+    const xs=[l-.13,l,l+.15,r-.15,r,r+.13];
+    const rows=[[0,.83],[.12,.59],[.38,.25],[1,0]];
+    function vertex(i,j){
+      const [t,alpha]=rows[j];
+      positions.push(...w.point(xs[i],y,d+reach*t));
+      colors.push(.009,.012,.018,i===0||i===xs.length-1 ? 0 : alpha*strength);
+    }
+    for(let i=1;i<xs.length;i++)for(let j=1;j<rows.length;j++){
+      vertex(i-1,j-1);vertex(i,j-1);vertex(i,j);
+      vertex(i,j);vertex(i-1,j);vertex(i-1,j-1);
+    }
+  }
+  const x=front.length/2,s=step.length/2;
+  strip(front,x-gap,x+gap,-.17,.86,.071);
+  strip(front,x-gap,x+gap,1.16,.085,.057,.54);
+  for(const side of [-1,1]){
+    const center=x+side*(gap+1.5);
+    strip(front,center-1.5,center+1.5,.11,.50,.071);
+  }
+  strip(step,s-radius,s+radius,-.15,.64,.059);
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,4));
+  const shade=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,
+    depthWrite:false,side:THREE.DoubleSide});
+  shade.forceSinglePass=true;
+  const mesh=new THREE.Mesh(geo,shade);
+  mesh.name='Pier 17 gate contact';
+  mesh.raycast=()=>{};
+  parent.add(mesh);
+}
+
+function freightGable(batch,w,solid,parent,gap) {
   const half=w.length/2;
   const {eave,shoulder,monitorEave,ridge,halfMonitor}=pier17EndRoof;
   const boards=paintedBoards(w,solid,'#eef1ea',true), trim=solid('#aeb8b7'), shadow=solid('#515856');
@@ -128,20 +259,28 @@ function freightGable(batch,w,solid,parent) {
   w.box(shadow,a-.02,a+.05,.06,head,-1.22,.02);
   w.box(shadow,b-.05,b+.02,.06,head,-1.22,.02);
   w.box(shadow,a,b,head-.09,head,-1.22,.02);
-  w.box(shadow,a,b,-.015,.065,-1.23,.10);
+  w.box(dark,a,b,-.015,.065,-1.23,-.172);
+  w.box(shadow,a,b,-.015,.065,-.172,.10);
   // The bay photograph shows the historic leaves drawn apart. A paired
   // metal gate closes the lower part of the dark opening between them.
-  const gap=1.57;
-  w.panel(iron,half-gap,half+gap,.08,2.23,-.19);
-  for(const x of [half-gap,half,half+gap])w.box(trim,x-.023,x+.023,.09,2.26,-.19,-.14);
-  w.box(trim,half-gap,half+gap,2.22,2.27,-.21,-.13);
+  freightGate(w,solid,half,gap,trim,iron,dark);
   for(const [l,r] of [[a-gap,half-gap],[half+gap,b+gap]]) {
     w.box(inset,l,r,.09,head-.055,.025,.105);
     for(const x of [l+.065,l+(r-l)/3,l+(r-l)*2/3,r-.065])
       w.box(leaf,x-.060,x+.060,1.53,head-.055,.106,.162);
     for(const y of [.13,1.55,3.31,head-.14])
       w.box(leaf,l,r,y-.075,y+.075,.106,.17);
-    w.box(inset,l+.05,r-.05,.22,1.45,.107,.13);
+    // Broad lower kick panels with a narrow steel perimeter. Keep the
+    // straps within the existing thickness of the timber waist rail.
+    w.box(inset,l+.05,r-.05,.21,1.48,.107,.13);
+    for(const x of [l+.07,r-.07]){
+      w.box(trim,x-.048,x+.048,.21,1.48,.13,.161);
+      for(const y of [.34,.75,1.16,1.55,3.31]){
+        const depth=y<1.48 ? .161 : .17;
+        const bolt=i=>w.point(x+.021*Math.cos(i*Math.PI/3),y+.021*Math.sin(i*Math.PI/3),depth);
+        for(let j=0;j<6;j++)batch.triangle(iron,bolt(j),bolt(j+1),w.point(x,y,depth+.008));
+      }
+    }
   }
   w.box(rust,a-gap-.20,b+gap+.20,head-.02,head+.17,.015,.46);
   w.box(trim,a-gap-.23,b+gap+.23,head+.17,head+.26,.005,.51);
@@ -233,8 +372,8 @@ export function buildPier17BayEnd(batch,wall,solid,parent) {
   step.box(side,0,mid-radius,.045,6.73,-.20,.01);
   step.box(side,mid+radius,step.length,.045,6.73,-.20,.01);
   step.box(side,mid-radius,mid+radius,3.60,6.73,-.20,.01);
-  step.box(metal,mid-radius,mid+radius,.065,3.6,-.24,-.17);
-  for(let y=.17;y<3.59;y+=.13)step.panel(side,mid-radius+.05,mid+radius-.05,y,y+.016,-.16);
-  step.box(metal,mid-radius-.08,mid+radius+.08,3.54,3.76,-.04,.14);
-  freightGable(batch,wall(c,d),solid,parent);
+  returnShutter(step,solid,mid-radius,mid+radius,metal,solid('#97a09c'),solid('#212928'));
+  const front=wall(c,d),gap=1.57;
+  freightGable(batch,front,solid,parent,gap);
+  gateShadows(parent,front,gap,step,radius);
 }
