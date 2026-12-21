@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { concrete, foam, granite, planting, pool, spray, ripples, hedge, globe, aluminium, ribbed, flagColors, flagCloth, aeration } from '../materials.js';
+import { exhibition } from './ExhibitionCanopy.js';
 import { treeWell } from './PlazaStone.js';
 import { Parts } from './parts.js';
 import { Terrace, poolTerrace, terracePaving, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
@@ -147,6 +148,15 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   const terrace = new Terrace();
   const flagsZ = 84.4;
   const paving = terracePaving(x, z, w, d, flagsZ, shadows);
+  // Frame the brick landing at each end of the exhibition canopy.
+  // The return across the upper walk stops before the planter grid.
+  for (const { t, width } of exhibition.stairs) {
+    const edge = width / 2 + 0.21;
+    const frame = [[-edge, 0], [-edge, -3.72], [edge, -3.72], [edge, 0]]
+      .map(([dx, d]) => exhibition.point(t + dx, d));
+    paving.slabs.ribbon(frame, 0.42, false);
+    paving.seams.ribbon(frame, 0.037, false);
+  }
   // Flush sawn stone follows the toes of the arena. Six stones to
   // each bay with a narrow aggregate border outside the last joint.
   if (arena) {

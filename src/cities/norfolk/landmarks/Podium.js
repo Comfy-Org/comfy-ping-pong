@@ -4,6 +4,7 @@ import { Flat } from '../geometry.js';
 import { concrete, coping, granite, ribbed, bronze, landingBrick, stairStone, PAVER } from '../materials.js';
 import { cheekStones, parapet } from './PlazaStone.js';
 import { grandStair, stoneLanding } from './PlazaSteps.js';
+import { exhibition } from './ExhibitionCanopy.js';
 import { Parts } from './parts.js';
 
 // The fixed cameras, arena and start are relative to the plaza (y = 0).
@@ -13,14 +14,14 @@ export const STREET = -RISERS * RISE;
 
 /** Each mapped flight runs from the sidewalk to a vertex of the plaza.
  * The broad Monticello approach has two landings between its three runs. */
-function flight(bottom, top, width) {
+function flight(bottom, top, width, clearance = width > 10 ? 1.75 : 0.9) {
   const dx = bottom[0] - top[0], dz = bottom[1] - top[1];
   const length = Math.hypot(dx, dz);
   const u = dx / length, v = dz / length;
   const at = (along, across = 0) => [top[0] + along * u + across * v, top[1] + along * v - across * u];
   // The oblique Monticello walk spans the full width of the stair.
   const grand = width > 10;
-  const end = length - (grand ? 1.75 : 0.9);
+  const end = length - clearance;
   const breaks = end > 14 ? [4, 7] : end > 6 ? [6] : [];
   const run = Math.min(breaks.length === 2 ? 0.46 : 0.38, end / RISERS);
   const spare = end - RISERS * run;
@@ -167,8 +168,16 @@ export function buildPodium(plaza, paths, hall, shadows) {
     if (onRim(bottom)) [bottom, top] = [top, bottom];
     if (!onRim(top)) continue;
     const width = top[1] > 90 ? 10 : top[0] < -60 && top[1] > 0 ? 20 : 4;
-    const f = flight(bottom, top, width);
-    flights.push(f);
+    flights.push(flight(bottom, top, width));
+  }
+  // Insert the new landing centres in a local copy only. The same rim
+  // openings drive the parapet, collision strips and stepped surface.
+  const rim = plaza.ring.slice();
+  const [north, south] = exhibition.stairs;
+  rim.splice(exhibition.rim + 1, 0, north.top, south.top);
+  for (const { bottom, top, width } of exhibition.stairs) flights.push(flight(bottom, top, width, 0));
+  for (const f of flights) {
+    const { width } = f;
     stairs(f, parts, shadows);
     if (f.grand) grandStair(f, parts, group, shadows, colliders, STREET);
     for (const side of [-1, 1]) {
@@ -181,8 +190,8 @@ export function buildPodium(plaza, paths, hall, shadows) {
 
   // Leave an opening at the head of each flight. The slab itself runs
   // uninterrupted behind the openings to meet the uppermost tread.
-  for (let i = 0; i < plaza.ring.length; i++) {
-    const a = plaza.ring[i], b = plaza.ring[(i + 1) % plaza.ring.length];
+  for (let i = 0; i < rim.length; i++) {
+    const a = rim[i], b = rim[(i + 1) % rim.length];
     // The hall foundation closes the recessed sides of the plaza.
     if (hall && [a, b].every(([x, z]) => x >= hall.minX - 0.1 && x <= hall.maxX + 0.1 &&
       z >= hall.minZ - 0.1 && z <= hall.maxZ + 0.1)) continue;
@@ -205,6 +214,8 @@ export function buildPodium(plaza, paths, hall, shadows) {
     if (right <= left) continue;
     const edge = [point(left, -0.24), point(right, -0.24), point(right, 0.24), point(left, 0.24)];
     colliders.push(...strips(edge, { step: 0.8 }));
+    // The glazed hall entrance replaces this stretch of railing.
+    if (a === north.top && b === south.top) continue;
     // The flights meet the rim obliquely. End each course inside the
     // stair cheek so even the widest cap corners clear the top tread.
     const first = left > 0 ? left + 0.04 : left;

@@ -30,7 +30,7 @@ import { martin } from './landmarks/Martin.js';
 import { addBoush } from './landmarks/Boush.js';
 import { addSkyline } from './landmarks/Skyline.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
-import { exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
+import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
 import { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
 import { addEastBrambleton, eastCorner } from './landmarks/EastBrambleton.js';
 import { Brambleton, brambletonGround } from './landmarks/Brambleton.js';
@@ -368,8 +368,8 @@ export class Ground {
     for (const b of plan.buildings) {
       if (b.id === SCOPE_ARENA || b.id === CHRYSLER_HALL) continue;
       n++;
-      if (b.id === 407403274) {
-        this.colliders.push(...exhibitionCanopy(mass, b, shadows));
+      if (b.id === canopyId) {
+        this.colliders.push(...exhibitionCanopy(mass, b, shadows, towerPanes, STREET));
         continue;
       }
       // Martin straddles the map edge. Use its cut walls for the

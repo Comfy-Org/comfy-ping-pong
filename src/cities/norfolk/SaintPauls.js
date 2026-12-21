@@ -1,11 +1,41 @@
+import { exhibition } from './landmarks/ExhibitionCanopy.js';
+import { curb } from './PlazaApproach.js';
 import { FRONTAGE } from './materials.js';
 import { medianIsland, medianSection, carriagewayEdges } from './Median.js';
 
-export function boulevardIslands(roads, { grass, brick }, kerbs, mass) {
+// The straight retaining wall and the curved road leave a variable
+// strip. Follow the actual outside lane to keep a continuous gutter
+// and stop the raised edge before the Bute crossing and corner ramps.
+function exhibitionWalk(bank, { brick, walks, grass }, kerbs, mass) {
+  const { point, stairs, start, end, run } = exhibition;
+  const rim = bank.map(at => at(0.15)).filter(([, z]) => z > -117 && z < -21);
+  curb(rim, kerbs, mass);
+  brick.shape([point(0, 0), point(1, 14.9), ...rim, point(115, 10.6), point(117, 0)]);
+  // Leave open forecourts at both ends of the canopy. Beyond the
+  // stairs the lawn follows the retaining wall behind the mapped walk.
+  for (const [l, r, a, b] of [[6, 41.1, 7.66, 5.94], [78.25, 111.1, 5.14, 5.61]]) {
+    grass.shape([point(l, 0.74), point(r, 0.74), point(r, b - 1.07),
+      point(r - 1.07, b), point(l + 1.07, a), point(l, a - 1.07)]);
+  }
+  for (const { t, width } of stairs) {
+    const half = width / 2;
+    walks.shape([point(t - half, run - 0.04), point(t + half, run - 0.04),
+      point(t + half + 0.86, 5.54), point(t + half + 0.86, 7.8),
+      point(t - half - 0.86, 7.8), point(t - half - 0.86, 5.54)]);
+  }
+  const mid = (start + end) / 2;
+  walks.shape([point(mid - 4.86, 0), point(mid + 4.86, 0), point(mid + 3.55, 2.1),
+    point(mid + 3.55, 5.28), point(mid + 4.64, 7.1), point(mid - 4.64, 7.1),
+    point(mid - 3.55, 5.28), point(mid - 3.55, 2.1)]);
+}
+
+export function boulevardIslands(roads, avenues, kerbs, mass) {
+  const { grass } = avenues;
   const west = [], east = [];
   for (const road of roads) {
     if (road.name !== 'Saint Pauls Boulevard' || !road.oneWay) continue;
-    const { left, sign } = carriagewayEdges(road);
+    const { left, right, sign } = carriagewayEdges(road);
+    if (road.id === 47973225) exhibitionWalk(right, avenues, kerbs, mass);
     const bank = sign > 0 ? west : east;
     for (const at of left) bank.push(at(0.17));
   }
@@ -15,7 +45,6 @@ export function boulevardIslands(roads, { grass, brick }, kerbs, mass) {
   for (const [from, to] of [[-263, -180], [-124, -19], [14, 66], [106, 217], [264, 375]]) {
     medianIsland(from, to, section, grass, kerbs, mass);
   }
-  brick.shape([[78.3, -73], [84.6, -81.2], [94.4, -55.2], [87.2, -51.8]]);
 }
 
 // Both edges of the service drive stop before the footways. Keep the
