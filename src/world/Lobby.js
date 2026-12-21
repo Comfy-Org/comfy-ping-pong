@@ -20,7 +20,7 @@ import { receptionParcels, staffChairMat } from './ReceptionParcels.js';
 import { receptionChair } from './ReceptionTaskChair.js';
 import { folgerArchBrickwork, folgerArchInfill } from './FolgerArch.js';
 import { folgerCurbMarker } from './FolgerCurbMarker.js';
-import { spearPaving, apronDepth, drainWidth, headerDepth, settWidth } from './SpearPaving.js';
+import { spearPaving, spearSetts, apronDepth, drainWidth, headerDepth, settWidth } from './SpearPaving.js';
 import { entranceTreeWells } from './EntranceTreeWells.js';
 import { receptionCart } from './ReceptionCart.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
@@ -117,7 +117,7 @@ const DOORS = { x0: 3.64, x1: 7.56, h: 2.90 };
 const DOOR_MID = (DOORS.x0 + DOORS.x1) / 2;
 // Spear St runs along x: curb lines and the building line across the street.
 const SPEAR = { near: 15.0, far: 30.0, farWall: 34.5 };
-const entranceWells = [2.5,7.6], wellZ = SPEAR.near-.9;
+const outerWells = [-4,15.5], entranceWells = [2.5,7.6], wellZ = SPEAR.near-.9;
 // Howard St runs along z: curb lines, the building line across it, its double yellow.
 const HOWARD = { near: -17.1, far: -35.2, farWall: -40, yellow: -22.8 };
 // You can walk this far each way (the sidewalks are barricaded beyond).
@@ -2769,6 +2769,11 @@ export class Lobby {
     notches.push([-235,-201,HOWARD_JOIN,SPEAR.near]);
     const concrete = { pos: [], uv: [], mat };
     const granite = { pos: [], uv: [], mat: frontageGranite() };
+    // Replace only the running bond between the straight header and curb.
+    const left=SPEAR_PIERS[1], right=SPEAR_PIERS[4], curb=SPEAR.near-CURB_W;
+    const fieldStart=FRONT_Z+apronDepth+drainWidth+headerDepth;
+    notches.push([left,right,fieldStart,curb]);
+    spearSetts(this.group,granite.mat,left,right,fieldStart,curb);
     const block = (x0, x1, z0, z1) => {
       // Cut the block into a grid at every notch edge; keep the cells outside the notches.
       const xs = [x0, x1];
@@ -2797,7 +2802,7 @@ export class Lobby {
             else if (frontage) {
               // Start a full row at the header. The map contains six setts
               // across and twelve staggered rows per 1.2 m repeat.
-              uv.push((x-SPEAR_PIERS[1])*.2/settWidth, FRONT_Z+apronDepth+drainWidth+headerDepth-z);
+              uv.push((x-SPEAR_PIERS[1])*.2/settWidth, fieldStart-z);
             } else uv.push(x, -z);
           }
         }
@@ -3186,7 +3191,7 @@ export class Lobby {
     const g = this.group;
     // Trees, where Street View has them.
     const trees = [];
-    for (const x of [-10.5, -4, ...entranceWells, 15.5, 22, 28.5, 35, 41.5, 48, 54.5]) {
+    for (const x of [-10.5, outerWells[0], ...entranceWells, outerWells[1], 22, 28.5, 35, 41.5, 48, 54.5]) {
       const side = x === entranceWells[0] ? 'left' : x === entranceWells[1] ? 'right' : null;
       trees.push([x, wellZ, side ? 'entrancePlane' : 'plane', side]);
     }
@@ -5380,10 +5385,15 @@ function frontageGranite(header = false) {
        float openSky=smoothstep(9.8,13.2,settPosition.y);
        float frontage=smoothstep(-7.,-4.,settPosition.x)*(1.-smoothstep(13.,16.,settPosition.x));
        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.94,1.29,1.68)*frontage*openSky;
-       // Narrow contact falloff where the granite meets the radial well rims.
+       // A tight contact line and a wider soft falloff outside the stone
+       // collars and smaller iron grates. Keep the shade circular across joints.
        vec2 dx=abs(settPosition.x-vec2(${entranceWells.join(',')}));
-       float rim=length(vec2(min(dx.x,dx.y),settPosition.y-${wellZ}));
-       float contact=mix(.35,1.,smoothstep(.855,.905,rim));
+       vec2 outer=abs(settPosition.x-vec2(${outerWells.join(',')}));
+       float dz=settPosition.y-${wellZ};
+       float gap=min(length(vec2(min(dx.x,dx.y),dz))-.86,
+                     length(vec2(min(outer.x,outer.y),dz))-.68);
+       float contact=mix(.43,1.,smoothstep(-.004,.028,gap))
+                    *mix(.65,1.,smoothstep(.0,.16,gap));
        reflectedLight.directDiffuse*=contact;
        reflectedLight.indirectDiffuse*=contact;`);
   };
