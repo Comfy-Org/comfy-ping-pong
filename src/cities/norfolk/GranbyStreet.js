@@ -177,16 +177,41 @@ function curbRuns(granby, runs, side, edge) {
   }
 }
 
-// At Olney and Starke the avenues meet on a skew. Offset the two
+// Behind the showrooms the loading lane ends in the paved yard by
+// the shed. Flare the turn onto the alley and leave the doors flush.
+function showroomYard(roads, walks, kerbs, asphalt) {
+  const [end, turn, next] = roads.find(r => r.id === 753861669).pts;
+  const { point, length } = edgeFrame(turn, end);
+  const alley = roads.find(r => r.id === 927060638);
+  const across = edgeFrame(turn, alley.pts.at(-2)).point;
+  for (const dir of [-1, 1]) {
+    const arc = curve(point(dir * 5.5, 2.3), point(dir * 2.3, 2.3), across(5.5, -dir * 2.3));
+    asphalt.shape([turn, ...arc]);
+    kerbs.ribbon(arc, 0.55, false);
+  }
+  const apron = [
+    ...curve(point(length - 7, 2.3), point(length - 4, 2.3), point(length - 4, 5.6)),
+    ...curve(point(length + 1.5, 5.6), point(length + 4, 5.6), point(length + 4, 3.1)),
+    ...curve(point(length + 4, 0.3), point(length + 4, -2.3), point(length + 1.5, -2.3)),
+  ];
+  asphalt.shape([...apron, point(length - 7, -2.3)]);
+  kerbs.ribbon([point(5.5, 2.3), ...apron, point(5.5, -2.3), edgeFrame(turn, next).point(14, 2.3)], 0.55, false);
+  walks.shape([point(4, 3.45), point(4, 8.9), point(length - 1, 8.9),
+    point(length - 1, 5.6), point(length - 4, 5.6), point(length - 6, 3.45)]);
+}
+
+// At the side streets Granby meets each road on a skew. Offset the two
 // actual centre lines to find each corner, then run a tangent arc
 // between the gutters. Keep the entire pedestrian landing at grade.
-function artsWalks(roads, { brick }, kerbs, asphalt, edge) {
+function artsWalks(roads, { brick, walks }, kerbs, asphalt, edge) {
   const granby = roads.find(r => r.id === 47973198);
+  showroomYard(roads, walks, kerbs, asphalt);
   const direction = ([x, z], [u, v]) => {
     const length = Math.hypot(u - x, v - z);
     return [(u - x) / length, (v - z) / length];
   };
-  const outlets = [20598812, 20613452, 20608291, 1490455833, 1557785496, 1140671177, 757256181, 757256180];
+  const outlets = [20598812, 20613452, 20608291, 1490455833, 1557785496, 1140671177, 757256181, 757256180,
+    wilsonId, 20606552, 20612268, 927060638];
   for (const id of outlets) {
     const drive = roads.find(r => r.id === id);
     const pts = id === 757256180 ? drive.pts.slice().reverse() : drive.pts;
@@ -199,10 +224,15 @@ function artsWalks(roads, { brick }, kerbs, asphalt, edge) {
     for (const dir of [-1, 1]) {
       const [a, b] = direction(origin, granby.pts[i + dir]);
       const sine = Math.abs(u * b - v * a);
-      const along = drive.width / (2 * sine), out = granby.width / (2 * sine);
+      // The south edge of West Wilson tapers into the narrower lane.
+      // Use the same two tangents as wilsonStreet at its crossing.
+      const half = id === wilsonId && dir < 0 ? 2.05 : drive.width / 2;
+      const along = half / sine, out = granby.width / (2 * sine);
       const at = (t, d) => [x + a * (along + t) + u * (out + d), z + b * (along + t) + v * (out + d)];
       const reach = service ? 5.12 : 9.4;
-      brick.shape([at(0, 0), at(0, reach), at(6.5, reach), at(6.5, 0)]);
+      // The north corner of Addison is clipped by the walk boundary.
+      const apron = id === 20612268 && dir > 0 ? 3.1 : 6.5;
+      brick.shape([at(0, 0), at(0, reach), at(apron, reach), at(apron, 0)]);
       for (const [layer, inset] of [[kerbs, 0.42], [asphalt, 0]]) {
         const arc = Array.from({ length: 11 }, (_, j) => {
           const angle = j * Math.PI / 20, r = radius - inset;
@@ -214,12 +244,26 @@ function artsWalks(roads, { brick }, kerbs, asphalt, edge) {
     }
   }
 
+  // The two legs of Wilson are staggered by a storefront. Wrap the
+  // paving around the recessed corner at 801 and onto the east walk.
+  const west = roads.find(r => r.id === wilsonId).pts;
+  const p = edgeFrame(west[1], west[3]).point;
+  brick.shape([p(-3.7, -9.3), p(32, -9.3), p(32, -3.4), p(-3.7, -3.4)]);
+  walks.ribbon([p(3, -5.52), p(31, -5.52)], 2.41, false);
+  const east = roads.find(r => r.id === 20606552).pts;
+  const { point: q, length } = edgeFrame(east[0], east[2]);
+  for (const side of [-1, 1]) {
+    brick.shape([q(6, 3.5 * side), q(length, 3.5 * side), q(length, 8.1 * side), q(6, 8.1 * side)]);
+    kerbs.ribbon([q(8.1, 3.75 * side), q(length, 3.75 * side)], 0.74, false);
+  }
+
   // Continue down the shallow bend from the Olney crossing. The
   // uninterrupted arts frontage is on the west. Leave five loading
   // aprons and the Starke crossing open along the east walk.
   for (const side of [-1, 1]) {
-    const runs = side < 0 ? [[-316, -297], [-269, -104]] :
-      [[-269, -253], [-242, -202], [-173, -156], [-145, -141], [-130, -125], [-115, -104]];
+    const runs = side < 0
+      ? [[-416, -340], [-323, -297], [-269, -104]]
+      : [[-405, -363], [-345, -309], [-269, -253], [-242, -202], [-173, -156], [-145, -141], [-130, -125], [-115, -104]];
     curbRuns(granby, runs, side, edge);
   }
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { northShowrooms, wilsonCorner } from './GranbyNorth.js';
 import { artsBlock } from './GranbyArts.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickBlock, brickFace, face, shopWindows, windowBay } from './StreetFront.js';
@@ -9,8 +10,6 @@ const { masonry, lintel, precast, cornice, slate, patina, lancet, recess, sky, w
 // present their short ends to Granby. The deeper ones turn the corner.
 const blocks = new Map([
   // OSM way, storeys, brick tint, main face, other public faces
-  [407402862, [3, 1, 2, [1]]],
-  [407402935, [3, 2, 6, [7, 8]]],
   [407402879, [2, 0, 1, [2, 8]]],
   [407402586, [2, 3, 2, [1, 3]]],
   [407402524, [3, 0, 2, [1, 3]]],
@@ -235,6 +234,14 @@ function buteOffice({ mass, formwork, brick }, { ring, top }) {
 }
 
 export function addGranbyApproach(granby, b) {
+  if (b.id === 407402935) {
+    wilsonCorner(granby, b.ring);
+    return true;
+  }
+  if (b.id === 407402862) {
+    northShowrooms(granby, b.ring);
+    return true;
+  }
   if (b.id === 407403198) {
     artsBlock(granby, b.ring);
     return true;
@@ -254,10 +261,8 @@ export function addGranbyApproach(granby, b) {
   const { ring, id, top } = b;
   brickBlock(mass, brick, ring, top, masonry[tint]);
   around(mass, ring, (f, i) => {
-    // The two north buildings share an almost continuous party wall.
-    if ((id === 407402862 && i === 3) || (id === 407402935 && i === 5)) return;
     const main = i === front, shops = main || sides.includes(i);
-    elevation(granby, f, top, floors, tint, main, shops, shops && (id === 407402862 || id === 407402879));
+    elevation(granby, f, top, floors, tint, main, shops, shops && id === 407402879);
   });
   const f = face(mass, ring[front], ring[front + 1]);
   if (id === 407402879) {
