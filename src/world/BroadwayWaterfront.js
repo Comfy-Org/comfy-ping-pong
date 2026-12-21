@@ -365,7 +365,12 @@ function westFrontage(batch,wall,solid,concrete,roads){
     const [a,ha]=rear[i-1],[b,hb]=rear[i];
     const apron=a< -486?concrete:roads;
     const front=u=>at(u,backWalk(u),u<=-466 ? .052 : .051);
-    batch.quad(apron,front(a),front(b),at(b,-56,hb),at(a,-56,ha));
+    if (b===-389) {
+      // The asphalt starts climbing behind the level sidewalk return.
+      const corner=at(b,-49,.045);
+      batch.triangle(apron,front(a),front(b),corner);
+      batch.quad(apron,front(a),corner,at(b,-56,hb),at(a,-56,ha));
+    } else batch.quad(apron,front(a),front(b),at(b,-56,hb),at(a,-56,ha));
     batch.quad(border,at(a,-56,ha),at(b,-56,hb),at(b,-56,-.15),at(a,-56,-.15));
     // Drop the road-facing curb at the existing signalised crossing.
     if(b<=-561.09)continue;
@@ -374,13 +379,22 @@ function westFrontage(batch,wall,solid,concrete,roads){
   }
   // Surface the triangular lot and the existing gap up Vallejo. From
   // the promenade, the asphalt previously stopped at the terrain cut.
-  // Carry one plane up to the Davis facades, with the diagonal curb
-  // and shorter parking rows following the angle in World Imagery.
-  const lotGrade=(x,z)=>1.04+(-56-pierCoordinates(x,z)[1])*.019;
+  // Fold the lot on its diagonal to meet Broadway at Davis. The old
+  // single slope left a 0.77 m vertical seam across the asphalt.
+  const lotGrade=(x,z)=>{
+    const [u,v]=pierCoordinates(x,z);
+    const rise=-56-v, hinge=(-389-u)*31/70;
+    const excess=Math.max(0,rise-hinge);
+    return 1.04+rise*.019-excess*(.019-.39/60.8);
+  };
   const lot=[[-459,-56],[-389,-56],[-389,-123],[-459,-87]];
-  fill(roads,lot,lotGrade);
+  fill(roads,[lot[0],lot[1],lot[3]],lotGrade);
+  fill(roads,[lot[1],lot[2],lot[3]],lotGrade);
   fill(roads,[[-486,-56],[-459,-56],[-459,-87],[-478,-124],[-497,-115],[-478,-76]],
-    (x,z)=>lotGrade(x,z)+Math.max(0,-459-pierCoordinates(x,z)[0])*.007);
+    (x,z)=>{
+      const [u,v]=pierCoordinates(x,z);
+      return 1.04+(-56-v)*.019+(-459-u)*.007;
+    });
   function ribbon(mat,a,b,width,lift){
     const w=wall(xy(a),xy(b));
     const edge=(u,d)=>{
@@ -435,7 +449,12 @@ function westFrontage(batch,wall,solid,concrete,roads){
     band(roads,low,high,-.13);
     band(concrete,high,inner);
     band(concrete,s=>low(s)-3.1,low);
-    band(roads,outer,s=>low(s)-3.1);
+    const lotEdge=([v])=>{
+      const u=outer();
+      const y=v===-49 ? .045 : lotGrade(...xy([u,v]));
+      return at(u,v,y);
+    };
+    batch.quad(roads,lotEdge(a),lotEdge(b),point(b,low(b)-3.1,0),point(a,low(a)-3.1,0));
     for (const [edge,dir] of [[low,1],[high,-1]]) {
       band(border,edge,edge,-.13,.006);
       band(border,edge,s=>edge(s)-dir*.22,.006);
@@ -444,17 +463,20 @@ function westFrontage(batch,wall,solid,concrete,roads){
     }
     for(const offset of [-.135,.135])
       band(yellow,s=>s[2]+offset-.055,s=>s[2]+offset+.055,-.117);
-    // Cap the shoulder above the backdrop along the lot and at Davis.
-    for(const edge of [inner,outer]){
-      const bottom=s=>point(s,edge(s),-approachGrade(edge(s),s[0])-.2);
-      batch.quad(border,bottom(a),bottom(b),point(b,edge(b),0),point(a,edge(a),0));
-    }
+    // Return the campus shoulder to the backdrop at Davis.
+    const bottom=s=>at(inner(),s[0],-.2);
+    batch.quad(border,bottom(a),bottom(b),point(b,inner(),0),point(a,inner(),0));
+    if (i===1) batch.quad(border,at(outer(),a[0],-.2),at(outer(),b[0],-.2),lotEdge(b),lotEdge(a));
     if(i===sections.length-1){
       for(const [l,r,h] of [[outer,low,0],[low,high,-.13],[high,inner,0]]){
         batch.quad(border,point(b,l(b),h),point(b,r(b),h),point(b,r(b),-.65),point(b,l(b),-.65));
       }
     }
   }
+  // The existing Broadway skyline is on the rotated Davis / Front grid.
+  // Turn the perspective lines through the Davis junction instead of
+  // ending the road at the terrain seam. Scenery only, behind westWalk.
+  broadwayBackdrop(batch,at,roads,concrete,border,yellow,line);
   // Close the short grade change behind the chamfer.
   fill(concrete,rect(-312,-235,-56,-49),(x,z)=>approachGrade(-311,pierCoordinates(x,z)[1]));
   const [x,z]=xy([-312,-56]);
@@ -480,6 +502,57 @@ function westFrontage(batch,wall,solid,concrete,roads){
   fill(turf,[[-359,-49],[-370,-49],[-368,-54],[-360,-55]],(x,z)=>rise(x,z)+.014);
   for(let u=-386;u<-371;u+=2.7)
     fill(line,rect(u,u+.095,-54.5,-49.55),(x,z)=>rise(x,z)+.012);
+}
+
+// Estimated curb returns and grades from the campus aerial, mapped
+// building corners and terrain samples. Cross-sections are perpendicular
+// to Broadway after the oblique join to the last approach section.
+function broadwayBackdrop(batch,at,roads,concrete,border,yellow,line) {
+  const slope=20/38.8, cos=1/Math.hypot(1,slope), sin=slope*cos;
+  const section=(s,y,left,right)=>({
+    point:(d,h)=>at(-375-s*sin+d*cos,-116.8-s*cos-d*sin,y+h),
+    left,right,
+  });
+  const start={
+    point:(d,h)=>at(-375+d/cos,-116.8,1.43+h),
+    left:-10.7*cos, right:11.9*cos,
+  };
+  const junction=section(8,1.63,-1.9,17.8);
+  const near=section(12,1.73,-.95,16.7);
+  const far=section(89,2.91,-.95,16.7);
+  const end=section(97,3.05,-2,17.8);
+  const back=section(111,3.29,-2,17.8);
+  // Sink the far edge under the DEM at the next row of buildings.
+  const last=section(132,3.26,-.95,16.7);
+  function strip(mat,a,b,l,r,h,k=h) {
+    batch.quad(mat,a.point(l(a),h),b.point(l(b),h),b.point(r(b),k),a.point(r(a),k));
+  }
+  const north=s=>s.left,south=s=>s.right;
+  const outside=()=>-14*cos,inside=()=>24*cos;
+  for (const [a,b,crossing] of [[start,junction,true],[junction,near,false],
+    [near,far,false],[far,end,false],[end,back,true],[back,last,false]]) {
+    strip(roads,a,b,north,south,-.13);
+    const shoulder=crossing?roads:concrete;
+    const h=crossing?-.13:0;
+    strip(shoulder,a,b,outside,north,h);
+    strip(shoulder,a,b,south,inside,h);
+    for (const edge of [outside,inside]) strip(border,a,b,edge,edge,h,-1);
+    if (crossing) continue;
+    for (const [edge,dir] of [[north,1],[south,-1]]) {
+      strip(border,a,b,edge,edge,-.13,0);
+      strip(border,a,b,edge,s=>edge(s)+dir*.42,-.122);
+      strip(line,a,b,s=>edge(s)+dir*2.35,s=>edge(s)+dir*2.47,-.11);
+    }
+    for (const offset of [-.14,.14]) {
+      const middle=s=>(s.left+s.right)*.5+offset;
+      strip(yellow,a,b,s=>middle(s)-.06,s=>middle(s)+.06,-.11);
+    }
+  }
+  for (const s of [junction,end,back]) {
+    for (const [a,b] of [[outside(s),s.left],[s.right,inside(s)]]) {
+      batch.quad(border,s.point(a,-.13),s.point(b,-.13),s.point(b,0),s.point(a,0));
+    }
+  }
 }
 
 // OSM tram ways 122595702 and 706534251. The two stops sit on
