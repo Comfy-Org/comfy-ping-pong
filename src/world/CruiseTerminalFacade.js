@@ -69,32 +69,46 @@ function shadeCurtainWall(glass,frame){
         float sun=1.-smoothstep(-.15,.15,x-(stair?3.05:19.1)-(head-h)*1.12);
         float front=1.-smoothstep(1.1,2.8,d);
         float shade=max(soffit,front*(1.-sun));
-        outgoingLight*=mix(vec3(.89,1.,.98),vec3(.24,.37,.42),shade);
-        if(gl_FrontFacing) diffuseColor.a=mix(diffuseColor.a,.87,shade*.85);
+        // In deep shade the glass reads through to the framing. Keep
+        // the reflected sky at grazing angles along the arcade.
+        outgoingLight*=mix(vec3(.79,1.04,1.),vec3(.22,.42,.50),shade);
+        if(gl_FrontFacing) {
+          float sky=smoothstep(head-5.,head,h);
+          outgoingLight+=vec3(.014,.034,.046)*sky;
+          diffuseColor.a*=mix(1.,.79,shade)*(1.+.32*grazing*grazing);
+        }
         #include <opaque_fragment>
       `);
   };
 }
 
-function glassWall(w, materials, {sill, head, pitch, rows, spandrel}) {
+function glassWall(w, materials, {sill, head, pitch, rows, spandrel, baseLight}) {
   const {glass,seal,clamp} = materials;
   const count = Math.ceil(w.length/pitch);
-  const bay = w.length/count, rise = (head-sill)/rows;
+  const bay = w.length/count;
+  const first = sill+(baseLight ?? (head-sill)/rows);
+  const rise = rows>1 ? (head-first)/(rows-1) : 0;
   w.panel(glass,0,w.length,sill,head);
-  // The Port view shows the side fins through the first row. Only
-  // the estimated metre above the floor slab has an opaque backing.
+  // Back the bottom light up to its transom on the plaza face.
+  // The quay return remains clear to the floor behind the fins.
   if (spandrel) {
-    w.panel(spandrel,0,w.length,sill,sill+1.04,-.16);
+    w.panel(spandrel,0,w.length,sill,first,-.16);
   }
   for (let i=0; i<=count; i++) {
     const x = i*bay;
     w.box(seal,x-.023,x+.023,sill,head,-.096,.024);
-    if (i%2===0 && i>0 && i<count) {
+    // Laminated blades set behind the point fixings. Stop at the
+    // door heads so the entrance and the open leaves stay clear.
+    if (materials.blade && i>0 && i<count) {
+      const foot=Math.max(sill,3.78);
+      w.box(materials.blade,x-.034,x+.034,foot,head,-.58,-.12);
+      w.box(materials.edge,x-.042,x+.042,foot,head,-.60,-.55);
+    } else if (i%2===0 && i>0 && i<count) {
       w.box(clamp,x-.027,x+.027,sill,head,-.18,-.097);
     }
   }
   for (let j=1; j<rows; j++) {
-    const y = sill+rise*j;
+    const y = first+rise*(j-1);
     w.box(seal,0,w.length,y-.023,y+.023,-.086,.025);
     for (let i=1; i<count; i++) {
       const x = i*bay;
@@ -151,7 +165,7 @@ function roofEdge(batch, frame, bounds, metal, dark, trim, membrane, opening) {
   // Each point gives height, inset and the finish of the strip leading to it.
   const section = folded ? [
     [0,.17],[-.12,.17,dark],[-.12,0,metal],[-.06,0,trim],[-.06,.046,metal],
-    [.24,.046,metal],[.24,.13,dark],[.33,.13,dark],[.33,.055,metal],
+    [.24,.046,trim],[.24,.13,dark],[.33,.13,dark],[.33,.055,metal],
     [.396,.055,trim],[.396,.26,metal],[.24,.26,metal],
   ] : [[0,0],[.24,0,metal]];
   const ring = section.map(([h,inset])=>corners.map((_,i)=>point(i,h,inset)));
@@ -306,29 +320,33 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   const plaza=new RoomReflectionProbe(new URL('./textures/pier-27-plaza-probe.webp',import.meta.url).href,{
     origin:xy([-1014,73.5]),axis:[1,0],min:[-170,deck,-160],max:[170,50,160],capture:[0,7.1,0],
   });
-  const glazing=plaza.apply(new THREE.MeshStandardMaterial({color:'#163e45',roughness:.21,transparent:true,
-    opacity:.59,side:THREE.DoubleSide,depthWrite:false}),{strength:.69,blur:.28,normalWeight:.25,backOpacity:.27});
+  const glazing=plaza.apply(new THREE.MeshStandardMaterial({color:'#184553',roughness:.21,transparent:true,
+    opacity:.67,side:THREE.DoubleSide,depthWrite:false}),{strength:.56,blur:.52,normalWeight:.19,backOpacity:.27});
   glazing.forceSinglePass=true;
   shadeCurtainWall(glazing,frame);
   const sideGlazing=plaza.apply(new THREE.MeshStandardMaterial({color:'#487573',roughness:.23,
     transparent:true,opacity:.38,depthWrite:false,side:THREE.DoubleSide}),{strength:.51,blur:.32,normalWeight:.028,backOpacity:.45});
   sideGlazing.forceSinglePass=true;
   const materials={glass:glazing,seal,clamp};
-  const trim=solid('#d7dfdf',.38), spandrel=solid('#567877',.38);
+  const trim=solid('#d7dfdf',.38), spandrel=solid('#6f9f99',.38);
+  // The lower course on the tall hall is roughly a quarter of the
+  // glazed height in the lawn photo. Align its shadow with the joint.
+  const upperHall={sill:6.43,head:13.85,rows:3,baseLight:1.94};
   // The west roof shades the link and the first panes. The opaque
   // backing is behind the lower lights only, never across the clear glass.
   spandrel.onBeforeCompile=shader=>{
+    shader.uniforms.jointHeight={value:upperHall.sill+upperHall.baseLight};
     shader.uniforms.hallFace={value:new THREE.Vector4(...frame.origin,frame.tx,frame.tz)};
     shader.vertexShader='uniform vec4 hallFace; varying vec2 pane;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',`
         #include <begin_vertex>
         pane=vec2(dot(position.xz-hallFace.xy,hallFace.zw),position.y);
       `);
-    shader.fragmentShader='varying vec2 pane;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader='uniform float jointHeight; varying vec2 pane;\n'+shader.fragmentShader.replace(
       '#include <opaque_fragment>',`
         float sky=smoothstep(18.95,19.25,pane.x-(13.86-pane.y)*1.12);
-        float edge=smoothstep(6.42,6.69,pane.y)*(1.-smoothstep(7.30,7.47,pane.y));
-        outgoingLight*=mix(vec3(.29,.36,.46),vec3(1.),sky)*(.62+.38*edge);
+        float edge=smoothstep(6.42,6.69,pane.y)*(1.-smoothstep(jointHeight-.24,jointHeight,pane.y));
+        outgoingLight*=mix(vec3(.19,.29,.36),vec3(1.),sky)*(.62+.38*edge);
         #include <opaque_fragment>
       `);
   };
@@ -342,8 +360,8 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   // and the open service court sit at the lower apron elevation.
   batch.floor(inside,[[3.05,.25],[15,.25],[15,3.4],[39,3.4],[39,70.5],[6.9,70.5],
     [6.9,29.26],[3.05,29.26]].map(([x,d])=>xy(site(x,d))),deck+.023);
-  ground.floor(concrete,arcade.map(xy),deck+.045);
-  const joint=solid('#898b82');
+
+  const joint=solid('#586575');
   for(let d=1.4;d<westDepth;d+=2.68)frame.box(joint,-.80,glassLine,deck+.045,deck+.047,-d-.011,-d+.011);
   // The western arcade opens onto the paved passenger drop-off. The
   // nearest drive aisle and its turn follow OSM ways 562991038/562991041.
@@ -371,13 +389,13 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   membrane.map=map;
   membrane.userData.groundTiling=true;
   buildTerminalQuay(batch,frame,local,solid,{metal,shade,dark,trim,sidingMetal,plaza,concrete,membrane});
-  const tactile=buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,plaza,deck,westDepth,apronAsphalt);
-  const registrationGlass=plaza.apply(new THREE.MeshStandardMaterial({color:'#174848',roughness:.19,
+  const tactile=buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,plaza,deck,westDepth,apronAsphalt,arcade.map(xy));
+  const registrationGlass=plaza.apply(new THREE.MeshStandardMaterial({color:'#235754',roughness:.19,
     transparent:true,opacity:.57,side:THREE.DoubleSide,depthWrite:false}),
-    {strength:.57,blur:.20,normalWeight:.12,backOpacity:.42});
+    {strength:.52,blur:.31,normalWeight:.14,backOpacity:.42});
   registrationGlass.forceSinglePass=true;
   shadeCurtainWall(registrationGlass,frame);
-  const westMaterials={...materials,glass:registrationGlass};
+  const westMaterials={...materials,glass:registrationGlass,blade:solid('#659e94'),edge:trim};
   registrationCorner(local,frame,deck,westMaterials,metal,shade);
   buildParkingWalk(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,apronAsphalt,tactile);
   buildWaitingCourt(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,parent,instanceFixture,banner,deck,tactile);
@@ -389,10 +407,15 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   glassWall(lintel,westMaterials,{sill:3.58,head:11.53,pitch:1.78,rows:6});
   lintel.box(shade,0,lintel.length,3.46,3.58,-.19,.11);
   buildRegistration(batch,ground,frame,(x,d)=>xy(site(x,d)),solid,deck);
+  // Deep steel webs run parallel to the arcade beams above the stair.
+  for(let d=2.1;d<29;d+=4.9){
+    frame.box(shade,3.65,14.97,11.08,11.50,-d-.08,-d+.08);
+    frame.box(metal,3.65,14.97,11.05,11.10,-d-.17,-d+.17);
+  }
   // The link sits back between the two curtain walls, behind the low screen.
   // The west roof shades the recessed metal link above the screen.
   const link=sidingMetal.clone();
-  link.color.set('#8b9da1');
+  link.color.set('#657e88');
   frame.box(link,15.04,19.10,5.82,12.13,-3.5,-2.92);
   frame.box(sidingMetal,15.04,17.67,deck,5.82,-3.49,-1.53);
   frame.box(trim,15.05,19.10,12.10,12.21,-3.52,-2.75);
@@ -410,7 +433,6 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   frame.box(shade,15.02,19.17,5.94,6.16,-2.94,-2.73);
   frame.box(shade,15.05,17.67,deck-.14,deck-.004,-1.59,-1.47);
   const eastFront=local(19.1,1.06,39.0,1.06),eastSide=local(39.0,1.06,39.0,21.5);
-  const upperHall={sill:6.43,head:13.85,rows:3};
   glassWall(eastFront,materials,{...upperHall,pitch:1.26,spandrel});
   glassWall(eastSide,{...materials,glass:sideGlazing},{...upperHall,pitch:1.71});
   // Only the upper hall projects to the fence. The lower return starts
@@ -428,7 +450,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   for(let i=1;i<12;i++){
     const d=i*eastSide.length/12;
     eastSide.box(fin,d-.05,d+.05,6.48,13.73,-.81,-.09);
-    eastSide.box(seal,d-.065,d+.065,6.48,13.73,-.85,-.80);
+    eastSide.box(trim,d-.065,d+.065,6.48,13.73,-.85,-.80);
   }
   glassWall(local(19.1,3.4,19.1,1.06),materials,{...upperHall,pitch:1.42,spandrel});
   // Continue the lower edge of the raised hall around the quay corner.
@@ -475,7 +497,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   frame.box(dark,-1.07,15.52,11.45,11.78,1.35,1.79);
   frame.box(fascia,-1.12,15.57,11.42,11.48,1.28,1.82);
   frame.box(dark,19.27,40.5,13.58,13.97,-.78,-.40);
-  frame.box(fascia,19.24,40.54,13.55,13.63,-.82,-.36);
+  frame.box(metal,19.24,40.54,13.55,13.63,-.82,-.36);
   frame.box(shade,39.93,40.48,13.62,13.96,-21.55,-.7);
   // Close the clerestory heads under the pitched overhangs.
   frame.box(shade,3.00,15.09,11.51,11.94,-.42,-.19);
@@ -500,8 +522,15 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   frame.box(ceiling,19.12,38.98,6.27,6.44,-21.68,-1.18);
   for(let i=0;i<5;i++){
     const x=19.34+i*4.84;
-    frame.box(shade,x-.09,x+.09,6.43,13.92,-2.31,-2.05);
+    frame.box(shade,x-.115,x+.115,6.43,13.92,-2.31,-2.05);
+    frame.box(trim,x-.18,x+.18,13.25,13.32,-20.8,-1.23);
     frame.box(shade,x-.16,x+.16,13.31,13.66,-20.8,-1.23);
+  }
+  // Transverse roof girders recede behind the plaza glass, with
+  // daylight from the quay picking out the lower steel flanges.
+  for(let d=2.18;d<21;d+=3.6){
+    frame.box(shade,19.30,38.86,12.94,13.31,-d-.08,-d+.08);
+    frame.box(metal,19.30,38.86,12.90,12.96,-d-.16,-d+.16);
   }
   frame.box(ceiling,15.2,38,5.6,5.82,-21.6,-5);
   for(let x=16.35;x<39;x+=3.75){
@@ -526,7 +555,6 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   frame.box(screen,8.1,18.3,deck,5.23,-.92,.57);
   frame.box(metal,8.07,18.33,5.23,5.30,-.96,.59);
   for(const x of [8.26,9.06,17.76,18.15])frame.box(clamp,x-.024,x+.024,deck,5.23,.57,.588);
-  facadeLettering(parent,frame,'JAMES R. HERMAN CRUISE TERMINAL',13.2,5.49,.59,10.3,.48,'#929b9c','Arial');
   facadeLettering(parent,frame,'PIER',14.07,4.24,.60,1.54,.62,'#144778','Arial');
   facadeLettering(parent,frame,'27',16.37,3.71,.61,3.47,2.95,'#134c91','Arial');
   flaxBed(batch,frame,solid,deck);

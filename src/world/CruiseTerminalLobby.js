@@ -68,7 +68,16 @@ export function buildRegistration(batch,ground,frame,point,solid,deck){
     for(const h of [.48,.94])beam(batch,rail,point(0,h),point(1,h),.053);
     for(let i=0;i<=10;i++)beam(batch,rail,point(i/10,.02),point(i/10,.94),.042);
   }
-  frame.box(stair,9.16,14.96,bottom+rise-.20,bottom+rise,-20.71,-first-run);
+  // Carry the landing to the core and along the far side of the
+  // stair. Slab extent and girder depths through the glazing are
+  // estimates. Keep the full height of the outer atrium clear.
+  const landing=bottom+rise;
+  frame.box(stair,9.16,14.96,landing-.20,landing,-20.71,-first-run);
+  for(const [x,end,near,far] of [[7.04,12.95,20.71,29.04],[11.74,14.96,1.28,first+run]]){
+    frame.box(stair,x,end,landing-.26,landing,-far,-near);
+    frame.box(sill,x+.04,x+.37,landing-.57,landing-.26,-far,-near);
+    frame.box(nosings,x-.02,x+.08,landing-.32,landing,-far,-near);
+  }
   frame.box(dark,11.65,14.96,deck+.06,5.98,-21.01,-16.9);
   // A leaf held back into the reveal keeps the registered opening clear.
   const {start,end}=registrationDoor;

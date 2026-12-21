@@ -109,6 +109,7 @@ function canopyShade(mat,frame){
         float along=pickup.y-.31*(7.-pickup.x);
         float post=1.-smoothstep(.12,.24,abs(mod(along-28.8+3.,6.)-3.));
         float approach=smoothstep(23.,30.,pickup.y);
+        shade*=smoothstep(-1.5,3.,pickup.y);
         outgoingLight*=mix(vec3(1.83,1.60,1.34),vec3(1.),approach);
         outgoingLight*=mix(vec3(1.),vec3(.42,.49,.61),shade);
         outgoingLight*=1.+lightwell*(.26-.64*post);
@@ -154,7 +155,7 @@ function pickupRibbon(probe,solid,frame,canopy){
 // The aerial shows a broad turn around the garden, tightening on the
 // waiting-court side. Both edges meet the existing sidewalks. Radii and
 // the rise from the garden drive to the crossing are photo estimates.
-function pickupTurn(frame,local,point,deck,road,slabs,paint,trim){
+function pickupTurn(frame,local,point,deck,road,slabs,paint,trim,joint){
   const batch=frame.batch, start=-19.45, count=24;
   const low=deck-.15,high=deck+.004;
   const outer=[],inner=[];
@@ -172,13 +173,31 @@ function pickupTurn(frame,local,point,deck,road,slabs,paint,trim){
     const a=outer[i-1],b=outer[i],c=inner[i],d=inner[i-1];
     const y=level(i-1),z=level(i);
     batch.quad(road,at(a,y),at(b,z),at(c,z),at(d,y));
-    const lip=edge(a,b);
-    lip.box(trim,0,lip.length,low-.06,deck+.052,-.085,.085);
-    // Return the kerb at the raised end of the waiting island.
-    const kerb=edge(d,c);
-    kerb.box(trim,0,kerb.length,low-.07,deck+.05,-.07,.07);
     batch.triangle(sidewalk,at([start,39],deck+.05),at(d,deck+.05),at(c,deck+.05));
   }
+  // Sweep the kerb and gutter together on each ellipse. Shared
+  // sections close the wedge gaps at the tighter island radius.
+  const gutter=slabs.clone();
+  gutter.color.set('#929da9');
+  function sweep(points,rx,rd,side,top){
+    let last;
+    for(let i=0;i<=count;i++){
+      const t=i*Math.PI/(2*count),nx=-rd*Math.sin(t),nd=rx*Math.cos(t);
+      const scale=side/Math.hypot(nx,nd);
+      const [x,d]=points[i],y=level(i);
+      const offset=(r,h)=>at([x+nx*r*scale,d+nd*r*scale],h);
+      const row=[offset(-.09,top),offset(.084,top),offset(.12,top-.025),
+        offset(.12,y+.007),offset(.49,y+.016),offset(.52,y+.006)];
+      if(last){
+        const finishes=[trim,trim,joint,gutter,joint];
+        const [a,b]=side>0?[last,row]:[row,last];
+        finishes.forEach((mat,k)=>batch.quad(mat,a[k],b[k],b[k+1],a[k+1]));
+      }
+      last=row;
+    }
+  }
+  sweep(outer,curb-start,14.70,1,deck+.052);
+  sweep(inner,4.85,4.98,-1,deck+.05);
   // Align both lane dividers with the lines on the garden drive and
   // the ends of the stop approach. Width stays constant as lanes widen.
   for(const [entry,exit,stop] of [[28.77,-5.38,42.55],[31.4,-10.645,42.70]]){
@@ -205,7 +224,7 @@ function pickupTurn(frame,local,point,deck,road,slabs,paint,trim){
   return outer[count][1];
 }
 
-export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,deck,start,road){
+export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,deck,start,road,arcade){
   const end=passengerEnd,base=deck+.05,canopy=11.56;
   const steel=solid('#77899e'),soffit=solid('#627489'),joint=solid('#586575'),trim=solid('#b9c2d0');
   soffit.emissive.set('#252e39');
@@ -231,6 +250,9 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   const yard=slabs.clone();
   yard.color.set('#a4a8a9');
   canopyShade(slabs,frame);
+  // Use the same concrete and projected shade on both sides of the
+  // registration / pickup joint. Keep the original threshold grades.
+  ground.floor(slabs,arcade,deck+.045);
   floor(slabs,apron,base);
   const tactile=warningTile(solid);
   const ramp=curbCut(ground,frame,point,slabs,tactile,curb,1,deck);
@@ -246,7 +268,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   // parking apron in the curbside panorama. Keep the aggregate scale.
   const asphalt=road.clone();
   asphalt.color.set('#b4c3d9');
-  const bendEnd=pickupTurn(frame,local,point,deck,asphalt,slabs,paint,trim);
+  const bendEnd=pickupTurn(frame,local,point,deck,asphalt,slabs,paint,trim,joint);
   const drive=[[-15.45,39],[-14.6,39],[curb,bendEnd],...turn,
     [-17.3,168.1],[-17.3,162.4],[-13.8,159.6],[-15.45,152]];
   floor(asphalt,drive,deck+.004);
