@@ -262,6 +262,60 @@ function hotelDrives(roads, { grass, walks }, kerbs, asphalt, mass) {
   }
 }
 
+// Behind the continuous Brambleton walk, two drives bracket the end
+// of the parking row. Keep their flared crossings at pavement level.
+function churchCourt(roads, { grass, walks, brick }, kerbs, asphalt, mass) {
+  const west = roads.find(r => r.id === 400696233);
+  const east = roads.find(r => r.id === 400696232);
+  const bend = (a, b, c) => Array.from({ length: 9 }, (_, i) => {
+    const t = i / 8, u = 1 - t;
+    return a.map((v, j) => v * u * u + 2 * b[j] * t * u + c[j] * t * t);
+  });
+  const drive = road => edgeFrame(road.pts[1], road.pts[3]).point;
+  const left = drive(west), right = drive(east);
+  const island = [];
+  for (const [road, at, side] of [[west, left, 1], [east, right, -1]]) {
+    const r = road.width / 2;
+    const apron = width => [at(-1.18, -width), at(-1.18, width), at(1.43, width),
+      at(3.73, r), at(3.73, -r), at(1.43, -width)];
+    kerbs.shape(apron(r + 1.8));
+    walks.shape(apron(r + 1.46));
+    const point = (t, d) => at(t, side * (r + d));
+    const end = side > 0 ? 7.42 : 8.8;
+    const rim = [...bend(point(2.62, 1.82), point(3.18, 0.25), point(4.72, 0.25)),
+      ...bend(point(end, 0.25), point(end + 1.8, 0.25), point(end + 1.8, 2.18))];
+    island.push(...(side > 0 ? rim : rim.reverse()));
+  }
+  grass.shape(island);
+  curb([...island, island[0]], kerbs, mass);
+  // The parking aisle on the west turns into the drive just short
+  // of the first stalls. Ease both corners into the mapped centreline.
+  const turn = edgeFrame(west.pts[2], west.pts.at(-2)).point;
+  for (const side of [-1, 1]) {
+    const arc = bend(left(12.89 + side * 5.3, -3.1), left(12.89 + side * 3.02, -3.1),
+      turn(5.8, side * 3.02));
+    asphalt.shape([west.pts[2], ...arc]);
+    kerbs.ribbon(arc, 0.54, false);
+  }
+  // Set a narrow planted strip between the through drive and the
+  // church walk. Open both ends onto the wider paved landings.
+  const strip = [...bend(right(3.1, 5.58), right(3.1, 3.18), right(5.45, 3.18)),
+    ...bend(right(20.5, 3.18), right(22.71, 3.18), right(22.71, 5.58))];
+  grass.shape(strip);
+  curb(strip, kerbs, mass);
+  walks.ribbon([right(1.5, 7.06), right(26.4, 7.06)], 2.36, false);
+
+  // Fit the apron to the skew between the three doors and the avenue.
+  // The brick runs back into the open court between nave and school.
+  brick.shape([[206.5, -175.7], [244.5, -185.4], [247.7, -171.8], [236.1, -147.3],
+    [232.4, -146.86], [229.3, -165.45], [209.7, -162.6]]);
+  walks.shape([[214.1, -177.5], [226.9, -181.12], [226.52, -173.02],
+    [216.36, -171.39], [215.08, -171.84]]);
+  walks.ribbon([[231, -183.21], [232.3, -174.4], [235.86, -150.34]], 2.24, false);
+  // A broad approach to the projecting arch of the Murray Center.
+  walks.shape([[253.5, -187.98], [261.6, -190.08], [261.05, -182.29], [255.62, -180.77]]);
+}
+
 // The school's loop opens onto the residential street at both ends.
 // Round off the mapped chords and flare into the street, keeping the
 // raised lip on the island side only, away from the through walk.
@@ -543,6 +597,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
   buteCourt(roads, avenues, kerbs, asphalt, mass);
   terminalCourt(roads, avenues, kerbs, asphalt, mass);
   hotelDrives(roads, avenues, kerbs, asphalt, mass);
+  churchCourt(roads, avenues, kerbs, asphalt, mass);
   for (const road of roads) {
     if (road.id === 407836648) schoolDrive(road, avenues, kerbs, asphalt, mass);
     if (scopeDrives.has(road.id)) podiumDrive(road, avenues, kerbs, asphalt, mass);

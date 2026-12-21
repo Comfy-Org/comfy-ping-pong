@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { FRONTAGE, granbyBrick, terraceShingles } from '../materials.js';
 import { edge, edgeFrame } from './Frontage.js';
 import { busTerminal } from './BusTerminal.js';
+import { queenStreet } from './QueenStreet.js';
 import { youngSchool } from './YoungSchool.js';
 import { pilotPlace, pilotAnnex } from './PilotPlace.js';
 import { Parts } from './parts.js';
 import { terraceRows, rowDoors, youngTerrace } from './YoungTerrace.js';
 
-const { masonry, windows, recess, slate, lintel, cornice, roofs, sky, shop, lancet } = FRONTAGE;
+const { windows, recess, slate, lintel, cornice, roofs, sky, shop } = FRONTAGE;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 // Short frames in metres along each mapped wall. The same normal points
@@ -262,110 +263,6 @@ export function brambletonGround(plan, grass, walks) {
   }
 }
 
-// Queen Street Baptist Church, 413 E Brambleton. The historic sanctuary
-// occupies the western arm of the mapped U. The two-storey school wraps
-// behind it. Proportions interpreted from Virginia DHR survey 122-0165.
-function queenStreet(mass, ring) {
-  const tone = masonry[2], eaves = 12.4, ridge = 19.2;
-  const front = wall(mass, ring[8], ring[9]), mid = front.w / 2;
-  const nave = [ring[8], ring[9], ring[10], ring[7]];
-  const annex = [...ring.slice(0, 8), ...ring.slice(10)];
-  mass.block(annex, { top: 8.6, tone: masonry[0], roof: roofs[1] });
-  around(mass, annex, (f, i) => {
-    const { w, panel, band } = f;
-    if (i === 7 || w < 3) return;
-    band(0, w, 8.45, 8.83, 0.23, cornice, -0.36);
-    band(0, w, 4.06, 4.28, 0.12, lintel);
-    const n = Math.round(w / 4.6);
-    for (let j = 0; j < n; j++) {
-      const x = (j + 0.5) * w / n, r = 0.36 * w / n;
-      for (const y of [1.1, 5.19]) {
-        if (i === 10 && j === 1 && y < 2) {
-          entry(f, x, r * 2);
-          continue;
-        }
-        panel(x - r, x + r, y, y + 2.31, recess, 0.04, sky);
-        panel(x - r, x + r, y + 1.58, y + 1.68, slate, 0.07);
-        panel(x - 0.06, x + 0.06, y, y + 2.31, slate, 0.07);
-        band(x - r - 0.12, x + r + 0.12, y - 0.17, y, 0.18, cornice);
-      }
-    }
-  });
-
-  mass.block(nave, { top: eaves, tone, roof: slate });
-  // Keep the ridge parallel to the sides despite the angled rear join.
-  const peak = (s) => [front.point(mid - s), front.point(mid + s),
-    front.point(mid + s, -25), front.point(mid - s, -25)];
-  mass.loft(nave, peak(0.12), eaves, ridge, slate, { cap: true });
-  mass.block(peak(0.18), { base: ridge, top: ridge + 0.22, tone: slate });
-
-  // Nested pointed arches in thin slices of the facade. Taper the two
-  // shoulders before bringing the stone and glass to separate points.
-  function arch({ point, band, panel }, x, r, sill, spring, apex, out, door = false) {
-    for (const inset of [0, 0.17]) {
-      const d = out + (inset ? 0.04 : 0), w = r - inset;
-      const color = inset ? lancet : lintel;
-      const slice = (a) => [point(x - a, d), point(x + a, d), point(x + a), point(x - a)];
-      band(x - w, x + w, sill + inset, spring, d, color);
-      const knee = spring + (apex - spring) * 0.46;
-      mass.loft(slice(w), slice(w * 0.73), spring, knee, color);
-      mass.loft(slice(w * 0.73), slice(0.015), knee, apex - inset * 1.6, color, { cap: true });
-    }
-    if (door) {
-      for (const s of [-1, 1]) {
-        const t = x + s * 0.39;
-        panel(t - 0.36, t + 0.36, sill, spring, FRONTAGE.bronze, out + 0.06);
-      }
-    } else {
-      // Three lights with a reflected gradient below the tracery.
-      const third = (2 * r - 0.34) / 3;
-      for (let i = 0; i < 3; i++) {
-        const l = x - r + 0.17 + i * third;
-        panel(l, l + third, sill + 0.17, spring, i === 1 ? windows[1] : windows[2], out + 0.06, lancet);
-        if (i) panel(l - 0.065, l + 0.065, sill, spring + (apex - spring) * 0.755 - 0.14, lintel, out + 0.08);
-      }
-      for (const y of [sill + 1.3, spring]) panel(x - r, x + r, y, y + 0.11, cornice, out + 0.08);
-    }
-  }
-
-  for (const side of [wall(mass, nave[1], nave[2]), wall(mass, nave[3], nave[0])]) {
-    side.band(0, side.w, 0.8, 1.12, 0.14, lintel);
-    side.band(0, side.w, eaves - 0.34, eaves, 0.29, cornice);
-    const bay = (side.w - 0.72) / 6;
-    for (let j = 0; j <= 6; j++) {
-      const a = j * bay;
-      side.band(a, a + 0.72, 0, 10.98, 0.22, masonry[0]);
-      side.band(a, a + 0.72, 10.98, 11.29, 0.34, lintel);
-      if (j < 6) arch(side, a + 0.36 + bay / 2, 1.21, 2.15, 7.86, 10.13, 0.07);
-    }
-  }
-  // Stepped brick gable carried above the roof, with limestone coping.
-  for (let j = -5; j <= 5; j++) {
-    const pitch = front.w / 11, x = mid + j * pitch, r = pitch / 2;
-    const h = ridge + 0.96 - Math.abs(j) * 1.17;
-    front.band(x - r, x + r, eaves - 0.15, h, 0.09, tone, -0.42);
-    front.band(x - r, x + r, h, h + 0.23, 0.18, lintel, -0.5);
-    if (Math.abs(j) > 2) {
-      front.band(x - 0.37, x + 0.37, 0, h + 0.63, 0.19, masonry[0]);
-      front.band(x - 0.43, x + 0.43, h + 0.63, h + 0.88, 0.27, lintel, -0.37);
-      front.panel(x - 0.1, x + 0.1, 4.72, h - 0.26, cornice, 0.22);
-    }
-  }
-  front.band(mid - 4.14, mid + 4.14, 0, 4.36, 0.09, masonry[0]);
-  for (const x of [mid - 2.55, mid, mid + 2.55]) arch(front, x, 1.02, 0, 2.57, 3.94, 0.14, true);
-  front.band(mid - 4.3, mid + 4.3, 4.36, 4.74, 0.65, lintel);
-  arch(front, mid, 2.96, 5.71, 11.6, 16.55, 0.17);
-  front.band(mid - 3.15, mid + 3.15, 5.44, 5.71, 0.34, lintel);
-
-  const octagon = r => Array.from({ length: 8 }, (_, i) => {
-    const a = i * Math.PI / 4;
-    return front.point(mid + r * Math.cos(a), -4 - r * Math.sin(a));
-  });
-  mass.block(octagon(1.21), { base: ridge - 1.6, top: ridge + 1.8, tone: cornice });
-  mass.loft(octagon(1.57), octagon(0.86), ridge + 1.8, ridge + 3.1, slate, { soffit: true });
-  mass.loft(octagon(0.86), octagon(0.04), ridge + 3.1, ridge + 9.8, slate, { cap: true });
-}
-
 export class Brambleton {
   brickwork = new Parts();
   shingles = new Parts();
@@ -374,13 +271,13 @@ export class Brambleton {
     this.mass = mass;
   }
 
-  add(b, shops) {
+  add(b, shops, streetBrick) {
     if (b.id === 407402442) hotel(this.mass, b);
     else if (b.id === 407246844) youngSchool(this.mass, this.brickwork, b);
     else if (b.id === 407402449) busTerminal(shops, b.ring);
     else if (b.id === 407403104) pilotPlace(this.mass, this.brickwork, b);
     else if (b.id === 407402895) pilotAnnex(this.mass, this.brickwork, b);
-    else if (b.id === 407247220) queenStreet(this.mass, b.ring);
+    else if (b.id === 407247220) queenStreet(this.mass, streetBrick, this.shingles, b.ring);
     else if (terraceRows.has(b.id) && b.ring.length === 4) youngTerrace(this.mass, shops.brick, this.shingles, b);
     else return false;
     return true;
@@ -391,7 +288,7 @@ export class Brambleton {
     group.name = 'Brambleton Avenue';
     group.position.y = y;
     group.add(this.brickwork.mesh(granbyBrick(), 'Brambleton masonry'));
-    group.add(this.shingles.mesh(terraceShingles(), 'Young Terrace shingled roofs'));
+    group.add(this.shingles.mesh(terraceShingles(), 'Brambleton shingled roofs'));
     return group;
   }
 }
