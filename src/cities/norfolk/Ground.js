@@ -6,7 +6,7 @@ import { BEARING, WALK, toward } from './frame.js';
 import { plan, MEWS, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 import { boulevardIslands, hallApproach, rotundaApproach } from './SaintPauls.js';
 import { paveApproach } from './Median.js';
-import { arenaRoad, brambletonStreet, courtDrive, scopeAvenue, scopeDrives, stationDrive } from './BrambletonStreet.js';
+import { arenaRoad, brambletonStreet, courtDrive, hotelLoop, scopeAvenue, scopeDrives, stationDrive } from './BrambletonStreet.js';
 import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { bankStreet } from './BankStreet.js';
 import { collegeLaneId, granbyStreet, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
@@ -298,7 +298,7 @@ export class Ground {
         continue;
       }
       if (greensLanes.has(r.id) || mewsLanes.has(r.id) || r.id === madisonId || r.id === wilsonId || r.id === assemblyDrive) continue; // shaped with the sidewalks
-      if (r.id === courtDrive || scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
+      if (r.id === courtDrive || r.id === hotelLoop || scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
       if (r.id === starkeRoad || plazaFork.has(r.id) || olneyFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
       // (A driveway or a car park's aisle has no kerb of its own.)
       if (r.kind !== 'service') kerbs.ribbon(r.pts, r.width + 0.56);
@@ -393,7 +393,7 @@ export class Ground {
           if (length > 4) shadows.pad((x + u) / 2, STREET, (z + v) / 2, length, 0.16, Math.atan2(z - v, u - x), 2.5);
         }
       }
-      if (street || brambleton.add(b, granby, streetBrick) || addSkyline(mass, b, towerPanes, streetBrick, shadows, granby.formwork)) continue;
+      if (street || brambleton.add(b, granby, streetBrick, towerPanes) || addSkyline(mass, b, towerPanes, streetBrick, shadows, granby.formwork)) continue;
       const tones = b.use === 'parking' ? T.parking : ['school', 'university', 'church', 'fire_station'].includes(b.kind) || b.use === 'post_office' ? T.civic : (T[b.kind] ?? T.plain);
       // (A roof with nothing under it, a canopy, is its slab alone.)
       const base = b.kind === 'roof' ? Math.max(b.base, b.top - 0.6) : b.base;

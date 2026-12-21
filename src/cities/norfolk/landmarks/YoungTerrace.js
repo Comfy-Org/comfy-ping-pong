@@ -8,6 +8,9 @@ const eaves = 5.96, landing = 2.94;
 export const terraceRows = new Set([407247021, 407247034, 407247099, 407247036, 407246978, 407247067,
   407247103, 407247050, 407247019, 407247032, 407246934, 407247183, 407247120, 407247076]);
 
+// Four complete rows behind the east bend face the interior courts.
+export const courtRows = new Set([407246942, 407246967, 407247063, 407247124]);
+
 // Two mirrored doors under separate hoods per pair of flats. Share the
 // spacing with the branches off the court walk, including the short row.
 export function rowDoors(w) {

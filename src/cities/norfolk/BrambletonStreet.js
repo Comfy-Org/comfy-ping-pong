@@ -209,6 +209,65 @@ export function terminalCourt(roads, { walks, brick, yellow }, kerbs, asphalt, m
   walks.shape([[-135, -114.4], [-145.8, -111.4], [-146.6, -115.7], [-135.6, -118.7]]);
 }
 
+export const hotelLoop = 407837850;
+
+// Round the ends of the parking island and keep the gutter tangent
+// to the service aisle. Each corner has its own setback along the kerb.
+function hotelCourt(roads, { grass, walks, brick }, kerbs, asphalt, mass) {
+  function round(points) {
+    return points.flatMap(([x, z, radius], i) => {
+      if (!radius) return [[x, z]];
+      const towards = j => edgeFrame([x, z], points[(i + j + points.length) % points.length]).point(radius);
+      const [a, b] = towards(-1), [c, d] = towards(1);
+      return Array.from({ length: 7 }, (_, k) => {
+        const t = k / 6, u = 1 - t;
+        return [a * u * u + 2 * x * t * u + c * t * t, b * u * u + 2 * z * t * u + d * t * t];
+      });
+    });
+  }
+
+  // Close the two squared-off junctions with flared, paved throats.
+  // The turning radius tightens at the west end of the parking row.
+  const aisle = roads.find(r => r.id === 407837868).pts;
+  const loop = roads.find(r => r.id === 407837853).pts;
+  const { point, length } = edgeFrame(aisle[2], aisle[3]);
+  const island = round([[...point(2.6, -3.03), 1.6], [...point(length - 2.6, -3.03), 1.94],
+    [6.95, -165.82, 1.87], [-19.8, -161.21, 1.6], [-41.08, -154.15, 1.81]]);
+  asphalt.shape([...aisle, ...loop.slice(21, 24).reverse()], [island]);
+  curb([...island, island[0]], kerbs, mass);
+  // Leave a flush opening where each garden walk crosses the aisle.
+  const south = round([[-66.82, -148.48], [-47.66, -152.21, 2.65],
+    [-48.43, -177.26, 2.9], [4.93, -190.08, 3.4], [18.28, -168.74, 2.6], [30.12, -171.7]]);
+  const west = round([[-71.02, -180.15], [-75.48, -160.32, 3.4], [-73.6, -148.24, 2.3], [-70.91, -148.16]]);
+  const east = round([[33.63, -172.64], [39.52, -174.13, 3.8], [40.71, -183.5, 2.2], [33.08, -200.55]]);
+  for (const run of [south, east, west]) curb(run, kerbs, mass);
+  grass.shape([...south, ...east, [9, -226], [-69.2, -217], [-71.1, -204], ...west]);
+  walks.ribbon([[-67.4, -131.5], [-69, -148]], 1.95, false);
+  walks.ribbon([[38, -157], [32, -173]], 1.95, false);
+
+  // On the far side of the tower the mapped loop has nineteen chords.
+  // Carry a continuous arc through the drop-off, with a stone apron to
+  // the two short faces recessed between the guest wings.
+  const circle = roads.find(r => r.id === hotelLoop);
+  const cx = -48.39, cz = -290.82;
+  const radius = Math.hypot(circle.pts[0][0] - cx, circle.pts[0][1] - cz);
+  const arc = (r, start, span, n) => Array.from({ length: n + 1 }, (_, i) => {
+    const a = start + span * i / n;
+    return [cx + r * Math.cos(a), cz + r * Math.sin(a)];
+  });
+  const centre = arc(radius - 2.31, 0, 2 * Math.PI, 64).slice(0, -1);
+  grass.shape(centre);
+  curb([...centre, centre[0]], kerbs, mass);
+  const apron = arc(radius + 2.36, -0.18, 3.46, 40);
+  kerbs.ribbon(apron, 0.6, false);
+  asphalt.ribbon(arc(radius, 0, 2 * Math.PI, 64), 4.12);
+  const paving = arc(radius + 3.68, -1.08, 4.93, 48);
+  brick.shape([...paving, ...arc(radius + 2.3, -1.08, 4.93, 48).reverse()]);
+  grass.shape([...arc(radius + 3.68, 2.72, 1.95, 24), [-66, -304], [-70, -284]]);
+  grass.shape([...arc(radius + 3.68, -1.26, 1.9, 24), [-26, -289], [-30, -304], [-41, -311]]);
+  walks.shape([...apron, [-66, -276], [-51, -273], [-44.78, -273.26], [-40.09, -274.99], [-28, -283.64]]);
+}
+
 // Twin drives opposite the north forks of Scope. Each way has a
 // node at the through walk. Use those nodes as the apron datum and
 // measure back to the parking aisle along each actual drive.
@@ -597,6 +656,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
   buteCourt(roads, avenues, kerbs, asphalt, mass);
   terminalCourt(roads, avenues, kerbs, asphalt, mass);
   hotelDrives(roads, avenues, kerbs, asphalt, mass);
+  hotelCourt(roads, avenues, kerbs, asphalt, mass);
   churchCourt(roads, avenues, kerbs, asphalt, mass);
   for (const road of roads) {
     if (road.id === 407836648) schoolDrive(road, avenues, kerbs, asphalt, mass);
