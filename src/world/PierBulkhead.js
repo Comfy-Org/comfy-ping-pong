@@ -90,6 +90,8 @@ export function buildPierPavilion(batch,front,parent,m,number){
     front.box(m.trim,a,b,.52,.73,-.02,.17);
     front.panel(m.glass,s*9.25-.32,s*9.25+.32,1.99,3.72,.025);
   }
+  // Pier 5 steps back behind the lower roof of the bay window wall.
+  const depth=pierThree?11.8:7.7;
   const crown=pierThree?[[-12.1,13.88],[-8.1,13.88],[-7.94,13.62],[-6.84,13.62],
     [-1.51,16.42],[-1.43,16.91],[1.43,16.91],[1.51,16.42],[6.84,13.62],
     [7.94,13.62],[8.1,13.88],[13.1,13.88]]:[[-12.1,13.55],[-8.5,13.55],[-7.1,13.36],[-1.40,16.48],[-1.31,16.75],
@@ -97,11 +99,9 @@ export function buildPierPavilion(batch,front,parent,m,number){
   for(let i=1;i<crown.length;i++){
     const [a,h]=crown[i-1],[b,k]=crown[i];
     batch.quad(m.stucco,front.point(a,shoulder,0),front.point(b,shoulder,0),front.point(b,k,0),front.point(a,h,0));
-    if(pierThree){
-      batch.quad(m.stucco,front.point(a,10.9,-11.8),front.point(b,10.9,-11.8),
-        front.point(b,k,-11.8),front.point(a,h,-11.8));
-    }
-    batch.quad(m.roof,front.point(a,h,-11.8),front.point(b,k,-11.8),front.point(b,k,0),front.point(a,h,0));
+    batch.quad(m.stucco,front.point(a,10.9,-depth),front.point(b,10.9,-depth),
+      front.point(b,k,-depth),front.point(a,h,-depth));
+    batch.quad(m.roof,front.point(a,h,-depth),front.point(b,k,-depth),front.point(b,k,0),front.point(a,h,0));
   }
   // The projecting entablature has its own continuous rake under the stepped parapet.
   const shoulderX=pierThree?6.87:7.88;
@@ -126,7 +126,7 @@ export function buildPierPavilion(batch,front,parent,m,number){
   corniceMoulding(batch,front,crown,[[-.12,-.04],[-.12,.13],[.015,.15],[.055,-.04]],
     [m.reveal,m.trim,m.roof,m.stucco]);
   for(const [x,h] of [crown[0],crown.at(-1)]){
-    front.box(m.stucco,x-.045,x+.045,.05,h,-11.8,0);
+    front.box(m.stucco,x-.045,x+.045,.05,h,-depth,0);
   }
   facadeLettering(parent,front,'· P I E R · '+number+' ·',0,13.77,.025,4.70,1.07,'#474746');
   const [fx,,fz]=front.point(0,0,-1.59);
