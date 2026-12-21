@@ -48,16 +48,43 @@ export function allowTerminalArcade(extend,colliders){
     for(const d of [-1.74,-1.19])obstacle(x,d,.36,'Pier 27 flax bed');
 }
 
+// The Port's lawn view shows the two overhangs cutting across the glass.
+// Use the terminal axes for the shade so it stays put as the camera moves.
+// Fade the tint on the inside to keep the registration sightline clear.
+function shadeCurtainWall(glass,frame){
+  const probe=glass.onBeforeCompile;
+  glass.customProgramCacheKey=()=>'pier27-plaza-glass';
+  glass.onBeforeCompile=shader=>{
+    probe(shader);
+    shader.uniforms.terminalAxis={value:new THREE.Vector4(...frame.origin,frame.tx,frame.tz)};
+    shader.fragmentShader='uniform vec4 terminalAxis;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        vec2 delta=vRoomWorld.xz-terminalAxis.xy;
+        float x=dot(delta,terminalAxis.zw);
+        float d=dot(delta,vec2(terminalAxis.w,-terminalAxis.z));
+        float h=vRoomWorld.y;
+        bool stair=x<16.;
+        float head=stair?11.55:13.86;
+        float soffit=smoothstep(head-1.75,head,h);
+        float sun=1.-smoothstep(-.15,.15,x-(stair?3.05:19.1)-(head-h)*1.12);
+        float front=1.-smoothstep(1.1,2.8,d);
+        float shade=max(soffit,front*(1.-sun));
+        outgoingLight*=mix(vec3(.89,1.,.98),vec3(.24,.37,.42),shade);
+        if(gl_FrontFacing) diffuseColor.a=mix(diffuseColor.a,.87,shade*.85);
+        #include <opaque_fragment>
+      `);
+  };
+}
+
 function glassWall(w, materials, {sill, head, pitch, rows, spandrel}) {
   const {glass,seal,clamp} = materials;
   const count = Math.ceil(w.length/pitch);
   const bay = w.length/count, rise = (head-sill)/rows;
-  w.panel(glass,0,w.length,spandrel ? sill+rise : sill,head);
-  // The opaque backing stops at the first transom. A gap behind the outer
-  // lite allows the framing to cast a separate line across the lower band.
+  w.panel(glass,0,w.length,sill,head);
+  // The Port view shows the side fins through the first row. Only
+  // the estimated metre above the floor slab has an opaque backing.
   if (spandrel) {
-    w.panel(spandrel,0,w.length,sill,sill+rise,-.16);
-    w.panel(materials.lightGlass,0,w.length,sill,sill+rise);
+    w.panel(spandrel,0,w.length,sill,sill+1.04,-.16);
   }
   for (let i=0; i<=count; i++) {
     const x = i*bay;
@@ -279,14 +306,15 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   const plaza=new RoomReflectionProbe(new URL('./textures/pier-27-plaza-probe.webp',import.meta.url).href,{
     origin:xy([-1014,73.5]),axis:[1,0],min:[-170,deck,-160],max:[170,50,160],capture:[0,7.1,0],
   });
-  const glazing=plaza.apply(new THREE.MeshStandardMaterial({color:'#18435b',roughness:.21,transparent:true,
+  const glazing=plaza.apply(new THREE.MeshStandardMaterial({color:'#163e45',roughness:.21,transparent:true,
     opacity:.59,side:THREE.DoubleSide,depthWrite:false}),{strength:.69,blur:.28,normalWeight:.25,backOpacity:.27});
   glazing.forceSinglePass=true;
+  shadeCurtainWall(glazing,frame);
   const sideGlazing=plaza.apply(new THREE.MeshStandardMaterial({color:'#487573',roughness:.23,
     transparent:true,opacity:.38,depthWrite:false,side:THREE.DoubleSide}),{strength:.51,blur:.32,normalWeight:.028,backOpacity:.45});
   sideGlazing.forceSinglePass=true;
-  const materials={glass:glazing,lightGlass:sideGlazing,seal,clamp};
-  const trim=solid('#d7dfdf',.38), spandrel=solid('#8faeba',.38);
+  const materials={glass:glazing,seal,clamp};
+  const trim=solid('#d7dfdf',.38), spandrel=solid('#567877',.38);
   // The west roof shades the link and the first panes. The opaque
   // backing is behind the lower lights only, never across the clear glass.
   spandrel.onBeforeCompile=shader=>{
@@ -298,8 +326,8 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
       `);
     shader.fragmentShader='varying vec2 pane;\n'+shader.fragmentShader.replace(
       '#include <opaque_fragment>',`
-        float sky=smoothstep(19.3,19.55,pane.x-(11.9-pane.y)*1.32);
-        float edge=smoothstep(6.42,6.69,pane.y)*(1.-smoothstep(8.72,8.91,pane.y));
+        float sky=smoothstep(18.95,19.25,pane.x-(13.86-pane.y)*1.12);
+        float edge=smoothstep(6.42,6.69,pane.y)*(1.-smoothstep(7.30,7.47,pane.y));
         outgoingLight*=mix(vec3(.29,.36,.46),vec3(1.),sky)*(.62+.38*edge);
         #include <opaque_fragment>
       `);
@@ -319,8 +347,8 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   for(let d=1.4;d<westDepth;d+=2.68)frame.box(joint,-.80,glassLine,deck+.045,deck+.047,-d-.011,-d+.011);
   // The western arcade opens onto the paved passenger drop-off. The
   // nearest drive aisle and its turn follow OSM ways 562991038/562991041.
-  const forecourt=[[-1034.69,71.92],[-1120.62,152.23],site(-19.40,117.58),site(-19.40,32.05),
-    site(-12,29.4),site(-12,-6.2),[-1037.34,64]];
+  const forecourt=[[-1034.69,71.92],[-1120.62,152.23],site(-19.40,117.58),site(-19.40,39),
+    site(-2.15,39),site(-2.15,25.82),site(-12,25.82),site(-12,-6.2),[-1037.34,64]];
   ground.floor(concrete,forecourt.map(xy),deck-.008);
   // Fine horizontal aluminum ribs shrink to a single brushed surface
   // in the lawn view. A mipmapped tile avoids shimmer and extra fins.
@@ -343,11 +371,12 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   membrane.map=map;
   membrane.userData.groundTiling=true;
   buildTerminalQuay(batch,frame,local,solid,{metal,shade,dark,trim,sidingMetal,plaza,concrete,membrane});
-  const tactile=buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,plaza,deck,westDepth);
-  const registrationGlass=plaza.apply(new THREE.MeshStandardMaterial({color:'#205559',roughness:.19,
-    transparent:true,opacity:.46,side:THREE.DoubleSide,depthWrite:false}),
+  const tactile=buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,plaza,deck,westDepth,apronAsphalt);
+  const registrationGlass=plaza.apply(new THREE.MeshStandardMaterial({color:'#174848',roughness:.19,
+    transparent:true,opacity:.57,side:THREE.DoubleSide,depthWrite:false}),
     {strength:.57,blur:.20,normalWeight:.12,backOpacity:.42});
   registrationGlass.forceSinglePass=true;
+  shadeCurtainWall(registrationGlass,frame);
   const westMaterials={...materials,glass:registrationGlass};
   registrationCorner(local,frame,deck,westMaterials,metal,shade);
   buildParkingWalk(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,apronAsphalt,tactile);
@@ -361,14 +390,24 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   lintel.box(shade,0,lintel.length,3.46,3.58,-.19,.11);
   buildRegistration(batch,ground,frame,(x,d)=>xy(site(x,d)),solid,deck);
   // The link sits back between the two curtain walls, behind the low screen.
-  frame.box(sidingMetal,15.04,19.10,5.82,12.13,-3.5,-2.92);
+  // The west roof shades the recessed metal link above the screen.
+  const link=sidingMetal.clone();
+  link.color.set('#8b9da1');
+  frame.box(link,15.04,19.10,5.82,12.13,-3.5,-2.92);
   frame.box(sidingMetal,15.04,17.67,deck,5.82,-3.49,-1.53);
   frame.box(trim,15.05,19.10,12.10,12.21,-3.52,-2.75);
   frame.box(shade,15.08,19.09,11.89,12.10,-2.98,-2.81);
   frame.box(fascia,15.09,19.09,11.57,11.91,-3.10,-2.72);
   for(let y=5.8;y<11.98;y+=.84)frame.panel(clamp,15.04,19.08,y,y+.028,-2.91);
   frame.box(shade,14.98,15.08,deck,11.96,-2.94,-.22);
-  frame.box(shade,19.10,19.27,11.95,14.08,-70.5,-3.39);
+  // The high hall has a glazed return above the connector roof. Close
+  // the exposed end over the slot and recess the long metal upstand.
+  frame.box(shade,19.10,19.27,11.95,14.08,-70.5,-11.98);
+  frame.box(dark,19.22,19.37,12.08,13.97,-12,-3.39);
+  glassWall(local(19.1,12,19.1,3.4),{...materials,glass:sideGlazing},
+    {sill:12.08,head:13.86,pitch:1.42,rows:1});
+  frame.box(metal,15.02,19.18,6.16,6.34,-2.94,-2.68);
+  frame.box(shade,15.02,19.17,5.94,6.16,-2.94,-2.73);
   frame.box(shade,15.05,17.67,deck-.14,deck-.004,-1.59,-1.47);
   const eastFront=local(19.1,1.06,39.0,1.06),eastSide=local(39.0,1.06,39.0,21.5);
   const upperHall={sill:6.43,head:13.85,rows:3};
@@ -384,10 +423,21 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
     eastSide.box(metal,u,u+.075,deck,6.43,-.03,.054);
   }
   const fin=solid('#587a79');
-  for(let d=1.4;d<eastSide.length;d+=2.24){
-    eastSide.box(fin,d-.022,d+.022,6.48,13.73,-.51,-.09);
+  // In the plaza view the side elevation reads through the end wall as
+  // a bank of full-height fins, one per mullion behind the outer skin.
+  for(let i=1;i<12;i++){
+    const d=i*eastSide.length/12;
+    eastSide.box(fin,d-.05,d+.05,6.48,13.73,-.81,-.09);
+    eastSide.box(seal,d-.065,d+.065,6.48,13.73,-.85,-.80);
   }
   glassWall(local(19.1,3.4,19.1,1.06),materials,{...upperHall,pitch:1.42,spandrel});
+  // Continue the lower edge of the raised hall around the quay corner.
+  // A shadow joint separates the metal rainscreen from the window sill.
+  eastSide.box(shade,returnStart,eastSide.length,5.91,6.43,.014,.18);
+  eastSide.box(metal,returnStart,eastSide.length,6.31,6.40,.17,.26);
+  eastSide.box(dark,returnStart,eastSide.length,5.79,5.91,.01,.21);
+  for(const h of [2.24,3.16,4.08,5.00])
+    eastSide.box(shade,returnStart,eastSide.length,h,h+.035,.01,.044);
   // The raised hall cantilevers over the recessed doors. Its folded edge
   // returns on both flanks and sits below the darker glazing shoe.
   frame.box(shade,18.99,39.18,5.83,6.43,-3.76,-.94);
@@ -420,6 +470,13 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
     const z=-12-25*i/12;
     frame.box(i===0||i===12?trim:metal,14.14,19.01,12.53,12.6,z-.055,z+.055);
   }
+  // The stepped eaves are carried on deeper perimeter beams. Keep
+  // the structural returns inside the footprint of the two roof caps.
+  frame.box(dark,-1.07,15.52,11.45,11.78,1.35,1.79);
+  frame.box(fascia,-1.12,15.57,11.42,11.48,1.28,1.82);
+  frame.box(dark,19.27,40.5,13.58,13.97,-.78,-.40);
+  frame.box(fascia,19.24,40.54,13.55,13.63,-.82,-.36);
+  frame.box(shade,39.93,40.48,13.62,13.96,-21.55,-.7);
   // Close the clerestory heads under the pitched overhangs.
   frame.box(shade,3.00,15.09,11.51,11.94,-.42,-.19);
   frame.box(shade,2.94,3.17,11.51,11.82,-29.22,-.19);
@@ -444,7 +501,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   for(let i=0;i<5;i++){
     const x=19.34+i*4.84;
     frame.box(shade,x-.09,x+.09,6.43,13.92,-2.31,-2.05);
-    frame.box(metal,x-.16,x+.16,13.31,13.66,-20.8,-1.23);
+    frame.box(shade,x-.16,x+.16,13.31,13.66,-20.8,-1.23);
   }
   frame.box(ceiling,15.2,38,5.6,5.82,-21.6,-5);
   for(let x=16.35;x<39;x+=3.75){

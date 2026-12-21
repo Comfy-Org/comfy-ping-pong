@@ -105,20 +105,74 @@ function canopyShade(mat,frame){
           *(1.-smoothstep(pickupSlot.z-2.,pickupSlot.z+2.,pickup.y))
           *smoothstep(pickupSlot.x-2.,pickupSlot.x+1.,pickup.x);
         float shade=smoothstep(-1.6,5.7,pickup.x)*(1.-openEnd)*(1.-.76*lightwell);
+        float approach=smoothstep(23.,30.,pickup.y);
+        outgoingLight*=mix(vec3(1.83,1.60,1.34),vec3(1.),approach);
         outgoingLight*=mix(vec3(1.),vec3(.46,.54,.63),shade);
         #include <opaque_fragment>
       `);
   };
 }
 
-export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,deck,start){
+// The aerial shows a broad turn around the garden, tightening on the
+// waiting-court side. Both edges meet the existing sidewalks. Radii and
+// the rise from the garden drive to the crossing are photo estimates.
+function pickupTurn(frame,local,point,deck,road,slabs,paint,trim){
+  const batch=frame.batch, start=-19.45, count=24;
+  const low=deck-.15,high=deck+.004;
+  const outer=[],inner=[];
+  for(let i=0;i<=count;i++){
+    const a=i*Math.PI/(2*count),s=Math.sin(a),c=Math.cos(a);
+    outer.push([start+(curb-start)*s,40.52-14.70*c]);
+    inner.push([start+4.85*s,39-4.98*c]);
+  }
+  const at=(p,y)=>frame.point(p[0],y,-p[1]);
+  const level=i=>low+(high-low)*Math.min(1,i/8);
+  const edge=(a,b)=>local(...a,...b);
+  const sidewalk=slabs.clone();
+  sidewalk.color.set('#c6c4bd');
+  for(let i=1;i<=count;i++){
+    const a=outer[i-1],b=outer[i],c=inner[i],d=inner[i-1];
+    const y=level(i-1),z=level(i);
+    batch.quad(road,at(a,y),at(b,z),at(c,z),at(d,y));
+    const lip=edge(a,b);
+    lip.box(trim,0,lip.length,low-.06,deck+.052,-.085,.085);
+    // Return the kerb at the raised end of the waiting island.
+    const kerb=edge(d,c);
+    kerb.box(trim,0,kerb.length,low-.07,deck+.05,-.07,.07);
+    batch.triangle(sidewalk,at([start,39],deck+.05),at(d,deck+.05),at(c,deck+.05));
+  }
+  // Align both lane dividers with the lines on the garden drive and
+  // the ends of the stop approach. Width stays constant as lanes widen.
+  for(const [entry,exit,stop] of [[28.77,-5.38,42.55],[31.4,-10.645,42.70]]){
+    const mark=(i,offset)=>{
+      const t=i/count;
+      const ratio=THREE.MathUtils.lerp((entry-25.82)/8.2,(curb-exit)/12.45,t);
+      const a=outer[i],b=inner[i],width=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      return at(a.map((v,j)=>v+(b[j]-v)*(ratio+offset/width)),level(i)+.012);
+    };
+    for(let i=0;i<count;i++){
+      batch.quad(paint,mark(i,0),mark(i+1,0),mark(i+1,.105),mark(i,.105));
+    }
+    batch.quad(paint,mark(count,0),at([exit,stop],high+.012),
+      at([exit-.105,stop],high+.012),mark(count,.105));
+  }
+  // Fill only the wedge outside the traffic lane. The covered walk,
+  // accessible throat and public walking polygons keep their old grades.
+  const path=[...outer,[curb,23.50],[start,23.50]];
+  batch.floor(sidewalk,path.map(p=>point(...p)),deck+.036);
+  // Return the raised sidewalk to the lower parking court.
+  edge([start,34.02],[start,39]).panel(trim,0,4.98,.10,deck+.05);
+  const end=edge(inner[count],[-13.4,42.5]);
+  end.box(trim,0,end.length,low,deck+.05,-.065,.065);
+
+  return outer[count][1];
+}
+
+export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,deck,start,road){
   const end=passengerEnd,base=deck+.05,canopy=11.56;
   const steel=solid('#77899e'),soffit=solid('#627489'),joint=solid('#586575'),trim=solid('#b9c2d0');
   soffit.emissive.set('#252e39');
-  const sign=solid('#374250'),slabs=solid('#78869a'),road=solid('#a5b9d7'),paint=solid('#dadad5');
-  const asphalt=new THREE.TextureLoader().load(new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href);
-  asphalt.colorSpace=THREE.SRGBColorSpace;asphalt.wrapS=asphalt.wrapT=THREE.RepeatWrapping;
-  asphalt.repeat.setScalar(.26);asphalt.anisotropy=4;road.map=asphalt;road.userData.groundTiling=true;
+  const sign=solid('#374250'),slabs=solid('#78869a'),paint=solid('#dadad5');
   const windows=['#365975','#436580','#345572','#466a83'].map(tint=>
     probe.apply(solid(tint,.24),{strength:.43,blur:.20,normalWeight:.50}));
   const under=probe.apply(solid('#142339',.26),{strength:.19,blur:.22});
@@ -147,21 +201,20 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   const ramp=curbCut(ground,frame,point,slabs,tactile,curb,1,deck);
   const northRamp=curbCut(ground,frame,point,slabs,tactile,curb,1,deck,...northCrossing);
   floor(slabs,[...walk.slice(0,-1),...northRamp.toReversed(),...ramp.toReversed()],base);
-  road.emissive.set('#1e2634');
   // The one-way drive continues past the terminal to its turning apron.
   // Follow the inside of the bend in the aerial. The radius and the
   // fall to the lower yard are estimated within the old apron perimeter.
   const turn=new THREE.QuadraticBezierCurve(
     new THREE.Vector2(curb,156),new THREE.Vector2(-5.6,164.2),new THREE.Vector2(-9.5,167)
   ).getPoints(12).map(p=>p.toArray());
-  const drive=[[-15.45,start],[curb,start],...turn,
+  const bendEnd=pickupTurn(frame,local,point,deck,road,slabs,paint,trim);
+  const drive=[[-15.45,39],[-14.6,39],[curb,bendEnd],...turn,
     [-17.3,168.1],[-17.3,162.4],[-13.8,159.6],[-15.45,152]];
   floor(road,drive,deck+.004);
-  for(let i=1;i<drive.length;i++){
-    const a=drive[i],b=drive[(i+1)%drive.length];
-    const side=local(...a,...b);
+  for(let i=2;i<drive.length;i++){
+    const side=local(...drive[i],...drive[(i+1)%drive.length]);
     side.panel(joint,0,side.length,-2.24,deck+.004);
-    if(i>=2 && i<drive.length-1)side.box(trim,-.01,side.length+.01,deck,deck+.115,-.08,.08);
+    if(i>=3 && i<drive.length-1)side.box(trim,-.01,side.length+.01,deck,deck+.115,-.08,.08);
   }
   // Tie the loading doors to scored concrete, flush with the end of the
   // canopy walk. The apron beyond the last post remains outside navigation.
@@ -183,12 +236,12 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
     .map(([x,d])=>point(x,d)),.054);
   box(joint,curb,9.32,end-.026,end,deck,base+.002);
   const gutter=solid('#a6aeb9');
-  for(const [a,b] of [[start,ramp[0][1]],[ramp.at(-1)[1],northRamp[0][1]]]){
+  for(const [a,b] of [[bendEnd,ramp[0][1]],[ramp.at(-1)[1],northRamp[0][1]]]){
     box(gutter,curb-1.05,curb,a,b,deck+.005,deck+.015);
     box(trim,curb-.09,curb+.04,a,b,deck+.013,base+.004);
     box(tactile,curb+.10,curb+.80,a+.3,b-.3,base,base+.009);
   }
-  for(const [a,b] of [[start,42.7],[46.6,112]])box(paint,-10.69,-10.60,a,b,deck+.005,deck+.009);
+  box(paint,-10.75,-10.645,46.6,112,deck+.005,deck+.009);
   for(let d=48;d<110;d+=6.1)box(paint,-5.42,-5.33,d,d+2.1,deck+.005,deck+.009);
   for(let d=48;d<110;d+=6.1)box(paint,-13.75,-13.66,d,d+2.1,deck+.005,deck+.009);
   // Far crossing and taper visible at the canopy break in the aerial.

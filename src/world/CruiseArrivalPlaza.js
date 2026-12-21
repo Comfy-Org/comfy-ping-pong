@@ -14,9 +14,9 @@ import {turned,beam,bikeHoop} from './WaterfrontFixtures.js';
 
 // The sloping bicycle court shares its entire upper edge with the flat plaza.
 const court=[[-1110.15,-6.20],[-1090,-2.45],[-1094.40,20.8],[-1114.30,16.6]];
-const curb=[court[3],[-1114.65,21.65],[-1113.15,26.80],[-1110.78,31.30],
+const gardenEdge=[court[3],[-1114.65,21.65],[-1113.15,26.80],[-1110.78,31.30],
   [-1104.92,35.12],[-1089.51,51.37],[-1076.73,64.81],[-1059.05,83.63]];
-const garden=[...curb,[-1056.0,85.4],[-1034.5,64.78],[-1051.3,41.98],
+const garden=[...gardenEdge,[-1056.0,85.4],[-1034.5,64.78],[-1051.3,41.98],
   [-1060.05,28.1],[-1075.62,22.46],[-1092.70,18.87],court[2]];
 const bedBase=1.06, rim=1.63;
 const courtDepth=([u,v])=>(v+6.2)-(u+1110.15)*.21;
@@ -51,7 +51,7 @@ export function arrivalZone(u,v){
   return (inside([u,v],garden)||inside([u,v],court))?zone:null;
 }
 export function allowArrivalPlaza(extend,colliders){
-  for(const ring of [court,garden,strip(approachWalk,1.85),...crossingWalks,island,strip([[-1112.70,32.8],[-1108.95,29.26]],1.40),[curb[0],[-1112.30,15.5],[-1094.80,19.15],[-1095.25,22.05],[-1112.8,18.55]]])
+  for(const ring of [court,garden,strip(approachWalk,1.85),...crossingWalks,island,strip([[-1112.70,32.8],[-1108.95,29.26]],1.40),[gardenEdge[0],[-1112.30,15.5],[-1094.80,19.15],[-1095.25,22.05],[-1112.8,18.55]]])
     allowFootprint(ring.map(xy),extend,.15,.35);
   const block=(p,r,name)=>{
     const [x,z]=xy(p);colliders.push({name,minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r});
@@ -158,6 +158,9 @@ export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil}
   const f=(a,b)=>wall(xy(a),xy(b)),iron=solid('#868c87'),cap=solid('#bcc0b7'),dark=solid('#596058');
   const edge=solid('#93958b'),bark=solid('#777166'),joint=solid('#868982');
   const floor=(mat,ring,h)=>ground.floor(mat,ring.map(xy),h);
+  // End the straight curb at the tangent to the pickup drive
+  // (terminal x = -19.45, d = 25.82). Keep the garden route intact.
+  const curb=[...gardenEdge.slice(0,-1),[-1066.8344,75.3422]];
   const pavement=scoredConcrete(solid,f(curb[4],curb[7])),asphalt=solid('#ffffff');
   const grain=new Uint8Array(128*128*4);
   let grit=2729;
@@ -226,9 +229,9 @@ export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil}
   const parkingY=.10; // The parking stalls meet the lower waiting walk.
   batch.floor(asphalt,[[-1165.05,163.13],[-1141.97,50.37],[-1125.07,35],[-1080.20,82.49],[-1103.78,104.94],[-1125.50,125.56],[-1146.97,145.96]].map(xy),parkingY);
   for(let x=1.40;x<bays.length-2.7;x+=2.88)bays.box(paint,x,x+.08,parkingY+.003,parkingY+.008,-5.45,-.38);
-  const divider=f([-1114.3,34.47],[-1068.64,80.6]);
+  const divider=f([-1114.3,34.47],[-1070.91,79.15]);
   for(let x=3.4;x<divider.length-3;x+=6)divider.box(paint,x,x+2.2,roadY+.002,roadY+.009,-.055,.055);
-  const lane=f([-1104.28,41.33],[-1067.61,80.01]);
+  const lane=f([-1104.28,41.33],[-1068.99,77.36]);
   lane.box(paint,0,lane.length,roadY+.004,roadY+.012,-.048,.048);
   const paintAxis=f([-1101.82,44.99],[-1101.1,44.31]);
   const mph=facadeLettering(parent,paintAxis,'MPH',0,roadY+.016,0,1.72,2.05,'#e5e2d1','Arial',{weight:800});
