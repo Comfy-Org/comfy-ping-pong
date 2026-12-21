@@ -1,3 +1,4 @@
+import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 import { masonry } from './EmbarcaderoYMCA.js';
 
 // Mapped through lots, from Mission toward Howard. Use the same ids for
@@ -86,7 +87,7 @@ function clubRoof(batch,front,rear,wall,m){
 
 // SFMTA Steuart two-way study, view south from Mission. The high
 // ochre wall has ribbon windows. Its neighbour has punched brick bays.
-function ribbonOffice(w,m,H){
+function ribbonOffice(w,m,H,street=false){
   const L=w.length;
   w.box(m.brick,0,L,4.5,6.03,-.45,0);
   w.box(m.sill,.74,L*.63,-.05,.42,-.4,.022);
@@ -99,8 +100,28 @@ function ribbonOffice(w,m,H){
     const lo=6.03+i*pitch,hi=lo+pitch*.56;
     for(const u of [0,L-.69])w.box(m.brick,u,u+.69,lo,hi,-.43,0);
     w.box(m.brick,0,L,hi,lo+pitch,-.43,0);
-    glazing(w,m,.69,L-.69,lo,hi,8,-.28,m.metal,0,i%3===1?m.sky:m.glass);
-    w.box(m.sill,.63,L-.63,lo-.105,lo,-.31,.065);
+    if(street){
+      // Narrow mullions read as dark stripes in the view from Mission.
+      // Carry the head and sill into the reveals on both sides of the glass.
+      const pitch=(L-1.38)/8;
+      for(let j=0;j<8;j++){
+        const a=.69+j*pitch,b=a+pitch;
+        const glass=(2*i+3*j)%7<2?m.smoke:m.glass;
+        w.panel(glass,a,b,lo,hi,-.405);
+        if(j)w.box(m.metal,a-.05,a+.05,lo,hi,-.416,-.22);
+      }
+      for(const x of [.69,L-.77])w.box(m.metal,x,x+.08,lo,hi,-.42,-.12);
+      w.box(m.metal,.69,L-.69,hi-.115,hi,-.43,-.07);
+      w.box(m.sill,.63,L-.63,lo-.105,lo+.04,-.42,.09);
+    }else{
+      glazing(w,m,.69,L-.69,lo,hi,8,-.28,m.metal,0,i%3===1?m.sky:m.glass);
+      w.box(m.sill,.63,L-.63,lo-.105,lo,-.31,.065);
+    }
+  }
+  if(street){
+    w.box(m.sandstone,0,L,H-1.06,H-.92,-.32,.17);
+    w.box(m.metal,0,L,H-.92,H-.86,-.27,.13);
+    w.box(m.sandstone,0,L,H-.38,H-.26,-.34,.38);
   }
   w.box(m.sill,0,L,H-.86,H-.27,-.25,.24);
   w.box(m.trim,0,L,H-.27,H,-.42,.51);
@@ -121,7 +142,13 @@ function brickOffice(w,m,H,waterfront=false){
     w.box(m.red,a+.32,b-.32,4.5,5.1,-.46,0);
     for(let row=0;row<6;row++){
       const y=5.1+pitch*row,head=y+pitch*.69;
-      glazing(w,m,a+.32,b-.32,y,head,2,-.26,m.green,head-.6,(row+i)%4?m.glass:m.sky);
+      const glass=(row+i)%4?m.glass:m.sky;
+      glazing(w,m,a+.32,b-.32,y,head,2,waterfront ? -.26 : -.355,m.green,head-.6,glass);
+      if(!waterfront){
+        w.box(m.green,a+.32,b-.32,head-.12,head,-.39,-.045);
+        w.box(m.patina,a+.32,b-.32,head-.61,head-.55,-.33,-.185);
+        w.box(m.green,a+.32,b-.32,y,y+.065,-.39,.05);
+      }
       w.box(m.red,a+.32,b-.32,head,y+pitch,-.39,0);
       w.box(m.green,a+.29,b-.29,y-.09,y,-.29,.106);
     }
@@ -131,8 +158,75 @@ function brickOffice(w,m,H,waterfront=false){
     w.box(m.patina,0,L,y+.31,y+.43,-.11,.42);
   }
   if(waterfront)return;
+  // Fold the cornice back over the end piers above the lower neighbour.
+  w.box(m.green,0,L,H-.12,H,-.45,.57);
+  w.box(m.green,L-.36,L,H-.52,H-.105,-1.37,.24);
   w.box(m.green,.32,L-.32,3.5,3.84,-.1,1.24);
   w.box(m.patina,.31,L-.31,3.82,3.91,-.12,1.31);
+}
+
+// SFMTA Steuart two-way study, middle street view toward Howard. The
+// storefront next to the hotel has paired piers, pale belt courses and
+// three deep upper bays with rolled metal spandrels. Section depths and
+// the strip of glazing above the cornice are estimates within the mapped height.
+function loftFront(w,m,h){
+  const L=w.length,bay=L/3;
+  const stone=m.sandstone,metal=m.green,brick=m.loft;
+  const course=(y,height,d,mat)=>w.box(mat,0,L,y,y+height,-.38,d);
+  for(let i=0;i<3;i++){
+    const a=i*bay+.48,b=(i+1)*bay-.48,mid=(a+b)/2;
+    for(const x of [a-.48,b]){
+      w.box(brick,x,x+.48,-.12,4.63,-.64,0);
+      w.box(brick,x+.038,x+.442,.26,3.55,0,.103);
+      w.box(m.sill,x,x+.48,-.06,.27,-.03,.105);
+      w.box(stone,x,x+.48,3.49,3.62,-.06,.13);
+      w.box(brick,x,x+.48,4.63,8.17,-.65,.026);
+      w.box(brick,x+.045,x+.435,4.65,7.92,.018,.115);
+      w.box(stone,x,x+.48,7.84,8.12,-.05,.16);
+    }
+    if(i===0){
+      entry(w,m,a,b,3.18,m.metal);
+    }else{
+      // The central bay returns to a shaded entrance on its north side.
+      const glassStart=i===1?a+1.22:a;
+      if(i===1){
+        w.box(m.paving,a,glassStart,-.11,.015,-1.14,0);
+        w.box(m.lining,a,a+.045,.015,3.18,-1.14,0);
+        w.box(m.metal,glassStart-.065,glassStart,.015,3.18,-1.14,-.21);
+        glazing(w,m,a,glassStart,.015,3.18,1,-1.12,m.metal,2.37,m.darkGlass);
+      }
+      w.box(m.metal,glassStart,b,-.08,.26,-.52,-.08);
+      glazing(w,m,glassStart,b,.26,3.18,i===1?1:2,-.28,m.metal,0,m.darkGlass);
+    }
+    w.box(m.metal,a,b,3.18,3.57,-1.14,-.048);
+    w.box(stone,a,b,3.57,3.98,-.61,.012);
+    w.box(brick,a,b,3.98,4.48,-.61,0);
+    // Deep brick returns around a two-light sash. Bend the broad metal
+    // apron outward below the transom, keeping its edges inside the jambs.
+    glazing(w,m,a,b,4.72,7.49,2,-.57,metal,6.48,m.darkGlass);
+    const fold=[[6.02,-.55],[6.16,-.52],[6.32,-.41],[6.39,-.27],[6.5,-.27]];
+    for(let k=1;k<fold.length;k++){
+      const [y,d]=fold[k-1],[z,e]=fold[k];
+      w.batch.quad(k===3?m.patina:metal,w.point(a,y,d),w.point(b,y,d),w.point(b,z,e),w.point(a,z,e));
+    }
+    w.box(metal,mid-.036,mid+.036,6.02,6.51,-.58,-.261);
+    w.box(metal,a,b,7.37,7.49,-.58,-.17);
+    w.box(stone,a,b,4.65,4.73,-.59,.08);
+    w.box(brick,a,b,7.49,8.17,-.63,0);
+    w.box(stone,mid-.145,mid+.145,7.49,7.94,-.12,.082);
+    w.box(brick,a-.48,a,8.17,h,-.44,0);
+    w.box(brick,b,b+.48,8.17,h,-.44,0);
+    glazing(w,m,a,b,8.92,h-.48,3,-.35,metal,0);
+  }
+  course(3.98,.09,.10,stone);
+  course(4.43,.19,.14,stone);
+  course(4.62,.11,.24,stone);
+  course(7.97,.14,.13,stone);
+  course(8.11,.18,.27,metal);
+  course(8.29,.095,.43,m.patina);
+  course(8.385,.54,0,brick);
+  course(h-.48,.36,.06,brick);
+  course(h-.12,.12,.21,metal);
 }
 
 function lowFront(w,m,h){
@@ -197,6 +291,19 @@ export function buildSteuartRow(batch,parent,byId,footprint,sides,wall,solid,mat
     green:solid('#2b514a'),patina:solid('#597970'),sill:solid('#85786b'),trim:materials.trim,
     lining:solid('#8c8075'),roof:solid('#827d74'),paving:solid('#686660'),
     glass:materials.clearGlass,darkGlass:materials.glass,sky:materials.blueGlass};
+  // Street-only material set. The bay elevations retain their waterfront views.
+  // The capture looks from the shopfronts toward the opposite row of trees.
+  const probe=new RoomReflectionProbe(new URL('./textures/steuart-row-probe.webp',import.meta.url).href,{
+    origin:[-152,-101.81],axis:[1,0],min:[-72,-.08,-2.5],max:[72,44,24],capture:[0,3.3,-2.35],
+  });
+  const pane=(color,strength,normalWeight)=>probe.apply(solid(color,.34),{strength,normalWeight,blur:.55});
+  const loftBrick=masonry(solid,['#975945','#92513d','#965448','#a4634c','#a66559'],'#af9284',.22,.076);
+  loftBrick.emissiveIntensity=.49;
+  const ochre=brick.clone();
+  ochre.color.set('#ffe8bc');
+  ochre.emissive.set('#d8b28d');
+  const street={...m,brick:ochre,loft:loftBrick,smoke:pane('#202b30',.55,.42),sandstone:solid('#d8c39f'),glass:pane('#293538',.68,.57),
+    darkGlass:pane('#191d20',.53,.46),sky:pane('#36484c',.75,.66)};
   for(const id of steuartParcels){
     const parcel=byId.get(id);
     if(!parcel)continue;
@@ -225,11 +332,11 @@ export function buildSteuartRow(batch,parent,byId,footprint,sides,wall,solid,mat
         }
       }
     }
-    if(id===club)clubFront(front,m);
-    if(id===offices)ribbonOffice(front,m,height);
-    if(id===place)brickOffice(front,m,height);
-    if(id===loft)lowFront(front,m,height);
-    if(id===gym)gymFront(front,m);
+    if(id===club)clubFront(front,street);
+    if(id===offices)ribbonOffice(front,street,height,true);
+    if(id===place)brickOffice(front,street,height);
+    if(id===loft)loftFront(front,street,height);
+    if(id===gym)gymFront(front,street);
   }
   batch.finish(parent,'Steuart waterfront row');
 }

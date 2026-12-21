@@ -116,8 +116,23 @@ function steuartRoad(batch,ground,wall,solid,curb,asphalt,concrete){
   }
   // A poured gutter and a narrow asphalt seam run along the low curb.
   const gutter=solid('#898882');
-  ground.floor(gutter,[point(0,0),point(L,0),point(L,.38),point(0,.38)],grade+.004);
-  batch.strip(joints,[point(0,.39),point(L,.39)],.055,grade+.009);
+  // SFMTA two-way plan, Steuart between Mission and Howard. The near
+  // curb steps out in the 55 ft break between the first parking rows.
+  // Fit the 4 ft projection and estimated tapers inside the roadway.
+  const start=88*.3048,end=143*.3048,out=4*.3048;
+  const bulb=[[start,0],[start+.67,.08],[start+2.16,out-.09],[start+2.77,out],
+    [end-2.77,out],[end-2.16,out-.09],[end-.67,.08],[end,0]];
+  ground.floor(concrete,bulb.map(([u,d])=>point(u,d)),0);
+  const edge=[[0,0],...bulb,[L,0]];
+  for(let i=1;i<edge.length;i++){
+    const [a,d]=edge[i-1],[b,e]=edge[i];
+    if(d||e){
+      const face=wall(point(a,d),point(b,e));
+      face.panel(lip,0,face.length,grade,.001,0);
+    }
+    ground.floor(gutter,[point(a,d),point(b,e),point(b,e+.38),point(a,d+.38)],grade+.004);
+  }
+  batch.strip(joints,edge.map(([u,d])=>point(u,d+.39)),.055,grade+.009);
   // The proposal flips the diagonal stalls to face north. Measured in
   // feet from Mission, the 55 ft loading break and hydrant stay unmarked.
   for(const [start,count] of [[16,6],[143,10],[282,12]]){
