@@ -2,6 +2,7 @@
 // west sidewalk (774711632), entrance, bicycle racks and palm survey nodes.
 // Bay proportions and vertical dimensions are estimated from Michael Rivera's
 // 2012 elevation and the Port's June 2024 retrofit presentation, slide 20.
+import { surveyedTracks } from './ChestnutStreetcar.js';
 import { palmMedianPaving } from './WaterfrontPalms.js';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
@@ -100,21 +101,40 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
   ground.floor(concrete,westWalk.map(xy),.051);
   ground.floor(concrete,platformLink.map(xy),.122);
   ground.floor(roads,[[-389,-56],[end,-56],[end,curbAt(end)+.1],[-389,curbAt(-389)+.1]].map(xy),-.09);
-  for(const v of [-26.4,-22.78]){
-    const a=[-389,v],b=[end,v+1.56];
-    for(const d of [-.7175,.7175]){
-      strip(joint,[a[0],a[1]+d],[b[0],b[1]+d],.145,-.067);
-      strip(iron,[a[0],a[1]+d],[b[0],b[1]+d],.064,-.06);
+  // Carry the Green Street alignment to the car's southern limit, then
+  // ease across to the existing Broadway rail ends beyond the palms.
+  const tracks=surveyedTracks(end,-440);
+  for(const [i,line] of tracks.entries()){
+    const points=line.map(p=>pierCoordinates(...p));
+    const target=i===0?-26.40:-22.78;
+    const start=points.at(-1)[1];
+    for(let k=1;k<=8;k++){
+      const t=k/8;
+      points.push([-440+51*t,start+(target-start)*t*t*(3-2*t)]);
     }
-    beam(batch,iron,[xy(a)[0],5.75,xy(a)[1]],[xy(b)[0],5.75,xy(b)[1]],.018);
+    for(let k=1;k<points.length;k++){
+      const a=points[k-1],b=points[k];
+      for(const d of [-.7175,.7175]){
+        strip(joint,[a[0],a[1]+d],[b[0],b[1]+d],.145,-.067);
+        strip(iron,[a[0],a[1]+d],[b[0],b[1]+d],.064,-.06);
+      }
+      beam(batch,iron,[xy(a)[0],5.75,xy(a)[1]],[xy(b)[0],5.75,xy(b)[1]],.018);
+    }
   }
   const setts=palmMedianPaving(paving,pierNinePalms,{left:end,right:-389,near:-32,far:-12});
-  ground.floor(setts,[[-389,-28.65],[end,-26.55],[end,-16.2],[-389,-18.90]].map(xy),-.08);
-  for(const v of [-28.20,-17.18]){
-    const a=[-401.25,v],b=[end,v+2.10],w=wall(xy(a),xy(b));
-    w.box(edge,0,w.length,-.09,.075,-1.95,1.95);
-    const top=[w.point(0,0,-1.88),w.point(w.length,0,-1.88),w.point(w.length,0,1.88),w.point(0,0,1.88)];
-    ground.floor(setts,top.map(([x,,z])=>[x,z]),.085);
+  ground.floor(setts,[[-389,-28.65],[end,-26.55],[end,-15.9],[-440,-16.1],[-389,-18.90]].map(xy),-.08);
+  // Match the two raised strips at the Pier 15 joint. The water-side
+  // edge bows with the rail curve, keeping the surveyed palms on paving.
+  for(const rim of [
+    [[end,-27.80],[-401.25,-29.90],[-401.25,-26.50],[end,-24.40]],
+    [[end,-15.77],[-440,-16.05],[-434,-16.23],[-428,-16.84],[-421,-17.78],
+      [-401.25,-18.58],[-401.25,-15.78],[-421,-15.28],[-440,-14.01],[end,-13.73]]
+  ]){
+    ground.floor(setts,rim.map(xy),.085);
+    for(let i=0;i<rim.length-1;i++){
+      const side=wall(xy(rim[i]),xy(rim[i+1]));
+      side.panel(edge,0,side.length,-.09,.085);
+    }
   }
   for(const [a,b] of [[at(-374),corners[0]],[corners[1],at(end)]]){
     const curb=wall(xy(a),xy(b));

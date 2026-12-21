@@ -1,6 +1,7 @@
 // West frontage of Pier 17. Shed corners: OSM way 25489458. Herb Caen Way
 // and the north vehicle crossing: ways 659132373 / 563105574. Elevation and
 // door sizes are photo fits to Benoît Prieur's July 2022 street photograph.
+import { surveyedTracks } from './ChestnutStreetcar.js';
 import * as THREE from 'three';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
 import { pier17EndRoof, pier17EndCorners, pier17RoofFinish } from './Pier17BayEnd.js';
@@ -227,8 +228,11 @@ function officeWing(batch,w,solid,plaster,pane,frame,gable){
 }
 
 const trackNorth=-666, trackSouth=-572.18;
-const track=(a,b)=>u=>a+(b-a)*(u-trackNorth)/(trackSouth-trackNorth);
-const outbound=track(-13.43-17.22*.01733,-17.72), inbound=track(outbound(trackNorth)-3.68,-21.34);
+// Match both rails and the flanking islands to the car approaching Green.
+const [inbound,outbound]=surveyedTracks(trackNorth,trackSouth).map(line=>{
+  const [[a,b],[c,d]]=line.map(p=>pierCoordinates(...p));
+  return u=>b+(d-b)*(u-a)/(c-a);
+});
 const islands=[-5.99,2.84];
 export const pier17MedianPalms=islands.map(d=>xy([-638,outbound(-638)+d]));
 
