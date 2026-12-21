@@ -23,8 +23,8 @@ export class Facade {
     const upper = height - gallery;
     box(this.bands, 0, gallery - 0.35, 0, width, 0.36, 0.58);
     box(this.bands, 0, height - 0.46, 0, width, 0.46, 0.52);
-    for (const t of [0.245, 0.626]) {
-      box(this.bands, 0, gallery + t * upper, 0.034, width, 0.076, 0.17);
+    for (const t of [0.23, 0.573, 0.876]) {
+      box(this.bands, 0, gallery + t * upper, 0.034, width, 0.093, 0.19);
     }
     for (let i = 0; i <= bays; i++) {
       const left = -width / 2 + i * bay, mid = left + bay / 2;
@@ -51,6 +51,11 @@ export class Facade {
         continue;
       }
       const door = 1.36, sideWidth = bay / 2 - door;
+      // Close the space between the recessed doorway and the gallery
+      // with a dark transom, set back behind the projecting door head.
+      const transom = gallery - 0.35 - 3.54;
+      this.doors.add(new THREE.PlaneGeometry(bay, transom), x + mid * c - 0.4 * s,
+        base + 3.54 + transom / 2, z - mid * s - 0.4 * c, turn);
       box(this.bands, mid, 3.15, -0.14, bay, 0.39, 1.98);
       box(this.light, mid, 3.14, 0.48, bay - 0.46, 0.045, 0.09);
       for (const side of [-1, 1]) {

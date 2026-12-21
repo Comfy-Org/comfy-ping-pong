@@ -548,7 +548,7 @@ export const foyerLight = () => basic({ color: '#ffe8a6' });
 let veining;
 export function travertine() {
   veining ??= canvasMap(512, 512, (g, w, h) => {
-    g.fillStyle = '#eae1d4'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#f1ede3'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < w; i++) {
       g.fillStyle = 'rgba(114,90,71,' + (0.075 + 0.06 * Math.sin(3.7 * i) * Math.cos(i * 0.26)) + ')';
       g.fillRect(i, 0, 1, h);
@@ -629,6 +629,52 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
   return plate;
 }
 
+// The probe misses the near side of the colonnade. Project each reflected
+// ray onto the row of piers in front of its pane. An octagon projects to
+// the wider of its two visible pairs of corners, even at a grazing angle.
+function pierReflections(surface, { x, z, level, top, shoulder, head, west, side }) {
+  const plate = surface.clone();
+  plate.onBeforeCompile = shader => {
+    shader.uniforms.hall = { value: new THREE.Vector4(x, z, level, top) };
+    shader.uniforms.westRow = { value: new THREE.Vector3(...west) };
+    shader.uniforms.sideRow = { value: new THREE.Vector3(...side) };
+    shader.uniforms.shoulder = { value: new THREE.Vector3(...shoulder) };
+    shader.uniforms.head = { value: new THREE.Vector3(...head) };
+    shader.fragmentShader = `
+      uniform vec4 hall;
+      uniform vec3 westRow, sideRow, shoulder, head;
+    ` + shader.fragmentShader.replace('#include <envmap_fragment>', `
+      #include <envmap_fragment>
+      #ifdef ENVMAP_TYPE_CUBE
+        vec3 pane = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
+        pane.xz -= hall.xy;
+        vec3 ray = normalize(reflectVec);
+        vec3 n = inverseTransformDirection(normal, viewMatrix);
+        bool west = abs(n.x) > 0.5;
+        vec3 row = west ? westRow : sideRow;
+        float eave = row.x - dot(pane.xz, n.xz);
+        float forward = max(0.01, dot(ray, n));
+        vec2 slope = vec2(west ? ray.z : ray.x, ray.y) / forward;
+        vec2 hit = vec2(west ? pane.z : pane.x, pane.y) + slope * (eave - row.y);
+        float t = clamp((hit.y - hall.z) / (hall.w - hall.z), 0.0, 1.0);
+        vec3 size = mix(shoulder, head, t);
+        float radius = 0.5 * (size.x + abs(slope.x) * size.y) - size.z * min(1.0, abs(slope.x));
+        float offset = (fract(hit.x / row.z) - 0.5) * row.z;
+        float edge = abs(offset) - radius;
+        float blur = clamp(fwidth(hit.x), 0.045, 0.28);
+        float mask = 1.0 - smoothstep(-blur, blur, edge);
+        mask *= 1.0 - smoothstep(west ? 2.65 : 3.65, west ? 2.9 : 3.9, abs(hit.x) / row.z);
+        mask *= step(hall.z, hit.y) * step(hit.y, hall.w);
+        // The concrete soffit cuts off the reflected sky at the roof edge.
+        outgoingLight *= 1.0 - 0.62 * smoothstep(hall.w - 0.12, hall.w + 0.12, pane.y + slope.y * eave);
+        vec3 stone = vec3(0.032, 0.029, 0.026) * (1.0 + 1.4 * smoothstep(-0.26, 0.0, edge));
+        outgoingLight = mix(outgoingLight, stone, mask * 0.8);
+      #endif
+    `);
+  };
+  return plate;
+}
+
 // Eight lights per repeat, from the gallery sill up to the soffit.
 // The entrance level uses clear glass below this band.
 let windowMap;
@@ -644,7 +690,7 @@ export function glazing(hall, envMap = null, bearing) {
   if (!windowMap) {
     const map = canvasMap(512, 512, (g, w, h) => {
       const sky = g.createLinearGradient(0, 0, 0, h);
-      for (const [t, color] of [[0, '#233341'], [0.14, '#425967'], [0.49, '#8bb1bf'], [0.79, '#50718a'], [1, '#263b47']]) sky.addColorStop(t, color);
+      for (const [t, color] of [[0, '#112233'], [0.124, '#233341'], [0.125, '#50718a'], [0.49, '#8bb1bf'], [0.79, '#50718a'], [1, '#263b47']]) sky.addColorStop(t, color);
       g.fillStyle = sky;
       g.fillRect(0, 0, w, h);
       for (let i = 0; i < 8; i++) {
@@ -657,8 +703,9 @@ export function glazing(hall, envMap = null, bearing) {
   }
   const map = windowMap;
   // Behind the Hall glass is a full-height foyer, lit by pendant clusters.
-  return phong({ map, transparent: true, color: '#607582', opacity: 0.67, depthWrite: false,
-    specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.17 });
+  const plate = phong({ map, transparent: true, color: '#50718a', opacity: 0.76, depthWrite: false,
+    specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.135 });
+  return envMap && bearing ? pierReflections(plate, bearing) : plate;
 }
 
 /** Narrow walnut soffit slats and the matching vestibule lining. */

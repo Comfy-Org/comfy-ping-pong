@@ -84,18 +84,24 @@ function foyer(group, facade, shade, x, z, w, d) {
   group.add(wood.mesh(bowlLining(), 'Auditorium lining'));
 }
 
-// The corner returns and the long east screen use the same coursing.
-// Recess the bed behind the joints to keep the pale stone legible in shade.
+// Vein-cut stone turns the corners behind the two outermost piers.
+// Carry the vertical joints straight past the gallery. The back of the
+// recessed panel bed meets the solid return at the edge of the glass.
 function stoneScreen(panels, trim, x, z, turn, width) {
-  const rows = 6, columns = Math.ceil(width / 2.72);
-  const h = (PIER_H - FLOOR) / rows, pitch = width / columns;
+  const columns = Math.ceil(width / 1.52), pitch = width / columns;
   const c = Math.cos(turn), s = Math.sin(turn);
   trim.box(width, PIER_H - FLOOR, 0.48, x, FLOOR, z, turn);
+  const levels = [FLOOR, GALLERY - 0.55, PIER_H];
   for (let i = 0; i < columns; i++) {
     const u = (i + 0.5) * pitch - width / 2;
-    for (let j = 0; j < rows; j++) {
-      panels.box(pitch - 0.026, h - 0.025, 0.13,
-        x + u * c + 0.29 * s, FLOOR + j * h, z - u * s + 0.29 * c, turn);
+    for (let j = 1; j < levels.length; j++) {
+      const h = levels[j] - levels[j - 1];
+      const slab = new THREE.BoxGeometry(pitch - 0.012, h - 0.016, 0.14);
+      // Sample different strips of the same vein map on adjoining slabs.
+      const uv = slab.attributes.uv;
+      const offset = (i * 0.346 + j * 0.23) % 0.55;
+      for (let k = 0; k < uv.count; k++) uv.setX(k, offset + 0.45 * uv.getX(k));
+      panels.add(slab, x + u * c + 0.29 * s, levels[j - 1] + h / 2, z - u * s + 0.29 * c, turn);
     }
   }
 }
@@ -280,7 +286,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
 
   const rail = x0 + 1.7;
   const plan = { x, z, w, d, floor: FLOOR, gallery: GALLERY, inset, rail };
-  colonnade(structure, shadows, plan);
+  const bearings = colonnade(structure, shadows, plan);
   hallRoof(structure, plan, shadows);
   const [a, b, c, e] = [x0 + inset, x1 - inset, z0 + inset, z1 - inset];
   // Travertine at the corners and across the back frames the three glass
@@ -289,7 +295,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const span = (e - c) * 5 / 7;
   // Fold the stone wings forward of the recessed curtain wall. The
   // soffit and gallery hide the top and bottom joints of the returns.
-  const shoulder = setback - 1.17;
+  const shoulder = setback - 1.55;
   const endWidth = (d - 2 * shoulder - span) / 2;
   const sideSpan = (b - a) * 7 / 9;
   const cheek = (w - 2 * shoulder - sideSpan) / 2;
@@ -298,12 +304,15 @@ export function buildChryslerHall(footprint, shadows, benches) {
   ticketOffice(structure, facade, west, z, -Math.PI / 2, span / 5);
   const wing = x0 + shoulder;
   for (const side of [-1, 1]) {
-    stoneScreen(panels, trim, wing, z + side * (span + endWidth) / 2, -Math.PI / 2, endWidth);
+    // Carry the west slabs over the ends of the north and south screens.
+    const wrap = endWidth + 0.36;
+    stoneScreen(panels, trim, wing, z + side * (span + wrap) / 2, -Math.PI / 2, wrap);
     panels.box(setback - shoulder, height, 0.34, (west + wing) / 2, FLOOR, z + side * (span / 2 + 0.17));
     const pz = z + side * (d / 2 - setback);
     const outer = z + side * (d / 2 - shoulder);
     for (const dir of [-1, 1]) {
-      stoneScreen(panels, trim, x + dir * (sideSpan + cheek) / 2, outer, side < 0 ? Math.PI : 0, cheek);
+      const width = cheek + (dir < 0 ? 0.22 : 0.44);
+      stoneScreen(panels, trim, x + dir * (sideSpan + width) / 2, outer, side < 0 ? Math.PI : 0, width);
       panels.box(0.34, height, setback - shoulder, x + dir * (sideSpan / 2 + 0.17), FLOOR, (pz + outer) / 2);
     }
     const turn = side < 0 ? Math.PI : 0;
@@ -340,7 +349,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
     offset: wallOffset, first: treads[0].edge, last: treads.at(-1).edge, slope: RISE / TREAD,
   }));
 
-  const reflect = facade.build(group, true);
+  const reflect = facade.build(group, true, bearings);
   group.add(stone.mesh(concrete(), 'Fascia, fins and steps'),
     shade.mesh(concreteDeep(), 'Podium and stage house'), trim.mesh(granite(), 'Recessed courses'), caps.mesh(coping(), 'Roof coping'));
   return { group, box: { minX: x0, maxX: x1, minZ: z0, maxZ: z1 }, top: STAGE_TOP, groundAt, reflect, colliders };

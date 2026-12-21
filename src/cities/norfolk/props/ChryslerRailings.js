@@ -102,7 +102,7 @@ export function hallRailings({ frames, bands }, shadows, hall, stairs) {
   const parts = { bronze: frames, trim: bands, bright, shadows };
 
   // Four panels per column bay on the dress circle. Break the
-  // metalwork at the diamond piers and return the ends to the glass.
+  // metalwork at the tapered piers and return the ends to the glass.
   const bay = span / 5;
   for (let i = 0; i < 5; i++) {
     const t = z - span / 2 + i * bay;
@@ -110,7 +110,7 @@ export function hallRailings({ frames, bands }, shadows, hall, stairs) {
   }
   for (const side of [-1, 1]) {
     const edge = z + side * (span / 2 - 0.19);
-    guard(parts, [x0 + inset + 0.74, edge], [west - 0.2, edge], gallery, 1);
+    guard(parts, [rail + 1.06, edge], [west - 0.2, edge], gallery, 1);
 
     // Stay entirely on the two seat walls. The grip ends at the same
     // pitch break as the last riser, well outside the clear stair run.

@@ -53,7 +53,8 @@ export function hallApproach(roads, { brick, walks, grass }, asphalt, kerbs, mas
   // A flush loading apron at the inner end of the north drive.
   brick.shape([[55, 17], [106, -4], [125, 31], [55, 33]]);
   walks.ribbon([[57, 30.4], [120, 30.4], [135.1, 27]], 3.42, false);
-  const apron = [[88, 26.9], [88, 25.8], [91.6, 22.2], [100.7, 22.2], [104.3, 25.8], [104.3, 26.9]];
+  const apron = [[88, 26.9], ...bend([88, 25.8], [88, 22.2], [91.6, 22.2]),
+    ...bend([100.7, 22.2], [104.3, 22.2], [104.3, 25.8]), [104.3, 26.9]];
   walks.shape([...apron, [104.3, 32.8], [88, 32.8]]);
 
   // Frame the Little Hall forecourt with grass behind the mapped walks.
@@ -65,8 +66,18 @@ export function hallApproach(roads, { brick, walks, grass }, asphalt, kerbs, mas
     ...bend([131.2, 73.4], [130, 74.5], [128.6, 74.5]), [124, 74.5]]);
   walks.ribbon([[124, 62], [155.4, 62]], 5.4, false);
   walks.ribbon([[128, 62], [141, 72.8]], 2.55, false);
-  grass.shape([[126, 34], [135.7, 34], [139.3, 40], [139.3, 55.2], [130, 48], [126, 48]]);
-  grass.shape([[126, 76.1], [130, 76.1], [138.9, 69.1], [138.4, 91.4], [126, 91.4]]);
+  // Wrap the two lawns around the fan of paving at Little Hall.
+  // The long edges stay behind the boulevard walk and the taxi bay.
+  function lawn(outline) {
+    grass.shape(outline);
+    kerbs.ribbon([...outline, outline[0]], 0.24, false);
+  }
+  lawn([[126, 34], [133.7, 34], ...bend([135.7, 34], [139.3, 39], [139.3, 41]),
+    ...bend([139.3, 52.8], [139.3, 55.2], [137.5, 53.8]),
+    ...bend([132.1, 49.45], [130.3, 48], [128.8, 48]), [126, 48]]);
+  lawn([[126, 76.1], ...bend([128.8, 76.1], [130.3, 76.1], [132.1, 74.65]),
+    ...bend([137.1, 70.6], [138.9, 69.1], [138.9, 71.6]),
+    ...bend([138.4, 88.4], [138.4, 91.4], [135.4, 91.4]), [126, 91.4]]);
   // Clear the curved drop-off, with a continuous stone link from
   // the east doors to the broad sidewalk at the Charlotte crossing.
   brick.shape([[125, 91], [153, 91], [153, 102.7], [125, 102.7]]);
@@ -147,6 +158,22 @@ export function hallApproach(roads, { brick, walks, grass }, asphalt, kerbs, mas
   // Join the two swept edges below the footway to Little Hall.
   curb([centre(74.38) - 0.44, 74.38], [centre(74.38) + 0.44, 74.38]);
   walks.shape([[140.5, 100.35], [153.9, 99.82], [153.9, 102.67], [140.5, 103.16]]);
+  // The Charlotte steps sit off axis from the crossing. Widen the
+  // landing around both cheek walls and ease the two kerb ends back
+  // into it. The sloping sides of the fan stay flush across the walk.
+  walks.shape([[66.95, 99.58], [78.53, 99.58], [80.1, 102.92], [80.1, 104.37],
+    [67, 104.37], [67, 102.92]]);
+  kerbs.ribbon([...bend([65.64, 104.36], [67.12, 104.36], [67.76, 103.04]),
+    [68.5, 100.8]], 0.64, false);
+  kerbs.ribbon([...bend([81.6, 104.33], [80.1, 104.33], [79.55, 103.04]),
+    [78.4, 100.8]], 0.64, false);
+  // The tree row occupies the narrow band between the retaining wall
+  // and the mapped footway. Leave brick passages between planting beds.
+  for (const [l, r] of [[52.4, 65.7], [80, 97.45], [99.55, 112.45], [114.55, 124.35], [127.15, 138.35]]) {
+    const a = 96.52, b = 99.76;
+    lawn([...bend([l, a + 1], [l, a], [l + 1, a]), ...bend([r - 1, a], [r, a], [r, a + 1]),
+      ...bend([r, b - 1], [r, b], [r - 1, b]), ...bend([l + 1, b], [l, b], [l, b - 1])]);
+  }
   // Follow the north edge of the mapped roadway up to the driveway flare.
   const street = roads.find(r => r.id === 20613338);
   for (let i = 1; i < street.pts.length; i++) {
