@@ -1,3 +1,4 @@
+import { condominiums } from './BoushCondominiums.js';
 import { boushLofts, greensCorner } from './GreensCourt.js';
 import { taylorWhittle, westOffices } from './WestFreemason.js';
 import { abbey, abbeyNeighbor } from './FreemasonAbbey.js';
@@ -24,69 +25,6 @@ function dormers(mass, f, left, right, eaves, n, roof) {
     mass.loft(rect(x - 1.26, x + 1.26, 0.39, -2.1), rect(x - 0.04, x + 0.04, 0.39, -2.1),
       top - 0.8, top - 0.11, roof, { cap: true, soffit: true });
   }
-}
-
-// 388 Boush wraps the parking deck. Work down the street from the
-// octagonal corner at Freemason, keeping the break at Madison Mews.
-function condominiums(mass, bricks, { ring, top }) {
-  const eaves = top - 2.94;
-  brickBlock(mass, bricks, ring, eaves, masonry[0]);
-  const corner = [...ring.slice(6, 12), [-278.1, 289.4], [-281.7, 292.9]];
-  mass.block(corner, { base: eaves, top: top + 1.75, tone: precast, roof: patina });
-  const crown = corner.map(([x, z]) => [-284 + (x + 284) * 0.61, 287 + (z - 287) * 0.61]);
-  mass.loft(corner, crown, top + 1.75, top + 3.68, patina, { cap: true });
-  around(mass, corner, (f, i) => {
-    if (i > 4) return;
-    const w = f.length;
-    f.band(0, w, 4.26, 4.56, 0.32, lintel);
-    storefront(f, w / 2, w - 0.52, i === 2, patina);
-    for (let k = 0; k < 3; k++) windowBay(f, w / 2, w - 0.85, 5.3 + k * 3.94, 2.81, i + k, 0, 3);
-    f.band(0, w, eaves, eaves + 0.27, 0.31, lintel);
-    f.band(-0.15, w + 0.15, top + 1.36, top + 1.75, 0.45, lintel, -0.28);
-  });
-  // The western elevation has three connected edges with slightly
-  // different bearings. Give each section its own rhythm of raised bays.
-  around(mass, ring, (f, i) => {
-    const { length: w, band, panel } = f;
-    if (i >= 6 && i < 11) return;
-    if (i === 2 || i === 3) {
-      const n = i === 2 ? 8 : 18, pitch = w / n;
-      const groups = i === 2 ? [2, 4, 2] : [2, 4, 2, 3, 2, 3, 2];
-      let start = 0;
-      groups.forEach((count, g) => {
-        const l = start * pitch, r = l + pitch * count;
-        if (g % 2) dormers(mass, f, l, r, eaves, count, patina);
-        else {
-          band(l, r, eaves, top + 0.53, 0.48, masonry[0], -5.8);
-          for (const t of [l, r - 0.26]) band(t, t + 0.26, 4.27, top + 0.09, 0.6, masonry[2]);
-          band(l, r, top + 0.09, top + 0.32, 0.64, cornice);
-          band(l, r, top + 0.53, top + 0.8, 0.69, lintel, -0.46);
-        }
-        for (let j = start; j < start + count; j++) {
-          const x = (j + 0.5) * pitch, door = j % 6 === 1;
-          const bay = g % 2 === 0;
-          storefront(f, x, pitch - 0.56, door, door || (g % 2 && j % 3 === 1) ? patina : null);
-          if (!door) band(x - pitch / 2 + 0.28, x + pitch / 2 - 0.28, 0, 0.43, 0.16, precast);
-          if (bay) band(x - pitch / 2, x + pitch / 2, 4.15, eaves, 0.48, masonry[0]);
-          for (let k = 0; k < (bay ? 3 : 2); k++) {
-            const y = 4.97 + 3.68 * k;
-            windowBay(f, x, pitch - 1.2, y, 2.55, 11 * k + j, bay ? 0.48 : 0, 3);
-            if (bay) balcony(f, x, pitch - 1.03, y - 0.08, 1.03);
-            else panel(x - 1.74, x + 1.74, y + 2.55, y + 2.81, precast, 0.09);
-          }
-        }
-        start += count;
-      });
-      band(0, w, 3.95, 4.27, 0.59, lintel);
-    } else if (w > 3) {
-      const n = Math.round(w / 4.4);
-      band(0, w, eaves - 0.2, eaves + 0.18, 0.31, lintel);
-      for (let j = 0; j < n; j++) {
-        const x = (j + 0.5) * w / n;
-        for (let k = 0; k < 3; k++) windowBay(f, x, 2.1, 1 + k * 4.04, 2.46, j + k);
-      }
-    }
-  });
 }
 
 // 142 West York. The short elevation groups its windows 2–3–2.
@@ -317,7 +255,7 @@ export function addBoush(mass, b, bricks, glass) {
     case 407403093: lawBuilding(mass, bricks, b); break;
     case 408624617: schoolWing(mass, bricks, b); break;
     case 408624601: freemasonGarage(mass, bricks, b); break;
-    case 408624605: condominiums(mass, bricks, b); break;
+    case 408624605: condominiums(mass, bricks, b, glass); break;
     case 408624623: edgeApartments(mass, bricks, b); break;
     case 408624616: boushLofts(mass, bricks, glass, b); break;
     case 407403020: wainwright(mass, bricks, b); break;

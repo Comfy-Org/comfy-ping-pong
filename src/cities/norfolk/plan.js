@@ -112,6 +112,7 @@ function laneCount(s, pts) {
   return 0;
 }
 function roadWidth(s, lanes) {
+  if (s.id === MEWS.way) return MEWS.width;
   const tagged = parseFloat(s.width);
   if (tagged > 2 && tagged < 40) return tagged;
   if (lanes > 0) return Math.max(5, lanes * 3.35 + 0.8);
@@ -120,7 +121,9 @@ function roadWidth(s, lanes) {
 /** Which street matters more, where two cross: the one a place is said to be on. */
 const RANK = ['service', 'living_street', 'unclassified', 'residential', 'tertiary_link', 'tertiary', 'secondary_link', 'secondary', 'primary_link', 'primary', 'trunk_link', 'trunk', 'motorway_link', 'motorway'];
 const FOOT = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway']);
-/** Below the ground, or under a roof: not part of the ground that's drawn. */
+// Madison Mews crosses 388 Boush at grade. The masonry, curb lines
+// and walkable gap share the same limits across the passage.
+export const MEWS = { building: 408624605, way: 408624603, north: 375.4, south: 384.2, width: 5.6 };
 const under = (s) => !!s.tunnel || s.covered === 'yes' || parseFloat(s.layer) < 0;
 
 function read() {
@@ -137,7 +140,7 @@ function read() {
   const roads = [];
   const paths = [];
   for (const s of data.streets) {
-    if (under(s) || s.p.length < 2) continue;
+    if ((under(s) && s.id !== MEWS.way) || s.p.length < 2) continue;
     const pts = s.p.map(toGame);
     if (CAR[s.kind]) {
       const lanes = laneCount(s, pts);

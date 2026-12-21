@@ -3,14 +3,14 @@ import { breathe } from '../../render/Backstage.js'; // (the build stops for bre
 import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
 import { BEARING, WALK, toward } from './frame.js';
-import { plan, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
+import { plan, MEWS, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 import { boulevardIslands, hallApproach, rotundaApproach } from './SaintPauls.js';
 import { paveApproach } from './Median.js';
 import { arenaRoad, brambletonStreet, scopeAvenue, scopeDrives, stationDrive } from './BrambletonStreet.js';
 import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { bankStreet } from './BankStreet.js';
 import { collegeLaneId, granbyStreet, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
-import { boushStreet, greensLanes } from './BoushStreet.js';
+import { boushStreet, greensLanes, mewsLanes } from './BoushStreet.js';
 import { GREEN, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
 import { plazaApproach, plazaFork } from './PlazaApproach.js';
 import { boulevards } from './Boulevards.js';
@@ -296,7 +296,7 @@ export class Ground {
         arenaRoad(r, kerbs, roadway, mass);
         continue;
       }
-      if (greensLanes.has(r.id) || r.id === madisonId || r.id === wilsonId || r.id === assemblyDrive) continue; // shaped with the sidewalks
+      if (greensLanes.has(r.id) || mewsLanes.has(r.id) || r.id === madisonId || r.id === wilsonId || r.id === assemblyDrive) continue; // shaped with the sidewalks
       if (scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
       if (r.id === starkeRoad || plazaFork.has(r.id) || olneyFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
       // (A driveway or a car park's aisle has no kerb of its own.)
@@ -376,6 +376,9 @@ export class Ground {
         granbyCorners(granby, b, towerPanes) || southRow(granby, b, towerPanes) ||
         addGranbyRow(granby, b) || addAutoRow(granby, b, towerPanes) ||
         addEastBrambleton(mass, b, streetBrick) || addBoulevard(mass, b, streetBrick);
+      if (b.id === MEWS.building) {
+        shadows.pad(-283, STREET, (MEWS.north + MEWS.south) / 2, 14, MEWS.south - MEWS.north, 0, 2.1);
+      }
       if (street || (b.top > 6 && !b.base && b.kind !== 'roof' && Math.abs(b.box.minX) < 235 && Math.abs(b.box.minZ) < 300)) {
         for (let i = 0; i < b.ring.length; i++) {
           const [x, z] = b.ring[i], [u, v] = b.ring[(i + 1) % b.ring.length];
@@ -500,7 +503,14 @@ export class Ground {
     for (const b of plan.buildings) {
       // (A canopy is walked under.)
       if (b.kind === 'roof' || !inSquare(b.box)) continue;
-      for (const box of strips(b.ring)) if (inSquare(box)) this.colliders.push(box);
+      for (const box of strips(b.ring)) {
+        if (!inSquare(box)) continue;
+        if (b.id === MEWS.building && box.maxZ > MEWS.north && box.minZ < MEWS.south) {
+          // Clip just the ground-floor opening, including partial strips at both jambs.
+          if (box.minZ < MEWS.north) this.colliders.push({ ...box, maxZ: MEWS.north });
+          if (box.maxZ > MEWS.south) this.colliders.push({ ...box, minZ: MEWS.south });
+        } else this.colliders.push(box);
+      }
     }
     this.colliders.push(...(this.arena?.colliders ?? []), ...(this.hall?.colliders ?? []), ...(this.podium?.colliders ?? []), ...(this.gardens?.colliders ?? []), ...this.trees.colliders);
     this._cells = new Map();

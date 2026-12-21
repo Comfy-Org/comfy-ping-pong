@@ -1,3 +1,4 @@
+import { MEWS } from './plan.js';
 import { curb as roundedCurb } from './PlazaApproach.js';
 import { FRONTAGE } from './materials.js';
 import { medianIsland, medianSection, carriagewayEdges } from './Median.js';
@@ -78,6 +79,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass) {
   exchangeGround(roads, { brick, grass, walks, kerbs, asphalt, mass });
   harbourCourt(avenues, kerbs, asphalt);
   greensCourt(avenues, kerbs, asphalt, mass);
+  mewsApproach(roads, avenues, kerbs, asphalt, mass);
   island(129, 155);
   island(166, 264);
   island(282, 375);
@@ -91,6 +93,37 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass) {
   // forecourt beside the sanctuary, stopping at the public walk.
   brick.shape([[-290.5, 205], [-282, 205], [-282, 221], [-259.4, 221], [-259.4, 231.8], [-290.5, 231.8]]);
   brick.shape([[-276.4, 278.7], [-235.7, 278.4], [-235.4, 281.3], [-276.4, 282.1]]);
+}
+
+// Join the two mapped approaches through the covered way. Taper to a
+// single carriageway between the two walks under the apartments.
+export const mewsLanes = new Set([408624604, MEWS.way, 1166312086]);
+
+function mewsApproach(roads, { brick, grass, walks }, kerbs, asphalt, mass) {
+  const [[west, z], [east, v]] = roads.find(r => r.id === MEWS.way).pts;
+  const [end, t] = roads.find(r => r.id === 1166312086).pts.at(-1);
+  const middle = (MEWS.north + MEWS.south) / 2;
+  brick.shape([[-297.6, 281], [-285, 281], [-285, 421.6], [-297.6, 421.6]]);
+  brick.shape([[west, MEWS.north], [end, t - 5.2], [end, t + 5.2], [west, MEWS.south]]);
+  for (const [a, b] of [[285, 293], [301, 311], [316, 331], [336, 346],
+    [352, 361], [365, 372], [388, 398], [404, 415]]) {
+    grass.shape([[-296.8, a], [-294, a], [-294, b], [-296.8, b]]);
+  }
+  const edges = [-1, 1].map(side => {
+    const bend = Array.from({ length: 9 }, (_, i) => {
+      const a = i * Math.PI / 16;
+      return [-295.95 - 1.45 * Math.cos(a), middle + side * (5.2 - 1.45 * Math.sin(a))];
+    });
+    const lane = [[west, z + side * MEWS.width / 2], [east, v + side * MEWS.width / 2],
+      [-269, v + side * 3.75], [end, t + side * 3.75]];
+    roundedCurb([...bend, [-293.5, middle + side * 3.35]], kerbs, mass);
+    // Leave the north-south sidewalk flush across the mouth.
+    roundedCurb(lane.slice(0, 3), kerbs, mass);
+    kerbs.ribbon(lane.slice(2), 0.64, false);
+    return [[-300.08, middle + side * 5.2], ...bend, ...lane];
+  });
+  asphalt.shape([...edges[0], ...edges[1].reverse()]);
+  walks.ribbon([[-292.4, 295.3], [-286, 295.3]], 3.3, false);
 }
 
 // Greens Court and its southbound service return meet in a single
