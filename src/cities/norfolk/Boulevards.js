@@ -135,10 +135,23 @@ function mark(seg, junctions, white, yellow) {
 const insideBorder = ([x, z]) =>
   x > WALK.minX + 2 && x < WALK.maxX - 2 && z > WALK.minZ + 2 && z < WALK.maxZ - 2;
 
+// Short sidewalk links around Brambleton's corners, in paving order.
+// The endpoints meet the long slab runs. Reverse the Granby return so
+// its last joint shares the first cut of the eastbound walk.
+const cornerLinks = [
+  // Boush, Pilot and Granby
+  [400665837, 1, 3], [400685092, 1, 2], [400665834, 1, 2], [400665833, 0, 1],
+  [400665832, 6, 8], [400685095, 3, 5], [1304315909, 0, 2], [1304315912, 2, 0],
+  // Monticello and St Paul's, including the return below the Scope steps
+  [1018874674, 0, 4], [1018874674, 5, 10], [1018874679, 0, 3], [1018874679, 6, 13],
+  [1018874678, 8, 15], [400696230, 13, 17], [400696230, 20, 21],
+];
+
 // Follow the public sidewalks, including the split carriageways. The
 // centre line of a street alone would run the kerb through the walk at
 // several bends. Positive side is to the left along each mapped path.
-function brambletonWalks(avenue, roads, paths, trees) {
+function brambletonWalks(avenue, roads, paved, trees) {
+  const paths = segments(paved);
   const cuts = roads.filter((r) => !avenue.includes(r)).concat(paths.filter(({ road }) => road.kind === 'crossing'));
   const runs = [];
   for (const path of paths) {
@@ -186,7 +199,16 @@ function brambletonWalks(avenue, roads, paths, trees) {
       break;
     }
   }
-  return { runs, wells, narrow };
+  // Pave the bends flush. They carry no kerbs or new ironwork across
+  // the ramps, and do not change the placement of the tree guards.
+  const returns = cornerLinks.map(([id, a, b]) => {
+    const path = paved.find(p => p.id === id);
+    const pts = path.pts.slice(Math.min(a, b), Math.max(a, b) + 1);
+    return { ...path, pts: a < b ? pts : pts.reverse() };
+  });
+  const corners = segments(returns).map(({ at, length, road, u, v }) =>
+    ({ at, length, half: road.width / 2, turn: Math.atan2(-v, u) }));
+  return { runs, corners, wells, narrow };
 }
 
 export function boulevards(plan, plaza) {
@@ -389,7 +411,10 @@ export function boulevards(plan, plaza) {
         const sample = at((i + 0.5) * length / n, 0);
         const tracks = (road.id === 392769156 || road.id === 1454030440) && sample[0] > -90 && sample[0] < -78;
         const garage = road.id === 625191248 && sample[0] > 13.25 && sample[0] < 21.95;
-        const onRoad = i < n && (tracks || garage || crossesFork(road.id, ...sample)
+        // The north landing at St Paul's bends out beyond the mapped
+        // carriageway edge. End the paint before the brick border.
+        const landing = road.id === 1018874676 && sample[1] < -169.7;
+        const onRoad = i < n && !landing && (tracks || garage || crossesFork(road.id, ...sample)
           || local.some((r) => near(r, ...sample, 0)));
         if (i && (onRoad !== asphalt || i === n)) {
           const run = [at(start, 0), at(i * length / n, 0)];
@@ -410,7 +435,7 @@ export function boulevards(plan, plaza) {
       tree.clearance = Math.hypot(x + 175, z - 198) < 4 ? 5.75 : 4.35;
     }
   }
-  const brambleton = brambletonWalks(avenue, roads, segments(paved), trees);
+  const brambleton = brambletonWalks(avenue, roads, paved, trees);
   for (const { at, guardRadius, boulevard } of trees) if (!guardRadius && !boulevard) grass.disc(...at, 1.2);
   return { white, yellow, grass, brick, stalls, trees, bars, walks, bays: clear, brambleton };
 }

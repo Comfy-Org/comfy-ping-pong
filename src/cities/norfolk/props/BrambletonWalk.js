@@ -17,7 +17,7 @@ export class AvenueSlabs extends Flat {
     // Both sides of a bend cut their last slab on the same bisector.
     // An unmatched end gets a transverse return into the corner paving.
     const matches = ([x, z], [u, v]) => Math.hypot(u - x, v - z) < 0.001;
-    for (const { at, half, length, turn, endCut } of runs) {
+    for (const { at, half, length, turn, endCut, kerbs } of runs) {
       const first = at(0, 0), last = at(length, 0);
       const prev = runs.find(r => matches(first, r.at(r.length, 0)));
       const next = runs.find(r => matches(last, r.at(0, 0)));
@@ -45,7 +45,12 @@ export class AvenueSlabs extends Flat {
       for (let i = 0; i < n; i++) {
         let start = i * step, end = (i + 1) * step;
         const joint = i > 0 && i % 4 === 0 && i < n - 1;
-        if ((i === 0 && !prev) || joint) {
+        if (joint && kerbs) {
+          // Mark each fourth pour on the avenue with a pair of stone
+          // keys. Leave the shorter ramp and corner panels uninterrupted.
+          this.keyedJoint(point, start, inner);
+          start += 0.36;
+        } else if ((i === 0 && !prev) || joint) {
           band(start, start + 0.22);
           start += 0.22;
         }
@@ -70,6 +75,54 @@ export class AvenueSlabs extends Flat {
           this.quad(seam[j], seam[k], face[k], face[j]);
         }
       }
+    }
+    for (const plate of brambletonPlates) this.threshold(...plate);
+  }
+
+  // A brick header framed by two narrow granite fillets and a square
+  // end stone at each border. Sample the plain centre of the existing
+  // map for the granite. Both the bevels and the inlays finish flush.
+  keyedJoint(point, start, inner) {
+    const x = start + 0.18, span = inner - 0.36;
+    const stone = (t, d, light, y = 0) => point(x + t, d, 0.5 + t * 0.8, 0.5 + d * 0.29, light, y);
+    this.quad(point(x - 0.11, span, 0, 0), point(x + 0.11, span, 0, BORDER),
+      point(x + 0.11, -span, 0.55, BORDER), point(x - 0.11, -span, 0.55, 0));
+    for (const side of [-1, 1]) {
+      const t = side * 0.145;
+      this.quad(stone(t - 0.035, span, 0.49), stone(t + 0.035, span, 0.75),
+        stone(t + 0.035, -span, 0.75), stone(t - 0.035, -span, 0.49));
+      const centre = side * (inner - 0.18);
+      const square = (r, light, y) => [stone(-r, centre + r, light, y), stone(r, centre + r, light, y),
+        stone(r, centre - r, light, y), stone(-r, centre - r, light, y)];
+      const joint = square(0.18, 0.18, -0.006), rim = square(0.165, 0.76, 0);
+      const inlay = [[-0.113, 0], [0, 0.113], [0.113, 0], [0, -0.113]];
+      const seat = inlay.map(([u, v]) => stone(u, centre + v, 0.6));
+      for (let j = 0; j < 4; j++) {
+        const k = (j + 1) % 4;
+        this.quad(joint[j], joint[k], rim[k], rim[j]);
+        this.quad(rim[j], rim[k], seat[k], seat[j]);
+      }
+      this.quad(...inlay.map(([u, v]) => stone(u, centre + v, 0.21)));
+    }
+  }
+
+  // Fit the granite to the tactile plates in the paving mesh. The
+  // slight depth bias of the building mesh would hide a millimetre
+  // bevel at grazing angles. Use the existing trowelled field for stone.
+  threshold(x, z, turn) {
+    const c = Math.cos(turn), s = Math.sin(turn);
+    const vertex = (u, v, light, y = 0) =>
+      [x + c * u + s * v, y, z - s * u + c * v, 0.5 + u * 0.29, 0.5 + v * 0.6, light];
+    const surround = (w, d, cut, tone, y) => sill(w, d, cut).map(([u, v]) => vertex(u, v, tone, y));
+    const edge = surround(1.38, 0.49, 0.13, 0.21, -0.005);
+    const lip = surround(1.356, 0.466, 0.12, 0.94, 0);
+    const seat = surround(1.055, 0.345, 0.03, 0.72, 0);
+    const joint = surround(1.015, 0.305, 0.02, 0.14, -0.003);
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8;
+      this.quad(edge[i], edge[j], lip[j], lip[i]);
+      this.quad(lip[i], lip[j], seat[j], seat[i]);
+      this.quad(seat[i], seat[j], joint[j], joint[i]);
     }
   }
 
@@ -199,6 +252,12 @@ function kerb() {
   return new THREE.ExtrudeGeometry(profile, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5).rotateY(-Math.PI / 2);
 }
 
+// Clipped corners shared by the sill and its contact shadow.
+function sill(w, d, cut) {
+  return [[-w + cut, -d], [w - cut, -d], [w, -d + cut], [w, d - cut],
+    [w - cut, d], [-w + cut, d], [-w, d - cut], [-w, -d + cut]];
+}
+
 export function buildSidewalkDetails({ runs, wells, narrow }, crossings, shadows) {
   const group = new THREE.Group();
   group.name = 'Brambleton and Saint Pauls sidewalks';
@@ -233,7 +292,11 @@ export function buildSidewalkDetails({ runs, wells, narrow }, crossings, shadows
     }
   }
   for (const [x, z, turn] of drains) shadows.pad(x, STREET, z, 0.91, 0.43, turn, 0.15, 0.75);
-  for (const [x, z, turn] of landings) shadows.pad(x, STREET, z, 2.04, 0.62, turn, 0.07, 0.14);
+  for (const [x, z, turn] of brambletonPlates) {
+    shadows.patch(x, STREET, z, turn, [[sill(1.34, 0.45, 0.12), 0], [sill(1.38, 0.49, 0.13), 0.38],
+      [sill(1.42, 0.53, 0.15), 0.13], [sill(1.51, 0.62, 0.2), 0]], 0.001);
+  }
+  for (const [x, z, turn] of crossings.plates) shadows.pad(x, STREET, z, 2.04, 0.62, turn, 0.07, 0.14);
   // Seat the grate on the pavement without tinting the exposed
   // spokes. A shorter gradient grounds the trunk inside the guard.
   for (const [sites, radius] of [[wells, 0.73], [narrow, 0.39]]) {

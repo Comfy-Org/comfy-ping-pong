@@ -7,12 +7,15 @@ import { granite, stopLens, goLens, walkLens, walkMetal, FRONTAGE } from '../mat
 // Major junctions around Scope. Mast positions estimated from the curb
 // returns in the map. Azimuth faces oncoming traffic, measured from +Z.
 // [x, z, degrees, lane count, through movement, optional pedestrian target]
-const masts = [
+const brambletonMasts = [
   // Brambleton at Monticello and at St. Paul's
   [-122, -118.5, 106, 3, true], [-86, -94, -76, 3, true],
   [-93, -132, 0, 2, false], [-115, -87, 180, 2, false],
   [54, -162, 104, 3, true], [105, -145, -76, 3, true],
   [92, -177, 21, 2, false], [69, -125, 195, 3, false],
+];
+const masts = [
+  ...brambletonMasts,
   // South end of the plaza and the crossings on Charlotte
   [-91, 51, 9, 2, true], [-110, 66, 191, 2, true],
   [-82, 94, 17, 2, true], [-100, 121, 182, 1, true],
@@ -72,6 +75,8 @@ export function buildSignals(shadows) {
   const heads = new THREE.InstancedMesh(pedestrianHead(), walkMetal(), masts.filter(m => m[5]).length);
   heads.name = 'Saint Pauls pedestrian signals';
   heads.castShadow = heads.receiveShadow = true;
+  // Seat the flared feet against the jointed pavement at the eight corners.
+  for (const [x, z] of brambletonMasts) shadows.disc(x, STREET, z, 0.34, 0.38, 0.71, 16);
   let index = 0;
   for (const [x, z, degrees, lanes, through, target] of masts) {
     if (target) {

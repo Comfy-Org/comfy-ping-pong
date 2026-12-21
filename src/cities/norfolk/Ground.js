@@ -345,7 +345,7 @@ export class Ground {
     this._lay(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25);
     this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3);
     this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8);
-    const slabs = new AvenueSlabs([...avenues.brambleton.runs, ...crossings.aprons]);
+    const slabs = new AvenueSlabs([...avenues.brambleton.runs, ...avenues.brambleton.corners, ...crossings.aprons]);
     this._lay(slabs, surface.avenuePaving(), 'Brambleton and Saint Pauls paving');
     this.group.add(buildSidewalkDetails(avenues.brambleton, crossings, shadows));
     this._lay(avenues.bars, surface.paint(), 'crossings');
