@@ -330,7 +330,25 @@ export function boulevards(plan, plaza) {
   // A mapped crossing may include a long link along the sidewalk.
   // Paint only runs that cross the roadway, leaving the rest as concrete.
   const bars = new Flat(), walks = new Flat();
-  for (const p of plan.paths) {
+  // The mapped sidewalk crosses the mouth of Posey Lane as one way.
+  // End the paving and the soldier courses at the two curb ramps.
+  const paved = plan.paths.flatMap(p => {
+    if (p.id !== 400696231) return [p];
+    const [a, corner, b] = p.pts;
+    const ramp = end => {
+      const t = 7.64 / Math.hypot(end[0] - corner[0], end[1] - corner[1]);
+      const start = corner.map((v, i) => v + (end[i] - v) * t);
+      // The crossing sits back from the avenue, beyond the curb radius.
+      const lip = [start[0] + 0.36 * (corner[0] - start[0]) + 0.46,
+        start[1] + 0.36 * (corner[1] - start[1]) + 2.89];
+      walks.ribbon([start, lip], p.width);
+      return { start, lip };
+    };
+    const west = ramp(a), east = ramp(b);
+    bars.stripes([west.lip, east.lip], p.width);
+    return [{ ...p, pts: [a, west.start] }, { ...p, pts: [east.start, ...p.pts.slice(2)] }];
+  });
+  for (const p of paved) {
     if (p.kind !== 'crossing' && p.id !== CIRCLE) walks.ribbon(p.pts, p.width);
   }
   const avenue = roads.filter(({ road }) => road.name === 'West Brambleton Avenue' || road.name === 'East Brambleton Avenue');
@@ -392,7 +410,7 @@ export function boulevards(plan, plaza) {
       tree.clearance = Math.hypot(x + 175, z - 198) < 4 ? 5.75 : 4.35;
     }
   }
-  const brambleton = brambletonWalks(avenue, roads, paths, trees);
+  const brambleton = brambletonWalks(avenue, roads, segments(paved), trees);
   for (const { at, guardRadius, boulevard } of trees) if (!guardRadius && !boulevard) grass.disc(...at, 1.2);
   return { white, yellow, grass, brick, stalls, trees, bars, walks, bays: clear, brambleton };
 }

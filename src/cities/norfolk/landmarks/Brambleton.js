@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { FRONTAGE, granbyBrick } from '../materials.js';
+import { FRONTAGE, granbyBrick, terraceShingles } from '../materials.js';
 import { edge, edgeFrame } from './Frontage.js';
 import { busTerminal } from './BusTerminal.js';
 import { youngSchool } from './YoungSchool.js';
 import { pilotPlace, pilotAnnex } from './PilotPlace.js';
-import { Parts, brickPanel } from './parts.js';
+import { Parts } from './parts.js';
+import { terraceRows, rowDoors, youngTerrace } from './YoungTerrace.js';
 
-const { brick, masonry, windows, recess, slate, lintel, cornice, roofs, sky, shop, lancet } = FRONTAGE;
+const { masonry, windows, recess, slate, lintel, cornice, roofs, sky, shop, lancet } = FRONTAGE;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 // Short frames in metres along each mapped wall. The same normal points
@@ -14,11 +15,7 @@ const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 function wall(mass, a, b) {
   const { point, band, length: w } = edge(mass, a, b);
   const panel = (l, r, y, h, color, depth, high) => mass.panel(point(l), point(r), y, h, color, depth, high);
-  const put = (parts, geometry, t, y, depth) => {
-    const [x, z] = point(t, depth);
-    parts.add(geometry, x, y, z, Math.atan2(b[1] - a[1], a[0] - b[0]));
-  };
-  return { point, band, panel, put, w };
+  return { point, band, panel, w };
 }
 
 function around(mass, loop, fn) {
@@ -202,49 +199,6 @@ function hotel(mass, { ring, top }) {
   screen([[-26, -277], [-19, -282], [-13, -274], [-20, -269]], eaves, eaves + 1.62);
 }
 
-// Long, shallow residential rows east of St. Paul's. Follow each mapped
-// rectangle's long axis, including where the rows turn end-on to the road.
-function housing(mass, { ring, top, id }, brickwork) {
-  const len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  const loop = len(ring[0], ring[1]) > len(ring[1], ring[2]) ? ring : [...ring.slice(1), ring[0]];
-  const [a, b, c, d] = loop;
-  const eaves = 5.93, ridge = Math.max(top, 8.14);
-  const tone = brick[id % brick.length];
-  mass.block(loop, { top: eaves, tone, edges: false });
-  // Hip each end and give the roof a shadow line below the fascia.
-  const left = mix(a, d, 0.5), right = mix(b, c, 0.5);
-  const corners = loop.map((p, i) => mix(i === 0 || i === 3 ? left : right, p, 1.09));
-  const high = [mix(a, d, 0.493), mix(b, c, 0.493), mix(c, b, 0.493), mix(d, a, 0.493)];
-  const hip = 3.9 / len(a, b);
-  const opposite = [high[1], high[0], high[3], high[2]];
-  const peak = high.map((p, i) => mix(p, opposite[i], hip));
-  mass.loft(corners, peak, eaves, ridge, id % 2 ? slate : roofs[1], { cap: true, soffit: true });
-  around(mass, loop, ({ w, put, panel, band }, i) => {
-    put(brickwork, brickPanel(w, eaves, tone), w / 2, eaves / 2, 0.02);
-    band(0, w, eaves - 0.21, eaves, i % 2 ? 0.12 : 0.45, lintel);
-    band(0, w, 0, 0.42, 0.1, cornice);
-    const n = Math.round(w / 3.35), pitch = w / n;
-    for (let j = 0; j < n; j++) {
-      const x = (j + 0.5) * pitch;
-      for (const y of [0.86, 3.78]) {
-        if (y < 1 && !(i % 2) && j % 4 === 1) {
-          band(x - 0.71, x + 0.71, 0, 2.43, 0.13, lintel);
-          panel(x - 0.57, x + 0.57, 0, 2.31, id % 2 ? lancet : slate, 0.17);
-          band(x - 0.99, x + 0.99, 2.6, 2.82, 1.08, slate);
-          continue;
-        }
-        panel(x - 0.79, x + 0.79, y, y + 1.54, lintel, 0.06);
-        panel(x - 0.69, x + 0.69, y + 0.1, y + 1.44, recess, 0.095, sky);
-        panel(x - 0.7, x + 0.7, y + 0.78, y + 0.86, lintel, 0.12);
-        band(x - 0.86, x + 0.86, y - 0.1, y, 0.19, lintel);
-      }
-    }
-  });
-}
-
-const rows = new Set([407247021, 407247034, 407247099, 407247036, 407246978, 407247067,
-  407247103, 407247050, 407247019, 407247032, 407246934, 407247183, 407247120, 407247076]);
-
 /** Flat paving keeps the entire hotel court and residential paths open. */
 export function brambletonGround(plan, grass, walks) {
   grass.shape([[-51, -227], [-19, -237], [4, -191], [-49, -178]]);
@@ -270,12 +224,16 @@ export function brambletonGround(plan, grass, walks) {
     [357, -316], [395, -323], [416, -262], [343, -239], [99, -173]]);
   const northWalk = plan.paths.find(p => p.id === 1018874678).pts.filter(([x]) => x > 98 && x < 425);
   for (const b of plan.buildings) {
-    if (!rows.has(b.id)) continue;
+    if (!terraceRows.has(b.id)) continue;
     for (let i = 0; i < b.ring.length; i++) {
       const a = b.ring[i], c = b.ring[(i + 1) % b.ring.length];
       const { length: w, point } = edgeFrame(a, c);
       if (w < 20) {
         grass.shape([point(0), point(w), point(w, 4), point(0, 4)]);
+        // Carry both long walks round the end landing, set back from
+        // the trees in the verge and the through walk on Brambleton.
+        walks.ribbon([point(-4.6), point(-2.42, 2.18), point(w + 2.42, 2.18), point(w + 4.6)], 1.35);
+        walks.ribbon([point(w / 2, -1.13), point(w / 2, 2.18)], 1.95, false);
         continue;
       }
       grass.shape([point(0), point(w), point(w, 5), point(0, 5)]);
@@ -293,10 +251,12 @@ export function brambletonGround(plan, grass, walks) {
         const dz = (c + (x - a) * slope - z) / (1 - 0.24 * slope);
         if (dz > 0 && dz < 21) walks.ribbon([end, junction || [x + dz * 0.24, z + dz]], 1.35, false);
       }
-      const n = Math.round(w / 3.35);
-      for (let j = 1; j < n; j += 4) {
-        const t = (j + 0.5) * w / n;
-        walks.ribbon([point(t), point(t, 4.6)], 1.4, false);
+      const pairs = rowDoors(w), offset = w / pairs.length * 0.18;
+      for (const x of pairs) {
+        for (const t of [x - offset, x + offset]) {
+          walks.ribbon([point(t), point(t, 4.6)], 1.35, false);
+          walks.shape([point(t - 1.12), point(t + 1.12), point(t + 1.12, 1.52), point(t - 1.12, 1.52)]);
+        }
       }
     }
   }
@@ -408,6 +368,7 @@ function queenStreet(mass, ring) {
 
 export class Brambleton {
   brickwork = new Parts();
+  shingles = new Parts();
 
   constructor(mass) {
     this.mass = mass;
@@ -420,7 +381,7 @@ export class Brambleton {
     else if (b.id === 407403104) pilotPlace(this.mass, this.brickwork, b);
     else if (b.id === 407402895) pilotAnnex(this.mass, this.brickwork, b);
     else if (b.id === 407247220) queenStreet(this.mass, b.ring);
-    else if (rows.has(b.id) && b.ring.length === 4) housing(this.mass, b, this.brickwork);
+    else if (terraceRows.has(b.id) && b.ring.length === 4) youngTerrace(this.mass, shops.brick, this.shingles, b);
     else return false;
     return true;
   }
@@ -430,6 +391,7 @@ export class Brambleton {
     group.name = 'Brambleton Avenue';
     group.position.y = y;
     group.add(this.brickwork.mesh(granbyBrick(), 'Brambleton masonry'));
+    group.add(this.shingles.mesh(terraceShingles(), 'Young Terrace shingled roofs'));
     return group;
   }
 }

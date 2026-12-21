@@ -747,6 +747,27 @@ export function benchTimber() {
   return standard({ map: hardwood, roughness: 0.62 }, 'instanced');
 }
 
+/** Staggered asphalt shingle courses on the pitched roofs of Young Terrace. */
+let shingles;
+export function terraceShingles() {
+  shingles ??= canvasMap(512, 256, (g, w, h) => {
+    g.fillStyle = FRONTAGE.recess;
+    g.fillRect(0, 0, w, h);
+    for (let j = 0; j < 16; j++) {
+      for (let i = -1; i < 16; i++) {
+        const x = i * 32 + j % 2 * 16;
+        const shade = 76 + (i * 7 + j * 11 + i * j + 20) % 14;
+        g.fillStyle = 'rgb(' + [shade, shade, shade + 3] + ')';
+        g.fillRect(x, j * 16, 31, 15);
+      }
+    }
+    grain(g, w, h, 39);
+  });
+  shingles.wrapS = shingles.wrapT = THREE.RepeatWrapping;
+  shingles.anisotropy = 8;
+  return standard({ map: shingles, roughness: 0.94 });
+}
+
 /** The dark membrane inside the parapets of the hall. */
 let membrane;
 export function roofDeck() {

@@ -271,27 +271,27 @@ function scopeCorner(roads, { brick, walks }, kerbs, asphalt, mass) {
   }
 }
 
-// Round the mouths of Voss, the former press drive and Magazine Lane.
-// Work in the two street directions so the kerb meets each tangent
-// even where the side street hits the avenue at an oblique angle.
-function westCorners(roads, kerbs, asphalt) {
+// Round the mouths of Voss, the former press drive, Magazine Lane,
+// the two church drives and Posey Lane. Work in the street directions
+// so each kerb meets the avenue tangentially, even at an oblique angle.
+function avenueCorners(roads, kerbs, asphalt) {
   const unit = ([x, z], [u, v]) => {
     const length = Math.hypot(u - x, v - z);
     return [(u - x) / length, (v - z) / length];
   };
-  const avenue = roads.find(r => r.id === 1070277178);
-  const westbound = [...avenue.pts, ...roads.find(r => r.id === 555942059).pts.slice(1)];
-  for (const id of [20608935, 400665824, 20606803]) {
-    const drive = roads.find(r => r.id === id);
-    const p = drive.pts.at(-1);
-    const i = westbound.findIndex(([x, z]) => Math.hypot(x - p[0], z - p[1]) < 0.1);
-    if (i < 1 || i === westbound.length - 1) continue;
-    const [a, b] = unit(p, drive.pts.at(-2));
+  const road = id => roads.find(r => r.id === id);
+  const west = road(1070277178), east = road(1360818082);
+  const westbound = [...west.pts, ...road(555942059).pts.slice(1)];
+  const eastbound = [...east.pts, ...road(1360818083).pts.slice(1), ...road(20606327).pts.slice(1)];
+  function mouth(drive, line, width, junction, next, radius) {
+    const p = drive.pts.at(junction);
+    const i = line.findIndex(([x, z]) => Math.hypot(x - p[0], z - p[1]) < 0.1);
+    if (i < 1 || i === line.length - 1) return;
+    const [a, b] = unit(p, drive.pts.at(next));
     for (const side of [-1, 1]) {
-      const [u, v] = unit(p, westbound[i + side]), sine = Math.abs(u * b - v * a);
+      const [u, v] = unit(p, line[i + side]), sine = Math.abs(u * b - v * a);
       const at = (t, d) => [p[0] + u * t + a * d, p[1] + v * t + b * d];
-      const t = drive.width / (2 * sine), d = avenue.width / (2 * sine);
-      const radius = drive.kind === 'service' ? 1.43 : 2.54;
+      const t = drive.width / (2 * sine), d = width / (2 * sine);
       for (const [layer, inset] of [[kerbs, 0.35], [asphalt, 0]]) {
         const arc = Array.from({ length: 11 }, (_, j) => {
           const angle = j * Math.PI / 20, r = radius - inset;
@@ -301,6 +301,13 @@ function westCorners(roads, kerbs, asphalt) {
       }
     }
   }
+  for (const id of [20608935, 400665824, 20606803]) {
+    const drive = road(id);
+    mouth(drive, westbound, west.width, -1, -2, drive.kind === 'service' ? 1.43 : 2.54);
+  }
+  for (const id of [400696232, 400696233]) mouth(road(id), eastbound, east.width, 0, 1, 1.43);
+  // Posey's last link crosses the median, one node past the south curb.
+  mouth(road(20601335), eastbound, east.width, -2, -3, 4.55);
 }
 
 // Low clipped groups sit entirely on the planted strip. Leave the
@@ -339,7 +346,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
   // A planted verge between the two aprons, behind the through walk.
   grass.shape([[-36, -110.69], [8.86, -121.58], [10, -120.9], [10.54, -118.5],
     [9.86, -117.35], [-34.96, -106.68], [-36.1, -107.36], [-36.64, -109.54]]);
-  westCorners(roads, kerbs, asphalt);
+  avenueCorners(roads, kerbs, asphalt);
   // Carry the sidewalk through both stone portals to the recessed doors.
   walks.shape([[-324, -45], [-323.5, -41.5], [-291.2, -56.1], [-292.6, -58.6]]);
   walks.ribbon([[-309.1, -53.94], [-307.45, -50.2]], 4.26, false);
@@ -384,6 +391,18 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
       const mid = (edges[0] + edges[1]) / 2, half = Math.abs(edges[1] - edges[0]) * scale / 2;
       return [[x, mid - half], [x, mid + half]];
     }, grass, kerbs, mass);
+    // At Posey the lane between carriageways is narrower than the
+    // median break. Fill the shoulders right up to both rounded tips.
+    if (to === 274 || from === 288) {
+      const nose = line => to === 274 ? line.slice(-7) : line.slice(0, 7).reverse();
+      const tip = nose(left).at(-1);
+      const x = to === 274 ? 281 : 280;
+      const z = tip[1] - 0.267 * (x - tip[0]);
+      for (const [line, side] of [[left, -1], [right, 1]]) {
+        const arc = nose(line);
+        asphalt.shape([...arc, [x, z], [x, z + side * 3], [arc[0][0], arc[0][1] + side * 3]]);
+      }
+    }
     if (from < 0) {
       medianBeds(mass, left, right);
       // Join the two asphalt ribbons at the flat crossing apron. End
@@ -399,6 +418,16 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
   // A flush paver strip between the narrow carriageway and sidewalk,
   // and a short walk through the lawn to the Murray Center entrance.
   brick.ribbon([[213, -202], [342.8, -236.6], [393.7, -250.3], [420, -257.1]], 2.4, false);
-  grass.shape([[246, -178.7], [244.6, -187], [278.5, -196], [282, -172], [268, -172]]);
+  // Carry the brick apron around Posey and set the office entrances
+  // into the verge between the long sidewalk and the stepped facades.
+  brick.shape([[271, -194], [303, -202.4], [307, -187], [275, -182]]);
+  grass.shape([[246, -178.7], [244.6, -187], [273.6, -194.7], [278, -190], [282, -172], [268, -172]]);
+  grass.shape([[298, -201], [422.9, -234.2], [425, -227.6], [328.6, -196.2],
+    [326.4, -192], [311, -188], [308, -195], [299.2, -194]]);
+  for (const [door, path, width] of [
+    [[300.8, -194.35], [299, -201.3], 2.1],
+    [[349.7, -205.5], [347.5, -214.3], 3.5],
+    [[380.3, -215.8], [378.4, -222.54], 4.2],
+  ]) walks.ribbon([door, path], width, false);
   walks.ribbon([[258.17, -182.06], [256, -190.06]], 3.15, false);
 }
