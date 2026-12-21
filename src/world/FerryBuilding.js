@@ -7,7 +7,7 @@ import { allowFootprint } from './WalkableFootprint.js';
 import { facadeLettering } from './FacadeLettering.js';
 import { promenadeAggregate, promenadeFinishShader, planterV, galleryPostPitch, galleryPostLine, promenadeZone, allowBaysideWalk, buildBaysideWalk } from './FerryPromenade.js';
 import { addMarketCartCollisions, buildMarketplace, marketFinish, marketBounds, marketZone } from './FerryMarketplace.js';
-import { northArcadeZone, allowNorthArcade, buildNorthArcade, arcadePaving } from './FerryNorthArcade.js';
+import { northArcadeZone, allowNorthArcade, buildNorthArcade, restaurantBays, arcadePaving } from './FerryNorthArcade.js';
 import { sidePassages, allowSidePassages, buildSidePassages, outsideOpenings, passageZone } from './FerrySidePassages.js';
 import { StreetReflections } from './StreetReflections.js';
 import { turned } from './WaterfrontFixtures.js';
@@ -266,9 +266,87 @@ function westElevationFinishes(solid, base) {
     sash: solid('#455055', .6), wingBlind: solid('#89959a'), plinth: solid('#717d82') };
 }
 
+// North end seen from the Embarcadero and the restaurant patio (Gott's
+// Ferry Building exterior photographs). The six glazed street bays stop
+// before the public north passage. Sash divisions and recesses are estimates.
+function restaurantWindow(batch,w,m,u,r,d) {
+  const spring=2.7, face=-d-.34;
+  const at=a=>w.point(u+r*Math.cos(a),spring+r*Math.sin(a),face);
+  for(let i=0;i<16;i++)
+    batch.triangle(m.shop,w.point(u,spring,face),at(i*Math.PI/16),at((i+1)*Math.PI/16));
+  w.panel(m.shop,u-r,u+r,.045,spring,face);
+  for(const k of [-1,1]){
+    const x=u+k*r/3, top=spring+r*Math.sqrt(8/9);
+    w.box(m.sash,x-.063,x+.063,.045,top,face+.01,face+.13);
+    w.box(m.trim,x-.035,x+.035,.045,top,face+.13,face+.15);
+  }
+  w.box(m.sash,u-r,u+r,spring-.13,spring+.035,face+.01,face+.14);
+  w.box(m.trim,u-r,u+r,spring-.09,spring-.02,face+.14,face+.16);
+  w.box(m.plinth,u-r,u+r,.034,.21,face-.04,face+.12);
+}
+
+// The shallow end gable closes the existing roof over the nave. Local x
+// points towards the street, so positive depth faces the north promenade.
+// Keep the glazing and all door jambs on the original collision plane.
+function northMarketEnd(batch,wall,m) {
+  const [north,,front,back]=marketBounds;
+  const w=wall(point(north,0),point(north,-1));
+  const center=-(front+back)/2,r=(back-front)/2,spring=10.42;
+  const a=-back,b=-front;
+  const base=4.62,sill=6.12,eave=17.45;
+  w.box(m.stone,-32,a,0,eave,-.81,0);
+  w.box(m.stone,b,-19,0,eave,-.81,0);
+  w.box(m.stone,a,b,base,sill,-.38,0);
+  const ridge=w.point(-25.5,19.45,0);
+  batch.triangle(m.stone,w.point(-32,eave,0),w.point(-19,eave,0),ridge);
+  for(const x of [-32,-19]){
+    const edge=w.point(x,eave,0);
+    batch.quad(m.roof,edge,ridge,w.point(-25.5,19.45,-.8),w.point(x,eave,-.8));
+    w.box(m.trim,x-.075,x+.075,eave-.12,eave+.12,-.81,.005);
+  }
+  arch(batch,w,m,center,spring,spring,r,eave,0,true,true);
+  w.panel(m.glass,a,b,sill,spring,-.36);
+  for(const [l,h] of [[sill,sill+.11],[spring-.09,spring+.09]])
+    w.box(m.trim,a,b,l,h,-.35,-.10);
+  for(let i=1;i<8;i++){
+    const x=a+i*r/4, half=i%2 ? .025 : .057;
+    w.box(m.trim,x-half,x+half,sill,spring,-.34,-.21);
+  }
+  for(let j=1;j<4;j++){
+    const y=sill+(spring-sill)*j/4;
+    w.box(m.sash,a,b,y-.024,y+.024,-.34,-.26);
+  }
+  const arc=(t,radius)=>w.point(center+radius*Math.cos(t),spring+radius*Math.sin(t),-.22);
+  for(let j=0;j<24;j++){
+    const t=Math.PI*j/24,k=Math.PI*(j+1)/24;
+    batch.quad(m.trim,arc(t,r*.49),arc(t,r*.53),arc(k,r*.53),arc(k,r*.49));
+    if(j%4===0 && j)batch.quad(m.trim,arc(t-.018,r*.52),arc(t-.01,r),arc(t+.01,r),arc(t+.018,r*.52));
+  }
+  // Plain transom and sidelights flank the existing 2.9 m clear entrance.
+  w.box(m.sash,a,b,3.15,3.29,-.14,.006);
+  for(const x of [a,a+1.2,center,b-1.2,b]){
+    w.box(m.trim,x-.046,x+.046,x===center?3.29:.05,base,-.10,.012);
+  }
+  // Paired arches on the street return sit behind the projecting gable.
+  const x=-13.84,half=1.84,d=.40;
+  for(const [l,h] of [[-19,x-half],[x+half,-9.48]])
+    w.box(m.stone,l,h,0,14.85,-1,-d);
+  arch(batch,w,m,x,0,2.70,half,5.25,d,false);
+  restaurantWindow(batch,w,m,x,half,d);
+  w.box(m.stone,x-half,x+half,5.25,6.5,-1,-d);
+  arch(batch,w,m,x,10.55,10.55,half,14.85,d,true,true);
+  westWingWindow(batch,w,m,x,half,d,1);
+  w.box(m.trim,-19,-9.48,14.76,14.95,-.97,-d+.04);
+  w.box(m.stone,-19,-9.48,14.67,14.79,-d,-.008);
+}
+
 function westWing(batch,w,m,a,b) {
   const count=18, pitch=(b-a)/count, d=8.9;
-  for(const [l,r] of outsideOpenings(a,b,sidePassages.map(p=>p.west))) w.box(m.shade,l,r,0,6,-17.5,-17.2);
+  const firstOpen=a===marketBounds[0]?restaurantBays:0;
+  const start=a+firstOpen*pitch;
+  if(firstOpen)w.box(m.shade,start-.18,start,.045,4.62,-17.27,-9.55);
+  for(const [l,r] of outsideOpenings(start,b,sidePassages.map(p=>p.west)))
+    w.box(m.shade,l,r,0,6,-17.5,-17.2);
   w.box(m.stone,a,b,5.18,6.35,-d-.62,-d);
   w.box(m.reveal,a,b,5.34,5.48,-d-.14,-d+.085);
   w.box(m.trim,a-.12,b+.12,5.48,5.66,-d-.6,-d+.24);
@@ -281,6 +359,7 @@ function westWing(batch,w,m,a,b) {
       // The lower rectangular sash has three openings and its own grid.
       arch(batch,w,m,u,glazed ? spring : base,spring,radius,top,d,glazed,true);
       westWingArch(batch,w,m,u,spring,radius,d,glazed);
+      if(!glazed && i<firstOpen)restaurantWindow(batch,w,m,u,radius,d);
       if(glazed) westWingWindow(batch,w,m,u,radius,d,i);
       // The springing courses stop at each opening, leaving the route under it clear.
       for(const [left,right] of [[u-pitch/2,u-radius],[u+radius,u+pitch/2]]) {
@@ -867,13 +946,24 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   westApron(ground,paving);
   ground.floor(paving,rectangle(-14,14,8.7,58.5),.045);
   const west = westElevationFinishes(solid, m);
-  westWing(batch,w,west,-100.8,bays[0]);
+  west.shop=west.glass.clone();
+  west.shop.color.set('#524637');
+  west.shop.emissive.set('#644327');
+  west.shop.emissiveIntensity=.43;
+  west.shop.reflectivity=.19;
+  westWing(batch,w,west,marketBounds[0],bays[0]);
   westWing(batch,w,west,bays.at(-1),100.8);
   // Rear shell, raised centre roof and the long gabled skylight of the nave.
+  const endStone=west.stone.clone();
+  endStone.emissive.set('#747879');
+  northMarketEnd(batch,wall,{...west,stone:endStone});
+  // Cover the inset return up to the edge of the existing promenade slab.
+  slab(paving,marketBounds[0]-.02,marketBounds[0]+.88,9,19,.045);
+  wallAt(marketBounds[0],32,56.2,0,14.85,west.stone);
+  wallAt(marketBounds[1],8.9,marketBounds[2],0,14.85,m.stone);
+  wallAt(marketBounds[1],marketBounds[3],56.2,0,14.85,m.stone);
+  wallAt(marketBounds[1],marketBounds[2],marketBounds[3],4.62,14.85,m.stone);
   for(const u of [marketBounds[0],marketBounds[1]]){
-    wallAt(u,8.9,marketBounds[2],0,14.85,m.stone);
-    wallAt(u,marketBounds[3],56.2,0,14.85,m.stone);
-    wallAt(u,marketBounds[2],marketBounds[3],4.62,14.85,m.stone);
     for(const [a,b] of [[marketBounds[2],23.85],[26.75,marketBounds[3]]]) wallAt(u,a,b,0,4.62,baysideGlass);
     wallAt(u,23.85,26.75,3.15,4.62,baysideGlass);
     for(const v of [23.85,26.75]) wallAt(u,v-.052,v+.052,0,4.62,m.sash);

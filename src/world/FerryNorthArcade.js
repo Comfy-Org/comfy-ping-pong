@@ -5,6 +5,7 @@ import { facadeLettering } from './FacadeLettering.js';
 import * as THREE from 'three';
 import { beam, turned } from './WaterfrontFixtures.js';
 
+export const restaurantBays=6;
 const ends=[-100.8,-21.9], pitch=(ends[1]-ends[0])/18;
 const pier=pitch*.10+.025;
 const pierFoot={half: pier+.054, front:8.81, back:9.72};
@@ -164,9 +165,10 @@ export function buildNorthArcade(batch,ground,solid,wall,point,rect,parent,floor
   }
   const w=wall(point(0,0),point(1,0));
   ground.floor(arcadePaving(w,floor,ends[0]),rect(ends[0],ends[1],8.86,17.24),.049);
-  batch.floor(ceiling,rect(ends[0],ends[1],9.35,17.26),4.61);
+  const openStart=ends[0]+restaurantBays*pitch;
+  batch.floor(ceiling,rect(openStart,ends[1],9.35,17.26),4.61);
   const lamps=[];
-  for(let j=0;j<18;j++){
+  for(let j=restaurantBays;j<18;j++){
     const a=ends[0]+j*pitch,b=a+pitch,mid=(a+b)/2;
     w.box(cream,a-pier,a+pier,.25,2.68,-9.67,-8.86);
     w.box(foot,a-pierFoot.half,a+pierFoot.half,.05,.28,-pierFoot.back,-pierFoot.front);
@@ -193,7 +195,7 @@ export function buildNorthArcade(batch,ground,solid,wall,point,rect,parent,floor
   const pipeSection=(u,r,a)=>w.point(u,4.48+r*Math.cos(a),-10.19+r*Math.sin(a));
   for(let j=0;j<12;j++){
     const a=j*Math.PI/6,b=(j+1)*Math.PI/6;
-    batch.quad(cream,pipeSection(ends[0],.033,a),pipeSection(ends[0],.033,b),
+    batch.quad(cream,pipeSection(openStart,.033,a),pipeSection(openStart,.033,b),
       pipeSection(ends[1],.033,b),pipeSection(ends[1],.033,a));
   }
   const counterFace=wall(point(0,-.72),point(1,-.72));

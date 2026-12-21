@@ -8,10 +8,10 @@ const cycle=[
   [-353.7,-207.5],[-368.1,-209.3],[-384.7,-212.6],[-398.7,-211.7],
   [-404,-212.7],[-417.5,-215],[-432.3,-217.6],[-436.2,-218.3],
   [-447,-223],[-450.3,-224.4],[-502.9,-233.8],[-515.6,-232.5],
-  [-519.8,-233.3],[-524.8,-234.2],[-535.9,-239.7],
+  [-519.8,-233.3],[-524.8,-234.2],[-535.9,-239.7],[-558.7,-241.397],
 ];
 const roadY=-.079, walkY=.031;
-export const northRoadJoin=-535;
+export const northRoadJoin=cycle.at(-1)[0];
 const crossings=[[-315.9,2.05],[-418,11.9],[-519.8,2.1]];
 const lip=1.58, run=1.62;
 
@@ -25,6 +25,12 @@ function pathZ(path,x){
   return b+(d-b)*(x-a)/(c-a);
 }
 const edge=x=>pathZ(cycle,x)-lip;
+// Return the protected lane to the Pier 1 apron at the next road vertex.
+// The apron must stop at the same bend or it covers the asphalt. Keep the
+// back of the flare clear at the northern crossing. Offsets are estimates.
+const apronStart=-524.8;
+export const northApronEdge=cycle.filter(([x])=>x<=apronStart).reverse()
+  .map(([x],i)=>[x,edge(x)-(i===0?0:.46)]);
 export const southApronEdge=cycle.filter(([x])=>x>=-310).map(([x])=>[x,edge(x)-run]);
 southApronEdge.push([-310,edge(-310)-run]);
 
@@ -36,6 +42,7 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   const ballast=concrete.clone();
   ballast.color.set('#ceae91');
   const start=cycle[0][0],end=northRoadJoin;
+  const apronLine=northApronEdge.toReversed();
   const landward=x=>pathZ(inland,x);
   const bike=x=>pathZ(cycle,x);
   const axis=x=>pathZ(road,x);
@@ -56,8 +63,9 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     for(const s of [-1,1])for(const d of [0,1.35])stations.add(c+s*(w+d));
   }
   // Break the back of the cap where each flare meets level pavement.
-  const [market,half]=crossings[1];
-  for(const sign of [-1,1])stations.add(market+sign*(half+1.35*(1-capWidth/run)));
+  for(const [center,half] of crossings){
+    for(const sign of [-1,1])stations.add(center+sign*(half+1.35*(1-capWidth/run)));
+  }
   const stops=[...stations].sort((a,b)=>b-a);
   const ring=(a,b,lo,hi)=>[[a,lo(a)],[b,lo(b)],[b,hi(b)],[a,hi(a)]];
   const paint=(mat,a,b,lo,hi,y)=>batch.floor(mat,ring(a,b,lo,hi),y);
@@ -70,7 +78,7 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     const a=stops[i-1],b=stops[i],mid=(a+b)/2;
     ground.floor(asphalt,ring(a,b,edge,railEdge),roadY);
     if(mid<-235){
-      ground.floor(ballast,ring(a,b,railEdge,x=>pathZ(tracks[1],x)+1.66),-.073);
+      ground.floor(ballast,ring(a,b,railEdge,x=>pathZ(tracks[1],x)+1.66),mid<-519.8?-.064:-.073);
     }
     const h0=curbHeight(a),h1=curbHeight(b);
     const za=edge(a),zb=edge(b);
@@ -87,13 +95,16 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
       if(h1===walkY)ramp.splice(1,1);
       ground.floor(paving,ramp,grade);
     }
-    ground.floor(paving,ring(a,b,x=>edge(x)-7.5,top),walkY);
+    // The north quay already has a concrete deck. Only fill the strip
+    // behind the curb, avoiding double paving under the broad apron.
+    const back=mid<apronStart ? x=>pathZ(apronLine,x) : x=>edge(x)-7.5;
+    ground.floor(paving,ring(a,b,back,top),walkY);
     if(h0>roadY || h1>roadY){
       batch.quad(stone,[a,roadY,edge(a)],[b,roadY,edge(b)],[b,h1,edge(b)],[a,h0,edge(a)]);
       paint(gutter,a,b,edge,x=>edge(x)+.17,roadY+.004);
       // Stone curb at the Ferry Building. Carry the cap down each flare
       // to the flush crossing, following the changing grade of the ramp.
-      if(mid>=-450.3 && mid<=-384.7){
+      if(mid<=-310){
         const cap=(x,z)=>[x,grade(x,z)+.004,z];
         // Align the quad diagonal with the triangular end of the flare.
         if(h1===walkY && h0<walkY){
@@ -110,6 +121,14 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     for(const offset of [-1.36,1.42])line(a,b,bike,offset,.105,-.057);
     line(a,b,railEdge,-.22,.12,-.057);
   }
+
+  // The adjoining road strip starts perpendicular to its centreline.
+  // Bridge the resulting triangular notch and taper the extra lane back
+  // to that strip, keeping the painted edge outside the rail bed.
+  const merge=end-24;
+  const endZ=railEdge(end), mergeZ=axis(merge)+5.36;
+  ground.floor(asphalt,[[end,axis(end)-1],[end,endZ],[merge,mergeZ],[merge,axis(merge)+4.9]],roadY);
+  batch.strip(white,[[end,endZ-.22],[merge,mergeZ-.22]],.12,-.057);
 
   // A flush concrete landing meets the tram crossing. The two ends
   // follow the skew of the mapped plaza edge between the platforms.

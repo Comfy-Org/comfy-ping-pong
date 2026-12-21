@@ -1,6 +1,7 @@
 // OSM 25489482 (building), 43008440 (quay), 91911714 (apron walk) and
 // 132238426 (north passage). Local metres, centred on the main west doorway.
 // Vertical dimensions and facade details are estimated from the street and bay photos.
+import { northApronEdge } from './EmbarcaderoApproach.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { facadeLettering } from './FacadeLettering.js';
@@ -147,11 +148,16 @@ function washingtonRoad(batch,ground,wall,roads,concrete,m){
   const bike=[[-28.83,-10.54],[-23.55,-10.55],[-17.14,-10.66],
     [12.93,-10.86],[17.72,-10.95],[33.05,-11.05]];
   const edge=u=>-9+(u+34.5)*.5/138.5;
-  // Tie the apron into the wider road at each end without a square
-  // step between the two asphalt strips.
-  for(const [[u,v],end,depth] of [[bike[0],-34.5,-13.1],[bike.at(-1),44.91,-15.9]]){
-    ground.floor(roads,[[u,edge(u)],[end,depth],[end,v-6],[u,v-6]].map(xy),-.071);
-  }
+  // Follow the curb to the shared cross section at the Ferry Building
+  // approach. Its cut is on the world x axis, oblique to this doorway.
+  const [u,v]=bike[0];
+  ground.floor(roads,[[u,edge(u)],[-34.5,-13.1],[-34.5,v-6],[u,v-6]].map(xy),-.071);
+  const [s,t]=bike.at(-1),[x,z]=northApronEdge[0];
+  const join=wall(xy([s,edge(s)]),[x,z]);
+  join.box(concrete,0,join.length,-.105,.039,-.19,.085);
+  join.box(m.sill,0,join.length,-.083,-.058,.08,.38);
+  ground.floor(roads,[xy([s,edge(s)]),[x,z],[x,z+9.1],xy([s,t-6])],-.071);
+  batch.strip(m.trim,[xy([s,t-1.02]),[x,z+3]],.108,-.054);
   for(let i=1;i<bike.length;i++){
     const [a,v]=bike[i-1],[b,z]=bike[i],av=edge(a),bv=edge(b);
     const curb=wall(xy([a,av]),xy([b,bv]));
@@ -394,7 +400,11 @@ export function buildPierOne(batch,ground,wall,solid,parent,roads,concrete,build
       seg.box(underDeck,u-.26,u+.26,-3.1,-.65,-1.84,-1.3);
     }
   }
-  ground.floor(concrete,[...shoreline,[-34.5,-9],[104,-8.5]].map(xy),.036);
+  // Pull the high quay paving behind the full 1.62 m ramp run at the
+  // crossing. Leave the sloping surface and curb cap to the approach.
+  const apron=[...shoreline.map(xy),xy([-34.5,-9]),...northApronEdge,
+    [-523.35,-237.46],xy([104,-7.75])];
+  ground.floor(concrete,apron,.036);
   // The quayside and timber piles follow the surveyed coastline through the bends.
   for(let i=1;i<shoreline.length;i++){
     const seg=wall(xy(shoreline[i-1]),xy(shoreline[i]));

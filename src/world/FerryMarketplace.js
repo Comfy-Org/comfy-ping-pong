@@ -373,7 +373,7 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
   ground.floor(naveStone(floor,point),rect(start-.2,end+.2,front,back),.055);
   for(const [a,b] of [[front-1.76,front],[back,back+1.76]]) slab(floor,start,end,a,b,.05);
 
-  const pitch=(end-start)/26;
+  const pitch=(end-start)/26, roofStart=start+.52;
   const galleryTile=solid('#e7e5df',.59);
   const mosaic=new THREE.TextureLoader().load(new URL('./textures/ferry-gallery-mosaic.webp',import.meta.url).href);
   mosaic.colorSpace=THREE.SRGBColorSpace;
@@ -388,10 +388,13 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
     const wallFace=wall(point(0,v),point(sign,v));
     const upperV=v+sign*galleryDepth;
     const upper=wall(point(0,upperV),point(sign,upperV));
-    slab(galleryTile,start,end,Math.min(v,upperV)-.025,Math.max(v,upperV)+.025,5.172);
+    slab(galleryTile,roofStart,end,Math.min(v,upperV)-.025,Math.max(v,upperV)+.025,5.172);
     const openings=sidePassages.map(p=>sign>0?p.mouth:[-p.west[1],-p.west[0]]).sort((a,b)=>a[0]-b[0]);
     for(let j=0;j<26;j++){
-      const a=start+j*pitch,b=a+pitch,u=(a+b)/2;
+      // Stop the terminal bays just inside the north masonry face.
+      // The two galleries run in opposite directions.
+      const a=start+j*pitch+(sign>0 && j===0 ? .12 : 0);
+      const b=start+(j+1)*pitch-(sign<0 && j===25 ? .12 : 0),u=(a+b)/2;
       // Brick segmental arches frame recessed counters. Leave the two central
       // storefronts open for the clock-tower entrance and the bay passage.
       const spans=outsideOpenings(a,b,openings);
@@ -509,7 +512,8 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
   }
   // Interior face at the north termination. The 2026 mezzanine view shows
   // a divided fanlight beyond the bridges; its height and radius are estimates.
-  const northEnd=wall(point(start+.07,front-galleryDepth),point(start+.07,back+galleryDepth));
+  // Keep the lining behind the recessed exterior fanlight and its jambs.
+  const northEnd=wall(point(roofStart,front-galleryDepth),point(roofStart,back+galleryDepth));
   const centre=northEnd.length/2,fanSill=9.04,fanRadius=2.4;
   northEnd.panel(galleryWall,0,northEnd.length,4.64,14.83);
   northEnd.box(soffit,0,northEnd.length,fanSill-.14,fanSill,-.01,.10);
@@ -558,10 +562,10 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
   clearBay.color.set('#c0cdda');clearBay.emissive.set('#d8e5ed');
   for(const side of [-1,1]){
     const eave=mid+side*((back-front)/2+galleryDepth),edge=mid+side*1.63;
-    batch.quad(roofLining,vertex(start,eave,12.72),vertex(end,eave,12.72),
-      vertex(end,edge,15.02),vertex(start,edge,15.02));
+    batch.quad(roofLining,vertex(roofStart,eave,12.72),vertex(end,eave,12.72),
+      vertex(end,edge,15.02),vertex(roofStart,edge,15.02));
     for(let i=0;i<52;i++){
-      const u=start+i*pitch/2,next=u+pitch/2;
+      const u=Math.max(roofStart,start+i*pitch/2),next=start+(i+1)*pitch/2;
       const glass=(i%7===3||i%11===0)?clearBay:skylight;
       batch.quad(glass,vertex(u,edge,15.02),vertex(next,edge,15.02),
         vertex(next,mid,15.88),vertex(u,mid,15.88));
@@ -569,17 +573,17 @@ export function buildMarketplace(batch,ground,wall,solid,point,rect,parent,floor
       member(u,eave,12.60,next,edge,14.91,.038);
       member(next,eave,12.60,u,edge,14.91,.038);
       for(let j=0;j<5;j++){
-        const x=u+j*pitch/10;
+        const x=u+j*(next-u)/5;
         steelMember(batch,glazingBar,vertex(x,edge,14.99),vertex(x,mid,15.85),.034);
       }
     }
     for(let j=1;j<=3;j++){
       const r=j/4,v=eave+(edge-eave)*r,y=12.72+(15.02-12.72)*r-.054;
-      steelMember(batch,ceilingRib,vertex(start,v,y),vertex(end,v,y),.034);
+      steelMember(batch,ceilingRib,vertex(roofStart,v,y),vertex(end,v,y),.034);
     }
-    member(start,edge,14.91,end,edge,14.91,.062);
+    member(roofStart,edge,14.91,end,edge,14.91,.062);
   }
-  steelMember(batch,glazingBar,vertex(start,mid,15.81),vertex(end,mid,15.81),.044);
+  steelMember(batch,glazingBar,vertex(roofStart,mid,15.81),vertex(end,mid,15.81),.044);
   // The arch carries the pitched lights on short crown hangers. The open
   // centre is visible from the crossbridge and along the ground-floor aisle.
   for(let j=1;j<26;j++){
