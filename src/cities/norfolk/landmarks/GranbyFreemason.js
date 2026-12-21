@@ -1,21 +1,8 @@
 import { display } from './GranbyRow.js';
 import { FRONTAGE } from '../materials.js';
-import { around, balcony, brickFace, face, windowBay } from './StreetFront.js';
+import { around, balcony, brickFace, face, sash, windowBay } from './StreetFront.js';
 
 const { bronze, cornice, lintel, masonry, precast, recess, roofs, shop, sky, slate, windows } = FRONTAGE;
-
-// A narrow painted surround, upper sash and recessed reflective panes.
-// Share the city glazing batch with the other corners along Granby.
-function sash(glass, { panel, point }, x, width, sill, head, seed, out = 0) {
-  const a = x - width / 2, b = x + width / 2;
-  panel(a - 0.1, b + 0.1, sill - 0.08, head + 0.08, recess, out + 0.04);
-  panel(a, b, sill, head, lintel, out + 0.066);
-  glass.panel(point(a + 0.075), point(b - 0.075), sill + 0.07, head - 0.07,
-    windows[seed % 3], out + 0.085, seed % 7 ? sky : shop);
-  const y = sill + (head - sill) * 0.56;
-  panel(a, b, y, y + 0.068, lintel, out + 0.11);
-  if (width > 1) panel(x - 0.025, x + 0.025, sill, head, lintel, out + 0.12);
-}
 
 // The old hotel's projecting cornice turns both street corners. Keep
 // the smaller cap through the returns of the narrow light well.

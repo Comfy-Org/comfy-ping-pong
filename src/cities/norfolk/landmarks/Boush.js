@@ -1,3 +1,4 @@
+import { boushLofts, greensCorner } from './GreensCourt.js';
 import { taylorWhittle, westOffices } from './WestFreemason.js';
 import { abbey, abbeyNeighbor } from './FreemasonAbbey.js';
 import { curtain, lawBuilding, schoolWing, yorkOffices } from './BoushGateway.js';
@@ -85,49 +86,6 @@ function condominiums(mass, bricks, { ring, top }) {
         for (let k = 0; k < 3; k++) windowBay(f, x, 2.1, 1 + k * 4.04, 2.46, j + k);
       }
     }
-  });
-}
-
-// Mid-rise brick apartments at Greens Court.
-function apartments(mass, bricks, { ring, top }) {
-  const tone = masonry[2];
-  brickBlock(mass, bricks, ring, top, tone);
-  around(mass, ring, (f, i) => {
-    const { length: w, band, panel } = f;
-    if (w < 2.8) return;
-    const main = i === 5 || i === 4;
-    const n = Math.max(1, Math.round(w / 5.8)), dx = w / n;
-    const floor = (top - 5.3) / 5;
-    band(0, w, 4.23, 4.58, 0.48, precast);
-    band(0, w, top - 0.66, top - 0.29, 0.36, slate);
-    band(-0.14, w + 0.14, top - 0.29, top + 0.18, 0.59, lintel, -0.3);
-    for (let j = 0; j < n; j++) {
-      const x = (j + 0.5) * dx;
-      const bay = main && j % 3 === 0;
-      const l = j * dx, r = l + dx;
-      storefront(f, x, dx - 0.68, main && j === Math.floor(n / 2), main && j % 2 ? slate : null);
-      if (bay) {
-        band(l + 0.08, r - 0.08, 4.58, top + 0.88, 0.63, masonry[1], -1.9);
-        band(l - 0.14, r + 0.14, top + 0.88, top + 1.13, 0.87, lintel, -2.1);
-      }
-      for (let k = 0; k < 5; k++) {
-        const y = 5.11 + k * floor;
-        if (bay) {
-          windowBay(f, x, dx - 1.16, y, 2.38, k + i, 0.63, 3);
-          balcony(f, x, dx - 1, y - 0.08, 1.52);
-        } else {
-          for (const dir of [-1, 1]) windowBay(f, x + dir * dx * 0.213, dx * 0.323, y + 0.13, 2.25, j + 3 * k + dir + 1);
-          panel(l + 0.43, r - 0.43, y + 2.38, y + 2.63, cornice, 0.12);
-        }
-      }
-    }
-  });
-  const f = face(mass, ring[5], ring[6]);
-  const screen = f.rect(4, 17, -6, -14);
-  mass.block(screen, { base: top, top: top + 2.27, tone: slate, roof: roofs[1] });
-  around(mass, screen, ({ length, panel, band }) => {
-    for (let j = 0; j < 6; j++) panel(0, length, top + j * 0.33, top + j * 0.33 + 0.14, cornice, 0.09);
-    band(0, length, top + 2.12, top + 2.42, 0.24, precast, -0.2);
   });
 }
 
@@ -353,7 +311,7 @@ function freemasonGarage(mass, bricks, { ring }) {
   for (const d of [-1.2, -3.63, -5.91]) band(left + 0.92, right - 0.92, 3.6, 3.71, d, lintel, d - 0.14);
 }
 
-export function addBoush(mass, b, bricks) {
+export function addBoush(mass, b, bricks, glass) {
   switch (b.id) {
     case 408722031: yorkOffices(mass, bricks, b); break;
     case 407403093: lawBuilding(mass, bricks, b); break;
@@ -361,7 +319,7 @@ export function addBoush(mass, b, bricks) {
     case 408624601: freemasonGarage(mass, bricks, b); break;
     case 408624605: condominiums(mass, bricks, b); break;
     case 408624623: edgeApartments(mass, bricks, b); break;
-    case 408624616: apartments(mass, bricks, b); break;
+    case 408624616: boushLofts(mass, bricks, glass, b); break;
     case 407403020: wainwright(mass, bricks, b); break;
     case 408722027: yorkApartments(mass, bricks, b); break;
     case 335844961: yorkGarage(mass, bricks, b); break;
@@ -370,8 +328,8 @@ export function addBoush(mass, b, bricks) {
     case 407401900: taylorWhittle(mass, bricks, b); break;
     case 407401887: abbey(mass, bricks, b); break;
     case 407401888: abbeyNeighbor(mass, bricks, b); break;
-    case 407402047:
-    case 408624612: lowRise(mass, bricks, b); break;
+    case 408624612: greensCorner(mass, bricks, glass, b); break;
+    case 407402047: lowRise(mass, bricks, b); break;
     default: return false;
   }
   return true;

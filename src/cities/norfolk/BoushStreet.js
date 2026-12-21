@@ -1,3 +1,4 @@
+import { curb as roundedCurb } from './PlazaApproach.js';
 import { FRONTAGE } from './materials.js';
 import { medianIsland, medianSection, carriagewayEdges } from './Median.js';
 
@@ -76,6 +77,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass) {
   yorkBend(roads, { brick, grass, kerbs, asphalt, mass });
   exchangeGround(roads, { brick, grass, walks, kerbs, asphalt, mass });
   harbourCourt(avenues, kerbs, asphalt);
+  greensCourt(avenues, kerbs, asphalt, mass);
   island(129, 155);
   island(166, 264);
   island(282, 375);
@@ -89,6 +91,37 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass) {
   // forecourt beside the sanctuary, stopping at the public walk.
   brick.shape([[-290.5, 205], [-282, 205], [-282, 221], [-259.4, 221], [-259.4, 231.8], [-290.5, 231.8]]);
   brick.shape([[-276.4, 278.7], [-235.7, 278.4], [-235.4, 281.3], [-276.4, 282.1]]);
+}
+
+// Greens Court and its southbound service return meet in a single
+// tight bend. The default round road ends run under both buildings.
+export const greensLanes = new Set([408624615, 408624621]);
+
+function greensCourt({ brick, walks }, kerbs, asphalt, mass) {
+  brick.shape([[-297, 154], [-289.3, 154], [-289.3, 206], [-298.2, 206]]);
+  walks.ribbon([[-291.6, 154.6], [-291.7, 201.3]], 2.4, false);
+  walks.ribbon([[-291.7, 188.45], [-289.51, 188.45]], 2.92, false);
+
+  // The passage tapers from 4.9 to 3.8 m. Keep the kerbs flush along
+  // the walls and across the mapped diagonal walk behind the apartments.
+  const north = [[-293.7, 157.86], [-289.4, 157.87], [-241.1, 158.76],
+    [-236, 158.89], [-234.86, 159.14], [-233.91, 159.86], [-233.33, 160.95],
+    [-233.07, 162.38], [-233.12, 183.18],
+    [-234.74, 190.95], [-234.79, 197.94], [-234.63, 198.44], [-232.97, 201.01], [-232.59, 226.93]];
+  const south = [[-293.7, 162.04], [-289.4, 162.04], [-239.28, 161.88],
+    [-238.77, 162.03], [-238.49, 162.49], [-238.73, 183.18], [-238.68, 205],
+    [-238.04, 207.74], [-238.07, 226.93]];
+  for (const [points, sign, x, z] of [[north, -1, -296.67, 154.89], [south, 1, -296.84, 165.18]]) {
+    const turn = radius => Array.from({ length: 11 }, (_, i) => {
+      const a = i * Math.PI / 20;
+      return [-293.7 - radius * Math.cos(a), z - sign * radius * Math.sin(a)];
+    });
+    const radius = -293.7 - x;
+    roundedCurb(turn(radius - 0.17), kerbs, mass);
+    kerbs.ribbon(points, 0.58, false);
+    points.unshift(...turn(radius).slice(0, -1));
+  }
+  asphalt.shape([[-298, 154.89], ...north, ...south.reverse(), [-298, 165.18]]);
 }
 
 // Service lanes on both sides of the apartment court end in a common

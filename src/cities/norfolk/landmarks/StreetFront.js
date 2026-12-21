@@ -33,6 +33,19 @@ export function brickFace(bricks, a, b, top, tone, base = 0, bond) {
   bricks.add(brickPanel(w, top - base, tone, bond), x, (base + top) / 2, z, Math.atan2(b[1] - a[1], a[0] - b[0]));
 }
 
+// A narrow painted surround, upper sash and recessed reflective panes.
+// Share the city glazing batch with the other corners on Granby and Boush.
+export function sash(glass, { panel, point }, x, width, sill, head, seed, out = 0) {
+  const a = x - width / 2, b = x + width / 2;
+  panel(a - 0.1, b + 0.1, sill - 0.08, head + 0.08, recess, out + 0.04);
+  panel(a, b, sill, head, lintel, out + 0.066);
+  glass.panel(point(a + 0.075), point(b - 0.075), sill + 0.07, head - 0.07,
+    windows[seed % 3], out + 0.085, seed % 7 ? sky : shop);
+  const y = sill + (head - sill) * 0.56;
+  panel(a, b, y, y + 0.068, lintel, out + 0.11);
+  if (width > 1) panel(x - 0.025, x + 0.025, sill, head, lintel, out + 0.12);
+}
+
 // Sashes behind stone sills, with a transom across the upper lights.
 export function windowBay({ panel, band }, x, w, y, h, seed, depth = 0, panes = 2) {
   const l = x - w / 2, r = x + w / 2;
