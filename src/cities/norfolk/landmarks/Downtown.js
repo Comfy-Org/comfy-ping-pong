@@ -1,3 +1,4 @@
+import { addFreemason } from './Freemason.js';
 import { assembly } from './Assembly.js';
 import { andrews, studentCenter } from './College.js';
 import { stPaulsCourt } from './StPauls.js';
@@ -105,6 +106,7 @@ function cornerShops(mass, bricks, { ring }, [floors, front, offset]) {
 // Freemason even where the front steps back around the paired doors.
 const houses = new Map([
   // OSM way, rear edge, entrance faces, roof depth, eave height, brick tone
+  [407402064, [8, [2], 11.56, 8.08, 2]], // stepped Bank Street frontage
   [407402079, [0, [4], 13.52, 7.86, 0]],
   [407402111, [7, [3], 13.68, 7.34, 1]],
   [407402129, [19, [3, 15], 13.92, 7.63, 2]],
@@ -115,13 +117,13 @@ const houses = new Map([
   [407403147, [0, [4], 13.24, 7.19, 1]],
 ]);
 
-function freemasonHouses(mass, bricks, { ring }, [rear, entrances, depth, top, tint]) {
+function freemasonHouses(mass, bricks, { ring, id }, [rear, entrances, depth, top, tint]) {
   brickBlock(mass, bricks, ring, top, masonry[tint]);
   around(mass, ring, (f, i) => {
     const { length: w, band } = f;
     band(0, w, top - 0.39, top, 0.38, lintel, -0.14);
     if (w < 1.74) return;
-    const n = Math.max(1, Math.round(w / 3.44)), dx = w / n;
+    const n = id === 407402064 && i === 2 ? 3 : Math.max(1, Math.round(w / 3.44)), dx = w / n;
     band(0, w, 0, 0.56, 0.11, precast);
     for (let j = 0; j < n; j++) {
       const x = dx * (j + 0.5);
@@ -142,6 +144,17 @@ function freemasonHouses(mass, bricks, { ring }, [rear, entrances, depth, top, t
     }
   });
   const { rect, point, length: w, band } = face(mass, ring[rear], ring[(rear + 1) % ring.length]);
+  // The central bay on Bank projects beyond the main roof. Return a
+  // smaller gable over its entrance and tuck the ridge into the hip.
+  if (id === 407402064) {
+    const bay = face(mass, ring[2], ring[3]);
+    const half = bay.length / 2;
+    const strip = r => bay.rect(half - r, half + r, 0.36, -5.5);
+    mass.loft(strip(half + 0.2), strip(0.06), top, top + 2.65, slate, { cap: true, soffit: true });
+    const end = r => bay.rect(half - r, half + r, 0.43, 0);
+    mass.loft(end(half + 0.2), end(0.04), top, top + 2.65, precast);
+    bay.band(-0.21, bay.length + 0.21, top - 0.38, top, 0.57, lintel);
+  }
   const eaves = rect(-0.48, w + 0.48, 0.44, -depth - 0.41);
   mass.block(eaves, { base: top - 0.18, top, tone: cornice, soffit: true, edges: false });
   mass.loft(eaves, rect(4.26, w - 4.26, -5.92, -7.53),
@@ -150,6 +163,7 @@ function freemasonHouses(mass, bricks, { ring }, [rear, entrances, depth, top, t
     band(x - 0.57, x + 0.57, top, top + 3.98, -5.42, masonry[2], -6.85);
     band(x - 0.72, x + 0.72, top + 3.98, top + 4.23, -5.28, cornice, -6.97);
   }
+  if (id === 407402064) return;
   const n = w > 20 ? 4 : 2;
   for (let j = 0; j < n; j++) {
     const x = w / 2 + (j - (n - 1) / 2) * 4.1;
@@ -163,7 +177,8 @@ function freemasonHouses(mass, bricks, { ring }, [rear, entrances, depth, top, t
 }
 
 export function addDowntown(mass, b, bricks) {
-  if (b.id === 407401707) assembly(mass, bricks, b);
+  if (b.id === 407403299) addFreemason(mass, bricks, b);
+  else if (b.id === 407401707) assembly(mass, bricks, b);
   else if (b.id === 408624596) andrews(mass, bricks, b);
   else if (b.id === 407402893) studentCenter(mass, bricks, b);
   else if (b.id === 407402259) northGarage(mass, bricks, b);

@@ -8,6 +8,7 @@ import { boulevardIslands, hallApproach, rotundaApproach } from './SaintPauls.js
 import { paveApproach } from './Median.js';
 import { brambletonStreet, scopeDrives } from './BrambletonStreet.js';
 import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
+import { bankStreet } from './BankStreet.js';
 import { granbyStreet, hotelLaneId } from './GranbyStreet.js';
 import { boushStreet } from './BoushStreet.js';
 import { GREEN, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
@@ -41,7 +42,6 @@ import { buildScopeArena } from './landmarks/ScopeArena.js';
 import { buildChryslerHall } from './landmarks/ChryslerHall.js';
 import { buildPodium, STREET } from './landmarks/Podium.js';
 import { buildScopePlaza } from './landmarks/ScopePlaza.js';
-import { addFreemason } from './landmarks/Freemason.js';
 import { garageDeck, parkInLots } from './props/Parking.js';
 import { buildSignals } from './props/Signals.js';
 import { buildChryslerBenches } from './props/ChryslerBenches.js';
@@ -304,6 +304,7 @@ export class Ground {
     const paths = greenPaths(plan.paths, avenues);
     const terrace = greenTerrace(avenues);
     greenStreets(avenues, kerbs, roadway, mass);
+    bankStreet(plan.roads, avenues, kerbs, roadway, mass);
     terraceLawns(plan.buildings, avenues);
     transitAprons(avenues, plan);
     const seats = buildGreenBenches(plan.paths, avenues, shadows);
@@ -357,10 +358,6 @@ export class Ground {
     for (const b of plan.buildings) {
       if (b.id === SCOPE_ARENA || b.id === CHRYSLER_HALL) continue;
       n++;
-      if (b.id === 407403299) {
-        addFreemason(mass, b);
-        continue;
-      }
       if (b.id === 407403274) {
         this.colliders.push(...exhibitionCanopy(mass, b, shadows));
         continue;

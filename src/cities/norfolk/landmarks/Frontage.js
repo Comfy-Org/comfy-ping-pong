@@ -109,7 +109,7 @@ export function addFrontage(mass, building, granbyStreet, edgeCount = building.r
     if (length < 3.6) continue;
     // The Bank Street deck stands immediately behind the tower in the
     // view across the fountain. Carry the precast grid round its corner.
-    if (id === 407973485 && (i === 5 || i === 6)) {
+    if (id === 407973485 && i >= 5 && i <= 7) {
       for (let k = 1; k < floors; k++) {
         const y = k * storey;
         band(0, length, y - 0.22, y + 0.24, 0.28, tones.precast);
@@ -123,6 +123,9 @@ export function addFrontage(mass, building, granbyStreet, edgeCount = building.r
       }
       band(0, length, top, top + 0.83, 0.36, tones.precast, -0.26);
       band(-0.45, length + 0.45, top + 0.83, top + 1.04, 0.5, tones.lintel, -0.38);
+    }
+    if (id === 407973485 && (i === 5 || i === 6)) {
+      const n = Math.round(length / 8);
       // A glazed corner bay and vertical sunshades break up the long
       // horizontal decks behind the festival lawn. Keep the base flush.
       const bay = length / n;
