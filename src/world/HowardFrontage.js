@@ -16,7 +16,7 @@ import { buildPierFifteen, pierFifteenPalms } from './PierFifteen.js';
 import { buildPierNine, pierNinePalms } from './PierNine.js';
 import { broadwayTerrainCuts, buildBroadwayWaterfront } from './BroadwayWaterfront.js';
 import { buildPierSeven, pierSevenReflectors, pierNineReflectors } from './PierSeven.js';
-import { buildPierFive } from './PierFive.js';
+import { buildPierFive, pierFivePalms } from './PierFive.js';
 import { buildPierThree, pierThreePalms } from './PierThree.js';
 import { createBayWater, bayHorizonColor } from './BayWater.js';
 import { buildPierHalf, pierHalfReflectors } from './PierHalf.js';
@@ -867,6 +867,7 @@ export class HowardFrontage {
     addWaterfrontPalms(this.parent, this.ground, this.streetFurniture, [
       ['Howard median palms', palmSites],
       ['Pier 3 median palms', pierThreePalms, 1.28],
+      ['Pier 5 median palms', pierFivePalms, 1.28],
       ['Pier 23 Café potted palms', cafeGardenPalms, .43, .43, .77],
       ['Pier 31 median palms',northPointPalms,1.19,1.08,0,true],
       ['Cruise plaza median palms',cruiseMedianPalms,1.42],
