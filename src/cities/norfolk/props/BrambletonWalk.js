@@ -185,38 +185,67 @@ function inlet() {
 
 function guard(radius) {
   const parts = [];
-  const collar = (profile, color) => {
-    parts.push([new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 16), color]);
+  const collar = (profile, color, segments = 16) => {
+    parts.push([new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segments), color]);
   };
   const ring = (a, b, h, color) => {
     parts.push([new THREE.RingGeometry(a, b, 24).rotateX(-Math.PI / 2).translate(0, h, 0), color]);
   };
-  // Only the exposed top faces are needed on the flush grate. Use a
-  // compact collar where there isn't room for the full radial pattern.
-  // Mulch fills the opening around the flared trunk, including on
-  // the smaller trees. A rounded iron lip catches the light above it.
-  ring(0.075, 0.252, 0.007, FRONTAGE.bronze);
+  // A dark recessed bed shows through the radial slots. Fan the
+  // ribs out towards the curb and split the wide grate into two runs.
+  const compact = radius < 0.5, lip = radius - (compact ? 0.023 : 0.044);
+  ring(0.065, 0.249, 0.007, FRONTAGE.bronze);
   ring(0.224, radius, 0.009, tires);
-  collar([[0.245, 0.064], [0.226, 0.051], [0.226, 0.005]], windows[2]);
-  ring(radius - 0.052, radius, 0.025, slate);
-  if (radius > 0.5) {
-    ring(0.47, 0.5, 0.023, windows[2]);
-    ring(0.65, 0.677, 0.024, windows[0]);
-    for (let i = 0; i < 32; i++) {
-      parts.push([top(0.032, 0.37, 0.02).translate(0, 0, 0.49).rotateY(i * Math.PI / 16), windows[0]]);
+  collar([[radius, 0.009], [lip, 0.026]], slate, 24);
+  const spokes = (inner, outer, count) => {
+    for (let i = 0; i < count; i++) {
+      const a = i * Math.PI * 2 / count;
+      const g = top(1, outer - inner, 0.021);
+      const p = g.attributes.position;
+      for (let j = 0; j < p.count; j++) {
+        const r = p.getZ(j) + (outer + inner) / 2;
+        p.setXYZ(j, p.getX(j) * r * 2.65 / count, p.getY(j), r);
+      }
+      parts.push([g.rotateY(a), i % 4 ? windows[0] : silver]);
     }
+  };
+  if (compact) spokes(0.304, lip, 24);
+  else {
+    spokes(0.304, 0.489, 24);
+    ring(0.489, 0.515, 0.025, windows[2]);
+    spokes(0.515, lip, 48);
   }
-  collar([[0.32, 0], [0.32, 0.064], [0.245, 0.064]], slate);
+  collar([[0.304, 0.01], [0.29, 0.073], [0.237, 0.073], [0.225, 0.008]], slate);
+  // Eight cast uprights turn in below a row of arched openings.
+  // Each shoe, bowed stave and moulding fits the 32 cm trunk radius.
+  const arch = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(-0.106, 0.69, 0.253), new THREE.Vector3(0, 1.02, 0.266),
+    new THREE.Vector3(0.106, 0.69, 0.253)), 4, 0.016, 3);
   for (let i = 0; i < 8; i++) {
     const angle = i * Math.PI / 4;
-    parts.push([box(0.092, 0.092, 0.056, 0, 0.102, 0.28).rotateY(angle), windows[2]]);
-    parts.push([box(0.04, 0.98, 0.039, 0, 0.54, 0.284).rotateY(angle), slate]);
-    parts.push([box(0.054, 0.045, 0.054, 0, 1.044, 0.284).rotateY(angle), precast]);
+    // A square section swept between the two collars. Both ends
+    // are buried in the casting, so only the sides are needed.
+    const stave = new THREE.CylinderGeometry(0.026, 0.026, 1, 4, 3, true).rotateY(Math.PI / 4);
+    const p = stave.attributes.position;
+    for (let j = 0; j < p.count; j++) {
+      const k = Math.round((p.getY(j) + 0.5) * 3);
+      p.setY(j, [0.07, 0.23, 0.69, 1.02][k]);
+      p.setZ(j, p.getZ(j) + [0.279, 0.256, 0.274, 0.294][k]);
+    }
+    stave.computeVertexNormals();
+    parts.push([new THREE.CylinderGeometry(0.031, 0.047, 0.104, 4, 1, true)
+      .rotateY(Math.PI / 4).translate(0, 0.121, 0.272).rotateY(angle), windows[2]]);
+    parts.push([stave.rotateY(angle), slate]);
+    parts.push([arch.clone().rotateY(angle + Math.PI / 8), windows[2]]);
+    parts.push([new THREE.OctahedronGeometry(0.037).scale(1, 1.32, 0.74)
+      .translate(0, 0.688, 0.285).rotateY(angle), precast]);
   }
-  for (const y of [0.26, 0.89]) {
-    collar([[0.27, y], [0.313, y], [0.313, y + 0.075], [0.27, y + 0.075], [0.27, y]], slate);
+  for (const [y, r] of [[0.205, 0.284], [0.845, 0.308]]) {
+    collar([[r, y], [r, y + 0.052], [r - 0.048, y + 0.052], [r - 0.048, y]], slate, 12);
   }
-  collar([[0.317, 0.936], [0.317, 0.955]], precast);
+  collar([[0.266, 0.965], [0.308, 0.965], [0.319, 1.023]], slate);
+  collar([[0.319, 1.023], [0.309, 1.054], [0.27, 1.054]], precast);
+  collar([[0.27, 1.054], [0.266, 0.965]], slate);
   return casting(parts);
 }
 
@@ -301,8 +330,11 @@ export function buildSidewalkDetails({ runs, wells, narrow }, crossings, shadows
   // spokes. A shorter gradient grounds the trunk inside the guard.
   for (const [sites, radius] of [[wells, 0.73], [narrow, 0.39]]) {
     for (const [x, z] of sites) {
-      shadows.disc(x, STREET, z, radius - 0.02, 0.22, 0.6, 24, 0.004);
-      shadows.disc(x, STREET, z, 0.17, 0.17, 0.64, 16, 0.012);
+      // Hard contact at the iron rim, then a wider penumbra. Keep
+      // both below the grate and darken only the mulch at the stem.
+      shadows.disc(x, STREET, z, radius - 0.012, 0.079, 0.74, 24, 0.005);
+      shadows.disc(x, STREET, z, radius, 0.34, 0.34, 20, 0.004);
+      shadows.disc(x, STREET, z, 0.161, 0.106, 0.7, 16, 0.012);
     }
   }
   const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
