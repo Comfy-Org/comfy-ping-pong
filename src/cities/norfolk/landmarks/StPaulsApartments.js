@@ -1,26 +1,9 @@
-import * as THREE from 'three';
+import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace } from './StreetFront.js';
 
 const { masonry, lintel, cornice, precast, slate, silver, roofs, windows, sky, recess } = FRONTAGE;
 const pitch = 3.26;
-
-// Run the membrane sheets parallel to each wing. Cut the roof to
-// the same outline as the brickwork, including the courtyard returns.
-function roof(decks, ring, y, axis) {
-  const shape = new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z)));
-  const deck = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
-  const { position, uv } = deck.attributes;
-  const [x, z] = ring[axis], [u, v] = ring[(axis + 1) % ring.length];
-  const angle = Math.atan2(v - z, u - x);
-  const c = Math.cos(angle), s = Math.sin(angle);
-  for (let i = 0; i < position.count; i++) {
-    const a = position.getX(i) - x, b = position.getZ(i) - z;
-    uv.setXY(i, (b * c - a * s) / 32, (a * c + b * s) / 32);
-  }
-  deck.setAttribute('color', new THREE.BufferAttribute(new Float32Array(position.count * 3).fill(1), 3));
-  decks.add(deck, 0, y, 0);
-}
 
 // Low paired service banks on the centre line, set well back from
 // the street so the gables still define the skyline from below.
@@ -134,7 +117,7 @@ const doors = {
 export function stPaulsApartments(mass, bricks, glass, b, decks) {
   const { ring, id, top } = b;
   const axis = id === 893883329 ? 6 : id === 893883328 ? 27 : 19;
-  roof(decks, ring, top - (id === 893883329 ? 0.31 : 0.46), axis);
+  roofSheets(decks, ring, top - (id === 893883329 ? 0.31 : 0.46), axis);
   if (id === 893883329) return clubhouse(mass, bricks, glass, b);
   mass.block(ring, { top: top - 0.51, tone: masonry[2], roof: roofs[1] });
   around(mass, ring, (f, i) => {

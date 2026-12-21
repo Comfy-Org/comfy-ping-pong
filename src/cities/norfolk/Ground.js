@@ -11,7 +11,7 @@ import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { bankStreet } from './BankStreet.js';
 import { collegeLaneId, granbyStreet, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
 import { boushStreet, greensLanes, mewsLanes } from './BoushStreet.js';
-import { GREEN, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
+import { GREEN, garageLane, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
 import { plazaApproach, plazaFork } from './PlazaApproach.js';
 import { boulevards } from './Boulevards.js';
 import { Shadows } from './Shadows.js';
@@ -299,7 +299,7 @@ export class Ground {
         arenaRoad(r, kerbs, roadway, mass);
         continue;
       }
-      if (greensLanes.has(r.id) || mewsLanes.has(r.id) || r.id === madisonId || r.id === wilsonId || r.id === assemblyDrive) continue; // shaped with the sidewalks
+      if (greensLanes.has(r.id) || mewsLanes.has(r.id) || r.id === madisonId || r.id === wilsonId || r.id === assemblyDrive || r.id === garageLane) continue; // shaped with the sidewalks
       if (r.id === courtDrive || r.id === hotelLoop || scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
       if (r.id === starkeRoad || plazaFork.has(r.id) || olneyFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
       // (A driveway or a car park's aisle has no kerb of its own.)
@@ -362,7 +362,7 @@ export class Ground {
   _buildings(shadows, mass) {
     const granby = new Granby(mass);
     const streetBrick = new Parts();
-    const apartmentRoofs = new Parts();
+    const roofDecks = new Parts();
     const towerPanes = new Massing();
     const brambleton = new Brambleton(mass);
     const pick = (list, id) => list[(Math.imul(id, 2654435761) >>> 0) % list.length];
@@ -387,7 +387,7 @@ export class Ground {
         continue;
       }
       const street = addBoush(mass, b, streetBrick, towerPanes) || addMonticello(mass, b, streetBrick, towerPanes) ||
-        addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick, towerPanes, apartmentRoofs) ||
+        addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick, towerPanes, roofDecks) ||
         addGranbyApproach(granby, b) ||
         granbyCorners(granby, b, towerPanes) || southRow(granby, b, towerPanes) ||
         addGranbyRow(granby, b) || addAutoRow(granby, b, towerPanes) ||
@@ -436,11 +436,11 @@ export class Ground {
         addFrontage(mass, b, granby, b.ring.length, 6);
       } else if (b.id === 407402658) {
         addFrontage(mass, b, granby, 25);
-        greenFront(granby, streetBrick, b);
+        greenFront(granby, streetBrick, b, roofDecks);
       } else if (nearby) addFrontage(mass, b, granby);
     }
-    if (!apartmentRoofs.empty) {
-      const decks = apartmentRoofs.mesh(surface.roofDeck(), 'St Pauls apartment roofs');
+    if (!roofDecks.empty) {
+      const decks = roofDecks.mesh(surface.roofDeck(), 'St Pauls and MacArthur roof decks');
       decks.position.y = STREET;
       this.group.add(decks);
     }
