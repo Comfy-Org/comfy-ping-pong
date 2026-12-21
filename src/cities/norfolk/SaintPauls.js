@@ -31,12 +31,19 @@ export function hallApproach(roads, { brick, walks, grass }, asphalt, kerbs, mas
   // Keep a broad landing for the ticket windows and an open route from
   // the doors across the brick apron to the boulevard crossing.
   brick.shape([[123, 32], [134, 32], [151, 58], [173, 87], [165, 92], [124, 92]]);
-  walks.shape([[124, 49.5], [129, 49.5], [138.5, 57], [138.5, 67], [129, 74.5], [124, 74.5]]);
+  walks.shape([[124, 49.5], [127.4, 49.5], ...bend([128.6, 49.5], [130, 49.5], [131.2, 50.6]),
+    ...bend([137, 55.4], [138.5, 56.65], [138.5, 59]), ...bend([138.5, 65], [138.5, 67.35], [137, 68.6]),
+    ...bend([131.2, 73.4], [130, 74.5], [128.6, 74.5]), [124, 74.5]]);
   walks.ribbon([[124, 62], [155.4, 62]], 5.4, false);
   walks.ribbon([[128, 62], [141, 72.8]], 2.55, false);
   grass.shape([[126, 34], [135.7, 34], [139.3, 40], [139.3, 55.2], [130, 48], [126, 48]]);
   grass.shape([[126, 76.1], [130, 76.1], [138.9, 69.1], [138.4, 91.4], [126, 91.4]]);
-  grass.shape([[150, 75.5], [151.5, 75.5], [151.7, 98.6], [150, 98.6]]);
+  // Clear the curved drop-off, with a continuous stone link from
+  // the east doors to the broad sidewalk at the Charlotte crossing.
+  brick.shape([[125, 91], [153, 91], [153, 102.7], [125, 102.7]]);
+  walks.shape([[125.8, 92.97], [137.1, 92.97], [142.3, 91.3], [142.3, 98.2],
+    [137.1, 96.43], [125.8, 96.43]]);
+  grass.shape([[150.7, 77.8], [151.5, 77.8], [151.7, 98.6], [149.3, 98.6], [149.3, 96.1], [150.7, 91]]);
   grass.shape([[156, 75.5], [163.3, 75.5], [170.3, 85.6], [164.5, 90], [156, 90]]);
 
   // A common section at each bend keeps both edges of the bevel closed.
@@ -92,21 +99,31 @@ export function hallApproach(roads, { brick, walks, grass }, asphalt, kerbs, mas
   const half = drive.width / 2;
   for (const side of [-1, 1]) {
     const edge = (t, out) => [centre(t) + side * (half + out), t];
-    curb(edge(77.7, 0.14), edge(99.1, 0.14));
-    // Widen the head below the crossing and round the turn into Charlotte.
-    asphalt.shape([edge(74, -half), edge(74, 0.48), edge(77.7, 0), edge(77.7, -half)]);
-    const turn = Array.from({ length: 9 }, (_, i) => {
-      const t = i / 8;
-      return edge(102 + 2.56 * (2 * t - t * t), 3.16 * t * t);
-    });
-    asphalt.shape([edge(102, -0.35), ...turn, edge(104.56, -0.35)]);
+    // Keep the inner walk straight and ease the opposite gutter
+    // out into a wider waiting bay. Stop the upright kerb on both
+    // sides of the Charlotte walk and continue the flare at grade.
+    const out = side < 0 ? 0.55 : 2.05;
+    const rim = lip => [
+      ...bend(edge(74.52 - lip, -half + 0.44), edge(74.52 - lip, out + lip), edge(78.45, out + lip)),
+      ...bend(edge(89.1, out + lip), edge(91.3, out + lip), edge(93.2, out / 2 + lip)),
+      ...bend(edge(93.2, out / 2 + lip), edge(95.1, lip), edge(97.3, lip)).slice(1),
+      edge(99.5, lip),
+    ];
+    const turn = bend(edge(102.9, 0), edge(104.56, 0), edge(104.56, 3.4));
+    asphalt.shape([edge(74.52, -half), ...rim(0), ...turn, edge(104.56, -half)]);
+    curb(...rim(0.14));
+    kerbs.shape([edge(102.9, -0.15), ...bend(edge(102.9, 0.4), edge(104.16, 0.4), edge(104.16, 3.4)),
+      edge(104.65, 3.4), edge(104.65, -0.15)]);
   }
+  // Join the two swept edges below the footway to Little Hall.
+  curb([centre(74.38) - 0.44, 74.38], [centre(74.38) + 0.44, 74.38]);
+  walks.shape([[140.5, 100.35], [153.9, 99.82], [153.9, 102.67], [140.5, 103.16]]);
   // Follow the north edge of the mapped roadway up to the driveway flare.
   const street = roads.find(r => r.id === 20613338);
   for (let i = 1; i < street.pts.length; i++) {
     const [a, b] = street.pts[i - 1], [c, d] = street.pts[i];
     const edge = px => [px, b + (d - b) * (px - a) / (c - a) - street.width / 2 - 0.14];
-    for (const [lo, hi] of [[52, 67], [80, 139.6]]) {
+    for (const [lo, hi] of [[52, 67], [80, 139.6], [151.7, 173.1]]) {
       const from = Math.max(lo, Math.min(a, c)), to = Math.min(hi, Math.max(a, c));
       if (from < to) curb(edge(from), edge(to));
     }

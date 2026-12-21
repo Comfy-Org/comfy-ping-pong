@@ -569,8 +569,8 @@ function canvasMap(w, h, draw) {
   return map;
 }
 
-// One repeat behind the mullions. Cooler sky at the upper floor,
-// with the shadow of the gallery and the deep concrete overhang.
+// Eight lights per repeat, from the gallery sill up to the soffit.
+// The entrance level uses clear glass below this band.
 let windowMap;
 export function glazing(hall, envMap = null) {
   // Faceted, blue-green plate glass over Scope's two visible concourses.
@@ -581,22 +581,21 @@ export function glazing(hall, envMap = null) {
   if (!windowMap) {
     const map = canvasMap(512, 512, (g, w, h) => {
       const sky = g.createLinearGradient(0, 0, 0, h);
-      for (const [t, color] of [[0, '#233341'], [0.22, '#50718a'], [0.48, '#8bb1bf'], [0.59, '#425967'], [0.62, '#24323e'], [0.9, '#567381'], [1, '#263b47']]) sky.addColorStop(t, color);
+      for (const [t, color] of [[0, '#233341'], [0.14, '#425967'], [0.49, '#8bb1bf'], [0.79, '#50718a'], [1, '#263b47']]) sky.addColorStop(t, color);
       g.fillStyle = sky;
       g.fillRect(0, 0, w, h);
       for (let i = 0; i < 8; i++) {
         g.fillStyle = i % 3 ? '#aacfd51a' : '#11223333';
         g.fillRect(i * 64, 0, 64, h);
       }
-      g.fillStyle = '#26333d';
-      g.fillRect(0, 354, w, 15);
     });
     map.wrapS = THREE.RepeatWrapping;
     windowMap = map;
   }
   const map = windowMap;
   // Behind the Hall glass is a full-height foyer, lit by pendant clusters.
-  return phong({ map, transparent: true, color: '#3a444b', opacity: 0.78, depthWrite: false, specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.1 });
+  return phong({ map, transparent: true, color: '#607582', opacity: 0.67, depthWrite: false,
+    specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.17 });
 }
 
 /** Narrow walnut soffit slats and the matching vestibule lining. */

@@ -86,7 +86,16 @@ export function colonnade({ group, shade, trim, caps, stone }, shadows, { x, z, 
       const u = bearing(i), [px, pz] = at(u, -line);
       shadows.pad(px, floor, pz, 0.66, 0.66, Math.PI / 4, 1.35);
       concrete.add(column.clone(), px, 0, pz, Math.PI / 4);
-      box(trim, u, -line, PIER_H - 0.08, 0.95, 0.12, 0.95);
+      // Tie the diamond heads to the projecting fascia ribs. The
+      // bearing deepens over the shaft and thins at the outer lip.
+      const reach = line + 0.55;
+      const [bx, bz] = at(u, -reach / 2);
+      concrete.add(casting([
+        [PIER_H - 0.34, 0.78, 0.98, 0, reach / 2 - line],
+        [PIER_H - 0.12, 0.82, reach, 0, 0],
+        [PIER_H + 0.04, 0.85, reach, 0, 0],
+      ], 0.036, [0.57, 0.81, 0.92]), bx, 0, bz, turn);
+      box(trim, u, -line, PIER_H - 0.38, 0.86, 0.065, 0.92);
       box(trim, u, 0.23, PIER_H + 0.45, 0.81, 2.12, 0.59);
       box(stone, u, 0.34, PIER_H + 0.5, 0.7, 2.02, 0.57);
       box(trim, u, 0.39, ROOF - 0.05, 0.16, 0.33, 0.17);
