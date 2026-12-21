@@ -17,12 +17,13 @@ export class AvenueSlabs extends Flat {
     // Both sides of a bend cut their last slab on the same bisector.
     // An unmatched end gets a transverse return into the corner paving.
     const matches = ([x, z], [u, v]) => Math.hypot(u - x, v - z) < 0.001;
-    for (const { at, half, length, turn } of runs) {
+    for (const { at, half, length, turn, endCut } of runs) {
       const first = at(0, 0), last = at(length, 0);
       const prev = runs.find(r => matches(first, r.at(r.length, 0)));
       const next = runs.find(r => matches(last, r.at(0, 0)));
       const cutA = prev ? Math.tan((turn - prev.turn) / 2) : 0;
-      const cutB = next ? Math.tan((turn - next.turn) / 2) : 0;
+      // A pair of crossing ramps can also meet end to end.
+      const cutB = endCut ?? (next ? Math.tan((turn - next.turn) / 2) : 0);
       const n = bayCount(length), step = length / n;
       const inner = half * (1 - 2 * BORDER);
       const point = (t, offset, u, v, tone = 1, y = 0) => {
@@ -48,7 +49,7 @@ export class AvenueSlabs extends Flat {
           band(start, start + 0.22);
           start += 0.22;
         }
-        if (i === n - 1 && !next) {
+        if (i === n - 1 && !next && endCut === undefined) {
           band(end - 0.22, end);
           end -= 0.22;
         }
