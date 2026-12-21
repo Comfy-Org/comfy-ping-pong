@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { olneyStudios, wilsonTheatre } from './Wilson.js';
+import { museumApartments, renova } from './Magazine.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickBlock, face, shopWindows, windowBay } from './StreetFront.js';
 
@@ -176,8 +178,12 @@ function workshops({ mass, brick }, { ring, top }) {
   }
 }
 
-export function addAutoRow(granby, b) {
+export function addAutoRow(granby, b, glass) {
   switch (b.id) {
+    case 407403095: olneyStudios(granby, b, glass); break;
+    case 407402858: wilsonTheatre(granby, b, glass); break;
+    case 1033459414: museumApartments(granby, b, glass); break;
+    case 407402956: renova(granby, b, glass); break;
     case 407402600: showroom(granby, b); break;
     case 407402594: serviceStation(granby, b); break;
     case 407401826: workshops(granby, b); break;

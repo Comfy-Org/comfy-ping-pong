@@ -1,3 +1,4 @@
+import { edgeFrame } from './landmarks/Frontage.js';
 import { curb } from './PlazaApproach.js';
 import { FRONTAGE } from './materials.js';
 
@@ -200,6 +201,64 @@ function artsWalks(roads, { brick }, kerbs, asphalt, edge) {
   }
 }
 
+export const wilsonId = 20606555;
+
+// Measure west along Wilson from the Granby walk. The south walk is
+// only 3.4 m off the centre line. Give the carriageway more space on
+// the theatre side until it opens out again at the west bend.
+export function wilsonStreet({ pts }, { brick, white, walks, grass }, kerbs, asphalt, mass) {
+  const { point: p } = edgeFrame(pts[1], pts[3]);
+  const north = [p(-7.7, -3.75), p(86, -3.75), p(132, -4.72),
+    ...curve(p(136, -4.61), p(147.2, -3.5), p(147.2, 8)), p(147.56, 43),
+    ...curve(p(147.56, 44), p(147.56, 46.6), p(151, 46.55))];
+  const south = [p(-7.7, 3.75), p(2, 2.05), p(96.5, 1.87), p(107, 2.9),
+    ...curve(p(132, 2.25), p(140.3, 2.1), p(140.3, 8)), p(140.3, 43),
+    ...curve(p(140.3, 44), p(140.3, 46.6), p(137, 46.48))];
+  asphalt.shape([...north, ...south.slice().reverse()]);
+  kerbs.ribbon(north, 0.64, false);
+  kerbs.ribbon(south, 0.64, false);
+  // Leave the alley mouths, parking drives and the Olney crossing flush.
+  for (const [a, b] of [[5, 25], [31, 81]]) curb([p(a, -3.75), p(b, -3.75)], kerbs, mass);
+  for (const [a, b] of [[6, 41], [53, 58], [67, 96]]) {
+    const at = t => p(t, 2.05 - 0.18 * (t - 2) / 94.5);
+    curb([at(a), at(b)], kerbs, mass);
+  }
+  curb([p(147.27, 14), p(147.49, 36)], kerbs, mass);
+  curb([p(140.3, 11), p(140.3, 36)], kerbs, mass);
+  brick.shape([p(31, -7), p(82, -7), p(82, -3.4), p(31, -3.4)]);
+  brick.shape([p(65, 1.6), p(96, 1.6), p(96, 6), p(65, 6)]);
+  // The two service lanes approach opposite sides. Round the corners
+  // below the through walks and carry the paving to the glass lobby.
+  for (const [x, y, side, half] of [[47, 2, 1, 3.75], [62.5, 1.94, 1, 2.3],
+    [85.7, -3.75, -1, 2.3], [62, 46.1, -1, 2.3]]) {
+    for (const dir of [-1, 1]) {
+      const at = (u, v) => p(x + (half + u) * dir, y + v * side);
+      const arc = curve(at(2.2, 0), at(0, 0), at(0, 2.2));
+      asphalt.shape([at(-0.6, -0.5), ...arc]);
+      kerbs.ribbon(arc, 0.6, false);
+    }
+  }
+  brick.shape([p(64, 5), p(72, 5), p(72, 38), p(96, 38), p(96, 46.5), p(64, 46.5)]);
+  walks.shape([p(64.7, 30.8), p(71, 30.8), p(71, 41.5), p(64.7, 41.5)]);
+  asphalt.shape([p(63, 7.4), p(69.3, 7.4), p(69.1, 29.5), p(63, 29.5)]);
+  for (let i = 0; i <= 8; i++) {
+    const z = 7.8 + i * 2.65;
+    white.ribbon([p(64.52, z), p(69.01, z)], 0.095, false);
+  }
+  curb([p(69.3, 7.4), p(69.1, 29.5)], kerbs, mass);
+  curb([p(66, 46.08), p(99, 45.98), p(134, 46.42)], kerbs, mass);
+  // Keep the open lot west of the studios clear. Extend the missing
+  // sidewalk along the lawn to meet the Olney crossing at the bend.
+  walks.ribbon([p(96.4, 3.4), p(108, 4.6), ...curve(p(132, 3.94), p(138.6, 3.9), p(138.6, 9)),
+    p(138.6, 40.7)], 2.4);
+  grass.shape([p(97.2, 4.85), p(108, 5.8), ...curve(p(132, 5.14), p(137.4, 5.1), p(137.4, 9)),
+    p(137.4, 39.26), p(97.2, 39.55)]);
+  grass.shape([p(97.2, 42.26), p(138, 41.82), p(138, 45.92), p(97.2, 45.66)]);
+  // Tie the outside of the bend into the two existing sidewalk legs.
+  brick.shape([p(88, -6.9), p(141, -7.4), p(150.2, 1.7), p(151.2, 46.7),
+    p(146, 46.7), p(146, 0), p(88, -2.2)]);
+}
+
 export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
   campusWalk(avenues);
   madisonMews(roads.find(r => r.id === madisonId), avenues, kerbs, asphalt, mass);
@@ -217,6 +276,7 @@ export function granbyStreet(roads, avenues, kerbs, asphalt, mass) {
     mass.block(strip(d + Math.min(0, side * 0.31), d + Math.max(0, side * 0.31)),
       { top: 0.108, tone: FRONTAGE.cornice, roof: FRONTAGE.lintel, edges: false });
   }
+  wilsonStreet(roads.find(r => r.id === wilsonId), avenues, kerbs, asphalt, mass);
   artsWalks(roads, avenues, kerbs, asphalt, edge);
   const granby = roads.find(r => r.id === 1217201552);
   // Four service drives interrupt the theatre block. Follow the mapped
