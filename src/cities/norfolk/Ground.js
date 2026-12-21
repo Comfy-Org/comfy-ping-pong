@@ -6,7 +6,7 @@ import { BEARING, WALK, toward } from './frame.js';
 import { plan, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 import { boulevardIslands, hallApproach, rotundaApproach } from './SaintPauls.js';
 import { paveApproach } from './Median.js';
-import { brambletonStreet, scopeDrives } from './BrambletonStreet.js';
+import { brambletonStreet, scopeDrives, stationDrive } from './BrambletonStreet.js';
 import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { bankStreet } from './BankStreet.js';
 import { granbyStreet, hotelLaneId } from './GranbyStreet.js';
@@ -289,7 +289,7 @@ export class Ground {
     const kerbs = new Flat();
     const roadway = new Flat();
     for (const r of plan.roads) {
-      if (scopeDrives.has(r.id) || r.id === hotelLaneId) continue; // laid with their sidewalks
+      if (scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId) continue; // laid with their sidewalks
       if (r.id === starkeRoad || plazaFork.has(r.id) || olneyFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
       // (A driveway or a car park's aisle has no kerb of its own.)
       if (r.kind !== 'service') kerbs.ribbon(r.pts, r.width + 0.56);
@@ -373,7 +373,7 @@ export class Ground {
           if (length > 4) shadows.pad((x + u) / 2, STREET, (z + v) / 2, length, 0.16, Math.atan2(z - v, u - x), 2.5);
         }
       }
-      if (street || brambleton.add(b) || addSkyline(mass, b, towerPanes, streetBrick, shadows, granby.formwork)) continue;
+      if (street || brambleton.add(b, granby) || addSkyline(mass, b, towerPanes, streetBrick, shadows, granby.formwork)) continue;
       const tones = b.use === 'parking' ? T.parking : ['school', 'university', 'church', 'fire_station'].includes(b.kind) || b.use === 'post_office' ? T.civic : (T[b.kind] ?? T.plain);
       // (A roof with nothing under it, a canopy, is its slab alone.)
       const base = b.kind === 'roof' ? Math.max(b.base, b.top - 0.6) : b.base;

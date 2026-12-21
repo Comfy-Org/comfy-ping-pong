@@ -1,4 +1,6 @@
 import { FRONTAGE, hedge, planting } from './materials.js';
+import { curb } from './PlazaApproach.js';
+import { edgeFrame } from './landmarks/Frontage.js';
 import { medianIsland } from './Median.js';
 
 // The westbound roadway gains two approach lanes at St Paul's. Its
@@ -67,6 +69,64 @@ function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
   ];
   kerbs.shape(apron(0));
   walks.shape(apron(0.22));
+}
+
+// At the terminal the short drive from Brambleton turns back towards
+// Granby. Round the centreline and both gutters together. Stop the raised
+// edges short of the sidewalk nodes at either end of the turn.
+export const stationDrive = 757256180;
+
+export function terminalCourt(roads, { walks, brick, yellow }, kerbs, asphalt, mass) {
+  const { pts, width } = roads.find(r => r.id === stationDrive);
+  const [mouth, walk, corner, west, end] = pts;
+  const inward = edgeFrame(walk, corner);
+  const outward = edgeFrame(corner, west);
+  // Sample the quadratic once. Its derivative gives the normal for
+  // both edges, keeping the drive a constant width around the turn.
+  const a = inward.point(inward.length - 7), b = outward.point(7);
+  const bend = Array.from({ length: 13 }, (_, i) => {
+    const t = i / 12;
+    const left = a.map((x, j) => x + (corner[j] - x) * t);
+    const right = b.map((x, j) => corner[j] + (x - corner[j]) * t);
+    const tangent = edgeFrame(left, right);
+    return d => tangent.point(t * tangent.length, d);
+  });
+  const edge = (d, gap) => [inward.point(gap, d), ...bend.map(at => at(d)), outward.point(outward.length - gap, d)];
+  const half = width / 2;
+  asphalt.ribbon([mouth, walk], width, false);
+  asphalt.disc(...walk, half);
+  asphalt.ribbon([west, end], width, false);
+  asphalt.disc(...west, half);
+  asphalt.shape([...edge(half, 0), ...edge(-half, 0).reverse()]);
+  for (const sign of [-1, 1]) curb(edge(sign * (half + 0.16), 2.3), kerbs, mass);
+
+  // Flared concrete throat and the walk along the terminal's west wall.
+  const at = inward.point;
+  walks.shape([at(-3.42, -4.1), at(-3.42, 4.1), at(2.3, half), at(2.3, -half)]);
+  brick.shape([at(0, -half), at(0, -10), at(29, -11), at(29, -half), at(21, 1)]);
+  walks.shape([at(0, -6.5), at(0, -10), at(29, -11), at(29, -7)]);
+
+  // A broad paved boarding apron tapers into the through drive. The
+  // eastern end meets Monticello at a much shallower angle than the bays.
+  const drive = roads.find(r => r.id === 757256181);
+  const [, start, turn, east] = drive.pts;
+  const lane = edgeFrame(start, turn), p = lane.point;
+  const lip = drive.width / 2;
+  const platform = [p(16, -6.8), p(lane.length - 10, -5.6)];
+  asphalt.shape([p(5, -lip), ...platform, p(lane.length, -lip), turn, start]);
+  curb(platform, kerbs, mass);
+  walks.shape([...platform, p(lane.length - 10, -11), p(16, -12)]);
+  for (let i = 0; i < 7; i++) {
+    const t = 18 + i * 7.55;
+    yellow.ribbon([p(t, -6.48 + i * 0.15), p(t - 2.85, -1.2)], 0.12, false);
+  }
+  curb([p(8, lip + 0.16), p(lane.length - 4, lip + 0.16)], kerbs, mass);
+  const entry = edgeFrame(east, turn).point;
+  walks.shape([entry(-2.8, -4.3), entry(-2.8, 4.3), entry(3.2, lip), entry(3.2, -lip)]);
+  curb([[-112.18, -152.9], [-112.66, -127.55]], kerbs, mass);
+  brick.shape([[-112.05, -153], [-112.91, -121], [-119, -120], [-119, -153]]);
+  walks.shape([[-114.32, -146.5], [-114.8, -136.7], [-118.8, -136.7], [-118.6, -146.5]]);
+  walks.shape([[-135, -114.4], [-145.8, -111.4], [-146.6, -115.7], [-135.6, -118.7]]);
 }
 
 // Twin drives opposite the north forks of Scope. Each way has a
@@ -270,6 +330,7 @@ function medianBeds(mass, left, right) {
 export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
   const { grass, walks, brick } = avenues;
   scopeCorner(roads, avenues, kerbs, asphalt, mass);
+  terminalCourt(roads, avenues, kerbs, asphalt, mass);
   hotelDrives(roads, avenues, kerbs, asphalt, mass);
   for (const road of roads) {
     if (road.id === 407836648) schoolDrive(road, avenues, kerbs, asphalt, mass);

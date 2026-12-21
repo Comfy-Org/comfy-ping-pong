@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { FRONTAGE, granite, satinMetal, granbyBrick } from '../materials.js';
+import { FRONTAGE, granbyBrick } from '../materials.js';
 import { edge, edgeFrame } from './Frontage.js';
+import { busTerminal } from './BusTerminal.js';
 import { youngSchool } from './YoungSchool.js';
 import { pilotPlace, pilotAnnex } from './PilotPlace.js';
 import { Parts, brickPanel } from './parts.js';
@@ -199,90 +200,6 @@ function hotel(mass, { ring, top }) {
   around(mass, house, ({ w, band }) => band(0, w, top - 2.36, top - 2.19, 0.17, cornice, -0.24));
   screen([[-67, -269], [-60, -268], [-61, -261], [-68, -262]], eaves, eaves + 1.36);
   screen([[-26, -277], [-19, -282], [-13, -274], [-20, -269]], eaves, eaves + 1.62);
-}
-
-// Streamlined station at Monticello. The long wing faces Brambleton.
-// Ease the three short corner facets into a continuous curved window band.
-function terminal(mass, ring, metal, dark, brickwork) {
-  const curve = [];
-  for (let j = 0; j <= 12; j++) {
-    const t = j / 12;
-    const a = mix(ring[5], ring[6], t), b = mix(ring[6], ring[7], t), c = mix(ring[7], ring[8], t);
-    curve.push(mix(mix(a, b, t), mix(b, c, t), t));
-  }
-  const plan = [...ring.slice(0, 5), ...curve];
-  const [a, b] = [mix(ring[4], ring[5], 0.56), mix(ring[8], ring[0], 0.16)];
-  const corner = [a, ...curve, b];
-  const buff = masonry[3], base = masonry[2];
-  mass.block(plan, { top: 8.35, tone: buff, roof: roofs[1] });
-  mass.block(corner, { base: 8.35, top: 10.15, tone: buff, roof: roofs[0] });
-  around(mass, plan, ({ band, w, put }) => {
-    put(brickwork, brickPanel(w, 8.35, buff), w / 2, 4.175, 0.02);
-    band(0, w, 0, 0.93, 0.1, base);
-    band(0, w, 8.24, 8.47, 0.11, cornice, -0.19);
-    for (const h of [0.64, 0.84, 3.94, 4.14, 7.91]) band(0, w, h, h + 0.048, 0.124, h < 1 ? cornice : lintel);
-  });
-  around(mass, corner, ({ band, w, put }) => {
-    put(brickwork, brickPanel(w, 1.8, buff), w / 2, 9.25, 0.02);
-    band(0, w, 10.04, 10.31, 0.18, lintel, -0.2);
-  });
-
-  const ribbon = ({ w, band, panel }, bottom, top, panes) => {
-    panel(0, w, bottom, top, lancet, 0.11, sky);
-    band(0, w, bottom - 0.12, bottom, 0.17, lintel);
-    band(0, w, top, top + 0.11, 0.17, lintel);
-    for (let j = 0; j < panes; j++) {
-      const x = j * w / panes;
-      panel(x, x + 0.058, bottom, top, lintel, 0.15);
-    }
-    for (let k = 1; k < 3; k++) {
-      const y = bottom + k * (top - bottom) / 3;
-      panel(0, w, y, y + 0.046, cornice, 0.16);
-    }
-  };
-  for (let i = 1; i < corner.length; i++) {
-    const f = wall(mass, corner[i - 1], corner[i]);
-    const n = Math.ceil(f.w / 1.35);
-    ribbon(f, 1.07, 3.67, n);
-    ribbon(f, 6.33, 7.46, n);
-  }
-  const front = wall(mass, ring[4], a);
-  entry(front, front.w / 2, 8.9);
-  front.put(dark, new THREE.CircleGeometry(1.03, 36), front.w / 2, 5.84, 0.07);
-  front.put(metal, new THREE.TorusGeometry(1.04, 0.105, 6, 36), front.w / 2, 5.84, 0.13);
-  front.band(front.w / 2 - 0.04, front.w / 2 + 0.04, 4.84, 6.84, 0.15, cornice);
-  front.band(front.w / 2 - 1, front.w / 2 + 1, 5.8, 5.88, 0.15, cornice);
-
-  const side = wall(mass, b, ring[0]);
-  // The stepped vertical fin has an inset metal spine and a projecting cap.
-  for (let k = 0; k < 3; k++) {
-    side.band(0.24 * k, 1.48 - 0.24 * k, 3.7 + k * 0.04, 13.8 + k * 0.39, 1.55 - k * 0.22, k === 1 ? base : buff, -0.7);
-  }
-  side.band(0.58, 0.87, 4, 14.57, 1.59, slate, 0.18);
-  side.band(0, 1.52, 14.57, 14.82, 1.63, cornice, -0.74);
-  for (const f of [side, wall(mass, ring[0], ring[1]), wall(mass, ring[3], ring[4])]) {
-    const n = Math.floor((f.w - 2) / 5.25), pitch = (f.w - 2) / n;
-    for (let j = 0; j < n; j++) {
-      const t = 1.47 + pitch * (j + 0.5);
-      const span = pitch * 0.41;
-      ribbon(wall(mass, f.point(t - span), f.point(t + span)), 1.07, 3.48, 4);
-      f.panel(t - 1, t + 1, 5.24, 6.98, recess, 0.065, sky);
-      f.band(t - 1.15, t + 1.15, 5.12, 5.24, 0.22, lintel);
-      f.panel(t - 0.04, t + 0.04, 5.24, 6.98, buff, 0.1);
-    }
-    f.band(0, f.w, 3.74, 3.93, 0.38, base);
-    f.band(0, f.w, 3.6, 3.74, 0.41, lintel);
-  }
-  // A low monitor and ventilator above the waiting room.
-  const at = side.point;
-  const rect = (l, r, near, far) => [at(l, near), at(r, near), at(r, far), at(l, far)];
-  mass.block(rect(5, 30, -6, -13), { base: 8.35, top: 9.64, tone: windows[2] });
-  mass.block(rect(4.6, 30.4, -5.6, -13.4), { base: 9.64, top: 9.9, tone: cornice, soffit: true });
-  mass.block(rect(32, 35, -8, -10), { base: 8.35, top: 10.3, tone: base });
-  const depot = wall(mass, ring[1], ring[2]);
-  depot.band(0, depot.w, 4.24, 4.63, 2.9, slate);
-  ribbon(depot, 0.98, 3.82, 38);
-  ribbon(depot, 6.2, 7.24, 38);
 }
 
 // Long, shallow residential rows east of St. Paul's. Follow each mapped
@@ -490,18 +407,16 @@ function queenStreet(mass, ring) {
 }
 
 export class Brambleton {
-  metal = new Parts();
-  dark = new Parts();
   brickwork = new Parts();
 
   constructor(mass) {
     this.mass = mass;
   }
 
-  add(b) {
+  add(b, shops) {
     if (b.id === 407402442) hotel(this.mass, b);
     else if (b.id === 407246844) youngSchool(this.mass, this.brickwork, b);
-    else if (b.id === 407402449) terminal(this.mass, b.ring, this.metal, this.dark, this.brickwork);
+    else if (b.id === 407402449) busTerminal(shops, b.ring);
     else if (b.id === 407403104) pilotPlace(this.mass, this.brickwork, b);
     else if (b.id === 407402895) pilotAnnex(this.mass, this.brickwork, b);
     else if (b.id === 407247220) queenStreet(this.mass, b.ring);
@@ -514,8 +429,7 @@ export class Brambleton {
     const group = new THREE.Group();
     group.name = 'Brambleton Avenue';
     group.position.y = y;
-    group.add(this.metal.mesh(satinMetal(), 'Terminal oculus rim'), this.dark.mesh(granite(), 'Terminal oculus'),
-      this.brickwork.mesh(granbyBrick(), 'Brambleton masonry'));
+    group.add(this.brickwork.mesh(granbyBrick(), 'Brambleton masonry'));
     return group;
   }
 }
