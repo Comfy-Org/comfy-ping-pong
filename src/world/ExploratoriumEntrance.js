@@ -86,6 +86,10 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
   const point = (u,y,d) => face.point(u,y,d);
   const paving=plazaPaving(face);
   ground.floor(paving,apron.map(pierPoint),sill);
+  // Bridge the narrow seams between the walk outline and the wall bases
+  // without changing the registered walking surface or collision bounds.
+  batch.floor(paving,[apron[2],[-564.21,15.49],[-556.42,front],apron[3]].map(pierPoint),sill);
+  batch.floor(paving,[[-573.45,front],[-572.44,front],[-572.44,46.1],[-573.20,46.1]].map(pierPoint),.053);
   // Carry the same dressed surface across the plaza, inside the existing wharf edge.
   ground.floor(paving,[[-593,7],[-566.0,7],[-565.8,15.3],[-575.2,15.3],
     [-575.2,36.4],[-579.0,45],[-586.0,45],[-593.1,22]].map(pierPoint),sill-.001);
@@ -123,7 +127,8 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
   // A full-depth jamb on each side of the sheltered landing, with folded panel
   // returns and a stagger-free grid of square-edged rainscreen sheets on the face.
   const clad = (lo,hi,bottom,top,columns,rows) => {
-    face.box(joint,lo,hi,bottom,top,-recess-.15,-.018);
+    // Inset the backing so it cannot flicker through the lagoon return.
+    face.box(joint,lo===0 ? .045 : lo,hi,bottom,top,-recess-.15,-.018);
     for (let i=0;i<columns;i++) for (let j=0;j<rows;j++) {
       const x=lo+(hi-lo)*i/columns, y=bottom+(top-bottom)*j/rows;
       const finish=aluminum[(i*3+j*2+Math.round(lo))%aluminum.length];
@@ -133,10 +138,9 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
   clad(0,a,sill,lintel,4,4);
   clad(b,width,sill,lintel,3,4);
   clad(0,width,lintel,height,18,2);
-  // Continue the shell where it meets the old shed on the right and the bay walk on the left.
-  face.box(aluminum[1],0,.12,sill,height,-4.3,-recess);
+  // Short return against the angled wall of the shed.
   face.box(aluminum[1],width-.10,width,sill,height,-3.2,-recess);
-  face.box(aluminum[1],0,width,height-.12,height,-4.3,-recess);
+
   const doorPlane = -recess;
   const doorTop = 2.68;
   const glass=reflections.clearGlass('plaza',{color:'#536679',opacity:.34,reflectivity:.82});
@@ -219,13 +223,7 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
     const sign=facadeLettering(parent,face,letters,logoX,y,.04,extent,.67,'#f2f2ea','Arial, sans-serif');
     sign.rotateZ(Math.PI/2);
   }
-  // Cantilever over the side walk. Its ties slope up to the wall behind the parapet.
-  const projection=5.9,canopyHeight=6.32;
-  face.box(m.trim,-projection,.04,canopyHeight,canopyHeight+.20,-16.0,-.25);
-  for(let d=-.37;d> -16;d-=2.5){
-    face.box(m.shadow,-projection+.08,0,canopyHeight-.065,canopyHeight,-.05+d,.05+d);
-    if(d> -1 || d< -14)beam(batch,m.trim,point(-projection+.25,canopyHeight+.17,d),point(.01,8.63,d),.072);
-  }
+  entranceRoof(batch,face,m,aluminum,farGlass);
   // Flush bronze cover to the right of the doors. Emboss the concentric ribs in
   // the albedo because their few millimetres of relief disappear at plaza scale.
   const coverCanvas=document.createElement('canvas');coverCanvas.width=coverCanvas.height=256;
@@ -256,4 +254,131 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
     }
     for(const dx of [-.17,.17])face.box(m.trim,-1.30+dx,-1.26+dx,sill,.17,d-.024,d+.024);
   }
+}
+
+// The portal turns the corner above the lagoon walk. The entrance photo
+// gives the front projection and fascia. The return to the first gallery
+// bay is estimated from the Pier 17 aerial and the existing shed outline.
+function entranceRoof(batch, face, m, aluminum, glazing) {
+  const step=4.30, end=46-front, shed=-564.17-left;
+  const cap=7.93, inset=.38;
+  const point=(x,d,y)=>face.point(x,y,-d);
+  const metal=m.trim.clone();
+  metal.color.set('#c4bba9');
+  metal.emissive.set('#6e6455');
+  metal.emissiveIntensity=.32;
+  const lining=m.sash.clone();
+  lining.color.set('#514f49');
+  const roof=m.roof.clone();
+  roof.map=new THREE.TextureLoader().load(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href);
+  roof.map.wrapS=roof.map.wrapT=THREE.RepeatWrapping;
+  roof.map.colorSpace=THREE.SRGBColorSpace;
+  roof.map.rotation=-Math.atan2(face.tz,face.tx);
+  roof.map.repeat.set(.24,.24);
+  roof.userData.groundTiling=true;
+
+  // A folded metal parapet around the recessed roof, with a lower deck
+  // over the vestibule. Keep the cap below the adjacent solar array.
+  face.box(roof,.075,width-.075,height-.28,height-.15,-step+.08,-.08);
+  face.box(m.iron,0,width,height-.045,height,-step,-step+.10);
+  face.box(m.iron,0,width,height-.045,height+.018,-.10,.016);
+  for(const x of [0,width-.09])face.box(m.iron,x,x+.09,height-.16,height,-step,-.10);
+  face.box(m.sash,.02,width-.02,cap-.29,height-.05,-step,-step+.10);
+  face.box(roof,inset,shed+.11,cap-.22,cap-.08,-end,-step+.04);
+  face.box(m.iron,inset,shed+.09,cap-.10,cap,-end,-end+.09);
+  face.box(m.iron,inset,inset+.10,cap-.10,cap,-end,-step);
+  face.box(m.iron,shed-.03,shed+.09,cap-.10,cap,-end,-step);
+  // Close the space above the inner ceiling where the old shed begins.
+  face.box(m.shadow,shed,width,6.26,7.46,-end,-step+.02);
+
+  // Return the aluminium skin around the lobby instead of exposing the
+  // back of the interior partitions to the lagoon. Remap the vertical
+  // wash along the return, keeping the existing front's material palette.
+  const original=aluminum[0].map;
+  // Ambient shade under the projecting roof. Keep the reflection from
+  // the plaza and the brighter metal above the tie anchors.
+  const canvas=document.createElement('canvas');
+  canvas.width=original.image.width;canvas.height=original.image.height;
+  const ctx=canvas.getContext('2d');
+  ctx.drawImage(original.image,0,0);
+  const falloff=ctx.createLinearGradient(0,0,0,canvas.height);
+  falloff.addColorStop(0,'#20273500');
+  falloff.addColorStop(.28,'#20273500');
+  falloff.addColorStop(.37,'#1d202ca8');
+  falloff.addColorStop(.77,'#29273024');
+  falloff.addColorStop(1,'#17192699');
+  ctx.fillStyle=falloff;ctx.fillRect(0,0,canvas.width,canvas.height);
+  const wash=new THREE.CanvasTexture(canvas);
+  wash.colorSpace=THREE.SRGBColorSpace;
+  wash.repeat.copy(original.repeat);
+  wash.offset.x=(-face.tz*face.origin[0]+face.tx*face.origin[1])/width;
+  const side=aluminum.slice(0,3).map(mat=>{
+    const panel=mat.clone();
+    panel.map=wash;
+    panel.userData.wallBasis=[face.tz,-face.tx];
+    return panel;
+  });
+  function skin(x,a,b,lo,hi,cols,rows) {
+    face.box(m.sash,x+.018,x+.14,lo,hi,-b,-a);
+    const dx=(b-a)/cols,dy=(hi-lo)/rows;
+    for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
+      const y=lo+dy*j, d=a+dx*i;
+      batch.quad(side[(i+j*2)%3],point(x,d+.012,y+.012),point(x,d+.012,y+dy-.012),
+        point(x,d+dx-.012,y+dy-.012),point(x,d+dx-.012,y+.012));
+    }
+  }
+  skin(0,0,step,sill,lintel,4,4);
+  skin(0,0,step,lintel,height-.045,4,2);
+  face.box(m.iron,.14,inset+.15,sill,cap-.05,-step,-step+.10);
+  face.box(m.iron,-.012,.14,sill,height-.045,-step-.018,-step+.032);
+  face.box(m.iron,-.012,.055,sill,height-.045,-.052,.012);
+  skin(inset,step,end,sill,5.56,6,4);
+  skin(inset,step,end,6.99,cap-.10,6,1);
+  face.box(m.sash,inset+.18,inset+.23,5.55,7,-end,-step);
+  batch.quad(glazing,point(inset+.15,step,5.56),point(inset+.15,step,6.99),
+    point(inset+.15,end,6.99),point(inset+.15,end,5.56));
+  for(let i=0;i<=6;i++){
+    const d=step+i*(end-step)/6;
+    face.box(m.iron,inset,inset+.19,5.56,6.99,-d-.032,-d+.032);
+  }
+  for(const y of [5.56,6.93])face.box(m.iron,inset-.03,inset+.19,y,y+.06,-end,-step);
+  face.box(m.sash,inset+.07,shed,sill,cap-.09,-end+.02,-end+.13);
+  face.box(m.iron,inset-.04,inset+.10,sill,cap-.09,-end-.045,-end+.09);
+  face.box(m.iron,inset-.02,shed,sill,.24,-end-.038,-end+.05);
+  face.box(m.iron,inset-.02,inset+.07,sill,.24,-end,-step);
+  for(let i=0;i<8;i++){
+    const x=inset+i*(shed-inset)/8;
+    for(let j=0;j<5;j++)face.panel(aluminum[(i+j)%aluminum.length],x+.012,x+(shed-inset)/8-.012,
+      sill+j*1.56+.01,sill+(j+1)*1.56-.014,-end);
+  }
+
+  // A broad suspended apron pitches down to the gallery roof. The last
+  // section turns in plan to meet its outer stringer at the first frame.
+  const start=.25, projection=5.9;
+  const top=d=>6.67-(d-start)*1.065/(end+1.35-start);
+  const p=(x,d,h)=>point(x,d,top(d)+h);
+  const edge=shed-5.20;
+  const outline=[[-projection,start],[0,start],[0,step],[inset,step],
+    [inset,end],[edge,end],[edge,end+1.35],[-projection,end-1.35]];
+  const ring=outline.map(([x,d])=>pierPoint([left+x,front+d]));
+  for(const [material,h] of [[roof,0],[metal,-.21]])
+    batch.floor(material,ring,(x,z)=>top(pierCoordinates(x,z)[1]-front)+h);
+  for(let i=0;i<outline.length;i++){
+    const a=outline[i],b=outline[(i+1)%outline.length];
+    batch.quad(lining,p(...a,0),p(...b,0),p(...b,-.21),p(...a,-.21));
+    for(const h of [0,-.23])beam(batch,metal,p(...a,h),p(...b,h),.055);
+  }
+  face.box(m.trim,-projection,.02,6.63,6.79,-start-.16,-start+.02);
+  for(let i=0;i<=8;i++){
+    const d=start+.08+i*(end-1.51-start)/8;
+    const root=d<step?0:inset;
+    face.box(m.shadow,-projection+.06,root,top(d)-.32,top(d)-.20,-d-.038,-d+.038);
+    if(i%4===0){
+      const y=d<step?8.46:7.59;
+      face.box(m.iron,root-.09,root+.07,y-.13,y+.13,-d-.10,-d+.10);
+      beam(batch,metal,p(-projection+.89,d,0),point(root-.04,d,y),.064);
+    }
+  }
+  for(const x of [-4.52,-3.05,-1.58])
+    beam(batch,metal,p(x,start,-.29),p(x,end-1.35,-.29),.049);
 }

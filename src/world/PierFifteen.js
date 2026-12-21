@@ -577,6 +577,53 @@ function boardingIsland(batch,ground,wall,concrete,m){
   }
 }
 
+// In the aligned aerial the bike lane hugs the Green Street ramp before
+// bending around the two loading islands. Keep each stripe on the same
+// section as the green pavement. The taper lengths are photo estimates.
+function greenStreetLanes(batch,wall,m,roads,paving,track){
+  const green=roads.clone();
+  green.color.set('#97e6c2').multiplyScalar(1.55);
+  green.emissive.set('#244538');
+  const path=[-559.83,-534,...Array.from({length:10},(_,i)=>-534+(i+1)*1.35),-466];
+  const band=(u,offset)=>{
+    const shift=THREE.MathUtils.smoothstep(u,-534,-520.5);
+    return xy([u,curb(u)-1.19-1.67*shift-offset]);
+  };
+  const lateral=(u,d,y)=>{const [x,z]=band(u,d);return [x,y,z];};
+  for(let i=1;i<path.length;i++){
+    const a=path[i-1],b=path[i];
+    for(const [mat,lo,hi,h] of [[green,-.76,.76,-.074],[m.white,-.84,-.76,-.068],[m.white,.76,.84,-.068]])
+      batch.quad(mat,lateral(a,lo,h),lateral(b,lo,h),lateral(b,hi,h),lateral(a,hi,h));
+  }
+  const stripe=(a,b,width)=>batch.strip(m.white,[xy(a),xy(b)],width,-.068);
+  stripe([-559.68,curb(-559.68)-2.03],[-559.68,curb(-559.68)-12.05],.29);
+  for(let u=-555;u<-467;u+=12){
+    const line=x=>[x,curb(x)-6.04-1.41*THREE.MathUtils.smoothstep(x,-534,-520.5)];
+    stripe(line(u),line(u+3),.12);
+  }
+
+  // Follow the surveyed bay-side rail. The narrow splitter flares into
+  // the palm median and leaves the entire pedestrian crossing at grade.
+  const [a,b]=track;
+  const axis=u=>a[1]+(b[1]-a[1])*(u-a[0])/(b[0]-a[0]);
+  const rim=[[-555.7,1.88],[-555.53,1.60],[-555.15,1.51],[-516,1.51],
+    [-516,3.50],[-521,3.46],[-525,3.19],[-530,2.68],[-534,2.55],
+    [-555.15,2.55],[-555.53,2.44],[-555.7,2.19]];
+  const outline=rim.map(([u,d])=>xy([u,axis(u)+d]));
+  // One perimeter eliminates a pair of overlapping end faces at the join.
+  outline.splice(4,0,xy([-466,-15.77]),xy([-466,-13.73]));
+  batch.floor(paving,outline,.085);
+  for(let i=0;i<outline.length;i++){
+    const w=wall(outline[i],outline[(i+1)%outline.length]);
+    w.panel(m.reveal,0,w.length,-.09,.048);
+    w.panel(m.trim,0,w.length,.048,.085);
+  }
+  for(let i=4;i<9;i++){
+    const line=([u,d])=>[u,axis(u)+d+.23];
+    stripe(line(rim[i]),line(rim[i+1]),.13);
+  }
+}
+
 export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,paving,buildings,project,waterTime){
   const mats={stucco:'#c6c6c8',trim:'#deddd8',reveal:'#88898c',shadow:'#74767a',iron:'#4b646b',sash:'#323e42',roof:'#9b9b96',
     banner:'#222833',lamp:'#e4e4d8',white:'#dedfd7',green:'#518c78',shed:'#adae9f',industrial:'#73817d',glassPaver:'#8eaa98',joint:'#93928a',navy:'#454e68',red:'#a95553',door:'#5b686a',pile:'#6a5c4d'};
@@ -670,22 +717,15 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
     const wire=wall(xy(start),xy(stop));
     beam(batch,m.iron,wire.point(0,5.75,0),wire.point(wire.length,5.75,0),.017);
   }
-  // The cycle stripe and lane divider continue south to the Pier 9 seam.
-  const lane=(mat,x,y,off,width)=>strip(mat,[x,curb(x)-off],[y,curb(y)-off],width,-.074);
-  lane(m.green,-559.83,-466,2.86,1.44);
-  for(const offset of [2.07,3.65])lane(m.white,-559.83,-466,offset,.08);
-  for(let x=-548;x<-467;x+=12)lane(m.white,x,x+3,7.45,.12);
-  // Rounded noses lead into the palm medians. The bay-side strip is
-  // narrower to keep its edge clear of the running rails.
-  for(const [from,to,half] of [[-24.59,-26.10,1.70],[-13.62,-14.75,1.02]]){
-    const rim=[[-516,-.36],[-515.2,-half+.30],[-514,-half],[-466,-half],
-      [-466,half],[-514,half],[-515.2,half-.30],[-516,.36]]
-      .map(([u,d])=>[u,from+(to-from)*(u+516)/50+d]);
-    fill(paving,rim,.085);
-    for(let i=0;i<rim.length;i++){
-      const side=wall(xy(rim[i]),xy(rim[(i+1)%rim.length]));
-      side.panel(m.reveal,0,side.length,-.09,.085);
-    }
+  greenStreetLanes(batch,wall,m,roads,paving,bay);
+  // The inland median still has a free, rounded nose.
+  const median=[[-516,-.36],[-515.2,-1.4],[-514,-1.70],[-466,-1.70],
+    [-466,1.70],[-514,1.70],[-515.2,1.4],[-516,.36]]
+    .map(([u,d])=>[u,-24.59-1.51*(u+516)/50+d]);
+  fill(paving,median,.085);
+  for(let i=0;i<median.length;i++){
+    const side=wall(xy(median[i]),xy(median[(i+1)%median.length]));
+    side.panel(m.reveal,0,side.length,-.09,.085);
   }
   const terraceEnds=new Set(bayEndEdge.slice(3)), terraceRails=[];
   const shore=[[join,18.81],...southEdge,...bayEndEdge];
