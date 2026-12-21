@@ -644,7 +644,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   wharfConcrete.color.set('#e6eaf4');
   buildBuckyball(parent,waterTime);
   buildFogBridge(batch,ground,wall,solid,parent,m,wharfConcrete,waterTime);
-  buildPier17Front(batch,ground,wall,solid,parent,m,wharfConcrete,roads,buildings,project);
+  buildPier17Front(batch,ground,wall,solid,parent,m,wharfConcrete,roads);
   buildNorthHead(batch,ground,wall,solid,m,wharfConcrete,parent);
   // Cut the Green Street ramp into the walking surface itself. The
   // raised corners flare out to the existing curb, clear of the bike lane.
