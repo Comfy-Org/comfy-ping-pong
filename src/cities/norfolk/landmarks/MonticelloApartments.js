@@ -1,7 +1,7 @@
 import { FRONTAGE } from '../materials.js';
-import { around } from './StreetFront.js';
+import { around, brickFace, face } from './StreetFront.js';
 
-const { lintel, precast, cornice, roofs, silver, slate, bronze, officeGlass, windows, sky } = FRONTAGE;
+const { lintel, recess, precast, cornice, roofs, silver, slate, bronze, officeGlass, windows, sky } = FRONTAGE;
 const base = 6.04, shoulder = 17.08, eaves = 21.43, corner = 4.64;
 
 // The stone fascia continues round from the gallery to the corner
@@ -76,9 +76,8 @@ function gallery(f, glass, x, width, count) {
   for (const t of [l, r]) band(t - 0.045, t + 0.045, shoulder + 1.29, shoulder + 1.36, 2.02, lintel);
 }
 
-function shops(mass, glass, f, avenue) {
+function shops(mass, glass, f, avenue, n) {
   const { length: w, band, panel } = f;
-  const n = avenue ? 16 : 11;
   const pitch = w / n;
   band(0, w, 0, base, 0.043, precast);
   band(0, w, base - 0.34, base - 0.1, 0.62, cornice);
@@ -114,15 +113,55 @@ function shops(mass, glass, f, avenue) {
   }
 }
 
-export function stationFront(mass, glass, f, avenue) {
+// The two breaks in the Freemason frontage are the ends of the
+// mapped drives. Recess the ground storey only, keeping the upper
+// apartments continuous across the soffits of the entrance bays.
+const portal = 3.12, depth = 7.6, soffit = 4.45;
+export function stationBase(mass, bricks, ring) {
+  const ground = ring.slice(0, 13);
+  for (const i of [13, 14]) {
+    const { point, band, panel } = face(mass, ring[i], ring[i + 1]);
+    ground.push(point(-portal), point(-portal, -depth), point(portal, -depth), point(portal));
+    panel(-portal, portal, 0, soffit, FRONTAGE.tires, -depth + 0.03, slate);
+    for (let j = 0; j < 10; j++) {
+      const y = 0.22 + j * 0.32;
+      panel(-portal, portal, y, y + 0.084, recess, -depth + 0.07);
+    }
+    for (const sign of [-1, 1]) {
+      const x = sign * portal;
+      band(x - 0.36, x + 0.36, 0, soffit, 0.16, lintel, -0.58);
+      band(x - 0.29, x + 0.29, 0, soffit, -0.59, cornice, -depth);
+      band(x - 0.42, x + 0.42, 0, 0.31, 0.18, slate, -depth);
+    }
+    band(-portal, portal, 0, 0.034, 0.08, roofs[1], -depth);
+    band(-portal, portal, 3.68, 3.89, -0.89, silver, -1.13);
+    band(-portal, portal, 3.95, soffit, -2.4, slate, -depth);
+  }
+  ground.push(...ring.slice(15));
+  const tone = FRONTAGE.masonry[2];
+  mass.block(ground, { top: soffit, tone });
+  mass.block(ring, { base: soffit, top: shoulder, tone, soffit: true });
+  ring.forEach((a, i) => brickFace(bricks, a, ring[(i + 1) % ring.length], shoulder, tone, soffit));
+}
+
+export function stationFront(mass, glass, f, edge) {
+  const avenue = edge === 15;
   if (avenue) lantern(mass, glass, f);
-  shops(mass, glass, f, avenue);
-  const { band, length: w } = f;
-  const left = avenue ? corner : 0, right = avenue ? w : w - corner;
-  const n = avenue ? 20 : 13, pitch = (right - left) / n;
-  // Group the loggias across the brick bays. One broad stone bay
-  // over the main entrance interrupts the long Monticello elevation.
-  const pairs = avenue ? [1, 5, 14, 18] : [2, 7, 11];
+  const { band, length: w, point } = f;
+  const start = edge === 13 || edge === 14 ? portal : 0;
+  const end = edge === 12 || edge === 13 ? w - portal : w;
+  shops(mass, glass, face(mass, point(start), point(end)), avenue, avenue ? 16 : Math.round((end - start) / 6));
+  if (start) {
+    band(-portal, portal, soffit, base, 0.08, precast);
+    band(-portal, portal, soffit, soffit + 0.22, 0.31, lintel);
+    band(-portal, portal, base - 0.34, base - 0.1, 0.62, cornice);
+    band(-portal, portal, base - 0.1, base, 0.76, lintel);
+  }
+  const left = avenue ? corner : 0, right = edge === 14 ? w - corner : w;
+  const n = avenue ? 20 : edge === 14 ? 13 : Math.round(w / 5), pitch = (right - left) / n;
+  // Return the alternating open galleries around the long elevation
+  // facing the green. Leave a solid pier above each drive.
+  const pairs = avenue ? [1, 5, 14, 18] : edge === 14 ? [2, 7, 11] : [1, n - 3];
   for (let j = 0; j < n; j++) {
     const l = left + pitch * j, x = l + pitch / 2;
     if (pairs.includes(j - 1)) continue;
@@ -143,7 +182,7 @@ export function stationFront(mass, glass, f, avenue) {
   band(left, right, eaves - 0.12, eaves + 0.15, 0.86, lintel, -0.46);
   band(left, right, eaves + 0.15, eaves + 0.34, 0.44, cornice, -0.46);
   // Set the stair overruns behind the parapet, inside the two wings.
-  for (const x of avenue ? [25, 67] : [24]) {
+  for (const x of avenue ? [25, 67] : edge === 14 ? [24] : [w / 2]) {
     band(x - 3, x + 3, eaves, eaves + 1.37, -6, precast, -9.15);
     band(x - 3.16, x + 3.16, eaves + 1.37, eaves + 1.57, -5.86, roofs[0], -9.29);
   }

@@ -107,51 +107,6 @@ export function addFrontage(mass, building, granbyStreet, edgeCount = building.r
       if (feature) band(0, length, top - 0.7, top - 0.43, 0.54, tones.lintel);
     }
     if (length < 3.6) continue;
-    // The Bank Street deck stands immediately behind the tower in the
-    // view across the fountain. Carry the precast grid round its corner.
-    if (id === 407973485 && i >= 5 && i <= 7) {
-      for (let k = 1; k < floors; k++) {
-        const y = k * storey;
-        band(0, length, y - 0.22, y + 0.24, 0.28, tones.precast);
-        band(0, length, y - 0.31, y - 0.22, 0.35, tones.recess);
-        mass.panel(a, b, y + 1.13, y + 1.22, tones.silver, 0.16);
-      }
-      const n = Math.round(length / 8);
-      for (let j = 0; j <= n; j++) {
-        const u = Math.min(length - 0.33, Math.max(0.33, j * length / n));
-        band(u - 0.33, u + 0.33, 0, top, 0.2, tones.lintel);
-      }
-      band(0, length, top, top + 0.83, 0.36, tones.precast, -0.26);
-      band(-0.45, length + 0.45, top + 0.83, top + 1.04, 0.5, tones.lintel, -0.38);
-    }
-    if (id === 407973485 && (i === 5 || i === 6)) {
-      const n = Math.round(length / 8);
-      // A glazed corner bay and vertical sunshades break up the long
-      // horizontal decks behind the festival lawn. Keep the base flush.
-      const bay = length / n;
-      const l = i === 5 ? length - bay : 0;
-      const r = l + bay;
-      band(l, r, 3.21, top + 2.63, 0.63, tones.slate, -0.36);
-      if (i === 5) {
-        band(r - 0.08, r + 0.74, 3.21, top + 2.63, 0.75, tones.silver);
-        band(l, r, top, top + 2.63, -0.36, tones.slate, -bay);
-        band(l - 0.4, r, top + 2.63, top + 2.93, -0.61, tones.lintel, -bay - 0.4);
-      }
-      for (let j = 0; j < 5; j++) {
-        const a = l + j * bay / 5;
-        mass.panel(point(a + 0.06), point(a + bay / 5 - 0.06), 3.32, top + 2.5,
-          tones.officeGlass[j % 4], 0.68, tones.sky);
-        band(a, a + 0.08, 3.21, top + 2.63, 0.82, tones.silver);
-      }
-      for (let k = 2; k <= floors; k++) band(l, r, k * storey, k * storey + 0.25, 0.86, tones.slate);
-      band(l - 0.85, r + 0.85, top + 2.63, top + 2.93, 1.25, tones.lintel, -0.61);
-      if (i === 5) for (let j = 0; j < n - 1; j++) {
-        for (const d of [0.12, 0.26, 0.4]) {
-          const x = (j + d) * bay;
-          band(x - 0.1, x + 0.1, storey, top + 0.49, 0.79, tones.precast);
-        }
-      }
-    }
     const bays = Math.max(1, Math.round(length / (garage ? 8 : flats || shop || civic ? 3.4 : 4.2)));
     const pitch = length / bays;
     const inset = garage ? 0.05 : civic ? 0.32 : flats || shop ? 0.24 : tower ? 0.035 : 0.13;

@@ -44,7 +44,7 @@ import { buildScopeArena } from './landmarks/ScopeArena.js';
 import { buildChryslerHall } from './landmarks/ChryslerHall.js';
 import { buildPodium, STREET } from './landmarks/Podium.js';
 import { buildScopePlaza } from './landmarks/ScopePlaza.js';
-import { garageDeck, parkInLots } from './props/Parking.js';
+import { parkInLots } from './props/Parking.js';
 import { buildSignals } from './props/Signals.js';
 import { buildChryslerBenches } from './props/ChryslerBenches.js';
 import { buildGreenBenches } from './props/GreenBenches.js';
@@ -413,7 +413,6 @@ export class Ground {
         const covered = olneyFront(mass, streetBrick, b);
         distantFront(mass, b, 0, covered);
       }
-      if (b.id === 407973485) garageDeck(mass, b.top);
       if (b.id === 722606829) {
         marketFront(mass, streetBrick, b);
         addFrontage(mass, b, granby, b.ring.length, 14);

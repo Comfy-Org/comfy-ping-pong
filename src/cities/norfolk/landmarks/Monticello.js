@@ -1,7 +1,7 @@
 import { courthouse } from './Courthouse.js';
 import { humanServices, starkeOffices, cornerShop } from './Starke.js';
 import { warehouse, officeRow } from './MonticelloRow.js';
-import { stationFront } from './MonticelloApartments.js';
+import { stationFront, stationBase } from './MonticelloApartments.js';
 import { FRONTAGE } from '../materials.js';
 import { face, around, brickBlock, windowBay, shopWindows, storefront, balcony } from './StreetFront.js';
 
@@ -9,13 +9,14 @@ const { lintel, cornice, precast, masonry, recess, slate, roofs } = FRONTAGE;
 
 function station(mass, bricks, { ring, box }, glass) {
   const main = box.minX < 0;
-  brickBlock(mass, bricks, ring, 17.08, masonry[2]);
+  if (main) stationBase(mass, bricks, ring);
+  else brickBlock(mass, bricks, ring, 17.08, masonry[2]);
   mass.block(ring, { base: 17.08, top: 21.43, tone: precast, roof: roofs[1] });
   around(mass, ring, (f, i) => {
     const { length: w, band } = f;
     const street = main ? i >= 12 : i <= 2;
-    if (main && (i === 14 || i === 15)) {
-      stationFront(mass, glass, f, i === 15);
+    if (main && i >= 12 && i <= 15) {
+      stationFront(mass, glass, f, i);
       return;
     }
     band(0, w, 0, 4.46, 0.046, precast);

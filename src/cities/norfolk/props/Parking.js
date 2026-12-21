@@ -46,23 +46,16 @@ export function parkInLots(mass, bays, shadows, colliders) {
   }
 }
 
-/** Bank Street garage behind 440 Monticello. Paired aisles, open deck
- * markings and two stair enclosures within the mapped roof. */
+// Two flat aisles flank the sloping centre span. Break the outside
+// rows at the stair cores and leave a turning aisle at each end.
 export function garageDeck(mass, top) {
-  const slab = (x, z, w, d, y, h, tone) =>
-    mass.block(space(x, z, 0)(w / 2, d / 2), { base: top + y, top: top + y + h, tone, edges: false });
-  for (const [x, z] of [[-22, 171], [32, 247]]) {
-    slab(x, z, 6.2, 9, 0, 3.9, tones.cornice);
-    slab(x, z, 6.3, 9.1, 2.2, 1.3, tones.windows[2]);
-    slab(x, z, 7.1, 9.9, 3.9, 0.35, tones.lintel);
-  }
-  for (const x of [-23, -10, -4, 10, 16, 31]) {
-    for (let i = 0; i < 30; i++) {
-      const z = 167 + i * 2.85;
-      // Leave the northeast corner clear for the glazed Charlotte stair.
-      if (x === 31 && z < 173) continue;
-      if ((x === -23 && z < 179) || (x === 31 && z > 236)) continue;
-      slab(x, z, 5.3, 0.12, 0, 0.045, tones.lintel);
+  for (const x of [-24, -10, -4, 29]) {
+    const stair = z => x === -24 && z > 200 && z < 217;
+    for (let i = 0; i <= 24; i++) {
+      const z = 175 + i * 2.85;
+      if (stair(z)) continue;
+      mass.block(space(x, z, 0)(2.65, 0.06), { base: top, top: top + 0.045, tone: tones.lintel, edges: false });
+      if (i === 24 || stair(z + 2.85)) continue;
       const hash = Math.imul(313 * (x + 39) + i * 43, 2654435761);
       const seed = (hash ^ (hash >>> 16)) >>> 0;
       if (seed % 13 < 5) car(mass, space(x, z + 1.42, (seed & 2 ? 1 : -1) * Math.PI / 2), top, seed);

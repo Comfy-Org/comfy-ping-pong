@@ -13,6 +13,7 @@ function section(pts, axis) {
 }
 
 export function bankStreet(roads, { brick, grass, walks, yellow, white }, kerbs, asphalt, mass) {
+  stationAprons(roads, brick, kerbs, asphalt, mass);
   const bank = roads.find(r => r.id === 20587031);
   const east = roads.find(r => r.id === 1492972459);
   const street = section(bank.pts, 1);
@@ -87,5 +88,49 @@ export function bankStreet(roads, { brick, grass, walks, yellow, white }, kerbs,
       });
       layer.shape([at(-0.3, -0.3), ...arc]);
     }
+  }
+}
+
+// At the north side of Freemason the two driveways meet the road
+// at different angles. Follow the bend in the centreline, flaring
+// the asphalt only between the through walk and the gutter.
+function stationAprons(roads, brick, kerbs, asphalt, mass) {
+  const street = roads.find(r => r.id === 834860205);
+  const line = street.pts.slice().reverse();
+  const at = section(line, 0);
+  const lip = (x, offset = 0) => at(x, offset - street.width / 2);
+  brick.shape([[-42, 263.8], [36, 263.8], [36, 274], [-42, 274]]);
+  // The western walk runs tight to the gutter. Keep the curb
+  // flush from the Monticello crossing through the pinch point.
+  let start = -27;
+  kerbs.ribbon([lip(-66.4, -0.14), lip(start, -0.14)], 0.56, false);
+  for (const id of [407973502, 407973504]) {
+    const { pts, width } = roads.find(r => r.id === id);
+    const [[x], [u, z], [end, back]] = pts;
+    const half = width / 2, radius = 1.66;
+    const centre = x + (u - x) * street.width / (2 * (pts[0][1] - z));
+    const turn = half + radius;
+    edge(start, centre - turn);
+    start = centre + turn;
+    kerbs.ribbon([[end, back], [u, z]], 6.43, false);
+    asphalt.shape([[end - 2.75, back - 0.15], [end + 2.75, back - 0.15],
+      [u + half, z], [u - half, z]]);
+    for (const sign of [-1, 1]) {
+      for (const [layer, inset] of [[kerbs, 0.34], [asphalt, 0]]) {
+        const arc = Array.from({ length: 9 }, (_, i) => {
+          const a = i * Math.PI / 16;
+          return lip(centre + sign * (turn - (radius - inset) * Math.cos(a)), (radius - inset) * Math.sin(a) - radius);
+        });
+        layer.shape([lip(centre, 0.42), lip(centre, -radius), ...arc, lip(centre + sign * turn, 0.42)]);
+      }
+    }
+  }
+  // The walk swings close to the second exit before turning north.
+  kerbs.ribbon([lip(start, -0.14), lip(42, -0.14)], 0.56, false);
+  edge(42, 74.6);
+
+  function edge(l, r) {
+    const xs = [l, ...line.map(([x]) => x).filter(x => x > l && x < r), r];
+    curb(xs.map(x => lip(x, -0.16)), kerbs, mass);
   }
 }
