@@ -295,6 +295,9 @@ export function buildPier9Shed(batch,wall,solid){
   far.box(m.steel,mid-.05,mid+.05,10.12,14.6,-.11,-.01);
 }
 
+// Common eave between the Pier 19 shed and the higher connecting hall.
+export const pier19LinkEdge=[[-765.80,23.24],[-764.01,72.69]];
+
 export function buildPier19Shed(batch,wall,shed,solid,roads){
   const m=shedMaterials(solid);
   m.roof=solid('#f0ece2');
@@ -302,7 +305,7 @@ export function buildPier19Shed(batch,wall,shed,solid,roads){
   m.roof.userData.groundTiling=true;
   freightSide(wall(xy(shed[1]),xy(shed[2])),m,true,[4,6,10]);
   freightSide(wall(xy(shed[3]),xy(shed[4])),m,false,[]);
-  shedRoof(batch,wall,wall(xy(shed[2]),xy(shed[3])),m,[[-730.34,23.05],[-765.80,23.24]]);
+  shedRoof(batch,wall,wall(xy(shed[2]),xy(shed[3])),m,[[-730.34,23.05],pier19LinkEdge[0]]);
   apron(batch,wall,shed,m,roads,rim19,shed.slice(0,5).reverse());
 }
 
@@ -335,11 +338,13 @@ function freightLink23(w,m,solid,shed){
   w.box(trim,0,L,8.51,8.67,-.15,.41);
   w.box(roof,0,L,7.64,8.06,.34,10.76);
   // Wrap the raised roof to the angled back wall of the mapped link.
-  const ring=[shed[0],shed[1],[-827.63,23.27],shed[11]].map(xy);
+  // The shared hall reaches the white shed in the aerial. Its estimated
+  // roof step lies behind the lower cornice, independent of the tile seam.
+  const ring=[pier19LinkEdge[1],shed[0],shed[1],[-827.63,23.27],shed[11],pier19LinkEdge[0]].map(xy);
   w.batch.floor(roof,ring,9.73);
   const skin=wallSurface(w,solid('#868885'),m.plateMap);
-  for(let i=0;i<4;i++){
-    const p=ring[i],q=ring[(i+1)%4];
+  for(let i=0;i<ring.length;i++){
+    const p=ring[i],q=ring[(i+1)%ring.length];
     const edge=(t,h)=>[p[0]+t*(q[0]-p[0]),h,p[1]+t*(q[1]-p[1])];
     w.batch.quad(skin,edge(0,7.55),edge(1,7.55),edge(1,9.73),edge(0,9.73));
     const n=Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])/2.6);

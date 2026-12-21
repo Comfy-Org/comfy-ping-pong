@@ -8,12 +8,13 @@ import { promenadeLanterns } from './EmbarcaderoLamps.js';
 import { buildFreightBulkhead, streetLamp } from './PierBulkhead.js';
 import { beam, turned, pierGuardrail, bikeHoop } from './WaterfrontFixtures.js';
 import { StreetReflections } from './StreetReflections.js';
-import { buildPier19Shed } from './PierTransitSheds.js';
+import { buildPier19Shed, pier19LinkEdge } from './PierTransitSheds.js';
 import { makeCar } from './Cars.js';
 import { palmMedianPaving } from './WaterfrontPalms.js';
 
 const center=-745.56,face=12.67,halfWidth=22.51,gateDepth=2.55,north=-780,south=-668;
 const faceAt=u=>face-(u-center)*.004;
+export const pier19NorthCorner=[center-halfWidth,faceAt(center-halfWidth)];
 const curb=u=>1.22-(u+669.25)*.016;
 const west=u=>-36.31-(u+698.91)*.0275;
 const westStart=-564,westPath=[[westStart,west(westStart)],[-698.91,-36.31],[-739.01,-35.09],[north,west(north)]];
@@ -71,42 +72,76 @@ function freightShed(batch,wall,m,solid,roads){
   // The postwar connector turns north at the back of the bulkhead. Follow
   // the south shed to the bay rather than carrying a rectangular block across the slip.
   const shed=[[-723.19,21.15],[-729.98,33.43],[-722.11,264.63],[-757.09,265.14],
-    [-764.01,72.69],[north,72.75],[north,faceAt(north)],[-768.07,faceAt(-768.07)],
-    [-768.07,23.25],[-723.19,23.05]];
+    pier19LinkEdge[1],[north,72.75],[center-halfWidth,23.25],[-723.19,23.05]];
   buildPier19Shed(batch,wall,shed,solid,roads);
   // The stepped connector and triangular landward return meet the main shed at the eaves.
-  batch.floor(m.roof,shed.slice(4).concat([[-730.34,23.05]]).map(xy),7.55);
-  batch.floor(m.roof,[shed[0],shed[1],[-730.34,23.05],shed[9]].map(xy),7.55);
-  for(let i=0;i<shed.length;i++){
-    if(i>=1 && i<=3)continue;
+  batch.floor(m.roof,[shed[6],pier19LinkEdge[0],[-730.34,23.05],shed[7]].map(xy),7.55);
+  batch.floor(m.roof,[shed[0],shed[1],[-730.34,23.05],shed[7]].map(xy),7.55);
+  // Only close the exposed ends and the back of the bulkhead here.
+  // The shared freight hall supplies the entire street wall and lower roof.
+  for(const i of [0,4,6,7]){
     const w=wall(xy(shed[i]),xy(shed[(i+1)%shed.length]));
     // The wall between the wings is open on the freight-bay axis.
-    if(i===8){
+    if(i===6){
       w.box(m.shed,0,halfWidth-5.2,.055,7.55,-.14,0);
       w.box(m.shed,halfWidth+5.2,w.length,.055,7.55,-.14,0);
     }else w.box(m.shed,0,w.length,.055,7.55,-.14,0);
     w.box(m.roof,0,w.length,7.40,7.65,-.18,.12);
   }
-  const link=wall(xy([north,faceAt(north)]),xy([north+1,faceAt(north+1)]));
-  const width=-768.07-north;
-  link.box(m.stucco,0,width,.08,8.22,-10.6,.02);
-  link.box(m.trim,0,width,7.95,8.32,-.05,.15);
-  for(let x=.4;x<width-1;x+=2.8){
-    link.panel(m.frame,x,x+2.55,2.1,5.85,.05);
-    for(let j=0;j<3;j++)link.panel(m.sash,x+.06+j*.83,x+.82+j*.83,2.16,5.77,.066);
+}
+
+// The arch and parking entrance interrupt the cycle stripe. Use those
+// breaks for the crossing widths. Flare and run are estimated from the
+// south approach. The curb falls inside the sidewalk, clear of the lane.
+function pier19Frontage(fill,wall,strip,concrete,roads,green,trim){
+  const top=.055,street=-.09,run=1.65,flare=.64;
+  const foot=u=>[u,curb(u)],back=u=>[u,curb(u)+run];
+  const slope=(x,z)=>{
+    const [u,v]=pierCoordinates(x,z);
+    return street+(top-street)*(v-curb(u))/run;
+  };
+  const crossing=concrete.clone();
+  crossing.color.set('#d1ccc4');
+  const arch=[center-3.1,center+3.1],parking=[-720.3,-714];
+  function raised(a,b){
+    const edge=wall(xy(foot(a)),xy(foot(b)));
+    edge.box(trim,0,edge.length,street,top,-.16,0);
+    const lane=[[a,curb(a)-.15],[b,curb(b)-.15],[b,curb(b)-1.93],[a,curb(a)-1.93]];
+    fill(green,lane,-.077);
+    strip(trim,lane[2],lane[3],.093,-.069);
   }
+  function ramp([left,right]){
+    const a=left+flare,b=right-flare;
+    fill(crossing,[foot(a),foot(b),back(b),back(a)],slope);
+    for(const [u,outer] of [[a,left],[b,right]]){
+      fill(concrete,[foot(u),foot(outer),back(u)],(x,z)=>
+        slope(x,z)+(top-street)*(pierCoordinates(x,z)[0]-u)/(outer-u));
+    }
+    return [foot(left),back(a),back(b),foot(right)];
+  }
+  raised(north,arch[0]);
+  raised(arch[1],parking[0]);
+  raised(parking[1],south);
+  // Divide the slab at the two arch jambs. The concrete drive fans out
+  // from the narrower curb cut to the full opening, then darkens inside.
+  const [entry,near,far,exit]=ramp(arch);
+  const [end,begin,corner,left,innerLeft,innerRight,right,...lot]=frontage;
+  fill(concrete,[begin,entry,near,left,corner],top);
+  fill(concrete,[far,exit,...ramp(parking),end,...lot.reverse(),right],top);
+  fill(crossing,[near,far,right,left],top);
+  fill(roads,[left,right,innerRight,innerLeft],top);
 }
 
 export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,paving,buildings,project){
   buildFreightBulkhead(batch,wall,solid,parent,buildings,project,{center,face,faceAt,halfWidth,number:19,rollerDoor:true,gateDepth});
-  const m={roof:solid('#9b9c97'),shed:solid('#b0afa4'),stucco:solid('#c8c6bd'),trim:solid('#d3d0c5'),
-    frame:solid('#4a504f'),shutter:solid('#808580'),sash:solid('#788685'),iron:solid('#526062'),lamp:solid('#e8e9d8')};
+  const m={roof:solid('#9b9c97'),shed:solid('#b0afa4'),trim:solid('#d3d0c5'),
+    frame:solid('#4a504f'),sash:solid('#788685'),iron:solid('#526062'),lamp:solid('#e8e9d8')};
   freightShed(batch,wall,m,solid,roads);
   const fill=(material,ring,y)=>ground.floor(material,ring.map(xy),y);
-  fill(concrete,frontage,.055);fill(concrete,landSide,.055);
+  fill(concrete,landSide,.055);
   fill(roads,[[north,-44],[south,-44],[south,curb(south)],[north,curb(north)]],-.09);
   // The asphalt parking aisle between Piers 17 and 19 ends at the seawall.
-  const lot=[[-669.25,8.12],[-717.4,10.12],[-723.05,12.57],[-723.19,21.15],
+  const lot=[[-669.25,8.22],[-717.4,10.22],[-723.05,12.58],[-723.19,21.15],
     [-729.98,33.43],[-721.67,43.17],[-720.78,36.36],[-719.25,29.77],[-716.58,23.50],[-669.55,22.82]];
   fill(roads,lot,.052);
   const quay=wall(xy([-716.58,23.50]),xy([-669.55,22.82]));
@@ -118,11 +153,7 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
   // Green curbside cycle lanes and the interrupted markings at driveways
   // are visible in the May 2025 Embarcadero panorama.
   const green=roads.clone();green.color.set('#94c9b0');
-  for(const [a,b] of [[north,center-3.1],[center+3.1,-720.3],[-714,south]]){
-    const lane=[[a,curb(a)-.15],[b,curb(b)-.15],[b,curb(b)-1.93],[a,curb(a)-1.93]];
-    fill(green,lane,-.077);
-    strip(m.trim,lane[2],lane[3],.093,-.069);
-  }
+  pier19Frontage(fill,wall,strip,concrete,roads,green,m.trim);
   fill(green,[[north,west(north)+1.99],[south,west(south)+1.99],
     [south,west(south)+3.81],[north,west(north)+3.81]],-.077);
   const rail=u=>-13.43-(u+683.22)*.01733;
@@ -144,18 +175,6 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
     }
     const overhead=wall(xy(a),xy(b));
     beam(batch,m.iron,overhead.point(0,5.77,0),overhead.point(overhead.length,5.77,0),.019);
-  }
-  // Each mapped driveway cuts the curb and crosses the pedestrian paving.
-  let previous=north;
-  for(const cut of [center,-717.14,south+1.82]){
-    const curbFace=wall(xy([previous,curb(previous)]),xy([cut-1.82,curb(cut-1.82)]));
-    curbFace.box(m.trim,0,curbFace.length,-.09,.052,-.08,.08);
-    if(cut<south){
-      const ramp=wall(xy([cut-1.82,curb(cut-1.82)]),xy([cut+1.82,curb(cut+1.82)]));
-      batch.quad(roads,ramp.point(0,.056,0),ramp.point(ramp.length,.056,0),
-        ramp.point(ramp.length,-.088,.64),ramp.point(0,-.088,.64));
-    }
-    previous=cut+1.82;
   }
   streetLamp(batch,wall,m,...outerLamp,11.55);
   const frameAt = ([u,v]) => wall(xy([u,v]),xy([u+1,v]));
@@ -183,7 +202,7 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
   for (const site of bikeStands) bikeHoop(batch,frameAt(site),lip);
   const tangent=wall(xy([center,curb(center)]),xy([center+1,curb(center+1)]));
   const [bx,bz]=xy([center,curb(center)-1.2]);
-  const frontOutline=[[-768.07,faceAt(-768.07)],[-723.05,12.58],[-723.19,22.9],[-768.07,23.2],[-768.07,faceAt(-768.07)]];
+  const frontOutline=[pier19NorthCorner,[-723.05,12.58],[-723.19,22.9],[-768.07,23.2],pier19NorthCorner];
   const nearby=buildings.filter(b=>!b.part && b.p?.some(pt=>{
     const [x,z]=project(pt);return Math.hypot(x-bx,z-bz)<230;
   })).map(b=>({...b,p:b.p.map(project)}));

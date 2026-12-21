@@ -557,6 +557,41 @@ function pierNineReturn(batch,wall,front,m,glass,iron,side,halfWidth){
     [m.reveal,m.reveal,m.reveal,m.trim,m.trim,m.trim,m.trim,plaster,m.reveal,m.trim,m.trim,plaster]);
 }
 
+// Port leasing front view and south approach. The tall side bays have a
+// separate top sash and a deeper reveal than the other freight bulkheads.
+// Sizes and the steel grid pitch are estimated from the masonry courses.
+function pier19Sash(w,m,glass,iron,bronze,x,width,sill,head,door,recess){
+  const a=x-width/2,b=x+width/2,d=-recess+.04;
+  const bottom=door ? 2.34 : sill+.08;
+  const left=a+.06,right=b-.06;
+  w.box(iron,a-.10,b+.10,sill-.055,head+.09,-recess,d);
+  for(const edge of [a-.10,b]){
+    w.box(m.stucco,edge,edge+.10,sill-.06,head+.09,d,.018);
+  }
+  w.box(m.stucco,a-.10,b+.10,head,head+.09,d,.018);
+  w.box(m.trim,a-.10,b+.10,sill-.06,sill,d,.04);
+  if(door){
+    for(const [start,end] of [[a,x-.012],[x+.012,b]]){
+      w.box(bronze,start,end,sill,bottom,d,d+.07);
+      for(const y of [.21,1.27])w.box(iron,start+.085,end-.085,y,y+.935,d+.07,d+.09);
+    }
+  }
+  const meeting=4.36;
+  for(const [lo,hi,rows] of [[bottom,meeting-.07,door?4:5],[meeting+.07,head-.06,2]]){
+    glass.addPanel(w,[left,right],[lo,hi],{columns:[0,5],rows:[0,rows],
+      depth:d+.01,filter:[.37,.39,.38]});
+    for(let i=1;i<5;i++){
+      const u=left+(right-left)*i/5;
+      w.box(iron,u-.014,u+.014,lo,hi,d+.012,d+.046);
+    }
+    for(let i=1;i<rows;i++){
+      const y=lo+(hi-lo)*i/rows;
+      w.box(iron,left,right,y-.017,y+.017,d+.012,d+.05);
+    }
+  }
+  w.box(iron,a,b,meeting-.07,meeting+.07,d,d+.09);
+}
+
 // The connector hides the facing ends of 19 and 23. The two outside
 // bays retain the street detailing (Port survey, §7). Fit the north
 // return at 23 to the Coit view using 19's exposed sash as a scale.
@@ -609,7 +644,7 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
   const glass=new CurtainWallGlazing(buildings.filter(b=>!b.part && b.p.length).filter(b=>{
     const [u,v]=pierCoordinates(...project(b.p[0]));return v<0 && Math.hypot(u-center,v)<170;
   }).map(b=>reflectionBox(b.p.map(project),b.h)),{steelSash:true,waterLevel:-2.2});
-  const recess = rollerDoor ? .30 : .24;
+  const recess = number===19 ? .43 : rollerDoor ? .30 : .24;
   function sash(x, width, lo, hi, door = false) {
     const a = x - width / 2, b = x + width / 2;
     const rows = Math.ceil((hi - lo) / .74);
@@ -678,7 +713,9 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     const interval=(a,b)=>[Math.min(side*a,side*b),Math.max(side*a,side*b)];
     w.box(m.stucco,...interval(r,10.55),.045,shoulder,-10.55,0);
     // Fill the spaces between the openings and leave their jambs exposed.
-    const openings = [[12.72,1.78,.10,true], [halfWidth-5.63,1.68,1.50,false], [halfWidth-2.45,1.68,1.50,false]];
+    const openings = number===19
+      ? [[12.72,1.83,.12,true],[halfWidth-5.63,1.82,1.47,false],[halfWidth-2.45,1.82,1.47,false]]
+      : [[12.72,1.78,.10,true], [halfWidth-5.63,1.68,1.50,false], [halfWidth-2.45,1.68,1.50,false]];
     const exposedEnd=(number===19 && side===1) || (number===23 && side===-1);
     const coreEnd=exposedEnd||number===9 ? halfWidth-.52 : halfWidth;
     w.box(m.stucco,...interval(10.55,coreEnd),.045,8.63,-10.53,-recess);
@@ -707,7 +744,7 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
       corniceMoulding(batch,w,cap,[[0,.02],[0,.29],[.07,.37],[.16,.37],[.21,.23],
         [.62,.23],[.70,.39],[.77,.42],[.78,.01]],
         [m.trim,m.trim,m.trim,m.reveal,m.stucco,m.trim,m.trim,m.trim,m.stucco]);
-      for(const [x,width] of [[10.55+(halfWidth-10.55)*.38216,1.12],[halfWidth-.61,1.18]]){
+      for(const [x,width] of [[14.85,1.39],[halfWidth-.61,1.18]]){
         const corner=exposedEnd && x>halfWidth-1;
         rusticatedPier(batch,w,m,...interval(x-width/2,corner?halfWidth+.155:x+width/2),1.49,7.62,10,.17);
       }
@@ -720,7 +757,10 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
       }
     }
     w.box(m.reveal,...interval(10.55,halfWidth),7.32,7.63,.02,.05);
-    for (const [x,width,lo,door] of openings) sash(side*x,width,lo,5.58,door);
+    for (const [x,width,lo,door] of openings) {
+      if(number===19)pier19Sash(w,m,glass,iron,bronze,side*x,width,lo,5.58,door,recess);
+      else sash(side*x,width,lo,5.58,door);
+    }
     const u=center+side*halfWidth;
     const start=xy([u,faceAt(u)]),back=xy([u,faceAt(u)+10.5]);
     const returnWall=exposedEnd && side<0?wall(back,start):wall(start,back);

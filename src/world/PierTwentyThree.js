@@ -3,6 +3,7 @@
 // Elevations and furniture positions are estimates from the street photographs.
 import * as THREE from 'three';
 import {pierPoint as xy, pierCoordinates, reflectionBox} from './PierOne.js';
+import {pier19NorthCorner} from './PierNineteen.js';
 import {buildPier23Shed} from './PierTransitSheds.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {promenadeLanterns,platformFeet} from './EmbarcaderoLamps.js';
@@ -719,7 +720,9 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
     greenwichShelterEnd(batch,w,wall,parent,shelterMats,routeMap);
   }
   promenadeLanterns(batch,parent,lanterns.map(xy),m.iron,m.globe);
-  const link=wall(xy([join,face(join)]),xy([arch+halfWidth,face(arch+halfWidth)]));
+  // The Coit Tower photograph shows a continuous panel wall and parapet
+  // to Pier 19. The freight opening is stationed from the Pier 23 end.
+  const link=wall(xy(pier19NorthCorner),xy([arch+halfWidth,face(arch+halfWidth)]));
   buildFreightBulkhead(batch,wall,solid,parent,buildings,project,{center:arch,face:face(arch),faceAt:face,
     number:23,halfWidth,rollerDoor:true,gateDepth:2.55});
   const shed=[[-780,72.75],[-828.13,72.92],[-830.07,266.01],[-864.99,266.19],[-861.39,67.78],[-861.28,58.35],
