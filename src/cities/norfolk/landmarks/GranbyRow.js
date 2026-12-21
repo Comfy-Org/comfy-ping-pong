@@ -162,6 +162,26 @@ function lowShops({ mass, brick, glass }, { id, ring, top }) {
   band(0, w, 3.92, top + 0.34, 0.22, tone, -0.37);
   if (wide) for (let x = 0.16; x < w - 0.2; x += 0.55) panel(x, x + 0.5, 4.01, top + 0.19, windows[0], 0.24, windows[2]);
   band(0, w, top + 0.34, top + 0.48, 0.36, silver, -0.46);
+  if (wide) {
+    // The low rear wing closes the view down the Charlotte service
+    // lane. Return its parapet over the loading doors and side lights.
+    const rear = face(mass, ring[7], ring[8]);
+    const side = face(mass, ring[8], ring[9]);
+    const w = rear.length;
+    for (const wall of [rear, side]) {
+      wall.band(0, wall.length, 0, 0.37, 0.11, cornice);
+      wall.band(0, wall.length, top - 0.21, top + 0.48, 0.1, masonry[2], -0.42);
+      wall.band(-0.21, wall.length + 0.21, top + 0.48, top + 0.65, 0.23, precast, -0.48);
+    }
+    shopWindows(rear, 1.93, 2.78, true);
+    rear.band(3.84, w - 0.49, 0, 4.32, 0.12, bronze);
+    for (let j = 0; j < 9; j++) {
+      const y = 0.12 + j * 0.45;
+      rear.panel(4, w - 0.65, y, y + 0.4, slate, 0.15, j === 5 ? sky : windows[1]);
+    }
+    rear.band(0.21, w - 0.16, 4.16, 4.49, 1.29, slate);
+    for (const x of [1.94, 5.48]) windowBay(side, x, 2.64, 1.18, 2.14, 2, 0, 3);
+  }
 }
 
 // Granby Theater. The centre opening is cut into the building so the

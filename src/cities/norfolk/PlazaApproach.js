@@ -24,7 +24,7 @@ export function crossesFork(id, x, z) {
 
 // A low bevel on the street edge. Stop the raised parts either side
 // of the flush crossings, leaving the flat gutter continuous.
-function curb(pts, kerbs, mass) {
+export function curb(pts, kerbs, mass) {
   kerbs.ribbon(pts, 0.68, false);
   for (let i = 1; i < pts.length; i++) {
     const [x, z] = pts[i - 1], [u, v] = pts[i];

@@ -1,3 +1,4 @@
+import { curb } from '../PlazaApproach.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickBlock, face, shopWindows, storefront, windowBay } from './StreetFront.js';
 
@@ -211,9 +212,64 @@ export function addCharlotte(mass, b, bricks) {
   return true;
 }
 
+// Charlotte ends of the two service courts. Keep the entire sidewalk
+// at grade across each apron and raise the kerbs only beyond the walk.
+function serviceCourts({ brick, walks, grass }, kerbs, asphalt, mass) {
+  // Align the loading doors and garage with the gaps in the median.
+  // The two flares meet in a short tongue of pavers at the centre pier.
+  for (const [l, r] of [[-11.38, -1.23], [0.29, 9.83]]) {
+    const apron = d => [[l - d, 124.97], [l - d, 122.88], [l - 0.28 - d, 121.77],
+      [l - 1.14 - d, 120.94], [l - 2.06 - d, 120.54], [r + 2.06 + d, 120.54],
+      [r + 1.14 + d, 120.94], [r + 0.28 + d, 121.77], [r + d, 122.88], [r + d, 124.97]];
+    kerbs.shape(apron(0.33));
+    asphalt.shape(apron(0));
+  }
+  walks.ribbon([[-41, 122.32], [-41, 125.12]], 8.31, false);
+  walks.ribbon([[-21.38, 122.18], [14.54, 121.59]], 2.42, false);
+
+  // A service lane runs from West Charlotte between the podium and
+  // the backs of the shops. Join the existing east-west service aisle.
+  const x = -217.6, half = 3.52, radius = 5.36, start = 109.68;
+  const turn = (sign, extra) => Array.from({ length: 13 }, (_, j) => {
+    const t = j * Math.PI / 24;
+    return [x + sign * (half + radius - (radius - extra) * Math.sin(t)),
+      start + radius - (radius - extra) * Math.cos(t)];
+  });
+  for (const [layer, extra] of [[kerbs, 0.36], [asphalt, 0]]) {
+    const left = x - half - extra, right = x + half + extra;
+    layer.shape([...turn(-1, extra), [left, 153.54 + extra], [-209.9, 153.54 + extra],
+      [-209.9, 147.48 - extra], [right + 1.2, 146.9 - extra], [right, 145.61],
+      ...turn(1, extra).reverse()]);
+    // Complete the sweep from the loading aisle into the return
+    // behind the shops. Keep the route across the forecourt flush.
+    layer.shape([[left, 152], [left, 157.8], [left + 0.78, 159.63],
+      [right - 0.78, 159.63], [right, 157.8], [right, 152]]);
+  }
+  brick.shape([[-226.4, 110], [-200.1, 110], [-200.1, 132.1], [-209.2, 132.1],
+    [-209.2, 146.8], [-209.2, 162.92], [-226.4, 162.92]]);
+  walks.ribbon([[-224.01, 111.26], [-223.95, 157.36]], 2.55, false);
+  walks.ribbon([[-202.1, 111.54], [-202.1, 129.93], [-210.69, 129.92], [-210.69, 146.1]], 2.43);
+  grass.shape([[-212.7, 115.4], [-204.48, 115.4], [-204.48, 127.95], [-212.7, 127.95]]);
+  walks.ribbon([[-223.95, 157.36], [-223.95, 161.32], [-211.36, 161.32]], 2.55);
+  // Span all four podium doors, which take bays five to eight on
+  // the 44 m east wall. Leave a continuous walk across the apron.
+  const from = 131.35, to = 150.3;
+  walks.shape([[-226.1, from], [-221.12, from], [-221.12, to], [-226.1, to]]);
+  for (const sign of [-1, 1]) {
+    const a = x + sign * (half + 0.17);
+    curb([...turn(sign, 0.17).slice(10), [a, sign < 0 ? from : 145.36]], kerbs, mass);
+    if (sign < 0) curb([[a, to], [a, 157.54]], kerbs, mass);
+  }
+  // The lawn opposite follows the tapered road edge. Stop the raised
+  // gutter before the flush Granby crossing at the tip of the green.
+  curb([[-242.3, 103.4], [-237.8, 104.43], [-205.75, 104.54], [-196.2, 104.72],
+    [-186.89, 105.06], [-181.65, 105.28], [-180, 105.39]], kerbs, mass);
+}
+
 // Brick borders around the mapped concrete walks, below the crossings.
 // Keep the three broad stairs and the drive at the east end in stone.
 export function charlottePaving({ brick, walks, grass }, roads, kerbs, asphalt, mass) {
+  serviceCourts({ brick, walks, grass }, kerbs, asphalt, mass);
   bankJunction(roads, { brick, walks, grass }, kerbs, asphalt, mass);
   for (const [l, r] of [[-72, -56], [-45, 13], [25, 67], [79, 138]]) {
     brick.ribbon([[l, 99.7], [r, 99.7]], 7.6, false);

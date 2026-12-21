@@ -295,12 +295,48 @@ function terrace({ mass, brick, formwork }, { ring, top }, glass) {
   }
 }
 
+// The exposed west ends of the two Granby shops face the service
+// court. Step the party wall down to the single-storey rear kitchen.
+function charlotteReturn(mass, brick, glass, ring, top, west) {
+  const f = face(mass, ring[0], ring[1]);
+  const { length: w, band, panel, rect } = f;
+  band(0, w, 0, 0.44, 0.11, cornice);
+  band(0, w, top - 0.29, top, 0.22, precast, -0.41);
+  if (!west) {
+    panel(0.78, 2.37, 0, 2.73, bronze, 0.07);
+    panel(0.89, 2.26, 0.05, 2.58, slate, 0.09);
+    for (let y = 1.46; y < 3.51; y += 0.22) band(3.38, w - 0.54, y, y + 0.11, 0.18, windows[2]);
+    return;
+  }
+  band(0, w, 3.67, 3.91, 0.31, masonry[2]);
+  band(0, w, 3.91, 4.14, 0.24, cornice);
+  const pitch = (w - 0.72) / 3;
+  for (let j = 0; j < 3; j++) {
+    const x = 0.36 + (j + 0.5) * pitch;
+    lights(glass, f, x - 1.46, x + 1.46, j ? 0.56 : 0.1, 3.16, 4, tires, j);
+    windowBay(f, x, 2.17, 4.61, 2.16, j, 0, 3);
+    band(x - 1.25, x + 1.25, 6.77, 7.03, 0.16, precast);
+    band(x - 1.22, x + 1.22, 7.03, 7.17, 0.21, masonry[2]);
+  }
+  canopy(mass, f, 0.35, w - 0.12, 2.91, 3.57, 0.95, bronze);
+  // A raised brick parapet wraps the Charlotte corner and hides the
+  // lower roof. Step it down above the last bay along the lane.
+  const cap = rect(w - 8.25, w, 0, -8.4);
+  mass.block(cap, { base: top, top: top + 0.94, tone: masonry[0], roof: roofs[1] });
+  around(mass, cap, ({ point, length, band }) => {
+    brickFace(brick, point(0), point(length), top + 0.94, masonry[0], top);
+    band(-0.12, length + 0.12, top + 0.74, top + 0.98, 0.19, masonry[2], -0.29);
+    band(-0.23, length + 0.23, top + 0.98, top + 1.13, 0.26, precast, -0.33);
+  });
+}
+
 // Lower party walls on either side of the deck, facing Charlotte and Granby.
 function neighbour({ mass, brick }, { id, ring, top }, glass) {
   const west = id === 408624611;
   brickBlock(mass, brick, ring, top, west ? masonry[0] : masonry[4]);
   const f = face(mass, ring[west ? 1 : 3], ring[west ? 2 : 4]);
   const { band, length: w } = f;
+  charlotteReturn(mass, brick, glass, ring, top, west);
   const n = west ? 2 : 1;
   for (let i = 0; i < n; i++) {
     const x = (i + 0.5) * w / n;
