@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { concrete, concreteDeep, coping, travertine, granite, bowlLining } from '../materials.js';
+import { castStone, concrete, concreteDeep, coping, travertine, granite, bowlLining } from '../materials.js';
 import { Parts } from './parts.js';
 import { STREET } from './Podium.js';
 import { hallRailings, RAIL_SILL } from '../props/ChryslerRailings.js';
@@ -138,14 +138,17 @@ function ticketOffice({ panels, trim, caps }, { doors, frames, light }, x, z, tu
 // on the same bearings as the colonnade. The central three panels
 // step back over the entrance, with deep returns at the shoulders.
 function stageWall(panels, trim, wall, z, depth, bay) {
-  const head = PIER_H - 0.34;
-  trim.box(0.54, PIER_H - FLOOR, depth, wall - 0.67, FLOOR, z);
+  const head = PIER_H - 0.34, back = wall - 0.92;
+  trim.box(0.54, PIER_H - FLOOR, depth, back - 0.24, FLOOR, z);
   for (let i = -3; i <= 3; i++) {
     const lo = Math.max(-depth / 2, (i - 0.5) * bay);
     const hi = Math.min(depth / 2, (i + 0.5) * bay);
     const t = z + (lo + hi) / 2, width = hi - lo;
-    const face = wall + (Math.abs(i) < 2 ? -0.17 : 0.32);
-    const back = wall - 0.43;
+    // The recessed centre sits beneath the narrower stage house.
+    // Keep the outer bays flush at the corners and return the jambs
+    // into the setback so the vertical shadows read from the boulevard.
+    const centre = Math.abs(i) < 2;
+    const face = wall + (centre ? -0.65 : 0.32);
     for (const dir of [-1, 1]) {
       const reach = wall + 0.45 - back;
       panels.box(reach, head - FLOOR, 0.33, back + reach / 2, FLOOR, t + dir * (width / 2 - 0.17));
@@ -154,7 +157,7 @@ function stageWall(panels, trim, wall, z, depth, bay) {
     for (let j = -1; j <= 1; j++) {
       // A recessed base and lintel frame the tall vertical courses.
       const u = t + j * pitch;
-      panels.box(0.22, GALLERY - FLOOR - 0.1, pitch - 0.048, back + 0.11, FLOOR, u);
+      panels.box(0.71, GALLERY - FLOOR - 0.1, pitch - 0.048, back + 0.355, FLOOR, u);
       const rise = (head - GALLERY - 0.26) / 4;
       for (let k = 0; k < 4; k++) {
         panels.box(face - back, rise - 0.041, pitch - 0.048, (face + back) / 2, GALLERY + 0.15 + rise * k, u);
@@ -256,7 +259,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const inset = 2.6, setback = 5.3;
   const entryWidth = (d - 2 * inset) * 3 / 7;
   const panels = new Parts();
-  const structure = { group, shade, trim, caps, stone, panels };
+  const structure = { group, shade, trim, caps, stone, panels, concrete: new Parts() };
   const pitch = (w - 2 * inset) / 9;
   northDock(structure, x0, x1, z0, x + pitch, pitch);
   shade.box(w - 1, FLOOR - STREET, d - 2, x - 0.5, STREET, z + 1);
@@ -319,6 +322,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const plan = { x, z, w, d, floor: FLOOR, gallery: GALLERY, inset, rail };
   const bearings = colonnade(structure, shadows, plan);
   hallRoof(structure, plan, shadows);
+  group.add(structure.concrete.mesh(castStone(), 'Chrysler Hall piers and roof screens'));
   const [a, b, c, e] = [x0 + inset, x1 - inset, z0 + inset, z1 - inset];
   // Travertine at the corners and across the back frames the three glass
   // elevations. The central west bay has a ticket booth under the balcony.
@@ -353,7 +357,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
     });
     if (side > 0) ticketOffice(structure, facade, x, pz, turn, sideSpan / 7);
   }
-  group.add(panels.mesh(travertine(), 'Travertine screens, auditorium and ticket windows'));
+  group.add(panels.mesh(travertine(), 'Travertine screens and ticket windows'));
   foyer(group, facade, shade, x, z, w - 2 * setback, d - 2 * setback);
   // The steps are framed by low returns and thin bronze nosings, so the
   // individual risers remain legible when the whole flight is in sunlight.

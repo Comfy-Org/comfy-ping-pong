@@ -885,10 +885,17 @@ export function terraceShingles() {
 
 /** The dark membrane inside the parapets of the hall. */
 let membrane;
-export function roofDeck() {
-  membrane ??= canvasMap(1024, 1024, (g, w, h) => {
+function roofMembrane() {
+  const map = canvasMap(1024, 1024, (g, w, h) => {
     g.fillStyle = FRONTAGE.roofs[1];
     g.fillRect(0, 0, w, h);
+    // Broad changes in tone across the rolls, repeated at the same
+    // scale on the lower deck, the auditorium and the fly loft.
+    for (let y = 0; y < h; y++) {
+      const t = y * 2 * Math.PI / h;
+      g.fillStyle = 'rgba(69,89,100,' + (0.115 + 0.074 * Math.cos(t * 2) + 0.038 * Math.sin(t * 5)) + ')';
+      g.fillRect(0, y, w, 1);
+    }
     for (let x = 0; x < w; x += 32) {
       g.fillStyle = x % 96 ? '#b4aa9a26' : '#eae1d41c';
       g.fillRect(x, 0, 31, h);
@@ -898,7 +905,14 @@ export function roofDeck() {
     }
     grain(g, w, h, 27);
   });
-  return standard({ map: membrane, roughness: 0.92 });
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 8;
+  return map;
+}
+
+export function roofDeck() {
+  membrane ??= roofMembrane();
+  return standard({ map: membrane, vertexColors: true, roughness: 0.92 });
 }
 
 /** A shallow ring of white water spreading from the falling jets. */

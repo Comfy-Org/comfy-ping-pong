@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { castStone } from '../materials.js';
-import { casting, Parts } from './parts.js';
+import { casting } from './parts.js';
 
 // The window heads meet the soffit. The roof edge also sets the deck elevations.
 export const PIER_H = 17;
@@ -31,8 +30,7 @@ function shaft(floor, shoulder, foot, head) {
 
 // On each elevation +Z points out of the building. Stop the two rows
 // short of the corner so both bearings show against the stone return.
-export function colonnade({ group, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }) {
-  const concrete = new Parts();
+export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }) {
   const level = gallery - 1.26;
   const shoulder = [1.51, 1.85, 0.52], head = [0.9, 0.92, 0.26];
   const column = shaft(floor, level, shoulder, head);
@@ -59,6 +57,10 @@ export function colonnade({ group, shade, trim, stone }, shadows, { x, z, w, d, 
     const capLength = bays === 7 ? length + 0.32 : length - 1.2;
     const corner = bays === 7 ? 0.14 : -0.36;
     box(trim, 0, -0.22, ROOF - 0.14, capLength, 0.14, 0.76);
+    // Return the cap over the back of the parapet, and recess the
+    // underside between the lintel and the two rows of soffit slabs.
+    box(trim, 0, -0.5, ROOF - 0.37, capLength, 0.23, 0.22);
+    box(trim, 0, -0.18, PIER_H + 0.38, length, 0.19, 0.47);
     box(trim, 0, -0.24, PIER_H + 0.41, length, 2, 0.45);
     for (let i = 0; i <= bays + 1; i++) {
       const lo = i ? bearing(i - 1) : -half - corner;
@@ -85,10 +87,17 @@ export function colonnade({ group, shade, trim, stone }, shadows, { x, z, w, d, 
       const start = Math.max(lo, end - half), stop = Math.min(hi, half - end);
       if (stop - start > 0.06) {
         const u = (start + stop) / 2;
-        // Two flat runs pass directly over the column heads. The
-        // recessed joint between them follows the full length of the eave.
-        for (const [a, b] of [[0.46, line - 0.024], [line + 0.024, 4.96]]) {
-          box(shade, u, -(a + b) / 2, PIER_H, stop - start - 0.045, 0.1, b - a);
+        // The two runs of precast soffit meet above the bearings.
+        // A darker backing shows in the deep transverse panel joints.
+        const span = stop - start;
+        box(trim, u, -2.71, PIER_H + 0.014, span, 0.06, 4.5);
+        const n = Math.max(1, Math.round(span / 2.52)), step = span / n;
+        for (const [a, b] of [[0.46, line - 0.043], [line + 0.043, 4.96]]) {
+          for (let j = 0; j < n; j++) {
+            const centre = start + step * (j + 0.5);
+            box(shade, centre, -(a + b) / 2, PIER_H - 0.056, step - 0.052, 0.08, b - a);
+            if (step > 1.6) box(trim, centre, -(a + b) / 2, PIER_H - 0.069, 0.26, 0.017, 0.27);
+          }
         }
       }
     }
@@ -138,7 +147,6 @@ export function colonnade({ group, shade, trim, stone }, shadows, { x, z, w, d, 
   elevation(Math.PI, w, d, 9);
   elevation(-Math.PI / 2, d, w, 7);
   elevation(Math.PI / 2, d, w, 7);
-  group.add(concrete.mesh(castStone(), 'Chrysler Hall piers'));
   trim.box(w - 0.48, 0.26, d - 0.48, x, PIER_H + 0.045, z);
   shade.box(w - 0.84, 1.98, d - 0.84, x, PIER_H + 0.1, z);
 

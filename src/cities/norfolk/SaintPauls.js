@@ -101,6 +101,26 @@ export function hallApproach(roads, { brick, walks, grass }, asphalt, kerbs, mas
     }
   }
 
+  // Follow the curve of St Paul's from the loading entrance to
+  // the Charlotte crossing. End the raised lip before either ramp.
+  const boulevard = roads.find(r => r.id === 1126859465);
+  const bank = carriagewayEdges(boulevard).right.filter(at => {
+    const [, z] = at(0.15);
+    return z > 16 && z < 82;
+  });
+  const strip = (outer, inner) => [
+    ...bank.map(at => at(outer)), ...bank.map(at => at(inner)).reverse(),
+  ];
+  asphalt.shape(strip(0.01, -0.52));
+  curb(...bank.map(at => at(0.15)));
+  brick.shape(strip(0.26, 4.56));
+  walks.shape(strip(0.32, 1.96));
+  // Complete the short wedge between the two door approaches and
+  // the tree row. Keep the east-west walk through to the ticket lobby.
+  lawn([[143.2, 44.7], [150.18, 55.8], [149.57, 58.32], [143.1, 58.32]]);
+  lawn([[143.04, 65.72], [154.8, 65.72], [157.42, 69.12], [156.55, 70.54], [143, 70.89]]);
+  walks.ribbon([[153.46, 72.6], [164.43, 72.17]], 2.65, false);
+
   // Sweep the north service drive into the turning court. The kerbs
   // terminate on either side of the apron and before the boulevard walk.
   const north = roads.find(r => r.id === 400696229);
