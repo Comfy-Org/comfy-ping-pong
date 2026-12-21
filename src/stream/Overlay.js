@@ -974,8 +974,8 @@ export class Overlay {
     this._queueDraw();
     this._promptsDraw();
     const feed = this._feedDraw(c.ideas);
-    // (The feed's card is there with nothing in it too: it says it's waiting for an idea.)
-    this._has = { changed: this.entries.length > 0, stats: true, feed: true, board: ideas.length > 0, how: true, vote: !!v };
+    // Only rotate in the feed card once real viewer ideas have come in; the one-line CTA bar covers the empty state.
+    this._has = { changed: this.entries.length > 0, stats: true, feed: feed.rows.length > 0, board: ideas.length > 0, how: false, vote: !!v };
     this.state.chat = { live: true, ideas: total, shown: ideas.length, feed, waiting: !feed.rows.length, round: v ? { id: v.id, open: v.state === 'open', options: v.options, total: v.options.reduce((a, o) => a + o.votes, 0), winner: v.winner, outcome: v.outcome, left: v.left } : null, picked: this._picked() };
     // (The lines that count down, and the strip's clock with them: the two say the same time at every moment.)
     const at = performance.now() / 1000;
