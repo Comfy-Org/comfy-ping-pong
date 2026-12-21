@@ -17,6 +17,8 @@ const menuStands=[4.37,10.99];
 const menuDepth=3.79;
 const lamp=local(10.10,4.43);
 const patio=3.95;
+// Keep the pair inside the existing window recess, behind the aisle edge.
+const shrub=[8.60,1.29],flowerPot=[8.60,1.69];
 export const bakeryBalcony=[[.03,.55],[span-.03,.55],[span-.03,patio-.10],[.03,patio-.10]].map(([u,d])=>local(u,d));
 const porchRing=back=>[[0,back],[span,back],[span,patio+.24],[0,patio+.24]].map(([u,d])=>local(u,d));
 // Leave the furniture side of the aisle out of the floor mask. The player
@@ -39,6 +41,77 @@ export function bakeryObstacles(toWorld,colliders){
   block(lamp,.20,'Bakery lamp');
 }
 
+// BrokenSphere's covered-seating photo shows a polished drum with a
+// low dark pot in front. Heights are estimates from the neighbouring table.
+function porchPlanters(batch,parent,p,solid,reflection,foliage,sunlit,dark){
+  const metal=solid('#d9dde3',.18);
+  metal.metalness=.78;
+  metal.envMap=reflection;metal.envMapIntensity=1.56;
+  const ceramic=solid('#32353b',.29);
+  ceramic.envMap=reflection;ceramic.envMapIntensity=.45;
+  const [u,d]=shrub,[x,,z]=p(u,0,d);
+  // Smooth normals keep the reflected storefront continuous around the
+  // cylinder. Use the same local environment as the porch pendants.
+  const profile=[
+    [.092,.185],[.118,.185],[.130,.206],[.152,.206],[.157,.201],
+    [.165,.201],[.781,.201],[.790,.201],[.796,.204],[.830,.204],[.836,.211],[.850,.211],
+    [.858,.202],[.858,.185],[.821,.185]
+  ];
+  const shell=new THREE.LatheGeometry(profile.map(([y,r])=>new THREE.Vector2(r,y)),40);
+  const drum=new THREE.Mesh(shell,metal);
+  drum.position.set(x,0,z);
+  drum.castShadow=drum.receiveShadow=true;
+  drum.name='Bakery metal planter';
+  parent.add(drum);
+  turned(batch,dark,x,z,[[.821,.185],[.821,0]],32);
+
+  // Taper the square vessel into its foot and fold the rim back to the soil.
+  const [a,b]=flowerPot;
+  const ring=(y,r)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>p(a+i*r,y,b+j*r));
+  let prev=ring(.092,.107);
+  for(const [y,r] of [[.117,.107],[.13,.115],[.37,.150],[.393,.15],[.399,.143],[.399,.128],[.378,.128]]){
+    const next=ring(y,r);
+    for(let j=0;j<4;j++){
+      const k=(j+1)%4;
+      batch.quad(ceramic,prev[j],prev[k],next[k],next[j]);
+    }
+    prev=next;
+  }
+  batch.quad(dark,...prev);
+
+  // Drooping, folded blades grow from each twig, with a tighter rosette
+  // and a pair of small red flower spikes on the aisle side.
+  function leaf(base,angle,reach,rise,bend,width,mat){
+    const [s,h,t]=base,c=Math.cos(angle),v=Math.sin(angle);
+    const at=(l,w,y)=>p(s+l*c-w*v,h+y,t+l*v+w*c);
+    const start=at(0,0,0),ridge=at(.48*reach,0,rise),tip=at(reach,0,rise-bend);
+    for(const sign of [-1,1]){
+      const edge=at(.48*reach,width*sign,rise-.38*width);
+      batch.triangle(mat,start,edge,ridge);
+      batch.triangle(mat,ridge,edge,tip);
+    }
+  }
+  for(let j=0;j<26;j++){
+    const angle=j*2.4,t=(j+.5)/26,r=.211*Math.sqrt(t);
+    const top=[u+r*Math.cos(angle),1.34-.32*t+.061*Math.sin(j*3.64),d+r*Math.sin(angle)];
+    beam(batch,dark,p(u,.814,d),p(...top),.011);
+    for(let k=0;k<10;k++){
+      const q=1-k*.046;
+      const joint=[u+(top[0]-u)*q,.82+(top[1]-.82)*q,d+(top[2]-d)*q];
+      leaf(joint,angle+2.4*k,.096+.037*Math.sin(j+4*k),.036,.056+.04*t,.029,
+        k%5===0?sunlit:foliage);
+    }
+  }
+  const red=solid('#cb305b');
+  for(const sign of [-1,1]){
+    const root=[a+sign*.052,.377,b];
+    for(let j=0;j<15;j++)leaf(root,j*2.4,.05+.006*j,.22-.009*j,.007*j,.018,j%3?foliage:sunlit);
+    const h=.59+.014*sign;
+    beam(batch,foliage,p(...root),p(root[0],h,b),.007);
+    for(let j=0;j<8;j++)leaf([root[0],h-.005*j,b],2.4*j,.019+.003*j,.042,.015,.018,red);
+  }
+}
+
 function shadePorch(parent,f){
   const canvas=document.createElement('canvas');
   canvas.width=384;canvas.height=128;
@@ -56,6 +129,11 @@ function shadePorch(parent,f){
     blob.addColorStop(0,'rgba(19,14,11,.58)');blob.addColorStop(1,'rgba(19,14,11,0)');
     ctx.fillStyle=blob;ctx.fillRect(-1,-1,2,2);ctx.restore();
   };
+  for(const [pos,r] of [[shrub,.21],[flowerPot,.13]]){
+    contact(pos[0]-.072,pos[1]+.054,r*2.14,r*1.91);
+    contact(...pos,r*1.74,r*1.64);
+    contact(...pos,r*1.13,r*1.18);
+  }
   for(const u of tables)contact(u,1.12,1.09,.64);
   for(const u of posts)contact(u,patio-.19,.39,.33);
   for(const u of menuStands)contact(u,menuDepth,.30,.21);
@@ -467,24 +545,8 @@ export function buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,paving
       prev=here;
     }
   }
-  // The window pot is galvanized. The lamp carries a wire basket lined with coir.
   const foliage=solid('#506c37'),sunlit=solid('#79914f');
-  function plant(u,d,base,size){
-    const [x,,z]=p(u,base,d),radius=size*.46;
-    turned(batch,iron,x,z,[[base,.59*radius],[base+.18*size,.73*radius],
-      [base+.54*size,radius],[base+.56*size,radius*1.04]],16);
-    const centre=base+.55*size;
-    for(let j=0;j<90;j++){
-      const a=j*2.399963,r=Math.sqrt((j+.5)/90)*radius*1.15;
-      const lx=u+r*Math.cos(a),dz=d+r*Math.sin(a);
-      const h=centre+size*.62*Math.sqrt(1-(j+.5)/90);
-      const length=size*(.11+.045*Math.sin(j*3.19));
-      const leaf=j%3===0?sunlit:foliage;
-      batch.quad(leaf,p(lx,h-length*.85,dz),p(lx-.48*length,h,dz),
-        p(lx+length*Math.cos(a),h+.42*length,dz+length*Math.sin(a)),p(lx+.55*length,h,dz));
-    }
-  }
-  plant(8.60,1.62,.092,.59);
+  porchPlanters(batch,parent,p,solid,reflection,foliage,sunlit,dark);
   const basketU=9.90,basketD=4.58;
   const [bx,,bz]=p(basketU,0,basketD);
   const coir=solid('#bc8954'),wire=solid('#4b443b'),tips=solid('#a4b960');
