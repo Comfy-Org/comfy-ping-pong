@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {courtApronSection} from './BocceTerrace.js';
 
 // The six pollarded planes between the Steuart bend and the end of the
 // bocce terrace. Keep the existing square well size and trunk coordinates.
@@ -25,9 +26,11 @@ function casting(){
     const band=(color,r,h,s,k,inner=point,outer=inner,start=a,end=b)=>{
       quad(color,inner(start,r,h),inner(end,r,h),outer(end,s,k),outer(start,s,k));
     };
-    band('#211d19',.15,.005,.34,.005);
-    band('#41372a',.34,.005,.446,.005);
-    band(recess,.446,.005,.64,.005,point,square);
+    // Shallow ridges of earth under the casting's bevel.
+    band('#302a20',.15,.005,.34,.005);
+    band('#574734',.34,.005,.404,.006);
+    band(recess,.404,.006,.404,.008);
+    band(recess,.404,.005,.644,.005,point,square);
     band(edge,.404,.008,.415,.015);
     band(iron,.415,.015,.435,.015);
     for(const radius of [.435,.529]){
@@ -38,10 +41,17 @@ function casting(){
       }
       band(iron,end,.015,end+.021,.015);
     }
-    band(iron,.623,.015,.644,.015,point,square);
+    // The four quadrant plates meet on the diagonals. Recess the
+    // joint and run a raised lip around the otherwise flat corner web.
+    const joint=(i+12)%24;
+    const lo=joint===0?a+.007:a,hi=joint===23?b-.007:b;
+    band(iron,.623,.015,.629,.015,point,square,lo,hi);
     // The square bevels only need vertices at the four corners.
     if(i%24!==0)continue;
     const frame=(...args)=>band(...args,square,square,a-Math.PI/4,a+Math.PI/4);
+    frame(edge,.629,.015,.634,.019);
+    frame(iron,.634,.019,.64,.019);
+    frame(recess,.64,.019,.644,.015);
     frame(edge,.644,.015,.65,.009);
     frame(recess,.65,.009,.661,.009);
     frame('#868071',.661,.009,.674,.018);
@@ -67,25 +77,37 @@ function treeShade(trees){
   for(const {x,z,branches} of trees){
     ctx.save();
     ctx.beginPath();ctx.rect(-2,-6.5,8,8);ctx.clip();
-    // Stroke a complete limb at once to avoid dark dots at the joints.
-    ctx.filter='blur(2px)';
+    // Project the same branches as the mesh. Keep the root shadow
+    // sharp and broaden the penumbra as the wood rises off the walk.
     for(const path of branches){
-      const h=path[0][1];
-      ctx.lineWidth=path[0][3]+path.at(-1)[3]+.04;
-      ctx.strokeStyle='rgba(0,0,0,'+(.60*Math.max(0,1-h/5.3))+')';
+      const h=Math.max(0,path[0][1]);
+      if(h>=6)continue;
+      ctx.filter=h<1?'blur(1px)':'blur(2px)';
+      ctx.lineWidth=path[0][3]+path.at(-1)[3]+.025;
+      ctx.strokeStyle='rgba(0,0,0,'+(.55*(1-h/6))+')';
       ctx.beginPath();
       for(const [a,y,b] of path)ctx.lineTo(a-x+.30*y/.62,b-z-.72*y/.62);
       ctx.stroke();
     }
     ctx.filter='none';
-    const fade=ctx.createLinearGradient(0,-5,0,-1.25);
-    fade.addColorStop(0,'transparent');fade.addColorStop(1,'black');
     ctx.globalCompositeOperation='destination-in';
-    ctx.fillStyle=fade;ctx.fillRect(-2,-6.5,8,8);
+    const section=courtApronSection(x);
+    const end=section?section.rim-z+.42:-5.9;
+    for(const fade of [ctx.createLinearGradient(0,end,0,1.4),ctx.createLinearGradient(-1.95,0,5.95,0)]){
+      fade.addColorStop(0,'transparent');fade.addColorStop(.25,'black');
+      fade.addColorStop(.86,'black');fade.addColorStop(1,'transparent');
+      ctx.fillStyle=fade;ctx.fillRect(-2,-6.5,8,8);
+    }
     ctx.globalCompositeOperation='source-over';
-    const shade=ctx.createRadialGradient(0,0,.25,0,0,1.14);
-    shade.addColorStop(0,'rgba(0,0,0,.98)');
-    shade.addColorStop(.30,'rgba(0,0,0,.47)');
+    // A soft contact band follows the frame on all four sides. Keep
+    // the open soil darkest and let the slots catch the light.
+    ctx.save();ctx.rotate(.02);
+    ctx.filter='blur(1.4px)';ctx.strokeStyle='rgba(0,0,0,.55)';
+    ctx.lineWidth=.075;ctx.strokeRect(-.802,-.802,1.604,1.604);
+    ctx.restore();
+    const shade=ctx.createRadialGradient(0,0,.21,0,0,.79);
+    shade.addColorStop(0,'rgba(0,0,0,.96)');
+    shade.addColorStop(.31,'rgba(0,0,0,.51)');
     shade.addColorStop(1,'transparent');
     ctx.fillStyle=shade;ctx.fillRect(-1.2,-1.2,2.4,2.4);
     ctx.restore();ctx.translate(8,0);
@@ -107,9 +129,23 @@ export function addCourtWells(group,trees){
   trees.forEach(({x,z},i)=>{
     // Top of the Steuart curb apron, including the junction seam at the last tree.
     grates.setMatrixAt(i,pose.makeRotationY(-.02).setPosition(x,.019,z));
-    for(const [u,v] of [[0,0],[0,1],[1,1],[0,0],[1,1],[1,0]]){
-      vertices.push(x-2+u*8,.039,z-6.5+v*8);
-      uv.push((i+u)/trees.length,1-v);
+    // Fold the shadow at the toe of the terrace. Keep texture space
+    // horizontal so the projected branches stay aligned across the fold.
+    const section=courtApronSection(x);
+    const profile=u=>{
+      const walk=[[z+1.5,.041],[z-1.25,.041]];
+      if(!section)return [...walk,[z-6.5,.03]];
+      const {toe,rim,low,top,slope}=section;
+      const dz=(8*u-2)*slope;
+      return [...walk,[toe+dz,low+.006],[rim+dz,top+.006]];
+    };
+    const sides=[profile(0),profile(1)];
+    for(let j=1;j<sides[0].length;j++){
+      for(const [u,k] of [[0,j],[0,j-1],[1,j-1],[0,j],[1,j-1],[1,j]]){
+        const [depth,height]=sides[u][k];
+        vertices.push(x-2+u*8,height,depth);
+        uv.push((i+u)/trees.length,(z+1.5-depth)/8);
+      }
     }
   });
   const sheet=new THREE.BufferGeometry();

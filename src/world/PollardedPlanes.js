@@ -81,15 +81,25 @@ export class PollardedPlanes {
       // lean in above head height, inside the same collision envelope.
       const path=[trunk[0],[x+.012,.115,z,radius*1.15],trunk[1],
         [x+.03,.59,z+.014,radius*.94],[x+(fork.x-x)*.15,1.25,z+.035,radius*.87],
-        [x+(fork.x-x)*.29,1.72,z+.024,radius*.82],trunk[3]];
-      const wood=branchGeometry(path,22);
-      const pos=wood.attributes.position;
+        [x+(fork.x-x)*.29,1.72,z+.024,radius*.82],
+        [...fork.clone().lerp(new THREE.Vector3(x,1.72,z),.23).toArray(),radius*.88],
+        [...fork.toArray(),radius*.99],
+        [fork.x,fork.y+.14,fork.z,.01]];
+      const wood=branchGeometry(path,28);
+      const {position:pos,uv}=wood.attributes;
       for(let i=0;i<pos.count;i++){
         const dx=pos.getX(i)-x,dz=pos.getZ(i)-z;
         const a=Math.atan2(dz,dx);
-        const t=1-THREE.MathUtils.smoothstep(pos.getY(i),.01,.53);
-        const k=1+t*(.06+.105*Math.cos(5*a+x)+.06*Math.sin(3*a-z));
-        pos.setXYZ(i,x+dx*k,pos.getY(i),z+dz*k);
+        // Five buttresses narrow into twisted flutes above the grate.
+        // Keep the toe inside the iron's 40 cm radius opening.
+        const y=pos.getY(i),t=1-THREE.MathUtils.smoothstep(y,.02,.76);
+        const ridge=Math.pow(.5+.5*Math.cos(5*a+x+.95*y+.56*Math.sin(3*a-z)),2);
+        const k=1+t*(.32*ridge-.077+.024*Math.sin(7*a+x+1.3*y));
+        const limit=THREE.MathUtils.lerp(.387,.29,THREE.MathUtils.smoothstep(y,.05,.34));
+        const scale=y<.35 ? Math.min(k,limit/Math.hypot(dx,dz)) : k;
+        pos.setXYZ(i,x+dx*scale,y,z+dz*scale);
+        // Offset the peeling plates independently of the shared street RNG.
+        uv.setXY(i,uv.getX(i)+x*.137,uv.getY(i)*1.24+z*.71);
       }
       wood.computeVertexNormals();
       wood.userData.rootFlare=true;
@@ -108,20 +118,43 @@ export class PollardedPlanes {
       end.y+=.56+.46*variation();
       leaders.push(end);
       if(court){
-        // A low, wandering lateral cuts across the darker row behind it.
-        const yaw=start+(side>0?.91:Math.PI+.91);
-        const spur=crotch.clone().add(new THREE.Vector3(Math.cos(yaw)*1.05,.36,Math.sin(yaw)*1.05));
-        const tip=spur.clone().add(new THREE.Vector3(.73*axis.x*side,.48,.73*axis.z*side));
-        const sweep=crotch.clone().lerp(spur,.54);
-        sweep.y-=.20;
-        stem([[...crotch.toArray(),.068],[...sweep.toArray(),.055],
-          [...spur.toArray(),.043],[...tip.toArray(),.031]],6);
-        addShoot(spur,yaw,-.49,1.08);
-        addShoot(tip,yaw+.48,-.25,1.24);
-        addShoot(tip,yaw-.57,.15,.98);
+        // In the court view the old horizontal limbs spread below
+        // the upright leaders. Fit an unequal pair to each existing fork.
+        // Lengths and pollard head sizes are estimates against the lamps.
+        const phase=x*1.71+side*2.3;
+        const reach=1.86+.44*Math.sin(phase);
+        const yaw=start+(side>0?0:Math.PI)+.85+.35*Math.cos(phase);
+        const offset=(p,angle,d,h)=>p.clone().add(new THREE.Vector3(d*Math.cos(angle),h,d*Math.sin(angle)));
+        const sweep=offset(crotch,yaw-.26,.52,-.13);
+        const spur=offset(crotch,yaw,reach*.64,.19);
+        const tip=offset(spur,yaw+.38,reach*.4,.37+.23*Math.cos(phase));
+        const knuckle=offset(tip,yaw+.24,.16,.19);
+        stem([[...crotch.toArray(),.104],[...sweep.toArray(),.076],
+          [...spur.toArray(),.065],[...tip.toArray(),.087],[...knuckle.toArray(),.036]],8);
+        // Crooked secondary forks carry short fans across the windows.
+        for(const turn of [-1,1]){
+          const angle=yaw+turn*(.71+.18*Math.sin(phase));
+          const base=turn<0?spur:tip;
+          const bend=offset(base,angle,.57,.12+turn*.18);
+          const outer=offset(bend,angle-.33*turn,.51,.30+.21*Math.sin(phase));
+          stem([[...base.toArray(),.052],[...bend.toArray(),.039],[...outer.toArray(),.018]],5);
+          addShoot(bend,angle+turn*.86,-.58,.89);
+          addShoot(outer,angle,-.33,1.12);
+          addShoot(outer,angle-turn*.68,.23,.77);
+        }
+        addShoot(knuckle,yaw,-.31,1.26);
+        addShoot(knuckle,yaw+.71,.57,1.15);
+        addShoot(tip,yaw-.42,.18,1.02);
+        // Round off the fork under the shared branch junction. No
+        // extra random draws, so trees away from the courts stay put.
+        const root=fork.clone().lerp(knee,-.24);
+        stem([[...root.toArray(),radius*.5],[...fork.toArray(),radius*.74],
+          [...knee.toArray(),radius*.60],[...crotch.toArray(),radius*.70],
+          [...crotch.clone().lerp(end,.27).toArray(),radius*.49],[...end.toArray(),radius*.42]],10);
+      }else{
+        stem([[...fork.toArray(),radius*(side>0?.70:.55)],
+          [...knee.toArray(),radius*.60],[...crotch.toArray(),radius*.51],[...end.toArray(),radius*.39]],8);
       }
-      stem([[...fork.toArray(),radius*(side>0?.70:.55)],
-        [...knee.toArray(),radius*.60],[...crotch.toArray(),radius*.51],[...end.toArray(),radius*.39]],8);
     }
     for(let i=0;i<7;i++){
       const angle=start+i*Math.PI*2/7+random()*.6;
@@ -136,8 +169,8 @@ export class PollardedPlanes {
       const head=tip.clone().lerp(bend,.08),girth=.078+.037*variation();
       // The old heading cuts flare just below a cluster of thinner shoots.
       const collar=tip.clone().lerp(bend,.18);
-      this.stems.push(branchGeometry([[...base.toArray(),girth],[...elbow.toArray(),girth*.89],
-        [...bend.toArray(),girth*.70],[...collar.toArray(),girth*.88],[...head.toArray(),girth*1.19],[...tip.toArray(),girth*.71]],7));
+      stem([[...base.toArray(),girth],[...elbow.toArray(),girth*.89],
+        [...bend.toArray(),girth*.70],[...collar.toArray(),girth*.88],[...head.toArray(),girth*1.19],[...tip.toArray(),girth*.71]],7);
 
       const sideYaw=angle+(i%2===0?1:-1)*(.62+.46*variation());
       const outward=new THREE.Vector3(Math.cos(sideYaw),0,Math.sin(sideYaw));
@@ -145,8 +178,8 @@ export class PollardedPlanes {
       crook.y+=.20+.42*variation();
       const spur=crook.clone().addScaledVector(outward,.60+.51*variation());
       spur.y+=.38+.76*variation();
-      this.stems.push(branchGeometry([[...bend.toArray(),girth*.64],[...crook.toArray(),.053],
-        [...spur.toArray(),.037]],5));
+      stem([[...bend.toArray(),girth*.64],[...crook.toArray(),.053],
+        [...spur.toArray(),.037]],5);
       // Lower lateral sprays project across the green canopy as seen from
       // the courts. Keep the gaps below the main fork and between crowns.
       addShoot(crook,sideYaw+.61,-.38,1.12);

@@ -14,6 +14,18 @@ const sphere = {x:-336.9,z:-118.6,radius:.62,halfBase:.76};
 const soilY=.142, capY=.166, toeY=.025;
 const low = .024, rise = .15, top = low + 3*rise, tread = .44, halfWidth = 1.85;
 
+const apronDepth=2.5;
+
+// Section through the street-facing slope for the projected tree shadows.
+// At both ends of the row the paved walk continues past the raised terrace.
+export function courtApronSection(x){
+  const {from:[a,b],to:[c,d]}=flights[0];
+  if(x<c || x>a)return null;
+  const slope=(d-b)/(c-a);
+  const rim=b+(x-a)*slope;
+  return {rim,toe:rim+apronDepth*Math.hypot(1,slope),low,top,slope};
+}
+
 export function allowBocceTerrace(extend, colliders) {
   allowFootprint(lawnEnd,extend,.1);
   for (const {from,to,center,link} of flights) {
@@ -137,7 +149,6 @@ function buildEdge(w,center,ground,stone,cap,joint,pointing,rail) {
     return [x,z];
   });
   // The outer pavement rises gently to the rim, leaving the central loop level.
-  const apronDepth=2.5;
   const heightAt=(x,z)=>{
     const d=-(x-w.origin[0])*w.tz+(z-w.origin[1])*w.tx;
     return low+(top-low)*Math.max(0,Math.min(1,(d+apronDepth)/apronDepth));
