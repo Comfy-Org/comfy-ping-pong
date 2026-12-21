@@ -945,6 +945,40 @@ export function aeration() {
   return basic({ map: froth, depthWrite: false, transparent: true, opacity: 0.82 });
 }
 
+// Split-face granite in unequal courses on Epworth's nave and tower.
+// Repeat widths close on a full stone at the seam. The same relief
+// drives the colour and the shallow, recessed mortar joints.
+let ashlar;
+export function epworthStone() {
+  if (!ashlar) {
+    ashlar = canvasMap(768, 512, (g, w, h) => {
+      g.fillStyle = FRONTAGE.roofs[1];
+      g.fillRect(0, 0, w, h);
+      let y = 0;
+      for (const [row, height] of [44, 29, 50, 38, 35, 52, 33, 40, 48, 26, 43, 35, 39].entries()) {
+        const count = 7 + row % 4;
+        const joint = j => Math.round(w * j / count + 13 * Math.sin(j * 4 * Math.PI / count + row) + row * 31);
+        for (let j = 0; j < count; j++) {
+          const x = joint(j) % w, span = joint(j + 1) - joint(j);
+          const grey = 191 + (row * 83 + j * 57 + j * row * 11) % 51;
+          for (const u of [x, x - w]) {
+            g.fillStyle = 'rgb(' + [grey, grey, grey].join(',') + ')';
+            g.fillRect(u + 1, y + 1, span - 2, height - 3);
+            g.fillStyle = 'rgba(255,255,255,0.6)';
+            g.fillRect(u + 3, y + 2, span - 6, 2);
+            g.fillStyle = 'rgba(36,42,53,0.22)';
+            g.fillRect(u + 2, y + height - 4, span - 5, 2);
+          }
+        }
+        y += height;
+      }
+      grain(g, w, h, 64);
+    });
+    ashlar.wrapS = ashlar.wrapT = THREE.RepeatWrapping;
+  }
+  return standard({ map: ashlar, vertexColors: true, bumpMap: ashlar, bumpScale: 0.058, roughness: 0.96 });
+}
+
 /** Granby running bond. Tint the brick per building, preserving one batch. */
 let bond;
 function brickMap() {

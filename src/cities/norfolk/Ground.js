@@ -10,7 +10,7 @@ import { arenaRoad, brambletonStreet, courtDrive, hotelLoop, scopeAvenue, scopeD
 import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { bankStreet } from './BankStreet.js';
 import { collegeLaneId, granbyStreet, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
-import { boushStreet, greensLanes, mewsLanes } from './BoushStreet.js';
+import { boushStreet, bankLanes, greensLanes, mewsLanes } from './BoushStreet.js';
 import { GREEN, garageLane, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
 import { plazaApproach, plazaFork } from './PlazaApproach.js';
 import { boulevards } from './Boulevards.js';
@@ -27,7 +27,8 @@ import { addDowntown } from './landmarks/Downtown.js';
 import { cinemaFootprint, greenFront, greenPaving, marketFront } from './landmarks/MacArthur.js';
 import { northOffices, residenceInn } from './landmarks/BoushGateway.js';
 import { martin } from './landmarks/Martin.js';
-import { addBoush } from './landmarks/Boush.js';
+import { addBoush, bankFootprint, bankId } from './landmarks/Boush.js';
+import { epworth, epworthId, epworthWalls } from './landmarks/Epworth.js';
 import { addSkyline } from './landmarks/Skyline.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
 import { academyId, buildAcademy } from './landmarks/NorfolkAcademy.js';
@@ -299,7 +300,7 @@ export class Ground {
         arenaRoad(r, kerbs, roadway, mass);
         continue;
       }
-      if (greensLanes.has(r.id) || mewsLanes.has(r.id) || r.id === madisonId || r.id === wilsonId || r.id === assemblyDrive || r.id === garageLane) continue; // shaped with the sidewalks
+      if (bankLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) || r.id === madisonId || r.id === wilsonId || r.id === assemblyDrive || r.id === garageLane) continue; // shaped with the sidewalks
       if (r.id === courtDrive || r.id === hotelLoop || scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
       if (r.id === starkeRoad || plazaFork.has(r.id) || olneyFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
       // (A driveway or a car park's aisle has no kerb of its own.)
@@ -396,11 +397,21 @@ export class Ground {
         shadows.pad(-283, STREET, (MEWS.north + MEWS.south) / 2, 14, MEWS.south - MEWS.north, 0, 2.1);
       }
       if (street || (b.top > 6 && !b.base && b.kind !== 'roof' && Math.abs(b.box.minX) < 235 && Math.abs(b.box.minZ) < 300)) {
-        for (let i = 0; i < b.ring.length; i++) {
-          const [x, z] = b.ring[i], [u, v] = b.ring[(i + 1) % b.ring.length];
+        const walls = b.id === bankId ? bankFootprint(b.ring) : b.ring;
+        for (let i = 0; i < walls.length; i++) {
+          const [x, z] = walls[i], [u, v] = walls[(i + 1) % walls.length];
           const length = Math.hypot(u - x, v - z);
           if (length > 4) shadows.pad((x + u) / 2, STREET, (z + v) / 2, length, 0.16, Math.atan2(z - v, u - x), 2.5);
         }
+      }
+      if (b.id === epworthId && b.ring.length === 9) {
+        shadows.pad(-286.97, STREET, 256.4, 5.58, 5.58, 0, 0.55);
+        const church = new THREE.Mesh(epworth(mass, b), surface.epworthStone());
+        church.name = 'Epworth granite';
+        church.position.y = STREET;
+        church.castShadow = church.receiveShadow = true;
+        this.group.add(church);
+        continue;
       }
       if (street || brambleton.add(b, granby, streetBrick, towerPanes) || addSkyline(mass, b, towerPanes, streetBrick, shadows, granby.formwork)) continue;
       const tones = b.use === 'parking' ? T.parking : ['school', 'university', 'church', 'fire_station'].includes(b.kind) || b.use === 'post_office' ? T.civic : (T[b.kind] ?? T.plain);
@@ -523,7 +534,11 @@ export class Ground {
     for (const b of plan.buildings) {
       // Canopies and the academy's open porticoes have their own supports.
       if (b.id === academyId || b.kind === 'roof' || !inSquare(b.box)) continue;
-      for (const box of strips(b.ring)) {
+      if (b.id === epworthId && b.ring.length === 9) {
+        this.colliders.push(...epworthWalls(b.ring));
+        continue;
+      }
+      for (const box of strips(b.id === bankId ? bankFootprint(b.ring) : b.ring)) {
         if (!inSquare(box)) continue;
         if (b.id === MEWS.building && box.maxZ > MEWS.north && box.minZ < MEWS.south) {
           // Clip just the ground-floor opening, including partial strips at both jambs.

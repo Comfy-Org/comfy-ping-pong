@@ -69,6 +69,8 @@ function heightOf(b, area) {
   if (b.id >= 893883326 && b.id <= 893883328) return 10.66;
   if (b.id === 407402140) return 12.48; // Old Norfolk Academy ridge
   if (b.id === 407402081) return 31.2; // Rotunda, including the added penthouse
+  // 403 Boush. Double-height banking hall and a third-floor office band.
+  if (b.id === 407402047) return 12.72;
   if (b.h > 0) return b.h;
   // Five-storey brick warehouse at 435 Monticello (Downtown Norfolk
   // Historic District inventory), including the deeper shop floor.

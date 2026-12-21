@@ -89,12 +89,68 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass) {
   for (const [a, b] of [[375, 385], [417, 427.6]]) {
     asphalt.shape([[-311, a], [-301, a], [-301, b], [-311, b]]);
   }
+  freemasonAprons(avenues, kerbs, asphalt, mass);
   freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass });
 
   // Continue the brick sidewalk to the school doors and across the
   // forecourt beside the sanctuary, stopping at the public walk.
   brick.shape([[-290.5, 205], [-282, 205], [-282, 221], [-259.4, 221], [-259.4, 231.8], [-290.5, 231.8]]);
   brick.shape([[-276.4, 278.7], [-235.7, 278.4], [-235.4, 281.3], [-276.4, 282.1]]);
+}
+
+// Follow the open bay under 403 Boush. Two short ways stop at opposite
+// edges of the canopy, where a standard round end would touch the bank.
+export const bankLanes = new Set([400685152, 1180052142]);
+
+function freemasonAprons({ brick, walks, grass, white }, kerbs, asphalt, mass) {
+  const curve = (a, b, c) => Array.from({ length: 9 }, (_, j) => {
+    const t = j / 8;
+    return a.map((v, i) => (1 - t) ** 2 * v + 2 * t * (1 - t) * b[i] + t * t * c[i]);
+  });
+  const lane = [[-346.5, 217.3], [-346.34, 225.6], [-345.74, 255.79],
+    [-345.55, 260.68], [-345.4, 266.7], [-345.23, 271.61]];
+  const edge = s => lane.map(([x, z], i) => [x + s * [2.3, 1.92, 1.72, 1.69, 1.86, 2.18][i], z]);
+  const west = edge(-1), east = edge(1);
+  asphalt.shape([...east, ...west.slice().reverse()]);
+  for (const line of [east, west]) roundedCurb(line.slice(1, 4), kerbs, mass);
+  // Both lips flare beyond the continuous sidewalk across the drive.
+  for (const [x, z, sign] of [[-343.54, 267.86, 1], [-347.26, 268.02, -1]]) {
+    const mouth = curve([x, 265.35], [x, z], [x + sign * 2.24, z]);
+    asphalt.shape([[x - sign * 0.52, z + 0.32], ...mouth]);
+  }
+  brick.shape([[-343.7, 221.16], [-323.4, 221.24], [-323, 227.6], [-343.7, 227.6]]);
+  walks.ribbon([[-343.33, 263.37], [-339.75, 263.37], [-339.75, 259.8]], 2.51, false);
+  walks.ribbon([[-339.75, 262.07], [-339.75, 266.76]], 2.56, false);
+  grass.shape([[-337.3, 260.05], [-323.57, 260.05], [-323.57, 263.94],
+    [-324.14, 264.51], [-336.1, 264.51], [-337.3, 263.31]]);
+  grass.shape([[-343.44, 226.73], [-343.44, 222.93], [-325, 222.93],
+    [-323.49, 224.38], [-323.49, 226.73]]);
+  roundedCurb([[-343.54, 221.03], [-325.8, 221.28]], kerbs, mass);
+
+  // The shallow garden extends from Epworth's south wall to the walk.
+  // Clip its corners to keep both arched entries open to the crossings.
+  brick.shape([[-292.7, 257.89], [-254, 257.84], [-252.66, 265.81],
+    [-252.66, 269.25], [-293.2, 269.25]]);
+  grass.shape([[-284.64, 259.27], [-264.19, 259.21], [-264.19, 262.93],
+    ...curve([-264.19, 263.02], [-264.19, 265.24], [-266.36, 265.24]),
+    [-282.91, 265.39], [-284.64, 263.66]]);
+  walks.shape([[-289.76, 253.61], [-284.18, 253.61], [-284.18, 259.19], [-289.76, 259.19]]);
+  walks.ribbon([[-286.96, 259.15], [-286.96, 263.86], [-289.76, 266.71]], 3.08);
+  walks.ribbon([[-261.92, 259.16], [-261.92, 267.23]], 3.28, false);
+  roundedCurb([[-288.58, 269.03], [-250.34, 269.2]], kerbs, mass);
+  white.ribbon([[-288.58, 269.56], [-250.34, 269.73]], 0.13, false);
+  // Continue the paved verge around the double entrance to the lot.
+  // Keep the kerbs well behind the two flush pedestrian crossings.
+  brick.shape([[-253.89, 262.88], [-221.2, 262.88], [-221.2, 269.94], [-253.89, 269.4]]);
+  const loop = [[-252.36, 244.64], [-252.36, 261.32],
+    ...curve([-252.36, 261.49], [-252.36, 263.04], [-251.56, 263.04]), [-248.86, 263.04]];
+  roundedCurb(loop, kerbs, mass);
+  roundedCurb([[-225.68, 263.19], [-221.06, 263.19]], kerbs, mass);
+  const island = [...curve([-240.98, 261.86], [-240.97, 264.64], [-238.32, 264.64]),
+    ...curve([-236.08, 264.64], [-233.55, 264.64], [-233.55, 261.86])];
+  grass.shape(island);
+  roundedCurb(island, kerbs, mass);
+  walks.ribbon([[-253.22, 236.9], [-253.22, 262.98], [-251.38, 265.08], [-249.84, 267.23]], 1.14, false);
 }
 
 // Join the two mapped approaches through the covered way. Taper to a
