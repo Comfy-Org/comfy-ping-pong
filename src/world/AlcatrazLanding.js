@@ -384,6 +384,58 @@ function ticketOffice(batch,wall,solid,parent){
   facadeLettering(parent,end,'TICKETS',width/2,2.72,eave+.02,2.12,.46,'#f4f4eb','Arial');
 }
 
+// OSM ways 314191288 and 740486822. The boarding float and its ramp
+// are scenery in the slip, beyond the continuous public railing. Freeboard,
+// truss depth and guide heights are estimates from the dock photograph.
+function boardingFloat(batch,wall,solid,m){
+  const hinge=[-1369.33,-.85],head=[-1374.01,11.35],tip=[-1382.775,34.23];
+  const ramp=wall(xy(hinge),xy(head)),dock=wall(xy(head),xy(tip));
+  const dark=solid('#303437'), tread=solid('#938976'),white=m.white;
+  const length=dock.length,level=-1.24,half=3.35;
+  dock.box(dark,0,length,-2.48,level-.25,-half,half);
+  dock.box(m.steel,0,length,level-.25,level-.06,-half,half);
+  dock.box(tread,0,length,level-.06,level,-half+.08,half-.08);
+  // A raised central passenger lane separates the two berth edges.
+  dock.box(m.steel,0,length-.45,level,level+.14,-1.28,1.28);
+  for(const sign of [-1,1]){
+    const edge=sign*(half-.22);
+    for(const x of [1.54,length-.96]){
+      const [u,,v]=dock.point(x,0,edge);
+      turned(batch,m.steel,u,v,[[-2.5,.32],[1.57,.32]],12);
+      turned(batch,white,u,v,[[1.57,.335],[1.77,.335],[2.02,0]],12);
+      turned(batch,dark,u,v,[[level-.07,.49],[level+.23,.49],[level+.23,.33]],12);
+    }
+    for(const x of [4,9.5,15,20.5]){
+      const d=sign*half;
+      dock.box(dark,x-.23,x+.23,-2.46,level+.08,d-.14,d+.14);
+    }
+    for(const [a,b] of [[0,6.2],[9.45,16.7],[19.95,length-.45]]){
+      const d=sign*1.2;
+      const count=Math.ceil((b-a)/1.65);
+      for(let i=0;i<=count;i++){
+        const u=a+(b-a)*i/count;
+        dock.box(m.rail,u-.034,u+.034,level+.14,level+1.24,d-.04,d+.04);
+      }
+      for(const h of [.52,.87,1.24])dock.box(m.rail,a,b,level+h-.046,level+h,d-.04,d+.04);
+    }
+  }
+  // Sloping aluminium gangway. Start seaward of the barrier and meet
+  // the raised walkway without extending the navigation surface.
+  const point=(t,y,d)=>ramp.point(t*ramp.length,THREE.MathUtils.lerp(.057,level+.14,t)+y,d);
+  const width=1.19;
+  batch.quad(m.rail,point(0,0,-width),point(0,0,width),point(1,0,width),point(1,0,-width));
+  batch.quad(dark,point(0,-.26,-width),point(0,-.26,width),point(1,-.26,width),point(1,-.26,-width));
+  for(const d of [-width,width]){
+    batch.quad(m.steel,point(0,-.26,d),point(1,-.26,d),point(1,0,d),point(0,0,d));
+    for(const h of [.055,.59,1.11])beam(batch,m.rail,point(0,h,d),point(1,h,d),h===.59?.042:.092);
+    for(let i=0;i<10;i++){
+      const a=i/10,b=(i+1)/10;
+      beam(batch,m.rail,point(a,i%2?1.08:.08,d),point(b,i%2?.08:1.08,d),.08);
+      beam(batch,m.rail,point(b,0,d),point(b,1.11,d),.064);
+    }
+  }
+}
+
 export function buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,paint,curb){
   const m={white:paint,steel:solid('#69777b'),navy:solid('#304d77'),fabric:solid('#f1eee1'),
     parasol:solid('#43434b'),banner:solid('#708744'),rail:solid('#bec5c8',.48)};
@@ -404,7 +456,10 @@ export function buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,pai
   ground.floor(pavingLight.apply(concrete.clone(),[1,0,0]),entry.map(xy),.057);
   ground.floor(pavingLight.apply(asphalt,[.93,0,.07]),picnicCourt.map(xy),.057);
   buildLandingPaving(parent,pavingLight,entry,curb);
-  const quayWall=wall(...quay.map(xy));quayWall.box(m.steel,0,quayWall.length,-2.25,.054,-.10,.1);
+  // Return the wall under both apron beams so sky cannot show
+  // between the end pile and the head of the slip at low angles.
+  const quayWall=wall(...quay.map(xy));
+  quayWall.box(m.steel,0,quayWall.length,-2.35,.054,-.10,3.05);
   function railing(a,b,banner){
     const w=wall(xy(a),xy(b)),n=Math.ceil(w.length/1.8);
     for(let j=0;j<=n;j++){
@@ -421,6 +476,7 @@ export function buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,pai
   }
   for(const line of plan.fences)for(let j=1;j<line.length;j++)railing(line[j-1],line[j],line===plan.fences[1]&&j===1);
   railing(...quay,false);
+  boardingFloat(batch,wall,solid,m);
   buildAlcatrazCanopy(batch,m);
   visitorQueue(batch,wall,parent,m);
   ticketOffice(batch,wall,solid,parent);

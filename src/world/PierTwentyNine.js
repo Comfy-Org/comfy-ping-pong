@@ -18,7 +18,7 @@ import {buildNorthPointMedian} from './NorthPointMedian.js';
 import {allowAlcatrazLanding,buildAlcatrazLanding,landingZone} from './AlcatrazLanding.js';
 import landing from './AlcatrazLandingPlan.json';
 import { buildPier33Bulkhead } from './Pier33Bulkhead.js';
-import { buildPier33Shed } from './Pier33Shed.js';
+import { buildSlipShed } from './Pier33Shed.js';
 import { buildPier35Gates } from './Pier35Gates.js';
 import { buildPier35Shed } from './Pier35Shed.js';
 import {shedMaterials,freightWall,freightRoof,freightReturn,freightCutback,freightEdge,freightQuay} from './PierFreightShed.js';
@@ -167,7 +167,7 @@ const shed29=[[-1146.88,14.8],[-1149.93,14.48],...freightEdge,
 const shed31=[[-1290.65,19.2],[-1361.96,207.64],[-1394.07,195.66],[-1312.96,-17.54],[-1317.06,-19.34],[-1312.88,-30.97]];
 export function alcatrazSlipReflections(){
   const b=landing.building;
-  return [[b[4],b[6],8.3],[shed31[2],shed31[3],9.82]].flatMap(([a,end,roof])=>[
+  return [[b[4],b[6],8.3],[shed31[2],shed31[3],8.3]].flatMap(([a,end,roof])=>[
     uprightReflection(xy(a),xy(end),-2.2,.06,'#565753'),
     uprightReflection(xy(a),xy(end),.06,roof,'#a7a8a1'),
   ]);
@@ -445,28 +445,37 @@ function buildPier35(batch,ground,wall,parent,m,glass,concrete,solid){
 
 // Surveyed curb vertices at the Pier 33 entrance. Intersect the offset edges
 // at each bend to keep the painted top continuous in a walking-height view.
-function landingCurbPaint(parent,solid,points){
-  const edges=points.slice(1).map((p,i)=>new THREE.Vector2(p[0]-points[i][0],p[1]-points[i][1]));
+function landingCurbPaint(parent,solid,points,batch,stone){
+  const line=points.map(xy);
+  const edges=line.slice(1).map((p,i)=>new THREE.Vector2(p[0]-line[i][0],p[1]-line[i][1]));
   const normals=edges.map(e=>new THREE.Vector2(-e.y,e.x).normalize());
-  const length=edges.reduce((sum,e)=>sum+e.length(),0);
+  // Keep the original painted interval but miter the unpainted
+  // approaches into the same sections on both sides of the bend.
+  const start=points.indexOf(landingCurb[1]),end=points.indexOf(landingCurb.at(-1));
+  const length=edges.slice(start,end).reduce((sum,e)=>sum+e.length(),0);
   const positions=[],uv=[];
   const profile=[[-.070,-.09,0],[-.070,.041,.277],[-.067,.058,.309],
     [-.059,.064,.332],[.31,.064,1],[.31,-.09,1]];
   let distance=0,previous;
-  for(const [i,[x,z]] of points.entries()){
+  for(const [i,[x,z]] of line.entries()){
     const left=normals[Math.max(0,i-1)],right=normals[Math.min(i,normals.length-1)];
     const miter=left.clone().add(right).normalize();
     miter.multiplyScalar(1/miter.dot(right));
-    if(i>0)distance+=edges[i-1].length();
+    const painted=i>start && i<=end;
+    if(painted)distance+=edges[i-1].length();
     const ring=profile.map(([d,y,v])=>({p:[x+miter.x*d,y,z+miter.y*d],uv:[distance/length,v]}));
     if(i===0 || i===points.length-1){
       for(let j=1;j<ring.length-1;j++){
         const face=i===0?[ring[0],ring[j+1],ring[j]]:[ring[0],ring[j],ring[j+1]];
-        for(const vertex of face){positions.push(...vertex.p);uv.push(...vertex.uv);}
+        batch.triangle(stone,...face.map(v=>v.p));
       }
     }
     if(previous){
       for(let j=1;j<ring.length;j++){
+        if(!painted){
+          batch.quad(stone,previous[j-1].p,previous[j].p,ring[j].p,ring[j-1].p);
+          continue;
+        }
         for(const vertex of [previous[j-1],previous[j],ring[j],previous[j-1],ring[j],ring[j-1]]){
           positions.push(...vertex.p);uv.push(...vertex.uv);
         }
@@ -590,7 +599,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     const besidePier35=a[0]<=south35[0] && b[0]>=north35[0]-8;
     const oppositeArch=a[0]>=-1181 && a[0]<=-1133.6;
     const alongLanding=i===last+1;
-    const road=oppositeArch||alongLanding?street:roads;
+    const road=oppositeArch || (i>=first && i<=last+1) ? street : roads;
     fill(band(-48,0),-.09,besidePier35?baySurface.road:road);
     fill(band(-23,-10.9),-.08,besidePier35?baySurface.median:paving);
     // December 2024 view toward Chestnut. A continuous white line follows
@@ -607,7 +616,6 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       fill(band(-5.24,-5.10),-.066,m.trim);
     }
     const f=wall(xy(a),xy(b));
-    const painted=landingCurb.includes(a) && landingCurb.includes(b) && a[0]<=-1342.4;
     if(oppositeArch){
       curbLip(a,b);
     }else if(alongLanding){
@@ -615,17 +623,9 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       // green lane. Stop at the painted return and the Bay stop.
       fill(band(-1.85,-1.72),-.073,m.trim);
       fill(band(-.33,0),-.071,gutter);
-      // Match the painted return's rolled nose, running straight past the
-      // storefronts. The cap sits above the walk and falls to the gutter.
-      const profile=[[-.07,-.072],[-.07,.041],[-.059,.064],[.31,.064],[.31,.05]];
-      for(let j=1;j<profile.length;j++){
-        const [d,y]=profile[j-1],[next,h]=profile[j];
-        batch.quad(j===2?m.lip:curbstone,f.point(0,y,d),f.point(f.length,y,d),
-          f.point(f.length,h,next),f.point(0,h,next));
-      }
-    }else if(!painted)f.box(m.lip,0,f.length,-.09,.056,-.07,.06);
+    }else if(i<first || i>last)f.box(m.lip,0,f.length,-.09,.056,-.07,.06);
   }
-  landingCurbPaint(parent,solid,landingCurb.slice(1).map(xy));
+  landingCurbPaint(parent,solid,curb.slice(first-1,last+2),batch,curbstone);
   buildNorthPointMedian(ground,wall,paving,solid('#9b978e'));
   // Twin-arm median light and paired waterfront banners, September 2026 Street View.
   const pole=site(-134.55,-19.56);
@@ -775,7 +775,8 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   // return and awning are visible from the entry as well as the street.
   // The original Howard water sheet ends south of this boat slip.
   const bayEnd=landing.building[6],southEnd=shed31[2];
-  batch.floor(sea,[[-1406.8,-14.3],[-1330.4,13.1],southEnd,
+  // Tuck the water beneath the bearing caps at the two quay corners.
+  batch.floor(sea,[landing.building[5],[-1406.8,-14.3],[-1330.4,13.1],southEnd,
     [southEnd[0]-88,southEnd[1]+225],[bayEnd[0]-88,bayEnd[1]+225],bayEnd].map(xy),-2.2);
   buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,m.trim,curb);
   const b=landing.building;
@@ -785,29 +786,35 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   // outside the existing bulkhead shell rather than burying it in the end cap.
   const return31=wall(xy(site(-149.80,10.8)),xy(site(-149.80,0)));
   windowWing(return31,m,glass33,0,return31.length,1);
-  // Pier 33's tapered transit shed forms the far side of the boat slip.
-  buildPier33Shed(batch,wall,solid,glass33,
-    [b[4],b[5],b[6],b[7],b[8],b[11]].map(xy),xy([-1406.8,-14.3]));
-  // Steel clerestories and freight doors repeat down the two sides of the slip.
-  function quayWindows(side,glass){
-    const bays=Math.max(1,Math.round(side.length/9.8)),pitch=side.length/bays;
-    for(let j=0;j<bays;j++){
-      const u=(j+.5)*pitch;
-      side.box(m.frame,u-1.82,u+1.82,5.45,7.22,-.13,.14);
-      glass.addPanel(side,[u-1.72,u+1.72],[5.53,7.14],{columns:[j*6,j*6+6],rows:[0,3],depth:.155,filter:[.52,.55,.52]});
-      for(let k=-2;k<=2;k++)side.panel(m.frame,u+k*.57-.019,u+k*.57+.019,5.53,7.14,.17);
-      side.panel(m.frame,u-1.72,u+1.72,6.32,6.36,.17);
-      if(j%2===0){
-        side.box(m.reveal,u-2.08,u+2.08,.06,4.45,-.14,.14);
-        side.panel(m.shutter,u-1.97,u+1.97,.07,4.32,.15);
-        for(let y=.35;y<4.32;y+=.26)side.panel(m.frame,u-1.97,u+1.97,y,y+.024,.16);
-      }
-    }
+  // Reuse the same concrete and corrugated steel on both sides of
+  // the landing. Only Pier 33 tapers inland of the waterfront.
+  const shed=shedMaterials(solid);
+  const slip={...shed,apron:roads.clone(),concrete:shed.concrete.clone(),shutter:shed.shutter.clone()};
+  // The landing sides are in open shade. Retain the cast aggregate
+  // and rib maps without the warm courtyard bounce of Pier 29.
+  slip.concrete.color.set('#bbaf98');
+  slip.concrete.emissive.set('#a79f91');
+  slip.concrete.emissiveIntensity=.38;
+  slip.shutter.color.set('#77766d');
+  slip.shutter.emissiveIntensity=.24;
+  slip.apron.color.multiplyScalar(1.55);
+  buildSlipShed(batch,wall,glass33,slip,[b[4],b[5],b[6]].map(xy),
+    [b[11],b[8],b[7]].map(xy),xy([-1406.8,-14.3]));
+  buildSlipShed(batch,wall,glass33,slip,[shed31[0],shed31[1]].map(xy),
+    [shed31[3],shed31[2]].map(xy),xy([-1330.4,13.1]));
+  // Close the triangular gap between the apron and the fenced court.
+  // This is a service surface only, outside the public walk.
+  batch.floor(slip.apron,[[-1330.4,13.1],[-1317.7,-19.6],shed31[3]].map(xy),.051);
+  // The short angled connector remains at the height of the rear hall.
+  const connector=[shed31[0],...shed31.slice(3)].map(xy);
+  batch.floor(m.roof,connector,9.82);
+  for(let i=0;i<connector.length;i++){
+    const side=wall(connector[i],connector[(i+1)%connector.length]);
+    side.box(slip.concrete,0,side.length,i===0?8.3:.05,9.82,-.09,.09);
+    side.box(slip.cornice,0,side.length,9.62,9.9,-.15,.15);
   }
-  quayWindows(wall(xy(shed31[2]),xy(shed31[3])),glass33);
   buildPier35(batch,ground,wall,parent,m,glass33,concrete,solid);
   glass33.finish(parent,'Pier 33 and 35 bulkhead glazing');
-  const shed=shedMaterials(solid);
   const yardGlass=new CurtainWallGlazing([reflectionBox(plazaPlan.terminal.map(xy),12.5)],{steelSash:true});
   // OSM 91913149 connects the two sheds across the head of the slip.
   // The rear hall stops at the street wing, behind the public frontage.
@@ -844,7 +851,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     [-1361.96,279.06],[-1240,279.06]].map(xy),-2.2);
   const roofPlan=[site(-149.29,10.8),site(-16,10.8),shed29.at(-1),shed29[0],
     site(38.17,.38),site(-149.29,.38)];
-  for(const [ring,h] of [[roofPlan,10.95],[shed29,6.86],[shed31,9.82]]){
+  for(const [ring,h] of [[roofPlan,10.95],[shed29,6.86]]){
     const isFreight=ring===shed29;
     if(isFreight){
       const side=wall(xy(ring[2]),xy(ring[3]));
