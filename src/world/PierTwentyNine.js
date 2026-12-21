@@ -321,8 +321,8 @@ function terminalOpening(w,m,parent,a,b,passenger){
     w.box(m.reveal,left,right,7.48,7.64,-2.74,-.39);
     // The inner sidelights and their narrower mullions show through the left bay.
     const third=(right-left)/3;
-    w.panel(m.lip,left,left+third,.13,7.25,-2.56);
-    for(const u of [left+.2,left+third*.48,left+third])w.box(m.frame,u-.031,u+.031,.13,7.28,-2.57,-2.49);
+    w.panel(m.lip,left,left+third,.065,7.25,-2.56);
+    for(const u of [left+.2,left+third*.48,left+third])w.box(m.frame,u-.031,u+.031,.065,7.28,-2.57,-2.49);
     for(const h of [2.35,4.05,5.79])w.box(m.frame,left,left+third,h,h+.054,-2.57,-2.49);
     // A few millimetres of mounting variation shift reflected edges at the mullions.
     const pane=(a,b,lo,hi,offset)=>{
@@ -341,21 +341,9 @@ function terminalOpening(w,m,parent,a,b,passenger){
     w.box(m.trim,left,right,5.20,5.27,-.43,-.29);
     w.box(m.trim,left,right,2.38,2.78,-.43,-.25);
     facadeLettering(parent,w,'CRUISE  TERMINAL',mid,2.58,-.23,right-left-1.15,.49,'#343535','Arial',{weight:700});
-    // Stiles, kick plates and horizontal push bars are set into each pair of leaves.
-    for(let j=0;j<6;j++){
-      const a=left+j*third/2,b=a+third/2;
-      w.box(m.trim,a,a+.075,.07,2.38,-.43,-.28);
-      w.box(m.lip,a,b,.07,.19,-.43,-.30);
-      w.box(m.lip,a+.09,b-.06,.93,.973,-.39,-.22);
-      if(j===0 || j===5){
-        w.panel(m.lip,a+.23,b-.2,1.17,1.44,-.28);
-        // Fine print on the pale door notices reads as fine gray rules from the sidewalk.
-        for(let line=0;line<3;line++)w.panel(m.reveal,a+.31,b-.29-line*.06,1.34-line*.038,1.35-line*.038,-.277);
-      }
-      const handle=j%2===0?b-.14:a+.14;
-      w.box(m.frame,handle-.022,handle+.022,.89,1.15,-.38,-.19);
-    }
-    w.box(m.trim,right-.075,right,.07,2.38,-.43,-.28);
+    // Keep the dark vestibule floor visible behind the glass between the door rails.
+    w.batch.quad(m.entryShade,w.point(left,.065,-2.75),w.point(right,.065,-2.75),
+      w.point(right,.065,-.39),w.point(left,.065,-.39));
   }
   return [left,right];
 }
