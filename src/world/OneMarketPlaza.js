@@ -419,6 +419,60 @@ function railwayOrnaments(parent,batch,mats,balusters,medallions,spandrels){
   });
 }
 
+// The court view and the Southern Pacific corner photograph show a deep
+// stone reveal, a black transom and three tall lights under each arch.
+// Recesses, moulding depths and shade drops are estimates in metres.
+function courtArcade(batch,w,m,mid,bay,base,index){
+  const r=bay*.376, spring=base-r-.93, head=spring-.77;
+  const {arcadeStone:stone,railShadow:shadow,reveal,arcadeIron:iron,arcadeGlass:pane}=m;
+  const left=mid-r,right=mid+r;
+  const arc=(i,radius,d)=>{
+    const a=i*Math.PI/24;
+    return w.point(mid+radius*Math.cos(a),spring+radius*Math.sin(a),d);
+  };
+  const rings=[[r,.045,reveal],[r,.38,stone],[r+.09,.42,reveal],
+    [r+.14,.37,stone],[r+.31,.37,stone],[r+.37,.455,reveal],[r+.37,.012]];
+  for(let j=0;j<24;j++){
+    batch.triangle(pane,w.point(mid,spring,.046),arc(j,r,.046),arc(j+1,r,.046));
+    for(let k=1;k<rings.length;k++){
+      const [a,d,mat]=rings[k-1],[b,e]=rings[k];
+      batch.quad(mat,arc(j,a,d),arc(j,b,e),arc(j+1,b,e),arc(j+1,a,d));
+    }
+  }
+  w.panel(pane,left,right,.08,spring,.046);
+  for(const side of [-1,1]){
+    const u=mid+side*r,edge=mid+side*bay/2;
+    const a=Math.min(u,edge),b=Math.max(u,edge);
+    // Each half pier stops at the bay line. The capitals project beyond
+    // the jambs and carry the archivolt across the corner.
+    w.box(stone,a,b,0,spring,.01,.38);
+    w.box(reveal,a,b,0,.29,.38,.45);
+    w.box(stone,a,b,.29,.37,.38,.47);
+    w.box(reveal,a,b,spring-.36,spring-.13,.38,.47);
+    w.box(stone,a-(side>0?.12:0),b+(side<0?.12:0),spring-.13,spring,.37,.55);
+    const pilaster=edge-side*.46;
+    w.box(stone,pilaster-.32,pilaster+.32,spring,base-.4,.01,.23);
+    w.box(reveal,u-.05,u+.05,.06,head,.06,.21);
+  }
+  // The canopy reads as a continuous dark band from across the court.
+  w.box(iron,left,right,head-.22,head+.12,.06,.58);
+  w.box(shadow,left,right,head+.12,head+.18,.08,.62);
+  w.box(iron,left,right,.04,.18,.05,.16);
+  w.box(iron,left,right,2.39,2.52,.05,.14);
+  const third=r/3;
+  for(const u of [mid-third,mid+third]){
+    w.box(iron,u-.052,u+.052,.12,spring+Math.sqrt(r*r-third*third),.05,.145);
+  }
+  w.box(iron,mid-.04,mid+.04,.12,2.4,.05,.15);
+  for(let i=0;i<3;i++){
+    const drop=[.08,.76,.21,1.13,.32,.04,.58][(index*3+i)%7];
+    const a=left+2*third*i+.06;
+    w.panel(m.arcadeShade,a,a+2*third-.12,head-.22-drop,head-.22,.055);
+  }
+  w.box(stone,mid-.24,mid+.24,base-.99,base-.45,.16,.51);
+  w.box(reveal,mid-bay/2,mid+bay/2,base-.42,base-.18,.01,.42);
+}
+
 function railwayBuilding(parent,ring, totalHeight, batch, sides, mats, glazing) {
   // The map height includes rooftop construction. The street photograph places
   // the eave near 44 m; the 2010 aerial shows a distinct central roof lantern.
@@ -434,22 +488,29 @@ function railwayBuilding(parent,ring, totalHeight, batch, sides, mats, glazing) 
     .setPosition(...wall.point(u,y,d));
   for (const w of sides(ring)) {
     const bays = Math.max(1, Math.round(w.length / 7.7)), bay = w.length / bays;
+    // Cap the outside corner where the two projecting stone courses meet.
+    if(w.tx<-.9)w.box(mats.arcadeStone,w.length-.02,w.length+.38,0,base-.18,-.02,.38);
     w.panel(terraCotta, 0, w.length, 0, height);
     w.panel(brick, 0, w.length, base, crown, .03);
     // Salmon masonry returns between the pale engaged columns above the belt.
     w.panel(brick,0,w.length,crown+.44,height-2.25,.046);
     for (let i = 0; i < bays; i++) {
-      const mid = (i + .5) * bay, radius = bay * .34, spring = base - radius - .75;
-      w.panel(glass, mid - radius, mid + radius, .2, spring, .08);
-      for (let j = 0; j < 12; j++) {
-        const arc = (step, r) => w.point(mid + r * Math.cos(step * Math.PI / 12),
-          spring + r * Math.sin(step * Math.PI / 12), .10);
-        batch.triangle(glass, w.point(mid, spring, .10), arc(j, radius), arc(j + 1, radius));
-        batch.quad(reveal, arc(j, radius), arc(j, radius + .30), arc(j + 1, radius + .30), arc(j + 1, radius));
+      const mid = (i + .5) * bay;
+      if(w.tx<-.9 || w.tz>.9){
+        courtArcade(batch,w,mats,mid,bay,base,i);
+      }else{
+        const radius = bay * .34, spring = base - radius - .75;
+        w.panel(glass, mid - radius, mid + radius, .2, spring, .08);
+        for (let j = 0; j < 12; j++) {
+          const arc = (step, r) => w.point(mid + r * Math.cos(step * Math.PI / 12),
+            spring + r * Math.sin(step * Math.PI / 12), .10);
+          batch.triangle(glass, w.point(mid, spring, .10), arc(j, radius), arc(j + 1, radius));
+          batch.quad(reveal, arc(j, radius), arc(j, radius + .30), arc(j + 1, radius + .30), arc(j + 1, radius));
+        }
+        // Street-level glazing follows the arch spring line and the central door jamb.
+        w.panel(sash,mid-.075,mid+.075,.2,spring+radius,.14);
+        for(const y of [2.6,spring])w.panel(sash,mid-radius,mid+radius,y,y+.13,.14);
       }
-      // Street-level glazing follows the arch spring line and the central door jamb.
-      w.panel(sash,mid-.075,mid+.075,.2,spring+radius,.14);
-      for(const y of [2.6,spring])w.panel(sash,mid-radius,mid+radius,y,y+.13,.14);
       // Paired double-hung windows in the brick shaft. At the corners, the
       // pale stone pilasters continue from the arcade through the crown.
       const outerBay = i===0 || i===bays-1;
@@ -634,6 +695,19 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
   materials.shopPane.transparent=true;
   materials.shopPane.depthWrite=false;
   materials.shopPane.opacity=.70;
+  materials.arcadeGlass=materials.shopPane.clone();
+  materials.arcadeGlass.name='Court arcade glazing';
+  materials.arcadeGlass.transparent=false;
+  materials.arcadeGlass.depthWrite=true;
+  materials.arcadeGlass.opacity=1;
+  materials.arcadeGlass.color.set('#14232c');
+  materials.arcadeGlass.reflectivity=.29;
+  materials.arcadeStone=materials.lowerPier.clone();
+  materials.arcadeStone.color.set('#d8cdbd');
+  materials.arcadeStone.emissive.set('#59534c');
+  materials.arcadeStone.emissiveIntensity=.64;
+  materials.arcadeIron=solid('#24282c',.44);
+  materials.arcadeShade=solid('#9c998e');
   materials.endGlass=materials.shopPane.clone();
   materials.endGlass.name='Steuart end bay glazing';
   materials.endGlass.color.set('#485651');

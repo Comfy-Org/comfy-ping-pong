@@ -32,6 +32,40 @@ function palmShade(){
   });
 }
 
+// The bands across the court approach are about two metres deep. Fit
+// two courses per band and twelve stones between the two brick wings.
+// The aggregate, joint widths and individual stone sizes are estimates.
+function plazaStone(concrete){
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=512;
+  const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(512,512);
+  let seed=196662099;
+  for(let j=0;j<512;j++)for(let i=0;i<512;i++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const u=i%64,v=j%64,key=(i>>6)+8*(j>>6);
+    const fleck=(seed>>>24)/255;
+    const aggregate=fleck<.06?-42:(fleck-.5)*30;
+    const seam=u===0||v===0?-50:u===1||v===1?12:0;
+    const value=222+aggregate+seam+6*Math.sin(key*33.47)+3*Math.cos(i*.23+j*.17);
+    const k=4*(j*512+i);
+    pixels.data[k]=pixels.data[k+1]=pixels.data[k+2]=value;
+    pixels.data[k+3]=255;
+  }
+  ctx.putImageData(pixels,0,0);
+  const mat=concrete.clone(),map=new THREE.CanvasTexture(canvas);
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.anisotropy=8;
+  map.colorSpace=THREE.SRGBColorSpace;
+  // Ground UVs are (x,-z). Shear the courses along the promenade axis.
+  map.matrixAutoUpdate=false;
+  map.matrix.set(1/8.64,-.019/8.64,(414.7+.019*105.4+6.48)/8.64,
+    0,1/8,-103.7/8,0,0,1);
+  mat.map=map;
+  mat.bumpMap=map;
+  mat.bumpScale=.003;
+  return mat;
+}
+
 function promenade(ground,brick,concrete){
   const mask=palmShade(),red=new THREE.Vector3(1,0,0);
   const stone=colour=>{
@@ -39,7 +73,7 @@ function promenade(ground,brick,concrete){
     material.color.set(colour);
     return mask.apply(material,red);
   };
-  const dark=stone('#8e9089'),light=stone('#d2d3ca');
+  const dark=stone('#969c99'),light=stone('#e9eae4');
   const clay=mask.apply(brick.clone(),red);
   // OSM 196662072/089. Follow the stepped concrete apron around the
   // brick field, using the park edge rather than filling past the plaza.
@@ -72,19 +106,81 @@ function promenade(ground,brick,concrete){
   }
 }
 
-// Paired curb returns. The outer edge of the bend wraps the striped
-// forecourt while the inner edge meets the corner of the arcade.
-const outer=[[-422.1,-80],[-421.1,-85.9],[-419.1,-90.55],[-415.6,-94.7],
-  [-411.5,-97.65],[-407.25,-99.3],[-403.25,-100.42]];
-const inner=[[-411.05,-80],[-410.45,-82.93],[-409.1,-85.45],[-407.34,-87.25],
-  [-405.53,-88.51],[-403.25,-89.35]];
+// Quarter ellipses meet the surveyed crossing at a common tangent. Both
+// wheel bands follow the same sweep, including the wider outside radius.
+function bend(t){
+  const x=-422.1+11.05*t,z=-100.42+11.07*t;
+  return Array.from({length:25},(_,i)=>{
+    const a=i*Math.PI/48;
+    return [-403.25+(x+403.25)*Math.cos(a),-80+(z+80)*Math.sin(a)];
+  });
+}
+const outer=bend(0),inner=bend(1);
 const roadY=-.081,walkY=.019;
 
+// Keep the recessed entrances anchored to the brick apron. The two lines
+// are the court-facing edges of the mapped Southern Pacific footprint.
+function arcadeShade(){
+  const canvas=document.createElement('canvas'),scale=10;
+  canvas.width=72*scale;canvas.height=92*scale;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.setTransform(scale,0,0,-scale,407*scale,4*scale);
+  ctx.lineJoin='round';
+  for(const [width,value] of [[4.8,32],[3.2,56],[1.9,86],[1.2,133]]){
+    ctx.lineWidth=width;
+    ctx.strokeStyle=`rgb(${value},0,0)`;
+    ctx.beginPath();
+    ctx.moveTo(-398.62,1.4);
+    ctx.lineTo(-396.76,-80.89);
+    ctx.lineTo(-331,-79.46);
+    ctx.stroke();
+  }
+  return new GroundSunMask(new THREE.CanvasTexture(canvas),{
+    origin:[-407,-88],axisU:[1,0],axisV:[0,1],size:[72,92],
+    referenceHeight:.021,throwPerMetre:[0,0],shade:[.25,.31,.37],
+  });
+}
+
+// Resurface the existing slab beside the Market walk. Stop at the end
+// of the mapped arcade. These faces do not register any walking area.
+function arcadePaving(batch,curb,brick,concrete,asphalt,white,solid){
+  const clay=brick.clone();
+  clay.map=brick.map.clone();
+  clay.map.rotation=.0216;
+  clay.color.set('#bdadb3');
+  arcadeShade().apply(clay,new THREE.Vector3(1,0,0));
+  const line=x=>[[x,-80],[x-1.76,1.4]];
+  const a=line(-422.1),b=line(-411.05);
+  batch.floor(asphalt,[...a,...b.toReversed()],roadY);
+  curb(a);curb(b);
+  batch.floor(concrete,[...a,[-435,1.4],[-435,-80]],walkY);
+  batch.floor(concrete,[...b,[-405,1.4],[-403.25,-80]],walkY);
+  // Muted red tiles turn onto Steuart beside the dark storefronts.
+  batch.floor(clay,[[-405,1.4],[-403.25,-80],[-403.25,-86.03],
+    [-338.55,-84.66],[-338.55,-79.51],[-396.5,-80.76],[-398.4,1.4]],.021);
+  const paint=solid('#c3a45d');
+  for(const d of [-.11,.11]){
+    batch.strip(paint,[[-418.24+d,-79.95],[-419.95+d,1.4]],.1,roadY+.012);
+  }
+  // Short parking divider at the inside of the turn in the aerial.
+  batch.strip(white,[[-413.5,-78.1],[-414.8,-18.4],[-412.66,-15.6]],.12,roadY+.012);
+}
+
 export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,white}){
-  promenade(ground,brick,concrete);
+  const plaza=plazaStone(concrete);
+  promenade(ground,brick,plaza);
   const lip=solid('#b0aa9d'),gutter=solid('#84827d');
-  const surround=concrete.clone();
-  surround.color.set('#dad4c6');
+  const aggregate=new THREE.TextureLoader().load(new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href);
+  aggregate.colorSpace=THREE.SRGBColorSpace;
+  aggregate.wrapS=aggregate.wrapT=THREE.RepeatWrapping;
+  aggregate.repeat.setScalar(.19);
+  aggregate.anisotropy=8;
+  const road=asphalt.clone();
+  road.map=aggregate;
+  road.color.set('#c8c6c1');
+  const surround=plaza.clone();
+  surround.color.set('#e6e4da');
   const curb=path=>{
     for(let i=1;i<path.length;i++){
       const f=wall(path[i-1],path[i]);
@@ -92,25 +188,26 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
     }
     batch.strip(gutter,path,.65,roadY+.009);
   };
-  ground.floor(asphalt,[...outer,...inner.toReversed()],roadY);
+  arcadePaving(batch,curb,brick,surround,road,white,solid);
+  ground.floor(road,[...outer,...inner.toReversed()],roadY);
   ground.floor(surround,[...outer,[-403.25,-103.7],[-437.5,-103.9],[-437.5,-84.5],[-435,-84.5],[-435,-80]],walkY);
   ground.floor(surround,[...inner,[-403.25,-80]],walkY);
   curb(outer);curb(inner);
   // Two lighter poured bands follow the wheel paths through the bend.
-  for(const line of [
-    [[-413,-80],[-412.4,-83.6],[-410.9,-86.47],[-408.48,-89],[-406.46,-90.3],[-403.25,-91.45]],
-    [[-420,-80],[-419.1,-85.2],[-417.4,-89.32],[-414.25,-93.12],[-410.6,-95.7],[-406.8,-97.23],[-403.25,-98.3]],
-  ])batch.strip(concrete,line,.73,-.066);
+  const poured=concrete.clone();
+  poured.color.set('#bab9ad');
+  for(const t of [.18,.82])batch.strip(poured,bend(t),.76,roadY+.014);
   for(let i=0;i<8;i++){
-    const x=-421.65+i*1.39;
-    batch.strip(white,[[x,-80.32],[x+.54,-84.52]],.56,-.052);
+    // The crossing bars stay straight even as both curbs turn away.
+    const x=-422.1+11.05*(i+.5)/8;
+    batch.strip(white,[[x,-80.12],[x+.58,-84.7]],.56,roadY+.021);
   }
 
   // Keep paint on the road. The original crossing ran up onto both
   // sidewalks and the nominal walk surface hid the bottom of the ramps.
   const west=-403.25,east=-397.45,low=-100.42,high=-89.35,run=1.48;
   const strip=(a,b)=>[[west,a],[east,a],[east,b],[west,b]];
-  ground.floor(asphalt,strip(low,high),roadY);
+  ground.floor(road,strip(low,high),roadY);
   for(const [z,side,back] of [[low,-1,-103.7],[high,1,-80]]){
     ground.floor(concrete,strip(z,z+side*run),(x,v)=>roadY+(walkY-roadY)*side*(v-z)/run);
     ground.floor(surround,strip(z+side*run,back),walkY);
@@ -126,9 +223,9 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
   // Match the existing Steuart junction and the opposite loading curb.
   const near=[[east,low],[-395.3,-100.36],[-360,-99.58],[-331.2,-98.4]];
   const far=[[east,high],[-395.3,-89.29],[-360,-88.51],[-331.2,-88.4]];
-  ground.floor(asphalt,[...near,...far.toReversed()],roadY);
+  ground.floor(road,[...near,...far.toReversed()],roadY);
   ground.floor(surround,[...near,[-331.2,-103.15],[-391.9,-103.2],[east,-103.7]],walkY);
-  ground.floor(surround,[...far,[-331.2,-86.32],[-395.3,-87.6],[east,-87.65]],walkY);
+  ground.floor(surround,[...far,[-331.2,-84.48],[east,-85.91]],walkY);
   curb(near);curb(far);
   batch.strip(white,[[-396.4,-99.72],[-396.4,-89.73]],.32,-.059);
 }
