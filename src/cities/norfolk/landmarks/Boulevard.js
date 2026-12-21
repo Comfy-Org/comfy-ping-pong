@@ -4,9 +4,10 @@ import { around, brickBlock, brickFace, face, shopWindows, windowBay } from './S
 
 const { masonry, lintel, cornice, slate, recess, bronze, roofs, sky, patina } = FRONTAGE;
 
-// Complete footprints on either side of Olney, clear of the map boundary.
+// Complete footprints along Olney and east of the school, clear of the map boundary.
 // The short end of each row is first in the retained plan.
-const terrace = new Set([407246908, 407247073, 407247039, 407247014, 407247111, 407246951]);
+const terrace = new Set([407246908, 407247073, 407247039, 407247014, 407247111, 407246951,
+  407246926, 407246953]);
 
 // Only the Olney ends of the next five blocks are in the walk. Retain
 // their full mass and the distant windows beyond the last complete bay.

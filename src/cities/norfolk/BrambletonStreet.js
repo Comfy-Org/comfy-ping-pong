@@ -122,6 +122,50 @@ function hotelDrives(roads, { grass, walks }, kerbs, asphalt, mass) {
   }
 }
 
+// The school's loop opens onto the residential street at both ends.
+// Round off the mapped chords and flare into the street, keeping the
+// raised lip on the island side only, away from the through walk.
+function schoolDrive(road, { grass, walks }, kerbs, asphalt, mass) {
+  const { pts, width } = road;
+  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  const path = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = mix(pts[i], pts[i - 1], 0.36), b = mix(pts[i], pts[i + 1], 0.36);
+    for (let j = 0; j <= 6; j++) {
+      const t = j / 6;
+      path.push(mix(mix(a, pts[i], t), mix(pts[i], b, t), t));
+    }
+  }
+  path.push(pts.at(-1));
+  grass.shape([[218, -281], [211, -353], [259, -367], [306, -353], [347, -356],
+    [354, -314], [316, -304], [271, -292]]);
+  walks.shape([[276, -320], [295, -325], [297, -317], [291, -316], [279, -311]]);
+  walks.ribbon([[216, -299], [267, -312], [273, -307]], 2.35, false);
+  walks.ribbon([[221.5, -301], [222.5, -297.4]], 4.15, false);
+
+  const rim = (i, d) => {
+    const [x, z] = path[i], a = path[Math.max(0, i - 1)], b = path[Math.min(i + 1, path.length - 1)];
+    const dx = b[0] - a[0], dz = b[1] - a[1], k = d / Math.hypot(dx, dz);
+    return [x - k * dz, z + k * dx];
+  };
+  const half = width / 2 + 0.42;
+  for (const [layer, extra] of [[kerbs, 0.35], [asphalt, 0]]) {
+    const side = sign => path.map((_, i) => {
+      const flare = i === 0 || i === path.length - 1 ? 1.95 : 0;
+      return rim(i, sign * (half + extra + flare));
+    });
+    const outer = side(-1);
+    // Extend the outside corners into the cross street so the diagonal
+    // ends of the flare don't leave a notch in the asphalt.
+    const join = ([x, z]) => [x, z + 2.1];
+    layer.shape([...side(1), join(outer.at(-1)), ...outer.slice().reverse(), join(outer[0])]);
+  }
+  for (let i = 1; i < path.length - 2; i++) {
+    const strip = (l, r) => [rim(i, half + l), rim(i + 1, half + l), rim(i + 1, half + r), rim(i, half + r)];
+    mass.loft(strip(0, 0.31), strip(0.04, 0.28), 0, 0.11, FRONTAGE.cornice, { cap: true });
+  }
+}
+
 function scopeCorner(roads, { brick, walks }, kerbs, asphalt, mass) {
   const street = roads.find(r => r.id === 1379124914);
   const west = [], east = [];
@@ -228,6 +272,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
   scopeCorner(roads, avenues, kerbs, asphalt, mass);
   hotelDrives(roads, avenues, kerbs, asphalt, mass);
   for (const road of roads) {
+    if (road.id === 407836648) schoolDrive(road, avenues, kerbs, asphalt, mass);
     if (scopeDrives.has(road.id)) podiumDrive(road, avenues, kerbs, asphalt, mass);
   }
   // A planted verge between the two aprons, behind the through walk.
