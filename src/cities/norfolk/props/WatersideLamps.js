@@ -5,14 +5,15 @@ import { STREET } from '../landmarks/Podium.js';
 
 // Waterside Drive is beyond the map. Carry the waterfront lanterns up the
 // southbound walks, on the brick verges and just inside the Green's lawn.
-function sites() {
-  const out = [];
-  // Follow Granby's slight bend. Opposite the shops, split the spacing
-  // around the service entry. On the east, alternate with the tree pits.
-  const axis = (z) => -168.4 + (z - 281) * 0.0045;
-  for (const z of [286, 299, 311, 322, 336, 350, 364, 378, 390, 404]) out.push([axis(z) - 4.8, z]);
-  for (let z = 286; z <= 391; z += 15) out.push([axis(z) + 5.2, z]);
+// The railings share the lamp stations on Granby's two brick verges.
+const axis = z => -168.4 + (z - 281) * 0.0045;
+export const granbyLampRows = {
+  west: [286, 299, 311, 322, 336, 350, 364, 378, 390, 404].map(z => [axis(z) - 4.8, z]),
+  east: [286, 301, 316, 331, 346, 361, 376, 391].map(z => [axis(z) + 5.2, z]),
+};
 
+function sites() {
+  const out = [...granbyLampRows.west, ...granbyLampRows.east];
   // Pair lanterns across the two northern entrances and the south walk.
   // Leave the centre circle open between the existing trees.
   const pair = (x, z, dx, dz) => out.push([x + dx, z + dz], [x - dx, z - dz]);
