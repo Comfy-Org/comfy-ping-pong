@@ -311,7 +311,7 @@ export class Ground {
     const tracks = plazaApproach(avenues, kerbs, roadway, mass);
     greenPaving(avenues);
     const paths = greenPaths(plan.paths, avenues);
-    const terrace = greenTerrace(avenues);
+    const terrace = greenTerrace(avenues, paths);
     greenStreets(avenues, kerbs, roadway, mass);
     bankStreet(plan.roads, avenues, kerbs, roadway, mass);
     terraceLawns(plan.buildings, avenues);

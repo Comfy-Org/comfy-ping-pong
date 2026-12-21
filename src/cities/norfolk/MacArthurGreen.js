@@ -16,37 +16,6 @@ function roundel({ brick, walks }, paving) {
   brick.shape(ring(3.4));
   walks.shape(ring(6.25), [ring(2.87).reverse()]);
   paving.roundel(point);
-  for (let i = 0; i < 16; i++) {
-    const a = i * Math.PI / 8;
-    const petal = (r, h, w) => [point(r, a), point(h, a - w), point(2.64, a), point(h, a + w)];
-    walks.shape(petal(0.48, 1.68, 0.18));
-    paving.shape(petal(1.05, 1.85, 0.093));
-  }
-  walks.disc(CX, CZ, 0.51, 40);
-}
-
-// Fillet both sides of each spoke into the circle. In path coordinates
-// the centre of the fillet is one radius beyond both pavement edges.
-function mouth(flat, [x, z], [u, v], half, radius) {
-  const len = Math.hypot(u - x, v - z);
-  const dx = (u - x) / len, dz = (v - z) / len;
-  const point = (t, d) => [x + dx * t + dz * d, z + dz * t - dx * d];
-  const along = (CX - x) * dx + (CZ - z) * dz;
-  const across = (CX - x) * dz - (CZ - z) * dx;
-  const r = 8.9 - radius;
-  let start = 0;
-  for (const side of [-1, 1]) {
-    const d = side * (half + r);
-    const angle = Math.acos(side * (d - across) / (radius + r));
-    const t = along + (radius + r) * Math.sin(angle);
-    start = Math.max(start, t);
-    const arc = Array.from({ length: 13 }, (_, i) => {
-      const a = angle * i / 12;
-      return point(t - r * Math.sin(a), d - side * r * Math.cos(a));
-    });
-    flat.shape([[x, z], point(t, 0), ...arc]);
-  }
-  return start;
 }
 
 export function greenPaths(paths, avenues) {
@@ -58,8 +27,10 @@ export function greenPaths(paths, avenues) {
     if (id === 407973525) approach.push([4.8, 280.4]);
     walks.ribbon(approach, 2 * HALF_WALK, false);
     paving.ribbon(approach, 2 * HALF_FIELD, false);
-    mouth(walks, approach[0], approach[1], HALF_WALK, 6.25);
-    const start = mouth(paving, approach[0], approach[1], HALF_FIELD, 6.08);
+    // The two eastern approaches almost touch. Tighten the facing
+    // curves to leave a strip of turf between their stone borders.
+    const tight = id === 407973525 ? -1 : id === 407973530 ? 1 : 0;
+    const start = paving.flare(approach, CX, CZ, tight);
     paving.walk(approach, start);
   }
   // Finish the ring over the overlapping ends of all five flares.
@@ -69,7 +40,7 @@ export function greenPaths(paths, avenues) {
 
 // The west event apron narrows around the street trees. Leave the
 // pavement continuous where the diagonal path meets the open floor.
-export function greenTerrace({ brick, walks }) {
+export function greenTerrace({ brick, walks }, paving) {
   const flags = new Flat();
   const stage = [[-71.7, 334.2], [-56.1, 334.2], [-51.5, 338.8], [-51.5, 358.7],
     [-57.1, 364.3], [-70.9, 364.3], [-70.9, 361.5], [-68.34, 361.5],
@@ -80,7 +51,7 @@ export function greenTerrace({ brick, walks }) {
   const field = [[-67.61, 335.15], [-56.5, 335.15], [-52.45, 339.2],
     [-52.45, 358.3], [-57.5, 363.35], [-67.61, 363.35]];
   walks.ribbon([...field, field[0]], 0.43, false);
-  flags.shape(field);
+  flags.shape(paving.frame(field));
   // Stone thresholds on both sides of the tree wells.
   for (const [a, b] of [[335.15, 342.56], [347.12, 357.54], [362, 363.35]]) {
     flags.shape([[-70.87, a], [-68, a], [-68, b], [-70.87, b]]);
@@ -89,10 +60,10 @@ export function greenTerrace({ brick, walks }) {
   // across the full width of the approach, including the path junction.
   for (const apron of [
     [[-38.6, 371.25], [-38.6, 368.4], [-31.2, 361], [-24.4, 361], [-17.4, 368], [-17.4, 371.17]],
-    [[8.15, 325.2], [3.73, 325.2], [-0.18, 329.11], [-0.18, 335.3], [4.04, 339.52], [8.23, 339.52]],
+    [[8.23, 339.52], [4.04, 339.52], [-0.18, 335.3], [-0.18, 329.11], [3.73, 325.2], [8.15, 325.2]],
   ]) {
     walks.ribbon(apron, 0.66, false);
-    flags.shape(apron);
+    flags.shape(paving.frame(apron));
   }
   return flags;
 }
