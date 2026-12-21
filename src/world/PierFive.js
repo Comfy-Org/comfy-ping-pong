@@ -449,14 +449,16 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
   const floor=(mat,ring,h)=>ground.floor(mat,ring.map(xy),h);
   floor(concrete,[[-158,-53],[-235,-50],[-235,3],[-158,3]],-.15);
   floor(concrete,[[-151,-5.88],[-235,-5.65],...shore.slice().reverse()],.051);
-  // Carry the Pier 3 road grade through the parking strip so the curb has
-  // a full reveal. Ease the last few metres up to the Pier 7 apron.
-  floor(asphalt,[[-151,-5.86],[-231,-5.63],[-231,-12.8],[-235,-12.8],[-235,-20.6],[-161,-22.18],[-151,-22]],-.074);
-  floor(asphalt,[[-231,-5.63],[-235,-5.63],[-235,-12.8],[-231,-12.8]],
-    (x,z)=>-.074+.123*(-231-pierCoordinates(x,z)[0])/4);
-  const apronEdge=wall(xy([-231,-12.8]),xy([-235,-12.8]));
-  batch.triangle(asphalt,apronEdge.point(0,-.074,0),apronEdge.point(4,-.074,0),apronEdge.point(4,.049,0));
-  ground.strip(asphalt,[xy([-161,-38.5]),xy([-235,-36])],13.2,-.075);
+  // The parking lane now meets the Pier 7 carriageway at road grade.
+  floor(asphalt,[[-151,-5.86],[-235,-5.63],[-235,-20.6],[-161,-22.18],[-151,-22]],-.074);
+  // Continue both lanes under the track bed to the west curb. Rise
+  // behind it to the surveyed block without adding a new walking area.
+  floor(asphalt,[[-235,-20.6],[-161,-22.18],[-161,-45.1],[-235,-42.7]],-.075);
+  const west=wall(xy([-235,-42.7]),xy([-161,-45.1]));
+  west.box(m.reveal,0,west.length,-.09,.055,-.09,.09);
+  floor(concrete,[[-235,-42.7],[-161,-45.1],[-161,-49],[-235,-49]],.045);
+  batch.floor(concrete,[[-235,-49],[-161,-49],[-161,-53],[-235,-56]].map(xy),
+    (x,z)=>.045+(-pierCoordinates(x,z)[1]-49)*1.175/7);
   const curb=wall(xy([-151,-5.88]),xy([-235,-5.65]));
   curb.box(m.reveal,0,curb.length,-.09,.048,-.08,.085);
   curb.box(m.trim,0,curb.length,.041,.055,-.13,.08);

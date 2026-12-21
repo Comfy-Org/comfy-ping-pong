@@ -58,22 +58,151 @@ function shell(batch, ring, upper, lo, hi, facade, roof) {
   if (roof) batch.floor(roof, upper, hi);
 }
 
+// The landward Pier Fishing in California photograph shows a full-width
+// concrete band between floors and uninterrupted white wing faces. Fit the
+// rows to the existing shoulder level, keeping the mapped height and axes.
 function pyramid(batch, ring, base, height, m, inset) {
   const width = Math.hypot(ring[1][0] - ring[0][0], ring[1][1] - ring[0][1]);
   const square = metres => inset(ring, metres / width);
   const lower = square(44.2), crown = square(12.6), top = base + height, shoulder = top - 64.6;
-  shell(batch, square(34), lower, base, base+19, m.quartz);
-  shell(batch, lower, crown, base+19, shoulder, m.pyramidWindows);
-  shell(batch, crown, square(.55), shoulder, top, m.aluminum, m.aluminum);
+  const quartz=m.sunlit, seam=finish('#66707c');
+  shell(batch, square(34), lower, base, base+19, quartz);
+  const pitch=(shoulder-base-19)/44;
+  const windows=windowFinish('#fff6e7',['#4d5869','#475669','#6c7784'],1.66,pitch,4,14);
+  windows.map.offset.y=-(base+19)/(pitch*8);
+  windows.emissive.set('#b4aaa2');
+  shell(batch, lower, crown, base+19, shoulder, windows);
 
-  // Elevator and stair wings project east and west above the 29th floor.
+  // Fold the spire at the corners. The narrow dark reveals converge on
+  // the same cap as the pale aluminium faces, without a second apex.
+  const tip=square(.55);
+  const section=(i,t,y)=>{
+    const row=y===top?tip:crown;
+    const [x,z]=row[i],[u,v]=row[(i+1)%4];
+    return [x+t*(u-x),y,z+t*(v-z)];
+  };
+  for(let i=0;i<4;i++){
+    for(const [a,b,mat] of [[0,.08,quartz],[.08,.15,seam],[.15,.92,m.aluminum],[.92,1,quartz]]){
+      batch.quad(mat,section(i,a,shoulder),section(i,b,shoulder),section(i,b,top),section(i,a,top));
+    }
+  }
+  batch.floor(m.aluminum,tip,top);
+
   const [cx, cz] = centroid(ring);
   const dx = ring[2][0]-ring[1][0], dz = ring[2][1]-ring[1][1];
   const length = Math.hypot(dx,dz), ux = dx/length, uz = dz/length;
   for (const side of [-1, 1]) {
     const wing = [[5,-3.6],[13.8,-3.6],[13.8,3.6],[5,3.6]].map(([u,v]) =>
       [cx + side*u*ux - v*uz, cz + side*u*uz + v*ux]);
-    shell(batch, wing, wing, base+112, shoulder-.9, m.quartz, m.aluminum);
+    const ledge=shoulder-1.7;
+    shell(batch, wing, wing, base+112, ledge, quartz);
+    shell(batch, wing, wing, ledge, ledge+.58, seam);
+    shell(batch, wing, wing, ledge+.58, shoulder-.4, quartz, m.aluminum);
+  }
+}
+
+// At Pier 7 distances a window is only a few pixels wide. One atlas
+// carries four floors of each profile. Keep the slabs, corner recesses
+// and open crowns in geometry and cut the rail silhouette out of tile 3.
+function gatewayAtlas(batch){
+  const canvas=document.createElement('canvas');
+  canvas.width=1024;canvas.height=512;
+  const ctx=canvas.getContext('2d');
+  const rect=(color,x,y,w,h)=>{
+    ctx.fillStyle=color;
+    ctx.fillRect(x,y,w,h);
+  };
+  for(let row=0;row<4;row++){
+    const y=row*128;
+    const light='#eee9df',glass=['#788699','#637181','#96a2ab','#586677'];
+    // Paired windows of the point towers and narrow slab end windows.
+    rect(light,0,y,512,128);
+    for(let i=0;i<2;i++){
+      const x=256*i+24+i*35,span=i?42:66;
+      for(let j=0;j<3;j++)rect(glass[(row+j+i)%4],x+j*span,y+24,span-4,64);
+      rect('#a6a4a1',x,y+18,3*span-4,7);
+    }
+    // Glazed balcony backs, then the two types of parapet.
+    rect('#454d5a',512,y,256,128);
+    for(let j=0;j<3;j++)rect(glass[(row+j)%4],518+j*82,y+21,76,103);
+    rect('#dddcd2',768,y+116,128,12);
+    rect('#f5f2e9',768+(row%2)*60,y+82,68,36);
+    rect('#77797e',768,y+80,128,4);
+    rect('#777479',896,y+88,128,40);
+    rect('#b0afb0',896,y+119,128,9);
+  }
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapT=THREE.RepeatWrapping;
+  map.anisotropy=4;
+  const face=finish('#ffffff');
+  face.map=face.emissiveMap=map;
+  face.emissive.set('#a4a1a0');
+  face.alphaTest=.47;
+  const uv=[];
+  batch.surfaceUVs.set(face,uv);
+  return (w,a,b,lo,hi,depth,stories,tile)=>{
+    const left=([0,256,512,768,896][tile]+2)/1024;
+    const right=left+((tile<3?256:128)-4)/1024;
+    batch.quad(face,w.point(a,lo,depth),w.point(b,lo,depth),w.point(b,hi,depth),w.point(a,hi,depth));
+    uv.push(left,0,right,0,right,stories/4,left,0,right,stories/4,left,stories/4);
+  };
+}
+
+// Two Gateway profiles immediately below the spire in the Pier 7 view.
+// The open roof frame, recessed corner stacks and staggered projecting
+// balconies are estimated from the fishing platform and ferry photographs.
+function gatewayTower(batch,ring,base,height,wall,inset,ivory,face,slab){
+  const top=base+height,roof=top-(slab?2.1:3.7);
+  const stories=slab?20:23,pitch=(roof-base)/stories;
+  const shade=finish('#c8c5bd'),frame=finish('#898383');
+  const outward=THREE.ShapeUtils.area(ring.map(([x,z])=>new THREE.Vector2(x,z)))>0?ring.slice().reverse():ring;
+  const cap=inset(ring,slab ? .49 : .57);
+  shell(batch,cap,cap,roof,top-.5,frame,ivory);
+  batch.floor(frame,ring,roof);
+  for(let i=0;i<outward.length;i++){
+    const w=wall(outward[i],outward[(i+1)%outward.length]),len=w.length;
+    // Use open perimeter frames on the point towers, a projecting
+    // cornice and a set-back plant room on the long slab.
+    if(slab){
+      w.box(ivory,0,len,roof-.43,roof,-.08,.64);
+    }else{
+      w.box(frame,0,len,roof-.18,roof+.2,-.35,.31);
+      w.box(frame,0,len,top-.55,top,-.4,.31);
+      const bays=Math.ceil(len/6.5);
+      for(let j=0;j<bays;j++){
+        const x=j*len/bays;
+        w.box(frame,x,x+.61,roof,top-.5,-.39,.31);
+      }
+    }
+    // Keep the back wall and projecting rails on separate planes. Each
+    // balcony floor needs only its horizontal face at this distance.
+    const long=slab && len>40;
+    const bays=len<8?1:long?Math.round(len/5.3):4;
+    const span=len/bays;
+    const balcony=j=>long ? (j%5!==1 && j%5!==2) : !slab && (j===0 || j===bays-1);
+    for(let j=0;j<bays;j++){
+      const a=j*span,b=a+span;
+      if(!balcony(j)){
+        face(w,a,b,base,roof,0,stories,slab?1:0);
+        continue;
+      }
+      const edge=slab?1.12:.52;
+      const pier=slab?ivory:shade;
+      // Shared jambs close the ends of the inset glazing.
+      for(const x of [a,b]){
+        if(x===a && j>0 && balcony(j-1))continue;
+        batch.quad(pier,w.point(x,base,-1.1),w.point(x,base,edge),
+          w.point(x,roof,edge),w.point(x,roof,-1.1));
+        w.panel(pier,x-.17,x+.17,base,roof,edge+.09);
+      }
+      face(w,a,b,base,roof,-1.1,stories,2);
+      face(w,a,b,base,roof,edge,stories,slab?3:4);
+      for(let row=0;row<stories;row++){
+        const y=base+pitch*row;
+        batch.quad(frame,w.point(a,y,-1.1),w.point(b,y,-1.1),w.point(b,y,edge),w.point(a,y,edge));
+      }
+    }
   }
 }
 
@@ -150,13 +279,16 @@ function buildHills(batch, project, material) {
 
 export function buildFinancialDistrict(batch, buildings, project, wall, inset, terrainCuts, parent) {
   const m = {
+    sunlit: finish('#fff5e8'),
     quartz: finish('#c8c9c8'), aluminum: finish('#c5cfdb'), steel: finish('#43515c'),
     roof: finish('#868b92'),
-    pyramidWindows: windowFinish('#bdc2c7',['#495969','#546679','#617184'],2.4,3.9,7,5),
     curtain: windowFinish('#384759',['#293b50','#2e4056','#2c3e52'],1.8,4.3,1,3),
     office: windowFinish('#89949e',['#475969','#526477','#58677a'],1.4,3.75,1,6),
     housing: windowFinish('#b4bec9',['#576a7c','#6e8597','#7e8e99','#5b7084'],3.2,3.15,5,8),
   };
+  // The upper concrete catches the warm light seen above the shaded
+  // podiums. Share one fill across the wings, balcony edges and piers.
+  m.sunlit.emissive.set('#aaa39e');
   buildHills(batch,project,finish('#828c82'));
   // Replace the coarse 50 m terrain cells wherever the surveyed quay meets the street.
   batch.cutPlanes(basinTerrainCut);
@@ -179,6 +311,8 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, t
     const low=Math.min(...points.map(p=>terrainAt(...p)))-.4, top=terrainAt(e,n)+height;
     shell(batch,ring,ring,low,top,houseFinish(e,n),m.roof);
   }
+  batch.surfaceUVs = new Map();
+  const gatewayFace=gatewayAtlas(batch);
   const broadway = broadwayBlocks(batch,wall,finish,shell,inset);
   const parts = buildings.filter(b=>b.part).map(b=>({building:b,center:centroid(b.p.slice(0,-1))}));
   for (const building of buildings) {
@@ -214,25 +348,7 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, t
         shell(batch,upper,upper,base,base+part.building.h,m.office,m.roof);
       }
     } else if (gateway) {
-      // Broad street elevations have full-height concrete piers. The returns
-      // carry the projecting balcony slabs visible above the transit shed.
-      const exterior = THREE.ShapeUtils.area(ring.map(([x,z]) => new THREE.Vector2(x,z))) > 0 ? ring.slice().reverse() : ring;
-      for (let i=0; i<exterior.length; i++) {
-        const w = wall(exterior[i], exterior[(i+1)%exterior.length]);
-        if (w.length<8) continue;
-        if (w.length>32) {
-          const bays = Math.round(w.length/9.4);
-          for (let j=0; j<=bays; j++) {
-            const x = w.length*j/bays;
-            w.box(m.quartz,Math.max(0,x-.31),Math.min(w.length,x+.31),base,base+h-1.5,-.05,.36);
-          }
-        } else {
-          for (let y=base+3.15; y<base+h-1.5; y+=3.15) w.box(m.quartz,0,w.length,y,y+.27,-.06,.65);
-        }
-      }
-      const cap = inset(ring,.87);
-      shell(batch,ring,ring,base,base+h-1.5,m.housing,m.roof);
-      shell(batch,cap,cap,base+h-1.5,base+h,m.roof,m.roof);
+      gatewayTower(batch,ring,base,h,wall,inset,m.sunlit,gatewayFace,name==='the Gateway East Tower' || name==='the Gateway vistaWest');
     } else {
       // Distant buildings step down with the land. Sink the uphill foundations
       // into the mesh so a steep block never leaves a floating corner.
@@ -243,14 +359,14 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, t
       shell(batch,ring,ring,low,base+h,facade,m.roof);
     }
   }
-  packSkylineColours(batch);
+  packSkylineColours(batch,m.sunlit);
 }
 
-// All untextured skyline colours share the same Lambert response and
+// The other untextured skyline colours share the same Lambert response and
 // skylight multiplier. Index a single row of swatches so the new bands
 // and window tints cost no additional material passes.
-function packSkylineColours(batch) {
-  const solids = [...batch.parts].filter(([mat]) => !mat.map);
+function packSkylineColours(batch,sunlit) {
+  const solids = [...batch.parts].filter(([mat]) => !mat.map && mat!==sunlit);
   const rgb = new Uint8Array(solids.length*4);
   const positions = [], uv = [];
   for (const [i,[mat,points]] of solids.entries()) {
@@ -268,5 +384,5 @@ function packSkylineColours(batch) {
   const material = finish('#ffffff');
   material.map = material.emissiveMap = palette;
   batch.parts.set(material,positions);
-  batch.surfaceUVs = new Map([[material,uv]]);
+  batch.surfaceUVs.set(material,uv);
 }

@@ -454,7 +454,6 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
   };
   timber.userData.groundTiling=true;
   ground.floor(concrete,apron.map(xy),.054);
-  ground.floor(roads,[[-235,-5.75],[-263,-5.51],[-263,-12.35],[-235,-12.8]].map(xy),.049);
   ground.floor(timber,deck.map(xy),.083);
   const edgeTimber=supportingFrame(batch,wall,solid,seatGrain);
   batch.floor(edgeTimber,deck.map(xy),-.076);

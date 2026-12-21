@@ -24,7 +24,10 @@ const quayV=([x,,z])=>(x-quayOrigin[0])*(out[0]-quayOrigin[0])+(z-quayOrigin[1])
 // Cut the coarse hillside only under the paved approach. Carry the grade
 // back to the face of the existing block so it does not crest at the ramp.
 export const broadwayTerrainCuts=[
-  [quayU,p=>311.38-quayU(p),quayV,p=>96-quayV(p)],
+  [quayU,p=>337.18-quayU(p),quayV,p=>96-quayV(p)],
+  // At the south join, the same coarse cell rises through the road
+  // on the Pier 5 side. Stop the cut at its existing inland pavement.
+  [p=>quayU(p)-337.18,p=>411.18-quayU(p),p=>quayV(p)-6,p=>51-quayV(p)],
   [p=>quayU(p)-183.18,p=>260.18-quayU(p),p=>quayV(p)+22,p=>-quayV(p)],
 ];
 // Keep the front sidewalk and both public bayside pockets in one polygon.
@@ -372,7 +375,7 @@ function sidewalk(batch,ground,wall,solid,concrete,warning){
   run(-374,-357.25,()=>-40.75,[-359.8],[[-357.25,-49],[-374,-49]],.045,-1);
   run(-337,-312,()=>-42.7,[-331.34],[[-312,-49],[-337,-49]],.045,-1);
 
-  // Join the raised parking strip at Pier 7 to the next block's curb.
+  // Continue the promenade curb across the Pier 7 approach.
   const approach=wall(xy([-263,curb(-263)]),xy([-235,-5.65]));
   approach.box(lip,0,approach.length,-.09,.082,-.12,.12);
   approach.box(joint,0,approach.length,.048,.055,.12,.18);
@@ -442,8 +445,8 @@ function westFrontage(batch,wall,solid,concrete,roads){
     const [x,z]=xy(a),[r,s]=xy(b);
     batch.quad(border,[x,lotGrade(x,z),z],[r,lotGrade(r,s),s],[r,0,s],[x,0,z]);
   }
-  fill(concrete,rect(-312,-261,-49,-42.7),.045);
-  const frontage=wall(xy([-312,-42.7]),xy([-261,-42.7]));
+  fill(concrete,rect(-312,-235,-49,-42.7),.045);
+  const frontage=wall(xy([-312,-42.7]),xy([-235,-42.7]));
   frontage.box(border,0,frontage.length,-.09,.055,-.09,.09);
   fill(concrete,rect(-389,-374,-49,-44.7),.044);
   // Broadway turns along the south edge of the triangular parking lot.
@@ -497,7 +500,7 @@ function westFrontage(batch,wall,solid,concrete,roads){
     }
   }
   // Close the short grade change behind the chamfer.
-  fill(concrete,rect(-312,-261,-56,-49),(x,z)=>approachGrade(-311,pierCoordinates(x,z)[1]));
+  fill(concrete,rect(-312,-235,-56,-49),(x,z)=>approachGrade(-311,pierCoordinates(x,z)[1]));
   const [x,z]=xy([-312,-56]);
   batch.triangle(border,point(sections[0],-312,0),[x,approachGrade(-312,-56),z],[x,approachGrade(-311,-56),z]);
   for(const u of [-357.25,-337]){
@@ -528,16 +531,25 @@ function westFrontage(batch,wall,solid,concrete,roads){
 function broadwayTracks(batch,ground,wall,solid,concrete,warning){
   const rail=solid('#adafa7',.36),groove=solid('#403d39'),edge=solid('#8f8c81');
   const bed=solid('#776e64');
+  const railGrade=(x,z)=>-.086+.046*(pierCoordinates(x,z)[0]+261)/26;
   const section=[
-    [-261,-23.22,-27.08],[-304.27,-22.04,-26.11],[-330.97,-21.97,-25.83],
+    [-235,-24.1,-27.7],[-261,-23.22,-27.08],[-304.27,-22.04,-26.11],[-330.97,-21.97,-25.83],
     [-345.95,-21.60,-25.47],[-358.38,-21.31,-25.07],[-368,-21.46,-25.22],[-389,-22.78,-26.4],
   ];
   for(let i=1;i<section.length;i++){
     const [u,a,b]=section[i-1],[v,c,d]=section[i];
-    batch.floor(bed,[[u,a+1.17],[v,c+1.17],[v,d-1.17],[u,b-1.17]].map(xy),-.086);
+    const atPierSeven=i===1;
+    batch.floor(bed,[[u,a+1.17],[v,c+1.17],[v,d-1.17],[u,b-1.17]].map(xy),atPierSeven?railGrade:-.086);
     for(const [start,end] of [[a,c],[b,d]]){
       const w=wall(xy([u,start]),xy([v,end]));
       for(const offset of [-.7175,.7175]){
+        if(atPierSeven){
+          for(const [mat,width,lo,hi] of [[groove,.088,-.035,-.067],[rail,.035,-.028,-.061]]){
+            batch.quad(mat,w.point(0,lo,offset-width),w.point(0,lo,offset+width),
+              w.point(w.length,hi,offset+width),w.point(w.length,hi,offset-width));
+          }
+          continue;
+        }
         w.box(groove,0,w.length,-.093,-.067,offset-.088,offset+.088);
         w.box(rail,0,w.length,-.069,-.061,offset-.035,offset+.035);
       }
@@ -568,6 +580,22 @@ function broadwayTracks(batch,ground,wall,solid,concrete,warning){
 function crossing(batch,ground,wall,solid,concrete,roads){
   const white=solid('#dbd9cb'),warning=solid('#c5ab5d');
   ground.floor(roads,rect(-389,-261,-56,-3.30).map(xy),-.09);
+  // Close the 26 m gap where the former terrain cut met the end of
+  // Pier 5. The tracks above interpolate between the two existing pairs
+  // of rail heads. Leave the road outside the walking polygons.
+  const grade=(x,z)=>-.09+.016*(pierCoordinates(x,z)[0]+261)/26;
+  ground.floor(roads,rect(-261,-235,-42.7,-5.55).map(xy),grade);
+  const border=solid('#98958a');
+  const rear=wall(xy([-261,-56]),xy([-235,-56]));
+  rear.panel(border,0,rear.length,-2.3,approachGrade(-261,-56));
+  for(const v of [-36.6,-33.15,-14.2]){
+    const slope=v===-14.2?-.031:.016;
+    for(let u=-259;u<-238;u+=8){
+      const lane=wall(xy([u,v+slope*(u+261)]),xy([u+2.8,v+slope*(u+263.8)]));
+      const y=grade(...lane.origin);
+      lane.box(white,0,lane.length,y+.004,y+.012,-.055,.055);
+    }
+  }
   sidewalk(batch,ground,wall,solid,concrete,warning);
   for(const path of [southCross,northCross]){
     const a=path[0],b=path.at(-1),w=wall(xy(a),xy(b));
