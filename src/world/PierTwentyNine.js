@@ -582,7 +582,8 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   landingLane.color.set('#94cba7');
   const ramp=landingLane.clone();
   ramp.color.set('#dbd6cc');
-  const curbLip=chestnutRamp(ground,wall,batch,concrete,curbstone,m.reveal,ramp);
+  const frontageWalk=concrete.clone();
+  const curbLip=chestnutRamp(ground,wall,batch,frontageWalk,curbstone,m.reveal,ramp);
   const street=roads.clone();
   street.color.multiplyScalar(1.45);
   const edge=new THREE.CatmullRomCurve3([
@@ -600,7 +601,8 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     const band=(lo,hi)=>[[a[0],a[1]+lo],[b[0],b[1]+lo],[b[0],b[1]+hi],[a[0],a[1]+hi]];
     const besidePier35=a[0]<=south35[0] && b[0]>=north35[0]-8;
     const oppositeArch=a[0]>=-1181 && a[0]<=-1133.6;
-    const road=oppositeArch?street:roads;
+    const alongLanding=i===last+1;
+    const road=oppositeArch||alongLanding?street:roads;
     fill(band(-48,0),-.09,besidePier35?baySurface.road:road);
     fill(band(-23,-10.9),-.08,besidePier35?baySurface.median:paving);
     // December 2024 view toward Chestnut. A continuous white line follows
@@ -608,7 +610,8 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     if(i>=first && i<=last){
       fill(band(-.32,0),-.071,gutter);
     }else{
-      fill(band(-1.72,-.16),-.077,oppositeArch?street:cycleway);
+      const lane=oppositeArch?street:cycleway;
+      fill(band(-1.72,-.16),-.077,alongLanding?landingLane:lane);
     }
     if(oppositeArch){
       fill(band(-1.96,-1.84),-.065,m.trim);
@@ -619,15 +622,19 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     const painted=landingCurb.includes(a) && landingCurb.includes(b) && a[0]<=-1342.4;
     if(oppositeArch){
       curbLip(a,b);
-    }else if(a[0]===-1357.32){
+    }else if(alongLanding){
       // The straight run past Pier 33 has a flush gutter beside the
       // green lane. Stop at the painted return and the Bay stop.
       fill(band(-1.85,-1.72),-.073,m.trim);
       fill(band(-.33,0),-.071,gutter);
-      f.box(curbstone,0,f.length,-.09,.055,-.09,.06);
-      batch.quad(m.lip,f.point(0,.055,-.09),f.point(f.length,.055,-.09),
-        f.point(f.length,-.015,-.135),f.point(0,-.015,-.135));
-      f.panel(m.reveal,0,f.length,-.072,-.015,-.135);
+      // Match the painted return's rolled nose, running straight past the
+      // storefronts. The cap sits above the walk and falls to the gutter.
+      const profile=[[-.07,-.072],[-.07,.041],[-.059,.064],[.31,.064],[.31,.05]];
+      for(let j=1;j<profile.length;j++){
+        const [d,y]=profile[j-1],[next,h]=profile[j];
+        batch.quad(j===2?m.lip:curbstone,f.point(0,y,d),f.point(f.length,y,d),
+          f.point(f.length,h,next),f.point(0,h,next));
+      }
     }else if(!painted)f.box(m.lip,0,f.length,-.09,.056,-.07,.06);
   }
   landingCurbPaint(parent,solid,landingCurb.slice(1).map(xy));
@@ -785,7 +792,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,m.trim,curb);
   const b=landing.building;
   const glass33=new CurtainWallGlazing([reflectionBox(shed31.map(xy),9.82)],{steelSash:true});
-  buildPier33Bulkhead(batch,wall,solid,parent,b.map(xy),sharedFinish,glass33,concrete);
+  buildPier33Bulkhead(batch,wall,solid,parent,b.map(xy),sharedFinish,glass33,frontageWalk);
   // The opposite return also has a full two-storey window bay. Set its sash
   // outside the existing bulkhead shell rather than burying it in the end cap.
   const return31=wall(xy(site(-149.80,10.8)),xy(site(-149.80,0)));

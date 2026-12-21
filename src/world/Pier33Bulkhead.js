@@ -1,5 +1,7 @@
 import { PlaneGeometry } from 'three';
 import { archedBay } from './PierOne.js';
+import { GroundSunMask } from './GroundSunMask.js';
+import { bulkheadFinish } from './PierOneBulkhead.js';
 import { facadeLettering } from './FacadeLettering.js';
 import { beam, turned } from './WaterfrontFixtures.js';
 import { northPointArchStones, northPointEntrancePier } from './Pier31Facade.js';
@@ -80,31 +82,133 @@ function pavilion(batch,front,parent,m){
   front.box(m.reveal,-5.32,5.32,.02,.056,-5.92,-2.40);
 }
 
-function awning(batch,w,cloth,a,b){
-  batch.quad(cloth,w.point(a,3.84,0),w.point(b,3.84,0),
-    w.point(b,3.12,1.78),w.point(a,3.12,1.78));
-  w.panel(cloth,a,b,2.94,3.12,1.78);
-}
-
+// The former rail opening has a deep centre behind two shallow display bays.
+// Dimensions from the Komoot and 4travel obliques are estimates, in metres.
 function railStorefront(batch,w,m,glass,parent,a,b){
-  const mid=(a+b)/2, r=(b-a)/2-1.05;
-  const head=t=>4.57+.76*(1-t*t);
-  w.box(m.stucco,a,mid-r,.055,6.52,-.46,0);
-  w.box(m.stucco,mid+r,b,.055,6.52,-.46,0);
-  for(let i=0;i<8;i++){
-    const t=i/4-1,l=mid+t*r,h=l+r/4;
-    const y=head(t),z=head(t+.25);
+  const mid=(a+b)/2, r=(b-a)/2-1.05, inner=r*.6;
+  const left=mid-r,right=mid+r,back=-1.36;
+  const head=t=>5.24-.64*t*t;
+  const {canvas,entryShade:steel,edge}=m;
+  w.box(m.stucco,a,left,.055,6.52,-.46,0);
+  w.box(m.stucco,right,b,.055,6.52,-.46,0);
+  // A continuous segmental soffit over the stepped transom. Keep the
+  // reveal open between the projecting side lights and the back wall.
+  for(let i=0;i<20;i++){
+    const t=i/10-1,l=mid+t*r,h=mid+(t+.1)*r;
+    const y=head(t),z=head(t+.1);
+    const strip=(mat,y0,d0,y1,d1)=>batch.quad(mat,w.point(l,y+y0,d0),w.point(h,z+y0,d0),
+      w.point(h,z+y1,d1),w.point(l,y+y1,d1));
     batch.quad(m.stucco,w.point(l,y,0),w.point(h,z,0),w.point(h,6.52,0),w.point(l,6.52,0));
-    batch.quad(m.edge,w.point(l,y,0),w.point(h,z,0),w.point(h,z,-.4),w.point(l,y,-.4));
-    glass.addPanel(w,[l,h],[.12,5.33],{columns:[i,i+1],rows:[0,4],head:[y,z],depth:-.32,filter:[.49,.58,.60]});
-    w.box(m.frame,l,l+.072,.06,y,-.35,-.23);
+    strip(edge,0,0,0,back-.04);
+    // Deep head rail laps the straight chords of the five panes.
+    strip(steel,0,back-.02,-.08,back-.02);
+    strip(m.joint,0,.04,.055,.04);
+    strip(m.stone,.055,.075,.14,.075);
+    strip(edge,.14,.075,.16,0);
   }
-  w.panel(m.iron,mid-r,mid+r,.05,5.34,-.43);
-  w.box(m.frame,mid-r,mid+r,3.05,3.23,-.34,-.21);
-  facadeLettering(parent,w,'ALCATRAZ LANDING',mid,5.87,.11,6,.59,'#454a48','Arial');
+  w.box(m.frame,left,right,.03,.061,back,-.01);
+  w.box(steel,left,right,.06,3.06,back-.08,back);
+  w.box(steel,left,right,2.82,3.06,back,.04);
+  const light=[2.65,4.15,3.25];
+  for(let i=0;i<5;i++){
+    const t=i*.4-1,l=mid+t*r,h=l+.4*r;
+    const d=i===0||i===4 ? -.105 : back;
+    const top=[head(t),head(t+.4)];
+    batch.quad(steel,w.point(l,top[0]-.05,d+.025),w.point(h,top[1]-.05,d+.025),
+      w.point(h,top[1]+.035,d+.025),w.point(l,top[0]+.035,d+.025));
+    const pane={columns:[i,i+1],rows:[0,1],depth:d,filter:light};
+    glass.addPanel(w,[l,h],[3.06,4.06],pane);
+    glass.addPanel(w,[l,h],[4.06,5.24],{...pane,head:top});
+    w.box(steel,l,h,4.025,4.095,d-.03,d+.06);
+    for(const x of [l+.025,h-.025])w.panel(steel,x-.025,x+.025,3.04,head((x-mid)/r),d+.036);
+  }
+  for(const side of [-1,1]){
+    const jamb=mid+side*inner,outer=mid+side*r;
+    const l=Math.min(jamb,outer),h=Math.max(jamb,outer);
+    // Glazed returns at right angles to the street.
+    const sideWall=Object.create(w);
+    sideWall.tx=-side*w.tz;sideWall.tz=side*w.tx;
+    sideWall.point=(u,y,d)=>w.point(jamb-side*d,y,side*u);
+    const span=side===1?[back,-.105]:[.105,-back];
+    for(const [lo,hi] of [[.34,2.82],[3.06,4.06],[4.06,head(.6)]]){
+      glass.addPanel(sideWall,span,[lo,hi],{columns:[0,1],rows:[0,1],depth:0,filter:lo<3?[.6,1,1.1]:light});
+    }
+    sideWall.box(steel,...span,4.025,4.095,-.02,.04);
+    w.box(steel,l,h,.06,.34,back,-.06);
+    glass.addPanel(w,[l,h],[.34,2.82],{columns:[0,1],rows:[0,1],depth:-.105,
+      filter:side<0?[2.48,3.25,3.13]:[.67,.58,.43]});
+    for(const x of [jamb,outer-side*.038])w.box(steel,x-.038,x+.038,.06,head((x-mid)/r),-.15,-.049);
+    w.box(steel,jamb-.04,jamb+.04,.34,head(.6),back,back+.06);
+    // Sloping fabric wings close against the barrel canopy.
+    const start=mid+side*1.39;
+    batch.quad(canvas,w.point(start,3.52,0),w.point(outer,3.52,0),
+      w.point(outer,2.88,1.64),w.point(start,2.88,1.64));
+    for(const x of [start,outer])batch.triangle(canvas,w.point(x,3.52,0),
+      w.point(x,2.88,0),w.point(x,2.88,1.64));
+    w.box(steel,Math.min(start,outer),Math.max(start,outer),2.83,2.88,0,1.64);
+  }
+  // Closed paired doors beneath the recessed header. The returns step
+  // forward beside the doors, leaving a shadow line around both leaves.
+  for(const sign of [-1,1]){
+    const x=mid+sign*1.20;
+    w.box(steel,x-.15,x+.15,.06,2.82,back,back+.54);
+    const a=mid+sign*1.35,b=mid+sign*inner;
+    glass.addPanel(w,[Math.min(a,b),Math.max(a,b)],[.34,2.82],
+      {columns:[0,1],rows:[0,1],depth:back+.015,filter:[.54,.63,.68]});
+  }
+  w.box(steel,mid-1.35,mid+1.35,2.55,2.82,back,back+.54);
+  for(const x of [mid-.52,mid+.52]){
+    w.box(m.shutter,x-.505,x+.505,.07,2.54,back,back+.06);
+    const pull=mid+Math.sign(x-mid)*.106;
+    w.box(m.frame,pull-.026,pull+.026,.85,1.32,back+.06,back+.13);
+    for(const dx of [-.24,.24])for(let j=0;j<5;j++){
+      const y=.53+j*.40;
+      w.panel(steel,x+dx-.11,x+dx+.11,y,y+.21,back+.07);
+      glass.addPanel(w,[x+dx-.09,x+dx+.09],[y+.02,y+.19],
+        {columns:[0,1],rows:[0,1],depth:back+.08,filter:[1,1.5,1.65]});
+    }
+  }
+  const arc=x=>3.16+.66*(1-(x/1.4)**2);
+  const point=(x,d)=>w.point(mid+x,arc(x),d);
+  for(let i=0;i<16;i++){
+    const l=(i-8)*.175,h=(i-7)*.175;
+    batch.quad(canvas,point(l,-.10),point(h,-.10),point(h,2.36),point(l,2.36));
+    batch.quad(canvas,w.point(mid+l,2.81,2.36),w.point(mid+h,2.81,2.36),point(h,2.36),point(l,2.36));
+  }
+  w.box(steel,mid-1.40,mid+1.40,2.77,2.82,-.1,2.36);
+  for(const x of [mid-1.40,mid+1.40])w.box(canvas,x-.01,x+.01,2.82,3.16,-.10,2.36);
+  facadeLettering(parent,w,'ALCATRAZ LANDING',mid,5.89,.11,6.74,.66,'#45413f','Arial');
 }
 
-export function buildPier33Bulkhead(batch,wall,solid,parent,b,finish,glass,concrete){
+// The landing return is blind below the four upper windows apart from
+// two small, high openings by the queue. The old shop outlines remain.
+function queueReturn(w,m){
+  const end=w.length;
+  w.box(m.stucco,0,end,.055,1.68,-.46,0);
+  w.box(m.stucco,0,end,2.60,6.52,-.46,0);
+  let edge=0;
+  for(const x of [end-3.06,end-1.62]){
+    w.box(m.stucco,edge,x-.34,1.68,2.60,-.46,0);
+    w.panel(m.frame,x-.34,x+.34,1.68,2.60,-.32);
+    edge=x+.34;
+  }
+  w.box(m.stucco,edge,end,1.68,2.60,-.46,0);
+  w.box(m.edge,0,end,.055,.84,-.06,.048);
+  for(const x of [end*.32,end*.66]){
+    w.panel(m.joint,x-1.19,x+1.19,3.46,4.78,.012);
+    w.panel(m.stucco,x-1.16,x+1.16,3.49,4.75,.016);
+  }
+}
+
+function wingAwning(batch,w,m,a,b){
+  batch.quad(m.canvas,w.point(a,3.61,-.02),w.point(b,3.61,-.02),
+    w.point(b,2.93,2.02),w.point(a,2.93,2.02));
+  for(const x of [a,b])batch.triangle(m.canvas,w.point(x,3.61,-.02),
+    w.point(x,2.93,-.02),w.point(x,2.93,2.02));
+  w.box(m.entryShade,a,b,2.88,2.93,-.02,2.02);
+}
+
+export function buildPier33Bulkhead(batch,wall,solid,parent,b,finish,glass,frontageWalk){
   const front=wall(b.at(-1),b[0]), end=wall(b[0],b[2]);
   const at=(s,d)=>{const [x,,z]=front.point(s,0,d);return [x,z];};
   function aligned(w){
@@ -119,12 +223,29 @@ export function buildPier33Bulkhead(batch,wall,solid,parent,b,finish,glass,concr
   pier29Wing(front,m,glass,[...north,left]);
   const wide=(front.length-right-4.85)/3;
   const south=[right,right+4.85,front.length-2*wide,front.length-wide,front.length];
-  pier29Wing(front,m,glass,south,{corner:true,storefront:{
-    bay:2,build:(a,b)=>railStorefront(batch,front,m,glass,parent,a,b)
+  const landing=aligned(front);
+  bulkheadFinish(front,landing);
+  landing.stucco.map.repeat.set(1/11.5,1/11.4);
+  landing.stucco.color.set('#e2dfdc');
+  landing.stucco.emissiveIntensity=.21;
+  landing.canvas=solid('#48414a');
+  pier29Wing(front,landing,glass,south,{corner:true,storefront:{
+    bay:2,build:(a,b)=>railStorefront(batch,front,landing,glass,parent,a,b)
   }});
-  const cloth=solid('#a49886');
-  for(let i=1;i<=3;i++)awning(batch,front,cloth,south[i]+.68,south[i+1]-.68);
-  pier29Wing(end,aligned(end),glass,[0,end.length],{returnWall:true});
+  for(const i of [1,3])wingAwning(batch,front,landing,south[i]+1.18,south[i+1]-1.18);
+  // Project just this wing's canvas onto the pavement. Use the same
+  // sun displacement as the adjacent court, resolved along the frontage.
+  GroundSunMask.fromTriangles([[batch.parts.get(landing.canvas),'#fff']],{
+    origin:at(right,-1),axisU:[front.tx,front.tz],axisV:[-front.tz,front.tx],
+    size:[front.length-right,4.5],throwPerMetre:[-.806,.066],referenceHeight:.055,
+    shade:[.53,.58,.65]
+  }).apply(frontageWalk,[1,0,0]);
+
+  const side={...landing,stucco:landing.stucco.clone()};
+  side.stucco.userData.wallBasis=[end.tx,end.tz];
+  pier29Wing(end,side,glass,[0,end.length],{returnWall:true,
+    storefront:{bay:0,build:()=>queueReturn(end,side)}
+  });
 
   // Fit the flat roof behind the curved wall and follow the two bends
   // of the landing return. The coping continues around the court side.
@@ -141,6 +262,6 @@ export function buildPier33Bulkhead(batch,wall,solid,parent,b,finish,glass,concr
     back.box(m.stucco,0,back.length,.055,10.95,-.1,.1);
   }
   // Render-only infill under the inset walk edge and recessed gate.
-  batch.floor(concrete,[at(0,.85),at(front.length,.85),at(front.length,-.6),
+  batch.floor(frontageWalk,[at(0,.85),at(front.length,.85),at(front.length,-.6),
     at(right,-.6),at(right,-2.55),at(left,-2.55),at(left,-.6),at(0,-.6)],.049);
 }
