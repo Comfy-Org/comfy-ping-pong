@@ -152,6 +152,13 @@ function pickupRibbon(probe,solid,frame,canopy){
   return glass;
 }
 
+// Share the wearing course on both sides of the garden tangent.
+export function pickupAsphalt(road){
+  const asphalt=road.clone();
+  asphalt.color.set('#b4c3d9');
+  return asphalt;
+}
+
 // The aerial shows a broad turn around the garden, tightening on the
 // waiting-court side. Both edges meet the existing sidewalks. Radii and
 // the rise from the garden drive to the crossing are photo estimates.
@@ -186,7 +193,9 @@ function pickupTurn(frame,local,point,deck,road,slabs,paint,trim,joint){
       const scale=side/Math.hypot(nx,nd);
       const [x,d]=points[i],y=level(i);
       const offset=(r,h)=>at([x+nx*r*scale,d+nd*r*scale],h);
-      const row=[offset(-.09,top),offset(.084,top),offset(.12,top-.025),
+      // Blend the lower garden curb up to the raised passenger walk.
+      const lip=side>0 ? THREE.MathUtils.lerp(deck+.018,top,Math.min(1,i/8)) : top;
+      const row=[offset(-.09,lip),offset(.084,lip),offset(.12,lip-.025),
         offset(.12,y+.007),offset(.49,y+.016),offset(.52,y+.006)];
       if(last){
         const finishes=[trim,trim,joint,gutter,joint];
@@ -264,10 +273,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   const turn=new THREE.QuadraticBezierCurve(
     new THREE.Vector2(curb,156),new THREE.Vector2(-5.6,164.2),new THREE.Vector2(-9.5,167)
   ).getPoints(12).map(p=>p.toArray());
-  // The pickup lanes have a cooler, darker wearing course than the
-  // parking apron in the curbside panorama. Keep the aggregate scale.
-  const asphalt=road.clone();
-  asphalt.color.set('#b4c3d9');
+  const asphalt=pickupAsphalt(road);
   const bendEnd=pickupTurn(frame,local,point,deck,asphalt,slabs,paint,trim,joint);
   // Split the drive at the start of the descent. The old level
   // pavement left a vertical face against the sloping service yard.

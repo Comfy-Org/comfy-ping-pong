@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import plan from './CruisePlazaPlan.json';
 import {pierPoint as xy,pierCoordinates} from './PierOne.js';
 import {facadeLettering} from './FacadeLettering.js';
+import {pickupAsphalt} from './CruisePassengerWalk.js';
 import {GroundSunMask} from './GroundSunMask.js';
 import {offsetPath} from './MissionCrossing.js';
 import {allowFootprint} from './WalkableFootprint.js';
@@ -188,6 +189,13 @@ export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil}
   // Narrow scored slabs run along the drop-off. The curb follows the bend
   // around the garden while the car lane stays below its top edge.
   const shoulders=offsetPath(curb,8.2), inner=offsetPath(curb,-2.35);
+  // The garden drive meets the elliptical turn at right angles to
+  // the terminal axis. Use the exact lane width across the seam.
+  const [tx,tz]=plan.terminal[1].map((v,i)=>v-plan.terminal[0][i]);
+  shoulders[7]=curb[7].map((v,i)=>v+8.2*[tx,tz][i]/Math.hypot(tx,tz));
+  const drive=pickupAsphalt(asphalt);
+  const gutter=solid('#87919f');
+  const pan=[.15,.49,.52].map(width=>offsetPath(curb,width));
   const roadY=bedBase-.15;
   const approach=[[-1129,-9.6],[-1138.85,16.5],[-1122.55,39.5],...shoulders.slice(4),...curb.toReversed(),[-1110.7,-6.20]];
   batch.floor(asphalt,approach.map(xy),(x,z)=>Math.max(.04,grade(pierCoordinates(x,z))-.16));
@@ -249,7 +257,18 @@ export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil}
     w.box(edge,0,w.length,.052,bedBase+.012,-.15,.14);
     const paintLength=i===4?w.length:Math.min(w.length,1.4);
     if(i===4 || i===5)w.box(redCurb,0,paintLength,roadY,bedBase+.016,-.16,.055);
-    batch.floor(asphalt,[curb[i-1],curb[i],shoulders[i],shoulders[i-1]].map(xy),roadY);
+    batch.floor(i>=5?drive:asphalt,[curb[i-1],curb[i],shoulders[i],shoulders[i-1]].map(xy),roadY);
+    // Carry the fall of the concrete channel through the long straight
+    // run. The outer seam stays on the road side of the raised garden.
+    if(i>=5){
+      const section=k=>pan.map((path,j)=>{
+        const [x,z]=xy(path[k]);
+        return [x,roadY+[.007,.016,.006][j],z];
+      });
+      const [a,b,c]=section(i-1),[d,e,g]=section(i);
+      batch.quad(gutter,a,d,e,b);
+      batch.quad(joint,b,e,g,c);
+    }
     batch.floor(sidewalk,[curb[i-1],curb[i],inner[i],inner[i-1]].map(xy),bedBase+.018);
     for(let j=0;j<n;j++){
       const a=w.length*j/n;
@@ -282,6 +301,6 @@ export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil}
       w.panel(cap,Math.min(a,b),Math.max(a,b),base+4.87,base+4.90,.118);
     }
   }
-  shadow.apply([pavement,sidewalk,asphalt,edge]);
+  shadow.apply([pavement,sidewalk,asphalt,drive,gutter,edge]);
   return asphalt;
 }
