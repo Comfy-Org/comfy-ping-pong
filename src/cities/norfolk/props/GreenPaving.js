@@ -192,6 +192,20 @@ export class GreenPaving extends Flat {
     return corners.map(at => at(inner));
   }
 
+  // Broad pours in the event apron with saw cuts running through
+  // from the west walk. Keep the whole floor in the path batch.
+  eventFloor(outline) {
+    const [[x, z], [u], [, v]] = this.frame(outline);
+    const cols = 5, rows = 12;
+    const corner = (i, j) => [x + (u - x) * i / cols, z + (v - z) * j / rows];
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        this.stone([corner(i, j), corner(i, j + 1), corner(i + 1, j + 1), corner(i + 1, j)],
+          field, 0.84 + 0.06 * Math.sin(i * 1.9 + j * 3.2), 0.022);
+      }
+    }
+  }
+
   walk(pts, start) {
     // Start clear of both fillets. At bends, share the same mitre between
     // runs. Sharp returns are concealed by the granite terrace landings.

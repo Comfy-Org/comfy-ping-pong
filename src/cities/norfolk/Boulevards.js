@@ -110,7 +110,9 @@ function mark(seg, junctions, white, yellow) {
   // The west edge beside the Green follows the sidewalk cutbacks.
   // From Bute to the Granby theatre the granite gutter is the lane edge.
   if (road.id !== 1217201552 || seg.z > 227.1) {
-    if (road.id !== 1585467992) line(white, -half + 0.32, 0.14);
+    // The east gutter at MacArthur Green follows the event terrace.
+    const terrace = road.id === 81975317 && seg.z > 400 && seg.z < 430;
+    if (road.id !== 1585467992 && !terrace) line(white, -half + 0.32, 0.14);
     line(road.oneWay ? yellow : white, half - 0.32, 0.14);
   }
   if (arena || starke) {

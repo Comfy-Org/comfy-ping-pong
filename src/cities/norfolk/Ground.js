@@ -452,8 +452,8 @@ export class Ground {
         northOffices(mass, streetBrick, b);
         addFrontage(mass, b, granby, b.ring.length, 6);
       } else if (b.id === 407402658) {
-        addFrontage(mass, b, granby, 25);
-        greenFront(granby, streetBrick, b, roofDecks);
+        addFrontage(mass, b, granby, 21);
+        greenFront(granby, streetBrick, b, roofDecks, shadows);
       } else if (nearby) addFrontage(mass, b, granby);
     }
     if (!roofDecks.empty) {

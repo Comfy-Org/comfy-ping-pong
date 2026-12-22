@@ -38,24 +38,30 @@ export function greenPaths(paths, avenues) {
   return paving;
 }
 
-// The west event apron narrows around the street trees. Leave the
-// pavement continuous where the diagonal path meets the open floor.
+// The event floor reaches from the west tree row to the cinema wall.
+// The diagonal walk fans into the floor and the long side opens directly
+// onto Monticello between the square tree wells. All finishes are flush.
 export function greenTerrace({ brick, walks }, paving) {
   const flags = new Flat();
-  const stage = [[-71.7, 334.2], [-56.1, 334.2], [-51.5, 338.8], [-51.5, 358.7],
-    [-57.1, 364.3], [-70.9, 364.3], [-70.9, 361.5], [-68.34, 361.5],
-    [-68.34, 358.12], [-70.87, 358.12], [-71.28, 346.52], [-68.4, 346.52],
-    [-68.4, 343.12], [-71.48, 343.12]];
-  brick.shape(stage);
-  walks.ribbon(stage, 0.4, false);
-  const field = [[-67.61, 335.15], [-56.5, 335.15], [-52.45, 339.2],
-    [-52.45, 358.3], [-57.5, 363.35], [-67.61, 363.35]];
-  walks.ribbon([...field, field[0]], 0.43, false);
-  flags.shape(paving.frame(field));
-  // Stone thresholds on both sides of the tree wells.
-  for (const [a, b] of [[335.15, 342.56], [347.12, 357.54], [362, 363.35]]) {
-    flags.shape([[-70.87, a], [-68, a], [-68, b], [-70.87, b]]);
+  const edge = [[-71.82, 332.21], [-52.08, 332.21], [-49.58, 334.71],
+    [-49.58, 340.12], [-46.87, 342.86], [-46.12, 345.56], [-49.58, 349.93],
+    [-49.58, 366.92], [-66.42, 366.92], [-66.42, 371.58], [-70.92, 371.58]];
+  brick.shape(edge);
+  walks.ribbon(edge.slice(0, 5), 0.32, false);
+  walks.ribbon(edge.slice(5, 8), 0.32, false);
+  const floor = [[-67.69, 333.08], [-52.48, 333.08], [-50.45, 335.11],
+    [-50.45, 370.65], [-67.69, 370.65]];
+  // Retain the outside stone border around the staggered granite and
+  // key a darker panel field into it, parallel to the tracks.
+  const field = [[-66.18, 335.38], [-51.96, 335.38], [-51.96, 368.35], [-66.18, 368.35]];
+  flags.shape(paving.frame(floor), [field]);
+  paving.eventFloor(field);
+  for (const [a, b] of [[333.08, 343.13], [346.47, 358.13], [361.47, 370.65]]) {
+    flags.shape([[-72.96 + (a - 335.78) * 0.028, a], [-68, a], [-68, b],
+      [-72.96 + (b - 335.78) * 0.028, b]]);
   }
+  // Continue the strip of granite along the wall to the main doors.
+  flags.shape([[-50.45, 368.35], [-38.6, 368.35], [-38.6, 370.65], [-50.45, 370.65]]);
   // Splayed landings at the mall and garage. The granite continues
   // across the full width of the approach, including the path junction.
   for (const apron of [
@@ -109,7 +115,19 @@ export function greenStreets(avenues, kerbs, roadway, mass) {
     mass.block(side > 0 ? strip(0.32, 0) : strip(0, 0.32), { top: 0.105, tone: cornice, roof: lintel, edges: false });
     roadway.shape(strip(-0.72, 0));
   }
-  curb([[-73.7, 284.3], [-75.38, 329.38], [-75.13, 369.4], [-74.91, 404.3]], 1);
+  curb([[-73.7, 284.3], [-75.38, 329.38]], 1);
+  // Ease the gutter out past the event floor. The stripe, asphalt and
+  // bevel share one curve from the north tree to the service entrance.
+  const taper = (start, sign) => Array.from({ length: 11 }, (_, i) => {
+    const z = start + i;
+    const edge = -75.38 + (z - 329.38) * 0.00628;
+    return [edge + 0.44 * (1 - sign * Math.cos(Math.PI * i / 10)), z];
+  });
+  const lip = [[-75.38, 329.38], ...taper(338, 1), ...taper(382, -1), [-74.91, 404.3]];
+  const offset = d => lip.map(([x, z]) => [x + d, z]);
+  roadway.shape([...lip, ...offset(-1.15).reverse()]);
+  graniteCurb(offset(0.16), kerbs, mass);
+  white.ribbon(offset(-0.32), 0.14, false);
   const north = [[-92.16, 284.6], [-92.32, 315.9], [-92.01, 333.44], [-91.88, 342.94]];
   const south = [[-91.26, 352.83], [-91.16, 353.4], [-91.02, 355], [-90.98, 357.8], [-90.84, 403.4]];
   for (const line of [north, south, [[-90.83, 412.4], [-90.68, 427.6]]]) {
@@ -121,14 +139,21 @@ export function greenStreets(avenues, kerbs, roadway, mass) {
 
   // The arcade walk follows the facade, then splays toward the diagonal
   // service bay. Round both lips of the drive away from the track bed.
-  walks.shape([[-67.91, 371.6], [-66, 371.6], [-66, 414.98], [-67.24, 415.12],
-    [-70.87, 409.81], [-69.38, 408.12], [-67.73, 408.12]]);
+  walks.shape([[-68.34, 371.6], [-65.92, 371.6], [-65.76, 414.98], [-67.24, 415.12],
+    [-70.87, 409.81], [-69.38, 408.12], [-68.08, 407.52]]);
+  for (const [a, b] of [[376.48, 388.12], [391.48, 401.76]]) {
+    walks.shape([[-72.12, a], [-67.61, a], [-67.61, b], [-71.43, b]]);
+  }
   const entry = [[-74.75, 404.3], [-74.73, 408.16], [-74.62, 409.13], [-74.32, 410.03],
     [-73.86, 410.85], [-73.25, 411.63], [-68.9, 416.86]];
   const exit = [[-74.34, 428], [-74.52, 420.4], [-74.43, 419.85], [-74.17, 419.52],
     [-73.78, 419.41], [-73.41, 419.54], [-73.06, 419.9], [-71.91, 421.4]];
   for (const lip of [entry, exit]) graniteCurb(lip, kerbs, mass);
-  roadway.shape([[-76, 404.3], ...entry, [-69.81, 420.2], ...exit.slice().reverse(), [-76, 428]]);
+  // Follow the diagonal jambs to the threshold. The separate through
+  // stripe ends at the opening and resumes south of the turning radius.
+  roadway.shape([[-76, 404.3], ...entry, [-67.64, 417.86], [-72.09, 422.66],
+    ...exit.slice().reverse(), [-76, 428]]);
+  white.ribbon([[-74.84, 420.4], [-74.68, 427.4]], 0.14, false);
 
   const bend = (x, z, r, side) => Array.from({ length: 13 }, (_, i) => {
     const a = Math.PI * i / 24;
