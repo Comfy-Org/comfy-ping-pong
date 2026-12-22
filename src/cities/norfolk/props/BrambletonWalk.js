@@ -10,10 +10,23 @@ const bayCount = length => Math.round(length / 2.1);
 const BORDER = 1 / 8;
 
 export class AvenueSlabs extends Flat {
-  constructor(runs) {
+  constructor(runs, margins = []) {
     super();
     this.uv = [];
     this.tones = [];
+    // Lay the outer flags first, using the same end faces as the
+    // kerb. The brick course cuts them back to the walking line.
+    for (const { bank, start, end } of margins) {
+      const corner = (at, d, u, v) => {
+        const [x, z] = at(d);
+        return [x, 0, z, u, v, 0.88];
+      };
+      for (let i = 1; i < bank.length; i++) {
+        const a = bank[i - 1], b = bank[i];
+        this.quad(corner(a, start, 0, BORDER), corner(b, start, 1, BORDER),
+          corner(b, end, 1, 1 - BORDER), corner(a, end, 0, 1 - BORDER));
+      }
+    }
     // Both sides of a bend cut their last slab on the same bisector.
     // An unmatched end gets a transverse return into the corner paving.
     const matches = ([x, z], [u, v]) => Math.hypot(u - x, v - z) < 0.001;
@@ -311,11 +324,65 @@ function sill(w, d, cut) {
     [w - cut, d], [-w + cut, d], [-w, d - cut], [-w, -d + cut]];
 }
 
-export function buildSidewalkDetails({ runs, wells, narrow }, crossings, shadows) {
+// Flush two-leaf utility covers on St Paul's. A continuous dark seat
+// shows between the bevelled frame and the two ribbed iron panels.
+function accessCover() {
+  const parts = [];
+  const outline = (w, d, cut) => new THREE.Shape(sill(w, d, cut).map(([u, v]) => new THREE.Vector2(u, v)));
+  const cast = (shape, x, height, tone) => {
+    const piece = new THREE.ExtrudeGeometry(shape, { depth: height - 0.003,
+      bevelThickness: 0.0015, bevelSize: 0.004, bevelSegments: 1 });
+    parts.push([piece.rotateX(-Math.PI / 2).translate(x, 0.0015, 0), tone]);
+  };
+  parts.push([new THREE.ShapeGeometry(outline(0.43, 0.255, 0.046)).rotateX(-Math.PI / 2).translate(0, 0.002, 0), tires]);
+  const frame = outline(0.416, 0.241, 0.039);
+  frame.holes.push(outline(0.394, 0.219, 0.033));
+  cast(frame, 0, 0.008, windows[0]);
+  for (const s of [-1, 1]) {
+    const x = s * 0.197;
+    cast(outline(0.184, 0.207, 0.024), x, 0.006, slate);
+    for (let i = -4; i <= 4; i++) {
+      const rib = box(0.236, 0.003, 0.018, 0, 0.0075, 0).rotateY(s * 0.16);
+      parts.push([rib.translate(x + s * 0.033, 0, i * 0.038), windows[0]]);
+    }
+    parts.push([top(0.045, 0.124, 0.008).translate(s * 0.065, 0, 0), tires]);
+    parts.push([top(0.015, 0.096, 0.009).translate(s * 0.055, 0, 0), silver]);
+    for (const t of [-1, 1]) {
+      const pin = new THREE.CircleGeometry(0.012, 8).rotateX(-Math.PI / 2);
+      parts.push([pin.translate(s * 0.329, 0.01, t * 0.177), silver]);
+    }
+  }
+  return casting(parts);
+}
+
+export function buildSidewalkDetails({ runs, wells, narrow }, crossings, shadows, boulevard = []) {
   const group = new THREE.Group();
   group.name = 'Brambleton and Saint Pauls sidewalks';
   group.position.y = STREET;
-  const stones = [], valves = [], drains = [...crossings.drains];
+  const stones = [], valves = [], covers = [], drains = [...crossings.drains];
+  // Centre each lid in a single pour beside the border. Carry the
+  // spacing through bends and skip the transverse brick courses.
+  let next = 5, wide = true;
+  for (const { at, length, turn, half, side } of boulevard) {
+    const bays = bayCount(length), pitch = length / bays;
+    for (let j = 1; j < bays - 1; j++) {
+      const t = (j + 0.5) * pitch;
+      if (t < next || j % 4 === 0) continue;
+      next = t + 12;
+      const inset = wide ? 0.33 : 0.26;
+      const [x, z] = at(t, side * (half * (1 - 2 * BORDER) - inset));
+      if (wide) {
+        covers.push([x, z, turn]);
+        shadows.patch(x, STREET, z, turn, [[sill(0.421, 0.246, 0.04), 0.69],
+          [sill(0.449, 0.274, 0.055), 0.24], [sill(0.495, 0.32, 0.08), 0]], 0.001);
+      } else {
+        valves.push([x, z, turn]);
+        shadows.disc(x, STREET, z, 0.19, 0.047, 0.48, 24, 0.001);
+      }
+      wide = !wide;
+    }
+    next -= length;
+  }
   for (const { at, side, half, turn, kerbs, length } of runs) {
     const bays = bayCount(length), pitch = length / bays;
     // Keep covers off driveway cuts, detectable plates and cross bands.
@@ -369,7 +436,8 @@ export function buildSidewalkDetails({ runs, wells, narrow }, crossings, shadows
   const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
   for (const [sites, geometry, material, name] of [
     [stones, kerb(), avenueKerb(), 'Jointed kerbs'],
-    [valves, valveCover(), walkMetal(), 'Brambleton valve covers'],
+    [valves, valveCover(), walkMetal(), 'Avenue valve covers'],
+    [covers, accessCover(), walkMetal(), 'Saint Pauls access covers'],
     [drains, inlet(), walkMetal(), 'Gutter grates'],
     [wells, guard(0.73), walkMetal(), 'Tree grates and guards'],
     [narrow, guard(0.39), walkMetal(), 'Compact tree guards'],

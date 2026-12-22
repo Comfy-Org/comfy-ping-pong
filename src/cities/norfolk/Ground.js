@@ -330,8 +330,8 @@ export class Ground {
     screens.position.y = STREET;
     this.group.add(screens);
     monticelloNorth(plan.roads, avenues, kerbs, roadway, mass);
-    boulevardIslands(plan.roads, avenues, kerbs, mass);
-    hallApproach(plan.roads, avenues, roadway, kerbs, mass);
+    boulevardIslands(plan.roads, avenues, kerbs, mass, shadows);
+    hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows);
     rotundaApproach(plan, avenues, roadway, kerbs, mass);
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass);
@@ -350,9 +350,11 @@ export class Ground {
     this._lay(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25);
     this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3);
     this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8);
-    const slabs = new AvenueSlabs([...avenues.brambleton.runs, ...avenues.brambleton.corners, ...crossings.aprons]);
+    const { brambleton, saintPauls } = avenues;
+    const slabs = new AvenueSlabs([...brambleton.runs, ...brambleton.corners,
+      ...saintPauls.runs, ...crossings.aprons], saintPauls.margins);
     this._lay(slabs, surface.avenuePaving(), 'Brambleton and Saint Pauls paving');
-    this.group.add(buildSidewalkDetails(avenues.brambleton, crossings, shadows));
+    this.group.add(buildSidewalkDetails(brambleton, crossings, shadows, saintPauls.runs));
     this._lay(avenues.bars, surface.paint(), 'crossings');
     const signals = buildSignals(shadows);
     signals.group.position.y = STREET;

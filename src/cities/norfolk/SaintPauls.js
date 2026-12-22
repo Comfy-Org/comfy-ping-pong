@@ -1,15 +1,38 @@
+import { STREET } from './landmarks/Podium.js';
 import { exhibition } from './landmarks/ExhibitionCanopy.js';
 import { curb } from './PlazaApproach.js';
 import { FRONTAGE } from './materials.js';
 import { medianIsland, medianSection, carriagewayEdges } from './Median.js';
 
+// Joint the existing curb line at its sampled stations. Use the
+// bisector at each turn for both end faces so the 16 mm seams stay
+// parallel, even along the flares. Leave the ramps entirely flush.
+function sidewalkKerb(points, kerbs, mass, shadows, half = 0.16, gutter = 0.68) {
+  kerbs.ribbon(points, gutter, false);
+  const ends = points.map(([x, z], i) => {
+    const [a, b] = points[Math.max(0, i - 1)], [u, v] = points[Math.min(points.length - 1, i + 1)];
+    const d = Math.hypot(u - a, v - b), dx = (u - a) / d, dz = (v - b) / d;
+    return (t, r) => [x + dx * t + dz * r, z + dz * t - dx * r];
+  });
+  for (let i = 1; i < points.length; i++) {
+    const a = ends[i - 1], b = ends[i];
+    const strip = (r, gap) => [a(gap, r), b(-gap, r), b(-gap, -r), a(gap, -r)];
+    mass.loft(strip(half, 0), strip(half - 0.01, 0), 0, 0.037, FRONTAGE.roofs[1], { cap: true });
+    mass.loft(strip(half - 0.01, 0.008), strip(half - 0.024, 0.018), 0.037, 0.106,
+      i % 4 ? FRONTAGE.cornice : FRONTAGE.precast, { cap: true });
+    const [x, z] = points[i - 1], [u, v] = points[i];
+    shadows.pad((x + u) / 2, STREET, (z + v) / 2, Math.hypot(u - x, v - z) - 0.08,
+      half * 2 - 0.012, Math.atan2(z - v, u - x), 0.15, 0.58);
+  }
+}
+
 // The straight retaining wall and the curved road leave a variable
 // strip. Follow the actual outside lane to keep a continuous gutter
 // and stop the raised edge before the Bute crossing and corner ramps.
-function exhibitionWalk(bank, { brick, walks, grass }, kerbs, mass) {
+function exhibitionWalk(bank, { brick, walks, grass }, kerbs, mass, shadows) {
   const { point, stairs, start, end, run } = exhibition;
   const rim = bank.map(at => at(0.15)).filter(([, z]) => z > -117 && z < -21);
-  curb(rim, kerbs, mass);
+  sidewalkKerb(rim, kerbs, mass, shadows);
   brick.shape([point(0, 0), point(1, 14.9), ...rim, point(115, 10.6), point(117, 0)]);
   // Leave open forecourts at both ends of the canopy. Beyond the
   // stairs the lawn follows the retaining wall behind the mapped walk.
@@ -32,13 +55,13 @@ function exhibitionWalk(bank, { brick, walks, grass }, kerbs, mass) {
 // The apartment walk bends around both ends of the block. The
 // northbound gutter follows the tapered lane through to Wood Street.
 // Leave the two diagonal crossings and the clubhouse ramp at grade.
-function apartmentWalk(bank, { brick, walks, grass }, kerbs, mass) {
+function apartmentWalk(bank, { brick, walks, grass, saintPauls }, kerbs, mass, shadows) {
   const run = bank.filter(at => {
     const [, z] = at(0.15);
     return z > 20 && z < 59;
   });
-  curb(run.map(at => at(0.15)), kerbs, mass);
-  walks.shape([...run.map(at => at(0.29)), ...run.map(at => at(2.15)).reverse()]);
+  sidewalkKerb(run.map(at => at(0.15)), kerbs, mass, shadows);
+  saintPauls.margins.push({ bank: run, start: 0.29, end: 2.15 });
 
   // South edge of Bute and north edge of Wood. Roll the kerb back
   // from the narrow part of the sidewalk beside the eastern porches.
@@ -72,14 +95,18 @@ function apartmentWalk(bank, { brick, walks, grass }, kerbs, mass) {
     [205.35, 64.7], [206.21, 68.34]]);
 }
 
-export function boulevardIslands(roads, avenues, kerbs, mass) {
+export function boulevardIslands(roads, avenues, kerbs, mass, shadows) {
   const { grass } = avenues;
   const west = [], east = [];
   for (const road of roads) {
     if (road.name !== 'Saint Pauls Boulevard' || !road.oneWay) continue;
     const { left, right, sign } = carriagewayEdges(road);
-    if (road.id === 1062816105) apartmentWalk(right, avenues, kerbs, mass);
-    if (road.id === 47973225) exhibitionWalk(right, avenues, kerbs, mass);
+    if (road.id === 47973203) {
+      const bank = right.filter(at => at(0)[1] > -126 && at(0)[1] < -45);
+      avenues.saintPauls.margins.push({ bank, start: 0.05, end: 2.04 });
+    }
+    if (road.id === 1062816105) apartmentWalk(right, avenues, kerbs, mass, shadows);
+    if (road.id === 47973225) exhibitionWalk(right, avenues, kerbs, mass, shadows);
     const bank = sign > 0 ? west : east;
     for (const at of left) bank.push(at(0.17));
   }
@@ -95,7 +122,7 @@ export const hallDrive = 1246283647;
 
 // Both edges of the service drive stop before the footways. Keep the
 // Charlotte crossing and the access to the south steps flush as well.
-export function hallApproach(roads, { brick, walks, grass, white }, asphalt, kerbs, mass) {
+export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, asphalt, kerbs, mass, shadows) {
   // A flush loading apron at the inner end of the north drive.
   brick.shape([[55, 17], [106, -4], [125, 31], [55, 33]]);
   walks.ribbon([[57, 30.4], [120, 30.4], [135.1, 27]], 3.42, false);
@@ -161,9 +188,9 @@ export function hallApproach(roads, { brick, walks, grass, white }, asphalt, ker
     ...bank.map(at => at(outer)), ...bank.map(at => at(inner)).reverse(),
   ];
   asphalt.shape(strip(0.01, -0.52));
-  curb(...bank.map(at => at(0.15)));
+  sidewalkKerb(bank.map(at => at(0.15)), kerbs, mass, shadows, 0.14, 0.88);
   brick.shape(strip(0.26, 4.56));
-  walks.shape(strip(0.32, 1.96));
+  saintPauls.margins.push({ bank, start: 0.28, end: 1.96 });
   // Complete the short wedge between the two door approaches and
   // the tree row. Keep the east-west walk through to the ticket lobby.
   lawn([[143.2, 44.7], [150.18, 55.8], [149.57, 58.32], [143.1, 58.32]]);

@@ -215,6 +215,36 @@ function brambletonWalks(avenue, roads, paved, trees) {
   return { runs, corners, wells, narrow };
 }
 
+// Walk south on both banks of St Paul's. Stop at the Brambleton
+// returns, crossing fans and the Hall loading drive. Side points to
+// the traffic, so access covers always land in the kerb-side margin.
+function saintPaulsWalks(paths) {
+  const runs = [];
+  for (const [id, from, to, side, end] of [
+    [400696226, 8, 3, 1, 2.1], // Scope exhibition entrance to Bute
+    [400696226, 1, 0, 1, 0],
+    [400696218, 24, 27, 1, 1.8], // Little Hall to Charlotte
+    [400696230, 10, 6, -1, 2.4], // opposite the exhibition entrance
+    [400696246, 21, 22, -1, 11], // apartment porches
+  ]) {
+    const path = paths.find(p => p.id === id);
+    const pts = path.pts.slice(Math.min(from, to), Math.max(from, to) + 1);
+    if (to < from) pts.reverse();
+    // The mapped line converges on the edge stripe just before Bute.
+    // Ease the finish back onto the concrete without moving the path.
+    if (id === 400696230) {
+      const [x, z] = pts.at(-1);
+      pts[pts.length - 1] = [x + 0.94, z - 0.46];
+    }
+    const spans = segments([{ ...path, pts }]);
+    for (const [i, { at, length, u, v }] of spans.entries()) {
+      const trim = i === spans.length - 1 ? end : 0;
+      runs.push({ at, half: path.width / 2, length: length - trim, turn: Math.atan2(-v, u), side });
+    }
+  }
+  return { runs, margins: [] };
+}
+
 export function boulevards(plan, plaza) {
   const white = new Flat(), yellow = new Flat(), grass = new Flat(), stalls = new Flat();
   const brick = new Flat();
@@ -444,5 +474,5 @@ export function boulevards(plan, plaza) {
   }
   const brambleton = brambletonWalks(avenue, roads, paved, trees);
   for (const { at, guardRadius, boulevard } of trees) if (!guardRadius && !boulevard) grass.disc(...at, 1.2);
-  return { white, yellow, grass, brick, stalls, trees, bars, walks, bays: clear, brambleton };
+  return { white, yellow, grass, brick, stalls, trees, bars, walks, bays: clear, brambleton, saintPauls: saintPaulsWalks(paved) };
 }
