@@ -14,12 +14,12 @@ const _up = new THREE.Vector3(0, 1, 0);
 
 /** Running bond in world metres. Tint each facade without splitting the
  * brick batch by building. Local +Z faces the street. */
-export function brickPanel(w, h, tone, { scale = 1, offset = 0 } = {}) {
+export function brickPanel(w, h, tone, { scale = 1, offset = 0, rise = 0 } = {}) {
   const wall = new THREE.PlaneGeometry(w, h);
   const { uv } = wall.attributes;
   const tint = new THREE.Color(tone), colors = [];
   for (let j = 0; j < uv.count; j++) {
-    uv.setXY(j, (uv.getX(j) * w + offset) / (1.76 * scale), uv.getY(j) * h / (0.88 * scale));
+    uv.setXY(j, (uv.getX(j) * w + offset) / (1.76 * scale), (uv.getY(j) * h + rise) / (0.88 * scale));
     colors.push(tint.r, tint.g, tint.b);
   }
   wall.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -28,7 +28,7 @@ export function brickPanel(w, h, tone, { scale = 1, offset = 0 } = {}) {
 
 // Run the membrane sheets parallel to each wing. Cut the roof to
 // the same outline as the brickwork, including the courtyard returns.
-export function roofSheets(decks, ring, y, axis) {
+export function roofSheets(decks, ring, y, axis, brightness = 1) {
   const shape = new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z)));
   const deck = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
   const { position, uv } = deck.attributes;
@@ -39,7 +39,7 @@ export function roofSheets(decks, ring, y, axis) {
     const a = position.getX(i) - x, b = position.getZ(i) - z;
     uv.setXY(i, (b * c - a * s) / 32, (a * c + b * s) / 32);
   }
-  deck.setAttribute('color', new THREE.BufferAttribute(new Float32Array(position.count * 3).fill(1), 3));
+  deck.setAttribute('color', new THREE.BufferAttribute(new Float32Array(position.count * 3).fill(brightness), 3));
   decks.add(deck, 0, y, 0);
 }
 

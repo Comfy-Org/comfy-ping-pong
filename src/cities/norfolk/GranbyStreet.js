@@ -1,5 +1,6 @@
 import { edgeFrame } from './landmarks/Frontage.js';
 import { curb } from './PlazaApproach.js';
+import { websterReturn } from './MonticelloMedian.js';
 import { FRONTAGE } from './materials.js';
 
 // The two campus courts meet at the diagonal crossing. Carry the brick
@@ -393,7 +394,8 @@ function loftCourts(roads, { brick, walks, stalls }, kerbs, asphalt, mass) {
   // by a brick forecourt with two broad paths to the service doors.
   const [x, z] = roads.find(r => r.id === 455838338).pts.at(-1);
   const far = curve([x - 3.74, 165.22], [x - 3.74, z - 3.06], [-132.06, z - 3.06]);
-  const near = curve([-125.06, z + 3.06], [x + 3.75, z + 3.06], [x + 3.75, 169.82]);
+  const end = websterReturn([x, z]);
+  const near = curve([x - 6, z + 3.06], [x - 3, end[1]], end);
   const turn = [
     ...curve([-143.1, z - 3.06], [-146.04, z - 3.06], [-148.16, 169.1]),
     ...curve([-148.16, 169.1], [-154.6, 166.8], [-154.6, z]).slice(1),
@@ -403,7 +405,7 @@ function loftCourts(roads, { brick, walks, stalls }, kerbs, asphalt, mass) {
   brick.shape([[-161.66, 166.2], [-126.3, 166.2], [-126.1, 181.72], [-161.66, 181.72]]);
   asphalt.shape([...far, ...turn, ...near]);
   curb([[-127.42, 142.76], ...far, turn[0]], kerbs, mass);
-  curb([turn.at(-1), ...near.slice(0, 4)], kerbs, mass);
+  curb([turn.at(-1), ...near], kerbs, mass);
   // Keep the two pedestrian shortcuts through the court level.
   kerbs.ribbon(turn, 0.54, false);
   for (const d of [167.58, 180.11]) walks.ribbon([[-160.84, d], [-129.23, d]], 1.82, false);

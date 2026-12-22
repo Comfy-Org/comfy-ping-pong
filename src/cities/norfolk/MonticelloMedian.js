@@ -111,6 +111,59 @@ export function assemblyCourt({ pts, width }, { brick, walks }, kerbs, roadway, 
   walks.shape([[-95.06, 260.54], [-93.23, 260.54], [-93.1, 267.85], [-95.1, 268.89]]);
 }
 
+// The straight mapped centreline puts the edge of a full-width
+// carriageway inside the south stair of 435. Shift both banks together
+// around the projection, then splay the mouth into southbound Monticello.
+export const warehouseDrive = 408722013;
+// Shared tangent on the far side of Webster's 7.5 m turning head.
+export const websterReturn = ([x, z]) => [x, z + 3.96];
+
+function warehouseCourt({ pts, width }, { brick, walks }, kerbs, roadway, mass) {
+  const [[x, z], [u, v], [end, outlet]] = pts;
+  const half = width / 2;
+  const bank = side => {
+    const edge = side * half;
+    const start = side < 0 ? [x, z + edge] : websterReturn(pts[0]);
+    const line = [start];
+    const ease = (a, b, y, h) => {
+      for (let i = 1; i <= 8; i++) {
+        const t = i / 8;
+        line.push([a + t * (b - a), y + (h - y) * t * t * (3 - 2 * t) + edge]);
+      }
+    };
+    if (side < 0) line.push([u, v + edge]);
+    ease(side < 0 ? u : x, -113.4, side < 0 ? v : start[1] - edge, 175.64);
+    line.push([-107.5, 175.64 + edge]);
+    const curbStart = side < 0 ? line.length - 1 : 0;
+    ease(-107.5, -98.45, 175.64, outlet);
+    const lip = line.length;
+    const radius = 2.42;
+    const tangent = side < 0 ? -93.74 : -93.54;
+    for (let i = 0; i <= 10; i++) {
+      const a = i * Math.PI / 20;
+      line.push([tangent - radius * (1 - Math.sin(a)), outlet + edge + side * radius * (1 - Math.cos(a))]);
+    }
+    kerbs.ribbon(line, 0.59, false);
+    // Keep the curve flush across the pedestrian ribbon. On the
+    // north side stop short of the landing below the door canopy.
+    curb(line.slice(curbStart, lip + 1), kerbs, mass);
+    return line;
+  };
+  const north = bank(-1), south = bank(1);
+  roadway.shape([...north, [end, north.at(-1)[1]], [end, south.at(-1)[1]], ...south.reverse()]);
+  brick.shape([[-112.86, 164.97], [-96.62, 164.97], [-94.62, 170.17],
+    [-99, 171.1], [-107.5, 173], [-113.4, 173]]);
+  brick.shape([[-126.62, 176.86], [-96.62, 175.38], [-97.19, 182.43], [-126.62, 182.34]]);
+  // Sawn aprons at the stair and the service doors, and a continuous
+  // through-walk flared at both ends of the granite returns.
+  walks.shape([[-107.72, 165.24], [-105.84, 165.24], [-105.84, 169.79],
+    [-106.5, 170.78], [-107.72, 170.78]]);
+  walks.shape([[-95.5, 166.28], [-94.1, 166.28], [-94.04, 169.38], [-93.86, 177.45],
+    [-93.93, 180.34], [-95.34, 180.34], [-95.36, 177.62], [-96.18, 176.43],
+    [-96.28, 170.61], [-95.43, 169.48]]);
+  walks.ribbon([[-121.82, 181.32], [-97.56, 181.18], [-94.61, 181.18]], 1.56, false);
+}
+
 // Use the same normals as the asphalt and edge paint. Interrupt the
 // raised granite at the alleys and before the flush crossing landings.
 function shopWalks(roads, { brick, walks }, kerbs, roadway, mass) {
@@ -144,18 +197,6 @@ function shopWalks(roads, { brick, walks }, kerbs, roadway, mass) {
   // The west walk narrows against the long warehouse. On the east
   // side the brick apron continues round the corner to the shop doors.
   brick.shape([[-97.5, 143], [-94, 143], [-92, 264.9], [-96, 266.8]]);
-  // Return the granite round the service lane between 425 and 435.
-  for (const side of [-1, 1]) {
-    const z = 173.52 + side * 3;
-    const corner = [-93.27, z - side * 0.36];
-    const arc = r => Array.from({ length: 9 }, (_, i) => {
-      const t = i * Math.PI / 16;
-      return [-95.58 + r * Math.cos(t), z + side * (1.94 - r * Math.sin(t))];
-    });
-    kerbs.shape([corner, ...arc(1.53)]);
-    roadway.shape([corner, ...arc(1.94)]);
-    kerbs.ribbon([[-95.58, z], [-110.4, z + 0.35]], 0.62, false);
-  }
   // Fan the paving into the parking court on the south side of 425.
   brick.shape([[-121.8, 194.29], [-96.93, 194.29], [-96, 196.27], [-121.8, 196.16]]);
   brick.shape([[-76.3, 135], [-65, 135], [-65, 264.5], [-40, 264], [-40, 269.5], [-74.8, 270]]);
@@ -165,6 +206,7 @@ function shopWalks(roads, { brick, walks }, kerbs, roadway, mass) {
 export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, shadows) {
   assemblyCourt(roads.find(r => r.id === assemblyDrive), avenues, kerbs, roadway, mass);
   shopWalks(roads, avenues, kerbs, roadway, mass);
+  warehouseCourt(roads.find(r => r.id === warehouseDrive), avenues, kerbs, roadway, mass);
   const { bars, yellow, walks } = avenues;
   // The island is flush with the pedestrian ground. Leave the last
   // metres free of posts and edging for the Freemason crossing.

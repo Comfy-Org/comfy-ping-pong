@@ -18,7 +18,7 @@ import { Shadows } from './Shadows.js';
 import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
 import { Parts } from './landmarks/parts.js';
-import { assemblyDrive, monticelloMedian } from './MonticelloMedian.js';
+import { assemblyDrive, monticelloMedian, warehouseDrive } from './MonticelloMedian.js';
 import { addMonticello } from './landmarks/Monticello.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
 import { buildPavilion } from './landmarks/PerryPavilion.js';
@@ -300,7 +300,8 @@ export class Ground {
         arenaRoad(r, kerbs, roadway, mass);
         continue;
       }
-      if (r.id === yorkLoadingLane || bankLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) || r.id === madisonId || r.id === wilsonId || r.id === assemblyDrive || r.id === garageLane) continue; // shaped with the sidewalks
+      if (r.id === yorkLoadingLane || bankLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) || r.id === madisonId || r.id === wilsonId ||
+          r.id === assemblyDrive || r.id === warehouseDrive || r.id === garageLane) continue; // shaped with the sidewalks
       if (r.id === hallDrive || r.id === courtDrive || r.id === hotelLoop || r.id === poseyDrive || scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
       if (r.id === starkeRoad || plazaFork.has(r.id) || olneyFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
       // (A driveway or a car park's aisle has no kerb of its own.)
@@ -362,7 +363,7 @@ export class Ground {
   /** Every footprint but the two landmarks', drawn up to its height: one mesh, and its outlines over it. */
   _buildings(shadows, mass) {
     const granby = new Granby(mass);
-    const streetBrick = new Parts();
+    const streetBrick = new Parts(), washedBrick = new Parts();
     const roofDecks = new Parts();
     const towerPanes = new Massing();
     const brambleton = new Brambleton(mass);
@@ -388,7 +389,8 @@ export class Ground {
         martin(mass, streetBrick, towerPanes, b, shadows);
         continue;
       }
-      const street = addBoush(mass, b, streetBrick, towerPanes) || addMonticello(mass, b, streetBrick, towerPanes) ||
+      const street = addBoush(mass, b, streetBrick, towerPanes) ||
+        addMonticello(mass, b, streetBrick, towerPanes, washedBrick, roofDecks) ||
         addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick, towerPanes, roofDecks) ||
         addGranbyApproach(granby, b) ||
         granbyCorners(granby, b, towerPanes, roofDecks) || southRow(granby, b, towerPanes) ||
@@ -461,6 +463,11 @@ export class Ground {
       const brick = streetBrick.mesh(surface.streetBrick(), 'Downtown street masonry');
       brick.position.y = STREET;
       this.group.add(brick);
+    }
+    if (!washedBrick.empty) {
+      const warehouse = washedBrick.mesh(surface.limewash(), 'Monticello warehouse masonry');
+      warehouse.position.y = STREET;
+      this.group.add(warehouse);
     }
     if (!towerPanes.empty) {
       const panes = new THREE.Mesh(towerPanes.geometry(), surface.towerGlass());

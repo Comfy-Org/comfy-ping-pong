@@ -54,7 +54,7 @@ function station(mass, bricks, { ring, box }, glass) {
   });
 }
 
-export function addMonticello(mass, building, bricks, glass) {
+export function addMonticello(mass, building, bricks, glass, washed, decks) {
   switch (building.id) {
     case 407402277: courthouse(mass, bricks, glass, building); break;
     case 6108879: station(mass, bricks, building, glass); break;
@@ -63,7 +63,7 @@ export function addMonticello(mass, building, bricks, glass) {
     case 407402669: starkeOffices(mass, bricks, building); break;
     case 407402517: cornerShop(mass, bricks, building, glass); break;
     case 407402112: officeRow(mass, bricks, building); break;
-    case 407402130: warehouse(mass, bricks, building, glass); break;
+    case 407402130: warehouse(mass, bricks, building, glass, washed, decks); break;
     default: return false;
   }
   return true;

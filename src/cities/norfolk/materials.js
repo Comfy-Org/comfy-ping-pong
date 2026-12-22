@@ -1043,6 +1043,41 @@ export const granbyBrick = () => standard({ map: brickMap(), vertexColors: true,
 // window panels in long, oblique views down the street.
 export const streetBrick = () => standard({ map: brickMap(), vertexColors: true, roughness: 0.94,
   polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+// Whitewash over the warehouse's red running bond. Let the clay show
+// through in broad fields and on individual stretchers. Six by twelve
+// repeats of the base bond keep the wash independent of the window grid.
+let washedBond;
+export function limewash() {
+  if (!washedBond) {
+    washedBond = canvasMap(1536, 1536, (g, w, h) => {
+      let seed = 435;
+      const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+      g.fillStyle = FRONTAGE.masonry[1];
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = FRONTAGE.paint[0];
+      for (let row = 0; row < 144; row++) {
+        const y = row * Math.PI / 72;
+        for (let col = 0; col < 48; col++) {
+          const x = col * Math.PI / 24;
+          const field = 0.69 + 0.15 * Math.sin(x * 2 + y) + 0.11 * Math.cos(x - 3 * y) + 0.1 * Math.cos(5 * x + 7 * y);
+          g.globalAlpha = Math.max(0, Math.min(1, field + (random() - 0.5) * 1.11));
+          const u = (col - (row % 2) * 0.5) * 32, v = row * h / 144;
+          g.fillRect(u, v, 32, h / 144 + 0.5);
+          if (u < 0) g.fillRect(u + w, v, 32, h / 144 + 0.5);
+        }
+      }
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = 'multiply';
+      const bond = brickMap().image;
+      for (let y = 0; y < h; y += 128) for (let x = 0; x < w; x += 256) g.drawImage(bond, x, y, 256, 128);
+    });
+    washedBond.wrapS = washedBond.wrapT = THREE.RepeatWrapping;
+    washedBond.repeat.set(1 / 6, 1 / 12);
+  }
+  return standard({ map: washedBond, vertexColors: true, roughness: 0.94,
+    polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+}
+
 /** Brick edging between the tree wells and Granby's concrete walks. */
 export const granbyPavers = () => ground(FRONTAGE.brick[0], { map: brickMap() });
 
