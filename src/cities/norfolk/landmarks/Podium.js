@@ -6,6 +6,7 @@ import { cheekStones, parapet } from './PlazaStone.js';
 import { grandStair, stoneLanding, charlotteStair } from './PlazaSteps.js';
 import { exhibition } from './ExhibitionCanopy.js';
 import { garageDrop, garagePortal } from './ScopeGarage.js';
+import { northWall } from './NorthPlaza.js';
 import { Parts } from './parts.js';
 
 // The fixed cameras, arena and start are relative to the plaza (y = 0).
@@ -15,7 +16,7 @@ export const STREET = -RISERS * RISE;
 
 /** Each mapped flight runs from the sidewalk to a vertex of the plaza.
  * The broad Monticello approach has two landings between its three runs. */
-function flight(bottom, top, width, { clearance = 0.9, charlotte = false, grand = false } = {}) {
+function flight(bottom, top, width, { clearance = 0.9, charlotte = false, grand = false, north = false } = {}) {
   const dx = bottom[0] - top[0], dz = bottom[1] - top[1];
   const length = Math.hypot(dx, dz);
   const u = dx / length, v = dz / length;
@@ -38,7 +39,7 @@ function flight(bottom, top, width, { clearance = 0.9, charlotte = false, grand 
     steps.push({ start, end: t, y, landing: extra > 0 });
   }
   profile.push([end, steps.at(-1).y]);
-  return { top, u, v, at, steps, width, grand, charlotte, end, run, profile, turn: Math.atan2(u, v) };
+  return { top, u, v, at, steps, width, grand, charlotte, north, end, run, profile, turn: Math.atan2(u, v) };
 }
 
 // Fold one sheet over each tread. World-space depth and the height returned
@@ -54,7 +55,7 @@ function stairs(f, parts, shadows) {
     const back = start ? start - 0.024 : f.charlotte ? -1.45 : -0.25;
     const level = start ? y : 0.006;
     const front = landing ? end - run : back;
-    if (landing && (f.charlotte || f.grand)) stoneLanding(f, parts.flags, back, front, level);
+    if (landing && (f.charlotte || f.grand || f.north)) stoneLanding(f, parts.flags, back, front, level);
     else if (landing) {
       const depth = front - back;
       const border = PAVER;
@@ -175,6 +176,10 @@ export function buildPodium(plaza, paths, hall, shadows) {
       flights.push(flight(toe, top, charlotteWidths.get(path.id), { clearance: 0, charlotte: true }));
     } else if (path.id === 400696224) {
       flights.push(flight(bottom, top, 20, { clearance: 1.75, grand: true }));
+    } else if (path.id === 400696225 || path.id === 400696227) {
+      // Stop the last riser on the plaza side of each through walk.
+      const west = path.id === 400696225;
+      flights.push(flight(bottom, top, west ? 4.8 : 4, { clearance: west ? 1.57 : 1.72, north: true }));
     } else flights.push(flight(bottom, top, 4));
   }
   // Insert the new landing centres in a local copy only. The same rim
@@ -227,6 +232,10 @@ export function buildPodium(plaza, paths, hall, shadows) {
     if (right <= left) continue;
     const edge = [point(left, -0.24), point(right, -0.24), point(right, 0.24), point(left, 0.24)];
     colliders.push(...strips(edge, { step: 0.8 }));
+    if (a === plaza.ring[10]) {
+      northWall(parts, point, len, turn, STREET, shadows, colliders, plaza);
+      continue;
+    }
     if (garage) {
       garagePortal(parts, turn, STREET);
       continue;

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { concrete, foam, granite, planting, pool, spray, ripples, hedge, globe, aluminium, ribbed, flagColors, flagCloth, aeration } from '../materials.js';
+import { STREET } from './Podium.js';
+import { northGarden } from './NorthPlaza.js';
 import { exhibition } from './ExhibitionCanopy.js';
 import { garagePlanting } from './ScopeGarage.js';
 import { treeWell } from './PlazaStone.js';
@@ -262,6 +264,8 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   for (const [px, pz] of [[-81, 19], [-79, 28], [-77.5, 37], [-71.5, 83], [-70, 91]]) {
     tree(px, pz, 1.26, 4.96);
   }
+
+  northGarden(plaza, paving, green, shrubs, tree, STREET);
 
   // Repeat the Monticello globe standards in the two planters framing
   // the approach to Chrysler Hall. Their bases sit inside the seat walls.

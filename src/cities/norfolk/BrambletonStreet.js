@@ -101,7 +101,7 @@ export function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
 
   // Ease away from the sidewalk before the raised kerbs begin. Leave
   // the approach and the entire concrete apron flush for pedestrians.
-  const shift = 1.06, end = length - 5;
+  const shift = 1.06, end = length - 7.4, taperWidth = 0.22;
   asphalt.ribbon(points.slice(0, -1), road.width);
   // Ease the loading lane away from the through walk and flare the
   // podium side into the junction. Keep both ends flush at the walks.
@@ -115,7 +115,7 @@ export function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
     const f = Math.min(t / 10, 1);
     const flare = side > 0 ? 1.56 * Math.max(0, 1 - t / start) ** 2 : 0;
     const u = Math.max(0, 1 - (end - t) / 10);
-    const taper = 0.33 * u * u * (3 - 2 * u);
+    const taper = taperWidth * u * u * (3 - 2 * u);
     return at(t, shift * f * f * (3 - 2 * f) + side * (half + lip - taper) + flare);
   };
   asphalt.shape([...stations.map(t => edge(t, -1)), ...stations.map(t => edge(t, 1)).reverse()]);
@@ -133,29 +133,37 @@ export function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
       [-83.77, -85.4], [-83.7, -82.38], [-94.98, -84.3]]);
     walks.shape([[-92.72, -93.68], [-88.79, -93.9], [-88.16, -90.29], [-74.65, -88.88],
       [-74.58, -85.38], [-88.98, -86.5], [-92.79, -88.35]]);
-    walks.ribbon([[-91.64, -87.41], [-83.77, -87.41]], 0.43, false);
+    walks.shape([[-90.62, -86.51], [-87.37, -87.79], [-83.76, -86.62],
+      [-83.78, -79.62], [-88.83, -79.93], [-91.72, -79.66]]);
     walks.ribbon([[-80.36, -95.22], [-80.09, -87.47]], 0.38, false);
   }
 
   // The apron widens again behind the ends of the raised kerbs.
   // Both returns sweep into a common half-round head at the verge.
+  const shoulder = (side, lip, rim) => Array.from({ length: 9 }, (_, i) => {
+    const t = i / 8, from = half - taperWidth + lip, to = half + 0.29 + rim;
+    return at(end + 3.6 * t, shift + side * (from + (to - from) * t * t * (3 - 2 * t)));
+  });
   const apron = inset => {
     const r = half + 0.29 - inset;
     const bend = Array.from({ length: 17 }, (_, i) => {
       const a = i * Math.PI / 16;
       return at(length - 0.68 + r * Math.sin(a), shift - r * Math.cos(a));
     });
-    return [edge(end, -1, -inset), at(end + 1.22, shift - r), ...bend,
-      at(end + 1.22, shift + r), edge(end, 1, -inset)];
+    return [...shoulder(-1, -inset, -inset), ...bend, ...shoulder(1, -inset, -inset).reverse()];
   };
   kerbs.shape(apron(0));
   walks.shape(apron(0.24));
+  // Turn the gutter into the wall-side shoulder. Keep the round head
+  // flush to the public walk and the landscaped strip beyond.
+  curb([...shoulder(1, 0.16, -0.08), at(length - 1.12, shift + half + 0.21)], kerbs, mass);
   if (!west) {
     // Extend the brick into the wide landing below the northeast
     // stairs. The mapped walk and the drive both cross it flush.
     brick.shape([at(14, 1.7), at(14, 4.55), at(12.82, 13.26), at(5.89, 12.47),
       at(5.49, 15.72), at(-6.25, 14.28), at(-8.86, 3.6), at(-8.86, 1.7)]);
-    walks.ribbon([at(5.54, 14.51), at(-4.88, 13.22)], 4.1, false);
+    walks.shape([[59.57, -120.16], [66.82, -123.13], [68.4, -125.28], [71.12, -124.75],
+      [71.33, -119.1], [68.84, -118.74], [67.37, -118.33], [61.45, -115.67]]);
     walks.ribbon([at(-4.86, 13.22), at(-4.44, 9.13), at(-3.67, 6.11), at(-6.5, 4.77)], 3.24);
   }
 }
