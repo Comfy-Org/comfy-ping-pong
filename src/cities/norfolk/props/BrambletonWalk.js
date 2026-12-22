@@ -23,7 +23,7 @@ function valveSites({ length, kerbs, half, side }, place) {
 }
 
 export class AvenueSlabs extends Flat {
-  constructor(runs, margins = []) {
+  constructor(runs, margins = [], plates = []) {
     super();
     this.uv = [];
     this.tones = [];
@@ -48,7 +48,7 @@ export class AvenueSlabs extends Flat {
       const first = at(0, 0), last = at(length, 0);
       const prev = runs.find(r => matches(first, r.at(r.length, 0)));
       const next = runs.find(r => matches(last, r.at(0, 0)));
-      const cutA = prev ? Math.tan((turn - prev.turn) / 2) : 0;
+      const cutA = run.startCut ?? (prev ? Math.tan((turn - prev.turn) / 2) : 0);
       // A pair of crossing ramps can also meet end to end.
       const cutB = endCut ?? (next ? Math.tan((turn - next.turn) / 2) : 0);
       const n = bayCount(length), step = length / n;
@@ -102,7 +102,7 @@ export class AvenueSlabs extends Flat {
       }
       if (kerbs) valveSites(run, (t, d) => this.socket(point, t, d));
     }
-    for (const plate of brambletonPlates) this.threshold(...plate);
+    for (const plate of plates) this.threshold(...plate);
   }
 
   bevel(seam, face) {
@@ -377,46 +377,30 @@ function guard(radius) {
   return casting(parts);
 }
 
-// Mapped crosswalk landings, west to east. Keep each plate level with
-// the curb cut and square to the crossing at each corner.
-const brambletonPlates = [
-  [-358.91, -25.33, 0.49], [-347.19, -0.31, 0.39],
-  [-215.68, -89.61, 0.01], [-212.31, -61.14, 0.33],
-  [-198.71, -95.72, 0.24], [-192.36, -69.48, 0.24],
-  [-117.05, -119.53, -0.08], [-119.27, -90.64, -0.08],
-  [-89.14, -127.02, -0.08], [-91.26, -98, -0.08],
-  [93.18, -173.49, 0.25], [99.88, -143.37, 0.14],
-];
-
-// The plates at Saint Pauls have rolled edges, inset fasteners and
-// truncated domes. All three castings fit the existing bronze seat.
-function tactilePlate(framed = false) {
-  const studs = framed ? new THREE.CylinderGeometry(0.011, 0.021, 0.008, 6, 1, true)
-    : new THREE.ConeGeometry(0.022, 0.008, 7, 1, true);
-  const profile = [[studs, framed ? FRONTAGE.masonry[1] : FRONTAGE.masonry[3]]];
-  if (framed) {
-    // Close only the exposed top with four triangles.
-    const cap = new THREE.CircleGeometry(0.011, 6, Math.PI / 2).rotateX(-Math.PI / 2);
-    cap.setIndex([1, 2, 3, 1, 3, 4, 1, 4, 5, 1, 5, 6]);
-    profile.push([cap.translate(0, 0.004, 0), FRONTAGE.masonry[3]]);
-  }
+// Both avenues use the three-panel casting with rolled edges,
+// inset fasteners and truncated domes.
+function tactilePlate() {
+  const studs = new THREE.CylinderGeometry(0.011, 0.021, 0.008, 6, 1, true);
+  const profile = [[studs, FRONTAGE.masonry[1]]];
+  // Close only the exposed top with four triangles.
+  const cap = new THREE.CircleGeometry(0.011, 6, Math.PI / 2).rotateX(-Math.PI / 2);
+  cap.setIndex([1, 2, 3, 1, 3, 4, 1, 4, 5, 1, 5, 6]);
+  profile.push([cap.translate(0, 0.004, 0), FRONTAGE.masonry[3]]);
   const parts = [[box(2.04, 0.009, 0.62, 0, 0.0045, 0), FRONTAGE.bronze]];
   for (let i = -1; i <= 1; i++) {
     const centre = i * 0.677;
     parts.push([top(0.667, 0.602, 0.011).translate(centre, 0, 0), FRONTAGE.awnings[3]]);
-    if (framed) {
-      for (const s of [-1, 1]) {
-        parts.push([box(0.644, 0.005, 0.012, centre, 0.012, s * 0.287), FRONTAGE.masonry[1]]);
-        parts.push([box(0.012, 0.005, 0.557, centre + s * 0.319, 0.012, 0), FRONTAGE.masonry[1]]);
-        for (const k of [-1, 1]) {
-          const x = centre + s * 0.289, z = k * 0.251;
-          parts.push([new THREE.CylinderGeometry(0.025, 0.028, 0.004, 10).translate(x, 0.012, z), FRONTAGE.bronze]);
-          parts.push([new THREE.CylinderGeometry(0.016, 0.018, 0.004, 6).translate(x, 0.016, z), silver]);
-        }
+    for (const s of [-1, 1]) {
+      parts.push([box(0.644, 0.005, 0.012, centre, 0.012, s * 0.287), FRONTAGE.masonry[1]]);
+      parts.push([box(0.012, 0.005, 0.557, centre + s * 0.319, 0.012, 0), FRONTAGE.masonry[1]]);
+      for (const k of [-1, 1]) {
+        const x = centre + s * 0.289, z = k * 0.251;
+        parts.push([new THREE.CylinderGeometry(0.025, 0.028, 0.004, 10).translate(x, 0.012, z), FRONTAGE.bronze]);
+        parts.push([new THREE.CylinderGeometry(0.016, 0.018, 0.004, 6).translate(x, 0.016, z), silver]);
       }
     }
     for (let j = -4; j <= 4; j++) for (let k = 0; k < 8; k++) {
-      if (framed && Math.abs(j) === 4 && (k === 0 || k === 7)) continue;
+      if (Math.abs(j) === 4 && (k === 0 || k === 7)) continue;
       for (const [piece, tint] of profile) {
         parts.push([piece.clone().translate(centre + j * 0.071, 0.015, (k - 3.5) * 0.071), tint]);
       }
@@ -470,7 +454,7 @@ function accessCover() {
   return casting(parts);
 }
 
-export function buildSidewalkDetails({ runs, wells, narrow }, crossings, shadows, boulevard = []) {
+export function buildSidewalkDetails({ runs, wells, narrow, plates }, crossings, shadows, boulevard = []) {
   const group = new THREE.Group();
   group.name = 'Brambleton and Saint Pauls sidewalks';
   group.position.y = STREET;
@@ -528,13 +512,13 @@ export function buildSidewalkDetails({ runs, wells, narrow }, crossings, shadows
     }
   }
   for (const [x, z, turn] of drains) shadows.pad(x, STREET, z, 0.91, 0.43, turn, 0.15, 0.75);
-  for (const [x, z, turn] of brambletonPlates) {
+  for (const [x, z, turn] of plates) {
     shadows.patch(x, STREET, z, turn, [[sill(1.34, 0.45, 0.12), 0], [sill(1.38, 0.49, 0.13), 0.38],
       [sill(1.42, 0.53, 0.15), 0.13], [sill(1.51, 0.62, 0.2), 0]], 0.001);
   }
   // Fade outwards from the rebate below the metal. A pad floating
   // above the plate would shade the tops of all the raised domes.
-  for (const [x, z, turn] of crossings.plates) {
+  for (const [x, z, turn] of [...plates, ...crossings.plates]) {
     shadows.patch(x, STREET, z, turn, [[sill(1.02, 0.31, 0.007), 0],
       [sill(1.055, 0.345, 0.015), 0.52], [sill(1.086, 0.376, 0.029), 0.15],
       [sill(1.146, 0.436, 0.063), 0]], 0.001);
@@ -557,6 +541,8 @@ export function buildSidewalkDetails({ runs, wells, narrow }, crossings, shadows
       shadows.disc(x, STREET, z, 0.161, 0.106, 0.7, 16, 0.012);
     }
   }
+  // Share the geometry while keeping the two avenues separately culled.
+  const panel = tactilePlate();
   const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
   for (const [sites, geometry, material, name] of [
     [stones, kerb(), avenueKerb(), 'Jointed kerbs'],
@@ -565,8 +551,8 @@ export function buildSidewalkDetails({ runs, wells, narrow }, crossings, shadows
     [drains, inlet(), walkMetal(), 'Gutter grates'],
     [wells, guard(0.73), walkMetal(), 'Tree grates and guards'],
     [narrow, guard(0.39), walkMetal(), 'Compact tree guards'],
-    [brambletonPlates, tactilePlate(), walkMetal(), 'Tactile crossing plates'],
-    [crossings.plates, tactilePlate(true), walkMetal(), 'Saint Pauls warning panels'],
+    [plates, panel, walkMetal(), 'Tactile crossing plates'],
+    [crossings.plates, panel, walkMetal(), 'Saint Pauls warning panels'],
   ]) {
     const mesh = new THREE.InstancedMesh(geometry, material, sites.length);
     sites.forEach(([x, z, turn, width = 1], i) => {

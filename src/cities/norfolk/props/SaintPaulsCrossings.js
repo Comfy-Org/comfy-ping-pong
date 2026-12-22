@@ -30,6 +30,24 @@ function joinRamps(a, b) {
   b.endCut = -a.endCut;
 }
 
+// Terminate both rails at the outer faces of the first and last
+// bars. Vary the pitch a little to make up the exact lane width.
+export function paintLadder(roadway, bars, at, width, a, b) {
+  const span = (l, r, side = 0) => [at(l, side), at(r, side)];
+  // Cut back the skew gutter at the sill so no pale triangles
+  // show through the first rung or between the bars at the last.
+  roadway.ribbon(span(a, b), width + 0.16, false);
+  const left = a + 0.28, right = b - 0.28, bar = 0.54;
+  const intervals = Math.max(1, Math.round((right - left - bar) / 1.18));
+  for (let i = 0; i <= intervals; i++) {
+    const t = left + bar / 2 + (right - left - bar) * i / intervals;
+    bars.ribbon([at(t, -width / 2), at(t, width / 2)], bar, false);
+  }
+  for (const s of [-1, 1]) {
+    bars.ribbon(span(left, right, s * (width / 2 - 0.065)), 0.13, false);
+  }
+}
+
 export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shadows) {
   const plates = [], drains = [], aprons = [];
   const ramps = new Map();
@@ -50,22 +68,7 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
     const at = (t, side = 0) => [x + dx * t - dz * side, z + dz * t + dx * side];
     const span = (a, b, side) => [at(a, side), at(b, side)];
 
-    // Terminate both rails at the outer faces of the first and last
-    // bars. Vary the pitch a little to make up the exact lane width.
-    function ladder(a, b) {
-      // Cut back the skew gutter at the sill so no pale triangles
-      // show through the first rung or between the bars at the last.
-      roadway.ribbon(span(a, b), width + 0.16, false);
-      const left = a + 0.28, right = b - 0.28, bar = 0.54;
-      const intervals = Math.max(1, Math.round((right - left - bar) / 1.18));
-      for (let i = 0; i <= intervals; i++) {
-        const t = left + bar / 2 + (right - left - bar) * i / intervals;
-        bars.ribbon([at(t, -width / 2), at(t, width / 2)], bar, false);
-      }
-      for (const s of [-1, 1]) {
-        bars.ribbon(span(left, right, s * (width / 2 - 0.065)), 0.13, false);
-      }
-    }
+    const ladder = (a, b) => paintLadder(roadway, bars, at, width, a, b);
 
     // Follow the crossing instead of cutting the slabs on the world
     // grid. AvenueSlabs measures its transverse offset to the left.

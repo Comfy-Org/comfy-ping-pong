@@ -7,6 +7,7 @@ import { flare, studioApproach, studioFront, wainwrightLoop } from './BoushStree
 import { Flat } from './geometry.js';
 import { WALK } from './frame.js';
 import { within } from './plan.js';
+import { crossesBrambleton } from './props/BrambletonCrossings.js';
 import { saintPaulsCuts } from './props/SaintPaulsCrossings.js';
 import { nearSignal } from './props/Signals.js';
 import { STOPS } from './tour.js';
@@ -93,8 +94,11 @@ function mark(seg, junctions, white, yellow) {
         // never cross or double back through the undivided stretch.
         const closed = (split * left < 0 && turnWidth(z) < 0.29) ||
           (road.id === 1585467994 && left < 0 && stationBay(z) > 0);
-        // Leave space for the setback stop bars on Saint Pauls.
-        if (j === count || closed || junctions.some((r) => near(r, x, z, dash && saintPaulsCuts.has(r.road.id) ? 3.4 : 1))) {
+        // Leave space for the setback stop bars at the avenue crossings.
+        if (j === count || closed || junctions.some(r => {
+          const stop = dash && (saintPaulsCuts.has(r.road.id) || crossesBrambleton(r.road.id, r.v));
+          return near(r, x, z, stop ? 3.4 : 1);
+        })) {
           if (open !== null) {
             const points = [edge(open)];
             if (arena || taper || approach || boulevard || starke) {
@@ -411,7 +415,8 @@ export function boulevards(plan, plaza) {
     return [{ ...p, pts: [a, west.start] }, { ...p, pts: [east.start, ...p.pts.slice(2)] }];
   });
   for (const p of paved) {
-    if (p.kind !== 'crossing' && p.id !== CIRCLE) walks.ribbon(p.pts, p.width);
+    // Granby's short diagonal refuge is paved square to the two ladders.
+    if (p.kind !== 'crossing' && p.id !== CIRCLE && p.id !== 1304315919) walks.ribbon(p.pts, p.width);
   }
   const avenue = roads.filter(({ road }) => road.name === 'West Brambleton Avenue' || road.name === 'East Brambleton Avenue');
   // Use the driveway width to end the paint at each sidewalk landing.
@@ -432,8 +437,8 @@ export function boulevards(plan, plaza) {
     1492972455, 1492972456, 1492972457, 392769147, // Bute at Granby
     625191256, 392769150, 1492978521, 1492978522, 1492978523, // Granby
   ]);
-  for (const { road, at, length } of crossings) {
-    if (saintPaulsCuts.has(road.id)) continue;
+  for (const { road, at, length, v } of crossings) {
+    if (saintPaulsCuts.has(road.id) || crossesBrambleton(road.id, v)) continue;
     const pts = [at(0, 0), at(length, 0)];
     // Bute and College Place are paved between the two carriageways.
     // Each of these middle links runs from one road centre to the other.
@@ -454,10 +459,7 @@ export function boulevards(plan, plaza) {
         const sample = at((i + 0.5) * length / n, 0);
         const tracks = (road.id === 392769156 || road.id === 1454030440) && sample[0] > -90 && sample[0] < -78;
         const garage = road.id === 625191248 && sample[0] > 13.25 && sample[0] < 21.95;
-        // The north landing at St Paul's bends out beyond the mapped
-        // carriageway edge. End the paint before the brick border.
-        const landing = road.id === 1018874676 && sample[1] < -169.7;
-        const onRoad = i < n && !landing && (tracks || garage || crossesFork(road.id, ...sample)
+        const onRoad = i < n && (tracks || garage || crossesFork(road.id, ...sample)
           || local.some((r) => near(r, ...sample, 0)));
         if (i && (onRoad !== asphalt || i === n)) {
           const run = [at(start, 0), at(i * length / n, 0)];

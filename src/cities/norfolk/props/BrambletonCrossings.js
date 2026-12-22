@@ -1,0 +1,119 @@
+import { FRONTAGE } from '../materials.js';
+import { paintLadder } from './SaintPaulsCrossings.js';
+import { STREET } from '../landmarks/Podium.js';
+import { edgeFrame } from '../landmarks/Frontage.js';
+
+// North to south, measured at the lowered kerbs rather than at the
+// ends of the mapped paths. Intermediate pairs are refuge thresholds.
+// The two halves at Granby west meet the same short diagonal footpath.
+// The stop line sits on the incoming lane only, measured in metres
+// from the north or south sill along that half of the crossing.
+const crossings = [
+  // Boush
+  { from: 'north', stop: 9.2, points: [[-358.21, -24.13], [-353.38, -15.06], [-351.7, -11.32], [-347.67, -1.57]] },
+  // Granby
+  { from: 'south', stop: 9.27, points: [[-215.72, -88.2], [-215.57, -77.5], [-216.56, -73.63], [-212.78, -62.68]] },
+  { from: 'north', stop: 9.52, points: [[-198.3, -94.31], [-195.81, -83.96], [-195.12, -81], [-192.65, -70.82]] },
+  // Monticello
+  { from: 'south', stop: 9.08, points: [[-117.15, -118.16], [-119.14, -92.23]] },
+  { from: 'north', stop: 9.31, points: [[-89.24, -125.65], [-91.13, -99.54]] },
+  // Saint Pauls
+  { from: 'north', stop: 10.3, points: [[94.09, -169.53], [99.4, -145.67]] },
+];
+
+export function crossesBrambleton(id, dz) {
+  // The Monticello way goes around all four sides. Keep the two
+  // east-west links on the ordinary cross-street paint pass.
+  return id === 392769138 || id === 1304315917 || id === 1304315918 ||
+    id === 1304315922 || (id === 392769149 && Math.abs(dz) > 0.8) || id === 1018874676;
+}
+
+const half = 1.6;
+
+// Keep the contact shadow below the chamfer, even where the
+// headers sit only a few millimetres above the paving.
+function stone(mass, shadows, outline, height) {
+  const foot = outline(0);
+  mass.loft(foot, outline(0.018), 0, height, FRONTAGE.cornice, { cap: true });
+  shadows.patch(0, STREET, 0, 0, [[foot, 0.66], [outline(-0.023), 0.23], [outline(-0.085), 0]], 0.001);
+}
+
+// At Granby the path turns twice in four metres. Cut each end of
+// the waiting area perpendicular to the lane it faces. The stones
+// follow those cuts so the first stripe can run the full width.
+function refuge([north, a, b, south], mass, shadows, aprons) {
+  const { point, length } = edgeFrame(a, b);
+  const bearing = ([x, z], [u, v]) => Math.atan2(v - z, u - x);
+  const axis = bearing(a, b);
+  const startCut = Math.tan(bearing(north, a) - axis);
+  const endCut = Math.tan(bearing(b, south) - axis);
+  aprons.push({ at: point, length, half: half + 0.11, turn: -axis, startCut, endCut });
+  for (const s of [-1, 1]) {
+    const first = s * half * startCut + 0.21, last = length + s * half * endCut - 0.21;
+    const n = Math.max(1, Math.round((last - first) / 1.15));
+    const step = (last - first) / n;
+    for (let i = 0; i < n; i++) {
+      const start = first + i * step + 0.009, end = start + step - 0.018;
+      stone(mass, shadows, d => {
+        const inner = half + 0.11 + d, outer = half + 0.41 - d;
+        const l = start + d, r = end - d;
+        const cutA = i ? 0.03 : 0.17, cutB = i === n - 1 ? 0.17 : 0.03;
+        const loop = [[l, inner], [l, outer - cutA], [l + cutA, outer], [r - cutB, outer],
+          [r, outer - cutB], [r, inner]].map(([t, w]) => point(t, s * w));
+        return s === 1 ? loop : loop.reverse();
+      }, 0.067);
+    }
+  }
+}
+
+// Three sill stones lead from the warning panels to the first stripe.
+// The side returns flare back into the corner paving. Keep these and
+// the sill flush where two pedestrian routes meet.
+function landing(point, { plates, aprons }, mass, shadows) {
+  const depth = 1.19;
+  const [x, z] = point(0), [u, v] = point(1);
+  const turn = Math.atan2(u - x, v - z);
+  plates.push([...point(depth), turn]);
+  aprons.push({ at: point, length: depth + 0.83, half, turn: turn - Math.PI / 2 });
+  for (const side of [-1, 1]) {
+    stone(mass, shadows, d => {
+      const edge = half + 0.01 + d;
+      const fan = [[0.05 + d, edge], [0.21 + d, half + 0.17 - d],
+        [1.79 - d, half + 0.63 - d], [2.02 - d, half + 0.63 - d], [2.02 - d, edge]]
+        .map(([t, w]) => point(t, side * w));
+      return side === 1 ? fan : fan.reverse();
+    }, 0.008);
+  }
+  const span = (half - 0.04) / 3;
+  for (let i = -1; i <= 1; i++) {
+    const centre = 2 * i * span;
+    stone(mass, shadows, d => {
+      const left = centre - span + 0.009 + d, right = centre + span - 0.009 - d;
+      const front = 0.026 + d, back = depth - 0.51 - d;
+      return [point(front, left), point(front, right), point(back, right), point(back, left)];
+    }, 0.009);
+  }
+}
+
+export function brambletonCrossings(avenues, road, mass, shadows) {
+  const { brambleton, bars, walks } = avenues;
+  // The Monticello loop turns well behind the two eastern sills.
+  // Tie them back to the footway across the asphalt corner returns.
+  walks.shape([[-92.86, -97.72], [-89.65, -97.47], [-90.27, -94.06], [-92.66, -94.06]]);
+  walks.shape([[-90.7, -127.47], [-87.51, -127.25], [-87.71, -129.21], [-90.12, -129.21]]);
+  brambleton.plates = [];
+  brambleton.aprons = [];
+  for (const { points, from, stop } of crossings) {
+    for (let i = 0; i < points.length; i += 2) {
+      const { point, length } = edgeFrame(points[i], points[i + 1]);
+      paintLadder(road, bars, point, 2 * half, 0, length);
+    }
+    const approach = from === 'north' ? edgeFrame(points[0], points[1]) : edgeFrame(points.at(-1), points.at(-2));
+    bars.ribbon([approach.point(1.05, 3.36), approach.point(stop, 3.36)], 0.38, false);
+    if (points.length === 4) refuge(points, mass, shadows, brambleton.aprons);
+    for (const [a, b] of [[points[0], points[1]], [points.at(-1), points.at(-2)]]) {
+      const f = edgeFrame(b, a);
+      landing((t, side) => f.point(f.length + t, side), brambleton, mass, shadows);
+    }
+  }
+}
