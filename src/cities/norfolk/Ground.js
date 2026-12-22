@@ -18,7 +18,7 @@ import { Shadows } from './Shadows.js';
 import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
 import { Parts } from './landmarks/parts.js';
-import { assemblyDrive, monticelloMedian, warehouseDrive } from './MonticelloMedian.js';
+import { assemblyDrive, monticelloMedian, platformRise, warehouseDrive } from './MonticelloMedian.js';
 import { addMonticello } from './landmarks/Monticello.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
 import { buildPavilion } from './landmarks/PerryPavilion.js';
@@ -128,6 +128,8 @@ export class Ground {
 
   /** Steps from the street to the plaza, the pool terrace, hall, academy and Andrews. */
   groundAt(x, z) {
+    const platform = platformRise(x, z);
+    if (platform) return STREET + platform;
     return this.andrews?.groundAt(x, z) || this.academy?.groundAt(x, z) || this.hall?.groundAt(x, z) ||
       this.gardens?.groundAt(x, z) || this.podium?.groundAt(x, z) || 0;
   }

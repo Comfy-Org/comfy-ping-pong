@@ -11,13 +11,34 @@ const { lintel, cornice, precast, patina, slate, silver } = FRONTAGE;
 const at = (x, z) => [-84.8 + (z - 187) * 0.98 / 78 + x, z];
 const rect = (l, r, a, b) => [at(l, a), at(r, a), at(r, b), at(l, b)];
 
+// Leave two metres of level paving before the Freemason crossing.
+const first = 202, last = 264.9, run = 4.7, rise = 0.3, half = 2.04;
+
+export function platformRise(x, z) {
+  if (z <= first || z >= last || Math.abs(x - at(0, z)[0]) > half) return 0;
+  return rise * Math.min(1, (z - first) / run, (last - z) / run);
+}
+
+function boardingIsland(mass) {
+  // Longitudinal courses climb the same two ramps as the walking surface.
+  // A concrete nosing separates the warning strip from the track bed.
+  const strip = (l, r, tone) => mass.loft(rect(l, r, first, last),
+    rect(l, r, first + run, last - run), 0, rise, tone, { cap: true });
+  strip(-1.54, 1.54, FRONTAGE.roofs[2]);
+  for (const [l, r] of [[-half, -1.54], [1.54, half]]) {
+    strip(l, l + 0.055, cornice);
+    strip(l + 0.055, r - 0.055, FRONTAGE.theatreBlock);
+    strip(r - 0.055, r, cornice);
+  }
+}
+
 function shelter(mass, shadows) {
   const colliders = [], screens = new Massing();
   const start = 235.4, end = 248.6;
   const box = (l, r, a, b, base, top, tone) =>
-    mass.block(rect(l, r, a, b), { base, top, tone, soffit: true, edges: false });
+    mass.block(rect(l, r, a, b), { base: base + rise, top: top + rise, tone, soffit: true, edges: false });
   const [cx, cz] = at(0, (start + end) / 2);
-  shadows.pad(cx, STREET, cz, 2.84, end - start, 0.0126, 1.5, 0.3);
+  shadows.pad(cx, STREET + rise, cz, 2.84, end - start, 0.0126, 0.61, 0.3);
   for (const s of [-1, 1]) {
     const x = 1.36 * s;
     for (let j = 0; j <= 4; j++) {
@@ -27,7 +48,7 @@ function shelter(mass, shadows) {
         [0.22, 0, 0.16, cornice], [0.186, 0.16, 0.32, lintel], [0.143, 0.32, 3.09, lintel],
         [0.18, 3.09, 3.18, precast], [0.228, 3.18, 3.34, lintel],
       ]) box(x - d, x + d, z - d, z + d, base, top, tone);
-      shadows.pad(px, STREET, pz, 0.43, 0.43, 0, 0.46);
+      shadows.pad(px, STREET + rise, pz, 0.43, 0.43, 0, 0.43);
       colliders.push({ name: 'post', minX: px - 0.224, maxX: px + 0.224, minZ: pz - 0.22, maxZ: pz + 0.22 });
       if (s === 1) box(-1.38, 1.38, z - 0.094, z + 0.094, 3.24, 3.45, precast);
     }
@@ -36,7 +57,7 @@ function shelter(mass, shadows) {
     // leaving both ends open and an uninterrupted route down the middle.
     const pitch = (end - start) / 4;
     const a = start + (s < 0 ? 1 : 2) * pitch, b = a + pitch;
-    screens.block(rect(x - 0.017, x + 0.017, a, b), { base: 0.31, top: 3.11, tone: silver, edges: false });
+    screens.block(rect(x - 0.017, x + 0.017, a, b), { base: rise + 0.31, top: rise + 3.11, tone: silver, edges: false });
     for (const y of [0.27, 1.07, 2.49, 3.08]) box(x - 0.065, x + 0.065, a, b, y, y + 0.09, lintel);
     for (let j = 1; j < 4; j++) {
       const z = a + j * pitch / 4;
@@ -49,12 +70,12 @@ function shelter(mass, shadows) {
   box(-1.81, 1.81, start - 0.55, end + 0.55, 3.53, 3.69, cornice);
   box(-1.93, 1.93, start - 0.63, end + 0.63, 3.69, 3.81, lintel);
   const gable = (w, a, b, y, tone) => mass.loft(rect(-w, w, a, b), rect(-0.06, 0.06, a, b),
-    3.81, y, tone, { cap: true });
+    rise + 3.81, rise + y, tone, { cap: true });
   gable(1.83, start - 0.47, end + 0.47, 4.79, lintel);
   for (const s of [-1, 1]) {
     const slope = (a, b, h, tone) => {
       const section = x => rect(s * x - 0.074, s * x + 0.074, a, b);
-      mass.loft(section(1.84), section(0.02), h, h + 1.01, tone, { cap: true, soffit: true });
+      mass.loft(section(1.84), section(0.02), rise + h, rise + h + 1.01, tone, { cap: true, soffit: true });
     };
     slope(start - 0.57, end + 0.57, 3.83, patina);
     for (let j = 0; j <= 32; j++) {
@@ -164,14 +185,28 @@ function warehouseCourt({ pts, width }, { brick, walks }, kerbs, roadway, mass) 
   walks.ribbon([[-121.82, 181.32], [-97.56, 181.18], [-94.61, 181.18]], 1.56, false);
 }
 
+// Mark the five kerbside spaces between the two tapers. Project
+// their ends off the same carriageway edge that carries the gutter.
+function stationSpaces(bay, white) {
+  for (let i = 0; i <= 5; i++) {
+    const z = 220.5 + i * 6.4;
+    const j = bay.findIndex(p => p(0)[1] <= z);
+    const [x, a] = bay[j - 1](0), [u, b] = bay[j](0);
+    const edge = x + (u - x) * (z - a) / (b - a);
+    white.ribbon([[edge - 0.26, z], [edge - 2.13, z]], 0.09, false);
+    white.ribbon([[edge - 2.13, z - (i ? 0.48 : 0)], [edge - 2.13, z + (i < 5 ? 0.48 : 0)]], 0.09, false);
+  }
+}
+
 // Use the same normals as the asphalt and edge paint. Interrupt the
 // raised granite at the alleys and before the flush crossing landings.
-function shopWalks(roads, { brick, walks }, kerbs, roadway, mass) {
+function shopWalks(roads, { brick, walks, white }, kerbs, roadway, mass) {
   for (const [id, runs] of [
     [794634701, [[146, 168], [179, 200], [209, 263]]],
     [1585467994, [[128, 263]]],
   ]) {
     const { right } = carriagewayEdges(roads.find(r => r.id === id));
+    if (id === 1585467994) stationSpaces(right, white);
     for (const [start, end] of runs) {
       const run = right.filter(p => p(0)[1] >= start && p(0)[1] <= end);
       kerbs.ribbon(run.map(p => p(0)), 0.81, false);
@@ -193,13 +228,18 @@ function shopWalks(roads, { brick, walks }, kerbs, roadway, mass) {
     });
     kerbs.shape([corner, ...arc(radius - 0.45)]);
     roadway.shape([corner, ...arc(radius)]);
+    if (side === 1) {
+      // Flush fan from the two crossing heads to the lantern entrance.
+      walks.shape([...arc(radius - 0.32), [-66.41, 268.74], [-66.41, 265.2],
+        [-68.24, 263.36], [-72.91, 263.36]]);
+    }
   }
   // The west walk narrows against the long warehouse. On the east
   // side the brick apron continues round the corner to the shop doors.
   brick.shape([[-97.5, 143], [-94, 143], [-92, 264.9], [-96, 266.8]]);
   // Fan the paving into the parking court on the south side of 425.
   brick.shape([[-121.8, 194.29], [-96.93, 194.29], [-96, 196.27], [-121.8, 196.16]]);
-  brick.shape([[-76.3, 135], [-65, 135], [-65, 264.5], [-40, 264], [-40, 269.5], [-74.8, 270]]);
+  brick.shape([[-76.3, 135], [-63.8, 135], [-63.8, 259.3], [-61, 264.5], [-40, 264], [-40, 269.5], [-74.8, 270]]);
   for (const z of [169.6, 202.7, 228.9, 253.7]) walks.ribbon([[-69.8, z], [-65.4, z]], 1.58, false);
 }
 
@@ -207,9 +247,8 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   assemblyCourt(roads.find(r => r.id === assemblyDrive), avenues, kerbs, roadway, mass);
   shopWalks(roads, avenues, kerbs, roadway, mass);
   warehouseCourt(roads.find(r => r.id === warehouseDrive), avenues, kerbs, roadway, mass);
-  const { bars, yellow, walks } = avenues;
-  // The island is flush with the pedestrian ground. Leave the last
-  // metres free of posts and edging for the Freemason crossing.
+  boardingIsland(mass);
+  const { bars } = avenues;
   // Fill between the rails up to each end of the island. Stop
   // before the yellow edge strips so the brick cannot bury them.
   const centre = tideAlignment.slice(0, 4).map(([x, z, offset]) => [x, z, offset - 1.44]);
@@ -217,7 +256,6 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   tracks.bed.shape([...centre.map(([x, z, d]) => [x - d, z]),
     ...centre.reverse().map(([x, z, d]) => [x + d, z])]);
   tracks.bed.shape(rect(-2.12, 2.12, 264.9, 269.45));
-  walks.shape(rect(-1.61, 1.61, 202, 264.9));
   for (const side of [-1, 1]) {
     const track = d => tideAlignment.map(([x, z, offset]) => [x + side * offset + d, z]);
     tracks.bed.ribbon(track(0), trackBedWidth, false);
@@ -225,8 +263,7 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
       tracks.grooves.ribbon(track(gauge), 0.21, false);
       bars.ribbon(track(gauge), 0.072, false);
     }
-    yellow.ribbon([at(side * 1.82, 202), at(side * 1.82, 264.9)], 0.43, false);
-    kerbs.ribbon([at(side * 1.82, 202), at(side * 1.82, 264.9)], 0.58, false);
+
   }
   return shelter(mass, shadows);
 }

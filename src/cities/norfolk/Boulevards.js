@@ -1,7 +1,7 @@
 import { olneyFork, starkeRoad, approachWidth } from './MonticelloNorth.js';
 import { plazaJunction, crossesFork } from './PlazaApproach.js';
 import { CIRCLE } from './MacArthurGreen.js';
-import { boulevardSection } from './Median.js';
+import { boulevardSection, stationBay } from './Median.js';
 import { arenaHalfWidth, brambletonSection } from './BrambletonStreet.js';
 import { flare, wainwrightLoop } from './BoushStreet.js';
 import { Flat } from './geometry.js';
@@ -91,7 +91,8 @@ function mark(seg, junctions, white, yellow) {
         const [x, z] = edge(s);
         // The inner pair starts inside the open pocket so the lines
         // never cross or double back through the undivided stretch.
-        const closed = split * left < 0 && turnWidth(z) < 0.29;
+        const closed = (split * left < 0 && turnWidth(z) < 0.29) ||
+          (road.id === 1585467994 && left < 0 && stationBay(z) > 0);
         // Leave space for the setback stop bars on Saint Pauls.
         if (j === count || closed || junctions.some((r) => near(r, x, z, dash && saintPaulsCuts.has(r.road.id) ? 3.4 : 1))) {
           if (open !== null) {
@@ -466,15 +467,18 @@ export function boulevards(plan, plaza) {
     } else if (roads.some((r) => near(r, ...mid, 0))) bars.stripes(pts, road.width);
     else walks.ribbon(pts, road.width);
   }
-  const clear = bays.filter(({ x, z }) => !trees.some(({ at }) => Math.hypot(at[0] - x, at[1] - z) < 3.4));
+  // Leave the station pull-off unplanted, without renumbering the
+  // generated trees on subsequent blocks or leaving lawn discs behind.
+  const planted = trees.filter(({ at: [x, z] }) => x < -73 || x > -70 || !stationBay(z));
+  const clear = bays.filter(({ x, z }) => !planted.some(({ at }) => Math.hypot(at[0] - x, at[1] - z) < 3.4));
   // Raise the canopy over display windows, especially the theater prow.
-  for (const tree of trees) {
+  for (const tree of planted) {
     const [x, z] = tree.at;
     if (x > -178 && x < -159 && z > 70 && z < 410) {
       tree.clearance = Math.hypot(x + 175, z - 198) < 4 ? 5.75 : 4.35;
     }
   }
-  const brambleton = brambletonWalks(avenue, roads, paved, trees);
-  for (const { at, guardRadius, boulevard } of trees) if (!guardRadius && !boulevard) grass.disc(...at, 1.2);
-  return { white, yellow, grass, brick, stalls, trees, bars, walks, bays: clear, brambleton, saintPauls: saintPaulsWalks(paved) };
+  const brambleton = brambletonWalks(avenue, roads, paved, planted);
+  for (const { at, guardRadius, boulevard } of planted) if (!guardRadius && !boulevard) grass.disc(...at, 1.2);
+  return { white, yellow, grass, brick, stalls, trees: planted, bars, walks, bays: clear, brambleton, saintPauls: saintPaulsWalks(paved) };
 }

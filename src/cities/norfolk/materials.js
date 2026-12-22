@@ -854,6 +854,8 @@ export const FRONTAGE = {
   precast: '#d6c6ac',
   // Cool white aggregate over the warm board texture of the Boush exchange.
   exchangeStone: '#d6e6ff',
+  // Dark red face brick under the pale parapet at Monticello Station.
+  stationBrick: '#693439',
   // Bronze mullions and smoke-tinted glass on the Monticello hotel.
   bronze: '#493936',
   hotelGlass: ['#78584b', '#968273', '#968e86', '#818a8c'],

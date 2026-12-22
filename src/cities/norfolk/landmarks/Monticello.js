@@ -11,8 +11,10 @@ const { lintel, cornice, precast, masonry, slate, roofs } = FRONTAGE;
 function station(mass, bricks, { ring, box }, glass) {
   const main = box.minX < 0;
   if (main) stationBase(mass, bricks, ring);
-  else brickBlock(mass, bricks, ring, 17.08, masonry[2]);
-  mass.block(ring, { base: 17.08, top: 21.43, tone: precast, roof: roofs[1] });
+  else {
+    brickBlock(mass, bricks, ring, 17.08, masonry[2]);
+    mass.block(ring, { base: 17.08, top: 21.43, tone: precast, roof: roofs[1] });
+  }
   around(mass, ring, (f, i) => {
     const { length: w, band } = f;
     const street = main ? i >= 12 : i <= 2;

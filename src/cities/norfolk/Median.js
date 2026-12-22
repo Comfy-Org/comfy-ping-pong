@@ -77,6 +77,10 @@ function ease(z, a, b) {
   return t * t * (3 - 2 * t);
 }
 
+// The parking lane ends at the brick build-outs on either side of
+// the station shops. Both tapers share the carriageway and curb samples.
+export const stationBay = z => 2.32 * ease(z, 216, 220) * (1 - ease(z, 253, 257));
+
 export function boulevardSection(road, z) {
   const half = road.width / 2;
   switch (road.id) {
@@ -93,7 +97,7 @@ export function boulevardSection(road, z) {
       return [half - taper * (1.66 - 0.47 * ease(z, 211, 263)), trackWidth(road, z, -1)];
     }
     case 1585467994:
-      return [half, trackWidth(road, z, 1)];
+      return [half + stationBay(z), trackWidth(road, z, 1)];
     case 619538114:
       return [half - 0.87 * ease(z, -267, -238), half + 3.35 * ease(z, -255, -226)];
     case 1355600007:
@@ -149,14 +153,23 @@ export function carriagewayEdges(road) {
   for (let j = 1; j < pts.length; j++) {
     const [a, b] = pts[j - 1], [x, z] = pts[j];
     const n = Math.ceil(Math.hypot(x - a, z - b) / 2);
-    for (let i = j === 1 ? 0 : 1; i <= n; i++) {
-      const t = i / n, station = b + t * (z - b);
+    // Add half-metre samples only on the two short parking tapers.
+    // The long straight portions keep their usual spacing.
+    const sample = t => {
+      const station = b + t * (z - b);
       const k = slope(j - 1) * (1 - t) + slope(j) * t;
       const u = sign / Math.hypot(1, k);
       const at = (d) => [a + (x - a) * t + d * u, station - d * u * k];
       const [outer, inner] = boulevardSection(road, station) ?? [width / 2, width / 2];
       left.push((extra) => at(inner + extra));
       right.push((extra) => at(-outer - extra));
+    };
+    if (j === 1) sample(0);
+    for (let i = 1; i <= n; i++) {
+      if (road.id === 1585467994 && stationBay(b + (i - 1) / n * (z - b)) !== stationBay(b + i / n * (z - b))) {
+        for (const step of [0.75, 0.5, 0.25]) sample((i - step) / n);
+      }
+      sample(i / n);
     }
   }
   return { left, right, sign };
