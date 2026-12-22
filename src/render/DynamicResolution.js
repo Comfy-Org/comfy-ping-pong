@@ -30,6 +30,7 @@ export class DynamicResolution {
     this._startMs = 0; // frame time when we began stepping down
     this._raised = false;
     this._gaveUp = 0;
+    this._full = 0; // the screen density the ratios were built for
     this.refresh();
   }
 
@@ -37,20 +38,31 @@ export class DynamicResolution {
   configure({ pixelRatio = 2, floor = null } = {}) {
     this.cap = pixelRatio;
     this.floor = floor;
-    this.level = 0;
-    this._hold = this._good = this._startMs = this._gaveUp = 0;
-    this._retry = RETRY_MS[0];
-    this._raised = false;
-    this._restart();
+    this._full = 0; // so refresh() starts afresh even when the density comes out the same
     this.refresh();
   }
 
   /** Call on resize too: the window may have moved to a screen with a different density. */
   refresh() {
     const full = Math.min(window.devicePixelRatio, this.cap);
-    const floor = this.floor ?? (full > 1 ? 1 : 0.75);
+    if (full !== this._full) {
+      // A new screen: judge it afresh from full density, with nothing left over from the old one
+      // (no hold, samples, starting speed or retry backoff).
+      this._full = full;
+      this.level = 0;
+      this._restart();
+      this._good = 0;
+      this._retry = RETRY_MS[0];
+      this._hold = 0;
+      this._startMs = 0;
+      this._raised = false;
+      this._gaveUp = 0;
+    }
+    // Unless given a floor: never below 1 on dense screens, nor below 0.75 otherwise.
+    // Full density itself always survives.
+    const floor = Math.min(full, this.floor ?? (full > 1 ? 1 : 0.75));
     this.ratios = SCALES.map((s) => full * s).filter((r) => r >= floor - 1e-6);
-    this._set(Math.min(this.level, this.ratios.length - 1));
+    this._set(Math.max(0, Math.min(this.level, this.ratios.length - 1)));
   }
 
   get ratio() {
