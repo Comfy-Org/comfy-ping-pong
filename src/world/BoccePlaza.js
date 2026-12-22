@@ -153,7 +153,7 @@ function arcadePaving(batch,curb,brick,concrete,asphalt,white,solid){
   const line=x=>[[x,-80],[x-1.76,1.4]];
   const a=line(-422.1),b=line(-411.05);
   batch.floor(asphalt,[...a,...b.toReversed()],roadY);
-  curb(a);curb(b);
+  curb(a,1);curb(b,-1);
   batch.floor(concrete,[...a,[-435,1.4],[-435,-80]],walkY);
   batch.floor(concrete,[...b,[-405,1.4],[-403.25,-80]],walkY);
   // Muted red tiles turn onto Steuart beside the dark storefronts.
@@ -170,7 +170,8 @@ function arcadePaving(batch,curb,brick,concrete,asphalt,white,solid){
 export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,white}){
   const plaza=plazaStone(concrete);
   promenade(ground,brick,plaza);
-  const lip=solid('#b0aa9d'),gutter=solid('#84827d');
+  const lip=solid('#b0aa9d'),gutter=concrete.clone();
+  gutter.color.set('#96948e');
   const aggregate=new THREE.TextureLoader().load(new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href);
   aggregate.colorSpace=THREE.SRGBColorSpace;
   aggregate.wrapS=aggregate.wrapT=THREE.RepeatWrapping;
@@ -181,22 +182,48 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
   road.color.set('#c8c6c1');
   const surround=plaza.clone();
   surround.color.set('#e6e4da');
-  const curb=path=>{
-    for(let i=1;i<path.length;i++){
-      const f=wall(path[i-1],path[i]);
-      f.box(lip,0,f.length,roadY,walkY+.003,-.087,.087);
+  const west=-403.25,east=-397.45,low=-100.42,high=-89.35,run=1.48;
+  // One shared cross-section at each station keeps the battered face,
+  // rounded lip and shallow concrete pan connected through the bend.
+  // The existing ground triangles still own both grades and ramp ends.
+  const curb=(path,side)=>{
+    let previous;
+    for(const [i,[x,z]] of path.entries()){
+      const a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)];
+      const dx=z===-80?0:b[0]-a[0],dz=x===west || x===east?0:b[1]-a[1];
+      const scale=side/Math.hypot(dx,dz);
+      const at=(d,y)=>[x+dz*scale*d,y,z-dx*scale*d];
+      const section=[
+        at(-.16,walkY+.002),at(.028,walkY+.006),at(.052,walkY-.012),
+        at(.068,roadY+.014),at(.14,roadY+.005),at(.53,roadY+.012),
+        at(.55,roadY),
+      ];
+      // Close the exposed curb ends beside the sloping crosswalk.
+      if(x===west || x===east){
+        const foot=at(0,roadY);
+        for(let k=1;k<section.length;k++)batch.triangle(k<=3?lip:gutter,foot,section[k-1],section[k]);
+      }
+      if(previous){
+        for(let k=1;k<section.length;k++){
+          batch.quad(k<=3?lip:gutter,previous[k-1],previous[k],section[k],section[k-1]);
+        }
+      }
+      previous=section;
     }
-    batch.strip(gutter,path,.65,roadY+.009);
   };
   arcadePaving(batch,curb,brick,surround,road,white,solid);
   ground.floor(road,[...outer,...inner.toReversed()],roadY);
   ground.floor(surround,[...outer,[-403.25,-103.7],[-437.5,-103.9],[-437.5,-84.5],[-435,-84.5],[-435,-80]],walkY);
   ground.floor(surround,[...inner,[-403.25,-80]],walkY);
-  curb(outer);curb(inner);
+  curb(outer,-1);curb(inner,1);
   // Two lighter poured bands follow the wheel paths through the bend.
   const poured=concrete.clone();
   poured.color.set('#bab9ad');
-  for(const t of [.18,.82])batch.strip(poured,bend(t),.76,roadY+.014);
+  for(const t of [.18,.82]){
+    const edge=offset=>bend(t+offset/11.05).map(([x,z])=>[x,roadY+.014,z]);
+    const a=edge(-.38),b=edge(.38);
+    for(let i=1;i<a.length;i++)batch.quad(poured,a[i-1],b[i-1],b[i],a[i]);
+  }
   for(let i=0;i<8;i++){
     // The crossing bars stay straight even as both curbs turn away.
     const x=-422.1+11.05*(i+.5)/8;
@@ -205,7 +232,6 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
 
   // Keep paint on the road. The original crossing ran up onto both
   // sidewalks and the nominal walk surface hid the bottom of the ramps.
-  const west=-403.25,east=-397.45,low=-100.42,high=-89.35,run=1.48;
   const strip=(a,b)=>[[west,a],[east,a],[east,b],[west,b]];
   ground.floor(road,strip(low,high),roadY);
   for(const [z,side,back] of [[low,-1,-103.7],[high,1,-80]]){
@@ -226,7 +252,7 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
   ground.floor(road,[...near,...far.toReversed()],roadY);
   ground.floor(surround,[...near,[-331.2,-103.15],[-391.9,-103.2],[east,-103.7]],walkY);
   ground.floor(surround,[...far,[-331.2,-84.48],[east,-85.91]],walkY);
-  curb(near);curb(far);
+  curb(near,-1);curb(far,1);
   batch.strip(white,[[-396.4,-99.72],[-396.4,-89.73]],.32,-.059);
 }
 

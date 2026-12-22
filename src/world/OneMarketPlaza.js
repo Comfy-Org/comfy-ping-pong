@@ -473,6 +473,65 @@ function courtArcade(batch,w,m,mid,bay,base,index){
   w.box(reveal,mid-bay/2,mid+bay/2,base-.42,base-.18,.01,.42);
 }
 
+// Project the Howell oblique and Esri roof plan onto the existing four
+// corners. u runs along the court elevation, v back towards the podium.
+// Deck breaks and heights between the cornice and mapped peak are estimates.
+function railwayRoof(batch, sides, ring, mats, eave, peak) {
+  const {terraCotta, lanternBrick, railShadow, coolGlass, sash} = mats;
+  const roof=mats.shopPaving.clone();
+  roof.color.set('#979797');
+  const origin = ring[2];
+  const at = (u,v) => origin.map((a,i) => a + u*(ring[3][i]-a) + v*(ring[1][i]-a));
+  const rect = (u,v,r,s) => [at(u,v),at(r,v),at(r,s),at(u,s)];
+  const tier = (plan,lo,hi,material,lights=0) => {
+    for(const w of sides(plan)){
+      w.panel(material,0,w.length,lo,hi);
+      if(lights){
+        const bay=w.length/lights;
+        for(let i=0;i<lights;i++){
+          const mid=(i+.5)*bay;
+          w.panel(railShadow,mid-.37*bay,mid+.37*bay,lo+.36,hi-.42,.04);
+          w.panel(coolGlass,mid-.32*bay,mid+.32*bay,lo+.48,hi-.54,.075);
+          w.panel(terraCotta,mid-.05,mid+.05,lo+.46,hi-.48,.12);
+        }
+      }
+      w.box(terraCotta,-.2,w.length+.2,hi-.28,hi,0,.26);
+    }
+    batch.floor(roof,plan,hi);
+  };
+  batch.floor(roof,ring,eave);
+  for(const w of sides(ring))w.box(terraCotta,0,w.length,eave,eave+.52,-.35,0);
+  tier(rect(.08,.12,.36,.38),eave,eave+2.8,lanternBrick);
+  tier(rect(.12,.42,.24,.85),eave,eave+1.5,terraCotta);
+
+  // Four glazed slopes over the light court, with radial seams to the hips.
+  const base=rect(.27,.45,.77,.80), top=rect(.45,.59,.59,.66);
+  const lift=([x,z],y)=>[x,y,z];
+  tier(base,eave,eave+1.2,sash);
+  for(let i=0;i<4;i++){
+    const next=(i+1)%4;
+    const edge=(plan,t,y)=>lift(plan[i].map((a,k)=>a+(plan[next][k]-a)*t),y);
+    const lo=(t,d=0)=>edge(base,t,eave+1.21+d),hi=(t,d=0)=>edge(top,t,eave+6.1+d);
+    batch.quad(coolGlass,lo(0),lo(1),hi(1),hi(0));
+    for(let j=0;j<14;j++){
+      const t=j/14;
+      batch.quad(sash,lo(t,.045),lo(t+.004,.045),hi(t+.019,.045),hi(t,.045));
+    }
+  }
+  batch.floor(sash,top,eave+6.1);
+
+  const tower=rect(.41,.21,.63,.415), shoulder=peak-6.3;
+  tier(tower,eave,eave+4.8,lanternBrick);
+  tier(tower,eave+4.8,shoulder,lanternBrick,6);
+  const cap=rect(.482,.282,.558,.343);
+  for(let i=0;i<4;i++){
+    const next=(i+1)%4;
+    batch.quad(roof,lift(tower[i],shoulder),lift(tower[next],shoulder),
+      lift(cap[next],peak-3.6),lift(cap[i],peak-3.6));
+  }
+  tier(cap,peak-3.6,peak,lanternBrick,2);
+}
+
 function railwayBuilding(parent,ring, totalHeight, batch, sides, mats, glazing) {
   // The map height includes rooftop construction. The street photograph places
   // the eave near 44 m; the 2010 aerial shows a distinct central roof lantern.
@@ -480,18 +539,26 @@ function railwayBuilding(parent,ring, totalHeight, batch, sides, mats, glazing) 
   const { brick, terraCotta, reveal, glass, sash } = mats;
   const base = height * .19, crown = height * .76;
   const balusters=[],medallions=[],spandrels=[];
-  // From the court: a few pale, partially lowered shades among much darker
-  // sashes. Exact drops and the continuation on the returns are estimates.
-  const upperDrops=[.32,.05,.08,.50,.14,.02,.25,.07];
-  const lowerDrops=[.10,.21,.04,.13,.02,.16,.36,.10];
+  // Six paired rows between the belts in Ken Lund's corner view.
+  // Approximate the banks of lowered shades, repeating on the returns.
+  const shadeRows=[
+    [.48,.57,.06,.09,.25,.98,.69,.64,.12,.04,.33,.08],
+    [.45,.58,.22,.96,.03,.15,.05,.07,.98,.61,.22,.98],
+    [1,.98,.48,.56,.47,.55,.63,.28,.19,.04,.96,.39],
+    [.04,.45,.57,.02,.04,.09,.46,.32,.96,.93,.28,.13],
+    [.04,.02,.03,.07,.05,.06,.04,.09,.17,.28,.05,.05],
+    [.49,.98,.46,.48,.97,.95,.57,.72,.38,.21,.91,.96],
+  ];
+  const upperDrops=[.68,.57,.50,.77,.62,.47,.83,.64,.25,.17,.39,.68];
+  const lowerDrops=[.83,.96,.93,.94,.88,.62,.91,.92,.96,.78,.97,.94];
   const stamp=(wall,u,y,d)=>new THREE.Matrix4().makeRotationY(-Math.atan2(wall.tz,wall.tx))
     .setPosition(...wall.point(u,y,d));
   for (const w of sides(ring)) {
     const bays = Math.max(1, Math.round(w.length / 7.7)), bay = w.length / bays;
     // Cap the outside corner where the two projecting stone courses meet.
     if(w.tx<-.9)w.box(mats.arcadeStone,w.length-.02,w.length+.38,0,base-.18,-.02,.38);
-    w.panel(terraCotta, 0, w.length, 0, height);
-    w.panel(brick, 0, w.length, base, crown, .03);
+    w.panel(terraCotta, 0, w.length, 0, base);
+    w.panel(terraCotta, 0, w.length, crown, height);
     // Salmon masonry returns between the pale engaged columns above the belt.
     w.panel(brick,0,w.length,crown+.44,height-2.25,.046);
     for (let i = 0; i < bays; i++) {
@@ -523,25 +590,40 @@ function railwayBuilding(parent,ring, totalHeight, batch, sides, mats, glazing) 
         w.panel(terraCotta,shoulder-.175,shoulder+.175,base,crown,.154);
       }
       for (const offset of [-pairSpacing,pairSpacing]) {
-        const u = mid + offset * bay, half = bay * .094;
+        const u = mid + offset * bay, half = bay * .087;
         const col=i*2+(offset<0?0:1);
-        for (let j = 0; j < 7; j++) {
-          const pitch = (crown - base) / 7, sill = base + (j + .17) * pitch;
-          const head=sill+.70*pitch;
-          w.panel(sash,u-half-.045,u+half+.045,sill-.04,head+.065,.074);
-          glazing.addPanel(w,[u-half+.03,u+half-.03],[sill+.04,head-.04],{
-            columns:[col,col+1],rows:[j,j+1],depth:.084,filter:[.84,.95,1.04],
-            blindDrop:j>=5?upperDrops[(col+2*j)%upperDrops.length]:undefined,
+        const a=u-half,b=u+half,pitch=(crown-base)/6;
+        const p=(x,y,d)=>w.point(x,y,d);
+        // Solid piers and spandrels stop at the reveals. The sash sits
+        // 22 cm behind the brick face, including on oblique approaches.
+        w.panel(brick,offset<0?i*bay:mid,a,base,crown,.03);
+        w.panel(brick,b,offset<0?mid:(i+1)*bay,base,crown,.03);
+        let previous=base;
+        for (let j = 0; j < 6; j++) {
+          const sill=base+(j+.18)*pitch,head=sill+.61*pitch;
+          w.panel(brick,a,b,previous,sill,.03);
+          previous=head;
+          for(const x of [a,b]){
+            batch.quad(mats.railShadow,p(x,sill,.03),p(x,head,.03),p(x,head,-.21),p(x,sill,-.21));
+          }
+          batch.quad(mats.railShadow,p(a,head,.03),p(b,head,.03),p(b,head,-.21),p(a,head,-.21));
+          batch.quad(reveal,p(a,sill,.09),p(b,sill,.09),p(b,sill,-.21),p(a,sill,-.21));
+          w.panel(reveal,a-.045,b+.045,sill-.084,sill,.09);
+          w.panel(sash,a,b,sill,head,-.21);
+          const drop=shadeRows[j][col%shadeRows[j].length];
+          glazing.addPanel(w,[a+.068,b-.068],[sill+.05,head-.055],{
+            columns:[col,col+1],rows:[j,j+1],depth:-.19,
+            blindDrop:drop,filter:drop>.8?[1.21,1.02,.87]:[.98,.71,.48],
           });
-          w.box(sash,u-half,u+half,sill+.32*pitch,sill+.32*pitch+.054,.076,.117);
-          w.box(reveal,u-half-.09,u+half+.09,sill-.086,sill,.032,.154);
+          w.panel(sash,a,b,sill+.295*pitch,sill+.295*pitch+.061,-.154);
         }
+        w.panel(brick,a,b,previous,crown,.03);
         const radius=bay*.123, upperSill=crown+.48, upperHead=height-2.43;
         w.panel(reveal,u-radius-.11,u+radius+.11,upperSill-.055,upperHead+.11,.061);
         const bandCenter=(upperHead+upperSill)/2, bandHeight=1.32;
         for(const [lo,hi,row,drops] of [[upperSill,bandCenter,7,lowerDrops],[bandCenter,upperHead,8,upperDrops]]){
           glazing.addPanel(w,[u-radius,u+radius],[lo,hi],{
-            columns:[col,col+1],rows:[row,row+1],depth:.085,filter:[.97,1.08,1.16],
+            columns:[col,col+1],rows:[row,row+1],depth:.085,filter:[1.21,1.01,.80],
             blindDrop:drops[col%drops.length],
           });
         }
@@ -627,16 +709,7 @@ function railwayBuilding(parent,ring, totalHeight, batch, sides, mats, glazing) 
     }
   }
   railwayOrnaments(parent,batch,mats,balusters,medallions,spandrels);
-  batch.floor(mats.roof, ring, height);
-  const center=ring.reduce(([x,z],[a,b])=>[x+a/ring.length,z+b/ring.length],[0,0]);
-  const lantern=ring.map(([x,z])=>[center[0]+(x-center[0])*.21,center[1]+(z-center[1])*.18]);
-  const shoulders=totalHeight-3.2;
-  for(const w of sides(lantern)) {
-    w.panel(mats.lanternBrick,0,w.length,height,shoulders);
-    for(let j=0;j<4;j++)w.panel(glass,(j+.15)*w.length/4,(j+.85)*w.length/4,shoulders-3.5,shoulders-.7,.06);
-    w.box(terraCotta,0,w.length,shoulders-.6,shoulders,0,.26);
-    batch.triangle(mats.roof,w.point(0,shoulders,0),w.point(w.length,shoulders,0),[center[0],totalHeight,center[1]]);
-  }
+  railwayRoof(batch,sides,ring,mats,height,totalHeight);
 }
 
 export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, solid, glass, brickMap) {
@@ -729,7 +802,7 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
   materials.brick.color.set('#f5eee9');
   materials.brick.userData.wallBasis=[1,1];
   materials.brick.userData.wallTiling = true;
-  materials.brick.emissive.set('#b4a6a6');
+  materials.brick.emissive.set('#9c9795');
   materials.terraCotta.color.set('#bfbcb1');
   materials.terraCotta.emissive.set('#777976');
   materials.frame.emissive.set('#8f959a');
