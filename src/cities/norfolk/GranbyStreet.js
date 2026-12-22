@@ -119,7 +119,7 @@ export function madisonMews({ pts }, { brick, walks }, kerbs, asphalt, mass) {
     ...curve([-231.41, 345.67], [-231.41, 348.57], [-228.51, 348.57])];
   const south = [...curve([-228.37, 362.35], [-231.2, 362.35], [-231.2, 365.12]),
     [mx + 3.75, mz - 5], [mx + 3.75, mz]];
-  const bank = [...east, ...shop, [-223.44, 348.57], [-223.44, 362.35], ...south];
+  const bank = [...east, ...shop, [-228.51, 352], [-228.37, 360], ...south];
   asphalt.shape([...west, ...bank.reverse()]);
   // Drop the returns before Freemason's through walk, the open
   // loading court and the crossing at College Place.
@@ -148,6 +148,7 @@ export function madisonMews({ pts }, { brick, walks }, kerbs, asphalt, mass) {
   walks.ribbon([[-225.5, 294.45], [-209.1, 294.36]], 1.92, false);
   walks.ribbon([[-213.81, 294.36], [-213.51, 311.61]], 2.07, false);
   curb(shop, kerbs, mass);
+  loadingCourt(walks, kerbs, asphalt, mass);
   curb(south.slice(0, -1), kerbs, mass);
   brick.shape([[-232, 325], [-229, 325], [-229, 347.7], [-217.8, 347.7],
     [-217.8, 363.5], [-223.4, 363.5], [-223.8, 386.5], [-232, 378]]);
@@ -235,17 +236,50 @@ function hotelLane(roads, { brick, walks }, kerbs, asphalt, mass) {
   }
   brick.shape([[-180, 311], [-172, 311], [-172, 330], [-180, 330]]);
   walks.ribbon([[-175.2, 311], [u, v], [-174.91, 328.22]], 2.4, false);
-  // The wider south apron tapers from Granby to a paved path along
-  // the shop wall. The narrow north apron lines the service court.
-  walks.shape([[-178, 320.6], [-186, 323.06], [-190, 324.6], [-229.7, 324.48],
-    [-229.7, 327.16], [-180, 327.59], [-178, 326]]);
-  brick.shape([[-230.35, 327.12], [-177, 327.57], [-177, 329.1], [-230.35, 329.1]]);
+  // At 325 the service lane widens into two loading aprons. Bring
+  // the raised edge to the roadway, keeping the walk along the
+  // studio windows continuous and both delivery thresholds flush.
+  const drives = [-227.2, -209.35].map(x => [
+    [x - 3.14, 323.94], [x - 2.28, 325.34], [x + 2.28, 325.36], [x + 3.14, 323.98],
+  ]);
+  const gutter = [[-205.98, 324.18], [-196.3, 324.22],
+    ...curve([-190.8, 324.28], [-188.73, 324.28], [-186.36, 323.51]),
+    [-179.45, 321.36], ...curve([-178.23, 320.91], [-176.62, 320.34], [-176.31, 320.47])];
+  walks.shape([...drives[0], ...drives[1], ...gutter, [-176.32, 326.43], [-180, 327.59], [-230.34, 327.16]]);
+  brick.shape([[-230.35, 327.12], [-180, 327.57], [-176.2, 325.46], [-176.2, 329.1], [-230.35, 329.1]]);
   walks.ribbon([[-211.9, 312], [-185.6, 311.67], [-180, 311.73]], 1.37, false);
-  for (const [a, b] of [[-227.8, -193.8], [-191.5, -181.2]]) {
-    const at = (x, d) => [x, 327.12 + (x + 230.35) * 0.45 / 53.35 + d];
-    const strip = d => [at(a, -d), at(b, -d), at(b, d), at(a, d)];
-    mass.loft(strip(0.13), strip(0.1), 0, 0.09, FRONTAGE.cornice, { cap: true });
+  curb([[-224.06, 324.1], [-212.79, 324.15]], kerbs, mass);
+  curb(gutter.slice(0, -2), kerbs, mass);
+  for (const flare of drives) {
+    const [[left], [a], [b], [right]] = flare;
+    asphalt.shape([[left, 323.55], ...flare, [right, 323.55]]);
+    kerbs.ribbon(flare, 0.47, false);
+    walks.shape([flare[1], flare[2], [b, 329], [a, 329]]);
   }
+  walks.shape([[-194.8, 327], [-188.05, 327], [-189.25, 329], [-193.91, 329]]);
+  // The display bays turn into a shallow forecourt at the north
+  // corner. Follow the line of the lanterns back to the little shops.
+  brick.shape([[-181.3, 326.9], [-172.05, 320.6], [-171.78, 363.3], [-180.1, 363.3]]);
+  walks.shape([[-180, 327.56], [-177.1, 325.9], [-175.86, 325.9], [-175.76, 330.88],
+    [-177.39, 329.58], [-180, 329.44]]);
+  for (const [z, width, x] of [[338.23, 5.82, -179.1], [351.1, 5.36, -179.48], [358.79, 4.31, -179.71]]) {
+    const l = z - width / 2, r = z + width / 2;
+    walks.shape([[x, l], [-176.86, l], [-175.69, l - 0.8], [-175.69, r + 0.8], [-176.86, r], [x, r]]);
+  }
+}
+
+// Madison Mews widens beside the loading doors. Return its brick
+// verge around the projecting stair, outside the through lane.
+function loadingCourt(walks, kerbs, asphalt, mass) {
+  const apron = [[-229, 348.57], ...curve([-227.42, 348.57], [-224.36, 348.57], [-224.36, 351.6]),
+    ...curve([-224.36, 355.7], [-224.36, 357.72], [-222.08, 358.2]),
+    ...curve([-221.04, 358.42], [-220.21, 358.59], [-220.21, 359.5]),
+    ...curve([-220.21, 360.9], [-220.21, 362.35], [-222.14, 362.35]), [-228.48, 362.35]];
+  asphalt.shape([[-230, 349], ...apron, [-230, 362]]);
+  curb(apron.slice(0, 13), kerbs, mass);
+  kerbs.ribbon(apron.slice(12), 0.49, false);
+  walks.shape([[-224.24, 351.4], [-222.17, 351.4], [-222.18, 357.09], [-224.14, 356.44]]);
+  walks.shape([[-220.46, 358.45], [-218, 357.18], [-218, 363.15], [-220.51, 361.92]]);
 }
 
 // Both Granby ways run north in the data. Work southward along
