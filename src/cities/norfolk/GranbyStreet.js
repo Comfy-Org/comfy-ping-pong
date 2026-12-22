@@ -698,6 +698,47 @@ function eastCourts(buildings, { brick, walks, grass }, kerbs, asphalt, mass) {
   curb([...turn, motor(46.38, 7.69)], kerbs, mass);
 }
 
+// The carriageway widens gently outside the theatre and the lofts.
+// Follow the bend in Granby, leaving the trees in the brick verge.
+function theatreBlock(granby, { walks, brick }, kerbs, asphalt, mass) {
+  const gutter = [];
+  curbRuns(granby, [[185, 236]], -1, (a, b, side, half) => {
+    const n = Math.ceil(b[1] - a[1]);
+    for (let i = gutter.length ? 1 : 0; i <= n; i++) {
+      const z = a[1] + (b[1] - a[1]) * i / n;
+      if (i < n && z > 194 && z < 227) continue;
+      const taper = Math.min(1, (z - 185) / 8, (236 - z) / 8);
+      const flare = 0.38 * (1 - Math.cos(taper * Math.PI));
+      gutter.push([a[0] + (b[0] - a[0]) * i / n + side * (half + 0.155 + flare), z]);
+    }
+  });
+  curb(gutter, kerbs, mass);
+  asphalt.shape([[-171, 185], ...gutter.map(([x, z]) => [x + 0.15, z]), [-171, 236]]);
+  brick.shape([[-178.4, 207.35], [-172.8, 207.35], [-172.36, 231.4], [-178.33, 231.4]]);
+  for (const z of [210.39, 219.25, 228.1]) {
+    walks.shape([[-178.43, z - 1.42], [-176.83, z - 1.42], [-175.85, z - 1.91],
+      [-175.85, z + 1.91], [-176.83, z + 1.42], [-178.43, z + 1.42]]);
+  }
+
+  // The rear lane fans out from Greens Court into the service yard.
+  // Split the raised edge at the mapped diagonal walk to the lofts.
+  const turn = [...curve([-233.01, 201.3], [-232.9, 202.77], [-230.76, 202.77]),
+    ...curve([-228.86, 202.77], [-227.34, 202.77], [-227.34, 204.18]),
+    ...curve([-227.34, 207.96], [-227.34, 209.02], [-226.07, 209.02]),
+    ...curve([-225.89, 209.02], [-224.97, 209.02], [-224.97, 210.17]), [-224.97, 212.7]];
+  const edge = [[-224.97, 216.8], ...curve([-224.97, 229.33], [-224.97, 233.04], [-221.3, 233.04]),
+    [-219.74, 233.04]];
+  asphalt.shape([[-234, 201.3], ...turn, ...edge, [-219.74, 234], [-237.94, 234], [-237.94, 226.8], [-234, 226.8]]);
+  // Keep both the stage loading door and the path crossing flush.
+  kerbs.ribbon(turn, 0.53, false);
+  curb(turn.slice(13, 22), kerbs, mass);
+  curb(edge, kerbs, mass);
+  walks.shape([...edge, [-219.74, 231.5], [-222.6, 231.5], [-222.6, 216.8]]);
+  walks.shape([[-225.18, 212.32], [-221.57, 211.54], [-221.57, 217.2], [-225.18, 217.2]]);
+  brick.shape([[-233.05, 200.12], [-225.56, 200.12], [-225.56, 207.71],
+    [-222.44, 207.71], [-222.44, 214.62], [-233.05, 214.62]]);
+}
+
 export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass) {
   eastCourts(buildings, avenues, kerbs, asphalt, mass);
   campusWalk(avenues, kerbs, asphalt, mass);
@@ -751,12 +792,13 @@ export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass
     const at = z => [-161.13 + (z - 134.1) * 0.008, z];
     avenues.walks.ribbon([at(a), at(b)], 2.4, false);
   }
+  theatreBlock(granby, avenues, kerbs, asphalt, mass);
   // Flush apron under the marquee and across the inset vestibule.
   avenues.brick.shape([[-181, 195.9], [-172.58, 195.9], [-172.54, 202.9], [-181, 202.9]]);
   for (const z of [196.15, 202.6]) avenues.walks.ribbon([[-178.5, z], [-172.73, z]], 0.33, false);
   for (const side of [-1, 1]) {
     const runs = side < 0
-      ? [[71.9, 93.1], [98.84, 102.18], [117, 144.75], [154.3, 262], [284, 311.9], [320.6, 355], [412.6, 419.94]]
+      ? [[71.9, 93.1], [98.84, 102.18], [117, 144.75], [154.3, 185], [236, 262], [284, 311.9], [320.6, 355], [412.6, 419.94]]
       : [[71.9, 93.1], [98.84, 102.18], [117, 129.35], [138.8, 197.3], [206.7, 222.3], [231.7, 262], [387, 405.72], [410.28, 429.84]];
     curbRuns(granby, runs, side, edge);
   }

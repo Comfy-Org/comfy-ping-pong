@@ -431,7 +431,7 @@ export class Ground {
         addCharlotte(mass, b, streetBrick, towerPanes) || addDowntown(mass, b, streetBrick, towerPanes, roofDecks) ||
         addGranbyApproach(granby, b) ||
         granbyCorners(granby, b, towerPanes, roofDecks) || southRow(granby, b, towerPanes, roofDecks) ||
-        addGranbyRow(granby, b) || addAutoRow(granby, b, towerPanes) ||
+        addGranbyRow(granby, b, towerPanes, roofDecks) || addAutoRow(granby, b, towerPanes) ||
         addEastBrambleton(mass, b, streetBrick, eastSurfaces) || addBoulevard(mass, b, streetBrick);
       if (b.id === MEWS.building) {
         shadows.pad(-283, STREET, (MEWS.north + MEWS.south) / 2, 14, MEWS.south - MEWS.north, 0, 2.1);

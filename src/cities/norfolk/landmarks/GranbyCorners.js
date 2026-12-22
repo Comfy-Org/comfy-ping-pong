@@ -336,7 +336,7 @@ export function granbyCorners(granby, b, glass, decks) {
     case 407402857:
     case 407403143: granbyLofts(granby, b, glass); break;
     case 407402022: james(granby, b, glass, decks); break;
-    case 408624606: metro(granby, b, glass); break;
+    case 408624606: metro(granby, b, glass, decks); break;
     case 407402936: lofts(granby, b, glass); break;
     case 407402790: stripedCorner(granby, b, glass); break;
     case 408624610: terrace(granby, b, glass); break;

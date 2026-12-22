@@ -1,5 +1,5 @@
 import { roofSheets } from './parts.js';
-import { display } from './GranbyRow.js';
+import { display, plantScreen } from './GranbyRow.js';
 import { FRONTAGE } from '../materials.js';
 import { around, balcony, brickFace, face, sash, windowBay } from './StreetFront.js';
 
@@ -242,8 +242,13 @@ function apartmentFront({ mass, brick, glass: shops }, glass, f, count, base, to
     }
     band(l - 1.16, r, top - 0.11, top + 0.36, 0.26, precast, -1.72);
     if (loggia) {
-      band(l - 1.32, r + 0.67, top + 0.36, top + 0.57, 1.18, lintel, -1.73);
-      band(l - 1.32, r + 0.67, top + 0.57, top + 0.68, 1.18, cornice, -1.73);
+      // Project the slab over the paired corner balconies, with a
+      // recessed metal fascia and white coping above the brick piers.
+      const a = j === 0 ? -1.31 : l - 1.32;
+      const b = j === count - 1 ? w + 1.31 : r + 0.67;
+      band(a, b, top + 0.33, top + 0.52, 1.31, lintel, -2.82);
+      band(a + 0.22, b - 0.22, top + 0.52, top + 1.05, 1.08, cornice, -2.57);
+      band(a, b, top + 1.05, top + 1.18, 1.31, lintel, -2.82);
     }
   }
   for (let j = 0; j <= count; j++) {
@@ -255,7 +260,7 @@ function apartmentFront({ mass, brick, glass: shops }, glass, f, count, base, to
   band(w - 1.16, w, top - 0.11, top + 0.36, 0.26, precast, -1.72);
 }
 
-export function metro(granby, { ring, top }, glass) {
+export function metro(granby, { ring, top }, glass, decks) {
   const { mass, brick } = granby;
   const base = 7.97;
   mass.block(ring, { top: base, tone: masonry[0], roof: roofs[0] });
@@ -270,12 +275,32 @@ export function metro(granby, { ring, top }, glass) {
     brickFace(brick, ring[i], ring[(i + 1) % ring.length], base, masonry[0]);
     band(0, w, top - 0.13, top + 0.34, 0.15, lintel, -0.28);
     if (w < 3.8 || i === 11) return;
+    if (i === 2 || i === 4 || i === 6) {
+      // Deep brick plinth facing the lane, broken by the garage
+      // gates and the glazed stair entrance at the turn.
+      const entry = i === 6;
+      const a = 0.68, b = w - 0.68;
+      if (entry) {
+        display(granby.glass, f, w / 2, b - a, true);
+      } else {
+        f.panel(a, b, 0.02, 3.49, slate, 0.06);
+        for (let y = 0.36; y < 3.49; y += 0.32) f.panel(a, b, y, y + 0.072, windows[0], 0.09);
+      }
+      band(a - 0.17, b + 0.17, 3.78, 4.02, entry ? 1.38 : 0.32, lintel);
+      windowBay(f, w / 2, b - a, 4.97, 2.13, i, 0, 4);
+      band(0, w, base - 0.2, base, 0.27, precast);
+    }
     const n = Math.floor(w / 3.8);
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * w / n;
       for (let k = 0; k < 3; k++) windowBay(f, x, 2.13, base + 0.77 + k * 3.52, 2.19, j + k);
     }
   });
+  roofSheets(decks, upper, top + 0.02, 12, 1.08);
+  // The two banks face one another across the courtyard.
+  for (const [l, r, height] of [[4.45, 13.41, 1.52], [27.04, 36.18, 1.89]]) {
+    plantScreen(mass, decks, side.rect(l, r, -10.6, -16.39), top, height);
+  }
   apartmentFront(granby, glass, front, 6, base, top);
   apartmentFront(granby, glass, side, 7, base, top);
 }
