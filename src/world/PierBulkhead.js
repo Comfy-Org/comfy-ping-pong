@@ -95,7 +95,7 @@ export function buildPierPavilion(batch,front,parent,m,number){
   // At Pier 3 the street gable stands above a lower flat roof.
   // The narrow return, flat deck and side upstands follow the aerial.
   // Their depths and the height of the rear coping are estimates.
-  const depth=pierThree?1.85:7.7,backHeight=pierThree?12.84:10.90;
+  const depth=pierThree?1.85:3.25,backHeight=pierThree?12.84:10.90;
   if(pierThree){
     front.box(m.stucco,-12.1,13.1,10.90,12.72,-11.8,-depth);
     front.box(m.roof,-12.1,13.1,12.72,12.84,-11.8,-depth);
