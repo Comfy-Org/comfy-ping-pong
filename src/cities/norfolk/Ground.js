@@ -4,7 +4,7 @@ import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, MEWS, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
-import { boulevardIslands, hallApproach, rotundaApproach } from './SaintPauls.js';
+import { boulevardIslands, hallApproach, hallDrive, rotundaApproach } from './SaintPauls.js';
 import { paveApproach } from './Median.js';
 import { arenaRoad, brambletonStreet, courtDrive, hotelLoop, scopeAvenue, scopeDrives, stationDrive } from './BrambletonStreet.js';
 import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
@@ -301,7 +301,7 @@ export class Ground {
         continue;
       }
       if (r.id === yorkLoadingLane || bankLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) || r.id === madisonId || r.id === wilsonId || r.id === assemblyDrive || r.id === garageLane) continue; // shaped with the sidewalks
-      if (r.id === courtDrive || r.id === hotelLoop || scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
+      if (r.id === hallDrive || r.id === courtDrive || r.id === hotelLoop || scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
       if (r.id === starkeRoad || plazaFork.has(r.id) || olneyFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
       // (A driveway or a car park's aisle has no kerb of its own.)
       if (r.kind !== 'service') kerbs.ribbon(r.pts, r.width + 0.56);
@@ -606,7 +606,13 @@ export class Ground {
     this._shopGlass.material = surface.shopGlass(this._streetProbe.texture);
     this._probe = capture(this.gardens.surface.position, this.gardens.group);
     this.gardens.surface.material = surface.pool(this._probe.texture);
-    this.hall?.reflect(this._probe.texture);
+    // The pool sees the whole hall, including the very glass that
+    // would reflect it. Capture the street and dome from the gallery
+    // instead, with the near colonnade handled by the glazing shader.
+    if (this.hall) {
+      this._hallProbe = capture(this.hall.galleryView, this.hall.group);
+      this.hall.reflect(this._hallProbe.texture);
+    }
     if (this._towerGlass) this._towerGlass.material = surface.towerGlass(this._probe.texture);
   }
 

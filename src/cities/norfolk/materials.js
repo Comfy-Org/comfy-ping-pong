@@ -545,9 +545,10 @@ export const satinMetal = () => standard({ color: '#ceb993', roughness: 0.36, me
 /** The warm light behind the foyer's transoms. */
 export const foyerLight = () => basic({ color: '#ffe8a6' });
 /** Light travertine screens at the ends of Chrysler Hall's glass walls. */
-let veining;
+let hallTravertine;
 export function travertine() {
-  veining ??= canvasMap(512, 512, (g, w, h) => {
+  if (hallTravertine) return hallTravertine;
+  const veining = canvasMap(512, 512, (g, w, h) => {
     g.fillStyle = '#f1ede3'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < w; i++) {
       g.fillStyle = 'rgba(114,90,71,' + (0.075 + 0.06 * Math.sin(3.7 * i) * Math.cos(i * 0.26)) + ')';
@@ -565,7 +566,9 @@ export function travertine() {
     }
     grain(g, w, h, 21);
   });
-  return standard({ map: veining, bumpMap: veining, bumpScale: 0.016, roughness: 0.74 });
+  veining.wrapS = veining.wrapT = THREE.RepeatWrapping;
+  hallTravertine = standard({ map: veining, bumpMap: veining, bumpScale: 0.026, roughness: 0.74, vertexColors: true });
+  return hallTravertine;
 }
 
 function canvasMap(w, h, draw) {
@@ -665,8 +668,13 @@ function pierReflections(surface, { x, z, level, top, shoulder, head, west, side
         float mask = 1.0 - smoothstep(-blur, blur, edge);
         mask *= 1.0 - smoothstep(west ? 2.65 : 3.65, west ? 2.9 : 3.9, abs(hit.x) / row.z);
         mask *= step(hall.z, hit.y) * step(hit.y, hall.w);
-        // The concrete soffit cuts off the reflected sky at the roof edge.
-        outgoingLight *= 1.0 - 0.62 * smoothstep(hall.w - 0.12, hall.w + 0.12, pane.y + slope.y * eave);
+        // Reflected sky gives way to the shaded soffit under the
+        // overhang. The bronze glass darkens towards the head.
+        float ceiling = smoothstep(hall.w - 0.19, hall.w + 0.19, pane.y + slope.y * eave);
+        float sky = smoothstep(-0.07, 0.31, ray.y);
+        outgoingLight *= mix(vec3(0.75, 0.8, 0.9), vec3(0.83, 0.9, 1.0), sky);
+        outgoingLight *= 1.0 - 0.72 * ceiling;
+        diffuseColor.a = 0.79 + 0.14 * max(ceiling, 1.0 - forward);
         vec3 stone = vec3(0.032, 0.029, 0.026) * (1.0 + 1.4 * smoothstep(-0.26, 0.0, edge));
         outgoingLight = mix(outgoingLight, stone, mask * 0.8);
       #endif
@@ -703,8 +711,8 @@ export function glazing(hall, envMap = null, bearing) {
   }
   const map = windowMap;
   // Behind the Hall glass is a full-height foyer, lit by pendant clusters.
-  const plate = phong({ map, transparent: true, color: '#50718a', opacity: 0.76, depthWrite: false,
-    specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.135 });
+  const plate = phong({ map, transparent: true, color: '#50718a', opacity: 0.79, depthWrite: false,
+    specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.245 });
   return envMap && bearing ? pierReflections(plate, bearing) : plate;
 }
 

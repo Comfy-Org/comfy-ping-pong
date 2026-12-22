@@ -37,7 +37,12 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
   const lamp = new THREE.BoxGeometry(0.44, 0.12, 0.84).rotateX(-0.57);
   const railInset = rail - (x - w / 2);
   const westInset = railInset + 0.38;
-  const bayWidth = (length, bays) => (length - 2 * inset) / bays;
+  // On the pool front the eight shafts divide the full distance
+  // between corner bearings evenly. The other rows follow the dock,
+  // terrace stairs and Little Hall below their central bays.
+  const cornerSet = 1.94;
+  const plazaPitch = (d - 2 * (inset + cornerSet)) / 7;
+  const sidePitch = (w - 2 * inset) / 9;
   function elevation(turn, length, depth, bays) {
     const c = Math.cos(turn), s = Math.sin(turn);
     const at = (u, v) => [x + u * c + (depth / 2 + v) * s, z - u * s + (depth / 2 + v) * c];
@@ -45,11 +50,13 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       const [px, pz] = at(u, v);
       batch.box(width, h, thick, px, y, pz, turn);
     };
-    const pitch = bayWidth(length, bays);
+
     const west = turn === -Math.PI / 2;
     // Bring the plaza row forward to meet the gaps in the balcony guard.
     const line = west ? westInset : inset;
-    const bearing = i => (i - bays / 2) * pitch + (i === 0 ? 1.94 : i === bays ? -1.94 : 0);
+    const pitch = west ? plazaPitch : (length - 2 * inset) / bays;
+    const bearing = i => (i - bays / 2) * pitch +
+      (west ? 0 : i === 0 ? cornerSet : i === bays ? -cornerSet : 0);
 
     // Bay-sized soffit panels above a continuous shadow line. Return the
     // precast fascia around each corner over a narrower lower course.
@@ -152,5 +159,5 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
 
   // The glazing uses these same bearings for the near reflections.
   return { x, z, level, top: PIER_H, shoulder, head,
-    west: [w / 2, westInset, bayWidth(d, 7)], side: [d / 2, inset, bayWidth(w, 9)] };
+    plazaPitch, west: [w / 2, westInset, plazaPitch], side: [d / 2, inset, sidePitch] };
 }

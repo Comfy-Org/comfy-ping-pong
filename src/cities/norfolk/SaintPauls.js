@@ -91,9 +91,11 @@ export function boulevardIslands(roads, avenues, kerbs, mass) {
   }
 }
 
+export const hallDrive = 1246283647;
+
 // Both edges of the service drive stop before the footways. Keep the
 // Charlotte crossing and the access to the south steps flush as well.
-export function hallApproach(roads, { brick, walks, grass }, asphalt, kerbs, mass) {
+export function hallApproach(roads, { brick, walks, grass, white }, asphalt, kerbs, mass) {
   // A flush loading apron at the inner end of the north drive.
   brick.shape([[55, 17], [106, -4], [125, 31], [55, 33]]);
   walks.ribbon([[57, 30.4], [120, 30.4], [135.1, 27]], 3.42, false);
@@ -127,8 +129,11 @@ export function hallApproach(roads, { brick, walks, grass }, asphalt, kerbs, mas
   brick.shape([[125, 91], [153, 91], [153, 102.7], [125, 102.7]]);
   walks.shape([[125.8, 92.97], [137.1, 92.97], [142.3, 91.3], [142.3, 98.2],
     [137.1, 96.43], [125.8, 96.43]]);
-  grass.shape([[150.7, 77.8], [151.5, 77.8], [151.7, 98.6], [149.3, 98.6], [149.3, 96.1], [150.7, 91]]);
-  grass.shape([[156, 75.5], [163.3, 75.5], [170.3, 85.6], [164.5, 90], [156, 90]]);
+  lawn([...bend([155.9, 77.4], [155.9, 75.3], [158.1, 75.3]),
+    ...bend([161.9, 75.3], [163.4, 75.3], [164.4, 76.86]),
+    ...bend([169.8, 85.1], [170.6, 86.7], [168.3, 88.28]),
+    ...bend([165.1, 90.15], [163.8, 91.05], [161.95, 91.05]),
+    ...bend([157.95, 91.05], [155.9, 91.05], [155.9, 88.9])]);
 
   // A common section at each bend keeps both edges of the bevel closed.
   function curb(...points) {
@@ -197,10 +202,13 @@ export function hallApproach(roads, { brick, walks, grass }, asphalt, kerbs, mas
   asphalt.shape([...bend([tx, tz - throat], [126, 6.5], [125.1, 3.8]),
     [mx, mz], ...bend([131.6, 15.4], [129.5, 11.63], [tx, tz + throat])]);
 
-  const drive = roads.find(r => r.id === 1246283647);
+  const drive = roads.find(r => r.id === hallDrive);
   const [[x, z], [u, v]] = drive.pts.slice(-2);
   const centre = t => x + (u - x) * (t - z) / (v - z);
   const half = drive.width / 2;
+  // Build the entire drop-off from one outline. The standard round
+  // service-road cap used to protrude through the kerb at its head.
+  const edges = [];
   for (const side of [-1, 1]) {
     const edge = (t, out) => [centre(t) + side * (half + out), t];
     // Keep the inner walk straight and ease the opposite gutter
@@ -214,12 +222,24 @@ export function hallApproach(roads, { brick, walks, grass }, asphalt, kerbs, mas
       edge(99.5, lip),
     ];
     const turn = bend(edge(102.9, 0), edge(104.56, 0), edge(104.56, 3.4));
-    asphalt.shape([edge(74.52, -half), ...rim(0), ...turn, edge(104.56, -half)]);
+    edges.push([...rim(0), ...turn]);
     curb(...rim(0.14));
-    kerbs.shape([edge(102.9, -0.15), ...bend(edge(102.9, 0.4), edge(104.16, 0.4), edge(104.16, 3.4)),
-      edge(104.65, 3.4), edge(104.65, -0.15)]);
+    // A flush stone gutter turns onto Charlotte beyond the sidewalk.
+    kerbs.ribbon(turn, 0.67, false);
+    brick.shape([...rim(0.26), edge(99.5, 1.36), edge(93.2, out / 2 + 1.32),
+      edge(89.1, out + 1.32), edge(78.45, out + 1.32), edge(74.2, 1)]);
+    if (side > 0) {
+      // Wrap the verge around the narrowing lane. A straight edge
+      // would leave slivers of grass between the two gutter lines.
+      lawn([...bend(edge(77.86, 2.71), edge(76.81, 2.74), edge(76.81, 3.72)),
+        ...bend(edge(76.81, 3.76), edge(76.81, 4.61), edge(77.8, 4.61)),
+        edge(98.76, 4.61), ...bend(edge(98.76, 1.87), edge(98.76, 0.88), edge(97.73, 0.88)),
+        ...bend(edge(95.78, 0.88), edge(93.57, 1.42), edge(91.76, 2.21)),
+        ...bend(edge(90.4, 2.71), edge(89.8, 2.71), edge(88.92, 2.71))]);
+      white.ribbon([edge(78.7, 0.12), edge(88.5, 0.12), edge(91.38, -0.39)], 0.105, false);
+    }
   }
-  // Join the two swept edges below the footway to Little Hall.
+  asphalt.shape([...edges[0], ...edges[1].reverse()]);
   curb([centre(74.38) - 0.44, 74.38], [centre(74.38) + 0.44, 74.38]);
   walks.shape([[140.5, 100.35], [153.9, 99.82], [153.9, 102.67], [140.5, 103.16]]);
   // The Charlotte steps sit off axis from the crossing. Widen the

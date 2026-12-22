@@ -18,13 +18,16 @@ export class Facade {
     const c = Math.cos(turn), s = Math.sin(turn);
     const box = (parts, u, y, offset, w, h, d) =>
       parts.box(w, h, d, x + u * c + offset * s, base + y, z - u * s + offset * c, turn);
-    const clear = (u, offset, w, h) => this.doors.add(new THREE.PlaneGeometry(w, h),
-      x + u * c + offset * s, base + h / 2, z - u * s + offset * c, turn);
+    const clear = (u, offset, w, h, bottom = 0) => this.doors.add(new THREE.PlaneGeometry(w, h),
+      x + u * c + offset * s, base + bottom + h / 2, z - u * s + offset * c, turn);
     const upper = height - gallery;
     box(this.bands, 0, gallery - 0.35, 0, width, 0.36, 0.58);
     box(this.bands, 0, height - 0.46, 0, width, 0.46, 0.52);
-    for (const t of [0.23, 0.573, 0.876]) {
-      box(this.bands, 0, gallery + t * upper, 0.034, width, 0.093, 0.19);
+    // Two transoms divide the tall lights. A deeper bronze head
+    // closes the space between the glass and the soffit.
+    box(this.bands, 0, height - 1.14, -0.19, width, 0.72, 0.19);
+    for (const t of [0.254, 0.615]) {
+      box(this.frames, 0, gallery + t * upper, 0.043, width, 0.084, 0.241);
     }
     for (let i = 0; i <= bays; i++) {
       const left = -width / 2 + i * bay, mid = left + bay / 2;
@@ -39,7 +42,21 @@ export class Facade {
         for (let k = 0; k < uv.count; k++) uv.setX(k, (3 * i + j + uv.getX(k)) / 8);
         this.glass.add(plate, x + (u + pane / 2) * c + depth * s, base + gallery + upper / 2,
           z - (u + pane / 2) * s + depth * c, turn);
-        if (j) box(this.bands, u, gallery, 0.035, 0.105, upper, 0.29);
+        if (j) {
+          box(this.bands, u, gallery, 0.035, 0.123, upper, 0.31);
+          box(this.frames, u, gallery, 0.211, 0.082, upper, 0.054);
+        }
+      }
+      // Doors onto the dress circle sit in the centre light of
+      // each end bay on the five-bay elevation facing the pool.
+      if (bays === 5 && (i === 0 || i === bays - 1)) {
+        const h = 0.254 * upper;
+        box(this.bands, mid, gallery + h - 0.08, 0.122, pane, 0.18, 0.27);
+        for (const side of [-1, 1]) {
+          box(this.frames, mid + side * pane * 0.25, gallery, 0.08, pane / 2, 0.23, 0.16);
+          box(this.frames, mid + side * 0.14, gallery + 0.85, 0.154, 0.047, 0.7, 0.11);
+        }
+        box(this.bands, mid, gallery, 0.08, 0.095, h, 0.18);
       }
       const entry = opening(i);
       // The box office occupies the central opening on two fronts.
@@ -50,24 +67,33 @@ export class Facade {
         for (const side of [-1, 1]) box(this.bands, mid + side * pane / 2, 0, 0, 0.1, gallery, 0.22);
         continue;
       }
-      const door = 1.36, sideWidth = bay / 2 - door;
-      // Close the space between the recessed doorway and the gallery
-      // with a dark transom, set back behind the projecting door head.
-      const transom = gallery - 0.35 - 3.54;
-      this.doors.add(new THREE.PlaneGeometry(bay, transom), x + mid * c - 0.4 * s,
-        base + 3.54 + transom / 2, z - mid * s - 0.4 * c, turn);
-      box(this.bands, mid, 3.15, -0.14, bay, 0.39, 1.98);
-      box(this.light, mid, 3.14, 0.48, bay - 0.46, 0.045, 0.09);
+      // The middle third of each entrance folds back into a glazed
+      // vestibule. Turn the fixed panes into the pocket, so the jambs
+      // read in profile on the walk as well as head-on from the pool.
+      const jamb = pane / 2, door = jamb - 0.063, back = 1.04;
+      const head = 2.62, soffit = gallery - 1.3;
+      box(this.bands, mid, soffit - 0.18, -0.33, bay, 0.18, 1.98);
+      box(this.frames, mid, soffit - 0.17, 0.66, bay, 0.093, 0.058);
+      box(this.light, mid, soffit - 0.21, 0.36, pane + 0.3, 0.045, 0.09);
       for (const side of [-1, 1]) {
+        const edge = mid + side * jamb;
         const leaf = mid + side * door / 2;
-        clear(mid + side * (door + sideWidth / 2), 0, sideWidth, 3.16);
-        clear(leaf, -0.88, door, 3.16);
-        box(this.bands, mid + side * door, 0, -0.4, 0.23, 3.16, 1.1);
-        box(this.frames, leaf, 0.04, -0.88, door, 0.22, 0.15);
-        box(this.frames, leaf, 2.55, -0.88, door, 0.14, 0.15);
-        box(this.frames, mid + side * 0.17, 0.84, -0.76, 0.055, 0.88, 0.12);
+        clear(mid + side * pane, 0, pane, soffit - 0.18);
+        box(this.frames, mid + side * pane, 0, 0, pane, 0.15, 0.17);
+        box(this.bands, edge, 0, 0, 0.135, soffit, 0.27);
+        this.doors.add(new THREE.PlaneGeometry(back, soffit - 0.18),
+          x + edge * c - back * s / 2, base + (soffit - 0.18) / 2,
+          z - edge * s - back * c / 2, turn - side * Math.PI / 2);
+        box(this.frames, edge, head, -back / 2, 0.088, 0.1, back);
+        box(this.frames, edge, 0, -back, 0.14, soffit, 0.19);
+        clear(leaf, -back, door, head);
+        box(this.frames, leaf, 0.04, -back, door, 0.22, 0.15);
+        box(this.frames, mid + side * 0.17, 0.79, 0.13 - back, 0.053, 0.96, 0.115);
       }
-      box(this.frames, mid, 0, -0.88, 0.115, 3.16, 0.19);
+      clear(mid, -back, pane, soffit - head - 0.18, head);
+      box(this.frames, mid, 0, -back, 0.115, head, 0.19);
+      box(this.frames, mid, head, -back, pane, 0.125, 0.19);
+      box(this.bands, mid, soffit, -0.38, bay, gallery - soffit - 0.35, 0.34);
     }
   }
 

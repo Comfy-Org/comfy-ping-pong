@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { castStone, concrete, concreteDeep, coping, travertine, granite, bowlLining } from '../materials.js';
+import { castStone, concrete, concreteDeep, coping, travertine, granite, bowlLining, landingStone } from '../materials.js';
 import { Parts } from './parts.js';
 import { STREET } from './Podium.js';
 import { hallRailings, RAIL_SILL } from '../props/ChryslerRailings.js';
@@ -14,7 +14,7 @@ const GALLERY = FLOOR + 4.9;
 
 /** A warm auditorium core, a wraparound gallery and twin flights in
  * the deep west lobby. All dimensions start at the inside of the glass. */
-function foyer(group, facade, shade, x, z, w, d) {
+function foyer(group, facade, shade, x, z, w, d, bay) {
   const wood = new Parts();
   const { frames, light } = facade;
   const west = x - w / 2;
@@ -25,19 +25,32 @@ function foyer(group, facade, shade, x, z, w, d) {
   for (const dir of [-1, 1]) {
     light.box(w - 7, 0.13, 0.14, x + 2.1, balcony - 0.39, z + dir * (d / 2 - 1.4));
     // The flights climb outwards to landings at opposite ends of the gallery.
-    const steps = 40, run = 0.355, rise = (balcony - FLOOR) / steps;
+    const steps = 36, run = (2 * bay - 4.5) / steps, rise = (balcony - FLOOR) / steps;
     for (let i = 0; i < steps; i++) {
       const pz = z + dir * (3 + (i + 0.5) * run);
       const y = FLOOR + rise * (i + 1);
       shade.box(3.15, 0.48, run, west + 4, y - 0.48, pz);
       if (i % 3 === 0) frames.box(0.085, 1.02, 0.085, west + 2.5, y, pz);
     }
-    const slope = Math.atan2(rise, run);
-    frames.add(new THREE.BoxGeometry(0.12, 0.13, steps * Math.hypot(rise, run)).rotateX(-dir * slope),
-      west + 2.5, (balcony + FLOOR) / 2 + 1.1, z + dir * (3 + steps * run / 2));
-    shade.box(4, 0.46, 4.3, west + 4.4, balcony - 0.46, z + dir * (3 + steps * run + 2.15));
+    // Continuous stringers carry both flights up to the gallery.
+    // The landing joins the stair to the slab behind the curved wall.
+    const slope = Math.atan2(rise, run), length = steps * Math.hypot(rise, run);
+    const centre = z + dir * (3 + steps * run / 2);
+    for (const t of [2.41, 5.59]) {
+      frames.add(new THREE.BoxGeometry(0.16, 0.45, length).rotateX(-dir * slope),
+        west + t, (balcony + FLOOR) / 2 - 0.19, centre);
+    }
+    frames.add(new THREE.BoxGeometry(0.12, 0.13, length).rotateX(-dir * slope),
+      west + 2.5, (balcony + FLOOR) / 2 + 1.1, centre);
+    shade.box(5.78, 0.46, 4.3, west + 2.89, balcony - 0.46, z + dir * (3 + steps * run + 2.15));
   }
-  light.box(0.12, 0.15, d - 2.8, west + 5.6, balcony - 0.4, z);
+  // A continuous dress-circle fascia closes the gap between the
+  // landings. The auditorium wall remains visible above the guard.
+  const lip = west + 5.6;
+  wood.box(0.3, 0.77, d - 2.8, lip, balcony - 0.53, z);
+  light.box(0.12, 0.1, d - 2.8, lip - 0.12, balcony - 0.46, z);
+  frames.box(0.11, 0.095, d - 2.8, lip, balcony + 1.02, z);
+  for (let i = -12; i <= 12; i++) frames.box(0.067, 0.87, 0.068, lip, balcony + 0.2, z + (d - 2.8) * i / 24);
   // The front wall of the auditorium bows towards the lobby. Break
   // the walnut into chords so the highlights turn behind the glass.
   const radius = d / 2 - 5;
@@ -59,7 +72,7 @@ function foyer(group, facade, shade, x, z, w, d) {
   // Two tapered chandeliers in the tall central lobby. The smaller
   // side pendants follow the spacing of the long glass elevations.
   for (const side of [-1, 1]) {
-    const px = west + 3.9, pz = z + side * d * 0.165;
+    const px = west + 3.9, pz = z + side * bay;
     frames.box(0.075, 1.92, 0.075, px, PIER_H - 1.92, pz);
     for (let j = 0; j < 8; j++) {
       const y = PIER_H - 1.9 - j * 0.64;
@@ -96,14 +109,32 @@ function stoneScreen(panels, trim, x, z, turn, width) {
     const u = (i + 0.5) * pitch - width / 2;
     for (let j = 1; j < levels.length; j++) {
       const h = levels[j] - levels[j - 1];
-      const slab = new THREE.BoxGeometry(pitch - 0.012, h - 0.016, 0.14);
-      // Sample different strips of the same vein map on adjoining slabs.
-      const uv = slab.attributes.uv;
-      const offset = (i * 0.346 + j * 0.23) % 0.55;
-      for (let k = 0; k < uv.count; k++) uv.setX(k, offset + 0.45 * uv.getX(k));
+      const slab = new THREE.BoxGeometry(pitch - 0.021, h - 0.026, 0.14, 1, j === 1 ? 3 : 8, 1);
       panels.add(slab, x + u * c + 0.29 * s, levels[j - 1] + h / 2, z - u * s + 0.29 * c, turn);
     }
   }
+}
+
+// Use a uniform cut of stone across tall wings, the stage wall and
+// shallow lintels. Shade the courses tucked beneath both overhangs.
+function cladding(panels) {
+  for (const [i, g] of panels.list.entries()) {
+    const { position, normal, uv } = g.attributes;
+    const tint = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
+    const offset = (i * 0.376) % 1;
+    for (let k = 0; k < position.count; k++) {
+      const x = position.getX(k), y = position.getY(k), z = position.getZ(k);
+      const u = Math.abs(normal.getX(k)) > 0.5 ? z : x;
+      const v = Math.abs(normal.getY(k)) > 0.5 ? z : y;
+      uv.setXY(k, u / 3.3 + offset, v / 3.8);
+      const eave = 1 - THREE.MathUtils.smoothstep(PIER_H - y, 0, 2.6);
+      const beam = 1 - THREE.MathUtils.smoothstep(Math.abs(y - GALLERY + 0.52), 0, 1.9);
+      const tone = (0.92 + 0.08 * offset) * (1 - 0.43 * eave - 0.29 * beam);
+      tint.setXYZ(k, tone, tone, tone);
+    }
+    g.setAttribute('color', tint);
+  }
+  return panels.mesh(travertine(), 'Travertine screens and ticket windows');
 }
 
 // Full-depth travertine returns around three punched ticket openings.
@@ -262,7 +293,21 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const structure = { group, shade, trim, caps, stone, panels, concrete: new Parts() };
   const pitch = (w - 2 * inset) / 9;
   northDock(structure, x0, x1, z0, x + pitch, pitch);
-  shade.box(w - 1, FLOOR - STREET, d - 2, x - 0.5, STREET, z + 1);
+  // Set the flag course into the existing podium. Its top stays
+  // exactly level with both flights and the recessed vestibules.
+  shade.box(w - 1, FLOOR - STREET - 0.12, d - 2, x - 0.5, STREET, z + 1);
+  const paving = new THREE.BoxGeometry(w - 1, 0.12, d - 2);
+  const { position, normal, uv } = paving.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const across = (position.getX(i) + 0.5) / (pitch / 3);
+    const along = (position.getZ(i) + 1) / (d / 24);
+    uv.setXY(i, normal.getX(i) ? along : across, normal.getY(i) ? along : position.getY(i));
+  }
+  const arcade = new THREE.Mesh(paving, landingStone());
+  arcade.position.set(x - 0.5, FLOOR - 0.06, z + 1);
+  arcade.name = 'Chrysler Hall arcade paving';
+  arcade.receiveShadow = true;
+  group.add(arcade);
   for (const dir of [-1, 1]) {
     // Hold the backing inside the dark joint bed of the podium panels.
     shade.box(0.86, FLOOR - STREET, (d - entryWidth) / 2, x1 - 0.57, STREET, z + dir * (d + entryWidth) / 4);
@@ -323,16 +368,15 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const bearings = colonnade(structure, shadows, plan);
   hallRoof(structure, plan, shadows);
   group.add(structure.concrete.mesh(castStone(), 'Chrysler Hall piers and roof screens'));
-  const [a, b, c, e] = [x0 + inset, x1 - inset, z0 + inset, z1 - inset];
+  const sideSpan = pitch * 7;
   // Travertine at the corners and across the back frames the three glass
   // elevations. The central west bay has a ticket booth under the balcony.
   const west = x0 + setback, height = PIER_H - FLOOR;
-  const span = (e - c) * 5 / 7;
+  const span = 5 * bearings.plazaPitch;
   // Fold the stone wings forward of the recessed curtain wall. The
   // soffit and gallery hide the top and bottom joints of the returns.
-  const shoulder = setback - 1.55;
+  const shoulder = setback - 1.16;
   const endWidth = (d - 2 * shoulder - span) / 2;
-  const sideSpan = (b - a) * 7 / 9;
   const cheek = (w - 2 * shoulder - sideSpan) / 2;
   eastFront(panels, facade, shade, trim, caps, x1, x1 - shoulder, z, d - 2 * shoulder, entryWidth / 3);
   facade.run(west, FLOOR, z, -Math.PI / 2, span, height, 5, GALLERY - FLOOR, i => i === 2 ? 'counter' : 'entry');
@@ -357,8 +401,8 @@ export function buildChryslerHall(footprint, shadows, benches) {
     });
     if (side > 0) ticketOffice(structure, facade, x, pz, turn, sideSpan / 7);
   }
-  group.add(panels.mesh(travertine(), 'Travertine screens and ticket windows'));
-  foyer(group, facade, shade, x, z, w - 2 * setback, d - 2 * setback);
+  group.add(cladding(panels));
+  foyer(group, facade, shade, x, z, w - 2 * setback, d - 2 * setback, bearings.plazaPitch);
   // The steps are framed by low returns and thin bronze nosings, so the
   // individual risers remain legible when the whole flight is in sunlight.
   for (const { edge, span, top } of treads) {
@@ -387,5 +431,6 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const reflect = facade.build(group, true, bearings);
   group.add(stone.mesh(concrete(), 'Fascia, fins and steps'),
     shade.mesh(concreteDeep(), 'Podium and stage house'), trim.mesh(granite(), 'Recessed courses'), caps.mesh(coping(), 'Roof coping'));
-  return { group, box: { minX: x0, maxX: x1, minZ: z0, maxZ: z1 }, top: STAGE_TOP, groundAt, reflect, colliders };
+  const galleryView = new THREE.Vector3(west, GALLERY + 2.3, z);
+  return { group, galleryView, box: { minX: x0, maxX: x1, minZ: z0, maxZ: z1 }, top: STAGE_TOP, groundAt, reflect, colliders };
 }
