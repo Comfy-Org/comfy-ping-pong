@@ -133,6 +133,10 @@ export function norva(mass, bricks, { ring }, glass) {
   mass.block(body, { top: 13.75, tone: masonry[2], roof: roofs[0] });
   alley(mass, bricks, glass, body[0], body[1]);
   brickFace(bricks, body[2], body[3], 13.75, masonry[2]);
+  // The low Granby lobby exposes the back of the stage house above
+  // its roof light. Follow the jog in the shared wall at the mezzanine.
+  brickFace(bricks, ring[5], ring[0], 13.75, masonry[2], 10.74);
+  brickFace(bricks, ring[0], ring[1], 13.75, masonry[2], 7.53);
   const rear = [ring[1], point(0, -29), point(w, -29), ring[5], ring[0]];
   mass.block(rear, { base: 13.75, top: 15.84, tone: brick[2], roof: roofs[1] });
   around(mass, rear, (f) => {
