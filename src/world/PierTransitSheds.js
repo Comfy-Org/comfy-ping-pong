@@ -92,6 +92,10 @@ function shedRoof(batch,wall,far,m,nearCorners,section=wideSection){
     if(a===b){
       const w=wall([start[0],start[2]],[finish[0],finish[2]]),face=a<.5?1:-1;
       const bottom=Math.min(lo,hi),top=Math.max(lo,hi);
+      if(m.monitor){
+        m.monitor(w,face,bottom,top);
+        continue;
+      }
       w.panel(m.glass,0,w.length,bottom,top);
       const n=Math.round(w.length/1.15);
       for(let j=0;j<n;j++){
@@ -110,10 +114,11 @@ function shedRoof(batch,wall,far,m,nearCorners,section=wideSection){
     const corners=[start,finish,pt(far,b,hi),pt(near,b,hi)];
     if(m.roofPitch)m.roofPitch(i,...corners);
     else batch.quad(m.roof,...corners);
-    batch.quad(m.endWall ?? m.cast,pt(far,a,eave),pt(far,b,eave),pt(far,b,hi),pt(far,a,lo));
+    if(!m.bayEnd)batch.quad(m.cast,pt(far,a,eave),pt(far,b,eave),pt(far,b,hi),pt(far,a,lo));
     batch.quad(m.cast,pt(near,a,eave),pt(near,b,eave),pt(near,b,hi),pt(near,a,lo));
   }
-  far.box(m.endWall ?? m.cast,0,far.length,.052,eave,-.24,0);
+  if(m.bayEnd)return m.bayEnd(far,section);
+  far.box(m.cast,0,far.length,.052,eave,-.24,0);
   const mid=far.length/2;
   far.box(m.jamb,mid-3.0,mid+3.0,.055,5.95,0,.06);
   far.panel(m.endDoor,mid-2.89,mid+2.89,.10,5.84,.065);
@@ -189,15 +194,26 @@ function pier9Elevation(w,m,south){
   const count=Math.round(w.length/doorPitch),pitch=w.length/count;
   const screened=[0,2,3,6,7,9,11,12,15];
   for(let j=0;j<count;j++){
-    const start=j*pitch,end=(j+1)*pitch,x=(start+end)/2;
+    const start=j*pitch,end=j===count-1?w.length:(j+1)*pitch,x=(start+end)/2;
     const tall=south && (j===0 || j===7);
     const half=tall?3.16:2.32,head=tall?6.45:4.78;
     const left=x-half,right=x+half;
-    w.box(cast,start,left,.28,5.22,-.29,0);
-    w.box(cast,right,end,.28,5.22,-.29,0);
+    // Recess the joints between precast panels. Stop each joint at
+    // the ribbon sill and carry the same module above the windows.
+    const panel=(a,b,lo,hi)=>{
+      const leftJoint=a>0 && a!==right;
+      const rightJoint=b<w.length && b!==left;
+      w.box(cast,leftJoint?a+.029:a,rightJoint?b-.029:b,lo,hi,-.29,0);
+      if(leftJoint)w.panel(m.steel,a-.029,a+.029,lo,hi,-.052);
+    };
+    for(const [a,b] of [[start,left],[right,end]]){
+      const mid=(a+b)/2;
+      panel(a,mid,.28,5.22);
+      panel(mid,b,.28,5.22);
+    }
     if(!tall)w.box(cast,left,right,head,5.22,-.29,0);
-    w.box(cast,start,end,6.45,eave,-.29,0);
-    w.box(m.steel,left-.09,right+.09,head-.05,head+.10,-.3,.08);
+    panel(start,end,6.45,eave);
+    w.box(m.steel,left-.09,right+.09,head-.05,head+.10,-.30,.08);
     const glazed=south && screened.includes(j);
     w.panel(glazed?m.glass:shutter,left,right,.28,head,-.26);
     if(glazed){
@@ -208,23 +224,94 @@ function pier9Elevation(w,m,south){
       const span=(b-a)/n;
       for(let k=0;k<n;k++){
         const l=a+k*span,r=l+span;
-        w.box(cast,l,l+.22,5.22,6.45,-.29,0);
-        w.box(cast,r-.22,r,5.22,6.45,-.29,0);
-        w.panel(cast,l+.22,r-.22,6.32,6.45);
-        w.panel(m.glass,l+.22,r-.22,5.22,6.32,-.15);
-        w.panel(m.steel,l+.22,r-.22,5.75,5.8,-.025);
+        const jamb=.29;
+        w.box(cast,l,l+jamb,5.22,6.45,-.29,0);
+        w.box(cast,r-jamb,r,5.22,6.45,-.29,0);
+        w.box(cast,l+jamb,r-jamb,5.22,5.37,-.19,0);
+        w.box(cast,l+jamb,r-jamb,6.26,6.45,-.19,0);
+        w.panel((k+j)%4===0?m.shade:m.glass,l+jamb,r-jamb,5.37,6.26,-.15);
+        w.panel(m.steel,l+jamb,r-jamb,5.79,5.84,-.025);
         for(let h=1;h<4;h++){
-          const bar=l+.22+(span-.44)*h/4;
-          w.panel(m.steel,bar-.024,bar+.024,5.22,6.32,-.025);
+          const bar=l+jamb+(span-2*jamb)*h/4;
+          w.panel(m.steel,bar-.024,bar+.024,5.37,6.26,-.025);
         }
       }
-      w.box(m.cap,a,b,5.14,5.24,-.19,.08);
-      w.box(m.cap,a,b,6.29,6.38,-.19,.08);
+      w.box(m.cap,a,b,5.28,5.37,-.17,.085);
+      w.box(m.cap,a,b,6.26,6.34,-.17,.085);
     };
     if(tall){lights(start,left,2);lights(right,end,2);}
     else lights(start,end,6);
   }
   w.box(m.cap,0,w.length,eave-.20,eave+.04,-.12,.13);
+}
+
+// Pier 7 sightline (Mike Peel, 2015). Set the wire glass behind grouped
+// steel sash. The pale hood, sill and intermediate webs turn back to
+// the glazing so the reveals also read from the ends of the two slips.
+function pier9Monitor(w,m,face,lo,hi){
+  const groups=Math.round(w.length/4.5),pitch=w.length/groups;
+  const box=(mat,a,b,y,h,back,front)=>w.box(mat,a,b,y,h,
+    face>0?back:-front,face>0?front:-back);
+  for(let i=0;i<groups;i++){
+    const a=i*pitch,b=(i+1)*pitch;
+    w.panel(i%5===1?m.shade:m.glass,a,b,lo,hi);
+    box(m.cap,a,a+.16,lo,hi,-.03,.14);
+    for(let j=1;j<4;j++){
+      const x=a+.08+j*(pitch-.16)/4;
+      w.panel(m.sash,x-.032,x+.032,lo+.16,hi-.19,.06*face);
+    }
+  }
+  box(m.cap,w.length-.16,w.length,lo,hi,-.03,.14);
+  box(m.sash,0,w.length,lo+.54,lo+.60,0,.065);
+  box(m.jamb,0,w.length,lo,lo+.09,-.04,.17);
+  box(m.cap,0,w.length,lo+.09,lo+.16,-.04,.20);
+  box(m.jamb,0,w.length,hi-.19,hi-.09,-.04,.21);
+  box(m.cap,0,w.length,hi-.09,hi+.055,-.09,.36);
+}
+
+// Port district nomination §7, p. 136. Six profiled concrete piers and
+// a gabled centre. Projections and the gate recess are estimates.
+function pier9BayEnd(batch,w,m,section){
+  const L=w.length,mid=L/2;
+  const cast=m.endWall;
+  const shoulder=section[2][0]*L;
+  for(const [a,b] of [[0,shoulder],[L-shoulder,L]]){
+    w.box(cast,a,b,.28,eave,-.46,0);
+    w.box(m.cap,a,b,.28,.58,-.03,.10);
+    w.box(m.cap,a,b,5.93,6.14,-.03,.10);
+  }
+  for(const [a,b] of [[shoulder,mid-3],[mid+3,L-shoulder]]){
+    w.box(cast,a,b,.28,5.92,-.46,.13);
+    w.box(m.cap,a,b,.28,.58,.13,.24);
+  }
+  w.box(cast,shoulder,L-shoulder,5.92,eave,-.46,.13);
+  w.box(m.cap,shoulder,L-shoulder,5.92,6.14,.13,.24);
+  w.box(m.jamb,mid-3,mid+3,5.77,5.92,-.46,.16);
+  w.panel(m.endDoor,mid-3,mid+3,.28,5.77,-.42);
+  // Follow each rake with a projecting cap and a recessed shadow below.
+  for(const i of [1,3,4,6]){
+    const [a,y]=section[i-1],[b,h]=section[i];
+    const offset=i===3 || i===4 ? .13 : 0;
+    const at=(t,h,d)=>w.point(t*L,h,offset+d);
+    batch.quad(cast,at(a,eave,0),at(b,eave,0),at(b,h,0),at(a,y,0));
+    if(offset)batch.quad(m.cap,at(a,y,-offset),at(b,h,-offset),at(b,h,0),at(a,y,0));
+    const run=(mat,dy,depth,width)=>beam(batch,mat,
+      at(a,y+dy,depth),at(b,h+dy,depth),width);
+    run(m.jamb,-.18,.015,.11);
+    run(m.cap,-.035,.055,.21);
+  }
+  for(const sign of [-1,1]){
+    for(const [t,h] of [[.014,eave],[.135,7.85],section[2]]){
+      const x=mid+sign*(.5-t)*L;
+      w.box(m.cap,x-.41,x+.41,.28,h+.11,-.15,.19);
+      w.box(cast,x-.23,x+.23,.28,h+.11,.19,.33);
+      // Solid hipped crown. Close the return seen above the lower roof.
+      const peak=w.point(x,h+.48,.08);
+      const rim=[[-.41,-.15],[.41,-.15],[.41,.19],[.23,.19],[.23,.33],[-.23,.33],[-.23,.19],[-.41,.19]]
+        .map(([u,d])=>w.point(x+u,h+.11,d));
+      for(let i=0;i<rim.length;i++)batch.triangle(m.cap,rim[i],rim[(i+1)%rim.length],peak);
+    }
+  }
 }
 
 // Esri imagery shows a straight change of membrane near the outer end.
@@ -239,7 +326,7 @@ function pier9Roof(batch,m,solid){
     return mat;
   };
   const pale=finish('#afb6b4'),patch=finish('#dedfd6'),dark=finish('#444544');
-  const bank=finish('#737973');
+  const bank=finish('#929792');
   const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
   const sheet=(mat,a,b,c,d)=>{
     const width=Math.hypot(a[0]-d[0],a[2]-d[2])/8;
@@ -248,9 +335,17 @@ function pier9Roof(batch,m,solid){
     batch.surfaceUVs.get(mat).push(0,0,0,length,width,length,0,0,width,length,width,0);
   };
   m.roofPitch=(i,a,b,c,d)=>{
-    if(i===6)sheet(dark,a,b,c,d);
+    if(i===6){
+      // The pale repair only wraps the inner part of the north aisle.
+      const x=mix(a,b,.824),y=mix(d,c,.824);
+      const l=mix(x,y,.33),r=mix(b,c,.33);
+      sheet(dark,a,x,y,d);
+      sheet(pale,x,b,r,l);
+      sheet(dark,l,r,c,y);
+    }
     else{
-      const l=mix(a,b,.818),r=mix(d,c,.818);
+      const change=i===1 ? .818 : .824;
+      const l=mix(a,b,change),r=mix(d,c,change);
       sheet(i===1?pale:i===3?bank:dark,a,l,r,d);
       sheet(i===4?pale:patch,l,b,c,r);
     }
@@ -294,11 +389,15 @@ function pier9Shoulder(w,m,top){
 export function buildPier9Shed(batch,wall,solid){
   const m=shedMaterials(solid);
   const ring=pier9Ring.map(xy),edge=(a,b)=>wall(ring[a],ring[b]);
-  m.cast.color.set('#e1d1ba');
+  m.cast.color.set('#ece0cd');
   m.cast.emissive.set('#b39f88');
   m.glass.color.set('#303d40');
   m.glass.emissiveIntensity=.19;
-  m.monitorFrame=m.cap;
+  m.shade=m.glass.clone();
+  m.shade.color.set('#49606a');
+  m.sash=solid('#acaaa0');
+  m.monitor=(w,face,lo,hi)=>pier9Monitor(w,m,face,lo,hi);
+  m.bayEnd=(w,section)=>pier9BayEnd(batch,w,m,section);
   m.cap.emissive.set('#8e897b');
   m.cap.emissiveIntensity=.32;
   m.roof=solid('#cbd9ec');
@@ -339,20 +438,36 @@ export function buildPier9Shed(batch,wall,solid){
   const back=wall(xy([-454.34,17.84]),xy([-405.67,16.79]));
   back.box(m.cast,0,back.length,.04,8.61,-.15,.01);
 
-  const panels=solid('#29393e',.37);
-  panels.metalness=.22;
-  // Dark rectangular banks follow the south pitch with a break near the end.
+  // Two banks occupy the sunward pitch. Approximate the Port's 6,622
+  // square foot solar licence with two 1.56 m rows following the taper.
+  // The gap and the offshore setback come from the Esri roof plan.
+  const panels=solid('#203545',.29);
+  panels.metalness=.32;
   const start=wall(...near.map(xy));
-  const roofPoint=(t,d)=>{
-    const y=9.30+.49*(t-.345)/.155+.075;
-    const a=start.point(t*start.length,y,0),b=far.point(t*far.length,y,0);
-    return a.map((v,i)=>v+(b[i]-v)*d/243);
+  const roofPoint=(s,d,lift)=>{
+    const t=d/243;
+    const u=.5-s/(start.length+(far.length-start.length)*t);
+    const y=9.79-.49*(.5-u)/.155+lift;
+    const a=start.point(u*start.length,y,0),b=far.point(u*far.length,y,0);
+    return a.map((v,i)=>v+(b[i]-v)*t);
   };
   for(const [lo,hi] of [[26,212],[217,228]]){
-    for(let d=lo;d<hi;d+=1.9){
-      const stop=Math.min(d+1.81,hi);
-      for(const t of [.364,.417])
-        batch.quad(panels,roofPoint(t,d),roofPoint(t,stop),roofPoint(t+.05,stop),roofPoint(t+.05,d));
+    const count=Math.round((hi-lo)/1.1);
+    const span=(hi-lo)/count;
+    for(const s of [1.21,2.85]){
+      const p=(u,d)=>roofPoint(u,d,.078);
+      // Continuous backing joins the panels to the two exposed fasciae.
+      const l=s+1.56;
+      batch.quad(m.steel,p(s,lo),p(l,lo),p(l,hi),p(s,hi));
+      for(const d of [lo,hi])batch.quad(m.steel,p(s,d),p(l,d),
+        roofPoint(l,d,0),roofPoint(s,d,0));
+      for(const u of [s,l])batch.quad(m.jamb,p(u,lo),p(u,hi),
+        roofPoint(u,hi,0),roofPoint(u,lo,0));
+      for(let j=0;j<count;j++){
+        const a=lo+j*span+.025,b=lo+(j+1)*span-.025;
+        batch.quad(panels,roofPoint(s+.025,a,.104),roofPoint(l-.025,a,.104),
+          roofPoint(l-.025,b,.104),roofPoint(s+.025,b,.104));
+      }
     }
   }
   const mid=far.length/2;

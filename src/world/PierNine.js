@@ -153,24 +153,28 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
       side.panel(edge,0,side.length,-.09,.085);
     }
   }
-  // Roll the curb down both flares instead of stopping the full-height
-  // curb at a triangular face. Keep the walk surface on the surveyed line.
-  const curbSection=(u,h)=>{
-    const point=(d,y)=>{
-      const [x,z]=xy(at(u,-d));
-      return [x,y,z];
-    };
-    const t=(h+.085)/.139;
-    return [point(0,h),point(.106,h-.008*t),point(.14,h-.04*t),point(.14,-.089)];
-  };
-  for(const side of [-1,1]){
-    const shoulder=center+side*(half+flare);
-    const profiles=[curbSection(center+side*half,-.085),curbSection(shoulder,.054),
-      curbSection(side>0?-374:end,.054)];
-    for(let i=1;i<profiles.length;i++){
-      const a=profiles[i-1],b=profiles[i];
-      for(let j=0;j<3;j++)batch.quad(j===2?joint:edge,a[j],b[j],b[j+1],a[j+1]);
-    }
+  // Join the Pier 15 and Broadway sections with one continuous pour.
+  // Match the ramp toe exactly, then widen the pan through the driveway.
+  // Widths and crossfall between the surveyed curb lines are estimates.
+  const section=(u,profile)=>profile.map(([d,h])=>{
+    const [x,z]=xy(at(u,-d));
+    return [x,h,z];
+  });
+  const approach=(u,t)=>section(u,[[0,-.085+.139*t],[.106,-.085+.131*t],
+    [.14,-.085+.099*t],[.15,-.085+.01*t],[.19,-.085+.009*t],
+    [.68-.15*t,-.077],[.72-.15*t,-.089]]);
+  const north=section(end,[[0,.058],[.065,.058],[.104,.036],[.115,-.053],
+    [.155,-.079],[.53,-.087],[.57,-.084]]);
+  const south=section(-374,[[0,.057],[.05,.062],[.086,.038],[.11,-.076],
+    [.15,-.076],[.56,-.076],[.59,-.09]]);
+  const profiles=[north,approach(end+5,1),approach(corners[1][0],1),
+    approach(cut[1],0),approach(cut[0],0),approach(corners[0][0],1),
+    approach(-389,1),south];
+  const finishes=[edge,edge,joint,joint,ramp,joint];
+  for(let i=1;i<profiles.length;i++){
+    const a=profiles[i-1],b=profiles[i];
+    for(let j=0;j<finishes.length;j++)
+      batch.quad(finishes[j],a[j],b[j],b[j+1],a[j+1]);
   }
   // Tie the two saw cuts at the ramp head into the full-width slabs.
   // End the transverse joints on the slight skew of the facade.
@@ -196,10 +200,6 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
   green.color.set('#97e6c2').multiplyScalar(1.55);
   green.emissive.set('#244538');
   const lane=(mat,a,b,d,width,h)=>strip(mat,at(a,-d),at(b,-d),width,h);
-  // Meet the Pier 15 section at the northern seam, including the lane
-  // edges. Carry the concrete drain through the drive below the ramp toe.
-  lane(ramp,end,-389,.27,.52,-.087);
-  lane(joint,end,-389,.55,.04,-.084);
   lane(green,end,-401,2.86,1.52,-.074);
   for(const d of [2.06,3.66]){
     lane(paint,end,-401,d,.08,-.068);
