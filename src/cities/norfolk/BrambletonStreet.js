@@ -530,7 +530,7 @@ function buteCourt(roads, { grass, brick, walks }, kerbs, asphalt, mass) {
 // The Monticello walk and the podium diverge below the south forks.
 // Follow both edges, breaking the low verge at each paved connection.
 // The long street side has a narrow, flush border of sawn stone.
-function arenaVerge({ grass, walks }, kerbs, mass) {
+function arenaVerge({ grass, walks }, kerbs, mass, north, south) {
   const shade = planting().color, leaf = hedge().color;
   for (const [a, b, outerA, outerB, wallA, wallB] of [
     [-78.2, -67.4, -89.67, -89.83, -84.46, -84.6],
@@ -544,8 +544,17 @@ function arenaVerge({ grass, walks }, kerbs, mass) {
       const wall = wallA + (wallB - wallA) * t;
       return [outer + across * (wall - outer), z];
     };
-    const outline = [at(a + 1.24, 0), at(a, 0.22), at(a, 0.92), at(a + 0.52, 1),
-      at(b - 0.52, 1), at(b, 0.92), at(b, 0.22), at(b - 1.24, 0)];
+    // Turn the turf back towards the podium around each landing.
+    // Measure across the tapered verge so the two edges stay parallel
+    // to the walk and to the splay of the south wall respectively.
+    const end = (station, sign) => {
+      const turn = Array.from({ length: 9 }, (_, i) => {
+        const t = i * Math.PI / 16;
+        return at(station + sign * 2.28 * (1 - Math.sin(t)), 0.39 * (1 - Math.cos(t)));
+      });
+      return [...turn, at(station, 0.88), at(station + sign * 0.62, 1)];
+    };
+    const outline = [...end(a, 1), ...end(b, -1).reverse()];
     grass.shape(outline);
     kerbs.ribbon([...outline, outline[0]], 0.26, false);
     // Low masses of planting at the foot of the wall. Leave the
@@ -564,14 +573,22 @@ function arenaVerge({ grass, walks }, kerbs, mass) {
       mass.loft(loop(0.81), loop(0.4), h * 0.81, h, leaf, { cap: true });
     }
   }
+  // The bands between beds open into sawn aprons off the through
+  // walk. Keep a brick margin against each of the curved returns.
+  for (const [x, z, wall] of [[-92, -66, -84.32], [-92.4, -39.4, -84.74], [-92, -20, -84.48]]) {
+    const throat = x + 2.62;
+    walks.shape([[x, z - 1.87], [x + 1.16, z - 1.87], [throat, z - 0.94],
+      [wall, z - 0.94], [wall, z + 0.94], [throat, z + 0.94], [x + 1.16, z + 1.87], [x, z + 1.87]]);
+  }
   // Fan the concrete landing out to the two stair cheeks.
-  walks.shape([[-91.92, -86.12], [-89.98, -86.37], [-83.93, -85.2],
-    [-84.02, -79.81], [-89.38, -80.27], [-91.97, -80.09]]);
+  walks.shape([north, [-93.12, north[1]], [-91.92, -86.12], [-89.98, -86.37], [-83.93, -85.2],
+    [-84.02, -79.81], [-89.38, -80.27], [-91.97, -80.09], [-93.12, south[1]], south]);
 }
 
 function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
   const { brick, walks, grass } = avenues;
-  arenaVerge(avenues, kerbs, mass);
+  const north = [-95.17, -85.22], south = [-95.17, -81.04];
+  arenaVerge(avenues, kerbs, mass, north, south);
   const street = roads.find(r => r.id === 1379124914);
   const west = [], east = [];
   for (let i = 1; i < street.pts.length; i++) {
@@ -587,7 +604,7 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
   asphalt.shape([...east, ...west.slice().reverse()]);
   // The west edge opens out into Bute. Keep the entire Brambleton
   // crosswalk and the landing of the north stairs flush.
-  const rim = [[-95.18, -90.6], [-95.14, -49.93], [-95.14, -20.39], ...east];
+  const rim = [[-95.18, -90.6], north, south, [-95.14, -49.93], [-95.14, -20.39], ...east];
   // Follow the same taper along the courthouse. Terminate at the
   // tangent to the Bute return and below the Brambleton crossing.
   const court = [[-112.74, -88.7], [-112.7, -49.93], [-112.69, -20.39],
@@ -613,9 +630,18 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
   kerbs.ribbon(rim, 0.88, false);
   for (let i = 1; i < rim.length; i++) {
     const a = rim[i - 1], b = rim[i];
-    const edge = (p, d) => [p[0] + d, p[1]];
-    const strip = (l, r) => [edge(a, l), edge(a, r), edge(b, r), edge(b, l)];
-    mass.loft(strip(0, 0.32), strip(0.026, 0.29), 0, 0.104, FRONTAGE.cornice, { cap: true });
+    // A shallow gutter runs between the edge stripe and the curb.
+    // Slope the curb down on both sides of the broad stair apron.
+    const strip = (l, r, start = 0, end = 0) => [
+      [a[0] + l, a[1] + start], [a[0] + r, a[1] + start],
+      [b[0] + r, b[1] - end], [b[0] + l, b[1] - end],
+    ];
+    if (a === north) continue;
+    if (a[1] < east[0][1]) {
+      mass.loft(strip(-0.21, 0), strip(-0.21, 0), 0, 0.012, FRONTAGE.roofs[1], { cap: true });
+    }
+    const top = strip(0.026, 0.29, a === south ? 1.45 : 0, b === north ? 1.45 : 0);
+    mass.loft(strip(0, 0.32), top, 0, 0.104, FRONTAGE.cornice, { cap: true });
   }
   const corner = [-95.18, -98.26];
   for (const [layer, lip] of [[kerbs, 0.36], [asphalt, 0]]) {
@@ -646,10 +672,7 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
   brick.shape([...rim, [-88.2, 45.44], [-89.2, 30], [-90.1, 6], [-91.4, -39], [-90.45, -90.6]]);
   brick.shape([[-90.4, -89], [-83.55, -89], [-83.55, -82.5], [-84.1, -39.4],
     [-84.1, -28.6], [-83.8, -20], [-82.95, -12.3], [-76.2, 16.4], [-90.9, 16.4], [-92.45, -39]]);
-  for (const [x, z, end] of [[-91.7, -83.13, -84], [-92, -66, -84],
-    [-92.4, -39.4, -84], [-92, -20, -83.6], [-91.3, 5.5, -78.8]]) {
-    walks.ribbon([[x, z], [end, z]], z < -80 ? 5.05 : 0.52, false);
-  }
+  walks.ribbon([[-91.3, 5.5], [-78.8, 5.5]], 0.52, false);
 }
 
 // Round the mouths of Voss, the former press drive, Magazine Lane,

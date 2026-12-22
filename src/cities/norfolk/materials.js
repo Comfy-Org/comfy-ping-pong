@@ -519,6 +519,8 @@ function foliage(map) {
 
 let canopy, streetLeaves;
 export const leaf = () => foliage(canopy ??= leafSprays(520));
+// Dense low planting below the gallery uses the same leaf clusters on solid crowns.
+export const galleryShrubs = () => standard({ map: canopy ??= leafSprays(520), roughness: 1 });
 // More sky between the leaves on Brambleton's overlapping branch tips.
 export const avenueLeaf = () => foliage(streetLeaves ??= leafSprays(305));
 
@@ -640,9 +642,18 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         float blur = clamp(fwidth(edge), 0.04, 0.32);
         float mask = 1.0 - smoothstep(-blur, blur, edge);
         mask *= smoothstep(0.0, 0.12, hit.y) * step(hit.y, cone.y) * step(0.0, det);
-        vec3 underside = vec3(0.036, 0.035, 0.039) * (0.76 - 0.45 * h);
+        // Smoked plate transmits the foyer head-on. At shallow angles
+        // it picks up more sky. Suppress the false second horizon from
+        // the centre probe in the shadow beneath the gallery slab.
+        float grazing = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
+        float sky = smoothstep(-0.08, 0.29, ray.y);
+        float gallery = smoothstep(3.4, 4.0, origin.y);
+        float mirror = mix(0.29, 0.75, sky) + 0.36 * grazing;
+        outgoingLight *= vec3(0.47, 0.88, 1.0) * mirror;
+        diffuseColor.a = mix(0.56, 0.79, gallery) + 0.19 * grazing;
+        vec3 underside = vec3(0.009, 0.017, 0.023) * (0.76 - 0.45 * h);
         underside *= 1.0 + 2.5 * smoothstep(-0.24, 0.0, edge);
-        outgoingLight = mix(outgoingLight, underside, 0.85 * mask);
+        outgoingLight = mix(outgoingLight, underside, 0.94 * mask);
         // The projecting soffit blocks the sky in the heads of the panes.
         float ceiling = (cone.y - origin.y) / max(ray.y, 0.001);
         float eave = length(origin.xz + ray.xz * ceiling);

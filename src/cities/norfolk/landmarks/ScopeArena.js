@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { castStone, concreteDeep, granite, coping, planting, ribbed } from '../materials.js';
+import { castStone, concreteDeep, granite, coping, galleryShrubs, ribbed } from '../materials.js';
 import { strips } from '../plan.js';
 import { Parts } from './parts.js';
 import { buttress, padStone, rimPanel } from './ArenaStone.js';
@@ -24,6 +24,52 @@ function circle(ring) {
   let r = 0;
   for (const p of ring) r += Math.hypot(p[0] - x, p[1] - z);
   return { x, z, r: r / ring.length };
+}
+
+// Bow the south beds to follow the glass. The ends draw in under the
+// forks so the whole section fits inside the old rectangular seat wall.
+function galleryBed({ trim, beds, edges, leaves }, x, z, turn, radius, length) {
+  const half = length / 2;
+  const bow = u => 0.16 - u * u / (2 * radius);
+  const taper = u => 1 - 0.46 * Math.max(0, (Math.abs(u) - half + 1.72) / 1.72) ** 2;
+  // Sweep the base, fluted wall and recessed planting independently.
+  // Keep the coping open in the middle, with solid end stones.
+  function slab(batch, start, end, inner, outer, y, h, segments) {
+    const piece = new THREE.BoxGeometry(1, h, 1, segments);
+    const p = piece.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = start + (end - start) * (p.getX(i) + 0.5);
+      const v = inner + (outer - inner) * (p.getZ(i) + 0.5);
+      p.setXYZ(i, u, p.getY(i), bow(u) + v * taper(u));
+      if (batch === beds && Math.abs(piece.attributes.normal.getX(i)) > 0.5) {
+        piece.attributes.uv.setX(i, piece.attributes.uv.getX(i) * 0.13);
+      }
+    }
+    piece.computeVertexNormals();
+    batch.add(piece, x, y + h / 2, z, turn);
+  }
+  slab(trim, -half + 0.1, half - 0.1, -1.35, 1.35, 0, 0.11, 32);
+  slab(beds, -half, half, -1.42, 1.42, 0.11, 0.34, 32);
+  slab(trim, -half, half, -1.38, 1.38, 0.45, 0.055, 32);
+  slab(leaves, -half + 0.57, half - 0.57, -1.1, 1.1, 0.505, 0.032, 32);
+  for (const side of [-1, 1]) {
+    const end = side * (half - 0.26);
+    slab(edges, end - 0.32, end + 0.32, -1.53, 1.53, 0.505, 0.13, 4);
+    const pitch = (length - 1.16) / 8;
+    for (let j = 0; j < 8; j++) {
+      const u = -half + 0.58 + j * pitch;
+      slab(edges, u + 0.009, u + pitch - 0.009, side * 1.27 - 0.26, side * 1.27 + 0.26, 0.505, 0.13, 4);
+    }
+    // Two offset rows of low clipped crowns leave the trunks exposed.
+    for (let j = 0; j < 11; j++) {
+      const u = j - 5 + side * 0.12;
+      const v = bow(u) + side * 0.4 * taper(u);
+      const h = 0.31 + 0.09 * Math.cos(j * 2.2 + side + turn);
+      const shrub = new THREE.IcosahedronGeometry(1, 1).rotateY(j * 1.7)
+        .scale(0.69, h, 0.62 * taper(u)).translate(u, 0.58, v);
+      leaves.add(shrub, x, 0, z, turn);
+    }
+  }
 }
 
 /**
@@ -83,20 +129,7 @@ export function buildScopeArena(footprint, shadows) {
       const [gx, , gz] = around(r, a);
       const point = (u, v) => [gx + u * Math.cos(radial) + v * Math.sin(radial), gz - u * Math.sin(radial) + v * Math.cos(radial)];
       const length = width - 1.25;
-      // The gallery seat walls carry the same stepped shadow line as
-      // the eaves. Individual capstones stay inside the original lip.
-      trim.box(length - 0.14, 0.08, 3.03, gx, 0, gz, radial);
-      beds.box(length, 0.31, 3.2, gx, 0.08, gz, radial);
-      trim.box(length - 0.05, 0.16, 3.12, gx, 0.39, gz, radial);
-      const pitch = (length + 0.2) / 8;
-      for (let j = 0; j < 8; j++) {
-        const [px, pz] = point((j - 3.5) * pitch, 0);
-        edges.pier(px, pz, radial, [
-          [0.43, pitch - 0.1, 3.28], [0.48, pitch - 0.025, 3.4],
-          [0.56, pitch - 0.025, 3.4], [0.59, pitch - 0.066, 3.36],
-        ]);
-      }
-      leaves.box(length - 0.5, 0.27, 2.7, gx, 0.59, gz, radial);
+      galleryBed({ trim, beds, edges, leaves }, gx, gz, radial, r, length);
       shadows.pad(gx, 0, gz, length, 3.2, radial);
       const ends = length / 2;
       colliders.push(...strips([point(-ends, -1.6), point(ends, -1.6), point(ends, 1.6), point(-ends, 1.6)], { name: 'planter', step: 0.64 }));
@@ -129,7 +162,7 @@ export function buildScopeArena(footprint, shadows) {
   }
 
   const { mesh, top } = arenaDome(cx, cz, shellR, RIM_Y, { sweep, trim, edges });
-  group.add(beds.mesh(ribbed(), 'Gallery planting walls'), leaves.mesh(planting(), 'Gallery gardens'),
+  group.add(beds.mesh(ribbed(), 'Gallery planting walls'), leaves.mesh(galleryShrubs(), 'Gallery gardens'),
     mesh, edges.mesh(coping(), 'Rim and gallery coping'),
     solid.mesh(castStone(), 'Scope Arena structure'), shade.mesh(concreteDeep(), 'Bearing pads and soffit'),
     trim.mesh(granite(), 'Reveals and lantern'));
