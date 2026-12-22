@@ -260,14 +260,38 @@ const brambletonPlates = [
   [93.18, -173.49, 0.25], [99.88, -143.37, 0.14],
 ];
 
-function tactilePlate() {
-  const stud = new THREE.ConeGeometry(0.022, 0.008, 7, 1, true);
+// The plates at Saint Pauls have rolled edges, inset fasteners and
+// truncated domes. All three castings fit the existing bronze seat.
+function tactilePlate(framed = false) {
+  const studs = framed ? new THREE.CylinderGeometry(0.011, 0.021, 0.008, 6, 1, true)
+    : new THREE.ConeGeometry(0.022, 0.008, 7, 1, true);
+  const profile = [[studs, framed ? FRONTAGE.masonry[1] : FRONTAGE.masonry[3]]];
+  if (framed) {
+    // Close only the exposed top with four triangles.
+    const cap = new THREE.CircleGeometry(0.011, 6, Math.PI / 2).rotateX(-Math.PI / 2);
+    cap.setIndex([1, 2, 3, 1, 3, 4, 1, 4, 5, 1, 5, 6]);
+    profile.push([cap.translate(0, 0.004, 0), FRONTAGE.masonry[3]]);
+  }
   const parts = [[box(2.04, 0.009, 0.62, 0, 0.0045, 0), FRONTAGE.bronze]];
   for (let i = -1; i <= 1; i++) {
-    parts.push([top(0.667, 0.602, 0.011).translate(i * 0.677, 0, 0), FRONTAGE.awnings[3]]);
+    const centre = i * 0.677;
+    parts.push([top(0.667, 0.602, 0.011).translate(centre, 0, 0), FRONTAGE.awnings[3]]);
+    if (framed) {
+      for (const s of [-1, 1]) {
+        parts.push([box(0.644, 0.005, 0.012, centre, 0.012, s * 0.287), FRONTAGE.masonry[1]]);
+        parts.push([box(0.012, 0.005, 0.557, centre + s * 0.319, 0.012, 0), FRONTAGE.masonry[1]]);
+        for (const k of [-1, 1]) {
+          const x = centre + s * 0.289, z = k * 0.251;
+          parts.push([new THREE.CylinderGeometry(0.025, 0.028, 0.004, 10).translate(x, 0.012, z), FRONTAGE.bronze]);
+          parts.push([new THREE.CylinderGeometry(0.016, 0.018, 0.004, 6).translate(x, 0.016, z), silver]);
+        }
+      }
+    }
     for (let j = -4; j <= 4; j++) for (let k = 0; k < 8; k++) {
-      const x = i * 0.677 + j * 0.071;
-      parts.push([stud.clone().translate(x, 0.015, (k - 3.5) * 0.071), FRONTAGE.masonry[3]]);
+      if (framed && Math.abs(j) === 4 && (k === 0 || k === 7)) continue;
+      for (const [piece, tint] of profile) {
+        parts.push([piece.clone().translate(centre + j * 0.071, 0.015, (k - 3.5) * 0.071), tint]);
+      }
     }
   }
   return casting(parts);
@@ -292,7 +316,6 @@ export function buildSidewalkDetails({ runs, wells, narrow }, crossings, shadows
   group.name = 'Brambleton and Saint Pauls sidewalks';
   group.position.y = STREET;
   const stones = [], valves = [], drains = [...crossings.drains];
-  const landings = [...brambletonPlates, ...crossings.plates];
   for (const { at, side, half, turn, kerbs, length } of runs) {
     const bays = bayCount(length), pitch = length / bays;
     // Keep covers off driveway cuts, detectable plates and cross bands.
@@ -325,7 +348,13 @@ export function buildSidewalkDetails({ runs, wells, narrow }, crossings, shadows
     shadows.patch(x, STREET, z, turn, [[sill(1.34, 0.45, 0.12), 0], [sill(1.38, 0.49, 0.13), 0.38],
       [sill(1.42, 0.53, 0.15), 0.13], [sill(1.51, 0.62, 0.2), 0]], 0.001);
   }
-  for (const [x, z, turn] of crossings.plates) shadows.pad(x, STREET, z, 2.04, 0.62, turn, 0.07, 0.14);
+  // Fade outwards from the rebate below the metal. A pad floating
+  // above the plate would shade the tops of all the raised domes.
+  for (const [x, z, turn] of crossings.plates) {
+    shadows.patch(x, STREET, z, turn, [[sill(1.02, 0.31, 0.007), 0],
+      [sill(1.055, 0.345, 0.015), 0.52], [sill(1.086, 0.376, 0.029), 0.15],
+      [sill(1.146, 0.436, 0.063), 0]], 0.001);
+  }
   // Seat the grate on the pavement without tinting the exposed
   // spokes. A shorter gradient grounds the trunk inside the guard.
   for (const [sites, radius] of [[wells, 0.73], [narrow, 0.39]]) {
@@ -344,7 +373,8 @@ export function buildSidewalkDetails({ runs, wells, narrow }, crossings, shadows
     [drains, inlet(), walkMetal(), 'Gutter grates'],
     [wells, guard(0.73), walkMetal(), 'Tree grates and guards'],
     [narrow, guard(0.39), walkMetal(), 'Compact tree guards'],
-    [landings, tactilePlate(), walkMetal(), 'Tactile crossing plates'],
+    [brambletonPlates, tactilePlate(), walkMetal(), 'Tactile crossing plates'],
+    [crossings.plates, tactilePlate(true), walkMetal(), 'Saint Pauls warning panels'],
   ]) {
     const mesh = new THREE.InstancedMesh(geometry, material, sites.length);
     sites.forEach(([x, z, turn, width = 1], i) => {

@@ -30,13 +30,40 @@ const masts = [
 
 export const nearSignal = (x, z) => masts.some(([px, pz]) => Math.hypot(px - x, pz - z) < 4.5);
 
-// One casting per mast, facing local +Z. Only the button projects below
-// head height and it stays inside the existing 28 cm post footprint.
+// One casting per pedestrian mast, facing local +Z. The fluted
+// socket and push button both stay inside the 28 cm post footprint.
 function pedestrianHead() {
   const { slate, silver, tires, shop } = FRONTAGE;
   const pieces = [];
   function box(w, h, d, x, y, z, tint) {
     pieces.push([new THREE.BoxGeometry(w, h, d).translate(x, y, z), tint]);
+  }
+  const collar = (section, tint) => pieces.push([
+    new THREE.LatheGeometry(section.map(([r, y]) => new THREE.Vector2(r, y)), 24), tint,
+  ]);
+  collar([[0.269, 0], [0.269, 0.056], [0.238, 0.088], [0.226, 0.131],
+    [0.202, 0.568], [0.227, 0.603], [0.227, 0.651], [0.185, 0.708], [0.16, 0.708]], slate);
+  collar([[0.239, 0.084], [0.24, 0.097], [0.227, 0.117]], silver);
+  collar([[0.23, 0.617], [0.23, 0.633]], silver);
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6;
+    pieces.push([new THREE.BoxGeometry(0.029, 0.436, 0.021)
+      .rotateX(-0.055).translate(0, 0.35, 0.217).rotateY(a), FRONTAGE.windows[2]]);
+  }
+  // Stainless bands fix the call box to the shaft. The two tapered
+  // rings leave a dark reveal around the brushed face of the button.
+  for (const y of [0.937, 1.145]) collar([[0.19, y], [0.19, y + 0.033], [0.17, y + 0.035]], silver);
+  box(0.201, 0.305, 0.086, 0, 1.05, 0.172, slate);
+  box(0.187, 0.29, 0.019, 0, 1.05, 0.221, shop);
+  const disc = (x, y, z, r, face, depth, tint) => pieces.push([
+    new THREE.CylinderGeometry(face, r, depth, 20).rotateX(Math.PI / 2).translate(x, y, z), tint,
+  ]);
+  disc(0, 1.05, 0.235, 0.084, 0.075, 0.018, tires);
+  disc(0, 1.05, 0.247, 0.075, 0.069, 0.012, silver);
+  disc(0, 1.05, 0.254, 0.065, 0.064, 0.007, tires);
+  disc(0, 1.05, 0.262, 0.054, 0.048, 0.015, silver);
+  for (const side of [-1, 1]) {
+    for (const y of [0.932, 1.168]) disc(side * 0.066, y, 0.232, 0.01, 0.008, 0.006, slate);
   }
   for (const y of [2.48, 2.94]) {
     pieces.push([new THREE.CylinderGeometry(0.19, 0.19, 0.06, 12).translate(0, y, 0), silver]);
@@ -47,9 +74,11 @@ function pedestrianHead() {
   box(0.49, 0.52, 0.022, 0, 2.71, 0.53, tires);
   box(0.54, 0.025, 0.19, 0, 2.98, 0.595, slate);
   for (const s of [-1, 1]) box(0.022, 0.53, 0.13, s * 0.253, 2.705, 0.575, slate);
-  box(0.172, 0.255, 0.09, 0, 1.04, 0.185, shop);
-  for (const [r, z, tint] of [[0.071, 0.235, tires], [0.052, 0.255, silver]]) {
-    pieces.push([new THREE.CylinderGeometry(r, r, 0.024, 16).rotateX(Math.PI / 2).translate(0, 1.04, z), tint]);
+  // Rolled visor edge and paired hinges, clear of the lit symbol.
+  box(0.56, 0.033, 0.025, 0, 2.979, 0.692, silver);
+  for (const y of [2.53, 2.89]) {
+    box(0.043, 0.087, 0.057, -0.274, y, 0.495, silver);
+    disc(0.233, y, 0.546, 0.012, 0.009, 0.011, silver);
   }
   return casting(pieces);
 }
@@ -86,7 +115,8 @@ export function buildSignals(shadows) {
       const px = x + 0.548 * Math.sin(angle), pz = z + 0.548 * Math.cos(angle);
       (lit ? walk : stop).add(symbol(lit), px, 2.71, pz, angle);
       if (lit) walk.add(new THREE.CircleGeometry(0.044, 12), px, 2.866, pz, angle);
-      shadows.disc(x, STREET, z, 0.35, 0.38, 0.71, 16);
+      shadows.disc(x, STREET, z, 0.265, 0.069, 0.79, 24, 0.003);
+      shadows.disc(x, STREET, z, 0.245, 0.33, 0.36, 20, 0.002);
     }
     const yaw = degrees * Math.PI / 180;
     const at = (t, y, offset = 0) => [
@@ -94,7 +124,7 @@ export function buildSignals(shadows) {
     ];
     const span = lanes * 3.45 + 1.25;
     steel.add(new THREE.CylinderGeometry(0.11, 0.19, 7.4, 8), x, 3.7, z);
-    steel.add(new THREE.CylinderGeometry(0.23, 0.35, 0.68, 8), x, 0.34, z);
+    if (!target) steel.add(new THREE.CylinderGeometry(0.23, 0.35, 0.68, 8), x, 0.34, z);
     steel.add(new THREE.CylinderGeometry(0.07, 0.14, span, 8).rotateZ(Math.PI / 2), ...at(span / 2, 6.75), yaw);
     colliders.push({ name: 'post', minX: x - 0.28, maxX: x + 0.28, minZ: z - 0.28, maxZ: z + 0.28 });
     for (let i = 0; i < lanes; i++) {

@@ -33,6 +33,12 @@ function joinRamps(a, b) {
 export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shadows) {
   const plates = [], drains = [], aprons = [];
   const ramps = new Map();
+  // Follow the cut faces all the way around the stone, including
+  // the angled ends. Keep the shade below even the flush caps.
+  function stoneShade(outline, fade, strength) {
+    shadows.patch(0, STREET, 0, 0, [[outline(0.003), strength],
+      [outline(-fade * 0.27), strength * 0.36], [outline(-fade), 0]], 0.001);
+  }
   for (const { id, pts, width } of paths) {
     const cuts = saintPaulsCuts.get(id);
     if (!cuts) continue;
@@ -76,14 +82,21 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
     // the refuge where the two thresholds face away from one another.
     function landing(t, sign, inside = 0) {
       const inset = (d, side) => at(t - sign * d, side);
-      const frame = (a, b, half) => {
-        const loop = [inset(a, -half), inset(b, -half), inset(b, half), inset(a, half)];
+      const frame = (a, b, half, centre = 0) => {
+        const l = centre - half, r = centre + half;
+        const loop = [inset(a, l), inset(b, l), inset(b, r), inset(a, r)];
         return sign > 0 ? loop.reverse() : loop;
       };
       plates.push([...inset(0.44, 0), turn]);
       mass.block(frame(0.093, 0.787, 1.059), { holes: [frame(0.13, 0.75, 1.02).reverse()],
         top: 0.008, tone: FRONTAGE.bronze, roof: FRONTAGE.recess, edges: false });
-      mass.block(frame(0, 0.092, 1.06), { top: 0.007, tone: FRONTAGE.cornice, roof: FRONTAGE.lintel, edges: false });
+      // Carry the two panel joints through the granite sill.
+      mass.block(frame(0, 0.092, 1.06), { top: 0.003, tone: FRONTAGE.recess, roof: FRONTAGE.recess, edges: false });
+      for (const i of [-1, 0, 1]) {
+        const half = i === 0 ? 0.334 : 0.356;
+        const sill = d => frame(d, 0.092 - d, half - d, i * 0.699);
+        mass.loft(sill(0), sill(0.005), 0.003, 0.007, FRONTAGE.lintel, { cap: true });
+      }
 
       // Splay the two end stones back into the brick borders. Where
       // the cross street walk meets the sill at Bute, Freemason and
@@ -97,10 +110,12 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
             [0.025 + d, 1.475 - d]].map(([along, across]) => inset(along, s * across));
           return sign === s ? loop.reverse() : loop;
         };
-        mass.loft(cheek(0), cheek(flush ? 0.012 : 0.036), 0, flush ? 0.007 : 0.048,
-          FRONTAGE.cornice, { cap: true });
-        const [px, pz] = inset(0.44, s * 1.325);
-        shadows.pad(px, STREET, pz, 0.53, 0.78, turn, flush ? 0.053 : 0.14, flush ? 0.16 : 0.49);
+        const shoulder = flush ? 0.004 : 0.031;
+        const arris = cheek(flush ? 0.004 : 0.036);
+        mass.loft(cheek(0), arris, 0, shoulder, FRONTAGE.cornice);
+        mass.loft(arris, cheek(flush ? 0.012 : 0.05), shoulder, flush ? 0.007 : 0.048,
+          FRONTAGE.precast, { cap: true });
+        stoneShade(cheek, flush ? 0.035 : 0.092, flush ? 0.32 : 0.62);
       }
     }
 
@@ -113,8 +128,6 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
       const n = Math.round((end - start) / 1.12), step = (end - start) / n;
       for (const s of [-1, 1]) {
         const edge = width / 2 + 0.24;
-        const [px, pz] = at((a + b) / 2, s * edge);
-        shadows.pad(px, STREET, pz, 0.39, end - start, turn, 0.32, 0.62);
         for (let j = 0; j < n; j++) {
           const l = start + step * j + 0.009, r = l + step - 0.018;
           const block = d => {
@@ -127,6 +140,7 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
           };
           mass.loft(block(0), block(0.006), 0, 0.081, FRONTAGE.cornice);
           mass.loft(block(0.006), block(0.031), 0.081, 0.106, FRONTAGE.lintel, { cap: true });
+          stoneShade(block, 0.145, 0.68);
         }
       }
     }
@@ -161,7 +175,13 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
     const side = wood ? 1 : -1;
     const a = wood ? far : start, b = wood ? end : near;
     bars.ribbon(span(a + 0.88, b - 0.88, side * 3.35), 0.38, false);
-    drains.push([...at(wood ? end - 0.42 : start + 0.42, side * 2.38), turn]);
+    // A shallow concrete rebate outside the ladder, clear of the stop bar.
+    const station = wood ? end - 0.42 : start + 0.42, offset = side * 2.38;
+    drains.push([...at(station, offset), turn]);
+    const bed = (d, w) => [at(station - d, offset - w), at(station + d, offset - w),
+      at(station + d, offset + w), at(station - d, offset + w)];
+    mass.block(bed(0.293, 0.53), { holes: [bed(0.216, 0.453).reverse()],
+      top: 0.008, tone: FRONTAGE.recess, roof: FRONTAGE.roofs[1], edges: false });
   }
   const south = ramps.get(1324742398);
   joinRamps(ramps.get(1478676483)?.last, south?.first);
