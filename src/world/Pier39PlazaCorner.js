@@ -2,8 +2,131 @@
 // Estimate the setbacks from Esri World Imagery and the seven glazed bays
 // and roof heights from the operator's daytime exterior (San Francisco).
 import * as THREE from 'three';
-import {beam} from './WaterfrontFixtures.js';
+import {beam,finishPierTimber} from './WaterfrontFixtures.js';
+import {offsetPath} from './MissionCrossing.js';
+import {pier39Courses} from './Pier39WestEntrance.js';
 import {StreetReflections} from './StreetReflections.js';
+
+// Building Q, seen past the crab sculpture. The yellow clapboard version
+// has a stepped cornice, a dark hip and a short balcony beyond the steps.
+// Width follows way 288396171. Recesses, pitch and heights are photo fits.
+function aquariumWing(f,corner,solid,glass,ivory,shadow){
+  const {batch,length:L}=f;
+  const p=(u,y,d)=>f.point(u,y,d);
+  const siding=pier39Courses(solid,f,false);
+  siding.color.set('#ffe4a5');
+  siding.emissive.set('#826338');
+  const slate=pier39Courses(solid,f,true);
+  slate.color.set('#999aa5');
+  slate.emissive.set('#333640');
+  const timber=solid('#493730'),rail=solid('#644435');
+  finishPierTimber(f,timber,rail);
+  const cap=solid('#584e51'),canvas=solid('#f0e6cd'),oxblood=solid('#713139');
+  const ochre=solid('#dcab61');
+  const pitch=(a,b,y0,y1,d0,d1,mat,fascia,drop)=>{
+    batch.quad(mat,p(a,y0,d0),p(b,y0,d0),p(b,y1,d1),p(a,y1,d1));
+    for(const x of [a,b])batch.triangle(fascia,p(x,y0,d0),p(x,y1,d1),p(x,y1,d0));
+    f.box(fascia,a,b,y1-drop,y1,d1-.075,d1);
+  };
+
+  // The stair is almost parallel to this wall. Keep framing behind
+  // the shop line and return the rail at the first bay clear of the foot.
+  const start=7.19,end=13.74;
+  const display=glass.clone();
+  display.reflectivity=.10;
+  display.color.set('#182328');
+  f.box(shadow,0,L,.043,3.51,-1.26,-.68);
+  f.box(timber,0,L,2.57,3.51,-.70,-.25);
+  let prev=0;
+  for(const [a,b,n] of [[.28,3.26,3],[3.51,6.74,3],[7.28,9.41,2],[9.77,13.46,3],[14.04,L-.25,2]]){
+    const low=a>13.8 ? .18 : .76;
+    f.box(timber,prev,a,.05,2.57,-.70,-.25);
+    f.box(timber,a,b,.05,low,-.70,-.25);
+    f.box(ivory,a,b,low,2.57,-.55,-.43);
+    for(let i=0;i<n;i++){
+      const u=a+(b-a)*i/n,v=a+(b-a)*(i+1)/n;
+      f.panel(display,u+.057,v-.057,low+.09,2.46,-.41);
+      if(i)f.box(ivory,u-.042,u+.042,low+.09,2.49,-.43,-.30);
+    }
+    for(const x of [a,b-.092])f.box(ivory,x,x+.092,low,2.57,-.46,-.15);
+    f.box(ivory,a-.044,b+.044,low-.075,low+.04,-.46,-.12);
+    f.box(ivory,a-.044,b+.044,2.46,2.59,-.46,-.13);
+    prev=b;
+  }
+  f.box(timber,prev,L,.05,2.57,-.70,-.25);
+  f.box(shadow,0,end,.05,.34,-.27,-.18);
+  // Three wall planes leave room for a recessed upper gallery and
+  // a narrower projecting end bay above the dark display windows.
+  for(const [a,b,depth,h] of [[0,start,-.33,7.62],[start,end,-.94,7.25],[end,L,-.22,6.99]]){
+    f.box(siding,a,b,3.48,h,-1.36,depth);
+    f.box(shadow,a,b,h-.23,h-.14,depth-.04,depth+.10);
+    f.box(ivory,a-.04,b+.04,h-.15,h,-1.36,depth+.21);
+    f.box(ochre,a-.04,b+.04,h,h+.08,-1.36,depth+.22);
+  }
+  for(const [a,b,d] of [[.4,3.15,-.33],[3.56,6.66,-.33],[7.58,10.18,-.94],[10.36,13.29,-.94]]){
+    f.box(timber,a,b,3.68,5.76,d-.02,d+.095);
+    for(let j=0;j<3;j++){
+      const u=a+j*(b-a)/3;
+      f.panel(glass,u+.057,u+(b-a)/3-.057,3.79,5.64,d+.105);
+    }
+    f.box(rail,a,b,5.05,5.13,d+.10,d+.17);
+  }
+  f.box(timber,start,end,3.21,3.57,-1,.91);
+  f.box(shadow,start,end,3.09,3.28,-.2,.94);
+  pitch(start-.05,end+.05,3.24,2.73,-.18,1.31,slate,cap,.14);
+  pitch(start+.12,end-.12,5.99,5.36,-.91,.87,canvas,ivory,.24);
+  for(const y of [3.64,4.56]){
+    f.box(rail,start,end,y,y+.105,.83,.95);
+    for(const u of [start,end])f.box(rail,u-.05,u+.05,y,y+.105,-.94,.90);
+  }
+  for(let i=0;i<=40;i++){
+    const u=start+(end-start)*i/40,r=i%10===0 ? .064 : .023;
+    f.box(timber,u-r,u+r,3.55,4.61,.88-r,.88+r);
+  }
+  for(let i=0;i<=4;i++){
+    const u=start+(end-start)*i/4;
+    beam(batch,cap,p(u,6.24,-.89),p(u,5.4,.79),.034);
+  }
+
+  // Close all four slopes above the old flat deck. Carry the top
+  // shingle courses and fascia across both short end returns.
+  const hip=[[-.15,.06],[end+.26,.06],[end+.26,-5.09],[-.15,-5.09]];
+  const ridge=[p(2.55,9.62,-2.5),p(end-2.44,9.62,-2.5)];
+  const rim=hip.map(([x,d])=>p(x,7.73,d));
+  f.box(siding,0,end,6.84,7.64,-4.94,-1.28);
+  f.box(siding,start,end,7.25,7.64,-1.31,-.96);
+  f.box(shadow,-.15,end+.26,7.64,7.73,-5.09,.06);
+  const peaks=[ridge[0],ridge[1],ridge[1],ridge[0]];
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4,a=rim[i],b=rim[j];
+    if(i%2)batch.triangle(slate,a,b,peaks[i]);
+    else batch.quad(slate,a,b,peaks[j],peaks[i]);
+    beam(batch,cap,a,peaks[i],.082);
+    beam(batch,ivory,a,b,.13);
+  }
+  beam(batch,cap,...ridge,.095);
+
+  // The burgundy entrance hood turns the diagonal corner. Its upper
+  // wall stays plain, with no advertising panel or store lettering.
+  const w=corner.length;
+  f.box(oxblood,end,L,2.74,3.35,-.25,.72);
+  f.box(ivory,end,L,2.74,2.83,.72,.75);
+  corner.box(oxblood,0,w,.05,6.10,-.24,-.046);
+  corner.box(ochre,0,w,3.42,6.10,-.13,-.012);
+  corner.panel(siding,.12,w-.12,3.56,5.98,.002);
+  corner.panel(display,.16,w-.16,.18,2.69,-.022);
+  corner.box(rail,w*.5-.055,w*.5+.055,.12,2.74,-.04,.02);
+  corner.box(oxblood,0,w,2.74,3.35,-.15,.72);
+  corner.box(ivory,0,w,2.74,2.83,.72,.75);
+  // Miter the hoods around the change of direction.
+  for(const [y,h,d,mat] of [[2.74,2.83,.75,ivory],[2.83,3.35,.72,oxblood]]){
+    const a=p(L,y,d),b=corner.point(0,y,d),c=corner.point(0,h,d),e=p(L,h,d);
+    batch.quad(mat,a,b,c,e);
+    batch.triangle(mat,p(L,y,0),a,b);
+    batch.triangle(mat,p(L,h,0),c,e);
+  }
+  for(const x of [0,w-.14])corner.box(ochre,x,x+.14,.045,3.52,-.17,.04);
+}
 
 export function buildPlazaCorner(batch,wall,xy,solid,ring,environment,shell) {
   const face=(a,b)=>wall(xy(a),xy(b));
@@ -22,10 +145,13 @@ export function buildPlazaCorner(batch,wall,xy,solid,ring,environment,shell) {
   display.depthWrite=false;
   const brass=solid('#af8654',.38);
   const entry=face(ring[48],ring[47]), wing=face(ring[47],ring[46]);
-  const inset=[[43.67,-12.66],[19,-15.04],[14.61,-17.5]];
+  const inset=[[43.67,-12.66],[19,-15.04]];
   // Pull the old flat roof back behind the sloping street wing. At grade
   // the replacements below stay on or behind the original shop line.
-  shell([...ring.slice(0,45),...inset,...ring.slice(50)],6.85,cedar);
+  const lane=face(ring[50],ring[49]);
+  const backing=offsetPath([ring[49],ring[50]],1.24);
+  shell([...ring.slice(0,45),...inset,...backing,...ring.slice(51)],6.85,cedar);
+  aquariumWing(lane,face(ring[49],ring[48]),solid,glazing,ivory,shadow);
   const wood=new THREE.TextureLoader().load(new URL('./textures/ferry-seat-hardwood.webp',import.meta.url).href);
   wood.colorSpace=THREE.SRGBColorSpace;
   wood.wrapS=wood.wrapT=THREE.RepeatWrapping;
@@ -69,23 +195,26 @@ export function buildPlazaCorner(batch,wall,xy,solid,ring,environment,shell) {
   // Deep glazed entry. The red structural surround rises clear of the eave.
   const W=entry.length, mid=W/2;
   // Low-lit reveals are contained within the closed storefront.
-  entry.box(shadow,0,W,.05,6.08,-1.95,-1.88);
+  // Stop the inner framing short of the diagonal shop door. Both
+  // openings share the corner post but have different glazing depths.
+  entry.box(shadow,.12,W,.05,6.08,-1.95,-1.88);
   entry.box(dark,0,W,.05,.13,-1.9,0);
   for (const x of [.12,W-.12]) entry.box(cedar,x-.05,x+.05,.10,5.92,-1.9,-.53);
-  for(const y of [1.10,2.24,4.84])entry.box(cedar,0,W,y,y+.13,-1.88,-1.5);
+  for(const y of [1.10,2.24,4.84])entry.box(cedar,.12,W,y,y+.13,-1.88,-1.5);
   for(let i=0;i<5;i++){
-    const a=W*i/5, b=W*(i+1)/5;
+    const a=Math.max(.12,W*i/5), b=W*(i+1)/5;
     entry.box(dark,a,a+.10,.12,5.94,-1.88,-1.45);
     entry.panel(brass,a+.25,b-.25,2.36,2.42,-1.34);
     entry.panel(display,a,b,.14,2.79,-.58);
     entry.panel(i%2?glazing:display,a,b,2.84,5.86,-.58);
     if(i)entry.box(dark,a-.026,a+.026,.1,5.92,-.6,-.51);
   }
-  entry.box(shadow,0,W,2.74,2.87,-.59,-.44);
-  entry.box(red,0,W,5.78,6.11,-.8,-.33);
-  entry.box(ivory,-.34,W+.34,6.09,6.23,-6.15,-.33);
-  for (const x of [-.34,mid+.62])entry.box(ivory,x,x+mid-.28,6.09,6.23,-.33,.40);
-  for(const x of [.19,W-.19]){
+  entry.box(shadow,.12,W,2.74,2.87,-.59,-.44);
+  entry.box(red,.12,W,5.78,6.11,-.8,-.33);
+  entry.box(ivory,0,W+.34,6.09,6.23,-6.15,-.33);
+  entry.box(ivory,0,mid-.62,6.09,6.23,-.33,.40);
+  entry.box(ivory,mid+.62,W+.34,6.09,6.23,-.33,.40);
+  for(const x of [.26,W-.19]){
     entry.box(red,x-.16,x+.16,.11,6.06,-.79,0);
     entry.box(base,x-.22,x+.22,.06,.51,-.7,.042);
   }
@@ -170,7 +299,7 @@ export function buildPlazaCorner(batch,wall,xy,solid,ring,environment,shell) {
     if(x===L)line(ivory,p(x,3.67,.17),p(x,4.43,-2.08),.12);
   }
   // Close the short returns to the lane and the aquarium approach.
-  for(const [a,b,h] of [[49,48,6.1],[46,45,3.65],[45,44,3.65]]){
+  for(const [a,b,h] of [[46,45,3.65],[45,44,3.65]]){
     const f=face(ring[a],ring[b]);
     f.panel(cedar,0,f.length,.045,h);
     f.box(ivory,0,f.length,h-.12,h,-.04,.08);

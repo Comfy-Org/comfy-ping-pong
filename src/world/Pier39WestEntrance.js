@@ -10,7 +10,7 @@ const deck=3.617, eave=6.56;
 
 // Project in metres along both principal walls and in elevation. On
 // the roof, successive courses follow the hips around all four pitches.
-function courses(solid,f,shingles,shaded=false){
+export function pier39Courses(solid,f,shingles,shaded=false){
   const tile=document.createElement('canvas');
   const rows=shingles?8:36;
   tile.width=shingles?512:32;tile.height=rows*32;
@@ -233,7 +233,7 @@ export function buildWestEntrance(wall,xy,solid,ring,glass){
   const face=i=>wall(xy(ring[i]),xy(ring[(i+1)%ring.length]));
   const street=face(2),plaza=face(3);
   const m={
-    siding:courses(solid,plaza,false,true),shingle:courses(solid,plaza,true),
+    siding:pier39Courses(solid,plaza,false,true),shingle:pier39Courses(solid,plaza,true),
     reveal:solid('#68645d'),shade:glass.clone(),
     wood:solid('#a48064'),beam:solid('#604d42'),canvas:solid('#343239'),
     ivory:solid('#e3d6b9'),dark:solid('#28282e'),ridge:solid('#57585a'),white:solid('#f0f0ea'),glass,
@@ -259,7 +259,7 @@ export function buildStairFront(batch,wall,xy,ring,solid,glass,stairs,run){
   const face=i=>wall(xy(ring[i]),xy(ring[(i+1)%ring.length]));
   const f=face(2),south=face(17);
   const white=solid('#f5f3ea'),dark=solid('#3e3540'),red=solid('#993a33');
-  const blue=courses(solid,f,false),shingle=courses(solid,f,true);
+  const blue=pier39Courses(solid,f,false),shingle=pier39Courses(solid,f,true);
   blue.color.set('#82b6d2');blue.emissive.set('#48657d');
   white.emissive.set('#939795');
   const m={white,glass,shingle};

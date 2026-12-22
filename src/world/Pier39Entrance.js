@@ -75,7 +75,7 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   const environment=new THREE.TextureLoader().load(new URL('./textures/pier-39-plaza-probe.webp',import.meta.url).href);
   environment.colorSpace=THREE.SRGBColorSpace;environment.mapping=THREE.EquirectangularReflectionMapping;
   const glass=StreetReflections.tintedGlass(environment,{color:'#40505b',reflectivity:.27,side:THREE.DoubleSide});
-  const navy=solid('#254f77'),gold=solid('#c39b51');
+  const navy=solid('#254f77'),teal=solid('#427b85'),gold=solid('#c39b51');
   const tiles=new THREE.TextureLoader().load(new URL('./textures/pier-31-setts.webp',import.meta.url).href);
   tiles.colorSpace=THREE.SRGBColorSpace;tiles.wrapS=tiles.wrapT=THREE.RepeatWrapping;
   tiles.repeat.set(.39,.39);tiles.anisotropy=8;pave.map=tiles;pave.userData.groundTiling=true;
@@ -85,17 +85,30 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   const curb=[[-33,4.72],[5.92,7.05],[48.67,9.79]];
   slab([...curb,[50.2,48.4],[-34,43.0]],-.102,roads);
   slab([[-33.0,-3.2],[49,2.4],...curb.toReversed()],.045,pave);
-  const granite=solid('#ada699'),gutter=solid('#787672');
-  for(let i=1;i<curb.length;i++){
-    const f=wall(xy(curb[i-1]),xy(curb[i]));
-    f.box(granite,0,f.length,-.106,.053,-.24,.015);
-    f.box(gutter,0,f.length,-.107,-.081,.015,.47);
-    // The turning lane follows the curb rather than the curving tram rails.
-    for(let u=1;u<f.length;u+=9)
-      batch.strip(cream,[u,Math.min(u+3,f.length)].map(a=>{
-        const [x,,z]=f.point(a,0,5.9);
-        return [x,z];
-      }),.115,-.074);
+  // A single section through the mapped bend keeps the gutter, curb
+  // nose and lane stripe aligned. Depths and paint intervals are estimates.
+  const granite=solid('#b6aa98'),gutter=solid('#847d75'),joint=solid('#605b55');
+  const section=[[-.29,.046],[-.27,.058,granite],[-.026,.058,granite],
+    [.01,.027,cream],[.026,-.056,granite],[.062,-.077,joint],[.46,-.085,gutter],[.48,-.097,joint]];
+  const courses=section.map(([offset,y])=>offsetPath(curb,offset).map(q=>{
+    const [x,z]=xy(q);
+    return [x,y,z];
+  }));
+  for(let i=1;i<courses.length;i++){
+    const a=courses[i-1],b=courses[i];
+    for(let j=1;j<curb.length;j++)batch.quad(section[i][2],a[j-1],b[j-1],b[j],a[j]);
+  }
+  const lane=offsetPath(curb,5.9).map(xy);
+  let next=1;
+  for(let i=1;i<lane.length;i++){
+    const [x,z]=lane[i-1],dx=lane[i][0]-x,dz=lane[i][1]-z,len=Math.hypot(dx,dz);
+    const at=t=>[x+dx*t/len,z+dz*t/len];
+    while(next<len){
+      batch.strip(cream,[at(Math.max(0,next)),at(Math.min(next+3,len))],.115,-.065);
+      if(next+3>len)break;
+      next+=9;
+    }
+    next-=len;
   }
   ground.floor(pave,plaza.map(xy),.077);
   // Meet the back of the existing west curb and lap under the marina
@@ -234,31 +247,6 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   buildWestEntrance(wall,xy,solid,plan.eagle,glass);
   buildPlazaCorner(batch,wall,xy,solid,plan.east,environment,shell);
   shell(plan.west,7.75,cream);
-  const shop=wall(xy([15.54,-29.75]),xy([14.28,-13.15]));
-  for(let u=.22;u+2.28<shop.length;u+=2.61)windows(shop,u,u+2.40,.34,2.96,.075);
-  balcony(shop,.1,shop.length-.08,3.45,.85);
-  // The lane side of Building Q has pale siding and blue trim over a dark
-  // balcony. Its short hipped roof breaks the silhouette beside the escalator.
-  const siding=solid('#d9ddd1'),lap=solid('#b9c2b8'),teal=solid('#427b85');
-  shop.box(siding,0,shop.length,3.60,6.96,.05,.12);
-  for(let y=3.73;y<6.91;y+=.19)shop.panel(lap,0,shop.length,y,y+.014,.129);
-  const roofStart=.30,roofEnd=10.7;
-  const roofPoint=(u,y,d)=>shop.point(u,y,d);
-  const hip=[roofPoint(roofStart,6.98,.31),roofPoint(roofEnd,6.98,.31),
-    roofPoint(roofEnd,6.98,-5.0),roofPoint(roofStart,6.98,-5.0)];
-  const ridgeA=roofPoint(roofStart+2.2,8.47,-2.33),ridgeB=roofPoint(roofEnd-2.2,8.47,-2.33);
-  batch.quad(roof,hip[0],hip[1],ridgeB,ridgeA);batch.triangle(roof,hip[1],hip[2],ridgeB);
-  batch.quad(roof,hip[2],hip[3],ridgeA,ridgeB);batch.triangle(roof,hip[3],hip[0],ridgeA);
-  shop.box(teal,0,shop.length,6.85,7.0,.09,.27);
-  for(let u=.75;u<9;u+=2.65)windows(shop,u,u+2.04,4.38,5.95,.15);
-  for(const u of [.41,5.72,10.51]){
-    shop.box(cream,u-.06,u+.06,3.61,6.83,.12,.20);
-  }
-  shop.box(navy,.43,9.93,4.29,4.49,.22,1.19);
-  for(const u of [.62,5.10,9.78]){
-    beam(batch,frame,shop.point(u,4.96,.21),shop.point(u,4.45,1.16),.032);
-  }
-  letters(shop,'ROCK SHOP',shop.length*.70,3.17,.13,4.55,.38,'#54412b');
   const stairs=wall(xy(foot),xy(stairXY(1,0))),st=(x,y,up)=>stairs.point(x,y,-up);
   ground.floor(pave,stairRing(-3.18,.12).map(xy),.077);
   for(let i=0;i<risers;i++){
