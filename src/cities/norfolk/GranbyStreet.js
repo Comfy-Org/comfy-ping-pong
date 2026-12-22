@@ -59,20 +59,48 @@ const curve = (a, b, c) => Array.from({ length: 9 }, (_, i) => {
 // Meet the College Place return at its first tangent on the south.
 export function madisonMews({ pts }, { brick, walks }, kerbs, asphalt, mass) {
   const [x, z] = pts[0], [mx, mz] = pts.at(-1);
-  const west = [[x - 3.75, z], [-234.64, 285], [-234.1, 295], [-234, 307.86],
-    ...curve([-234.12, 309], [-238.1, 317.62], [-238.1, 321.4]),
-    [-237.24, 365.7], [-238.4, 372], [mx - 3.75, mz]];
-  const east = [[x + 3.75, z], [-227.14, 304],
-    ...curve([-227.14, 307.33], [-227.14, 310.4], [-228.95, 313.2]),
-    ...curve([-228.95, 313.2], [-231.28, 317], [-227.14, 317.93]).slice(1)];
+  // Pin the west gutter to the most projecting brick pier. Carry the
+  // walk past the stair door and round the corner into the long bay.
+  const turn = [...curve([-232.46, 306.86], [-232.46, 310.12], [-234.74, 313.82]),
+    ...curve([-234.74, 313.82], [-236.95, 317.38], [-236.95, 321.4]).slice(1)];
+  const west = [[x - 3.75, z], [-233.71, 279.6], [-232.74, 283.2], ...turn,
+    [-236.14, 364.8], ...curve([-236.14, 365.2], [-236.12, 368], [-237.65, 371.75]),
+    [mx - 3.75, mz]];
+  const east = [[x + 3.75, z], [-226.22, 281.15], [-226.02, 302.9],
+    ...curve([-226.02, 306.33], [-226.02, 309.9], [-228.95, 313.2]),
+    ...curve([-228.95, 313.2], [-232.04, 317.81], [-227.14, 317.93]).slice(1)];
   const shop = [...curve([-227.72, 323.94], [-231.54, 323.93], [-231.54, 327.6]),
-    [-231.41, 345.67], ...curve([-231.41, 345.67], [-231.41, 348.57], [-228.51, 348.57]).slice(1)];
+    ...curve([-231.41, 345.67], [-231.41, 348.57], [-228.51, 348.57])];
   const south = [...curve([-228.37, 362.35], [-231.2, 362.35], [-231.2, 365.12]),
     [mx + 3.75, mz - 5], [mx + 3.75, mz]];
   const bank = [...east, ...shop, [-223.44, 348.57], [-223.44, 362.35], ...south];
   asphalt.shape([...west, ...bank.reverse()]);
-  kerbs.ribbon(west, 0.6, false);
-  kerbs.ribbon(east, 0.62, false);
+  // Drop the returns before Freemason's through walk, the open
+  // loading court and the crossing at College Place.
+  kerbs.ribbon(west.slice(0, 3), 0.6, false);
+  curb(west.slice(2, -2), kerbs, mass);
+  kerbs.ribbon(west.slice(-3), 0.6, false);
+  kerbs.ribbon(east.slice(0, 2), 0.62, false);
+  curb(east.slice(1, 3), kerbs, mass);
+  kerbs.ribbon(east.slice(2), 0.62, false);
+  // Flare the garage throat across the brick strip. The concrete
+  // sidewalk on Freemason continues intact across the drive.
+  const left = [...curve([-260.2, 276.74], [-258.29, 276.75], [-258.29, 279.6]), [-258.29, 281.7]];
+  const right = [[-248.83, 281.52],
+    ...curve([-248.83, 279.58], [-248.83, 276.84], [-246.87, 276.84])];
+  asphalt.shape([...left, ...right]);
+  kerbs.ribbon(left, 0.44, false);
+  kerbs.ribbon(right, 0.44, false);
+  brick.shape([[-235.46, 280], ...west.slice(2, -1), [-239, 371.75],
+    [-238.93, 307.65], [-234.36, 307.65], [-234.58, 295.55], [-237.12, 295.55],
+    [-237.24, 287.65], [-235.45, 287.65]]);
+  walks.ribbon([[-233.97, 280.12], [-233.62, 286.2],
+    ...turn.map(([u, v]) => [u - 0.97, v]), [-236.98, 364.84], [-238.56, 372.16]], 1.22, false);
+  brick.shape([[-226.48, 280.05], [-217.76, 280.05], [-217.58, 293.05],
+    [-212.22, 293.05], [-211.96, 311.41], [-227.22, 311.41]]);
+  walks.ribbon([[-224.67, 279.24], [-224.52, 305.8], [-225.88, 310.74]], 2.02, false);
+  walks.ribbon([[-225.5, 294.45], [-209.1, 294.36]], 1.92, false);
+  walks.ribbon([[-213.81, 294.36], [-213.51, 311.61]], 2.07, false);
   curb(shop, kerbs, mass);
   curb(south.slice(0, -1), kerbs, mass);
   brick.shape([[-232, 325], [-229, 325], [-229, 347.7], [-217.8, 347.7],

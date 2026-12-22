@@ -80,10 +80,15 @@ export function northDeck(mass, top) {
 
 // A pair of banks either side of York's central ramp. The outside
 // banks end before the lift towers, the inside ones before each turn.
-export function yorkDeck(mass, { point, rect }, top) {
+export function yorkDeck(mass, frame, top) {
+  deckRows(mass, frame, top, [[3.75, 2, 20], [18.8, 11, 13], [34.7, 11, 13], [49.6, 8, 15]]);
+}
+
+// Metres along the frontage, setback to first stripe, number of stalls.
+export function deckRows(mass, { point, rect }, top, rows) {
   const a = point(0), b = point(1);
   const yaw = Math.atan2(a[1] - b[1], b[0] - a[0]);
-  for (const [x, start, n] of [[3.75, 2, 20], [18.8, 11, 13], [34.7, 11, 13], [49.6, 8, 15]]) {
+  for (const [x, start, n] of rows) {
     for (let i = 0; i <= n; i++) {
       const t = start + 2.8 * i;
       mass.block(rect(x - 2.55, x + 2.55, -t, -t - 0.12),

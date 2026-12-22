@@ -390,7 +390,7 @@ export class Ground {
       const street = addBoush(mass, b, streetBrick, towerPanes) || addMonticello(mass, b, streetBrick, towerPanes) ||
         addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick, towerPanes, roofDecks) ||
         addGranbyApproach(granby, b) ||
-        granbyCorners(granby, b, towerPanes) || southRow(granby, b, towerPanes) ||
+        granbyCorners(granby, b, towerPanes, roofDecks) || southRow(granby, b, towerPanes) ||
         addGranbyRow(granby, b) || addAutoRow(granby, b, towerPanes) ||
         addEastBrambleton(mass, b, streetBrick) || addBoulevard(mass, b, streetBrick);
       if (b.id === MEWS.building) {

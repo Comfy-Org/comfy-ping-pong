@@ -331,11 +331,11 @@ function neighbour({ mass, brick }, { id, ring, top }, glass) {
   band(0, w, top + 0.1, top + 0.16, 0.32, slate, -0.49);
 }
 
-export function granbyCorners(granby, b, glass) {
+export function granbyCorners(granby, b, glass, decks) {
   switch (b.id) {
     case 407402857:
     case 407403143: granbyLofts(granby, b, glass); break;
-    case 407402022: james(granby, b, glass); break;
+    case 407402022: james(granby, b, glass, decks); break;
     case 408624606: metro(granby, b, glass); break;
     case 407402936: lofts(granby, b, glass); break;
     case 407402790: stripedCorner(granby, b, glass); break;

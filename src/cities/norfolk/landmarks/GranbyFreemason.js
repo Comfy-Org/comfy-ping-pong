@@ -1,3 +1,4 @@
+import { roofSheets } from './parts.js';
 import { display } from './GranbyRow.js';
 import { FRONTAGE } from '../materials.js';
 import { around, balcony, brickFace, face, sash, windowBay } from './StreetFront.js';
@@ -116,18 +117,67 @@ function hotelStreet({ mass, glass: shops }, glass, f, top, onGranby) {
   }
 }
 
-export function james(granby, { ring, top }, glass) {
+// The service elevation fills the view north from the Waterside lamps.
+// Keep the windows aligned with the street storeys as they turn into
+// the light well. Return the limestone bands onto the two outer bays.
+function hotelLane(glass, f, top) {
+  const { band, length: w } = f;
+  const rise = (top - 8.9) / 7;
+  band(0, w, 0, 0.61, 0.14, cornice);
+  band(0, w, 4.24, 4.49, 0.24, precast);
+  band(0, w, 7.27, 7.58, 0.33, lintel);
+  band(0, w, top - 4.88, top - 4.57, 0.23, precast);
+  for (const a of [0, w - 1.05]) band(a, a + 1.05, 0.61, top - 1.38, 0.11, precast);
+  for (let j = 0; j < 8; j++) {
+    const x = 1.1 + (j + 0.5) * (w - 2.2) / 8;
+    const width = j === 1 || j === 6 ? 0.84 : 1.39;
+    for (let k = 0; k < 9; k++) {
+      const y = k < 2 ? 1.14 + k * 3.62 : 8.32 + (k - 2) * rise;
+      const h = k === 0 ? 2.53 : 2.02;
+      sash(glass, f, x, width, y, y + h, j + k);
+      const half = width / 2 + 0.12;
+      band(x - half, x + half, y - 0.14, y, 0.17, lintel);
+      if (k >= 6) band(x - 0.14, x + 0.14, y + h, y + h + 0.31, 0.12, precast);
+    }
+  }
+}
+
+// Two roof levels behind the cornice. A short brick lift overrun
+// breaks the long bank of recessed vents above the lane.
+function hotelRoof(mass, brick, decks, front, top) {
+  const { rect } = front;
+  const plant = rect(9.6, 20.46, -11, -18.4);
+  mass.block(plant, { base: top, top: top + 2.12, tone: cornice, roof: roofs[0] });
+  around(mass, plant, ({ band, panel, length: w }) => {
+    band(-0.19, w + 0.19, top + 2.07, top + 2.28, 0.22, lintel, -0.22);
+    panel(0.46, w - 0.46, top + 0.32, top + 1.84, recess, 0.04);
+    for (let t = 1.93; t < w - 0.5; t += 1.47) band(t, t + 0.11, top + 0.3, top + 1.89, 0.12, slate);
+  });
+  const head = rect(20.4, 26.86, -9.84, -15.32);
+  mass.block(head, { base: top, top: top + 3.5, tone: masonry[3] });
+  around(mass, head, ({ point, band, panel, length: w }) => {
+    brickFace(brick, point(0), point(w), top + 3.5, masonry[3], top);
+    band(-0.18, w + 0.18, top + 3.26, top + 3.57, 0.22, precast, -0.32);
+    panel(0.81, w - 0.81, top + 2.37, top + 2.95, slate, 0.05);
+  });
+  roofSheets(decks, head, top + 3.54, 0);
+}
+
+export function james(granby, { ring, top }, glass, decks) {
   const { mass, brick } = granby;
   // The projecting west annex drops below the hotel. Retain the
   // mapped notch in the lane wall all the way up to the roof.
   const tower = [...ring.slice(0, 11), ring[13]], annex = ring.slice(10);
   const tone = masonry[3];
   mass.block(tower, { top, tone, roof: roofs[1] });
+  roofSheets(decks, tower, top + 0.035, 0);
+  roofSheets(decks, annex, 18.69, 0);
   around(mass, tower, (f, i) => {
     const { length: w, point, band } = f;
     brickFace(brick, point(0), point(w), top, tone);
     hotelEaves(mass, f, top, i <= 1 || i === 6 || i === 7);
     if (i <= 1) return hotelStreet(granby, glass, f, top, i === 1);
+    if (i === 6) return hotelLane(glass, f, top);
     if (w < 2.5) return;
     const count = Math.max(1, Math.floor(w / 3.18));
     const base = i === 10 ? 18.65 : 0;
@@ -150,14 +200,7 @@ export function james(granby, { ring, top }, glass) {
       for (let k = 0; k < 5; k++) windowBay(f, x, 1.32, 1.8 + k * 3.58, 2.26, k);
     }
   });
-  // A low, recessed plant room sits behind the roof edge.
-  const front = face(mass, ring[1], ring[2]);
-  const housing = front.rect(9.6, 21, -11, -18.4);
-  mass.block(housing, { base: top, top: top + 2.16, tone: cornice, roof: roofs[0] });
-  around(mass, housing, ({ band, panel, length: w }) => {
-    band(-0.19, w + 0.19, top + 2.07, top + 2.28, 0.22, lintel, -0.22);
-    panel(0.65, w - 0.65, top + 0.3, top + 1.88, slate, 0.06);
-  });
+  hotelRoof(mass, brick, decks, face(mass, ring[1], ring[2]), top);
 }
 
 // Metro's balconies are cut back behind the brick piers. The deep
