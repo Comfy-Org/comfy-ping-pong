@@ -103,78 +103,108 @@ export function buildTerminalQuay(batch,frame,local,solid,materials){
     for(const x of [a,b])w.box(metal,x-.07,x+.07,apron,height,.06,.20);
   }
 
-  // Separate the high ribbon from its backing wall. At ship distance a
-  // panel a centimetre off solid siding flickers through it. The actual
-  // clerestory turns the corner above the recessed freight door heads.
-  function freightWall(w,count,width){
-    const span=w.length/count;
-    w.box(panels,0,w.length,5.06,7.25,-.36,0);
-    w.box(metal,0,w.length,7.25,7.54,-.36,.14);
-    ribbon(w,7.54,13.48,1.54,glass);
-    w.box(shade,0,w.length,13.48,top+.03,-.32,.02);
-    for(let i=0;i<count;i++){
-      const start=i*span,end=start+span;
-      const a=start+(span-width)/2,b=a+width;
+  // Four shutters precede the transfer stair in the berth photograph.
+  // Keep the first opening on the lower quay behind the public fence.
+  // The two sides of the stair have different estimated bay spacing.
+  const cladding=passengerMetal(solid,apron,7.54);
+  cladding.emissive.set('#525965');
+  const sectional=plaza.apply(solid('#48585e',.43),{strength:.18,blur:.48});
+  function freightWall(w,centers,width,corner=false){
+    const head=corner ? 5.79 : 7.25;
+    w.box(cladding,0,w.length,5.06,head,-.36,0);
+    if(!corner){
+      w.box(trim,0,w.length,head,7.54,-.36,.14);
+      ribbon(w,7.54,13.48,1.54,glass);
+      w.box(shade,0,w.length,13.48,top+.03,-.32,.02);
+    }
+    for(const [i,center] of centers.entries()){
+      const start=i ? (centers[i-1]+center)/2 : 0;
+      const end=i+1<centers.length ? (center+centers[i+1])/2 : w.length;
+      const a=center-width/2,b=center+width/2;
       for(const [l,r] of [[start,a],[b,end]]){
-        w.box(panels,l,r,.53,5.06,-.36,0);
+        w.box(cladding,l,r,.53,5.06,-.36,0);
         w.box(shade,l,r,apron,.53,-.36,-.035);
       }
-      w.box(metal,start,start+.095,.52,7.25,-.05,.09);
+      w.box(metal,start,start+.095,.52,head,-.05,.09);
       w.box(shade,a,b,apron,4.71,-.5,-.40);
       w.box(metal,a,b,4.71,5.06,-.42,.09);
       for(const x of [a,b])w.box(trim,x-.065,x+.065,apron,4.71,-.44,.065);
       for(let j=0;j<6;j++){
         const y=apron+j*.77;
-        w.panel(shutter,a,b,y,y+.68,-.32);
+        w.panel(j===0 ? shutter : sectional,a,b,y,y+.68,-.32);
+        w.box(metal,a,b,y+.68,y+.77,-.34,-.26);
       }
       for(let j=1;j<4;j++){
         const x=a+width*j/4;
-        w.panel(metal,x-.036,x+.036,apron,4.67,-.24);
+        w.box(metal,x-.036,x+.036,apron,4.67,-.32,-.24);
       }
-      if(span>10 && i!==2){
+      if(end-b>2.6){
         w.box(shutter,b+.76,b+2.18,apron,2.48,-.03,.09);
         w.panel(dark,b+.86,b+2.08,1.53,2.29,.16);
+        w.box(shade,b+.55,b+2.4,head-1.04,head-.57,-.05,.06);
       }
     }
-    for(const y of [5.11,6.37])w.box(metal,0,w.length,y,y+.044,-.03,.065);
+    for(const y of [5.11,6.37])if(y<head)w.box(metal,0,w.length,y,y+.044,-.03,.065);
   }
-  freightWall(local(39,21.5,39,end),10,4.25);
-  freightWall(local(39,end,19.1,end),2,5.85);
+  freightWall(local(39,3.4,39,21.5),[8.5],4.25,true);
+  freightWall(local(39,21.5,39,end),[27.025,42,56.8,78,93.5,109,124.7].map(d=>d-21.5),4.25);
+  freightWall(local(39,end,19.1,end),[4.975,14.925],5.85);
   box(panels,19.1,19.32,70.5,end,11.66,top+.06);
 
   const strut=(m,a,b,width)=>beam(batch,m,frame.point(a[0],a[2],-a[1]),frame.point(b[0],b[2],-b[1]),width);
   // The fixed gallery begins with a cantilevered run along the hall.
   // Beyond the corner its roof opens into a steel lattice over the court.
-  const floor=6.20,cap=9.90,start=57.6;
+  // OSM 262476981 steps out to the gallery at d=71.23. Keep the
+  // low roof independent of the main eave with a continuous shadow gap.
+  const floor=6.20,cap=9.90,start=71.23,foot=start-9;
   box(shade,38.4,41.48,start,192.95,floor-.40,floor);
-  box(panels,38.4,41.48,start,192.95,floor,floor+.88);
-  box(panels,38.4,41.48,start,start+.16,floor,cap);
+  box(panels,38.4,41.48,end,192.95,floor,floor+.88);
+  // Recess the dark stair landing into the end of the cantilever.
+  box(panels,39,39.25,start,start+.16,floor,cap);
+  box(panels,41.26,41.48,start,start+.16,floor,cap);
+  box(panels,39.25,41.26,start,start+.16,8.66,cap);
+  box(shade,39.25,41.26,start+1.1,start+1.2,floor,8.66);
+  box(glass,39.32,41.19,start+1.04,start+1.10,6.5,8.55);
   box(panels,38.4,41.48,192.79,192.95,floor,cap);
   const gallery=local(41.48,start,41.48,end);
-  gallery.box(panels,0,gallery.length,7.08,8.11,-.32,0);
-  for(const [a,b,mat] of [[0,12,glass],[12,28,panels],[28,61,glass],[61,gallery.length,panels]]){
+  // The solid skirt reads as a row of pale panels below the dark
+  // horizontal band. Carry the joints through the opaque upper bays.
+  gallery.box(trim,0,gallery.length,floor,8.11,-.32,0);
+  gallery.box(shade,0,gallery.length,8.02,8.11,0,.11);
+  for(let i=1;i<38;i++){
+    const x=gallery.length*i/38;
+    const high=(x>10 && x<24) || x>52;
+    gallery.box(metal,x-.044,x+.044,floor,high ? cap-.18 : 8.02,0,.075);
+  }
+  for(const [a,b,mat] of [[0,10,glass],[10,24,panels],[24,52,glass],[52,gallery.length,panels]]){
     if(mat===glass)ribbon(local(41.48,start+a,41.48,start+b),8.11,cap-.18,1.47,glass);
     else gallery.box(mat,a,b,8.11,cap-.18,-.32,0);
   }
   gallery.box(shade,0,gallery.length,cap-.18,cap,-.33,.12);
-  flatRoof(38.32,41.70,start-.28,end,cap);
-  for(let i=0;i<10;i++){
-    const d=start+i*8.1;
+  // Recess the closed gallery against the hall. The face ends at
+  // the lattice, with its taller glass returning down to the sill.
+  flatRoof(38.92,41.96,start-.28,end,cap);
+  box(shade,41.16,41.48,end-.15,end,7.08,cap);
+  box(shade,39.0,41.16,start,end,cap-.20,cap-.14);
+  box(dark,41.46,41.9,start-.18,end,cap-.33,cap-.18);
+  box(trim,41.46,41.75,start,end,floor-.32,floor-.13);
+  // Line the supports up with solid piers, never across a door.
+  for(const d of [start,73.5,84,89,99.5,104,115,120,130]){
     box(metal,39,41.56,d-.13,d+.13,floor-.62,floor-.39);
     strut(shade,[39,d,4.88],[41.32,d,5.67],.16);
   }
-  // Enclose the transfer stair down to the apron between freight bays.
-  for(let i=0;i<32;i++){
-    const d=51.66+(start-51.66)*i/32;
-    const h=apron+(floor-apron)*(i+1)/32;
-    box(shade,39.25,41.26,d,d+(start-51.66)/32,h-.21,h);
+  // The enclosed transfer stair meets the floor of the fixed gallery.
+  const steps=36,run=(start-foot)/steps;
+  for(let i=0;i<steps;i++){
+    const d=foot+run*i,h=apron+(floor-apron)*(i+1)/steps;
+    box(shade,39.25,41.26,d,d+run,h-.21,h);
   }
   for(const x of [39.25,41.26]){
     const p=(d,y)=>frame.point(x,y,-d);
-    batch.quad(panels,p(51.66,apron),p(start,5.82),p(start,7.4),p(51.66,1.48));
-    strut(metal,[x,51.66,1.48],[x,start,7.4],.14);
+    batch.quad(panels,p(foot,apron),p(start,5.82),p(start,7.4),p(foot,1.48));
+    strut(metal,[x,foot,1.48],[x,start,7.4],.14);
   }
-  batch.quad(shade,frame.point(39.25,apron,-51.66),frame.point(41.26,apron,-51.66),
+  batch.quad(shade,frame.point(39.25,apron,-foot),frame.point(41.26,apron,-foot),
     frame.point(41.26,5.82,-start),frame.point(39.25,5.82,-start));
   ribbon(local(41.48,end,41.48,192.95),7.08,cap-.16,1.85,light);
   ribbon(local(38.4,184,38.4,end),7.08,cap-.16,1.85,glass);
@@ -241,23 +271,6 @@ export function buildTerminalQuay(batch,frame,local,solid,materials){
     }
     box(steel,43.1,48.9,d-.18,d+.18,4.26,4.58);
   }
-
-  // Two pale lane lines run between the door apron and the
-  // continuous coping. The existing apron surface is at 0.045 m.
-  const lane=concrete.clone();
-  lane.color.multiplyScalar(.64);
-  const slab=(mat,l,r,a,b,y)=>batch.quad(mat,frame.point(l,y,-a),frame.point(r,y,-a),
-    frame.point(r,y,-b),frame.point(l,y,-b));
-  slab(lane,42.25,49.6,4,197,.061);
-  for(const x of [42.25,49.46])slab(trim,x,x+.14,4,197,.074);
-  for(let d=6;d<197;d+=6){
-    slab(shutter,39,42.25,d,d+.044,.068);
-    slab(shutter,49.6,53.92,d,d+.044,.068);
-  }
-  // Use the bearings of the existing seawall for the cap and fascia.
-  const coping=local(54.54,4,54.28,197);
-  coping.box(concrete,0,coping.length,-.39,.19,-.58,.035);
-  coping.box(shade,0,coping.length,-.62,-.39,-.12,.03);
 
   // Continue the aluminum courses around the end of the arcade. Keep
   // the five existing door stations, but build real recesses and a

@@ -1,10 +1,12 @@
 // In the Vite dev game, start on the street, then run:
 // await (await import('/scripts/bake-pier-27-shadows.mjs')).bakePier27Shadows(window.game)
-// Convert the downloaded coverage image with cwebp -lossless to pier-27-sunmask.webp.
+// Pass true as the second argument to bake the berth instead of the plaza.
+// Convert the downloaded PNG to the same basename in textures/ with cwebp -lossless.
 import * as THREE from 'three';
-import {cruisePlazaSun as sun} from '../src/world/CruiseTerminalPlaza.js';
+import {cruisePlazaSun,berthSun} from '../src/world/CruiseTerminalPlaza.js';
 
-export async function renderPier27SunMask(game) {
+export async function renderPier27SunMask(game, berth=false) {
+  const sun=berth ? berthSun : cruisePlazaSun;
   const lobby = game.explore.lobby;
   await lobby.ready();
   lobby.group.updateWorldMatrix(true, true);
@@ -104,11 +106,11 @@ export async function renderPier27SunMask(game) {
   return new Promise(resolve => output.toBlob(resolve));
 }
 
-export async function bakePier27Shadows(game) {
-  const blob = await renderPier27SunMask(game);
+export async function bakePier27Shadows(game, berth=false) {
+  const blob = await renderPier27SunMask(game,berth);
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
-  link.download = 'pier-27-sunmask.png';
+  link.download = berth ? 'pier-27-berth.png' : 'pier-27-sunmask.png';
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }

@@ -361,7 +361,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   doorGlass.forceSinglePass=true;
   // Keep the dark interior floor within the occupied hall. The quay
   // and the open service court sit at the lower apron elevation.
-  batch.floor(inside,[[3.05,.25],[15,.25],[15,3.4],[39,3.4],[39,70.5],[6.9,70.5],
+  batch.floor(inside,[[3.05,.25],[15,.25],[15,3.4],[38.5,3.4],[38.5,70.5],[6.9,70.5],
     [6.9,29.26],[3.05,29.26]].map(([x,d])=>xy(site(x,d))),deck+.023);
 
   const joint=solid('#586575');
@@ -438,15 +438,9 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   const eastFront=local(19.1,1.06,39.0,1.06),eastSide=local(39.0,1.06,39.0,21.5);
   glassWall(eastFront,materials,{...upperHall,pitch:1.26,spandrel});
   glassWall(eastSide,{...materials,glass:sideGlazing},{...upperHall,pitch:1.71});
-  // Only the upper hall projects to the fence. The lower return starts
-  // at the mapped corner, in line with the doors, 2.34 m behind the glass.
+  // The lower wall and its recessed doors are built with the freight
+  // elevation, starting 2.34 m behind the cantilever at the fence.
   const returnStart=3.4-1.06;
-  eastSide.box(sidingMetal,returnStart,eastSide.length,.055,6.43,-.22,0);
-  eastSide.box(shade,returnStart,eastSide.length,.055,deck,-.26,.026);
-  for(let i=0;i<5;i++){
-    const u=returnStart+(eastSide.length-returnStart)*i/5;
-    eastSide.box(metal,u,u+.075,deck,6.43,-.03,.054);
-  }
   const fin=solid('#587a79');
   // In the plaza view the side elevation reads through the end wall as
   // a bank of full-height fins, one per mullion behind the outer skin.
@@ -458,11 +452,9 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   glassWall(local(19.1,3.4,19.1,1.06),materials,{...upperHall,pitch:1.42,spandrel});
   // Continue the lower edge of the raised hall around the quay corner.
   // A shadow joint separates the metal rainscreen from the window sill.
-  eastSide.box(shade,returnStart,eastSide.length,5.91,6.43,.014,.18);
+  eastSide.box(shade,returnStart,eastSide.length,5.91,6.43,-.22,.18);
   eastSide.box(metal,returnStart,eastSide.length,6.31,6.40,.17,.26);
-  eastSide.box(dark,returnStart,eastSide.length,5.79,5.91,.01,.21);
-  for(const h of [2.24,3.16,4.08,5.00])
-    eastSide.box(shade,returnStart,eastSide.length,h,h+.035,.01,.044);
+  eastSide.box(dark,returnStart,eastSide.length,5.79,5.91,-.22,.21);
   // The raised hall cantilevers over the recessed doors. Its folded edge
   // returns on both flanks and sits below the darker glazing shoe.
   frame.box(shade,18.99,39.18,5.83,6.43,-3.76,-.94);
