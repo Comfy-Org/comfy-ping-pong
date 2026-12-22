@@ -7,7 +7,7 @@ export const courtPlane=(x,kind)=>kind==='pollarded' && x>=-390 && x<=-331;
 
 // Estimated recess and cast-iron grate. Follow a quadrant of the square from
 // corner to corner with concentric arcs, leaving real gaps above the soil.
-function casting(){
+export function treeWellCasting(round=false){
   const vertices=[],colors=[];
   const point=(a,r,y)=>[r*Math.cos(a),y,r*Math.sin(a)];
   const square=(a,r,y)=>point(a,r/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a))),y);
@@ -30,7 +30,7 @@ function casting(){
     band('#302a20',.15,.005,.34,.005);
     band('#574734',.34,.005,.404,.006);
     band(recess,.404,.006,.404,.008);
-    band(recess,.404,.005,.644,.005,point,square);
+    band(recess,.404,.005,.644,.005,point,round ? point : square);
     band(edge,.404,.008,.415,.015);
     band(iron,.415,.015,.435,.015);
     for(const radius of [.435,.529]){
@@ -45,6 +45,14 @@ function casting(){
     // joint and run a raised lip around the otherwise flat corner web.
     const joint=(i+12)%24;
     const lo=joint===0?a+.007:a,hi=joint===23?b-.007:b;
+    if(round){
+      band(iron,.623,.015,.637,.015,point,point,lo,hi);
+      band(edge,.637,.015,.643,.019);
+      band(recess,.643,.019,.65,.008);
+      band('#9b9384',.65,.008,.671,.012);
+      band('#786e5e',.671,.012,.68,-.01);
+      continue;
+    }
     band(iron,.623,.015,.629,.015,point,square,lo,hi);
     // The square bevels only need vertices at the four corners.
     if(i%24!==0)continue;
@@ -119,7 +127,7 @@ function treeShade(trees){
 
 export function addCourtWells(group,trees){
   if(!trees.length)return;
-  const grates=new THREE.InstancedMesh(casting(),new THREE.MeshStandardMaterial({
+  const grates=new THREE.InstancedMesh(treeWellCasting(),new THREE.MeshStandardMaterial({
     vertexColors:true,roughness:.83,side:THREE.DoubleSide
   }),trees.length);
   grates.name='Bocce walk tree wells';

@@ -36,6 +36,7 @@ import { waterbarZone } from './Waterbar.js';
 import { addEntrancePlanters } from './EntrancePlanters.js';
 import { addSteuartStreetTree, griffonTrees, steuartStreetTrees } from './SteuartStreetTrees.js';
 import { courtPlane } from './CourtTreeWells.js';
+import { HowardPlanes } from './HowardPlanes.js';
 import { PollardedPlanes } from './PollardedPlanes.js';
 import { EntranceTrees } from './EntranceTree.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -3042,6 +3043,7 @@ export class Lobby {
     const ficusWood = [], ficusLeaves = [], ficusColors = [];
     const hangingSprays = { matrices: [], colors: [] };
     const pollards = new PollardedPlanes();
+    const howard = new HowardPlanes();
     const colors = [];
     const rnd = mulberry(7);
     const up = new THREE.Vector3(0, 1, 0);
@@ -3084,9 +3086,13 @@ export class Lobby {
       const crownHeight = frontage ? 10.5 + rnd() * 3.2 : 0;
       const lean = (rnd() - 0.5) * 0.7;
       const fork = new THREE.Vector3(x + (rnd() - 0.5) * 0.35, 3.0 + rnd(), z);
-      limb(wood, new THREE.Vector3(x, 0, z), fork, frontage ? 0.23 : 0.19);
       const leader = fork.clone().add(new THREE.Vector3(lean, crownHeight * 0.46, -lean * 0.55));
-      if (frontage) limb(wood, fork, leader, 0.15);
+      const plane=kind==='howardPlane' ? howard.stem(x,z,x>HOWARD.near,frontage,fork,
+        frontage ? leader : null,mulberry(2701+Math.round(31*x+11*z))) : null;
+      if(!plane){
+        limb(wood, new THREE.Vector3(x, 0, z), fork, frontage ? 0.23 : 0.19);
+        if (frontage) limb(wood, fork, leader, 0.15);
+      }
       // Only the two near Howard planes enter the café window reflection.
       const cafeTwigs=x===HOWARD.near+.75 && (z===.5 || z===-6)
         ? mulberry(752+Math.round(z*2)) : null;
@@ -3101,15 +3107,24 @@ export class Lobby {
         const elbow = origin.clone().add(new THREE.Vector3(dx * spread * 0.65, 0.8 + rnd(), dz * spread * 0.65));
         const tip = new THREE.Vector3(x + dx * spread, frontage ? crownHeight - 3 + i * 0.43 + rnd()
           : fork.y + 3.3 + rnd() * 1.4, z + dz * spread);
-        if(cafeTwigs) addHowardBough(origin,elbow,tip,cafeTwigs,cafeBoughs,limb);
-        const scaffold=cafeTwigs ? cafeDistantBoughs : wood;
-        limb(scaffold,origin,elbow,frontage ? .112 : .089);
-        limb(scaffold,elbow,tip,.058);
+        if(plane && !cafeTwigs){
+          howard.bough(plane,origin,elbow,tip,dz,wood,limb);
+        }else{
+          if(cafeTwigs) addHowardBough(origin,elbow,tip,cafeTwigs,cafeBoughs,limb);
+          const scaffold=cafeTwigs ? cafeDistantBoughs : wood;
+          limb(scaffold,origin,elbow,frontage ? .112 : .089);
+          limb(scaffold,elbow,tip,.058);
+        }
+        if(plane && i%3!==1)howard.spray(plane,elbow,tip,crowns,colors);
         const radius = 1.85 + rnd() * 0.45;
         for (let layer = 0; layer < 3; layer++) {
           const rot = new THREE.Quaternion().setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.8, angle + layer * Math.PI / 3, (rnd() - 0.5) * 0.6, 'YXZ'));
-          crowns.push(new THREE.Matrix4().compose(tip, rot, new THREE.Vector3(2 * radius, 1.65 * radius, 1)));
-          colors.push(new THREE.Color().setHSL(0.222, 0.31 + rnd() * 0.08, 0.37 + rnd() * 0.09, THREE.SRGBColorSpace));
+          const tint=new THREE.Color().setHSL(.222,.31+rnd()*.08,.37+rnd()*.09,THREE.SRGBColorSpace);
+          const size=plane ? radius*(.42+.26*plane.random()) : radius;
+          const center=plane ? tip.clone().lerp(elbow,.26*layer) : tip;
+          if(plane)tint.offsetHSL(-.045*plane.random(),-.02,.07+.10*plane.random());
+          crowns.push(new THREE.Matrix4().compose(center,rot,new THREE.Vector3(2*size,1.65*size,1)));
+          colors.push(tint);
         }
       }
     }
@@ -3145,6 +3160,7 @@ export class Lobby {
       batch(new THREE.CylinderGeometry(.68,1,1,8),bark,ficusWood);
     }
     pollards.finish(this.group,entranceTrees.bark,batch);
+    howard.finish(this.group,entranceTrees.bark);
     // Small groups of leaves build a broken silhouette and let daylight through.
     // All the trees share one alpha-tested texture and one foliage draw call.
     const [leaf, brush] = canvas(192);
@@ -3195,7 +3211,7 @@ export class Lobby {
     const rim = new THREE.MeshStandardMaterial({ color: '#76746d', roughness: 0.88 });
     const entrance = list.filter(([, , kind]) => kind === 'entrancePlane');
     this.group.add(entranceTreeWells(entrance,this.reflections.environment('spear')));
-    const otherTrees = list.filter(([x, , kind]) => kind !== 'entrancePlane' && !courtPlane(x,kind));
+    const otherTrees = list.filter(([x, , kind]) => kind !== 'entrancePlane' && kind !== 'howardPlane' && !courtPlane(x,kind));
     for (const round of [true, false]) {
       const wells = otherTrees.filter(([x, z]) => (x > HOWARD.near && x <= EAST_X && z < SPEAR.near && z >= BACK_Z) === round);
       const face = round ? new THREE.CircleGeometry(0.5, 40) : new THREE.PlaneGeometry(1, 1);
@@ -3217,8 +3233,8 @@ export class Lobby {
       trees.push([x, wellZ, side ? 'entrancePlane' : 'plane', side]);
     }
     for (const x of [-12, -5, 2, 9, 16, 23, 30, 37, 44, 51]) trees.push([x, SPEAR.far + 0.9, 'ficus']);
-    for (const z of [-24, -17.5, -6, 0.5]) trees.push([HOWARD.near + 0.75, z, 'plane']);
-    for (const z of [-24, -17, -10, -3]) trees.push([HOWARD.far - 0.8, z, 'plane']);
+    for (const z of [-24, -17.5, -6, 0.5]) trees.push([HOWARD.near + 0.75, z, 'howardPlane']);
+    for (const z of [-24, -17, -10, -3]) trees.push([HOWARD.far - 0.8, z, 'howardPlane']);
     // Street survey points for the Steuart corners and the triangular waterfront block.
     for (const point of street?.points ?? []) {
       if (point.natural !== 'tree' || point.leaf_type !== 'broadleaved') continue;
