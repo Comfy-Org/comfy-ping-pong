@@ -363,11 +363,17 @@ export function buildPier9Shed(batch,wall,solid){
 // Common eave between the Pier 19 shed and the higher connecting hall.
 export const pier19LinkEdge=[[-765.80,23.24],[-764.01,72.69]];
 
-export function buildPier19Shed(batch,wall,shed,solid,roads){
+export function buildPier19Shed(batch,wall,shed,solid,roads,join){
   const m=shedMaterials(solid);
   m.roof=solid('#f0ece2');
   m.roof.map=tile(new URL('./textures/pier-19-roof.webp',import.meta.url).href,.095,.042);
   m.roof.userData.groundTiling=true;
+  // Continue the precast finish and water table through the splayed
+  // parking-side wall, up to the back of the street pavilion.
+  const splay=wall(xy(join),xy(shed[1]));
+  splay.box(wallSurface(splay,m.cast,m.concreteMap),0,splay.length,.055,eave,-.21,0);
+  splay.box(wallSurface(splay,m.patch,m.concreteMap),0,splay.length,.055,1.14,0,.03);
+  splay.box(m.cap,0,splay.length,eave-.20,eave+.04,-.12,.13);
   freightSide(wall(xy(shed[1]),xy(shed[2])),m,true,[4,6,10]);
   freightSide(wall(xy(shed[3]),xy(shed[4])),m,false,[]);
   shedRoof(batch,wall,wall(xy(shed[2]),xy(shed[3])),m,[[-730.34,23.05],pier19LinkEdge[0]]);
