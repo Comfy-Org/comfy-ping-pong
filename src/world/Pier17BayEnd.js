@@ -18,6 +18,36 @@ function surfaceMap(url) {
   return map;
 }
 
+// NorCal Aerial Vision 0496 shows an open gabled steel frame on the
+// ridge just behind the east wall. Fit its feet to both roof slopes.
+// Width, depth and height above the ridge are photographic estimates.
+function pier17RidgeFrame(batch,end,iron,trim) {
+  const {ridge,monitorEave,halfMonitor}=pier17EndRoof;
+  const mid=end.length/2, half=1.12, near=1.38, far=4.08;
+  const base=ridge-half*(ridge-monitorEave)/halfMonitor-.04;
+  const plate=ridge+1.65, peak=plate+.52;
+  const p=(x,y,d)=>end.point(mid+x,y,-d);
+  const bar=(a,b,width,mat=iron)=>beam(batch,mat,p(...a),p(...b),width);
+  for(const d of [near,far]){
+    for(const x of [-half,half]){
+      bar([x,base,d],[x,plate,d],.16);
+      bar([x,plate,d],[0,peak,d],.14);
+      bar([x,plate-.62,d],[x*.53,plate,d],.075);
+    }
+    bar([-half,plate,d],[half,plate,d],.13);
+    bar([0,plate,d],[0,peak,d],.08);
+  }
+  bar([0,peak,near],[0,peak,far],.13);
+  for(const x of [-half,half]){
+    for(const y of [base+.12,plate])bar([x,y,near],[x,y,far],.14);
+    bar([x,base+.12,near],[x,plate,far],.085);
+    // Short louvred return on the lagoon side of the skeletal frame.
+    if(x<0)for(let y=base+.27;y<plate;y+=.27){
+      bar([x,y,near+.06],[x,y,near+.97],.18,trim);
+    }
+  }
+}
+
 export function pier17RoofFinish(solid,w) {
   const roof=solid('#dde8f0');
   roof.map=surfaceMap(new URL('./textures/pier-17-roof-finish.webp',import.meta.url).href);
@@ -250,14 +280,21 @@ function freightGable(batch,w,solid,parent,gap) {
   // The exposed courses catch light along their lower edges even
   // where much of the original paint has worn away.
   boards.emissive.set('#aebfcd');boards.emissiveIntensity=.57;
+  // Break the broad mottling into sun-bleached horizontal planks.
+  // The darker blue shadow sits under each overlapping lower edge.
   boards.onBeforeCompile=shader=>{
     shader.vertexShader='varying float boardY;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\nboardY=position.y;');
     shader.fragmentShader='varying float boardY;\n'+shader.fragmentShader.replace(
       '#include <opaque_fragment>',`
-        float joint=abs(fract(boardY/.173)-.5);
-        float fade=1.-smoothstep(.02,.16,fwidth(boardY));
-        outgoingLight*=1.+fade*(.09-.47*(1.-smoothstep(.0,.115,joint)));
+        float course=boardY/.173;
+        float v=fract(course);
+        float fade=1.-smoothstep(.12,1.2,fwidth(course));
+        float plank=fract(sin(floor(course)*31.7)*157.43);
+        float lap=smoothstep(.0,.10,v)*(1.-smoothstep(.87,1.,v));
+        outgoingLight=mix(outgoingLight,vec3(.29,.42,.55),.30);
+        outgoingLight*=mix(1.,.47+.52*lap+.12*plank,fade);
+        outgoingLight+=vec3(.044,.053,.058)*fade*smoothstep(.72,.84,v)*lap;
         #include <opaque_fragment>
       `);
   };
@@ -308,7 +345,10 @@ function freightGable(batch,w,solid,parent,gap) {
     if(x===y) {
       w.box(trim,x-.075,x+.075,Math.min(h,k),Math.max(h,k)+.06,-.13,.105);
     } else {
-      beam(batch,shadow,w.point(x,h-.19,.055),w.point(y,k-.19,.055),.17);
+      // A blue rake board and the rolled edge of the cap trace all
+      // four pitches, including the two sides of the raised monitor.
+      beam(batch,iron,w.point(x,h-.21,.065),w.point(y,k-.21,.065),.21);
+      beam(batch,rust,w.point(x,h+.076,.127),w.point(y,k+.076,.127),.065);
       batch.quad(trim,w.point(x,h-.105,.105),w.point(y,k-.105,.105),w.point(y,k+.08,.105),w.point(x,h+.08,.105));
       batch.quad(trim,w.point(x,h+.08,.105),w.point(y,k+.08,.105),w.point(y,k+.08,-.23),w.point(x,h+.08,-.23));
     }
@@ -417,6 +457,7 @@ export function buildPier17BayEnd(batch,wall,solid,parent) {
   beam(batch,metal,step.point(0,wingCap-.01,-.06),step.point(end,6.76,-.06),.18);
   returnShutter(step,solid,mid-radius,mid+radius,metal,solid('#97a09c'),solid('#212928'));
   const front=wall(c,d),gap=1.57;
+  pier17RidgeFrame(batch,front,solid('#3d464f'),metal);
   freightGable(batch,front,solid,parent,gap);
   gateShadows(parent,front,gap,step,radius);
 }

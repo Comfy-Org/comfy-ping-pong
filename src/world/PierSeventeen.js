@@ -295,13 +295,20 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   const quay=[[north,outbound(north)+4.3],[-585,outbound(-585)+4.3],
     [-581,outbound(-581)+1.4],[south,outbound(south)+1.4]];
   const a=-668.06;
-  fill(roads,[[a,-41],[south,-42],...inland.slice().reverse(),[north,curb(north)],[a,curb(a)]],-.09);
+  fill(roads,[[a,-41],[south,-42],...inland.slice().reverse(),[a,outbound(a)-7.95]],-.09);
   // The walk flares out beside the cycle lane before Green Street.
   // Fit the curb outside the existing walkable polygon.
-  const flare=[[-605,0],[-603.5,-.28],[-601.6,-1.56],[-600,-1.91],[-579,-1.91]]
-    .map(([u,d])=>[u,curb(u)+d]);
-  flare.push([south,greenStreetCurb(south)]);
-  fill(roads,[...quay,...flare.slice().reverse(),[north,curb(north)]],-.09);
+  // Ease the lane around the widening shown in the aerial. Round
+  // both tangencies without moving the walkable boundary at Green.
+  const flare=[];
+  for(let i=0;i<=10;i++){
+    const t=i/10,u=-605+5*t;
+    flare.push([u,curb(u)-1.91*t*t*(3-2*t)]);
+  }
+  flare.push([-579,curb(-579)-1.91],[south,greenStreetCurb(south)]);
+  // The roadway starts at the Pier 19 seam two metres before the
+  // track-bed joint. Align both sides to the existing median there.
+  fill(roads,[[a,outbound(a)+4.3],...quay,...flare.slice().reverse(),[a,curb(a)]],-.09);
   // The driveway and triangular returns have the same grade for feet and
   // visible paving. Estimated dimensions from the aerial and street views.
   const toe=crossing.map(u=>[u,curb(u)]);
@@ -321,17 +328,20 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   }
   // Carry the gutter up to the green lane and stop the curb at each flare.
   fill(concrete,[toe[0],toe[1],...toe.map(([u,v])=>[u,v-.15]).reverse()],-.077);
-  const section=quayCurbSection(concrete,m);
-  for(const path of [[[-668,curb(-668)],shoulders[0]],[shoulders[1],...flare]]){
-    // Share vertices through each bend. Widen the gutter where the
-    // painted lane ends, leaving both vehicle returns free of risers.
+  const section=[...quayCurbSection(concrete,m),[.36,-.077,m.joint]];
+  // The flared driveway and the upstream curb have narrow throats.
+  // Open the pan to the Green Street section on the straight runs.
+  const before=[[a,curb(a)],[north,curb(north)],[-650,curb(-650)],shoulders[0]];
+  const after=[shoulders[1],[-631,curb(-631)],...flare];
+  const pan=u=>u===a || (u>=shoulders[0][0] && u<=shoulders[1][0]) ? .15 : .36;
+  for(const path of [before,after]){
     let previous;
     for(const [u,v] of path){
-      const panWidth=u===south ? .326 : .15;
+      const panWidth=pan(u);
       const profile=section.map(([d,h])=>{
-        const offset=d<=.115 ? d : .115+(d-.115)*(panWidth-.115)/(.326-.115);
+        const offset=d<=.115 ? d : .115+(d-.115)*(panWidth-.115)/(.36-.115);
         const [x,z]=xy([u,v-offset]);
-        return [x,h,z];
+        return [x,d===.36 && u===south ? -.084 : h,z];
       });
       for(let i=1;i<profile.length;i++){
         if(previous)batch.quad(section[i][2],previous[i-1],profile[i-1],profile[i],previous[i]);
@@ -347,15 +357,15 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   land.box(m.trim,0,land.length,-.10,.055,-.07,.07);
   const green=roads.clone();green.color.set('#97e6c2').multiplyScalar(1.55);green.emissive.set('#244538');
   green.polygonOffset=true;green.polygonOffsetUnits=-1;
-  for(const [axis,inner,outer,end] of [[curb,-.15,-1.93,-605],[west,1.99,3.81,-589]]){
-    const lane=band(-668,end,axis,inner,outer);
-    fill(green,lane,-.077);
-    line(m.white,lane[2],lane[3],.095,-.055);
-  }
-
-  for(let i=1;i<flare.length-1;i++){
-    const [u,v]=flare[i-1],[x,y]=flare[i];
-    fill(green,[[u,v-.15],[u,v-1.93],[x,y-1.93],[x,y-.15]],-.077);
+  const inlandLane=band(a,-589,west,1.99,3.81);
+  fill(green,inlandLane,-.077);
+  line(m.white,inlandLane[2],inlandLane[3],.095,-.055);
+  // Use the same cross sections for the painted way and the pan.
+  // Keep the lane clear of the gutter, with a continuous road edge.
+  const approach=[...before,...toe,...after];
+  for(let i=1;i<approach.length-1;i++){
+    const [u,v]=approach[i-1],[x,y]=approach[i];
+    fill(green,[[u,v-pan(u)],[u,v-1.93],[x,y-1.93],[x,y-pan(x)]],-.077);
     line(m.white,[u,v-1.93],[x,y-1.93],.095,-.055);
   }
   for(let u=-663;u<-581;u+=12){
@@ -395,6 +405,9 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
 // lights interrupted by pale opening sashes and infill. Filter the sash
 // grid in a single map so it stays readable from across the lagoon.
 const monitorBays=72;
+// The lagoon-side infill ends beyond the membrane change and before
+// the first ladder in the NorCal 0496 oblique. Fit to the truss grid.
+const lagoonInfill=46;
 function monitorLights(batch,solid) {
   const sheet=document.createElement('canvas');
   sheet.width=2048; sheet.height=96;
@@ -517,6 +530,11 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   ribs.repeat.set(1/1.21,.28);monitorSkin.map=monitorSkin.bumpMap=ribs;monitorSkin.bumpScale=.012;
   monitorSkin.emissiveMap=ribs;monitorSkin.emissive.set('#a5afb0');monitorSkin.emissiveIntensity=.35;
   monitorSkin.userData={wallTiling:true,wallBasis:[-w.tz,w.tx]};
+  const infill=monitorSkin.clone();
+  infill.color.set('#cdd4d0');
+  infill.emissive.set('#aab7bc');
+  infill.name='Pier 17 lagoon monitor cladding';
+  const seamMetal=solid('#919da4',.65);
   // Join the two surveyed ends. The Embarcadero gable hides the start of the
   // monitor; the taller bay gable exposes its full profile in elevation.
   for(const hand of [-1,1]) {
@@ -551,22 +569,47 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
     };
     const bays=monitorBays;
     const run=Math.hypot(farFeet[0]-feet[0],farFeet[2]-feet[2]);
-    const blank=4/bays;
-    for(let i=0;i<4;i++)beam(batch,frame,edgeAt(i/bays,0,.02),edgeAt(i/bays,1,.02),.064);
-    batch.quad(monitorSkin,light(0,0),light(blank,0),light(blank,1),light(0,1));
-    lights(light,blank,1);
+    const closed=south ? lagoonInfill : 4;
+    for(let i=0;i<closed;i++){
+      const t=i/bays;
+      beam(batch,i<4?frame:seamMetal,edgeAt(t,0,.02),edgeAt(t,1,.02),.064);
+    }
+    batch.quad(monitorSkin,light(0,0),light(4/bays,0),light(4/bays,1),light(0,1));
+    if(south){
+      const a=4/bays,b=closed/bays;
+      batch.quad(infill,light(a,0),light(b,0),light(b,1),light(a,1));
+      beam(batch,frame,edgeAt(b,0,.045),edgeAt(b,1,.045),.14);
+    }
+    lights(light,closed/bays,1);
+    // Cut the service strips into the sheets. The last bays twist as
+    // the valley steps in, so a flat overlay would dip below the roof.
+    const bands=south ? [[wing.patch,.30,m.trim],[51/bays,.105,m.iron],
+      [70.5/bays,.39,seamMetal]] : [];
     for(let i=0;i<bays;i++){
       const a=i/bays,b=(i+1)/bays;
       const dark=south && a<wing.patch;
-      batch.quad(dark?wing.asphalt:membrane,lower(a),light(a,0),light(b,0),lower(b));
+      const sheet=dark?wing.asphalt:membrane;
+      const pitch=(mat,l,r)=>batch.quad(mat,lower(l),light(l,0),light(r,0),lower(r));
+      const band=bands.find(([t,r])=>a<t+r/run && b>t-r/run);
+      if(band){
+        const [t,r,mat]=band;
+        const l=Math.max(a,t-r/run),h=Math.min(b,t+r/run);
+        if(a<l)pitch(sheet,a,l);
+        pitch(mat,l,h);
+        if(h<b)pitch(sheet,h,b);
+      }else pitch(sheet,a,b);
       batch.quad(membrane,edgeAt(a,1,.24),upper(a),upper(b),edgeAt(b,1,.24));
       if(i===0)continue;
-      const width=(i===bays-1 ? .50 : .047)/run;
+      const width=(!south && i===bays-1 ? .50 : .047)/run;
       const seam=t=>lerp(lower(t),light(t,0),.01);
       const lifted=([x,y,z])=>[x,y+.026,z];
-      batch.quad(i===bays-1 || dark ? m.shadow : edge,lifted(seam(a)),lifted(light(a,0)),
+      if(!band)batch.quad(i===bays-1 || dark ? m.shadow : edge,lifted(seam(a)),lifted(light(a,0)),
         lifted(light(a+width,0)),lifted(seam(a+width)));
-      if(i%4===0)beam(batch,m.trim,edgeAt(a,0,.05),edgeAt(a,1,.05),.13);
+      if(i>=closed && i%4===0)beam(batch,m.trim,edgeAt(a,0,.05),edgeAt(a,1,.05),.13);
+      // The thin seams continue over the upper pitch on the same
+      // truss centres. Keep them parallel to the changing roof slope.
+      batch.quad(edge,lifted(edgeAt(a,1,.24)),lifted(upper(a)),
+        lifted(upper(a+.036/run)),lifted(edgeAt(a+.036/run,1,.24)));
     }
     if(south){
       // Extract hoods and a standing seam interrupt the bay-facing pitch.
@@ -577,8 +620,24 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
         turned(batch,frame,x,z,[[h-.15,.40],[h+.10,.40],[h+.15,.27],[h+.40,.27]],12);
         turned(batch,m.iron,x,z,[[h+.38,.42],[h+.51,.43],[h+.57,.19],[h+.57,0]],12);
       }
-      for(const t of [wing.patch,51/bays])
-        beam(batch,t===wing.patch?m.trim:m.iron,lower(t),light(t,0),.135);
+      // Seat each access ladder across its strip, extending the two
+      // rails past the drip to form the upper handholds.
+      for(const [t] of bands.slice(1)){
+        const rail=(side,h)=>{
+          const u=t+side*.37/run;
+          const foot=lerp(light(u,0),lower(u),.105);
+          return lerp(foot,edgeAt(u,1,.41),h);
+        };
+        for(const side of [-1,1])beam(batch,frame,rail(side,-.02),rail(side,1.38),.078);
+        for(let j=1;j<=8;j++)beam(batch,frame,rail(-1,j/8),rail(1,j/8),.052);
+      }
+    }
+    // A deep sill closes the joint at the sloped sheet. Fold it out
+    // over the membrane to catch light along the full lagoon elevation.
+    const skirt=t=>lerp(light(t,0),lower(t),.035);
+    for(let i=0;i<bays;i++){
+      const a=i/bays,b=(i+1)/bays;
+      batch.quad(seamMetal,edgeAt(a,.032,.04),skirt(a),skirt(b),edgeAt(b,.032,.04));
     }
     // Rolled head flashing, recessed soffit and continuous sill.
     for(const [lo,hi,d,e,mat] of [[.925,1,.24,.24,frame],[.925,.925,0,.24,frame],
