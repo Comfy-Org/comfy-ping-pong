@@ -535,6 +535,63 @@ function buteCourt(roads, { grass, brick, walks }, kerbs, asphalt, mass) {
   walks.ribbon([point(-2.43, 8.48), point(35.5, 7.18), [-116.7, 32.1]], 2.12, false);
 }
 
+// The court facing Scope across Monticello. Use the long parking
+// aisle as the local axis, with positive depth towards Brambleton.
+export const northCourt = 408753397;
+function arenaCourt({ pts, width }, { grass, brick, walks }, kerbs, asphalt, mass) {
+  const { point, length } = edgeFrame(pts[2], pts[3]);
+  const half = width / 2, radius = 4.5;
+  const [x, z] = pts[2], [u, v] = pts[3];
+  const station = ([a, b]) => ((a - x) * (u - x) + (b - z) * (v - z)) / length;
+  const west = station(pts[1]), east = station(pts[4]);
+  // Sweep the inside and outside gutters around the two bends.
+  // Leave the striped parking row on the building side open.
+  const bend = (centre, side, offset) => Array.from({ length: 13 }, (_, j) => {
+    const a = j * Math.PI / 24;
+    return point(centre + side * (radius - (radius - offset) * Math.cos(a)),
+      radius - (radius - offset) * Math.sin(a));
+  });
+  const inner = [], outer = [];
+  for (const [centre, side, walk, road] of [[west, 1, 10.41, 17.58], [east, -1, 12.63, 18.78]]) {
+    const drop = walk - 1.84, throat = road - 5.11;
+    for (const [edge, offset] of [[inner, half], [outer, -half]]) {
+      const turn = bend(centre, side, offset);
+      const at = (d, flare = 0) => point(centre + side * (offset + Math.sign(offset) * flare), d);
+      curb([at(drop), ...turn], kerbs, mass);
+      // The dropped apron spans the full mapped walk. Widen the
+      // throat only above it where the gutter turns onto Brambleton.
+      const fan = Array.from({ length: 9 }, (_, j) => {
+        const t = j / 8;
+        return at(drop + (throat - drop) * t * (2 - t), 2.02 * t * t);
+      });
+      kerbs.ribbon(fan, 0.52, false);
+      const bank = [at(road, 2.02), ...fan.reverse(), ...turn];
+      edge.push(...(side > 0 ? bank : bank.reverse()));
+    }
+    const path = (a, b) => point(centre + a, walk + a * 0.04 + b);
+    walks.shape([path(-4.55, -1.54), path(-2.84, -1.24), path(2.84, -1.24), path(4.55, -1.54),
+      path(4.55, 1.54), path(2.84, 1.24), path(-2.84, 1.24), path(-4.55, 1.54)]);
+  }
+  asphalt.shape([...outer, ...inner.slice().reverse()]);
+  // Round the grass along the inside of the aisle, clear of the
+  // pedestrian crossings. The tree wells sit in the brick border.
+  const left = bend(west, 1, half), right = bend(east, -1, half).reverse();
+  curb([left.at(-1), right[0]], kerbs, mass);
+  grass.shape([...left, ...right, point(east - half, 8.97), point(east - 4.21, 9.94),
+    point(west + 4.21, 7.92), point(west + half, 6.95)]);
+  brick.shape([point(west - 6.9, 6.58), point(east + 9.53, 7.76), point(east + 9.47, 13.06),
+    point(west - 6.95, 10.78)]);
+  // Return the brick apron along Monticello, around the end of the
+  // service court. Keep the entire ramp to the corner level.
+  brick.shape([point(east + half, 8), point(east + half, -3.92), point(east + 6.04, -4.13),
+    [-116.17, -73.58], [-116.39, -87.2], [-119.3, -91.42], point(east + half, 11.9)]);
+  const island = [point(east + 3.34, 6.43), point(east + 3.34, 0.07),
+    point(east + 3.93, -0.69), point(east + 5.53, -0.68), point(east + 6.92, 5.62),
+    point(east + 6.48, 6.43)];
+  grass.shape(island);
+  kerbs.ribbon([...island, island[0]], 0.29, false);
+}
+
 // The Monticello walk and the podium diverge below the south forks.
 // Follow both edges, breaking the low verge at each paved connection.
 // The long street side has a narrow, flush border of sawn stone.
@@ -806,6 +863,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
   hotelCourt(roads, avenues, kerbs, asphalt, mass);
   churchCourt(roads, avenues, kerbs, asphalt, mass);
   for (const road of roads) {
+    if (road.id === northCourt) arenaCourt(road, avenues, kerbs, asphalt, mass);
     if (road.id === 407836648) schoolDrive(road, avenues, kerbs, asphalt, mass);
     if (scopeDrives.has(road.id)) podiumDrive(road, avenues, kerbs, asphalt, mass);
   }

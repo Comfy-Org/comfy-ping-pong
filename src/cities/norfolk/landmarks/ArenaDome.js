@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { domeSkin } from '../materials.js';
 import { Parts } from './parts.js';
 
-// Use the section rise in Segal & Adriaenssens (2013), Table 2.
-// The mapped outer eave spans more than the 99.5 m clear opening.
-const RISE = 29.7 - 12.6;
+// Scale the section from Segal & Adriaenssens (2013), Table 2,
+// to the larger mapped bearing circle, preserving the edge slope.
+const RISE_PER_RADIUS = (29.7 - 12.6) / (99.5 / 2);
 const VENT = 5.55;
 
 // Revolve a spherical cap between two radii. Distribute the coating
@@ -44,9 +44,9 @@ export function arenaDome(cx, cz, radius, rim, { sweep, trim, edges }) {
   // Turn the continuous skin down into the recessed perimeter gutter.
   // Start the spherical part over the bearing line. The first metre
   // of the apron rolls into the gutter below the lip of the precast rim.
-  const dome = cap(radius - 1.03, RISE, rim + 0.31, VENT, 56, 288, [
-    [radius + 0.27, rim - 0.095], [radius - 0.12, rim - 0.084],
-    [radius - 0.43, rim - 0.01], [radius - 0.72, rim + 0.12],
+  const dome = cap(radius, radius * RISE_PER_RADIUS, rim + 0.25, VENT, 56, 288, [
+    [radius + 1.09, rim - 0.19], [radius + 0.83, rim - 0.18],
+    [radius + 0.54, rim - 0.11], [radius + 0.25, rim + 0.06],
   ]);
   shell.add(dome.geometry, cx, 0, cz);
 

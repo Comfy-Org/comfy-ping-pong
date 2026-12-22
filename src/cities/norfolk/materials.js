@@ -378,10 +378,10 @@ export function domeSkin() {
   if (!shell) {
     shell = canvasMap(3072, 1024, (g, w, h) => {
       const finish = g.createLinearGradient(0, 0, 0, h);
-      finish.addColorStop(0, '#d1bfa9');
-      finish.addColorStop(0.62, '#bca590');
-      finish.addColorStop(0.97, '#b59c85');
-      finish.addColorStop(1, '#887461');
+      finish.addColorStop(0, '#d6c7b4');
+      finish.addColorStop(0.62, '#c0ac98');
+      finish.addColorStop(0.97, '#aa9480');
+      finish.addColorStop(1, '#816e60');
       g.fillStyle = finish;
       g.fillRect(0, 0, w, h);
       // Broad, staggered coating passes on the slope. Reduce the
@@ -397,7 +397,7 @@ export function domeSkin() {
           const x = start + j * pitch;
           const level = k * Math.cos(sector * 4.67 - y * 0.28) + 0.32 * Math.sin(y * 0.24);
           g.fillStyle = level > 0 ? '#ffefd5' : '#785742';
-          g.globalAlpha = Math.abs(level) * 0.081;
+          g.globalAlpha = Math.abs(level) * 0.108;
           g.fillRect(x, y + 4 * k, pitch + 1, 44);
         }
       }
@@ -421,15 +421,25 @@ export function domeSkin() {
         }
         g.globalAlpha = 1;
       };
-      for (let y = 0; y <= h; y += 32) swath(y, 32, 13, 0.024);
-      for (let y = 0; y <= h; y += 8) swath(y, 8, 33, 0.067);
-      // Shallow overlaps pick up a little side light low on the dome.
-      for (let y = 16; y < h; y += 16) {
-        g.globalAlpha = 0.05 + 0.03 * y / h;
-        g.fillStyle = '#785742';
-        g.fillRect(0, y, w, 1.7);
-        g.fillStyle = '#ffefd5';
-        g.fillRect(0, y + 1.7, w, 1.3);
+      for (let y = 0; y <= h; y += 32) swath(y, 32, 13, 0.032);
+      for (let y = 0; y <= h; y += 8) swath(y, 8, 33, 0.082);
+      // Follow the circumference with uneven overlaps in the roof
+      // coating. Close each pass at its starting height across the
+      // longitude seam and let it fade into the next one.
+      for (let y = 9; y < h; y += 10 + 3 * Math.sin(y)) {
+        const strength = (0.03 + 0.09 * y / h) * (0.79 + 0.21 * Math.sin(y * 2.3));
+        for (const side of [-1, 1]) {
+          g.beginPath();
+          for (let j = 0; j <= 192; j++) {
+            const a = j * Math.PI / 96;
+            const drift = 2.4 * Math.sin(5 * a + y * 0.015) + 1.2 * Math.sin(19 * a + y);
+            g.lineTo(w * j / 192, y + drift + side * 0.86);
+          }
+          g.globalAlpha = strength;
+          g.strokeStyle = side > 0 ? '#ffefd5' : '#634c3e';
+          g.lineWidth = side > 0 ? 1.3 : 2;
+          g.stroke();
+        }
       }
       g.globalAlpha = 1;
       grain(g, w, h, 21);
@@ -649,7 +659,10 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         float sky = smoothstep(-0.08, 0.29, ray.y);
         float gallery = smoothstep(3.4, 4.0, origin.y);
         float mirror = mix(0.29, 0.75, sky) + 0.36 * grazing;
-        outgoingLight *= vec3(0.47, 0.88, 1.0) * mirror;
+        // The bronze plate reads warm at plaza level and picks up the
+        // cooler reflected sky above the oblique concrete blades.
+        vec3 bronze = mix(vec3(0.84, 0.71, 0.59), vec3(0.62, 0.84, 0.93), sky);
+        outgoingLight *= bronze * mirror;
         diffuseColor.a = mix(0.56, 0.79, gallery) + 0.19 * grazing;
         vec3 underside = vec3(0.009, 0.017, 0.023) * (0.76 - 0.45 * h);
         underside *= 1.0 + 2.5 * smoothstep(-0.24, 0.0, edge);
