@@ -62,6 +62,29 @@ export function allowMissionCrossing(extend) {
   }
 }
 
+// Between Mission and Howard the cycle track bends away from the
+// promenade. Close the variable-width gap with paving, a vertical curb
+// face and a shallow gutter. Keep the Mission crossing and flares clear.
+function pierFrontage(batch,ground,{concrete,walk,white,roads}) {
+  const channel=roads.clone();
+  channel.color.set('#c3c7c8');
+  const approach=BIKEWAY.slice(5);
+  const cap=.043,road=-.071;
+  for(let i=1;i<approach.length;i++){
+    const [a,az]=approach[i-1], [b,bz]=approach[i];
+    const za=az-1.60,zb=bz-1.60;
+    const back=x=>promenadeZ(x)+1.82;
+    ground.floor(walk,[[a,back(a)],[a,za-.29],[b,zb-.29],[b,back(b)]],.031);
+    ground.floor(concrete,[[a,za-.29],[a,za],[b,zb],[b,zb-.29]],cap);
+    batch.quad(concrete,[a,cap,za],[b,cap,zb],[b,road,zb],[a,road,za]);
+    batch.quad(channel,[a,road+.004,za],[a,road+.009,za+.27],
+      [b,road+.009,zb+.27],[b,road+.004,zb]);
+  }
+  // The two-lane waterfront road (OSM 8922263) was missing its
+  // divider up to the start of the Mission approach.
+  laneDashes(batch,white,[[-181,-181.5],[-55.93,-175.22],[-35.58,-174.02]]);
+}
+
 export function buildMissionCrossing(batch, ground, shore, mats) {
   const {roads, concrete, walk, white, yellow, green, dark, frame, joint} = mats;
   // Join the carriageways exactly where the smaller street map stops.
@@ -85,7 +108,9 @@ export function buildMissionCrossing(batch, ground, shore, mats) {
   }
   ground.strip(walk,[PROMENADE[0],PROMENADE[1],PROMENADE[2]],4.1,.025);
   ground.strip(roads,BIKEWAY,3.2,-.071);
-  for(const d of [-1.56,1.56])batch.strip(white,offsetPath(BIKEWAY,d),.075,-.065);
+  pierFrontage(batch,ground,mats);
+  batch.strip(white,offsetPath(BIKEWAY,1.56),.10,-.059);
+  batch.strip(white,offsetPath(BIKEWAY,-1.56),.08,-.059);
   const median = TRACKS.slice(0,2);
   for(const path of median)ground.strip(concrete,path,3.7,-.079);
 

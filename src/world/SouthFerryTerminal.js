@@ -179,39 +179,87 @@ function ferryGate(g,ctx) {
   buildBoardingFloat(gangway,ctx);
 }
 
-function buildBoardingFloat(w,{batch,white,dark,stone}){
-  const length=w.length;
-  // The boarding gangways descend from the fixed wharf to the covered float.
-  const h=u=>deckHeight-(deckHeight+.58)*u/length;
+// The Pier 14 view looks across the open sides of the floats. The
+// WETA aerial fixes the guide piles at the ends and shows a broader
+// barrel roof than the pitched gangway. Section heights are estimated.
+function buildBoardingFloat(w,{batch,white,dark,steel,seal,liner}){
+  const length=w.length, deck=-.51;
+  const h=u=>THREE.MathUtils.lerp(deckHeight,deck,(u-.72)/(length-.72));
+  const slope=(mat,y0,d0,y1,d1)=>batch.quad(mat,
+    w.point(.72,h(.72)+y0,d0),w.point(length,h(length)+y0,d0),
+    w.point(length,h(length)+y1,d1),w.point(.72,h(.72)+y1,d1));
+  slope(dark,0,-1.68,0,1.68);
+  slope(seal,-.31,-1.68,-.31,1.68);
   for(const side of [-1,1]){
-    const d=side*1.55;
-    for(const y of [0,2.62])beam(batch,white,w.point(.72,h(.72)+y,d),w.point(length,h(length)+y,d),.14);
-    for(let i=0;i<12;i++){
-      const u=.72+(length-.72)*i/12, v=.72+(length-.72)*(i+1)/12;
-      beam(batch,white,w.point(u,h(u)+(i%2)*2.62,d),w.point(v,h(v)+((i+1)%2)*2.62,d),.105);
+    const d=side*1.57;
+    slope(white,-.31,side*1.68,.09,side*1.68);
+    slope(white,2.77,side*1.86,2.99,0);
+    slope(white,2.45,side*1.86,2.77,side*1.86);
+    slope(liner,2.45,side*1.86,2.67,0);
+    for(const y of [0,2.51])beam(batch,white,w.point(.72,h(.72)+y,d),w.point(length,deck+y,d),.24);
+    for(let i=0;i<16;i++){
+      const u=.72+(length-.72)*i/16, v=.72+(length-.72)*(i+1)/16;
+      beam(batch,white,w.point(u,h(u)+(i%2)*2.51,d),w.point(v,h(v)+((i+1)%2)*2.51,d),.17);
     }
   }
-  const plane=(m,y,half)=>batch.quad(m,w.point(.72,h(.72)+y,-half),w.point(length,h(length)+y,-half),
-    w.point(length,h(length)+y,half),w.point(.72,h(.72)+y,half));
-  plane(dark,0,1.68);
+
+  // Inset the dark hull below the projecting rubbing strake. Keep the
+  // fenders and guides inside the original 13 m beam of the float.
+  const hull=[[-.5,-4.84],[.8,-6.13],[38.7,-6.13],[40,-4.84],
+    [40,4.84],[38.7,6.13],[.8,6.13],[-.5,4.84]];
+  const section=([u,d],y,inset)=>w.point(length+u+Math.sign(20-u)*inset,y,d-Math.sign(d)*inset);
+  batch.floor(steel,hull.map(([u,d])=>{
+    const [x,,z]=w.point(length+u,deck,d);
+    return [x,z];
+  }),deck);
+  for(let i=0;i<hull.length;i++){
+    const a=hull[i],b=hull[(i+1)%hull.length];
+    const strip=(mat,y,z,lo,hi)=>batch.quad(mat,section(a,y,lo),section(b,y,lo),
+      section(b,z,hi),section(a,z,hi));
+    strip(dark,-2.36,deck-.32,.63,.20);
+    strip(seal,deck-.32,deck-.14,.20,0);
+    strip(steel,deck-.14,deck,0,0);
+  }
   for(const side of [-1,1]){
-    batch.quad(white,w.point(.72,h(.72)+2.72,side*1.79),w.point(.72,h(.72)+2.92,0),
-      w.point(length,h(length)+2.92,0),w.point(length,h(length)+2.72,side*1.79));
+    const d=side*5.87;
+    for(const u of [length+1,length+38]){
+      const [x,,z]=w.point(u,0,d);
+      turned(batch,dark,x,z,[[-2.44,.49],[.6,.49]],10);
+      turned(batch,white,x,z,[[.60,.49],[3.33,.49],[3.43,.53],[4.06,.02]],10);
+    }
+    for(let i=0;i<7;i++){
+      const u=length+4.2+i*5.1;
+      w.box(dark,u-.25,u+.25,-2.35,.66,d-.41,d+.41);
+      w.box(seal,u-.17,u+.17,-2.32,.52,side*6.32-.13,side*6.32+.13);
+      w.box(seal,u-.24,u+.24,.66,.82,d-.53,d+.53);
+    }
   }
-  w.box(dark,length-.5,length+40,-2.05,-.58,-6.5,6.5);
-  w.box(stone,length-.5,length+40,-.58,-.51,-6.42,6.42);
-  for(let i=0;i<=6;i++)for(const d of [-2.5,2.5])w.box(white,length+1.1+i*6,length+1.25+i*6,-.51,2.52,d-.07,d+.07);
-  for(const u of [length+1,length+38])for(const d of [-6,6]){
-    const [x,,z]=w.point(u,0,d);
-    turned(batch,dark,x,z,[[-2.45,.29],[1.78,.29]],12);
-    turned(batch,white,x,z,[[1.78,.29],[1.94,.27],[2.0,.01]],12);
+  // The vaulted skin bears on two longitudinal chords. Spring the
+  // ribs from the sloping frames, with an open trussed end at the bay.
+  const near=length+.5,far=length+39,half=4.85;
+  const arch=(u,t)=>w.point(u,2.98+1.52*4*t*(1-t),half*(2*t-1));
+  for(let j=0;j<12;j++){
+    const a=j/12,b=(j+1)/12;
+    batch.quad(white,arch(near,a),arch(far,a),arch(far,b),arch(near,b));
+    for(const u of [near,far]){
+      beam(batch,white,arch(u,a),arch(u,b),.18);
+      const foot=t=>w.point(u,2.77,half*(2*t-1));
+      beam(batch,white,j%2?arch(u,a):foot(a),j%2?foot(b):arch(u,b),.11);
+    }
   }
-  for(let j=0;j<8;j++){
-    const arch=t=>w.point(length+.5,2.75+1.08*Math.sin(t*Math.PI),-4.45+8.90*t);
-    const far=t=>w.point(length+39,2.75+1.08*Math.sin(t*Math.PI),-4.45+8.90*t);
-    const a=j/8,b=(j+1)/8;batch.quad(white,arch(a),far(a),far(b),arch(b));
-    beam(batch,white,arch(a),arch(b),.13);
-    beam(batch,white,arch(a),w.point(length+.5,2.64,-4.45+8.9*b),.064);
+  for(const side of [-1,1]){
+    const d=side*half;
+    w.box(white,near,far,2.66,3.01,d-.10,d+.10);
+    w.box(liner,near,far,2.61,2.82,side*3.65-.13,side*3.65+.13);
+  }
+  for(let i=0;i<=8;i++){
+    const u=near+(far-near)*i/8;
+    w.box(white,u-.1,u+.1,2.67,2.88,-half,half);
+    for(const side of [-1,1]){
+      const base=w.point(u,deck,side*3.26);
+      beam(batch,white,base,w.point(u,2.78,side*3.65),.25);
+      beam(batch,white,w.point(u,1.23,side*3.47),w.point(u,2.78,side*4.64),.17);
+    }
   }
 }
 
@@ -375,6 +423,8 @@ function concourseConcrete(solid){
 
 export function buildSouthFerryTerminal(parent,batch,ground,wall,solid,paving) {
   const steel=solid('#a7afad',.36), white=solid('#ecece4',.55), dark=solid('#464a47');
+  // Skylight on the shaded steel facing the pier.
+  white.emissive.set('#626773');
   const stone=solid('#b4afa1'), glazing=solid('#c6d9d7',.61), glass=solid('#4c666c',.32);
   glass.transparent=true;glass.opacity=.40;glass.depthWrite=false;
   glazing.transparent=true;glazing.opacity=.89;glazing.depthWrite=false;
@@ -383,6 +433,7 @@ export function buildSouthFerryTerminal(parent,batch,ground,wall,solid,paving) {
   const seatMaterials={slats,aluminum:solid('#a7aaa8',.37),gasket:solid('#595a56',.76)};
   const seatPlacements=[];
   const ctx={parent,batch,wall,steel,white,dark,stone,seatPlacements,glazing,glass,
+    liner:solid('#73808a'),
     seal:solid('#545c5c',.63),lens:solid('#e5e2d6',.39),flagRed:solid('#a55554'),flagBlue:solid('#49576e')};
   ground.floor(stone,bridgeCorners,rise);ground.floor(concourseConcrete(solid),deck,deckHeight);
   for(const d of [-2,2]){

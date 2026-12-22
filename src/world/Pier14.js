@@ -241,6 +241,15 @@ function substructure(batch,wall,m){
       turned(batch,m.base,x,z,[[-2.55,.25],[-.83,.25],[-.74,.33],[-.39,.33]],10);
     }
   }
+  // Five capped piles line the basin face in the WETA aerial and
+  // Business Times view down the pier. Positions, diameter and height
+  // are estimates. Keep the shafts outboard of the flared guard.
+  for(let i=0;i<5;i++){
+    const [x,z]=xy(84+12.5*i,-1.05);
+    turned(batch,m.wet,x,z,[[-2.55,.58],[-1.45,.58]],16);
+    turned(batch,m.enamel,x,z,[[-1.45,.58],[4.76,.58],[4.84,.61],
+      [4.91,.61],[4.96,.56],[5.69,.018]],16);
+  }
   const end=wall(xy(length,0),xy(length,width(length)));
   end.box(m.wet,.23,end.length-.23,-2.55,-.38,0,.22);
   const throat=wall(outline[3],southShoulder);
@@ -309,6 +318,18 @@ export function buildPier14(batch,ground,wall,{concrete,dark,paving,parent}) {
   grain.repeat.set(.22,.53);cast.map=grain;cast.userData.wallTiling=true;cast.userData.wallBasis=[tx,tz];
   const m={steel:finish('#c5c5bf',.24,.34),plate:finish('#a8aaa8',.16,.47),
     clad:finish('#c1c4c6'),base:finish('#716f64'),wet:finish('#4b4b40'),shadow:dark,cast};
+  m.enamel=finish('#f5f7f8',.06,.48);
+  // Sky fill wraps around the exposed sides, fading near the tide line.
+  m.enamel.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec3 axis=inverseTransformDirection(normal,viewMatrix);
+      float height=(cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz).y;
+      float rim=1.-abs(dot(normal,normalize(vViewPosition)));
+      outgoingLight+=vec3(.42,.48,.56)*smoothstep(-1.5,2.5,height)
+        *(.50+.40*axis.z+.32*rim*rim);
+      #include <opaque_fragment>
+    `);
+  };
   const {landing,span}=concreteDeck();
   ground.floor(paving,plaza,.043);
   ground.floor(landing,[deck[0],deck[1],deck[2],xy(gate,0),xy(gate,width(gate)),start],apronY);
