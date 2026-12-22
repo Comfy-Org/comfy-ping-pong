@@ -266,6 +266,11 @@ function officeWing(batch,w,solid,plaster,pane,frame,gable){
 }
 
 const trackNorth=-666, trackSouth=-572.18;
+// Continue the Green Street rolled curb around the cycle-lane flare.
+// Lateral distances are positive towards the road, measured in metres.
+export const greenStreetCurb=u=>-1.90-(u+466)*.015;
+export const quayCurbSection=(concrete,m)=>[[-.10,.058],[.065,.058,concrete],[.104,.036,m.trim],
+  [.115,-.053,m.joint],[.155,-.079,m.reveal],[.326,-.086,concrete]];
 // Match both rails and the flanking islands to the car approaching Green.
 const [inbound,outbound]=surveyedTracks(trackNorth,trackSouth).map(line=>{
   const [[a,b],[c,d]]=line.map(p=>pierCoordinates(...p));
@@ -293,15 +298,15 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   fill(roads,[[a,-41],[south,-42],...inland.slice().reverse(),[north,curb(north)],[a,curb(a)]],-.09);
   // The walk flares out beside the cycle lane before Green Street.
   // Fit the curb outside the existing walkable polygon.
-  const flare=[[-605,0],[-603.5,-.28],[-601.6,-1.56],[-600,-1.91],[-579,-1.91],[south,0]]
+  const flare=[[-605,0],[-603.5,-.28],[-601.6,-1.56],[-600,-1.91],[-579,-1.91]]
     .map(([u,d])=>[u,curb(u)+d]);
-  fill(concrete,flare,.056);
+  flare.push([south,greenStreetCurb(south)]);
   fill(roads,[...quay,...flare.slice().reverse(),[north,curb(north)]],-.09);
   // The driveway and triangular returns have the same grade for feet and
   // visible paving. Estimated dimensions from the aerial and street views.
   const toe=crossing.map(u=>[u,curb(u)]);
   const top=crossing.map(u=>[u,curb(u)+rampRun]);
-  fill(concrete,[[south,curb(south)],shoulders[1],top[1],top[0],shoulders[0],
+  fill(concrete,[...flare.slice().reverse(),shoulders[1],top[1],top[0],shoulders[0],
     [-669.25,curb(-669.25)],[-669.25,8.22],...drive,[-572.18,6.15]],.056);
   const grade=(x,z)=>{
     const [u,v]=pierCoordinates(x,z);
@@ -316,10 +321,26 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   }
   // Carry the gutter up to the green lane and stop the curb at each flare.
   fill(concrete,[toe[0],toe[1],...toe.map(([u,v])=>[u,v-.15]).reverse()],-.077);
+  const section=quayCurbSection(concrete,m);
   for(const path of [[[-668,curb(-668)],shoulders[0]],[shoulders[1],...flare]]){
-    for(let i=1;i<path.length;i++){
-      const lip=wall(xy(path[i]),xy(path[i-1]));
-      lip.box(m.trim,0,lip.length,-.10,.056,-.07,.07);
+    // Share vertices through each bend. Widen the gutter where the
+    // painted lane ends, leaving both vehicle returns free of risers.
+    let previous;
+    for(const [u,v] of path){
+      const panWidth=u===south ? .326 : .15;
+      const profile=section.map(([d,h])=>{
+        const offset=d<=.115 ? d : .115+(d-.115)*(panWidth-.115)/(.326-.115);
+        const [x,z]=xy([u,v-offset]);
+        return [x,h,z];
+      });
+      for(let i=1;i<profile.length;i++){
+        if(previous)batch.quad(section[i][2],previous[i-1],profile[i-1],profile[i],previous[i]);
+        if(u===shoulders[0][0] || u===shoulders[1][0]){
+          const [x,z]=xy([u,v]);
+          batch.triangle(m.reveal,[x,-.09,z],profile[i-1],profile[i]);
+        }
+      }
+      previous=profile;
     }
   }
   const land=wall(xy([-668,west(-668)+1.94]),xy([south,west(south)+1.94]));
@@ -548,9 +569,6 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
       if(i%4===0)beam(batch,m.trim,edgeAt(a,0,.05),edgeAt(a,1,.05),.13);
     }
     if(south){
-      // Finish the exposed end above the lower wing. The apron-facing
-      // return steps back before the end gable.
-      beam(batch,m.trim,lower(wing.step),lower(1),.14);
       // Extract hoods and a standing seam interrupt the bay-facing pitch.
       // Seat them on the pitched sheets, following the varying truss depth.
       for(const station of [29,34,39,47,54,63]){

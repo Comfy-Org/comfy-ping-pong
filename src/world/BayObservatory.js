@@ -278,6 +278,32 @@ function wiredGlass() {
   return map;
 }
 
+// Light drops off towards the suspended canopy. Work in dock metres
+// so the broad shadow and the darker reveals stay aligned at any LOD.
+function dockShade(mat,w,pitch,freightBays) {
+  mat.onBeforeCompile=shader=>{
+    shader.uniforms.dockAxis={value:new THREE.Vector4(...w.origin,w.tx,w.tz)};
+    shader.uniforms.dockPitch={value:new THREE.Vector2(pitch,freightBays*pitch)};
+    shader.vertexShader='uniform vec4 dockAxis; varying vec2 dockUV;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`
+        #include <begin_vertex>
+        dockUV=vec2(dot(position.xz-dockAxis.xy,dockAxis.zw),position.y);
+      `);
+    shader.fragmentShader='uniform vec2 dockPitch; varying vec2 dockUV;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float bay=abs(mod(dockUV.x,dockPitch.x)-dockPitch.x*.5);
+        float jamb=bay-(dockUV.x<dockPitch.y?1.85:2.48);
+        float bounce=smoothstep(.05,.58,dockUV.y);
+        float cover=smoothstep(1.32,4.23,dockUV.y);
+        float ends=smoothstep(0.,2.,min(dockUV.x,dockPitch.y+4.*dockPitch.x-dockUV.x));
+        float shade=mix(.91,.42,cover)*mix(.47,1.,bounce);
+        shade*=mix(.72,1.,smoothstep(0.,.35,jamb));
+        outgoingLight*=mix(1.,shade,ends);
+        #include <opaque_fragment>
+      `);
+  };
+}
+
 // South elevation of Pier 17, seen across the lagoon in Bruce Damonte's EHDD
 // photographs. The historic district survey (section 7, p.128) identifies
 // the steel sash and suspended wood-and-steel canopy of the 1950s addition.
@@ -286,7 +312,7 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
   const frame = solid('#4a514e'), flashing = solid('#777966');
   const soffit = solid('#867e65'), fascia = solid('#b8ad8c');
   const shutter = dockShutter(solid,w), rail = solid('#393932');
-  const siding = solid('#c1c2b8'), base = solid('#938e81');
+  const siding = solid('#c1c2b8'), base = solid('#b4a99c');
   const boards = new THREE.TextureLoader().load(new URL('./textures/pier-17-lagoon-siding.webp',import.meta.url).href);
   boards.wrapS = boards.wrapT = THREE.RepeatWrapping;
   boards.colorSpace = THREE.SRGBColorSpace;
@@ -310,6 +336,15 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
   // The shed and lean-to share a single roof valley in Pier17WingRoof.
   const coveredBays=bays-2, coveredEnd=coveredBays*pitch;
   const ribbonSill = 4.69, ribbonHead = 5.94;
+  const foot=base.clone();
+  foot.map=new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href);
+  foot.map.wrapS=foot.map.wrapT=THREE.RepeatWrapping;
+  foot.map.colorSpace=THREE.SRGBColorSpace;
+  foot.map.repeat.set(.29,.77);
+  foot.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
+  const clapboard=siding.clone();
+  const convertedStart=coveredBays-4;
+  for(const mat of [clapboard,foot])dockShade(mat,w,pitch,convertedStart);
   w.box(siding,0,coveredEnd,ribbonHead,6.65,-.22,0);
   w.box(siding,0,coveredEnd,3.72,ribbonSill,-.22,0);
   // Folded top fascia and lower head beam frame the sash band.
@@ -321,13 +356,14 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
   w.box(frame,0,coveredEnd,ribbonHead,ribbonHead+.055,-.19,.055);
   for (let i=0; i<coveredBays; i++) {
     const l=i*pitch, r=(i+1)*pitch, center=(l+r)/2;
-    const converted=i>=bays-6;
+    const converted=i>=convertedStart;
     const half=converted ? 2.48 : 1.85;
     const left=center-half, right=center+half;
     const back=converted ? -.30 : -.49;
     for (const [a,b] of [[l,left],[right,r]]) {
-      w.box(base,a,b,.045,.68,back,0);
-      w.box(siding,a,b,.68,3.72,back,0);
+      w.box(foot,a,b,.045,.76,back,.028);
+      w.box(clapboard,a,b,.76,3.72,back,0);
+      w.box(frame,a,b,.755,.802,0,.036);
     }
     w.box(frame,l,l+.12,ribbonSill,ribbonHead,-.2,.035);
     glass.addPanel(w,[l+.12,r],[ribbonSill,ribbonHead], {
@@ -354,6 +390,9 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
     } else {
       shutter(left+.065,right-.065);
       w.box(rail,left-.09,right+.09,3.54,3.78,back,.035);
+      // Fold the shutter hood back under the canopy at each opening.
+      w.box(flashing,left-.11,right+.11,3.71,3.86,.035,.24);
+      w.box(frame,left-.09,right+.09,3.54,3.71,.035,.21);
     }
     w.box(rail,left-.05,left+.065,.08,3.72,back,.025);
     w.box(rail,right-.065,right+.05,.08,3.72,back,.025);
@@ -361,13 +400,22 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
 
   // In the 2025 bay view the canopy ends before the broad, uncovered
   // Swissnex corner window. The parapet rises to meet the folding-door wall.
-  const corner=siding.clone(); corner.color.set('#d0d5d0');
+  const corner=siding.clone(); corner.color.set('#dae0de');
+  corner.map=boards.clone();
+  corner.map.repeat.y=.28;corner.map.needsUpdate=true;
+  corner.emissiveMap=corner.map;
   const winLeft=length-10.7, winRight=length-3.1, winTop=4.35;
   const wallTop=x=>6.71+(8.02-6.71)*(x-coveredEnd)/(length-coveredEnd);
   for(const [a,b,lo] of [[coveredEnd,winLeft,.55],[winLeft,winRight,winTop],[winRight,length,.55]]){
     batch.quad(corner,w.point(a,lo,.012),w.point(b,lo,.012),
       w.point(b,wallTop(b),.012),w.point(a,wallTop(a),.012));
     if(lo<winTop)w.box(base,a,b,.045,lo,-.18,.01);
+  }
+  // The siding steps up above the low roof at the exposed corner.
+  // Carry its metal coping around to the east folding door.
+  for(const [rise,width,mat] of [[.07,.23,flashing],[.20,.10,m.trim]]){
+    beam(batch,mat,w.point(coveredEnd,wallTop(coveredEnd)+rise,-.04),
+      w.point(length,wallTop(length)+rise,-.04),width);
   }
   w.box(frame,winLeft,winRight,.045,winTop,-.24,-.18);
   glass.addPanel(w,[winLeft+.065,winRight-.065],[.16,winTop-.055],{
@@ -391,14 +439,18 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
   w.box(fascia,0,coveredEnd,edgeHeight-.28,edgeHeight+.04,projection-.13,projection+.04);
   w.box(flashing,0,coveredEnd,edgeHeight+.04,edgeHeight+.075,projection-.15,projection+.07);
   w.box(rail,0,coveredEnd,edgeHeight-.31,edgeHeight-.25,projection-.17,projection-.015);
+  // Close the exposed end of the suspended canopy over the last
+  // converted opening and carry the shadow line along its folded lip.
+  batch.quad(fascia,at(coveredEnd,wallHeight,0),at(coveredEnd,edgeHeight,projection),
+    at(coveredEnd,edgeHeight-.27,projection),at(coveredEnd,wallHeight-.27,0));
+  w.box(fascia,0,coveredEnd,edgeHeight-.23,edgeHeight-.16,projection+.04,projection+.09);
   for (const d of [1.18,2.43]) {
     const y=wallHeight+(edgeHeight-wallHeight)*d/projection-.14;
     w.box(soffit,0,coveredEnd,y-.09,y,d-.045,d+.045);
   }
   for (let i=0; i<=coveredBays*2; i++) {
     const x=Math.min(coveredEnd-.045,Math.max(.045,i*pitch/2));
-    batch.quad(soffit,at(x,wallHeight-.12,0),at(x,edgeHeight-.12,projection),
-      at(x,edgeHeight-.23,projection),at(x,wallHeight-.32,0));
+    beam(batch,soffit,at(x,wallHeight-.22,0),at(x,edgeHeight-.22,projection-.08),.18);
     beam(batch,frame,at(x,6.22,.08),at(x,edgeHeight+.065,projection-.16),.035);
     w.box(flashing,x-.095,x+.095,6.12,6.32,0,.105);
   }

@@ -278,22 +278,30 @@ export function buildFogBridge(batch,ground,wall,solid,parent,m,paving,time){
   for(const s of [length/3,2*length/3])for(const d of [-1.22,1.22]){
     const [x,,z]=span.point(s,0,d);turned(batch,m.pile,x,z,[[-3.4,.26],[-.42,.28]],12);
   }
+  // The open bays under the loading walk show the transverse caps
+  // and a second row of piles in deep shade. Stop the view under the
+  // shed at the inboard girder, well behind the waterline of the apron.
+  const under=solid('#22282b'), tide=solid('#343330');
   function edgeRail(path,gap,pierCaps=false){
     for(let i=1;i<path.length;i++){
       const w=wall(pierPoint(path[i-1]),pierPoint(path[i]));
       // One structural row on the north edge, with the wider cap beams
       // turned in under the slab. The bridge landing gap remains open.
       if(pierCaps){
-        w.box(m.shadow,0,w.length,-.53,.035,-3.52,0);
+        w.box(under,0,w.length,-.53,.035,-8.5,0);
+        w.panel(under,0,w.length,-2.6,-.52,-8.48);
+        w.box(tide,0,w.length,-.95,-.52,-3.78,-3.24);
         w.box(concrete,0,w.length,-.55,.049,-.095,.095);
+        w.panel(m.reveal,0,w.length,-.10,-.045,.099);
       } else w.box(m.shadow,0,w.length,-.55,.049,-.095,.095);
       for(let s=1.6;s<w.length;s+=3.35){
         const [x,,z]=w.point(s,0,pierCaps ? -.41 : 0);
-        turned(batch,m.pile,x,z,[[-3.4,.22],[-.53,.25]],10);
         if(pierCaps){
-          w.box(concrete,s-.27,s+.27,-1.01,-.53,-3.45,.06);
-          w.box(m.shadow,s-.27,s+.27,-.62,-.55,-.06,.065);
-        }
+          turned(batch,tide,x,z,[[-3.4,.26],[-1.62,.26],[-1.56,.24],[-.94,.24]],10);
+          w.box(under,s-.24,s+.24,-2.55,-.91,-3.74,-3.26);
+          w.box(under,s-.31,s+.31,-1.07,-.53,-3.78,-.04);
+          w.box(concrete,s-.29,s+.29,-1.03,-.54,-.36,.09);
+        }else turned(batch,m.pile,x,z,[[-3.4,.22],[-.53,.25]],10);
       }
       if(i!==gap)pierGuardrail(w,frame,true);
     }

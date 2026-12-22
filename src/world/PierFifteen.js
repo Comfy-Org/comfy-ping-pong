@@ -9,7 +9,7 @@ import { buildShadowHouse } from './ShadowHouse.js';
 import { buildPier15Roof } from './Pier15Roof.js';
 import { buildPier15LoadingGallery } from './Pier15LoadingGallery.js';
 import { allowMuseumEntrance, buildMuseumEntrance, museumEntranceZone } from './ExploratoriumEntrance.js';
-import { allowPier17Front, buildPier17Front, pier17MedianPalms, pier17FrontZone } from './PierSeventeen.js';
+import { greenStreetCurb as curb, quayCurbSection, allowPier17Front, buildPier17Front, pier17MedianPalms, pier17FrontZone } from './PierSeventeen.js';
 import { addBuckyballColliders, buildBuckyball } from './Buckyball.js';
 import { allowFogBridge, buildFogBridge, fogBridgeZone } from './FogBridge.js';
 import { allowSeaglass, seaglassZone } from './Seaglass.js';
@@ -22,7 +22,6 @@ import { facadeLettering } from './FacadeLettering.js';
 import { turned, beam, pierGuardrail } from './WaterfrontFixtures.js';
 
 const north=-572.18, join=-464.8;
-const curb=u=>-1.90-(u+466)*.015;
 const west=u=>-40.79-(u+466)*.0195;
 const rightCorner=[-511.15,7.29],center=[-539.78,8.55],leftCorner=[-565.60,8.27];
 const frontAt=u=>center[1]+(u-center[0])*(u>center[0]?-.044:.0108);
@@ -730,8 +729,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   // Run south so positive wall depth is on the asphalt. Roll the curb
   // into a sloping pan ending just inside the cycle stripe at 0.35 m.
   // The profile is estimated from the Port view. Keep both flares open.
-  const curbSection=[[-.10,.058],[.065,.058,concrete],[.104,.036,m.trim],
-    [.115,-.053,m.joint],[.155,-.079,m.reveal],[.326,-.086,concrete]];
+  const curbSection=quayCurbSection(concrete,m);
   for(const [a,b] of [[flare[0][0],-466],[north,flare[1][0]]]){
     const w=wall(xy([a,curb(a)]),xy([b,curb(b)]));
     for(let i=1;i<curbSection.length;i++){

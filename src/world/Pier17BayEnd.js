@@ -3,7 +3,7 @@
 // Door recesses, trim depths and paint tones are fitted to TEF's exterior views.
 import * as THREE from 'three';
 import { pierPoint as xy } from './PierOne.js';
-import { turned } from './WaterfrontFixtures.js';
+import { beam, turned } from './WaterfrontFixtures.js';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 
 export const pier17EndCorners = [[-608.20,255.12],[-621.73,255.33],[-621.69,261.01],[-651.40,261.48]];
@@ -246,7 +246,21 @@ function gateShadows(parent,front,gap,step,radius) {
 function freightGable(batch,w,solid,parent,gap) {
   const half=w.length/2;
   const {eave,shoulder,monitorEave,ridge,halfMonitor}=pier17EndRoof;
-  const boards=paintedBoards(w,solid,'#eef1ea',true), trim=solid('#aeb8b7'), shadow=solid('#515856');
+  const boards=paintedBoards(w,solid,'#e7eff2',true), trim=solid('#aeb8b7'), shadow=solid('#515856');
+  // The exposed courses catch light along their lower edges even
+  // where much of the original paint has worn away.
+  boards.emissive.set('#aebfcd');boards.emissiveIntensity=.57;
+  boards.onBeforeCompile=shader=>{
+    shader.vertexShader='varying float boardY;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nboardY=position.y;');
+    shader.fragmentShader='varying float boardY;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float joint=abs(fract(boardY/.173)-.5);
+        float fade=1.-smoothstep(.02,.16,fwidth(boardY));
+        outgoingLight*=1.+fade*(.09-.47*(1.-smoothstep(.0,.115,joint)));
+        #include <opaque_fragment>
+      `);
+  };
   const inset=paintedBoards(w,solid,'#a3b3b7');
   inset.map.rotation=Math.PI*.5;
   const leaf=solid('#b8c4c4');
@@ -294,6 +308,7 @@ function freightGable(batch,w,solid,parent,gap) {
     if(x===y) {
       w.box(trim,x-.075,x+.075,Math.min(h,k),Math.max(h,k)+.06,-.13,.105);
     } else {
+      beam(batch,shadow,w.point(x,h-.19,.055),w.point(y,k-.19,.055),.17);
       batch.quad(trim,w.point(x,h-.105,.105),w.point(y,k-.105,.105),w.point(y,k+.08,.105),w.point(x,h+.08,.105));
       batch.quad(trim,w.point(x,h+.08,.105),w.point(y,k+.08,.105),w.point(y,k+.08,-.23),w.point(x,h+.08,-.23));
     }
@@ -315,28 +330,49 @@ function freightGable(batch,w,solid,parent,gap) {
 
 }
 
+const wingCap=8.22;
+
 function glassBay(batch,w,solid) {
-  const siding=paintedBoards(w,solid,'#c5ccca'), cement=solid('#a4a7a0');
+  // In the NorCal oblique the east face is in cool shade, distinct
+  // from the white return facing the lagoon.
+  const siding=paintedBoards(w,solid,'#86aabb'), cement=solid('#929a9d');
+  siding.emissive.set('#6594aa');siding.emissiveIntensity=.52;
+  siding.bumpMap=siding.map;siding.bumpScale=.018;
+  // Break up the uniform wash on the shaded elevation with a second,
+  // vertically stretched sample of the paint and shade below the coping.
+  siding.onBeforeCompile=shader=>{
+    shader.uniforms.capHeight={value:wingCap*siding.map.repeat.y};
+    shader.fragmentShader='uniform float capHeight;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float paint=texture2D(map,vMapUv*vec2(2.7,.13)).r;
+        float falloff=smoothstep(0.,.14,capHeight-vMapUv.y);
+        outgoingLight*=mix(.67,1.,falloff)*(.61+.48*paint);
+        #include <opaque_fragment>
+      `);
+  };
   const flashing=solid('#89918c'),frame=solid('#434b48'),jamb=solid('#8e938a');
   const left=3.11,right=10.92,sill=.08,head=4.40;
-  const top=x=>8.02-.90*x/w.length;
+  // Fold a level metal parapet across the falling lean-to. The
+  // inside face tapers to meet the membrane at the freight return.
+  const cap=wingCap;
+  const roof=x=>8.02-.90*x/w.length;
   for(const [a,b,lo] of [[0,left,.66],[left,right,head],[right,w.length,.66]]) {
-    batch.quad(siding,w.point(a,lo,0),w.point(b,lo,0),w.point(b,top(b),0),w.point(a,top(a),0));
+    batch.quad(siding,w.point(a,lo,0),w.point(b,lo,0),w.point(b,cap,0),w.point(a,cap,0));
   }
   for(const [a,b] of [[0,left],[right,w.length]])w.box(cement,a,b,.045,.66,-.22,0);
   for(const [a,b] of [[left-.056,left+.035],[right-.035,right+.056]])
     w.box(jamb,a,b,.065,head+.04,-.28,.035);
   w.box(flashing,left-.07,right+.07,head-.03,head+.08,-.28,.055);
   w.box(cement,left,right,.035,.08,-3.65,.02);
-  batch.quad(flashing,w.point(0,top(0)-.08,.042),w.point(w.length,top(w.length)-.08,.042),
-    w.point(w.length,top(w.length)+.03,.042),w.point(0,top(0)+.03,.042));
+  batch.quad(flashing,w.point(0,roof(0)-.05,-.15),w.point(w.length,roof(w.length)-.05,-.15),
+    w.point(w.length,cap,-.15),w.point(0,cap,-.15));
+  w.box(flashing,0,w.length,cap-.11,cap,-.21,.078);
+  w.box(jamb,0,w.length,cap,cap+.05,-.22,.085);
+  for(const x of [.07,w.length-.07])w.box(jamb,x-.068,x+.068,.06,cap,-.12,.055);
 
-  // Return the parapet to the existing shed roof behind the stepped facade.
-  batch.quad(flashing,w.point(0,top(0)+.03,.042),w.point(w.length,top(w.length)+.03,.042),
-    w.point(w.length,top(w.length)+.03,-.12),w.point(0,top(0)+.03,-.12));
   // In the architect's views the folded door opens as one broad aperture.
   // Show its closed daytime elevation with a shallow, daylit reveal behind it.
-  const lining=solid('#d9d7c8'), oak=solid('#ab926f');
+  const lining=solid('#24393b'), oak=solid('#877453');
   w.box(lining,left,right,.08,head,-3.72,-3.67);
   w.box(lining,left,left+.05,.08,head,-3.68,-.26);
   w.box(lining,right-.05,right,.08,head,-3.68,-.26);
@@ -346,9 +382,9 @@ function glassBay(batch,w,solid) {
   const probe=new RoomReflectionProbe(new URL('./textures/pier-17-bay-door-reflection.webp',import.meta.url).href,{
     origin:xy([-614.97,255.85]),axis:[1,0],min:[-70,-2.2,-70],max:[70,32,70],capture:[0,2.35,0],
   });
-  const pane=solid('#526c66',.23);
-  pane.transparent=true; pane.opacity=.85; pane.depthWrite=false;
-  probe.apply(pane,{strength:.69,blur:.12,normalWeight:.41});
+  const pane=solid('#123737',.21);
+  pane.transparent=true; pane.opacity=.78; pane.depthWrite=false;
+  probe.apply(pane,{strength:.49,blur:.25,normalWeight:.16});
   w.panel(pane,left+.04,right-.04,sill,head-.04,-.235);
   for(let i=0;i<=4;i++){
     const x=left+(right-left)*i/4;
@@ -373,7 +409,12 @@ export function buildPier17BayEnd(batch,wall,solid,parent) {
   step.box(side,mid+radius,step.length,.045,6.73,-.20,.01);
   step.box(side,mid-radius,mid+radius,3.60,6.73,-.20,.01);
   // Close the exposed step between the lower wing and freight gable.
-  batch.triangle(side,step.point(0,6.73,.01),step.point(step.length,6.73,.01),step.point(0,7.12,.01));
+  // Return the high parapet as far as the drop to the original gable.
+  const end=step.length;
+  batch.triangle(side,step.point(0,6.73,.01),step.point(end,6.73,.01),step.point(0,wingCap,.01));
+  batch.quad(metal,step.point(0,7.07,-.14),step.point(end,6.70,-.14),
+    step.point(end,6.73,-.14),step.point(0,wingCap,-.14));
+  beam(batch,metal,step.point(0,wingCap-.01,-.06),step.point(end,6.76,-.06),.18);
   returnShutter(step,solid,mid-radius,mid+radius,metal,solid('#97a09c'),solid('#212928'));
   const front=wall(c,d),gap=1.57;
   freightGable(batch,front,solid,parent,gap);
