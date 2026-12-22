@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { pierPoint } from './PierOne.js';
-import { turned } from './WaterfrontFixtures.js';
+import { turned, beam } from './WaterfrontFixtures.js';
 
 // Port of SF, June 2024, slide 17 and Esri World Imagery. The monitor
 // follows the shed axis even where the footprint steps in. Stations are
@@ -79,8 +79,13 @@ export function buildPier15Roof(batch,wall,m){
     [219.36,-561.28,-515.50],[231.03,-561.10,-515.31],
     [231.15,-552.67,-515.31],[258.2,-552.29,-514.87],
   ];
+  // In the Port south view the three-window service block stands
+  // above the sloping freight eave. Level the last part of the skirt
+  // where it meets the flat return and step down on the diagonal.
+  const serviceStart=13.35;
   const cap=x=>10.16-.57*Math.abs(x)/5.35;
   const skirt=x=>8.53-(Math.abs(x)-5.35)*.050;
+  const serviceTop=skirt(serviceStart);
   for(const sign of [-1,1]){
     const edge=sign<0?1:2;
     const point=(s,x)=>at(ridge(s[0])+x,s[0],skirt(x));
@@ -88,17 +93,25 @@ export function buildPier15Roof(batch,wall,m){
     const inside=s=>point(s,sign*5.35);
     for(let i=1;i<stations.length;i++){
       const a=stations[i-1],b=stations[i];
-      batch.quad(sheet,inside(a),inside(b),outside(b),outside(a));
       const bottom=s=>at(s[edge],s[0],7.47);
-      batch.quad(m.precast,bottom(a),bottom(b),outside(b),outside(a));
+      if(sign>0 && i===1){
+        const fold=s=>point(s,serviceStart);
+        const rim=s=>at(s[edge],s[0],serviceTop);
+        batch.quad(sheet,inside(a),inside(b),fold(b),fold(a));
+        batch.quad(sheet,fold(a),fold(b),rim(b),rim(a));
+        batch.quad(m.precast,bottom(a),bottom(b),rim(b),rim(a));
+        // Close the short drop at both ends of the raised roof.
+        for(const s of [a,b])batch.triangle(m.precast,fold(s),rim(s),outside(s));
+      }else{
+        batch.quad(sheet,inside(a),inside(b),outside(b),outside(a));
+        batch.quad(m.precast,bottom(a),bottom(b),outside(b),outside(a));
+      }
     }
     const first=stations[0],last=stations.at(-1);
-    for(const s of [first,last]){
-      const foot=x=>at(ridge(s[0])+x,s[0],7.47);
-      const e=5.35*sign;
-      batch.quad(m.precast,foot(s[edge]-ridge(s[0])),foot(e),inside(s),outside(s));
-      batch.quad(m.precast,foot(e),foot(0),at(ridge(s[0]),s[0],cap(0)),at(ridge(s[0])+e,s[0],cap(e)));
-    }
+    const foot=x=>at(ridge(first[0])+x,first[0],7.47);
+    const e=5.35*sign;
+    batch.quad(m.precast,foot(first[edge]-ridge(first[0])),foot(e),inside(first),outside(first));
+    batch.quad(m.precast,foot(e),foot(0),at(ridge(first[0]),first[0],cap(0)),at(ridge(first[0])+e,first[0],cap(e)));
     const p=(v,x,h)=>at(ridge(v)+sign*x,v,h);
     const ribbon=(mat,x,y,x2,y2)=>batch.quad(mat,p(19.15,x,y),p(258.2,x,y),p(258.2,x2,y2),p(19.15,x2,y2));
     ribbon(glass,5.35,8.53,5.35,9.59);
@@ -109,6 +122,26 @@ export function buildPier15Roof(batch,wall,m){
     ribbon(m.sash,5.35,9.49,5.65,9.49);
     ribbon(m.reveal,5.65,9.49,5.65,cap(5.65));
     ribbon(sheet,5.65,cap(5.65),0,cap(0));
+    // Carry the two rakes over the skew bay wall. The outer wall
+    // runs from v=258.20 to 258.65, beyond the last square roof cut.
+    const end=(x,h)=>{
+      const u=ridge(last[0])+sign*x;
+      return at(u,last[0]+(last[2]-u)*.45/(last[2]-last[1]),h);
+    };
+    const width=Math.abs(last[edge]-ridge(last[0]));
+    for(const [a,b,slope] of [[0,5.35,cap],[5.35,width,skirt]]){
+      const A=end(a,slope(a)), B=end(b,slope(b));
+      batch.quad(m.precast,end(a,7.47),end(b,7.47),B,A);
+      const start=p(last[0],a,slope(a)),stop=p(last[0],b,slope(b));
+      batch.triangle(sheet,start,B,A);
+      if(b!==width || sign<0)batch.triangle(sheet,start,stop,B);
+      beam(batch,m.roof,A,B,.135);
+    }
+    const upper=end(5.35,cap(5.35)),lower=end(5.35,skirt(5.35));
+    batch.quad(glass,p(last[0],5.35,8.53),lower,upper,p(last[0],5.35,9.59));
+    beam(batch,m.roof,upper,lower,.13);
+    if(sign<0)batch.quad(m.precast,outside(last),end(width,skirt(width)),
+      end(width,7.47),p(last[0],width,7.47));
   }
 
   // Panel fields on the water side. The outer north row tilts up
@@ -119,12 +152,16 @@ export function buildPier15Roof(batch,wall,m){
     const v=runs[i-1]+.43,w=runs[i]-.43;
     bank(-14.2,-6.84,v,w,skirt);
     if(i===1){
-      bank(6.8,22.45,v,36.28,skirt);
+      bank(6.8,serviceStart-.035,v,36.28,skirt);
+      bank(serviceStart+.035,22.45,v,36.28,()=>serviceTop);
       bank(6.8,14.88,37.56,w,skirt);
       bank(15.04,18.65,48.3,w,skirt);
     }else{
-      bank(6.8,19.62,v,w,skirt);
-      bank(19.76,21.73,Math.max(59,v),w,skirt);
+      // The long south edge is only about 21.15 m from the axis.
+      // Leave a light strip of roof inside the gutter, including at
+      // the shoulder where the wall is still tapering out to full width.
+      bank(6.8,18.65,v,w,skirt);
+      bank(18.79,20.42,Math.max(59,v),w,skirt);
     }
     const near=Math.max(40.3,v),far=Math.min(w,230.3);
     if(near<far){

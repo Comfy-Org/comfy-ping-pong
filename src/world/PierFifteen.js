@@ -250,6 +250,28 @@ function exitDoors(w,m,glass,r){
   }
 }
 
+// Project the same cross section around each skew corner of a wall.
+function wallCourses(batch,wall,path,endMaterial){
+  const edges=path.slice(1).map((p,i)=>wall(xy(path[i]),xy(p)));
+  const sections=path.map((p,i)=>{
+    const a=edges[i-1]??edges[0],b=edges[i]??a;
+    const scale=1/(1+a.tx*b.tx+a.tz*b.tz);
+    const [x,z]=xy(p);
+    return (y,d)=>[x-d*(a.tz+b.tz)*scale,y,z+d*(a.tx+b.tx)*scale];
+  });
+  function course(profile,run=sections) {
+    const rings=run.map(point=>profile.map(([y,d])=>point(y,d)));
+    for(let i=1;i<rings.length;i++){
+      const a=rings[i-1],b=rings[i];
+      for(let j=1;j<profile.length;j++)
+        batch.quad(profile[j][2],a[j-1],b[j-1],b[j],a[j]);
+    }
+    for(const end of [rings[0],rings.at(-1)])
+      for(let j=2;j<end.length;j++)batch.triangle(endMaterial,end[0],end[j-1],end[j]);
+  }
+  return {edges,sections,course};
+}
+
 function renderBulkhead(batch,wall,parent,m,buildings,project){
   const glass=new CurtainWallGlazing(buildings.filter(b=>!b.part && b.p.length).filter(b=>{
     const [u,v]=pierCoordinates(...project(b.p[0]));return v<0 && Math.hypot(u-center[0],v)<190;
@@ -317,23 +339,7 @@ function renderBulkhead(batch,wall,parent,m,buildings,project){
   // band around both corners. Intersect adjacent offset lines at each
   // turn so the courses meet even where the surveyed walls aren't square.
   function wing(path, streetIndex) {
-    const edges=path.slice(1).map((p,i)=>wall(xy(path[i]),xy(p)));
-    const sections=path.map((p,i)=>{
-      const a=edges[i-1]??edges[0],b=edges[i]??a;
-      const scale=1/(1+a.tx*b.tx+a.tz*b.tz);
-      const [x,z]=xy(p);
-      return (y,d)=>[x-d*(a.tz+b.tz)*scale,y,z+d*(a.tx+b.tx)*scale];
-    });
-    function course(profile,run=sections) {
-      const rings=run.map(point=>profile.map(([y,d])=>point(y,d)));
-      for(let i=1;i<rings.length;i++){
-        const a=rings[i-1],b=rings[i];
-        for(let j=1;j<profile.length;j++)
-          batch.quad(profile[j][2],a[j-1],b[j-1],b[j],a[j]);
-      }
-      for(const end of [rings[0],rings.at(-1)])
-        for(let j=2;j<end.length;j++)batch.triangle(m.bevel,end[0],end[j-1],end[j]);
-    }
+    const {edges,sections,course}=wallCourses(batch,wall,path,m.bevel);
     for(const [i,w] of edges.entries()){
       // The service return terminates at the lower shed roof.
       if(i===2){
@@ -447,7 +453,7 @@ function renderBulkhead(batch,wall,parent,m,buildings,project){
 // paired high lights and green glazed freight doors. Section 7, p. 132 of
 // the historic district nomination identifies the gabled monitor and sash.
 // Heights, recesses and the PV maintenance aisles are photographic estimates.
-function southShedWall(w, m, glazing, freight) {
+function southShedWall(w, m, glazing, freight, service) {
   const count = Math.max(1, Math.round(w.length / (freight ? 11.8 : 5.2)));
   const pitch = w.length / count;
   function light(left, right, sill, head, columns, rows, tint) {
@@ -467,18 +473,21 @@ function southShedWall(w, m, glazing, freight) {
   }
   for (let bay = 0; bay < count; bay++) {
     const a = bay * pitch, b = a + pitch, mid = (a + b) / 2;
-    const sill = freight ? 5.03 : 4.55, head = sill + .9;
+    const sill = service ? 5.08 : 5.03, head = sill + (service ? 1.05 : .9);
+    const face=freight && bay%3===1 ? m.patch : m.precast;
     // Narrow shadow joints remain visible in the oblique view down the slip.
-    w.panel(m.reveal, a, b, .055, 7.45, -.26);
-    const panel = (left, right, lo, hi) => w.box(m.precast, left, right, lo, hi, -.245, 0);
+    w.panel(m.sash, a-.002, b+.002, .055, 7.45, -.26);
+    if(bay)w.box(m.reveal,a-.023,a+.023,.38,7.42,-.05,-.018);
+    const panel = (left, right, lo, hi) => w.box(face, left, right, lo, hi, -.245, 0);
     panel(a + .022, b - .022, head, 7.47);
     const lights = freight ? 2 : 1;
     for (let i = 0; i < lights; i++) {
       const l = a + i * pitch / lights, r = a + (i + 1) * pitch / lights;
-      const margin = (r - l) * .16;
+      const margin = (r - l) * (service ? .244 : .16);
       panel(l + .022, l + margin, sill, head);
       panel(r - margin, r - .022, sill, head);
-      light(l + margin, r - margin, sill, head, freight ? 6 : 5, 2, [.57,.64,.61]);
+      light(l + margin, r - margin, sill, head, service ? 4 : 6, 2,
+        service ? [.84,.91,.77] : [.73,.81,.76]);
     }
     if (freight) {
       const radius = bay % 5 === 2 ? 3.35 : 2.55;
@@ -491,7 +500,13 @@ function southShedWall(w, m, glazing, freight) {
     } else {
       panel(a + .022, b - .022, .055, sill);
     }
-    w.panel(m.reveal, a, b, .36, .39, .007);
+    w.box(m.base,a+.012,b-.012,.046,.38,-.02,.035);
+    if(freight){
+      // Paired panel joints and a recessed head distinguish the tall
+      // glazed loading bays from the solid precast panels between them.
+      for(const x of [a+.06,b-.06])w.box(m.base,x-.045,x+.045,.38,7.4,-.02,.065);
+      w.box(m.shadow,a,b,7.16,7.43,-.03,.048);
+    }
   }
 }
 
@@ -523,6 +538,25 @@ function transitShed(batch,wall,solid,m,parent){
   const endWall=m.precast.clone();
   const endAxis=wall(xy(ring[9]),xy(ring[8]));
   endWall.userData.wallBasis=[endAxis.tx,endAxis.tz];
+  // Reuse the loading gallery's concrete at the scale of a freight bay.
+  // Project each face in metres with a common vertical origin.
+  const finish=new THREE.TextureLoader().load(new URL('./textures/pier-15-gallery-concrete.webp',import.meta.url).href);
+  finish.wrapS=finish.wrapT=THREE.RepeatWrapping;
+  finish.colorSpace=THREE.SRGBColorSpace;
+  finish.anisotropy=8;
+  finish.repeat.set(1/11.76,1/7.42);
+  finish.offset.y=-.055/7.42;
+  function concrete(tint){
+    const material=m.precast.clone();
+    material.map=material.emissiveMap=finish;
+    material.color.set(tint);
+    material.emissive.set(tint);
+    material.emissiveIntensity=.42;
+    return material;
+  }
+  const apron=concrete('#ececd2'),freight=concrete('#cbbfab');
+  const patch=concrete('#ddd4c6'),base=concrete('#aaa69e');
+  base.userData.wallBasis=[axis.tx-axis.tz,axis.tz+axis.tx];
   batch.floor(m.roof,ring.map(xy),7.47);
   for(let i=0;i<ring.length;i++){
     if(i===2)continue; // The public portal replaces this short end of the shed.
@@ -530,27 +564,20 @@ function transitShed(batch,wall,solid,m,parent){
     const w=wall(xy(b),xy(a)),len=w.length;
     // Stop the internal closing slab behind the exposed wing corners.
     const inset=i===ring.length-1 ? .45 : 0;
-    w.box(m.roof,inset-.04,len+.04-inset,7.42,7.63,-.29,.13);
+    if(i<9 || i>14)w.box(m.roof,inset-.04,len+.04-inset,7.42,7.63,-.29,.13);
     if(i===3){
       buildPier15LoadingGallery(batch,w,solid,parent);
       continue;
     }
-    if (i >= 9 && i <= 14) {
-      // The exposed service wall faces back across the south apron.
-      // Turn the grain with it and close the open precast corner joint.
-      if(i===14){
-        southShedWall(w,{...m,precast:endWall},glass,false);
-        w.box(endWall,len-.36,len+.02,.02,7.47,-.29,.08);
-        w.box(endWall,0,.42,.02,7.47,-.29,.10);
-      }else{
-        southShedWall(w,m,glass,i===9);
-        if(i===13){
-          // The apron elevation is three high sash bays between deep
-          // end ribs with a continuous kick course below the panels.
-          for(const x of [0,len-.46])w.box(m.precast,x,x+.46,.04,7.58,-.14,.16);
-          w.box(m.precast,0,len,.05,.35,-.12,.065);
-          w.box(m.roof,0,len,7.16,7.27,-.03,.19);
-        }
+    if(i>=9 && i<=14){
+      const service=i>=12;
+      // Score each wall in its own plane. The Port's two south views
+      // show a pale olive return next to the darker long freight wall.
+      const precast=(service ? apron : freight).clone();
+      precast.userData.wallBasis=[w.tx,w.tz];
+      southShedWall(w,{...m,precast,base,patch},glass,i===9,service);
+      if(service){
+        for(const x of [0,len-.39])w.box(base,x,x+.39,.04,i===14 ? 7.42 : 8.15,-.16,.10);
       }
       continue;
     }
@@ -582,13 +609,30 @@ function transitShed(batch,wall,solid,m,parent){
       }
     }
   }
+  // Project the coping over the three sides of the service wing
+  // and step it down onto the shoulder. Stay behind the apron at grade.
+  // The white pavilion already caps the transverse wall at ring[15].
+  const {sections,course}=wallCourses(batch,wall,ring.slice(9,15).reverse(),m.reveal);
+  function coping(h,face,run){
+    course([[7.41,-.18],[7.41,.036,m.reveal],[h-.21,.036,face],[h-.16,.15,m.shadow],
+      [h-.063,.15,m.sash],[h-.063,.21,m.roof],[h,.21,m.roof],[h,-.24,m.roof],
+      [7.41,-.24,m.reveal]],run);
+  }
+  coping(8.35,apron,sections.slice(0,3));
+  coping(7.74,base,sections.slice(2));
   glass.finish(parent,'Pier 15 slip-side industrial glazing');
   buildPier15Roof(batch,wall,m);
 }
 
 function southQuay(batch,ground,wall,m,roads){
   const paved=[[-506.1,7.98],[join,7.30],[join,18.81],[-502.68,19.40],[-506.1,19.24]];
-  ground.floor(roads,paved.map(xy),.057);
+  // The Port photograph shows an asphalt apron with a lighter margin
+  // following the oblique edge of the glass-paver walk. Keep it flush.
+  const margin=roads.clone();
+  margin.color.multiplyScalar(1.58);
+  const seam=[[-506.1,8.86],[join,8.18]];
+  ground.floor(margin,[paved[0],paved[1],seam[1],seam[0]].map(xy),.057);
+  ground.floor(roads,[...seam,...paved.slice(2)].map(xy),.057);
   const w=wall(xy([join,5.48]),xy([-506.1,4.83]));
   w.box(m.shadow,0,w.length,.055,.067,-.31,.31);
   for(let i=0;i<w.length;i+=.68){
@@ -636,7 +680,7 @@ function boardingIsland(batch,ground,wall,concrete,m){
 // section as the green pavement. The taper lengths are photo estimates.
 function greenStreetLanes(batch,wall,m,roads,paving,track){
   const green=roads.clone();
-  green.color.set('#99edd4').multiplyScalar(1.9);
+  green.color.set('#97e6c2').multiplyScalar(1.55);
   green.emissive.set('#244538');
   const path=[-559.83,-534,...Array.from({length:10},(_,i)=>-534+(i+1)*1.35),-466];
   const band=(u,offset)=>{
@@ -726,23 +770,32 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
     const [x,z]=xy(flare[i]),[tx,tz]=xy(toe[i]);
     batch.triangle(m.trim,[x,.055,z],[x,-.089,z],[tx,-.085,tz]);
   }
-  // Run south so positive wall depth is on the asphalt. Roll the curb
-  // into a sloping pan ending just inside the cycle stripe at 0.35 m.
+  // Roll the curb into a sloping pan just inside the cycle stripe.
   // The profile is estimated from the Port view. Keep both flares open.
   const curbSection=quayCurbSection(concrete,m);
-  for(const [a,b] of [[flare[0][0],-466],[north,flare[1][0]]]){
-    const w=wall(xy([a,curb(a)]),xy([b,curb(b)]));
-    for(let i=1;i<curbSection.length;i++){
-      const [d,y]=curbSection[i-1],[e,z,material]=curbSection[i];
-      batch.quad(material,w.point(0,y,d),w.point(w.length,y,d),
-        w.point(w.length,z,e),w.point(0,z,e));
+  // Widen the drainage pan only after the lane bends around
+  // the loading islands. Match the adjoining Pier 9 pour at the seam.
+  const profile=u=>{
+    const shift=THREE.MathUtils.smoothstep(u,-534,-520.5);
+    const point=(d,h)=>{
+      const [x,z]=xy([u,curb(u)-d]);
+      return [x,h,z];
+    };
+    const section=curbSection.map(([d,h])=>point(d,h));
+    section[section.length-1]=point(.326+.204*shift,-.086-.001*shift);
+    section.push(point(.36+.21*shift,-.084));
+    return section;
+  };
+  const finishes=[...curbSection.map(row=>row[2]),m.joint];
+  for(const path of [[north,flare[1][0]],[flare[0][0],-534,-527.25,-520.5,-466]]){
+    const rings=path.map(profile);
+    for(let i=1;i<rings.length;i++){
+      const a=rings[i-1],b=rings[i];
+      for(let j=1;j<a.length;j++)batch.quad(finishes[j],a[j-1],b[j-1],b[j],a[j]);
     }
-    for(const x of [0,w.length]){
-      const base=w.point(x,-.09,0);
-      for(let i=1;i<curbSection.length;i++){
-        const [d,y]=curbSection[i-1],[e,z]=curbSection[i];
-        batch.triangle(m.reveal,base,w.point(x,y,d),w.point(x,z,e));
-      }
+    for(const i of [0,path.length-1]){
+      const [x,z]=xy([path[i],curb(path[i])]),ring=rings[i];
+      for(let j=1;j<ring.length;j++)batch.triangle(m.reveal,[x,-.09,z],ring[j-1],ring[j]);
     }
   }
   // The two narrow concrete islands in the Port photograph have a
