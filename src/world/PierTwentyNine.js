@@ -669,6 +669,17 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   ramp.color.set('#dbd6cc');
   const frontageWalk=concrete.clone();
   const redCurb=solid('#ad4b40');
+  // Use the stop's exposed concrete along the unpainted run to Bay.
+  // Lay the joints along the street instead of the world axes.
+  const curbFace=wall(xy(curb[last]),xy(curb[last+1]));
+  const landingStone=solid('#e3dcd3');
+  landingStone.map=new THREE.TextureLoader().load(new URL('./textures/transit-curb.webp',import.meta.url).href);
+  landingStone.map.colorSpace=THREE.SRGBColorSpace;
+  landingStone.map.wrapS=THREE.RepeatWrapping;
+  landingStone.map.repeat.set(1/1.5,1/.154);
+  landingStone.map.offset.y=.09/.154;
+  landingStone.map.anisotropy=8;
+  landingStone.userData={wallTiling:true,wallBasis:[curbFace.tx,curbFace.tz]};
   const curbLip=chestnutRamp(ground,wall,batch,frontageWalk,curbstone,m.reveal,ramp,redCurb);
   const channel=ramp.clone();
   channel.color.set('#9e9992');
@@ -711,7 +722,8 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       fill(band(-.46,0),-.079,channel);
     }else{
       const lane=oppositeArch?street:cycleway;
-      fill(band(-1.72,-.16),-.077,alongLanding?landingLane:lane);
+      if(alongLanding)fill(band(-1.65,-.38),-.077,landingLane);
+      else fill(band(-1.72,-.16),-.077,lane);
     }
     if(oppositeArch){
       fill(band(-1.96,-1.84),-.065,m.trim);
@@ -724,15 +736,24 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     if(oppositeArch){
       curbLip(a,b);
     }else if(alongLanding){
-      // The straight run past Pier 33 has a flush gutter beside the
-      // green lane. Stop at the painted return and the Bay stop.
+      // Join the green lane to the curb with a shallow concrete pan.
+      // Match the existing grades at the gutter and lane. The white
+      // stripe and asphalt taper sit outside the riding surface.
+      const course=(lo,y0,hi,y1,mat)=>ground.floor(mat,band(lo,hi).map(xy),(x,z)=>{
+        const [u,v]=pierCoordinates(x,z);
+        const offset=v-a[1]-(u-a[0])*(b[1]-a[1])/(b[0]-a[0]);
+        return y0+(y1-y0)*(offset-lo)/(hi-lo);
+      });
+      course(-2.18,-.09,-1.85,-.073,street);
       fill(band(-1.85,-1.72),-.073,m.trim);
-      fill(band(-.33,0),-.071,gutter);
+      course(-1.72,-.073,-1.65,-.077,landingLane);
+      course(-.38,-.077,-.21,-.071,channel);
+      course(-.21,-.071,0,-.055,channel);
     }else if(besidePier35){
       f.box(curbstone,0,f.length,-.09,.057,-.07,.24);
     }else if(i<first || i>last)f.box(m.lip,0,f.length,-.09,.056,-.07,.06);
   }
-  landingCurbPaint(parent,solid,curb.slice(first-1,last+2),batch,curbstone);
+  landingCurbPaint(parent,solid,curb.slice(first-1,last+2),batch,landingStone);
   buildNorthPointMedian(ground,wall,paving,solid('#9b978e'));
   // Twin-arm median light and paired waterfront banners, September 2026 Street View.
   const pole=site(-134.55,-19.56);

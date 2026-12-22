@@ -25,13 +25,21 @@ function sample(edge){
   return points;
 }
 
-function pavilion(batch,front,parent,m){
+function pavilion(batch,front,parent,m,solid){
   // Carry the hollow curve through the plaster, arch ring and cornice.
   // The vault straightens out at the plane of the recessed steel gate.
   const w=Object.create(front);
   w.point=(x,y,d)=>front.point(x,y,d-recess(x)*Math.max(0,1+Math.min(0,d)/2.47));
   archedBay(batch,w,m,0,5.83,6.05,4.85,12.90,.14,0);
-  northPointArchStones(batch,w,m,{count:31,keyWidth:1.55,keyHeight:1.80});
+  // The street elevation shows two distinct shoulders inside the ring.
+  // Carry both down the jambs, fading to the shadow of the raised shutter.
+  northPointArchStones(batch,w,m,{
+    count:31,keyWidth:1.55,keyHeight:1.80,
+    profile:[[.065,.16],[.03,.19],[-.04,.16],[-.09,.09],[-.11,.02],
+      [-.11,-.22],[-.16,-.27],[-.23,-.28],[-.28,-.35],[-.28,-.48],
+      [-.21,-.52],[-.21,-1.36],[-.26,-1.44],[-.53,-1.49],[-.60,-1.57],[-.60,-2.47]],
+    liningStops:[[0,'#e1e0dc'],[.46,'#cac8c5'],[.65,'#aba8a6'],[.81,'#716e71'],[1,'#313135']]
+  });
   for(const side of [-1,1]){
     northPointEntrancePier(batch,w,m,side,(4.85-1.96)/4);
     const span=(a,b)=>side<0?[-b,-a]:[a,b];
@@ -58,27 +66,36 @@ function pavilion(batch,front,parent,m){
 
   // A raised corrugated transom above the dark screened gate. Close the
   // sightline inside the bulkhead, short of the shed behind it.
-  front.panel(m.entryShade,-5.83,5.83,.04,6.10,-5.9);
+  front.panel(solid('#11171e'),-5.83,5.83,.04,6.10,-5.9);
   front.box(m.entryShade,-5.36,5.36,5.84,6.06,-5.92,-2.48);
   // The cross-braced frame is visible in silhouette behind the gate.
   for(const u of [-4.8,-1.6,1.6,4.8]){
-    front.box(m.iron,u-.09,u+.09,.06,5.85,-5.7,-5.5);
-    if(u<4.8)beam(batch,m.iron,front.point(u,3.1,-5.6),front.point(u+3.2,5.84,-5.6),.11);
+    front.box(m.entryShade,u-.09,u+.09,.06,5.85,-5.7,-5.5);
+    if(u<4.8)beam(batch,m.entryShade,front.point(u,3.1,-5.6),front.point(u+3.2,5.84,-5.6),.11);
   }
-  front.box(m.iron,-5.38,5.38,5.81,10.5,-2.65,-2.51);
+  const steel=solid('#475955'), shutter=solid('#42444a'), dark=solid('#191c21');
+  front.panel(dark,-5.38,5.38,5.82,10.5,-2.52);
   for(let y=6.15;y<10.4;y+=.12){
     const r=5.23*Math.sqrt(1-((y-4.85)/5.55)**2);
-    front.panel(m.shutter,-r,r,y,y+.105,-2.50);
+    front.panel(shutter,-r,r,y,y+.105,-2.50);
   }
-  front.box(m.frame,-5.32,5.32,5.82,6.13,-2.57,-2.35);
+  front.box(dark,-5.32,5.32,5.82,6.13,-2.57,-2.35);
+  // Set the screen behind the paired steel stanchions. The yellow
+  // wheel guards in the frontal photo stop inside the existing portal.
+  const guard=solid('#ae803a');
   for(const side of [-1,1]){
-    const u=side*5.24;
+    const u=side*5.24,post=side*3.18;
     front.box(m.entryShade,u-.08,u+.08,.05,6.1,-5.92,-2.46);
+    front.box(steel,post-.15,post+.15,.06,5.83,-2.94,-2.57);
+    front.box(guard,post-.27,post+.27,.06,.91,-2.99,-2.48);
   }
-  for(const u of [-4,-2,0,2,4])
-    front.box(m.iron,u-.065,u+.065,.05,5.84,-3.15,-2.95);
+  for(let i=0;i<=8;i++){
+    const u=(i-4)*1.29;
+    front.box(dark,u-.04,u+.04,.05,5.84,-3.15,-2.95);
+    if(i<8)front.box(guard,u+.02,u+1.27,.08,.78,-3.1,-2.84);
+  }
   for(const y of [.12,1.42,4.42,5.67])
-    front.box(m.iron,-5.22,5.22,y,y+.086,-3.08,-2.99);
+    front.box(dark,-5.22,5.22,y,y+.086,-3.08,-2.99);
   front.box(m.reveal,-5.32,5.32,.02,.056,-5.92,-2.40);
 }
 
@@ -208,6 +225,57 @@ function wingAwning(batch,w,m,a,b){
   w.box(m.entryShade,a,b,2.88,2.93,-.02,2.02);
 }
 
+// The narrow bays at the two shoulders are entrances, with the same
+// high transom as the window bays. Keep both closed inside the wall.
+function shoulderDoor(w,m,glass,wood,a,b,sill){
+  const x=(a+b)/2;
+  const l=x-.99,r=x+.99;
+  w.box(m.stucco,a,l,.055,4.62,-.46,0);
+  w.box(m.stucco,r,b,.055,4.62,-.46,0);
+  w.box(m.stucco,a,b,4.62,sill,-.46,0);
+  w.box(m.stone,l-.14,r+.14,4.62,4.76,-.43,.05);
+  for(const u of [l-.14,r])w.box(m.stone,u,u+.14,.055,4.62,-.43,.05);
+  w.panel(m.entryShade,l,r,.055,4.62,-.45);
+  glass.addPanel(w,[l+.06,r-.06],[2.52,4.56],{
+    columns:[0,5],rows:[0,4],depth:-.41,filter:[.39,.36,.32]});
+  for(let i=1;i<5;i++){
+    const u=l+.06+i*(r-l-.12)/5;
+    w.panel(m.frame,u-.024,u+.024,2.52,4.56,-.38);
+  }
+  for(const y of [3.01,3.52,4.03])w.box(m.frame,l,r,y-.03,y+.03,-.41,-.34);
+  for(const u of [l,x]){
+    w.box(wood,u,u+.985,.055,2.52,-.44,-.32);
+    w.panel(m.entryShade,u+.095,u+.89,.96,2.40,-.31);
+    w.box(wood,u+.10,u+.88,.19,.80,-.32,-.29);
+  }
+}
+
+// Five projecting hoods in the street elevation. The single
+// door hood is taller than the paired window hoods. Depths estimated.
+function northAwnings(batch,w,solid,north,left){
+  const cloth=solid('#b64250'),fold=solid('#842e40'),lining=solid('#432332');
+  function hood(x,door){
+    const a=x-1.19,b=x+1.19,top=door?5.12:4.74,lip=3.64,d=door?2.06:1.64;
+    const profile=[[top,0],[lip+.11,d-.06],[lip,d],[lip-.24,d]];
+    for(let i=1;i<profile.length;i++){
+      const [y,z]=profile[i-1],[h,t]=profile[i];
+      batch.quad(cloth,w.point(a,y,z),w.point(b,y,z),w.point(b,h,t),w.point(a,h,t));
+    }
+    for(const u of [a,b]){
+      batch.quad(fold,w.point(u,top,0),w.point(u,lip+.11,d-.06),
+        w.point(u,lip,d),w.point(u,lip,0));
+    }
+    w.box(lining,a,b,lip-.045,lip,0,d-.01);
+    w.box(fold,a,b,lip-.27,lip-.24,d-.022,d);
+  }
+  for(const i of [3,4]){
+    const width=north[i+1]-north[i],mid=north[i]+width/2;
+    for(const side of [-1,1])hood(mid+side*width*.175,false);
+  }
+  hood((north.at(-1)+left)/2,true);
+  return cloth;
+}
+
 export function buildPier33Bulkhead(batch,wall,solid,parent,b,finish,glass,frontageWalk){
   const front=wall(b.at(-1),b[0]), end=wall(b[0],b[2]);
   const at=(s,d)=>{const [x,,z]=front.point(s,0,d);return [x,z];};
@@ -217,10 +285,16 @@ export function buildPier33Bulkhead(batch,wall,solid,parent,b,finish,glass,front
     return {...finish,stucco};
   }
   const m=aligned(front);
-  pavilion(batch,wall(at(axis,0),at(axis+1,0)),parent,m);
+  m.joint=solid('#808185');
+  m.edge=solid('#a6a8ae');
+  pavilion(batch,wall(at(axis,0),at(axis+1,0)),parent,m,solid);
   const left=axis-half,right=axis+half;
   const north=Array.from({length:6},(_,i)=>(left-4.85)*i/5);
-  pier29Wing(front,m,glass,[...north,left]);
+  const restaurant={...m,sashReveal:solid('#85858a')};
+  pier29Wing(front,restaurant,glass,[...north,left],{storefronts:{
+    5:(a,b,sill)=>shoulderDoor(front,restaurant,glass,m.iron,a,b,sill)
+  }});
+  const redCanvas=northAwnings(batch,front,solid,north,left);
   const wide=(front.length-right-4.85)/3;
   const south=[right,right+4.85,front.length-2*wide,front.length-wide,front.length];
   const landing=aligned(front);
@@ -229,22 +303,22 @@ export function buildPier33Bulkhead(batch,wall,solid,parent,b,finish,glass,front
   landing.stucco.color.set('#e2dfdc');
   landing.stucco.emissiveIntensity=.21;
   landing.canvas=solid('#48414a');
-  pier29Wing(front,landing,glass,south,{corner:true,storefront:{
-    bay:2,build:(a,b)=>railStorefront(batch,front,landing,glass,parent,a,b)
+  pier29Wing(front,landing,glass,south,{corner:true,storefronts:{
+    0:(a,b,sill)=>shoulderDoor(front,landing,glass,solid('#856247'),a,b,sill),
+    2:(a,b)=>railStorefront(batch,front,landing,glass,parent,a,b)
   }});
   for(const i of [1,3])wingAwning(batch,front,landing,south[i]+1.18,south[i+1]-1.18);
-  // Project just this wing's canvas onto the pavement. Use the same
-  // sun displacement as the adjacent court, resolved along the frontage.
-  GroundSunMask.fromTriangles([[batch.parts.get(landing.canvas),'#fff']],{
-    origin:at(right,-1),axisU:[front.tx,front.tz],axisV:[-front.tz,front.tx],
-    size:[front.length-right,4.5],throwPerMetre:[-.806,.066],referenceHeight:.055,
+  // Match the adjacent court sun direction across both wings.
+  GroundSunMask.fromTriangles([landing.canvas,redCanvas].map(mat=>[batch.parts.get(mat),'#fff']),{
+    origin:at(0,-1),axisU:[front.tx,front.tz],axisV:[-front.tz,front.tx],
+    size:[front.length,4.5],throwPerMetre:[-.806,.066],referenceHeight:.055,
     shade:[.53,.58,.65]
   }).apply(frontageWalk,[1,0,0]);
 
   const side={...landing,stucco:landing.stucco.clone()};
   side.stucco.userData.wallBasis=[end.tx,end.tz];
   pier29Wing(end,side,glass,[0,end.length],{returnWall:true,
-    storefront:{bay:0,build:()=>queueReturn(end,side)}
+    storefronts:{0:()=>queueReturn(end,side)}
   });
 
   // Fit the flat roof behind the curved wall and follow the two bends

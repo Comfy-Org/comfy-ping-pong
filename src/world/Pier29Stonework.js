@@ -263,7 +263,7 @@ export function dentilledPediment(batch,w,m,crest,rake,profile=rake){
 // end, hopper transoms, double-hung upper sash and two converted truck bays.
 // Heights and projections estimated from the CAST elevation and December
 // 2024 pedestrian-door view. The end uses the narrow street bay as a model.
-export function pier29Wing(w,m,glass,stations,{door,truckBays=[],corner=false,returnWall=false,storefront}={}){
+export function pier29Wing(w,m,glass,stations,{door,truckBays=[],corner=false,returnWall=false,storefronts}={}){
   const first=stations[0],last=stations.at(-1);
   // Pier 33 shares the bay builder but retains its own section.
   const recessed=!!m.sashReveal;
@@ -322,8 +322,8 @@ export function pier29Wing(w,m,glass,stations,{door,truckBays=[],corner=false,re
       w.box(m.iron,a+.58,b-.58,.055,.19,-.45,-.31);
       w.box(m.reveal,a+.58,b-.58,8.37,8.53,-.45,-.08);
     }else{
-      const shop=storefront?.bay===i;
-      if(shop)storefront.build(a,b);
+      const shop=storefronts?.[i];
+      if(shop)shop(a,b,upperSill);
       else{
         const base=(l,r)=>w.box(m.stucco,l,r,.055,.94,-.46,.035);
         if(entry){base(a,door-.54);base(door+.54,b);}
