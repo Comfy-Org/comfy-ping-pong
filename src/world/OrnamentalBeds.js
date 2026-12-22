@@ -76,6 +76,25 @@ function inside(x,y,ring){
   return result;
 }
 
+// Keep the same random samples for the rest of the plaza and both LODs.
+// Only pull roots near a coping inward. Recheck the adjacent edge at bends.
+function insetRoot(x,y,ring,margin){
+  const start=[x,y];
+  for(let pass=0;pass<2;pass++){
+    let distance=margin,dx=0,dy=0;
+    for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+      const [a,b]=ring[j],u=ring[i][0]-a,v=ring[i][1]-b;
+      const t=THREE.MathUtils.clamp(((x-a)*u+(y-b)*v)/(u*u+v*v),0,1);
+      const rx=x-a-t*u,ry=y-b-t*v,r=Math.hypot(rx,ry);
+      if(r<distance){distance=r;dx=rx;dy=ry;}
+    }
+    if(distance===margin || distance<1e-6)break;
+    x+=dx*(margin/distance-1);
+    y+=dy*(margin/distance-1);
+  }
+  return inside(x,y,ring)?[x,y]:start;
+}
+
 // Keep detail local to the player. Each 12 m group uses shared geometry
 // nearby, then two textured cards per clump farther along the promenade.
 export function buildOrnamentalBeds(parent,beds,project,height){
@@ -86,13 +105,13 @@ export function buildOrnamentalBeds(parent,beds,project,height){
   const models=new Map();
   for(const name of names)models.set(name,[ornamentalGeometry(name),cardGeometry(name)]);
   const rand=randomStream(9163),dummy=new THREE.Object3D(),groups=new Map();
-  for(const {ring,kind:baseKind,accent,spacing,scale=1,height:soilHeight=height} of beds){
+  for(const {ring,kind:baseKind,accent,spacing,inset=0,scale=1,height:soilHeight=height} of beds){
     const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]),maxX=Math.max(...xs),maxY=Math.max(...ys);
     for(let u=Math.min(...xs);u<maxX;u+=spacing)for(let v=Math.min(...ys);v<maxY;v+=spacing){
       const x=u+rand()*spacing*.83,y=v+rand()*spacing*.84;
       if(!inside(x,y,ring))continue;
       const kind=accent && Math.sin(x*.85+y*.41)+Math.cos(y*1.4)>1.05?accent:baseKind;
-      const [wx,wz]=project([x,y]),size=scale*(kind==='silver'?.92+.40*rand():.71+.71*rand());
+      const [wx,wz]=project(inset?insetRoot(x,y,ring,inset):[x,y]),size=scale*(kind==='silver'?.92+.40*rand():.71+.71*rand());
       const cellX=Math.floor(wx/12)*12+6,cellZ=Math.floor(wz/12)*12+6;
       const key=cellX+','+cellZ;
       if(!groups.has(key))groups.set(key,{cellX,cellZ,plants:new Map()});

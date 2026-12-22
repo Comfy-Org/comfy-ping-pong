@@ -61,13 +61,13 @@ const silverBed=[[-941.2,23.35],[-941.3,26.32],[-942.0,27.72],[-949.72,37.42],
   [-952.1,35.65],[-952.62,32.70],[-945.24,23.45]];
 const raisedBeds=[silverBed,...plan.beds];
 const plants=[
-  {ring:bed,kind:'green',spacing:1.24},
-  {ring:silverBed,kind:'silver',spacing:.63},
-  {ring:plan.beds[0],kind:'bronze',spacing:.78},
-  {ring:plan.beds[1],kind:'bronze',spacing:.85},
-  {ring:plan.beds[2],kind:'straw',spacing:1.12},
-  {ring:plan.beds[3],kind:'straw',spacing:1.02},
-  {ring:plan.beds[4],kind:'green',spacing:1.07},
+  {ring:bed,kind:'green',inset:.39,spacing:1.24},
+  {ring:silverBed,kind:'silver',inset:.56,spacing:.63},
+  {ring:plan.beds[0],kind:'bronze',inset:.46,spacing:.78},
+  {ring:plan.beds[1],kind:'bronze',inset:.46,spacing:.85},
+  {ring:plan.beds[2],kind:'straw',inset:.43,spacing:1.12},
+  {ring:plan.beds[3],kind:'straw',inset:.43,spacing:1.02},
+  {ring:plan.beds[4],kind:'green',inset:.39,spacing:1.07},
 ];
 const walkBenches=[[-945.52,32.89],[-947.49,35.22],[-976.3,60.97],[-978.31,62.83]];
 const benchGroups=[
@@ -95,6 +95,104 @@ export function allowCruisePlaza(extend,colliders){
   for(const ring of raisedBeds)for(let i=0;i<ring.length;i++){
     const a=ring[i],b=ring[(i+1)%ring.length],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.60);
     for(let k=0;k<n;k++)block([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n],.16,'Raised planting bed');
+  }
+}
+
+// SF Public Works plaza and stepped walk views. Section widths, chamfers
+// and pour lengths are estimated. Keep the original 55 mm outside face,
+// taking the extra coping width from the gravel side of each perimeter.
+function planterWalls(parent){
+  const stone={position:[],color:[],uv:[]},shade={position:[],color:[]};
+  const pourColor=new THREE.Color('#abb0b0');
+  const soil=deck+.14;
+  for(const ring of [bed,...raisedBeds]){
+    const points=ring.map(p=>new THREE.Vector2(...p));
+    const sign=Math.sign(THREE.ShapeUtils.area(points));
+    const edges=points.map((a,i)=>points[(i+1)%points.length].clone().sub(a));
+    const normals=edges.map(e=>new THREE.Vector2(e.y,-e.x).normalize().multiplyScalar(sign));
+    // Both sides of a corner use one miter, including the inside elbow.
+    const miters=normals.map((n,i)=>{
+      const m=normals[(i+normals.length-1)%normals.length].clone().add(n);
+      return m.divideScalar(m.dot(n));
+    });
+    const streetWall=ring===bed;
+    const top=deck+(streetWall ? .215 : .265);
+    for(const [i,a] of points.entries()){
+      const next=(i+1)%points.length,len=edges[i].length();
+      // The road-facing run and two end returns retain the upper lawn.
+      const low=streetWall && (i<10 || next===0);
+      const base=low?street:deck;
+      const point=(t,d,y)=>{
+        const u=a.x+t*edges[i].x+d*THREE.MathUtils.lerp(miters[i].x,miters[next].x,t);
+        const v=a.y+t*edges[i].y+d*THREE.MathUtils.lerp(miters[i].y,miters[next].y,t);
+        const [x,z]=xy([u,v]);
+        return [x,y,z];
+      };
+      // A narrow recessed toe below the face, then a bevel into the cap.
+      const profile=[
+        [.042,base-.01,.32],[.042,base+.032,.53],[.055,base+.044,.81],
+        [.055,top-.014,1],[.041,top,1.47],[-.122,top,1.39],
+        [-.136,top-.014,.78],[-.136,soil-.008,.4],
+      ];
+      const count=Math.max(1,Math.round(len/(low ? 1.85 : 2.35)));
+      const section=(t,recess,light)=>profile.map(([d,h,tint],k)=>{
+        const depth=d-Math.sign(d)*recess;
+        const y=h-(k>=3 && k<=6 ? recess : 0);
+        return {p:point(t,depth,y),uv:[len*t,y-depth],value:tint*light};
+      });
+      const span=(left,right)=>{
+        for(let k=1;k<profile.length;k++){
+          for(const v of [left[k-1],right[k-1],right[k],left[k-1],right[k],left[k]]){
+            stone.position.push(...v.p);
+            stone.uv.push(...v.uv);
+            stone.color.push(pourColor.r*v.value,pourColor.g*v.value,pourColor.b*v.value);
+          }
+        }
+      };
+      let last=section(0,0,1);
+      for(let j=1;j<count;j++){
+        const t=j/count,half=.013/len;
+        const before=section(t-half,0,1),joint=section(t,.009,.23),after=section(t+half,0,1);
+        span(last,before);span(before,joint);span(joint,after);
+        last=after;
+      }
+      span(last,section(1,0,1));
+
+      // Short contact falloff on both receiving surfaces complements the
+      // existing directional sun bake. Don't cast a floating strip at the ramp.
+      const fade=(y,inner,outer,opacity)=>{
+        for(const [t,d] of [[0,inner],[1,inner],[1,outer],[0,inner],[1,outer],[0,outer]]){
+          shade.position.push(...point(t,d,y+.003));
+          shade.color.push(.014,.018,.024,d===inner?opacity:0);
+        }
+      };
+      fade(soil,-.135,-.28,.54);
+      if(!streetWall || (i!==9 && next!==0)){
+        fade(base,.04,.107,.49);
+        fade(base,.04,low ? .32 : .21,.29);
+      }
+    }
+  }
+  const grain=new THREE.TextureLoader().load(new URL('./textures/ferry-promenade-concrete.webp',import.meta.url).href);
+  grain.colorSpace=THREE.SRGBColorSpace;
+  grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
+  grain.repeat.setScalar(.55);
+  grain.anisotropy=4;
+  const cast=new THREE.MeshStandardMaterial({map:grain,vertexColors:true,side:THREE.DoubleSide,roughness:.91});
+  const contact=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide});
+  contact.forceSinglePass=true;
+  for(const [data,material,label] of [[stone,cast,'precast walls'],[shade,contact,'contact shadows']]){
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(data.position,3));
+    geometry.setAttribute('color',new THREE.Float32BufferAttribute(data.color,data.uv?3:4));
+    if(data.uv){
+      geometry.setAttribute('uv',new THREE.Float32BufferAttribute(data.uv,2));
+      geometry.computeVertexNormals();
+    }
+    const mesh=new THREE.Mesh(geometry,material);
+    mesh.name='Cruise plaza planter '+label;
+    mesh.receiveShadow=mesh.castShadow=material===cast;
+    parent.add(mesh);
   }
 }
 
@@ -290,10 +388,8 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
     face.panel(lowerConcrete,0,face.length,street-.01,deck);
   }
   fill(plan.grass,deck+.014,grass);
-  for(const ring of [bed,...raisedBeds]){
-    fill(ring,deck+.14,soil);
-    ring.forEach((a,i)=>{const f=w(a,ring[(i+1)%ring.length]);f.box(edge,0,f.length,ring===bed?street:deck,deck+.16,-.055,.055);});
-  }
+  for(const ring of [bed,...raisedBeds])fill(ring,deck+.14,soil);
+  planterWalls(parent);
   for(let i=0;i<6;i++){
     const ring=strip(...steps,2.7,i/6,(i+1)/6),y=street+(deck-street)*(i+1)/6;
     fill(ring,y,stairConcrete);const f=w(ring[3],ring[0]);f.box(edge,0,f.length,street,y,-.025,.025);
