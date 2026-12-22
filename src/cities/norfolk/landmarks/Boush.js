@@ -3,7 +3,8 @@ import { boushLofts, greensCorner } from './GreensCourt.js';
 import { taylorWhittle, westOffices } from './WestFreemason.js';
 import { abbey, abbeyNeighbor } from './FreemasonAbbey.js';
 import { freemasonDeck, mewsTower } from './FreemasonGarage.js';
-import { lawBuilding, schoolWing, yorkOffices } from './BoushGateway.js';
+import { lawBuilding, schoolWing } from './BoushGateway.js';
+import { yorkTower, yorkWing } from './YorkTower.js';
 import { FRONTAGE } from '../materials.js';
 import { wainwright } from './Wainwright.js';
 import { yorkGarage } from './YorkGarage.js';
@@ -11,7 +12,7 @@ import { edgeApartments } from './EdgeApartments.js';
 import { face, around, brickFace, windowBay, storefront, balcony } from './StreetFront.js';
 import { freemasonHarbour } from './FreemasonHarbour.js';
 
-const { stone, bronze, lintel, cornice, precast, masonry, windows, officeGlass, sky, recess, slate, silver, roofs, patina } = FRONTAGE;
+const { stone, bronze, lintel, cornice, precast, masonry, windows, sky, recess, slate, roofs, patina } = FRONTAGE;
 
 // A sloping metal skirt with projecting, individually capped dormers.
 // Fold the seams back with the slope behind the two pale gables.
@@ -33,74 +34,6 @@ function dormers(mass, f, left, right, eaves, n, roof) {
     mass.loft(rect(x - 1.18, x + 1.18, 0.43, 0.37), rect(x - 0.03, x + 0.03, 0.43, 0.37),
       top - 0.8, top - 0.19, lintel, { cap: true });
   }
-}
-
-// 142 West York. The short elevation groups its windows 2–3–2.
-// Alternating singles and pairs run down York above a stone arcade.
-function yorkApartments(mass, bricks, { ring, top }) {
-  const base = 5.18, pitch = (top - base - 0.94) / 8;
-  // The two east edges are separated by a short jog at the annex.
-  mass.block(ring, { top, tone: masonry[3], roof: roofs[1] });
-  around(mass, ring, (f, i) => {
-    const { band, panel, point, length: w } = f;
-    if (i === 1) return;
-    const long = w > 25, bays = long ? 9 : 3;
-    const span = (w - 0.6) / bays;
-    brickFace(bricks, point(0), point(w), top - 0.91, masonry[3], base);
-    // Deep stone jambs frame the dark, transomed shop windows.
-    band(0, w, 0, base, 0.04, recess);
-    for (let j = 0; j <= bays; j++) {
-      const x = 0.3 + j * span;
-      band(x - 0.31, x + 0.31, 0, base, 0.22, precast);
-      if (j === bays) break;
-      const door = i === 2 && j === 4;
-      const left = x + 0.31, right = x + span - 0.31;
-      const panes = door ? 4 : 3;
-      for (let k = 0; k < panes; k++) {
-        const a = left + k * (right - left) / panes;
-        const b = a + (right - left) / panes;
-        const bottom = door && (k === 1 || k === 2) ? 0.08 : 0.48;
-        panel(a + 0.045, b - 0.045, bottom, 3.27, FRONTAGE.tires, 0.078, windows[2]);
-        panel(a + 0.045, b - 0.045, 3.45, 4.19, recess, 0.078, windows[1]);
-      }
-      if (!door) band(left, right, 0, 0.41, 0.16, precast);
-      else {
-        band(left - 0.36, right + 0.36, 3.19, 3.36, 2.35, slate);
-        band(left - 0.39, right + 0.39, 3.36, 3.52, 2.39, lintel);
-      }
-      const group = long ? (j % 2 ? [-0.75, 0.75] : [0]) :
-        (j === 1 ? [-1.61, 0, 1.61] : [-0.88, 0.88]);
-      for (const shift of group) {
-        const mid = x + span / 2 + shift;
-        const half = group.length === 3 && shift ? 0.41 : group.length === 2 ? 0.55 : 0.68;
-        const l = mid - half, r = mid + half;
-        for (let k = 0; k < 8; k++) {
-          const y = base + k * pitch + 0.48;
-          const light = officeGlass[(j * 5 + k + i) % 3];
-          panel(l, r, y, y + 2.31, FRONTAGE.tires, 0.037);
-          panel(l + 0.07, r - 0.07, y + 0.075, y + 1.25, recess, 0.058, light);
-          panel(l + 0.07, r - 0.07, y + 1.34, y + 2.23, windows[2], 0.058, k > 5 ? sky : light);
-          band(l - 0.07, r + 0.07, y - 0.1, y, 0.135, cornice);
-        }
-      }
-    }
-    band(-0.2, w + 0.2, 4.19, base, 0.24, precast);
-    band(-0.37, w + 0.37, base - 0.24, base, 0.41, lintel);
-    const belt = base + 6 * pitch;
-    band(-0.18, w + 0.18, belt - 0.23, belt + 0.02, 0.21, precast);
-    band(-0.36, w + 0.36, belt, belt + 0.14, 0.39, lintel);
-    band(-0.19, w + 0.19, top - 0.99, top - 0.31, 0.21, precast);
-    band(-0.34, w + 0.34, top - 0.34, top + 0.08, 0.36, cornice, -0.34);
-    for (let j = 0; j < bays * 6; j++) {
-      const x = w * (j + 0.5) / (bays * 6);
-      band(x - 0.11, x + 0.11, top - 0.29, top + 0.12, 0.55, lintel, 0.31);
-    }
-    band(-0.59, w + 0.59, top + 0.08, top + 0.28, 0.63, lintel, -0.41);
-    band(-0.6, w + 0.6, top + 0.28, top + 0.38, 0.65, slate, -0.43);
-  });
-  const roof = face(mass, ring[2], ring[3]);
-  roof.band(4, 14, top, top + 1.82, -5, roofs[0], -11);
-  roof.band(3.8, 14.2, top + 1.82, top + 2, -4.8, slate, -11.2);
 }
 
 // 403 Boush. The mapped west extension is the drive-through canopy,
@@ -245,9 +178,9 @@ function freemasonGarage(mass, bricks, { ring }, glass) {
   for (const d of [-1.2, -3.63, -5.91]) band(left + 0.92, right - 0.92, 3.6, 3.71, d, lintel, d - 0.14);
 }
 
-export function addBoush(mass, b, bricks, glass) {
+export function addBoush(mass, b, bricks, glass, decks) {
   switch (b.id) {
-    case 408722031: yorkOffices(mass, bricks, b); break;
+    case 408722031: yorkWing(mass, bricks, glass, decks, b); break;
     case 407403093: lawBuilding(mass, bricks, b); break;
     case 408624617: schoolWing(mass, bricks, b); break;
     case 408624601: freemasonGarage(mass, bricks, b, glass); break;
@@ -255,7 +188,7 @@ export function addBoush(mass, b, bricks, glass) {
     case 408624623: edgeApartments(mass, bricks, b); break;
     case 408624616: boushLofts(mass, bricks, glass, b); break;
     case 407403020: wainwright(mass, bricks, glass, b); break;
-    case 408722027: yorkApartments(mass, bricks, b); break;
+    case 408722027: yorkTower(mass, bricks, glass, decks, b); break;
     case 335844961: yorkGarage(mass, bricks, b); break;
     case 407401868: freemasonHarbour(mass, bricks, b); break;
     case 407401893: westOffices(mass, bricks, b); break;

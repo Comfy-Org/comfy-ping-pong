@@ -325,16 +325,6 @@ function officeFront(mass, f, top, floors, tone) {
   }
 }
 
-export function yorkOffices(mass, bricks, { ring, top }) {
-  brickBlock(mass, bricks, ring, top, masonry[0]);
-  around(mass, ring, (f, i) => {
-    if (f.length > 3 && i !== 5) officeFront(mass, f, top, 4, masonry[2]);
-  });
-  const { band } = face(mass, ring[3], ring[4]);
-  band(1.34, 11.2, top, top + 2.47, -3.1, bronze, -10.7);
-  band(1.1, 11.44, top + 2.47, top + 2.78, -2.86, precast, -10.92);
-}
-
 // The back of the long block north of the fork crosses the map border.
 // Only the contiguous eastern faces and the street return fit in full.
 export function northOffices(mass, bricks, { ring, top }) {

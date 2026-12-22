@@ -10,7 +10,7 @@ import { arenaRoad, brambletonStreet, courtDrive, hotelLoop, poseyDrive, scopeAv
 import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { bankStreet } from './BankStreet.js';
 import { collegeLaneId, granbyStreet, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
-import { boushStreet, bankLanes, greensLanes, mewsLanes, yorkLoadingLane } from './BoushStreet.js';
+import { boushStreet, bankLanes, greensLanes, mewsLanes, yorkAisle, yorkLoadingLane } from './BoushStreet.js';
 import { GREEN, garageLane, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
 import { plazaApproach, plazaFork } from './PlazaApproach.js';
 import { boulevards } from './Boulevards.js';
@@ -304,7 +304,7 @@ export class Ground {
         arenaRoad(r, kerbs, roadway, mass);
         continue;
       }
-      if (r.id === yorkLoadingLane || bankLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) || r.id === madisonId || r.id === wilsonId ||
+      if (r.id === yorkAisle || r.id === yorkLoadingLane || bankLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) || r.id === madisonId || r.id === wilsonId ||
           r.id === assemblyDrive || r.id === warehouseDrive || r.id === garageLane) continue; // shaped with the sidewalks
       if (r.id === hallDrive || r.id === courtDrive || r.id === hotelLoop || r.id === poseyDrive || scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
       if (r.id === starkeRoad || plazaFork.has(r.id) || olneyFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
@@ -401,7 +401,7 @@ export class Ground {
         martin(mass, streetBrick, towerPanes, b, shadows);
         continue;
       }
-      const street = addBoush(mass, b, streetBrick, towerPanes) ||
+      const street = addBoush(mass, b, streetBrick, towerPanes, roofDecks) ||
         addMonticello(mass, b, streetBrick, towerPanes, washedBrick, roofDecks) ||
         addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick, towerPanes, roofDecks) ||
         addGranbyApproach(granby, b) ||

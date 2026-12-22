@@ -78,6 +78,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass) {
   }
   yorkBend(roads, { brick, grass, kerbs, asphalt, mass });
   exchangeGround(roads, { brick, grass, walks, kerbs, asphalt, mass });
+  yorkCourt(roads, avenues, kerbs, asphalt, mass);
   wainwrightCourt(roads, avenues, kerbs, asphalt, mass);
   yorkBlock(avenues, kerbs, asphalt, mass);
   harbourCourt(avenues, kerbs, asphalt);
@@ -103,11 +104,12 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass) {
 // edges of the canopy, where a standard round end would touch the bank.
 export const bankLanes = new Set([400685152, 1180052142]);
 
+const curve = (a, b, c) => Array.from({ length: 9 }, (_, j) => {
+  const t = j / 8;
+  return a.map((v, i) => (1 - t) ** 2 * v + 2 * t * (1 - t) * b[i] + t * t * c[i]);
+});
+
 function freemasonAprons({ brick, walks, grass, white }, kerbs, asphalt, mass) {
-  const curve = (a, b, c) => Array.from({ length: 9 }, (_, j) => {
-    const t = j / 8;
-    return a.map((v, i) => (1 - t) ** 2 * v + 2 * t * (1 - t) * b[i] + t * t * c[i]);
-  });
   const lane = [[-346.5, 217.3], [-346.34, 225.6], [-345.74, 255.79],
     [-345.55, 260.68], [-345.4, 266.7], [-345.23, 271.61]];
   const edge = s => lane.map(([x, z], i) => [x + s * [2.3, 1.92, 1.72, 1.69, 1.86, 2.18][i], z]);
@@ -399,6 +401,55 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass }) {
   brick.shape([[-298, 110], [-275, 105.8], [-237, 105.4], [-237, 114.4], [-263, 113.8],
     [-283.5, 115.6], [-290.1, 119.5], [-289.5, 158.5], [-297.1, 158.5], [-297.5, 136], [-300.2, 115.8]]);
   brick.shape([[-335.8, 129], [-319.7, 121.6], [-314, 157], [-324.3, 157], [-325.5, 136.5], [-334.9, 141]]);
+}
+
+// Use the alley between York and Brambleton as the local axis. The
+// parking aisle ends behind the low wing, short of the through lane.
+export const yorkAisle = 400685089;
+function yorkCourt(roads, { brick, grass, walks }, kerbs, asphalt, mass) {
+  const alley = roads.find(r => r.id === 400685091);
+  const { point: p } = edgeFrame(alley.pts[0], alley.pts[2]);
+  const half = alley.width / 2 + 0.16;
+
+  // Splay the mouth into York. Stop the stone returns on both sides
+  // of the level sidewalk crossing, then run up to the avenue walk.
+  for (const side of [-1, 1]) {
+    const at = (s, d) => p(s, d * side);
+    const y = 3.66 + side * 0.06;
+    const lip = curve(at(y, 4.6), at(y, half), at(5.86, half));
+    asphalt.shape([at(2.9, 4.6), ...lip, at(5.86, 2), at(2.9, 2)]);
+    roundedCurb([...lip, at(6.6, half)], kerbs, mass);
+    roundedCurb([at(10.6, half), at(38.9, half),
+      ...curve(at(42, half), at(45, half), at(45, 4.5))], kerbs, mass);
+  }
+  walks.shape([p(10.34, 2.57), p(10.34, 4.43), p(34.95, 4.43), p(34.95, 2.57)]);
+  brick.shape([p(9, -2.5), p(9, -4.8), p(44.5, -4.8), p(44.5, -2.5)]);
+  // Continue the open lawn to the east side of the alley, inside
+  // the diagonal walks at both ends of the block.
+  grass.shape([p(10.4, -4.8), p(10, -31.5), p(47.2, -31.5), p(45.7, -6.7), p(43.6, -4.8)]);
+  grass.shape([p(36.1, 2.5), p(42, 2.5), p(44.8, 4.8), p(44.5, 7.85), p(36.1, 7.85)]);
+
+  // Follow the diagonal parking row. Keep the west sidewalk flush
+  // across the driveway, narrowing the throat beside the tower corner.
+  const southMouth = curve(p(25.35, 59.1), p(27.65, 59.1), p(27.65, 56.8));
+  const south = [
+    ...curve(p(27.65, 50.5), p(27.65, 48.5), p(28.32, 46.4)),
+    ...curve(p(34.74, 24.65), p(35.55, 22), p(35.55, 19.6)),
+    ...curve(p(35.55, 9.8), p(35.55, 8.25), p(37.1, 8.25)),
+  ];
+  const north = [
+    ...curve(p(34.7, 59.5), p(32.9, 59.5), p(32.9, 57.6)),
+    ...curve(p(32.9, 50.7), p(32.9, 49.3), p(33.46, 47.6)),
+    ...curve(p(40.56, 23.55), p(41.15, 21.55), p(41.15, 19.6)),
+  ];
+  const end = curve(p(39.6, 8.25), p(41.15, 8.25), p(41.15, 9.8));
+  asphalt.shape([p(25.35, 64), ...southMouth, ...south, ...end, ...north.slice().reverse(), p(34.7, 64)]);
+  roundedCurb([...south, ...end], kerbs, mass);
+  brick.shape([...south, p(34.36, 8.25), p(33.94, 16), p(25.76, 17.78), p(26.6, 50.5)]);
+
+  // Stone gutter along Boush. Break for the crossing at the York bend.
+  roundedCurb([p(26, 59.03), p(12.78, 58.23)], kerbs, mass);
+  grass.shape([p(13.28, 58.1), p(13.28, 56.96), p(24.1, 57.63), p(24.1, 58.76)]);
 }
 
 // York stops at the service court. Only the walk continues across
