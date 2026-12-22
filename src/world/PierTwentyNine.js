@@ -379,7 +379,11 @@ function terminalOpening(w,m,parent,a,b,passenger){
       const a=left+j*third,b=a+third,offset=[.004,-.006,.003][j];
       pane(a,b,2.76,5.24,offset);pane(a,b,5.24,7.46,-offset*.7);
     }
-    pane(left,right,.12,2.38,0);
+    // Give each closed leaf its own reflection, inset behind the seals.
+    for(let j=0;j<6;j++){
+      const u=left+j*third/2;
+      pane(u+.10,u+third/2-.10,.26,2.19,j%2?.005:-.004);
+    }
     for(let j=0;j<=3;j++){
       const u=left+j*third;
       w.box(m.trim,u-.048,u+.048,2.56,7.50,-.43,-.29);
