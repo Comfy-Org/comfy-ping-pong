@@ -82,21 +82,25 @@ function stoneTile(){
   let seed=2642389;
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   function block(col,row,span,dark){
-    const tone=(dark?105:192)+16*(random()-.5);
+    // The pale slabs have coarse salt-and-pepper inclusions. The
+    // darker courses read smoother, with a little blue in the grain.
+    const tone=(dark?111:190)+(dark?18:22)*(random()-.5);
+    const tilt=(random()-.5)*10,phase=random()*Math.PI*2;
     const crown=208+random()*18;
     for(let v=0;v<span*unit;v++){
       const start=(row*unit+v)*width+col*unit;
+      const wash=Math.sin(phase+.19*v)*3+tilt*(v/(span*unit)-.5);
       for(let u=0;u<unit;u++){
         const i=start+u;
         const joint=u===0 || v===0;
         const bevel=u===1 || v===1 || u===unit-1 || v===span*unit-1;
         const fleck=random();
-        const grit=(random()+random()-1)*(dark?19:32)+(fleck<.04?-34:fleck>.98?29:0);
-        const light=joint ? tone*.65 : tone+(u===1||v===1?12:bevel?-7:0);
+        const grit=(random()+random()-1)*(dark?14:24)+(fleck<.055?-42:fleck>.97?27:0);
+        const light=joint ? tone*.69 : tone+wash+(u===1||v===1?14:bevel?-8:0);
         const value=light+grit;
-        color[i*4]=value+(dark?-2:5);
+        color[i*4]=value+(dark?-6:3);
         color[i*4+1]=value;
-        color[i*4+2]=value+(dark?5:-9);
+        color[i*4+2]=value+(dark?4:-4);
         color[i*4+3]=255;
         relief[i]=joint?34:bevel?160:crown+grit*.32;
       }
@@ -166,6 +170,65 @@ function plazaPavement(ground,solid,mask,benchMask){
   }
 }
 
+// Aos.1905's view inland from the plaza shows a round iron cover
+// set between the square key rows. Centre and diameter are estimates.
+// Cast the repeating grip into a filtered tile, keeping only the
+// concentric edges in geometry. No raised collision on the crossing.
+const cover={u:.94,v:-1.33,r:.48};
+function crossingCover(batch,solid,m){
+  const {u,v,r}=cover;
+  const x=origin[0]+cs*u-sn*v,z=origin[1]+sn*u+cs*v;
+  const tile=document.createElement('canvas');
+  tile.width=tile.height=512;
+  const ctx=tile.getContext('2d');
+  ctx.fillStyle='#29262b';ctx.fillRect(0,0,512,512);
+  // Recessed cells with two broad ribs. The small rim lever slots
+  // interrupt the grip, without adding lettering or raised hardware.
+  for(let i=0;i<512;i+=16)for(let j=0;j<512;j+=16){
+    ctx.fillStyle='#5c5655';ctx.fillRect(i,j,16,16);
+    ctx.fillStyle='#847872';ctx.fillRect(i,j,16,2);
+    ctx.fillStyle='#222128';ctx.fillRect(i+3,j+3,10,10);
+    ctx.fillStyle='#443b3b';ctx.fillRect(i+3,j+12,10,2);
+  }
+  for(const j of [192,304]){
+    ctx.fillStyle='#302e32';ctx.fillRect(0,j,512,16);
+    ctx.fillStyle='#5c5555';ctx.fillRect(0,j,512,10);
+    ctx.fillStyle='#857c77';ctx.fillRect(0,j,512,2);
+  }
+  for(const i of [48,464]){
+    ctx.fillStyle='#80746d';ctx.fillRect(i-14,235,28,42);
+    ctx.fillStyle='#191a21';ctx.fillRect(i-10,239,20,34);
+    ctx.fillStyle='#aea69b';ctx.fillRect(i-8,263,16,8);
+  }
+  const iron=solid('#ffffff',.66);
+  const map=new THREE.CanvasTexture(tile);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.anisotropy=8;
+  map.matrixAutoUpdate=false;
+  const a=Math.cos(angle+.38)/.92,b=Math.sin(angle+.38)/.92;
+  map.matrix.set(a,-b,.5-a*x-b*z,-b,-a,.5+b*x-a*z,0,0,1);
+  iron.map=map;
+  iron.userData.groundTiling=true;
+  const worn=solid('#a29a8f',.48);
+  const edge=[
+    [r+.038,.051],[r+.012,.052,m.step],[r,.053,m.joint],
+    [r-.028,.052,m.joint],[r-.037,.055,worn],[r-.05,.055,m.rimStone],
+    [r-.057,.054,m.joint],
+  ];
+  const count=64;
+  const ring=i=>{
+    const theta=2*Math.PI*i/count;
+    return edge.map(([radius,h])=>[x+radius*Math.cos(theta),h,z+radius*Math.sin(theta)]);
+  };
+  let prev=ring(0);
+  for(let i=1;i<=count;i++){
+    const next=ring(i);
+    for(let j=1;j<edge.length;j++)batch.quad(edge[j][2],prev[j-1],prev[j],next[j],next[j-1]);
+    batch.triangle(iron,prev.at(-1),next.at(-1),[x,.054,z]);
+    prev=next;
+  }
+}
+
 // One local mask for both tower landings and station roofs. Red shades
 // the walk, green shades the platforms and blue shades the stepped stone.
 // Each height receives contact only from the courses above it.
@@ -187,8 +250,24 @@ function pavingShade(){
       ctx.strokeStyle=`rgb(${red},0,0)`;ctx.lineWidth=width*scale;ctx.stroke();
     }
   }
-  // Contact along the three inner risers and the plinth on the compass.
+  // Darken the cut ends of the surrounding granite up to the iron seat.
+  const cx=(cover.u+56)*scale,cy=(17-cover.v)*scale;
+  const seat=ctx.createRadialGradient(cx,cy,cover.r*scale,cx,cy,(cover.r+.13)*scale);
+  seat.addColorStop(0,'#c90000');seat.addColorStop(.38,'#650000');seat.addColorStop(1,'#000');
+  ctx.fillStyle=seat;
+  ctx.fillRect(cx-scale,cy-scale,2*scale,2*scale);
+  // Cast the first riser and the platform lip onto the flat walk,
+  // using the same local sun direction as the bench feet. Keep this
+  // in the red channel so the treads don't shadow themselves.
   ctx.globalCompositeOperation='lighten';
+  const cast=(ring,h)=>{
+    const du=-.52*h,dv=-.66*h;
+    path(ring.map(([x,z])=>[x+cs*du-sn*dv,z+sn*du+cs*dv]));
+    ctx.fillStyle='#ab0000';ctx.fill();
+  };
+  for(const ring of towers)cast(ring,.155);
+  for(const ring of platforms)cast(ring,.10);
+  // Contact along the three inner risers and the plinth on the compass.
   for(const ring of towers){
     const [x,z]=center(ring);
     for(const r of [.953,.906,.859,.266]){
@@ -238,10 +317,18 @@ function pavingShade(){
 // Dress the exposed island edges with flush cut stones. Skip the two
 // platform returns and leave the four existing ramp mouths uninterrupted.
 function curbCourses(batch,wall,m){
-  const ramps=[[-425,-414,-195,-190],[-421,-408,-167,-164],[-321,-313,-180,-173]];
-  for(let i=0;i<island.length;i++){
+  const ramps=[[-425,-414,-195,-190],[-420,-408,-167,-164],[-321,-313,-180,-173]];
+  // Intersect adjacent offsets so the two cap stones share a mitre.
+  // Each end of a ramp is instead cut square to its own course.
+  const edges=island.map((a,i)=>wall(a,island[(i+1)%island.length]));
+  const mitres=edges.map((f,i)=>{
+    // The platform side doesn't have an adjoining curb cap.
+    if(i===2 || i===6)return 0;
+    const prev=edges[(i+edges.length-1)%edges.length];
+    return (prev.tx*f.tz-prev.tz*f.tx)/(1+prev.tx*f.tx+prev.tz*f.tz);
+  });
+  for(const [i,f] of edges.entries()){
     const a=island[i],b=island[(i+1)%island.length];
-    const f=wall(a,b);
     const stops=[0,f.length];
     for(const [left,right] of ramps){
       for(const x of [left,right]){
@@ -254,14 +341,25 @@ function curbCourses(batch,wall,m){
       const [x,,z]=f.point((u+v)/2,0,0);
       if(ramps.some(([l,r,lo,hi])=>x>=l && x<=r && z>=lo && z<=hi))continue;
       if(x>=-403.7 && x<=-366.6 && z< -179.7)continue;
-      f.panel(m.base,u,v,-.17,.05);
+      f.panel(m.joint,u,v,-.17,.05,.003);
+      const start=u===0 ? mitres[i] : 0;
+      const end=v===f.length ? -mitres[(i+1)%edges.length] : 0;
+      const point=(t,d,h)=>f.point(u+(v-u)*t+d*(start+(end-start)*t),h,d);
+      const strip=(mat,l,r,d,h,e,y)=>batch.quad(mat,point(l,d,h),point(l,e,y),point(r,e,y),point(r,d,h));
+      // Narrow dark setting course behind the eased granite edge.
+      // Keep all relief within 5 mm of the original walk.
+      strip(m.step,0,1,.286,.053,.35,.051);
       const count=Math.max(1,Math.round((v-u)/1.2));
+      const half=.006/(v-u);
       for(let k=0;k<count;k++){
-        const start=u+(v-u)*k/count+.006,end=u+(v-u)*(k+1)/count-.006;
-        batch.quad(m.step,f.point(start,.05,0),f.point(start,.055,.018),
-          f.point(end,.055,.018),f.point(end,.05,0));
-        batch.quad(m.rimStone,f.point(start,.055,.018),f.point(start,.055,.285),
-          f.point(end,.055,.285),f.point(end,.055,.018));
+        const l=k/count+half,r=(k+1)/count-half;
+        f.panel(m.base,u+(v-u)*l,u+(v-u)*r,-.17,.05);
+        strip(m.rimStone,l,r,0,.05,.018,.055);
+        strip(m.light,l,r,.018,.055,.272,.055);
+        strip(m.rimStone,l,r,.272,.055,.286,.053);
+        // Cut the bed into the same modules as the vertical curb face.
+        strip(m.joint,l-half,l,.01,.052,.286,.052);
+        strip(m.joint,r,r+half,.01,.052,.286,.052);
       }
     }
   }
@@ -505,6 +603,7 @@ export function buildHarryBridgesPlaza(batch,ground,wall,solid,parent) {
   const shade=pavingShade();
   const benchShade=buildPlazaBenches(batch,parent,solid,benches,angle);
   plazaPavement(ground,solid,shade,benchShade);
+  crossingCover(batch,solid,m);
   curbCourses(batch,wall,m);
   const platform=shade.apply(m.step.clone(),new THREE.Vector3(0,1,0));
   const landing={...m};
