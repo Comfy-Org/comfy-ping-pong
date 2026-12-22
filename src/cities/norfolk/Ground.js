@@ -6,7 +6,7 @@ import { BEARING, WALK, toward } from './frame.js';
 import { plan, MEWS, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 import { boulevardIslands, hallApproach, hallDrive, rotundaApproach } from './SaintPauls.js';
 import { paveApproach } from './Median.js';
-import { arenaRoad, brambletonStreet, courtDrive, hotelLoop, scopeAvenue, scopeDrives, stationDrive } from './BrambletonStreet.js';
+import { arenaRoad, brambletonStreet, courtDrive, hotelLoop, poseyDrive, scopeAvenue, scopeDrives, stationDrive } from './BrambletonStreet.js';
 import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { bankStreet } from './BankStreet.js';
 import { collegeLaneId, granbyStreet, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
@@ -301,7 +301,7 @@ export class Ground {
         continue;
       }
       if (r.id === yorkLoadingLane || bankLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) || r.id === madisonId || r.id === wilsonId || r.id === assemblyDrive || r.id === garageLane) continue; // shaped with the sidewalks
-      if (r.id === hallDrive || r.id === courtDrive || r.id === hotelLoop || scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
+      if (r.id === hallDrive || r.id === courtDrive || r.id === hotelLoop || r.id === poseyDrive || scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
       if (r.id === starkeRoad || plazaFork.has(r.id) || olneyFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
       // (A driveway or a car park's aisle has no kerb of its own.)
       if (r.kind !== 'service') kerbs.ribbon(r.pts, r.width + 0.56);
@@ -366,6 +366,7 @@ export class Ground {
     const roofDecks = new Parts();
     const towerPanes = new Massing();
     const brambleton = new Brambleton(mass);
+    const eastSurfaces = { glass: towerPanes, formwork: granby.formwork, shingles: brambleton.shingles, decks: roofDecks };
     const pick = (list, id) => list[(Math.imul(id, 2654435761) >>> 0) % list.length];
     const T = surface.TONES;
     let n = 0;
@@ -392,7 +393,7 @@ export class Ground {
         addGranbyApproach(granby, b) ||
         granbyCorners(granby, b, towerPanes, roofDecks) || southRow(granby, b, towerPanes) ||
         addGranbyRow(granby, b) || addAutoRow(granby, b, towerPanes) ||
-        addEastBrambleton(mass, b, streetBrick) || addBoulevard(mass, b, streetBrick);
+        addEastBrambleton(mass, b, streetBrick, eastSurfaces) || addBoulevard(mass, b, streetBrick);
       if (b.id === MEWS.building) {
         shadows.pad(-283, STREET, (MEWS.north + MEWS.south) / 2, 14, MEWS.south - MEWS.north, 0, 2.1);
       }

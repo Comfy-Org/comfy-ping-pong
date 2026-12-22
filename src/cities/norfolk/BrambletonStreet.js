@@ -330,6 +330,64 @@ function hotelDrives(roads, { grass, walks }, kerbs, asphalt, mass) {
   }
 }
 
+// A short service aisle ends in a squared loading apron. Suppress
+// the round road cap where the slab meets the side of the shop.
+export const poseyDrive = 407836635;
+
+export function poseyCourt(roads, { walks, brick, grass }, kerbs, asphalt, mass) {
+  const road = id => roads.find(r => r.id === id);
+  const lane = road(20601335);
+  const drive = road(poseyDrive);
+  const bay = edgeFrame(...drive.pts);
+  const r = drive.width / 2;
+  const lip = d => [bay.point(0, d), bay.point(bay.length, d)];
+  asphalt.shape([...lip(r), ...lip(-r).reverse()]);
+  walks.shape([bay.point(bay.length, r), bay.point(bay.length + 5.42, r),
+    bay.point(bay.length + 5.17, -r), bay.point(bay.length, -r)]);
+  // Follow the three mouth tangents rather than stopping the Posey
+  // gutter square at each aisle. Leave the crossing landings flush.
+  const bank = edgeFrame(lane.pts[9], lane.pts[5]).point;
+  const half = lane.width / 2;
+  const near = bank(6.4, half), far = bank(6.4, -half);
+  const nose = bank(45.8, -half);
+  curb([far, bank(28.4, -half), nose], kerbs, mass);
+  let last = [near];
+  for (const [id, index, next] of [[poseyDrive, 0, 1], [407836633, -1, -2], [407836634, 0, 1]]) {
+    const { pts, width } = road(id);
+    const at = edgeFrame(pts.at(index), pts.at(next)).point;
+    const radius = 2.06;
+    for (const side of [1, -1]) {
+      const arc = Array.from({ length: 9 }, (_, j) => {
+        const a = j * Math.PI / 16;
+        return at(half + radius * (1 - Math.cos(a)), side * (width / 2 + radius * (1 - Math.sin(a))));
+      });
+      asphalt.shape([at(half - 0.6, side * (width / 2 - 0.54)), ...arc]);
+      curb(arc, kerbs, mass);
+      if (side > 0) {
+        curb([last[0], arc[0]], kerbs, mass);
+        // Fill each return up to the inside lip. Leave the end of
+        // the last parking row free from the paved landing.
+        if (last.length > 1) {
+          const apron = [...last.slice().reverse(), ...arc];
+          if (id === 407836633) walks.shape(apron);
+          else grass.shape(apron);
+        }
+      } else last = arc;
+    }
+  }
+  // A continuous inside walk from the crossing to the side doors.
+  brick.shape([far, bank(45.9, -half), [279.7, -151.8], [277.5, -180.1], [271, -191]]);
+  walks.ribbon([[277.44, -192.7], [279.77, -184.66], [282.2, -168.21],
+    [283.78, -158.78], [283.15, -152.27]], 1.46, false);
+  walks.ribbon([[281.25, -157.96], [284.17, -158.41]], 3.1, false);
+  walks.ribbon([[289, -195.66], [291.61, -186.24], [298.53, -187.74]], 1.8, false);
+  // The splayed forecourt continues right into the shaded vestibule.
+  const front = edgeFrame([246.24, -178.74], [264.59, -183.85]).point;
+  walks.shape([front(9.33, -2.1), front(15.45, -2.1), front(15.45, 0.64),
+    front(15.1, 5.68), front(14.44, 8.4), front(10.32, 8.4), front(9.34, 2.34)]);
+  grass.shape([[292.3, -198.2], [297.32, -199.66], [298.54, -189.18], [293.62, -188.12]]);
+}
+
 // Behind the continuous Brambleton walk, two drives bracket the end
 // of the parking row. Keep their flared crossings at pavement level.
 function churchCourt(roads, { grass, walks, brick }, kerbs, asphalt, mass) {
@@ -380,8 +438,6 @@ function churchCourt(roads, { grass, walks, brick }, kerbs, asphalt, mass) {
   walks.shape([[214.1, -177.5], [226.9, -181.12], [226.52, -173.02],
     [216.36, -171.39], [215.08, -171.84]]);
   walks.ribbon([[231, -183.21], [232.3, -174.4], [235.86, -150.34]], 2.24, false);
-  // A broad approach to the projecting arch of the Murray Center.
-  walks.shape([[253.5, -187.98], [261.6, -190.08], [261.05, -182.29], [255.62, -180.77]]);
 }
 
 // The school's loop opens onto the residential street at both ends.
@@ -755,7 +811,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
   }
 
   // A flush paver strip between the narrow carriageway and sidewalk,
-  // and a short walk through the lawn to the Murray Center entrance.
+  // continuing across the residential side of the avenue.
   brick.ribbon([[213, -202], [342.8, -236.6], [393.7, -250.3], [420, -257.1]], 2.4, false);
   // Carry the brick apron around Posey and set the office entrances
   // into the verge between the long sidewalk and the stepped facades.
@@ -768,5 +824,5 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
     [[349.7, -205.5], [347.5, -214.3], 3.5],
     [[380.3, -215.8], [378.4, -222.54], 4.2],
   ]) walks.ribbon([door, path], width, false);
-  walks.ribbon([[258.17, -182.06], [256, -190.06]], 3.15, false);
+  poseyCourt(roads, avenues, kerbs, asphalt, mass);
 }

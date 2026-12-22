@@ -1,23 +1,10 @@
+import { murrayCenter } from './MurrayCenter.js';
+import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
-import { around, brickBlock, brickFace, face, shopWindows, windowBay } from './StreetFront.js';
+import { around, brickBlock, brickFace, face, lights, shopWindows, windowBay } from './StreetFront.js';
 import { firstBaptist } from './FirstBaptist.js';
 
 const { masonry, windows, slate, lintel, silver, bronze, precast, cornice, sky, roofs, lancet, patina } = FRONTAGE;
-
-// Project a curved wall from the original chamfered corner. Quadratic
-// fillets stay inside the occupied plan and meet the straight returns.
-function roundCorner(ring) {
-  const blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-  const curve = [];
-  for (let i = 5; i <= 7; i++) {
-    const a = blend(ring[i], ring[i - 1], 0.5), b = blend(ring[i], ring[i + 1], 0.5);
-    for (let j = 0; j < 6; j++) {
-      const t = j / 6;
-      curve.push(blend(blend(a, ring[i], t), blend(ring[i], b, t), t));
-    }
-  }
-  return [...ring.slice(0, 5), ...curve, blend(ring[7], ring[8], 0.5), ...ring.slice(8)];
-}
 
 // Paired top lights on the aluminium ribbon windows. Mullions run
 // through the turn at the same spacing as the short facets.
@@ -28,86 +15,6 @@ function ribbon({ panel, band }, l, r, sill, head, n, depth = 0) {
     panel(a + 0.041, b - 0.041, sill, head, lancet, depth + 0.09, sky);
   }
   panel(l, r, head - 0.42, head - 0.36, silver, depth + 0.116);
-}
-
-// TCC's Murray Center photograph shows a low hall with a brick base,
-// pale curved fascia and a projecting gable cut by a round arch.
-function murrayCenter(mass, bricks, { ring }) {
-  const plan = roundCorner(ring);
-  const high = 7.64;
-  mass.block(plan, { top: high, tone: lintel, roof: roofs[1], edges: false });
-  let offset = 0;
-  around(mass, plan, (f, i) => {
-    const { length: w, band, point } = f;
-    const front = i >= 4 && i <= plan.length - 5;
-    const base = front ? 3.48 : high - 0.43;
-    band(0, w, 0, base, 0.026, masonry[0]);
-    // Keep the bond continuous across the short facets of the curve.
-    brickFace(bricks, point(0, 0.026), point(w, 0.026), base, masonry[0], 0, { offset });
-    offset += w;
-    band(0, w, high - 0.23, high + 0.14, 0.12, cornice, -0.35);
-    if (front) {
-      if (i === 4) {
-        band(0, 3.83, 0, high - 0.23, 0.055, masonry[0]);
-        brickFace(bricks, point(0, 0.06), point(3.83, 0.06), high - 0.23, masonry[0]);
-        ribbon(f, 3.94, 9.12, 1.46, 3.23, 4);
-        shopWindows(f, 12.38, 5.38, true);
-        ribbon(f, 15.63, w, 1.46, 3.23, 2);
-      } else ribbon(f, 0, w, 1.46, 3.23, Math.max(1, Math.round(w / 1.42)));
-    } else if (w > 6) {
-      const count = Math.round(w / 10), pitch = w / count;
-      for (let j = 0; j < count; j++) {
-        const x = pitch * (j + 0.5);
-        band(j * pitch, j * pitch + 0.42, 0, high - 0.26, 0.17, masonry[2]);
-        if (j === 1 && i !== 3) {
-          shopWindows(f, x, 5.1, true);
-          band(x - 3.11, x + 3.11, 3.47, 3.74, 1.75, lintel);
-        } else ribbon(f, x - pitch * 0.34, x + pitch * 0.34, 1.42, 3.18, 5);
-        ribbon(f, x - pitch * 0.34, x + pitch * 0.34, 5.15, 6.46, 5);
-      }
-    }
-  });
-  const f = face(mass, ring[4], ring[5]), x = 12.38;
-  // Keep the column bases against the jambs, clear of the public walk.
-  for (const side of [-1, 1]) {
-    const t = x + side * 2.88;
-    f.band(t - 0.18, t + 0.18, 0, 3.88, 0.22, lintel);
-    f.band(t - 0.3, t + 0.3, 3.61, 3.95, 0.48, precast);
-    // A sloped haunch transfers the projecting hood to each jamb.
-    mass.loft(f.rect(t - 0.21, t + 0.21, 0.22, 0), f.rect(t - 0.26, t + 0.26, 3.12, 0),
-      3.09, 3.88, lintel);
-    const course = (angle, trim = false) => {
-      const edge = x + side * Math.cos(angle) * 1.48;
-      const outside = x + side * (trim ? Math.sqrt(1.79 ** 2 - (1.48 * Math.sin(angle)) ** 2) : 3.41);
-      if (trim) return f.rect(Math.min(edge, outside), Math.max(edge, outside), 3.55, 3.44);
-      return f.rect(Math.min(edge, outside), Math.max(edge, outside), 3.46, -0.15);
-    };
-    for (let j = 0; j < 10; j++) {
-      const a = j * Math.PI / 20, b = a + Math.PI / 20;
-      const low = 3.88 + Math.sin(a) * 1.48, high = 3.88 + Math.sin(b) * 1.48;
-      mass.loft(course(a), course(b), low, high, lintel, { soffit: j === 0 });
-      mass.loft(course(a, true), course(b, true), low, high, precast, { soffit: j === 0 });
-    }
-    const slope = (d) => f.rect(x + side * d - 0.16, x + side * d + 0.16, 3.58, -0.16);
-    mass.loft(slope(3.65), slope(0), 5.29, 8.14, slate, { cap: true, soffit: true });
-  }
-  mass.loft(f.rect(x - 3.41, x + 3.41, 3.46, -0.1), f.rect(x - 0.04, x + 0.04, 3.46, -0.1),
-    5.36, 8.02, lintel, { cap: true });
-
-  const radius = Math.sqrt(1.79 ** 2 - 1.48 ** 2);
-  mass.loft(f.rect(x - radius, x + radius, 3.55, 3.44), f.rect(x - 0.32, x + 0.32, 3.55, 3.44),
-    5.36, 5.67, precast, { cap: true });
-
-  // Set the taller volume back from the low street wall. The long
-  // roof follows Posey Lane through the offset in the middle of the site.
-  const hall = face(mass, ring[11], ring[0]);
-  const deck = hall.rect(5, hall.length - 6, -3.32, -29.33);
-  mass.block(deck, { base: high, top: 10.2, tone: masonry[1], roof: roofs[0] });
-  around(mass, deck, ({ length: w, band, panel }) => {
-    band(0, w, 9.94, 10.29, 0.36, precast, -0.28);
-    const bays = Math.round(w / 6.4);
-    for (let j = 0; j < bays; j++) panel(j * w / bays + 0.38, (j + 1) * w / bays - 0.38, 8.1, 9.51, slate, 0.05, sky);
-  });
 }
 
 // Long industrial footprints off Tulip Lane. Give the occupied ends
@@ -201,6 +108,47 @@ function poseyOffices(mass, bricks, { ring }) {
   });
 }
 
+// The small commercial lot opposite the hall has a narrow dogleg
+// at each end. Line the higher bay up with the path on Brambleton
+// and keep the low loading wing behind the stepped street parapet.
+function poseyShop(mass, bricks, ring, { glass, decks }) {
+  const top = 7.56;
+  brickBlock(mass, bricks, ring, top, masonry[1]);
+  roofSheets(decks, ring, top + 0.032, 6);
+  around(mass, ring, (f, i) => {
+    const { length: w, band } = f;
+    if (i < 4 || i === 7) {
+      hallFace(f, top, i === 0, i);
+      return;
+    }
+    if (i === 5) return;
+    if (i === 4) {
+      const tower = f.rect(0, w, 0, -4.57);
+      mass.block(tower, { base: top, top: 9.28, tone: masonry[2], roof: roofs[0] });
+      around(mass, tower, ({ length, band, point }) => {
+        brickFace(bricks, point(0), point(length), 9.28, masonry[1], top, { scale: 1 });
+        band(-0.13, length + 0.13, 8.98, 9.24, 0.17, precast, -0.32);
+        band(-0.19, length + 0.19, 9.24, 9.38, 0.21, slate, -0.32);
+      });
+      shopWindows(f, w / 2, w - 0.51, true);
+      lights(glass, f, 0.3, w - 0.3, 4.21, 8.36, 2, bronze);
+      for (const y of [5.97, 7.4]) band(0.29, w - 0.29, y, y + 0.12, 0.154, bronze);
+      return;
+    }
+    brickFace(bricks, ring[5], ring[6], top, masonry[2], 0, { scale: 1 });
+    for (const y of [0.63, 4.46]) {
+      band(0.24, w - 0.24, y - 0.14, y, 0.26, precast);
+      lights(glass, f, 0.31, w - 0.31, y, y + 2.52, 4, silver);
+      band(0.31, w - 0.31, y + 1.97, y + 2.06, 0.14, silver);
+    }
+    band(0, w, top - 0.35, top + 0.24, 0.24, precast, -0.42);
+    band(-0.14, w + 0.32, top + 0.24, top + 0.37, 0.34, slate, -0.47);
+    const canopy = d => f.rect(-2.68, w + 0.1, d, 0);
+    mass.loft(canopy(1.78), canopy(0.12), 3.54, 4.11, patina, { cap: true });
+    band(-2.68, w + 0.1, 3.38, 3.54, 1.78, bronze, 1.63);
+  });
+}
+
 // The last footprint straddles the border. Only replace its two
 // complete street elevations, keeping the underlying mass intact.
 export function eastCorner(mass, bricks, { ring, top }) {
@@ -229,14 +177,12 @@ export function eastCorner(mass, bricks, { ring, top }) {
   }
 }
 
-export function addEastBrambleton(mass, b, bricks) {
-  if (b.id === 407247331) murrayCenter(mass, bricks, b);
+export function addEastBrambleton(mass, b, bricks, surfaces) {
+  if (b.id === 407247331) murrayCenter(mass, bricks, b.ring, surfaces);
   else if (b.id === 407246527) firstBaptist(mass, bricks, b.ring);
   else if (b.id === 407246552) poseyOffices(mass, bricks, b);
   else if (halls.has(b.id)) tulipHall(mass, bricks, b, halls.get(b.id));
-  else if (b.id === 407246542) {
-    brickBlock(mass, bricks, b.ring, 7.86, masonry[b.id % 3]);
-    around(mass, b.ring, (f, i) => hallFace(f, 7.86, i === 4 || i === 0, i));
-  } else return false;
+  else if (b.id === 407246542) poseyShop(mass, bricks, b.ring, surfaces);
+  else return false;
   return true;
 }
