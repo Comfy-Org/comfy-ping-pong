@@ -1,3 +1,4 @@
+import { fireStation, stationGround, stationId } from './FireStation.js';
 import { academyGround } from './NorfolkAcademy.js';
 import { curb } from '../PlazaApproach.js';
 import { FRONTAGE } from '../materials.js';
@@ -117,57 +118,6 @@ function artsCentre(mass, { ring }) {
   }
 }
 
-// Station 1 across St Paul's. The tall apparatus bays have a lower,
-// flat roof. The occupied wing carries a hipped metal roof.
-function stationOne(mass, bricks, { ring }) {
-  const tone = masonry[0];
-  brickBlock(mass, bricks, ring, 6.58, tone);
-  around(mass, ring, (f, i) => {
-    const { length: w, band } = f;
-    if (w < 2) return;
-    band(0, w, 0, 2.46, 0.041, lintel);
-    band(0, w, 2.46, 2.64, 0.047, precast);
-    band(-0.17, w + 0.17, 6.4, 6.73, 0.36, slate, -0.26);
-    if (i === 4 || i === 6) {
-      const n = i === 4 ? 4 : 1, dx = w / n;
-      for (let j = 0; j < n; j++) {
-        const l = dx * j + 0.63, r = dx * (j + 1) - 0.63;
-        lights(f, l, r, 0.14, 5.01, 6, 6);
-        for (let k = 0; k <= 6; k++) {
-          const t = l + k * (r - l) / 6;
-          band(t - 0.055, t + 0.055, 0.05, 5.01, 0.19, lintel);
-          const y = 0.14 + k * 4.87 / 6;
-          f.panel(l, r, y - 0.056, y + 0.056, silver, 0.2);
-        }
-        band(l - 0.23, r + 0.23, 5.01, 5.4, 0.51, lintel);
-      }
-    } else if (i === 1) {
-      lights(f, 0.72, 5.57, 0.8, 2.43, 5, 2);
-      shopWindows(f, 10.23, 8.9, true);
-      band(5.48, 15.02, 3.24, 3.58, 1.69, lintel);
-    } else if (w > 5) {
-      const n = Math.round(w / 5);
-      for (let j = 0; j < n; j++) windowBay(f, (j + 0.5) * w / n, 2.62, 3.15, 2.24, j + i);
-    }
-  });
-  const front = face(mass, ring[1], ring[2]), w = front.length;
-  const hall = front.rect(0, w, 0.49, -14.3);
-  mass.block(hall, { base: 3.64, top: 8.93, tone, soffit: true });
-  around(mass, hall, (f, i) => {
-    const { length, band } = f;
-    lights(f, 3.27, length - 3.27, 5.34, 8.43, i % 2 ? 6 : 12, 3);
-    for (const x of [1.92, length - 1.92]) {
-      lights(f, x - 0.42, x + 0.42, 3.85, 8.75, 1, 4);
-      for (const d of [-0.48, 0.48]) band(x + d - 0.056, x + d + 0.056, 3.64, 8.93, 0.19, lintel);
-    }
-  });
-  const eaves = front.rect(-0.88, w + 0.88, 1.39, -15.18);
-  const ridge = front.rect(6.42, w - 6.42, -6.78, -7.01);
-  mass.block(eaves, { base: 8.93, top: 9.21, tone: silver, edges: false, soffit: true });
-  mass.loft(eaves, ridge, 9.21, 11.74, windows[3], { cap: true });
-  front.band(6.36, w - 6.36, 11.74, 11.91, -6.7, silver, -7.09);
-}
-
 // The brick building behind the festival.
 function bankStreet(mass, bricks, { ring }) {
   const top = 12.29;
@@ -201,10 +151,10 @@ function bankStreet(mass, bricks, { ring }) {
   });
 }
 
-export function addCharlotte(mass, b, bricks) {
+export function addCharlotte(mass, b, bricks, glass) {
   switch (b.id) {
     case 407402134: artsCentre(mass, b); break;
-    case 407402677: stationOne(mass, bricks, b); break;
+    case stationId: fireStation(mass, bricks, glass, b); break;
     case 407402071: bankStreet(mass, bricks, b); break;
     default: return false;
   }
@@ -297,7 +247,9 @@ function pavilionWalk(walks, kerbs, asphalt, mass) {
 
 // Brick borders around the mapped concrete walks, below the crossings.
 // Keep the three broad stairs and the drive at the east end in stone.
-export function charlottePaving({ brick, walks, grass }, roads, kerbs, asphalt, mass) {
+export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows) {
+  const { brick, walks, grass } = avenues;
+  stationGround(avenues, kerbs, asphalt, mass, shadows);
   serviceCourts({ brick, walks, grass }, kerbs, asphalt, mass);
   bankJunction(roads, { brick, walks, grass }, kerbs, asphalt, mass);
   academyGround({ brick, walks, grass }, kerbs, asphalt, mass);

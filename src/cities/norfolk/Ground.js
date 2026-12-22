@@ -315,7 +315,7 @@ export class Ground {
     const avenues = boulevards(plan, PLAZA);
     const crossings = saintPaulsCrossings(plan.paths, avenues, roadway, mass, shadows);
     brambletonGround(plan, avenues.grass, avenues.walks);
-    charlottePaving(avenues, plan.roads, kerbs, roadway, mass);
+    charlottePaving(avenues, plan.roads, kerbs, roadway, mass, shadows);
     const tracks = plazaApproach(avenues, kerbs, roadway, mass);
     greenPaving(avenues);
     const paths = greenPaths(plan.paths, avenues);
@@ -403,7 +403,7 @@ export class Ground {
       }
       const street = addBoush(mass, b, streetBrick, towerPanes, roofDecks) ||
         addMonticello(mass, b, streetBrick, towerPanes, washedBrick, roofDecks) ||
-        addCharlotte(mass, b, streetBrick) || addDowntown(mass, b, streetBrick, towerPanes, roofDecks) ||
+        addCharlotte(mass, b, streetBrick, towerPanes) || addDowntown(mass, b, streetBrick, towerPanes, roofDecks) ||
         addGranbyApproach(granby, b) ||
         granbyCorners(granby, b, towerPanes, roofDecks) || southRow(granby, b, towerPanes) ||
         addGranbyRow(granby, b) || addAutoRow(granby, b, towerPanes) ||

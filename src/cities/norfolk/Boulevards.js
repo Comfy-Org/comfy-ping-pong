@@ -227,6 +227,8 @@ function saintPaulsWalks(paths) {
     [400696226, 8, 3, 1, 2.1], // Scope exhibition entrance to Bute
     [400696226, 1, 0, 1, 0],
     [400696218, 24, 27, 1, 1.8], // Little Hall to Charlotte
+    [1324742401, 0, 2, -1, 0], // Wood to the engine apron
+    [1324830691, 0, 1, -1, 1.8], // station lawn
     [400696230, 10, 6, -1, 2.4], // opposite the exhibition entrance
     [400696246, 21, 22, -1, 11], // apartment porches
   ]) {
