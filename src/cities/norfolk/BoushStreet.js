@@ -76,6 +76,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass) {
       trees.push({ id: -1000 - trees.length, at, clearance: 4.1, size: 0.94 });
     }
   }
+  studioStreet(avenues, kerbs, asphalt, mass);
   yorkBend(roads, { brick, grass, kerbs, asphalt, mass });
   exchangeGround(roads, { brick, grass, walks, kerbs, asphalt, mass });
   yorkCourt(roads, avenues, kerbs, asphalt, mass);
@@ -98,6 +99,84 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass) {
   // forecourt beside the sanctuary, stopping at the public walk.
   brick.shape([[-290.5, 205], [-282, 205], [-282, 221], [-259.4, 221], [-259.4, 231.8], [-290.5, 231.8]]);
   brick.shape([[-276.4, 278.7], [-235.7, 278.4], [-235.4, 281.3], [-276.4, 282.1]]);
+}
+
+// Boush loses a lane in front of the broadcast studios. The default
+// round road ends would leave a step in both gutters and two pairs of
+// centre stripes. Use the same transition for the carriageway and paint.
+export const studioApproach = 1378300056;
+export const studioFront = 47972937;
+
+function studioStreet({ brick, walks, grass, white, yellow }, kerbs, asphalt, mass) {
+  const { ring } = building(407403094);
+  const { point: p } = edgeFrame(ring[5], ring[6]);
+  const section = t => {
+    const a = Math.min(1, Math.max(0, (t + 7.63) / 23.49));
+    const f = a * a * (3 - 2 * a);
+    const centre = 8.64 - 0.003 * (t + 7.63);
+    const east = centre - 7.1 + 1.675 * f, west = centre + 7.1 - 1.675 * f;
+    return { east, west, line: centre - 1.81 * f };
+  };
+  const run = (start, stop, offset) => {
+    const n = Math.ceil((stop - start) / 1.4);
+    return Array.from({ length: n + 1 }, (_, i) => {
+      const t = start + i * (stop - start) / n;
+      return p(t, offset(section(t)));
+    });
+  };
+  const east = s => s.east, west = s => s.west;
+  const left = run(-7.65, 16.2, east), right = run(-7.65, 16.2, west);
+  asphalt.shape([...left, ...right.slice().reverse()]);
+  for (const pts of [left, right]) kerbs.ribbon(pts, 0.56, false);
+  for (const side of [-1, 1]) yellow.ribbon(run(-7.63, 60, s => s.line + side * 0.135), 0.115, false);
+  for (let x = -5; x < 57; x += 8) {
+    white.ribbon(run(x, x + 3, s => (s.west + s.line) / 2), 0.16, false);
+    if (x < 5) white.ribbon(run(x, x + 3, s => (s.east + s.line) / 2), 0.16, false);
+  }
+
+  // At the south end the walk runs right up to the lane, then a
+  // narrow granite edge appears as the taper clears the paving.
+  walks.shape([p(-3.1, -2.3), p(11.8, -2.3), p(11.8, 1.7), p(-3.1, 1.7)]);
+  brick.shape([p(-5.8, -0.69), p(76, -1.66), p(76, 3.08), p(-4.18, 2.41)]);
+  const gutter = t => p(t, section(t).east + 0.16 + 0.004 * (t - 13));
+  roundedCurb([gutter(13), gutter(16), gutter(72)], kerbs, mass);
+  walks.shape([p(3.1, 16.36), p(19.52, 16.36), p(19.52, 20.33), p(3.1, 20.33)]);
+  brick.shape([p(-31, 15.24), p(11, 14.6), p(42, 13.6), p(42, 19.84), p(-31, 19.12)]);
+  for (const [a, b] of [[0.24, 16.64], [25.88, 31.83], [41.08, 58.84]]) {
+    roundedCurb(run(a, b, west), kerbs, mass);
+  }
+
+  // Opposite the studio doors the parking aisles interrupt the
+  // gutter. Flare the asphalt out to the street, leaving the public
+  // walk flush across the full width of each driveway.
+  for (const [t, side, half] of [[-7.63, 1, 3], [-7.63, -1, 2.3], [21.27, 1, 3], [36.44, 1, 3]]) {
+    const at = (u, v) => {
+      const s = section(t + u);
+      return p(t + u, (side > 0 ? s.west : s.east) + v * side);
+    };
+    for (const dir of [-1, 1]) {
+      const turn = r => Array.from({ length: 11 }, (_, i) => {
+        const a = i * Math.PI / 20;
+        return at(dir * (half + 1.65 - r * Math.sin(a)), 1.65 - r * Math.cos(a));
+      });
+      const origin = at(dir * (half - 0.32), -0.35);
+      kerbs.shape([origin, ...turn(1.28)]);
+      asphalt.shape([origin, ...turn(1.65)]);
+    }
+  }
+
+  // Complete the service spur alongside the blank studio wall.
+  // Return the brick border behind the sidewalk at the drive.
+  const bay = [p(-11.15, -4.21), p(-1.82, -4.21), p(-1.82, -27.72), p(-11.15, -27.72)];
+  asphalt.shape(bay);
+  brick.shape([p(-11.95, -28.61), p(0, -28.61), p(0, -2.89), p(-11.95, -2.89)]);
+  roundedCurb(bay.slice(1), kerbs, mass);
+  for (let j = 0; j < 8; j++) {
+    const t = -7.12 - j * 2.81;
+    white.ribbon([p(-6.4, t), p(-2.03, t)], 0.105, false);
+  }
+  grass.shape([p(-24.36, -4.08), p(-12, -4.08), p(-12, -28.61), p(-25.41, -28.61)]);
+  walks.ribbon([p(-27.4, -3.03), p(-3.13, -3.03)], 1.74, false);
 }
 
 // Follow the open bay under 403 Boush. Two short ways stop at opposite

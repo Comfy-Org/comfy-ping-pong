@@ -3,7 +3,7 @@ import { plazaJunction, crossesFork } from './PlazaApproach.js';
 import { CIRCLE } from './MacArthurGreen.js';
 import { boulevardSection, stationBay } from './Median.js';
 import { arenaHalfWidth, brambletonSection } from './BrambletonStreet.js';
-import { flare, wainwrightLoop } from './BoushStreet.js';
+import { flare, studioApproach, studioFront, wainwrightLoop } from './BoushStreet.js';
 import { Flat } from './geometry.js';
 import { WALK } from './frame.js';
 import { within } from './plan.js';
@@ -333,6 +333,7 @@ export function boulevards(plan, plaza) {
     const boush = road.name === 'Boush Street';
     const westCharlotte = road.name === 'West Charlotte Street';
     if (!boush && !westCharlotte && !avenues.has(road.name)) continue;
+    if (road.id === studioApproach || road.id === studioFront) continue; // marked with the taper on Boush
     if (boush) {
       const margin = road.width / 2;
       if ([at(0, 0), at(length, 0)].some(([px, pz]) => px < WALK.minX + margin || px > WALK.maxX - margin ||

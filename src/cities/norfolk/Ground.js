@@ -11,7 +11,7 @@ import { arenaRoad, brambletonStreet, courtDrive, hotelLoop, northCourt, poseyDr
 import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { bankStreet } from './BankStreet.js';
 import { collegeLaneId, eastWilsonId, granbyStreet, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
-import { boushStreet, bankLanes, greensLanes, mewsLanes, yorkAisle, yorkLoadingLane } from './BoushStreet.js';
+import { boushStreet, bankLanes, greensLanes, mewsLanes, studioApproach, yorkAisle, yorkLoadingLane } from './BoushStreet.js';
 import { GREEN, garageLane, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
 import { plazaApproach, plazaFork } from './PlazaApproach.js';
 import { boulevards } from './Boulevards.js';
@@ -27,7 +27,8 @@ import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
 import { addDowntown } from './landmarks/Downtown.js';
 import { cinemaFootprint, greenFront, greenPaving, marketFront } from './landmarks/MacArthur.js';
-import { hotelFootprint, northOffices, residenceInn } from './landmarks/BoushGateway.js';
+import { broadcastBlock, westOffice } from './landmarks/BroadcastBlock.js';
+import { hotelFootprint, residenceInn } from './landmarks/BoushGateway.js';
 import { granbyStudios } from './landmarks/GranbyStudios.js';
 import { martin } from './landmarks/Martin.js';
 import { addBoush, bankFootprint, bankId } from './landmarks/Boush.js';
@@ -306,7 +307,7 @@ export class Ground {
         arenaRoad(r, kerbs, roadway, mass);
         continue;
       }
-      if (r.id === yorkAisle || r.id === yorkLoadingLane || bankLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) ||
+      if (r.id === studioApproach || r.id === yorkAisle || r.id === yorkLoadingLane || bankLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) ||
           r.id === madisonId || r.id === wilsonId || r.id === eastWilsonId ||
           r.id === assemblyDrive || r.id === warehouseDrive || r.id === garageLane) continue; // shaped with the sidewalks
       if (r.id === hallDrive || r.id === northCourt || r.id === courtDrive || r.id === hotelLoop || r.id === poseyDrive || scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
@@ -398,6 +399,14 @@ export class Ground {
         this.colliders.push(...exhibitionCanopy(mass, b, shadows, towerPanes, STREET));
         continue;
       }
+      if (b.id === 407402901) {
+        westOffice(granby, b.ring, towerPanes, roofDecks, shadows);
+        continue;
+      }
+      if (b.id === 407403094) {
+        broadcastBlock(granby, b.ring, towerPanes, roofDecks, shadows);
+        continue;
+      }
       if (b.id === 407403019) {
         granbyStudios(granby, b.ring, towerPanes, roofDecks, shadows);
         continue;
@@ -462,9 +471,6 @@ export class Ground {
       } else if (b.id === 407402930) {
         residenceInn(mass, streetBrick, b);
         addFrontage(mass, b, granby, b.ring.length, 14);
-      } else if (b.id === 407403094) {
-        northOffices(mass, streetBrick, b);
-        addFrontage(mass, b, granby, b.ring.length, 6);
       } else if (b.id === 407402658) {
         addFrontage(mass, b, granby, 21);
         greenFront(granby, streetBrick, b, roofDecks, shadows);
