@@ -481,7 +481,7 @@ function westFrontage(batch,wall,solid,concrete,roads){
   // Follow the angle of the NorthPark arcade in the JLL aerial, ending
   // at its far corner. Widths and the transition off the DEM are estimates.
   // Everything behind the crossing is scenery, outside the walk polygons.
-  const sections = [
+  const controls = [
     // v, lot curb, yellow line, arcade curb
     [-49, -357.25, -346.215, -337],
     [-56, -357.8, -346.65, -336.1],
@@ -490,6 +490,20 @@ function westFrontage(batch,wall,solid,concrete,roads){
     [-78, -365.7, -355, -343.1],
     [-116.8, -385.7, -375, -363.1],
   ];
+  // Round the short changes of heading on the approach. Evaluate
+  // both curbs and the paint at the same stations. Hold the two grade
+  // breaks and the Davis end section fixed.
+  const sections=[controls[0]];
+  const mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
+  for(let i=1;i<controls.length-2;i++){
+    const pivot=controls[i];
+    const toward=q=>mix(pivot,q,2.7/Math.abs(q[0]-pivot[0]));
+    const a=toward(controls[i-1]), b=toward(controls[i+1]);
+    for(const t of [0,.25,.5,.75,1]){
+      sections.push(mix(mix(a,pivot,t),mix(pivot,b,t),t));
+    }
+  }
+  sections.push(...controls.slice(-2));
   // Join each cross section exactly at the curb faces. Use the same
   // longitudinal slope for paint, carriageway, gutter and sidewalk.
   const point=([v],u,lift)=>{
@@ -509,7 +523,7 @@ function westFrontage(batch,wall,solid,concrete,roads){
     band(concrete,s=>low(s)-3.1,low);
     const lotEdge=([v])=>{
       const u=outer();
-      const y=v===-49 ? .045 : lotGrade(...xy([u,v]));
+      const y=v>-56 ? .045+(-49-v)*.995/7 : lotGrade(...xy([u,v]));
       return at(u,v,y);
     };
     batch.quad(roads,lotEdge(a),lotEdge(b),point(b,low(b)-3.1,0),point(a,low(a)-3.1,0));
@@ -524,7 +538,7 @@ function westFrontage(batch,wall,solid,concrete,roads){
     // Return the campus shoulder to the backdrop at Davis.
     const bottom=s=>at(inner(),s[0],-.2);
     batch.quad(border,bottom(a),bottom(b),point(b,inner(),0),point(a,inner(),0));
-    if (i===1) batch.quad(border,at(outer(),a[0],-.2),at(outer(),b[0],-.2),lotEdge(b),lotEdge(a));
+    if (a[0]>-56) batch.quad(border,at(outer(),a[0],-.2),at(outer(),b[0],-.2),lotEdge(b),lotEdge(a));
     if(i===sections.length-1){
       for(const [l,r,h] of [[outer,low,0],[low,high,-.13],[high,inner,0]]){
         batch.quad(border,point(b,l(b),h),point(b,r(b),h),point(b,r(b),-.65),point(b,l(b),-.65));
@@ -576,6 +590,10 @@ function broadwayBackdrop(batch,at,roads,concrete,border,yellow,line) {
     left:-10.7*cos, right:11.9*cos,
   };
   const junction=section(8,1.63,-1.9,17.8);
+  // The aerial shows the striped crossing just beyond the Davis turn.
+  // Ease the curb returns into the narrower block using a common grade.
+  const turn=section(9,1.655,-1.28,17.13);
+  const tangent=section(10.3,1.6875,-1.02,16.81);
   const near=section(12,1.73,-.95,16.7);
   const far=section(89,2.91,-.95,16.7);
   const end=section(97,3.05,-2,17.8);
@@ -587,7 +605,8 @@ function broadwayBackdrop(batch,at,roads,concrete,border,yellow,line) {
   }
   const north=s=>s.left,south=s=>s.right;
   const outside=()=>-14*cos,inside=()=>24*cos;
-  for (const [a,b,crossing] of [[start,junction,true],[junction,near,false],
+  for (const [a,b,crossing] of [[start,junction,true],[junction,turn,false],
+    [turn,tangent,false],[tangent,near,false],
     [near,far,false],[far,end,false],[end,back,true],[back,last,false]]) {
     strip(roads,a,b,north,south,-.13);
     const shoulder=crossing?roads:concrete;
@@ -596,10 +615,15 @@ function broadwayBackdrop(batch,at,roads,concrete,border,yellow,line) {
     strip(shoulder,a,b,south,inside,h);
     for (const edge of [outside,inside]) strip(border,a,b,edge,edge,h,-1);
     if (crossing) continue;
+    const crosswalk=b===turn || b===tangent || b===near;
     for (const [edge,dir] of [[north,1],[south,-1]]) {
       strip(border,a,b,edge,edge,-.13,0);
       strip(border,a,b,edge,s=>edge(s)+dir*.42,-.122);
-      strip(line,a,b,s=>edge(s)+dir*2.35,s=>edge(s)+dir*2.47,-.11);
+      if(!crosswalk)strip(line,a,b,s=>edge(s)+dir*2.35,s=>edge(s)+dir*2.47,-.11);
+    }
+    if(crosswalk){
+      for(let x=-.45;x<16;x+=1.22)strip(line,a,b,()=>x,()=>x+.56,-.118);
+      continue;
     }
     for (const offset of [-.14,.14]) {
       const middle=s=>(s.left+s.right)*.5+offset;

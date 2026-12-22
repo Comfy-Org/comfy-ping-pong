@@ -123,6 +123,61 @@ function commonsStrip(ctx) {
   ctx.restore();
 }
 
+// Davis elevation, after Bruce Damonte's street photograph. Keep the
+// brick courses and small steel guards in the free area of the window
+// atlas. Coordinates are relative to the 400 x 248 facade below.
+function davisElevation(ctx) {
+  ctx.save();
+  ctx.translate(520,4);
+  const rect=(c,x,y,w,h)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h);};
+  rect('#9b5946',0,0,400,248);
+  // Decouple successive courses so the brick tones do not line up
+  // into diagonal bands when the facade is viewed across the lot.
+  let seed=202;
+  for(let y=0;y<248;y+=2){
+    for(let x=y%4?-3:0;x<400;x+=6){
+      seed=(seed*16807)%2147483647;
+      const v=seed%17-8;
+      rect(`rgb(${180+v},${107+v},${86+v})`,x,y,5.5,1.65);
+    }
+  }
+  const glass=['#759199','#577381','#9aacaf','#586877'];
+  function sash(x,y,w,h,i){
+    rect('#542f28',x-1,y-1,w+2,h+1);
+    rect('#202f36',x,y,w,h);
+    rect(glass[i%4],x+2,y+4,w-4,h-6);
+    rect('#afbec155',x+2,y+12,w-4,(h-12)*.47);
+    rect('#242c3544',x+2,y+h-10,w-4,8);
+    rect('#35404a',x,y+10,w,2);
+    rect('#bbb4a9',x,y+h,w,1);
+    if(w>24)rect('#35404a',x+w/2-1,y,2,h);
+  }
+  const guards=[[0,4,7],[3,6,9],[2,4,7]];
+  for(const [j,x] of [16,42,88,150,181,212,259,286,328,369].entries()){
+    for(let k=0;k<3;k++){
+      const y=26+52*k;
+      if(k===2&&j<2)continue;
+      sash(x,y,j===1||j===8?31:16,44,j+2*k);
+      if(guards[k].includes(j)){
+        rect('#222d33',x-2,y+28,20,16);
+        for(let l=0;l<4;l++)rect('#66747b',x-1,y+30+l*3,18,1);
+      }
+    }
+  }
+  rect('#482d2b',0,0,400,5);
+  rect('#362a2a',88,182,310,66);
+  for(let i=0;i<7;i++)sash(90+i*31,184,30,63,i+1);
+  rect('#9e5941',226,182,15,66);
+  rect('#807e79',309,187,72,61);
+  rect('#535555',349,188,30,60);
+  for(let y=192;y<248;y+=5)rect('#848480',350,y,28,4);
+  rect('#444949',313,201,28,47);
+  rect('#696c6b',315,203,24,45);
+  rect('#42474a',307,184,74,6);
+  rect('#b26a50',381,182,19,66);
+  ctx.restore();
+}
+
 // One atlas for single sashes, divided lights and broadcast ribbons.
 // Draw the framing into each tile so it stays coplanar with the pane
 // at long range. Small gutters keep the neighbouring tiles out of view.
@@ -148,6 +203,21 @@ function skylineGlazing(batch,finish) {
     ctx.fillRect(x,y+29,64,5);
     if (i>=4) ctx.fillRect(x+31,y,2,128);
   }
+  // Recessed metal screens below the Davis canopy. Keep the bars
+  // and backing together as they recede into the same mip levels.
+  const screen=ctx.createLinearGradient(0,136,0,248);
+  screen.addColorStop(0,'#1b2022');
+  screen.addColorStop(.43,'#3c4546');
+  screen.addColorStop(1,'#222829');
+  ctx.fillStyle=screen;
+  ctx.fillRect(328,136,176,112);
+  for(let x=330;x<504;x+=6){
+    ctx.fillStyle=(x-330)%42 ? '#666966' : '#99998f';
+    ctx.fillRect(x,136,2,112);
+  }
+  ctx.fillStyle='#151f26';
+  for(const y of [139,165,231])ctx.fillRect(328,y,176,5);
+  davisElevation(ctx);
   commonsStrip(ctx);
   const mat=finish('#ffffff'),map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;
@@ -169,7 +239,22 @@ function skylineGlazing(batch,finish) {
     batch.quad(mat,w.point(a,lo,d),w.point(b,lo,d),w.point(b,hi,back),w.point(a+inset,hi,back));
     tileUV(first*128,256+y,count*128,end-y);
   }
-  return {glazing,strip};
+  function davis(w,base,top) {
+    const u=x=>x*w.length/400, y=v=>base+(top-base)*(1-v/248);
+    const face=(x,v,width,height)=>{
+      w.panel(mat,u(x),u(x+width),y(v+height),y(v),0);
+      tileUV(520+x,4+v,width,height);
+    };
+    face(0,0,400,128);
+    face(0,128,16,120);
+    face(76,128,324,120);
+    return [u(16),u(76),y(128)];
+  }
+  function grille(w,a,b,lo,hi,d) {
+    w.panel(mat,a,b,lo,hi,d);
+    tileUV(328,136,176,112);
+  }
+  return {glazing,strip,davis,grille};
 }
 
 // Match unnamed OSM outlines by their first east/north vertex, independent
@@ -187,7 +272,7 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
   const glass = ['#4e6671','#79929b','#445464','#61757e'].map(finish);
   let brick;
 
-  const {glazing,strip}=skylineGlazing(batch,finish);
+  const {glazing,strip,davis,grille}=skylineGlazing(batch,finish);
   function windowBay(w,a,b,lo,hi,sign,tone,depth=0) {
     glazing(w,a,b,lo,hi,depth+.16*sign,b-a>1.6 ? 1 : 0,tone%4);
   }
@@ -197,7 +282,7 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
   // the survey wall and keep the roof enclosure behind both wings.
   function coveCorner(w,base,floor,top) {
     const split=w.length*.48;
-    const stone=finish('#d3c3b3');
+    const stone=finish('#dfc6ac'), cheeks=finish('#847f7c');
     w.panel(steel,0,w.length,floor,top);
     for (const [a,b,d] of [[0,split-.6,.72],[split+.6,w.length,.44]]) {
       const span=(b-a)/4;
@@ -207,40 +292,77 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
         w.panel(steel,x,x+.26,base-.55,floor,d);
         windowBay(w,x+.3,x+span-.13,base+.13,floor-.16,1,j);
         const wide=j===0 || j===3;
-        if (wide) w.box(trim,x+.14,x+span-.14,floor,top-.74,d,d+.28);
+        if (wide) w.box(cheeks,x+.24,x+span-.24,floor,top-.74,d,d+.28);
         for (let k=0;k<5;k++) {
           const y=floor+3.07*k;
-          const dx=wide ? .35 : span*.31;
-          windowBay(w,x+dx,x+span-dx,y+.21,y+2.93,1,k+j,d+(wide ? .28 : 0));
+          const dx=wide ? .65 : span*.35;
+          windowBay(w,x+dx,x+span-dx,y+.25,y+2.84,1,k+j,d+(wide ? .28 : 0));
         }
+      }
+      for(const x of [a+span,a+span*3]){
+        w.box(plaster,x-.09,x+.09,floor,top-.68,d,d+.33);
       }
       for (let k=0;k<=5;k++) {
         const y=floor+3.07*k;
-        w.panel(plaster,a,b,y-.055,y+.12,d+.39);
+        w.panel(plaster,a,b,y-.095,y+.16,d+.30);
       }
     }
+    w.panel(trim,split-.34,split+.34,floor,top,.04);
+    w.box(steel,.04,w.length-.04,floor-.33,floor-.07,0,1.19);
     w.box(plaster,2,w.length-3,top,top+1.84,-9,-3);
     w.box(trim,1.89,w.length-2.89,top+1.84,top+2.02,-9.1,-2.9);
+  }
+
+  // The double-height cut and cantilevered roof frame are visible
+  // across the lot. The passage is scenery, closed inside the block.
+  function davisFront(w,base,top) {
+    const [a,b,head]=davis(w,base,top);
+    w.panel(brick,0,w.length,-.2,base);
+    w.panel(steel,a,b,base,head,-4.6);
+    w.panel(trim,a+.22,b-.22,base+.04,head-1.55,-4.5);
+    const p=(u,h,d)=>w.point(u,h,d);
+    for(const x of [a,b])batch.quad(brick,p(x,base,0),p(x,head,0),p(x,head,-4.6),p(x,base,-4.6));
+    for(const y of [head,base])batch.quad(trim,p(a,y,0),p(b,y,0),p(b,y,-4.6),p(a,y,-4.6));
+    w.box(steel,0,w.length,top-.12,top+.14,-.15,.09);
+    const x=w.length*.57,z=w.length*.93;
+    w.box(plaster,x,z,top,top+2.95,-10,-4);
+    windowBay(w,x+.32,z-.32,top+.08,top+2.08,1,2,-4);
+    w.box(plaster,x,z,top+1.93,top+2.95,-4,-1.9);
+    for(const u of [x,z-.42])w.box(plaster,u,u+.42,top,top+1.93,-4,-1.9);
   }
 
   function housing(ring, base, cove) {
     const levels = cove ? 5 : 3;
     const floor = base+3.85, top = floor+levels*3.07+.86;
     const walls = ring.map((p,i)=>wall(p,ring[(i+1)%ring.length]));
-    shell(batch,ring,ring,-.2,floor,steel);
+    for(const [i,w] of walls.entries()){
+      if(cove || i!==2)w.panel(steel,0,w.length,-.2,floor);
+    }
     const roof = [];
     for (const [i,w] of walls.entries()) {
       const len = w.length;
       const front = cove && i===1;
       roof.push(ring[i]);
-      if (cove && i===2) {
-        coveCorner(w,base,floor,top);
+      if (i===2) {
+        if (cove) coveCorner(w,base,floor,top);
+        else davisFront(w,base,top);
         continue;
       }
       const bays = front ? 20 : Math.max(1,Math.round(len/4.25));
       // Reserve individual sash geometry for the exposed elevations.
       // The courtyard returns and inland face read as a single plane.
-      const detailed = cove ? [3,7,11].includes(i) : i===2 || i===1;
+      const detailed = cove ? [3,7,11].includes(i) : i===1;
+      if (!front && !detailed) {
+        w.panel(cove?plaster:brick,0,len,floor,top);
+        if(len>6)for(let k=0;k<levels;k++){
+          const y=floor+k*3.07;
+          for(let j=0;j<bays;j++) {
+            const span=len/bays;
+            windowBay(w,j*span+.79,(j+1)*span-.79,y+.31,y+2.59,1,i+j+k);
+          }
+        }
+        continue;
+      }
       const span = len/bays;
       for (let j=0;j<bays;j++) {
         const a=j*span, b=a+span;
@@ -255,38 +377,24 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
         w.panel(face,a,b,floor,high);
         if (lower) {
           w.panel(plaster,a,b,high,top,-2.35);
-          w.box(trim,a,b,high-.15,high,-2.35,0);
-          if (j===4 || j===12) w.box(plaster,a-.14,a,high,top,-2.35,0);
-          if (j===7 || j===15) w.box(plaster,b,b+.14,high,top,-2.35,0);
+          const p=(u,y,d)=>w.point(u,y,d);
+          batch.quad(trim,p(a,high,0),p(b,high,0),p(b,high,-2.35),p(a,high,-2.35));
+          const end=j===4 || j===12 ? a : j===7 || j===15 ? b : null;
+          if(end!==null)batch.quad(plaster,p(end,high,0),p(end,high,-2.35),p(end,top,-2.35),p(end,top,0));
         }
         if (len<6) continue;
         if (!detailed) {
           for (let k=0;k<levels-Number(lower);k++) {
             const y=floor+k*3.07;
-            w.panel(glass[(j+k)%4],a+.79,b-.79,y+.21,y+2.72,.05);
+            windowBay(w,a+.89,b-.89,y+.27,y+2.76,1,j+k);
           }
           continue;
         }
-        // The Davis elevation bridges a tall shaded opening at the
-        // left edge. The dark backing closes it within the skyline.
-        const passage=!cove && i===2 && j===0;
         w.panel(face,a,a+.39,base-.7,floor,.51);
-        if (passage) {
-          w.box(brick,a,a+.39,floor,floor+3.07,0,.51);
-          w.box(brick,a+.39,b,floor+2.57,floor+3.07,0,.51);
-          w.panel(steel,a+.39,b,floor,floor+2.57,.18);
-          w.box(trim,a+.39,b,floor+2.31,floor+2.57,.2,.51);
-          windowBay(w,a+.59,b-.16,base+.18,floor-.66,1,2);
-        } else windowBay(w,a+.45,b-.08,base+.19,floor-.23,1,i+j);
-        for (let k=0;k<levels-Number(lower);k++) {
+        windowBay(w,a+.45,b-.08,base+.19,floor-.23,1,i+j);
+        for (let k=0;k<levels;k++) {
           const y = floor+k*3.07;
-          if (passage && k===0) continue;
-          if (!cove && i===2) {
-            // Davis pairs narrow full-height sashes with wider divided lights.
-            const wide = j===0 || j===bays-1;
-            windowBay(w,a+.46,a+(wide?2.18:1.46),y+.24,y+2.83,1,j+k);
-            windowBay(w,b-1.48,b-.46,y+.24,y+2.83,1,j+k+2);
-          } else if (j%3===1) {
+          if (j%3===1) {
             windowBay(w,a+.55,a+span*.42,y+.17,y+2.79,1,j+k);
             windowBay(w,b-span*.42,b-.55,y+.17,y+2.79,1,j+k+1);
           } else {
@@ -298,13 +406,13 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
       if (!front) w.panel(steel,0,len,top-.12,top,.045);
     }
     batch.floor(trim,roof,top);
-    // Set back the lift overrun behind the flat parapet on each block.
-    const w=walls[cove?1:2], u=w.length*(cove ? .5 : .24);
-    w.box(plaster,u-4.3,u+4.3,top,top+2.65,-12,-3.4);
-    w.box(trim,u-4.4,u+4.4,top+2.65,top+2.85,-12.1,-3.3);
-    if (!cove) {
-      windowBay(w,u-3.73,u+3.73,top+.18,top+1.95,1,2,-3.4);
-      w.box(plaster,u-4.3,u+4.3,top+2,top+2.65,-3.4,-2.23);
+    if (cove) {
+      // The aerial shows a spine set back from the planted terraces
+      // with white enclosures over the middle and north roof wings.
+      const w=walls[1],L=w.length;
+      w.box(plaster,6,L-12,top,top+1.42,-11,-6);
+      w.box(trim,3,13,top,top+2.34,-18,-4);
+      w.box(plaster,L*.43,L*.58,top,top+2.62,-16,-3.8);
     }
   }
 
@@ -464,29 +572,71 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
     }
   }
 
-  // The low neighbours flank the red Davis facade in the street photo.
-  // Preserve the long masonry return and two runs of lights on the north roof.
-  function neighbours(ring,base,height,low) {
-    // The low return barely reaches the second-floor sills on Davis.
-    const top=base+(low ? 5.3 : height);
-    shell(batch,ring,ring,-.2,top,low?trim:brick,plaster);
-    for (const i of low?[0,2,3]:[0,3]) {
+  // The one-storey return at Davis sits in front of Broadway Cove.
+  // The street photo shows a high solid fascia over a shaded service
+  // frontage. Roof setbacks and the depth of the canopy are estimates.
+  function lowCorner(ring,base) {
+    const face=wall(ring[0],ring[3]);
+    const top=base+5.05,head=base+3.16;
+    const stucco=finish('#d6c7b1'), shade=finish('#454543');
+    const serviceLine=u=>{
+      const [x,,z]=face.point(u,0,-2.55);
+      return [x,z];
+    };
+    const roof=[serviceLine(0),ring[1],ring[2],serviceLine(face.length)];
+    // Set the dark service bays behind the fascia, leaving space for
+    // a continuous projecting roof over the entry.
+    for(let i=0;i<3;i++){
+      const w=wall(roof[i],roof[i+1]);
+      w.panel(stucco,0,w.length,-.2,top);
+    }
+    batch.floor(shade,roof,top-.09);
+
+    const L=face.length;
+    face.panel(shade,0,L,-.2,head,-2.1);
+    face.box(stucco,0,L,head,top,-2.7,0);
+    face.box(trim,-.06,L+.06,top,top+.13,-2.8,.06);
+    face.box(plaster,0,L,head,head+.14,0,.10);
+    for(let i=1;i<6;i++){
+      const x=L*i/6;
+      face.panel(trim,x-.023,x+.023,head+.14,top,.035);
+    }
+    face.box(steel,0,L,head-.21,head,-2.62,.48);
+    for(const x of [0,L*.34,L*.65,L-.44]){
+      face.box(stucco,x,x+.44,-.2,head-.21,-2.6,0);
+    }
+    for(const [a,b] of [[.44,L*.34],[L*.34+.44,L*.65],[L*.65+.44,L-.44]]){
+      grille(face,a,b,base+.06,head-.28,-1.88);
+    }
+    // The Broadway wall follows the angled lot line back to the
+    // planted court. Leave the parapet uninterrupted above the bays.
+    const side=wall(roof[1],roof[0]),run=side.length;
+    side.box(plaster,0,run,top-.18,top+.09,-.13,.11);
+    for(let j=0;j<6;j++){
+      const a=j*run/6,b=(j+1)*run/6;
+      windowBay(side,a+.53,b-.53,base+.73,head,1,j);
+      side.panel(trim,a,a+.26,base,top-.18,.12);
+    }
+  }
+
+  function loft(ring,base,height) {
+    const top=base+height;
+    shell(batch,ring,ring,-.2,top,brick,plaster);
+    for(const i of [0,3]){
       const w=wall(ring[i],ring[(i+1)%ring.length]);
-      const n=Math.round(w.length/5.3), span=w.length/n;
+      const n=Math.round(w.length/5.3),span=w.length/n;
       w.box(plaster,0,w.length,top-.55,top,-.28,.15);
       w.panel(plaster,0,w.length,base+.8,base+4.4,-.14);
-      for (let j=0;j<n;j++) {
+      for(let j=0;j<n;j++){
         const a=span*j;
-        w.panel(low?trim:plaster,a,a+.38,base-.46,top-.55,-.15);
+        w.panel(plaster,a,a+.38,base-.46,top-.55,-.15);
         windowBay(w,a+.55,a+span-.16,base+1.12,base+4.15,-1,j,-.14);
       }
     }
-    if (!low) {
-      const w=wall(ring[0],ring[1]);
-      for (const d of [10,29]) {
-        w.box(trim,3,39,top,top+.7,d,d+4.5);
-        for (let u=4;u<37;u+=4.8) w.panel(steel,u,u+2.4,top+.21,top+.66,d-.02);
-      }
+    const w=wall(ring[0],ring[1]);
+    for(const d of [10,29]){
+      w.box(trim,3,39,top,top+.7,d,d+4.5);
+      for(let u=4;u<37;u+=4.8) w.panel(steel,u,u+2.4,top+.21,top+.66,d-.02);
     }
   }
 
@@ -499,7 +649,8 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
     else if (kind==='bayCommons') bayCommons(ring,base);
     else if (kind==='commons') commons(ring,base,h);
     else if (kind==='cove' || kind==='davis') housing(ring,base,kind==='cove');
-    else neighbours(ring,base,h,kind==='low');
+    else if (kind==='low') lowCorner(ring,base);
+    else loft(ring,base,h);
     return true;
   };
 }
