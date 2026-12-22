@@ -11,6 +11,7 @@ import { arenaRoad, brambletonStreet, courtDrive, hotelLoop, northCourt, poseyDr
 import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { bankStreet } from './BankStreet.js';
 import { collegeLaneId, eastWilsonId, granbyStreet, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
+import { kindredStreet, poseyLane } from './KindredStreet.js';
 import { boushStreet, bankLanes, greensLanes, mewsLanes, studioApproach, yorkAisle, yorkLoadingLane } from './BoushStreet.js';
 import { GREEN, garageLane, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
 import { plazaApproach, plazaFork } from './PlazaApproach.js';
@@ -27,6 +28,7 @@ import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
 import { addDowntown } from './landmarks/Downtown.js';
 import { cinemaFootprint, greenFront, greenPaving, marketFront } from './landmarks/MacArthur.js';
+import { isKindred, kindred, kindredFootprint } from './landmarks/Kindred.js';
 import { broadcastBlock, westOffice } from './landmarks/BroadcastBlock.js';
 import { hotelFootprint, residenceInn } from './landmarks/BoushGateway.js';
 import { granbyStudios } from './landmarks/GranbyStudios.js';
@@ -309,7 +311,7 @@ export class Ground {
       }
       if (r.id === studioApproach || r.id === yorkAisle || r.id === yorkLoadingLane || bankLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) ||
           r.id === madisonId || r.id === wilsonId || r.id === eastWilsonId ||
-          r.id === assemblyDrive || r.id === warehouseDrive || r.id === garageLane) continue; // shaped with the sidewalks
+          r.id === poseyLane || r.id === assemblyDrive || r.id === warehouseDrive || r.id === garageLane) continue; // shaped with the sidewalks
       if (r.id === hallDrive || r.id === northCourt || r.id === courtDrive || r.id === hotelLoop || r.id === poseyDrive || scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
       if (r.id === starkeRoad || plazaFork.has(r.id) || olneyFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
       // (A driveway or a car park's aisle has no kerb of its own.)
@@ -342,6 +344,7 @@ export class Ground {
     hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows);
     rotundaApproach(plan, avenues, roadway, kerbs, mass);
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass);
+    kindredStreet(avenues, kerbs, roadway, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass);
     granbyStreet(plan, avenues, kerbs, roadway, mass);
     this._streetTrees = avenues.trees;
@@ -397,6 +400,10 @@ export class Ground {
       }
       if (b.id === canopyId) {
         this.colliders.push(...exhibitionCanopy(mass, b, shadows, towerPanes, STREET));
+        continue;
+      }
+      if (isKindred(b.id)) {
+        kindred(granby, b, towerPanes, roofDecks, shadows);
         continue;
       }
       if (b.id === 407402901) {
@@ -567,6 +574,10 @@ export class Ground {
       if (b.id === academyId || b.kind === 'roof' || !inSquare(b.box)) continue;
       if (b.id === epworthId && b.ring.length === 9) {
         this.colliders.push(...epworthWalls(b.ring));
+        continue;
+      }
+      if (isKindred(b.id)) {
+        this.colliders.push(...strips(kindredFootprint(b), { step: 0.75 }));
         continue;
       }
       const walls = b.id === bankId ? bankFootprint(b.ring) :

@@ -18,7 +18,6 @@ const apartments = new Map([
   [893883325, [3, 1]],
   [893883333, [3, 1]],
   [893883334, [3, 0]],
-  [1390753082, [4, 3]],
 ]);
 
 function apartmentWing(mass, bricks, { ring }, [floors, tint]) {
