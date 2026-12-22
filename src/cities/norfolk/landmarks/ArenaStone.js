@@ -10,7 +10,9 @@ function blade(side, radius, bearing, slope) {
   const length = Math.hypot(top - bottom, outer - inner, tip - root);
   const mix = THREE.MathUtils.lerp;
   const section = (t, ridge, depth) => {
-    const w = mix(root, halfWidth, t);
+    // The long inside edge stays nearly straight. The outer
+    // arris opens out more quickly where it meets the ring.
+    const w = mix(root, halfWidth, t) - bearing.waist * t * (1 - t);
     const angle = side * t * step / 4;
     const cos = Math.cos(angle), sin = Math.sin(angle);
     const x = side * mix(root, tip, t);
@@ -28,8 +30,8 @@ function blade(side, radius, bearing, slope) {
       point(side * ridge * w, front + 0.32 * depth), point(cut - w, lip),
       point(-w, lip - cut), point(-w, cut - back)];
   };
-  const stations = [[0, -0.48, 0, 0.86], [0.22, -0.32, 0.27, 1],
-    [0.63, 0.12, 0.48, 0.98], [0.93, 0.41, 0.23, 0.89], [1, 0.48, 0, 0.68]];
+  const stations = [[0, -0.48, 0, 0.86], [0.22, -0.32, 0.23, 1],
+    [0.63, 0.12, 0.37, 0.98], [0.93, 0.41, 0.16, 0.87], [1, 0.48, 0, 0.68]];
   const loops = stations.map(args => section(...args));
   // Share normals along each ruled face, keeping a sharp crease where
   // adjacent faces meet. The foot matches the bevel on the pin.
@@ -77,7 +79,7 @@ export function buttress(radius, seat, soffit, step) {
   // The gallery also uses these end sections for the reflections of
   // the nearest fork. Measure the blade centres in the pad's frame.
   const bearing = { bottom: neck[0], top: soffit + 0.06, inner: seat, outer: radius + neck[4],
-    root: neck[1] / 4, tip: seat * Math.sin(step / 4), halfWidth: 1.82, step };
+    root: neck[1] / 4, tip: seat * Math.sin(step / 4), halfWidth: 1.91, waist: 0.39, step };
   for (const side of [-1, 1]) {
     const foot = [0.23, 0.67, 4.91, side * 0.88, -0.96, 0, 0.13];
     const shoulder = [heel[0], 0.48, heel[2], side * 0.24, heel[4], heel[5], 0.045];
@@ -91,8 +93,8 @@ export function buttress(radius, seat, soffit, step) {
 // returns into the joint. Bend a straight extrusion around the drum.
 export function rimPanel(radius, soffit, span) {
   const outline = [[0.28, 0], [1.99, 0], [2.06, 0.08], [2.06, 0.27],
-    [2.28, 0.27], [2.6, 0.41], [2.66, 0.36], [2.76, 0.4],
-    [3.48, 1.52], [3.48, 1.61], [3.17, 1.61], [1.82, 0.64], [0.28, 0.64]];
+    [2.32, 0.27], [2.64, 0.38], [2.75, 0.33], [2.85, 0.38],
+    [3.55, 1.29], [3.55, 1.41], [3.28, 1.41], [1.82, 0.64], [0.28, 0.64]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (radius + 2.5) * span - 0.051;
   const g = new THREE.ExtrudeGeometry(face, { depth: length, steps: 6, bevelEnabled: false });
@@ -103,7 +105,8 @@ export function rimPanel(radius, soffit, span) {
     const u = position.getZ(i) - length / 2;
     const a = -u / (radius + 2.5);
     position.setXYZ(i, r * Math.sin(a), soffit + y, r * Math.cos(a));
-    uv.setXY(i, y / 3, u / 8);
+    // Unroll the underside as well as the sloping face.
+    uv.setXY(i, u / 4, (y + r - radius) / 8);
     const value = (Math.abs(u) > length / 2 - 0.01 ? 0.94 : 1) * (y < 0.3 ? 0.55 : y < 0.45 ? 0.76 : 0.98);
     tone.push(value, value, value);
   }

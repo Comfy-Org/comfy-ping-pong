@@ -5,7 +5,7 @@ import { Parts } from './parts.js';
 // Use the section rise in Segal & Adriaenssens (2013), Table 2.
 // The mapped outer eave spans more than the 99.5 m clear opening.
 const RISE = 29.7 - 12.6;
-const VENT = 5.86;
+const VENT = 5.55;
 
 // Revolve a spherical cap between two radii. Distribute the coating
 // uniformly along the slope, with a single continuous normal at the seam.
@@ -19,11 +19,16 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
     profile.push(new THREE.Vector2(rho * Math.sin(a), centre + rho * Math.cos(a)));
   }
   const g = new THREE.LatheGeometry(profile, sides);
+  // Measure the curved apron too. Pinning its UVs to the last
+  // texel of the shell pulled the grain into long radial streaks.
+  const distance = [0];
+  for (let i = 1; i < profile.length; i++) {
+    distance.push(distance[i - 1] + profile[i].distanceTo(profile[i - 1]));
+  }
   const { uv, normal, position } = g.attributes;
   for (let i = 0; i < uv.count; i++) {
     const row = i % profile.length;
-    const t = Math.max(0, row - skirt.length) / rows;
-    if (opening) uv.setY(i, t);
+    if (opening) uv.setY(i, distance[row] / distance.at(-1));
     else {
       // Only a small patch of the coating fits on the raised vent lid.
       uv.setXY(i, 0.5 + position.getX(i) / 116, 0.19 + position.getZ(i) / 58);
@@ -34,29 +39,32 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
   return { geometry: g, top: profile.at(-1).y };
 }
 
-export function arenaDome(cx, cz, radius, rim, { sweep, trim, shade, edges }) {
+export function arenaDome(cx, cz, radius, rim, { sweep, trim, edges }) {
   const shell = new Parts();
   // Turn the continuous skin down into the recessed perimeter gutter.
   // Start the spherical part over the bearing line. The first metre
   // of the apron rolls into the gutter below the lip of the precast rim.
-  const dome = cap(radius - 1.03, RISE, rim + 0.59, VENT, 64, 288, [
-    [radius + 0.46, rim - 0.04], [radius + 0.21, rim], [radius, rim + 0.035],
-    [radius - 0.37, rim + 0.18], [radius - 0.71, rim + 0.38],
+  const dome = cap(radius - 1.03, RISE, rim + 0.31, VENT, 56, 288, [
+    [radius + 0.27, rim - 0.095], [radius - 0.12, rim - 0.084],
+    [radius - 0.43, rim - 0.01], [radius - 0.72, rim + 0.12],
   ]);
   shell.add(dome.geometry, cx, 0, cz);
 
-  // The crown is a smaller lens floating above a recessed vent. Seat
-  // the flashing on the slope and carry the eave past the louvres.
+  // The shallow top lens sits on a narrower, ventilated drum.
+  // Roll the flashing onto the shell, then recess the blades deep
+  // enough for the cantilever to read against the sky from below.
   const curb = dome.top;
-  sweep(trim, [[6.72, curb - 0.09], [6.68, curb], [6.03, curb + 0.12],
-    [5.74, curb + 0.12], [5.74, curb + 0.81]], 96);
+  sweep(trim, [[6.65, curb - 0.1], [6.39, curb - 0.012], [5.79, curb + 0.09],
+    [5.54, curb + 0.16], [5.54, curb + 1.04]], 96);
   for (let i = 0; i < 48; i++) {
     const a = i * Math.PI / 24;
-    trim.box(0.105, 0.68, 0.52, cx + Math.sin(a) * 5.98, curb + 0.12, cz + Math.cos(a) * 5.98, a);
+    trim.box(0.105, 0.89, 0.45, cx + Math.sin(a) * 5.73, curb + 0.13, cz + Math.cos(a) * 5.73, a);
   }
-  sweep(shade, [[5.72, curb + 0.79], [6.77, curb + 0.63], [6.77, curb + 0.8]], 96);
-  sweep(edges, [[6.73, curb + 0.63], [6.86, curb + 0.71], [6.86, curb + 0.81], [6.72, curb + 0.82]], 96);
-  const lid = cap(6.82, 1.03, curb + 0.8, 0, 12, 96);
+  sweep(trim, [[5.48, curb + 0.96], [6.36, curb + 0.81], [6.58, curb + 0.89],
+    [6.58, curb + 1.03]], 96);
+  sweep(edges, [[6.49, curb + 0.9], [6.68, curb + 0.94], [6.68, curb + 1.04],
+    [6.46, curb + 1.07]], 96);
+  const lid = cap(6.64, 0.84, curb + 1.03, 0, 10, 96);
   shell.add(lid.geometry, cx, 0, cz);
   return { mesh: shell.mesh(domeSkin(), 'Scope shell'), top: lid.top };
 }

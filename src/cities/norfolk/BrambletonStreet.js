@@ -107,11 +107,16 @@ export function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
   // podium side into the junction. Keep both ends flush at the walks.
   const west = road.id === westDrive;
   const start = west ? 4 : 6;
-  const stations = [...Array.from({ length: 11 }, (_, i) => i), end];
+  // Ease both gutters towards the unloading apron, leaving a
+  // continuous brick margin along the wall and the through walk.
+  const stations = [...Array.from({ length: 11 }, (_, i) => i),
+    ...Array.from({ length: 9 }, (_, i) => end - 10 + 1.25 * i)];
   const edge = (t, side, lip = 0) => {
     const f = Math.min(t / 10, 1);
     const flare = side > 0 ? 1.56 * Math.max(0, 1 - t / start) ** 2 : 0;
-    return at(t, shift * f * f * (3 - 2 * f) + side * (half + lip) + flare);
+    const u = Math.max(0, 1 - (end - t) / 10);
+    const taper = 0.33 * u * u * (3 - 2 * u);
+    return at(t, shift * f * f * (3 - 2 * f) + side * (half + lip - taper) + flare);
   };
   asphalt.shape([...stations.map(t => edge(t, -1)), ...stations.map(t => edge(t, 1)).reverse()]);
   brick.shape(strip(2, length + 2, -1.55, 3.8));
@@ -132,15 +137,19 @@ export function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
     walks.ribbon([[-80.36, -95.22], [-80.09, -87.47]], 0.38, false);
   }
 
-  // Splayed concrete panels with a continuous contrasting border.
-  const apron = (inset) => [
-    at(end, shift - half + inset), at(end + 1, -1.25 + inset),
-    at(length + 0.56, -1.25 + inset), at(length + 1.35 - inset, -0.46 + inset),
-    at(length + 1.35 - inset, 2.66 - inset), at(length + 0.56, 3.45 - inset),
-    at(end + 1, 3.45 - inset), at(end, shift + half - inset),
-  ];
+  // The apron widens again behind the ends of the raised kerbs.
+  // Both returns sweep into a common half-round head at the verge.
+  const apron = inset => {
+    const r = half + 0.29 - inset;
+    const bend = Array.from({ length: 17 }, (_, i) => {
+      const a = i * Math.PI / 16;
+      return at(length - 0.68 + r * Math.sin(a), shift - r * Math.cos(a));
+    });
+    return [edge(end, -1, -inset), at(end + 1.22, shift - r), ...bend,
+      at(end + 1.22, shift + r), edge(end, 1, -inset)];
+  };
   kerbs.shape(apron(0));
-  walks.shape(apron(0.22));
+  walks.shape(apron(0.24));
   if (!west) {
     // Extend the brick into the wide landing below the northeast
     // stairs. The mapped walk and the drive both cross it flush.
@@ -662,9 +671,20 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
     if (road.id === 407836648) schoolDrive(road, avenues, kerbs, asphalt, mass);
     if (scopeDrives.has(road.id)) podiumDrive(road, avenues, kerbs, asphalt, mass);
   }
-  // A planted verge between the two aprons, behind the through walk.
-  grass.shape([[-36, -110.69], [8.86, -121.58], [10, -120.9], [10.54, -118.5],
-    [9.86, -117.35], [-34.96, -106.68], [-36.1, -107.36], [-36.64, -109.54]]);
+  // Round the verge between the two loading aprons. Keep the
+  // kerb on the planted side of the continuous Brambleton walk.
+  const verge = edgeFrame([-34.6, -108.91], [8.36, -119.28]);
+  const endArc = (t, side) => Array.from({ length: 13 }, (_, i) => {
+    const a = i * Math.PI / 12;
+    return verge.point(t + side * 1.94 * Math.sin(a), side * 1.94 * Math.cos(a));
+  });
+  const lawn = [...endArc(0, -1), ...endArc(verge.length, 1)];
+  // Continue the brick bed of both drives around the verge.
+  const margin = 2.74;
+  brick.shape([verge.point(-margin, margin), verge.point(verge.length + margin, margin),
+    verge.point(verge.length + margin, -margin), verge.point(-margin, -margin)]);
+  grass.shape(lawn);
+  curb([...lawn, lawn[0]], kerbs, mass);
   avenueCorners(roads, kerbs, asphalt);
   // Carry the sidewalk through both stone portals to the recessed doors.
   walks.shape([[-324, -45], [-323.5, -41.5], [-291.2, -56.1], [-292.6, -58.6]]);

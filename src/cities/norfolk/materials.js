@@ -378,12 +378,30 @@ export function domeSkin() {
   if (!shell) {
     shell = canvasMap(3072, 1024, (g, w, h) => {
       const finish = g.createLinearGradient(0, 0, 0, h);
-      finish.addColorStop(0, '#c7b798');
-      finish.addColorStop(0.62, '#b5a07f');
-      finish.addColorStop(0.96, '#aa946f');
-      finish.addColorStop(1, '#967f5e');
+      finish.addColorStop(0, '#d1bfa9');
+      finish.addColorStop(0.62, '#bca590');
+      finish.addColorStop(0.97, '#b59c85');
+      finish.addColorStop(1, '#887461');
       g.fillStyle = finish;
       g.fillRect(0, 0, w, h);
+      // Broad, staggered coating passes on the slope. Reduce the
+      // number of passes per ring as the circumference contracts.
+      // Overlap the meridian so the lathe has no vertical seam.
+      for (let y = 0; y < h; y += 40) {
+        const count = 11 + Math.round(70 * y / h);
+        const pitch = w / count;
+        const start = pitch * (0.5 + 0.45 * Math.sin(y));
+        for (let j = -1; j < count; j++) {
+          const sector = (j + count) % count;
+          const k = Math.sin(sector * 91.37 + y * 0.59);
+          const x = start + j * pitch;
+          const level = k * Math.cos(sector * 4.67 - y * 0.28) + 0.32 * Math.sin(y * 0.24);
+          g.fillStyle = level > 0 ? '#ffefd5' : '#785742';
+          g.globalAlpha = Math.abs(level) * 0.081;
+          g.fillRect(x, y + 4 * k, pitch + 1, 44);
+        }
+      }
+      g.globalAlpha = 1;
       // Overlapping swaths on two scales. Repeat the first sample at
       // the last meridian and feather the edges across adjacent passes.
       const swath = (y, depth, frequency, strength) => {
@@ -403,18 +421,18 @@ export function domeSkin() {
         }
         g.globalAlpha = 1;
       };
-      for (let y = 0; y <= h; y += 32) swath(y, 32, 13, 0.032);
-      for (let y = 0; y <= h; y += 8) swath(y, 8, 33, 0.046);
+      for (let y = 0; y <= h; y += 32) swath(y, 32, 13, 0.024);
+      for (let y = 0; y <= h; y += 8) swath(y, 8, 33, 0.067);
       // Shallow overlaps pick up a little side light low on the dome.
       for (let y = 16; y < h; y += 16) {
-        g.globalAlpha = 0.06 * y / h;
+        g.globalAlpha = 0.05 + 0.03 * y / h;
         g.fillStyle = '#785742';
         g.fillRect(0, y, w, 1.7);
         g.fillStyle = '#ffefd5';
         g.fillRect(0, y + 1.7, w, 1.3);
       }
       g.globalAlpha = 1;
-      grain(g, w, h, 30);
+      grain(g, w, h, 21);
     });
     shell.wrapS = THREE.RepeatWrapping;
     shell.anisotropy = 8;
@@ -586,16 +604,18 @@ function canvasMap(w, h, draw) {
 // The forks are too close to include in it. Intersect the reflected ray
 // with the cone through their end sections and unfold one sector to find
 // the two tapered blades. No additional cameras or per-frame updates.
-function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip, halfWidth, step }) {
+function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip, halfWidth, waist, step }) {
   const plate = surface.clone();
   plate.onBeforeCompile = shader => {
     shader.uniforms.drum = { value: new THREE.Vector3(cx, 0, cz) };
     shader.uniforms.cone = { value: new THREE.Vector4(bottom, top, inner, outer) };
+    shader.uniforms.forkWaist = { value: waist };
     shader.uniforms.fork = { value: new THREE.Vector4(root, tip, halfWidth, step) };
     shader.fragmentShader = `
       uniform vec3 drum;
       uniform vec4 cone;
       uniform vec4 fork;
+      uniform float forkWaist;
     ` + shader.fragmentShader.replace('#include <envmap_fragment>', `
       #include <envmap_fragment>
       #ifdef ENVMAP_TYPE_CUBE
@@ -613,7 +633,8 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         float h = clamp((hit.y - cone.x) / (cone.y - cone.x), 0.0, 1.0);
         float angle = fract(atan(hit.z, hit.x) / fork.w) - 0.5;
         float offset = abs(angle) * fork.w * length(hit.xz);
-        float edge = abs(offset - mix(fork.x, fork.y, h)) - mix(fork.x, fork.z, h);
+        float width = mix(fork.x, fork.z, h) - forkWaist * h * (1.0 - h);
+        float edge = abs(offset - mix(fork.x, fork.y, h)) - width;
         // Continue the reflection over the splayed base below the pin.
         edge -= 0.78 * clamp(1.0 - hit.y / cone.x, 0.0, 1.0);
         float blur = clamp(fwidth(edge), 0.04, 0.32);
@@ -625,7 +646,7 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         // The projecting soffit blocks the sky in the heads of the panes.
         float ceiling = (cone.y - origin.y) / max(ray.y, 0.001);
         float eave = length(origin.xz + ray.xz * ceiling);
-        outgoingLight *= 0.39 + 0.61 * smoothstep(cone.z + 0.7, cone.z + 1.08, eave);
+        outgoingLight *= 0.32 + 0.68 * smoothstep(cone.z + 1.62, cone.z + 2.52, eave);
       #endif
     `);
   };
@@ -690,8 +711,8 @@ export function glazing(hall, envMap = null, bearing) {
   if (!hall) {
     // Bronze plate over the two concourses, cooler in the shadow of the dome.
     const plate = phong({
-      color: '#40383a', vertexColors: true, transparent: true, opacity: 0.89, depthWrite: false,
-      specular: '#26323c', shininess: 96, envMap, combine: THREE.MixOperation, reflectivity: 0.125,
+      color: '#26323c', vertexColors: true, transparent: true, opacity: 0.865, depthWrite: false,
+      specular: '#26323c', shininess: 96, envMap, combine: THREE.MixOperation, reflectivity: 0.185,
     });
     return envMap && bearing ? forkReflections(plate, bearing) : plate;
   }
