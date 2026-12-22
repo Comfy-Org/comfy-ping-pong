@@ -10,7 +10,7 @@ import { arenaRoad, brambletonStreet, courtDrive, hotelLoop, northCourt, poseyDr
   scopeAvenue, scopeDrives, stationDrive } from './BrambletonStreet.js';
 import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { bankStreet } from './BankStreet.js';
-import { collegeLaneId, granbyStreet, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
+import { collegeLaneId, eastWilsonId, granbyStreet, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
 import { boushStreet, bankLanes, greensLanes, mewsLanes, yorkAisle, yorkLoadingLane } from './BoushStreet.js';
 import { GREEN, garageLane, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
 import { plazaApproach, plazaFork } from './PlazaApproach.js';
@@ -28,6 +28,7 @@ import { andrews } from './landmarks/Andrews.js';
 import { addDowntown } from './landmarks/Downtown.js';
 import { cinemaFootprint, greenFront, greenPaving, marketFront } from './landmarks/MacArthur.js';
 import { hotelFootprint, northOffices, residenceInn } from './landmarks/BoushGateway.js';
+import { granbyStudios } from './landmarks/GranbyStudios.js';
 import { martin } from './landmarks/Martin.js';
 import { addBoush, bankFootprint, bankId } from './landmarks/Boush.js';
 import { epworth, epworthId, epworthWalls } from './landmarks/Epworth.js';
@@ -38,7 +39,7 @@ import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
 import { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
 import { addEastBrambleton, eastCorner } from './landmarks/EastBrambleton.js';
 import { Brambleton, brambletonGround } from './landmarks/Brambleton.js';
-import { addGranbyApproach, northStudios } from './landmarks/GranbyApproach.js';
+import { addGranbyApproach } from './landmarks/GranbyApproach.js';
 import { addAutoRow } from './landmarks/AutoRow.js';
 import { southRow } from './landmarks/GranbySouth.js';
 import { granbyCorners } from './landmarks/GranbyCorners.js';
@@ -305,7 +306,8 @@ export class Ground {
         arenaRoad(r, kerbs, roadway, mass);
         continue;
       }
-      if (r.id === yorkAisle || r.id === yorkLoadingLane || bankLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) || r.id === madisonId || r.id === wilsonId ||
+      if (r.id === yorkAisle || r.id === yorkLoadingLane || bankLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) ||
+          r.id === madisonId || r.id === wilsonId || r.id === eastWilsonId ||
           r.id === assemblyDrive || r.id === warehouseDrive || r.id === garageLane) continue; // shaped with the sidewalks
       if (r.id === hallDrive || r.id === northCourt || r.id === courtDrive || r.id === hotelLoop || r.id === poseyDrive || scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
       if (r.id === starkeRoad || plazaFork.has(r.id) || olneyFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
@@ -396,6 +398,10 @@ export class Ground {
         this.colliders.push(...exhibitionCanopy(mass, b, shadows, towerPanes, STREET));
         continue;
       }
+      if (b.id === 407403019) {
+        granbyStudios(granby, b.ring, towerPanes, roofDecks, shadows);
+        continue;
+      }
       // Martin straddles the map edge. Use its cut walls for the
       // contact shadows too, keeping the surveyed colliders intact.
       if (b.id === 407401929) {
@@ -440,10 +446,7 @@ export class Ground {
       const outline = b.id === 407402658 ? cinemaFootprint(b.ring) :
         b.id === 407402930 ? hotelFootprint(b.ring) : b.ring;
       mass.block(outline, { holes: b.holes, base, top: b.top, tone, roof, soffit: b.kind === 'roof' });
-      if (b.id === 407403019) {
-        northStudios(granby, b);
-        distantFront(mass, b, 2);
-      } else if (b.id === 407401930) {
+      if (b.id === 407401930) {
         bendFront(mass, streetBrick, b);
         distantFront(mass, b, 2);
       } else if (distant) {

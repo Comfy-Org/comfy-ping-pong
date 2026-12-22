@@ -262,15 +262,3 @@ export function addGranbyApproach(granby, b) {
   lights(mass, f, top, 3, 18, 8.5);
   return true;
 }
-
-// The opposite block continues past the north map boundary. Only
-// the two complete Granby elevations receive new geometry.
-export function northStudios(granby, { ring, top }) {
-  for (let i = 0; i < 2; i++) {
-    const a = ring[i], b = ring[i + 1];
-    brickFace(granby.brick, a, b, top, masonry[0]);
-    const f = face(granby.mass, a, b);
-    elevation(granby, f, top, 3, i === 0, true, i === 1);
-    if (i === 1) lights(granby.mass, f, top, 8, 10);
-  }
-}

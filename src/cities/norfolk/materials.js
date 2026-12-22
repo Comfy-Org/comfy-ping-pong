@@ -881,6 +881,9 @@ export const FRONTAGE = {
   // Yellow block at the Wilson theatre and painted planes on West Olney.
   theatreBlock: '#e4b855',
   studioPaint: ['#267dba', '#1d9e81', '#f2ba39', '#dd4752', '#ec8345', '#5063a7'],
+  // Painted brick and sage shop surrounds on the east corner of Granby and Wilson.
+  wilsonBlue: '#aac8f3',
+  wilsonSage: '#a4bbae',
   // Turquoise painted render below the white cornice on upper Granby.
   neonHouse: '#56a7b9',
   // Granby storefront fascias and the projecting theatre marquee.
