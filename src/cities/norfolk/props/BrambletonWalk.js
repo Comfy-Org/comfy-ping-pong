@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { casting } from './Casting.js';
 import { Flat } from '../geometry.js';
-import { avenueKerb, walkMetal, FRONTAGE } from '../materials.js';
+import { avenueKerb, walkMetal, lampBrass, FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 
 // Share the same bay stations between the pavement and the ironwork.
@@ -252,7 +252,7 @@ export class AvenueSlabs extends Flat {
   }
 }
 
-const { slate, silver, precast, windows, tires } = FRONTAGE;
+const { slate, silver, windows, tires } = FRONTAGE;
 
 const top = (w, d, y) => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(0, y, 0);
 const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
@@ -297,32 +297,44 @@ function guard(radius) {
   const collar = (profile, color, segments = 16) => {
     parts.push([new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segments), color]);
   };
+  const brass = lampBrass().color;
+  const compact = radius < 0.5, lip = radius - (compact ? 0.024 : 0.054);
+  const facets = compact ? 24 : 32;
   const ring = (a, b, h, color) => {
-    parts.push([new THREE.RingGeometry(a, b, 24).rotateX(-Math.PI / 2).translate(0, h, 0), color]);
+    parts.push([new THREE.RingGeometry(a, b, facets).rotateX(-Math.PI / 2).translate(0, h, 0), color]);
   };
-  // A dark recessed bed shows through the radial slots. Fan the
-  // ribs out towards the curb and split the wide grate into two runs.
-  const compact = radius < 0.5, lip = radius - (compact ? 0.023 : 0.044);
+  // The eight main ribs align with the feet of the cage. Chamfer
+  // their edges down to the dark slot bed so the gaps read at eye level.
   ring(0.065, 0.249, 0.007, FRONTAGE.bronze);
   ring(0.224, radius, 0.009, tires);
-  collar([[radius, 0.009], [lip, 0.026]], slate, 24);
+  collar([[radius, 0.008], [radius - 0.012, 0.023], [lip, 0.023]], slate, facets);
   const spokes = (inner, outer, count) => {
+    const pitch = 2 * Math.PI / count;
     for (let i = 0; i < count; i++) {
-      const a = i * Math.PI * 2 / count;
-      const g = top(1, outer - inner, 0.021);
+      const main = i % (count / 8) === 0;
+      const g = new THREE.PlaneGeometry(1, 1, main ? 3 : 1).rotateX(-Math.PI / 2);
       const p = g.attributes.position;
       for (let j = 0; j < p.count; j++) {
-        const r = p.getZ(j) + (outer + inner) / 2;
-        p.setXYZ(j, p.getX(j) * r * 2.65 / count, p.getY(j), r);
+        const r = p.getZ(j) > 0 ? outer : inner;
+        const edge = main && Math.abs(p.getX(j)) > 0.4;
+        const half = pitch * r * (main ? 0.37 : 0.27);
+        const width = main && !edge ? half - 0.006 : half;
+        p.setXYZ(j, Math.sign(p.getX(j)) * width, edge ? 0.009 : main ? 0.026 : 0.022, r);
       }
-      parts.push([g.rotateY(a), i % 4 ? windows[0] : silver]);
+      g.computeVertexNormals();
+      parts.push([g.rotateY(i * pitch), main ? windows[1] : windows[2]]);
     }
   };
-  if (compact) spokes(0.304, lip, 24);
+  if (compact) spokes(0.3, lip, 24);
   else {
-    spokes(0.304, 0.489, 24);
-    ring(0.489, 0.515, 0.025, windows[2]);
-    spokes(0.515, lip, 48);
+    spokes(0.3, 0.489, 24);
+    ring(0.483, 0.518, 0.026, slate);
+    spokes(0.513, lip, 48);
+    ring(radius - 0.034, radius - 0.024, 0.024, windows[1]);
+    for (let i = 0; i < 8; i++) {
+      parts.push([new THREE.CircleGeometry(0.013, 6).rotateX(-Math.PI / 2)
+        .translate(0, 0.025, radius - 0.031).rotateY(i * Math.PI / 4), brass]);
+    }
   }
   collar([[0.304, 0.01], [0.29, 0.073], [0.237, 0.073], [0.225, 0.008]], slate);
   // Eight cast uprights turn in below a row of arched openings.
@@ -330,6 +342,11 @@ function guard(radius) {
   const arch = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(
     new THREE.Vector3(-0.106, 0.69, 0.253), new THREE.Vector3(0, 1.02, 0.266),
     new THREE.Vector3(0.106, 0.69, 0.253)), 4, 0.016, 3);
+  // Turn the bottom of each opening up from the shoe, leaving a
+  // long open slot between the upper and lower arches.
+  const bow = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(-0.101, 0.435, 0.247), new THREE.Vector3(0, 0.09, 0.258),
+    new THREE.Vector3(0.101, 0.435, 0.247)), 4, 0.013, 3);
   for (let i = 0; i < 8; i++) {
     const angle = i * Math.PI / 4;
     // A square section swept between the two collars. Both ends
@@ -345,15 +362,17 @@ function guard(radius) {
     parts.push([new THREE.CylinderGeometry(0.031, 0.047, 0.104, 4, 1, true)
       .rotateY(Math.PI / 4).translate(0, 0.121, 0.272).rotateY(angle), windows[2]]);
     parts.push([stave.rotateY(angle), slate]);
+    parts.push([bow.clone().rotateY(angle + Math.PI / 8), windows[2]]);
     parts.push([arch.clone().rotateY(angle + Math.PI / 8), windows[2]]);
-    parts.push([new THREE.OctahedronGeometry(0.037).scale(1, 1.32, 0.74)
-      .translate(0, 0.688, 0.285).rotateY(angle), precast]);
+    parts.push([new THREE.OctahedronGeometry(0.041).scale(1, 1.88, 0.74)
+      .translate(0, 0.688, 0.285).rotateY(angle), brass]);
   }
   for (const [y, r] of [[0.205, 0.284], [0.845, 0.308]]) {
     collar([[r, y], [r, y + 0.052], [r - 0.048, y + 0.052], [r - 0.048, y]], slate, 12);
   }
+  collar([[0.301, 0.897], [0.307, 0.919], [0.28, 0.919]], brass);
   collar([[0.266, 0.965], [0.308, 0.965], [0.319, 1.023]], slate);
-  collar([[0.319, 1.023], [0.309, 1.054], [0.27, 1.054]], precast);
+  collar([[0.319, 1.023], [0.309, 1.054], [0.27, 1.054]], brass);
   collar([[0.27, 1.054], [0.266, 0.965]], slate);
   return casting(parts);
 }
@@ -520,10 +539,17 @@ export function buildSidewalkDetails({ runs, wells, narrow }, crossings, shadows
       [sill(1.055, 0.345, 0.015), 0.52], [sill(1.086, 0.376, 0.029), 0.15],
       [sill(1.146, 0.436, 0.063), 0]], 0.001);
   }
-  // Seat the grate on the pavement without tinting the exposed
-  // spokes. A shorter gradient grounds the trunk inside the guard.
+  // Let the eight shoes cast short lobes across the adjoining ribs.
+  // The contact core sits on the collar and fades over the slot bed.
+  const feet = (r, toe) => Array.from({ length: 32 }, (_, i) => {
+    const d = i % 4 ? r : r + toe;
+    return [Math.cos(i * Math.PI / 16) * d, Math.sin(i * Math.PI / 16) * d];
+  });
   for (const [sites, radius] of [[wells, 0.73], [narrow, 0.39]]) {
-    for (const [x, z] of sites) {
+    const shade = [[feet(0.292, 0.011), 0.66], [feet(0.316, 0.044), 0.33],
+      [feet(0.368, radius < 0.5 ? 0.02 : 0.09), 0]];
+    for (const [x, z, turn] of sites) {
+      shadows.patch(x, STREET, z, turn, shade, 0.03);
       // Hard contact at the iron rim, then a wider penumbra. Keep
       // both below the grate and darken only the mulch at the stem.
       shadows.disc(x, STREET, z, radius - 0.012, 0.079, 0.74, 24, 0.005);

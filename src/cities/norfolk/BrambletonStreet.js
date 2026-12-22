@@ -746,6 +746,57 @@ function medianBeds(mass, left, right) {
   }
 }
 
+function treeVerge({ grass, brick, brambleton: { narrow } }, kerbs, mass) {
+  // Round the verge between the two loading aprons. Keep the
+  // kerb on the planted side of the continuous Brambleton walk.
+  const verge = edgeFrame([-34.6, -108.91], [8.36, -119.28]);
+  const endArc = (t, side) => Array.from({ length: 13 }, (_, i) => {
+    const a = i * Math.PI / 12;
+    return verge.point(t + side * 1.94 * Math.sin(a), side * 1.94 * Math.cos(a));
+  });
+  // Return the kerb behind the three compact tree grates. Measure
+  // along the verge so each recess follows its actual planting site.
+  const pockets = [];
+  const [x0, z0] = verge.point(0), [x1, z1] = verge.point(1);
+  for (const [x, z] of narrow) {
+    const t = (x - x0) * (x1 - x0) + (z - z0) * (z1 - z0);
+    const d = (x - x0) * (z1 - z0) - (z - z0) * (x1 - x0);
+    if (t > 1.24 && t < verge.length - 1.24 && Math.abs(d - 1.94) < 0.6) pockets.push({ t, d });
+  }
+  const lawn = endArc(0, -1);
+  for (const { t, d } of pockets.sort((a, b) => a.t - b.t)) {
+    for (let i = -6; i <= 6; i++) {
+      const blend = (1 + Math.cos(i * Math.PI / 6)) / 2;
+      lawn.push(verge.point(t + i * 0.2, 1.94 + (d - 0.64 - 1.94) * blend));
+    }
+  }
+  lawn.push(...endArc(verge.length, 1));
+  // Continue the brick bed of both drives around the verge.
+  const margin = 2.74;
+  brick.shape([verge.point(-margin, margin), verge.point(verge.length + margin, margin),
+    verge.point(verge.length + margin, -margin), verge.point(-margin, -margin)]);
+  grass.shape(lawn);
+  kerbs.ribbon([...lawn, lawn[0]], 0.68, false);
+
+  // Cut adjacent bevels on the same bisector. Separate rectangular
+  // stones would leave triangular gaps around each tree pocket.
+  const edges = lawn.map(([x, z], i) => {
+    const [u, v] = lawn[(i + 1) % lawn.length];
+    const length = Math.hypot(u - x, v - z);
+    return [(v - z) / length, (x - u) / length];
+  });
+  const joints = lawn.map(([x, z], i) => {
+    const [a, b] = edges.at(i - 1), [u, v] = edges[i];
+    const scale = 1 / (1 + a * u + b * v);
+    return d => [x + d * (a + u) * scale, z + d * (b + v) * scale];
+  });
+  joints.forEach((start, i) => {
+    const end = joints[(i + 1) % joints.length];
+    const course = r => [start(r), end(r), end(-r), start(-r)];
+    mass.loft(course(0.16), course(0.134), 0, 0.105, FRONTAGE.cornice, { cap: true });
+  });
+}
+
 export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
   const { grass, walks, brick } = avenues;
   scopeCorner(roads, avenues, kerbs, asphalt, mass);
@@ -758,20 +809,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
     if (road.id === 407836648) schoolDrive(road, avenues, kerbs, asphalt, mass);
     if (scopeDrives.has(road.id)) podiumDrive(road, avenues, kerbs, asphalt, mass);
   }
-  // Round the verge between the two loading aprons. Keep the
-  // kerb on the planted side of the continuous Brambleton walk.
-  const verge = edgeFrame([-34.6, -108.91], [8.36, -119.28]);
-  const endArc = (t, side) => Array.from({ length: 13 }, (_, i) => {
-    const a = i * Math.PI / 12;
-    return verge.point(t + side * 1.94 * Math.sin(a), side * 1.94 * Math.cos(a));
-  });
-  const lawn = [...endArc(0, -1), ...endArc(verge.length, 1)];
-  // Continue the brick bed of both drives around the verge.
-  const margin = 2.74;
-  brick.shape([verge.point(-margin, margin), verge.point(verge.length + margin, margin),
-    verge.point(verge.length + margin, -margin), verge.point(-margin, -margin)]);
-  grass.shape(lawn);
-  curb([...lawn, lawn[0]], kerbs, mass);
+  treeVerge(avenues, kerbs, mass);
   avenueCorners(roads, kerbs, asphalt);
   // Carry the sidewalk through both stone portals to the recessed doors.
   walks.shape([[-324, -45], [-323.5, -41.5], [-291.2, -56.1], [-292.6, -58.6]]);
