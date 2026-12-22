@@ -1,3 +1,4 @@
+import { buteCommons, yorkShops } from './WestYork.js';
 import { addFreemason } from './Freemason.js';
 import { collegeHall, gronerHouse } from './CollegePlace.js';
 import { assembly } from './Assembly.js';
@@ -184,6 +185,8 @@ export function addDowntown(mass, b, bricks, glass, decks) {
   else if (b.id === 624555761) transitPavilion(mass, b);
   else if ([407402136, 407402128, 407402105].includes(b.id)) stPaulsCourt(mass, bricks, b);
   else if (b.id >= 893883326 && b.id <= 893883329) stPaulsApartments(mass, bricks, glass, b, decks);
+  else if (b.id === 407402900) buteCommons(mass, bricks, glass, b);
+  else if (b.id === 407402838 || b.id === 408753399) yorkShops(mass, bricks, glass, b);
   else if (apartments.has(b.id)) apartmentWing(mass, bricks, b, apartments.get(b.id));
   else if (houses.has(b.id)) freemasonHouses(mass, bricks, b, houses.get(b.id));
   else if (shops.has(b.id)) cornerShops(mass, bricks, b, shops.get(b.id));

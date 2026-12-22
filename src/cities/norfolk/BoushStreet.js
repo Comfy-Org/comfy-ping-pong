@@ -79,6 +79,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass) {
   yorkBend(roads, { brick, grass, kerbs, asphalt, mass });
   exchangeGround(roads, { brick, grass, walks, kerbs, asphalt, mass });
   wainwrightCourt(roads, avenues, kerbs, asphalt, mass);
+  yorkBlock(avenues, kerbs, asphalt, mass);
   harbourCourt(avenues, kerbs, asphalt);
   greensCourt(avenues, kerbs, asphalt, mass);
   mewsApproach(roads, avenues, kerbs, asphalt, mass);
@@ -513,4 +514,45 @@ function wainwrightCourt(roads, { grass, walks, brick, stalls }, kerbs, asphalt,
     roundedCurb(turn, kerbs, mass);
   }
   walks.ribbon([[-321, 211.9], [-321.2, 224.1]], 2.4, false);
+}
+
+// West York to Bute, in metres across and back from the Duke corner.
+// The walk follows the survey through the forecourts and across the lane.
+export const yorkLoadingLane = 408753400;
+
+function yorkBlock({ brick, walks, white }, kerbs, asphalt, mass) {
+  const { ring } = building(407402900);
+  const { point } = edgeFrame(ring[8], ring[9]);
+  const p = (u, v) => point(-v, -u);
+  const bend = (x, z, radius, sign) => Array.from({ length: 9 }, (_, i) => {
+    const a = Math.PI * i / 16;
+    return p(x + sign * radius * (1 - Math.cos(a)), z + radius * Math.sin(a));
+  });
+
+  // Duke curves into Bute. End the stone on either side of the marked
+  // crossing and turn both ends of the north curb into the loading lane.
+  const corner = [p(-6.26, -29.93), p(-5.96, -15), p(-5.41, -6.12), ...bend(-5.51, 0.63, 4.32, 1)];
+  const left = bend(25.12, 3.62, 1.33, -1);
+  const right = bend(30.88, 3.62, 1.33, 1);
+  brick.shape([...corner, ...left.slice().reverse(), p(25.12, -27.85), p(0, -30.51)]);
+  brick.shape([...right, p(42, 4.95), p(42, -0.5), p(34.18, -0.5), p(34.18, -28), p(31.18, -28)]);
+  roundedCurb([...corner, p(0.55, 4.95)], kerbs, mass);
+  roundedCurb([p(4.84, 4.95), ...left.slice().reverse()], kerbs, mass);
+  roundedCurb([...right, p(41.85, 4.95)], kerbs, mass);
+  asphalt.shape([p(-9.65, -29.93), ...corner, p(41.85, 4.95), p(41.85, 8.7), p(-9.7, 8.9)]);
+  walks.shape([p(5.7, -1.92), p(17.08, -1.92), p(17.08, 1.46), p(5.7, 1.46)]);
+  white.ribbon([p(5.37, 5.44), p(22.94, 5.44)], 0.13, false);
+
+  // A broad head at the loading doors narrows gently between the two
+  // buildings. Keep the sidewalk flush across its mouth.
+  const west = [p(24.12, -28.73), p(24.94, -21.25), p(25.12, -0.24)];
+  const east = [p(31.04, -28.73), p(31.11, -21.25), p(30.88, -0.24)];
+  asphalt.shape([...west, ...left, ...right.slice().reverse(), ...east.slice().reverse()]);
+  roundedCurb(west, kerbs, mass);
+  roundedCurb(east, kerbs, mass);
+
+  // Leave the York garage entrance open beyond the two brick shops.
+  brick.shape([p(7.55, -65.86), p(37.5, -65.76), p(37.5, -59.25), p(7.55, -59.25)]);
+  roundedCurb([p(7.72, -65.86), p(37.34, -65.76)], kerbs, mass);
+  white.ribbon([p(8.15, -66.33), p(34, -66.24)], 0.13, false);
 }

@@ -107,8 +107,82 @@ export function residenceInn(mass, bricks, { ring, top }) {
   for (const [y, h, d, tone] of [[3.23, 3.48, 1.78, bronze], [3.48, 3.89, 2, lintel], [3.89, 4, 2.08, slate]]) {
     end.band(-d, end.length + d, top + y, top + h, d, tone, -7 - d);
   }
+  roofHousings(front, top);
+  yorkCrown(mass, bricks, ring, top);
+}
+
+function roofHousings(front, top) {
+  // Shallow white housings repeat over the room bays, either side
+  // of the longer, set-back plant screen above the central corridor.
   front.band(12, 43, top, top + 1.23, -6.42, roofs[1], -13.81);
   front.band(11.75, 43.25, top + 1.23, top + 1.43, -6.16, silver, -14.07);
+  for (let j = 0; j < 5; j++) {
+    const x = 7.14 + j * 9.53;
+    front.band(x - 2.46, x + 2.46, top, top + 1.84, -1.2, lintel, -5.63);
+    front.band(x - 2.71, x + 2.71, top + 1.84, top + 2.06, -0.97, silver, -5.84);
+    for (let i = 0; i < 4; i++) {
+      const y = top + 0.5 + i * 0.26;
+      front.band(x - 2.14, x + 2.14, y, y + 0.14, -5.52, slate, -5.7);
+    }
+  }
+}
+
+// The mapped bow crosses the York walk. Keep its full extent above
+// the lobby and use the same recessed line for the wall and the walker.
+const lobbyEnd = [-429.52, 74.41];
+export function hotelFootprint(ring) {
+  return [...ring.slice(0, 10), lobbyEnd, ...ring.slice(15)];
+}
+
+// The west return on York follows four chords of the mapped curve.
+// Join the overhanging slabs at shared offsets so no daylight shows
+// between facets. Finish at the last complete bay inside the walk.
+function yorkCrown(mass, bricks, ring, top) {
+  const curve = ring.slice(10, 15);
+  const rim = (depth, base, high, tone) => {
+    const offset = (i, out) => {
+      const a = curve[Math.max(0, i - 1)], b = curve[Math.min(i + 1, curve.length - 1)];
+      const dx = b[0] - a[0], dz = b[1] - a[1], k = out / Math.hypot(dx, dz);
+      return [curve[i][0] + k * dz, curve[i][1] - k * dx];
+    };
+    mass.block([...curve.map((_, i) => offset(i, depth)), ...curve.map((_, i) => offset(i, -0.48)).reverse()],
+      { base, top: high, tone, soffit: true, edges: false });
+  };
+  const lobby = 4.8, sill = top - 7.1;
+  const joint = face(mass, ring[9], ring[10]);
+  joint.band(0, joint.length, 4.34, top + 0.44, 0.12, bronze);
+  mass.block([ring[9], ...curve, lobbyEnd], { base: 4.34, top: top + 0.46, tone: slate, soffit: true });
+  const lobbyWall = face(mass, ring[9], lobbyEnd);
+  curtain(lobbyWall, 0, lobbyWall.length, 0.26, 4.34, 12, 2, 0.08);
+  lobbyWall.band(0, lobbyWall.length, 0, 0.26, 0.14, cornice);
+  for (let i = 0; i <= 4; i++) {
+    const t = i * lobbyWall.length / 4;
+    lobbyWall.band(t - 0.115, t + 0.115, 0, 4.34, 0.24, bronze);
+  }
+  for (let j = 0; j < curve.length - 1; j++) {
+    const f = face(mass, curve[j], curve[j + 1]);
+    const w = f.length;
+    if (j === 0 || j === 3) {
+      curtain(f, 0, w, lobby, sill, 3, 12, 0.24);
+    } else {
+      f.band(0, w, lobby, sill, 0.42, masonry[0]);
+      brickFace(bricks, f.point(0, 0.42), f.point(w, 0.42), sill, masonry[0], lobby);
+      for (let k = 0; k < 6; k++) {
+        const y = lobby + k * (sill - lobby) / 6 + 0.71;
+        f.panel(0.53, w - 0.53, y, y + 1.92, bronze, 0.47);
+        f.panel(0.61, w - 0.61, y + 0.08, y + 1.84, recess, 0.5, FRONTAGE.hotelGlass[(j + k) % 4]);
+        f.band(0.53, w - 0.53, y + 0.57, y + 0.66, 0.53, bronze, 0.42);
+        f.band(w / 2 - 0.045, w / 2 + 0.045, y, y + 1.92, 0.53, bronze, 0.42);
+      }
+    }
+    curtain(f, 0, w, sill, top + 0.38, 3, 6, 0.4);
+    f.band(-0.08, 0.12, lobby, top + 0.41, 0.54, bronze, -0.03);
+  }
+  rim(1.18, 4.34, lobby, silver);
+  rim(0.64, sill - 0.19, sill, bronze);
+  rim(1.16, top + 0.36, top + 0.53, bronze);
+  rim(1.29, top + 0.53, top + 1.04, lintel);
+  rim(1.35, top + 1.04, top + 1.16, slate);
 }
 
 // The white clock tower stands above the hip at the Boush fork.

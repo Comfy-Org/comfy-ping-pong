@@ -71,6 +71,11 @@ function heightOf(b, area) {
   if (b.id === 407402081) return 31.2; // Rotunda, including the added penthouse
   // 403 Boush. Double-height banking hall and a third-floor office band.
   if (b.id === 407402047) return 12.72;
+  // West York shops and Bute Street Commons. Heights to the coping,
+  // including the attic behind the taller of the two York parapets.
+  if (b.id === 408753399) return 4.58;
+  if (b.id === 407402838) return 6.92;
+  if (b.id === 407402900) return 8.63;
   if (b.h > 0) return b.h;
   // Five-storey brick warehouse at 435 Monticello (Downtown Norfolk
   // Historic District inventory), including the deeper shop floor.
