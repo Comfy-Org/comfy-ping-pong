@@ -65,17 +65,20 @@ function shadeCurtainWall(glass,frame){
         float h=vRoomWorld.y;
         bool stair=x<16.;
         float head=stair?11.55:13.86;
-        float soffit=smoothstep(head-1.75,head,h);
+        float soffit=smoothstep(head-2.85,head-.12,h);
         float sun=1.-smoothstep(-.15,.15,x-(stair?3.05:19.1)-(head-h)*1.12);
         float front=1.-smoothstep(1.1,2.8,d);
         float shade=max(soffit,front*(1.-sun));
-        // In deep shade the glass reads through to the framing. Keep
-        // the reflected sky at grazing angles along the arcade.
-        outgoingLight*=mix(vec3(.79,1.04,1.),vec3(.22,.42,.50),shade);
+        // The projecting caps cut dark diagonal bands across both
+        // plaza elevations. Keep the west arcade and inner face clear.
+        float plazaFace=front*abs(dot(surfaceNormal.xz,vec2(terminalAxis.w,-terminalAxis.z)));
+        outgoingLight*=mix(vec3(.79,1.04,1.),vec3(.16,.34,.39),shade);
         if(gl_FrontFacing) {
           float sky=smoothstep(head-5.,head,h);
           outgoingLight+=vec3(.014,.034,.046)*sky;
           diffuseColor.a*=mix(1.,.79,shade)*(1.+.32*grazing*grazing);
+          outgoingLight*=1.-.48*plazaFace*shade;
+          diffuseColor.a=mix(diffuseColor.a,.84,plazaFace*shade);
         }
         #include <opaque_fragment>
       `);
@@ -165,8 +168,8 @@ function roofEdge(batch, frame, bounds, metal, dark, trim, membrane, opening) {
   // Each point gives height, inset and the finish of the strip leading to it.
   const section = folded ? [
     [0,.17],[-.12,.17,dark],[-.12,0,metal],[-.06,0,trim],[-.06,.046,metal],
-    [.24,.046,trim],[.24,.13,dark],[.33,.13,dark],[.33,.055,metal],
-    [.396,.055,trim],[.396,.26,metal],[.24,.26,metal],
+    [.30,.046,trim],[.30,.14,dark],[.41,.14,dark],[.41,0,metal],
+    [.49,0,trim],[.49,.26,metal],[.24,.26,metal],
   ] : [[0,0],[.24,0,metal]];
   const ring = section.map(([h,inset])=>corners.map((_,i)=>point(i,h,inset)));
   // Split both skins around the daylight slot so no solid polygon
@@ -477,10 +480,16 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   }
   // One west eave from the registration arcade to the last pickup
   // bay. The higher passenger hall runs beyond the drop-off to the quay.
-  roofEdge(batch,frame,[-1.25,15.7,-117.8,2.05,11.78,.14,true],metal,dark,trim,membrane,
+  const coping=solid('#dce6ec',.44);
+  coping.emissive.set('#73808b');
+  roofEdge(batch,frame,[-1.25,15.7,-117.8,2.05,11.78,.14,true],metal,dark,coping,membrane,
     [passengerSlot.outer,passengerSlot.inner,-passengerSlot.end,-passengerSlot.start]);
   roofEdge(batch,frame,[15.7,19.1,-117.8,-2.9,11.9,.24],metal,dark,trim,membrane);
-  roofEdge(batch,frame,[19.1,40.7,-133.2,-.15,13.96,.12,true],metal,dark,trim,membrane);
+  // Both caps stand clear of the glazing in the Port lawn photo.
+  // The high one projects over the link and out towards the plaza.
+  // Fit the overhang to the visible soffit, keeping the hall at d=1.06.
+  const hallLeft=18.04,hallRight=40.7,hallFront=1.58;
+  roofEdge(batch,frame,[hallLeft,hallRight,-133.2,hallFront,13.96,.12,true],metal,dark,coping,membrane);
   // The blue-green rooflight in the aerial runs from behind the
   // recessed entry up to the raised service spine. Its curb straddles
   // the two low roof sheets. Glazing height and spacing are estimates.
@@ -496,9 +505,24 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   // the structural returns inside the footprint of the two roof caps.
   frame.box(dark,-1.07,15.52,11.45,11.78,1.35,1.79);
   frame.box(fascia,-1.12,15.57,11.42,11.48,1.28,1.82);
-  frame.box(dark,19.27,40.5,13.58,13.97,-.78,-.40);
-  frame.box(metal,19.24,40.54,13.55,13.63,-.82,-.36);
-  frame.box(shade,39.93,40.48,13.62,13.96,-21.55,-.7);
+  // Recess the fascia behind the bright folded lip. Close each
+  // cantilever right up to the curtain-wall head, including the slot
+  // above the connector where the high and low silhouettes separate.
+  const l=hallLeft+.18,r=hallRight-.18,face=hallFront-.22;
+  frame.box(ceiling,l,r,13.68,13.92,-1.09,face);
+  frame.box(dark,l,r,13.53,13.97,face-.37,face);
+  frame.box(fascia,l-.03,r+.03,13.51,13.59,face-.41,face+.04);
+  for(const [a,b,end] of [[l,19.11,12],[38.98,r,132]]){
+    frame.box(ceiling,a,b,13.68,13.91,-end,-1.09);
+    const x=a===l ? a+.12 : b-.12;
+    frame.box(dark,x-.12,x+.12,13.53,13.97,-end,face-.37);
+    frame.box(fascia,x-.15,x+.15,13.51,13.59,-end,face-.41);
+  }
+  for(let i=0;i<=8;i++){
+    const x=19.34+2.42*i;
+    frame.box(shade,x-.055,x+.055,13.50,13.68,-1.06,face-.41);
+  }
+  frame.box(ceiling,3.04,15.49,11.56,11.79,-.23,1.34);
   // Close the clerestory heads under the pitched overhangs.
   frame.box(shade,3.00,15.09,11.51,11.94,-.42,-.19);
   frame.box(shade,2.94,3.17,11.51,11.82,-29.22,-.19);

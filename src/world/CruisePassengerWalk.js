@@ -65,7 +65,7 @@ function warningTile(solid){
 // show groups of deep aluminum flutes separated by smooth courses.
 // Project one height tile in metres so the folds continue around the
 // door reveals. Shade the lower plinth and the band under the canopy.
-function passengerMetal(solid,base,top){
+export function passengerMetal(solid,base,top){
   const height=2048, pixels=new Uint8Array(4*height);
   for(let i=0;i<height;i++){
     const y=(i+.5)/height*(top-base), t=y%.81;
@@ -269,13 +269,34 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   const asphalt=road.clone();
   asphalt.color.set('#b4c3d9');
   const bendEnd=pickupTurn(frame,local,point,deck,asphalt,slabs,paint,trim,joint);
-  const drive=[[-15.45,39],[-14.6,39],[curb,bendEnd],...turn,
-    [-17.3,168.1],[-17.3,162.4],[-13.8,159.6],[-15.45,152]];
+  // Split the drive at the start of the descent. The old level
+  // pavement left a vertical face against the sloping service yard.
+  const driveEdgeX=d=>-15.45+1.65*(d-152)/7.6;
+  const drive=[[-15.45,39],[-14.6,39],[curb,bendEnd],turn[0],[driveEdgeX(156),156],[-15.45,152]];
   floor(asphalt,drive,deck+.004);
-  for(let i=2;i<drive.length;i++){
-    const side=local(...drive[i],...drive[(i+1)%drive.length]);
-    side.panel(joint,0,side.length,-2.24,deck+.004);
-    if(i>=3 && i<drive.length-1)side.box(trim,-.01,side.length+.01,deck,deck+.115,-.08,.08);
+  const grade=d=>deck+.004-(deck-.05)*THREE.MathUtils.clamp((d-156)/11,0,1);
+  const atGrade=([x,d],h=0)=>frame.point(x,grade(d)+h,-d);
+  const driveEdge=[[-17.3,168.1],[-17.3,167],[-17.3,162.4],[-13.8,159.6],drive[4],drive[5]];
+  const fall=(x,z)=>grade((x-frame.origin[0])*frame.tz-(z-frame.origin[1])*frame.tx);
+  const paving=ring=>frame.batch.floor(asphalt,ring.map(([x,d])=>point(x,d)),fall);
+  paving([...turn,...driveEdge.slice(1,-1)]);
+  paving([...turn,[9.32,167],[9.32,156]]);
+  paving([driveEdge[1],driveEdge[0],[9.32,168.1],[9.32,167]]);
+  for(const [a,b] of [[drive[2],drive[3]],[drive[5],drive[0]],...driveEdge.slice(1).map((q,i)=>[driveEdge[i],q])]){
+    frame.batch.quad(joint,atGrade(a),atGrade(b),frame.point(b[0],-2.24,-b[1]),frame.point(a[0],-2.24,-a[1]));
+  }
+  // Sweep the raised edges through the grade change. The apron
+  // and lane meet underneath, so the curved curb needs no skirt.
+  for(const path of [turn,driveEdge]){
+    let last;
+    for(let i=0;i<path.length;i++){
+      const [x,d]=path[i],a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)];
+      const dx=b[0]-a[0],dd=b[1]-a[1],len=Math.hypot(dx,dd);
+      const row=[[-.09,0],[-.07,.11],[.07,.11],[.09,0]].map(([w,h])=>
+        atGrade([x+w*dd/len,d-w*dx/len],h));
+      if(last)for(let j=1;j<row.length;j++)frame.batch.quad(trim,last[j-1],row[j-1],row[j],last[j]);
+      last=row;
+    }
   }
   // Tie the loading doors to scored concrete, flush with the end of the
   // canopy walk. The apron beyond the last post remains outside navigation.
@@ -286,15 +307,19 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   }
   for(let d=120;d<156;d+=4)box(joint,curb,9.32,d,d+.025,deck+.004,deck+.008);
   for(const x of [1.66,5.48])box(joint,x,x+.025,120,156,deck+.004,deck+.008);
-  box(trim,curb-.10,curb+.03,120,156,deck,deck+.115);
-  box(solid('#d0a650'),curb-.11,curb+.035,120,156,deck+.113,deck+.12);
-  const fall=(x,z)=>{
-    const d=(x-frame.origin[0])*frame.tz-(z-frame.origin[1])*frame.tx;
-    return deck+.004-(deck-.05)*THREE.MathUtils.clamp((d-156)/11,0,1);
-  };
-  frame.batch.floor(asphalt,[...turn,[9.32,167],[9.32,156]].map(([x,d])=>point(x,d)),fall);
-  frame.batch.floor(asphalt,[[-9.5,167],[9.32,167],[9.32,168.1],[-10,168.1]]
-    .map(([x,d])=>point(x,d)),.054);
+  // At the north crossing the yellow edge continues to the bend
+  // beside the loading wing. Lay the haunch and shallow pan back
+  // onto the drive, ending at the first point of the yard slope.
+  const yellow=solid('#e3b853');
+  const section=[[-.55,.009],[-.14,.017,trim],[-.118,.103,yellow],
+    [-.092,.132,yellow],[.084,.132,yellow],[.11,.098,trim],[.11,.004,joint]];
+  const profile=(d,k)=>section.map(([x,h])=>apronPoint(curb+x,d,deck+.005+k*(h-.005)));
+  let prev=profile(end,0);
+  for(const [d,k] of [[120,1],[155.85,1],[156,0]]){
+    const row=profile(d,k);
+    for(let i=1;i<row.length;i++)frame.batch.quad(section[i][2],prev[i-1],row[i-1],row[i],prev[i]);
+    prev=row;
+  }
   box(joint,curb,9.32,end-.026,end,deck,base+.002);
   // Cast gutter pans slope back up to the asphalt. Taper both ends
   // to the flares so neither crossing has a raised strip in its path.
@@ -317,9 +342,30 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   box(paint,-15.28,curb-.22,112,112.34,deck+.005,deck+.009);
   for(let x=-15.05;x<curb-.42;x+=.92)box(paint,x,x+.42,...northCrossing,deck+.005,deck+.009);
   for(let d=119;d<150;d+=6.1)box(paint,-5.42,-5.33,d,d+2.1,deck+.005,deck+.009);
+  // Two through lanes survive the painted merge. The striped
+  // shoulder follows the inside curve in the 2023 aerial.
   const taper=local(-13.7,119,-10.65,136);
   taper.box(paint,0,taper.length,deck+.005,deck+.009,-.05,.05);
   box(paint,-10.69,-10.60,136,155,deck+.005,deck+.009);
+  // Follow the inside of the turn with a narrowing hatched
+  // shoulder. Each stripe lies on the same plane as the lane.
+  const stripe=(a,b,width)=>{
+    const dx=b[0]-a[0],dd=b[1]-a[1],w=width/(2*Math.hypot(dx,dd));
+    const side=([x,d],s)=>atGrade([x+s*dd*w,d-s*dx*w],.013);
+    frame.batch.quad(paint,side(a,1),side(b,1),side(b,-1),side(a,-1));
+  };
+  const edge=turn.map(([x,d],i)=>[x-.24-1.16*Math.sin(Math.PI*i/(turn.length-1)),d]);
+  for(let i=1;i<turn.length;i++){
+    stripe(edge[i-1],edge[i],.13);
+    if(i>1 && i<turn.length-2){
+      const [x,d]=turn[i];
+      stripe([x-.18,d],[edge[i][0]-.17,d+.38],.14);
+    }
+  }
+  stripe([-10.645,155],[-10.645,156],.11);
+  const bend=new THREE.QuadraticBezierCurve(new THREE.Vector2(-10.645,156),
+    new THREE.Vector2(-10.645,160.5),new THREE.Vector2(-15.5,161.7)).getPoints(10);
+  for(let i=1;i<bend.length;i++)stripe(bend[i-1].toArray(),bend[i].toArray(),.11);
   const roadMark=local(0,0,1,0);
   for(const [word,x,d] of [['ONLY',-12.85,72],['MERGE',-12.85,52.6]]){
     const label=facadeLettering(parent,roadMark,word,x,deck+.023,-d,1.43,3.54,'#dfdfd9','Arial',{weight:800});
