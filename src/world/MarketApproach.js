@@ -267,23 +267,41 @@ function paintCrossing(batch, material, a, b) {
 // Close the visible gap between the existing inland carriageway, the
 // plaza paving and Four Embarcadero Center. Scenery only. The public
 // walk still ends at the surveyed plaza paths. Estimated from Esri imagery.
-function centerApron(batch,wall,concrete,brick,solid){
-  const road=roads[1].slice(-4);
-  const edge=offsetPath(road,-5.4);
-  const verge=offsetPath(road,-10.6);
+function centerApron(batch,concrete,brick,solid,white){
+  // Join the last section of EmbarcaderoApproach at the same x station.
+  // A perpendicular offset at this bend left an open wedge in the walk.
+  const inland=roads[1], [x,z]=inland.at(-5), [a,b]=inland.at(-6);
+  const road=[[-523,z+(-523-x)*(b-z)/(a-x)],...inland.slice(-5)];
+  const verge=road.map(([u,v])=>[u,v+10.6]);
   // Keep the substrate beneath the dual tracks and both carriageways.
   // Neither the grade sampler nor the controller gains any new surface.
-  batch.floor(concrete,[[-535,-229.4],[-624.6,-243],[-659.8,-251],[-694,-256],
+  batch.floor(concrete,[[-523,-227.3],[-535,-229.4],[-624.6,-243],[-659.8,-251],[-694,-256],
     ...verge.toReversed()],-.162);
-  const curb=solid('#aaaba3');
-  for(let i=1;i<edge.length;i++){
-    const w=wall(edge[i-1],edge[i]);
-    w.panel(curb,0,w.length,-.18,.012);
-    batch.floor(concrete,[edge[i-1],edge[i],verge[i],verge[i-1]],.012);
+  const curb=solid('#aaaba3'),gutter=solid('#928e84');
+  for(let i=1;i<road.length;i++){
+    const [l,h]=road[i-1],[r,k]=road[i];
+    const p=(t,d,y)=>[l+t*(r-l),y,h+t*(k-h)+d];
+    const strip=(mat,d,e,y,top=y,lo=0,hi=1)=>batch.quad(mat,
+      p(lo,d,y),p(hi,d,y),p(hi,e,top),p(lo,e,top));
+    strip(concrete,5.68,10.6,.01);
+    strip(curb,5.4,5.68,.01);
+    strip(curb,5.4,5.4,-.18,.01);
+    strip(gutter,5.07,5.4,-.071);
+    strip(white,3.38,3.48,-.057);
+    // Carry the divider's nine-metre phase through every bend.
+    for(let start=-525;start>r;start-=9){
+      const lo=Math.min(l,start),hi=Math.max(r,start-3);
+      if(lo>hi)strip(white,.435,.565,-.056,-.056,(lo-l)/(r-l),(hi-l)/(r-l));
+    }
   }
-  batch.strip(curb,edge,.26,.015);
   const backdrop=solid('#727e67');
-  batch.floor(backdrop,[...verge,[-694,-45],[-565,-37],[-521,-84],[-534,-107]],-.096);
+  // Join the back of the sidewalk to the park edge, staying outside
+  // the dry basin cut even where the new curb meets the old paving.
+  batch.floor(backdrop,[...verge,[-694,-45],[-565,-37],[-521,-84],[-534,-107],
+    [-551.9,-118.9],[-544,-150],[-540,-182]],-.096);
+  // The brick edge recedes from the verge here. Close the tapered end
+  // under the existing brick course, short of the basin and its fence.
+  batch.floor(concrete,[...verge.slice(0,3),[-540,-182],[-523,-179]],-.014);
   batch.floor(brick,[[-563.3,-114],[-524.4,-84.9],[-461,-85.3],[-500,-35],
     [-570,-36],[-595,-66]],-.008);
   batch.strip(concrete,[[-563.3,-114],[-524.4,-84.9],[-461,-85.3]],1.3,-.003);
@@ -346,7 +364,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   buildBocceTerrace(parent,ground,wall,solid,lawn,courts,courtWalkway);
   const brick=buildBasinPlaza(batch,ground,wall,solid,parent);
   buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,white});
-  centerApron(batch,wall,concrete,brick,solid);
+  centerApron(batch,concrete,brick,solid,white);
   buildPlayingSurfaces(ground,wall,solid,courts);
   const post=solid('#303f48'), streetPost=solid('#344b59',.47), seam=solid('#879398',.52);
   const rib=solid('#394b53',.52),socket=solid('#25333c',.42);

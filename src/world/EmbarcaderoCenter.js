@@ -30,19 +30,21 @@ function facade(batch,finish){
   const rect=(color,x,y,w,h)=>{
     ctx.fillStyle=color;ctx.fillRect(x,image.height-y-h,w,h);
   };
-  const panes=['#364959','#273747','#435869','#344555','#536674','#303f52','#2b3a4a'];
+  const panes=['#304458','#263749','#334e62','#31495c','#3f586b','#263d53','#192639'];
   for(let i=0;i<16;i++){
     const x=i*32;
     rect('#c5c5bf',x,0,32,2048);
     for(let j=4;j<45;j++){
       const y=40*j,k=(i*17+j*11+(i^j)*5)%panes.length;
-      rect('#afb2af',x,y,32,1);
-      rect('#767e80',x+5,y+4,22,30);
-      rect('#151f29',x+6,y+5,20,29);
-      rect(panes[k],x+9,y+6,16,26);
-      if((13*i+7*j)%17<2)rect('#86929a',x+9,y+21,16,10);
-      rect('#dad6cd',x+1,y,3,40);
-      rect('#989b98',x+28,y,2,40);
+      // Continuous pale flutes flank a narrow, deep steel reveal.
+      // Keep the verticals legible when the full tower fits on screen.
+      rect('#858d90',x+6,y+4,21,31);
+      rect('#101a24',x+7,y+5,20,30);
+      rect(panes[k],x+9,y+6,16,27);
+      if((13*i+7*j)%17<2)rect('#677985',x+9,y+22,16,11);
+      rect('#e6e3da',x,y,3,40);
+      rect('#919699',x+29,y,3,40);
+      rect('#acafab',x+3,y,26,1);
     }
     // Continue the same bay coordinates through the blind fluted course,
     // deep lower glazing and solid plinth. The top screen has its own UVs.
@@ -62,18 +64,54 @@ function facade(batch,finish){
     }
     rect('#888985',x,0,32,4);
   }
+  // Reserve the unused top of the atlas for Four's lower terrace.
+  // The plinth, shaded storey and planted returns share a single draw.
+  rect('#c5c6bd',0,1872,512,72);
+  rect('#626b68',0,1872,512,5);
+  for(let x=0;x<512;x+=64){
+    rect('#959a98',x,1872,1,72);
+    rect('#d9d8cb',x+1,1872,2,72);
+    if(x>=128 && x<384){
+      rect('#303d40',x+9,1887,46,31);
+      rect('#58717b',x+12,1890,39,25);
+      rect('#222e35',x+30,1890,3,26);
+      rect('#3b494f',x+11,1907,41,9);
+    }
+  }
+  for(let x=0;x<512;x+=32){
+    rect('#1b282e',x,1952,32,58);
+    rect(panes[x/32%7],x+2,1955,28,46);
+    rect('#57707a',x+2,1981,28,14);
+    rect('#131e22',x,2002,32,8);
+  }
+  rect('#34452f',0,2016,512,32);
+  let seed=109;
+  for(let i=0;i<2200;i++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    rect(['#243824','#667144','#435436','#36472c'][seed>>>30],
+      (seed>>>10)%512,(seed>>>21)%29+2016,5,4);
+  }
+  // Ivy hangs over portions of the parapet in the plaza photograph.
+  for(let i=0;i<512;i++){
+    const t=Math.min(i,512-i);
+    const drop=19-t*.24+3*Math.sin(i*.19)+3*Math.cos(i*.056)+2*Math.cos(i*1.6);
+    for(let j=0;j<drop;j++){
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      rect(['#233b2c','#405b3d','#627347','#2b4f32'][seed>>>30],i,1943-j,1,1);
+    }
+  }
   const map=new THREE.CanvasTexture(image);
   map.colorSpace=THREE.SRGBColorSpace;
   map.wrapS=THREE.RepeatWrapping;map.anisotropy=8;
   const mat=finish('#ffffff');
   mat.name='Embarcadero Center precast fins and glazing';
   mat.map=mat.emissiveMap=map;
-  mat.emissive.set('#8a98ab');
+  mat.emissive.set('#a1aab2');
   const uv=[];
   batch.surfaceUVs.set(mat,uv);
-  return (w,lo,hi,first,last,count)=>{
+  return (w,lo,hi,first,last,count,depth=0)=>{
     const u=count/16,a=first/2048,b=last/2048;
-    w.panel(mat,0,w.length,lo,hi,0);
+    w.panel(mat,0,w.length,lo,hi,depth);
     uv.push(0,a,u,a,u,b,0,a,u,b,0,b);
   };
 }
@@ -89,6 +127,10 @@ export function centerTowers(batch,wall,project,finish,roof){
     const at=(u,v)=>project([e+.988*u-.155*v,n+.155*u+.988*v]);
     const floor=j=>base+j*pitch;
     const roofAt=j=>floor(j)+(j===levels ? screen : 1.6);
+    // The April 2021 plaza view shows a continuous raised deck below
+    // the stepped tower, with a deep recessed storey above the plinth.
+    // Heights and projections are estimated against the office pitch.
+    const deck=floor(1.36),ceiling=floor(3);
     const face=(a,b,top,below=0,end=false)=>{
       const w=wall(a,b);
       const bays=nearest && end ? 4 : Math.max(1,Math.round(w.length/1.54));
@@ -99,31 +141,100 @@ export function centerTowers(batch,wall,project,finish,roof){
         w.panel(shadow,0,w.length,lo,cap);
         return;
       }
-      panel(w,lo,head,(lo-base)*40/pitch,top*40,bays);
+      if(nearest && !below){
+        w.panel(shadow,0,w.length,lo,deck);
+        panel(w,deck,ceiling,1953,2008,bays);
+        panel(w,ceiling,head,120,top*40,bays);
+      }else panel(w,lo,head,(lo-base)*40/pitch,top*40,bays);
       panel(w,head,cap,1801,1863,bays);
       if(!nearest || below)return;
 
-      // Open-backed fins against the solid facade. Only the six east
-      // faces need full-height relief at promenade viewing distances.
-      const fin=(x,width,y,h,depth)=>{
-        w.panel(concrete,x,x+width,y,h,depth);
-        for(const s of [x,x+width]){
-          batch.quad(shadow,w.point(s,y,0),w.point(s,y,depth),w.point(s,h,depth),w.point(s,h,0));
-        }
-      };
       if(end){
-        for(let i=0;i<4;i++)fin(i*w.length/4,.18,floor(3),cap,.15);
-        // Solid end blades shade the glass between the projecting piers.
-        fin(w.length-.21,.21,base,floor(3),1.05);
-      }
-      if(end || w.length>20){
-        const count=Math.ceil(bays/4);
-        for(let i=0;i<count;i++)fin(i*w.length/count,.56,base,floor(3),1.05);
-        w.box(soffit,0,w.length,floor(3)-.25,floor(3),0,1.08);
-        w.panel(concrete,0,w.length,floor(3)-.26,floor(3),1.09);
-        w.box(shadow,0,w.length,floor(1)-.25,floor(1),0,.68);
+        // Narrow blades on the six water-facing sections.
+        for(let i=0;i<4;i++){
+          const x=i*w.length/4;
+          w.panel(concrete,x,x+.16,ceiling,cap,.17);
+          for(const s of [x,x+.16]){
+            batch.quad(shadow,w.point(s,ceiling,0),w.point(s,ceiling,.17),w.point(s,cap,.17),w.point(s,cap,0));
+          }
+        }
       }
     };
+    if(nearest){
+      const south=-22.8,east=33.6,north=parts.at(-1)[0],west=parts[0][1];
+      const run=(a,b)=>wall(at(...a),at(...b));
+      // The lower wall spans the tower setbacks. Cap it with one deck
+      // and carry the same horizontal joint around both exposed corners.
+      const inner=parts[0][2];
+      const corners=[[west,south],[east,south],[east,north],[inner,north],[inner,start],[west,start]];
+      batch.floor(roof,corners.map(([u,v])=>at(u,v)),deck);
+      for(let i=0;i<corners.length;i++){
+        if(i===3 || i===4)continue; // Both inner faces meet the tower.
+        const w=run(corners[i],corners[(i+1)%corners.length]);
+        panel(w,-.25,deck,1873,1943,16*Math.max(1,Math.round(w.length/22)));
+        w.panel(concrete,0,w.length,deck-.12,deck+.48,.06);
+        w.panel(shadow,0,w.length,deck-.24,deck-.12,.025);
+        batch.quad(concrete,w.point(0,deck+.48,.06),w.point(w.length,deck+.48,.06),
+          w.point(w.length,deck+.48,-.24),w.point(0,deck+.48,-.24));
+      }
+      // Unlettered, closed opening at the north end of the lower wall.
+      const service=run([east,8.55],[east,17.7]);
+      service.panel(soffit,0,service.length,0,3.18,.03);
+      service.panel(shadow,.26,service.length-.26,.08,2.82,.05);
+      for(let j=1;j<6;j++)service.panel(soffit,.26,service.length-.26,j*.46,j*.46+.045,.065);
+      service.box(concrete,-.20,service.length+.20,3.18,3.50,0,.42);
+      // Deep transverse blades support the fluted belt. Planted panels
+      // occupy the ends of the projecting walls facing the plaza.
+      let v=start;
+      for(const [next,,u] of parts){
+        const w=run([u,v],[u,next]);
+        const out=east-u-.4;
+        batch.quad(soffit,w.point(0,ceiling,0),w.point(w.length,ceiling,0),
+          w.point(w.length,ceiling,.48),w.point(0,ceiling,.48));
+        const width=1.18;
+        const blade=run([u,v],[u,v+width]);
+        batch.quad(concrete,w.point(0,ceiling,0),w.point(width,ceiling,0),
+          w.point(width,ceiling,out),w.point(0,ceiling,out));
+        for(const s of [0,width]){
+          batch.quad(concrete,w.point(s,deck,0),w.point(s,deck,out),w.point(s,ceiling,out),w.point(s,ceiling,0));
+        }
+        for(let j=0;j<4;j++){
+          const step=(ceiling-deck)/4;
+          panel(blade,deck+j*step,deck+(j+1)*step,2017,2046,1,out);
+        }
+        v=next;
+      }
+      // The broad southern canopy has a thin fascia and dark soffit,
+      // with large glazed openings between the supporting piers.
+      const w=run([west,start],[east,start]);
+      const span=w.length,projection=start-south;
+      w.panel(concrete,0,span,ceiling-.82,ceiling,projection);
+      w.panel(shadow,0,span,ceiling-.98,ceiling-.82,projection-.08);
+      batch.quad(roof,w.point(0,ceiling,0),w.point(span,ceiling,0),
+        w.point(span,ceiling,projection),w.point(0,ceiling,projection));
+      // Close the returns where the terrace extends past the office wall.
+      w.panel(soffit,inner-west,span,deck,ceiling,0);
+      batch.quad(concrete,w.point(0,ceiling,0),w.point(0,ceiling,projection),
+        w.point(0,ceiling-.82,projection),w.point(0,ceiling-.82,0));
+      for(let i=0;i<9;i++){
+        const a=span*i/9,b=span*(i+1)/9;
+        batch.quad(soffit,w.point(a,ceiling-.82,0),w.point(b,ceiling-.82,0),
+          w.point(b,ceiling-.82,projection),w.point(a,ceiling-.82,projection));
+        w.panel(concrete,a,a+.64,deck,ceiling-.82,projection-.55);
+        for(const u of [a,a+.64]){
+          batch.quad(shadow,w.point(u,deck,projection-1.25),w.point(u,deck,projection-.55),
+            w.point(u,ceiling-.82,projection-.55),w.point(u,ceiling-.82,projection-1.25));
+        }
+        w.panel(shadow,a,a+.64,deck,ceiling-.82,projection-1.25);
+        // Exposed beams below the continuous concrete edge.
+        w.panel(shadow,a,a+.64,ceiling-.82,ceiling-.46,projection+.015);
+      }
+      const end=run([east,south],[east,start]);
+      end.panel(concrete,0,end.length,ceiling-.82,ceiling);
+      panel(end,deck+.48,ceiling-.82,1953,2008,4,-.55);
+      w.panel(concrete,span-.55,span,deck,ceiling-.82,projection-.55);
+      w.panel(shadow,span-2.5,span-.55,deck,ceiling-.82,projection-.55);
+    }
     let v=start,prior;
     for(const part of parts){
       const [next,left,right,top]=part;
