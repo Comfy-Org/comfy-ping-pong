@@ -771,7 +771,7 @@ export class HowardFrontage {
     const west = STEUART_END_X, east = STEUART_START_X;
     buildSteuartSidewalk(batch, this.ground, waterfrontWall, solid, concrete, {
       west, east, asphalt: roads, curbZ: steuartCurbZ, wallZ: steuartWallZ,
-      harbor: this.harborCourt, griffon: this.griffonFront, parent: this.parent,
+      harbor: this.harborCourt, griffon: this.griffonFront, parent: this.parent, colliders: this.streetFurniture,
     });
     const curb = solid('#b3b0a8'), seam = solid('#a29f96');
     // The public face on Mission runs the length of the Audiffred parcel.

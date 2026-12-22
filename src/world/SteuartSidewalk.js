@@ -130,9 +130,18 @@ function steuartRoad(batch,ground,wall,solid,curb,asphalt,concrete){
       const face=wall(point(a,d),point(b,e));
       face.panel(lip,0,face.length,grade,.001,0);
     }
-    ground.floor(gutter,[point(a,d),point(b,e),point(b,e+.38),point(a,d+.38)],grade+.004);
+    // Hold the pan level along the curb and blend its outer
+    // edge into the asphalt. Use the same slope for footsteps and mesh.
+    const slope=(e-d)/(b-a);
+    const pan=(x,z)=>{
+      const dx=x-curb.origin[0],dz=z-curb.origin[1];
+      const u=dx*curb.tx+dz*curb.tz, offset=dz*curb.tx-dx*curb.tz-d-(u-a)*slope;
+      return grade+.004*Math.min(1,(.38-offset)/.22);
+    };
+    ground.floor(gutter,[point(a,d),point(b,e),point(b,e+.16),point(a,d+.16)],grade+.004);
+    ground.floor(gutter,[point(a,d+.16),point(b,e+.16),point(b,e+.38),point(a,d+.38)],pan);
   }
-  batch.strip(joints,edge.map(([u,d])=>point(u,d+.39)),.055,grade+.009);
+  batch.strip(joints,edge.map(([u,d])=>point(u,d+.39)),.055,grade+.001);
   // The proposal flips the diagonal stalls to face north. Measured in
   // feet from Mission, the 55 ft loading break and hydrant stay unmarked.
   for(const [start,count] of [[16,6],[143,10],[282,12]]){
@@ -207,7 +216,11 @@ export function buildSteuartSidewalk(batch, ground, wall, solid, concrete, site)
     shade(canopy.point(mid,0,1), 2.55,2.12,.47);
     for (const u of [mid-1.56,mid+1.56]) {
       canopy.box(foot, u-.086,u+.086, .001,.038, 1.93,2.105);
-      shade(canopy.point(u,0,2.018), .36,.35,.82);
+      const footCenter=canopy.point(u,0,2.018);
+      const [x,,z]=footCenter;
+      site.colliders.push({name:'Steuart canopy post',minX:x-.086,maxX:x+.086,
+        minZ:z-.088,maxZ:z+.088,top:2.82});
+      shade(footCenter,.36,.35,.82);
     }
   }
   treeWells(wall,solid,shade,parent);
@@ -225,17 +238,28 @@ export function buildSteuartSidewalk(batch, ground, wall, solid, concrete, site)
   const stone = solid('#ada99f'), bevel = solid('#c4bfb4'), joint = solid('#635e56');
   const yellow = solid('#dbaa49');
   curbLine.panel(joint,0,curbLine.length,-.17,0,-.007);
+  // SFMTA two-way plan, east curb measured south from Mission. Keep
+  // the three white loading stalls and the hydrant break on exact cuts
+  // even where the paint changes partway across a precast curb block.
+  const loading=227*.3048, hydrant=263*.3048, resume=282*.3048;
+  const white=solid('#dddcd5'), red=solid('#9a4137');
   for (let i=0; i<count; i++) {
     const start=i*pitch+.009, end=(i+1)*pitch-.009;
     const [x] = curbLine.point((start+end)/2,0,0);
     const painted = harbor && x>harbor.front.origin[0] && x<harbor.front.origin[0]+17;
     curbLine.box(stone,start,end,-.17,-.018,-.22,0);
     curbLine.box(stone,start,end,-.018,.008,-.22,-.024);
-    batch.quad(painted?yellow:bevel,curbLine.point(start,-.018,0),curbLine.point(end,-.018,0),
-      curbLine.point(end,.008,-.024),curbLine.point(start,.008,-.024));
-    if (painted) {
-      batch.quad(yellow,curbLine.point(start,.01,-.135),curbLine.point(end,.01,-.135),
-        curbLine.point(end,.01,-.024),curbLine.point(start,.01,-.024));
+    const cuts=[start,...[loading,hydrant,resume].filter(u=>u>start && u<end),end];
+    for(let k=1;k<cuts.length;k++){
+      const a=cuts[k-1],b=cuts[k],u=(a+b)/2;
+      const color=u>=loading && u<resume ? (u<hydrant?white:red) : (painted?yellow:null);
+      batch.quad(color||bevel,curbLine.point(a,-.018,0),curbLine.point(b,-.018,0),
+        curbLine.point(b,.008,-.024),curbLine.point(a,.008,-.024));
+      if(color){
+        batch.quad(color,curbLine.point(a,.01,-.135),curbLine.point(b,.01,-.135),
+          curbLine.point(b,.01,-.024),curbLine.point(a,.01,-.024));
+        if(!painted)curbLine.panel(color,a,b,-.079,-.018,.002);
+      }
     }
   }
 }
