@@ -1,3 +1,4 @@
+import { WALK } from './frame.js';
 import { FRONTAGE } from './materials.js';
 
 // Sample both kerbs at the same station. Ease the planting down to a
@@ -43,6 +44,31 @@ export function medianIsland(start, end, section, grass, kerbs, mass) {
   return [left, right];
 }
 
+// The Tide shares Monticello south of Charlotte. Tracks flare around
+// the boarding island, then come together again beyond Freemason.
+export const trackBedWidth = 3.04;
+export const tideAlignment = [
+  [-86.4, 127.5, 1.95], [-85.6, 143, 2.06], [-85.12, 172, 3.42],
+  [-84.8, 187, 3.56], [-83.82, 265, 3.56], [-83.8, 280, 3.45],
+  [-83.74, 315, 1.94], [-83.7, 330, 1.84], [-82.7, WALK.maxZ - 0.1, 1.84],
+];
+
+// Carry the lane all the way to the brick rail bed. Both the
+// yellow line and the asphalt follow this edge as the tracks part.
+function trackWidth(road, z, side) {
+  const half = road.width / 2;
+  if (z < 125 || z > 265) return half;
+  const i = tideAlignment.findIndex(([, end]) => end >= z);
+  const [a, b, gap] = tideAlignment[Math.max(0, i - 1)], [x, end, width] = tideAlignment[i];
+  const t = i ? (z - b) / (end - b) : 0;
+  const rail = a + (x - a) * t + side * (gap + (width - gap) * t + trackBedWidth / 2);
+  const j = road.pts.findIndex(([, v]) => side * (z - v) >= 0);
+  if (j <= 0) return half;
+  const [u, v] = road.pts[j - 1], [r, s] = road.pts[j];
+  const centre = u + (r - u) * (z - v) / (s - v);
+  return Math.max(half, side * (centre - rail) + 0.06);
+}
+
 // Half widths from the way centre, first towards the footway and then
 // towards the median. North of Brambleton the turn lanes are all on
 // the inside. A symmetric five-lane ribbon would cover the west walk.
@@ -64,8 +90,10 @@ export function boulevardSection(road, z) {
     // frontage. Narrow the outside of the lane to leave a through-walk.
     case 794634701: {
       const taper = ease(z, 130, 156);
-      return [half - taper * (1.66 - 0.47 * ease(z, 211, 263)), half];
+      return [half - taper * (1.66 - 0.47 * ease(z, 211, 263)), trackWidth(road, z, -1)];
     }
+    case 1585467994:
+      return [half, trackWidth(road, z, 1)];
     case 619538114:
       return [half - 0.87 * ease(z, -267, -238), half + 3.35 * ease(z, -255, -226)];
     case 1355600007:

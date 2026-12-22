@@ -1,19 +1,10 @@
 import { curb } from './PlazaApproach.js';
 import { Massing } from './geometry.js';
-import { WALK } from './frame.js';
 import { FRONTAGE } from './materials.js';
-import { carriagewayEdges } from './Median.js';
+import { tideAlignment, trackBedWidth, carriagewayEdges } from './Median.js';
 import { STREET } from './landmarks/Podium.js';
 
 const { lintel, cornice, precast, patina, slate, silver } = FRONTAGE;
-
-// The Tide shares Monticello south of Charlotte. Tracks flare around
-// the boarding island, then come together again beyond Freemason.
-const alignment = [
-  [-86.4, 127.5, 1.95], [-85.6, 143, 2.06], [-85.12, 172, 3.42],
-  [-84.8, 187, 3.56], [-83.82, 265, 3.56], [-83.8, 280, 3.45],
-  [-83.74, 315, 1.94], [-83.7, 330, 1.84], [-82.7, WALK.maxZ - 0.1, 1.84],
-];
 
 // One local frame for the white colonnade, standing-seam roof and
 // boarding strips. Keep the aisle open all the way to the crossing.
@@ -125,7 +116,7 @@ export function assemblyCourt({ pts, width }, { brick, walks }, kerbs, roadway, 
 function shopWalks(roads, { brick, walks }, kerbs, roadway, mass) {
   for (const [id, runs] of [
     [794634701, [[146, 168], [179, 200], [209, 263]]],
-    [1585467994, [[136, 263]]],
+    [1585467994, [[128, 263]]],
   ]) {
     const { right } = carriagewayEdges(roads.find(r => r.id === id));
     for (const [start, end] of runs) {
@@ -179,15 +170,15 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   // metres free of posts and edging for the Freemason crossing.
   // Fill between the rails up to each end of the island. Stop
   // before the yellow edge strips so the brick cannot bury them.
-  const centre = alignment.slice(0, 4).map(([x, z, offset]) => [x, z, offset - 1.44]);
+  const centre = tideAlignment.slice(0, 4).map(([x, z, offset]) => [x, z, offset - 1.44]);
   centre.push([-84.62, 201.98, 2.12]);
   tracks.bed.shape([...centre.map(([x, z, d]) => [x - d, z]),
     ...centre.reverse().map(([x, z, d]) => [x + d, z])]);
   tracks.bed.shape(rect(-2.12, 2.12, 264.9, 269.45));
   walks.shape(rect(-1.61, 1.61, 202, 264.9));
   for (const side of [-1, 1]) {
-    const track = d => alignment.map(([x, z, offset]) => [x + side * offset + d, z]);
-    tracks.bed.ribbon(track(0), 3.04, false);
+    const track = d => tideAlignment.map(([x, z, offset]) => [x + side * offset + d, z]);
+    tracks.bed.ribbon(track(0), trackBedWidth, false);
     for (const gauge of [-0.72, 0.72]) {
       tracks.grooves.ribbon(track(gauge), 0.21, false);
       bars.ribbon(track(gauge), 0.072, false);

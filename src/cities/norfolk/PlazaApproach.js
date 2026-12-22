@@ -52,7 +52,14 @@ function monticello({ brick, white, yellow }, kerbs, road, mass) {
     [-69.4, 95.9], [-69.4, 104.47], ...east.slice().reverse()]);
   brick.shape([[-76, 125.25], [-73.8, 121.7], [-70.2, 119.62], [12, 120.6],
     [12, 125], [-67.04, 125.07], [-67.5, 163.91], [-74.12, 164], [-74.7, 133]]);
-  curb([[-75.1, 128], [-74.85, 134.6], [-74.54, 163.9]], kerbs, mass);
+  // Turn the stone gutter onto Charlotte at grade. The raised
+  // station kerb starts beyond the zebra on the carriageway edge.
+  const corner = Array.from({ length: 13 }, (_, i) => {
+    const a = i * Math.PI / 24;
+    return [-70.21 - 5.64 * Math.cos(a), 125.66 - 5.63 * Math.sin(a)];
+  });
+  road.shape([[-77.24, 125.66], ...corner, [-68, 120.03], [-68, 118.74], [-77.24, 118.74]]);
+  kerbs.ribbon([[-75.32, 128.46], ...corner, [-67, 120.27]], 0.72, false);
 
   // The turning pocket tapers out before the zebra crossing.
   white.ribbon([[-107.55, 69.35], [-104.88, 78], [-102.26, 90], [-101.7, 95]], 0.14, false);
@@ -66,7 +73,7 @@ function monticello({ brick, white, yellow }, kerbs, road, mass) {
   yellow.ribbon([[-101, 68], [-96.44, 83.4], [-94.62, 95]], 0.14, false);
   yellow.ribbon([[-97.55, 67.28], [-95.84, 83.4], [-90.48, 94.68]], 0.14, false);
   white.ribbon([[-101.28, 95.6], [-94.69, 95.08]], 0.37, false);
-  white.ribbon([[-80.5, 127.9], [-75.94, 127.62]], 0.37, false);
+  white.ribbon([[-82.65, 128.19], [-75.94, 127.78]], 0.37, false);
   white.ribbon([[-69.95, 104.96], [-68.38, 111.34]], 0.37, false);
   const nose = [[-96.12, 83.4], [-91.28, 93.73], [-91.32, 94.12], [-91.7, 94.35],
     [-93.51, 94.48], [-94, 94.22]];
