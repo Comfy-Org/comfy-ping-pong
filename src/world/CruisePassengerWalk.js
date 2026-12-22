@@ -84,35 +84,47 @@ export function passengerMetal(solid,base,top){
   return mat;
 }
 
-// Soft falloff under the overhang, with daylight returning through the
-// open strip and at the last column. Use the same projection on both
-// surfaces so the light continues across the wall and walk without a seam.
-function canopyShade(mat,frame){
+// Project the canopy edge, slot and column line onto the siding and walk.
+// The sun angle is estimated from the Public Works view across the steps.
+// Leave the plaza approach on its own lighting south of the glass return.
+function canopyShade(mat,frame,canopy){
   mat.onBeforeCompile=shader=>{
     const {outer,start,end}=passengerSlot;
+    shader.uniforms.pickupWall={value:new THREE.Vector2(wallX,canopy)};
     shader.uniforms.pickupFrame={value:new THREE.Vector4(...frame.origin,frame.tx,frame.tz)};
     shader.uniforms.pickupSlot={value:new THREE.Vector4(outer,start,end,passengerEnd)};
-    shader.vertexShader='uniform vec4 pickupFrame; varying vec2 pickup;\n'+shader.vertexShader.replace(
+    shader.vertexShader='uniform vec4 pickupFrame; varying vec3 pickup;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',`
         #include <begin_vertex>
         vec2 delta=position.xz-pickupFrame.xy;
-        pickup=vec2(dot(delta,pickupFrame.zw),dot(delta,vec2(pickupFrame.w,-pickupFrame.z)));
+        pickup=vec3(dot(delta,pickupFrame.zw),dot(delta,vec2(pickupFrame.w,-pickupFrame.z)),position.y);
       `);
-    shader.fragmentShader='uniform vec4 pickupSlot; varying vec2 pickup;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader='uniform vec2 pickupWall; uniform vec4 pickupSlot; varying vec3 pickup;\n'+shader.fragmentShader.replace(
       '#include <opaque_fragment>',`
-        float openEnd=smoothstep(pickupSlot.w-5.,pickupSlot.w,pickup.y);
-        float lightwell=smoothstep(pickupSlot.y-2.,pickupSlot.y+2.,pickup.y)
-          *(1.-smoothstep(pickupSlot.z-2.,pickupSlot.z+2.,pickup.y))
-          *smoothstep(pickupSlot.x-2.,pickupSlot.x+1.,pickup.x);
-        float shade=smoothstep(-1.6,5.7,pickup.x)*(1.-openEnd)*(1.-.76*lightwell);
-        // Light through the slot reaches the siding past the outer beam.
-        float along=pickup.y-.31*(7.-pickup.x);
-        float post=1.-smoothstep(.12,.24,abs(mod(along-28.8+3.,6.)-3.));
         float approach=smoothstep(23.,30.,pickup.y);
-        shade*=smoothstep(-1.5,3.,pickup.y);
-        outgoingLight*=mix(vec3(1.83,1.60,1.34),vec3(1.),approach);
-        outgoingLight*=mix(vec3(1.),vec3(.42,.49,.61),shade);
-        outgoingLight*=1.+lightwell*(.26-.64*post);
+        float openEnd=smoothstep(pickupSlot.w-5.,pickupSlot.w,pickup.y);
+        float under=smoothstep(-1.6,5.7,pickup.x)*(1.-openEnd)*smoothstep(-1.5,3.,pickup.y);
+        float run=max(0.,pickupWall.y-pickup.z)/.84;
+        vec2 roof=pickup.xy-run*vec2(1.,.31);
+        float slot=smoothstep(pickupSlot.y-.12,pickupSlot.y+.12,roof.y)
+                  *(1.-smoothstep(pickupSlot.z-.12,pickupSlot.z+.12,roof.y))
+                  *smoothstep(pickupSlot.x-.09,pickupSlot.x+.09,roof.x);
+        float web=1.-smoothstep(.07,.15,abs(mod(roof.y-28.8+3.,6.)-3.));
+        float sun=1.-smoothstep(-1.22,-.90,roof.x)*(1.-slot*(1.-web));
+        float along=pickup.y-.31*(pickup.x-.15);
+        float post=1.-smoothstep(.14,.23,abs(mod(along-28.8+3.,6.)-3.));
+        post*=step(28.5,along)*step(along,113.1)*smoothstep(.12,.3,pickup.x)*(1.-slot);
+        vec3 ambient=mix(vec3(1.),vec3(.42,.49,.61),under);
+        // Skylight falls off into the deep return by the registration doors.
+        float sky=smoothstep(4.6,11.6,pickup.z);
+        float corner=1.-smoothstep(29.2,35.,pickup.y);
+        float reveal=smoothstep(pickupWall.x+.04,pickupWall.x+.28,pickup.x);
+        vec3 indirect=mix(vec3(.38,.45,.54),vec3(.14,.19,.24),sky);
+        vec3 lit=mix(indirect,vec3(1.17,1.18,1.21),sun*(1.-post));
+        lit*=(1.-.42*corner*smoothstep(3.,6.9,pickup.x))*(1.-.20*reveal);
+        float contact=smoothstep(1.08,1.42,pickup.z)+smoothstep(0.,.46,abs(pickupWall.x-pickup.x));
+        lit*=mix(.58,1.,min(1.,contact));
+        outgoingLight*=mix(vec3(1.83,1.60,1.34)*ambient,mix(lit,vec3(1.),openEnd),approach);
         #include <opaque_fragment>
       `);
   };
@@ -144,8 +156,23 @@ function pickupRibbon(probe,solid,frame,canopy){
         float web=abs(mod(d-28.8+3.,6.)-3.);
         float beam=1.-smoothstep(.10,.18,web);
         float edge=1.-smoothstep(.04,.16,abs(x-pickupRoof.x));
-        vec3 steel=mix(vec3(.008,.016,.031),vec3(.14,.19,.23),max(beam,edge));
-        outgoingLight=mix(outgoingLight,steel,.94*max(cover,beam)*step(-1.24,x)*step(.001,bounce.y));
+        // The plaza probe was captured south of the pickup drive. Put the
+        // nearby canopy columns back into the reflection at their real depth.
+        float west=max(.001,-dot(bounce.xz,pickupAxis.zw));
+        float travelToPost=(dot(vRoomWorld.xz-pickupAxis.xy,pickupAxis.zw)-.15)/west;
+        vec2 postHit=vRoomWorld.xz-pickupAxis.xy+bounce.xz*travelToPost;
+        float station=dot(postHit,vec2(pickupAxis.w,-pickupAxis.z));
+        float distanceToPost=abs(mod(station-28.8+3.,6.)-3.);
+        float post=(1.-smoothstep(.13,.18,distanceToPost))*step(28.5,station)*step(station,113.1)
+          *step(bounce.y*travelToPost,rise)*step(1.11,vRoomWorld.y+bounce.y*travelToPost);
+        vec3 daylight=outgoingLight*vec3(.57,.86,.98);
+        vec3 steel=mix(vec3(.003,.009,.018),vec3(.12,.18,.23),max(beam,edge));
+        float soffit=max(cover,beam)*step(-1.24,x)*step(.001,bounce.y);
+        // Reflected face of the folded outer fascia below the soffit.
+        float rim=vRoomWorld.y+bounce.y*(travelToPost+1.23/west);
+        soffit=max(soffit,smoothstep(pickupRoof.w-.34,pickupRoof.w-.28,rim)*step(0.,pickupRoof.w-rim));
+        outgoingLight=mix(daylight,steel,soffit);
+        outgoingLight=mix(outgoingLight,vec3(.012,.027,.043),post*.92);
         #include <opaque_fragment>
       `);
   };
@@ -258,7 +285,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   slabs.map=grain;slabs.userData.groundTiling=true;
   const yard=slabs.clone();
   yard.color.set('#a4a8a9');
-  canopyShade(slabs,frame);
+  canopyShade(slabs,frame,canopy);
   // Use the same concrete and projected shade on both sides of the
   // registration / pickup joint. Keep the original threshold grades.
   ground.floor(slabs,arcade,deck+.045);
@@ -327,19 +354,33 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
     prev=row;
   }
   box(joint,curb,9.32,end-.026,end,deck,base+.002);
-  // Cast gutter pans slope back up to the asphalt. Taper both ends
-  // to the flares so neither crossing has a raised strip in its path.
+  // Continue the curved gutter profile down the straight. Return the lip
+  // and narrow the pan into each flare, ending flush at the ramp corners.
   const gutter=yard.clone();
-  gutter.color.set('#bac1c9');
+  gutter.color.set('#a4afbb');
   for(const [a,b] of [[bendEnd,ramp[0][1]],[ramp.at(-1)[1],northRamp[0][1]]]){
-    const toe=curb-.14;
-    const at=(x,d,h)=>apronPoint(x,d,deck+h);
-    frame.batch.quad(gutter,at(toe,a,.009),at(curb-.71,a+.32,.017),
-      at(curb-.71,b-.32,.017),at(toe,b,.009));
-    box(joint,curb-.74,curb-.71,a+.32,b-.32,deck+.004,deck+.017);
-    box(joint,toe,curb,a,b,deck+.004,base-.019);
-    box(trim,toe+.024,curb+.04,a,b,base-.019,base+.004);
+    const row=(d,t)=>{
+      const top=(x,h)=>apronPoint(curb+x*t,d,deck+h);
+      const pan=(x,h)=>top(x,.004+t*(h-.004));
+      return [top(.09,.052),top(-.084,.052),top(-.12,.027),pan(-.12,.011),pan(-.49,.020),pan(-.52,.010),pan(-.52,.004)];
+    };
+    const finishes=[trim,trim,joint,gutter,joint,joint];
+    let previous=row(a,a===bendEnd?1:0);
+    for(const [d,t] of [[a+.32,1],[b-.32,1],[b,0]]){
+      const next=row(d,t);
+      finishes.forEach((mat,i)=>frame.batch.quad(mat,previous[i],next[i],next[i+1],previous[i+1]));
+      previous=next;
+    }
     box(tactile,curb+.10,curb+.80,a+.3,b-.3,base,base+.009);
+  }
+  // The triangular flares meet asphalt 46 mm below the sidewalk.
+  // Close their exposed vertical edges without changing the ground sampler.
+  for(const rampEdge of [ramp,northRamp]){
+    for(const [outer,inner] of [[0,1],[3,2]]){
+      const d=rampEdge[outer][1];
+      frame.batch.triangle(joint,apronPoint(curb,d,base),apronPoint(curb,d,deck+.004),
+        apronPoint(curb,rampEdge[inner][1],deck+.004));
+    }
   }
   box(paint,-10.75,-10.645,46.6,112,deck+.005,deck+.009);
   for(let d=48;d<110;d+=6.1)box(paint,-5.42,-5.33,d,d+2.1,deck+.005,deck+.009);
@@ -394,8 +435,11 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   // Deep channel along the slot and a bright folded edge at the drive.
   box(joint,outer-.12,outer,slotStart,slotEnd,canopy-.31,12.07);
   box(trim,outer-.24,outer+.045,slotStart,slotEnd,canopy-.35,canopy-.31);
-  box(sign,-1.08,-.84,start,end,canopy-.17,canopy);
-  box(trim,-1.13,-.82,start,end,canopy-.20,canopy-.16);
+  // The bright edge in the pickup view sits proud of a deep shadow
+  // line. Close the girder against the underside of the roof skin.
+  box(sign,-1.08,-.84,start,end,canopy-.29,canopy);
+  box(trim,-1.14,-.81,start,end,canopy-.32,canopy-.28);
+  box(trim,-1.17,-1.07,start,end,canopy-.13,11.81);
   box(steel,wallX,wallX+.12,start,end,11.59,11.87);
   // Fold the roof skin down to meet the recessed glazing on the
   // inboard edge of the daylight slot.
@@ -420,20 +464,30 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   const face=local(wallX,end,wallX,29.22);
   const u=d=>end-d;
   const cladding=passengerMetal(solid,base,canopy);
-  canopyShade(cladding,frame);
+  canopyShade(cladding,frame,canopy);
   const head=base+3.34, sill=base+4.0;
   // Positions and recess depths estimated from the columns in the
   // curbside view. The widest pair sits opposite the waiting court.
   const openings=[[32.6,35.8,.36,slot],[38.1,40.6,.36,steel],[44.4,49.8,.94,cladding]];
-  function skin(near,far,lo,hi){
-    face.box(cladding,u(far),u(near),lo,hi,-.14,0);
+  function skin(near,far,lo,hi,inset=0){
+    face.box(cladding,u(far),u(near),lo,hi,-.14-inset,-inset);
     for(let d=30;d<far;d+=5.4){
       if(d<=near)continue;
-      face.box(joint,u(d)-.022,u(d)+.022,lo,hi,.001,.015);
-      face.panel(trim,u(d),u(d)+.018,lo,hi,.017);
+      face.box(joint,u(d)-.022,u(d)+.022,lo,hi,.001-inset,.015-inset);
+      face.panel(trim,u(d),u(d)+.018,lo,hi,.017-inset);
     }
   }
-  skin(29.22,slotStart,sill,canopy);
+  // The low fluted volume in the pickup photograph carries past the end
+  // of the glass to the wide service doors. Set the upper siding back to
+  // the glazing plane and fold a continuous parapet over the lower wall.
+  const step=openings.at(-1)[1], setback=.30; // estimated from the shadow at the sill
+  skin(29.22,step,sill,canopy);
+  skin(step,slotStart,sill,canopy,setback);
+  face.box(cladding,u(step)-.03,u(step),sill,canopy,-setback,0);
+  face.box(joint,u(slotEnd),u(step),sill-.22,sill-.12,-.34,.065);
+  face.box(trim,u(slotEnd),u(step),sill-.12,sill+.04,-.36,.17);
+  face.box(steel,u(slotEnd),u(step),sill+.04,sill+.09,-.37,.12);
+  face.box(soffit,u(slotStart),u(step),canopy-.15,canopy,-.37,0);
   skin(slotEnd,end,sill,canopy);
   skin(29.22,end,head,sill);
   let last=29.22;
@@ -491,25 +545,23 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   }
 
   // The whole window bank is recessed behind the fluted aluminum.
-  // Return the jambs and sill into the opening and carry full-height
-  // fins through the shade cast by the canopy.
+  // Fold the jambs back to the ends of the glass.
   const left=u(slotEnd),right=u(slotStart);
-  face.box(joint,left,right,sill-.16,sill+.04,-.44,.09);
-  face.box(trim,left,right,sill+.04,sill+.09,-.44,.13);
   face.box(sign,left,right,canopy-.32,canopy,-.44,.06);
   for(const x of [left,right])face.box(trim,x-.07,x+.07,sill,canopy,-.44,.05);
-  face.panel(windows,left,right,sill,canopy-.31,-.30);
-  const panes=Math.round((right-left)/1.75);
-  for(let i=1;i<panes;i++){
-    const x=left+(right-left)*i/panes;
-    face.box(sign,x-.031,x+.031,sill,canopy-.30,-.32,-.216);
-    if(i%3===1){
-      face.box(joint,x-.056,x+.056,sill,canopy-.30,-.23,-.012);
-      face.box(trim,x-.062,x+.062,sill,canopy-.30,-.014,.023);
-    }
+  // Narrow butt joints and a single horizontal pressure cap in the
+  // Public Works photograph. Slight pane rotations break up reflected
+  // edges at the joints without moving the frame or the floor below.
+  const panes=Math.round((right-left)/1.75),pitch=(right-left)/panes;
+  const transom=sill+3.45;
+  for(let i=0;i<panes;i++){
+    const a=left+pitch*i,b=a+pitch,tilt=.009*Math.sin(13.17*i);
+    const point=(x,y)=>face.point(x,y,-setback+(x===a?-tilt:tilt));
+    face.batch.quad(windows,point(a,sill),point(b,sill),point(b,canopy-.31),point(a,canopy-.31));
+    if(i)face.box(sign,a-.021,a+.021,sill,canopy-.30,-.33,-.246);
   }
-  for(const y of [sill+2.1,sill+4.2])
-    face.box(sign,left,right,y-.026,y+.026,-.31,-.224);
+  face.box(sign,left,right,transom-.054,transom+.054,-.32,-.176);
+  face.box(trim,left,right,transom-.016,transom+.025,-.18,-.15);
   for(let i=0;i<posts.length;i+=2){
     const d=posts[i],w=local(-.01,d+.18,-.01,d-.18);
     w.box(sign,-.02,.38,deck+1.98,deck+2.29,0,.045);
