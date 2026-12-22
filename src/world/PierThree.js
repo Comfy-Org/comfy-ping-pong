@@ -265,6 +265,40 @@ function passagePaving(concrete){
   }).apply(concrete.clone(),[1,0,0]);
 }
 
+// Sweep the rolled curb and drainage strip together. Adjacent sections
+// share a miter at each bend. The short painted ends meet the apron
+// flares exactly, with the gutter tapering to road level at the cut.
+function drivewayCurb(batch,points,stone,red,gutter,paintFirst){
+  const normals=points.slice(1).map(([u,v],i)=>{
+    const [x,y]=points[i];
+    return new THREE.Vector2(v-y,x-u).normalize();
+  });
+  const profile=[[-.24,.049],[-.22,.058],[-.003,.058],[.023,.048],
+    [.036,.022],[.036,-.063],[.115,-.069],[.24,-.074],[.24,-.078]];
+  let prev;
+  for(const [i,[u,v]] of points.entries()){
+    const next=normals[i]??normals.at(-1);
+    const n=next.clone().add(normals[i-1]??next).normalize();
+    n.divideScalar(n.dot(next));
+    const atCut=paintFirst?i===0:i===points.length-1;
+    const ring=profile.map(([d,y])=>{
+      const [x,z]=xy([u+d*n.x,v+d*n.y]);
+      return [x,atCut&&y<0?-.078:y,z];
+    });
+    if(prev){
+      const paint=paintFirst?i===1:i===points.length-1;
+      for(let j=1;j<ring.length;j++){
+        const mat=j>5?gutter:paint?red:stone;
+        batch.quad(mat,prev[j-1],ring[j-1],ring[j],prev[j]);
+      }
+    }
+    if(atCut){
+      for(let j=1;j<5;j++)batch.triangle(red,ring[0],ring[j],ring[j+1]);
+    }
+    prev=ring;
+  }
+}
+
 // The cycleway bends around the driveway (OSM 913953321, 1092462969).
 // Curb offsets, painted buffer and island widths fit the aerial. Keep the
 // whole pedestrian route level while the apron falls to the road.
@@ -276,9 +310,9 @@ function pierThreeRoad(batch,ground,wall,m,concrete,asphalt){
   const driveway=curb[4],exit=curb[5],run=1.20;
   const top=([u,v])=>[u,v+run];
   const throat=([u])=>[u,-.02];
-  const sidewalk=[...curb.slice(0,4),[driveway[0]-run,driveway[1]],top(driveway),
-    throat(driveway),throat(exit),top(exit),
-    [exit[0]+run,exit[1]],...curb.slice(6)];
+  const northEdge=[...curb.slice(0,4),[driveway[0]-run,driveway[1]]];
+  const southEdge=[[exit[0]+run,exit[1]],...curb.slice(6)];
+  const sidewalk=[...northEdge,top(driveway),throat(driveway),throat(exit),top(exit),...southEdge];
   fill(passagePaving(concrete),[...sidewalk,[-70,15.4],[-74.51,15.48],[-128.24,19.32],[-160,16.7],
     [-160,-5.85]],.049);
   const red=m.trim.clone();red.color.set('#a84c41');
@@ -287,30 +321,24 @@ function pierThreeRoad(batch,ground,wall,m,concrete,asphalt){
   // slab level and begin the slope only beyond the existing walk.
   const apron=concrete.clone();apron.color.set('#d4d2cc');
   fill(apron,[throat(driveway),throat(exit),top(exit),top(driveway)],.049);
-  for(let j=1;j<curb.length;j++){
-    const a=curb[j-1],b=curb[j];
-    if(a===driveway){
-      fill(apron,[top(a),top(b),b,a],(x,z)=>{
-        const [u,v]=pierCoordinates(x,z);
-        return -.078+.127*(v-a[1]-(u-a[0])*(b[1]-a[1])/(b[0]-a[0]))/run;
-      });
-      for(const [end,sign] of [[a,-1],[b,1]]){
-        const [u,v]=end,outer=[u+sign*run,v];
-        fill(apron,[top(end),outer,end],(x,z)=>{
-          const [px,pz]=pierCoordinates(x,z);
-          return -.078+.127*(sign*(px-u)+pz-v)/run;
-        });
-        const flare=wall(xy(outer),xy(end));
-        batch.triangle(red,flare.point(0,-.078,0),flare.point(0,.049,0),flare.point(flare.length,-.078,0));
-      }
-    }else{
-      const w=wall(xy(a),xy(b));
-      const l=a===exit?run:0,r=b===driveway?w.length-run:w.length;
-      const cap=(a===exit||b===driveway)?red:walkEdge;
-      w.box(cap,l,r,-.078,.058,-.24,.036);
-      w.box(walkEdge,l,r,-.078,-.069,.036,.19);
-    }
+  fill(apron,[top(driveway),top(exit),exit,driveway],(x,z)=>{
+    const [u,v]=pierCoordinates(x,z);
+    const t=(u-driveway[0])/(exit[0]-driveway[0]);
+    return -.078+.127*(v-driveway[1]-t*(exit[1]-driveway[1]))/run;
+  });
+  for(const [end,outer,sign] of [[driveway,northEdge.at(-1),-1],[exit,southEdge[0],1]]){
+    const [u,v]=end;
+    fill(apron,[top(end),outer,end],(x,z)=>{
+      const [px,pz]=pierCoordinates(x,z);
+      return -.078+.127*(sign*(px-u)+pz-v)/run;
+    });
+    const flare=wall(xy(outer),xy(end));
+    batch.triangle(red,flare.point(0,-.078,0),flare.point(0,.049,0),flare.point(flare.length,-.078,0));
   }
+  const gutter=walkEdge.clone();
+  gutter.color.set('#888786');
+  drivewayCurb(batch,northEdge,walkEdge,red,gutter,false);
+  drivewayCurb(batch,southEdge,walkEdge,red,gutter,true);
   // Set the track bed between the two raised palm islands. Their end
   // sections meet the existing rail heads at Pier 5.
   // Continue underneath the adjoining slabs to seal the two angled joins.
@@ -340,7 +368,7 @@ function pierThreeRoad(batch,ground,wall,m,concrete,asphalt){
   green.map=new THREE.TextureLoader().load(new URL('./textures/transit-concrete.webp',import.meta.url).href);
   green.map.wrapS=green.map.wrapT=THREE.RepeatWrapping;
   green.map.colorSpace=THREE.SRGBColorSpace;green.map.anisotropy=4;
-  green.map.repeat.setScalar(.5);green.color.set('#91be87');
+  green.map.repeat.setScalar(.5);green.color.set('#85ae82');
   for(let i=1;i<bike.length;i++){
     const [a,v]=bike[i-1],[b,z]=bike[i];
     // Green conflict markings across the vehicle entrance, with bare

@@ -9,7 +9,8 @@ import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 const north=[-118.57,47.47],south=[-81.65,47.54];
 const left=[-105.5,47.47],right=[-96.52,47.46];
 const parapet=11.4, deck=10.94, spring=12.35, ridge=14.14;
-const panes=[[.64,3.68,5],[4.06,5.29,2],[6.47,9.13,4]];
+// Tall upper sash and a substantially shorter band above the lower lights.
+const panes=[[.50,3.52,5],[4.09,5.42,2],[6.33,9.22,4]];
 
 function finish(mat,url,scale){
   const map=new THREE.TextureLoader().load(url);
@@ -23,7 +24,8 @@ function finish(mat,url,scale){
 
 function shedMaterials(solid,front,m){
   const skin=finish(solid('#d6d4cf'),new URL('./textures/pier-35-wing-plaster.webp',import.meta.url).href,.18);
-  skin.userData.wallTiling=true;
+  skin.map.repeat.set(1/11.5,1/parapet);
+  skin.userData={wallTiling:true,wallBasis:[front.tx,front.tz]};
   skin.emissive.set('#555457');
   const cap=finish(solid('#dce2e3'),new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href,.14);
   cap.userData.groundTiling=true;
@@ -34,7 +36,10 @@ function shedMaterials(solid,front,m){
   glazing.emissive.set('#1c2830');
   const upper=slip.apply(solid('#45535c',.32),{strength:.48,normalWeight:.30,blur:.48});
   upper.emissive.set('#25313a');
-  return {...m,skin,cap,glazing,upper,frame:solid('#293337'),panel:solid('#444f58',.42)};
+  const flank=skin.clone();
+  flank.userData.wallBasis=[-front.tz,front.tx];
+  return {...m,skin,flank,cap,glazing,upper,frame:solid('#293337'),
+    soffit:solid('#6c6257'),flashing:solid('#62696d',.56),panel:solid('#444f58',.42)};
 }
 
 // Recess the industrial sash into the wall. Even the projecting jambs
@@ -51,61 +56,60 @@ function windowGrid(w,m,a,b,lo,hi,cols,rows){
   }
 }
 
-function elevation(w,m,count){
-  const pitch=w.length/count;
-  const span=pitch*.336;
+function elevation(w,m,count,side){
+  const pitch=w.length/count,span=pitch*.32;
+  const plaster=side?m.flank:m.skin;
+  // Recess the wall between the piers. Carry the frame returns into the
+  // window openings without projecting onto either of the quay walks.
   for(let j=0;j<count;j++){
     const x=(j+.5)*pitch,a=x-span,b=x+span;
-    w.box(m.skin,j*pitch,a,.05,parapet,-.36,-.055);
-    w.box(m.skin,b,(j+1)*pitch,.05,parapet,-.36,-.055);
+    w.box(plaster,j*pitch,a,.05,parapet,-.46,-.13);
+    w.box(plaster,b,(j+1)*pitch,.05,parapet,-.46,-.13);
     let y=.05;
     for(const [lo,hi,rows] of panes){
-      w.box(m.skin,a,b,y,lo,-.36,-.055);
+      w.box(plaster,a,b,y,lo,-.46,-.13);
       windowGrid(w,m,a,b,lo,hi,5,rows);
-      w.box(m.reveal,a-.06,b+.06,lo-.085,lo,-.24,-.015);
+      w.box(m.reveal,a-.06,b+.06,lo-.085,lo,-.24,-.052);
+      w.box(m.frame,a,b,hi-.06,hi,-.24,-.135);
       y=hi;
     }
-    w.box(m.skin,a,b,y,parapet,-.36,-.055);
+    w.box(plaster,a,b,y,parapet,-.46,-.13);
   }
+  // In the south elevation the belt crosses the pier shafts and the
+  // square heads step back into the parapet, just below the coping.
   for(let j=0;j<=count;j++){
-    const a=Math.max(0,j*pitch-.255),b=Math.min(w.length,j*pitch+.255);
-    w.box(m.reveal,a-.035,b+.035,.42,10.04,-.07,-.043);
-    w.box(m.skin,a,b,.05,10.04,-.065,0);
-    w.box(m.trim,a,b,10.04,10.17,-.08,.025);
+    const a=Math.max(0,j*pitch-.32),b=Math.min(w.length,j*pitch+.32);
+    w.box(plaster,a,b,.05,9.96,-.16,0);
+    w.box(m.trim,a,b,9.96,10.12,-.16,.045);
+    w.box(plaster,a,b,10.12,10.91,-.16,-.03);
+    w.box(m.trim,a,b,10.91,11.01,-.16,0);
   }
-  w.box(m.reveal,0,w.length,.05,.42,-.09,.008);
-  w.box(m.reveal,0,w.length,10.12,10.17,-.09,-.036);
-  w.box(m.skin,0,w.length,10.17,10.25,-.10,-.012);
-  w.box(m.metal,0,w.length,parapet-.10,parapet+.025,-.42,.02);
+  w.box(m.reveal,0,w.length,.05,.38,-.16,.008);
+  w.box(m.reveal,0,w.length,9.89,9.96,-.15,-.075);
+  w.box(m.trim,0,w.length,9.96,10.10,-.15,-.042);
+  w.box(m.reveal,0,w.length,parapet-.16,parapet-.08,-.46,-.06);
+  w.box(m.flashing,0,w.length,parapet-.08,parapet+.04,-.50,.018);
 }
 
+// The transom and the two main floors read separately from across the
+// slip. Set a broad plaster spandrel over the clear vehicle throat.
 function gable(batch,w,m,glazed){
   const width=w.length,mid=width/2;
-  const p=(x,y,d)=>w.point(x,y,d);
-  const rake=(material,a,b,h,k,lo,hi,d)=>batch.quad(material,
-    p(a,h+lo,d),p(b,k+lo,d),p(b,k+hi,d),p(a,h+hi,d));
   if(glazed){
-    w.box(m.skin,0,width,6.02,6.59,-.4,0);
-    w.box(m.reveal,.12,width-.12,6.12,6.43,-.1,.045);
-    windowGrid(w,m,0,width,6.57,spring,10,7);
-    for(const x of [0,width])w.box(m.frame,x-.11,x+.11,6.54,spring,-.33,.03);
-    w.box(m.frame,0,width,9.28,9.54,-.26,-.065);
-    w.box(m.frame,0,width,11.58,11.78,-.26,-.065);
+    w.box(m.skin,0,width,6.05,7.50,-.46,.015);
+    w.box(m.reveal,0,width,6.05,6.22,-.5,.10);
+    w.box(m.flashing,0,width,7.45,7.55,-.46,.10);
+    windowGrid(w,m,0,width,7.55,9.68,10,3);
+    windowGrid(w,m,0,width,9.88,spring,10,3);
+    for(const x of [0,width])w.box(m.frame,x-.15,x+.15,7.5,spring,-.33,.06);
+    for(const h of [9.65,11.93])w.box(m.frame,0,width,h,h+.26,-.30,-.035);
     for(let j=1;j<10;j++){
       const x=width*j/10;
       w.panel(m.frame,x-.032,x+.032,spring,spring+(ridge-spring)*(1-Math.abs(j-5)/5),-.19);
     }
   }else w.box(m.skin,0,width,deck-.12,spring,-.27,.03);
-  batch.triangle(glazed?m.upper:m.skin,p(0,spring,-.235),p(mid,ridge,-.235),p(width,spring,-.235));
-  for(const [a,b,h,k] of [[0,mid,spring,ridge],[mid,width,ridge,spring]]){
-    rake(m.frame,a,b,h,k,-.46,0,-.14);
-    rake(m.skin,a,b,h,k,-.26,0,.36);
-    const [x,y]=a===0 ? [a,h] : [b,k];
-    batch.quad(m.skin,p(x,y-.26,-.24),p(x,y-.26,.36),p(x,y+.09,.42),p(x,y+.09,-.24));
-    rake(m.metal,a,b,h,k,0,.09,.42);
-    batch.quad(m.frame,p(a,h-.26,.36),p(b,k-.26,.36),p(b,k-.26,-.24),p(a,h-.26,-.24));
-    batch.quad(m.cap,p(a,h+.09,.42),p(b,k+.09,.42),p(b,k+.09,-.24),p(a,h+.09,-.24));
-  }
+  batch.triangle(glazed?m.upper:m.skin,w.point(0,spring,-.235),
+    w.point(mid,ridge,-.235),w.point(width,spring,-.235));
 }
 
 // The three dark gridded roof fields follow the aerial. Their mounting
@@ -120,26 +124,43 @@ function roofField(batch,m,point,cols,rows){
 }
 
 function monitor(batch,wall,m,northFoot,southFoot){
-  gable(batch,wall(xy(right),xy(left)),m,true);
-  gable(batch,wall(xy(northFoot),xy(southFoot)),m,false);
+  const bay=wall(xy(right),xy(left)),inland=wall(xy(northFoot),xy(southFoot));
+  gable(batch,bay,m,true);
+  gable(batch,inland,m,false);
   for(const [a,b] of [[left,northFoot],[southFoot,right]]){
     const w=wall(xy(a),xy(b));
-    windowGrid(w,m,0,w.length,deck,spring,36,2);
+    windowGrid(w,m,0,w.length,deck,spring-.28,36,2);
     w.box(m.frame,0,w.length,deck-.12,deck+.10,-.29,.02);
     for(let j=0;j<=9;j++){
       const x=w.length*j/9;
-      w.box(m.frame,x-.073,x+.073,deck,spring,-.27,0);
+      w.box(m.frame,x-.073,x+.073,deck,spring-.28,-.27,0);
     }
-    w.box(m.frame,0,w.length,spring-.17,spring+.08,-.28,.18);
+    w.box(m.frame,0,w.length,spring-.51,spring-.20,-.28,.12);
   }
-  // Parametrize the pitched planes and their panel rows in the same frame.
+  // The terrace view shows a projecting gable with a dark underside
+  // and a lighter bargeboard. Sweep one closed section between the two
+  // surveyed end walls so the roof and its returns follow the same skew.
+  const overhang=.68,projection=.95;
+  const edge=1+overhang/(bay.length/2);
   for(const sign of [-1,1]){
+    // t is lateral distance in half-spans. Extend the pitch past the
+    // clerestory, keeping the solar fields inside the original roof.
     const point=(t,s,h)=>{
-      const [x,z]=xy([-101.37+.36*s+sign*4.49*t,21.56+25.905*s]);
-      return [x,ridge+.09+(spring-ridge)*t+h,z];
+      const y=ridge+.09+(spring-ridge)*t+h;
+      const a=inland.point(inland.length*(1+sign*t)/2,y,.32);
+      const b=bay.point(bay.length*(1-sign*t)/2,y,projection);
+      return [a[0]+(b[0]-a[0])*s,y,a[2]+(b[2]-a[2])*s];
     };
-    batch.quad(m.cap,point(0,0,0),point(1,0,0),point(1,1,0),point(0,1,0));
-    roofField(batch,m,(u,v,h)=>point(.04+.79*u,.075+.88*v,h),4,15);
+    const plane=(mat,t0,t1,lo,hi)=>batch.quad(mat,
+      point(t0,0,lo),point(t1,0,hi),point(t1,1,hi),point(t0,1,lo));
+    plane(m.cap,0,edge,0,0);
+    plane(m.soffit,0,edge,-.48,-.48);
+    for(const [lo,hi,mat] of [[-.48,-.39,m.frame],[-.39,-.105,m.skin],[-.105,0,m.flashing]]){
+      plane(mat,edge,edge,lo,hi);
+      for(const s of [0,1])batch.quad(mat,point(0,s,lo),point(edge,s,lo),
+        point(edge,s,hi),point(0,s,hi));
+    }
+    roofField(batch,m,(u,v,h)=>point(.04+.79*u,.09+.83*v,h),4,15);
   }
 }
 
@@ -154,7 +175,7 @@ export function buildPierThreeShed(batch,wall,solid,front,materials){
   batch.floor(m.cap,corners.map(xy),deck);
   for(const [a,b,n] of [[left,north,3],[south,right,3],
     [north,northBend,5],[northBend,northJoin,4],[southBend,south,6],[southJoin,southBend,2]]){
-    elevation(wall(xy(a),xy(b)),m,n);
+    elevation(wall(xy(a),xy(b)),m,n,Math.abs(a[1]-b[1])>Math.abs(a[0]-b[0]));
   }
   for(const [a,b] of [[northJoin,start],[end,corner],[corner,southJoin]]){
     const w=wall(xy(a),xy(b));
