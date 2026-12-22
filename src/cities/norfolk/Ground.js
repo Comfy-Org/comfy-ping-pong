@@ -23,6 +23,7 @@ import { addMonticello } from './landmarks/Monticello.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
 import { buildPavilion } from './landmarks/PerryPavilion.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
+import { andrews } from './landmarks/Andrews.js';
 import { addDowntown } from './landmarks/Downtown.js';
 import { cinemaFootprint, greenFront, greenPaving, marketFront } from './landmarks/MacArthur.js';
 import { hotelFootprint, northOffices, residenceInn } from './landmarks/BoushGateway.js';
@@ -124,9 +125,9 @@ export class Ground {
     return this.laid.zone(x, z);
   }
 
-  /** Steps from the street to the plaza, the pool terrace, hall and academy. */
+  /** Steps from the street to the plaza, the pool terrace, hall, academy and Andrews. */
   groundAt(x, z) {
-    return this.academy?.groundAt(x, z) || this.hall?.groundAt(x, z) ||
+    return this.andrews?.groundAt(x, z) || this.academy?.groundAt(x, z) || this.hall?.groundAt(x, z) ||
       this.gardens?.groundAt(x, z) || this.podium?.groundAt(x, z) || 0;
   }
 
@@ -379,6 +380,10 @@ export class Ground {
       if (b.id === academyId) {
         this.academy = buildAcademy(mass, b, granby, towerPanes, shadows, STREET);
         this.colliders.push(...this.academy.colliders);
+        continue;
+      }
+      if (b.id === 408624596) {
+        this.andrews = andrews(mass, streetBrick, towerPanes, roofDecks, b, shadows);
         continue;
       }
       if (b.id === canopyId) {

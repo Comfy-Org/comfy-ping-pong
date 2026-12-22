@@ -41,10 +41,55 @@ function campusWalk({ brick, walks, grass }, kerbs, asphalt, mass) {
   walks.shape([[-143, 395.25], [-131.4, 395.18], [-134.36, 402.21], [-139.17, 403.31]]);
   walks.ribbon([[-137.3, 401.4], [-136.8, 410.99]], 2.52, false);
   walks.ribbon([[-160.1, 423.94], [-157, 423.94]], 5.8, false);
-  walks.ribbon([[-184, 394], [-184, 404.5], [-201, 410]], 2.6);
-  walks.ribbon([[-210, 388], [-210, 394.6]], 3.22, false);
-  grass.shape([[-215.1, 396.1], [-189.4, 396], [-189.1, 403.1], [-213.1, 410.4]]);
-  grass.shape([[-183.5, 416.2], [-177.4, 414.4], [-177.6, 420.9], [-196.2, 420.7]]);
+  andrewsCourt({ brick, walks, grass }, kerbs, asphalt, mass);
+}
+
+// Widen the west shoulder gently between the shopfronts and the diagonal
+// crossing. Keep the bevel on the street side of the promenade railings.
+function andrewsCourt({ brick, walks, grass }, kerbs, asphalt, mass) {
+  const taper = (start, side) => Array.from({ length: 9 }, (_, i) => {
+    const z = start + i;
+    const x = -171.97 + (z - 316.14) * 0.00461;
+    return [x - 0.23 * (1 - side * Math.cos(Math.PI * i / 8)), z];
+  });
+  const edge = [...taper(355, 1), ...taper(398, -1), [-171.55, 408.1]];
+  const offset = d => edge.map(([x, z]) => [x + d, z]);
+  asphalt.shape([...edge, ...offset(0.78).reverse()]);
+  curb(offset(-0.16), kerbs, mass);
+  // The OSM sidewalk threads between the corner glass and the rail.
+  // Turn the brick apron around both tree wells at the crossing.
+  brick.shape([[-178.24, 362], [-171.73, 362], [-171.51, 408.14], [-180, 408.14]]);
+  walks.shape([[-178.09, 363.46], [-175.79, 363.46], [-175.71, 379.91],
+    [-176.22, 381.45], [-177.62, 381.45]]);
+  walks.shape([[-176.25, 383.75], [-175.42, 382.38], [-174.34, 383.23],
+    [-174.34, 389.72], [-176.29, 388.13]]);
+
+  // A splayed landing at the foot of the entrance steps. Carry the
+  // two wide stone paths through the lawn to College Place at grade.
+  walks.shape([[-186.57, 393.61], [-179.73, 393.7], [-179.78, 397.49],
+    [-178.12, 399.17], [-178.12, 400.31], [-186.58, 400.31]]);
+  walks.ribbon([[-183.41, 399.62], [-183.4, 404.71], [-187.52, 405.96]], 2.8);
+  walks.ribbon([[-180.29, 399.2], [-175, 399.2]], 2.22, false);
+  // Brick in the sheltered gallery, with stone bands following the
+  // three lab bays. The centre bay opens onto the path across the court.
+  brick.shape([[-223.8, 387.62], [-187.43, 387.63], [-187.62, 395], [-223.8, 394.5]]);
+  for (const x of [-216.75, -207.2, -197.4, -187.81]) {
+    walks.ribbon([[x, 387.86], [x, 394.32]], 0.42, false);
+  }
+  walks.ribbon([[-202.35, 387.84], [-202.35, 394.13]], 3.14, false);
+  walks.shape([[-222.12, 389.6], [-218.79, 389.6], [-218.79, 391.75],
+    [-217.83, 393.68], [-222.6, 393.68], [-222.12, 391.75]]);
+  const court = [[-217.42, 395.97], [-191.12, 396.35],
+    ...curve([-191.12, 396.35], [-189.44, 396.37], [-189.41, 398.14]).slice(1),
+    [-189.32, 402.21], ...curve([-189.32, 402.21], [-189.32, 403.91], [-190.97, 404.36]).slice(1),
+    [-213.74, 410.73], ...curve([-213.74, 410.73], [-216.31, 411.4], [-217, 408.98]).slice(1),
+    [-219.49, 400.31], ...curve([-219.49, 400.31], [-220.68, 395.92], [-217.42, 395.97]).slice(1, -1)];
+  const south = [[-181.32, 415.05], [-178.27, 414.1], [-177.53, 414.63],
+    [-177.67, 419.47], [-178.75, 420.53], [-198.4, 420.64]];
+  for (const lawn of [court, south]) {
+    grass.shape(lawn);
+    walks.ribbon([...lawn, lawn[0]], 0.31, false);
+  }
 }
 
 export const collegeLaneId = 625191259;
@@ -129,6 +174,17 @@ export function collegeLane(roads, { brick, walks }, kerbs, asphalt, mass) {
   asphalt.shape([[mx, mz], ...west, ...exit.slice(1), [x, z], ...entry.slice(1).reverse(), ...east.slice().reverse()]);
   kerbs.ribbon(west, 0.42, false);
   kerbs.ribbon(east, 0.48, false);
+  // Tuck the loading-lane gutter against the long return wall. Let
+  // the south end die into the flat pavement before the campus path.
+  curb(west.slice(2, -1), kerbs, mass);
+  curb(east.slice(0, 11), kerbs, mass);
+  const channel = [[-224.16, 389.93],
+    ...curve([-224.16, 401.38], [-224.16, 402.45], [-223.81, 403.4]),
+    ...curve([-223.81, 403.4], [-223.47, 404.35], [-223.47, 405.32]).slice(1),
+    ...curve([-223.47, 413.18], [-223.47, 414.37], [-223.81, 415.48]),
+    ...curve([-223.81, 415.48], [-224.16, 416.59], [-224.16, 418.49]).slice(1)];
+  asphalt.shape([[-225.3, 389.93], ...channel, [-225.3, 418.49]]);
+  curb(channel, kerbs, mass);
   brick.shape([[-275.4, 383], [-235.36, 383], [-230, 386.4], [-223.8, 386.4],
     [-223.8, 389.4], [-275.4, 389.4]]);
   brick.shape([[-275, 421.3], [-244.35, 421.3], [-244.35, 418.5], [-230.65, 418.5],
@@ -585,7 +641,7 @@ export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass
   for (const z of [196.15, 202.6]) avenues.walks.ribbon([[-178.5, z], [-172.73, z]], 0.33, false);
   for (const side of [-1, 1]) {
     const runs = side < 0
-      ? [[71.9, 93.1], [98.84, 102.18], [117, 144.75], [154.3, 262], [284, 311.9], [320.6, 408.1], [412.6, 419.94]]
+      ? [[71.9, 93.1], [98.84, 102.18], [117, 144.75], [154.3, 262], [284, 311.9], [320.6, 355], [412.6, 419.94]]
       : [[71.9, 93.1], [98.84, 102.18], [117, 129.35], [138.8, 197.3], [206.7, 222.3], [231.7, 262], [351, 405.72], [410.28, 429.84]];
     curbRuns(granby, runs, side, edge);
   }

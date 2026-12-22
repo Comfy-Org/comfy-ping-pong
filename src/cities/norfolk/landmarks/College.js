@@ -1,6 +1,5 @@
-import { curtain } from './BoushGateway.js';
 import { FRONTAGE } from '../materials.js';
-import { around, brickBlock, brickFace, face, lights, shopWindows, windowBay } from './StreetFront.js';
+import { around, brickFace, face, lights, shopWindows, windowBay } from './StreetFront.js';
 
 const { lintel, cornice, precast, masonry, brick, roofs, slate, recess, silver, bronze } = FRONTAGE;
 
@@ -297,52 +296,4 @@ export function studentCenter(mass, bricks, { ring }, glass) {
   const east = face(mass, ring[0], ring[1]);
   east.band(2.1, 11.8, top, top + 2.21, -8.9, cornice, -25);
   east.band(1.9, 12, top + 2.21, top + 2.46, -8.7, slate, -25.2);
-}
-
-// Four lab floors behind broad window grids. The raised stair tower
-// and its projecting pale cap mark the corner above the Granby entry.
-export function andrews(mass, bricks, { ring }) {
-  const top = 17.47;
-  brickBlock(mass, bricks, ring, top, brick[0]);
-  around(mass, ring, (wall, i) => {
-    const { length: w, band } = wall;
-    if (w < 1.65) return;
-    const street = i === 1 || i >= 7;
-    if (i === 12 || i === 9 || i === 10) {
-      if (i === 12) {
-        for (const side of [-1, 1]) shopWindows(wall, w / 2 + side * w / 4, w / 2 - 0.28, true);
-        curtain(wall, 0.03, w - 0.03, 4.56, 16.94, Math.ceil(w), 9, 0.12);
-      } else curtain(wall, 0.03, w - 0.03, 0.12, 16.94, Math.ceil(w), 12, 0.12);
-      for (const y of [4.3, 8.49, 12.65, 16.9]) band(-0.17, w + 0.17, y, y + 0.4, 0.36, lintel);
-      for (const x of [0, w - 0.21]) band(x, x + 0.21, 0, top, 0.21, lintel);
-      return;
-    }
-    const n = Math.max(1, Math.round(w / 6.4)), dx = w / n;
-    band(0, w, 0, 0.67, 0.11, cornice);
-    for (const y of [4.33, 8.49, 12.65, 16.81]) band(0, w, y, y + 0.31, 0.23, lintel);
-    for (let j = 0; j < n; j++) {
-      const l = dx * j + 0.53, r = dx * (j + 1) - 0.53;
-      if (street) curtain(wall, l, r, 0.14, 4.31, Math.ceil(r - l), 3, 0.11);
-      else windowBay(wall, (l + r) / 2, r - l, 1.06, 2.66, j, 0, 4);
-      for (let k = 0; k < 3; k++) {
-        const y = 5.08 + k * 4.16;
-        curtain(wall, l, r, y, y + 2.95, Math.ceil(r - l), 3, 0.08);
-      }
-    }
-    band(-0.19, w + 0.19, top - 0.05, top + 0.21, 0.4, lintel, -0.32);
-    if (street) band(0, w, 16.48, 16.78, 1.12, slate);
-  });
-  const front = face(mass, ring[7], ring[8]);
-  const entry = face(mass, ring[12], ring[0]);
-  const tower = entry.rect(0.04, entry.length - 0.04, 0.11, -9.53);
-  mass.block(tower, { base: top, top: 22.51, tone: lintel, roof: roofs[2] });
-  around(mass, tower, ({ length: w, band, panel }) => {
-    for (const d of [-0.99, 0, 0.99]) panel(w / 2 + d - 0.21, w / 2 + d + 0.21, 18.02, 21.16, slate, 0.036);
-    band(-0.38, w + 0.38, 21.97, 22.33, 0.39, cornice, -0.31);
-    band(-1.13, w + 1.13, 22.33, 22.66, 1.14, lintel, -0.51);
-  });
-  entry.band(-0.45, entry.length + 0.45, 4.12, 4.45, 2.54, slate);
-  entry.band(-0.55, entry.length + 0.55, 4.45, 4.61, 2.66, lintel);
-  front.band(3.21, 12.17, top, top + 1.94, -17, roofs[1], -33.41);
-  front.band(2.89, 12.49, top + 1.94, top + 2.17, -16.78, silver, -33.63);
 }
