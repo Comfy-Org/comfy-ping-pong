@@ -830,7 +830,7 @@ export function pool(envMap = null) {
     waves.generateMipmaps = true;
     waves.needsUpdate = true;
   }
-  return phong({ color: '#183634', specular: '#b7eeff', shininess: 168, normalMap: waves, normalScale: new THREE.Vector2(0.118, 0.118), envMap, combine: THREE.MixOperation, reflectivity: 0.36 });
+  return phong({ color: FRONTAGE.lancet, specular: '#b7eeff', shininess: 168, normalMap: waves, normalScale: new THREE.Vector2(0.054, 0.054), envMap, combine: THREE.MixOperation, reflectivity: 0.36 });
 }
 
 /** Vertex colours on the blocks facing the plaza. */

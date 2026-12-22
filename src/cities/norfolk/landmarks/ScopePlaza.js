@@ -1,41 +1,44 @@
 import * as THREE from 'three';
 import { concrete, foam, granite, planting, pool, spray, ripples, hedge, globe, aluminium, ribbed, flagColors, flagCloth, aeration } from '../materials.js';
 import { exhibition } from './ExhibitionCanopy.js';
+import { garagePlanting } from './ScopeGarage.js';
 import { treeWell } from './PlazaStone.js';
 import { Parts } from './parts.js';
-import { Terrace, poolTerrace, terracePaving, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
+import { Terrace, poolTerrace, terracePaving, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Flat } from '../geometry.js';
 
 const TAU = Math.PI * 2;
-const LEVEL = 0.49;
+const LEVEL = 0.33;
 
 // Four inward fans leave an uninterrupted mirror along the perimeter.
 // Space the heads on straight runs, stopping short of each corner.
 function fountain(group, x, z, w, d) {
   const streams = new Parts(), nozzles = new Parts(), froth = new Parts();
   const jets = [], splash = [];
-  const a = w * 0.284, b = d * 0.275;
+  const a = w * 0.264, b = d * 0.244;
   for (const side of [-1, 1]) for (const alongX of [false, true]) {
     const half = (alongX ? a : b) - 0.65;
-    const count = Math.round(half * 2 / 1.02) + 1;
+    const count = Math.round(half * 2 / 1.28) + 1;
     const dx = alongX ? 0 : side, dz = alongX ? side : 0;
     for (let i = 0; i < count; i++) {
       const u = 2 * i / (count - 1) - 1;
       const cx = x + (alongX ? half * u : side * a);
       const cz = z + (alongX ? side * b : half * u);
-      const crown = 1 - u * u;
-      const height = 0.82 + (alongX ? 1.14 : 1.64) * crown;
-      const range = -0.56 - 1.08 * crown;
+      // Graduate each bank towards a high central plume. Leave low
+      // shoulders at the corners so the reflected colonnade reads through.
+      const crown = (1 - u * u) ** 3;
+      const height = 0.51 + (alongX ? 1.32 : 1.86) * crown;
+      const range = -0.36 - 0.83 * crown;
       jets.push({ cx, cz, dx, dz, height, range, duration: Math.sqrt(8 * height / 9.81) });
-      nozzles.add(new THREE.CylinderGeometry(0.055, 0.085, 0.18, 6), cx, LEVEL + 0.07, cz);
-      const start = new THREE.Vector3(cx, LEVEL + 0.16, cz);
+      nozzles.add(new THREE.CylinderGeometry(0.042, 0.067, 0.14, 6), cx, LEVEL + 0.07, cz);
+      const start = new THREE.Vector3(cx, LEVEL + 0.13, cz);
       const end = new THREE.Vector3(cx + dx * range, LEVEL, cz + dz * range);
       const control = start.clone().lerp(end, 0.5).setY(LEVEL + 2 * height);
       const curve = new THREE.QuadraticBezierCurve3(start, control, end);
-      streams.add(new THREE.TubeGeometry(curve, 12, 0.04, 5));
+      streams.add(new THREE.TubeGeometry(curve, 12, 0.018, 5));
       splash.push([end.x, end.z, 0.52]);
-      froth.add(new THREE.PlaneGeometry(2.7, 2).rotateX(-Math.PI / 2), end.x, LEVEL + 0.011, end.z, alongX ? 0 : Math.PI / 2);
+      froth.add(new THREE.PlaneGeometry(1.9, 1.45).rotateX(-Math.PI / 2), end.x, LEVEL + 0.011, end.z, alongX ? 0 : Math.PI / 2);
       streams.add(new THREE.SphereGeometry(0.2, 7, 4).scale(1, 0.41, 1), end.x, LEVEL, end.z);
     }
   }
@@ -45,7 +48,7 @@ function fountain(group, x, z, w, d) {
   const churn = froth.mesh(aeration(), 'White water');
   churn.castShadow = false;
   group.add(churn);
-  const count = 64 * jets.length;
+  const count = 88 * jets.length;
   const geom = new THREE.BufferGeometry();
   const pos = new THREE.BufferAttribute(new Float32Array(3 * count), 3).setUsage(THREE.DynamicDrawUsage);
   geom.setAttribute('position', pos);
@@ -70,8 +73,8 @@ function fountain(group, x, z, w, d) {
       const j = jets[i % jets.length], seed = seeds[i];
       const t = (time / j.duration + seed.phase) % 1;
       const r = t * j.range;
-      const drift = t * (0.54 + 0.13 * j.height);
-      pos.setXYZ(i, j.cx + j.dx * r + drift * seed.dx, LEVEL + (0.16 + 4 * j.height * seed.rise * t) * (1 - t), j.cz + j.dz * r + drift * seed.dz);
+      const drift = t * (0.31 + 0.22 * j.height);
+      pos.setXYZ(i, j.cx + j.dx * r + drift * seed.dx, LEVEL + (0.13 + 4 * j.height * seed.rise * t) * (1 - t), j.cz + j.dz * r + drift * seed.dz);
     }
     pos.needsUpdate = true;
     for (let i = 0; i < rings.count; i++) {
@@ -143,6 +146,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   const stone = new Parts(), dark = new Parts(), green = new Parts();
   const bands = new Flat();
   const shrubs = new Parts();
+  garagePlanting(shrubs, green);
   const colliders = [], trees = [];
   const barrier = (x, z, w, d, name) => colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, name });
   const terrace = new Terrace();
@@ -179,7 +183,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   barrier(x, z, w - 0.3, d - 0.3, 'pool');
   const groundAt = (px, pz) => {
     const outside = Math.max(Math.abs(px - x) - w / 2, Math.abs(pz - z) - d / 2);
-    return outside <= 0.29 ? 0.26 : outside <= 0.75 ? 0.13 : 0;
+    return outside <= POOL_APRON ? POOL_STEP : 0;
   };
   const surface = new THREE.Mesh(new THREE.PlaneGeometry(w - 1.4, d - 1.4), pool());
   surface.name = 'Reflecting pool';

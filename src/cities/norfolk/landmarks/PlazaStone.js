@@ -115,7 +115,7 @@ export function parapet(parts, point, first, length, turn, base) {
 // The long sides run through the corners. Stop the two short returns
 // just inside them, leaving the granite bed visible between stones.
 export function poolCoping(batch, x, z, w, d, pitch) {
-  const depth = 0.62;
+  const depth = 0.72;
   for (const end of [false, true]) {
     const length = end ? d - 2 * depth : w;
     const offset = ((end ? w : d) - depth) / 2;
@@ -124,8 +124,8 @@ export function poolCoping(batch, x, z, w, d, pitch) {
       const u = (i + 0.5) * span - length / 2;
       for (const v of [-offset, offset]) {
         cast(batch, x + (end ? v : u), 0, z + (end ? u : v), end ? Math.PI / 2 : 0, [
-          [0.281, span - 0.034, depth - 0.044], [0.306, span - 0.016, depth],
-          [0.684, span - 0.016, depth], [0.708, span - 0.054, depth - 0.048],
+          [0.127, span - 0.034, depth - 0.044], [0.152, span - 0.016, depth],
+          [0.414, span - 0.016, depth], [0.438, span - 0.054, depth - 0.048],
         ]);
       }
     }

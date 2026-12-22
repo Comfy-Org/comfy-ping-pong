@@ -5,6 +5,7 @@ import { concrete, coping, granite, ribbed, bronze, landingBrick, landingStone, 
 import { cheekStones, parapet } from './PlazaStone.js';
 import { grandStair, stoneLanding, charlotteStair } from './PlazaSteps.js';
 import { exhibition } from './ExhibitionCanopy.js';
+import { garageDrop, garagePortal } from './ScopeGarage.js';
 import { Parts } from './parts.js';
 
 // The fixed cameras, arena and start are relative to the plaza (y = 0).
@@ -217,12 +218,19 @@ export function buildPodium(plaza, paths, hall, shadows) {
       return gap;
     };
     const [x, z] = point(len / 2, -0.1);
-    shadows.pad(x, STREET, z, len, 0.23, turn, 2.4, 0.57);
-    walls.box(len + 0.06, -STREET - 0.01, 0.23, x, STREET, z, turn);
+    const garage = a === plaza.ring[17];
+    if (!garage) {
+      shadows.pad(x, STREET, z, len, 0.23, turn, 2.4, 0.57);
+      walls.box(len + 0.06, -STREET - 0.01, 0.23, x, STREET, z, turn);
+    }
     const left = opening(a), right = len - opening(b);
     if (right <= left) continue;
     const edge = [point(left, -0.24), point(right, -0.24), point(right, 0.24), point(left, 0.24)];
     colliders.push(...strips(edge, { step: 0.8 }));
+    if (garage) {
+      garagePortal(parts, turn, STREET);
+      continue;
+    }
     // The glazed hall entrance replaces this stretch of railing.
     if (a === north.top && b === south.top) continue;
     // The flights meet the rim obliquely. End each course inside the
@@ -248,7 +256,7 @@ export function buildPodium(plaza, paths, hall, shadows) {
       if (t < -0.25 || t > f.end || Math.abs(dx * f.v - dz * f.u) > f.width / 2) continue;
       return f.steps.find((s) => t <= s.end).y;
     }
-    return STREET;
+    return STREET - garageDrop(x, z);
   }
   return { group, colliders, groundAt, flights };
 }

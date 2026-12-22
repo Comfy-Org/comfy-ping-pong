@@ -38,21 +38,18 @@ function course(batch, x, z, w, d, cut, profile) {
   batch.add(folded, x, 0, z);
 }
 
-// Keep the two original 13 cm rises. The small recess under each nose
-// and the shadow at the back of the tread separate them in low sun.
+// One wide, low landing all around the mirror. The recessed granite
+// bed carries the coping without a second flight projecting into the walk.
+export const POOL_STEP = 0.075, POOL_APRON = 0.75;
 export function poolTerrace(x, z, w, d, stone, dark, shadows) {
-  for (const [extra, y, run] of [[1.5, 0, 0.46], [0.58, 0.13, 0.54]]) {
-    const top = y + 0.13;
-    shadows.pad(x, y, z, w + extra, d + extra, 0, y ? 0.42 : 0.83);
-    course(stone, x, z, w + extra, d + extra, 0, [
-      [0.035, y], [0.035, top - 0.065], [0, top - 0.055],
-      [0, top - 0.015], [0.015, top], [run + 0.04, top],
-    ]);
-  }
-  shadows.pad(x, 0.26, z, w - 0.5, d - 0.5, 0, 0.47);
-  // Deep stone blocks sit on a recessed bed. Keep the water-side
-  // liner behind the faces so the joints stay dark down to the tread.
-  dark.box(w - 0.42, 0.18, d - 0.42, x, 0.26, z);
+  const width = w + 2 * POOL_APRON, depth = d + 2 * POOL_APRON;
+  shadows.pad(x, 0, z, width, depth, 0, 0.48);
+  course(stone, x, z, width, depth, 0, [
+    [0.024, 0], [0.024, 0.028], [0, 0.04], [0, 0.06],
+    [0.015, POOL_STEP], [POOL_APRON + 0.25, POOL_STEP],
+  ]);
+  shadows.pad(x, POOL_STEP, z, w - 0.46, d - 0.46, 0, 0.45);
+  dark.box(w - 0.42, 0.18, d - 0.42, x, POOL_STEP, z);
   poolCoping(stone, x, z, w - 0.3, d - 0.3, SLAB);
 }
 

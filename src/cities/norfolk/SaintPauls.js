@@ -1,4 +1,5 @@
 import { STREET } from './landmarks/Podium.js';
+import { garageBays, garageMouth } from './landmarks/ScopeGarage.js';
 import { exhibition } from './landmarks/ExhibitionCanopy.js';
 import { curb } from './PlazaApproach.js';
 import { FRONTAGE } from './materials.js';
@@ -208,10 +209,11 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
       return [ax * u * u + 2 * bx * t * u + dx * t * t, az * u * u + 2 * bz * t * u + dz * t * t];
     });
   }
+  const [northJamb, southJamb] = garageMouth;
+  garageBays(mass, STREET);
+  const southLip = [apron[0], ...bend([79, 26.9], [74, 26.9], [70.8, southJamb[1]]), southJamb];
   const west = [
-    apron[0],
-    ...bend([72.7, 26.9], [67.7, 26.9], [67.7, 21.9]),
-    ...bend([67.7, 20.5], [67.7, 15.55], [72.4, 13.7]),
+    northJamb, ...bend([61, northJamb[1]], [65.1, northJamb[1]], [72.4, 13.7]),
     ...bend([101.5, 2.32], [106.4, 0.4], [109.4, 3.5]),
     ...bend([111.3, 5.45], [113.7, 7.9], [117.4, 7.57]),
     [cx - 1, cz - throat],
@@ -221,7 +223,9 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
     ...bend([104.8, 26.9], [108.6, 26.9], [110.6, 22.5]),
     ...bend([112.6, 18.1], [114.7, 13.5], [cx, cz + throat]),
   ];
-  asphalt.shape([...west, [tx, tz - throat], [tx, tz + throat], ...east.slice().reverse()]);
+  asphalt.shape([...southLip, ...west, [tx, tz - throat], [tx, tz + throat], ...east.slice().reverse()]);
+  lawn([[55.5, 16.17], [101.6, -2.9], [102, 1.55], [72.1, 13], [62, 15.9]]);
+  curb(...southLip);
   curb(...west);
   curb(...east);
   // Flat splays at the mouth leave the paved footway uninterrupted.

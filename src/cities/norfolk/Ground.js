@@ -45,6 +45,7 @@ import { addGranbyRow } from './landmarks/GranbyRow.js';
 import { Granby } from './landmarks/Granby.js';
 import { buildScopeArena } from './landmarks/ScopeArena.js';
 import { buildChryslerHall } from './landmarks/ChryslerHall.js';
+import { garageRamp, garageLines } from './landmarks/ScopeGarage.js';
 import { buildPodium, STREET } from './landmarks/Podium.js';
 import { buildScopePlaza } from './landmarks/ScopePlaza.js';
 import { parkInLots } from './props/Parking.js';
@@ -357,6 +358,8 @@ export class Ground {
     this._lay(slabs, surface.avenuePaving(), 'Brambleton and Saint Pauls paving');
     this.group.add(buildSidewalkDetails(brambleton, crossings, shadows, saintPauls.runs));
     this._lay(avenues.bars, surface.paint(), 'crossings');
+    this._lay(garageRamp(), surface.asphalt(), 'Scope garage ramp').geometry.computeVertexNormals();
+    this._lay(garageLines(), surface.yellow(), 'Scope garage divider');
     const signals = buildSignals(shadows);
     signals.group.position.y = STREET;
     this.group.add(signals.group);
