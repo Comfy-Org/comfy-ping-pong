@@ -9,7 +9,7 @@ import { beam, parkBench, turned } from './WaterfrontFixtures.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { broadwayStorefront, broadwayEnds, broadwayRoof } from './BroadwayStorefront.js';
-import { buildBroadwayCorner } from './BroadwayCorner.js';
+import { arcadePaving, buildBroadwayCorner } from './BroadwayCorner.js';
 import { makeCar } from './Cars.js';
 
 const footprint=[[-356.64,3.35],[-356.64,16.33],[-347.3,16.32],[-347.3,24.54],
@@ -449,8 +449,13 @@ function sidewalk(batch,ground,wall,solid,concrete){
 
 // Keep landscaping and pavement on the same slope behind the crossing.
 function approachGrade(u,v){
-  if(u>-312)return .045+(-v-49)*1.175/7;
-  if(v>=-78)return .045+(-v-49)*1.255/29;
+  if(v>=-78){
+    // Fan the pavement around the chamfer. The rear edge climbs from
+    // the Broadway slope to the higher campus grade over the last bay.
+    const depth=-49-v;
+    const fan=Math.min(depth,Math.max(0,u+312)*7/17);
+    return .045+(depth-fan)*1.255/29+fan*1.175/7;
+  }
   return 1.30+(-v-78)*.13/38.8;
 }
 
@@ -572,13 +577,27 @@ function westFrontage(batch,wall,solid,concrete,roads){
   };
   const low=s=>s[1], high=s=>s[3];
   const outer=()=>-389, inner=()=>-312;
+  // Estimated shallow crown through the bend. Return to the existing
+  // flat sections at the crossing and at Davis. Paint follows the same
+  // two carriageway planes, including through the grade breaks.
+  const center=s=>s[2];
+  const roadPoint=(s,u,offset=0)=>{
+    const crown=.095*Math.min(1,(-49-s[0])/10,(s[0]+116.8)/18);
+    const edge=u<center(s)?low(s):high(s);
+    return point(s,u,-.13+crown*(edge-u)/(edge-center(s))+offset);
+  };
   for (let i=1; i<sections.length; i++) {
     const a=sections[i-1], b=sections[i];
     const band=(mat,left,right,lo=0,hi=lo)=>{
       batch.quad(mat,point(a,left(a),lo),point(b,left(b),lo),
         point(b,right(b),hi),point(a,right(a),hi));
     };
-    band(roads,low,high,-.13);
+    const pavement=(mat,left,right,lift=0)=>{
+      batch.quad(mat,roadPoint(a,left(a),lift),roadPoint(b,left(b),lift),
+        roadPoint(b,right(b),lift),roadPoint(a,right(a),lift));
+    };
+    pavement(roads,low,center);
+    pavement(roads,center,high);
     band(concrete,high,inner);
     band(concrete,s=>low(s)-3.1,low);
     const lotEdge=([v])=>{
@@ -588,13 +607,18 @@ function westFrontage(batch,wall,solid,concrete,roads){
     };
     batch.quad(roads,lotEdge(a),lotEdge(b),point(b,low(b)-3.1,0),point(a,low(a)-3.1,0));
     for (const [edge,dir] of [[low,1],[high,-1]]) {
-      band(border,edge,edge,-.13,.006);
-      band(border,edge,s=>edge(s)-dir*.22,.006);
-      band(border,edge,s=>edge(s)+dir*.42,-.124);
-      band(line,s=>edge(s)+dir*2.4,s=>edge(s)+dir*2.51,-.117);
+      // Continue the rolled crossing curb into the bend, with a separate
+      // concrete gutter and a continuous reveal at the asphalt joint.
+      const inset=d=>s=>edge(s)+dir*d;
+      band(border,inset(-.19),edge,.007);
+      band(border,edge,inset(.055),.007,-.027);
+      band(border,inset(.055),inset(.09),-.027,-.119);
+      const gutter=s=>edge(s)+dir*(s===sections[0] ? .42 : .54);
+      pavement(concrete,inset(.09),gutter,.011);
+      pavement(line,inset(2.4),inset(2.52),.013);
     }
     for(const offset of [-.135,.135])
-      band(yellow,s=>s[2]+offset-.055,s=>s[2]+offset+.055,-.117);
+      pavement(yellow,s=>s[2]+offset-.055,s=>s[2]+offset+.055,.013);
     // Return the campus shoulder to the backdrop at Davis.
     const bottom=s=>at(inner(),s[0],-.2);
     batch.quad(border,bottom(a),bottom(b),point(b,inner(),0),point(a,inner(),0));
@@ -609,10 +633,11 @@ function westFrontage(batch,wall,solid,concrete,roads){
   // Turn the perspective lines through the Davis junction instead of
   // ending the road at the terrain seam. Scenery only, behind westWalk.
   broadwayBackdrop(batch,at,roads,concrete,border,yellow,line);
-  // Close the short grade change behind the chamfer.
-  fill(concrete,rect(-312,-235,-56,-49),(x,z)=>approachGrade(-311,pierCoordinates(x,z)[1]));
-  const [x,z]=xy([-312,-56]);
-  batch.triangle(border,point(sections[0],-312,0),[x,approachGrade(-312,-56),z],[x,approachGrade(-311,-56),z]);
+  // Split on the grade break used by approachGrade, from the level
+  // walk at the chamfer to the high rear edge of the next terrace.
+  fill(concrete,[[-312,-49],[-312,-56],[-295,-56]],rise);
+  fill(concrete,[[-312,-49],[-295,-56],[-295,-49]],rise);
+  fill(concrete,rect(-295,-235,-56,-49),rise);
   // Roll the Broadway returns down into the diagonal crossing. Keep
   // both throats at full width and taper the pan outside each ramp.
   for(const [u,dir,center,end] of [[-357.25,1,5.92,8.25],[-337,-1,3.11,6.30]]){
@@ -622,7 +647,7 @@ function westFrontage(batch,wall,solid,concrete,roads){
         const t=Math.min(1,(ramp>0?b-s:s-a)/.65);
         return w.point(s,-.085+t*(y+.085),dir*d*t);
       };
-      const section=[[-.19,.052],[0,.052],[.055,.018],[.09,-.059],[.42,-.08]];
+      const section=[[-.19,.052],[0,.052],[.055,.018],[.09,-.074],[.42,-.074]];
       const joint=ramp>0?b-.65:a+.65;
       for(let j=1;j<section.length;j++){
         const face=(s,k)=>point(s,...section[k]);
@@ -946,8 +971,9 @@ function crossing(batch,ground,wall,solid,concrete,roads){
 
 export function buildBroadwayWaterfront(batch,ground,wall,solid,parent,concrete,roads,buildings,project,instanceFixture){
   promenade(batch,ground,wall,solid,parent,concrete,instanceFixture);
-  crossing(batch,ground,wall,solid,concrete,roads);
-  westFrontage(batch,wall,solid,concrete,roads);
+  const paving=arcadePaving(concrete);
+  crossing(batch,ground,wall,solid,paving,roads);
+  westFrontage(batch,wall,solid,paving,roads);
   buildBroadwayCorner(batch,wall,solid,parent,footprint.map(xy),approachGrade);
   facade(batch,wall,solid,parent,buildings,project);
 }
