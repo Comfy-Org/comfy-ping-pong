@@ -169,6 +169,11 @@ export function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
   }
 }
 
+const bend = (a, b, c) => Array.from({ length: 9 }, (_, i) => {
+  const t = i / 8, u = 1 - t;
+  return a.map((v, j) => v * u * u + 2 * b[j] * t * u + c[j] * t * t);
+});
+
 // At the terminal the short drive from Brambleton turns back towards
 // Granby. Round the centreline and both gutters together. Stop the raised
 // edges short of the sidewalk nodes at either end of the turn.
@@ -182,14 +187,14 @@ export function terminalCourt(roads, { walks, brick, yellow }, kerbs, asphalt, m
   // Sample the quadratic once. Its derivative gives the normal for
   // both edges, keeping the drive a constant width around the turn.
   const a = inward.point(inward.length - 7), b = outward.point(7);
-  const bend = Array.from({ length: 13 }, (_, i) => {
+  const cornerSections = Array.from({ length: 13 }, (_, i) => {
     const t = i / 12;
     const left = a.map((x, j) => x + (corner[j] - x) * t);
     const right = b.map((x, j) => corner[j] + (x - corner[j]) * t);
     const tangent = edgeFrame(left, right);
     return d => tangent.point(t * tangent.length, d);
   });
-  const edge = (d, gap) => [inward.point(gap, d), ...bend.map(at => at(d)), outward.point(outward.length - gap, d)];
+  const edge = (d, gap) => [inward.point(gap, d), ...cornerSections.map(at => at(d)), outward.point(outward.length - gap, d)];
   const half = width / 2;
   asphalt.ribbon([mouth, walk], width, false);
   asphalt.disc(...walk, half);
@@ -210,21 +215,49 @@ export function terminalCourt(roads, { walks, brick, yellow }, kerbs, asphalt, m
   const [, start, turn, east] = drive.pts;
   const lane = edgeFrame(start, turn), p = lane.point;
   const lip = drive.width / 2;
-  const platform = [p(16, -6.8), p(lane.length - 10, -5.6)];
-  asphalt.shape([p(5, -lip), ...platform, p(lane.length, -lip), turn, start]);
-  curb(platform, kerbs, mass);
-  walks.shape([...platform, p(lane.length - 10, -11), p(16, -12)]);
+  // The platform meets the two end walls with rounded returns. Keep
+  // the stone lip on the straight boarding edge and the ends flush.
+  const turnIn = (t, d, sign) => Array.from({ length: 9 }, (_, i) => {
+    const a = Math.PI * i / 16;
+    return p(t + sign * 2.26 * Math.sin(a), d - 2.26 * (1 - Math.cos(a)));
+  });
+  const platform = [...turnIn(27.12, -6.37, -1).reverse(), ...turnIn(74.86, -5.23, 1)];
+  const apron = [p(24.86, -11.73), ...platform, p(77.12, -9.97)];
+  walks.shape(apron);
+  curb(platform.slice(2, -2), kerbs, mass);
+  // Concrete flares out across the stands. Keep a continuous asphalt
+  // lane through the middle and align the bay paint with the gates.
+  kerbs.shape([p(10, -lip), p(22.2, -9.51), ...platform, p(81.2, -lip)]);
   for (let i = 0; i < 7; i++) {
-    const t = 18 + i * 7.55;
-    yellow.ribbon([p(t, -6.48 + i * 0.15), p(t - 2.85, -1.2)], 0.12, false);
+    const t = 28.6 + i * 7.47;
+    yellow.ribbon([p(t, -6.06 + i * 0.18), p(t - 2.85, -1.2)], 0.12, false);
   }
-  curb([p(8, lip + 0.16), p(lane.length - 4, lip + 0.16)], kerbs, mass);
+  const outer = [...bend(p(6, lip), p(9, lip), p(12, 4.1)),
+    ...bend(p(13, 4.7), p(15, 5.85), p(19, 5.87)),
+    ...bend(p(66, 6.11), p(70, 6.14), p(74, 4.65)),
+    ...bend(p(77, 3.51), p(80, lip), p(82, lip))];
+  asphalt.shape([...outer, p(82, 0), p(6, 0)]);
+  curb(outer, kerbs, mass);
+  // Round the asphalt into Monticello without raising a curb across
+  // its north-south sidewalk.
+  const exit = edgeFrame(turn, east).point;
+  const throat = bend(p(82, lip), p(lane.length, lip), exit(5, lip));
+  asphalt.shape([...throat, exit(5, -lip), p(82, -lip)]);
+  kerbs.ribbon(throat, 0.62, false);
   const entry = edgeFrame(east, turn).point;
   walks.shape([entry(-2.8, -4.3), entry(-2.8, 4.3), entry(3.2, lip), entry(3.2, -lip)]);
   curb([[-112.18, -152.9], [-112.66, -127.55]], kerbs, mass);
   brick.shape([[-112.05, -153], [-112.91, -121], [-119, -120], [-119, -153]]);
   walks.shape([[-114.32, -146.5], [-114.8, -136.7], [-118.8, -136.7], [-118.6, -146.5]]);
-  walks.shape([[-135, -114.4], [-145.8, -111.4], [-146.6, -115.7], [-135.6, -118.7]]);
+  // Run the full Brambleton landing under the curved marquee. Leave
+  // the diagonal crossing and the driveway at the west end level.
+  const avenue = roads.find(r => r.id === 1070277178);
+  const frontage = edgeFrame(avenue.pts[1], avenue.pts[2]);
+  const street = frontage.point, gutter = avenue.width / 2 + 0.16;
+  brick.shape([street(0, -gutter), street(63, -gutter), street(63, -11), street(0, -11)]);
+  walks.shape([[-116.5, -126.4], [-116.6, -121.6], [-139.5, -113.9], [-146.1, -112.1],
+    [-147.45, -116.48], [-124.84, -122.6], [-120.6, -126.4]]);
+  curb([street(5.28, -gutter), street(61.64, -gutter)], kerbs, mass);
 }
 
 export const hotelLoop = 407837850;
@@ -402,10 +435,6 @@ export function poseyCourt(roads, { walks, brick, grass }, kerbs, asphalt, mass)
 function churchCourt(roads, { grass, walks, brick }, kerbs, asphalt, mass) {
   const west = roads.find(r => r.id === 400696233);
   const east = roads.find(r => r.id === 400696232);
-  const bend = (a, b, c) => Array.from({ length: 9 }, (_, i) => {
-    const t = i / 8, u = 1 - t;
-    return a.map((v, j) => v * u * u + 2 * b[j] * t * u + c[j] * t * t);
-  });
   const drive = road => edgeFrame(road.pts[1], road.pts[3]).point;
   const left = drive(west), right = drive(east);
   const island = [];
