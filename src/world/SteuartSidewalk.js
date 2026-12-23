@@ -91,7 +91,19 @@ function steuartRoad(batch,ground,wall,solid,curb,asphalt,concrete){
   };
   const joints=solid('#696965'),lip=solid('#aaa799'),paint=solid('#d4d1c5');
   const grade=-.088;
-  const section=[[0,12.32],[55,12.04],[87,11.90],[92,11.18],[100,11.18],[105,11.84],[132,11.7],[L,10.16]];
+  const section=[[0,12.32],[55,12.04],[87,11.90],[92,11.18],[100,11.18],[105,11.84],[132,11.7]];
+  // Ease the narrowing road into Howard at the end of the Bayside
+  // block. Hold both end widths and the straight Steuart building line.
+  for(let i=1;i<=8;i++){
+    const t=i/8;
+    section.push([132+(L-132)*t,11.70-1.54*t*t*(3-2*t)]);
+  }
+  const channel=solid('#888881');
+  function farEdge(u,width){
+    const at=(inset,y)=>curb.point(u,y,width-inset);
+    return [at(-.16,.004),at(-.026,.004),at(0,-.019),at(0,grade+.012),
+      at(.33,grade+.004),at(.37,grade+.004),at(.37,grade)];
+  }
   for(let i=1;i<section.length;i++){
     const [a,wa]=section[i-1],[b,wb]=section[i];
     const start=point(a,wa),end=point(b,wb);
@@ -101,9 +113,16 @@ function steuartRoad(batch,ground,wall,solid,curb,asphalt,concrete){
     if(start[1]<-78 && end[1]<-78){
       ground.floor(concrete,[start,end,far(end),far(start)],0);
     }
-    const edge=wall(start,end);
-    edge.box(lip,0,edge.length,grade,.004,0,.16);
-    batch.strip(joints,[start,end],.042,grade+.005);
+    if(a>=132){
+      // Shared vertices keep the gutter closed through the bend.
+      const near=farEdge(a,wa),farSide=farEdge(b,wb);
+      [lip,lip,lip,channel,joints,joints].forEach((mat,j)=>
+        ground.quad(mat,near[j],farSide[j],farSide[j+1],near[j+1]));
+    }else{
+      const edge=wall(start,end);
+      edge.box(lip,0,edge.length,grade,.004,0,.16);
+      batch.strip(joints,[start,end],.042,grade+.005);
+    }
   }
   // A poured gutter and a narrow asphalt seam run along the low curb.
   const gutter=solid('#898882');
@@ -143,7 +162,12 @@ function steuartRoad(batch,ground,wall,solid,curb,asphalt,concrete){
   }
   const centre=solid('#caa951');
   for(const offset of [-.1,.1]){
-    batch.strip(centre,[[4,7.48],[112,7.18],[135,7.08],[L-5,6.12]].map(([u,d])=>point(u,d+offset)),.095,grade+.008);
+    const stripe=[[4,7.48],[112,7.18],[132,7.08]];
+    for(let i=1;i<=8;i++){
+      const t=i/8;
+      stripe.push([132+(L-5-132)*t,7.08-.96*t*t*(3-2*t)]);
+    }
+    batch.strip(centre,stripe.map(([u,d])=>point(u,d+offset)),.095,grade+.008);
   }
 }
 

@@ -1,3 +1,4 @@
+import { buildBaysidePlaza } from './BaysidePlaza.js';
 import { buildEmbarcaderoRailing } from './EmbarcaderoRailing.js';
 import {warningPanel} from './CurbWarnings.js';
 import { rinconPodium } from './RinconPodium.js';
@@ -409,7 +410,13 @@ export class HowardFrontage {
       batch.finish(this.parent, 'One Steuart Lane');
     }
     const offices = byId.get(EMBARCADERO_188);
-    if (offices) this.embarcaderoOffices(footprint(offices), offices.h);
+    if (offices) {
+      const neighbors = [RINCON_OUTLINE, ...TOWERS, STEUART].filter(id => byId.has(id)).map(id => {
+        const b = byId.get(id);
+        return reflectionBox(footprint(b), id === RINCON_OUTLINE ? PODIUM : b.h);
+      });
+      this.embarcaderoOffices(footprint(offices), offices.h, neighbors);
+    }
     const batchRow = new SurfaceBatch();
     buildSteuartRow(batchRow, this.parent, byId, footprint, walls,
       (a,b)=>new Wall(batchRow,a,b), solid, this);
@@ -519,51 +526,9 @@ export class HowardFrontage {
     batch.finish(this.parent, 'Rincon residential tower');
   }
 
-  embarcaderoOffices(ring, height) {
+  embarcaderoOffices(ring, height, neighbors) {
     const batch = new SurfaceBatch();
-    // Bayside Plaza: deep storefront piers, punched mezzanine windows and a
-    // band of stone roundels below the stepped ribbons of the upper floors.
-    const stone = solid('#cbb5a7'), edge = solid('#e0cfc0'), relief = solid('#ac9589');
-    const roundel = (wall, u, y, radius) => {
-      for (let k = 0; k < 12; k++) {
-        const angle = k * Math.PI / 6, next = angle + Math.PI / 6;
-        const rim = (a, r, d) => wall.point(u + r * Math.cos(a), y + r * Math.sin(a), d);
-        batch.quad(k < 6 ? edge : relief, rim(angle, radius, 0.17), rim(next, radius, 0.17),
-          rim(next, radius * 0.72, 0.25), rim(angle, radius * 0.72, 0.25));
-        batch.triangle(stone, rim(angle, radius * 0.72, 0.25), rim(next, radius * 0.72, 0.25), wall.point(u, y, 0.29));
-      }
-    };
-    const base = height * 0.28;
-    for (const w of walls(batch, ring)) {
-      const bays = Math.max(1, Math.round(w.length / 4.4)), span = w.length / bays;
-      w.panel(this.blueGlass, 0, w.length, 0, base, -0.46);
-      w.box(stone, 0, w.length, base * 0.57, base * 0.74, -0.50, 0.16);
-      w.box(stone, 0, w.length, base * 0.94, base, -0.50, 0.16);
-      for (let i = 0; i < bays; i++) {
-        const u = i * span, mid = u + span / 2, pier = Math.min(span * 0.22, 0.84);
-        w.box(stone, u, u + pier, 0, base, -0.52, 0.15);
-        w.panel(this.frame, mid, mid + 0.06, 0.1, base * 0.57, -0.43);
-        w.panel(this.frame, u + pier, u + span, 2.36, 2.43, -0.43);
-        if (span > 1.2) roundel(w, mid, base * 0.655, Math.min(0.32, span * 0.2));
-      }
-    }
-    for (let level = 0; level < 5; level++) {
-      const outline = inset(ring, 1 - level * 0.044);
-      const pitch = (height - base) / 5, y = base + level * pitch, top = y + pitch;
-      for (const w of walls(batch, outline)) {
-        const L = w.length, bays = Math.max(1, Math.round(L / 1.6));
-        w.panel(this.blueGlass, 0, L, y, top, -0.09);
-        w.box(stone, 0, L, top - pitch * 0.48, top, -0.14, 0.16);
-        w.panel(relief, 0, L, top - 0.22, top - 0.18, 0.17);
-        for (let i = 0; i < bays; i++) {
-          const u = i * L / bays;
-          w.panel(this.frame, u, u + Math.min(0.05, L / bays), y, top - pitch * 0.48, -0.07);
-          if (level === 4 && i % 2 === 0 && L / bays > 0.8)
-            roundel(w, u + L / bays / 2, top - pitch * 0.24, 0.30);
-        }
-      }
-      batch.floor(stone, outline, top);
-    }
+    buildBaysidePlaza(batch, this.parent, ring, height, walls, solid, neighbors);
     batch.finish(this.parent, '188 The Embarcadero');
   }
 
