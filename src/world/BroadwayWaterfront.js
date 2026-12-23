@@ -104,7 +104,7 @@ function facade(batch,wall,solid,parent,buildings,project){
   const glass=new CurtainWallGlazing(boxes,{steelSash:true,waterLevel:-2.2});
   function pane(w,a,b,lo,hi,panes,depth=.012,filter=[.46,.48,.54]){
     w.panel(sash,a,b,lo,hi,depth);
-    glass.addPanel(w,[a+.065,b-.065],[lo+.065,hi-.065],{columns:[0,panes],rows:[0,1],
+    glass.addPanel(w,[a+.065,b-.065],[lo+.065,hi-.065],{columns:[Math.floor(a),Math.floor(a)+panes],rows:[0,1],
       depth:depth+.035,filter});
     for(let j=1;j<panes;j++){
       const x=a+(b-a)*j/panes;w.box(sash,x-.028,x+.028,lo,hi,depth+.025,depth+.106);
@@ -138,75 +138,108 @@ function facade(batch,wall,solid,parent,buildings,project){
   const bay=wall(edge(16.35,-13),edge(-16.35,-13));
   broadwayEnds(south,north,solid,pane,{iron,sash,stone});
 
-  // Three pairs of projecting picture windows, with a stepped line of
-  // transoms below the dark standing-seam hood. Heights estimated from
-  // the bay elevation in the Legacy Business photographs.
-  const sky=[1.48,1.77,2.12];
-  // Stop the bay-facing skin inside both returns so only the end
-  // plaster reaches the corner plane.
-  bay.box(plaster,.04,bay.length-.04,8.55,9.33,-.55,0);
-  bay.box(plaster,.04,bay.length-.04,4.76,6.23,-.55,0);
-  bay.box(plaster,.04,bay.length-.04,.05,.58,-.55,0);
-  const span=bay.length/3;
+  // The Pier 7 view in the Legacy Business application shows three
+  // separated pairs of picture windows. Keep the upper piers visible
+  // between the projecting steel frames and return the glass at the hip.
+  const length=bay.length,span=length/3;
+  const sky=[1.78,2.12,2.46];
+  const shade=solid('#535564'),seam=solid('#343d4b',.56);
+  const metal=solid('#253041',.52);
+  metal.emissive.set('#253451');
+  metal.emissiveIntensity=.36;
+  bay.box(plaster,.04,length-.04,8.55,9.33,-.55,0);
+  bay.box(plaster,.04,length-.04,4.76,6.23,-.55,0);
+  bay.box(plaster,.04,length-.04,.05,.58,-.55,0);
   for(let i=0;i<=3;i++){
     const x=span*i;
-    bay.box(stone,Math.max(.018,x-.55),Math.min(bay.length-.018,x+.55),.05,9.32,-.53,.06);
+    bay.box(stone,Math.max(.018,x-.55),Math.min(length-.018,x+.55),.05,9.32,-.53,.06);
     if(i===3)break;
     const a=x+.55,b=x+span-.55,mid=(a+b)/2;
-    for(const [l,r] of [[a,mid-.17],[mid+.17,b]]){
-      // Project the glazing out over the hood with solid cheek returns.
+    bay.box(plaster,a,b,6.23,8.55,-.5,-.02);
+    for(const [l,r] of [[a+.34,mid-.29],[mid+.29,b-.34]]){
       pane(bay,l,r,6.23,8.55,2,.30,sky);
-      bay.box(sash,l-.05,r+.05,8.42,8.64,-.03,.74);
-      bay.box(sash,l,r,6.18,6.29,-.04,.47);
-      for(const j of [l,r])bay.box(iron,j-.052,j+.052,6.23,8.55,-.31,.44);
+      bay.box(sash,l-.07,r+.07,8.42,8.64,-.03,.74);
+      bay.box(stone,l-.06,r+.06,6.16,6.29,-.04,.47);
+      for(const j of [l,r])bay.box(iron,j-.066,j+.066,6.23,8.55,-.04,.44);
     }
-    bay.box(plaster,mid-.17,mid+.17,6.23,8.55,-.54,0);
     for(let j=0;j<4;j++){
       const l=a+j*(b-a)/4,r=l+(b-a)/4;
-      const base=i===0 && j<2 ? 2.34 : .58;
-      if(base>.58)bay.box(plaster,l,r,.58,base,-.54,0);
-      const transom=base>2?base:3.04;
-      pane(bay,l,r,transom,4.76,2,-.26,[.31,.34,.4]);
-      if(base<2){
-        pane(bay,l,r,base,2.15,2,-.26,[.44,.52,.61]);
-        bay.box(plaster,l,r,2.15,3.04,-.32,.01);
-      }
-      bay.box(stone,l,r,transom-.085,transom,-.26,.06);
+      if(i===0 && j<2)continue; // enclosed by the projecting corner below
+      pane(bay,l,r,3.04,4.76,2,-.26,[.36,.42,.53]);
+      pane(bay,l,r,.58,2.15,2,-.26,[.44,.52,.61]);
+      bay.box(plaster,l,r,2.15,3.04,-.32,.01);
+      bay.box(stone,l,r,2.95,3.04,-.26,.06);
       if(j>0)bay.box(plaster,l-.15,l+.15,.58,4.76,-.3,.04);
     }
   }
-  const hood=(x,top)=>top ? bay.point(x,6.24,.42) : bay.point(x,5.08,1.84);
-  const length=bay.length;
-  batch.quad(cloth,hood(0,false),hood(length,false),hood(length-1.62,true),hood(1.62,true));
-  for(const [x,inset] of [[0,1.62],[length,length-1.62]]){
-    batch.triangle(cloth,hood(x,false),hood(inset,true),bay.point(x,5.08,0));
-    batch.triangle(sash,bay.point(x,5.08,0),hood(inset,true),bay.point(inset,6.24,0));
+
+  // Lower bay and hood share a continuous eave. The corner projects
+  // farther at the south end, above the shallow covered entrance. Fit
+  // estimated depths inside the existing quay and outside the walk.
+  const corner=span/2;
+  const low=x=>bay.point(x,5.08,x<=corner?2.64:1.62);
+  const high=x=>bay.point(THREE.MathUtils.clamp(x,.89,length-.89),6.24,.42);
+  const below=x=>{const [u,,v]=low(x);return [u,4.76,v];};
+  const stations=[0,corner,corner+1.02,length];
+  for(let i=1;i<stations.length;i++){
+    const a=stations[i-1],b=stations[i];
+    batch.quad(metal,low(a),low(b),high(b),high(a));
+    batch.quad(stone,below(a),below(b),low(b),low(a));
+    batch.quad(shade,below(a),below(b),bay.point(b,4.76,0),bay.point(a,4.76,0));
+    beam(batch,seam,low(a),low(b),.085);
+    const n=Math.ceil((b-a)/.56);
+    const along=(p,q)=>t=>p.map((v,k)=>THREE.MathUtils.lerp(v,q[k],t));
+    const toe=along(low(a),low(b)),head=along(high(a),high(b));
+    for(let j=0;j<n;j++){
+      const t=j/n;
+      beam(batch,seam,toe(t),head(t),.028);
+    }
   }
-  bay.box(iron,1.62,length-1.62,5.06,6.24,-.06,.42);
-  bay.box(stone,0,length,4.74,5.08,-.04,1.84);
-  bay.box(sash,0,length,5.07,5.17,1.8,1.89);
-  for(let i=0;i<=44;i++){
-    const x=length*i/44;
-    beam(batch,iron,hood(x,false),hood(THREE.MathUtils.clamp(x,1.62,length-1.62),true),.025);
+  for(const [x,inset] of [[0,.89],[length,length-.89]]){
+    batch.quad(stone,below(x),low(x),bay.point(x,5.08,0),bay.point(x,4.76,0));
+    batch.triangle(metal,low(x),high(x),bay.point(x,5.08,0));
+    batch.triangle(seam,bay.point(x,5.08,0),high(x),bay.point(inset,6.24,0));
   }
-  // Low flat-roofed return between the south wall and the tented room.
-  bay.box(plaster,.018,5.32,.055,2.34,-.12,1.34);
-  pane(bay,.37,4.94,.24,2.06,3,1.36);
-  bay.box(stone,-.22,5.54,1.98,2.34,0,1.67);
-  bay.box(iron,-.26,5.58,2.34,2.43,0,1.75);
+  bay.box(shade,.89,length-.89,5.08,6.22,-.06,.414);
+
+  // Wrap both floors around the corner. Orient the end glass toward
+  // Pier 7 so it reflects the slip independently of the bay elevation.
+  const end=wall(edge(16.35,-13),edge(16.35,-15.4));
+  const cream=solid('#d4cab7');
+  // The bay-side entry is in shadow beneath the lower projecting roof.
+  cream.emissive.set('#554635');cream.emissiveIntensity=.35;
+  // Solid jambs meet at the outside corner. Leave the cap free of
+  // overlapping cheek faces when looking up from the south walkway.
+  bay.box(stone,0,.24,.055,4.755,2.16,2.40);
+  bay.box(stone,corner-.24,corner,.055,4.755,-.04,2.40);
+  end.box(stone,0,.24,.055,4.755,-.24,0);
+  for(const [w,width,d] of [[end,end.length,0],[bay,corner,2.40]]){
+    w.box(plaster,.24,width-.24,.055,.33,d-.23,d);
+    w.box(plaster,.24,width-.24,2.16,3.02,d-.23,d);
+    pane(w,.24,width-.24,3.02,4.76,w===bay?3:1,d-.17,[.31,.40,.48]);
+    pane(w,.24,width-.24,.33,2.16,w===bay?4:2,d-.19,[.38,.42,.50]);
+    w.box(cream,.18,width-.18,2.92,3.03,d-.24,d+.045);
+  }
+  bay.box(cream,-.28,corner+.14,2.14,2.42,0,2.96);
+  bay.box(seam,-.31,corner+.17,2.42,2.49,0,3.00);
   {
     const terrace=wall(xy(footprint[4]),xy(footprint[3]));
     // The bay photograph shows a pale fabric hip above a dark covered
     // link. Recess the link under the same roof, keeping the outer line
     // on the mapped terrace and leaving the quay outside it clear.
     const width=terrace.length,depth=8.22,link=3.42;
-    const fabric=solid('#bcb7b7'),valance=solid('#242532');
+    const fabric=solid('#c0bdbe'),valance=solid('#222835');
+    // Light through the opposite screen is visible between the terrace
+    // uprights. Restrict the cross-light to this shallow pavilion.
+    const pavilion=new CurtainWallGlazing(boxes,{steelSash:true,waterLevel:-2.2});
     terrace.box(sash,.09,width-.24,.055,3.02,-depth,-.26);
     const screen=(w,start,end,count)=>{
       const pitch=(end-start)/count;
       for(let i=0;i<count;i++){
         const l=start+pitch*i,r=l+pitch;
-        pane(w,l+.06,r-.06,1.02,3.04,1,-.125,[.7,.95,1.27]);
+        w.panel(sash,l+.06,r-.06,1.02,3.04,-.125);
+        pavilion.addPanel(w,[l+.115,r-.115],[1.06,2.98],{
+          columns:[i,i+1],rows:[0,1],depth:-.09,filter:[.78,1.04,1.26]});
         pane(w,l+.06,r-.06,.17,1.02,1,-.14,[.24,.3,.38]);
       }
       w.box(iron,start,end,.95,1.06,-.18,.035);
@@ -221,17 +254,34 @@ function facade(batch,wall,solid,parent,buildings,project){
     const entry=wall(xy(footprint[5]),xy(footprint[4]));
     // Shadowed connector at the south, a tall dark portal at its end.
     entry.box(valance,0,entry.length,.08,3.21,-.1,.012);
-    pane(entry,1.81,entry.length-.38,.12,2.61,3,.025,[.49,.74,1.03]);
+    pavilion.addPanel(entry,[1.81,entry.length-.38],[.12,2.61],{
+      columns:[0,3],rows:[0,1],depth:.06,filter:[.66,.86,1.14]});
+    for(let i=1;i<3;i++){
+      const u=1.81+i*(entry.length-2.19)/3;
+      entry.box(sash,u-.052,u+.052,.12,2.61,.035,.125);
+    }
+    pavilion.addDaylightOpening(terrace,link,width,1.06,2.98,6,1,-.09);
+    pavilion.addDaylightOpening(side,0,side.length,1.06,2.98,4,1,-.09);
+    pavilion.addDaylightOpening(entry,1.81,entry.length-.38,.12,2.61,3,1,.06);
+    pavilion.finish(parent,'Broadway terrace glazing');
     terrace.box(valance,0,link,.08,3.22,-.26,-.19);
     pane(terrace,.24,link-.15,.11,2.62,2,-.18,[.22,.24,.33]);
     terrace.box(valance,-.27,width+.27,2.98,3.29,-depth-.16,.28);
     const eaves=[[-.27,-depth-.16],[width+.27,-depth-.16],[width+.27,.28],[-.27,.28]]
       .map(([x,z])=>terrace.point(x,3.29,z));
-    const tip=terrace.point(width*.48,5.54,-depth/2);
+    // The Pier 7 view shows a fabric hip with a short ridge and
+    // shallow sag between its raised seams, above the dark valance.
+    const ridge=[-.8,.8].map(x=>terrace.point(width*.48+x,5.48,-depth/2));
     eaves.forEach((p,i)=>{
       const q=eaves[(i+1)%4];
-      batch.triangle(fabric,p,q,tip);
-      beam(batch,roof,p,tip,.046);
+      const a=ridge[i===1||i===2?1:0],b=ridge[i===0||i===1?1:0];
+      const edge=(v,w)=>v.map((n,j)=>(n+w[j])/2-(j===1 ? .15 : 0));
+      const left=edge(p,a),right=edge(q,b);
+      batch.quad(fabric,p,q,right,left);
+      if(a===b)batch.triangle(fabric,left,right,a);
+      else batch.quad(fabric,left,right,b,a);
+      beam(batch,roof,p,left,.045);
+      beam(batch,roof,left,a,.045);
     });
   }
   glass.finish(parent,'Broadway restaurant glazing');
@@ -553,11 +603,26 @@ function westFrontage(batch,wall,solid,concrete,roads){
   fill(concrete,rect(-312,-235,-56,-49),(x,z)=>approachGrade(-311,pierCoordinates(x,z)[1]));
   const [x,z]=xy([-312,-56]);
   batch.triangle(border,point(sections[0],-312,0),[x,approachGrade(-312,-56),z],[x,approachGrade(-311,-56),z]);
-  for(const u of [-357.25,-337]){
+  // Roll the Broadway returns down into the diagonal crossing. Keep
+  // both throats at full width and taper the pan outside each ramp.
+  for(const [u,dir,center,end] of [[-357.25,1,5.92,8.25],[-337,-1,3.11,6.30]]){
     const w=wall(xy([u,-49]),xy([u,-41]));
-    const center=u===-337?3.11:5.92;
-    w.box(border,0,center-1.45,-.1,.056,-.085,.085);
-    w.box(border,center+1.45,u===-337?6.3:8.25,-.1,.056,-.085,.085);
+    for(const [a,b,ramp] of [[0,center-1.45,1],[center+1.45,end,-1]]){
+      const point=(s,d,y)=>{
+        const t=Math.min(1,(ramp>0?b-s:s-a)/.65);
+        return w.point(s,-.085+t*(y+.085),dir*d*t);
+      };
+      const section=[[-.19,.052],[0,.052],[.055,.018],[.09,-.059],[.42,-.08]];
+      const joint=ramp>0?b-.65:a+.65;
+      for(let j=1;j<section.length;j++){
+        const face=(s,k)=>point(s,...section[k]);
+        const mat=j===1||j===4?concrete:border;
+        const base=ramp>0?a:b;
+        batch.quad(mat,face(base,j-1),face(base,j),face(joint,j),face(joint,j-1));
+        batch.triangle(mat,face(joint,j-1),face(joint,j),point(ramp>0?b:a,0,0));
+      }
+      w.panel(border,a,b,-.09,.045,0);
+    }
   }
   for(const u of [-346.35,-346.08])
     batch.strip(yellow,[xy([u,-48.99]),xy([u,-46.6])],.11,-.074);
@@ -755,9 +820,51 @@ function broadwayTracks(batch,ground,wall,solid,concrete,warning){
   }
 }
 
+// Sun-bleached asphalt across the Broadway junction. Preserve the
+// original aggregate map and grade. The lighter running lanes and seams
+// are fitted to the Broadway street photograph, fading at both joins.
+function broadwayAsphalt(roads){
+  const canvas=document.createElement('canvas');
+  canvas.width=1024;canvas.height=512;
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(8,0,0,-8,389*8,0);
+  const shade=ctx.createLinearGradient(0,-49,0,-4);
+  shade.addColorStop(0,'#000');
+  for(const y of [-39,-35.7,-32.25,-15.45,-12,-8.55]){
+    for(const [d,color] of [[-1.7,'#363533'],[-.93,'#383736'],[0,'#41403e'],[.93,'#393837'],[1.7,'#363533']])
+      shade.addColorStop((y+d+49)/45,color);
+  }
+  shade.addColorStop(1,'#000');
+  ctx.fillStyle=shade;ctx.fillRect(-389,-56,128,56);
+  const fade=ctx.createLinearGradient(-389,0,-261,0);
+  fade.addColorStop(0,'#000');fade.addColorStop(.16,'#0000');
+  fade.addColorStop(.82,'#0000');fade.addColorStop(1,'#000');
+  ctx.fillStyle=fade;ctx.fillRect(-389,-56,128,56);
+  // Break up the continuous wheel bands with fine, deterministic grain.
+  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
+  let state=196831110;
+  for(let i=0;i<pixels.data.length;i+=4){
+    state=(Math.imul(state,1664525)+1013904223)>>>0;
+    const scale=.75+.5*state/4294967296;
+    for(let j=i;j<i+3;j++)pixels.data[j]*=scale;
+  }
+  ctx.putImageData(pixels,0,0);
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  const [x,z]=xy([-389,-64]),[a,b]=xy([-388,-64]);
+  const c=a-x,s=b-z;
+  map.matrixAutoUpdate=false;
+  map.matrix.set(c/128,-s/128,-(x*c+z*s)/128,
+    s/64,c/64,(z*c-x*s)/64,0,0,1);
+  const mat=roads.clone();
+  mat.emissive.set('#ffffff');mat.emissiveMap=map;
+  mat.emissiveIntensity=.72;
+  return mat;
+}
+
 function crossing(batch,ground,wall,solid,concrete,roads){
   const white=solid('#dbd9cb'),warning=solid('#c5ab5d');
-  ground.floor(roads,rect(-389,-261,-56,-3.30).map(xy),-.09);
+  ground.floor(broadwayAsphalt(roads),rect(-389,-261,-56,-3.30).map(xy),-.09);
   // Close the 26 m gap where the former terrain cut met the end of
   // Pier 5. The tracks above interpolate between the two existing pairs
   // of rail heads. Leave the road outside the walking polygons.
@@ -785,6 +892,9 @@ function crossing(batch,ground,wall,solid,concrete,roads){
       if(t-.48>near || t<far)w.box(white,j,j+.48,-.083,-.072,-1.4,1.4);
     }
   }
+  // Stop bars on the two approaches, clear of the tram shoulders.
+  for(const [u,v,w] of [[-361.4,-39.3,-28.1],[-328,-19.35,-7.6]])
+    batch.strip(white,[xy([u,v]),xy([u,w])],.32,-.076);
   // The diagonal crossing connects the two west pads. Follow its axis
   // for the grade as well as the paint so the ends meet both curbs.
   const start=[-357.25,-43.08],finish=[-337,-45.89];
