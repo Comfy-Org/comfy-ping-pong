@@ -102,16 +102,14 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     if(h0>roadY || h1>roadY){
       batch.quad(stone,[a,roadY,edge(a)],[b,roadY,edge(b)],[b,h1,edge(b)],[a,h0,edge(a)]);
       paint(gutter,a,b,edge,x=>edge(x)+.17,roadY+.004);
-      // Stone curb at the Ferry Building. Carry the cap down each flare
-      // to the flush crossing, following the changing grade of the ramp.
-      if(mid<=-310){
-        const cap=(x,z)=>[x,grade(x,z)+.004,z];
-        // Align the quad diagonal with the triangular end of the flare.
-        if(h1===walkY && h0<walkY){
-          batch.quad(stone,cap(b,zb),cap(b,zb-capWidth),cap(a,za-capWidth),cap(a,za));
-        } else {
-          batch.quad(stone,cap(a,za),cap(b,zb),cap(b,zb-capWidth),cap(a,za-capWidth));
-        }
+      // Follow the loading pockets south of Don Chee Way as well.
+      // Carry the cap down the flares to each flush crossing.
+      const cap=(x,z)=>[x,grade(x,z)+.004,z];
+      // Align the quad diagonal with the triangular end of the flare.
+      if(h1===walkY && h0<walkY){
+        batch.quad(stone,cap(b,zb),cap(b,zb-capWidth),cap(a,za-capWidth),cap(a,za));
+      } else {
+        batch.quad(stone,cap(a,za),cap(b,zb),cap(b,zb-capWidth),cap(a,za-capWidth));
       }
     }
     if(clearance(mid)<=0)continue;

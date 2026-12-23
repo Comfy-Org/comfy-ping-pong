@@ -340,6 +340,140 @@ function northMarketEnd(batch,wall,m) {
   w.box(m.stone,-19,-9.48,14.67,14.79,-d,-.008);
 }
 
+// South return seen from the WETA walkway in ROMA's terminal photographs.
+// The two gables, fanlight and square-divided arch are visible there. The
+// heights, depth of the second roof and obscured west bays are estimates.
+function southMarketEnd(batch,wall,west,solid) {
+  const [,south,a,b]=marketBounds;
+  const w=wall(point(south,0),point(south,1));
+  const stone=west.stone.clone(),trim=solid('#ded6c4'),shade=solid('#69483d');
+  stone.color.set('#fff0db');
+  stone.emissive.set('#978577');
+  stone.emissiveIntensity=.56;
+  trim.emissive.set('#91816a');
+  trim.emissiveIntensity=.44;
+  const sky=west.glass.clone();
+  sky.color.set('#678786');
+  sky.emissive.set('#536d6a');
+  sky.reflectivity=.36;
+  const m={...west,stone,trim};
+  const {sash,plinth,reveal,shop,roof}=m;
+  // Return the arcade cornice and upper window spacing around the corner.
+  // The ground floor here closes the end of the covered walk.
+  w.box(stone,8.94,19,0,6.55,-.46,.012);
+  w.box(plinth,8.94,19,.04,.55,-.12,.026);
+  const r=1.84,first=11.425,last=16.475;
+  for(const [l,h] of [[8.94,first-r],[first+r,last-r],[last+r,19]])
+    w.box(stone,l,h,6.55,13.55,-.46,.012);
+  for(const x of [first,last]){
+    for(const edge of [x-r,x+r])
+      w.box(stone,edge-.04,edge+.04,6.42,10.55,-.36,.015);
+    arch(batch,w,m,x,10.55,10.55,r,13.55,0,true,true);
+    westWingWindow(batch,w,m,x,r,0,1);
+    w.box(reveal,x-r,x+r,.55,4.72,.014,.044);
+    w.panel(shop,x-r+.14,x+r-.14,.7,4.58,.05);
+    for(const k of [-1,0,1])w.panel(sash,x+k*.86-.04,x+k*.86+.04,.7,4.58,.06);
+  }
+  w.box(stone,8.94,19,13.55,14.8,-.45,.012);
+  for(const [lo,hi] of [[5.48,5.66],[6.36,6.55],[13.55,14]])
+    w.box(trim,8.94,19,lo,hi,0,.27);
+
+  function gable(left,right,eave,peak,roofEnd,center,r,spring,fan) {
+    // Project the nave gable over the shop fascia, clear of the interior
+    // gallery lights and trusses which run right up to the end plane.
+    const face=south+(fan ? .52 : 0);
+    const depth=face-roofEnd;
+    const w=wall(point(face,0),point(face,1));
+    const p=(x,y,d=0)=>w.point(x,y,d);
+    const mid=(left+right)/2, l=center-r,h=center+r,sill=6.24;
+    const ridge=p(mid,peak);
+    batch.triangle(stone,p(left,eave),p(right,eave),ridge);
+    for(const x of [left,right]){
+      batch.quad(roof,p(x,eave),ridge,p(mid,peak,-depth),p(x,eave,-depth));
+      batch.quad(trim,p(x,eave,.15),p(mid,peak,.15),p(mid,peak-.26,.15),p(x,eave-.26,.15));
+      batch.quad(trim,p(x,eave,.15),p(mid,peak,.15),ridge,p(x,eave));
+      batch.quad(reveal,p(x,eave-.26,.15),p(mid,peak-.26,.15),p(mid,peak-.26),p(x,eave-.26));
+      // The lower roof abuts the existing nave wall at the shared valley.
+      if(fan || x===right)
+        batch.quad(stone,p(x,14.78),p(x,eave),p(x,eave,-depth),p(x,14.78,-depth));
+    }
+    if(!fan){
+      w.panel(stone,left,right,14.78,eave,-depth);
+      batch.triangle(stone,p(left,eave,-depth),p(right,eave,-depth),p(mid,peak,-depth));
+    }
+    for(const [from,to] of [[left,l],[h,right]]){
+      w.box(stone,from,to,sill,eave,-.44,0);
+      if(fan)w.box(trim,from,to,spring-.13,spring+.08,-.12,.11);
+    }
+    w.box(stone,left,right,4.62,sill,-.64,0);
+    if(fan){
+      for(const x of [left,right])
+        batch.quad(stone,p(x,sill),p(x,14.78),p(x,14.78,-.52),p(x,sill,-.52));
+    }
+    arch(batch,w,fan?m:{...m,glass:sky},center,spring,spring,r,eave,0,true,true);
+    w.panel(fan?m.glass:sky,l,h,sill,spring,-.36);
+    w.box(trim,l,h,sill,sill+.15,-.38,.07);
+    w.box(trim,l,h,spring-.13,spring+.13,-.35,-.08);
+    for(let i=1;i<6;i++){
+      const x=l+i*r/3,half=i%2 ? .034 : .11;
+      const top=fan?spring:spring+Math.sqrt(r*r-(x-center)**2);
+      w.box(i%2?sash:trim,x-half,x+half,sill+.15,top,-.34,-.16);
+    }
+    for(const y of [sill+1.3,sill+2.6])w.panel(sash,l,h,y-.036,y+.036,-.28);
+    if(fan){
+      const arc=(t,f)=>p(center+r*f*Math.cos(t),spring+r*f*Math.sin(t),-.16);
+      for(let i=0;i<24;i++){
+        const t=i*Math.PI/24,k=(i+1)*Math.PI/24;
+        batch.quad(trim,arc(t,.46),arc(t,.53),arc(k,.53),arc(k,.46));
+        if(i>0 && i%4===0)batch.quad(trim,arc(t-.052,.51),arc(t-.027,1),arc(t+.027,1),arc(t+.052,.51));
+      }
+    }
+  }
+  // Continue the nave's two roof planes to the south wall. The lower
+  // companion gable sits on the existing flat bayside roof.
+  gable(19,32,17.45,19.45,100,(a+b)/2,(b-a)/2,10.1,true);
+  gable(32,43.6,16.35,18.4,south-10,37.8,3.12,10,false);
+
+  // Keep the shop glazing behind the collision face. The shared market
+  // door and sidelights fill [a,b] below the main fanlight.
+  function glazing(left,right,base,head,count,glass) {
+    w.panel(glass,left,right,base,head,-.26);
+    for(let i=0;i<=count;i++){
+      const x=left+(right-left)*i/count;
+      w.box(sash,x-.052,x+.052,base,head,-.28,0);
+    }
+    w.box(plinth,left,right,base,base+.23,-.27,0);
+    w.box(sash,left,right,head-1.22,head-1.08,-.25,0);
+  }
+  for(const [l,h] of [[19,a],[b,32]]){
+    w.box(stone,l,h,0,4.62,-.44,.048);
+    w.box(plinth,l,h,.04,.55,0,.065);
+  }
+  glazing(32,43.6,0,4.62,8,shop);
+  glazing(43.6,56.2,0,4.62,9,shop);
+  for(const x of [32,43.6,49.9,56]){
+    w.box(stone,x-.19,x+.19,0,4.62,-.42,.015);
+    w.box(plinth,x-.21,x+.21,.04,.54,-.35,.03);
+  }
+  w.box(sash,a,b,3.15,3.29,-.12,.085);
+  w.box(sash,a,b,4.46,4.62,-.05,.12);
+  for(const [l,h] of [[a,23.85],[26.75,b]]){
+    w.box(plinth,l,h,.04,.28,0,.08);
+    w.box(sash,l,h,1.09,1.16,0,.045);
+  }
+  for(const x of [a+1.2,b-1.2])w.box(trim,x-.047,x+.047,.05,4.62,-.1,.02);
+  for(const [l,h] of [[19.2,31.85],[32.18,43.4]]){
+    const p=(x,y,d=0)=>w.point(x,y,d);
+    batch.quad(shade,p(l,5.95),p(h,5.95),p(h,5.02,1.64),p(l,5.02,1.64));
+    w.box(shade,l,h,4.46,5.02,1.57,1.64);
+    for(const x of [l,h])batch.triangle(shade,p(x,5.95),p(x,5.02,1.64),p(x,5.02));
+  }
+  w.box(stone,43.6,56.2,4.62,6.24,-.34,.22);
+  glazing(43.6,56.2,6.24,10.28,9,sky);
+  glazing(43.6,56.2,10.28,14.35,9,m.glass);
+  w.box(trim,43.6,56.2,14.35,14.85,-.35,.2);
+}
+
 function westWing(batch,w,m,a,b) {
   const count=18, pitch=(b-a)/count, d=8.9;
   const firstOpen=a===marketBounds[0]?restaurantBays:0;
@@ -960,13 +1094,16 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   // Cover the inset return up to the edge of the existing promenade slab.
   slab(paving,marketBounds[0]-.02,marketBounds[0]+.88,9,19,.045);
   wallAt(marketBounds[0],32,56.2,0,14.85,west.stone);
-  wallAt(marketBounds[1],8.9,marketBounds[2],0,14.85,m.stone);
-  wallAt(marketBounds[1],marketBounds[3],56.2,0,14.85,m.stone);
-  wallAt(marketBounds[1],marketBounds[2],marketBounds[3],4.62,14.85,m.stone);
+  southMarketEnd(batch,wall,west,solid);
   for(const u of [marketBounds[0],marketBounds[1]]){
-    for(const [a,b] of [[marketBounds[2],23.85],[26.75,marketBounds[3]]]) wallAt(u,a,b,0,4.62,baysideGlass);
-    wallAt(u,23.85,26.75,3.15,4.62,baysideGlass);
-    for(const v of [23.85,26.75]) wallAt(u,v-.052,v+.052,0,4.62,m.sash);
+    const glass=u===marketBounds[1]?west.shop:baysideGlass;
+    for(const [a,b] of [[marketBounds[2],23.85],[26.75,marketBounds[3]]]) wallAt(u,a,b,0,4.62,glass);
+    wallAt(u,23.85,26.75,3.15,4.62,glass);
+    const jambs=wall(point(u,0),point(u,1));
+    for(const v of [23.85,26.75]){
+      if(u===marketBounds[1])jambs.box(m.sash,v-.052,v+.052,0,4.62,-.045,.045);
+      else jambs.panel(m.sash,v-.052,v+.052,0,4.62);
+    }
   }
   const marketFloor=marketFinish(solid,false);
   buildNorthArcade(batch,ground,solid,wall,point,rectangle,parent,marketFloor);
