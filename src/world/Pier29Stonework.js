@@ -1,4 +1,4 @@
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
+import { CanvasTexture, TextureLoader, RepeatWrapping, SRGBColorSpace } from 'three';
 import { archedBay } from './PierOne.js';
 import { corniceMoulding } from './PierBulkhead.js';
 import { northPointArchStones, northPointEntrancePier } from './Pier31Facade.js';
@@ -41,11 +41,30 @@ function shutterFinish(w, metal, left, width, portal) {
   const height=portal?11.1:8.53;
   ctx.scale(canvas.width/width,-canvas.height/height);
   ctx.translate(width/2,-height);
-  ctx.fillStyle=portal?'#6c6b69':'#777873';
+  // Reflected pavement light falls off towards the recessed head.
+  // Keep each moving leaf continuous, with a darker fixed transom.
+  const zinc=ctx.createLinearGradient(0,0,0,portal?6.05:height);
+  zinc.addColorStop(0,'#79756d');
+  zinc.addColorStop(.23,'#716c64');
+  zinc.addColorStop(.76,'#595753');
+  zinc.addColorStop(1,'#373536');
+  ctx.fillStyle=zinc;
   ctx.fillRect(-width/2,0,width,height);
   if(portal){
-    ctx.fillStyle='#525459';
+    ctx.fillStyle='#434349';
     ctx.fillRect(-width/2,6.05,width,height-6.05);
+  }
+  // A broad vertical roll in each leaf, then the horizontal steel ribs.
+  const leaves=portal?2:1;
+  for(let i=0;i<leaves;i++){
+    const x=width*(i/leaves-.5),span=width/leaves;
+    const roll=ctx.createLinearGradient(x,0,x+span,0);
+    roll.addColorStop(0,'rgba(21,20,24,.47)');
+    roll.addColorStop(.32,'rgba(224,221,212,.06)');
+    roll.addColorStop(.82,'rgba(140,136,129,.03)');
+    roll.addColorStop(1,'rgba(21,20,24,.41)');
+    ctx.fillStyle=roll;
+    ctx.fillRect(x,0,span,portal?6.05:height);
   }
   for(let y=0;y<height;y+=.107){
     ctx.fillStyle='rgba(25,20,16,.31)';
@@ -66,8 +85,8 @@ function shutterFinish(w, metal, left, width, portal) {
   shade(ctx.createLinearGradient(0,.65,0,0),.36);
   if(portal){
     ctx.save();
-    ctx.beginPath();ctx.rect(-width/2,4.85,width,height);ctx.clip();
-    shade(ctx.createRadialGradient(0,4.85,3.55,0,4.85,5.44),.78);
+    ctx.beginPath();ctx.rect(-width/2,6.05,width,height);ctx.clip();
+    shade(ctx.createRadialGradient(0,4.85,3.05,0,4.85,5.21),.94);
     ctx.restore();
     ctx.save();
     ctx.beginPath();ctx.rect(-width/2,0,width,6.05);ctx.clip();
@@ -127,21 +146,37 @@ export function pier29Facade(w,shared,truckStart,truckPitch){
     [0,.43],[.22,.18],[1,.055],[3,0],[6.08,.025],[6.38,.17],[6.5,0],[8.44,.085],
     [8.59,.18],[8.73,.02],[9.22,.15],[9.55,.48],[10.07,.06],[10.96,.13],[11.16,0]
   ]);
-  stucco.color.set('#d8dbe2');
+  stucco.color.set('#deddda');
   stucco.emissive.set('#bec3cf');
   const joint=shared.joint.clone();
   joint.color.set('#797873');
   joint.emissiveIntensity=.08;
+  // Cast the shadow of the belt courses into the broad masonry planes.
+  // The lighter blocks on the arch retain their original mineral finish.
   const portalPlaster=stucco.clone();
   const face=canvas.cloneNode();
   portalPlaster.map=portalPlaster.emissiveMap=plaster(face,[
-    [0,.34],[1.8,.07],[3,0],[9,0],[12.3,.08],[14,.045],[16.5,0]
+    [0,.42],[.38,.12],[.89,.14],[.96,.32],[1.08,.03],[1.42,.08],
+    [1.67,.35],[1.78,.04],[3,0],[9,0],[12.3,.07],[14,.045],[16.5,0]
   ]);
   const sashReveal=shared.reveal.clone();
   sashReveal.color.set('#8d8b8c');
   const glass=shared.glass.clone();
   glass.color.set('#34353a');
-  return {...shared,stucco,joint,portalPlaster,sashReveal,glass,
+  const wingBlock=shared.stone.clone();
+  wingBlock.map=shared.stucco.map;
+  wingBlock.userData={...stucco.userData};
+  wingBlock.color.set('#d4d4d1');
+  const roof=shared.roof.clone();
+  roof.color.set('#c2bfb5');
+  roof.map=new TextureLoader().load(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href);
+  roof.map.colorSpace=SRGBColorSpace;
+  roof.map.wrapS=roof.map.wrapT=RepeatWrapping;
+  roof.map.repeat.setScalar(1/6.4);
+  roof.map.rotation=-Math.atan2(w.tz,w.tx);
+  roof.map.anisotropy=4;
+  roof.userData={groundTiling:true};
+  return {...shared,stucco,joint,portalPlaster,sashReveal,glass,wingBlock,roof,
     gate:shutterFinish(w,shared.shutter,-5.83,11.66,true),
     freight:shutterFinish(w,shared.shutter,truckStart,truckPitch,false)};
 }
@@ -150,7 +185,7 @@ function recessedPortal(w,m,radius) {
   // The crown is one recessed curtain. The paired leaves below sit
   // farther forward, with their centre guide at the existing walk limit.
   w.panel(m.gate,-radius,radius,6.05,11.1,-2.57);
-  w.box(m.iron,-5.26,5.26,5.97,6.10,-2.62,-2.29);
+  w.box(m.iron,-5.26,5.26,5.97,6.14,-2.62,-2.16);
   for(const side of [-1,1]){
     const a=side<0?-5.27:.11;
     const b=side<0?-.11:5.27;
@@ -170,9 +205,19 @@ export function buildPier29Stonework(batch,w,m,radius,rise,spring){
     count:29,keyWidth:1.34,keyHeight:1.68,
     profile:[[.065,.16],[.028,.18],[-.036,.155],[-.078,.093],[-.09,.032],
       [-.09,-.06],[-.057,-.08],[-.08,-.13],[-.12,-.18],[-.17,-.39],
-      [-.26,-1.55],[-.28,-1.6],[-.49,-1.67],[-.57,-1.74],[-.60,-1.86],[-.60,-2.59]],
-    liningStops:[[0,'#efebe1'],[.13,'#d7d4ce'],[.6,'#99969a'],[.72,'#68676d'],[1,'#353439']],
+      [-.18,-.61],[-.24,-.68],[-.24,-.76],[-.20,-.83],[-.25,-1.27],
+      [-.29,-1.36],[-.48,-1.4],[-.57,-1.5],[-.60,-1.62],[-.60,-2.59]],
+    liningStops:[[0,'#efebe1'],[.13,'#d7d4ce'],[.5,'#787579'],[.57,'#d2ccc3'],[.78,'#615f65'],[1,'#27262d']],
   });
+  // The oblique photograph shows a second, shaded arch enclosing the
+  // shutter. Return the steel collar into the vault above the transom.
+  const rim=(t,inset,d)=>w.point((radius-inset)*Math.cos(t),spring+(rise-inset)*Math.sin(t),d);
+  const start=Math.asin((6.05-spring)/(rise-.92));
+  for(let i=0;i<40;i++){
+    const a=start+i*(Math.PI-2*start)/40,b=start+(i+1)*(Math.PI-2*start)/40;
+    batch.quad(m.iron,rim(a,.58,-2.18),rim(b,.58,-2.18),rim(b,.92,-2.18),rim(a,.92,-2.18));
+    batch.quad(m.reveal,rim(a,.92,-2.18),rim(b,.92,-2.18),rim(b,.92,-2.57),rim(a,.92,-2.57));
+  }
   recessedPortal(w,m,radius);
   for(const side of [-1,1]){
     northPointEntrancePier(batch,w,m,side);
@@ -208,15 +253,18 @@ export function buildPier29Stonework(batch,w,m,radius,rise,spring){
     [7.89,12.72],[8.14,12.91],[12.63,12.91]];
   dentilledPediment(batch,w,m,crest,rake);
 
-  // Close the thin pediment over the gate. Estimate the roof from the
-  // oblique view and the shoulder returns, keeping it below the coping.
-  const gable=[[-8.13,13.23],[0,16.19],[8.13,13.23]];
-  for(let i=1;i<gable.length;i++){
-    const [a,lo]=gable[i-1],[b,hi]=gable[i];
-    batch.quad(m.roof,w.point(a,lo,-.62),w.point(b,hi,-.62),
-      w.point(b,hi,-3.44),w.point(a,lo,-3.44));
-    batch.quad(m.stucco,w.point(a,lo,-3.44),w.point(b,hi,-3.44),
-      w.point(b,10.95,-3.44),w.point(a,10.95,-3.44));
+  // The aligned aerial shows the ridge running all the way to the
+  // green freight roof. Keep the tall shoulders at the street and
+  // step down to the wing deck on both sides of the full-depth vault.
+  // Depth is fitted to the shed joint. Ridge and coping are estimates.
+  const rear=-23.25,eave=13.23,peak=16.19,deck=10.95;
+  const p=(x,y,d)=>w.point(x,y,d);
+  for(const side of [-1,1]){
+    const x=side*8.13;
+    batch.quad(m.roof,p(x,eave,-.62),p(0,peak,-.62),p(0,peak,rear),p(x,eave,rear));
+    batch.quad(m.stucco,p(x,deck,-3.44),p(x,eave,-3.44),p(x,eave,rear),p(x,deck,rear));
+    w.box(m.edge,Math.min(x,x+side*.15),Math.max(x,x+side*.15),eave-.21,eave,rear,-3.44);
+    batch.quad(m.stucco,p(x,eave,rear),p(0,peak,rear),p(0,deck,rear),p(x,deck,rear));
   }
 }
 
@@ -353,7 +401,7 @@ export function pier29Wing(w,m,glass,stations,{door,truckBays=[],corner=false,re
     for(let j=0;j<11;j++){
       const y=1.34+j*.655;
       w.box(m.joint,a,b,y,y+.655,-.02,.025);
-      w.box(m.stone,a,b,y+.039,y+.655,.024,.145);
+      w.box(m.wingBlock??m.stone,a,b,y+.039,y+.655,.024,.145);
     }
   }
   if(returnWall)pilaster(last-.95,last);

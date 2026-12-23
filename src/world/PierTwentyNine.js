@@ -592,9 +592,29 @@ function chestnutRamp(ground, wall, batch, concrete, curbStone, reveal, apron, r
   const point=(s,d=0)=>[u0+s,edge(s)+d];
   // Notch just the rendered sidewalk. Its outline still governs navigation.
   const walk=sidewalk.slice();
+  // Fit one driveway to the two freight bays north of the arch. The
+  // curb cut, 2.1 m apron and 1.2 m flares are estimated from the door
+  // positions and aerial. Retain a level walk behind the apron.
+  const truck=curb.findIndex(([u])=>u===-1216.55);
+  const [start,startZ]=curb[truck],[end,finish]=curb[truck+1];
+  const slope=(finish-startZ)/(end-start);
+  const at=(u,d=0)=>[u,startZ+slope*(u-start)+d];
+  const south=-1218.1,north=-1234.2,depth=2.1,wing=1.2;
+  const cuts=[at(south+wing),at(south),at(north),at(north-wing)];
+  // Insert at the original index before making the Chestnut notch.
+  walk.splice(truck+1,0,cuts[0],at(south,depth),at(north,depth),cuts[3]);
   walk.splice(index,1,point(half+flare),point(half,run),point(0,run),
     point(-half,run),point(-half-flare));
   ground.floor(concrete,walk.map(xy),high);
+  const throat=-.041;
+  const driveway=(x,z)=>{
+    const [u,v]=pierCoordinates(x,z);
+    const distance=v-at(u)[1],sideRise=Math.max(0,u-south,north-u)/wing;
+    return throat+(high-throat)*THREE.MathUtils.clamp(distance/depth+sideRise,0,1);
+  };
+  for(const ring of [[cuts[0],cuts[1],at(south,depth)],
+    [cuts[1],cuts[2],at(north,depth),at(south,depth)],[cuts[2],cuts[3],at(north,depth)]])
+    ground.floor(apron,ring.map(xy),driveway);
   const grade=(x,z)=>{
     const [u,v]=pierCoordinates(x,z), s=u-u0;
     const t=(v-edge(s))/run+Math.max(0,Math.abs(s)-half)/flare;
@@ -618,7 +638,13 @@ function chestnutRamp(ground, wall, batch, concrete, curbStone, reveal, apron, r
     }
   }
   return (a,b)=>{
-    if(b===curb[index]){
+    if(a===curb[truck]){
+      lip(a,cuts[0],high,high);
+      lip(cuts[0],cuts[1],high,throat);
+      lip(cuts[1],cuts[2],throat,throat);
+      lip(cuts[2],cuts[3],throat,high);
+      lip(cuts[3],b,high,high);
+    }else if(b===curb[index]){
       // The street view shows a red curb south of the crossing. Its
       // length is estimated. Keep the flared ramp and its mouth clear.
       const stop=point(half+flare+5.4);
@@ -702,8 +728,15 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   for(let i=1;i<curb.length;i++){
     const a=curb[i-1],b=curb[i];
     const band=(lo,hi)=>[[a[0],a[1]+lo],[b[0],b[1]+lo],[b[0],b[1]+hi],[a[0],a[1]+hi]];
+    const course=(lo,y0,hi,y1,mat)=>ground.floor(mat,band(lo,hi).map(xy),(x,z)=>{
+      const [u,v]=pierCoordinates(x,z);
+      const offset=v-a[1]-(u-a[0])*(b[1]-a[1])/(b[0]-a[0]);
+      return y0+(y1-y0)*(offset-lo)/(hi-lo);
+    });
     const besidePier35=a[0]<=south35[0] && b[0]>=north35[0]-8;
-    const oppositeArch=a[0]>=-1181 && a[0]<=-1133.6;
+    // Carry the asphalt cycle lane, gutter and through lanes past both
+    // freight openings, up to the next survey bend by the north wing.
+    const oppositeArch=a[0]>=-1216.55 && a[0]<=-1133.6;
     const alongLanding=i===last+1;
     const road=oppositeArch || (i>=first && i<=last+1) ? street : roads;
     fill(band(-48,0),-.09,besidePier35?baySurface.road:road);
@@ -732,9 +765,16 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     if(oppositeArch){
       fill(band(-1.96,-1.84),-.065,m.trim);
       // Concrete drainage channel and asphalt seam along the bulkhead.
-      fill(band(-.50,-.45),-.064,m.iron);
-      fill(band(-.45,0),-.063,channel);
-      fill(band(-5.24,-5.10),-.066,m.trim);
+      course(-.50,-.077,-.45,-.074,m.iron);
+      course(-.45,-.074,-.14,-.063,channel);
+      fill(band(-.14,0),-.063,channel);
+      // The white lane divider breaks into dashes beyond Chestnut.
+      if(a[0]===-1216.55){
+        const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+        const stripe=d=>[a[0]+d*(b[0]-a[0])/length,a[1]+d*(b[1]-a[1])/length-5.17];
+        for(let d=0;d+3<length;d+=9)
+          batch.strip(m.trim,[stripe(d),stripe(d+3)].map(xy),.14,-.066);
+      }else fill(band(-5.24,-5.10),-.066,m.trim);
     }
     const f=wall(xy(a),xy(b));
     if(oppositeArch){
@@ -743,11 +783,6 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       // Join the green lane to the curb with a shallow concrete pan.
       // Match the existing grades at the gutter and lane. The white
       // stripe and asphalt taper sit outside the riding surface.
-      const course=(lo,y0,hi,y1,mat)=>ground.floor(mat,band(lo,hi).map(xy),(x,z)=>{
-        const [u,v]=pierCoordinates(x,z);
-        const offset=v-a[1]-(u-a[0])*(b[1]-a[1])/(b[0]-a[0]);
-        return y0+(y1-y0)*(offset-lo)/(hi-lo);
-      });
       course(-2.18,-.09,-1.85,-.073,street);
       fill(band(-1.85,-1.72),-.073,m.trim);
       course(-1.72,-.073,-1.65,-.077,landingLane);
@@ -991,7 +1026,12 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       // recessed outshore steel panels and the rolling door sills.
       batch.floor(concrete,ring.map(xy),.049);
       freightRoof(batch,side,ring.map(xy),shed);
-    }else batch.floor(m.roof,ring.map(xy),h);
+    }else{
+      // The lighter roof membrane ends at the joint between bulkheads.
+      const front=site(joint,.38),back=site(joint,10.8);
+      batch.floor(m.roof,[ring[0],back,front,ring[5]].map(xy),h);
+      batch.floor(pier29.roof,[back,...ring.slice(1,5),front].map(xy),h);
+    }
     for(let i=0;i<ring.length;i++){
       // The bulkhead back closes the shared seam with the freight shed.
       if(isFreight && i===ring.length-1)continue;
