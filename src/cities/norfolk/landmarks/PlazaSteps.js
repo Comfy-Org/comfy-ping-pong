@@ -173,19 +173,24 @@ function wing(f, side, parts, colliders, shadows, street) {
     box(stone, width - 0.076, len - 0.06, street + 0.16, street + 0.234);
     // Batter the ribbed precast sides out towards the coping. Keep
     // the foot and the entire overhang within the planted strip.
-    walls.add(casting([
+    const fascia = casting([
       [street + 0.234, width - 0.52, len - 0.42, 0, 0, 0, 0.43],
       [rim - 0.32, width - 0.13, len - 0.09, 0, 0, 0, 0.19],
       [rim - 0.22, width - 0.13, len - 0.09, 0, 0, 0, 0.09],
-    ]), x, 0, z, f.turn);
+    ]);
+    // casting centres its board grain at u=0. Centre each face on
+    // the fluted sheet instead so neither half clamps to the edge.
+    const uv = fascia.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, 0.5 + uv.getX(i) * 0.56);
+    walls.add(fascia, x, 0, z, f.turn);
     box(trim, width - 0.16, len - 0.11, rim - 0.22, rim - 0.16);
     box(stone, width - 0.06, len - 0.052, rim - 0.16, rim - 0.13);
     box(trim, width - 0.09, len - 0.09, rim - 0.13, rim - 0.066);
     coping(cap, f, (a + b) / 2, offset, width, len, rim);
     const soil = new THREE.BoxGeometry(width - 0.56, 0.029, len - 0.56);
     garden.add(tinted(soil, FRONTAGE.bronze), x, rim - 0.0765, z, f.turn);
-    shadows.pad(x, street, z, width - 0.19, len - 0.13, f.turn, 0.38, 0.71);
-    shadows.pad(x, street, z, width - 0.09, len, f.turn, 1.04, 0.32);
+    shadows.pad(x, street, z, width - 0.21, len - 0.14, f.turn, 0.16, 0.84);
+    shadows.pad(x, street, z, width - 0.09, len, f.turn, 0.72, 0.37);
     planting(f, side, offset, a, b, rim, parts, shadows);
   });
 }

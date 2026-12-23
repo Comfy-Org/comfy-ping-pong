@@ -46,7 +46,7 @@ export function tuft(batch, x, y, z, size, seed, bloom) {
     const at = (d, h, w) => [len * (u * d - v * w), size * h, len * (v * d + u * w)];
     const tint = greens[(j + 2) % greens.length];
     const root = at(0, 0.035, 0), fold = at(0.54, 0.62, 0);
-    const end = at(1, 0.32 + 0.16 * Math.cos(t * 3), 0);
+    const end = at(1, 0.49 + 0.1 * Math.cos(t * 3), 0);
     for (const side of [-1, 1]) {
       const edge = at(0.55, 0.45, side * 0.23);
       vertex(root, tint, 0.22);
@@ -64,57 +64,112 @@ export function tuft(batch, x, y, z, size, seed, bloom) {
       const u = Math.cos(angle), v = Math.sin(angle);
       const h = size * (1.46 + j * 0.134 + 0.15 * u);
       const a = u * size * 0.46, b = v * size * 0.46;
-      const heart = [a, h, b];
       // Cross the stem planes so a flower has support from either walk.
       for (const [dx, dz] of [[0.008, 0], [0, 0.008]]) {
         vertex([0, 0, 0], greens[4], 0.5);
         vertex([a - dx, h, b - dz], greens[1], 1);
         vertex([a + dx, h, b + dz], greens[1], 1);
       }
-      // Tip the five petals away from the clump, varying the spread
-      // and lift per stem so that the flowers also read in profile.
-      const radius = size * (0.279 + 0.038 * v);
+      // Tilt the flower out towards the walk. Each petal has a narrow
+      // throat and a cupped, folded edge around the raised pollen disc.
+      const radius = size * (0.238 + 0.039 * v);
       const rim = (t, r, lift) => [a + Math.cos(t) * r,
-        h + (lift - 0.72 * Math.cos(t - angle)) * r, b + Math.sin(t) * r];
-      for (let k = 0; k < 5; k++) {
-        const t = angle + k * TAU / 5;
-        const tip = rim(t, radius, 0.23 + 0.12 * Math.sin(3 * t));
-        const l = rim(t - 0.58, radius * 0.78, 0.4), r = rim(t + 0.58, radius * 0.78, 0.4);
-        vertex([a, h + radius * 0.26, b], centre, 1.58);
-        vertex(rim(t - TAU / 10, radius * 0.24, 0.32), centre, 0.87);
-        vertex(rim(t + TAU / 10, radius * 0.24, 0.32), centre, 0.87);
-        for (const [p, q] of [[l, tip], [tip, r]]) {
-          vertex(heart, centre, 1.38);
-          vertex(p, petal, 1.59);
-          vertex(q, petal, 1.36);
+        h + lift * radius - 0.68 * Math.cos(t - angle) * r, b + Math.sin(t) * r];
+      const tipOfStem = [a, h, b], pollen = [a, h + radius * 0.31, b];
+      for (let k = 0; k < 6; k++) {
+        const t = angle + k * TAU / 6;
+        const tip = rim(t, radius * (1 + 0.08 * Math.sin(3 * t)), 0.23);
+        const left = rim(t - TAU / 12, radius * 0.29, 0.11);
+        const right = rim(t + TAU / 12, radius * 0.29, 0.11);
+        vertex(pollen, centre, 1.85);
+        vertex(left, centre, 0.71);
+        vertex(right, centre, 0.71);
+        vertex(tipOfStem, greens[1], 0.54);
+        vertex(right, petal, 0.91);
+        vertex(left, petal, 0.91);
+        vertex(left, petal, 0.93);
+        vertex(right, petal, 0.93);
+        vertex(tip, petal, 1.38);
+        for (const side of [-1, 1]) {
+          const fold = rim(t + side * 0.53, radius * 0.61, 0.31);
+          vertex(side < 0 ? left : right, petal, 0.93);
+          vertex(fold, petal, 1.71);
+          vertex(tip, petal, 1.38);
+          vertex(fold, petal, 1.71);
+          vertex(rim(t + side * 0.29, radius * 0.96, 0.34), petal, 1.52);
+          vertex(tip, petal, 1.38);
         }
       }
     }
   }
+  batch.add(plantGeometry(points, colors), x, y, z);
+}
+
+function plantGeometry(points, colors) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(points.length / 3 * 2), 2));
   g.computeVertexNormals();
-  batch.add(g, x, y, z);
+  return g;
 }
 
-// Four flutes per capstone. Run the grooves out into solid shoulders
-// at each end and shade their valleys even outside the sun shadow map.
+// Short runners spill onto alternate stones. Keep both sides of the
+// folded leaves above the lip and the tips inside the edge of the pot.
+function runners(pieces, shadows, x, y, z, phase) {
+  const points = [], colors = [];
+  for (let j = 0; j < 4; j++) {
+    const t = (phase + 2 * j + 0.5) * TAU / 8;
+    const u = Math.cos(t), v = Math.sin(t);
+    const vertex = (r, h, offset, tint, light) => {
+      points.push(u * r - v * offset, h, v * r + u * offset);
+      colors.push(tint.r * light, tint.g * light, tint.b * light);
+    };
+    const stem = [[0.56, 0.532], [0.68, 0.729], [0.78, 0.719], [0.87, 0.662]];
+    for (let i = 1; i < stem.length; i++) {
+      const [a, lo] = stem[i - 1], [b, hi] = stem[i];
+      for (const side of [-1, 1]) {
+        vertex(a, lo, -0.008, greens[4], 0.8);
+        vertex(b, hi, 0.008, greens[4], 1.1);
+        if (side > 0) vertex(a, lo, 0.008, greens[4], 0.8);
+        else vertex(b, hi, -0.008, greens[4], 1.1);
+        const tint = greens[(j + i + side) % greens.length];
+        const length = (0.165 - i * 0.022) * (1 + side * 0.1);
+        const leaf = (along, across, lift, shade) =>
+          vertex(b + across * length, hi + lift * length, side * along * length, tint, shade);
+        for (const edge of [-1, 1]) {
+          leaf(0, 0, 0, 0.56);
+          leaf(0.41, 0.09 + edge * 0.43, 0.07, 1.26);
+          leaf(0.52, 0.14, 0.33, 1.78);
+          leaf(0.52, 0.14, 0.33, 1.78);
+          leaf(0.41, 0.09 + edge * 0.43, 0.07, 1.26);
+          leaf(1, 0.31, -0.16, 1.09);
+        }
+      }
+    }
+    shadows.disc(x + u * 0.83, y + 0.62, z + v * 0.83, 0.03, 0.05, 0.46, 12, 0.004);
+  }
+  pieces.add(plantGeometry(points, colors), x, y, z);
+}
+
+// Four round-bottomed flutes per capstone. The recess tapers out
+// below the shoulder, with a short shadow return under the coping.
 function bowl() {
-  const profile = [[0.773, 0.105], [0.813, 0.151], [0.823, 0.176],
-    [0.882, 0.411], [0.895, 0.435], [0.895, 0.456], [0.853, 0.468]];
+  const profile = [[0.767, 0.117], [0.816, 0.151], [0.827, 0.178],
+    [0.884, 0.407], [0.896, 0.434], [0.896, 0.453], [0.854, 0.468]];
   const path = profile.map(([r, h]) => new THREE.Vector2(r, h));
-  const shade = [0.48, 0.9, 1, 0.92, 0.82, 0.62, 0.46];
-  const shell = tinted(new THREE.LatheGeometry(path, 32 * 4), precast);
+  const shade = [0.46, 0.87, 1, 0.98, 0.88, 0.69, 0.39];
+  const recess = [0.038, 0.029, 0.006, 0, 0, 0.006, 0.029];
+  const shell = tinted(new THREE.LatheGeometry(path, 32 * recess.length), precast);
   const { position, color } = shell.attributes;
   for (let i = 0; i < position.count; i++) {
     const level = i % path.length;
-    const groove = Math.floor(i / path.length) % 4 === 0 && (level === 2 || level === 3);
-    const k = groove ? 1 - 0.034 / path[level].x : 1;
+    const flute = Math.floor(i / path.length) % recess.length;
+    const inset = level === 2 || level === 3 ? recess[flute] : 0;
+    const k = 1 - inset / path[level].x;
     position.setX(i, position.getX(i) * k);
     position.setZ(i, position.getZ(i) * k);
-    const light = (groove ? 0.51 : 1) * shade[level];
+    const light = (1 - 13 * inset) * shade[level];
     color.setXYZ(i, color.getX(i) * light, color.getY(i) * light, color.getZ(i) * light);
   }
   const flat = shell.toNonIndexed();
@@ -124,7 +179,7 @@ function bowl() {
 
 export function monticelloWells(sites, groundAt, shadows) {
   const pieces = new Parts(), casting = bowl();
-  for (const { at: [x, z], id, guardRadius: r } of sites) {
+  for (const [index, { at: [x, z], id, guardRadius: r }] of sites.entries()) {
     const base = groundAt(x, z), soil = base + 0.536;
     const ring = (section, tint, start = 0, span = TAU, n = 48) => {
       const path = section.map(([radius, h]) => new THREE.Vector2(radius, h));
@@ -134,8 +189,9 @@ export function monticelloWells(sites, groundAt, shadows) {
     };
     // A recessed foot, a bevel at the toe and a narrow shadow line
     // under the coping echo the courses on the Monticello stairs.
-    ring([[0.72, 0], [0.736, 0.04], [0.736, 0.092], [0.78, 0.105]], slate);
-    ring([[0.732, 0.06], [0.784, 0.086], [0.784, 0.111], [0.772, 0.118]], cornice);
+    ring([[0.853, 0], [0.853, 0.035], [0.826, 0.044]], slate);
+    ring([[0.85, 0.028], [0.877, 0.041], [0.877, 0.085], [0.854, 0.103], [0.744, 0.103]], cornice);
+    ring([[0.749, 0.1], [0.749, 0.119], [0.773, 0.121]], bronze);
     pieces.add(casting.clone(), x, base, z);
     ring([[0.853, 0.468], [0.853, 0.49], [r - 0.017, 0.522], [r - 0.017, 0.584],
       [r - 0.031, 0.603], [0.748, 0.603], [0.73, 0.585], [0.73, 0.51]], bronze);
@@ -153,19 +209,24 @@ export function monticelloWells(sites, groundAt, shadows) {
       }
     }
     pieces.add(tinted(new THREE.CircleGeometry(0.735, 48).rotateX(-Math.PI / 2), bronze), x, soil, z);
-    shadows.disc(x, base, z, 0.727, 0.23, 0.83, 32, 0.014);
-    shadows.disc(x, base, z, r - 0.09, 0.62, 0.44, 24);
+    // A tight contact line at the plinth falls off into the softer
+    // shade of the overhanging cap. Match the 48-sided foot exactly.
+    const contour = r => Array.from({ length: 48 }, (_, i) => [r * Math.cos(i * TAU / 48), r * Math.sin(i * TAU / 48)]);
+    shadows.patch(x, base, z, 0, [[contour(0.853), 0.92], [contour(0.88), 0.62],
+      [contour(0.967), 0.27], [contour(1.27), 0]], 0.009);
     shadows.disc(x, soil, z, 0.27, 0.45, 0.73, 18, 0.009);
 
     // Stagger low pairs of flowers around an inner ring of taller
     // foliage. Shift the colour groups from tree to tree along the walk.
-    for (let j = 0; j < 16; j++) {
-      const t = j * TAU / 16 + id, inner = j % 2 === 1;
-      const radius = inner ? 0.39 : 0.564;
+    runners(pieces, shadows, x, base, z, index % 2);
+    for (let j = 0; j < 20; j++) {
+      const t = j * TAU / 20 + index * TAU / 8, inner = j % 2 === 1;
+      const radius = inner ? 0.367 : 0.536;
       const px = x + Math.cos(t) * radius, pz = z + Math.sin(t) * radius;
-      const size = (inner ? 0.389 : 0.26) + 0.023 * Math.cos(3 * t);
+      const size = (inner ? 0.383 : 0.289) + 0.033 * Math.cos(3 * t);
       shadows.disc(px, soil, pz, 0.081, 0.152, 0.49, 8, 0.011);
-      tuft(pieces, px, soil - 0.002, pz, size, id + 3.7 * j, inner ? null : flagColors[j % 8 < 4 ? 3 : 4]);
+      const flower = flagColors[3 + (Math.floor(j / 5) + index) % 2];
+      tuft(pieces, px, soil - 0.002, pz, size, id + 3.7 * j, inner ? null : flower);
     }
   }
   return pieces.mesh(planterFinish(), 'Monticello tree planters');
