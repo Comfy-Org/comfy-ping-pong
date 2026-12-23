@@ -585,37 +585,71 @@ export class HowardFrontage {
     const west = -17.1, east = -13.4, lane = -82;
     const lip = -80.5, radius = 1.5;
     const slope = (x,z) => -.075 * (HOWARD_JOIN - z) / (HOWARD_JOIN - lip);
-    const edge = (a, b, height) => batch.quad(curb,
-      [a[0],-.17,a[1]], [b[0],-.17,b[1]], [b[0],height(...b),b[1]], [a[0],height(...a),a[1]]);
+    // Continue the granite nose from Howard around the ramp and along
+    // the mapped bend in Steuart Lane. Inset the paving to meet the inner
+    // arris. Dimensions of the curb and drainage pan are estimates.
+    const width = .17, blend = HOWARD_JOIN - 1.25;
     const patch = (x0,x1,z0,z1) => [[x0,z0],[x1,z0],[x1,z1],[x0,z1]];
-    this.ground.floor(paving, patch(west,east,HOWARD_JOIN,lip), slope);
-    edge([west,HOWARD_JOIN],[west,lip],slope);
-    const arc = [];
+    const toe = (x,z) => -.075 + (z - lip) * .025 / radius;
+    const arc = [], sweep = [];
+    let previous;
+    const pan = solid('#908e88');
+    const station = (x,z,nx,nz,grade,road,reach) => {
+      const at = (d,h) => [x+d*nx,h,z+d*nz];
+      const inner = [x+width*nx,z+width*nz], outer = [x,z];
+      const height = grade(x,z);
+      const bevel = Math.min(.024,Math.max(0,height-road));
+      const face = at(-bevel,height-bevel);
+      const foot = at(-bevel,road);
+      const gutter = at(-reach,road+.006);
+      if (previous) {
+        // Register the curb top for feet as well as the inset sidewalk.
+        this.ground.floor(curb,[previous.inner,previous.outer,outer,inner],grade);
+        if (bevel || previous.bevel) batch.quad(curb,previous.top,previous.face,face,at(0,height));
+        batch.quad(curb,previous.face,previous.bottom,at(-bevel,-.17),face);
+        batch.quad(pan,previous.foot,previous.gutter,gutter,foot);
+      }
+      previous = {inner,outer,top:at(0,height),bevel,face,bottom:at(-bevel,-.17),foot,gutter};
+      return inner;
+    };
+    this.ground.floor(paving,patch(west+width,east,HOWARD_JOIN,lip),slope);
+    station(west,HOWARD_JOIN,1,0,slope,-.15,.44);
+    station(west,blend,1,0,slope,-.075,.36);
     for (let i = 0; i <= 12; i++) {
       const angle = Math.PI * i / 24;
-      arc.push([west + radius * (1 - Math.cos(angle)), lip - radius * Math.sin(angle)]);
+      const nx = Math.cos(angle), nz = Math.sin(angle);
+      const x = west+radius*(1-nx), z = lip-radius*nz;
+      arc.push(station(x,z,nx,nz,toe,toe(x,z),.36-.14*nz));
+      sweep.push([x,z]);
     }
-    const toe = (x,z) => -.075 + (z - lip) * .025 / radius;
-    this.ground.floor(paving, [...arc,[east,lane],[east,lip]], toe);
+    this.ground.floor(paving,[...arc,[east,lane+width],[east,lip]],toe);
+    station(east,lane,0,1,toe,-.10,.22);
     // Asphalt under the sweep also closes the height discontinuity at the
     // tapered edge of Howard. Keep markings on the asphalt side of the lip.
-    this.ground.floor(roads, patch(west-.1,east+1.35,lip,lane-.35), -.103);
-    for (let i = 1; i < arc.length; i++) edge(arc[i-1],arc[i],toe);
-    batch.floor(warning, patch(-16.33,-13.67,-81.15,-81.74), (x,z) => toe(x,z)+.004);
+    const start = west-.36, turn = west+.37;
+    this.ground.floor(roads,[[start,lip],[turn,lane],...sweep.reverse()],toe);
+    // Ease back up to Howard on the street side of the curved drain.
+    this.ground.floor(roads,[[start,lip],[start,lane],[turn,lane]],
+      x => -.075-.025*(x-start)/(turn-start));
+    this.ground.floor(roads,patch(start,east+1.35,lane,lane-.35),-.103);
+    batch.floor(warning, patch(-16.21,-13.67,-81.15,-81.65), (x,z) => toe(x,z)+.004);
     batch.floor(warning, patch(-16.91,-16.33,-79.23,lip), (x,z) => slope(x,z)+.004);
 
     // Flare back to the level pavement along the residential frontage.
     const flat = east + 1.35;
-    const corner = [east,HOWARD_JOIN], heel = [east,lip], foot = [east,lane];
-    const high = [flat,HOWARD_JOIN], low = [flat,lane];
+    const corner = [east,HOWARD_JOIN], heel = [east,lip], foot = [east,lane+width];
+    const high = [flat,HOWARD_JOIN], low = [flat,lane+width];
     const side = x => -.1 * (flat-x)/(flat-east);
     this.ground.floor(paving,[corner,heel,high],slope);
-    this.ground.floor(paving,[heel,foot,low],(x,z) => toe(x,z)+.1*(x-east)/(flat-east));
+    const flare = (x,z) => toe(x,z)-toe(...foot)*(x-east)/(flat-east);
+    this.ground.floor(paving,[heel,foot,low],flare);
     this.ground.floor(paving,[high,heel,low],x => .75*side(x));
-    edge(foot,low,side);
-    const line = [low,[13,-81.4],[20.9,-81.9],[27.3,-83.1]];
+    const line = [station(flat,lane,0,1,(x,z) => toe(x,z)*(flat-x)/(flat-east),-.1,.41)];
+    for (const [x,z] of [[13,-81.4],[20.9,-81.9],[27.3,-83.1]]) {
+      line.push(station(x,z,0,1,()=>0,-.1,.41));
+    }
     this.ground.floor(paving,[[flat,HOWARD_JOIN],...line,[27.3,HOWARD_JOIN]],0);
-    for (let i = 1; i < line.length; i++) edge(line[i-1],line[i],() => 0);
+    return [[west,lip],[start,lip],[start,lane],[west,-83.1]];
   }
 
   // The piece of sidewalk beside the bayward crosswalk is bounded by Steuart
@@ -795,7 +829,7 @@ export class HowardFrontage {
     }
     // Match the full-width foreground street at the join and taper slightly
     // toward the centreline mapped through the Embarcadero intersection.
-    this.howardLanding(batch, roads, concrete, curb, solid('#dcc065'));
+    const landingEdge = this.howardLanding(batch, roads, concrete, curb, solid('#dcc065'));
     const end = -172.0;
     const blend = HOWARD_JOIN - 1.25;
     const grade = (x,z) => -.15 + .075 * (HOWARD_JOIN-z) / (HOWARD_JOIN-blend);
@@ -813,6 +847,7 @@ export class HowardFrontage {
       [
         [-35.2, blend],
         [-17.1, blend],
+        ...landingEdge,
         [-15.8, end],
         [-30.3, end],
       ],
