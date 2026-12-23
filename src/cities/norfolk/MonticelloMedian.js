@@ -1,4 +1,4 @@
-import { curb } from './PlazaApproach.js';
+import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { Massing } from './geometry.js';
 import { FRONTAGE } from './materials.js';
 import { tideAlignment, trackBedWidth, carriagewayEdges } from './Median.js';
@@ -93,23 +93,40 @@ export const assemblyDrive = 408722016;
 // metres. A full-width ribbon there crosses the north wall of 401.
 // Sweep the single exit between the parking bays and the loading door,
 // with a flush crossing of the station walk.
-export function assemblyCourt({ pts, width }, { brick, walks }, kerbs, roadway, mass) {
+export function assemblyCourt({ pts, width }, { brick, walks, stalls }, kerbs, roadway, mass) {
   const half = width / 2;
   const turn = (a, b, c) => Array.from({ length: 10 }, (_, i) => {
     const t = i / 9;
     return a.map((v, j) => (1 - t) ** 2 * v + 2 * t * (1 - t) * b[j] + t * t * c[j]);
   });
   const [x, z] = pts[3];
-  const north = [[x, z - half], ...turn([-108, 199.45], [-101, 199.5], [-98.1, 201.48]),
+  // Narrow the one-way aisle along the south wall of 425. Run the
+  // stripe ends up to the turning apron, clear of the station walk.
+  const north = [[x, z - half], [-128.4, 199.28], [-121.5, 200.5],
+    ...turn([-108, 200.5], [-101, 200.5], [-98.1, 201.48]),
     ...turn([-96.7, 202.31], [-93.43, 204.14], [-93.41, 200.41])];
   const south = [[x, z + half], ...turn([-108, 205.45], [-102, 205.53], [-99.1, 206.68]),
     ...turn([-97.26, 207.36], [-93.28, 207.52], [-93.26, 208.55])];
   roadway.shape([...north, [-92.45, 200.41], pts[0], ...south.slice().reverse()]);
-  kerbs.ribbon(north.slice(1), 0.49, false);
+  kerbs.ribbon(north.slice(3), 0.49, false);
   kerbs.ribbon(south.slice(1), 0.49, false);
-  curb(north.slice(6, 12), kerbs, mass);
+  curb(north.slice(8, 14), kerbs, mass);
   curb(south.slice(5, 10), kerbs, mass);
   walks.shape([[-95.16, 198.2], [-93.62, 198.2], [-93.57, 212], [-95.08, 212]]);
+  // Seven short bays between the pedestrian return and the aisle.
+  // Stop the raised curb at both ends of the brick apron.
+  for (let i = 0; i <= 7; i++) {
+    const u = -120.8 + 2.81 * i;
+    stalls.ribbon([[u, 196.12], [u, 200.43]], 0.105, false);
+  }
+  const edge = [[-120.8, 195.97], [-101.13, 195.97], [-99.82, 196.19],
+    [-98.94, 196.79], [-98.38, 197.72], [-98.23, 198.94]];
+  brick.shape([[-121.8, 194.28], ...edge, [-97.46, 200.78], [-95, 200.84], [-95, 194.28]]);
+  kerbs.ribbon(edge, 0.44, false);
+  sidewalkCurb(mass, edge.map(([u, v], i) => {
+    const a = Math.max(0, i - 1) * Math.PI / 8;
+    return d => [u + (d - 0.15) * Math.sin(a), v - (d - 0.15) * Math.cos(a)];
+  }), 0.3);
   // Wrap the apron behind the stepped warehouse. The two parking
   // aisles stay connected through the open service court.
   brick.shape([[-117.96, 206.55], [-95.1, 206.54], [-95.12, 209.3], [-107.3, 209.3],
@@ -210,6 +227,13 @@ function shopWalks(roads, { brick, walks, white }, kerbs, roadway, mass) {
     for (const [start, end] of runs) {
       const run = right.filter(p => p(0)[1] >= start && p(0)[1] <= end);
       kerbs.ribbon(run.map(p => p(0)), 0.81, false);
+      if (id === 794634701 && start === 179) {
+        // The brick walk at 425 runs from the storefront to the gutter.
+        // Meet the concrete fans at both drives without a raised lip.
+        brick.shape([...run.map(p => p(0.26)), [-97.41, 199.6], [-97.41, 178.6]]);
+        sidewalkCurb(mass, run, 0.3);
+        continue;
+      }
       if (id === 794634701) walks.ribbon(run.map(p => p(1.07)), 1.34, false);
       for (let i = 1; i < run.length; i++) {
         const a = run[i - 1], b = run[i];
@@ -237,8 +261,6 @@ function shopWalks(roads, { brick, walks, white }, kerbs, roadway, mass) {
   // The west walk narrows against the long warehouse. On the east
   // side the brick apron continues round the corner to the shop doors.
   brick.shape([[-97.5, 143], [-94, 143], [-92, 264.9], [-96, 266.8]]);
-  // Fan the paving into the parking court on the south side of 425.
-  brick.shape([[-121.8, 194.29], [-96.93, 194.29], [-96, 196.27], [-121.8, 196.16]]);
   brick.shape([[-76.3, 135], [-63.8, 135], [-63.8, 259.3], [-61, 264.5], [-40, 264], [-40, 269.5], [-74.8, 270]]);
   for (const z of [169.6, 202.7, 228.9, 253.7]) walks.ribbon([[-69.8, z], [-65.4, z]], 1.58, false);
 }
