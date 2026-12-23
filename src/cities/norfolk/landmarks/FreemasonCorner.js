@@ -1,0 +1,242 @@
+import { FRONTAGE } from '../materials.js';
+import { around, brickBlock, brickFace, face } from './StreetFront.js';
+import { brickPanel } from './parts.js';
+
+const { masonry, lintel, cornice, slate, recess, windows, awnings, bronze } = FRONTAGE;
+
+// Both pediments have a semicircular light. Keep the arch, glazing and
+// radial bars in the wall batch, independent of the rectangular sashes.
+function fanlight(mass, f, x, y, radius, depth) {
+  for (const [r, d, tone] of [[radius, depth, lintel], [radius * 0.88, depth + 0.025, windows[2]]]) {
+    const slice = a => {
+      const w = Math.max(0.006, r * Math.cos(a));
+      return f.rect(x - w, x + w, d, depth - 0.06);
+    };
+    for (let i = 0; i < 10; i++) {
+      const a = i * Math.PI / 20, b = (i + 1) * Math.PI / 20;
+      mass.loft(slice(a), slice(b), y + r * Math.sin(a), y + r * Math.sin(b), tone);
+    }
+  }
+  const bar = t => f.rect(x + t - 0.019, x + t + 0.019, depth + 0.05, depth + 0.02);
+  for (let i = 1; i < 6; i++) {
+    const a = i * Math.PI / 6;
+    mass.loft(bar(0), bar(radius * 0.9 * Math.cos(a)), y, y + radius * 0.9 * Math.sin(a), lintel);
+  }
+  f.band(x - radius, x + radius, y - 0.1, y, depth + 0.06, lintel);
+}
+
+// Clip the two upper corners and their UVs to the ridge so that the
+// brick courses stay horizontal all the way up to the raking cornice.
+function gableBrick(bricks, f, x, half, eave, rise, tone) {
+  const wall = brickPanel(2 * half, rise, tone, { rise: eave });
+  const { position, uv } = wall.attributes;
+  wall.setIndex([0, 2, 3]);
+  position.setX(0, 0);
+  uv.setX(0, uv.getX(3) / 2);
+  const [u, v] = f.point(x, 0.21), [a, b] = f.point(x + 1, 0.21);
+  bricks.add(wall, u, eave + rise / 2, v, Math.atan2(b - v, u - a));
+}
+
+function pediment(mass, bricks, f, x, half, eave, rise, run, tone) {
+  const span = w => f.rect(x - w, x + w, 0.18, -run);
+  mass.loft(span(half), span(0.04), eave, eave + rise, slate, { cap: true, soffit: true });
+  gableBrick(bricks, f, x, half, eave, rise, tone);
+  for (const side of [-1, 1]) {
+    const edge = t => f.rect(x + t * side - 0.23, x + t * side + 0.23, 0.49, 0.1);
+    mass.loft(edge(half), edge(0), eave, eave + rise + 0.1, lintel, { cap: true, soffit: true });
+  }
+  f.band(x - half - 0.23, x + half + 0.23, eave - 0.19, eave + 0.06, 0.53, lintel, -0.26);
+  fanlight(mass, f, x, eave + 0.38, rise * 0.46, 0.33);
+}
+
+function column(mass, f, x, out, base, top) {
+  const ring = r => Array.from({ length: 10 }, (_, i) => {
+    const a = i * Math.PI / 5;
+    return f.point(x + r * Math.cos(a), out - r * Math.sin(a));
+  });
+  mass.loft(ring(0.18), ring(0.15), base, top, lintel);
+  for (const y of [base, top - 0.17]) f.band(x - 0.23, x + 0.23, y, y + 0.17, out + 0.23, lintel, out - 0.23);
+}
+
+function bay(glass, f, x, sill, h, seed) {
+  const head = sill + h;
+  f.panel(x - 0.72, x + 0.72, sill, head, lintel, 0.05);
+  glass.panel(f.point(x - 0.62), f.point(x + 0.62), sill + 0.09, head - 0.09,
+    windows[seed % 3], 0.082, FRONTAGE.sky);
+  for (const t of [x - 0.21, x + 0.21]) f.panel(t - 0.019, t + 0.019, sill, head, lintel, 0.11);
+  f.panel(x - 0.64, x + 0.64, sill + h / 2 - 0.04, sill + h / 2 + 0.04, lintel, 0.12);
+  f.band(x - 0.8, x + 0.8, sill - 0.14, sill, 0.18, lintel);
+  f.band(x - 0.83, x + 0.83, sill + h, sill + h + 0.21, 0.13, lintel);
+  for (const t of [0.19, 0.35, 0.65, 0.81]) {
+    f.panel(x - 0.62, x + 0.62, sill + t * h, sill + t * h + 0.035, lintel, 0.113);
+  }
+}
+
+function portico(mass, f, x) {
+  f.band(x - 1.36, x + 1.36, 0, 0.76, 1.31, masonry[2]);
+  f.band(x - 1.4, x + 1.4, 0.76, 0.9, 1.35, lintel);
+  f.band(x - 1, x + 1, 0.9, 3.58, 0.16, lintel);
+  f.panel(x - 0.79, x + 0.79, 0.9, 3.46, recess, 0.18);
+  fanlight(mass, f, x, 3.56, 0.91, 0.21);
+  for (const side of [-1, 1]) {
+    column(mass, f, x + 1.08 * side, 1.04, 0.9, 4.42);
+    const step = t => x + side * (1.34 + t);
+    for (let i = 0; i < 4; i++) {
+      const a = step(0), b = step(1.12 - 0.28 * i);
+      f.band(Math.min(a, b), Math.max(a, b), i * 0.18, (i + 1) * 0.18, 1.27, cornice);
+    }
+  }
+  f.band(x - 1.53, x + 1.53, 4.42, 4.78, 1.53, lintel);
+  const end = w => f.rect(x - w, x + w, 1.54, 0);
+  mass.loft(f.rect(x - 1.51, x + 1.51, 1.57, 0), f.rect(x - 0.04, x + 0.04, 1.57, 0),
+    4.78, 5.49, lintel, { cap: true });
+  mass.loft(end(1.72), end(0.07), 4.79, 5.56, slate, { cap: true, soffit: true });
+}
+
+// The Myers House faces the old line of Bank Street, gable end first.
+// Separate the dining bay and the lower kitchen from the main ridge.
+export function myersHouse(mass, bricks, glass, { ring: r }) {
+  const north = face(mass, r[0], r[1]);
+  const corner = north.point(20.64), east = face(mass, corner, r[10]);
+  const eave = 9.56, mid = east.length / 2, tone = masonry[0];
+  const hall = [r[0], corner, r[10], r[15], east.point(7.36, -15.8), ...r.slice(21)];
+  // Recess the side entrance into the plan, clear of the tight north walk.
+  const entry = north.rect(9.35, 14.55, 0, -1.31);
+  const lower = [r[0], entry[0], entry[3], entry[2], entry[1], ...hall.slice(1)];
+  mass.block(lower, { top: 5.63, tone });
+  mass.block(hall, { base: 5.63, top: eave, tone, soffit: true });
+  around(mass, hall, (f, i) => {
+    const w = f.length;
+    const base = i === 0 ? 5.63 : 0;
+    brickFace(bricks, hall[i], hall[(i + 1) % hall.length], eave, tone, base, { rise: base });
+    f.band(0, w, 5.64, 5.82, 0.12, lintel);
+    f.band(-0.08, w + 0.08, eave - 0.38, eave - 0.19, 0.23, cornice);
+    f.band(-0.14, w + 0.14, eave - 0.19, eave, 0.4, lintel, -0.2);
+    if (i === 3 || i === 4) return;
+    const centres = i === 0 ? [2.03, 5.42, 8.57, 11.95, 15.46, 18.8] :
+      i === 1 ? [2.38, mid, w - 2.38] : i === 2 ? [2.6, 6.41, 10.25, 13.83] : [w / 2];
+    for (const [j, x] of centres.entries()) {
+      if (!(i === 0 && j === 3 || i === 1 && j === 1 || i === 2 && j === 0)) bay(glass, f, x, 1.81, 2.47, i + j);
+      bay(glass, f, x, 6.39, 2.12, i + j + 3);
+    }
+  });
+  for (let i = 0; i < 5; i++) brickFace(bricks, lower[i], lower[i + 1], 5.63, tone, 0, {});
+  portico(mass, face(mass, entry[3], entry[2]), 2.6);
+  portico(mass, east, mid);
+  const garden = face(mass, r[10], r[15]);
+  garden.band(1.27, 3.9, 0, 0.86, 1.49, masonry[2]);
+  garden.band(1.66, 3.54, 0.86, 4.02, 0.19, lintel);
+  garden.panel(1.89, 3.31, 0.88, 3.8, bronze, 0.21);
+  garden.band(1.1, 4.09, 4.2, 4.49, 1.72, slate);
+
+  for (let i = 0; i < 4; i++) garden.band(1.52, 3.66, 0.17 * i, 0.17 * (i + 1), 2.59 - i * 0.27, cornice, 1.47);
+  for (const x of [1.54, 3.66]) column(mass, garden, x, 1.24, 0.86, 4.2);
+
+  // The rear hip only covers the dining room. Close the exposed
+  // half-gable above the kitchen with its own masonry return.
+  pediment(mass, bricks, east, mid, mid + 0.38, eave, 3.67, 15.95, tone);
+  const rear = face(mass, east.point(2 * mid, -15.76), east.point(0, -15.76));
+  gableBrick(bricks, rear, mid, mid + 0.38, eave, 3.67, tone);
+  for (const t of [-0.38, 2 * mid + 0.38]) {
+    const rake = x => rear.rect(x - 0.18, x + 0.18, 0.34, 0.14);
+    mass.loft(rake(t), rake(mid), eave, 13.28, lintel, { cap: true });
+  }
+  const hip = [east.point(-0.38, -15.41), east.point(7.73, -15.41), east.point(7.73, -20.88),
+    east.point(5.35, -23.18), east.point(2.05, -23.18), east.point(-0.38, -20.91)];
+  const peak = east.point(3.68, -16.48);
+  mass.loft(hip, hip.map(p => p.map((v, i) => peak[i] + 0.012 * (v - peak[i]))),
+    eave, 11.97, slate, { cap: true, soffit: true });
+  for (const x of [2.37, 14.67]) {
+    const chimney = north.rect(x - 0.84, x + 0.84, -1.62, -2.56);
+    mass.block(chimney, { base: eave, top: 13.83, tone });
+    around(mass, chimney, (_, i) => brickFace(bricks, chimney[i], chimney[(i + 1) % 4], 13.83, tone, eave, {}));
+    north.band(x - 0.92, x + 0.92, 13.56, 13.88, -1.53, masonry[2], -2.65);
+  }
+
+  const kitchen = [r[18], north.point(4.51, -7.83), r[16], r[17]];
+  brickBlock(mass, bricks, kitchen, 6.52, masonry[2]);
+  around(mass, kitchen, (f, i) => {
+    const w = f.length;
+    f.band(-0.08, w + 0.08, 6.31, 6.52, 0.24, lintel);
+    if (!i) return;
+    for (const x of i === 1 ? [w - 2.35] : i === 2 ? [1.71, w - 1.71] : [1.87, 5.67, 9.4]) {
+      for (const y of [0.92, 3.93]) bay(glass, f, x, y, 1.64, i);
+    }
+  });
+  const k = face(mass, r[16], r[17]);
+  mass.loft(k.rect(-0.27, k.length + 0.27, 0.28, -11.67), k.rect(3.25, 3.37, -2.89, -8.81),
+    6.52, 8.92, slate, { cap: true, soffit: true });
+}
+
+// The Police and Fire-Rescue Museum has a full-width gallery below
+// a five-bay facade. Set the ground floor back behind the column line.
+export function rescueMuseum(mass, bricks, glass, { ring: r }) {
+  const front = face(mass, r[1], r[2]);
+  const { rect, length: w, band } = front;
+  const mid = w / 2, eave = 8.34;
+  const main = [r[1], r[2], r[3], r[4], r[5], r[6]];
+  const porch = [front.point(0, -2.41), front.point(w, -2.41), ...main.slice(2)];
+  mass.block(porch, { top: 4.65, tone: masonry[0] });
+  mass.block(main, { base: 4.65, top: eave, tone: masonry[0], soffit: true });
+  porch.forEach((a, i) => brickFace(bricks, a, porch[(i + 1) % porch.length], 4.65, masonry[0]));
+  main.forEach((a, i) => brickFace(bricks, a, main[(i + 1) % main.length], eave, masonry[0], 4.65, { rise: 4.65 }));
+  const projection = rect(mid - 3.83, mid + 3.83, 0.21, 0);
+  mass.block(projection, { base: 4.65, top: eave, tone: masonry[0] });
+  const centre = face(mass, projection[0], projection[1]);
+  brickFace(bricks, projection[0], projection[1], eave, masonry[0], 4.65, { rise: 4.65 });
+  const entry = face(mass, porch[0], porch[1]);
+  for (let i = 0; i < 5; i++) {
+    const t = mid + (i - 2) * 2.62;
+    if (i === 0 || i === 4) bay(glass, front, t, 5.59, 1.89, i + 1);
+    else bay(glass, centre, t - mid + 3.83, 5.59, 1.89, i + 1);
+    if (i !== 2) bay(glass, entry, t, 1.36, 2.29, i);
+  }
+  entry.band(mid - 1.19, mid + 1.19, 0.67, 3.74, 0.13, lintel);
+  for (const side of [-1, 1]) {
+    const x = mid + side * 0.52;
+    entry.panel(x - 0.51, x + 0.51, 0.68, 3.33, awnings[0], 0.17);
+    entry.panel(x - 0.41, x + 0.41, 1.76, 3.17, windows[2], 0.19, windows[1]);
+  }
+  band(0, w, 0, 0.54, 0, masonry[2], -2.45);
+  band(-0.05, w + 0.05, 0.54, 0.67, 0.05, cornice, -2.45);
+  for (let i = 0; i < 4; i++) band(mid - 1.96, mid + 1.96, 0.16 * i, 0.16 * (i + 1), 1.27 - i * 0.31, lintel);
+  for (const x of [0.63, mid - 3.66, mid + 3.66, w - 0.63]) {
+    for (const d of [-0.28, 0.28]) column(mass, front, x + d, -0.33, 0.67, 4.17);
+  }
+  band(-0.31, w + 0.31, 4.17, 4.57, 0.26, lintel, -2.42);
+  mass.loft(rect(-0.39, w + 0.39, 0.42, -2.42), rect(-0.29, w + 0.29, -0.03, -2.42),
+    4.57, 4.87, slate, { cap: true, soffit: true });
+  around(mass, main, (f, i) => {
+    f.band(-0.15, f.length + 0.15, eave - 0.31, eave, 0.34, lintel, -0.19);
+    if (!i || i === 3) return;
+    const start = i === 1 ? 2.41 : 0;
+    if (i === 5) {
+      for (const x of [1.36, 4.6, 8.7, 13.81]) bay(glass, f, x, 6.76, 1.02, i);
+      bay(glass, f, 1.36, 1.36, 1.89, i);
+      return;
+    }
+    const end = f.length;
+    const count = Math.round((end - start) / 2.99);
+    for (let j = 0; j < count; j++) {
+      const x = start + (end - start) * (j + 0.5) / count;
+      for (const y of [1.36, 5.59]) bay(glass, f, x, y, 1.89, i + j);
+    }
+  });
+  mass.loft(rect(-0.36, w + 0.36, 0.36, -13.53), rect(3.85, w - 3.85, -6.43, -6.83),
+    eave, 11.39, slate, { cap: true, soffit: true });
+  mass.loft(rect(-0.35, 8.72, -11.32, -15.91), rect(2.84, 6.14, -9.8, -9.96),
+    eave, 9.91, slate, { cap: true, soffit: true });
+  pediment(mass, bricks, centre, 3.83, 4.05, eave, 2.72, 7.41, masonry[0]);
+
+  // The west annex steps back from the portico, below the main hip.
+  const wing = [r[9], r[0], r[7], r[8]];
+  brickBlock(mass, bricks, wing, 4.29, masonry[2], 1);
+  around(mass, wing, (f, i) => {
+    if (i === 1) return;
+    f.band(-0.1, f.length + 0.1, 4.02, 4.29, 0.31, lintel);
+    const count = i === 3 ? 4 : 2;
+    for (let j = 0; j < count; j++) bay(glass, f, (j + 0.5) * f.length / count, 1.18, 2.29, i + j);
+  });
+  mass.loft(rect(-5.65, 0.07, -1.43, -13.46), rect(-0.11, 0.07, -3.68, -11.42),
+    4.29, 6.42, slate, { cap: true, soffit: true });
+}

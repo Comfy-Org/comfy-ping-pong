@@ -71,8 +71,7 @@ export function bankStreet(roads, { brick, grass, walks, yellow, white }, kerbs,
 
   // The northern footway hugs the road east of the church. Use a
   // flush stone gutter here and a raised edge on the opposite side.
-  const south = x => cross(x, lane + 0.16);
-  curb([south(96), south(151)], kerbs, mass);
+  museumWalk(roads, { brick, grass, walks }, kerbs, asphalt, mass, cross, lane);
   kerbs.ribbon([cross(94, -lane), cross(151, -lane)], 0.86, false);
   for (const d of [-0.13, 0.13]) {
     for (const [a, b] of [[178, 205.5], [228, 265]]) yellow.ribbon([street(a, d), street(b, d)], 0.12, false);
@@ -133,4 +132,38 @@ function stationAprons(roads, brick, kerbs, asphalt, mass) {
     const xs = [l, ...line.map(([x]) => x).filter(x => x > l && x < r), r];
     curb(xs.map(x => lip(x, -0.16)), kerbs, mass);
   }
+}
+
+// South side of Freemason. The concrete walk almost touches the
+// gutter at the west end. Leave the Bank crossings flush on both sides.
+function museumWalk(roads, { brick, grass, walks }, kerbs, asphalt, mass, cross, lane) {
+  const west = roads.find(r => r.id === 834860205);
+  const left = section(west.pts.slice().reverse(), 0);
+  const edge = (x, d) => cross(x, lane + d);
+  const lip = x => left(x, west.width / 2 + 0.16);
+  kerbs.ribbon([lip(27), lip(31.21), lip(40)], 0.66, false);
+  curb([lip(40), lip(75.22)], kerbs, mass);
+  kerbs.ribbon([lip(75.22), lip(77.94), lip(84.17), edge(91.19, 0.16), edge(95, 0.16)], 0.68, false);
+
+  // Ease out to the wider shoulder opposite the museum and back
+  // into the existing east curb, following the fall of the street.
+  const points = [[95, 0], [97, 0], [98.5, 0.19], [102, 1.19], [103.5, 1.38],
+    [138, 1.38], [139.5, 1.19], [143, 0.19], [144.5, 0], [151, 0]];
+  asphalt.shape([...points.map(([x, d]) => edge(x, d)), edge(151, -0.38), edge(95, -0.38)]);
+  curb(points.map(([x, d]) => edge(x, d + 0.16)), kerbs, mass);
+
+  // Brick forecourts with clipped lawn panels and direct stone
+  // approaches to the twin side stairs and the gallery steps.
+  brick.shape([[94, 285], [129, 285], [129, 306], [94, 309]]);
+  grass.shape([[72.64, 283.46], [75.8, 283.56], [76.72, 284.51], [76.58, 286.44], [72.55, 286.32]]);
+  grass.shape([[72.24, 294.01], [76.64, 294.18], [76.94, 302.71], [75.6, 304.12], [75.2, 304.1],
+    [75.12, 299.48], [72.03, 299.27]]);
+  walks.ribbon([[72.49, 287.98], [78.6, 288.22]], 1.59, false);
+  walks.ribbon([[72.35, 292.28], [78.78, 292.54]], 1.59, false);
+  grass.shape([[96.27, 288.97], [97.94, 287.33], [105.29, 287.43], [105.26, 292.57],
+    [101.54, 292.56], [101.54, 302.68], [100.12, 304.13], [96.03, 304.1]]);
+  grass.shape([[123.03, 287.54], [126.67, 287.58], [127.72, 288.69], [127.7, 302.56],
+    [126.51, 303.83], [123.03, 303.81]]);
+  walks.shape([[111.75, 285.63], [117.64, 285.67], [116.69, 288.17], [116.69, 290.86],
+    [112.72, 290.86], [112.72, 288.17]]);
 }

@@ -1,4 +1,5 @@
 import { buteCommons, yorkShops } from './WestYork.js';
+import { myersHouse, rescueMuseum } from './FreemasonCorner.js';
 import { addFreemason } from './Freemason.js';
 import { collegeHall, gronerHouse } from './CollegePlace.js';
 import { assembly } from './Assembly.js';
@@ -59,17 +60,14 @@ function apartmentWing(mass, bricks, { ring }, [floors, tint]) {
   });
 }
 
-// Taller shop windows and a raised, two-stage cornice on the corners
-// of Bank and Freemason. The upper sashes follow each short return.
+// The upper shop sashes follow each short return on Freemason.
 const shops = new Map([
-  // OSM way, upper storeys, front edge, optional offset of roof enclosure
-  [407401982, [2, 0, 4.4]],
-  [407402042, [1, 1]],
+  // OSM way, upper storeys, front edge
   [407402115, [2, 2]],
   [407402283, [1, 4]],
 ]);
 
-function cornerShops(mass, bricks, { ring }, [floors, front, offset]) {
+function cornerShops(mass, bricks, { ring }, [floors, front]) {
   const top = 5 + 3.72 * floors;
   brickBlock(mass, bricks, ring, top, floors === 2 ? masonry[2] : masonry[0]);
   around(mass, ring, (f, i) => {
@@ -91,7 +89,7 @@ function cornerShops(mass, bricks, { ring }, [floors, front, offset]) {
     }
   });
   const f = face(mass, ring[front], ring[front + 1]);
-  const x = offset ?? f.length / 2;
+  const x = f.length / 2;
   f.band(x - 3.6, x + 3.6, top, top + 1.72, 0.07, masonry[2], -6.28);
   f.band(x - 3.86, x + 3.86, top + 1.72, top + 2.12, 0.44, lintel, -6.53);
   f.panel(x - 2.96, x + 2.96, top + 0.48, top + 1.34, recess, 0.13);
@@ -174,6 +172,8 @@ function freemasonHouses(mass, bricks, { ring, id }, [rear, entrances, depth, to
 
 export function addDowntown(mass, b, bricks, glass, decks) {
   if (b.id === 407403299) addFreemason(mass, bricks, b);
+  else if (b.id === 407401982) myersHouse(mass, bricks, glass, b);
+  else if (b.id === 407402042) rescueMuseum(mass, bricks, glass, b);
   else if (b.id === 407401707) assembly(mass, bricks, b, glass);
   else if (b.id === 407401743) gronerHouse(mass, bricks, b);
   else if (b.id === 408624595) collegeHall(mass, bricks, b);
