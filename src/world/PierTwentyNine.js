@@ -337,9 +337,6 @@ function windowWing(w,m,glass,left,right,count,finishSash=null){
       w.box(m.trim,a-.31,a+.31,y,Math.min(y+.64,8.67),-.006,.06);
     }
   }
-  if(finishSash)return; // The Pier 35 cornice spans the full wing, including the portals.
-  for(const [lo,hi,d] of [[8.86,9.02,.12],[9.62,9.85,.21],[9.86,10.13,.35],[10.99,11.17,.20]])
-    w.box(m.trim,left,right,lo,hi,-.1,d);
 }
 
 // Third bay on either side of the arch was a rail portal. The southern one
@@ -683,7 +680,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   buildMarinaPark(batch,ground,wall,solid,parent,{roads,concrete,sea});
   buildAquarium(batch,ground,wall,solid,parent,{roads,concrete});
   const baySurface=buildBayStop(batch,ground,wall,point35,(x,z)=>relative35(...pierCoordinates(x,z)),parent,solid,{concrete,roads,paving,trim:m.trim});
-  const cycleway=solid('#789782'),gutter=solid('#918e87'),curbstone=solid('#b4ada1');
+  const cycleway=solid('#789782'),curbstone=solid('#b4ada1');
   // At the landing the lane fans out across the red curb return.
   // Fit the traffic side independently of the tight gutter bends. The
   // intermediate offsets are estimates from the August 2024 street view.
@@ -737,14 +734,17 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     // Carry the asphalt cycle lane, gutter and through lanes past both
     // freight openings, up to the next survey bend by the north wing.
     const oppositeArch=a[0]>=-1216.55 && a[0]<=-1133.6;
-    const alongLanding=i===last+1;
-    const road=oppositeArch || (i>=first && i<=last+1) ? street : roads;
+    // Carry the same paved cross section to the straight joint south of
+    // the curved station entrance. The spline meets it at first-1.
+    const alongLanding=i===last+1 || (i>=first-2 && i<first);
+    const road=oppositeArch || (i>=first-2 && i<=last+1) ? street : roads;
     fill(band(-48,0),-.09,besidePier35?baySurface.road:road);
     fill(band(-23,-10.9),-.08,besidePier35?baySurface.median:paving);
     // December 2024 view toward Chestnut. A continuous white line follows
     // the plain asphalt cycle lane across the station approach.
     if(i>=first && i<=last){
-      fill(band(-.32,0),-.071,gutter);
+      fill(band(-.32,-.21),-.071,channel);
+      course(-.21,-.071,0,-.055,channel);
     }else if(besidePier35){
       // In the March 2026 Bay stop view the cycle lane is asphalt.
       // Estimated gutter and stripe widths. Keep the crossing and sloped
@@ -792,7 +792,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       f.box(curbstone,0,f.length,-.09,.057,-.07,.24);
     }else if(i<first || i>last)f.box(m.lip,0,f.length,-.09,.056,-.07,.06);
   }
-  landingCurbPaint(parent,solid,curb.slice(first-1,last+2),batch,landingStone);
+  landingCurbPaint(parent,solid,curb.slice(first-3,last+2),batch,landingStone);
   buildNorthPointMedian(ground,wall,paving,solid('#9b978e'));
   // Twin-arm median light and paired waterfront banners, September 2026 Street View.
   const pole=site(-134.55,-19.56);
@@ -949,18 +949,30 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   const b=landing.building;
   const glass33=new CurtainWallGlazing([reflectionBox(shed31.map(xy),9.82)],{steelSash:true});
   buildPier33Bulkhead(batch,wall,solid,parent,b.map(xy),sharedFinish,glass33,frontageWalk);
-  // The opposite return also has a full two-storey window bay. Set its sash
-  // outside the existing bulkhead shell rather than burying it in the end cap.
-  const return31=wall(xy(site(-149.80,10.8)),xy(site(-149.80,0)));
+  // Turn the two-storey bulkhead around the service court. The August
+  // street view establishes the end bay. Estimate two repeats on the
+  // oblique rear face, with room for the recessed sash ahead of the shell.
+  const rearDepth=11.28;
+  const return31=wall(xy(site(-149.80,rearDepth)),xy(site(-149.80,0)));
+  const rear31=wall(xy(site(-133.60,rearDepth)),xy(site(-149.35,rearDepth)));
   windowWing(return31,m,glass33,0,return31.length,1);
+  windowWing(rear31,m,glass33,0,rear31.length,2);
+  for(const w of [return31,rear31]){
+    // Close the 45 cm return and lap the projecting cornice at the corner.
+    const end=w===rear31?w.length+.45:w.length;
+    for(const [lo,hi,d] of [[8.86,9.02,.12],[9.62,9.85,.21],[9.86,10.13,.35],[10.99,11.17,.20]])
+      w.box(m.trim,0,w===rear31?end+d:end,lo,hi,-.1,d);
+    w.box(sharedFinish.edge,0,end,.052,.81,-.03,.055);
+    w.box(sharedFinish.stone,0,end,.81,.95,-.03,.10);
+  }
   // Reuse the same concrete and corrugated steel on both sides of
   // the landing. Only Pier 33 tapers inland of the waterfront.
   const shed=shedMaterials(solid);
   const slip={...shed,apron:roads.clone(),concrete:shed.concrete.clone(),shutter:shed.shutter.clone()};
   // The landing sides are in open shade. Retain the cast aggregate
   // and rib maps without the warm courtyard bounce of Pier 29.
-  slip.concrete.color.set('#bbaf98');
-  slip.concrete.emissive.set('#a79f91');
+  slip.concrete.color.set('#aca99e');
+  slip.concrete.emissive.set('#91908a');
   slip.concrete.emissiveIntensity=.38;
   slip.shutter.color.set('#77766d');
   slip.shutter.emissiveIntensity=.24;
@@ -968,18 +980,10 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   buildSlipShed(batch,wall,glass33,slip,[b[4],b[5],b[6]].map(xy),
     [b[11],b[8],b[7]].map(xy),xy([-1406.8,-14.3]));
   buildSlipShed(batch,wall,glass33,slip,[shed31[0],shed31[1]].map(xy),
-    [shed31[3],shed31[2]].map(xy),xy([-1330.4,13.1]));
+    [shed31[3],shed31[2]].map(xy),xy([-1330.4,13.1]),[shed31[0],...shed31.slice(3)].map(xy));
   // Close the triangular gap between the apron and the fenced court.
   // This is a service surface only, outside the public walk.
   batch.floor(slip.apron,[[-1330.4,13.1],[-1317.7,-19.6],shed31[3]].map(xy),.051);
-  // The short angled connector remains at the height of the rear hall.
-  const connector=[shed31[0],...shed31.slice(3)].map(xy);
-  batch.floor(m.roof,connector,9.82);
-  for(let i=0;i<connector.length;i++){
-    const side=wall(connector[i],connector[(i+1)%connector.length]);
-    side.box(slip.concrete,0,side.length,i===0?8.3:.05,9.82,-.09,.09);
-    side.box(slip.cornice,0,side.length,9.62,9.9,-.15,.15);
-  }
   buildPier35(batch,ground,wall,parent,m,glass33,concrete,solid);
   glass33.finish(parent,'Pier 33 and 35 bulkhead glazing');
   const yardGlass=new CurtainWallGlazing([reflectionBox(plazaPlan.terminal.map(xy),12.5)],{steelSash:true});

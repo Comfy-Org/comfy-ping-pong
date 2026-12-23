@@ -6,7 +6,7 @@ import { archedBay } from './PierOne.js';
 // roll-up doors and steel sash. The landing photograph guides the paired
 // lights. Heights, setbacks and bay pitch are estimates in metres.
 // Both roof edges run from shore to bay. Pier 33 has an extra joint.
-export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner) {
+export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connector) {
   const landSouth=near[0], landNorth=far[0], tipSouth=near.at(-1), tipNorth=far.at(-1);
   const pier33=near.length===3;
   const quayNorth=pier33?far[1]:landNorth;
@@ -29,8 +29,12 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner) {
       w.panel(sash,left,right,y-.025,y+.025,-.12);
     }
   }
-  function side(w){
-    const bays=Math.round(w.length/9.45), pitch=w.length/bays, head=5.1, low=5.76, high=7.51;
+  // The queue looks directly at the Pier 31 loading wall. The 2019
+  // dock view and August 2024 approach show paired tall lights, clipped
+  // shutters and a continuous concrete pour line under the heads.
+  function side(w,loading=false){
+    const bays=Math.round(w.length/9.45), pitch=w.length/bays, head=5.1;
+    const low=loading?5.53:5.76, high=loading?7.70:7.51;
     w.box(concrete,0,w.length,head,low,-.26,0);
     w.box(concrete,0,w.length,high,eave,-.26,0);
     w.box(sill,0,w.length,low-.12,low,-.25,.12);
@@ -38,14 +42,18 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner) {
     w.box(cap,0,w.length,eave-.085,eave+.055,-.26,.25);
     for(let i=0;i<bays;i++){
       const a=i*pitch,b=a+pitch,center=(a+b)/2;
-      const halfDoor=(i%4===1?1.66:2.23), left=center-halfDoor,right=center+halfDoor;
+      const halfDoor=loading?1.88:(i%4===1?1.66:2.23), left=center-halfDoor,right=center+halfDoor;
       for(const [start,stop] of [[a,left],[right,b]]){
         w.box(concrete,start,stop,.052,head,-.33,0);
         w.box(sill,start,stop,.067,.48,-.10,.10);
+        if(loading){
+          w.panel(sill,start,stop,4.18,4.23,.012);
+          w.panel(sill,start,stop,1.93,1.96,.012);
+        }
       }
       // Carry the sill through the reveal to close the gap under the door.
       w.box(shade,left,right,.02,.12,-.33,.04);
-      w.panel(shutter,left,right,.12,head,-.29);
+      w.panel(loading && i%3!==1?finish.darkDoor:shutter,left,right,.12,head,-.29);
       w.box(shade,left,right,head-.17,head,-.30,-.025);
       for(const [x,dx] of [[left,.30],[right,-.30]]){
         batch.triangle(concrete,w.point(x,head,0),w.point(x,head-.31,0),w.point(x+dx,head,0));
@@ -53,14 +61,39 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner) {
           w.point(x+dx,head,-.29),w.point(x,head-.31,-.29));
       }
       for(const x of [left,right])w.box(sash,x-.042,x+.042,.054,head,-.29,-.11);
-      const width=pitch*.245, margin=(pitch-width*2-.48)/2;
+      const width=loading?2.30:pitch*.245, margin=(pitch-width*2-.48)/2;
+      if(loading){
+        for(const x of [center-.24-width,center+.24]){
+          w.box(shade,x,x+width,high-.10,high,-.19,.025);
+          w.box(sash,x-.06,x+width+.06,low-.075,low,-.19,.17);
+        }
+      }
       for(const [start,stop] of [[a,a+margin],[center-.24,center+.24],[b-margin,b]])
         w.box(concrete,start,stop,low,high,-.26,0);
       lights(w,a+margin,center-.24,low,high,10*i);
       lights(w,center+.24,b-margin,low,high,10*i+5);
     }
   }
-  side(south);side(north);
+  side(south);side(north,!pier33);
+  if(connector){
+    // The last freight bay turns at the surveyed dogleg. Step up from
+    // the shed at the return, below the white wing's parapet. Heights
+    // and the flashing projection are photo estimates in metres.
+    const top=8.94;
+    batch.floor(roof,connector,top);
+    for(let i=0;i<connector.length;i++){
+      const w=wall(connector[i],connector[(i+1)%connector.length]);
+      if(i===2)side(w,true);
+      if(i===1){
+        w.box(sill,0,w.length,.052,.48,-.16,.10);
+        w.box(sill,0,w.length,5.41,5.53,-.16,.12);
+        w.box(cap,0,w.length,eave-.085,eave+.055,-.16,.25);
+      }
+      w.box(concrete,0,w.length,i===0||i===2?eave:.05,top,-.24,0);
+      w.box(sill,0,w.length,top-.17,top-.08,-.24,.11);
+      w.box(cap,0,w.length,top-.08,top+.06,-.24,.19);
+    }
+  }
   if(pier33){
     const heel=wall(quayNorth,landNorth);
     heel.box(concrete,0,heel.length,.052,eave,-.15,0);

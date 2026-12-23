@@ -327,7 +327,30 @@ export function buildPier33Bulkhead(batch,wall,solid,parent,b,finish,glass,front
   batch.floor(m.roof,[at(0,-.35),...lip,at(front.length,-.35),b[2],b[3],b[4],b[11],b[12]],10.95);
   for(const [i,j] of [[2,3],[3,4],[4,11],[11,12]]){
     const back=wall(b[i],b[j]);
-    back.box(m.stucco,0,back.length,i===4?8.28:.055,11.08,-.24,.01);
+    if(i===2 || i===3){
+      // Continue the scored return and stepped fascia around the two
+      // court bends. The back is obscured in the landing views, so use
+      // estimated blind bays and keep the base on the existing wall line.
+      const face=landing.stucco.clone();
+      face.userData.wallBasis=[back.tx,back.tz];
+      const span=back.length/2;
+      back.box(landing.edge,0,back.length,.055,.84,-.24,.01);
+      back.box(face,0,back.length,.84,1.34,-.24,.01);
+      back.box(face,0,back.length,1.34,8.53,-.30,-.16);
+      for(const [a,b] of [[0,.86],[span-.52,span+.52],[back.length-.86,back.length]]){
+        back.box(landing.joint,a,b,1.34,8.53,-.17,-.03);
+        for(let j=0;j<11;j++){
+          const y=1.34+j*.655;
+          back.box(landing.stone,a,b,y+.039,Math.min(y+.655,8.53),-.04,.01);
+        }
+      }
+      back.box(landing.edge,0,back.length,6.42,6.52,-.18,-.05);
+      back.box(face,0,back.length,8.53,11.08,-.24,.01);
+      for(const [lo,hi,d,mat] of [
+        [8.53,8.71,.12,m.stone],[9.44,9.56,.15,m.edge],[9.56,9.67,.20,m.joint],
+        [9.67,9.94,.35,m.stone],[9.94,10.06,.43,m.edge],[10.06,10.15,.43,m.stone]
+      ])back.box(mat,-.08,back.length+.08,lo,hi,-.07,d);
+    }else back.box(m.stucco,0,back.length,i===4?8.28:.055,11.08,-.24,.01);
     back.box(m.edge,0,back.length,10.76,10.88,-.24,.075);
     back.box(m.stone,-.08,back.length+.08,11.04,11.17,-.30,.13);
   }
