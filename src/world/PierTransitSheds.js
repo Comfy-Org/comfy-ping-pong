@@ -495,12 +495,53 @@ export function buildPier19Shed(batch,wall,shed,solid,roads,join){
   apron(batch,wall,shed,m,roads,rim19,shed.slice(0,5).reverse());
 }
 
+// The café view looks almost along the north wall. Keep the shadow bands
+// locked to elevation through the returns and across the recessed openings.
+// Horizontal sizes and the light falloff are estimates from the terrace
+// and Greenwich views. One repeat spans a full freight bay.
+function shedFinish23(w,base,height,stops,panels=0,glass=false){
+  const canvas=document.createElement('canvas');
+  canvas.width=512;canvas.height=256;
+  const ctx=canvas.getContext('2d'),shade=ctx.createLinearGradient(0,256,0,0);
+  for(const [y,color] of stops)shade.addColorStop(y/height,color);
+  ctx.fillStyle=shade;ctx.fillRect(0,0,512,256);
+  // The link has actual cast joints. Only bake seams on the long runs.
+  if(!glass){
+    const grain=document.createElement('canvas');
+    grain.width=grain.height=32;
+    const noise=grain.getContext('2d');
+    for(let i=0;i<1024;i++){
+      noise.fillStyle=Math.sin(i*i+3*i)>0?'#252a31':'#ffffff';
+      noise.fillRect(i%32,i>>5,1,1);
+    }
+    ctx.globalAlpha=.037;
+    ctx.drawImage(grain,0,0,512,256);
+    ctx.fillStyle=ctx.createPattern(grain,'repeat');ctx.fillRect(0,0,512,256);
+    ctx.globalAlpha=1;
+  }
+  for(let i=0;i<panels;i++){
+    const pitch=512/panels,x=pitch*i;
+    ctx.fillStyle=['#2028330a','#ffffff09','#20283304','#ffffff12','#20283311'][i%5];
+    ctx.fillRect(x,0,pitch,256);
+    ctx.fillStyle='#1d29344d';ctx.fillRect(x,0,1,256);
+    ctx.fillStyle='#ffffff46';ctx.fillRect(x+1,0,1,256);
+  }
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapS=THREE.RepeatWrapping;
+  map.repeat.set(1/doorPitch,1/height);
+  map.anisotropy=4;
+  return wallSurface(w,base,map);
+}
+
 // The 1961 freight link has a shallow street roof in front of a higher
 // hall. Fit the door and roof step to the 2017 Coit Tower photograph
 // and the 2019 Greenwich stop view. Depths behind the opening are estimates.
 function freightLink23(w,m,solid,shed){
   const L=w.length, a=L-14.2,b=L-3.4,head=7.08;
-  const wall=wallSurface(w,solid('#eae9e8'),m.concreteMap);
+  const wall=shedFinish23(w,solid('#eeeef0'),head,[
+    [0,'#a4a099'],[.55,'#dedbd6'],[1.6,'#f6f5f2'],[6.22,'#fffefa'],
+    [6.76,'#eeede8'],[7.02,'#adaaa7'],[head,'#858484']]);
   const reveal=solid('#a39f99');
   const trim=solid('#e4e3df'),joint=solid('#858589');
   const dark=solid('#222629'),frame=solid('#51555a');
@@ -525,10 +566,17 @@ function freightLink23(w,m,solid,shed){
   w.panel(dark,doorLeft+.08,doorRight-.08,.11,2.49,.048);
   // Match the shadow cast by the continuous cornice on the Greenwich side.
   w.box(reveal,0,L,head,7.54,-.09,.48);
+  w.box(joint,0,L,head,head+.095,-.16,-.085);
+  // The pale returns frame the dark freight opening independently of
+  // the thinner wall panels. Keep the steel just inside the jambs.
+  for(const [l,r] of [[a-.64,a],[b,b+.64]]){
+    w.box(trim,l,r,.055,head,-.15,.48);
+    w.box(m.cap,l,r,.055,.58,-.18,.48);
+  }
   w.box(joint,0,L,7.54,7.68,-.185,.48);
   w.box(trim,0,L,7.68,8.08,-.38,.24);
   w.box(trim,0,L,8.04,8.13,-.43,.24);
-  w.box(wall,0,L,8.08,8.55,-.045,.35);
+  w.box(trim,0,L,8.13,8.55,-.045,.35);
   w.box(trim,0,L,8.51,8.67,-.15,.41);
   w.box(roof,0,L,7.64,8.06,.34,10.76);
   // Wrap the raised roof to the angled back wall of the mapped link.
@@ -582,7 +630,7 @@ function freightLink23(w,m,solid,shed){
   daylight.emissive.set('#64727c');daylight.emissiveIntensity=.55;
   for(const u of [a,b]){
     w.box(lining,u-.1,u+.1,.05,head,.04,depth);
-    w.box(frame,u-.12,u+.12,.05,head,-.075,.065);
+    w.box(frame,u-.12,u+.12,.05,head,.025,.23);
   }
   w.box(dark,a,b,.05,head,depth-.04,depth);
   w.panel(wallSurface(w,dark,m.doorMap),a+.4,b-.4,.06,5.08,depth-.06);
@@ -591,7 +639,7 @@ function freightLink23(w,m,solid,shed){
     w.panel(daylight,u,u+.76,5.41,6.18,depth-.11);
   }
   w.box(dark,a,b,head,head+.16,.4,depth);
-  w.box(frame,a,b,head-.19,head,-.08,.47);
+  w.box(frame,a,b,head-.19,head,.025,.47);
   for(const d of [1.05,5.9,10.75,15.6]){
     const steel=d<2?frame:dark;
     for(const u of [a+.22,b-.22])w.box(steel,u-.12,u+.12,.05,head,d,d+.22);
@@ -609,24 +657,27 @@ function freightLink23(w,m,solid,shed){
 // opening. The high sashes sit inside the precast skin, including the
 // short runs either side of the four enlarged doors in the terrace view.
 function northWall23(w,m){
-  const cast=wallSurface(w,m.cast,m.concreteMap);
-  const roll=wallSurface(w,m.door,m.doorMap);
+  const cast=m.northCast;
+  const shutter=m.door.clone();
+  shutter.color.set('#596372');
+  shutter.emissiveIntensity=.16;
+  const roll=wallSurface(w,shutter,m.doorMap);
   const count=Math.round(w.length/doorPitch);
   const lights=(a,b,n)=>{
     const pitch=(b-a)/n;
     for(let j=0;j<n;j++){
-      const x=a+j*pitch,l=x+.26,r=x+pitch-.26;
+      const x=a+j*pitch,l=x+.20,r=x+pitch-.20;
       w.box(cast,x,l,5.22,6.45,-.28,0);
       w.box(cast,r,x+pitch,5.22,6.45,-.28,0);
-      w.panel(m.glass,l,r,5.22,6.45,-.18);
-      w.box(m.jamb,l,r,6.31,6.45,-.19,0);
+      w.panel(m.sash,l,r,5.22,6.45,-.25);
+      w.box(m.jamb,l,r,6.31,6.45,-.26,0);
       for(let k=1;k<4;k++){
         const bar=l+k*(r-l)/4;
         w.panel(m.steel,bar-.026,bar+.026,5.22,6.31,-.095);
       }
       w.panel(m.steel,l,r,5.73,5.79,-.09);
     }
-    w.box(m.cap,a,b,5.14,5.23,-.21,.08);
+    w.box(m.cap,a,b,5.09,5.23,-.27,.13);
   };
   w.box(cast,0,w.length,6.45,eave,-.28,0);
   w.box(m.jamb,0,w.length,eave-.32,eave-.18,-.05,.06);
@@ -646,37 +697,36 @@ function northWall23(w,m){
       w.box(cast,left,right,head,5.22,-.28,0);
       lights(edge,end,6);
     }
-    if(i)w.panel(m.steel,edge-.023,edge+.023,.35,eave-.32,.014);
+    if(i)w.box(m.cap,edge-.115,edge+.115,.05,eave-.32,-.02,.16);
+    // Keep the 20 cm shutter recess and tie the projecting head and
+    // steel guides back to the inside face of the precast shell.
     w.panel(m.jamb,left,right,.06,head,-.268);
+    w.box(m.jamb,left,right,head-.21,head,-.268,.08);
+    w.box(m.cap,left-.24,right+.24,head,head+.18,-.02,.30);
     northDoor23(w,m,roll,left,right,head,enlarged,i);
-    w.box(m.jamb,left,right,head-.16,head,-.25,.025);
     for(const u of [left,right]){
-      w.box(m.jamb,u-.08,u+.08,.06,head,-.26,.045);
-      w.box(m.steel,u-.045,u+.045,.06,head,-.04,.10);
+      w.box(m.jamb,u-.13,u+.13,.05,head,-.268,.05);
+      w.box(m.steel,u-.085,u+.085,.05,head,-.03,.16);
     }
   }
 }
 
 function northDoor23(w,m,roll,left,right,head,enlarged,index){
-  let top=head-.16;
-  if(enlarged){
-    w.box(m.cap,left-.21,right+.21,head+.1,head+.33,-.02,.205);
-    if(index>=10){
-      // The upper lights sit in the door plane, set back 20 cm from the wall.
-      w.panel(m.glass,left+.19,right-.19,3.52,head-.18,-.20);
-      for(let j=1;j<5;j++){
-        const x=left+j*(right-left)/5;
-        w.panel(m.steel,x-.035,x+.035,3.52,head-.18,-.158);
-      }
-      w.panel(m.steel,left+.18,right-.18,4.87,4.94,-.158);
-      top=3.36;
+  let top=head-.21;
+  if(enlarged && index>=10){
+    w.panel(m.sash,left+.19,right-.19,3.52,top,-.20);
+    for(let j=1;j<5;j++){
+      const x=left+j*(right-left)/5;
+      w.panel(m.steel,x-.035,x+.035,3.52,top,-.158);
     }
+    w.panel(m.steel,left+.18,right-.18,4.87,4.94,-.158);
+    top=3.36;
   }else if(index===14){
     w.panel(m.jamb,left+.14,right-.14,.12,3.49,-.13);
     const pitch=(right-left-.40)/4;
     for(let j=0;j<4;j++){
       const a=left+.2+pitch*j;
-      w.panel(m.glass,a,a+pitch-.085,.29,3.27,-.09);
+      w.panel(m.sash,a,a+pitch-.085,.29,3.27,-.09);
     }
     w.panel(m.cap,left+.13,right-.13,3.32,3.49,-.085);
     w.panel(roll,left+.09,right-.09,3.49,top,-.20);
@@ -685,7 +735,7 @@ function northDoor23(w,m,roll,left,right,head,enlarged,index){
   w.panel(roll,left+.09,right-.09,.10,top,-.20);
 }
 
-const monitorCorner23=[-852.56,47.29];
+const monitorCorner23=[-852.56,47.29],returnHeight23=9.34;
 
 // Continue the scored concrete shell around the staggered café-side
 // shoulder. The high steel sashes are visible above the café from Coit
@@ -693,7 +743,7 @@ const monitorCorner23=[-852.56,47.29];
 function inshore23(batch,wall,shed,m){
   // Flat return joining the monitor above the low street parapet.
   // The 2017 aerial shows its end wall above the sloping side aisle.
-  const top=9.34;
+  const top=returnHeight23;
   const roof=[shed[6],shed[7],shed[8],[-852.1,23.48],monitorCorner23];
   batch.floor(m.returnRoof,roof.map(xy),top);
   for(const i of [2,3,4]){
@@ -703,7 +753,7 @@ function inshore23(batch,wall,shed,m){
   }
   for(const i of [4,5,6,7,8]){
     const w=wall(xy(shed[i]),xy(shed[i+1])),L=w.length;
-    const cast=wallSurface(w,m.cast,m.concreteMap);
+    const cast=i===6||i===7?m.highCast:m.northCast;
     const n=Math.floor(L/2.46);
     const height=(i===6||i===7)?top:eave;
     const sill=height-2.27,head=height-1.25;
@@ -716,14 +766,13 @@ function inshore23(batch,wall,shed,m){
       const a=j*L/n,b=(j+1)*L/n;
       w.box(cast,a,a+.44,sill,head,-.29,0);
       w.box(cast,b-.44,b,sill,head,-.29,0);
-      w.panel(m.glass,a+.44,b-.44,sill,head,-.15);
+      w.panel(m.sash,a+.44,b-.44,sill,head,-.15);
       w.box(m.cap,a+.38,b-.38,sill-.06,sill+.02,-.18,.075);
       for(let k=1;k<4;k++){
         const x=a+.44+k*(b-a-.88)/4;
         w.panel(m.steel,x-.027,x+.027,sill+.01,head,-.08);
       }
       w.panel(m.steel,a+.44,b-.44,sill+.48,sill+.53,-.074);
-      if(j%2===0)w.panel(m.cap,a,a+.047,.36,height-.3,.02);
     }
   }
   // The wharf continues through the narrow passage alongside the café.
@@ -772,10 +821,37 @@ export function buildPier23Shed(batch,wall,shed,solid,front){
   m.roof.map=map;
   m.roof.userData.groundTiling=true;
   freightSide(wall(xy(shed[1]),xy(shed[2])),m,true,[3,6,10]);
-  northWall23(wall(xy(shed[3]),xy(shed[4])),m);
+  const north=wall(xy(shed[3]),xy(shed[4]));
+  const concrete=(w,h)=>shedFinish23(w,m.cast,h,[
+    [0,'#686967'],[.46,'#aaa9a4'],[1.8,'#deddda'],[h-2.91,'#ffffff'],
+    [h-2.43,'#a9b0b6'],[h-2.29,'#e0e1de'],[h-1.1,'#f6f4ef'],
+    [h-.7,'#d6d7d7'],[h-.32,'#767a80']],6);
+  m.northCast=concrete(north,eave);
+  m.highCast=concrete(wall(xy(shed[7]),xy(shed[8])),returnHeight23);
+  m.sash=shedFinish23(north,solid('#aac6dc',.32),returnHeight23,[
+    [0,'#2d3e4d'],[2.3,'#62809c'],[3.5,'#1d3043'],[5.23,'#34475c'],
+    [5.78,'#709ac0'],[6.18,'#87acc8'],[6.4,'#293748'],
+    [7.08,'#40566c'],[7.8,'#87acc8'],[8.1,'#253547'],[returnHeight23,'#566d83']],24,true);
+  northWall23(north,m);
+  // Divide the continuous ridge monitor into three banks per structural
+  // bay. A deep fascia keeps the roof edge above the band of glass.
+  m.monitor=(w,face,lo,hi)=>{
+    const bays=Math.round(w.length/doorPitch),step=w.length/(3*bays);
+    w.panel(m.sash,0,w.length,lo,hi);
+    w.box(m.jamb,0,w.length,lo,lo+.16,-.14,.14);
+    w.box(m.jamb,0,w.length,hi-.28,hi,-.22,.22);
+    w.box(m.cap,0,w.length,hi-.13,hi+.07,-.42,.42);
+    for(let i=0;i<3*bays;i++){
+      const x=i*step;
+      w.box(i%3?m.steel:m.cap,x,x+(i%3 ? .12 : .28),lo+.16,hi-.28,-.15,.15);
+      for(let j=1;j<4;j++){
+        const u=x+j*step/4;
+        w.panel(m.steel,u,u+.054,lo+.16,hi-.28,.06*face);
+      }
+    }
+  };
   // Stop the north roof plane at the dogleg. The former full rectangle
   // projected past the angled wall and left a floating wedge over the dock.
-  m.monitorFrame=m.jamb;
   m.roofPitch=(i,a,b,c,d)=>{
     if(i!==6){batch.quad(m.roof,a,b,c,d);return;}
     const edge=j=>{const [x,z]=xy(shed[j]);return [x,eave,z];};

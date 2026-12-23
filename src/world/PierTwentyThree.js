@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import {pierPoint as xy, pierCoordinates, reflectionBox} from './PierOne.js';
 import {pier19NorthCorner} from './PierNineteen.js';
+import {quayCurbSection} from './PierSeventeen.js';
 import {buildPier23Shed} from './PierTransitSheds.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {promenadeLanterns,platformFeet} from './EmbarcaderoLamps.js';
@@ -645,10 +646,21 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
   green.emissive.set('#244538');
   const paint=solid('#e0ddd2');
   const laneLine=u=>[u,curb(u)-1.92];
-  const [left,right]=cuts[2];
-  fill(green,quad(left-flare,right+flare,u=>curb(u)-1.87,u=>curb(u)-.18),-.074);
-  for(let u=left-flare;u<right+flare;u+=2.14){
-    stripe(paint,laneLine(u),laneLine(Math.min(u+1.07,right+flare)),.11,-.065);
+  const bikeLane=(a,b)=>fill(green,quad(a,b,u=>curb(u)-1.87,u=>curb(u)-.18),-.074);
+  for(const [a,b] of cuts.slice(1)){
+    const pitch=(b-a+2*flare)/4;
+    for(let i=0;i<4;i++){
+      const u=a-flare+i*pitch;
+      bikeLane(u,u+pitch/2);
+      stripe(paint,laneLine(u),laneLine(u+pitch/2),.11,-.065);
+    }
+  }
+  // Continue the lane divider from Pier 19 at the same phase and
+  // offset, interrupted at the Greenwich pedestrian crossing.
+  const divider=u=>[u,curb(u)-6.55];
+  for(let u=-783;u>=end;u-=12){
+    if(u<crossing[0][0]+1.1 && u+3>crossing[1][0]-1.1)continue;
+    stripe(paint,divider(u),divider(u+3),.12,-.063);
   }
   const pieces=[];
   let start=end;
@@ -657,12 +669,26 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
     start=b+flare;
   }
   pieces.push([start,join]);
+  // Carry the adjoining quay section up to each flare. Narrow the
+  // gutter pan to meet the bike lane without overlaying the ramps.
+  const section=quayCurbSection(concrete,{
+    trim:m.edge,joint:solid('#878782'),reveal:solid('#676760')
+  });
+  const point=(u,d,h)=>{
+    const [x,z]=xy([u,curb(u)-d]);
+    return [x,h,z];
+  };
+  const profile=u=>section.map(([d,h])=>
+    point(u,d<=.115 ? d : .115+(d-.115)*.065/(.326-.115),h));
   for(const [a,b] of pieces){
-    fill(green,quad(a,b,u=>curb(u)-1.87,u=>curb(u)-.18),-.074);
+    bikeLane(a,b);
     stripe(paint,laneLine(a),laneLine(b),.11,-.065);
-    batch.floor(concrete,quad(a,b,u=>curb(u)-.18,curb).map(xy),-.078);
-    const edge=wall(xy([a,curb(a)]),xy([b,curb(b)]));
-    edge.box(m.edge,0,edge.length,street,top,-.14,.01);
+    const lo=profile(a),hi=profile(b);
+    for(let i=1;i<section.length;i++){
+      batch.quad(section[i][2],lo[i-1],lo[i],hi[i],hi[i-1]);
+      if(a!==end)batch.triangle(m.edge,point(a,0,street),lo[i-1],lo[i]);
+      if(b!==join)batch.triangle(m.edge,point(b,0,street),hi[i],hi[i-1]);
+    }
   }
   const wornSteel=solid('#bcbab2',.35);
   for(const off of [0,-3.68]){
