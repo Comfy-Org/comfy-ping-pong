@@ -1,4 +1,6 @@
 import { PlaneGeometry } from 'three';
+import { corniceMoulding } from './PierBulkhead.js';
+import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 import { archedBay } from './PierOne.js';
 import { GroundSunMask } from './GroundSunMask.js';
 import { bulkheadFinish } from './PierOneBulkhead.js';
@@ -126,7 +128,7 @@ function railStorefront(batch,w,m,glass,parent,a,b){
   w.box(m.frame,left,right,.03,.061,back,-.01);
   w.box(steel,left,right,.06,3.06,back-.08,back);
   w.box(steel,left,right,2.82,3.06,back,.04);
-  const light=[2.65,4.15,3.25];
+  const light=[2.94,4.75,3.63];
   for(let i=0;i<5;i++){
     const t=i*.4-1,l=mid+t*r,h=l+.4*r;
     const d=i===0||i===4 ? -.105 : back;
@@ -135,6 +137,8 @@ function railStorefront(batch,w,m,glass,parent,a,b){
       w.point(h,top[1]+.035,d+.025),w.point(l,top[0]+.035,d+.025));
     const pane={columns:[i,i+1],rows:[0,1],depth:d,filter:light};
     glass.addPanel(w,[l,h],[3.06,4.06],pane);
+    batch.quad(m.reflection,w.point(l,3.06,d+.02),w.point(h,3.06,d+.02),
+      w.point(h,top[1],d+.02),w.point(l,top[0],d+.02));
     glass.addPanel(w,[l,h],[4.06,5.24],{...pane,head:top});
     w.box(steel,l,h,4.025,4.095,d-.03,d+.06);
     for(const x of [l+.025,h-.025])w.panel(steel,x-.025,x+.025,3.04,head((x-mid)/r),d+.036);
@@ -154,6 +158,7 @@ function railStorefront(batch,w,m,glass,parent,a,b){
     w.box(steel,l,h,.06,.34,back,-.06);
     glass.addPanel(w,[l,h],[.34,2.82],{columns:[0,1],rows:[0,1],depth:-.105,
       filter:side<0?[2.48,3.25,3.13]:[.67,.58,.43]});
+    w.panel(m.reflection,l,h,.34,2.82,-.082);
     for(const x of [jamb,outer-side*.038])w.box(steel,x-.038,x+.038,.06,head((x-mid)/r),-.15,-.049);
     w.box(steel,jamb-.04,jamb+.04,.34,head(.6),back,back+.06);
     // Sloping fabric wings close against the barrel canopy.
@@ -217,12 +222,89 @@ function queueReturn(w,m){
   }
 }
 
+// In the August street view the last opening at the landing is a door.
+// The paired lower openings have a splayed plaster throat behind a raised
+// frame. Depths and the obscured bottom of the closed leaf are estimates.
+function landingShop(w,m,glass,a,b,sill,corner){
+  const mid=(a+b)/2,offset=(b-a)*.176,half=1.04;
+  const first=mid-offset,last=mid+offset,head=4.83;
+  const wall=(l,r,y,h)=>w.box(m.stucco,l,r,y,h,-.45,0);
+  wall(a,b,head,sill);
+  wall(a,first-half,.055,head);
+  wall(first+half,last-half,.055,head);
+  wall(last+half,b,.055,head);
+  for(const x of [first,last]){
+    const door=corner&&x===last,foot=door ? .055 : .92;
+    const l=x-half,r=x+half,innerLeft=l+.15,innerRight=r-.15;
+    if(!door){
+      wall(l,r,.055,foot);
+      w.box(m.edge,l-.13,r+.13,foot-.095,foot,-.48,.105);
+    }
+    // The bevels meet the glass behind the pilaster plane.
+    for(const [u,v] of [[l,innerLeft],[r,innerRight]]){
+      w.batch.quad(m.reveal,w.point(u,foot,0),w.point(v,foot,-.49),
+        w.point(v,head-.14,-.49),w.point(u,head,0));
+      w.box(m.stone,Math.min(u,2*u-v),Math.max(u,2*u-v),foot,head,-.02,.064);
+    }
+    w.batch.quad(m.entryShade,w.point(l,head,0),w.point(r,head,0),
+      w.point(innerRight,head-.14,-.49),w.point(innerLeft,head-.14,-.49));
+    w.box(m.stone,l-.15,r+.15,head,head+.145,-.02,.064);
+    const split=door?2.58:3.09;
+    const sash=(lo,hi,n,rows,tint)=>{
+      glass.addPanel(w,[innerLeft,innerRight],[lo,hi],{columns:[0,n],rows:[0,rows],depth:-.49,filter:tint});
+      w.panel(m.reflection,innerLeft,innerRight,lo,hi,-.465);
+      for(let j=0;j<=n;j++){
+        const u=innerLeft+(innerRight-innerLeft)*j/n;
+        const bar=j===0||j===n||door ? .052 : .019;
+        w.box(m.frame,u-bar,u+bar,lo,hi,-.51,-.41);
+      }
+      for(let j=1;j<rows;j++){
+        const y=lo+(hi-lo)*j/rows;
+        w.panel(m.frame,innerLeft,innerRight,y-.022,y+.022,-.40);
+      }
+    };
+    if(door)w.box(m.frame,innerLeft,innerRight,foot,.60,-.5,-.40);
+    sash(door ? .60 : foot,split,door?2:4,door?1:4,[.29,.29,.28]);
+    sash(split,head-.14,4,3,[.42,.39,.34]);
+    w.box(m.frame,innerLeft,innerRight,split-.06,split+.06,-.50,-.37);
+  }
+  // A low band of scored render ends at the door jamb.
+  const stop=corner?last-half-.15:b;
+  w.box(m.edge,a,stop,.056,.22,-.025,.057);
+  for(const y of [.29,.78])w.panel(m.joint,a,stop,y,y+.018,.009);
+}
+
 function wingAwning(batch,w,m,a,b){
-  batch.quad(m.canvas,w.point(a,3.61,-.02),w.point(b,3.61,-.02),
-    w.point(b,2.93,2.02),w.point(a,2.93,2.02));
-  for(const x of [a,b])batch.triangle(m.canvas,w.point(x,3.61,-.02),
-    w.point(x,2.93,-.02),w.point(x,2.93,2.02));
-  w.box(m.entryShade,a,b,2.88,2.93,-.02,2.02);
+  const top=3.87,lip=3.02,depth=1.90;
+  batch.quad(m.canvas,w.point(a,top,-.02),w.point(b,top,-.02),
+    w.point(b,lip,depth),w.point(a,lip,depth));
+  for(const x of [a,b])batch.triangle(m.canvas,w.point(x,top,-.02),
+    w.point(x,lip,-.02),w.point(x,lip,depth));
+  w.box(m.entryShade,a,b,lip-.075,lip,-.02,depth);
+}
+
+// One folded profile through each bend. Intersect the offset wall lines
+// so the projecting fascia has no exposed box ends at the queue corner.
+function landingCornice(batch,m,runs){
+  const path={point(i,y,d){
+    if(i===0)return runs[0].wall.point(runs[0].start,y,d);
+    const {wall,end}=runs[i-1];
+    if(i===runs.length)return wall.point(end,y,d);
+    const next=runs[i].wall,k=d/(1+wall.tx*next.tx+wall.tz*next.tz);
+    const [x,,z]=wall.point(end,y,0);
+    return [x-k*(wall.tz+next.tz),y,z+k*(wall.tx+next.tx)];
+  }};
+  const edge=Array.from({length:runs.length+1},(_,i)=>[i,0]);
+  corniceMoulding(batch,path,edge,
+    [[8.53,-.04],[8.53,.15],[8.65,.15],[8.74,-.04]],
+    [m.joint,m.stone,m.edge,m.edge]);
+  corniceMoulding(batch,path,edge,
+    [[9.37,-.05],[9.37,.10],[9.46,.15],[9.55,.15],[9.59,.29],
+      [9.70,.32],[9.88,.49],[9.97,.61],[10.12,.61],[10.18,.14],[10.29,-.05]],
+    [m.joint,m.edge,m.stone,m.joint,m.stone,m.edge,m.soffit,m.stone,m.edge,m.stone,m.edge]);
+  corniceMoulding(batch,path,edge,
+    [[10.87,-.04],[10.90,.13],[11.06,.17],[11.13,.21],[11.23,.21],[11.23,-.38],[10.94,-.38]],
+    [m.joint,m.stone,m.edge,m.stone,m.roof,m.edge,m.edge]);
 }
 
 // The narrow bays at the two shoulders are entrances, with the same
@@ -290,34 +372,48 @@ export function buildPier33Bulkhead(batch,wall,solid,parent,b,finish,glass,front
   pavilion(batch,wall(at(axis,0),at(axis+1,0)),parent,m,solid);
   const left=axis-half,right=axis+half;
   const north=Array.from({length:6},(_,i)=>(left-4.85)*i/5);
-  const restaurant={...m,sashReveal:solid('#85858a')};
-  pier29Wing(front,restaurant,glass,[...north,left],{storefronts:{
+  const streetStone=m.stone.clone();
+  const restaurant={...m,stone:streetStone,sashReveal:solid('#85858a')};
+  pier29Wing(front,restaurant,glass,[...north,left],{cornice:false,storefronts:{
     5:(a,b,sill)=>shoulderDoor(front,restaurant,glass,m.iron,a,b,sill)
   }});
   const redCanvas=northAwnings(batch,front,solid,north,left);
   const wide=(front.length-right-4.85)/3;
   const south=[right,right+4.85,front.length-2*wide,front.length-wide,front.length];
-  const landing=aligned(front);
+  const landing={...aligned(front),stone:streetStone};
   bulkheadFinish(front,landing);
   landing.stucco.map.repeat.set(1/11.5,1/11.4);
-  landing.stucco.color.set('#e2dfdc');
+  landing.stucco.color.set('#e3e4e6');
   landing.stucco.emissiveIntensity=.21;
-  landing.canvas=solid('#48414a');
-  pier29Wing(front,landing,glass,south,{corner:true,storefronts:{
+  landing.canvas=solid('#554b50');
+  landing.soffit=solid('#9d9b99');
+  // Baked from the public walk opposite the landing entrance. Keep the
+  // reflected palm line in street space as the viewer passes the bays.
+  const probe=new RoomReflectionProbe(new URL('./textures/landing-front-glass.webp',import.meta.url).href,{
+    origin:at((south[2]+south[3])/2,0),axis:[front.tx,front.tz],
+    min:[-29,.05,-3],max:[27,30,24],capture:[0,1.85,2.65]
+  });
+  landing.reflection=solid('#27292e',.24);
+  Object.assign(landing.reflection,{transparent:true,opacity:.48,depthWrite:false,forceSinglePass:true});
+  probe.apply(landing.reflection,{strength:.71,normalWeight:.24,blur:.45});
+  pier29Wing(front,landing,glass,south,{corner:true,cornice:false,storefronts:{
     0:(a,b,sill)=>shoulderDoor(front,landing,glass,solid('#856247'),a,b,sill),
-    2:(a,b)=>railStorefront(batch,front,landing,glass,parent,a,b)
+    1:(a,b,sill)=>landingShop(front,landing,glass,a,b,sill,false),
+    2:(a,b)=>railStorefront(batch,front,landing,glass,parent,a,b),
+    3:(a,b,sill)=>landingShop(front,landing,glass,a,b,sill,true)
   }});
-  for(const i of [1,3])wingAwning(batch,front,landing,south[i]+1.18,south[i+1]-1.18);
-  // Match the adjacent court sun direction across both wings.
-  GroundSunMask.fromTriangles([landing.canvas,redCanvas].map(mat=>[batch.parts.get(mat),'#fff']),{
-    origin:at(0,-1),axisU:[front.tx,front.tz],axisV:[-front.tz,front.tx],
-    size:[front.length,4.5],throwPerMetre:[-.806,.066],referenceHeight:.055,
-    shade:[.53,.58,.65]
-  }).apply(frontageWalk,[1,0,0]);
+  for(const i of [1,3])wingAwning(batch,front,landing,south[i]+.91,south[i+1]-.91);
 
-  const side={...landing,stucco:landing.stucco.clone()};
+  // The rusticated strips spring from full-height base blocks. Extend
+  // them down to the plinth, staying within the existing pilaster line.
+  for(const [x,width] of [...north.slice(1).map(x=>[x,.87]),...south.slice(1,-1).map(x=>[x,.78])]){
+    front.box(streetStone,x-width,x+width,.055,1.34,0,.135);
+    front.box(m.edge,x-width,x+width,.055,.23,.135,.145);
+  }
+  front.box(streetStone,front.length-1.11,front.length+.145,.055,1.34,0,.145);
+  const side={...landing,stone:m.stone,stucco:landing.stucco.clone()};
   side.stucco.userData.wallBasis=[end.tx,end.tz];
-  pier29Wing(end,side,glass,[0,end.length],{returnWall:true,
+  pier29Wing(end,side,glass,[0,end.length],{returnWall:true,cornice:false,
     storefronts:{0:()=>queueReturn(end,side)}
   });
 
@@ -325,6 +421,7 @@ export function buildPier33Bulkhead(batch,wall,solid,parent,b,finish,glass,front
   // of the landing return. The coping continues around the court side.
   const lip=sample([[-8,0],[8,0]]).map(([x])=>at(axis+x,-.36-recess(x)));
   batch.floor(m.roof,[at(0,-.35),...lip,at(front.length,-.35),b[2],b[3],b[4],b[11],b[12]],10.95);
+  const runs=[{wall:front,start:right,end:front.length},{wall:end,end:end.length}];
   for(const [i,j] of [[2,3],[3,4],[4,11],[11,12]]){
     const back=wall(b[i],b[j]);
     if(i===2 || i===3){
@@ -346,14 +443,31 @@ export function buildPier33Bulkhead(batch,wall,solid,parent,b,finish,glass,front
       }
       back.box(landing.edge,0,back.length,6.42,6.52,-.18,-.05);
       back.box(face,0,back.length,8.53,11.08,-.24,.01);
-      for(const [lo,hi,d,mat] of [
-        [8.53,8.71,.12,m.stone],[9.44,9.56,.15,m.edge],[9.56,9.67,.20,m.joint],
-        [9.67,9.94,.35,m.stone],[9.94,10.06,.43,m.edge],[10.06,10.15,.43,m.stone]
-      ])back.box(mat,-.08,back.length+.08,lo,hi,-.07,d);
-    }else back.box(m.stucco,0,back.length,i===4?8.28:.055,11.08,-.24,.01);
-    back.box(m.edge,0,back.length,10.76,10.88,-.24,.075);
-    back.box(m.stone,-.08,back.length+.08,11.04,11.17,-.30,.13);
+      runs.push({wall:back,end:back.length});
+    }else{
+      back.box(m.stucco,0,back.length,i===4?8.28:.055,11.08,-.24,.01);
+      back.box(m.edge,0,back.length,10.76,10.88,-.24,.075);
+      back.box(m.stone,-.08,back.length+.08,11.04,11.17,-.30,.13);
+    }
   }
+  landingCornice(batch,side,runs);
+  landingCornice(batch,side,[{wall:front,start:0,end:left}]);
+
+  // Project the same shadow onto the broad plaster bays and the pavement.
+  // Include the cove in the wall mask only. At this sun angle its shadow
+  // falls above the upper sash. The oblique return is in open shade.
+  const sun=GroundSunMask.fromTriangles([
+    [batch.parts.get(landing.canvas),'#fff'],[batch.parts.get(redCanvas),'#fff'],
+    [batch.parts.get(landing.soffit),'#0f0']
+  ],{
+    origin:at(-2,-8),axisU:[front.tx,front.tz],axisV:[-front.tz,front.tx],
+    size:[front.length+3,11],throwPerMetre:[-.806,-.54],referenceHeight:.055,
+    shade:[.49,.55,.67]
+  });
+  sun.apply(frontageWalk,[1,0,0]);
+  sun.apply(landing.stucco,[0,1,0]);
+  sun.apply(streetStone,[0,1,0]);
+  sun.apply(restaurant.stucco,[0,1,0]);
   for(const [i,j] of [[9,10],[10,11]]){
     const back=wall(b[i],b[j]);
     back.box(m.stucco,0,back.length,.055,10.95,-.1,.1);

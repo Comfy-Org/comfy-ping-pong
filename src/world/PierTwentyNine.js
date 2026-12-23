@@ -714,16 +714,34 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   const curbLip=chestnutRamp(ground,wall,batch,frontageWalk,curbstone,m.reveal,ramp,redCurb);
   const channel=ramp.clone();
   channel.color.set('#9e9992');
+  const landingRoad=roads.clone();
+  landingRoad.map=new THREE.TextureLoader().load(new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href);
+  landingRoad.map.colorSpace=THREE.SRGBColorSpace;
+  landingRoad.map.wrapS=landingRoad.map.wrapT=THREE.RepeatWrapping;
+  landingRoad.map.repeat.setScalar(.095);
+  landingRoad.map.anisotropy=8;
+  landingRoad.color.set('#dddcd9');
   const street=roads.clone();
   street.color.multiplyScalar(1.45);
-  const edge=new THREE.CatmullRomCurve3([
-    curb[first-2],curb[first-1],landingCurb[0],[-1342.4,-60.14],[-1349.38,-60.23],curb[last],curb[last+1],
-  ].map(([u,v])=>new THREE.Vector3(u,v-1.72,0)));
-  const outside=Array.from({length:33},(_,i)=>{
-    const {x,y}=edge.getPoint((1+i/8)/6);
-    return [x,y];
+  // Blend into the straight traffic stripe at each end. The outer
+  // edge takes a wider arc past the entrance than the red curb does.
+  // Keep the gutter on its surveyed line. Offsets are photo estimates.
+  const knots=[curb[first-1],[-1337.05,-58.04],[-1342.4,-60.14],[-1349.38,-60.23],curb[last]];
+  const slopes=knots.map(([u,v],i)=>{
+    const [a,b]=i===0?curb[first-2]:i===knots.length-1?curb[last+1]:knots[i-1];
+    if(i===0||i===knots.length-1)return (v-b)/(u-a);
+    const [c,d]=knots[i+1];
+    return (d-b)/(c-a);
   });
-  const inside=curb.slice(first-1,last+1).reverse().map(([u,v])=>[u,v-.30]);
+  const outside=[];
+  for(let i=1;i<knots.length;i++){
+    const [u,v]=knots[i-1],[x,z]=knots[i],span=(x-u)/3;
+    const curve=new THREE.CubicBezierCurve(
+      new THREE.Vector2(u,v),new THREE.Vector2(u+span,v+span*slopes[i-1]),
+      new THREE.Vector2(x-span,z-span*slopes[i]),new THREE.Vector2(x,z));
+    for(const p of curve.getPoints(10).slice(i===1?0:1))outside.push([p.x,p.y-1.72]);
+  }
+  const inside=curb.slice(first-1,last+1).reverse().map(([u,v])=>[u,v-.32]);
   fill([...outside,...inside],-.077,landingLane);
   fill([...outside,...outside.toReversed().map(([u,v])=>[u,v-.13])],-.073,m.trim);
   for(let i=1;i<curb.length;i++){
@@ -741,7 +759,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     // Carry the same paved cross section to the straight joint south of
     // the curved station entrance. The spline meets it at first-1.
     const alongLanding=i===last+1 || (i>=first-2 && i<first);
-    const road=oppositeArch || (i>=first-2 && i<=last+1) ? street : roads;
+    const road=oppositeArch ? street : (i>=first-2 && i<=last+1) ? landingRoad : roads;
     fill(band(-48,0),-.09,besidePier35?baySurface.road:road);
     fill(band(-23,-10.9),-.08,besidePier35?baySurface.median:paving);
     // December 2024 view toward Chestnut. A continuous white line follows
@@ -787,7 +805,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       // Join the green lane to the curb with a shallow concrete pan.
       // Match the existing grades at the gutter and lane. The white
       // stripe and asphalt taper sit outside the riding surface.
-      course(-2.18,-.09,-1.85,-.073,street);
+      course(-2.18,-.09,-1.85,-.073,landingRoad);
       fill(band(-1.85,-1.72),-.073,m.trim);
       course(-1.72,-.073,-1.65,-.077,landingLane);
       course(-.38,-.077,-.21,-.071,channel);
