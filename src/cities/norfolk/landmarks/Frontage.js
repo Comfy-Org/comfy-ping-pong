@@ -85,7 +85,6 @@ export function addFrontage(mass, building, granbyStreet, edgeCount = building.r
     const { point, band, length, nx } = frame;
     if (length < 0.1) continue;
     const shop = row && Math.abs(nx) > 0.87 && Math.abs(a[0] + 169) < 15 && !garage;
-    if (id === 407246559 && (i === 5 || i === 6)) continue; // EastBrambleton
     // Keep the simple distant shop treatment where the footprint straddles
     // the walk boundary. The full street fronts also turn the main corners.
     if (shop && granbyStreet.front(building, frame)) continue;

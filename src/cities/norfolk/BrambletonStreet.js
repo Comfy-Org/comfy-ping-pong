@@ -430,6 +430,52 @@ export function poseyCourt(roads, { walks, brick, grass }, kerbs, asphalt, mass)
   grass.shape([[292.3, -198.2], [297.32, -199.66], [298.54, -189.18], [293.62, -188.12]]);
 }
 
+// Tulip Lane runs obliquely behind the two Brambleton wings. The
+// sidewalk continues across both driveway mouths at its mapped grade.
+function tulipCourt(roads, { walks, white, grass }, kerbs, asphalt, mass) {
+  const { ring } = building(407246559);
+  const dock = edgeFrame(ring[4], ring[5]).point;
+  const shop = edgeFrame(ring[2], ring[3]).point;
+  walks.shape([shop(0, -0.1), shop(18.4, -0.1), shop(18.4, 1.62), shop(0, 1.62)]);
+  walks.shape([shop(12.24, 1.6), shop(16.45, 1.6), shop(16.45, 3.21),
+    shop(14.61, 7.55), shop(11.6, 7.55), shop(12.24, 3.21)]);
+  walks.shape([dock(0, -0.1), dock(16.76, -0.1), dock(16.76, 1.3), dock(0, 1.3)]);
+  for (let j = 0; j <= 6; j++) {
+    const t = 0.67 + j * 2.64;
+    white.ribbon([dock(t, 1.34), dock(t, 6.52)], 0.09, false);
+  }
+  // Keep the full row open to the lane. Round the two outside
+  // corners back into the verges, short of the through walk.
+  const turn = (x, sign) => Array.from({ length: 9 }, (_, i) => {
+    const a = i * Math.PI / 16;
+    return dock(x + sign * 1.56 * Math.sin(a), 7.56 + 1.56 * Math.cos(a));
+  });
+  const east = turn(-9.06, 1), west = turn(26.68, -1);
+  asphalt.shape([dock(25.12, -0.2), dock(-7.5, -0.2), ...east.slice().reverse(),
+    dock(-9.06, 11.8), dock(26.68, 11.8), ...west]);
+  grass.shape([dock(-18.38, 5.5), dock(-7.5, 5.5), ...east.slice().reverse(), dock(-18.38, 9.12)]);
+  curb([dock(-18.38, 9.12), ...east, dock(-7.5, 5.82)], kerbs, mass);
+  curb([dock(34.2, 9.12), ...west, dock(25.12, 0.2)], kerbs, mass);
+
+  // Carry the opposite gutter around the mouth of the mapped drive.
+  const lane = roads.find(r => r.id === 20600934);
+  const drive = roads.find(r => r.id === 407836622);
+  const at = edgeFrame(drive.pts.at(-1), drive.pts.at(-2)).point;
+  for (const sign of [-1, 1]) {
+    const bend = Array.from({ length: 9 }, (_, i) => {
+      const a = i * Math.PI / 16;
+      return at(lane.width / 2 + 2.4 * (1 - Math.cos(a)), sign * (drive.width / 2 + 2.4 * (1 - Math.sin(a))));
+    });
+    asphalt.shape([at(lane.width / 2 - 0.5, sign * (drive.width / 2 - 0.5)), ...bend]);
+    curb(bend, kerbs, mass);
+  }
+
+  // Wrap the avenue corner walk back into the side passage.
+  const front = edgeFrame(ring[6], ring[7]).point;
+  walks.shape([front(-2.1, 1.97), front(6.24, 1.97), front(6.24, 0),
+    front(0, 0), front(0, -9.54), front(-2.1, -9.54)]);
+}
+
 // Behind the continuous Brambleton walk, two drives bracket the end
 // of the parking row. Keep their flared crossings at pavement level.
 function churchCourt(roads, { grass, walks, brick }, kerbs, asphalt, mass) {
@@ -1035,4 +1081,5 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
     [[380.3, -215.8], [378.4, -222.54], 4.2],
   ]) walks.ribbon([door, path], width, false);
   poseyCourt(roads, avenues, kerbs, asphalt, mass);
+  tulipCourt(roads, avenues, kerbs, asphalt, mass);
 }

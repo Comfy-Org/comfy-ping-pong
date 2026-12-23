@@ -427,6 +427,10 @@ export class Ground {
         granbyStudios(granby, b.ring, towerPanes, roofDecks, shadows);
         continue;
       }
+      if (b.id === 407246559) {
+        eastCorner(mass, streetBrick, eastSurfaces, b.ring, shadows);
+        continue;
+      }
       // Martin straddles the map edge. Use its cut walls for the
       // contact shadows too, keeping the surveyed colliders intact.
       if (b.id === 407401929) {
@@ -482,9 +486,6 @@ export class Ground {
       if (b.id === 722606829) {
         marketFront(mass, streetBrick, b);
         addFrontage(mass, b, granby, b.ring.length, 14);
-      } else if (b.id === 407246559) {
-        eastCorner(mass, streetBrick, b);
-        addFrontage(mass, b, granby);
       } else if (b.id === 407402930) {
         residenceInn(mass, streetBrick, b);
         addFrontage(mass, b, granby, b.ring.length, 14);

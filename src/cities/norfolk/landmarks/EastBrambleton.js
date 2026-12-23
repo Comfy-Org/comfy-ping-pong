@@ -1,3 +1,5 @@
+import { WALK } from '../frame.js';
+import { STREET } from './Podium.js';
 import { murrayCenter } from './MurrayCenter.js';
 import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
@@ -5,17 +7,6 @@ import { around, brickBlock, brickFace, face, lights, shopWindows, windowBay } f
 import { firstBaptist } from './FirstBaptist.js';
 
 const { masonry, windows, slate, lintel, silver, bronze, precast, cornice, sky, roofs, lancet, patina } = FRONTAGE;
-
-// Paired top lights on the aluminium ribbon windows. Mullions run
-// through the turn at the same spacing as the short facets.
-function ribbon({ panel, band }, l, r, sill, head, n, depth = 0) {
-  band(l, r, sill - 0.09, head + 0.09, depth + 0.065, silver);
-  for (let j = 0; j < n; j++) {
-    const a = l + j * (r - l) / n, b = a + (r - l) / n;
-    panel(a + 0.041, b - 0.041, sill, head, lancet, depth + 0.09, sky);
-  }
-  panel(l, r, head - 0.42, head - 0.36, silver, depth + 0.116);
-}
 
 // Long industrial footprints off Tulip Lane. Give the occupied ends
 // taller, divided windows and the service walls a raised loading lintel.
@@ -74,38 +65,69 @@ function tulipHall(mass, bricks, { ring }, [front, depth, top, tint]) {
   band(w * 0.5 - 0.14, w * 0.5 + 0.14, top + 2.62, top + 2.73, -2.83, slate, -depth - 0.17);
 }
 
-// Two deep rear wings behind the stepped street facade. Fold the
-// canopy around the raised central bay instead of bridging the court.
-function poseyOffices(mass, bricks, { ring }) {
-  brickBlock(mass, bricks, ring, 8.18, masonry[1]);
-  around(mass, ring, (f, i) => {
-    const { length: w, band } = f;
-    if (i < 12) {
-      hallFace(f, 8.18, false, i);
-      return;
+// The two deep wings share a low roof. Step the front bar up over
+// them, cutting back the glazing between the original brick jambs.
+function poseyOffices(mass, bricks, { ring }, { glass, decks }) {
+  const top = 8.18;
+  const front = ring.slice(12);
+  const walls = ring.slice(0, 12);
+  for (const i of [12, 14, 16]) {
+    const f = face(mass, ring[i], ring[i + 1]);
+    const lobby = i === 14;
+    const { length: w, point, band } = f;
+    const inset = lobby ? 0.8 : 0.43;
+    const a = point(0.29, -inset), b = point(w - 0.29, -inset);
+    walls.push(ring[i], point(0.29), a, b, point(w - 0.29), ring[i + 1]);
+    const bay = face(mass, a, b);
+    if (lobby) {
+      lights(glass, bay, 0, bay.length, 0.04, 3.56, 4, bronze);
+      bay.band(0, bay.length, 2.43, 2.54, 0.12, bronze);
+      lights(glass, bay, 0, bay.length, 3.6, top, 4, silver, 2);
+      band(-0.36, w + 0.36, 3.36, 3.62, 2.87, slate, -inset);
+      band(-0.36, w + 0.36, 3.62, 3.77, 2.87, lintel, -inset);
+      for (const x of [0, w - 0.29]) band(x, x + 0.29, 0, top, 0.1, precast);
+      continue;
     }
-    // The raised bay itself closes both narrow returns. Extruding
-    // those faces separately would run their coping through the glass.
-    if (i === 13 || i === 15) return;
-    const entry = i === 14, h = entry ? 11.16 : 8.97;
-    band(0, w, 8.18, h, 0.09, precast, -4.52);
-    band(-0.12, w + 0.12, h, h + 0.22, 0.46, slate, -4.75);
-    if (w < 4) return;
-    if (entry) {
-      shopWindows(f, w / 2, w - 0.54, true);
-      ribbon(f, 0.4, w - 0.4, 4.26, 10.33, 4, 0.09);
-      band(-0.16, w + 0.16, 3.48, 3.84, 2.21, slate);
-      for (const a of [0, w - 0.29]) band(a, a + 0.29, 0, h, 0.21, precast);
-    } else {
-      for (const y of [1.06, 4.99]) ribbon(f, 0.62, w - 0.62, y, y + 2.36, Math.round(w / 1.42));
-      band(0, w, 3.66, 4.06, 0.79, lintel);
-      for (let j = 1; j < 4; j++) {
-        const x = j * w / 4;
-        band(x - 0.18, x + 0.18, 0, 8.21, 0.2, masonry[2]);
-        band(x - 0.18, x + 0.18, 4.07, 8.21, 0.56, masonry[2]);
+    const pitch = bay.length / 4;
+    for (let j = 0; j < 4; j++) {
+      const l = j * pitch, r = l + pitch;
+      for (const y of [0.82, 4.68]) {
+        lights(glass, bay, l, r, y, y + 2.61, 3, bronze, i + j);
+        bay.band(l, r, y + 1.95, y + 2.04, 0.11, bronze);
+        bay.band(l, r, y - 0.14, y, inset + 0.12, precast);
+      }
+      if (j) {
+        bay.band(l - 0.23, l + 0.23, 0, top, inset + 0.12, masonry[2]);
+        brickFace(bricks, bay.point(l - 0.23, inset + 0.12), bay.point(l + 0.23, inset + 0.12),
+          top, masonry[2], 0, { scale: 1 });
       }
     }
+    band(0, w, 3.51, 3.79, 0.63, lintel, -inset);
+    band(0, w, 3.79, 3.93, 0.58, slate, -inset);
+  }
+  brickBlock(mass, bricks, walls, top, masonry[1]);
+  roofSheets(decks, ring, top + 0.03, 12);
+  for (let i = 0; i < 12; i++) hallFace(face(mass, ring[i], ring[i + 1]), top, false, i);
+
+  // Close the narrow returns with a continuous parapet. The lantern
+  // above the vestibule is glazed on three sides, back to the roof.
+  const bar = [ring[0], ring[11], ...front];
+  mass.block(bar, { base: top, top: 8.92, tone: precast, soffit: true });
+  roofSheets(decks, bar, 8.96, 2);
+  around(mass, bar, ({ band, length }) => {
+    band(-0.34, length + 0.34, 8.34, 8.55, 0.34, lintel, -0.11);
+    band(-0.24, length + 0.24, 8.92, 9.13, 0.24, slate, -0.42);
   });
+  const door = face(mass, ring[14], ring[15]);
+  const crown = door.rect(0, door.length, 0, -7.83);
+  mass.block(crown, { base: 8.92, top: 10.94, tone: slate });
+  around(mass, crown, (f, i) => {
+    const { length: w, band } = f;
+    if (i !== 2) lights(glass, f, 0.22, w - 0.22, 9.12, 10.79, i ? 5 : 4, silver, i);
+    band(-0.47, w + 0.47, 10.79, 11.06, 0.47, precast, -0.54);
+    band(-0.5, w + 0.5, 11.06, 11.19, 0.5, slate, -0.56);
+  });
+  roofSheets(decks, crown, 10.99, 0);
 }
 
 // The small commercial lot opposite the hall has a narrow dogleg
@@ -149,38 +171,99 @@ function poseyShop(mass, bricks, ring, { glass, decks }) {
   });
 }
 
-// The last footprint straddles the border. Only replace its two
-// complete street elevations, keeping the underlying mass intact.
-export function eastCorner(mass, bricks, { ring, top }) {
+// The eastern service wall crosses the walk limit. Cut that one corner
+// back far enough to finish the coping and keep the full Tulip entrance.
+export function eastCorner(mass, bricks, { glass, decks }, ring, shadows) {
+  const cut = ([x, z]) => {
+    const limit = WALK.maxX - 0.7;
+    return [limit, z + (ring[0][1] - z) * (limit - x) / (ring[0][0] - x)];
+  };
+  const walls = [cut(ring[7]), cut(ring[1]), ...ring.slice(1)];
+  const top = 4.82;
+  mass.block(walls, { top, tone: lintel, roof: roofs[1] });
+  roofSheets(decks, walls, top + 0.035, 7);
+  around(mass, walls, ({ point, length: w, band }, i) => {
+    brickFace(bricks, point(0), point(w), top, lintel, 0, { scale: 1.86 });
+    band(0, w, top - 0.17, top + 0.21, 0.13, lintel, -0.38);
+    band(-0.14, w + 0.14, top + 0.21, top + 0.31, 0.18, patina, -0.43);
+    if (w < 6 || i === 0 || i === 8) return;
+    const [x, z] = point(w / 2);
+    const [a, b] = point(0);
+    shadows.pad(x, STREET, z, w - 0.6, 0.19, Math.atan2(b - z, x - a), 1.8);
+  });
+
+  // The loading door is on the long wall left of the recessed shop.
+  const dock = face(mass, ring[4], ring[5]);
+  const right = dock.length - 0.62, left = right - 3.71;
+  dock.band(left - 0.16, right + 0.16, 0, 3.94, 0.08, slate);
+  dock.panel(left, right, 0, 3.78, patina, 0.1, FRONTAGE.wilsonSage);
+  for (let y = 0.32; y < 3.78; y += 0.32) dock.panel(left, right, y, y + 0.022, patina, 0.12);
+  dock.band(left - 0.3, right + 0.3, 3.94, 4.19, 0.23, lintel);
+  dock.band(0, left - 0.16, 0, 0.34, 0.08, cornice);
+
+  // A single shallow folded canopy aligned with the step in the plan.
+  // Its deep end shades the glass doors without posts in the walk.
+  const entry = face(mass, ring[2], ring[3]);
+  const { band, length: w } = entry;
+  const hood = d => entry.rect(-0.38, w + 0.14, d, -0.22);
+  mass.loft(hood(2.64), hood(0.16), 4.43, 4.97, patina, { cap: true, soffit: true });
+  band(-0.38, w + 0.14, 4.22, 4.43, 2.64, patina, -0.1);
+  band(w - 6.13, w, 0, 4.22, 0.042, slate);
+  lights(glass, entry, w - 6, w - 0.14, 0.04, 3.41, 6, silver);
+  band(w - 6, w - 0.14, 2.42, 2.54, 0.13, silver);
+  band(w - 6.13, w, 3.41, 4.22, 0.25, patina);
+  for (const a of [0, 5.86, w - 6.46]) band(a, a + 0.32, 0, 4.22, 0.29, lintel);
+  lights(glass, entry, 1.49, 4.39, 0.78, 2.86, 3, patina);
+  const [x, z] = entry.point(w / 2, 0.88);
+  shadows.pad(x, STREET, z, w - 0.4, 1.88, Math.atan2(ring[2][1] - ring[3][1], ring[3][0] - ring[2][0]), 1.26, 0.42);
+
+  // Turn the higher office bays around the avenue corner, then drop
+  // to high industrial lights above the uninterrupted warehouse walls.
   for (const i of [5, 6]) {
-    const f = face(mass, ring[i], ring[i + 1]), { length: w, band } = f;
-    brickFace(bricks, ring[i], ring[i + 1], top, masonry[0]);
-    const n = Math.round(w / 7.8), pitch = w / n;
-    for (let j = 0; j < n; j++) {
-      const x = (j + 0.5) * pitch;
-      const tower = j === 0 && i === 6 || j === n - 1 && i === 5;
-      const h = tower ? top + 2.88 : top;
-      if (tower) {
-        band(x - pitch / 2, x + pitch / 2, 3.66, h, 0.42, precast, -6.78);
-        shopWindows(f, x, pitch - 0.76, true);
-        band(x - pitch / 2, x + pitch / 2, 3.37, 3.66, 1.91, bronze);
-        ribbon(f, x - pitch * 0.37, x + pitch * 0.37, 4.13, h - 0.74, 5, 0.43);
-      } else {
-        for (let k = 0; k < 3; k++) {
-          const y = 0.83 + k * 4.19;
-          windowBay(f, x, pitch * 0.78, y, 2.85, j + k, 0, 4);
-        }
-        band(j * pitch, j * pitch + 0.49, 0, top, 0.21, precast);
+    const f = face(mass, ring[i], ring[i + 1]);
+    const pitch = f.length / 8;
+    for (let j = 0; j < 8; j++) {
+      const a = pitch * j, b = a + pitch;
+      if (i === 6 && j === 0) {
+        lights(glass, f, 0.42, b - 0.32, 0.06, 3.64, 5, silver);
+        f.band(0.42, b - 0.32, 2.43, 2.54, 0.12, patina);
+        f.band(-0.19, b, 3.64, 3.89, 2.31, patina);
+        continue;
       }
-      band(j * pitch, (j + 1) * pitch, h - 0.42, h, 0.77, lintel, -0.6);
+      const office = i === 6 ? j < 3 : j >= 6;
+      const sill = office ? 0.84 : 2.78, head = office ? 3.64 : 4.06;
+      const inset = office ? 0.36 : 0.86;
+      lights(glass, f, a + inset, b - inset, sill, head, 4, patina, j);
+      f.band(a + inset, b - inset, sill - 0.14, sill, 0.22, precast);
+      f.band(a, a + 0.27, 0, top, 0.17, lintel);
+      f.band(a, b, 0, 0.37, 0.09, cornice);
+      if (office) {
+        f.band(a, b, 3.64, 3.89, 1.08, patina);
+        f.band(a, b, 2.89, 2.98, 0.12, patina);
+      }
     }
+  }
+  const front = face(mass, ring[6], ring[7]);
+  const office = front.rect(0, front.length * 3 / 8, 0, -11.45);
+  mass.block(office, { base: top, top: 5.86, tone: lintel });
+  roofSheets(decks, office, 5.89, 0);
+  around(mass, office, ({ band, length }) => {
+    band(-0.24, length + 0.24, 5.74, 6.04, 0.25, patina, -0.38);
+  });
+  // Parallel low roof lights over the deep, windowless middle of the shed.
+  for (const depth of [15, 26]) {
+    const roof = front.rect(5, 42, -depth, -depth - 7.4);
+    mass.loft(roof, front.rect(5, 42, -depth, -depth - 0.17), top, 6.24, roofs[2], { cap: true });
+    const light = face(mass, roof[0], roof[1]);
+    lights(glass, light, 0.13, light.length - 0.13, 5.04, 5.9, 22, silver);
+    light.band(-0.09, light.length + 0.09, 5.91, 6.24, 0.16, patina, -0.13);
   }
 }
 
 export function addEastBrambleton(mass, b, bricks, surfaces) {
   if (b.id === 407247331) murrayCenter(mass, bricks, b.ring, surfaces);
   else if (b.id === 407246527) firstBaptist(mass, bricks, b.ring);
-  else if (b.id === 407246552) poseyOffices(mass, bricks, b);
+  else if (b.id === 407246552) poseyOffices(mass, bricks, b, surfaces);
   else if (halls.has(b.id)) tulipHall(mass, bricks, b, halls.get(b.id));
   else if (b.id === 407246542) poseyShop(mass, bricks, b.ring, surfaces);
   else return false;
