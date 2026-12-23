@@ -1,4 +1,5 @@
 import { FRONTAGE, hedge, planting } from './materials.js';
+import { building } from './plan.js';
 import { curb } from './PlazaApproach.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { medianIsland } from './Median.js';
@@ -740,6 +741,61 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
   walks.ribbon([[-91.3, 5.5], [-78.8, 5.5]], 0.52, false);
 }
 
+// The mapped parking aisle clips the projecting loading bay. Bend the
+// carriageway around its north corner before going under the canopy.
+// Measure across the Brambleton facade and back towards the press hall.
+export const pressAisle = 400665821;
+function pressCourt(roads, { brick, grass, walks }, kerbs, asphalt, mass) {
+  const { ring } = building(407403104);
+  const { point, length } = edgeFrame(ring[10], ring[11]);
+  const at = (x, d) => point(x, -d);
+  const { pts, width } = roads.find(r => r.id === pressAisle);
+  const bend = [pts[4], at(-10.84, 75.96), at(-12.26, 74.39), at(-14.68, 72.67),
+    at(-15.96, 71.14), at(-16.48, 69.19), pts[6]];
+  asphalt.ribbon([...pts.slice(0, 4), ...bend, ...pts.slice(7)], width);
+  // Stone landing under the return of the drop-off canopy. Keep a
+  // flush path around the bay and on to the entrance on the east wall.
+  walks.shape([at(-0.04, 59.67), at(-11.9, 59.67), at(-13.32, 61.41), at(-13.32, 69.54),
+    at(-12.05, 71.18), at(0.22, 71.18), ring[2], ring[3], ring[4], ring[5]]);
+  curb([at(-12.36, 71.04), at(-13.18, 70.13), at(-13.47, 69.38), at(-13.47, 68.12)], kerbs, mass);
+  curb([at(-13.47, 65.36), at(-13.47, 61.41), at(-13.16, 60.6), at(-12.11, 59.59)], kerbs, mass);
+  brick.shape([at(0, 37.89), at(0.08, 61.71), at(-12.9, 61.7), at(-12.9, 50.12), at(-6.76, 48.3)]);
+  walks.ribbon([at(-4.98, 39.03), at(-5.03, 41.5), at(-5.03, 60.25)], 2.4, false);
+  grass.shape([at(-0.4, 25.18), at(-1.84, 25.18), at(-3.38, 39.42),
+    at(-3.38, 57.83), at(-2.64, 58.59), at(-0.4, 58.59)]);
+  curb([at(-6.82, 37.14), at(-6.82, 48.27), at(-7.12, 49.11), at(-7.83, 49.66),
+    at(-12.58, 49.54)], kerbs, mass);
+  // Finish the split in the service loop around a tapered island,
+  // with a level crossing from the covered lane to the back lot.
+  const island = [[-21.33, 73.37], [-19.98, 71.55], [-19.62, 71.39], [-19.14, 71.62],
+    [-17.52, 73.87], [-17.72, 74.27], [-21.02, 73.95]].map(p => at(...p));
+  grass.shape(island);
+  curb([...island, island[0]], kerbs, mass);
+  // Carry the walk through the gap between the two mapped lots.
+  // The aisle on its south side ends short of Magazine Lane.
+  const link = [at(-12.1, 66.74), at(-25.4, 66.74), at(-34, 66.37), at(-51.9, 64.46)];
+  walks.ribbon(link, 2.16, false);
+  grass.shape([at(-32.9, 64.34), at(-51.61, 62.17), at(-51.02, 66.83), at(-32.34, 69.41)]);
+  for (const d of [-2.06, 2.06]) {
+    curb([at(-34, 66.37 + d), at(-51.36, 64.53 + d)], kerbs, mass);
+  }
+  grass.shape([at(-49.53, 50.62), at(-50.77, 50.87), at(-51.54, 58.72),
+    at(-49.55, 59.01), at(-48.93, 58.16), at(-48.4, 51.88)]);
+  curb([at(-49.53, 50.62), at(-48.56, 51.09), at(-48.2, 52.14),
+    at(-48.86, 58.13), at(-49.43, 58.98), at(-50.61, 59.19)], kerbs, mass);
+  // A continuous walk down the Voss side, set back from both crossings.
+  const side = edgeFrame(ring[13], ring[14]);
+  walks.shape([side.point(0), side.point(0, 1.84), side.point(side.length, 1.84), ring[14]]);
+  curb([side.point(3.98, 1.88), side.point(side.length - 12.16, 1.88)], kerbs, mass);
+  walks.shape([at(length, 0), at(length + 1.71, -0.72), at(length + 2.35, 33.24),
+    side.point(0, 1.84), ring[13], ring[12]]);
+  // Join the office lobby to the through walk without narrowing it.
+  walks.shape([at(length, 0), at(length, -3.52), at(0, -2.79), at(0, 0)]);
+  walks.shape([at(0.94, -1.92), at(0.94, 2.88), at(-1.69, 18.28),
+    at(-1.54, 22.55), at(-4.45, 22.55), at(-1.71, -1.92)]);
+  walks.ribbon([at(length * 0.514, 2.16), at(length * 0.514, -3.29)], 4.26, false);
+}
+
 // Round the mouths of Voss, the former press drive, Magazine Lane,
 // the two church drives and Posey Lane. Work in the street directions
 // so each kerb meets the avenue tangentially, even at an oblique angle.
@@ -869,9 +925,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
   }
   treeVerge(avenues, kerbs, mass);
   avenueCorners(roads, kerbs, asphalt);
-  // Carry the sidewalk through both stone portals to the recessed doors.
-  walks.shape([[-324, -45], [-323.5, -41.5], [-291.2, -56.1], [-292.6, -58.6]]);
-  walks.ribbon([[-309.1, -53.94], [-307.45, -50.2]], 4.26, false);
+  pressCourt(roads, avenues, kerbs, asphalt, mass);
   walks.ribbon([[-262.06, -72.48], [-260.72, -69.62]], 1.61, false);
   const runs = [];
   for (const r of roads) {
