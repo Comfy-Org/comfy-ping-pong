@@ -19,7 +19,22 @@ function valveSites({ length, kerbs, half, side }, place) {
   for (let j = 6; j < n - 2; j += 16) {
     const t = (j + 0.5) * pitch;
     if (kerbs.some(([a, b]) => t > a + 2 && t < b - 2)) {
-      place(t, side * (half * (1 - 2 * BORDER) - 0.36));
+      place(t, side * (half * (1 - 2 * BORDER) - 0.36), j);
+    }
+  }
+}
+
+// Set each drain opposite a full kerb stone. Its surround shares the
+// stone's end joints, clear of the dropped ends and the walking line.
+const kerbCount = length => Math.max(2, Math.round(length / 1.54));
+function inletSites({ at, half, side, kerbs, turn }, place) {
+  for (const [a, b] of kerbs) {
+    const count = Math.round((b - a) / 24);
+    const n = kerbCount(b - a), step = (b - a) / n;
+    for (let j = 0; j < count; j++) {
+      const index = Math.floor((j + 0.5) * n / count);
+      const centre = at(a + (index + 0.5) * step, side * (half + 0.55));
+      place(...centre, turn, step);
     }
   }
 }
@@ -75,6 +90,8 @@ export class AvenueSlabs extends Flat {
       // Carry the fourth joint across the field between the end stones.
       const band = (a, b) => this.quad(point(a, inner, 0, 0), point(b, inner, 0, BORDER),
         point(b, -inner, 1, BORDER), point(a, -inner, 1, 0));
+      const valves = kerbs && new Map();
+      if (kerbs) valveSites(run, (t, d, i) => valves.set(i, [t, d]));
       for (let i = 0; i < n; i++) {
         let start = i * step, end = (i + 1) * step;
         const joint = header(i, n);
@@ -91,6 +108,10 @@ export class AvenueSlabs extends Flat {
           band(end - 0.22, end);
           end -= 0.22;
         }
+        if (kerbs) {
+          this.brambletonPanel(point, start, end, inner, i, valves.get(i));
+          continue;
+        }
         if (promenade) {
           this.promenadePanel(point, start, end, inner, i);
           continue;
@@ -106,7 +127,7 @@ export class AvenueSlabs extends Flat {
         };
         this.bevel(loop(0, 0, 0.42, -0.006), loop(0.016, 0.007, tone, 0));
       }
-      if (kerbs) valveSites(run, (t, d) => this.socket(point, t, d));
+      if (kerbs) inletSites(run, (...site) => this.inletApron(...site));
     }
     for (const plate of plates) this.threshold(...plate);
   }
@@ -116,6 +137,50 @@ export class AvenueSlabs extends Flat {
     for (let j = 0; j < 4; j++) {
       const k = (j + 1) % 4;
       this.quad(seam[j], seam[k], face[k], face[j]);
+    }
+  }
+
+  // Two files of nearly square flags between the brick headers. Keep a
+  // full-length flag under each valve so no score runs through its seat.
+  brambletonPanel(point, start, end, inner, index, valve) {
+    for (const side of [-1, 1]) {
+      const count = valve && valve[1] * side > 0 ? 1 : 2;
+      const pitch = (end - start) / count;
+      const left = side > 0 ? inner : 0, right = left - inner;
+      for (let i = 0; i < count; i++) {
+        const a = start + i * pitch, b = a + pitch;
+        const light = 0.93 + 0.054 * Math.sin(3.7 * index + 1.9 * i + side);
+        // Keep the saw cut the same width on the longer flags.
+        const flag = (s, tone, y) => {
+          const u = s / pitch, v = BORDER + s / inner * (1 - 2 * BORDER);
+          return [point(a + s, left - s, u, v, tone, y), point(b - s, left - s, 1 - u, v, tone, y),
+            point(b - s, right + s, 1 - u, 1 - v, tone, y), point(a + s, right + s, u, 1 - v, tone, y)];
+        };
+        this.bevel(flag(0, 0.27, -0.005), flag(0.009, light, 0));
+      }
+    }
+    if (valve) this.socket(point, ...valve);
+  }
+
+  // Four flush, mitred stones meet the iron frame. Draw the dark bed
+  // below the bars so neither lane paint nor brick shows through.
+  inletApron(x, z, turn, pitch) {
+    const c = Math.cos(turn), s = Math.sin(turn);
+    const corner = (i, depth, du, dv, light, y) => {
+      const w = 0.45 + (pitch / 2 - 0.45) * depth, d = 0.213 + 0.111 * depth;
+      const u = (i === 0 || i === 3 ? -1 : 1) * (w - du);
+      const v = (i < 2 ? -1 : 1) * (d - dv);
+      return [x + c * u + s * v, y, z - s * u + c * v, 0.5 + 0.48 * u, 0.5 + v, light];
+    };
+    this.quad(...[0, 1, 2, 3].map(i => corner(i, 0, 0, 0, 0.09, -0.005)));
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      // Cut back both ends of each face along its own long axis.
+      const stone = (inset, trim, light, y) => {
+        const end = (k, depth) => corner(k, depth, i % 2 ? 0 : trim, i % 2 ? trim : 0, light, y);
+        return [end(i, 1 - inset), end(j, 1 - inset), end(j, inset), end(i, inset)];
+      };
+      this.bevel(stone(0, 0, 0.17, -0.005), stone(0.1, 0.015, i % 2 ? 0.65 : 0.56, 0));
     }
   }
 
@@ -579,7 +644,7 @@ export function buildSidewalkDetails({ runs, wells, narrow, plates }, crossings,
         [sill(0.31, 0.31, 0.105), 0.43], [sill(0.356, 0.356, 0.132), 0]], 0.001);
     });
     for (const [a, b] of kerbs) {
-      const n = Math.max(2, Math.round((b - a) / 1.54)), step = (b - a) / n;
+      const n = kerbCount(b - a), step = (b - a) / n;
       const offset = side * (half + 0.12);
       for (let i = 0; i < n; i++) {
         const end = i === n - 1;
@@ -592,15 +657,15 @@ export function buildSidewalkDetails({ runs, wells, narrow, plates }, crossings,
       const extent = (b - a) / 2;
       shadows.patch(x, STREET, z, turn, [[sill(extent, 0.106, 0.016), 0.69],
         [sill(extent + 0.036, 0.142, 0.034), 0.27], [sill(extent + 0.15, 0.256, 0.09), 0]], 0.001);
-      const count = Math.round((b - a) / 24);
-      for (let j = 0; j < count; j++) {
-        const t = a + (j + 0.5) * (b - a) / count;
-        const [dx, dz] = at(t, offset + side * 0.35);
-        drains.push([dx, dz, turn]);
-      }
     }
+    inletSites(run, (x, z, yaw, pitch) => {
+      drains.push([x, z, yaw]);
+      shadows.patch(x, STREET, z, yaw, [[sill(0.45, 0.213, 0.01), 0.78],
+        [sill(0.48, 0.243, 0.025), 0.26], [sill(0.54, 0.303, 0.06), 0]], 0.001);
+      shadows.patch(x, STREET, z, yaw, [[sill(pitch / 2 - 0.02, 0.304, 0.012), 0],
+        [sill(pitch / 2, 0.324, 0.018), 0.45], [sill(pitch / 2 + 0.08, 0.404, 0.06), 0]], 0.001);
+    });
   }
-  for (const [x, z, turn] of drains) shadows.pad(x, STREET, z, 0.91, 0.43, turn, 0.15, 0.75);
   // The crossing and boulevard inlets already have contact shade around their stone seats.
   drains.push(...crossings.drains, ...boulevard.drains);
   const thresholds = [...plates, ...granby.plates];
