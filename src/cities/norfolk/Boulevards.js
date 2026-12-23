@@ -258,6 +258,9 @@ function downtownWalks(paths) {
     // Both carriageways, stopping at the Freemason and College crossings.
     [400685138, 3, 0], [400685154, 1, 0], [400685159, 2, 0], [400685158, 2, 0],
     [1492978531, 2, 0], [625191252, 5, 10],
+    // Follow the Rotunda bend. Break the east walk at the access road.
+    [392769158, 1, 7], [392769158, 10, 13],
+    [1324830701, 16, 18], [1324830702, 0, 1], [1324826944, 2, 0], [1324826943, 3, 0],
   ]) {
     const path = mapped.get(id);
     const pts = path.pts.slice(Math.min(a, b), Math.max(a, b) + 1);

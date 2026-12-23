@@ -5,7 +5,7 @@ import { rotunda } from './Rotunda.js';
 export function addSkyline(mass, b, glass, bricks, shadows, formwork, roofDecks) {
   if (b.id === 833942976 && b.ring.length === 4) plazaTower(mass, glass, b, formwork, roofDecks);
   else if (b.id === 407973485) bankGarage(mass, glass, formwork, b);
-  else if (b.id === 407402081) rotunda(mass, bricks, glass, b, shadows);
+  else if (b.id === 407402081) rotunda(mass, bricks, glass, b, shadows, roofDecks);
   else return false;
   return true;
 }
