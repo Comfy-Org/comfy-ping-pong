@@ -329,7 +329,8 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
     const across=Math.min(u,1-u),along=Math.min(v,1-v);
     const cut=Math.min(across*(crossing[1]-crossing[0])/4,along*rampRun);
     const joint=1-THREE.MathUtils.smoothstep(cut,.007,.023);
-    return 180+3*Math.sin(12.57*u+6.28*v)+2*Math.sin(31.42*v+6.28*u)+22*(rand()-.5)-64*joint;
+    const edge=1-THREE.MathUtils.smoothstep(along,.015,.14);
+    return 172+4*Math.sin(12.57*u+6.28*v)+2*Math.sin(31.42*v+6.28*u)+37*(rand()-.5)-64*joint-14*edge;
   });
   const [ox,oz]=xy(toe[0]);
   const [px,pz]=xy([crossing[0]+1,toe[0][1]]);
@@ -349,45 +350,28 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   for(const i of [0,1]){
     fill(crossingSlab,[toe[i],top[i],shoulders[i]],grade);
   }
-  // Fold the curb down the two flares to the flush gutter. The inside
-  // arris shares both endpoints with the grade used by the walker.
-  for(const i of [0,1]){
-    const station=([u,v],d,h)=>{
-      const [x,z]=xy([u,v-d]);
-      return [x,h,z];
-    };
-    const profile=[[0,.056],[.065,.058],[.104,.036],[.115,-.053],[.15,-.077]];
-    for(let j=1;j<profile.length;j++){
-      const [d,h]=profile[j-1],[e,k]=profile[j];
-      batch.quad(j>3?m.joint:m.trim,station(shoulders[i],d,h),station(shoulders[i],e,k),
-        station(toe[i],e,-.077),station(toe[i],d,-.077));
-    }
-  }
-  fill(concrete,[toe[0],toe[1],...toe.map(([u,v])=>[u,v-.15]).reverse()],-.077);
+  // Keep a continuous dished pan between the cycle lane and ramp.
+  // Ease it down to the flush crossing without pinching the gutter at
+  // either shoulder. Pan depth and toe width are visual estimates.
   const section=[...quayCurbSection(concrete,m),[.36,-.077,m.joint]];
-  // The flared driveway and the upstream curb have narrow throats.
-  // Open the pan to the Green Street section on the straight runs.
   const before=[[a,curb(a)],[north,curb(north)],[-650,curb(-650)],shoulders[0]];
   const after=[shoulders[1],[-631,curb(-631)],...flare];
-  const pan=u=>u===a || (u>=shoulders[0][0] && u<=shoulders[1][0]) ? .15 : .36;
-  for(const path of [before,after]){
-    let previous;
-    for(const [u,v] of path){
-      const panWidth=pan(u);
-      const profile=section.map(([d,h])=>{
-        const offset=d<=.115 ? d : .115+(d-.115)*(panWidth-.115)/(.36-.115);
-        const [x,z]=xy([u,v-offset]);
-        return [x,d===.36 && u===south ? -.084 : h,z];
-      });
-      for(let i=1;i<profile.length;i++){
-        if(previous)batch.quad(section[i][2],previous[i-1],profile[i-1],profile[i],previous[i]);
-        if(u===shoulders[0][0] || u===shoulders[1][0]){
-          const [x,z]=xy([u,v]);
-          batch.triangle(m.reveal,[x,-.09,z],profile[i-1],profile[i]);
-        }
-      }
-      previous=profile;
+  const approach=[...before,...toe,...after];
+  const pan=u=>u===a ? .15 : crossing.includes(u) ? .26 : .36;
+  let previous;
+  for(const [u,v] of approach){
+    const width=pan(u), flush=crossing.includes(u);
+    const profile=section.map(([d,h])=>{
+      const offset=d<=.115 ? d : .115+(d-.115)*(width-.115)/(.36-.115);
+      const [x,z]=xy([u,v-offset]);
+      const top=d===.36 && u===south ? -.084 : h;
+      return [x,flush ? -.077 : top,z];
+    });
+    if(previous)for(let i=1;i<profile.length;i++){
+      const surface=u===crossing[1] && i<section.length-1 ? crossingSlab : section[i][2];
+      batch.quad(surface,previous[i-1],profile[i-1],profile[i],previous[i]);
     }
+    previous=profile;
   }
   const land=wall(xy([-668,west(-668)+1.94]),xy([south,west(south)+1.94]));
   land.box(m.trim,0,land.length,-.10,.055,-.07,.07);
@@ -398,7 +382,6 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   line(m.white,inlandLane[2],inlandLane[3],.095,-.055);
   // Use the same cross sections for the painted way and the pan.
   // Keep the lane clear of the gutter, with a continuous road edge.
-  const approach=[...before,...toe,...after];
   for(let i=1;i<approach.length-1;i++){
     const [u,v]=approach[i-1],[x,y]=approach[i];
     fill(green,[[u,v-pan(u)],[u,v-1.93],[x,y-1.93],[x,y-pan(x)]],-.077);

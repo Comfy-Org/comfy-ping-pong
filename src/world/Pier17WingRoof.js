@@ -56,7 +56,6 @@ export function wingRoof(batch, front, dock, stepWall, gable, setback, bays, mem
     if(i%3===0)strip(m.reveal,a,a+.018/bays,.034,1,.017);
   }
   strip(lead,patch-.002,patch,.034,1,.028);
-  beam(batch,lead,curb(last),curb(step),.13);
   beam(batch,lead,west,start,.24);
   return { asphalt, patch, west, valley, step };
 }

@@ -7,7 +7,7 @@ import { pavilionDepth as depth, pavilionWidth as width, pavilionSite as site, b
 import { buildTerraceLamps } from './Pier15Terrace.js';
 import { buildObservatoryExterior } from './BayObservatoryExterior.js';
 import { dockBayCount } from './Pier17WingRoof.js';
-import { buildPier17North, buildPier17BayEnd, pier17EndCorners } from './Pier17BayEnd.js';
+import { buildPier17North, buildPier17BayEnd, pier17EndCorners, wingCap, wingSiding } from './Pier17BayEnd.js';
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 import { StreetReflections } from './StreetReflections.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
@@ -400,33 +400,41 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
 
   // In the 2025 bay view the canopy ends before the broad, uncovered
   // Swissnex corner window. The parapet rises to meet the folding-door wall.
-  const corner=siding.clone(); corner.color.set('#dae0de');
-  corner.map=boards.clone();
-  corner.map.repeat.y=.28;corner.map.needsUpdate=true;
-  corner.emissiveMap=corner.map;
-  const winLeft=length-10.7, winRight=length-3.1, winTop=4.35;
-  const wallTop=x=>6.71+(8.02-6.71)*(x-coveredEnd)/(length-coveredEnd);
-  for(const [a,b,lo] of [[coveredEnd,winLeft,.55],[winLeft,winRight,winTop],[winRight,length,.55]]){
-    batch.quad(corner,w.point(a,lo,.012),w.point(b,lo,.012),
-      w.point(b,wallTop(b),.012),w.point(a,wallTop(a),.012));
-    if(lo<winTop)w.box(base,a,b,.045,lo,-.18,.01);
+  const corner=wingSiding(w,solid);
+  const winLeft=length-11.38, winRight=length-2.62, winTop=4.59;
+  const reveal=-.31;
+  const plinth=foot.clone();
+  plinth.emissive.set('#888f92');
+  for(const [a,b] of [[coveredEnd,winLeft],[winRight,length]]){
+    corner(a,b,.79,wingCap);
+    w.box(plinth,a,b,.045,.79,-.18,.015);
+    w.box(flashing,a,b,.775,.82,0,.045);
   }
-  // The siding steps up above the low roof at the exposed corner.
-  // Carry its metal coping around to the east folding door.
-  for(const [rise,width,mat] of [[.07,.23,flashing],[.20,.10,m.trim]]){
-    beam(batch,mat,w.point(coveredEnd,wallTop(coveredEnd)+rise,-.04),
-      w.point(length,wallTop(length)+rise,-.04),width);
-  }
-  w.box(frame,winLeft,winRight,.045,winTop,-.24,-.18);
-  glass.addPanel(w,[winLeft+.065,winRight-.065],[.16,winTop-.055],{
-    columns:[0,5],rows:[0,2],depth:-.11,filter:[.58,.70,.69],
+  corner(winLeft,winRight,winTop,wingCap);
+  // A straight parapet screens the rise in the roof membrane. Close
+  // the tapered inner face and return it at the break above the canopy.
+  const atRoof=(u,h)=>w.point(u,h,-.17);
+  batch.quad(flashing,atRoof(coveredEnd,6.66),atRoof(length,7.98),
+    atRoof(length,wingCap),atRoof(coveredEnd,wingCap));
+  w.box(flashing,coveredEnd,length,wingCap-.12,wingCap,-.21,.076);
+  w.box(m.trim,coveredEnd,length,wingCap,wingCap+.05,-.22,.085);
+  w.box(flashing,coveredEnd-.06,coveredEnd+.06,6.59,wingCap,-.19,.066);
+  // Full-height jambs turn into the dark recessed assembly. The first
+  // pair of leaves has a lower door head under the continuous transom.
+  for(const x of [winLeft,winRight])w.box(frame,x-.065,x+.065,.05,winTop,reveal-.09,.055);
+  w.box(flashing,winLeft-.08,winRight+.08,winTop-.065,winTop+.09,reveal-.08,.064);
+  w.box(frame,winLeft,winRight,.045,winTop,reveal-.15,reveal-.075);
+  glass.addPanel(w,[winLeft+.065,winRight-.065],[.16,winTop-.065],{
+    columns:[0,6],rows:[0,2],depth:reveal,filter:[.53,.69,.65],
   });
-  for(let i=0;i<=5;i++) {
-    const x=winLeft+(winRight-winLeft)*i/5;
-    w.box(frame,x-.033,x+.033,.12,winTop,-.125,.02);
+  const leaf=(winRight-winLeft)/6;
+  for(let i=1;i<6;i++){
+    const x=winLeft+leaf*i;
+    w.box(frame,x-.035,x+.035,.12,winTop,reveal-.02,reveal+.085);
   }
-  w.box(frame,winLeft,winRight,2.61,2.68,-.14,.018);
-  w.box(base,winLeft,winRight,.035,.125,-.25,.035);
+  w.box(frame,winLeft,winRight,2.94,3.03,reveal-.04,reveal+.09);
+  w.box(frame,winLeft,winLeft+2*leaf,2.18,2.27,reveal-.04,reveal+.09);
+  w.box(base,winLeft,winRight,.035,.125,reveal-.16,.035);
 
   // The canopy is hung from the wall. Its outer beam runs over the dock
   // with enough headroom for the Fog Bridge landing and the whole bay walk.
@@ -512,12 +520,55 @@ function buildApronRails(wall,solid) {
   run(northHead[8],northHead[9],{gateAt:3.55,startPost:true});
 }
 
+// The bay-end working apron in NorCal 0496 has broad cool-grey pours,
+// pale reinstatements and a darker strip along the folding door. Fit the
+// joints to the east wall in metres, independent of the pavement UV repeat.
+function freightApron(concrete,axis){
+  const mat=finishApron(concrete.clone());
+  mat.color.set('#c0c8cf');
+  mat.onBeforeCompile=shader=>{
+    shader.uniforms.apronAxis={value:new THREE.Vector4(...axis.origin,axis.tx,axis.tz)};
+    shader.vertexShader='uniform vec4 apronAxis; varying vec2 apronPoint;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec2 delta=position.xz-apronAxis.xy;
+        apronPoint=vec2(dot(delta,apronAxis.zw),dot(delta,vec2(-apronAxis.w,apronAxis.z)));
+      `);
+    shader.fragmentShader='varying vec2 apronPoint;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        vec2 p=apronPoint;
+        vec2 pourSize=vec2(3.42,3.24);
+        vec2 grid=(p+vec2(.15,.04))/pourSize;
+        vec2 cell=floor(grid);
+        vec2 edge=abs(fract(grid+.5)-.5)*pourSize;
+        float joint=min(edge.x,edge.y);
+        float pour=fract(sin(dot(cell,vec2(73.2,95.7)))*346.21);
+        float aggregate=texture2D(map,vMapUv*.41).r;
+        float seam=1.-smoothstep(.004,.018+min(.025,fwidth(joint)),joint);
+        vec2 corner=p-vec2(13.53,5.68);
+        float toe=p.x<0. ? length(p) : p.y;
+        if(corner.x>0.)toe=corner.y;
+        else toe=min(toe,length(vec2(corner.x,max(corner.y,0.))));
+        float contact=smoothstep(.0,.54,toe);
+        vec2 repairEdge=abs(p-vec2(5.65,2.72))-vec2(.78,.61);
+        float dist=max(repairEdge.x,repairEdge.y);
+        float repair=1.-smoothstep(-.04,.02,dist);
+        outgoingLight*=(.38+.16*pour+.69*aggregate+.18*repair)
+          *(1.-.34*seam-.32*(1.-smoothstep(.0,.048,abs(dist))))
+          *mix(.56,1.,contact);
+        #include <opaque_fragment>
+      `);
+  };
+  return mat;
+}
+
 // Only the lagoon-facing shed and bay head are visible on this approach.
 // OSM 25489458 and 1390720126 locate the step in the Pier 17 roof and apron.
 export function buildNorthHead(batch,ground,wall,solid,m,concrete,parent){
   const apronFinish=finishApron(concrete.clone());
   apronFinish.color.set('#c4c3bc');
-  ground.floor(apronFinish,northHead.map(xy),.055);
+  const east=wall(xy(pier17EndCorners[0]),xy(pier17EndCorners[1]));
+  ground.floor(freightApron(concrete,east),northHead.map(xy),.055);
   // The street-facing end is built around the freight doors in PierSeventeen.
   buildPier17BayEnd(batch,wall,solid,parent);
   const northFlank=wall(xy(northShed[5]),xy(northShed[0]));

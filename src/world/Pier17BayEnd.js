@@ -216,7 +216,8 @@ function returnShutter(w,solid,l,r,metal,trim,dark) {
   w.box(metal,l,r,.02,.056,-.27,.012);
   w.box(dark,l,r,.055,3.60,-.26,-.195);
   w.box(dark,l,r,3.35,3.6,-.24,.012);
-  const curtain=solid('#7d816c',.61);
+  const curtain=solid('#93967e',.61);
+  curtain.emissive.set('#454535');
   const pitch=(3.36-.19)/26;
   for(let i=0;i<26;i++){
     const y=.19+i*pitch;
@@ -370,40 +371,63 @@ function freightGable(batch,w,solid,parent,gap) {
 
 }
 
-const wingCap=8.22;
+// NorCal Aerial Vision 0496/0500. The level cap hides the falling
+// membrane. Lap pitch, reveal depths and opening sizes are photo estimates.
+export const wingCap=8.22;
+
+// Wrap the same painted laps around the corner. Model the lower lip and
+// underside so the relief holds up looking along the wall at walking height.
+export function wingSiding(w,solid,shaded=false) {
+  const pitch=.17;
+  const paint=paintedBoards(w,solid,shaded?'#83a6b8':'#edf2f3');
+  paint.emissive.set(shaded?'#658da4':'#c1cbd1');
+  paint.emissiveIntensity=shaded ? .53 : .65;
+  paint.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float height=vMapUv.y/${paint.map.repeat.y};
+      float wash=texture2D(map,vMapUv*vec2(2.7,.19)).r;
+      float course=floor(height/${pitch});
+      float tone=fract(sin(course*41.3)*347.1);
+      float shade=smoothstep(0.,.37,${wingCap}-height);
+      outgoingLight*=mix(.61,1.,shade)*(.50+.60*wash+.105*tone);
+      #include <opaque_fragment>
+    `);
+  };
+  return (l,r,lo,hi)=>{
+    const at=(u,h,d)=>w.point(u,h,d);
+    for(let i=Math.floor(lo/pitch);i<Math.ceil(hi/pitch);i++){
+      const a=Math.max(lo,i*pitch), b=Math.min(hi,(i+1)*pitch);
+      if(b-a<.0001)continue;
+      const near=.029-.021*(a/pitch-i),far=.029-.021*(b/pitch-i);
+      w.batch.quad(paint,at(l,a,near),at(r,a,near),at(r,b,far),at(l,b,far));
+      w.batch.quad(paint,at(l,a,0),at(r,a,0),at(r,a,near),at(l,a,near));
+    }
+  };
+}
 
 function glassBay(batch,w,solid) {
-  // In the NorCal oblique the east face is in cool shade, distinct
-  // from the white return facing the lagoon.
-  const siding=paintedBoards(w,solid,'#86aabb'), cement=solid('#929a9d');
-  siding.emissive.set('#6594aa');siding.emissiveIntensity=.52;
-  siding.bumpMap=siding.map;siding.bumpScale=.018;
-  // Break up the uniform wash on the shaded elevation with a second,
-  // vertically stretched sample of the paint and shade below the coping.
-  siding.onBeforeCompile=shader=>{
-    shader.uniforms.capHeight={value:wingCap*siding.map.repeat.y};
-    shader.fragmentShader='uniform float capHeight;\n'+shader.fragmentShader.replace(
-      '#include <opaque_fragment>',`
-        float paint=texture2D(map,vMapUv*vec2(2.7,.13)).r;
-        float falloff=smoothstep(0.,.14,capHeight-vMapUv.y);
-        outgoingLight*=mix(.67,1.,falloff)*(.61+.48*paint);
-        #include <opaque_fragment>
-      `);
-  };
+  const siding=wingSiding(w,solid,true), cement=solid('#929a9d');
   const flashing=solid('#89918c'),frame=solid('#434b48'),jamb=solid('#8e938a');
-  const left=3.11,right=10.92,sill=.08,head=4.40;
+  const left=3.04,right=10.86,sill=.08,head=4.59;
   // Fold a level metal parapet across the falling lean-to. The
   // inside face tapers to meet the membrane at the freight return.
   const cap=wingCap;
   const roof=x=>8.02-.90*x/w.length;
-  for(const [a,b,lo] of [[0,left,.66],[left,right,head],[right,w.length,.66]]) {
-    batch.quad(siding,w.point(a,lo,0),w.point(b,lo,0),w.point(b,cap,0),w.point(a,cap,0));
+  const door=11.43, stop=12.49;
+  siding(0,left,.79,cap);
+  siding(left,right,head,cap);
+  siding(right,door,.79,cap);
+  siding(door,stop,2.24,cap);
+  siding(stop,w.length,.79,cap);
+  cement.emissive.set('#545d65');
+  for(const [a,b] of [[0,left],[right,door],[stop,w.length]]){
+    w.box(cement,a,b,.045,.79,-.22,.01);
+    w.box(flashing,a,b,.78,.825,-.01,.048);
   }
-  for(const [a,b] of [[0,left],[right,w.length]])w.box(cement,a,b,.045,.66,-.22,0);
   for(const [a,b] of [[left-.056,left+.035],[right-.035,right+.056]])
-    w.box(jamb,a,b,.065,head+.04,-.28,.035);
-  w.box(flashing,left-.07,right+.07,head-.03,head+.08,-.28,.055);
-  w.box(cement,left,right,.035,.08,-3.65,.02);
+    w.box(jamb,a,b,.065,head+.04,-.40,.048);
+  w.box(flashing,left-.07,right+.07,head-.03,head+.08,-.40,.055);
+  w.box(cement,left,right,.035,.08,-.39,.02);
   batch.quad(flashing,w.point(0,roof(0)-.05,-.15),w.point(w.length,roof(w.length)-.05,-.15),
     w.point(w.length,cap,-.15),w.point(0,cap,-.15));
   w.box(flashing,0,w.length,cap-.11,cap,-.21,.078);
@@ -413,6 +437,8 @@ function glassBay(batch,w,solid) {
   // In the architect's views the folded door opens as one broad aperture.
   // Show its closed daytime elevation with a shallow, daylit reveal behind it.
   const lining=solid('#24393b'), oak=solid('#877453');
+  lining.emissive.set('#173432');
+  w.box(lining,left,right,.035,.08,-3.68,-.39);
   w.box(lining,left,right,.08,head,-3.72,-3.67);
   w.box(lining,left,left+.05,.08,head,-3.68,-.26);
   w.box(lining,right-.05,right,.08,head,-3.68,-.26);
@@ -423,20 +449,25 @@ function glassBay(batch,w,solid) {
     origin:xy([-614.97,255.85]),axis:[1,0],min:[-70,-2.2,-70],max:[70,32,70],capture:[0,2.35,0],
   });
   const pane=solid('#123737',.21);
-  pane.transparent=true; pane.opacity=.78; pane.depthWrite=false;
-  probe.apply(pane,{strength:.49,blur:.25,normalWeight:.16});
-  w.panel(pane,left+.04,right-.04,sill,head-.04,-.235);
+  pane.emissive.set('#10302c');
+  pane.transparent=true; pane.opacity=.72; pane.depthWrite=false;
+  probe.apply(pane,{strength:.34,blur:.19,normalWeight:.16});
+  w.panel(pane,left+.03,right-.03,sill,head-.025,-.355);
   for(let i=0;i<=4;i++){
     const x=left+(right-left)*i/4;
-    w.box(frame,x-.038,x+.038,sill,head,-.26,-.16);
+    w.box(frame,x-.038,x+.038,sill,head,-.38,-.29);
   }
   for(let i=0;i<=6;i++){
     const y=sill+(head-sill)*i/6;
-    w.box(frame,left,right,y-.033,y+.033,-.26,-.15);
+    w.box(frame,left,right,y-.033,y+.033,-.38,-.28);
   }
-  // A flush personnel door and the folding glazed door are separate openings.
-  w.box(jamb,11.32,12.38,.08,2.21,-.025,.03);
-  w.box(siding,11.38,12.32,.11,2.15,.03,.047);
+  // Recess the pale steel service leaf separately from the sectional door.
+  const steel=solid('#a9bfc5');
+  steel.emissive.set('#5b717b');
+  w.box(steel,door,stop,.06,2.24,-.22,-.14);
+  for(const x of [door,stop])w.box(jamb,x-.06,x+.06,.06,2.24,-.16,.064);
+  w.box(jamb,door-.06,stop+.06,2.19,2.28,-.16,.064);
+  w.box(cement,door,stop,.04,.075,-.16,.025);
 }
 
 export function buildPier17BayEnd(batch,wall,solid,parent) {
@@ -444,7 +475,8 @@ export function buildPier17BayEnd(batch,wall,solid,parent) {
   glassBay(batch,wall(a,b),solid);
   // The inset return has a separate olive rolling shutter facing south.
   const step=wall(b,c), mid=step.length/2, radius=1.90;
-  const side=paintedBoards(step,solid,'#c5ccca'), metal=solid('#535a53');
+  const side=paintedBoards(step,solid,'#edf2ef'), metal=solid('#535a53');
+  side.emissive.set('#bcc8cd'); side.emissiveIntensity=.56;
   step.box(side,0,mid-radius,.045,6.73,-.20,.01);
   step.box(side,mid+radius,step.length,.045,6.73,-.20,.01);
   step.box(side,mid-radius,mid+radius,3.60,6.73,-.20,.01);
