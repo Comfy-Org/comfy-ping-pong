@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FRONTAGE, hedge, planting } from '../materials.js';
-import { curb } from '../PlazaApproach.js';
+import { curb, sidewalkCurb } from '../PlazaApproach.js';
 import { around, brickFace, sash } from './StreetFront.js';
 
 export const academyId = 407402140;
@@ -152,10 +152,13 @@ export function buildAcademy(mass, { box, top }, { stone, formwork }, glass, sha
 
 // Turn the south gutter of East Charlotte towards St Paul's. Leave the
 // crossing at Bank and the diagonal across the boulevard at grade.
-export function academyGround({ brick, walks, grass }, kerbs, asphalt, mass) {
-  const edge = [[90.14, 120.62], [115, 120.56], [141, 120.44], [150, 120.05],
+export function academyGround({ brick, walks, grass }, kerbs, asphalt, mass, corner) {
+  const edge = [corner, [115, 120.56], [141, 120.44], [150, 120.05],
     [156, 119.4], [162.6, 118.17], [167, 116.83], [171.2, 115.42], [177, 112.76], [182.4, 109.96]];
-  curb(edge, kerbs, mass);
+  const frontage = edge.slice(0, 3);
+  kerbs.ribbon(frontage, 0.68, false);
+  sidewalkCurb(mass, frontage.map(([x, z]) => d => [x, z - 0.15 + d]), 0.3, false, false);
+  curb(edge.slice(2), kerbs, mass);
   asphalt.shape([...edge, [181.3, 108.1], [169.1, 114.51], [162, 116.76], [150, 118.5], [90.14, 118.6]]);
   walks.shape([...edge.map(([u, v]) => [u, v + 0.14]), [183, 111.89], [172.9, 117.4],
     [160.5, 121], [147, 122.4], [115, 123.07], [90.14, 123.28]]);

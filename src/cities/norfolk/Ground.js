@@ -450,7 +450,7 @@ export class Ground {
       }
       const street = addBoush(mass, b, streetBrick, towerPanes, roofDecks) ||
         addMonticello(mass, b, streetBrick, towerPanes, washedBrick, roofDecks) ||
-        addCharlotte(mass, b, streetBrick, towerPanes) || addDowntown(mass, b, streetBrick, towerPanes, roofDecks) ||
+        addCharlotte(mass, b, streetBrick, eastSurfaces) || addDowntown(mass, b, streetBrick, towerPanes, roofDecks) ||
         addExchangeBlock(mass, b, towerPanes, streetBrick, granby.formwork, roofDecks) ||
         addGranbyApproach(granby, b) ||
         granbyCorners(granby, b, towerPanes, roofDecks) || southRow(granby, b, towerPanes, roofDecks) ||

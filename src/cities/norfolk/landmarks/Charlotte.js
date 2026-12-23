@@ -1,122 +1,11 @@
+import { artsCentre } from './ArtsCentre.js';
 import { fireStation, stationGround, stationId } from './FireStation.js';
 import { academyGround } from './NorfolkAcademy.js';
-import { curb } from '../PlazaApproach.js';
+import { curb, sidewalkCurb } from '../PlazaApproach.js';
 import { FRONTAGE } from '../materials.js';
-import { around, brickBlock, face, shopWindows, storefront, windowBay } from './StreetFront.js';
+import { around, brickBlock, storefront, windowBay } from './StreetFront.js';
 
-const { masonry, lintel, precast, cornice, roofs, slate, silver, sky, recess, windows, officeGlass, shop } = FRONTAGE;
-
-// Continuous ribbons of glazing with a shadowed head and thin metal stops.
-function lights({ band, panel }, l, r, base, top, cols, rows) {
-  const dx = (r - l) / cols, dy = (top - base) / rows;
-  panel(l, r, base, top, slate, 0.05);
-  for (let j = 0; j < cols; j++) {
-    const x = l + j * dx;
-    for (let i = 0; i < rows; i++) {
-      const y = base + i * dy;
-      const high = (j + i * 5) % 13 === 2 ? shop : sky;
-      panel(x + 0.05, x + dx - 0.05, y + 0.045, y + dy - 0.075,
-        i ? officeGlass[(j + i) % 4] : recess, 0.084, high);
-    }
-    if (j) band(x - 0.04, x + 0.04, base, top, 0.15, windows[2]);
-  }
-  band(l, r, base - 0.13, base, 0.18, cornice);
-  band(l, r, top, top + 0.12, 0.22, slate);
-}
-
-// Virginia Arts Festival. Bank Street faces the pavilion. A tall slot
-// separates the office wing from the big rehearsal room window.
-function artsCentre(mass, { ring }) {
-  const bank = face(mass, ring[0], ring[1]);
-  const north = face(mass, ring[1], ring[2]);
-  mass.block(ring, { top: 13.9, tone: precast, roof: roofs[1] });
-  around(mass, ring, (f, i) => {
-    const { length: w, band, panel } = f;
-    if (w < 2) return;
-    band(0, w, 0, 0.52, 0.13, cornice);
-    for (let y = 1.1; y < 13.7; y += 1.1) panel(0, w, y, y + 0.036, cornice, 0.03);
-    band(0, w, 13.24, 13.94, 0.16, lintel, -0.28);
-    if (i < 2 || w < 6) return;
-    for (const y of [1.15, 6.15, 10.26]) {
-      lights(f, 0.81, w - 0.81, y, y + 1.45, Math.ceil(w / 2), 1);
-    }
-  });
-  // The stone is hung in large panels with narrow open joints.
-  // Turn the pale reveals back to the glazing on all four sides.
-  function cladding(f, l, r, base, top, depth, cols, rows) {
-    const dx = (r - l) / cols, dy = (top - base) / rows;
-    f.band(l, r, base, top, depth - 0.08, cornice);
-    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
-      const x = l + i * dx, y = base + j * dy;
-      f.band(x + 0.02, x + dx - 0.02, y + 0.019, y + dy - 0.019, depth, lintel, depth - 0.1);
-      f.panel(x + 0.02, x + dx - 0.02, y + 0.019, y + dy - 0.019,
-        (i + j) % 3 ? precast : FRONTAGE.masonry[4], depth + 0.012, lintel);
-    }
-  }
-  const { band, panel, length: w } = bank;
-  lights(bank, 0, 4.6, 1.1, 3.37, 4, 2);
-  lights(bank, 0, 1.92, 3.45, 13.21, 2, 5);
-  for (let j = 0; j <= 5; j++) {
-    const y = 3.42 + j * 1.95;
-    band(-0.24, 2.15, y, y + 0.14, 0.67, slate);
-  }
-  cladding(bank, 1.92, 13.34, 3.5, 13.97, 1.06, 5, 1);
-  band(4.61, 13.34, 0.53, 3.49, 0.14, precast);
-  for (const y of [1.48, 2.42, 3.37]) panel(4.61, 13.34, y, y + 0.045, cornice, 0.156);
-  lights(bank, 13.34, 20.77, 3.79, 12.54, 6, 3);
-  cladding(bank, 13.34, 20.77, 12.54, 13.97, 1.06, 3, 1);
-  band(14.28, 16.37, 3.5, 12.54, 1.15, precast);
-  shopWindows(bank, 17.04, 6.52, true);
-  band(13.46, 20.77, 3.42, 3.76, 2.43, slate);
-  band(13.38, 20.85, 3.76, 3.91, 2.56, silver);
-  band(20.77, 23.15, 0, 3.4, 0.21, lintel);
-  band(20.77, 23.15, 3.4, 16.24, 1.31, lintel, -4.3);
-  panel(21.4, 21.6, 4.22, 15.65, slate, 1.34);
-  band(20.63, 23.29, 16.24, 16.43, 1.46, slate, -4.44);
-  lights(bank, 23.15, w, 0.86, 3.08, 12, 2);
-  lights(bank, 24.32, w - 1.03, 4.39, 12.25, 10, 3);
-  for (const x of [23.15, w - 1.03]) cladding(bank, x, x + 1.03, 3.08, 13.97, 1.38, 1, 5);
-  cladding(bank, 24.18, w - 1.03, 3.08, 4.39, 1.38, 6, 1);
-  cladding(bank, 24.18, w - 1.03, 12.25, 13.97, 1.38, 6, 1);
-  // Recess the rehearsal window behind a bronze inner lining.
-  for (const y of [4.39, 12.07]) band(24.18, w - 1.03, y, y + 0.18, 1.03, FRONTAGE.bronze);
-  for (let j = 1; j < 10; j++) {
-    const x = 24.32 + j * (w - 25.35) / 10;
-    band(x - 0.07, x + 0.07, 4.39, 12.25, 0.46, slate);
-    panel(x - 0.05, x + 0.05, 4.39, 12.25, silver, 0.48);
-  }
-  // Return the gallery glass and the projecting stone surround around
-  // Charlotte's corner. The stair volume stands above the metal attic.
-  lights(north, 0, 9.5, 0.86, 3.08, 7, 2);
-  const stair = face(mass, ring[3], ring[4]);
-  lights(stair, 0.44, stair.length - 0.44, 1.13, 13.22, 2, 6);
-  for (let j = 0; j <= 6; j++) {
-    const y = 1.08 + j * 12.09 / 6;
-    stair.band(0.24, stair.length - 0.24, y, y + 0.13, j ? 0.49 : 0.2, slate);
-  }
-  stair.band(0, stair.length, 13.94, 15.47, 0.12, precast, -5.46);
-  stair.band(-0.16, stair.length + 0.16, 15.47, 15.66, 0.32, slate, -5.62);
-  for (const y of [5.45, 9.88]) lights(north, 1.22, 10.49, y, y + 1.72, 6, 1);
-  cladding(north, 0, 1.22, 3.08, 13.97, 0.72, 1, 5);
-  cladding(north, 10.49, north.length, 3.08, 13.97, 0.72, 2, 5);
-  for (const [a, b] of [[3.08, 5.45], [7.17, 9.88], [11.6, 13.97]]) {
-    cladding(north, 1.22, 10.49, a, b, 0.72, 4, 1);
-  }
-  // The dark metal penthouse steps up over the offices. A recessed
-  // centre bay leaves the tall entry pier distinct against the sky.
-  for (const [l, r, top] of [[0.32, 19.8, 15.83], [23.64, w - 0.52, 14.91]]) {
-    const attic = bank.rect(l, r, -0.42, -15.32);
-    mass.block(attic, { base: 13.9, top, tone: slate, roof: roofs[1] });
-    around(mass, attic, ({ length, band, panel }) => {
-      const n = Math.round(length / 2.4);
-      for (let i = 0; i < n; i++) {
-        panel(length * i / n + 0.025, length * (i + 1) / n - 0.025, 13.97, top,
-          windows[2], 0.026, officeGlass[1]);
-      }
-      band(-0.16, length + 0.16, top, top + 0.21, 0.18, slate, -0.27);
-    });
-  }
-}
+const { masonry, lintel, precast, cornice, slate } = FRONTAGE;
 
 // The brick building behind the festival.
 function bankStreet(mass, bricks, { ring }) {
@@ -151,10 +40,10 @@ function bankStreet(mass, bricks, { ring }) {
   });
 }
 
-export function addCharlotte(mass, b, bricks, glass) {
+export function addCharlotte(mass, b, bricks, surfaces) {
   switch (b.id) {
-    case 407402134: artsCentre(mass, b); break;
-    case stationId: fireStation(mass, bricks, glass, b); break;
+    case 407402134: artsCentre(mass, b, surfaces); break;
+    case stationId: fireStation(mass, bricks, surfaces.glass, b); break;
     case 407402071: bankStreet(mass, bricks, b); break;
     default: return false;
   }
@@ -251,8 +140,8 @@ export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows) {
   const { brick, walks, grass } = avenues;
   stationGround(avenues, kerbs, asphalt, mass, shadows);
   serviceCourts({ brick, walks, grass }, kerbs, asphalt, mass);
-  bankJunction(roads, { brick, walks, grass }, kerbs, asphalt, mass);
-  academyGround({ brick, walks, grass }, kerbs, asphalt, mass);
+  const corner = bankJunction(roads, avenues, kerbs, asphalt, mass);
+  academyGround(avenues, kerbs, asphalt, mass, corner);
   // The stair aprons are cut to the actual flight widths in Podium.
   // Brick fills the spaces between them, including the verge beside
   // the crossing. Turn the stone kerb down before the zebra stripes.
@@ -279,6 +168,7 @@ export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows) {
 function bankJunction(roads, { brick, walks, grass }, kerbs, asphalt, mass) {
   const bank = roads.find(r => r.id === 20587031);
   const [[x, z], [u, v]] = bank.pts.slice(1, 3);
+  let corner;
   for (const side of [-1, 1]) {
     const edge = (t, offset) => [x + (u - x) * (t - z) / (v - z) + side * (bank.width / 2 + offset), t];
     const strip = (a, b, l, r) => {
@@ -286,17 +176,22 @@ function bankJunction(roads, { brick, walks, grass }, kerbs, asphalt, mass) {
       return side < 0 ? loop : loop.reverse();
     };
     kerbs.shape(strip(126, 164, -0.12, 0.52));
-    mass.loft(strip(126, 164, 0, 0.32), strip(126, 164, 0.032, 0.288),
-      0, 0.116, cornice, { cap: true });
+    sidewalkCurb(mass, [126, 164].map(t => d => edge(t, d)), 0.32);
     brick.shape(strip(120.4, 166, 0, side < 0 ? 9.9 : 5.4));
     grass.shape(strip(129.3, 162, 0.52, side < 0 ? 3.48 : 1.19));
     const r = 5.45, start = 120.52;
+    const arc = Array.from({ length: 13 }, (_, i) => {
+      const angle = i * Math.PI / 24;
+      return d => edge(start + r - (r - d) * Math.sin(angle), r - (r - d) * Math.cos(angle));
+    });
     for (const [layer, inset] of [[kerbs, 0.45], [asphalt, 0]]) {
-      const arc = Array.from({ length: 13 }, (_, i) => {
-        const angle = i * Math.PI / 24;
-        return edge(start + r - (r - inset) * Math.sin(angle), r - (r - inset) * Math.cos(angle));
-      });
-      layer.shape([edge(start - 0.28, -0.3), ...arc]);
+      layer.shape([edge(start - 0.28, -0.3), ...arc.map(at => at(inset))]);
+    }
+    // Pick up the raised course beyond the east landing. Share its
+    // last centre point with the straight run towards the Academy.
+    if (side > 0) {
+      sidewalkCurb(mass, arc.slice(9), 0.3, true, false);
+      corner = arc[12](0.15);
     }
   }
   // Carry the Charlotte walk around the theatre and along the glazed
@@ -310,4 +205,5 @@ function bankJunction(roads, { brick, walks, grass }, kerbs, asphalt, mass) {
   grass.shape([[117, 133.1], [142, 132.8], [142, 144.8], [117, 144.8]]);
   grass.shape([[117, 150], [138.5, 150], [141.3, 152.8], [141.3, 162.5], [117, 162.5]]);
   brick.shape([[108, 128], [117.2, 128], [117.2, 165.7], [108, 165.7]]);
+  return corner;
 }

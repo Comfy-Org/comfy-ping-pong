@@ -191,6 +191,11 @@ export function plazaApproach(avenues, kerbs, road, mass) {
   // between them opens up for two short crossovers by the lobby.
   const north = [[-73.37, 108.22], [-68.53, 108.16], [-31.98, 108.06], [-11.72, 108.11], [6.13, 108.08], [74.62, 108.29]];
   const south = [[-71.31, 116.34], [-11.89, 116.84], [5.49, 117], [18.62, 117.09], [74.69, 116.81]];
+  const rim = north.map(([x, z]) => [x, z - 3.9]);
+  // Beyond the plaza crossing the two lanes converge slightly. Stop
+  // the narrow island short of the drive opposite the Academy.
+  north.push([83.14, 108.22], [145.86, 108.33]);
+  south.push([83.34, 116.8], [151.27, 116.69]);
   function level(line, x) {
     const i = line.findIndex(([u]) => u > x);
     const [l, a] = line[i - 1], [r, b] = line[i];
@@ -201,13 +206,12 @@ export function plazaApproach(avenues, kerbs, road, mass) {
     const mid = (a + b) / 2, half = (b - a - 7.5) / 2 * scale;
     return [[x, mid - half], [x, mid + half]];
   };
-  for (const [l, r] of [[-68, -15.6], [-8, 2.25], [9.5, 71]]) {
+  for (const [l, r] of [[-68, -15.6], [-8, 2.25], [9.5, 71], [89.8, 142.8]]) {
     medianIsland(l, r, section, avenues.grass, kerbs, mass);
   }
-  for (const [l, r] of [[-77, -68], [-15.6, -8], [2.25, 9.5], [71, 83]]) {
+  for (const [l, r] of [[-77, -68], [-15.6, -8], [2.25, 9.5], [71, 91.8], [140.8, 150.4]]) {
     road.ribbon([[l, 112.5], [r, 112.5]], 3.4, false);
   }
-  const rim = north.map(([x, z]) => [x, z - 3.9]);
   rim[0][0] = -70;
   rim[rim.length - 1][0] = 71;
   curb(rim, kerbs, mass);
