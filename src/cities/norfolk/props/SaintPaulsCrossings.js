@@ -93,32 +93,50 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
       plates.push([...inset(0.44, 0), turn]);
       mass.block(frame(0.093, 0.787, 1.059), { holes: [frame(0.13, 0.75, 1.02).reverse()],
         top: 0.008, tone: FRONTAGE.bronze, roof: FRONTAGE.recess, edges: false });
-      // Carry the two panel joints through the granite sill.
-      mass.block(frame(0, 0.092, 1.06), { top: 0.003, tone: FRONTAGE.recess, roof: FRONTAGE.recess, edges: false });
-      for (const i of [-1, 0, 1]) {
-        const half = i === 0 ? 0.334 : 0.356;
-        const sill = d => frame(d, 0.092 - d, half - d, i * 0.699);
-        mass.loft(sill(0), sill(0.005), 0.003, 0.007, FRONTAGE.lintel, { cap: true });
+      // Five flush gutter stones, with the middle three keyed to the
+      // joints in the warning panels. Leave a strip of bare asphalt
+      // between the bevel and the first painted bar.
+      function header(front, back, tone, wings = false) {
+        const edge = wings ? 1.58 : 1.059;
+        const bed = d => frame(front + d, back - d, edge - d);
+        mass.block(bed(0), { top: 0.003, tone: FRONTAGE.recess, roof: FRONTAGE.recess, edges: false });
+        stoneShade(bed, 0.051, 0.44);
+        const joints = wings ? [-edge, -1.059, -0.3385, 0.3385, 1.059, edge] :
+          [-edge, -0.3385, 0.3385, edge];
+        for (let j = 1; j < joints.length; j++) {
+          const left = joints[j - 1], right = joints[j];
+          const stone = d => frame(front + d, back - d, (right - left) / 2 - d, (left + right) / 2);
+          mass.loft(stone(0.004), stone(0.014), 0.003, 0.007,
+            wings && (j === 1 || j === joints.length - 1) ? FRONTAGE.cornice : tone, { cap: true });
+        }
       }
+      header(-0.208, 0.015, FRONTAGE.roofs[2], true);
+      header(0.022, 0.092, FRONTAGE.lintel);
+      header(0.795, 1.002, FRONTAGE.precast);
 
-      // Splay the two end stones back into the brick borders. Where
-      // the cross street walk meets the sill at Bute, Freemason and
-      // Wood, set them flush with the sill instead of raising a lip.
+      // A mitred heel turns each cheek into the brick border. Drop the
+      // heel towards the walk and keep both pieces flush on shared corners.
       const flush = Math.min(t, length - t) < 2.2;
       for (const s of [-1, 1]) {
         const tail = s === inside ? 0.73 : 1.21;
-        const cheek = d => {
-          const loop = [[0.025 + d, 1.064 + d], [tail * 0.65 - d, 1.064 + d],
-            [tail - d, 1.39 + d], [tail - d, 1.58 - d], [0.13 + d, 1.58 - d],
-            [0.025 + d, 1.475 - d]].map(([along, across]) => inset(along, s * across));
-          return sign === s ? loop.reverse() : loop;
+        const cut = tail * 0.52;
+        const stone = (profile, height, tone) => {
+          const outline = d => {
+            const loop = profile(d).map(([along, across]) => inset(along, s * across));
+            return sign === s ? loop.reverse() : loop;
+          };
+          const bevel = height * 0.54;
+          const arris = outline(bevel);
+          mass.loft(outline(0), arris, 0, height * 0.65, FRONTAGE.cornice);
+          mass.loft(arris, outline(bevel + 0.012), height * 0.65, height, tone, { cap: true });
+          stoneShade(outline, 0.027 + height * 1.8, flush ? 0.32 : 0.62);
         };
-        const shoulder = flush ? 0.004 : 0.031;
-        const arris = cheek(flush ? 0.004 : 0.036);
-        mass.loft(cheek(0), arris, 0, shoulder, FRONTAGE.cornice);
-        mass.loft(arris, cheek(flush ? 0.012 : 0.05), shoulder, flush ? 0.007 : 0.048,
-          FRONTAGE.precast, { cap: true });
-        stoneShade(cheek, flush ? 0.035 : 0.092, flush ? 0.32 : 0.62);
+        stone(d => [[0.025 + d, 1.064 + d], [cut - d, 1.064 + d],
+          [cut - 0.14 - d, 1.58 - d], [0.13 + d, 1.58 - d], [0.025 + d, 1.475 - d]],
+          flush ? 0.007 : 0.043, FRONTAGE.precast);
+        stone(d => [[cut + 0.014 + d, 1.064 + d], [tail * 0.68 - d, 1.064 + d],
+          [tail - d, 1.39 + d], [tail - d, 1.58 - d], [cut - 0.126 + d, 1.58 - d]],
+          flush ? 0.007 : 0.022, FRONTAGE.roofs[2]);
       }
     }
 
@@ -181,10 +199,26 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
     // A shallow concrete rebate outside the ladder, clear of the stop bar.
     const station = wood ? end - 0.42 : start + 0.42, offset = side * 2.38;
     drains.push([...at(station, offset), turn]);
-    const bed = (d, w) => [at(station - d, offset - w), at(station + d, offset - w),
-      at(station + d, offset + w), at(station - d, offset + w)];
-    mass.block(bed(0.293, 0.53), { holes: [bed(0.216, 0.453).reverse()],
-      top: 0.008, tone: FRONTAGE.recess, roof: FRONTAGE.roofs[1], edges: false });
+    const corner = (i, d, w) => at(station + (i === 0 || i === 3 ? -d : d),
+      offset + (i < 2 ? -w : w));
+    const bed = (d, w) => [0, 1, 2, 3].map(i => corner(i, d, w));
+    // Stop the edge stripe short of the inlet. The dark seat shows
+    // through the four mitres, with the shadow below the stonework.
+    roadway.shape(bed(0.412, 0.69));
+    const seat = d => bed(0.324 - d, 0.561 - d);
+    mass.block(seat(0), { holes: [bed(0.216, 0.453).reverse()],
+      top: 0.004, tone: FRONTAGE.recess, roof: FRONTAGE.recess, edges: false });
+    stoneShade(seat, 0.088, 0.6);
+    for (let i = 0; i < 4; i++) {
+      const jamb = d => {
+        const j = (i + 1) % 4;
+        // Pull both ends back along the edge to open the joints.
+        const end = (k, inset) => corner(k, 0.324 - inset - (i % 2 ? 0 : d),
+          0.561 - inset - (i % 2 ? d : 0));
+        return [end(i, d), end(j, d), end(j, 0.1 - d), end(i, 0.1 - d)];
+      };
+      mass.loft(jamb(0.005), jamb(0.017), 0.004, 0.016, FRONTAGE.roofs[2], { cap: true });
+    }
   }
   const south = ramps.get(1324742398);
   joinRamps(ramps.get(1478676483)?.last, south?.first);

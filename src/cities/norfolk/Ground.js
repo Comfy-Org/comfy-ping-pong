@@ -323,7 +323,8 @@ export class Ground {
     }
     const avenues = boulevards(plan, PLAZA);
     brambletonCrossings(avenues, roadway, mass, shadows);
-    const crossings = saintPaulsCrossings(plan.paths, avenues, roadway, mass, shadows);
+    const crossingBed = new Flat();
+    const crossings = saintPaulsCrossings(plan.paths, avenues, crossingBed, mass, shadows);
     brambletonGround(plan, avenues.grass, avenues.walks);
     charlottePaving(avenues, plan.roads, kerbs, roadway, mass, shadows);
     const tracks = plazaApproach(avenues, kerbs, roadway, mass);
@@ -371,6 +372,8 @@ export class Ground {
       ...saintPauls.runs, ...crossings.aprons], saintPauls.margins, brambleton.plates);
     this._lay(slabs, surface.avenuePaving(), 'Brambleton and Saint Pauls paving');
     this.group.add(buildSidewalkDetails(brambleton, crossings, shadows, saintPauls.runs));
+    // Trim skew sidewalk ends and lane paint back to the lowered sills.
+    this._lay(crossingBed, surface.asphalt(), 'Saint Pauls crossing beds');
     this._lay(avenues.bars, surface.paint(), 'crossings');
     this._lay(garageRamp(), surface.asphalt(), 'Scope garage ramp').geometry.computeVertexNormals();
     this._lay(garageLines(), surface.yellow(), 'Scope garage divider');

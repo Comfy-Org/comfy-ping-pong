@@ -458,7 +458,7 @@ export function buildSidewalkDetails({ runs, wells, narrow, plates }, crossings,
   const group = new THREE.Group();
   group.name = 'Brambleton and Saint Pauls sidewalks';
   group.position.y = STREET;
-  const stones = [], valves = [], covers = [], drains = [...crossings.drains];
+  const stones = [], valves = [], covers = [], drains = [];
   // Centre each lid in a single pour beside the border. Carry the
   // spacing through bends and skip the transverse brick courses.
   let next = 5, wide = true;
@@ -512,6 +512,8 @@ export function buildSidewalkDetails({ runs, wells, narrow, plates }, crossings,
     }
   }
   for (const [x, z, turn] of drains) shadows.pad(x, STREET, z, 0.91, 0.43, turn, 0.15, 0.75);
+  // The crossing inlets already have contact shade around their stone seats.
+  drains.push(...crossings.drains);
   for (const [x, z, turn] of plates) {
     shadows.patch(x, STREET, z, turn, [[sill(1.34, 0.45, 0.12), 0], [sill(1.38, 0.49, 0.13), 0.38],
       [sill(1.42, 0.53, 0.15), 0.13], [sill(1.51, 0.62, 0.2), 0]], 0.001);
