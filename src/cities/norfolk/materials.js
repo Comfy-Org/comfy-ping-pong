@@ -685,19 +685,20 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         float grazing = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         float sky = smoothstep(-0.08, 0.29, ray.y);
         float gallery = smoothstep(3.4, 4.0, origin.y);
-        float mirror = mix(0.29, 0.75, sky) + 0.36 * grazing;
-        // The bronze plate reads warm at plaza level and picks up the
-        // cooler reflected sky above the oblique concrete blades.
-        vec3 bronze = mix(vec3(0.84, 0.71, 0.59), vec3(0.39, 0.79, 0.98), sky);
+        // Direct views through the bronze plate reveal the sloping
+        // bowl. Save the brighter sky and strong fork silhouettes for
+        // oblique views down the arcade.
+        float mirror = mix(0.25, 0.48, sky) + 0.46 * grazing;
+        vec3 bronze = mix(vec3(0.92, 0.70, 0.51), vec3(0.74, 0.79, 0.84), sky);
         outgoingLight *= bronze * mirror;
-        diffuseColor.a = mix(0.56, 0.87, gallery) + 0.13 * grazing;
-        vec3 underside = vec3(0.009, 0.017, 0.023) * (0.76 - 0.45 * h);
-        underside *= 1.0 + 2.5 * smoothstep(-0.24, 0.0, edge);
-        outgoingLight = mix(outgoingLight, underside, 0.94 * mask);
+        diffuseColor.a = mix(0.53, 0.68, gallery) + 0.23 * grazing;
+        vec3 underside = vec3(0.026, 0.022, 0.018) * (0.88 - 0.45 * h);
+        underside *= 1.0 + 1.35 * smoothstep(-0.24, 0.0, edge);
+        outgoingLight = mix(outgoingLight, underside, (0.58 + 0.33 * grazing) * mask);
         // The projecting soffit blocks the sky in the heads of the panes.
         float ceiling = (cone.y - origin.y) / max(ray.y, 0.001);
         float eave = length(origin.xz + ray.xz * ceiling);
-        outgoingLight *= 0.32 + 0.68 * smoothstep(cone.z + 1.62, cone.z + 2.52, eave);
+        outgoingLight *= 0.32 + 0.68 * smoothstep(cone.z + 2.03, cone.z + 2.72, eave);
       #endif
     `);
   };

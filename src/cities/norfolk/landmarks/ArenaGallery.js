@@ -54,25 +54,30 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
   // An annular edge beam spans the stairwells. The concrete floor
   // returns to the glazing only between the stair flights.
   course(decks, 4.58, GALLERY - 0.52, 0.52);
-  const section = [[1.67, 0], [1.67, -0.5], [-0.04, -0.5], [-0.04, 0], [1.67, 0]];
-  const beam = section.map(([depth, dy]) => new THREE.Vector2(radius - depth, GALLERY + dy));
-  reveals.add(new THREE.LatheGeometry(beam, bays * PANES), cx, 0, cz);
-  // Run a narrow transom across the tall lights below the ring beam.
-  const transom = GALLERY + 0.59 * (height - GALLERY);
+  // The drum is glazed in pairs. Return the deep jambs to the
+  // bearing above, with the bronze cover centred over each door post.
+  const recess = 0.48;
+  const transom = GALLERY + 0.64 * (height - GALLERY);
   const profile = (parts, section) => {
     const outline = section.map(([depth, y]) => new THREE.Vector2(radius - depth, y));
     parts.add(new THREE.LatheGeometry(outline, bays * PANES), cx, 0, cz);
   };
-  profile(fins, [[0.32, height - 0.28], [-0.22, height - 0.42],
-    [-0.35, height - 0.27], [-0.35, height], [0.32, height]]);
-  profile(fins, [[0.31, transom - 0.05], [0, transom - 0.05],
-    [0, transom + 0.05], [0.31, transom + 0.05]]);
-  // A folded metal fascia wraps the slab. Return the soffit all the
-  // way to the stepped-back glass and keep a shadow below the sill.
-  profile(fins, [[1.08, GALLERY - 0.6], [-0.16, GALLERY - 0.6],
-    [-0.25, GALLERY - 0.52], [-0.25, GALLERY - 0.04], [0.3, GALLERY + 0.04]]);
-  course(reveals, -0.26, GALLERY - 0.49, 0.39, true);
-  course(metal, -0.28, GALLERY - 0.09, 0.034, true);
+  // Flared head beam and shadow gap under the concrete collector.
+  profile(fins, [[1.04, height - 0.46], [0.34, height - 0.46],
+    [-0.19, height - 0.23], [-0.19, height], [1.04, height]]);
+  profile(frames, [[0.58, transom - 0.05], [0.28, transom - 0.05],
+    [0.28, transom + 0.05], [0.58, transom + 0.05]]);
+
+  // Fold the gallery edge back to the pane on both storeys. The
+  // recessed spandrel runs between separate projecting cover plates.
+  profile(reveals, [[1.67, GALLERY], [1.67, GALLERY - 0.52],
+    [0.07, GALLERY - 0.52], [0.07, GALLERY], [1.67, GALLERY]]);
+  profile(fins, [[1.15, GALLERY - 0.62], [-0.16, GALLERY - 0.62],
+    [-0.28, GALLERY - 0.54], [-0.28, GALLERY - 0.47],
+    [-0.06, GALLERY - 0.47], [-0.06, GALLERY - 0.08],
+    [-0.27, GALLERY - 0.08], [-0.27, GALLERY], [0.62, GALLERY + 0.09]]);
+  course(frames, -0.075, GALLERY - 0.44, 0.33, true);
+  course(metal, -0.28, GALLERY - 0.056, 0.034, true);
   // Handrail, floor trim and indirect lighting behind the glazing.
   course(metal, 1.18, GALLERY + 1.07, 0.08, true);
   course(frames, 1.18, GALLERY + 0.18, 0.08, true);
@@ -94,17 +99,32 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
     for (let j = 0; j < PANES; j++) {
       const a = start + j * arc;
       const tint = 0.95 + 0.12 * Math.cos(13 * i + 5 * j);
-      pane(a, 0.14, 0.14, GALLERY, transom, tint * 0.74);
-      pane(a, 0.18, 0.18, transom, height - 0.26, tint * 0.59);
-      // Put the deep webs behind the glass line. Only a narrow cap
-      // stands proud, leaving the fork reflections legible in profile.
       const primary = j % 2 === 0;
-      box(fins, a, 0.18, GALLERY, primary ? 0.104 : 0.073, height - GALLERY, primary ? 0.44 : 0.26);
+      // Two flat lights meet at a narrow intermediate bar. Use the
+      // same endpoints on either side of the joint around the curve.
+      const left = primary ? recess : recess - 0.12;
+      const right = primary ? recess - 0.12 : recess;
+      pane(a, left, right, GALLERY, transom, tint);
+      pane(a, left, right, transom, height - 0.4, tint * 0.78);
+      if (primary) {
+        const [x, , z] = at(a, 0, 0);
+        const yaw = Math.PI / 2 - a;
+        fins.pier(x, z, yaw, [
+          [GALLERY - 0.62, 0.2, 0.96, 0, -0.11],
+          [GALLERY, 0.2, 0.96, 0, -0.11],
+          [height - 0.52, 0.16, 0.96, 0, -0.11],
+          [height, 0.16, 0.68, 0, -0.25],
+        ]);
+        box(frames, a, -0.39, GALLERY - 0.62, 0.113, height - GALLERY + 0.1, 0.06);
+      } else {
+        box(fins, a, left, GALLERY, 0.074, height - GALLERY - 0.4, 0.28);
+      }
       box(frames, a, 1.18, GALLERY, 0.075, 1.07, 0.075);
       if (!entry) {
         pane(a, jamb(j), jamb(j + 1), 0.2, GALLERY - 0.59, tint * 0.68, true);
-        box(fins, a, jamb(j), 0, 0.102, GALLERY - 0.58, 0.28);
-        box(fins, a, -0.27, GALLERY - 0.63, primary ? 0.16 : 0.072, 0.68, 0.1);
+        const depth = primary ? 0.43 : 0.21;
+        box(fins, a, jamb(j), 0, primary ? 0.16 : 0.078, GALLERY - 0.6, depth);
+        if (primary) box(frames, a, jamb(j) - depth / 2, 0.04, 0.098, GALLERY - 0.66, 0.046);
       }
     }
 
@@ -117,8 +137,15 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
     ]);
     for (const side of [-1, 1]) {
       const a = axis + side * step / 4;
-      box(decks, a, 4.8, height - 0.95, 0.36, 0.95, 9.5);
-      box(light, a, 3.62, height - 1, 0.12, 0.065, 4.2);
+      // The ribs bear on the inside of the head beam, behind the
+      // recessed glass, and deepen where they meet the bowl.
+      const [x, , z] = at(a, 5.06, 0);
+      decks.pier(x, z, Math.PI / 2 - a, [
+        [height - 1.42, 0.43, 3.21, 0, -0.85],
+        [height - 0.82, 0.43, 6.58, 0, 1.1],
+        [height, 0.74, 6.58, 0, 1.1],
+      ]);
+      box(light, a, 3.27, height - 1.17, 0.12, 0.065, 3.3);
       box(reveals, a, 9.18, GALLERY, 3.16, 3.14, 0.45);
       box(metal, a, 8.9, GALLERY + 3.14, 3.3, 0.14, 0.6);
       // The inner vestibule sits behind the doors. Dark bronze portals

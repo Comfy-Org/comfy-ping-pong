@@ -106,10 +106,10 @@ export function buildScopeArena(footprint, shadows) {
   // Back the panel joints with a continuous shadow. Leave the
   // outer face clear of the metal coping down to the lower drip.
   sweep(trim, [[R + 0.15, SOFFIT + 0.04], [R + 1.83, SOFFIT + 0.04],
-    [R + 2.12, SOFFIT + 0.28], [R + 2.65, RIM_Y]]);
-  sweep(edges, [[R + 2.81, RIM_Y], [R + 2.97, RIM_Y + 0.035],
-    [R + 2.97, RIM_Y + 0.125], [R + 2.62, RIM_Y + 0.125], [R + 2.58, RIM_Y]]);
-  sweep(trim, [[R + 2.66, RIM_Y + 0.035], [R + 2.39, RIM_Y - 0.29],
+    [R + 2.32, SOFFIT + 0.32], [R + 3.14, RIM_Y]]);
+  sweep(edges, [[R + 3.37, RIM_Y], [R + 3.58, RIM_Y + 0.035],
+    [R + 3.58, RIM_Y + 0.125], [R + 3.15, RIM_Y + 0.125], [R + 3.12, RIM_Y]]);
+  sweep(trim, [[R + 3.18, RIM_Y + 0.035], [R + 2.39, RIM_Y - 0.29],
     [R + 2.13, RIM_Y - 0.31], [seatR + 0.64, RIM_Y - 0.27]]);
   const width = 2 * R * Math.sin(step / 2);
 
@@ -151,8 +151,8 @@ export function buildScopeArena(footprint, shadows) {
       const yaw = Math.PI / 2 - seat;
       solid.add(panel.clone(), cx, 0, cz, yaw);
       // A tilted round floodlight above each bearing.
-      trim.box(0.12, 0.28, 0.13, ...around(R + 2.79, seat, RIM_Y + 0.13), yaw);
-      trim.add(lamp.clone(), ...around(R + 2.76, seat, RIM_Y + 0.45), yaw);
+      trim.box(0.12, 0.28, 0.13, ...around(R + 3.33, seat, RIM_Y + 0.13), yaw);
+      trim.add(lamp.clone(), ...around(R + 3.29, seat, RIM_Y + 0.45), yaw);
     }
     const rx = 1.48 * Math.abs(Math.cos(turn)) + 2.62 * Math.abs(Math.sin(turn));
     const rz = 1.48 * Math.abs(Math.sin(turn)) + 2.62 * Math.abs(Math.cos(turn));

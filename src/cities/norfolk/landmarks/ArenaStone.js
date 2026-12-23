@@ -85,7 +85,7 @@ export function buttress(radius, seat, soffit, step) {
   // The gallery also uses these end sections for the reflections of
   // the nearest fork. Measure the blade centres in the pad's frame.
   const bearing = { bottom: neck[0], top: soffit + 0.06, inner: seat, outer: radius + neck[4],
-    root: neck[1] / 4, tip: seat * Math.sin(step / 4), halfWidth: 1.39, waist: 0.12, step };
+    root: neck[1] / 4, tip: seat * Math.sin(step / 4), halfWidth: 1.55, waist: 0.32, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
   }
@@ -98,10 +98,10 @@ export function rimPanel(radius, soffit, rim, span) {
   const h = rim - soffit;
   // A recessed joint separates the landing for the fork from the
   // tall outward-canted fascia. Close the section behind the gutter.
-  const outline = [[0.24, 0], [1.79, 0], [1.93, 0.08], [2.12, 0.29],
-    [2.12, 0.35], [2.02, 0.39], [2.03, 0.46], [2.38, 0.46],
-    [2.45, 0.51], [2.91, h], [2.91, h + 0.06], [2.68, h + 0.06],
-    [2.33, h - 0.38], [1.64, 0.68], [0.24, 0.68]];
+  const outline = [[0.24, 0], [1.84, 0], [2.18, 0.12], [2.49, 0.32],
+    [2.49, 0.37], [2.39, 0.41], [2.39, 0.51], [2.85, 0.51],
+    [2.95, 0.56], [3.52, h], [3.52, h + 0.06], [3.21, h + 0.06],
+    [2.51, h - 0.38], [1.64, 0.68], [0.24, 0.68]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (radius + 2.1) * span - 0.051;
   const g = new THREE.ExtrudeGeometry(face, { depth: length, steps: 6, bevelEnabled: false });
@@ -115,7 +115,7 @@ export function rimPanel(radius, soffit, rim, span) {
     // Unroll the underside as well as the sloping face.
     uv.setXY(i, u / 4, (y + r - radius) / 8);
     const value = (Math.abs(u) > length / 2 - 0.01 ? 0.91 : 1) *
-      (y < 0.35 ? 0.63 : y < 0.5 ? 0.34 : y < h ? 0.74 : 0.98);
+      (y < 0.37 ? 0.67 : y < 0.51 ? 0.32 : y < h ? 0.93 : 1);
     tone.push(value, value, value);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3));
