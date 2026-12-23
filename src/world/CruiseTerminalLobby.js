@@ -22,7 +22,7 @@ export function allowRegistration(extend,point,obstacle){
   allow([[2.2,start+.19],[3.97,start+.19],[3.97,end-.19],[2.2,end-.19]]);
 }
 
-export function buildRegistration(batch,ground,frame,point,solid,deck){
+export function buildRegistration(batch,ground,frame,point,solid,deck,sidingMetal){
   const floor=solid('#ffffff'),joint=solid('#858985'),core=solid('#bac0bc'),sill=solid('#64716e'),dark=solid('#39413e');
   const size=96,pixels=new Uint8Array(size*size*4);
   let seed=2717;
@@ -44,12 +44,23 @@ export function buildRegistration(batch,ground,frame,point,solid,deck){
   // exposes the treads to the west glass at the south end of the terminal.
   // The core ends at the passenger wall. Leave the outer bay clear
   // behind the glass return, including the view along the stairs.
-  frame.box(core,6.9,12.96,deck+.06,11.54,-29.22,-29.04);
-  frame.box(core,12.95,13.13,deck+.06,6.22,-29.05,-23.30);
-  frame.box(core,9.0,12.95,deck+.06,6.22,-23.30,-23.12);
-  frame.box(core,14.98,15.14,deck+.06,11.55,-23.2,-.25);
-  frame.box(core,9.0,14.98,deck+.05,1.95,-5.91,-5.73);
+  // The fluted service wall and projecting gallery are visible through
+  // both glazed faces. Keep the lower passage and stair reveal open.
+  // The gallery height follows the existing landing. Depths are estimates.
+  const liner=sidingMetal.clone();
+  liner.color.set('#afbfba');
+  const head=6.22;
+  frame.box(liner,6.9,12.96,deck+.06,11.54,-29.22,-29.04);
+  frame.box(liner,12.95,13.13,deck+.06,head,-29.05,-23.30);
+  frame.box(liner,9.0,12.95,deck+.06,head,-23.30,-23.12);
+  frame.box(liner,14.98,15.14,deck+.06,11.55,-23.2,-.25);
+  frame.box(liner,9.0,14.98,deck+.05,1.95,-5.91,-5.73);
   frame.box(sill,9.0,9.13,deck+.05,1.95,-23.29,-5.92);
+  frame.box(liner,7.04,7.22,head,11.51,-29.04,-20.71);
+  frame.box(liner,7.22,14.98,head,11.51,-20.85,-20.71);
+  frame.box(dark,6.82,7.04,head-.31,head,-29.04,-20.71);
+  frame.box(core,6.79,7.24,head-.12,head+.06,-29.04,-20.71);
+  for(const d of [20.8,24.9,29])frame.box(sill,7,7.05,head+.06,11.51,-d-.03,-d+.03);
   for(let y=2.65;y<11.55;y+=1.58){
     frame.box(sill,14.968,14.98,y,y+.018,-23.18,-.27);
     frame.panel(sill,6.9,12.95,y,y+.018,-29.035);

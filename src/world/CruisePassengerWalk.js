@@ -86,7 +86,7 @@ export function passengerMetal(solid,base,top){
 
 // Project the canopy edge, slot and column line onto the siding and walk.
 // The sun angle is estimated from the Public Works view across the steps.
-// Leave the plaza approach on its own lighting south of the glass return.
+// Match the shorter arcade's column line south of the glass return.
 function canopyShade(mat,frame,canopy){
   mat.onBeforeCompile=shader=>{
     const {outer,start,end}=passengerSlot;
@@ -101,7 +101,7 @@ function canopyShade(mat,frame,canopy){
       `);
     shader.fragmentShader='uniform vec2 pickupWall; uniform vec4 pickupSlot; varying vec3 pickup;\n'+shader.fragmentShader.replace(
       '#include <opaque_fragment>',`
-        float approach=smoothstep(23.,30.,pickup.y);
+        float approach=smoothstep(27.3,28.8,pickup.y);
         float openEnd=smoothstep(pickupSlot.w-5.,pickupSlot.w,pickup.y);
         float under=smoothstep(-1.6,5.7,pickup.x)*(1.-openEnd)*smoothstep(-1.5,3.,pickup.y);
         float run=max(0.,pickupWall.y-pickup.z)/.84;
@@ -114,7 +114,14 @@ function canopyShade(mat,frame,canopy){
         float along=pickup.y-.31*(pickup.x-.15);
         float post=1.-smoothstep(.14,.23,abs(mod(along-28.8+3.,6.)-3.));
         post*=step(28.5,along)*step(along,113.1)*smoothstep(.12,.3,pickup.x)*(1.-slot);
+        // The arcade columns have a wider pitch and a short end bay.
+        // Carry their shade from the outer walk to the glazing line.
+        float arcade=abs(mod(along-.7+3.6,7.2)-3.6);
+        arcade=min(arcade,abs(along-27.3));
+        float columnShade=(1.-smoothstep(.16,.25,arcade))*smoothstep(.09,.35,pickup.x);
         vec3 ambient=mix(vec3(1.),vec3(.42,.49,.61),under);
+        ambient*=mix(vec3(1.),vec3(.36,.44,.54),columnShade);
+        ambient*=.68+.32*smoothstep(0.,.6,abs(3.05-pickup.x));
         // Skylight falls off into the deep return by the registration doors.
         float sky=smoothstep(4.6,11.6,pickup.z);
         float corner=1.-smoothstep(29.2,35.,pickup.y);
@@ -183,6 +190,19 @@ function pickupRibbon(probe,solid,frame,canopy){
 export function pickupAsphalt(road){
   const asphalt=road.clone();
   asphalt.color.set('#b4c3d9');
+  // Retain the apron aggregate at close range. Broader patches of wear
+  // remain visible across the pickup lanes when the grain mipmaps out.
+  asphalt.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 driveXZ;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\ndriveXZ=position.xz;');
+    shader.fragmentShader='varying vec2 driveXZ;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        vec2 p=driveXZ*.008;
+        float wear=texture2D(map,p).r+texture2D(map,p*2.7).r;
+        outgoingLight*=.76+.48*wear;
+        #include <opaque_fragment>
+      `);
+  };
   return asphalt;
 }
 
@@ -254,7 +274,8 @@ function pickupTurn(frame,local,point,deck,road,slabs,paint,trim,joint){
   // the ends of the stop approach. Width stays constant as lanes widen.
   for(const [entry,exit,stop] of [[28.77,-5.38,42.55],[31.4,-10.645,42.70]]){
     const mark=(i,side)=>{
-      const t=i/count;
+      // Ease the lateral shift to zero slope at both straight sections.
+      const t=THREE.MathUtils.smoothstep(i,0,count);
       const ratio=THREE.MathUtils.lerp((entry-25.82)/8.2,(curb-exit)/12.45,t);
       const a=outer[i],b=inner[i],width=Math.hypot(b[0]-a[0],b[1]-a[1]);
       // The garden stripe is centred on entry. The crossing stripe

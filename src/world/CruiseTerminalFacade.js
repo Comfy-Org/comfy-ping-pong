@@ -80,8 +80,37 @@ function shadeCurtainWall(glass,frame){
           outgoingLight+=vec3(.014,.034,.046)*sky;
           diffuseColor.a*=mix(1.,.79,shade)*(1.+.32*grazing*grazing);
           outgoingLight*=1.-.72*plazaFace*shade;
-          // Keep the quay windows visible through the shaded hall.
-          diffuseColor.a=mix(diffuseColor.a,stair ? .89 : .58,plazaFace*shade);
+          // In the lawn view the quay shines through the east end.
+          // The deep reveal darkens the other end above the entry.
+          float quay=smoothstep(26.,36.,x);
+          diffuseColor.a=mix(diffuseColor.a,stair ? .84 : mix(.76,.49,quay),plazaFace*shade);
+          // The reflected sky sits between the opaque lower course
+          // and the eave. Keep the steel visible behind the upper panes.
+          float skyLight=smoothstep(.015,.14,eyeRay.y)*(1.-smoothstep(head-2.7,head,h));
+          float course=stair ? 1. : smoothstep(8.20,8.32,h);
+          outgoingLight+=vec3(.024,.079,.13)*skyLight*plazaFace*course;
+          if(stair && d>.5){
+            // The plaza panorama is outside the colonnade. Trace the
+            // reflection back to the underside of the two canopy runs.
+            vec3 bounce=reflect(eyeRay,surfaceNormal);
+            vec2 slope=vec2(dot(bounce.xz,terminalAxis.zw),
+                            dot(bounce.xz,vec2(terminalAxis.w,-terminalAxis.z)));
+            vec2 hit=vec2(x,d)+slope*(11.56-h)/max(.001,bounce.y);
+            float cover=smoothstep(-1.25,-1.08,hit.x)*step(.001,bounce.y)
+                       *step(-1.87,hit.y)*step(hit.y,117.55);
+            float beam=hit.y<28.3 ? abs(mod(hit.y+1.62+1.24,2.48)-1.24)
+                                  : abs(mod(hit.y-28.8+3.,6.)-3.);
+            float strip=1.-smoothstep(.06,.14,beam);
+            vec3 soffitColor=mix(vec3(.014,.032,.039),vec3(.066,.111,.119),strip);
+            float reveal=smoothstep(3.2,6.9,x);
+            outgoingLight=mix(outgoingLight,soffitColor,cover*.79);
+            // Blue sky just below the reflected eave and deeper green
+            // at the sheltered return, as in the Public Works view.
+            float skyBand=smoothstep(.0,.18,bounce.y)*(1.-cover);
+            outgoingLight+=vec3(.033,.11,.15)*skyBand;
+            outgoingLight*=mix(vec3(.88,1.09,1.),vec3(.42,.73,.57),reveal);
+            diffuseColor.a=mix(diffuseColor.a,.72,cover*.85);
+          }
         }
         #include <opaque_fragment>
       `);
@@ -131,9 +160,9 @@ function registrationCorner(local,frame,deck,materials,metal,shade) {
   const corner=29.22;
   const sill=deck+.05,head=11.53,doorTop=sill+(head-sill)/4;
   const panel=(w,pitch)=>glassWall(w,materials,{sill,head,pitch,rows:8});
-  function portal(w,count){
+  function portal(w,count,lights=count){
     const L=w.length;
-    glassWall(w,materials,{sill:doorTop,head,pitch:L/count+.01,rows:6});
+    glassWall(w,materials,{sill:doorTop,head,pitch:L/lights+.01,rows:6});
     w.box(shade,-.07,L+.07,doorTop-.1,doorTop+.12,-.14,.15);
     w.box(metal,-.08,L+.08,doorTop+.04,doorTop+.12,-.15,.16);
     for(const u of [0,L])w.box(shade,u-.067,u+.067,sill,doorTop,-.12,.13);
@@ -150,9 +179,21 @@ function registrationCorner(local,frame,deck,materials,metal,shade) {
   portal(front(23.65,27.35),4);
   panel(front(27.35,corner),1.03);
   const back=(a,b)=>local(b,corner,a,corner);
-  panel(back(glassLine,4.02),1);
-  portal(back(4.02,5.94),2);
-  panel(back(5.94,6.9),1);
+  // Three full-height bays in the pickup view. The two leaves
+  // share one broad light above the header. Carry the glass fins
+  // down the two inner joints without dividing the centre pane.
+  const left=4.13,right=5.77;
+  panel(back(glassLine,left),1.2);
+  portal(back(left,right),2,1);
+  panel(back(right,6.9),1.2);
+  for(const x of [left,right]){
+    frame.box(materials.blade,x-.028,x+.028,doorTop+.12,head,-corner+.12,-corner+.61);
+    frame.box(materials.edge,x-.037,x+.037,doorTop+.12,head,-corner+.58,-corner+.63);
+    for(let i=1;i<8;i++){
+      const y=sill+(head-sill)*i/8;
+      if(i!==2)frame.box(clamp,x-.055,x+.055,y-.053,y+.053,-corner-.068,-corner-.025);
+    }
+  }
   frame.box(shade,glassLine,6.9,head,11.8,-corner-.03,-corner+.12);
   frame.box(shade,glassLine,6.9,deck,sill,-29.26,-29.04);
   frame.box(metal,glassLine,6.9,sill-.045,sill,-29.28,-corner);
@@ -172,8 +213,8 @@ function roofEdge(batch, frame, bounds, {metal,dark,trim,membrane,web}, opening)
   const section = folded ? [
     // The Port view shows two bright folded flanges separated by a
     // deep blue-grey web. Recess it behind both lips on every face.
-    [0,.17],[-.12,.17,dark],[-.12,0,metal],[-.035,0,trim],[-.035,.046,metal],
-    [.31,.046,web],[.31,.14,dark],[.41,.14,dark],[.41,0,metal],
+    [0,.17],[-.12,.17,dark],[-.12,0,metal],[-.035,0,trim],[-.035,.082,metal],
+    [.31,.082,web],[.31,.14,dark],[.41,.14,dark],[.41,0,metal],
     [.49,0,trim],[.49,.26,metal],[.24,.26,metal],
   ] : [[0,0],[.24,0,metal]];
   const ring = section.map(([h,inset])=>corners.map((_,i)=>point(i,h,inset)));
@@ -358,7 +399,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
       '#include <opaque_fragment>',`
         float sky=smoothstep(18.95,19.25,pane.x-(13.86-pane.y)*.78);
         float edge=smoothstep(6.42,6.69,pane.y)*(1.-smoothstep(jointHeight-.24,jointHeight,pane.y));
-        outgoingLight*=mix(vec3(.19,.29,.36),vec3(1.),sky)*(.62+.38*edge);
+        outgoingLight*=mix(vec3(.34,.46,.53),vec3(1.),sky)*(.62+.38*edge);
         #include <opaque_fragment>
       `);
   };
@@ -406,11 +447,11 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   buildTerminalQuay(batch,frame,local,solid,{metal,shade,dark,trim,sidingMetal,plaza,concrete,membrane},quayWindows);
   const tactile=buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,plaza,deck,westDepth,apronAsphalt,arcade.map(xy));
   const registrationGlass=plaza.apply(new THREE.MeshStandardMaterial({color:'#235754',roughness:.19,
-    transparent:true,opacity:.57,side:THREE.DoubleSide,depthWrite:false}),
-    {strength:.52,blur:.31,normalWeight:.14,backOpacity:.42});
+    transparent:true,opacity:.51,side:THREE.DoubleSide,depthWrite:false}),
+    {strength:.68,blur:.25,normalWeight:.35,backOpacity:.36});
   registrationGlass.forceSinglePass=true;
   shadeCurtainWall(registrationGlass,frame);
-  const westMaterials={...materials,glass:registrationGlass,blade:solid('#659e94'),edge:trim};
+  const westMaterials={...materials,glass:registrationGlass,blade:solid('#407569'),edge:solid('#a9c5b9')};
   registrationCorner(local,frame,deck,westMaterials,metal,shade);
   buildParkingWalk(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,apronAsphalt,tactile);
   buildWaitingCourt(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,parent,instanceFixture,banner,deck,tactile);
@@ -421,7 +462,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   const lintel=local(glassLine,end,glassLine,start);
   glassWall(lintel,westMaterials,{sill:3.58,head:11.53,pitch:1.78,rows:6});
   lintel.box(shade,0,lintel.length,3.46,3.58,-.19,.11);
-  buildRegistration(batch,ground,frame,(x,d)=>xy(site(x,d)),solid,deck);
+  buildRegistration(batch,ground,frame,(x,d)=>xy(site(x,d)),solid,deck,sidingMetal);
   // Deep steel webs run parallel to the arcade beams above the stair.
   for(let d=2.1;d<29;d+=4.9){
     frame.box(shade,3.65,14.97,11.08,11.50,-d-.08,-d+.08);
@@ -500,7 +541,11 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   // bay. The higher passenger hall runs beyond the drop-off to the quay.
   const coping=solid('#dce6ec',.44);
   coping.emissive.set('#73808b');
-  const cap={metal,dark,trim:coping,membrane,web:solid('#667880',.47)};
+  // The west cap reads as one pale metal band over a deep reveal
+  // in the Public Works view across the pickup drive.
+  const web=solid('#90a1ac',.47);
+  web.emissive.set('#394750');
+  const cap={metal,dark,trim:coping,membrane,web};
   roofEdge(batch,frame,[-1.25,roofStep,-117.8,2.05,11.78,.14,true],cap,
     [passengerSlot.outer,passengerSlot.inner,-passengerSlot.end,-passengerSlot.start]);
   roofEdge(batch,frame,[roofStep,19.1,-117.8,-2.9,11.9,.24],cap);

@@ -58,18 +58,39 @@ export function buildWaitingCourt(batch,ground,frame,local,point,solid,parent,in
   }
   // The marked aisle is flush with the shallow transitions at either curb.
   for(let x=-13.25;x<-2.40;x+=1.49)box(white,x,x+.62,43.08,46.24,deck+.010,deck+.016);
-  // The red return flares away from the crossing to meet a straight
-  // concrete gutter. Share the corner between the two runs and leave
-  // the ramp flush with the road. Pan width is estimated from Street View.
-  const flare=ramp.at(-1);
-  const gutter=[flare,upper[4],upper[5],[-14.88,upper[5][1]],[-14.88,50.28],[-13.04,46.97]];
-  batch.floor(edge,ringWorld(gutter),deck+.012);
-  // The pickup turn sweeps its own curb and gutter to the near flare.
-  for(const i of [3,4,5]){
-    const a=i===3?ramp.at(-1):upper[i],b=upper[i+1],w=local(...a,...b);
-    w.box(underside,0,w.length,deck-.10,topY-.017,-.10,.10);
-    w.box(i===3?red:edge,0,w.length,topY-.017,topY+.008,-.086,.086);
+  // Carry the red return and sloped pan through one mitred corner.
+  // Match the high lip and low channel at the end of the ramp flare.
+  // Widths are estimated from the Street View crossing.
+  const channel=slab.clone();
+  channel.color.set('#858e96');
+  const row=([x,d],dx,dd,t=1)=>{
+    const lip=topY+.004*t;
+    const pt=(offset,h)=>frame.point(x+offset*dx,h,-d-offset*dd);
+    const pan=(offset,h)=>pt(offset,deck+.004+t*h);
+    return [pt(-.09,lip),pt(.084,lip),pt(.12,lip-.025*t),
+      pan(.12,.007),pan(.49,.016),pan(.52,.006),pan(.52,0)];
+  };
+  const [x,d]=ramp.at(-1),[u,v]=upper[4],length=Math.hypot(u-x,v-d);
+  const nx=(v-d)/length,nd=(x-u)/length;
+  const start=row([x,d],0,0,0);
+  // Each triangular flare rises from the road to the sidewalk.
+  // Close the exposed edge between those levels without covering the ramp.
+  for(const [a,b] of [[0,1],[3,2]]){
+    const [sx,sd]=ramp[a],rd=ramp[b][1];
+    const top=frame.point(sx,topY,-sd),low=frame.point(sx,deck+.004,-sd);
+    const toe=frame.point(sx,deck+.004,-rd);
+    batch.triangle(underside,top,a===0?low:toe,a===0?toe:low);
   }
+  const shoulder=row([x+.15*(u-x),d+.15*(v-d)],nx,nd);
+  const corner=row(upper[4],1,nd/(1+nx));
+  const end=row(upper[5],1,0);
+  for(const [a,b,cap] of [[start,shoulder,red],[shoulder,corner,red],[corner,end,edge]]){
+    [cap,cap,underside,channel,seam,seam].forEach((m,i)=>
+      batch.quad(m,b[i],a[i],a[i+1],b[i+1]));
+  }
+  const back=local(...upper[5],...upper[6]);
+  back.box(underside,0,back.length,deck-.10,topY-.017,-.10,.10);
+  back.box(edge,0,back.length,topY-.017,topY+.008,-.086,.086);
   for(const [a,b] of [[39,stairs[0]-1.48],[stairs[0]+1.48,stairs[1]-1.48],
     [stairs[1]+1.48,stairs[2]-1.48],[stairs[2]+1.48,106.4]]){
     box(edge,-22.5,-19.43,a,b,lowerY-.08,topY);
