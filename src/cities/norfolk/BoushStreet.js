@@ -78,6 +78,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass) {
   }
   studioStreet(avenues, kerbs, asphalt, mass);
   yorkBend(roads, { brick, grass, kerbs, asphalt, mass });
+  buteFrontage(avenues, kerbs, asphalt, mass);
   exchangeGround(roads, { brick, grass, walks, kerbs, asphalt, mass });
   yorkCourt(roads, avenues, kerbs, asphalt, mass);
   wainwrightCourt(roads, avenues, kerbs, asphalt, mass);
@@ -263,6 +264,39 @@ function mewsApproach(roads, { brick, grass, walks }, kerbs, asphalt, mass) {
   walks.ribbon([[-292.4, 295.3], [-286, 295.3]], 3.3, false);
 }
 
+// The two narrow branches of Bute and Charlotte share a wider throat
+// at Boush. Carry a single gutter past the change of road width, with
+// a rounded return on the green between the branches.
+function buteFrontage({ brick, grass, walks }, kerbs, asphalt, mass) {
+  const shops = [[-293.4, 109.63], [-289.49, 108.32], [-285.16, 107.38],
+    [-280.46, 106.66], [-275.01, 106.08], [-270.49, 105.76],
+    ...curve([-265.88, 105.73], [-260.84, 105.68], [-255.34, 106.51]),
+    ...curve([-241.25, 109.32], [-238.63, 109.79], [-235.89, 109.81]), [-226, 109.85]];
+  const opposite = [[-295.67, 102.11], [-291.58, 100.73], [-286.67, 99.62],
+    [-281.48, 98.83], [-275.72, 98.21], [-270.73, 97.88],
+    ...curve([-266.23, 97.84], [-262.48, 97.81], [-259.2, 94.43]), [-257.49, 92.7]];
+  const point = [...curve([-253.8, 96.57], [-257.37, 100.12], [-253.39, 100.92]),
+    [-238.23, 104.45], [-226, 104.51]];
+  for (const rim of [shops, opposite, point]) roundedCurb(rim, kerbs, mass);
+  asphalt.shape([...shops, [-226, 107.25], [-238, 107.16], [-260.8, 101.75],
+    [-275.38, 102.15], [-285.96, 103.51], [-294.24, 105.75]]);
+  asphalt.shape([...opposite, [-255.55, 94.59], [-260.81, 101.75],
+    [-275.38, 102.15], [-285.96, 103.51], [-294.24, 105.75]]);
+  asphalt.shape([...point, [-226, 107.25], [-238, 107.16], [-260.81, 101.75], [-255.55, 94.59]]);
+  brick.shape([...point, [-226, 90], [-242.6, 92.4], [-250.5, 94]]);
+  grass.shape([...curve([-249.28, 95.34], [-254.81, 99.48], [-250.89, 100.36]),
+    [-238, 103.34], [-226, 103.38], [-226, 86.53], [-242.42, 92.53], [-244.91, 92.53]]);
+
+  // Flush landings link the inset shop doors to the walk. Wrap the
+  // larger corner entrance around the clipped face below the tower.
+  walks.shape([[-294.72, 116.06], [-284.36, 111.93], [-281.56, 111.48],
+    [-281.21, 115.86], [-289.41, 121.04], [-294.01, 121.16]]);
+  walks.shape([[-293, 124.76], [-288.66, 124.76], [-288.66, 130.13], [-292.5, 130.13]]);
+  walks.shape([[-292, 140.87], [-288.66, 140.87], [-288.66, 145.31], [-292, 145.31]]);
+  walks.shape([[-273.6, 111.21], [-268.37, 110.92], [-268.03, 115.82], [-273.23, 116.24]]);
+  walks.shape([[-247.32, 111.51], [-241.56, 111.61], [-241.66, 115.34], [-247.38, 115.24]]);
+}
+
 // Greens Court and its southbound service return meet in a single
 // tight bend. The default round road ends run under both buildings.
 export const greensLanes = new Set([408624615, 408624621]);
@@ -437,7 +471,7 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass }) {
     // Keep the outer lip below the walk at both sets of crossings.
     const spans = sign > 0
       ? [[21, 41], [58, 109], [135, 161]]
-      : [[7, 12], [20, 30], [51, 97], [125, 160]];
+      : [[7, 12], [20, 30], [51, 97], [125, 155]];
     for (const [start, end] of spans) {
       const run = right.filter(at => at(0)[1] >= start && at(0)[1] <= end);
       if (run.length < 2) continue;
@@ -615,7 +649,7 @@ function exchangeGround(roads, { brick, grass, walks, kerbs, asphalt, mass }) {
   rim(400685088, 'right', -323, -282);
   rim(400685088, 'right', -274, -255);
   rim(20597704, 'right', -258, -234);
-  rim(20597704, 'left', -255, -239);
+  rim(20597704, 'left', -254, -239);
 }
 
 // The two legs are only twelve metres apart. One shared row of
