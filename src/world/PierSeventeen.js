@@ -441,31 +441,43 @@ function monitorLights(batch,solid) {
   sheet.width=2048; sheet.height=96;
   const ctx=sheet.getContext('2d');
   const fill=(colour,x,y,w,h)=>{ctx.fillStyle=colour;ctx.fillRect(x,y,w,h);};
-  const tones=['#4a626c','#536e76','#465966','#4b6871','#536674'];
+  // The last three bays in the oblique have ribbed storm panels over
+  // the lights. Keep the shadow of the steel grid visible behind them.
+  const vent=12,blank=13,screen=14;
+  const tones=['#32495b','#435969','#364d5b','#586e77','#4b6269','#354956'];
   for(let i=0;i<16;i++){
     const x=i*128;
-    fill('#bac4bf',x,0,128,96);
-    if(i===12){
-      fill('#9caeae',x+4,4,120,88);
+    const open=i===vent, cols=open?3:6,rows=open?2:3;
+    fill('#a7b5b6',x,0,128,96);
+    if(i===blank){
+      fill('#c2ced4',x+3,3,122,90);
       continue;
     }
-    const vent=i===2 || i===7 || i===10;
-    for(let col=0;col<6;col++){
-      for(let row=0;row<3;row++){
-        const u=x+4+col*20,v=5+row*29;
-        const tint=tones[(i*7+col*13+row*3)%tones.length];
-        fill(tint,u,v,18,27);
-        fill('rgba(22,35,43,.25)',u,v,18,3);
+    for(let col=0;col<cols;col++){
+      const width=120/cols,u=x+4+col*width;
+      for(let row=0;row<rows;row++){
+        const height=87/rows,v=5+row*height;
+        const pane=ctx.createLinearGradient(u,v,u+3,v+height);
+        pane.addColorStop(0,tones[(i+col*5+row)%6]);
+        pane.addColorStop(1,tones[(i*3+col+row*2)%6]);
+        fill(pane,u,v,width-2,height-2);
+        fill('rgba(15,31,41,.40)',u,v,width-2,3);
+        fill('rgba(20,28,28,.31)',u,v,2,height-2);
       }
     }
-    if(vent){
-      fill('#c1c8c3',x+9,12,110,76);
-      for(let k=0;k<3;k++){
-        fill('#354b56',x+14+k*34,18,30,27);
-        fill('#445a64',x+14+k*34,49,30,34);
+    if(i>=screen){
+      fill(i===screen?'#647679bd':'#566468ae',x,0,128,96);
+      for(let u=x;u<x+128;u+=4){
+        fill('#2936385c',u,0,1,96);
+        fill('#bbc7c944',u+1,0,1,96);
       }
     }
-    fill('#586970',x,0,3,96);
+    fill('#46555d',x,0,3,96);
+  }
+  // Vertical streaks break up the reflected sky across successive panes.
+  for(let x=0;x<sheet.width;x++){
+    const alpha=.06+.06*Math.sin(x*4.76+Math.sin(x*.24)*12);
+    fill('rgba(255,255,255,'+alpha+')',x,0,1,96);
   }
   const shade=ctx.createLinearGradient(0,0,0,96);
   shade.addColorStop(0,'rgba(18,23,24,.65)');
@@ -482,10 +494,34 @@ function monitorLights(batch,solid) {
   const uv=[];
   batch.surfaceUVs ??= new Map();
   batch.surfaceUVs.set(mat,uv);
-  return (light,from,to)=>{
-    batch.quad(mat,light(from,0),light(to,0),light(to,1),light(from,1));
-    const repeats=monitorBays*(to-from)/16;
-    uv.push(0,0,repeats,0,repeats,1,0,0,repeats,1,0,1);
+  // Count back from the bay gable. The infill and sash sequence near
+  // the ladder follows NorCal 0496. Continue the rhythm inland by estimate.
+  return (edgeAt,first,trim,iron)=>{
+    for(let i=first;i<monitorBays;i++){
+      const bay=monitorBays-1-i;
+      const tile=bay<3 ? screen+bay%2 : bay%16===4 ? blank
+        : [7,10,14].includes(bay%16) ? vent : (bay*7)%12;
+      const point=(x,h,d)=>edgeAt((i+x)/monitorBays,h,d);
+      const panel=(material,l,r,lo,hi,d,e=d)=>batch.quad(material,
+        point(l,lo,d),point(r,lo,d),point(r,hi,e),point(l,hi,e));
+      // Seat the opening sash below its projecting head, with a deep
+      // sill and folded cheeks. Keep the fixed lights behind the posts.
+      const bottom=tile===vent ? .19 : 0,top=tile===vent ? .065 : 0;
+      panel(mat,0,1,.042,.94,bottom,top);
+      const l=(tile+.015)/16,r=(tile+.985)/16;
+      uv.push(l,0,r,0,r,1,l,0,r,1,l,1);
+      if(tile===vent){
+        for(const x of [0,1]){
+          batch.quad(iron,point(x,.042,0),point(x,.042,bottom),point(x,.94,top),point(x,.94,0));
+          panel(trim,x-.018,x+.018,.042,.94,bottom+.012,top+.012);
+        }
+        panel(trim,0,1,.042,.096,bottom+.012,bottom+.005);
+        panel(trim,0,1,.87,.94,top+.02,top+.012);
+        panel(iron,0,1,.042,.045,0,bottom);
+      }
+      const post=i===first || bay%4===3 || tile===blank;
+      beam(batch,post?trim:iron,point(0,.04,.03),point(0,.93,.03),post ? .135 : .065);
+    }
   };
 }
 
@@ -546,7 +582,14 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   const w=wall(xy(left),xy(right));
   const asphalt=apronFinish(roads,w);
   ground.floor(asphalt,[...drive,[-611.7,20.75],right,left].map(xy),.056);
-  ground.floor(roads,[[-669.25,8.22],drive[0],left,[-661.78,23.80],[-661.78,23],[-669.25,23]].map(xy),.059);
+  // Meet the actual angled edge of the Pier 19 lot at both ends.
+  // Its guardrail finishes 30 cm north of the sidewalk joint. The
+  // previous square return exposed a wedge of water through the asphalt.
+  const site=([u,v],y)=>{const [x,z]=xy([u,v]);return [x,y,z];};
+  const turn=[-661.78,23];
+  ground.quad(roads,site([-669.25,8.22],.052),site(drive[0],.056),
+    site(turn,.056),site([-669.55,22.82],.052));
+  ground.floor(roads,[drive[0],left,[-661.78,23.80],turn].map(xy),.056);
   frontageRoad(batch,ground,wall,m,concrete,roads);
 
   // Estimate the crest and freight head from Prieur's ridge-to-sill
@@ -604,8 +647,8 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
     [.025,.116],[.061,.06],[.061,-.38],[-.055,-.38]],
     [frame,edge,white,white,edge,edge,edge]);
   const end=wall(xy(pier17EndCorners[3]),xy(pier17EndCorners[2]));
-  const roof=pier17EndRoof, membrane=pier17RoofFinish(solid,w);
   const setback=7.2, shoulder=9.71,monitorEave=12.13,ridge=12.92;
+  const roof=pier17EndRoof, membrane=pier17RoofFinish(solid,w,gable,setback,monitorBays);
   const dock=wall(xy(right),xy(pier17EndCorners[0]));
   const stepWall=wall(xy(pier17EndCorners[1]),xy(pier17EndCorners[2]));
   const wing=wingRoof(batch,w,dock,stepWall,gable,setback,monitorBays,membrane,m);
@@ -619,6 +662,8 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   ribs.repeat.set(1/1.21,.28);monitorSkin.map=monitorSkin.bumpMap=ribs;monitorSkin.bumpScale=.012;
   monitorSkin.emissiveMap=ribs;monitorSkin.emissive.set('#a5afb0');monitorSkin.emissiveIntensity=.35;
   monitorSkin.userData={wallTiling:true,wallBasis:[-w.tz,w.tx]};
+  const westReturn=monitorSkin.clone();
+  westReturn.userData.wallBasis=[w.tx,w.tz];
   const infill=monitorSkin.clone();
   infill.color.set('#cdd4d0');
   infill.emissive.set('#aab7bc');
@@ -641,9 +686,15 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
       p(frontInner,10.8,-setback),p(frontInner,9.2,-setback));
     batch.quad(membrane,p(frontInner,10.8,-.07),p(mid,11.54,-.07),
       p(mid,11.54,-setback),p(frontInner,10.8,-setback));
-    batch.triangle(south?wing.asphalt:monitorSkin,edgeBack,p(inner,shoulder,-setback),p(inner,6.62,-setback));
-    batch.quad(monitorSkin,p(inner,6.62,-setback),p(inner,monitorEave,-setback),
-      p(mid,ridge,-setback),p(mid,6.62,-setback));
+    // Close the step where the narrow west roof joins the higher
+    // monitor. The return is vertical siding, not a patch of roofing.
+    const step=(u,y)=>p(u,y,-setback);
+    const oldPitch=THREE.MathUtils.lerp(edgeBack[1],9.2,(inner-outer)/(frontInner-outer));
+    batch.triangle(westReturn,edgeBack,step(inner,shoulder),step(inner,oldPitch));
+    batch.quad(westReturn,step(inner,oldPitch),step(inner,monitorEave),
+      step(mid,ridge),step(mid,9.2));
+    beam(batch,seamMetal,step(inner,oldPitch),step(inner,monitorEave),.15);
+    beam(batch,frame,step(inner,monitorEave),step(mid,ridge),.15);
     // Keep the seams on the sloped surface even though the two surveyed
     // gables have different pitches. Each section spans one truss bay.
     const lerp=(a,b,t)=>a.map((v,i)=>THREE.MathUtils.lerp(v,b[i],t));
@@ -656,6 +707,15 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
       const [x,y,z]=light(t,h);
       return [x+hand*d*w.tx,y,z+hand*d*w.tz];
     };
+    // Fold the ridge over the two long pitches. Follow the surveyed
+    // rise towards the bay instead of levelling the two gable ends.
+    const cap=(t,width,height)=>{
+      const [x,y,z]=upper(t);
+      return [x+w.tx*hand*width,y+height,z+w.tz*hand*width];
+    };
+    batch.quad(edge,cap(0,0,.12),cap(1,0,.12),cap(1,.31,0),cap(0,.31,0));
+    batch.quad(seamMetal,cap(0,.31,0),cap(1,.31,0),cap(1,.31,-.11),cap(0,.31,-.11));
+    for(const t of [0,1])batch.quad(seamMetal,cap(t,0,.12),cap(t,.31,0),cap(t,.31,-.11),cap(t,0,-.04));
     const bays=monitorBays;
     const run=Math.hypot(farFeet[0]-feet[0],farFeet[2]-feet[2]);
     const closed=south ? lagoonInfill : 4;
@@ -667,9 +727,8 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
     if(south){
       const a=4/bays,b=closed/bays;
       batch.quad(infill,light(a,0),light(b,0),light(b,1),light(a,1));
-      beam(batch,frame,edgeAt(b,0,.045),edgeAt(b,1,.045),.14);
     }
-    lights(light,closed/bays,1);
+    lights(edgeAt,closed,m.trim,seamMetal);
     // Cut the service strips into the sheets. The last bays twist as
     // the valley steps in, so a flat overlay would dip below the roof.
     const bands=south ? [[wing.patch,.30,m.trim],[51/bays,.105,m.iron],
@@ -694,7 +753,6 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
       const lifted=([x,y,z])=>[x,y+.026,z];
       if(!band)batch.quad(i===bays-1 || dark ? m.shadow : edge,lifted(seam(a)),lifted(light(a,0)),
         lifted(light(a+width,0)),lifted(seam(a+width)));
-      if(i>=closed && i%4===0)beam(batch,m.trim,edgeAt(a,0,.05),edgeAt(a,1,.05),.13);
       // The thin seams continue over the upper pitch on the same
       // truss centres. Keep them parallel to the changing roof slope.
       batch.quad(edge,lifted(edgeAt(a,1,.24)),lifted(upper(a)),
@@ -729,7 +787,8 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
       batch.quad(seamMetal,edgeAt(a,.032,.04),skirt(a),skirt(b),edgeAt(b,.032,.04));
     }
     // Rolled head flashing, recessed soffit and continuous sill.
-    for(const [lo,hi,d,e,mat] of [[.925,1,.24,.24,frame],[.925,.925,0,.24,frame],
+    for(const [lo,hi,d,e,mat] of [[.925,.977,.24,.24,frame],[.925,.925,0,.24,frame],
+      [.977,1,.24,.27,seamMetal],[1,1,.27,.24,edge],
       [0,.052,.04,.04,m.trim],[.052,.052,0,.04,m.trim]]){
       batch.quad(mat,edgeAt(0,lo,d),edgeAt(1,lo,d),edgeAt(1,hi,e),edgeAt(0,hi,e));
     }

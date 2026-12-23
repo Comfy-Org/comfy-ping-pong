@@ -11,8 +11,10 @@ export function wingRoof(batch, front, dock, stepWall, gable, setback, bays, mem
   const count=dockBayCount(dock.length);
   const covered=(count-2)*(dock.length/count);
   const western=membrane.clone();
-  western.color.set('#938f81');
-  western.emissive.set('#504a3f');
+  // The lower wing stays pale all the way to the receiving parapet.
+  // Only the upper pitch has a dark repair in the September aerial.
+  western.color.set('#c8cfd0');
+  western.emissive.set('#84909b');
   const asphalt=membrane.clone();
   asphalt.color.set('#505562');
   asphalt.emissive.set('#333745');

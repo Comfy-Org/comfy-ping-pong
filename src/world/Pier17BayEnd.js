@@ -24,7 +24,9 @@ function surfaceMap(url) {
 function pier17RidgeFrame(batch,end,iron,trim) {
   const {ridge,monitorEave,halfMonitor}=pier17EndRoof;
   const mid=end.length/2, half=1.12, near=1.38, far=4.08;
-  const base=ridge-half*(ridge-monitorEave)/halfMonitor-.04;
+  // The ridge falls inland. Drop the shoes into the pitched sheets,
+  // then carry the side louvres back from the bay-facing screen.
+  const base=ridge-half*(ridge-monitorEave)/(halfMonitor+.24)-.075;
   const plate=ridge+1.65, peak=plate+.52;
   const p=(x,y,d)=>end.point(mid+x,y,-d);
   const bar=(a,b,width,mat=iron)=>beam(batch,mat,p(...a),p(...b),width);
@@ -41,19 +43,60 @@ function pier17RidgeFrame(batch,end,iron,trim) {
   for(const x of [-half,half]){
     for(const y of [base+.12,plate])bar([x,y,near],[x,y,far],.14);
     bar([x,base+.12,near],[x,plate,far],.085);
-    // Short louvred return on the lagoon side of the skeletal frame.
-    if(x<0)for(let y=base+.27;y<plate;y+=.27){
-      bar([x,y,near+.06],[x,y,near+.97],.18,trim);
+    // A bank of inclined blades returns around the rear corner.
+    for(let y=base+.36;y<plate;y+=.275){
+      const tip=x+Math.sign(x)*.12;
+      batch.quad(trim,p(x,y,far-1.04),p(x,y,far),p(tip,y-.23,far),p(tip,y-.23,far-1.04));
     }
+    bar([x,base,far-1.04],[x,plate,far-1.04],.11);
+    // Open steel grille below the gable. The centre follows the ridge.
+    for(let i=1;i<7;i++){
+      const u=x*i/7;
+      bar([u,ridge+.14-Math.abs(u)*.33,near],[u,plate,near],.035,trim);
+    }
+    bar([x,base+.1,near],[0,ridge+.14,near],.10);
+    bar([x,plate-.79,near],[0,plate-.79,near],.06,trim);
   }
 }
 
-export function pier17RoofFinish(solid,w) {
-  const roof=solid('#dde8f0');
+export function pier17RoofFinish(solid,w,gable,setback,bays) {
+  const roof=solid('#eff4f6');
   roof.map=surfaceMap(new URL('./textures/pier-17-roof-finish.webp',import.meta.url).href);
   roof.emissiveMap=roof.map; roof.emissive.set('#97a7b7'); roof.emissiveIntensity=.25;
   roof.map.repeat.set(.135,.14);
   roof.map.rotation=Math.atan2(-w.tz,w.tx);
+  // Weathering across the actual roof width. Project from the street
+  // gable in the same (x,-z) UVs as the membrane. The bleached fields
+  // darken at the valley, monitor feet and the two outside eaves.
+  const sheet=document.createElement('canvas');
+  sheet.width=256;sheet.height=1024;
+  const ctx=sheet.getContext('2d');
+  const wash=ctx.createLinearGradient(0,0,256,0);
+  const {halfMonitor}=pier17EndRoof;
+  for(const x of [0,gable/2-halfMonitor,gable/2+halfMonitor,gable,w.length]){
+    const t=x/w.length;
+    if(x>0)wash.addColorStop(t-.024,'#fff');
+    wash.addColorStop(t,'#929292');
+    if(x<w.length)wash.addColorStop(t+.024,'#fff');
+  }
+  ctx.fillStyle=wash;ctx.fillRect(0,0,256,1024);
+  const [u,v]=xy(pier17EndCorners[3]);
+  const length=w.tz*(u-w.origin[0])-w.tx*(v-w.origin[1]);
+  const pitch=(length-setback)/bays;
+  for(let i=0;i<bays;i++){
+    const y=(setback+i*pitch)*sheet.height/length;
+    const tone=.025+.019*Math.cos(i*4.7);
+    ctx.fillStyle='rgba(35,40,45,'+tone+')';
+    ctx.fillRect(0,y,sheet.width,pitch*sheet.height/length);
+    ctx.fillStyle='rgba(44,48,52,.16)';
+    ctx.fillRect(0,y,256,1);
+  }
+  const ao=new THREE.CanvasTexture(sheet);
+  const [x,z]=w.origin;
+  ao.matrixAutoUpdate=false;
+  ao.matrix.set(w.tx/w.length,-w.tz/w.length,-(w.tx*x+w.tz*z)/w.length,
+    -w.tz/length,-w.tx/length,1+(w.tz*x-w.tx*z)/length,0,0,1);
+  roof.aoMap=ao;
   roof.userData.groundTiling=true;
   return roof;
 }
@@ -81,6 +124,21 @@ function paintedBoards(w,solid,colour,weathered=false) {
 export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
   const length=w.length, pitch=(length-7.2)/18;
   const boards=paintedBoards(w,solid,'#e4ecec'), panels=paintedBoards(w,solid,'#81949b');
+  // Continue the bay gable's painted courses along the slip. Fade
+  // the lap relief in the distance and carry the eave shade across
+  // the uninterrupted wall at the Embarcadero end of the shed.
+  boards.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float height=vMapUv.y/${boards.map.repeat.y};
+      float course=height/.173;
+      float relief=1.-smoothstep(.14,.92,fwidth(course));
+      float grain=fract(sin(floor(course)*31.7)*157.43);
+      float lap=smoothstep(.0,.115,fract(course));
+      float shade=smoothstep(.26,1.16,height)*smoothstep(0.,.9,6.36-height);
+      outgoingLight*=mix(.59,1.,shade)*mix(1.,.57+.37*lap+.14*grain,relief);
+      #include <opaque_fragment>
+    `);
+  };
   panels.map.rotation=Math.PI/2;
   const stile=solid('#aab9bb'), recess=solid('#232f35');
   const head=5.15;
@@ -122,9 +180,17 @@ export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
   w.panel(boards,0,length,head,6.64);
   for(let i=1;i<=17;i++)w.box(stile,i*pitch-.10,i*pitch+.10,.25,6.55,-.02,.12);
   // Deep soffit shadow under the sloping white roof and a folded drip edge.
-  w.box(m.door,0,length,6.32,6.62,-.14,.34);
-  w.box(stile,0,length,6.48,6.74,-.15,.40);
-  w.box(m.trim,0,length,6.74,6.80,-.15,.43);
+  // Return the fascia over a sloped soffit. Close the end of the
+  // eave at each gable, keeping its outside edge over the apron.
+  const eave=[[0,6.32],[.37,6.45],[.37,6.60],[.44,6.60],
+    [.44,6.73],[.39,6.78],[-.18,6.78],[-.18,6.52],[0,6.32]];
+  const finish=[recess,m.door,recess,stile,m.trim,m.trim,stile,stile];
+  for(let i=0;i<finish.length;i++){
+    const at=(s,j)=>w.point(s,eave[j][1],eave[j][0]);
+    batch.quad(finish[i],at(0,i),at(length,i),at(length,i+1),at(0,i+1));
+    for(const s of [0,length])
+      batch.triangle(stile,w.point(s,6.59,.13),at(s,i),at(s,i+1));
+  }
 
   // The freight apron is scenery only. Tie its outer edge to the surveyed
   // northeast corner and carry the flush rail spur back to the seawall.
