@@ -264,6 +264,8 @@ function downtownWalks(paths) {
     [625191251, 0, 4, true], [625191260, 0, 3, true], [1492978535, 7, 8, true], [1492978534, 3, 4, true],
     // Through the curved Student Center court and along the Monticello return.
     [625191262, 0, 7, true], [625191261, 1, 3, true],
+    // MacArthur Green, past the event terrace and cinema arcade.
+    [392769217, 1, 3, true],
     // Follow the store return along Freemason and the theatre loading side.
     [1454030439, 0, 4], [625191261, 3, 6],
     // West Brambleton across the hotel frontage and studio return.

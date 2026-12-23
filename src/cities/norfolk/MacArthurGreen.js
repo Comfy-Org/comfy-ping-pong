@@ -56,9 +56,13 @@ export function greenTerrace({ brick, walks }, paving, shadows) {
   const field = [[-66.18, 335.38], [-51.96, 335.38], [-51.96, 368.35], [-66.18, 368.35]];
   flags.shape(paving.frame(floor), [field]);
   paving.eventFloor(field);
+  // Fan the three stone landings out from the mapped sidewalk. The
+  // clipped corners leave brick around both square tree wells.
+  const walkEdge = z => [-72.956 + (z - 335.78) * (z < 335.78 ? -0.01784 : 0.02825) + 1.2, z];
   for (const [a, b] of [[333.08, 343.13], [346.47, 358.13], [361.47, 370.65]]) {
-    flags.shape([[-72.96 + (a - 335.78) * 0.028, a], [-68, a], [-68, b],
-      [-72.96 + (b - 335.78) * 0.028, b]]);
+    const landing = [walkEdge(a + 1.3), [-69.94, a], [-67.69, a],
+      [-67.69, b], [-69.94, b], walkEdge(b - 1.3)];
+    flags.shape(paving.frame(landing));
   }
   // Continue the strip of granite along the wall to the main doors.
   flags.shape([[-50.45, 368.35], [-38.6, 368.35], [-38.6, 370.65], [-50.45, 370.65]]);
@@ -123,11 +127,20 @@ export function greenStreets(avenues, kerbs, roadway, mass) {
     const edge = -75.38 + (z - 329.38) * 0.00628;
     return [edge + 0.44 * (1 - sign * Math.cos(Math.PI * i / 10)), z];
   });
-  const lip = [[-75.38, 329.38], ...taper(338, 1), ...taper(382, -1), [-74.91, 404.3]];
-  const offset = d => lip.map(([x, z]) => [x + d, z]);
-  roadway.shape([...lip, ...offset(-1.15).reverse()]);
-  graniteCurb(offset(0.16), kerbs, mass);
-  white.ribbon(offset(-0.32), 0.14, false);
+  // Ease a flush loading apron into the gap between the two terrace
+  // trees. Use the same survey line for the margin, paint and kerb.
+  const verge = z => [-75.38 + (z - 329.38) * 0.00628 + 0.88, z];
+  const upper = [[-75.38, 329.38], ...taper(338, 1), verge(349.3)];
+  const lower = [verge(355.3), ...taper(382, -1), [-74.91, 404.3]];
+  const lip = [...upper, ...lower];
+  roadway.shape([...lip, ...lip.map(([x, z]) => [x - 1.15, z]).reverse()]);
+  walks.shape([upper.at(-1), [-71.84, 348.67], [-71.71, 355.93], lower[0]]);
+  for (const line of [upper, lower]) {
+    const stations = line.map(([x, z]) => d => [x + d, z]);
+    sidewalkCurb(mass, stations, 0.3, line === lower, line === upper);
+    avenues.borders.push({ stations, width: 0.3 });
+    white.ribbon(stations.map(at => at(-0.32)), 0.14, false);
+  }
   const north = [[-92.16, 284.6], [-92.32, 315.9], [-92.01, 333.44], [-91.88, 342.94]];
   curb(north, -1);
   white.ribbon(north.map(([x, z]) => [x + 0.32, z]), 0.14, false);
