@@ -11,6 +11,133 @@ const at = (u,v,h) => {
   return [x,h,z];
 };
 
+// The 1931 east elevation has six profiled piers (Port historic district
+// nomination, section 7, p.132). EHDD's gallery view looking out to the
+// bay gives the arched steel sash and lower picture windows. Heights and
+// depths are estimates. The postwar widening is on the lagoon side only.
+export const pier15End=[[-552.29,258.65],[-514.87,258.20]];
+const cap=x=>10.16-.57*Math.abs(x)/5.35;
+const skirt=x=>8.53-(Math.abs(x)-5.35)*.050;
+
+export function buildPier15BayEnd(batch,w,m,glass,stone){
+  const length=w.length;
+  const [u,v]=pier15End[1];
+  const scale=length/(u-pier15End[0][0]);
+  const mid=(u-ridge(v))*scale,half=5.35*scale;
+  const left=mid-half,right=mid+half;
+  const piers=[.45,left/2,left,right,(right+length)/2,length-.45];
+  const backing=-.38,face=-.145;
+  const p=(x,y,d)=>w.point(x,y,d);
+  const panel=(l,r,lo,hi,d=face)=>w.box(stone,l,r,lo,hi,backing,d);
+
+  // Fold the coping over the two roof pitches. The higher central
+  // pavilion clears the horizontal deck closing the shed at 7.47 m.
+  function rake(a,b,roof,d,bottom=7.3){
+    const h=x=>roof((x-mid)/scale);
+    const point=(x,y,z)=>p(x,h(x)+y,z);
+    const course=(mat,y,z,t,k)=>batch.quad(mat,point(a,y,z),point(b,y,z),point(b,t,k),point(a,t,k));
+    batch.quad(stone,p(a,bottom,d),p(b,bottom,d),point(b,.14,d),point(a,.14,d));
+    course(m.reveal,.14,d,.19,d+.095);
+    course(m.trim,.19,d+.095,.3,d+.095);
+    course(m.roof,.3,d+.095,.3,-.02);
+    course(m.shadow,.3,-.02,-.04,-.02);
+  }
+  rake(0,left,skirt,.035);
+  rake(left,mid,cap,.24,8.47);
+  rake(mid,right,cap,.24,8.47);
+  rake(right,length,skirt,.035);
+
+  // Model each opening as a recess. Keep the sill and ribs inside
+  // the existing wall line at walking height.
+  function glazing(l,r,lo,hi,nx,ny,d,tint){
+    glass.addPanel(w,[l,r],[lo,hi],{columns:[0,nx],rows:[0,ny],depth:d,filter:tint});
+    for(let j=0;j<=nx;j++){
+      const x=l+(r-l)*j/nx;
+      w.box(m.sash,x-.032,x+.032,lo,hi,d-.02,d+.052);
+    }
+    for(let j=0;j<=ny;j++){
+      const y=lo+(hi-lo)*j/ny;
+      w.box(m.sash,l,r,y-.026,y+.026,d-.025,d+.034);
+    }
+    w.box(m.reveal,l-.08,r+.08,lo-.12,lo-.04,d-.03,d+.22);
+    w.box(m.roof,l-.10,r+.10,lo-.04,lo,d-.04,d+.24);
+  }
+  for(let i=0;i<5;i++){
+    const a=piers[i],b=piers[i+1],center=i===2;
+    const margin=center?1.56:.84;
+    const l=a+margin,r=b-margin;
+    // Return the plinth to the apron under the recessed windows.
+    // Its front stays behind the old 15 mm projection.
+    w.box(m.reveal,a,b,.01,.26,backing,.006);
+    w.box(stone,a,b,.26,.32,backing,.012);
+    panel(a,l,.32,4.42);
+    panel(r,b,.32,4.42);
+    panel(l,r,.32,.42);
+    glazing(l,r,.42,3.38,center?6:4,1,-.265,[.68,.84,.85]);
+    panel(l,r,3.38,4.42);
+    w.box(m.shadow,a,b,4.18,4.26,face,-.064);
+    w.box(m.reveal,l-.07,r+.07,3.38,3.51,-.27,-.076);
+    w.box(stone,a,b,4.26,4.42,face,-.025);
+    if(center)continue;
+    panel(a,b,4.42,5.14,.035);
+    panel(a,l,5.14,6.71,.035);
+    panel(r,b,5.14,6.71,.035);
+    glazing(l,r,5.14,6.71,i<2?12:8,4,-.16,[1.02,1.02,.99]);
+    panel(a,b,6.71,7.3,.035);
+  }
+
+  // Segmental fanlight. Clip each column and its masonry head to the
+  // same curve, keeping the horizontal bars level below the spring.
+  const radius=3.79,sill=5.14,spring=7.62;
+  const head=x=>spring+.54*(1-((x-mid)/radius)**2);
+  panel(left,right,4.42,sill,.24);
+  for(const [a,b] of [[left,mid-radius],[mid+radius,right]])panel(a,b,sill,8.47,.24);
+  const bar=i=>mid+radius*(i/11-1);
+  const tint=[1.22,1.15,1.04];
+  glass.addPanel(w,[mid-radius,mid+radius],[sill,spring],{
+    columns:[0,22],rows:[0,6],depth:.041,filter:tint,
+  });
+  for(let j=0;j<22;j++){
+    const a=bar(j),b=bar(j+1),ha=head(a),hb=head(b);
+    glass.addPanel(w,[a,b],[spring,ha],{head:[ha,hb],columns:[j,j+1],rows:[6,7],
+      depth:.041,filter:tint});
+    batch.quad(stone,p(a,ha,.24),p(b,hb,.24),p(b,8.47,.24),p(a,8.47,.24));
+    batch.quad(m.shadow,p(a,ha,.24),p(b,hb,.24),p(b,hb,.03),p(a,ha,.03));
+    beam(batch,m.sash,p(a,ha,.073),p(b,hb,.073),.072);
+    beam(batch,m.trim,p(a,ha+.105,.25),p(b,hb+.105,.25),.125);
+    w.box(m.sash,a-.019,a+.019,sill,ha,.023,.098);
+  }
+  w.box(m.sash,mid+radius-.019,mid+radius+.019,sill,spring,.023,.098);
+  for(let j=1;j<=6;j++){
+    const y=sill+(spring-sill)*j/6;
+    w.panel(m.sash,mid-radius,mid+radius,y-.021,y+.021,.083);
+  }
+  w.box(m.roof,mid-radius-.1,mid+radius+.1,sill-.115,sill,.18,.36);
+
+  // Stepped pilasters rise above the coping in shallow points.
+  for(const [i,x] of piers.entries()){
+    const center=i===2||i===3;
+    const h=(center?cap:skirt)((x-mid)/scale)+.46;
+    const d=center ? .39 : .19;
+    w.box(stone,x-.45,x+.45,.055,h,backing,.013);
+    w.box(m.reveal,x-.45,x+.45,.055,.42,.013,.015);
+    w.box(stone,x-.32,x+.32,.42,4.42,.013,.015);
+    // A splayed shoulder widens into the cap above the main lintel.
+    w.box(stone,x-.45,x+.45,4.42,h,.013,d);
+    batch.quad(m.reveal,p(x-.45,4.08,.013),p(x+.45,4.08,.013),p(x+.45,4.42,d),p(x-.45,4.42,d));
+    w.box(m.trim,x-.27,x+.27,4.42,h,d,d+.06);
+    for(const sign of [-1,1]){
+      const a=x+sign*.45;
+      batch.triangle(stone,p(a,4.08,.013),p(a,4.42,.013),p(a,4.42,d));
+      const rib=x+sign*.27;
+      batch.quad(m.reveal,p(a,h,d),p(rib,h,d),p(rib,h,d+.06),p(a,h,d+.06));
+      batch.triangle(stone,p(a,h,d+.06),p(x,h,d+.06),p(x,h+.23,d+.06));
+      batch.triangle(stone,p(a,h,backing),p(x,h,backing),p(x,h+.23,backing));
+      batch.quad(m.roof,p(a,h,backing),p(a,h,d+.06),p(x,h+.23,d+.06),p(x,h+.23,backing));
+    }
+  }
+}
+
 function photovoltaicFinish() {
   // A single repeat covers one module. Filter the cell grid at grazing
   // angles instead of tessellating thousands of individual panels.
@@ -77,14 +204,12 @@ export function buildPier15Roof(batch,wall,m){
     [19.15,-555.64,-516.22],[36.89,-555.95,-516.04],
     [37,-564.32,-523.67],[48.69,-564.12,-520],[58.35,-563.96,-518.11],
     [219.36,-561.28,-515.50],[231.03,-561.10,-515.31],
-    [231.15,-552.67,-515.31],[258.2,-552.29,-514.87],
+    [231.15,-552.67,-515.31],[pier15End[1][1],pier15End[0][0],pier15End[1][0]],
   ];
   // In the Port south view the three-window service block stands
   // above the sloping freight eave. Level the last part of the skirt
   // where it meets the flat return and step down on the diagonal.
   const serviceStart=13.35;
-  const cap=x=>10.16-.57*Math.abs(x)/5.35;
-  const skirt=x=>8.53-(Math.abs(x)-5.35)*.050;
   const serviceTop=skirt(serviceStart);
   for(const sign of [-1,1]){
     const edge=sign<0?1:2;
@@ -131,15 +256,12 @@ export function buildPier15Roof(batch,wall,m){
     const width=Math.abs(last[edge]-ridge(last[0]));
     for(const [a,b,slope] of [[0,5.35,cap],[5.35,width,skirt]]){
       const A=end(a,slope(a)), B=end(b,slope(b));
-      batch.quad(m.precast,end(a,7.47),end(b,7.47),B,A);
       const start=p(last[0],a,slope(a)),stop=p(last[0],b,slope(b));
       batch.triangle(sheet,start,B,A);
       if(b!==width || sign<0)batch.triangle(sheet,start,stop,B);
-      beam(batch,m.roof,A,B,.135);
     }
     const upper=end(5.35,cap(5.35)),lower=end(5.35,skirt(5.35));
     batch.quad(glass,p(last[0],5.35,8.53),lower,upper,p(last[0],5.35,9.59));
-    beam(batch,m.roof,upper,lower,.13);
     if(sign<0)batch.quad(m.precast,outside(last),end(width,skirt(width)),
       end(width,7.47),p(last[0],width,7.47));
   }

@@ -7,7 +7,7 @@ import { surveyedTracks } from './ChestnutStreetcar.js';
 import { corniceMoulding, vaultLining } from './PierBulkhead.js';
 import { addTerraceLampColliders, buildTerraceRail } from './Pier15Terrace.js';
 import { buildShadowHouse } from './ShadowHouse.js';
-import { buildPier15Roof } from './Pier15Roof.js';
+import { buildPier15Roof, buildPier15BayEnd, pier15End } from './Pier15Roof.js';
 import { buildPier15LoadingGallery } from './Pier15LoadingGallery.js';
 import { allowMuseumEntrance, buildMuseumEntrance, museumEntranceZone } from './ExploratoriumEntrance.js';
 import { greenStreetCurb as curb, quayCurbSection, allowPier17Front, buildPier17Front, pier17MedianPalms, pier17FrontZone } from './PierSeventeen.js';
@@ -543,7 +543,7 @@ function transitShed(batch,wall,solid,m,parent){
   // sash are visible across the open slip from the approach at Pier 9.
   const ring=[[-565.62,15.47],[-564.31,15.49],[-555.95,36.51],[-564.32,36.86],
     [-561.28,219.36],[-561.10,231.15],[-552.67,231.03],
-    [-552.33,255.78],[-552.29,258.65],[-514.87,258.20],[-518.11,58.35],[-520,48.69],
+    [-552.33,255.78],...pier15End,[-518.11,58.35],[-520,48.69],
     [-523.67,37],[-516.04,36.89],[-516.22,19.10],[-510.25,18.61]];
   const grain = new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href);
   grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
@@ -561,11 +561,6 @@ function transitShed(batch,wall,solid,m,parent){
   const glass = new CurtainWallGlazing([reflectionBox(pierNine.map(xy),9.3)], {
     steelSash: true, waterLevel: -1.85,
   });
-  // Turn the scored concrete basis around the bay end. The long
-  // slip-side texture would project to a single column on this wall.
-  const endWall=m.precast.clone();
-  const endAxis=wall(xy(ring[9]),xy(ring[8]));
-  endWall.userData.wallBasis=[endAxis.tx,endAxis.tz];
   // Reuse the loading gallery's concrete at the scale of a freight bay.
   // Project each face in metres with a common vertical origin.
   const finish=new THREE.TextureLoader().load(new URL('./textures/pier-15-gallery-concrete.webp',import.meta.url).href);
@@ -590,6 +585,12 @@ function transitShed(batch,wall,solid,m,parent){
     if(i===2)continue; // The public portal replaces this short end of the shed.
     const a=i===3?[-564.17,46.0]:ring[i],b=ring[(i+1)%ring.length];
     const w=wall(xy(b),xy(a)),len=w.length;
+    if(i===8){
+      const endWall=concrete('#d6d2c7');
+      endWall.userData.wallBasis=[w.tx,w.tz];
+      buildPier15BayEnd(batch,w,m,glass,endWall);
+      continue;
+    }
     // Stop the internal closing slab behind the exposed wing corners.
     const inset=i===ring.length-1 ? .45 : 0;
     if(i<9 || i>14)w.box(m.roof,inset-.04,len+.04-inset,7.42,7.63,-.29,.13);
@@ -609,7 +610,7 @@ function transitShed(batch,wall,solid,m,parent){
       }
       continue;
     }
-    w.box(i===8?endWall:m.precast,0,len,.055,7.47,-.12,.015);
+    w.box(m.precast,0,len,.055,7.47,-.12,.015);
     if(len<10)continue;
     const bays=Math.max(1,Math.round(len/10.8)),pitch=len/bays;
     for(let j=0;j<bays;j++){
@@ -622,7 +623,7 @@ function transitShed(batch,wall,solid,m,parent){
         w.box(m.roof,x-span-.20,x+span+.20,4.04,4.21,.0,.45);
       }
       for(const [lo,hi] of [[len>80?2.53:1.13,3.76],[5.93,6.58]]){
-        if(i===8 || i===1){
+        if(i===1){
           w.box(m.sash,x-span-.10,x+span+.10,lo-.10,hi+.10,.016,.038);
           glass.addPanel(w,[x-span,x+span],[lo,hi],{
             columns:[0,7],rows:[0,2],depth:.05,filter:[.48,.67,.70],
