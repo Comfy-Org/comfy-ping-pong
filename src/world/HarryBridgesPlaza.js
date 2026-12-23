@@ -12,6 +12,21 @@ const island = [[-524.3,-209.8],[-420.3,-192.1],[-403.3,-189.0],[-403.7,-186.5],
 const towers = [[[-397.2,-173.4],[-396.2,-179.1],[-391.7,-182.2],[-386.1,-181.1],[-382.9,-176.6],[-383.9,-171.2],[-388.3,-168.0],[-394.2,-169.0]],[[-440.4,-181.0],[-439.4,-186.4],[-442.9,-191.2],[-448.5,-192.1],[-453.0,-188.8],[-453.7,-183.2],[-450.6,-178.8],[-445.0,-177.8]]];
 const platforms = [[[-403.7,-186.5],[-403.3,-189.0],[-379.8,-184.8],[-380.1,-183.1],[-380.2,-182.3]],[[-436.5,-204.2],[-436.1,-206.4],[-458.9,-210.4],[-459.1,-209.0],[-459.4,-207.5]]];
 
+// Derive each landing from the plaza edge. Split at every change of
+// bearing so the bedding, stone tops and crossing paint meet on grade.
+function landing(left,right,run,drop){
+  const sections=[];
+  for(let i=0;i<island.length;i++){
+    const [x,z]=island[i],[u,v]=island[(i+1)%island.length];
+    if((run>0)!==(u<x))continue;
+    const a=Math.max(left,Math.min(x,u)),b=Math.min(right,Math.max(x,u));
+    if(a<b)sections.push({a,b,rim:t=>z+(t-x)*(v-z)/(u-x)});
+  }
+  return {left,right,run,drop,sections};
+}
+export const marketLanding=landing(-420,-408,1.45,.131);
+const trackLanding=landing(-425,-414,-1.4,.123);
+
 // The palm allée runs along the inland curb. The two lines and spacing
 // are estimated from the aerial, and follow the bend of the mapped curb.
 export const plazaPalms = [];
@@ -95,8 +110,9 @@ function stoneTile(){
         const joint=u===0 || v===0;
         const bevel=u===1 || v===1 || u===unit-1 || v===span*unit-1;
         const fleck=random();
-        const grit=(random()+random()-1)*(dark?14:24)+(fleck<.055?-42:fleck>.97?27:0);
-        const light=joint ? tone*.69 : tone+wash+(u===1||v===1?14:bevel?-8:0);
+        const speck=dark ? (fleck<.035?-25:fleck>.98?18:0) : (fleck<.065?-58:fleck>.97?32:0);
+        const grit=(random()+random()-1)*(dark?12:27)+speck;
+        const light=joint ? tone*.61 : tone+wash+(u===1||v===1?14:bevel?-8:0);
         const value=light+grit;
         color[i*4]=value+(dark?-6:3);
         color[i*4+1]=value;
@@ -246,7 +262,7 @@ function pavingShade(){
   ctx.lineJoin='round';
   for(const ring of [...towers,...platforms]){
     path(ring);
-    for(const [width,red] of [[.78,29],[.38,59],[.18,101],[.09,161]]){
+    for(const [width,red] of [[1.06,14],[.68,28],[.42,48],[.27,70],[.17,99],[.11,141],[.065,203]]){
       ctx.strokeStyle=`rgb(${red},0,0)`;ctx.lineWidth=width*scale;ctx.stroke();
     }
   }
@@ -273,7 +289,7 @@ function pavingShade(){
     for(const r of [.953,.906,.859,.266]){
       path(scaled(ring,x,z,r));
       const spread=r===.266?2.8:1;
-      for(const [width,blue] of [[.25,46],[.14,102],[.075,178]]){
+      for(const [width,blue] of [[.34,25],[.23,57],[.15,99],[.09,155],[.05,211]]){
         ctx.lineWidth=width*scale*spread;
         ctx.strokeStyle=`rgb(0,0,${blue})`;
         ctx.stroke();
@@ -314,10 +330,40 @@ function pavingShade(){
   });
 }
 
+// The PoSF plaza photo shows a pale course above darker paving at the
+// crossing. Five rows fit the existing slopes. Estimate lengths from
+// the plaza modules, staggering the joints without cutting slivers.
+function landingCourses(batch,ground,m,{run,drop,sections}){
+  for(const {a,b,rim} of sections){
+    const grade=(x,z)=>.05-drop*(z-rim(x))/run;
+    ground.floor(m.joint,[[a,rim(a)],[b,rim(b)],[b,rim(b)+run],[a,rim(a)+run]],grade);
+    const at=(x,t,h)=>[x,.05-drop*t+h,rim(x)+run*t];
+    for(let row=0;row<5;row++){
+      // The last row is a longer curb block with a light eased arris.
+      const curb=row===4;
+      const count=Math.max(1,Math.round((b-a)/(curb?1.18:.59)));
+      const pitch=(b-a)/count;
+      const stagger=count>1 && row%2===1;
+      const start=stagger?a-pitch/2:a;
+      const cap=row===0||curb?m.light:m.step;
+      for(let i=0;i<count+(stagger?1:0);i++){
+        const l=Math.max(a,start+i*pitch)+.004,r=Math.min(b,start+(i+1)*pitch)-.004;
+        const lo=row/5+.004,hi=(row+1)/5-.004;
+        const quad=(material,s,h,t,k)=>batch.quad(material,at(l,s,h),at(l,t,k),at(r,t,k),at(r,s,h));
+        const bevel=curb ? .016 : .005;
+        quad(m.rimStone,lo,0,lo+bevel,.003);
+        quad(cap,lo+bevel,.003,hi-bevel,.003);
+        quad(m.rimStone,hi-bevel,.003,hi,0);
+      }
+    }
+  }
+}
+
 // Dress the exposed island edges with flush cut stones. Skip the two
 // platform returns and leave the four existing ramp mouths uninterrupted.
 function curbCourses(batch,wall,m){
-  const ramps=[[-425,-414,-195,-190],[-420,-408,-167,-164],[-321,-313,-180,-173]];
+  const ramps=[[trackLanding.left,trackLanding.right,-195,-190],
+    [marketLanding.left,marketLanding.right,-167,-164],[-321,-313,-180,-173]];
   // Intersect adjacent offsets so the two cap stones share a mitre.
   // Each end of a ramp is instead cut square to its own course.
   const edges=island.map((a,i)=>wall(a,island[(i+1)%island.length]));
@@ -605,6 +651,7 @@ export function buildHarryBridgesPlaza(batch,ground,wall,solid,parent) {
   plazaPavement(ground,solid,shade,benchShade);
   crossingCover(batch,solid,m);
   curbCourses(batch,wall,m);
+  for(const ramp of [marketLanding,trackLanding])landingCourses(batch,ground,m,ramp);
   const platform=shade.apply(m.step.clone(),new THREE.Vector3(0,1,0));
   const landing={...m};
   for(const key of ['step','light','inlay','rimStone']){

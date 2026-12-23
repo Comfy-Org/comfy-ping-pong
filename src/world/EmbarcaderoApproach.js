@@ -1,6 +1,7 @@
 // Ferry Building approach. Local metres from OpenStreetMap contributors
 // (ODbL), cycle track 1435896595 / 913953321 and roadways 850162146–148.
 // Widths, curb heights and paint are estimates from the plaza aerials.
+import { marketLanding } from './HarryBridgesPlaza.js';
 import {warningPanel} from './CurbWarnings.js';
 
 const cycle=[
@@ -130,14 +131,6 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   ground.floor(asphalt,[[end,axis(end)-1],[end,endZ],[merge,mergeZ],[merge,axis(merge)+4.9]],roadY);
   batch.strip(white,[[end,endZ-.22],[merge,mergeZ-.22]],.12,-.057);
 
-  // A flush concrete landing meets the tram crossing. The two ends
-  // follow the skew of the mapped plaza edge between the platforms.
-  const toe=x=>-192.1+(x+420.3)*(x< -420.3?17.7/104:3.1/17);
-  const ramp=(x,z)=>.05+.123*(z-toe(x))/1.4;
-  for(const [l,r] of [[-425,-420.3],[-420.3,-414]]){
-    ground.floor(concrete,ring(l,r,x=>toe(x)-1.4,toe),ramp);
-  }
-
   // At Don Chee the track diverges just before the island tip. Bridge
   // the exposed subgrade on both sides of the triangular refuge.
   for(const [a,b,k] of [[-320.5,-318.1,1.5/3.5],[-318.1,-315.7,1.4/4.6]]){
@@ -228,13 +221,11 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     ground.floor(concrete,ring(a,b,curb,x=>curb(x)+run),approach);
     ground.floor(paving,ring(a,b,x=>curb(x)+run,x=>curb(x)+5.2),.01);
   }
-  // The broad inland zebra ends at the sloping plaza lip.
-  for(const [a,b,k] of [[-420,-413.3,.4/6.3],[-413.3,-408,1.4/16.8]]){
-    const rim=x=>-165.8+(x+413.3)*k;
-    ground.floor(concrete,ring(a,b,rim,x=>rim(x)+1.45),
-      (x,z)=>.05-.131*(z-rim(x))/1.45);
+  // Start the bars at the actual edge of the plaza's stone landing.
+  for(const {a,b,rim} of marketLanding.sections){
+    const toe=x=>rim(x)+marketLanding.run;
     for(let i=0;i<6;i++){
-      const at=t=>x=>rim(x)+1.45+(curb(x)-rim(x)-1.45)*t/6;
+      const at=t=>x=>toe(x)+(curb(x)-toe(x))*t/6;
       paint(white,a,b,at(i+.25),at(i+.68),-.053);
     }
   }
