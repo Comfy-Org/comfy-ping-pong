@@ -178,6 +178,40 @@ function davisElevation(ctx) {
   ctx.restore();
 }
 
+// Davis and Vallejo. Fit sash, factory lights and paired storefronts
+// in the last 96 px of the atlas. The head and jambs shade the glass.
+function loftWindows(ctx) {
+  ctx.save();
+  ctx.translate(928,0);
+  const rect=(c,x,y,w,h)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h);};
+  function light(x,y,w,h,cols,rows,tone) {
+    rect('#422f29',x,y,w,h);
+    const reflection=ctx.createLinearGradient(0,y,0,y+h);
+    reflection.addColorStop(0,'#192637');
+    reflection.addColorStop(.28,tone);
+    reflection.addColorStop(.78,'#4b6068');
+    reflection.addColorStop(1,'#2b383e');
+    rect(reflection,x+4,y+6,w-7,h-10);
+    for(let j=1;j<rows;j++)rect('#252d33',x+3,y+h*j/rows,w-5,2);
+    for(let i=1;i<cols;i++)rect('#282e33',x+w*i/cols,y+3,2,h-5);
+    rect('#b99a80',x,y+h-2,w,2);
+  }
+  ['#91a7ae','#5c717d','#697f90'].forEach((tone,i)=>light(32*i,0,32,64,1,2,tone));
+  light(0,68,96,88,5,4,'#607583');
+  rect('#dad6c9',0,160,96,77);
+  rect('#ae5142',4,222,88,15);
+  for(const x of [4,50]) {
+    light(x,163,42,25,2,1,'#473e36');
+    light(x,188,42,32,2,1,x===4?'#9fb0ad':'#68797a');
+  }
+  rect('#e5dfd4',0,240,96,16);
+  for(let i=0;i<6;i++){
+    rect('#383e40',4+16*i,244,8,8);
+    rect('#849196',5+16*i,245,6,5);
+  }
+  ctx.restore();
+}
+
 // One atlas for single sashes, divided lights and broadcast ribbons.
 // Draw the framing into each tile so it stays coplanar with the pane
 // at long range. Small gutters keep the neighbouring tiles out of view.
@@ -218,6 +252,7 @@ function skylineGlazing(batch,finish) {
   ctx.fillStyle='#151f26';
   for(const y of [139,165,231])ctx.fillRect(328,y,176,5);
   davisElevation(ctx);
+  loftWindows(ctx);
   commonsStrip(ctx);
   const mat=finish('#ffffff'),map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;
@@ -254,7 +289,17 @@ function skylineGlazing(batch,finish) {
     w.panel(mat,a,b,lo,hi,d);
     tileUV(328,136,176,112);
   }
-  return {glazing,strip,davis,grille};
+  function loftLight(w,a,b,lo,hi,d,tile) {
+    w.panel(mat,a,b,lo,hi,d);
+    if(tile==='shop')tileUV(928,160,96,77);
+    else if(tile==='factory')tileUV(928,68,96,88);
+    else tileUV(928+32*tile,0,32,64);
+  }
+  function rooflights(w,d,y){
+    batch.quad(mat,w.point(3,y,d-1),w.point(33,y,d-1),w.point(33,y,d+4),w.point(3,y,d+4));
+    tileUV(928,240,96,16);
+  }
+  return {glazing,strip,davis,grille,loftLight,rooflights};
 }
 
 // Match unnamed OSM outlines by their first east/north vertex, independent
@@ -272,7 +317,7 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
   const glass = ['#4e6671','#79929b','#445464','#61757e'].map(finish);
   let brick;
 
-  const {glazing,strip,davis,grille}=skylineGlazing(batch,finish);
+  const {glazing,strip,davis,grille,loftLight,rooflights}=skylineGlazing(batch,finish);
   function windowBay(w,a,b,lo,hi,sign,tone,depth=0) {
     glazing(w,a,b,lo,hi,depth+.16*sign,b-a>1.6 ? 1 : 0,tone%4);
   }
@@ -619,25 +664,80 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
     }
   }
 
-  function loft(ring,base,height) {
-    const top=base+height;
-    shell(batch,ring,ring,-.2,top,brick,plaster);
-    for(const i of [0,3]){
-      const w=wall(ring[i],ring[(i+1)%ring.length]);
-      const n=Math.round(w.length/5.3),span=w.length/n;
-      w.box(plaster,0,w.length,top-.55,top,-.28,.15);
-      w.panel(plaster,0,w.length,base+.8,base+4.4,-.14);
-      for(let j=0;j<n;j++){
-        const a=span*j;
-        w.panel(plaster,a,a+.38,base-.46,top-.55,-.15);
-        windowBay(w,a+.55,a+span-.16,base+1.12,base+4.15,-1,j,-.14);
-      }
+  // Figure 11 of SF Planning 2016-007850ENV gives the two elevations
+  // and the roof step. Estimate reveals and finishes from the adjacent
+  // LMS street photo, and rooflights from Esri World Imagery.
+  function loft(ring,base) {
+    const davis=wall(ring[0],ring[1]), vallejo=wall(ring[0],ring[3]);
+    const L=davis.length, depth=vallejo.length, step=depth*.42;
+    const low=base+7.72, high=base+10.99;
+    const lip=finish('#c48a66'), reveal=finish('#523a33');
+    const p=(u,d,h)=>davis.point(u,h,d);
+
+    // The higher strip occupies only the Davis side of the mapped lot.
+    const cut=ring.slice(0,2).map(([x,z],i)=>{
+      const [a,b]=ring[3-i];
+      return [x+.42*(a-x),z+.42*(b-z)];
+    });
+    const rear=[...cut,ring[2],ring[3]];
+    shell(batch,rear,rear,-.2,low,brick,plaster);
+    const front=[ring[0],ring[1],cut[1],cut[0]];
+    batch.floor(plaster,front,high);
+    wall(...cut).panel(brick,0,L,low,high);
+    wall(ring[1],cut[1]).panel(brick,0,step,-.2,high);
+    vallejo.panel(brick,0,step,-.2,high);
+    for(let i=0;i<7;i++){
+      const x=(i+.5)*depth/7;
+      loftLight(vallejo,x-1.17,x+1.17,base+(i===3?0:1),base+5.2,.045,'factory');
     }
-    const w=wall(ring[0],ring[1]);
-    for(const d of [10,29]){
-      w.box(trim,3,39,top,top+.7,d,d+4.5);
-      for(let u=4;u<37;u+=4.8) w.panel(steel,u,u+2.4,top+.21,top+.66,d-.02);
+    for(let i=0;i<5;i++){
+      const x=(i+.65)*step/5;
+      loftLight(vallejo,x-.62,x+.62,base+6.8,base+9.33,.045,i%3);
     }
+    vallejo.panel(lip,0,depth,base+5.52,base+5.72,.06);
+
+    // Set the bank of industrial lights and two entries back under
+    // the continuous white beam. Keep the wider blind piers to the north.
+    const head=base+4.56;
+    davis.panel(brick,0,L,head,high);
+    davis.panel(plaster,0,L,head,head+.54,-.07);
+    davis.panel(reveal,0,L,head,head+.12,-.08);
+    batch.quad(reveal,p(0,0,head),p(L,0,head),p(L,.53,head),p(0,.53,head));
+    const shop=L*27/42;
+    const span=(L-shop)/3;
+    for(let i=0;i<3;i++)loftLight(davis,shop+i*span,shop+(i+1)*span,base,head,.34,'shop');
+    davis.panel(brick,shop,L,-.2,base,.34);
+    let pier=0;
+    for(const [a,b,entry] of [[1.55,5.26,false],[10.54,15.5,true],[16.54,20.5,false],[21.54,26.5,true]]){
+      const left=a*L/42, right=b*L/42;
+      davis.panel(brick,pier,left,-.2,head);
+      pier=right;
+      for(const x of [left,right])
+        batch.quad(reveal,p(x,0,head),p(x,0,-.2),p(x,.53,-.2),p(x,.53,head));
+      const sill=base+(entry ? 0 : 1.08);
+      davis.panel(brick,left,right,-.2,sill,.5);
+      if(entry){
+        davis.panel(reveal,left,right,base+3.05,head,.5);
+        glazing(davis,left,right,sill,base+3.05,.48,1,0);
+      } else loftLight(davis,left,right,sill,head,.48,'factory');
+    }
+    davis.panel(brick,pier,shop,-.2,head);
+    for(const x of [shop,L]) {
+      const d=.34;
+      batch.quad(trim,p(x,0,-.2),p(x,0,head),p(x,d,head),p(x,d,-.2));
+    }
+    for(let i=0;i<16;i++){
+      const x=(i+.7)*L/16;
+      loftLight(davis,x-.55,x+.55,base+5.88,base+8.15,-.045,(i+Math.floor(i/4))%3);
+    }
+    davis.panel(plaster,0,L,high-1.55,high-1.08,-.095);
+    davis.panel(reveal,0,L,high-1.13,high-.95,-.14);
+    davis.panel(lip,0,L,high-.12,high,-.07);
+    for(const [d,y] of [[9,high],[23,low],[36,low]]){
+      rooflights(davis,d,y+.075);
+    }
+    davis.box(trim,12,17,high,high+.92,5,7.75);
+    davis.box(trim,24,30,high,high+.74,13.25,16);
   }
 
   return (name,first,ring,base,h) => {
@@ -650,7 +750,7 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
     else if (kind==='commons') commons(ring,base,h);
     else if (kind==='cove' || kind==='davis') housing(ring,base,kind==='cove');
     else if (kind==='low') lowCorner(ring,base);
-    else loft(ring,base,h);
+    else loft(ring,base);
     return true;
   };
 }

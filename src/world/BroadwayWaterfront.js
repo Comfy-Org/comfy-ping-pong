@@ -459,6 +459,53 @@ function approachGrade(u,v){
   return 1.30+(-v-78)*.13/38.8;
 }
 
+// The aerial shows a narrow Davis carriageway and a row of perpendicular
+// spaces in front of the lot. Turn the walk around the warehouse onto
+// Vallejo. Use the existing asphalt grade, all behind the playable curb.
+function davisFrontage(batch,at,lotGrade,concrete,border,line) {
+  const length=Math.hypot(37.38,19.21), c=37.38/length, s=19.21/length;
+  // Station along Davis from the corner, offset toward the waterfront.
+  function point(a,d,h) {
+    const u=-458.91+c*a+s*d, v=-86.05-s*a+c*d;
+    return at(u,v,lotGrade(u,v)+h);
+  }
+  function band(mat,a,b,d,e,h,k=h) {
+    batch.quad(mat,point(a,d,h),point(b,d,h),point(b,e,k),point(a,e,k));
+  }
+  // The two pavement planes meet along a diagonal across the first
+  // stalls. Break the curb there so it follows the slope into the lot.
+  const stations=[1,4,9,13,17,35,54,65,68];
+  for(let i=1;i<stations.length;i++){
+    const a=stations[i-1], b=stations[i];
+    band(concrete,a,b,-.5,4.35,.17,.14);
+    band(border,a,b,4.35,4.42,.14,-.02);
+    band(concrete,a,b,4.42,4.86,.024);
+    if(b<=65){
+      band(border,a,b,12.7,12.78,-.02,.12);
+      band(concrete,a,b,12.78,18.2,.12,.052);
+      band(border,a,b,18.2,18.2,.052,-.03);
+    }
+  }
+  for(let i=0;i<=24;i++)band(line,1+2.65*i,1.1+2.65*i,12.92,18.1,.15,.08);
+  function end(a,d,e,h,k) {
+    batch.quad(border,point(a,d,h),point(a,e,k),point(a,e,-.03),point(a,d,-.03));
+  }
+  for(const a of [1,65])end(a,12.78,18.2,.12,.052);
+  end(68,-.5,4.35,.17,.14);
+  const arc=[[1,4.35],[-.62,4.03],[-2,3.1],[-2.92,1.73],[-3.25,.1]];
+  const corner=point(1,-.5,.17);
+  for(let i=1;i<arc.length;i++){
+    const a=arc[i-1],b=arc[i];
+    batch.triangle(concrete,corner,point(...a,.14),point(...b,.14));
+    batch.quad(border,point(...a,.14),point(...b,.14),point(...b,-.03),point(...a,-.03));
+  }
+  batch.triangle(concrete,corner,point(-3.25,.1,.14),point(-3.25,-.5,.14));
+  batch.quad(concrete,point(-3.25,-.5,.14),corner,point(1,-41.5,.17),point(-3.25,-41.5,.14));
+  end(-3.25,.1,-41.5,.14,.14);
+  band(border,-3.25,1,-41.5,-41.5,.17,-.03);
+  band(concrete,-3.7,-3.25,-.5,-41.5,.025);
+}
+
 // Meet the existing terrain behind the Broadway curb without extending
 // the navigation polygons. The north pad fronts OSM parking area 25478371.
 function westFrontage(batch,wall,solid,concrete,roads){
@@ -492,39 +539,34 @@ function westFrontage(batch,wall,solid,concrete,roads){
   // the promenade, the asphalt previously stopped at the terrain cut.
   // Fold the lot on its diagonal to meet Broadway at Davis. The old
   // single slope left a 0.77 m vertical seam across the asphalt.
-  const lotGrade=(x,z)=>{
-    const [u,v]=pierCoordinates(x,z);
+  const lotGrade=(u,v)=>{
+    if(u< -459)return 1.04+(-56-v)*.019+(-459-u)*.007;
     const rise=-56-v, hinge=(-389-u)*31/70;
     const excess=Math.max(0,rise-hinge);
     return 1.04+rise*.019-excess*(.019-.39/60.8);
   };
   const lot=[[-459,-56],[-389,-56],[-389,-123],[-459,-87]];
-  fill(roads,[lot[0],lot[1],lot[3]],lotGrade);
-  fill(roads,[lot[1],lot[2],lot[3]],lotGrade);
-  fill(roads,[[-486,-56],[-459,-56],[-459,-87],[-478,-124],[-497,-115],[-478,-76]],
-    (x,z)=>{
-      const [u,v]=pierCoordinates(x,z);
-      return 1.04+(-56-v)*.019+(-459-u)*.007;
-    });
+  const lotHeight=(x,z)=>lotGrade(...pierCoordinates(x,z));
+  fill(roads,[lot[0],lot[1],lot[3]],lotHeight);
+  fill(roads,[lot[1],lot[2],lot[3]],lotHeight);
+  fill(roads,[[-486,-56],[-459,-56],[-459,-87],[-478,-124],[-497,-115],[-478,-76]],lotHeight);
   function ribbon(mat,a,b,width,lift){
     const w=wall(xy(a),xy(b));
     const edge=(u,d)=>{
       const [x,,z]=w.point(u,0,d);
-      return [x,lotGrade(x,z)+lift,z];
+      return [x,lotHeight(x,z)+lift,z];
     };
     batch.quad(mat,edge(0,0),edge(w.length,0),edge(w.length,width),edge(0,width));
   }
-  ribbon(border,[-459,-83],[-389,-119],2.8,.08);
-  for(let u=-454;u< -392;u+=2.65){
-    const v=-83-(u+459)*36/70;
-    ribbon(line,[u,v],[u+2.2,v+4.3],.1,.022);
-    if(u> -441)ribbon(line,[u,-56.4],[u+1.4,-61.4],.1,.022);
-    if(u> -427)ribbon(line,[u,-73],[u+2.2,-78],.1,.022);
+  davisFrontage(batch,at,lotGrade,concrete,border,line);
+  for(let u=-438.1;u< -392;u+=2.65){
+    ribbon(line,[u,-56.4],[u+1.4,-61.4],.1,.022);
+    if(u> -421)ribbon(line,[u,-73],[u+2.2,-78],.1,.022);
   }
   // Return the exposed edges to the sloping terrain.
   for(const [a,b] of [[lot[1],lot[2]],[lot[2],lot[3]]]){
     const [x,z]=xy(a),[r,s]=xy(b);
-    batch.quad(border,[x,lotGrade(x,z),z],[r,lotGrade(r,s),s],[r,0,s],[x,0,z]);
+    batch.quad(border,[x,lotHeight(x,z),z],[r,lotHeight(r,s),s],[r,0,s],[x,0,z]);
   }
   // The terrain grid stops at easting -450. It cuts diagonally across
   // the block behind Pier 7, leaving water between the west pavement and
@@ -602,7 +644,7 @@ function westFrontage(batch,wall,solid,concrete,roads){
     band(concrete,s=>low(s)-3.1,low);
     const lotEdge=([v])=>{
       const u=outer();
-      const y=v>-56 ? .045+(-49-v)*.995/7 : lotGrade(...xy([u,v]));
+      const y=v>-56 ? .045+(-49-v)*.995/7 : lotGrade(u,v);
       return at(u,v,y);
     };
     batch.quad(roads,lotEdge(a),lotEdge(b),point(b,low(b)-3.1,0),point(a,low(a)-3.1,0));
