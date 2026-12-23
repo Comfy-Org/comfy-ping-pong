@@ -361,6 +361,7 @@ export class Ground {
     this._parkingBays = avenues.bays;
     this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays');
     this._lay(avenues.brick, surface.granbyPavers(), 'Brick walks and shop aprons', 1.92);
+    this._lay(avenues.promenade, surface.promenadeBrick(), 'Waterside walk herringbone', surface.PROMENADE_TILE);
     this._lay(avenues.grass, surface.lawn(), 'Medians and verges');
     this._lay(kerbs, surface.kerb(), 'kerbs');
     this._lay(roadway, surface.asphalt(), 'streets');
@@ -374,6 +375,7 @@ export class Ground {
     const { brambleton, saintPauls } = avenues;
     const slabs = new AvenueSlabs([...brambleton.runs, ...brambleton.corners, ...brambleton.aprons,
       ...saintPauls.runs, ...crossings.aprons, ...avenues.downtown], saintPauls.margins, brambleton.plates);
+    for (const border of avenues.borders) slabs.curbBorder(border);
     for (const landing of avenues.landings) slabs.landing(landing);
     for (const plate of granby.plates) slabs.threshold(...plate);
     this._lay(slabs, surface.avenuePaving(), 'Downtown sidewalk paving');

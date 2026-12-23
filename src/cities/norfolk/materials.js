@@ -44,6 +44,47 @@ export function sidewalk() {
   return ground('#ffffff', { map: slabs });
 }
 
+// The Waterside lamp walks have a red and charcoal herringbone verge.
+// Each four-diagonal repeat pairs two horizontal cells, then two
+// vertical ones. Wrap the cut ends with the same brick and arris.
+export const PROMENADE_TILE = 3.36;
+let promenade;
+export function promenadeBrick() {
+  if (!promenade) {
+    promenade = canvasMap(1024, 1024, (g, w, h) => {
+      g.fillStyle = '#694e45';
+      g.fillRect(0, 0, w, h);
+      const pavers = ['#a96149', '#ae7055', '#9c5846', '#b77a61', '#945946',
+        '#ae6952', '#996048', '#ad7257', '#776860', '#776159', '#8f6c5c'];
+      let seed = 71;
+      for (let i = 0; i < 32; i++) for (let j = 0; j < 32; j++) {
+        if ((i + j) % 2) continue;
+        const across = (i + j) % 4 === 0;
+        const dx = across ? 64 : 32, dy = across ? 32 : 64;
+        seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+        const fill = pavers[seed % pavers.length];
+        const lay = (x, y) => {
+          g.fillStyle = fill;
+          g.fillRect(x + 1, y + 1, dx - 2, dy - 2);
+          g.fillStyle = '#e3d3bb8c';
+          g.fillRect(x + 1, y + 1, dx - 2, 1);
+          g.fillRect(x + 1, y + 2, 1, dy - 3);
+          g.fillStyle = '#49393688';
+          g.fillRect(x + 1, y + dy - 2, dx - 2, 1);
+          g.fillRect(x + dx - 2, y + 1, 1, dy - 3);
+        };
+        lay(i * 32, j * 32);
+        if (across && i === 31) lay(-32, j * 32);
+        if (!across && j === 31) lay(i * 32, -32);
+      }
+      grain(g, w, h, 39);
+    });
+    promenade.wrapS = promenade.wrapT = THREE.RepeatWrapping;
+    promenade.anisotropy = 8;
+  }
+  return ground('#ffffff', { map: promenade });
+}
+
 // One bay of the downtown walks. Brick soldiers run across the two
 // edges, with a narrow granite stripe inside each band. UVs follow the
 // walk, so the expansion joints stay square even at the gradual bends.

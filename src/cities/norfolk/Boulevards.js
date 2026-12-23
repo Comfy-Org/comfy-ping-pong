@@ -228,7 +228,7 @@ function brambletonWalks(avenue, roads, paved, trees) {
 function downtownWalks(paths) {
   const mapped = new Map(paths.map(p => [p.id, p]));
   const runs = [];
-  function pave(pts, width = 2.4) {
+  function pave(pts, width = 2.4, promenade = false) {
     for (const { at, length, u, v } of segments([{ pts }])) {
       // Trim the last panels on West Brambleton and south Granby
       // inside the border, allowing for their brick returns.
@@ -236,10 +236,10 @@ function downtownWalks(paths) {
       while (start < end && !insideBorder(at(start, 0))) start += 0.5;
       while (end > start && !insideBorder(at(end, 0))) end -= 0.5;
       if (end - start < 1.2) continue;
-      runs.push({ at: (t, d) => at(start + t, d), length: end - start, half: width / 2, turn: Math.atan2(-v, u) });
+      runs.push({ at: (t, d) => at(start + t, d), length: end - start, half: width / 2, turn: Math.atan2(-v, u), promenade });
     }
   }
-  for (const [id, a, b] of [
+  for (const [id, a, b, promenade] of [
     // Arts district to the two returns on Brambleton.
     [1272229002, 3, 0], [1304312511, 3, 5], [400665832, 2, 5],
     [1272229005, 0, 1], [1272229007, 1, 2], [1272229012, 1, 3], [1304315907, 5, 0],
@@ -248,7 +248,7 @@ function downtownWalks(paths) {
     [400685141, 0, 4], [1312125743, 0, 2], [400685162, 4, 5],
     [400685163, 0, 1], [400685176, 1, 0],
     // The parallel lamp and railing walks down to College Place.
-    [625191251, 0, 4], [625191260, 0, 3], [1492978535, 7, 8], [1492978534, 3, 4],
+    [625191251, 0, 4, true], [625191260, 0, 3, true], [1492978535, 7, 8, true], [1492978534, 3, 4, true],
     // West Brambleton across the hotel frontage and studio return.
     [400661297, 1, 4], [1493522573, 1, 0], [400685107, 1, 2],
     // Boush at the studios, York and Bute.
@@ -261,7 +261,7 @@ function downtownWalks(paths) {
   ]) {
     const path = mapped.get(id);
     const pts = path.pts.slice(Math.min(a, b), Math.max(a, b) + 1);
-    pave(a < b ? pts : pts.reverse(), path.width);
+    pave(a < b ? pts : pts.reverse(), path.width, promenade);
   }
   // Resume at the far side of each service drive. These short
   // sections are the hand-laid walks on the two commercial blocks.

@@ -45,7 +45,7 @@ export class AvenueSlabs extends Flat {
     // An unmatched end gets a transverse return into the corner paving.
     const matches = ([x, z], [u, v]) => Math.hypot(u - x, v - z) < 0.001;
     for (const run of runs) {
-      const { at, half, length, turn, endCut, kerbs } = run;
+      const { at, half, length, turn, endCut, kerbs, promenade } = run;
       const first = at(0, 0), last = at(length, 0);
       const prev = runs.find(r => matches(first, r.at(r.length, 0)));
       const next = runs.find(r => matches(last, r.at(0, 0)));
@@ -59,10 +59,10 @@ export class AvenueSlabs extends Flat {
         const [x, z] = at(t + offset * cut, offset);
         return [x, y, z, u, v, tone];
       };
-      // Only the long Brambleton runs have kerbs. Keep a continuous
-      // soldier course through short bends and across the other ramps.
+      // Turn the granite and clay together on the two lamp walks.
+      // Short bends and crossing ramps elsewhere keep a plain course.
       for (const side of [-1, 1]) {
-        if (kerbs) {
+        if (kerbs || promenade) {
           this.edging(point, inner, half, side, n, step);
           continue;
         }
@@ -77,7 +77,7 @@ export class AvenueSlabs extends Flat {
       for (let i = 0; i < n; i++) {
         let start = i * step, end = (i + 1) * step;
         const joint = header(i, n);
-        if (joint && kerbs) {
+        if (joint && (kerbs || promenade)) {
           // Mark each fourth pour on the avenue with a pair of stone
           // keys. Leave the shorter ramp and corner panels uninterrupted.
           this.keyedJoint(point, start, inner);
@@ -89,6 +89,10 @@ export class AvenueSlabs extends Flat {
         if (i === n - 1 && !next && endCut === undefined) {
           band(end - 0.22, end);
           end -= 0.22;
+        }
+        if (promenade) {
+          this.promenadePanel(point, start, end, inner, i);
+          continue;
         }
         // The top stays at street level. A narrow bevel drops 6 mm to
         // the darker bottom of each saw cut, including at the corners.
@@ -111,6 +115,43 @@ export class AvenueSlabs extends Flat {
     for (let j = 0; j < 4; j++) {
       const k = (j + 1) % 4;
       this.quad(seam[j], seam[k], face[k], face[j]);
+    }
+  }
+
+  // A soldier course immediately behind the granite curb. Use the
+  // curb's own cross sections so the back edge stays continuous around
+  // the flared shoulders. Keep brick spacing through the short arcs.
+  curbBorder({ stations, width }) {
+    let u = 0;
+    for (let i = 1; i < stations.length; i++) {
+      const a = stations[i - 1], b = stations[i];
+      const [x, z] = a(width), [dx, dz] = b(width), [px, pz] = a(width + 0.22);
+      const end = u + Math.hypot(dx - x, dz - z) / 2.1;
+      const outer = (at, t) => {
+        const [cx, cz] = at(width + 0.22);
+        return [cx, 0, cz, t, BORDER, 0.72];
+      };
+      const corners = [[x, 0, z, u, 0, 0.72], [dx, 0, dz, end, 0, 0.72], outer(b, end), outer(a, u)];
+      if ((dx - x) * (pz - z) < (dz - z) * (px - x)) corners.reverse();
+      this.quad(...corners);
+      u = end;
+    }
+  }
+
+  // A fine centre score separates two continuous files of warm
+  // concrete. Share the bottom of the cut and keep the top at grade,
+  // including at the mitred ends of the bays round the theatre.
+  promenadePanel(point, start, end, inner, index) {
+    for (const side of [-1, 1]) {
+      const light = 0.97 + 0.046 * Math.sin(index * 1.51 + side);
+      const panel = (s, tone, y) => {
+        const a = start + s, b = end - s;
+        const l = side > 0 ? inner - s : -s, r = side > 0 ? s : s - inner;
+        const v = side > 0 ? BORDER : 0.5;
+        return [point(a, l, 0, v, tone, y), point(b, l, 1, v, tone, y),
+          point(b, r, 1, v + 0.375, tone, y), point(a, r, 0, v + 0.375, tone, y)];
+      };
+      this.bevel(panel(0, 0.31, -0.005), panel(0.012, light, 0));
     }
   }
 
