@@ -1,6 +1,6 @@
 import { FRONTAGE, hedge, planting } from './materials.js';
 import { building } from './plan.js';
-import { curb } from './PlazaApproach.js';
+import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { medianIsland } from './Median.js';
 
@@ -691,7 +691,7 @@ function arenaCourt({ pts, width }, { grass, brick, walks }, kerbs, asphalt, mas
 // The Monticello walk and the podium diverge below the south forks.
 // Follow both edges, breaking the low verge at each paved connection.
 // The long street side has a narrow, flush border of sawn stone.
-function arenaVerge({ grass, walks }, kerbs, mass, north, south) {
+function arenaVerge({ grass, walks, landings }, kerbs, mass, north, south) {
   const shade = planting().color, leaf = hedge().color;
   for (const [a, b, outerA, outerB, wallA, wallB] of [
     [-78.2, -67.4, -89.67, -89.83, -84.46, -84.6],
@@ -738,10 +738,14 @@ function arenaVerge({ grass, walks }, kerbs, mass, north, south) {
   // walk. Keep a brick margin against each of the curved returns.
   for (const [x, z, wall] of [[-92, -66, -84.32], [-92.4, -39.4, -84.74], [-92, -20, -84.48]]) {
     const throat = x + 2.62;
+    landings.push({ length: wall - x - 1.2, width: 1.88, at: (t, d) => [x + 1.2 + t, z - d] });
     walks.shape([[x, z - 1.87], [x + 1.16, z - 1.87], [throat, z - 0.94],
       [wall, z - 0.94], [wall, z + 0.94], [throat, z + 0.94], [x + 1.16, z + 1.87], [x, z + 1.87]]);
   }
-  // Fan the concrete landing out to the two stair cheeks.
+  // Fan the concrete landing out to the two stair cheeks. Keep the
+  // transverse flags flush, ending just before the bottom step.
+  landings.push({ length: 4.96, width: south[1] - north[1],
+    at: (t, d) => [north[0] + t, (north[1] + south[1]) / 2 - d] });
   walks.shape([north, [-93.12, north[1]], [-91.92, -86.12], [-89.98, -86.37], [-83.93, -85.2],
     [-84.02, -79.81], [-89.38, -80.27], [-91.97, -80.09], [-93.12, south[1]], south]);
 }
@@ -765,12 +769,25 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
   asphalt.shape([...east, ...west.slice().reverse()]);
   // The west edge opens out into Bute. Keep the entire Brambleton
   // crosswalk and the landing of the north stairs flush.
-  const rim = [[-95.18, -90.6], north, south, [-95.14, -49.93], [-95.14, -20.39], ...east];
+  // Turn the two ends of the gutter back towards the stair apron.
+  // The small splays fit between the edge stripe and the through walk.
+  const before = [[-95.18, -90.6], [-95.17, -86.64], [-95.13, -85.96], [-95, -85.53], [-94.77, north[1]]];
+  const after = [[-94.77, south[1]], [-95, -80.72], [-95.13, -80.29], [-95.17, -79.61],
+    [-95.14, -49.93], [-95.14, -20.39], ...east];
+  const rim = [...before, ...after];
+  asphalt.shape([before[1], ...before.slice(2), ...after.slice(0, 4)]);
   // Follow the same taper along the courthouse. Terminate at the
   // tangent to the Bute return and below the Brambleton crossing.
   const court = [[-112.74, -88.7], [-112.7, -49.93], [-112.69, -20.39],
     ...west.filter(([, z]) => z < 38.5), [-112.44, 38.77]];
-  curb(court, kerbs, mass);
+  kerbs.ribbon(court, 0.68, false);
+  // Use the same cut granite on both sidewalks down to the Bute
+  // returns. Only the stair landing interrupts the raised edge.
+  for (const [line, side] of [[court, -1], [before, 1], [after, 1]]) {
+    const stations = line.map(([x, z]) => d => [x + side * d, z]);
+    sidewalkCurb(mass, stations, 0.32, line === after, line === before);
+    avenues.borders.push({ stations, width: 0.32 });
+  }
   kerbs.ribbon([court.at(-1), ...west.filter(([, z]) => z > 38.77)], 0.83, false);
   brick.shape([...court, [-117.7, 40], [-116.08, 26], [-116.43, -87.18]]);
   brick.shape([[-119.8, -69.89], [-116.37, -70], [-116.08, 26],
@@ -789,20 +806,13 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
   asphalt.shape([[-112.58, -93.85], ...turn]);
   kerbs.ribbon(turn, 0.69, false);
   kerbs.ribbon(rim, 0.88, false);
-  for (let i = 1; i < rim.length; i++) {
-    const a = rim[i - 1], b = rim[i];
-    // A shallow gutter runs between the edge stripe and the curb.
-    // Slope the curb down on both sides of the broad stair apron.
-    const strip = (l, r, start = 0, end = 0) => [
-      [a[0] + l, a[1] + start], [a[0] + r, a[1] + start],
-      [b[0] + r, b[1] - end], [b[0] + l, b[1] - end],
-    ];
-    if (a === north) continue;
-    if (a[1] < east[0][1]) {
-      mass.loft(strip(-0.21, 0), strip(-0.21, 0), 0, 0.012, FRONTAGE.roofs[1], { cap: true });
+  // Stop the channel across the flush stair apron.
+  for (const run of [before, after]) {
+    for (let i = 1; i < run.length && run[i - 1][1] < east[0][1]; i++) {
+      const a = run[i - 1], b = run[i];
+      const gutter = [[a[0] - 0.21, a[1]], a, b, [b[0] - 0.21, b[1]]];
+      mass.block(gutter, { top: 0.012, tone: FRONTAGE.roofs[1], roof: FRONTAGE.roofs[1], edges: false });
     }
-    const top = strip(0.026, 0.29, a === south ? 1.45 : 0, b === north ? 1.45 : 0);
-    mass.loft(strip(0, 0.32), top, 0, 0.104, FRONTAGE.cornice, { cap: true });
   }
   const corner = [-95.18, -98.26];
   for (const [layer, lip] of [[kerbs, 0.36], [asphalt, 0]]) {

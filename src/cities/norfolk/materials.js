@@ -427,12 +427,37 @@ export function domeSkin() {
     shell = canvasMap(3072, 1024, (g, w, h) => {
       const finish = g.createLinearGradient(0, 0, 0, h);
       finish.addColorStop(0, '#beb4a7');
-      finish.addColorStop(0.04, '#d7cbb9');
-      finish.addColorStop(0.57, '#c5b8a9');
-      finish.addColorStop(0.96, '#b8a996');
+      finish.addColorStop(0.04, '#d5c9bb');
+      finish.addColorStop(0.57, '#c2b3a5');
+      finish.addColorStop(0.96, '#bcad9c');
       finish.addColorStop(1, '#8a7e71');
       g.fillStyle = finish;
       g.fillRect(0, 0, w, h);
+      // Broad fields of coating run up the slope between the forks.
+      // Stagger the ends of successive lifts and feather the overlap
+      // so the shell reads as one surface even in grazing light.
+      for (let row = 0; row < 8; row++) {
+        const sectors = 12 + row * 6;
+        const pitch = w / sectors;
+        for (let j = -1; j <= sectors; j++) {
+          const i = (j + sectors) % sectors;
+          const phase = i * 31.07 + row * 11.26;
+          const u = (j + 0.5 + 0.29 * Math.sin(row * 3.7)) * pitch;
+          const y = h * (row + 0.5 + 0.15 * Math.cos(phase)) / 8;
+          const level = Math.sin(phase * 4.16) * Math.cos(i * 0.43 + row);
+          const tint = level < 0 ? '#65594f' : '#fff3df';
+          g.save();
+          g.translate(u, y);
+          g.scale(pitch * 0.86, h * 0.114);
+          const coat = g.createRadialGradient(0, 0, 0.26, 0, 0, 1);
+          coat.addColorStop(0, tint);
+          coat.addColorStop(1, tint + '00');
+          g.globalAlpha = 0.124 * Math.abs(level);
+          g.fillStyle = coat;
+          g.fillRect(-1, -1, 2, 2);
+          g.restore();
+        }
+      }
       // Spray overlaps follow the parallel circles on the shell.
       // Paint softly tapered lengths, wrapping the brush across the
       // meridian. A fixed length subtends a wider arc near the vent.
@@ -455,7 +480,7 @@ export function domeSkin() {
             pass.addColorStop(0.78, tint);
             pass.addColorStop(1, tint + '00');
             g.fillStyle = pass;
-            g.globalAlpha = Math.abs(level) * 0.105;
+            g.globalAlpha = Math.abs(level) * 0.094;
             g.fillRect(u - reach, y + 2.8 * k, 2 * reach, 15);
           }
         }
@@ -484,7 +509,7 @@ export function domeSkin() {
         const n = frequency * 4;
         for (let i = 0; i <= n; i++) {
           const a = (i % n) * 2 * Math.PI / n;
-          const k = Math.sin(a * frequency + y * 0.13) * 0.48 + Math.sin(y * 1.17) * 0.35 +
+          const k = Math.sin(a * frequency + y * 0.13) * 0.48 + Math.sin(y * 1.17 + 5 * a) * 0.23 +
             Math.cos(7 * a - y * 0.023) * 0.34 + Math.sin(13 * a + y * 0.006) * 0.4;
           const rgb = k > 0 ? '255,243,219,' : '97,64,41,';
           stripe.addColorStop(i / n, 'rgba(' + rgb + strength * Math.abs(k) + ')');
@@ -502,7 +527,7 @@ export function domeSkin() {
       // coating. Close each pass at its starting height across the
       // longitude seam and let it fade into the next one.
       for (let y = 9; y < h; y += 8 + 2 * Math.sin(y)) {
-        const strength = (0.043 + 0.095 * y / h) * (0.79 + 0.21 * Math.sin(y * 2.3));
+        const strength = (0.036 + 0.072 * y / h) * (0.79 + 0.21 * Math.sin(y * 2.3));
         for (const side of [-1, 1]) {
           g.beginPath();
           for (let j = 0; j <= 192; j++) {

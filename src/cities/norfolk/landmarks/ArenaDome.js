@@ -42,7 +42,7 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
 export function arenaDome(cx, cz, radius, rim, { sweep, trim, edges }) {
   const shell = new Parts();
   // Turn the continuous skin down into the recessed perimeter gutter.
-  // Start the spherical part over the bearing line. The first metre
+  // Start the spherical part just inside the bearing line. The first metre
   // of the apron rolls into the gutter below the lip of the precast rim.
   const dome = cap(radius, radius * RISE_PER_RADIUS, rim + 0.09, VENT, 56, 288, [
     [radius + 1.17, rim - 0.31], [radius + 0.86, rim - 0.3],
@@ -56,6 +56,12 @@ export function arenaDome(cx, cz, radius, rim, { sweep, trim, edges }) {
   const curb = dome.top;
   sweep(trim, [[6.65, curb - 0.1], [6.39, curb - 0.012], [5.79, curb + 0.09],
     [5.54, curb + 0.16], [5.54, curb + 1.04]], 96);
+  // The vent reads as a dark slot between the flashing and the
+  // rolled cap. Set its blades back behind the two louvred rings.
+  for (const h of [0.38, 0.65]) {
+    sweep(trim, [[5.53, curb + h], [5.96, curb + h - 0.14],
+      [5.96, curb + h - 0.08], [5.53, curb + h + 0.06]], 96);
+  }
   for (let i = 0; i < 48; i++) {
     const a = i * Math.PI / 24;
     trim.box(0.105, 0.89, 0.45, cx + Math.sin(a) * 5.73, curb + 0.13, cz + Math.cos(a) * 5.73, a);
@@ -65,8 +71,8 @@ export function arenaDome(cx, cz, radius, rim, { sweep, trim, edges }) {
   sweep(edges, [[6.49, curb + 0.9], [6.68, curb + 0.94], [6.68, curb + 1.04],
     [6.46, curb + 1.07]], 96);
   // The low crown has a rolled edge, then a nearly flat lens.
-  const lid = cap(6.09, 0.43, curb + 1.23, 0, 10, 96, [
-    [6.65, curb + 1.03], [6.59, curb + 1.12], [6.42, curb + 1.17],
+  const lid = cap(5.7, 0.66, curb + 1.43, 0, 12, 96, [
+    [6.65, curb + 1.03], [6.59, curb + 1.18], [6.39, curb + 1.27], [6, curb + 1.36],
   ]);
   shell.add(lid.geometry, cx, 0, cz);
   return { mesh: shell.mesh(domeSkin(), 'Scope shell'), top: lid.top };
