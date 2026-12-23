@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { treeGrate, planterBed, bollard } from './GranbyWalk.js';
 import { casting } from './Casting.js';
 import { Flat } from '../geometry.js';
 import { avenueKerb, walkMetal, lampBrass, FRONTAGE } from '../materials.js';
@@ -493,34 +494,39 @@ function accessCover() {
   return casting(parts);
 }
 
-export function buildSidewalkDetails({ runs, wells, narrow, plates }, crossings, shadows, boulevard = []) {
+export function buildSidewalkDetails({ runs, wells, narrow, plates }, crossings, shadows, boulevard, granby) {
   const group = new THREE.Group();
-  group.name = 'Brambleton and Saint Pauls sidewalks';
+  group.name = 'Downtown sidewalk fittings';
   group.position.y = STREET;
   const stones = [], ramps = [], valves = [], covers = [], drains = [];
   // Centre each lid in a single pour beside the border. Carry the
   // spacing through bends and skip the transverse brick courses.
-  let next = 5, wide = true;
-  for (const { at, length, turn, half, side } of boulevard) {
-    const bays = bayCount(length), pitch = length / bays;
-    for (let j = 1; j < bays - 1; j++) {
-      const t = (j + 0.5) * pitch;
-      if (t < next || j % 4 === 0) continue;
-      next = t + 12;
-      const inset = wide ? 0.33 : 0.26;
-      const [x, z] = at(t, side * (half * (1 - 2 * BORDER) - inset));
-      if (wide) {
-        covers.push([x, z, turn]);
-        shadows.patch(x, STREET, z, turn, [[sill(0.421, 0.246, 0.04), 0.69],
-          [sill(0.449, 0.274, 0.055), 0.24], [sill(0.495, 0.32, 0.08), 0]], 0.001);
-      } else {
-        valves.push([x, z, turn]);
-        shadows.disc(x, STREET, z, 0.19, 0.047, 0.48, 24, 0.001);
+  function lids(runs, occupied) {
+    let next = 5, wide = true;
+    for (const { at, length, turn, half, side } of runs) {
+      const bays = bayCount(length), pitch = length / bays;
+      for (let j = 1; j < bays - 1; j++) {
+        const t = (j + 0.5) * pitch;
+        if (t < next || j % 4 === 0) continue;
+        const inset = wide ? 0.33 : 0.26;
+        const [x, z] = at(t, side * (half * (1 - 2 * BORDER) - inset));
+        if (occupied?.(x, z)) continue;
+        next = t + 12;
+        if (wide) {
+          covers.push([x, z, turn]);
+          shadows.patch(x, STREET, z, turn, [[sill(0.421, 0.246, 0.04), 0.69],
+            [sill(0.449, 0.274, 0.055), 0.24], [sill(0.495, 0.32, 0.08), 0]], 0.001);
+        } else {
+          valves.push([x, z, turn]);
+          shadows.disc(x, STREET, z, 0.19, 0.047, 0.48, 24, 0.001);
+        }
+        wide = !wide;
       }
-      wide = !wide;
+      next -= length;
     }
-    next -= length;
   }
+  lids(boulevard);
+  lids(granby.runs, granby.occupied);
   for (const run of runs) {
     const { at, side, half, turn, kerbs } = run;
     valveSites(run, (t, d) => {
@@ -555,13 +561,14 @@ export function buildSidewalkDetails({ runs, wells, narrow, plates }, crossings,
   for (const [x, z, turn] of drains) shadows.pad(x, STREET, z, 0.91, 0.43, turn, 0.15, 0.75);
   // The crossing inlets already have contact shade around their stone seats.
   drains.push(...crossings.drains);
-  for (const [x, z, turn] of plates) {
+  const thresholds = [...plates, ...granby.plates];
+  for (const [x, z, turn] of thresholds) {
     shadows.patch(x, STREET, z, turn, [[sill(1.34, 0.45, 0.12), 0], [sill(1.38, 0.49, 0.13), 0.38],
       [sill(1.42, 0.53, 0.15), 0.13], [sill(1.51, 0.62, 0.2), 0]], 0.001);
   }
   // Fade outwards from the rebate below the metal. A pad floating
   // above the plate would shade the tops of all the raised domes.
-  for (const [x, z, turn] of [...plates, ...crossings.plates]) {
+  for (const [x, z, turn] of [...thresholds, ...crossings.plates]) {
     shadows.patch(x, STREET, z, turn, [[sill(1.02, 0.31, 0.007), 0],
       [sill(1.055, 0.345, 0.015), 0.52], [sill(1.086, 0.376, 0.029), 0.15],
       [sill(1.146, 0.436, 0.063), 0]], 0.001);
@@ -591,11 +598,14 @@ export function buildSidewalkDetails({ runs, wells, narrow, plates }, crossings,
     [stones, kerb(), avenueKerb(), 'Jointed kerbs'],
     [ramps, kerb(true), avenueKerb(), 'Brambleton dropped kerbs'],
     [valves, valveCover(), walkMetal(), 'Avenue valve covers'],
-    [covers, accessCover(), walkMetal(), 'Saint Pauls access covers'],
+    [covers, accessCover(), walkMetal(), 'Downtown access covers'],
     [drains, inlet(), walkMetal(), 'Gutter grates'],
     [wells, guard(0.73), walkMetal(), 'Tree grates and guards'],
     [narrow, guard(0.39), walkMetal(), 'Compact tree guards'],
-    [plates, panel, walkMetal(), 'Tactile crossing plates'],
+    [granby.wells, treeGrate(), walkMetal(), 'Granby tree grates'],
+    [granby.beds, planterBed(), walkMetal(), 'Granby planter cutouts'],
+    [granby.posts, bollard(), walkMetal(), 'Granby bollards'],
+    [thresholds, panel, walkMetal(), 'Tactile crossing plates'],
     [crossings.plates, panel, walkMetal(), 'Saint Pauls warning panels'],
   ]) {
     const mesh = new THREE.InstancedMesh(geometry, material, sites.length);

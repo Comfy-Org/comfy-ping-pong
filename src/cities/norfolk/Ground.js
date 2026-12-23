@@ -61,6 +61,7 @@ import { buildChryslerBenches } from './props/ChryslerBenches.js';
 import { buildGreenBenches } from './props/GreenBenches.js';
 import { brambletonCrossings } from './props/BrambletonCrossings.js';
 import { saintPaulsCrossings } from './props/SaintPaulsCrossings.js';
+import { granbyWalk } from './props/GranbyWalk.js';
 import { AvenueSlabs, buildSidewalkDetails } from './props/BrambletonWalk.js';
 import { buildWatersideRailings } from './props/WatersideRailings.js';
 import { buildWatersideLamps, greenLampSites } from './props/WatersideLamps.js';
@@ -324,7 +325,7 @@ export class Ground {
     }
     const avenues = boulevards(plan, PLAZA);
     brambletonCrossings(avenues, roadway, mass, shadows);
-    const crossingBed = new Flat();
+    const { crossingBed } = avenues;
     const crossings = saintPaulsCrossings(plan.paths, avenues, crossingBed, mass, shadows);
     brambletonGround(plan, avenues.grass, avenues.walks);
     charlottePaving(avenues, plan.roads, kerbs, roadway, mass, shadows);
@@ -354,6 +355,8 @@ export class Ground {
     kindredStreet(avenues, kerbs, roadway, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows);
     granbyStreet(plan, avenues, kerbs, roadway, mass);
+    const granby = granbyWalk(plan.roads, avenues, shadows);
+    this.colliders.push(...granby.colliders);
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
     this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays');
@@ -372,10 +375,11 @@ export class Ground {
     const slabs = new AvenueSlabs([...brambleton.runs, ...brambleton.corners, ...brambleton.aprons,
       ...saintPauls.runs, ...crossings.aprons, ...avenues.downtown], saintPauls.margins, brambleton.plates);
     for (const landing of avenues.landings) slabs.landing(landing);
+    for (const plate of granby.plates) slabs.threshold(...plate);
     this._lay(slabs, surface.avenuePaving(), 'Downtown sidewalk paving');
-    this.group.add(buildSidewalkDetails(brambleton, crossings, shadows, saintPauls.runs));
+    this.group.add(buildSidewalkDetails(brambleton, crossings, shadows, saintPauls.runs, granby));
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
-    this._lay(crossingBed, surface.asphalt(), 'Saint Pauls crossing beds');
+    this._lay(crossingBed, surface.asphalt(), 'Downtown crossing beds');
     this._lay(avenues.bars, surface.paint(), 'crossings');
     this._lay(garageRamp(), surface.asphalt(), 'Scope garage ramp').geometry.computeVertexNormals();
     this._lay(garageLines(), surface.yellow(), 'Scope garage divider');

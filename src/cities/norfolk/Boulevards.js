@@ -335,6 +335,9 @@ export function boulevards(plan, plaza) {
     if (nearBuilding(x, z) || roads.some((r) => near(r, x, z, 1.4)) || paths.some((p) => near(p, x, z, 0.35))) return;
     if (trees.some(({ at }) => Math.hypot(x - at[0], z - at[1]) < 9)) return;
     const tree = { id: -1000 - trees.length, at: [x, z], size: 0.88 + 0.08 * (trees.length % 4) };
+    if (segment.road.name === 'Granby Street' && z > 70 && z < WALK.maxZ - 1) {
+      tree.granby = { turn: Math.atan2(-segment.v, segment.u) };
+    }
     if (planter && !paths.some(p => near(p, x, z, 1.4))) {
       tree.planter = true;
       tree.guardRadius = 0.94;
@@ -444,7 +447,7 @@ export function boulevards(plan, plaza) {
   }
   // A mapped crossing may include a long link along the sidewalk.
   // Paint only runs that cross the roadway, leaving the rest as concrete.
-  const bars = new Flat(), walks = new Flat();
+  const bars = new Flat(), walks = new Flat(), crossingBed = new Flat();
   // The mapped sidewalk crosses the mouth of Posey Lane as one way.
   // End the paving and the soldier courses at the two curb ramps.
   const paved = plan.paths.flatMap(p => {
@@ -477,11 +480,37 @@ export function boulevards(plan, plaza) {
   // Use the same split as the paint for the concrete ramp and its
   // granite sill, even on the diagonal at College Place.
   const landings = [];
+  // At Charlotte some mapped paths end on the curb and others bend
+  // partway across the road. Pair the sills across each return so
+  // the paint stops square to both ramps and misses the signal bases.
+  const charlotte = new Map([
+    [1312125741, [[-173.99, 95.62, 2.62], [-166.39, 96.09, 3.02]]],
+    [1454030437, [[-173.4, 113.78, 2.98], [-165.77, 113.72, 3.27]]],
+    [1312125736, [[-177.3, 105.59, 1.84], [-177.7, 110.76, 1.84]]],
+    [392769142, [[-162.16, 106.04, 2.6], [-162.25, 111.21, 1.88]]],
+  ]);
+  for (const ends of charlotte.values()) {
+    const width = 3.2;
+    crossingBed.ribbon(ends, width, false);
+    bars.stripes(ends, width, 0.55, 0.65);
+    for (const [i, [x, z, length]] of ends.entries()) {
+      const [a, b] = ends[1 - i], span = Math.hypot(a - x, b - z);
+      const u = (a - x) / span, v = (b - z) / span;
+      const at = (t, d) => [x + (t - length) * u + d * v, z + (t - length) * v - d * u];
+      landings.push({ at, length, width, granby: true });
+    }
+  }
+  // Square off the two through walks where they meet the north ramps.
+  walks.ribbon([[-176.62, 96.75], [-177.16, 103.86]], 2.4, false);
+  walks.ribbon([[-161.9, 99.1], [-162.08, 103.51]], 2.4, false);
+  const granbyCrossings = new Set([
+    1492972455, 1492972456, 1492972457, 392769147, // Bute at Granby
+    625191256, 392769150, 1492978521, 1492978522, 1492978523, // College and Freemason
+  ]);
   const downtownCrossings = new Set([
     392769143, 1304309776, 1304309778, 1312125744, 1492961072, 1492961075, // York and Bute
     392769141, 392769221, 1492978517, 1492978519, 1492978520, // Boush
-    1492972455, 1492972456, 1492972457, 392769147, // Bute at Granby
-    625191256, 392769150, 1492978521, 1492978522, 1492978523, // Granby
+    ...granbyCrossings,
   ]);
   const splitCrossings = new Set([
     ...crossingDrives.keys(),
@@ -493,6 +522,7 @@ export function boulevards(plan, plaza) {
     ...downtownCrossings,
   ]);
   for (const { road, at, length, v } of crossings) {
+    if (charlotte.has(road.id)) continue;
     if (road.id === 1215394591) continue; // fitted to the bank drive on Boush
     if (saintPaulsCuts.has(road.id) || crossesBrambleton(road.id, v)) continue;
     const pts = [at(0, 0), at(length, 0)];
@@ -528,7 +558,7 @@ export function boulevards(plan, plaza) {
               // intermediate median refuges in their own paving.
               const edge = start;
               const point = edge ? (t, d) => at(edge + span - t, -d) : at;
-              landings.push({ at: point, length: span, width: road.width });
+              landings.push({ at: point, length: span, width: road.width, granby: granbyCrossings.has(road.id) });
             }
           }
           start = i * length / n;
@@ -550,7 +580,7 @@ export function boulevards(plan, plaza) {
     }
   }
   const brambleton = brambletonWalks(avenue, roads, paved, planted);
-  for (const { at, guardRadius, boulevard } of planted) if (!guardRadius && !boulevard) grass.disc(...at, 1.2);
-  return { white, yellow, grass, brick, stalls, trees: planted, bars, walks, bays: clear, brambleton, landings,
+  for (const { at, guardRadius, boulevard, granby } of planted) if (!guardRadius && !boulevard && !granby) grass.disc(...at, 1.2);
+  return { white, yellow, grass, brick, stalls, trees: planted, bars, walks, bays: clear, brambleton, landings, crossingBed,
     downtown: downtownWalks(paved), saintPauls: saintPaulsWalks(paved) };
 }
