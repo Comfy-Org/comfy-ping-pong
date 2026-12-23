@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Flat } from '../geometry.js';
+import { STREET } from '../landmarks/Podium.js';
 import { FRONTAGE, GREEN_STONE } from '../materials.js';
 
 export const HALF_FIELD = 1.37, HALF_WALK = 1.54;
@@ -202,6 +203,107 @@ export class GreenPaving extends Flat {
       for (let i = 0; i < cols; i++) {
         this.stone([corner(i, j), corner(i, j + 1), corner(i + 1, j + 1), corner(i + 1, j)],
           field, 0.84 + 0.06 * Math.sin(i * 1.9 + j * 3.2), 0.022);
+      }
+    }
+  }
+
+  // The lantern footing sits on a dark socket surrounded by eight
+  // flush wedge stones. Leave the iron's contact shade over both courses.
+  lampCollar(x, z) {
+    const point = (i, r) => {
+      const a = (i + 0.5) * Math.PI / 4;
+      return [x + r * Math.cos(a), z + r * Math.sin(a)];
+    };
+    this.shape(Array.from({ length: 8 }, (_, i) => point(i, 0.26)));
+    for (let i = 0; i < 8; i++) {
+      const course = (r, s) => [point(i, r), point(i + 1, r), point(i + 1, s), point(i, s)];
+      this.stone(course(0.19, 0.26), slate, 0.86, 0.01);
+      this.stone(course(0.26, 0.49), coping, i % 2 ? 1 : 1.1, 0.016);
+    }
+  }
+
+  // The two rows of bearing stones sit under the cast feet. Clip the
+  // rear returns inside the existing brick bay and stop at the walk edge.
+  seatBay(point) {
+    const block = (l, r, back, front, color, light) => this.stone([
+      point(l, back), point(l, front), point(r, front), point(r, back),
+    ], color, light, 0.015);
+    for (let i = 0; i < 4; i++) {
+      const l = (i - 2) * 0.58;
+      block(l, l + 0.58, -0.66, -0.46, coping, 1.04);
+      block(l, l + 0.58, -0.46, 0, band, i % 2 ? 0.83 : 0.91);
+      block(l, l + 0.58, 0, 0.43, band, i % 2 ? 0.94 : 0.86);
+    }
+    for (const side of [-1, 1]) {
+      const mitre = [point(1.16 * side, -0.66), point(1.16 * side, -0.35),
+        point(1.41 * side, -0.35), point(1.41 * side, -0.41)];
+      this.stone(side > 0 ? mitre : mitre.reverse(), coping, 1.04, 0.014);
+      const l = side < 0 ? -1.41 : 1.16;
+      for (const v of [-0.35, 0.19]) block(l, l + 0.25, v, v + 0.54, coping, 1.08);
+    }
+    block(-1.16, 1.16, 0.43, 0.51, slate, 1.2);
+    for (let i = -5; i < 5; i++) block(i * 0.232, (i + 1) * 0.232, 0.51, 0.73,
+      coping, 1.04 + 0.1 * Math.sin(i * 2.3));
+  }
+
+  // Splay the side fields with the apron, but hold the middle three
+  // rows of granite to the width of the approach. Each row spans from
+  // one mitred border to the other, including at the turn into the sill.
+  landing(outline, shadows) {
+    const [a, b, c, d, e, f] = this.frame(outline);
+    const mix = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
+    const distance = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+    const section = (l, r) => {
+      const half = distance(l, r) / 2;
+      return { half, at: x => mix(l, r, (1 + x / half) / 2) };
+    };
+    const slab = (near, far, l, r, color, tone, bevel = 0.018) =>
+      this.stone([near.at(l), far.at(l), far.at(r), near.at(r)], color, tone, bevel);
+
+    let near = section(c, d), row = 0;
+    for (const [left, right, endLeft, endRight] of [[c, d, b, e], [b, e, a, f]]) {
+      const depth = distance(mix(left, right, 0.5), mix(endLeft, endRight, 0.5));
+      const rows = Math.round(depth / 0.78);
+      for (let j = 1; j <= rows; j++, row++) {
+        const far = section(mix(left, endLeft, j / rows), mix(right, endRight, j / rows));
+        // Stagger the transverse joints in the wings. Interpolate both
+        // ends independently so the last wedge lands on the angled edge.
+        const rail = HALF_WALK + 0.21;
+        const n = Math.max(1, Math.round(((near.half + far.half) / 2 - rail) / 1.18));
+        for (const side of [-1, 1]) {
+          const cut = (s, t) => s.at(side * (rail + (s.half - rail) * t));
+          for (let k = row % 2 ? -0.5 : 0; k < n; k++) {
+            const l = Math.max(0, k / n), r = Math.min(1, (k + 1) / n);
+            const stone = [cut(near, l), cut(far, l), cut(far, r), cut(near, r)];
+            this.stone(side > 0 ? stone : stone.reverse(), coping, 0.91 + 0.08 * Math.sin(k * 3 + row * 2));
+          }
+          const x = side < 0 ? -rail : HALF_WALK;
+          slab(near, far, x, x + 0.21, band, 0.91);
+          const y = side < 0 ? -HALF_WALK : HALF_FIELD;
+          slab(near, far, y, y + HALF_WALK - HALF_FIELD, slate, 1.28, 0.014);
+        }
+        for (let i = 0; i < 3; i++) {
+          const x = HALF_FIELD * (2 * i / 3 - 1);
+          slab(near, far, x, x + HALF_FIELD * 2 / 3, coping, 1.1 + 0.07 * Math.cos(i * 4 + row));
+        }
+        near = far;
+      }
+    }
+
+    // A flush trench drain below the canopy drip line. Recess the
+    // slotted bed under short runs of ribs with dark expansion joints.
+    const run = distance(mix(a, f, 0.5), mix(b, e, 0.5));
+    const line = m => section(mix(a, b, m / run), mix(f, e, m / run));
+    const start = line(1.61), end = line(1.41);
+    const axis = line(1.51);
+    const [x, z] = axis.at(0), [u, v] = axis.at(1);
+    shadows.pad(x, STREET, z, 2 * HALF_WALK, 0.3, Math.atan2(z - v, u - x), 0.12, 0.24);
+    slab(line(1.66), line(1.36), -HALF_WALK, HALF_WALK, slate, 0.52, 0.034);
+    for (let i = -3; i < 3; i++) {
+      const offset = i * 0.5;
+      for (let j = 0; j < 8; j++) {
+        const l = offset + j * 0.06 + 0.021;
+        slab(start, end, l, l + 0.038, reveal, 1.06, 0.008);
       }
     }
   }

@@ -12,8 +12,8 @@ export const granbyLampRows = {
   east: [286, 301, 316, 331, 346, 361, 376, 391].map(z => [axis(z) + 5.2, z]),
 };
 
-function sites() {
-  const out = [...granbyLampRows.west, ...granbyLampRows.east];
+export function greenLampSites() {
+  const out = [];
   // Pair lanterns across the two northern entrances and the south walk.
   // Leave the centre circle open between the existing trees.
   const pair = (x, z, dx, dz) => out.push([x + dx, z + dz], [x - dx, z - dz]);
@@ -76,7 +76,7 @@ function lantern() {
 export function buildWatersideLamps(shadows) {
   const group = new THREE.Group(), colliders = [];
   group.name = 'Waterside lamps';
-  const points = sites();
+  const points = [...granbyLampRows.west, ...granbyLampRows.east, ...greenLampSites()];
   const matrix = new THREE.Matrix4();
   for (const [geometry, material, name] of lantern()) {
     const mesh = new THREE.InstancedMesh(geometry, material, points.length);

@@ -41,7 +41,7 @@ export function greenPaths(paths, avenues) {
 // The event floor reaches from the west tree row to the cinema wall.
 // The diagonal walk fans into the floor and the long side opens directly
 // onto Monticello between the square tree wells. All finishes are flush.
-export function greenTerrace({ brick, walks }, paving) {
+export function greenTerrace({ brick, walks }, paving, shadows) {
   const flags = new Flat();
   const edge = [[-71.82, 332.21], [-52.08, 332.21], [-49.58, 334.71],
     [-49.58, 340.12], [-46.87, 342.86], [-46.12, 345.56], [-49.58, 349.93],
@@ -62,14 +62,14 @@ export function greenTerrace({ brick, walks }, paving) {
   }
   // Continue the strip of granite along the wall to the main doors.
   flags.shape([[-50.45, 368.35], [-38.6, 368.35], [-38.6, 370.65], [-50.45, 370.65]]);
-  // Splayed landings at the mall and garage. The granite continues
-  // across the full width of the approach, including the path junction.
+  // Both splayed landings run from the narrow path mouth (points 2–3)
+  // out to the door line (5–0). Lay them over the diagonal path ends.
   for (const apron of [
-    [[-38.6, 371.25], [-38.6, 368.4], [-31.2, 361], [-24.4, 361], [-17.4, 368], [-17.4, 371.17]],
-    [[8.23, 339.52], [4.04, 339.52], [-0.18, 335.3], [-0.18, 329.11], [3.73, 325.2], [8.15, 325.2]],
+    [[-38.6, 371.25], [-38.6, 368.4], [-31.66, 361], [-24.86, 361], [-17.4, 368], [-17.4, 371.17]],
+    [[8.23, 339.52], [4.04, 339.52], [-0.18, 334.25], [-0.18, 327.92], [3.73, 325.2], [8.15, 325.2]],
   ]) {
     walks.ribbon(apron, 0.66, false);
-    flags.shape(paving.frame(apron));
+    paving.landing(apron, shadows);
   }
   return flags;
 }
