@@ -12,12 +12,18 @@ import { stepBall, predictInterception, spinFor, HALF_W } from '../physics/ballP
 import { solveShot, solveServe } from '../physics/trajectory.js';
 import { Match } from './Match.js';
 import { HUD } from '../ui/HUD.js';
+import { RoomTone } from '../audio/RoomTone.js';
 import { Sfx } from '../audio/Sfx.js';
 import { Explore } from '../world/Explore.js';
-import { zoneAt } from '../world/Floor.js';
+import { ZONES, zoneAt } from '../world/Floor.js';
+import { ContactShadows } from '../world/ContactShadows.js';
 import { listenForKonami, Confetti } from './Konami.js';
 import { DebugView } from '../dev/DebugView.js';
 import { DynamicResolution } from '../render/DynamicResolution.js';
+import { quality, tune, fitTextures } from '../render/Quality.js';
+import { Warmup } from '../render/Warmup.js';
+import { Loading } from './Loading.js';
+import { EdgeHints } from '../world/EdgeHints.js';
 
 /** Split a spin vector into topspin (+) / backspin (−) and sidespin, relative to travel. */
 function spinParts(vel, spin) {
@@ -33,8 +39,9 @@ function spinParts(vel, spin) {
 export class Game {
   constructor(container, { characters = [ROSTER.matt, ROSTER.deep], difficulty = 'medium' } = {}) {
     this.container = container;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.resolution = new DynamicResolution(this.renderer); // sets the pixel ratio
+    // (A phone draws a lighter picture than a desk: render/Quality.js.)
+    this.renderer = new THREE.WebGLRenderer({ antialias: quality.profile.antialias });
+    this.resolution = new DynamicResolution(this.renderer, quality.profile); // sets the pixel ratio
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -47,6 +54,10 @@ export class Game {
 
     this.arena = buildArena(this.scene);
     this.officeReady = loadOffice(this.scene, this.arena);
+    this.officeReady.then(() => this._officeIn());
+    this.warmup = new Warmup(this.renderer, this.scene, this.camera);
+    // (On a phone, whatever's added has its pictures sized before it's first drawn.)
+    this.scene.addEventListener('childadded', (e) => quality.name !== 'high' && fitTextures(e.child));
     this.ball = new Ball(this.scene);
     this.players = characters.map((def, side) => new Character(def, side));
     // Footsteps: the floor under each step decides the sound.
@@ -54,6 +65,7 @@ export class Game {
     for (const p of this.players) {
       p.game = this; // the face looks at the ball, the camera and the other player
       p.onStep = (pos, speed) => {
+        if (p !== this.players[this.localSide] && !p.root.visible) return; // on another floor (yours is only hidden over the chess board)
         const cam = this.camera.position;
         const ex = this.explore;
         // Up on the roof (another world in the same coordinates) there are no walls to muffle.
@@ -81,6 +93,7 @@ export class Game {
     this._shakeOffset = new THREE.Vector3();
     this.hud = new HUD(container, characters.map((c) => c.name));
     this.sfx = new Sfx();
+    this.roomTone = new RoomTone(this.sfx);
 
     // Aim-assist ring: shows where the incoming ball will cross your hit plane.
     this.assist = true;
@@ -102,6 +115,7 @@ export class Game {
     /** Players who have walked away from the table (the match pauses while anyone is away). */
     this.away = [false, false];
     this.explore = new Explore(this);
+    this.edgeHints = new EdgeHints(this); // where you can't walk, shown at your feet
 
     this._applyViewpoint();
     this._bindKeys();
@@ -114,6 +128,7 @@ export class Game {
     });
     window.addEventListener('resize', () => this._resize());
     this._resize();
+    this.loading = new Loading(this); // what the menu waits for before it lets you in
   }
 
   on(name, fn) {
@@ -296,6 +311,19 @@ export class Game {
     this._setAway(this.localSide, false);
   }
 
+  /** You only see the other player when you're on the same floor (the lobby, the office and the roof share coordinates). */
+  _showOpponent() {
+    const p = this.players[1 - this.localSide];
+    if (!p.walk) this._theirWorld = 'office'; // at the table
+    const here = (this._theirWorld ?? 'office') === this.explore.world;
+    p.root.visible = here;
+    // The paddle is its own scene child: at the table it would float on the other floors. (Walking
+    // or sitting, the character keeps it put away itself.)
+    if (!p.walk) p.paddle.group.visible = here;
+    // So is the placeholder's stick arm, shown only while the model hasn't loaded.
+    p.arm.visible = here && !p.model;
+  }
+
   _setAway(side, on) {
     if (this.away[side] === on) return;
     this.away[side] = on;
@@ -366,6 +394,23 @@ export class Game {
     net.on('rtt', () => this._updateStatus());
     net.on('walk', (m) => {
       this.players[remote].setWalkTarget(m.x, m.z, m.yaw, m.s);
+      this._theirWorld = m.w ?? 'office';
+      // On another floor, their chairs aren't ours.
+      if (this._theirWorld !== this.explore.world) {
+        this.explore.chess?.applyRemoteSit(remote, false);
+        this.explore.seats?.dropRemote(); // a chair they'd pulled out here goes back
+        this.explore.fridge?.applyRemote(0);
+        this.explore.kitchenFridge?.applyRemote(0);
+        this.explore.coffee?.applyRemote(0);
+        // (What they've stood on our tables is still there.)
+        this.explore.surfaces?.applyRemote(m.pd);
+        return this.explore.seats?.applyRemoteSit(remote, null);
+      }
+      this.explore.seats?.applyRemotePull(m.pull);
+      this.explore.fridge?.applyRemote(m.dr ?? 0);
+      this.explore.kitchenFridge?.applyRemote(m.kf ?? 0);
+      this.explore.coffee?.applyRemote(m.cf ?? 0);
+      this.explore.surfaces?.applyRemote(m.pd);
       // A chair or sofa comes with its seat; a bare sit flag is the chess table.
       if (m.seat) return this.explore.seats?.applyRemoteSit(remote, m.seat);
       this.explore.seats?.applyRemoteSit(remote, null);
@@ -399,6 +444,7 @@ export class Game {
 
   /** The opponent (re)joined mid-session: they arrive as a fresh client waiting for 'start' (see Lobby.connect). */
   _welcomeBack() {
+    this.explore.chess?.onOpponentBack(); // the computer stops walking their character for them
     this.net.send({ t: 'start' });
     this.resetMatch();
     this.net.send({ t: 'away', on: !!this.away[this.localSide] });
@@ -411,6 +457,7 @@ export class Game {
     if (!keepRoom) net?.close();
     const remote = 1 - this.localSide;
     this.controllers[remote] = new AIController(remote, this.difficulty);
+    this.explore?.seats?.dropRemote();
     if (this.away[remote]) {
       if (this.away[this.localSide]) {
         // We're off in the office (hoops, chess, a computer...): leave all of that alone. Their
@@ -475,7 +522,7 @@ export class Game {
     this.rally.hitCount++;
     this.rally.time = 0;
     this.rally.touchedNet = false;
-    this.players[side].swing();
+    this.players[side].swing(power);
     this.sfx.hit(power, this.ball.pos);
     this.emit('hit', { side, power });
   }
@@ -630,6 +677,8 @@ export class Game {
       for (const c of this.controllers) c.update(dt, this);
     }
     this.explore.update(dt);
+    this.edgeHints.update(dt);
+    this._showOpponent();
 
     // Hit-stop on a smash: the sim crawls for a moment (real time, not game time).
     let scale = 1;
@@ -651,7 +700,13 @@ export class Game {
       if (this._netSendT <= 0 && w) {
         this._netSendT = 1 / 20;
         const seat = this.explore.seats?.netSeat();
-        this.net.send({ t: 'walk', x: +w.pos.x.toFixed(3), z: +w.pos.z.toFixed(3), yaw: +w.yaw.toFixed(3), s: +w.speed.toFixed(2), sit: w.sit ? 1 : 0, ...(seat && { seat }) });
+        const pull = this.explore.seats?.netPull();
+        const dr = this.explore.fridge?.netState();
+        const kf = this.explore.kitchenFridge?.netState();
+        const cf = this.explore.coffee?.netState();
+        const pd = this.explore.surfaces?.netState();
+        const world = this.explore.world;
+        this.net.send({ t: 'walk', ...(world !== 'office' && { w: world }), x: +w.pos.x.toFixed(3), z: +w.pos.z.toFixed(3), yaw: +w.yaw.toFixed(3), s: +w.speed.toFixed(2), sit: w.sit ? 1 : 0, ...(seat && { seat }), ...(pull && { pull }), ...(dr && { dr }), ...(kf && { kf }), ...(cf && { cf }), ...(pd && { pd }) });
       } else if (this._netSendT <= 0) {
         this._netSendT = 1 / 30;
         const p = this.players[this.localSide].paddle.position;
@@ -673,6 +728,7 @@ export class Game {
         this._updateMeters();
       }
     }
+    this._cuePlayers();
     for (const p of this.players) p.update(dt);
     this.ball.update(dt);
     this.confetti.update(dt);
@@ -684,10 +740,62 @@ export class Game {
     this.hud.update(dt);
     this.camera.updateMatrixWorld();
     this.sfx.setListener(this.camera);
+    // The office's background sound, for the room you're in (at the table: the game room).
+    const { world, active, zone } = this.explore;
+    this.roomTone.update(world === 'office' ? (active && zone) || 'game' : null, this.arena.props);
+    this._fitQuality();
+    this._shadowNearYou();
     if (this.explore.world === 'office') this.arena.lightBudget?.update(this.camera, dt);
-    this.resolution.update();
+    if (this.contactShadows === undefined && this.arena.floor && this.explore.seats && this.explore.world === 'office') this._bakeContactShadows();
+    this.contactShadows?.update();
+    // Shaders and pictures for what you haven't looked at yet: a little a frame, more behind a menu or a ride
+    // (and those frames, slow because of it, say nothing about what resolution the picture can be drawn at).
+    const behind = this.warmup.hurry || !this.explore.active || !!this.explore.cinematic;
+    if (!(behind && this.warmup.pending)) this.resolution.update();
+    this.warmup.update(behind ? 12 : 3);
     this.renderer.render(this.scene, this.camera);
     this.debug.update(dt);
+  }
+
+  /**
+   * The soft shadows where everything in the office meets the floor: worked out once, when it has
+   * all loaded and is showing (see ContactShadows). Null if that failed: without them the office
+   * only looks a little flatter.
+   */
+  _bakeContactShadows() {
+    const { arena, scene, explore } = this;
+    const edge = (side, pick) => pick(...ZONES.map((zone) => zone[side]));
+    const bounds = { minX: edge('minX', Math.min) - 0.5, maxX: edge('maxX', Math.max) + 0.5, minZ: edge('minZ', Math.min) - 0.5, maxZ: edge('maxZ', Math.max) + 0.5 };
+    const built = [arena.floor.group, scene.getObjectByName('elevator-wall')].filter(Boolean);
+    const standing = [...arena.props.map((p) => p.obj), ...built];
+    // What gets moved: the chairs you pull out to sit on, and the front doors' two leaves.
+    const chairs = new Map([...explore.seats.list, ...explore.seats.chess].filter((seat) => seat.movable).map((seat) => [seat.obj, seat.file]));
+    const moving = [...chairs].map(([obj, kind]) => ({ obj, kind }));
+    arena.floor.group.traverse((o) => /hinge/i.test(o.name) && moving.push({ obj: o, kind: o.uuid }));
+    try {
+      this.contactShadows = new ContactShadows(this.renderer, scene, { bounds, standing, sound: built, moving });
+    } catch (e) {
+      console.warn('[office] no contact shadows', e);
+      this.contactShadows = null;
+    }
+  }
+
+  /** Tells each player at the table what's going on, for how they hold and swing the racket. */
+  _cuePlayers() {
+    const { ball, phase } = this;
+    for (const p of this.players) {
+      const serving = this.match.server === p.side && this.match.winner === null;
+      const toss = serving && phase === 'toss';
+      // Seconds until they hit it: the ball coming back down from the toss, or reaching their end.
+      let hitIn = Infinity;
+      if (toss) hitIn = (ball.vel.y + PLAY.tossSpeed) / PHYSICS.gravity;
+      else if (this.isLive() && ball.vel.z * p.facing < -0.5) hitIn = (ball.pos.z - p.hitPlaneZ) / -ball.vel.z;
+      if (!(hitIn >= 0)) hitIn = Infinity; // (past them already)
+      // Where the ball will be then, if it's in the air all the way there.
+      const meets = hitIn < 0.5 ? (p.meets ??= new THREE.Vector3()).copy(ball.pos).addScaledVector(ball.vel, hitIn) : null;
+      if (meets) meets.y -= 0.5 * PHYSICS.gravity * hitIn * hitIn;
+      p.cue = { meets, hitIn: hitIn / PHYSICS.timeScale, toss, serving: serving && phase === 'serveReady', ball: serving ? ball.pos : null, paused: this.paused };
+    }
   }
 
   _updateAssist(dt) {
@@ -732,6 +840,73 @@ export class Game {
     // Keep the whole table in view on narrow (portrait) screens.
     this.camera.fov = w / h < 1 ? 70 : 50;
     this.camera.updateProjectionMatrix();
+  }
+
+  // -------------------------------------------------------------- quality
+
+  /** The office has arrived: from here its lights and glass can be fitted to the quality setting. */
+  _officeIn() {
+    // The game room's shadow lights, the one that matters most first: the brightest, nearest the table.
+    const far = (l) => l.position.x ** 2 + l.position.z ** 2;
+    this._roomLights = [...(this.arena.roomShadowLights ?? [])].sort((a, b) => b.intensity - a.intensity || far(a) - far(b));
+    this._fitQuality(true);
+  }
+
+  /**
+   * 'low', 'auto' or 'high' (render/Quality.js). Takes effect at once, except edge smoothing,
+   * which the picture is made with or without: that follows the setting from the next load.
+   */
+  setQuality(setting) {
+    quality.set(setting);
+    this.resolution.configure(quality.profile);
+    this._fitQuality(true);
+    this.edgeHints.refit();
+    if (quality.profile.tv) this.tv?.wake();
+  }
+
+  /**
+   * Per frame. Does nothing at all at full quality that's never been changed (a desktop); else
+   * fits the lights and the glass when the setting changes, when you arrive in another world,
+   * and now and then for whatever's been built since.
+   */
+  _fitQuality(now = false) {
+    if (!this._roomLights) return; // (the office's own lights aren't in yet)
+    const name = quality.name;
+    if (name === 'high' && this._fitted === undefined) return;
+    const world = this.explore?.world;
+    const t = performance.now();
+    if (!now && name === this._fitted && world === this._fittedWorld && t < this._fitAt) return;
+    const changed = name !== this._fitted;
+    this._fitted = name;
+    this._fittedWorld = world;
+    this._fitAt = t + 5000;
+    const touched = tune(this.scene, this._roomLights);
+    if (changed) this.arena.lightBudget?.configure(quality.profile.lights);
+    if (changed || touched) this.warmup.reset();
+  }
+
+  /**
+   * Where only one of the game room's ceiling lights may cast shadows (a phone), it's the one
+   * nearest you, so your own shadow is always under your feet. Swapping which one it is costs
+   * nothing: the number of lights of each kind stays the same.
+   */
+  _shadowNearYou() {
+    const lights = this._roomLights;
+    if (this._fitted === undefined || quality.profile.roomShadows !== 1 || !(lights?.length > 1) || this.explore.world !== 'office') return;
+    const at = this.players[this.localSide].root.position;
+    const far = (l) => Math.hypot(l.position.x - at.x, l.position.z - at.z);
+    let best = lights[0];
+    let d = far(best) - 1; // (the one that has it keeps it until another is a good metre nearer)
+    for (const l of lights) if (far(l) < d) [best, d] = [l, far(l)];
+    if (best === lights[0]) return;
+    const was = lights[0];
+    lights.splice(lights.indexOf(best), 1);
+    lights.unshift(best);
+    was.castShadow = false;
+    best.castShadow = true;
+    best.shadow.autoUpdate = was.shadow.autoUpdate;
+    best.shadow.needsUpdate = true;
+    this.arena.lightBudget?.configure(quality.profile.lights);
   }
 
   // ------------------------------------------------------------- settings

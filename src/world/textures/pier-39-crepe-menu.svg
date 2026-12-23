@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1312" height="606" viewBox="-16 -24 1312 606">
+  <defs>
+    <g id="sprig" stroke-linecap="round" fill="none">
+      <path stroke="#344138" stroke-width="3" d="M0 0Q14 -3 32 -1"/>
+      <path stroke="#526154" stroke-width="1.7" d="M5 0l-8 -6m10 6l-5 -9m8 8l-5 -10m8 10l-3 -9m7 8l-3 -8m7 8l-2 -7m4 7l1 -7m3 7l2 -6M7 0l-8 6m11 -7l-5 10m10 -11l-6 11m10 -11l-3 9m8 -9l-3 8m7 -7l-1 7"/>
+      <path stroke="#85907c" stroke-width=".85" d="M3 -1l-4 -6m11 5l-4 -7m10 5l-2 -6m8 6v-5m5 6l2 -5M9 2l-4 7m12 -9l-3 8m10 -8l-2 5"/>
+    </g>
+    <pattern id="garland" patternUnits="userSpaceOnUse" width="71" height="32" y="-24">
+      <path fill="#2c372f" d="M0 7Q17 2 32 8T71 6V23Q53 20 34 25T0 22Z"/>
+      <use href="#sprig" transform="translate(8 15) rotate(171)"/>
+      <use href="#sprig" transform="translate(10 14) rotate(-17)"/>
+      <use href="#sprig" transform="translate(25 16) rotate(21)"/>
+      <use href="#sprig" transform="translate(52 15) rotate(196)"/>
+      <use href="#sprig" transform="translate(55 16) rotate(-6)"/>
+    </pattern>
+    <radialGradient id="bulb"><stop stop-color="#fffae3"/><stop offset=".22" stop-color="#fff1c6"/><stop offset=".39" stop-color="#e9b765" stop-opacity=".72"/><stop offset="1" stop-color="#ffcf83" stop-opacity="0"/></radialGradient>
+    <g id="fairy"><circle r="6.5" fill="url(#bulb)"/><circle r="1.3" fill="#fffae5"/></g>
+  </defs>
+  <rect width="1280" height="576" fill="#171d2a"/>
+  <g fill="none" stroke="#abb2c0" stroke-width="1.3">
+    <rect x="7" y="7" width="1266" height="562" rx="4"/>
+    <path d="M459 15v546 M803 15v546 M468 255h326"/>
+  </g>
+  <g font-family="Arial, sans-serif" fill="#f5f4e8">
+    <text x="234" y="42" font-size="23" text-anchor="middle">SWEET CREPES</text>
+    <text x="24" y="72" font-size="16">SUGAR CREPE</text>
+    <text x="444" y="72" font-size="15" text-anchor="end">8.50</text>
+    <text x="24" y="85" font-size="11" fill="#d4d8dc">Butter, cinnamon and sugar</text>
+    <text x="24" y="105" font-size="16">LEMON CREPE</text>
+    <text x="444" y="105" font-size="15" text-anchor="end">8.50</text>
+    <text x="24" y="118" font-size="11" fill="#d4d8dc">Fresh lemon and sugar</text>
+    <text x="24" y="138" font-size="16">JAMMIN’ CREPE</text>
+    <text x="444" y="138" font-size="15" text-anchor="end">9.50</text>
+    <text x="24" y="151" font-size="11" fill="#d4d8dc">Raspberry preserves and sour cream</text>
+    <text x="24" y="171" font-size="16">STRAWBERRY CREPE</text>
+    <text x="444" y="171" font-size="15" text-anchor="end">12.25</text>
+    <text x="24" y="184" font-size="11" fill="#d4d8dc">Strawberries and whipped cream</text>
+    <text x="24" y="204" font-size="16">MIXED FRUIT CREPE</text>
+    <text x="444" y="204" font-size="15" text-anchor="end">12.75</text>
+    <text x="24" y="217" font-size="11" fill="#d4d8dc">Strawberries, banana and cream</text>
+    <text x="24" y="237" font-size="16">BANANA CREPE</text>
+    <text x="444" y="237" font-size="15" text-anchor="end">10.95</text>
+    <text x="24" y="250" font-size="11" fill="#d4d8dc">Sliced banana and whipped cream</text>
+    <text x="24" y="270" font-size="16">MIXED FRUIT NUTELLA CREPE</text>
+    <text x="444" y="270" font-size="15" text-anchor="end">14.50</text>
+    <text x="24" y="283" font-size="11" fill="#d4d8dc">Fruit, hazelnut spread and cream</text>
+    <text x="24" y="303" font-size="16">NUTELLA CREPE</text>
+    <text x="444" y="303" font-size="15" text-anchor="end">11.25</text>
+    <text x="24" y="316" font-size="11" fill="#d4d8dc">Hazelnut spread and cream</text>
+    <text x="24" y="336" font-size="16">BANANA NUTELLA CREPE</text>
+    <text x="444" y="336" font-size="15" text-anchor="end">12.95</text>
+    <text x="24" y="349" font-size="11" fill="#d4d8dc">Banana and hazelnut spread</text>
+    <text x="24" y="369" font-size="16">CHOCOLATE CREPE</text>
+    <text x="444" y="369" font-size="15" text-anchor="end">11.25</text>
+    <text x="24" y="382" font-size="11" fill="#d4d8dc">Milk or dark chocolate</text>
+    <text x="24" y="402" font-size="16">DULCE DE LECHE CREPE</text>
+    <text x="444" y="402" font-size="15" text-anchor="end">11.25</text>
+    <text x="24" y="415" font-size="11" fill="#d4d8dc">Caramel and whipped cream</text>
+    <text x="24" y="435" font-size="16">S’MORES CREPE</text>
+    <text x="444" y="435" font-size="15" text-anchor="end">12.75</text>
+    <text x="24" y="448" font-size="11" fill="#d4d8dc">Chocolate, marshmallow and graham cracker</text>
+    <text x="24" y="468" font-size="16">STRAWBERRY CHOCOLATE CREPE</text>
+    <text x="444" y="468" font-size="15" text-anchor="end">13.95</text>
+    <text x="24" y="481" font-size="11" fill="#d4d8dc">Strawberries and chocolate</text>
+    <text x="24" y="501" font-size="16">BANANA DULCE DE LECHE CREPE</text>
+    <text x="444" y="501" font-size="15" text-anchor="end">12.95</text>
+    <text x="24" y="514" font-size="11" fill="#d4d8dc">Banana and caramel</text>
+    <text x="1037" y="42" font-size="23" text-anchor="middle">SPECIALTY CREPES</text>
+    <text x="819" y="72" font-size="16">BASIC CHEESE CREPE</text>
+    <text x="1256" y="72" font-size="15" text-anchor="end">9.95</text>
+    <text x="819" y="85" font-size="11" fill="#d4d8dc">Cheddar, jack, mozzarella or feta</text>
+    <text x="819" y="105" font-size="16">BREAKFAST CREPE</text>
+    <text x="1256" y="105" font-size="15" text-anchor="end">12.50</text>
+    <text x="819" y="118" font-size="11" fill="#d4d8dc">Eggs and cheese</text>
+    <text x="819" y="138" font-size="16">BREAKFAST PLUS CREPE</text>
+    <text x="1256" y="138" font-size="15" text-anchor="end">14.50</text>
+    <text x="819" y="151" font-size="11" fill="#d4d8dc">Eggs, cheese and ham or turkey</text>
+    <text x="819" y="171" font-size="16">VEGGIE CREPE</text>
+    <text x="1256" y="171" font-size="15" text-anchor="end">12.95</text>
+    <text x="819" y="184" font-size="11" fill="#d4d8dc">Tomato, avocado, sprouts and cheese</text>
+    <text x="819" y="204" font-size="16">TURKEY CREPE</text>
+    <text x="1256" y="204" font-size="15" text-anchor="end">13.25</text>
+    <text x="819" y="217" font-size="11" fill="#d4d8dc">Turkey, tomato, sprouts and jack</text>
+    <text x="819" y="237" font-size="16">HAM &amp; CHEESE CREPE</text>
+    <text x="1256" y="237" font-size="15" text-anchor="end">11.95</text>
+    <text x="819" y="250" font-size="11" fill="#d4d8dc">Ham and choice of cheese</text>
+    <text x="819" y="270" font-size="16">HAWAIIAN CREPE</text>
+    <text x="1256" y="270" font-size="15" text-anchor="end">12.95</text>
+    <text x="819" y="283" font-size="11" fill="#d4d8dc">Ham, pineapple and cheese</text>
+    <text x="819" y="303" font-size="16">FLORENTINE CREPE</text>
+    <text x="1256" y="303" font-size="15" text-anchor="end">13.25</text>
+    <text x="819" y="316" font-size="11" fill="#d4d8dc">Spinach, red onion and feta</text>
+    <text x="819" y="336" font-size="16">PESTO CREPE</text>
+    <text x="1256" y="336" font-size="15" text-anchor="end">12.25</text>
+    <text x="819" y="349" font-size="11" fill="#d4d8dc">Tomato, cheddar and pesto</text>
+    <text x="819" y="369" font-size="16">TURKEY PESTO CREPE</text>
+    <text x="1256" y="369" font-size="15" text-anchor="end">14.25</text>
+    <text x="819" y="382" font-size="11" fill="#d4d8dc">Turkey, avocado, jack and pesto</text>
+    <text x="819" y="402" font-size="16">CRAB SALAD CREPE</text>
+    <text x="1256" y="402" font-size="15" text-anchor="end">21.95</text>
+    <text x="819" y="415" font-size="11" fill="#d4d8dc">Crab salad, avocado and romaine</text>
+    <text x="819" y="435" font-size="16">CHICKEN RANCH CREPE</text>
+    <text x="1256" y="435" font-size="15" text-anchor="end">14.25</text>
+    <text x="819" y="448" font-size="11" fill="#d4d8dc">Chicken, tomato and ranch</text>
+    <text x="819" y="468" font-size="16">GRILLED CHICKEN CREPE</text>
+    <text x="1256" y="468" font-size="15" text-anchor="end">13.75</text>
+    <text x="819" y="481" font-size="11" fill="#d4d8dc">Chicken, tomato, spinach and red onion</text>
+    <text x="631" y="42" font-size="23" text-anchor="middle">FRENCH FRIES</text>
+    <text x="477" y="76" font-size="15">SMALL FRENCH FRIES</text>
+    <text x="785" y="76" font-size="15" text-anchor="end">7.95</text>
+    <text x="477" y="109" font-size="15">LARGE FRENCH FRIES</text>
+    <text x="785" y="109" font-size="15" text-anchor="end">8.95</text>
+    <text x="477" y="142" font-size="15">GARLIC FRIES · SMALL</text>
+    <text x="785" y="142" font-size="15" text-anchor="end">10.95</text>
+    <text x="477" y="175" font-size="15">GARLIC FRIES · LARGE</text>
+    <text x="785" y="175" font-size="15" text-anchor="end">11.95</text>
+    <text x="477" y="208" font-size="15">FUNNEL CAKE FRIES</text>
+    <text x="785" y="208" font-size="15" text-anchor="end">10.95</text>
+    <text x="631" y="288" font-size="23" text-anchor="middle">COFFEE DRINKS</text>
+    <text x="477" y="328" font-size="14">BREWED COFFEE</text>
+    <text x="723" y="328" font-size="15" text-anchor="end">3.75</text>
+    <text x="785" y="328" font-size="15" text-anchor="end">4.25</text>
+    <text x="477" y="351" font-size="14">ESPRESSO</text>
+    <text x="723" y="351" font-size="15" text-anchor="end">3.75</text>
+    <text x="785" y="351" font-size="15" text-anchor="end">4.25</text>
+    <text x="477" y="374" font-size="14">LATTE</text>
+    <text x="723" y="374" font-size="15" text-anchor="end">5.75</text>
+    <text x="785" y="374" font-size="15" text-anchor="end">6.25</text>
+    <text x="477" y="397" font-size="14">CAPPUCCINO</text>
+    <text x="723" y="397" font-size="15" text-anchor="end">5.75</text>
+    <text x="785" y="397" font-size="15" text-anchor="end">6.25</text>
+    <text x="477" y="420" font-size="14">CARAMEL MACCHIATO</text>
+    <text x="723" y="420" font-size="15" text-anchor="end">6.25</text>
+    <text x="785" y="420" font-size="15" text-anchor="end">6.95</text>
+    <text x="477" y="443" font-size="14">MOCHA</text>
+    <text x="723" y="443" font-size="15" text-anchor="end">5.95</text>
+    <text x="785" y="443" font-size="15" text-anchor="end">6.50</text>
+    <text x="477" y="466" font-size="14">AMERICANO</text>
+    <text x="723" y="466" font-size="15" text-anchor="end">4.25</text>
+    <text x="785" y="466" font-size="15" text-anchor="end">4.75</text>
+    <text x="477" y="489" font-size="14">CHAI LATTE</text>
+    <text x="723" y="489" font-size="15" text-anchor="end">5.95</text>
+    <text x="785" y="489" font-size="15" text-anchor="end">6.50</text>
+    <text x="477" y="512" font-size="14">TEA</text>
+    <text x="723" y="512" font-size="15" text-anchor="end">3.75</text>
+    <text x="785" y="512" font-size="15" text-anchor="end">4.25</text>
+    <text x="477" y="535" font-size="14">HOT CHOCOLATE</text>
+    <text x="723" y="535" font-size="15" text-anchor="end">5.25</text>
+    <text x="785" y="535" font-size="15" text-anchor="end">5.75</text>
+    <text x="723" y="306" font-size="10" text-anchor="end">SMALL</text>
+    <text x="785" y="306" font-size="10" text-anchor="end">LARGE</text>
+    <text x="477" y="558" font-size="14">MILK</text>
+    <text x="723" y="558" font-size="15" text-anchor="end">2.75</text>
+    <text x="785" y="558" font-size="15" text-anchor="end">3.25</text>
+    <text x="24" y="550" font-size="13">ADD NUTELLA OR CONDENSED MILK</text>
+    <text x="444" y="550" font-size="15" text-anchor="end">2.00</text>
+    <text x="819" y="528" font-size="13">ADD AVOCADO</text>
+    <text x="1256" y="528" font-size="15" text-anchor="end">2.00</text>
+    <text x="819" y="550" font-size="13">ADD CHIPOTLE SAUCE</text>
+    <text x="1256" y="550" font-size="15" text-anchor="end">1.00</text>
+  </g>
+  <g fill="url(#garland)">
+    <rect x="-10" y="-24" width="1300" height="32"/>
+    <rect x="0" y="-24" width="576" height="32" transform="translate(2 576) rotate(-90)"/>
+    <rect x="0" y="-24" width="576" height="32" transform="translate(1278 0) rotate(90)"/>
+  </g>
+  <path d="M8 565Q110 579 205 568T409 569T619 568T835 569T1041 568T1274 564" fill="none" stroke="#939183" stroke-width="1.8"/>
+  <g><use href="#fairy" x="31" y="-10"/><use href="#fairy" x="174" y="-9"/><use href="#fairy" x="288" y="-7"/><use href="#fairy" x="479" y="-10"/><use href="#fairy" x="642" y="-7"/><use href="#fairy" x="811" y="-11"/><use href="#fairy" x="973" y="-7"/><use href="#fairy" x="1154" y="-10"/><use href="#fairy" x="1283" y="47"/><use href="#fairy" x="1280" y="227"/><use href="#fairy" x="1284" y="418"/><use href="#fairy" x="4" y="64"/><use href="#fairy" x="3" y="231"/><use href="#fairy" x="4" y="407"/><use href="#fairy" x="58" y="570"/><use href="#fairy" x="175" y="569"/><use href="#fairy" x="275" y="564"/><use href="#fairy" x="416" y="569"/><use href="#fairy" x="540" y="569"/><use href="#fairy" x="675" y="566"/><use href="#fairy" x="809" y="569"/><use href="#fairy" x="945" y="571"/><use href="#fairy" x="1071" y="566"/><use href="#fairy" x="1205" y="569"/></g>
+</svg>

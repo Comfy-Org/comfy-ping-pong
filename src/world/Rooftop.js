@@ -104,7 +104,7 @@ export class Rooftop {
     this.fireworks = new Fireworks(this.game, g);
     g.updateMatrixWorld(true);
     this.seats = new Seats(this.game, this.explore, this._seatProps, []);
-    this.spots.push(...this.seats.spots());
+    this.spots.push(...this.seats.spots({ rects: this.rects, colliders: this.colliders }));
     this.setNight(0);
   }
 
@@ -798,8 +798,9 @@ export class Rooftop {
     this._bg = g.scene.background;
     g.scene.fog = null;
     g.scene.background = new THREE.Color('#1c2340');
+    ex.seats?.dropRemote(); // their pulled-out chair here is stale by the time we're back
     this._office = { colliders: ex.colliders, rects: ex.rects, camRects: ex.camRects, camBlocks: ex.camBlocks, spots: ex.spots, seats: ex.seats };
-    Object.assign(ex, { colliders: this.colliders, rects: this.rects, camRects: this.camRects, camBlocks: this.camBlocks, spots: [...this.spots, ex.elevator.spot()], seats: this.seats });
+    Object.assign(ex, { colliders: this.colliders, rects: this.rects, camRects: this.camRects, camBlocks: this.camBlocks, spots: [...this.spots, ex.elevator.spot('roof')], seats: this.seats });
     ex.world = 'roof';
     ex.zoneAt = (x, z) => this.zoneAt(x, z);
     ex.surfaceAt = (x, z) => this.surfaceAt(x, z);
@@ -817,6 +818,7 @@ export class Rooftop {
     this.group.visible = false;
     g.scene.fog = this._fog;
     g.scene.background = this._bg;
+    this.seats?.dropRemote();
     if (this._office) Object.assign(ex, this._office);
     ex.world = 'office';
     ex.zoneAt = null;

@@ -1,0 +1,551 @@
+// EHDD first-floor plan and sections B/C (Architect, June 2013, pp. 286–289),
+// registered to the Pier 15 slip and east corners on OSM way 1390720125.
+// Heights, window spacing and gallery furnishings are estimated from Bruce
+// Damonte's lagoon and upper-gallery photographs on the architect's project page.
+import * as THREE from 'three';
+import { pavilionDepth as depth, pavilionWidth as width, pavilionSite as site, bayDoor, patioDoor, buildSeaglass } from './Seaglass.js';
+import { buildTerraceLamps } from './Pier15Terrace.js';
+import { buildObservatoryExterior } from './BayObservatoryExterior.js';
+import { dockBayCount } from './Pier17WingRoof.js';
+import { buildPier17North, buildPier17BayEnd, pier17EndCorners } from './Pier17BayEnd.js';
+import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
+import { StreetReflections } from './StreetReflections.js';
+import { CurtainWallGlazing } from './CurtainWallGlazing.js';
+import { pierPoint as xy, pierCoordinates, reflectionBox } from './PierOne.js';
+import { uprightReflection } from './WaterfrontReflections.js';
+import { beam, turned, pierGuardrail } from './WaterfrontFixtures.js';
+
+export const bayEndEdge=[[-597.79,264.82],[-597.91,256.08],[-595.69,256.15],
+  [-595.85,237.05],[-595.76,231.79],[-592.56,207.89],[-588.04,174.57],
+  [-579.08,174.39],[-578.96,186.69],[-575.61,186.65]];
+// One continuous ring from the south walkway, around the pavilion and onto
+// the western overlook. The two concave corners bound the enclosed rooms.
+export const bayEndReturn=[...bayEndEdge,[-575.24,207.64],[-571.12,207.56],
+  [-570.73,218.92],[-561.28,218.76],[-561.03,231.12],[-582.56,231.44],
+  [-582.20,256.22],[-552.33,255.78],[-552.29,258.65],[-514.87,258.20]];
+
+const northShed=[[-655.22,23.69],[-611.97,23.01],...pier17EndCorners];
+// Only remove the coarse land cells east of the pier bulkheads. The water
+// surface and the individual pile-supported aprons render at their own grades.
+const u=([x,,z])=>pierCoordinates(x,z)[0], v=([x,,z])=>pierCoordinates(x,z)[1];
+// Include both slips around Pier 9. Stopping under the transit shed
+// leaves triangular pieces of hillside across the water beside the shed.
+export const lagoonTerrainCut=[p=>u(p)+659,p=>-365-u(p),p=>v(p)-21,p=>282-v(p)];
+export const northHead=[[-597.79,264.82],[-604.52,264.99],[-657.87,266.05],
+  [-657.96,261.59],[-651.40,261.48],[-621.69,261.01],[-621.73,255.33],
+  [-608.20,255.12],[-604.73,256.22],[-597.91,256.08]];
+// Photo-fit the inset at the paired service gates to the concrete edge in the
+// September 2025 bay views. The metre of setback and the end returns are estimates.
+export const pier17RailStart=[-593.6,264.74];
+const insetStart=[-593.62,263.67], insetSeam=[-597.81,263.75];
+const insetCorner=[-612.48,264.05], outerCorner=[-612.46,265.12];
+const freightEdge=[-621.62,265.30];
+export const bayEndWalkReturn=[pier17RailStart,insetStart,insetSeam,...bayEndReturn.slice(1)];
+export const northHeadWalk=[insetSeam,insetCorner,outerCorner,...northHead.slice(2)];
+export const harpBase=[-600.9,263.30];
+export function lagoonReflectors(){
+  const face=(a,b,bottom,top,colour)=>uprightReflection(xy(a),xy(b),bottom,top,colour);
+  return [face(site(0,0),site(width,0),.09,4.4,'#a29b87'),
+    face(site(0,0),site(width,0),4.4,8.87,'#afc2be'),
+    face(site(0,0),site(width,0),8.87,10.2,'#545b59'),
+    face([-561.48,207.4],[-564.30,37],-.65,6.8,'#8b8880'),
+    face([-608.20,255.12],[-611.97,23.01],.05,4.1,'#6c6a62'),
+    face([-604.92,235.72],[-608.37,22.95],4.02,4.35,'#acaa91'),
+    face([-608.52,235.78],[-611.97,23.01],4.69,5.94,'#6a7776')];
+}
+
+const gyroidBase=[-582.6,181.8];
+const terraceTables=[[-578.8,225.4],[-573.2,225.3],[-567.2,225.2]];
+const highLamp=[-565.4,220.4];
+export const lagoonFixtures=[[...gyroidBase,1.55],...terraceTables.map(([u,v])=>[u,v,1.23]),[...highLamp,.15]];
+
+// The Exploratorium's Geometry Playground exhibit is a thick gyroid clipped
+// to a cube. Sampling the periodic surface leaves genuine sightlines through it.
+function buildGyroid(parent,wood){
+  const resolution=28;
+  const field=new MarchingCubes(resolution,wood,false,false,7500);
+  field.isolation=0;
+  const coordinate=i=>i*2/resolution-1;
+  for(let k=0;k<resolution;k++)for(let j=0;j<resolution;j++)for(let i=0;i<resolution;i++){
+    const x=coordinate(i),y=coordinate(j),z=coordinate(k);
+    const a=x*3.80+.45,b=y*3.80+.90,c=z*3.80+.16;
+    const sheet=Math.sin(a)*Math.cos(b)+Math.sin(b)*Math.cos(c)+Math.sin(c)*Math.cos(a);
+    const shell=.25-Math.abs(sheet),boundary=.84-Math.max(Math.abs(x),Math.abs(y),Math.abs(z));
+    field.setCell(i,j,k,Math.min(shell,boundary*4));
+  }
+  field.update();
+  const shape=new THREE.BufferGeometry();
+  for(const name of ['position','normal']){
+    const buffer=field.geometry.getAttribute(name);
+    shape.setAttribute(name,new THREE.BufferAttribute(buffer.array.slice(0,3*field.count),3));
+  }
+  const model=new THREE.Mesh(shape,wood),[x,z]=xy(gyroidBase);
+  model.name='Geometry Playground gyroid';model.scale.setScalar(1.55);
+  model.position.set(x,1.38,z);model.rotation.y=.36;parent.add(model);
+  field.geometry.dispose();
+}
+
+let apronConcreteMap;
+function finishApron(material){
+  if(!apronConcreteMap){
+    apronConcreteMap=new THREE.TextureLoader().load(new URL('./textures/ferry-promenade-concrete.webp',import.meta.url).href);
+    apronConcreteMap.wrapS=apronConcreteMap.wrapT=THREE.RepeatWrapping;
+    apronConcreteMap.colorSpace=THREE.SRGBColorSpace;
+    apronConcreteMap.repeat.setScalar(.20);
+    apronConcreteMap.anisotropy=8;
+  }
+  material.map=apronConcreteMap;
+  material.userData.groundTiling=true;
+  return material;
+}
+
+export function buildBayObservatory(batch,ground,wall,solid,m,parent){
+  const frame=solid('#434844'), cap=solid('#626562'), slab=solid('#c3c1b7');
+  const [gx,gz]=xy(site(width/2,depth/2));
+  const sheds=[{id:25489458,h:6.65,p:[...northShed,northShed[0]]},
+    {id:25478444,h:7.47,p:[[-564.3,37],[-561.28,219.36],[-518,219],[-521,37],[-564.3,37]]}];
+  const reflections=new StreetReflections({buildings:sheds},xy,{observatory:{position:{x:gx,y:4.9,z:gz}}});
+  const glass=reflections.clearGlass('observatory',{color:'#b7cacc',opacity:.21,reflectivity:.46});
+  const bayGlass=reflections.clearGlass('observatory',{color:'#d3dfdd',opacity:.09,reflectivity:.36});
+  buildGyroid(parent,solid('#ab784f'));
+  const warm=solid('#f0dfba'),ceiling=solid('#dcd8c8');
+  ceiling.emissive.set('#f3e2b7');ceiling.emissiveIntensity=.31;
+  warm.emissive.set('#ffebc1');warm.emissiveIntensity=.28;
+  const floor=(mat,x1,x2,d1,d2,y)=>batch.floor(mat,[[x1,d1],[x2,d1],[x2,d2],[x1,d2]].map(([x,d])=>xy(site(x,d))),y);
+  const face=(x,d,endX,endD)=>wall(xy(site(x,d)),xy(site(endX,endD)));
+  const front=face(0,0,width,0);
+  // The two glazed stories share an exposed slab. The low glazed connector
+  // beside them has a separate flat terrace roof in EHDD's transverse section.
+  for(const [x1,x2,d1,d2,high,mat] of [[0,width,0,depth,4.46,slab],
+    [width,30.5,0,depth,4.46,slab]]){
+    floor(mat,x1,x2,d1,d2,high);
+  }
+  floor(ceiling,.04,width-.04,.04,depth-.04,9.85);
+  floor(ceiling,.04,width-.04,.04,depth-.04,4.17);
+  const core=face(12,9,18,9);
+  buildSeaglass(batch,ground,wall,solid,glass);
+  core.box(slab,2.0,5.9,4.46,8.52,-.15,.15);
+  function glazed(w,upper,bays,door=null,base=.08,panes=glass,upperPanes=null){
+    const h=upper?10.17:4.46,pitch=w.length/bays;
+    const spans=door?[[0,door[0]],[door[1],w.length]]:[[0,w.length]];
+    const paneTop=upperPanes?4.47:h-.15;
+    for(const [a,b] of spans)w.panel(panes,a,b,base+.03,paneTop,-.05);
+    if(upperPanes)w.panel(upperPanes,0,w.length,4.47,h-.15,-.05);
+    if(door){
+      w.panel(panes,...door,2.40,paneTop,-.05);
+      w.box(frame,...door,2.34,2.40,-.10,.035);
+      for(const [i,jamb] of door.entries()){
+        w.box(frame,jamb-.035,jamb+.035,.08,2.40,-.10,.035);
+        // The two leaves are held open along their jambs.
+        const side=i?-1:1,leaf=jamb+side*.07;
+        w.box(panes,leaf-.009,leaf+.009,.12,2.32,-1.01,-.075);
+        w.box(frame,leaf-.022,leaf+.022,.10,.18,-1.03,-.06);
+        w.box(cap,leaf+side*.075-.017,leaf+side*.075+.017,.84,1.53,-.87,-.82);
+      }
+    }
+    for(const [lo,hi] of [[.08,.18],[3.42,3.48],[4.19,4.48],...(upper?[[4.70,4.76],[7.96,8.02],[8.80,8.85],[9.89,10.18]]:[])]){
+      if(hi<=base)continue;
+      for(const [a,b] of (door && lo<2.4?spans:[[0,w.length]]))w.box(frame,a,b,Math.max(base,lo),hi,-.15,.033);
+    }
+    for(let i=0;i<=bays;i++){
+      const x=i*pitch,lo=door && x>door[0] && x<door[1]?2.40:base;
+      w.box(frame,x-.028,x+.028,lo,h-.13,-.10,.035);
+      if(i%4===0)w.box(cap,x-.075,x+.075,lo,h-.13,-.37,-.17);
+    }
+    if(upper&&!upperPanes)w.panel(cap,0,w.length,8.88,9.87,-.065);
+  }
+  const cornerGlass=buildObservatoryExterior(batch,face(0,depth,0,0),width,solid);
+  glazed(front,true,16,patioDoor);
+  glazed(face(width,depth,0,depth),true,16,[width-bayDoor[1],width-bayDoor[0]],.08,bayGlass,cornerGlass);
+  glazed(face(width,0,width,depth),true,17,null,4.46);
+  glazed(face(width,0,30.5,0),false,6);
+  glazed(face(30.5,depth,width,depth),false,6);
+  const eastRoom=face(30.5,depth,30.5,0);
+  eastRoom.box(slab,0,depth,.07,4.45,-.16,0);
+  // Visible structure and furniture give the viewer actual parallax through
+  // the near pane and the opposite bay-facing windows.
+  for(let x=1.15;x<width;x+=5.15){
+    const line=face(x,0,x,depth);
+    line.box(slab,.20,depth-.20,9.62,10.12,-.085,.085);
+    for(const d of [.75,depth-.75]){
+      const [a,b]=xy(site(x,d));
+      const foot=d>20 && x>bayDoor[0] && x<bayDoor[1]?4.46:.09;
+      turned(batch,cap,a,b,[[foot,.11],[9.88,.11]],8);
+    }
+    for(const d of [5,11,18])line.box(warm,d,d+2.4,9.49,9.53,-.09,.09);
+  }
+  // Shallow exhibit tables on the upper level as seen through the glass.
+  for(const [x,d] of [[3.6,5.7],[8.8,12.3],[16,4.8],[5.8,19]]){
+    const w=face(x,d,x+1,d);
+    w.box(m.pile,-1.02,1.02,5.41,5.50,-.49,.49);
+    for(const u of [-.79,.79])w.box(frame,u-.04,u+.04,4.46,5.41,-.34,.34);
+  }
+  const patioSeat=solid('#b5ad45'),wood=solid('#a88053');
+  for(const [u,v] of terraceTables){
+    const [x,z]=xy([u,v]);
+    turned(batch,m.iron,x,z,[[.06,.31],[.12,.31],[.15,.06],[.77,.06]],12);
+    turned(batch,wood,x,z,[[.76,.64],[.81,.64],[.813,.001]],24);
+    for(let k=0;k<4;k++){
+      const t=Math.PI*k/2,dx=Math.cos(t),dz=Math.sin(t);
+      const pos=(offset,side)=>xy([u+dx*offset-dz*side,v+dz*offset+dx*side]);
+      const chair=wall(pos(.91,0),pos(.91,1));
+      chair.box(patioSeat,-.2,.2,.44,.48,-.19,.20);
+      chair.box(patioSeat,-.2,.2,.48,.79,-.20,-.16);
+      for(const j of [-.16,.16])for(const k of [-.14,.14])chair.box(cap,j-.015,j+.015,.06,.44,k-.015,k+.015);
+    }
+  }
+  buildTerraceLamps(batch,wall,parent,solid);
+  const [lampX,lampZ]=xy(highLamp), highArm=wall(xy(highLamp),xy([highLamp[0]+1,highLamp[1]]));
+  turned(batch,cap,lampX,lampZ,[[.055,.15],[.13,.15],[.21,.085],[8.55,.069]],10);
+  highArm.box(cap,-.45,2.83,8.43,8.55,-.075,.075);
+  highArm.box(warm,1.55,2.8,8.38,8.43,-.09,.09);
+  // Instrument buoy seen in the lagoon photograph.
+  const [bx,bz]=xy([-590.72,164.4]);
+  turned(batch,m.roof,bx,bz,[[-2.47,.42],[-2.21,.59],[-2.01,.56],[-1.91,.43],[-1.90,.01]],18);
+  turned(batch,m.red,bx,bz,[[-2.20,.60],[-2.10,.60]],18);
+  turned(batch,cap,bx,bz,[[-1.90,.12],[-1.38,.12],[-1.37,.095],[-.57,.04]],10);
+  // Rows of cut-off piles remain visible in the open slip west of the plaza.
+  for(let u=-593.6;u<=-577;u+=4.6)for(let v=119;v<189;v+=5.3){
+    if(v>174 && u> -588)continue;
+    const [x,z]=xy([u+(v-120)*.014,v]);
+    const top=-1.63+.09*Math.sin(u*2.1+v*.62);
+    turned(batch,m.pile,x,z,[[-3.1,.20],[top,.205],[top+.003,.001]],10);
+  }
+  // The original dock slab and fenders stand below the north loading gallery.
+  const shed=wall(xy([-561.48,207.4]),xy([-564.30,37]));
+  const pierConcrete=solid('#989d96'), substructure=solid('#858a85');
+  const deck=finishApron(solid('#cbc8be'));
+  shed.box(deck,0,shed.length,-.32,.051,-.15,8.46);
+  shed.box(pierConcrete,0,shed.length,-.68,-.26,7.66,8.41);
+  for(let s=1.2;s<shed.length;s+=3.25){
+    const [x,,z]=shed.point(s,0,8.02);
+    turned(batch,pierConcrete,x,z,[[-3.3,.275],[-1.02,.275],[-.84,.37],[-.65,.37]],10);
+    shed.box(substructure,s-.43,s+.43,-.87,-.65,7.54,8.45);
+  }
+  shed.box(cap,0,shed.length,.44,.57,8.30,8.45);
+}
+
+// The postwar freight doors sit in deep, shaded reveals. Bake the
+// corrugations and the light falloff into the steel, leaving the concrete
+// threshold and returns in relief. This avoids subpixel strips at a distance.
+function dockShutter(solid,w) {
+  const canvas=document.createElement('canvas');
+  canvas.width=256; canvas.height=512;
+  const ctx=canvas.getContext('2d');
+  for(let j=0;j<32;j++){
+    const y=j*16;
+    ctx.fillStyle=j%2 ? '#756f64' : '#726e65';
+    ctx.fillRect(0,y,256,16);
+    ctx.fillStyle='#4b4a44';ctx.fillRect(0,y,256,2);
+    ctx.fillStyle='#918f83';ctx.fillRect(0,y+2,256,1);
+  }
+  const shade=(gradient,stops)=>{
+    for(const [v,a] of stops)gradient.addColorStop(v,'rgba(16,16,18,'+a+')');
+    ctx.fillStyle=gradient;ctx.fillRect(0,0,256,512);
+  };
+  shade(ctx.createLinearGradient(0,0,0,512),[[0,.81],[.24,.33],[.85,.02],[1,.32]]);
+  shade(ctx.createLinearGradient(0,0,256,0),[[0,.73],[.14,0],[.91,0],[1,.6]]);
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  const steel=solid('#ffffff',.69);
+  steel.name='Pier 17 recessed freight shutters';
+  steel.map=steel.emissiveMap=map;
+  steel.emissive.set('#786e67');
+  const uv=[];
+  w.batch.surfaceUVs ??= new Map();
+  w.batch.surfaceUVs.set(steel,uv);
+  return (a,b)=>{
+    w.panel(steel,a,b,.13,3.69,-.45);
+    uv.push(0,0,1,0,1,1,0,0,1,1,0,1);
+  };
+}
+
+// A translucent olive backing mutes the reflection of Pier 15 in the
+// continuous clerestory. The converted loading doors below stay clear.
+function wiredGlass() {
+  const image=document.createElement('canvas');
+  image.width=512;image.height=64;
+  const ctx=image.getContext('2d');
+  ctx.globalAlpha=.68;
+  for(let i=0;i<16;i++){
+    ctx.fillStyle=['#858779','#7d8379','#747e72','#888c80'][i*7%4];
+    ctx.fillRect(i*32,0,32,64);
+    ctx.fillStyle='#bfc2ad';ctx.fillRect(i*32,0,2,64);
+  }
+  const map=new THREE.CanvasTexture(image);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.anisotropy=8;
+  return map;
+}
+
+// Light drops off towards the suspended canopy. Work in dock metres
+// so the broad shadow and the darker reveals stay aligned at any LOD.
+function dockShade(mat,w,pitch,freightBays) {
+  mat.onBeforeCompile=shader=>{
+    shader.uniforms.dockAxis={value:new THREE.Vector4(...w.origin,w.tx,w.tz)};
+    shader.uniforms.dockPitch={value:new THREE.Vector2(pitch,freightBays*pitch)};
+    shader.vertexShader='uniform vec4 dockAxis; varying vec2 dockUV;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`
+        #include <begin_vertex>
+        dockUV=vec2(dot(position.xz-dockAxis.xy,dockAxis.zw),position.y);
+      `);
+    shader.fragmentShader='uniform vec2 dockPitch; varying vec2 dockUV;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float bay=abs(mod(dockUV.x,dockPitch.x)-dockPitch.x*.5);
+        float jamb=bay-(dockUV.x<dockPitch.y?1.85:2.48);
+        float bounce=smoothstep(.05,.58,dockUV.y);
+        float cover=smoothstep(1.32,4.23,dockUV.y);
+        float ends=smoothstep(0.,2.,min(dockUV.x,dockPitch.y+4.*dockPitch.x-dockUV.x));
+        float shade=mix(.91,.42,cover)*mix(.47,1.,bounce);
+        shade*=mix(.72,1.,smoothstep(0.,.35,jamb));
+        outgoingLight*=mix(1.,shade,ends);
+        #include <opaque_fragment>
+      `);
+  };
+}
+
+// South elevation of Pier 17, seen across the lagoon in Bruce Damonte's EHDD
+// photographs. The historic district survey (section 7, p.128) identifies
+// the steel sash and suspended wood-and-steel canopy of the 1950s addition.
+// Bay spacing, canopy projection and tie heights are photographic estimates.
+function pier17LoadingDock(batch, w, solid, m, parent) {
+  const frame = solid('#4a514e'), flashing = solid('#777966');
+  const soffit = solid('#867e65'), fascia = solid('#b8ad8c');
+  const shutter = dockShutter(solid,w), rail = solid('#393932');
+  const siding = solid('#c1c2b8'), base = solid('#b4a99c');
+  const boards = new THREE.TextureLoader().load(new URL('./textures/pier-17-lagoon-siding.webp',import.meta.url).href);
+  boards.wrapS = boards.wrapT = THREE.RepeatWrapping;
+  boards.colorSpace = THREE.SRGBColorSpace;
+  boards.repeat.set(.20,.50);
+  boards.anisotropy = 8;
+  siding.map = boards;
+  siding.userData = {wallTiling:true, wallBasis:[w.tx,w.tz]};
+  // Diffuse bounce from the open lagoon lifts the painted wood in the deep eave.
+  soffit.emissive.set('#504b3d'); soffit.emissiveIntensity=.45;
+  siding.emissiveMap=boards; siding.emissive.set('#939289'); siding.emissiveIntensity=.34;
+  soffit.map=boards;
+  soffit.userData.groundTiling=true;
+  const opposite = [[-564.3,37],[-561.28,219.36],[-518,219],[-521,37]];
+  const glass = new CurtainWallGlazing([reflectionBox(opposite.map(xy),7.5)], {
+    waterLevel:-2.2, steelSash:true, backingMap:wiredGlass(),
+  });
+
+  // Dividing the painted wall at the openings exposes the jambs under the
+  // canopy. Its windows and freight bays share a single batch of glazing.
+  const length = w.length, bays = dockBayCount(length), pitch = length/bays;
+  // The shed and lean-to share a single roof valley in Pier17WingRoof.
+  const coveredBays=bays-2, coveredEnd=coveredBays*pitch;
+  const ribbonSill = 4.69, ribbonHead = 5.94;
+  const foot=base.clone();
+  foot.map=new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href);
+  foot.map.wrapS=foot.map.wrapT=THREE.RepeatWrapping;
+  foot.map.colorSpace=THREE.SRGBColorSpace;
+  foot.map.repeat.set(.29,.77);
+  foot.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
+  const clapboard=siding.clone();
+  const convertedStart=coveredBays-4;
+  for(const mat of [clapboard,foot])dockShade(mat,w,pitch,convertedStart);
+  w.box(siding,0,coveredEnd,ribbonHead,6.65,-.22,0);
+  w.box(siding,0,coveredEnd,3.72,ribbonSill,-.22,0);
+  // Folded top fascia and lower head beam frame the sash band.
+  w.box(fascia,0,coveredEnd,5.98,6.59,0,.085);
+  w.box(flashing,0,coveredEnd,6.56,6.76,-.18,.115);
+  w.box(frame,0,coveredEnd,3.72,3.94,-.23,.022);
+  fascia.emissive.set('#625943');
+  w.box(frame,0,coveredEnd,ribbonSill-.07,ribbonSill,-.19,.055);
+  w.box(frame,0,coveredEnd,ribbonHead,ribbonHead+.055,-.19,.055);
+  for (let i=0; i<coveredBays; i++) {
+    const l=i*pitch, r=(i+1)*pitch, center=(l+r)/2;
+    const converted=i>=convertedStart;
+    const half=converted ? 2.48 : 1.85;
+    const left=center-half, right=center+half;
+    const back=converted ? -.30 : -.49;
+    for (const [a,b] of [[l,left],[right,r]]) {
+      w.box(foot,a,b,.045,.76,back,.028);
+      w.box(clapboard,a,b,.76,3.72,back,0);
+      w.box(frame,a,b,.755,.802,0,.036);
+    }
+    w.box(frame,l,l+.12,ribbonSill,ribbonHead,-.2,.035);
+    glass.addPanel(w,[l+.12,r],[ribbonSill,ribbonHead], {
+      columns:[i*8,(i+1)*8],rows:[0,2],depth:-.15,filter:[.70,.73,.63],backingRect:[0,0,1,1],
+    });
+    for (let k=1; k<8; k++) {
+      const x=l+k*pitch/8;
+      w.panel(frame,x-.023,x+.023,ribbonSill,ribbonHead,-.085);
+    }
+    w.panel(frame,l+.12,r,5.53,5.56,-.081);
+
+    w.box(base,left,right,-.03,.06,back-.04,.015);
+    w.box(rail,left,right,.055,3.72,back-.03,back);
+    if (converted) {
+      // TEF's Swissnex conversion at the bay end glazed former freight bays.
+      glass.addPanel(w,[left+.07,right-.07],[.18,3.62], {
+        columns:[0,4],rows:[0,2],depth:-.25,filter:[.64,.79,.77],
+      });
+      for (let k=1; k<4; k++) {
+        const x=left+(right-left)*k/4;
+        w.box(frame,x-.032,x+.032,.16,3.65,-.255,-.18);
+      }
+      w.box(frame,left,right,2.57,2.64,-.255,-.18);
+    } else {
+      shutter(left+.065,right-.065);
+      w.box(rail,left-.09,right+.09,3.54,3.78,back,.035);
+      // Fold the shutter hood back under the canopy at each opening.
+      w.box(flashing,left-.11,right+.11,3.71,3.86,.035,.24);
+      w.box(frame,left-.09,right+.09,3.54,3.71,.035,.21);
+    }
+    w.box(rail,left-.05,left+.065,.08,3.72,back,.025);
+    w.box(rail,right-.065,right+.05,.08,3.72,back,.025);
+  }
+
+  // In the 2025 bay view the canopy ends before the broad, uncovered
+  // Swissnex corner window. The parapet rises to meet the folding-door wall.
+  const corner=siding.clone(); corner.color.set('#dae0de');
+  corner.map=boards.clone();
+  corner.map.repeat.y=.28;corner.map.needsUpdate=true;
+  corner.emissiveMap=corner.map;
+  const winLeft=length-10.7, winRight=length-3.1, winTop=4.35;
+  const wallTop=x=>6.71+(8.02-6.71)*(x-coveredEnd)/(length-coveredEnd);
+  for(const [a,b,lo] of [[coveredEnd,winLeft,.55],[winLeft,winRight,winTop],[winRight,length,.55]]){
+    batch.quad(corner,w.point(a,lo,.012),w.point(b,lo,.012),
+      w.point(b,wallTop(b),.012),w.point(a,wallTop(a),.012));
+    if(lo<winTop)w.box(base,a,b,.045,lo,-.18,.01);
+  }
+  // The siding steps up above the low roof at the exposed corner.
+  // Carry its metal coping around to the east folding door.
+  for(const [rise,width,mat] of [[.07,.23,flashing],[.20,.10,m.trim]]){
+    beam(batch,mat,w.point(coveredEnd,wallTop(coveredEnd)+rise,-.04),
+      w.point(length,wallTop(length)+rise,-.04),width);
+  }
+  w.box(frame,winLeft,winRight,.045,winTop,-.24,-.18);
+  glass.addPanel(w,[winLeft+.065,winRight-.065],[.16,winTop-.055],{
+    columns:[0,5],rows:[0,2],depth:-.11,filter:[.58,.70,.69],
+  });
+  for(let i=0;i<=5;i++) {
+    const x=winLeft+(winRight-winLeft)*i/5;
+    w.box(frame,x-.033,x+.033,.12,winTop,-.125,.02);
+  }
+  w.box(frame,winLeft,winRight,2.61,2.68,-.14,.018);
+  w.box(base,winLeft,winRight,.035,.125,-.25,.035);
+
+  // The canopy is hung from the wall. Its outer beam runs over the dock
+  // with enough headroom for the Fog Bridge landing and the whole bay walk.
+  const at=(x,y,d)=>w.point(x,y,d);
+  const projection=3.62, wallHeight=4.54, edgeHeight=4.30;
+  batch.quad(m.roof,at(0,wallHeight,0),at(coveredEnd,wallHeight,0),
+    at(coveredEnd,edgeHeight,projection),at(0,edgeHeight,projection));
+  batch.quad(soffit,at(0,wallHeight-.14,0),at(coveredEnd,wallHeight-.14,0),
+    at(coveredEnd,edgeHeight-.14,projection),at(0,edgeHeight-.14,projection));
+  w.box(fascia,0,coveredEnd,edgeHeight-.28,edgeHeight+.04,projection-.13,projection+.04);
+  w.box(flashing,0,coveredEnd,edgeHeight+.04,edgeHeight+.075,projection-.15,projection+.07);
+  w.box(rail,0,coveredEnd,edgeHeight-.31,edgeHeight-.25,projection-.17,projection-.015);
+  // Close the exposed end of the suspended canopy over the last
+  // converted opening and carry the shadow line along its folded lip.
+  batch.quad(fascia,at(coveredEnd,wallHeight,0),at(coveredEnd,edgeHeight,projection),
+    at(coveredEnd,edgeHeight-.27,projection),at(coveredEnd,wallHeight-.27,0));
+  w.box(fascia,0,coveredEnd,edgeHeight-.23,edgeHeight-.16,projection+.04,projection+.09);
+  for (const d of [1.18,2.43]) {
+    const y=wallHeight+(edgeHeight-wallHeight)*d/projection-.14;
+    w.box(soffit,0,coveredEnd,y-.09,y,d-.045,d+.045);
+  }
+  for (let i=0; i<=coveredBays*2; i++) {
+    const x=Math.min(coveredEnd-.045,Math.max(.045,i*pitch/2));
+    beam(batch,soffit,at(x,wallHeight-.22,0),at(x,edgeHeight-.22,projection-.08),.18);
+    beam(batch,frame,at(x,6.22,.08),at(x,edgeHeight+.065,projection-.16),.035);
+    w.box(flashing,x-.095,x+.095,6.12,6.32,0,.105);
+  }
+  glass.finish(parent,'Pier 17 lagoon ribbon and Swissnex glazing');
+}
+
+// The apron's pale galvanized panels have a broad flat cap and square pickets.
+// Both sides of the cross-pier deck have a pair of narrower, framed gate leaves.
+function buildApronRails(wall,solid) {
+  const galvanized=solid('#bcc3bf'), cap=solid('#e1e3da'), hardware=solid('#616e70');
+  galvanized.roughness=.59; galvanized.metalness=.35;
+  cap.roughness=.44; cap.metalness=.32;
+  function panel(w,a,b,gate=false) {
+    const bottom=gate ? .18 : .135, top=gate ? 1.055 : 1.085;
+    w.box(galvanized,a,b,bottom,bottom+.045,-.023,.023);
+    w.box(cap,a,b,top,top+.051,-.047,.047);
+    const spaces=Math.max(2,Math.round((b-a)/.123));
+    for(let i=1;i<spaces;i++) {
+      const x=a+(b-a)*i/spaces;
+      w.box(galvanized,x-.010,x+.010,bottom+.044,top,-.015,.015);
+    }
+    if(gate) {
+      for(const x of [a+.021,b-.021])w.box(galvanized,x-.021,x+.021,bottom,top,-.026,.026);
+    }
+  }
+  function post(w,x) {
+    w.box(galvanized,x-.028,x+.028,.056,1.146,-.034,.034);
+    w.box(cap,x-.044,x+.044,.056,.076,-.052,.052);
+  }
+  function run(a,b,{gateAt,startPost=false}={}) {
+    const w=wall(xy(a),xy(b));
+    function fixed(start,end) {
+      const bays=Math.ceil((end-start)/1.88);
+      const pitch=(end-start)/bays;
+      for(let i=1;i<=bays;i++) {
+        const x=start+i*pitch;
+        panel(w,x-pitch+.028,x-.028);
+        post(w,x);
+      }
+    }
+    // Consecutive runs share the preceding panel's end post at each return.
+    if(startPost)post(w,0);
+    if(gateAt===undefined) { fixed(0,w.length); return; }
+    const half=1.05, left=gateAt-half, right=gateAt+half;
+    fixed(0,left);
+    post(w,right);
+    fixed(right,w.length);
+    panel(w,left+.057,gateAt-.012,true);
+    panel(w,gateAt+.012,right-.057,true);
+    for(const x of [left+.042,right-.042]) {
+      for(const y of [.32,.86])w.box(hardware,x-.026,x+.026,y,y+.076,-.037,.037);
+    }
+    w.box(hardware,gateAt-.09,gateAt+.065,.86,.896,-.039,.039);
+  }
+  run(pier17RailStart,insetStart,{startPost:true});
+  run(insetStart,insetCorner,{gateAt:7.50});
+  run(insetCorner,outerCorner);
+  run(outerCorner,freightEdge);
+  run(northHead[8],northHead[9],{gateAt:3.55,startPost:true});
+}
+
+// Only the lagoon-facing shed and bay head are visible on this approach.
+// OSM 25489458 and 1390720126 locate the step in the Pier 17 roof and apron.
+export function buildNorthHead(batch,ground,wall,solid,m,concrete,parent){
+  const apronFinish=finishApron(concrete.clone());
+  apronFinish.color.set('#c4c3bc');
+  ground.floor(apronFinish,northHead.map(xy),.055);
+  // The street-facing end is built around the freight doors in PierSeventeen.
+  buildPier17BayEnd(batch,wall,solid,parent);
+  const northFlank=wall(xy(northShed[5]),xy(northShed[0]));
+  const apronWidth=Math.hypot(northHead[3][0]-northHead[4][0],northHead[3][1]-northHead[4][1]);
+  buildPier17North(batch,northFlank,solid,m,apronFinish,apronWidth);
+  batch.floor(m.roof,northShed.map(xy),6.65);
+  const apron=wall(xy(northShed[1]),xy(northShed[2]));
+  pier17LoadingDock(batch,apron,solid,m,parent);
+  // FogBridge builds the apron slab and piles from the walking outline.
+  for(const [a,b] of [[northHead[0],northHead[2]],[northHead[2],northHead[3]],
+    [northHead[8],northHead[9]]]){
+    const edge=wall(xy(a),xy(b));
+    edge.box(m.shadow,0,edge.length,-.67,.055,-.10,.10);
+  }
+  buildApronRails(wall,solid);
+  // The quay in front of the historic freight doors is an open working edge.
+  // Preserve the older return beyond the photographed face.
+  for(const [a,b] of [[[-651.40,265.92],northHead[2]],[northHead[2],northHead[3]]]){
+    pierGuardrail(wall(xy(a),xy(b)),m.iron);
+  }
+  const [u,v]=harpBase,w=wall(xy([u,v]),xy([u+1,v]));
+  // Douglas Hollis's wind harp, 27 ft and seven strings per the museum.
+  const steel=solid('#a3a8a3');
+  w.box(m.iron,-.76,.76,.055,.15,-.43,.43);
+  for(const side of [-1,1]){
+    beam(batch,steel,w.point(side*.46,.14,0),w.point(side*.33,3.52,0),.095);
+    beam(batch,steel,w.point(side*.33,3.52,0),w.point(side*1.94,8.23,0),.079);
+  }
+  beam(batch,steel,w.point(-1.94,8.23,0),w.point(1.94,8.23,0),.086);
+  for(let i=-3;i<=3;i++)beam(batch,m.iron,w.point(i*.085,3.4,0),w.point(i*.53,8.19,0),.016);
+}

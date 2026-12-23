@@ -1,0 +1,177 @@
+// Mission at the Embarcadero, in the same local metre grid as the adjoining streets.
+// © OpenStreetMap contributors, ODbL. Footways 680460547, 740435243 and 162324916,
+// cycleway 1435896595, surface tram ways 30831796, 622297791 and 142961058.
+const CROSSING = [[-203.7,-152.8],[-203.5,-164.6],[-203.4,-171.8],[-203.3,-175.6],
+  [-203.2,-183.8],[-203.1,-188.5],[-203,-194.8]];
+const PROMENADE = [[-209,-195.6],[-203,-194.8],[-195.5,-193.9],[-156.1,-189.9],[-34.8,-184.1],[-22.8,-183.4]];
+const BIKEWAY = [[-228,-191.3],[-215.2,-189.8],[-208.4,-189.1],[-203.1,-188.5],[-199.2,-188.3],
+  [-185.8,-187.5],[-163.1,-185.5],[-129.8,-183.9],[-94.7,-182.6],[-57.4,-180.9],[-40.8,-179.3]];
+const TRACKS = [
+  [[-235,-174.7],[-216.2,-172.9],[-203.4,-171.8],[-174.3,-168.2],[-135.1,-165.8],[-80.4,-164.7],[-64.8,-163.5],[-48,-160],[-22.4,-151.4]],
+  [[-235,-178.6],[-228.1,-178],[-215.9,-176.7],[-203.3,-175.6],[-159.9,-171.1],[-84.3,-168.2],[-59.3,-167.1],[-44.3,-165.5],[-22.3,-160.8]],
+  [[-213.9,-101.8],[-213.5,-154.5],[-213.5,-161.3],[-214.4,-165.4],[-216.4,-169.3],[-220.2,-173.3],[-223.8,-175.7],[-228.1,-177.3],[-234.5,-178.5]],
+];
+export const MISSION_PALMS = [[-106,-172.4],[-134.5,-163.8],[-133.4,-173.9],[-160,-164.7],[-159.8,-174.7],[-186.4,-176.4],[-186.2,-166.9]];
+export const MISSION_SIGNALS = [{x:-205.9,z:-157.6,direction:-1}, {x:-200.85,z:-191.6,direction:1}];
+
+export function offsetPath(path, offset) {
+  return path.map(([x,z],i) => {
+    const a=path[Math.max(0,i-1)], b=path[Math.min(i+1,path.length-1)];
+    const length=Math.hypot(b[0]-a[0], b[1]-a[1]);
+    return [x-offset*(b[1]-a[1])/length,z+offset*(b[0]-a[0])/length];
+  });
+}
+
+// Carry the dash phase around bends so paint does not restart at each map vertex.
+function laneDashes(batch, material, path) {
+  let travelled=0;
+  for(let i=1;i<path.length;i++) {
+    const [ax,az]=path[i-1], [bx,bz]=path[i], length=Math.hypot(bx-ax,bz-az);
+    const point=d=>[ax+(bx-ax)*d/length,az+(bz-az)*d/length];
+    for(let d=Math.floor(travelled/9)*9-travelled;d<length;d+=9) {
+      const lo=Math.max(0,d), hi=Math.min(length,d+2.8);
+      if(hi<=lo) continue;
+      const a=point(lo), b=point(hi);
+      if(Math.min(a[0],b[0]) < -210 || Math.max(a[0],b[0]) > -198) {
+        batch.strip(material,[a,b],.11,-.066);
+      }
+    }
+    travelled+=length;
+  }
+}
+
+export const PROMENADE_START = PROMENADE[0][0];
+
+export function promenadeZ(x) {
+  const i=PROMENADE.findIndex(p=>p[0]>=x);
+  if(i===0) return PROMENADE[0][1];
+  if(i<0) return PROMENADE.at(-1)[1];
+  const [ax,az]=PROMENADE[i-1], [bx,bz]=PROMENADE[i];
+  return az+(bz-az)*(x-ax)/(bx-ax);
+}
+
+const crossingX = z => -203.7 + (-152.8-z)*.7/42;
+const rampHeight = (x,z) => -.085*Math.max(0,Math.min(1,(-156-z)/1.65,(z+192.2)/1.65));
+
+export function allowMissionCrossing(extend) {
+  // Keep the approach inside the sidewalk along the Audiffred's end wall.
+  extend(-206.7,-203.55,-154,-144.7);
+  for(let z=-195;z<-152;z+=2) {
+    const x=crossingX(z);
+    extend(x-1.60,x+1.60,z,z+2);
+  }
+}
+
+// Between Mission and Howard the cycle track bends away from the
+// promenade. Close the variable-width gap with paving, a vertical curb
+// face and a shallow gutter. Keep the Mission crossing and flares clear.
+function pierFrontage(batch,ground,{concrete,walk,white,roads}) {
+  const channel=roads.clone();
+  channel.color.set('#c3c7c8');
+  const approach=BIKEWAY.slice(5);
+  const cap=.043,road=-.071;
+  for(let i=1;i<approach.length;i++){
+    const [a,az]=approach[i-1], [b,bz]=approach[i];
+    const za=az-1.60,zb=bz-1.60;
+    const back=x=>promenadeZ(x)+1.82;
+    ground.floor(walk,[[a,back(a)],[a,za-.29],[b,zb-.29],[b,back(b)]],.031);
+    ground.floor(concrete,[[a,za-.29],[a,za],[b,zb],[b,zb-.29]],cap);
+    batch.quad(concrete,[a,cap,za],[b,cap,zb],[b,road,zb],[a,road,za]);
+    batch.quad(channel,[a,road+.004,za],[a,road+.009,za+.27],
+      [b,road+.009,zb+.27],[b,road+.004,zb]);
+  }
+  // The two-lane waterfront road (OSM 8922263) was missing its
+  // divider up to the start of the Mission approach.
+  laneDashes(batch,white,[[-181,-181.5],[-55.93,-175.22],[-35.58,-174.02]]);
+}
+
+export function buildMissionCrossing(batch, ground, shore, mats) {
+  const {roads, concrete, walk, white, yellow, green, dark, frame, joint} = mats;
+  // Join the carriageways exactly where the smaller street map stops.
+  const lanes = [
+    [[-168.6,-161.5],[-174.1,-161.8],[-203.5,-164.6],[-216.6,-165.7],[-236,-168.0]],
+    [[-181,-181.5],[-197.5,-183],[-203.2,-183.8],[-215.2,-184.5],[-235,-186.8]],
+  ];
+  for(const path of lanes) {
+    ground.strip(roads,path,10.8,-.085);
+    laneDashes(batch,white,path);
+  }
+  ground.strip(roads,[[-213.1,-149],[-215.3,-155.2],[-216.6,-165.7],[-215.2,-184.5]],11,-.095);
+  ground.floor(concrete,[[-207.65,-145.05],[-203,-145.05],[-189,-145.1],[-189,-157.0],
+    [-201.5,-156.4],[-206.6,-156],[-207.35,-154]],0);
+
+  // Fill the promenade all the way to the seawall so its mapped walking line
+  // and the older shore-side path share one continuous paved surface.
+  for(let i=1;i<PROMENADE.length;i++) {
+    const [a,az]=PROMENADE[i-1],[b,bz]=PROMENADE[i];
+    ground.floor(walk,[[a,az+1.95],[b,bz+1.95],[b,shore(b)+.1],[a,shore(a)+.1]],.02);
+  }
+  ground.strip(walk,[PROMENADE[0],PROMENADE[1],PROMENADE[2]],4.1,.025);
+  ground.strip(roads,BIKEWAY,3.2,-.071);
+  pierFrontage(batch,ground,mats);
+  batch.strip(white,offsetPath(BIKEWAY,1.56),.10,-.059);
+  batch.strip(white,offsetPath(BIKEWAY,-1.56),.08,-.059);
+  const median = TRACKS.slice(0,2);
+  for(const path of median)ground.strip(concrete,path,3.7,-.079);
+
+  const endPatch=(z0,z1,mat,height) => ground.floor(mat,[[crossingX(z0)-1.87,z0],[crossingX(z0)+1.87,z0],
+    [crossingX(z1)+1.87,z1],[crossingX(z1)-1.87,z1]],height);
+  endPatch(-152.8,-156,concrete,0);
+  endPatch(-156,-157.65,concrete,rampHeight);
+  // Flush crossing through the surface tracks, with the rail grooves above the paint.
+  endPatch(-157.65,-190.55,roads,-.078);
+  endPatch(-190.55,-192.2,concrete,rampHeight);
+  endPatch(-192.2,-194.8,walk,.02);
+  for(const [start,end] of [[-157.3,-169.6],[-177.7,-187.0],[-187.1,-190.4]]) {
+    for(let z=start;z>end;z-=1.28){
+      const x=crossingX(z);
+      batch.strip(white,[[x-1.62,z],[x+1.62,z]],.43,-.056);
+    }
+    for(const d of [-1.71,1.71])batch.strip(white,[[crossingX(start)+d,start],[crossingX(end)+d,end]],.085,-.056);
+  }
+  for(const z of [-157.45,-190.75]){
+    const x=crossingX(z);
+    batch.floor(yellow,[[x-1.58,z-.22],[x+1.58,z-.22],[x+1.58,z+.22],[x-1.58,z+.22]],(u,v)=>rampHeight(u,v)+.014);
+    for(let u=x-1.51;u<x+1.53;u+=.071) for(let v=z-.16;v<=z+.16;v+=.071) {
+      const y=rampHeight(u,v)+.022;
+      batch.quad(joint,[u-.012,y,v],[u,y,v+.012],[u+.012,y,v],[u,y,v-.012]);
+    }
+  }
+  for(const x of [-212,-195]) {
+    const z=x< -203?-189.5:-188;
+    batch.strip(green,[[x-.86,z],[x+.86,z+.16]],2.9,-.062);
+    batch.strip(white,[[x,z-.52],[x+.52,z],[x-.06,z+.46]],.095,-.054);
+  }
+  // Embedded standard-gauge streetcar rails and their flangeways.
+  for(const path of TRACKS)for(const offset of [-.7175,.7175]) {
+    const rail=offsetPath(path,offset);
+    batch.strip(dark,rail,.14,-.049);
+    batch.strip(frame,rail,.061,-.045);
+  }
+  // Suspended contact lines follow the rails. Cross-spans meet tapered median poles.
+  const wire=(a,b) => {
+    batch.quad(dark,a,b,[b[0],b[1]+.024,b[2]],[a[0],a[1]+.024,a[2]]);
+    batch.quad(dark,a,b,[b[0]+.022,b[1],b[2]+.012],[a[0]+.022,a[1],a[2]+.012]);
+  };
+  for(const path of TRACKS) for(let i=1;i<path.length;i++) {
+    const [x,z]=path[i-1], [u,v]=path[i];
+    wire([x,5.88,z],[u,5.88,v]);
+  }
+  for(const [x,z] of [[-225,-174.2],[-184,-171.5],[-145,-168.7],[-102,-167],[-66,-165]]) {
+    const base=.125, tip=.072;
+    for(let j=0;j<8;j++) {
+      const pt=(k,y,r)=>[x+r*Math.cos(k*Math.PI/4),y,z+r*Math.sin(k*Math.PI/4)];
+      batch.quad(frame,pt(j,-.08,base),pt(j+1,-.08,base),pt(j+1,7.2,tip),pt(j,7.2,tip));
+    }
+    for (const path of median) {
+      const i=path.findIndex(p=>p[0]>=x);
+      if(i<=0)continue;
+      const [a,b]=path[i-1], [c,d]=path[i];
+      wire([x,7.14,z],[x,5.90,b+(d-b)*(x-a)/(c-a)]);
+    }
+  }
+  for(const path of median) {
+    batch.strip(joint,offsetPath(path,-1.6),.045,-.071);
+    batch.strip(joint,offsetPath(path,1.6),.045,-.071);
+  }
+}

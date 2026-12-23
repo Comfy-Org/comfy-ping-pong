@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { mainStreetGlass } from './MainStreetGlass.js';
+import { buildCupidsSpan } from './CupidsSpan.js';
 import { pixelRatio } from '../render/DynamicResolution.js';
 
 /**
@@ -98,7 +100,7 @@ export async function loadBayView(parent, opts = {}) {
   const bridge = buildBridge(data.bridge, coast);
   group.add(bridge);
   group.add(buildCranes(data.cranes));
-  for (const a of data.art) if (/cupid/i.test(a.name)) group.add(buildCupidsSpan(a.e, a.n));
+  for (const a of data.art) if (/cupid/i.test(a.name)) group.add(parkSculpture(a.e, a.n));
   const boats = buildBoats(coast);
   group.add(boats.group);
   const night = view.dusk ? buildNight(group, coast, data, bridge.userData.lights, sky) : null;
@@ -308,6 +310,7 @@ const BRICK = '#9a5a43';
 
 function buildBuildings(list) {
   const walls = { pos: [], uv: [], col: [] };
+  const mainStreet = { pos: [], uv: [], axis: [], sky: [] };
   const roofs = { pos: [], col: [] };
   const v = new THREE.Vector3();
   const c = new THREE.Color();
@@ -333,6 +336,8 @@ function buildBuildings(list) {
     const cx = ring.reduce((s, p) => s + p[0], 0) / ring.length;
     const cy = ring.reduce((s, p) => s + p[1], 0) / ring.length;
     const haze = hazeK(realDist(cx, cy));
+    // Only the daylight miniature seen from the office needs the close elevation.
+    const smokedGlass = !V.dusk && b.n === 'The Charles Schwab Building';
     let run = 0;
     for (let i = 0; i < ring.length; i++) {
       const [x1, y1] = ring[i];
@@ -353,9 +358,18 @@ function buildBuildings(list) {
         [x2, y2, top, run + len],
         [x1, y1, top, run],
       ];
+      const axis = smokedGlass ? toGame(x2,y2,base,new THREE.Vector3())
+        .sub(toGame(x1,y1,base,v)).setY(0).normalize() : null;
       for (const k of [0, 1, 2, 0, 2, 3]) {
         const [qe, qn, qh, qu] = quad[k];
         toGame(qe, qn, qh, v);
+        if (smokedGlass) {
+          mainStreet.pos.push(v.x,v.y,v.z);
+          mainStreet.uv.push(qu-run,qh-GROUND);
+          mainStreet.axis.push(axis.x,axis.z);
+          mainStreet.sky.push(n3.x*.62+n3.z*.78);
+          continue;
+        }
         walls.pos.push(v.x, v.y, v.z);
         walls.uv.push(qu / 3, (qh - GROUND) / 3.4);
         walls.col.push(wc.r, wc.g, wc.b);
@@ -405,6 +419,7 @@ function buildBuildings(list) {
     }
   }
   const out = new THREE.Group();
+  if(mainStreet.pos.length) out.add(mainStreetGlass(mainStreet));
   const wg = new THREE.BufferGeometry();
   wg.setAttribute('position', new THREE.Float32BufferAttribute(walls.pos, 3));
   wg.setAttribute('uv', new THREE.Float32BufferAttribute(walls.uv, 2));
@@ -649,19 +664,11 @@ function buildCranes(list) {
   return out;
 }
 
-/** Cupid's Span in Rincon Park: a 18 m red bow and arrow half-buried in the grass. */
-function buildCupidsSpan(e, n) {
-  const pts = [];
-  const v = new THREE.Vector3();
-  const arc = [];
-  for (let t = 0; t <= 1.0001; t += 1 / 20) {
-    const a = Math.PI * (0.15 + 0.7 * t);
-    arc.push([e + Math.cos(a) * 12, n + Math.cos(a) * 4, GROUND + Math.sin(a) * 18]);
-  }
-  for (let i = 1; i < arc.length; i++) pts.push(toGame(...arc[i - 1], v).clone(), toGame(...arc[i], v).clone());
-  pts.push(toGame(arc[0][0], arc[0][1], arc[0][2], v).clone(), toGame(arc[arc.length - 1][0], arc[arc.length - 1][1], arc[arc.length - 1][2], v).clone()); // string
-  pts.push(toGame(e - 14, n + 2, GROUND + 3, v).clone(), toGame(e + 12, n - 2, GROUND + 14, v).clone()); // arrow
-  return new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#c0392b' }));
+function parkSculpture(e,n) {
+  const sculpture = buildCupidsSpan(), d = realDist(e,n);
+  sculpture.position.copy(toGame(e,n,GROUND+1.25,new THREE.Vector3()));
+  sculpture.scale.setScalar(squash(d)/d);
+  return sculpture;
 }
 
 /** A few sailboats and a ferry, drifting across the water (positions in real metres). */

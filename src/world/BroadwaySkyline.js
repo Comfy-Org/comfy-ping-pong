@@ -1,0 +1,656 @@
+import * as THREE from 'three';
+import { broadwayBrick } from './BroadwayCorner.js';
+
+// The broadcast block across from the piers, seen up Broadway. Retain
+// the bayview footprint including the jog at the north end. Recesses,
+// floor splits and roof plant heights are estimates from SFGATE's KGO
+// exterior photos (18158733, 21303172) and Esri World Imagery.
+function broadcastCenter(batch, wall, ring, top, finish, shell, inset, brick, glazing) {
+  const concrete = finish('#d2c3a9'), cap = finish('#eee5d2');
+  const shade = finish('#473e39'), steel = finish('#454f54'), roof = finish('#a09c8e');
+  const pane = finish('#506779');
+  const faces = outline => outline.map((p,i) => wall(p,outline[(i+1)%outline.length]));
+  const outer = faces(ring);
+  const podium = inset(ring,.953);
+  shell(batch,podium,podium,-.2,top-8.1,brick);
+  for (const [i,w] of faces(podium).entries()) {
+    if (w.length < 9) continue;
+    const bays = Math.round(w.length/7.8);
+    for (let j=0;j<bays;j++) {
+      const a = w.length*j/bays, b = w.length*(j+1)/bays;
+      if ((i+j)%4 !== 1) w.panel(steel,a+.58,b-.58,top-10.85,top-8.4,-.03);
+      if (i<=4) w.box(brick,a,a+.58,-.15,top-8.1,-.48,.04);
+    }
+  }
+
+  // Slabs run around the faceted bay side. The upper terrace sits
+  // farther back behind the parapet than the first ribbon of glass.
+  for (const [lo,hi] of [[-8.1,-6.1],[-4,-1.96]]) {
+    shell(batch,ring,ring,top+lo,top+hi,concrete,cap);
+    batch.floor(shade,ring,top+lo);
+    for (const w of outer) {
+      const count = Math.round(w.length/4.5);
+      for (let j=1;j<count;j++) {
+        const u = w.length*j/count;
+        w.panel(roof,u-.028,u+.028,top+lo,top+hi,-.012);
+      }
+    }
+  }
+  for (const [scale,lo,hi] of [[.986,-6.1,-4],[.93,-1.96,-.64]]) {
+    for (const [i,w] of faces(inset(ring,scale)).entries()) {
+      const n = Math.max(1,Math.round(w.length/1.95));
+      w.panel(shade,0,w.length,top+hi-.19,top+hi,-.012);
+      if (i>4) {
+        w.panel(pane,0,w.length,top+lo,top+hi);
+        continue;
+      }
+      for (let j=0;j<n;j++) {
+        const a = w.length*j/n, b = w.length*(j+1)/n;
+        const tone = (i*3+Math.floor(j/4)+j%2)%5;
+        glazing(w,a,b,top+lo,top+hi,0,2,tone);
+      }
+    }
+  }
+  const crown = inset(ring,.973);
+  batch.floor(shade,crown,top-.64);
+  shell(batch,crown,crown,top-.64,top+.96,concrete,cap);
+
+  // The long stair/plant enclosure parallels the south wall. Leave
+  // clear roof between it, the shorter return and the cooling banks.
+  const south = outer[4];
+  function housing(a,b,d,width,height) {
+    const y = top+.96;
+    south.box(roof,a,b,y,y+height,d,d+width);
+    south.box(cap,a-.14,b+.14,y+height,y+height+.19,d-.14,d+width+.14);
+    south.panel(steel,a+.72,b-.72,y+.38,y+height-.3,d-.03);
+  }
+  housing(12,42,9,10,2.85);
+  housing(31,41,19,21,2.2);
+  housing(49,64,32,13,3.1);
+  housing(35,65,54,7,1.75);
+}
+
+// One strip for the Commons. Put the glazing, brick piers and arches into
+// the same mip chain as the neighboring window tiles. The upper row folds
+// back on the mesh to form the banks of sloping windows.
+function commonsStrip(ctx) {
+  const pane = ['#456074','#718895','#344759','#587184'];
+  ctx.save();
+  ctx.translate(0,256);
+  const fill = (color,x,y,w,h) => {
+    ctx.fillStyle=color;
+    ctx.fillRect(x,y,w,h);
+  };
+  for (let i=0;i<8;i++) {
+    fill('#894234',0,0,128,256);
+    for (let y=0;y<256;y+=2) for (let x=0;x<128;x+=6) {
+      const v = Math.round(8*Math.sin(17*x+31*y));
+      fill(`rgb(${160+v},${80+v},${57+v})`,x+(y%4 ? .5 : 0),y,5.6,1.6);
+    }
+    const light=(x,y,w,h,k)=>{
+      fill('#362f30',x,y,w,h);
+      fill(pane[k%4],x+2,y+2,w-4,h-4);
+      fill('#a2a39a',x+2,y+2,w-4,1);
+    };
+    for (let j=i%3===1?2:0;j<6;j++) light(8+j*16,9,16,42,i);
+    fill('#c79278',6,51,99,3);
+    fill('#67332b',6,54,99,6);
+    const n=i%2?3:2;
+    for (let j=0;j<n;j++) {
+      const x=9+j*96/n;
+      light(x,67,96/n-4,39,i+j);
+      fill('#302931',x,76,96/n-4,2);
+    }
+    fill('#dabba3',6,112,100,3);
+    fill('#482b29',6,115,100,62);
+    for (let j=0;j<3;j++) light(12+j*30,124,30,50,i+2);
+    fill('#663830',106,0,6,188);
+    fill('#c38869',112,0,2,188);
+    fill('#51352d',0,188,128,5);
+    // Deep, paired segmental openings in the street base.
+    for (const x of [6,66]) {
+      ctx.beginPath();
+      ctx.moveTo(x,256);
+      ctx.lineTo(x,209);
+      ctx.quadraticCurveTo(x+28,195,x+56,209);
+      ctx.lineTo(x+56,256);
+      ctx.fillStyle='#30292a';
+      ctx.fill();
+      for (let j=0;j<2;j++) light(x+2+j*26,211,26,45,2);
+    }
+    ctx.translate(128,0);
+  }
+  ctx.restore();
+}
+
+// Davis elevation, after Bruce Damonte's street photograph. Keep the
+// brick courses and small steel guards in the free area of the window
+// atlas. Coordinates are relative to the 400 x 248 facade below.
+function davisElevation(ctx) {
+  ctx.save();
+  ctx.translate(520,4);
+  const rect=(c,x,y,w,h)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h);};
+  rect('#9b5946',0,0,400,248);
+  // Decouple successive courses so the brick tones do not line up
+  // into diagonal bands when the facade is viewed across the lot.
+  let seed=202;
+  for(let y=0;y<248;y+=2){
+    for(let x=y%4?-3:0;x<400;x+=6){
+      seed=(seed*16807)%2147483647;
+      const v=seed%17-8;
+      rect(`rgb(${180+v},${107+v},${86+v})`,x,y,5.5,1.65);
+    }
+  }
+  const glass=['#759199','#577381','#9aacaf','#586877'];
+  function sash(x,y,w,h,i){
+    rect('#542f28',x-1,y-1,w+2,h+1);
+    rect('#202f36',x,y,w,h);
+    rect(glass[i%4],x+2,y+4,w-4,h-6);
+    rect('#afbec155',x+2,y+12,w-4,(h-12)*.47);
+    rect('#242c3544',x+2,y+h-10,w-4,8);
+    rect('#35404a',x,y+10,w,2);
+    rect('#bbb4a9',x,y+h,w,1);
+    if(w>24)rect('#35404a',x+w/2-1,y,2,h);
+  }
+  const guards=[[0,4,7],[3,6,9],[2,4,7]];
+  for(const [j,x] of [16,42,88,150,181,212,259,286,328,369].entries()){
+    for(let k=0;k<3;k++){
+      const y=26+52*k;
+      if(k===2&&j<2)continue;
+      sash(x,y,j===1||j===8?31:16,44,j+2*k);
+      if(guards[k].includes(j)){
+        rect('#222d33',x-2,y+28,20,16);
+        for(let l=0;l<4;l++)rect('#66747b',x-1,y+30+l*3,18,1);
+      }
+    }
+  }
+  rect('#482d2b',0,0,400,5);
+  rect('#362a2a',88,182,310,66);
+  for(let i=0;i<7;i++)sash(90+i*31,184,30,63,i+1);
+  rect('#9e5941',226,182,15,66);
+  rect('#807e79',309,187,72,61);
+  rect('#535555',349,188,30,60);
+  for(let y=192;y<248;y+=5)rect('#848480',350,y,28,4);
+  rect('#444949',313,201,28,47);
+  rect('#696c6b',315,203,24,45);
+  rect('#42474a',307,184,74,6);
+  rect('#b26a50',381,182,19,66);
+  ctx.restore();
+}
+
+// One atlas for single sashes, divided lights and broadcast ribbons.
+// Draw the framing into each tile so it stays coplanar with the pane
+// at long range. Small gutters keep the neighbouring tiles out of view.
+function skylineGlazing(batch,finish) {
+  const canvas=document.createElement('canvas');
+  canvas.width=1024; canvas.height=512;
+  const ctx=canvas.getContext('2d');
+  const glass=['#4e6671','#79929b','#445464','#61757e'];
+  const ribbon=['#3b556d','#506779','#587286','#35485d','#49667f'];
+  for (let i=0;i<13;i++) {
+    const x=i%8*64,y=Math.floor(i/8)*128;
+    ctx.fillStyle='#343e46';
+    ctx.fillRect(x,y,64,128);
+    if (i>=8) {
+      ctx.fillStyle=ribbon[i-8];
+      ctx.fillRect(x+4,y,60,128);
+      continue;
+    }
+    const margin=i<4 ? 8 : 4;
+    ctx.fillStyle=glass[i%4];
+    ctx.fillRect(x+margin,y+8,64-margin*2,112);
+    ctx.fillStyle='#343e46';
+    ctx.fillRect(x,y+29,64,5);
+    if (i>=4) ctx.fillRect(x+31,y,2,128);
+  }
+  // Recessed metal screens below the Davis canopy. Keep the bars
+  // and backing together as they recede into the same mip levels.
+  const screen=ctx.createLinearGradient(0,136,0,248);
+  screen.addColorStop(0,'#1b2022');
+  screen.addColorStop(.43,'#3c4546');
+  screen.addColorStop(1,'#222829');
+  ctx.fillStyle=screen;
+  ctx.fillRect(328,136,176,112);
+  for(let x=330;x<504;x+=6){
+    ctx.fillStyle=(x-330)%42 ? '#666966' : '#99998f';
+    ctx.fillRect(x,136,2,112);
+  }
+  ctx.fillStyle='#151f26';
+  for(const y of [139,165,231])ctx.fillRect(328,y,176,5);
+  davisElevation(ctx);
+  commonsStrip(ctx);
+  const mat=finish('#ffffff'),map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.anisotropy=4;
+  mat.map=mat.emissiveMap=map;
+  const uv=[];
+  batch.surfaceUVs.set(mat,uv);
+  function tileUV(x,y,width,height) {
+    const left=(x+1)/canvas.width, right=(x+width-1)/canvas.width;
+    const top=1-(y+1)/canvas.height, bottom=1-(y+height-1)/canvas.height;
+    uv.push(left,bottom,right,bottom,right,top,left,bottom,right,top,left,top);
+  }
+  function glazing(w,a,b,lo,hi,depth,style,tone) {
+    const tile=style*4+tone;
+    w.panel(mat,a,b,lo,hi,depth);
+    tileUV(tile%8*64,Math.floor(tile/8)*128,64,128);
+  }
+  function strip(w,a,b,lo,hi,d,count,y=0,end=188,first=0,back=d,inset=0) {
+    batch.quad(mat,w.point(a,lo,d),w.point(b,lo,d),w.point(b,hi,back),w.point(a+inset,hi,back));
+    tileUV(first*128,256+y,count*128,end-y);
+  }
+  function davis(w,base,top) {
+    const u=x=>x*w.length/400, y=v=>base+(top-base)*(1-v/248);
+    const face=(x,v,width,height)=>{
+      w.panel(mat,u(x),u(x+width),y(v+height),y(v),0);
+      tileUV(520+x,4+v,width,height);
+    };
+    face(0,0,400,128);
+    face(0,128,16,120);
+    face(76,128,324,120);
+    return [u(16),u(76),y(128)];
+  }
+  function grille(w,a,b,lo,hi,d) {
+    w.panel(mat,a,b,lo,hi,d);
+    tileUV(328,136,176,112);
+  }
+  return {glazing,strip,davis,grille};
+}
+
+// Match unnamed OSM outlines by their first east/north vertex, independent
+// of array order. Keep the courtyard cuts in the surveyed Front Street ring.
+const parcels = new Map([
+  ['-469,675.7','bayCommons'],
+  ['-666.5,936.3','cove'], ['-651,895.5','davis'],
+  ['-682.6,822','commons'], ['-618.4,943.5','loft'], ['-604.3,861.2','low'],
+]);
+
+// ACLA's Broadway Cove roof plan and Bruce Damonte's street elevations
+// establish the relative heights. Floor heights and bay widths are estimates.
+export function broadwayBlocks(batch, wall, finish, shell, inset) {
+  const plaster = finish('#e5dfd4'), trim = finish('#aaa9a2'), steel = finish('#343e46');
+  const glass = ['#4e6671','#79929b','#445464','#61757e'].map(finish);
+  let brick;
+
+  const {glazing,strip,davis,grille}=skylineGlazing(batch,finish);
+  function windowBay(w,a,b,lo,hi,sign,tone,depth=0) {
+    glazing(w,a,b,lo,hi,depth+.16*sign,b-a>1.6 ? 1 : 0,tone%4);
+  }
+
+  // Broadway Cove's south elevation has two pale projecting wings
+  // separated by a darker vertical reveal. Fit the corner stacks to
+  // the survey wall and keep the roof enclosure behind both wings.
+  function coveCorner(w,base,floor,top) {
+    const split=w.length*.48;
+    const stone=finish('#dfc6ac'), cheeks=finish('#847f7c');
+    w.panel(steel,0,w.length,floor,top);
+    for (const [a,b,d] of [[0,split-.6,.72],[split+.6,w.length,.44]]) {
+      const span=(b-a)/4;
+      w.box(stone,a,b,floor,top,0,d);
+      for (let j=0;j<4;j++) {
+        const x=a+j*span;
+        w.panel(steel,x,x+.26,base-.55,floor,d);
+        windowBay(w,x+.3,x+span-.13,base+.13,floor-.16,1,j);
+        const wide=j===0 || j===3;
+        if (wide) w.box(cheeks,x+.24,x+span-.24,floor,top-.74,d,d+.28);
+        for (let k=0;k<5;k++) {
+          const y=floor+3.07*k;
+          const dx=wide ? .65 : span*.35;
+          windowBay(w,x+dx,x+span-dx,y+.25,y+2.84,1,k+j,d+(wide ? .28 : 0));
+        }
+      }
+      for(const x of [a+span,a+span*3]){
+        w.box(plaster,x-.09,x+.09,floor,top-.68,d,d+.33);
+      }
+      for (let k=0;k<=5;k++) {
+        const y=floor+3.07*k;
+        w.panel(plaster,a,b,y-.095,y+.16,d+.30);
+      }
+    }
+    w.panel(trim,split-.34,split+.34,floor,top,.04);
+    w.box(steel,.04,w.length-.04,floor-.33,floor-.07,0,1.19);
+    w.box(plaster,2,w.length-3,top,top+1.84,-9,-3);
+    w.box(trim,1.89,w.length-2.89,top+1.84,top+2.02,-9.1,-2.9);
+  }
+
+  // The double-height cut and cantilevered roof frame are visible
+  // across the lot. The passage is scenery, closed inside the block.
+  function davisFront(w,base,top) {
+    const [a,b,head]=davis(w,base,top);
+    w.panel(brick,0,w.length,-.2,base);
+    w.panel(steel,a,b,base,head,-4.6);
+    w.panel(trim,a+.22,b-.22,base+.04,head-1.55,-4.5);
+    const p=(u,h,d)=>w.point(u,h,d);
+    for(const x of [a,b])batch.quad(brick,p(x,base,0),p(x,head,0),p(x,head,-4.6),p(x,base,-4.6));
+    for(const y of [head,base])batch.quad(trim,p(a,y,0),p(b,y,0),p(b,y,-4.6),p(a,y,-4.6));
+    w.box(steel,0,w.length,top-.12,top+.14,-.15,.09);
+    const x=w.length*.57,z=w.length*.93;
+    w.box(plaster,x,z,top,top+2.95,-10,-4);
+    windowBay(w,x+.32,z-.32,top+.08,top+2.08,1,2,-4);
+    w.box(plaster,x,z,top+1.93,top+2.95,-4,-1.9);
+    for(const u of [x,z-.42])w.box(plaster,u,u+.42,top,top+1.93,-4,-1.9);
+  }
+
+  function housing(ring, base, cove) {
+    const levels = cove ? 5 : 3;
+    const floor = base+3.85, top = floor+levels*3.07+.86;
+    const walls = ring.map((p,i)=>wall(p,ring[(i+1)%ring.length]));
+    for(const [i,w] of walls.entries()){
+      if(cove || i!==2)w.panel(steel,0,w.length,-.2,floor);
+    }
+    const roof = [];
+    for (const [i,w] of walls.entries()) {
+      const len = w.length;
+      const front = cove && i===1;
+      roof.push(ring[i]);
+      if (i===2) {
+        if (cove) coveCorner(w,base,floor,top);
+        else davisFront(w,base,top);
+        continue;
+      }
+      const bays = front ? 20 : Math.max(1,Math.round(len/4.25));
+      // Reserve individual sash geometry for the exposed elevations.
+      // The courtyard returns and inland face read as a single plane.
+      const detailed = cove ? [3,7,11].includes(i) : i===1;
+      if (!front && !detailed) {
+        w.panel(cove?plaster:brick,0,len,floor,top);
+        if(len>6)for(let k=0;k<levels;k++){
+          const y=floor+k*3.07;
+          for(let j=0;j<bays;j++) {
+            const span=len/bays;
+            windowBay(w,j*span+.79,(j+1)*span-.79,y+.31,y+2.59,1,i+j+k);
+          }
+        }
+        continue;
+      }
+      const span = len/bays;
+      for (let j=0;j<bays;j++) {
+        const a=j*span, b=a+span;
+        const lower = front && ((j>=4 && j<8) || (j>=12 && j<16));
+        const high = top-(lower?3.07:0);
+        if (lower) {
+          const add = (u,d) => {const [x,,z]=w.point(u,top,d); roof.push([x,z]);};
+          if (j===4 || j===12) {add(a,0); add(a,-2.35);}
+          if (j===7 || j===15) {add(b,-2.35); add(b,0);}
+        }
+        const face = !cove || lower ? brick : plaster;
+        w.panel(face,a,b,floor,high);
+        if (lower) {
+          w.panel(plaster,a,b,high,top,-2.35);
+          const p=(u,y,d)=>w.point(u,y,d);
+          batch.quad(trim,p(a,high,0),p(b,high,0),p(b,high,-2.35),p(a,high,-2.35));
+          const end=j===4 || j===12 ? a : j===7 || j===15 ? b : null;
+          if(end!==null)batch.quad(plaster,p(end,high,0),p(end,high,-2.35),p(end,top,-2.35),p(end,top,0));
+        }
+        if (len<6) continue;
+        if (!detailed) {
+          for (let k=0;k<levels-Number(lower);k++) {
+            const y=floor+k*3.07;
+            windowBay(w,a+.89,b-.89,y+.27,y+2.76,1,j+k);
+          }
+          continue;
+        }
+        w.panel(face,a,a+.39,base-.7,floor,.51);
+        windowBay(w,a+.45,b-.08,base+.19,floor-.23,1,i+j);
+        for (let k=0;k<levels;k++) {
+          const y = floor+k*3.07;
+          if (j%3===1) {
+            windowBay(w,a+.55,a+span*.42,y+.17,y+2.79,1,j+k);
+            windowBay(w,b-span*.42,b-.55,y+.17,y+2.79,1,j+k+1);
+          } else {
+            if (cove) w.panel(trim,a+.28,b-.28,y,y+3.07,.12);
+            windowBay(w,a+.58,b-.58,y+.17,y+2.79,1,i+j+k,cove ? .12 : 0);
+          }
+        }
+      }
+      if (!front) w.panel(steel,0,len,top-.12,top,.045);
+    }
+    batch.floor(trim,roof,top);
+    if (cove) {
+      // The aerial shows a spine set back from the planted terraces
+      // with white enclosures over the middle and north roof wings.
+      const w=walls[1],L=w.length;
+      w.box(plaster,6,L-12,top,top+1.42,-11,-6);
+      w.box(trim,3,13,top,top+2.34,-18,-4);
+      w.box(plaster,L*.43,L*.58,top,top+2.62,-16,-3.8);
+    }
+  }
+
+  // JLL's NorthPark aerial and the Davis elevation by Bruce Damonte show
+  // three rows around two garden courts on the south side of Broadway.
+  // Keep the mapped superblock as the podium. Estimate the roof steps,
+  // projecting flues and inward-facing sloped glazing within that outline.
+  function commons(ring,base,height) {
+    const row = wall(ring[0],ring[3]); // Front to Davis, positive depth into the block
+    const deck = base+3.35;
+    const coping = finish('#c38b74'), shadow = finish('#502f28');
+    const terrace = finish('#914e3e'), garden = finish('#526043');
+    shell(batch,ring,ring,-.2,deck,brick,garden);
+    const at = (u,d) => {
+      const [x,,z] = row.point(u,0,d);
+      return [x,z];
+    };
+    const end = (u,a,b) => wall(at(u,a),at(u,b));
+    const length = row.length;
+    // Each mass sits on the podium. Keep four walls and a roof in
+    // the skyline batch without buried undersides or stacked cap boxes.
+    function mass(mat,roof,a,b,lo,hi,front,back) {
+      row.panel(mat,a,b,lo,hi,front);
+      row.panel(mat,a,b,lo,hi,back);
+      const p=(u,d)=>row.point(u,hi,d);
+      for (const u of [a,b]) batch.quad(mat,row.point(u,lo,front),row.point(u,lo,back),p(u,back),p(u,front));
+      batch.quad(roof,p(a,front),p(b,front),p(b,back),p(a,back));
+    }
+    // Looking from Davis, the blocks are joined over the raised gardens.
+    for (const [a,b] of [[14.6,34.8],[47.6,67.8]]) {
+      for (const [u,sign] of [[1.6,1],[length-12,-1]]) {
+        const top = base+height+.6;
+        mass(brick,terrace,u,u+10,deck,top+.21,a,b);
+        const face = end(sign>0?u:u+10,a,b);
+        for (let j=0;j<4;j++) {
+          const x=1.2+j*5;
+          windowBay(face,x,x+2.7,deck+.56,deck+2.8,sign,j);
+          windowBay(face,x,x+2.7,deck+3.63,deck+5.87,sign,j+1);
+        }
+      }
+    }
+    const davis=wall(ring[3],ring[2]);
+    for (let i=0;i<10;i++) {
+      const x=i*length/10;
+      if (i!==2 && i!==7) {
+        const start=i*davis.length/10+.8;
+        davis.panel(shadow,start,start+6,base+.35,deck-.28,-.15);
+        windowBay(davis,start+.24,start+5.76,base+.56,deck-.55,-1,i,-.15);
+      }
+      row.panel(shadow,x+.6,x+7.2,base+.6,deck-.36,-.09);
+      row.panel(steel,x+.9,x+6.9,base+.72,deck-.68,-.17);
+    }
+    for (const [index,d] of [1,34,67].entries()) {
+      const span=(length-3)/10;
+      for (let j=0;j<10;j++) {
+        const a=1.5+j*span, b=a+span;
+        const step=(j+index*2)%5;
+        const top=base+height+[.5,.5,1.9,1.1,.1][step];
+        const front=d+(step===2 || step===3 ? 1.6 : .65);
+        const back=d+13.7;
+        mass(brick,terrace,a,b,deck,top+.24,front,back);
+        // Stagger the chimney stacks across party walls to break the
+        // long profile. A deep masonry cheek shades the projecting bay.
+        mass(brick,coping,a+.25,a+1.71,deck,top+1.95,d-.42,front+.25);
+        if (index===0 || j<2 || j>=8) {
+          row.box(shadow,a+2,b-1,deck+.22,deck+3.06,front-.6,front);
+          windowBay(row,a+2.18,b-1.18,deck+.4,deck+2.93,-1,j,front-.6);
+          windowBay(row,a+2.27,a+3.54,top-2.68,top-.64,-1,j+1,front);
+          windowBay(row,b-2.63,b-1.36,top-2.68,top-.64,-1,j+2,front);
+        }
+        if (step===2 || step===3) {
+          row.box(brick,b-2.5,b-.35,top+.24,top+1.31,front+2,front+5.8);
+        }
+        if (j===0 || j===9) {
+          const face=end(j===0?a:b,front,back);
+          for (const x of [1,5,9]) {
+            windowBay(face,x,x+2.26,deck+.42,deck+2.87,j===0?1:-1,index+x);
+            windowBay(face,x+.38,x+1.88,top-2.73,top-.67,j===0?1:-1,x);
+          }
+        }
+        if (step===1 || step===3) {
+          const p=(u,h,z)=>row.point(u,top+.24+h,back-z);
+          const l=a+1,r=b-.8;
+          batch.quad(glass[1],p(l,0,0),p(r,0,0),p(r,1.66,3),p(l,1.66,3));
+          for (const u of [l,r]) batch.triangle(brick,p(u,0,0),p(u,1.66,3),p(u,0,3));
+          row.panel(terrace,l,r,top+.24,top+1.9,back-3);
+        }
+      }
+    }
+  }
+
+  // Esri World Imagery and the Gateway aerial show two long banks, two
+  // central clusters and shorter wings around planted courts. The Pacific
+  // Avenue elevation guides the brick openings. Height, roof steps and
+  // solarium depths are estimates for the landward view from Pier 7.
+  function bayCommons(ring,base) {
+    const row=wall(ring[3],ring[0]); // north to south, depth positive inland
+    const deck=base+3.6, length=row.length;
+    const garden=finish('#526448'), roof=finish('#ac624b');
+    const point=(u,d)=>{
+      const [x,,z]=row.point(u,0,d);
+      return [x,z];
+    };
+    const side=(u,a,b)=>wall(point(u,a),point(u,b));
+    const cap=(a,b,l,r,h,mat)=>batch.quad(mat,row.point(a,h,l),row.point(b,h,l),
+      row.point(b,h,r),row.point(a,h,r));
+    for (let j=0;j<4;j++) {
+      const w=wall(ring[j],ring[(j+1)%4]);
+      strip(w,0,w.length,-.2,deck,0,8,193,256);
+    }
+    batch.floor(garden,ring,deck);
+
+    // Only the exterior faces and roof are visible above the podium.
+    function bank(a,b,front,back,high) {
+      const n=Math.round((b-a)/10);
+      for (const d of [front,back]) strip(row,a,b,deck,high,d,n);
+      for (const u of [a,b]) strip(side(u,front,back),0,back-front,deck,high,0,Math.round((back-front)/10));
+      cap(a,b,front,back,high,roof);
+    }
+    bank(2,length-2,62,80,deck+9.4);
+    bank(3,14,21,61,deck+6.7);
+    bank(length-14,length-3,21,61,deck+6.7);
+    for (const start of [18,44]) bank(start,start+20,32,51,deck+9.9);
+
+    const pitch=(length-5)/8;
+    const height=i=>deck+[9.3,10.4,9.1,9.8][i%4];
+    const depth=i=>1+[0,1.1,.55,2.2][i%4];
+    const sill=deck+6.3;
+    for (let i=0;i<8;i++) {
+      const a=2.5+i*pitch, b=a+pitch;
+      const top=height(i);
+      const front=depth(i), fold=front+1.65;
+      strip(row,a,b,deck,sill,front,1,54,188,i);
+      strip(row,a,b,sill,top,front,1,0,54,i,fold);
+      row.panel(brick,a,b,deck,top,20);
+      if (i===0 || i===7) {
+        const end=side(i===0?a:b,front,20);
+        strip(end,0,end.length,deck,sill,0,2,54,188);
+        strip(end,0,end.length,sill,top,0,2,0,54,0,0,1.65);
+      }
+      // A single party wall closes both roofs. Only the cheek beside
+      // the recessed bay and the step above the lower roof are exposed.
+      if (i>0) {
+        const edge=Math.min(front,depth(i-1));
+        const high=Math.max(top,height(i-1));
+        const p=(d,y)=>row.point(a,y,d);
+        batch.quad(brick,p(edge,deck),p(20,deck),p(20,high),p(edge,sill));
+        batch.triangle(brick,p(edge,sill),p(20,high),p(edge+1.65,high));
+      }
+      cap(a,b,fold,20,top,roof);
+      // The projecting party walls turn up into a pair of chimney faces.
+      const high=top+[1.65,.82,2.04,1.15][i%4];
+      row.panel(brick,b-1.46,b-.37,deck,high,front-.36);
+      const cheek=side(b-.37,front-.36,fold+.5);
+      cheek.panel(brick,0,cheek.length,deck,high);
+      cap(b-1.46,b-.37,front-.36,fold+.5,high,roof);
+    }
+  }
+
+  // The one-storey return at Davis sits in front of Broadway Cove.
+  // The street photo shows a high solid fascia over a shaded service
+  // frontage. Roof setbacks and the depth of the canopy are estimates.
+  function lowCorner(ring,base) {
+    const face=wall(ring[0],ring[3]);
+    const top=base+5.05,head=base+3.16;
+    const stucco=finish('#d6c7b1'), shade=finish('#454543');
+    const serviceLine=u=>{
+      const [x,,z]=face.point(u,0,-2.55);
+      return [x,z];
+    };
+    const roof=[serviceLine(0),ring[1],ring[2],serviceLine(face.length)];
+    // Set the dark service bays behind the fascia, leaving space for
+    // a continuous projecting roof over the entry.
+    for(let i=0;i<3;i++){
+      const w=wall(roof[i],roof[i+1]);
+      w.panel(stucco,0,w.length,-.2,top);
+    }
+    batch.floor(shade,roof,top-.09);
+
+    const L=face.length;
+    face.panel(shade,0,L,-.2,head,-2.1);
+    face.box(stucco,0,L,head,top,-2.7,0);
+    face.box(trim,-.06,L+.06,top,top+.13,-2.8,.06);
+    face.box(plaster,0,L,head,head+.14,0,.10);
+    for(let i=1;i<6;i++){
+      const x=L*i/6;
+      face.panel(trim,x-.023,x+.023,head+.14,top,.035);
+    }
+    face.box(steel,0,L,head-.21,head,-2.62,.48);
+    for(const x of [0,L*.34,L*.65,L-.44]){
+      face.box(stucco,x,x+.44,-.2,head-.21,-2.6,0);
+    }
+    for(const [a,b] of [[.44,L*.34],[L*.34+.44,L*.65],[L*.65+.44,L-.44]]){
+      grille(face,a,b,base+.06,head-.28,-1.88);
+    }
+    // The Broadway wall follows the angled lot line back to the
+    // planted court. Leave the parapet uninterrupted above the bays.
+    const side=wall(roof[1],roof[0]),run=side.length;
+    side.box(plaster,0,run,top-.18,top+.09,-.13,.11);
+    for(let j=0;j<6;j++){
+      const a=j*run/6,b=(j+1)*run/6;
+      windowBay(side,a+.53,b-.53,base+.73,head,1,j);
+      side.panel(trim,a,a+.26,base,top-.18,.12);
+    }
+  }
+
+  function loft(ring,base,height) {
+    const top=base+height;
+    shell(batch,ring,ring,-.2,top,brick,plaster);
+    for(const i of [0,3]){
+      const w=wall(ring[i],ring[(i+1)%ring.length]);
+      const n=Math.round(w.length/5.3),span=w.length/n;
+      w.box(plaster,0,w.length,top-.55,top,-.28,.15);
+      w.panel(plaster,0,w.length,base+.8,base+4.4,-.14);
+      for(let j=0;j<n;j++){
+        const a=span*j;
+        w.panel(plaster,a,a+.38,base-.46,top-.55,-.15);
+        windowBay(w,a+.55,a+span-.16,base+1.12,base+4.15,-1,j,-.14);
+      }
+    }
+    const w=wall(ring[0],ring[1]);
+    for(const d of [10,29]){
+      w.box(trim,3,39,top,top+.7,d,d+4.5);
+      for(let u=4;u<37;u+=4.8) w.panel(steel,u,u+2.4,top+.21,top+.66,d-.02);
+    }
+  }
+
+  return (name,first,ring,base,h) => {
+    const kind = name==='ABC Broadcast Center (KGO/KRON)'?'studio':!name && parcels.get(first.join(','));
+    if (!kind) return false;
+    const side = kind==='studio'?4:0;
+    brick ??= broadwayBrick(finish,wall(ring[side],ring[side+1]));
+    if (kind==='studio') broadcastCenter(batch,wall,ring,base+h,finish,shell,inset,brick,glazing);
+    else if (kind==='bayCommons') bayCommons(ring,base);
+    else if (kind==='commons') commons(ring,base,h);
+    else if (kind==='cove' || kind==='davis') housing(ring,base,kind==='cove');
+    else if (kind==='low') lowCorner(ring,base);
+    else loft(ring,base,h);
+    return true;
+  };
+}

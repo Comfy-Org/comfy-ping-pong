@@ -1,0 +1,185 @@
+/*
+ * Touch controls (src/ui/TouchControls.js): the stick, the run button, the action pills and the
+ * options sheet. They wait for body.touch, which TouchControls puts on once there's a finger.
+ * The first part is for any screen: it keeps a finger from scrolling or zooming the page, and
+ * the menu from being cut off where it's taller than the screen.
+ */
+
+/* ------------------------------------------------------------- the page */
+
+/* Nothing pans, pinches or bounces: the page is the game. (index.html's viewport says the same.) */
+html, body { touch-action: none; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+body { -webkit-tap-highlight-color: transparent; }
+
+/* The start menu, taller than the screen (a phone on its side): it scrolls, from its top. */
+.lobby { align-items: start; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain;
+         padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px))
+                  max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.lobby .card { margin: auto 0; }
+/* On a short, wide screen its two halves sit side by side: who and where, then the buttons. */
+@media (max-height: 640px) and (min-width: 600px) {
+  .lobby { grid-template-columns: minmax(0, 700px); }
+  .lobby .card.menu { display: block; columns: 2; column-gap: 22px; padding: 18px 22px; }
+  .lobby .card.menu > * { break-inside: avoid; margin: 0 0 10px; }
+  .lobby .card.menu > h1 { column-span: all; font-size: 26px; margin-bottom: 12px; }
+  .lobby .card.menu > button { display: block; width: 100%; }
+  .lobby .card.menu > .primary { break-before: column; padding-block: 16px; }
+  .lobby .card.menu > :last-child, .lobby .card.menu > .starts { margin-bottom: 0; }
+  .lobby .card.menu .char { padding: 10px 6px; }
+  .lobby .card.menu .char i { width: min(64px, 100%); }
+}
+
+/* ------------------------------------------------- the HUD under a thumb */
+
+body.touch { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.touch input { -webkit-user-select: text; user-select: text; }
+/* Clear of the notch, the rounded corners and the home bar (viewport-fit=cover lets the picture run under them). */
+body.touch .hud { inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+/* Key hints mean nothing without keys; the prompt's keys are the pills; the status line is in the options sheet. */
+body.touch .help, body.touch .hints-tip, body.touch .hud .prompt, body.touch .hud .status { display: none !important; }
+/* A panel's hint line keeps what it says about playing, in a finger's words (data-touch), and loses its keys. */
+body.touch .chesspanel .ck { display: flex; }
+body.touch .chesspanel .ck .tc-key { display: none; }
+body.touch .chesspanel .ck [data-touch] { font-size: 0; }
+body.touch .chesspanel .ck [data-touch]::after { content: attr(data-touch); font-size: 12px; }
+/* The whole of a phone's screen, toolbars in or out. */
+@supports (height: 100dvh) {
+  body.touch .terminal .crt { height: min(760px, 100dvh); }
+}
+body.touch .terminal header { padding-right: 132px; flex-wrap: wrap; gap: 2px 16px; }
+/* Four bins across a phone held upright: each gives up its padding rather than the last one its place. */
+@media (max-width: 520px) {
+  body.touch .terminal .bins { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  body.touch .terminal .bins button { padding: 10px 8px; min-width: 0; }
+  body.touch .terminal .bins b { letter-spacing: 0.12em; font-size: 12px; }
+}
+body.touch .terminal .crt { padding: max(14px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px))
+                                     max(12px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+
+/* ------------------------------------------------------------ the layer */
+
+.touch-ui { position: fixed; z-index: 40; pointer-events: none; color: #fff;
+  inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  font: 600 15px/1.2 system-ui, -apple-system, sans-serif; -webkit-user-select: none; user-select: none;
+  --pad: clamp(12px, 3.4vmin, 26px); /* in from the corners */
+  --btn: clamp(54px, 13vmin, 70px); /* the run button */
+  --r: 56px; /* the stick's reach (TouchControls sizes it to the screen) */
+  --glass: rgba(10, 12, 18, 0.66); --line: rgba(255, 255, 255, 0.26); --blue: #3b82f6; --gold: #ffc63a; }
+.touch-ui[hidden] { display: none; }
+/* (:where, so that each button's own rule below wins over the reset.) */
+:where(.touch-ui button) { all: unset; box-sizing: border-box; pointer-events: auto; touch-action: none; cursor: pointer;
+  -webkit-user-select: none; user-select: none; }
+.touch-ui button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* What shows where: walk and seat have the stick; only walk has the run button; the menu has nothing. */
+.touch-ui .tc-stick, .touch-ui .tc-run, .touch-ui .tc-super, .touch-ui .tc-coach { display: none; }
+.touch-ui[data-mode='walk'] .tc-stick, .touch-ui[data-mode='seat'] .tc-stick { display: block; }
+.touch-ui[data-mode='walk'] .tc-run { display: grid; }
+.touch-ui[data-mode='walk'] .tc-coach { display: block; }
+.touch-ui[data-mode='match'].super .tc-super { display: block; }
+.touch-ui[data-mode='menu'] > *, .touch-ui[data-mode='terminal'] .tc-more { display: none !important; }
+
+/* ------------------------------------------------------------ the stick */
+
+/* A ring where the thumb came down (or waiting in the corner), and the knob under the thumb. */
+.tc-stick { position: fixed; left: 0; top: 0; width: calc(var(--r) * 2); height: calc(var(--r) * 2);
+  margin: calc(var(--r) * -1) 0 0 calc(var(--r) * -1); border-radius: 50%; box-sizing: border-box;
+  border: 2px solid var(--line); background: radial-gradient(circle, rgba(255, 255, 255, 0.02) 55%, rgba(255, 255, 255, 0.1));
+  opacity: 0.55; transition: opacity 0.2s, border-color 0.15s; will-change: transform; }
+.tc-knob { position: absolute; left: 50%; top: 50%; width: 46%; height: 46%; margin: -23% 0 0 -23%; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.5); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); transition: background 0.15s; will-change: transform; }
+.touch-ui.steering .tc-stick { opacity: 1; }
+/* At the rim you jog (the ring lights), and with the run button on you sprint (it turns gold). */
+.touch-ui.jog .tc-stick { border-color: #8db8ff; }
+.touch-ui.jog .tc-knob { background: #8db8ff; }
+.touch-ui.sprint .tc-stick { border-color: var(--gold); }
+.touch-ui.sprint .tc-knob { background: var(--gold); }
+
+/* The first time: which thumb does what. Each goes once you've done it. */
+.tc-coach { position: absolute; bottom: calc(var(--pad) + var(--r) * 2 + 26px); font-size: 12px; font-weight: 700;
+  letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.8; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  transition: opacity 0.5s; white-space: nowrap; }
+.tc-coach.move { left: calc(var(--pad) + var(--r) + 10px); transform: translateX(-50%); }
+.tc-coach.look { right: 25%; bottom: 42%; transform: translateX(50%); }
+.tc-coach.done { opacity: 0; }
+
+/* ------------------------------------------------------ the run button */
+
+.tc-run { position: absolute; right: var(--pad); bottom: var(--pad); width: var(--btn); height: var(--btn); border-radius: 50%;
+  place-items: center; align-content: center; gap: 1px; background: var(--glass); border: 2px solid var(--line);
+  font-size: 10px; font-weight: 800; letter-spacing: 0.1em; transition: transform 0.08s, background 0.15s, border-color 0.15s; }
+.tc-run svg { width: 22px; height: 22px; }
+.tc-run[aria-pressed='true'] { background: rgba(255, 198, 58, 0.92); border-color: #fff1c4; color: #3a2400; }
+.touch-ui button.down { transform: scale(0.94); filter: brightness(1.25); }
+
+/* ------------------------------------------------------ the action pills */
+
+/* Bottom right, by the thumb that looks: the F one biggest and lowest, the others above it. */
+.tc-actions { position: absolute; right: var(--pad); bottom: var(--pad); display: flex; flex-direction: column-reverse;
+  align-items: flex-end; gap: 10px; max-width: min(64vw, 320px); }
+.touch-ui[data-mode='walk'] .tc-actions { bottom: calc(var(--pad) + var(--btn) + 14px); }
+/* At a board, the hoop or a desk the whole screen is for playing: they go up in the corner. */
+.touch-ui[data-mode='chess'] .tc-actions, .touch-ui[data-mode='hoops'] .tc-actions {
+  top: calc(var(--pad) + 54px); bottom: auto; flex-direction: column; }
+.touch-ui[data-mode='terminal'] .tc-actions { top: var(--pad); bottom: auto; flex-direction: column; }
+.tc-chip { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 6px 18px; border-radius: 999px;
+  background: var(--glass); border: 1px solid var(--line); font-size: 15px; font-weight: 650; text-align: center;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.3);
+  animation: tc-pop 0.16s ease-out; transition: transform 0.08s, filter 0.08s; }
+.tc-chip em { font-style: normal; font-size: 11px; opacity: 0.7; text-transform: uppercase; letter-spacing: 0.06em; }
+.tc-chip.primary { min-height: 58px; padding: 8px 26px; font-size: 17px; background: var(--blue); border-color: #9cc3ff; }
+/* At the table the paddle has the screen: walking away is a quiet pill in the corner. */
+.touch-ui[data-mode='match'] .tc-chip.primary { min-height: 40px; padding: 4px 16px; font-size: 13px; background: var(--glass);
+  border-color: var(--line); opacity: 0.85; }
+.touch-ui[data-mode='terminal'] .tc-chip.primary { min-height: 40px; padding: 4px 16px; font-size: 13px; background: rgba(3, 10, 10, 0.9);
+  border-color: rgba(159, 230, 214, 0.5); color: #9fe6d6; box-shadow: none; }
+/* Two keys for one thing (the elevator's W and S): its name, then a button each. */
+.tc-chip.group { padding: 5px 6px 5px 16px; gap: 6px; pointer-events: auto; }
+.tc-chip.group span { margin-right: 4px; }
+.tc-chip.group button { display: grid; place-items: center; width: 44px; height: 40px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16); font-size: 14px; }
+@keyframes tc-pop { from { opacity: 0; transform: translateY(8px) scale(0.92); } }
+
+/* The super smash, once the meter's full: under the other thumb. */
+.tc-super { position: absolute; left: var(--pad); bottom: var(--pad); min-height: 58px; padding: 0 26px; border-radius: 999px;
+  background: var(--gold); color: #3a1d00; font-size: 17px; font-weight: 900; font-style: italic; letter-spacing: 0.08em;
+  line-height: 58px; box-shadow: 0 0 22px rgba(255, 138, 0, 0.75); animation: tc-glow 0.8s ease-in-out infinite; }
+@keyframes tc-glow { 50% { box-shadow: 0 0 34px rgba(255, 138, 0, 1); filter: brightness(1.12); } }
+
+/* ---------------------------------------------------- the options sheet */
+
+.tc-more { position: absolute; top: var(--pad); right: var(--pad); width: 42px; height: 42px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--glass); border: 1px solid var(--line); transition: transform 0.08s; }
+.tc-more svg { width: 20px; height: 20px; }
+/* Narrow screens: the scoreboard is nearly as wide as the screen, so the button drops below it and the super banner under it. */
+@media (max-width: 480px) { .touch-ui[data-mode='match'] .tc-more { top: calc(var(--pad) + 98px); } }
+.tc-sheet { position: fixed; inset: 0; pointer-events: auto; touch-action: none; background: rgba(8, 10, 16, 0.35); }
+.tc-sheet[hidden] { display: none; }
+.tc-sheet .tc-card { position: absolute; top: calc(env(safe-area-inset-top, 0px) + var(--pad)); right: calc(env(safe-area-inset-right, 0px) + var(--pad));
+  width: min(290px, calc(100vw - 2 * var(--pad))); max-height: calc(100% - 2 * var(--pad) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; padding: 8px;
+  border-radius: 16px; background: rgba(18, 22, 32, 0.96); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55); animation: tc-pop 0.14s ease-out; }
+.tc-sheet .tc-card > button, .tc-sheet .seg { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; min-height: 46px; padding: 0 12px; border-radius: 10px; font-size: 15px; touch-action: pan-y; }
+.tc-sheet .tc-card > button.down { background: rgba(255, 255, 255, 0.1); transform: none; filter: none; }
+.tc-sheet .tc-card > button b { font-weight: 700; font-size: 13px; opacity: 0.6; }
+.tc-sheet .tc-card > button b.on { color: #7fb0ff; opacity: 1; }
+.tc-sheet .tc-card > button[hidden], .tc-sheet .seg[hidden] { display: none; }
+.tc-sheet .tc-status { margin: 0; padding: 8px 12px 6px; font-size: 12px; font-weight: 500; opacity: 0.5; }
+.tc-sheet .tc-status:empty { display: none; }
+.tc-sheet .tc-card > button.close { justify-content: center; margin-top: 4px; opacity: 0.7; border-top: 1px solid rgba(255, 255, 255, 0.1); border-radius: 0 0 10px 10px; }
+.tc-sheet .seg { box-sizing: border-box; padding: 4px 8px; gap: 6px; }
+.tc-sheet .seg button { flex: 1; min-height: 38px; border-radius: 8px; text-align: center; font-size: 14px;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid transparent; touch-action: pan-y; }
+.tc-sheet .seg button.on { background: rgba(59, 130, 246, 0.22); border-color: var(--blue); }
+.tc-sheet .seg button.down { transform: none; }
+.tc-sheet .seg span { flex: none; min-width: 58px; padding-left: 4px; font-size: 15px; font-weight: 600; }
+
+/* A phone on its side has the width and not the height: two to a row, so nothing's below the fold. */
+@media (max-height: 520px) {
+  .tc-sheet .tc-card { width: min(520px, calc(100vw - 2 * var(--pad))); display: grid; grid-template-columns: 1fr 1fr; column-gap: 6px; }
+  .tc-sheet .tc-card > button, .tc-sheet .seg { min-height: 42px; }
+  .tc-sheet .seg, .tc-sheet .tc-status, .tc-sheet .tc-card > button.close { grid-column: 1 / -1; }
+}
+
+@media (prefers-reduced-motion: reduce) { .tc-chip, .tc-super, .tc-sheet .tc-card { animation: none; } }

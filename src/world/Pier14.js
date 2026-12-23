@@ -1,0 +1,369 @@
+import { southApronEdge } from './EmbarcaderoApproach.js';
+import { facadeLettering } from './FacadeLettering.js';
+import { turned, beam } from './WaterfrontFixtures.js';
+// © OpenStreetMap contributors (ODbL), pier 23605173 and approach 91911713.
+// ROMA's Pier 14 photographs show the curved steel guard, articulated concrete
+// paving and stainless swivel seats. Vertical dimensions and chair headings are estimates.
+import * as THREE from 'three';
+
+const deckY = .78;
+const outline = [
+  [-138,-206.1],[-137.1,-213],[-130,-212.6],[-98.8,-398.6],[-100.3,-402],
+  [-100.1,-404.4],[-98.5,-406.8],[-95.7,-407.9],[-92.5,-406.7],[-91.1,-405.1],
+  [-90.5,-402.5],[-91.3,-400.1],[-93.9,-398],[-125.7,-206.1],
+];
+// Round the mapped head without smoothing the two square shoulders of the shaft.
+const head = new THREE.SplineCurve(outline.slice(3,13).map(([x,z])=>new THREE.Vector2(x,z)));
+const headPoints = head.getPoints(32).map(p=>[p.x,p.y]);
+const deck = [...outline.slice(0,3),...headPoints,outline.at(-1)];
+// The bulkhead jogs outward here. The footway and pier meet halfway along the apron.
+export const apronEdge = [[-310,-219.5],[-251.3,-217.7],[-191.5,-214.8],[-181.7,-214.5],
+  [-179.8,-214.2],[-177.6,-213.8],deck[1]];
+// End the plaza at the promenade rather than covering the carriageway.
+const plaza = [...apronEdge,deck[0],[-138.3,-196.2],[-138.5,-188],
+  [-202,-188],[-208,-191.1],...southApronEdge];
+const seats = [
+  // Use the mapped stations along the deck, set back from the rail as in the photos.
+  ...[[-335.3,-1.7],[-348,-1.2],[-359.4,-1.68],[-370,-1.1]].map(([z,angle]) =>
+    [crossSection(z)[1]-.73,z,angle]),
+  [-98.8,-402.8,.9],[-97,-405.6,1.7],[-94.1,-405.7,-2.4],[-92.3,-403.2,-1.6],
+];
+const bin = [crossSection(-393.9)[1]-.6,-393.9];
+const PIER_ZONE = {id:'pier14', name:'Pier 14'};
+
+function crossSection(z) {
+  const intersections=[];
+  for(let i=0;i<deck.length;i++) {
+    const [x0,z0]=deck[i], [x1,z1]=deck[(i+1)%deck.length];
+    if ((z0>z)!==(z1>z)) intersections.push(x0+(z-z0)*(x1-x0)/(z1-z0));
+  }
+  return [Math.min(...intersections),Math.max(...intersections)];
+}
+
+export function pierZone(x,z) {
+  if(z>=-206.1 || z<=-407.9 || x < -138 || x > -90.5) return null;
+  const [left,right]=crossSection(z);
+  return x>=left && x<=right ? PIER_ZONE : null;
+}
+
+export function allowPierWalk(extend,colliders) {
+  extend(-198.15,-138.8,-212.5,-189);
+  extend(-200.1,-198.15,-202,-189);
+  extend(-207.8,-200.1,-200.5,-189);
+  extend(-140,-127,-211.8,-207);
+  // Fit strips to both ends of each slice so a diagonal railing never cuts
+  // across a walkable corner. Leave clearance for the player's shoulders.
+  for(let z=-407.4;z< -206.11;){
+    const next=Math.min(-206.11,z+(z< -397 || z> -215 ? .5 : 3));
+    const [a,b]=crossSection(z), [c,d]=crossSection(next);
+    const left=Math.max(a,c)+.37, right=Math.min(b,d)-.37;
+    if(left<right)extend(left,right,z,next+.001);
+    z=next;
+  }
+  for(const [x,z] of posts){
+    colliders.push({name:'Pier 14 portal',minX:x-.42,maxX:x+.42,minZ:z-.42,maxZ:z+.42});
+  }
+  for(const [x,z] of [...seats,bin]){
+    colliders.push({minX:x-.28,maxX:x+.28,minZ:z-.28,maxZ:z+.28});
+  }
+}
+
+export function waterfrontPavers() {
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=256;
+  const ctx=canvas.getContext('2d');
+  const pixels=ctx.createImageData(256,256);
+  let seed=23605173;
+  for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const offset=(y*256+x)*4;
+    const course=Math.floor(y/64),col=Math.floor((x+64*(course%2))/128);
+    const light=174+((col+course)%3)*3+(seed/4294967296-.5)*26;
+    const joint=y%64===0 || (x+course%2*64)%128===0 ? .83 : 1;
+    pixels.data[offset]=light*joint;
+    pixels.data[offset+1]=(light-6)*joint;
+    pixels.data[offset+2]=(light-13)*joint;
+    pixels.data[offset+3]=255;
+  }
+  ctx.putImageData(pixels,0,0);
+  const map=new THREE.CanvasTexture(canvas);
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.repeat.setScalar(.33);
+  map.rotation=Math.atan2(.165,1);
+  const mat=new THREE.MeshStandardMaterial({map,roughness:.88,side:THREE.DoubleSide});
+  mat.userData.groundTiling=true;
+  return mat;
+}
+
+function swivelChair(batch,metal,x,z,heading) {
+  turned(batch,metal,x,z,[[deckY,.20],[deckY+.04,.20],[deckY+.06,.13],[deckY+.53,.088],[deckY+.56,.19]]);
+  // Rolled stainless shell, shallow saddle and a curved back on a single spindle.
+  const profile=[[-.29,.77],[-.245,.62],[-.16,.52],[.04,.48],[.22,.50],[.29,.53]];
+  const point=(depth,height,t)=> {
+    const side=.29*t, recession=depth+.072*t*t;
+    return [x+side*Math.cos(heading)+recession*Math.sin(heading),deckY+height+.07*t*t,
+      z-side*Math.sin(heading)+recession*Math.cos(heading)];
+  };
+  for(let j=1;j<profile.length;j++)for(let i=0;i<10;i++){
+    const a=i/5-1,b=(i+1)/5-1;
+    batch.quad(metal,point(...profile[j-1],a),point(...profile[j],a),point(...profile[j],b),point(...profile[j-1],b));
+  }
+}
+
+// Stations run out from the north shoulder. The plan tapers slightly.
+// ROMA's deck and overlook views and SFGate's two entrance photographs
+// establish the sections. Portal opening, grade and pile spacing are estimates.
+const [ox,oz]=outline[2];
+const length=Math.hypot(outline[3][0]-ox,outline[3][1]-oz);
+const tx=(outline[3][0]-ox)/length,tz=(outline[3][1]-oz)/length;
+const station=([x,z])=>(x-ox)*tx+(z-oz)*tz;
+const across=([x,z])=>-(x-ox)*tz+(z-oz)*tx;
+const xy=(s,d)=>[ox+tx*s-tz*d,oz+tz*s+tx*d];
+const start=outline.at(-1),southShoulder=outline[12];
+const width=s=>THREE.MathUtils.lerp(across(start),across(southShoulder),
+  (s-station(start))/(station(southShoulder)-station(start)));
+const gate=2.4, level=22.4, apronY=.10;
+const grade=s=>apronY+(deckY-apronY)*THREE.MathUtils.clamp((s-gate)/(level-gate),0,1);
+const posts=[.37,width(gate)-.37].map(d=>xy(gate,d));
+
+// Only the view from the open span needs the longer atmospheric range.
+// Use the pier frame so the transition follows the walk in either direction.
+export function pierVisibility({x,z}) {
+  if(z>oz || z<outline[7][1]-24) return 0;
+  const p=[x,z], s=station(p);
+  if (s<gate || s>length+30) return 0;
+  const side=Math.abs(across(p)-width(s)/2);
+  return THREE.MathUtils.smoothstep(s,gate,150) *
+    (1-THREE.MathUtils.smoothstep(side,8,24)) *
+    (1-THREE.MathUtils.smoothstep(s,length+12,length+30));
+}
+
+function concreteDeck(){
+  // The stamped squares and expansion joints run with the pier, independent
+  // of the promenade's staggered pavers. Bake the edge shade into each repeat.
+  const canvas=document.createElement('canvas');
+  canvas.width=1024;canvas.height=512;
+  const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(1024,512);
+  let seed=14;
+  for(let y=0;y<512;y++)for(let x=0;x<1024;x++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const joint=x%256<2?38:x%64===0||y%64===0?12:0;
+    const stamp=Math.sin(Math.PI*(x%64)/64)*Math.sin(Math.PI*(y%64)/64);
+    const tone=178+((seed>>>24)-128)*.13+stamp*7-joint;
+    const i=(y*1024+x)*4;
+    pixels.data[i]=tone;pixels.data[i+1]=tone-5;pixels.data[i+2]=tone-12;pixels.data[i+3]=255;
+  }
+  ctx.putImageData(pixels,0,0);
+  const plain=new THREE.CanvasTexture(canvas);
+  // Shade the long span only. The throat flares onto a wider, clear disk.
+  const span=document.createElement('canvas');
+  span.width=canvas.width;span.height=canvas.height;
+  const shade=span.getContext('2d');
+  shade.drawImage(canvas,0,0);
+  const edge=shade.createLinearGradient(0,0,0,512);
+  for(const [stop,alpha] of [[0,.25],[.08,0],[.92,0],[1,.25]])
+    edge.addColorStop(stop,'rgba(39,37,34,'+alpha+')');
+  shade.fillStyle=edge;shade.fillRect(0,0,1024,512);
+  // Low-contrast projection of the horizontal bars onto the sunward edge.
+  shade.fillStyle='rgba(39,42,49,.16)';
+  for(let i=0;i<=10;i++)shade.fillRect(0,512-10-i*8,1024,i===10?6:3);
+  const map=new THREE.CanvasTexture(span);
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  // SurfaceBatch supplies ground coordinates (x,-z).
+  map.matrixAutoUpdate=false;
+  map.matrix.set(tx/10.4,-tz/10.4,station([0,0])/10.4,
+    -tz/5.2,-tx/5.2,across([0,0])/5.2,0,0,1);
+  const mat=new THREE.MeshStandardMaterial({map,roughness:.92,side:THREE.DoubleSide});
+  mat.userData.groundTiling=true;
+  plain.wrapS=plain.wrapT=THREE.RepeatWrapping;plain.colorSpace=THREE.SRGBColorSpace;
+  plain.anisotropy=8;plain.matrixAutoUpdate=false;plain.matrix.copy(map.matrix);
+  const landing=mat.clone();landing.map=plain;
+  return {landing,span:mat};
+}
+
+function entryPortal(batch,wall,parent,m){
+  const face=wall(...posts);
+  const w=face.length;
+  for(const d of [0,w]){
+    face.box(m.shadow,d-.345,d+.345,apronY,4.08,-.345,.345);
+    for(const [lo,hi] of [[.10,.40],[.42,1.86],[1.884,3.36],[3.38,4.09]])
+      face.box(lo===.10?m.base:m.clad,d-.365,d+.365,lo,hi,-.365,.365);
+  }
+  face.box(m.shadow,.34,w-.34,3.36,4.08,-.345,.345);
+  face.box(m.clad,.383,w-.383,3.38,4.09,-.365,.365);
+  facadeLettering(parent,face,'PIER 14',w/2,3.74,.377,1.54,.36,'#464541','Georgia',{weight:500});
+}
+
+function substructure(batch,wall,m){
+  // The ferry terminal expansion study describes a 500 ft breakwater
+  // with a separate open flushing span at the landward end.
+  const first=length-152.4;
+
+  // From the deck the promenade used to end at a paper-thin edge over
+  // open water. Close the exposed face from the Agriculture Building
+  // slip to the apron. Estimated cap depth and tidal stain, below grade.
+  const slip=[[-185.8,-246.3],...apronEdge.slice(2)];
+  for(let i=1;i<slip.length;i++){
+    const w=wall(slip[i-1],slip[i]);
+    w.panel(m.wet,0,w.length,-2.6,-1.48);
+    w.panel(m.base,0,w.length,-1.48,-.34);
+    w.box(m.cast,0,w.length,-.34,i===1 ? .034 : .042,0,.28);
+  }
+  // The wider apron sits on a separate pile cap behind the portal.
+  const cap=wall(xy(-3.7,-6.6),xy(-3.7,5.19));
+  cap.box(m.base,0,cap.length,-.75,-.36,-.31,.31);
+  for(const u of [.5,5.8,cap.length-.5]){
+    const [x,,z]=cap.point(u,0,0);
+    turned(batch,m.base,x,z,[[-2.55,.28],[-.84,.28],[-.72,.35]],10);
+  }
+  const abutment=wall(deck[0],deck[1]);
+  abutment.panel(m.base,0,abutment.length,-2.5,apronY);
+  batch.floor(m.shadow,[...deck.slice(0,2),outline[2],xy(gate,0),xy(gate,width(gate)),start],apronY-.48);
+  batch.floor(m.shadow,[xy(gate,0),outline[3],southShoulder,xy(gate,width(gate))],apronY-.48);
+  batch.floor(m.shadow,headPoints,deckY-.64);
+  for(const side of [0,1]){
+    const edge=s=>xy(s,side*width(s));
+    const base=wall(edge(first),edge(length));
+    const inward=(a,b)=>side?[-b,-a]:[a,b];
+    base.box(m.wet,0,base.length,-2.55,-1.48,...inward(.24,.59));
+    base.box(m.cast,0,base.length,-1.49,-.28,...inward(.25,.58));
+    const bays=36;
+    for(let j=0;j<bays;j++){
+      const u=base.length*j/bays;
+      base.box(m.base,u,u+.16,-2.36,-.37,...inward(.17,.29));
+    }
+    const approach=wall(edge(gate),edge(first));
+    approach.box(m.base,0,approach.length,-.78,-.36,...inward(.20,.68));
+    for(let j=0;j<=6;j++){
+      const s=gate+(first-gate)*j/6;
+      const [x,z]=xy(s,side?width(s)-.51:.51);
+      turned(batch,m.base,x,z,[[-2.55,.25],[-.83,.25],[-.74,.33],[-.39,.33]],10);
+    }
+  }
+  // Five capped piles line the basin face in the WETA aerial and
+  // Business Times view down the pier. Positions, diameter and height
+  // are estimates. Keep the shafts outboard of the flared guard.
+  for(let i=0;i<5;i++){
+    const [x,z]=xy(84+12.5*i,-1.05);
+    turned(batch,m.wet,x,z,[[-2.55,.58],[-1.45,.58]],16);
+    turned(batch,m.enamel,x,z,[[-1.45,.58],[4.76,.58],[4.84,.61],
+      [4.91,.61],[4.96,.56],[5.69,.018]],16);
+  }
+  const end=wall(xy(length,0),xy(length,width(length)));
+  end.box(m.wet,.23,end.length-.23,-2.55,-.38,0,.22);
+  const throat=wall(outline[3],southShoulder);
+  throat.box(m.base,0,throat.length,apronY-.48,deckY-.64,-.08,.11);
+  const [cx,cz]=xy(length+4.45,2.44);
+
+  for(const dir of [-1,1]){
+    for(const side of [-1,1]){
+      const x=cx+dir*2.12,z=cz+side*2.12;
+      beam(batch,m.base,[x,deckY-.54,z],[x+dir*.53,-2.55,z+side*.53],.48);
+    }
+  }
+}
+
+// Mitre every offset at the common bisector, including the sharp turns
+// where the two straight side girders meet the circular head.
+function joinedEdge(edges,i){
+  const w=edges[i],edge=Object.create(w);
+  const halfTan=other=>other?(w.tx*other.tz-w.tz*other.tx)/(1+w.tx*other.tx+w.tz*other.tz):0;
+  const left=halfTan(edges[i-1]),right=halfTan(edges[i+1]);
+  edge.point=(u,y,d)=>w.point(u-d*(u===0?left:u===w.length?right:0),y,d);
+  return edge;
+}
+
+// The steel fins kick out near the foot and turn back under the rolled cap.
+function guard(batch,w,m,a,b,y,head=false){
+  const section=[[0,.065],[.32,-.17],[1.16,.13]];
+  const offset=h=>{
+    const i=h<.32?0:1,[lo,d]=section[i],[hi,e]=section[i+1];
+    return THREE.MathUtils.lerp(d,e,(h-lo)/(hi-lo));
+  };
+  const count=head?1:Math.ceil((b-a)/1.45);
+  for(let i=0;i<count;i++){
+    const u=a+(b-a)*i/count;
+    for(let k=1;k<section.length;k++){
+      const [lo,d]=section[k-1],[hi,e]=section[k];
+      const ring=(h,r)=>[w.point(u,y+h,r-.055),w.point(u+.038,y+h,r-.055),
+        w.point(u+.038,y+h,r+.055),w.point(u,y+h,r+.055)];
+      const p=ring(lo,d),q=ring(hi,e);
+      for(let j=0;j<4;j++)batch.quad(m.plate,p[j],p[(j+1)%4],q[(j+1)%4],q[j]);
+    }
+  }
+  for(let i=0;i<10;i++){
+    const h=.09+i*.108,d=offset(h);
+    w.box(m.steel,a,b,y+h-.016,y+h+.016,d-.017,d+.017);
+  }
+  const cap=(x,j)=>w.point(x,y+1.16+.052*Math.cos(j*Math.PI/4),.13+.052*Math.sin(j*Math.PI/4));
+  for(let i=0;i<8;i++)batch.quad(m.steel,cap(a,i),cap(b,i),cap(b,i+1),cap(a,i+1));
+}
+
+function apronFence(w,m){
+  const n=Math.ceil(w.length/1.78);
+  for(const h of [.19,1.01,1.19])w.box(m.shadow,0,w.length,h,h+.046,-.036,.036);
+  for(let i=0;i<n*10;i++){
+    const x=i*w.length/(n*10),post=i%10===0,r=post ? .04:.012;
+    w.box(m.shadow,x-r,x+r,post?apronY:.19,1.21,-r,r);
+  }
+}
+
+export function buildPier14(batch,ground,wall,{concrete,dark,paving,parent}) {
+  const finish=(color,metalness=0,roughness=.88)=>
+    new THREE.MeshStandardMaterial({color,metalness,roughness,side:THREE.DoubleSide});
+  const cast=finish('#c0b9ad');
+  const grain=new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href);
+  grain.wrapS=grain.wrapT=THREE.RepeatWrapping;grain.colorSpace=THREE.SRGBColorSpace;
+  grain.repeat.set(.22,.53);cast.map=grain;cast.userData.wallTiling=true;cast.userData.wallBasis=[tx,tz];
+  const m={steel:finish('#c5c5bf',.24,.34),plate:finish('#a8aaa8',.16,.47),
+    clad:finish('#c1c4c6'),base:finish('#716f64'),wet:finish('#4b4b40'),shadow:dark,cast};
+  m.enamel=finish('#f5f7f8',.06,.48);
+  // Sky fill wraps around the exposed sides, fading near the tide line.
+  m.enamel.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec3 axis=inverseTransformDirection(normal,viewMatrix);
+      float height=(cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz).y;
+      float rim=1.-abs(dot(normal,normalize(vViewPosition)));
+      outgoingLight+=vec3(.42,.48,.56)*smoothstep(-1.5,2.5,height)
+        *(.50+.40*axis.z+.32*rim*rim);
+      #include <opaque_fragment>
+    `);
+  };
+  const {landing,span}=concreteDeck();
+  ground.floor(paving,plaza,.043);
+  ground.floor(landing,[deck[0],deck[1],deck[2],xy(gate,0),xy(gate,width(gate)),start],apronY);
+  ground.floor(landing,[xy(gate,0),xy(level,0),xy(level,width(level)),xy(gate,width(gate))],
+    (x,z)=>grade(station([x,z])));
+  ground.floor(span,[xy(level,0),outline[3],southShoulder,xy(level,width(level))],deckY);
+  ground.floor(landing,headPoints,deckY);
+  entryPortal(batch,wall,parent,m);
+  substructure(batch,wall,m);
+
+  for(const [a,b] of [[deck[1],deck[2]],[deck[2],xy(gate,0)],[xy(gate,width(gate)),start],[start,deck[0]]]){
+    const edge=wall(a,b);
+    edge.box(concrete,0,edge.length,apronY-.48,apronY-.003,-.02,.15);
+    apronFence(edge,m);
+  }
+  // The side girders stay level while the entrance path rises between them.
+  const rim=[xy(gate,0),...headPoints,xy(gate,width(gate))];
+  const edges=rim.slice(1).map((p,i)=>wall(rim[i],p));
+  for(const north of [true,false]){
+    const w=joinedEdge(edges,north?0:edges.length-1);
+    w.box(m.cast,0,w.length,apronY-.48,deckY-.003,-.016,.25);
+    w.box(m.base,0,w.length,apronY-.51,apronY-.42,-.026,.22);
+    const n=Math.round(w.length/3.05);
+    for(let i=1;i<n;i++){
+      const u=i*w.length/n;
+      w.panel(m.base,u-.013,u+.013,apronY-.42,deckY,-.019);
+    }
+    guard(batch,w,m,north ? .37:0,north?w.length:w.length-.37,deckY);
+  }
+  for(let i=1;i<edges.length-1;i++){
+    const w=joinedEdge(edges,i);
+    w.box(m.cast,0,w.length,deckY-.64,deckY-.003,-.016,.14);
+    guard(batch,w,m,0,w.length,deckY,true);
+  }
+  for(const [x,z,a] of seats)swivelChair(batch,m.steel,x,z,a);
+  turned(batch,dark,...bin,[[deckY,.23],[deckY+.06,.28],[deckY+.83,.27],[deckY+.86,.31],[deckY+.91,.31],[deckY+.91,.15]]);
+}

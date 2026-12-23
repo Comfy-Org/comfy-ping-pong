@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PLAY } from '../config.js';
 import { Paddle } from '../entities/Paddle.js';
-import { MocapPose } from './MocapPose.js';
+import { MocapPose, paceAt } from './MocapPose.js';
+import { shapeHands } from './hands.js';
+import { Drink } from './Drink.js';
+import { CHEER, CHEERS, TablePose } from './TablePose.js';
 
 /** Bone names on the Meshy humanoid rig (shared by Matt & Deep). */
 export const RIG = {
@@ -42,7 +45,7 @@ const TURN = {
   lead: 0.8,
   start: 0.6, // ~35°: standing, smaller turns are head and chest only
   kStand: 26, kWalk: 70, // spring stiffness (1/s²)
-  vStand: 3.0, vWalk: 4.2, vJog: 5.5, // max angular speed (rad/s)
+  vStand: 3.0, vWalk: 4.2, vJog: 5.5, vSprint: 4.4, // max angular speed (rad/s)
   aStand: 16, aWalk: 28, // max angular acceleration (rad/s²)
   twist: 0.75, // how far the hips may turn past the planted feet before a step catches up (rad)
   pivot: 2.1, // ~120°: the first step of a bigger turn pivots on the other foot's ball
@@ -57,6 +60,17 @@ const TURN = {
   setOff: 0.06, // how far into its swing the first foot starts, setting off (of the gait cycle)
   slip: 0.3, // how far a planted foot may be from where the walk has it before it slips (m)
 };
+/**
+ * Pushing off: a planted foot the leg can't reach (the body well past it, late in the step) lifts
+ * its heel further to make up the distance, rolling over the ball of the foot. `reach` is how
+ * straight the leg may get first (of its full length), `most` how far the heel lifts beyond the
+ * recording (rad), `rate` how fast (rad/s).
+ */
+const PUSH = { reach: 0.997, most: 0.6, rate: 12 };
+/** How quickly a foot that has let go of the floor takes up the swing (1/s): most of it in 0.15 s. */
+const LIFT_OFF = 22;
+/** How far through its swing a foot starts coming down to land (0 → 1). */
+const LAND = 0.6;
 
 /** How long it takes to flow between the walking and sitting poses (s). */
 const POSE_EASE = 0.25;
@@ -98,7 +112,7 @@ const _gc = new THREE.Vector3();
  * Two-bone leg IK: turn the thigh (`up`) and shin (`low`) so the ankle (`foot`) reaches
  * `target`, with the knee bending forward (`fwd`). Out of reach: the leg goes straight toward it.
  */
-function solveLeg(up, low, foot, target, fwd) {
+export function solveLeg(up, low, foot, target, fwd) {
   up.getWorldPosition(_ikH);
   low.getWorldPosition(_ikK);
   foot.getWorldPosition(_ikP);
@@ -194,8 +208,8 @@ function solveCCD(chain, effector, target, iterations = 8, weights = null) {
 
 /**
  * A player avatar. The paddle is the gameplay object (driven by a controller);
- * the body follows it. With a rigged model, the right hand is IK'd onto the
- * paddle grip every frame and emote clips take over during celebrations.
+ * the body follows it. With a rigged model, the racket hand grips it and plays the
+ * strokes (see TablePose), and emote clips take over during celebrations.
  */
 export class Character {
   constructor(def, side) {
@@ -227,7 +241,10 @@ export class Character {
     this._bob = Math.random() * 10;
     this._mood = 0; // placeholder only: >0 celebrate, <0 sad (seconds remaining)
     this._ikTarget = new THREE.Vector3();
-    this._reach = new THREE.Vector3(); // learned body offset so the hand can reach the paddle
+    /** At the table, what the game has going on for this player (see Game._cuePlayers). */
+    this.cue = { hitIn: Infinity };
+    this.table = null; // how they hold and swing the racket, once there's a rigged model
+    this.drink = null; // a drink in the right hand: reaching for it, carrying it, sipping it
     /** Free-roam state while walking around the office (null = at the table). */
     this.walk = null;
     /** Height of the ground at (x, z), world: the feet plant on it. Flat floor unless a world sets one. */
@@ -284,7 +301,7 @@ export class Character {
     this.neck = find('neck') ?? find('Neck');
     this._measureHead(model);
     this._initFace(model);
-    this._addHandCurl(model);
+    this._hands = shapeHands(model);
     // Standing measurements the walk keeps to (body frame).
     if (this.feet.l && this.toes.l) {
       this.root.updateMatrixWorld(true);
@@ -312,7 +329,9 @@ export class Character {
     model.traverse((o) => {
       if (o.isBone) this._rest.push([o, o.position.clone(), o.quaternion.clone()]);
     });
-    // The recorded idle, walk and jog, fitted to this skeleton.
+    if (this.bones && this._hands?.l && this._hands.r) this.table = new TablePose(this, this._hands);
+    if (this.bones && this.head && this._hands?.r) this.drink = new Drink(this, this._hands);
+    // The recorded idle, walk, jog and sprint, fitted to this skeleton.
     this.mocap = this._soles ? MocapPose.create(this.root, model) : null;
     if (this.mocap) {
       this._toeRest = { l: this.toes.l.quaternion.clone(), r: this.toes.r.quaternion.clone() };
@@ -435,17 +454,24 @@ export class Character {
 
   // ------------------------------------------------------------- reactions
 
-  swing() {
+  swing(power) {
     this.paddle.swing();
+    this.table?.swing(power);
   }
 
-  /** Play a named clip; `loop` repeats until stopEmote(). Returns false if missing. */
-  emote(name, { loop = false, fade = 0.2 } = {}) {
+  /** Play a named clip, or one of CHEERS; `loop` repeats until stopEmote(). Returns false if missing. */
+  emote(name, { loop = false } = {}) {
+    if (CHEERS[name] && this.table) {
+      this.stopEmote();
+      this._emote = { cheer: name, t: 0, loop: THREE.LoopOnce, stop() {} };
+      return true;
+    }
     const clip = this.clips?.[name];
     if (!clip) return false;
     this._emote?.stop();
     // Fresh mixer per emote: three's PropertyMixer skips writes when a value is
-    // unchanged since its last apply, which fights our per-frame IK pose reset.
+    // unchanged since its last apply, which fights our per-frame pose reset.
+    this._clipPose = null;
     this.mixer = new THREE.AnimationMixer(this.model);
     this.mixer.addEventListener('finished', (e) => {
       if (e.action === this._emote) this.stopEmote();
@@ -453,7 +479,7 @@ export class Character {
     const action = this.mixer.clipAction(clip);
     action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
     action.clampWhenFinished = false;
-    action.fadeIn(fade).play();
+    action.play(); // (_easePose fades it in and out)
     this._emote = action;
     return true;
   }
@@ -488,7 +514,7 @@ export class Character {
   setOpacity(opacity) {
     this._opacity = opacity;
     const apply = (o) => {
-      if (!o.isMesh) return;
+      if (!o.isMesh || o === this._shell) return;
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
         m.transparent = opacity < 1;
         m.opacity = opacity;
@@ -498,6 +524,36 @@ export class Character {
     this.root.traverse(apply);
     this.arm.traverse(apply);
     this.label.material.opacity = 1;
+    this._showShell(opacity < 1);
+  }
+
+  /**
+   * Seen through, a body shows all its layers: the inside of the face from behind, the far arm
+   * through the chest. So first draw it into the depth buffer alone; then only the surface nearest
+   * the camera is left to fade.
+   */
+  _showShell(on) {
+    if (on && !this._shell && this.model) {
+      let mesh = null;
+      this.model.traverse((o) => o.isSkinnedMesh && !mesh && (mesh = o));
+      if (!mesh) return;
+      // (A copy of the same material, so that both come out at exactly the same depth.)
+      const material = mesh.material.clone();
+      Object.assign(material, { colorWrite: false, depthWrite: true });
+      const shell = (this._shell = new THREE.SkinnedMesh(mesh.geometry, material));
+      shell.bind(mesh.skeleton, mesh.bindMatrix);
+      shell.morphTargetDictionary = mesh.morphTargetDictionary;
+      shell.morphTargetInfluences = mesh.morphTargetInfluences; // shared: they change together
+      shell.frustumCulled = false;
+      shell.raycast = () => {};
+      this._shellOf = mesh;
+      mesh.add(shell);
+    }
+    if (!this._shell) return;
+    this._shell.visible = on;
+    // After everything else that's see-through (the ball's trail, glass), or it would hide that.
+    this._shell.renderOrder = on ? 4 : 0;
+    this._shellOf.renderOrder = on ? 5 : 0;
   }
 
   // ---------------------------------------------------------------- walking
@@ -505,6 +561,7 @@ export class Character {
   /** Leave the table: the body is now driven by `walk` (position, heading, speed). */
   startWalking() {
     this.stopEmote();
+    this.table?.letGo();
     this._mood = 0;
     this.walk = {
       pos: new THREE.Vector3(this.root.position.x, 0, this.root.position.z),
@@ -528,7 +585,8 @@ export class Character {
     this.root.rotation.set(0, this.side === 0 ? Math.PI : 0, 0);
     this.root.position.y = 0;
     this.paddle.pivot.position.set(0, 0, 0);
-    this._reach.set(0, 0, 0);
+    this._mode = null;
+    this.table?.reset();
   }
 
   /** Network update for a remote walker. */
@@ -612,8 +670,8 @@ export class Character {
   }
 
   /**
-   * Standing, walking, jogging and turning: the whole body, for where `walk` is now, or with the
-   * body at (x, z) instead.
+   * Standing, walking, jogging, sprinting and turning: the whole body, for where `walk` is now, or
+   * with the body at (x, z) instead.
    */
   _poseWalk(dt, x, z) {
     const w = this.walk;
@@ -648,10 +706,13 @@ export class Character {
       w.phase = Math.PI / 2 + (u + (first === 'l' ? 0 : 0.5)) * Math.PI * 2;
       w._stepK = undefined;
     }
-    w._env += (envTarget - w._env) * Math.min(1, dt * (envTarget > w._env ? 6 : w._toSit ? 9 : 4));
+    // (Winding down, it goes quicker once the body has all but stopped: no lingering mid-stride.)
+    const settle = 4 + 4 * (1 - THREE.MathUtils.smoothstep(w.speed, 0.1, 0.6));
+    w._env += (envTarget - w._env) * Math.min(1, dt * (envTarget > w._env ? 6 : w._toSit ? 9 : settle));
     if (w._env < 0.01) w._env = 0;
     const moving = w._env; // 0 standing → 1 walking
-    const jog = THREE.MathUtils.clamp((w.speed - 1.6) / 1.7, 0, 1); // 0 walking → 1 jogging
+    const pace = paceAt(w.speed); // 0 walking → 1 jogging → 2 sprinting
+    const jog = Math.min(1, pace);
     const cycleSpeed = Math.max(w.speed, w._env * 0.9);
     // Acceleration (smoothed): the body leans into speeding up and rocks back when stopping.
     w._acc = (w._acc ?? 0) + (((w.speed - (w._lastSpeed ?? w.speed)) / Math.max(dt, 1e-3)) - (w._acc ?? 0)) * Math.min(1, dt * 8);
@@ -660,7 +721,7 @@ export class Character {
     // the square root of the speed; tight turns take shorter, quicker ones. The recordings are
     // toned down to match, so the stride is always the ground covered and the feet don't skate.
     const s = this.def.height / 1.78;
-    const full = this.mocap?.stride(jog) ?? 1.5 * s;
+    const full = this.mocap?.stride(pace) ?? 1.5 * s;
     const tight = 1 - THREE.MathUtils.clamp(Math.abs(w._yawRate ?? 0) * 0.07, 0, 0.22);
     const natural = THREE.MathUtils.lerp(Math.min(1, (1.53 * s) / full), 1, jog);
     const gait = Math.sqrt(moving) * natural * tight;
@@ -668,7 +729,7 @@ export class Character {
     // Steps come from turning as well as from covering ground: often enough that no foot has to
     // swivel on the floor as the body comes round over it. Those steps are as short as the ground
     // really covered, down to stepping round on the spot.
-    const turnSteps = moving > 0.12 ? (Math.abs(w._bodyVel) * Math.PI * 2 * (this.mocap?.stance(jog) ?? 0.57)) / TURN.perStep : 0;
+    const turnSteps = moving > 0.12 ? (Math.abs(w._bodyVel) * Math.PI * 2 * (this.mocap?.stance(pace) ?? 0.57)) / TURN.perStep : 0;
     // (And sooner still if the foot on the floor is being left behind: see `strain` in the foot locks.)
     const straight = (cycleSpeed * Math.PI * 2) / stride;
     const round = Math.max(straight, Math.min(TURN.cadence, turnSteps)) * (1 + 0.6 * turn * THREE.MathUtils.smoothstep(w._strain ?? 0, 0.6, 1));
@@ -693,8 +754,15 @@ export class Character {
     const plan = this._planFeet(dt, yaw, moving, rising);
     const setOff = stood && !plan && moving >= 0.12; // this frame, the walk takes the feet over
     w._flat = setOff ? 1 : Math.max(0, (w._flat ?? 0) - dt / 0.15);
-    w._shift ??= { x: 0, z: 0 };
-    for (const [axis, to] of [['x', plan?.shiftX ?? 0], ['z', plan?.shiftZ ?? 0]]) w._shift[axis] += (to - w._shift[axis]) * Math.min(1, dt * 9);
+    // (On a spring: the weight comes back off a foot as smoothly as it went onto it, even when a
+    // step is cut short by setting off.)
+    w._shift ??= { x: 0, z: 0, vx: 0, vz: 0 };
+    for (const [axis, to] of [['x', plan?.shiftX ?? 0], ['z', plan?.shiftZ ?? 0]]) {
+      const v = `v${axis}`, k = 16, off = w._shift[axis] - to;
+      const c = w._shift[v] + k * off, e = Math.exp(-k * dt);
+      w._shift[axis] = to + (off + c * dt) * e;
+      w._shift[v] = (w._shift[v] - c * k * dt) * e;
+    }
     // Standing still, the weight shifts slowly from foot to foot, and over the supporting foot
     // while the other steps. (Walking, the recorded hips do this.)
     const idle = 1 - moving;
@@ -704,7 +772,7 @@ export class Character {
     this.root.rotation.set(0, yaw, 0);
     // Lean into turns, more at speed (left turn = positive yaw rate = lean left).
     _fwd.set(Math.sin(yaw), 0, Math.cos(yaw));
-    const bank = THREE.MathUtils.clamp(-w._yawRate * w.speed * 0.025, -0.13, 0.13);
+    const bank = THREE.MathUtils.clamp(-w._yawRate * w.speed * 0.025, -0.13 - 0.07 * (pace - jog), 0.13 + 0.07 * (pace - jog));
     this.root.rotateOnWorldAxis(_fwd, bank);
     this.root.updateMatrixWorld(true);
 
@@ -717,19 +785,23 @@ export class Character {
     _axis.set(1, 0, 0).transformDirection(this.model.matrixWorld); // the character's left
     UP_W.set(0, 1, 0);
     if (!this.mocap) return;
-    // The whole body, from the recorded idle, walk and jog (see MocapPose). Below, the feet are
+    // The whole body, from the recorded idle, walk, jog and sprint (see MocapPose). Below, the feet are
     // fitted to the floor and a few reactions (turning, speeding up) are layered on top.
     // u = 0 is each leg's heel strike; the left heel lands at phase π/2, the right at 3π/2.
     const M = this.mocap;
     const uL = (((ph - Math.PI / 2) / (Math.PI * 2)) % 1 + 1) % 1;
     const uR = (uL + 0.5) % 1;
-    M.blend(uL, w.t + (this._seed ??= Math.random() * 100), reach, jog);
+    M.blend(uL, w.t + (this._seed ??= Math.random() * 100), reach, pace);
+    this.drink?.overlay(M, dt);
     M.apply();
 
     if (this.legs) {
       const L = this.legs;
       _fwd.set(Math.sin(yaw), 0, Math.cos(yaw));
-      const end = M.stance(jog);
+      // Bending right over to reach a table (see Drink): at the hips, and the feet stay where they are.
+      const hip = this.drink?.hip;
+      if (hip) rotateBoneWorld(L.hips, _a.set(Math.cos(yaw), 0, -Math.sin(yaw)), hip);
+      const end = M.stance(pace);
       const soles = this._soles;
       // A planted foot keeps the heading it landed with while the body turns over it (walking,
       // until it lets go; standing, until it steps), instead of swivelling on the floor.
@@ -779,6 +851,9 @@ export class Character {
         M.foot(key, _footQ).premultiply(_headQ.setFromAxisAngle(UP_W, fy));
         _toeQ.copy(_footQ).multiply(this._toeRest[key]);
         if (lk?.peel) _footQ.premultiply(_headQ.setFromAxisAngle(_footLeft.set(Math.cos(fy), 0, -Math.sin(fy)), lk.peel * lk.hold * (lk.mode === 'heel' ? -0.18 : 0.3)));
+        // Pushing off, the heel lifts as far as the leg needs to reach (see `rise` in the foot locks).
+        const rise = lk ? lk.rise : (w._lifted?.[key]?.rise ?? 0) * (w._lifted?.[key]?.hold ?? 0);
+        if (rise > 1e-4) _footQ.premultiply(_headQ.setFromAxisAngle(_footLeft.set(Math.cos(fy), 0, -Math.sin(fy)), rise));
         if (w._flat > 0) {
           // Just set off: still flat on the floor, peeling up from there.
           M.restFoot(key, _standQ).premultiply(_headQ.setFromAxisAngle(UP_W, fy));
@@ -814,10 +889,10 @@ export class Character {
         const locks = (w._locks ??= {});
         const targets = {};
         // When a foot lets go it keeps the offset between where it was pinned and where the gait
-        // has it (and its heading), fading that out over the first part of the swing, once the
-        // toes are off the floor, instead of sliding it away while they're still down.
+        // has it (and its heading), and how fast that was changing: it leaves the floor from rest,
+        // picking up the swing's speed over the first tenth of a second or two (the offset runs
+        // down on a spring), instead of taking it on all at once, which snaps the knee.
         const lifted = (w._lifted ??= {});
-        const fadeIn = (u, from = end) => 1 - THREE.MathUtils.smoothstep(u, from, from + 0.35 * (1 - end));
         // Where the swinging foot is, swung ahead round the body with its heading, and going round
         // the foot on the floor rather than through it.
         const swung = (key, out) => {
@@ -853,7 +928,7 @@ export class Character {
             const was = w._ankles[key];
             const off = new THREE.Vector3().subVectors(was.at, this.feet[key].getWorldPosition(_a));
             const u = key === 'l' ? uL : uR;
-            lifted[key] = { off, yaw: was.yaw, hold: 1, from: Math.max(u, end) };
+            lifted[key] = { off, vel: new THREE.Vector3(), yaw: was.yaw, hold: 1, t: 0 };
             locks[key] = null;
             if (u >= end || !soles) continue;
             locks[key] = { yaw: was.yaw, mode: 'heel', hold: 1 };
@@ -865,24 +940,64 @@ export class Character {
             locks[key].z = was.at.z + _b.z - _a.z;
           }
         }
+        const legsOf = { l: [L.lUp, L.lLow], r: [L.rUp, L.rLow] };
+        // Whether a foot pinned by its heel is behind the body and further than the leg reaches
+        // (setting off, say, or a step cut short): time for its heel to come up.
+        const leftBehind = (key, lk) => {
+          const foot = this.feet[key];
+          foot.getWorldPosition(_ikP);
+          foot.localToWorld(_ikK.copy(soles[key].heel));
+          legsOf[key][0].getWorldPosition(_ikH);
+          const dx = lk.x + _ikP.x - _ikK.x - _ikH.x, dz = lk.z + _ikP.z - _ikK.z - _ikH.z;
+          if (dx * Math.sin(yaw) + dz * Math.cos(yaw) > -0.05 * s) return false;
+          return Math.hypot(dx, this.groundAt(lk.x, lk.z) + soles[key].floor + _ikP.y - _ikK.y - _ikH.y, dz) > M.straight[key] * PUSH.reach;
+        };
         const aim = (key, u) => {
           if (u >= end || moving < 0.12) {
             const lk = locks[key];
-            if (lk?.off && moving >= 0.12) lifted[key] = { off: lk.off.clone(), yaw: footYaw(key), hold: 1 };
+            if (lk?.off && moving >= 0.12) lifted[key] = { off: lk.off.clone(), vel: (lk.vel ?? _a.set(0, 0, 0)).clone().clampLength(0, 8), yaw: footYaw(key), hold: 1, rise: lk.rise ?? 0, t: 0 };
             locks[key] = null;
             const lf = lifted[key];
             if (lf) {
-              lf.hold = u >= end && moving >= 0.12 ? fadeIn(u, lf.from) : 0;
-              if (lf.hold <= 0) lifted[key] = null;
+              if (u >= end && moving >= 0.12) {
+                const k = LIFT_OFF, e = Math.exp(-k * dt);
+                for (const axis of ['x', 'y', 'z']) {
+                  const c = lf.vel[axis] + k * lf.off[axis];
+                  lf.off[axis] = (lf.off[axis] + c * dt) * e;
+                  lf.vel[axis] = (lf.vel[axis] - c * k * dt) * e;
+                }
+                lf.t += dt;
+                lf.hold = (1 + k * lf.t) * Math.exp(-k * lf.t);
+              } else lf.hold = 0;
+              if (lf.hold < 0.01) lifted[key] = null;
             }
-            if (!lifted[key] && !ahead(key) && !turn) return;
+            // Coming in to land: the foot is brought down onto the floor over the end of its swing,
+            // so the heel is there as it's pinned rather than being snapped down to it (a stomp).
+            // (The recordings have it a little above: the hips ride higher on these straighter legs.)
+            const land = soles && u >= end && moving >= 0.12 ? THREE.MathUtils.smoothstep((u - end) / (1 - end), LAND, 1) : 0;
+            if (!lifted[key] && !ahead(key) && !turn && !land) return;
             setFoot(key);
             swung(key, _pin[key]);
-            if (lifted[key]) _pin[key].addScaledVector(lf.off, lf.hold);
+            if (lifted[key]) _pin[key].add(lf.off);
+            if (land) {
+              const foot = this.feet[key];
+              foot.getWorldPosition(_a);
+              let gap = Infinity;
+              for (const part of ['heel', 'ball']) {
+                foot.localToWorld(_b.copy(soles[key][part])).add(_pin[key]).sub(_a);
+                gap = Math.min(gap, _b.y - this.groundAt(_b.x, _b.z) - soles[key].floor);
+              }
+              if (gap > 0) _pin[key].y -= gap * land;
+            }
             return void (targets[key] = _pin[key]);
           }
           lifted[key] = null;
-          if (locks[key]) locks[key].hold = 1;
+          // (The heel's extra lift is worked out afresh from the foot as recorded: see below.)
+          const risen = locks[key]?.rise ?? 0;
+          if (locks[key]) {
+            locks[key].hold = 1;
+            locks[key].rise = 0;
+          }
           const foot = this.feet[key];
           const heelUp = M.heelUp(key);
           setFoot(key);
@@ -898,8 +1013,9 @@ export class Character {
             const mode = heelUp ? 'ball' : 'heel';
             foot.localToWorld(_b.copy(sl[mode])).add(swung(key, _ikP).sub(_a));
             lk = locks[key] = { x: _b.x, z: _b.z, mode, yaw: footYaw(key), hold: 1 };
-          } else if (lk.mode === 'heel' && (heelUp || (lk.peel > 0.05 && u > 0.1))) {
-            // The heel starts to lift (or the foot to pivot, which it does on its ball): hand the pin over to the ball of the (flat) foot.
+          } else if (lk.mode === 'heel' && (heelUp || (lk.peel > 0.05 && u > 0.1) || leftBehind(key, lk))) {
+            // The heel starts to lift (or the foot to pivot, which it does on its ball, or the body
+            // has gone on further than the leg reaches): hand the pin over to the ball of the (flat) foot.
             foot.localToWorld(_b.copy(sl.ball));
             foot.localToWorld(_ikP.copy(sl.heel));
             lk.x += _b.x - _ikP.x;
@@ -908,7 +1024,52 @@ export class Character {
           }
           // Ankle = pinned contact point + (ankle − contact point) for the foot at this angle.
           foot.localToWorld(_b.copy(sl[lk.mode]));
-          targets[key] = _pin[key].set(lk.x + _a.x - _b.x, this.groundAt(lk.x, lk.z) + sl.floor + _a.y - _b.y, lk.z + _a.z - _b.z);
+          const floorY = this.groundAt(lk.x, lk.z) + sl.floor;
+          // Pushing off, a leg at full stretch gets its extra reach the way a real one does: the heel
+          // lifts further, rolling the foot over its ball, which brings the ankle up and forward
+          // toward the hip. The knee meanwhile stays as bent as it was recorded, give or take what
+          // it was out by when the foot came up onto its ball (`slack`)…
+          let rise = 0, away = null, reach = 0;
+          if (lk.mode === 'ball') {
+            legsOf[key][0].getWorldPosition(_ikH);
+            const most = M.straight[key] * PUSH.reach;
+            const fy = footYaw(key);
+            // (the ankle from the ball: `ay` up, `az` along the foot, `ax` across it)
+            const dx = _a.x - _b.x, dz = _a.z - _b.z, ay = _a.y - _b.y;
+            const az = dx * Math.sin(fy) + dz * Math.cos(fy), ax = dx * Math.cos(fy) - dz * Math.sin(fy);
+            away = (e) => {
+              const c = Math.cos(e), n = Math.sin(e);
+              const z = ay * n + az * c;
+              return Math.hypot(lk.x + ax * Math.cos(fy) + z * Math.sin(fy) - _ikH.x, floorY + ay * c - az * n - _ikH.y, lk.z - ax * Math.sin(fy) + z * Math.cos(fy) - _ikH.z);
+            };
+            const recorded = _ikH.distanceTo(_a);
+            if (lk.slack === undefined) {
+              lk.slack = Math.max(0, Math.min(away(0), most) - recorded);
+              lk.from = u;
+            }
+            // (…which it makes up by the time it lets go, so the knee is already giving as it does.)
+            reach = Math.min(recorded + lk.slack * (1 - THREE.MathUtils.smoothstep(u, lk.from, end)), most);
+            if (away(0) > reach) {
+              // (Up to where the ankle is right over the ball: past that it only comes down again.)
+              let lo = 0, hi = THREE.MathUtils.clamp(1.4 - Math.atan2(ay, -az), 0, PUSH.most);
+              if (away(hi) > reach) lo = hi;
+              else for (let i = 0; i < 10; i++) away((lo + hi) / 2) > reach ? (lo = (lo + hi) / 2) : (hi = (lo + hi) / 2);
+              rise = hi;
+            }
+          }
+          // (No faster than a heel really comes up or goes down, so it can't pop.)
+          lk.rise = risen + THREE.MathUtils.clamp(rise - risen, -PUSH.rate * dt, PUSH.rate * dt);
+          if (lk.rise > 1e-4) {
+            setFoot(key);
+            foot.localToWorld(_b.copy(sl[lk.mode]));
+          }
+          targets[key] = _pin[key].set(lk.x + _a.x - _b.x, floorY + _a.y - _b.y, lk.z + _a.z - _b.z);
+          // A leg still short of its spot, the heel as high as it goes, leaves the floor: that's
+          // the toes coming off at the end of the step. (It doesn't pull the hips down after it.)
+          if (away) {
+            const d = away(lk.rise);
+            if (d > reach) targets[key].sub(_ikH).multiplyScalar(reach / d).add(_ikH);
+          }
           (lk.off ??= new THREE.Vector3()).subVectors(targets[key], _a);
           // Turning sharply, the body can leave a planted foot far behind: past a point it slips
           // along after it, rather than stretching the leg or dragging the hips down.
@@ -921,10 +1082,13 @@ export class Character {
               lk.off[axis] *= 1 - k;
             }
           }
+          // (How fast the foot as recorded is leaving the pinned one: see `lifted`.)
+          lk.vel ??= new THREE.Vector3();
+          if (lk.was) lk.vel.subVectors(lk.off, lk.was).divideScalar(Math.max(dt, 1e-3));
+          (lk.was ??= new THREE.Vector3()).copy(lk.off);
           (lk.at ??= new THREE.Vector3()).copy(targets[key]);
           w._strain = Math.max(w._strain, far / (TURN.slip * s), Math.abs(wrap(lk.yaw - yaw)) / TURN.footLag);
         };
-        const legsOf = { l: [L.lUp, L.lLow], r: [L.rUp, L.rLow] };
         aim('l', uL);
         aim('r', uR);
         // Standing: the feet go where _planFeet has planted them (or along a step), blending in
@@ -957,36 +1121,17 @@ export class Character {
         // the hips just enough that it reaches, rather than leaving the foot hovering.
         let drop = 0;
         for (const key in targets) {
-          const [up, low] = legsOf[key];
-          up.getWorldPosition(_a);
-          low.getWorldPosition(_b);
-          const reach = (_a.distanceTo(_b) + _b.distanceTo(this.feet[key].getWorldPosition(_ikP))) * 0.998;
+          legsOf[key][0].getWorldPosition(_a);
+          const reach = M.straight[key];
           const t = targets[key];
           const h2 = (t.x - _a.x) ** 2 + (t.z - _a.z) ** 2;
           if (h2 < reach * reach) drop = Math.max(drop, _a.y - t.y - Math.sqrt(reach * reach - h2));
         }
-        // ...and a swinging foot about to land: the hips come down over the end of the swing so
-        // the heel reaches the floor as it lands, instead of the body dropping all at once (a hard,
-        // stompy step) when the heel is pinned.
-        if (soles && moving >= 0.12) {
-          for (const key of ['l', 'r']) {
-            const u = key === 'l' ? uL : uR;
-            if (locks[key] || targets[key] || u < end) continue;
-            const k = THREE.MathUtils.smoothstep(u, end + 0.75 * (1 - end), 1);
-            if (k <= 0) continue;
-            const [up, low] = legsOf[key];
-            const foot = this.feet[key];
-            up.getWorldPosition(_a);
-            low.getWorldPosition(_b);
-            const reach = (_a.distanceTo(_b) + _b.distanceTo(foot.getWorldPosition(_ikP))) * 0.998;
-            foot.localToWorld(_ikK.copy(soles[key].heel));
-            const ty = this.groundAt(_ikK.x, _ikK.z) + soles[key].floor + _ikP.y - _ikK.y;
-            const h2 = (_ikP.x - _a.x) ** 2 + (_ikP.z - _a.z) ** 2;
-            if (h2 < reach * reach) drop = Math.max(drop, k * (_a.y - ty - Math.sqrt(reach * reach - h2)));
-          }
-        }
+        // (That goes for a swinging foot coming in to land too, so the hips are already down for it.)
         // On a spring, so the hips never jolt: down quickly, back up more slowly.
         drop = Math.min(drop, 0.09 * s);
+        // (And the knees give for a hand reaching down.)
+        drop += this.drink?.dip ?? 0;
         w._sink ??= drop;
         const kSink = drop > w._sink ? 500 : 120;
         w._sinkVel = (w._sinkVel ?? 0) + ((drop - w._sink) * kSink - 2 * Math.sqrt(kSink) * (w._sinkVel ?? 0)) * Math.min(dt, 0.02);
@@ -1011,6 +1156,10 @@ export class Character {
           const [up, low] = legsOf[key];
           const foot = this.feet[key];
           const u = key === 'l' ? uL : uR;
+          // Never past straight: these knees bend backwards if asked to (the bones of a straight
+          // leg aren't in line), so a foot the hips haven't yet sunk to comes off its spot instead.
+          const far = up.getWorldPosition(_ikH).distanceTo(target);
+          if (far > M.straight[key]) target.sub(_ikH).multiplyScalar(M.straight[key] / far).add(_ikH);
           solveLeg(up, low, foot, target, kneeDir(key));
           setFoot(key);
           if (!soles) return;
@@ -1018,7 +1167,9 @@ export class Character {
           const planted = !!locks[key] || (plan?.feet[key] && plan.w > 0.5);
           const swing = (u - end) / (1 - end);
           const high = Math.max(0.02, TURN.lift * turn) * Math.sin(Math.PI * swing) + 0.03 * jog * THREE.MathUtils.smoothstep(swing, 0, 0.1) * (1 - THREE.MathUtils.smoothstep(swing, 0.6, 0.9));
-          const clear = planted || u < end ? 0 : (0.008 + high) * s * Math.min(1, moving * 4);
+          // (The clearance comes in over the start of the swing and goes again as the foot lands: all
+          // at once, those few millimetres snap a nearly straight knee.)
+          const clear = planted || u < end ? 0 : (0.008 * THREE.MathUtils.smoothstep(swing, 0, 0.25) * (1 - THREE.MathUtils.smoothstep(swing, LAND, 1)) + high) * s * Math.min(1, moving * 4);
           const under = (bone, pt) => {
             bone.localToWorld(_gc.copy(pt));
             return this.groundAt(_gc.x, _gc.z) + sl.floor + clear - _gc.y;
@@ -1189,15 +1340,15 @@ export class Character {
     (w.rootTarget ??= new THREE.Vector3()).set(w.pos.x + Math.sin(w.yaw) * lead, 0, w.pos.z + Math.cos(w.yaw) * lead);
     const err = wrap(Math.atan2(w.rootTarget.x - w.pos.x, w.rootTarget.z - w.pos.z) - w._body);
     const moving = w._env ?? 0;
-    const jog = clamp((w.speed - 1.6) / 1.7, 0, 1);
+    const pace = paceAt(w.speed);
     // Walking, the body always follows. Standing, it commits once the target is far enough
     // round, then finishes the turn.
-    if (moving > 0.3 || Math.abs(err) > TURN.start) w._turning = true;
+    if (moving > 0.3 || Math.abs(err) > TURN.start || w._toSit) w._turning = true;
     else if (Math.abs(err) < 0.03 && Math.abs(w._bodyVel) < 0.2) w._turning = false;
     const goal = w._turning ? err : 0;
     const brisk = w._toSit ? SEAT.brisk : 1;
     const k = lerp(TURN.kStand * brisk, TURN.kWalk, moving);
-    const maxV = lerp(TURN.vStand * brisk, TURN.vWalk, moving) + (TURN.vJog - TURN.vWalk) * jog;
+    const maxV = lerp(TURN.vStand * brisk, TURN.vWalk, moving) + (TURN.vJog - TURN.vWalk) * Math.min(1, pace) + (TURN.vSprint - TURN.vJog) * Math.max(0, pace - 1);
     const maxA = lerp(TURN.aStand * brisk, TURN.aWalk, moving);
     const acc = clamp(k * goal - 2 * Math.sqrt(k) * w._bodyVel, -maxA, maxA);
     w._bodyVel = clamp(w._bodyVel + acc * dt, -maxV, maxV);
@@ -1339,6 +1490,7 @@ export class Character {
    * down. From beside or behind, where something may be in front, you squeeze in closer.
    */
   _seatFront(st, spot) {
+    if (st.front) return { ...st.front, room: true }; // worked out on the way here (Seats)
     const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);
     const dx = spot.x - st.x, dz = spot.z - st.z;
     const room = dx * fx + dz * fz > 0.3 && Math.abs(dx * fz - dz * fx) < 0.4;
@@ -1518,16 +1670,15 @@ export class Character {
     this._rest.forEach(([bone], i) => (last.q[i] ??= new THREE.Quaternion()).copy(this._bare?.get(bone) ?? bone.quaternion));
   }
 
-  /** Sitting down from mid-step, or walking off from getting up: flow from one pose to the other. */
+  /** Sitting down from mid-step, walking off from getting up, celebrating a point: flow from one pose to the other. */
   _easePose(dt) {
     if (!this.model) return;
-    const w = this.walk;
-    const mode = this._seatAnim ? 'seat' : 'walk';
+    const mode = this._emote ?? (!this.walk ? 'table' : this._seatAnim ? 'seat' : 'walk');
     const last = this._lastPose;
-    if (w._mode && mode !== w._mode && last.root.distanceTo(this.root.position) < 0.5) {
+    if (this._mode && mode !== this._mode && last.root.distanceTo(this.root.position) < 0.5) {
       this._ease = { t: 0, root: last.root.clone().sub(this.root.position), pos: last.pos.clone(), q: last.q.map((q) => q.clone()) };
     }
-    w._mode = mode;
+    this._mode = mode;
     const e = this._ease;
     if (!e) return;
     e.t += dt;
@@ -1546,14 +1697,23 @@ export class Character {
     if (this.walk) {
       this._savePose();
       this._updateWalk(dt);
+      // Sitting isn't posed from the recordings, so a drink in hand is put on afterwards.
+      const st = this._seatAnim?.st;
+      if (st && this.drink && this.mocap && this.model) this.drink.settle(this.mocap, dt, st.y, st.table?.top);
       this._easePose(dt);
-      return this._updateFace(dt);
+      this._updateFace(dt);
+      // (After the head has turned: a sip goes to where the mouth has ended up.)
+      if (this.drink && !this.drink.idle && !this._burn) this.drink.pose(dt);
+      return;
     }
-    const p = this.paddle.position;
-    // Body stands beside the paddle on the side opposite the racket hand.
-    const targetX = p.x + this.facing * this.hand * 0.24 + this._reach.x;
-    this.root.position.x += (targetX - this.root.position.x) * Math.min(1, dt * 8);
-    this.root.position.z = this.hitPlaneZ - this.facing * 0.3 + this._reach.z;
+    this._savePose();
+    if (this.table) this.table.move(dt, this.cue);
+    else {
+      // Body stands beside the paddle on the side opposite the racket hand.
+      const targetX = this.paddle.position.x + this.facing * this.hand * 0.24;
+      this.root.position.x += (targetX - this.root.position.x) * Math.min(1, dt * 8);
+      this.root.position.z = this.hitPlaneZ - this.facing * 0.3;
+    }
 
     this._bob += dt;
     this._mood = Math.sign(this._mood) * Math.max(0, Math.abs(this._mood) - dt);
@@ -1589,42 +1749,29 @@ export class Character {
   }
 
   _poseModel(dt) {
-    if (this._emote) this.mixer.update(dt);
-    else {
-      for (const [bone, pos, quat] of this._rest) {
-        bone.position.copy(pos);
-        bone.quaternion.copy(quat);
+    const e = this._emote;
+    if (e?.cheer && (e.t += dt) > CHEER) this.stopEmote();
+    // Start from a clean pose, without last frame's easing, looking around and so on: the mixer
+    // doesn't write a bone its clip is holding still, so those would add up.
+    for (const [bone, pos, quat] of (this.mixer && this._clipPose) || this._rest) {
+      bone.position.copy(pos);
+      bone.quaternion.copy(quat);
+    }
+    if (this.mixer) {
+      this.mixer.update(dt);
+      this._clipPose ??= this._rest.map(([bone]) => [bone, new THREE.Vector3(), new THREE.Quaternion()]);
+      for (const [bone, pos, quat] of this._clipPose) {
+        pos.copy(bone.position);
+        quat.copy(bone.quaternion);
       }
     }
     this.model.updateMatrixWorld(true);
-    if (!this.bones) return;
-    const b = this.bones;
-
-    if (this._emote) {
-      // Paddle rides in the hand during emotes (visual only — gameplay position is untouched).
-      (this.hand > 0 ? b.rightHand : b.leftHand).getWorldPosition(_a);
-      this.paddle.pivot.position.copy(_a.sub(this.paddle.position));
-      this.paddle.group.updateMatrixWorld(true);
-      return;
-    }
-
-    const s = this.def.height / 1.78;
-    // Racket hand on the paddle grip (swing rotation included via the pivot).
-    // The spine joins the chain at low weight, so low balls make them lean in.
-    const [racket, off] = this.hand > 0
-      ? [[b.rightArm, b.rightForeArm, b.rightHand], [b.leftArm, b.leftForeArm, b.leftHand]]
-      : [[b.leftArm, b.leftForeArm, b.leftHand], [b.rightArm, b.rightForeArm, b.rightHand]];
-    this.paddle.getGripWorld(this._ikTarget, -0.12);
-    solveCCD([b.spine, racket[0], racket[1]], racket[2], this._ikTarget, 8, [0.35, 1, 1]);
-    // Still short? Step the body toward the paddle over the next frames (xz only).
-    racket[2].getWorldPosition(_a);
-    _b.subVectors(this._ikTarget, _a);
-    this._reach.x += _b.x * Math.min(1, dt * 6);
-    this._reach.z += _b.z * Math.min(1, dt * 6);
-    this._reach.multiplyScalar(1 - Math.min(1, dt * 0.5)).clampLength(0, 0.45);
-    // Off hand hangs relaxed by the hip (local +X is the character's left).
-    this._ikTarget.set(0.24 * s * this.hand, 0.86 * s, 0.08 * s).applyMatrix4(this.root.matrixWorld);
-    solveCCD([off[0], off[1]], off[2], this._ikTarget);
+    if (!this.table) return;
+    if (this._emote?.cheer) this.table.cheer(dt, this._emote.cheer, this._emote.t);
+    else if (this._emote) this.table.dance();
+    else this.table.pose(dt, this.cue);
+    this._easePose(dt);
+    this.table.hold();
   }
 
   // ------------------------------------------------------------------ face
@@ -1660,105 +1807,6 @@ export class Character {
       blink: { next: 1 + Math.random() * 3, t: -1, double: false },
       jaw: 0, jawAmt: 0, jawT: 0,
     };
-  }
-
-  /**
-   * The rig has no finger bones, so the hands were modelled flat with the fingers straight.
-   * Bake a morph target per hand that curls the fingers, from the knuckles to the tips, toward
-   * the palm in a smooth arc (a relaxed hand), and set it: hands hang loosely curled, not open.
-   * Bind space: the hand's direction is wrist → fingertips, the palm side its thinnest axis.
-   */
-  _addHandCurl(model, { knuckle = 0.5, curl = 1.75, amount = 1 } = {}) {
-    let mesh = null;
-    model.traverse((o) => o.isSkinnedMesh && !mesh && (mesh = o));
-    const geo = mesh?.geometry;
-    if (!geo?.attributes.skinIndex || geo.userData.handCurl) return;
-    const bones = mesh.skeleton.bones;
-    const idx = (n) => bones.findIndex((b) => b.name === n);
-    const P = geo.attributes.position, SI = geo.attributes.skinIndex, SW = geo.attributes.skinWeight;
-    // (Not bindMatrixInverse: in 'attached' mode three keeps that as the mesh's current world inverse.)
-    const bind = mesh.bindMatrix, unbind = mesh.bindMatrix.clone().invert();
-    const origin = (i) => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(mesh.skeleton.boneInverses[i]).invert());
-    const v = new THREE.Vector3();
-    const relative = geo.morphTargetsRelative || !geo.morphAttributes.position?.length;
-    const targets = {};
-    for (const [key, hand, fore] of [['handCurlL', 'LeftHand', 'LeftForeArm'], ['handCurlR', 'RightHand', 'RightForeArm']]) {
-      const h = idx(hand), f = idx(fore);
-      if (h < 0 || f < 0) continue;
-      const W = origin(h);
-      const d = W.clone().sub(origin(f)).normalize();
-      // The hand's vertices (bind space) and how much of each the hand bone carries.
-      const pts = [];
-      for (let i = 0; i < P.count; i++) {
-        let wh = 0;
-        for (let k = 0; k < 4; k++) if (SI.getComponent(i, k) === h) wh += SW.getComponent(i, k);
-        if (wh > 0.05) pts.push([i, wh, v.fromBufferAttribute(P, i).applyMatrix4(bind).clone()]);
-      }
-      if (pts.length < 20) continue;
-      let len = 0;
-      for (const [, , p] of pts) len = Math.max(len, p.clone().sub(W).dot(d));
-      // Refine the direction toward the middle of the fingers.
-      const tip = new THREE.Vector3();
-      let nt = 0;
-      for (const [, , p] of pts) if (p.clone().sub(W).dot(d) > 0.75 * len) tip.add(p), nt++;
-      if (nt) d.copy(tip.divideScalar(nt).sub(W).normalize());
-      len = 0;
-      for (const [, , p] of pts) len = Math.max(len, p.clone().sub(W).dot(d));
-      // Palm normal: the thinnest direction across the fingers (2D PCA perpendicular to d).
-      const e1 = new THREE.Vector3(0, 1, 0).cross(d);
-      if (e1.lengthSq() < 1e-6) e1.set(1, 0, 0).cross(d);
-      e1.normalize();
-      const e2 = d.clone().cross(e1).normalize();
-      let sxx = 0, syy = 0, sxy = 0, mx = 0, my = 0, n = 0;
-      const fing = pts.filter(([, , p]) => p.clone().sub(W).dot(d) > knuckle * len);
-      for (const [, , p] of fing) { const q = p.clone().sub(W); mx += q.dot(e1); my += q.dot(e2); n++; }
-      mx /= n; my /= n;
-      for (const [, , p] of fing) { const q = p.clone().sub(W); const x = q.dot(e1) - mx, y = q.dot(e2) - my; sxx += x * x; syy += y * y; sxy += x * y; }
-      const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy) + Math.PI / 2; // minor axis
-      const nrm = e1.clone().multiplyScalar(Math.cos(ang)).addScaledVector(e2, Math.sin(ang)).normalize();
-      // The palm faces in toward the body (and down) at rest.
-      const inward = new THREE.Vector3(-Math.sign(W.x || 1), -0.3, 0);
-      if (nrm.dot(inward) < 0) nrm.negate();
-      const lat = d.clone().cross(nrm).normalize();
-      const mid = fing.reduce((sum, [, , p]) => sum + p.clone().sub(W).dot(nrm), 0) / fing.length;
-      const a0 = knuckle * len, fl = len - a0, c = curl / fl, R = 1 / c;
-      const delta = new Float32Array(P.count * 3);
-      for (const [i, wh, p] of pts) {
-        const q = p.clone().sub(W);
-        const a = q.dot(d);
-        if (a <= a0) continue;
-        const nn = q.dot(nrm) - mid, l = q.dot(lat);
-        const th = c * (a - a0);
-        const na = a0 + (R - nn) * Math.sin(th);
-        const nn2 = R - (R - nn) * Math.cos(th);
-        const np = W.clone().addScaledVector(d, na).addScaledVector(nrm, nn2 + mid).addScaledVector(lat, l);
-        // Back to geometry space; weighted by how much the hand bone carries the vertex.
-        const g0 = p.clone().applyMatrix4(unbind), g1 = np.applyMatrix4(unbind);
-        g1.sub(g0).multiplyScalar(Math.min(1, wh));
-        delta[i * 3] = g1.x; delta[i * 3 + 1] = g1.y; delta[i * 3 + 2] = g1.z;
-      }
-      if (!relative) for (let i = 0; i < P.count; i++) for (let k = 0; k < 3; k++) delta[i * 3 + k] += P.array[i * 3 + k];
-      targets[key] = new THREE.BufferAttribute(delta, 3);
-    }
-    if (!Object.keys(targets).length) return;
-    geo.morphAttributes.position ??= [];
-    geo.morphTargetsRelative = relative;
-    const normals = geo.morphAttributes.normal;
-    mesh.morphTargetDictionary ??= {};
-    mesh.morphTargetInfluences ??= [];
-    for (const [key, attr] of Object.entries(targets)) {
-      mesh.morphTargetDictionary[key] = geo.morphAttributes.position.length;
-      geo.morphAttributes.position.push(attr);
-      if (normals) normals.push(new THREE.BufferAttribute(new Float32Array(P.count * 3), 3));
-      mesh.morphTargetInfluences.push(amount);
-    }
-    // Other morph attributes (the jaw's colour) need an entry per target too.
-    for (const [name, list] of Object.entries(geo.morphAttributes)) {
-      if (name === 'position' || name === 'normal') continue;
-      while (list.length < geo.morphAttributes.position.length) list.push(new THREE.BufferAttribute(new Float32Array(list[0].count * list[0].itemSize), list[0].itemSize));
-    }
-    geo.userData.handCurl = true;
-    this._hands = { mesh, amount };
   }
 
   /** A small head gesture: 'nod' (won a point), 'cheer' (won the game), 'shake' (lost a point). */
@@ -1897,7 +1945,7 @@ export class Character {
     if (this._seatAnim) {
       // Seated, or on the way: eyes stay nearly level while the body leans.
       ty -= yaw0;
-      tp -= pitch0 * 0.75;
+      tp -= (pitch0 - (this.drink?.back ?? 0)) * 0.75; // (but the head goes back for a sip)
     }
     if (target) {
       this.headSphere(_fp) || this.head.getWorldPosition(_fp);

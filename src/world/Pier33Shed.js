@@ -1,0 +1,174 @@
+import { freightQuay } from './PierFreightShed.js';
+import { archedBay } from './PierOne.js';
+
+// Port historic district survey, section 7, pp. 101–102 and 106–107.
+// The sheds flanking the landing share the eight square roof monitors,
+// roll-up doors and steel sash. The landing photograph guides the paired
+// lights. Heights, setbacks and bay pitch are estimates in metres.
+// Both roof edges run from shore to bay. Pier 33 has an extra joint.
+export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner) {
+  const landSouth=near[0], landNorth=far[0], tipSouth=near.at(-1), tipNorth=far.at(-1);
+  const pier33=near.length===3;
+  const quayNorth=pier33?far[1]:landNorth;
+  const south=wall(landSouth,tipSouth), north=wall(tipNorth,quayNorth);
+  const end=wall(tipSouth,tipNorth), eave=8.3;
+  const mid=(a,b)=>a.map((n,i)=>(n+b[i])/2);
+  const mix=(a,b,t)=>a.map((n,i)=>n+(b[i]-n)*t);
+  const at=(w,x,d)=>{const [u,,v]=w.point(x,0,d);return [u,v]};
+  const raised=([x,z],h)=>[x,h,z];
+  const {concrete,frame:sill,reveal:shade,shutter,slat:sash,cap,roof,apron}=finish;
+  function lights(w,left,right,lo,hi,column){
+    glass.addPanel(w,[left,right],[lo,hi],{columns:[column,column+5],rows:[0,3],
+      depth:-.16,filter:[.66,.70,.67]});
+    for(let i=0;i<=5;i++){
+      const x=left+(right-left)*i/5;
+      w.panel(sash,x-.023,x+.023,lo,hi,-.12);
+    }
+    for(let j=0;j<=3;j++){
+      const y=lo+(hi-lo)*j/3;
+      w.panel(sash,left,right,y-.025,y+.025,-.12);
+    }
+  }
+  function side(w){
+    const bays=Math.round(w.length/9.45), pitch=w.length/bays, head=5.1, low=5.76, high=7.51;
+    w.box(concrete,0,w.length,head,low,-.26,0);
+    w.box(concrete,0,w.length,high,eave,-.26,0);
+    w.box(sill,0,w.length,low-.12,low,-.25,.12);
+    w.box(sill,0,w.length,eave-.18,eave-.085,-.25,.15);
+    w.box(cap,0,w.length,eave-.085,eave+.055,-.26,.25);
+    for(let i=0;i<bays;i++){
+      const a=i*pitch,b=a+pitch,center=(a+b)/2;
+      const halfDoor=(i%4===1?1.66:2.23), left=center-halfDoor,right=center+halfDoor;
+      for(const [start,stop] of [[a,left],[right,b]]){
+        w.box(concrete,start,stop,.052,head,-.33,0);
+        w.box(sill,start,stop,.067,.48,-.10,.10);
+      }
+      // Carry the sill through the reveal to close the gap under the door.
+      w.box(shade,left,right,.02,.12,-.33,.04);
+      w.panel(shutter,left,right,.12,head,-.29);
+      w.box(shade,left,right,head-.17,head,-.30,-.025);
+      for(const [x,dx] of [[left,.30],[right,-.30]]){
+        batch.triangle(concrete,w.point(x,head,0),w.point(x,head-.31,0),w.point(x+dx,head,0));
+        batch.quad(shade,w.point(x,head-.31,0),w.point(x+dx,head,0),
+          w.point(x+dx,head,-.29),w.point(x,head-.31,-.29));
+      }
+      for(const x of [left,right])w.box(sash,x-.042,x+.042,.054,head,-.29,-.11);
+      const width=pitch*.245, margin=(pitch-width*2-.48)/2;
+      for(const [start,stop] of [[a,a+margin],[center-.24,center+.24],[b-margin,b]])
+        w.box(concrete,start,stop,low,high,-.26,0);
+      lights(w,a+margin,center-.24,low,high,10*i);
+      lights(w,center+.24,b-margin,low,high,10*i+5);
+    }
+  }
+  side(south);side(north);
+  if(pier33){
+    const heel=wall(quayNorth,landNorth);
+    heel.box(concrete,0,heel.length,.052,eave,-.15,0);
+  }
+  const back=wall(landNorth,landSouth);
+  back.box(concrete,0,back.length,.052,eave,-.15,0);
+
+  // A very shallow ridge drains both halves of the timber roof. Keep the
+  // jog on the north edge where the shed joins the older bulkhead building.
+  const ridge=near.map((p,i)=>mid(p,far[i])), crown=eave+.76;
+  for(let i=0;i<ridge.length-1;i++){
+    for(const rim of [near,far])batch.quad(roof,raised(rim[i],eave),raised(rim[i+1],eave),
+      raised(ridge[i+1],crown),raised(ridge[i],crown));
+  }
+  for(const i of [0,ridge.length-1])batch.triangle(concrete,raised(near[i],eave),raised(ridge[i],crown),raised(far[i],eave));
+
+  const length=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  const first=length(ridge[0],ridge[1]), last=pier33?length(ridge[1],ridge[2]):0;
+  for(let i=0;i<8;i++){
+    const station=(i+.5)*(first+last)/8;
+    const p=station<first ? mix(ridge[0],ridge[1],station/first)
+      : mix(ridge[1],ridge[2],(station-first)/last);
+    const axis=wall(p,[p[0]+south.tx,p[1]+south.tz]);
+    const half=4.65, top=crown+1.26;
+    const corners=[[-half,half],[half,half],[half,-half],[-half,-half]].map(([x,d])=>at(axis,x,d));
+    for(let j=0;j<4;j++){
+      const w=wall(corners[j],corners[(j+1)%4]);
+      w.box(shade,0,w.length,crown-.32,crown+.22,-.12,0);
+      lights(w,.12,w.length-.12,crown+.22,top-.1,5*j);
+      for(const x of [.09,w.length/2,w.length-.09])w.box(cap,x-.09,x+.09,crown+.18,top,-.19,.015);
+      w.box(cap,-.12,w.length+.12,top-.13,top,-.18,.12);
+    }
+    batch.floor(roof,corners,top);
+  }
+
+  // Pier 33 steps up over a freight door. Pier 31 has three equal windows
+  // above infilled pedestrian openings, all under a raking cornice.
+  const bay=end.length/3, trim={stucco:concrete,reveal:shade,trim:sill};
+  for(let i=0;i<3;i++){
+    const center=(i+.5)*bay, large=pier33 && i===1, radius=large?3.22:1.81;
+    const spring=large?5.56:4.75, rise=large?.77:.49, base=large?.06:2.35;
+    const a=center-radius, b=center+radius;
+    end.box(concrete,i*bay,a,.052,eave,-.42,0);
+    end.box(concrete,b,(i+1)*bay,.052,eave,-.42,0);
+    if(!large)end.box(concrete,a,b,.052,base,-.42,0);
+    archedBay(batch,end,trim,center,radius,rise,spring,eave,.34,.12);
+    end.panel(shade,a,b,base,spring+rise,-.36);
+    if(large)end.panel(shutter,a+.07,b-.07,base,3.72,-.32);
+    lights(end,a+.07,b-.07,large?3.8:base+.05,spring,5*i);
+    for(let j=0;j<8;j++){
+      const x0=(j/4-1)*.97,x1=((j+1)/4-1)*.97;
+      glass.addPanel(end,[center+radius*x0,center+radius*x1],[spring,spring+rise],{
+        columns:[j,j+1],rows:[3,4],depth:-.18,
+        head:[x0,x1].map(x=>spring+rise*Math.sqrt(1-x*x)-.025),filter:[.66,.70,.67]});
+    }
+    if(!pier33)end.panel(sill,center-.63,center+.63,.055,2.18,.025);
+    if(!large)end.box(sill,a-.15,b+.15,base-.15,base,-.12,.16);
+  }
+  for(const x of [0,bay,2*bay,end.length]){
+    end.box(concrete,Math.max(0,x-.48),Math.min(end.length,x+.48),.07,eave-.56,-.14,.12);
+  }
+  const profile=[0,.32,.50,.68,1].map(t=>[end.length*t,eave+(1-Math.abs(t-.5)*2)*.76+(t===.5?.46:.13)]);
+  for(let i=1;i<profile.length;i++){
+    const [a,ha]=profile[i-1], [b,hb]=profile[i];
+    batch.quad(concrete,end.point(a,eave-.55,.15),end.point(b,eave-.55,.15),end.point(b,hb,.15),end.point(a,ha,.15));
+    for(const [d,h] of [[.20,.21],[.29,.11]]){
+      batch.quad(sill,end.point(a,ha-h,d),end.point(b,hb-h,d),end.point(b,hb,d),end.point(a,ha,d));
+    }
+    batch.quad(cap,end.point(a,ha,.29),end.point(b,hb,.29),end.point(b,hb,-.28),end.point(a,ha,-.28));
+  }
+
+  // Asphalt aprons stop at the existing slip. The Pier 31 apron follows
+  // the quay corner back to the end of the shed. Its estimated 5.7 m
+  // width is half the difference between the 150 ft deck and the shed.
+  function deck(strip){
+    batch.floor(apron,strip,.059);
+    const face=wall(strip[2],strip[1]);
+    freightQuay(batch,face,finish);
+    // Close both ends of the recessed under-deck face at the quay
+    // and at the outshore corners, behind the concrete pile caps.
+    for(const station of [0,face.length-.12]){
+      face.box(shade,station,station+.12,-2.4,-.42,.03,2.43);
+    }
+  }
+  if(pier33){
+    const width=5.79, quaySouth=near[1];
+    const outerSouth=at(south,south.length+width,width), outerNorth=at(north,-width,width);
+    batch.floor(apron,[landSouth,quaySouth,quayCorner],.053);
+    deck([quaySouth,quayCorner,outerSouth,tipSouth]);
+    deck([tipSouth,outerSouth,outerNorth,tipNorth]);
+    deck([tipNorth,outerNorth,at(north,north.length,width),quayNorth]);
+  }else{
+    const outer=at(north,0,5.7);
+    const join=(quayCorner[0]-north.origin[0])*north.tx+(quayCorner[1]-north.origin[1])*north.tz;
+    // Depressed track on the north apron, visible all the way along
+    // the slip. Keep a solid loading edge against the shutter sills.
+    const span=(a,b)=>[at(north,0,a),at(north,0,b),at(north,join,b),at(north,join,a)];
+    batch.floor(apron,span(0,1.26),.055);
+    batch.floor(shade,span(1.26,3.88),-.18);
+    for(const d of [1.26,3.88]){
+      north.panel(sill,0,join,-.19,.055,d);
+      const rail=2.57+Math.sign(d-2.57)*.7175;
+      north.box(cap,0,join,-.18,-.09,rail-.042,rail+.042);
+    }
+    deck([at(north,0,3.88),outer,quayCorner,at(north,join,3.88)]);
+    batch.floor(apron,[at(north,join,0),quayCorner,landNorth],.051);
+    batch.floor(apron,[tipSouth,tipNorth,landNorth,landSouth],.048);
+    end.panel(shade,0,end.length,-2.4,.055);
+    wall(outer,tipNorth).panel(shade,0,5.7,-.76,.055);
+  }
+}

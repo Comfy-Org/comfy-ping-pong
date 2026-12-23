@@ -18,8 +18,8 @@ export class HUD {
         <span>G: aim assist</span><span>M: mute</span><span>C: narrator</span><span>T: TV sound</span><span>R: restart</span><span><b>F: walk away from the table</b></span><span>H: hide hints</span>
       </div>
       <div class="help explore-help">
-        <span>WASD / arrows: walk</span><span>Shift: jog</span><span>Click: mouse look (Esc frees the cursor)</span><span>Wheel: zoom</span>
-        <span>F: interact</span><span>T: TV sound</span><span>Y: next clip</span><span>C: narrator</span><span>H: hide hints</span>
+        <span>WASD / arrows: walk</span><span>Shift: jog</span><span>Double-tap Shift and hold: sprint</span><span>Click: mouse look (Esc frees the cursor)</span><span>Wheel: zoom</span>
+        <span>F: interact</span><span>Q: put a drink down / pick it up</span><span>T: TV sound</span><span>Y: next clip</span><span>C: narrator</span><span>H: hide hints</span>
       </div>
       <div class="hints-tip">H: show controls</div>
       <div class="prompt"></div>
@@ -27,6 +27,8 @@ export class HUD {
     root.appendChild(this.el);
     this.$ = (s) => this.el.querySelector(s);
     this._msgTimer = 0;
+    /** The last word on a message's small print (ui/TouchControls.js: "press F" means nothing to a thumb). */
+    this.say = (text) => text;
     // H hides the control hints everywhere (remembered between visits).
     const setHints = (on) => {
       document.body.classList.toggle('hints-off', !on);
@@ -54,7 +56,7 @@ export class HUD {
 
   message(big, sub = '', seconds = 0) {
     this.$('.msg .big').textContent = big;
-    this.$('.msg .sub').textContent = sub;
+    this.$('.msg .sub').textContent = this.say(sub);
     this.$('.msg').classList.toggle('show', !!(big || sub));
     this._msgTimer = seconds;
   }
@@ -70,7 +72,7 @@ export class HUD {
     const hint = this.$('.superhint');
     if (local < 0) hint.textContent = '';
     else if (armed[local]) hint.textContent = 'SUPER ARMED — your next hit is a smash';
-    else if (meters[local] >= 1) hint.textContent = 'SUPER READY — press E or right-click';
+    else if (meters[local] >= 1) hint.textContent = document.body.classList.contains('touch') ? 'SUPER READY — tap SUPER' : 'SUPER READY — press E or right-click';
     else hint.textContent = '';
     hint.classList.toggle('on', !!hint.textContent);
   }

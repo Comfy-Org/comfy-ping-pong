@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
  * The arcade basketball machine in the game room, playable.
@@ -135,10 +136,18 @@ export class Basketball {
 
   _buildBalls() {
     const geo = new THREE.SphereGeometry(BALL_R, 24, 16);
-    const mat = new THREE.MeshStandardMaterial({ map: ballTexture(), roughness: 0.65 });
+    const loader = new THREE.TextureLoader();
+    const cover = loader.load(new URL('./textures/arcade-ball-cover.webp', import.meta.url).href);
+    const relief = loader.load(new URL('./textures/arcade-ball-relief.webp', import.meta.url).href);
+    cover.colorSpace = THREE.SRGBColorSpace;
+    cover.wrapS = relief.wrapS = THREE.RepeatWrapping;
+    const mat = new THREE.MeshStandardMaterial({
+      map: cover, bumpMap: relief, bumpScale: 0.0007, roughness: 0.76
+    });
     this.balls = [];
     for (let i = 0; i < BALLS; i++) {
       const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.set(i * 0.71, 0.83 + i * 1.93, i * 1.31);
       mesh.castShadow = true;
       this.frame.add(mesh);
       const b = { mesh, p: mesh.position, v: new THREE.Vector3(), state: 'roll', shot: null };
@@ -149,28 +158,18 @@ export class Basketball {
 
   /** Thin rims and nets exactly where the physics thinks they are. */
   _buildRims() {
-    const rimMat = new THREE.MeshStandardMaterial({ color: 0xe0561b, roughness: 0.4, metalness: 0.5 });
-    const netMat = new THREE.LineBasicMaterial({ color: 0xf4f4f4, transparent: true, opacity: 0.75 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xbc363c, roughness: 0.36, metalness: 0.5 });
+    const netMat = new THREE.MeshStandardMaterial({ color: '#efece1', emissive: '#45443d', roughness: 0.94 });
+    const cord = basketNet();
+    const ring = new THREE.TorusGeometry(RIM_R, RIM_TUBE, 10, 48);
     this.nets = [];
     for (const r of RIMS) {
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(RIM_R, RIM_TUBE, 8, 32), rimMat);
+      const rim = new THREE.Mesh(ring, rimMat);
       rim.rotation.x = Math.PI / 2;
       rim.position.set(r.x, r.y, r.z);
       this.frame.add(rim);
-      // A short cone of net strands.
-      const pts = [];
-      const N = 12;
-      const depth = 0.17;
-      const bottom = RIM_R * 0.6;
-      for (let i = 0; i < N; i++) {
-        const a = (i / N) * Math.PI * 2;
-        const b = ((i + 0.5) / N) * Math.PI * 2;
-        pts.push(Math.cos(a) * RIM_R, 0, Math.sin(a) * RIM_R, Math.cos(b) * bottom, -depth, Math.sin(b) * bottom);
-        pts.push(Math.cos(a + Math.PI / N * 2) * RIM_R, 0, Math.sin(a + Math.PI / N * 2) * RIM_R, Math.cos(b) * bottom, -depth, Math.sin(b) * bottom);
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      const net = new THREE.LineSegments(g, netMat);
+      const net = new THREE.Mesh(cord, netMat);
+      net.rotation.y = r.x < 0 ? 0.08 : 0.32;
       net.position.set(r.x, r.y, r.z);
       this.frame.add(net);
       this.nets.push({ net, swish: 0 });
@@ -195,20 +194,41 @@ export class Basketball {
     const tex = new THREE.CanvasTexture(this.board);
     tex.colorSpace = THREE.SRGBColorSpace;
     this.boardTex = tex;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.17), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
-    m.position.set(0, 1.86, this.boardZ + 0.006);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.17), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, transparent: true, depthWrite: false }));
+    m.scale.setScalar(.73);
+    m.position.set(0, 1.912, this.boardZ + 0.008);
     this.frame.add(m);
   }
 
   _drawScoreboard() {
     const c = this.board.getContext('2d');
-    c.fillStyle = '#0b0d12';
-    c.fillRect(0, 0, 256, 128);
-    c.strokeStyle = '#e0561b';
-    c.lineWidth = 6;
-    c.strokeRect(3, 3, 250, 122);
+    c.clearRect(0, 0, 256, 128);
     c.textAlign = 'center';
     c.textBaseline = 'middle';
+    if (!this.playing && this.state === 'ready') {
+      c.fillStyle = '#4e292b';
+      c.beginPath();
+      c.arc(128, 65, 60, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = '#9e5d52';
+      c.lineWidth = 2;
+      c.stroke();
+      c.fillStyle = '#dbd1bd';
+      c.font = 'bold 34px Georgia, serif';
+      c.fillText('POP', 128, 37);
+      c.fillText('SHOT', 128, 92);
+      c.font = 'bold 17px Georgia, serif';
+      c.fillText('A', 128, 65);
+      c.fillRect(94, 64, 20, 2);
+      c.fillRect(142, 64, 20, 2);
+      this.boardTex.needsUpdate = true;
+      return;
+    }
+    c.fillStyle = '#0b0d12';
+    c.fillRect(0, 0, 256, 128);
+    c.strokeStyle = '#653438';
+    c.lineWidth = 6;
+    c.strokeRect(3, 3, 250, 122);
     c.fillStyle = '#ff9c3a';
     c.font = 'bold 64px ui-monospace, Menlo, monospace';
     c.fillText(String(this.score).padStart(2, '0'), 72, 62);
@@ -262,8 +282,13 @@ export class Basketball {
 
   _bindInput(dom) {
     this.dom = dom;
+    const aimAt = (e) => {
+      const r = dom.getBoundingClientRect();
+      this.aim.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    };
     dom.addEventListener('pointerdown', (e) => {
       if (!this.playing || e.button !== 0) return;
+      aimAt(e); // (a finger hasn't moved there first, as a mouse has)
       if (this.state === 'over') {
         if (performance.now() - this._overAt < 1200) return;
         this._newRound();
@@ -279,11 +304,7 @@ export class Basketball {
       if (!this.playing || e.button !== 0 || !this.charging) return;
       this._shoot();
     });
-    window.addEventListener('pointermove', (e) => {
-      if (!this.playing) return;
-      const r = dom.getBoundingClientRect();
-      this.aim.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-    });
+    window.addEventListener('pointermove', (e) => this.playing && aimAt(e));
   }
 
   // ------------------------------------------------------------- sit / stand
@@ -306,6 +327,7 @@ export class Basketball {
     g.hud.setPrompt('');
     this.dom.style.cursor = 'crosshair';
     if (this.state === 'over') this._newRound();
+    this._drawScoreboard();
     this._updatePanel();
     g.emit('hoopsStart');
   }
@@ -314,6 +336,7 @@ export class Basketball {
     const g = this.game;
     const me = g.players[g.localSide];
     this.playing = false;
+    this._drawScoreboard();
     this.charging = false;
     if (this.held) this._drop(this.held);
     if (this.state === 'play') this._endRound(true);
@@ -596,35 +619,33 @@ export class Basketball {
   }
 }
 
-/** Orange ball with black seams. */
-function ballTexture() {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 128;
-  const x = c.getContext('2d');
-  x.fillStyle = '#e46a1f';
-  x.fillRect(0, 0, 256, 128);
-  x.strokeStyle = '#1a1210';
-  x.lineWidth = 4;
-  x.beginPath();
-  x.moveTo(0, 64);
-  x.lineTo(256, 64);
-  for (const cx of [64, 192]) {
-    x.moveTo(cx, 0);
-    x.lineTo(cx, 128);
+// The walkthrough at 0:28 resolves crossed cords just below the rim and
+// longer doubled loops below the knots. The hidden loops are estimated.
+function basketNet() {
+  const pieces = [];
+  const count = 6;
+  const step = 2 * Math.PI / count;
+  const point = (angle, r, y) => new THREE.Vector3(r * Math.cos(angle), y, r * Math.sin(angle));
+  function cord(points, radius, segments) {
+    const path = new THREE.CatmullRomCurve3(points);
+    pieces.push(new THREE.TubeGeometry(path, segments, radius, 6, false));
   }
-  x.moveTo(0, 0);
-  x.bezierCurveTo(60, 50, 60, 78, 0, 128);
-  x.moveTo(256, 0);
-  x.bezierCurveTo(196, 50, 196, 78, 256, 128);
-  x.moveTo(128, 0);
-  x.bezierCurveTo(68, 50, 68, 78, 128, 128);
-  x.moveTo(128, 0);
-  x.bezierCurveTo(188, 50, 188, 78, 128, 128);
-  x.stroke();
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  for (let i = 0; i < count; i++) {
+    const mid = (i + 0.5) * step;
+    const knot = point(mid, .113, -.062);
+    for (const side of [-1, 1]) {
+      const tie = mid + side * step * .48;
+      cord([point(tie, RIM_R-.006, -.011), point(tie, RIM_R-.012, .002),
+        point(tie, RIM_R, .012), point(tie, RIM_R+.012, -.002),
+        point(tie-side*.07, .132, -.026), knot], .0042, 11);
+    }
+    const drop = .194 + .009 * Math.sin(i * 2.1);
+    cord([knot, point(mid+.09, .105, -.094), point(mid+.12, .091, -drop+.027),
+      point(mid+step*.33, .087, -drop), point(mid+step*.67, .086, -drop+.001),
+      point(mid+step-.13, .092, -drop+.029), point(mid+step-.10, .106, -.092),
+      point(mid+step, .113, -.062)], .0064, 21);
+  }
+  return mergeGeometries(pieces);
 }
 
 function loadBest() {

@@ -9,7 +9,7 @@ npm run dev      # http://localhost:5173
 swipe sideways through contact to aim · hold the button at contact for a power shot ·
 `1 2 3` difficulty · `P` AI vs AI · `G` aim-assist ring · `M` mute · `C` narrator · `R` restart.
 
-The start screen is a character select: pick **Matt**, **Deep** or **Steven** (remembered), then **Enter the office**.
+The start screen is a character select: pick **Matt**, **Deep** or **Steven** (remembered) and where you start (also remembered): **The office**, on the 17th floor, or **Street level**, on the Spear St sidewalk outside the building's doors, with the elevator inside to come up by. Then **Enter the office** (or **Start on the street**).
 Steven plays against Deep; online games are Matt vs Deep for now.
 You start out walking around the office; the ping-pong table is one of the spots (walk up and press **F**).
 Online, each player gets the character they picked if it's free (the relay falls back to the other one).
@@ -33,18 +33,59 @@ Online, each player gets the character they picked if it's free (the relay falls
 The game opens in the office. Press **F** during a match to walk away from the table. The match pauses (a point in progress is
 replayed), and you can explore the office in third person:
 
-- **WASD / arrows** walk (relative to the camera) · **Shift** jog · **wheel** to zoom
+- **WASD / arrows** walk (relative to the camera) · **Shift** jog · **double-tap Shift and hold** sprint · **wheel** to zoom
 - **Camera:** click once and the mouse steers it, like most open-world games (Esc frees the cursor; dragging also works). Walking forward, it swings in behind you on its own.
 - Furniture and walls block you. Walk up to something and a prompt appears: **F** to interact.
+- **Edge hints:** some of what stops you has nothing to see (the pavement you can walk on ends where its survey does).
+  Come within a stride or two of any edge and a row of little soft mint pegs rises along it, a few inches high, each
+  with a faint glow under it; they fade as you walk away, and the ones you walk into brighten for a moment. They're
+  read from what `Explore.collide()` itself goes by (`walkLimits`), so they stand exactly where you stop
+  (`src/world/EdgeHints.js`). One draw call, no lights. **⋯ → Edge hints** turns them off on a touch screen;
+  `?hints=off` in the address does anywhere.
 - Back at your end of the ping-pong table, **F** resumes the match.
 - The card table is marked *soon*.
 - **Sit anywhere:** every chair, stool, sofa, booth and beanbag. Walk up and press **F**; any movement key, **F** or **Esc** stands you up.
 - **The computers:** sit at a desk and the camera flies into the screen. *Numeric Tending* by Pellucid Systems is an original
   game-within-the-game: digits that feel off move in one of four ways (HUSH breathes, SPARK flickers, KNOT trembles,
   DRIFT sways). Drag a box around a cluster and send it to its bin (click, or **1–4**). Fill all four bins to finish
-  the file. Code: `src/computer/Terminal.js`, seating: `src/world/Seats.js`.
+  the file. Code: `src/computer/Terminal.js`, seating: `src/world/Seats.js` (the way to a seat and into it: `SeatRoute.js`, `Sitting.js`).
 - **H** hides or shows the control hints (remembered).
 - The paddle stays at the table: it only appears while you're playing ping pong.
+
+### On a phone
+
+Where there's a finger instead of keys (a phone, a tablet, or a laptop's touch screen from the first touch), the same
+things have controls on screen (`src/ui/TouchControls.js`, `src/ui/touch.css`). A mouse and keyboard see none of it.
+
+- **Left thumb:** a stick appears under it. Push it to walk, and to the rim to jog; with **RUN** on, the rim is a sprint.
+- **Right thumb:** drag anywhere else to look around. Two fingers pinch to zoom.
+- **The pills on the right** are whatever the prompt is offering: sit, play, stand up, put a drink down, the elevator's
+  floors. Each one presses its key, so a prompt added later has its button without any touch code.
+- **⋯** has the narrator, sound, the TV and the edge hints, and at the table the difficulty, aim assist and restart. **SUPER** appears
+  there when the meter's full, and **Walk away** is the table's F.
+- Added to the home screen, it opens without the browser's bars.
+
+A phone also gets a lighter picture than a desk (`src/render/Quality.js`): fewer of the office's lights lit at once,
+one shadow light in a room (the one nearest you), the street's see-through door glass drawn as plain glass, fewer
+pixels, the furniture's pictures at half size, and the TV (and the elevator's screen) left off until you ask for
+it. **⋯ → Picture** is Low / Auto / High: Auto is that lighter picture, High is what a desktop draws, Low drops
+shadows and edge smoothing too. `?quality=low|auto|high` in the address does the same anywhere. A desktop is
+untouched unless you ask.
+
+On any device, the menu's Enter button waits (with a count) until the office and its people have arrived and are
+ready to draw (`src/game/Loading.js`, `src/render/Warmup.js`), so nothing lands around you or stops the picture
+the first time you turn to look at it.
+
+**For a phone on a slow connection, serve the built game,** not the dev server (which sends the source as some
+300 separate files, uncompressed):
+
+```
+npm run build
+npx vite preview --host <this machine's tailnet address> --port 5181
+```
+
+That's one script instead of 160, models gzipped, and everything kept by the browser so a second visit is a
+handful of requests. The room relay and the TV's `/purz` proxy work there as they do in dev.
 
 ### The office floor
 
@@ -74,6 +115,41 @@ route the video walks. Each area's name pops up as you walk in:
 The floor's shell (walls, windows, ceilings, glass, cabinets) is built in `src/world/Floor.js`. The
 furniture positions are in `office_layout.json`, written by `node scripts/layout-floor.mjs` (re-run it after changing the script).
 
+### The drinks fridge
+
+Walk up to the glass-door fridge by the game room's windows and press **F**: you open the door, take a
+can and step back as the door swings shut. The can goes where you go. You take a sip whenever you stand
+about for a few seconds, and it's finished after three. You can sit down with it, on a sofa or at a desk.
+Doing anything else with your hands (a game, the elevator), or **F** at the fridge again, puts it back.
+The sip is a recording of a real person (`src/characters/Drink.js`), with the can brought to each
+character's own mouth. Online, the other player sees all of it, and you can both have one. Code:
+`src/world/Fridge.js`.
+
+The steel fridge in the kitchen works the same way, with **F**: its left-hand door opens on shelves of
+food and you take a bottle of water, which loses its cap and is drunk like the can.
+
+### The coffee machine
+
+On the kitchen worktop, under the open shelves. Press **F**: you walk up and press its button, it grinds
+and pours into the paper cup under the spout, and you take the cup away. It's drunk the way a can from
+the fridge is: a sip whenever you stand or sit about, finished after three, put down by doing anything
+else with your hands. You carry one drink at a time, so taking a coffee puts a can back and the other way
+round. Online, the other player sees and hears it too. Code: `src/world/CoffeeMachine.js`; what all the
+drinks share is `src/world/DrinkSource.js`.
+
+### Putting a drink down
+
+With a drink in your hand, stand at or sit at a table and press **Q** when the prompt offers it: you
+reach over and stand it on the top. **Q** again, near it with an empty hand, picks it back up with as
+much drunk as when you left it. Up to four of yours can be left about; a fifth clears away the oldest.
+The other player sees your drinks standing where you put them, but only you can pick yours up.
+
+What you can put a drink on is declared at the top of `src/world/Surfaces.js`: the café, booth, dining
+and coffee tables, the desks, the kitchen island (`TABLES`) and the kitchen worktop (`BUILT_IN`). The
+chess and cards tables are left out. Each surface keeps the list of drinks standing on it
+(`surface.drinks`). A spot has to be level, on the top itself, clear of whatever else is on it and of
+the other drinks, and within reach: you bend at the back and hips, and at the knees for a low table.
+
 ### Chess
 
 Walk to the café table with the chess set and press **F** to sit down. Offline, Deep gets up from the
@@ -90,7 +166,7 @@ Online, each player can walk off on their own; the other player sees them wander
 stays paused until both are back at the table.
 
 Code: `src/world/Explore.js` (movement, camera, collisions, spots), `src/chess/` (rules engine, AI, pieces, the table), `src/world/Props.js` (cards),
-and the walk in `Character._updateWalk`. The idle, walk and jog are recordings of real people
+and the walk in `Character._updateWalk`. The idle, walk, jog and sprint are recordings of real people
 (`src/characters/MocapPose.js`), fitted to each character's legs, with the feet planted on the floor
 by IK. Sources and credits: `tools/assets/mocap/README.md` (CMU Graphics Lab Motion Capture Database;
 100STYLE by Mason, Starke and Komura, CC BY 4.0).
@@ -135,6 +211,11 @@ with small changes in pitch and level. Sounds are placed in 3D around the camera
 distance, panned left/right) with a little room reverb. Footsteps change with the floor: wood in
 the game room and reception, carpet on the office floor, concrete in the kitchen and the lift lobby.
 
+The 17th floor also has a room tone, so it isn't silent between sounds: the rush of the air handling,
+the hiss of the vents, the computers where the desks are, and a hum by each fridge that fades as you
+walk away. It's synthesized, kept well under the street's traffic and the roof's wind, changes a little
+from room to room, and stops with **M**. Code: `src/audio/RoomTone.js`.
+
 ```bash
 node scripts/generate-sfx.mjs              # needs COMFY_API_KEY; only makes missing clips
 node scripts/generate-sfx.mjs steps_wood   # redo specific clips
@@ -175,12 +256,15 @@ Matt and Deep are rigged Meshy humanoids in `public/models/` (`matt.glb`, `deep.
 from the asset session's `*_emotes.glb`). They're configured in `src/characters/roster.js`:
 model path, auto-scale height, and which emote clips to play.
 
-- **In play:** the rig has no idle/swing clips, so posing is procedural. CCD IK puts the right hand
-  on the paddle grip (the spine joins at low weight so they lean for low balls), the body steps
-  toward the paddle when the arm can't reach, and the left arm hangs by the hip.
-- **Emotes:** a random `point_fist_pump` / `point_flex` on each point won, and a looping
-  `win_floss` (Matt) / `win_victory_jump` (Deep) on winning the game. During an emote the
-  paddle rides in the right hand (visual only).
+- **In play:** posed by code (`src/characters/TablePose.js`). The racket sits in a shakehand grip
+  (the closed hand is a morph target made in `hands.js`, as the rig has no finger bones), both arms
+  are two-bone IK with a limit on how far the wrist bends, and the feet shuffle along under the body.
+  Forehand or backhand depends on which side of the body the paddle is on; the backswing starts
+  from the time left until contact, and the blade is on the ball when they meet. It's all for show:
+  hits only depend on the paddle's position, and online each side works the poses out for itself.
+- **Emotes:** a fist pump or the racket in the air (`CHEERS` in `TablePose.js`) on each point won,
+  and a looping `win_floss` (Matt) / `win_victory_jump` (Deep, Steven) clip on winning the game. The
+  racket stays in the hand throughout.
 - Set `model: null` to fall back to the capsule placeholder.
 - **Portraits:** the grinning faces on the character select are drawn from the models into
   `public/portraits/`. After changing a model or adding a character, run `node scripts/render-portraits.mjs`
@@ -203,6 +287,11 @@ src/
   controllers/              HumanController (mouse), AIController (predict + error)
   entities/                 Arena, Ball, Paddle
   ui/HUD.js, audio/Sfx.js   scoreboard/messages, sound effects
+  ui/TouchControls.js       the stick, drag-to-look and a button per key, on a touch screen
+  world/EdgeHints.js        soft pegs along an edge you can't walk past, as you come near it
+  render/Quality.js         how rich a picture to draw: a phone's is lighter (Low / Auto / High)
+  render/Warmup.js          shaders built and pictures sent before you first look at a thing
+  game/Loading.js           what the menu waits for before it lets you in
 ```
 
 Hooks: `game.on('hit' | 'point' | 'pointStart' | 'gameOver', fn)` for camera shake, replays,

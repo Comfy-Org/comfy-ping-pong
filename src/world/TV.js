@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { quality } from '../render/Quality.js';
 
 /**
  * The office wall TV plays purz.tv — the same channel and clips the site plays,
@@ -7,6 +8,9 @@ import * as THREE from 'three';
  *
  *   T → TV sound on/off (volume follows how close the camera is to the TV)
  *   Y → next clip
+ *
+ * On a phone it's off until one of those is pressed (render/Quality.js): the clips are ten
+ * megabytes apiece, which is a lot to pull down a thin connection behind everything else.
  */
 
 const BASE = '/purz';
@@ -19,12 +23,14 @@ export class TV {
     this.index = 0;
     this.soundOn = false;
     this.failures = 0;
+    this.asleep = !quality.profile.tv;
+    this.waking = false;
     this.video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' });
     this.video.addEventListener('ended', () => this.next());
     this.video.addEventListener('error', () => this._onError());
     this.texture = new THREE.VideoTexture(this.video);
     this.texture.colorSpace = THREE.SRGBColorSpace;
-    this.ready = game.officeReady.then(() => this._mount()).then(() => this._load());
+    this.ready = game.officeReady.then(() => this._mount()).then(() => this.asleep || this._load());
     this._bindKeys();
     setInterval(() => this.update(), 200);
   }
@@ -33,10 +39,18 @@ export class TV {
   _mount() {
     const prop = this.game.arena.props?.find((p) => p.file === 'wall_tv.glb');
     if (!prop) return console.warn('[tv] no wall_tv in the office layout');
-    prop.obj.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(prop.obj);
+    // Measured in the TV's own frame (its screen faces +Z there), so it can hang on any wall.
+    const { obj } = prop;
+    const turn = obj.quaternion.clone();
+    obj.quaternion.identity();
+    obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(obj);
+    obj.quaternion.copy(turn);
+    obj.updateMatrixWorld(true);
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
+    /** A point in that frame, where it is in the room. */
+    const at = (x, y, z) => new THREE.Vector3(x, y, z).sub(obj.position).applyQuaternion(turn).add(obj.position);
     // Panel inside the bezel: as wide as fits, 16:9.
     let w = size.x * 0.9;
     let h = (w * 9) / 16;
@@ -48,14 +62,22 @@ export class TV {
       new THREE.PlaneGeometry(w, h),
       new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false })
     );
-    // The TV hangs on the back wall facing +Z; sit the panel just proud of its front face.
-    this.screen.position.set(center.x, center.y + size.y * 0.02, box.max.z + 0.004);
-    this.screen.rotation.y = prop.obj.rotation.y;
+    // Just proud of its front face.
+    this.screen.position.copy(at(center.x, center.y + size.y * 0.02, box.max.z + 0.004));
+    this.screen.quaternion.copy(turn);
     this.game.scene.add(this.screen);
     // A little light spill onto the room.
     this.glow = new THREE.PointLight(0x9fb7ff, 0, 3.5, 2);
-    this.glow.position.set(center.x, center.y, box.max.z + 0.6);
+    this.glow.position.copy(at(center.x, center.y, box.max.z + 0.6));
     this.game.scene.add(this.glow);
+  }
+
+  /** Switches it on, if it was left off for a phone. */
+  wake() {
+    if (!this.asleep) return;
+    this.asleep = false;
+    this.waking = true; // (its list of clips is on its way)
+    return this.ready.then(() => this._load()).finally(() => (this.waking = false));
   }
 
   async _load() {
@@ -111,9 +133,14 @@ export class TV {
   _bindKeys() {
     this.video.addEventListener('playing', () => (this.failures = 0));
     window.addEventListener('keydown', (e) => {
-      if (e.target instanceof HTMLInputElement || !this.items.length) return;
+      if (e.target instanceof HTMLInputElement || !(this.items.length || this.asleep)) return;
       // The TV is on the office floor: elsewhere (the roof, the lobby) T and Y belong to that floor.
       if (this.game.explore?.active && this.game.explore.world !== 'office') return;
+      if (this.asleep) {
+        if (e.code !== 'KeyT' && e.code !== 'KeyY') return;
+        this.wake();
+        return this.game.hud.message('TV on', 'purz.tv', 1.2);
+      }
       if (e.code === 'KeyT') {
         this.soundOn = !this.soundOn;
         this.video.muted = !this.soundOn;

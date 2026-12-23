@@ -1,0 +1,279 @@
+// NorthPark at Broadway. Simplified OSM 941869555, retaining the chamfer
+// and the two steps along the Embarcadero. JLL's campus aerial and the
+// First Office Hub street elevation guide the upper wings. Storey heights,
+// terrace depths and arch spacing are estimates. This is an exterior only.
+import { turned } from './WaterfrontFixtures.js';
+import * as THREE from 'three';
+import { contactPatches } from './CycleGeometry.js';
+import { pierPoint as xy, pierCoordinates, reflectionBox } from './PierOne.js';
+import { CurtainWallGlazing } from './CurtainWallGlazing.js';
+
+const podium=[[-239.03,-79.81],[-271.77,-62.92],[-272.76,-64.81],[-295.03,-53.32],[-296.64,-56.34],
+  [-312.35,-48.19],[-316.99,-50.1],[-351.48,-116.82],[-277.93,-155]];
+
+export function broadwayBrick(solid,axis){
+  const tile=document.createElement('canvas');
+  tile.width=512;tile.height=256;
+  const ctx=tile.getContext('2d');
+  ctx.fillStyle='#aa8574';ctx.fillRect(0,0,512,256);
+  for(let row=0;row<16;row++){
+    for(let col=-1;col<12;col++){
+      const x=(col+.5*(row%2))*512/12,y=row*16;
+      const tone=Math.round(12*Math.sin((col+12)%12*23.51+row*34.42));
+      ctx.fillStyle=`rgb(${156+tone},${80+tone},${55+tone})`;
+      ctx.fillRect(x+.7,y+.8,41.3,14.6);
+      ctx.fillStyle='rgba(70,33,24,.3)';ctx.fillRect(x+.7,y+14,41.3,1.4);
+    }
+  }
+  const map=new THREE.CanvasTexture(tile);
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.repeat.set(1/2.52,1/1.216);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.anisotropy=4;
+  const brick=solid('#ffffff');
+  brick.map=brick.emissiveMap=map;
+  brick.emissive.set('#777d8a');
+  brick.userData={wallTiling:true,wallBasis:[axis.tx-axis.tz,axis.tz+axis.tx]};
+  return brick;
+}
+
+export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
+  const ring=podium.map(xy);
+  const sides=ring.map((p,i)=>wall(p,ring[(i+1)%ring.length]));
+  const brick=broadwayBrick(solid,sides[0]);
+  const blue=solid('#2b4556',.45),frame=solid('#242326'),lintel=solid('#c4b49d'),roof=solid('#776b62');
+  const reveal=brick.clone();
+  reveal.color.set('#7e7265');
+  reveal.emissive.set('#332c29');
+  const glass=new CurtainWallGlazing([reflectionBox(opposite,10.8)],{waterLevel:-2.2});
+
+  function lights(w,a,b,y,h,d,n,tint){
+    w.panel(frame,a,b,y,h,d);
+    glass.addPanel(w,[a+.07,b-.07],[y+.08,h-.08],{
+      depth:d+.04,columns:[0,n],rows:[0,1],filter:tint,
+      blindDrop:y>8 && Math.sin(a*17+y*37)>.54 ? .72 : -1,
+    });
+    for(let i=1;i<n;i++){
+      const x=a+(b-a)*i/n;
+      w.box(frame,x-.035,x+.035,y,h,d+.03,d+.095);
+    }
+  }
+
+  // Extrude a segmental arch and its soffit above recessed glass.
+  function arch(w,a,b,spring,rise,top,d,depth){
+    const point=(i,z)=>{
+      const t=i/10,x=2*t-1;
+      return w.point(a+t*(b-a),spring+rise*Math.sqrt(Math.max(0,1-x*x)),z);
+    };
+    for(let i=0;i<10;i++){
+      const p=point(i,d),q=point(i+1,d);
+      batch.quad(brick,p,q,[q[0],top,q[2]],[p[0],top,p[2]]);
+      batch.quad(reveal,p,point(i,d-depth),point(i+1,d-depth),q);
+    }
+  }
+
+  // Each arcade bay has two lights under a single segmental head.
+  // A central brick pier interrupts the arch where it reaches its apex.
+  function arcade(w,count){
+    const span=w.length/count;
+    w.box(lintel,0,w.length,3.84,4,-1.97,.09);
+    w.box(brick,0,w.length,4,4.78,-.71,0);
+    w.box(lintel,0,w.length,7.78,7.91,-.74,.09);
+    for(let i=0;i<count;i++){
+      const a=i*span,b=a+span,mid=(a+b)/2;
+      const l=a+.45,r=b-.45;
+      w.box(brick,a,l,-.12,3.84,-1.96,0);
+      w.box(brick,r,b,-.12,3.84,-1.96,0);
+      w.box(reveal,l,r,3.58,3.84,-1.95,-.03);
+      lights(w,l,r,.06,3.58,-1.87,4,[.29,.23,.19]);
+      w.box(frame,l,r,2.86,2.96,-1.85,-1.71);
+      w.box(brick,a,l,4.78,7.78,-.73,0);
+      w.box(brick,r,b,4.78,7.78,-.73,0);
+      w.box(brick,mid-.19,mid+.19,4.78,7.78,-.7,.012);
+      for(const [left,right] of [[l,mid-.19],[mid+.19,r]]){
+        lights(w,left,right,4.78,7.42,-.67,1,i%4===2 ? [1.18,.88,.54]:[.38,.29,.22]);
+        w.box(frame,left,right,4.78,4.87,-.65,-.09);
+      }
+      arch(w,l,r,6.43,.78,7.78,0,.64);
+    }
+  }
+
+  // From the Broadway crossing the top two floors read as a repeating
+  // set of deep terraces, projecting oriels and tall pierced portals.
+  // Keep the recessed wall behind the full height of the terrace glazing.
+  function wing(w,count){
+    const span=w.length/count;
+    w.box(brick,.08,w.length-.08,7.88,14.04,-9.7,-2.76);
+    w.box(roof,.04,w.length-.04,14.04,14.24,-9.77,-2.73);
+    for(let i=0;i<count;i++){
+      const a=span*i,b=a+span,mid=(a+b)/2;
+      if(i%3===0){
+        // Corner loggia with a glazed sloping greenhouse roof under
+        // the upper semicircular light. The chimney breaks the parapet.
+        const r=b-1.04;
+        w.box(roof,a,b,7.88,8,-2.79,.02);
+        w.box(brick,a,b,8,8.72,-.27,.04);
+        w.box(blue,a,b,9.02,9.11,-.12,-.02);
+        for(const x of [a+.09,r-.12])w.box(blue,x,x+.065,8.7,9.05,-.1,-.035);
+        w.box(brick,a,a+.32,8,14.52,-2.8,-1.94);
+        w.box(brick,r,b,7.9,16.85,-2.81,-.22);
+        w.box(blue,r-.02,b+.02,16.84,17.29,-2.84,-.18);
+        lights(w,a+.32,r,8,10.45,-1.18,3,[.93,.92,.64]);
+        lights(w,a+.32,r,11.37,14.35,-2.61,2,[1.02,1.13,1.26]);
+        w.box(frame,a+.31,r,12.37,12.46,-2.58,-2.5);
+        arch(w,a+.32,r,12.44,1.48,14.52,-2.21,.37);
+        w.box(brick,a+.32,r,10.45,11.38,-2.75,-2.23);
+        const slope=(x,y=0)=>w.point(x,10.45+y*.95,-1.13-y*1.16);
+        batch.quad(lintel,slope(a+.32),slope(r),slope(r,1),slope(a+.32,1));
+        for(let j=0;j<=3;j++){
+          const x=a+.32+(r-a-.32)*j/3;
+          batch.quad(frame,slope(x-.04),slope(x+.04),slope(x+.04,1),slope(x-.04,1));
+        }
+        for(const x of [a+.32,r]){
+          batch.triangle(brick,slope(x),slope(x,1),w.point(x,10.45,-2.29));
+          w.box(brick,x-.04,x+.04,8,10.45,-2.76,-1.17);
+        }
+        continue;
+      }
+
+      const end=i%3===1 ? 14.64 : 14.03;
+      w.box(brick,a,b,7.91,end,-2.8,-.95);
+      // A continuous full-height bay with angled glass cheeks and a
+      // pale underside, paired with the setback blue-framed windows.
+      const left=mid+.32,right=b-.62;
+      const cheek=(u,v)=>{
+        const [x,,z]=w.point(u,0,v);
+        return [x,z];
+      };
+      const edge=[cheek(mid-.04,-.96),cheek(left,.23),cheek(right,.23),cheek(b-.26,-.96)];
+      batch.floor(lintel,edge,8.01);
+      batch.floor(roof,edge,end);
+      for(let j=1;j<edge.length;j++){
+        const face=wall(edge[j-1],edge[j]);
+        const width=face.length;
+        for(const [lo,hi] of [[8.01,8.72],[10.84,11.76],[13.76,end]])
+          face.panel(brick,0,width,lo,hi);
+        for(const y of [8.72,11.76])
+          lights(face,0,width,y,y+(y===8.72?2.12:2),.008,j===2?2:1,[1.08,.80,.58]);
+      }
+      for(const y of [8.44,11.54]){
+        lights(w,a+.15,mid-.12,y,y+2.14,-.93,3,[.62,.66,.54]);
+        w.box(blue,a+.11,mid-.08,y-.34,y,-.98,-.43);
+      }
+      w.box(blue,a,b,end,end+.12,-2.83,-.86);
+      if(i%3===1){
+        // The brick portal continues down between two bays. Set it
+        // forward so the arch casts a shadow into the two-storey recess.
+        const l=a+.08,r=mid+.03,d=.68;
+        for(const x of [l-.42,r])w.box(brick,x,x+.42,7.95,16.81,-1.01,d);
+        w.box(brick,l,r,13.76,14.57,-1.01,d);
+        arch(w,l,r,14.57,1.96,16.81,d,.36);
+        w.box(brick,l-.42,r+.42,16.80,16.95,-1.04,d+.03);
+        w.box(blue,l,r,14.91,15,.39,.47);
+        w.box(blue,l,r,15.24,15.31,.39,.47);
+      }
+    }
+  }
+
+  // The exposed end of each wing turns back over the arcade with a
+  // projecting oriel and a short pitched roof behind the brick gable.
+  function gable(side,reverse=false){
+    const point=d=>{const [x,,z]=side.point(reverse?side.length-.08:.08,0,d);return [x,z];};
+    const w=reverse ? wall(point(-2.76),point(-9.7)) : wall(point(-9.7),point(-2.76));
+    const peak=w.length*.56;
+    for(const d of [0,-5.1])
+      batch.triangle(brick,w.point(0,14,d),w.point(peak,15.46,d),w.point(w.length,14,d));
+    for(const end of [0,w.length])
+      batch.quad(roof,w.point(end,14.17,.09),w.point(peak,15.5,.09),
+        w.point(peak,15.5,-5.2),w.point(end,14.17,-5.2));
+    for(const a of [.48,4.32]){
+      w.box(brick,a,a+2.23,8.33,10.85,0,.58);
+      w.box(lintel,a,a+2.23,8.24,8.34,0,.6);
+      lights(w,a+.12,a+2.11,8.93,10.78,.59,2,[1.35,1.35,1.24]);
+      lights(w,a+.17,a+2.06,11.64,13.47,.07,2,[1.34,1.2,1.09]);
+      batch.quad(roof,w.point(a,10.84,.64),w.point(a+2.23,10.84,.64),
+        w.point(a+2.23,11.37,.02),w.point(a,11.37,.02));
+    }
+    w.box(brick,3.2,3.87,8.03,15.7,0,.35);
+    w.box(blue,3.17,3.9,15.7,16,-.18,.39);
+  }
+
+  batch.floor(roof,ring,7.9);
+  batch.floor(lintel,ring,.056);
+  for(const [i,w] of sides.entries()){
+    if(i>=7 || w.length<4){
+      w.box(brick,0,w.length,-1,7.91,-.35,0);
+      continue;
+    }
+    arcade(w,Math.round(w.length/6.3));
+  }
+  // Keep the upper floors back from the clipped corner, leaving the
+  // break in the roof between the Broadway and bay-facing wings.
+  wing(sides[0],6);
+  wing(sides[2],4);
+  wing(sides[6],12);
+  // Continue the terrace around the chamfer. The pitched return faces
+  // Broadway from behind the terrace, leaving the courtyard open above.
+  for(const w of [sides[4],sides[5]]){
+    w.box(brick,0,w.length,7.9,8.72,-.36,.03);
+    w.box(blue,0,w.length,9.02,9.11,-.14,-.04);
+    for(let i=0;i<=4;i++){
+      const x=w.length*i/4;
+      w.box(blue,x-.04,x+.04,8.7,9.08,-.12,-.04);
+    }
+  }
+  for(const index of [0,2,6])gable(sides[index]);
+  gable(sides[2],true);
+  frontageTrees(parent,batch,solid,gradeAt);
+  glass.finish(parent,'Broadway corner glazing');
+}
+
+// Follow the grade behind the existing walk. The aerial shows a short
+// break at the corner, then a continuous line beside the Broadway arcade.
+function frontageTrees(parent,batch,solid,gradeAt){
+  const sites=[
+    [-329,-52.4,7.4],[-323,-54,6.7],[-303,-50.4,5.8],
+    [-291,-51.6,6.7],[-284,-52,7.8],[-277,-51,6.1],[-269,-51,7.7],
+    // The tree belt along the west shoulder opposite Pier 7 is broken
+    // at the drive. Heights and spacing follow the pier and aerial views.
+    [-260,-51.2,9.4],[-254,-51.5,8.8],[-246,-52,11.8],[-241,-51.2,10.6],
+    [-234,-51.5,8.1],[-225,-51.6,8.8],[-219,-51.4,7.4],
+    [-202,-51.2,6.6],[-195,-51.1,7.5],[-188,-51.2,7.9],
+    [-363,-51.5,7.8],[-369,-50.6,6.1],
+  ];
+  for(let j=0;j<8;j++){
+    const v=-65-6.7*j;
+    sites.push([-334+(v+65)*.516,v,6.8+.6*Math.cos(j*2.1)]);
+  }
+  const wood=solid('#665747');
+  const map=new THREE.TextureLoader().load(new URL('./textures/telegraph-canopy.webp',import.meta.url).href);
+  map.colorSpace=THREE.SRGBColorSpace;
+  const material=new THREE.MeshBasicMaterial({map,alphaTest:.38,side:THREE.DoubleSide});
+  // Use the leafy part of the first atlas cell above solid trunks.
+  // Keep the perimeter inside the cell even in the lower mip levels.
+  const geometry=new THREE.PlaneGeometry(1,1);
+  const uv=geometry.attributes.uv;
+  for(let i=0;i<uv.count;i++)uv.setXY(i,.005+.49*uv.getX(i),.22+.78*uv.getY(i));
+  const mesh=new THREE.InstancedMesh(geometry,material,sites.length*4);
+  const patches=[];
+  sites.forEach(([u,v,h],i)=>{
+    const [x,z]=xy([u,v]);
+    const grade=gradeAt(u,v);
+    patches.push([x,z,.69,.69],[x,z,1.85,1.75]);
+    turned(batch,wood,x,z,[[grade-.15,.22],[grade+2,.14],[grade+3.7,.06]],8);
+    for(let j=0;j<4;j++){
+      const matrix=new THREE.Matrix4().makeRotationY(i*2.4+j*Math.PI/4);
+      const height=h*(.75+.03*Math.sin(i+j));
+      matrix.scale(new THREE.Vector3(h*.88,height,1)).setPosition(x,grade+2+height/2,z);
+      mesh.setMatrixAt(i*4+j,matrix);
+      mesh.setColorAt(i*4+j,new THREE.Color(1.42-.14*j,1.35-.12*j,.51));
+    }
+  });
+  const shade=contactPatches(patches);
+  const pos=shade.geometry.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    const [u,v]=pierCoordinates(pos.getX(i),pos.getZ(i));
+    pos.setY(i,gradeAt(u,Math.min(v,-49))+.021);
+  }
+  parent.add(mesh,shade);
+}
