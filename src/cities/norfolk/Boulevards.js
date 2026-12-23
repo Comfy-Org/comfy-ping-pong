@@ -249,6 +249,8 @@ function downtownWalks(paths) {
     [400685163, 0, 1], [400685176, 1, 0],
     // The parallel lamp and railing walks down to College Place.
     [625191251, 0, 4, true], [625191260, 0, 3, true], [1492978535, 7, 8, true], [1492978534, 3, 4, true],
+    // Follow the store return along Freemason and the theatre loading side.
+    [1454030439, 0, 4], [625191261, 3, 6],
     // West Brambleton across the hotel frontage and studio return.
     [400661297, 1, 4], [1493522573, 1, 0], [400685107, 1, 2],
     // The station walk turns onto Charlotte at the corner of 440.
@@ -467,6 +469,14 @@ export function boulevards(plan, plaza) {
   // The mapped sidewalk crosses the mouth of Posey Lane as one way.
   // End the paving and the soldier courses at the two curb ramps.
   const paved = plan.paths.flatMap(p => {
+    // The straight line between the two crossings cuts into the
+    // carriageway. Fit the panels behind the south curb at each bend.
+    if (p.id === 1454030439) {
+      const { pts, width } = plan.roads.find(r => r.id === 1585467993);
+      const offset = width / 2 + 0.52 + p.width / 2;
+      const bends = pts.slice(2, 5).map(([x, z]) => [x, z + offset]);
+      return [{ ...p, pts: [p.pts[0], ...bends, p.pts[1]] }];
+    }
     if (p.id !== 400696231) return [p];
     const [a, corner, b] = p.pts;
     const ramp = end => {

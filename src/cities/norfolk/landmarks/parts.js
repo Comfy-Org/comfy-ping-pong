@@ -28,17 +28,21 @@ export function brickPanel(w, h, tone, { scale = 1, offset = 0, rise = 0 } = {})
 
 // Run the membrane sheets parallel to each wing. Cut the roof to
 // the same outline as the brickwork, including the courtyard returns.
-export function roofSheets(decks, ring, y, axis, brightness = 1) {
+// On a pitch the axis is the eave and the slope is rise per metre inwards.
+export function roofSheets(decks, ring, y, axis, brightness = 1, slope = 0) {
   const shape = new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z)));
   const deck = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
   const { position, uv } = deck.attributes;
   const [x, z] = ring[axis], [u, v] = ring[(axis + 1) % ring.length];
   const angle = Math.atan2(v - z, u - x);
-  const c = Math.cos(angle), s = Math.sin(angle);
+  const c = Math.cos(angle), s = Math.sin(angle), stretch = Math.hypot(1, slope);
   for (let i = 0; i < position.count; i++) {
     const a = position.getX(i) - x, b = position.getZ(i) - z;
-    uv.setXY(i, (b * c - a * s) / 32, (a * c + b * s) / 32);
+    const run = b * c - a * s;
+    if (slope) position.setY(i, run * slope);
+    uv.setXY(i, run * stretch / 32, (a * c + b * s) / 32);
   }
+  if (slope) deck.computeVertexNormals();
   deck.setAttribute('color', new THREE.BufferAttribute(new Float32Array(position.count * 3).fill(brightness), 3));
   decks.add(deck, 0, y, 0);
 }

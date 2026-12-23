@@ -931,7 +931,17 @@ export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass
     const { pts, width } = roads.find(r => r.id === id);
     const [a, b] = id === 1492978528 ? [pts[3], pts[2]] : [pts[4], pts[3]];
     edge(a, b, 1, width / 2);
-    kerbs.ribbon([a, b].map(([x, z]) => [x, z + width / 2]), 0.68, false);
+    if (id === 1492978528) {
+      kerbs.ribbon([a, b].map(([x, z]) => [x, z + width / 2]), 0.68, false);
+    } else {
+      // Continue the granite past the bend at Walker to the rounded
+      // Monticello return. Drop both ends short of the crossing mouths.
+      const lip = [a, b, pts[2]].map(([x, z]) => [x, z + width / 2]);
+      kerbs.ribbon(lip, 0.72, false);
+      const stations = lip.map(([x, z]) => d => [x, z + d]);
+      sidewalkCurb(mass, stations, 0.3);
+      avenues.borders.push({ stations, width: 0.3 });
+    }
   }
   const { brick, walks } = avenues;
   brick.shape([[-220, 264], [-95, 265.9], [-95, 281.2], [-220, 281.1]]);

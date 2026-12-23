@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, lights, shopWindows, windowBay } from './StreetFront.js';
 
@@ -34,7 +35,7 @@ function loadingCourt(mass, bricks, glass, a, b, top) {
   }
 }
 
-function monticello(mass, bricks, { ring, top }, glass) {
+function monticello({ mass, brick: bricks, formwork }, { ring, top }, glass, decks) {
   loadingCourt(mass, bricks, glass, ring[4], ring[5], top);
   const f = face(mass, ring[3], ring[4]);
   const { length: w, band, rect } = f;
@@ -53,18 +54,33 @@ function monticello(mass, bricks, { ring, top }, glass) {
     windowBay(f, x, pitch - 1.21, 6.29, 2.42, j, 0, 5);
     windowBay(f, x, pitch - 2.13, 10.94, 2.55, j + 7, 0.12, 4);
   }
+  // Set the stage house back behind the low street parapet. Keep
+  // the tall blind bays distinct from the lower brick auditorium.
   const tower = rect(2.3, w - 2.3, -6.7, -22.5);
-  mass.block(tower, { base: top, top: 22.6, tone: lintel, roof: roofs[2] });
-  around(mass, tower, ({ length, band }) => {
-    const n = Math.round(length / 3.6);
-    for (let j = 1; j < n; j++) {
+  const eaves = 22.6;
+  mass.block(tower, { base: top, top: eaves, tone: precast, roof: roofs[1] });
+  around(mass, tower, ({ length, band, point }, i) => {
+    const n = i % 2 ? 3 : 6;
+    brickFace(formwork, point(0), point(length), eaves, lintel, top);
+    band(0, length, top, top + 0.68, 0.18, brick[1]);
+    for (let j = 0; j <= n; j++) {
       const t = length * j / n;
-      band(t - 0.08, t + 0.08, top, 22.2, 0.15, precast);
+      band(t - 0.21, t + 0.21, top, eaves - 0.46, 0.24, precast);
     }
-    band(-0.24, length + 0.24, 22.2, 22.72, 0.29, cornice, -0.35);
+    band(-0.24, length + 0.24, eaves - 0.46, eaves - 0.27, 0.24, cornice);
+    band(-0.34, length + 0.34, eaves - 0.27, eaves, 0.34, lintel);
   });
-  mass.loft(rect(3, w - 3, -7.1, -22.1), rect(4, w - 4, -14.4, -14.8),
-    22.6, 24.08, roofs[1], { cap: true });
+  roofSheets(decks, tower, eaves + 0.035, 0);
+  // A recessed monitor above the rigging, with continuous dark
+  // louvres below the shallow hipped cap.
+  const monitor = rect(4.5, w - 4.5, -9.4, -19.8);
+  mass.block(monitor, { base: eaves, top: 23.9, tone: slate });
+  around(mass, monitor, ({ length, band }) => {
+    for (const y of [22.96, 23.26, 23.56]) band(0, length, y, y + 0.08, 0.09, roofs[1]);
+    band(-0.22, length + 0.22, 23.81, 23.94, 0.22, silver);
+  });
+  mass.loft(rect(4.28, w - 4.28, -9.18, -20.02), rect(8, w - 8, -14.4, -14.8),
+    23.94, 24.82, roofs[1], { cap: true });
   band(0, w, top + 0.4, top + 0.64, 0.37, cornice, -1.25);
 }
 
@@ -198,7 +214,7 @@ function granbyFront(granby, glass, f, top) {
   band(0, w, top + 0.56, top + 0.72, 0.28, lintel, -0.58);
 }
 
-export function roper(granby, building, glass) {
+export function roper(granby, building, glass, decks) {
   const { mass, brick: bricks } = granby;
   const { ring, top } = building;
   // Join the two almost collinear Granby edges across the doorway.
@@ -210,21 +226,39 @@ export function roper(granby, building, glass) {
   mass.block(ground, { top: 4.08, tone: recess, edges: false });
   mass.block([ground[0], ...ground.slice(5)], { base: 4.08, top: 8.3, tone: cornice, soffit: true });
   mass.block([ring[0], ...ring.slice(2)], { base: 8.3, top, tone: brick[1], roof: roofs[1], soffit: true });
+  // The north return is exposed above Walker's low wing.
+  const side = face(mass, ring[2], ring[3]);
+  const court = face(mass, ring[5], ring[0]);
+  brickFace(bricks, ring[5], ring[0], top, brick[1], 8.3);
+  brickFace(bricks, ring[2], ring[3], top, brick[1], 11.32);
+  const depth = 14.4;
+  for (const [wall, a, b] of [[court, 0, court.length - depth], [side, depth, side.length]]) {
+    wall.band(a, b, top, top + 0.31, 0.04, brick[1], -0.44);
+    wall.band(a, b, top + 0.31, top + 0.46, 0.14, cornice, -0.52);
+  }
+  roofSheets(decks, [ring[0], ...ring.slice(2)], top + 0.035, 1);
   // Lift the front range above the auditorium. A short pitched span
   // steps down between the street cornice and the rear fly house.
   const crown = 17.28;
-  const upper = rect(0, w, 0, -14.4);
+  const upper = rect(0, w, 0, -depth);
   mass.block(upper, { base: top, top: crown, tone: brick[1], roof: roofs[2] });
+  roofSheets(decks, upper, crown + 0.035, 0, 1.12);
   around(mass, upper, (wall, i) => {
     if (i === 0) return;
     brickFace(bricks, wall.point(0), wall.point(wall.length), crown, brick[1], top);
     wall.band(0, wall.length, crown, crown + 0.48, 0.02, brick[0], -0.36);
     wall.band(0, wall.length, crown + 0.48, crown + 0.65, 0.13, lintel, -0.45);
   });
-  mass.loft(rect(1.1, w - 1.1, -14.32, -38.43), rect(x - 0.17, x + 0.17, -14.32, -38.43),
-    top, top + 1.86, roofs[0], { cap: true });
+  // Both pitches drain into the side channels. Run the membrane
+  // up from opposite eaves and close the joint with a raised ridge.
+  const front = -depth, rear = -39.1, rise = 2.13, slope = rise / (x - 1.1);
+  mass.loft(rect(1.1, w - 1.1, front, rear), rect(x - 0.01, x + 0.01, front, rear),
+    top, top + rise, roofs[1], { cap: true });
+  roofSheets(decks, rect(1.1, x, front, rear), top + 0.05, 3, 0.94, slope);
+  roofSheets(decks, rect(x, w - 1.1, front, rear), top + 0.05, 1, 0.94, slope);
+  f.band(x - 0.21, x + 0.21, top + rise - 0.06, top + rise + 0.17, front, cornice, rear);
   granbyFront(granby, glass, f, crown);
   lobby(mass, f, glass, x, w / 5);
   marquee(granby, f, x);
-  monticello(mass, bricks, building, glass);
+  monticello(granby, building, glass, decks);
 }

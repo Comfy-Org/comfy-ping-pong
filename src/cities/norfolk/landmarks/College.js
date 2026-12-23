@@ -1,103 +1,145 @@
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, lights, shopWindows, windowBay } from './StreetFront.js';
+import { roofSheets } from './parts.js';
 
 const { lintel, cornice, precast, masonry, brick, roofs, slate, recess, silver, bronze } = FRONTAGE;
 
-// Walker's two brick colours meet at the projecting stone belt. The
-// continuous display windows turn the corner onto East Freemason.
-export function walker({ mass, brick: bricks }, { ring, top }, glass) {
-  const tone = masonry[1];
-  mass.block(ring, { top, tone, roof: roofs[2] });
-  for (let i = 0; i < 3; i++) {
-    const f = face(mass, ring[i], ring[i + 1]);
-    const { length: w, band, panel } = f;
-    brickFace(bricks, ring[i], ring[i + 1], top, tone);
-    if (i) band(0, w, 0, 0.54, 0.09, cornice);
-    else {
-      band(0, w * 0.4, 0, 0.54, 0.09, cornice);
-      band(w * 0.6, w, 0, 0.54, 0.09, cornice);
-    }
-    if (i < 2) {
-      const n = i ? 12 : 5, dx = w / n;
-      const end = i ? 31.2 : w;
-      band(-0.2, end, top - 0.55, top - 0.37, 0.29, masonry[2]);
-      band(-0.43, end, top - 0.37, top - 0.12, 0.43, precast);
-      band(-0.56, end, top - 0.12, top, 0.56, lintel);
-      if (i) band(end, w, top, top + 0.26, 0.29, cornice, -0.35);
+// A three-bay street end and an eight-bay return above the old store.
+// Build the piers and spandrels outside a recessed backing so the sashes
+// stay in shadow even when seen almost edge-on from the lamp walk.
+function walkerRoof({ mass, brick: bricks }, north, length, width, base, glass, decks) {
+  const top = base + 7.96, tone = masonry[2];
+  const upper = north.rect(0, length, 0, -width);
+  const core = north.rect(0.24, length - 0.24, -0.24, 0.24 - width);
+  mass.block(core, { base, top, tone: recess, roof: roofs[1], edges: false });
+  roofSheets(decks, core, top + 0.035, 0);
+  around(mass, upper, ({ band, point, panel, length: w }, i) => {
+    const n = i % 2 ? 3 : 8, pitch = w / n;
+    const brickwork = (a, b, y, h) => {
+      band(a, b, y, h, 0, tone, -0.26);
+      brickFace(bricks, point(a), point(b), h, tone, y, { offset: a, rise: y - base });
+    };
+    const rows = [base + 0.76, base + 4.45], height = 2.43;
+    brickwork(0, w, base, rows[0]);
+    brickwork(0, w, rows[0] + height, rows[1]);
+    brickwork(0, w, rows[1] + height, top);
+    for (const y of rows) {
       for (let j = 0; j < n; j++) {
-        const x = (j + 0.5) * dx;
-        const a = j * dx + 0.16, b = a + dx - 0.32;
-        if (!i || j === 0) {
-          const entry = !i && j === 2;
-          lights(glass, f, a, b, entry ? 0.03 : 0.55, 4.86, entry ? 5 : 3, slate, j);
-          for (const y of entry ? [2.66, 3.69] : [1.48, 2.66, 3.69]) panel(a, b, y, y + 0.075, silver, 0.11);
-          if (entry) {
-            band(a, b, 2.6, 2.71, 0.17, lintel);
-            for (let k = 1; k <= 4; k++) {
-              const t = a + k * (b - a) / 5;
-              band(t - 0.055, t + 0.055, 0, 2.6, 0.14, silver);
-            }
-          }
-          band(a - 0.16, a, 0, 4.87, 0.14, precast);
-          band(b, b + 0.16, 0, 4.87, 0.14, precast);
-        } else {
-          lights(glass, f, x - 1.16, x + 1.16, 0.79, 4.46, 2, bronze, j);
-          band(x - 1.28, x + 1.28, 0.64, 0.79, 0.21, precast);
+        const x = (j + 0.5) * pitch;
+        brickwork(j ? x - pitch + 1.34 : 0, x - 1.34, y, y + height);
+        brickwork(x - 0.13, x + 0.13, y, y + height);
+        for (const centre of [x - 0.735, x + 0.735]) {
+          const a = centre - 0.605, b = centre + 0.605;
+          panel(a, b, y, y + height, bronze, -0.19);
+          glass.panel(point(a + 0.07), point(b - 0.07), y + 0.06, y + height - 0.07,
+            FRONTAGE.windows[j % 3], -0.17, FRONTAGE.officeGlass[(i + j) % 4]);
+          panel(a, b, y + 1.19, y + 1.26, bronze, -0.13);
+          band(a - 0.06, b + 0.06, y - 0.1, y, 0.1, brick[0], -0.21);
         }
-        pairedLights(glass, f, x, 6.71, 2.91, j);
       }
-      band(0, w, 4.86, 5.09, 0.21, masonry[2]);
-      band(0, w, 6.32, 6.51, 0.13, masonry[0]);
-      continue;
+      brickwork(w - pitch / 2 + 1.34, w, y, y + height);
     }
-    // Lower, warmer service wing at Freemason with paired punched
-    // openings and a recessed loading bay below a stepped parapet.
-    band(0, w, 4.26, 4.55, 0.23, masonry[2]);
-    band(0, w, top - 0.5, top, 0.32, cornice);
-    band(0, w, top, top + 0.91, 0.08, tone, -1.3);
-    band(0, w, top + 0.91, top + 1.12, 0.26, lintel, -1.41);
-    for (let j = 0; j < 5; j++) {
-      const x = w * (j + 0.5) / 5;
-      for (const d of [-0.85, 0.85]) windowBay(f, x + d, 1.34, 6.25, 2.47, j);
-      if (j < 3) shopWindows(f, x, 4.34, j === 1);
-      else {
-        panel(x - 2.04, x + 2.04, 0, 3.76, recess, 0.11);
-        panel(x - 1.91, x + 1.91, 0, 3.57, slate, 0.14, silver);
-        band(x - 2.24, x + 2.24, 3.76, 3.99, 0.41, lintel);
-      }
+    // Raised parapet panels wrap the corners. Carry the stone coping
+    // over each step, with a continuous corbel course underneath.
+    band(-0.14, w + 0.14, top - 0.36, top - 0.23, 0.14, brick[0]);
+    band(-0.22, w + 0.22, top - 0.23, top - 0.1, 0.22, cornice);
+    function parapet(a, b, rise) {
+      band(a, b, top, top + rise, 0, tone, -0.4);
+      brickFace(bricks, point(a), point(b), top + rise, tone, top, { offset: a });
+      band(a, b, top + rise, top + rise + 0.11, 0.09, brick[0], -0.48);
     }
-  }
-  walkerRoof(mass, bricks, ring, top, glass);
-}
-
-function pairedLights(glass, wall, centre, y, height, seed) {
-  for (const d of [-0.79, 0.79]) {
-    const x = centre + d;
-    lights(glass, wall, x - 0.67, x + 0.67, y, y + height, 1, bronze, seed);
-    wall.panel(x - 0.67, x + 0.67, y + 1.34, y + 1.42, silver, 0.11);
-    wall.band(x - 0.75, x + 0.75, y - 0.12, y, 0.2, cornice);
-  }
-}
-
-// Walker's Granby end rises two floors above the long Freemason wing.
-// Keep the department store's close pairs of lights in the tall brick bays.
-function walkerRoof(mass, bricks, ring, base, glass) {
-  const west = face(mass, ring[0], ring[1]);
-  const upper = west.rect(0.18, west.length - 0.13, -0.09, -31.2);
-  const top = 19.52;
-  mass.block(upper, { base, top, tone: masonry[2], roof: roofs[1] });
-  around(mass, upper, (wall, i) => {
-    const { length, band, point } = wall;
-    brickFace(bricks, point(0), point(length), top, masonry[2], base);
-    const n = i % 2 ? 6 : 5, pitch = length / n;
     for (let j = 0; j < n; j++) {
-      for (const y of [12.11, 15.82]) pairedLights(glass, wall, (j + 0.5) * pitch, y, 2.53, j);
+      const x = j * pitch;
+      parapet(x, x + pitch * 0.19, 0.73);
+      parapet(x + pitch * 0.19, x + pitch * 0.81, 0.42);
+      parapet(x + pitch * 0.81, x + pitch, 0.73);
     }
-    band(0, length, top - 0.57, top - 0.38, 0.17, brick[0]);
-    band(-0.28, length + 0.28, top - 0.22, top, 0.29, precast, -0.48);
-    band(0, length, top, top + 0.48, 0.03, masonry[2], -0.39);
-    band(-0.1, length + 0.1, top + 0.48, top + 0.61, 0.13, cornice, -0.48);
   });
+}
+
+// The display glass turns onto Freemason, ending in a blind panel.
+// The transoms continue across the doors in the centre Granby bay.
+function walkerDisplay(glass, f, a, b, entry, blind) {
+  const { panel, band } = f;
+  const low = entry ? 0.04 : 0.49;
+  if (blind) {
+    panel(a, b, low, 4.84, cornice, 0.062, precast);
+  } else {
+    lights(glass, f, a, b, low, 4.84, entry ? 5 : 4, bronze);
+  }
+  for (const y of entry ? [2.65, 3.72] : [1.54, 2.65, 3.72]) {
+    panel(a, b, y, y + 0.065, blind ? brick[0] : silver, 0.091);
+  }
+  if (entry) band(a, b, 2.6, 2.71, 0.17, lintel);
+  for (const x of [a, b]) band(x - 0.12, x + 0.12, 0, 4.86, 0.13, precast);
+}
+
+export function walker(granby, { ring, top }, glass, decks) {
+  const { mass, brick: bricks } = granby;
+  const tone = masonry[1];
+  mass.block(ring, { top, tone, roof: roofs[2], edges: false });
+  roofSheets(decks, ring, top + 0.035, 1, 1.09);
+  const west = face(mass, ring[0], ring[1]), north = face(mass, ring[1], ring[2]);
+  const width = west.length * 3 / 5, length = north.length * 8 / 12;
+  walkerRoof(granby, north, length, width, top, glass, decks);
+  for (const f of [west, north]) {
+    const { band, panel, point, length: w } = f;
+    const n = f === west ? 5 : 12, pitch = w / n;
+    const a = f === west ? w - width : 0, b = f === west ? w : length;
+    brickFace(bricks, point(0), point(w), top, tone);
+    // Projecting cream belt under the tall block, then a lower coping
+    // around the exposed L-shaped deck behind it.
+    band(a - 0.23, b + 0.23, top - 0.63, top - 0.46, 0.23, precast);
+    band(a - 0.35, b + 0.35, top - 0.46, top - 0.16, 0.35, brick[0]);
+    band(a - 0.52, b + 0.52, top - 0.16, top, 0.52, lintel);
+    const l = f === west ? 0 : b, r = f === west ? a : w;
+    band(l, r, top, top + 0.36, 0, tone, -0.34);
+    band(l, r, top + 0.36, top + 0.51, 0.14, precast, -0.46);
+    band(0, w, 4.83, 5.01, 0.19, masonry[2]);
+    band(0, w, 6.32, 6.5, 0.16, brick[0]);
+    for (let j = 0; j < n; j++) {
+      const x = (j + 0.5) * pitch, left = j * pitch, right = left + pitch;
+      const entry = f === west && j === 2;
+      if (!entry) band(left, right, 0, 0.49, 0.09, cornice);
+      if (f === west || j < 3) {
+        walkerDisplay(glass, f, left + 0.12, right - 0.12, entry, f === north && j === 2);
+        // Large terracotta panels wrap the corner above the display glass.
+        band(left, right, 5.01, 6.32, 0.055, masonry[2]);
+        const tile = pitch / 7;
+        for (let k = 0; k < 7; k++) {
+          const t = left + k * tile;
+          panel(t, t + tile - 0.023, 5.05, 6.28, masonry[0], 0.072, FRONTAGE.awnings[3]);
+        }
+      } else {
+        lights(glass, f, x - 1.04, x + 1.04, 0.79, 4.46, 2, bronze, j);
+        for (const y of [1.98, 3.2]) panel(x - 1.04, x + 1.04, y, y + 0.085, silver, 0.11);
+        band(x - 1.14, x + 1.14, 0.64, 0.79, 0.17, cornice);
+      }
+      for (const t of [x - 0.735, x + 0.735]) {
+        lights(glass, f, t - 0.605, t + 0.605, 6.96, 9.66, 1, bronze, j);
+        panel(t - 0.605, t + 0.605, 8.28, 8.36, bronze, 0.11);
+        band(t - 0.66, t + 0.66, 6.84, 6.96, 0.17, brick[0]);
+      }
+    }
+  }
+  const f = face(mass, ring[2], ring[3]);
+  const { length: w, band, panel } = f;
+  brickFace(bricks, ring[2], ring[3], top, tone);
+  band(0, w, 0, 0.54, 0.09, cornice);
+  band(0, w, 4.26, 4.55, 0.23, masonry[2]);
+  band(0, w, top - 0.5, top, 0.32, cornice);
+  band(0, w, top, top + 0.91, 0.08, tone, -1.3);
+  band(0, w, top + 0.91, top + 1.12, 0.26, lintel, -1.41);
+  for (let j = 0; j < 5; j++) {
+    const x = w * (j + 0.5) / 5;
+    for (const d of [-0.85, 0.85]) windowBay(f, x + d, 1.34, 6.25, 2.47, j);
+    if (j < 3) shopWindows(f, x, 4.34, j === 1);
+    else {
+      panel(x - 2.04, x + 2.04, 0, 3.76, recess, 0.11);
+      panel(x - 1.91, x + 1.91, 0, 3.57, slate, 0.14, silver);
+      band(x - 2.24, x + 2.24, 3.76, 3.99, 0.41, lintel);
+    }
+  }
 }
 
 // Sweep the blue projecting gallery from the Monticello end of the

@@ -13,8 +13,8 @@ const { lintel, precast, cornice, masonry, slate, recess, silver, roofs, windows
 // the old dance studios. Both faces follow their own surveyed lot lines.
 export function southRow(granby, b, glass, decks) {
   switch (b.id) {
-    case 408722003: roper(granby, b, glass); break;
-    case 408722005: walker(granby, b, glass); break;
+    case 408722003: roper(granby, b, glass, decks); break;
+    case 408722005: walker(granby, b, glass, decks); break;
     case 408624598: exchange(granby, b.ring, glass, decks); break;
     case 408624597: westShops(granby, b.ring, glass, decks); break;
     case 408721997: theatre(granby, b.ring, glass, decks); break;
