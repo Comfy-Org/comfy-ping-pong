@@ -38,7 +38,9 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls }, kerbs, mass, 
   });
   const rim = curb.map(at => at(0.15));
   sidewalkKerb(rim, kerbs, mass, shadows);
-  saintPauls.margins.push({ bank: curb, start: 0.31, end: 1.28 });
+  // One-based panel numbers in traffic order. Pair the stands on
+  // either side of the entrance and leave the stair and door fans clear.
+  saintPauls.margins.push({ bank: curb, start: 0.31, end: 1.28, bins: [4, 19, 34, 49], racks: [11, 12, 41, 42] });
   brick.shape([point(0, 0), point(1, 14.9), ...rim, point(115, 10.6), point(117, 0)]);
   // Roll the two lawn corners away from the stairs. Stay inside the
   // verge between the retaining wall and the through sidewalk.
@@ -121,7 +123,8 @@ export function boulevardIslands(roads, avenues, kerbs, mass, shadows) {
     const { left, right, sign } = carriagewayEdges(road);
     if (road.id === 47973203) {
       const bank = right.filter(at => at(0)[1] > -126 && at(0)[1] < -45);
-      avenues.saintPauls.margins.push({ bank, start: 0.05, end: 2.04 });
+      // Only the wide end between the parking aisle and the bend.
+      avenues.saintPauls.margins.push({ bank, start: 0.05, end: 2.04, bins: [26, 37], racks: [32, 33] });
     }
     if (road.id === 1062816105) apartmentWalk(right, avenues, kerbs, mass, shadows);
     if (road.id === 47973225) exhibitionWalk(right, avenues, kerbs, mass, shadows);
@@ -207,7 +210,7 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
   asphalt.shape(strip(0.01, -0.52));
   sidewalkKerb(bank.map(at => at(0.15)), kerbs, mass, shadows, 0.14, 0.88);
   brick.shape(strip(0.26, 4.56));
-  saintPauls.margins.push({ bank, start: 0.28, end: 1.96 });
+  saintPauls.margins.push({ bank, start: 0.28, end: 1.96, bins: [26, 38], racks: [31, 32] });
   // Complete the short wedge between the two door approaches and
   // the tree row. Keep the east-west walk through to the ticket lobby.
   lawn([[143.2, 44.7], [150.18, 55.8], [149.57, 58.32], [143.1, 58.32]]);

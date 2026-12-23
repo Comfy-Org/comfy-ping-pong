@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cycleStand, litterBasket } from './BoulevardWalk.js';
 import { treeGrate, planterBed, bollard } from './GranbyWalk.js';
 import { casting } from './Casting.js';
 import { Flat } from '../geometry.js';
@@ -566,7 +567,7 @@ export function buildSidewalkDetails({ runs, wells, narrow, plates }, crossings,
       next -= length;
     }
   }
-  lids(boulevard);
+  lids(boulevard.runs);
   lids(granby.runs, granby.occupied);
   for (const run of runs) {
     const { at, side, half, turn, kerbs } = run;
@@ -600,8 +601,8 @@ export function buildSidewalkDetails({ runs, wells, narrow, plates }, crossings,
     }
   }
   for (const [x, z, turn] of drains) shadows.pad(x, STREET, z, 0.91, 0.43, turn, 0.15, 0.75);
-  // The crossing inlets already have contact shade around their stone seats.
-  drains.push(...crossings.drains);
+  // The crossing and boulevard inlets already have contact shade around their stone seats.
+  drains.push(...crossings.drains, ...boulevard.drains);
   const thresholds = [...plates, ...granby.plates];
   for (const [x, z, turn] of thresholds) {
     shadows.patch(x, STREET, z, turn, [[sill(1.34, 0.45, 0.12), 0], [sill(1.38, 0.49, 0.13), 0.38],
@@ -643,6 +644,8 @@ export function buildSidewalkDetails({ runs, wells, narrow, plates }, crossings,
     [drains, inlet(), walkMetal(), 'Gutter grates'],
     [wells, guard(0.73), walkMetal(), 'Tree grates and guards'],
     [narrow, guard(0.39), walkMetal(), 'Compact tree guards'],
+    [boulevard.racks, cycleStand(), walkMetal(), 'Saint Pauls bicycle stands'],
+    [boulevard.baskets, litterBasket(), walkMetal(), 'Saint Pauls litter baskets'],
     [granby.wells, treeGrate(), walkMetal(), 'Granby tree grates'],
     [granby.beds, planterBed(), walkMetal(), 'Granby planter cutouts'],
     [granby.posts, bollard(), walkMetal(), 'Granby bollards'],

@@ -60,7 +60,8 @@ import { buildSignals } from './props/Signals.js';
 import { buildChryslerBenches } from './props/ChryslerBenches.js';
 import { buildGreenBenches } from './props/GreenBenches.js';
 import { brambletonCrossings } from './props/BrambletonCrossings.js';
-import { saintPaulsCrossings } from './props/SaintPaulsCrossings.js';
+import { inletSeat, saintPaulsCrossings } from './props/SaintPaulsCrossings.js';
+import { boulevardWalk } from './props/BoulevardWalk.js';
 import { granbyWalk } from './props/GranbyWalk.js';
 import { AvenueSlabs, buildSidewalkDetails } from './props/BrambletonWalk.js';
 import { buildWatersideRailings } from './props/WatersideRailings.js';
@@ -379,7 +380,10 @@ export class Ground {
     for (const landing of avenues.landings) slabs.landing(landing);
     for (const plate of granby.plates) slabs.threshold(...plate);
     this._lay(slabs, surface.avenuePaving(), 'Downtown sidewalk paving');
-    this.group.add(buildSidewalkDetails(brambleton, crossings, shadows, saintPauls.runs, granby));
+    const boulevard = boulevardWalk(saintPauls, shadows);
+    for (const drain of boulevard.drains) inletSeat(drain, crossingBed, mass, shadows);
+    this.colliders.push(...boulevard.colliders);
+    this.group.add(buildSidewalkDetails(brambleton, crossings, shadows, boulevard, granby));
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
     this._lay(crossingBed, surface.asphalt(), 'Downtown crossing beds');
     this._lay(avenues.bars, surface.paint(), 'crossings');
