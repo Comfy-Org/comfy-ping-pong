@@ -215,6 +215,34 @@ export class AvenueSlabs extends Flat {
     }
   }
 
+  // A pair of concrete flags across each landing, edged with brick.
+  // The last 30 cm are flush granite, cut square to the first stripe.
+  landing({ at, width, length }) {
+    const point = (t, d, u, v, tone, y) => {
+      const [x, z] = at(t, d);
+      return [x, y, z, u, v, tone];
+    };
+    const flag = (start, end, left, right, light, v0 = BORDER, v1 = 1 - BORDER) => {
+      const ring = (inset, tone, y) => [
+        point(start + inset, left - inset, 0, v0, tone, y),
+        point(end - inset, left - inset, 1, v0, tone, y),
+        point(end - inset, right + inset, 1, v1, tone, y),
+        point(start + inset, right + inset, 0, v1, tone, y),
+      ];
+      this.bevel(ring(0, 0.29, -0.006), ring(0.014, light, 0));
+    };
+    const half = width / 2, inner = half - 0.24;
+    const n = Math.max(1, Math.round((length - 0.3) / 1.7));
+    for (let i = 0; i < n; i++) {
+      const a = i * (length - 0.3) / n, b = (i + 1) * (length - 0.3) / n;
+      flag(a, b, half, inner, 1, 0, BORDER);
+      flag(a, b, inner, 0, 0.97);
+      flag(a, b, 0, -inner, 0.94);
+      flag(a, b, -inner, -half, 1, 0, BORDER);
+    }
+    for (const left of [half, 0]) flag(length - 0.3, length, left, left - half, 0.67);
+  }
+
   // Fit the granite to the tactile plates in the paving mesh. The
   // slight depth bias of the building mesh would hide a millimetre
   // bevel at grazing angles. Use the existing trowelled field for stone.
@@ -411,10 +439,21 @@ function tactilePlate() {
 
 // Unit length, with the two long edges eased and a narrow joint between
 // adjacent castings. Nothing projects onto the 2.4 m walking strip.
-function kerb() {
+function kerb(ramp = false) {
   const section = [[-0.106, 0], [0.106, 0], [0.106, 0.054], [0.085, 0.075], [-0.085, 0.075], [-0.106, 0.054]];
   const profile = new THREE.Shape(section.map(([z, y]) => new THREE.Vector2(z, y)));
-  return new THREE.ExtrudeGeometry(profile, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5).rotateY(-Math.PI / 2);
+  const unit = new THREE.ExtrudeGeometry(profile, { depth: 1, steps: ramp ? 2 : 1, bevelEnabled: false })
+    .translate(0, 0, -0.5).rotateY(-Math.PI / 2);
+  if (ramp) {
+    // The left half of the end stone slopes down to the landing.
+    // Rotate the same unit half a turn at the other end of the run.
+    const p = unit.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      if (p.getX(i) < -0.49) p.setY(i, 0);
+    }
+    unit.computeVertexNormals();
+  }
+  return unit;
 }
 
 // Clipped corners shared by the sill and its contact shadow.
@@ -458,7 +497,7 @@ export function buildSidewalkDetails({ runs, wells, narrow, plates }, crossings,
   const group = new THREE.Group();
   group.name = 'Brambleton and Saint Pauls sidewalks';
   group.position.y = STREET;
-  const stones = [], valves = [], covers = [], drains = [];
+  const stones = [], ramps = [], valves = [], covers = [], drains = [];
   // Centre each lid in a single pour beside the border. Carry the
   // spacing through bends and skip the transverse brick courses.
   let next = 5, wide = true;
@@ -492,10 +531,12 @@ export function buildSidewalkDetails({ runs, wells, narrow, plates }, crossings,
         [sill(0.31, 0.31, 0.105), 0.43], [sill(0.356, 0.356, 0.132), 0]], 0.001);
     });
     for (const [a, b] of kerbs) {
-      const n = Math.max(1, Math.round((b - a) / 1.54)), step = (b - a) / n;
+      const n = Math.max(2, Math.round((b - a) / 1.54)), step = (b - a) / n;
       const offset = side * (half + 0.12);
       for (let i = 0; i < n; i++) {
-        stones.push([...at(a + (i + 0.5) * step, offset), turn, step - 0.019]);
+        const end = i === n - 1;
+        const sites = i === 0 || end ? ramps : stones;
+        sites.push([...at(a + (i + 0.5) * step, offset), end ? turn + Math.PI : turn, step - 0.019]);
       }
       const [x, z] = at((a + b) / 2, offset);
       // Keep the contact core at the foot of the kerb. Its short
@@ -548,6 +589,7 @@ export function buildSidewalkDetails({ runs, wells, narrow, plates }, crossings,
   const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
   for (const [sites, geometry, material, name] of [
     [stones, kerb(), avenueKerb(), 'Jointed kerbs'],
+    [ramps, kerb(true), avenueKerb(), 'Brambleton dropped kerbs'],
     [valves, valveCover(), walkMetal(), 'Avenue valve covers'],
     [covers, accessCover(), walkMetal(), 'Saint Pauls access covers'],
     [drains, inlet(), walkMetal(), 'Gutter grates'],

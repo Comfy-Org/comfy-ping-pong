@@ -1,5 +1,5 @@
 import { edgeFrame } from './landmarks/Frontage.js';
-import { curb } from './PlazaApproach.js';
+import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { websterReturn } from './MonticelloMedian.js';
 import { FRONTAGE } from './materials.js';
 
@@ -55,7 +55,8 @@ function andrewsCourt({ brick, walks, grass }, kerbs, asphalt, mass) {
   const edge = [...taper(355, 1), ...taper(398, -1), [-171.55, 408.1]];
   const offset = d => edge.map(([x, z]) => [x + d, z]);
   asphalt.shape([...edge, ...offset(0.78).reverse()]);
-  curb(offset(-0.16), kerbs, mass);
+  kerbs.ribbon(offset(-0.16), 0.68, false);
+  sidewalkCurb(mass, edge.map(([x, z]) => d => [x - d, z]), 0.32, false);
   // The OSM sidewalk threads between the corner glass and the rail.
   // Turn the brick apron around both tree wells at the crossing.
   brick.shape([[-178.24, 362], [-171.73, 362], [-171.51, 408.14], [-180, 408.14]]);
@@ -291,7 +292,7 @@ function curbRuns(granby, runs, side, edge) {
       const start = Math.max(z, from), end = Math.min(v, to);
       if (start >= end) continue;
       const at = t => [x + (u - x) * (t - z) / (v - z), t];
-      edge(at(start), at(end), side, granby.width / 2);
+      edge(at(start), at(end), side, granby.width / 2, start === from, end === to);
     }
   }
 }
@@ -838,14 +839,14 @@ export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass
   charlotteCorners(avenues, kerbs, asphalt, mass);
   // Granite edges run parallel to the mapped lanes. Stop short of the
   // marked crossings, the loading drives and the lane beside the James.
-  function edge(a, b, side, half = 3.75) {
+  function edge(a, b, side, half = 3.75, lowerStart, lowerEnd) {
     const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
     const offset = ([x, z], d) => [x + dz * d / len, z - dx * d / len];
     const strip = (l, r) => [offset(a, r), offset(b, r), offset(b, l), offset(a, l)];
     const d = half * side;
     kerbs.shape(strip(d - 0.41, d + 0.41));
-    mass.block(strip(d + Math.min(0, side * 0.31), d + Math.max(0, side * 0.31)),
-      { top: 0.108, tone: FRONTAGE.cornice, roof: FRONTAGE.lintel, edges: false });
+    const station = p => width => offset(p, d + side * width);
+    sidewalkCurb(mass, [station(a), station(b)], 0.31, lowerStart, lowerEnd);
   }
   eastWilson(roads.find(r => r.id === eastWilsonId), avenues, kerbs, asphalt, mass);
   wilsonStreet(roads.find(r => r.id === wilsonId), avenues, kerbs, asphalt, mass);
@@ -873,12 +874,6 @@ export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass
       kerbs.shape([corner, ...arc(radius - 0.43)]);
       kerbs.ribbon([at(5.41, dir * width / 2), at(9, dir * width / 2)], 0.72, false);
     }
-  }
-  // Concrete through-walk on the east side where the mapped path
-  // resumes south of the drives. The outer strip remains brick.
-  for (const [a, b] of [[117, 130.6], [137.5, 198.6], [205.4, 223.6]]) {
-    const at = z => [-161.13 + (z - 134.1) * 0.008, z];
-    avenues.walks.ribbon([at(a), at(b)], 2.4, false);
   }
   theatreBlock(granby, avenues, kerbs, asphalt, mass);
   // Flush apron under the marquee and across the inset vestibule.

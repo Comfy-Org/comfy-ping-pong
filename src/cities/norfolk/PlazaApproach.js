@@ -36,6 +36,38 @@ export function curb(pts, kerbs, mass) {
   }
 }
 
+// Each station maps a distance from the asphalt to the back of the
+// kerb. Sample the same banks as the road, including on tapered lanes.
+// Lower the end units to the walking surface at the two open ends.
+export function sidewalkCurb(mass, stations, width, lowerStart = true, lowerEnd = true) {
+  for (let i = 1; i < stations.length; i++) {
+    const start = stations[i - 1], end = stations[i];
+    const [x, z] = start(0), [u, v] = end(0), [sx, sz] = start(width);
+    const length = Math.hypot(x - u, z - v);
+    if (length < 0.04) continue;
+    const reverse = (u - x) * (sz - z) < (v - z) * (sx - x);
+    const count = Math.max(1, Math.round(length / 1.55)), pitch = length / count;
+    const point = (t, d) => {
+      const [a, b] = start(d), [c, e] = end(d);
+      return [a + t * (c - a) / length, b + t * (e - b) / length];
+    };
+    for (let j = 0; j < count; j++) {
+      const drop = Math.min(0.96, pitch * 0.41);
+      const left = lowerStart && i === 1 && j === 0 ? drop : 0;
+      const right = lowerEnd && i === stations.length - 1 && j === count - 1 ? drop : 0;
+      const section = (rise, bevel) => {
+        const a = j * pitch + 0.006 + left * rise;
+        const b = (j + 1) * pitch - 0.006 - right * rise;
+        const ring = [point(a, bevel), point(b, bevel), point(b, width - bevel), point(a, width - bevel)];
+        return reverse ? ring.reverse() : ring;
+      };
+      const shoulder = section(0.75, 0);
+      mass.loft(section(0, 0), shoulder, 0, 0.081, FRONTAGE.cornice);
+      mass.loft(shoulder, section(1, 0.026), 0.081, 0.108, FRONTAGE.lintel, { cap: true });
+    }
+  }
+}
+
 function monticello({ brick, white, yellow }, kerbs, road, mass) {
   const west = [[-107.86, 69.42], [-105.2, 78], [-102.6, 90], [-101.55, 99],
     [-101.72, 101.3], [-102.5, 103.3], [-104.1, 105.1], [-106.94, 106.2]];

@@ -222,6 +222,55 @@ function brambletonWalks(avenue, roads, paved, trees) {
   return { runs, corners, wells, narrow };
 }
 
+// Through walks on both sides of Granby and Boush. Order each chain
+// along the walk so neighbouring pours share a mitre. Leave the ends
+// at the crosswalks, before the painted bars and the turning lanes.
+function downtownWalks(paths) {
+  const mapped = new Map(paths.map(p => [p.id, p]));
+  const runs = [];
+  function pave(pts, width = 2.4) {
+    for (const { at, length, u, v } of segments([{ pts }])) {
+      // Trim the last panels on West Brambleton and south Granby
+      // inside the border, allowing for their brick returns.
+      let start = 0, end = length;
+      while (start < end && !insideBorder(at(start, 0))) start += 0.5;
+      while (end > start && !insideBorder(at(end, 0))) end -= 0.5;
+      if (end - start < 1.2) continue;
+      runs.push({ at: (t, d) => at(start + t, d), length: end - start, half: width / 2, turn: Math.atan2(-v, u) });
+    }
+  }
+  for (const [id, a, b] of [
+    // Arts district to the two returns on Brambleton.
+    [1272229002, 3, 0], [1304312511, 3, 5], [400665832, 2, 5],
+    [1272229005, 0, 1], [1272229007, 1, 2], [1272229012, 1, 3], [1304315907, 5, 0],
+    // From Brambleton to Charlotte, the theatre and Freemason.
+    [400685095, 2, 3], [400685100, 0, 1], [1304315912, 3, 2], [1324738441, 0, 1],
+    [400685141, 0, 4], [1312125743, 0, 2], [400685162, 4, 5],
+    [400685163, 0, 1], [400685176, 1, 0],
+    // The parallel lamp and railing walks down to College Place.
+    [625191251, 0, 4], [625191260, 0, 3], [1492978535, 7, 8], [1492978534, 3, 4],
+    // West Brambleton across the hotel frontage and studio return.
+    [400661297, 1, 4], [1493522573, 1, 0], [400685107, 1, 2],
+    // Boush at the studios, York and Bute.
+    [400661301, 3, 5], [400661302, 0, 3], [400661303, 0, 3],
+    [400665810, 1, 0], [400665837, 0, 1], [400685094, 0, 1], [400685093, 0, 2],
+    [400685106, 4, 3], [400685102, 2, 4], [400685103, 1, 0],
+    // Both carriageways, stopping at the Freemason and College crossings.
+    [400685138, 3, 0], [400685154, 1, 0], [400685159, 2, 0], [400685158, 2, 0],
+    [1492978531, 2, 0], [625191252, 5, 10],
+  ]) {
+    const path = mapped.get(id);
+    const pts = path.pts.slice(Math.min(a, b), Math.max(a, b) + 1);
+    pave(a < b ? pts : pts.reverse(), path.width);
+  }
+  // Resume at the far side of each service drive. These short
+  // sections are the hand-laid walks on the two commercial blocks.
+  const granby = z => [-161.13 + (z - 134.1) * 0.008, z];
+  for (const [a, b] of [[117, 130.6], [137.5, 198.6], [205.4, 223.6]]) pave([granby(a), granby(b)]);
+  pave([mapped.get(400685159).pts[0], mapped.get(400685158).pts[2]]);
+  return runs;
+}
+
 // Walk south on both banks of St Paul's. Stop at the Brambleton
 // returns, crossing fans and the Hall loading drive. Side points to
 // the traffic, so access covers always land in the kerb-side margin.
@@ -425,6 +474,15 @@ export function boulevards(plan, plaza) {
     [1215394584, 407973493], [1215394585, 20593380], // Bank Street
     [1215394586, 408624613], // west walk at 437 Granby
   ]);
+  // Use the same split as the paint for the concrete ramp and its
+  // granite sill, even on the diagonal at College Place.
+  const landings = [];
+  const downtownCrossings = new Set([
+    392769143, 1304309776, 1304309778, 1312125744, 1492961072, 1492961075, // York and Bute
+    392769141, 392769221, 1492978517, 1492978519, 1492978520, // Boush
+    1492972455, 1492972456, 1492972457, 392769147, // Bute at Granby
+    625191256, 392769150, 1492978521, 1492978522, 1492978523, // Granby
+  ]);
   const splitCrossings = new Set([
     ...crossingDrives.keys(),
     1304312514, 1304312516, 1304312518, 1304312519, 1304312522, // Olney
@@ -432,10 +490,7 @@ export function boulevards(plan, plaza) {
     1304315911, 1304315915, // Starke and the entrance at 741 Monticello
     392769156, 1454030440, 1454030438, 1454030443, 407973508, 625191248, // Freemason
     1324737886, 1324738440, 1478676484, 1478676485, 1492972451, 1492972452, // Scope Plaza
-    392769143, 1304309776, 1304309778, 1312125744, 1492961072, 1492961075, // York and Bute
-    392769141, 392769221, 1492978517, 1492978519, 1492978520, // Boush
-    1492972455, 1492972456, 1492972457, 392769147, // Bute at Granby
-    625191256, 392769150, 1492978521, 1492978522, 1492978523, // Granby
+    ...downtownCrossings,
   ]);
   for (const { road, at, length, v } of crossings) {
     if (road.id === 1215394591) continue; // fitted to the bank drive on Boush
@@ -465,7 +520,17 @@ export function boulevards(plan, plaza) {
         if (i && (onRoad !== asphalt || i === n)) {
           const run = [at(start, 0), at(i * length / n, 0)];
           if (asphalt) bars.stripes(run, road.width);
-          else walks.ribbon(run, road.width, false);
+          else {
+            walks.ribbon(run, road.width, false);
+            const span = i * length / n - start;
+            if ((start === 0 || i === n) && span > 1.3 && span < length && downtownCrossings.has(road.id)) {
+              // Face the last flag towards the asphalt. Leave
+              // intermediate median refuges in their own paving.
+              const edge = start;
+              const point = edge ? (t, d) => at(edge + span - t, -d) : at;
+              landings.push({ at: point, length: span, width: road.width });
+            }
+          }
           start = i * length / n;
         }
         asphalt = onRoad;
@@ -486,5 +551,6 @@ export function boulevards(plan, plaza) {
   }
   const brambleton = brambletonWalks(avenue, roads, paved, planted);
   for (const { at, guardRadius, boulevard } of planted) if (!guardRadius && !boulevard) grass.disc(...at, 1.2);
-  return { white, yellow, grass, brick, stalls, trees: planted, bars, walks, bays: clear, brambleton, saintPauls: saintPaulsWalks(paved) };
+  return { white, yellow, grass, brick, stalls, trees: planted, bars, walks, bays: clear, brambleton, landings,
+    downtown: downtownWalks(paved), saintPauls: saintPaulsWalks(paved) };
 }

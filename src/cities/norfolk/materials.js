@@ -44,7 +44,7 @@ export function sidewalk() {
   return ground('#ffffff', { map: slabs });
 }
 
-// One bay of the Brambleton walk. Brick soldiers run across the two
+// One bay of the downtown walks. Brick soldiers run across the two
 // edges, with a narrow granite stripe inside each band. UVs follow the
 // walk, so the expansion joints stay square even at the gradual bends.
 let avenueSlab;
@@ -62,9 +62,13 @@ export function avenuePaving() {
         const gap = 14 + Math.round(12 * Math.sin(i * 0.93));
         g.fillRect(i, border + 27 + gap, 1, h - 2 * (border + 27 + gap));
       }
-      g.lineWidth = 2;
-      g.strokeStyle = '#b4aa9a';
-      g.strokeRect(31, border + 27, w - 62, h - 2 * border - 54);
+      // Keep a fine dark cut and a pale arris in the mip levels
+      // where the physical bevel is narrower than a screen pixel.
+      for (const [inset, tone, size] of [[3, '#868786', 6], [9, '#f1ede3', 5], [29, '#b4aa9a', 3]]) {
+        g.lineWidth = size;
+        g.strokeStyle = tone;
+        g.strokeRect(inset, border + inset, w - 2 * inset, h - 2 * (border + inset));
+      }
       for (let i = 0; i < 5200; i++) {
         const x = (i * 137.17) % w, y = (i * i * 0.327 + i * 71) % h;
         g.fillStyle = i % 3 ? '#86878640' : '#f1ede3a0';

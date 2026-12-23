@@ -1,6 +1,6 @@
 import { edgeFrame } from './landmarks/Frontage.js';
 import { building, MEWS, plan } from './plan.js';
-import { curb as roundedCurb } from './PlazaApproach.js';
+import { curb as roundedCurb, sidewalkCurb } from './PlazaApproach.js';
 import { STREET } from './landmarks/Podium.js';
 import { FRONTAGE, leafTints } from './materials.js';
 import { medianIsland, medianSection, carriagewayEdges } from './Median.js';
@@ -347,7 +347,6 @@ export const greensLanes = new Set([408624615, 408624621]);
 
 function greensCourt({ brick, walks }, kerbs, asphalt, mass) {
   brick.shape([[-297, 154], [-289.3, 154], [-289.3, 206], [-298.2, 206]]);
-  walks.ribbon([[-291.6, 154.6], [-291.7, 201.3]], 2.4, false);
   walks.ribbon([[-291.7, 188.45], [-289.51, 188.45]], 2.92, false);
 
   // The passage tapers from 4.9 to 3.8 m. Keep the kerbs flush along
@@ -446,7 +445,6 @@ function schoolCourt(runs, { brick, grass, walks, kerbs, asphalt, mass }) {
 // Follow the outside lane through the turn pockets. Interrupt the raised
 // stone at every crosswalk and driveway, including the Abbey's rear lot.
 function freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass }) {
-  const { cornice, lintel } = FRONTAGE;
   function curb(side, start, end, verge) {
     const n = Math.ceil((end - start) / 1.5);
     const edge = Array.from({ length: n + 1 }, (_, i) => {
@@ -457,8 +455,7 @@ function freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass }) 
     const offset = d => edge.map(([x, z]) => [x + d * side, z]);
     const strip = (a, b) => [...offset(a), ...offset(b).reverse()];
     kerbs.shape(strip(-0.12, 0.54));
-    mass.block(side > 0 ? strip(0.34, 0) : strip(0, 0.34),
-      { top: 0.115, tone: cornice, roof: lintel, edges: false });
+    sidewalkCurb(mass, edge.map(([x, z]) => d => [x + d * side, z]), 0.34);
     if (verge) grass.shape(strip(0.54, verge));
   }
   curb(-1, 162, 212, 3.75);
@@ -527,7 +524,7 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass }) {
       const strip = (a, b) => [...run.map(at => at(a)), ...run.map(at => at(b)).reverse()];
       kerbs.shape(strip(-0.14, 0.57));
       if (sign > 0 && end < 45) grass.shape(strip(0.52, 3.76));
-      mass.block(strip(0, 0.34), { top: 0.11, tone: FRONTAGE.cornice, roof: FRONTAGE.lintel, edges: false });
+      sidewalkCurb(mass, run, 0.34);
     }
   }
   const section = medianSection(...banks);
