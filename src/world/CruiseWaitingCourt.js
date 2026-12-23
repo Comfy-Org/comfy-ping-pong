@@ -64,7 +64,8 @@ export function buildWaitingCourt(batch,ground,frame,local,point,solid,parent,in
   const flare=ramp.at(-1);
   const gutter=[flare,upper[4],upper[5],[-14.88,upper[5][1]],[-14.88,50.28],[-13.04,46.97]];
   batch.floor(edge,ringWorld(gutter),deck+.012);
-  for(const i of [1,3,4,5]){
+  // The pickup turn sweeps its own curb and gutter to the near flare.
+  for(const i of [3,4,5]){
     const a=i===3?ramp.at(-1):upper[i],b=upper[i+1],w=local(...a,...b);
     w.box(underside,0,w.length,deck-.10,topY-.017,-.10,.10);
     w.box(i===3?red:edge,0,w.length,topY-.017,topY+.008,-.086,.086);

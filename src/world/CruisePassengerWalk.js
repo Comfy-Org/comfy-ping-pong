@@ -213,6 +213,14 @@ function pickupTurn(frame,local,point,deck,road,slabs,paint,trim,joint){
   // sections close the wedge gaps at the tighter island radius.
   const gutter=slabs.clone();
   gutter.color.set('#929da9');
+  const finishes=[trim,trim,joint,gutter,joint,joint];
+  function connect(a,b){
+    finishes.forEach((mat,k)=>batch.quad(mat,a[k],b[k],b[k+1],a[k+1]));
+  }
+  function profile(offset,lip,y){
+    return [offset(-.09,lip),offset(.084,lip),offset(.12,lip-.025),
+      offset(.12,y+.007),offset(.49,y+.016),offset(.52,y+.006),offset(.52,y)];
+  }
   function sweep(points,rx,rd,side,top){
     let last;
     for(let i=0;i<=count;i++){
@@ -222,40 +230,56 @@ function pickupTurn(frame,local,point,deck,road,slabs,paint,trim,joint){
       const offset=(r,h)=>at([x+nx*r*scale,d+nd*r*scale],h);
       // Blend the lower garden curb up to the raised passenger walk.
       const lip=side>0 ? THREE.MathUtils.lerp(deck+.018,top,Math.min(1,i/8)) : top;
-      const row=[offset(-.09,lip),offset(.084,lip),offset(.12,lip-.025),
-        offset(.12,y+.007),offset(.49,y+.016),offset(.52,y+.006)];
+      const row=profile(offset,lip,y);
       if(last){
-        const finishes=[trim,trim,joint,gutter,joint];
-        const [a,b]=side>0?[last,row]:[row,last];
-        finishes.forEach((mat,k)=>batch.quad(mat,a[k],b[k],b[k+1],a[k+1]));
+        if(side>0)connect(last,row);
+        else connect(row,last);
       }
       last=row;
     }
+    return last;
   }
   sweep(outer,curb-start,14.70,1,deck+.052);
-  sweep(inner,4.85,4.98,-1,deck+.05);
+  const corner=sweep(inner,4.85,4.98,-1,deck+.052);
+  // Continue the inside pan down the waiting court splay. Taper the
+  // concrete into the curb cut before the marked crossing at d=43.
+  const shoulder=profile((r,h)=>at([-14.6+1.2*(42.08-39)/3.5+r,42.08],h),deck+.052,high);
+  connect(shoulder,corner);
+  // End at the actual flare point. Keep the back of the curb at walk
+  // height while the channel narrows to zero on the roadway side.
+  const foot=at([-13.40,42.55],high);
+  const lip=at([-13.40,42.55],deck+.05);
+  connect([lip,lip,lip,foot,foot,foot,foot],shoulder);
   // Align both lane dividers with the lines on the garden drive and
   // the ends of the stop approach. Width stays constant as lanes widen.
   for(const [entry,exit,stop] of [[28.77,-5.38,42.55],[31.4,-10.645,42.70]]){
-    const mark=(i,offset)=>{
+    const mark=(i,side)=>{
       const t=i/count;
       const ratio=THREE.MathUtils.lerp((entry-25.82)/8.2,(curb-exit)/12.45,t);
       const a=outer[i],b=inner[i],width=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      // The garden stripe is centred on entry. The crossing stripe
+      // starts at its outside edge. Interpolate both edges separately.
+      const offset=THREE.MathUtils.lerp(side ? .048 : -.048,side*.105,t);
       return at(a.map((v,j)=>v+(b[j]-v)*(ratio+offset/width)),level(i)+.012);
     };
     for(let i=0;i<count;i++){
-      batch.quad(paint,mark(i,0),mark(i+1,0),mark(i+1,.105),mark(i,.105));
+      batch.quad(paint,mark(i,0),mark(i+1,0),mark(i+1,1),mark(i,1));
     }
     batch.quad(paint,mark(count,0),at([exit,stop],high+.012),
-      at([exit-.105,stop],high+.012),mark(count,.105));
+      at([exit-.105,stop],high+.012),mark(count,1));
   }
   // Fill only the wedge outside the traffic lane. The covered walk,
   // accessible throat and public walking polygons keep their old grades.
   const path=[...outer,[curb,23.50],[start,23.50]];
-  batch.floor(sidewalk,path.map(p=>point(...p)),deck+.036);
+  // Meet the straight garden paving at its actual level. Stay below
+  // the rolled lip through the bend and under the covered walk.
+  const span=outer[8][0]-start;
+  batch.floor(sidewalk,path.map(p=>point(...p)),(x,z)=>{
+    const u=(x-frame.origin[0])*frame.tx+(z-frame.origin[1])*frame.tz;
+    return deck+.018+.018*THREE.MathUtils.clamp((u-start)/span,0,1);
+  });
   // Return the raised sidewalk to the lower parking court.
   edge([start,34.02],[start,39]).panel(trim,0,4.98,.10,deck+.05);
-  // The waiting court owns the straight return to the ramp.
 
   return outer[count][1];
 }
