@@ -1,3 +1,5 @@
+import { masonry } from './EmbarcaderoYMCA.js';
+
 // 8 Mission Street. The seven OSM building parts establish the terrace outlines.
 // Heller Manus' completed-building photos and the July 2020 WETA Plaza view
 // show eight floors at the round corner. The extra 3.4 m above the mapped
@@ -60,6 +62,173 @@ function arch(w,m,a,b) {
   }
   for(const u of [a+half*.64,b-half*.64])w.panel(m.sash,u-.045,u+.045,.14,spring+.54,.035);
   w.panel(m.sash,a,b,2.24,2.31,.036);
+}
+
+// Don Chee Way, seen from the court steps. The 2017 and 2019 stop
+// photos show two floors of rooms above the small square windows,
+// with a single steel bay turning towards the tracks. The museum
+// entrance faces Steuart. Opening widths and reveals are estimates.
+function courtWing(w,m,top){
+  const L=w.length,tracks=w.tz>.95,street=w.tx>.95;
+  const stone=m.plinth,brick=m.clay;
+  const bay=(a,b,lo,hi,index)=>{
+    const wide=hi-lo>2;
+    const mid=(a+b)/2;
+    w.box(m.frame,a,b,lo,hi,-.23,-.16);
+    w.panel(m.lights[index%3],a+.065,b-.065,lo+.07,hi-.07,-.145);
+    if(wide){
+      for(const u of [mid-(b-a)*.24,mid+(b-a)*.24])
+        w.panel(m.frame,u-.033,u+.033,lo,hi,-.122);
+      w.panel(m.frame,a,b,hi-.53,hi-.47,-.12);
+      if(index%3!==1)w.panel(m.curtain,a+.08,a+.43,lo+.08,hi-.54,-.134);
+    }
+    w.box(m.sash,a-.04,b+.04,lo-.075,lo,-.21,.045);
+  };
+  // A shallow segmental arch cut through the wall above each transom.
+  function shop(a,b){
+    const mid=(a+b)/2,half=(b-a)/2,spring=3.03;
+    const crown=x=>spring+.47*(1-((x-mid)/half)**2);
+    const at=(u,y,d)=>w.point(u,y,d);
+    w.panel(m.lights[0],a,b,0,spring,-.22);
+    for(let i=0;i<12;i++){
+      const u=a+(b-a)*i/12,v=a+(b-a)*(i+1)/12;
+      const y=crown(u),h=crown(v);
+      w.batch.quad(brick,at(u,y,0),at(v,h,0),at(v,4,0),at(u,4,0));
+      w.batch.quad(m.frame,at(u,y,0),at(v,h,0),at(v,h,-.22),at(u,y,-.22));
+      w.batch.triangle(m.lights[1],at(mid,spring,-.22),at(u,y,-.22),at(v,h,-.22));
+    }
+    w.box(m.frame,a,b,2.33,2.44,-.22,-.09);
+    for(const u of [a+.055,mid-half*.48,mid+half*.48,b-.055])
+      w.box(m.frame,u-.05,u+.05,.01,crown(u),-.22,-.11);
+    w.box(m.frame,mid-.035,mid+.035,.01,2.34,-.22,-.11);
+  }
+  const doors=street?[.125,.375,.625,.875]:tracks?[.824]:[];
+  const pier=(a,b)=>{
+    w.box(stone,a,b,-.18,1,-.24,0);
+    w.box(brick,a,b,1,4,-.24,0);
+  };
+  let last=0;
+  for(const t of doors){
+    const mid=t*L,half=tracks?1.49:1.37;
+    pier(last,mid-half);
+    shop(mid-half,mid+half);
+    last=mid+half;
+  }
+  pier(last,L);
+
+  const bays=tracks?[.145,.824]:Array.from({length:5},(_,i)=>(i+.5)/5);
+  for(const [row,lo,hi,sill,head] of [[0,4,7.52,4.78,6.39],
+    [1,7.52,10.84,7.86,10.29],[2,10.84,top,11.21,13.64]]){
+    w.box(brick,0,L,lo,sill,-.23,0);
+    w.box(brick,0,L,head,hi,-.23,0);
+    w.panel(m.joint,0,L,lo-.024,lo+.024,.012);
+    let start=0;
+    for(const [i,t] of bays.entries()){
+      const mid=t*L,half=row?1.04:.72;
+      w.box(brick,start,mid-half,sill,head,-.23,0);
+      bay(mid-half,mid+half,sill,head,i+row);
+      start=mid+half;
+    }
+    w.box(brick,start,L,sill,head,-.23,0);
+  }
+  if(tracks){
+    // The two-storey oriel shades the square opening below it.
+    const a=.48,b=3.90;
+    w.box(m.frame,a,b,7.27,top-.63,.015,.87);
+    for(const y of [7.52,10.78]){
+      for(let j=0;j<4;j++){
+        const x=a+.09+j*(b-a-.18)/4;
+        w.panel(m.lights[(j+1)%3],x,x+(b-a-.18)/4-.064,y+.08,y+2.99,.89);
+      }
+      for(const x of [a-.014,b+.014]){
+        const side=(z,h)=>w.point(x,h,z);
+        w.batch.quad(m.lights[1],side(.07,y+.08),side(.79,y+.08),
+          side(.79,y+2.99),side(.07,y+2.99));
+      }
+      w.box(m.frame,a,b,y+.58,y+.67,.89,.94);
+    }
+    w.box(m.frame,a-.06,b+.06,top-.64,top-.54,0,1.03);
+  }
+  w.box(m.cap,0,L,top-.11,top,-.23,.055);
+  // Open terrace above the railway frontage, below the taller wing.
+  w.panel(m.vent,0,L,top,top+.18,-.19);
+  for(const y of [top+.53,top+.94])w.box(m.frame,0,L,y,y+.046,-.21,-.16);
+  const n=Math.ceil(L/2.5);
+  for(let i=0;i<=n;i++)w.box(m.frame,i*L/n-.025,i*L/n+.025,top,top+.96,-.21,-.16);
+}
+
+// The low louvered screen beside the boarding strip follows the
+// four-metre service footprint in bayview.json. The stepped return
+// is visible behind the shelter. Spacing estimated from the stop view.
+function courtScreen(wall,m){
+  const face=wall([-292.1,-146.5],[-292.5,-134.3]);
+  const L=face.length;
+  face.box(m.plinth,0,L,-.16,.32,-.32,0);
+  face.box(m.plinth,0,L,3.46,4,-.32,0);
+  const n=4;
+  for(let j=0;j<n;j++){
+    const a=j*L/n,b=(j+1)*L/n;
+    face.box(m.plinth,a,a+.33,.32,3.46,-.32,0);
+    face.box(m.plinth,b-.33,b,.32,3.46,-.32,0);
+    face.panel(m.joint,a+.33,b-.33,.32,3.46,-.22);
+    for(let k=0;k<21;k++){
+      const y=.33+k*.149;
+      face.batch.quad(m.cap,face.point(a+.33,y,-.05),face.point(b-.33,y,-.05),
+        face.point(b-.33,y+.108,-.20),face.point(a+.33,y+.108,-.20));
+    }
+  }
+  const ends=[[-292.5,-134.3],[-285.9,-134.1],[-286.2,-125.9],[-277.8,-125.6]];
+  for(let i=1;i<ends.length;i++){
+    const w=wall(ends[i-1],ends[i]);
+    w.box(m.plinth,0,w.length,-.16,4,-.32,0);
+  }
+  const back=[ends.at(-1),[-279.4,-144.6],[-282.6,-146.4],[-292.1,-146.5]];
+  for(let i=1;i<back.length;i++){
+    const w=wall(back[i-1],back[i]);
+    w.panel(m.plinth,0,w.length,-.16,4);
+  }
+  face.batch.floor(m.roof,[...ends,...back.slice(1)],4.002);
+  const fence=wall(ends[0],[-292.5,-123.6]);
+  fence.box(m.sash,0,fence.length,.012,2.8,-.18,-.04);
+  for(let j=0;j<=6;j++){
+    const x=j*fence.length/6;
+    fence.box(m.vent,x-.043,x+.043,.012,2.89,-.21,.014);
+  }
+}
+
+// The courtyard rises behind the museum terrace in pale steps. Keep
+// the existing floor heights and use the brick header as a shadow line.
+function courtReturn(w,m,low,top){
+  const l=w.length,count=Math.max(1,Math.round(l/3.45));
+  if(low<base){
+    w.panel(m.clay,0,l,low,base);
+    w.box(m.plinth,0,l,low,1,-.04,.05);
+  }
+  for(let y=base;y<top-.3;y+=pitch){
+    const hi=Math.min(top,y+pitch);
+    if(hi<=low)continue;
+    const sill=Math.max(y+.36,low),head=hi-.53;
+    const mat=y>=brickTop-.01 || low>=14 ? m.stone : m.clay;
+    if(sill>=head){
+      w.panel(mat,0,l,low,hi);
+      continue;
+    }
+    w.box(mat,0,l,Math.max(y,low),sill,-.23,0);
+    w.box(mat,0,l,head,hi,-.23,0);
+    w.panel(m.joint,0,l,hi-.055,hi,.013);
+    for(let j=0;j<count;j++){
+      const bay=l/count,a=j*bay,b=a+bay,left=a+.17*bay,right=b-.17*bay;
+      w.box(mat,a,left,sill,head,-.23,0);
+      w.box(mat,right,b,sill,head,-.23,0);
+      w.panel(m.lights[(j+Math.round(y/pitch))%3],left,right,sill,head,-.19);
+      w.panel(m.frame,left,right,head-.52,head-.45,-.14);
+      for(const f of [.23,.77]){
+        const u=left+(right-left)*f;
+        w.panel(m.frame,u-.038,u+.038,sill,head,-.14);
+      }
+    }
+  }
+  w.box(m.cap,0,l,top-.055,top+.09,-.19,.08);
 }
 
 function elevation(w,m,low,top) {
@@ -142,10 +311,25 @@ export function buildOneHotel(buildings,project,batch,walls,wall,solid,reflectiv
     overlay.polygonOffset=true;overlay.polygonOffsetFactor=-2;overlay.polygonOffsetUnits=-4;
   }
   m.stone.emissive.set('#827969');
+  m.plinth=masonry(solid,['#dfd7c6','#ddd2ba','#ded6c3','#d4c8ae'],'#b2a891',.62,.23);
+  m.joint=solid('#74564e');
+  m.clay=masonry(solid,['#bc9083','#b48b80','#c49a8b','#ad8478','#bf9384'],
+    '#d2bcaa',.238,.081);
+  m.clay.emissiveIntensity=.61;
+  m.plinth.emissive.set('#837f75');
+  m.lights=['#445765','#607f93','#96b1c0'].map(color=>{
+    const glass=solid(color,.29);
+    glass.emissive.set(color);
+    glass.emissiveIntensity=.31;
+    return glass;
+  });
+  courtScreen(wall,m);
   const towers=parts.map(b=>{
     const ring=b.p.slice(0,-1).map(project);
     const shape=b===corner?roundCorner(ring):{points:ring,arc:[]};
-    return {...shape,top:b.h+(b.h>base?pitch:0)};
+    // The lowest brick step already includes all four storeys.
+    const museum=b.h===14.6 && ring.some(([x])=>x< -290);
+    return {...shape,museum,top:b.h+(b.h>base && !museum?pitch:0)};
   });
   for(const section of towers) {
     const {points,arc,top}=section;
@@ -171,7 +355,15 @@ export function buildOneHotel(buildings,project,batch,walls,wall,solid,reflectiv
         const bottom=adjacent?.top??-.2;
         if(bottom>=top)continue;
         const [x0,,z0]=w.point(a,0,0), [x1,,z1]=w.point(b,0,0);
-        elevation(wall([x0,z0],[x1,z1]),m,bottom,top);
+        const span=wall([x0,z0],[x1,z1]);
+        if(section.museum && bottom<0 && span.length>14)courtWing(span,m,top);
+        // Select the three exposed court returns by midpoint and
+        // outward normal. Keep the Mission and bay elevations intact.
+        else if(span.length>3 && x< -244 && z> -148 &&
+          (span.tz>.95 || (span.tx<-.95 && z> -140) || (span.tx>.95 && z< -130))){
+          courtReturn(span,m,bottom,top);
+        }
+        else elevation(span,m,bottom,top);
       }
     }
     batch.floor(m.roof,points,top);

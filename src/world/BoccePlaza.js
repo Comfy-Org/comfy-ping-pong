@@ -167,9 +167,10 @@ function arcadePaving(batch,curb,brick,concrete,asphalt,white,solid){
   batch.strip(white,[[-413.5,-78.1],[-414.8,-18.4],[-412.66,-15.6]],.12,roadY+.012);
 }
 
-export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,white}){
+export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,white},westTrack,eastTrack){
   const plaza=plazaStone(concrete);
   promenade(ground,brick,plaza);
+  buildCourtStop(batch,ground,concrete,plaza,solid,westTrack,eastTrack);
   const lip=solid('#b0aa9d'),gutter=concrete.clone();
   gutter.color.set('#96948e');
   const aggregate=new THREE.TextureLoader().load(new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href);
@@ -254,6 +255,91 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
   ground.floor(surround,[...far,[-331.2,-84.48],[east,-85.91]],walkY);
   curb(near,-1);curb(far,1);
   batch.strip(white,[[-396.4,-99.72],[-396.4,-89.73]],.32,-.059);
+}
+
+// Don Chee Way, looking inland in the 2017 station photograph. The
+// rounded stones are set into the bed on both sides of each flangeway.
+// One repeating relief map keeps the stones flush with the running rails.
+function trackStones(concrete){
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=512;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#bebaba';
+  ctx.fillRect(0,0,512,512);
+  let seed=669627686;
+  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  for(let row=0;row<16;row++)for(let col=0;col<14;col++){
+    const x=(col+.31+.38*(row%2)+.14*(rand()-.5))*512/14;
+    const y=(row+.38+.25*rand())*32,r=9+rand()*4;
+    const shade=ctx.createLinearGradient(x-r,y-r,x+r,y+r);
+    shade.addColorStop(0,'#494540');
+    shade.addColorStop(.35,rand()>.5?'#797675':'#928f88');
+    shade.addColorStop(.78,'#aba9a2');
+    shade.addColorStop(1,'#e8e0d8');
+    ctx.fillStyle=shade;
+    ctx.beginPath();
+    ctx.ellipse(x,y,r,r*.72,rand()*Math.PI,0,Math.PI*2);
+    ctx.fill();
+  }
+  const mat=concrete.clone(),map=new THREE.CanvasTexture(canvas);
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.anisotropy=8;
+  map.repeat.setScalar(1/2.6);
+  mat.color.set('#e0e1df');
+  mat.map=mat.bumpMap=map;
+  mat.bumpScale=.013;
+  return mat;
+}
+
+// Fit the platform faces to the existing two track curves. Stop before
+// the crossing ramp at Steuart. Widths and curb profiles are estimates.
+function buildCourtStop(batch,ground,concrete,plaza,solid,westTrack,eastTrack){
+  const stone=trackStones(concrete);
+  const lip=solid('#b7ae9f'),shade=solid('#746e64');
+  const trackX=(path,z)=>{
+    const i=path.findIndex(p=>p[1]>=z);
+    const [x0,z0]=path[i-1],[x1,z1]=path[i];
+    return x0+(x1-x0)*(z-z0)/(z1-z0);
+  };
+  const stations=[-153.2,-142.7,-136,-132.1,-121.6,-116.8,-109.6,-106.9,-105.6];
+  const rows=stations.map(z=>{
+    const west=trackX(westTrack,z),east=trackX(eastTrack,z);
+    return {z,west,east,left:west-1.58,right:east+1.62};
+  });
+  const bed=-.066,level=.018;
+  for(let i=1;i<rows.length;i++){
+    const a=rows[i-1],b=rows[i];
+    ground.floor(stone,[[a.left,a.z],[a.right,a.z],[b.right,b.z],[b.left,b.z]],bed);
+    for(const key of ['west','east']){
+      for(const side of [-.7175,.7175]){
+        const x=a[key]+side,u=b[key]+side;
+        ground.floor(lip,[[x-.16,a.z],[x+.16,a.z],[u+.16,b.z],[u-.16,b.z]],bed+.004);
+      }
+    }
+    for(const [edge,sign] of [['left',-1],['right',1]]){
+      const point=(row,d,h)=>[row[edge]+sign*d,h,row.z];
+      const section=[[0,bed],[.024,level-.024],[.06,level],[.29,level],[.31,level-.006]];
+      for(let j=1;j<section.length;j++){
+        const p=section[j-1],q=section[j];
+        ground.quad(j===1?shade:lip,point(a,...p),point(b,...p),point(b,...q),point(a,...q));
+      }
+    }
+  }
+  // The court approach ends in a broad pale fan of concrete. Stay
+  // clear of the terrace stair and the graded ramps at both ends.
+  const finish=plaza.clone();
+  finish.color.set('#e0ded9');
+  const left=rows.map(r=>[r.left-.30,r.z]);
+  const right=rows.map(r=>[r.right+.30,r.z]);
+  ground.floor(finish,[...left,[-331.2,-105.6],[-330.7,-138.72],[-327.6,-149],[-310.8,-153.2]],.016);
+  ground.floor(finish,[...right,[-292.5,-105.6],[-292,-153.2]],.016);
+  // Return the platform ends to the road grade below the last stones.
+  for(const r of [rows[0],rows.at(-1)])for(const [edge,sign] of [['left',-1],['right',1]]){
+    const x=r[edge];
+    batch.quad(shade,[x,-.081,r.z],[x+.31*sign,-.081,r.z],
+      [x+.31*sign,level,r.z],[x,level,r.z]);
+  }
 }
 
 // Pale granular playing surfaces with darker compressed margins. Fit one

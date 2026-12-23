@@ -330,7 +330,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
       batch.strip(rail,center,.066,-.047);
     }
   }
-  ground.floor(concrete,[[-309,-103],[-402,-105],[-405,-138.5],[-397,-147.2],[-358,-148.3],[-310.9,-156.5]],-.035);
+  ground.floor(concrete,[[-310.3,-103],[-402,-105],[-405,-138.5],[-397,-147.2],[-358,-148.3],[-310.9,-156.5]],-.035);
   const terracePaths=[courtWalk,courtWest,steuartWalk,southWalk,courtLoop,westLink,eastLink,courtEast];
   for(const path of walks){
     // These two paths now run on the actual bayside apron and its ramps.
@@ -341,15 +341,23 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   ground.floor(paving,entranceApron,.024);
   for(const path of crossings) {
     if(path===donCheeCrossing) {
-      // Ramp at either curb, with exposed rail heads through the concrete.
-      const height=x=>.012-.067*Math.max(0,Math.min(1,(x+309.9)/1.1,(-295.1-x)/1.1));
-      ground.strip(concrete,path,3.7,height);
+      // The end stations are the sidewalk edges. Share the ramp toe
+      // across the full width rather than capping it with a flat pad.
+      const section=([x,z],i)=>{
+        const y=(i===0 || i===path.length-1) ? .012 : -.055;
+        return [[x,y,z-1.85],[x,y,z+1.85]];
+      };
+      const rows=path.map(section);
+      for(let i=1;i<rows.length;i++){
+        const [a,b]=rows[i-1],[c,d]=rows[i];
+        ground.quad(concrete,a,c,d,b);
+      }
     } else if(path===crossing){
       // The continuous track bed carries the crossing up to the island.
       ground.strip(asphalt,path.slice(9),4,-.062);
     }
   }
-  for(const [x,z] of [missionSidewalk[0],missionSidewalk.at(-1),buildingWalk.at(-1),steuartWalk.at(-1)]) {
+  for(const [x,z] of [missionSidewalk.at(-1),buildingWalk.at(-1)]) {
     ground.floor(walk,[[x-1.5,z-1.38],[x+1.5,z-1.38],[x+1.5,z+1.38],[x-1.5,z+1.38]],.013);
   }
   buildAnnexLandings(ground,wall,concrete);
@@ -363,7 +371,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   buildHarryBridgesPlaza(batch,ground,wall,solid,parent);
   buildBocceTerrace(parent,ground,wall,solid,lawn,courts,courtWalkway);
   const brick=buildBasinPlaza(batch,ground,wall,solid,parent);
-  buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,white});
+  buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,white},tracks[2],tracks[3]);
   centerApron(batch,concrete,brick,solid,white);
   buildPlayingSurfaces(ground,wall,solid,courts);
   const post=solid('#303f48'), streetPost=solid('#344b59',.47), seam=solid('#879398',.52);
