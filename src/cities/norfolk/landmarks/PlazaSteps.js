@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { hedge, planterFinish, FRONTAGE, flagColors, leafTints } from '../materials.js';
+import { hedge, planterFinish, FRONTAGE, flagColors, leafTints, PAVER } from '../materials.js';
 import { tinted, tuft } from '../props/MonticelloPlanters.js';
+import { Flat } from '../geometry.js';
 import { strips } from '../plan.js';
 import { Parts, casting } from './parts.js';
 
@@ -15,6 +16,33 @@ export function stoneLanding(f, flags, back, front, level) {
   }
   const [x, z] = f.at((front + back) / 2);
   flags.add(g, x, level, z, f.turn);
+}
+
+// Three brick fields set flush into a stone frame. Carry the joints
+// under the rails to the bottom, then fan out towards the Bute walk.
+// Cut the paving out of the frame so the two surfaces meet edge to edge.
+export function grandLanding(f, { flags, brick }, back, front, level, flare = 0) {
+  const half = f.width / 2, rail = half / 2;
+  const outline = (l, r, inset, spread) => [
+    f.at(back + inset, l), f.at(back + inset, r),
+    f.at(front - inset, r + spread), f.at(front - inset, l - spread),
+  ];
+  const edge = 2 * PAVER;
+  const fields = [
+    outline(-half + edge, -rail - edge, edge, 0),
+    outline(-rail + edge, rail - edge, edge, 0),
+    outline(rail + edge, half - edge, edge, 0),
+  ];
+  const pavers = new Flat();
+  for (const field of fields) pavers.shape(field);
+  brick.add(pavers.geometry(16 * PAVER), 0, level, 0);
+  const frame = new Flat().shape(outline(-half, half, 0, flare), fields).geometry();
+  const { position, uv } = frame.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const dx = position.getX(i) - f.top[0], dz = position.getZ(i) - f.top[1];
+    uv.setXY(i, (dx * f.v - dz * f.u) / 2.5, (dx * f.u + dz * f.v - back) / 2.5);
+  }
+  flags.add(frame, 0, level, 0);
 }
 
 function barrier(f, colliders, name, a, b, offset, half) {
@@ -143,7 +171,13 @@ function wing(f, side, parts, colliders, shadows, street) {
     const box = (batch, w, d, bottom, top) => batch.box(w, top - bottom, d, x, bottom, z, f.turn);
     box(trim, width - 0.21, len - 0.14, street, street + 0.16);
     box(stone, width - 0.076, len - 0.06, street + 0.16, street + 0.234);
-    box(walls, width - 0.13, len - 0.09, street + 0.234, rim - 0.22);
+    // Batter the ribbed precast sides out towards the coping. Keep
+    // the foot and the entire overhang within the planted strip.
+    walls.add(casting([
+      [street + 0.234, width - 0.52, len - 0.42, 0, 0, 0, 0.43],
+      [rim - 0.32, width - 0.13, len - 0.09, 0, 0, 0, 0.19],
+      [rim - 0.22, width - 0.13, len - 0.09, 0, 0, 0, 0.09],
+    ]), x, 0, z, f.turn);
     box(trim, width - 0.16, len - 0.11, rim - 0.22, rim - 0.16);
     box(stone, width - 0.06, len - 0.052, rim - 0.16, rim - 0.13);
     box(trim, width - 0.09, len - 0.09, rim - 0.13, rim - 0.066);
@@ -157,6 +191,7 @@ function wing(f, side, parts, colliders, shadows, street) {
 }
 
 export function grandStair(f, parts, group, shadows, colliders, street) {
+  grandLanding(f, parts, f.end - 0.024, f.end + 4.8, street + 0.006, 1.14);
   const garden = new Parts(), shrubs = new Parts();
   for (const side of [-1, 1]) {
     divider(f, side * f.width / 4, parts, shadows, colliders);

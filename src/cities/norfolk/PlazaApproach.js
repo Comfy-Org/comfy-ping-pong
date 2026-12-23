@@ -112,7 +112,17 @@ function buteLanding({ brick, walks }, kerbs, road, mass) {
   brick.shape([[-125.85, 79.54], [-126.94, 60.15], [-124.1, 59.1], [-120.32, 77.66]]);
   brick.shape([[-114.6, 75.4], [-107.8, 69.34], [-101.6, 97.1], [-108.5, 98.7]]);
   walks.ribbon([[-158.84, 65.65], [-129, 57.7], [-125.76, 58.52], [-125.49, 63.77], [-124.33, 78.34]], 2.16);
-  walks.shape([[-91, 55.18], [-86.54, 54.36], [-82.39, 72.82], [-85.43, 73.56]]);
+  // Across from the stair, wrap the paved arcade around the parking
+  // court. Turn its curb back along the stalls, leaving the drive and
+  // both through walks flush where they meet the Charlotte platform.
+  const edge = [[-122.64, 77.02], [-122.66, 79.8], [-123.12, 80.98], [-124.31, 81.53],
+    [-135.4, 81.74], [-136.53, 82.18], [-136.96, 83.27], [-136.48, 96.88]];
+  brick.shape([...edge, [-139.54, 98.9], [-140.95, 77.4], [-126.4, 77.07]]);
+  curb(edge, kerbs, mass);
+  walks.ribbon([[-124.33, 78.34], [-124.68, 79.82], [-137.97, 80.1], [-137.39, 98.89]], 1.78, false);
+  // End asphalt at the diagonal row of bays. Leave the mapped lot
+  // and its stall markings exposed between this aisle and the drive.
+  road.shape([...edge, [-127.17, 96.88], [-130.76, 82.15], [-120.04, 81.98], [-120.18, 77.02]]);
 }
 
 // Continue the two pairs of running rails from monticelloMedian.

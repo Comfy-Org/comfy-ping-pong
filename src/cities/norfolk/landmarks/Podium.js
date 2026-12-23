@@ -3,7 +3,7 @@ import { within, strips } from '../plan.js';
 import { Flat } from '../geometry.js';
 import { concrete, coping, granite, ribbed, bronze, landingBrick, landingStone, stairStone, PAVER } from '../materials.js';
 import { cheekStones, parapet } from './PlazaStone.js';
-import { grandStair, stoneLanding, charlotteStair } from './PlazaSteps.js';
+import { grandStair, grandLanding, stoneLanding, charlotteStair } from './PlazaSteps.js';
 import { exhibition } from './ExhibitionCanopy.js';
 import { garageDrop, garagePortal } from './ScopeGarage.js';
 import { northWall } from './NorthPlaza.js';
@@ -23,7 +23,10 @@ function flight(bottom, top, width, { clearance = 0.9, charlotte = false, grand 
   const at = (along, across = 0) => [top[0] + along * u + across * v, top[1] + along * v - across * u];
   const end = length - clearance;
   const breaks = end > 14 ? [4, 7] : end > 6 ? [6] : [];
-  const run = Math.min(charlotte ? 0.34 : breaks.length === 2 ? 0.46 : 0.38, end / RISERS);
+  // Spread the three shallow runs down Monticello, keeping the full
+  // through walk beyond the last riser and the same eleven rises.
+  const tread = grand ? 0.64 : charlotte ? 0.34 : breaks.length === 2 ? 0.46 : 0.38;
+  const run = Math.min(tread, end / RISERS);
   const spare = end - RISERS * run;
   // Divide the extra depth between the head and the intermediate terraces.
   // Each terrace ends with one full stone tread before the next drop.
@@ -55,7 +58,8 @@ function stairs(f, parts, shadows) {
     const back = start ? start - 0.024 : f.charlotte ? -1.45 : -0.25;
     const level = start ? y : 0.006;
     const front = landing ? end - run : back;
-    if (landing && (f.charlotte || f.grand || f.north)) stoneLanding(f, parts.flags, back, front, level);
+    if (landing && f.grand) grandLanding(f, parts, back, front, level);
+    else if (landing && (f.charlotte || f.north)) stoneLanding(f, parts.flags, back, front, level);
     else if (landing) {
       const depth = front - back;
       const border = PAVER;
