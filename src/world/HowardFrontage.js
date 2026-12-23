@@ -1,3 +1,4 @@
+import { buildEmbarcaderoRailing } from './EmbarcaderoRailing.js';
 import {warningPanel} from './CurbWarnings.js';
 import { rinconPodium } from './RinconPodium.js';
 import { buildPierSkyline } from './Pier14Skyline.js';
@@ -987,21 +988,7 @@ export class HowardFrontage {
       if(b[0]<=-181.7 || a[0]>=-177.6)quayRail(a,b);
     }
     quayRail([-138,-206.1],[-138.3,shore(-138.3)+.5]);
-    quayRail([-138.3,shore(-138.3)+.5],[PARK_PROMENADE_END+10,shore(PARK_PROMENADE_END+10)+.5]);
-    // Cast concrete posts, slotted guard panels and continuous coping seen from the piazza.
-    const parapet = solid('#a8a399'), pickets = solid('#7c817a');
-    const edgePath = [[159,shore(159)+.48],[215.9,shore(215.9)+.48],[215.9,-168.65],[295.5,-135.4]];
-    for (let i=1;i<edgePath.length;i++) {
-      const w = new Wall(batch,edgePath[i-1],edgePath[i]);
-      const count = Math.max(1,Math.round(w.length/3.4)), pitch=w.length/count;
-      w.box(parapet,0,w.length,-.18,.19,-.15,.15);
-      w.box(parapet,0,w.length,.88,1.05,-.13,.13);
-      for(let j=0;j<count;j++) {
-        const a=j*pitch;
-        w.box(parapet,a,a+.22,.19,.88,-.14,.14);
-        for(let k=1;k<11;k++)w.box(pickets,a+pitch*k/11,a+pitch*k/11+.068,.19,.88,-.055,.055);
-      }
-    }
+    buildEmbarcaderoRailing(this.parent,batch,waterfrontWall,this.ground,solid,shore);
     const timber = solid('#997354');
     for (const x of [-60, -44, -7, 12, 36, 50]) {
       const z = shore(x) + 5.3;
