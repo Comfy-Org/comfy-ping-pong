@@ -378,30 +378,57 @@ export function domeSkin() {
   if (!shell) {
     shell = canvasMap(3072, 1024, (g, w, h) => {
       const finish = g.createLinearGradient(0, 0, 0, h);
-      finish.addColorStop(0, '#d6c7b4');
-      finish.addColorStop(0.62, '#c0ac98');
-      finish.addColorStop(0.97, '#aa9480');
-      finish.addColorStop(1, '#816e60');
+      finish.addColorStop(0, '#beb4a7');
+      finish.addColorStop(0.04, '#d7cbb9');
+      finish.addColorStop(0.57, '#c5b8a9');
+      finish.addColorStop(0.96, '#b8a996');
+      finish.addColorStop(1, '#8a7e71');
       g.fillStyle = finish;
       g.fillRect(0, 0, w, h);
-      // Broad, staggered coating passes on the slope. Reduce the
-      // number of passes per ring as the circumference contracts.
-      // Overlap the meridian so the lathe has no vertical seam.
-      for (let y = 0; y < h; y += 40) {
-        const count = 11 + Math.round(70 * y / h);
+      // Spray overlaps follow the parallel circles on the shell.
+      // Paint softly tapered lengths, wrapping the brush across the
+      // meridian. A fixed length subtends a wider arc near the vent.
+      for (let y = 0; y < h; y += 13 + 2 * Math.sin(y + 2)) {
+        const radius = Math.sin(0.068 + 0.594 * y / h);
+        const count = Math.round(69 * radius);
         const pitch = w / count;
-        const start = pitch * (0.5 + 0.45 * Math.sin(y));
-        for (let j = -1; j < count; j++) {
-          const sector = (j + count) % count;
-          const k = Math.sin(sector * 91.37 + y * 0.59);
+        const start = pitch * 0.5 * (1 + Math.sin(0.31 * y));
+        for (let j = 0; j < count; j++) {
+          const k = Math.sin(j * 91.37 + y * 0.59);
           const x = start + j * pitch;
-          const level = k * Math.cos(sector * 4.67 - y * 0.28) + 0.32 * Math.sin(y * 0.24);
-          g.fillStyle = level > 0 ? '#ffefd5' : '#785742';
-          g.globalAlpha = Math.abs(level) * 0.108;
-          g.fillRect(x, y + 4 * k, pitch + 1, 44);
+          const level = k * Math.cos(j * 4.67 - y * 0.28);
+          const reach = pitch * (0.72 + 0.23 * k);
+          for (const u of [x, x < w / 2 ? x + w : x - w]) {
+            if (u + reach < 0 || u - reach > w) continue;
+            const pass = g.createLinearGradient(u - reach, 0, u + reach, 0);
+            const tint = level < 0 ? '#695b51' : '#fff2d9';
+            pass.addColorStop(0, tint + '00');
+            pass.addColorStop(0.22, tint);
+            pass.addColorStop(0.78, tint);
+            pass.addColorStop(1, tint + '00');
+            g.fillStyle = pass;
+            g.globalAlpha = Math.abs(level) * 0.105;
+            g.fillRect(u - reach, y + 2.8 * k, 2 * reach, 15);
+          }
         }
       }
       g.globalAlpha = 1;
+      // Wider lifts near the crown reflect the light in short,
+      // staggered sectors. Keep their edges soft across the slope.
+      for (let i = 0; i < 108; i++) {
+        const y = h * (0.09 + 0.61 * ((i * 0.618) % 1));
+        const x = w * ((i * 0.3827 + 0.2 * Math.sin(i * 1.7) + 1) % 1);
+        const half = 27 + 16 * Math.cos(i * 1.9);
+        const pass = g.createLinearGradient(0, y - half, 0, y + half);
+        pass.addColorStop(0, '#ffefd500');
+        pass.addColorStop(0.25, '#ffefd519');
+        pass.addColorStop(0.76, '#ffefd516');
+        pass.addColorStop(1, '#ffefd500');
+        g.fillStyle = pass;
+        const width = 54 / (0.6 + y / h);
+        g.fillRect(x, y - half, width, 2 * half);
+        if (x + width > w) g.fillRect(x - w, y - half, width, 2 * half);
+      }
       // Overlapping swaths on two scales. Repeat the first sample at
       // the last meridian and feather the edges across adjacent passes.
       const swath = (y, depth, frequency, strength) => {
@@ -421,13 +448,13 @@ export function domeSkin() {
         }
         g.globalAlpha = 1;
       };
-      for (let y = 0; y <= h; y += 32) swath(y, 32, 13, 0.032);
-      for (let y = 0; y <= h; y += 8) swath(y, 8, 33, 0.082);
+      for (let y = 0; y <= h; y += 32) swath(y, 32, 13, 0.022);
+      for (let y = 0; y <= h; y += 8) swath(y, 8, 33, 0.051);
       // Follow the circumference with uneven overlaps in the roof
       // coating. Close each pass at its starting height across the
       // longitude seam and let it fade into the next one.
-      for (let y = 9; y < h; y += 10 + 3 * Math.sin(y)) {
-        const strength = (0.03 + 0.09 * y / h) * (0.79 + 0.21 * Math.sin(y * 2.3));
+      for (let y = 9; y < h; y += 8 + 2 * Math.sin(y)) {
+        const strength = (0.043 + 0.095 * y / h) * (0.79 + 0.21 * Math.sin(y * 2.3));
         for (const side of [-1, 1]) {
           g.beginPath();
           for (let j = 0; j <= 192; j++) {
@@ -447,7 +474,7 @@ export function domeSkin() {
     shell.wrapS = THREE.RepeatWrapping;
     shell.anisotropy = 8;
   }
-  return standard({ map: shell, bumpMap: shell, bumpScale: 0.009, roughness: 0.86 });
+  return standard({ map: shell, bumpMap: shell, bumpScale: 0.009, roughness: 0.78 });
 }
 /** Buff fluted fascia on the retaining walls and planter faces. */
 let flutes;
@@ -661,9 +688,9 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         float mirror = mix(0.29, 0.75, sky) + 0.36 * grazing;
         // The bronze plate reads warm at plaza level and picks up the
         // cooler reflected sky above the oblique concrete blades.
-        vec3 bronze = mix(vec3(0.84, 0.71, 0.59), vec3(0.62, 0.84, 0.93), sky);
+        vec3 bronze = mix(vec3(0.84, 0.71, 0.59), vec3(0.39, 0.79, 0.98), sky);
         outgoingLight *= bronze * mirror;
-        diffuseColor.a = mix(0.56, 0.79, gallery) + 0.19 * grazing;
+        diffuseColor.a = mix(0.56, 0.87, gallery) + 0.13 * grazing;
         vec3 underside = vec3(0.009, 0.017, 0.023) * (0.76 - 0.45 * h);
         underside *= 1.0 + 2.5 * smoothstep(-0.24, 0.0, edge);
         outgoingLight = mix(outgoingLight, underside, 0.94 * mask);

@@ -10,7 +10,7 @@ import { buildGallery } from './ArenaGallery.js';
 const BUTTRESSES = 24;
 // Adapt the section in Segal & Adriaenssens (2013), fig. 13, to
 // the mapped gallery radius and the existing plaza datum.
-const RIM_Y = 13.98;
+const RIM_Y = 14.26;
 const FOOT_R = 67;
 const SOFFIT = 12.95;
 
@@ -103,17 +103,19 @@ export function buildScopeArena(footprint, shadows) {
   // Return the thin outer lip into the collector, keeping a dark
   // annulus between the shell and the upturned edge.
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
-  sweep(trim, [[R + 0.15, SOFFIT + 0.04], [R + 1.73, SOFFIT + 0.04],
-    [R + 2.12, SOFFIT + 0.23], [R + 2.82, RIM_Y + 0.04]]);
-  sweep(edges, [[R + 2.83, RIM_Y], [R + 2.98, RIM_Y + 0.07],
-    [R + 2.98, RIM_Y + 0.15], [R + 2.71, RIM_Y + 0.15], [R + 2.66, RIM_Y]]);
-  sweep(trim, [[R + 2.74, RIM_Y + 0.04], [R + 2.57, RIM_Y - 0.17],
-    [R + 2.18, RIM_Y - 0.21], [seatR + 0.68, RIM_Y - 0.18]]);
+  // Back the panel joints with a continuous shadow. Leave the
+  // outer face clear of the metal coping down to the lower drip.
+  sweep(trim, [[R + 0.15, SOFFIT + 0.04], [R + 1.83, SOFFIT + 0.04],
+    [R + 2.12, SOFFIT + 0.28], [R + 2.65, RIM_Y]]);
+  sweep(edges, [[R + 2.81, RIM_Y], [R + 2.97, RIM_Y + 0.035],
+    [R + 2.97, RIM_Y + 0.125], [R + 2.62, RIM_Y + 0.125], [R + 2.58, RIM_Y]]);
+  sweep(trim, [[R + 2.66, RIM_Y + 0.035], [R + 2.39, RIM_Y - 0.29],
+    [R + 2.13, RIM_Y - 0.31], [seatR + 0.64, RIM_Y - 0.27]]);
   const width = 2 * R * Math.sin(step / 2);
 
   const support = buttress(FOOT_R, seatR, SOFFIT, step);
   const gallery = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES, support.bearing);
-  const panel = rimPanel(R, SOFFIT, step / 2);
+  const panel = rimPanel(R, SOFFIT, RIM_Y, step / 2);
   const lamp = new THREE.CylinderGeometry(0.21, 0.16, 0.27, 10).rotateX(-0.94);
   for (let i = 0; i < BUTTRESSES; i++) {
     const a = i * step;

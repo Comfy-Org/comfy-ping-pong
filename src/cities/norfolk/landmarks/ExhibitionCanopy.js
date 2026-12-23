@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { FRONTAGE } from '../materials.js';
 import { building, PLAZA } from '../plan.js';
 import { edgeFrame } from './Frontage.js';
@@ -68,7 +69,9 @@ function shell(mass, at, u, top) {
   for (let j = 0; j < 8; j++) rim.push(at(u + 0.25, j / 8));
   for (let j = 0; j < 8; j++) rim.push(at(u + 0.25 - j / 16, 1));
   for (let j = 0; j < 8; j++) rim.push(at(u - 0.25, 1 - j / 8));
-  const level = (r) => top - 0.27 - 1.39 * (1 - r) ** 2;
+  // A shallow inverted shell carries the outer corners. Flatten the
+  // lip over the last bay so the ribs disappear behind the fascia.
+  const level = r => top - 0.31 - 1.57 * (1 - r) * (1 - r * 0.46);
   const point = (i, r) => {
     const [x, z] = rim[i % rim.length];
     return [hub[0] + r * (x - hub[0]), hub[1] + r * (z - hub[1])];
@@ -86,16 +89,16 @@ function shell(mass, at, u, top) {
     }
     mass.loft(loop, loop, y + rise, h, precast, { soffit: !rise });
   };
-  const courses = [0.15, 0.28, 0.45, 0.63, 0.81, 1];
+  const courses = [0.14, 0.26, 0.41, 0.59, 0.79, 1];
   for (let j = 1; j < courses.length; j++) {
     const r = courses[j - 1], s = courses[j];
     const lower = rim.map((_, i) => point(i, r)), upper = rim.map((_, i) => point(i, s));
     mass.loft(lower, upper, level(r), level(s), cornice, { soffit: j === 1 });
     for (let i = 0; i < rim.length; i++) {
       const a = point(i, r), b = point(i, s);
-      web(b, point(i + 1, s), 0.103, level(s) - 0.14, level(s) + 0.03);
+      web(b, point(i + 1, s), 0.12, level(s) - 0.18, level(s) + 0.03);
       if (j < 3 && i % 2) continue;
-      web(a, b, 0.115, level(r) - 0.18, level(s) + 0.02, level(s) - level(r));
+      web(a, b, 0.19 - 0.09 * r, level(r) - 0.22, level(s) + 0.02, level(s) - level(r));
       if (j === 4 && i % 2 === 0) {
         const light = [point(i, 0.69), point(i, 0.74), point(i + 1, 0.74), point(i + 1, 0.69)];
         mass.loft(light, light, level(0.69) - 0.045, level(0.74), bronze, { soffit: true });
@@ -104,9 +107,34 @@ function shell(mass, at, u, top) {
   }
 }
 
+// Four pitches meet at the drain over each capital. Lay the membrane
+// in strips parallel to each eave, with a dark return at the sump.
+function canopyRoof(decks, rim, sump, top) {
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    const points = [rim[i], rim[j], sump[i], sump[j]];
+    const sheet = new THREE.PlaneGeometry();
+    const { position, uv } = sheet.attributes;
+    const tint = [];
+    const [x, z] = rim[i], dx = rim[j][0] - x, dz = rim[j][1] - z;
+    const length = Math.hypot(dx, dz);
+    points.forEach(([a, b], k) => {
+      const y = k < 2 ? top - 0.052 : top - 0.29;
+      position.setXYZ(k, a, y, b);
+      uv.setXY(k, ((a - x) * dx + (b - z) * dz) / (32 * length),
+        ((b - z) * dx - (a - x) * dz) / (32 * length));
+      const value = k < 2 ? 1.24 : 0.61;
+      tint.push(value, value, value);
+    });
+    sheet.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
+    sheet.computeVertexNormals();
+    decks.add(sheet);
+  }
+}
+
 // Keep both piers on the plaza side of the mapped sidewalk. Their
 // clipped footings fit inside the original collision boxes.
-export function exhibitionCanopy(mass, { ring, top }, shadows, glass, street) {
+export function exhibitionCanopy(mass, { ring, top }, shadows, glass, street, decks) {
   lowerHall(mass, glass);
   const [a, b, c, d] = ring;
   const mix = (p, q, t) => p.map((n, i) => n + t * (q[i] - n));
@@ -114,9 +142,14 @@ export function exhibitionCanopy(mass, { ring, top }, shadows, glass, street) {
   const piers = [];
   // The shallow roof falls into two sumps directly over the piers.
   // Leave the soffit open so the square coffers read from the walk.
-  mass.block(ring, { base: top - 0.27, top: top - 0.19, tone: cornice, roof: roofs[1], edges: false });
+  mass.block(ring, { base: top - 0.38, top: top - 0.31, tone: cornice, roof: roofs[1], edges: false });
   around(mass, ring, ({ length, band }) => {
-    band(-0.04, length + 0.04, top - 0.36, top - 0.1, 0.045, precast, -0.18);
+    band(0, length, top - 0.51, top - 0.1, -0.08, bronze, -0.31);
+    const bays = Math.round(length / 2.67);
+    for (let k = 0; k < bays; k++) {
+      const l = length * k / bays, r = length * (k + 1) / bays;
+      band(l + 0.016, r - 0.016, top - 0.44, top - 0.1, 0.045, precast, -0.17);
+    }
     band(0, length, top - 0.1, top, 0.064, bronze, -0.16);
     band(-0.08, length + 0.08, top, top + 0.11, 0.088, lintel, -0.21);
   });
@@ -127,7 +160,7 @@ export function exhibitionCanopy(mass, { ring, top }, shadows, glass, street) {
       at(u - 0.25 * r, 0.4 - 0.4 * r), at(u + 0.25 * r, 0.4 - 0.4 * r),
       at(u + 0.25 * r, 0.4 + 0.6 * r), at(u - 0.25 * r, 0.4 + 0.6 * r),
     ];
-    mass.loft(roof(0.043).reverse(), roof(1).reverse(), top - 0.18, top - 0.036, roofs[0]);
+    canopyRoof(decks, roof(1), roof(0.052), top);
 
     // Truncated diamond shafts flare into the shell. The two clipped
     // tips of each base remain inside the original square footing.
@@ -136,8 +169,8 @@ export function exhibitionCanopy(mass, { ring, top }, shadows, glass, street) {
       [cut, 1], [-cut, 1], [-1, cut], [-1, -cut],
     ].map(([l, d]) => at(u + l * r, 0.4 + d * 2 * r));
     mass.block(shaft(0.043, 0.26), { top: 0.26, tone: bronze, edges: false });
-    mass.loft(shaft(0.042, 0.25), shaft(0.028, 0.11), 0.26, 2.94, precast);
-    mass.loft(shaft(0.028, 0.11), shaft(0.057, 0.39), 2.94, top - 1.15, lintel, { cap: true });
+    mass.loft(shaft(0.042, 0.25), shaft(0.022, 0.14), 0.26, 2.83, precast);
+    mass.loft(shaft(0.022, 0.14), shaft(0.063, 0.35), 2.83, top - 1.38, lintel, { cap: true });
     shadows.pad(x, street, z, 1.79, 1.79, Math.atan2(a[1] - b[1], b[0] - a[0]), 0.9);
     const half = 1.16;
     piers.push({ minX: x - half, maxX: x + half, minZ: z - half, maxZ: z + half, name: 'wall' });

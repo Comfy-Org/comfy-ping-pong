@@ -404,7 +404,7 @@ export class Ground {
         continue;
       }
       if (b.id === canopyId) {
-        this.colliders.push(...exhibitionCanopy(mass, b, shadows, towerPanes, STREET));
+        this.colliders.push(...exhibitionCanopy(mass, b, shadows, towerPanes, STREET, roofDecks));
         continue;
       }
       if (isKindred(b.id)) {

@@ -30,27 +30,44 @@ function sidewalkKerb(points, kerbs, mass, shadows, half = 0.16, gutter = 0.68) 
 // The straight retaining wall and the curved road leave a variable
 // strip. Follow the actual outside lane to keep a continuous gutter
 // and stop the raised edge before the Bute crossing and corner ramps.
-function exhibitionWalk(bank, { brick, walks, grass }, kerbs, mass, shadows) {
+function exhibitionWalk(bank, { brick, walks, grass, saintPauls }, kerbs, mass, shadows) {
   const { point, stairs, start, end, run } = exhibition;
-  const rim = bank.map(at => at(0.15)).filter(([, z]) => z > -117 && z < -21);
+  const curb = bank.filter(at => {
+    const [, z] = at(0.15);
+    return z > -117 && z < -21;
+  });
+  const rim = curb.map(at => at(0.15));
   sidewalkKerb(rim, kerbs, mass, shadows);
+  saintPauls.margins.push({ bank: curb, start: 0.31, end: 1.28 });
   brick.shape([point(0, 0), point(1, 14.9), ...rim, point(115, 10.6), point(117, 0)]);
-  // Leave open forecourts at both ends of the canopy. Beyond the
-  // stairs the lawn follows the retaining wall behind the mapped walk.
+  // Roll the two lawn corners away from the stairs. Stay inside the
+  // verge between the retaining wall and the through sidewalk.
+  const curve = (a, b, c) => Array.from({ length: 9 }, (_, i) => {
+    const t = i / 8, u = 1 - t;
+    return point(...a.map((v, j) => v * u * u + 2 * b[j] * t * u + c[j] * t * t));
+  });
   for (const [l, r, a, b] of [[6, 41.1, 7.66, 5.94], [78.25, 111.1, 5.14, 5.61]]) {
-    grass.shape([point(l, 0.74), point(r, 0.74), point(r, b - 1.07),
-      point(r - 1.07, b), point(l + 1.07, a), point(l, a - 1.07)]);
+    const lawn = [point(l, 0.74), point(r, 0.74),
+      ...curve([r, b - 2.9], [r, b], [r - 3.4, b]),
+      ...curve([l + 3.4, a], [l, a], [l, a - 2.9])];
+    grass.shape(lawn);
+    kerbs.ribbon([...lawn, lawn[0]], 0.24, false);
   }
   for (const { t, width } of stairs) {
     const half = width / 2;
     walks.shape([point(t - half, run - 0.04), point(t + half, run - 0.04),
-      point(t + half + 0.86, 5.54), point(t + half + 0.86, 7.8),
-      point(t - half - 0.86, 7.8), point(t - half - 0.86, 5.54)]);
+      ...curve([t + half, run], [t + half, 6.33], [t + half + 2.18, 6.98]),
+      point(t + half + 2.18, 7.8), point(t - half - 2.18, 7.8),
+      ...curve([t - half - 2.18, 6.98], [t - half, 6.33], [t - half, run])]);
   }
+  // Carry the paired door bays into a broad, flush fan between the
+  // capitals. The cut corners leave the brick visible under each pier.
   const mid = (start + end) / 2;
-  walks.shape([point(mid - 4.86, 0), point(mid + 4.86, 0), point(mid + 3.55, 2.1),
-    point(mid + 3.55, 5.28), point(mid + 4.64, 7.1), point(mid - 4.64, 7.1),
-    point(mid - 3.55, 5.28), point(mid - 3.55, 2.1)]);
+  walks.shape([point(mid - 5.35, 0), point(mid + 5.35, 0),
+    ...curve([mid + 5.35, 0.37], [mid + 3.79, 1.36], [mid + 3.79, 3.05]),
+    ...curve([mid + 3.79, 4.6], [mid + 3.79, 6.14], [mid + 5.6, 7.15]),
+    ...curve([mid - 5.6, 7.15], [mid - 3.79, 6.14], [mid - 3.79, 4.6]),
+    ...curve([mid - 3.79, 3.05], [mid - 3.79, 1.36], [mid - 5.35, 0.37])]);
 }
 
 // The apartment walk bends around both ends of the block. The

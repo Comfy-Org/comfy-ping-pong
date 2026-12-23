@@ -102,6 +102,12 @@ export function boulevardSection(road, z) {
       return [half - 0.87 * ease(z, -267, -238), half + 3.35 * ease(z, -255, -226)];
     case 1355600007:
       return [4.55 - 0.53 * ease(z, -199, -173), half];
+    // Bring the outer gutter around Scope's exhibition forecourt.
+    // Ease back to the surveyed width at both boulevard crossings.
+    case 47973225: {
+      const inset = 0.38 * ease(z, -117, -85) * (1 - ease(z, -48, -21));
+      return [half - inset, half];
+    }
     case 47973224: {
       const h = half + 1.675 * ease(z, -221, -249);
       return [h, h];

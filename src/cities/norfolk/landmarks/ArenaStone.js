@@ -19,8 +19,8 @@ function blade(side, radius, bearing, slope) {
     const z = mix(outer, inner * Math.cos(step / 4), t) - radius;
     const y = mix(bottom, top, t);
     const cut = mix(0.045, 0.085, t);
-    const back = mix(0.59, 0.69, t);
-    const front = mix(0.59, 0.72, t);
+    const back = mix(0.59, 0.58, t);
+    const front = mix(0.59, 0.66, t);
     const point = (u, v) => [x + u * cos + v * sin, y + slope * v * (1 - t), z + v * cos - u * sin];
     // Keep the inner arrises slim against the glass. The widest part
     // of the section is at the ridge, not at the two visible edges.
@@ -30,11 +30,12 @@ function blade(side, radius, bearing, slope) {
       point(side * ridge * w, front + 0.32 * depth), point(cut - w, lip),
       point(-w, lip - cut), point(-w, cut - back)];
   };
-  // The crease turns across the face. Ease it into a broad flat
-  // bearing at the eave and a nearly square pin at the foot.
-  const stations = [[0, -0.58, 0, 0.76], [0.12, -0.55, 0.16, 0.96],
-    [0.38, -0.27, 0.32, 1], [0.66, 0.16, 0.41, 0.98], [0.86, 0.47, 0.3, 0.91],
-    [0.965, 0.59, 0.1, 0.79], [1, 0.62, 0, 0.57]];
+  // The long arris runs nearly corner to corner. Flattening the
+  // two ends gives the blade a planar seat against the ring beam.
+  const stations = [[0, -0.8, 0, 0.65], [0.08, -0.76, 0.12, 0.94],
+    [0.28, -0.52, 0.33, 1], [0.52, -0.07, 0.45, 1],
+    [0.74, 0.43, 0.41, 0.97], [0.91, 0.72, 0.22, 0.89],
+    [0.985, 0.81, 0.05, 0.74], [1, 0.81, 0, 0.47]];
   const loops = stations.map(args => section(...args));
   // Share normals along each ruled face, keeping a sharp crease where
   // adjacent faces meet. The foot matches the bevel on the pin.
@@ -46,7 +47,7 @@ function blade(side, radius, bearing, slope) {
       const [t, , , value] = stations[row];
       const span = Math.hypot(...a.map((v, j) => v - b[j])) / 8;
       uv.push(-span, length * t / 8, span, length * t / 8);
-      const light = value * (i === 0 ? 0.53 : i === 2 || i === 7 ? 0.78 : 1);
+      const light = value * (i === 0 ? 0.53 : i === 2 || i === 7 ? 0.72 : 1);
       colors.push(light, light, light, light, light, light);
       if (row) triangles.push(k - 2, k, k + 1, k - 2, k + 1, k - 1);
     }
@@ -84,7 +85,7 @@ export function buttress(radius, seat, soffit, step) {
   // The gallery also uses these end sections for the reflections of
   // the nearest fork. Measure the blade centres in the pad's frame.
   const bearing = { bottom: neck[0], top: soffit + 0.06, inner: seat, outer: radius + neck[4],
-    root: neck[1] / 4, tip: seat * Math.sin(step / 4), halfWidth: 1.83, waist: 0.61, step };
+    root: neck[1] / 4, tip: seat * Math.sin(step / 4), halfWidth: 1.39, waist: 0.12, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
   }
@@ -93,10 +94,14 @@ export function buttress(radius, seat, soffit, step) {
 
 // A complete curved unit with a projecting drip, a battered face and
 // returns into the joint. Bend a straight extrusion around the drum.
-export function rimPanel(radius, soffit, span) {
-  const outline = [[0.28, 0], [1.77, 0], [1.88, 0.08], [2.1, 0.21],
-    [2.23, 0.21], [2.31, 0.29], [2.34, 0.4], [2.91, 1.04], [2.91, 1.14],
-    [2.69, 1.14], [2.41, 0.81], [1.62, 0.57], [0.28, 0.57]];
+export function rimPanel(radius, soffit, rim, span) {
+  const h = rim - soffit;
+  // A recessed joint separates the landing for the fork from the
+  // tall outward-canted fascia. Close the section behind the gutter.
+  const outline = [[0.24, 0], [1.79, 0], [1.93, 0.08], [2.12, 0.29],
+    [2.12, 0.35], [2.02, 0.39], [2.03, 0.46], [2.38, 0.46],
+    [2.45, 0.51], [2.91, h], [2.91, h + 0.06], [2.68, h + 0.06],
+    [2.33, h - 0.38], [1.64, 0.68], [0.24, 0.68]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (radius + 2.1) * span - 0.051;
   const g = new THREE.ExtrudeGeometry(face, { depth: length, steps: 6, bevelEnabled: false });
@@ -109,7 +114,8 @@ export function rimPanel(radius, soffit, span) {
     position.setXYZ(i, r * Math.sin(a), soffit + y, r * Math.cos(a));
     // Unroll the underside as well as the sloping face.
     uv.setXY(i, u / 4, (y + r - radius) / 8);
-    const value = (Math.abs(u) > length / 2 - 0.01 ? 0.94 : 1) * (y < 0.3 ? 0.55 : y < 0.45 ? 0.76 : 0.98);
+    const value = (Math.abs(u) > length / 2 - 0.01 ? 0.91 : 1) *
+      (y < 0.35 ? 0.63 : y < 0.5 ? 0.34 : y < h ? 0.74 : 0.98);
     tone.push(value, value, value);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3));
