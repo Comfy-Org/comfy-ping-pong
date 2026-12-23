@@ -340,12 +340,13 @@ function supportingFrame(batch,wall,solid,grain){
   wood.map=grain;
   wood.userData.wallTiling=true;
   wood.userData.wallBasis=[(frame.tx-frame.tz)*.38,(frame.tz+frame.tx)*.38];
-  wood.emissive.set('#272218');
+  wood.emissive.set('#4c3726');
   const cast=new THREE.TextureLoader().load(new URL('./textures/ferry-promenade-concrete.webp',import.meta.url).href);
   cast.wrapS=cast.wrapT=THREE.RepeatWrapping;cast.colorSpace=THREE.SRGBColorSpace;
   concrete.map=cast;
   concrete.userData.wallTiling=true;
-  concrete.emissive.set('#363833');
+  concrete.emissive.set('#858277');
+  concrete.emissiveMap=cast;
   // Tidal staining fades up the piles. Break up the wet line with the
   // aggregate texture; the sheltered beam ends above it stay pale.
   concrete.onBeforeCompile=shader=>{
@@ -354,7 +355,10 @@ function supportingFrame(batch,wall,solid,grain){
     shader.fragmentShader='varying float pileHeight;\n'+shader.fragmentShader.replace(
       '#include <map_fragment>',`#include <map_fragment>
         float weather=smoothstep(-2.15,-1.25,pileHeight+.65*(diffuseColor.r-.4));
-        diffuseColor.rgb*=mix(vec3(.33,.37,.30),vec3(1.),weather);`);
+        float shadow=1.-.28*smoothstep(-.95,-.5,pileHeight);
+        vec3 tint=mix(vec3(.27,.33,.29),vec3(1.),weather)*shadow;
+        diffuseColor.rgb*=tint;
+        totalEmissiveRadiance*=tint;`);
   };
   const girders=[-252.85,-250.22,-247.55];
   for(const u of girders){
@@ -382,12 +386,16 @@ function supportingFrame(batch,wall,solid,grain){
         batch.quad(mat,w.point(x,lo,d),w.point(xx,lo,dd),w.point(xx,hi,dd),w.point(x,hi,d));
       }
     }
-    layer(concrete,.09,-1.02,-.46);
-    layer(wood,0,-.46,-.079);
+    // From the outer fishing platform the broad timber ends project
+    // over a pale cap and a shorter, narrower bearing. Keep all three
+    // courses inside the original surveyed beam ends.
+    layer(concrete,.20,-1.13,-.97);
+    layer(concrete,.075,-.97,-.54);
+    layer(wood,0,-.54,-.079);
     const count=Math.max(2,Math.ceil((b-a-2)/5)+1);
     for(let i=0;i<count;i++){
-      const [x,,z]=w.point(a+.91+i*(b-a-1.82)/(count-1),0,0);
-      turned(batch,concrete,x,z,[[-3.1,.32],[-1.02,.32]],16);
+      const [x,,z]=w.point(a+1.01+i*(b-a-2.02)/(count-1),0,0);
+      turned(batch,concrete,x,z,[[-3.1,.42],[-1.13,.42]],16);
     }
   }
   return wood;

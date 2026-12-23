@@ -374,24 +374,33 @@ function sidewalk(batch,ground,wall,solid,concrete,warning){
       const profile=[[-.10,level],[.05,level+.008],[.086,level-.016],
         [.11,-.076],[.15,-.076],[.56,-.064],[.59,-.09]];
       const finishes=[lip,lip,lip,joint,gutter,joint];
-      const section=(x,[d,y])=>{
+      // At Pier 7 carry the pan through to the Pier 5 section over the
+      // final six metres. All driveway flares elsewhere stay flush.
+      const join=b===-235;
+      const pierFive=[[-.17,.057],[.035,.057],[.064,.047],[.078,-.059],
+        [.18,-.069],[.32,-.069],[.37,-.074]];
+      const taper=Math.min(.7,w.length/3);
+      const section=(x,j)=>{
+        const [d,y]=profile[j];
+        if(join){
+          const t=THREE.MathUtils.smoothstep(x,w.length-6,w.length);
+          const [offset,h]=pierFive[j];
+          return w.point(x,THREE.MathUtils.lerp(y,h,t),sign*THREE.MathUtils.lerp(d,offset,t));
+        }
         const fade=Math.min(1,x/taper,(w.length-x)/taper);
         return w.point(x,d>.11 && d<.59?-.076+(y+.076)*fade:y,sign*d);
       };
-      // The north pad ends only 5 cm beyond the flare.
-      const taper=Math.min(.7,w.length/3);
-      const stations=[0,taper,w.length-taper,w.length];
+      const stations=join?[0,w.length-6,w.length-3,w.length]:[0,taper,w.length-taper,w.length];
       for(let i=1;i<stations.length;i++){
         const a=stations[i-1],b=stations[i];
         for(let j=0;j<finishes.length;j++){
-          const from=profile[j],to=profile[j+1];
-          batch.quad(finishes[j],section(a,from),section(b,from),section(b,to),section(a,to));
+          batch.quad(finishes[j],section(a,j),section(b,j),section(b,j+1),section(a,j+1));
         }
       }
       for(const x of [0,w.length]){
         const base=w.point(x,-.09,0);
         for(let j=1;j<profile.length;j++){
-          batch.triangle(lip,base,section(x,profile[j-1]),section(x,profile[j]));
+          batch.triangle(lip,base,section(x,j-1),section(x,j));
         }
       }
     }
@@ -871,14 +880,26 @@ function crossing(batch,ground,wall,solid,concrete,roads){
   const grade=(x,z)=>-.09+.016*(pierCoordinates(x,z)[0]+261)/26;
   ground.floor(roads,rect(-261,-235,-42.7,-5.55).map(xy),grade);
   const border=solid('#98958a');
+  // Carry the inland gutter from the Broadway walk to the start of
+  // the Pier 5 curb. Match the graded asphalt along its whole length.
+  const edge=(u,d,h)=>{const [x,z]=xy([u,-42.7+d]);return [x,h,z];};
+  const pan=(u,width)=>{
+    const y=grade(...xy([u,-42.7]));
+    return [edge(u,.09,-.034),edge(u,.13,y+.012),edge(u,width-.04,y+.01),edge(u,width,y)];
+  };
+  const left=pan(-261,.56),right=pan(-235,.37);
+  for(let i=1;i<left.length;i++)
+    batch.quad(i===2?concrete:border,left[i-1],right[i-1],right[i],left[i]);
   const rear=wall(xy([-261,-56]),xy([-235,-56]));
   rear.panel(border,0,rear.length,-2.3,approachGrade(-261,-56));
   for(const v of [-36.6,-33.15,-14.2]){
     const slope=v===-14.2?-.031:.016;
     for(let u=-259;u<-238;u+=8){
-      const lane=wall(xy([u,v+slope*(u+261)]),xy([u+2.8,v+slope*(u+263.8)]));
-      const y=grade(...lane.origin);
-      lane.box(white,0,lane.length,y+.004,y+.012,-.055,.055);
+      const end=xy([u+2.8,v+slope*(u+263.8)]);
+      const lane=wall(xy([u,v+slope*(u+261)]),end);
+      const y=grade(...lane.origin),h=grade(...end);
+      batch.quad(white,lane.point(0,y+.012,-.055),lane.point(lane.length,h+.012,-.055),
+        lane.point(lane.length,h+.012,.055),lane.point(0,y+.012,.055));
     }
   }
   sidewalk(batch,ground,wall,solid,concrete,warning);

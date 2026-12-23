@@ -59,33 +59,58 @@ function shell(batch, ring, upper, lo, hi, facade, roof) {
   if (roof) batch.floor(roof, upper, hi);
 }
 
-// The landward Pier Fishing in California photograph shows a full-width
-// concrete band between floors and uninterrupted white wing faces. Fit the
-// rows to the existing shoulder level, keeping the mapped height and axes.
-function pyramid(batch, ring, base, height, m, inset) {
+// Fit whole window modules to each face rather than projecting the
+// world grid through the tapered walls. Share the tile with the two
+// pale, stepped silhouettes just to the right in the Pier 7 photograph.
+function pierSevenWindows(batch) {
+  const material=windowFinish('#f1eee6',['#49515d','#606673','#424b59','#657180'],1,1,4,10);
+  material.emissive.set('#a8adb5');
+  const uv=[];
+  batch.surfaceUVs.set(material,uv);
+  return (lower,upper,y,top,stories,bayWidth)=>{
+    for(let i=0;i<lower.length;i++){
+      const j=(i+1)%lower.length;
+      const [x,z]=lower[i],[u,v]=lower[j],[a,b]=upper[j],[c,d]=upper[i];
+      const bays=Math.max(1,Math.round(Math.hypot(u-x,v-z)/bayWidth));
+      batch.quad(material,[x,y,z],[u,y,v],[a,top,b],[c,top,d]);
+      uv.push(0,0,bays,0,bays,stories,0,0,bays,stories,0,stories);
+    }
+  };
+}
+
+// Pier 7 views by Jason Vines and QT Luong. The white bands continue
+// around the corners, with a recessed dark collar under the ribbed cap.
+// Retain the mapped axes and tip height. Floor pitch and offsets estimated.
+function pyramid(batch, ring, base, height, m, inset, windows) {
   const width = Math.hypot(ring[1][0] - ring[0][0], ring[1][1] - ring[0][1]);
   const square = metres => inset(ring, metres / width);
-  const lower = square(44.2), crown = square(12.6), top = base + height, shoulder = top - 64.6;
+  const lower = square(44.2), top = base + height, shoulder = top - 64.6;
   const quartz=m.sunlit, seam=finish('#66707c');
   shell(batch, square(34), lower, base, base+19, quartz);
   const pitch=(shoulder-base-19)/44;
-  const windows=windowFinish('#fff6e7',['#4d5869','#475669','#6c7784'],1.66,pitch,4,14);
-  windows.map.offset.y=-(base+19)/(pitch*8);
-  windows.emissive.set('#b4aaa2');
-  shell(batch, lower, crown, base+19, shoulder, windows);
+  const level=i=>square(44.2-(44.2-12.6)*i/44);
+  // Refit the texture at four-storey intervals as the tower narrows.
+  for(let i=0;i<44;i+=4){
+    const y=base+19+i*pitch;
+    windows(level(i),level(i+4),y,y+4*pitch,4,1.72);
+  }
 
-  // Fold the spire at the corners. The narrow dark reveals converge on
-  // the same cap as the pale aluminium faces, without a second apex.
-  const tip=square(.55);
+  const crown=square(12.6),neck=square(12.15),tip=square(.65);
+  shell(batch,crown,neck,shoulder,shoulder+2.2,quartz);
+  shell(batch,neck,square(11.8),shoulder+2.2,shoulder+4.1,m.steel);
+  const start=shoulder+4.1;
   const section=(i,t,y)=>{
-    const row=y===top?tip:crown;
+    const row=square(THREE.MathUtils.lerp(11.8,.65,(y-start)/(top-start)));
     const [x,z]=row[i],[u,v]=row[(i+1)%4];
     return [x+t*(u-x),y,z+t*(v-z)];
   };
+  // Narrow folds catch the light on the shaded face of the spire.
   for(let i=0;i<4;i++){
-    for(const [a,b,mat] of [[0,.08,quartz],[.08,.15,seam],[.15,.92,m.aluminum],[.92,1,quartz]]){
-      batch.quad(mat,section(i,a,shoulder),section(i,b,shoulder),section(i,b,top),section(i,a,top));
-    }
+    const strip=(a,b,y,h,mat)=>batch.quad(mat,section(i,a,y),section(i,b,y),
+      section(i,b,h),section(i,a,h));
+    strip(0,.09,start,top,quartz);
+    strip(.91,1,start,top,quartz);
+    strip(.09,.91,start,top,i%2?quartz:m.aluminum);
   }
   batch.floor(m.aluminum,tip,top);
 
@@ -99,6 +124,38 @@ function pyramid(batch, ring, base, height, m, inset) {
     shell(batch, wing, wing, base+112, ledge, quartz);
     shell(batch, wing, wing, ledge, ledge+.58, seam);
     shell(batch, wing, wing, ledge+.58, shoulder-.4, quartz, m.aluminum);
+  }
+}
+
+// Shaded elevations behind the Gateway. The flat mapped extrusions used
+// to merge into a single blue mass. Reserve the last metres of each
+// recorded height for the setback plant rooms seen from the pier. Roof
+// depths and the distribution of the vertical window banks are estimates.
+function pierSevenBackdrop(batch,ring,base,height,hotel,m,inset,windows){
+  const top=base+height,roof=top-(hotel?9:6.5),ledge=finish('#cfcdc6');
+  const podium=base+12;
+
+  const floors=hotel?24:22;
+  const core=inset(ring,.98);
+  shell(batch,core,core,base-4,podium,m.housing);
+  windows(core,core,podium,roof-1.1,floors,hotel?3.25:2.55);
+  shell(batch,core,core,roof-1.1,roof-.45,m.steel);
+  shell(batch,ring,ring,roof-.45,roof,ledge,m.roof);
+  const plant=inset(ring,hotel ? .64 : .71);
+  shell(batch,plant,plant,roof,top-2,hotel?m.quartz:m.steel,m.roof);
+  const penthouse=inset(ring,.36);
+  shell(batch,penthouse,penthouse,top-2,top,m.quartz,m.roof);
+  // Separate broad window groups with pale full-height returns.
+  for(let i=0;i<ring.length;i++){
+    const j=(i+1)%ring.length;
+    const [x,z]=ring[i],[u,v]=ring[j],length=Math.hypot(u-x,v-z);
+    if(length<20)continue;
+    const n=Math.round(length/(hotel?10:8));
+    const point=(t,h)=>[x+(u-x)*t,h,z+(v-z)*t];
+    for(let k=0;k<=n;k++){
+      const a=Math.max(0,k/n-.80/length),b=Math.min(1,k/n+.80/length);
+      batch.quad(ledge,point(a,podium),point(b,podium),point(b,roof-.45),point(a,roof-.45));
+    }
   }
 }
 
@@ -126,7 +183,11 @@ function gatewayAtlas(batch){
     // Glazed balcony backs, then the two types of parapet.
     rect('#454d5a',512,y,256,128);
     for(let j=0;j<3;j++)rect(glass[(row+j)%4],518+j*82,y+21,76,103);
-    rect('#dddcd2',768,y+116,128,12);
+    // Carry the pale slab edges across the balcony and window tiles.
+    for(const [x,w] of [[256,256],[768,128]]){
+      rect('#a19c95',x,y+110,w,6);
+      rect('#faf8f2',x,y+116,w,12);
+    }
     rect('#f5f2e9',768+(row%2)*60,y+82,68,36);
     rect('#77797e',768,y+80,128,4);
     rect('#777479',896,y+88,128,40);
@@ -173,7 +234,12 @@ function gatewayTower(batch,ring,base,height,wall,inset,ivory,face,slab){
       const bays=Math.ceil(len/6.5);
       for(let j=0;j<bays;j++){
         const x=j*len/bays;
-        w.box(frame,x,x+.61,roof,top-.5,-.39,.31);
+        // The horizontal beams close both ends of each upright.
+        // Omit the buried caps from the skyline batch.
+        const lo=roof+.2,hi=top-.55;
+        for(const d of [-.39,.31])w.panel(frame,x,x+.61,lo,hi,d);
+        for(const u of [x,x+.61])batch.quad(frame,w.point(u,lo,-.39),w.point(u,lo,.31),
+          w.point(u,hi,.31),w.point(u,hi,-.39));
       }
     }
     // Keep the back wall and projecting rails on separate planes. Each
@@ -281,7 +347,7 @@ function buildHills(batch, project, material) {
 export function buildFinancialDistrict(batch, buildings, project, wall, inset, terrainCuts, parent) {
   const m = {
     sunlit: finish('#fff5e8'),
-    quartz: finish('#c8c9c8'), aluminum: finish('#c5cfdb'), steel: finish('#43515c'),
+    quartz: finish('#c8c9c8'), aluminum: finish('#f3f2eb'), steel: finish('#43515c'),
     roof: finish('#868b92'),
     curtain: windowFinish('#384759',['#293b50','#2e4056','#2c3e52'],1.8,4.3,1,3),
     housing: windowFinish('#b4bec9',['#576a7c','#6e8597','#7e8e99','#5b7084'],3.2,3.15,5,8),
@@ -312,7 +378,7 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, t
     shell(batch,ring,ring,low,top,houseFinish(e,n),m.roof);
   }
   batch.surfaceUVs = new Map();
-  const gatewayFace=gatewayAtlas(batch);
+  const gatewayFace=gatewayAtlas(batch),pierWindows=pierSevenWindows(batch);
   const broadway = broadwayBlocks(batch,wall,finish,shell,inset);
   const buildCenter=centerTowers(batch,wall,project,finish,m.roof);
   for (const building of buildings) {
@@ -336,7 +402,11 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, t
     const base=terrainAt(e,n),h=building.h;
     if (broadway(name,points[0],ring,base,h)) continue;
     if (name === 'Coit Tower') buildCoitTower(batch,project,m.quartz,m.steel,m.roof);
-    else if (name === 'Transamerica Pyramid') pyramid(batch, ring, base,h,m,inset);
+    else if (name === 'Transamerica Pyramid') pyramid(batch, ring, base,h,m,inset,pierWindows);
+    else if (name==='Hilton San Francisco Financial District' ||
+        (!name && points[0][0]===-1044.8 && points[0][1]===458.7)) {
+      pierSevenBackdrop(batch,ring,base,h,!!name,m,inset,pierWindows);
+    }
     else if (name === 'One Maritime Plaza') maritime(batch,ring,base,h,m,wall,inset);
     else if (embarcadero) {
       const id=Number(name.at(-1));
