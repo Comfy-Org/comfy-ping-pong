@@ -3,6 +3,7 @@
 // 128240149 and 288396171. Heights, fixtures and finish dimensions are estimates.
 import * as THREE from 'three';
 import {buildWestEntrance,buildStairFront} from './Pier39WestEntrance.js';
+import {buildWestGallery} from './Pier39WestGallery.js';
 import {buildPlazaCorner} from './Pier39PlazaCorner.js';
 import plan from './Pier39EntrancePlan.json';
 import {promenadePaving} from './PromenadePaving.js';
@@ -250,7 +251,7 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   letters(trishWall,'GOLDEN GATE',end+1.14,2.83,.10,2.08,.48,'#ffefd6','Georgia, serif',{archRise:.11});
   buildWestEntrance(wall,xy,solid,plan.eagle,glass);
   buildPlazaCorner(batch,wall,xy,solid,plan.east,environment,shell);
-  shell(plan.west,7.75,cream);
+  buildWestGallery(plan.west,shell,wall,xy,solid,glass,decking,cream);
   const stairs=wall(xy(foot),xy(stairXY(1,0))),st=(x,y,up)=>stairs.point(x,y,-up);
   ground.floor(pave,stairRing(-3.18,.12).map(xy),.077);
   for(let i=0;i<risers;i++){
@@ -324,17 +325,6 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
     enter:[stairRing(run+.36,run+1.80),eastRing(eastRun+.27,eastRun+1.76)],
     leave:[stairRing(run-1.18,run+.04),eastRing(eastRun-1.18,eastRun+.04)]
   });
-  const westShops=wall(xy([-5.56,-36.56]),xy([-4.91,-44.83]));
-  westShops.box(bridgeTimber,0,westShops.length,3.32,3.61,-.05,1.04);
-  for(let u=.25;u+1.8<westShops.length;u+=2.26)windows(westShops,u,u+2.04,.51,2.99,.07);
-  const chowders=wall(xy([-2.25,-44.62]),xy([-.97,-60.83]));
-  chowders.box(bridgeTimber,0,chowders.length,3.47,3.835,-.05,1.12);
-  for(let u=.33;u+2.24<chowders.length;u+=2.66){
-    windows(chowders,u,u+2.24,.40,2.78,.13);
-    windows(chowders,u+.11,u+2.14,4.21,5.91,.16);
-  }
-  chowders.box(cream,7.02,13.71,2.78,3.30,.15,.39);
-  letters(chowders,'CHOWDERS',10.37,3.03,.403,5.94,.46,'#453733');
   // The neighboring ground-floor frontage and enclosed escalator establish
   // the view down the centre lane. Its canopy follows mapped stair 1232081306.
   const e=wall(xy([10.82,-23.37]),xy([13.42,-23.17]));
