@@ -255,44 +255,53 @@ function eastFront(panels, facade, shade, trim, caps, edge, wall, z, depth, bay)
 
 // Continue the gallery grid down through the retaining wall. The
 // battered supports and the cap stay inside the old face of the dock.
-function northDock({ shade, caps, panels, trim }, x0, x1, z0, pitch) {
+function northDock({ shade, caps, panels, trim }, frames, x0, x1, z0, pitch) {
   const height = FLOOR - STREET;
   const pier = i => (x0 + x1) / 2 + pierOffset(i, 9, pitch);
   const centre = (pier(5) + pier(6)) / 2;
   const span = x1 - 1 - x0, mid = x0 + span / 2;
-  caps.box(span, 0.19, 2, mid, FLOOR - 0.19, z0 + 1);
+  const depth = 4.6;
+  caps.box(span, 0.19, depth, mid, FLOOR - 0.19, z0 + depth / 2);
   trim.box(span, 0.11, 1.91, mid, FLOOR - 0.3, z0 + 1.045);
   for (const [end, start, sign] of [[x0, 5, -1], [x1 - 1, 6, 1]]) {
     const jamb = pier(start);
-    trim.box(Math.abs(end - jamb), height - 0.3, 1.53, (end + jamb) / 2, STREET, z0 + 1.235);
+    // Recess the long stone spandrel between the gallery supports.
+    // Its top joint runs through behind the projecting slab edge.
+    const range = Math.abs(end - jamb), centreX = (end + jamb) / 2;
+    trim.box(range, height - 0.19, depth - 0.86, centreX, STREET, z0 + (depth + 0.86) / 2);
+    shade.box(range, 0.22, 0.77, centreX, STREET, z0 + 0.52);
     for (let i = start; i >= 0 && i <= 9; i += sign) {
       const x = pier(i);
       const next = i === 0 || i === 9 ? end : pier(i + sign);
       const width = Math.abs(next - x);
       panels.pier(x, z0, 0, [
-        [STREET, 1.32, 0.81, 0, 0.405],
-        [FLOOR - 0.3, 0.76, 0.63, 0, 0.375],
+        [STREET, 1.32, 1, 0, 0.5],
+        [FLOOR - 0.72, 0.76, 0.86, 0, 0.56],
+        [FLOOR - 0.3, 1.52, 0.94, 0, 0.52],
       ]);
       // Deep joints at the head and foot expose the granite backing.
       const n = Math.round(width / 2.5), slab = width / n;
       for (let k = 0; k < n; k++) {
         panels.box(slab - 0.045, height - 0.8, 0.29,
-          x + sign * (k + 0.5) * slab, STREET + 0.31, z0 + 0.405);
+          x + sign * (k + 0.5) * slab, STREET + 0.31, z0 + 0.74);
       }
     }
-    panels.box(0.66, height - 0.3, 0.54, end - sign * 0.33, STREET, z0 + 0.31);
+    panels.box(0.66, height - 0.3, 0.94, end - sign * 0.33, STREET, z0 + 0.51);
   }
   // Splay the two reveals back to a shutter in the shadow of the deck.
-  trim.box(pitch, height - 0.3, 0.24, centre, STREET, z0 + 1.88);
+  const rear = z0 + depth;
+  frames.box(pitch, height - 0.19, 0.22, centre, STREET, rear - 0.11);
+  trim.box(pitch, 0.12, depth - 0.24, centre, STREET, z0 + depth / 2);
   for (const side of [-1, 1]) {
-    shade.pier(centre + side * pitch / 2, z0, 0, [
-      [STREET, 1.21, 1.48, -side * 0.35, 1.14],
-      [FLOOR - 0.3, 0.68, 1.48, -side * 0.35, 1.14],
+    shade.pier(centre + side * pitch / 2, z0 + depth / 2, 0, [
+      [STREET, 1.21, depth - 0.55, -side * 0.35],
+      [FLOOR - 0.3, 0.68, depth - 0.55, -side * 0.35],
     ]);
   }
   for (let i = 0; i < 10; i++) {
-    shade.box(pitch - 2.14, 0.201, 0.12, centre, STREET + 0.1 + 0.22 * i, z0 + 1.73);
+    trim.box(pitch - 2.14, 0.201, 0.12, centre, STREET + 0.12 + 0.22 * i, rear - 0.25);
   }
+  return depth;
 }
 
 /** A continuous arcade on the mapped rectangle. Its west front faces the pool. */
@@ -313,10 +322,10 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const panels = new Parts();
   const structure = { group, shade, trim, caps, stone, panels, concrete: new Parts() };
   const pitch = (w - 2 * inset) / 9;
-  northDock(structure, x0, x1, z0, pitch);
+  const dockDepth = northDock(structure, facade.frames, x0, x1, z0, pitch);
   // Set the flag course into the existing podium. Its top stays
   // exactly level with both flights and the recessed vestibules.
-  shade.box(w - 1, FLOOR - STREET - 0.12, d - 2, x - 0.5, STREET, z + 1);
+  shade.box(w - 1, FLOOR - STREET - 0.12, d - dockDepth, x - 0.5, STREET, z + dockDepth / 2);
   const paving = new THREE.BoxGeometry(w - 1, 0.12, d - 2);
   const { position, normal, uv } = paving.attributes;
   for (let i = 0; i < position.count; i++) {

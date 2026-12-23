@@ -9,22 +9,25 @@ import { edge, edgeFrame } from './Frontage.js';
 const a = PLAZA.ring[17], b = PLAZA.ring[18];
 const { point, length } = edgeFrame(a, b);
 const ux = (b[0] - a[0]) / length, uz = (b[1] - a[1]) / length;
-const run = 16, fall = 0.91, flare = 1.5, back = -10;
-const left = 1.95, right = 10.8, mid = (left + right) / 2;
+const run = 27, fall = 1.38, flare = 1.55, back = -15;
+const left = 2, right = 10.8, mid = (left + right) / 2;
 const low = left - flare, high = right + flare;
+// The drive bends north towards the boulevard. Shear the whole ramp,
+// including the feathered shoulders, before meeting the level court.
+const shift = 3.4;
+const at = (t, d) => point(t - shift * Math.max(0, d) / run, d);
 export const garageMouth = [point(low), point(high)];
 
-// Three planes meet at the jambs. The shoulders feather out to zero
-// against the level kerbs. The deck above stays at plaza level.
 export function garageDrop(x, z, underDeck = false) {
   const d = (x - a[0]) * uz - (z - a[1]) * ux;
   if (d < (underDeck ? back - 0.01 : 0) || d >= run) return 0;
-  const t = (x - a[0]) * ux + (z - a[1]) * uz;
-  return fall * Math.max(0, Math.min((t - low) / flare, (high - t) / flare, 1 - Math.max(0, d) / run));
+  const grade = Math.max(0, d) / run;
+  const t = (x - a[0]) * ux + (z - a[1]) * uz + shift * grade;
+  return fall * Math.max(0, Math.min((t - low) / flare, (high - t) / flare, 1 - grade));
 }
 
-// Shape in local coordinates first, then project the vertices onto
-// the same grade as the walker, including the two painted stripes.
+// Project the ramp, its two shoulders and the painted lines onto the
+// walker's three planes. Keep the turn beyond the crest at street level.
 function slope(flat) {
   for (let i = 0; i < flat.at.length; i += 3) {
     flat.at[i + 1] = -garageDrop(flat.at[i], flat.at[i + 2], true);
@@ -32,29 +35,51 @@ function slope(flat) {
   return flat;
 }
 
-export function garageRamp() {
-  const flat = new Flat();
-  const section = corners => flat.shape(corners.map(([t, d]) => point(t, d)));
+// Turn the joints with the portal. Shade the slab progressively
+// from the sunlit crest down to the first two structural bays.
+class Ramp extends Flat {
+  geometry() {
+    const g = super.geometry();
+    const { position, uv } = g.attributes;
+    const colors = [];
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i) - a[0], z = position.getZ(i) - a[1];
+      const d = x * uz - z * ux, t = x * ux + z * uz;
+      uv.setXY(i, d / 5.4, (t - mid) / (right - left) * 2);
+      const light = d < -0.01 ? 0.13 : d < 0.01 ? 0.43 : 0.82;
+      colors.push(light, light, light);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    g.computeVertexNormals();
+    return g;
+  }
+}
+
+// The level court wraps the entire ramp, from jamb to jamb. Split
+// along the two folds where the shoulders meet the sloping lanes.
+export function garageRamp(court) {
+  const slab = new Ramp(), paint = new Flat();
+  slab.shape([...court, at(high, run), at(low, run)]);
+  const section = corners => slab.shape(corners.map(([t, d]) => at(t, d)));
   section([[low, 0], [left, 0], [low, run]]);
   section([[left, 0], [right, 0], [high, run], [low, run]]);
   section([[right, 0], [high, 0], [high, run]]);
-  // Close both shoulders behind the retaining wall.
   for (const [start, end] of [[low, left], [left, right], [right, high]]) {
-    section([[start, 0], [start, back], [end, back], [end, 0]]);
-    // Return to street level behind the rear wall so the underlying
-    // land cannot show through at grazing angles.
+    section([[start, 0], [start, -4], [end, -4], [end, 0]]);
+    section([[start, -4], [start, back], [end, back], [end, -4]]);
     section([[start, back], [start, back - 1], [end, back - 1], [end, back]]);
   }
-  return slope(flat);
-}
-
-export function garageLines() {
-  const paint = new Flat();
-  for (const t of [mid - 0.115, mid + 0.115]) {
-    paint.ribbon([point(t), point(t, run)], 0.094, false);
-    paint.ribbon([point(t, run), point(t, run + 5)], 0.094, false);
+  // Ease the lane divider out of the skew ramp and back onto
+  // the centre of the mapped service drive at the boulevard walk.
+  const [x, z] = at(mid, run);
+  const curve = new THREE.CubicBezierCurve(
+    new THREE.Vector2(x, z), new THREE.Vector2(x + 12, z - 1.56),
+    new THREE.Vector2(106, 11.5), new THREE.Vector2(120, 10.22));
+  for (const offset of [-0.115, 0.115]) {
+    const line = curve.getPoints(24).map(p => [p.x, p.y + offset]);
+    paint.ribbon([at(mid + offset, 0), ...line], 0.094, false);
   }
-  return slope(paint);
+  return { slab: slope(slab), paint: slope(paint) };
 }
 
 // Trailing planting is confined to the solid ends of the beam, leaving
@@ -81,21 +106,32 @@ export function garagePortal({ trim, stone, walls, cap }, turn, street) {
     batch.box(end - start, top - base, front - rear, x, base, z, turn);
   };
   const foot = street - fall;
-  // Return the ribbed cheeks into the cut and carry the terrace over
-  // both lanes on one continuous beam with recessed aggregate panels.
+  // The two shoulders run back into the cut. Carry the deck on
+  // tapered piers with a deep soffit over each recessed garage bay.
   for (const [start, end] of [[0, left], [right, length]]) {
-    box(walls, start, end, foot, 0.88, 0.11, -0.23);
-    box(stone, start, end, foot, street + 0.18, 0.16, -0.24);
+    box(trim, start, end, foot, 0.77, 0.07, -1.52);
+    box(walls, start + 0.09, end - 0.09, street + 0.32, 0.12, 0.17, 0.04);
+    box(stone, start, end, foot, street + 0.23, 0.18, -0.24);
   }
-  box(trim, 0, length, -0.19, 0.87, 0.13, -0.23);
-  for (let i = 0; i < 6; i++) {
-    box(walls, i * length / 6 + 0.012, (i + 1) * length / 6 - 0.012, -0.075, 0.79, 0.2, -0.235);
-  }
-  box(cap, 0, length, 0.87, 0.99, 0.24, -0.24);
-  for (const t of [left - 0.22, right + 0.22]) {
+  const spacing = (right - left) / 2;
+  for (const t of [left, mid, right]) {
     const [x, z] = point(t);
-    stone.pier(x, z, turn, [[foot, 0.44, 0.44, 0, 0], [-0.62, 0.44, 0.44, 0, 0],
-      [-0.19, 0.92, 0.44, 0, 0]]);
+    stone.pier(x, z, turn, [
+      [foot, 0.68, 1.72, 0, 0.66],
+      [foot + 0.36, 0.68, 1.72, 0, 0.66],
+      [-0.92, 0.49, 1.66, 0, 0.66],
+      [-0.22, 1.58, 1.74, 0, 0.66],
+    ]);
+  }
+  box(stone, 0, length, -0.23, 0.03, 0.26, -1.54);
+  box(trim, 0, length, 0.03, 0.87, 0.1, -0.23);
+  for (const [start, end] of [[0, left], [left, mid], [mid, right], [right, length]]) {
+    const n = Math.round((end - start) / (spacing / 2));
+    for (let j = 0; j < n; j++) {
+      const t = start + j * (end - start) / n;
+      box(walls, t + 0.024, t + (end - start) / n - 0.024, 0.16, 0.78, 0.24, 0.07);
+    }
+    box(cap, start + 0.01, end - 0.01, 0.87, 0.99, 0.31, -0.24);
   }
 }
 
@@ -103,14 +139,14 @@ export function garagePortal({ trim, stone, walls, cap }, turn, street) {
 // columns and clearance bar behind the existing plaza collision line.
 export function garageBays(mass, street) {
   const { band } = edge(mass, a, b);
-  const ceiling = -street - 0.19;
+  const ceiling = -street - 0.23;
   band(left, right, -fall, ceiling, back + 0.1, tones.tires, back);
   band(left, right, ceiling, -street - 0.01, 0, tones.recess, back);
   for (const t of [left, right]) {
     band(t - 0.12, t + 0.12, -fall, ceiling, -0.14, tones.recess, back);
   }
   band(mid - 0.29, mid + 0.29, -fall, -fall + 0.18, -0.4, tones.cornice, back + 0.1);
-  for (const d of [-1.5, -5.5, -9]) {
+  for (const d of [-2, -6, -10, -14]) {
     band(mid - 0.2, mid + 0.2, -fall, ceiling, d, tones.roofs[1], d - 0.45);
     band(left, right, ceiling - 0.14, ceiling, d, tones.slate, d - 0.45);
     for (const t of [(left + mid) / 2, (right + mid) / 2]) {

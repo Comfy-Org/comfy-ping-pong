@@ -4,7 +4,7 @@ import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, MEWS, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
-import { boulevardIslands, hallApproach, hallDrive, rotundaApproach } from './SaintPauls.js';
+import { boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach } from './SaintPauls.js';
 import { paveApproach } from './Median.js';
 import { arenaRoad, brambletonStreet, courtDrive, hotelLoop, northCourt, poseyDrive,
   pressAisle, scopeAvenue, scopeDrives, stationDrive } from './BrambletonStreet.js';
@@ -52,7 +52,6 @@ import { addGranbyRow } from './landmarks/GranbyRow.js';
 import { Granby } from './landmarks/Granby.js';
 import { buildScopeArena } from './landmarks/ScopeArena.js';
 import { buildChryslerHall } from './landmarks/ChryslerHall.js';
-import { garageRamp, garageLines } from './landmarks/ScopeGarage.js';
 import { buildPodium, STREET } from './landmarks/Podium.js';
 import { buildScopePlaza } from './landmarks/ScopePlaza.js';
 import { parkInLots } from './props/Parking.js';
@@ -318,7 +317,7 @@ export class Ground {
           bankLanes.has(r.id) || exchangeLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) ||
           r.id === madisonId || r.id === wilsonId || r.id === eastWilsonId ||
           r.id === poseyLane || r.id === assemblyDrive || r.id === warehouseDrive || r.id === garageLane) continue; // shaped with the sidewalks
-      if (r.id === pressAisle || r.id === hallDrive || r.id === northCourt || r.id === courtDrive || r.id === hotelLoop || r.id === poseyDrive || scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
+      if (r.id === pressAisle || r.id === hallDrive || r.id === garageDrive || r.id === northCourt || r.id === courtDrive || r.id === hotelLoop || r.id === poseyDrive || scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
       if (r.id === starkeRoad || plazaFork.has(r.id) || olneyFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
       // (A driveway or a car park's aisle has no kerb of its own.)
       if (r.kind !== 'service') kerbs.ribbon(r.pts, r.width + 0.56);
@@ -350,7 +349,7 @@ export class Ground {
     this.group.add(screens);
     monticelloNorth(plan.roads, avenues, kerbs, roadway, mass);
     boulevardIslands(plan.roads, avenues, kerbs, mass, shadows);
-    hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows);
+    const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows);
     rotundaApproach(plan, avenues, roadway, kerbs, mass);
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass);
     kindredStreet(avenues, kerbs, roadway, mass);
@@ -366,6 +365,8 @@ export class Ground {
     this._lay(avenues.grass, surface.lawn(), 'Medians and verges');
     this._lay(kerbs, surface.kerb(), 'kerbs');
     this._lay(roadway, surface.asphalt(), 'streets');
+    this._lay(ramp.slab, surface.garageConcrete(), 'Scope garage ramp');
+    this._lay(ramp.paint, surface.yellow(), 'Scope garage divider');
     this._lay(avenues.yellow, surface.yellow(), 'Dividing lines');
     this._lay(avenues.white, surface.paint(), 'Lane lines');
     this._lay(tracks.bed, surface.granbyPavers(), 'Tide track paving', 1.92);
@@ -387,8 +388,6 @@ export class Ground {
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
     this._lay(crossingBed, surface.asphalt(), 'Downtown crossing beds');
     this._lay(avenues.bars, surface.paint(), 'crossings');
-    this._lay(garageRamp(), surface.asphalt(), 'Scope garage ramp').geometry.computeVertexNormals();
-    this._lay(garageLines(), surface.yellow(), 'Scope garage divider');
     const signals = buildSignals(shadows);
     signals.group.position.y = STREET;
     this.group.add(signals.group);

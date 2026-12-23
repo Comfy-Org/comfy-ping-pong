@@ -1,5 +1,5 @@
 import { STREET } from './landmarks/Podium.js';
-import { garageBays, garageMouth } from './landmarks/ScopeGarage.js';
+import { garageBays, garageMouth, garageRamp } from './landmarks/ScopeGarage.js';
 import { exhibition } from './landmarks/ExhibitionCanopy.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { FRONTAGE } from './materials.js';
@@ -139,7 +139,7 @@ export function boulevardIslands(roads, avenues, kerbs, mass, shadows) {
   }
 }
 
-export const hallDrive = 1246283647;
+export const hallDrive = 1246283647, garageDrive = 400696229;
 
 // Both edges of the service drive stop before the footways. Keep the
 // Charlotte crossing and the access to the south steps flush as well.
@@ -204,7 +204,7 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
 
   // Sweep the north service drive into the turning court. The kerbs
   // terminate on either side of the apron and before the boulevard walk.
-  const north = roads.find(r => r.id === 400696229);
+  const north = roads.find(r => r.id === garageDrive);
   const [, , [tx, tz], [cx, cz]] = north.pts;
   const throat = north.width / 2 + 0.95;
   function bend([ax, az], [bx, bz], [dx, dz]) {
@@ -219,21 +219,35 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
   // tapers from the gutter to the dock without a lip across its mouth.
   const southLip = [
     ...bend([89.65, 28.46], [88.8, 26.9], [86.4, 26.9]),
-    ...bend([79, 26.9], [74, 26.9], [70.8, southJamb[1]]), southJamb,
+    ...bend([80.5, 26.9], [76.2, 26.9], [72.1, 27.25]), southJamb,
   ];
-  const west = [
-    northJamb, ...bend([61, northJamb[1]], [65.1, northJamb[1]], [72.4, 13.7]),
-    ...bend([101.5, 2.32], [106.4, 0.4], [109.4, 3.5]),
-    ...bend([111.3, 5.45], [113.7, 7.9], [117.4, 7.57]),
+  const grove = [
+    ...bend([73.4, 13.05], [80.6, 11.68], [87.2, 9.64]),
+    ...bend([102.3, 4.97], [106.4, 3.7], [109.4, 5.12]),
+  ];
+  const entryLip = [
+    ...bend([112.6, 6.64], [114.6, 7.59], [117.4, 7.57]),
     [cx - 1, cz - throat],
   ];
-  const east = [
+  const dock = [
     ...bend([102.65, 28.46], [103.5, 26.9], [104.56, 26.9]),
     ...bend([104.8, 26.9], [108.6, 26.9], [110.6, 22.5]),
-    ...bend([112.6, 18.1], [114.7, 13.5], [cx, cz + throat]),
   ];
-  asphalt.shape([...southLip, ...west, [tx, tz - throat], [tx, tz + throat], ...east.slice().reverse()]);
-  lawn([[55.5, 16.17], [101.6, -2.9], [102, 1.55], [72.1, 13], [62, 15.9]]);
+  const exitLip = bend([112.6, 18.1], [114.7, 13.5], [cx, cz + throat]);
+  // End the concrete square across the throat. Both surfaces share
+  // this edge and the same outlines as the two raised curb returns.
+  const west = [northJamb, ...grove, ...entryLip], east = [...dock, ...exitLip];
+  const ramp = garageRamp([northJamb, ...grove, ...dock.slice().reverse(), ...southLip]);
+  asphalt.shape([grove.at(-1), ...entryLip, [tx, tz - throat], [tx, tz + throat],
+    ...exitLip.slice().reverse(), dock.at(-1)]);
+  // Keep the turf behind the whole sweeping curb. The grove sits in
+  // the widening wedge between the ramp and the diagonal plaza wall.
+  grass.shape([[57, 15.56], [105.88, -4.85], [110.9, 4.93],
+    ...grove.slice().reverse().map(([x, z]) => [x, z - 0.19]), [60.1, 15.31]]);
+  // Separate the poured dock apron from the ramp. Leave the full
+  // width of the east-west walk level in front of the service door.
+  walks.shape([[89.83, 28.78], [88.66, 25.48], [90.54, 23.87],
+    [100.33, 21.6], [104.37, 25.36], [102.56, 28.78]]);
   const apron = [...southLip.slice(0, 9).reverse(), ...east.slice(0, 9)];
   kerbs.shape([...apron, [102.65, 29], [89.65, 29]]);
   walks.shape([...apron.slice(1, -1).map(([x, z]) => [x, z + 0.24]), [102.64, 29], [89.66, 29]]);
@@ -326,6 +340,7 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
   }
   kerbs.ribbon(eastKerb, 0.68, false);
   sidewalkCurb(mass, eastKerb.map(([x, z]) => d => [x, z - d]), 0.3);
+  return ramp;
 }
 
 // The boulevard curves tightly past the Rotunda. Follow the same

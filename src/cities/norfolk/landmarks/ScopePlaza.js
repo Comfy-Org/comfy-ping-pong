@@ -265,6 +265,14 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     tree(px, pz, 1.26, 4.96);
   }
 
+  // The row beside the garage follows the diagonal retaining wall
+  // at street level. Stagger the outer crowns where the verge widens.
+  for (const [px, pz, size] of [[68, 12.34, 0.91], [73.7, 10.6, 1.12],
+    [80.6, 8.38, 1.22], [87, 5.83, 1.15], [93.4, 2.6, 1.31],
+    [99.7, 0.05, 1.19], [105.1, -1.53, 1.02], [103.8, 3.1, 0.95]]) {
+    tree(px, pz, size, 4.24);
+  }
+
   northGarden(plaza, paving, green, shrubs, tree, STREET);
 
   // Repeat the Monticello globe standards in the two planters framing

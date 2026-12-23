@@ -31,7 +31,7 @@ export const kerb = () => ground('#bdb8ac');
 export const lot = () => ground('#73767a');
 // Sawn joints between concrete sidewalk panels.
 let slabs;
-export function sidewalk() {
+function scoredSlab() {
   slabs ??= canvasMap(256, 256, (g, w, h) => {
     g.fillStyle = '#dbd7cd';
     g.fillRect(0, 0, w, h);
@@ -41,8 +41,11 @@ export function sidewalk() {
     grain(g, w, h, 19);
   });
   slabs.wrapS = slabs.wrapT = THREE.RepeatWrapping;
-  return ground('#ffffff', { map: slabs });
+  return slabs;
 }
+export const sidewalk = () => ground('#ffffff', { map: scoredSlab() });
+// Broad concrete pours with baked shade through the Scope garage portal.
+export const garageConcrete = () => ground('#ffffff', { map: scoredSlab(), vertexColors: true });
 
 // The Waterside lamp walks have a red and charcoal herringbone verge.
 // Each four-diagonal repeat pairs two horizontal cells, then two
