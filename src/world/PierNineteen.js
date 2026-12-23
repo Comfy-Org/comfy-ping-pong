@@ -3,6 +3,7 @@
 // Sidewalk limits, frontage and shed follow ways 774711633, 91913152 and
 // 43008440. Heights and street fixtures are fitted to Michael Rivera's view.
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
+import {promenadePaving} from './PromenadePaving.js';
 import { quayCurbSection } from './PierSeventeen.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { promenadeLanterns } from './EmbarcaderoLamps.js';
@@ -105,12 +106,13 @@ function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
     const [u,v]=pierCoordinates(x,z);
     return street+(top-street)*(v-curb(u))/run;
   };
-  const crossing=concrete.clone();
+  const paving=promenadePaving(concrete,wall(xy(foot(north)),xy(foot(south))));
+  const crossing=paving.walk.clone();
   crossing.color.set('#d1ccc4');
   const arch=[center-3.1,center+3.1],parking=[-720.3,-714];
   // Run the Pier 17 gutter through both drives. Blend to the existing
   // 15 cm lane offset at the two boundaries, keeping the white line fixed.
-  const section=quayCurbSection(concrete,m);
+  const section=quayCurbSection(concrete,m,paving);
   const pan=section.at(-1)[0],laneHeight=-.077;
   function profile(u,lowered=false){
     const width=u===north || u===south ? .15 : pan;
@@ -155,7 +157,7 @@ function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
     connect(end,profile(right),true);
     fill(crossing,[foot(a),foot(b),back(b),back(a)],slope);
     for(const [u,outer] of [[a,left],[b,right]]){
-      fill(concrete,[foot(u),foot(outer),back(u)],(x,z)=>
+      fill(paving.walk,[foot(u),foot(outer),back(u)],(x,z)=>
         slope(x,z)+(top-street)*(pierCoordinates(x,z)[0]-u)/(outer-u));
     }
     return [foot(left),back(a),back(b),foot(right)];
@@ -171,8 +173,8 @@ function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
   // from the narrower curb cut to the full opening, then darkens inside.
   const [entry,near,far,exit]=ramp(arch);
   const [end,begin,corner,left,innerLeft,innerRight,right,...lot]=frontage;
-  fill(concrete,[begin,entry,near,left,corner],top);
-  fill(concrete,[far,exit,...ramp(parking),end,...lot.reverse(),right],top);
+  fill(paving.walk,[begin,entry,near,left,corner],top);
+  fill(paving.walk,[far,exit,...ramp(parking),end,...lot.reverse(),right],top);
   fill(crossing,[near,far,right,left],top);
   // The same depth axis as the barrel vault carries shade across the
   // drive to the gate. Keep it on the walk surface, with no overlay.

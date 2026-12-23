@@ -7,7 +7,7 @@ const width = 1.524;
 const glassWidth = .2032;
 const panelPair = width * 2;
 
-export function addPromenadeRibbon(parent, path, height) {
+export function addPromenadeRibbon(parent, ground, path, height) {
   const texture = new THREE.TextureLoader().load(new URL('./textures/promenade-ribbon.webp', import.meta.url).href);
   texture.wrapT = THREE.RepeatWrapping;
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -31,6 +31,11 @@ export function addPromenadeRibbon(parent, path, height) {
         sides[j===1 ? 1 : 0].push(a,a+1,b,b,a+1,b+1);
       }
     });
+    if(i){
+      // Use the same mitred outer corners as the glass and concrete mesh.
+      const edge=j=>[positions[3*j],positions[3*j+2]];
+      ground.register([4*i-4,4*i-1,4*i+3,4*i].map(edge),height);
+    }
     if(i+1<path.length)length+=Math.hypot(path[i+1][0]-x,path[i+1][1]-z);
   });
   const geometry = new THREE.BufferGeometry();

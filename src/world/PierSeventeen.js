@@ -3,6 +3,8 @@
 // door sizes are photo fits to Benoît Prieur's July 2022 street photograph.
 import { surveyedTracks } from './ChestnutStreetcar.js';
 import * as THREE from 'three';
+import {contactPatches} from './CycleGeometry.js';
+import {promenadePaving} from './PromenadePaving.js';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
 import { pier17EndRoof, pier17EndCorners, pier17RoofFinish } from './Pier17BayEnd.js';
 import { wingRoof } from './Pier17WingRoof.js';
@@ -29,6 +31,9 @@ const crossing=[-646.8,-634.1],splay=1.52,rampRun=1.86;
 const shoulders=[crossing[0]-splay,crossing[1]+splay].map(u=>[u,curb(u)]);
 const boardRack=[-624.25,20.65];
 const bins=[[-651.9,9.45],[-651.45,11.47]];
+// Galvanized guard in Prieur's July 2022 view. Estimate its setback from
+// the front corner of the bin, behind the asphalt edge and off the walk.
+const guard=xy([bins[0][0]+.72,bins[0][1]-1.11]);
 const zone={id:'pier-seventeen-front',name:'Pier 17 · Embarcadero frontage'};
 export const pier17TerrainCut=[
   ([x,,z])=>pierCoordinates(x,z)[0]+669.25,([x,,z])=>-572.18-pierCoordinates(x,z)[0],
@@ -41,6 +46,8 @@ export function allowPier17Front(extend,colliders){
   allowFootprint(walk.map(xy),extend,.25,.4);
   const [rackX,rackZ]=xy(boardRack);
   colliders.push({name:'Pier 17 paddleboard rack',minX:rackX-1.90,maxX:rackX+1.90,minZ:rackZ-.60,maxZ:rackZ+.60});
+  const [gx,gz]=guard;
+  colliders.push({name:'Pier 17 apron bollard',minX:gx-.24,maxX:gx+.24,minZ:gz-.24,maxZ:gz+.24});
   for(const pos of bins){
     const [x,z]=xy(pos);
     colliders.push({name:'Pier 17 refuse bin',minX:x-.99,maxX:x+.99,minZ:z-.71,maxZ:z+.71});
@@ -278,8 +285,8 @@ const trackNorth=-666, trackSouth=-572.18;
 // Continue the Green Street rolled curb around the cycle-lane flare.
 // Lateral distances are positive towards the road, measured in metres.
 export const greenStreetCurb=u=>-1.90-(u+466)*.015;
-export const quayCurbSection=(concrete,m)=>[[-.10,.058],[.065,.058,concrete],[.104,.036,m.trim],
-  [.115,-.053,m.joint],[.155,-.079,m.reveal],[.326,-.086,concrete]];
+export const quayCurbSection=(concrete,m,paving)=>[[-.10,.058],[.065,.058,paving?.cap??concrete],
+  [.104,.036,paving?.cap??m.trim],[.115,-.053,paving?.face??m.joint],[.155,-.079,m.reveal],[.326,-.086,concrete]];
 // Match both rails and the flanking islands to the car approaching Green.
 const [inbound,outbound]=surveyedTracks(trackNorth,trackSouth).map(line=>{
   const [[a,b],[c,d]]=line.map(p=>pierCoordinates(...p));
@@ -339,7 +346,9 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   crossingSlab.map.matrixAutoUpdate=false;
   crossingSlab.map.matrix.set(tx/width,-tz/width,-(ox*tx+oz*tz)/width,
     du/rampRun,dv/rampRun,(oz*dv-ox*du)/rampRun,0,0,1);
-  fill(concrete,[...flare.slice().reverse(),shoulders[1],top[1],top[0],shoulders[0],
+  // Project the curb back to the same grid origin as Piers 19 and 23.
+  const paving=promenadePaving(concrete,wall(xy([-780,curb(-780)]),xy([south,curb(south)])));
+  fill(paving.walk,[...flare.slice().reverse(),shoulders[1],top[1],top[0],shoulders[0],
     [-669.25,curb(-669.25)],[-669.25,8.22],...drive,[-572.18,6.15]],.056);
   const grade=(x,z)=>{
     const [u,v]=pierCoordinates(x,z);
@@ -353,7 +362,7 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   // Keep a continuous dished pan between the cycle lane and ramp.
   // Ease it down to the flush crossing without pinching the gutter at
   // either shoulder. Pan depth and toe width are visual estimates.
-  const section=[...quayCurbSection(concrete,m),[.36,-.077,m.joint]];
+  const section=[...quayCurbSection(concrete,m,paving),[.36,-.077,m.joint]];
   const before=[[a,curb(a)],[north,curb(north)],[-650,curb(-650)],shoulders[0]];
   const after=[shoulders[1],[-631,curb(-631)],...flare];
   const approach=[...before,...toe,...after];
@@ -810,6 +819,17 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   officeWing(batch,w,solid,plaster,pane,frame,gable);
   boardStorage(batch,wall,solid,m);
   const binBody=solid('#848982'),lid=solid('#42624d');
+  const [gx,gz]=guard;
+  const foot=wall(guard,[gx+w.tx,gz+w.tz]);
+  foot.box(frame,-.20,.20,.056,.066,-.20,.20);
+  foot.box(edge,-.183,.183,.066,.124,-.183,.183);
+  const zinc=solid('#a6afae',.53);
+  turned(batch,zinc,gx,gz,[[.124,.127],[.158,.127],[.168,.094],[.912,.094],
+    [.918,.101],[.939,.101],[.955,.083],[.955,0]],16);
+  turned(batch,solid('#e8bb46'),gx,gz,[[.821,.096],[.898,.096]],16);
+  const shade=contactPatches([[gx,gz,.43,.43],...bins.map(site=>[...xy(site),1.49,1.03])]);
+  shade.position.y=.056;
+  parent.add(shade);
   for(const [u,v] of bins){
     const side=wall(xy([u,v]),xy([u+1,v]));
     for(const t of [-.78,.78])for(const d of [-.43,.43]){

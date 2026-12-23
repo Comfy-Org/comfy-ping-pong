@@ -2,6 +2,7 @@
 // 1262788320, Herb Caen Way 659132373 and the Greenwich Street platforms.
 // Elevations and furniture positions are estimates from the street photographs.
 import * as THREE from 'three';
+import {promenadePaving} from './PromenadePaving.js';
 import {pierPoint as xy, pierCoordinates, reflectionBox} from './PierOne.js';
 import {pier19NorthCorner} from './PierNineteen.js';
 import {quayCurbSection} from './PierSeventeen.js';
@@ -614,6 +615,8 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
   // Three interruptions in the curb: Greenwich crossing, arch and
   // freight link. Fit the last drop between the existing standards.
   // The sidewalk and the sampled grade share the same ramp triangles.
+  const finish=promenadePaving(concrete,wall(xy([join,curb(join)]),xy([join+1,curb(join+1)])));
+  const joint=solid('#756e63');
   const cuts=[[-857.1,-854], [arch-3.1,arch+3.1], [-812.52,-805.82]];
   const edgePoints=[];
   const street=-.088,top=.055,run=1.62,flare=.56;
@@ -623,17 +626,26 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
       const [u,v]=pierCoordinates(x,z);
       return street+(top-street)*(v-curb(u))/run;
     };
-    fill(concrete,[foot(a),foot(b),back(b),back(a)],slope);
+    fill(finish.walk,[foot(a),foot(b),back(b),back(a)],slope);
     for(const [u,sign] of [[a,-1],[b,1]]){
       // Close the exposed triangular curb face at each sloping return.
       const [x,z]=xy(foot(u+sign*flare)),[tx,tz]=xy(foot(u));
       batch.triangle(m.edge,[x,top,z],[x,street,z],[tx,street,tz]);
-      fill(concrete,[foot(u),back(u),foot(u+sign*flare)],(x,z)=>
+      fill(finish.walk,[foot(u),back(u),foot(u+sign*flare)],(x,z)=>
         slope(x,z)+(top-street)*sign*(pierCoordinates(x,z)[0]-u)/flare);
     }
-    edgePoints.push(foot(a-flare),back(a),back(b),foot(b+flare));
+    // Trace the grade breaks with narrow isolation joints. The kerf follows
+    // the ramp, including each diagonal shoulder, without a raised lip.
+    const rim=[foot(a-flare),back(a),back(b),foot(b+flare)];
+    batch.strip(joint,rim.map(xy),.017,top+.002);
+    for(const u of [a,b]){
+      batch.strip(joint,[xy(foot(u)),xy(back(u))],.013,(x,z)=>slope(x,z)+.002);
+    }
+    edgePoints.push(...rim);
   }
-  fill(concrete,[sidewalk[0],...edgePoints.reverse(),...sidewalk.slice(1)],top);
+  // Only the movement rectangles overlap Pier 19. Butt the rendered pours
+  // at the survey joint to avoid a metre of coplanar scoring.
+  fill(finish.walk,[[join,curb(join)],...edgePoints.reverse(),...sidewalk.slice(1,-1),[join,face(join)]],top);
   fill(concrete,westSide,top);
   const track=u=>-11.72-(u-join)*.0173;
   fill(roads,quad(end,join,()=>-43,curb),-.088);
@@ -673,7 +685,7 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
   // gutter pan to meet the bike lane without overlaying the ramps.
   const section=quayCurbSection(concrete,{
     trim:m.edge,joint:solid('#878782'),reveal:solid('#676760')
-  });
+  },finish);
   const point=(u,d,h)=>{
     const [x,z]=xy([u,curb(u)-d]);
     return [x,h,z];
@@ -720,12 +732,40 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
     const u=-880.9,v=track(u)+off;
     stripe(crossingPaint,[u,v-.60],[u,v+.60],.20,-.064);
   }
-  for(const [a,b] of [[crossing[1],[-863,-6.4]],[crossing[3],[-857,-17.0]]]) fill(concrete,pathRing(a,b,1.73),.09);
+  // Rise from rail-bed grade after the crosswalk and meet the skewed ends
+  // of the islands exactly. Keep the existing approach widths and bounds.
+  for(const [toe,platform] of [[crossing[1],platformEast],[crossing[3],platformWest]]){
+    const [a,,,b]=platform;
+    const at=v=>[a[0]+(b[0]-a[0])*(v-a[1])/(b[1]-a[1]),v];
+    const [u,v]=toe;
+    // The outer edge of the east ramp starts on asphalt 8 mm below the
+    // rail bed. Sample both edges and the centre of the 1.73 m approach.
+    const section=offset=>{
+      const [x,z]=xy([u-1.06,v+offset]),[px,pz]=xy(at(v+offset));
+      return [[x,ground.heightAt(x,z),z],[px,.13,pz]];
+    };
+    const [low,high]=section(0);
+    for(const offset of [-.865,.865]){
+      const [start,stop]=section(offset);
+      ground.quad(finish.walk,low,start,stop,high);
+      batch.triangle(m.edge,start,stop,[stop[0],start[1],stop[2]]);
+    }
+  }
   for(let i=1;i<crossing.length;i++) {
     const [a,b]=[crossing[i-1],crossing[i]];
     if(Math.abs(b[1]-a[1])<5)continue;
     const w=wall(xy(a),xy(b));
-    for(let j=0;j<w.length;j+=1.30)w.box(m.edge,j,Math.min(j+.49,w.length),-.074,-.058,-1.03,1.03);
+    // The first stripes sit on the asphalt at the toe, clear of the
+    // sloped paving. Keep the paint over the embedded rails further on.
+    for(let j=0;j<w.length;j+=1.30){
+      const s=Math.min(j+.49,w.length);
+      const [x,,z]=w.point(j,0,0),[u,v]=pierCoordinates(x,z);
+      if(i===1 && v>curb(u))continue;
+      if(i===1 && v>track(u)+4.3+.49){
+        const mark=(d,side)=>w.point(d,street+.003,side);
+        batch.quad(m.edge,mark(j,-1.03),mark(s,-1.03),mark(s,1.03),mark(j,1.03));
+      }else w.box(m.edge,j,s,-.074,-.058,-1.03,1.03);
+    }
   }
   const transitBlue=solid('#657b89',.53),windbreak=new THREE.MeshBasicMaterial({
     color:'#b2dad9',transparent:true,opacity:.22,side:THREE.DoubleSide,depthWrite:false});
@@ -775,7 +815,7 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
   // The artwork carries across the freight frontage. Its bearings use the
   // mapped promenade and the near edge photographed beside the café bench.
   const ribbon=[[-780,7.90],[-843.87,9.37],[-868.95,10.39],[-893.34,9.98],[-908,9.89]];
-  addPromenadeRibbon(parent,ribbon.map(xy),.067);
+  addPromenadeRibbon(parent,ground,ribbon.map(xy),.067);
   const innerEdge=u=>10.39+(u+868.95)*.01681+.762;
   const aggregate=new THREE.TextureLoader().load(new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href);
   aggregate.colorSpace=THREE.SRGBColorSpace;
@@ -786,10 +826,10 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
   apron.map=aggregate;
   apron.userData.groundTiling=true;
   fill(apron,quad(-893.34,-868.95,innerEdge,cafeFace),.061);
-  const joint=solid('#44453d');
+  const cafeJoint=solid('#44453d');
   function expansionJoint(a,b,width){
     const edge=wall(xy(a),xy(b)),p=(s,d)=>edge.point(s,.064,d);
-    batch.quad(joint,p(0,-width/2),p(edge.length,-width/2),p(edge.length,width/2),p(0,width/2));
+    batch.quad(cafeJoint,p(0,-width/2),p(edge.length,-width/2),p(edge.length,width/2),p(0,width/2));
   }
   expansionJoint([-893.34,innerEdge(-893.34)],[-868.95,innerEdge(-868.95)],.015);
   for(let u=-892.55;u<-869;u+=1.524){
