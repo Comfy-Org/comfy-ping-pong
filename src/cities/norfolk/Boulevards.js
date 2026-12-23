@@ -191,24 +191,30 @@ function brambletonWalks(avenue, roads, paved, trees) {
   }
   // Only fit guards to street trees behind the kerb. Keep the entire
   // 64 cm guard outside the walk, including at cross streets.
-  const wells = [], narrow = [];
+  const wells = [], narrow = [], flush = [];
   for (const tree of trees) {
     if (tree.boulevard) continue;
     const { at: [x, z] } = tree;
     if (!insideBorder(tree.at)) continue;
     if (paths.some((p) => near(p, x, z, 0.41))) continue;
-    for (const run of runs) {
-      const { at, length, half, side, turn } = run;
+    const run = runs.find(({ at, length, half, side, turn }) => {
       const [a, b] = at(0, 0);
       const t = (x - a) * Math.cos(turn) - (z - b) * Math.sin(turn);
       const offset = ((x - a) * Math.sin(turn) + (z - b) * Math.cos(turn)) * side;
-      if (t < 0 || t > length || offset < half + 0.36 || offset > half + 3.6) continue;
+      return t >= 0 && t <= length && offset >= half + 0.36 && offset <= half + 3.6;
+    });
+    if (run) {
       tree.guardRadius = 0.32;
-      tree.brambleton = true;
       const tight = paths.some((p) => near(p, x, z, 0.76));
-      (tight ? narrow : wells).push([x, z, turn]);
-      break;
+      (tight ? narrow : wells).push([x, z, run.turn]);
+    } else {
+      // Short returns and the western verge have no long slab run.
+      // Use flush grilles here to preserve the original trunk clearance.
+      const street = avenue.find(r => near(r, x, z, 5.5));
+      if (!street || paths.some(p => near(p, x, z, 0.51))) continue;
+      flush.push([x, z, Math.atan2(-street.v, street.u)]);
     }
+    tree.brambleton = true;
   }
   // Pave the bends flush. They carry no kerbs or new ironwork across
   // the ramps, and do not change the placement of the tree guards.
@@ -219,7 +225,7 @@ function brambletonWalks(avenue, roads, paved, trees) {
   });
   const corners = segments(returns).map(({ at, length, road, u, v }) =>
     ({ at, length, half: road.width / 2, turn: Math.atan2(-v, u) }));
-  return { runs, corners, wells, narrow };
+  return { runs, corners, wells, narrow, flush };
 }
 
 // Through walks on both sides of Granby and Boush. Order each chain
@@ -610,7 +616,9 @@ export function boulevards(plan, plaza) {
     }
   }
   const brambleton = brambletonWalks(avenue, roads, paved, planted);
-  for (const { at, guardRadius, boulevard, granby } of planted) if (!guardRadius && !boulevard && !granby) grass.disc(...at, 1.2);
+  for (const tree of planted) {
+    if (!tree.guardRadius && !tree.brambleton && !tree.boulevard && !tree.granby) grass.disc(...tree.at, 1.2);
+  }
   return { white, yellow, grass, brick, stalls, trees: planted, bars, walks, bays: clear, brambleton, landings, crossingBed,
     downtown: downtownWalks(paved), saintPauls: saintPaulsWalks(paved) };
 }

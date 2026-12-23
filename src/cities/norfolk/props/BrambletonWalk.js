@@ -428,22 +428,27 @@ function inlet() {
   return casting(parts);
 }
 
-function guard(radius) {
+const fullRadius = 0.73, narrowRadius = 0.39, flushRadius = 0.48;
+const ironRadius = fullRadius - 0.105;
+
+function guard(radius, upright = true) {
   const parts = [];
   const collar = (profile, color, segments = 16) => {
     parts.push([new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segments), color]);
   };
   const brass = lampBrass().color;
-  const compact = radius < 0.5, lip = radius - (compact ? 0.024 : 0.054);
-  const facets = compact ? 24 : 32;
+  const compact = radius < fullRadius;
+  const rim = compact ? radius : ironRadius;
+  const lip = rim - (compact ? 0.024 : 0.054);
+  const facets = radius === narrowRadius ? 24 : 32;
   const ring = (a, b, h, color) => {
     parts.push([new THREE.RingGeometry(a, b, facets).rotateX(-Math.PI / 2).translate(0, h, 0), color]);
   };
   // The eight main ribs align with the feet of the cage. Chamfer
   // their edges down to the dark slot bed so the gaps read at eye level.
   ring(0.065, 0.249, 0.007, FRONTAGE.bronze);
-  ring(0.224, radius, 0.009, tires);
-  collar([[radius, 0.008], [radius - 0.012, 0.023], [lip, 0.023]], slate, facets);
+  ring(0.224, rim, 0.009, tires);
+  collar([[rim, 0], [rim, 0.009], [rim - 0.012, 0.023], [lip, 0.023]], slate, facets);
   const spokes = (inner, outer, count) => {
     const pitch = 2 * Math.PI / count;
     for (let i = 0; i < count; i++) {
@@ -461,18 +466,40 @@ function guard(radius) {
       parts.push([g.rotateY(i * pitch), main ? windows[1] : windows[2]]);
     }
   };
+  if (!upright) {
+    // Open root well at short returns. Two concentric hoops bind
+    // the radial bars without projecting above the grate.
+    spokes(0.249, lip, 32);
+    collar([[0.268, 0.01], [0.263, 0.026], [0.235, 0.026], [0.224, 0.007]], slate, facets);
+    ring(0.237, 0.248, 0.027, brass);
+    ring(0.366, 0.388, 0.027, windows[2]);
+    return casting(parts);
+  }
   if (compact) spokes(0.3, lip, 24);
   else {
     spokes(0.3, 0.489, 24);
     ring(0.483, 0.518, 0.026, slate);
     spokes(0.513, lip, 48);
-    ring(radius - 0.034, radius - 0.024, 0.024, windows[1]);
+    ring(rim - 0.034, rim - 0.024, 0.024, windows[1]);
+    // Seat the full grates in eight radial stone cuts. A recessed
+    // backing closes the saw joints and the reveal beside the iron.
+    ring(rim - 0.01, radius - 0.006, 0.006, FRONTAGE.recess);
+    collar([[radius, 0], [radius - 0.009, 0.017], [radius - 0.016, 0.021]], FRONTAGE.cornice, facets);
     for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4;
+      // Follow the chord of the lip at both ends of the joint.
+      const stone = new THREE.RingGeometry(rim + 0.009, radius - 0.016, facets / 8, 1,
+        angle + 0.009, Math.PI / 4 - 0.018);
+      parts.push([stone.rotateX(-Math.PI / 2).translate(0, 0.021, 0),
+        i % 2 ? FRONTAGE.cornice : FRONTAGE.precast]);
       parts.push([new THREE.CircleGeometry(0.013, 6).rotateX(-Math.PI / 2)
-        .translate(0, 0.025, radius - 0.031).rotateY(i * Math.PI / 4), brass]);
+        .translate(0, 0.025, rim - 0.031).rotateY(angle), brass]);
     }
   }
   collar([[0.304, 0.01], [0.29, 0.073], [0.237, 0.073], [0.225, 0.008]], slate);
+  // Roll the top lip of the shoe ring. Catch the light on its
+  // exposed shoulders between the eight square staves.
+  collar([[0.278, 0.072], [0.273, 0.082], [0.257, 0.082], [0.251, 0.072]], brass, facets);
   // Eight cast uprights turn in below a row of arched openings.
   // Each shoe, bowed stave and moulding fits the 32 cm trunk radius.
   const arch = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(
@@ -601,7 +628,7 @@ function accessCover() {
   return casting(parts);
 }
 
-export function buildSidewalkDetails({ runs, wells, narrow, plates }, crossings, shadows, boulevard, granby) {
+export function buildSidewalkDetails({ runs, wells, narrow, flush, plates }, crossings, shadows, boulevard, granby) {
   const group = new THREE.Group();
   group.name = 'Downtown sidewalk fittings';
   group.position.y = STREET;
@@ -686,14 +713,17 @@ export function buildSidewalkDetails({ runs, wells, narrow, plates }, crossings,
     const d = i % 4 ? r : r + toe;
     return [Math.cos(i * Math.PI / 16) * d, Math.sin(i * Math.PI / 16) * d];
   });
-  for (const [sites, radius] of [[wells, 0.73], [narrow, 0.39]]) {
+  const reveal = [[feet(ironRadius - 0.023, 0), 0], [feet(ironRadius, 0), 0.62],
+    [feet(ironRadius + 0.053, 0), 0]];
+  for (const [sites, radius] of [[wells, fullRadius], [narrow, narrowRadius], [flush, flushRadius]]) {
     const shade = [[feet(0.292, 0.011), 0.66], [feet(0.316, 0.044), 0.33],
-      [feet(0.368, radius < 0.5 ? 0.02 : 0.09), 0]];
+      [feet(0.368, radius === narrowRadius ? 0.02 : 0.09), 0]];
     for (const [x, z, turn] of sites) {
-      shadows.patch(x, STREET, z, turn, shade, 0.03);
+      if (sites !== flush) shadows.patch(x, STREET, z, turn, shade, 0.03);
+      if (sites === wells) shadows.patch(x, STREET, z, turn, reveal, 0.025);
       // Hard contact at the iron rim, then a wider penumbra. Keep
       // both below the grate and darken only the mulch at the stem.
-      shadows.disc(x, STREET, z, radius - 0.012, 0.079, 0.74, 24, 0.005);
+      shadows.disc(x, STREET, z, radius - 0.012, 0.079, 0.74, 32, 0.005);
       shadows.disc(x, STREET, z, radius, 0.34, 0.34, 20, 0.004);
       shadows.disc(x, STREET, z, 0.161, 0.106, 0.7, 16, 0.012);
     }
@@ -707,8 +737,9 @@ export function buildSidewalkDetails({ runs, wells, narrow, plates }, crossings,
     [valves, valveCover(), walkMetal(), 'Avenue valve covers'],
     [covers, accessCover(), walkMetal(), 'Downtown access covers'],
     [drains, inlet(), walkMetal(), 'Gutter grates'],
-    [wells, guard(0.73), walkMetal(), 'Tree grates and guards'],
-    [narrow, guard(0.39), walkMetal(), 'Compact tree guards'],
+    [wells, guard(fullRadius), walkMetal(), 'Tree grates and guards'],
+    [narrow, guard(narrowRadius), walkMetal(), 'Compact tree guards'],
+    [flush, guard(flushRadius, false), walkMetal(), 'Brambleton open tree grates'],
     [boulevard.racks, cycleStand(), walkMetal(), 'Saint Pauls bicycle stands'],
     [boulevard.baskets, litterBasket(), walkMetal(), 'Saint Pauls litter baskets'],
     [granby.wells, treeGrate(), walkMetal(), 'Granby tree grates'],
