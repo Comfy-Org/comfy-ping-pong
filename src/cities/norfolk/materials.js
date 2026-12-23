@@ -717,9 +717,14 @@ function pierReflections(surface, { x, z, level, top, shoulder, head, west, side
         // overhang. The bronze glass darkens towards the head.
         float ceiling = smoothstep(hall.w - 0.19, hall.w + 0.19, pane.y + slope.y * eave);
         float sky = smoothstep(-0.07, 0.31, ray.y);
-        outgoingLight *= mix(vec3(0.75, 0.8, 0.9), vec3(0.83, 0.9, 1.0), sky);
-        outgoingLight *= 1.0 - 0.72 * ceiling;
-        diffuseColor.a = 0.79 + 0.14 * max(ceiling, 1.0 - forward);
+        // The deep gallery and stone cheeks shade the ends of each
+        // glazed elevation even outside the moving shadow map.
+        float bays = west ? 2.5 : 3.5;
+        float jamb = bays * row.z - abs(west ? pane.z : pane.x);
+        float reveal = smoothstep(0.0, 1.45, jamb) * smoothstep(0.0, 2.1, hall.w - pane.y);
+        outgoingLight *= mix(vec3(0.38, 0.44, 0.56), vec3(0.53, 0.68, 0.86), sky);
+        outgoingLight *= (1.0 - 0.72 * ceiling) * mix(0.52, 1.0, reveal);
+        diffuseColor.a = 0.89 + 0.09 * max(ceiling, 1.0 - forward);
         vec3 stone = vec3(0.032, 0.029, 0.026) * (1.0 + 1.4 * smoothstep(-0.26, 0.0, edge));
         outgoingLight = mix(outgoingLight, stone, mask * 0.8);
       #endif
@@ -756,7 +761,7 @@ export function glazing(hall, envMap = null, bearing) {
   }
   const map = windowMap;
   // Behind the Hall glass is a full-height foyer, lit by pendant clusters.
-  const plate = phong({ map, transparent: true, color: '#50718a', opacity: 0.79, depthWrite: false,
+  const plate = phong({ map, transparent: true, color: '#50718a', opacity: 0.89, depthWrite: false,
     specular: '#26323c', envMap, combine: THREE.MixOperation, reflectivity: 0.245 });
   return envMap && bearing ? pierReflections(plate, bearing) : plate;
 }

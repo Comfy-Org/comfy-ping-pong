@@ -62,9 +62,24 @@ export class Facade {
       // The box office occupies the central opening on two fronts.
       if (entry === 'counter') continue;
       if (entry === 'window') {
-        clear(mid, 0, bay, gallery);
-        box(this.bands, mid, 0, 0, bay, 0.31, 0.24);
-        for (const side of [-1, 1]) box(this.bands, mid + side * pane / 2, 0, 0, 0.1, gallery, 0.22);
+        // Fold the flanking lights into the deep lower arcade. End
+        // the bronze sill and lintel on the same plane as the piers.
+        const recess = 0.82, head = gallery - 1.16, sill = 0.43;
+        const rise = head - sill;
+        box(this.bands, mid, head, -recess / 2, bay, gallery - head, recess + 0.3);
+        box(this.bands, mid, 0, -recess / 2, bay, sill, recess + 0.24);
+        clear(mid, -recess, pane, rise, sill);
+        for (const side of [-1, 1]) {
+          const edge = mid + side * pane / 2;
+          const length = Math.hypot(pane, recess);
+          const angle = turn - side * Math.atan2(recess, pane);
+          const px = x + (mid + side * pane) * c - recess * s / 2;
+          const pz = z - (mid + side * pane) * s - recess * c / 2;
+          this.doors.add(new THREE.PlaneGeometry(length, rise), px, base + sill + rise / 2, pz, angle);
+          this.frames.box(length, 0.1, 0.14, px, base + head - 0.83, pz, angle);
+          box(this.bands, edge, sill, -recess, 0.14, rise, 0.23);
+        }
+        box(this.frames, mid, head - 0.83, -recess, pane, 0.1, 0.14);
         continue;
       }
       // The middle third of each entrance folds back into a glazed

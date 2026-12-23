@@ -5,7 +5,7 @@ import { STREET } from './Podium.js';
 import { hallRailings, RAIL_SILL } from '../props/ChryslerRailings.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Facade } from './Facade.js';
-import { colonnade, PIER_H } from './HallColonnade.js';
+import { colonnade, pierOffset, PIER_H } from './HallColonnade.js';
 import { hallRoof, STAGE_TOP } from './HallRoof.js';
 
 const STEPS = 7, RISE = 0.15, TREAD = 0.54;
@@ -250,27 +250,45 @@ function eastFront(panels, facade, shade, trim, caps, edge, wall, z, depth, bay)
   }
 }
 
-// Recess the loading opening under the north gallery. The dock and its
-// threshold stay behind the existing wall, clear of the service court.
-function northDock({ shade, caps, panels, trim }, x0, x1, z0, centre, pitch) {
+// Continue the gallery grid down through the retaining wall. The
+// battered supports and the cap stay inside the old face of the dock.
+function northDock({ shade, caps, panels, trim }, x0, x1, z0, pitch) {
   const height = FLOOR - STREET;
-  const left = centre - pitch / 2, right = centre + pitch / 2;
-  for (const [lo, hi] of [[x0, left], [right, x1 - 1]]) {
-    shade.box(hi - lo, height, 1.92, (lo + hi) / 2, STREET, z0 + 1.04);
-    const n = Math.ceil((hi - lo) / 3.2), w = (hi - lo) / n;
-    for (let i = 0; i < n; i++) {
-      panels.box(w - 0.046, height - 0.52, 0.12, lo + (i + 0.5) * w, STREET + 0.28, z0 + 0.06);
+  const pier = i => (x0 + x1) / 2 + pierOffset(i, 9, pitch);
+  const centre = (pier(5) + pier(6)) / 2;
+  const span = x1 - 1 - x0, mid = x0 + span / 2;
+  caps.box(span, 0.19, 2, mid, FLOOR - 0.19, z0 + 1);
+  trim.box(span, 0.11, 1.91, mid, FLOOR - 0.3, z0 + 1.045);
+  for (const [end, start, sign] of [[x0, 5, -1], [x1 - 1, 6, 1]]) {
+    const jamb = pier(start);
+    trim.box(Math.abs(end - jamb), height - 0.3, 1.53, (end + jamb) / 2, STREET, z0 + 1.235);
+    for (let i = start; i >= 0 && i <= 9; i += sign) {
+      const x = pier(i);
+      const next = i === 0 || i === 9 ? end : pier(i + sign);
+      const width = Math.abs(next - x);
+      panels.pier(x, z0, 0, [
+        [STREET, 1.32, 0.81, 0, 0.405],
+        [FLOOR - 0.3, 0.76, 0.63, 0, 0.375],
+      ]);
+      // Deep joints at the head and foot expose the granite backing.
+      const n = Math.round(width / 2.5), slab = width / n;
+      for (let k = 0; k < n; k++) {
+        panels.box(slab - 0.045, height - 0.8, 0.29,
+          x + sign * (k + 0.5) * slab, STREET + 0.31, z0 + 0.405);
+      }
     }
-    caps.box(hi - lo, 0.19, 0.18, (lo + hi) / 2, FLOOR - 0.19, z0 + 0.09);
+    panels.box(0.66, height - 0.3, 0.54, end - sign * 0.33, STREET, z0 + 0.31);
   }
-  trim.box(pitch, height, 0.24, centre, STREET, z0 + 1.89);
-  trim.box(pitch, 0.18, 1.84, centre, FLOOR - 0.18, z0 + 0.92);
-  shade.box(pitch, 0.08, 1.8, centre, STREET, z0 + 0.9);
+  // Splay the two reveals back to a shutter in the shadow of the deck.
+  trim.box(pitch, height - 0.3, 0.24, centre, STREET, z0 + 1.88);
   for (const side of [-1, 1]) {
-    shade.box(0.74, height, 1.76, centre + side * (pitch / 2 - 0.37), STREET, z0 + 0.9);
+    shade.pier(centre + side * pitch / 2, z0, 0, [
+      [STREET, 1.21, 1.48, -side * 0.35, 1.14],
+      [FLOOR - 0.3, 0.68, 1.48, -side * 0.35, 1.14],
+    ]);
   }
   for (let i = 0; i < 10; i++) {
-    shade.box(pitch - 1.92, 0.201, 0.12, centre, STREET + 0.26 + 0.22 * i, z0 + 1.68);
+    shade.box(pitch - 2.14, 0.201, 0.12, centre, STREET + 0.1 + 0.22 * i, z0 + 1.73);
   }
 }
 
@@ -292,7 +310,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const panels = new Parts();
   const structure = { group, shade, trim, caps, stone, panels, concrete: new Parts() };
   const pitch = (w - 2 * inset) / 9;
-  northDock(structure, x0, x1, z0, x + pitch, pitch);
+  northDock(structure, x0, x1, z0, pitch);
   // Set the flag course into the existing podium. Its top stays
   // exactly level with both flights and the recessed vestibules.
   shade.box(w - 1, FLOOR - STREET - 0.12, d - 2, x - 0.5, STREET, z + 1);

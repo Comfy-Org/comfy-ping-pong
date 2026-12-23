@@ -124,12 +124,11 @@ export const hallDrive = 1246283647;
 // Both edges of the service drive stop before the footways. Keep the
 // Charlotte crossing and the access to the south steps flush as well.
 export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, asphalt, kerbs, mass, shadows) {
-  // A flush loading apron at the inner end of the north drive.
+  // The north walk meets the plinth all the way from the garage
+  // to the bend at the boulevard. Keep it continuous across the dock.
   brick.shape([[55, 17], [106, -4], [125, 31], [55, 33]]);
-  walks.ribbon([[57, 30.4], [120, 30.4], [135.1, 27]], 3.42, false);
-  const apron = [[88, 26.9], ...bend([88, 25.8], [88, 22.2], [91.6, 22.2]),
-    ...bend([100.7, 22.2], [104.3, 22.2], [104.3, 25.8]), [104.3, 26.9]];
-  walks.shape([...apron, [104.3, 32.8], [88, 32.8]]);
+  walks.shape([[57, 28.7], [120, 28.7], [134.7, 25.32], [135.5, 28.68],
+    [121, 32.78], [57, 32.78]]);
 
   // Frame the Little Hall forecourt with grass behind the mapped walks.
   // Keep a broad landing for the ticket windows and an open route from
@@ -211,7 +210,12 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
   }
   const [northJamb, southJamb] = garageMouth;
   garageBays(mass, STREET);
-  const southLip = [apron[0], ...bend([79, 26.9], [74, 26.9], [70.8, southJamb[1]]), southJamb];
+  // Roll the two curb returns into the walk. The fan of concrete
+  // tapers from the gutter to the dock without a lip across its mouth.
+  const southLip = [
+    ...bend([89.65, 28.46], [88.8, 26.9], [86.4, 26.9]),
+    ...bend([79, 26.9], [74, 26.9], [70.8, southJamb[1]]), southJamb,
+  ];
   const west = [
     northJamb, ...bend([61, northJamb[1]], [65.1, northJamb[1]], [72.4, 13.7]),
     ...bend([101.5, 2.32], [106.4, 0.4], [109.4, 3.5]),
@@ -219,15 +223,20 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
     [cx - 1, cz - throat],
   ];
   const east = [
-    apron.at(-1),
+    ...bend([102.65, 28.46], [103.5, 26.9], [104.56, 26.9]),
     ...bend([104.8, 26.9], [108.6, 26.9], [110.6, 22.5]),
     ...bend([112.6, 18.1], [114.7, 13.5], [cx, cz + throat]),
   ];
   asphalt.shape([...southLip, ...west, [tx, tz - throat], [tx, tz + throat], ...east.slice().reverse()]);
   lawn([[55.5, 16.17], [101.6, -2.9], [102, 1.55], [72.1, 13], [62, 15.9]]);
-  curb(...southLip);
-  curb(...west);
-  curb(...east);
+  const apron = [...southLip.slice(0, 9).reverse(), ...east.slice(0, 9)];
+  kerbs.shape([...apron, [102.65, 29], [89.65, 29]]);
+  walks.shape([...apron.slice(1, -1).map(([x, z]) => [x, z + 0.24]), [102.64, 29], [89.66, 29]]);
+  for (const edge of [southLip, west, east]) sidewalkKerb(edge, kerbs, mass, shadows);
+  // Leave the diagonal boulevard sidewalk clear of the inside verge.
+  lawn([...bend([111.1, 26.95], [109.8, 26.95], [110.55, 25.45]),
+    ...bend([113.6, 19.1], [116.1, 14.6], [120.5, 14.5]),
+    ...bend([123.7, 20.7], [125.6, 24.55], [122.8, 26.06]), [119.2, 26.95]]);
   // Flat splays at the mouth leave the paved footway uninterrupted.
   const [mx, mz] = north.pts[0];
   asphalt.shape([...bend([tx, tz - throat], [126, 6.5], [125.1, 3.8]),

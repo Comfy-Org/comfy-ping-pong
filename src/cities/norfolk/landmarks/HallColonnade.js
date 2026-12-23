@@ -14,25 +14,36 @@ function shaft(floor, shoulder, foot, head) {
     sections.push([y, w, depth, 0, 0, 0, cut]);
     tones.push(tone);
   };
-  add(floor, 0.79, 0.89, 0.19, 0.43);
-  add(floor + 0.24, 0.83, 0.94, 0.21, 0.74);
-  for (let i = 0; i <= 5; i++) {
-    const t = i / 6, y = shoulder + t * (PIER_H - shoulder);
+  // The shaft reaches its widest section at the underside of the
+  // gallery. Keep the long planar arrises unbroken between pours.
+  add(floor, 0.61, 0.71, 0.15, 0.32);
+  add(floor + 0.18, 0.65, 0.76, 0.16, 0.61);
+  add(shoulder - 0.04, ...foot, 0.52);
+  for (let i = 0; i < 3; i++) {
+    const t = i / 3, y = shoulder + t * (PIER_H - shoulder);
     const [w, d, cut] = foot.map((v, j) => THREE.MathUtils.lerp(v, head[j], t));
-    add(y - 0.016, w, d, cut, 0.72);
-    add(y, w - 0.032, d - 0.032, cut, 0.44);
-    add(y + 0.016, w, d, cut, 0.76);
+    if (i) add(y - 0.018, w, d, cut, 0.61);
+    add(y, w - 0.036, d - 0.036, cut, 0.34);
+    add(y + 0.018, w, d, cut, i ? 0.68 : 0.57);
   }
-  add(PIER_H - 0.22, 0.91, 0.94, 0.26, 0.61);
-  add(PIER_H, ...head, 0.36);
+  add(PIER_H - 0.46, ...head, 0.52);
+  add(PIER_H - 0.19, head[0] - 0.04, head[1] - 0.04, head[2], 0.38);
+  add(PIER_H, 0.52, 0.57, 0.16, 0.28);
   return casting(sections, 0, tones);
+}
+
+// Both the long colonnades and the retaining wall below them
+// shorten the last bay at either end to make room for the returns.
+const CORNER_SET = 1.94;
+export function pierOffset(i, bays, pitch) {
+  return (i - bays / 2) * pitch + (i === 0 ? CORNER_SET : i === bays ? -CORNER_SET : 0);
 }
 
 // On each elevation +Z points out of the building. Stop the two rows
 // short of the corner so both bearings show against the stone return.
 export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }) {
   const level = gallery - 1.26;
-  const shoulder = [1.51, 1.85, 0.52], head = [0.9, 0.92, 0.26];
+  const shoulder = [1.32, 1.56, 0.4], head = [0.73, 0.79, 0.225];
   const column = shaft(floor, level, shoulder, head);
   const lamp = new THREE.BoxGeometry(0.44, 0.12, 0.84).rotateX(-0.57);
   const railInset = rail - (x - w / 2);
@@ -40,8 +51,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
   // On the pool front the eight shafts divide the full distance
   // between corner bearings evenly. The other rows follow the dock,
   // terrace stairs and Little Hall below their central bays.
-  const cornerSet = 1.94;
-  const plazaPitch = (d - 2 * (inset + cornerSet)) / 7;
+  const plazaPitch = (d - 2 * (inset + CORNER_SET)) / 7;
   const sidePitch = (w - 2 * inset) / 9;
   function elevation(turn, length, depth, bays) {
     const c = Math.cos(turn), s = Math.sin(turn);
@@ -55,8 +65,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     // Bring the plaza row forward to meet the gaps in the balcony guard.
     const line = west ? westInset : inset;
     const pitch = west ? plazaPitch : (length - 2 * inset) / bays;
-    const bearing = i => (i - bays / 2) * pitch +
-      (west ? 0 : i === 0 ? cornerSet : i === bays ? -cornerSet : 0);
+    const bearing = i => west ? (i - bays / 2) * pitch : pierOffset(i, bays, pitch);
 
     // Bay-sized soffit panels above a continuous shadow line. Return the
     // precast fascia around each corner over a narrower lower course.
@@ -67,8 +76,10 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     // Return the cap over the back of the parapet, and recess the
     // underside between the lintel and the two rows of soffit slabs.
     box(trim, 0, -0.5, ROOF - 0.37, capLength, 0.23, 0.22);
-    box(trim, 0, -0.18, PIER_H + 0.38, length, 0.19, 0.47);
-    box(trim, 0, -0.24, PIER_H + 0.41, length, 2, 0.45);
+    // Set the bearing beam behind the projecting fascia. The recess
+    // continues around the corner below the projecting vertical fins.
+    box(trim, 0, -0.28, PIER_H + 0.32, length, 0.38, 0.37);
+    box(trim, 0, -0.32, PIER_H + 0.68, length, 1.74, 0.29);
     for (let i = 0; i <= bays + 1; i++) {
       const lo = i ? bearing(i - 1) : -half - corner;
       const hi = i > bays ? half + corner : bearing(i);
@@ -78,16 +89,16 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       // bottom returns leave a continuous dark reveal over the piers.
       const [px, pz] = at(mid, -0.105);
       const face = casting([
-        [PIER_H + 0.55, panel - 0.08, 0.39, 0, 0],
-        [PIER_H + 0.61, panel, 0.48, 0, 0],
+        [PIER_H + 0.54, panel - 0.08, 0.36, 0, -0.06],
+        [PIER_H + 0.63, panel, 0.48, 0, 0],
         [ROOF - 0.23, panel, 0.48, 0, 0],
         [ROOF - 0.14, panel, 0.46, 0, 0],
-      ], 0.035, [0.36, 0.67, 0.72, 0.49]);
+      ], 0.035, [0.22, 0.49, 0.62, 0.41]);
       // The fascia was formed horizontally, across the grain of the shafts.
       const uv = face.attributes.uv;
       for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getY(j) * 2, uv.getX(j) / 2);
       concrete.add(face, px, 0, pz, turn);
-      box(stone, mid, -0.19, PIER_H, panel, 0.41, 0.51);
+      box(stone, mid, -0.22, PIER_H - 0.12, panel, 0.49, 0.53);
       // Carry the short faces through the corners, stopping the long
       // panels where they meet. Dark gaps expose the support above.
       const end = bays === 7 ? 0.46 : 4.96;
@@ -110,17 +121,17 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     }
     for (let i = 0; i <= bays; i++) {
       const u = bearing(i), [px, pz] = at(u, -line);
-      shadows.pad(px, floor, pz, 0.8, 0.88, turn, 1.35);
+      shadows.pad(px, floor, pz, 0.62, 0.72, turn, 1.18);
       concrete.add(column.clone(), px, 0, pz, turn);
       // The vertical returns stand proud of the upper fascia only.
       // Carry the lower course and its reveal straight past the column.
-      const [bx, bz] = at(u, 0.4);
+      const [bx, bz] = at(u, 0.32);
       concrete.add(casting([
-        [PIER_H + 0.47, 0.82, 0.71, 0, 0],
-        [PIER_H + 0.54, 0.89, 0.78, 0, 0],
-        [ROOF, 0.89, 0.78, 0, 0],
-      ], 0.04, [0.44, 0.85, 0.81]), bx, 0, bz, turn);
-      box(trim, u, 0.4, ROOF, 0.94, 0.085, 0.83);
+        [PIER_H + 0.44, 0.64, 0.54, 0, -0.07],
+        [PIER_H + 0.56, 0.72, 0.69, 0, 0],
+        [ROOF, 0.72, 0.69, 0, 0],
+      ], 0.04, [0.29, 0.67, 0.71]), bx, 0, bz, turn);
+      box(trim, u, 0.32, ROOF, 0.77, 0.085, 0.75);
       box(trim, u, 0.39, ROOF - 0.05, 0.16, 0.33, 0.17);
       const [lx, lz] = at(u, 0.62);
       trim.add(lamp.clone(), lx, ROOF + 0.39, lz, turn);
@@ -133,7 +144,10 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     const back = -5.53;
     const start = -half - (bays === 7 ? front : back);
     const stop = -start;
-    box(shade, 0, (face + back) / 2, level, stop - start, gallery - level, face - back);
+    // The deck bears on the flared shoulders. Pull the underside in
+    // from the edge so daylight picks out the chamfer along each bay.
+    box(shade, 0, (face + back) / 2, level + 0.22, stop - start, gallery - level - 0.22, face - back);
+    box(trim, 0, (face + back - 0.31) / 2, level + 0.08, stop - start, 0.15, face - back - 0.31);
     // Return the facing over the ends of the short slabs at the corners.
     const left = bays === 7 ? start - 0.12 : -half + (turn === 0 ? railInset - 0.14 : -front);
     const right = bays === 7 ? stop + 0.12 : half - (turn === 0 ? -front : railInset - 0.14);
@@ -143,11 +157,11 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       const width = hi - lo;
       const [px, pz] = at((lo + hi) / 2, face);
       concrete.add(casting([
-        [level, width - 0.07, 0.16, 0, 0],
-        [level + 0.07, width - 0.034, 0.24, 0, 0],
-        [gallery - 0.1, width - 0.034, 0.24, 0, 0],
-        [gallery - 0.075, width - 0.042, 0.18, 0, 0],
-      ], 0.016, [0.53, 0.86, 0.9, 0.48]), px, 0, pz, turn);
+        [level, width - 0.07, 0.36, 0, -0.23],
+        [level + 0.16, width - 0.034, 0.57, 0, -0.16],
+        [gallery - 0.14, width - 0.034, 0.57, 0, -0.16],
+        [gallery - 0.075, width - 0.042, 0.41, 0, -0.11],
+      ], 0.016, [0.26, 0.58, 0.7, 0.35]), px, 0, pz, turn);
     }
   }
   elevation(0, w, d, 9);
