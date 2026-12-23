@@ -309,13 +309,20 @@ function pierNine(batch,wall,solid){
   const pile=solid('#84644e'), wetPile=solid('#514943');
   for(let i=1;i<ring.length;i++){
     const w=wall(ring[i],ring[(i+1)%ring.length]),len=w.length;
-    w.box(waterline,0,len,-.54,.3,-1.8,1.8);
-    // Shadow beneath the apron shows between the outside row of timber piles.
-    w.box(waterline,0,len,-1.23,-.52,-1.8,1.14);
-    w.panel(underdock,0,len,-2.18,-.70,-1.75);
-    for(let u=1;u<len;u+=4.2){
+    // Port district survey §7, p.135. Keep the existing apron outline
+    // but open the timber frame below its asphalt deck. Bent spacing
+    // and the depth of the stringers are estimates from Pier 7.
+    w.box(underdock,0,len,.18,.30,-1.8,1.8);
+    w.box(pile,0,len,-.12,.18,-1.8,1.8);
+    w.box(waterline,0,len,-.40,-.12,1.24,1.66);
+    w.box(underdock,0,len,-.40,-.12,-1.76,-1.33);
+    w.panel(underdock,0,len,-2.25,-.40,-1.75);
+    const count=Math.ceil(len/2.65);
+    for(let j=0;j<count;j++){
+      const u=(j+.5)*len/count;
+      w.box(waterline,u-.22,u+.22,-.73,-.40,-1.76,1.78);
       const [x,,z]=w.point(u,0,1.42);
-      turned(batch,waterline,x,z,[[-2.8,.19],[.2,.19]],8);
+      turned(batch,pile,x,z,[[-2.8,.22],[-.72,.22]],8);
     }
     if (i===3) {
       // Paired timber fenders rise above the outer apron, in front of the

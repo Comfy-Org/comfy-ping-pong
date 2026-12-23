@@ -116,12 +116,25 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
       (x,z)=>grade(x,z)+.139*sign*(pierCoordinates(x,z)[0]-cut[i])/flare);
   }
   ground.floor(concrete,westWalk.map(xy),.051);
+  // Close the exposed edge of the opposite sidewalk and carry the
+  // rounded curb down to the asphalt without widening the walking area.
+  const west=wall(xy(westWalk[2]),xy(westWalk[3]));
+  const curb=[[0,.051],[-.12,.051],[-.16,.022],[-.175,-.067],[-.48,-.085]];
+  for(let j=1;j<curb.length;j++){
+    const [d,y]=curb[j-1],[e,h]=curb[j];
+    batch.quad(j===3?edge:concrete,west.point(0,y,d),west.point(west.length,y,d),
+      west.point(west.length,h,e),west.point(0,h,e));
+  }
   ground.floor(concrete,platformLink.map(xy),.122);
+  for(let i=1;i<platformLink.length;i++){
+    const side=wall(xy(platformLink[i-1]),xy(platformLink[i]));
+    side.panel(edge,0,side.length,-.09,.122);
+  }
   ground.floor(roads,[[-389,-56],[end,-56],[end,curbAt(end)+.1],[-389,curbAt(-389)+.1]].map(xy),-.09);
   // Carry the Green Street alignment to the car's southern limit, then
   // ease across to the existing Broadway rail ends beyond the palms.
   const tracks=surveyedTracks(end,-440);
-  for(const [i,line] of tracks.entries()){
+  const alignment=tracks.map((line,i)=>{
     const points=line.map(p=>pierCoordinates(...p));
     const target=i===0?-26.40:-22.78;
     const start=points.at(-1)[1];
@@ -137,20 +150,44 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
       }
       beam(batch,iron,[xy(a)[0],5.75,xy(a)[1]],[xy(b)[0],5.75,xy(b)[1]],.018);
     }
-  }
+    return points;
+  });
   const setts=palmMedianPaving(paving,pierNinePalms,{left:end,right:-389,near:-32,far:-12});
-  ground.floor(setts,[[-389,-28.65],[end,-26.55],[end,-15.9],[-440,-16.1],[-389,-18.90]].map(xy),-.08);
-  // Match the two raised strips at the Pier 15 joint. The water-side
-  // edge bows with the rail curve, keeping the surveyed palms on paving.
-  for(const rim of [
-    [[end,-27.80],[-401.25,-29.90],[-401.25,-26.50],[end,-24.40]],
+  // Carry the setts through the rail curve. Match the Broadway bed
+  // and its two concrete shoulders at the platform end.
+  const [inland,bayside]=alignment;
+  const offset=(line,d)=>line.map(([u,v])=>[u,v+d]);
+  // Fill between both islands. Taper to Broadway's 1.32 m bed
+  // and two concrete shoulders after the last palms.
+  const nose=-401.75;
+  const bedEdge=[[end,-25],[-440,-25],[nose,-27.55]];
+  const bayEdge=[[end,-15.25],[-440,-15.60],[nose,-18.05]];
+  for(const [line,sign,edgeLine] of [[inland,-1,bedEdge],[bayside,1,bayEdge]]){
+    const tail=line.filter(([u])=>u>=nose);
+    const border=offset(tail,1.53*sign);
+    const inner=offset(tail,1.32*sign);
+    ground.floor(edge,[...inner,...border.slice().reverse()].map(xy),-.08);
+    ground.floor(concrete,[...border,...offset(tail,1.97*sign).reverse()].map(xy),-.08);
+    edgeLine.push(...inner);
+  }
+  ground.floor(setts,[...bedEdge,...bayEdge.reverse()].map(xy),-.08);
+  // The last palms stand beside the platform link. Keep the inland
+  // curb clear of the outer rail as it sweeps into Broadway. Ease both
+  // noses back from the platform. Widths estimated from the west view.
+  const inner=offset(inland,-1.53).filter(([u])=>u>=-427.25 && u<=nose);
+  const rims=[
+    [[end,-27.80],[-402,-29.88],[-401.52,-29.71],[-401.25,-29.26],
+      [-401.25,-27.60],[-401.43,-27.23],...inner.reverse(),[-440,-24.40],[end,-24.40]],
     [[end,-15.77],[-440,-16.05],[-434,-16.23],[-428,-16.84],[-421,-17.78],
-      [-401.25,-18.58],[-401.25,-15.78],[-421,-15.28],[-440,-14.01],[end,-13.73]]
-  ]){
+      [-401.76,-18.57],[-401.39,-18.43],[-401.25,-18.08],[-401.25,-16.28],
+      [-401.39,-15.93],[-401.76,-15.77],[-421,-15.28],[-440,-14.01],[end,-13.73]]
+  ];
+  for(const rim of rims){
     ground.floor(setts,rim.map(xy),.085);
-    for(let i=0;i<rim.length-1;i++){
-      const side=wall(xy(rim[i]),xy(rim[i+1]));
-      side.panel(edge,0,side.length,-.09,.085);
+    for(let i=1;i<rim.length;i++){
+      const side=wall(xy(rim[i-1]),xy(rim[i]));
+      side.panel(edge,0,side.length,-.09,.048);
+      side.panel(concrete,0,side.length,.048,.085);
     }
   }
   // Join the Pier 15 and Broadway sections with one continuous pour.
