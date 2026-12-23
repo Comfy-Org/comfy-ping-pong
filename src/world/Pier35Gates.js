@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { turned } from './WaterfrontFixtures.js';
 
 // Sweep an octagonal tube through the two returns of a passenger door pull.
 // The pull projects toward the street but stays behind the masonry face.
@@ -54,12 +55,45 @@ function hingeBarrel(w,m,x,y){
   }
 }
 
+// The March 2026 shelter view shows fixed aluminum fillers below the
+// full-width transom. Keep the glass, hinges and sill on the same pitch.
+export function passengerDoorSpan(left,right){
+  const inset=(right-left)*.104;
+  return [left+inset,right-inset];
+}
+
 // Three pairs under the transom lights. Extrusions and hinge positions
 // are estimates from the closed leaves in the street photos.
-function passengerDoors(w,m,footShade,left,right){
+function passengerDoors(w,m,footShade,outerLeft,outerRight){
+  const [left,right]=passengerDoorSpan(outerLeft,outerRight);
+  for(const [a,b] of [[outerLeft,left],[right,outerRight]]){
+    // Recessed infill with folded returns, a heel plate and a shadow gap.
+    w.box(m.iron,a,b,.056,2.38,-.43,-.34);
+    w.box(m.lip,a+.042,b-.042,.17,2.30,-.342,-.308);
+    w.box(m.reveal,a,b,.061,.164,-.345,-.279);
+    w.box(m.lip,a,b,.115,.155,-.28,-.263);
+    for(const x of [a+.019,b-.019]){
+      w.box(m.lip,x-.019,x+.019,.164,2.34,-.343,-.268);
+      w.panel(m.trim,x-.012,x-.005,.173,2.33,-.266);
+    }
+    footShade((a+b)/2,-.26,(b-a)/2);
+  }
+  w.box(m.reveal,outerLeft,outerRight,2.30,2.38,-.432,-.301);
+  sill(w,outerLeft,outerRight,-.25,[
+    [2.376,0,m.iron],[2.384,.035,m.lip],[2.403,.035,m.trim],[2.414,0],
+  ]);
+  // The shelter photograph shows a flared cast guard at the right jamb.
+  // Mirror it at the obscured end. The flanges stay behind the wall plane.
+  for(const station of [outerLeft+.148,outerRight-.148]){
+    const [x,,z]=w.point(station,0,-.24);
+    turned(w.batch,m.iron,x,z,[
+      [.056,.212],[.09,.212],[.105,.198],[.22,.156],[.32,.126],
+      [.415,.126],[.443,.149],[.483,.149],[.505,.125],[.528,.066],[.532,0],
+    ]);
+    footShade(station,-.048,.14);
+  }
   const pitch=(right-left)/6;
   w.box(m.iron,left,right,.056,.09,-.42,-.262);
-  w.box(m.reveal,left,right,2.30,2.38,-.42,-.30);
   w.box(m.lip,left,right,2.328,2.375,-.31,-.262);
   for(let j=0;j<=6;j++){
     const x=left+j*pitch;
@@ -103,6 +137,11 @@ function passengerDoors(w,m,footShade,left,right){
     for(const x of [l,r])w.box(m.reveal,x-.049,x+.049,.925,1.066,-.54,-.403);
     w.box(m.reveal,latch-.032,latch+.032,.85,1.22,-.28,-.267);
     w.panel(m.lip,latch-.025,latch+.025,.862,1.208,-.266);
+    // Short overhead closer and its recessed slide rail behind the glass.
+    const end=hinge+(j%2?-.36:.36);
+    w.box(m.iron,l,r,2.137,2.18,-.50,-.423);
+    w.box(m.reveal,Math.min(hinge,end),Math.max(hinge,end),2.087,2.174,-.56,-.473);
+    w.box(m.lip,end-.023,end+.023,2.112,2.164,-.477,-.423);
     doorPull(w,m,latch);
   }
 }
@@ -114,7 +153,7 @@ function passengerDoors(w,m,footShade,left,right){
 export function buildPier35Gates(w,parent,m,glass,concrete,solid,north,south){
   const steel=solid('#979994',.48), dark=solid('#363c40',.64);
   const iron=m.iron;
-  const sheet=[],tints=[],indices=[],shade=[],opacity=[];
+  const sheet=[],tints=[],folds=[],indices=[],shade=[],opacity=[];
   // Shallow hex heads on the guide webs and on the bottom angle.
   function bolt(x,y,d,r){
     const corner=(i,z,scale=1)=>w.point(x+r*scale*Math.cos(i*Math.PI/3),y+r*scale*Math.sin(i*Math.PI/3),z);
@@ -130,8 +169,9 @@ export function buildPier35Gates(w,parent,m,glass,concrete,solid,north,south){
   const profile=[[0,0,.38],[.16,.016,.93],[.87,.020,1],[1,0,.38]];
   function curtain(a,b,head,d,count){
     const bottom=.225, pitch=(head-bottom)/count;
-    const stations=[a,a+.09,a+.33,b-.33,b-.09,b];
-    const light=[.28,.68,1,1,.68,.28];
+    const span=b-a;
+    const stations=[a,a+.09,a+.33,a+.26*span,a+.61*span,b-.33,b-.09,b];
+    const light=[.22,.54,.84,1,.92,.78,.51,.22];
     for(let i=0;i<count;i++){
       const y=bottom+pitch*i;
       const exposure=(.94+.038*Math.sin(13.7*i+3*a))*
@@ -143,8 +183,9 @@ export function buildPier35Gates(w,parent,m,glass,concrete,solid,north,south){
           for(let h=k-1;h<=k;h++){
             const [v,offset,brightness]=profile[h];
             sheet.push(...w.point(stations[j],y+pitch*v,d+offset));
-            const l=exposure*light[j]*brightness;
+            const l=exposure*light[j];
             tints.push(l,l,l);
+            folds.push(brightness);
           }
           if(j){
             const q=start+2*j;
@@ -209,6 +250,9 @@ export function buildPier35Gates(w,parent,m,glass,concrete,solid,north,south){
   // contact shade out over the existing pavement without adding floor hits.
   function threshold(left,right,d,reach,split=false,shadeStart=d){
     const far=split?-2.27:0;
+    // Close the millimetre step at the meeting of the two paving batches.
+    w.batch.quad(concrete,w.point(left,.051,far),w.point(right,.051,far),
+      w.point(right,.057,far),w.point(left,.057,far));
     w.batch.floor(concrete,[[left,d-.12],[right,d-.12],[right,far],[left,far]].map(([x,z])=>{
       const [u,,v]=w.point(x,0,z);return [u,v];
     }),.056);
@@ -236,6 +280,18 @@ export function buildPier35Gates(w,parent,m,glass,concrete,solid,north,south){
   curtain(-5.16,-.075,head,d,48);
   curtain(.075,5.16,head,d,48);
   for(const x of [-5.16,0,5.16])track(x,d,head);
+  // Paired channels share a removable center beam. A wider seating plate
+  // and a shallow saddle distinguish its foot from the two jamb guides.
+  for(const side of [-1,1]){
+    const x=side*.108;
+    w.box(dark,x-.023,x+.023,.084,head,d+.025,d+.081);
+    w.box(steel,x-.012,x+.012,.355,head,d+.081,d+.101);
+    w.box(iron,x-.046,x+.046,.065,.134,d+.042,d+.142);
+    bolt(x,.101,d+.142,.019);
+  }
+  w.box(iron,-.164,.164,3.76,head,d+.113,d+.14);
+  for(const y of [3.815,3.965])for(const x of [-.11,.11])bolt(x,y,d+.14,.021);
+  footShade(0,d+.15,.17);
   threshold(-5.27,5.27,d,3.20,true);
   // Cover the splayed margins of the arch outside the walkable rectangle.
   for(const sign of [-1,1]){
@@ -253,17 +309,52 @@ export function buildPier35Gates(w,parent,m,glass,concrete,solid,north,south){
   for(const y of [4.09,4.27,4.96,5.05])
     w.box(m.reveal,-5.24,5.24,y,y+.048,d+.14,d+.192);
 
+  // Narrow hems return over the sheet and throw a dark line under the drip.
+  sill(w,-5.23,5.23,d,[
+    [3.975,.095,iron],[4.016,.204,dark],[4.07,.204,steel],[4.091,.182],
+  ]);
+  sill(w,-5.23,5.23,d,[
+    [4.933,.151,iron],[4.96,.214,steel],[5.005,.214,m.lip],[5.04,.174],
+  ]);
+
   const width=5.21,base=5.09,spacing=2*width/14;
   const crown=x=>4.85+5.43*Math.sqrt(Math.max(0,1-(x/5.23)**2));
+  // Each wood light has a deep stop behind a narrower painted face.
+  // Tessellate the top of the two outer lights to meet the round lining.
+  const stop=solid('#737772',.64);
   for(let j=0;j<14;j++){
-    const a=-width+j*spacing,b=a+spacing;
-    glass.addPanel(w,[a,b],[base,10.28],{columns:[j,j+1],rows:[0,5],
-      head:[crown(a),crown(b)],depth:d+.065,filter:[.44,.48,.50]});
-    if(j)w.box(m.frame,a-.04,a+.04,base,crown(a),d+.06,d+.146);
+    const a=-width+j*spacing;
+    const pieces=j===0||j===13?6:2;
+    for(let k=0;k<pieces;k++){
+      const l=a+spacing*k/pieces,r=a+spacing*(k+1)/pieces;
+      glass.addPanel(w,[l,r],[base,10.28],{columns:[j+k/pieces,j+(k+1)/pieces],rows:[0,5],
+        head:[crown(l),crown(r)],depth:d+.065,filter:[.34,.36,.40]});
+    }
+    if(j){
+      w.box(dark,a-.066,a+.066,base,crown(a),d+.04,d+.095);
+      w.box(stop,a-.042,a+.042,base,crown(a),d+.095,d+.156);
+    }
   }
   for(let i=1;i<=5;i++){
     const y=base+i*.94,half=5.23*Math.sqrt(1-((y-4.85)/5.43)**2);
-    w.box(m.frame,-half,half,y-.034,y+.034,d+.045,d+.152);
+    w.box(dark,-half,half,y-.061,y+.061,d+.041,d+.099);
+    sill(w,-half,half,d,[
+      [y-.054,.099,dark],[y-.034,.164,stop],[y+.031,.164,steel],[y+.054,.098],
+    ]);
+  }
+  // Project the portico shade onto the inset lights. Its sloping lower
+  // edge is estimated from the shelter photo. Keep it inside the reveal.
+  const arch=(x,t,alpha)=>{
+    const low=Math.min(crown(x),Math.max(base,6.94+.42*x));
+    shade.push(...w.point(x,low+t*(crown(x)-low),d+.171));
+    opacity.push(.007,.012,.024,alpha);
+  };
+  for(let i=0;i<48;i++){
+    const l=width*Math.cos(i*Math.PI/48),r=width*Math.cos((i+1)*Math.PI/48);
+    for(const [a,b,lo,hi] of [[0,.055,0,.54],[.055,1,.54,.78]]){
+      arch(l,a,lo);arch(r,a,lo);arch(r,b,hi);
+      arch(l,a,lo);arch(r,b,hi);arch(l,b,hi);
+    }
   }
 
   const [a,b]=north;
@@ -284,23 +375,30 @@ export function buildPier35Gates(w,parent,m,glass,concrete,solid,north,south){
     const object=new THREE.Mesh(geo,material);
     object.name=name;
     parent.add(object);
+    return geo;
   }
-  const galvanized=solid('#aaaeae',.52);
+  const galvanized=solid('#a1a9b1',.49);
   galvanized.vertexColors=true;
-  // Reduce the contrast of the individual folds when viewed across the
-  // tracks. At walking distance the geometry supplies the normal directly.
+  // As the slats approach pixel size, fade both the folded normal and
+  // the interlock's dark line. Preserve the shadow from the tracks.
   galvanized.onBeforeCompile=shader=>{
     shader.uniforms.gateNormal={value:new THREE.Vector3(-w.tz,0,w.tx)};
-    shader.vertexShader='varying float curtainHeight;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\ncurtainHeight=position.y;');
-    shader.fragmentShader='varying float curtainHeight; uniform vec3 gateNormal;\n'+
-      shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+    const varying='varying vec2 slat;\n';
+    shader.vertexShader=varying+'attribute float fold;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nslat=vec2(position.y,fold);');
+    shader.fragmentShader=varying+'uniform vec3 gateNormal;\n'+shader.fragmentShader
+      .replace('#include <color_fragment>',`
+        #include <color_fragment>
+        float distant=smoothstep(.007,.025,fwidth(slat.x));
+        diffuseColor.rgb*=mix(slat.y,.87,distant);
+      `)
+      .replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>
-        float distant=smoothstep(.015,.043,fwidth(curtainHeight));
         normal=normalize(mix(normal,mat3(viewMatrix)*gateNormal,distant));
       `);
   };
-  mesh('Pier 35 rolling steel',sheet,tints,3,galvanized,indices);
+  const rolling=mesh('Pier 35 rolling steel',sheet,tints,3,galvanized,indices);
+  rolling.setAttribute('fold',new THREE.Float32BufferAttribute(folds,1));
   const contact=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,
     side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
   contact.forceSinglePass=true;
