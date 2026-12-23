@@ -438,6 +438,7 @@ export function boulevards(plan, plaza) {
     625191256, 392769150, 1492978521, 1492978522, 1492978523, // Granby
   ]);
   for (const { road, at, length, v } of crossings) {
+    if (road.id === 1215394591) continue; // fitted to the bank drive on Boush
     if (saintPaulsCuts.has(road.id) || crossesBrambleton(road.id, v)) continue;
     const pts = [at(0, 0), at(length, 0)];
     // Bute and College Place are paved between the two carriageways.

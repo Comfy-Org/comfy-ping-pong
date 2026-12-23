@@ -1,3 +1,4 @@
+import { bankId, boushBank } from './BoushBank.js';
 import { condominiums } from './BoushCondominiums.js';
 import { boushLofts, greensCorner } from './GreensCourt.js';
 import { taylorWhittle, westOffices } from './WestFreemason.js';
@@ -9,10 +10,10 @@ import { FRONTAGE } from '../materials.js';
 import { wainwright } from './Wainwright.js';
 import { yorkGarage } from './YorkGarage.js';
 import { edgeApartments } from './EdgeApartments.js';
-import { face, around, brickFace, windowBay, storefront, balcony } from './StreetFront.js';
+import { face, brickFace, windowBay, storefront, balcony } from './StreetFront.js';
 import { freemasonHarbour } from './FreemasonHarbour.js';
 
-const { stone, bronze, lintel, cornice, precast, masonry, windows, sky, recess, slate, roofs, patina } = FRONTAGE;
+const { lintel, precast, masonry, windows, sky, slate, patina } = FRONTAGE;
 
 // A sloping metal skirt with projecting, individually capped dormers.
 // Fold the seams back with the slope behind the two pale gables.
@@ -34,83 +35,6 @@ function dormers(mass, f, left, right, eaves, n, roof) {
     mass.loft(rect(x - 1.18, x + 1.18, 0.43, 0.37), rect(x - 0.03, x + 0.03, 0.43, 0.37),
       top - 0.8, top - 0.19, lintel, { cap: true });
   }
-}
-
-// 403 Boush. The mapped west extension is the drive-through canopy,
-// and the shallow bay on Boush projects only above the sidewalk.
-export const bankId = 407402047;
-export function bankFootprint(ring) {
-  return [ring[4], ring[5], ring[10], [ring[3][0], ring[11][1]]];
-}
-
-// Full-height, bronze-framed lights recessed behind buff masonry piers.
-function bankWindows(glass, { point, band }, l, r, bottom, head, n, rows, depth) {
-  band(l, r, bottom, head, depth, bronze, depth - 0.16);
-  const dx = (r - l) / n, dy = (head - bottom) / rows;
-  for (let j = 0; j < n; j++) {
-    const a = point(l + j * dx + 0.048), b = point(l + (j + 1) * dx - 0.048);
-    for (let k = 0; k < rows; k++) {
-      const y = bottom + k * dy;
-      glass.panel(a, b, y + 0.05, y + dy - 0.05, k ? recess : FRONTAGE.tires,
-        depth + 0.039, k === rows - 1 ? windows[(j + 2) % 3] : slate);
-    }
-  }
-}
-
-function boushBank(mass, bricks, glass, { ring, top }) {
-  const plan = bankFootprint(ring), buff = masonry[3];
-  const base = 7.64, sill = 9.05, head = top - 1.43;
-  const core = plan.map(([x, z], i) => [x + (i === 0 || i === 3 ? 1 : -1), z + (i < 2 ? 1 : -1)]);
-  mass.block(core, { top: top - 0.4, tone: recess, roof: roofs[1] });
-  around(mass, plan, (f, i) => {
-    const { point, length: w, band } = f;
-    const front = i === 2, street = i === 1;
-    const n = front || i === 0 ? 3 : 5;
-    const pier = 1.09, dx = (w - pier) / n;
-    const wall = (l, r, y, h) => {
-      band(l, r, y, h, 0, buff, -1.09);
-      brickFace(bricks, point(l), point(r), h, buff, y, { scale: 1.12 });
-    };
-    wall(0, w, base, sill);
-    wall(0, w, head, top);
-    band(-0.09, w + 0.09, top, top + 0.16, 0.11, slate, -1.11);
-    for (let j = 0; j <= n; j++) {
-      const a = dx * j, l = a + pier, r = a + dx;
-      wall(a, l, 0, base);
-      wall(a, l, sill, head);
-      if (j === n) break;
-      bankWindows(glass, f, l, r, sill, head, front ? 7 : 5, 1, -0.23);
-      band(l, r, sill - 0.12, sill, 0.035, precast, -0.35);
-      if (front && j === 2) {
-        wall(l, r, 3.59, base);
-        bankWindows(glass, f, l, r, 0, 3.59, 5, 1, -0.87);
-      } else if (front || (street && j === 4)) {
-        wall(l, r, 0, 0.45);
-        bankWindows(glass, f, l, r, 0.45, base, 6, 3, -0.74);
-      } else {
-        wall(l, r, 0, 0.85);
-        wall(l, r, 3.01, 4.69);
-        wall(l, r, 6.82, base);
-        for (const y of [0.85, 4.69]) bankWindows(glass, f, l, r, y, y + 2.13, 5, 1, -0.29);
-      }
-    }
-  });
-  // A projecting stair on Boush steps through the roof parapet.
-  const bay = face(mass, ring[7], ring[8]);
-  bay.band(0, bay.length, 3.68, top + 0.67, 0, buff, -3.08);
-  brickFace(bricks, ring[7], ring[8], top + 0.67, buff, 3.68);
-  bankWindows(glass, bay, 1.02, bay.length - 1.02, 4.2, head, 5, 3, 0.07);
-  bay.band(-0.09, bay.length + 0.09, top + 0.67, top + 0.86, 0.13, slate, -3.17);
-  const entry = face(mass, ring[12], ring[0]);
-  entry.band(0, entry.length, 3.11, 3.29, 0.13, cornice, -4.94);
-  entry.band(0, entry.length, 3.29, 4.38, 0.14, bronze, -4.94);
-  for (let j = 0; j < 42; j++) {
-    const t = j * entry.length / 42;
-    entry.band(t, t + 0.058, 3.29, 4.38, 0.185, stone, 0.14);
-  }
-  const roof = face(mass, plan[0], plan[1]);
-  roof.band(4.1, 11.3, top - 0.4, top + 1.14, -5.9, cornice, -10.12);
-  roof.band(4, 11.4, top + 1.14, top + 1.39, -5.8, roofs[0], -10.22);
 }
 
 // The Freemason elevation continues 388 Boush's brick street wall
@@ -196,7 +120,7 @@ export function addBoush(mass, b, bricks, glass, decks) {
     case 407401887: abbey(mass, bricks, b); break;
     case 407401888: abbeyNeighbor(mass, bricks, b); break;
     case 408624612: greensCorner(mass, bricks, glass, b); break;
-    case bankId: boushBank(mass, bricks, glass, b); break;
+    case bankId: boushBank(mass, bricks, glass, decks, b); break;
     default: return false;
   }
   return true;

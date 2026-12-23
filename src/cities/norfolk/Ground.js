@@ -33,7 +33,8 @@ import { broadcastBlock, westOffice } from './landmarks/BroadcastBlock.js';
 import { hotelFootprint, residenceInn } from './landmarks/BoushGateway.js';
 import { granbyStudios } from './landmarks/GranbyStudios.js';
 import { martin } from './landmarks/Martin.js';
-import { addBoush, bankFootprint, bankId } from './landmarks/Boush.js';
+import { addBoush } from './landmarks/Boush.js';
+import { bankFootprint, bankId } from './landmarks/BoushBank.js';
 import { epworth, epworthId, epworthWalls } from './landmarks/Epworth.js';
 import { addExchangeBlock } from './landmarks/Exchange.js';
 import { addSkyline } from './landmarks/Skyline.js';
@@ -351,7 +352,7 @@ export class Ground {
     rotundaApproach(plan, avenues, roadway, kerbs, mass);
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass);
     kindredStreet(avenues, kerbs, roadway, mass);
-    boushStreet(plan.roads, avenues, kerbs, roadway, mass);
+    boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows);
     granbyStreet(plan, avenues, kerbs, roadway, mass);
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
