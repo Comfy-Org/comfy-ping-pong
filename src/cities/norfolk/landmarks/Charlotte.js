@@ -146,9 +146,10 @@ export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows) {
   // Brick fills the spaces between them, including the verge beside
   // the crossing. Turn the stone kerb down before the zebra stripes.
   brick.shape([[-72, 95.88], [138, 94.75], [138, 104.42], [-72, 104.25]]);
-  const edge = [[77.92, 104.39], [83.1, 104.32], [118.38, 104.38], [137.3, 104.41]];
-  curb(edge, kerbs, mass);
-  asphalt.shape([...edge, [137.3, 105.13], [77.92, 105.23]]);
+  const edge = [[77.92, 104.39], [83.1, 104.32], [118.38, 104.38], [139.99, 104.43]];
+  kerbs.ribbon(edge, 0.68, false);
+  sidewalkCurb(mass, edge.map(([x, z]) => d => [x, z + 0.15 - d]), 0.3, false, true);
+  asphalt.shape([...edge, [139.99, 105.13], [77.92, 105.23]]);
   for (const [x, sign] of [[71, 1], [77.92, -1]]) taper(x, 104.39, sign, 1.6, mass);
   walks.shape([[70.97, 103.72], [77.93, 103.72], [76.71, 104.56], [72.31, 104.56]]);
   brick.ribbon([[-66.8, 122.7], [10.6, 122.7]], 3.88, false);

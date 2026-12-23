@@ -251,6 +251,8 @@ function downtownWalks(paths) {
     [625191251, 0, 4, true], [625191260, 0, 3, true], [1492978535, 7, 8, true], [1492978534, 3, 4, true],
     // West Brambleton across the hotel frontage and studio return.
     [400661297, 1, 4], [1493522573, 1, 0], [400685107, 1, 2],
+    // Chrysler Hall, from the Charlotte steps around the Little Hall drive.
+    [400696218, 20, 21], [400696218, 21, 24], [400696218, 35, 36], [400696220, 0, 1],
     // Boush at the studios, York and Bute.
     [400661301, 3, 5], [400661302, 0, 3], [400661303, 0, 3],
     [400665810, 1, 0], [400665837, 0, 1], [400685094, 0, 1], [400685093, 0, 2],
@@ -270,6 +272,9 @@ function downtownWalks(paths) {
   // sections are the hand-laid walks on the two commercial blocks.
   const granby = z => [-161.13 + (z - 134.1) * 0.008, z];
   for (const [a, b] of [[117, 130.6], [137.5, 198.6], [205.4, 223.6]]) pave([granby(a), granby(b)]);
+  // Two pours along the Hall's north wall, leaving the dock apron flush.
+  pave([[58, 30.74], [88.6, 30.74]], 3.4);
+  pave([[103.7, 30.74], [119.8, 30.74]], 3.4);
   // Wrap the arts centre, keeping the brick edge clear of the stair.
   pave([[90, 124.7], [89.72, 163.8]]);
   pave([[92.6, 121.88], [114.92, 121.73], [141, 121.7]], 1.8);

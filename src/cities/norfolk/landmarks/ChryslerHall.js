@@ -5,7 +5,7 @@ import { STREET } from './Podium.js';
 import { hallRailings, RAIL_SILL } from '../props/ChryslerRailings.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Facade } from './Facade.js';
-import { colonnade, pierOffset, PIER_H } from './HallColonnade.js';
+import { colonnade, pierOffset, PIER_H, ROOF } from './HallColonnade.js';
 import { hallRoof, STAGE_TOP } from './HallRoof.js';
 
 const STEPS = 7, RISE = 0.15, TREAD = 0.54;
@@ -127,7 +127,10 @@ function cladding(panels) {
       const u = Math.abs(normal.getX(k)) > 0.5 ? z : x;
       const v = Math.abs(normal.getY(k)) > 0.5 ? z : y;
       uv.setXY(k, u / 3.3 + offset, v / 3.8);
-      const eave = 1 - THREE.MathUtils.smoothstep(PIER_H - y, 0, 2.6);
+      // Above the soffit the shade falls away from the foot of the drum.
+      const eave = y > PIER_H
+        ? 0.66 - 0.42 * THREE.MathUtils.smoothstep(y, ROOF - 0.3, ROOF + 2)
+        : 1 - THREE.MathUtils.smoothstep(PIER_H - y, 0, 2.6);
       const beam = 1 - THREE.MathUtils.smoothstep(Math.abs(y - GALLERY + 0.52), 0, 1.9);
       const tone = (0.92 + 0.08 * offset) * (1 - 0.43 * eave - 0.29 * beam);
       tint.setXYZ(k, tone, tone, tone);

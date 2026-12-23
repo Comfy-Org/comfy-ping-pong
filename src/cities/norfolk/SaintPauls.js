@@ -182,21 +182,6 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
     ...bend([165.1, 90.15], [163.8, 91.05], [161.95, 91.05]),
     ...bend([157.95, 91.05], [155.9, 91.05], [155.9, 88.9])]);
 
-  // A common section at each bend keeps both edges of the bevel closed.
-  function curb(...points) {
-    kerbs.ribbon(points, 0.88, false);
-    const joints = points.map(([x, z], i) => {
-      const [a, b] = points[Math.max(0, i - 1)], [c, d] = points[Math.min(i + 1, points.length - 1)];
-      const length = Math.hypot(c - a, d - b);
-      return r => [x + (d - b) * r / length, z - (c - a) * r / length];
-    });
-    for (let i = 1; i < joints.length; i++) {
-      const p = joints[i - 1], q = joints[i];
-      const strip = r => [p(r), q(r), q(-r), p(-r)];
-      mass.loft(strip(0.14), strip(0.115), 0, 0.11, FRONTAGE.cornice, { cap: true });
-    }
-  }
-
   // Follow the curve of St Paul's from the loading entrance to
   // the Charlotte crossing. End the raised lip before either ramp.
   const boulevard = roads.find(r => r.id === 1126859465);
@@ -259,8 +244,10 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
     ...bend([123.7, 20.7], [125.6, 24.55], [122.8, 26.06]), [119.2, 26.95]]);
   // Flat splays at the mouth leave the paved footway uninterrupted.
   const [mx, mz] = north.pts[0];
-  asphalt.shape([...bend([tx, tz - throat], [126, 6.5], [125.1, 3.8]),
-    [mx, mz], ...bend([131.6, 15.4], [129.5, 11.63], [tx, tz + throat])]);
+  const entry = bend([tx, tz - throat], [126, 6.5], [125.1, 3.8]);
+  const exit = bend([131.6, 15.4], [129.5, 11.63], [tx, tz + throat]);
+  asphalt.shape([...entry, [mx, mz], ...exit]);
+  for (const turn of [entry, exit]) kerbs.ribbon(turn, 0.54, false);
 
   const drive = roads.find(r => r.id === hallDrive);
   const [[x, z], [u, v]] = drive.pts.slice(-2);
@@ -268,7 +255,7 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
   const half = drive.width / 2;
   // Build the entire drop-off from one outline. The standard round
   // service-road cap used to protrude through the kerb at its head.
-  const edges = [];
+  const edges = [], rims = [];
   for (const side of [-1, 1]) {
     const edge = (t, out) => [centre(t) + side * (half + out), t];
     // Keep the inner walk straight and ease the opposite gutter
@@ -283,7 +270,12 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
     ];
     const turn = bend(edge(102.9, 0), edge(104.56, 0), edge(104.56, 3.4));
     edges.push([...rim(0), ...turn]);
-    curb(...rim(0.14));
+    // Keep the inner and outer arcs concentric. Join the two halves
+    // across the head of the bay before lowering the Charlotte ends.
+    const outer = rim(0.3);
+    rims.push(rim(0).map(([a, b], i) => d => [
+      a + (outer[i][0] - a) * d / 0.3, b + (outer[i][1] - b) * d / 0.3,
+    ]));
     // A flush stone gutter turns onto Charlotte beyond the sidewalk.
     kerbs.ribbon(turn, 0.67, false);
     brick.shape([...rim(0.26), edge(99.5, 1.36), edge(93.2, out / 2 + 1.32),
@@ -300,7 +292,9 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
     }
   }
   asphalt.shape([...edges[0], ...edges[1].reverse()]);
-  curb([centre(74.38) - 0.44, 74.38], [centre(74.38) + 0.44, 74.38]);
+  const lip = [...rims[0].reverse(), ...rims[1]];
+  kerbs.ribbon(lip.map(at => at(0.15)), 0.72, false);
+  sidewalkCurb(mass, lip, 0.3);
   walks.shape([[140.5, 100.35], [153.9, 99.82], [153.9, 102.67], [140.5, 103.16]]);
   // The Charlotte steps sit off axis from the crossing. Widen the
   // landing around both cheek walls and ease the two kerb ends back
@@ -318,16 +312,20 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
     lawn([...bend([l, a + 1], [l, a], [l + 1, a]), ...bend([r - 1, a], [r, a], [r, a + 1]),
       ...bend([r, b - 1], [r, b], [r - 1, b]), ...bend([l + 1, b], [l, b], [l, b - 1])]);
   }
-  // Follow the north edge of the mapped roadway up to the driveway flare.
+  // PlazaApproach and Charlotte already build the north kerb up to
+  // the west flare. Resume on the east side and follow the road bend.
   const street = roads.find(r => r.id === 20613338);
-  for (let i = 1; i < street.pts.length; i++) {
-    const [a, b] = street.pts[i - 1], [c, d] = street.pts[i];
-    const edge = px => [px, b + (d - b) * (px - a) / (c - a) - street.width / 2 - 0.14];
-    for (const [lo, hi] of [[52, 67], [80, 139.6], [151.7, 173.1]]) {
-      const from = Math.max(lo, Math.min(a, c)), to = Math.min(hi, Math.max(a, c));
-      if (from < to) curb(edge(from), edge(to));
-    }
+  const eastKerb = [];
+  for (let i = street.pts.length - 1; i > 0; i--) {
+    const [a, b] = street.pts[i], [c, d] = street.pts[i - 1];
+    const edge = px => [px, b + (d - b) * (px - a) / (c - a) - street.width / 2];
+    const from = Math.max(151.7, a), to = Math.min(173.1, c);
+    if (from >= to) continue;
+    if (!eastKerb.length) eastKerb.push(edge(from));
+    eastKerb.push(edge(to));
   }
+  kerbs.ribbon(eastKerb, 0.68, false);
+  sidewalkCurb(mass, eastKerb.map(([x, z]) => d => [x, z - d]), 0.3);
 }
 
 // The boulevard curves tightly past the Rotunda. Follow the same
