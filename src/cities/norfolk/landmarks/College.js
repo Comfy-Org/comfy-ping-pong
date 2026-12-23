@@ -142,59 +142,123 @@ export function walker(granby, { ring, top }, glass, decks) {
   }
 }
 
-// Sweep the blue projecting gallery from the Monticello end of the
-// court towards the lobby. Its sill steps up over the two recessed floors.
-// The actual brick wall stays on the surveyed chords behind the glass.
+// The gallery hangs one storey lower at the east end. Follow the
+// court's radial paving, then continue tangentially over the lobby.
 function gallery(mass, glass, ring) {
-  const centre = [-125.7, 420.6];
-  const angle = ([x, z]) => Math.atan2(x - centre[0], centre[1] - z);
-  const start = angle(ring[2]), end = angle(ring[7]), bays = 17;
-  const at = (i, radius) => {
-    const a = start + (end - start) * i / bays;
-    return [centre[0] + radius * Math.sin(a), centre[1] - radius * Math.cos(a)];
-  };
-  const strip = (a, b, front, back) => {
-    const arc = r => Array.from({ length: b - a + 1 }, (_, i) => at(a + i, r));
-    return [...arc(front), ...arc(back).reverse()];
-  };
-  const slab = (a, b, base, top, r, tint) => mass.block(strip(a, b, r, 26.25),
-    { base, top, tone: tint, roof: tint, edges: false, soffit: true });
-  for (const [a, b, base] of [[0, 4, 4.81], [4, bays, 10.26]]) {
-    slab(a, b, base, 18.49, 23.94, slate);
-    slab(a, b, base - 0.23, base, 23.72, silver);
-  }
-  slab(0, bays, 18.49, 18.71, 23.68, silver);
-  // Open horizontal blades follow the curve on projecting outriggers.
-  for (const r of [22.87, 23.14, 23.41, 23.68]) {
-    mass.block(strip(0, bays, r, r + 0.14),
-      { base: 16.38, top: 16.47, tone: silver, edges: false, soffit: true });
-  }
-  // Keep all panes in the shared reflection batch. Wrap the thin
-  // horizontal rails around the two exposed ends and the step.
-  function pane(a, b, first) {
-    const wall = face(mass, a, b);
-    const w = wall.length;
-    for (let k = first; k < 10; k++) {
-      const y = 4.81 + 1.365 * k;
-      glass.panel(a, b, y, y + 1.32, FRONTAGE.lancet, 0.043, FRONTAGE.officeGlass[2]);
-      wall.panel(0, w, y, y + 0.049, silver, 0.063);
+  const bend = 18, bays = 32;
+  const arc = Math.atan2(ring[2][0] + 125.7, 420.6 - ring[2][1]);
+  const at = (i, d = 0) => {
+    if (i > bend) {
+      const t = (i - bend) * 1.4;
+      return [-125.7 - t, 397.16 + d + 0.015 * t];
     }
-    wall.band(-0.033, 0.033, 4.81 + first * 1.365, 18.51, 0.12, silver, -0.08);
+    const a = arc * (1 - i / bend), r = 23.44 - d;
+    return [-125.7 + r * Math.sin(a), 420.6 - r * Math.cos(a)];
+  };
+  const slab = (a, b, y, top, d, tone) => {
+    const row = depth => Array.from({ length: b - a + 1 }, (_, i) => at(a + i, depth));
+    mass.block([...row(d), ...row(-3.1).reverse()], { base: y, top, tone, edges: false, soffit: true });
+  };
+  const split = 5;
+  for (const [a, b, y] of [[0, split, 4.86], [split, bays, 10.24]]) {
+    slab(a, b, y - 0.22, y, 0.08, bronze);
+    slab(a, b, y, 18.08, 0, slate);
+  }
+  slab(0, bays, 18.08, 18.25, 0.12, silver);
+
+  // Blue spandrels hide the slab edges. Carry the brighter vision
+  // glass and narrower transoms around the exposed returns as well.
+  function curtain(a, b, full) {
+    const { band, length: w } = face(mass, a, b);
+    const bottom = full ? 4.86 : 10.24;
+    const rail = y => band(0, w, y - 0.033, y + 0.033, 0.097, silver);
+    const pane = (y, h, low, high) => glass.panel(a, b, y, h, low, 0.051, high);
+    if (full) {
+      pane(bottom, 6.12, FRONTAGE.lancet, FRONTAGE.patina);
+      pane(6.12, 10.24, FRONTAGE.officeGlass[0], FRONTAGE.sky);
+      for (const y of [6.12, 7.21, 8.64]) rail(y);
+    }
+    pane(10.24, 11.54, FRONTAGE.lancet, FRONTAGE.patina);
+    pane(11.54, 16.69, FRONTAGE.officeGlass[0], FRONTAGE.sky);
+    pane(16.69, 18.08, FRONTAGE.lancet, FRONTAGE.officeGlass[1]);
+    for (const y of [10.24, 11.54, 12.81, 14.13, 15.42, 16.69]) rail(y);
+    band(-0.041, 0.041, bottom, 18.09, 0.147, silver, -0.04);
   }
   for (let i = 0; i < bays; i++) {
-    pane(at(i, 23.94), at(i + 1, 23.94), i < 4 ? 0 : 4);
-    const fin = [at(i, 22.83), at(i + 0.064, 22.83), at(i + 0.064, 24), at(i, 24)];
-    mass.block(fin, { base: 16.22, top: 16.4, tone: silver, edges: false });
+    curtain(at(i), at(i + 1), i < split);
+    // Each projecting sun screen has its own open ends and two
+    // outriggers. Narrow the screens along the straight run.
+    if (i % 2 === 0) {
+      const width = i < bend ? 1.86 : 1.74;
+      for (let j = 0; j < 6; j++) {
+        const d = 0.27 + j * 0.29;
+        const blade = face(mass, at(i + 0.04, d), at(i + width, d));
+        blade.band(0, blade.length, 15.89, 15.97, 0.16, precast);
+      }
+      for (const j of [i + 0.09, i + width - 0.05]) {
+        const arm = face(mass, at(j), at(j, 1.98));
+        arm.band(0, arm.length, 15.72, 15.91, 0.06, silver, -0.06);
+      }
+    }
   }
-  pane(at(0, 25), at(0, 23.94), 0);
-  pane(at(bays, 23.94), at(bays, 25.96), 4);
-  const step = face(mass, at(4, 23.94), at(4, 25.9));
-  lights(glass, step, 0, step.length, 4.81, 10.25, 2, silver);
+  curtain(at(0, -1.48), at(0), true);
+  curtain(at(split), at(split, -2.2), true);
+  curtain(at(bays), at(bays, -1.65), false);
+}
+
+// Set the two-storey vestibule back into the brick wing. Its outer
+// frame carries the overhang without putting posts in the through walk.
+function lobby(mass, glass, wall) {
+  const { point, band, length: w } = wall;
+  const { lancet, officeGlass, sky } = FRONTAGE;
+  const inner = face(mass, point(10, -1.12), point(20.4, -1.12));
+  const grid = (f, n, doors) => {
+    const step = f.length / n;
+    for (let i = 0; i < n; i++) {
+      const a = step * i, b = a + step;
+      const entry = doors && i >= 2 && i < 6;
+      const pane = (y, h, tint) => glass.panel(f.point(a), f.point(b), y, h, tint, 0.046, sky);
+      pane(0.07, 2.78, entry ? recess : officeGlass[0]);
+      pane(2.78, 4.28, lancet);
+      pane(4.28, 5.42, slate);
+      pane(5.42, 10.04, officeGlass[1]);
+      f.band(a - 0.048, a + 0.048, 0, 10.04, 0.15, silver);
+      if (entry) f.band(b - 0.19, b - 0.13, 0.82, 1.55, 0.18, silver);
+    }
+    for (const y of [2.78, 4.28, 5.42, 7.04, 8.71]) f.band(0, f.length, y, y + 0.08, 0.14, silver);
+  };
+  grid(inner, 8, true);
+  grid(face(mass, point(10), point(10, -1.12)), 1, false);
+  grid(face(mass, point(20.4, -1.12), point(20.4)), 1, false);
+  band(10, 20.4, 10, 10.4, 0, slate, -1.14);
+  for (const t of [10, 17.12, 20.4]) {
+    band(t - 0.12, t + 0.12, 0, 10.29, 0.21, cornice, -0.22);
+    band(t - 0.12, t + 0.12, 4.2, 4.47, 1.51, cornice, -1.12);
+    band(t - 0.12, t + 0.12, 4.47, 10.26, 1.51, cornice, 1.29);
+  }
+  for (const y of [4.2, 9.71]) band(10, 20.4, y, y + 0.25, 1.51, cornice, 1.24);
+  for (let i = 0; i < 13; i++) {
+    const t = 10.32 + i * 0.54;
+    band(t, t + 0.08, 4.41, 9.74, 1.47, silver, 1.09);
+  }
+  band(11.94, 18.48, 3.25, 3.47, 2.58, bronze, -1.12);
+  band(11.86, 18.56, 3.47, 3.54, 2.68, precast, -1.12);
+  for (const [a, b, count] of [[0, 10, 4], [20.4, w, 1]]) {
+    band(a, b, 0, 10.1, 0.046, cornice);
+    const f = face(mass, point(a, 0.06), point(b, 0.06));
+    for (let j = 0; j < count; j++) {
+      const t = j * (b - a) / count, end = (j + 1) * (b - a) / count;
+      lights(glass, f, t + 0.16, end - 0.16, 0.34, 4.35, 2, silver, j);
+      lights(glass, f, t + 0.16, end - 0.16, 5.52, 8.89, 2, silver, j);
+      for (const y of [3.02, 7.98]) f.panel(t, end, y, y + 0.08, silver, 0.12);
+      f.band(t, t + 0.22, 0, 10, 0.23, precast);
+    }
+  }
 }
 
 // The Monticello elevation is mostly solid at street level. A narrow
 // stair light rises through three floors beside four banks of steel sash.
-function studentFront(mass, bricks, glass, wall, top, tone) {
+function studentFront(mass, bricks, glass, decks, wall, top, tone) {
   const { length: w, band, panel, point } = wall;
   panel(0, w, 0, 5.1, cornice, 0.03);
   for (const [a, b] of [[0, 1.04], [6.94, 10.61], [16.58, w]]) band(a, b, 0, 4.21, 0.32, precast);
@@ -202,10 +266,15 @@ function studentFront(mass, bricks, glass, wall, top, tone) {
   band(0, w, 5.13, 5.39, 0.42, lintel);
   for (const y of [4.24, 4.69]) panel(0, w, y, y + 0.045, cornice, 0.34);
   panel(1.43, 6.55, 0, 3.84, recess, 0.04);
-  panel(1.76, 6.22, 0, 3.61, slate, 0.06, cornice);
+  for (let j = 0; j < 8; j++) {
+    const y = j * 0.45;
+    panel(1.67, 6.31, y, y + 0.43, slate, 0.09, cornice);
+  }
   for (const t of [1.04, 6.55]) band(t, t + 0.39, 0, 4.21, 0.24, lintel);
   band(1.43, 6.55, 3.84, 4.21, 0.24, lintel);
-  band(10.61, 16.58, 2.91, 4.21, 0.13, precast);
+  for (const t of [10.61, 16.01]) band(t, t + 0.57, 0, 4.21, 0.24, lintel);
+  lights(glass, wall, 11.18, 16.01, 3.22, 4.21, 4, slate);
+  band(11.18, 16.01, 2.19, 2.28, 0.11, silver);
   lights(glass, wall, 11.18, 16.01, 0, 2.91, 4, slate);
   band(10.22, 16.97, 2.91, 3.12, 2.17, silver);
   band(10.12, 17.07, 3.12, 3.22, 2.26, lintel);
@@ -236,6 +305,7 @@ function studentFront(mass, bricks, glass, wall, top, tone) {
   for (const [a, b, d] of [[0.34, 18.42, -0.41], [18.42, w - 0.34, -1.26]]) {
     const screen = wall.rect(a, b, d, -10);
     mass.block(screen, { base: top, top: top + 2.72, tone: cornice, roof: roofs[1] });
+    roofSheets(decks, screen, top + 2.76, 0);
     around(mass, screen, f => {
       for (let i = 0; i < 9; i++) {
         const y = top + 0.28 + 0.27 * i;
@@ -246,65 +316,44 @@ function studentFront(mass, bricks, glass, wall, top, tone) {
   }
 }
 
-export function studentCenter(mass, bricks, { ring }, glass) {
+export function studentCenter(mass, bricks, { ring }, glass, decks) {
   const top = 22.1, low = 12.27, tone = masonry[1];
   const upper = [...ring.slice(0, 10), [-148.83, 380.1], ...ring.slice(13)];
-  mass.block(ring, { top: low, tone, roof: roofs[1] });
-  mass.block(upper, { base: low, top, tone, roof: roofs[0] });
+  const courtWall = face(mass, ring[8], ring[9]);
+  const lower = [...ring.slice(0, 9), courtWall.point(10), courtWall.point(10, -1.12),
+    courtWall.point(20.4, -1.12), courtWall.point(20.4), ...ring.slice(9)];
+  mass.block(lower, { top: low, tone, roof: roofs[1], edges: false });
+  mass.block(upper, { base: low, top, tone, roof: roofs[0], edges: false });
+  roofSheets(decks, upper, top + 0.036, 0);
+  roofSheets(decks, [...ring.slice(9, 13), upper[10]], low + 0.036, 1);
+  lobby(mass, glass, courtWall);
   gallery(mass, glass, ring);
   around(mass, ring, (wall, i) => {
     const { length: w, point, band } = wall;
-    if (i === 0) return studentFront(mass, bricks, glass, wall, top, tone);
+    if (i === 0) return studentFront(mass, bricks, glass, decks, wall, top, tone);
     if (w < 1.2) return;
     const h = i <= 8 || i >= 13 ? top : low;
     const arc = i >= 2 && i <= 6;
     const entry = i === 8;
-    if (arc || entry) {
+    if (arc) {
       const count = Math.max(1, Math.round(w / 3.12));
       const pitch = w / count;
       band(0, w, 0, 10.31, 0.065, precast);
       for (let j = 0; j < count; j++) {
         const a = j * pitch + 0.19, b = (j + 1) * pitch - 0.19;
-        const doors = entry && Math.abs((a + b - w) / 2) < 5;
         const inset = face(mass, point(a, 0.07), point(b, 0.07));
-        lights(glass, inset, 0, b - a, doors ? 0.08 : 0.35, 4.41, 3, slate, j);
+        lights(glass, inset, 0, b - a, 0.35, 4.41, 3, slate, j);
         inset.panel(0, b - a, 3.12, 3.25, silver, 0.09);
-        if (doors) {
-          inset.band(-0.05, b - a + 0.05, 2.72, 2.94, 0.31, slate);
-          inset.panel(0, b - a, 0, 0.29, silver, 0.12);
-          for (const t of [0, (b - a) / 2, b - a]) inset.band(t - 0.06, t + 0.06, 0, 2.72, 0.18, silver);
-        }
         lights(glass, inset, 0, b - a, 5.34, 8.86, 3, slate, j + 2);
         inset.panel(0, b - a, 7.8, 7.9, silver, 0.09);
         band(a - 0.38, a, 0, 10.22, 0.26, precast);
       }
       band(0, w, 4.48, 4.81, 0.31, lintel);
       band(0, w, 9.71, 10.31, 0.33, cornice);
-      if (entry) {
-        // The full-height glazed lobby turns into the lower end of
-        // the gallery. Carry its mullions up past the entrance canopy.
-        const lobby = face(mass, point(0, 1.34), point(7.42, 1.34));
-        band(0, 7.42, 4.53, 18.5, 1.34, slate);
-        const end = face(mass, point(7.42, 1.34), point(7.42));
-        for (let k = 0; k < 10; k++) {
-          const y = 4.81 + k * 1.365;
-          lights(glass, end, 0, end.length, y, y + 1.36, 1, silver, k);
-        }
-        for (let k = 0; k < 10; k++) {
-          const y = 4.81 + k * 1.365;
-          lights(glass, lobby, 0, 7.42, y, y + 1.36, 6, silver, k);
-        }
-        for (const y of [4.52, 9.94, 13.91, 18.41]) band(0, 7.48, y, y + 0.27, 1.56, slate);
-        band(7.42, w, 10.3, 18.35, 0.08, tone);
-        brickFace(bricks, point(7.42, 0.08), point(w, 0.08), 18.35, tone, 10.3);
-        const back = face(mass, point(7.42, 0.08), point(w, 0.08));
-        for (let j = 0; j < 4; j++) {
-          const x = (j + 0.5) * back.length / 4;
-          for (const y of [10.79, 14.87]) lights(glass, back, x - 1.21, x + 1.21, y, y + 2.91, 3, silver, j);
-        }
-        band(3.4, w - 2, 3.96, 4.27, 2.92, slate);
-        band(3.27, w - 1.87, 4.27, 4.42, 3.06, silver);
-      }
+    } else if (entry) {
+      // The gallery leaves the last brick bay visible over the portal.
+      brickFace(bricks, point(19.6), point(w), 18.34, tone, 10.18);
+      for (const y of [10.89, 14.75]) lights(glass, wall, 20.38, 22.64, y, y + 2.87, 2, silver);
     } else {
       band(0, w, 0, 4.51, 0.045, precast);
       band(0, w, 4.51, 4.78, 0.24, lintel);
@@ -314,16 +363,24 @@ export function studentCenter(mass, bricks, { ring }, glass) {
     for (let j = 0; j < n; j++) {
       const x = dx * (j + 0.5);
       if (!arc && !entry && dx > 2.3) {
-        shopWindows(wall, x, dx - 0.65, false);
+        if (h === low) {
+          const a = x - dx * 0.35, b = x + dx * 0.35;
+          lights(glass, wall, a, b, 0.47, 4.18, 3, bronze, j);
+          for (const y of [2.92, 3.53]) band(a, b, y, y + 0.07, 0.12, silver);
+          band(a - 0.09, b + 0.09, 0.33, 0.47, 0.21, lintel);
+          band(x - dx / 2, a - 0.09, 0, 4.51, 0.18, precast);
+        } else {
+          shopWindows(wall, x, dx - 0.65, false);
+        }
         for (let k = 0; k < (h === top ? 3 : 2); k++) {
           windowBay(wall, x, Math.min(2.28, dx - 0.6), 5.52 + k * 4.08, 2.6, k + j);
         }
       }
       if (h === top) windowBay(wall, x, Math.min(2.29, dx - 0.52), 18.42, 2.39, j);
     }
-    band(0, w, h - 0.58, h - 0.15, 0.28, lintel);
-    band(-0.25, w + 0.25, h - 0.15, h + 0.21, 0.49, silver, -0.5);
-    if (h === top) band(0, w, 17.81, 18.19, 0.21, lintel);
+    band(0, w, h - 0.53, h + 0.38, 0.19, cornice, -0.34);
+    band(-0.09, w + 0.09, h + 0.38, h + 0.51, 0.27, precast, -0.41);
+    if (h === top && !arc && !entry) band(0, w, 17.81, 18.19, 0.21, lintel);
   });
   // The end wall looks over the lower Granby roof.
   for (const i of [9, 10]) {
@@ -338,4 +395,10 @@ export function studentCenter(mass, bricks, { ring }, glass) {
   const east = face(mass, ring[0], ring[1]);
   east.band(2.1, 11.8, top, top + 2.21, -8.9, cornice, -25);
   east.band(1.9, 12, top + 2.21, top + 2.46, -8.7, slate, -25.2);
+  roofSheets(decks, east.rect(1.9, 12, -8.7, -25.2), top + 2.49, 1);
+  for (let j = 0; j < 7; j++) {
+    const y = top + 0.22 + 0.27 * j;
+    east.band(2, 12, y, y + 0.19, -24.96, silver, -25.11);
+    east.band(11.98, 12.11, y, y + 0.19, -9.2, silver, -25.11);
+  }
 }

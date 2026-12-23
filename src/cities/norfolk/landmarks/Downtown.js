@@ -177,7 +177,7 @@ export function addDowntown(mass, b, bricks, glass, decks) {
   else if (b.id === 407401707) assembly(mass, bricks, b, glass);
   else if (b.id === 407401743) gronerHouse(mass, bricks, b);
   else if (b.id === 408624595) collegeHall(mass, bricks, b);
-  else if (b.id === 407402893) studentCenter(mass, bricks, b, glass);
+  else if (b.id === 407402893) studentCenter(mass, bricks, b, glass, decks);
   else if (b.id === 407402259) northGarage(mass, bricks, glass, b);
   else if (b.id === 624555760 || b.id === 624555761) transitCenter(mass, b, glass, decks);
   else if ([407402136, 407402128, 407402105].includes(b.id)) stPaulsCourt(mass, bricks, b);

@@ -31,11 +31,14 @@ function campusWalk(avenues, kerbs, asphalt, mass) {
     const a = i * 0.91 / 24;
     return [-125.7 + r * Math.sin(a), 420.6 - r * Math.cos(a)];
   });
-  // Extend the same world-aligned bond through the curved gallery,
-  // with the last course cut by the outermost spoke.
-  promenade.shape([...arc(23.04), ...arc(15.37).reverse()]);
+  // Continue the same bond under the glass and past the last spoke
+  // into the court. The stone courses turn to follow the east wing.
+  promenade.shape([[-125.7, 394.5], [-117, 396], [-110, 399.5], [-105.6, 404.96],
+    [-95.9, 404.96], [-95.9, 381.4], [-91, 381.4], [-91, 429.84], [-124, 429.84],
+    [-124, 410.86], [-125.7, 410.86]]);
   for (const r of [15.37, 16.07, 22.28, 23.04]) {
-    walks.ribbon([[-158.9, 420.6 - r], ...arc(r)], 0.32, false);
+    const curve = arc(r);
+    walks.ribbon([[-158.9, 420.6 - r], ...curve, [-93.4, curve.at(-1)[1]]], 0.32, false);
   }
   // Fan out the entrance paving below the gallery. Each spoke meets
   // the inside of the two stone bands, leaving the centre walk flush.
@@ -44,9 +47,33 @@ function campusWalk(avenues, kerbs, asphalt, mass) {
   }
   for (const x of [-154.8, -149.3, -143.7, -130.1]) walks.ribbon([[x, 397.55], [x, 405.23]], 0.32, false);
   walks.shape([[-143, 395.25], [-131.4, 395.18], [-134.36, 402.21], [-139.17, 403.31]]);
+  // Flush planting beds flank the portal, outside the diagonal walk.
+  for (const bed of [
+    [[-155.4, 398.1], [-149.88, 398.1], [-149.88, 400.68], [-155.4, 401.83]],
+    [[-129.54, 395.58], [-125.7, 395.58], [-122.12, 395.94], [-122.4, 397.24], [-125.7, 396.99], [-129.54, 396.99]],
+  ]) {
+    avenues.grass.shape(bed);
+    walks.ribbon([...bed, bed[0]], 0.27, false);
+  }
   walks.ribbon([[-137.3, 401.4], [-136.8, 410.99]], 2.52, false);
   walks.ribbon([[-160.1, 423.94], [-157, 423.94]], 5.8, false);
   andrewsCourt(avenues, kerbs, asphalt, mass);
+}
+
+// The through path meets Monticello on the north side of the garden.
+// Keep the whole oval flush, with a brick margin between the two bands.
+function studentCourt({ grass, walks }) {
+  for (const r of [5.46, 6.15]) {
+    const end = (x, start) => Array.from({ length: 21 }, (_, i) => {
+      const a = start + i * Math.PI / 20;
+      return [x + r * Math.sin(a), 420.43 - r * Math.cos(a)];
+    });
+    const ring = [...end(-104.1, 0), ...end(-112.96, Math.PI)];
+    if (r === 5.46) grass.shape(ring);
+    walks.ribbon([...ring, ring[0]], 0.32, false);
+  }
+  for (const x of [-104.1, -99.52, -94.94]) walks.ribbon([[x, 405.17], [x, 411.17]], 0.32, false);
+  walks.shape([[-95.96, 392.14], [-93.42, 391.36], [-93.42, 398.81], [-95.96, 398.04]]);
 }
 
 // Widen the west shoulder gently between the shopfronts and the diagonal
@@ -852,10 +879,10 @@ export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass
   promenade.shape([[-165, 281], [-157, 281], [-157, 397.4], [-125.7, 397.56],
     [-125.7, 405.23], [-157, 405.3], [-157, 429.87], [-164.4, 429.87]]);
   avenues.promenade = promenade;
-  avenues.borders = [];
   eastCourts(buildings, avenues, kerbs, asphalt, mass);
   olneyCourt(roads.find(r => r.id === granbyDrive), avenues, kerbs, asphalt, mass);
   campusWalk(avenues, kerbs, asphalt, mass);
+  studentCourt(avenues);
   theatreWalk(avenues, kerbs, asphalt, mass);
   loftCourts(roads, avenues, kerbs, asphalt, mass);
   madisonMews(roads.find(r => r.id === madisonId), avenues, kerbs, asphalt, mass);

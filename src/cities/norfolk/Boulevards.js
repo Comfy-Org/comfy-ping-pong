@@ -262,6 +262,8 @@ function downtownWalks(paths) {
     [400685163, 0, 1], [400685176, 1, 0],
     // The parallel lamp and railing walks down to College Place.
     [625191251, 0, 4, true], [625191260, 0, 3, true], [1492978535, 7, 8, true], [1492978534, 3, 4, true],
+    // Through the curved Student Center court and along the Monticello return.
+    [625191262, 0, 7, true], [625191261, 1, 3, true],
     // Follow the store return along Freemason and the theatre loading side.
     [1454030439, 0, 4], [625191261, 3, 6],
     // West Brambleton across the hotel frontage and studio return.
@@ -623,6 +625,6 @@ export function boulevards(plan, plaza) {
   for (const tree of planted) {
     if (!tree.guardRadius && !tree.brambleton && !tree.boulevard && !tree.granby) grass.disc(...tree.at, 1.2);
   }
-  return { white, yellow, grass, brick, stalls, trees: planted, bars, walks, bays: clear, brambleton, landings, crossingBed,
+  return { white, yellow, grass, brick, stalls, borders: [], trees: planted, bars, walks, bays: clear, brambleton, landings, crossingBed,
     downtown: downtownWalks(paved), saintPauls: saintPaulsWalks(paved) };
 }

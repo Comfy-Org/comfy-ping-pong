@@ -1,4 +1,4 @@
-import { curb as graniteCurb } from './PlazaApproach.js';
+import { curb as graniteCurb, sidewalkCurb } from './PlazaApproach.js';
 import { Flat } from './geometry.js';
 import { GreenPaving, HALF_WALK, HALF_FIELD } from './props/GreenPaving.js';
 import { FRONTAGE } from './materials.js';
@@ -129,10 +129,23 @@ export function greenStreets(avenues, kerbs, roadway, mass) {
   graniteCurb(offset(0.16), kerbs, mass);
   white.ribbon(offset(-0.32), 0.14, false);
   const north = [[-92.16, 284.6], [-92.32, 315.9], [-92.01, 333.44], [-91.88, 342.94]];
-  const south = [[-91.26, 352.83], [-91.16, 353.4], [-91.02, 355], [-90.98, 357.8], [-90.84, 403.4]];
-  for (const line of [north, south, [[-90.83, 412.4], [-90.68, 427.6]]]) {
-    curb(line, -1);
-    white.ribbon(line.map(([x, z]) => [x + 0.32, z]), 0.14, false);
+  curb(north, -1);
+  white.ribbon(north.map(([x, z]) => [x + 0.32, z]), 0.14, false);
+
+  // One continuous gutter from the theatre around the Student Center.
+  // Interrupt both granite and paint at the loading drive and the mouth
+  // of the promenade. The scored north-south walk stays level across both.
+  const south = [[-91.26, 352.83], [-91.16, 353.4], [-91.02, 355], [-90.96, 357.8],
+    [-90.86, 381.08], [-90.85, 389.05], [-90.84, 403.4], [-90.83, 412.4], [-90.68, 427.6]];
+  const courtEdge = d => south.map(([x, z]) => [x + d, z]);
+  roadway.shape([...south, ...courtEdge(0.72).reverse()]);
+  walks.shape([...south, ...courtEdge(-1.54).reverse()]);
+  walks.shape([[-96, 382.5], south[4], south[5], [-96, 388.46]]);
+  for (const run of [south.slice(0, 5), south.slice(5, 7), south.slice(7)]) {
+    const stations = run.map(([x, z]) => d => [x - d, z]);
+    sidewalkCurb(mass, stations, 0.3);
+    avenues.borders.push({ stations, width: 0.3 });
+    white.ribbon(stations.map(at => at(-0.32)), 0.14, false);
   }
   theatreDrive(avenues, kerbs, roadway, mass);
   walks.shape([[-95, 280.65], [-92.49, 284.6], [-92.64, 315.9], [-94.5, 315.9]]);
