@@ -53,17 +53,26 @@ export function addCharlotte(mass, b, bricks, surfaces) {
 // Charlotte ends of the two service courts. Keep the entire sidewalk
 // at grade across each apron and raise the kerbs only beyond the walk.
 function serviceCourts({ brick, walks, grass }, kerbs, asphalt, mass) {
-  // Align the loading doors and garage with the gaps in the median.
-  // The two flares meet in a short tongue of pavers at the centre pier.
-  for (const [l, r] of [[-11.38, -1.23], [0.29, 9.83]]) {
-    const apron = d => [[l - d, 124.97], [l - d, 122.88], [l - 0.28 - d, 121.77],
-      [l - 1.14 - d, 120.94], [l - 2.06 - d, 120.54], [r + 2.06 + d, 120.54],
-      [r + 1.14 + d, 120.94], [r + 0.28 + d, 121.77], [r + d, 122.88], [r + d, 124.97]];
-    kerbs.shape(apron(0.33));
-    asphalt.shape(apron(0));
+  // Two loading doors and the three-lane garage at 440. Keep the
+  // flares tangent to Charlotte and cut them back at the shared pier.
+  const gutter = x => 120.7 + 0.009 * x;
+  for (const [left, right, west, east] of [[-11.96, -1.52, 2.74, 0.43], [-0.56, 9.89, 0.43, 2.74]]) {
+    const arc = (x, side, radius) => {
+      const lip = x + side * radius;
+      return Array.from({ length: 9 }, (_, i) => {
+        const a = Math.PI * i / 16;
+        return [lip - side * radius * Math.sin(a), gutter(lip) + 2.65 * (1 - Math.cos(a))];
+      });
+    };
+    const l = [[left, 125.04], ...arc(left, -1, west).reverse()];
+    const r = [...arc(right, 1, east), [right, 125]];
+    asphalt.shape([...l, ...r]);
+    for (const edge of [l, r]) kerbs.ribbon(edge, 0.31, false);
   }
+  // Continue the stone across the narrow point of the island. The
+  // mapped through walk crosses both drives above the flush returns.
+  kerbs.ribbon([[-1.04, 120.72], [-1.04, 125]], 0.93, false);
   walks.ribbon([[-41, 122.32], [-41, 125.12]], 8.31, false);
-  walks.ribbon([[-21.38, 122.18], [14.54, 121.59]], 2.42, false);
 
   // A service lane runs from West Charlotte between the podium and
   // the backs of the shops. Join the existing east-west service aisle.

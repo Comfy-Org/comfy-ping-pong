@@ -251,6 +251,8 @@ function downtownWalks(paths) {
     [625191251, 0, 4, true], [625191260, 0, 3, true], [1492978535, 7, 8, true], [1492978534, 3, 4, true],
     // West Brambleton across the hotel frontage and studio return.
     [400661297, 1, 4], [1493522573, 1, 0], [400685107, 1, 2],
+    // The station walk turns onto Charlotte at the corner of 440.
+    [407973514, 2, 5],
     // Chrysler Hall, from the Charlotte steps around the Little Hall drive.
     [400696218, 20, 21], [400696218, 21, 24], [400696218, 35, 36], [400696220, 0, 1],
     // Boush at the studios, York and Bute.
@@ -272,6 +274,9 @@ function downtownWalks(paths) {
   // sections are the hand-laid walks on the two commercial blocks.
   const granby = z => [-161.13 + (z - 134.1) * 0.008, z];
   for (const [a, b] of [[117, 130.6], [137.5, 198.6], [205.4, 223.6]]) pave([granby(a), granby(b)]);
+  // The mapped crossing cuts into the lane at the garage. Keep the
+  // through paving behind the gutter until it meets the festival walk.
+  pave([mapped.get(407973514).pts[5], [-14.7, 122.24], [10.1, 122.4], mapped.get(407973516).pts[0]]);
   // Two pours along the Hall's north wall, leaving the dock apron flush.
   pave([[58, 30.74], [88.6, 30.74]], 3.4);
   pave([[103.7, 30.74], [119.8, 30.74]], 3.4);
@@ -534,6 +539,7 @@ export function boulevards(plan, plaza) {
   ]);
   for (const { road, at, length, v } of crossings) {
     if (charlotte.has(road.id)) continue;
+    if (road.id === 1215394582) continue; // continuous walk across the two aprons at 440
     if (road.id === 1215394591) continue; // fitted to the bank drive on Boush
     if (saintPaulsCuts.has(road.id) || crossesBrambleton(road.id, v)) continue;
     const pts = [at(0, 0), at(length, 0)];

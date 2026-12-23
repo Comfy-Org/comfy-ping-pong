@@ -216,6 +216,10 @@ export function plazaApproach(avenues, kerbs, road, mass) {
   rim[rim.length - 1][0] = 71;
   curb(rim, kerbs, mass);
   avenues.brick.shape([[-71, 102.2], [71, 102.2], ...rim.slice().reverse()]);
-  curb([[-67, 120.27], [-23.5, 120.65]], kerbs, mass);
+  // Follow the south carriageway to the loading apron at 440. Keep the
+  // two crossing heads flush and drop the last stone at the driveway.
+  const bank = [-67, -32, -14.7].map(x => d => [x, level(south, x) + 3.75 + d]);
+  kerbs.ribbon(bank.map(at => at(0.15)), 0.7, false);
+  sidewalkCurb(mass, bank, 0.3);
   return tide(avenues.bars);
 }
