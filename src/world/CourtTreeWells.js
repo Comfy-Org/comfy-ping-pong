@@ -7,7 +7,7 @@ export const courtPlane=(x,kind)=>kind==='pollarded' && x>=-390 && x<=-331;
 
 // Estimated recess and cast-iron grate. Follow a quadrant of the square from
 // corner to corner with concentric arcs, leaving real gaps above the soil.
-export function treeWellCasting(round=false){
+export function treeWellCasting(round=false,court=false){
   const vertices=[],colors=[];
   const point=(a,r,y)=>[r*Math.cos(a),y,r*Math.sin(a)];
   const square=(a,r,y)=>point(a,r/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a))),y);
@@ -28,18 +28,33 @@ export function treeWellCasting(round=false){
     };
     // Shallow ridges of earth under the casting's bevel.
     band('#302a20',.15,.005,.34,.005);
-    band('#574734',.34,.005,.404,.006);
+    if(court){
+      // Uneven earth sits just below the rolled inner ring.
+      const soil=t=>point(t,.373,.009+.002*Math.sin(17*t)+.002*Math.cos(5*t));
+      quad('#503d2e',point(a,.34,.005),point(b,.34,.005),soil(b),soil(a));
+      quad('#3b3024',soil(a),soil(b),point(b,.404,.006),point(a,.404,.006));
+    }else band('#574734',.34,.005,.404,.006);
     band(recess,.404,.006,.404,.008);
     band(recess,.404,.005,.644,.005,point,round ? point : square);
     band(edge,.404,.008,.415,.015);
-    band(iron,.415,.015,.435,.015);
+    if(court){
+      band(edge,.415,.015,.420,.020);
+      band(iron,.420,.020,.430,.020);
+      band(recess,.430,.020,.435,.015);
+    }else band(iron,.415,.015,.435,.015);
     for(const radius of [.435,.529]){
       const left=a+.011,right=b-.011,end=radius+.073;
       quad(iron,point(left,radius,.015),point(right,radius,.015),point(right,end,.015),point(left,end,.015));
       for(const angle of [left,right]){
         quad(recess,point(angle,radius,.006),point(angle,radius,.015),point(angle,end,.015),point(angle,end,.006));
       }
-      band(iron,end,.015,end+.021,.015);
+      if(court){
+        // Crown the rings between the slots. Each catches a thin line
+        // of light, with a darker return toward the outside of the well.
+        band(edge,end,.015,end+.006,.019);
+        band(iron,end+.006,.019,end+.016,.019);
+        band(recess,end+.016,.019,end+.021,.015);
+      }else band(iron,end,.015,end+.021,.015);
     }
     // The four quadrant plates meet on the diagonals. Recess the
     // joint and run a raised lip around the otherwise flat corner web.
@@ -54,6 +69,16 @@ export function treeWellCasting(round=false){
       continue;
     }
     band(iron,.623,.015,.629,.015,point,square,lo,hi);
+    if(court && (joint===1 || joint===22)){
+      // Raised radial stiffeners die into the four triangular webs.
+      const left=lo+.004,right=lo+.032;
+      band(edge,.626,.015,.639,.020,point,point,left,right);
+      band(iron,.639,.020,.612,.020,point,square,left,right);
+      band(recess,.612,.020,.626,.015,square,square,left,right);
+      for(const t of [left,right]){
+        quad(recess,point(t,.639,.015),point(t,.639,.020),square(t,.612,.020),square(t,.612,.015));
+      }
+    }
     // The square bevels only need vertices at the four corners.
     if(i%24!==0)continue;
     const frame=(...args)=>band(...args,square,square,a-Math.PI/4,a+Math.PI/4);
@@ -78,24 +103,41 @@ export function treeWellCasting(round=false){
 // Let it soften towards the terrace and die away before the stepped seating.
 function treeShade(trees){
   const canvas=document.createElement('canvas');
-  canvas.width=256*trees.length;canvas.height=256;
+  const scale=48;
+  canvas.width=8*scale*trees.length;canvas.height=8*scale;
   const ctx=canvas.getContext('2d');
-  ctx.scale(32,32);ctx.translate(2,6.5);
-  ctx.lineCap='round';
+  ctx.scale(scale,scale);ctx.translate(2,6.5);
+  const opacity=y=>.67*(1-THREE.MathUtils.smoothstep(y,.10,6.2));
   for(const {x,z,branches} of trees){
     ctx.save();
     ctx.beginPath();ctx.rect(-2,-6.5,8,8);ctx.clip();
     // Project the same branches as the mesh. Keep the root shadow
     // sharp and broaden the penumbra as the wood rises off the walk.
+    const project=([a,y,b,r])=>[a-x+.30*y/.62,b-z-.72*y/.62,r];
     for(const path of branches){
-      const h=Math.max(0,path[0][1]);
-      if(h>=6)continue;
-      ctx.filter=h<1?'blur(1px)':'blur(2px)';
-      ctx.lineWidth=path[0][3]+path.at(-1)[3]+.025;
-      ctx.strokeStyle='rgba(0,0,0,'+(.55*(1-h/6))+')';
+      if(path[0][1]>=6)continue;
+      // Fill one union per limb so bends do not darken from overlapping
+      // strokes. Taper each segment to the actual radius at the next node.
+      const first=project(path[0]),last=project(path.at(-1));
+      const fade=ctx.createLinearGradient(first[0],first[1],last[0],last[1]);
+      fade.addColorStop(0,'rgba(0,0,0,'+opacity(path[0][1])+')');
+      fade.addColorStop(1,'rgba(0,0,0,'+opacity(path.at(-1)[1])+')');
+      ctx.filter=path[0][1]<1?'blur(1.4px)':'blur(2.5px)';
+      ctx.fillStyle=fade;
       ctx.beginPath();
-      for(const [a,y,b] of path)ctx.lineTo(a-x+.30*y/.62,b-z-.72*y/.62);
-      ctx.stroke();
+      let [a,b,r]=first;
+      for(let i=1;i<path.length;i++){
+        const [c,d,s]=project(path[i]),len=Math.hypot(c-a,d-b);
+        if(len>.0001){
+          const nx=(d-b)/len,nz=(a-c)/len;
+          ctx.moveTo(a+nx*r,b+nz*r);ctx.lineTo(c+nx*s,d+nz*s);
+          ctx.lineTo(c-nx*s,d-nz*s);ctx.lineTo(a-nx*r,b-nz*r);
+          ctx.closePath();
+        }
+        ctx.moveTo(c+s,d);ctx.arc(c,d,s,0,Math.PI*2);
+        a=c;b=d;r=s;
+      }
+      ctx.fill();
     }
     ctx.filter='none';
     ctx.globalCompositeOperation='destination-in';
@@ -110,12 +152,15 @@ function treeShade(trees){
     // A soft contact band follows the frame on all four sides. Keep
     // the open soil darkest and let the slots catch the light.
     ctx.save();ctx.rotate(.02);
-    ctx.filter='blur(1.4px)';ctx.strokeStyle='rgba(0,0,0,.55)';
-    ctx.lineWidth=.075;ctx.strokeRect(-.802,-.802,1.604,1.604);
+    // Narrow contact line inside the softer shadow of the frame.
+    for(const [blur,width,alpha] of [[2.4,.095,.46],[.65,.032,.73]]){
+      ctx.filter='blur('+blur+'px)';ctx.strokeStyle='rgba(0,0,0,'+alpha+')';
+      ctx.lineWidth=width;ctx.strokeRect(-.802,-.802,1.604,1.604);
+    }
     ctx.restore();
-    const shade=ctx.createRadialGradient(0,0,.21,0,0,.79);
+    const shade=ctx.createRadialGradient(0,0,.27,0,0,.70);
     shade.addColorStop(0,'rgba(0,0,0,.96)');
-    shade.addColorStop(.31,'rgba(0,0,0,.51)');
+    shade.addColorStop(.31,'rgba(0,0,0,.62)');
     shade.addColorStop(1,'transparent');
     ctx.fillStyle=shade;ctx.fillRect(-1.2,-1.2,2.4,2.4);
     ctx.restore();ctx.translate(8,0);
@@ -127,7 +172,7 @@ function treeShade(trees){
 
 export function addCourtWells(group,trees){
   if(!trees.length)return;
-  const grates=new THREE.InstancedMesh(treeWellCasting(),new THREE.MeshStandardMaterial({
+  const grates=new THREE.InstancedMesh(treeWellCasting(false,true),new THREE.MeshStandardMaterial({
     vertexColors:true,roughness:.83,side:THREE.DoubleSide
   }),trees.length);
   grates.name='Bocce walk tree wells';
