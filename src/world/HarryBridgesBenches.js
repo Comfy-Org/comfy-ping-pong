@@ -45,19 +45,43 @@ function casting(batch,mat,x,path){
   }
 }
 
-function armrest(batch,mat,x){
-  const path=[[.222,.466,.029,.022],[.222,.49,.024,.017]];
-  for(let i=0;i<=9;i++){
-    const t=i*Math.PI/18;
+// Pair of flared saddles spanning the gaps between the boards. Local
+// axes follow the two mounting planes so the shoulders sit on the wood.
+function saddle(batch,mat,stud,x,d,y,angle){
+  const c=Math.cos(angle),s=Math.sin(angle);
+  const at=(u,v,h)=>[x+u,y+s*v+c*h,d+c*v-s*h];
+  const profile=[[-.032,-.047],[.032,-.047],[.044,-.032],[.044,.032],
+    [.032,.047],[-.032,.047],[-.044,.032],[-.044,-.032]];
+  const ring=(h,k)=>profile.map(([u,v])=>at(u*k,v*k,h));
+  const base=ring(-.009,1),rim=ring(.005,1),top=ring(.011,.83);
+  for(let j=0;j<8;j++){
+    const k=(j+1)%8;
+    batch.quad(mat,base[j],rim[j],rim[k],base[k]);
+    batch.quad(mat,rim[j],top[j],top[k],rim[k]);
+    batch.triangle(mat,at(0,0,.011),top[k],top[j]);
+    batch.triangle(mat,at(0,0,-.009),base[j],base[k]);
+  }
+  for(const v of [-.031,.031]){
+    const bolt=j=>at(.0055*Math.cos(j*Math.PI/3),v+.0055*Math.sin(j*Math.PI/3),.0107);
+    for(let j=0;j<6;j++)batch.triangle(stud,bolt(j),bolt(j+1),at(0,v,.015));
+  }
+}
+
+function armrest(batch,mat,stud,x){
+  // Start and end normal to each saddle. Sink the end rings into the
+  // plates so the inside of the flare stays closed from the back too.
+  const path=[[.222,.473,.034,.023],[.224,.487,.034,.023],
+    [.223,.494,.028,.019],[.222,.507,.024,.017]];
+  for(let i=0;i<=12;i++){
+    const t=i*Math.PI/24;
     path.push([.118+.104*Math.cos(t),.524+.104*Math.sin(t),.024,.016]);
   }
-  path.push([-.045,.638,.025,.015],[-.119,.639,.025,.015],
-    [-.148,.636,.025,.016],[-.168,.628,.026,.018],[-.19,.609,.029,.019]);
+  path.push([.041,.634,.029,.016],[-.045,.638,.03,.016],[-.119,.639,.026,.015],
+    [-.148,.636,.025,.016],[-.162,.631,.026,.017],[-.176,.620,.029,.02],
+    [-.182,.616,.034,.023],[-.196,.613,.034,.023]);
   casting(batch,mat,x,path);
-  // Saddle plates nest in the sloping front board and the raked back.
-  section(batch,mat,x-.035,x+.035,[[.187,.465],[.257,.455],[.255,.47],[.242,.476],[.188,.479]]);
-  section(batch,mat,x-.034,x+.034,[[-.204,.579],[-.177,.583],[-.174,.597],
-    [-.182,.637],[-.192,.646],[-.217,.642]]);
+  saddle(batch,mat,stud,x,.222,.472,-.14);
+  saddle(batch,mat,stud,x,-.197,.613,-1.37);
 }
 
 // Round the two wear edges and bevel the cut ends inside the original
@@ -90,7 +114,9 @@ function board(batch,mat,i,d,y,angle){
   for(let j=start;j<points.length;j+=3){
     const dy=points[j+1]-y,dz=points[j+2]-d;
     const v=s*dy+c*dz,h=c*dy-s*dz,end=j>=capStart;
-    uv.push(i*.317+(end?4*h:points[j]*.54),i*.439+(end?4*v+1.8*h:2.8*v+1.6*h));
+    // One UV strip per slat. Keep the cut grain and the wear edge
+    // in that strip so all fourteen boards share one timber draw.
+    uv.push(end?4*h:points[j]*.54,i+.5+(end?4*v+1.8*h:2.8*v+1.6*h));
   }
 }
 
@@ -132,9 +158,9 @@ function footPlate(batch,iron,polished,x,d){
 }
 
 function bench(batch,w,wood,iron,polished){
-  batch.surfaceUVs=new Map(wood.map(mat=>[mat,[]]));
+  batch.surfaceUVs=new Map([[wood,[]]]);
   for(const [i,[d,y,angle]] of slats.entries()){
-    board(batch,wood[i%wood.length],i,d,y,angle);
+    board(batch,wood,i,d,y,angle);
     const saddle=(d>=.187 && d<=.257) || (y>=.579 && y<=.648);
     if(!saddle)fixings(batch,iron,polished,d,y,angle);
   }
@@ -151,17 +177,25 @@ function bench(batch,w,wood,iron,polished){
         [side*.096,.324,.029,.026],[side*.075,.38,.031,.032]];
       casting(batch,iron,x,leg);
       // Follow the same splay with a raised rib on the outer face.
-      const web=leg.slice(1).map(([z,y,a,b])=>[z,y,a*.26,b*.43]);
+      const web=leg.slice(1,-1).map(([z,y,a,b])=>[z,y,a*.26,b*.43]);
       casting(batch,iron,x+Math.sign(x)*.023,web);
+      // Flared socket under the seat at the joint with the splayed leg.
+      casting(batch,iron,x,[[d-side*.057,.29,.021,.019],
+        [side*.109,.299,.035,.031],[side*.095,.324,.035,.032],
+        [side*.071,.38,.029,.035]]);
     }
     section(batch,iron,x-.032,x+.032,[
       [-.306,.863],[-.301,.876],[-.278,.88],[-.194,.474],[-.147,.435],[-.039,.416],
       [.212,.445],[.276,.411],[.24,.384],[-.021,.344],[-.173,.362],
       [-.202,.373],[-.22,.397],[-.229,.432],
     ]);
-    // Raised spine down the back of each casting, inside the rear envelope.
-    section(batch,iron,x-.014,x+.014,[
-      [-.298,.841],[-.306,.837],[-.236,.432],[-.222,.407],[-.22,.436],
+    // Roll the flange under the seat into the rear spine. The rib
+    // stays within the existing rear limit and meets the slat bolts.
+    casting(batch,iron,x,[
+      [.245,.394,.017,.009],[.216,.382,.022,.011],[.116,.365,.023,.01],
+      [-.021,.345,.023,.01],[-.165,.362,.022,.011],[-.195,.374,.022,.011],
+      [-.214,.397,.022,.012],[-.226,.432,.021,.011],[-.296,.837,.021,.010],
+      [-.291,.866,.017,.006],
     ]);
   }
   // Three through-fixings sit on the sloping back rib of each support.
@@ -172,8 +206,8 @@ function bench(batch,w,wood,iron,polished){
   }
   // The lighter centre strap and darker end loops read separately from
   // the timber even when the row is viewed lengthwise from the shelter.
-  for(const x of feet)armrest(batch,iron,x);
-  armrest(batch,polished,0);
+  for(const x of feet)armrest(batch,iron,polished,x);
+  armrest(batch,polished,iron,0);
 }
 
 export function addPlazaBenchCollisions(colliders,sites){
@@ -187,48 +221,57 @@ export function addPlazaBenchCollisions(colliders,sites){
 export function buildPlazaBenches(batch,parent,solid,sites,plazaAngle){
   const a=sites[0].yaw-plazaAngle,ca=Math.cos(a),sa=Math.sin(a);
   const throwPerMetre=[-.52*ca-.66*sa,.52*sa-.66*ca];
-  const wood=waterfrontSeatTimber(solid),iron=solid('#394347',.42),polished=solid('#949e9f',.36);
-  for(const mat of wood){
-    mat.color.multiply(new THREE.Color('#89a3d0'));
-    mat.onBeforeCompile=shader=>{
-      shader.uniforms.benchThrow={value:new THREE.Vector2(...throwPerMetre)};
-      // Contact at the saddles and soft shade beneath the three arms.
-      const varying='varying vec3 vSeatPosition;\n';
-      shader.vertexShader=varying+shader.vertexShader.replace('#include <uv_vertex>',`
-        #include <uv_vertex>
-        vSeatPosition=position;
-        #ifdef USE_INSTANCING
-          vMapUv+=fract(instanceMatrix[3].xz*.183);
-        #endif
-      `);
-      shader.fragmentShader=varying+`
-        uniform vec2 benchThrow;
-        float railDistance(vec2 p,vec2 a,vec2 b){
-          vec2 span=b-a;
-          return length(p-a-span*clamp(dot(p-a,span)/dot(span,span),0.,1.));
-        }
-      `+shader.fragmentShader.replace('#include <map_fragment>',`
-        #include <map_fragment>
-        vec3 seat = vSeatPosition;
-        float lateral = min(abs(seat.x), abs(abs(seat.x) - ${feet[1]}));
-        float mount = min(distance(seat.yz, vec2(.47,.222)), distance(seat.yz, vec2(.61,-.19)));
-        float contact = 1.0 - smoothstep(.027,.089,length(vec2(lateral,mount)));
-        float arm = (1.0 - smoothstep(.01,.114,lateral)) * (1.0 - smoothstep(.51,.66,seat.y));
-        // Compare in a common projection at rail height. Trace the
-        // rounded nose down to the saddle, including the short return.
-        vec2 p = seat.xz + benchThrow*(.635-seat.y);
-        p.x -= ${feet[1]}*clamp(round(p.x/${feet[1]}),-1.,1.);
-        vec2 nose = vec2(0.,.118);
-        vec2 bend = vec2(0.,.192)+benchThrow*(.635-.598);
-        vec2 shoe = vec2(0.,.222)+benchThrow*(.635-.47);
-        float rail = railDistance(p,vec2(0.,-.16),nose);
-        rail = min(rail,min(railDistance(p,nose,bend),railDistance(p,bend,shoe)));
-        float armShade = (1.-smoothstep(.013,.041,rail))*(1.-smoothstep(.47,.58,seat.y));
-        float edge = smoothstep(.930,.94,abs(seat.x));
-        diffuseColor.rgb *= (1.-.44*contact-.19*arm)*(1.-.40*armShade)*(1.-.19*edge);
-      `);
-    };
-  }
+  const [wood]=waterfrontSeatTimber(solid);
+  const iron=solid('#404c50',.39),polished=solid('#a5adae',.33);
+  wood.color.multiply(new THREE.Color('#97afd2'));
+  wood.onBeforeCompile=shader=>{
+    shader.uniforms.benchThrow={value:new THREE.Vector2(...throwPerMetre)};
+    // Contact at the saddles and soft shade beneath the three arms.
+    const varying='varying vec3 vSeatPosition, vFinish;\n';
+    shader.vertexShader=varying+shader.vertexShader.replace('#include <uv_vertex>',`
+      #include <uv_vertex>
+      vSeatPosition=position;
+      float slat=floor(uv.y);
+      vec2 offset=vec2(0.);
+      #ifdef USE_INSTANCING
+        offset=fract(instanceMatrix[3].xz*.183);
+      #endif
+      vMapUv+=offset+slat*vec2(.317,.439)-vec2(0.,.5);
+      // Offset the sequence for each bench. Slightly burnish the
+      // exposed edges, darkening the grain below the rolled lip.
+      float tone=fract(slat*.618+offset.x);
+      float across=fract(uv.y)-.5;
+      float edge=smoothstep(.079,.102,abs(across));
+      vFinish=mix(vec3(.68,.60,.55),vec3(1.,1.04,1.14),tone)
+        * mix(1.,across>0. ? 1.18 : .74,edge);
+    `);
+    shader.fragmentShader=varying+`
+      uniform vec2 benchThrow;
+      float railDistance(vec2 p,vec2 a,vec2 b){
+        vec2 span=b-a;
+        return length(p-a-span*clamp(dot(p-a,span)/dot(span,span),0.,1.));
+      }
+    `+shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      vec3 seat = vSeatPosition;
+      float lateral = min(abs(seat.x), abs(abs(seat.x) - ${feet[1]}));
+      float mount = min(distance(seat.yz, vec2(.47,.222)), distance(seat.yz, vec2(.61,-.19)));
+      float contact = 1.0 - smoothstep(.027,.089,length(vec2(lateral,mount)));
+      float arm = (1.0 - smoothstep(.01,.114,lateral)) * (1.0 - smoothstep(.51,.66,seat.y));
+      // Compare in a common projection at rail height. Trace the
+      // rounded nose down to the saddle, including the short return.
+      vec2 p = seat.xz + benchThrow*(.635-seat.y);
+      p.x -= ${feet[1]}*clamp(round(p.x/${feet[1]}),-1.,1.);
+      vec2 nose = vec2(0.,.118);
+      vec2 bend = vec2(0.,.192)+benchThrow*(.635-.598);
+      vec2 shoe = vec2(0.,.222)+benchThrow*(.635-.47);
+      float rail = railDistance(p,vec2(0.,-.16),nose);
+      rail = min(rail,min(railDistance(p,nose,bend),railDistance(p,bend,shoe)));
+      float armShade = (1.-smoothstep(.013,.041,rail))*(1.-smoothstep(.47,.58,seat.y));
+      float edge = smoothstep(.930,.94,abs(seat.x));
+      diffuseColor.rgb *= vFinish*(1.-.55*contact-.19*arm)*(1.-.46*armShade)*(1.-.26*edge);
+    `);
+  };
   iron.metalness=.27;
   polished.metalness=.36;
   const poses=sites.map(({x,z,yaw})=>new THREE.Matrix4().makeRotationY(-yaw).setPosition(x,.05,z));
@@ -244,13 +287,23 @@ export function buildPlazaBenches(batch,parent,solid,sites,plazaAngle){
 // the straight row. All six benches share one heading and one sun angle.
 function benchShade(batch,sites,throwPerMetre){
   const {x,z,yaw}=sites[0],s=Math.sin(yaw),c=Math.cos(yaw);
-  const scale=144,shade=[.25,.28,.35];
-  const layers=Array.from(batch.parts.values(),vertices=>[vertices,'#b70000']);
+  const scale=144,shade=[.19,.22,.28];
+  const layers=Array.from(batch.parts.values(),vertices=>[vertices,'#a90000']);
   const tile=GroundSunMask.fromTriangles(layers,{
     origin:[-1.5,-1.25],axisU:[1,0],axisV:[0,1],size:[3,2],
     throwPerMetre,referenceHeight:0,shade,
   },scale).uniforms.sunMask.value.image;
+  // Soften the projected silhouette before adding the tight foot
+  // shadows. Downsampling avoids a full-size blur on the long atlas.
   const ctx=tile.getContext('2d');
+  const penumbra=document.createElement('canvas');
+  penumbra.width=tile.width/4;penumbra.height=tile.height/4;
+  const blur=penumbra.getContext('2d');
+  blur.imageSmoothingQuality='high';
+  blur.drawImage(tile,0,0,penumbra.width,penumbra.height);
+  ctx.globalAlpha=.64;
+  ctx.drawImage(penumbra,0,0,tile.width,tile.height);
+  ctx.globalAlpha=1;
   ctx.setTransform(scale,0,0,-scale,1.5*scale,.75*scale);
   const pool=(u,v,rx,rz,opacity)=>{
     ctx.save();ctx.translate(u,v);ctx.scale(rx,rz);
@@ -261,9 +314,10 @@ function benchShade(batch,sites,throwPerMetre){
   // Ambient shade follows the long seat pan even on the sunward side.
   // Stamp the plate footprint into the same tile, with a tight contact
   // core and progressively softer falloff across the surrounding stone.
-  for(const u of [-.63,0,.63])pool(u,.01,.62,.47,.30);
+  pool(0,-.025,1.31,.55,.34);
+  for(const u of feet)pool(u,0,.38,.49,.38);
   for(const u of feet)for(const v of pads){
-    pool(u,v,.23,.19,.53);
+    pool(u,v,.265,.215,.59);
     for(const [spread,alpha] of [[.042,.14],[.023,.24],[.012,.42],[.005,.88]]){
       ctx.fillStyle=`rgba(255,0,0,${alpha})`;
       ctx.beginPath();
