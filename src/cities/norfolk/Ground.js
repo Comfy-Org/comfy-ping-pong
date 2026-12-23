@@ -337,7 +337,7 @@ export class Ground {
     greenStreets(avenues, kerbs, roadway, mass);
     bankStreet(plan.roads, avenues, kerbs, roadway, mass);
     terraceLawns(plan.buildings, avenues);
-    transitAprons(avenues, plan);
+    transitAprons(avenues, plan, roadway, kerbs, mass, shadows);
     const seats = buildGreenBenches(plan.paths, avenues, shadows, paths);
     this.group.add(seats.group);
     this.colliders.push(...seats.colliders);

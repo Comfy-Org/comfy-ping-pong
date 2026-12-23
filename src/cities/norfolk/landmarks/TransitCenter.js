@@ -1,33 +1,133 @@
+import * as THREE from 'three';
+import { carriagewayEdges } from '../Median.js';
+import { sidewalkCurb } from '../PlazaApproach.js';
+import { edgeFrame } from './Frontage.js';
+import { STREET } from './Podium.js';
 import { FRONTAGE } from '../materials.js';
 import { around, face } from './StreetFront.js';
 
-const { slate, lancet, silver, officeGlass, patina, recess, lintel, precast, sky, shop, bronze } = FRONTAGE;
+const { slate, lancet, silver, officeGlass, recess, precast, sky } = FRONTAGE;
 
-// Keep the irregular island and the smaller pavilion on the boulevard
-// solid to their mapped outlines. The carriageways paint over the aprons.
-export function transitAprons({ brick, walks, grass, trees, white }, { buildings, roads }) {
-  for (const { id, ring } of buildings) {
-    if (id !== 624555760 && id !== 624555761) continue;
-    const loop = [...ring, ring[0]];
-    brick.ribbon(loop, 4.6);
-    walks.ribbon(loop, 3.18);
-  }
-  // Follow the mapped drive round the boarding island. Leave
-  // the paths across them intact and keep the second platform flush.
-  const loop = roads.find((r) => r.id === 624554688);
-  if (loop) {
-    brick.ribbon(loop.pts, loop.width + 1.17);
-    for (const side of [-1, 1]) {
-      const stripe = loop.pts.map(([x, z], i, pts) => {
-        const [a, b] = pts[Math.max(0, i - 1)], [c, d] = pts[Math.min(i + 1, pts.length - 1)];
-        const k = side * (loop.width / 2 - 0.32) / (Math.hypot(c - a, d - b) || 1);
-        return [x + (d - b) * k, z - (c - a) * k];
+// First and last metres of asphalt on each mapped crossing. Paint a
+// single ladder across both halves, even where the path kinks mid-lane.
+export const platformCrossings = new Map([
+  [1324740274, [2.9, 9.3]], [1324740277, [0.8, 7.7]], [1324740279, [0.6, 10.14]],
+  [1324830711, [0.95, 7.18]], [1324830712, [1.75, 8.68]], [1324830713, [0.48, 7.59]],
+  [1324830714, [1, 7.14]], [1324830715, [0.7, 9.38]],
+]);
+
+// Follow the sawtooth edge with a continuous concrete apron. Each
+// station measures back from the gutter. Drop the kerb wherever a
+// crossing or a connecting walk reaches the edge of the island.
+function boardingKerbs(mass, kerbs, paths) {
+  const cuts = [];
+  for (const { pts, width } of paths) {
+    for (let i = 1; i < pts.length; i++) {
+      const [x, z] = pts[i - 1], dx = pts[i][0] - x, dz = pts[i][1] - z;
+      const length2 = dx * dx + dz * dz;
+      if (!length2) continue;
+      cuts.push(([a, b]) => {
+        const t = Math.max(0, Math.min(1, ((a - x) * dx + (b - z) * dz) / length2));
+        return (a - x - t * dx) ** 2 + (b - z - t * dz) ** 2 < (width / 2 + 0.53) ** 2;
       });
-      white.ribbon(stripe.slice(3, -1), 0.11);
     }
   }
-  brick.shape([[314, 146], [390, 120], [387, 125], [324, 149]]);
-  walks.ribbon([[319, 145], [361, 131], [383, 123]], 3.6);
+  return border => {
+    kerbs.ribbon(border, 0.62, false);
+    for (let i = 1; i < border.length; i++) {
+      const { point, length } = edgeFrame(border[i - 1], border[i]);
+      const n = Math.ceil(length / 0.4);
+      const at = j => d => point(length * j / n, -d);
+      let start = 0;
+      for (let j = 0; j <= n; j++) {
+        const p = at(j)(0.14), drop = cuts.some(near => near(p));
+        if (j < n && !drop) continue;
+        const end = drop ? j - 1 : n;
+        if (end > start) sidewalkCurb(mass, [at(start), at(end)], 0.28, start > 0, end < n);
+        start = j + 1;
+      }
+    }
+  };
+}
+
+export function transitAprons({ brick, walks, grass, trees, white, bars },
+  { buildings, roads, paths }, asphalt, kerbs, mass, shadows) {
+  const { ring } = buildings.find(b => b.id === 624555760);
+  const stops = paths.filter(p => p.pts.some(([x, z]) => x > 278 && x < 420 && z > 72 && z < 163));
+  const edge = boardingKerbs(mass, kerbs, stops);
+  const platform = outline => {
+    walks.shape(outline);
+    edge([...outline, outline[0]]);
+  };
+  // Keep a soft contact shadow beneath the two glass walls even when
+  // the sun-shadow camera has moved beyond the station.
+  for (const b of buildings) {
+    if (b.id !== 624555760 && b.id !== 624555761) continue;
+    around(mass, b.ring, ({ length, point }) => {
+      const [x, z] = point(length / 2), [a, c] = point(0);
+      shadows.pad(x, STREET, z, length, 0.28, Math.atan2(c - z, x - a), 1.24, 0.64);
+    });
+  }
+  const loop = roads.find(r => r.id === 624554688).pts;
+  asphalt.shape(loop);
+  asphalt.ribbon(loop, 5.85);
+  // Offset the island onto the tarmac, preserving the short diagonal
+  // returns between the bus berths as well as the rounded end bays.
+  const island = ring.map(([x, z], i) => {
+    const prev = ring[(i + ring.length - 1) % ring.length], next = ring[(i + 1) % ring.length];
+    const [a, b] = edgeFrame(prev, [x, z]).point(0, 1);
+    const [c, d] = edgeFrame([x, z], next).point(0, 1);
+    const u = a - prev[0] + c - x, v = b - prev[1] + d - z;
+    const k = 1.54 / Math.hypot(u, v);
+    return [x + u * k, z + v * k];
+  });
+  platform(island);
+  const south = roads.find(r => r.id === 624554691).pts;
+  asphalt.ribbon(south, 5.94);
+  asphalt.shape([...south, loop[7], loop[6], loop[5]]);
+  platform([[311, 146], [361, 129], [394.4, 117.7],
+    [393.6, 121.8], [391.6, 124.9], [387, 127.4], [325, 149.7], [317, 149.12], [313, 148.51]]);
+  // Reconnect the two end landings to the Posey approach and round
+  // the return into the secondary lane. Keep the bus exit open.
+  walks.shape([[406, 97], [411.6, 99.2], [412.6, 101.9], [409.42, 103.7], [405, 103]]);
+  walks.shape([[401, 91.4], [403.96, 89.44], [406.95, 88.53], [410, 95.6]]);
+  walks.shape([[399.7, 124.5], [401.22, 115.7], [413.32, 110.16], [417.6, 115.4],
+    [415.6, 118.3], [408, 124.1], [403, 125.2]]);
+  asphalt.shape([[391, 115], [412, 107], [404, 113], [402, 114.8], [399, 124], [390, 129]]);
+  for (const { id, pts, width } of stops) {
+    if (!platformCrossings.has(id)) continue;
+    const [a, b] = platformCrossings.get(id);
+    const { point, length } = edgeFrame(pts[0], pts.at(-1));
+    walks.ribbon([point(0), point(a)], width, false);
+    walks.ribbon([point(b), point(length)], width, false);
+    bars.stripes([point(a + 0.27), point(b - 0.27)], width - 0.16, 0.47, 0.52);
+  }
+  // The outer stripe runs along the through side of the boarding loop.
+  for (const [i, j] of [[4, 5], [5, 6], [16, 17], [17, 18]]) {
+    const { point, length } = edgeFrame(loop[i], loop[j]);
+    white.ribbon([point(2.1, 2.54), point(length - 2.1, 2.54)], 0.115, false);
+  }
+
+  // Return the platform paving to the boulevard around the small
+  // arrival hall. The street edge tapers with the extra turn lane.
+  const { right } = carriagewayEdges(roads.find(r => r.id === 1477357010));
+  const bank = right.filter(at => at(0)[1] > 123 && at(0)[1] < 168);
+  sidewalkCurb(mass, bank, 0.32);
+  const street = bank.map(at => at(0));
+  brick.shape([...street, [254, 120.3], [274, 126], [287, 124], [288, 139],
+    [312, 154], [298, 170]]);
+  grass.shape([[274, 151], [279.9, 150.2], [284.8, 150.4], [285.9, 151.5],
+    [285.8, 154.6], [293.9, 166.5], [290.2, 169.7], [288.3, 169.3]]);
+  walks.shape([[282, 128], [287.2, 123.2], [289.34, 123.8], [287.5, 128.4],
+    [288.28, 134.1], [292.82, 141.36], [289.4, 145.3], [279.32, 141.4]]);
+  walks.shape([[261, 138], [268, 132], [281, 130.8], [287, 134.5], [292.5, 142],
+    [285, 148.5], [272, 149.4]]);
+  // Continuous concrete on the back of the south platform.
+  const outside = [[309.7, 153.7], [321, 155.6], [325.3, 155.9], [327.1, 155.43],
+    [388.4, 133.55], [391.96, 131.76], [394.2, 130.12], [396.96, 127.36], [398.8, 124]];
+  edge(outside);
+  walks.shape([[305, 158.6], ...outside, [401.7, 126.4], [398.5, 131],
+    [391, 136.3], [326.1, 159.2], [316, 159.6]]);
   // Join the verges across the open ground between the loop and
   // Freemason, leaving the short service drives clear at either end.
   grass.shape([[301, 169], [309, 161], [324, 160], [391, 136], [398, 132],
@@ -50,104 +150,100 @@ export function transitAprons({ brick, walks, grass, trees, white }, { buildings
   }
 }
 
-// A continuous transom picks out the staggered bays. Deep blue-green
-// piers mark the turns of the glass, with double doors on the long runs.
-function screens(mass, ring, height) {
-  mass.block(ring, { top: height, tone: recess, roof: slate });
-  around(mass, ring, ({ length: w, panel, band }, i) => {
-    const n = Math.max(1, Math.round(w / 1.42)), pitch = w / n;
-    const door = Math.floor(n / 2) - 1;
+// Each bus bay has a shallow barrel roof. Sweep a closed section
+// between its gutters, moving the two eaves with the sawtooth kerb.
+// Box faces keep distinct normals at the fascia and soffit creases.
+function cladding(decks, across, along, warp) {
+  const skin = new THREE.BoxGeometry(1, 1, 1, across, 1, along);
+  const { position: p, normal, uv } = skin.attributes;
+  const rgb = [];
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i) + 0.5, v = p.getZ(i) + 0.5, h = p.getY(i) + 0.5;
+    const [x, y, z, s, t] = warp(u, v, h);
+    p.setXYZ(i, x, y, z);
+    // Keep the sheet grain at metre scale around the vertical returns.
+    const vertical = Math.abs(normal.getY(i)) < 0.5;
+    uv.setXY(i, (Math.abs(normal.getX(i)) > 0.5 ? t : s) / 32, (vertical ? y : t) / 32);
+    const light = normal.getY(i) > 0.5 ? 2.14 : normal.getY(i) < -0.5 ? 1.62 : 2.76;
+    rgb.push(light, light * 1.04, light * 1.09);
+  }
+  skin.computeVertexNormals();
+  skin.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
+  decks.add(skin, 0, 0, 0);
+}
+
+export function transitCenter(mass, { id, ring }, glass, decks) {
+  const kiosk = id === 624555761;
+  const axis = kiosk ? face(mass, ring[1], ring[6]) : face(mass, ring[32], ring[16]);
+  const [x0, z0] = axis.point(0), [x1, z1] = axis.point(1);
+  const station = ([x, z]) => (x - x0) * (x1 - x0) + (z - z0) * (z1 - z0);
+  // Pair the staggered corners on the two platforms across the hall.
+  const spans = kiosk ? [-1.4, axis.length + 1.4] : [-2.2,
+    ...[[3, 29], [5, 27], [7, 25], [10, 23], [12, 21], [14, 19]]
+      .map(([i, j]) => (station(ring[i]) + station(ring[j])) / 2), axis.length + 2.2];
+  const spring = kiosk ? 3.68 : 4.62, rise = kiosk ? 1.14 : 1.63;
+  const arch = u => spring + rise * 4 * u * (1 - u);
+  const ceiling = t => {
+    const i = spans.findIndex(end => end >= t);
+    return arch((t - spans[i - 1]) / (spans[i] - spans[i - 1]));
+  };
+  for (let i = 1; i < spans.length; i++) {
+    const a = spans[i - 1], b = spans[i];
+    cladding(decks, 24, 4, (u, v, h) => {
+      const t = a + 0.009 + (b - a - 0.018) * u;
+      const center = kiosk ? -1.62 : -1.93 + 0.021 * t;
+      const taper = Math.max(0, 1 - Math.min(t - spans[0], spans.at(-1) - t) / 5);
+      const width = kiosk ? 7.46 - 1.42 * taper : 11.56 - 3.04 * taper;
+      const d = center + width * (1 - 2 * v) + (kiosk ? 0 : 0.74 - 1.48 * u);
+      const [x, z] = axis.point(t, d);
+      return [x, arch(u) + h * 0.47, z, t, d];
+    });
+    if (i < spans.length - 1) {
+      const center = -1.93 + 0.021 * b;
+      axis.band(b - 0.12, b + 0.12, spring - 0.09, spring + 0.5, center + 10.78, silver, center - 10.78);
+    }
+  }
+
+  // A continuous clerestory and pale curved spandrels over the dark
+  // steel frames. The recessed doors retain the surveyed wall line.
+  const head = spring - 0.42;
+  mass.block(ring, { top: head, tone: recess, edges: false });
+  around(mass, ring, (f, i) => {
+    const { length: w, point, band } = f;
+    const n = Math.max(1, Math.round(w / 1.55)), pitch = w / n;
+    const door = n >= 5 ? Math.floor(n / 2) - 1 : -2;
+    cladding(decks, Math.ceil(w / 0.6), 1, (u, v, h) => {
+      const p = point(w * u, 0.07 - 0.34 * v);
+      const y = head + h * (ceiling(station(p)) - head + 0.09);
+      return [p[0], y, p[1], w * u, y];
+    });
     for (let j = 0; j < n; j++) {
       const a = j * pitch, b = a + pitch;
-      const entry = n >= 4 && (j === door || j === door + 1);
-      const glass = officeGlass[(j + i) % 4];
-      panel(a + 0.045, b - 0.045, entry ? 0.1 : 0.43, 2.67, entry ? bronze : lancet, 0.052,
-        entry ? shop : glass);
-      panel(a + 0.045, b - 0.045, 2.77, height - 0.19, glass, 0.052, sky);
+      const entry = j === door || j === door + 1;
+      const depth = entry ? 0.035 : 0.13;
+      const pane = (low, high, tint, top) =>
+        glass.panel(point(a + 0.038), point(b - 0.038), low, high, tint, depth, top);
+      pane(entry ? 0.09 : 0.31, 2.57, entry ? recess : lancet, entry ? sky : officeGlass[(i + j) % 4]);
+      pane(2.66, head - 0.05, officeGlass[(i + j + 1) % 4], sky);
       if (entry) {
-        const handle = j === door ? b - 0.18 : a + 0.18;
-        panel(handle - 0.04, handle + 0.04, 0.86, 1.73, silver, 0.14);
+        const handle = j === door ? b - 0.17 : a + 0.17;
+        band(handle - 0.033, handle + 0.033, 0.88, 1.54, 0.16, silver);
       } else {
-        band(a, b, 0, 0.43, 0.09, precast);
-        panel(a, b, 0.96, 1.03, silver, 0.073);
+        band(a, b, 0, 0.31, 0.18, precast);
+        band(a, b, 1.09, 1.16, 0.16, silver);
       }
-      if (j) band(a - 0.039, a + 0.039, 0, height, 0.104, silver);
+      const pier = j === 0 || j === door || j === door + 2;
+      const r = pier ? 0.096 : 0.038;
+      band(a - r, a + r, 0, pier ? ceiling(station(point(a))) + 0.06 : head,
+        pier ? 0.25 : 0.18, pier ? lancet : slate, -0.06);
     }
-    band(0, w, 2.67, 2.77, 0.12, slate);
-    band(0, 0.19, 0, height, 0.21, patina);
-    band(0, w, height - 0.21, height, 0.24, silver, -0.08);
-    if (n >= 4) {
-      const x = (door + 1) * pitch;
-      for (const a of [x - pitch, x + pitch]) band(a - 0.1, a + 0.1, 0, height, 0.21, slate);
-      band(x - pitch - 0.28, x + pitch + 0.28, 2.85, 3.04, 1.39, patina);
-      band(x - pitch - 0.24, x + pitch + 0.24, 2.8, 2.85, 1.32, lintel);
+    if (door >= 0) {
+      const l = pitch * door, r = l + 2 * pitch;
+      band(l, r, 0, 0.09, 0.23, silver);
+      band(l, r, 2.56, 2.74, 0.38, lancet);
+      band(l, r, 2.74, 2.79, 0.38, silver);
     }
+    band(0, w, 2.57, 2.66, 0.19, slate);
+    band(0, w, head - 0.05, head, 0.19, lancet);
   });
-}
-
-// The roof follows the centre of the bus loop. Two long upturned
-// wings meet a glazed ridge. Each half is built from its own outward
-// face, so the pale fascia, seams and underside beams follow the rake.
-export function transitCenter(mass, { ring }) {
-  screens(mass, ring, 4.33);
-  const axis = face(mass, [295, 130], [407, 94]);
-  const a = axis.point(0, -1.72), b = axis.point(118, -1.72);
-  const spine = face(mass, a, b);
-  spine.band(-1.5, 119.5, 4.33, 5.1, 8.4, slate, -8.4);
-  for (const side of [-1, 1]) {
-    const z = side * 8.4;
-    spine.band(-1.51, 119.51, 4.54, 4.63, z + 0.06, silver, z - 0.06);
-    spine.band(-1.51, 119.51, 4.97, 5.12, z + 0.09, patina, z - 0.09);
-  }
-  const lantern = spine.rect(0.6, 117.4, 2.24, -2.24);
-  mass.block(lantern, { base: 5.1, top: 8.07, tone: lancet });
-  around(mass, lantern, ({ length: w, band, panel }) => {
-    const n = Math.round(w / 2.24);
-    for (let i = 0; i < n; i++) {
-      const x = i * w / n;
-      panel(x, x + w / n, 5.21, 7.94, officeGlass[i % 3], 0.044, sky);
-      band(x, x + 0.102, 5.12, 8.07, 0.16, silver);
-    }
-  });
-  spine.band(-0.36, 118.36, 8.07, 8.29, 2.94, lintel, -2.94);
-  spine.band(-0.41, 118.41, 8.29, 8.43, 2.99, patina, -2.99);
-
-  for (const { rect, band } of [spine, face(mass, b, a)]) {
-    // Narrow horizontal sections swept outwards as they rise give the
-    // folded plates real thickness even from directly below the eaves.
-    const rake = (l, r, y, thickness, tone) => mass.loft(
-      rect(l, r, 2.24 + thickness, 2.06), rect(l, r, 11.34, 11.16 - thickness),
-      y, y + 1.91, tone, { cap: true, soffit: true });
-    rake(-2.53, 120.53, 5.02, 0.93, silver);
-    band(-2.61, 120.61, 6.52, 6.98, 11.41, patina, 11.01);
-    band(-2.68, 120.68, 6.98, 7.09, 11.47, lintel, 10.22);
-    for (let j = 0; j <= 14; j++) {
-      const x = -2.35 + j * 122.7 / 14;
-      rake(x - 0.165, x + 0.165, 4.69, 1.76, slate);
-      rake(x - 0.074, x + 0.074, 5.13, 0.95, patina);
-      if (j === 0 || j === 14) continue;
-      // Forked outriggers above headroom, tied back into the roof slab.
-      for (const side of [-1, 1]) {
-        const t = x + side * 1.83;
-        mass.loft(rect(x - 0.13, x + 0.13, 7.54, 7.22), rect(t - 0.125, t + 0.125, 10.75, 10.42),
-          4.42, 6.59, lintel);
-      }
-    }
-  }
-}
-
-// A lower, faceted arrival pavilion turns towards St Paul's. The raised
-// roof light and the canopy share the concourse's metal edge profile.
-export function transitPavilion(mass, { ring }) {
-  screens(mass, ring, 3.96);
-  const scale = (r) => ring.map(([x, z]) => [275 + (x - 275) * r, 140 + (z - 140) * r]);
-  const eaves = scale(1.22), crown = scale(0.57);
-  mass.block(eaves, { base: 3.96, top: 4.23, tone: lintel, soffit: true });
-  mass.loft(eaves, crown, 4.23, 5.45, patina, { cap: true });
-  mass.block(crown, { base: 5.45, top: 7.16, tone: slate });
-  around(mass, crown, ({ length: w, panel }) => {
-    panel(0.08, w - 0.08, 5.52, 7.09, officeGlass[0], 0.04, sky);
-  });
-  mass.block(scale(0.69), { base: 7.16, top: 7.38, tone: silver, soffit: true });
-  mass.loft(scale(0.69), scale(0.23), 7.38, 8.52, patina, { cap: true });
 }

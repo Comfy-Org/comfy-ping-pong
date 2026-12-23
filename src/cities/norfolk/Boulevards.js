@@ -7,6 +7,7 @@ import { flare, studioApproach, studioFront, wainwrightLoop } from './BoushStree
 import { Flat } from './geometry.js';
 import { WALK } from './frame.js';
 import { within } from './plan.js';
+import { platformCrossings } from './landmarks/TransitCenter.js';
 import { crossesBrambleton } from './props/BrambletonCrossings.js';
 import { saintPaulsCuts } from './props/SaintPaulsCrossings.js';
 import { nearSignal } from './props/Signals.js';
@@ -246,6 +247,9 @@ function downtownWalks(paths) {
     }
   }
   for (const [id, a, b, promenade] of [
+    // The station forecourt and the second boarding island on Saint Pauls.
+    [1324830693, 0, 2], [1324830694, 0, 2], [1324830695, 0, 1], [1324830696, 0, 1],
+    [1324830697, 0, 1], [1324830709, 0, 1], [1324830706, 2, 0], [1324740273, 0, 1],
     // The diagonal Monticello walks and the return along the showroom.
     [1272229019, 2, 0], [1304313770, 0, 1], [1304458823, 0, 1],
     [1304313771, 0, 1], [1272229018, 3, 0],
@@ -557,7 +561,7 @@ export function boulevards(plan, plaza) {
     ...downtownCrossings,
   ]);
   for (const { road, at, length, v } of crossings) {
-    if (charlotte.has(road.id)) continue;
+    if (charlotte.has(road.id) || platformCrossings.has(road.id)) continue;
     if (road.id === 1215394582) continue; // continuous walk across the two aprons at 440
     if (road.id === 1215394591) continue; // fitted to the bank drive on Boush
     if (saintPaulsCuts.has(road.id) || crossesBrambleton(road.id, v)) continue;
