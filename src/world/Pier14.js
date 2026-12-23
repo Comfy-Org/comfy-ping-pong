@@ -217,6 +217,12 @@ function substructure(batch,wall,m){
     const [x,,z]=cap.point(u,0,0);
     turned(batch,m.base,x,z,[[-2.55,.28],[-.84,.28],[-.72,.35]],10);
   }
+  // The broad portal apron transfers to the first narrow bent. Inset
+  // both longitudinal beams under the slab, clear of the outside face.
+  for(const d of [.51,width(gate)-.51]){
+    const beamLine=wall(xy(-3.7,d),xy(gate,d));
+    beamLine.box(m.base,0,beamLine.length,-.78,-.37,-.24,.24);
+  }
   const abutment=wall(deck[0],deck[1]);
   abutment.panel(m.base,0,abutment.length,-2.5,apronY);
   batch.floor(m.shadow,[...deck.slice(0,2),outline[2],xy(gate,0),xy(gate,width(gate)),start],apronY-.48);
@@ -235,10 +241,19 @@ function substructure(batch,wall,m){
     }
     const approach=wall(edge(gate),edge(first));
     approach.box(m.base,0,approach.length,-.78,-.36,...inward(.20,.68));
-    for(let j=0;j<=6;j++){
-      const s=gate+(first-gate)*j/6;
-      const [x,z]=xy(s,side?width(s)-.51:.51);
-      turned(batch,m.base,x,z,[[-2.55,.25],[-.83,.25],[-.74,.33],[-.39,.33]],10);
+  }
+  // In the oblique entrance photo the deck bears on transverse caps
+  // between the paired piles, below the existing soffit. Keep the open
+  // flushing span. Cap dimensions and tide stain heights are estimates.
+  for(let j=0;j<=6;j++){
+    const s=gate+(first-gate)*j/6;
+    const crossbeam=wall(xy(s,0),xy(s,width(s)));
+    crossbeam.box(m.cast,.12,crossbeam.length-.12,-.94,-.39,-.39,.39);
+    crossbeam.box(m.base,.17,crossbeam.length-.17,-1.04,-.94,-.34,.34);
+    for(const d of [.51,width(s)-.51]){
+      const [x,z]=xy(s,d);
+      turned(batch,m.wet,x,z,[[-2.55,.30],[-1.52,.30]],12);
+      turned(batch,m.base,x,z,[[-1.52,.30],[-1.19,.30],[-1.04,.34]],12);
     }
   }
   // Five capped piles line the basin face in the WETA aerial and
@@ -318,6 +333,9 @@ export function buildPier14(batch,ground,wall,{concrete,dark,paving,parent}) {
   grain.repeat.set(.22,.53);cast.map=grain;cast.userData.wallTiling=true;cast.userData.wallBasis=[tx,tz];
   const m={steel:finish('#c5c5bf',.24,.34),plate:finish('#a8aaa8',.16,.47),
     clad:finish('#c1c4c6'),base:finish('#716f64'),wet:finish('#4b4b40'),shadow:dark,cast};
+  // Skylight on the exposed fascia above the darker tidal panels.
+  cast.emissive.set('#585956');
+  cast.emissiveMap=grain;
   m.enamel=finish('#f5f7f8',.06,.48);
   // Sky fill wraps around the exposed sides, fading near the tide line.
   m.enamel.onBeforeCompile=shader=>{

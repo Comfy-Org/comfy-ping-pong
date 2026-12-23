@@ -85,6 +85,38 @@ function pierFrontage(batch,ground,{concrete,walk,white,roads}) {
   laneDashes(batch,white,[[-181,-181.5],[-55.93,-175.22],[-35.58,-174.02]]);
 }
 
+// Landward edge seen across the tracks from Pier 14. Follow the edge
+// of the 10.8 m carriageway back to the existing Mission corner. The
+// concrete cap, crossfall and drainage pan dimensions are estimates.
+function pierShopfronts(batch,ground,{roads,concrete,white,joint}){
+  const axis=[[-189,-163.22],[-174.1,-161.8],[-168.62,-161.49],[-104.67,-158.04]];
+  const curb=axis.map(([x,z],i)=>[x,i===0?-157:z+5.33]);
+  const pan=roads.clone();
+  pan.color.set('#b7b4aa');
+  for(let i=1;i<curb.length;i++){
+    const [x,z]=curb[i-1],[u,v]=curb[i];
+    const band=(a,b)=>[[x,z+a],[u,v+a],[u,v+b],[x,z+b]];
+    // Split at the change in crossfall so the ground query and the
+    // rendered triangle planes agree, including the level Mission joint.
+    const h=i===1?0:.035, back=-142.9;
+    const height=px=>h+(.035-h)*(px-x)/(u-x);
+    const left=[x,z+.29],right=[u,v+.29];
+    ground.floor(concrete,[[x,back],left,[u,back]],(px,pz)=>h*(back-pz)/(back-left[1]));
+    ground.floor(concrete,[left,right,[u,back]],(px,pz)=>{
+      const t=(px-x)/(u-x), edge=left[1]+t*(v-z);
+      return height(px)-.035*(pz-edge)/(back-right[1]);
+    });
+    ground.floor(concrete,band(0,.29),height);
+    batch.quad(joint,[x,-.17,z],[u,-.17,v],[u,.035,v],[x,h,z]);
+    ground.floor(pan,band(-.42,0),(px,pz)=>-.074+(pz-z-(v-z)*(px-x)/(u-x))*.007/.42);
+    if(i===curb.length-1)
+      batch.quad(joint,[u,-.17,v],[u,-.17,back],[u,0,back],[u,.035,v]);
+    // Bridge the wedge between the surveyed corner and the road strip.
+    if(i===1)ground.floor(roads,band(-1.15,0),-.084);
+  }
+  laneDashes(batch,white,axis.slice(2));
+}
+
 export function buildMissionCrossing(batch, ground, shore, mats) {
   const {roads, concrete, walk, white, yellow, green, dark, frame, joint} = mats;
   // Join the carriageways exactly where the smaller street map stops.
@@ -109,6 +141,7 @@ export function buildMissionCrossing(batch, ground, shore, mats) {
   ground.strip(walk,[PROMENADE[0],PROMENADE[1],PROMENADE[2]],4.1,.025);
   ground.strip(roads,BIKEWAY,3.2,-.071);
   pierFrontage(batch,ground,mats);
+  pierShopfronts(batch,ground,mats);
   batch.strip(white,offsetPath(BIKEWAY,1.56),.10,-.059);
   batch.strip(white,offsetPath(BIKEWAY,-1.56),.08,-.059);
   const median = TRACKS.slice(0,2);
