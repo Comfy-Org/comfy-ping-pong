@@ -5,6 +5,7 @@ import { reflectionBox } from './PierOne.js';
 const MIRA = 939499092;
 const TOWER = 693630796;
 const PODIUM = 693630795;
+const SPEAR_CORNER = 192026937;
 const MAIN = 288714525;
 const FOLSOM = 93817368;
 const OFFICE = 944981401;
@@ -20,7 +21,10 @@ export function buildSpearSkyline(parent, list, batch, walls, solid, brickMap) {
   const modeled = new Set();
   const main = byId.get(MAIN);
   const folsom = byId.get(FOLSOM);
-  const reflectors = [MAIN, OFFICE, 192305907, 1550628438, 1550628439, TOWER]
+  const reflectors = [
+    MAIN, OFFICE, 192305907, 1550628438, 1550628439, TOWER,
+    944891683, 944891685, 154217696, // Rincon tower, podium and the block across Howard
+  ]
     .filter(id => byId.has(id)).map(id => {
       const b = byId.get(id);
       return reflectionBox(b.ring, id === OFFICE ? CORNICE : b.h);
@@ -40,6 +44,10 @@ export function buildSpearSkyline(parent, list, batch, walls, solid, brickMap) {
   if (byId.has(TOWER) && byId.has(PODIUM)) {
     buildMira(byId.get(TOWER), byId.get(PODIUM), batch, walls, solid);
     modeled.add(MIRA).add(TOWER).add(PODIUM);
+  }
+  if (byId.has(SPEAR_CORNER)) {
+    spearCorner(byId.get(SPEAR_CORNER), batch, walls, m, solid);
+    modeled.add(SPEAR_CORNER);
   }
   if (main) {
     mainStreet(main.ring, main.h, batch, walls, m);
@@ -188,4 +196,142 @@ function folsomStreet(site, byId, batch, walls, m) {
   tier(offset(lantern, -11), terrace, 69, 10, true);
   tier(offset(crown, -11), 69, 76, 1, true);
   tier(offset(crown.map(([x, z]) => [112 + (x - 112) * .64, -36 + (z + 36) * .64]), -11), 76, 80, 1, true);
+}
+
+// The former Howard office block has eight existing floors and four added
+// floors (Brereton Architects, gb&d, July 2014). Bay counts and the wrap at
+// the addition follow the Cushman & Wakefield corner photo. Floor pitches,
+// arch rise and screen setbacks are estimates within the mapped height.
+function spearCorner(site, batch, walls, m, solid) {
+  // The final survey point subdivides the straight alley wall.
+  // Keep the projecting cap inside the straight sidewalk limit at the
+  // narrow end of the mapped plot.
+  const ring = site.ring.slice(0, 4).map(([x, z]) => [x, Math.max(34.6, z)]);
+  const base = 8.2, shoulder = 28, roof = site.h - 1.8;
+  const pitch = (roof - shoulder) / 4;
+  const brick = m.brick.clone();
+  brick.emissive.set('#efddcf');
+  brick.emissiveIntensity = .49;
+  const alloy = solid('#92a5a8', .46);
+  alloy.emissive.set('#4b5354');
+  const entry = solid('#f2dfba');
+  entry.emissive.set('#665941');
+
+  for (const w of walls(ring)) {
+    const L = w.length;
+    const spear = w.tx < -.9;
+    const bays = Math.abs(w.tx) > .9 ? 8 : 7;
+    const bay = L / bays;
+    const howard = w.tz < -.9;
+    const halfPier = i => i === 0 || i === bays ? 1.12 : .41;
+    const glass = (i, a, b, lo, hi, row, d, tint) => {
+      m.glass.addPanel(w, [a, b], [lo, hi], {
+        columns: [4*i, 4*i+4], rows: [row, row + 1], depth: d, filter: tint, interiorGlow: row === 0 ? .034 : 0,
+      });
+    };
+    // Continuous brick piers, broad corner posts and dark shop spandrels.
+    for (let i = 0; i <= bays; i++) {
+      const u = bay * i;
+      const half = halfPier(i);
+      w.box(brick, Math.max(0, u-half), Math.min(L, u+half), 0, shoulder, -.52, 0);
+    }
+    for (let i = 0; i < bays; i++) {
+      const a = i * bay + halfPier(i);
+      const b = (i + 1) * bay - halfPier(i+1);
+      const portal = spear && i >= 3 && i < 6;
+      const depth = portal ? -1.18 : -.34;
+      glass(i, a, b, .12, 3.8, 0, depth, [.45, .29, .18]);
+      glass(i, a, b, 4.5, base, 1, depth, [.65, .45, .32]);
+      w.box(m.sash, a, b, 0, .19, depth-.03, 0);
+      w.box(m.sash, a, b, 3.48, 4.73, depth-.03, portal ? -.92 : -.04);
+      w.panel(alloy, a, b, 2.64, 2.73, depth+.015);
+      for (let j = 1; j < 4; j++) {
+        const u = a + j * (b-a) / 4;
+        w.panel(m.sash, u-.055, u+.055, .18, base, depth+.025);
+      }
+      if (portal) {
+        // Three segmental arches with a continuous soffit back to the glass.
+        for (const u of [a, b]) w.box(entry, u-.06, u+.06, 0, base, -1.21, .04);
+        const point = (t, d) => w.point(a+(b-a)*t, 6.89+2.62*t*(1-t), d);
+        for (let j = 0; j < 12; j++) {
+          const t = j/12, next = (j+1)/12;
+          const left = point(t, .06), right = point(next, .06);
+          batch.quad(entry, left, right, [right[0], base, right[2]], [left[0], base, left[2]]);
+          batch.quad(m.taupe, left, right, point(next, -1.2), point(t, -1.2));
+        }
+      }
+    }
+    if (spear) {
+      for (let i = 3; i <= 6; i++) w.box(entry, i*bay-.43, i*bay+.43, 0, base, 0, .05);
+      w.box(alloy, 3*bay-.42, 6*bay+.42, 3.55, 3.68, -1.2, .2);
+      w.panel(m.pearl, 3*bay-.42, 6*bay+.42, 3.56, 3.65, .21);
+    }
+
+    // Six punched-window rows, then a double-height grid with a metal
+    // spandrel. The corner switches to continuous glazing above the shoulder.
+    for (let i = 0; i < 6; i++) {
+      const y = base + i*(shoulder-base)/6;
+      w.box(brick, 0, L, y-.34, y+.62, -.45, -.01);
+      w.panel(m.sash, 0, L, y+.62, y+.74, -.13);
+      w.panel(m.fascia, 0, L, y-.43, y-.34, -.08);
+    }
+    for (let i = 0; i < bays; i++) {
+      const a = i * bay, b = a + bay;
+      const left = a + halfPier(i), right = b - halfPier(i+1);
+      m.glass.addPanel(w, [left, right], [base, shoulder], {
+        columns: [4*i, 4*i+4], rows: [2, 8], depth: -.23, filter: [.57, .43, .29],
+      });
+      // Dark, shallow arched heads visible behind the straight lintels.
+      if (spear || howard) {
+        const head = (t, y) => w.point(left+t*(right-left), y-.54+1.55*t*(1-t), -.22);
+        for (let row = 1; row <= 6; row++) {
+          const y = base + row*(shoulder-base)/6 - (row === 6 ? .67 : .43);
+          for (let j = 0; j < 6; j++) {
+            const p = head(j/6, y), q = head((j+1)/6, y);
+            batch.quad(m.sash, p, q, [q[0], y, q[2]], [p[0], y, p[2]]);
+          }
+        }
+      }
+      const start = a + (i === 0 && spear ? 0 : .36);
+      const end = b - (i === bays-1 && howard ? 0 : .36);
+      m.glass.addPanel(w, [start, end], [shoulder, roof], {
+        columns: [4*i, 4*i+4], rows: [8, 12], depth: -.115, filter: [.95, .88, .71],
+      });
+      for (let j = 1; j < 4; j++) {
+        const u = left + j*(right-left)/4;
+        w.panel(m.sash, u-.044, u+.044, base, shoulder, -.205);
+        const v = start + j*(end-start)/4;
+        w.panel(alloy, v-.034, v+.034, shoulder, roof, -.09);
+      }
+    }
+    for (let i = 0; i <= bays; i++) {
+      const corner = (i === 0 && spear) || (i === bays && howard);
+      const u = i * bay, width = corner ? .14 : .36;
+      w.box(corner ? alloy : brick, Math.max(0, u-width), Math.min(L, u+width),
+        shoulder, roof-pitch, -.27, -.025);
+      w.box(alloy, Math.max(0, u-width), Math.min(L, u+width), roof-pitch, roof+.28, -.24, 0);
+      if (i && i < bays) w.box(m.sash, u-.06, u+.06, roof-pitch, roof+.43, 0, .13);
+    }
+    for (let i = 0; i <= 4; i++) {
+      const y = shoulder + pitch*i;
+      const metal = i === 1 || i === 4;
+      w.box(metal ? alloy : brick, 0, L, y-.67, y+.43, -.38, metal ? -.04 : .015);
+      if (metal) w.panel(m.sash, 0, L, y-.21, y-.15, -.03);
+      if (i < 4) w.panel(alloy, 0, L, y+1.14, y+1.21, -.075);
+    }
+    w.box(m.fascia, 0, L, roof+.43, roof+.56, -.31, .065);
+  }
+  batch.floor(m.roof, ring, roof+.44);
+  const inset = ring.map(([x, z], i) => {
+    const [u, v] = ring[(i+2)%4];
+    return [x + (u-x)*.185, z + (v-z)*.185];
+  });
+  for (const w of walls(inset)) {
+    w.panel(m.fascia, 0, w.length, roof, site.h);
+    for (let i = 0; i < 6; i++) {
+      const y = site.h - .21*i;
+      w.panel(m.reveal, 0, w.length, y-.053, y, .02);
+    }
+  }
+  batch.floor(m.roof, inset, site.h);
 }

@@ -169,7 +169,7 @@ const CYCLE_T = CYCLE.reduce((s, c) => s + c[2], 0);
 // The roadway sits a curb's height below the sidewalks.
 const ROAD_Y = -0.15;
 const CURB_W = 0.25;
-const HOWARD_ISLAND = { x: -32.4, radius: .4, from: HOWARD_JOIN, to: SPEAR.near - 4.4 };
+const HOWARD_ISLAND = { x: -32.4, radius: .4, from: HOWARD_JOIN, to: SPEAR.near - 4.4, resume: SPEAR.far + 4.4 };
 // Estimated radius between the two perpendicular curb ramps. The gutter
 // sweeps around the old square corner, clear of the signal pole footings.
 const RETURN_RADIUS = 1.06;
@@ -330,9 +330,10 @@ export class Lobby {
     const inSpear = z > SPEAR.near && z < SPEAR.far;
     const inHoward = x > HOWARD.far && x < HOWARD.near;
     if (inHoward && !inSpear && Math.abs(x - HOWARD_ISLAND.x) < HOWARD_ISLAND.radius) {
-      const { x: center, radius, from, to } = HOWARD_ISLAND;
-      const dz = Math.max(from + radius - z, z - to + radius, 0);
-      if (z > SPEAR.far + 4.4 || (x - center) ** 2 + dz ** 2 < radius ** 2) return ROAD_Y + 0.12;
+      const { x: center, radius, from, to, resume } = HOWARD_ISLAND;
+      const dz = z > SPEAR.far ? Math.max(resume + radius - z, 0)
+        : Math.max(from + radius - z, z - to + radius, 0);
+      if ((x - center) ** 2 + dz ** 2 < radius ** 2) return ROAD_Y + 0.12;
     }
     if (inSpear || inHoward) return ROAD_Y;
     for (const {x: edgeX, z: edgeZ, cx, cz} of RETURNS) {
@@ -2696,7 +2697,6 @@ export class Lobby {
     // Paint: collected as [x, z, w, d] and drawn as one instanced mesh per colour.
     const white = [];
     const yellow = [];
-    const green = [];
     const notZ = (z0, z1) => z1 < SPEAR.near || z0 > SPEAR.far;
     // Spear's centreline, bike lane and parking lines.
     for (const [x0, x1] of [[-Z, HOWARD.far - 4.2], [HOWARD.near + 4, Z]]) {
@@ -2707,14 +2707,10 @@ export class Lobby {
     }
     // Howard: a double yellow, a dashed line between the northbound lanes, the green bike track
     // behind its concrete island on the far side.
-    for (const [z0, z1] of [[HOWARD_ISLAND.from, HOWARD_ISLAND.to], [SPEAR.far + 4.4, Z]]) {
+    for (const [z0, z1] of [[HOWARD_ISLAND.from, HOWARD_ISLAND.to], [HOWARD_ISLAND.resume, Z]]) {
       for (const x of [HOWARD.yellow + 0.1, HOWARD.yellow - 0.1]) yellow.push([x, (z0 + z1) / 2, 0.11, z1 - z0]);
       for (const x of [-19.0, -29.6]) white.push([x, (z0 + z1) / 2, 0.12, z1 - z0]);
-      if (z0 === HOWARD_JOIN) this._howardCycleTrack();
-      else {
-        green.push([-33.85, (z0 + z1) / 2, 2.1, z1 - z0]);
-        this._box(0.8, 0.12, z1 - z0, new THREE.MeshStandardMaterial({ color: '#b8b4ab', roughness: 0.85 }), -32.4, ROAD_Y, (z0 + z1) / 2, { cast: false });
-      }
+      this._howardCycleTrack(z0, z1);
     }
     for (let z = HOWARD_JOIN; z < Z; z += 9) if (notZ(z, z + 3)) white.push([-26.3, z + 1.5, 0.12, 3]);
     // Crosswalks on all four legs (continental stripes), and stop lines before them.
@@ -2731,7 +2727,6 @@ export class Lobby {
       m.receiveShadow = true;
       this.group.add(m);
     };
-    paint(green, '#4a8f5c', ROAD_Y + 0.005);
     paint(white, '#ecebe6', ROAD_Y + 0.006);
     paint(yellow, '#e5b23a', ROAD_Y + 0.006);
     // Manhole covers.
@@ -2837,8 +2832,8 @@ export class Lobby {
     this._flat(width, length, paint, x, z, ROAD_Y + .005);
   }
 
-  _howardCycleTrack() {
-    const { x, radius, from, to } = HOWARD_ISLAND;
+  _howardCycleTrack(from, to) {
+    const { x, radius } = HOWARD_ISLAND;
     // The paint ends at the inside edge of the gutter. Leave a strip of
     // asphalt beside the divider and carry the aggregate through the green.
     const edge = HOWARD.far + .44;
@@ -2870,11 +2865,12 @@ export class Lobby {
   _curbs(Z) {
     const granite = new THREE.MeshStandardMaterial({ color: '#a9a69f', roughness: 0.72 });
     const gutter = new THREE.MeshStandardMaterial({ color: '#8d8a84', roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-    const h = -ROAD_Y + 0.03;
     const returns = [], gutters = [];
     // Longitudinal strips in the existing curb and gutter batches.
-    const band = (out, a, b, z0, y0, z1, y1) => {
-      out.push(a, y0, z0, a, y1, z1, b, y1, z1, a, y0, z0, b, y1, z1, b, y0, z0);
+    const band = (out, axis, a, b, v0, y0, v1, y1) => {
+      const p = (u, y, v) => axis === 'x' ? [u, y, v] : [v, y, u];
+      const start = p(a, y0, v0), end = p(b, y1, v1);
+      out.push(...start, ...p(a, y1, v1), ...end, ...start, ...end, ...p(b, y0, v0));
     };
     // Each curb line: [axis, line, sidewalk side, from, to].
     const r = RETURN_RADIUS;
@@ -2885,7 +2881,6 @@ export class Lobby {
       ['z', HOWARD.far, -1, HOWARD_JOIN, SPEAR.near - r], ['z', HOWARD.far, -1, SPEAR.far + r, Z],
     ];
     for (const [ax, c, side, a, b] of lines) {
-      const southSpear = ax === 'x' && a > HOWARD.near;
       // Split around the ramps on this line.
       const cuts = RAMPS.filter((r) => r[0] === ax && r[1] === c).map((r) => [r[3], r[4]]);
       let from = a;
@@ -2894,25 +2889,13 @@ export class Lobby {
       spans.push([from, b]);
       for (const [u0, u1] of spans) {
         if (u1 - u0 < 0.01) continue;
-        const mid = (u0 + u1) / 2;
-        const v = c + (side * CURB_W) / 2;
-        if (southSpear) {
-          // Straight run with an estimated 25 mm eased nose. Leave the ramps,
-          // curb line and walking heights at the original coordinates.
-          const lip = c + side * .025;
-          band(returns, u0, u1, c, ROAD_Y, c, -.025);
-          band(returns, u0, u1, c, -.025, lip, 0);
-          band(returns, u0, u1, lip, 0, c + side * CURB_W, 0);
-        } else if (ax === 'x') this._box(u1 - u0, h, CURB_W, granite, mid, ROAD_Y - 0.03, v, { cast: false });
-        else this._box(CURB_W, h, u1 - u0, granite, v, ROAD_Y - 0.03, mid, { cast: false });
+        // Carry the eased granite nose along both axes to the corner returns.
+        const lip = c + side * .025;
+        band(returns, ax, u0, u1, c, ROAD_Y, c, -.025);
+        band(returns, ax, u0, u1, c, -.025, lip, 0);
+        band(returns, ax, u0, u1, lip, 0, c + side * CURB_W, 0);
       }
-      // The gutter: a band of concrete along the road's edge.
-      const gv = c - side * 0.22;
-      if (southSpear) {
-        // Shallow concrete pan falling toward the curb, within 5 mm of the returns.
-        band(gutters, a, b, c, ROAD_Y + .004, c - side * .44, ROAD_Y + .009);
-      } else if (ax === 'x') this._flat(b - a, 0.44, gutter, (a + b) / 2, gv, ROAD_Y + 0.004);
-      else this._flat(0.44, b - a, gutter, gv, (a + b) / 2, ROAD_Y + 0.004);
+      band(gutters, ax, a, b, c, ROAD_Y + .004, c - side * .44, ROAD_Y + .009);
     }
     // Ramps: a slope from the sidewalk down to the road, closed at the sides, a yellow tactile
     // pad at the bottom.
@@ -2932,9 +2915,10 @@ export class Lobby {
           out.push(...a, ...b, ...c, ...a, ...c, ...d);
         };
         pos.push(cx, 0, cz, ...point(i, r - CURB_W, 0), ...point(i+1, r - CURB_W, 0));
-        strip(returns, r - CURB_W, 0, r, 0);
-        strip(returns, r, 0, r, ROAD_Y);
-        strip(gutters, r, ROAD_Y + .004, r + .44, ROAD_Y + .004);
+        strip(returns, r - CURB_W, 0, r - .025, 0);
+        strip(returns, r - .025, 0, r, -.025);
+        strip(returns, r, -.025, r, ROAD_Y);
+        strip(gutters, r, ROAD_Y + .004, r + .44, ROAD_Y + .009);
       }
     }
     for (const [data, mat] of [[returns, granite], [gutters, gutter]]) {
