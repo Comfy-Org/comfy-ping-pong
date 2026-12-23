@@ -347,7 +347,7 @@ export class Ground {
     screens.name = 'Monticello platform windbreaks';
     screens.position.y = STREET;
     this.group.add(screens);
-    monticelloNorth(plan.roads, avenues, kerbs, roadway, mass);
+    monticelloNorth(plan, avenues, kerbs, roadway, mass);
     boulevardIslands(plan.roads, avenues, kerbs, mass, shadows);
     const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows);
     rotundaApproach(plan, avenues, roadway, kerbs, mass);

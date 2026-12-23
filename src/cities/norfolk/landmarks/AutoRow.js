@@ -28,53 +28,107 @@ function showroomGlass(glass, f, a, b, n, depth) {
   f.band(a, b, 3.15, 3.23, depth + 0.063, slate, depth - 0.04);
 }
 
-// 795 Monticello. A shallow pitched metal roof over a red panel fascia.
-// The loading wing steps in at the jog in the north property line.
-function showroom({ mass, brick, glass }, { ring, top }) {
-  const f = face(mass, ring[6], ring[7]);
-  const { length: w, point } = f;
-  const c = w / 2;
-  // The walk tightens towards Wilson. Pull the storefront back under
-  // the eave instead of projecting the plinth onto the walk.
-  const lower = ring.slice();
-  lower[6] = point(0, -0.9);
-  lower[7] = point(w, -0.9);
-  brickBlock(mass, brick, lower, top, masonry[2], 6);
-  const display = face(mass, lower[6], lower[7]);
-  display.band(0, w, 0, 0.46, 0.16, red);
-  display.band(0, w, 0.46, 4.23, 0.042, tires);
-  for (const s of [-1, 1]) {
-    const a = s < 0 ? 0.5 : c + 2.08, b = s < 0 ? c - 2.08 : w - 0.5;
-    showroomGlass(glass, display, a, b, 7, 0.071);
-    const x = s < 0 ? 0.25 : w - 0.25;
-    display.band(x - 0.25, x + 0.25, 0, top, 0.208, tires);
+// The Monticello display hall is nearly square. The shallower brick
+// workshop steps back from Wilson and stops at the jog by the alley.
+function showroom({ mass, brick, glass }, { ring, top }, panes, decks) {
+  const front = face(mass, ring[6], ring[7]);
+  const { point, length: w, rect } = front;
+  const depth = 28.5, mid = w / 2;
+  const reveal = 0.88, lobby = 2.21, half = 2.14;
+  const left = mid - half, right = mid + half;
+  // Turn the display glazing into a recessed entry. Keep the pitched
+  // fascia continuous over the opening, supported by the two jambs.
+  const lower = [point(0, -reveal), point(left, -reveal), point(left, -lobby),
+    point(right, -lobby), point(right, -reveal), point(w, -reveal),
+    point(w, -depth), point(0, -depth)];
+  mass.block(lower, { top: 4.2, tone: tires, edges: false });
+  const fascia = rect(0, w, -reveal, -depth);
+  mass.block(fascia, { base: 4.2, top, tone: red, soffit: true, edges: false });
+  for (const i of [0, 4, 5, 7]) {
+    const f = face(mass, lower[i], lower[(i + 1) % lower.length]);
+    const n = i < 5 ? 7 : 14;
+    f.band(0, f.length, 0, 0.46, 0.17, red);
+    showroomGlass(glass, f, 0.23, f.length - 0.23, n, 0.068);
+    // Steel posts carry the eaves at the corners and each fourth light.
+    for (const j of [0, ...(n === 14 ? [4, 10] : []), n]) {
+      const t = 0.23 + (f.length - 0.46) * j / n;
+      const width = j === 0 || j === n ? 0.23 : 0.085;
+      const start = i === 0 && j === 0 ? -0.26 : t - width;
+      const end = i === 4 && j === n ? f.length + 0.26 : t + width;
+      f.band(start, end, 0, top, 0.26, slate);
+    }
+    f.band(0, f.length, 4.16, 4.27, 0.19, bronze);
+    for (let j = 1; j < n; j++) {
+      const x = 0.23 + (f.length - 0.46) * j / n;
+      f.panel(x - 0.018, x + 0.018, 4.27, top, bronze, 0.035);
+    }
   }
-  shopWindows(display, c, 4.08, true);
-  display.band(c - 2.16, c + 2.16, 3.87, 4.04, 1.39, slate);
-  display.band(c - 2.18, c + 2.18, 4.04, 4.12, 1.42, silver);
-  display.band(0, w, 4.2, top, 0.14, red);
-  for (let j = 1; j < 20; j++) {
-    const x = j * w / 20;
-    display.panel(x - 0.018, x + 0.018, 4.25, top, bronze, 0.15);
+  for (const i of [1, 3]) {
+    const jamb = face(mass, lower[i], lower[i + 1]);
+    lights(panes, jamb, 0, jamb.length, 0.18, 4.14, 1, bronze);
   }
-  for (const i of [5, 7]) {
-    const side = face(mass, lower[i], lower[(i + 1) % lower.length]);
-    const a = i === 5 ? side.length - 27 : 0;
-    side.band(a, a + 27, 0, 0.46, 0.15, red);
-    side.band(a, a + 27, 4.2, top, 0.14, red);
-    side.band(a, a + 27, top - 0.16, top, 0.57, slate);
-    side.band(a, a + 27, 0.46, 4.2, 0.04, tires);
-    showroomGlass(glass, side, a + 0.3, a + 26.7, 14, 0.085);
-    if (i === 7) for (const t of [32, 38, 44]) overheadDoor(side, t, 4.8);
+  const entry = face(mass, lower[2], lower[3]);
+  shopWindows(entry, half, 2 * half, true);
+  entry.band(0, 2 * half, 3.83, 4.2, lobby - reveal, slate);
+  front.band(left, right, 4.18, 4.27, -reveal + 0.19, bronze, -reveal);
+
+  // Fold the metal sheets over the ridge. Extend both pitches past
+  // the glass with a dark rake and a thin bright edge on the soffit.
+  const rise = 1.54, slope = rise / mid, over = 0.82;
+  const edge = top - over * slope, ridge = top + rise;
+  mass.loft(fascia, rect(mid - 0.05, mid + 0.05, -reveal, -depth), top, ridge, red, { cap: true });
+  for (const side of [-1, 1]) {
+    const eave = mid + side * (mid + over);
+    // Offset the inside of the folded section along the pitch so
+    // the upper face follows the same plane as the seamed metal.
+    const section = (x, a, b) => {
+      const inner = x - side * 1.32;
+      return rect(Math.min(x, inner), Math.max(x, inner), a, b);
+    };
+    mass.loft(section(eave, 0.46, -depth - 0.16), section(mid, 0.46, -depth - 0.16),
+      edge + 0.04, ridge + 0.04, slate, { cap: true, soffit: true });
+    const pitch = rect(Math.min(mid, eave), Math.max(mid, eave), 0.46, -depth - 0.16);
+    roofSheets(decks, pitch, edge + 0.053, side < 0 ? 3 : 1, 1.16, slope);
+    mass.loft(section(eave, 0.52, 0.38), section(mid, 0.52, 0.38),
+      edge + 0.064, ridge + 0.064, silver, { cap: true, soffit: true });
+    for (let j = 0; j < 20; j++) {
+      const z = -0.23 - j * depth / 20;
+      const seam = x => rect(x - 0.17, x + 0.17, z, z - 0.055);
+      mass.loft(seam(eave), seam(mid), edge + 0.064, ridge + 0.064, silver, { cap: true });
+    }
   }
-  showroomRoof(mass, f, top, 28);
-  // High steel lights on the rear workshop.
+  front.band(mid - 0.19, mid + 0.19, ridge, ridge + 0.15, 0.52, silver, -depth - 0.2);
+
+  const workshop = [ring[0], ring[1], ring[2], ring[3], ring[4], point(w, -depth)];
+  const low = top - 0.94;
+  brickBlock(mass, brick, workshop, low, masonry[2], 4);
+  roofSheets(decks, workshop, low + 0.032, 3, 0.88);
   const rear = face(mass, ring[0], ring[1]);
-  for (let i = 0; i < 5; i++) windowBay(rear, rear.length * (i + 0.5) / 5, 4.12, 2.51, 2.44, i, 0, 5);
-  rear.band(0, rear.length, top, top + 0.46, 0.14, slate, -0.42);
+  const loading = face(mass, workshop[5], ring[0]);
+  for (let i = 0; i < 5; i++) windowBay(rear, rear.length * (i + 0.5) / 5, 4.12, 2.15, 2.21, i, 0, 5);
+  for (const t of [3.46, 9.52, 15.58]) overheadDoor(loading, t, 4.8);
+  // The long blank return faces Wilson. Step the parapet over the
+  // grouped steel lights and carry the coping back to the rear lane.
+  const north = face(mass, ring[3], ring[4]);
+  for (let j = 0; j < 4; j++) {
+    const x = north.length * (j + 0.5) / 4;
+    lights(panes, north, x - 2.14, x + 2.14, 2.39, 4.27, 5, bronze, j);
+    north.band(x - 2.28, x + 2.28, 2.24, 2.39, 0.16, precast);
+  }
+  around(mass, workshop, ({ band, length }, i) => {
+    if (i === 4) return;
+    const cap = low + (i === 3 ? 0.69 : 0.37);
+    band(0, length, low, cap, 0, masonry[2], -0.33);
+    band(0, length, cap, cap + 0.14, 0.13, cornice, -0.46);
+  });
+  const back = face(mass, fascia[2], fascia[3]);
+  for (let j = 0; j < 6; j++) {
+    const x = w * (j + 0.5) / 6;
+    lights(panes, back, x - 2.24, x + 2.24, low + 0.16, top - 0.09, 5, bronze, j);
+  }
 }
 
-// Both ends of the complex have a low pitched rake over the glass.
+// Low pitched rake over the Granby display windows.
 function showroomRoof(mass, { length: w, rect }, top, depth) {
   const c = w / 2, bays = Math.round(depth / 1.4) + 1;
   const ridge = top + 1.38;
@@ -281,7 +335,7 @@ export function addAutoRow(granby, b, glass, decks) {
     case 1033459414: museumApartments(granby, b, glass); break;
     case 407402956: renova(granby, b, glass); break;
     case 407402598: olneyHall(granby, b, glass, decks); break;
-    case 407402600: showroom(granby, b); break;
+    case 407402600: showroom(granby, b, glass, decks); break;
     case 407402594: serviceStation(granby, b); break;
     case 407401826: workshops(granby, b); break;
     default: return false;

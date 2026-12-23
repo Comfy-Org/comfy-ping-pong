@@ -1,3 +1,5 @@
+import { edgeFrame } from './landmarks/Frontage.js';
+import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { FRONTAGE } from './materials.js';
 import { medianIsland } from './Median.js';
 
@@ -107,7 +109,85 @@ function serviceCourt(roads, { brick, grass, walks }, kerbs, road, mass) {
   }
 }
 
-export function monticelloNorth(roads, avenues, kerbs, road, mass) {
+// Measure the angle parking from the diagonal footway. Each pair of
+// stripes fixes the heading of the car and its matching collision box.
+function parkingRow({ bays }, paint, line, count, occupied) {
+  for (let i = 0; i <= count; i++) {
+    paint.ribbon(line(i), 0.105, false);
+    if (!occupied.includes(i)) continue;
+    const [[x, z], [u, v]] = line(i + 0.5);
+    bays.push({ x: (x + u) / 2, z: (z + v) / 2, yaw: Math.atan2(u - x, v - z), seed: 137 + 3 * i });
+  }
+}
+
+// Monticello splits around a long, wedge-shaped refuge. The two
+// sloping walks meet near Wilson. Leave the points at Olney flat
+// for the three crossings of the southbound lanes and the slip road.
+function olneyTriangle({ paths, areas }, avenues, kerbs, road, mass) {
+  const { grass, walks, yellow, stalls } = avenues;
+  const [a, b] = paths.find(p => p.id === 1272229019).pts;
+  const { point } = edgeFrame(a, b);
+  const lip = (t, d) => offset => point(t, d + offset);
+  const north = [point(-8, -14.53), [-135.34, -416.49], [-133.53, -417.51],
+    [-128.17, -418.53], [-125.71, -418.63], [-123.18, -418.01], [-121.42, -416.95], [-99.2, -398.25],
+    [-95.77, -395.07], [-94.31, -393.29]];
+  const east = [[-93.68, -389.14], [-94.06, -375.39], [-94.73, -372.87],
+    [-99.71, -361.96]];
+  // The outer verge wraps around the north end of the island.
+  // Stop the raised concrete before the walk across the northbound leg.
+  grass.shape([...north, ...east, point(51.2, 1.85), point(1, 0), point(0, -4.46)]);
+  for (const edge of [north, east]) curb(edge, kerbs, mass);
+  walks.shape([[-99, -393], [-94.57, -393.06], [-93.24, -390.48],
+    [-93.42, -384.2], [-97.11, -388.24]]);
+  // Broaden the southbound pavement beside the showroom and ease
+  // the parking lane back into the fork before the pedestrian refuge.
+  const shoulder = [
+    north[0], point(-6.94, -10.2), point(-5.1, -6.92),
+    point(-3.2, -5.17), point(-1.2, -4.56), point(40.7, -4.56),
+    point(44.2, -4.19), point(48.6, -2.97), point(53, -0.59),
+  ];
+  road.shape([...shoulder, point(57.8, -0.95), point(54, -4.25),
+    point(36.5, -14.16), point(22, -14.11), point(-3.6, -16.14)]);
+  const bank = [lip(-1.2, -4.56), lip(40.7, -4.56), lip(44.2, -4.19), lip(48.6, -2.97)];
+  sidewalkCurb(mass, bank, 0.32, false, true);
+  curb(shoulder.slice(0, 5), kerbs, mass);
+  kerbs.ribbon(shoulder.slice(4), 0.74, false);
+  walks.shape([...shoulder.slice(4), point(53.1, 0.2), point(0, 0.2)]);
+  parkingRow(avenues, yellow, i => {
+    const t = -0.96 + 3.13 * i;
+    return [point(t, -9.53), point(t + 2.93, -4.83)];
+  }, 12, [1, 2, 5, 8, 10]);
+
+  // Turn back onto the two sides of the paved refuge in the Y.
+  // The mapped link between the crossing heads cuts right through it.
+  const nose = [[-117.62, -362.39], [-117.52, -364.15], [-116.92, -364.71],
+    [-115.88, -364.41], [-111.1, -360.04]];
+  walks.shape([...nose, [-108.7, -357.85], [-110.5, -355.12],
+    [-114.93, -354.22], [-116.49, -355.34]]);
+  curb(nose, kerbs, mass);
+
+  // Two rows facing the mapped aisle between the brick workshop
+  // and the sidewalk. The apron along the glass stays continuous.
+  const lot = areas.find(p => p.id === 1195338296).ring;
+  const outer = edgeFrame(lot[1], lot[2]).point;
+  const inner = edgeFrame(lot[0], lot[3]).point;
+  for (const [at, side] of [[outer, -1], [inner, 1]]) {
+    const line = i => [at(2.62 + i * 2.78, side * 6.02), at(2.62 + i * 2.78, side * 0.87)];
+    parkingRow(avenues, stalls, line, 8, side < 0 ? [1, 2, 4, 7] : [0, 3, 4, 6]);
+    sidewalkCurb(mass, [1.78, 25.6].map(t => d => at(t, side * (0.42 - d))), 0.29);
+  }
+  walks.shape([[-157.5, -373.2], [-134.81, -382.23], [-131.58, -380.23],
+    [-134.49, -378.78], [-156.76, -371.42]]);
+  // Keep the driveway level between the two returned curbs at Olney.
+  for (const edge of [
+    [inner(25.6, 0.3), inner(29.38, 0.3), [-141.56, -346.38]],
+    [outer(25.6, -0.3), outer(28.46, -0.3), [-135.86, -349.18]],
+  ]) curb(edge, kerbs, mass);
+}
+
+export function monticelloNorth(plan, avenues, kerbs, road, mass) {
+  const { roads } = plan;
+  olneyTriangle(plan, avenues, kerbs, road, mass);
   starkeApproach(roads, avenues, kerbs, road, mass);
   serviceCourt(roads, avenues, kerbs, road, mass);
   const { grass, walks, yellow, white } = avenues;

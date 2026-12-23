@@ -240,6 +240,9 @@ function downtownWalks(paths) {
     }
   }
   for (const [id, a, b, promenade] of [
+    // The diagonal Monticello walks and the return along the showroom.
+    [1272229019, 2, 0], [1304313770, 0, 1], [1304458823, 0, 1],
+    [1304313771, 0, 1], [1272229018, 3, 0],
     // Arts district to the two returns on Brambleton.
     [1272229002, 3, 0], [1304312511, 3, 5], [400665832, 2, 5],
     [1272229005, 0, 1], [1272229007, 1, 2], [1272229012, 1, 3], [1304315907, 5, 0],
