@@ -108,31 +108,53 @@ function pier19Frontage(batch,wall,fill,strip,concrete,green,m){
   const crossing=concrete.clone();
   crossing.color.set('#d1ccc4');
   const arch=[center-3.1,center+3.1],parking=[-720.3,-714];
-  // Continue the Pier 17 beveled curb and narrow gutter. Terminate the
-  // vertical faces at both drives, flush with the flared concrete slabs.
+  // Run the Pier 17 gutter through both drives. Blend to the existing
+  // 15 cm lane offset at the two boundaries, keeping the white line fixed.
   const section=quayCurbSection(concrete,m);
-  const point=(u,offset,y)=>{
-    const [x,z]=xy([u,curb(u)-offset]);
-    return [x,y,z];
-  };
-  function raised(a,b){
-    const profile=u=>section.map(([d,h])=>
-      point(u,d<=.115 ? d : .115+(d-.115)*.035/(.326-.115),h));
-    const start=profile(a),end=profile(b);
+  const pan=section.at(-1)[0],laneHeight=-.077;
+  function profile(u,lowered=false){
+    const width=u===north || u===south ? .15 : pan;
+    const point=(d,y)=>{
+      const [x,z]=xy([u,curb(u)-d]);
+      return [x,y,z];
+    };
+    // The first vertex meets the walk exactly at the grade break. At
+    // the toe only the shallow drainage channel remains above asphalt.
+    const ring=section.map(([d,h],i)=>{
+      if(!i)return point(0,lowered ? street : top);
+      const offset=d<=.115 ? d : .115+(d-.115)*(width-.115)/(pan-.115);
+      return point(offset,lowered ? street+.004*offset/pan : h);
+    });
+    return {u,width,ring};
+  }
+  function connect(a,b,drive=false){
     for(let i=1;i<section.length;i++){
-      batch.quad(section[i][2],start[i-1],start[i],end[i],end[i-1]);
-      if(a!==north)batch.triangle(m.reveal,point(a,0,street),start[i-1],start[i]);
-      if(b!==south)batch.triangle(m.reveal,point(b,0,street),end[i],end[i-1]);
+      const material=drive && i<=3 ? crossing : section[i][2];
+      batch.quad(material,a.ring[i-1],a.ring[i],b.ring[i],b.ring[i-1]);
     }
-    const lane=[[a,curb(a)-.15],[b,curb(b)-.15],[b,curb(b)-1.93],[a,curb(a)-1.93]];
-    fill(green,lane,-.077);
+    if(drive)return;
+    const lane=[[a.u,curb(a.u)-a.width],[b.u,curb(b.u)-b.width],
+      [b.u,curb(b.u)-1.93],[a.u,curb(a.u)-1.93]];
+    const [p,q]=[a.ring.at(-1),b.ring.at(-1)];
+    batch.quad(m.joint,p,q,[q[0],laneHeight,q[2]],[p[0],laneHeight,p[2]]);
+    fill(green,lane,laneHeight);
     strip(m.trim,lane[2],lane[3],.095,-.055);
+  }
+  function raised(a,b){
+    const stations=[a];
+    if(a===north)stations.push(a+1.65);
+    if(b===south)stations.push(b-1.65);
+    stations.push(b);
+    for(let i=1;i<stations.length;i++)connect(profile(stations[i-1]),profile(stations[i]));
   }
   function ramp([left,right]){
     const a=left+flare,b=right-flare;
+    const start=profile(a,true),end=profile(b,true);
+    connect(profile(left),start,true);
+    connect(start,end,true);
+    connect(end,profile(right),true);
     fill(crossing,[foot(a),foot(b),back(b),back(a)],slope);
     for(const [u,outer] of [[a,left],[b,right]]){
-      batch.triangle(m.joint,point(u,0,street),point(outer,0,street),point(outer,0,top));
       fill(concrete,[foot(u),foot(outer),back(u)],(x,z)=>
         slope(x,z)+(top-street)*(pierCoordinates(x,z)[0]-u)/(outer-u));
     }
