@@ -1,3 +1,4 @@
+import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, sash, windowBay } from './StreetFront.js';
 
@@ -108,7 +109,7 @@ function elevation(bricks, glass, f, bays, top, side) {
   band(start, end, top + 0.55, top + 0.7, 0.17, lintel, -1.57);
 }
 
-export function boushLofts(mass, bricks, glass, { ring, top }) {
+export function boushLofts(mass, bricks, glass, decks, { ring, top }) {
   const front = face(mass, ring[5], ring[6]);
   const { length: w, rect } = front;
   mass.block(ring, { top: belt, tone: buff, roof: roofs[2], edges: false });
@@ -117,6 +118,13 @@ export function boushLofts(mass, bricks, glass, { ring, top }) {
   const court = rect(10.3, w - 10.3, -15, -35).reverse();
   mass.block(rect(1.37, w - 1.37, -1.37, -49.1),
     { base: belt, top, holes: [court], tone: precast, roof: roofs[0], edges: false });
+  // Four membrane runs stop at the open court. Carry the seams
+  // around the sides of the lift housings and across the exposed deck.
+  for (const [l, r, near, far] of [[1.37, w - 1.37, 1.37, 15], [1.37, 10.3, 15, 35],
+    [w - 10.3, w - 1.37, 15, 35], [1.37, w - 1.37, 35, 49.1]]) {
+    roofSheets(decks, rect(l, r, -near, -far), top + 0.018, 0, 1.08);
+  }
+  roofSheets(decks, rect(10.3, w - 10.3, -15, -35), belt + 0.02, 0);
   elevation(bricks, glass, front, 7, top, 'west');
   elevation(bricks, glass, face(mass, ring[6], ring[0]), 11, top, 'north');
   elevation(bricks, glass, face(mass, ring[0], ring[2]), 7, top, 'east');
@@ -129,11 +137,24 @@ export function boushLofts(mass, bricks, glass, { ring, top }) {
       for (let j = 0; j < n; j++) windowBay(f, (j + 0.5) * length / n, 1.92, y + 0.72, 2.09, j + k);
     }
   });
+  // Return the raised cornices over the corner loggias, with a
+  // recessed shadow line under each broad, pale metal cap.
+  for (const l of [-0.31, w - 5.46]) {
+    front.band(l, l + 5.77, top, top + 1.28, -1.42, buff, -4.6);
+    front.band(l, l + 5.77, top + 1.28, top + 1.54, 0.68, cornice, -4.72);
+    front.band(l - 0.18, l + 5.95, top + 1.54, top + 1.7, 0.93, lintel, -4.9);
+  }
   // Set the lift and stair heads back from the street edge.
   for (const [x, d, h] of [[5.3, 14, 1.65], [w - 5.6, 34, 2.76]]) {
     const room = rect(x - 2.47, x + 2.47, -d, -d - 7.1);
     mass.block(room, { base: top, top: top + h, tone: precast, edges: false });
-    around(mass, room, ({ length, panel }) => panel(0.39, length - 0.39, top + 0.48, top + h - 0.25, slate, 0.03));
+    around(mass, room, ({ point, length, panel, band }) => {
+      brickFace(bricks, point(0), point(length), top + h, buff, top);
+      panel(0.39, length - 0.39, top + 0.48, top + h - 0.25, slate, 0.04);
+      for (let y = top + 0.56; y < top + h - 0.28; y += 0.21) {
+        band(0.39, length - 0.39, y, y + 0.064, 0.12, windows[0]);
+      }
+    });
     mass.block(rect(x - 2.67, x + 2.67, -d + 0.2, -d - 7.3),
       { base: top + h, top: top + h + 0.23, tone: lintel, roof: roofs[1], soffit: true, edges: false });
   }

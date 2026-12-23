@@ -42,7 +42,7 @@ function light(mass, f, x, sill, spring, r, glass, depth = 0) {
   for (const t of [-r / 3, r / 3]) panel(x + t - 0.031, x + t + 0.031, sill, spring + r * 0.91, bronze, depth + 0.23);
 }
 
-// Twelve round lights surround the central disc on Freemason.
+// Twelve round lights surround the central disc on both transepts.
 function rose(mass, f, x) {
   const y = 9.2;
   const disc = (a, b, r, d, tone) => round(mass, f, a, b, r, d, tone, true);
@@ -73,17 +73,32 @@ function lowerWindows({ band, panel }, x, n) {
   band(x - n * 0.81, x + n * 0.81, 0.92, 1.13, 0.21, stone);
 }
 
+// The two rose windows share the same tracery. The north one faces
+// the school court, clear of the projecting classroom link.
+function transept(mass, f, x) {
+  for (const t of [-6.02, 6.02]) {
+    light(mass, f, x + t, 5.92, 8.66, 0.99, windows[2]);
+    lowerWindows(f, x + t, 1);
+  }
+  lowerWindows(f, x, 4);
+  f.band(x - 3.37, x + 3.37, 4.56, 5.46, 0.14, stone);
+  rose(mass, f, x);
+  for (const t of [-1.21, 0, 1.21]) {
+    light(mass, f, x + t, 14.23, 16.09, 0.43, cornice, 0.05);
+  }
+}
+
 // The cross gables are narrower than the nave. Carry sandstone coping
 // up both rakes and continue the red tile courses across the intersection.
 function gable(mass, rock, f, x, half, run, eave, rise) {
   const slice = (r, front, back) => f.rect(x - r, x + r, front, back);
   const peak = eave + rise;
   mass.loft(slice(half, 0, -run), slice(0.085, 0, -run), eave, peak, tile, { cap: true });
-  rock.loft(slice(half, 0.052, -0.46), slice(0.09, 0.052, -0.46), eave, peak, granite);
+  rock.loft(slice(half, 0.052, -0.46), slice(0.09, 0.052, -0.46), eave, peak, granite, { soffit: true });
   f.band(x - 0.15, x + 0.15, peak - 0.04, peak + 0.16, 0.2, masonry[2], -run);
   for (const s of [-1, 1]) {
     const rake = r => f.rect(x + s * r - 0.21, x + s * r + 0.21, 0.26, -0.52);
-    mass.loft(rake(half), rake(0), eave, peak + 0.27, stone, { cap: true });
+    mass.loft(rake(half), rake(0), eave, peak + 0.27, stone, { cap: true, soffit: true });
     for (let j = 1; j < 28; j++) {
       const r = s * (half - (half - 0.085) * j / 28), h = eave + rise * j / 28;
       f.band(x + r - 0.11, x + r + 0.11, h - 0.055, h + 0.035, -0.44, masonry[2], -run);
@@ -173,20 +188,49 @@ function tower(mass, rock) {
   }
   tier(2.52, 35.28, 36.06, stone);
   tier(2.82, 36.06, 36.38, bronze);
-  mass.loft(square(2.85), square(0.07), 36.38, 40.56, tile, { cap: true });
+  // The same red tiles turn the four faces of the steeper belfry cap.
+  for (let i = 0; i < 18; i++) {
+    const y = 36.38 + i * 4.18 / 18, r = 2.85 - i * 2.78 / 18;
+    mass.loft(square(r), square(r), y, y + 0.052, masonry[2], { soffit: i === 0 });
+    mass.loft(square(r), square(r - 2.78 / 18), y + 0.052, y + 4.18 / 18, tile, { cap: i === 17 });
+  }
   tier(0.07, 40.51, 41.91, patina);
   mass.block(rect(x, z, 0.47, 0.067), { base: 41.31, top: 41.44, tone: patina, edges: false });
 }
 
+// The original classroom range projects from the nave into the
+// school court. Fold the low roof up under the main east-west pitch.
+function classroomReturn(mass, f, top) {
+  const { length: w, rect, band } = f;
+  const pitch = w / 3;
+  for (let j = 0; j < 3; j++) {
+    const x = (j + 0.5) * pitch;
+    lowerWindows(f, x, 2);
+    light(mass, f, x, 5.61, 8.93, 1.34, lancet);
+  }
+  for (const y of [0.58, 4.21, 10.86, top - 0.29]) {
+    band(0, w, y, y + 0.26, 0.22, y === 4.21 ? trim : stone);
+  }
+  const slope = t => rect(-0.23 + 3.3 * t, w + 5.08 - 3.5 * t, 0.29 - 8.27 * t, -8.24);
+  mass.loft(slope(0), slope(1), top, top + 2.74, tile, { cap: true, soffit: true });
+  for (let i = 1; i < 20; i++) {
+    const t = i / 20, h = top + 2.74 * t;
+    band(-0.23 + 3.3 * t, w + 5.08 - 3.5 * t, h - 0.03, h + 0.03,
+      0.32 - 8.27 * t, masonry[2], -8.27 * t);
+  }
+}
+
 // Virginia DHR 122-0178. The west front has three tall sanctuary
-// lights and a blind bull's-eye. The rose faces West Freemason.
+// lights and a blind bull's-eye. The roses face Freemason and the school.
 export function epworth(mass, { ring, top }) {
   const rock = new Massing();
   const nave = naveFootprint(ring);
   rock.block(nave, { top, tone: granite, roof: slate });
   const west = face(mass, ring[4], ring[5]), south = face(mass, ring[3], ring[4]);
   const side = face(mass, ring[0], ring[1]);
-  for (const [f, l, r] of [[west, 5.58, west.length], [south, 0, south.length - 5.58], [side, 0, side.length]]) {
+  const north = face(mass, ring[5], ring[6]), nx = north.length / 2;
+  for (const [f, l, r] of [[west, 5.58, west.length], [south, 0, south.length - 5.58],
+    [side, 0, side.length], [north, 0, north.length]]) {
     for (const y of [0.62, 1.09, 4.21, 6.87, 9.86]) {
       f.band(l, r, y, y + (y === 4.21 ? 0.32 : 0.17), 0.065, y === 4.21 ? trim : stone);
     }
@@ -202,7 +246,14 @@ export function epworth(mass, { ring, top }) {
   tower(mass, rock);
   const wx = 14.41, sx = 13.69;
   gable(mass, rock, west, wx, 7.64, 35.58, top, 7.48);
-  gable(mass, rock, south, sx, 8.77, 24.8, top, 7.89);
+  // The two arms meet the high west ridge separately. Terminating
+  // both under that ridge avoids a tiled end wall over the court.
+  gable(mass, rock, south, sx, 8.77, 14.53, top, 7.48);
+  gable(mass, rock, north, nx, 7.56, 10.58, top, 7.48);
+  for (const x of [0.72, north.length - 0.72]) {
+    rock.block(north.rect(x - 0.45, x + 0.45, 0.35, -0.4), { top, tone: granite });
+    for (const y of [4.21, 9.86, top - 0.28]) north.band(x - 0.51, x + 0.51, y, y + 0.27, 0.43, trim);
+  }
   for (const t of [-4.16, 0, 4.16]) {
     const x = wx + t;
     lowerWindows(west, x, 2);
@@ -211,16 +262,9 @@ export function epworth(mass, { ring, top }) {
   for (const [r, out, tone] of [[1.69, 0.16, stone], [1.44, 0.21, trim], [1.28, 0.26, cornice]]) {
     round(mass, west, wx, 15.31, r, out, tone, true);
   }
-  for (const t of [-6.02, 6.02]) {
-    light(mass, south, sx + t, 5.92, 8.66, 0.99, windows[2]);
-    lowerWindows(south, sx + t, 1);
-  }
-  lowerWindows(south, sx, 4);
-  south.band(sx - 3.37, sx + 3.37, 4.56, 5.46, 0.14, stone);
-  rose(mass, south, sx);
-  for (const t of [-1.21, 0, 1.21]) {
-    light(mass, south, sx + t, 14.23, 16.09, 0.43, cornice, 0.05);
-  }
+  transept(mass, south, sx);
+  transept(mass, north, nx);
+  classroomReturn(mass, face(mass, ring[7], ring[8]), top);
   for (let j = 0; j < 6; j++) {
     const t = (j + 0.5) * side.length / 6;
     lowerWindows(side, t, 2);

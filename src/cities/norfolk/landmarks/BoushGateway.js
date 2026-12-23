@@ -1,7 +1,8 @@
+import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
-import { around, brickBlock, brickFace, face, shopWindows, windowBay } from './StreetFront.js';
+import { around, brickBlock, brickFace, face, lights, shopWindows, windowBay } from './StreetFront.js';
 
-const { masonry, precast, lintel, cornice, bronze, slate, silver, officeGlass, recess, sky, roofs, patina } = FRONTAGE;
+const { masonry, stone, precast, lintel, cornice, bronze, slate, silver, officeGlass, recess, sky, roofs, patina } = FRONTAGE;
 
 // Group the lights behind continuous mullions, with blue spandrels
 // between floors. Only the upper frame projects over the pavement.
@@ -264,33 +265,109 @@ export function lawBuilding(mass, bricks, { ring }) {
   clockTower(mass, side);
 }
 
-// Epworth's school wing faces the boulevard across a small forecourt.
-// Lower gallery windows, a continuous belt course and a red tiled hip
-// pick up the much taller sanctuary next door.
-export function schoolWing(mass, bricks, { ring }) {
-  const h = 9.14;
-  brickBlock(mass, bricks, ring, h, masonry[3]);
-  around(mass, ring, (f, i) => {
-    const { band, length: w } = f;
-    band(0, w, h - 0.36, h, 0.34, lintel, -0.12);
-    if (w < 3 || i === 11 || i === 12) return;
-    band(0, w, 0, 0.64, 0.15, cornice);
-    band(0, w, 4.16, 4.4, 0.31, precast);
-    const count = Math.round(w / 4.51), pitch = w / count;
-    for (let j = 0; j < count; j++) {
-      const x = pitch * (j + 0.5);
-      if (i === 2 && j === 1) {
-        shopWindows(f, x, pitch - 0.8, true);
-        band(x - 2.44, x + 2.44, 3.51, 3.86, 1.81, patina);
-      } else windowBay(f, x, pitch * 0.68, 1.09, 2.48, j, 0, 3);
-      windowBay(f, x, pitch * 0.68, 5.03, 2.73, j + 7, 0, 3);
-      band(j * pitch, j * pitch + 0.35, 0, h, 0.19, precast);
+// A hip built in overlapping courses. Each course follows all four
+// slopes so the shadows carry round the ends without open mitres.
+function tiledHip(mass, eaves, ridge, base, rise) {
+  const rows = Math.ceil(rise / 0.18);
+  const section = t => eaves.map(([x, z], i) => [
+    x + t * (ridge[i][0] - x), z + t * (ridge[i][1] - z),
+  ]);
+  for (let j = 0; j < rows; j++) {
+    const y = base + rise * j / rows;
+    const next = base + rise * (j + 1) / rows;
+    const l = section(j / rows), h = section((j + 1) / rows);
+    mass.loft(l, l, y, y + 0.046, masonry[2], { soffit: j === 0 });
+    mass.loft(l, h, y + 0.046, next + 0.023, masonry[0], { cap: j === rows - 1 });
+  }
+  mass.loft(ridge, ridge, base + rise, base + rise + 0.14, masonry[2], { cap: true });
+}
+
+const schoolPier = 0.68;
+
+// Tall classroom windows grouped behind projecting brick jambs.
+// The middle bay on Boush is folded back under the stair landing.
+function classrooms(mass, bricks, glass, a, b, count, height, entrance = -1) {
+  const f = face(mass, a, b);
+  const { point, band, length: w } = f;
+  const pier = schoolPier, pitch = (w - pier) / count;
+  const wall = (l, r, base, head, depth, tone) => {
+    band(l, r, base, head, depth, tone, -0.12);
+    brickFace(bricks, point(l, depth), point(r, depth), head, tone, base, { offset: l, rise: base });
+  };
+  for (let j = 0; j <= count; j++) {
+    const x = j * pitch;
+    wall(x, x + pier, 0, height, 0.31, masonry[4]);
+    band(x - 0.04, x + pier + 0.04, 0, 0.69, 0.36, cornice);
+    if (j === count) break;
+    const l = x + pier, r = x + pitch;
+    if (j === entrance) {
+      const deep = face(mass, point(l, -1.24), point(r, -1.24));
+      for (const t of [l, r]) band(t - 0.085, t + 0.085, 0, 4.28, 0.35, precast, -1.3);
+      lights(glass, deep, 0, r - l, 0.04, 3.8, 4, bronze, 2);
+      deep.band(0, r - l, 2.69, 2.83, 0.14, bronze);
+      band(l, r, 3.8, 4.39, 0.24, stone, -1.27);
+      band(l - 0.54, r + 0.54, 3.39, 3.61, 2.31, bronze, -1.25);
+      band(l - 0.62, r + 0.62, 3.61, 3.75, 2.39, patina, -1.25);
+    } else {
+      band(l, r, 0, 0.63, 0.11, cornice);
+      wall(l, r, 0.63, 1.2, 0.14, masonry[3]);
+      wall(l, r, 3.79, 4.29, 0.14, masonry[3]);
+    }
+    wall(l, r, 4.29, 4.91, 0.14, masonry[3]);
+    wall(l, r, height - 1.09, height - 0.24, 0.14, masonry[3]);
+    for (const [sill, head] of [[1.2, 3.79], [4.91, height - 1.09]]) {
+      if (j === entrance && sill < 4) continue;
+      const panes = r - l > 3.6 ? 4 : 3;
+      lights(glass, f, l, r, sill, head, panes, bronze, j);
+      band(l, r, head - 0.82, head - 0.73, 0.14, bronze);
+      band(l - 0.09, r + 0.09, sill - 0.16, sill, 0.29, lintel);
+      band(l, r, head, head + 0.18, 0.22, precast);
+    }
+  }
+  band(-0.1, w + 0.1, 4.17, 4.37, 0.39, precast);
+  band(-0.38, w + 0.38, height - 0.28, height, 0.52, lintel, -0.48);
+}
+
+// Epworth's classroom addition. The low range on Boush ends at
+// the wider cross wing. Keep the two shallow offsets on the lane as
+// separate flat roofs, clear of the apartments and the sanctuary.
+export function schoolWing(mass, bricks, glass, decks, { ring }) {
+  const front = face(mass, ring[2], ring[3]);
+  const { rect, length: w } = front;
+  const low = 8.78, high = 10.28;
+  const cut = [ring[1][0], ring[5][1] + (ring[6][1] - ring[5][1]) *
+    (ring[1][0] - ring[5][0]) / (ring[6][0] - ring[5][0])];
+  const lane = face(mass, ring[8], ring[9]);
+  const fold = ({ point, length }, count) => {
+    const side = Math.floor(count / 2) * (length - schoolPier) / count + schoolPier / 2;
+    return [point(side), point(side, -1.32), point(length - side, -1.32), point(length - side)];
+  };
+  const west = [ring[1], ring[2], ...fold(front, 3), ...ring.slice(3, 6), cut];
+  const east = [cut, ...ring.slice(6), ring[0], ring[1]];
+  const recessed = [...east.slice(0, 4), ...fold(lane, 5), ...east.slice(4)];
+  mass.block(west, { top: low, tone: recess, roof: roofs[1], edges: false });
+  mass.block(recessed, { top: high, tone: recess, roof: roofs[1], edges: false });
+  classrooms(mass, bricks, glass, ring[2], ring[3], 3, low, 1);
+  classrooms(mass, bricks, glass, ring[1], ring[2], 5, low);
+  classrooms(mass, bricks, glass, ring[3], ring[4], 4, low);
+  classrooms(mass, bricks, glass, ring[8], ring[9], 5, high, 2);
+  classrooms(mass, bricks, glass, ring[9], ring[10], 2, high);
+  for (const [a, b] of [[ring[4], ring[5]], [ring[5], cut]]) brickFace(bricks, a, b, low, masonry[2]);
+  around(mass, east, (f, i) => {
+    const { point, length, band } = f;
+    if (i === 3 || i === 4) return;
+    brickFace(bricks, point(0), point(length), high, masonry[3]);
+    band(0, length, high - 0.28, high + 0.16, 0.19, precast, -0.28);
+    if (i === 2 || i === 8) {
+      for (const x of [length / 4, length * 0.75]) {
+        for (const sill of [1.12, 5.42]) windowBay(f, x, length * 0.31, sill, 3.03, 3, 0, 3);
+      }
+      band(0, length, 4.17, 4.37, 0.27, precast);
     }
   });
-  const { rect, band } = face(mass, ring[2], ring[3]);
-  mass.loft(rect(-0.47, 14.44, 0.5, -43.76), rect(6.8, 7.21, -5.8, -38.5),
-    h, 12.79, masonry[0], { cap: true, soffit: true });
-  band(6.78, 7.23, 12.79, 12.91, -5.81, masonry[2], -38.51);
-  mass.loft(rect(-9, 12, -23, -43.78), rect(-1.35, 5.4, -33.12, -33.67),
-    h, 12.16, masonry[0], { cap: true, soffit: true });
+  roofSheets(decks, east, high + 0.02, 3);
+  roofSheets(decks, west, low + 0.02, 0);
+  tiledHip(mass, rect(-0.64, w + 0.64, 0.71, -23.08), rect(6.85, 7.13, -5.97, -22.94), low, 3.73);
+  tiledHip(mass, lane.rect(-0.52, lane.length + 0.55, 0.69, -21.32),
+    lane.rect(5.18, lane.length - 5.18, -10.07, -10.43), high, 4.18);
 }

@@ -95,9 +95,6 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass) {
   freemasonAprons(avenues, kerbs, asphalt, mass);
   freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass });
 
-  // Continue the brick sidewalk to the school doors and across the
-  // forecourt beside the sanctuary, stopping at the public walk.
-  brick.shape([[-290.5, 205], [-282, 205], [-282, 221], [-259.4, 221], [-259.4, 231.8], [-290.5, 231.8]]);
   brick.shape([[-276.4, 278.7], [-235.7, 278.4], [-235.4, 281.3], [-276.4, 282.1]]);
 }
 
@@ -325,6 +322,49 @@ function harbourCourt({ brick, grass, walks, white }, kerbs, asphalt) {
   walks.ribbon([[-365, 372.06], [-351, 371.93]], 2.24, false);
 }
 
+// Ease the east gutter out through the school frontage. The painted
+// line still follows the through lane. Allow the edge of the verge to
+// turn into each landing, leaving the walk across the mouth flush.
+function schoolCourt(runs, { brick, grass, walks, kerbs, asphalt, mass }) {
+  const at = z => {
+    const r = runs.find(run => z >= run.start && z < run.end && run.centre(z) > -306);
+    const t = Math.min(1, (z - 198) / 9, (236 - z) / 9);
+    const width = 0.56 * (1 - Math.cos(Math.PI * t));
+    return [r.centre(z) + r.half(z) + width + 0.17, z];
+  };
+  const edge = Array.from({ length: 39 }, (_, i) => at(198 + i));
+  asphalt.shape([[-299, 198], ...edge.map(([x, z]) => [x - 0.15, z]), [-299, 236]]);
+  kerbs.ribbon(edge.slice(13, 20), 0.68, false);
+  for (const [first, last] of [[0, 13], [19, 38]]) {
+    const line = edge.slice(first, last + 1);
+    roundedCurb(line, kerbs, mass);
+    const verge = line.map(([x, z]) => [x + 0.37, z]);
+    const [x, z] = line[0], [u, v] = line.at(-1);
+    const street = -295.55;
+    const close = first ? [[street, v]] : curve([u + 0.51, v], [street, v], [street, v - 0.47]);
+    const open = first ? curve([street, z + 0.47], [street, z], [x + 0.51, z]) : [[street, z]];
+    grass.shape([...verge, ...close, ...open]);
+  }
+
+  // The school entrance, transept and church link open onto the same
+  // brick court. Keep every transition across the forecourt level.
+  brick.shape([[-297.68, 198], [-289.55, 198], [-289.55, 205], [-282, 205],
+    [-282, 221], [-259.27, 221], [-259.27, 232.1], [-273.85, 232.17],
+    [-273.85, 234.34], [-289.8, 234.34], [-289.8, 236], [-297.68, 236]]);
+  const landing = [at(211), ...curve([-295.64, 211], [-294.84, 212.31], [-293.47, 212.31]),
+    [-286.02, 212.31], [-283.76, 211.42], [-280.7, 211.42], [-280.7, 216.81], [-283.76, 216.81],
+    [-286.02, 215.92], ...curve([-293.47, 215.92], [-294.84, 215.92], [-295.64, 217]), at(217)];
+  walks.shape(landing);
+  walks.ribbon([[-282.18, 221.58], [-259.22, 221.58]], 1.06, false);
+  walks.ribbon([[-289.8, 233.68], [-274.55, 233.68], [-274.55, 231.52], [-259.28, 231.52]], 1.2, false);
+  // Low lawn panels stop short of the corner paths and both entrances.
+  for (const [left, right, near, far] of [[-288.9, -284.42, 218.15, 231.91],
+    [-277.46, -268.88, 223.1, 229.86], [-265.43, -260.95, 223.1, 229.86]]) {
+    grass.shape([...curve([left, near + 1.37], [left, near], [left + 1.37, near]),
+      [right, near], ...curve([right, far - 1.37], [right, far], [right - 1.37, far]), [left, far]]);
+  }
+}
+
 // Follow the outside lane through the turn pockets. Interrupt the raised
 // stone at every crosswalk and driveway, including the Abbey's rear lot.
 function freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass }) {
@@ -347,7 +387,9 @@ function freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass }) 
   curb(-1, 223.6, 264.9);
   curb(-1, 281, 318.5, 2.58);
   curb(-1, 327, 416, 2.58);
-  curb(1, 165, 264.9, 2.4);
+  curb(1, 165, 198, 2.4);
+  schoolCourt(runs, { brick, grass, walks, kerbs, asphalt, mass });
+  curb(1, 236, 264.9, 2.4);
   curb(1, 281, 374.6);
   curb(1, 385, 418);
 
