@@ -12,7 +12,7 @@ import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { bankStreet } from './BankStreet.js';
 import { collegeLaneId, eastWilsonId, granbyStreet, granbyDrive, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
 import { kindredStreet, poseyLane } from './KindredStreet.js';
-import { boushStreet, bankLanes, greensLanes, mewsLanes, studioApproach, yorkAisle, yorkLoadingLane } from './BoushStreet.js';
+import { boushStreet, bankLanes, exchangeLanes, greensLanes, mewsLanes, studioApproach, yorkAisle, yorkLoadingLane } from './BoushStreet.js';
 import { GREEN, garageLane, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
 import { plazaApproach, plazaFork } from './PlazaApproach.js';
 import { boulevards } from './Boulevards.js';
@@ -35,6 +35,7 @@ import { granbyStudios } from './landmarks/GranbyStudios.js';
 import { martin } from './landmarks/Martin.js';
 import { addBoush, bankFootprint, bankId } from './landmarks/Boush.js';
 import { epworth, epworthId, epworthWalls } from './landmarks/Epworth.js';
+import { addExchangeBlock } from './landmarks/Exchange.js';
 import { addSkyline } from './landmarks/Skyline.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
 import { academyId, buildAcademy } from './landmarks/NorfolkAcademy.js';
@@ -310,7 +311,8 @@ export class Ground {
         arenaRoad(r, kerbs, roadway, mass);
         continue;
       }
-      if (r.id === granbyDrive || r.id === studioApproach || r.id === yorkAisle || r.id === yorkLoadingLane || bankLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) ||
+      if (r.id === granbyDrive || r.id === studioApproach || r.id === yorkAisle || r.id === yorkLoadingLane ||
+          bankLanes.has(r.id) || exchangeLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) ||
           r.id === madisonId || r.id === wilsonId || r.id === eastWilsonId ||
           r.id === poseyLane || r.id === assemblyDrive || r.id === warehouseDrive || r.id === garageLane) continue; // shaped with the sidewalks
       if (r.id === pressAisle || r.id === hallDrive || r.id === northCourt || r.id === courtDrive || r.id === hotelLoop || r.id === poseyDrive || scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
@@ -430,6 +432,7 @@ export class Ground {
       const street = addBoush(mass, b, streetBrick, towerPanes, roofDecks) ||
         addMonticello(mass, b, streetBrick, towerPanes, washedBrick, roofDecks) ||
         addCharlotte(mass, b, streetBrick, towerPanes) || addDowntown(mass, b, streetBrick, towerPanes, roofDecks) ||
+        addExchangeBlock(mass, b, towerPanes, streetBrick, granby.formwork, roofDecks) ||
         addGranbyApproach(granby, b) ||
         granbyCorners(granby, b, towerPanes, roofDecks) || southRow(granby, b, towerPanes, roofDecks) ||
         addGranbyRow(granby, b, towerPanes, roofDecks) || addAutoRow(granby, b, towerPanes, roofDecks) ||

@@ -1,5 +1,5 @@
 import { edgeFrame } from './landmarks/Frontage.js';
-import { building, MEWS } from './plan.js';
+import { building, MEWS, plan } from './plan.js';
 import { curb as roundedCurb } from './PlazaApproach.js';
 import { FRONTAGE } from './materials.js';
 import { medianIsland, medianSection, carriagewayEdges } from './Median.js';
@@ -79,7 +79,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass) {
   studioStreet(avenues, kerbs, asphalt, mass);
   yorkBend(roads, { brick, grass, kerbs, asphalt, mass });
   buteFrontage(avenues, kerbs, asphalt, mass);
-  exchangeGround(roads, { brick, grass, walks, kerbs, asphalt, mass });
+  exchangeGround(roads, avenues, kerbs, asphalt, mass);
   yorkCourt(roads, avenues, kerbs, asphalt, mass);
   wainwrightCourt(roads, avenues, kerbs, asphalt, mass);
   yorkBlock(avenues, kerbs, asphalt, mass);
@@ -607,9 +607,12 @@ function yorkCourt(roads, { brick, grass, walks }, kerbs, asphalt, mass) {
   grass.shape([p(13.28, 58.1), p(13.28, 56.96), p(24.1, 57.63), p(24.1, 58.76)]);
 }
 
+const westYork = 400685088, exchangeDrive = 400685098;
+export const exchangeLanes = new Set([westYork, exchangeDrive]);
+
 // York stops at the service court. Only the walk continues across
 // the open green to Granby, between the two long strips of lawn.
-function exchangeGround(roads, { brick, grass, walks, kerbs, asphalt, mass }) {
+function exchangeGround(roads, { brick, grass, walks, white }, kerbs, asphalt, mass) {
   grass.shape([[-251.6, 1.3], [-267.1, -35.9], [-212.2, -61.1], [-205.3, -57], [-194.8, -12.2]]);
   grass.shape([[-252, 1.4], [-194.8, -12.2], [-178.8, 53], [-178.7, 60.3],
     [-223.6, 73.7], [-226.1, 69.9], [-236.9, 37.4], [-244.7, 14.4], [-250.8, 15.8]]);
@@ -620,10 +623,42 @@ function exchangeGround(roads, { brick, grass, walks, kerbs, asphalt, mass }) {
     [-180, 66.8], [-240.5, 88], [-257.1, 98.7], [-261, 102], [-264, 100]]);
   brick.shape([[-324.7, 35.9], [-325.3, 30], [-285, 13.7], [-278.3, 18.4]]);
   brick.shape([[-274.2, 17.2], [-275.9, 10.4], [-251.4, 0.2], [-249.6, 10.8]]);
-  // Ease the right-angle entry from York into the parking apron.
+  // The aisle bends off York into the narrow wedge between the
+  // exchange and the green. Follow the surveyed corners of the lot.
+  const [ne, se, sw, nw] = plan.areas.find(area => area.id === 400685099).ring;
+  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  const p = (u, v) => mix(mix(nw, sw, v), mix(ne, se, v), u);
+  // Replace the two overlapping round road ends with tangent
+  // gutters, tapering from York's width to the six-metre aisle.
+  const york = roads.find(r => r.id === westYork);
+  const drive = roads.find(r => r.id === exchangeDrive);
+  const lead = edgeFrame(york.pts[0], york.pts[1]);
+  const tail = edgeFrame(drive.pts[2], drive.pts[1]);
+  const neck = tail.length;
+  const bend = (dir, extra) => {
+    const half = york.width / 2 + extra, narrow = drive.width / 2 + extra;
+    return curve(lead.point(7.2, dir * half),
+      lead.point(dir * narrow, dir * half), tail.point(neck, -dir * narrow));
+  };
   for (const [layer, extra] of [[kerbs, 0.28], [asphalt, 0]]) {
-    layer.ribbon([[-258.1, 13.5], [-254.7, 12.6], [-252.9, 12.9], [-251.8, 15.7]], 6 + 2 * extra);
+    const half = york.width / 2 + extra;
+    layer.ribbon([lead.point(7.2), ...york.pts.slice(1)], 2 * half, false);
+    layer.disc(...york.pts.at(-1), half);
+    layer.shape([...bend(1, extra), ...bend(-1, extra).reverse()]);
   }
+  brick.shape([lead.point(8, -3), lead.point(8, -6.1), [-249.6, 7.7], [-245.1, 17.9], tail.point(neck, 0)]);
+  for (const dir of [-1, 1]) roundedCurb(bend(dir, 0.17).slice(0, 6), kerbs, mass);
+  // Flare to the parallel bays after the through walk.
+  const left = curve(tail.point(neck, -drive.width / 2), p(0.236, 0.11), p(0.025, 0.11));
+  const right = curve(tail.point(neck, drive.width / 2), p(0.727, 0.11), p(0.961, 0.11));
+  asphalt.shape([...left, p(0.025, 0.87), p(0.961, 0.87), ...right.slice().reverse()]);
+  for (const [side, u, v] of [[left, 0.025, 0.232], [right, 0.961, 0.752]]) {
+    roundedCurb([...side.slice(6), p(u, 0.85)], kerbs, mass);
+    for (const t of [0.32, 0.61]) white.ribbon([p(u, t), p(v, t)], 0.095, false);
+  }
+  const { ring } = building(408722026);
+  walks.shape([p(0, 0.87), p(1, 0.87), ring[2], ring[1]]);
+  brick.shape([p(0.96, 0.12), ne, [-245, 16.3], [-237.1, 38.4], ring[2], p(0.96, 0.88)]);
   // A stone edge over the flat gutter. Use the same normal for
   // successive sections so the bevel follows the tightening Bute bend.
   function rim(id, side, start, end) {
@@ -645,9 +680,9 @@ function exchangeGround(roads, { brick, grass, walks, kerbs, asphalt, mass }) {
   // On the hotel side the sidewalk turns in to the kerb west of
   // the garage. Keep the raised section east of that bend.
   rim(20600544, 'right', -409, -373);
-  rim(400685088, 'left', -323, -257.5);
-  rim(400685088, 'right', -323, -282);
-  rim(400685088, 'right', -274, -255);
+  rim(westYork, 'left', -323, -258.55);
+  rim(westYork, 'right', -323, -282);
+  rim(westYork, 'right', -274, -261.1);
   rim(20597704, 'right', -258, -234);
   rim(20597704, 'left', -254, -239);
 }

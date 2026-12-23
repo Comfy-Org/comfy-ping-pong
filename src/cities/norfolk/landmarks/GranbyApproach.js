@@ -3,7 +3,7 @@ import { northShowrooms, wilsonCorner } from './GranbyNorth.js';
 import { showroom, telegraph } from './GranbyEast.js';
 import { artsBlock } from './GranbyArts.js';
 import { FRONTAGE } from '../materials.js';
-import { around, brickBlock, brickFace, face, shopWindows, windowBay } from './StreetFront.js';
+import { around, brickBlock, face, shopWindows } from './StreetFront.js';
 
 const { masonry, lintel, precast, cornice, slate, patina, lancet, recess, sky, windows, awnings } = FRONTAGE;
 
@@ -153,36 +153,6 @@ function cornerLantern(mass, f, top) {
   mass.block(square(1.23), { base: top + 5.41, top: top + 5.62, tone: lancet, edges: false });
 }
 
-// The two-storey office at 118 W Bute backs onto the exchange. Its
-// pale walls wrap from the green to the glass-block entrance on Bute.
-function buteOffice({ mass, formwork, brick }, { ring, top }) {
-  mass.block(ring, { top, tone: precast, roof: FRONTAGE.roofs[2] });
-  around(mass, ring, (f, i) => {
-    if (i === 0 || i === 6) return;
-    const w = f.length;
-    f.band(0, w, top, top + 0.34, 0.12, lintel, -0.25);
-    if (w < 2) return;
-    brickFace(formwork, f.point(0), f.point(w), top, lintel, 0, { scale: 0.47 });
-    brickFace(brick, f.point(0, 0.03), f.point(w, 0.03), 0.71, masonry[1]);
-    const bays = i === 4 ? 5 : i === 2 ? 2 : 3;
-    for (let j = 0; j < bays; j++) {
-      const x = w * (j + 0.5) / bays;
-      if (i === 5 && j === 1) {
-        shopWindows(f, x, 3.44, true);
-        f.panel(x - 1.66, x + 1.66, 3.72, 7.93, windows[1], 0.07, sky);
-        for (let n = 1; n < 10; n++) {
-          const t = x - 1.66 + n * 0.332;
-          f.panel(t, t + 0.035, 3.72, 7.93, lintel, 0.1);
-        }
-        for (let y = 4; y < 7.93; y += 0.33) f.panel(x - 1.66, x + 1.66, y, y + 0.035, lintel, 0.11);
-        f.band(x - 1.84, x + 1.84, 3.45, 3.74, 1.14, cornice);
-        continue;
-      }
-      for (const y of [1.1, 5.04]) windowBay(f, x, w / bays - 1.17, y, 2.11, j, 0, 3);
-    }
-  });
-}
-
 export function addGranbyApproach(granby, b) {
   if (b.id === 407402935) {
     wilsonCorner(granby, b.ring);
@@ -194,10 +164,6 @@ export function addGranbyApproach(granby, b) {
   }
   if (b.id === 407403198) {
     artsBlock(granby, b.ring);
-    return true;
-  }
-  if (b.id === 408722026) {
-    buteOffice(granby, b);
     return true;
   }
   if (b.id === 407402524) {
