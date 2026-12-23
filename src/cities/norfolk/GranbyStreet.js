@@ -319,6 +319,93 @@ function showroomYard(roads, walks, kerbs, asphalt) {
     point(length - 1, 5.6), point(length - 4, 5.6), point(length - 6, 3.45)]);
 }
 
+export const granbyDrive = 1500301929;
+
+// Work east from Granby along the driveway. Positive offsets point
+// north, into the forecourt. Round the bend onto Olney about a common
+// centre so the inside and outside radii preserve the lane width.
+function olneyCourt({ pts, width }, { walks, brick, grass, white }, kerbs, asphalt, mass) {
+  const { point: p, length } = edgeFrame(pts[0], pts[2]);
+  const h = width / 2, radius = 5.8, pivot = length - radius;
+  const bend = r => Array.from({ length: 13 }, (_, i) => {
+    const angle = i * Math.PI / 24;
+    return p(pivot + r * Math.sin(angle), -radius + r * Math.cos(angle));
+  });
+  const sides = [-1, 1].map(side => {
+    const t = length + side * h;
+    const mouth = curve(p(3.72, side * 4.5), p(3.72, side * h), p(6.32, side * h));
+    const turn = bend(radius + side * h);
+    const lip = curve(p(t, -13.24), p(t, -16.13), p(t + side * 3.1, -16.13 + side * 0.14));
+    const line = [...mouth, ...turn, ...lip];
+    kerbs.ribbon(side < 0 ? line : mouth, 0.56, false);
+    // Both 2.4 m walks cross the drive at grade. Break the inner
+    // curb again where the display walk crosses the access lane.
+    curb(lip, kerbs, mass);
+    if (side < 0) {
+      curb([p(9.4, -h), p(19.2, -h)], kerbs, mass);
+      curb([p(22.5, -h), ...turn, p(t, -8.65)], kerbs, mass);
+    }
+    return [p(3.32, side * 4.5), ...line, p(t + side * 3.1, -17)];
+  });
+  asphalt.shape([...sides[0], ...sides[1].reverse()]);
+
+  // Carry the brick corner around the two drives. Shape the grass
+  // behind the curb to the diagonal walk, keeping the tree at Granby.
+  brick.shape([p(3.4, -15), p(4, 20), p(10, 22), p(11, 0), p(41, 0),
+    p(55, -5), p(61, -8), p(79, -4), p(79, -8), p(49, -16), p(36, -17), p(9, -17)]);
+  const island = [p(10, -3), p(19.2, -3), p(19.2, -8.64), p(13.7, -8.64),
+    ...curve(p(11.4, -8.5), p(9.4, -7.6), p(10, -3.5))];
+  grass.shape(island);
+  grass.shape([p(22.5, -3), ...bend(radius - h - 0.66),
+    p(27.74, -8.84), p(22.5, -8.84)]);
+  grass.shape([p(8.4, 3), p(11.2, 3), p(11.2, 22), p(9.1, 22)]);
+  walks.ribbon([p(20.85, -10.68), p(20.85, 15.51)], 2.26, false);
+
+  // The showroom opens to a paved court beside the Wilson lawn.
+  // Reserve a central pedestrian spine and leave a wide turning head
+  // at the loading doors. The outer walk connects back to East Olney.
+  const border = [p(9, h), ...curve(p(10.4, h), p(11.8, h), p(11.8, 4.2)),
+    ...curve(p(11.8, 18.4), p(11.8, 21), p(14.4, 21)), p(36.48, 21)];
+  const east = [...curve(p(length + h, -6.6), p(33, -5.3), p(35.1, -5.3)),
+    p(52.6, -5.3), p(52.6, 5.75), p(36.48, 5.75)];
+  asphalt.shape([...border, ...east.slice().reverse(), p(length + h, -7), p(19, 0), p(9, 0)]);
+  curb(border, kerbs, mass);
+  curb(east.slice(0, -2), kerbs, mass);
+  walks.shape([p(36.48, 5.75), p(55.6, 5.75), p(56.35, 8.79), p(39.92, 8.79),
+    p(40.36, 28.32), p(36.48, 29.2)]);
+  walks.ribbon([p(53.98, 6.9), p(53.98, -6.02), p(56.2, -10.56)], 2.32, false);
+  grass.shape([p(10, 20.98), p(36.5, 20.98), p(36.5, 30), p(10, 29.7)]);
+  walks.ribbon([p(19.72, 14.38), p(31.9, 14.38), p(36.52, 18.2), p(38.7, 18.2)], 2.26, false);
+  for (const [start, count] of [[13.3, 2], [22.45, 3]]) {
+    for (let i = 0; i <= count; i++) {
+      const t = start + i * 2.72;
+      white.ribbon([p(t, 15.79), p(t, 20.74)], 0.105, false);
+    }
+  }
+  // Return the Olney curb along the edge of the carriageway. Stop
+  // before the marked crossings and the next change in alignment.
+  curb([p(9.2, -16.45), p(25.2, -16.26)], kerbs, mass);
+  curb([p(36.12, -15.98), p(39.54, -15.74), p(49.36, -14.57), p(62, -11.78),
+    p(109, 0.79), p(123, 2.96)], kerbs, mass);
+  brick.shape([p(60, -12.1), p(109, 0.62), p(125, 2.94), p(125, 7.8), p(60, -7.32)]);
+
+  // The two service drives opposite the court cross the same
+  // through walk. Flare both mouths up to its edge, never across it.
+  brick.shape([p(8, -24), p(40, -23.9), p(51, -22.3), p(109, -7.65),
+    p(109, -13.22), p(43, -30), p(8, -29.1)]);
+  for (const [t, d] of [[37.31, -24.32], [47.5, -23.43]]) {
+    for (const s of [-1, 1]) {
+      const grade = t < 40 ? 0.024 : s < 0 ? 0.112 : 0.174;
+      const lip = curve(p(t + s * 3.96, d + s * 3.96 * grade), p(t + s * 2.3, d + s * 2.3 * grade),
+        p(t + s * 2.3, d - 1.84));
+      asphalt.shape([p(t, d + 0.6), ...lip, p(t, d - 2.1)]);
+      kerbs.ribbon(lip, 0.57, false);
+    }
+  }
+  curb([p(9.3, -24.97), p(33.34, -24.41)], kerbs, mass);
+  curb([p(51.56, -22.82), p(64.2, -20.03), p(88, -13.66)], kerbs, mass);
+}
+
 // At the side streets Granby meets each road on a skew. Offset the two
 // actual centre lines to find each corner, then run a tangent arc
 // between the gutters. Keep the entire pedestrian landing at grade.
@@ -741,6 +828,7 @@ function theatreBlock(granby, { walks, brick }, kerbs, asphalt, mass) {
 
 export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass) {
   eastCourts(buildings, avenues, kerbs, asphalt, mass);
+  olneyCourt(roads.find(r => r.id === granbyDrive), avenues, kerbs, asphalt, mass);
   campusWalk(avenues, kerbs, asphalt, mass);
   theatreWalk(avenues, kerbs, asphalt, mass);
   loftCourts(roads, avenues, kerbs, asphalt, mass);

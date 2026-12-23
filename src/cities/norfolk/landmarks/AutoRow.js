@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { olneyStudios, wilsonTheatre } from './Wilson.js';
 import { museumApartments, renova } from './Magazine.js';
 import { FRONTAGE } from '../materials.js';
-import { around, brickBlock, face, shopWindows, windowBay } from './StreetFront.js';
+import { roofSheets } from './parts.js';
+import { around, brickBlock, brickFace, face, lights, shopWindows, windowBay } from './StreetFront.js';
 
 const { lintel, cornice, silver, slate, recess, tires, masonry, windows, sky, roofs, precast, bronze } = FRONTAGE;
 const red = FRONTAGE.paint[3];
@@ -31,7 +32,7 @@ function showroomGlass(glass, f, a, b, n, depth) {
 // The loading wing steps in at the jog in the north property line.
 function showroom({ mass, brick, glass }, { ring, top }) {
   const f = face(mass, ring[6], ring[7]);
-  const { length: w, rect, point } = f;
+  const { length: w, point } = f;
   const c = w / 2;
   // The walk tightens towards Wilson. Pull the storefront back under
   // the eave instead of projecting the plinth onto the walk.
@@ -66,26 +67,33 @@ function showroom({ mass, brick, glass }, { ring, top }) {
     showroomGlass(glass, side, a + 0.3, a + 26.7, 14, 0.085);
     if (i === 7) for (const t of [32, 38, 44]) overheadDoor(side, t, 4.8);
   }
-  // A closed gable and a separate projecting rake cast a continuous
-  // shadow across the full width of the front.
-  const ridge = top + 1.38;
-  mass.loft(rect(0, w, -0.75, -28), rect(c - 0.08, c + 0.08, -0.75, -28), top, ridge, red, { cap: true });
-  for (const s of [-1, 1]) {
-    const eave = s < 0 ? 0 : w;
-    const sheet = (x, a, b) => rect(x - 0.94, x + 0.94, a, b);
-    mass.loft(sheet(eave, 0.63, -28.14), sheet(c, 0.63, -28.14),
-      top - 0.04, ridge + 0.18, roofs[1], { cap: true, soffit: true });
-    mass.loft(sheet(eave, 0.71, 0.57), sheet(c, 0.71, 0.57),
-      top - 0.08, ridge + 0.2, slate, { cap: true, soffit: true });
-    for (let j = 0; j < 21; j++) {
-      const seam = (x) => rect(x - 0.22, x + 0.22, -0.16 - 1.4 * j, -0.22 - 1.4 * j);
-      mass.loft(seam(eave), seam(c), top + 0.065, ridge + 0.23, silver, { cap: true });
-    }
-  }
+  showroomRoof(mass, f, top, 28);
   // High steel lights on the rear workshop.
   const rear = face(mass, ring[0], ring[1]);
   for (let i = 0; i < 5; i++) windowBay(rear, rear.length * (i + 0.5) / 5, 4.12, 2.51, 2.44, i, 0, 5);
   rear.band(0, rear.length, top, top + 0.46, 0.14, slate, -0.42);
+}
+
+// Both ends of the complex have a low pitched rake over the glass.
+function showroomRoof(mass, { length: w, rect }, top, depth) {
+  const c = w / 2, bays = Math.round(depth / 1.4) + 1;
+  const ridge = top + 1.38;
+  mass.loft(rect(0, w, -0.75, -depth), rect(c - 0.08, c + 0.08, -0.75, -depth), top, ridge, red, { cap: true });
+  // Allow for the sheet extending 0.72 m past each standing seam.
+  const rise = 0.72 * (ridge - top + 0.22) / c;
+  for (const s of [-1, 1]) {
+    const eave = s < 0 ? 0 : w;
+    const sheet = (x, a, b) => rect(x - 0.94, x + 0.94, a, b);
+    mass.loft(sheet(eave, 0.63, -depth - 0.14), sheet(c, 0.63, -depth - 0.14),
+      top - 0.04, ridge + 0.18, roofs[1], { cap: true, soffit: true });
+    mass.loft(sheet(eave, 0.71, 0.57), sheet(c, 0.71, 0.57),
+      top - 0.08, ridge + 0.2, slate, { cap: true, soffit: true });
+    for (let j = 0; j < bays; j++) {
+      const z = -0.16 - depth * j / (bays - 1);
+      const seam = x => rect(x - 0.22, x + 0.22, z, z - 0.06);
+      mass.loft(seam(eave), seam(c), top + rise, ridge + 0.22 + rise, silver, { cap: true });
+    }
+  }
 }
 
 function overheadDoor({ band, panel }, x, width) {
@@ -103,6 +111,94 @@ function overheadDoor({ band, panel }, x, width) {
   }
   for (const t of [l, r]) band(t - 0.09, t + 0.09, 0, 3.9, 0.18, recess);
   band(l - 0.24, r + 0.24, 3.89, 4.14, 0.37, lintel);
+}
+
+// Auto Row, Granby side of the old dealership. The west display
+// wing ends at the first jog. The much longer shop floor follows
+// Olney, including the surveyed curve around the service entrance.
+function olneyHall({ mass, brick, glass }, { ring, top }, panes, decks) {
+  const front = face(mass, ring[14], ring[0]);
+  const w = front.length, mid = w / 2;
+  const lower = ring.slice();
+  lower[14] = front.point(0, -1.06);
+  lower[0] = front.point(w, -1.06);
+  const wall = face(mass, lower[14], lower[0]);
+  mass.block(lower, { top, tone: masonry[4], roof: roofs[1] });
+  roofSheets(decks, lower, top + 0.025, 5);
+  showroomRoof(mass, front, top, 15.46);
+  wall.band(0, w, 0, 0.46, 0.19, red);
+  wall.band(0, w, 0.46, 4.23, 0.04, tires);
+  wall.band(0, w, 4.22, top, 0.24, red);
+  for (let j = 1; j < 12; j++) {
+    const x = w * j / 12;
+    wall.panel(x - 0.023, x + 0.023, 4.22, top, bronze, 0.25);
+  }
+  for (const [l, r] of [[0.34, mid - 1.86], [mid + 1.86, w - 0.34]]) {
+    showroomGlass(glass, wall, l, r, 5, 0.08);
+  }
+  for (const t of [0.18, mid - 1.81, mid + 1.81, w - 0.18]) {
+    wall.band(t - 0.16, t + 0.16, 0, top, 1.05, tires);
+  }
+  lights(panes, wall, mid - 1.64, mid + 1.64, 0, 3.98, 4, slate);
+  wall.band(mid - 2, mid + 2, 3.06, 3.31, 2.32, slate);
+  wall.band(mid - 2, mid + 2, 3.31, 3.4, 2.34, silver);
+
+  // Keep the metal fascia continuous through the small facets of
+  // the bend. Miter adjacent offsets on their shared angle bisector.
+  const bend = ring.slice(5, 14);
+  const normal = bend.slice(1).map((p, i) => {
+    const dx = p[0] - bend[i][0], dz = p[1] - bend[i][1], len = Math.hypot(dx, dz);
+    return [dz / len, -dx / len];
+  });
+  const offset = d => bend.map(([x, z], i) => {
+    const [u, v] = normal[i - 1] ?? normal[0], [a, b] = normal[i] ?? normal.at(-1);
+    const k = d / (1 + u * a + v * b);
+    return [x + (u + a) * k, z + (v + b) * k];
+  });
+  const rim = (base, height, depth, tone) => mass.block([...offset(depth), ...offset(-0.36).reverse()],
+    { base, top: height, tone, soffit: true, edges: false });
+  rim(4.26, 4.51, 0.82, slate);
+  rim(4.51, top, 0.18, red);
+  rim(top, top + 0.23, 0.39, silver);
+
+  around(mass, lower, (f, i) => {
+    if (i === 14 || i === 3) return;
+    const { length, point, band } = f;
+    if (i < 5 || i === 13) {
+      brickFace(brick, point(0), point(length), top, masonry[4], 0, { scale: 1.64 });
+      band(0, length, top - 0.25, top + 0.18, 0.2, slate, -0.37);
+      if (i === 0 || i === 2 || i === 13) {
+        const n = Math.floor(length / 5);
+        for (let j = 0; j < n; j++) overheadDoor(f, (j + 0.5) * length / n, 3.88);
+      } else if (i === 4) {
+        for (let j = 0; j < 5; j++) lights(panes, f, 1 + j * 6, 5.8 + j * 6, 2.37, 4.74, 6, slate, j);
+      }
+      return;
+    }
+    const bays = Math.max(1, Math.round(length / 6));
+    const pitch = length / bays;
+    band(0, length, 0, 0.49, 0.11, slate);
+    for (let j = 0; j < bays; j++) {
+      const a = j * pitch, b = a + pitch, inset = pitch > 3 ? 0.23 : 0.024;
+      if (i === 5 && j < bays - 2) {
+        brickFace(brick, point(a), point(b), 4.26, masonry[4], 0.49, { scale: 1.64 });
+        lights(panes, f, a + 0.43, b - 0.43, 1.52, 4.23, 6, slate, j);
+      } else {
+        lights(panes, f, a + inset, b - inset, 0.49, 4.26, Math.ceil(pitch / 1.42), slate, j);
+      }
+      band(a + inset, b - inset, 3.18, 3.27, 0.105, slate);
+      if (pitch > 3) band(a, a + 0.22, 0, top, 0.29, tires);
+    }
+  });
+
+  // A single long clerestory lights the deep floor behind the
+  // rounded corner. Keep its shed roof below the showroom ridge.
+  const long = face(mass, ring[5], ring[6]);
+  const light = long.rect(7, 51, -11, -19);
+  mass.loft(light, long.rect(7, 51, -11, -11.56), top, top + 1.06, roofs[1], { cap: true });
+  const frame = face(mass, light[0], light[1]);
+  lights(panes, frame, 0.2, frame.length - 0.2, top + 0.09, top + 1.03, 32, slate);
+  frame.band(-0.14, frame.length + 0.14, top + 1.06, top + 1.18, 0.22, silver, -0.69);
 }
 
 // 751. The smaller former service station has a broad floating slab
@@ -178,12 +274,13 @@ function workshops({ mass, brick }, { ring, top }) {
   }
 }
 
-export function addAutoRow(granby, b, glass) {
+export function addAutoRow(granby, b, glass, decks) {
   switch (b.id) {
     case 407403095: olneyStudios(granby, b, glass); break;
     case 407402858: wilsonTheatre(granby, b, glass); break;
     case 1033459414: museumApartments(granby, b, glass); break;
     case 407402956: renova(granby, b, glass); break;
+    case 407402598: olneyHall(granby, b, glass, decks); break;
     case 407402600: showroom(granby, b); break;
     case 407402594: serviceStation(granby, b); break;
     case 407401826: workshops(granby, b); break;

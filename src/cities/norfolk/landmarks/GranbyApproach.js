@@ -153,43 +153,6 @@ function cornerLantern(mass, f, top) {
   mass.block(square(1.23), { base: top + 5.41, top: top + 5.62, tone: lancet, edges: false });
 }
 
-// The workshop set back across the lot is on axis with the northbound
-// walk. Follow the rounded south corner with continuous sill courses.
-function workshop({ mass, brick }, { ring, top }) {
-  brickBlock(mass, brick, ring, top, masonry[4]);
-  around(mass, ring, (f, i) => {
-    const { length: w, band } = f;
-    if (i === 3) return; // shared north wall
-    const entry = i === ring.length - 1;
-    for (const y of [0, 4.24, 8.46, 12.68]) {
-      band(0, w, y, y + 0.4, y ? 0.31 : 0.16, precast);
-      band(0, w, y + 0.4, y + 0.55, y ? 0.48 : 0.2, lancet);
-    }
-    band(-0.08, w + 0.08, top - 0.17, top + 0.22, 0.56, lintel, -0.42);
-    if (w < 3) return;
-    const n = entry ? 3 : Math.max(1, Math.round(w / 5.6));
-    const pitch = w / n;
-    for (let j = 0; j < n; j++) {
-      const x = (j + 0.5) * pitch;
-      if (entry && j === 1) {
-        shopWindows(f, x, pitch - 0.94, true);
-        entrance(mass, f, x, pitch, top, masonry[4], lancet);
-      } else {
-        windowBay(f, x, pitch - 1.02, 0.83, 2.92, j, 0, 4);
-      }
-      for (const y of [5.15, 9.37]) loftWindow(f, x, pitch - 0.64, y, y + 2.8, j);
-    }
-    if (entry) lights(mass, f, top, 3, 13);
-  });
-  const long = face(mass, ring[5], ring[6]);
-  for (let i = 0; i < 3; i++) {
-    const a = 5 + i * 16;
-    const roof = (inset) => long.rect(a + inset, a + 12 - inset, -5 - inset, -22 + inset);
-    mass.loft(roof(0), roof(1.4), top, top + 2.53, windows[1], { cap: true });
-    long.band(a + 1.12, a + 10.88, top + 2.51, top + 2.76, -6.12, slate, -20.88);
-  }
-}
-
 // The two-storey office at 118 W Bute backs onto the exchange. Its
 // pale walls wrap from the green to the glass-block entrance on Bute.
 function buteOffice({ mass, formwork, brick }, { ring, top }) {
@@ -235,10 +198,6 @@ export function addGranbyApproach(granby, b) {
   }
   if (b.id === 408722026) {
     buteOffice(granby, b);
-    return true;
-  }
-  if (b.id === 407402598) {
-    workshop(granby, b);
     return true;
   }
   if (b.id === 407402524) {

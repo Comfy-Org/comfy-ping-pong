@@ -86,6 +86,7 @@ function heightOf(b, area) {
   if (b.id === 407402524) return 4.92;
   if (b.id === 407402586) return 14.35;
   // Low Auto Row buildings. Eaves before the folded roofs and parapets.
+  if (b.id === 407402598) return 6.18; // Granby wing and Olney service hall
   if (b.id === 407402600) return 5.92;
   if (b.id === 407402594) return 4.68;
   if (b.id === 407401826) return 6.4;
@@ -163,6 +164,13 @@ function read() {
       roads.push({ id: s.id, name: s.name ?? '', kind: s.kind, service: s.service ?? '', pts, width: roadWidth(s, lanes), lanes, oneWay: s.oneway === 'yes', rank: RANK.indexOf(s.kind) });
     } else if (FOOT.has(s.kind) && s.area !== 'yes') {
       const kind = s.kind === 'steps' ? 'steps' : s.footway === 'crossing' ? 'crossing' : s.footway === 'sidewalk' ? 'sidewalk' : 'path';
+      // The single straight link on East Olney clips the round corner
+      // of the workshop. Follow the bend in the curb between the same
+      // two driveways, leaving room for the full 2.4 m sidewalk.
+      if (s.id === 1272229017) {
+        pts.splice(1, 0, [-203.17, -308.16], [-199.03, -309.86], [-194.95, -312.15],
+          [-156.92, -334.84], [-149.64, -338.55]);
+      }
       paths.push({ id: s.id, kind, pts, width: kind === 'crossing' ? 3.2 : kind === 'sidewalk' ? 2.4 : 2.2 });
     }
   }
