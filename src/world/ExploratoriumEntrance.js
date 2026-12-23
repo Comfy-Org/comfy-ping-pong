@@ -86,10 +86,9 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
   const point = (u,y,d) => face.point(u,y,d);
   const paving=plazaPaving(face);
   ground.floor(paving,apron.map(pierPoint),sill);
-  // Bridge the narrow seams between the walk outline and the wall bases
-  // without changing the registered walking surface or collision bounds.
-  batch.floor(paving,[apron[2],[-564.21,15.49],[-556.42,front],apron[3]].map(pierPoint),sill);
-  batch.floor(paving,[[-573.45,front],[-572.44,front],[-572.44,46.1],[-573.20,46.1]].map(pierPoint),.053);
+  // Support feet over the narrow seams between the apron and wall bases.
+  ground.floor(paving,[apron[2],[-564.21,15.49],[-556.42,front],apron[3]].map(pierPoint),sill);
+  ground.floor(paving,[[-573.45,front],[-572.44,front],[-572.44,46.1],[-573.20,46.1]].map(pierPoint),.053);
   // Carry the same dressed surface across the plaza, inside the existing wharf edge.
   ground.floor(paving,[[-593,7],[-566.0,7],[-565.8,15.3],[-575.2,15.3],
     [-575.2,36.4],[-579.0,45],[-586.0,45],[-593.1,22]].map(pierPoint),sill-.001);

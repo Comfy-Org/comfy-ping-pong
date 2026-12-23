@@ -685,7 +685,7 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
     stripe(paint,laneLine(a),laneLine(b),.11,-.065);
     const lo=profile(a),hi=profile(b);
     for(let i=1;i<section.length;i++){
-      batch.quad(section[i][2],lo[i-1],lo[i],hi[i],hi[i-1]);
+      (i<=3 ? ground : batch).quad(section[i][2],lo[i-1],lo[i],hi[i],hi[i-1]);
       if(a!==end)batch.triangle(m.edge,point(a,0,street),lo[i-1],lo[i]);
       if(b!==join)batch.triangle(m.edge,point(b,0,street),hi[i],hi[i-1]);
     }
@@ -713,7 +713,7 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
   const farEdge=u=>track(u)-5.82;
   for(let u=-885.12;u< -862.54;u+=3.18){
     const end=Math.min(u+3.18,-862.54);
-    batch.floor(trackSlab,quad(u+.009,end-.009,farEdge,trackEdge).map(xy),-.076);
+    fill(trackSlab,quad(u+.009,end-.009,farEdge,trackEdge),-.076);
   }
   const crossingPaint=solid('#d2af5c');
   for(const off of [0,-3.68]){

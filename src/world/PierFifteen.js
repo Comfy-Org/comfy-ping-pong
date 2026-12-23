@@ -709,7 +709,7 @@ function boardingIsland(batch,ground,wall,concrete,m){
 // In the aligned aerial the bike lane hugs the Green Street ramp before
 // bending around the two loading islands. Keep each stripe on the same
 // section as the green pavement. The taper lengths are photo estimates.
-function greenStreetLanes(batch,wall,m,roads,paving,track){
+function greenStreetLanes(batch,ground,wall,m,roads,paving,track){
   const green=roads.clone();
   green.color.set('#97e6c2').multiplyScalar(1.55);
   green.emissive.set('#305e4b');
@@ -741,7 +741,7 @@ function greenStreetLanes(batch,wall,m,roads,paving,track){
   const outline=rim.map(([u,d])=>xy([u,axis(u)+d]));
   // One perimeter eliminates a pair of overlapping end faces at the join.
   outline.splice(4,0,xy([-466,-15.77]),xy([-466,-13.73]));
-  batch.floor(paving,outline,.085);
+  ground.floor(paving,outline,.085);
   for(let i=0;i<outline.length;i++){
     const w=wall(outline[i],outline[(i+1)%outline.length]);
     w.panel(m.reveal,0,w.length,-.09,.048);
@@ -822,7 +822,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
     const rings=path.map(profile);
     for(let i=1;i<rings.length;i++){
       const a=rings[i-1],b=rings[i];
-      for(let j=1;j<a.length;j++)batch.quad(finishes[j],a[j-1],b[j-1],b[j],a[j]);
+      for(let j=1;j<a.length;j++)(j<=3 ? ground : batch).quad(finishes[j],a[j-1],b[j-1],b[j],a[j]);
     }
     for(const i of [0,path.length-1]){
       const [x,z]=xy([path[i],curb(path[i])]),ring=rings[i];
@@ -839,10 +839,10 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
     const section=[[0,.22,-.09],[.81,.48,.083],[L-.81,.48,.083],[L,.22,-.09]];
     for(let i=1;i<section.length;i++){
       const [x,r,h]=section[i-1],[y,s,k]=section[i];
-      batch.quad(m.trim,w.point(x,h,-r+.045),w.point(x,h,r-.045),w.point(y,k,s-.045),w.point(y,k,-s+.045));
+      ground.quad(m.trim,w.point(x,h,-r+.045),w.point(x,h,r-.045),w.point(y,k,s-.045),w.point(y,k,-s+.045));
       for(const side of [-1,1]){
         const lo=Math.max(-.09,h-.037),hi=Math.max(-.09,k-.037);
-        batch.quad(m.trim,w.point(x,h,(r-.045)*side),w.point(y,k,(s-.045)*side),
+        ground.quad(m.trim,w.point(x,h,(r-.045)*side),w.point(y,k,(s-.045)*side),
           w.point(y,hi,s*side),w.point(x,lo,r*side));
         batch.quad(m.sash,w.point(x,-.09,r*side),w.point(y,-.09,s*side),
           w.point(y,hi,s*side),w.point(x,lo,r*side));
@@ -877,7 +877,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
     const wire=wall(xy(start),xy(stop));
     beam(batch,m.iron,wire.point(0,5.75,0),wire.point(wire.length,5.75,0),.017);
   }
-  greenStreetLanes(batch,wall,m,roads,paving,bay);
+  greenStreetLanes(batch,ground,wall,m,roads,paving,bay);
   // The inland median still has a free, rounded nose.
   const median=[[-516,-.36],[-515.2,-1.4],[-514,-1.70],[-466,-1.70],
     [-466,1.70],[-514,1.70],[-515.2,1.4],[-516,.36]]

@@ -98,7 +98,7 @@ function freightShed(batch,wall,m,solid,roads){
 // The arch and parking entrance interrupt the cycle stripe. Use those
 // breaks for the crossing widths. Flare and run are estimated from the
 // south approach. The curb falls inside the sidewalk, clear of the lane.
-function pier19Frontage(batch,wall,fill,strip,concrete,green,m){
+function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
   const top=.055,street=-.09,run=1.65,flare=.64;
   const foot=u=>[u,curb(u)],back=u=>[u,curb(u)+run];
   const slope=(x,z)=>{
@@ -130,7 +130,7 @@ function pier19Frontage(batch,wall,fill,strip,concrete,green,m){
   function connect(a,b,drive=false){
     for(let i=1;i<section.length;i++){
       const material=drive && i<=3 ? crossing : section[i][2];
-      batch.quad(material,a.ring[i-1],a.ring[i],b.ring[i],b.ring[i-1]);
+      (i<=3 ? ground : batch).quad(material,a.ring[i-1],a.ring[i],b.ring[i],b.ring[i-1]);
     }
     if(drive)return;
     const lane=[[a.u,curb(a.u)-a.width],[b.u,curb(b.u)-b.width],
@@ -204,7 +204,7 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
   const green=roads.clone();green.color.set('#97e6c2').multiplyScalar(1.55);
   green.emissive.set('#244538');
   green.polygonOffset=true;green.polygonOffsetUnits=-1;
-  pier19Frontage(batch,wall,fill,strip,concrete,green,
+  pier19Frontage(batch,ground,wall,fill,strip,concrete,green,
     {...m,joint:solid('#777574'),reveal:solid('#535257')});
   fill(green,[[north,west(north)+1.99],[south,west(south)+1.99],
     [south,west(south)+3.81],[north,west(north)+3.81]],-.077);
@@ -216,7 +216,7 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
   fill(median,roadBand(-7.95,4.3),-.082);
   for(const off of [-5.99,2.84]){
     const island=wall(xy([north,rail(north)+off]),xy([trackStart,rail(trackStart)+off]));
-    island.box(m.trim,0,island.length,-.088,.082,-1.35,1.35);
+    ground.slab(island,m.trim,0,island.length,-.088,.082,-1.35,1.35);
     fill(median,roadBand(off-1.30,off+1.30),.085);
   }
   for(const track of [0,-3.68]){

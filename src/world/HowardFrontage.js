@@ -212,6 +212,36 @@ class WaterfrontGround {
 
   floor(mat, ring, height) {
     this.batch.floor(mat, ring, height);
+    this.register(ring, height);
+  }
+
+  // The footprint and colliders still control access. Only the top supports feet.
+  slab(wall, mat, a, b, lo, hi, back, front) {
+    wall.box(mat, a, b, lo, hi, back, front);
+    const ring = [[a, front], [b, front], [b, back], [a, back]].map(([u, d]) => {
+      const [x, , z] = wall.point(u, hi, d);
+      return [x, z];
+    });
+    this.register(ring, hi);
+  }
+
+  // Ramped ends and bevels can twist. Use SurfaceBatch.quad's exact diagonal.
+  quad(mat, a, b, c, d) {
+    this.batch.quad(mat, a, b, c, d);
+    const plan = ([x, , z]) => [x, z];
+    if (a[1] === b[1] && b[1] === c[1] && c[1] === d[1]) {
+      this.register([a, b, c, d].map(plan), a[1]);
+      return;
+    }
+    for (const tri of [[a, b, c], [a, c, d]]) {
+      const [p, q, r] = tri.map(v => new THREE.Vector3(...v));
+      const { x: nx, y: ny, z: nz } = new THREE.Plane().setFromCoplanarPoints(p, q, r).normal;
+      if (Math.abs(ny) < 1e-8) continue;
+      this.register(tri.map(plan), (x, z) => p.y - (nx * (x - p.x) + nz * (z - p.z)) / ny);
+    }
+  }
+
+  register(ring, height) {
     const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]);
     this.surfaces.push({ ring, height, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) });
   }

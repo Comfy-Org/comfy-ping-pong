@@ -78,7 +78,7 @@ function paintedBoards(w,solid,colour,weathered=false) {
 // Port historic district nomination, section 7, pp. 127–128. The north wall
 // shares the bay gable's timber construction. Door locations and openings
 // are estimates on the monitor's four-light grid, measured from the bay.
-export function buildPier17North(batch,w,solid,m,concrete,width) {
+export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
   const length=w.length, pitch=(length-7.2)/18;
   const boards=paintedBoards(w,solid,'#e4ecec'), panels=paintedBoards(w,solid,'#81949b');
   panels.map.rotation=Math.PI/2;
@@ -128,7 +128,7 @@ export function buildPier17North(batch,w,solid,m,concrete,width) {
 
   // The freight apron is scenery only. Tie its outer edge to the surveyed
   // northeast corner and carry the flush rail spur back to the seawall.
-  w.box(concrete,0,length,-.63,.055,-.05,width);
+  ground.slab(w,concrete,0,length,-.63,.055,-.05,width);
   for(const d of [2.56,3.995])w.box(m.iron,.45,length-.15,.052,.061,d-.055,d+.055);
   w.box(m.pile,0,length,-.48,.11,width-.17,width+.04);
   for(let i=0;i<72;i++){

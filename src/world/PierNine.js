@@ -174,7 +174,7 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
   for(let i=1;i<profiles.length;i++){
     const a=profiles[i-1],b=profiles[i];
     for(let j=0;j<finishes.length;j++)
-      batch.quad(finishes[j],a[j],b[j],b[j+1],a[j+1]);
+      (j<3 ? ground : batch).quad(finishes[j],a[j],b[j],b[j+1],a[j+1]);
   }
   // Tie the two saw cuts at the ramp head into the full-width slabs.
   // End the transverse joints on the slight skew of the facade.

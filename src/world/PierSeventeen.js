@@ -369,12 +369,12 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
     });
     if(previous)for(let i=1;i<profile.length;i++){
       const surface=u===crossing[1] && i<section.length-1 ? crossingSlab : section[i][2];
-      batch.quad(surface,previous[i-1],profile[i-1],profile[i],previous[i]);
+      (i<=3 ? ground : batch).quad(surface,previous[i-1],profile[i-1],profile[i],previous[i]);
     }
     previous=profile;
   }
   const land=wall(xy([-668,west(-668)+1.94]),xy([south,west(south)+1.94]));
-  land.box(m.trim,0,land.length,-.10,.055,-.07,.07);
+  ground.slab(land,m.trim,0,land.length,-.10,.055,-.07,.07);
   const green=roads.clone();green.color.set('#97e6c2').multiplyScalar(1.55);green.emissive.set('#244538');
   green.polygonOffset=true;green.polygonOffsetUnits=-1;
   const inlandLane=band(a,-589,west,1.99,3.81);

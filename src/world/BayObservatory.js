@@ -215,7 +215,7 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
   const shed=wall(xy([-561.48,207.4]),xy([-564.30,37]));
   const pierConcrete=solid('#989d96'), substructure=solid('#858a85');
   const deck=finishApron(solid('#cbc8be'));
-  shed.box(deck,0,shed.length,-.32,.051,-.15,8.46);
+  ground.slab(shed,deck,0,shed.length,-.32,.051,-.15,8.46);
   shed.box(pierConcrete,0,shed.length,-.68,-.26,7.66,8.41);
   for(let s=1.2;s<shed.length;s+=3.25){
     const [x,,z]=shed.point(s,0,8.02);
@@ -573,7 +573,7 @@ export function buildNorthHead(batch,ground,wall,solid,m,concrete,parent){
   buildPier17BayEnd(batch,wall,solid,parent);
   const northFlank=wall(xy(northShed[5]),xy(northShed[0]));
   const apronWidth=Math.hypot(northHead[3][0]-northHead[4][0],northHead[3][1]-northHead[4][1]);
-  buildPier17North(batch,northFlank,solid,m,apronFinish,apronWidth);
+  buildPier17North(batch,ground,northFlank,solid,m,apronFinish,apronWidth);
   batch.floor(m.roof,northShed.map(xy),6.65);
   const apron=wall(xy(northShed[1]),xy(northShed[2]));
   pier17LoadingDock(batch,apron,solid,m,parent);
