@@ -68,7 +68,7 @@ function serviceRoof(box, {panels,membrane,trim,shade,metal,dark}) {
   }
 }
 
-export function buildTerminalQuay(batch,frame,local,solid,materials){
+export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows){
   const {metal,shade,dark,trim,sidingMetal,plaza,concrete,membrane}=materials;
   const apron=.045, end=132, top=13.96;
   const box=(m,x1,x2,d1,d2,y1,y2)=>frame.box(m,x1,x2,y1,y2,-d2,-d1);
@@ -95,28 +95,41 @@ export function buildTerminalQuay(batch,frame,local,solid,materials){
     }
     for(const y of [sill,(sill+head)/2,head])w.box(shade,0,w.length,y-.038,y+.038,0,.105);
   }
-  function loadingBay(w,center,width,height){
-    const a=center-width/2,b=center+width/2;
-    w.box(dark,a-.16,b+.16,apron,height+.17,-.28,.08);
-    w.panel(shutter,a,b,apron,height,.09);
-    for(let y=.6;y<height;y+=.53)w.panel(shade,a,b,y,y+.033,.10);
-    for(const x of [a,b])w.box(metal,x-.07,x+.07,apron,height,.06,.20);
+  // In the berth view the glazing runs right through the transfer stair
+  // to the far corner. Set the inner wall back from the clear outer skin
+  // so the frame and the roof soffit show in grazing views from the park.
+  const liner=solid('#1d3041'),spandrel=solid('#334755');
+  function hallReturn(w){
+    quayWindows(w);
+    w.panel(liner,0,w.length,8.25,13.86,-1.22);
+    w.box(dark,0,.14,6.43,13.76,-1.22,-.04);
+    w.panel(spandrel,0,w.length,6.43,8.25,-.32);
+    w.box(shade,0,w.length,13.76,top,-1.24,.02);
+    w.box(dark,0,w.length,12.92,13.76,-1.24,-.68);
+    w.box(metal,0,w.length,8.17,8.25,-1.25,-.12);
+    const count=Math.ceil(w.length/1.71);
+    for(let i=1;i<count;i++){
+      const x=w.length*i/count;
+      w.box(shade,x-.044,x+.044,6.43,13.76,i%3 ? -.69 : -1.24,-.10);
+      if(i%3===0)w.box(metal,x-.08,x+.08,8.25,13.76,-.43,-.34);
+    }
   }
 
   // Four shutters precede the transfer stair in the berth photograph.
   // Keep the first opening on the lower quay behind the public fence.
   // The two sides of the stair have different estimated bay spacing.
-  const cladding=passengerMetal(solid,apron,7.54);
+  const cladding=passengerMetal(solid,apron,6.43);
   cladding.emissive.set('#525965');
   const sectional=plaza.apply(solid('#48585e',.43),{strength:.18,blur:.48});
   function freightWall(w,centers,width,corner=false){
-    const head=corner ? 5.79 : 7.25;
+    // Continuous folded sill around both elevations. The plaza corner
+    // remains open behind the fins up to the first structural bay.
+    const head=5.79;
     w.box(cladding,0,w.length,5.06,head,-.36,0);
-    if(!corner){
-      w.box(trim,0,w.length,head,7.54,-.36,.14);
-      ribbon(w,7.54,13.48,1.54,glass);
-      w.box(shade,0,w.length,13.48,top+.03,-.32,.02);
-    }
+    w.box(dark,0,w.length,head,5.91,-.36,.21);
+    w.box(shade,0,w.length,5.91,6.43,-.36,.18);
+    w.box(metal,0,w.length,6.31,6.40,.17,.26);
+    if(!corner)hallReturn(w);
     for(const [i,center] of centers.entries()){
       const start=i ? (centers[i-1]+center)/2 : 0;
       const end=i+1<centers.length ? (center+centers[i+1])/2 : w.length;
@@ -144,7 +157,7 @@ export function buildTerminalQuay(batch,frame,local,solid,materials){
         w.box(shade,b+.55,b+2.4,head-1.04,head-.57,-.05,.06);
       }
     }
-    for(const y of [5.11,6.37])if(y<head)w.box(metal,0,w.length,y,y+.044,-.03,.065);
+    w.box(metal,0,w.length,5.11,5.16,-.03,.065);
   }
   freightWall(local(39,3.4,39,21.5),[8.5],4.25,true);
   freightWall(local(39,21.5,39,end),[27.025,42,56.8,78,93.5,109,124.7].map(d=>d-21.5),4.25);
@@ -232,6 +245,12 @@ export function buildTerminalQuay(batch,frame,local,solid,materials){
   box(shade,44,48,near,far,4.54,4.94);
   box(metal,44,48,near,far,8.64,8.88);
   for(let d=near;d<=far;d+=4)box(trim,43.91,48.09,d-.075,d+.075,8.88,9.02);
+  // Tie the three lifting frames together over the parked passage.
+  // The dockside view shows open steelwork above a narrow glazed tube.
+  for(let d=near;d<=far;d+=8){
+    box(steel,43.94,48.06,d-.074,d+.074,11.28,11.45);
+    if(d<far)strut(metal,[44,d,11.35],[48,d+8,11.35],.11);
+  }
   for(const x of [44,48]){
     const w=local(x,near,x,far);
     for(let i=0;i<6;i++){
@@ -242,7 +261,15 @@ export function buildTerminalQuay(batch,frame,local,solid,materials){
       box(metal,x-.056,x+.056,d-.05,d+.05,4.89,8.77);
       if(i%4===0)box(trim,x-.075,x+.075,d-.065,d+.065,8.77,11.35);
     }
+    const hand=x===44 ? -1 : 1;
     for(const h of [4.88,8.57,11.32])box(trim,x-.09,x+.09,near,far,h,h+.14);
+    box(shade,x-.06,x+.06,near,far,8.22,8.57);
+    // Tapered end braces fasten the glazed span to the portal feet.
+    for(const d of [near,near+24,far])for(const sign of [-1,1]){
+      if(d+sign*4<near || d+sign*4>far)continue;
+      strut(steel,[x+hand*.10,d,4.94],[x+hand*.10,d+sign*2,8.65],.13);
+      strut(steel,[x,d,11.35],[x,d+sign*4,8.87],.13);
+    }
   }
   for(const d of [near,far]){
     box(bridge,44,48,d-.06,d+.06,4.94,8.64);
@@ -327,9 +354,28 @@ export function buildTerminalQuay(batch,frame,local,solid,materials){
       box(shade,x+.11,x+3.6,d+.63,d+7.37,h+1.34,h+1.42);
     }
   }
-  box(panels,19.68,38.4,184,197.06,apron,6.47);
+  // The two recessed shutters sit under an independent low roof.
+  // Recess and head heights estimated from the dockside view.
+  const rear=local(38.4,197.06,19.68,197.06);
+  box(cladding,19.68,38.4,184,196.32,apron,6.47);
+  rear.box(cladding,0,rear.length,4.93,6.47,-.74,0);
+  rear.box(shade,0,rear.length,6.19,6.34,-.06,.11);
+  const recess=.54,halfDoor=2.125;
+  function rearPier(left,right){
+    rear.box(cladding,left,right,.44,4.93,-.74,0);
+    rear.box(shade,left,right,apron,.44,-.74,-.07);
+  }
+  let previous=0;
+  for(const center of [4,13]){
+    const a=center-halfDoor,b=center+halfDoor;
+    rearPier(previous,a);
+    rear.box(dark,a,b,4.8,4.93,-.74,.08);
+    rear.panel(shutter,a,b,apron,4.8,-recess);
+    for(let i=1;i<10;i++)rear.panel(shade,a,b,i*.48,i*.48+.036,-recess+.01);
+    for(const u of [a,b])rear.box(metal,u-.065,u+.065,apron,4.93,-recess,.06);
+    previous=b;
+  }
+  rearPier(previous,rear.length);
   flatRoof(19.68,38.4,184,197.06,6.47);
-  const outboard=local(38.4,197.06,19.68,197.06);
-  for(const x of [4,13])loadingBay(outboard,x,4.25,4.8);
   box(concrete,19.68,38.4,end,184,.035,.051);
 }
