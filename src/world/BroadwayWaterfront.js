@@ -2,6 +2,7 @@
 // 43008440 (shore), 196831110 / 196831122 (crossings) and 659132373 (promenade).
 // Heights and trim follow Michael Rivera’s 2012 street photograph and the 2025
 // SF Legacy Business application, pp. 10–13. The restaurant closed in 2025.
+import {warningPanel} from './CurbWarnings.js';
 import * as THREE from 'three';
 import { pierCoordinates, pierPoint as xy, reflectionBox } from './PierOne.js';
 import { beam, parkBench, turned } from './WaterfrontFixtures.js';
@@ -362,7 +363,7 @@ function promenade(batch,ground,wall,solid,parent,concrete,instanceFixture){
 // Keep the mapped curb line. Cut the sidewalk itself at the two crossings
 // so the rendered slopes and the walker's height use the same triangles.
 // The 1.8 m run, side flares and gutter widths are estimates.
-function sidewalk(batch,ground,wall,solid,concrete,warning){
+function sidewalk(batch,ground,wall,solid,concrete){
   const lip=solid('#b7b3a9'),gutter=solid('#898880'),joint=solid('#514e49');
   function run(a,b,grade,cuts,back,level,sign){
     const point=(u,d=0)=>[u,grade(u)+sign*d];
@@ -415,7 +416,7 @@ function sidewalk(batch,ground,wall,solid,concrete,warning){
       };
       const band=(a,b)=>[point(l,a),point(r,a),point(r,b),point(l,b)].map(xy);
       ground.floor(concrete,band(0,1.8),slope);
-      batch.floor(warning,band(.14,.71),(x,z)=>slope(x,z)+.005);
+      warningPanel(batch,band(.14,.71),slope);
       for(const [edge,dir] of [[l,-1],[r,1]]){
         const wing=[point(edge),point(edge,1.8),point(edge+dir)].map(xy);
         ground.floor(lip,wing,(x,z)=>{
@@ -902,7 +903,7 @@ function crossing(batch,ground,wall,solid,concrete,roads){
         lane.point(lane.length,h+.012,.055),lane.point(0,y+.012,.055));
     }
   }
-  sidewalk(batch,ground,wall,solid,concrete,warning);
+  sidewalk(batch,ground,wall,solid,concrete);
   for(const path of [southCross,northCross]){
     const a=path[0],b=path.at(-1),w=wall(xy(a),xy(b));
     // Stop paint at each curb so no crosswalk floats over the sidewalk.

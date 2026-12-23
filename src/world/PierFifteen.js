@@ -2,6 +2,7 @@
 // 659132373 and 405280553. Heights and setbacks are fitted to the Port's June
 // 2024 street photograph (slide 18). NPS district nomination, section 7, p.133,
 // records two bays per wing, the gabled pavilion and the industrial sash.
+import {warningPanel} from './CurbWarnings.js';
 import { surveyedTracks } from './ChestnutStreetcar.js';
 import { corniceMoulding, vaultLining } from './PierBulkhead.js';
 import { addTerraceLampColliders, buildTerraceRail } from './Pier15Terrace.js';
@@ -791,6 +792,8 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
     return -.085+.14*(v-curb(u))/run;
   };
   ground.floor(concrete,[toe[0],...landing,toe[1]].map(xy),grade);
+  const pad=(i,d)=>[cut[i],curb(cut[i])+d];
+  warningPanel(batch,[pad(0,.12),pad(1,.12),pad(1,.72),pad(0,.72)].map(xy),grade);
   for(const i of [0,1]){
     const u=cut[i];
     const direction=i===0?1:-1;

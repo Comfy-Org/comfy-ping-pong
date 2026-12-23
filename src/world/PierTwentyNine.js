@@ -2,6 +2,7 @@
 // 610-foot bulkhead. OSM 91913149 fixes its footprint, 659132373 the walk.
 // The entry elevations are estimated from Zach Bruce's CAST photograph
 // and the December/August 2024 street panoramas of the two pavilions.
+import {warningPanel} from './CurbWarnings.js';
 import * as THREE from 'three';
 import {pierPoint as xy,pierCoordinates,archedBay,reflectionBox} from './PierOne.js';
 import {uprightReflection} from './WaterfrontReflections.js';
@@ -620,6 +621,9 @@ function chestnutRamp(ground, wall, batch, concrete, curbStone, reveal, apron, r
   for(const side of [-1,1]){
     const width=side*half, end=side*(half+flare);
     ground.floor(apron,[point(0),point(width),point(width,run),point(0,run)].map(xy),grade);
+    // Split at the bend in the Chestnut curb so both halves follow grade.
+    const endPad=width-side*.065;
+    warningPanel(batch,[point(0,.14),point(endPad,.14),point(endPad,.74),point(0,.74)].map(xy),grade);
     ground.floor(concrete,[point(width),point(end),point(width,run)].map(xy),grade);
   }
   // Roll the curb into the gutter and lower the cap across each flare.

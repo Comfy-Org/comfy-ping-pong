@@ -1,6 +1,7 @@
 // © OpenStreetMap contributors. Buildings 91913151/91913152, beer garden
 // 1262788320, Herb Caen Way 659132373 and the Greenwich Street platforms.
 // Elevations and furniture positions are estimates from the street photographs.
+import {warningPanel} from './CurbWarnings.js';
 import * as THREE from 'three';
 import {promenadePaving} from './PromenadePaving.js';
 import {pierPoint as xy, pierCoordinates, reflectionBox} from './PierOne.js';
@@ -627,6 +628,11 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
       return street+(top-street)*(v-curb(u))/run;
     };
     fill(finish.walk,[foot(a),foot(b),back(b),back(a)],slope);
+    // Only Greenwich is a pedestrian crossing. Leave the freight cuts clear.
+    if(a===cuts[0][0]){
+      const pad=quad(a+.08,b-.08,u=>curb(u)+.12,u=>curb(u)+.72);
+      warningPanel(batch,pad.map(xy),slope);
+    }
     for(const [u,sign] of [[a,-1],[b,1]]){
       // Close the exposed triangular curb face at each sloping return.
       const [x,z]=xy(foot(u+sign*flare)),[tx,tz]=xy(foot(u));

@@ -7,7 +7,7 @@ export const courtPlane=(x,kind)=>kind==='pollarded' && x>=-390 && x<=-331;
 
 // Estimated recess and cast-iron grate. Follow a quadrant of the square from
 // corner to corner with concentric arcs, leaving real gaps above the soil.
-export function treeWellCasting(round=false,court=false){
+export function treeWellCasting(round=false,court=false,segments=96){
   const vertices=[],colors=[];
   const point=(a,r,y)=>[r*Math.cos(a),y,r*Math.sin(a)];
   const square=(a,r,y)=>point(a,r/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a))),y);
@@ -21,8 +21,9 @@ export function treeWellCasting(round=false,court=false){
   };
   const iron='#514f48', edge='#7a776b', recess='#26231e';
   // Work outward from the root flare. Faces are wound upward.
-  for(let i=0;i<96;i++){
-    const a=i*Math.PI/48,b=(i+1)*Math.PI/48;
+  const quadrant=segments/4,step=Math.PI*2/segments;
+  for(let i=0;i<segments;i++){
+    const a=i*step,b=(i+1)*step;
     const band=(color,r,h,s,k,inner=point,outer=inner,start=a,end=b)=>{
       quad(color,inner(start,r,h),inner(end,r,h),outer(end,s,k),outer(start,s,k));
     };
@@ -58,8 +59,8 @@ export function treeWellCasting(round=false,court=false){
     }
     // The four quadrant plates meet on the diagonals. Recess the
     // joint and run a raised lip around the otherwise flat corner web.
-    const joint=(i+12)%24;
-    const lo=joint===0?a+.007:a,hi=joint===23?b-.007:b;
+    const joint=(i+quadrant/2)%quadrant;
+    const lo=joint===0?a+.007:a,hi=joint===quadrant-1?b-.007:b;
     if(round){
       band(iron,.623,.015,.637,.015,point,point,lo,hi);
       band(edge,.637,.015,.643,.019);
@@ -69,7 +70,7 @@ export function treeWellCasting(round=false,court=false){
       continue;
     }
     band(iron,.623,.015,.629,.015,point,square,lo,hi);
-    if(court && (joint===1 || joint===22)){
+    if(court && (joint===1 || joint===quadrant-2)){
       // Raised radial stiffeners die into the four triangular webs.
       const left=lo+.004,right=lo+.032;
       band(edge,.626,.015,.639,.020,point,point,left,right);
@@ -80,15 +81,26 @@ export function treeWellCasting(round=false,court=false){
       }
     }
     // The square bevels only need vertices at the four corners.
-    if(i%24!==0)continue;
+    if(i%quadrant!==0)continue;
     const frame=(...args)=>band(...args,square,square,a-Math.PI/4,a+Math.PI/4);
     frame(edge,.629,.015,.634,.019);
     frame(iron,.634,.019,.64,.019);
     frame(recess,.64,.019,.644,.015);
     frame(edge,.644,.015,.65,.009);
-    frame(recess,.65,.009,.661,.009);
-    frame('#868071',.661,.009,.674,.018);
-    frame('#aca391',.674,.018,.781,.018);
+    if(court){
+      frame(recess,.65,.009,.661,.009);
+      frame('#868071',.661,.009,.674,.018);
+      frame('#aca391',.674,.018,.781,.018);
+    }else{
+      // The 30 mm Steuart iron surround has a raised centre bead.
+      frame(iron,.65,.009,.655,.016);
+      frame(edge,.655,.016,.66,.019);
+      frame(edge,.66,.019,.67,.019);
+      frame(iron,.67,.019,.68,.016);
+      frame(recess,.68,.016,.684,.009);
+      frame('#868071',.684,.009,.697,.018);
+      frame('#aca391',.697,.018,.781,.018);
+    }
     frame('#817a6f',.781,.018,.8,.006);
     frame('#564f46',.8,.006,.8,-.025);
   }

@@ -35,7 +35,8 @@ import { pierZone, pierVisibility } from './Pier14.js';
 import { waterbarZone } from './Waterbar.js';
 import { addEntrancePlanters } from './EntrancePlanters.js';
 import { addSteuartStreetTree, griffonTrees, steuartStreetTrees } from './SteuartStreetTrees.js';
-import { courtPlane } from './CourtTreeWells.js';
+import { warningMaterial } from './CurbWarnings.js';
+import { courtPlane, treeWellCasting } from './CourtTreeWells.js';
 import { HowardPlanes } from './HowardPlanes.js';
 import { PollardedPlanes } from './PollardedPlanes.js';
 import { EntranceTrees } from './EntranceTree.js';
@@ -2900,7 +2901,7 @@ export class Lobby {
     // Ramps: a slope from the sidewalk down to the road, closed at the sides, a yellow tactile
     // pad at the bottom.
     const rampMat = new THREE.MeshStandardMaterial({ color: '#b9b6af', roughness: 0.9, side: THREE.DoubleSide });
-    const padMat = new THREE.MeshStandardMaterial({ map: domesTexture(), roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const padMat = warningMaterial();
     const P = (ax, u, y, v) => (ax === 'x' ? [u, y, v] : [v, y, u]);
     const pos = [];
     for (const {cx, cz, sx, sz} of RETURNS) {
@@ -2942,8 +2943,8 @@ export class Lobby {
       const py = ROAD_Y * (1 - 0.6 / RAMP_D);
       const lipY = ROAD_Y * (1 - 0.05 / RAMP_D) + 0.002;
       q(pad, [P(ax, a0 + 0.1, lipY, c + side * 0.05), P(ax, a1 - 0.1, lipY, c + side * 0.05), P(ax, a1 - 0.1, py + 0.002, pv), P(ax, a0 + 0.1, py + 0.002, pv)]);
-      const n = (a1 - a0 - 0.2) / 0.3;
-      [[0, 0], [n, 0], [n, 2], [0, 0], [n, 2], [0, 2]].forEach((t) => padUv.push(...t));
+      const n = Math.round((a1 - a0 - 0.2) / .6);
+      [[0, 0], [n, 0], [n, 1], [0, 0], [n, 1], [0, 1]].forEach((t) => padUv.push(...t));
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -3189,22 +3190,25 @@ export class Lobby {
     }
     // Along 201 Spear the tree wells are circular cast iron set flush into
     // the paving. Other frontages retain their square wells.
-    const grate = new THREE.MeshStandardMaterial({ alphaMap: grateTexture(), alphaTest: 0.5,
-      color: '#494946', roughness: 0.74, metalness: 0.18 });
-    const soil = new THREE.MeshStandardMaterial({ color: '#403b34', roughness: 1 });
-    const rim = new THREE.MeshStandardMaterial({ color: '#76746d', roughness: 0.88 });
+    const grate = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .78, side: THREE.DoubleSide });
     const entrance = list.filter(([, , kind]) => kind === 'entrancePlane');
     this.group.add(entranceTreeWells(entrance,this.reflections.environment('spear')));
     const otherTrees = list.filter(([x, , kind]) => kind !== 'entrancePlane' && kind !== 'howardPlane' && !courtPlane(x,kind));
     for (const round of [true, false]) {
       const wells = otherTrees.filter(([x, z]) => (x > HOWARD.near && x <= EAST_X && z < SPEAR.near && z >= BACK_Z) === round);
-      const face = round ? new THREE.CircleGeometry(0.5, 40) : new THREE.PlaneGeometry(1, 1);
-      face.rotateX(-Math.PI / 2);
-      for (const [material, y, size] of [[rim, 0.004, round ? 1.36 : 1.6], [soil, 0.006, 1.3], [grate, 0.009, 1.3]]) {
-        const mesh = new THREE.InstancedMesh(face, material, wells.length);
-        wells.forEach(([x,z], i) => mesh.setMatrixAt(i, new THREE.Matrix4().makeScale(size, 1, size).setPosition(x, y, z)));
-        mesh.receiveShadow = true; this.group.add(mesh);
-      }
+      if (!wells.length) continue;
+      // Share the open casting across each row. Keep the existing footprints
+      // and use fewer radial divisions on the long runs of street trees.
+      const mesh = new THREE.InstancedMesh(treeWellCasting(round, false, 48), grate, wells.length);
+      mesh.name = round ? 'Round street grates' : 'Square street grates';
+      wells.forEach(([x,z], i) => {
+        // Raised corner slabs can otherwise bury the recessed ironwork.
+        // Beyond the mapped walking surfaces the tree beds sit at datum.
+        const y = this.groundAt(x,z);
+        mesh.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, y === -.17 ? 0 : y, z));
+      });
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
     }
   }
 
@@ -5350,36 +5354,6 @@ function asphaltTexture() {
   return tex(c);
 }
 
-/** A cast-iron tree grate: a square frame, concentric rings of radial slots, the trunk hole (alpha). */
-function grateTexture() {
-  const [c, x] = canvas(256);
-  x.fillStyle = '#000';
-  x.fillRect(0, 0, 256, 256);
-  x.fillStyle = '#fff'; // iron (the alpha map: slots and the trunk hole are black)
-  x.fillRect(0, 0, 256, 256);
-  x.fillStyle = '#000';
-  for (let r = 40; r < 120; r += 16) {
-    const n = Math.round((r * 2 * Math.PI) / 14);
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2;
-      x.save();
-      x.translate(128 + Math.cos(a) * (r + 6), 128 + Math.sin(a) * (r + 6));
-      x.rotate(a);
-      x.fillRect(-5, -2, 10, 4);
-      x.restore();
-    }
-  }
-  x.beginPath();
-  x.arc(128, 128, 30, 0, Math.PI * 2);
-  x.fill();
-  // Seams between the halves.
-  x.fillRect(126, 0, 4, 98);
-  x.fillRect(126, 158, 4, 98);
-  const t = tex(c, false);
-  t.colorSpace = THREE.NoColorSpace;
-  return t;
-}
-
 // IMG_0208: flamed, speckled granite with a recessed sand joint. The
 // estimated 13 × 10 cm Spear setts turn end-on at the straight entrance drain.
 function frontageGranite(header = false) {
@@ -5498,24 +5472,6 @@ function spearWindowRelief(){
     layer.position.z=offset;layer.castShadow=layer.receiveShadow=true;group.add(layer);
   }
   return group;
-}
-
-/** Truncated domes on a yellow tactile pad (one tile = 0.3 m square, 6 × 6 domes). */
-function domesTexture() {
-  const [c, x] = canvas(128);
-  x.fillStyle = '#d9a92a';
-  x.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 6; i++)
-    for (let j = 0; j < 6; j++) {
-      const g = x.createRadialGradient(11 + i * 21 - 2, 11 + j * 21 - 2, 1, 11 + i * 21, 11 + j * 21, 7);
-      g.addColorStop(0, '#f6d264');
-      g.addColorStop(1, '#a87d14');
-      x.fillStyle = g;
-      x.beginPath();
-      x.arc(11 + i * 21, 11 + j * 21, 6.5, 0, Math.PI * 2);
-      x.fill();
-    }
-  return tex(c);
 }
 
 function stripeTexture() {

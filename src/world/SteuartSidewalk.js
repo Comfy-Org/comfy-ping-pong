@@ -58,7 +58,7 @@ function hotelApron(batch, w, solid, harbor, parent, shade) {
   }
 }
 
-function treeWells(wall, solid, shade, parent) {
+function treeWells(shade, parent) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 64;
   const ctx = canvas.getContext('2d');
@@ -68,20 +68,11 @@ function treeWells(wall, solid, shade, parent) {
   const patchGeometry = new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
   const contact = new THREE.MeshBasicMaterial({color: '#171513', transparent: true, opacity: .77,
       depthWrite: false, alphaMap: new THREE.CanvasTexture(canvas)});
-  const iron = solid('#484944', .64), edge = solid('#807f75', .62);
   for (const [x,z] of griffonTrees) {
-    const frame = wall([x,z], [x+1,z]);
-    // Fit the existing 1.3 m grate inside a narrow raised metal surround.
-    for (const side of [-1,1]) {
-      const center = side*.665;
-      frame.box(iron, -.68,.68, .005,.016, center-.015,center+.015);
-      frame.box(iron, center-.015,center+.015, .005,.016, -.65,.65);
-      frame.box(edge, -.68,.68, .016,.019, center-.005,center+.005);
-      frame.box(edge, center-.005,center+.005, .016,.019, -.65,.65);
-    }
+    // The street casting includes its own bevel and concrete surround.
     // A single shared soft contact patch sits above the slotted grate.
     const patch = new THREE.Mesh(patchGeometry, contact);
-    patch.position.set(x,.012,z);
+    patch.position.set(x,.021,z);
     parent.add(patch);
     shade([x,0,z], 2.16, 1.98, .29);
     shade([x,0,z], 1.26, 1.26, .65);
@@ -223,7 +214,7 @@ export function buildSteuartSidewalk(batch, ground, wall, solid, concrete, site)
       shade(footCenter,.36,.35,.82);
     }
   }
-  treeWells(wall,solid,shade,parent);
+  treeWells(shade,parent);
   const ao = new THREE.CanvasTexture(canvas);
   ao.matrixAutoUpdate = false;
   ao.matrix.set(1/length,0,-west/length, slope/10,.1,curbZ(0)/10, 0,0,1);

@@ -1,3 +1,4 @@
+import { missionCut, missionLandingY } from './MissionCrossing.js';
 import { southApronEdge } from './EmbarcaderoApproach.js';
 import { facadeLettering } from './FacadeLettering.js';
 import { turned, beam } from './WaterfrontFixtures.js';
@@ -21,7 +22,7 @@ export const apronEdge = [[-310,-219.5],[-251.3,-217.7],[-191.5,-214.8],[-181.7,
   [-179.8,-214.2],[-177.6,-213.8],deck[1]];
 // End the plaza at the promenade rather than covering the carriageway.
 const plaza = [...apronEdge,deck[0],[-138.3,-196.2],[-138.5,-188],
-  [-202,-188],[-208,-191.1],...southApronEdge];
+  [-185.8,-189.1],...missionCut,[-208.4,-190.7],...southApronEdge];
 const seats = [
   // Use the mapped stations along the deck, set back from the rail as in the photos.
   ...[[-335.3,-1.7],[-348,-1.2],[-359.4,-1.68],[-370,-1.1]].map(([z,angle]) =>
@@ -349,7 +350,7 @@ export function buildPier14(batch,ground,wall,{concrete,dark,paving,parent}) {
     `);
   };
   const {landing,span}=concreteDeck();
-  ground.floor(paving,plaza,.043);
+  ground.floor(paving,plaza,missionLandingY);
   ground.floor(landing,[deck[0],deck[1],deck[2],xy(gate,0),xy(gate,width(gate)),start],apronY);
   ground.floor(landing,[xy(gate,0),xy(level,0),xy(level,width(level)),xy(gate,width(gate))],
     (x,z)=>grade(station([x,z])));

@@ -1,3 +1,4 @@
+import {warningPanel} from './CurbWarnings.js';
 import { rinconPodium } from './RinconPodium.js';
 import { buildPierSkyline } from './Pier14Skyline.js';
 import { buildSpearSkyline } from './SpearSkyline.js';
@@ -611,7 +612,7 @@ export class HowardFrontage {
 
   // Complete the missing corner between the straight Howard curb and the
   // mapped Steuart Lane roadbed. The return radius and ramp run are estimates.
-  howardLanding(batch, roads, paving, curb, warning) {
+  howardLanding(batch, roads, paving, curb) {
     const west = -17.1, east = -13.4, lane = -82;
     const lip = -80.5, radius = 1.5;
     const slope = (x,z) => -.075 * (HOWARD_JOIN - z) / (HOWARD_JOIN - lip);
@@ -662,8 +663,8 @@ export class HowardFrontage {
     this.ground.floor(roads,[[start,lip],[start,lane],[turn,lane]],
       x => -.075-.025*(x-start)/(turn-start));
     this.ground.floor(roads,patch(start,east+1.35,lane,lane-.35),-.103);
-    batch.floor(warning, patch(-16.21,-13.67,-81.15,-81.65), (x,z) => toe(x,z)+.004);
-    batch.floor(warning, patch(-16.91,-16.33,-79.23,lip), (x,z) => slope(x,z)+.004);
+    warningPanel(batch,patch(-16.21,-13.67,-81.15,-81.65),toe);
+    warningPanel(batch,[[-16.91,-79.23],[-16.91,lip],[-16.33,lip],[-16.33,-79.23]],slope);
 
     // Flare back to the level pavement along the residential frontage.
     const flat = east + 1.35;
@@ -690,7 +691,7 @@ export class HowardFrontage {
     const embarcadero = x => -130.7 + (x - west) * 0.55;
     const patch = (x0, x1, near, far) =>
       [[x0, near(x0)], [x1, near(x1)], [x1, far(x1)], [x0, far(x0)]];
-    const curb = solid('#afa99e'), scoring = solid('#928e83'), warning = solid('#dcc065');
+    const curb = solid('#afa99e'), scoring = solid('#928e83');
     const edge = (a, b, height) => batch.quad(curb, [a[0], -0.17, a[1]], [b[0], -0.17, b[1]],
       [b[0], height(...b), b[1]], [a[0], height(...a), a[1]]);
     const flat = () => 0;
@@ -706,13 +707,17 @@ export class HowardFrontage {
       edge([rampEnd, lip(rampEnd)], [east, lip(east)], flat);
       // Detectable warning panels follow the actual ramp slope.
       const pad = patch(west + 0.22, rampEnd - 0.22, x => lip(x) + dir * 0.22, x => lip(x) + dir * 0.81);
-      batch.floor(warning, pad, (x, z) => height(x, z) + 0.005);
-      for (let x = west + 0.30; x < rampEnd - 0.24; x += 0.09) {
-        for (let d = 0.28; d < 0.8; d += 0.09) {
-          const z = lip(x) + dir * d, y = height(x, z) + 0.012;
-          batch.quad(curb, [x-0.014,y,z], [x,y,z+0.014], [x+0.014,y,z], [x,y,z-0.014]);
-        }
+      warningPanel(batch,pad,height);
+      // Butt each curb block against the flat landing. Stop at the
+      // return so no raised granite extends across either ramp.
+      const blocks = Math.round((east-rampEnd)/1.8);
+      for(let i=0;i<blocks;i++){
+        const at=t=>rampEnd+(east-rampEnd)*t/blocks;
+        const a=at(i)+.006,b=at(i+1)-.006;
+        batch.floor(curb,patch(a,b,lip,x=>lip(x)+dir*.18),.004);
+        batch.strip(scoring,[[a,lip(a)+dir*.18],[b,lip(b)+dir*.18]],.014,.005);
       }
+      batch.strip(scoring,[[west,top(west)],[rampEnd,top(rampEnd)]],.014,.003);
     }
     edge([west, steuart(west)-1.5], [west, embarcadero(west)+1.5], flat);
     edge([east, embarcadero(east)], [east, steuart(east)], flat);
@@ -859,7 +864,7 @@ export class HowardFrontage {
     }
     // Match the full-width foreground street at the join and taper slightly
     // toward the centreline mapped through the Embarcadero intersection.
-    const landingEdge = this.howardLanding(batch, roads, concrete, curb, solid('#dcc065'));
+    const landingEdge = this.howardLanding(batch, roads, concrete, curb);
     const end = -172.0;
     const blend = HOWARD_JOIN - 1.25;
     const grade = (x,z) => -.15 + .075 * (HOWARD_JOIN-z) / (HOWARD_JOIN-blend);

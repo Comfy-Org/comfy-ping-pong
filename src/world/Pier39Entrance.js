@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {buildWestEntrance,buildStairFront} from './Pier39WestEntrance.js';
 import {buildPlazaCorner} from './Pier39PlazaCorner.js';
 import plan from './Pier39EntrancePlan.json';
+import {promenadePaving} from './PromenadePaving.js';
 import {offsetPath} from './MissionCrossing.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {StreetReflections} from './StreetReflections.js';
@@ -84,19 +85,22 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   // the walk polygon or the track bed farther out in the road.
   const curb=[[-33,4.72],[5.92,7.05],[48.67,9.79]];
   slab([...curb,[50.2,48.4],[-34,43.0]],-.102,roads);
-  slab([[-33.0,-3.2],[49,2.4],...curb.toReversed()],.045,pave);
+  // Scored concrete meets the plaza setts along the existing sidewalk.
+  // Align the joints with the long tangent through the plaza entrance.
+  const finish=promenadePaving(pave,wall(xy(curb[1]),xy(curb[2])));
+  ground.floor(finish.walk,[[-33.0,-3.2],[49,2.4],...curb.toReversed()].map(xy),.055);
   // A single section through the mapped bend keeps the gutter, curb
   // nose and lane stripe aligned. Depths and paint intervals are estimates.
-  const granite=solid('#b6aa98'),gutter=solid('#847d75'),joint=solid('#605b55');
-  const section=[[-.29,.046],[-.27,.058,granite],[-.026,.058,granite],
-    [.01,.027,cream],[.026,-.056,granite],[.062,-.077,joint],[.46,-.085,gutter],[.48,-.097,joint]];
+  const gutter=solid('#847d75'),joint=solid('#605b55');
+  const section=[[-.29,.055],[-.27,.058,finish.cap],[-.026,.058,finish.cap],
+    [.01,.027,finish.cap],[.026,-.056,finish.face],[.062,-.077,joint],[.46,-.085,gutter],[.48,-.097,joint]];
   const courses=section.map(([offset,y])=>offsetPath(curb,offset).map(q=>{
     const [x,z]=xy(q);
     return [x,y,z];
   }));
   for(let i=1;i<courses.length;i++){
     const a=courses[i-1],b=courses[i];
-    for(let j=1;j<curb.length;j++)batch.quad(section[i][2],a[j-1],b[j-1],b[j],a[j]);
+    for(let j=1;j<curb.length;j++)(i<=3?ground:batch).quad(section[i][2],a[j-1],b[j-1],b[j],a[j]);
   }
   const lane=offsetPath(curb,5.9).map(xy);
   let next=1;

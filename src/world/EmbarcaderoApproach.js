@@ -1,6 +1,8 @@
 // Ferry Building approach. Local metres from OpenStreetMap contributors
 // (ODbL), cycle track 1435896595 / 913953321 and roadways 850162146–148.
 // Widths, curb heights and paint are estimates from the plaza aerials.
+import {warningPanel} from './CurbWarnings.js';
+
 const cycle=[
   [-228,-191.3],[-233.9,-192.1],[-246.3,-196.7],[-259.9,-197.9],
   [-293.7,-201],[-301.2,-199.8],[-307.1,-198.9],[-311.6,-199.4],
@@ -151,6 +153,17 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   ground.floor(paving,[[-314,-158.4],[-309.4,-158.4],[-308.8,-156.5],[-313.4,-156.5]],
     (x,z)=>.012+.074*(z+156.5)/1.9);
 
+  // Carry the warning strip around changes in the surveyed curb bearing.
+  // Panel depths and side margins are visual estimates.
+  for(const [c,w] of crossings){
+    const ends=[c+w-.12,...cycle.map(([x])=>x).filter(x=>Math.abs(x-c)<w-.12),c-w+.12];
+    const at=(x,d)=>[x,edge(x)-d];
+    for(let i=1;i<ends.length;i++){
+      const a=ends[i-1],b=ends[i];
+      warningPanel(batch,[at(a,.12),at(b,.12),at(b,.72),at(a,.72)],
+        (x,z)=>roadY+(walkY-roadY)*(edge(x)-z)/run);
+    }
+  }
   // Keep stripe ends on the tapered road and stop the bars before the rails.
   for(const [c,w] of crossings){
     const left=c+w,right=c-w;

@@ -1,6 +1,8 @@
 // Mission at the Embarcadero, in the same local metre grid as the adjoining streets.
 // © OpenStreetMap contributors, ODbL. Footways 680460547, 740435243 and 162324916,
 // cycleway 1435896595, surface tram ways 30831796, 622297791 and 142961058.
+import {warningPanel} from './CurbWarnings.js';
+
 const CROSSING = [[-203.7,-152.8],[-203.5,-164.6],[-203.4,-171.8],[-203.3,-175.6],
   [-203.2,-183.8],[-203.1,-188.5],[-203,-194.8]];
 const PROMENADE = [[-209,-195.6],[-203,-194.8],[-195.5,-193.9],[-156.1,-189.9],[-34.8,-184.1],[-22.8,-183.4]];
@@ -51,7 +53,15 @@ export function promenadeZ(x) {
 }
 
 const crossingX = z => -203.7 + (-152.8-z)*.7/42;
-const rampHeight = (x,z) => -.085*Math.max(0,Math.min(1,(-156-z)/1.65,(z+192.2)/1.65));
+// Cut the same opening in the raised Pier 14 apron that the ramp fills.
+// The flares meet the cycle lane edge on either side of the crossing.
+export const missionLandingY=.043;
+const toe=-190.55, back=-192.2;
+const rampEdge=(z,side)=>[crossingX(z)+side*1.87,z];
+export const missionCut=[[-199.2,-189.9],rampEdge(back,1),rampEdge(back,-1),[-206.5,-190.48]];
+const rampHeight = (x,z) => z< -180
+  ? -.071+(missionLandingY+.071)*(z-toe)/(back-toe)
+  : -.078*(-156-z)/1.65;
 
 export function allowMissionCrossing(extend) {
   // Keep the approach inside the sidewalk along the Audiffred's end wall.
@@ -118,7 +128,7 @@ function pierShopfronts(batch,ground,{roads,concrete,white,joint}){
 }
 
 export function buildMissionCrossing(batch, ground, shore, mats) {
-  const {roads, concrete, walk, white, yellow, green, dark, frame, joint} = mats;
+  const {roads, concrete, walk, white, green, dark, frame, joint} = mats;
   // Join the carriageways exactly where the smaller street map stops.
   const lanes = [
     [[-168.6,-161.5],[-174.1,-161.8],[-203.5,-164.6],[-216.6,-165.7],[-236,-168.0]],
@@ -153,22 +163,28 @@ export function buildMissionCrossing(batch, ground, shore, mats) {
   endPatch(-156,-157.65,concrete,rampHeight);
   // Flush crossing through the surface tracks, with the rail grooves above the paint.
   endPatch(-157.65,-190.55,roads,-.078);
-  endPatch(-190.55,-192.2,concrete,rampHeight);
-  endPatch(-192.2,-194.8,walk,.02);
-  for(const [start,end] of [[-157.3,-169.6],[-177.7,-187.0],[-187.1,-190.4]]) {
+  endPatch(toe,back,concrete,rampHeight);
+  for(const side of [-1,1]){
+    const [x,z]=rampEdge(toe,side), [u,v]=rampEdge(back,side);
+    const [a,b]=missionCut[side>0?0:3];
+    const t=(px,pz)=>((px-u)*(b-v)-(pz-v)*(a-u))/((x-u)*(b-v)-(z-v)*(a-u));
+    ground.floor(concrete,[[u,v],[x,z],[a,b]],(px,pz)=>missionLandingY-(missionLandingY+.071)*t(px,pz));
+    batch.quad(joint,[x,-.071,z],[a,-.071,b],[a,missionLandingY,b],[x,-.071,z]);
+  }
+  for(const [start,end] of [[-158.12,-169.6],[-177.7,-187.0],[-187.1,-190.4]]) {
     for(let z=start;z>end;z-=1.28){
       const x=crossingX(z);
       batch.strip(white,[[x-1.62,z],[x+1.62,z]],.43,-.056);
     }
     for(const d of [-1.71,1.71])batch.strip(white,[[crossingX(start)+d,start],[crossingX(end)+d,end]],.085,-.056);
   }
-  for(const z of [-157.45,-190.75]){
-    const x=crossingX(z);
-    batch.floor(yellow,[[x-1.58,z-.22],[x+1.58,z-.22],[x+1.58,z+.22],[x-1.58,z+.22]],(u,v)=>rampHeight(u,v)+.014);
-    for(let u=x-1.51;u<x+1.53;u+=.071) for(let v=z-.16;v<=z+.16;v+=.071) {
-      const y=rampHeight(u,v)+.022;
-      batch.quad(joint,[u-.012,y,v],[u,y,v+.012],[u+.012,y,v],[u,y,v-.012]);
-    }
+  // Keep the paint off the tiles and the full plate on the ramp.
+  for(const [lip,dir] of [[-157.65,1],[toe,-1]]){
+    const edge=(d,side)=>{
+      const z=lip+dir*d;
+      return [crossingX(z)+side*1.58,z];
+    };
+    warningPanel(batch,[edge(.10,-1),edge(.10,1),edge(.70,1),edge(.70,-1)],rampHeight);
   }
   for(const x of [-212,-195]) {
     const z=x< -203?-189.5:-188;
