@@ -8,8 +8,8 @@ import { around, windowBay, storefront, balcony } from './StreetFront.js';
 
 const { lintel, cornice, precast, slate } = FRONTAGE;
 
-function station(mass, bricks, { ring }, glass) {
-  stationBase(mass, bricks, ring);
+function station(mass, bricks, { ring }, glass, decks) {
+  stationBase(mass, bricks, ring, decks);
   around(mass, ring, (f, i) => {
     const { length: w, band } = f;
     const street = i >= 12;
@@ -55,7 +55,7 @@ export function addMonticello(mass, building, bricks, glass, washed, decks) {
   switch (building.id) {
     case 407402277: courthouse(mass, bricks, glass, building); break;
     case 6108879:
-      if (building.box.minX < 0) station(mass, bricks, building, glass);
+      if (building.box.minX < 0) station(mass, bricks, building, glass, decks);
       else bankWing(mass, bricks, building, glass, decks);
       break;
     case 408721998: norva(mass, bricks, building, glass); break;

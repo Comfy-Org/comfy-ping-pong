@@ -1,3 +1,4 @@
+import { edgeFrame } from './Frontage.js';
 import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face } from './StreetFront.js';
@@ -18,31 +19,48 @@ function panes(glass, f, l, r, sill, head, cols, seed) {
   f.panel(l, r, head - 0.78, head - 0.69, slate, 0.144);
 }
 
+// The two strips of glazing face Monticello and Freemason. Wrap
+// the narrow corner pier with fins and carry the dark spandrels
+// uninterrupted to the smaller glazed box under the flying roof.
 function lantern(mass, glass, f) {
   const footprint = d => f.rect(-d, corner + d, d, -corner - d);
-  const tower = footprint(0.66);
-  mass.block(tower, { base: base - 0.58, top: 24.19, tone: precast, soffit: true });
+  const tower = footprint(0.47);
+  const neck = 23.64;
+  mass.block(tower, { base: base - 0.58, top: neck, tone: precast, soffit: true });
   around(mass, tower, (wall, i) => {
-    const { band, panel, length: w } = wall;
-    const first = i === 0 || i === 3 ? 0 : 4;
-    for (let k = first; k < 5; k++) {
-      const y = base + k * 3.6;
-      const end = y + 3.6;
-      panes(glass, wall, 1.26, w - 1.26, y, end - 0.4, 3, k);
-      if (k !== 4) panel(1.26, w - 1.26, end - 0.4, end, silver, 0.095);
-      for (const x of [0, w - 1.25]) {
-        for (const h of [y, y + 1.8]) panel(x, x + 1.25, h, h + 0.038, cornice, 0.048);
+    const { band, panel, point, length: w } = wall;
+    if (i === 0 || i === 3) {
+      const a = i === 0 ? 0.74 : 1.02, b = w - (i === 0 ? 1.02 : 0.74);
+      band(a, b, base - 0.56, neck, 0.17, slate);
+      for (let k = 0; k < 5; k++) {
+        const y = base - 0.42 + k * 3.6;
+        for (const [low, high] of [[0, 2.13], [2.22, 2.84]]) {
+          glass.panel(point(a), point(b), y + low, y + high, windows[2], 0.21, sky);
+        }
+        panel(a, b, y + 2.87, y + 3.56, windows[3], 0.22, silver);
+        band(a, b, y + 2.81, y + 2.89, 0.31, slate, 0.14);
       }
+      for (let j = 0; j <= 3; j++) {
+        const x = a + (b - a) * j / 3;
+        band(x - 0.054, x + 0.054, base - 0.58, neck, 0.37, slate, 0.16);
+      }
+      for (const x of [a - 0.23, b + 0.09]) band(x, x + 0.14, base - 0.58, neck, 0.29, lintel);
+    } else {
+      panes(glass, wall, 0.67, w - 0.67, eaves + 0.12, neck - 0.13, 4, i);
     }
-    band(-0.07, w + 0.07, 24.03, 24.25, 0.11, cornice, -0.29);
+    band(-0.15, w + 0.15, neck - 0.16, neck + 0.09, 0.43, lintel, -0.31);
   });
-  const crown = footprint(0.27);
-  mass.block(crown, { base: 24.19, top: 26.87, tone: lintel });
-  around(mass, crown, wall => panes(glass, wall, 0.22, wall.length - 0.22, 24.34, 26.81, 4, 2));
-  for (const [d, y, h, tone] of [[0.46, 26.87, 27.05, cornice], [0.96, 27.05, 27.29, precast],
-    [1.31, 27.29, 27.44, lintel]]) {
-    mass.block(footprint(d), { base: y, top: h, tone, soffit: true, edges: false });
-  }
+  const crown = footprint(0.11);
+  mass.block(crown, { base: neck, top: 26.59, tone: slate });
+  around(mass, crown, wall => {
+    const w = wall.length;
+    panes(glass, wall, 0, w, neck + 0.13, 26.55, 4, 2);
+    for (let i = 0; i <= 4; i++) wall.band(i * w / 4 - 0.04, i * w / 4 + 0.04,
+      neck + 0.09, 26.59, 0.23, bronze);
+  });
+  mass.loft(footprint(0.32), footprint(1.44), 26.59, 26.98, cornice, { soffit: true });
+  mass.block(footprint(1.44), { base: 26.98, top: 27.24, tone: precast, roof: roofs[1] });
+  mass.block(footprint(1.56), { base: 27.24, top: 27.39, tone: lintel, roof: roofs[1], soffit: true });
 }
 
 // Low parapet, deep lintels and four tiers of open galleries. Paired
@@ -77,9 +95,105 @@ function gallery(f, glass, x, width, count, attic = f) {
   for (const t of [l, r]) band(t - 0.045, t + 0.045, shoulder + 1.29, shoulder + 1.36, 2.02, lintel);
 }
 
-// Display windows sit behind the pier line. On the avenue the last
-// part of each shop returns into the door recess, below the transom.
-function shops(mass, glass, f, n, avenue = false) {
+const reveal = 1.58, lobbyBay = 9, stores = 15;
+// First and last grid lines, entrance bay, frame and window head.
+const shopGroups = [
+  [0, 3, 1, bronze, 3.86], [3, 7, 5, slate, 3.28], [7, 9, 8, bronze, 3.82],
+  [9, 10, lobbyBay, FRONTAGE.tires, 4.22], [10, 13, 11, slate, 3.58], [13, stores, 14, bronze, 3.94],
+];
+
+// The apron centres follow the shop grid even on the skewed lot.
+export function stationEntries(ring) {
+  const { point, length } = edgeFrame(ring[15], ring[16]);
+  const pitch = (length - corner) / stores;
+  return shopGroups.map(([, , door]) => ({
+    at: point(corner + (door + 0.5) * pitch, -reveal), width: door === lobbyBay ? 3.62 : 2.44,
+  }));
+}
+
+// The station shops face the platform in groups of unequal width.
+// Group the headers above the doors, leaving a full-height stone
+// pier between tenancies. Each shop stays inside the column line.
+function avenueShops(mass, glass, f) {
+  const { band, point, length: w } = f;
+  const pitch = w / stores;
+  const dark = FRONTAGE.tires;
+  band(0, w, base - 0.34, base - 0.1, 0.62, cornice);
+  band(0, w, base - 0.1, base, 0.76, lintel);
+  for (const [first, end, door, trim, head] of shopGroups) {
+    const a = first * pitch, b = end * pitch;
+    const entry = door === lobbyBay, screen = first === 3;
+    const jamb = screen ? 0.69 : 0.46;
+    for (const t of [a, b - jamb]) {
+      band(t, t + jamb, 0, soffit, 0.02, precast, -reveal);
+      for (const y of [0.52, 1.66, 2.8, 3.94]) f.panel(t, t + jamb, y, y + 0.027, cornice, 0.042);
+    }
+    // Recess the continuous window wall. Fold the sidelights back
+    // to a pair of narrower doors under a separate deep canopy.
+    const inset = screen ? -0.77 : -0.36;
+    const mid = (door + 0.5) * pitch;
+    const half = entry ? 1.67 : 1.13;
+    const left = mid - half, right = mid + half;
+    const depth = entry ? -reveal : inset - 0.72;
+    const frame = (l, r, front) => {
+      band(l, r, 0, head, front, dark, -reveal - 0.045);
+      band(l, r, head, soffit, 0.03, precast, front);
+    };
+    for (const [l, r] of [[a + jamb, left], [right, b - jamb]]) {
+      const sill = entry ? 0.18 : screen ? 0.85 : 0.49;
+      frame(l, r, inset);
+      const columns = Math.max(1, Math.round((r - l) / (screen ? 1.71 : 1.32)));
+      const window = face(mass, point(l, inset), point(r, inset));
+      panes(glass, window, 0, r - l, sill, head, columns, first);
+      window.band(0, r - l, 0, sill, 0.16, screen ? slate : cornice);
+      window.band(0, r - l, sill - 0.09, sill + 0.02, 0.24, trim);
+      for (let i = 0; i <= columns; i++) {
+        const t = (r - l) * i / columns;
+        window.band(t - 0.042, t + 0.042, sill, head, 0.19, trim);
+      }
+    }
+    frame(left, right, depth);
+    for (const [p, q] of [[point(left, inset), point(left, depth)], [point(right, depth), point(right, inset)]]) {
+      const side = face(mass, p, q);
+      panes(glass, side, 0, side.length, 0.16, head, 1, door);
+    }
+    const doors = face(mass, point(left, depth), point(right, depth));
+    panes(glass, doors, 0, half * 2, 0.045, head, entry ? 4 : 2, end);
+    doors.band(0, half * 2, 2.44, 2.55, 0.16, trim);
+    for (const t of [half - 0.14, half + 0.14]) doors.band(t - 0.028, t + 0.028, 0.86, 1.61, 0.23, silver, 0.09);
+
+    // The recessed shop opposite the platform has fluted returns
+    // and a folded metal screen. Keep the fascia clear of lettering.
+    if (screen || entry) {
+      for (const t of [left - 0.66, right]) {
+        band(t, t + 0.66, 0, head, 0.054, dark, inset);
+        for (let i = 0; i < 9; i++) {
+          const x = t + i * 0.073;
+          band(x, x + 0.056, 0.16, head, 0.115, FRONTAGE.masonry[1], 0.05);
+        }
+      }
+    }
+    if (screen) {
+      band(a, b, head, 4.85, 0.39, windows[2], -0.24);
+      for (let y = head; y < 4.85; y += 0.145) band(a, b, y, y + 0.063, 0.51, dark, 0.36);
+      for (let j = first; j <= end; j++) band(j * pitch - 0.055, j * pitch + 0.055, head, 4.87, 0.54, dark);
+    }
+    const width = entry ? 3.21 : screen ? 1.96 : 2.35;
+    const height = entry ? 3.69 : 2.95, reach = entry ? 2.63 : 1.72;
+    band(mid - width, mid + width, height, height + 0.31, reach, trim, depth);
+    band(mid - width + 0.12, mid + width - 0.12, height - 0.046, height, reach - 0.14, cornice, 0.14);
+    band(mid - width - 0.07, mid + width + 0.07, height + 0.31, height + 0.4, reach + 0.08, dark, depth);
+    if (entry) {
+      band(a, b, head, 5.6, 0.29, slate);
+      for (let i = 0; i <= 18; i++) {
+        const t = a + pitch * i / 18;
+        band(t, t + 0.09, head, 5.6, 0.54, bronze);
+      }
+    }
+  }
+}
+
+function shops(mass, glass, f, n) {
   const { length: w, band, point } = f;
   const pitch = w / n;
   band(0, w, soffit, base, 0.043, precast);
@@ -87,63 +201,42 @@ function shops(mass, glass, f, n, avenue = false) {
   band(0, w, base - 0.1, base, 0.76, lintel);
   for (let j = 0; j < n; j++) {
     const x = pitch * (j + 0.5), l = x - pitch / 2 + 0.48, r = x + pitch / 2 - 0.48;
-    const entry = avenue && j === lobbyBay;
-    const door = entry || (avenue ? j % 4 === 1 : j % 4 === 0) || j === n - 1;
-    const back = avenue ? (entry ? -reveal : door ? -0.86 : -0.32) : 0;
-    const bay = face(mass, point(l, back), point(r, back));
-    const span = r - l;
-    if (avenue) {
-      for (const t of [l - 0.48, r]) band(t, t + 0.48, 0, soffit, 0, precast, -reveal);
-      band(l, r, 0, soffit, back, slate, -reveal - 0.04);
-      band(l, r, 4.11, soffit, 0, precast, back);
-      for (const y of [0.52, 2.73, 4.1]) {
-        for (const t of [l - 0.48, r]) f.panel(t, t + 0.48, y, y + 0.033, cornice, 0.016);
-      }
-    } else band(l - 0.48, r + 0.48, 0, soffit, 0.043, precast);
+    const door = j % 4 === 0 || j === n - 1;
+    const bay = face(mass, point(l), point(r));
+    band(l - 0.48, r + 0.48, 0, soffit, 0.043, precast);
     f.panel(j * pitch, j * pitch + 0.042, 0, base - 0.34, cornice, 0.065);
-    if (entry) {
-      // The arch springs from both stone jambs above the entrance.
-      const half = span / 2;
-      for (let i = 0; i < 16; i++) {
-        const section = (a, d) => {
-          const dx = Math.max(0.01, (half + d) * Math.cos(a));
-          return f.rect(x - dx, x + dx, d ? 0.14 : 0.19, 0);
-        };
-        const a = i * Math.PI / 32, b = (i + 1) * Math.PI / 32;
-        for (const d of [0.18, 0]) {
-          const rise = t => 4.1 + (1.15 + d) * Math.sin(t);
-          mass.loft(section(a, d), section(b, d), rise(a), rise(b), d ? lintel : slate, { cap: i === 15 });
-        }
-      }
-      for (const t of [l, r]) band(t - 0.14, t + 0.14, 0, 4.19, 0.21, lintel);
-    } else if (door || (avenue && (j === 0 || j === 6))) {
-      band(l - 0.24, r + 0.24, 3.04, 3.28, 1.82, slate, back);
-      band(l - 0.29, r + 0.29, 3.28, 3.35, 1.9, bronze, back);
+    if (door) {
+      band(l - 0.24, r + 0.24, 3.04, 3.28, 1.82, slate);
+      band(l - 0.29, r + 0.29, 3.28, 3.35, 1.9, bronze);
     }
-    panes(glass, bay, 0, span, door ? 0.06 : 0.62, 4.11, 4, j);
-    bay.band(0, span, 2.67, 2.81, 0.18, bronze);
-    if (!door) band(l, r, 0, 0.59, 0.11, cornice, back);
-    else for (const t of [x - 0.14, x + 0.14]) band(t - 0.028, t + 0.028, 0.89, 1.5, back + 0.18, silver, back);
+    panes(glass, bay, 0, r - l, door ? 0.06 : 0.62, 4.11, 4, j);
+    bay.band(0, r - l, 2.67, 2.81, 0.18, bronze);
+    if (!door) band(l, r, 0, 0.59, 0.11, cornice);
+    else for (const t of [x - 0.14, x + 0.14]) band(t - 0.028, t + 0.028, 0.89, 1.5, 0.18, silver);
   }
 }
 
-// The glass shop turns diagonally under the lantern. Its square outside
-// pier and all of the shop returns stay inside the surveyed corner.
-const reveal = 1.58, lobbyBay = 9, stores = 15;
+// Wrap both display windows into a clipped entrance under the tower.
+// The soffit bridges the splayed doors, keeping the street corner open.
+const cornerLine = point => [point(0, -corner), point(0, -1.64), point(1.64), point(corner)];
 function cornerShop(mass, glass, f) {
   const { point, band } = f;
-  const door = face(mass, point(0, -corner), point(corner, -reveal));
-  door.band(0, door.length, 0, soffit, 0.02, bronze, -0.18);
-  panes(glass, door, 0, door.length, 0.05, 4.13, 5, 4);
-  door.band(0, door.length, 2.71, 2.86, 0.19, bronze);
-  band(0, 0.86, 0, soffit, 0, precast, -0.86);
-  band(0, corner, soffit, base, 0.06, precast, -corner);
-  for (const t of [0, 1.52, 3.04]) f.panel(t, t + 0.035, soffit, base, cornice, 0.08);
+  const line = cornerLine(point);
+  for (let i = 0; i < 3; i++) {
+    const wall = face(mass, line[i], line[i + 1]);
+    const w = wall.length, door = i === 1;
+    panes(glass, wall, 0, w, door ? 0.04 : 0.32, 4.19, 2, 4);
+    wall.band(0, w, 2.71, 2.86, 0.15, bronze);
+    for (const x of [0, w / 2, w]) wall.band(x - 0.042, x + 0.042, 0, 4.21, 0.18, slate);
+    if (!door) wall.band(0, w, 0, 0.32, 0.15, slate);
+  }
+  band(-0.47, corner, 4.19, base - 0.58, 0.47, precast, -corner);
+  band(-0.53, corner, 4.14, 4.24, 0.53, bronze, -corner);
 }
 
 // The west elevation folds back between the projecting end wings.
 // Break the parapet at the same joints as the brick, with a taller
-// pale stair bay directly above the arched entrance.
+// pale stair bay directly above the screened entrance.
 function avenueBays(w) {
   const pitch = (w - corner) / stores;
   const axis = corner + (lobbyBay + 0.5) * pitch;
@@ -158,7 +251,7 @@ function avenueFront(mass, glass, f) {
   lantern(mass, glass, f);
   cornerShop(mass, glass, f);
   const { length: w, point, band } = f;
-  shops(mass, glass, face(mass, point(corner), point(w)), stores, true);
+  avenueShops(mass, glass, face(mass, point(corner), point(w)));
   // Fold the cornice around the projecting wings. Raise only their
   // outer roof bays and stop the lower flashings against the returns.
   for (const [l, r, offset, count, pair] of avenueBays(w)) {
@@ -186,7 +279,10 @@ function avenueFront(mass, glass, f) {
       }
     }
     if (!stair) {
-      if (cap > eaves) wall.band(0, span, eaves, cap, 0, precast, -7.5);
+      if (cap > eaves) {
+        wall.band(0, span, eaves, cap, 0, precast, -7.5);
+        wall.band(0, span, cap, cap + 0.09, -0.39, roofs[0], -7.5);
+      }
       for (const [bottom, top, d, tone] of [
         [-0.38, -0.1, 0.4, precast], [-0.1, 0.16, 0.68, lintel], [0.16, 0.34, 0.35, cornice],
       ]) {
@@ -198,7 +294,16 @@ function avenueFront(mass, glass, f) {
       }
     }
   }
-  overruns(band, [25, 67]);
+  // Screen the two roof overruns behind the inner wings. Recess
+  // the louvres between the solid cheeks below the metal caps.
+  for (const x of [25, 67]) {
+    band(x - 3, x + 3, eaves, eaves + 1.86, -6, slate, -9.15);
+    for (const t of [x - 3, x + 2.62]) band(t, t + 0.38, eaves, eaves + 1.86, -5.76, precast, -9.15);
+    for (let y = eaves + 0.18; y < eaves + 1.75; y += 0.24) {
+      band(x - 2.62, x + 2.62, y, y + 0.097, -5.88, windows[3], -6.03);
+    }
+    band(x - 3.15, x + 3.15, eaves + 1.86, eaves + 2.06, -5.62, cornice, -9.27);
+  }
 }
 
 function overruns(band, centres) {
@@ -212,7 +317,7 @@ function overruns(band, centres) {
 // mapped drives. Recess the ground storey only, keeping the upper
 // apartments continuous across the soffits of the entrance bays.
 const portal = 3.12, depth = 7.6, soffit = 4.45;
-export function stationBase(mass, bricks, ring) {
+export function stationBase(mass, bricks, ring, decks) {
   const ground = ring.slice(0, 13);
   for (const i of [13, 14]) {
     const { point, band, panel } = face(mass, ring[i], ring[i + 1]);
@@ -233,7 +338,7 @@ export function stationBase(mass, bricks, ring) {
     band(-portal, portal, 3.95, soffit, -2.4, slate, -depth);
   }
   const { point, length } = face(mass, ring[15], ring[16]);
-  ground.push(point(0, -corner), point(corner, -reveal), point(length - 0.46, -reveal), point(length - 0.46), ring[16]);
+  ground.push(...cornerLine(point), point(corner, -reveal), point(length - 0.46, -reveal), point(length - 0.46), ring[16]);
   mass.block(ground, { top: soffit, tone: precast });
   mass.block(ring, { base: soffit, top: base, tone: precast, roof: roofs[1], soffit: true });
   const upper = ring.slice(0, 16);
@@ -243,6 +348,14 @@ export function stationBase(mass, bricks, ring) {
   const tone = FRONTAGE.stationBrick;
   mass.block(upper, { base, top: shoulder, tone, soffit: true });
   mass.block(upper, { base: shoulder, top: eaves, tone: precast, roof: roofs[1] });
+  // Run the membrane along the avenue and fold a low parapet
+  // around the two courts. Leave the shop wings to their own cornices.
+  roofSheets(decks, upper, eaves + 0.025, 15);
+  for (let i = 0; i < 12; i++) {
+    const { length: w, band } = face(mass, upper[i], upper[i + 1]);
+    band(0, w, eaves - 0.23, eaves + 0.33, 0.04, precast, -0.38);
+    band(-0.1, w + 0.1, eaves + 0.33, eaves + 0.46, 0.15, cornice, -0.47);
+  }
   upper.forEach((a, i) => brickFace(bricks, a, upper[(i + 1) % upper.length], shoulder, tone, base, { scale: 1 }));
 }
 

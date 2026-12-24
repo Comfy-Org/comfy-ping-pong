@@ -79,7 +79,7 @@ function ease(z, a, b) {
 
 // The parking lane ends at the brick build-outs on either side of
 // the station shops. Both tapers share the carriageway and curb samples.
-export const stationBay = z => 2.32 * ease(z, 216, 220) * (1 - ease(z, 253, 257));
+export const stationBay = z => 2.32 * ease(z, 214.8, 220.5) * (1 - ease(z, 252.5, 258.2));
 
 export function boulevardSection(road, z) {
   const half = road.width / 2;

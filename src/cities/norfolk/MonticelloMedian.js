@@ -1,3 +1,6 @@
+import { plan } from './plan.js';
+import { stationEntries } from './landmarks/MonticelloApartments.js';
+import { panels } from './props/WalkRuns.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { Massing } from './geometry.js';
 import { FRONTAGE } from './materials.js';
@@ -217,7 +220,7 @@ function stationSpaces(bay, white) {
 
 // Use the same normals as the asphalt and edge paint. Interrupt the
 // raised granite at the alleys and before the flush crossing landings.
-function shopWalks(roads, { brick, walks, white }, kerbs, roadway, mass) {
+function shopWalks(roads, { brick, walks, white, downtown, borders }, kerbs, roadway, mass) {
   for (const [id, runs] of [
     [794634701, [[146, 168], [179, 200], [209, 263]]],
     [1585467994, [[128, 263]]],
@@ -227,14 +230,23 @@ function shopWalks(roads, { brick, walks, white }, kerbs, roadway, mass) {
     for (const [start, end] of runs) {
       const run = right.filter(p => p(0)[1] >= start && p(0)[1] <= end);
       kerbs.ribbon(run.map(p => p(0)), 0.81, false);
-      if (id === 794634701 && start === 179) {
+      if (id === 1585467994) {
+        // Follow both parking tapers with jointed stone. End the
+        // raised lip before the two crossings, tapering it to grade.
+        // Match the tangent of the Freemason return at the first sill.
+        run.unshift(d => [-73.43 + d, 265.37]);
+        sidewalkCurb(mass, run, 0.29);
+        borders.push({ stations: run, width: 0.29 });
+        continue;
+      }
+      if (start === 179) {
         // The brick walk at 425 runs from the storefront to the gutter.
         // Meet the concrete fans at both drives without a raised lip.
         brick.shape([...run.map(p => p(0.26)), [-97.41, 199.6], [-97.41, 178.6]]);
         sidewalkCurb(mass, run, 0.3);
         continue;
       }
-      if (id === 794634701) walks.ribbon(run.map(p => p(1.07)), 1.34, false);
+      walks.ribbon(run.map(p => p(1.07)), 1.34, false);
       for (let i = 1; i < run.length; i++) {
         const a = run[i - 1], b = run[i];
         const strip = (l, r) => [a(r), a(l), b(l), b(r)];
@@ -262,7 +274,17 @@ function shopWalks(roads, { brick, walks, white }, kerbs, roadway, mass) {
   // side the brick apron continues round the corner to the shop doors.
   brick.shape([[-97.5, 143], [-94, 143], [-92, 264.9], [-96, 266.8]]);
   brick.shape([[-76.3, 135], [-63.8, 135], [-63.8, 259.3], [-61, 264.5], [-40, 264], [-40, 269.5], [-74.8, 270]]);
-  for (const z of [169.6, 202.7, 228.9, 253.7]) walks.ribbon([[-69.8, z], [-65.4, z]], 1.58, false);
+  // Resume the scored sidewalk at the last Charlotte panel. End it
+  // at the Freemason landing, leaving both zebra crossings unobstructed.
+  const [crossing, bend, start] = plan.paths.find(p => p.id === 407973514).pts;
+  const xAt = z => bend[0] + (crossing[0] - bend[0]) * (z - bend[1]) / (crossing[1] - bend[1]);
+  panels(downtown, [[xAt(265.42), 265.42], bend, start], 2.4);
+  // The station and Bank Street wing share a relation ID.
+  const station = plan.buildings.find(b => b.id === 6108879 && b.box.minX < 0);
+  for (const { at: [x, z], width } of stationEntries(station.ring)) {
+    const walk = z < start[1] ? start[0] : start[0] + (bend[0] - start[0]) * (z - start[1]) / (bend[1] - start[1]);
+    panels(downtown, [[walk + 1.2, z], [x, z]], width);
+  }
 }
 
 export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, shadows) {
