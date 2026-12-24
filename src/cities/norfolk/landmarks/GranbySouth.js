@@ -35,9 +35,13 @@ function roofDrum(mass, [x, z], base, height, radius) {
   });
   const top = base + height;
   mass.block(circle(radius + 0.24), { base, top: base + 0.35, tone: slate, edges: false });
-  mass.loft(circle(radius), circle(radius), base + 0.35, top, cornice);
-  mass.block(circle(radius + 0.035), { base: top - 0.47, top: top - 0.22, tone: silver, edges: false });
-  mass.block(circle(radius + 0.075), { base: top, top: top + 0.16, tone: lintel, roof: roofs[1], edges: false });
+  // A metal skirt, cylindrical jacket and rolled shoulder. The dark
+  // annular reveal keeps the lid distinct against the bright roof.
+  mass.loft(circle(radius + 0.16), circle(radius), base + 0.35, base + 0.63, silver);
+  mass.loft(circle(radius), circle(radius), base + 0.63, top - 0.32, precast);
+  mass.loft(circle(radius), circle(radius - 0.14), top - 0.32, top - 0.16, silver);
+  mass.block(circle(radius - 0.14), { base: top - 0.16, top, tone: slate, edges: false });
+  mass.block(circle(radius - 0.04), { base: top, top: top + 0.16, tone: lintel, roof: roofs[1], edges: false });
 }
 
 function loadingBay(f, glass) {
@@ -111,34 +115,52 @@ function exchange({ mass, brick, formwork, glass: shops }, ring, glass, decks) {
   }
   band(0, w, 3.71, 4.28, 0.47, slate, -0.25);
   band(0, w, 4.28, 4.39, 0.54, silver);
-  // Recess the glazing into the screen by the full thickness of
-  // the stone. Each panel stops short of the joint's darker backing.
-  band(0, w, 4.39, 10.56, 0.035, cornice, -0.48);
-  for (let j = 0; j < 3; j++) {
-    const x = j * pitch;
-    for (let col = 0; col < 4; col++) {
-      const l = x + col * pitch / 4 + 0.016, r = l + pitch / 4 - 0.032;
-      for (let row = 0; row < 4; row++) {
-        const bottom = 4.4 + row * 1.54;
-        if (row === 1) continue;
-        band(l, r, bottom, bottom + 1.51, 0.32, precast);
-        brickFace(formwork, point(l, 0.32), point(r, 0.32), bottom + 1.51, lintel, bottom,
-          { scale: 1.3, offset: l, rise: bottom });
-      }
-    }
-    const bay = face(mass, point(x, 0.044), point(x + pitch, 0.044));
-    for (const l of [x, x + pitch - 0.84]) {
-      band(l + 0.016, l + 0.824, 5.94, 7.45, 0.32, lintel);
-    }
-    lights(glass, bay, 0.84, pitch - 0.84, 5.91, 7.48, 4, slate, j);
-    band(x + 0.78, x + pitch - 0.78, 5.82, 5.97, 0.49, silver);
-    band(x + 0.78, x + pitch - 0.78, 7.43, 7.54, 0.43, lintel);
+  // The square cladding returns into three continuous window openings.
+  // Leave a dark joint bed behind the dressed edges, including at the
+  // corners where the screen stands above the lower membrane roof.
+  const tileSize = pitch / 4;
+  const course = row => 4.39 + row * tileSize;
+  const parapet = course(4);
+  band(0, w, 4.39, parapet, 0.035, recess, -0.48);
+  const tile = (a, b, row) => {
+    const l = a + 0.023, r = b - 0.023;
+    const low = course(row) + 0.024, high = course(row + 1) - 0.024;
+    band(l, r, low, high, 0.39, precast, 0.03);
+    brickFace(formwork, point(l, 0.39), point(r, 0.39), high, lintel, low,
+      { scale: 1.3, offset: l, rise: low });
+  };
+  // Bring the joints up near the face. A deep open slot disappears
+  // behind the edge of the next panel when looking down the street.
+  for (const row of [0, 2, 3]) band(0, w, course(row), course(row + 1), 0.374, slate, 0.03);
+  for (let col = 0; col < 12; col++) {
+    for (const row of [0, 2, 3]) tile(col * tileSize, (col + 1) * tileSize, row);
   }
-  band(0, w, 10.55, 10.74, 0.41, silver, -0.57);
+  for (let j = 0; j < 3; j++) {
+    const x = j * pitch, l = x + tileSize / 2, r = x + pitch - tileSize / 2;
+    tile(x, l, 1);
+    tile(r, x + pitch, 1);
+    const low = course(1), high = course(2);
+    const bay = face(mass, point(l, 0.04), point(r, 0.04));
+    lights(glass, bay, 0, r - l, low, high, 4, slate, j);
+    for (let k = 0; k <= 4; k++) {
+      const t = l + (r - l) * k / 4;
+      band(t - 0.042, t + 0.042, low, high, 0.19, slate, 0.04);
+    }
+    band(l, r, high - 0.105, high, 0.36, recess, 0.04);
+    mass.loft(rect(l, r, 0.47, 0.04), rect(l, r, 0.19, 0.04), low, low + 0.12, silver, { cap: true });
+  }
+  // Fold the cap over the screen and back along the party wall.
+  band(0, w, parapet, parapet + 0.09, 0.41, slate, -0.49);
+  band(0, w, parapet + 0.09, parapet + 0.21, 0.5, silver, -0.57);
+  for (const start of [0, w - 0.38]) {
+    const end = start + 0.38;
+    mass.loft(rect(start, end, -0.48, -6.1), rect(start, end, -0.48, -1.56),
+      top, parapet, precast, { cap: true });
+  }
   canopySweep(formwork, f);
   serviceWing(mass, brick, ring, glass, decks, top);
-  for (const [x, depth, h, r] of [[3.27, 5.3, 3.32, 1.34], [7.13, 7.3, 4.54, 1.55],
-    [11.63, 5.89, 3.76, 1.43], [15.55, 8.2, 4.83, 1.28]]) {
+  for (const [x, depth, h, r] of [[3.27, 3.22, 3.32, 1.34], [7.13, 4.84, 4.54, 1.55],
+    [11.63, 3.71, 3.76, 1.43], [15.55, 5.23, 4.83, 1.28]]) {
     roofDrum(mass, point(x, -depth), top, h, r);
   }
   // Service plant is set back along the party wall, leaving the
@@ -168,25 +190,50 @@ function serviceWing(mass, brick, ring, glass, decks, top) {
   });
   for (let j = 0; j < 9; j++) {
     const { point, band, panel } = lane;
-    const l = j * bay, r = l + bay, h = j === 3 || j === 4 ? 12.43 : j >= 6 ? 10.56 : 9.97;
+    const l = j * bay, r = l + bay;
+    const h = j === 3 || j === 4 ? 12.43 : j >= 6 ? 10.56 : 9.97;
     const tone = j < 3 ? masonry[1] : j < 5 ? masonry[2] : masonry[0];
     band(l, r, 0, h, 0.08, tone, -0.34);
     brickFace(brick, point(l, 0.08), point(r, 0.08), h, tone);
     band(l, l + 0.51, 0, h, 0.4, tone);
     brickFace(brick, point(l, 0.4), point(l + 0.51, 0.4), h, tone, 0, { scale: 1 });
-    if (j < 3 || j >= 5) band(l, r, h, h + 0.17, 0.49, lintel, -0.45);
+    if (j < 3) band(l, r, h, h + 0.17, 0.49, lintel, -0.45);
     if (j !== 0 && j !== 3 && j !== 6) band(l + 0.51, r, 0, 0.49, 0.19, cornice);
     const inset = face(mass, point(l + 0.67, 0.11), point(r - 0.18, 0.11));
     const width = inset.length;
     if (j >= 5) {
-      // Tall steel sash in the masonry returns interrupted by the
-      // entrance opposite the walk from the parking court.
+      // Recess the steel lights behind a continuous masonry frame.
+      // The head steps up over the doors, then descends to the lower
+      // cornice at the joint with the cream Granby frontage.
       const door = j === 6;
-      lights(glass, inset, 0.19, width - 0.19, door ? 0.07 : 0.89, 3.91, 4, slate, j);
-      lights(glass, inset, 0.19, width - 0.19, 5.33, 8.55, 4, slate, j + 1);
-      for (const y of [2.92, 7.56]) inset.band(0.18, width - 0.18, y, y + 0.11, 0.15, slate);
-      for (const y of [4.31, 5.09, 8.57]) band(l + 0.5, r, y, y + 0.25, 0.37, precast);
-      if (door) band(l + 0.31, r + 0.2, 3.81, 4.1, 1.62, slate);
+      const crown = door ? 11.46 : h;
+      const jamb = r - 0.34;
+      const opening = face(mass, point(l + 0.63, 0.11), point(jamb, 0.11));
+      const span = opening.length;
+      lights(glass, opening, 0, span, door ? 0.07 : 0.89, 3.91, 4, slate, j);
+      lights(glass, opening, 0, span, 5.33, 8.55, 4, slate, j + 1);
+      for (const y of [2.92, 7.56]) opening.band(0, span, y, y + 0.11, 0.15, slate);
+      for (const [a, end] of [[l + 0.51, l + 0.63], [jamb, r]]) {
+        band(a, end, 0, h, 0.34, tone, 0.07);
+        brickFace(brick, point(a, 0.34), point(end, 0.34), h, tone, 0, { scale: 1 });
+      }
+      // Cast a deep continuous shadow below the lintels. Return the
+      // sill into the brick jambs rather than across the glass.
+      for (const y of [3.9, 8.54]) {
+        band(l + 0.51, jamb, y, y + 0.16, 0.41, recess, 0.08);
+        band(l + 0.51, jamb, y + 0.16, y + 0.42, 0.53, precast, 0.08);
+      }
+      band(l + 0.51, jamb, 5.08, 5.33, 0.49, lintel, 0.08);
+      if (!door) band(l + 0.51, jamb, 0.66, 0.89, 0.42, precast, 0.08);
+      if (door) {
+        band(l + 0.31, r + 0.2, 3.76, 4.05, 1.62, slate);
+        band(l, r, h, crown, 0.23, tone, -0.53);
+        brickFace(brick, point(l, 0.23), point(r, 0.23), crown, tone, h);
+      }
+      band(l, r, crown - 0.26, crown - 0.12, 0.46, bronze, 0.05);
+      mass.loft(lane.rect(l, r, 0.46, -0.45), lane.rect(l, r, 0.68, -0.45),
+        crown - 0.12, crown + 0.1, precast, { soffit: true });
+      band(l, r, crown + 0.1, crown + 0.24, 0.71, lintel, -0.48);
     } else if (j === 4) {
       lights(glass, inset, 0.62, width - 0.62, 0.32, 11.71, 3, slate, j);
       for (let k = 1; k < 8; k++) inset.band(0.58, width - 0.58, k * 1.46, k * 1.46 + 0.13, 0.14, slate);

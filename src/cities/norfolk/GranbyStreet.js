@@ -254,7 +254,7 @@ export const hotelLaneId = 408624599;
 // The lane behind The James bends twice between Granby and Madison
 // Mews. Round the sharp inside turn and ease back onto the mapped
 // aisle before the striped stalls. Keep the through walk flush.
-function hotelLane(roads, { brick, walks }, kerbs, asphalt, mass) {
+function hotelLane(roads, { brick, walks, promenade, borders, downtown, landings }, kerbs, asphalt, mass) {
   const lane = roads.find(r => r.id === hotelLaneId);
   const [[x, z], , [u, v], [p, q], [end, last]] = lane.pts;
   const half = lane.width / 2;
@@ -294,11 +294,47 @@ function hotelLane(roads, { brick, walks }, kerbs, asphalt, mass) {
   const gutter = [[-205.98, 324.18], [-196.3, 324.22],
     ...curve([-190.8, 324.28], [-188.73, 324.28], [-186.36, 323.51]),
     [-179.45, 321.36], ...curve([-178.23, 320.91], [-176.62, 320.34], [-176.31, 320.47])];
-  walks.shape([...drives[0], ...drives[1], ...gutter, [-176.32, 326.43], [-180, 327.59], [-230.34, 327.16]]);
-  brick.shape([[-230.35, 327.12], [-180, 327.57], [-176.2, 325.46], [-176.2, 329.1], [-230.35, 329.1]]);
+  walks.shape([...drives[0], ...drives[1], gutter[0], [-205.98, 327.16], [-230.34, 327.16]]);
+  brick.shape([[-230.35, 327.12], [-205.98, 327.12], [-205.98, 329.1], [-230.35, 329.1]]);
   walks.ribbon([[-211.9, 312], [-185.6, 311.67], [-180, 311.73]], 1.37, false);
   curb([[-224.06, 324.1], [-212.79, 324.15]], kerbs, mass);
-  curb(gutter.slice(0, -2), kerbs, mass);
+
+  // Carry the promenade around the brick studio wing. Keep the walk
+  // straight against the facade and take up the changing width of the
+  // lane in the herringbone verge. The side doors open onto stone.
+  promenade.shape([...gutter, [-176.1, 329.1], [-205.98, 329.1]]);
+  const start = gutter[0][0];
+  const length = -176.14 - start;
+  const at = (t, d) => {
+    // Fan the last two bays to the clay edge of the through walk.
+    const flare = Math.max(0, (t - length + 4) / 4);
+    const z = 326.18 - d * (1 + 0.74 * flare);
+    return [start + t + (z - 326.18) * 0.017 * flare, z];
+  };
+  downtown.push({ at, length, half: 1.23, turn: 0, promenade: true });
+  for (let j = 1; j < 5; j++) {
+    const x = -177.11 - j * 53.22 / 9;
+    walks.ribbon([[x, 327.38], [x, 329.03]], 0.38, false);
+  }
+  // The bent granite returns stop short of both the loading drive
+  // and the lamp walk. Set the brick border from the same normals.
+  const stations = gutter.map(([x, z], i) => {
+    const [a, b] = gutter[Math.max(0, i - 1)], [c, e] = gutter[Math.min(i + 1, gutter.length - 1)];
+    const len = Math.hypot(c - a, e - b);
+    return d => [x + (b - e) * d / len, z + (c - a) * d / len];
+  });
+  kerbs.ribbon(gutter, 0.62, false);
+  sidewalkCurb(mass, stations, 0.31);
+  borders.push({ stations, width: 0.31 });
+  // At the mouth of the lane, lay the flush vehicle crossing in
+  // two pours with a granite lip between the rounded curbs.
+  const apron = x - 3.75 - (u + 1.2);
+  landings.push({ width: lane.width, length: apron, at(t, d) {
+    const fraction = t / apron;
+    const z = v - 0.24 - d * (1 + 0.29 * fraction * fraction);
+    const walk = u + 1.2 + (z - v) * (z < v ? 0.011 : 0.017);
+    return [walk + (x - 3.75 - walk) * fraction, z];
+  } });
   for (const flare of drives) {
     const [[left], [a], [b], [right]] = flare;
     asphalt.shape([[left, 323.55], ...flare, [right, 323.55]]);
@@ -309,7 +345,7 @@ function hotelLane(roads, { brick, walks }, kerbs, asphalt, mass) {
   // The display bays turn into a shallow forecourt at the north
   // corner. Follow the line of the lanterns back to the little shops.
   brick.shape([[-181.3, 326.9], [-172.05, 320.6], [-171.78, 363.3], [-180.1, 363.3]]);
-  walks.shape([[-180, 327.56], [-177.1, 325.9], [-175.86, 325.9], [-175.76, 330.88],
+  walks.shape([[-180, 327.3], [-178, 327.3], [-176.07, 328.14], [-176.07, 330.41],
     [-177.39, 329.58], [-180, 329.44]]);
   for (const [z, width, x] of [[338.23, 5.82, -179.1], [351.1, 5.36, -179.48], [358.79, 4.31, -179.71]]) {
     const l = z - width / 2, r = z + width / 2;

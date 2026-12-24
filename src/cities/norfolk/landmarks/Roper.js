@@ -76,8 +76,8 @@ function monticello(granby, { ring, top }, glass, decks) {
 function marquee({ mass, lamps }, f, x) {
   const half = 4.06, depth = 3.06;
   const outline = f.rect(x - half, x + half, depth, -0.14);
-  f.band(x - half - 0.08, x + half + 0.08, 3.42, 3.58, depth + 0.08, bronze, -0.16);
-  mass.block(outline, { base: 3.58, top: 4.56, tone: silver, edges: false });
+  f.band(x - half - 0.08, x + half + 0.08, 3.42, 3.58, depth + 0.08, precast, -0.16);
+  mass.block(outline, { base: 3.58, top: 4.56, tone: lintel, edges: false });
   around(mass, outline, (side, i) => {
     if (i === 2) return;
     const mid = side.length / 2, span = i === 0 ? mid - 0.85 : mid - 0.12;
@@ -91,7 +91,7 @@ function marquee({ mass, lamps }, f, x) {
       for (const trim of [0.1, 0]) {
         const y = angle => 4.56 + trim + rise * (1 - Math.cos(angle) ** 2);
         const out = trim ? 0.05 : 0.084;
-        mass.loft(section(a, out), section(b, out), y(a), y(b), trim ? cornice : silver, { cap: k === 13 });
+        mass.loft(section(a, out), section(b, out), y(a), y(b), trim ? cornice : lintel, { cap: k === 13 });
       }
     }
     side.band(0, side.length, 3.58, 3.69, 0.08, lintel);
@@ -129,6 +129,42 @@ function lobby(mass, f, glass, x, pitch) {
   band(x - 2.82, x + 2.82, 0, 0.045, 0.05, cornice, -1.47);
 }
 
+// Two tiers of glazing sit well back from the pale stone piers. The
+// reveals turn all the way to the glass, including under the belt above
+// the canopy. The central opening shares its jambs with the ticket cases.
+function theatreBase(mass, glass, f, l, r, i) {
+  const { point, band } = f;
+  const wall = face(mass, point(l, -0.28), point(r, -0.28));
+  const span = r - l;
+  function lightBank(low, high, count) {
+    lights(glass, wall, 0, span, low, high, count, slate, i);
+    for (let j = 0; j <= count; j++) {
+      const t = l + span * j / count;
+      const edge = !j || j === count;
+      const half = edge ? 0.073 : 0.036;
+      band(t - half, t + half, low, high, edge ? 0.05 : -0.13, edge ? lintel : silver, -0.28);
+    }
+    for (const part of [1 / 3, 2 / 3]) {
+      const y = low + (high - low) * part;
+      band(l, r, y - 0.035, y + 0.035, -0.115, silver, -0.27);
+    }
+    band(l, r, high - 0.11, high, 0.04, recess, -0.27);
+  }
+  if (i !== 2) {
+    band(l, r, 0, 0.28, 0.09, cornice, -0.33);
+    band(l, r, 0.28, 0.49, 0.18, lintel, -0.33);
+    lightBank(0.49, 4.08, 3);
+  }
+  lightBank(4.92, 7.28, 3);
+  for (const [low, high] of [[4.08, 4.92], [7.28, 8.3]]) {
+    band(l, r, low, high, 0.045, cornice, -0.32);
+    for (let j = 0; j < 3; j++) {
+      const a = l + span * j / 3, b = l + span * (j + 1) / 3;
+      band(a + 0.016, b - 0.016, low + 0.08, high - 0.13, 0.115, lintel, 0.04);
+    }
+  }
+}
+
 // Five broad bays in the TCC campus photographs. The lower tier of
 // the historic facade is blind brick, with alternating single and paired
 // lights above and pale terra cotta pilasters over the glazed lobby.
@@ -140,28 +176,26 @@ function granbyFront(granby, glass, f, top) {
   brickFace(bricks, point(0), point(w), top, FRONTAGE.masonry[3], sill);
   for (let i = 0; i <= 5; i++) {
     const t = Math.max(0.53, Math.min(w - 0.53, i * pitch));
-    band(t - 0.51, t + 0.51, 0, sill, 0.09, precast, -0.39);
+    band(t - 0.51, t + 0.51, 0, sill, 0.09, cornice, -0.39);
+    // Stack dressed blocks above the plinth. Keep the outer face on
+    // the old building line below the shelf beside the public walk.
+    band(t - 0.53, t + 0.53, 0, 0.36, 0.105, precast, -0.31);
+    for (let k = 0; k < 10; k++) {
+      const y = 0.36 + k * 0.794;
+      band(t - 0.48, t + 0.48, y, y + 0.772, k < 4 ? 0.105 : 0.26, lintel, 0.08);
+    }
+    band(t - 0.53, t + 0.53, 7.83, sill, 0.36, precast, 0.08);
     band(t - 0.55, t + 0.55, sill, head + 0.22, 0.21, brick[0]);
     brickFace(bricks, point(t - 0.55, 0.21), point(t + 0.55, 0.21), head + 0.22, brick[0], sill, { scale: 1 });
     for (const d of [-0.43, 0.43]) {
       const x = t + d;
       band(x - 0.045, x + 0.045, sill, head + 0.31, 0.26, lintel, 0.16);
-      panel(x - 0.04, x + 0.04, 0.41, sill, lintel, 0.105);
     }
   }
   for (let i = 0; i < 5; i++) {
     const x = pitch * (i + 0.5);
     const l = Math.max(1.03, i * pitch + 0.51), r = Math.min(w - 1.03, (i + 1) * pitch - 0.51);
-    const reveal = face(granby.mass, point(l, -0.28), point(r, -0.28));
-    if (i !== 2) {
-      lights(glass, reveal, 0, r - l, 0.42, 4.08, 3, slate, i);
-      band(l, r, 0, 0.42, 0.11, precast, -0.32);
-      for (const y of [1.29, 2.12]) band(l, r, y, y + 0.09, -0.15, silver, -0.28);
-    }
-    lights(glass, reveal, 0, r - l, 4.92, 7.28, 3, silver, i + 1);
-    for (const y of [5.71, 6.47]) band(l, r, y, y + 0.075, -0.14, silver, -0.28);
-    band(l, r, 4.08, 4.92, 0.055, precast, -0.32);
-    band(l, r, 7.28, sill, 0.055, precast, -0.32);
+    theatreBase(granby.mass, glass, f, l, r, i);
     const left = l + 0.12, right = r - 0.12;
     // A rusticated band spans the recessed buff infill between piers.
     band(left, right, belt - 0.62, belt + 0.54, 0.145, brick[0]);
@@ -187,7 +221,11 @@ function granbyFront(granby, glass, f, top) {
       }
     }
   }
-  for (const y of [4.03, 4.83, 7.25, 8.13]) band(0, w, y, y + 0.13, 0.21, lintel, -0.29);
+  for (const y of [4.08, 4.79, 7.28, 8.17]) band(0, w, y, y + 0.13, 0.32, lintel, -0.29);
+  // Step the stone entablature out over the upper lights.
+  granby.mass.loft(f.rect(0, w, 0.36, -0.24), f.rect(0, w, 0.66, -0.24),
+    8.08, 8.29, precast, { soffit: true });
+  band(0, w, 8.29, 8.43, 0.69, lintel, -0.27);
   band(0, w, head, top, 0.31, precast);
   brickFace(formwork, point(0, 0.31), point(w, 0.31), top, lintel, head, { scale: 0.45 });
   for (const [y, depth, tone] of [[16.24, 0.48, cornice], [16.56, 0.68, lintel], [16.87, 0.92, precast]]) {
