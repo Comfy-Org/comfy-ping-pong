@@ -369,7 +369,7 @@ export class Ground {
     westWalks(plan, avenues, mass);
     northWalks(plan, avenues, mass);
     southWalks(plan, avenues, mass);
-    eastWalks(plan, avenues, mass);
+    const eastPlates = eastWalks(plan, avenues, mass);
     youngWalks(plan, avenues, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows);
     granbyStreet(plan, avenues, kerbs, roadway, mass);
@@ -403,6 +403,8 @@ export class Ground {
     for (const border of avenues.borders) slabs.curbBorder(border);
     for (const landing of avenues.landings) slabs.landing(landing);
     for (const plate of granby.plates) slabs.threshold(...plate);
+    for (const plate of eastPlates) slabs.threshold(...plate);
+    brambleton.plates.push(...eastPlates); // share the warning panel instances and contact shade
     this._lay(slabs, surface.avenuePaving(), 'Downtown sidewalk paving');
     const boulevard = boulevardWalk(saintPauls, shadows);
     for (const drain of boulevard.drains) inletSeat(drain, crossingBed, mass, shadows);
