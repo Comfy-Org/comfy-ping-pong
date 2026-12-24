@@ -10,6 +10,7 @@ import { within } from './plan.js';
 import { platformCrossings } from './landmarks/TransitCenter.js';
 import { crossesBrambleton } from './props/BrambletonCrossings.js';
 import { saintPaulsCuts } from './props/SaintPaulsCrossings.js';
+import { eastCrossings } from './props/EastWalks.js';
 import { nearSignal } from './props/Signals.js';
 import { STOPS } from './tour.js';
 
@@ -545,6 +546,7 @@ export function boulevards(plan, plaza) {
   // Use the driveway width to end the paint at each sidewalk landing.
   // Each of these crossings is split at the service lane's centre line.
   const crossingDrives = new Map([
+    [1394243324, 367316759], [1394243326, 367316757], // postal drives
     [1215394584, 407973493], [1215394585, 20593380], // Bank Street
     [1215394586, 408624613], // west walk at 437 Granby
   ]);
@@ -582,7 +584,7 @@ export function boulevards(plan, plaza) {
     392769143, 1304309776, 1304309778, 1312125744, 1492961072, 1492961075, // York and Bute
     392769141, 392769221, 1492978517, 1492978519, 1492978520, // Boush
     1304315911, 1304315915, // Starke and the entrance at 741 Monticello
-    ...granbyCrossings,
+    ...granbyCrossings, ...eastCrossings,
   ]);
   const splitCrossings = new Set([
     ...crossingDrives.keys(),
@@ -612,7 +614,7 @@ export function boulevards(plan, plaza) {
     const mid = at(length / 2, 0);
     // A long crossing can have its midpoint on the median or sidewalk.
     // Split at the actual road edges to keep the islands and ramps clear.
-    if (pts.every(insideBorder) && (splitCrossings.has(road.id) || avenue.some((r) => near(r, ...mid, 12)))) {
+    if ((pts.every(insideBorder) || eastCrossings.has(road.id)) && (splitCrossings.has(road.id) || avenue.some((r) => near(r, ...mid, 12)))) {
       const drive = crossingDrives.get(road.id);
       const local = roads.filter((r) => (r.road.kind !== 'service' || r.road.id === drive) && near(r, ...mid, length / 2 + 1));
       const n = Math.ceil(length / 0.2);

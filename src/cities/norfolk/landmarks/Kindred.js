@@ -26,7 +26,7 @@ export function kindredFootprint({ id, ring }) {
 
 // Widths run in metres around the OSM outline. The brick piers stand
 // forward of the balcony stacks. Keep their ground floors on the lot line.
-function elevation({ mass, brick, formwork }, glass, a, b, reunion, groups) {
+export function kindredElevation({ mass, brick, formwork }, glass, a, b, reunion, groups) {
   const f = face(mass, a, b);
   const red = reunion ? masonry[2] : stationBrick;
   // Finish, tint, projection above the walk and parapet height.
@@ -136,7 +136,7 @@ export function kindred(shops, building, glass, decks, shadows) {
     const [x, z] = a, [u, v] = b;
     shadows.pad((x + u) / 2, STREET, (z + v) / 2, Math.hypot(u - x, v - z),
       0.18, Math.atan2(z - v, u - x), 0.58);
-    elevation(shops, glass, a, b, reunion, groups);
+    kindredElevation(shops, glass, a, b, reunion, groups);
   };
   if (reunion) {
     side(0, [7.8, 'corner', 2], [17, 'brick', 2], [20.4, 'porch'], [26, 'entry'], [33.4, 'panel', 2], [0, 'brick', 2]);

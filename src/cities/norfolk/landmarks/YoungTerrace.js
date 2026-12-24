@@ -119,6 +119,14 @@ function roof(mass, shingles, sides, tone) {
   }
 }
 
+// The last Olney row crosses the survey limit. Retain two complete
+// pairs of flats and square off the gable, roof and court together.
+export function eastRow({ id, ring }) {
+  if (id !== 407247163) return ring;
+  const [a, b, c, d] = ring;
+  return [a, b, edgeFrame(b, c).point(20.9), edgeFrame(a, d).point(20.9)];
+}
+
 export function youngTerrace(mass, bricks, shingles, { ring, id }) {
   const length = i => edgeFrame(ring[i], ring[i + 1]).length;
   const loop = length(0) > length(1) ? ring : [...ring.slice(1), ring[0]];

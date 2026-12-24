@@ -44,9 +44,11 @@ import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Fr
 import { westEdge } from './landmarks/WestEdge.js';
 import { northEdge } from './landmarks/NorthEdge.js';
 import { southEdge } from './landmarks/SouthEdge.js';
+import { eastEdge, marinerReturn } from './landmarks/EastEdge.js';
 import { macArthurMemorial } from './landmarks/MacArthurMemorial.js';
 import { westWalks } from './props/WestWalks.js';
 import { northWalks } from './props/NorthWalks.js';
+import { eastWalks } from './props/EastWalks.js';
 import { southWalks } from './props/SouthWalks.js';
 import { academyId, buildAcademy } from './landmarks/NorfolkAcademy.js';
 import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
@@ -366,6 +368,7 @@ export class Ground {
     westWalks(plan, avenues, mass);
     northWalks(plan, avenues, mass);
     southWalks(plan, avenues, mass);
+    eastWalks(plan, avenues, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows);
     granbyStreet(plan, avenues, kerbs, roadway, mass);
     const granby = granbyWalk(plan.roads, avenues, shadows);
@@ -438,6 +441,7 @@ export class Ground {
         this.colliders.push(...exhibitionCanopy(mass, b, shadows, towerPanes, STREET, roofDecks));
         continue;
       }
+      if (eastEdge(granby, eastSurfaces, b)) continue;
       if (isKindred(b.id)) {
         kindred(granby, b, towerPanes, roofDecks, shadows);
         continue;
@@ -513,7 +517,7 @@ export class Ground {
       mass.block(outline, { holes: b.holes, base, top: b.top, tone, roof, soffit: b.kind === 'roof' });
       if (b.id === 407401930) {
         bendFront(mass, streetBrick, b);
-        distantFront(mass, b, 2);
+        marinerReturn(mass, streetBrick, roofDecks, b);
       } else if (distant) {
         const covered = olneyFront(mass, streetBrick, b);
         distantFront(mass, b, b.id === 722606829 ? 15 : 0, covered);
