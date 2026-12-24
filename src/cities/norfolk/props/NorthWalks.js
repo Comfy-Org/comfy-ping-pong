@@ -1,6 +1,17 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { banks, panels } from './WalkRuns.js';
 
+// Each service crossing needs its own driveway for the gutter cuts.
+export const northDrives = new Map([
+  [1216906647, 834863888], [1493526850, 20593408], // deck entrances
+  [1216905202, 1057592543], [1216905205, 1057592543], // churchyard
+]);
+export const northCrossings = [
+  392769211, 1492978538, 1492978540, 1492978541, 1492978543, // west end of the shop row
+  1492977167, 1492977168, 1492977166, 613609609, 1492977165, // arts block and theatre
+  1216905209, ...northDrives.keys(),
+];
+
 // The downtown slab batch keeps the concrete flush. Only the short
 // runs of kerbstones rise above grade, dropping at every open end.
 export function northWalks(plan, { downtown, borders, brick, grass, crossingBed, trees, landings }, mass) {
@@ -28,8 +39,7 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   drive(courtDrive, courtDrive.pts.slice(0, 3));
 
   // Close the gaps in the mapped walks between the garage and shops.
-  // The last row has a particularly shallow sill. Leave both Granby
-  // corners and their diagonal ramps to the adjoining streetscape.
+  // The last row has a particularly shallow sill.
   const west = road(605622386), w = west.pts;
   const start = [-289.07, 519.39], stop = [-183, 519.94];
   apron(west, [start, w[2], w[3], stop], 5.8);
@@ -187,4 +197,57 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   drive(road(611925121));
   const towerDrive = road(611925123);
   drive(towerDrive, [[180.83, 579.71], ...towerDrive.pts.slice(1)]);
+
+  // Join the staggered Tazewell corners. Stop each raised run short
+  // of the diagonal ramps and keep the brick flush across the joins.
+  const spine = road(1217201552);
+  const shops = [[-167.11, 581], ...spine.pts.slice(4, 7), [-167.73, 452]];
+  apron(spine, shops, 5.5);
+  apron(west, [stop, ...w.slice(4)], 4.5);
+  apron(east, [e[0], e[1], row[0]], 4.5);
+  curb(spine, [[-167.14, 513], shops.at(-1)]);
+  curb(spine, [shops[0], [-167.12, 531.8]]);
+  curb(west, [stop, [-178.4, 520]]);
+  curb(east, [[-157.1, 525.89], row[0]], 1);
+  curb(east, [[-157.1, 525.89], [-137.5, 525]], -1);
+  pave([[-183, 515.29], path(1492977167).at(-1)]);
+  pave([[-183, 523.48], path(1492977169)[0]], 1.14);
+  pave(path(1492977169));
+  pave([arts[0], [-151.5, 520.62]]);
+  pave([path(1217203291)[0], [-151.5, 530.28]]);
+  pave(path(613609610).slice(0, 3));
+  pave([[-173.06, 452], [-172.84, 511.9], path(1492977167).at(-1)]);
+  pave([path(613609609)[0], [-173.39, 532], [-173.38, 581]]);
+  pave([path(1217203290)[0], [-159.71, 581]]);
+  drive(spine, shops);
+  drive(west, [stop, ...w.slice(4)]);
+  drive(east, [e[0], e[1], row[0]]);
+
+  // Follow the churchyard paths through the lawn, from the two
+  // Cumberland crossings to the west door and the transept.
+  grass.shape([[305, 445], [355, 442], [369, 466], [367, 496],
+    [353, 508], [334, 518], [309, 518]]);
+  const yard = road(1493526849);
+  curb(yard, [[303.04, 514.9], ...yard.pts.slice(1)], -1);
+  pave(path(1216905207));
+  pave(path(1216905208));
+  pave([path(1216905201)[1], [312.3, 533.37]]);
+  for (let id = 1324826955; id <= 1324826979; id++) pave(path(id), id < 1324826959 ? 2.4 : 1.92);
+  const church = plan.buildings.find(b => b.id === 407401875).ring;
+  const entry = edgeFrame(church[6], church[7]);
+  pave([entry.point(entry.length / 2, 2.12), entry.point(entry.length / 2)], 2.34);
+  const gate = road(1057592543);
+  drive(gate, [[304.56, 534.76], ...gate.pts.slice(1)]);
+  drive(road(834863888));
+  drive(road(20593408));
+
+  // Set trees back from the footways, in the grass by the courts,
+  // the garage verge, the Cumberland bend and the churchyard.
+  const grove = [
+    [-282, 529], [-269, 529], [162, 554], [175, 550], [188, 548],
+    [273, 461], [273, 475], [273, 489], [274, 504],
+    [316, 466], [315, 490], [316, 498], [326, 512], [326, 470],
+    [345, 462], [358, 468], [346, 504],
+  ];
+  grove.forEach((at, i) => plant(at, i < 9 ? 0.81 : 1.03, i + 17));
 }

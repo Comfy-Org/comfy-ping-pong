@@ -12,6 +12,7 @@ import { crossesBrambleton } from './props/BrambletonCrossings.js';
 import { saintPaulsCuts } from './props/SaintPaulsCrossings.js';
 import { westCrossings, westDrives } from './props/WestWalks.js';
 import { eastCrossings } from './props/EastWalks.js';
+import { northCrossings, northDrives } from './props/NorthWalks.js';
 import { nearSignal } from './props/Signals.js';
 import { STOPS } from './tour.js';
 
@@ -550,6 +551,7 @@ export function boulevards(plan, plaza) {
   // Each of these crossings is split at the service lane's centre line.
   const crossingDrives = new Map([
     ...westDrives,
+    ...northDrives,
     [1304456989, 20588064], [1304456990, 407836640], // school and community center
     [1394243327, 407555097], // Wood Street service entrance
     [1394243324, 367316759], [1394243326, 367316757], // postal drives
@@ -588,7 +590,7 @@ export function boulevards(plan, plaza) {
   ]);
   // Retained crossings beyond the walk square still need their paint
   // cut at each carriageway, including both sides of City Hall Avenue.
-  const outerCrossings = new Set([...westCrossings, ...eastCrossings, 611704396, 1493526846, 1493526847, 1493526848]);
+  const outerCrossings = new Set([...westCrossings, ...eastCrossings, ...northCrossings, 611704396, 1493526846, 1493526847, 1493526848]);
   const downtownCrossings = new Set([
     1304456984, 1304456986, 1304456988, 1304456989, 1304456990, // Olney and Whitaker
     392769143, 1304309776, 1304309778, 1312125744, 1492961072, 1492961075, // York and Bute
