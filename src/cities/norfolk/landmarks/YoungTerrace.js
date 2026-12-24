@@ -24,15 +24,26 @@ function sash({ panel, band }, x, y, w, h, tone) {
   panel(l, r, y, y + h, lintel, 0.07);
   panel(l + 0.075, r - 0.075, y + 0.075, y + h - 0.075, recess, 0.09, tone);
   panel(l, r, y + h * 0.48, y + h * 0.48 + 0.06, lintel, 0.116);
-  if (w > 1.2) panel(x - 0.04, x + 0.04, y, y + h, lintel, 0.12);
+  if (w > 1.2) {
+    panel(x - 0.04, x + 0.04, y, y + h, lintel, 0.12);
+    for (const t of [0.24, 0.74]) panel(l, r, y + t * h, y + t * h + 0.035, lintel, 0.117);
+  }
+  panel(l - 0.06, r + 0.06, y + h, y + h + 0.12, masonry[2], 0.07);
   band(l - 0.07, r + 0.07, y - 0.105, y, 0.18, cornice);
 }
 
-function courtWall(mass, bricks, f, tone, seed) {
+// Cut the paired entries back into the footprint. Keep the sill flush
+// and the full width of the court path clear under each existing hood.
+function courtWall(mass, bricks, f, tone, seed, outline) {
   const { length: w, point, rect, band, panel } = f;
   const pairs = rowDoors(w), half = w / pairs.length / 2;
-  brickFace(bricks, point(0), point(w), eaves, tone);
-  band(0, w, 0, 0.29, 0.1, masonry[2]);
+  const depth = 0.42, head = 2.61;
+  brickFace(bricks, point(0), point(w), eaves, tone, head, { rise: head });
+  let start = 0;
+  const pier = end => {
+    brickFace(bricks, point(start), point(end), head, tone, 0, { offset: start });
+    band(start, end, 0, 0.29, 0.1, masonry[2]);
+  };
   for (const [j, x] of pairs.entries()) {
     // A darker panel of running bond spans the space between paired
     // upper windows. The centre party wall separates the two entrances.
@@ -45,14 +56,23 @@ function courtWall(mass, bricks, f, tone, seed) {
       sash(f, x + side * half * 0.72, 0.91, 1.91, 1.43, light);
       sash(f, x + side * half * 0.55, 3.9, 1.54, 1.61, light);
       sash(f, x + side * half * 0.9, 4.07, 0.82, 1.38, windows[1]);
-      band(door - 0.61, door + 0.61, 0, 2.39, 0.11, lintel);
-      panel(door - 0.49, door + 0.49, 0.08, 2.3, seed % 2 ? lancet : bronze, 0.15);
-      panel(door - 0.45, door + 0.45, 1.03, 2.24, recess, 0.174, windows[0]);
+      const l = door - 0.76, r = door + 0.76;
+      pier(l);
+      outline.push(point(l), point(l, -depth), point(r, -depth), point(r));
+      start = r;
+      band(l, r, head, eaves, 0, tone, -depth);
+      band(l, r, 0, 0.035, 0, cornice, -depth);
+      panel(l, r, 0.035, head, recess, 0.02 - depth);
+      panel(door - 0.61, door + 0.61, 0.035, 2.43, lintel, 0.05 - depth);
+      panel(door - 0.51, door + 0.51, 0.08, 2.34, seed % 2 ? lancet : bronze, 0.08 - depth);
+      panel(door - 0.43, door + 0.43, 1.03, 2.24, recess, 0.1 - depth, windows[0]);
+      panel(door - 0.43, door + 0.43, 1.6, 1.66, slate, 0.12 - depth);
       const hood = (r, d) => rect(door - r, door + r, d, 0);
       band(door - 1.18, door + 1.18, 2.61, 2.77, 1.41, bronze);
       mass.loft(hood(1.18, 1.41), hood(0.39, 0.12), 2.77, 3.45, slate, { cap: true });
     }
   }
+  pier(w);
 }
 
 // The avenue looks straight into the ends of the rows. Set the stacked
@@ -89,6 +109,9 @@ function roof(mass, shingles, sides, tone) {
     const x = w / 2;
     return [point(-0.48, 0.37), point(x, 0.37), point(w + 0.48, 0.37)];
   });
+  const run = edgeFrame(points[0][1], points[1][1]);
+  const strip = d => [run.point(0, d), run.point(run.length, d), run.point(run.length, -d), run.point(0, -d)];
+  mass.loft(strip(0.21), strip(0.05), ridge - 0.08, ridge + 0.045, slate, { cap: true });
   // Close the gables and the soffits under the two shingled faces.
   const foot = [points[1][2], points[0][0], points[0][2], points[1][0]];
   const peak = ends.map(({ length, point }) => [point(length / 2 - 0.04, 0.37), point(length / 2 + 0.04, 0.37)]);
@@ -139,7 +162,7 @@ export function youngTerrace(mass, bricks, shingles, { ring, id }) {
       const x = f.length / 2;
       outline.push(f.point(x - bay), f.point(x - bay, -inset), f.point(x + bay, -inset), f.point(x + bay));
       endWall(bricks, f, tone);
-    } else courtWall(mass, bricks, f, tone, id + i);
+    } else courtWall(mass, bricks, f, tone, id + i, outline);
   }
   mass.block(outline, { top: eaves, tone, edges: false });
   roof(mass, shingles, sides, tone);

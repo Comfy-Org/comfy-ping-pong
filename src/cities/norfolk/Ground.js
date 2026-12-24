@@ -48,6 +48,7 @@ import { eastEdge, marinerReturn } from './landmarks/EastEdge.js';
 import { macArthurMemorial } from './landmarks/MacArthurMemorial.js';
 import { westWalks } from './props/WestWalks.js';
 import { northWalks } from './props/NorthWalks.js';
+import { youngWalks } from './props/YoungWalks.js';
 import { eastWalks } from './props/EastWalks.js';
 import { southWalks } from './props/SouthWalks.js';
 import { academyId, buildAcademy } from './landmarks/NorfolkAcademy.js';
@@ -369,6 +370,7 @@ export class Ground {
     northWalks(plan, avenues, mass);
     southWalks(plan, avenues, mass);
     eastWalks(plan, avenues, mass);
+    youngWalks(plan, avenues, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows);
     granbyStreet(plan, avenues, kerbs, roadway, mass);
     const granby = granbyWalk(plan.roads, avenues, shadows);

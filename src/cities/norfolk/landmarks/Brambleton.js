@@ -4,7 +4,7 @@ import { brickFace } from './StreetFront.js';
 import { edge, edgeFrame } from './Frontage.js';
 import { busTerminal } from './BusTerminal.js';
 import { queenStreet } from './QueenStreet.js';
-import { youngSchool } from './YoungSchool.js';
+import { communityCenter, youngSchool } from './YoungSchool.js';
 import { pilotPlace, pilotAnnex } from './PilotPlace.js';
 import { Parts, roofSheets } from './parts.js';
 import { courtRows, terraceRows, rowDoors, youngTerrace } from './YoungTerrace.js';
@@ -365,7 +365,8 @@ export class Brambleton {
 
   add(b, shops, streetBrick, panes, decks) {
     if (b.id === 407402442) hotel(this.mass, b, shops.formwork, panes, decks);
-    else if (b.id === 407246844) youngSchool(this.mass, this.brickwork, b);
+    else if (b.id === 407246844) youngSchool(this.mass, this.brickwork, panes, decks, b);
+    else if (b.id === 407246854) communityCenter(this.mass, streetBrick, panes, decks, b);
     else if (b.id === 407402449) busTerminal(shops, b.ring, panes, decks);
     else if (b.id === 407403104) pilotPlace(this.mass, this.brickwork, panes, decks, b);
     else if (b.id === 407402895) pilotAnnex(this.mass, this.brickwork, panes, decks, b);
