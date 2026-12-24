@@ -1,3 +1,4 @@
+import { boulevardRamps, salterWalk, westBoulevard } from './VirginiaBeachWalk.js';
 import { rowDoors } from '../landmarks/YoungTerrace.js';
 import { southCorners } from './SouthCorners.js';
 import { banks, panels } from './WalkRuns.js';
@@ -76,30 +77,9 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   const drive = (id, pts) => crossingBed.ribbon(pts, roads.get(id).width, false);
   courts(plan.buildings, grass, walks);
 
-  // West Virginia Beach Boulevard. The opposite banks break at
-  // different parking entries. Leave the intersection ladders flush.
   const west = road(20607676);
-  apron(20607676, west.slice(1, 10), 5.7);
-  pave([[-341.12, -475.58], [-414.88, -403.73]]);
-  pave([[-419.22, -399.58], [-455.96, -363.62], [-467.49, -351.59]]);
-  pave([[-471.26, -347.94], [-480.69, -339.03], [-488.67, -331.79],
-    ...path(330108666).slice(0, 3).reverse()]);
-  pave([[-329.26, -461.91], [-361.41, -430.54]]);
-  pave([[-365.86, -426.28], [-377.14, -415.23]]);
-  pave([[-382.53, -411.06], [-441.12, -353.94]], 1.62);
-  pave([[-445.75, -347.56], [-456.65, -336.85]]);
-  pave([[-464.71, -329.42], [-481.25, -314.29]]);
-  pave([[-486.8, -309.84], path(1272226390)[8]]);
-  curb(20607676, [[-337, -466.94], west[2], west[3], [-407.3, -398.52]], -1, false);
-  curb(20607676, [[-412.62, -393.32], west[5], [-460.54, -345.75]], -1, false);
-  curb(20607676, [[-465.51, -340.84], west[7], west[8], [-503.6, -311.18]], -1, false);
-  curb(20607676, [[-337, -466.94], [-368, -436.7]], 1, false);
-  curb(20607676, [[-372.22, -432.6], [-383.97, -421.2]], 1, false);
-  curb(20607676, [[-388.28, -417.02], west[4], [-446.83, -359.91]], 1, false);
-  curb(20607676, [[-452.2, -354.48], [-456, -350.51]], 1, false);
-  curb(20607676, [[-467.95, -338.52], west[7], [-486.52, -322.31]], 1, false);
-  curb(20607676, [[-492.03, -318.03], [-503.6, -311.18]], 1);
-  pave(path(1304306979));
+  westBoulevard(roads.get(20607676), path, { downtown, brick, grass, borders, landings }, mass);
+  pave([[-463.84, -355.43], ...path(1304306979).slice(1)]);
   drive(649171764, road(649171764).slice(-3));
   drive(20607676, west.slice(1, 10));
   drive(20589853, road(20589853).slice(-3));
@@ -189,13 +169,9 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   landing([-199.32, -519.51], [-192.48, -521.2], 2.4);
   curb(690929312, [[-202, -525.48], [-192, -528.02]], -1, false);
   pave([[-222.89, -543.29], [-179.2, -554.75], path(1303756586)[1]]);
-  pave([...path(1303748461), ...path(1303756590).slice(0, 2).reverse()]);
-  pave([...path(1303756588).slice(0, 2), [26, -606.66], [50, -612.91]], 1.92);
-  pave([[-3.43, -571.29], [24, -579.02], path(1304456993)[1], ...path(1304464028).slice(1, 3)]);
+  pave(path(1303748461));
   curb(1057880852, [road(1057880852)[0], [-219.2, -533.35]], -1, false);
   curb(20599949, [[-171.44, -533.23], [-111, -548.88]], -1);
-  curb(20599949, [[-111, -548.88], [-25.11, -571.1]], -1, false);
-  curb(20599949, [[-4, -576.84], [73, -598.22]], -1, false);
   curb(20599949, [[73, -598.22], east[3]], -1);
   curb(47972535, [[63, -608.75], [-7, -590.01]], -1);
 
@@ -236,4 +212,6 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   grass.shape([[143, -394], [146, -435], [169, -458], [217, -460], [227, -405]]);
   brick.shape([[140, -393], [146, -389], [220, -401], [224, -416], [156, -407]]);
   southCorners(plan, { trees, grass, brick, roads, path, pave, curb, drive });
+  const refugePlates = salterWalk(roads, path, { downtown, grass, brick, borders, landings }, mass);
+  return [...refugePlates, ...boulevardRamps({ landings })];
 }
