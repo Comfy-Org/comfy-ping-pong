@@ -641,6 +641,41 @@ function southServiceCourt(batch,wall,solid,m){
   pad.box(m.reveal,6.88,8.52,1.79,2.55,-.38,2.15);
 }
 
+// Angle back from the street bulkhead into the plaza. Keep the surveyed
+// face fixed and cut the two banks of steel sash into it. Bay widths and
+// reveal depths are estimates from the entrance views.
+function plazaShedWall(w,m,precast,glass){
+  const end=w.length,pitch=end/2;
+  w.box(m.roof,0,end,7.42,7.78,-.34,.10);
+  w.box(m.reveal,0,end,7.33,7.42,-.26,.04);
+  w.box(m.shadow,0,end,.05,.28,-.34,-.04);
+  for(let i=0;i<2;i++){
+    const start=i*pitch,stop=start+pitch,center=start+pitch/2;
+    const a=center-3.39,b=center+3.39;
+    w.box(precast,start+.028,a,.28,7.33,-.38,0);
+    w.box(precast,b,stop-.028,.28,7.33,-.38,0);
+    if(i)w.box(m.reveal,start-.028,start+.028,.28,7.33,-.28,-.04);
+    for(const [bottom,top] of [[.28,.85],[4.04,5.66],[6.78,7.33]]){
+      w.box(precast,a,b,bottom,top,-.38,0);
+    }
+    for(const [lo,hi] of [[.85,4.04],[5.66,6.78]]){
+      w.box(m.sash,a,b,lo,hi,-.36,-.29);
+      glass.addPanel(w,[a+.08,b-.08],[lo+.09,hi-.08],{
+        columns:[0,8],rows:[0,2],depth:-.28,filter:[.62,.75,.78],
+      });
+      for(let k=1;k<8;k++){
+        const x=a+.08+(b-a-.16)*k/8;
+        const r=k===4?.052:.024;
+        w.box(m.sash,x-r,x+r,lo,hi,-.29,-.18);
+      }
+      const mid=(lo+hi)/2;
+      w.box(m.sash,a,b,mid-.032,mid+.032,-.27,-.16);
+      w.box(m.reveal,a,b,lo,lo+.08,-.28,.045);
+      w.box(m.shadow,a,b,hi-.08,hi,-.28,-.015);
+    }
+  }
+}
+
 function transitShed(batch,wall,solid,m,parent){
   // Surveyed shoreline and shed perimeter. The stepped south wall and glass
   // sash are visible across the open slip from the approach at Pier 9.
@@ -689,6 +724,12 @@ function transitShed(batch,wall,solid,m,parent){
     if(i===2)continue; // The public portal replaces this short end of the shed.
     const a=i===3?[-564.17,46.0]:ring[i],b=ring[(i+1)%ring.length];
     const w=wall(xy(b),xy(a)),len=w.length;
+    if(i===1){
+      const skin=apron.clone();
+      skin.userData.wallBasis=[w.tx,w.tz];
+      plazaShedWall(w,m,skin,glass);
+      continue;
+    }
     if(i===8){
       const endWall=concrete('#d6d2c7');
       endWall.userData.wallBasis=[w.tx,w.tz];
@@ -728,13 +769,7 @@ function transitShed(batch,wall,solid,m,parent){
         w.box(m.roof,x-span-.20,x+span+.20,4.04,4.21,.0,.45);
       }
       for(const [lo,hi] of [[len>80?2.53:1.13,3.76],[5.93,6.58]]){
-        if(i===1){
-          w.box(m.sash,x-span-.10,x+span+.10,lo-.10,hi+.10,.016,.038);
-          glass.addPanel(w,[x-span,x+span],[lo,hi],{
-            columns:[0,7],rows:[0,2],depth:.05,filter:[.48,.67,.70],
-          });
-          w.box(m.reveal,x-span-.13,x+span+.13,lo-.14,lo-.05,.01,.18);
-        }else w.panel(m.industrial,x-span,x+span,lo,hi,.05);
+        w.panel(m.industrial,x-span,x+span,lo,hi,.05);
         for(let k=1;k<7;k++){
           const at=x-span+span*k/3.5;
           w.box(m.sash,at-.027,at+.027,lo,hi,.051,.071);
