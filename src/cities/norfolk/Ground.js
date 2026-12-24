@@ -452,7 +452,7 @@ export class Ground {
         addMonticello(mass, b, streetBrick, towerPanes, washedBrick, roofDecks) ||
         addCharlotte(mass, b, streetBrick, eastSurfaces) || addDowntown(mass, b, streetBrick, towerPanes, roofDecks, brambleton.shingles) ||
         addExchangeBlock(mass, b, towerPanes, streetBrick, granby.formwork, roofDecks) ||
-        addGranbyApproach(granby, b) ||
+        addGranbyApproach(granby, b, towerPanes, roofDecks) ||
         granbyCorners(granby, b, towerPanes, roofDecks) || southRow(granby, b, towerPanes, roofDecks) ||
         addGranbyRow(granby, b, towerPanes, roofDecks) || addAutoRow(granby, b, towerPanes, roofDecks) ||
         addEastBrambleton(mass, b, streetBrick, eastSurfaces) || addBoulevard(mass, b, streetBrick);

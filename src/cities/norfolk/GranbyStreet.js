@@ -446,9 +446,10 @@ function olneyCourt({ pts, width }, { walks, brick, grass, white }, kerbs, aspha
 // At the side streets Granby meets each road on a skew. Offset the two
 // actual centre lines to find each corner, then run a tangent arc
 // between the gutters. Keep the entire pedestrian landing at grade.
-function artsWalks(roads, { brick, walks }, kerbs, asphalt, edge) {
+function artsWalks(roads, { brick, walks, borders }, kerbs, asphalt, edge, mass) {
   const granby = roads.find(r => r.id === 47973198);
   showroomYard(roads, walks, kerbs, asphalt);
+  const starkeEnds = {};
   const direction = ([x, z], [u, v]) => {
     const length = Math.hypot(u - x, v - z);
     return [(u - x) / length, (v - z) / length];
@@ -484,6 +485,19 @@ function artsWalks(roads, { brick, walks }, kerbs, asphalt, edge) {
         layer.shape([at(-0.25, -0.25), ...arc]);
       }
       kerbs.ribbon([at(0, radius), at(0, reach)], 0.82, false);
+      if (id === 20608291) {
+        // Stop the raised granite before the zebra. Match the last
+        // station to Granby's normal, even on the slightly skew corner.
+        const stations = Array.from({ length: 6 }, (_, j) => {
+          const angle = (j + 4) * Math.PI / 20;
+          return lip => at(radius - (radius - lip) * Math.cos(angle), radius - (radius - lip) * Math.sin(angle));
+        });
+        const end = at(radius, 0);
+        stations.push(lip => [end[0] - dir * b * lip, end[1] + dir * a * lip]);
+        starkeEnds[dir > 0 ? 'north' : 'south'] = end[1] - dir * a * granby.width / 2;
+        sidewalkCurb(mass, stations, 0.31, true, false);
+        borders.push({ stations, width: 0.31 });
+      }
     }
   }
 
@@ -500,8 +514,10 @@ function artsWalks(roads, { brick, walks }, kerbs, asphalt, edge) {
   for (const side of [-1, 1]) {
     const runs = side < 0
       ? [[-416, -340], [-323, -297], [-269, -104]]
-      : [[-405, -363], [-345, -309], [-269, -253], [-242, -202], [-173, -156], [-145, -141], [-130, -125], [-115, -104]];
-    curbRuns(granby, runs, side, edge);
+      : [[-405, -363], [-345, -309], [-269, -253], [-242, starkeEnds.north], [starkeEnds.south, -182], [-173, -156], [-145, -141], [-130, -125], [-115, -104]];
+    curbRuns(granby, runs, side, (a, b, bank, half, start, end) => {
+      edge(a, b, bank, half, start && a[1] !== starkeEnds.south, end && b[1] !== starkeEnds.north);
+    });
   }
 }
 
@@ -740,7 +756,7 @@ function theatreWalk({ brick, walks, borders }, kerbs, asphalt, mass) {
 
 // Distances north along Granby and east into the two yards. Use the
 // actual lot lines so the walks terminate at the recessed entrances.
-function eastCourts(buildings, { brick, walks, grass }, kerbs, asphalt, mass) {
+function eastCourts({ buildings, roads }, { brick, walks, grass, borders }, kerbs, asphalt, mass) {
   const lot = id => {
     const { ring } = buildings.find(b => b.id === id);
     const { point } = edgeFrame(ring[2], ring[3]);
@@ -769,8 +785,19 @@ function eastCourts(buildings, { brick, walks, grass }, kerbs, asphalt, mass) {
     ...curve(office(27.46, 37.68), office(27.46, 41), office(30.82, 41))];
   grass.shape(corner);
   curb(corner, kerbs, mass);
-  const starke = [office(35.1, 1.32), office(36.1, 41.45)];
-  curb(starke, kerbs, mass);
+  // The two lots sit at different angles to Starke. Use the actual
+  // road edge for both gutters and taper the brick behind the walks.
+  const { pts, width } = roads.find(r => r.id === 20608291);
+  const { point } = edgeFrame(pts[1], pts[2]);
+  function bank(side, end) {
+    const start = 1.94;
+    const stations = [start, end].map(t => d => point(t, side * (width / 2 + d)));
+    kerbs.ribbon(stations.map(p => p(0.15)), 0.64, false);
+    sidewalkCurb(mass, stations, 0.31);
+    borders.push({ stations, width: 0.31 });
+    return stations.map(p => p(0));
+  }
+  const starke = bank(-1, 43.45);
   brick.shape([...starke, office(32.35, 41.45), office(31.1, 1.32)]);
 
   // The showroom's side lane curves into a loading court facing
@@ -794,8 +821,7 @@ function eastCourts(buildings, { brick, walks, grass }, kerbs, asphalt, mass) {
 
   // Meet the north walk on Starke. The two street corners are flush
   // where the crosswalk ends, then rise alongside the loading lane.
-  const north = [motor(-33.8, 1.07), motor(-34.47, 33.82)];
-  curb(north, kerbs, mass);
+  const north = bank(1, 34.66);
   brick.shape([...north, motor(-23.94, 33.82), motor(-23.94, -2.63), motor(-32.2, -2.63)]);
   const bed = [
     ...curve(motor(-29.45, 5.7), motor(-29.45, 1.37), motor(-27.08, 1.37)),
@@ -879,7 +905,7 @@ export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass
   promenade.shape([[-165, 281], [-157, 281], [-157, 397.4], [-125.7, 397.56],
     [-125.7, 405.23], [-157, 405.3], [-157, 429.87], [-164.4, 429.87]]);
   avenues.promenade = promenade;
-  eastCourts(buildings, avenues, kerbs, asphalt, mass);
+  eastCourts({ buildings, roads }, avenues, kerbs, asphalt, mass);
   olneyCourt(roads.find(r => r.id === granbyDrive), avenues, kerbs, asphalt, mass);
   campusWalk(avenues, kerbs, asphalt, mass);
   studentCourt(avenues);
@@ -901,11 +927,12 @@ export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass
     const station = p => width => offset(p, d + side * width);
     const stations = [station(a), station(b)];
     sidewalkCurb(mass, stations, 0.31, lowerStart, lowerEnd);
-    if (a[1] >= 284 && (side < 0 || a[1] >= 410.28)) avenues.borders.push({ stations, width: 0.31 });
+    const arts = a[1] >= -269 && b[1] <= -104;
+    if (arts || (a[1] >= 284 && (side < 0 || a[1] >= 410.28))) avenues.borders.push({ stations, width: 0.31 });
   }
   eastWilson(roads.find(r => r.id === eastWilsonId), avenues, kerbs, asphalt, mass);
   wilsonStreet(roads.find(r => r.id === wilsonId), avenues, kerbs, asphalt, mass);
-  artsWalks(roads, avenues, kerbs, asphalt, edge);
+  artsWalks(roads, avenues, kerbs, asphalt, edge, mass);
   const granby = roads.find(r => r.id === 1217201552);
   // Four service drives interrupt the theatre block. Follow the mapped
   // centre line at each mouth, easing the asphalt into the side lanes.

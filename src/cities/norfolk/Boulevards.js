@@ -262,7 +262,7 @@ function downtownWalks(paths) {
     // bank split at Starke and finish both verges at the 741 crossing.
     [1304312513, 4, 7, true], [1304315910, 3, 0, true], [1304315909, 8, 7, true],
     [1304312515, 2, 0, true], [1304315914, 3, 1, true],
-    [1272229013, 1, 5], [1304315916, 3, 4],
+    [1272229013, 1, 7], [1304315916, 1, 2], [1304315916, 4, 5],
     // Arts district to the two returns on Brambleton.
     [1272229002, 3, 0], [1304312511, 3, 5], [400665832, 2, 5],
     [1272229005, 0, 1], [1272229007, 1, 2], [1272229012, 1, 3], [1304315907, 5, 0],
@@ -499,11 +499,17 @@ export function boulevards(plan, plaza) {
   // The mapped sidewalk crosses the mouth of Posey Lane as one way.
   // End the paving and the soldier courses at the two curb ramps.
   const paved = plan.paths.flatMap(p => {
-    // The outer Starke walk follows the bend beneath 741. Keep the
-    // wide landing outside the recessed doors and behind the curb.
-    if (p.id === 1272229013) {
-      return [{ ...p, pts: [...p.pts.slice(0, 2), [-148.48, -217.58],
-        [-143.6, -218.91], [-133.8, -220.3], p.pts[2]] }];
+    // The straight links from the zebra cut through the Starke
+    // gutters. Keep the paving parallel to the road past both lawns
+    // before resuming the mapped walk towards 741 Monticello.
+    if (p.id === 1272229013 || p.id === 1304315916) {
+      const { at, road, length } = roads.find(s => s.road.id === 20608291 && s.travelled > 0);
+      const north = p.id === 1272229013;
+      const offset = (north ? 1 : -1) * (road.width / 2 + 0.66 + p.width / 2);
+      const pts = [p.pts[0], at(1.94, offset), at(length, offset)];
+      if (north) pts.push(p.pts[1], [-148.48, -217.58], [-143.6, -218.91], [-133.8, -220.3], p.pts[2]);
+      else pts.push(...p.pts.slice(2));
+      return [{ ...p, pts }];
     }
     // The straight line between the two crossings cuts into the
     // carriageway. Fit the panels behind the south curb at each bend.

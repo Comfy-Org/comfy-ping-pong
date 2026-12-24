@@ -153,7 +153,7 @@ function cornerLantern(mass, f, top) {
   mass.block(square(1.23), { base: top + 5.41, top: top + 5.62, tone: lancet, edges: false });
 }
 
-export function addGranbyApproach(granby, b) {
+export function addGranbyApproach(granby, b, glass, decks) {
   if (b.id === 407402935) {
     wilsonCorner(granby, b.ring);
     return true;
@@ -163,7 +163,7 @@ export function addGranbyApproach(granby, b) {
     return true;
   }
   if (b.id === 407403198) {
-    artsBlock(granby, b.ring);
+    artsBlock(granby, b.ring, glass, decks);
     return true;
   }
   if (b.id === 407402524) {
