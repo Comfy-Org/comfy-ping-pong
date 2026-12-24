@@ -568,11 +568,12 @@ export function boulevards(plan, plaza) {
     1272229008, 1272229009, 1272229010, 1272229011, 1304315908, // Granby at Olney and Starke
     1304315911, 1304315915, // Starke and the entrance at 741 Monticello
     392769156, 1454030440, 1454030438, 1454030443, 407973508, 625191248, // Freemason
-    1324737886, 1324738440, 1478676484, 1478676485, 1492972451, 1492972452, // Scope Plaza
+    1324737886, 1324738440, 1478676485, 1492972451, 1492972452, // Scope Plaza
     ...downtownCrossings,
   ]);
   for (const { road, at, length, v } of crossings) {
     if (charlotte.has(road.id) || platformCrossings.has(road.id)) continue;
+    if (road.id === 1478676484) continue; // brick crossing at the Scope steps in PlazaApproach
     if (road.id === 1215394582) continue; // continuous walk across the two aprons at 440
     // One continuous ladder over the Boush fork, laid with the hotel kerb.
     if (road.id === 1493522574 || road.id === 1493522576) continue;

@@ -214,12 +214,23 @@ export function plazaApproach(avenues, kerbs, road, mass) {
   }
   rim[0][0] = -70;
   rim[rim.length - 1][0] = 71;
-  curb(rim, kerbs, mass);
+  kerbs.ribbon(rim, 0.72, false);
+  sidewalkCurb(mass, rim.map(([x, z]) => d => [x, z + 0.15 - d]), 0.3, true, false);
   avenues.brick.shape([[-71, 102.2], [71, 102.2], ...rim.slice().reverse()]);
   // Follow the south carriageway to the loading apron at 440. Keep the
   // two crossing heads flush and drop the last stone at the driveway.
   const bank = [-67, -32, -14.7].map(x => d => [x, level(south, x) + 3.75 + d]);
   kerbs.ribbon(bank.map(at => at(0.15)), 0.7, false);
   sidewalkCurb(mass, bank, 0.3);
-  return tide(avenues.bars);
+  // The brick crossing follows the slight skew between the two
+  // surveyed carriageway nodes. Carry the same flush paving as the
+  // track bed over the gap in the median, framed by two white lines.
+  const tracks = tide(avenues.bars);
+  const crossing = [[74.58, 104.47], [74.62, 108.29], [74.69, 116.81], [74.76, 120.54]];
+  tracks.bed.ribbon(crossing, 4.28, false);
+  for (const side of [-1, 1]) {
+    const line = crossing.map(([x, z]) => [x + side * 2.12, z]);
+    avenues.bars.ribbon(line, 0.21, false);
+  }
+  return tracks;
 }

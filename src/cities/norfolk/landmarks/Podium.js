@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { within, strips } from '../plan.js';
 import { Flat } from '../geometry.js';
-import { concrete, coping, granite, ribbed, bronze, landingBrick, landingStone, stairStone, PAVER } from '../materials.js';
+import { concrete, coping, granite, ribbed, bronze, landingBrick, landingStone, stairStone, planterFinish, PAVER } from '../materials.js';
 import { cheekStones, parapet } from './PlazaStone.js';
-import { grandStair, grandLanding, stoneLanding, charlotteStair } from './PlazaSteps.js';
+import { grandStair, grandLanding, stoneLanding, stairSlab, charlotteStair, charlotteWall } from './PlazaSteps.js';
 import { exhibition } from './ExhibitionCanopy.js';
 import { garageDrop, garagePortal } from './ScopeGarage.js';
 import { northWall } from './NorthPlaza.js';
@@ -58,8 +58,8 @@ function stairs(f, parts, shadows) {
     const back = start ? start - 0.024 : f.charlotte ? -1.45 : -0.25;
     const level = start ? y : 0.006;
     const front = landing ? end - run : back;
-    if (landing && f.grand) grandLanding(f, parts, back, front, level);
-    else if (landing && (f.charlotte || f.north)) stoneLanding(f, parts.flags, back, front, level);
+    if (landing && (f.grand || f.charlotte)) grandLanding(f, parts, back, front, level);
+    else if (landing && f.north) stoneLanding(f, parts.flags, back, front, level);
     else if (landing) {
       const depth = front - back;
       const border = PAVER;
@@ -73,25 +73,8 @@ function stairs(f, parts, shadows) {
         parts.cap.box(border, 0.08, depth, sx, level - 0.08, sz, turn);
       }
     }
-    // [distance down the flight, height, fraction down the slab texture]
-    const section = [
-      [front, level, 0],
-      [end - 0.014, level, 0.59], [end, level - 0.014, 0.63],
-      [end, y - 0.052, 0.72], [end - 0.024, y - 0.062, 0.76],
-      [end - 0.024, y - RISE, 1],
-    ];
-    const slab = new THREE.PlaneGeometry(width, 1, 1, section.length - 1);
-    const { position, uv } = slab.attributes;
-    for (const [j, [along, h, fraction]] of section.entries()) {
-      for (let i = 0; i < 2; i++) {
-        const k = j * 2 + i;
-        position.setXYZ(k, (i - 0.5) * width, h, along);
-        uv.setXY(k, i * Math.round(width / 1.25), 1 - fraction);
-      }
-    }
-    const folded = slab.toNonIndexed();
-    folded.computeVertexNormals();
-    parts.stair.add(folded, f.top[0], 0, f.top[1], turn);
+    const slab = stairSlab(front, end, level, y, RISE, width);
+    parts.stair.add(slab, f.top[0], 0, f.top[1], turn);
   }
 }
 
@@ -164,7 +147,7 @@ export function buildPodium(plaza, paths, hall, shadows) {
   const flights = [], colliders = [];
   const rails = new Parts(), walls = new Parts(), cap = new Parts(), stair = new Parts();
   const brick = new Parts(), trim = new Parts(), stone = new Parts();
-  const parts = { rails, walls, cap, stair, brick, trim, stone, flags: new Parts() };
+  const parts = { rails, walls, cap, stair, brick, trim, stone, flags: new Parts(), border: new Parts() };
   const charlotteWidths = new Map([[400696221, 20], [400696222, 15], [400696223, 15]]);
   const onRim = (p) => plaza.ring.some(([x, z]) => Math.hypot(x - p[0], z - p[1]) < 0.2);
   for (const path of paths) {
@@ -252,8 +235,13 @@ export function buildPodium(plaza, paths, hall, shadows) {
     const last = right < len ? right - 0.04 : right;
     if (last <= first) continue;
     parapet(parts, point, first, last - first, turn, STREET);
+    // Follow only the south rim between the three mapped openings.
+    if (a === plaza.ring[22] || a === plaza.ring[23] || a === plaza.ring[24]) {
+      charlotteWall(parts, point, first, last - first, turn, STREET, shadows);
+    }
   }
-  group.add(parts.flags.mesh(landingStone(), 'Plaza stair terraces'),
+  group.add(parts.border.mesh(planterFinish(), 'Charlotte planting borders'),
+    parts.flags.mesh(landingStone(), 'Plaza stair terraces'),
     stone.mesh(concrete(), 'Plaza cast piers and fascia'),
     rails.mesh(bronze(), 'Podium handrails'), walls.mesh(ribbed(), 'Plaza retaining walls'),
     cap.mesh(coping(), 'Podium coping'), trim.mesh(granite(), 'Podium plinth and reveals'),

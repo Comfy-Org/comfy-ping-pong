@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { castStone, concrete, concreteDeep, coping, travertine, granite, bowlLining, landingStone } from '../materials.js';
+import { castStone, concrete, concreteDeep, coping, travertine, granite, bowlLining, landingStone, stairStone } from '../materials.js';
 import { Parts } from './parts.js';
 import { STREET } from './Podium.js';
+import { stairSlab } from './PlazaSteps.js';
 import { hallRailings, RAIL_SILL } from '../props/ChryslerRailings.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Facade } from './Facade.js';
@@ -358,20 +359,20 @@ export function buildChryslerHall(footprint, shadows, benches) {
   // The opening between the south guards spans five bays. Continue
   // from the Charlotte landing up to the foyer, returning each tread
   // around both ends so the terrace stays open in both directions.
-  const southSteps = [];
+  const southSteps = [], approach = new Parts();
   for (let i = 0; i < STEPS; i++) {
     const run = (STEPS - i) * 0.33, span = 2.5 * pitch + run;
     const end = z1 + run, top = (i + 1) * RISE;
-    stone.box(2 * span, RISE, run, x, i * RISE, z1 + run / 2);
-    facade.frames.box(2 * span, 0.037, 0.046, x, top - 0.032, end - 0.017);
+    const back = i === STEPS - 1 ? 0 : run - 0.33 - 0.024;
+    approach.add(stairSlab(back, run, top, top, RISE, 2 * span, true), x, 0, z1);
     shadows.pad(x, i * RISE, end, 2 * span, 0.04, 0, 0.22, 0.42);
     for (const side of [-1, 1]) {
       const edge = x + side * span;
-      facade.frames.box(0.046, 0.037, run, edge - side * 0.017, top - 0.032, z1 + run / 2);
       shadows.pad(edge, i * RISE, z1 + run / 2, 0.04, run, 0, 0.23);
     }
     southSteps.push({ end, span, top });
   }
+  group.add(approach.mesh(stairStone(), 'Charlotte foyer steps'));
   // The closed ends of the plinth sit behind the last two column bays.
   const plinthWidth = inset + 2 * pitch;
   for (const side of [-1, 1]) {

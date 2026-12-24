@@ -126,8 +126,12 @@ function pavilionWalk(walks, kerbs, asphalt, mass) {
   // Follow the public walk as it drifts away from the travel lane.
   // Ease back to the garage crossing and the radius at Bank Street.
   const edge = [[17.4, 120.08], [41, 120.25], [65.9, 120.46], [68.4, 120.73], [71, 120.73]];
-  curb(edge, kerbs, mass);
+  kerbs.ribbon(edge, 0.68, false);
+  sidewalkCurb(mass, edge.map(([x, z]) => d => [x, z - 0.15 + d]), 0.3, false, false);
   taper(17.4, 120.08, -1, 1.35, mass);
+  taper(71, 120.73, 1, 1.37, mass);
+  walks.shape([[68.4, 120.9], [71, 120.9], [72.37, 120.54], [77, 120.54],
+    [76.38, 123.04], [73.18, 124.22], [68.4, 122.35]]);
   asphalt.shape([[16.05, 119.3], [71, 119.3], ...edge.slice().reverse(), [16.05, 120.08]]);
   walks.shape([[16.05, 120.25], [41, 120.42], [65.9, 120.63], [68.4, 120.9],
     [68.4, 122.35], [16.05, 122.12]]);
@@ -153,14 +157,14 @@ export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows) {
   academyGround(avenues, kerbs, asphalt, mass, corner);
   // The stair aprons are cut to the actual flight widths in Podium.
   // Brick fills the spaces between them, including the verge beside
-  // the crossing. Turn the stone kerb down before the zebra stripes.
+  // the crossing. Turn the stone kerb down before the brick crossing.
   brick.shape([[-72, 95.88], [138, 94.75], [138, 104.42], [-72, 104.25]]);
   const edge = [[77.92, 104.39], [83.1, 104.32], [118.38, 104.38], [139.99, 104.43]];
   kerbs.ribbon(edge, 0.68, false);
   sidewalkCurb(mass, edge.map(([x, z]) => d => [x, z + 0.15 - d]), 0.3, false, true);
   asphalt.shape([...edge, [139.99, 105.13], [77.92, 105.23]]);
-  for (const [x, sign] of [[71, 1], [77.92, -1]]) taper(x, 104.39, sign, 1.6, mass);
-  walks.shape([[70.97, 103.72], [77.93, 103.72], [76.71, 104.56], [72.31, 104.56]]);
+  for (const [x, sign] of [[71, 1], [77.92, -1]]) taper(x, 104.39, sign, 1.18, mass);
+  walks.shape([[70.97, 103.72], [77.93, 103.72], [76.74, 104.47], [72.18, 104.47]]);
   brick.ribbon([[-66.8, 122.7], [10.6, 122.7]], 3.88, false);
   brick.ribbon([[65.7, 126], [65.7, 160]], 6.86, false);
   brick.ribbon([[90.15, 125], [89.7, 163.7]], 4.12, false);

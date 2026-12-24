@@ -5,6 +5,47 @@ import { Flat } from '../geometry.js';
 import { strips } from '../plan.js';
 import { Parts, casting } from './parts.js';
 
+// Fold a single profile over the tread, bevel and recessed riser.
+// At the hall the same section turns around both ends. The width
+// shrinks with depth so the mitres meet even under the overhang.
+export function stairSlab(back, end, level, y, rise, width, returns = false) {
+  const section = [
+    [back, level, 0],
+    [end - 0.014, level, 0.59], [end, level - 0.014, 0.63],
+    [end, y - 0.052, 0.72], [end - 0.024, y - 0.062, 0.76],
+    [end - 0.024, y - rise, 1],
+  ];
+  const positions = [], uv = [];
+  const face = (a, b, c, d) => {
+    // At the top step both returns end in a single point.
+    const vertices = a === b ? [b, c, d] : [a, c, b, b, c, d];
+    for (const [x, h, z, u, v] of vertices) {
+      positions.push(x, h, z);
+      uv.push(u, 1 - v);
+    }
+  };
+  const tiles = Math.round(width / 1.25);
+  const courses = section.map(([z, h, v]) => {
+    const half = width / 2 + (returns ? z - end : 0);
+    return [[-half, h, z, 0, v], [half, h, z, tiles, v]];
+  });
+  for (let i = 1; i < courses.length; i++) {
+    const [a, b] = courses[i - 1], [c, d] = courses[i];
+    face(a, b, c, d);
+    if (!returns) continue;
+    const side = ([x, h, z, , v]) => [x, h, z, z / 1.25, v];
+    const root = ([x, h, , , v]) => [x, h, 0, 0, v];
+    const left = side(a), right = side(b);
+    face(a[2] ? root(a) : left, left, root(c), side(c));
+    face(right, b[2] ? root(b) : right, side(d), root(d));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
 // Align the slab grid with the steps. The long joints continue across
 // every change in level and the expansion bands take the rail sockets.
 export function stoneLanding(f, flags, back, front, level) {
@@ -22,12 +63,12 @@ export function stoneLanding(f, flags, back, front, level) {
 // under the rails to the bottom, then fan out towards the Bute walk.
 // Cut the paving out of the frame so the two surfaces meet edge to edge.
 export function grandLanding(f, { flags, brick }, back, front, level, flare = 0) {
-  const half = f.width / 2, rail = half / 2;
+  const half = f.width / 2, rail = f.charlotte ? 5.18 : half / 2;
   const outline = (l, r, inset, spread) => [
     f.at(back + inset, l), f.at(back + inset, r),
     f.at(front - inset, r + spread), f.at(front - inset, l - spread),
   ];
-  const edge = 2 * PAVER;
+  const edge = f.charlotte ? 1.5 * PAVER : 2 * PAVER;
   const fields = [
     outline(-half + edge, -rail - edge, edge, 0),
     outline(-rail + edge, rail - edge, edge, 0),
@@ -195,6 +236,54 @@ function wing(f, side, parts, colliders, shadows, street) {
   });
 }
 
+// The street side of the Charlotte parapet steps down at each
+// stair. The heels stay on the retaining strip. Only the upper
+// troughs cantilever out over the brick verge, clear of the walk.
+export function charlotteWall(parts, point, first, length, turn, street, shadows) {
+  const { walls, cap, stone, trim, border } = parts;
+  const count = Math.max(3, Math.round(length / 6.5)), pitch = length / count;
+  for (let i = 0; i < count; i++) {
+    const t = first + (i + 0.5) * pitch;
+    const [x, z] = point(t);
+    const step = Math.min(i, count - 1 - i, 2);
+    const head = -0.32 + step * 0.27, w = pitch - 0.045;
+    // Local -Z faces Charlotte. Deep diagonal cuts at the ends
+    // reveal the recessed piers between adjacent panels.
+    const shell = casting([
+      [street + 0.18, w - 0.38, 0.26, 0, -0.12, 0, 0.08],
+      [street + 0.39, w - 0.38, 0.32, 0, -0.15, 0, 0.08],
+      [head - 0.25, w, 0.81, 0, -0.39, 0, 0.33],
+      [head - 0.14, w, 0.81, 0, -0.39, 0, 0.33],
+    ]);
+    const uv = shell.attributes.uv;
+    const pos = shell.attributes.position;
+    for (let j = 0; j < uv.count; j++) {
+      uv.setXY(j, 0.5 + pos.getX(j) / w, (pos.getY(j) - street) / (head - street));
+    }
+    walls.add(shell, x, 0, z, turn);
+    const course = (batch, bottom, top, width, depth, offset) => {
+      batch.add(casting([[bottom, width, depth, 0, -offset],
+        [top, width, depth, 0, -offset]], 0.31), x, 0, z, turn);
+    };
+    course(trim, head - 0.14, head - 0.09, w - 0.04, 0.77, 0.38);
+    course(stone, head - 0.09, head, w, 0.88, 0.41);
+    course(cap, head, head + 0.09, w, 0.92, 0.42);
+    course(trim, head + 0.09, head + 0.105, w - 0.32, 0.56, 0.48);
+    const n = Math.ceil(w / 0.86), spacing = (w - 0.83) / n;
+    for (let k = 0; k < n; k++) {
+      const seed = t + 4.2 * k;
+      const [px, pz] = point(t + (k - (n - 1) / 2) * spacing, 0.54);
+      const h = 0.26 + 0.06 * step + 0.078 * Math.sin(seed);
+      const crown = new THREE.IcosahedronGeometry(1, 1).scale(spacing * 0.8, h, 0.34);
+      border.add(tinted(crown, leafTints[k % 2 ? 4 : 0]), px, head + 0.14 + h * 0.42, pz, turn);
+      const [sx, sz] = point(t + (k - n / 2) * spacing, 0.71);
+      const spray = new THREE.IcosahedronGeometry(1, 0).scale(0.39, h * 0.82, 0.29);
+      border.add(tinted(spray, leafTints[(i + k) % 3]), sx, head + 0.18, sz, turn);
+    }
+    shadows.pad(x, street, z, w - 0.22, 0.63, turn, 1.45, 0.47);
+  }
+}
+
 export function grandStair(f, parts, group, shadows, colliders, street) {
   grandLanding(f, parts, f.end - 0.024, f.end + 4.8, street + 0.006, 1.14);
   const garden = new Parts(), shrubs = new Parts();
@@ -205,9 +294,9 @@ export function grandStair(f, parts, group, shadows, colliders, street) {
   group.add(garden.mesh(planterFinish(), 'Monticello planting borders'), shrubs.mesh(hedge(), 'Stepped entrance hedges'));
 }
 
-// The wide centre aisles meet the original paths. Carry each flight's
-// slab grid across the flat sidewalk, stopping inside the gutter.
+// Continue the three aisles to the street. The stone shoulders flare
+// across the flat walk and stop just inside the granite gutter.
 export function charlotteStair(f, parts, shadows, colliders, street) {
-  stoneLanding(f, parts.flags, f.end - 0.024, f.end + 4.14, street + 0.006);
+  grandLanding(f, parts, f.end - 0.024, f.end + 4.14, street + 0.006, 1.36);
   for (const side of [-1, 1]) divider(f, side * 5.18, parts, shadows, colliders);
 }
