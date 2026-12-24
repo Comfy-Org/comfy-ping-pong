@@ -65,6 +65,7 @@ import { Granby } from './landmarks/Granby.js';
 import { buildScopeArena } from './landmarks/ScopeArena.js';
 import { buildChryslerHall } from './landmarks/ChryslerHall.js';
 import { buildPodium, STREET } from './landmarks/Podium.js';
+import { garagePlanting } from './landmarks/ScopeGarage.js';
 import { buildScopePlaza } from './landmarks/ScopePlaza.js';
 import { parkInLots } from './props/Parking.js';
 import { buildSignals } from './props/Signals.js';
@@ -383,6 +384,7 @@ export class Ground {
     this._lay(avenues.grass, surface.lawn(), 'Medians and verges');
     const turf = new Flat(), shrubs = new Parts();
     arenaGardens(turf, shrubs, mass, shadows, STREET);
+    garagePlanting(shrubs);
     this._lay(turf, surface.greenTurf(), 'Scope verge', 8);
     this.group.add(shrubs.mesh(surface.galleryShrubs(), 'Scope podium planting'));
     this._lay(kerbs, surface.kerb(), 'kerbs');

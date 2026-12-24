@@ -242,8 +242,8 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     ...bend([80.5, 26.9], [76.2, 26.9], [72.1, 27.25]), southJamb,
   ];
   const grove = [
-    ...bend([73.4, 13.05], [80.6, 11.68], [87.2, 9.64]),
-    ...bend([102.3, 4.97], [106.4, 3.7], [109.4, 5.12]),
+    ...bend([66.2, 14.41], [78.6, 12.14], [87.2, 9.64]),
+    ...bend([99.7, 5.78], [105.9, 3.86], [109.4, 5.12]),
   ];
   const entryLip = [
     ...bend([112.6, 6.64], [114.6, 7.59], [117.4, 7.57]),
@@ -254,12 +254,11 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     ...bend([104.8, 26.9], [108.6, 26.9], [110.6, 22.5]),
   ];
   const exitLip = bend([112.6, 18.1], [114.7, 13.5], [cx, cz + throat]);
-  // End the concrete square across the throat. Both surfaces share
-  // this edge and the same outlines as the two raised curb returns.
+  // Carry the concrete into each curb return. The seam crosses the
+  // drive at its narrow throat, clear of the boulevard sidewalk.
   const west = [northJamb, ...grove, ...entryLip], east = [...dock, ...exitLip];
-  const ramp = garageRamp([northJamb, ...grove, ...dock.slice().reverse(), ...southLip]);
-  asphalt.shape([grove.at(-1), ...entryLip, [tx, tz - throat], [tx, tz + throat],
-    ...exitLip.slice().reverse(), dock.at(-1)]);
+  const ramp = garageRamp([northJamb, ...grove, entryLip[0]], [...southLip.slice().reverse(), ...dock, exitLip[0]]);
+  asphalt.shape([...entryLip, [tx, tz - throat], [tx, tz + throat], ...exitLip.slice().reverse()]);
   // Keep the turf behind the whole sweeping curb. The grove sits in
   // the widening wedge between the ramp and the diagonal plaza wall.
   grass.shape([[57, 15.56], [105.88, -4.85], [110.9, 4.93],
