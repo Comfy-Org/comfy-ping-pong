@@ -41,6 +41,8 @@ import { epworth, epworthId, epworthWalls } from './landmarks/Epworth.js';
 import { addExchangeBlock } from './landmarks/Exchange.js';
 import { addSkyline } from './landmarks/Skyline.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
+import { westEdge } from './landmarks/WestEdge.js';
+import { westWalks } from './props/WestWalks.js';
 import { academyId, buildAcademy } from './landmarks/NorfolkAcademy.js';
 import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
 import { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
@@ -356,6 +358,7 @@ export class Ground {
     rotundaApproach(plan, avenues, roadway, kerbs, mass);
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass);
     kindredStreet(avenues, kerbs, roadway, mass);
+    westWalks(plan, avenues, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows);
     granbyStreet(plan, avenues, kerbs, roadway, mass);
     const granby = granbyWalk(plan.roads, avenues, shadows);
@@ -479,6 +482,7 @@ export class Ground {
         continue;
       }
       if (street || brambleton.add(b, granby, streetBrick, towerPanes, roofDecks) || addSkyline(mass, b, towerPanes, streetBrick, shadows, granby.formwork, roofDecks)) continue;
+      if (westEdge(mass, streetBrick, b)) continue;
       const tones = b.use === 'parking' ? T.parking : ['school', 'university', 'church', 'fire_station'].includes(b.kind) || b.use === 'post_office' ? T.civic : (T[b.kind] ?? T.plain);
       // (A roof with nothing under it, a canopy, is its slab alone.)
       const base = b.kind === 'roof' ? Math.max(b.base, b.top - 0.6) : b.base;
