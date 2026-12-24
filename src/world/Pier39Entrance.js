@@ -2,7 +2,7 @@
 // Origin is artwork node 5455625122. Building outlines follow ways 466623895,
 // 128240149 and 288396171. Heights, fixtures and finish dimensions are estimates.
 import * as THREE from 'three';
-import {buildWestEntrance,buildStairFront} from './Pier39WestEntrance.js';
+import {buildWestEntrance,buildStairFront,pier39Courses} from './Pier39WestEntrance.js';
 import {buildWestGallery} from './Pier39WestGallery.js';
 import {buildPlazaCorner} from './Pier39PlazaCorner.js';
 import plan from './Pier39EntrancePlan.json';
@@ -181,7 +181,23 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads,s
   // The centre lane bends beyond the bakery. Buildings B and P frame the
   // view under the bridge (OSM 128240115 and 128240146).
   const cedar=solid('#8a7161'),paint=solid('#bca789');
-  shell(plan.buildingD,6.82,cedar,[5]);
+  // The back of D faces the upper walk at Building C. Retain the closed
+  // service wall. Recess the siding between timber frames, with all the
+  // relief inside the footprint. Bay spacing and belt heights estimated.
+  const service=pier39Courses(solid,w,false);
+  service.color.copy(cedar.color);
+  service.emissive.set('#533f34');
+  shell(plan.buildingD,6.82,service,[0,1,2,5]);
+  for(const i of [0,1,2]){
+    const f=wall(xy(plan.buildingD[i]),xy(plan.buildingD[i+1]));
+    const bays=Math.max(1,Math.round(f.length/3.72));
+    f.panel(service,0,f.length,.048,6.82,-.075);
+    for(let j=0;j<=bays;j++){
+      const x=f.length*j/bays;
+      f.box(wood,Math.max(0,x-.082),Math.min(f.length,x+.082),.05,6.69,-.10,0);
+    }
+    for(const h of [3.85,6.42])f.box(cedar,0,f.length,h,h+.16,-.092,-.006);
+  }
   shell(plan.buildingE,6.91,paint,[0,1,3,6,7,8,9,10,11,12]);
   // Layer-one Building E bridges the west-side footway at Gate I.
   for(let i=6;i<=12;i++){

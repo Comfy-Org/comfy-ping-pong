@@ -73,7 +73,7 @@ export function buildBayView(batch,parent,front,wall,point,ground,boards,solid,g
   finishPierTimber(front,timber,darkWood);
   ground.floor(paving,apron.map(([u,d])=>point(u,d)),.088);
   const mesh=viewingRailMesh(front);
-  buildCrabHouse(batch,parent,front,point,wall,solid,glass,timber,boards);
+  buildCrabHouse(batch,parent,front,point,wall,solid,glass,timber,boards,paving);
   buildWestMarina(batch,parent,front,point,wall,solid,glass,timber,mesh,boards);
   buildFerryLanding(batch,parent,point,wall,solid,mesh,glass);
   buildFranciscan(batch,parent,wall,point,solid,glass);

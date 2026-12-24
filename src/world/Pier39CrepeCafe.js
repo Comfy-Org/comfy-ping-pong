@@ -426,8 +426,10 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   finishPierTimber(f,timber,fascia);
   const gallerySpan=(start,end,halfWidth,rails)=>pierGallerySpan(
     wall(project(xy(...start)),project(xy(...end))),halfWidth,rails,timber,fascia);
-  gallerySpan([13.74,-15.77],[13.74,1.68],.85,[-1,1]);
-  gallerySpan([13.74,1.68],[9.28,1.61],.86,[-1,1]);
+  // Pier39UpperWalk owns the full span beside C, including its open
+  // doorway. Start the return at the outside of that 2.06 m walkway
+  // so neither a second guard nor its posts cut through the approach.
+  gallerySpan([12.71,1.68],[9.28,1.61],.86,[-1,1]);
   gallerySpan([9.28,1.61],[8.75,15.41],.93,[-1,1]);
   gallerySpan([8.75,15.41],[6.51,16.73],.92,[-1,1]);
   gallerySpan([6.51,16.73],[-7.0,17.01],.92,[-1,1]);

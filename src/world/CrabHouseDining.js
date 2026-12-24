@@ -16,7 +16,8 @@ const rooms=[
   [-38.15,-21.68],[-38.15,-14.24],[-39.65,-14.24],[-39.65,-21.89],
   [-55.19,-22.19],[-55.19,-14.95],[-43.52,-14.95],[-43.52,-13.89],[door[0],-13.89]
 ];
-export const diningRoofHeight=d=>8.42-.235*Math.abs(d+14.92);
+const pitch=.235;
+export const diningRoofHeight=d=>8.42-pitch*Math.abs(d+14.92);
 const threshold=rect(...door,-11.08,-9.62);
 const tables=[
   ...[-53.65,-51.42,-49.19,-46.96].map(u=>[u,-21.13]),
@@ -119,7 +120,20 @@ export function buildDiningRoom(batch,parent,front,point,wall,solid,boards,white
   // corridor share one continuous perimeter with the two public rooms.
   for(const i of [1,2,3,8,9,10,13,14,15,16]){
     const a=rooms[i],b=rooms[(i+1)%rooms.length],f=wall(point(...a),point(...b));
-    f.box(tile,0,f.length,y,7.68,-.035,.035);
+    // Trim the tall partitions to the pitched ceiling. The two returns
+    // beside the bay windows used to project above the shingles.
+    const hA=Math.min(7.68,diningRoofHeight(a[1])),hB=Math.min(7.68,diningRoofHeight(b[1]));
+    const low=Math.min(hA,hB);
+    f.box(tile,0,f.length,y,low,-.035,.035);
+    if(hA!==hB){
+      const high=Math.max(hA,hB);
+      const slope=pitch*Math.abs(b[1]-a[1]);
+      const run=f.length*(high-low)/slope;
+      const l=hA<hB?run:0,r=hA<hB?f.length:f.length-run;
+      for(const z of [-.035,.035]){
+        batch.quad(tile,f.point(0,low,z),f.point(f.length,low,z),f.point(r,high,z),f.point(l,high,z));
+      }
+    }
     f.box(leather,0,f.length,y,y+.115,-.05,.05);
   }
   for(const [u,d] of tables){
