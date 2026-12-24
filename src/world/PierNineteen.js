@@ -2,6 +2,7 @@
 // driveway (OSM 443021997) meets Herb Caen Way (659132373) at Union Street.
 // Sidewalk limits, frontage and shed follow ways 774711633, 91913152 and
 // 43008440. Heights and street fixtures are fitted to Michael Rivera's view.
+import * as THREE from 'three';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
 import {promenadePaving} from './PromenadePaving.js';
 import { quayCurbSection } from './PierSeventeen.js';
@@ -15,6 +16,9 @@ import { makeCar } from './Cars.js';
 import { palmMedianPaving } from './WaterfrontPalms.js';
 
 const center=-745.56,face=12.67,halfWidth=22.51,gateDepth=2.55,north=-780,south=-668;
+// The south view shows the portal ahead of the side windows.
+// Keep the existing promenade limit under the shallow stone thresholds.
+const wingSetback=.54;
 const faceAt=u=>face-(u-center)*.004;
 export const pier19NorthCorner=[center-halfWidth,faceAt(center-halfWidth)];
 const curb=u=>1.22-(u+669.25)*.016;
@@ -109,6 +113,11 @@ function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
   const paving=promenadePaving(concrete,wall(xy(foot(north)),xy(foot(south))));
   const crossing=paving.walk.clone();
   crossing.color.set('#d1ccc4');
+  for(const side of [-1,1]){
+    const a=center+side*10.55,b=center+side*halfWidth;
+    fill(crossing,[[a,faceAt(a)],[b,faceAt(b)],[b,faceAt(b)+wingSetback+.48],
+      [a,faceAt(a)+wingSetback+.48]],top);
+  }
   const arch=[center-3.1,center+3.1],parking=[-720.3,-714];
   // Run the Pier 17 gutter through both drives. Blend to the existing
   // 15 cm lane offset at the two boundaries, keeping the white line fixed.
@@ -174,7 +183,15 @@ function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
   const [entry,near,far,exit]=ramp(arch);
   const [end,begin,corner,left,innerLeft,innerRight,right,...lot]=frontage;
   fill(paving.walk,[begin,entry,near,left,corner],top);
-  fill(paving.walk,[far,exit,...ramp(parking),end,...lot.reverse(),right],top);
+  // The second driveway fans out to the two tangents of the parking
+  // edge. Keep the public walk flush through both concrete pours.
+  const [start,a,b,finish]=ramp(parking);
+  const [corner19,knee,corner17]=lot;
+  const atLot=(u,p,q)=>[u,p[1]+(u-p[0])*(q[1]-p[1])/(q[0]-p[0])];
+  const first=atLot(-721.2,corner19,knee),last=atLot(-713.1,knee,corner17);
+  fill(paving.walk,[far,exit,start,a,first,corner19,right],top);
+  fill(crossing,[a,b,last,knee,first],top);
+  fill(paving.walk,[b,finish,end,corner17,last],top);
   fill(crossing,[near,far,right,left],top);
   // The same depth axis as the barrel vault carries shade across the
   // drive to the gate. Keep it on the walk surface, with no overlay.
@@ -184,7 +201,7 @@ function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
 }
 
 export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,paving,buildings,project){
-  buildFreightBulkhead(batch,wall,solid,parent,buildings,project,{center,face,faceAt,halfWidth,number:19,rollerDoor:true,gateDepth});
+  buildFreightBulkhead(batch,wall,solid,parent,buildings,project,{center,face,faceAt,halfWidth,wingSetback,number:19,rollerDoor:true,gateDepth});
   const m={roof:solid('#9b9c97'),shed:solid('#b0afa4'),trim:solid('#d3d0c5'),
     frame:solid('#4a504f'),sash:solid('#788685'),iron:solid('#526062'),lamp:solid('#e8e9d8')};
   freightShed(batch,wall,m,solid,roads);
@@ -194,7 +211,18 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
   // The asphalt parking aisle between Piers 17 and 19 ends at the seawall.
   const lot=[[-669.25,8.22],[-717.4,10.22],[-723.05,12.58],[-723.19,21.15],
     [-729.98,33.43],[-721.67,43.17],[-720.78,36.36],[-719.25,29.77],[-716.58,23.50],[-669.55,22.82]];
-  fill(roads,lot,.052);
+  const surface=(url,repeat,tint)=>{
+    const mat=roads.clone();
+    mat.map=new THREE.TextureLoader().load(url.href);
+    mat.map.colorSpace=THREE.SRGBColorSpace;
+    mat.map.wrapS=mat.map.wrapT=THREE.RepeatWrapping;
+    mat.map.repeat.setScalar(repeat);
+    mat.map.anisotropy=8;
+    mat.color.set(tint);
+    return mat;
+  };
+  const lotAsphalt=surface(new URL('./textures/herb-caen-asphalt.webp',import.meta.url),.18,'#d6d4d1');
+  fill(lotAsphalt,lot,.052);
   const quay=wall(xy([-716.58,23.50]),xy([-669.55,22.82]));
   pierGuardrail(quay,m.iron);
   for(let s=2.1;s<quay.length-2;s+=2.68){
@@ -215,11 +243,35 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
   const median=palmMedianPaving(paving,pierNineteenPalms,{left:north,right:trackStart,near:-25,far:-5});
   const roadBand=(from,to)=>[[north,rail(north)+from],[trackStart,rail(trackStart)+from],
     [trackStart,rail(trackStart)+to],[north,rail(north)+to]];
-  fill(median,roadBand(-7.95,4.3),-.082);
+  // Rivera's view across the tracks shows a pale stone bed between
+  // two raised planting strips. Match the existing ends of the islands.
+  const bed=surface(new URL('./textures/marina-cobbles.webp',import.meta.url),.51,'#d6cfc2');
+  // Keep both outer margins paved through the staggered end of the
+  // road mesh. The tracks continue two metres beyond the asphalt join.
+  fill(roads,roadBand(-7.95,-7.34),-.082);
+  fill(bed,roadBand(-7.34,4.19),-.082);
+  fill(roads,roadBand(4.19,4.3),-.082);
+  const axis=wall(xy([north,rail(north)]),xy([trackStart,rail(trackStart)]));
+  const granite=promenadePaving(concrete,axis);
+  // Turn the cap texture down the vertical face at the same joint phase.
+  const uv=granite.cap.map.matrix.elements;
+  granite.face.userData.wallTiling=true;
+  granite.face.userData.wallBasis=[axis.tx,axis.tz];
+  granite.face.map.matrix.set(Math.hypot(uv[0],uv[3]),0,uv[6],0,Math.hypot(uv[1],uv[4]),.5,0,0,1);
   for(const off of [-5.99,2.84]){
-    const island=wall(xy([north,rail(north)+off]),xy([trackStart,rail(trackStart)+off]));
-    ground.slab(island,m.trim,0,island.length,-.088,.082,-1.35,1.35);
-    fill(median,roadBand(off-1.30,off+1.30),.085);
+    fill(median,roadBand(off-1.16,off+1.16),.085);
+    for(const side of [-1,1]){
+      const point=(u,d,h)=>{
+        const [x,z]=xy([u,rail(u)+off+side*d]);
+        return [x,h,z];
+      };
+      const edge=[[1.16,.085],[1.315,.085],[1.35,.055],[1.35,-.082]];
+      for(let j=1;j<edge.length;j++){
+        const a=edge[j-1],b=edge[j];
+        ground.quad(j===3 ? granite.face : granite.cap,point(north,...a),
+          point(trackStart,...a),point(trackStart,...b),point(north,...b));
+      }
+    }
   }
   for(const track of [0,-3.68]){
     const a=[north,rail(north)+track],b=[trackStart,rail(trackStart)+track];
