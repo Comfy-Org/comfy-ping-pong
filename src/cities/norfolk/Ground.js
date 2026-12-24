@@ -366,7 +366,7 @@ export class Ground {
     rotundaApproach(plan, avenues, roadway, kerbs, mass);
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass);
     kindredStreet(avenues, kerbs, roadway, mass);
-    westWalks(plan, avenues, mass);
+    const west = westWalks(plan, avenues, mass);
     northWalks(plan, avenues, mass);
     southWalks(plan, avenues, mass);
     const eastPlates = eastWalks(plan, avenues, mass);
@@ -394,6 +394,7 @@ export class Ground {
     this._lay(tracks.bed, surface.granbyPavers(), 'Tide track paving', 1.92);
     this._lay(tracks.grooves, surface.asphalt(), 'Tide rail grooves');
     this._lay(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25);
+    this._lay(west.clay, surface.promenadeBrick(), 'Freemason brick walks', surface.PROMENADE_TILE);
     this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3);
     this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8);
     const { brambleton, saintPauls } = avenues;
@@ -412,6 +413,8 @@ export class Ground {
     this.group.add(buildSidewalkDetails(brambleton, crossings, shadows, boulevard, granby));
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
     this._lay(crossingBed, surface.asphalt(), 'Downtown crossing beds');
+    this._lay(west.setts, surface.freemasonStone(), 'Freemason stone paving', 3.6);
+    this._lay(west.tables, surface.promenadeBrick(), 'Brick crossings', surface.PROMENADE_TILE);
     this._lay(avenues.bars, surface.paint(), 'crossings');
     const signals = buildSignals(shadows);
     signals.group.position.y = STREET;

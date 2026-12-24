@@ -1,13 +1,30 @@
+import { Flat } from '../geometry.js';
+import { edgeFrame } from '../landmarks/Frontage.js';
 import { banks, panels } from './WalkRuns.js';
 
-export function westWalks(plan, { downtown, borders, walks, brick, grass, crossingBed }, mass) {
+// Cut the ladders at the actual service lane, including drives
+// outside the walk square, before fitting the stone landing panels.
+export const westDrives = new Map([
+  [1215394594, 400685122], [1215394595, 400685131], [1215394596, 400685128],
+  [1215394597, 400602399], [1215394598, 553772607], [1215394600, 400602389],
+  [1215394611, 400685133], [1492961058, 400602389],
+]);
+export const westCrossings = [...westDrives.keys(), 400602387, 400602392, 400602403, 1324742539, 1492961056];
+
+export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, bars, trees }, mass) {
+  const clay = new Flat(), setts = new Flat(), tables = new Flat();
+  // A continuous herringbone field with a darker soldier course down
+  // either side. Turn the courses together around each bend.
+  const brickWalk = (points, width = 2.4) => {
+    clay.ribbon(points, width, false);
+    banks(mass, borders, points, width - 0.44, [-1, 1], false);
+  };
   const paths = new Map(plan.paths.map(p => [p.id, p]));
   const road = id => plan.roads.find(r => r.id === id);
   for (const id of [
-    400602397, 400602398, 400602402, 400602385, 400602386, // York and Belmont
+    400602397, 400602398, 400602402, 400602386, // York and Belmont
     1304304269, 1492961057, // short Yarmouth return at York
-    400602391, 400685130, // park arc and Bute
-    400685115, 400685124, // Yarmouth to the two drives
+    400602391, 1215394599, // park arc and Bute
   ]) {
     const { pts, width } = paths.get(id);
     panels(downtown, pts, width);
@@ -17,10 +34,15 @@ export function westWalks(plan, { downtown, borders, walks, brick, grass, crossi
   // aisle. Keep that stretch and the three drive crossings flush.
   const park = paths.get(400602388), court = paths.get(400685126);
   const bute = paths.get(400685127);
-  panels(downtown, bute.pts.slice(0, 7), bute.width);
+  brickWalk(bute.pts.slice(0, 7));
+  brickWalk(paths.get(400685130).pts);
+  brickWalk([[-570.5, 234.95], ...paths.get(400602385).pts.slice(1)], 2.2);
+  brickWalk([...paths.get(400685115).pts.slice(0, 2), [-565.7, 246.96]]);
+  brickWalk(paths.get(400685124).pts);
   panels(downtown, [...park.pts.slice(0, 3), [-466, 182.75]], park.width);
-  panels(downtown, [[-522.2, 255.4], ...court.pts.slice(1)], court.width);
-  panels(downtown, paths.get(400685114).pts.slice(0, 2), 2.4);
+  brickWalk([[-522.2, 255.4], ...court.pts.slice(1)]);
+  const yard = paths.get(400685114).pts;
+  brickWalk([yard[0], yard[1], [-515.12, 293.87], [-517.15, 289.72], [-532.65, 258.94]], 2.14);
 
   const freemason = road(20604726), yarmouth = road(20604901), mews = road(20598499);
   const f = freemason.pts, y = yarmouth.pts, m = mews.pts;
@@ -36,44 +58,56 @@ export function westWalks(plan, { downtown, borders, walks, brick, grass, crossi
   const yorkEnd = road(20587631);
   run(yorkEnd, [yorkEnd.pts[3], yorkEnd.pts[4]]);
   run(freemason, [[-415, 272.78], f[2], f[3], [-452.5, 273.8]]);
-  run(freemason, [[-460.5, 276.74], [-501.6, 296.58]]);
-  run(freemason, [[-512.9, 301.83], [-529.4, 309.22]]);
+  run(freemason, [[-460.5, 276.74], [-499.5, 295.56]]);
+  run(freemason, [[-452.5, 273.8], f[4], [-460.5, 276.74]], [1]);
+  run(freemason, [[-515, 302.77], [-529.4, 309.22]]);
   run(freemason, [[-536.4, 312.55], [-548, 318.4]]);
   run(yarmouth, [[-494.8, 417.9], y[2], [-481.41, 365.5]]);
-  run(yarmouth, [[-482.2, 354.33], y[5], [-491.9, 331.4]]);
-  run(yarmouth, [[-495.13, 324.67], [-504.5, 304.9]]);
-  run(yarmouth, [[-510, 293.67], [-521.2, 271.41]], [-1]);
-  run(yarmouth, [[-532.6, 248.65], [-539.8, 234.2]]);
-  run(mews, [m[4], m[5], m[6], m[7], [-487.8, 360.09]], [1]);
+  const bend = [[-482.94, 352.4], y[5], [-491.9, 331.4]];
+  run(yarmouth, bend, [-1]);
+  banks(mass, borders, bend, yarmouth.width, [1], false);
+  run(yarmouth, [[-495.13, 324.67], [-503.45, 307.14]]);
+  run(yarmouth, [[-511.16, 291.36], [-521.2, 271.41]], [-1]);
+  run(yarmouth, [[-532.6, 248.65], [-539.18, 235.44]], [-1]);
+  run(mews, [[-506.97, 358.92], m[7], [-490.72, 359.82]], [1]);
+  // The west gutter doubles as the edge of a parallel parking aisle.
+  banks(mass, borders, [[-511.16, 291.36], [-524.3, 265.25]], yarmouth.width, [1], false);
+  run(yarmouth, [[-534.51, 244.79], [-538.58, 236.65]], [1]);
 
-  // West Freemason meets the existing concrete on both sides at Duke.
-  // Keep the corner turn clear of the alley through the middle of the block.
+  // The historic fronts have broad brick walks. Match the mapped
+  // alignment at Duke, but bend with the road outside the row houses.
   const north = paths.get(400685125).pts, south = paths.get(1317014266).pts;
-  panels(downtown, [north[0], north[1]], 2.4);
-  panels(downtown, [south[0], south[1], [-415, 279.06]], 2.4);
-  panels(downtown, [south[5], south[6], [-485.4, 327.5]], 2.4);
-  panels(downtown, [[-488.5, 321.65], south[0]], 2.4);
-  const west = paths.get(1317014265).pts, east = paths.get(1317014268).pts;
-  panels(downtown, [[-544, 325.26], west[0]], 2.4);
-  // Widen the bend round the mapped road, where the straight links
-  // would otherwise carry one edge of the slabs over the curb.
-  panels(downtown, [west[0], [-498.45, 329.8], [-492.75, 342.45], [-489, 353.9]], 2.4);
-  panels(downtown, [[-489, 366.5], west[3]], 2.4);
-  panels(downtown, [[-476.1, 364.9], [-476.15, 369.8], east[2], [-415, 420.53]], 2.4);
+  brickWalk([north[0], north[1], north[2]]);
+  brickWalk([south[0], [-451.87, 279.62], south[2]]);
+  brickWalk([south[5], south[6], [-485.4, 327.5]]);
+  brickWalk([[-488.5, 321.65], south[0]]);
+  const west = paths.get(1317014265).pts;
+  brickWalk([[-527.1, 316.51], west[0], [-497.43, 329.38], [-492.35, 342.45], [-489, 353.9]]);
+  brickWalk([[-489, 365.84], [-491.78, 375.6]], 2);
+  brickWalk([[-476.1, 364.9], [-476.15, 369.8], [-480.25, 388.56]]);
+  brickWalk([south[2], [-412.22, 300.76]], 2);
+  brickWalk([[-411.78, 305.46], [-409.01, 352.94], [-411.8, 353.46], south[5]], 2);
+  brickWalk([[-408.95, 353.55], [-410.25, 398], [-412.42, 420.65]], 2.1);
 
-  // The Mews has a mapped road but no longitudinal footway. Turn the
-  // north walk back along the bend. The south parcel comes right up to
-  // the street, so leave a narrower apron there instead of paving through it.
-  const turn = [[-489, 353.9], [-502.2, 352.9], [-506, 353.04]];
-  walks.ribbon(turn, 2.4);
-  panels(downtown, turn, 2.4);
+  // Follow the curved Mews curb to its first stoop. On the opposite
+  // bank the bays project to the gutter, leaving room only for a sill.
+  brickWalk([[-488.9, 353.9], [-502.2, 352.9], [-507.12, 353.09]]);
+  clay.shape([[-491, 352.98], [-489.44, 350.47], [-486.2, 353.12],
+    [-485.84, 356.43], [-489.65, 356.04], [-491.43, 354.04]]);
+  clay.shape([[-477.84, 353.97], [-475.16, 353.52], [-472.51, 355.95],
+    [-472.65, 358.59], [-477.66, 358.47]]);
+  brickWalk([[-486.14, 364.83], [-489.69, 364.46]], 1.36);
+  clay.shape([[-477.46, 363.08], [-472, 363.37], [-474.95, 367.24], [-477.57, 367.12]]);
+  banks(mass, borders, [[-486.14, 364.6], [-489.69, 364.23]], 0, [1], false);
+  const alley = road(927005854), lane = road(20597647);
+  run(lane, [[-471.54, 361.08], [-450.01, 361.98]]);
+  run(alley, [[-483.52, 323], ...alley.pts.slice(2, 7), [-417, 303.14]]);
+
   // OSM footways run across the mouths. Restore the asphalt between
   // their landing panels rather than carrying concrete across the lanes.
   crossingBed.ribbon(y.slice(1, 8), yarmouth.width, false);
   crossingBed.ribbon([m[7], m[8], m[9]], mews.width, false);
-  const alley = road(927005854);
-  crossingBed.ribbon(alley.pts.slice(0, 3), alley.width, false);
-  const lane = road(20597647);
+  crossingBed.ribbon(alley.pts, alley.width, false);
   crossingBed.ribbon(lane.pts, lane.width, false);
 
   // Grass between the houses and their rear lanes. The park itself is
@@ -86,4 +120,100 @@ export function westWalks(plan, { downtown, borders, walks, brick, grass, crossi
   grass.shape([[-487, 332], [-449, 314], [-420, 311], [-420, 352], [-473, 353]]);
   grass.shape([[-470, 365], [-444, 367], [-457, 418], [-484, 416]]);
   grass.shape([[-513, 312], [-543, 328], [-528, 354], [-493, 350]]);
+
+  // Carry the two sidewalk links through the paired parking cuts.
+  // Their central refuge is only one metre wide and stays flush.
+  const parking = paths.get(1215394612).pts;
+  const { point, length } = edgeFrame(parking[1], parking[2]);
+  for (const t of [0, length]) {
+    crossingBed.ribbon([point(t, -1.56), point(t, 1.56)], 6, false);
+    bars.stripes([point(t - 3), point(t + 3)], 2.86, 0.49, 0.58);
+  }
+  clay.ribbon([point(2.98), point(length - 2.98)], 2.86, false);
+
+  // Short paths through the front gardens, perpendicular to each
+  // door bay. The five portals in the long row share one pitch.
+  const stoops = [
+    [407401913, 0, 1.31, 3.85], [407401914, 3, 6.86, 3.05], [407401917, 4, 1.29, 2.23],
+    [407401919, 2, 1.35, 3.75], [407401920, 2, 5.48, 2.62], [407401921, 2, 7.64, 1.98],
+    [407401926, 10, 8.51, 3.54], [407401906, 6, 2.02, 2.15], [407401909, 11, 1.65, 2.11],
+    [407403066, 0, 8.76, 1.68], [407401918, 2, 1.75, 1.94], [407401937, 12, 1.57, 2.35],
+    [407401941, 8, 1.52, 6.88],
+  ];
+  for (let i = 0; i < 5; i++) stoops.push([407403176, 3, (i + 0.75) * 8.9, 4.09]);
+  for (const [id, edge, station, depth] of stoops) {
+    const { ring } = plan.buildings.find(b => b.id === id);
+    const { point } = edgeFrame(ring[edge], ring[(edge + 1) % ring.length]);
+    brickWalk([point(station, 0.13), point(station, depth)], 1.62);
+  }
+
+  // Plant only the broad verges and court lawns beyond the walk
+  // square. Keep the narrow faces and the sight lines at ramps open.
+  const sites = [
+    [-433.59, 263.99], [-449.09, 261.26], [-473.51, 276.58], [-483.22, 281.76], [-493.12, 286.54],
+    [-446.51, 281.62], [-511.39, 311.89], [-495.53, 343.46], [-473.08, 369.57],
+    [-497.42, 218.61], [-464.24, 178.48], [-475.33, 183.96], [-537.93, 215.77],
+    [-463.05, 101.07], [-474, 106.01], [-483.65, 111.31], [-503.65, 120.75],
+    [-513.29, 126.05], [-523.34, 130.54], [-544.37, 140.87], [-554.25, 145.7], [-564.13, 150.53],
+  ];
+  sites.forEach((at, i) => {
+    grass.disc(...at, 1.04);
+    trees.push({ id: 206047260 + i, at, clearance: 4.65, spreading: true, size: 0.91 + (i % 3) * 0.06 });
+  });
+
+  // Finish the grass strips between the walks and the front gardens.
+  grass.ribbon([[-448.24, 262.41], [-433.44, 262.48]], 5.9, false);
+  grass.ribbon([[-489.6, 347.94], [-504.94, 346.96]], 9, false);
+  grass.ribbon([[-501.82, 119.89], [-565.15, 151.27]], 5.8, false);
+  grass.shape([[-461.1, 98.52], [-491.55, 113.91], [-487.54, 121.28], [-459.22, 109.14]]);
+  grass.ribbon([[-445.67, 189.31], [-484.97, 207.02]], 3.4, false);
+  grass.ribbon([[-502.4, 217.73], [-522.17, 227.47]], 3.6, false);
+
+  // Stone carriageways and flush brick crossings at the four arms
+  // of Yarmouth and Freemason. The contrasting headers face traffic.
+  setts.ribbon([[-412.72, 272.81], ...f.slice(2, 6), [-532.77, 310.73]], freemason.width, false);
+  setts.ribbon([[-481.99, 355.51], ...y.slice(5, 11), [-540.24, 233.31]], yarmouth.width, false);
+  const cross = (a, b, distance, span, width = 2.54) => {
+    const { point } = edgeFrame(a, b);
+    const across = t => [point(t, -span / 2), point(t, span / 2)];
+    tables.ribbon(across(distance), width, false);
+    for (const side of [-1, 1]) bars.ribbon(across(distance + side * (width / 2 - 0.08)), 0.16, false);
+  };
+  for (const end of [f[4], f[6], y[6], y[8]]) cross(f[5], end, 6.34, 8.12);
+  cross(y[3], y[4], 5.87, 8.12, 2.12);
+  cross(y[11], y[10], 6.16, 8.12, 2.12);
+  cross(m[9], m[8], 6.54, 8.4, 2.22);
+  cross(lane.pts[0], lane.pts[2], 5.9, 5.36, 2.12);
+  cross(alley.pts[0], alley.pts[1], 7.27, 5.7, 2.3);
+
+  // Granite blocks end independently at each alley and crossing.
+  const street = road(159589315), b = street.pts, york = road(116528464);
+  const bank = (r, side, links) => {
+    for (const link of links) run(r, link, [side]);
+  };
+  bank(street, 1, [
+    [[-431, 173.12], b[0], [-494.12, 204.15]], [[-502.17, 208.12], [-519.07, 216.5]],
+    [[-527.44, 220.64], [-536.5, 225.1]], [[-550.31, 231.99], [-566.7, 240.09]],
+  ]);
+  bank(street, -1, [
+    [[-430.53, 172.89], b[0], [-462.46, 188.53]], [[-481.24, 197.81], b[3], b[4], [-543.46, 228.53]],
+    [[-551, 232.14], [-567, 240.24]],
+  ]);
+  bank(york, 1, [
+    [[-474.5, 100.28], [-495.99, 110.96]], [[-503.39, 114.64], [-528.57, 127.17]],
+    [[-536.01, 130.84], york.pts[4], york.pts[5]],
+  ]);
+  bank(york, -1, [
+    [[-474.5, 100.28], [-496.53, 111.23]], [[-503.04, 114.47], [-529.1, 127.42]],
+    [[-535.5, 130.58], york.pts[4], york.pts[5]],
+  ]);
+  for (const id of new Set(westDrives.values())) {
+    const r = road(id);
+    // York's walk ends at the apartment wall.
+    const cut = id === 400602399 ? r.pts.slice(1) : r.pts.slice(0, 3);
+    crossingBed.ribbon(cut, r.width, false);
+  }
+  crossingBed.ribbon([[-417.8, 166.45], ...b.slice(0, 7), [-562, 237.76]], street.width, false);
+  crossingBed.ribbon(york.pts.slice(1), york.width, false);
+  return { clay, setts, tables };
 }
