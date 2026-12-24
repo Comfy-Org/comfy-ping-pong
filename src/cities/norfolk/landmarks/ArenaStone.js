@@ -19,8 +19,8 @@ function blade(side, radius, bearing, slope) {
     // Start with the exact inclined pin section. Spread the two
     // arrises out to a deep, nearly horizontal seat at the collector.
     const cut = mix(0.055, 0.088, t);
-    const back = mix(bearing.depth, 0.84, t);
-    const front = mix(bearing.depth, 0.88, t);
+    const back = mix(bearing.depth, 0.73, t);
+    const front = mix(bearing.depth, 0.76, t);
     const point = (u, v) => [x + u * cos + v * sin, y + mix(slope, 0.22, t) * v, z + v * cos - u * sin];
     // Two planes meet along a diagonal running from the cleft of
     // the shoe to the outside of the head. Recess the inner edge
@@ -35,8 +35,8 @@ function blade(side, radius, bearing, slope) {
   // Rise through the near-constant thickness of the lower shank,
   // then open the fold out into the wide face under the roof.
   const stations = [[0, -0.94, 0, 0.63], [0.055, -0.84, 0.13, 0.93],
-    [0.24, -0.51, 0.45, 1], [0.49, -0.04, 0.71, 1],
-    [0.73, 0.4, 0.6, 0.99], [0.93, 0.81, 0.22, 0.92],
+    [0.24, -0.51, 0.24, 1], [0.49, -0.04, 0.42, 1],
+    [0.73, 0.4, 0.38, 0.99], [0.93, 0.81, 0.15, 0.92],
     [0.977, 0.9, 0.09, 0.8], [1, 0.94, 0, 0.54]];
   const loops = stations.map(args => section(...args));
   // Share normals along each ruled face, keeping a sharp crease where
@@ -64,28 +64,54 @@ function blade(side, radius, bearing, slope) {
   return g.toNonIndexed();
 }
 
-// One assembly in the local frame of the existing pad. The bearing
-// plane is nearly normal to the thrust of the two inclined blades.
-export function buttress(radius, seat, soffit, step) {
-  // A long ramp on the plaza side and a short, almost vertical heel
-  // under the drum. The tilted joint cuts across both legs of the V.
-  const sole = [0.06, 2.84, 5.19, 0, -0.95, 0, 0.43];
-  const toe = [0.26, 2.84, 5.19, 0, -0.95, 0, 0.43];
-  const heel = [1.91, 1.28, 1.4, 0, -1.51, 0.84];
-  const neck = [1.98, 1.28, 1.4, 0, -1.58, 0.84];
-  const stone = [casting([sole, toe], 0.1, [0.54, 0.92])];
-  const joints = [
-    casting([[0, 2.72, 5.06, 0, -0.95, 0, 0.39], sole], 0.09),
-    casting([heel, neck], 0.055),
-  ];
+// One half in plan, from the gallery out to the plaza.
+const foot = [[0.69, -3.48], [1.31, -2.91], [1.31, -0.82],
+  [1.17, -0.64], [0.79, -0.54], [0.74, 1.51], [0.61, 1.61]];
+const mirror = half => [...half, ...half.slice().reverse().map(([x, v]) => [-x, v])];
+const pad = mirror(foot);
 
-  // Broad battered cheeks fold towards a short heel. The long plane
-  // on the plaza side runs out to the toe of the original pad.
-  stone.push(casting([[0.26, 2.78, 5.13, 0, -0.95, 0, 0.6],
-    [1.09, 2.04, 3.15, 0, -1.25, 0.31, 0.47], heel], 0.055, [0.77, 1, 0.84]));
+// The inclined bearing spreads into a central ramp and two shorter
+// wings. Match each crease to a point on the pin so the stepped toe
+// and the back of the shoe are a single closed skirt.
+function shoe(pin) {
+  const [y, width, depth, , z, slope, bevel] = pin;
+  const w = width / 2, d = depth / 2;
+  const head = [[w - bevel, -d], [w, bevel - d], [w, 0],
+    [w, d * 0.56], [w, d * 0.8], [w, d - bevel], [w - bevel, d]];
+  const neck = mirror(head).map(([x, v]) => [x, y + slope * v, z + v]);
+  const level = (h, scale) => pad.map(([x, v]) => [x * scale, h, (v + 1) * scale - 1]);
+  const vertices = [], uv = [], colors = [];
+  function course(lo, hi, low, high) {
+    for (let i = 0; i < lo.length; i++) {
+      const j = (i + 1) % lo.length;
+      const span = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]) / 8;
+      const base = span(lo[i], lo[j]), top = span(hi[i], hi[j]);
+      const rise = Math.hypot(...lo[i].map((v, k) => v - hi[i][k])) / 8;
+      vertices.push(...lo[i], ...hi[i], ...hi[j], ...lo[i], ...hi[j], ...lo[j]);
+      uv.push(-base, 0, -top, rise, top, rise, -base, 0, top, rise, base, 0);
+      for (const t of [low, high, high, low, high, low]) colors.push(t, t, t);
+    }
+  }
+  const sole = level(0.075, 1), shoulder = level(0.19, 1);
+  course(level(0, 0.96), sole, 0.21, 0.38);
+  course(sole, shoulder, 0.68, 0.98);
+  course(shoulder, neck, 0.89, 0.73);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+export function buttress(radius, seat, soffit, step) {
+  const heel = [2.19, 1.12, 1.26, 0, -1.74, 0.84, 0.055];
+  const neck = [2.26, 1.12, 1.26, 0, -1.81, 0.84, 0.055];
+  const stone = [shoe(heel)];
+  const joints = [casting([heel, neck], 0.055)];
   // Reuse the pin and head dimensions in the gallery reflections.
   const bearing = { bottom: neck[0], top: soffit + 0.32, inner: seat, outer: radius + neck[4],
-    root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4), halfWidth: 1.96, waist: 0.49, step };
+    root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4), halfWidth: 1.73, waist: 0.24, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
   }
@@ -125,7 +151,14 @@ export function rimPanel(radius, soffit, rim, span) {
 
 // A flush perimeter of sawn stone under each shoe. The shadow caulk
 // follows the clipped corners and meets the brick at plaza level.
-export function padStone({ apron, joints }, x, z, turn) {
+export function padStone({ apron, joints }, x, z, turn, shadows) {
+  // Follow the notched toe and leave the paving visible beside it.
+  // The first transparent contour skips the concave centre of the pad.
+  const edge = d => pad.map(([u, v]) =>
+    [u + Math.sign(u) * d, v + 0.95 + (v + 0.95) * d / 2]);
+  shadows.patch(x, 0, z, turn, [[edge(-0.1), 0], [edge(-0.035), 0.81],
+    [edge(0.09), 0.48], [edge(0.42), 0]], 0.004);
+  shadows.pad(x, 0, z, 1.64, 3.95, turn, 1.65, 0.4);
   const c = Math.cos(turn), s = Math.sin(turn);
   const outline = [[-1.05, -2.7], [1.05, -2.7], [1.58, -2.17], [1.58, 2.17],
     [1.05, 2.7], [-1.05, 2.7], [-1.58, 2.17], [-1.58, -2.17]]

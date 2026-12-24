@@ -779,18 +779,18 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         float grazing = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         float sky = smoothstep(-0.08, 0.29, ray.y);
         float gallery = smoothstep(3.4, 4.0, origin.y);
-        // Direct views through the bronze plate reveal the sloping
-        // bowl. Save the brighter sky and strong fork silhouettes for
-        // oblique views down the arcade.
-        float mirror = mix(0.25, 0.48, sky) + 0.46 * grazing + gallery * 0.15;
-        vec3 bronze = mix(vec3(0.92, 0.70, 0.51), vec3(0.74, 0.79, 0.84), sky);
-        // Cool reflected daylight across the upper two tiers. Keep the
-        // warmer entrance level transparent under the sweeping slab.
-        outgoingLight *= mix(bronze, vec3(0.61, 0.81, 0.94), gallery) * mirror;
-        diffuseColor.a = mix(0.53, 0.77, gallery) + 0.2 * grazing;
-        vec3 underside = vec3(0.026, 0.022, 0.018) * (0.88 - 0.45 * h);
-        underside *= 1.0 + 1.35 * smoothstep(-0.24, 0.0, edge);
-        outgoingLight = mix(outgoingLight, underside, (0.58 + 0.33 * grazing) * mask);
+        // One continuous smoked surface across the high rail. The
+        // lower tier stays clear enough to see the stairs behind it.
+        float mirror = mix(0.23, 0.44, sky) + 0.42 * grazing + gallery * 0.12;
+        vec3 bronze = mix(vec3(0.96, 0.73, 0.55), vec3(0.77, 0.82, 0.91), sky);
+        outgoingLight *= bronze * mirror;
+        diffuseColor.a = mix(0.56, 0.87, gallery) + 0.12 * grazing;
+        // A dark rear plane and a narrow lit return follow the taper
+        // of each reflected blade all the way down to the bearing.
+        vec3 underside = vec3(0.013, 0.012, 0.015) * (1.0 - 0.48 * h);
+        float reveal = smoothstep(-0.36, -0.08, edge);
+        underside += vec3(0.046, 0.038, 0.027) * reveal * (1.0 - h);
+        outgoingLight = mix(outgoingLight, underside, (0.85 + 0.13 * grazing) * mask);
         // The projecting soffit blocks the sky in the heads of the panes.
         float ceiling = (cone.y - origin.y) / max(ray.y, 0.001);
         float eave = length(origin.xz + ray.xz * ceiling);
@@ -868,7 +868,7 @@ export function glazing(hall, envMap = null, bearing) {
     // Bronze plate over the two concourses, cooler in the shadow of the dome.
     const plate = phong({
       color: '#26323c', vertexColors: true, transparent: true, opacity: 0.865, depthWrite: false,
-      specular: '#26323c', shininess: 96, envMap, combine: THREE.MixOperation, reflectivity: 0.185,
+      specular: '#26323c', shininess: 96, envMap, combine: THREE.MixOperation, reflectivity: 0.29,
     });
     return envMap && bearing ? forkReflections(plate, bearing) : plate;
   }

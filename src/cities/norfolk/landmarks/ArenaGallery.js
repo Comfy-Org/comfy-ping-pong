@@ -35,7 +35,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
     const yaw = Math.atan2(v - z, x - u);
     const sheet = new THREE.PlaneGeometry(w, top - bottom, 1, 4);
     const colors = [];
-    for (const level of [0.14, 0.83, 1, 0.62, 0.28]) {
+    for (const level of [0.76, 0.94, 1, 0.95, 0.84]) {
       const value = tint * level;
       colors.push(value, value, value, value, value, value);
     }
@@ -56,8 +56,8 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
   course(decks, 4.58, GALLERY - 0.52, 0.52);
   // The drum is glazed in pairs. Return the deep jambs to the
   // bearing above, with the metal cover centred over each door post.
-  const recess = 0.48;
-  const transom = GALLERY + 0.53 * (height - GALLERY);
+  const recess = 0.55;
+  const transom = GALLERY + 0.64 * (height - GALLERY);
   const profile = (parts, section) => {
     const outline = section.map(([depth, y]) => new THREE.Vector2(radius - depth, y));
     parts.add(new THREE.LatheGeometry(outline, bays * PANES), cx, 0, cz);
@@ -65,12 +65,10 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
   // Flared head beam and shadow gap under the concrete collector.
   profile(fins, [[1.04, height - 0.46], [0.34, height - 0.46],
     [-0.19, height - 0.23], [-0.19, height], [1.04, height]]);
-  // The two tiers of upper glass meet at a recessed rail with a
-  // folded cover. Keep its face behind the full-height vertical fins.
-  profile(fins, [[0.62, transom - 0.11], [0.2, transom - 0.11],
-    [0.2, transom + 0.11], [0.62, transom + 0.11]]);
-  profile(metal, [[0.21, transom - 0.065], [0.145, transom - 0.04],
-    [0.145, transom + 0.046], [0.21, transom + 0.072]]);
+  // Keep the high rail in the glazing pocket. The projecting
+  // covers of the vertical mullions run unbroken past the joint.
+  profile(fins, [[0.68, transom - 0.064], [0.32, transom - 0.064],
+    [0.32, transom + 0.064], [0.68, transom + 0.064]]);
 
   // Fold the gallery edge back to the pane on both storeys. The
   // recessed spandrel runs between separate projecting cover plates.
@@ -80,8 +78,8 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
     [-0.28, GALLERY - 0.54], [-0.28, GALLERY - 0.47],
     [-0.06, GALLERY - 0.47], [-0.06, GALLERY - 0.08],
     [-0.27, GALLERY - 0.08], [-0.27, GALLERY], [0.62, GALLERY + 0.09]]);
-  course(frames, -0.075, GALLERY - 0.44, 0.33, true);
-  profile(metal, [[-0.255, GALLERY - 0.08], [-0.31, GALLERY - 0.048],
+  course(fins, -0.075, GALLERY - 0.44, 0.33, true);
+  profile(frames, [[-0.255, GALLERY - 0.08], [-0.31, GALLERY - 0.048],
     [-0.31, GALLERY + 0.016], [-0.21, GALLERY + 0.05]]);
   // Handrail, floor trim and indirect lighting behind the glazing.
   course(metal, 1.18, GALLERY + 1.07, 0.08, true);
@@ -103,26 +101,26 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
     };
     for (let j = 0; j < PANES; j++) {
       const a = start + j * arc;
-      const tint = 0.95 + 0.12 * Math.cos(13 * i + 5 * j);
+      const tint = 0.98 + 0.06 * Math.cos(13 * i + 5 * j);
       const primary = j % 2 === 0;
       // Two flat lights meet at a narrow intermediate bar. Use the
       // same endpoints on either side of the joint around the curve.
-      const left = primary ? recess : recess - 0.12;
-      const right = primary ? recess - 0.12 : recess;
+      const left = primary ? recess : recess - 0.026;
+      const right = primary ? recess - 0.026 : recess;
       pane(a, left, right, GALLERY, transom, tint);
-      pane(a, left, right, transom, height - 0.4, tint * 0.78);
+      pane(a, left, right, transom, height - 0.4, tint);
       if (primary) {
         const [x, , z] = at(a, 0, 0);
         const yaw = Math.PI / 2 - a;
         fins.pier(x, z, yaw, [
-          [GALLERY - 0.62, 0.2, 0.96, 0, -0.11],
-          [GALLERY, 0.2, 0.96, 0, -0.11],
-          [height - 0.52, 0.16, 0.96, 0, -0.11],
+          [GALLERY - 0.62, 0.174, 0.98, 0, -0.18],
+          [GALLERY, 0.174, 0.98, 0, -0.18],
+          [height - 0.52, 0.14, 0.98, 0, -0.18],
           [height, 0.16, 0.68, 0, -0.25],
         ]);
-        box(metal, a, -0.39, GALLERY - 0.62, 0.128, height - GALLERY + 0.1, 0.06);
+        box(frames, a, -0.32, GALLERY - 0.62, 0.084, height - GALLERY + 0.1, 0.046);
       } else {
-        box(fins, a, left, GALLERY, 0.074, height - GALLERY - 0.4, 0.28);
+        box(fins, a, left, GALLERY, 0.058, height - GALLERY - 0.4, 0.22);
       }
       box(frames, a, 1.18, GALLERY, 0.075, 1.07, 0.075);
       if (!entry) {

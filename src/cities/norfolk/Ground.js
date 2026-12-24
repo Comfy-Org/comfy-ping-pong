@@ -6,7 +6,7 @@ import { BEARING, WALK, toward } from './frame.js';
 import { plan, MEWS, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 import { boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach } from './SaintPauls.js';
 import { paveApproach } from './Median.js';
-import { arenaRoad, brambletonStreet, courtDrive, hotelLoop, northCourt, poseyDrive,
+import { arenaGardens, arenaRoad, brambletonStreet, courtDrive, hotelLoop, northCourt, poseyDrive,
   pressAisle, scopeAvenue, scopeDrives, stationDrive } from './BrambletonStreet.js';
 import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { bankStreet } from './BankStreet.js';
@@ -370,6 +370,10 @@ export class Ground {
     this._lay(avenues.brick, surface.granbyPavers(), 'Brick walks and shop aprons', 1.92);
     this._lay(avenues.promenade, surface.promenadeBrick(), 'Waterside walk herringbone', surface.PROMENADE_TILE);
     this._lay(avenues.grass, surface.lawn(), 'Medians and verges');
+    const turf = new Flat(), shrubs = new Parts();
+    arenaGardens(turf, shrubs, mass, shadows, STREET);
+    this._lay(turf, surface.greenTurf(), 'Scope verge', 8);
+    this.group.add(shrubs.mesh(surface.galleryShrubs(), 'Scope podium planting'));
     this._lay(kerbs, surface.kerb(), 'kerbs');
     this._lay(roadway, surface.asphalt(), 'streets');
     this._lay(ramp.slab, surface.garageConcrete(), 'Scope garage ramp');

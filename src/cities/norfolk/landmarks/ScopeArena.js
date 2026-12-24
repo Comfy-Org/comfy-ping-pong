@@ -146,9 +146,7 @@ export function buildScopeArena(footprint, shadows) {
     for (const piece of support.stone) solid.add(piece.clone(), fx, 0, fz, turn);
     for (const piece of support.joints) trim.add(piece.clone(), fx, 0, fz, turn);
     const [bx, , bz] = around(FOOT_R - 0.95, axis);
-    padStone(gallery, bx, bz, turn);
-    shadows.pad(bx, 0, bz, 2.65, 4.98, turn, 2.1, 0.59);
-    shadows.pad(bx, 0, bz, 2.73, 5.06, turn, 0.48, 0.72);
+    padStone(gallery, bx, bz, turn, shadows);
     for (const side of [-1, 1]) {
       const seat = axis + side * step / 4;
       const yaw = Math.PI / 2 - seat;

@@ -1,3 +1,4 @@
+import { IcosahedronGeometry } from 'three';
 import { FRONTAGE, hedge, planting } from './materials.js';
 import { building } from './plan.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
@@ -742,8 +743,7 @@ function arenaCourt({ pts, width }, { grass, brick, walks }, kerbs, asphalt, mas
 // The Monticello walk and the podium diverge below the south forks.
 // Follow both edges, breaking the low verge at each paved connection.
 // The long street side has a narrow, flush border of sawn stone.
-function arenaVerge({ grass, walks, landings }, kerbs, mass, north, south) {
-  const shade = planting().color, leaf = hedge().color;
+export function arenaGardens(grass, shrubs, mass, shadows, street) {
   for (const [a, b, outerA, outerB, wallA, wallB] of [
     [-78.2, -67.4, -89.67, -89.83, -84.46, -84.6],
     [-64.6, -40.8, -89.88, -90.27, -84.63, -84.97],
@@ -768,23 +768,52 @@ function arenaVerge({ grass, walks, landings }, kerbs, mass, north, south) {
     };
     const outline = [...end(a, 1), ...end(b, -1).reverse()];
     grass.shape(outline);
-    kerbs.ribbon([...outline, outline[0]], 0.26, false);
-    // Low masses of planting at the foot of the wall. Leave the
-    // outside half of the verge open and the sightline to the rim clear.
-    const count = Math.floor((b - a - 2) / 1.86);
+    // Joint the stones through both round ends. Use the bisector
+    // at each corner so consecutive lengths have the same cut face.
+    const normal = outline.map(([x, z], i) => {
+      const [u, v] = outline[(i + 1) % outline.length];
+      const len = Math.hypot(u - x, v - z);
+      return [(z - v) / len, (u - x) / len];
+    });
+    const edges = outline.map(([x, z], i) => {
+      const [u, v] = normal[(i + normal.length - 1) % normal.length], [r, s] = normal[i];
+      const k = 1 / (1 + u * r + v * s);
+      return d => [x + (u + r) * k * d, z + (v + s) * k * d];
+    });
+    for (let i = 0; i < edges.length; i++) {
+      const start = edges[i], end = edges[(i + 1) % edges.length];
+      const [x, z] = start(0), [u, v] = end(0);
+      const count = Math.max(1, Math.round(Math.hypot(x - u, z - v) / 1.25));
+      const point = (t, d) => {
+        const [l, m] = start(d), [r, n] = end(d);
+        return [l + (r - l) * t / count, m + (n - m) * t / count];
+      };
+      for (let j = 0; j < count; j++) {
+        const block = (k, d) => [point(j + k, -d), point(j + 1 - k, -d),
+          point(j + 1 - k, d), point(j + k, d)];
+        mass.loft(block(0.004, 0.13), block(0.015, 0.116), 0, 0.024, FRONTAGE.cornice, { cap: true });
+      }
+    }
+    // Stagger two rows along the podium, tapering the canopy down at
+    // each opening. Keep the entire outer half clear to the sidewalk.
+    const count = Math.round((b - a - 2) / 1.18);
     for (let j = 0; j < count; j++) {
       const z = a + 1 + (b - a - 2) * (j + 0.5) / count;
-      const [x] = at(z, 0.75 + 0.04 * Math.sin(j * 4));
-      const h = 0.4 + 0.14 * Math.cos(z * 0.55);
-      const loop = r => Array.from({ length: 10 }, (_, k) => {
-        const angle = k * Math.PI / 5 + j;
-        return [x + r * 0.92 * Math.cos(angle), z + r * 1.31 * Math.sin(angle)];
-      });
-      mass.loft(loop(0.94), loop(1), 0, h * 0.43, shade);
-      mass.loft(loop(1), loop(0.81), h * 0.43, h * 0.81, leaf);
-      mass.loft(loop(0.81), loop(0.4), h * 0.81, h, leaf, { cap: true });
+      const h = (0.39 + 0.08 * Math.cos(z * 0.56)) * (j === 0 || j === count - 1 ? 0.74 : 1);
+      for (const row of [0, 1]) {
+        const station = z + row * 0.4;
+        const [x] = at(station, row ? 0.65 : 0.81);
+        const rise = h * (row ? 0.73 : 1);
+        const crown = new IcosahedronGeometry(1, 1).rotateY(2.3 * j + row)
+          .scale(row ? 0.62 : 0.75, rise, 0.84);
+        shrubs.add(crown, x, street + rise * 0.71, station);
+        shadows.pad(x, street, station, 0.96, 1.22, 0, 0.64, 0.58);
+      }
     }
   }
+}
+
+function arenaVerge({ walks, landings }, north, south) {
   // The bands between beds open into sawn aprons off the through
   // walk. Keep a brick margin against each of the curved returns.
   for (const [x, z, wall] of [[-92, -66, -84.32], [-92.4, -39.4, -84.74], [-92, -20, -84.48]]) {
@@ -793,10 +822,13 @@ function arenaVerge({ grass, walks, landings }, kerbs, mass, north, south) {
     walks.shape([[x, z - 1.87], [x + 1.16, z - 1.87], [throat, z - 0.94],
       [wall, z - 0.94], [wall, z + 0.94], [throat, z + 0.94], [x + 1.16, z + 1.87], [x, z + 1.87]]);
   }
-  // Fan the concrete landing out to the two stair cheeks. Keep the
-  // transverse flags flush, ending just before the bottom step.
-  landings.push({ length: 4.96, width: south[1] - north[1],
-    at: (t, d) => [north[0] + t, (north[1] + south[1]) / 2 - d] });
+  // Widen the flush apron where the through walk crosses it, then
+  // draw both brick edges back in to meet the foot of the stair.
+  const depth = -84.02 - north[0], width = south[1] - north[1];
+  landings.push({ length: depth, width, at: (t, d) => {
+    const flare = Math.sin(Math.PI * t / depth);
+    return [north[0] + t, (north[1] + south[1]) / 2 - d * (1 + 0.16 * flare)];
+  } });
   walks.shape([north, [-93.12, north[1]], [-91.92, -86.12], [-89.98, -86.37], [-83.93, -85.2],
     [-84.02, -79.81], [-89.38, -80.27], [-91.97, -80.09], [-93.12, south[1]], south]);
 }
@@ -804,7 +836,7 @@ function arenaVerge({ grass, walks, landings }, kerbs, mass, north, south) {
 function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
   const { brick, walks, grass } = avenues;
   const north = [-95.17, -85.22], south = [-95.17, -81.04];
-  arenaVerge(avenues, kerbs, mass, north, south);
+  arenaVerge(avenues, north, south);
   const street = roads.find(r => r.id === 1379124914);
   const west = [], east = [];
   for (let i = 1; i < street.pts.length; i++) {
@@ -826,7 +858,10 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
   const after = [[-94.77, south[1]], [-95, -80.72], [-95.13, -80.29], [-95.17, -79.61],
     [-95.14, -49.93], [-95.14, -20.39], ...east];
   const rim = [...before, ...after];
-  asphalt.shape([before[1], ...before.slice(2), ...after.slice(0, 4)]);
+  // Follow the curb splays to both corners of the stair apron.
+  // Extend the asphalt behind the channel to meet the road ribbon.
+  const lip = rim.slice(0, rim.indexOf(east[0]) + 1);
+  asphalt.shape([...lip, ...lip.map(([x, z]) => [x - 0.76, z]).reverse()]);
   // Follow the same taper along the courthouse. Terminate at the
   // tangent to the Bute return and below the Brambleton crossing.
   const court = [[-112.74, -88.7], [-112.7, -49.93], [-112.69, -20.39],
@@ -856,13 +891,20 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
   });
   asphalt.shape([[-112.58, -93.85], ...turn]);
   kerbs.ribbon(turn, 0.69, false);
-  kerbs.ribbon(rim, 0.88, false);
-  // Stop the channel across the flush stair apron.
+  // Dished stone gutter with a shallow valley and a rolled outside
+  // edge. Stop both lips at the flush apron, short of the stair.
   for (const run of [before, after]) {
+    kerbs.ribbon(run, 0.88, false);
     for (let i = 1; i < run.length && run[i - 1][1] < east[0][1]; i++) {
-      const a = run[i - 1], b = run[i];
-      const gutter = [[a[0] - 0.21, a[1]], a, b, [b[0] - 0.21, b[1]]];
-      mass.block(gutter, { top: 0.012, tone: FRONTAGE.roofs[1], roof: FRONTAGE.roofs[1], edges: false });
+      const [x, z] = run[i - 1], [u, v] = run[i];
+      const count = Math.max(1, Math.round(Math.hypot(u - x, v - z) / 2.4));
+      const at = (t, d) => [x + (u - x) * t / count - d, z + (v - z) * t / count];
+      for (let j = 0; j < count; j++) {
+        const strip = (l, r) => [at(j + 0.003, r), at(j + 0.003, l),
+          at(j + 0.997, l), at(j + 0.997, r)];
+        mass.loft(strip(0, 0.24), strip(0, 0.19), 0, 0.012, FRONTAGE.roofs[1], { cap: true });
+        mass.loft(strip(0, 0.17), strip(0, 0.035), 0.012, 0.043, FRONTAGE.roofs[2], { cap: true });
+      }
     }
   }
   const corner = [-95.18, -98.26];
