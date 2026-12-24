@@ -176,6 +176,37 @@ function grain(g, w, h, amplitude) {
   g.putImageData(pixels, 0, 0);
 }
 
+// Worn granite setts on West Freemason. Stagger the courses, wrapping
+// the first stone across the repeat so there is no continuous seam.
+let setts;
+export function freemasonStone() {
+  if (!setts) {
+    setts = canvasMap(512, 512, (g, w, h) => {
+      const colors = ['#827d77', '#968d82', '#716f70', '#908a83', '#777574', '#897d70', '#777a7c'];
+      g.fillStyle = '#474546';
+      g.fillRect(0, 0, w, h);
+      for (let row = 0; row < 20; row++) {
+        const count = 11 + row % 3, pitch = w / count, height = h / 20;
+        const cut = i => pitch * (i - 0.5 * (row % 2) + 0.13 * Math.sin(row + i * 8 * Math.PI / count));
+        for (let i = -1; i <= count; i++) {
+          const seed = (i + count) % count + row * 31;
+          const x = cut(i) + 1, y = row * height + 1, span = cut(i + 1) - cut(i) - 2;
+          for (const [dy, color] of [[1, '#373535'], [-1, '#bcb3a8'], [0, colors[(seed * 37 + row * row) % colors.length]]]) {
+            g.fillStyle = color;
+            g.beginPath();
+            g.roundRect(x, y + dy, span, height - 2.6, 3 + seed % 5);
+            g.fill();
+          }
+        }
+      }
+      grain(g, w, h, 58);
+    });
+    setts.wrapS = setts.wrapT = THREE.RepeatWrapping;
+    setts.rotation = -0.45;
+  }
+  return ground('#ffffff', { map: setts });
+}
+
 // Short grass interspersed with warm, dry patches. Interpolate
 // wrapped samples so neither the large washes nor the fine tufts
 // leave a straight seam across the Green.
