@@ -485,7 +485,7 @@ export class Ground {
       // Martin straddles the map edge. Use its cut walls for the
       // contact shadows too, keeping the surveyed colliders intact.
       if (b.id === 407401929) {
-        martin(mass, streetBrick, towerPanes, b, shadows);
+        martin(mass, streetBrick, towerPanes, b, shadows, roofDecks);
         continue;
       }
       const street = addBoush(mass, b, streetBrick, eastSurfaces) ||

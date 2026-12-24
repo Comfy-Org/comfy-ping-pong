@@ -1,8 +1,23 @@
 import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { websterReturn } from './MonticelloMedian.js';
+import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { Flat } from './geometry.js';
 import { FRONTAGE } from './materials.js';
+
+// One continuous ladder across Granby, with the two ramp heads
+// perpendicular to the diagonal rather than to the centre stripe.
+// The far landing of the College Place crossing is beyond the cut.
+function campusCrossings({ crossingBed, bars, landings }) {
+  function crossing(a, b, near, far) {
+    const { point, length } = edgeFrame(a, b);
+    paintLadder(crossingBed, bars, point, 3.2, 0, length);
+    landings.push({ width: 3.2, length: near, granby: true, at: (t, d) => point(t - near, d) });
+    if (far) landings.push({ width: 3.2, length: far, granby: true, at: (t, d) => point(length + far - t, -d) });
+  }
+  crossing([-171.54, 410.29], [-163.98, 407.98], 3.31, 4.62);
+  crossing([-177.13, 423.89], [-176.93, 428.91], 1.74);
+}
 
 // The two campus courts meet at the diagonal crossing. Carry the brick
 // past the tree wells, with stone bands turning towards each entrance.
@@ -22,8 +37,14 @@ function campusWalk(avenues, kerbs, asphalt, mass) {
   asphalt.shape([nose, ...returnArc(4)]);
   kerbs.ribbon(returnArc(3.86), 0.66, false);
   // Stop the lip before both pedestrian crossings at College Place.
-  curb(returnArc(3.86).slice(0, 13), kerbs, mass);
-  curb([[-179.36, 423.75], [-205, 423.83]], kerbs, mass);
+  campusCrossings(avenues);
+  const corner = returnArc(4).slice(0, 14).map(([x, z]) =>
+    d => [x - (x + 175.72) * d / 4, z - (z - 419.94) * d / 4]);
+  const college = [d => [-179.36, 423.89 - d], d => [-205, 423.82 - d]];
+  for (const run of [corner, college]) {
+    sidewalkCurb(mass, run, 0.32, run === college, run === corner);
+    avenues.borders.push({ stations: run, width: 0.32 });
+  }
   walks.shape([[-171.7, 408.27], [-171.72, 412.52], [-175.3, 413.6], [-175.33, 409.62]]);
   // Granby meets the court obliquely. Fan the flush landing into the
   // north-south walk and ease the far gutter back to the mapped lane.
@@ -68,7 +89,23 @@ function campusWalk(avenues, kerbs, asphalt, mass) {
     walks.ribbon([...bed, bed[0]], 0.27, false);
   }
   walks.ribbon([[-137.3, 401.4], [-136.8, 410.99]], 2.52, false);
-  walks.ribbon([[-160.1, 423.94], [-157, 423.94]], 5.8, false);
+  // A flush stone fan widens from the paired door recess to the
+  // through walk. The clay border returns along the two jambs.
+  const entry = [[-159.76, 420.58], [-157.29, 421.4], [-155.92, 421.4],
+    [-155.92, 427.14], [-157.29, 427.14], [-159.76, 427.94]];
+  walks.shape(entry);
+  for (const z of [421.22, 427.32]) {
+    const lip = z < 424 ? 420.34 : 428.18;
+    walks.ribbon([[-159.76, lip], [-157.29, z]], 0.13, false);
+  }
+  // Run the herringbone under the inset displays on the court,
+  // with pale seams from the curved walk to each stone pier.
+  promenade.shape([[-157.3, 405.08], [-123.84, 405.08], [-123.84, 411.8], [-157.3, 411.8]]);
+  const seams = [407.62, 407.62, 406.44, 404.42, 402.87, 402.16, 402.74];
+  seams.forEach((start, i) => {
+    const x = -157.19 + i * 5.545;
+    walks.ribbon([[x, start], [x, 411.17 + 0.065 * i]], 0.24, false);
+  });
   andrewsCourt(avenues, kerbs, asphalt, mass);
 }
 

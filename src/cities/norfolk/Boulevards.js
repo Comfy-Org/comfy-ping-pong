@@ -292,7 +292,7 @@ function downtownWalks(paths) {
     [400685141, 0, 4], [1312125743, 0, 2], [400685162, 4, 5],
     [400685163, 0, 1], [400685176, 1, 0],
     // The parallel lamp and railing walks down to College Place.
-    [625191251, 0, 4, true], [625191260, 0, 3, true], [1492978535, 7, 8, true], [1492978534, 3, 4, true],
+    [625191251, 0, 4, true], [625191260, 0, 3, true], [1492978535, 4, 8, true], [1492978534, 3, 4, true],
     // Through the curved Student Center court and along the Monticello return.
     [625191262, 0, 7, true], [625191261, 1, 3, true],
     // Both banks of Monticello below the west forks of the arena.
@@ -595,7 +595,7 @@ export function boulevards(plan, plaza) {
   walks.ribbon([[-161.9, 99.1], [-162.08, 103.51]], 2.4, false);
   const granbyCrossings = new Set([
     1492972455, 1492972456, 1492972457, 392769147, // Bute at Granby
-    625191256, 392769150, 1492978521, 1492978522, 1492978523, // College and Freemason
+    392769150, 1492978521, 1492978522, 1492978523, // Freemason
   ]);
   // Retained crossings beyond the walk square still need their paint
   // cut at each carriageway, including both sides of City Hall Avenue.
@@ -619,6 +619,7 @@ export function boulevards(plan, plaza) {
   ]);
   for (const { road, at, length, v } of crossings) {
     if (charlotte.has(road.id) || platformCrossings.has(road.id)) continue;
+    if (road.id === 625191254 || road.id === 625191256) continue; // fitted to the campus gutters in GranbyStreet
     if (road.id === 1215394612) continue; // paired Yarmouth parking cuts in WestWalks
     if (road.id === 1478676484) continue; // brick crossing at the Scope steps in PlazaApproach
     if (road.id === 1215394582) continue; // continuous walk across the two aprons at 440
