@@ -1,7 +1,8 @@
+import { campusCore, campusFront } from './MonticelloCampus.js';
 import * as THREE from 'three';
 import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
-import { around, brickFace, face, lights, shopWindows, windowBay } from './StreetFront.js';
+import { around, brickFace, face, lights, windowBay } from './StreetFront.js';
 
 const { lintel, precast, cornice, brick, roofs, slate, silver, recess, bronze } = FRONTAGE;
 
@@ -35,25 +36,12 @@ function loadingCourt(mass, bricks, glass, a, b, top) {
   }
 }
 
-function monticello({ mass, brick: bricks, formwork }, { ring, top }, glass, decks) {
+function monticello(granby, { ring, top }, glass, decks) {
+  const { mass, brick: bricks, formwork } = granby;
   loadingCourt(mass, bricks, glass, ring[4], ring[5], top);
   const f = face(mass, ring[3], ring[4]);
-  const { length: w, band, rect } = f;
-  brickFace(bricks, ring[3], ring[4], top, brick[1]);
-  // Five grouped window bays above the glass doors. The light upper
-  // storey turns the corner behind a much taller, set-back fly tower.
-  const pitch = w / 5;
-  band(0, w, 0, 5.05, 0.035, precast);
-  band(0, w, 5.05, 5.42, 0.42, lintel);
-  band(0, w, 9.51, 9.85, 0.34, cornice);
-  band(0, w, 9.85, top + 0.4, 0.12, lintel, -1);
-  for (let j = 0; j < 5; j++) {
-    const x = (j + 0.5) * pitch;
-    shopWindows(f, x, pitch - 1.27, j === 0 || j === 4);
-    band(x - pitch / 2, x - pitch / 2 + 0.38, 0, 5.05, 0.2, lintel);
-    windowBay(f, x, pitch - 1.21, 6.29, 2.42, j, 0, 5);
-    windowBay(f, x, pitch - 2.13, 10.94, 2.55, j + 7, 0.12, 4);
-  }
+  const { length: w, rect } = f;
+  campusFront(granby, glass, f, top, true);
   // Set the stage house back behind the low street parapet. Keep
   // the tall blind bays distinct from the lower brick auditorium.
   const tower = rect(2.3, w - 2.3, -6.7, -22.5);
@@ -81,7 +69,6 @@ function monticello({ mass, brick: bricks, formwork }, { ring, top }, glass, dec
   });
   mass.loft(rect(4.28, w - 4.28, -9.18, -20.02), rect(8, w - 8, -14.4, -14.8),
     23.94, 24.82, roofs[1], { cap: true });
-  band(0, w, top + 0.4, top + 0.64, 0.37, cornice, -1.25);
 }
 
 // Shallow segmental faces on all three public sides of the canopy.
@@ -221,11 +208,12 @@ export function roper(granby, building, glass, decks) {
   const f = face(mass, ring[0], ring[2]);
   const { point, length: w, rect } = f;
   const x = w / 2;
+  const core = campusCore(mass, ring, 3);
   const ground = [point(0, -0.3), point(x - 2.81, -0.3), point(x - 2.31, -1.46),
-    point(x + 2.31, -1.46), point(x + 2.81, -0.3), point(w, -0.3), ...ring.slice(3)];
+    point(x + 2.31, -1.46), point(x + 2.81, -0.3), point(w, -0.3), ...core.slice(3)];
   mass.block(ground, { top: 4.08, tone: recess, edges: false });
   mass.block([ground[0], ...ground.slice(5)], { base: 4.08, top: 8.3, tone: cornice, soffit: true });
-  mass.block([ring[0], ...ring.slice(2)], { base: 8.3, top, tone: brick[1], roof: roofs[1], soffit: true });
+  mass.block([core[0], ...core.slice(2)], { base: 8.3, top, tone: brick[1], roof: roofs[1], soffit: true });
   // The north return is exposed above Walker's low wing.
   const side = face(mass, ring[2], ring[3]);
   const court = face(mass, ring[5], ring[0]);
@@ -236,7 +224,7 @@ export function roper(granby, building, glass, decks) {
     wall.band(a, b, top, top + 0.31, 0.04, brick[1], -0.44);
     wall.band(a, b, top + 0.31, top + 0.46, 0.14, cornice, -0.52);
   }
-  roofSheets(decks, [ring[0], ...ring.slice(2)], top + 0.035, 1);
+  roofSheets(decks, [core[0], ...core.slice(2)], top + 0.035, 1);
   // Lift the front range above the auditorium. A short pitched span
   // steps down between the street cornice and the rear fly house.
   const crown = 17.28;

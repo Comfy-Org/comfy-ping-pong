@@ -1,3 +1,4 @@
+import { campusCore, campusFront } from './MonticelloCampus.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, lights, shopWindows, windowBay } from './StreetFront.js';
 import { roofSheets } from './parts.js';
@@ -77,8 +78,9 @@ function walkerDisplay(glass, f, a, b, entry, blind) {
 export function walker(granby, { ring, top }, glass, decks) {
   const { mass, brick: bricks } = granby;
   const tone = masonry[1];
-  mass.block(ring, { top, tone, roof: roofs[2], edges: false });
-  roofSheets(decks, ring, top + 0.035, 1, 1.09);
+  const core = campusCore(mass, ring, 2);
+  mass.block(core, { top, tone, roof: roofs[2], edges: false });
+  roofSheets(decks, core, top + 0.035, 1, 1.09);
   const west = face(mass, ring[0], ring[1]), north = face(mass, ring[1], ring[2]);
   const width = west.length * 3 / 5, length = north.length * 8 / 12;
   walkerRoof(granby, north, length, width, top, glass, decks);
@@ -122,24 +124,7 @@ export function walker(granby, { ring, top }, glass, decks) {
       }
     }
   }
-  const f = face(mass, ring[2], ring[3]);
-  const { length: w, band, panel } = f;
-  brickFace(bricks, ring[2], ring[3], top, tone);
-  band(0, w, 0, 0.54, 0.09, cornice);
-  band(0, w, 4.26, 4.55, 0.23, masonry[2]);
-  band(0, w, top - 0.5, top, 0.32, cornice);
-  band(0, w, top, top + 0.91, 0.08, tone, -1.3);
-  band(0, w, top + 0.91, top + 1.12, 0.26, lintel, -1.41);
-  for (let j = 0; j < 5; j++) {
-    const x = w * (j + 0.5) / 5;
-    for (const d of [-0.85, 0.85]) windowBay(f, x + d, 1.34, 6.25, 2.47, j);
-    if (j < 3) shopWindows(f, x, 4.34, j === 1);
-    else {
-      panel(x - 2.04, x + 2.04, 0, 3.76, recess, 0.11);
-      panel(x - 1.91, x + 1.91, 0, 3.57, slate, 0.14, silver);
-      band(x - 2.24, x + 2.24, 3.76, 3.99, 0.41, lintel);
-    }
-  }
+  campusFront(granby, glass, face(mass, ring[2], ring[3]), top, false);
 }
 
 // The gallery hangs one storey lower at the east end. Follow the

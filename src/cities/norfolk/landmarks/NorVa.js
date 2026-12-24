@@ -17,8 +17,8 @@ function entrance(mass, bricks, glass, f) {
     const step = wall.length / n;
     for (let j = 0; j < n; j++) {
       const a = j * step + 0.05, b = (j + 1) * step - 0.05;
-      wall.panel(a, b, 0.12, 2.46, recess, 0.05, windows[j % 3]);
-      wall.panel(a, b, 2.54, 3.43, windows[0], 0.05, recess);
+      glass.panel(wall.point(a), wall.point(b), 0.12, 2.46, recess, 0.05, windows[j % 3]);
+      glass.panel(wall.point(a), wall.point(b), 2.54, 3.43, windows[0], 0.05, recess);
     }
     wall.band(0, wall.length, 0, 0.21, 0.1, bronze);
     wall.band(0, wall.length, 2.44, 2.56, 0.13, bronze);
@@ -29,6 +29,14 @@ function entrance(mass, bricks, glass, f) {
       wall.panel(t - 0.27, t + 0.27, 1.04, 1.13, silver, 0.19);
     }
   }
+  // Carry the centre pier back to the door frame. Split the opening
+  // inside the surveyed wall, clear of the public walk under the hood.
+  const pier = f.rect(x - 0.48, x + 0.48, -0.06, -2.34);
+  mass.block(pier, { top: 3.35, tone: masonry[2], edges: false });
+  around(mass, pier, (p, i) => {
+    if (i !== 2) brickFace(bricks, p.point(0), p.point(p.length), 3.35, brick[2], 0, { offset: i * 0.96 });
+  });
+  band(x - 5, x + 5, 3.26, 3.52, 0, bronze, -2.35);
   for (const s of [-1, 1]) {
     const t = x + s * 10;
     const a = s < 0 ? 0 : x + 5, b = s < 0 ? x - 5 : w;
@@ -52,7 +60,16 @@ function entrance(mass, bricks, glass, f) {
   const sides = hood(0);
   for (let i = 0; i < 3; i++) {
     const wall = face(mass, sides[i], sides[i + 1]);
-    wall.panel(0.13, wall.length - 0.13, 3.66, 4.91, i === 1 ? slate : lintel, 0.03);
+    // The end boards have a stepped metal crown. The flat front
+    // and the two angled fields stay free of lettering.
+    wall.panel(0.13, wall.length - 0.13, 3.66, 4.91, i === 1 ? bronze : lintel, 0.03);
+    if (i !== 1) {
+      for (let j = 0; j < 3; j++) {
+        const inset = 0.46 + j * 0.53, y = 5.21 + j * 0.115;
+        wall.band(inset, wall.length - inset, y, y + 0.115, 0.11, slate, -0.24);
+        wall.band(inset, wall.length - inset, y + 0.08, y + 0.115, 0.13, cornice, 0.08);
+      }
+    }
     for (const y of [3.55, 4.96]) wall.band(0, wall.length, y, y + 0.06, 0.08, silver);
   }
 }
@@ -62,29 +79,33 @@ function entrance(mass, bricks, glass, f) {
 function facade(bricks, { length: w, point, band }) {
   const x = w / 2;
   const pier = (a, b, low, high, depth) => {
-    band(a, b, low, high, depth, brick[2]);
-    brickFace(bricks, point(a, depth), point(b, depth), high, brick[0], low, { offset: a });
+    band(a, b, low, high, depth, masonry[2]);
+    brickFace(bricks, point(a, depth), point(b, depth), high, brick[2], low, { offset: a, rise: low });
   };
-  brickFace(bricks, point(0), point(w), 18.74, brick[2], 3.52);
+  // Two tiers of blind recesses. Return the raised courses across
+  // the narrow panels at the same spring as the wide central field.
+  brickFace(bricks, point(0), point(w), 18.74, masonry[0], 3.52, { rise: 3.52 });
   band(0, w, 5.12, 5.4, 0.35, masonry[2]);
   for (const s of [-1, 1]) {
     for (const [d, half] of [[4.62, 0.45], [7.8, 0.48], [x - 0.59, 0.59]]) {
       const t = x + s * d;
-      pier(t - half, t + half, 5.4, 17.48, 0.29);
+      pier(t - half, t + half, 5.4, 17.67, 0.34);
     }
+    const a = x + 6.2 * s;
+    pier(a - 1.13, a + 1.13, 5.4, 6.42, 0.29);
+    band(a - 1.13, a + 1.13, 6.42, 6.52, 0.37, masonry[2]);
   }
   for (const t of [-10.2, -3, 0, 3, 10.2]) {
     const a = x + t;
-    for (const u of [a - 0.96, a + 0.96]) pier(u - 0.12, u + 0.12, 5.4, 8.38, 0.16);
-    band(a - 1.12, a + 1.12, 8.38, 8.53, 0.39, masonry[2]);
-    pier(a - 1.04, a + 1.04, 8.53, 8.77, 0.22);
+    for (const u of [a - 1.03, a + 1.03]) pier(u - 0.21, u + 0.21, 5.4, 8.42, 0.21);
+    band(a - 1.24, a + 1.24, 8.42, 8.58, 0.39, masonry[2]);
+    pier(a - 1.24, a + 1.24, 8.58, 8.82, 0.27);
   }
-  for (const s of [-1, 1]) {
-    const a = x + 6.2 * s;
-    pier(a - 1.42, a + 1.42, 6.13, 6.51, 0.24);
+  for (const y of [14.68, 17.14]) {
+    pier(0, w, y, y + 0.59, 0.28);
+    band(0, w, y - 0.09, y, 0.35, masonry[2]);
   }
-  for (const y of [14.68, 17.14]) pier(0, w, y, y + 0.6, 0.24);
-  band(0, w, 17.74, 17.96, 0.4, masonry[2]);
+  band(0, w, 17.73, 17.96, 0.4, masonry[2]);
   pier(0, w, 17.96, 18.74, 0.32);
   band(-0.12, w + 0.12, 18.74, 18.91, 0.49, cornice, -0.45);
 }
