@@ -22,10 +22,10 @@ export class Facade {
       x + u * c + offset * s, base + bottom + h / 2, z - u * s + offset * c, turn);
     const upper = height - gallery;
     box(this.bands, 0, gallery - 0.35, 0, width, 0.36, 0.58);
-    box(this.bands, 0, height - 0.46, 0, width, 0.46, 0.52);
+    box(this.bands, 0, height - 0.38, 0, width, 0.38, 0.52);
     // Two transoms divide the tall lights. A deeper bronze head
     // closes the space between the glass and the soffit.
-    box(this.bands, 0, height - 1.14, -0.19, width, 0.72, 0.19);
+    box(this.frames, 0, height - 1.28, 0.014, width, 0.9, 0.16);
     for (const t of [0.254, 0.615]) {
       box(this.frames, 0, gallery + t * upper, 0.043, width, 0.084, 0.241);
     }

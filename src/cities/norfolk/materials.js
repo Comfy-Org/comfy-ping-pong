@@ -824,7 +824,10 @@ function pierReflections(surface, { x, z, level, top, shoulder, head, west, side
         float jamb = bays * row.z - abs(west ? pane.z : pane.x);
         float reveal = smoothstep(0.0, 1.45, jamb) * smoothstep(0.0, 2.1, hall.w - pane.y);
         outgoingLight *= mix(vec3(0.38, 0.44, 0.56), vec3(0.53, 0.68, 0.86), sky);
-        outgoingLight *= (1.0 - 0.72 * ceiling) * mix(0.52, 1.0, reveal);
+        // The gallery shades the foot of every light. Keep the
+        // reflected shafts distinct from the darker bronze glazing.
+        float sill = smoothstep(hall.z + 0.55, hall.z + 2.7, pane.y);
+        outgoingLight *= (1.0 - 0.81 * ceiling) * mix(0.34, 0.82, reveal) * mix(0.58, 1.0, sill);
         diffuseColor.a = 0.89 + 0.09 * max(ceiling, 1.0 - forward);
         vec3 stone = vec3(0.032, 0.029, 0.026) * (1.0 + 1.4 * smoothstep(-0.26, 0.0, edge));
         outgoingLight = mix(outgoingLight, stone, mask * 0.8);

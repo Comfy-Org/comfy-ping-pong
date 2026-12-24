@@ -169,8 +169,8 @@ export function hallRoof(structure, { x, z, w, d }, shadows) {
   // Estimate the setbacks from the aerial view against the surveyed
   // eaves. The crown rises clear of the fascia across the pool.
   const joint = x + w * 0.218;
-  const width = w * 0.495;
-  const crown = ROOF + 5.25, depth = d * 0.728, rise = 0.42;
+  const width = w * 0.514;
+  const crown = ROOF + 5.48, depth = d * 0.728, rise = 0.84;
   enclosure(structure, decks, shadows, {
     x: joint - width / 2, z, w: width, d: depth, top: crown, bow: 2.76, rise,
   });

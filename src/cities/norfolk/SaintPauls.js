@@ -155,7 +155,7 @@ export const hallDrive = 1246283647, garageDrive = 400696229;
 
 // Both edges of the service drive stop before the footways. Keep the
 // Charlotte crossing and the access to the south steps flush as well.
-export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, asphalt, kerbs, mass, shadows) {
+export function hallApproach(roads, { brick, walks, grass, white, saintPauls, borders, landings }, asphalt, kerbs, mass, shadows) {
   // The north walk meets the plinth all the way from the garage
   // to the bend at the boulevard. Keep it continuous across the dock.
   brick.shape([[55, 17], [106, -4], [125, 31], [55, 33]]);
@@ -166,11 +166,19 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
   // Keep a broad landing for the ticket windows and an open route from
   // the doors across the brick apron to the boulevard crossing.
   brick.shape([[123, 32], [134, 32], [151, 58], [173, 87], [165, 92], [124, 92]]);
-  walks.shape([[124, 49.5], [127.4, 49.5], ...bend([128.6, 49.5], [130, 49.5], [131.2, 50.6]),
-    ...bend([137, 55.4], [138.5, 56.65], [138.5, 59]), ...bend([138.5, 65], [138.5, 67.35], [137, 68.6]),
-    ...bend([131.2, 73.4], [130, 74.5], [128.6, 74.5]), [124, 74.5]]);
-  walks.ribbon([[124, 62], [155.4, 62]], 5.4, false);
-  walks.ribbon([[128, 62], [141, 72.8]], 2.55, false);
+  // Turn the ticket apron into the through walk with two flares.
+  // Keep the diagonal to the taxi stand inside the south flare.
+  const fan = side => {
+    const at = (x, t) => [x, 62 + side * t];
+    return [at(124, 12.5), ...bend(at(128.6, 12.5), at(130, 12.5), at(131.2, 11.5)),
+      ...bend(at(136.6, 7.12), at(139.6, 4.66), at(139.6, 8.8)), at(141.2, 8.8)];
+  };
+  walks.shape([...fan(-1), ...fan(1).reverse()]);
+  walks.ribbon([[141.2, 62], [155.4, 62]], 5.4, false);
+  walks.ribbon([[141.2, 40], [141.2, 101.5]], 3.2, false);
+  // Flush brick-edged flags keep the door axis legible across the
+  // wide paving. End the bands before the boulevard's tree strip.
+  landings.push({ at: (t, d) => [125 + t, 62 - d], width: 5.4, length: 25.1 });
   // Wrap the two lawns around the fan of paving at Little Hall.
   // The long edges stay behind the boulevard walk and the taxi bay.
   function lawn(outline) {
@@ -289,7 +297,7 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
     // sides of the Charlotte walk and continue the flare at grade.
     const out = side < 0 ? 0.55 : 2.05;
     const rim = lip => [
-      ...bend(edge(74.52 - lip, -half + 0.44), edge(74.52 - lip, out + lip), edge(78.45, out + lip)),
+      ...bend(edge(74.52 - lip, -half + 0.44), edge(74.52 - lip, out + lip), edge(79.25, out + lip)),
       ...bend(edge(89.1, out + lip), edge(91.3, out + lip), edge(93.2, out / 2 + lip)),
       ...bend(edge(93.2, out / 2 + lip), edge(95.1, lip), edge(97.3, lip)).slice(1),
       edge(99.5, lip),
@@ -305,7 +313,7 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
     // A flush stone gutter turns onto Charlotte beyond the sidewalk.
     kerbs.ribbon(turn, 0.67, false);
     brick.shape([...rim(0.26), edge(99.5, 1.36), edge(93.2, out / 2 + 1.32),
-      edge(89.1, out + 1.32), edge(78.45, out + 1.32), edge(74.2, 1)]);
+      edge(89.1, out + 1.32), edge(79.25, out + 1.32), edge(74.2, 1)]);
     if (side > 0) {
       // Wrap the verge around the narrowing lane. A straight edge
       // would leave slivers of grass between the two gutter lines.
@@ -314,13 +322,19 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
         edge(98.76, 4.61), ...bend(edge(98.76, 1.87), edge(98.76, 0.88), edge(97.73, 0.88)),
         ...bend(edge(95.78, 0.88), edge(93.57, 1.42), edge(91.76, 2.21)),
         ...bend(edge(90.4, 2.71), edge(89.8, 2.71), edge(88.92, 2.71))]);
-      white.ribbon([edge(78.7, 0.12), edge(88.5, 0.12), edge(91.38, -0.39)], 0.105, false);
+      white.ribbon([...bend(edge(77.24, -0.47), edge(78.1, 0.12), edge(79.72, 0.12)),
+        ...bend(edge(88.5, 0.12), edge(90.5, 0.12), edge(92.65, -0.67))], 0.105, false);
     }
   }
   asphalt.shape([...edges[0], ...edges[1].reverse()]);
   const lip = [...rims[0].reverse(), ...rims[1]];
   kerbs.ribbon(lip.map(at => at(0.15)), 0.72, false);
   sidewalkCurb(mass, lip, 0.3);
+  borders.push({ stations: lip, width: 0.3 });
+  // Keep the cap of the drive inside the brick margin. Round the
+  // opposite corners into the pedestrian link above the waiting bay.
+  walks.shape([...bend([142.8, 69.8], [142.8, 71.45], [144.45, 71.45]),
+    [153.5, 71.3], [153.5, 73.93], ...bend([144.15, 73.93], [142.8, 73.93], [142.8, 75.64])]);
   walks.shape([[140.5, 100.35], [153.9, 99.82], [153.9, 102.67], [140.5, 103.16]]);
   // The Charlotte steps sit off axis from the crossing. Widen the
   // landing around both cheek walls and ease the two kerb ends back
