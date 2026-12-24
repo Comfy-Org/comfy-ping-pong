@@ -589,8 +589,16 @@ export function buildNorthHead(batch,ground,wall,solid,m,concrete,parent){
   const northFlank=wall(xy(northShed[5]),xy(northShed[0]));
   const apronWidth=Math.hypot(northHead[3][0]-northHead[4][0],northHead[3][1]-northHead[4][1]);
   buildPier17North(batch,ground,northFlank,solid,m,apronFinish,apronWidth);
-  batch.floor(m.roof,northShed.map(xy),6.65);
+  // The level closure is behind the recessed plaster at the street
+  // gable. Set its two west corners back along the existing long walls.
   const apron=wall(xy(northShed[1]),xy(northShed[2]));
+  const inset=.72;
+  const at=(w,u)=>{
+    const [x,,z]=w.point(u,0,0);
+    return [x,z];
+  };
+  batch.floor(m.roof,[at(northFlank,northFlank.length-inset),at(apron,inset),
+    ...northShed.slice(2).map(xy)],6.65);
   pier17LoadingDock(batch,apron,solid,m,parent);
   // FogBridge builds the apron slab and piles from the walking outline.
   for(const [a,b] of [[northHead[0],northHead[2]],[northHead[2],northHead[3]],

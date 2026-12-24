@@ -23,10 +23,22 @@ const walk=[[-572.18,curb(-572.18)],[-669.25,curb(-669.25)],[-669.25,8.22],
   [-655.44,8.1],left,right,[-611.7,20.75],[-612.1,8],[-572.18,6.15]];
 // The patch runs obliquely into the concrete walk in the July street view.
 // Both finishes share this edge, including the shallow saw cuts at the turn.
-const drive=[[-655.44,8.1],[-654.4,5.62],[-652.3,5.73],[-651.7,5.98],[-649.1,6.28],
+// Break the long straight chords into irregular asphalt patch edges. Keep
+// the two joins with the concrete at the surveyed ends and on one grade.
+const driveEdge=[[-655.44,8.1],[-654.4,5.62],[-652.3,5.73],[-651.7,5.98],[-649.1,6.28],
   [-648.4,6.23],[-647.48,6.52],[-646.61,6.48],[-646.18,6.73],[-645.05,6.88],
   [-644.41,7.16],[-642.87,7.26],[-641.94,7.56],[-641.47,7.47],[-640.5,7.68],
   [-629.5,7.51],[-626.4,8.03],[-612.1,8]];
+const drive=[driveEdge[0]];
+for(let i=1;i<driveEdge.length;i++){
+  const [a,b]=driveEdge[i-1],[x,z]=driveEdge[i];
+  const n=Math.ceil(Math.hypot(x-a,z-b)/.34);
+  for(let j=1;j<n;j++){
+    const t=j/n,u=a+(x-a)*t;
+    drive.push([u,b+(z-b)*t+.052*Math.sin(8.3*u)+.039*Math.cos(13.51*u)]);
+  }
+  drive.push(driveEdge[i]);
+}
 const crossing=[-646.8,-634.1],splay=1.52,rampRun=1.86;
 const shoulders=[crossing[0]-splay,crossing[1]+splay].map(u=>[u,curb(u)]);
 // Shallow receiving platform under the rack in the July view. Estimated
@@ -58,14 +70,14 @@ export function allowPier17Front(extend,colliders){
 }
 
 // Generate repeatable, filtered surface maps once when the district loads.
-function surfaceMap(size,paint) {
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
-  const ctx=canvas.getContext('2d'),image=ctx.createImageData(size,size);
+function surfaceMap(size,paint,height=size) {
+  const canvas=document.createElement('canvas');canvas.width=size;canvas.height=height;
+  const ctx=canvas.getContext('2d'),image=ctx.createImageData(size,height);
   let seed=1712;
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const sample=paint(random);
-  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-    const i=(y*size+x)*4,shade=sample(x/size,y/size);
+  for(let y=0;y<height;y++)for(let x=0;x<size;x++){
+    const i=(y*size+x)*4,shade=sample(x/size,y/height);
     image.data[i]=image.data[i+1]=image.data[i+2]=shade;image.data[i+3]=255;
   }
   ctx.putImageData(image,0,0);
@@ -86,7 +98,7 @@ function apronFinish(roads,w){
     }
     return (u,v)=>{
       const patch=noise(u*16,v*16)+noise(u*32,v*32)*.35;
-      return 79+23*(patch-.7)+41*(random()-.5)+(random()>.95?51:0)+(patch>.91?7:0);
+      return 76+13*(patch-.7)+38*(random()-.5)+(random()>.94?57:0);
     };
   });
   m.map.repeat.setScalar(1/6.2);
@@ -107,7 +119,11 @@ function apronFinish(roads,w){
       vec2 apron=vRoughnessMapUv*vec2(44.,22.);
       // A pair of old joints run slightly out of square between the
       // shutter returns and the oblique patch at the edge of the walk.
-      float chip=(diffuseColor.r-.09)*.53;
+      // Break up the tiled aggregate across the whole apron. The second
+      // sample is oblique to the lane so the coarse patches do not repeat
+      // in rows across the driveway.
+      float coarse=texture2D(map,mat2(.47,.31,-.31,.47)*vMapUv).r;
+      float chip=(diffuseColor.r-.09)*.53+(coarse-.08)*1.7;
       float offset=apron.x-14.87+.029*apron.y+chip;
       vec2 joints=abs(offset-vec2(-3.76,3.76));
       float joint=min(joints.x,joints.y);
@@ -118,14 +134,19 @@ function apronFinish(roads,w){
       // Darker resurfacing either side of the older loading strip.
       float loadingStrip=1.-smoothstep(3.68,3.89,abs(offset));
       float tar=1.-smoothstep(.024,.075,joint);
-      daylight*=mix(.73,1.39,loadingStrip)*(1.-.62*tar);
-      diffuseColor.rgb*=daylight*(max(.3,1.+4.1*(apronWear.r-.52)+.48*wear+.52*wheel));
+      // A darker transverse repair crosses the doorway at the sill.
+      // The older loading surface fades into the patch at the sidewalk.
+      float lane=loadingStrip*(1.-smoothstep(13.6,16.4,apron.y+offset*.17+chip));
+      float matEdge=apron.y-.84+.035*offset+chip;
+      float sill=(1.-smoothstep(-.02,.04,matEdge))*(1.-smoothstep(2.42,2.50,abs(offset)));
+      daylight*=mix(.88,1.41,lane)*(1.-.68*tar)*(1.-.56*sill);
+      diffuseColor.rgb*=daylight*max(.34,1.+2.75*(apronWear.r-.52)+.36*wear+.32*wheel+3.*(coarse-.08));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.43,.42,.39),apronWear.b);
       // Worn pale guides either side of the rolling shutter and along
       // the loading strip in the street photograph.
       float lead=abs(abs(offset)-3.76+chip*.7);
       float aa=min(.10,fwidth(lead));
-      float stripe=(1.-smoothstep(.022-aa,.043+aa,lead))*(1.-smoothstep(9.,13.,apron.y));
+      float stripe=(1.-smoothstep(.029-aa,.065+aa,lead))*(1.-smoothstep(10.,15.,apron.y));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.52,.50,.43),stripe*clamp(.48+chip*7.,0.,.88));
     `);
   };
@@ -137,7 +158,7 @@ function apronFinish(roads,w){
 // vertical centre panel. Frame sections and fixing sizes are estimated.
 function slidingLeaf(batch,w,a,b,map,half,solid,iron) {
   const lo=.18, hi=4.87, width=b-a;
-  const timber=solid('#e2d9d2',.91);
+  const timber=solid('#fff3e8',.91);
   map.colorSpace=THREE.SRGBColorSpace;
   map.anisotropy=8;
   map.repeat.set(.5/width,1/(hi-lo));
@@ -146,12 +167,44 @@ function slidingLeaf(batch,w,a,b,map,half,solid,iron) {
   timber.map=timber.bumpMap=map;
   timber.bumpScale=.009;
   timber.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
-  w.box(timber,a,b,lo,hi,-.10,.042);
-  // The recessed fields are framed by deep upright boards and rails.
+  // The July view shows almost equal tiers. Remap the older, unequal
+  // fields in the wood atlas to the new rails, including the bump UVs.
+  const rise=(hi-lo)/3;
+  timber.customProgramCacheKey=()=>'pier17-freight-leaves';
+  timber.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
+      #include <uv_vertex>
+      float tier=3.*vMapUv.y;
+      vMapUv.y=.247*min(1.,tier)+.389*clamp(tier-1.,0.,1.)+.364*max(0.,tier-2.);
+      #ifdef USE_BUMPMAP
+        vBumpMapUv.y=vMapUv.y;
+      #endif
+    `);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      // The two exposed edges bleach first. Keep the inset boards
+      // darker under each rail and the full width of the door track.
+      float u=fract(vMapUv.x*2.);
+      float v=vMapUv.y;
+      float rail=min(abs(v-.247),abs(v-.636));
+      float stile=abs(fract(3.*u+.5)-.5);
+      float sun=smoothstep(.016,.031,rail)*smoothstep(.046,.083,stile);
+      float grain=diffuseColor.r;
+      float faded=smoothstep(.28,.49,abs(u-.5))+.35*(1.-smoothstep(.03,.26,v));
+      diffuseColor.rgb*=.43+.64*sun;
+      diffuseColor.rgb+=vec3(.34,.36,.36)*faded*smoothstep(.17,.43,grain);
+      diffuseColor.rgb*=.39+.61*smoothstep(.0,.08,min(v,1.-v));
+    `);
+  };
+  // Split the backing and stiles at the rail stations so the mapping
+  // changes pitch exactly at each joint.
   const stiles=[a+.064,a+width/3,a+2*width/3,b-.064];
-  for(const x of stiles)
-    w.box(timber,x-.063,x+.063,lo,hi,.039,.084);
-  for(const y of [lo+.087,1.34,3.15,hi-.085]) {
+  for(let row=0;row<3;row++){
+    const y=lo+rise*row;
+    w.box(timber,a,b,y,y+rise,-.10,.042);
+    for(const x of stiles)w.box(timber,x-.063,x+.063,y,y+rise,.039,.084);
+  }
+  for(const y of [lo+.087,lo+rise,lo+2*rise,hi-.085]) {
     w.box(timber,a,b,y-.082,y+.082,.081,.127);
     for(const x of stiles) {
       const at=(i,d)=>w.point(x+.027*Math.cos(i*Math.PI/3),y+.027*Math.sin(i*Math.PI/3),d);
@@ -164,7 +217,7 @@ function slidingLeaf(batch,w,a,b,map,half,solid,iron) {
 // The enamel lamps project from the wall on bent metal stems.
 function freightLamp(batch,w,at,iron,enamel,lens) {
   const y=5.83;
-  w.box(iron,at-.06,at+.06,y-.018,y+.14,-.015,.064);
+  w.box(iron,at-.06,at+.06,y-.018,y+.14,-.16,.064);
   const stem=[[.05,.05],[.18,.135],[.38,.17],[.51,.135],[.55,.06],[.55,-.035]];
   for(let i=1;i<stem.length;i++) {
     const point=([d,h])=>w.point(at,y+h,d);
@@ -245,10 +298,23 @@ function officeWing(batch,w,solid,plaster,pane,frame,gable){
   wing.color.set('#868386');wing.emissive.set('#494c54');
   // The render darkens below the cap and over the long window head.
   // Use one projected wash to carry the shading across the sloped wall.
-  wing.map=surfaceMap(512,random=>(u,v)=>{
-    const height=(1-v)*7.88,below=6.75+1.11*u-height;
-    const base=225+6*Math.sin(u*31+v*5)+3*Math.sin(u*71-v*4)+14*(random()-.5);
-    return base-44*Math.exp(-Math.abs(below)*5)-33*Math.exp(-Math.abs(height-5.14)*3);
+  wing.map=surfaceMap(512,random=>{
+    // Cast render with a darker strip under the coping. Break up the
+    // wash at several scales rather than repeating it at each light.
+    const field=Float32Array.from({length:64*64},random);
+    const value=(x,y)=>field[(x&63)+64*(y&63)];
+    const wash=(x,y)=>{
+      const i=Math.floor(x),j=Math.floor(y),t=x-i;
+      return THREE.MathUtils.lerp(value(i,j)*(1-t)+value(i+1,j)*t,
+        value(i,j+1)*(1-t)+value(i+1,j+1)*t,y-j)-.5;
+    };
+    return (u,v)=>{
+      const height=(1-v)*7.88,below=6.75+1.11*u-height;
+      const cloud=22*wash(u*8,v*5)+26*wash(u*32,v*19)+15*wash(u*97,v*55);
+      const streak=wash(u*56,v*3);
+      const damp=(62+70*streak)*Math.exp(-Math.abs(below)*2.9)+46*Math.exp(-height*2);
+      return 229+cloud+24*(random()-.5)-damp-58*Math.exp(-Math.abs(height-5.10)*6);
+    };
   });
   wing.map.repeat.set(1/(end-gable),1/7.88);
   wing.map.offset.x=-(w.origin[0]*w.tx+w.origin[1]*w.tz+gable)/(end-gable);
@@ -263,14 +329,17 @@ function officeWing(batch,w,solid,plaster,pane,frame,gable){
   const glassTone=surfaceMap(512,random=>(u,v)=>{
     const cell=u*16,variation=Math.sin(Math.floor(cell)*4.17);
     const sheen=.5+.5*Math.cos(7.7*u+2.3*v+variation*.62);
-    const flute=9*Math.cos(2*Math.PI*cell*9);
-    return 182+34*sheen+16*variation+flute-41*v**8+7*(random()-.5);
+    const flute=5*Math.cos(2*Math.PI*cell*9);
+    // Canvas row zero is the head. Shade the upper reveal and the
+    // near side of each narrow light in the south approach photograph.
+    const shadow=76*(1-v)**9+26*v**10+27*Math.exp(-14*(cell%1));
+    return 185+43*sheen+13*variation+flute-shadow+13*(random()-.5);
   });
   glassTone.repeat.set(1/transomWidth,1/(4.96-3.55));
   glassTone.offset.set(-(w.origin[0]*w.tx+w.origin[1]*w.tz+first)/transomWidth,-3.55/(4.96-3.55));
   ribbed.map=glassTone;ribbed.emissiveMap=glassTone;
   ribbed.emissive.set('#abb9c2');ribbed.emissiveIntensity=.35;
-  const depth=-.32;
+  const depth=-.46;
   w.box(wing,gable,first,.05,4.96,depth,0);
   w.box(wing,last,end,.05,4.96,depth,0);
   w.box(wing,first,last,3.31,3.55,depth,0);
@@ -278,13 +347,13 @@ function officeWing(batch,w,solid,plaster,pane,frame,gable){
   // The lower lights are clear above a deep internal sill. Keep the dark
   // backing within the existing shed; only the reveal is visible to walkers.
   w.box(frame,first,split,.78,3.31,-1.16,-1.12);
-  w.panel(metal,first+.16,split-.16,1.04,2.99,-1.10);
+  w.panel(flashing,first+.16,split-.16,1.04,2.99,-1.10);
   for(const at of [first,split])w.box(metal,at-.025,at+.025,.78,3.31,-1.16,-.26);
   w.box(metal,first,split,.78,.825,-1.14,-.24);
   w.box(metal,first,split,.91,.97,-1.12,-.78);
   for(const jamb of [first+1.74,first+3.68])w.box(metal,jamb-.036,jamb+.036,.83,3.26,-1.12,-1.04);
   w.box(frame,first,split,3.26,3.31,-1.14,-.24);
-  westWindow(w,metal,pane,first,split,.78,3.31,3,-.21);
+  westWindow(w,metal,pane,first,split,.78,3.31,3,-.31);
   w.box(metal,first-.04,split+.05,.70,.83,depth,.09);
   // The right bay has a solid spandrel and a broad inset service door.
   const doorL=split+.72,doorR=last-.91;
@@ -296,21 +365,24 @@ function officeWing(batch,w,solid,plaster,pane,frame,gable){
   w.box(metal,doorL,doorR,2.39,2.43,-1.12,-.32);
   westWindow(w,frame,pane,doorL,doorR,.10,2.43,2,-.28);
   w.box(metal,doorL,doorR,.10,.32,-.31,-.23);
-  westWindow(w,metal,ribbed,first,last,3.55,4.96,16,-.15);
-  // A continuous deep fascia ties the high lights to the rising parapet.
-  w.box(wing,gable,end,4.96,5.40,-.02,.073);
-  w.box(flashing,gable,end,4.92,4.96,-.15,.103);
+  westWindow(w,metal,ribbed,first,last,3.55,4.96,16,-.29);
+  // The continuous fascia sits forward of the transoms. Return the
+  // underside to the frame, including the two solid shoulders.
+  w.box(wing,gable,end,4.96,5.40,depth,.073);
+  w.box(flashing,gable,end,4.92,4.96,depth,.103);
   // Cap the recessed service threshold and fold the street finish
   // over the projecting cut end of the first dock wall.
   w.box(metal,doorL,doorR,.045,.105,-1.12,.033);
-  w.box(wing,end-.55,end+.034,.05,6.65,-.43,.04);
+  w.box(wing,end-.55,end+.034,.05,4.96,-.43,.04);
   w.box(metal,first-.04,last+.045,3.45,3.54,-.17,.09);
   w.box(flashing,first-.04,last+.045,3.52,3.56,-.23,.095);
   const edge=[[gable,6.75],[end,7.86]],back=-.36;
-  for(const d of [0,back])batch.quad(wing,w.point(gable,4.96,d),w.point(end,4.96,d),
+  // Wrap the street finish over the exposed dock end up to the rake.
+  const face=.04;
+  for(const d of [face,back])batch.quad(wing,w.point(gable,5.40,d),w.point(end,5.40,d),
     w.point(end,edge[1][1],d),w.point(gable,edge[0][1],d));
-  batch.quad(wing,w.point(end,4.96,0),w.point(end,7.86,0),w.point(end,7.86,back),w.point(end,4.96,back));
-  corniceMoulding(batch,w,edge,[[-.07,.035],[.025,.035],[.025,back-.04],[-.06,back-.04]],
+  batch.quad(wing,w.point(end,5.40,face),w.point(end,7.86,face),w.point(end,7.86,back),w.point(end,5.40,back));
+  corniceMoulding(batch,w,edge,[[-.07,.10],[.025,.10],[.025,back-.04],[-.06,back-.04]],
     [flashing,metal,flashing,wing]);
   // A continuous drip over the clerestory separates the dark parapet from the glass.
   w.box(metal,gable,end,5.065,5.16,-.03,.095);
@@ -583,21 +655,26 @@ function northServiceBay(w,plaster,frame,edge,white,metal,limit,eave){
   w.box(edge,0,3.22,3.52,3.57,-.08,1.07);
 }
 
-function freightPortal(batch,w,solid,opening,header,mid,frame,jamb,edge,white){
-  const p=(s,y,d)=>w.point(s,y,d);
-  const shutter=solid('#777566',.73);
+function freightPortal(w,solid,opening,header,mid,frame,jamb,edge,white){
+  const shutter=solid('#737264',.73);
   // In the two street views the boarded leaves are flush with the outer
   // track. The steel door is behind a second, narrower masonry opening.
   // Depths estimated from the exposed return in Ultré's oblique view.
-  const halfRoll=2.58,deep=-.88,cheek=-.43;
+  const halfRoll=2.46,deep=-1.10,cheek=-.52;
   const a=mid-halfRoll,b=mid+halfRoll;
   const lining=solid('#363930'), steelLip=solid('#79796c',.74);
-  const finish=surfaceMap(512,random=>(u,v)=>{
+  // Mipmapped rolled steel avoids the interference between overlapping
+  // strips at walking height. Retain the actual deep head and guides.
+  const finish=surfaceMap(256,random=>(u,v)=>{
     const h=(1-v)*4.86;
-    const shadow=156*Math.exp(-Math.abs(4.83-h)*2.65)+49*Math.exp(-Math.min(u,1-u)*21);
-    const field=2*Math.sin(51*u)+3*Math.sin(25*u+v)+4*Math.sin(h*19);
-    return 237+field-shadow-29*Math.exp(-h*3)+13*(random()-.5);
-  });
+    const phase=2*Math.PI*h/.092;
+    const roll=13*Math.sin(phase)-9*Math.cos(phase*2);
+    const lip=4.72-h-.18*(1-u);
+    const shadow=141*(1-THREE.MathUtils.smoothstep(lip,0,.47))
+      +59*Math.exp(-Math.min(u,1-u)*19);
+    const base=226+4*Math.sin(23*u+v)+3*Math.sin(61*u)+roll;
+    return base-shadow-35*Math.exp(-h*3)+12*(random()-.5);
+  },1024);
   finish.wrapS=finish.wrapT=THREE.ClampToEdgeWrapping;
   finish.repeat.set(1/(b-a),1/4.86);
   finish.offset.x=-(w.tx*w.origin[0]+w.tz*w.origin[1]+a)/(b-a);
@@ -612,10 +689,18 @@ function freightPortal(batch,w,solid,opening,header,mid,frame,jamb,edge,white){
   returns.map.offset.x=-(w.tx*w.origin[0]+w.tz*w.origin[1]+mid-3.76)/7.52;
   returns.userData=shutter.userData;
   w.panel(shutter,a,b,.09,4.86,deep);
-  for(let y=.19;y<4.70;y+=.095){
-    batch.quad(steelLip,p(a,y,deep+.003),p(b,y,deep+.003),p(b,y+.018,deep+.013),p(a,y+.018,deep+.013));
-    batch.quad(shutter,p(a,y+.018,deep+.013),p(b,y+.018,deep+.013),p(b,y+.085,deep+.004),p(a,y+.085,deep+.004));
-  }
+  // The shadowed survey photo shows a dark steel threshold inside
+  // the reveal. Stop at the existing apron grade outside the shed.
+  w.box(lining,a,b,.035,.078,deep,.005);
+  const inset=solid('#9b998a',.72);
+  inset.map=surfaceMap(256,random=>(u,v)=>{
+    const edge=Math.min(u,1-u,v,1-v);
+    const wash=6*Math.cos(21*u+v)+3*Math.sin(114*u+4*v);
+    return 213+wash+23*(random()-.5)-58*Math.exp(-edge*17)-33*v**6;
+  });
+  inset.map.repeat.set(1/(3.76-halfRoll),1/1.895);
+  inset.map.offset.set(-(w.tx*w.origin[0]+w.tz*w.origin[1]+a)/(3.76-halfRoll),-.18/1.895);
+  inset.userData=shutter.userData;
   for(const side of [-1,1]){
     const guide=mid+side*halfRoll, outer=mid+side*3.76;
     const l=Math.min(outer,guide),r=Math.max(outer,guide);
@@ -625,20 +710,19 @@ function freightPortal(batch,w,solid,opening,header,mid,frame,jamb,edge,white){
     // Infill on each side has a flush lower door below the narrow
     // continuation of the corrugated curtain.
     w.panel(returns,l+.055,r-.055,2.20,4.74,cheek+.01);
-    for(let y=2.28;y<4.74;y+=.095)
-      w.panel(steelLip,l+.055,r-.055,y,y+.018,cheek+.022);
     w.box(steelLip,l,r,2.12,2.20,cheek,cheek+.052);
     w.box(frame,l+.04,r-.04,.14,2.11,cheek,cheek+.018);
-    w.panel(returns,l+.078,r-.078,.18,2.075,cheek+.024);
+    w.panel(inset,l+.078,r-.078,.18,2.075,cheek+.024);
     w.box(frame,outer-.035,outer+.035,.076,4.88,cheek-.04,.012);
   }
   w.box(frame,a,b,.076,.16,deep-.03,deep+.09);
   w.box(lining,mid-3.76,mid+3.76,4.76,4.94,deep-.08,.015);
   w.box(frame,...opening,4.85,4.935,-.37,.21);
-  w.box(jamb,...opening,.018,.076,deep-.09,.19);
+  for(const [l,r] of [[opening[0],a],[b,opening[1]]])
+    w.box(jamb,l,r,.018,.076,deep-.09,.19);
   // Project the white surround past the boarded doors. Close both
   // corners below the head so the outer and inner skins never coincide.
-  for(const at of opening)w.box(white,at-.20,at+.20,.08,header-.37,-.11,.26);
+  for(const at of opening)w.box(white,at-.20,at+.20,.08,header-.37,-.23,.26);
   w.box(white,opening[0]-.20,opening[1]+.20,header-.37,header,-.20,.32);
   w.box(white,opening[0]+.20,opening[1]-.20,4.91,5.27,-.22,.26);
 }
@@ -665,24 +749,30 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   plaster.emissive.set('#acb1b4');plaster.emissiveIntensity=.24;
   // A single wash follows the west elevation across the jambs and above
   // the lintel. Keep the roof drip and the darker wall foot in metre space.
-  const opening=[mid-7.58,mid+7.58],header=7.68;
+  const opening=[mid-7.44,mid+7.44],header=7.76;
   const render=surfaceMap(768,random=>(u,v)=>{
-    const mottling=1.1*Math.cos(6.28*u)+1.5*Math.sin(12.57*v+1.9*Math.cos(6.28*u));
+    const mottling=3.8*Math.cos(6.28*u)+2.2*Math.sin(12.57*v+1.9*Math.cos(6.28*u));
     const x=u*gable,h=(1-v)*peak,below=peak-Math.abs(x-mid)*(peak-(x<mid?eave:6.75))/mid-h;
     const runoff=3*Math.sin(79*u+v)+2*Math.sin(157*u)+2*Math.sin(274*u+v);
     const damp=42*Math.exp(-h/.56)+(38+runoff*2)*Math.exp(-Math.abs(below)/.35);
     const inset=Math.min(x-opening[0],opening[1]-x);
     const recess=inset>.2 && h>5 && h<header-.37
-      ? 92*Math.exp((h-header+.37)*4)+49*Math.exp((.2-inset)*6) : 0;
-    const shade=x<3.2 && h<3.2 ? 65*Math.exp((h-3.2)*2.4) : 0;
+      ? 112*Math.exp((h-header+.37)*5)+63*Math.exp((.2-inset)*6)
+        +25*Math.exp(-Math.abs(h-5.27)*7) : 0;
+    // Cast the existing canopy and freight surround onto the plaster.
+    const canopy=x<3.2 && h<3.2 ? 88*Math.exp((h-3.2)*2.4) : 0;
+    const jamb=h<header && inset<-.2 ? 50*Math.exp((.2+inset)*8) : 0;
+    const shade=canopy+jamb;
     const plasterTone=4*Math.sin(23*u+9*v)+2*Math.sin(87*u-5*v);
-    return 241+mottling+plasterTone+runoff*.75-damp-recess-shade+13*(random()-.5);
+    return 237+mottling+plasterTone+runoff*.39-damp-recess-shade+18*(random()-.5);
   });
   render.wrapS=render.wrapT=THREE.ClampToEdgeWrapping;
   render.repeat.set(1/gable,1/peak);
   render.offset.x=-(w.tx*w.origin[0]+w.tz*w.origin[1])/gable;
   plaster.emissiveMap=render;
   plaster.map=render;plaster.userData.wallTiling=true;plaster.userData.wallBasis=[w.tx,w.tz];
+  // White paint catches more sky than the buff render behind it.
+  white.emissive.set('#606f79');
   const timber=new THREE.TextureLoader().load(new URL('./textures/pier-seventeen-freight-timber.webp',import.meta.url).href);
   const jamb=solid('#77766a',.80);
   // Exposed wood freight leaves frame the later recessed rolling shutter.
@@ -702,7 +792,9 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
     w.box(plaster,pier,a,.05,2.51,-.37,0);pier=b;
   }
   w.box(plaster,pier,gable,.05,2.51,-.37,0);
-  w.box(plaster,...opening,5.07,header,-.43,.008);
+  // Return all four sides of the inset plaster field behind the
+  // projecting surround. The July photo shows both soffit and jamb.
+  w.box(plaster,...opening,5.07,header,-.58,-.15);
   const crest=[[0,eave],[mid,peak],[gable,6.75]];
   const roofAt=x=>peak-Math.abs(mid-x)*(peak-(x<mid?eave:6.75))/mid;
   for(const [a,b,bottom] of [[0,opening[0],eave],[opening[0],mid,header],
@@ -867,7 +959,7 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   slidingLeaf(batch,w,opening[0]+.13,mid-3.76,timber,0,solid,frame);
   slidingLeaf(batch,w,mid+3.76,opening[1]-.13,timber.clone(),1,solid,frame);
 
-  freightPortal(batch,w,solid,opening,header,mid,frame,jamb,edge,white);
+  freightPortal(w,solid,opening,header,mid,frame,jamb,edge,white);
   const lens=solid('#dddccf',.49);
   for(const at of [3.16,mid-3.2,mid+3.35,gable-1.2])
     freightLamp(batch,w,at,frame,white,lens);
@@ -904,6 +996,25 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   const pane=probe.apply(new THREE.MeshStandardMaterial({
     color:'#141a21',roughness:.23,transparent:true,opacity:.82,side:THREE.DoubleSide,depthWrite:false,
   }),{strength:.38,normalWeight:.48,blur:.49});
+  // Deep shade under the window heads and cooler sky at the sill.
+  // The low wing has a darker backing than the receiving windows.
+  const reflect=pane.onBeforeCompile;
+  pane.customProgramCacheKey=()=>'pier17-receiving-glass';
+  pane.onBeforeCompile=shader=>{
+    reflect(shader);
+    shader.fragmentShader=shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        // The reflection probe is centred at station 30.
+        float station=roomPos.x+30.;
+        float h=vRoomWorld.y;
+        float head=station<29.74 ? (h>3. ? 5.22 : 2.51) : (station<36.66 ? 3.31 : 2.43);
+        float sky=smoothstep(.0,.56,head-h);
+        float wing=smoothstep(29.,30.,station);
+        outgoingLight*=mix(vec3(.65,.74,.78),vec3(.31,.47,.63),wing)*(.34+.66*sky);
+        outgoingLight+=vec3(.008,.014,.025)*sky*wing;
+        #include <opaque_fragment>
+      `);
+  };
   pane.forceSinglePass=true;
   const interior=solid('#1e252d');
   w.box(interior,officeL,officeR,3.17,5.22,-1.26,-1.22);
