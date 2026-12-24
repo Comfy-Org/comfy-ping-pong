@@ -43,6 +43,7 @@ import { addSkyline } from './landmarks/Skyline.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
 import { westEdge } from './landmarks/WestEdge.js';
 import { northEdge } from './landmarks/NorthEdge.js';
+import { macArthurMemorial } from './landmarks/MacArthurMemorial.js';
 import { westWalks } from './props/WestWalks.js';
 import { academyId, buildAcademy } from './landmarks/NorfolkAcademy.js';
 import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
@@ -450,6 +451,10 @@ export class Ground {
       }
       if (b.id === 407246559) {
         eastCorner(mass, streetBrick, eastSurfaces, b.ring, shadows);
+        continue;
+      }
+      if (b.id === 407402659) {
+        macArthurMemorial(mass, b.ring, shadows);
         continue;
       }
       // Martin straddles the map edge. Use its cut walls for the
