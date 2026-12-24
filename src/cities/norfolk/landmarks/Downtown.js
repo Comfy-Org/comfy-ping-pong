@@ -4,62 +4,15 @@ import { addFreemason } from './Freemason.js';
 import { collegeHall, gronerHouse } from './CollegePlace.js';
 import { assembly } from './Assembly.js';
 import { studentCenter } from './College.js';
-import { stPaulsApartments } from './StPaulsApartments.js';
+import { courtHomes, stPaulsApartments } from './StPaulsApartments.js';
 import { freemasonBend } from './FreemasonBend.js';
 import { stPaulsCourt } from './StPauls.js';
 import { transitCenter } from './TransitCenter.js';
 import { northGarage } from './MacArthur.js';
 import { FRONTAGE } from '../materials.js';
-import { around, balcony, brickBlock, face, storefront, windowBay } from './StreetFront.js';
+import { around, brickBlock, face, storefront, windowBay } from './StreetFront.js';
 
 const { masonry, lintel, cornice, slate, precast, recess, patina } = FRONTAGE;
-
-// Apartment blocks farther east along Bute and Wood.
-const apartments = new Map([
-  // OSM way, floors, brick tone
-  [893883325, [3, 1]],
-  [893883333, [3, 1]],
-  [893883334, [3, 0]],
-]);
-
-function apartmentWing(mass, bricks, { ring }, [floors, tint]) {
-  const pitch = 3.37, top = floors * pitch + 0.83;
-  brickBlock(mass, bricks, ring, top, masonry[tint]);
-  around(mass, ring, (f, i) => {
-    const { length: w, band } = f;
-    band(0, w, top - 0.29, top + 0.07, 0.36, lintel, -0.24);
-    if (w < 2.5) return;
-    const n = Math.max(1, Math.round(w / 3.78)), dx = w / n;
-    band(0, w, 0, 0.53, 0.13, cornice);
-    band(0, w, pitch, pitch + 0.19, 0.21, precast);
-    band(0, w, top - 0.64, top - 0.29, 0.23, masonry[2]);
-    for (let j = 0; j < n; j++) {
-      const x = dx * (j + 0.5);
-      const entry = w > 11 && j === Math.floor(n / 2);
-      const bay = !entry && (n > 2 ? j % 4 === 0 || j === n - 1 : w < 4.7 && i % 4 < 2);
-      const rail = !bay && (entry || (j + i) % 3 === 1);
-      const half = dx * 0.46;
-      if (bay) {
-        band(x - half, x + half, pitch + 0.2, top + 0.56, 0.77, precast, -0.46);
-        band(x - half - 0.14, x + half + 0.14, pitch, pitch + 0.2, 0.94, lintel);
-        band(x - half - 0.17, x + half + 0.17, top + 0.56, top + 0.77, 1.02, slate, -0.63);
-      }
-      for (let k = 0; k < floors; k++) {
-        const depth = k > 0 && bay ? 0.77 : 0;
-        const door = k === 0 ? entry : rail;
-        const y = k * pitch + (door ? 0.22 : 0.85);
-        const width = Math.min(dx * (depth > 0 || door ? 0.73 : 0.59), 2.78);
-        windowBay(f, x, width, y, (k + 1) * pitch - 0.48 - y, 37 * i + 3 * j + k, depth, depth ? 3 : 2);
-        if (!door && !depth) band(x - width / 2 - 0.12, x + width / 2 + 0.12, y + 2.04, y + 2.25, 0.14, precast);
-        if (k && rail) balcony(f, x, width + 0.22, y, 0.83);
-        if (!k && entry) {
-          band(x - half, x + half, 2.94, 3.14, 1.37, slate);
-          band(x - half, x + half, 3.14, 3.21, 1.39, patina);
-        }
-      }
-    }
-  });
-}
 
 // The upper shop sashes follow each short return on Freemason.
 const shops = new Map([
@@ -183,7 +136,7 @@ export function addDowntown(mass, b, bricks, glass, decks, shingles) {
   else if (b.id >= 893883326 && b.id <= 893883329) stPaulsApartments(mass, bricks, glass, b, decks);
   else if (b.id === 407402900) buteCommons(mass, bricks, glass, b);
   else if (b.id === 407402838 || b.id === 408753399) yorkShops(mass, bricks, glass, b);
-  else if (apartments.has(b.id)) apartmentWing(mass, bricks, b, apartments.get(b.id));
+  else if (courtHomes(mass, bricks, glass, decks, b)) return true;
   else if (b.id === 407402217 || b.id === 407403147) freemasonBend(mass, bricks, glass, shingles, b);
   else if (houses.has(b.id)) freemasonHouses(mass, bricks, b, houses.get(b.id));
   else if (shops.has(b.id)) cornerShops(mass, bricks, b, shops.get(b.id));

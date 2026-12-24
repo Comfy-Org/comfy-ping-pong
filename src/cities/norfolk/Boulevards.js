@@ -553,6 +553,7 @@ export function boulevards(plan, plaza) {
     ...westDrives,
     ...northDrives,
     [1304456989, 20588064], [1304456990, 407836640], // school and community center
+    [1324744806, 776894240], // Posey Lane between the townhouse rows
     [1394243327, 407555097], // Wood Street service entrance
     [1394243324, 367316759], [1394243326, 367316757], // postal drives
     [1215394584, 407973493], [1215394585, 20593380], // Bank Street
@@ -596,6 +597,7 @@ export function boulevards(plan, plaza) {
     392769143, 1304309776, 1304309778, 1312125744, 1492961072, 1492961075, // York and Bute
     392769141, 392769221, 1492978517, 1492978519, 1492978520, // Boush
     1304315911, 1304315915, // Starke and the entrance at 741 Monticello
+    1324744806, 1324744816, // Posey Lane at the court and Bute
     ...granbyCrossings, ...outerCrossings,
   ]);
   const splitCrossings = new Set([

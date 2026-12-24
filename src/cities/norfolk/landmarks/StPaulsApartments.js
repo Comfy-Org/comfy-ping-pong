@@ -1,6 +1,7 @@
 import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace } from './StreetFront.js';
+import { edgeFrame } from './Frontage.js';
 
 const { masonry, lintel, cornice, precast, slate, silver, roofs, windows, sky, recess } = FRONTAGE;
 const pitch = 3.26;
@@ -73,9 +74,11 @@ function clubhouse(mass, bricks, glass, { ring, top }) {
 
 // Brick parapets rise over the paired doors. The stone coping follows
 // both rakes and turns back along the shoulders of the raised bay.
-function crown(mass, { band, rect }, x, half, top, tone, gable) {
+function crown(mass, { band, rect, point }, x, half, top, tone, gable, bricks) {
   const y = top + (gable ? 0.44 : 0.67);
   band(x - half, x + half, top - 0.18, y, 0.27, tone, -0.51);
+  if (bricks) brickFace(bricks, point(x - half, 0.27), point(x + half, 0.27), y, tone,
+    top - 0.18, { scale: 0.98, rise: top - 0.18 });
   band(x - half - 0.045, x + half + 0.045, y, y + 0.12, 0.34, lintel, -0.58);
   if (!gable) return;
   const span = half * 0.84;
@@ -167,4 +170,104 @@ export function stPaulsApartments(mass, bricks, glass, b, decks) {
       }
     }
   });
+}
+
+// The deep Bute wing has stacked porches. Across the lane the two
+// shallower Wood rows step down to townhouses. Stations are measured
+// along each mapped wall, at the ends of the paths through the lawns.
+const courts = new Map([
+  [893883325, {
+    floors: 3, axis: 27, buff: [5, 17, 25, 33, 41],
+    entries: { 3: [2.13], 27: [1.32, 11.63], 31: [1.74], 35: [1.82] },
+  }],
+  [893883334, {
+    floors: 2, axis: 6, buff: [2],
+    entries: { 0: [10.55], 4: [1.46], 6: [10, 17.2, 28.48, 36] },
+  }],
+  [893883333, {
+    floors: 2, axis: 0, buff: [4, 6, 12, 18],
+    entries: { 0: [6.9, 34], 4: [1.75], 8: [1.96], 14: [1.71], 18: [1.74] },
+  }],
+]);
+
+// Pull the wall behind the porch line on the long straight fronts.
+// Keep the projecting bays on the surveyed perimeter. The roof follows
+// the returns, including the reveals either side of each pair of doors.
+function courtOutline(ring, { axis, floors, entries, buff }) {
+  const walls = ring.map((at, edge) => ({ at, doors: entries[edge] || [], gold: buff.includes(edge) }));
+  if (floors === 2) {
+    const { point, length } = edgeFrame(ring[axis], ring[axis + 1]);
+    const front = [{ at: point(0, -0.66) }];
+    entries[axis].forEach((x, i) => {
+      const l = x - 1.67, r = x + 1.67;
+      front.push({ at: point(l, -0.66) }, { at: point(l), doors: [1.67], gold: i === 1 },
+        { at: point(r) }, { at: point(r, -0.66) });
+    });
+    walls[axis + 1].at = point(length, -0.66);
+    walls.splice(axis, 1, ...front);
+  }
+  return walls;
+}
+
+export function courtHomes(mass, bricks, glass, decks, { id, ring }) {
+  const court = courts.get(id);
+  if (!court) return false;
+  const { floors, axis } = court;
+  const top = pitch * floors + 0.88;
+  const walls = courtOutline(ring, court);
+  const outline = walls.map(w => w.at);
+  mass.block(outline, { top: top - 0.51, tone: masonry[0], roof: roofs[1] });
+  roofSheets(decks, outline, top - 0.46, axis);
+  around(mass, outline, (f, i) => {
+    const { length: w, band, point } = f;
+    const { doors = [], gold } = walls[i];
+    const tone = masonry[gold ? 3 : 0];
+    band(0, w, top - 0.6, top - 0.12, 0.008, tone, -0.34);
+    brickFace(bricks, point(0), point(w), top - 0.12, tone, 0, { scale: 0.98 });
+    band(-0.03, w + 0.03, top - 0.12, top, 0.105, cornice, -0.39);
+    band(0, w, top - 0.74, top - 0.6, 0.084, precast);
+    band(0, w, 0, 0.38, 0.072, masonry[2]);
+    if (w < 2.5) return;
+    if (i === axis && floors === 3) serviceBank(f, w / 2, top - 0.46);
+
+    // Subdivide only the brick between entrances. No regular window
+    // grid crossing a door, even on the short, offset Bute returns.
+    const windowRun = (a, b) => {
+      if (b - a < 2.3) return;
+      const count = Math.max(1, Math.round((b - a) / 3.84)), dx = (b - a) / count;
+      for (let j = 0; j < count; j++) {
+        const x = a + (j + 0.5) * dx;
+        const width = Math.min(dx * 0.68, 2.82);
+        for (let k = 0; k < floors; k++) {
+          opening(glass, f, x, width, k * pitch + 0.84, 1.81, width > 2.24 ? 3 : 2, i + j + k);
+        }
+      }
+    };
+    let start = 0;
+    for (const x of doors) {
+      const half = Math.min(1.64, x - 0.05, w - x - 0.05);
+      windowRun(start, x - half);
+      start = x + half;
+      const l = x - half, r = x + half;
+      const color = gold ? masonry[3] : masonry[2];
+      band(l, r, 0, top - 0.12, 0.086, color);
+      brickFace(bricks, point(l, 0.086), point(r, 0.086), top - 0.12, color, 0, { scale: 0.98 });
+      crown(mass, f, x, half, top, color, !gold, bricks);
+      band(l, r, top - 0.74, top - 0.6, 0.17, lintel);
+      const width = Math.min(1.81, half * 1.38);
+      // Full-height paired leaves behind the balcony. Keep the
+      // threshold flush and the jambs inside the wall clearance.
+      for (const t of [x - width / 2, x, x + width / 2]) {
+        band(t - 0.052, t + 0.052, 0, 2.62, 0.19, lintel, 0.11);
+      }
+      band(x - width / 2, x + width / 2, 0, 0.22, 0.18, lintel);
+      for (let k = 0; k < floors; k++) {
+        const y = k * pitch + 0.1;
+        opening(glass, f, x, width, y, 2.53, 2, i + k, 0.09);
+        if (k) porch(f, x, Math.min(half * 1.78, 2.61), y, k > 1);
+      }
+    }
+    windowRun(start, w);
+  });
+  return true;
 }
