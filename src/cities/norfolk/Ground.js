@@ -370,8 +370,8 @@ export class Ground {
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET });
     kindredStreet(avenues, kerbs, roadway, mass);
     const west = westWalks(plan, avenues, mass);
-    northWalks(plan, avenues, mass);
-    const edgePlates = southWalks(plan, avenues, mass);
+    const edgePlates = northWalks(plan, avenues, mass, west.clay);
+    edgePlates.push(...southWalks(plan, avenues, mass));
     edgePlates.push(...eastWalks(plan, avenues, mass));
     youngWalks(plan, avenues, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows);
@@ -399,7 +399,7 @@ export class Ground {
     this._lay(tracks.bed, surface.granbyPavers(), 'Tide track paving', 1.92);
     this._lay(tracks.grooves, surface.asphalt(), 'Tide rail grooves');
     this._lay(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25);
-    this._lay(west.clay, surface.promenadeBrick(), 'Freemason brick walks', surface.PROMENADE_TILE);
+    this._lay(west.clay, surface.promenadeBrick(), 'Historic brick walks', surface.PROMENADE_TILE);
     this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3);
     this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8);
     this._lay(mosaic, surface.poolMosaic(), 'Brambleton court mosaic', 2.4);

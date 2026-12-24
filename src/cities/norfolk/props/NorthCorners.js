@@ -1,0 +1,130 @@
+import { edgeFrame } from '../landmarks/Frontage.js';
+import { banks } from './WalkRuns.js';
+
+// Herringbone up to the shop thresholds. A darker course follows
+// both edges and turns across the brick at the breaks in the row.
+export function shopWalk(clay, borders, mass, points, width = 2.4) {
+  clay.ribbon(points, width, false);
+  banks(mass, borders, points, width - 0.44, [-1, 1], false);
+  for (let i = 1; i < points.length; i++) {
+    const { point, length } = edgeFrame(points[i - 1], points[i]);
+    const bays = Math.max(1, Math.round(length / 6));
+    const half = width / 2 - 0.22;
+    for (let j = 0; j < bays; j++) {
+      const t = j * length / bays;
+      banks(mass, borders, [point(t, -half), point(t, half)], 0, [1], false);
+    }
+  }
+}
+
+// Use the same end cuts as the crossing paint. Several of the
+// diagonal ramps only have room for stone on their shorter side.
+function warning(plates, { at, length }, setback = 1.1, offset = 0) {
+  const [x, z] = at(0, 0), [u, v] = at(length, 0);
+  plates.push([...at(length - setback, offset), Math.atan2(u - x, v - z)]);
+}
+
+export function northCorners({ path, pave, northCrossings, landings, borders, brick, grass }, mass) {
+  const plates = [];
+  const crossings = new Set([...northCrossings, 611704396, 1493526846, 1493526847, 1493526848]);
+  for (const ramp of landings) {
+    const id = ramp.crossing;
+    if (!crossings.has(id)) continue;
+    const [x, z] = ramp.at(0, 0);
+    // Keep the far bank beyond the survey and the church service
+    // turn flush. Two crossings at Court share a single short seat.
+    if ((id === 611704396 && z > 620) || id === 1216905205 || ramp.length < 1.4) continue;
+    if (id === 1492977165) warning(plates, ramp, 1.1, z < 523 ? -0.62 : 0.62);
+    else if (id === 1492977166) warning(plates, ramp, 1.42);
+    else if ((id === 613609609 && x > -167) || id === 1493526848) warning(plates, ramp, 1.1, 0.42);
+    else warning(plates, ramp);
+  }
+
+  const lip = (points, side) => banks(mass, borders, points, 0, [side]);
+  const landing = (from, to, width) => {
+    const { point, length } = edgeFrame(from, to);
+    const ramp = { at: point, length, width };
+    landings.push(ramp);
+    return ramp;
+  };
+
+  // West Tazewell. The two crossings run in opposite directions
+  // and meet medians of different widths. Split each refuge at the
+  // centre so the granite sills face their respective gutters.
+  for (const [id, start, end] of [[392769211, 2.59, 6.97], [1492978538, 2.56, 6.79]]) {
+    const [, a, b] = path(id);
+    const { point } = edgeFrame(a, b);
+    const mid = point((start + end) / 2);
+    for (const t of [start, end]) warning(plates, landing(mid, point(t), 3.2), 0.89);
+  }
+  // Turn the four walks back along the adjoining paths. The last
+  // west return stops short of the survey edge at the garage.
+  for (const [id, index, distance] of [
+    [1334330471, 1, 24], [1324819961, 1, 24], [1414921524, 0, 6.5],
+  ]) {
+    const way = path(id);
+    const { point } = edgeFrame(way[index], way[1 - index]);
+    pave([point(1.4), point(distance)]);
+  }
+  const [, along, turn, head] = path(408624567);
+  pave([edgeFrame(turn, along).point(12), turn, edgeFrame(head, turn).point(1.3)]);
+  brick.shape([[-321.22, 486], [-315.13, 486], [-314.88, 511], [-320.86, 511]]);
+  brick.shape([[-297, 488], [-289.11, 488], [-289.17, 514.42], [-296.72, 514.42]]);
+  brick.shape([[-295.06, 524.83], [-287.66, 525.28], [-287.54, 543], [-294.27, 543]]);
+  lip([[-315.67, 487], [-315.37, 494.73], [-315.17, 506.14], [-314.95, 509]], -1);
+  lip([[-297.22, 489], [-297.18, 510.09]], 1);
+  lip([[-295.01, 526.7], [-294.71, 530.14], [-294.11, 543]], 1);
+  grass.shape([[-307.17, 496], [-303.09, 496], [-303.04, 507.69],
+    [-303.98, 509.01], [-305.8, 508.87], [-306.72, 507.5]]);
+  lip([[-307.74, 496], [-307.52, 505.8], [-307.21, 508.34], [-306.06, 509.48],
+    [-303.78, 509.66], [-302.45, 508.52], [-302.44, 496]], 1);
+  grass.shape([[-306.07, 527.08], [-304.05, 527.04], [-303.38, 528.43],
+    [-302.9, 538.24], [-303.56, 538.99], [-304.53, 538.97], [-305.35, 538.25]]);
+  lip([[-304.83, 539.52], [-305.94, 538.55], [-306.68, 527.93], [-306.02, 526.52], [-303.72, 526.49],
+    [-302.84, 527.89], [-302.29, 538.48], [-303.34, 539.52], [-304.83, 539.52]], -1);
+
+  // The through path turns twice inside the Court Street median.
+  // Keep the clear rectangle around each turn and round off the two
+  // planting beds on either side of the stagger.
+  const [a, b, c, d] = path(611704397);
+  warning(plates, landing(b, a, 3.2));
+  warning(plates, landing(c, d, 3.2));
+  lip([[129.36, 577.32], [131.55, 576.59], [132.44, 577.27],
+    [131.31, 578.27], [130.82, 579.85], [131.53, 582.67], [128.58, 583.74]], -1);
+  grass.shape([[126.81, 580.02], [130.94, 577.92], [130.08, 579.63],
+    [130.65, 582.13], [128.01, 583.15]]);
+  lip([[141.38, 578.99], [140.32, 578.49], [139.41, 574.82], [140.02, 573.69],
+    [148.68, 570.81], [150.25, 571.03], [153.67, 573.17],
+    [153.54, 574.82], [141.38, 578.99]], -1);
+  grass.shape([[141.17, 574.23], [148.6, 571.68], [149.84, 571.91], [152.85, 573.7],
+    [152.86, 574.29], [141.97, 578.02]]);
+  // Finish the grass verge on the rising side of the garage drive.
+  // Its sharp change of angle is outside the crossing bars.
+  lip([[153.35, 556.75], [155.01, 560.22], [156.3, 560.06]], 1);
+
+  // Fill the setback between the two decks at the Cumberland bend.
+  // A flush brick course follows the planted edge back to the walk.
+  brick.shape([[261.92, 430.33], [264.72, 428.58], [265.14, 435.84],
+    [260.01, 450.11], [258.79, 458.22], [254.58, 458.22], [254.5, 457.1],
+    [249.24, 457.22], [248.93, 454.11], [248.85, 448.94], [252.3, 448.92], [252.64, 430.92]]);
+  const bed = [[254.38, 433.24], [260.21, 432.92], [261.3, 434.09],
+    [256.22, 447.55], [254.57, 447.55], [253.96, 446.88]];
+  grass.shape(bed);
+  banks(mass, borders, [...bed, bed[0]], 0, [1], false);
+
+  // Cumberland bends past the parking court. Carry a stone return
+  // around the broad outer bank and drop it before the diagonal path.
+  lip([[278.16, 466.03], [279.83, 490.99], [281.18, 512.17],
+    [281.91, 514.94], [283.22, 517.41], [285.41, 519.68], [287.83, 520.78],
+    [290.95, 521.37], [294.2, 521.31]], -1);
+  grass.shape([[273.76, 502.56], [279.97, 500.5], [280.83, 513.74],
+    [282.31, 517.48], [285.41, 520.7], [292.48, 522.35],
+    [284.77, 526.91], [276.16, 521.36], [273.4, 514.54]]);
+  grass.shape([[290.22, 528.74], [297.46, 524.63], [299.95, 524.47],
+    [300.36, 529.24], [293.18, 529.34]]);
+  brick.shape([[306.89, 534.68], [305.97, 521.58], [306.1, 517.11],
+    [315.36, 513.07], [314.41, 533.72]]);
+  lip([[306.18, 522.06], [306.73, 529.89]], 1);
+  lip([[302.14, 535.1], [302.48, 540.06]], -1);
+  return plates;
+}
