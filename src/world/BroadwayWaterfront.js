@@ -690,9 +690,9 @@ function westFrontage(batch,wall,solid,concrete,roads){
   const controls = [
     // v, lot curb, yellow line, arcade curb
     [-49, -357.25, -346.215, -337],
-    [-56, -357.8, -346.65, -336.1],
-    [-63, -359, -348, -336.3],
-    [-69, -361, -350.3, -338.4],
+    [-56, -357.8, -346.65, -335.5],
+    [-63, -359, -348, -335.95],
+    [-69, -361, -350.3, -337.95],
     [-78, -365.7, -355, -343.1],
     [-116.8, -385.7, -375, -363.1],
   ];
@@ -709,7 +709,15 @@ function westFrontage(batch,wall,solid,concrete,roads){
       sections.push(mix(mix(a,pivot,t),mix(pivot,b,t),t));
     }
   }
-  sections.push(...controls.slice(-2));
+  // Keep the parking stripe and gutter on the crown as it flattens
+  // at Davis. The outer lane follows the angle of the brick arcade.
+  const [bend,davis]=controls.slice(-2);
+  sections.push(bend);
+  // The last 18 m twist as the crown drops. Short panels keep the
+  // asphalt under the parking stripe on both diagonals of each quad.
+  for(let remaining=18;remaining>0;remaining-=3)
+    sections.push(mix(bend,davis,1-remaining/(bend[0]-davis[0])));
+  sections.push(davis);
   // Join each cross section exactly at the curb faces. Use the same
   // longitudinal slope for paint, carriageway, gutter and sidewalk.
   const point=([v],u,lift)=>{
@@ -727,6 +735,13 @@ function westFrontage(batch,wall,solid,concrete,roads){
     const edge=u<center(s)?low(s):high(s);
     return point(s,u,-.13+crown*(edge-u)/(edge-center(s))+offset);
   };
+  // A shared tangent at each station keeps the parking lane and
+  // gutter a constant width perpendicular to the diagonal curb.
+  function scaleAt(i,edge){
+    if(i===0)return 1;
+    const l=sections[i-1],r=sections[Math.min(sections.length-1,i+1)];
+    return Math.hypot(1,(edge(r)-edge(l))/(r[0]-l[0]));
+  }
   for (let i=1; i<sections.length; i++) {
     const a=sections[i-1], b=sections[i];
     const band=(mat,left,right,lo=0,hi=lo)=>{
@@ -750,11 +765,12 @@ function westFrontage(batch,wall,solid,concrete,roads){
     for (const [edge,dir] of [[low,1],[high,-1]]) {
       // Continue the rolled crossing curb into the bend, with a separate
       // concrete gutter and a continuous reveal at the asphalt joint.
-      const inset=d=>s=>edge(s)+dir*d;
+      const widthA=scaleAt(i-1,edge),widthB=scaleAt(i,edge);
+      const inset=d=>s=>edge(s)+dir*d*(s===a ? widthA : widthB);
       band(border,inset(-.19),edge,.007);
       band(border,edge,inset(.055),.007,-.027);
       band(border,inset(.055),inset(.09),-.027,-.119);
-      const gutter=s=>edge(s)+dir*(s===sections[0] ? .42 : .54);
+      const gutter=s=>inset(s===sections[0] ? .42 : .54)(s);
       pavement(concrete,inset(.09),gutter,.011);
       pavement(line,inset(2.4),inset(2.52),.013);
     }

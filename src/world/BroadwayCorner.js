@@ -15,6 +15,8 @@ const podium=[[-239.03,-79.81],[-271.77,-62.92],[-272.76,-64.81],[-295.03,-53.32
 // It follows the sloping pavement without a second deck or extra walk faces.
 export function arcadePaving(concrete){
   const ring=podium.map(xy);
+  const [ox,oz]=xy([0,0]),[tx,tz]=xy([-.52,-.18]);
+  const sx=tx-ox,sz=tz-oz;
   const x0=Math.min(...ring.map(p=>p[0]))-6;
   const z0=Math.min(...ring.map(p=>p[1]))-6;
   const size=128,scale=4;
@@ -31,10 +33,21 @@ export function arcadePaving(concrete){
     ctx.save();
     ctx.translate(x,z);
     ctx.rotate(angle);
+    // Project the overhanging terrace onto the sloping sidewalk.
+    // Use the sun direction of the waterfront facade across the tracks.
+    const dx=7.9*(sx*Math.cos(angle)+sz*Math.sin(angle));
+    const dz=7.9*(sz*Math.cos(angle)-sx*Math.sin(angle));
+    ctx.globalCompositeOperation='darken';
+    if(dz>0){
+      ctx.fillStyle='#8c8c8c';
+      ctx.beginPath();
+      ctx.moveTo(0,0);ctx.lineTo(length,0);
+      ctx.lineTo(length+dx,dz);ctx.lineTo(dx,dz);
+      ctx.fill();
+    }
     const shadow=ctx.createLinearGradient(0,-2.6,0,2.8);
     for(const [t,tone] of [[0,'#242424'],[.42,'#636363'],[.6,'#bebebe'],[1,'#fff']])
       shadow.addColorStop(t,tone);
-    ctx.globalCompositeOperation='darken';
     ctx.fillStyle=shadow;
     ctx.fillRect(0,-2.6,length,5.4);
     const bays=Math.max(1,Math.round(length/6.3));
@@ -91,20 +104,27 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
   const ring=podium.map(xy);
   const sides=ring.map((p,i)=>wall(p,ring[(i+1)%ring.length]));
   const brick=broadwayBrick(solid,sides[0]);
+  // Keep the arcade's warm brick separate from the Davis skyline.
+  brick.color.set('#fff1e3');
+  brick.emissive.set('#92796a');
   const blue=solid('#2b4556',.45),frame=solid('#242326'),lintel=solid('#c4b49d'),roof=solid('#776b62');
   const reveal=brick.clone();
   reveal.color.set('#7e7265');
   reveal.emissive.set('#332c29');
   const metal=solid('#848a92',.64),soffit=solid('#64554a');
+  const shadow=brick.clone();
+  shadow.color.set('#a9a1a0');
+  shadow.emissive.set('#473b33');
   const glass=new CurtainWallGlazing([reflectionBox(opposite,10.8)],{waterLevel:-2.2});
 
-  function lights(w,a,b,y,h,d,n,tint){
+  function lights(w,a,b,y,h,d,n,tint,blind,glow=0){
     w.panel(frame,a,b,y,h,d);
     glass.addPanel(w,[a+.07,b-.07],[y+.08,h-.08],{
       depth:d+.04,columns:[0,n],rows:[0,1],filter:tint,
       // Vary the blind by bay in world space, including the small
       // oriel faces whose local coordinates all start at zero.
-      blindDrop:y>8 && Math.sin(w.origin[0]+a*17+y*37)>.45 ? .92 : -1,
+      blindDrop:blind ?? (y>8 && Math.sin(w.origin[0]+a*17+y*37)>.45 ? .92 : -1),
+      interiorGlow:glow,
     });
     for(let i=1;i<n;i++){
       const x=a+(b-a)*i/n;
@@ -113,46 +133,67 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
   }
 
   // Extrude a segmental arch and its soffit above recessed glass.
-  function arch(w,a,b,spring,rise,top,d,depth,open=false){
+  function arch(w,a,b,spring,rise,top,d,depth,open=false,masonry=brick){
     const point=(i,z)=>{
       const t=i/10,x=2*t-1;
       return w.point(a+t*(b-a),spring+rise*Math.sqrt(Math.max(0,1-x*x)),z);
     };
     for(let i=0;i<10;i++){
       const p=point(i,d),q=point(i+1,d);
-      batch.quad(brick,p,q,[q[0],top,q[2]],[p[0],top,p[2]]);
+      batch.quad(masonry,p,q,[q[0],top,q[2]],[p[0],top,p[2]]);
       const r=point(i,d-depth),s=point(i+1,d-depth);
       batch.quad(reveal,p,r,s,q);
-      if(open)batch.quad(brick,s,r,[r[0],top,r[2]],[s[0],top,s[2]]);
+      if(open)batch.quad(masonry,s,r,[r[0],top,r[2]],[s[0],top,s[2]]);
     }
   }
 
   // Each arcade bay has two lights under a single segmental head.
   // A central brick pier interrupts the arch where it reaches its apex.
-  function arcade(w,count){
+  function arcade(w,count,masonry){
     const span=w.length/count;
     w.box(lintel,0,w.length,3.84,4,-2.53,.09);
     for(const x of [0,w.length-.12])w.box(reveal,x,x+.12,-.12,3.7,-2.55,-.86);
-    w.box(brick,0,w.length,4,4.78,-.71,0);
+    w.box(masonry,0,w.length,4,4.78,-.71,0);
     w.box(lintel,0,w.length,7.78,7.91,-.74,.09);
     for(let i=0;i<count;i++){
       const a=i*span,b=a+span,mid=(a+b)/2;
       const l=a+.45,r=b-.45;
       // Freestanding piers carry the brick spandrel. Keep the passage
-      // between them in shadow, with glass continuous behind the piers.
-      w.box(brick,a,l,-.12,3.84,-.88,0);
-      w.box(brick,r,b,-.12,3.84,-.88,0);
-      w.box(soffit,a,b,3.7,3.84,-2.53,-.03);
-      lights(w,a,b,.04,3.7,-2.51,4,[.16,.12,.1]);
-      w.box(frame,a,b,2.86,2.96,-2.49,-2.37);
-      w.box(brick,a,l,4.78,7.78,-.73,0);
-      w.box(brick,r,b,4.78,7.78,-.73,0);
-      w.box(brick,mid-.19,mid+.19,4.78,7.78,-.7,.012);
+      // between them in shadow, with the shopfronts behind the piers.
+      w.box(masonry,a,l,-.12,3.84,-.88,0);
+      w.box(masonry,r,b,-.12,3.84,-.88,0);
+      w.box(soffit,a,b,3.7,3.84,-2.55,-.03);
+      // The arcade climbs toward Davis. Step the recessed storefronts
+      // up the grade, keeping the transoms tucked beneath the soffit.
+      const [x,,z]=w.point(mid,0,0);
+      const base=THREE.MathUtils.clamp(gradeAt(...pierCoordinates(x,z)),.056,1.43);
+      const head=base<.99 ? base+2.36 : 3.7;
+      const setback=-2.22;
+      w.box(reveal,a,b,-.12,base+.14,-2.55,setback+.045);
+      if(head<3.7){
+        lights(w,a,b,head,3.7,setback,4,[.29,.24,.2],0);
+        w.box(frame,a,b,head-.04,head+.06,-2.55,setback+.12);
+      }
+      // A doorway set back between two display windows, with full
+      // height brick returns. All recesses stay behind the pier line.
+      const door=i%3===1 ? mid : mid+(i%2 ? 1 : -1)*span*.2;
+      for(const [u,v] of [[a,door-.74],[door+.74,b]]){
+        lights(w,u,v,base+.14,head,setback,Math.ceil((v-u)/1.55),
+          [.54,.45,.34],i%4===2 ? .38:0,i%3===0 ? .035:.009);
+      }
+      for(const u of [door-.74,door+.74])
+        w.box(reveal,u-.075,u+.075,base+.14,head,-2.86,setback+.09);
+      lights(w,door-.7,door+.7,base+.14,head,-2.82,2,[.22,.19,.18],0,.015);
+      w.box(soffit,door-.74,door+.74,head-.04,head,-2.85,setback);
+      w.box(soffit,door-.74,door+.74,base+.1,base+.15,-2.85,setback);
+      w.box(masonry,a,l,4.78,7.78,-.73,0);
+      w.box(masonry,r,b,4.78,7.78,-.73,0);
+      w.box(masonry,mid-.19,mid+.19,4.78,7.78,-.7,.012);
       for(const [left,right] of [[l,mid-.19],[mid+.19,r]]){
-        lights(w,left,right,4.78,7.42,-.67,1,i%4===2 ? [1.75,1.07,.48]:[.21,.15,.11]);
+        lights(w,left,right,4.78,7.42,-.67,1,i%4===2 ? [.67,.49,.34]:[.23,.18,.16],0);
         w.box(frame,left,right,4.78,4.87,-.65,-.09);
       }
-      arch(w,l,r,6.43,.78,7.78,0,.64);
+      arch(w,l,r,6.43,.78,7.78,0,.64,false,masonry);
     }
   }
 
@@ -166,31 +207,40 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
     for(let i=0;i<count;i++){
       const a=span*i,b=a+span,mid=(a+b)/2;
       if(i%3===0){
-        // Corner loggia with a glazed sloping greenhouse roof under
-        // the upper semicircular light. The chimney breaks the parapet.
-        const r=b-1.04;
+        // Recess the arched stair window between broad masonry cheeks.
+        // The sloping glass projects below it, behind the terrace wall.
+        const stack=b-1.96,l=a+.52,r=stack-.32;
         w.box(roof,a,b,7.88,8,-2.79,.02);
         w.box(brick,a,b,8,8.72,-.27,.04);
         w.box(blue,a,b,9.02,9.11,-.12,-.02);
-        for(const x of [a+.09,r-.12])w.box(blue,x,x+.065,8.7,9.05,-.1,-.035);
-        w.box(brick,a,a+.32,8,14.52,-2.8,-1.94);
-        w.box(brick,r,b,7.9,16.85,-2.81,-.22);
-        w.box(blue,r-.02,b+.02,16.84,17.29,-2.84,-.18);
-        lights(w,a+.32,r,8,10.45,-1.18,3,[.93,.92,.64]);
-        lights(w,a+.32,r,11.37,14.35,-2.61,2,[1.02,1.13,1.26]);
-        w.box(frame,a+.31,r,12.37,12.46,-2.58,-2.5);
-        arch(w,a+.32,r,12.44,1.48,14.52,-2.21,.37);
-        w.box(brick,a+.32,r,10.45,11.38,-2.75,-2.23);
-        const slope=(x,y=0)=>w.point(x,10.45+y*.95,-1.13-y*1.16);
-        batch.quad(metal,slope(a+.32),slope(r),slope(r,1),slope(a+.32,1));
-        for(let j=0;j<=3;j++){
-          const x=a+.32+(r-a-.32)*j/3;
-          batch.quad(frame,slope(x-.04),slope(x+.04),slope(x+.04,1),slope(x-.04,1));
+        for(const x of [a+.09,stack-.12])w.box(blue,x,x+.065,8.7,9.05,-.1,-.035);
+        w.box(brick,a,l,8,14.52,-2.8,-1.94);
+        w.box(brick,r,stack,8,14.52,-2.8,-1.94);
+        // Return behind the stack before the next pierced portal so
+        // the two silhouettes stay separate from across Broadway.
+        w.box(brick,stack,stack+.95,7.9,16.69,-2.81,-.41);
+        w.box(blue,stack-.025,stack+.975,16.69,17.28,-2.84,-.38);
+        w.box(shadow,stack+.95,b,8,14.52,-2.76,-2.48);
+        lights(w,l,r,8,10.42,-.92,3,[.82,.84,.79],.48);
+        lights(w,l,r,11.33,14.18,-2.6,1,[.49,.42,.37],0);
+        w.box(frame,l,r,12.38,12.47,-2.57,-2.49);
+        arch(w,l,r,12.44,1.49,14.52,-1.94,.66);
+        w.box(shadow,l,r,10.42,11.34,-2.75,-1.94);
+        const slope=(x,t)=>w.point(x,10.42+t*.95,-.87-t*1.1);
+        batch.quad(soffit,slope(l,0),slope(r,0),slope(r,1),slope(l,1));
+        for(let j=0;j<4;j++){
+          const x=l+j*(r-l)/4+.047,y=x+(r-l)/4-.094;
+          const pane=(u,t)=>w.point(u,10.44+t*.95,-.86-t*1.1);
+          batch.quad(metal,pane(x,0),pane(y,0),pane(y,1),pane(x,1));
         }
-        for(const x of [a+.32,r]){
-          batch.triangle(brick,slope(x),slope(x,1),w.point(x,10.45,-2.29));
-          w.box(brick,x-.04,x+.04,8,10.45,-2.76,-1.17);
+        for(const x of [l,r]){
+          batch.triangle(reveal,slope(x,0),slope(x,1),w.point(x,10.42,-1.97));
+          w.box(brick,x-.045,x+.045,8,10.42,-2.76,-.91);
         }
+        // Repeat the end gable along the wing. Its ridge runs parallel
+        // to the street, behind the taller brick portal and chimney.
+        const endWall=gableRoof(w,i ? a : .08,stack+.95);
+        if(!i)gable(endWall);
         continue;
       }
 
@@ -248,11 +298,16 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
 
   // The exposed end of each wing turns back over the arcade with a
   // projecting oriel and a short pitched roof behind the brick gable.
-  function gable(side){
-    const point=d=>{const [x,,z]=side.point(.08,0,d);return [x,z];};
-    const w=wall(point(-9.7),point(-2.76));
-    pitchedRoof(w,0,w.length,14.24,15.65,0,-5.1);
-    for(const a of [.48,4.32]){
+  function gableRoof(side,a,b){
+    const point=d=>{const [x,,z]=side.point(a,0,d);return [x,z];};
+    const w=wall(point(-9.7),point(-1.94));
+    pitchedRoof(w,0,w.length,14.52,15.99,0,a-b);
+    side.box(shadow,a,b,14.21,14.52,-9.7,-2.02);
+    side.box(soffit,a,b,14.41,14.53,-2.04,-1.74);
+    return w;
+  }
+  function gable(w){
+    for(const a of [.48,4.98]){
       w.box(brick,a,a+2.23,8.33,10.85,0,.58);
       w.box(lintel,a,a+2.23,8.24,8.34,0,.6);
       lights(w,a+.12,a+2.11,8.93,10.78,.59,2,[1.35,1.35,1.24]);
@@ -260,8 +315,8 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
       batch.quad(roof,w.point(a,10.84,.64),w.point(a+2.23,10.84,.64),
         w.point(a+2.23,11.37,.02),w.point(a,11.37,.02));
     }
-    w.box(brick,3.2,3.87,8.03,15.7,0,.35);
-    w.box(blue,3.17,3.9,15.7,16,-.18,.39);
+    w.box(brick,3.26,4.19,8.03,15.96,0,.35);
+    w.box(blue,3.23,4.22,15.96,16.29,-.18,.39);
   }
 
   // The parapet projects slightly above the sheet-metal roof. Close
@@ -321,12 +376,16 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
 
   batch.floor(roof,ring,7.9);
   batch.floor(lintel,ring,.056);
+  // The clipped corner runs close to perpendicular to the ordinary
+  // brick UV axis. Keep the course height but turn the bond with it.
+  const corner=brick.clone(),chamfer=sides[5];
+  corner.userData.wallBasis=[chamfer.tx-chamfer.tz,chamfer.tz+chamfer.tx];
   for(const [i,w] of sides.entries()){
     if(i>=7 || w.length<4){
       w.box(brick,0,w.length,-1,7.91,-.35,0);
       continue;
     }
-    arcade(w,Math.round(w.length/6.3));
+    arcade(w,Math.round(w.length/6.3),w===chamfer ? corner : brick);
   }
   // Set back the upper floors from the clipped corner.
   wing(sides[0],6);
@@ -336,14 +395,13 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
   // Broadway from behind the terrace, leaving the courtyard open above.
   const terraceStart=sides[4].length-6.74;
   for(const [w,start] of [[sides[4],terraceStart],[sides[5],0]]){
-    w.box(brick,start,w.length,7.9,8.72,-.36,.03);
+    w.box(w===chamfer ? corner : brick,start,w.length,7.9,8.72,-.36,.03);
     w.box(blue,start,w.length,9.02,9.11,-.14,-.04);
     for(let i=0;i<=4;i++){
       const x=start+(w.length-start)*i/4;
       w.box(blue,x-.04,x+.04,8.7,9.08,-.12,-.04);
     }
   }
-  for(const index of [0,2,6])gable(sides[index]);
   waterfrontReturn(sides[4],terraceStart);
   frontageTrees(parent,batch,solid,gradeAt);
   glass.finish(parent,'Broadway corner glazing');
