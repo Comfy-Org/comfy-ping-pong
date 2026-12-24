@@ -257,6 +257,7 @@ function bicycle(batch,compact) {
     batch.tube(head,[head[0]-.095,head[1]-.011,0],.017,red);
     batch.tube(crown,[crown[0]-.064,crown[1]-.069,0],.027,red);
   }
+  return [rear,front];
 }
 
 // IMG_0212 resolves a broad galvanized face and a narrow chamfer around the
@@ -298,7 +299,9 @@ function rackArch() {
 export function addBicycleParking(parent,colliders,x,z,environment) {
   const batch = new CycleGeometry();
   batch.add('metal','#bec2be',rackArch());
+  const contacts=[[0,0,.64,.27,.20]];
   for(const offset of [-.318,.318]){
+    contacts.push([offset,0,.18,.105,.68]);
     batch.add('metal',silver,new THREE.BoxGeometry(.158,.013,.092).translate(offset,.008,0));
     for(const x of [offset-.056,offset+.056]){
       batch.tube([x,.014,0],[x,.018,0],.016,'#82898a','metal',14);
@@ -308,13 +311,15 @@ export function addBicycleParking(parent,colliders,x,z,environment) {
   function lean(compact,along,away,angle) {
     const lean = new THREE.Matrix4().makeRotationX(angle);
     batch.transform.makeTranslation(along,.005,away).multiply(lean);
-    bicycle(batch,compact);
+    for(const axle of bicycle(batch,compact)){
+      const x=along+axle;
+      contacts.push([x,away,.23,.12,.29],[x,away,.117,.052,.66],[x,away,.06,.024,.88]);
+    }
   }
   lean(false,.18,-.17,.10);
   lean(true,-.46,.18,-.09);
   const group = batch.finish('Spear bicycle parking',environment);
-  group.add(contactPatches([[-.318,-.17,.14,.065],[.68,-.17,.14,.065],
-    [-.908,.18,.11,.065],[-.004,.18,.11,.065],[-.318,0,.13,.075],[.318,0,.13,.075]]));
+  group.add(contactPatches(contacts));
   group.position.set(x,0,z);
   parent.add(group);
   colliders.push({name:'Parked bicycles',minX:x-1.15,maxX:x+1.03,

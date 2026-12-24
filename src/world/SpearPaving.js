@@ -68,19 +68,22 @@ function apronContact(geometry,left,right,front,piers) {
   ctx.fillStyle='white';
   ctx.fillRect(left,0,right-left,apronDepth);
   ctx.lineJoin='round';
+  ctx.lineCap='round';
   function shade(points,width) {
     ctx.beginPath();
     ctx.moveTo(...points[0]);
     for (const point of points.slice(1)) ctx.lineTo(...point);
-    for (const scale of [1,.6,.32,.15]) {
-      ctx.strokeStyle='rgba(0,0,0,.18)';
+    // Broad bounce falloff and a narrow contact line at the mortar bed.
+    for (const [scale,alpha] of [[1,.07],[.70,.10],[.47,.14],[.30,.17],[.18,.24],[.091,.46]]) {
+      ctx.strokeStyle='rgba(0,0,0,'+alpha+')';
       ctx.lineWidth=width*scale;
       ctx.stroke();
     }
   }
-  for (const path of piers) shade(path,.26);
-  shade([[left,0],[right,0]],.15);
-  shade([[left,apronDepth],[right,apronDepth]],.075);
+  // Follow the brick all the way back to the glass on both exposed ends.
+  for (const path of piers) shade([[path[0][0],0],...path,[path.at(-1)[0],0]],.46);
+  shade([[left,.071],[right,.071]],.34);
+  shade([[left,apronDepth],[right,apronDepth]],.126);
   const position=geometry.getAttribute('position'), uv=[];
   for (let i=0;i<position.count;i++) {
     uv.push((position.getX(i)-left)/(right-left),1-(position.getZ(i)-front)/apronDepth);
@@ -88,7 +91,74 @@ function apronContact(geometry,left,right,front,piers) {
   geometry.setAttribute('uv1',new THREE.Float32BufferAttribute(uv,2));
   const map=new THREE.CanvasTexture(canvas);
   map.channel=1;
+  map.anisotropy=4;
   return map;
+}
+
+// One half-metre panel, repeated along the straight channel. Dimensions
+// follow the first 360 x 54 section of the existing three-panel grate map.
+// The dark slot beds stay above the underlying walk and below the rails.
+function channelPanels(parent,grate,left,right,channel) {
+  const count=Math.round((right-left)/.5), pitch=(right-left)/count;
+  const pos=[],uv=[],colors=[],index=[];
+  function quad(a,b,c,d) {
+    const i=pos.length/3;
+    for (const [x,z,y,k] of [a,b,c,d]) {
+      pos.push(x*pitch/360,y,z*drainWidth/54);
+      uv.push(x/1080,1-z/54);
+      colors.push(k,k,k);
+    }
+    index.push(i,i+1,i+2,i,i+2,i+3);
+  }
+  const top=.003, bed=-.0024;
+  function bar(x0,x1,y0,y1,k0,k1) {
+    quad([x0,12,y0,k0],[x0,48,y0,k0],[x1,48,y1,k1],[x1,12,y1,k1]);
+  }
+  // Shoulders, retaining angles and the continuous contact under each lip.
+  const profile=[[0,.001,.42],[1,top,1.08],[3,top,1],[4,.002,.72],
+    [12,.002,.88],[12,bed,.22],[48,bed,.22],[48,.002,.85],
+    [51,.002,.78],[52,top,1.12],[53,top,1],[54,.001,.4]];
+  for(let i=1;i<profile.length;i++){
+    if(profile[i-1][0]===12 && profile[i][0]===48)continue;
+    const a=profile[i-1], b=profile[i];
+    quad([0,...a],[0,...b],[360,...b],[360,...a]);
+  }
+  bar(0,5,.002,.002,.5,1);
+  for(let slot=0;slot<39;slot++){
+    const x=5+slot*9;
+    bar(x,x+3.9,.002,.002,1.24,1);
+    bar(x+3.9,x+4.4,.002,bed,.72,.23);
+    bar(x+4.4,x+8.5,bed,bed,.32,.32);
+    bar(x+8.5,x+9,bed,.002,.23,.85);
+  }
+  bar(356,360,.002,.002,1,.5);
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  const iron=grate.clone();
+  iron.vertexColors=true;
+  iron.bumpMap=null;
+  const panels=new THREE.InstancedMesh(geo,iron,count);
+  panels.name='Spear slotted channel';
+  panels.receiveShadow=true;
+  const transform=new THREE.Matrix4();
+  for(let i=0;i<count;i++)panels.setMatrixAt(i,transform.makeTranslation(left+i*pitch,0,channel));
+
+  // Keep the same panel spacing when the slots become subpixel.
+  const far=new THREE.Group();
+  const drain=courses(far,grate);
+  for(let i=0;i<count;i++)drain.slab(left+i*pitch,left+(i+1)*pitch,
+    channel,channel+drainWidth,i/3,(i+1)/3,1,0,.004,.22);
+  drain.finish();
+  const lod=new THREE.LOD();
+  lod.position.set((left+right)/2,0,channel+drainWidth/2);
+  for(const mesh of [panels,far])mesh.position.copy(lod.position).negate();
+  lod.addLevel(panels,0);
+  lod.addLevel(far,15,.12);
+  parent.add(lod);
 }
 
 export function spearPaving(parent, {left,right,front,center,piers,tileWidth,stone,grate,header}) {
@@ -111,13 +181,15 @@ export function spearPaving(parent, {left,right,front,center,piers,tileWidth,sto
   }
   stone.aoMap=apronContact(limestone.finish(),left,right,front,piers);
 
-  // Separate half-metre grates. The outside angles sit flush with the stone.
-  const drain = courses(parent,grate);
-  for (let x=left;x<right;x+=.5) {
-    const stop=Math.min(right,x+.5);
-    drain.slab(x,stop,channel,border,(x-left)/1.5,(stop-left)/1.5,1,0,.004,.22);
-  }
-  drain.finish();
+  // The contact map also attenuates the direct fill under the canopy.
+  stone.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',
+      `#include <aomap_fragment>
+       #ifdef USE_AOMAP
+         reflectedLight.directDiffuse*=mix(1.,ambientOcclusion,.82);
+       #endif`);
+  };
+  channelPanels(parent,grate,left,right,channel);
 
   // One end-on course of granite setts. Spread the remainder evenly so
   // both ends have a full stone and the long outer joint stays straight.
@@ -130,7 +202,7 @@ export function spearPaving(parent, {left,right,front,center,piers,tileWidth,sto
   granite.finish();
 }
 
-// Match the existing 130 x 100 mm running bond, with an estimated 3 mm
+// Match the existing 130 x 100 mm running bond, with an estimated 3.6 mm
 // eased edge. Bottoms meet the surrounding walk, tops stay below curb grade.
 export function spearSetts(parent, granite, left, right, start, curb) {
   const material=granite.clone();
@@ -154,7 +226,7 @@ export function spearSetts(parent, granite, left, right, start, curb) {
       const r=Math.floor(tile/6);
       const u=(tile%6+(r%2)*.5)*.2, v=1.2-r*depth;
       field.slab(x0,x1,z,end,u+.009+.182*(x0-x)/settWidth,
-        u+.009+.182*(x1-x)/settWidth,v-.005,v-.005-.90*(end-z),.0028,.38);
+        u+.009+.182*(x1-x)/settWidth,v-.005,v-.005-.90*(end-z),.0036,.24);
     }
   }
   field.finish();

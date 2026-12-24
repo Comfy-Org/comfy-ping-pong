@@ -68,13 +68,15 @@ export class CycleGeometry {
 // on renderers with shadow maps disabled. All patches share a single mesh.
 export function contactPatches(points) {
   const positions = [], colors = [], indices = [];
-  for (const [x,z,rx,rz] of points) {
+  for (const [x,z,rx,rz,opacity=.38,yaw=0] of points) {
+    const c=Math.cos(yaw), s=Math.sin(yaw);
     const center = positions.length / 3;
     positions.push(x,.002,z);
-    colors.push(.08,.08,.08,.38);
+    colors.push(.08,.08,.08,opacity);
     for (let i=0; i<16; i++) {
       const angle = i*Math.PI/8;
-      positions.push(x+rx*Math.cos(angle),.002,z+rz*Math.sin(angle));
+      const dx=rx*Math.cos(angle), dz=rz*Math.sin(angle);
+      positions.push(x+c*dx+s*dz,.002,z-s*dx+c*dz);
       colors.push(.08,.08,.08,0);
       indices.push(center,center+1+(i+1)%16,center+1+i);
     }
