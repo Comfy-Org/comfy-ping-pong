@@ -22,7 +22,8 @@ function landing(left,right,run,drop){
     const a=Math.max(left,Math.min(x,u)),b=Math.min(right,Math.max(x,u));
     if(a<b)sections.push({a,b,rim:t=>z+(t-x)*(v-z)/(u-x)});
   }
-  return {left,right,run,drop,sections};
+  const sides=[left,right].map(x=>[x,sections.find(({a,b})=>a<=x&&x<=b).rim(x)]);
+  return {left,right,run,drop,sections,sides};
 }
 export const marketLanding=landing(-420,-408,1.45,.131);
 const trackLanding=landing(-425,-414,-1.4,.123);
@@ -142,18 +143,21 @@ function stoneTile(){
       const wash=Math.sin(phase+.19*v)*3+tilt*(v/(span*unit)-.5);
       for(let u=0;u<wide*unit;u++){
         const i=start+u;
-        const joint=u===0 || v===0;
-        const bevel=u===1 || v===1 || u===wide*unit-1 || v===span*unit-1;
+        // Centre the joint on the mesh valley, about 9 mm wide.
+        const dx=Math.min(u,wide*unit-1-u),dy=Math.min(v,span*unit-1-v);
+        const joint=dx===0||dy===0;
+        const bevel=dx===1||dy===1;
         const fleck=random();
         const speck=dark ? (fleck<.035?-25:fleck>.98?18:0) : (fleck<.065?-58:fleck>.97?32:0);
         const grit=(random()+random()-1)*(dark?12:27)+speck;
-        const light=joint ? tone*.54 : tone+wash+(u===1||v===1?14:bevel?-8:0);
+        // Each edge texel covers half mortar and half eased stone.
+        const light=joint ? tone*.73+((u===0||v===0)?6:-6) : tone+wash+(u===1||v===1?9:bevel?-5:0);
         const value=light+grit;
         color[i*4]=value+(dark?-3:3);
         color[i*4+1]=value;
         color[i*4+2]=value+(dark?3:-4);
         color[i*4+3]=255;
-        relief[i]=joint?34:bevel?160:crown+grit*.32;
+        relief[i]=joint?65:bevel?192:crown+grit*.32;
       }
     }
   }
@@ -338,7 +342,31 @@ function pavingShade(){
     ctx.fillStyle='#ab0000';ctx.fill();
   };
   for(const ring of towers)cast(ring,.155);
-  for(const ring of platforms)cast(ring,.10);
+  for(const ring of platforms){
+    cast(ring,.10);
+    // The track apron shares its mask channel with the platform.
+    // Clip the contact shadow to the lower side of the stone lip.
+    ctx.save();
+    path(ring);
+    ctx.rect(0,0,canvas.width,canvas.height);
+    ctx.clip('evenodd');
+    path(ring);
+    for(const [width,green] of [[.46,29],[.29,61],[.17,113],[.09,186]]){
+      ctx.strokeStyle=`rgb(0,${green},0)`;ctx.lineWidth=width*scale;ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // Contact fades as the exposed sides taper down to the street.
+  // Green shades the track apron and stones, red the adjoining walk.
+  for(const {left,run,sides} of [marketLanding,trackLanding]){
+    for(const [x,z] of sides){
+      const sign=x===left?-1:1;
+      for(const [spread,value] of [[.22,28],[.13,66],[.07,128],[.035,193]]){
+        path([[x-sign*.025,z],[x+sign*spread,z],[x,z+run]]);
+        ctx.fillStyle=`rgb(${value},${value},0)`;ctx.fill();
+      }
+    }
+  }
   // Contact along the three inner risers and the plinth on the compass.
   for(const ring of towers){
     const [x,z]=center(ring);
@@ -398,32 +426,50 @@ function pavingShade(){
   });
 }
 
-// The PoSF plaza photo shows a pale course above darker paving at the
-// crossing. Five rows fit the existing slopes. Estimate lengths from
-// the plaza modules, staggering the joints without cutting slivers.
-function landingCourses(batch,ground,m,{run,drop,sections}){
+// Work in metres in the bed plane. Each stone rises 3 mm from the
+// registered bed with four mitred bevels and an 8 mm open joint.
+function stoneCourse(face,cap,edge,left,right,near,far,count,stagger){
+  const pitch=(right-left)/count,offset=stagger ? .5 : 0;
+  const blocks=stagger ? count+1 : count;
+  for(let i=0;i<blocks;i++){
+    const l=Math.max(left,left+(i-offset)*pitch);
+    const r=Math.min(right,left+(i+1-offset)*pitch);
+    const corners=(s,h)=>[[l+s,near+s,h],[l+s,far-s,h],[r-s,far-s,h],[r-s,near+s,h]];
+    const bed=corners(.004,0),top=corners(.013,.003);
+    face(cap,top);
+    for(let k=0;k<4;k++){
+      const j=(k+1)%4;
+      face(edge,[bed[k],bed[j],top[j],top[k]]);
+    }
+  }
+}
+
+// The PoSF view shows a light border around darker granite. Carry the
+// same estimated half bond through every bearing change. Split faces
+// there so even a stone straddling the bend follows the registered slope.
+function landingCourses(batch,ground,m,{left,right,run,drop,sections,sides}){
+  const depth=Math.abs(run),axis=p=>p[0];
   for(const {a,b,rim} of sections){
     const grade=(x,z)=>.05-drop*(z-rim(x))/run;
     ground.floor(m.joint,[[a,rim(a)],[b,rim(b)],[b,rim(b)+run],[a,rim(a)+run]],grade);
-    const at=(x,t,h)=>[x,.05-drop*t+h,rim(x)+run*t];
-    for(let row=0;row<5;row++){
-      // The last row is a longer curb block with a light eased arris.
-      const curb=row===4;
-      const count=Math.max(1,Math.round((b-a)/(curb?1.18:.59)));
-      const pitch=(b-a)/count;
-      const stagger=count>1 && row%2===1;
-      const start=stagger?a-pitch/2:a;
-      const cap=row===0||curb?m.light:m.step;
-      for(let i=0;i<count+(stagger?1:0);i++){
-        const l=Math.max(a,start+i*pitch)+.004,r=Math.min(b,start+(i+1)*pitch)-.004;
-        const lo=row/5+.004,hi=(row+1)/5-.004;
-        const quad=(material,s,h,t,k)=>batch.quad(material,at(l,s,h),at(l,t,k),at(r,t,k),at(r,s,h));
-        const bevel=curb ? .016 : .005;
-        quad(m.rimStone,lo,0,lo+bevel,.003);
-        quad(cap,lo+bevel,.003,hi-bevel,.003);
-        quad(m.rimStone,hi-bevel,.003,hi,0);
-      }
+  }
+  // Close the exposed wedge between the sloping bed and road.
+  for(const [x,z] of sides){
+    batch.triangle(m.base,[x,.05,z],[x,.05-drop,z],[x,.05-drop,z+run]);
+  }
+  function face(mat,points){
+    for(const {a,b,rim} of sections){
+      if(points.every(([x])=>x<=a)||points.every(([x])=>x>=b))continue;
+      const piece=points.every(([x])=>x>=a&&x<=b) ? points : clip(clip(points,a,1,axis),b,-1,axis);
+      const vertices=piece.map(([x,d,h])=>[x,.05-drop*d/depth+h,rim(x)+Math.sign(run)*d]);
+      for(let i=2;i<vertices.length;i++)batch.triangle(mat,vertices[0],vertices[i-1],vertices[i]);
     }
+  }
+  const bays=Math.round((right-left)/1.2);
+  for(let row=0;row<5;row++){
+    const border=row===0||row===4;
+    stoneCourse(face,border?m.light:m.field,m.edge,left,right,row*depth/5,(row+1)*depth/5,
+      border?bays:2*bays,row%2===1);
   }
 }
 
@@ -630,31 +676,28 @@ function lightTower(batch,ground,wall,ring,m) {
 }
 
 // The two mapped platforms taper and wind in opposite directions.
-// Interpolate between their long edges so each estimated 1.2 m slab
-// ends on the curb. The fifth vertex is a short return at the far end.
-function platformCourses(batch,wall,ring,rim,joint){
-  const a=wall(ring[1],ring[2]),b=wall(ring[0],ring[4]);
-  const count=Math.round((a.length+b.length)/2.4);
-  const point=(w,t)=>w.point(w.length*t,.153,0);
-  const acrossAt=(t,r)=>{
-    const p=point(a,t),q=point(b,t);
-    return p.map((x,i)=>x+(q[i]-x)*r);
-  };
-  for(let i=0;i<count;i++){
-    const l=(i+.006)/count,r=(i+.994)/count;
-    for(const [edge,inside] of [[0,.092],[1,.908]]){
-      const p=acrossAt(l,edge),q=acrossAt(r,edge);
-      batch.quad(rim,p,q,acrossAt(r,inside),acrossAt(l,inside));
-      batch.quad(rim,[p[0],.15,p[2]],[q[0],.15,q[2]],q,p);
-    }
-    if(i){
-      const start=(i-.005)/count;
-      batch.quad(joint,acrossAt(start,0),acrossAt(l,0),acrossAt(l,1),acrossAt(start,1));
-    }
+// Preserve the short return at ring[3]. Lead one course joint to that
+// corner and taper the other rows between the two measured end widths.
+function platformCourses(batch,wall,ring,m){
+  const length=(wall(ring[1],ring[2]).length+wall(ring[0],ring[4]).length)/2;
+  const start=wall(ring[1],ring[0]),first=wall(ring[2],ring[3]),last=wall(ring[3],ring[4]);
+  const width=first.length+last.length;
+  function point([u,v,h]){
+    const a=start.point(start.length*v/width,.15+h,0);
+    const b=v<=first.length ? first.point(v,.15+h,0) : last.point(v-first.length,.15+h,0);
+    return a.map((x,i)=>x+(b[i]-x)*u/length);
   }
-  for(const r of [.096,.5,.904]){
-    batch.quad(joint,acrossAt(0,r-.0025),acrossAt(0,r+.0025),
-      acrossAt(1,r+.0025),acrossAt(1,r-.0025));
+  const face=(mat,points)=>batch.quad(mat,...points.map(point));
+  const bays=Math.round(length/1.2);
+  const rows=[0,.24];
+  for(const stop of [first.length,width-.24]){
+    const from=rows.at(-1),n=Math.max(1,Math.round((stop-from)/.58));
+    for(let i=1;i<=n;i++)rows.push(from+(stop-from)*i/n);
+  }
+  rows.push(width);
+  for(let i=0;i<rows.length-1;i++){
+    const border=i===0||i===rows.length-2;
+    stoneCourse(face,border?m.rim:m.field,m.edge,0,length,rows[i],rows[i+1],bays,i%2===1);
   }
 }
 
@@ -795,17 +838,21 @@ export function buildHarryBridgesPlaza(batch,ground,wall,solid,parent,roadEdge) 
   plazaPavement(batch,ground,solid,shade,benchShade);
   crossingCover(batch,solid,m);
   curbCourses(batch,wall,m);
-  for(const ramp of [marketLanding,trackLanding])landingCourses(batch,ground,m,ramp);
-  const platform=shade.apply(m.step.clone(),new THREE.Vector3(0,1,0));
+  const green=new THREE.Vector3(0,1,0);
+  const paving={
+    field:shade.apply(m.step.clone(),green),light:shade.apply(m.light.clone(),green),
+    rim:shade.apply(granite('#a9a69c'),green),edge:shade.apply(granite('#605e59'),green),
+    joint:shade.apply(m.joint.clone(),green),base:m.base,
+  };
+  for(const ramp of [marketLanding,trackLanding])landingCourses(batch,ground,paving,ramp);
   const landing={...m};
   for(const key of ['step','light','inlay','rimStone']){
     landing[key]=shade.apply(m[key].clone(),new THREE.Vector3(0,0,1));
   }
   for(const ring of towers) lightTower(batch,ground,wall,ring,landing);
-  const curb=shade.apply(granite('#a9a69c'),new THREE.Vector3(0,1,0));
   for(const ring of platforms) {
-    ground.floor(platform,ring,.15);
-    platformCourses(batch,wall,ring,curb,m.joint);
+    ground.floor(paving.joint,ring,.15);
+    platformCourses(batch,wall,ring,paving);
     for(let i=0;i<ring.length;i++){
       const f=wall(ring[i],ring[(i+1)%ring.length]);
       f.panel(m.base,0,f.length,-.10,.137);
