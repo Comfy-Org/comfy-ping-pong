@@ -2,6 +2,7 @@ import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { websterReturn } from './MonticelloMedian.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
+import { panels } from './props/WalkRuns.js';
 import { Flat } from './geometry.js';
 import { FRONTAGE } from './materials.js';
 
@@ -1102,7 +1103,7 @@ function theatreBlock(granby, { walks, brick, borders, landings }, kerbs, asphal
     [-222.44, 207.71], [-222.44, 214.62], [-233.05, 214.62]]);
 }
 
-export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass) {
+export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphalt, mass) {
   // The Waterside lamp rows flank the walks from Freemason to College.
   // Run the bond under the scored flags and stop at the entrance courts.
   // The road and grass cut the clay back to the actual verges.
@@ -1177,11 +1178,12 @@ export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass
       : [[71.9, 93.1], [98.84, 102.18], [117, 129.35], [138.8, 197.3], [206.7, 222.3], [231.7, 262]];
     curbRuns(granby, runs, side, edge);
   }
-  // Both Freemason ways are seven metres across. Leave the south
-  // channel flush where the walk abuts the carriageway at The James.
+  // Both Freemason ways are seven metres across. The James has a
+  // separate return fitted to the skew of the hotel walk below.
   for (const side of [-1, 1]) {
     const x = -168.4 + side * 3.75, half = 3.5;
     for (const dir of [-1, 1]) {
+      if (side < 0 && dir > 0) continue;
       const z = 273.9 + dir * half, radius = 4.76;
       const corner = [x - side * 0.4, z - dir * 0.4];
       const arc = r => Array.from({ length: 13 }, (_, i) => {
@@ -1197,7 +1199,30 @@ export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass
     const [a, b] = id === 1492978528 ? [pts[3], pts[2]] : [pts[4], pts[3]];
     edge(a, b, 1, width / 2);
     if (id === 1492978528) {
-      kerbs.ribbon([a, b].map(([x, z]) => [x, z + width / 2]), 0.68, false);
+      // Hold a full panel between the curb border and the limestone
+      // base. Straighten the mapped walk where it clips the road, then
+      // turn the last two panels to meet the scored walk on Granby.
+      const lip = [a, b].map(([x, z]) => [x, z + width / 2]);
+      kerbs.ribbon(lip, 0.68, false);
+      const straight = lip.map(([x, z]) => d => [x, z + d]);
+      avenues.borders.push({ stations: straight, width: 0.3 });
+      const granbyEnd = paths.find(p => p.id === 625191251).pts.at(-1);
+      const [cx] = paths.find(p => p.id === 1492978521).pts.at(-1);
+      panels(avenues.downtown, [granbyEnd, [cx, lip[1][1] + 1.61],
+        [b[0], lip[1][1] + 1.61], [a[0], lip[0][1] + 1.61]], 2.08);
+      avenues.landings.push({ width: 3.2, length: 1.61, granby: true,
+        at: (t, d) => [cx - d, lip[1][1] + 1.61 - t] });
+      // The asphalt, gutter and soldier course follow the same
+      // tangent through the two flush crossing mouths.
+      const x = cx + 1.6, radius = -172.19 - x, z = lip[1][1] + radius;
+      const turn = Array.from({ length: 13 }, (_, i) => {
+        const t = i * Math.PI / 24;
+        return d => [x + (radius - d) * Math.sin(t), z - (radius - d) * Math.cos(t)];
+      });
+      const bank = [straight[1], ...turn, d => [-172.18 - d, 284]];
+      kerbs.ribbon(bank.map(p => p(0)), 0.72, false);
+      asphalt.shape([[b[0], z - radius - 0.58], ...bank.map(p => p(0)), [-171.4, 284], [-171.4, z - radius - 0.58]]);
+      avenues.borders.push({ stations: bank, width: 0.3 });
     } else {
       // Continue the granite past the bend at Walker to the rounded
       // Monticello return. Drop both ends short of the crossing mouths.
