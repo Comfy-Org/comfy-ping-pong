@@ -113,7 +113,11 @@ function shadeCurtainWall(glass,frame,hallFront){
             float cover=overhang*plazaFace*(1.-sill);
             outgoingLight=mix(outgoingLight,vec3(.006,.014,.027)+.18*outgoingLight,cover);
             frontAlpha=mix(frontAlpha,mix(.87,.60,quay),cover);
-            frontAlpha=mix(frontAlpha,.21,sill);
+            // The light backing is visible from the fence. Looking
+            // straight on, the long reflected eave darkens the sill too.
+            float across=abs(dot(eyeRay.xz,terminalAxis.zw));
+            float darkSill=(1.-smoothstep(.12,.62,across))*(1.-exposed);
+            frontAlpha=mix(frontAlpha,.24+.47*darkSill,sill);
           }
           diffuseColor.a=mix(diffuseColor.a,frontAlpha,plazaFace);
           diffuseColor.a=min(.97,diffuseColor.a*(1.+.26*grazing*grazing));
@@ -167,15 +171,23 @@ function shadeQuay(glass,frame,roofEdgeX){
         vec2 delta=vRoomWorld.xz-quayAxis.xy;
         float x=dot(delta,quayAxis.zw);
         float d=dot(delta,vec2(quayAxis.w,-quayAxis.z));
-        if(x>38.9 && d<132. && gl_FrontFacing){
+        if(x>38.35 && d<132. && gl_FrontFacing){
           vec3 bounce=reflect(eyeRay,surfaceNormal);
-          float hit=x+dot(bounce.xz,quayAxis.zw)*(13.68-vRoomWorld.y)/max(.001,bounce.y);
-          float cover=(1.-smoothstep(quayEdge-.18,quayEdge+.18,hit))*step(.001,bounce.y);
-          float panel=fract((d-1.06)/1.704);
-          float sky=smoothstep(.0,.16,bounce.y+.032*(panel-.5));
-          vec3 water=mix(vec3(.039,.093,.112),vec3(.14,.29,.37),sky);
-          outgoingLight=mix(.32*outgoingLight+water,vec3(.016,.032,.045),cover);
-          diffuseColor.a=mix(.40,.81,max(cover,grazing*grazing));
+          vec2 slope=vec2(dot(bounce.xz,quayAxis.zw),dot(bounce.xz,vec2(quayAxis.w,-quayAxis.z)));
+          vec2 hit=vec2(x,d)+slope*(13.68-vRoomWorld.y)/max(.001,bounce.y);
+          float cover=(1.-smoothstep(quayEdge-.18,quayEdge+.18,hit.x))
+                     *smoothstep(-2.30,-2.0,hit.y)*(1.-smoothstep(132.9,133.2,hit.y))*step(.001,bounce.y);
+          // Each structural run starts a fresh row of panes. Reflect the
+          // bay below the eave and the dark roof between transverse webs.
+          float bay=d<21.5 ? (d-1.06)*12./20.44 : (d-21.5)*65./109.94;
+          float bow=.03*(fract(bay)-.5);
+          float sky=smoothstep(-.035,.16,bounce.y+bow);
+          vec3 water=mix(vec3(.023,.066,.089),vec3(.116,.24,.31),sky);
+          float web=abs(fract((hit.y-21.5)*65./(109.94*3.)+.5)-.5);
+          float beam=step(21.5,hit.y)*(1.-smoothstep(.012,.038,web));
+          vec3 soffit=vec3(.009,.021,.032)+vec3(.044,.054,.059)*beam;
+          outgoingLight=mix(.19*outgoingLight+water,soffit,cover);
+          diffuseColor.a=mix(.43,.84,max(cover,grazing*grazing));
         }else if(!gl_FrontFacing){
           // The open first structural bay transmits daylight into the
           // hall. Keep the far glazing luminous behind the front sheet.
@@ -405,7 +417,20 @@ function plazaDoors(frame, deck, finishes) {
     frame.box(shade,x-.11,x+.11,deck,head,-3.48,-3.33);
   }
   frame.box(dark,start-.12,end+.12,head-.13,head+.035,-4.30,-3.31);
-  frame.box(dark,start,end,deck,head,-7.70,-7.66);
+  // The Public Works plaza photograph shows transmitted light
+  // through the inner bank of doors. Recess the backing behind the
+  // frames, with a shaded floor and a band of daylight at eye level.
+  const daylight=new THREE.MeshBasicMaterial({color:'#7d9faa'});
+  frame.box(dark,start,end,deck,head,-9.12,-9.08);
+  // Only the two sidelights admit the distant strip of bay light.
+  for(const x of [start+.16,middle-1.46]){
+    frame.panel(daylight,x,x+1.26,deck+.64,head-.24,-9.04);
+    frame.box(shade,x+.58,x+.66,deck+.64,head-.24,-9.06,-8.97);
+    frame.box(dark,x,x+1.26,transom-.11,transom,-9.07,-8.91);
+  }
+  frame.box(ceiling,start,end,head-.075,head,-9.12,-7.68);
+  frame.box(shade,start,end,deck,deck+.048,-9.12,-7.68);
+  for(const x of [start,end])frame.box(dark,x-.085,x+.085,deck,head,-9.12,-7.68);
   frame.box(shade,middle-.12,middle+.12,deck,head,-4.48,-3.48);
   for(const [a,b,count,width] of [[start,middle-.12,2,1.29],[middle+.12,end,4,1.17]]){
     const left=(a+b-count*width)/2, right=b-(left-a);
@@ -527,7 +552,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   const fascia=solid('#899ba2',.44);
   const inside=solid('#182622'),ceiling=solid('#2f3a3b');
   const doorGlass=plaza.apply(new THREE.MeshStandardMaterial({color:'#0b1b25',roughness:.22,
-    transparent:true,opacity:.89,depthWrite:false,side:THREE.DoubleSide}),
+    transparent:true,opacity:.56,depthWrite:false,side:THREE.DoubleSide}),
     {strength:.32,blur:.26,normalWeight:.08});
   doorGlass.forceSinglePass=true;
   // Keep the dark interior floor within the occupied hall. The quay
@@ -564,7 +589,9 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   membrane.userData.groundTiling=true;
   // Keep all three rows of lights on the same datum as the plaza
   // return. The enclosed hall has a second, shaded layer behind the glass.
-  const quayWindows=w=>glassWall(w,{...materials,glass:sideGlazing},{...upperHall,pitch:1.71});
+  const quayWindows=(w,recessed=false)=>glassWall(w,{...materials,glass:sideGlazing},recessed
+    ? {sill:upperHall.sill+upperHall.baseLight,head:upperHall.head,rows:2,pitch:1.71}
+    : {...upperHall,pitch:1.71});
   buildTerminalQuay(batch,frame,local,solid,{metal,shade,dark,trim,sidingMetal,plaza,concrete,membrane},quayWindows);
   const driveSurface=pickupAsphalt(apronAsphalt);
   const tactile=buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,plaza,deck,westDepth,

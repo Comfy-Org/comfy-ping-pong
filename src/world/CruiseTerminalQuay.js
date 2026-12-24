@@ -1,3 +1,4 @@
+import {Vector4} from 'three';
 import {passengerEnd,passengerMetal} from './CruisePassengerWalk.js';
 import {beam} from './WaterfrontFixtures.js';
 
@@ -100,61 +101,108 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows)
     }
     for(const y of [sill,(sill+head)/2,head])w.box(shade,0,w.length,y-.038,y+.038,0,.105);
   }
-  // In the berth view the glazing runs right through the transfer stair
-  // to the far corner. Set the inner wall back from the clear outer skin
-  // so the frame and the roof soffit show in grazing views from the park.
-  const liner=solid('#1d3041'),spandrel=solid('#334755');
-  function hallReturn(w){
-    quayWindows(w);
-    w.panel(liner,0,w.length,8.25,13.86,-1.22);
-    w.box(dark,0,.14,6.43,13.76,-1.22,-.04);
-    w.panel(spandrel,0,w.length,6.43,8.25,-.32);
-    w.box(shade,0,w.length,13.76,top,-1.24,.02);
-    w.box(dark,0,w.length,12.92,13.76,-1.24,-.68);
-    w.box(metal,0,w.length,8.17,8.25,-1.25,-.12);
-    const count=Math.ceil(w.length/1.71);
-    for(let i=1;i<count;i++){
-      const x=w.length*i/count;
-      w.box(shade,x-.044,x+.044,6.43,13.76,i%3 ? -.69 : -1.24,-.10);
-      if(i%3===0)w.box(metal,x-.08,x+.08,8.25,13.76,-.43,-.34);
+  // In the dock photograph the full-height corner changes to a long
+  // inset ribbon above the doors. The fixed gallery masks the lower
+  // panes further north. The sill depth and girder spacing are estimates.
+  const liner=solid('#1b3040'),spandrel=solid('#637d87',.42);
+  spandrel.emissive.set('#354853');
+  function hallReturn(w,side){
+    const length=w.length, inset=.56;
+    const recess=side ? local(39-inset,21.5,39-inset,end-inset)
+                      : local(39-inset,end-inset,19.1,end-inset);
+    // Wrap the glass around the north corner under a common soffit.
+    quayWindows(recess,true);
+    w.box(shade,0,length,13.68,top,-2.24,.02);
+    w.box(dark,0,length,13.42,13.68,-1.65,-.48);
+    w.box(metal,0,length,13.39,13.44,-.61,-.36);
+    // Continue the opaque sill on the glass module, returning it into
+    // the narrow reveal rather than running glass behind the cladding.
+    w.box(spandrel,0,length,6.43,8.08,-.97,-.17);
+    w.box(metal,0,length,6.43,6.54,-.41,-.11);
+    w.box(shade,0,length,8.08,8.19,-1.14,.04);
+    w.box(trim,0,length,8.19,8.25,-.69,.06);
+    if(side){
+      // Close the step behind the last full-height fin at the plaza.
+      w.box(dark,0,.12,6.43,13.76,-1.91,.01);
+      w.box(trim,0,.075,6.43,13.68,-.11,.04);
     }
+    const count=Math.ceil(recess.length/1.71);
+    recess.panel(liner,0,recess.length,8.25,13.68,-1.56);
+    for(let i=0;i<=count;i++){
+      const u=i*recess.length/count;
+      recess.panel(dark,u-.022,u+.022,6.54,8.08,.396);
+      if(i%3===0){
+        recess.box(shade,u-.083,u+.083,8.25,13.58,-1.56,-.13);
+        recess.box(metal,u-.095,u+.095,8.25,13.58,-.14,-.09);
+        // Support the projecting edge back to the same structural bays.
+        recess.box(dark,u-.067,u+.067,13.32,13.69,.08,side ? 1.98 : 1.68);
+      }else{
+        recess.box(shade,u-.035,u+.035,8.25,13.58,-.46,-.09);
+      }
+    }
+    if(!side)w.box(panels,length-.10,length,6.43,13.86,-2.15,0);
   }
 
   // Four shutters precede the transfer stair in the berth photograph.
   // Keep the first opening on the lower quay behind the public fence.
   // The two sides of the stair have different estimated bay spacing.
   const cladding=passengerMetal(solid,apron,6.43);
-  cladding.emissive.set('#525965');
+  cladding.emissive.set('#6b737d');
+  cladding.emissiveMap=cladding.map;
+  // The hard shadow underneath the boarding gallery and the softer
+  // light from the apron continue outside the player shadow range.
+  const dockWall=cladding.clone();
+  dockWall.onBeforeCompile=shader=>{
+    shader.uniforms.dockFrame={value:new Vector4(...frame.origin,frame.tx,frame.tz)};
+    shader.vertexShader='uniform vec4 dockFrame; varying vec2 dockPoint;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`
+        #include <begin_vertex>
+        dockPoint=vec2(dot(position.xz-dockFrame.xy,vec2(dockFrame.w,-dockFrame.z)),position.y);
+      `);
+    shader.fragmentShader='varying vec2 dockPoint;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float depth=5.8-dockPoint.y;
+        float gallery=smoothstep(71.1,71.45,dockPoint.x-.31*depth);
+        float edge=smoothstep(0.,.56,depth);
+        float light=mix(.46+.54*edge,.21+.56*smoothstep(0.,5.3,depth),gallery);
+        outgoingLight*=mix(vec3(.08,.15,.21),vec3(1.),light);
+        #include <opaque_fragment>
+      `);
+  };
   const sectional=plaza.apply(solid('#48585e',.43),{strength:.18,blur:.48});
-  function freightWall(w,centers,width,corner=false){
+  function freightWall(w,centers,width,face){
     // Continuous folded sill around both elevations. The plaza corner
     // remains open behind the fins up to the first structural bay.
-    const head=5.79;
-    w.box(cladding,0,w.length,5.06,head,-.36,0);
+    const head=5.79, skin=face==='north' ? cladding : dockWall;
+    w.box(skin,0,w.length,5.06,head,-.36,0);
     w.box(dark,0,w.length,head,5.91,-.36,.21);
     w.box(shade,0,w.length,5.91,6.43,-.36,.18);
     w.box(metal,0,w.length,6.31,6.40,.17,.26);
-    if(!corner)hallReturn(w);
+    if(face!=='corner')hallReturn(w,face==='berth');
     for(const [i,center] of centers.entries()){
       const start=i ? (centers[i-1]+center)/2 : 0;
       const end=i+1<centers.length ? (center+centers[i+1])/2 : w.length;
       const a=center-width/2,b=center+width/2;
       for(const [l,r] of [[start,a],[b,end]]){
-        w.box(cladding,l,r,.53,5.06,-.36,0);
+        w.box(skin,l,r,.53,5.06,-.36,0);
         w.box(shade,l,r,apron,.53,-.36,-.035);
       }
       w.box(metal,start,start+.095,.52,head,-.05,.09);
-      w.box(shade,a,b,apron,4.71,-.5,-.40);
+      // The shutter grid sits back from the ribbed loading wall.
+      // Full-depth reveals close both sides of each structural opening.
+      w.box(dark,a,b,apron,4.71,-.96,-.88);
+      for(const x of [a,b])w.box(shade,x-.055,x+.055,apron,4.71,-.90,-.34);
+      w.box(shade,a,b,4.62,4.71,-.93,-.31);
       w.box(metal,a,b,4.71,5.06,-.42,.09);
       for(const x of [a,b])w.box(trim,x-.065,x+.065,apron,4.71,-.44,.065);
       for(let j=0;j<6;j++){
         const y=apron+j*.77;
-        w.panel(j===0 ? shutter : sectional,a,b,y,y+.68,-.32);
-        w.box(metal,a,b,y+.68,y+.77,-.34,-.26);
+        w.panel(j===0 ? shutter : sectional,a,b,y,y+.68,-.78);
+        w.box(metal,a,b,y+.68,y+.77,-.79,-.72);
       }
       for(let j=1;j<4;j++){
         const x=a+width*j/4;
-        w.box(metal,x-.036,x+.036,apron,4.67,-.32,-.24);
+        w.box(metal,x-.036,x+.036,apron,4.67,-.78,-.69);
       }
       if(end-b>2.6){
         w.box(shutter,b+.76,b+2.18,apron,2.48,-.03,.09);
@@ -164,9 +212,9 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows)
     }
     w.box(metal,0,w.length,5.11,5.16,-.03,.065);
   }
-  freightWall(local(39,3.4,39,21.5),[8.5],4.25,true);
-  freightWall(local(39,21.5,39,end),[27.025,42,56.8,78,93.5,109,124.7].map(d=>d-21.5),4.25);
-  freightWall(local(39,end,19.1,end),[4.975,14.925],5.85);
+  freightWall(local(39,3.4,39,21.5),[8.5],4.25,'corner');
+  freightWall(local(39,21.5,39,end),[27.025,42,56.8,78,93.5,109,124.7].map(d=>d-21.5),4.25,'berth');
+  freightWall(local(39,end,19.1,end),[4.975,14.925],5.85,'north');
   box(panels,19.1,19.32,70.5,end,11.66,top+.06);
 
   const strut=(m,a,b,width)=>beam(batch,m,frame.point(a[0],a[2],-a[1]),frame.point(b[0],b[2],-b[1]),width);

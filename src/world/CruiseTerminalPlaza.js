@@ -342,15 +342,22 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
   // Taper the drive to a single lane through the parked lift frames.
   // Stations are measured from the south corner of the berth. Keep both
   // rows of wheels on level shoulders either side of the 4 m clear strip.
-  const stations=[[start,3.52],[229,3.52],[250,2],[307,2],[end,3.52]];
+  // Keep the crown on axis through the lift frames. Only the end pours
+  // should fan out from the two flat end triangles.
+  const stations=[[start,3.52],[start+4,3.52],[229,3.52],[250,2],[307,2],
+    [end-4,3.52-4*1.52/(end-307)],[end,3.52]];
   const crown=8.53;
   function section(s,half){
     const point=(d,h=grade)=>edge.point(s,h,-d);
-    return [point(.56),point(.88),point(crown-half-.15),point(crown-half),
+    // Drainage pan along the wharf and a narrow low channel along the
+    // building. Ease both into the existing level apron at the ends.
+    const fall=.024*Math.min(1,(s-start)/4,(end-s)/4);
+    return [point(.56),point(.76,grade-fall),point(1.04),point(crown-half-.15),point(crown-half),
       edge.point(Math.min(end-4,Math.max(start+4,s)),.075,-crown),
-      point(crown+half),point(crown+half+.15),point(inner)];
+      point(crown+half),point(crown+half+.15),point(inner-.65),
+      point(inner-.39,grade-fall),point(inner-.24,grade-fall),point(inner)];
   }
-  const finishes=[pan,apron,paint,drive,drive,paint,apron];
+  const finishes=[pan,pan,apron,paint,drive,drive,paint,apron,pan,pan,pan];
   let previous=section(...stations[0]);
   for(const station of stations.slice(1)){
     const next=section(...station);
