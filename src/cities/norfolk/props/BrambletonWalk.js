@@ -154,6 +154,7 @@ export class AvenueSlabs extends Flat {
         };
         this.bevel(loop(0, 0, 0.42, -0.006), loop(0.016, 0.007, tone, 0));
       }
+      if (run.hotelVerge) this.hotelPaving(run, shadows);
       if (kerbs) inletSites(run, (...site) => this.inletApron(...site));
     }
     if (boulevard) this.boulevardSeats(boulevard, shadows);
@@ -188,6 +189,116 @@ export class AvenueSlabs extends Flat {
       }
     }
     if (valve) this.socket(point, ...valve);
+  }
+
+  // Pave the strip between the hotel walk and the parking row. Keep
+  // the transverse keys on the same stations as the main walk, except
+  // where a tree replaces the whole joint with a fitted stone surround.
+  hotelPaving({ at, half, length, turn, hotelVerge }, shadows) {
+    const { start, end, depth, wells, narrow } = hotelVerge;
+    const outer = t => depth[0] + (depth[1] - depth[0]) * (t - start) / (end - start);
+    const [x0, z0] = at(0, 0), c = Math.cos(turn), s = Math.sin(turn);
+    const cut = [];
+    for (const [sites, radius] of [[wells, fullRadius], [narrow, narrowRadius]]) {
+      for (const [x, z] of sites) {
+        const t = (x - x0) * c - (z - z0) * s;
+        const d = (x0 - x) * s + (z0 - z) * c;
+        if (t < start || t > end || d < half || d > outer(t)) continue;
+        cut.push({ a: t - radius - 0.17, b: t + radius + 0.17, t, d, radius });
+      }
+    }
+    const n = bayCount(length), step = length / n;
+    for (let j = 4; j < n - 1; j += 4) {
+      const a = j * step, b = a + 0.36;
+      if (a < start + 0.42 || b > end - 0.42 || cut.some(q => a < q.b + 0.42 && b > q.a - 0.42)) continue;
+      cut.push({ a, b });
+    }
+
+    const point = (t, d, u, v, tone, y) => {
+      const [x, z] = at(t, d);
+      return [x, y, z, u, v, tone];
+    };
+    // The outside course follows the skew apron edge. Split each
+    // remaining interval into full flags, without slivers at the wells.
+    const stone = (a, b, lo, hi, light) => {
+      const flag = (k, tone, y) => {
+        const p = (t, r, u, v) => point(t, half + (outer(t) - half) * r + k * (v ? 1 : -1),
+          u, BORDER + v * (1 - 2 * BORDER), tone, y);
+        return [p(a + k, hi, 0, 0), p(b - k, hi, 1, 0), p(b - k, lo, 1, 1), p(a + k, lo, 0, 1)];
+      };
+      this.bevel(flag(0, 0.27, -0.005), flag(0.011, light, 0));
+    };
+    const flags = (a, b) => {
+      const count = Math.max(1, Math.round((b - a) / (step / 2)));
+      for (let j = 0; j < count; j++) {
+        const l = a + (b - a) * j / count, r = a + (b - a) * (j + 1) / count;
+        const tone = 0.86 + 0.05 * Math.sin(l * 2.3);
+        stone(l, r, 0, 0.44, tone);
+        stone(l, r, 0.44, 0.88, 1.72 - tone);
+        stone(l, r, 0.88, 1, 0.52);
+      }
+    };
+    let cursor = start;
+    for (const key of cut.sort((a, b) => a.a - b.a)) {
+      const { a, b, t, d, radius } = key;
+      flags(cursor, a);
+      if (radius) {
+        // Follow the iron facets to the four corners of the surrounding
+        // flags. A contact crease marks the outer perimeter of the seat.
+        const corners = [[a, outer(a)], [b, outer(b)], [b, half], [a, half]];
+        this.grateSeat(point, corners, t, d, radius);
+        const [x, z] = at(t, d);
+        const edge = k => corners.map(([u, v], i) =>
+          [u - t + (i === 0 || i === 3 ? -k : k), d - v + (i < 2 ? -k : k)]);
+        shadows.patch(x, STREET, z, turn, [[edge(-0.045), 0], [edge(0), 0.34], [edge(0.07), 0]], 0.001);
+      } else {
+        stone(a, a + 0.07, 0, 1, 0.44);
+        stone(b - 0.07, b, 0, 1, 0.44);
+        const count = Math.round((outer(a) - half) / 0.105);
+        const brick = (k, tone, y) => {
+          const p = (u, v) => {
+            const x = a + 0.07 + k + v * (0.22 - 2 * k);
+            return point(x, outer(x) - k - u * (outer(x) - half - 2 * k),
+              u * count / 20, (0.1 + 0.8 * v) * BORDER, tone, y);
+          };
+          return [p(0, 0), p(0, 1), p(1, 1), p(1, 0)];
+        };
+        this.bevel(brick(0, 0.34, -0.006), brick(0.007, 1, 0));
+      }
+      cursor = b;
+    }
+    flags(cursor, end);
+  }
+
+  grateSeat(point, corners, t, d, radius) {
+    const count = radius === fullRadius ? 32 : 24, perStone = count / 8;
+    const p = (u, v, light, y) => point(u, v, 0.5 + (u - t) * 0.4, 0.5 + (v - d) * 0.28, light, y);
+    for (let j = 0; j < count; j++) {
+      const i = Math.floor(4 * j / count);
+      const [x, z] = corners[i], [a, b] = corners[(i + 1) % 4];
+      // Eight wedge stones, each with an eased outside arris and
+      // two recessed radial joints. Leave the inner edge under the lip.
+      const joint = (k, gap, inset, tone, y) => {
+        const r = 4 * (k + gap) / count - i;
+        const angle = (k + gap) * 2 * Math.PI / count - 3 * Math.PI / 4;
+        const u = t + radius * Math.cos(angle), v = d - radius * Math.sin(angle);
+        // Bevel along the line to the rim, even when the grate is
+        // off centre. Adjacent stones then meet on the same cut.
+        const dx = x + r * (a - x) - u, dz = z + r * (b - z) - v;
+        const scale = 1 - inset / Math.hypot(dx, dz);
+        return [p(u, v, tone, y), p(u + dx * scale, v + dz * scale, tone, y)];
+      };
+      const start = j % perStone === 0, end = (j + 1) % perStone === 0;
+      const light = i % 2 ? 0.76 : 0.83;
+      const [l, u] = joint(j, start ? 0.04 : 0, 0.012, light, 0);
+      const [r, v] = joint(j + 1, end ? -0.04 : 0, 0.012, light, 0);
+      const [il, ol] = joint(j, 0, 0, 0.24, -0.005);
+      const [ir, or] = joint(j + 1, 0, 0, 0.24, -0.005);
+      this.quad(u, v, r, l);
+      this.quad(ol, or, v, u);
+      if (start) this.quad(il, ol, u, l);
+      if (end) this.quad(or, ir, r, v);
+    }
   }
 
   // Fan each row between the two mitres. The outer edge of the bend

@@ -566,11 +566,23 @@ function hotelCourt(roads, avenues, kerbs, asphalt, mass, turf) {
 // Twin drives opposite the north forks of Scope. Each way has a
 // node at the through walk. Use those nodes as the apron datum and
 // measure back to the parking aisle along each actual drive.
-function hotelDrives(roads, { walks, borders }, kerbs, asphalt, mass, turf) {
+function hotelDrives(roads, { walks, borders, brambleton }, kerbs, asphalt, mass, turf) {
   const drives = [407837866, 407837867].map(id => roads.find(r => r.id === id));
   const [[x, z], [u, v]] = drives.map(r => r.pts[1]);
   const span = Math.hypot(u - x, v - z);
   const along = (u - x) / span, slope = (v - z) / span;
+  // On the two outer walks the concrete bed runs up to the parking
+  // row. Stop the paving short of both driveway flares and follow the
+  // slight taper of the eastern row. Distances are along each walk.
+  const { runs, wells, narrow } = brambleton;
+  for (const run of runs) {
+    const [a, b] = run.at(run.length, 0), [p, q] = run.at(0, 0);
+    if (Math.hypot(a - x, b - z) < 0.01) {
+      run.hotelVerge = { start: 7.4, end: 57.65, depth: [3.23, 3.23], wells, narrow };
+    } else if (Math.hypot(p - u, q - v) < 0.01) {
+      run.hotelVerge = { start: 3.88, end: 59.9, depth: [3.16, 2.84], wells, narrow };
+    }
+  }
   const inner = [], aisle = [];
   for (const [i, road] of drives.entries()) {
     const [[a, b], [p, q]] = i ? road.pts.slice().reverse() : road.pts;
