@@ -3,6 +3,7 @@
 // Elevations, roof breaks and furniture sizes estimated from the Port's
 // Cruise Terminal Plaza photograph and SF Public Works' Cruise Ship Terminal gallery.
 import * as THREE from 'three';
+import {pickupAsphalt} from './CruisePassengerWalk.js';
 import {buildArrivalPlaza,allowArrivalPlaza,arrivalZone} from './CruiseArrivalPlaza.js';
 import {GroundSunMask} from './GroundSunMask.js';
 import {buildCruiseTerminal, allowTerminalArcade, terminalZone} from './CruiseTerminalFacade.js';
@@ -237,7 +238,7 @@ function pierSignFace(banner){
   return new THREE.MeshStandardMaterial({map,roughness:.72,side:THREE.DoubleSide});
 }
 
-// A separate narrow bake keeps the shadow continuous beyond the
+// A separate berth bake carries the shadows across the service yard beyond the
 // plaza mask. Project the same sunlight onto the axes of the berth.
 const maskStart=25;
 const berthAxis=new THREE.Vector2(...xy(plan.apron[0])).sub(new THREE.Vector2(...xy(plan.apron[1]))).normalize();
@@ -245,8 +246,8 @@ const outboard=new THREE.Vector2(-berthAxis.y,berthAxis.x);
 const sunlight=new THREE.Vector2(...cruisePlazaSun.axisU).multiplyScalar(cruisePlazaSun.throwPerMetre[0])
   .addScaledVector(new THREE.Vector2(...cruisePlazaSun.axisV),cruisePlazaSun.throwPerMetre[1]);
 export const berthSun={
-  origin:new THREE.Vector2(...xy(plan.apron[1])).addScaledVector(berthAxis,maskStart).addScaledVector(outboard,-16).toArray(),
-  axisU:outboard.toArray(),axisV:berthAxis.toArray(),size:[17,300],
+  origin:new THREE.Vector2(...xy(plan.apron[1])).addScaledVector(berthAxis,maskStart).addScaledVector(outboard,-46).toArray(),
+  axisU:outboard.toArray(),axisV:berthAxis.toArray(),size:[47,316],
   throwPerMetre:[sunlight.dot(outboard),sunlight.dot(berthAxis)],referenceHeight:street-.01,
   casterCutoffs:[.10,.10,.10],shade:[.32,.43,.55],
 };
@@ -255,15 +256,26 @@ export const berthSun={
 // Measure in from the water, so the concrete cap and both edge lines
 // follow the same slight skew all the way past the plaza fence.
 // Stations, widths and crossfall estimated from the berth photo.
-function berthDrive(batch,ground,edge,solid,iron,concrete,channel){
+function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
   const sun=new GroundSunMask(new URL('./textures/pier-27-berth.webp',import.meta.url).href,berthSun);
   const start=27,end=322,inner=15.2,grade=street-.01;
   const corner=(s,d)=>{
     const [x,,z]=edge.point(s,grade,-d);
     return [x,z];
   };
-  ground.floor(concrete,[xy(plan.apron[0]),corner(end,0),corner(end,inner),
-    corner(start,inner),corner(start,0),...plan.apron.slice(1).map(xy)],grade);
+  // The dark service yard wraps the low outbuilding and continues
+  // behind the pickup ramp. Split the original deck on this joint,
+  // interpolating its landward endpoint on the surveyed wharf edge.
+  const wharf=plan.apron.map(xy);
+  const station=([x,z])=>(x-edge.origin[0])*edge.tx+(z-edge.origin[1])*edge.tz;
+  const a=wharf.at(-2),b=wharf.at(-1);
+  const t=(293-station(a))/(station(b)-station(a));
+  const cut=a.map((v,i)=>v+(b[i]-v)*t);
+  const seam=[corner(257,inner),corner(257,35),corner(293,35),cut];
+  ground.floor(concrete,[...seam.toReversed(),corner(start,inner),corner(start,0),
+    ...wharf.slice(1,-1)],grade);
+  const yard=sun.apply(pickupAsphalt(asphalt),channel);
+  ground.floor(yard,[wharf[0],corner(end,0),corner(end,inner),...seam,b],grade);
   // Leave the original wharf face on either side of the drive.
   for(const [a,b] of [[0,start],[end,edge.length]])edge.box(iron,a,b,-1.92,grade,-.12,.12);
   // The berth photograph shows daylight between pile bents below a
@@ -305,7 +317,8 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel){
   const pan=finish('#b7b6ac');
   // Keep the concrete and painted boundaries distinct in the shadow
   // cast by the passenger hall.
-  for(const surface of [apron,drive,paint])surface.emissive.set('#52504a');
+  for(const surface of [apron,drive])surface.emissive.set('#52504a');
+  paint.emissive.set('#92958b');
   for(const surface of [apron,drive]){
     const bake=surface.onBeforeCompile;
     surface.customProgramCacheKey=()=>'pier27-berth-slabs';
@@ -326,26 +339,27 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel){
         `);
     };
   }
-  // The two lines share vertices with the slab. Fade the crown to the
-  // apron grade at each end instead of leaving a raised square lip.
-  const section=[[.56,grade],[.88,grade,pan],[4.86,grade,apron],
-    [5.01,grade,paint],[8.53,.075,drive],[12.05,grade,drive],
-    [12.20,grade,paint],[inner,grade,apron]];
-  // The crown tapers into two triangular end pours. Use the same
-  // planes for the mesh and for surface queries.
-  for(let i=1;i<section.length;i++){
-    const [a,h]=section[i-1],[b,k,material]=section[i];
-    const nearA=start+(h>grade?4:0),nearB=start+(k>grade?4:0);
-    const farA=end-(nearA-start),farB=end-(nearB-start);
-    const slope=(x,z)=>{
-      const d=(x-edge.origin[0])*edge.tz-(z-edge.origin[1])*edge.tx;
-      return h+(k-h)*(d-a)/(b-a);
-    };
-    // Evaluate shared edges in the same direction on both sides.
-    // Reversing the interpolation at the crown can round a point
-    // exactly on that seam out of both ground polygons.
-    const ring=[corner(nearA,a),corner(farA,a),corner(farB,b),corner(nearB,b)];
-    ground.floor(material,i%2 ? ring : ring.reverse(),h===k?h:slope);
+  // Taper the drive to a single lane through the parked lift frames.
+  // Stations are measured from the south corner of the berth. Keep both
+  // rows of wheels on level shoulders either side of the 4 m clear strip.
+  const stations=[[start,3.52],[229,3.52],[250,2],[307,2],[end,3.52]];
+  const crown=8.53;
+  function section(s,half){
+    const point=(d,h=grade)=>edge.point(s,h,-d);
+    return [point(.56),point(.88),point(crown-half-.15),point(crown-half),
+      edge.point(Math.min(end-4,Math.max(start+4,s)),.075,-crown),
+      point(crown+half),point(crown+half+.15),point(inner)];
+  }
+  const finishes=[pan,apron,paint,drive,drive,paint,apron];
+  let previous=section(...stations[0]);
+  for(const station of stations.slice(1)){
+    const next=section(...station);
+    // On the flares each half is slightly twisted. Match the renderer's
+    // diagonal for ground height queries, including at the two end pours.
+    for(const [i,material] of finishes.entries()){
+      ground.quad(material,previous[i],next[i],next[i+1],previous[i+1]);
+    }
+    previous=next;
   }
   for(const [s,sign] of [[start,1],[end,-1]]){
     ground.floor(drive,[corner(s,5.01),corner(s+4*sign,8.53),corner(s,12.05)],(x,z)=>{
@@ -419,7 +433,6 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
   buildCruiseStreet(batch,fill,w,solid,curb,lower.slice(curb.length),cruiseMedianPalms,
     {roads,paving,concrete,lowerConcrete,grass});
   batch.floor(solid('#71929b'),[[-908,6],[-1240,-1],[-1240,650],[-908,650]].map(xy),-2.2);
-  berthDrive(batch,ground,w(plan.apron[1],plan.apron[0]),solid,iron,lowerConcrete,lowerMask);
   for(let i=1;i<plan.apron.length;i++){
     const edgeWall=w(plan.apron[i],plan.apron[(i+1)%plan.apron.length]);
     edgeWall.box(iron,0,edgeWall.length,-1.92,street-.01,-.12,.12);
@@ -491,6 +504,7 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
   const flags=new THREE.InstancedMesh(printPlane,bannerMaterial,banners.length);
   banners.forEach((matrix,i)=>flags.setMatrixAt(i,matrix));parent.add(flags);
   const apronAsphalt=buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil});
+  berthDrive(batch,ground,w(plan.apron[1],plan.apron[0]),solid,iron,lowerConcrete,lowerMask,apronAsphalt);
   plazaPlants(batch,solid,parent);
   buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck,instanceFixture,bannerMaterial,apronAsphalt);
 }
