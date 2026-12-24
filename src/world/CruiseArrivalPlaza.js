@@ -155,6 +155,35 @@ function scoredConcrete(solid,axis){
   const mat=solid('#ffffff');mat.map=map;mat.userData.groundTiling=true;return mat;
 }
 
+function freightCrossingRamp(batch,ground,concrete,edge){
+  // Pier 29 starts on the 55 mm sidewalk. The bicycle court's grade
+  // left a step here. Run a single plane to the inside of the turn.
+  // The existing access polygon remains the limit for movement.
+  const [foot,bend,end]=approachWalk, half=1.85;
+  const [left,right]=[half,-half].map(d=>offsetPath([foot,bend],d));
+  const [out,inset]=[half,-half].map(d=>offsetPath([bend,end],d));
+  // Intersect the offset lines. Averaging the path directions pinched
+  // the surface to less than its half width on the short crossing leg.
+  const miter=([a,b],[c,d])=>{
+    const x=b[0]-a[0], y=b[1]-a[1], u=d[0]-c[0], v=d[1]-c[1];
+    const t=((c[0]-a[0])*v-(c[1]-a[1])*u)/(x*v-y*u);
+    return [a[0]+x*t,a[1]+y*t];
+  };
+  const outer=miter(left,out), inner=miter(right,inset);
+  const crest=inner.map((v,i)=>v+left[0][i]-right[0][i]);
+  const top=p=>{const [x,z]=xy(p);return [x,bedBase,z];};
+  const start=p=>{const [x,z]=xy(p);return [x,.055,z];};
+  ground.quad(concrete,start(left[0]),start(right[0]),top(inner),top(crest));
+  ground.floor(concrete,[crest,outer,out[1],inset[1],inner].map(xy),bedBase);
+  // Close the exposed edges to the sloped vehicle shoulder below.
+  const skirt=(a,b)=>batch.quad(edge,a,b,[b[0],.035,b[2]],[a[0],.035,a[2]]);
+  skirt(start(left[0]),top(crest));
+  skirt(start(right[0]),top(inner));
+  skirt(top(crest),top(outer));
+  skirt(top(outer),top(out[1]));
+  skirt(top(inner),top(inset[1]));
+}
+
 export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil}){
   const f=(a,b)=>wall(xy(a),xy(b)),iron=solid('#868c87'),cap=solid('#bcc0b7'),dark=solid('#596058');
   const edge=solid('#93958b'),bark=solid('#777166'),joint=solid('#868982');
@@ -199,19 +228,7 @@ export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil}
   const roadY=bedBase-.15;
   const approach=[[-1129,-9.6],[-1138.85,16.5],[-1122.55,39.5],...shoulders.slice(4),...curb.toReversed(),[-1110.7,-6.20]];
   batch.floor(asphalt,approach.map(xy),(x,z)=>Math.max(.04,grade(pierCoordinates(x,z))-.16));
-  // Split at the crest. Otherwise a triangle spanning the bend cuts
-  // below the walking surface as the drive climbs toward the crossing.
-  const walk=strip(approachWalk,1.85);
-  for(const side of [-1,1]){
-    const part=[];
-    for(let i=0;i<walk.length;i++){
-      const a=walk[i],b=walk[(i+1)%walk.length];
-      const da=courtDepth(a)-riseLength,db=courtDepth(b)-riseLength;
-      if(side*da>=0)part.push(a);
-      if(da*db<0)part.push(a.map((v,k)=>v+(b[k]-v)*da/(da-db)));
-    }
-    floor(concrete,part,(x,z)=>grade(pierCoordinates(x,z)));
-  }
+  freightCrossingRamp(batch,ground,concrete,edge);
   floor(sidewalk,island,bedBase);
   floor(sidewalk,strip([[-1112.70,32.8],[-1108.95,29.26]],1.40),bedBase);
   for(const ring of crossingWalks)floor(asphalt,ring,roadY+.003);

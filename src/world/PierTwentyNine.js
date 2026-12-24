@@ -22,7 +22,7 @@ import { buildPier33Bulkhead } from './Pier33Bulkhead.js';
 import { buildSlipShed } from './Pier33Shed.js';
 import { buildPier35Gates, passengerDoorSpan } from './Pier35Gates.js';
 import { buildPier35Shed } from './Pier35Shed.js';
-import {shedMaterials,freightWall,freightRoof,freightReturn,freightCutback,freightEdge,freightQuay} from './PierFreightShed.js';
+import {shedMaterials,freightWall,freightRoof,freightReturn,freightCutback,freightHall,freightEdge,freightQuay} from './PierFreightShed.js';
 import plazaPlan from './CruisePlazaPlan.json';
 import {allowBayStop,buildBayStop,bayStopZone} from './BayStreetStop.js';
 import {allowAquarium,aquariumZone,buildAquarium} from './AquariumPlaza.js';
@@ -1088,14 +1088,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   // The rear hall stops at the street wing, behind the public frontage.
   const head=wall(xy(shed29[8]),xy(shed31[0]));
   const link=[shed29[8],shed31[0],site(-103,10.8),site(-16,10.8)].map(xy);
-  batch.floor(m.roof,link,9.82);
-  freightWall(batch,head,shed,yardGlass,'head');
-  head.box(shed.concrete,0,head.length,6.86,9.82,-.3,.09);
-  head.box(shed.cornice,0,head.length,9.56,9.84,-.32,.29);
-  for (const i of [1,3]) {
-    const side=wall(link[i],link[(i+1)%4]);
-    side.box(shed.concrete,0,side.length,.025,9.82,-.08,.08);
-  }
+  freightHall(batch,head,link,shed,yardGlass);
 
   // Return along OSM coastline 43008440. Stop at the existing terminal
   // apron, with no new walk polygon or change to the outside boundary.

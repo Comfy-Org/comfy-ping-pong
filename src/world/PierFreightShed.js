@@ -66,7 +66,11 @@ function entrance(w, batch, m, glass, x, width, glazed, door, repaired) {
   const corners = [[left,sill],[left,head-clip],[left+clip,head],
       [right-clip,head],[right,head-clip],[right,sill]];
   for (let i=1; i<corners.length; i++) {
-    const a = corners[i-1], b = corners[i];
+    // The masonry boxes already close the straight jambs. Inset their
+    // dark lining into the opening to avoid coplanar concrete at a rake.
+    const jamb=i===1 ? .018 : i===5 ? -.018 : 0;
+    const a = [corners[i-1][0]+jamb,corners[i-1][1]];
+    const b = [corners[i][0]+jamb,corners[i][1]];
     batch.quad(m.reveal, w.point(...a,front), w.point(...b,front),
       w.point(...b,back), w.point(...a,back));
   }
@@ -84,22 +88,23 @@ function entrance(w, batch, m, glass, x, width, glazed, door, repaired) {
   for(const [x,sign] of [[left,1],[right,-1]]){
     const p=(u,y)=>w.point(x+sign*u,y,back+.045);
     batch.quad(m.reveal,p(0,head-clip-.26),p(clip,head-.23),p(clip,head),p(0,head-clip));
-    const jamb=x+sign*.06;
+    const jamb=x+sign*.085;
     w.box(m.slat,jamb-.06,jamb+.06,sill,head-clip,back+.06,-.05);
   }
   w.panel(m.slat,left,right,sill,sill+.13,back+.04);
   const glassHead = 2.59;
   if (!glazed) return;
   w.box(m.sash,left+.05,right-.05,sill,glassHead,back,back+.07);
-  const pitch = (width-.20)/4;
+  // A narrow pair of glazed leaves between wider fixed lights.
+  const edges = [left+.10,x-1.14,x,x+1.14,right-.10];
   for (let i=0; i<4; i++) {
-    const a = left+.10+i*pitch, span = [a+.055,a+pitch-.055];
-    glass.addPanel(w,span,[.18,2.16],{columns:[i,i+1],rows:[0,1],depth:back+.081,filter:[.82,.81,.69]});
+    const span = [edges[i]+.055,edges[i+1]-.055];
+    glass.addPanel(w,span,[.18,2.16],{columns:[i,i+1],rows:[0,1],depth:back+.081,filter:[1.46,1.28,.96]});
     if (i===1 || i===2) {
       const handle=i===1 ? span[1]-.09 : span[0]+.09;
       w.box(m.sash,handle-.022,handle+.022,.79,1.29,back+.09,back+.145);
     }
-    glass.addPanel(w,span,[2.23,2.51],{columns:[i,i+1],rows:[1,2],depth:back+.081,filter:[.74,.77,.73]});
+    glass.addPanel(w,span,[2.23,2.51],{columns:[i,i+1],rows:[1,2],depth:back+.081,filter:[1.23,1.14,.91]});
   }
 }
 
@@ -129,7 +134,7 @@ function windowBay(w,m,glass,a,b,slip=false){
   const column=Math.round(centre*9);
   w.box(m.frame,left-.05,right+.05,sill-.06,head+.05,offset+.09,offset+.13);
   glass.addPanel(w,[left,right],[sill,head],{
-    columns:[column,column+cols],rows:[0,rows],filter:slip?[.82,.91,.94]:[1.68,1.57,1.26],depth:offset+.142
+    columns:[column,column+cols],rows:[0,rows],filter:slip?[.82,.91,.94]:[2.28,2.07,1.49],depth:offset+.142
   });
   for (let i=1; i<cols; i++) {
     const u=left+i*(right-left)/cols;
@@ -154,10 +159,11 @@ function freightEaves(w,m){
 export function freightWall(batch, w, m, glass, side) {
   const mainRun=side==='court', slip=side==='slip';
   if (mainRun || side==='return') {
-    // Pale cast walls in direct light on the garden face.
+    // The south wall catches daylight across the whole court.
+    // Keep the paving and plaster distinct in the crossing view.
     const concrete=m.concrete.clone();
-    concrete.color.set('#eee0c6');
-    concrete.emissive.set('#e8d9bf');
+    concrete.color.set('#f3e9cf');
+    concrete.emissive.set('#f3e4c9');
     concrete.userData.wallBasis=[w.tx,w.tz];
     m={...m,concrete};
   }
@@ -187,9 +193,9 @@ export function freightWall(batch, w, m, glass, side) {
     entrance(w,batch,m,glass,x,width,glazed,slip ? m.darkDoor : m.shutter,repaired);
     if (mainRun && bay===2) {
       const edge=x+width/2-.22;
-      w.box(m.sash,edge-1.10,edge,.10,2.28,-.31,-.20);
-      w.panel(m.shutter,edge-1.02,edge-.08,.14,2.20,-.19);
-      w.panel(m.reveal,edge-.94,edge-.83,1.02,1.07,-.18);
+      w.box(m.sash,edge-1.10,edge,.10,2.28,-.29,-.20);
+      w.panel(m.shutter,edge-1.02,edge-.08,.14,2.20,-.17);
+      w.panel(m.reveal,edge-.94,edge-.83,1.02,1.07,-.15);
     }
     if (!slip && bay%3===1) {
       const u=(x+width/2+end)/2;
@@ -199,6 +205,53 @@ export function freightWall(batch, w, m, glass, side) {
     }
     for (const u of [x-width/2-.35,x+width/2+.35]) {
       w.box(m.concrete,u-.085,u+.085,.055,.75,.43,.60);
+    }
+  }
+}
+
+// Across the head of the slip, the aerial shows a much lighter deck
+// with two square raised sections. Their centres and widths follow the
+// aerial. The shallow falls and heights above the old eave are estimates.
+export function freightHall(batch,w,ring,m,glass) {
+  freightWall(batch,w,m,glass,'head');
+  const roof=m.concrete.clone();
+  roof.color.set('#b7b9b1');
+  roof.emissive.set('#979991');
+  roof.userData={groundTiling:true};
+  const edge=9.82, peak=10.49, ridge=.57;
+  // Interpolate the two different rakes to meet the existing street
+  // wing exactly. Keep this roof independent of the three shed gables.
+  const point=(i,t,h)=>{
+    const [x,z]=ring[i], [a,b]=ring[3-i];
+    return [x+(a-x)*t,h,z+(b-z)*t];
+  };
+  const profile=[[0,edge],[ridge,peak],[1,edge]];
+  for (let i=1;i<profile.length;i++) {
+    const [a,h]=profile[i-1], [b,k]=profile[i];
+    batch.quad(roof,point(0,a,h),point(1,a,h),point(1,b,k),point(0,b,k));
+    for(const side of [0,1]){
+      batch.quad(m.concrete,point(side,a,.055),point(side,b,.055),point(side,b,k),point(side,a,h));
+    }
+  }
+  w.box(m.concrete,0,w.length,eave,edge,-.32,.09);
+  w.box(m.cornice,0,w.length,edge-.26,edge+.06,-.32,.29);
+  // Keep the long cap level over the slip. Align the cast wall
+  // divisions with the piers between pairs of wired-glass windows.
+  const bays=Math.round(w.length/14.7);
+  for(let i=1;i<bays;i++){
+    const u=w.length*i/bays;
+    w.box(m.concrete,u-.32,u+.32,.06,edge-.26,.08,.32);
+  }
+  for (const center of [29.4,60.5]) {
+    const d=-26, half=5.45, lip=11.78;
+    w.box(m.frame,center-half,center+half,edge,lip-.17,d-half,d+half);
+    w.box(m.cap,center-half-.20,center+half+.20,lip-.17,lip,d-half-.20,d+half+.20);
+    for(const side of [-1,1]){
+      batch.quad(roof,w.point(center-half-.20,lip,d+side*(half+.20)),
+        w.point(center+half+.20,lip,d+side*(half+.20)),
+        w.point(center+half+.20,lip+.22,d),w.point(center-half-.20,lip+.22,d));
+      batch.triangle(m.cap,w.point(center+side*(half+.20),lip,d-half-.20),
+        w.point(center+side*(half+.20),lip,d+half+.20),w.point(center+side*(half+.20),lip+.22,d));
     }
   }
 }
@@ -270,6 +323,14 @@ export function freightRoof(batch,w,ring,m) {
   const patch=green.clone();
   patch.color.set('#bbbcb1');
   patch.emissive.set('#b6b7ac');
+  // The green repair reflects bright sky at the shallow angle seen
+  // from the garden crossing. Keep the aerial colour on steeper views.
+  green.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float sky = 1. - abs(dot(normal, normalize(vViewPosition)));
+      outgoingLight += vec3(.48,.44,.39) * smoothstep(.32,.65,sky);
+      #include <opaque_fragment>`);
+  };
   // Bound the different runs of sheet metal on each pitch separately.
   // Stations and extents estimated from the aligned aerial. The patches
   // on the inner slopes stop at the ridge and the monitor valley.
@@ -394,17 +455,17 @@ export function freightApron(batch,w,road,concrete,paint,edge) {
   fill(concrete,[[-41,-6.4],[-18,-6.4],[.5,-.4],[.5,10],[-41,10]],.043);
   // The drive descends behind the raised crossing. Tuck the high edge
   // under the existing island, with no change to its collision surface.
-  const join=[[-25,13],[-21,10.89],[-18,9.3],[-12,7.7],[-6,6.9]];
+  // A parabolic kerb leaves the street wing and meets the loading
+  // lane tangentially. Split at the crest and the splayed wall corner.
+  const bend=u=>6.9+6.1*((u+6)/19)**2;
+  const turn=[-25,-23,-21,-20,-19,-18.31,-17,-16,-15,-14,-13,-12,-11,-10,-9,-8,-7,-6];
   const grade=(x,z)=>{
     const u=(x-w.origin[0])*w.tx+(z-w.origin[1])*w.tz;
     return .088+.80*Math.max(0,Math.min(1,(-6-u)/15));
   };
-  for(let i=1;i<join.length;i++){
-    const [a,b]=join[i-1], [c,d]=join[i];
-    fill(road,[[a,b],[c,d],[c,26],[a,26]],grade);
-    const shoulder=u=>w.point(u,.046,6.42);
-    batch.quad(concrete,shoulder(a),shoulder(c),
-      w.point(c,grade(...point(c,d)),d),w.point(a,grade(...point(a,b)),b));
+  for(let i=1;i<turn.length;i++){
+    const a=turn[i-1],b=turn[i];
+    fill(road,[[a,bend(a)],[b,bend(b)],[b,26],[a,26]],grade);
   }
   // Blend into the street grade underneath the existing pedestrian
   // approach. Its marked walking strip has an independent height.
@@ -422,7 +483,8 @@ export function freightApron(batch,w,road,concrete,paint,edge) {
   // Carry the loading slab and its gutter round the outshore cutback.
   // The aerial establishes the straight kerb and the turn. Estimate the
   // depressed lips and flares from the original 16 ft truck openings.
-  const lip=[[-6,6.9,.165]];
+  const lip=turn.map(u=>[u,bend(u),grade(...point(u,bend(u)))+.077]);
+  lip.push([0,6.9,.165]);
   courtBays.forEach((u,i)=>{
     if(glazedBays.includes(i))return;
     for(const dx of [-3.7,-2.55,2.55,3.7]){
@@ -436,11 +498,15 @@ export function freightApron(batch,w,road,concrete,paint,edge) {
   // Use shared cross sections at every grade break. The wall edge stays
   // at the sill datum while the rolled shoulder drops to the asphalt.
   const sections=lip.map(([u,d,y])=>{
-    const inner=u<151?-.35:d-6.95;
+    // The short angled wall steps back 3.12 m in plan. At its
+    // inshore end return the slab to the deeper street wing.
+    const heel=u < -18.31 ? 6.42 : u < 0 ? -u*3.12/18.31-.35 : u<151 ? -.35 : d-6.95;
+    const base=u < -18.31 ? .046 : .094;
+    const roadY=grade(...point(u,d));
     return [
-      w.point(u,.094,inner),w.point(u,.10,inner+.79),
+      w.point(u,base,heel),w.point(u,base+.006,heel+.79),
       w.point(u,y,d-.29),w.point(u,y,d-.04),w.point(u,y-.009,d),
-      w.point(u,.089,d),w.point(u,.093,d+.41),w.point(u,.089,d+.48)
+      w.point(u,roadY+.001,d),w.point(u,roadY+.005,d+.41),w.point(u,roadY+.001,d+.48)
     ];
   });
   const faces=[shade,concrete,edge,concrete,edge,channel,edge];
@@ -448,22 +514,22 @@ export function freightApron(batch,w,road,concrete,paint,edge) {
     const a=sections[i-1],b=sections[i];
     for(let j=0;j<faces.length;j++)batch.quad(faces[j],a[j],b[j],b[j+1],a[j+1]);
   }
-  // Join the slab to the angled shoulder below the existing crossing.
-  batch.quad(concrete,w.point(-18,.047,-3.2),w.point(-6,.094,-.35),
-    w.point(-6,.165,6.9),w.point(-18,.047,6.42));
-  // The diagonal paint fans out with the approach instead of
-  // abruptly ending at the level part of the delivery lane.
+  // Close the 77 mm end of the raised kerb beneath the approach.
+  const first=sections[0];
+  for(let i=1;i<5;i++)batch.triangle(edge,first[0],first[i],first[i+1]);
+  // Turn the white diagonal buffer into the lane, keeping each stripe
+  // on its local grade. Leave the approach walk and crossing clear.
   const paintPoint=(u,d)=>w.point(u,grade(...point(u,d))+.018,d);
-  for(let i=1;i<join.length;i++){
-    const [a,b]=join[i-1],[c,d]=join[i];
-    const width=1.8;
-    batch.quad(paint,paintPoint(a,b+width),paintPoint(c,d+width),
-      paintPoint(c,d+width+.13),paintPoint(a,b+width+.13));
-    for(let j=0;j<3;j++){
-      const t=j/3,u=a+(c-a)*t,v=b+(d-b)*t;
-      batch.quad(paint,paintPoint(u,v+.12),paintPoint(u+.14,v+.12),
-        paintPoint(u+1.17,v+1.35),paintPoint(u+1.03,v+1.35));
-    }
+  for(let i=1;i<turn.length;i++){
+    const a=turn[i-1],b=turn[i];
+    if(a < -21)continue;
+    const p=(u,v)=>paintPoint(u,bend(u)+v);
+    batch.quad(paint,p(a,2.17),p(b,2.17),p(b,2.30),p(a,2.30));
+  }
+  for(let j=0;j<10;j++){
+    const u=-20.9+j*1.45;
+    const bar=(x,t)=>paintPoint(x,bend(x)+.54+1.63*t);
+    batch.quad(paint,bar(u,0),bar(u+.16,0),bar(u+1.31,1),bar(u+1.15,1));
   }
   // Trace the broken lane line, loading pockets and return against
   // the aligned aerial. The service court is render-only throughout.
@@ -498,7 +564,11 @@ export function freightApron(batch,w,road,concrete,paint,edge) {
     return [u+r*Math.cos(t),d+r*Math.sin(t)];
   });
   const line=points=>batch.strip(paint,points.map(p=>point(...p)),.14,.114);
-  line([...arc(8,35,20.4,-2.27,-Math.PI/2),[29,14.6]]);
+  // Lane boundaries continue through the lower turn. Follow the slope
+  // back from the flat court so the curve does not vanish into asphalt.
+  const entryArc=arc(8,35,20.4,-2.65,-Math.PI/2);
+  batch.strip(paint,entryArc.map(p=>point(...p)),.14,(x,z)=>grade(x,z)+.025);
+  line([[8,14.6],[29,14.6]]);
   line(arc(13,39,20,-2.33,-Math.PI/2));
   // Beyond the last parking row the lane hooks back towards Pier 27.
   // Stay inside the lower bed, short of the diagonal terminal drive.
@@ -533,6 +603,11 @@ export function freightApron(batch,w,road,concrete,paint,edge) {
 // In the angled service bay the upper lights and low band continue
 // round the corner. Their spacing is inferred from the adjoining run.
 export function freightReturn(w,m,glass) {
+  const concrete=m.concrete.clone();
+  concrete.color.set('#eee3cd');
+  concrete.emissive.set('#ebdfc3');
+  concrete.userData.wallBasis=[w.tx,w.tz];
+  m={...m,concrete};
   freightEaves(w,m);
   const pitch=w.length/4;
   for(let j=0;j<4;j++)windowBay(w,m,glass,j*pitch,(j+1)*pitch);
