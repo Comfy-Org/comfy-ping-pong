@@ -9,6 +9,13 @@ function boulevardTree(limb, cluster, underBranch) {
   limb(14, [[0, 0, 0, 0.183], [0, 0.11, 0, 0.175], [-0.009, 0.32, 0.014, 0.148], [0.014, 0.56, 0, 0.142],
     [-0.012, 1.26, 0.021, 0.139], [0.026, 2.16, 0, 0.128], [0, 2.92, 0, 0.124], [0, 3.18, 0, 0.146],
     [0, 4.12, 0, 0.112], [-0.21, 5.24, 0.15, 0.068], [0.32, 6.86, 0.04, 0.028]]);
+  // Follow the flutes into staggered root shoulders. The toes die
+  // into the dark bed inside even the small crossing collars.
+  for (let i = 0; i < 5; i++) {
+    const height = 0.44 + 0.15 * Math.cos(i * 2.4);
+    limb(5, [[0.189, 0.003, 0, 0.012], [0.154, 0.15, 0, 0.041],
+      [0.11, height, 0.024, 0.032]], i * Math.PI * 0.4);
+  }
   for (let i = 0; i < 5; i++) {
     const a = i * 2.4, y = 3.18 + i * 0.21;
     const elbow = [0.71 + 0.16 * Math.sin(a), y + 0.81, -0.14];
@@ -26,6 +33,18 @@ function boulevardTree(limb, cluster, underBranch) {
     limb(3, [[...fork, 0.029], [reach, h + 0.29, 0, 0.019], [reach + 0.38, h + 0.52, -0.16, 0.011]], a);
     limb(4, [[...elbow, 0.058], [1.18, y + 1.47, -0.91, 0.034], [1.84, y + 1.94, -1.53, 0.013]], a);
     limb(4, [[1.18, y + 1.47, -0.91, 0.028], [1.42, y + 2.26, -0.76, 0.012]], a);
+    // Open fans on alternate boughs break up the underside of the
+    // crown. Use the same bend for the twig tips, leaves and shade.
+    if (i % 2 === 0) {
+      const bend = [1.48, y + 1.29, -0.49];
+      const low = [2.05, y + 1.36, -0.94];
+      const outer = [2.66, y + 1.53 + 0.15 * Math.sin(a), -0.62];
+      limb(4, [[...elbow, 0.049], [...bend, 0.033], [...low, 0.012]], a);
+      limb(3, [[...bend, 0.027], [2.19, y + 1.63, -0.41, 0.019], [...outer, 0.009]], a);
+      cluster(...low, 0.58, 0.36, a, true);
+      cluster(...outer, 0.47, 0.34, a, true);
+      underBranch(a, low[0], low[2], outer[0], outer[2]);
+    }
     cluster(r, h + 0.83, 0.18, 1.27, 1.28, a);
     cluster(1.42, y + 2.39, -0.76, 1.19, 1.16, a);
     cluster(1.84, y + 2.02, -1.53, 0.89, 0.73, a, true);
@@ -37,7 +56,26 @@ function boulevardTree(limb, cluster, underBranch) {
   for (let i = 0; i < 3; i++) cluster(0.72, 6.54 + i * 0.21, 0, 1.57, 1.49, 2.09 * i);
 }
 
-const { slate, tires, bronze, windows, cornice, precast } = FRONTAGE;
+const { slate, tires, bronze, windows, cornice, precast, patina } = FRONTAGE;
+
+// The eight principal ribs have a folded ridge. The smaller ribs
+// slope across the slot so one edge picks up the sky.
+function ribs(parts, inner, outer, count) {
+  const pitch = Math.PI * 2 / count;
+  for (let i = 0; i < count; i++) {
+    const main = i % (count / 8) === 0;
+    const half = pitch * (main ? 0.4 : 0.265);
+    const rib = new THREE.PlaneGeometry(2, 1, main ? 2 : 1).rotateX(-Math.PI / 2).toNonIndexed();
+    const p = rib.attributes.position;
+    for (let j = 0; j < p.count; j++) {
+      const u = p.getX(j), r = p.getZ(j) > 0 ? outer : inner;
+      const y = main ? 0.026 - 0.014 * Math.abs(u) : 0.017 + 0.005 * u;
+      p.setXYZ(j, r * Math.sin(u * half), y, r * Math.cos(u * half));
+    }
+    rib.computeVertexNormals();
+    parts.push([rib.rotateY(i * pitch), main ? windows[3] : windows[1]]);
+  }
+}
 
 // The outer stone course sits flush against the paving. Stop the
 // raised ironwork at the edge of the trunk collider.
@@ -66,34 +104,31 @@ function treeWell(radius) {
     const bevel = new THREE.CylinderGeometry(radius - 0.016, radius, 0.019, 3, 1, true, start, arc);
     parts.push([bevel.rotateY(Math.PI / 2).translate(0, 0.0095, 0), tone]);
   }
-  ring(rim - 0.048, rim, 0.022, slate);
-  ring(rim - 0.029, rim - 0.017, 0.024, brass);
+  const lip = guarded ? 0.047 : 0.019;
+  ring(rim - lip, rim, 0.022, slate);
+  ring(rim - lip * 0.68, rim - lip * 0.4, 0.024, brass);
   if (guarded) {
-    // Two ranks of tapered spokes, divided by a pair of concentric
-    // ribs. Split each outer slot again where the grating widens.
-    const spokes = (inner, outer, count) => {
-      const pitch = Math.PI * 2 / count;
-      for (let i = 0; i < count; i++) {
-        const main = i % (count / 8) === 0;
-        const span = pitch * (main ? 0.73 : 0.49);
-        // A single trapezoid covers each spoke.
-        const spoke = new THREE.PlaneGeometry(1, outer - inner).rotateX(-Math.PI / 2)
-          .translate(0, 0.018, (inner + outer) / 2);
-        const p = spoke.attributes.position;
-        for (let j = 0; j < p.count; j++) p.setX(j, p.getX(j) * p.getZ(j) * span);
-        parts.push([spoke.rotateY(i * pitch), main ? windows[1] : windows[2]]);
-      }
-    };
-    spokes(0.3, large ? 0.563 : rim - 0.04, 32);
+    // The spokes meet the raised bands just inside their edges.
+    ribs(parts, 0.319, large ? 0.54 : rim - 0.044, 32);
     if (large) {
-      spokes(0.555, rim - 0.04, 64);
-      ring(0.533, 0.578, 0.021, windows[0]);
-      ring(0.548, 0.561, 0.023, brass);
+      ribs(parts, 0.573, rim - 0.044, 64);
+      ring(0.533, 0.578, 0.027, windows[0]);
+      ring(0.548, 0.561, 0.029, brass);
+    }
+    // Tie each pair of grate sectors to the frame at the stone keys.
+    for (let i = 0; i < 4; i++) {
+      const turn = i * Math.PI / 2;
+      parts.push([new THREE.BoxGeometry(0.084, 0.015, 0.105)
+        .translate(0, 0.023, rim - 0.054).rotateY(turn), slate]);
+      parts.push([new THREE.CylinderGeometry(0.019, 0.023, 0.009, 6)
+        .translate(0, 0.035, rim - 0.057).rotateY(turn), brass]);
     }
     // Eight splayed standards with narrow shoulders, a rolled hand
     // rail and two lighter bands. The widest lip fits the trunk box.
-    profile([[0.326, 0.012], [0.326, 0.055], [0.298, 0.105], [0.239, 0.105], [0.239, 0.01]], slate);
+    profile([[0.326, 0.012], [0.326, 0.055]], slate);
     profile([[0.327, 0.036], [0.327, 0.052]], brass);
+    profile([[0.326, 0.055], [0.299, 0.105], [0.239, 0.105]], windows[1]);
+    profile([[0.239, 0.105], [0.239, 0.01]], slate);
     for (let i = 0; i < 8; i++) {
       const a = i * Math.PI / 4;
       const g = new THREE.BoxGeometry(1, 1, 0.038, 1, 3, 1);
@@ -107,6 +142,9 @@ function treeWell(radius) {
       }
       g.computeVertexNormals();
       parts.push([g.rotateY(a), slate]);
+      // Leave a dark border around the enamel on each upright.
+      parts.push([new THREE.PlaneGeometry(0.021, 0.45)
+        .translate(0, 0.534, 0.268).rotateY(a), windows[3]]);
       // Fold a pair of stays into a pointed arch between successive
       // uprights. The upper joint is pinned through the shoulder band.
       const bay = a + Math.PI / 8;
@@ -121,35 +159,49 @@ function treeWell(radius) {
         stay.computeVertexNormals();
         parts.push([stay.rotateY(bay), windows[2]]);
       }
+      // A folded leaf grows out of the lower hoop into the open
+      // arch. A raised midrib and angled sides catch the sky.
+      const leaf = new THREE.OctahedronGeometry(1);
+      const pLeaf = leaf.attributes.position;
+      for (let j = 0; j < pLeaf.count; j++) {
+        const h = pLeaf.getY(j);
+        pLeaf.setXYZ(j, pLeaf.getX(j) * 0.046, h > 0 ? 0.68 : h < 0 ? 0.294 : 0.434,
+          0.252 + 0.021 * pLeaf.getZ(j) + h * 0.012);
+      }
+      leaf.computeVertexNormals();
+      parts.push([leaf.rotateY(bay), patina]);
       parts.push([new THREE.OctahedronGeometry(0.031).scale(1, 1.42, 0.6)
         .translate(0, 0.783, 0.279).rotateY(bay), brass]);
       parts.push([new THREE.ConeGeometry(0.035, 0.029, 6, 1, true).translate(0, 1.048, 0.281).rotateY(a), brass]);
       parts.push([new THREE.CircleGeometry(0.014, 6).translate(0, 0.785, 0.282).rotateY(a), brass]);
     }
     for (const y of [0.26, 0.76]) {
-      profile([[0.28, y], [0.28, y + 0.048], [0.23, y + 0.048], [0.23, y]], slate);
+      profile([[0.28, y], [0.28, y + 0.035], [0.265, y + 0.048], [0.23, y + 0.048], [0.23, y]], slate);
     }
-    profile([[0.29, 0.945], [0.319, 0.979], [0.319, 1.026],
-      [0.298, 1.048], [0.251, 1.048], [0.239, 1.022], [0.239, 0.945]], slate);
+    profile([[0.29, 0.945], [0.319, 0.979], [0.319, 1.026]], slate);
     profile([[0.32, 0.993], [0.32, 1.013]], brass);
+    profile([[0.319, 1.026], [0.298, 1.048], [0.251, 1.048]], windows[3]);
+    profile([[0.251, 1.048], [0.239, 1.022], [0.239, 0.945]], slate);
   } else {
-    // Keep the low bronze lip inside the trunk box near crossings.
-    profile([[0.219, 0.012], [0.21, 0.027], [0.17, 0.027], [0.164, 0.01]], bronze);
-    for (const a of [0, Math.PI]) ring(0.193, 0.203, 0.029, brass, a + 0.04, Math.PI - 0.08, 12);
-    for (let i = 0; i < 16; i++) ring(0.209, 0.236, 0.021, windows[0], i * Math.PI / 8, 0.26, 3);
+    // Leave room for root flare in the shallow crossing wells.
+    profile([[0.225, 0.012], [0.222, 0.028], [0.213, 0.028], [0.21, 0.008]], bronze);
+    for (const a of [0, Math.PI]) ring(0.213, 0.222, 0.029, brass, a + 0.04, Math.PI - 0.08, 12);
+    ribs(parts, 0.222, rim - lip, 24);
   }
   return casting(parts);
 }
 
-// Eight small peaks in the contact shadow line up with the feet of
-// the guard. Draw them as one soft patch per tree.
+// Soft lobes at each socket fade across the grating. Keep the
+// darkest contour inside the cast foot so the outer slots stay legible.
 function contour(r, flare) {
-  return Array.from({ length: 16 }, (_, i) => {
-    const a = i * Math.PI / 8, d = i % 2 ? r : r + flare;
+  return Array.from({ length: 32 }, (_, i) => {
+    const a = i * Math.PI / 16, d = r + flare * Math.max(0, Math.cos(8 * a));
     return [d * Math.cos(a), d * Math.sin(a)];
   });
 }
-const guardShade = [[contour(0.308, 0), 0.72], [contour(0.34, 0.059), 0.39], [contour(0.46, 0.058), 0]];
+const guardShade = [
+  [contour(0.309, 0), 0.69], [contour(0.348, 0.047), 0.32], [contour(0.425, 0.064), 0],
+];
 
 export function boulevardTrees(sites, groundAt, shadows) {
   const meshes = treeRow(sites, groundAt, shadows, 'Saint Pauls', boulevardTree);
@@ -160,9 +212,12 @@ export function boulevardTrees(sites, groundAt, shadows) {
     batches.get(radius).push(new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z));
     // Keep the grate visible through the canopy shadow. A narrow
     // contact line follows the rim and fades onto the paving.
-    shadows.disc(x, y, z, radius - 0.018, 0.13, 0.49, 32, 0.012);
-    if (radius > 0.34) shadows.patch(x, y, z, turn, guardShade);
-    else shadows.disc(x, y, z, 0.186, 0.127, 0.58, 16, 0.032);
+    shadows.disc(x, y, z, radius - 0.014, 0.095, 0.46, 32, 0.01);
+    if (radius > 0.34) {
+      shadows.patch(x, y, z, turn, guardShade, 0.031);
+      // The guard cuts more light on the east side of the well.
+      shadows.disc(x + 0.154, y, z + 0.041, 0.184, 0.31, 0.24, 16, 0.032);
+    } else shadows.disc(x, y, z, 0.19, 0.085, 0.55, 16, 0.031);
   }
   for (const [radius, matrices] of batches) {
     const mesh = new THREE.InstancedMesh(treeWell(radius), walkMetal(), matrices.length);
