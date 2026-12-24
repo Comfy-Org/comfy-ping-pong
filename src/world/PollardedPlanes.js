@@ -38,23 +38,81 @@ function winterFruit(){
   return geometry;
 }
 
-// Five fluted roots twist into the bole. Limit the toe to the well
-// opening, and let finer ridges fade as the first branch takes over.
-function shapeCourtTrunk(wood,x,z){
+// Twist the root ridges into the bole. Keep the feet inside the casting
+// and record the actual soil-line outline for the contact shadow.
+function shapeCourtTrunk(wood,x,z,tree){
   const {position:pos,uv}=wood.attributes;
+  const stride=wood.parameters.radialSegments+1;
+  const tone=wood.userData.tone=new Float32Array(pos.count);
+  const foot=tree.foot=[];
   for(let i=0;i<pos.count;i++){
     const dx=pos.getX(i)-x,dz=pos.getZ(i)-z,y=pos.getY(i);
     const a=Math.atan2(dz,dx);
-    const t=1-THREE.MathUtils.smoothstep(y,.02,.76);
-    const ridge=Math.pow(.5+.5*Math.cos(5*a+x+.95*y+.56*Math.sin(3*a-z)),2);
+    const t=1-THREE.MathUtils.smoothstep(y,.02,.86);
+    const phase=5*a+x+.95*y+.56*Math.sin(3*a-z);
+    const ridge=(.5+.5*Math.cos(phase))**3;
     const groove=Math.sin(8*a+x+1.6*y+.5*Math.sin(3*y+z));
-    const k=1+t*(.30*ridge-.075)+.033*groove*(1-THREE.MathUtils.smoothstep(y,.7,2.1));
-    const limit=THREE.MathUtils.lerp(.387,.29,THREE.MathUtils.smoothstep(y,.05,.34));
-    const scale=y<.35 ? Math.min(k,limit/Math.hypot(dx,dz)) : k;
+    const taper=1-THREE.MathUtils.smoothstep(y,.65,2.1);
+    const k=1+t*(.37*ridge-.12)+taper*(.045*groove-.045);
+    const limit=THREE.MathUtils.lerp(.389,.29,THREE.MathUtils.smoothstep(y,.055,.36));
+    const scale=y<.36 ? Math.min(k,limit/Math.hypot(dx,dz)) : k;
     pos.setXYZ(i,x+dx*scale,y,z+dz*scale);
-    uv.setXY(i,uv.getX(i)+x*.137,uv.getY(i)*1.6+z*.71);
+    uv.setXY(i,uv.getX(i)+x*.137,uv.getY(i)*1.39+z*.71+.026*Math.cos(phase));
+    tone[i]=1+t*(.42*ridge-.26)+taper*.14*groove;
+    if(i>=stride && y>=.026 && pos.getY(i-stride)<.026){
+      const u=(.026-pos.getY(i-stride))/(y-pos.getY(i-stride));
+      foot[i%stride]=[THREE.MathUtils.lerp(pos.getX(i-stride),pos.getX(i),u)-x,
+        THREE.MathUtils.lerp(pos.getZ(i-stride),pos.getZ(i),u)-z];
+    }
   }
   wood.computeVertexNormals();
+  // The UV wrap duplicates a column. Blend the two sides of the seam.
+  const normal=wood.attributes.normal,n=new THREE.Vector3(),m=new THREE.Vector3();
+  for(let i=0;i<pos.count;i+=stride){
+    const j=i+stride-1;
+    n.fromBufferAttribute(normal,i).add(m.fromBufferAttribute(normal,j)).normalize();
+    normal.setXYZ(i,n.x,n.y,n.z);normal.setXYZ(j,n.x,n.y,n.z);
+  }
+}
+
+// Shallow, healed cuts below the first fork. Sample the fluted trunk at
+// the attachment so the rolled bark disappears into the wood on all sides.
+// Cut size and placement are estimates, varied independently of street RNG.
+function cutCollar(trunk,height,angle,size){
+  const {position,normal}=trunk.attributes;
+  const outward=new THREE.Vector3(Math.cos(angle),0,Math.sin(angle));
+  const n=new THREE.Vector3();
+  let best=Infinity,index=0;
+  for(let i=0;i<position.count;i++){
+    const cost=Math.abs(position.getY(i)-height)+.32*(1-n.fromBufferAttribute(normal,i).dot(outward));
+    if(cost<best){best=cost;index=i}
+  }
+  const origin=new THREE.Vector3().fromBufferAttribute(position,index);
+  n.fromBufferAttribute(normal,index);
+  const right=new THREE.Vector3().crossVectors(new THREE.Vector3(0,1,0),n).normalize();
+  const up=new THREE.Vector3().crossVectors(n,right);
+  const profile=[[1.38,-.76,.73],[1,.14,.95],[.73,.41,1.28],[.56,.32,.72],[.42,.13,.34],[0,.10,.48]];
+  const sides=15,vertices=[],uv=[],indices=[],tone=[];
+  for(const [j,[r,d,light]] of profile.entries()){
+    for(let i=0;i<sides;i++){
+      const a=2*Math.PI*i/sides;
+      const radius=r*size*(1+.12*Math.sin(3*a+angle)+.065*Math.cos(5*a));
+      const u=radius*Math.cos(a),v=radius*Math.sin(a);
+      const point=origin.clone().addScaledVector(right,u+.16*v)
+        .addScaledVector(up,v*1.29).addScaledVector(n,size*d-.12*v);
+      vertices.push(...point.toArray());tone.push(light);
+      uv.push(u*1.35+angle,v*1.35+height);
+      const k=j*sides+i,l=j*sides+(i+1)%sides;
+      if(j)indices.push(k-sides,l-sides,k);
+      if(j && r)indices.push(l-sides,l,k);
+    }
+  }
+  const collar=new THREE.BufferGeometry();
+  collar.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  collar.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  collar.setIndex(indices);collar.computeVertexNormals();
+  collar.userData={court:true,tone};
+  return collar;
 }
 
 // Dead.rabbit's bocce-court photo, April 2021. The curb trees fork below
@@ -96,7 +154,8 @@ export class PollardedPlanes {
       this.stems.push(wood);
       return wood;
     };
-    if(court)this.courtTrees.push({x,z,branches});
+    const tree={x,z,branches};
+    if(court)this.courtTrees.push(tree);
     else stem([[x,-.025,z,radius*1.36],
       [x+.025,.26,z,radius],[x+(fork.x-x)*.27,1.25,z+.035,radius*.87],
       [...fork.toArray(),radius*.78]],9);
@@ -150,6 +209,20 @@ export class PollardedPlanes {
         // Attach the short lower fans directly to the curved wood.
         // One upright whip rises from the old cut above each fan.
         const curve=arm.parameters.path;
+        // In the view from the lawn, lateral shoots fan out below
+        // the taller crowns. Stagger the low tips above the public walk.
+        const fan=curve.getPoint(.48+.13*Math.cos(phase));
+        const bearing=yaw-1.04+.45*Math.sin(phase);
+        const joint=offset(fan,bearing,.42,-.21);
+        joint.y=Math.max(2.94,joint.y);
+        const twig=offset(joint,bearing-.38,.51+.19*Math.cos(phase),.08);
+        const bud=offset(twig,bearing+.18,.38,.24);
+        stem([[...fan.toArray(),.041],[...joint.toArray(),.029],
+          [...twig.toArray(),.023],[...bud.toArray(),.013]],6);
+        addShoot(joint,bearing+.84,-.73,.78);
+        addShoot(twig,bearing-.68,-.91,.73);
+        addShoot(bud,bearing,-.52,.89+.19*Math.cos(phase));
+        addShoot(bud,bearing+.94,.11,.67);
         for(let j=0;j<3;j++){
           const bud=curve.getPoint(.30+j*.09);
           addShoot(bud,yaw+(j%2 ? .92 : -.83),-.85+.14*Math.cos(phase+j),.71+.1*j);
@@ -159,15 +232,20 @@ export class PollardedPlanes {
           knee.addScaledVector(axis,-.14*side);
           knee.z+=.14*Math.sin(phase);
           // Run the bark and silhouette all the way through the fork.
-          const path=[[x,-.025,z,radius*1.36],[x+.012,.115,z,radius*1.15],
-            [x+.025,.26,z,radius],[x+.03,.59,z+.014,radius*.94],
+          const path=[[x,-.07,z,radius*1.46],[x+.005,.038,z,radius*1.38],
+            [x+.012,.115,z,radius*1.15],[x+.019,.188,z,radius*1.06],
+            [x+.025,.26,z,radius],[x+.03,.39,z+.006,radius*.97],
+            [x+.03,.59,z+.014,radius*.94],[x+.018,.93,z+.029,radius*.90],
             [x+(fork.x-x)*.15,1.25,z+.035,radius*.87],
             [x+(fork.x-x)*.29,1.72,z+.024,radius*.82],
             [...fork.clone().lerp(new THREE.Vector3(x,1.72,z),.30).toArray(),radius*.85],
             [...fork.toArray(),radius*.91],[...knee.toArray(),radius*.68],
             [...crotch.toArray(),radius*.73],[...crotch.clone().lerp(end,.29).toArray(),radius*.50],
             [...end.toArray(),radius*.42]];
-          shapeCourtTrunk(stem(path,28),x,z);
+          const trunk=stem(path,36);
+          shapeCourtTrunk(trunk,x,z,tree);
+          this.stems.push(cutCollar(trunk,fork.y-.45-.22*Math.sin(x),-1.57+.87*Math.cos(x*2),.082+.019*Math.cos(x)));
+          if(Math.sin(x)>.1)this.stems.push(cutCollar(trunk,1.33+.19*Math.cos(x),.36+x,.058));
         }else{
           // Sweep out of the collar almost horizontally, then turn up.
           knee.y=fork.y+.26+.08*Math.cos(phase);
@@ -277,7 +355,7 @@ export class PollardedPlanes {
         const normal=stem.attributes.normal;
         for(let i=0;i<pos.count;i++){
           const lift=THREE.MathUtils.smoothstep(pos.getY(i),.025,.58);
-          const light=(.21+1.19*lift)*(1+.33*Math.min(0,normal.getY(i)));
+          const light=(.14+1.32*lift)*(1+.36*Math.min(0,normal.getY(i)))*(stem.userData.tone?.[i]??1);
           const j=offset+3*i;
           colors[j]=light*.93;
           colors[j+1]=light*1.08;

@@ -69,17 +69,25 @@ export function treeWellCasting(round=false,court=false,segments=96){
       band('#786e5e',.671,.012,.68,-.01);
       continue;
     }
-    band(iron,.623,.015,.629,.015,point,square,lo,hi);
-    if(court && (joint===1 || joint===quadrant-2)){
-      // Raised radial stiffeners die into the four triangular webs.
-      const left=lo+.004,right=lo+.032;
-      band(edge,.626,.015,.639,.020,point,point,left,right);
-      band(iron,.639,.020,.612,.020,point,square,left,right);
-      band(recess,.612,.020,.626,.015,square,square,left,right);
-      for(const t of [left,right]){
-        quad(recess,point(t,.639,.015),point(t,.639,.020),square(t,.612,.020),square(t,.612,.015));
+    // Continue the slot rhythm into the corners. Leave the joint
+    // between castings open and bevel the two sides of each spoke.
+    if(court && Math.min(joint,quadrant-1-joint)<4){
+      const left=a+.016,right=b-.016;
+      band(edge,.623,.015,.632,.019,point,point,lo,hi);
+      band(iron,.632,.019,.644,.019,point,point,lo,hi);
+      band(iron,.608,.019,.629,.015,square,square,lo,hi);
+      for(const [outer,inner] of [[lo,left],[hi,right]]){
+        const ridge=THREE.MathUtils.lerp(outer,inner,.62);
+        const section=(t,h)=>[point(t,.644,h),square(t,.608,h)];
+        const [p,q]=section(outer,.019),[r,s]=section(ridge,.019);
+        const [u,v]=section(inner,.015);
+        quad(iron,p,q,s,r);
+        quad(outer===lo?edge:iron,r,s,v,u);
+        quad(recess,u,v,square(inner,.608,.005),point(inner,.644,.005));
       }
-    }
+      band(recess,.644,.019,.644,.005,point,point,left,right);
+      band(recess,.608,.005,.608,.019,square,square,left,right);
+    }else band(iron,.623,.015,.629,.015,point,square,lo,hi);
     // The square bevels only need vertices at the four corners.
     if(i%quadrant!==0)continue;
     const frame=(...args)=>band(...args,square,square,a-Math.PI/4,a+Math.PI/4);
@@ -120,7 +128,7 @@ function treeShade(trees){
   const ctx=canvas.getContext('2d');
   ctx.scale(scale,scale);ctx.translate(2,6.5);
   const opacity=y=>.67*(1-THREE.MathUtils.smoothstep(y,.10,6.2));
-  for(const {x,z,branches} of trees){
+  for(const {x,z,branches,foot} of trees){
     ctx.save();
     ctx.beginPath();ctx.rect(-2,-6.5,8,8);ctx.clip();
     // Project the same branches as the mesh. Keep the root shadow
@@ -134,7 +142,7 @@ function treeShade(trees){
       const fade=ctx.createLinearGradient(first[0],first[1],last[0],last[1]);
       fade.addColorStop(0,'rgba(0,0,0,'+opacity(path[0][1])+')');
       fade.addColorStop(1,'rgba(0,0,0,'+opacity(path.at(-1)[1])+')');
-      ctx.filter=path[0][1]<1?'blur(1.4px)':'blur(2.5px)';
+      ctx.filter=path[0][1]<1?'blur(1.1px)':'blur(2.2px)';
       ctx.fillStyle=fade;
       ctx.beginPath();
       let [a,b,r]=first;
@@ -161,20 +169,26 @@ function treeShade(trees){
       ctx.fillStyle=fade;ctx.fillRect(-2,-6.5,8,8);
     }
     ctx.globalCompositeOperation='source-over';
-    // A soft contact band follows the frame on all four sides. Keep
-    // the open soil darkest and let the slots catch the light.
+    // A narrow joint at the frame and a softer falloff on its shaded
+    // edge. Keep the paving visible right up to the stone.
     ctx.save();ctx.rotate(.02);
-    // Narrow contact line inside the softer shadow of the frame.
-    for(const [blur,width,alpha] of [[2.4,.095,.46],[.65,.032,.73]]){
+    for(const [blur,width,alpha] of [[1.45,.055,.39],[.4,.023,.79]]){
       ctx.filter='blur('+blur+'px)';ctx.strokeStyle='rgba(0,0,0,'+alpha+')';
       ctx.lineWidth=width;ctx.strokeRect(-.802,-.802,1.604,1.604);
     }
     ctx.restore();
-    const shade=ctx.createRadialGradient(0,0,.27,0,0,.70);
-    shade.addColorStop(0,'rgba(0,0,0,.96)');
-    shade.addColorStop(.31,'rgba(0,0,0,.62)');
+    const shade=ctx.createRadialGradient(0,0,.23,0,0,.58);
+    shade.addColorStop(0,'rgba(0,0,0,.84)');
+    shade.addColorStop(.44,'rgba(0,0,0,.47)');
     shade.addColorStop(1,'transparent');
-    ctx.fillStyle=shade;ctx.fillRect(-1.2,-1.2,2.4,2.4);
+    ctx.fillStyle=shade;ctx.fillRect(-.6,-.6,1.2,1.2);
+    // Trace the uneven root flare at soil level, including the hollows
+    // between the toes. No extra transparent layers over the ironwork.
+    ctx.beginPath();
+    for(const [a,b] of foot)ctx.lineTo(a,b);
+    ctx.closePath();
+    ctx.filter='blur(.8px)';ctx.fillStyle=ctx.strokeStyle='rgba(0,0,0,.94)';
+    ctx.lineWidth=.042;ctx.fill();ctx.stroke();
     ctx.restore();ctx.translate(8,0);
   }
   const texture=new THREE.CanvasTexture(canvas);
