@@ -3,7 +3,7 @@ import { plazaJunction, crossesFork } from './PlazaApproach.js';
 import { CIRCLE } from './MacArthurGreen.js';
 import { boulevardSection, stationBay } from './Median.js';
 import { arenaHalfWidth, brambletonSection } from './BrambletonStreet.js';
-import { flare, hotelSetback, studioApproach, studioFront, wainwrightLoop } from './BoushStreet.js';
+import { flare, hotelSetback, studioApproach, studioFront } from './BoushStreet.js';
 import { Flat } from './geometry.js';
 import { WALK } from './frame.js';
 import { within } from './plan.js';
@@ -366,9 +366,8 @@ export function boulevards(plan, plaza) {
   const roads = segments(plan.roads);
   const paths = segments(plan.paths);
   const crossings = paths.filter((s) => s.road.kind === 'crossing');
-  const lots = plan.areas.filter((a) => a.kind === 'parking');
   const streets = roads.filter((s) => s.road.kind !== 'service').concat(crossings);
-  const trees = [], bays = [];
+  const trees = [];
   const nearBuilding = (x, z) => plan.buildings.some(({ box, ring }) => {
     if (x < box.minX - 3 || x > box.maxX + 3 || z < box.minZ - 3 || z > box.maxZ + 3) return false;
     return within(ring, x, z) || [-2.4, 2.4].some((dx) => [-2.4, 2.4].some((dz) => within(ring, x + dx, z + dz)));
@@ -416,33 +415,6 @@ export function boulevards(plan, plaza) {
   for (const seg of roads) {
     const { road, length, at, travelled, x, z } = seg;
     if (Math.abs(x) > 465 || Math.abs(z) > 475) continue;
-    // Short stripes flank the actual parking aisles, clipped to mapped lots.
-    if (road.service === 'parking_aisle' && road.id !== wainwrightLoop && length > 18) {
-      for (const side of [-1, 1]) for (let t = 4; t < length - 4; t += 2.8) {
-        const a = at(t, side * 3.15), b = at(t, side * 7.9);
-        const lot = lots.find((l) => within(l.ring, ...a, l.holes) && within(l.ring, ...b, l.holes));
-        if (!lot) continue;
-        stalls.ribbon([a, b], 0.105, false);
-        // A parked car needs both stripes in the same lot, and clearance
-        // from sidewalks, other aisles and cars in the opposite row.
-        if (t + 2.8 >= length - 4 || ![3.15, 7.9].every((d) => within(lot.ring, ...at(t + 2.8, side * d), lot.holes))) continue;
-        const [px, pz] = at(t + 1.4, side * 5.53);
-        const seed = Math.imul(Math.round(px * 89 + pz * 317), 2654435761) >>> 0;
-        if (Math.hypot(px, pz) > 350 || seed % 10 > 4 || nearBuilding(px, pz) || nearSignal(px, pz)) continue;
-        if (STOPS.some(({ at }) => Math.hypot(px - at[0], pz - at[1]) < 5)) continue;
-        if (paths.some((p) => near(p, px, pz, 2.5)) || roads.some((r) => near(r, px, pz, 2.36))) continue;
-        const yaw = Math.atan2(seg.v, -seg.u) + (seed & 2 ? Math.PI : 0);
-        // Parallel aisles sometimes describe the same strip of pavement.
-        // Measure car length along the stall, not along the parking aisle.
-        if (bays.some((b) => {
-          const dx = b.x - px, dz = b.z - pz;
-          if (dx * dx + dz * dz >= 25) return false;
-          if (Math.abs(Math.sin(b.yaw - yaw)) > 0.08) return true;
-          return Math.abs(dx * seg.u + dz * seg.v) < 2.3 && Math.abs(dx * seg.v - dz * seg.u) < 4.72;
-        })) continue;
-        bays.push({ x: px, z: pz, yaw, seed });
-      }
-    }
     const boush = road.name === 'Boush Street';
     const westCharlotte = road.name === 'West Charlotte Street';
     if (!boush && !westCharlotte && !avenues.has(road.name)) continue;
@@ -684,7 +656,6 @@ export function boulevards(plan, plaza) {
   // Leave the station pull-off unplanted, without renumbering the
   // generated trees on subsequent blocks or leaving lawn discs behind.
   const planted = trees.filter(({ at: [x, z] }) => x < -73 || x > -70 || !stationBay(z));
-  const clear = bays.filter(({ x, z }) => !planted.some(({ at }) => Math.hypot(at[0] - x, at[1] - z) < 3.4));
   // Raise the canopy over display windows, especially the theater prow.
   for (const tree of planted) {
     const [x, z] = tree.at;
@@ -696,6 +667,6 @@ export function boulevards(plan, plaza) {
   for (const tree of planted) {
     if (!tree.guardRadius && !tree.brambleton && !tree.boulevard && !tree.granby) grass.disc(...tree.at, 1.2);
   }
-  return { white, yellow, grass, brick, stalls, borders: [], trees: planted, bars, walks, bays: clear, brambleton, landings, eastRamps, crossingBed,
+  return { white, yellow, grass, brick, stalls, borders: [], trees: planted, bars, walks, bays: [], lotSegments: { roads, paths }, brambleton, landings, eastRamps, crossingBed,
     downtown: downtownWalks(paved), saintPauls: saintPaulsWalks(paved) };
 }
