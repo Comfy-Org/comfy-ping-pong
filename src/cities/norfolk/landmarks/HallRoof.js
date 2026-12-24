@@ -64,11 +64,12 @@ function enclosure({ concrete, shade, trim }, decks, shadows, { x, z, w, d, top,
     batch.add(g, x, 0, z);
   }
 
-  function rim(batch, width, offset, base, head, curved) {
+  const foot = bow ? b : b + 1.82;
+  function rim(batch, width, offset, base, head, curved, halfSpan = b) {
     const outer = offset + width / 2;
     for (const side of [-1, 1]) {
-      const u = side * (a + offset), v = side * (b + offset);
-      piece(batch, u - width / 2, u + width / 2, -b - outer, b + outer, base, head, curved, curved);
+      const u = side * (a + offset), v = side * (halfSpan + offset);
+      piece(batch, u - width / 2, u + width / 2, -halfSpan - outer, halfSpan + outer, base, head, curved, curved);
       piece(batch, -a - outer + width, a + outer - width, v - width / 2, v + width / 2, base, head, curved, curved);
     }
   }
@@ -76,17 +77,18 @@ function enclosure({ concrete, shade, trim }, decks, shadows, { x, z, w, d, top,
   // The stage loft has a recessed upper storey above a projecting
   // belt. On the auditorium the precast skin runs up to the dark cap.
   const sill = TERRACE + 0.34, head = top - 0.26;
-  const split = head - 1.75;
+  const split = head - 2.28;
   piece(trim, -a, a, -b, b, TERRACE - 0.05, top - 0.38);
-  rim(trim, bow ? 0.36 : 0.68, 0, TERRACE, sill, false);
-  function course(depth, base, cap) {
-    const bays = Math.round(d / 4.1), runs = Math.round(w / 4.1);
+  rim(trim, bow ? 0.36 : 0.68, 0, TERRACE, sill, false, foot);
+  function course(depth, base, cap, halfSpan = b) {
+    const bays = Math.round(2 * halfSpan / 4.1), runs = Math.round(w / 4.1);
+    const pitch = 2 * halfSpan / bays;
     const joint = 0.014;
     for (const side of [-1, 1]) {
-      const u = side * a, v = side * b;
+      const u = side * a, v = side * halfSpan;
       for (let i = 0; i < bays; i++) {
-        const start = -b + i * d / bays;
-        piece(concrete, u - depth, u + depth, start + joint, start + d / bays - joint, base, cap);
+        const start = -halfSpan + i * pitch;
+        piece(concrete, u - depth, u + depth, start + joint, start + pitch - joint, base, cap);
       }
       for (let i = 0; i < runs; i++) {
         const start = -a + i * w / runs;
@@ -103,8 +105,15 @@ function enclosure({ concrete, shade, trim }, decks, shadows, { x, z, w, d, top,
   if (bow) {
     course(0.15, sill, head);
   } else {
-    course(0.31, sill, split - 0.16);
-    rim(shade, 0.45, 0.14, split - 0.16, split - 0.045, false);
+    // Step the fly loft in at both ends. The two broad shoulders
+    // terminate at the belt above the stage wall, below the vent deck.
+    for (const side of [-1, 1]) {
+      const v = side * (foot + b) / 2, half = (foot - b) / 2;
+      piece(trim, -a, a, v - half, v + half, TERRACE, split - 0.16);
+      piece(trim, -a - 0.35, a + 0.35, v - half - 0.34, v + half + 0.34, split - 0.045, split + 0.08);
+    }
+    course(0.31, sill, split - 0.16, foot);
+    rim(shade, 0.45, 0.14, split - 0.16, split - 0.045, false, foot);
     course(0.1, split + 0.08, head);
   }
   // Fold both legs of the cap over the parapet. Keep the outside
@@ -136,7 +145,7 @@ function enclosure({ concrete, shade, trim }, decks, shadows, { x, z, w, d, top,
   // Split the courses at their real joints rather than tiling a box
   // across the curve. Leave the channel between roofs unobstructed.
   function paving(inset, width, height, follow) {
-    const dx = a - inset, dz = b - inset;
+    const dx = a - inset, dz = (follow ? b : foot) - inset;
     const n = Math.round(2 * dz / 1.52), m = Math.round(2 * (dx - width) / 1.52);
     for (const side of [-1, 1]) {
       const u = side * (dx - width / 2), v = side * (dz - width / 2);
@@ -167,11 +176,11 @@ function enclosure({ concrete, shade, trim }, decks, shadows, { x, z, w, d, top,
 
   // Follow the bowed wall with the contact shade on the lower deck.
   const contour = pad => {
-    const points = [[a + pad, -b - pad], [a + pad, b + pad]];
+    const points = [[a + pad, -foot - pad], [a + pad, foot + pad]];
     const n = bow ? 20 : 1;
     for (let i = 0; i <= n; i++) {
       const v = b * (1 - 2 * i / n);
-      points.push([span(-a, v) - pad, v * (1 + pad / b)]);
+      points.push([span(-a, v) - pad, v * (foot + pad) / b]);
     }
     return points;
   };
@@ -196,7 +205,7 @@ export function hallRoof(structure, { x, z, w, d }, shadows) {
 
   // The taller fly loft and barrel share a narrow saddle. Close the
   // roof between them below the parapet, leaving the end returns visible.
-  const sw = w * 0.213, sd = d * 0.466, gap = 0.79;
+  const sw = w * 0.213, sd = d * 0.437, gap = 0.79;
   const sx = joint + gap + sw / 2, top = STAGE_TOP - 0.46;
   enclosure(structure, decks, shadows, { x: sx, z, w: sw, d: sd, top });
   trim.box(gap + 0.04, crown - TERRACE - 0.46, sd - 0.74, joint + gap / 2, TERRACE, z);
@@ -236,7 +245,7 @@ export function hallRoof(structure, { x, z, w, d }, shadows) {
     ventBank(x - 0.41 * w, pz, 1);
     ventBank(x + 0.36 * w, pz, side < 0 ? 1 : 2);
   }
-  ventBank(sx, z + sd / 2 + 2.28, 2);
+  ventBank(sx, z + sd / 2 + 3.89, 2);
   const offset = depth / 2 - 3.4;
   ventBank(joint - 3.1, z - offset, 1, crown - 0.31 + rise * (1 - (2 * offset / depth) ** 2));
   group.add(decks.mesh(roofDeck(), 'Chrysler roof decks'));

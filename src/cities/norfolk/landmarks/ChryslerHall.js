@@ -125,7 +125,7 @@ function stoneScreen(panels, trim, x, z, turn, width) {
 // shallow lintels. Shade the courses tucked beneath both overhangs.
 function cladding(panels) {
   for (const [i, g] of panels.list.entries()) {
-    const { position, normal, uv } = g.attributes;
+    const { position, normal, uv, color } = g.attributes;
     const tint = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
     const offset = (i * 0.376) % 1;
     for (let k = 0; k < position.count; k++) {
@@ -138,7 +138,8 @@ function cladding(panels) {
         ? 0.66 - 0.42 * THREE.MathUtils.smoothstep(y, ROOF - 0.3, ROOF + 2)
         : 1 - THREE.MathUtils.smoothstep(PIER_H - y, 0, 2.6);
       const beam = 1 - THREE.MathUtils.smoothstep(Math.abs(y - GALLERY + 0.52), 0, 1.9);
-      const tone = (0.92 + 0.08 * offset) * (1 - 0.43 * eave - 0.29 * beam);
+      const exposure = color?.getX(k) ?? 1;
+      const tone = exposure * (0.92 + 0.08 * offset) * (1 - 0.43 * eave - 0.29 * beam);
       tint.setXYZ(k, tone, tone, tone);
     }
     g.setAttribute('color', tint);
@@ -174,59 +175,73 @@ function ticketOffice({ panels, trim, caps }, { doors, frames, light }, x, z, tu
   }
 }
 
-// Above Little Hall the fly tower has a solid stone back. Divide it
-// on the same bearings as the colonnade. The central three panels
-// step back over the entrance, with deep returns at the shoulders.
-function stageWall(panels, trim, wall, z, depth, bay) {
-  const head = PIER_H - 0.34, back = wall - 1.74;
+// The stage stays blind behind the east colonnade. Draw the centre
+// three bays back under the loft, leaving the stone shoulders forward.
+// The dark bed closes every joint, including the slots beside each fin.
+function stageWall(panels, trim, frames, wall, z, depth, bay) {
+  const head = PIER_H - 0.34, back = wall - 2.48, nose = wall + 0.43;
   trim.box(0.54, PIER_H - FLOOR, depth, back - 0.24, FLOOR, z);
-  // Close the exposed ends of the two side screens with stone,
-  // including the strip above the last gallery bearing.
+  trim.box(nose - back, PIER_H - head, depth, (nose + back) / 2, head, z);
   for (const side of [-1, 1]) {
     panels.box(0.32, PIER_H - FLOOR, 0.43, wall + 0.34, FLOOR, z + side * (depth / 2 + 0.14));
   }
+
   for (let i = -3; i <= 3; i++) {
     const lo = Math.max(-depth / 2, (i - 0.5) * bay);
     const hi = Math.min(depth / 2, (i + 0.5) * bay);
     const t = z + (lo + hi) / 2, width = hi - lo;
-    // Fold the stone into each opening. A wider splay on the three
-    // deep bays casts a continuous shadow down either side of the loft.
     const centre = Math.abs(i) < 2;
-    const face = wall + (centre ? -1.37 : 0.1);
-    const splay = centre ? 0.88 : 0.42;
+    const face = wall - (centre ? 1.78 : 0.16);
+    const splay = centre ? 1.05 : 0.58;
+    const clear = width - 2 * splay;
+    // Each pair of jambs folds back to the recessed masonry. Carry
+    // the darker return into the joint at the edge of the first slab.
     for (const dir of [-1, 1]) {
-      const reveal = new THREE.BoxGeometry(wall + 0.43 - back, head - FLOOR, splay, 1, 10, 1);
-      const pos = reveal.attributes.position;
-      for (let j = 0; j < pos.count; j++) {
-        if (pos.getX(j) > 0 && dir * pos.getZ(j) < 0) {
-          pos.setX(j, pos.getX(j) - (wall + 0.43 - face));
-        }
+      const reveal = new THREE.BoxGeometry(nose - back, head - FLOOR, splay, 1, 10, 1);
+      const p = reveal.attributes.position;
+      for (let j = 0; j < p.count; j++) {
+        if (p.getX(j) > 0 && dir * p.getZ(j) < 0) p.setX(j, p.getX(j) - (nose - face - 0.32));
       }
       reveal.computeVertexNormals();
-      panels.add(reveal, (back + wall + 0.43) / 2, (head + FLOOR) / 2, t + dir * (width - splay) / 2);
+      panels.add(reveal, (back + nose) / 2, (head + FLOOR) / 2, t + dir * (width - splay) / 2);
     }
-    // Turn the recessed stage wall out to meet the soffit. Keep the
-    // shadow under the head continuous through the three deeper bays.
-    const projection = wall + 0.43 - back;
-    trim.box(projection, PIER_H - head, width, back + projection / 2, head, t);
-    const clear = width - 2 * splay, pitch = clear / 3;
-    panels.pier(back, t, 0, [
-      [head - 0.51, face - back, clear, (face - back) / 2],
-      [head - 0.08, projection, clear, projection / 2],
-    ]);
-    // Recess the centre leaf in each bay. Sample the stone up the
-    // face so the eave and gallery shade fall away between storeys.
+    // A sloping head and sill frame the full-height panels. The
+    // lower return closes the gap behind the projecting gallery.
+    const ledge = (y, front) => [y, front - back, clear, (front - back) / 2];
+    panels.pier(back, t, 0, [ledge(head - 0.92, face), ledge(head, nose)]);
+    panels.pier(back, t, 0, [ledge(GALLERY - 0.38, nose), ledge(GALLERY + 0.22, face)]);
+    const gap = centre ? 0.28 : 0.12;
+    const pitch = (clear - 2 * gap) / 3;
+    const rise = (head - 0.92 - GALLERY - 0.22) / 3;
     for (let j = -1; j <= 1; j++) {
       const u = t + j * pitch;
-      const panel = (base, h, front) => {
+      const slab = (base, h, front) => {
         const thickness = front - back;
-        const slab = new THREE.BoxGeometry(thickness, h, pitch - 0.048, 1, 5, 1);
-        panels.add(slab, back + thickness / 2, base + h / 2, u);
+        const g = new THREE.BoxGeometry(thickness, h, pitch - 0.038, 1, 5, 3);
+        // Shade the stone where it turns into the deep reveals. This
+        // elevation faces away from the sun for most of the walk.
+        const p = g.attributes.position, colors = [];
+        for (let k = 0; k < p.count; k++) {
+          const edge = clear / 2 - Math.abs(j * pitch + p.getZ(k));
+          const tone = (centre ? 0.72 : 1) * (0.43 + 0.57 * THREE.MathUtils.smoothstep(edge, gap, splay + 0.74));
+          colors.push(tone, tone, tone);
+        }
+        g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        panels.add(g, back + thickness / 2, base + h / 2, u);
       };
-      const inset = j === 0 ? 0.12 : 0;
-      panel(FLOOR + 0.19, GALLERY - FLOOR - 0.3, face - 0.16 - inset);
-      const rise = (head - 0.51 - GALLERY - 0.15) / 2;
-      for (let k = 0; k < 2; k++) panel(GALLERY + 0.15 + rise * k, rise - 0.052, face - inset);
+      for (let k = 0; k < 3; k++) slab(GALLERY + 0.22 + rise * k, rise - 0.04, face - (j ? 0 : 0.16));
+      if (!centre) slab(FLOOR + 0.19, GALLERY - FLOOR - 0.6, face - 0.32);
+    }
+    if (centre) {
+      // A continuous bronze screen in the shadow under the gallery.
+      // Split the louvres on the same module as the three stones above.
+      const h = GALLERY - FLOOR - 0.4;
+      for (let k = 0; k <= 3; k++) {
+        frames.box(0.25, h, 0.11, face, FLOOR, t + (k - 1.5) * pitch);
+      }
+      for (let k = 0; k < 15; k++) {
+        frames.box(0.22, 0.11, pitch * 3, face - 0.15, FLOOR + k * h / 15, t);
+      }
     }
   }
 }
@@ -235,7 +250,7 @@ function stageWall(panels, trim, wall, z, depth, bay) {
 // Hall entrance. Keep the bronze doors and ticket windows behind the
 // established edge of the podium. Only the overhead hood projects.
 function eastFront(panels, facade, shade, trim, caps, edge, wall, z, depth, bay) {
-  stageWall(panels, trim, wall, z, depth, bay);
+  stageWall(panels, trim, facade.frames, wall, z, depth, bay);
   const width = 3 * bay, height = FLOOR - STREET;
   const limit = depth / 2 + (edge - wall);
   const axes = [width / 2, 2.5 * bay, pierOffset(7, 7, bay), limit];
@@ -266,7 +281,16 @@ function eastFront(panels, facade, shade, trim, caps, edge, wall, z, depth, bay)
   band(trim, 0, width, 0, 0.08, -0.35, 0.85);
   for (const dir of [-1, 1]) {
     band(panels, dir * (width / 2 - 0.34), 0.68, 0, 2.72, -0.43, 1);
+    // Fold the fixed lights back to the four door leaves. The
+    // splayed returns close the recess under the canopy at each end.
     const jamb = (bay - 0.78 - 4.14) / 2;
+    const inside = bay - 2.07 - jamb, run = inside - 2.76;
+    const length = Math.hypot(run, 0.62), turn = Math.PI / 2 + dir * Math.atan2(0.62, run);
+    const at = z + dir * (inside + 2.76) / 2;
+    doors.add(new THREE.PlaneGeometry(length, 2.14), edge - 0.31, STREET + 1.36, at, turn);
+    frames.box(length, 0.21, 0.13, edge - 0.31, STREET + 0.08, at, turn);
+    frames.box(length, 0.27, 0.13, edge - 0.31, STREET + 2.43, at, turn);
+    band(frames, dir * inside, 0.12, 0.08, 2.62, -0.04, 0.19);
     for (const side of [-1, 1]) {
       band(panels, dir * bay + side * (2.07 + jamb / 2), jamb, 0, 2.7, -0.41, 0.83);
     }
@@ -281,27 +305,28 @@ function eastFront(panels, facade, shade, trim, caps, edge, wall, z, depth, bay)
   }
   for (let j = -2; j < 2; j++) {
     const u = (j + 0.5) * 1.38;
-    band(frames, u, 1.38, 0.07, 2.57, -0.51, 0.21);
-    doors.add(new THREE.PlaneGeometry(1.27, 2.14), edge - 0.39, STREET + 1.36, z + u, Math.PI / 2);
-    band(light, u + (j % 2 ? -0.53 : 0.53), 0.036, 0.91, 0.72, -0.31, 0.11);
+    band(frames, u, 1.38, 0.08, 2.62, -0.7, 0.12);
+    doors.add(new THREE.PlaneGeometry(1.27, 2.14), edge - 0.62, STREET + 1.36, z + u, Math.PI / 2);
+    band(light, u + (j % 2 ? -0.53 : 0.53), 0.036, 0.91, 0.72, -0.54, 0.11);
   }
   // A single cantilever over the doors with swept wings above both
   // ticket windows. Each folded course shares the same three edges.
-  const reach = 3.54;
+  const reach = 4.28;
   for (let i = -1; i <= 1; i++) {
     const course = (parts, base, h, setback, depth = 0) => {
       const front = reach - setback, back = depth ? front - depth : -0.86;
       const g = new THREE.BoxGeometry(front - back, h, bay);
       const p = g.attributes.position;
       for (let k = 0; k < p.count; k++) {
-        if (i * p.getZ(k) > 0 && (depth || p.getX(k) > 0)) p.setX(k, p.getX(k) - 1.83);
+        if (i * p.getZ(k) > 0 && (depth || p.getX(k) > 0)) p.setX(k, p.getX(k) - 2.24);
       }
       g.computeVertexNormals();
       parts.add(g, edge + (front + back) / 2, STREET + base + h / 2, z + i * bay);
     };
-    course(trim, 2.7, 0.26, 0.16);
-    course(caps, 2.96, 0.12, 0);
-    course(frames, 2.76, 0.2, 0.07, 0.1);
+    course(trim, 2.7, 0.27, 0.46);
+    course(panels, 2.97, 0.42, 0.1);
+    course(caps, 3.39, 0.09, 0);
+    course(frames, 2.79, 0.18, 0.24, 0.25);
     course(light, 2.675, 0.03, 0.52, 0.085);
   }
 }
@@ -395,6 +420,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   shadows.pad(x, 0, z, w, d, 0, 5);
   shadows.pad(x, FLOOR, z, w - 2 * setback, d - 2 * setback, 0, 6.2, 0.72);
   shadows.pad(x1, STREET, z, 0.48, entryWidth, 0, 2.15, 0.52);
+  shadows.pad(x1 + 1.18, STREET, z, 2.8, entryWidth - 2.6, 0, 1.94, 0.46);
   // Stepped podium with returns on both ends of the flight. The same
   // treads drive the character's foot placement, including at the corners.
   const treads = [], approach = new Parts();
