@@ -1,8 +1,9 @@
+import { edgeFrame } from './landmarks/Frontage.js';
 import { STREET } from './landmarks/Podium.js';
 import { garageBays, garageMouth, garageRamp } from './landmarks/ScopeGarage.js';
 import { exhibition } from './landmarks/ExhibitionCanopy.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
-import { FRONTAGE } from './materials.js';
+import { FRONTAGE, leafTints } from './materials.js';
 import { medianIsland, medianSection, carriagewayEdges } from './Median.js';
 
 // Joint the existing curb line at its sampled stations. Use the
@@ -115,7 +116,7 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls }, kerbs, mass, s
     [205.35, 64.7], [206.21, 68.34]]);
 }
 
-export function boulevardIslands(roads, avenues, kerbs, mass, shadows) {
+export function boulevardIslands(roads, avenues, kerbs, mass, shadows, asphalt) {
   const { grass } = avenues;
   const west = [], east = [];
   for (const road of roads) {
@@ -132,6 +133,17 @@ export function boulevardIslands(roads, avenues, kerbs, mass, shadows) {
     for (const at of left) bank.push(at(0.17));
   }
   const section = medianSection(west, east);
+  // Close the exposed ground between the two median noses through
+  // Freemason. The raised refuge slabs and crosswalks sit on top.
+  const left = [], right = [];
+  for (let z = 217; z <= 264; z++) {
+    const pair = section(z, 1);
+    if (!pair) continue;
+    left.push([pair[0][0] - 0.5, z]);
+    right.push([pair[1][0] + 0.5, z]);
+  }
+  asphalt.shape([...left, ...right.reverse()]);
+
   // Leave the crossings, the garage turn and the mouths of Bute,
   // Charlotte, Freemason and Market flush with the roadway.
   for (const [from, to] of [[-263, -180], [-124, -19], [14, 66], [106, 217], [264, 375]]) {
@@ -343,6 +355,75 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls }, 
   return ramp;
 }
 
+// Freemason curves past two courts before the crossing at the Rotunda.
+// Lay both gutters normal to the road, with brick shoulders behind the
+// granite. Stop short of the two splayed pedestrian landings.
+function freemasonTurn({ roads, paths, buildings }, brick, grass, walks, asphalt, kerbs, mass) {
+  const way = roads.find(r => r.id === 1477357013);
+  const line = way.pts.slice(0, 9);
+  for (const side of [-1, 1]) {
+    const bank = line.map(([x, z], i) => {
+      const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)];
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      return d => {
+        const k = side * (way.width / 2 + d) / Math.hypot(dx, dz);
+        return [x + k * dz, z - k * dx];
+      };
+    });
+    const run = bank.slice(2);
+    // Interpolate the first and last stones back from the crossings.
+    const between = (a, b, t) => d => {
+      const [x, z] = a(d), [u, v] = b(d);
+      return [x + t * (u - x), z + t * (v - z)];
+    };
+    run[0] = between(bank[2], bank[3], 0.14);
+    run[6] = between(bank[7], bank[8], 0.9);
+    const edge = run.map(p => p(0));
+    asphalt.shape([...edge, ...run.map(p => p(-1.2)).reverse()]);
+    kerbs.ribbon(edge, 0.67, false);
+    sidewalkCurb(mass, run, 0.31);
+    brick.shape([...edge, ...run.map(p => p(7.2)).reverse()]);
+    grass.shape([...run.map(p => p(0.43)), ...run.map(p => p(2.16)).reverse()]);
+  }
+
+  // A tangent return joins the two flush ramps. Keep the granite
+  // clear of the tactile panels at both sides of the corner.
+  const turn = [315.72, 251.72];
+  const arc = Array.from({ length: 11 }, (_, i) => d => {
+    const t = i / 10;
+    const a = (1 - t) ** 2 * (2.63 + d), b = t * t * (3.42 + d);
+    return [turn[0] - a + b * 0.79, turn[1] + a * 0.8 + b];
+  });
+  // Cover the old square gutter on both sides of the curve.
+  asphalt.shape([[311.93, 253.09], [315.85, 250.01], [319.46, 254.77], ...arc.map(p => p(0)).reverse()]);
+  kerbs.ribbon(arc.map(p => p(0.12)), 0.52, false);
+  sidewalkCurb(mass, arc.slice(4), 0.33);
+
+  // Set the paths perpendicular to the paired doors and flare the ends
+  // into the continuous public walk, leaving the porch steps clear.
+  const footway = paths.find(p => p.id === 1477357005);
+  brick.ribbon(footway.pts, 6.08, false);
+  for (const [id, i, depth] of [[407402217, 0, 5.96], [407403147, 4, 7.21]]) {
+    const { ring } = buildings.find(b => b.id === id);
+    const { point: p, length: w } = edgeFrame(ring[i], ring[i + 1]);
+    const x = i === 0 ? w / 2 : w - 2;
+    const apron = depth - 1.7;
+    brick.shape([p(-3.8, -1.9), p(w + 1.3, -1.9), p(w + 1.3, depth), p(-3.8, depth)]);
+    grass.shape([p(-3.4, 0.48), p(w + 0.62, 0.48), p(w + 0.62, apron), p(-3.4, apron)]);
+    walks.shape([p(x - 1.84, 0), p(x + 1.84, 0), p(x + 1.84, 2.1),
+      p(x + 1.03, 2.86), p(x + 1.03, depth), p(x - 1.03, depth),
+      p(x - 1.03, 2.86), p(x - 1.84, 2.1)]);
+
+    // Low continuous planting under the windows stops at the steps.
+    for (const [l, r] of [[0.25, x - 2], [x + 2, w - 0.25]]) {
+      if (r - l < 1) continue;
+      const bed = d => [p(l + d, 1.54 - d), p(r - d, 1.54 - d), p(r - d, 0.39 + d), p(l + d, 0.39 + d)];
+      mass.loft(bed(0.15), bed(0), 0, 0.41, leafTints[4]);
+      mass.loft(bed(0), bed(0.18), 0.41, 0.72, leafTints[2], { cap: true });
+    }
+  }
+}
+
 // The boulevard curves tightly past the Rotunda. Follow the same
 // sampled edge as the asphalt, leaving the crosswalk and slip lane open.
 export function rotundaApproach({ roads, paths, buildings }, { brick, walks, grass }, asphalt, kerbs, mass) {
@@ -360,6 +441,7 @@ export function rotundaApproach({ roads, paths, buildings }, { brick, walks, gra
   verge(west, 261, 361, 2.25);
   verge(east, 247, 302, 3.15);
   verge(east, 313, 373, 3.15);
+  freemasonTurn({ roads, paths, buildings }, brick, grass, walks, asphalt, kerbs, mass);
   const walk = paths.find(p => p.id === 392769158);
   brick.ribbon(walk.pts.slice(1, 9), 4.35, false);
   brick.ribbon(walk.pts.slice(8), 3.65, false);

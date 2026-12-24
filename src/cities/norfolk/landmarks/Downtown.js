@@ -5,6 +5,7 @@ import { collegeHall, gronerHouse } from './CollegePlace.js';
 import { assembly } from './Assembly.js';
 import { studentCenter } from './College.js';
 import { stPaulsApartments } from './StPaulsApartments.js';
+import { freemasonBend } from './FreemasonBend.js';
 import { stPaulsCourt } from './StPauls.js';
 import { transitCenter } from './TransitCenter.js';
 import { northGarage } from './MacArthur.js';
@@ -107,8 +108,6 @@ const houses = new Map([
   [407402138, [0, [2], 13.59, 7.16, 0]],
   [407402137, [0, [4, 8], 13.59, 7.49, 1]],
   [407402149, [0, [6, 14], 13.92, 7.78, 0]],
-  [407402217, [4, [0], 13.35, 7.56, 2]],
-  [407403147, [0, [4], 13.24, 7.19, 1]],
 ]);
 
 function freemasonHouses(mass, bricks, { ring, id }, [rear, entrances, depth, top, tint]) {
@@ -170,7 +169,7 @@ function freemasonHouses(mass, bricks, { ring, id }, [rear, entrances, depth, to
   }
 }
 
-export function addDowntown(mass, b, bricks, glass, decks) {
+export function addDowntown(mass, b, bricks, glass, decks, shingles) {
   if (b.id === 407403299) addFreemason(mass, bricks, b);
   else if (b.id === 407401982) myersHouse(mass, bricks, glass, b);
   else if (b.id === 407402042) rescueMuseum(mass, bricks, glass, b);
@@ -185,6 +184,7 @@ export function addDowntown(mass, b, bricks, glass, decks) {
   else if (b.id === 407402900) buteCommons(mass, bricks, glass, b);
   else if (b.id === 407402838 || b.id === 408753399) yorkShops(mass, bricks, glass, b);
   else if (apartments.has(b.id)) apartmentWing(mass, bricks, b, apartments.get(b.id));
+  else if (b.id === 407402217 || b.id === 407403147) freemasonBend(mass, bricks, glass, shingles, b);
   else if (houses.has(b.id)) freemasonHouses(mass, bricks, b, houses.get(b.id));
   else if (shops.has(b.id)) cornerShops(mass, bricks, b, shops.get(b.id));
   else return false;

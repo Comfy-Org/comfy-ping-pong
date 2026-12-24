@@ -26,6 +26,7 @@ import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
 import { buildPavilion } from './landmarks/PerryPavilion.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
+import { bendFootprint } from './landmarks/FreemasonBend.js';
 import { addDowntown } from './landmarks/Downtown.js';
 import { cinemaFootprint, greenFront, greenPaving, marketFront } from './landmarks/MacArthur.js';
 import { isKindred, kindred, kindredFootprint } from './landmarks/Kindred.js';
@@ -348,7 +349,7 @@ export class Ground {
     screens.position.y = STREET;
     this.group.add(screens);
     monticelloNorth(plan, avenues, kerbs, roadway, mass);
-    boulevardIslands(plan.roads, avenues, kerbs, mass, shadows);
+    boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway);
     const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows);
     rotundaApproach(plan, avenues, roadway, kerbs, mass);
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass);
@@ -449,7 +450,7 @@ export class Ground {
       }
       const street = addBoush(mass, b, streetBrick, towerPanes, roofDecks) ||
         addMonticello(mass, b, streetBrick, towerPanes, washedBrick, roofDecks) ||
-        addCharlotte(mass, b, streetBrick, eastSurfaces) || addDowntown(mass, b, streetBrick, towerPanes, roofDecks) ||
+        addCharlotte(mass, b, streetBrick, eastSurfaces) || addDowntown(mass, b, streetBrick, towerPanes, roofDecks, brambleton.shingles) ||
         addExchangeBlock(mass, b, towerPanes, streetBrick, granby.formwork, roofDecks) ||
         addGranbyApproach(granby, b) ||
         granbyCorners(granby, b, towerPanes, roofDecks) || southRow(granby, b, towerPanes, roofDecks) ||
@@ -459,7 +460,7 @@ export class Ground {
         shadows.pad(-283, STREET, (MEWS.north + MEWS.south) / 2, 14, MEWS.south - MEWS.north, 0, 2.1);
       }
       if (street || (b.top > 6 && !b.base && b.kind !== 'roof' && Math.abs(b.box.minX) < 235 && Math.abs(b.box.minZ) < 300)) {
-        const walls = b.id === bankId ? bankFootprint(b.ring) : b.ring;
+        const walls = b.id === bankId ? bankFootprint(b.ring) : bendFootprint(b);
         for (let i = 0; i < walls.length; i++) {
           const [x, z] = walls[i], [u, v] = walls[(i + 1) % walls.length];
           const length = Math.hypot(u - x, v - z);
@@ -602,7 +603,7 @@ export class Ground {
         continue;
       }
       const walls = b.id === bankId ? bankFootprint(b.ring) :
-        b.id === 407402930 ? hotelFootprint(b.ring) : b.ring;
+        b.id === 407402930 ? hotelFootprint(b.ring) : bendFootprint(b);
       for (const box of strips(walls)) {
         if (!inSquare(box)) continue;
         if (b.id === MEWS.building && box.maxZ > MEWS.north && box.minZ < MEWS.south) {
