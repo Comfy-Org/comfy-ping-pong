@@ -491,6 +491,24 @@ function pierThreeRoad(batch,ground,wall,m,concrete,asphalt){
   }
   fill(asphalt,[[-70,-6.3],[-39.56,-6.7],[-34.5,-8.85],[-28.83,-8.94],
     [-28.83,-16.54],[-70,-16.54]],-.073);
+  // Low black and amber lane separator in the Hoodline street view.
+  // Run it along the traffic side of the buffer, leaving the full
+  // width of the driveway clear. Section and end offsets are estimated.
+  const amber=m.trim.clone();amber.color.set('#edba62');
+  for(const [u0,u1] of [[-126,-109.6],[-94.8,-78.4]]){
+    const w=wall(xy([u0,-13.36]),xy([u1,-13.36]));
+    const count=2*Math.round(w.length/.84)+1;
+    const section=[[-.15,-.078],[-.105,.009],[.105,.009],[.15,-.078]];
+    for(let j=0;j<count;j++){
+      const a=j*w.length/count,b=(j+1)*w.length/count;
+      const mat=j%2?amber:m.sash;
+      const ring=x=>section.map(([d,h])=>w.point(x,h,d));
+      const from=ring(a),to=ring(b);
+      for(let k=1;k<section.length;k++)batch.quad(mat,from[k-1],to[k-1],to[k],from[k]);
+      if(j===0)batch.quad(mat,...from);
+      if(j===count-1)batch.quad(mat,...to);
+    }
+  }
   const bike=[[-151,-8.10],[-127.33,-8.32],[-115.34,-10.22],[-108.4,-10.32],
     [-96,-10.47],[-90.73,-10.54],[-80.02,-8.50],[-39.56,-8.94],[-28.83,-10.54]];
   const green=concrete.clone();

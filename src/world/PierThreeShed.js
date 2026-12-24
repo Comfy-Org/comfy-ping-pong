@@ -112,7 +112,7 @@ function gable(batch,w,m,glazed){
     w.point(mid,ridge,-.235),w.point(width,spring,-.235));
 }
 
-// The three dark gridded roof fields follow the aerial. Their mounting
+// The dark gridded roof fields follow the aerial. Their mounting
 // height and panel divisions are estimates.
 function roofField(batch,m,point,cols,rows){
   const patch=(x,y,w,h,lift,mat)=>{
@@ -192,10 +192,15 @@ export function buildPierThreeShed(batch,wall,solid,front,materials){
     }
   }
   monitor(batch,wall,m,northFoot,southFoot);
-  for(const [u,v,width,length,cols,rows] of [[-117.69,29,3.16,17.3,3,12],[-91.8,36,9.03,10.38,8,7]]){
+  // Two more dark banks sit across the north passage in the overhead
+  // view. Use the wing slab elevation here, above the raised crossing.
+  for(const [u,v,width,length,cols,rows,y] of [
+    [-117.69,29,3.16,17.3,3,12,deck],[-91.8,36,9.03,10.38,8,7,deck],
+    [-132.4,1.94,6.4,3.84,6,3,11.10],[-132.4,6.32,6.4,3.84,6,3,11.10],
+  ]){
     roofField(batch,m,(s,t,h)=>{
       const [x,z]=xy([u+s*width,v+t*length]);
-      return [x,deck+h,z];
+      return [x,y+h,z];
     },cols,rows);
   }
 }
