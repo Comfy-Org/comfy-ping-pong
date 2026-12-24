@@ -3,13 +3,13 @@
  * Keeps "Building now", "Building next" (queue), and "Recently changed" up to date on the stream
  * from what Codex is doing. City-aware for both San Francisco ('sf') and Norfolk ('norfolk').
  */
-import { promises as fs } from 'node:fs';
+import { promises as fs, watch as fsWatch } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CODEX, home, commits, session, terminal } from './building/codex.mjs';
 import { decide, settle } from './building/status.mjs';
 import { normalizeCity } from './building/places.mjs';
-import { write, read, readQueue } from './building/sidebar.mjs';
+import { write, writeQueue, read, readQueue } from './building/sidebar.mjs';
 import { refresh } from './building/feed.mjs';
 import { ensureQueue } from './stream-next-queue.mjs';
 
@@ -95,6 +95,153 @@ let newest = '';
 let feedDue = 0;
 let queueDue = 0;
 
+// ------------------------------------------------------------------ a build putting the default back
+//
+// A build empties dist and copies public/ into it again. For San Francisco the build keeps the live
+// stream/sidebar.json (vite.config.js, keepLive), but not Norfolk's stream/norfolk/sidebar.json, so after a
+// Norfolk build the panel says "Waiting for the next build" and has no "Building next" queue until the
+// next looks write them again. So the last "building" and "queue" written are remembered (and kept in
+// STATE, so a restart knows them too), and whenever the file no longer has them it's put right within a
+// couple of seconds. public/ is left alone, so the working tree isn't dirtied for Codex.
+
+const LIVE = path.join(STATE, 'live-sidebar.json');
+/** Checked this often as well as when the folder changes (ms). */
+const GUARD_EVERY = 2000;
+let liveBuilding = null;
+let liveQueue = null;
+/** The regular look is under way: the sidebar check waits, so it never puts back a queue the look is changing. */
+let lookBusy = false;
+
+async function rememberLive() {
+  if (DRY) return;
+  try {
+    await fs.mkdir(STATE, { recursive: true });
+    const tmp = LIVE + '.' + process.pid + '.tmp';
+    await fs.writeFile(tmp, JSON.stringify({ building: liveBuilding, queue: liveQueue }, null, 2) + '\n');
+    await fs.rename(tmp, LIVE);
+  } catch {}
+}
+
+/** Takes what's on disk as the live "building"/"queue", unless it's the default a build copied in. */
+async function noteLive() {
+  let was;
+  try {
+    was = JSON.parse(await fs.readFile(SIDEBAR, 'utf8'));
+  } catch {
+    return;
+  }
+  if (!was || typeof was !== 'object' || Array.isArray(was)) return;
+  const b = was.building && typeof was.building === 'object' ? was.building : null;
+  const q = Array.isArray(was.queue) && was.queue.every((x) => typeof x === 'string') ? was.queue : null;
+  const stub = !q && b?.status === 'Waiting for the next build';
+  let changed = false;
+  if (b && typeof b.label === 'string' && typeof b.status === 'string' && !stub) {
+    if (!liveBuilding || liveBuilding.label !== b.label || liveBuilding.status !== b.status) changed = true;
+    liveBuilding = { label: b.label, status: b.status };
+  }
+  if (q && q.length) {
+    if (JSON.stringify(q) !== JSON.stringify(liveQueue)) changed = true;
+    liveQueue = q;
+  }
+  if (changed) await rememberLive();
+}
+
+/** Writes the remembered "building" and "queue" back if the file has lost either. */
+async function guard() {
+  if (DRY) return;
+  let was;
+  try {
+    was = JSON.parse(await fs.readFile(SIDEBAR, 'utf8'));
+  } catch {
+    return; // missing, or being written just now: looked at again shortly
+  }
+  if (!was || typeof was !== 'object' || Array.isArray(was)) return;
+  if (was.building && typeof was.building === 'object' && was.building.auto === false) return;
+  const put = [];
+  const b = was.building && typeof was.building === 'object' ? was.building : {};
+  if (liveBuilding && (b.label !== liveBuilding.label || b.status !== liveBuilding.status)) {
+    const r = await write(SIDEBAR, liveBuilding).catch((e) => 'failed (' + (e?.code ?? e?.message ?? e) + ')');
+    if (r === 'written') put.push('"' + liveBuilding.label + '" · ' + liveBuilding.status);
+  }
+  if (liveQueue && liveQueue.length && JSON.stringify(was.queue) !== JSON.stringify(liveQueue)) {
+    const r = await writeQueue(SIDEBAR, liveQueue).catch((e) => 'failed (' + (e?.code ?? e?.message ?? e) + ')');
+    if (r === 'written') put.push('queue of ' + liveQueue.length);
+  }
+  if (put.length) say('sidebar: ' + path.relative(ROOT, SIDEBAR) + ' was put back to its default (a build?); restored ' + put.join(' and '));
+}
+
+let guardTimer = null;
+let guardRunning = false;
+let guardAgain = false;
+async function guardSoon() {
+  if (lookBusy) {
+    guardLater();
+    return;
+  }
+  if (guardRunning) {
+    guardAgain = true;
+    return;
+  }
+  guardRunning = true;
+  try {
+    do {
+      guardAgain = false;
+      await guard();
+    } while (guardAgain);
+  } catch (e) {
+    say('sidebar check failed: ' + (e?.code ?? e?.message ?? e));
+  } finally {
+    guardRunning = false;
+  }
+}
+function guardLater() {
+  clearTimeout(guardTimer);
+  guardTimer = setTimeout(guardSoon, 250);
+}
+
+/** Watches the sidebar's folder (a build replaces the file, and may replace the folder), and checks every GUARD_EVERY ms. */
+function watchSidebar() {
+  const dir = path.dirname(SIDEBAR);
+  const parent = path.dirname(dir);
+  const name = path.basename(SIDEBAR);
+  const dirName = path.basename(dir);
+  const watchers = new Map();
+  const attach = (where, onEvent) => {
+    if (watchers.has(where)) return;
+    try {
+      const w = fsWatch(where, { persistent: false }, onEvent);
+      w.on('error', () => {
+        watchers.delete(where);
+        try {
+          w.close();
+        } catch {}
+      });
+      watchers.set(where, w);
+    } catch {}
+  };
+  const attachAll = () => {
+    attach(dir, (_e, f) => {
+      if (!f || f === name || String(f).startsWith('.' + name)) guardLater();
+    });
+    attach(parent, (_e, f) => {
+      if (!f || f === dirName) {
+        if (f === dirName && watchers.has(dir)) {
+          try {
+            watchers.get(dir).close();
+          } catch {}
+          watchers.delete(dir);
+        }
+        guardLater();
+      }
+    });
+  };
+  attachAll();
+  setInterval(() => {
+    attachAll();
+    guardSoon();
+  }, GUARD_EVERY);
+}
+
 async function look() {
   const now = Date.now();
   const [sess, log, term] = await Promise.all([
@@ -109,13 +256,21 @@ async function look() {
   const want = decide({ session: sess, commits: log, terminal: term, now, city: CITY });
   const ask = await model();
   const final = await settle(want, ask, { city: CITY });
+  await guard();
+  await noteLive();
   const was = await read(SIDEBAR);
+  const onDiskIsLive = !!was && !!liveBuilding && was.label === liveBuilding.label && was.status === liveBuilding.status;
   const key = `${final.label}\n${final.status}`;
   pending = pending.key === key ? { key, n: pending.n + 1 } : { key, n: 1 };
-  const settled = ONCE || pending.n >= 2 || !was || was.label === '' || lastSaid === '';
+  // (Not settled is only for holding back a change: if the file lost what was written, it's written again now.)
+  const settled = ONCE || pending.n >= 2 || !was || was.label === '' || lastSaid === '' || (!!liveBuilding && !onDiskIsLive);
   let wrote = 'waiting to be sure';
   if (DRY) wrote = 'dry run';
   else if (settled) wrote = await write(SIDEBAR, { label: final.label, status: final.status }).catch((e) => `failed (${e?.code ?? e?.message ?? e})`);
+  if (wrote === 'written' || wrote === 'same') {
+    liveBuilding = { label: final.label, status: final.status };
+    await rememberLive();
+  }
   Object.assign(report, { updated: stamp(), label: final.label, status: final.status, mode: want.mode, why: final.why || want.why, wrote, model: modelSaid, sources: { session: sess ? (sess.active ? 'a turn under way' : 'between turns') : 'none found', commits: log.length, terminal: term || (where.tmux ? 'unknown' : 'not asked') } });
   const line = `building: "${final.label}" · ${final.status} [${want.mode}; ${final.why || want.why}] → ${wrote}`;
   if (line !== lastSaid || ONCE) say(line);
@@ -144,6 +299,7 @@ async function refreshQueue() {
     report.queue = { at: stamp(), ok: true, count: res.titles.length, sidebar: res.sidebar, titles: res.titles };
     if (res.added > 0 || res.sidebar === 'written') say(`queue: ${res.titles.length} items (${res.added} generated; sidebar ${res.sidebar})`);
   }
+  await noteLive();
   return res;
 }
 
@@ -182,6 +338,17 @@ if (ONCE) {
   process.exit(0);
 }
 
+if (!DRY) {
+  try {
+    const kept = JSON.parse(await fs.readFile(LIVE, 'utf8'));
+    if (kept?.building && typeof kept.building.label === 'string' && typeof kept.building.status === 'string') liveBuilding = kept.building;
+    if (Array.isArray(kept?.queue) && kept.queue.length && kept.queue.every((x) => typeof x === 'string')) liveQueue = kept.queue;
+  } catch {}
+  await noteLive();
+  await guard();
+  watchSidebar();
+}
+
 say(`building status [${CITY}]: looking every ${EVERY} s, the feed every ${FEED_EVERY} s; writing "building" in ${path.relative(ROOT, SIDEBAR)}${has('no-feed') ? '' : ` and the feed into ${FEED_TO.map((d) => path.relative(ROOT, d)).join(', ')}`}`);
 let stopping = false;
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => ((stopping = true), say('stopping'), setTimeout(() => process.exit(0), 200)));
@@ -192,11 +359,14 @@ while (!stopping) {
       feedDue = Date.now() + FEED_EVERY * 1000;
       await feed();
     }
+    lookBusy = true;
     await look();
     await refreshQueue();
     await keep();
   } catch (e) {
     say(`a look failed: ${e?.code ?? e?.message ?? e}`);
+  } finally {
+    lookBusy = false;
   }
   await sleep(EVERY * 1000);
 }
