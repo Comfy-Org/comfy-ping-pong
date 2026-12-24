@@ -1,3 +1,4 @@
+import { buildApronRail } from './EmbarcaderoRailing.js';
 import { missionCut, missionLandingY } from './MissionCrossing.js';
 import { southApronEdge } from './EmbarcaderoApproach.js';
 import { facadeLettering } from './FacadeLettering.js';
@@ -54,10 +55,17 @@ export function allowPierWalk(extend,colliders) {
   extend(-140,-127,-211.8,-207);
   // Fit strips to both ends of each slice so a diagonal railing never cuts
   // across a walkable corner. Leave clearance for the player's shoulders.
-  for(let z=-407.4;z< -206.11;){
-    const next=Math.min(-206.11,z+(z< -397 || z> -215 ? .5 : 3));
+  const apronClearance=.50, end=deck[0][1]-apronClearance;
+  for(let z=-407.4;z<end;){
+    const next=Math.min(end,z+(z< -397 || z> -215 ? .5 : 3));
     const [a,b]=crossSection(z), [c,d]=crossSection(next);
-    const left=Math.max(a,c)+.37, right=Math.min(b,d)-.37;
+    // The apron doubles back between -213 and -212.6. A min/max slice
+    // spans water there. Stay on the shaft until the strip clears the
+    // diagonal return, allowing for the inset feet on both shoulders.
+    const atApron=next>=oz+gate*tz;
+    const clearance=atApron ? apronClearance : .37;
+    const limit=atApron && z<oz+apronClearance ? ox+(z-oz)*tx/tz : -Infinity;
+    const left=Math.max(a,c,limit)+clearance, right=Math.min(b,d)-clearance;
     if(left<right)extend(left,right,z,next+.001);
     z=next;
   }
@@ -316,16 +324,7 @@ function guard(batch,w,m,a,b,y,head=false){
   for(let i=0;i<8;i++)batch.quad(m.steel,cap(a,i),cap(b,i),cap(b,i+1),cap(a,i+1));
 }
 
-function apronFence(w,m){
-  const n=Math.ceil(w.length/1.78);
-  for(const h of [.19,1.01,1.19])w.box(m.shadow,0,w.length,h,h+.046,-.036,.036);
-  for(let i=0;i<n*10;i++){
-    const x=i*w.length/(n*10),post=i%10===0,r=post ? .04:.012;
-    w.box(m.shadow,x-r,x+r,post?apronY:.19,1.21,-r,r);
-  }
-}
-
-export function buildPier14(batch,ground,wall,{concrete,dark,paving,parent}) {
+export function buildPier14(batch,ground,wall,{concrete,dark,paving,parent,shore}) {
   const finish=(color,metalness=0,roughness=.88)=>
     new THREE.MeshStandardMaterial({color,metalness,roughness,side:THREE.DoubleSide});
   const cast=finish('#c0b9ad');
@@ -359,11 +358,30 @@ export function buildPier14(batch,ground,wall,{concrete,dark,paving,parent}) {
   entryPortal(batch,wall,parent,m);
   substructure(batch,wall,m);
 
-  for(const [a,b] of [[deck[1],deck[2]],[deck[2],xy(gate,0)],[xy(gate,width(gate)),start],[start,deck[0]]]){
-    const edge=wall(a,b);
+  // Follow the existing apron edges, with no span across the gateway.
+  const north=[deck[1],deck[2],xy(gate,0)], south=[xy(gate,width(gate)),start,deck[0]];
+  for(const path of [north,south])for(let i=1;i<path.length;i++){
+    const edge=wall(path[i-1],path[i]);
     edge.box(concrete,0,edge.length,apronY-.48,apronY-.003,-.02,.15);
-    apronFence(edge,m);
   }
+  // Inset the anchor plates from the water. Intersect the two
+  // offset runs at each bend so a single cap covers both ends.
+  function railLine(path){
+    const sides=path.slice(1).map((p,i)=>wall(path[i],p));
+    return path.map(([x,z],i)=>{
+      const a=sides[i-1] ?? sides[0], b=sides[i] ?? a;
+      const offset=.094/(1+a.tx*b.tx+a.tz*b.tz);
+      return [x-(a.tz+b.tz)*offset,z+(a.tx+b.tx)*offset];
+    });
+  }
+  const approach=railLine([apronEdge.at(-2),...north]);
+  const exit=railLine([...south,[-138.3,shore(-138.3)+.39]]);
+  buildApronRail(parent,batch,wall,[
+    {path:approach.slice(0,2),y:missionLandingY},
+    {path:approach.slice(1),y:apronY},
+    {path:exit.slice(0,3),y:apronY},
+    {path:exit.slice(2),y:missionLandingY},
+  ]);
   // The side girders stay level while the entrance path rises between them.
   const rim=[xy(gate,0),...headPoints,xy(gate,width(gate))];
   const edges=rim.slice(1).map((p,i)=>wall(rim[i],p));

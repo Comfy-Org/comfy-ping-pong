@@ -789,7 +789,7 @@ export class HowardFrontage {
     buildPierNineteen(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project);
     buildPierFifteen(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project,this.waterTime);
     buildSouthFerryTerminal(this.parent,batch,this.ground,waterfrontWall,solid,paving);
-    buildPier14(batch,this.ground,waterfrontWall,{parent:this.parent,concrete,dark:this.dark,paving});
+    buildPier14(batch,this.ground,waterfrontWall,{parent:this.parent,concrete,dark:this.dark,paving,shore});
     buildMissionCrossing(batch, this.ground, shore, {roads,concrete,walk,white,yellow,green,dark:this.dark,frame:this.frame,joint:this.joint});
     buildRinconPark(this.parent,batch,this.ground,{
       stone: solid('#bfb596'), gravel: solid('#ffffff'), lawn: solid('#ffffff'),
@@ -950,9 +950,9 @@ export class HowardFrontage {
     quayRail(apronEdge[0],[-295.1,-219]);
     for(let i=2;i<apronEdge.length;i++) {
       const a=apronEdge[i-1],b=apronEdge[i];
-      if(b[0]<=-181.7 || a[0]>=-177.6)quayRail(a,b);
+      if(b[0]<=-181.7)quayRail(a,b);
     }
-    quayRail([-138,-206.1],[-138.3,shore(-138.3)+.5]);
+    // Pier 14 carries its ironwork from the slip to the first concrete post.
     buildEmbarcaderoRailing(this.parent,batch,waterfrontWall,this.ground,solid,shore);
     const timber = solid('#997354');
     for (const x of [-60, -44, -7, 12, 36, 50]) {
