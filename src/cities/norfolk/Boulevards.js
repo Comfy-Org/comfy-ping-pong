@@ -274,6 +274,8 @@ function downtownWalks(paths) {
     // Monticello from the Olney fork toward Brambleton. Keep the west
     // bank split at Starke and finish both verges at the 741 crossing.
     [1304312513, 4, 7, true], [1304315910, 3, 0, true], [1304315909, 8, 7, true],
+    // Turn the Brambleton slabs round the station, up to the drive.
+    [1304315909, 5, 6, true],
     [1304312515, 2, 0, true], [1304315914, 3, 1, true],
     [1272229013, 1, 7], [1304315916, 1, 2], [1304315916, 4, 5],
     // Arts district to the two returns on Brambleton.

@@ -217,12 +217,57 @@ const bend = (a, b, c) => Array.from({ length: 9 }, (_, i) => {
   return a.map((v, j) => v * u * u + 2 * b[j] * t * u + c[j] * t * t);
 });
 
+// The circular bus shelter sits on the small island between the two
+// crossings. Keep the concrete stem on the corner apron and the whole
+// disk above head height. The dark glass cube stays unlettered.
+function terminalShelter(mass, walks, asphalt, { colliders, street, shadows }) {
+  const x = -114.48, z = -120.07;
+  // Round the small concrete nose between the two ramp sills.
+  // Terminate the raised pieces before both crossing widths.
+  const bend = Array.from({ length: 10 }, (_, i) => {
+    const a = i * 1.27 / 9;
+    return d => [-115.11 + (2.49 - d) * Math.cos(a), -121.31 + (2.49 - d) * Math.sin(a)];
+  });
+  const arc = bend.map(at => at(0));
+  walks.shape([[-115.54, -121.31], ...arc, [-115.54, -118.69]]);
+  asphalt.shape([[-112.4, -118.38], [-112.4, -121.31], ...arc, [-114.38, -118.38]]);
+  sidewalkCurb(mass, bend, 0.27);
+  const { slate, silver, lintel, cornice, recess, sky, studioPaint } = FRONTAGE;
+  const circle = (radius, cx = x, cz = z, count = 40) => Array.from({ length: count }, (_, i) => {
+    const a = i * 2 * Math.PI / count;
+    return [cx + radius * Math.cos(a), cz + radius * Math.sin(a)];
+  });
+  const section = (low, high, bottom, top, tone) => {
+    mass.loft(circle(bottom), circle(top), low, high, tone, { cap: true, soffit: true });
+  };
+  section(0, 0.21, 0.36, 0.33, cornice);
+  section(0.21, 3.09, 0.28, 0.26, lintel);
+  section(3.09, 3.39, 0.26, 0.74, lintel);
+  section(3.39, 3.53, 0.74, 2.17, lintel);
+  section(3.53, 3.67, 2.17, 2.17, lintel);
+  section(3.67, 3.73, 2.17, 2.12, silver);
+  section(3.73, 4.07, 0.47, 0.42, recess);
+  for (const [a, b] of circle(1.59, x, z, 8)) {
+    mass.block(circle(0.13, a, b, 12), { base: 3.48, top: 3.53, tone: slate, soffit: true, edges: false });
+    mass.loft(circle(0.094, a, b, 12), circle(0.094, a, b, 12), 3.47, 3.49, lintel, { soffit: true });
+  }
+  const cube = circle(1.55, x, z, 4);
+  mass.block(cube, { base: 4.07, top: 6.26, tone: slate, roof: silver });
+  for (let i = 0; i < cube.length; i++) {
+    const { point, length } = edgeFrame(cube[i], cube[(i + 1) % 4]);
+    mass.panel(point(0.05), point(length - 0.05), 4.12, 6.21, studioPaint[1], 0.012, studioPaint[0]);
+    mass.panel(point(0.09), point(length - 0.09), 4.16, 6.17, recess, 0.025, sky);
+  }
+  shadows.disc(x, street, z, 0.34, 0.55, 0.74);
+  colliders.push({ name: 'post', minX: x - 0.33, maxX: x + 0.33, minZ: z - 0.33, maxZ: z + 0.33 });
+}
+
 // At the terminal the short drive from Brambleton turns back towards
 // Granby. Round the centreline and both gutters together. Stop the raised
 // edges short of the sidewalk nodes at either end of the turn.
 export const stationDrive = 757256180;
 
-export function terminalCourt(roads, { walks, brick, yellow }, kerbs, asphalt, mass) {
+export function terminalCourt(roads, { walks, brick, yellow, downtown, borders }, kerbs, asphalt, mass) {
   const { pts, width } = roads.find(r => r.id === stationDrive);
   const [mouth, walk, corner, west, end] = pts;
   const inward = edgeFrame(walk, corner);
@@ -237,26 +282,46 @@ export function terminalCourt(roads, { walks, brick, yellow }, kerbs, asphalt, m
     const tangent = edgeFrame(left, right);
     return d => tangent.point(t * tangent.length, d);
   });
-  const edge = (d, gap) => [inward.point(gap, d), ...cornerSections.map(at => at(d)), outward.point(outward.length - gap, d)];
+  const sections = gap => [d => inward.point(gap, d), ...cornerSections,
+    d => outward.point(outward.length - gap, d)];
+  const edge = d => sections(0).map(at => at(d));
   const half = width / 2;
   asphalt.ribbon([mouth, walk], width, false);
   asphalt.disc(...walk, half);
   asphalt.ribbon([west, end], width, false);
   asphalt.disc(...west, half);
-  asphalt.shape([...edge(half, 0), ...edge(-half, 0).reverse()]);
-  for (const sign of [-1, 1]) curb(edge(sign * (half + 0.16), 2.3), kerbs, mass);
+  asphalt.shape([...edge(half), ...edge(-half).reverse()]);
+  // Offset both faces of the granite from the drive section. Carry the
+  // brick soldier course around the bend and drop the ends at the walk.
+  for (const sign of [-1, 1]) {
+    const stations = sections(2.3).map(at => d => at(sign * (half + d)));
+    kerbs.ribbon(stations.map(at => at(0.16)), 0.66, false);
+    sidewalkCurb(mass, stations, 0.32);
+    borders.push({ stations, width: 0.32 });
+  }
 
   // Flared concrete throat and the walk along the terminal's west wall.
   const at = inward.point;
   walks.shape([at(-3.42, -4.1), at(-3.42, 4.1), at(2.3, half), at(2.3, -half)]);
   brick.shape([at(0, -half), at(0, -10), at(29, -11), at(29, -half), at(21, 1)]);
-  walks.shape([at(0, -6.5), at(0, -10), at(29, -11), at(29, -7)]);
-
-  // A broad paved boarding apron tapers into the through drive. The
-  // eastern end meets Monticello at a much shallower angle than the bays.
+  // Bend the pedestrian route into the covered boarding strip. The
+  // change of pitch follows the angled end wall, clear of the doors.
   const drive = roads.find(r => r.id === 757256181);
   const [, start, turn, east] = drive.pts;
   const lane = edgeFrame(start, turn), p = lane.point;
+  const path = [at(1.2, -7.15), at(29.1, -7.8), p(25.72, -8.88), p(75.48, -7.45)];
+  const pave = (a, b, width) => {
+    const { point: at, length } = edgeFrame(a, b);
+    const turn = Math.atan2(a[1] - b[1], b[0] - a[0]);
+    downtown.push({ at, length, half: width / 2, turn, promenade: true });
+  };
+  for (let i = 1; i < path.length; i++) pave(path[i - 1], path[i], 2.4);
+  for (const along of [7.42, 21.46]) {
+    walks.ribbon([at(along, -8), at(along, -10.62)], 3.51, false);
+  }
+
+  // A broad paved boarding apron tapers into the through drive. The
+  // eastern end meets Monticello at a much shallower angle than the bays.
   const lip = drive.width / 2;
   // The platform meets the two end walls with rounded returns. Keep
   // the stone lip on the straight boarding edge and the ends flush.
@@ -267,7 +332,15 @@ export function terminalCourt(roads, { walks, brick, yellow }, kerbs, asphalt, m
   const platform = [...turnIn(27.12, -6.37, -1).reverse(), ...turnIn(74.86, -5.23, 1)];
   const apron = [p(24.86, -11.73), ...platform, p(77.12, -9.97)];
   walks.shape(apron);
-  curb(platform.slice(2, -2), kerbs, mass);
+  const bank = platform.slice(2, -2);
+  kerbs.ribbon(bank, 0.68, false);
+  const stations = bank.map(([x, z], i) => {
+    const [a, b] = bank[Math.max(i - 1, 0)], [c, e] = bank[Math.min(i + 1, bank.length - 1)];
+    const length = Math.hypot(c - a, e - b);
+    return d => [x + d * (b - e) / length, z + d * (c - a) / length];
+  });
+  sidewalkCurb(mass, stations, 0.32);
+  borders.push({ stations, width: 0.32 });
   // Concrete flares out across the stands. Keep a continuous asphalt
   // lane through the middle and align the bay paint with the gates.
   kerbs.shape([p(10, -lip), p(22.2, -9.51), ...platform, p(81.2, -lip)]);
@@ -300,7 +373,10 @@ export function terminalCourt(roads, { walks, brick, yellow }, kerbs, asphalt, m
   brick.shape([street(0, -gutter), street(63, -gutter), street(63, -11), street(0, -11)]);
   walks.shape([[-116.5, -126.4], [-116.6, -121.6], [-139.5, -113.9], [-146.1, -112.1],
     [-147.45, -116.48], [-124.84, -122.6], [-120.6, -126.4]]);
-  curb([street(5.28, -gutter), street(61.64, -gutter)], kerbs, mass);
+  const lipLine = [5.28, 61.64].map(t => d => street(t, -gutter + 0.16 - d));
+  kerbs.ribbon(lipLine.map(at => at(0.16)), 0.68, false);
+  sidewalkCurb(mass, lipLine, 0.32);
+  borders.push({ stations: lipLine, width: 0.32 });
 }
 
 export const hotelLoop = 407837850;
@@ -1307,6 +1383,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
   scopeCorner(roads, avenues, kerbs, asphalt, mass);
   buteCourt(roads, avenues, kerbs, asphalt, mass);
   terminalCourt(roads, avenues, kerbs, asphalt, mass);
+  terminalShelter(mass, walks, asphalt, gardens);
   hotelDrives(roads, avenues, kerbs, asphalt, mass);
   hotelCourt(roads, avenues, kerbs, asphalt, mass);
   churchCourt(roads, avenues, kerbs, asphalt, mass);
