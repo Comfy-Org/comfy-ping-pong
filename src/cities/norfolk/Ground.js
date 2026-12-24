@@ -6,7 +6,7 @@ import { BEARING, WALK, toward } from './frame.js';
 import { plan, MEWS, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 import { boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach } from './SaintPauls.js';
 import { paveApproach } from './Median.js';
-import { arenaGardens, arenaRoad, brambletonStreet, courtDrive, hotelLoop, northCourt, poseyDrive,
+import { arenaGardens, arenaRoad, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
   pressAisle, scopeAvenue, scopeDrives, stationDrive } from './BrambletonStreet.js';
 import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { bankStreet } from './BankStreet.js';
@@ -385,6 +385,7 @@ export class Ground {
     this._lay(avenues.grass, surface.lawn(), 'Medians and verges');
     const turf = new Flat(), shrubs = new Parts();
     arenaGardens(turf, shrubs, mass, shadows, STREET);
+    const mosaic = hotelTerrace(avenues.walks, terrace, shrubs, shadows, STREET);
     garagePlanting(shrubs);
     poseyCourts(plan, avenues, kerbs, roadway, mass, turf, shrubs, shadows, STREET);
     this._lay(turf, surface.greenTurf(), 'Scope verge', 8);
@@ -401,6 +402,7 @@ export class Ground {
     this._lay(west.clay, surface.promenadeBrick(), 'Freemason brick walks', surface.PROMENADE_TILE);
     this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3);
     this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8);
+    this._lay(mosaic, surface.poolMosaic(), 'Brambleton court mosaic', 2.4);
     const { brambleton, saintPauls } = avenues;
     const slabs = new AvenueSlabs([...brambleton.runs, ...brambleton.corners, ...brambleton.aprons,
       ...saintPauls.runs, ...crossings.aprons, ...avenues.downtown], saintPauls.margins, brambleton.plates,

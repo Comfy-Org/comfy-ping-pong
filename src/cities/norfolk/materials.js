@@ -164,6 +164,26 @@ export const lawn = () => ground('#93a777');
 export const park = () => ground('#85a06b');
 export const water = () => ground('#6c9cc0', { roughness: 0.35 });
 
+// Glazed blue mosaic in the flush pool outline opposite Scope.
+let courtTiles;
+export function poolMosaic() {
+  if (!courtTiles) {
+    courtTiles = canvasMap(256, 256, (g, w, h) => {
+      g.fillStyle = '#b9c9cc';
+      g.fillRect(0, 0, w, h);
+      const blues = ['#42acba', '#59bfca', '#54b7c2', '#4bb3bf'];
+      for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) {
+        g.fillStyle = blues[(i * 3 + j + (i * j >> 2)) % blues.length];
+        g.fillRect(i * 16, j * 16, 15, 15);
+      }
+      grain(g, w, h, 12);
+    });
+    courtTiles.wrapS = courtTiles.wrapT = THREE.RepeatWrapping;
+    courtTiles.anisotropy = 8;
+  }
+  return ground('#ffffff', { map: courtTiles, roughness: 0.31 });
+}
+
 /** Deterministic aggregate and weathering for the local masonry textures. */
 function grain(g, w, h, amplitude) {
   const pixels = g.getImageData(0, 0, w, h);

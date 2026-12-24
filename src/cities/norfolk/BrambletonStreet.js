@@ -1,5 +1,6 @@
 import { IcosahedronGeometry } from 'three';
 import { FRONTAGE, hedge, planting } from './materials.js';
+import { Flat } from './geometry.js';
 import { building } from './plan.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { edgeFrame } from './landmarks/Frontage.js';
@@ -296,21 +297,58 @@ export function terminalCourt(roads, { walks, brick, yellow }, kerbs, asphalt, m
 
 export const hotelLoop = 407837850;
 
+function round(points) {
+  return points.flatMap(([x, z, radius], i) => {
+    if (!radius) return [[x, z]];
+    const towards = j => edgeFrame([x, z], points[(i + j + points.length) % points.length]).point(radius);
+    const [a, b] = towards(-1), [c, d] = towards(1);
+    return Array.from({ length: 7 }, (_, k) => {
+      const t = k / 6, u = 1 - t;
+      return [a * u * u + 2 * x * t * u + c * t * t, b * u * u + 2 * z * t * u + d * t * t];
+    });
+  });
+}
+
+// Brambleton faces the stepped end of the pool, with a narrow
+// throat towards the parking row and two short ears near the hotel.
+// Inlay the outline at paving level so every line across the court
+// stays open. Leave a pale coping between the tile and granite.
+export function hotelTerrace(walks, flags, shrubs, shadows, street) {
+  const at = (x, z) => [-28 + 0.971 * x + 0.239 * z, -207 - 0.239 * x + 0.971 * z];
+  const loop = points => round(points.map(([x, z, r]) => [...at(x, z), r]));
+  const court = loop([[-17, -24], [17, -24], [17, 12, 1.4], [0, 17.6, 2], [-17, 12, 1.4]]);
+  const half = [[9.2, -10.8], [9.2, -12.2], [11.8, -12.2, 0.45], [11.8, 4.8, 0.84],
+    [3.35, 8.5, 0.8], [3.35, 11.6, 1.1]];
+  const outline = loop([...half, ...half.map(([x, z, r]) => [-x, z, r]).reverse()]);
+  walks.shape(court);
+  // Mitre the coping as a single surround, including the
+  // concave corners at the shoulders.
+  const coping = outline.map(([x, z], i) => {
+    const a = outline[(i + outline.length - 1) % outline.length], b = outline[(i + 1) % outline.length];
+    const normal = (dx, dz) => [dz / Math.hypot(dx, dz), -dx / Math.hypot(dx, dz)];
+    const [u, v] = normal(x - a[0], z - a[1]), [r, s] = normal(b[0] - x, b[1] - z);
+    const d = 0.46 / (1 + u * r + v * s);
+    return [x + d * (u + r), z + d * (v + s)];
+  });
+  flags.shape(court, [coping]);
+  // Low planting follows the two diagonal lawn edges. Break the
+  // beds at the centre and well before the flanking garden walks.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 13; i++) {
+      const u = 3.5 + i;
+      const [x, z] = at(side * u, 18.62 - u * 5.6 / 17);
+      const h = 0.38 + 0.075 * Math.sin(i * 1.62);
+      shrubs.add(new IcosahedronGeometry(1, 1).rotateY(i * 0.81).scale(0.76, h, 0.68),
+        x, street + h * 0.64, z);
+      shadows.disc(x, street, z, 0.42, 0.56, 0.54);
+    }
+  }
+  return new Flat().shape(outline);
+}
+
 // Round the ends of the parking island and keep the gutter tangent
 // to the service aisle. Each corner has its own setback along the kerb.
-function hotelCourt(roads, { grass, walks, brick }, kerbs, asphalt, mass) {
-  function round(points) {
-    return points.flatMap(([x, z, radius], i) => {
-      if (!radius) return [[x, z]];
-      const towards = j => edgeFrame([x, z], points[(i + j + points.length) % points.length]).point(radius);
-      const [a, b] = towards(-1), [c, d] = towards(1);
-      return Array.from({ length: 7 }, (_, k) => {
-        const t = k / 6, u = 1 - t;
-        return [a * u * u + 2 * x * t * u + c * t * t, b * u * u + 2 * z * t * u + d * t * t];
-      });
-    });
-  }
-
+function hotelCourt(roads, { grass, walks, brick, white }, kerbs, asphalt, mass) {
   // Close the two squared-off junctions with flared, paved throats.
   // The turning radius tightens at the west end of the parking row.
   const aisle = roads.find(r => r.id === 407837868).pts;
@@ -321,14 +359,35 @@ function hotelCourt(roads, { grass, walks, brick }, kerbs, asphalt, mass) {
   asphalt.shape([...aisle, ...loop.slice(21, 24).reverse()], [island]);
   curb([...island, island[0]], kerbs, mass);
   // Leave a flush opening where each garden walk crosses the aisle.
+  // Place the back of the row a full bay behind the running lane.
+  // The two returns and the walk share the same tangent, so even
+  // the last stall gets its full depth at the bend.
   const south = round([[-66.82, -148.48], [-47.66, -152.21, 2.65],
-    [-48.43, -177.26, 2.9], [4.93, -190.08, 3.4], [18.28, -168.74, 2.6], [30.12, -171.7]]);
+    [...point(-1.75, 8.44), 2.9], [...point(length + 0.25, 8.44), 3.4],
+    [18.28, -168.74, 2.6], [30.12, -171.7]]);
   const west = round([[-71.02, -180.15], [-75.48, -160.32, 3.4], [-73.6, -148.24, 2.3], [-70.91, -148.16]]);
   const east = round([[33.63, -172.64], [39.52, -174.13, 3.8], [40.71, -183.5, 2.2], [33.08, -200.55]]);
-  for (const run of [south, east, west]) curb(run, kerbs, mass);
+  for (const run of [south, east, west]) {
+    const stations = run.map(([x, z], i) => {
+      const [u, v] = run[Math.max(0, i - 1)], [r, s] = run[Math.min(run.length - 1, i + 1)];
+      const len = Math.hypot(r - u, s - v);
+      return d => [x + (s - v) * d / len, z - (r - u) * d / len];
+    });
+    kerbs.ribbon(run, 0.52, false);
+    sidewalkCurb(mass, stations, 0.24);
+  }
+  // Tie the two garden paths to the hotel-side parking row. Carry
+  // their flush aprons across the drive, clear of the occupied bays.
+  const backWalk = [[-63, -181], point(0, 9.8), point(length, 9.8), [17, -192]];
+  walks.ribbon(backWalk, 2.44);
+  for (const [a, b] of [[[-67.4, -131.5], [-69, -148]], [[38, -157], [32, -173]]]) {
+    const { length: span, point: at } = edgeFrame(a, b);
+    walks.ribbon([a, b], 2.18, false);
+    for (const side of [-1, 1]) {
+      white.ribbon([at(4.4, side * 1.26), at(span - 1, side * 1.26)], 0.15, false);
+    }
+  }
   grass.shape([...south, ...east, [9, -226], [-69.2, -217], [-71.1, -204], ...west]);
-  walks.ribbon([[-67.4, -131.5], [-69, -148]], 1.95, false);
-  walks.ribbon([[38, -157], [32, -173]], 1.95, false);
 
   // On the far side of the tower the mapped loop has nineteen chords.
   // Carry a continuous arc through the drop-off, with a stone apron to
