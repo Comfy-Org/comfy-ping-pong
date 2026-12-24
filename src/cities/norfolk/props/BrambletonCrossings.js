@@ -1,3 +1,4 @@
+import { sidewalkCurb } from '../PlazaApproach.js';
 import { FRONTAGE } from '../materials.js';
 import { paintLadder } from './SaintPaulsCrossings.js';
 import { STREET } from '../landmarks/Podium.js';
@@ -17,7 +18,10 @@ const crossings = [
   // Monticello
   { from: 'south', stop: 9.08, points: [[-117.15, -118.16], [-119.14, -92.23]] },
   { from: 'north', stop: 9.31, points: [[-89.24, -125.65], [-91.13, -99.54]] },
-  // Saint Pauls
+  // Saint Pauls. The two legs from the arena stairs change bearing
+  // across a short diagonal refuge, just like the west Granby walk.
+  { from: 'south', stop: 12.48, scope: true, points: [[72.23, -130.62], [83.05, -132.34],
+    [86.35, -133.72], [99.79, -139.19]] },
   { from: 'north', stop: 10.3, points: [[94.09, -169.53], [99.4, -145.67]] },
 ];
 
@@ -25,7 +29,8 @@ export function crossesBrambleton(id, dz) {
   // The Monticello way goes around all four sides. Keep the two
   // east-west links on the ordinary cross-street paint pass.
   return id === 392769138 || id === 1304315917 || id === 1304315918 ||
-    id === 1304315922 || (id === 392769149 && Math.abs(dz) > 0.8) || id === 1018874676;
+    id === 1304315922 || (id === 392769149 && Math.abs(dz) > 0.8) ||
+    id === 1304460573 || id === 1018874675 || id === 1018874676;
 }
 
 const half = 1.6;
@@ -38,7 +43,7 @@ function stone(mass, shadows, outline, height) {
   shadows.patch(0, STREET, 0, 0, [[foot, 0.66], [outline(-0.023), 0.23], [outline(-0.085), 0]], 0.001);
 }
 
-// At Granby the path turns twice in four metres. Cut each end of
+// At Granby and Scope the path turns twice in four metres. Cut each end of
 // the waiting area perpendicular to the lane it faces. The stones
 // follow those cuts so the first stripe can run the full width.
 function refuge([north, a, b, south], mass, shadows, aprons) {
@@ -95,18 +100,45 @@ function landing(point, { plates, aprons }, mass, shadows) {
   }
 }
 
+// The kerbs opposite the arena turn with Saint Pauls. Round off
+// the old square throat at Brambleton and leave the skew crossing
+// open all the way between the two carriageways.
+function scopeMedian({ walks, crossingBed }, mass) {
+  const { point, length } = edgeFrame([82.93, -139.4], [87.03, -124.17]);
+  const halfWidth = 1.54;
+  const bank = (side, t) => d => point(t, side * (halfWidth - d));
+  const tip = Array.from({ length: 15 }, (_, i) => {
+    const angle = Math.PI * i / 14;
+    return d => point(-(halfWidth - d) * Math.sin(angle), (halfWidth - d) * Math.cos(angle));
+  });
+  // Trim both lane edges back to the tangent of the semicircle.
+  const cover = tip.map(p => p(0));
+  crossingBed.shape([point(0, 2.35), ...cover, point(0, -2.35), point(-5, -2.35), point(-5, 2.35)]);
+  walks.shape([...cover, point(length, -halfWidth), point(length, halfWidth)]);
+  sidewalkCurb(mass, [bank(1, 4.03), ...tip, bank(-1, 4.03)], 0.29);
+  // Taper the raised stones down before the cut and again where
+  // the paving meets the round head of the planted median.
+  for (const side of [-1, 1]) {
+    sidewalkCurb(mass, [bank(side, 9.1), bank(side, length)], 0.29);
+  }
+}
+
 export function brambletonCrossings(avenues, road, mass, shadows) {
   const { brambleton, bars, walks } = avenues;
   // The Monticello loop turns well behind the two eastern sills.
   // Tie them back to the footway across the asphalt corner returns.
   walks.shape([[-92.86, -97.72], [-89.65, -97.47], [-90.27, -94.06], [-92.66, -94.06]]);
   walks.shape([[-90.7, -127.47], [-87.51, -127.25], [-87.71, -129.21], [-90.12, -129.21]]);
+  scopeMedian(avenues, mass);
   brambleton.plates = [];
   brambleton.aprons = [];
-  for (const { points, from, stop } of crossings) {
+  for (const { points, from, stop, scope } of crossings) {
+    // The mapped link between the arena ramps has a round path cap.
+    // Trim it to the refuge with the last asphalt layer before paint.
+    const bed = scope ? avenues.crossingBed : road;
     for (let i = 0; i < points.length; i += 2) {
       const { point, length } = edgeFrame(points[i], points[i + 1]);
-      paintLadder(road, bars, point, 2 * half, 0, length);
+      paintLadder(bed, bars, point, 2 * half, 0, length);
     }
     const approach = from === 'north' ? edgeFrame(points[0], points[1]) : edgeFrame(points.at(-1), points.at(-2));
     bars.ribbon([approach.point(1.05, 3.36), approach.point(stop, 3.36)], 0.38, false);
