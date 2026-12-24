@@ -67,7 +67,7 @@ export function allowTopiary(point,colliders){
   allowFootprint(ring,(minX,maxX,minZ,maxZ)=>colliders.push({name:'Crab Topiary bench',minX,maxX,minZ,maxZ}),0,.20);
 }
 
-export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
+export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads,streetEdge){
   const xy=q=>point(toAquarium(q)),w=wall(xy([0,0]),xy([1,0]));
   const p=(x,y,d)=>w.point(x,y,d);
   const slab=(ring,y,mat)=>batch.floor(mat,ring.map(xy),y);
@@ -95,15 +95,18 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   const gutter=solid('#847d75'),joint=solid('#605b55');
   const section=[[-.29,.055],[-.27,.058,finish.cap],[-.026,.058,finish.cap],
     [.01,.027,finish.cap],[.026,-.056,finish.face],[.062,-.077,joint],[.46,-.085,gutter],[.48,-.097,joint]];
-  const courses=section.map(([offset,y])=>offsetPath(curb,offset).map(q=>{
-    const [x,z]=xy(q);
+  // Keep the existing plaza slab. Continue its curb and lane through the
+  // aquarium bend in the same frame, ending at the marina path.
+  const frontage=[...curb.map(toAquarium),streetEdge[1],streetEdge[0]];
+  const courses=section.map(([offset,y])=>offsetPath(frontage,offset).map(q=>{
+    const [x,z]=point(q);
     return [x,y,z];
   }));
   for(let i=1;i<courses.length;i++){
     const a=courses[i-1],b=courses[i];
-    for(let j=1;j<curb.length;j++)(i<=3?ground:batch).quad(section[i][2],a[j-1],b[j-1],b[j],a[j]);
+    for(let j=1;j<frontage.length;j++)(i<=3?ground:batch).quad(section[i][2],a[j-1],b[j-1],b[j],a[j]);
   }
-  const lane=offsetPath(curb,5.9).map(xy);
+  const lane=offsetPath(frontage,5.9).map(point);
   let next=1;
   for(let i=1;i<lane.length;i++){
     const [x,z]=lane[i-1],dx=lane[i][0]-x,dz=lane[i][1]-z,len=Math.hypot(dx,dz);
@@ -362,4 +365,5 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads){
   booth.box(navy,-.17,booth.length+.17,2.54,2.91,-2.24,.16);
   letters(booth,'TICKETS  •  INFORMATION',booth.length*.5,2.72,.18,2.95,.30,'#f2df9b');
   gable(booth,-.18,booth.length+.18,2.93,.72,2.24,roof);
+  return {glass};
 }

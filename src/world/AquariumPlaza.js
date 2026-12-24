@@ -122,13 +122,14 @@ function railSweep(batch,mat,path,profile){
 }
 
 export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
-  buildPier39Entrance(batch,ground,wall,solid,parent,point,roads);
+  const streetEdge=offsetPath(plan.sidewalk,-3.1);
+  const {glass}=buildPier39Entrance(batch,ground,wall,solid,parent,point,roads,streetEdge);
   const w=wall(point([0,0]),point([1,0]));
   const p=(x,y,d)=>w.point(x,y,d);
   const floor=(ring,y,m)=>ground.floor(m,ring.map(point),y);
   const white=solid('#e9e7e6'),blue=solid('#16577b'),trim=solid('#174462'),silver=solid('#cdd2cf',.40);
   white.emissive.set('#696f72');
-  const ceiling=solid('#c9c6be'),glass=solid('#416072',.29),joint=solid('#b6b2ac');
+  const ceiling=solid('#c9c6be'),joint=solid('#b6b2ac');
   const handrail=solid('#ac653e'),woodchips=solid('#ad8d68'),lawn=solid('#829160');
   const plinth=solid('#adaea7'),tread=solid('#dbd9d2'),nosing=solid('#c6c7bf');
   const grain=new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href);
@@ -162,7 +163,6 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
   floor(field,grade-.01,concrete);
   // The return view looks inland across the Embarcadero and Beach Street.
   // Opposite blocks follow mapped outlines. Window spacing and garage decks are estimated.
-  const streetEdge=offsetPath(plan.sidewalk,-3.1);
   batch.floor(roads,[...streetEdge,[-48,134],[21,260],[137,160],[137,-18],[65,-22]].map(point),-.09);
   batch.floor(concrete,[...offsetPath(plan.sidewalk,3.1),...streetEdge.toReversed()].map(point),grade-.025);
   const trackMetal=solid('#6d7373',.36);
@@ -186,39 +186,83 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
   }
   for(const [index,ring] of approaches.entries())floor(ring,grade+index*.001,concrete);
 
+  const stucco=solid('#f1eae9');
+  stucco.map=grain;
+  stucco.userData.wallTiling=true;
+  stucco.userData.wallBasis=[w.tx-w.tz,w.tz+w.tx];
+  stucco.emissive.set('#484445');
   // Ground-floor volumes and the set-back shed above the cantilevered deck.
   const ring=plan.footprint;
   for(let i=0;i<ring.length;i++){
     const frame=wall(point(ring[i]),point(ring[(i+1)%ring.length]));
     // On the front deck the open colonnade projects ahead of the ground-floor
-    // wall. The surveyed perimeter follows the upper slab in these three bays.
-    if(i!==31 && i!==32 && i!==33 && i!==34)frame.panel(white,0,frame.length,grade,balcony-.24);
-    frame.box(ceiling,0,frame.length,balcony-.24,balcony,-.05,.055);
+    // wall. The surveyed perimeter follows the upper slab and the street-facing return.
+    if(i<25 || i>34){
+      frame.panel(stucco,0,frame.length,.38,balcony-.24);
+      frame.panel(plinth,0,frame.length,grade,.38);
+    }
+    frame.panel(ceiling,0,frame.length,balcony-.34,balcony);
   }
-  batch.floor(ceiling,ring.map(point),balcony);
-  const roofHeight=x=>12.73-.13*(x+3.3);
-  function roof(ring,height){
-    batch.floor(white,ring.map(point),(x,z)=>height((x-w.origin[0])*w.tx+(z-w.origin[1])*w.tz));
-    for(let i=0;i<ring.length;i++){
-      const a=ring[i],b=ring[(i+1)%ring.length],f=wall(point(a),point(b));
-      const left=height(a[0]),right=height(b[0]);
-      batch.quad(white,f.point(0,balcony,0),f.point(f.length,balcony,0),
-        f.point(f.length,right,0),f.point(0,left,0));
-      f.box(blue,-.025,.025,left-.14,left+.14,-.09,.09);
-      for(const offset of [-.10,.10])batch.quad(blue,f.point(0,left-.13,offset),f.point(f.length,right-.13,offset),
-        f.point(f.length,right+.12,offset),f.point(0,left+.12,offset));
-      batch.quad(blue,f.point(0,left+.12,-.10),f.point(f.length,right+.12,-.10),
-        f.point(f.length,right+.12,.10),f.point(0,left+.12,.10));
+  const deck=ring.map(point);
+  batch.floor(ceiling,deck,balcony);
+  batch.floor(ceiling,deck,balcony-.34);
+  // Roof breaks follow the aerial over the existing deck. Pitches, heights
+  // and eave projections are estimates from the stair and street photographs.
+  const metal=solid('#718cb2',.54),membrane=solid('#98958b');
+  metal.map=new THREE.TextureLoader().load(new URL('./textures/pier-17-roof-finish.webp',import.meta.url).href);
+  metal.map.colorSpace=THREE.SRGBColorSpace;
+  metal.map.wrapS=metal.map.wrapT=THREE.RepeatWrapping;
+  metal.map.repeat.set(.14,.18);
+  metal.map.anisotropy=8;
+  metal.userData.groundTiling=true;
+  membrane.map=grain;
+  membrane.userData.groundTiling=true;
+  const soffit=solid('#384657'),fascia=solid('#275483',.52);
+  const roofHeight=x=>12.73-.123*(x+3.3);
+  function roof(outline,height,finish=metal){
+    // Extend the sheet past the wall. Join the folded blue edge and the
+    // dark underside at the same corner so the rake closes on oblique faces.
+    const lip=offsetPath([outline.at(-1),...outline,outline[0]],-.32).slice(1,-1);
+    batch.floor(finish,lip.map(point),(x,z)=>height((x-w.origin[0])*w.tx+(z-w.origin[1])*w.tz));
+    const at=([x,d],drop)=>p(x,height(x)-drop,d);
+    for(let i=0;i<outline.length;i++){
+      const j=(i+1)%outline.length,a=outline[i],b=outline[j],u=lip[i],v=lip[j];
+      batch.quad(stucco,p(a[0],balcony,a[1]),p(b[0],balcony,b[1]),at(b,.37),at(a,.37));
+      batch.quad(ceiling,at(a,.37),at(b,.37),at(b,.22),at(a,.22));
+      batch.quad(soffit,at(a,.22),at(b,.22),at(v,.22),at(u,.22));
+      batch.quad(fascia,at(u,.22),at(v,.22),at(v,0),at(u,0));
     }
   }
-  roof([[-3.30,-11.85],[-3.30,-40.70],[9,-38],[22,-26],[14.4,-12]],roofHeight);
-  roof([[-43,-31],[-42,-43],[-3.34,-40.69],[-3.34,-15.4],[-14.2,-15.4],[-29.4,-24]],
-    x=>9.52-.028*Math.abs(x+10));
-  // The blue-capped roof exhaust is visible behind the sign in the public plaza photos.
+  // Lower service roof connects the staggered blue volumes across the back.
+  roof([[-44,-30],[-41,-42],[-4,-42],[9,-39],[21,-27],[13,-15],[-14,-15],[-29,-24]],()=>8.65,membrane);
+  roof([[-3.30,-11.85],[-3.30,-25.7],[12,-25.7],[15.8,-29.5],[23.85,-24.0],[15.7,-11.85]],roofHeight);
+  roof([[-7.5,-32],[1,-40.3],[9,-37.8],[14.9,-31.1],[9.3,-25.75],[-1,-25.75]],x=>10.67-.083*(x+7.5));
+  roof([[-43.76,-30.15],[-40.78,-41.76],[-34,-41.76],[-35,-25.1]],x=>9.78+.085*(x+35));
+
+  // Short gables show above the awning in the view from the plaza.
+  function gable(left,right,front,back,eaves,ridge){
+    const mid=(left+right)/2;
+    for(const [x,edge] of [[left,left-.26],[right,right+.26]]){
+      for(const d of [front,back]){
+        batch.quad(stucco,p(x,8.65,d),p(mid,8.65,d),p(mid,ridge-.20,d),p(x,eaves-.20,d));
+        batch.quad(fascia,p(edge,eaves-.20,d),p(mid,ridge-.20,d),p(mid,ridge,d),p(edge,eaves,d));
+      }
+      const sheet=(mat,a,b,high,low)=>batch.quad(mat,p(a,high,front),p(a,high,back),p(b,low,back),p(b,low,front));
+      sheet(metal,mid,edge,ridge,eaves);
+      sheet(fascia,edge,edge,eaves,eaves-.20);
+      sheet(soffit,edge,x,eaves-.20,eaves-.20);
+      sheet(stucco,x,x,eaves-.20,8.65);
+    }
+  }
+  gable(-16.2,-3.32,-16.4,-30.8,9.85,11.64);
+  gable(-28.7,-16.24,-23.85,-36.8,9.16,10.54);
+
+  // The extractor rises above the high rake even from the foot of the stair.
   const [ventX,,ventZ]=p(1.6,0,-14.2),roofY=roofHeight(1.6);
-  turned(batch,trim,ventX,ventZ,[[roofY-.05,.29],[roofY+.41,.29],[roofY+.43,.39],[roofY+.50,.39],[roofY+.56,.10]],16);
-  // Narrow expansion joints and louvres in the high white facade.
-  for(let a=-2.5;a<14.4;a+=3.55)w.box(joint,a,a+.018,balcony,roofHeight(a)-.13,-11.99,-11.84);
+  turned(batch,fascia,ventX,ventZ,[[roofY-.14,.63],[roofY+.86,.63],[roofY+.89,.69],
+    [roofY+.96,.69],[roofY+1.00,.36],[roofY+1.36,.36],[roofY+1.39,.04]],20);
+  for(const x of [1.15,5.94,10.72])w.panel(joint,x,x+.018,balcony,roofHeight(x)-.38,-11.834);
+  for(const y of [7.82,10.02])w.panel(joint,-3.3,15.7,y,y+.019,-11.834);
   for(const [x,y] of [[-2.1,10.46],[-.65,8.34],[13.0,9.88]]){
     w.box(ceiling,x-.43,x+.43,y-.30,y+.30,-11.82,-11.75);
     for(let k=0;k<5;k++)w.box(trim,x-.35,x+.35,y-.20+k*.092,y-.17+k*.092,-11.74,-11.71);
@@ -284,7 +328,14 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
   const mural=new URL('./textures/aquarium-whale-mural.webp',import.meta.url).href;
   const jelly=new URL('./textures/aquarium-jelly-windows.webp',import.meta.url).href;
   graphic(parent,w,mural,-5.40,2.04,2.60,6.63,-8.70);
-  w.box(white,2.04,13.8,4.7,balcony-.24,-11.82,-8.82);
+  // The jelly panels stand in front of the recessed lower wall, leaving
+  // the service glazing visible above them under the cantilever.
+  w.box(shade,-6.21,12.5,grade,balcony-.34,-10.53,-10.37);
+  w.box(trim,2.12,12.53,grade,.18,-10.4,-8.73);
+  w.box(trim,2.12,12.53,3.06,3.13,-10.4,-8.72);
+  w.box(trim,12.46,12.53,grade,3.08,-10.4,-8.72);
+  sash(w,2.41,4.32,3.3,4.69,-10.37,3);
+  sash(w,8.84,11.38,3.17,5.17,-10.37,4);
   // The graphic is printed continuously behind the blue sash. Preserve
   // some daylight on the amber bells even under the balcony soffit.
   const print=graphic(parent,w,jelly,2.16,12.50,.22,3.04,-8.75);
@@ -311,7 +362,6 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
   }
   for(const [a,b] of [[-14,-6.23],[1.92,13.7]]){
     const edge=a>0?-8.76:-5.54;
-    if(a>0)w.box(ceiling,a,b,balcony-.34,balcony,-11.82,edge);
     rail([a,balcony,edge],[b,balcony,edge]);
   }
   // A short level section breaks the upper flight. The blue stringers
@@ -457,23 +507,43 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
   for(const [x,d] of [[-12.5,-6.33],[-7.6,-6.4],[12.7,-9.12]]){
     const [a,,b]=p(x,grade,d);turned(batch,ceiling,a,b,[[grade,.22],[balcony-.26,.22]],14);
   }
-  // The long street-facing return has a second run of blue-framed shop windows.
+  // The surveyed jogs at 25–28 belong to the balcony edge. A continuous
+  // recessed storefront runs under them, with three bays and two clerestories.
   const side=wall(point(ring[28]),point(ring[25])),span=side.length;
-  side.box(ceiling,0,span,6.16,6.48,-.12,1.10);
-  side.box(blue,0,span,6.49,6.54,1.03,1.09);
-  side.box(handrail,0,span,7.44,7.51,1.03,1.09);
-  for(let i=.08;i<span;i+=.19)side.box(blue,i-.011,i+.011,6.53,7.44,1.04,1.07);
-  side.box(white,.25,span-.25,.08,6.16,.08,.20);
-  const bays=6,step=(span-.92)/bays;
-  for(let i=0;i<bays;i++){
-    const a=.46+i*step,b=a+step;
-    side.box(trim,a,b,.16,2.72,.21,.27);
-    side.panel(glass,a+.07,b-.07,.28,2.62,.28);
-    side.box(blue,(a+b)/2-.026,(a+b)/2+.026,.24,2.67,.285,.306);
-    side.box(trim,a,b,4.45,5.39,.21,.26);
-    side.panel(glass,a+.09,b-.09,4.54,5.30,.27);
+  const back=-1.36,start=2.6;
+  const [cx,,cz]=side.point(start,grade,back);
+  const corner=wall(point([12.5,-10.37]),[cx,cz]);
+  corner.panel(shade,0,corner.length,grade,balcony-.34);
+  corner.panel(soffit,0,corner.length,balcony-.55,balcony-.34,.01);
+  for(let j=0;j<9;j++)corner.panel(trim,.61,corner.length-.61,.44+.13*j,.53+.13*j,.02);
+  side.box(stucco,start,span,grade,balcony-.34,back-.16,back);
+  side.box(stucco,span-.04,span+.04,grade,balcony-.34,back-.16,.01);
+  side.panel(soffit,start,span,balcony-.55,balcony-.34,back+.01);
+  rail([13.7,balcony,-8.76],[ring[29][0],balcony,ring[29][1]]);
+  for(let i=29;i>25;i--){
+    const [x,d]=ring[i],[u,v]=ring[i-1];
+    rail([x,balcony,d],[u,balcony,v]);
   }
-  facadeLettering(parent,side,'AQUARIUM OF THE BAY',span*.49,3.64,.291,9.4,.74,'#1c6693','Georgia, serif');
+  function sash(f,a,b,lo,hi,depth,cols){
+    f.box(trim,a,b,lo,hi,depth,depth+.075);
+    f.panel(glass,a+.06,b-.06,lo+.06,hi-.06,depth+.081);
+    for(let j=1;j<cols;j++){
+      const u=a+j*(b-a)/cols;
+      f.box(blue,u-.024,u+.024,lo,hi,depth+.083,depth+.12);
+    }
+    const bar=lo+(hi-lo)*.61;
+    f.box(blue,a,b,bar-.027,bar+.027,depth+.083,depth+.12);
+    f.box(ceiling,a-.04,b+.04,lo-.07,lo,depth,depth+.16);
+  }
+  const pitch=(span-start-.84)/3;
+  for(let i=0;i<3;i++){
+    const a=start+.42+i*pitch,b=a+pitch-.53;
+    sash(side,a,b,.18,2.59,back,7);
+    if(i<2)sash(side,a,b,3.72,4.86,back,9);
+  }
+  // The street elevation continues above the deck on the long clipped hip.
+  const gallery=wall(point([15.7,-11.85]),point([23.85,-24]));
+  for(const u of [1.1,5.6,10.1])sash(gallery,u,u+2.46,balcony+.58,balcony+2.03,0,4);
   const lamp=solid('#305b70'),opal=solid('#e3ddbd',.55);
   const [lx,,lz]=p(4.38,grade,-4.3);
   turned(batch,lamp,lx,lz,[[grade,.135],[.33,.116],[.43,.082],[5.93,.059],[6.04,.13]],16);
