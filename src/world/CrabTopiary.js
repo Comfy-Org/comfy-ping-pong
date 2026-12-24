@@ -15,7 +15,7 @@ export function crabBedRing(radius){
 
 // A single mesh on the plaza. Follow the octagon under the trough and
 // feather out beyond the slats. Each foot has a much shorter falloff.
-function planterShade(parent,w,feet){
+function planterShade(parent,w,faces,feet){
   const positions=[],colors=[],indices=[];
   const axes=crabBedRing(1).map(([u,d])=>[u*w.tx-d*w.tz,u*w.tz+d*w.tx]);
   function patch([x,,z],stops){
@@ -37,8 +37,32 @@ function planterShade(parent,w,feet){
     }
   }
   patch(w.point(0,0,0),[[2.03,.83],[2.18,.66],[2.56,.40],[2.84,.14],[3.13,0]]);
+  // Project a short, feathered seat shadow from each mitred section.
+  // Keep the breaks at the corners and light between the paired feet.
+  function strip(a,b,halfWidth,alpha){
+    const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz);
+    for(const [offset,opacity] of [[-1,0],[-.58,alpha],[.58,alpha],[1,0]]){
+      const i=positions.length/3;
+      for(const [x,,z] of [a,b]){
+        const d=halfWidth*offset/len;
+        positions.push(x-dz*d,.080,z+dx*d);
+        colors.push(1,1,1,opacity);
+      }
+      if(offset>-1)indices.push(i-2,i,i+1,i-2,i+1,i-1);
+    }
+  }
+  const cast=([x,y,z])=>[x+.47*(y-.077),.080,z-.32*(y-.077)];
+  for(const {at} of faces){
+    for(let j=0;j<5;j++){
+      const r=2.303+j*.101;
+      strip(cast(at(.016,.492,r)),cast(at(.984,.492,r)),.057,.23);
+    }
+  }
   const falloff=[[.052,.88],[.094,.43],[.19,0]];
-  for(const foot of feet)patch(foot,falloff);
+  for(const [foot,head] of feet){
+    patch(foot,falloff);
+    strip(foot,cast(head),.049,.51);
+  }
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,4));
@@ -79,12 +103,18 @@ function planterJoinery(batch,w,solid,parent,soil){
         const length=r*len,t=gap/length;
         for(let end=0;end<2;end++){
           const x=end?1-t:t;
-          rings[end].push({pos:at(x,y,r),u:.61*i+.37*course+x*length*.72,v});
+          // Dark underside and lighter worn upper arris on each board.
+          const light=[.49,.49,.76,.94,1.28,1.13,.82,.63][j];
+          rings[end].push({pos:at(x,y,r),u:.61*i+.37*course+x*length*.72,v,light});
         }
         v+=Math.hypot(nextR-r,nextY-y)*4.3;
       }
-      function triangle(a,b,c){
-        for(const q of [a,b,c]){positions.push(...q.pos);uv.push(q.u,q.v);colors.push(tint.r,tint.g,tint.b);}
+      function triangle(a,b,c,endGrain=false){
+        for(const q of [a,b,c]){
+          const light=endGrain ? .59 : q.light;
+          positions.push(...q.pos);uv.push(q.u,q.v);
+          colors.push(tint.r*light,tint.g*light,tint.b*light);
+        }
       }
       const [left,right]=rings;
       for(let j=0;j<profile.length;j++){
@@ -92,7 +122,7 @@ function planterJoinery(batch,w,solid,parent,soil){
         triangle(left[j],right[j],right[k]);triangle(left[j],right[k],left[k]);
       }
       for(let j=1;j<profile.length-1;j++){
-        triangle(left[0],left[j],left[j+1]);triangle(right[0],right[j+1],right[j]);
+        triangle(left[0],left[j],left[j+1],true);triangle(right[0],right[j+1],right[j],true);
       }
     }
   }
@@ -121,8 +151,8 @@ function planterJoinery(batch,w,solid,parent,soil){
   // A small flared shoe gives each splayed support a level bearing on
   // the paving. The profile and base width are estimated below the seat.
   const feet=[];
-  function shoe(f,t,r){
-    feet.push(f.at(t,.077,r));
+  function shoe(f,t,r,head){
+    feet.push([f.at(t,.077,r),head]);
     const rim=(width,y)=>{
       const dt=width/(r*f.len);
       return [f.at(t-dt,y,r-width),f.at(t+dt,y,r-width),
@@ -150,10 +180,11 @@ function planterJoinery(batch,w,solid,parent,soil){
   for(const f of outside){
     for(const t of [.11,.89]){
       const pt=(r,y)=>f.at(t,y,r);
-      shoe(f,t,2.47);
-      shoe(f,t,2.63);
-      beam(batch,metal,pt(2.47,.096),pt(2.56,.449),.056);
-      beam(batch,metal,pt(2.63,.096),pt(2.53,.420),.043);
+      for(const [r,end,y,width] of [[2.47,2.56,.449,.056],[2.63,2.53,.420,.043]]){
+        const head=pt(end,y);
+        shoe(f,t,r,head);
+        beam(batch,metal,pt(r,.096),head,width);
+      }
       beam(batch,metal,pt(2.24,.444),pt(2.70,.456),.050);
       strap(f,t,[[2.25,.438],[2.32,.50],[2.22,.878]],.042);
       for(let j=0;j<5;j++){
@@ -161,7 +192,7 @@ function planterJoinery(batch,w,solid,parent,soil){
       }
     }
   }
-  planterShade(parent,w,feet);
+  planterShade(parent,w,outside,feet);
   // Separate planting trough behind the benches and the iron-mounted centre box.
   for(const f of outside)batch.quad(metal,f.at(0,.077,2.04),f.at(1,.077,2.04),f.at(1,.18,2.04),f.at(0,.18,2.04));
   // Recessed toe rail and three horizontal courses behind the open legs.
@@ -208,7 +239,7 @@ export function buildCrabTopiary(batch,w,solid,parent,environment){
   const soil=solid('#403722');
   planterJoinery(batch,w,solid,parent,soil);
   const leaves=['#493d2c','#6d5037','#794e38','#455f28','#637b32','#98a245'].map(c=>solid(c));
-  const petals=['#fff9df','#ca2348','#f999bc','#e82c37'].map(c=>new THREE.Color(c));
+  const petals=['#fff9df','#d72a40','#f999bc','#ef283a'].map(c=>new THREE.Color(c));
   let seed=39;
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const greens=['#517337','#456932','#769449','#365d2d'].map(c=>new THREE.Color(c));
@@ -220,7 +251,10 @@ export function buildCrabTopiary(batch,w,solid,parent,environment){
     const outer=2.13*Math.cos(tau/16)/Math.cos((a+tau/16)%(tau/8)-tau/16);
     const r=Math.sqrt(random())*outer,x=r*Math.cos(a),d=r*Math.sin(a);
     if(Math.abs(x)<.90 && Math.abs(d)<.76)continue;
-    const h=.87+.12*random()+.066*Math.sin(3*x+2*d);
+    // Lower the cream border and group the taller, red blooms
+    // behind it, leaving sightlines to the timber pedestal.
+    const high=.5+.5*Math.sin(5*a+1.1*Math.cos(4*d));
+    const h=.83+.11*random()+.13*high+.06*(1-r/outer);
     const size=.15+.11*random();
     const clear=Math.abs(d)>.86 || Math.abs(x)>1.24-.52*Math.abs(d);
     if(clear){
@@ -231,10 +265,11 @@ export function buildCrabTopiary(batch,w,solid,parent,environment){
     }
     if(i%3===0)continue;
     const patch=Math.floor(7*a/tau+1.7*Math.cos(x*3-d));
-    const petal=petals[THREE.MathUtils.euclideanModulo(patch,petals.length)];
+    const petal=r>outer*.89 ? petals[0] : high>.63 ? petals[i%2?1:3]
+      : petals[THREE.MathUtils.euclideanModulo(patch,petals.length)];
     for(let j=0;j<4;j++){
       const angle=j*tau/4+a;
-      const height=h+.066+.041*random()-.714,width=.038+.024*random();
+      const height=h+.064+.054*random()-.714,width=.033+.022*random();
       if(!clear)continue;
       const fx=x+.042*Math.cos(angle),fd=d+.042*Math.sin(angle);
       sprig(fx,fd,angle,.056,height,width*1.24,petal,greens[i%4]);
