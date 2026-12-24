@@ -671,7 +671,7 @@ export function boulevards(plan, plaza) {
               // through walk. Butt the apron against its clay band.
               const inset = road.id === 1304315915 ? 1.2 : 0;
               landings.push({ at: (t, d) => point(t + inset, d), length: span - inset,
-                width: road.width, granby: granbyCrossings.has(road.id) });
+                width: road.width, crossing: road.id, granby: granbyCrossings.has(road.id) });
             }
           }
           start = i * length / n;
