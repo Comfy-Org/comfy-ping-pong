@@ -28,6 +28,9 @@ const quayV=([x,,z])=>(x-quayOrigin[0])*(out[0]-quayOrigin[0])+(z-quayOrigin[1])
 // back to the face of the existing block so it does not crest at the ramp.
 export const broadwayTerrainCuts=[
   [quayU,p=>337.18-quayU(p),quayV,p=>96-quayV(p)],
+  // The terrain also crests through the forecourt behind the rear
+  // apron. Stop under the plinth, between the same two end stations.
+  [p=>quayU(p)-11.09,p=>86.18-quayU(p),p=>-quayV(p),p=>quayV(p)+7+.22*quayU(p)],
   // At the south join, the same coarse cell rises through the road
   // on the Pier 5 side. Stop the cut at its existing inland pavement.
   [p=>quayU(p)-337.18,p=>411.18-quayU(p),p=>quayV(p)-6,p=>51-quayV(p)],
@@ -563,6 +566,36 @@ function davisFrontage(batch,at,lotGrade,concrete,border,line) {
   band(concrete,-3.7,-3.25,-.5,-41.5,.025);
 }
 
+function studioFrontage(batch,at,rear,lotGrade,concrete,border) {
+  // Close the terrain wedge between the promenade and the broadcast
+  // block. Match the rear apron stations exactly, then turn the sidewalk
+  // up Vallejo opposite the warehouse. Widths and grades are estimates.
+  const studio=rear.filter(([u])=>u>=-561.09 && u<=-486);
+  const inner=(u,h)=>at(u,-86,h+30*.019);
+  for(let i=1;i<studio.length;i++){
+    const [a,ha]=studio[i-1], [b,hb]=studio[i];
+    batch.quad(concrete,at(a,-56,ha),at(b,-56,hb),inner(b,hb),inner(a,ha));
+  }
+  // Each section runs from under the plinth to the curb. Follow the
+  // same sloping plane as the road through the corner and gutter.
+  const curbLine=[
+    [-486,-56],[-476.5,-69],[-475.5,-72],[-475.25,-75],[-476.25,-78],[-495.1,-115.9],
+  ];
+  const pad=(u,v,lift)=>at(u,v,lotGrade(u,v)+lift);
+  const corner=pad(-486,-86,0);
+  const edge=([u,v])=>{
+    const h=Math.min(.15,(-56-v)*.03);
+    return [pad(u,v,h),pad(u,v,Math.min(h,.02)),pad(u+.4,v-.2,.018)];
+  };
+  for(let i=1;i<curbLine.length;i++){
+    const [a,b,c]=edge(curbLine[i-1]), [d,e,f]=edge(curbLine[i]);
+    batch.triangle(concrete,corner,a,d);
+    batch.quad(border,a,d,e,b);
+    batch.quad(concrete,b,e,f,c);
+  }
+  batch.triangle(concrete,corner,edge(curbLine.at(-1))[0],pad(-505,-112,.17));
+}
+
 // Meet the existing terrain behind the Broadway curb without extending
 // the navigation polygons. The north pad fronts OSM parking area 25478371.
 function westFrontage(batch,wall,solid,concrete,roads){
@@ -616,6 +649,8 @@ function westFrontage(batch,wall,solid,concrete,roads){
     batch.quad(mat,edge(0,0),edge(w.length,0),edge(w.length,width),edge(0,width));
   }
   davisFrontage(batch,at,lotGrade,concrete,border,line);
+
+  studioFrontage(batch,at,rear,lotGrade,concrete,border);
   for(let u=-438.1;u< -392;u+=2.65){
     ribbon(line,[u,-56.4],[u+1.4,-61.4],.1,.022);
     if(u> -421)ribbon(line,[u,-73],[u+2.2,-78],.1,.022);

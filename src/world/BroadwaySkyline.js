@@ -5,69 +5,112 @@ import { broadwayBrick } from './BroadwayCorner.js';
 // the bayview footprint including the jog at the north end. Recesses,
 // floor splits and roof plant heights are estimates from SFGATE's KGO
 // exterior photos (18158733, 21303172) and Esri World Imagery.
-function broadcastCenter(batch, wall, ring, top, finish, shell, inset, brick, glazing) {
-  const concrete = finish('#d2c3a9'), cap = finish('#eee5d2');
-  const shade = finish('#473e39'), steel = finish('#454f54'), roof = finish('#a09c8e');
-  const pane = finish('#506779');
+function broadcastCenter(batch, wall, ring, top, finish, shell, inset, brick, glazing, concrete) {
+  const cap = finish('#ddd6c8'), shade = finish('#403935'), steel = finish('#454f54');
+  const roof = finish('#a09c8e'), pane = finish('#506779');
   const faces = outline => outline.map((p,i) => wall(p,outline[(i+1)%outline.length]));
   const outer = faces(ring);
   const podium = inset(ring,.953);
-  shell(batch,podium,podium,-.2,top-8.1,brick);
+  // Keep the corner solid on Vallejo. The low bank of windows on
+  // the water side starts beyond the service recess under the cantilever.
+  shell(batch,podium,podium,-.2,top-8.15,brick);
   for (const [i,w] of faces(podium).entries()) {
-    if (w.length < 9) continue;
-    const bays = Math.round(w.length/7.8);
+    if (i>4 || w.length<9) continue;
+    const end = w.length-(i===3 ? 10 : 1.5);
+    const bays = Math.round(end/12);
+    w.panel(shade,0,w.length,top-8.58,top-8.15,-.025);
+    if (i===3) {
+      w.box(shade,end,end+2.8,top-11.1,top-8.35,-.1,0);
+      w.panel(steel,end+.13,end+2.67,top-11,top-8.69,-.13);
+    }
     for (let j=0;j<bays;j++) {
-      const a = w.length*j/bays, b = w.length*(j+1)/bays;
-      if ((i+j)%4 !== 1) w.panel(steel,a+.58,b-.58,top-10.85,top-8.4,-.03);
-      if (i<=4) w.box(brick,a,a+.58,-.15,top-8.1,-.48,.04);
+      if (i===4 && (j===0 || j%3===2)) continue;
+      const b = end-j*end/bays, a = b-8.2;
+      w.box(shade,a,b,top-11.15,top-8.41,-.16,0);
+      for (let k=0;k<3;k++) {
+        glazing(w,a+.1+k*2.67,a+2.73+k*2.67,top-10.98,top-8.61,-.18,2,3+k%2);
+      }
+      w.box(steel,a,b,top-11.21,top-11.1,-.29,0);
     }
   }
 
-  // Slabs run around the faceted bay side. The upper terrace sits
-  // farther back behind the parapet than the first ribbon of glass.
-  for (const [lo,hi] of [[-8.1,-6.1],[-4,-1.96]]) {
-    shell(batch,ring,ring,top+lo,top+hi,concrete,cap);
-    batch.floor(shade,ring,top+lo);
-    for (const w of outer) {
-      const count = Math.round(w.length/4.5);
-      for (let j=1;j<count;j++) {
-        const u = w.length*j/count;
-        w.panel(roof,u-.028,u+.028,top+lo,top+hi,-.012);
-      }
-    }
+  // The lower ribbon nearly meets the fascia. Set the top storey
+  // behind an open terrace, with a continuous shadow under each lip.
+  const crown = inset(ring,.985);
+  for (const [outline,lo,hi] of [[ring,-8.15,-6],[ring,-3.89,-1.61],[crown,-.27,1.45]]) {
+    batch.floor(shade,outline,top+lo);
+    batch.floor(cap,outline,top+hi);
+    for (const w of faces(outline)) concrete(w,top+lo,top+hi);
   }
-  for (const [scale,lo,hi] of [[.986,-6.1,-4],[.93,-1.96,-.64]]) {
+  for (const [scale,lo,hi] of [[.993,-6,-3.89],[.956,-1.61,-.27]]) {
+    const terrace = scale===.956;
     for (const [i,w] of faces(inset(ring,scale)).entries()) {
-      const n = Math.max(1,Math.round(w.length/1.95));
-      w.panel(shade,0,w.length,top+hi-.19,top+hi,-.012);
       if (i>4) {
         w.panel(pane,0,w.length,top+lo,top+hi);
         continue;
       }
+      const n = Math.max(1,Math.round(w.length/2.03));
       for (let j=0;j<n;j++) {
-        const a = w.length*j/n, b = w.length*(j+1)/n;
-        const tone = (i*3+Math.floor(j/4)+j%2)%5;
-        glazing(w,a,b,top+lo,top+hi,0,2,tone);
+        const tone = terrace ? 3+j%2 : (i+Math.floor(j/3)+j%2)%3;
+        glazing(w,w.length*j/n,w.length*(j+1)/n,top+lo,top+hi,0,2,tone);
+      }
+      if (terrace) {
+        const edge = outer[i];
+        for (const y of [.38,.77,1.04]) edge.panel(steel,0,edge.length,top+lo+y,top+lo+y+.045);
+        for (let j=0;j<n;j+=2) {
+          const a = edge.length*j/n;
+          edge.panel(steel,a,a+.06,top+lo,top+lo+1.04);
+        }
       }
     }
   }
-  const crown = inset(ring,.973);
-  batch.floor(shade,crown,top-.64);
-  shell(batch,crown,crown,top-.64,top+.96,concrete,cap);
 
   // The long stair/plant enclosure parallels the south wall. Leave
   // clear roof between it, the shorter return and the cooling banks.
-  const south = outer[4];
+  const south = outer[4], deck = top+1.45;
   function housing(a,b,d,width,height) {
-    const y = top+.96;
-    south.box(roof,a,b,y,y+height,d,d+width);
-    south.box(cap,a-.14,b+.14,y+height,y+height+.19,d-.14,d+width+.14);
-    south.panel(steel,a+.72,b-.72,y+.38,y+height-.3,d-.03);
+    const high = deck+height;
+    south.box(roof,a,b,deck,high,d,d+width);
+    south.box(cap,a-.14,b+.14,high,high+.19,d-.14,d+width+.14);
+    south.panel(steel,a+.72,b-.72,deck+.38,high-.3,d-.03);
+    for (const x of [a,b]) {
+      const end = x+(x===a ? -.02 : .02);
+      const p = (y,z)=>south.point(end,y,d+z);
+      batch.quad(steel,p(deck+.38,.8),p(deck+.38,width-.8),p(high-.3,width-.8),p(high-.3,.8));
+    }
   }
+  // Stepped access head and open guard above the south plant screen.
   housing(12,42,9,10,2.85);
+  housing(13,17,9.8,4.2,4.15);
+  for (const y of [3.58,4.08]) south.panel(steel,17,23,deck+y,deck+y+.07,9.12);
+  for (let x=17;x<=23;x+=2) south.panel(steel,x,x+.08,deck+3,deck+4.15,9.12);
   housing(31,41,19,21,2.2);
   housing(49,64,32,13,3.1);
-  housing(35,65,54,7,1.75);
+  for (let a=35;a<65;a+=7.5) housing(a,a+6.65,54,7,1.75);
+}
+
+// Four precast bays fit beneath the five ribbon tiles in the shared
+// skyline atlas. Keep the joint shadow and form marks together at distance.
+function precastPanels(ctx) {
+  ctx.save();
+  ctx.translate(0,192);
+  const wash=ctx.createLinearGradient(0,0,0,64);
+  for (const [y,tint] of [[0,'#a39887'],[.07,'#c4bcab'],[.78,'#d7cebd'],[.97,'#c5bcaf'],[1,'#92887b']]) {
+    wash.addColorStop(y,tint);
+  }
+  ctx.fillStyle=wash;
+  ctx.fillRect(0,0,320,64);
+  for (let x=0;x<320;x++) {
+    ctx.fillStyle='rgba(76,60,45,'+(.04+.026*Math.sin(x*43.1)+.014*Math.sin(x*.12))+')';
+    ctx.fillRect(x,0,1,64);
+  }
+  for (let x=0;x<320;x+=80) {
+    ctx.fillStyle='#645d56';
+    ctx.fillRect(x+1,0,1,64);
+    ctx.fillStyle='#eee4ce';
+    ctx.fillRect(x+2,0,1,64);
+  }
+  ctx.restore();
 }
 
 // One strip for the Commons. Put the glazing, brick piers and arches into
@@ -220,14 +263,22 @@ function skylineGlazing(batch,finish) {
   canvas.width=1024; canvas.height=512;
   const ctx=canvas.getContext('2d');
   const glass=['#4e6671','#79929b','#445464','#61757e'];
-  const ribbon=['#3b556d','#506779','#587286','#35485d','#49667f'];
+  const ribbon=['#92a3b1','#a1adb7','#8b9ba8','#657485','#707f8b'];
   for (let i=0;i<13;i++) {
     const x=i%8*64,y=Math.floor(i/8)*128;
     ctx.fillStyle='#343e46';
     ctx.fillRect(x,y,64,128);
     if (i>=8) {
-      ctx.fillStyle=ribbon[i-8];
-      ctx.fillRect(x+4,y,60,128);
+      const reflection=ctx.createLinearGradient(x,y,x+2,y+64);
+      reflection.addColorStop(0,'#1e2733');
+      reflection.addColorStop(.16,i<11 ? '#62788c' : '#384952');
+      reflection.addColorStop(.68,ribbon[i-8]);
+      reflection.addColorStop(.76,i<11 ? '#94a2aa' : '#514f4a');
+      reflection.addColorStop(1,i<11 ? '#6c8191' : '#413f3d');
+      ctx.fillStyle=reflection;
+      ctx.fillRect(x+3,y+2,61,60);
+      ctx.fillStyle='#a6adb0';
+      ctx.fillRect(x+3,y+3,1,58);
       continue;
     }
     const margin=i<4 ? 8 : 4;
@@ -251,6 +302,7 @@ function skylineGlazing(batch,finish) {
   }
   ctx.fillStyle='#151f26';
   for(const y of [139,165,231])ctx.fillRect(328,y,176,5);
+  precastPanels(ctx);
   davisElevation(ctx);
   loftWindows(ctx);
   commonsStrip(ctx);
@@ -268,7 +320,15 @@ function skylineGlazing(batch,finish) {
   function glazing(w,a,b,lo,hi,depth,style,tone) {
     const tile=style*4+tone;
     w.panel(mat,a,b,lo,hi,depth);
-    tileUV(tile%8*64,Math.floor(tile/8)*128,64,128);
+    tileUV(tile%8*64,Math.floor(tile/8)*128,64,style===2 ? 64 : 128);
+  }
+  function concrete(w,lo,hi) {
+    const bays=Math.max(1,Math.round(w.length/3.85));
+    for (let i=0;i<bays;i+=4) {
+      const n=Math.min(4,bays-i);
+      w.panel(mat,w.length*i/bays,w.length*(i+n)/bays,lo,hi);
+      tileUV(0,192,80*n,64);
+    }
   }
   function strip(w,a,b,lo,hi,d,count,y=0,end=188,first=0,back=d,inset=0) {
     batch.quad(mat,w.point(a,lo,d),w.point(b,lo,d),w.point(b,hi,back),w.point(a+inset,hi,back));
@@ -299,7 +359,7 @@ function skylineGlazing(batch,finish) {
     batch.quad(mat,w.point(3,y,d-1),w.point(33,y,d-1),w.point(33,y,d+4),w.point(3,y,d+4));
     tileUV(928,240,96,16);
   }
-  return {glazing,strip,davis,grille,loftLight,rooflights};
+  return {glazing,strip,davis,grille,loftLight,rooflights,concrete};
 }
 
 // Match unnamed OSM outlines by their first east/north vertex, independent
@@ -317,7 +377,7 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
   const glass = ['#4e6671','#79929b','#445464','#61757e'].map(finish);
   let brick;
 
-  const {glazing,strip,davis,grille,loftLight,rooflights}=skylineGlazing(batch,finish);
+  const {glazing,strip,davis,grille,loftLight,rooflights,concrete}=skylineGlazing(batch,finish);
   function windowBay(w,a,b,lo,hi,sign,tone,depth=0) {
     glazing(w,a,b,lo,hi,depth+.16*sign,b-a>1.6 ? 1 : 0,tone%4);
   }
@@ -745,7 +805,7 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
     if (!kind) return false;
     const side = kind==='studio'?4:0;
     brick ??= broadwayBrick(finish,wall(ring[side],ring[side+1]));
-    if (kind==='studio') broadcastCenter(batch,wall,ring,base+h,finish,shell,inset,brick,glazing);
+    if (kind==='studio') broadcastCenter(batch,wall,ring,base+h,finish,shell,inset,brick,glazing,concrete);
     else if (kind==='bayCommons') bayCommons(ring,base);
     else if (kind==='commons') commons(ring,base,h);
     else if (kind==='cove' || kind==='davis') housing(ring,base,kind==='cove');
