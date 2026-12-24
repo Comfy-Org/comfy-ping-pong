@@ -987,11 +987,80 @@ function pressCourt(roads, { brick, grass, walks }, kerbs, asphalt, mass) {
   curb([side.point(3.98, 1.88), side.point(side.length - 12.16, 1.88)], kerbs, mass);
   walks.shape([at(length, 0), at(length + 1.71, -0.72), at(length + 2.35, 33.24),
     side.point(0, 1.84), ring[13], ring[12]]);
-  // Join the office lobby to the through walk without narrowing it.
+  // Join the recessed entrance to the through walk without narrowing it.
   walks.shape([at(length, 0), at(length, -3.52), at(0, -2.79), at(0, 0)]);
   walks.shape([at(0.94, -1.92), at(0.94, 2.88), at(-1.69, 18.28),
     at(-1.54, 22.55), at(-4.45, 22.55), at(-1.71, -1.92)]);
-  walks.ribbon([at(length * 0.514, 2.16), at(length * 0.514, -3.29)], 4.26, false);
+  walks.ribbon([at(length * 0.514, 2.55), at(length * 0.514, -3.29)], 4.7, false);
+}
+
+// Between the two stone fronts the parking aisle crosses the public
+// walk on a skew. Measure along it from the sidewalk, positive offsets
+// towards the press building. Keep the two rows of cars on their lots.
+function pressEntrance(roads, { walks, brick, grass, borders }, kerbs, asphalt, mass) {
+  const { pts, width } = roads.find(r => r.id === 400665824);
+  const at = edgeFrame(pts.at(-2), pts.at(-3)).point;
+  const half = width / 2;
+  const round = (a, b, c) => Array.from({ length: 9 }, (_, i) => {
+    const t = i / 8;
+    return at(...a.map((v, j) => (1 - t) ** 2 * v + 2 * t * (1 - t) * b[j] + t * t * c[j]));
+  });
+  // Turn in from the avenue before the first parking stalls. Both
+  // verges sweep behind the existing tree wells, past the driveway.
+  const east = [...round([1.54, -half], [3.07, -half], [4.52, -3.94]),
+    ...round([4.52, -3.94], [6.28, -4.84], [6.28, -6.36]).slice(1), at(6.28, -8.44)];
+  const west = [...round([0.8, half], [2.09, half], [3.29, 3.89]),
+    ...round([3.29, 3.89], [4.49, 4.78], [4.49, 6.23]).slice(1), at(4.49, 8.3)];
+  for (const [edge, end] of [[east, -8.44], [west, 8.3]]) {
+    asphalt.shape([...edge, at(8.25, end), at(8.25, 0), at(0, 0)]);
+    kerbs.ribbon(edge.slice(0, 5), 0.44, false);
+    curb(edge.slice(4), kerbs, mass);
+  }
+  brick.shape([at(-2.27, 10.67), at(0.62, -12.69), at(7.05, -12.69), ...east.slice().reverse(),
+    ...west, at(5.1, 10.67)]);
+  grass.shape([at(2.68, -5.24), at(3.43, -10.08), at(5.9, -10.08), at(5.9, -6.06),
+    at(5.48, -5.22), at(4.38, -4.45)]);
+  grass.shape([at(0.95, 6.13), at(0.68, 8.46), at(4.23, 8.46), at(4.23, 6.28),
+    at(3.67, 5.14), at(2.66, 4.64)]);
+  walks.shape([at(-1.54, 3.92), at(-0.79, -3.92), at(1.81, -3.92),
+    at(1.17, -2.4), at(0.72, 2.39), at(0.81, 3.92)]);
+
+  // Wrap the heads of the bays with a continuous footway to the
+  // back wing. Stop the raised curb before the drive at the far end.
+  const edge = [[6.28, -8.44], [27.3, -8.68], [30.55, -8.69], [47.6, -8.81]];
+  const stations = edge.map(([t, d]) => offset => at(t, d - offset));
+  sidewalkCurb(mass, stations, 0.29);
+  borders.push({ stations, width: 0.29 });
+  brick.shape([at(3, -12.73), at(3, -8.41), ...stations.map(p => p(0)), at(49.06, -8.8),
+    at(49.2, -11.87), at(28.36, -11.22), at(28.36, -12.36)]);
+  walks.shape([at(1.7, -12.42), at(2.56, -10.04), at(27.26, -9.91), at(29.33, -9.38),
+    at(48.99, -9.6), at(49.03, -11.52), at(29.39, -11.06), at(27.44, -11.87)]);
+}
+
+// At the annex the west edge of Magazine Lane reaches the wall.
+// Return the concrete walk over the road bed, narrowing the one-way
+// approach gently and lowering the last curb before the crossing.
+function magazineWalk(roads, { walks, borders, bars }, mass) {
+  const { pts } = roads.find(r => r.id === 20606803);
+  const lane = edgeFrame(pts.at(-2), pts.at(-3)).point;
+  // The mapped crossing has a node at the lane centre. Paint one
+  // continuous run, square to the curb and clear of the two aprons.
+  // Square off the round end of the eastern footpath before the paint.
+  const crossing = edgeFrame(lane(0.39, -2.78), lane(-0.47, 4.08)).point;
+  walks.ribbon([crossing(-0.12), crossing(1.24)], 2.4, false);
+  bars.stripes([crossing(1.31), crossing(4.78)], 2.4, 0.46, 0.46);
+  const stations = [[1.58, 1.92], [8, 1.86], [24, 1.71], [39.88, 1.5],
+    [43.12, 1.69], [45.4, 2.28], [48.35, 3.37], [50.72, 3.72]]
+    .map(([t, d]) => offset => lane(t, d + offset));
+  walks.shape([lane(-1.62, 4.12), lane(-1.52, 2.47), lane(-1.14, 2.18), lane(0.34, 2.04),
+    ...stations.map(p => p(0)), lane(50.72, 4.22), lane(43.22, 4.22), lane(1.17, 3.86)]);
+  sidewalkCurb(mass, stations, 0.26);
+  borders.push({ stations: stations.slice(0, 5), width: 0.26 });
+  const { ring } = building(407402895);
+  const front = edgeFrame(ring[1], ring[2]).point;
+  walks.shape([front(0, -0.07), front(23.15, -0.07), front(24.38, 1.24), front(0.24, 1.64)]);
+  walks.shape([front(10.45, 0.77), front(10.45, -0.42), front(11.14, -1.61),
+    front(13.7, -1.61), front(14.39, -0.42), front(14.39, 0.77)]);
 }
 
 // Round the mouths of Voss, the former press drive, Magazine Lane,
@@ -1124,7 +1193,8 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
   treeVerge(avenues, kerbs, mass);
   avenueCorners(roads, kerbs, asphalt);
   pressCourt(roads, avenues, kerbs, asphalt, mass);
-  walks.ribbon([[-262.06, -72.48], [-260.72, -69.62]], 1.61, false);
+  pressEntrance(roads, avenues, kerbs, asphalt, mass);
+  magazineWalk(roads, avenues, mass);
   const runs = [];
   for (const r of roads) {
     if (!r.oneWay || (r.name !== 'East Brambleton Avenue' && r.name !== 'West Brambleton Avenue')) continue;

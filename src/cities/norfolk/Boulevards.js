@@ -598,6 +598,7 @@ export function boulevards(plan, plaza) {
     if (road.id === 1215394582) continue; // continuous walk across the two aprons at 440
     // One continuous ladder over the Boush fork, laid with the hotel kerb.
     if (road.id === 1493522574 || road.id === 1493522576) continue;
+    if (road.id === 1140671179) continue; // fitted to the Magazine Lane return in BrambletonStreet
     if (road.id === 1215394591) continue; // fitted to the bank drive on Boush
     if (saintPaulsCuts.has(road.id) || crossesBrambleton(road.id, v)) continue;
     const pts = [at(0, 0), at(length, 0)];

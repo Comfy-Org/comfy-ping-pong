@@ -2,70 +2,106 @@ import { FRONTAGE } from '../materials.js';
 import { roofSheets } from './parts.js';
 import { around, brickFace, face, shopWindows, windowBay, lights } from './StreetFront.js';
 
-const { precast, lintel, cornice, slate, silver, recess, windows, sky, officeGlass, roofs } = FRONTAGE;
+const { precast, lintel, cornice, slate, silver, recess, windows, officeGlass, roofs } = FRONTAGE;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
-// Set the doors back into the plan. Both stone fronts have a deep
-// shaded opening, with the full width of the wall carried above it.
-function vestibule(mass, bricks, ring, top, l, r, height, depth) {
-  const f = face(mass, ring[0], ring[1]);
-  const { point, length: w } = f;
-  const left = point(l), right = point(r), a = point(l, -depth), b = point(r, -depth);
-  mass.block([ring[0], left, a, b, right, ...ring.slice(1)], { top: height, tone: cornice, edges: false });
-  mass.block(ring, { base: height, top, tone: precast, roof: roofs[0], soffit: true });
-  const stone = (a, b, base) => brickFace(bricks, a, b, top, precast, base, { scale: 6 });
-  stone(ring[0], left, 0);
-  stone(right, ring[1], 0);
-  stone(left, right, height);
-  for (const [start, end] of [[0, l], [r, w]]) f.band(start, end, 0, 0.31, 0.1, slate);
-  const doors = face(mass, a, b);
-  doors.panel(0, r - l, 0, height, recess, 0.04);
-  return doors;
-}
-
-// Five groups of narrow lights across Brambleton. The three upper
-// floors share vertical stone reveals and a fluted pier between groups.
-function officeWall({ band, panel, point, length: w }, front, glass) {
-  const count = front ? 5 : 3, bay = w / count;
-  band(0, w, 5.68, 5.87, 0.23, cornice);
-  band(0, w, 5.87, 6.04, 0.31, lintel);
-  for (let j = 0; j < count; j++) {
-    const portal = front && j === 2, x = (j + 0.5) * bay;
-    const d = portal ? 0.46 : 0;
+// Coursed limestone wraps the three exposed faces of the old press
+// building. The recessed ribbons stop at a continuous ground-floor belt.
+// The Brambleton portal stands proud of both the wall and the parapet.
+const stone = FRONTAGE.paint[0];
+const top = 19.85;
+function stoneWall(bricks, glass, f, groups, front) {
+  const { point, length: w, band, panel } = f;
+  const pitch = w / groups.length;
+  for (let j = 0; j < groups.length; j++) {
+    const a = pitch * j, b = a + pitch, x = (a + b) / 2;
+    const portal = front && j === 2;
+    const out = portal ? 0.38 : 0;
+    const ashlar = (l, r, y, h) => {
+      const depth = y < 5.48 ? 0 : out;
+      band(l, r, y, h, depth, stone, -0.58);
+      brickFace(bricks, point(l, depth), point(r, depth), h, stone, y, { scale: 5.7, offset: l, rise: y });
+    };
+    const n = groups[j], step = Math.min(1.64, (pitch - 1.13) / n);
+    const half = step * 0.409;
     if (portal) {
-      band(x - 3.55, x + 3.55, 4.95, 20.82, d, precast);
-      band(x - 3.65, x + 3.65, 20.82, 21.02, 0.59, lintel, -0.54);
-      for (let i = -2; i <= 2; i++) {
-        const t = x + i * 0.29;
-        band(t - 0.1, t + 0.1, 18.12 + Math.abs(i) * 0.23, 21.29 - Math.abs(i) * 0.13, 0.66, cornice, d);
-      }
+      for (const l of [a, x + 2.34]) ashlar(l, l + pitch / 2 - 2.34, 0, 5.48);
+    } else {
+      ashlar(a, b, 0, 1.12);
+      band(a, b, 0, 0.29, 0.052, cornice);
     }
-    for (let i = -1; i <= 1; i++) {
-      const t = x + i * bay * 0.229, half = bay * 0.095;
-      const a = t - half, b = t + half;
-      panel(a - 0.08, b + 0.08, 6.56, 18.06, cornice, d + 0.045);
-      for (const y of [1.18, 6.76, 10.81, 14.86]) {
+    ashlar(a, b, 5.48, 6.68);
+    ashlar(a, b, 17.89, portal ? 21.06 : top);
+    let start = a;
+    for (let k = 0; k < n; k++) {
+      const t = x + (k - (n - 1) / 2) * step;
+      const l = t - half, r = t + half;
+      if (!portal) ashlar(start, l, 1.12, 5.48);
+      ashlar(start, l, 6.68, 17.89);
+      start = r;
+      // Recess the glass behind the stone returns. The upper spandrels
+      // sit halfway between the glazing and the fluted piers.
+      for (const y of [1.12, 6.68, 10.66, 14.64]) {
         if (portal && y < 2) continue;
-        const h = y < 2 ? 4.92 : y + 2.72;
-        panel(a, b, y, h, recess, d + 0.066);
-        glass.panel(point(a + 0.089), point(b - 0.089), y + 0.1, h - 0.1, recess, d + 0.091,
-          windows[(j + i + 1) % 3]);
-        band(a - 0.07, b + 0.07, y - 0.14, y, d + 0.16, lintel, d);
-        if (y < 2) panel(a, b, 3.66, 3.77, silver, 0.12);
-      }
-      for (const s of [-1, 1]) {
-        const edge = t + s * (half + 0.09);
-        band(edge - 0.056, edge + 0.056, 6.42, 18.06, d + 0.15, precast, d);
+        const h = y < 2 ? 5.04 : y + 2.88;
+        if (y < 2) ashlar(l, r, h, 5.48);
+        else {
+          const end = y === 14.64 ? 17.89 : y + 3.98;
+          band(l, r, h, end, out - 0.1, precast, -0.56);
+          panel(l + 0.09, r - 0.09, h + 0.08, end - 0.06, stone, out - 0.085);
+        }
+        band(l, r, y, h, out - 0.27, slate, -0.58);
+        glass.panel(point(l + 0.074), point(r - 0.074), y + 0.08, h - 0.08,
+          recess, out - 0.24, (k + j) % 3 ? officeGlass[0] : windows[2]);
+        if (y < 2) panel(l, r, 3.74, 3.87, silver, -0.19);
+        band(l - 0.044, r + 0.044, y - 0.11, y, out + 0.086, cornice, -0.31);
       }
     }
-    for (let k = -1; k <= 1; k++) {
-      const t = j * bay + 0.27 + k * 0.17;
-      band(t - 0.053, t + 0.053, 6.08, 18.87, 0.19, lintel);
+    if (!portal) ashlar(start, b, 1.12, 5.48);
+    ashlar(start, b, 6.68, 17.89);
+    if (portal) {
+      band(a, b, 21.06, 21.21, 0.52, cornice, -0.58);
+      for (let k = -1; k <= 1; k++) {
+        const t = x + k * 0.32;
+        band(t - 0.12, t + 0.12, 18.14 + Math.abs(k) * 0.36, 20.46, 0.49, lintel, out);
+      }
+    } else {
+      band(a, b, 6.01, 6.14, 0.14, cornice);
+      band(a, b, 19.18, 19.49, 0.19, lintel, -0.29);
+      band(a, b, 19.49, 19.88, 0.31, cornice, -0.34);
+      band(a, b, 19.88, 20.07, 0.4, slate, -0.47);
     }
   }
-  for (const [lo, hi, out, tone] of [[19.17, 19.36, 0.23, cornice], [19.36, 19.56, 0.34, lintel],
-    [19.56, 19.85, 0.17, precast], [19.85, 20.13, 0.4, lintel]]) {
-    band(-out, w + out, lo, hi, out, tone, -0.32);
+  for (let j = 0; j <= groups.length; j++) {
+    const t = Math.max(0.38, Math.min(w - 0.38, j * pitch));
+    for (let k = -2; k <= 2; k++) {
+      const a = t + k * 0.15;
+      band(a - 0.048, a + 0.048, 6.28, 18.88, 0.115, lintel);
+    }
+  }
+}
+
+function entrance(mass, glass, f) {
+  const { point, band, length } = f, mid = length / 2;
+  const left = mid - 2.34, right = mid + 2.34;
+  const doors = face(mass, point(left, -2.51), point(right, -2.51));
+  for (const a of [left, right - 0.17]) {
+    band(a, a + 0.17, 0, 5.48, 0.025, recess, -2.55);
+  }
+  for (const [a, b] of [[point(left + 0.17), point(left + 0.17, -2.51)],
+    [point(right - 0.17, -2.51), point(right - 0.17)]]) {
+    const reveal = face(mass, a, b);
+    lights(glass, reveal, 0.04, reveal.length - 0.04, 0.13, 4.78, 2, slate);
+    reveal.panel(0, reveal.length, 2.84, 3.06, slate, 0.11);
+  }
+  lights(glass, doors, 0.16, 4.52, 0.04, 2.84, 4, silver);
+  doors.band(0, 4.68, 2.84, 3.06, 0.18, slate);
+  doors.panel(0.16, 4.52, 3.06, 5.32, FRONTAGE.shop, 0.06, lintel);
+  band(left - 0.74, right + 0.74, 4.89, 5.76, 3.09, stone, -2.56);
+  band(left - 0.8, right + 0.8, 5.76, 5.91, 3.17, slate, -0.58);
+  for (let i = 0; i < 6; i++) {
+    const d = 2.66 - i * 0.88;
+    band(left + 0.29, right - 0.29, 4.84, 4.9, d, lintel, d - 0.15);
   }
 }
 
@@ -207,18 +243,18 @@ export function pilotPlace(mass, bricks, glass, decks, { ring: p }) {
   const corner = mix(p[10], p[11], 0.028);
   const office = [corner, p[11], west, p[9]];
   const f = face(mass, corner, p[11]), mid = f.length / 2;
-  const doors = vestibule(mass, bricks, office, 19.85, mid - 2.11, mid + 2.11, 4.96, 2.15);
-  lights(glass, doors, 0.04, 4.18, 0.09, 2.74, 4, recess);
-  doors.band(0, 4.22, 2.74, 2.94, 0.19, slate);
-  doors.panel(0.07, 4.15, 2.94, 4.87, FRONTAGE.shop, 0.074, lintel);
-  for (const i of [0, 1, 3]) {
-    const wall = face(mass, office[i], office[(i + 1) % 4]);
-    if (i) brickFace(bricks, wall.point(0), wall.point(wall.length), 19.85, precast, 0, { scale: 6 });
-    officeWall(wall, !i, glass);
-  }
-  f.band(mid - 3.04, mid + 3.04, 4.12, 4.31, 3.44, slate);
-  f.band(mid - 3, mid + 3, 4.31, 5, 3.38, lintel);
-  f.band(mid - 3.04, mid + 3.04, 5, 5.14, 3.44, slate);
+  // Keep the silhouette on the mapped corners. Pull the core back to
+  // clear the reveals and cut the threshold right through the plinth.
+  const outer = [f.point(0.55, -0.52), f.point(f.length - 0.55, -0.52),
+    mix(west, p[9], 0.016), mix(p[9], west, 0.016)];
+  const notch = [f.point(mid - 2.34, -0.52), f.point(mid - 2.34, -2.51),
+    f.point(mid + 2.34, -2.51), f.point(mid + 2.34, -0.52)];
+  mass.block([outer[0], ...notch, ...outer.slice(1)], { top: 5.48, tone: recess, edges: false });
+  mass.block(outer, { base: 5.48, top, tone: stone, roof: roofs[0], edges: false });
+  stoneWall(bricks, glass, f, [3, 3, 3, 3, 3], true);
+  stoneWall(bricks, glass, face(mass, p[11], west), [3, 4, 1], false);
+  stoneWall(bricks, glass, face(mass, p[9], corner), [1, 4, 3], false);
+  entrance(mass, glass, f);
   // Broad setback penthouse and the narrow mast on the centre pier.
   roofSheets(decks, office, 19.88, 0);
   roofRoom(mass, f.rect(mid - 5.24, mid + 5.24, -5.28, -13.9), 19.85, 23.27, lintel);
@@ -227,28 +263,52 @@ export function pilotPlace(mass, bricks, glass, decks, { ring: p }) {
   pressPlant(mass, bricks, glass, decks, p, f, west);
 }
 
-// 114 W Brambleton. Low stone shop, blue masonry returns and a
-// taller service bay behind the slight jog along the west wall.
-export function pilotAnnex(mass, bricks, { ring: p }) {
+// Magazine Lane. The shallow display windows and splayed entrance
+// share a pale surround, with a lower roof behind the street parapet.
+export function pilotAnnex(mass, bricks, glass, decks, { ring: p }) {
   const cut = mix(p[1], p[0], 0.6);
-  const doors = vestibule(mass, bricks, [p[1], p[2], p[3], cut], 5.51, 11.65, 13.18, 3.13, 1.27);
-  doors.panel(0.12, 1.41, 0.06, 3.04, silver, 0.08);
-  doors.panel(0.21, 1.32, 0.19, 2.43, recess, 0.11, sky);
   const f = face(mass, p[1], p[2]);
-  f.band(0, f.length, 5.51, 5.67, 0.12, cornice, -0.31);
-  f.panel(1.52, 10.02, 0.38, 3.63, silver, 0.07);
-  for (let j = 0; j < 6; j++) {
-    const a = 1.59 + j * 1.4;
-    f.panel(a, a + 1.31, 0.46, 2.43, recess, 0.1, windows[1]);
-    f.panel(a, a + 1.31, 2.52, 3.55, windows[1], 0.1, sky);
+  const { point, band, length: w } = f;
+  const outline = [p[1], p[2], p[3], cut];
+  const entry = 12.42;
+  const left = point(entry - 1.27, -1.58), right = point(entry + 1.27, -1.58);
+  const lower = [p[1], point(1.08), point(1.08, -0.42), point(entry - 1.91, -0.42),
+    left, right, point(entry + 1.91, -0.42), point(w - 1.08, -0.42), point(w - 1.08), ...outline.slice(1)];
+  mass.block(lower, { top: 3.82, tone: recess, edges: false });
+  mass.block(outline, { base: 3.82, top: 4.69, tone: stone, soffit: true, roof: roofs[1] });
+  roofSheets(decks, outline, 4.72, 0);
+  const doors = face(mass, left, right);
+  lights(glass, doors, 0.04, 2.5, 0.03, 3.72, 2, silver, 1);
+  doors.panel(0, 2.54, 2.68, 2.81, silver, 0.105);
+  for (const [a, b, count] of [[1.08, entry - 1.91, 6], [entry + 1.91, w - 1.08, 4]]) {
+    const wall = face(mass, point(a, -0.42), point(b, -0.42));
+    lights(glass, wall, 0, b - a, 0.53, 3.77, count, silver, count);
+    wall.band(0, b - a, 2.71, 2.81, 0.16, silver);
+    band(a, b, 0, 0.51, 0, precast, -0.44);
+    band(a, b, 0.51, 0.59, 0.055, cornice, -0.45);
   }
-  for (const x of [16.08, 20.37]) windowBay(f, x, 2.65, 1.56, 1.86, 1, 0, 1);
+  for (const t of [0, w - 1.08]) band(t, t + 1.08, 0, 3.82, 0.027, stone, -0.47);
+  band(0, w, 3.82, 5.18, 0.053, stone, -0.37);
+  band(0, w, 5.18, 5.29, 0.16, slate, -0.43);
+  band(entry - 2.1, entry + 2.1, 3.47, 3.69, 1.26, slate, -1.62);
+  band(entry - 2.1, entry + 2.1, 3.69, 3.82, 1.3, silver, -1.62);
+  // Step the coping down along the blue brick returns. Leave the
+  // lower wall solid beside the narrow lane and group high steel lights.
   for (const [a, b] of [[cut, p[1]], [p[2], p[3]]]) {
     const side = face(mass, a, b);
-    brickFace(bricks, a, b, 5.51, officeGlass[2]);
-    side.band(0, side.length, 5.35, 5.56, 0.12, slate, -0.2);
-    for (const t of [9, 14, 19]) windowBay(side, t, 1.06, 1.59, 1.81, 2, 0, 1);
+    const n = 4, pitch = (side.length - 3.6) / n;
+    brickFace(bricks, a, b, 4.69, officeGlass[2]);
+    side.band(0, side.length, 4.69, 4.98, 0.04, officeGlass[1], -0.32);
+    side.band(0, side.length, 4.98, 5.09, 0.13, slate, -0.38);
+    for (let i = 0; i < n; i++) {
+      const x = 1.8 + (i + 0.5) * pitch;
+      lights(glass, side, x - 1.59, x + 1.59, 2.08, 3.77, 3, slate, i);
+      side.band(x - 1.69, x + 1.69, 1.96, 2.08, 0.16, cornice);
+    }
   }
-  annexWing(mass, bricks, [cut, p[3], p[4], p[5], p[0]], 7.04);
-  roofRoom(mass, f.rect(2, 14, -28, -35.7), 7.04, 10.14, silver);
+  const rear = [cut, p[3], p[4], p[5], p[0]];
+  annexWing(mass, bricks, rear, 6.06);
+  brickFace(bricks, cut, p[3], 6.06, officeGlass[1], 4.69);
+  roofSheets(decks, rear, 6.09, 0);
+  roofRoom(mass, f.rect(2, 14, -28, -35.7), 6.06, 8.41, silver);
 }
