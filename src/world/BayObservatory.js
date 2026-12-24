@@ -20,8 +20,9 @@ export const bayEndEdge=[[-597.79,264.82],[-597.91,256.08],[-595.69,256.15],
   [-579.08,174.39],[-578.96,186.69],[-575.61,186.65]];
 // One continuous ring from the south walkway, around the pavilion and onto
 // the western overlook. The two concave corners bound the enclosed rooms.
-export const bayEndReturn=[...bayEndEdge,[-575.24,207.64],[-571.12,207.56],
-  [-570.73,218.92],[-561.28,218.76],[-561.03,231.12],[-582.56,231.44],
+const terraceCorner=[-561.28,218.76];
+const terraceEdge=[[-571.12,207.56],[-570.73,218.92]];
+export const bayEndReturn=[...bayEndEdge,[-575.24,207.64],...terraceEdge,terraceCorner,[-561.03,231.12],[-582.56,231.44],
   [-582.20,256.22],[-552.33,255.78],[-552.29,258.65],[-514.87,258.20]];
 
 const northShed=[[-655.22,23.69],[-611.97,23.01],...pier17EndCorners];
@@ -97,6 +98,30 @@ function finishApron(material){
   material.map=apronConcreteMap;
   material.userData.groundTiling=true;
   return material;
+}
+
+// Map the broad canopy shadow across the loading apron, independent of
+// the concrete repeat. It softens at the outer girder and terrace end.
+function galleryShade(w){
+  const canvas=document.createElement('canvas');
+  canvas.width=512;canvas.height=128;
+  const ctx=canvas.getContext('2d');
+  const shade=ctx.createLinearGradient(0,128,0,0);
+  for(const [d,color] of [[0,'#404040'],[.32,'#818181'],[3.4,'#aaa'],[5.2,'#ddd'],
+    [6.6,'#fff'],[8,'#fff'],[8.4,'#888']])shade.addColorStop(d/8.46,color);
+  ctx.fillStyle=shade;
+  ctx.fillRect(0,0,512,128);
+  const end=ctx.createLinearGradient(0,0,13,0);
+  end.addColorStop(0,'rgba(255,255,255,.52)');
+  end.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=end;
+  ctx.fillRect(0,0,13,128);
+  const ao=new THREE.CanvasTexture(canvas);
+  const [x,z]=w.origin;
+  ao.matrixAutoUpdate=false;
+  ao.matrix.set(w.tx/w.length,-w.tz/w.length,-(w.tx*x+w.tz*z)/w.length,
+    -w.tz/8.46,-w.tx/8.46,(w.tz*x-w.tx*z)/8.46,0,0,1);
+  return ao;
 }
 
 export function buildBayObservatory(batch,ground,wall,solid,m,parent){
@@ -212,9 +237,12 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
     turned(batch,m.pile,x,z,[[-3.1,.20],[top,.205],[top+.003,.001]],10);
   }
   // The original dock slab and fenders stand below the north loading gallery.
-  const shed=wall(xy([-561.48,207.4]),xy([-564.30,37]));
+  // The apron carries the last loading bay as far as the terrace, beyond
+  // the end of the parallel public path. Meet its skew edge at the wall.
+  const shed=wall(xy(terraceCorner),xy([-564.30,37]));
   const pierConcrete=solid('#989d96'), substructure=solid('#858a85');
   const deck=finishApron(solid('#cbc8be'));
+  deck.aoMap=galleryShade(shed);
   ground.slab(shed,deck,0,shed.length,-.32,.051,-.15,8.46);
   shed.box(pierConcrete,0,shed.length,-.68,-.26,7.66,8.41);
   for(let s=1.2;s<shed.length;s+=3.25){
@@ -222,7 +250,28 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
     turned(batch,pierConcrete,x,z,[[-3.3,.275],[-1.02,.275],[-.84,.37],[-.65,.37]],10);
     shed.box(substructure,s-.43,s+.43,-.87,-.65,7.54,8.45);
   }
-  shed.box(cap,0,shed.length,.44,.57,8.30,8.45);
+  // The two surveyed edges diverge at the terrace. Close the wedge
+  // with the stepped concrete divider seen in the Pier 17 aerial.
+  // Keep the solid entirely on the loading side of the walking boundary.
+  const edge=wall(xy(terraceEdge[0]),xy(terraceEdge[1]));
+  const joint=edge.point(0,0,0);
+  const run=(joint[0]-shed.origin[0])*shed.tx+(joint[2]-shed.origin[1])*shed.tz;
+  shed.box(pierConcrete,run,shed.length,.05,.47,8.32,8.43);
+  shed.box(cap,run,shed.length,.47,.57,8.30,8.45);
+  const corner=(s,h)=>edge.point(s,h,0);
+  const top=(s,h)=>shed.point(s,h,8.4);
+  const step=(s,h)=>edge.point(s,h,.43);
+  for(const s of [0,edge.length]){
+    const x=s===0?run:0;
+    batch.quad(substructure,corner(s,-.34),step(s,-.34),step(s,.26),corner(s,.26));
+    batch.quad(substructure,step(s,-.34),top(x,-.34),top(x,.47),step(s,.47));
+  }
+  const end=edge.length;
+  batch.quad(pierConcrete,corner(0,-.34),corner(end,-.34),corner(end,.26),corner(0,.26));
+  batch.quad(slab,corner(0,.26),corner(end,.26),step(end,.26),step(0,.26));
+  batch.quad(substructure,step(0,.26),step(end,.26),step(end,.47),step(0,.47));
+  batch.quad(slab,step(0,.47),step(end,.47),top(0,.47),top(run,.47));
+  shed.box(pierConcrete,0,run,.05,.47,8.32,8.4);
 }
 
 // The postwar freight doors sit in deep, shaded reveals. Bake the

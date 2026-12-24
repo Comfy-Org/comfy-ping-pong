@@ -736,13 +736,15 @@ function transitShed(batch,wall,solid,m,parent){
       buildPier15BayEnd(batch,w,m,glass,endWall);
       continue;
     }
+    if(i===3){
+      // One continuous gallery with a short return to the observatory.
+      buildPier15LoadingGallery(batch,w,wall(xy(ring[5]),xy(ring[4])),solid,parent);
+      continue;
+    }
+    if(i===4)continue;
     // Stop the internal closing slab behind the exposed wing corners.
     const inset=i===ring.length-1 ? .45 : 0;
     if(i<9 || i>14)w.box(m.roof,inset-.04,len+.04-inset,7.42,7.63,-.29,.13);
-    if(i===3){
-      buildPier15LoadingGallery(batch,w,solid,parent);
-      continue;
-    }
     if(i>=9 && i<=14){
       const service=i>=12;
       // Score each wall in its own plane. The Port's two south views

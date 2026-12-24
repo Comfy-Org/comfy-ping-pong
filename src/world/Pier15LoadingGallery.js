@@ -8,7 +8,7 @@ import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 import { beam } from './WaterfrontFixtures.js';
 
-export function buildPier15LoadingGallery(batch, w, solid, parent) {
+export function buildPier15LoadingGallery(batch, w, terrace, solid, parent) {
   const length=w.length, bays=14, pitch=length/bays;
   const concrete=solid('#e2ded3');
   const finish=new THREE.TextureLoader().load(new URL('./textures/pier-15-gallery-concrete.webp',import.meta.url).href);
@@ -36,17 +36,16 @@ export function buildPier15LoadingGallery(batch, w, solid, parent) {
   doorGlass.forceSinglePass=true;
   probe.apply(doorGlass,{strength:.78,blur:.32,normalWeight:.50});
 
-  const wallPanel=(a,b,lo,hi)=>w.box(concrete,a,b,lo,hi,-.31,0);
-  wallPanel(0,length,upperHead,7.47);
-  wallPanel(0,length,doorHead,upperSill);
-  for(let bay=0;bay<bays;bay++){
-    const a=pitch*bay, b=pitch*(bay+1), mid=(a+b)/2;
-    // Four individual punched windows above each large goods-door bay.
-    for(let j=0;j<4;j++){
-      const start=a+pitch*j/4, end=a+pitch*(j+1)/4;
+  // Continue the punched upper band over the terrace. The last bay
+  // turns slightly and has no suspended canopy above its lower glazing.
+  function clerestory(w,skin,count){
+    const step=w.length/(4*count);
+    w.box(skin,0,w.length,upperHead,7.47,-.31,0);
+    for(let j=0;j<4*count;j++){
+      const start=step*j, end=step*(j+1);
       const left=start+.28, right=end-.28;
-      wallPanel(start,left,upperSill,upperHead);
-      wallPanel(right,end,upperSill,upperHead);
+      w.box(skin,start,left,upperSill,upperHead,-.31,0);
+      w.box(skin,right,end,upperSill,upperHead,-.31,0);
       w.box(frame,left,right,upperSill,upperHead,-.27,-.205);
       upperGlass.addPanel(w,[left+.047,right-.047],[upperSill+.05,upperHead-.046],{
         columns:[j*5,j*5+5],rows:[0,2],depth:-.19,filter:[.65,.76,.76],
@@ -58,6 +57,43 @@ export function buildPier15LoadingGallery(batch, w, solid, parent) {
       w.panel(frame,left+.04,right-.04,6.37,6.405,-.15);
       w.box(flashing,left-.026,right+.026,upperSill-.055,upperSill,-.21,.04);
     }
+    // Recess the soffit under the outer fold of the continuous gutter.
+    w.box(reveal,0,w.length,7.39,7.48,0,.17);
+    w.box(frame,0,w.length,7.46,7.58,-.08,.22);
+    w.box(flashing,0,w.length,7.54,7.61,.22,.26);
+  }
+  clerestory(w,concrete,bays);
+  clerestory(terrace,concrete,1);
+
+  // Fixed steel sash at the junction with the observatory. Keep the
+  // opening and sill within the old wall line. Reveal depths estimated.
+  const span=terrace.length, left=span/2-2.5, right=span/2+2.5;
+  terrace.box(concrete,0,span,.055,1.13,-.31,0);
+  terrace.box(concrete,0,span,3.76,upperSill,-.31,0);
+  terrace.box(concrete,0,left,1.13,3.76,-.31,0);
+  terrace.box(concrete,right,span,1.13,3.76,-.31,0);
+  terrace.box(frame,left,right,1.13,3.76,-.29,-.23);
+  upperGlass.addPanel(terrace,[left,right],[1.13,3.76],{
+    columns:[0,10],rows:[0,5],depth:-.19,filter:[.62,.78,.79],
+  });
+  for(let j=0;j<=10;j++){
+    const x=left+j*.5;
+    terrace.box(frame,x-.023,x+.023,1.13,3.76,-.22,-.13);
+  }
+  for(let j=0;j<=5;j++){
+    const y=1.13+2.63*j/5;
+    terrace.box(frame,left,right,y-.021,y+.021,-.22,-.14);
+  }
+  terrace.box(flashing,left-.06,right+.06,1.04,1.13,-.23,.04);
+
+  const shaded=concrete.clone();
+  shaded.color.set('#ada99d');
+  shaded.emissiveIntensity=.19;
+  const wallPanel=(a,b,lo,hi)=>w.box(shaded,a,b,lo,hi,-.31,0);
+  wallPanel(0,length,doorHead,5.5);
+  w.box(concrete,0,length,5.5,upperSill,-.31,0);
+  for(let bay=0;bay<bays;bay++){
+    const a=pitch*bay, b=pitch*(bay+1), mid=(a+b)/2;
     // The existing gallery lights sit on the wall at the sides of each door.
     for(const side of [.27,.73]){
       const x=a+side*pitch;
@@ -104,12 +140,25 @@ function loadingCanopy(batch,w,solid,bays,pitch){
   const roof=solid('#b7bab5'), underside=solid('#d1d0be'), edge=solid('#a2a8a5'), steel=solid('#bac0b9');
   underside.emissive.set('#887e68'); underside.emissiveIntensity=.36;
   steel.emissive.set('#615e52'); steel.emissiveIntensity=.26;
+  roof.map=new THREE.TextureLoader().load(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href);
+  roof.map.wrapS=roof.map.wrapT=THREE.RepeatWrapping;
+  roof.map.colorSpace=THREE.SRGBColorSpace;
+  roof.map.repeat.set(.24,.24);
+  roof.map.rotation=-Math.atan2(w.tz,w.tx);
+  roof.userData.groundTiling=true;
   const projection=5.20, top=5.56;
   const at=(x,y,d)=>w.point(x,y,d);
   // The outer edge is almost level with the wall flashing in section A.
   batch.quad(roof,at(0,top,-.03),at(w.length,top,-.03),at(w.length,top+.045,projection),at(0,top+.045,projection));
   batch.quad(underside,at(0,top-.10,0),at(0,top-.055,projection),at(w.length,top-.055,projection),at(w.length,top-.10,0));
-  w.box(edge,0,w.length,top-.20,top+.055,projection-.09,projection+.032);
+  // The long fascia stands proud of a recessed girder. Fold both
+  // exposed edges over the pitch and close the cut end at the terrace.
+  const girder=solid('#616862');
+  w.box(girder,0,w.length,top-.255,top-.053,projection-.38,projection-.13);
+  w.box(edge,0,w.length,top-.195,top+.055,projection-.11,projection+.032);
+  w.box(steel,0,w.length,top+.055,top+.093,projection-.14,projection+.06);
+  batch.quad(edge,at(0,top,0),at(0,top+.045,projection),
+    at(0,top-.195,projection),at(0,top-.24,0));
   w.box(edge,0,w.length,top-.12,top+.10,-.04,.09);
   for(const d of [1.72,3.46])w.box(steel,0,w.length,top-.18,top-.07,d-.048,d+.048);
   const frames=bays*4, spacing=pitch/4;

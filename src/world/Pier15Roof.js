@@ -182,6 +182,24 @@ export function buildPier15Roof(batch,wall,m){
       const j=(i+1)%4;
       batch.quad(m.sash,top[j],top[i],p(...corners[i],.015),p(...corners[j],.015));
     }
+    if(!tilt)return;
+
+    // Exposed backs of the tilted lagoon arrays, visible from Fog Bridge.
+    // Close the dark underside and seat each rising edge on folded
+    // triangular frames. Rack depth and spacing are photo estimates.
+    batch.quad(m.sash,...corners.map(([x,d])=>p(x,d,.015)));
+    batch.quad(m.reveal,p(a,v,.095),p(a,w,.095),p(a,w,.134),p(a,v,.134));
+    const count=Math.max(1,Math.round((w-v)/1.7));
+    for(let i=0;i<=count;i++){
+      const d=v+.08+(w-v-.16)*i/count;
+      const base=p(a,d,-tilt*(b-a));
+      const toe=p(b,d,0);
+      const high=p(a,d,.016);
+      batch.triangle(m.shadow,base,toe,high);
+      beam(batch,m.reveal,base,high,.066);
+      if(i>0 && i<count)batch.quad(m.reveal,p(a,d-.018,.134),p(b,d-.018,.134),
+        p(b,d+.018,.134),p(a,d+.018,.134));
+    }
   }
 
   // Behind the arch the two lower flat roofs return to the shed.
@@ -288,7 +306,11 @@ export function buildPier15Roof(batch,wall,m){
     const near=Math.max(40.3,v),far=Math.min(w,230.3);
     if(near<far){
       bank(-22.8,-15.92,near,far,skirt);
-      for(let d=near;d<far;d+=5.2)bank(-24.43,-22.88,d,Math.min(far,d+5.02),skirt,.23);
+      // Fit complete frames between the fire breaks, including the
+      // short bank at the observatory return.
+      const count=Math.ceil((far-near)/5.2);
+      const pitch=(far-near)/count;
+      for(let j=0;j<count;j++)bank(-24.43,-22.88,near+j*pitch,near+(j+1)*pitch-.16,skirt,.23);
     }
   }
   // Stepped clearances around extract fans along the crown.
