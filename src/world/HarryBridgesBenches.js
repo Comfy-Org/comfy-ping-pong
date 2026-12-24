@@ -5,6 +5,7 @@ import { turned, waterfrontSeatTimber } from './WaterfrontFixtures.js';
 // Metres from the centre of the footprint. The seat curves up into a
 // raked back. The forward board rolls over the front of the casting.
 const half=.94, feet=[-.768,.768], pads=[-.186,.177];
+const supports=[feet[0],0,feet[1]], strapScale=.62;
 const slats=[
   // depth, height, inclination
   [.289,.398,-1.29],[.257,.449,-.37],[.189,.459,.025],
@@ -16,7 +17,7 @@ const slats=[
 // Trace the backs of the boards so the casting bears on every slat,
 // including the rolled nose. Estimated flange and web dimensions.
 // The deeper web under the seat joins the leg sockets and stretcher.
-function cradle(batch,iron,x){
+function cradle(batch,iron,x,strap=false){
   const depths=[.024,.036,.055,.065,.068,.067,.057,.038,.035,.033,.033,.033,.033,.033];
   let previous;
   for(let i=0;i<slats.length;i++){
@@ -24,7 +25,11 @@ function cradle(batch,iron,x){
     const depth=depths[i];
     const side=[[.033,0],[.033,.006],[.019,.011],[.019,depth-.010],
       [.029,depth-.006],[.029,depth-.002],[.026,depth]];
-    const profile=[...side,...side.slice().reverse().map(([u,h])=>[-u,h])];
+    // The middle arm has a narrower backing strap, with enough depth
+    // at the seat to bear on the same rail as the two leg castings.
+    const profile=strap ? [[.021,0],[.021,depth*strapScale-.004],[.017,depth*strapScale],
+      [-.017,depth*strapScale],[-.021,depth*strapScale-.004],[-.021,0]]
+      : [...side,...side.slice().reverse().map(([u,h])=>[-u,h])];
     const station=t=>{
       const rim=profile.map(([u,h])=>[x+u,y+s*t-c*(.015+h),d+c*t+s*(.015+h)]);
       if(previous)for(let j=0;j<rim.length;j++){
@@ -144,9 +149,9 @@ function board(batch,mat,i,d,y,angle){
 
 // Domed heads with a dark seated rim. Orient both with the local face
 // even on the rolled nose and omit the ones hidden by the arm saddles.
-function fixings(batch,iron,polished,d,y,angle,face=.016){
+function fixings(batch,iron,polished,d,y,angle,face=.016,stations=feet){
   const c=Math.cos(angle),s=Math.sin(angle);
-  for(const x of feet){
+  for(const x of stations){
     const rim=(j,r,h)=>{
       const t=j*Math.PI/4,v=r*Math.sin(t);
       return [x+r*Math.cos(t),y+s*v+c*h,d+c*v-s*h];
@@ -160,11 +165,11 @@ function fixings(batch,iron,polished,d,y,angle,face=.016){
   }
 }
 
+// Clipped corners keep the anchor lugs inside the original base.
+const plateOutline=[[-.051,-.05],[.051,-.05],[.064,-.037],[.064,.037],
+  [.051,.05],[-.051,.05],[-.064,.037],[-.064,-.037]];
 function footPlate(batch,iron,polished,x,d){
-  // Clipped corners keep the anchor lugs inside the original base.
-  const outline=[[-.051,-.05],[.051,-.05],[.064,-.037],[.064,.037],
-    [.051,.05],[-.051,.05],[-.064,.037],[-.064,-.037]];
-  const ring=(y,k)=>outline.map(([u,v])=>[x+u*k,y,d+v*k]);
+  const ring=(y,k)=>plateOutline.map(([u,v])=>[x+u*k,y,d+v*k]);
   const sole=ring(0,.92),base=ring(.004,1),lip=ring(.012,1),top=ring(.021,.90);
   for(let i=0;i<base.length;i++){
     const j=(i+1)%base.length;
@@ -180,15 +185,44 @@ function footPlate(batch,iron,polished,x,d){
   }
 }
 
-function bench(batch,w,wood,iron,polished){
+// Estimated tubular tie with collars at the three slat supports.
+function stretcher(batch,iron){
+  const end=feet[1];
+  const profile=[[.036,.035],[.042,.032],[.046,.027],
+    [end-.088,.027],[end-.080,.031],[end-.075,.031],[end-.071,.028],
+    [end-.055,.028],[end-.043,.036],[end+.033,.036],
+    [end+.039,.030],[end+.039,.019],[end+.043,.015]];
+  const sections=[...profile.slice().reverse().map(([x,r])=>[-x,r]),...profile];
+  let prev;
+  for(const [x,r] of sections){
+    const ring=Array.from({length:12},(_,i)=>{
+      const theta=(i+.5)*Math.PI/6;
+      return [x,.374+r*Math.cos(theta),-.04+r*Math.sin(theta)];
+    });
+    for(let i=0;i<ring.length;i++){
+      const j=(i+1)%ring.length;
+      if(prev)batch.quad(iron,prev[i],prev[j],ring[j],ring[i]);
+      if(!prev)batch.triangle(iron,[x,.374,-.04],ring[j],ring[i]);
+      if(x===profile.at(-1)[0])batch.triangle(iron,[x,.374,-.04],ring[i],ring[j]);
+    }
+    prev=ring;
+  }
+}
+
+function bench(batch,wood,iron,polished){
   batch.surfaceUVs=new Map([[wood,[]]]);
   for(const [i,[d,y,angle]] of slats.entries()){
     board(batch,wood,i,d,y,angle);
     const saddle=(d>=.187 && d<=.257) || (y>=.579 && y<=.648);
-    if(!saddle)fixings(batch,iron,polished,d,y,angle);
+    if(!saddle)fixings(batch,iron,polished,d,y,angle,.016,supports);
   }
-  // The long under-seat stretcher ties the two paired feet together.
-  w.box(iron,-.79,.79,.345,.411,-.065,-.015);
+  stretcher(batch,iron);
+  cradle(batch,iron,0,true);
+  // Rear fasteners through the centre saddle and upper strap.
+  for(const i of [9,10,13]){
+    const [d,y,angle]=slats[i];
+    fixings(batch,iron,polished,d,y,angle+Math.PI,.015+.033*strapScale,[0]);
+  }
   for(const x of feet){
     for(const d of pads){
       const side=Math.sign(d);
@@ -237,7 +271,7 @@ export function buildPlazaBenches(batch,parent,solid,sites,plazaAngle){
   wood.onBeforeCompile=shader=>{
     shader.uniforms.benchThrow={value:new THREE.Vector2(...throwPerMetre)};
     // Contact at the saddles and soft shade beneath the three arms.
-    const varying='varying vec3 vSeatPosition, vFinish; varying vec2 vCut;\n';
+    const varying='varying vec3 vSeatPosition, vFinish; varying vec2 vCut; varying float vRear;\n';
     shader.vertexShader=varying+shader.vertexShader.replace('#include <uv_vertex>',`
       #include <uv_vertex>
       vSeatPosition=position;
@@ -256,8 +290,16 @@ export function buildPlazaBenches(batch,parent,solid,sites,plazaAngle){
       float tone=fract(slat*.618+offset.x);
       float across=fract(uv.y)-.5;
       float edge=smoothstep(.079,.102,abs(across));
+      // Separate the exposed bevel from the shaded slat gaps. The
+      // unrolled UV alone cannot distinguish the back from the face.
+      float face=dot(normal,normalize(vec3(0.,1.,.85)));
+      vRear=1.-smoothstep(-.22,.22,face);
+      float bounce=mix(.78,1.,smoothstep(-.76,.32,face));
+      // Pale wear catches the top of the backrest and the seat nose.
+      float wear=(1.-vRear)*edge*(.38+.62*abs(normal.y));
       vFinish=mix(vec3(.68,.60,.55),vec3(1.,1.04,1.14),tone)
-        * mix(1.,across>0. ? 1.18 : .74,edge);
+        * mix(1.,across>0. ? 1.20 : .72,edge)*bounce;
+      vFinish+=wear*vec3(.11,.14,.17);
     `);
     shader.fragmentShader=varying+`
       uniform vec2 benchThrow;
@@ -271,6 +313,10 @@ export function buildPlazaBenches(batch,parent,solid,sites,plazaAngle){
       float lateral = min(abs(seat.x), abs(abs(seat.x) - ${feet[1]}));
       float mount = min(distance(seat.yz, vec2(.47,.222)), distance(seat.yz, vec2(.61,-.19)));
       float contact = 1.0 - smoothstep(.027,.089,length(vec2(lateral,mount)));
+      // Only the front of the timber receives direct arm shadows.
+      // The rear instead darkens along the actual casting and strap.
+      float strap=mix(.021,.033,step(.38,abs(seat.x)));
+      float bearing=1.-smoothstep(strap-.006,strap+.032,lateral);
       float arm = (1.0 - smoothstep(.01,.114,lateral)) * (1.0 - smoothstep(.51,.66,seat.y));
       // Compare in a common projection at rail height. Trace the
       // rounded nose down to the saddle, including the short return.
@@ -290,7 +336,8 @@ export function buildPlazaBenches(batch,parent,solid,sites,plazaAngle){
       float radius=length(vCut+vec2(.26,.09-.13*vFinish.g));
       float rings=sin(380.*radius)*(1.-smoothstep(.003,.012,fwidth(radius)));
       diffuseColor.rgb *= 1.+edge*.17*rings;
-      diffuseColor.rgb *= vFinish*(1.-.55*contact-.19*arm)*(1.-.55*armShade)*(1.-.26*edge);
+      float shade=mix(.55*contact+.19*arm,.42*bearing,vRear);
+      diffuseColor.rgb *= vFinish*(1.-shade)*(1.-.55*armShade*(1.-vRear))*(1.-.26*edge);
     `);
   };
   // The baseplates and the underside of the casting receive less
@@ -302,7 +349,11 @@ export function buildPlazaBenches(batch,parent,solid,sites,plazaAngle){
       float y=position.y;
       float foot=mix(.35,1.,smoothstep(0.,.055,y));
       float seat=1.-.27*smoothstep(.24,.38,y)*(1.-smoothstep(.4,.46,y));
-      vCastLight=foot*seat;
+      // Narrow highlight on the crown of the enamel arms. Both the
+      // underside of the grip and the shadowed shoe remain dark.
+      float crown=smoothstep(.40,.98,normal.y)*smoothstep(.55,.63,y)
+        *(1.-smoothstep(.65,.68,y))*smoothstep(-.18,-.12,position.z);
+      vCastLight=foot*seat*(1.+.52*crown);
     `);
     shader.fragmentShader=varying+shader.fragmentShader.replace('#include <opaque_fragment>',`
       outgoingLight*=vCastLight;
@@ -312,8 +363,8 @@ export function buildPlazaBenches(batch,parent,solid,sites,plazaAngle){
   polished.metalness=.36;
   const poses=sites.map(({x,z,yaw})=>new THREE.Matrix4().makeRotationY(-yaw).setPosition(x,.05,z));
   let shade;
-  batch.instanceFixture(parent,'Harry Bridges Plaza benches',poses,(b,w)=>{
-    bench(b,w,wood,iron,polished);
+  batch.instanceFixture(parent,'Harry Bridges Plaza benches',poses,b=>{
+    bench(b,wood,iron,polished);
     shade=benchShade(b,sites,throwPerMetre);
   });
   return shade;
@@ -347,23 +398,33 @@ function benchShade(batch,sites,throwPerMetre){
     g.addColorStop(0,`rgba(255,0,0,${opacity})`);g.addColorStop(1,'rgba(255,0,0,0)');
     ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
   };
-  // Ambient shade follows the long seat pan even on the sunward side.
-  // Stamp the plate footprint into the same tile, with a tight contact
-  // core and progressively softer falloff across the surrounding stone.
-  pool(0,-.025,1.25,.50,.43);
-  for(const u of feet)pool(u,0,.34,.45,.45);
+  // The underside blocks sky along its whole span. Feather a rounded
+  // rectangle so the occlusion extends through the overhang at both ends.
+  for(let i=1;i<=12;i++){
+    const r=.025*i, x=half-.13+r, z=.155+r;
+    ctx.fillStyle='rgba(255,0,0,'+(.075*(1-i/13))+')';
+    ctx.beginPath();
+    ctx.roundRect(-x,.035-z,2*x,2*z,.06+r);
+    ctx.fill();
+  }
+  for(const u of feet)pool(u,0,.29,.39,.41);
   for(const u of feet)for(const v of pads){
     // The foot blocks ambient light directly underneath. Its leg
     // leaves a tapering penumbra in the direction of the sun projection.
-    pool(u,v,.193,.156,.72);
+    pool(u,v,.184,.15,.68);
     for(const h of [.05,.11,.18]){
       pool(u+throwPerMetre[0]*h,v+(throwPerMetre[1]-.20*Math.sign(v))*h,
         .064+.32*h,.055+.28*h,.37-h);
     }
-    for(const [spread,alpha] of [[.042,.14],[.023,.24],[.012,.42],[.005,.88]]){
+    for(const [spread,alpha] of [[.055,.17],[.035,.29],[.021,.43],[.012,.65],[.005,.93]]){
       ctx.fillStyle=`rgba(255,0,0,${alpha})`;
       ctx.beginPath();
-      ctx.roundRect(u-.064-spread,v-.05-spread,.128+2*spread,.10+2*spread,.014+spread);
+      // Keep the dark core tight to the chamfered sole. Use the same
+      // clipped outline as the mesh, widening only the soft outer bands.
+      for(const [dx,dz] of plateOutline){
+        ctx.lineTo(u+dx*.92+Math.sign(dx)*spread,v+dz*.92+Math.sign(dz)*spread);
+      }
+      ctx.closePath();
       ctx.fill();
     }
   }
