@@ -44,19 +44,23 @@ function courts(buildings, grass, walks) {
   link([407246884, 407246864, 407247416, 407246889], [122, -572]);
   link([407246949, 407247041, 407247131, 407247194], [223.26, -558.25]);
   link([407247165, 407247078, 407247126, 407247181, 407247113, 407247082, 407247157]);
-  link([407247154, 407247163], [413.42, -434.64]);
+  link([407247154], [413.42, -434.64]);
   grass.shape([[-137, -469], [-76, -511], [-17, -451], [-48, -397], [-89, -426]]);
   grass.shape([[1, -453], [-1, -522], [105, -536], [121, -469]]);
   grass.shape([[131, -469], [121, -537], [287, -539], [340, -480], [338, -473]]);
   grass.shape([[2, -572], [103, -598], [115, -553], [12, -537]]);
 }
 
-export function southWalks(plan, { downtown, borders, walks, brick, grass, crossingBed }, mass) {
+export function southWalks(plan, { downtown, borders, landings, bars, walks, brick, grass, crossingBed }, mass) {
   const roads = new Map(plan.roads.map(r => [r.id, r]));
   const paths = new Map(plan.paths.map(p => [p.id, p.pts]));
   const path = id => paths.get(id);
   const road = id => roads.get(id).pts;
   const pave = (pts, width = 2.4) => panels(downtown, pts, width);
+  const landing = (start, lip, width = 3.2) => {
+    const { point, length } = edgeFrame(start, lip);
+    landings.push({ at: point, length, width });
+  };
   // Keep a flat stone course where the mapped walk meets the gutter.
   // Only raise banks that clear the full walk and all crossing ramps.
   const curb = (id, pts, side, raised = true) =>
@@ -85,7 +89,11 @@ export function southWalks(plan, { downtown, borders, walks, brick, grass, cross
   curb(20607676, [[-337, -466.94], [-368, -436.7]], 1, false);
   curb(20607676, [[-372.22, -432.6], [-383.97, -421.2]], 1, false);
   curb(20607676, [[-388.28, -417.02], west[4], [-446.83, -359.91]], 1, false);
+  curb(20607676, [[-452.2, -354.48], [-456, -350.51]], 1, false);
+  curb(20607676, [[-467.95, -338.52], west[7], [-486.52, -322.31]], 1, false);
   curb(20607676, [[-492.03, -318.03], [-503.6, -311.18]], 1);
+  pave(path(1304306979));
+  drive(649171764, road(649171764).slice(-3));
   drive(20607676, west.slice(1, 10));
   drive(20589853, road(20589853).slice(-3));
   drive(753861668, road(753861668).slice(0, 3));
@@ -93,6 +101,24 @@ export function southWalks(plan, { downtown, borders, walks, brick, grass, cross
   drive(927060639, road(927060639).slice(-3));
   drive(753861669, road(753861669).slice(-3));
   drive(649171763, road(649171763).slice(-3));
+
+  // Llewellyn fork. The mapped walk grazes the wider carriageway.
+  // Pull the panels behind the gutter and turn back at the zebra.
+  const fork = road(1107313689), island = road(690905428);
+  brick.shape([[-552, -279], fork[0], fork[1], [-516, -286], [-552, -272]]);
+  grass.shape([[-544, -286], [-543, -297], island[1], [-522, -301], fork[1]]);
+  grass.shape([[-554, -274], [-531, -283], [-519, -288], [-512, -276], [-554, -255]]);
+  pave([[-552, -274.9], [-541.2, -278.6], [-529, -284.15], [-519.1, -288.6]]);
+  landing([-519.1, -288.6], [-520.2, -289.85]);
+  curb(1107313689, [fork[0], [-522, -295.47]], -1, false);
+  curb(1107313689, [fork[0], [-527, -293.17]], 1);
+  curb(690905428, [[-531, -305.2], [-545, -298.53]], 1);
+  curb(690905428, [[-531, -305.2], [-537, -302.34]], -1, false);
+  // The centre link of the mapped crossing is painted as a walk
+  // between the lanes. Carry its stripes over the restored asphalt.
+  drive(1107313689, fork);
+  bars.stripes(path(1304305175).slice(1, 3), 3.2);
+  drive(690905428, [island[0], island[1], [-537, -302.34]]);
 
   // Short Llewellyn return above the crossing and the two existing
   // apartment frontages at Grace. Follow the paths around the courts.
@@ -122,7 +148,21 @@ export function southWalks(plan, { downtown, borders, walks, brick, grass, cross
   pave([[-298.73, -491.22], [-290.08, -497.02], [-280.7, -499.8], [-263.4, -502.4], [-249.1, -505.84], [-231.7, -510.62], split[8], [-207.22, -492.28]]);
   pave([[-282.6, -538.15], [-292.67, -529.65]]);
   pave([[-297.45, -525.42], loop[2]]);
-  curb(20599914, [[-318.73, -484.7], [-309.68, -493.23]], -1, false);
+  // Follow the loop behind the slip lane. Keep the tip of the
+  // triangular verge open for the two diagonal crossing approaches.
+  const corner = path(1303746795), turn = path(1303746797);
+  brick.ribbon([[-282.6, -538.15], loop[1], loop[2]], 6.2, false);
+  grass.shape([[-286, -519], [-266, -538], [-255, -539], [-250, -532], [-270, -526]]);
+  brick.ribbon(corner, 6.4, false);
+  brick.ribbon(turn.slice(0, 4), 6.4, false);
+  const rampWalk = [[-255.95, -546.64], [-258.44, -546], [-259, -543.55],
+    [-263.1, -537.8], [-275.3, -526.12], [-274.6, -523.72]];
+  brick.ribbon(rampWalk, 4.8, false);
+  pave([corner[0], ...rampWalk, [-267, -526.1], corner[0]]);
+  pave([turn[3], turn[2], [-228.4, -551.14], [-225.6, -547.16], [-222.89, -543.29]]);
+  banks(mass, borders, [[-318.73, -484.7], [-309.68, -493.23]], roads.get(20599914).width, [-1, 1], false);
+  curb(47972534, [[-246.2, -525.47], road(47972534)[3], [-280.94, -516.11]], -1);
+  curb(1064295009, [[-285.52, -505.25], road(1064295009)[1], [-267.3, -508.64]], -1, false);
   curb(1217201562, [[-304.06, -498.14], [-297.12, -503.28]], -1, false);
   curb(47972534, [[-245.1, -525.74], road(47972534)[3], [-280.94, -516.11]], 1);
   curb(1064295009, [[-288.9, -504.85], [-285.52, -505.25]], -1);
@@ -137,16 +177,39 @@ export function southWalks(plan, { downtown, borders, walks, brick, grass, cross
   apron(36816453, divided.slice(1), 5.5);
   apron(20599949, [east[0], east[1]], 5.4);
   apron(20599949, [east[2], [88, -602.39]], 5.4);
+  brick.shape([[85, -611], [101, -611], [112, -599.4], [90, -593]]);
+  apron(47972535, [[59, -607.68], road(47972535).at(-1)], 5.4);
+  const refuge = path(1303748459);
+  grass.shape([refuge[1], refuge[0], [-190.79, -511.31]]);
+  landing([-199.32, -519.51], [-192.48, -521.2], 2.4);
+  curb(690929312, [[-202, -525.48], [-192, -528.02]], -1, false);
   pave([[-222.89, -543.29], [-179.2, -554.75], path(1303756586)[1]]);
   pave([...path(1303748461), ...path(1303756590).slice(0, 2).reverse()]);
   pave([...path(1303756588).slice(0, 2), [26, -606.66], [50, -612.91]], 1.92);
   pave([[-3.43, -571.29], [24, -579.02], path(1304456993)[1], ...path(1304464028).slice(1, 3)]);
   curb(1057880852, [road(1057880852)[0], [-219.2, -533.35]], -1, false);
-  curb(36816453, [[-27.16, -584.54], [-173, -545.66]], -1);
   curb(20599949, [[-171.44, -533.23], [-111, -548.88]], -1);
   curb(20599949, [[-111, -548.88], [-25.11, -571.1]], -1, false);
   curb(20599949, [[-4, -576.84], [73, -598.22]], -1, false);
-  curb(20599949, [[73, -598.22], [89, -602.66]], -1);
+  curb(20599949, [[73, -598.22], east[3]], -1);
+  curb(47972535, [[63, -608.75], [-7, -590.01]], -1);
+
+  // Both edges of the median drop before the Salter crossing.
+  // Resume the stone on the far side, short of the next turn lane.
+  banks(mass, borders, [[-27.16, -584.54], [-173, -545.66]], roads.get(36816453).width);
+  curb(20599949, [[-171.44, -533.23], [-25.11, -571.1]], 1);
+  curb(20599949, [[-6, -576.28], [101, -606]], 1);
+  curb(47972535, [[84, -614.38], [-9, -589.48]], 1);
+  const salter = path(1304464019);
+  pave([salter[0], [-18.36, -562.32], [-16.8, -557.77], salter[3]]);
+  pave(path(1303756591).slice(0, 3));
+  pave(path(1304464032));
+  brick.ribbon([salter[0], salter[3]], 5.6, false);
+  brick.ribbon(path(1304464032), 5.3, false);
+  const approach = [...road(20611325).slice(2, 4), [-12.05, -564.4]];
+  curb(20611325, approach, 1, false);
+  curb(36816452, [[-16.92, -598.74], road(36816452)[2]], 1);
+  drive(20611325, approach);
 
   // The central spine serves both ranks of brick rows and the
   // community hall. Match the lowered ends to the Whitaker crossings.
