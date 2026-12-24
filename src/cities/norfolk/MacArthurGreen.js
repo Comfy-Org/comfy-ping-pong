@@ -1,36 +1,57 @@
 import { curb as graniteCurb, sidewalkCurb } from './PlazaApproach.js';
 import { Flat } from './geometry.js';
+import { edgeFrame } from './landmarks/Frontage.js';
 import { GreenPaving, HALF_WALK, HALF_FIELD } from './props/GreenPaving.js';
 import { FRONTAGE } from './materials.js';
+import { STREET } from './landmarks/Podium.js';
 
 export const GREEN = 407973532;
 export const CIRCLE = 407973521;
 const CX = -33.1, CZ = 326.17;
+const lawnEast = [-2, 284.2], lawnWest = [-67, 284];
 const spokes = new Set([407973523, 407973525, 407973528, 407973530, 1055784497]);
 
 // The mapped loop surrounds the flower bed. Keep the edge flush so
 // walkers can still cross the circle from any of the five approaches.
-function roundel({ brick, walks }, paving) {
+function roundel({ brick, walks }, paving, shadows) {
   const point = (r, a) => [CX + r * Math.cos(a), CZ + r * Math.sin(a)];
   const ring = r => Array.from({ length: 80 }, (_, i) => point(r, i * Math.PI / 40));
   brick.shape(ring(3.4));
   walks.shape(ring(6.25), [ring(2.87).reverse()]);
   paving.roundel(point);
+  shadows.disc(CX, STREET, CZ, 2.72, 0.24, 0.32, 48, 0.002);
 }
 
 export function greenPaths(paths, avenues, shadows) {
   // Measure the two openings along the inside edge of the same
   // sidewalk. Positive distance runs west, toward Monticello.
   const { pts: [east, west], width } = paths.find(p => p.id === 834254656);
-  const dx = west[0] - east[0], dz = west[1] - east[1];
-  const length = Math.hypot(dx, dz);
-  const at = (t, depth) => [east[0] + (t * dx + dz * depth) / length,
-    east[1] + (t * dz - dx * depth) / length];
+  const { point: at, length } = edgeFrame(east, west);
   // Use the same edge for the scored through-walk and both stone fans.
   // Stop the paving at the crossing nodes, leaving the ramps at grade.
-  avenues.downtown.push({ at, length, half: width / 2, turn: Math.atan2(-dz, dx), promenade: true });
+  const turn = Math.atan2(east[1] - west[1], west[0] - east[0]);
+  avenues.downtown.push({ at, length, half: width / 2, turn, promenade: true });
   const mouth = offset => (d, inset) => at(offset + d * 2, width / 2 + inset);
   const { walks } = avenues, paving = new GreenPaving();
+
+  // On Monticello keep the bond in the strip between the sidewalk
+  // and the tree wells, ending before the event apron.
+  const monticello = paths.find(p => p.id === 392769217);
+  const edge = edgeFrame(monticello.pts[1], monticello.pts[2]);
+  const margin = (t, d) => edge.point(t, monticello.width / 2 + d);
+  paving.verge(margin, edge.length, 1, 21, () => 0.68, shadows);
+
+  // Signed distance to the brick/lawn seam, skew to Freemason.
+  // Clip each end of the border to the adjacent fan's outer stone.
+  const slope = (lawnEast[1] - lawnWest[1]) / (lawnEast[0] - lawnWest[0]);
+  const depth = ([x, z]) => lawnEast[1] + (x - lawnEast[0]) * slope - z;
+  const verge = (t, d) => at(t, width / 2 + d);
+  const scale = depth(verge(0, 0)) - depth(verge(0, 1));
+  const ends = [];
+  const cut = ([a, b]) => inset => {
+    const t = (depth(a) - inset * scale) / (depth(a) - depth(b));
+    return a.map((v, i) => v + t * (b[i] - v));
+  };
   for (const { id, pts } of paths) {
     if (!spokes.has(id)) continue;
     const approach = id === 407973523 || id === 407973528 ? pts.slice().reverse() : pts.slice();
@@ -41,19 +62,20 @@ export function greenPaths(paths, avenues, shadows) {
       const [x, z] = approach.at(-1), [u, v] = approach.at(-2);
       const t = 7.4 / Math.hypot(u - x, v - z);
       approach[approach.length - 1] = [x + (u - x) * t, z + (v - z) * t];
-      paving.entrance(approach, mouth(length - 2.18), shadows);
+      ends[1] = cut(paving.entrance(approach, mouth(length - 2.18), shadows, -1));
     }
-    if (id === 407973525) paving.entrance(approach, mouth(5.14), shadows);
+    if (id === 407973525) ends[0] = cut(paving.entrance(approach, mouth(5.14), shadows, 1));
     walks.ribbon(approach, 2 * HALF_WALK, false);
     paving.ribbon(approach, 2 * HALF_FIELD, false);
     // The two eastern approaches almost touch. Tighten the facing
     // curves to leave a strip of turf between their stone borders.
     const tight = id === 407973525 ? -1 : id === 407973530 ? 1 : 0;
     const start = paving.flare(approach, CX, CZ, tight);
-    paving.walk(approach, start);
+    paving.walk(approach, start, shadows);
   }
+  paving.verge(verge, length, 4, 34, t => depth(verge(t, 0)) / scale, shadows, ends);
   // Finish the ring over the overlapping ends of all five flares.
-  roundel(avenues, paving);
+  roundel(avenues, paving, shadows);
   return paving;
 }
 
@@ -182,7 +204,7 @@ export function greenStreets(avenues, kerbs, roadway, mass) {
   brick.shape([[-94, 278], [-69.6, 278], [-69.9, 336], [-69.2, 371], [-66, 371],
     [-66, 415], [-72.5, 423.2], [-74.7, 428], [-75, 405], [-95.9, 405], [-96.5, 281]]);
   brick.shape([[-73, 277], [13, 278], [13, 318], [9, 318], [8.3, 288], [-3, 289.4],
-    [-2, 284.2], [-67, 284], [-71, 289]]);
+    lawnEast, lawnWest, [-71, 289]]);
   walks.shape([[-3.03, 289.28], [-0.5, 285.34], [11.49, 284.06], [11.51, 289.26], [-3.03, 290.48]]);
   // Ease the gutter out past the event floor. The stripe, asphalt and
   // bevel share one curve from the north tree to the service entrance.
