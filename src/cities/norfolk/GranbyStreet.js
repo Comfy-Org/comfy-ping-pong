@@ -917,22 +917,37 @@ function storeCourt({ pts, width }, { brick, walks, grass, stalls, borders }, ke
     [-148.24, 264.48], [-148.24, 266.66], [-147.84, 268.35]]);
 }
 
-// The carriageway widens gently outside the theatre and the lofts.
-// Follow the bend in Granby, leaving the trees in the brick verge.
-function theatreBlock(granby, { walks, brick }, kerbs, asphalt, mass) {
-  const gutter = [];
-  curbRuns(granby, [[185, 236]], -1, (a, b, side, half) => {
+// Granby runs north in the data. Join the kerb in walking order so
+// it never doubles back at a bend or crosses the brick tree verge.
+function theatreBlock(granby, { walks, brick, borders, landings }, kerbs, asphalt, mass) {
+  const bank = [];
+  const start = 154.3, end = 236;
+  curbRuns(granby, [[start, end]], -1, (a, b, side, half) => {
     const n = Math.ceil(b[1] - a[1]);
-    for (let i = gutter.length ? 1 : 0; i <= n; i++) {
+    for (let i = 0; i < n; i++) {
       const z = a[1] + (b[1] - a[1]) * i / n;
-      if (i < n && z > 194 && z < 227) continue;
-      const taper = Math.min(1, (z - 185) / 8, (236 - z) / 8);
+      if (i && (z < 185 || (z > 194 && z < 227))) continue;
+      // Widen only beyond the last shop bollard, then ease back to
+      // the mapped lane before the next row of posts.
+      const taper = Math.max(0, Math.min(1, (z - 185) / 8, (end - z) / 8));
       const flare = 0.38 * (1 - Math.cos(taper * Math.PI));
-      gutter.push([a[0] + (b[0] - a[0]) * i / n + side * (half + 0.155 + flare), z]);
+      bank.push([a[0] + (b[0] - a[0]) * i / n + side * (half + flare), z]);
     }
+    if (b[1] === end) bank.push([b[0] + side * half, end]);
   });
-  curb(gutter, kerbs, mass);
-  asphalt.shape([[-171, 185], ...gutter.map(([x, z]) => [x + 0.15, z]), [-171, 236]]);
+  bank.sort((a, b) => a[1] - b[1]);
+  const stations = bank.map(([x, z]) => d => [x - d, z]);
+  kerbs.shape([...bank, ...stations.map(at => at(0.46)).reverse()]);
+  asphalt.shape([[-171, start], ...bank, [-171, end]]);
+  sidewalkCurb(mass, stations, 0.31);
+  borders.push({ stations, width: 0.31 });
+
+  // Flush returns to the recessed shop doors. Keep the scored walk
+  // continuous past the jambs and run the brick under the displays.
+  brick.shape([[-179.3, start], [-172.5, start], [-172.5, 195.95], [-179.3, 195.95]]);
+  for (const [x, z] of [[-179.16, 175.17], [-178.82, 183.63]]) {
+    landings.push({ at: (t, d) => [x + t, z - d], length: -177.34 - x, width: 2.95 });
+  }
   brick.shape([[-178.4, 207.35], [-172.8, 207.35], [-172.36, 231.4], [-178.33, 231.4]]);
   for (const z of [210.39, 219.25, 228.1]) {
     walks.shape([[-178.43, z - 1.42], [-176.83, z - 1.42], [-175.85, z - 1.91],
@@ -1025,10 +1040,10 @@ export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass
   theatreBlock(granby, avenues, kerbs, asphalt, mass);
   // Flush apron under the marquee and across the inset vestibule.
   avenues.brick.shape([[-181, 195.9], [-172.58, 195.9], [-172.54, 202.9], [-181, 202.9]]);
-  for (const z of [196.15, 202.6]) avenues.walks.ribbon([[-178.5, z], [-172.73, z]], 0.33, false);
+  for (const z of [196.15, 202.6]) avenues.walks.ribbon([[-178.5, z], [-173.68, z]], 0.33, false);
   for (const side of [-1, 1]) {
     const runs = side < 0
-      ? [[71.9, 93.1], [98.84, 102.18], [117, 144.75], [154.3, 185], [236, 262], [284, 311.9], [412.6, 419.94]]
+      ? [[71.9, 93.1], [98.84, 102.18], [117, 144.75], [236, 262], [284, 311.9], [412.6, 419.94]]
       : [[71.9, 93.1], [98.84, 102.18], [117, 129.35], [138.8, 197.3], [206.7, 222.3], [231.7, 262], [410.28, 429.84]];
     curbRuns(granby, runs, side, edge);
   }
