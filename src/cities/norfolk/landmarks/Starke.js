@@ -1,5 +1,6 @@
+import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
-import { around, brickFace, face, shopWindows, windowBay } from './StreetFront.js';
+import { around, brickFace, face, lights, shopWindows, windowBay } from './StreetFront.js';
 
 const { masonry, precast, cornice, lintel, bronze, officeGlass, windows, roofs, slate, recess, tires, sky } = FRONTAGE;
 
@@ -45,11 +46,11 @@ function portal(f, glass, height) {
   const { length: w, band, point, panel } = f, x = w / 2;
   // Four broad treads climb entirely inside the mapped projection.
   for (let i = 0; i < 4; i++) {
-    band(0, w, 0, (i + 1) * 0.155, -i * 0.39, cornice, -i * 0.39 - 0.39);
-    band(0, w, i * 0.155 + 0.12, i * 0.155 + 0.155, 0.018 - i * 0.39, lintel, -i * 0.39 - 0.12);
+    band(0.35, w - 0.35, 0, (i + 1) * 0.155, -i * 0.39, cornice, -i * 0.39 - 0.39);
+    band(0.35, w - 0.35, i * 0.155 + 0.12, i * 0.155 + 0.155, 0.018 - i * 0.39, lintel, -i * 0.39 - 0.12);
   }
-  band(0, w, 0, 0.62, -1.56, precast, -2.91);
-  band(0, w, 0.62, height, -2.81, bronze, -2.94);
+  band(0.35, w - 0.35, 0, 0.62, -1.56, precast, -2.91);
+  band(0.35, w - 0.35, 0.62, height, -2.81, bronze, -2.94);
   for (let i = 0; i < 6; i++) {
     const a = x + (i - 3) * 0.97;
     glass.panel(point(a + 0.045), point(a + 0.925), 0.71, 3.12, tires, -2.77, officeGlass[i % 3]);
@@ -63,44 +64,100 @@ function portal(f, glass, height) {
   band(0, w, height - 0.18, height, 0.1, cornice, -2.93);
 }
 
-export function humanServices(mass, bricks, { ring, top }, glass) {
+// Cut the Starke door back into the brick base. The canopy reaches
+// over the walk, but both cheeks and all four steps stay inside the lot.
+const jamb = 2.14, cut = jamb + 0.08;
+function starkeEntry(bricks, glass, f, x, base) {
+  const { band, point } = f;
+  for (const a of [x - jamb - 0.42, x + jamb]) {
+    band(a, a + 0.42, 0, base, 0.16, masonry[2], -2.61);
+    brickFace(bricks, point(a, 0.16), point(a + 0.42, 0.16), base, masonry[1], 0, {});
+  }
+  brickFace(bricks, point(x - jamb, 0.16), point(x - jamb, -2.6), base, masonry[1]);
+  brickFace(bricks, point(x + jamb, -2.6), point(x + jamb, 0.16), base, masonry[1]);
+  for (let j = 0; j < 4; j++) {
+    const y = 0.155 * (j + 1), d = -0.34 * j;
+    band(x - jamb, x + jamb, 0, y, d, cornice, d - 0.34);
+    band(x - jamb, x + jamb, y - 0.042, y, d + 0.025, lintel, d - 0.04);
+  }
+  band(x - jamb, x + jamb, 0, 0.62, -1.36, cornice, -2.65);
+  band(x - jamb, x + jamb, 0.62, base, -2.57, bronze, -2.63);
+  for (let j = 0; j < 4; j++) {
+    const a = x + (j - 2) * jamb / 2;
+    glass.panel(point(a + 0.06), point(a + jamb / 2 - 0.06), 0.76, 3.04, tires, -2.52, officeGlass[0]);
+  }
+  band(x - 2.8, x + 2.8, base - 0.29, base, 1.36, slate, -2.62);
+  band(x - 2.86, x + 2.86, base, base + 0.08, 1.44, cornice, -0.1);
+}
+
+export function humanServices(mass, bricks, { ring, top }, glass, decks) {
   const base = 4.13, roof = top + 0.46;
   const entrance = face(mass, ring[2], ring[3]);
-  // Cut out the lobby first. Above the opening the projecting centre
-  // continues through the fascia and stands proud of both wings.
-  const lower = [...ring.slice(0, 2), entrance.point(0, -2.87),
-    entrance.point(entrance.length, -2.87), ...ring.slice(4)];
+  const south = face(mass, ring[5], ring[6]), door = south.length / 2;
+  const inset = 0.54;
+  // The centre projects over the entry. On either side the bronze
+  // grid returns behind deep brick bookends, below a continuous cap.
+  const northWing = face(mass, ring[0], ring[1]), southWing = face(mass, ring[4], ring[5]);
+  const northEnd = [ring[0], northWing.point(2.3), northWing.point(2.3, -inset),
+    northWing.point(northWing.length, -inset)];
+  const southEnd = [southWing.point(0, -inset), southWing.point(southWing.length - 2.3, -inset),
+    southWing.point(southWing.length - 2.3), ring[5]];
+  const lower = [...northEnd, entrance.point(0, -2.87),
+    entrance.point(entrance.length, -2.87), ...southEnd,
+    south.point(door - cut), south.point(door - cut, -2.61),
+    south.point(door + cut, -2.61), south.point(door + cut), ...ring.slice(6)];
   mass.block(lower, { top: base, tone: precast });
-  mass.block(ring, { base, top, tone: masonry[1], roof: roofs[1], soffit: true });
+  const upper = [...northEnd, ring[2], ring[3], ...southEnd, ...ring.slice(6)];
+  mass.block(upper, { base, top, tone: masonry[1], roof: roofs[1], soffit: true });
+  roofSheets(decks, upper, top + 0.023, 0);
+  // Close the raised head over the centre bay with a recessed flat
+  // roof and turn the cap back to meet the two lower parapets.
+  entrance.band(0, entrance.length, top, roof + 0.78, -0.12, roofs[1], -2.54);
+  entrance.band(0, entrance.length, top, roof + 0.86, -2.31, masonry[1], -2.54);
+  entrance.band(-0.18, entrance.length + 0.18, roof + 0.86, roof + 0.99, -2.2, bronze, -2.66);
   portal(entrance, glass, base);
+  starkeEntry(bricks, glass, south, door, base);
   around(mass, ring, (f, i) => {
     const { length: w, point, band } = f;
     const front = i === 0 || i === 4;
-    band(0, w, base, base + 0.54, 0.28, precast, -0.21);
-    band(0, w, base + 0.54, base + 0.63, 0.21, cornice);
-    band(0, w, top - 0.19, roof, 0.19, masonry[1], -0.43);
-    band(-0.24, w + 0.24, roof, roof + 0.13, 0.26, bronze, -0.52);
-    if (i === 2 || front) {
-      const a = i === 0 ? 2.3 : 0, b = i === 4 ? w - 2.3 : w;
-      curtain(glass, f, a, b, base + 0.63, top - 0.19);
-      if (front) {
-        const end = i === 0 ? 0 : w - 2.3;
-        brickFace(bricks, point(end), point(end + 2.3), roof, masonry[1]);
-        band(a, b, 0, 0.56, 0.13, cornice);
-        for (let j = 0; j < 3; j++) {
-          const x = a + (b - a) * (j + 0.5) / 3;
-          windowBay(f, x, 3.51, 1.55, 1.81, j, 0, 3);
-        }
+    const depth = front ? -inset - 0.08 : -0.21;
+    band(0, w, base, base + 0.54, 0.28, precast, depth);
+    band(0, w, base + 0.54, base + 0.63, 0.21, cornice, depth);
+    const cap = i >= 1 && i <= 3 ? roof + 0.86 : roof;
+    band(0, w, top - 0.19, cap, 0.19, masonry[1], depth);
+    band(-0.24, w + 0.24, cap, cap + 0.13, 0.26, bronze, depth);
+    if (i === 2) {
+      curtain(glass, f, 0, w, base + 0.63, top - 0.19);
+    } else if (front) {
+      const a = i === 0 ? 2.3 : 0, b = i === 0 ? w : w - 2.3;
+      const bay = face(mass, point(a, -inset), point(b, -inset));
+      curtain(glass, bay, 0, bay.length, base + 0.63, top - 0.19);
+      const end = i === 0 ? 0 : w - 2.3;
+      brickFace(bricks, point(end), point(end + 2.3), roof, masonry[1], 0, {});
+      band(a, b, 0, 0.69, -0.13, cornice, depth);
+      const pitch = bay.length / 3;
+      for (let j = 0; j < 3; j++) {
+        const l = a + j * pitch, r = l + pitch;
+        band(l, l + 0.38, 0, base, 0, precast, depth);
+        band(l + 0.38, r, 0.69, 1.03, -0.08, lintel, depth);
+        lights(glass, bay, j * pitch + 0.38, (j + 1) * pitch, 1.03, base, 3, bronze, j);
+        band(l + 0.38, r, 3.24, 3.34, -0.38, bronze, depth);
       }
     } else {
-      brickFace(bricks, point(0), point(w), roof, masonry[1]);
+      if (i === 5) {
+        brickFace(bricks, point(0), point(w), roof, masonry[1], base, { rise: base });
+        for (const [a, b] of [[0, door - cut], [door + cut, w]]) {
+          brickFace(bricks, point(a), point(b), base, masonry[1], 0, { offset: a });
+        }
+      } else brickFace(bricks, point(0), point(w), roof, masonry[1]);
       if (w < 6) return;
       for (const t of [0.16, 0.39, 0.7, 0.9]) slots(glass, f, w * t, base + 0.63, top - 0.19);
       for (let k = 1; k < 9; k++) {
         const x = k * w / 9;
+        if (i === 5 && Math.abs(x - door) < 2.7) continue;
         band(x - 0.11, x + 0.11, 0, base, 0.15, precast);
       }
-      if (i === 5 || i === 6) {
+      if (i === 6) {
         const x = w / 2;
         shopWindows(f, x, 3.84, true);
         for (const a of [x - 2.6, x + 2.17]) band(a, a + 0.43, 0, base, 0.19, masonry[2]);

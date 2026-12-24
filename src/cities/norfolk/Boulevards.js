@@ -258,6 +258,11 @@ function downtownWalks(paths) {
     // The diagonal Monticello walks and the return along the showroom.
     [1272229019, 2, 0], [1304313770, 0, 1], [1304458823, 0, 1],
     [1304313771, 0, 1], [1272229018, 3, 0],
+    // Monticello from the Olney fork toward Brambleton. Keep the west
+    // bank split at Starke and finish both verges at the 741 crossing.
+    [1304312513, 4, 7, true], [1304315910, 3, 0, true], [1304315909, 8, 7, true],
+    [1304312515, 2, 0, true], [1304315914, 3, 1, true],
+    [1272229013, 1, 5], [1304315916, 3, 4],
     // Arts district to the two returns on Brambleton.
     [1272229002, 3, 0], [1304312511, 3, 5], [400665832, 2, 5],
     [1272229005, 0, 1], [1272229007, 1, 2], [1272229012, 1, 3], [1304315907, 5, 0],
@@ -493,6 +498,12 @@ export function boulevards(plan, plaza) {
   // The mapped sidewalk crosses the mouth of Posey Lane as one way.
   // End the paving and the soldier courses at the two curb ramps.
   const paved = plan.paths.flatMap(p => {
+    // The outer Starke walk follows the bend beneath 741. Keep the
+    // wide landing outside the recessed doors and behind the curb.
+    if (p.id === 1272229013) {
+      return [{ ...p, pts: [...p.pts.slice(0, 2), [-148.48, -217.58],
+        [-143.6, -218.91], [-133.8, -220.3], p.pts[2]] }];
+    }
     // The straight line between the two crossings cuts into the
     // carriageway. Fit the panels behind the south curb at each bend.
     if (p.id === 1454030439) {
@@ -560,13 +571,13 @@ export function boulevards(plan, plaza) {
   const downtownCrossings = new Set([
     392769143, 1304309776, 1304309778, 1312125744, 1492961072, 1492961075, // York and Bute
     392769141, 392769221, 1492978517, 1492978519, 1492978520, // Boush
+    1304315911, 1304315915, // Starke and the entrance at 741 Monticello
     ...granbyCrossings,
   ]);
   const splitCrossings = new Set([
     ...crossingDrives.keys(),
     1304312514, 1304312516, 1304312518, 1304312519, 1304312522, // Olney
     1272229008, 1272229009, 1272229010, 1272229011, 1304315908, // Granby at Olney and Starke
-    1304315911, 1304315915, // Starke and the entrance at 741 Monticello
     392769156, 1454030440, 1454030438, 1454030443, 407973508, 625191248, // Freemason
     1324737886, 1324738440, 1478676485, 1492972451, 1492972452, // Scope Plaza
     ...downtownCrossings,
@@ -612,7 +623,11 @@ export function boulevards(plan, plaza) {
               // intermediate median refuges in their own paving.
               const edge = start;
               const point = edge ? (t, d) => at(edge + span - t, -d) : at;
-              landings.push({ at: point, length: span, width: road.width, granby: granbyCrossings.has(road.id) });
+              // At 741 both crossing nodes sit on the centre of the
+              // through walk. Butt the apron against its clay band.
+              const inset = road.id === 1304315915 ? 1.2 : 0;
+              landings.push({ at: (t, d) => point(t + inset, d), length: span - inset,
+                width: road.width, granby: granbyCrossings.has(road.id) });
             }
           }
           start = i * length / n;

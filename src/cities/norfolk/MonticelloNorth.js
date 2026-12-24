@@ -17,9 +17,9 @@ export function approachWidth(z) {
   return { halfWidth: 4.75 + 4.025 * ease, turn: 1.755 * ease };
 }
 
-function starkeApproach(roads, { grass, walks, brick }, kerbs, road, mass) {
+function starkeApproach(roads, { grass, walks, brick, borders }, kerbs, road, mass) {
   const { pts } = roads.find(r => r.id === starkeRoad);
-  const [x, z] = pts[2]; // Starke Street
+  const z = pts[2][1]; // Starke Street
   const bank = (station, side, offset = 0) => {
     const i = pts.findIndex((p, index) => index > 0 && p[1] >= station);
     const [a, b] = pts[i - 1], [c, d] = pts[i];
@@ -37,45 +37,71 @@ function starkeApproach(roads, { grass, walks, brick }, kerbs, road, mass) {
   for (const [layer, lip] of [[kerbs, 0.33], [road, 0]]) {
     layer.shape([...stations.map(t => bank(t, -1, lip)), ...stations.map(t => bank(t, 1, lip)).reverse()]);
   }
-  for (const side of [-1, 1]) {
-    // Break the raised edge at drives, crosswalks and the tighter
-    // east sidewalk beside the five-lane mouth.
-    const runs = [[-265.7, -249.3], [-242.7, -221.8], [-207, side < 0 ? -162.7 : -170.2]];
-    for (const [a, b] of runs) {
-      const points = run(a, b);
-      for (let j = 1; j < points.length; j++) {
-        const strip = (l, r) => {
-          const ring = [bank(points[j - 1], side, l), bank(points[j - 1], side, r),
-            bank(points[j], side, r), bank(points[j], side, l)];
-          return side === 1 ? ring : ring.reverse();
-        };
-        mass.loft(strip(0.01, 0.28), strip(0.04, 0.26), 0, 0.105, FRONTAGE.cornice, { cap: true });
-      }
-    }
-  }
-  // Fillets tangent to Starke's 7.5 m carriageway. Keep the corners
-  // level across the north-south pedestrian crossing.
+  // The two banks share the road sections all the way down the
+  // flare. Carry a clay soldier course behind each stone, turning it
+  // into Starke on the west. The hotel side has no junction here.
+  const edge = (sections, start = true, end = true) => {
+    sidewalkCurb(mass, sections, 0.3, start, end);
+    borders.push({ stations: sections, width: 0.3 });
+  };
+  const radius = 3.32, tangent = 3.75 + radius;
+  const stretch = (side, a, b, start, end) =>
+    edge(run(a, b).map(t => d => bank(t, side, d)), start, end);
+  stretch(-1, -265.7, -247.9);
+  stretch(-1, -243.44, z - tangent, true, false);
+  stretch(-1, z + tangent, -162.7, false, true);
+  stretch(1, -267, -248.62);
+  stretch(1, -244.17, -170);
+
   for (const dir of [-1, 1]) {
-    const at = (u, d) => [x - 4.75 - u + (dir < 0 ? 0.078 : -0.02) * dir * d, z + dir * d];
-    const radius = 3.32;
-    for (const [layer, lip] of [[kerbs, 0.39], [road, 0]]) {
-      const arc = Array.from({ length: 13 }, (_, j) => {
-        const t = j * Math.PI / 24;
-        return at(radius - (radius - lip) * Math.cos(t), 3.75 + radius - (radius - lip) * Math.sin(t));
-      });
-      layer.shape([at(-0.45, 3.4), ...arc]);
-    }
+    // Fillet between the two curb tangents. Blend the normal of
+    // the sloping avenue into the straight Starke gutter.
+    const t = z + dir * tangent;
+    const [x0] = bank(t, -1);
+    const arc = Array.from({ length: 13 }, (_, j) => {
+      const angle = j * Math.PI / 24;
+      return d => {
+        const [x1, z1] = bank(t, -1, d);
+        return [x0 - radius + (radius + x1 - x0) * Math.cos(angle),
+          z1 + (z + dir * (3.75 + d) - z1) * Math.sin(angle)];
+      };
+    });
+    const corner = [x0 + 0.5, z + dir * 3.35];
+    kerbs.shape([corner, ...arc.map(at => at(0.39))]);
+    road.shape([corner, ...arc.map(at => at(0))]);
+    // Break the stone at the two ends of the north-south ladder.
+    const lip = x => d => [x, z + 0.06 + dir * (3.75 + d)];
+    edge([...arc, lip(-113.83)], false);
+    // Continue west around the bend, stopping on the near side of
+    // the service lane. The north curb carries on past the office.
+    const returnEdge = [lip(-117.85), lip(-133.8), d => [-144.42, -213.05 + dir * (3.8 + d)]];
+    if (dir < 0) returnEdge.push(d => [-159.8, -209.01 - (3.88 + d)]);
+    edge(returnEdge);
   }
-  // Green strips stop at the two crossing landings. The outer edge
-  // tracks the footway so the lawn narrows as the avenue widens.
+
+  // Round the lawns back from the four crossing heads. The narrow
+  // ends open onto brick shoulders, leaving the whole ramp level.
   for (const [side, a, b, start, end] of [
-    [-1, -265.7, -247.2, -117.42, -115.88], [-1, -242.7, -222, -115.55, -114.44],
-    [-1, -206.6, -162.7, -114.54, -113.39], [1, -267, -249.6, -95.5, -95.06],
-    [1, -245.2, -170, -95.04, -93.45],
+    [-1, -265.7, -247.9, -117.42, -115.88], [-1, -243.44, -222, -115.55, -114.44],
+    [-1, -206.6, -162.7, -114.54, -113.39], [1, -267, -248.62, -95.5, -95.06],
+    [1, -244.17, -170, -95.04, -93.45],
   ]) {
-    grass.shape([...run(a, b).map(t => bank(t, side, 0.17)), [end, b], [start, a]]);
+    const verge = run(a, b).map(t => bank(t, side, 0.17));
+    const bend = (x, t, sign) => {
+      const [u, v] = bank(t, side, 0.17);
+      const r = Math.min(1.56, Math.abs(x - u) * 0.43);
+      return Array.from({ length: 9 }, (_, i) => {
+        const angle = i * Math.PI / 16;
+        return [x - side * r * (1 - Math.sin(angle)), v + sign * r * (1 - Math.cos(angle))];
+      });
+    };
+    brick.shape([...verge, [end, b + 0.96], [start, a - 0.96]]);
+    grass.shape([...verge, ...bend(end, b, -1), ...bend(start, a, 1).reverse()]);
   }
-  brick.shape([[-120.6, -261.9], [-116.8, -262.18], [-114.93, -222.31], [-118.95, -221.79]]);
+  // Pave the full forecourt, including the two wide Starke corners.
+  brick.shape([[-122, -262.36], [-116.8, -262.18], [-113.6, -218], [-133.8, -218],
+    [-145, -216.79], [-154.96, -214.32], [-155.67, -221.3], [-118.6, -224]]);
+  brick.shape([[-139.6, -210.13], [-112, -210.7], [-114.09, -199.51], [-139.6, -199.51]]);
   walks.shape([[-119.95, -246.25], [-116.46, -246.58], [-115.96, -239.61], [-119.55, -239.29]]);
 }
 
