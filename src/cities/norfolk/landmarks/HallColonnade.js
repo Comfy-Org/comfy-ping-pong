@@ -72,7 +72,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     const half = length / 2;
     const capLength = bays === 7 ? length + 0.32 : length - 1.2;
     const corner = bays === 7 ? 0.14 : -0.36;
-    box(trim, 0, -0.22, ROOF - 0.14, capLength, 0.14, 0.76);
+    box(trim, 0, -0.19, ROOF - 0.18, capLength, 0.18, 0.82);
     // Return the cap over the back of the parapet, and recess the
     // underside between the lintel and the two rows of soffit slabs.
     box(trim, 0, -0.5, ROOF - 0.37, capLength, 0.23, 0.22);
@@ -89,16 +89,18 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       // bottom returns leave a continuous dark reveal over the piers.
       const [px, pz] = at(mid, -0.105);
       const face = casting([
-        [PIER_H + 0.54, panel - 0.08, 0.36, 0, -0.06],
-        [PIER_H + 0.63, panel, 0.48, 0, 0],
-        [ROOF - 0.23, panel, 0.48, 0, 0],
-        [ROOF - 0.14, panel, 0.46, 0, 0],
-      ], 0.035, [0.22, 0.49, 0.62, 0.41]);
+        [PIER_H + 0.51, panel - 0.08, 0.43, 0, -0.055],
+        [PIER_H + 0.59, panel, 0.54, 0, 0],
+        [ROOF - 0.25, panel, 0.54, 0, 0],
+        [ROOF - 0.18, panel, 0.51, 0, 0],
+      ], 0.035, [0.28, 0.57, 0.68, 0.46]);
       // The fascia was formed horizontally, across the grain of the shafts.
       const uv = face.attributes.uv;
       for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getY(j) * 2, uv.getX(j) / 2);
       concrete.add(face, px, 0, pz, turn);
-      box(stone, mid, -0.22, PIER_H - 0.105, panel, 0.39, 0.53);
+      // Recess the narrower lintel under the drip. Only the slot
+      // between it and the projecting upper course reads as granite.
+      box(stone, mid, -0.29, PIER_H - 0.105, panel, 0.51, 0.53);
       // Carry the short faces through the corners, stopping the long
       // panels where they meet. Dark gaps expose the support above.
       const end = bays === 7 ? 0.46 : 4.96;
@@ -127,11 +129,11 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       // Carry the lower course and its reveal straight past the column.
       const [bx, bz] = at(u, 0.32);
       concrete.add(casting([
-        [PIER_H + 0.44, 0.64, 0.54, 0, -0.07],
-        [PIER_H + 0.56, 0.72, 0.69, 0, 0],
-        [ROOF, 0.72, 0.69, 0, 0],
+        [PIER_H + 0.38, 0.74, 0.59, 0, -0.075],
+        [PIER_H + 0.48, 0.81, 0.76, 0, 0],
+        [ROOF, 0.81, 0.76, 0, 0],
       ], 0.04, [0.29, 0.67, 0.71]), bx, 0, bz, turn);
-      box(trim, u, 0.32, ROOF, 0.77, 0.085, 0.75);
+      box(trim, u, 0.32, ROOF, 0.86, 0.085, 0.81);
       box(trim, u, 0.39, ROOF - 0.05, 0.16, 0.33, 0.17);
       const [lx, lz] = at(u, 0.62);
       trim.add(lamp.clone(), lx, ROOF + 0.39, lz, turn);

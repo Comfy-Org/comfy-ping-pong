@@ -257,8 +257,11 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   // Carry the concrete into each curb return. The seam crosses the
   // drive at its narrow throat, clear of the boulevard sidewalk.
   const west = [northJamb, ...grove, ...entryLip], east = [...dock, ...exitLip];
-  const ramp = garageRamp([northJamb, ...grove, entryLip[0]], [...southLip.slice().reverse(), ...dock, exitLip[0]]);
-  asphalt.shape([...entryLip, [tx, tz - throat], [tx, tz + throat], ...exitLip.slice().reverse()]);
+  const ramp = garageRamp([northJamb, ...grove, entryLip[0]],
+    [...southLip.slice().reverse(), ...dock, exitLip[0]], entryLip, exitLip);
+  // Meet the diagonal sidewalk with a flush splayed apron. Its inner
+  // edge is shared with the last joint across the two concrete lanes.
+  walks.shape([entryLip.at(-1), [tx, tz - throat], [tx + 3.4, tz + throat], exitLip.at(-1)]);
   // Keep the turf behind the whole sweeping curb. The grove sits in
   // the widening wedge between the ramp and the diagonal plaza wall.
   grass.shape([[57, 15.56], [105.88, -4.85], [110.9, 4.93],

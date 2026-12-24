@@ -68,7 +68,7 @@ class Ramp extends Flat {
 // Carry the two darker lanes through the turning court. The narrow
 // gutters change direction with the paint. On the slope the two outer
 // seams must follow the exact folds of the walkable ramp.
-export function garageRamp(grove, dock) {
+export function garageRamp(grove, dock, entryLip, exitLip) {
   const slab = new Ramp(), paint = new Flat();
   const row = (t, d, half) => offset => at(t + offset * half, d);
   const section = (near, far) => {
@@ -106,9 +106,33 @@ export function garageRamp(grove, dock) {
   for (let i = 1; i < rows.length; i++) section(rows[i - 1], rows[i]);
   slab.pour([...grove, ...rows.map(at => at(-1)).reverse()], 0.83);
   slab.pour([...dock, ...rows.map(at => at(1)).reverse()], 0.83);
+  // Take both gutters into the narrow neck of the drive. From the
+  // court to the asphalt the two kerbs flare at different rates, so
+  // fit the lane edges independently on each side of the divider.
+  const mouth = entryLip.at(-1), exit = exitLip.at(-1);
+  const centre = new THREE.Vector2((mouth[0] + exit[0]) / 2, (mouth[1] + exit[1]) / 2);
+  const turn = new THREE.CubicBezierCurve(line.at(-1), new THREE.Vector2(end + 2, 11.05),
+    new THREE.Vector2(centre.x - 2, centre.y + 0.21), centre);
+  const neck = turn.getPoints(10);
+  const mouthHalf = (exit[1] - mouth[1]) / 2;
+  let last = rows.at(-1);
+  const banks = [[last(-1)], [last(1)]];
+  for (let i = 1; i < neck.length; i++) {
+    const t = i / (neck.length - 1), p = neck[i];
+    const width = THREE.MathUtils.lerp(3.92, mouthHalf, THREE.MathUtils.smoothstep(t, 0, 0.6));
+    const next = side => [p.x + side * (exit[0] - mouth[0]) * t / 2, p.y + side * width];
+    section(last, next);
+    if (i < neck.length - 1) {
+      banks[0].push(next(-1));
+      banks[1].push(next(1));
+    }
+    last = next;
+  }
+  slab.pour([...entryLip, ...banks[0].reverse()], 0.83);
+  slab.pour([...exitLip, ...banks[1].reverse()], 0.83);
   for (const offset of [-0.115, 0.115]) {
-    const stripe = line.map(p => [p.x, p.y + offset]);
-    paint.ribbon([at(mid + offset, 0), ...stripe, [120, 10.22 + offset]], 0.094, false);
+    const stripe = [...line, ...neck.slice(1)].map(p => [p.x, p.y + offset]);
+    paint.ribbon([at(mid + offset, 0), ...stripe], 0.094, false);
   }
   return { slab: slope(slab), paint: slope(paint) };
 }

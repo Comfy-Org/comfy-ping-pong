@@ -325,9 +325,12 @@ function downtownWalks(paths) {
   // The mapped crossing cuts into the lane at the garage. Keep the
   // through paving behind the gutter until it meets the festival walk.
   pave([mapped.get(407973514).pts[5], [-14.7, 122.24], [10.1, 122.4], mapped.get(407973516).pts[0]]);
-  // Two pours along the Hall's north wall, leaving the dock apron flush.
-  pave([[58, 30.74], [88.6, 30.74]], 3.4);
-  pave([[103.7, 30.74], [119.8, 30.74]], 3.4);
+  // Carry the scored walk through the Hall loading bay at grade.
+  // The east return follows the plinth out to the boulevard footway.
+  pave([[58, 30.74], [88.6, 30.74], [103.7, 30.74], [119.8, 30.74], [133.46, 27.19]], 3.4);
+  // No raised edge or street furniture across the service drive.
+  const crossing = mapped.get(400696226);
+  pave(crossing.pts.slice(1, 4).reverse(), crossing.width);
   // Wrap the arts centre, keeping the brick edge clear of the stair.
   pave([[90, 124.7], [89.72, 163.8]]);
   pave([[92.6, 121.88], [114.92, 121.73], [141, 121.7]], 1.8);

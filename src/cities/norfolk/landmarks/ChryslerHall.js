@@ -200,14 +200,28 @@ function stageWall(panels, trim, wall, z, depth, bay) {
       reveal.computeVertexNormals();
       panels.add(reveal, (back + wall + 0.43) / 2, (head + FLOOR) / 2, t + dir * (width - splay) / 2);
     }
-    const pitch = (width - 2 * splay) / 3;
+    // Turn the recessed stage wall out to meet the soffit. Keep the
+    // shadow under the head continuous through the three deeper bays.
+    const projection = wall + 0.43 - back;
+    trim.box(projection, PIER_H - head, width, back + projection / 2, head, t);
+    const clear = width - 2 * splay, pitch = clear / 3;
+    panels.pier(back, t, 0, [
+      [head - 0.51, face - back, clear, (face - back) / 2],
+      [head - 0.08, projection, clear, projection / 2],
+    ]);
+    // Recess the centre leaf in each bay. Sample the stone up the
+    // face so the eave and gallery shade fall away between storeys.
     for (let j = -1; j <= 1; j++) {
       const u = t + j * pitch;
-      const panel = (base, h, front) =>
-        panels.box(front - back, h, pitch - 0.035, (front + back) / 2, base, u);
-      panel(FLOOR + 0.19, GALLERY - FLOOR - 0.3, face - 0.16);
-      const rise = (head - GALLERY - 0.26) / 2;
-      for (let k = 0; k < 2; k++) panel(GALLERY + 0.15 + rise * k, rise - 0.035, face);
+      const panel = (base, h, front) => {
+        const thickness = front - back;
+        const slab = new THREE.BoxGeometry(thickness, h, pitch - 0.048, 1, 5, 1);
+        panels.add(slab, back + thickness / 2, base + h / 2, u);
+      };
+      const inset = j === 0 ? 0.12 : 0;
+      panel(FLOOR + 0.19, GALLERY - FLOOR - 0.3, face - 0.16 - inset);
+      const rise = (head - 0.51 - GALLERY - 0.15) / 2;
+      for (let k = 0; k < 2; k++) panel(GALLERY + 0.15 + rise * k, rise - 0.052, face - inset);
     }
   }
 }

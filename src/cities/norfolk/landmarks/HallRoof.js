@@ -26,12 +26,19 @@ function membrane(decks, g, x, y, z, cross, tone) {
 // Scope bows out. Keep the rear straight where the fly tower meets it.
 // Use the same section for the stone courses, roof membrane and coping
 // so their joints stay aligned right round the curved front.
-function enclosure({ panels, shade, trim, caps }, decks, shadows, { x, z, w, d, top, bow = 0, rise = 0 }) {
+function enclosure({ concrete, shade, trim }, decks, shadows, { x, z, w, d, top, bow = 0, rise = 0 }) {
   const a = w / 2, b = d / 2;
   const arch = v => 1 - (v / b) ** 2;
-  const span = (u, v) => u - bow * arch(v) * (a - u) / w;
+  // Sweep the plaza wall in plan independently of the much flatter
+  // roof section. Keep the wall thickness constant through its returns.
+  const radius = bow ? (b * b + bow * bow) / (2 * bow) : 0;
+  const span = (u, v) => {
+    if (!bow) return u;
+    const sweep = Math.sqrt(radius * radius - v * v) - (radius - bow);
+    return u - sweep * THREE.MathUtils.smoothstep(a - u, 0, w - 1.6);
+  };
   function piece(batch, left, right, from, to, base, head, curveBase = false, curveHead = true) {
-    const slices = bow ? Math.ceil((to - from) / 1.25) : 1;
+    const slices = bow ? Math.ceil((to - from) / 0.85) : 1;
     const g = new THREE.BoxGeometry(1, 1, 1, 1, 1, slices);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
@@ -41,6 +48,19 @@ function enclosure({ panels, shade, trim, caps }, decks, shadows, { x, z, w, d, 
       p.setXYZ(i, span(p.getX(i) < 0 ? left : right, v), (upper ? head : base) + crown, v);
     }
     g.computeVertexNormals();
+    // Cast panels above the arcade have a horizontal board grain.
+    // Keep its pitch in metres, including on the two short returns.
+    if (batch === concrete) {
+      const { normal, uv } = g.attributes, colors = [];
+      for (let i = 0; i < p.count; i++) {
+        const u = p.getX(i), v = p.getZ(i), y = p.getY(i);
+        const run = Math.abs(normal.getX(i)) > 0.5 ? v : u;
+        uv.setXY(i, y / 4, run / 8);
+        const light = (bow ? 0.81 : 0.73) * (y < TERRACE + 0.6 ? 0.66 : 1);
+        colors.push(light, light, light);
+      }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    }
     batch.add(g, x, 0, z);
   }
 
@@ -53,49 +73,45 @@ function enclosure({ panels, shade, trim, caps }, decks, shadows, { x, z, w, d, 
     }
   }
 
-  // A light stone skin stops above the flashing and below a dark
-  // folded cap. The backing shows through the panel joints.
+  // The stage loft has a recessed upper storey above a projecting
+  // belt. On the auditorium the precast skin runs up to the dark cap.
+  const sill = TERRACE + 0.34, head = top - 0.26;
+  const split = head - 1.75;
   piece(trim, -a, a, -b, b, TERRACE - 0.05, top - 0.38);
-  piece(trim, -a - 0.15, a + 0.15, -b - 0.15, b + 0.15, TERRACE, TERRACE + 0.23, false, false);
-  // Recess the bottom course under the drum. The higher fly loft
-  // has a second horizontal break just below the parapet.
-  const sill = TERRACE + 0.34, head = top - 0.22;
-  const split = head - 1.78;
-  function cladding(horizontal, centre, start, end) {
-    const course = (depth, y0, y1) => {
-      const low = centre - depth, high = centre + depth;
-      if (horizontal) piece(panels, start, end, low, high, y0, y1);
-      else piece(panels, low, high, start, end, y0, y1);
-    };
-    if (bow) course(0.115, sill, head);
-    else {
-      course(0.14, sill, split - 0.04);
-      course(0.09, split + 0.04, head);
+  rim(trim, bow ? 0.36 : 0.68, 0, TERRACE, sill, false);
+  function course(depth, base, cap) {
+    const bays = Math.round(d / 4.1), runs = Math.round(w / 4.1);
+    const joint = 0.014;
+    for (const side of [-1, 1]) {
+      const u = side * a, v = side * b;
+      for (let i = 0; i < bays; i++) {
+        const start = -b + i * d / bays;
+        piece(concrete, u - depth, u + depth, start + joint, start + d / bays - joint, base, cap);
+      }
+      for (let i = 0; i < runs; i++) {
+        const start = -a + i * w / runs;
+        piece(concrete, start + joint, start + w / runs - joint, v - depth, v + depth, base, cap);
+      }
+      // Fold the dark coping down at the ends of the curved screen.
+      for (const end of [-a, a]) {
+        const edge = bow && end < 0 ? trim : concrete;
+        piece(edge, end - depth - 0.02, end + depth + 0.02,
+          v - depth - 0.02, v + depth + 0.02, base, cap);
+      }
     }
   }
-  const bays = Math.round(d / 3.45), runs = Math.round(w / 3.45);
-  for (const side of [-1, 1]) {
-    const u = side * a, v = side * b;
-    for (let i = 0; i < bays; i++) {
-      const start = -b + i * d / bays;
-      cladding(false, u, start + 0.023, start + d / bays - 0.023);
-    }
-    for (let i = 0; i < runs; i++) {
-      const start = -a + i * w / runs;
-      cladding(true, v, start + 0.023, start + w / runs - 0.023);
-    }
-    // Return the wall material around the external corners.
-    for (const end of [-a, a]) {
-      piece(panels, end - 0.155, end + 0.155, v - 0.155, v + 0.155, sill, head);
-    }
+  if (bow) {
+    course(0.15, sill, head);
+  } else {
+    course(0.31, sill, split - 0.16);
+    rim(shade, 0.45, 0.14, split - 0.16, split - 0.045, false);
+    course(0.1, split + 0.08, head);
   }
-  // A continuous flashing turns up inside the parapet. Follow the
-  // spring of the barrel with both edges of the narrow stone coping.
-  rim(trim, 0.32, -0.04, TERRACE + 0.2, sill - 0.04, false);
-  rim(shade, 0.35, 0, head - 0.27, head - 0.06, true);
-  rim(trim, 0.42, 0, head, top - 0.09, true);
-  rim(caps, 0.48, 0, top - 0.09, top, true);
-  rim(shade, 0.34, -0.4, top - 0.37, top - 0.22, true);
+  // Fold both legs of the cap over the parapet. Keep the outside
+  // leg proud of the panel faces even at the crown of the barrel.
+  rim(trim, 0.56, -0.06, head, top, true);
+  rim(trim, 0.13, 0.19, head - 0.07, top - 0.04, true);
+  rim(shade, 0.25, -0.43, top - 0.37, top - 0.22, true);
 
   // Lay the rolls on the curved surface itself. A graduated edge band
   // follows the parapet, so the perimeter stays the same width even
@@ -110,7 +126,10 @@ function enclosure({ panels, shade, trim, caps }, decks, shadows, { x, z, w, d, 
   membrane(decks, surface, x, 0, z, false, (u, v) => {
     const edge = Math.min(b - Math.abs(v), a - u, u - span(-a, v));
     const light = THREE.MathUtils.smoothstep(edge, 0, 2.8);
-    return (bow ? 1.13 : 1.22) * (0.56 + 0.44 * light) * (1 - 0.15 * (v / b) ** 2);
+    // The broad field falls into parallel drainage strips at the
+    // two low sides, just inside the perimeter walk.
+    const gutter = Math.max(0, 1 - Math.abs(b - Math.abs(v) - 1.8) / 1.1);
+    return (bow ? 0.96 : 1.19) * (0.48 + 0.52 * light) * (1 - 0.19 * gutter);
   });
 
   // Slab walks around the upper membrane and the foot of the drum.
@@ -168,17 +187,17 @@ export function hallRoof(structure, { x, z, w, d }, shadows) {
 
   // Estimate the setbacks from the aerial view against the surveyed
   // eaves. The crown rises clear of the fascia across the pool.
-  const joint = x + w * 0.218;
-  const width = w * 0.514;
-  const crown = ROOF + 5.48, depth = d * 0.728, rise = 0.84;
+  const joint = x + w * 0.21;
+  const width = w * 0.495;
+  const crown = ROOF + 5.14, depth = d * 0.705, rise = 0.31;
   enclosure(structure, decks, shadows, {
-    x: joint - width / 2, z, w: width, d: depth, top: crown, bow: 2.76, rise,
+    x: joint - width / 2, z, w: width, d: depth, top: crown, bow: 3.04, rise,
   });
 
   // The taller fly loft and barrel share a narrow saddle. Close the
   // roof between them below the parapet, leaving the end returns visible.
-  const sw = w * 0.221, sd = d * 0.48, gap = 0.97;
-  const sx = joint + gap + sw / 2, top = STAGE_TOP - 0.58;
+  const sw = w * 0.213, sd = d * 0.466, gap = 0.79;
+  const sx = joint + gap + sw / 2, top = STAGE_TOP - 0.46;
   enclosure(structure, decks, shadows, { x: sx, z, w: sw, d: sd, top });
   trim.box(gap + 0.04, crown - TERRACE - 0.46, sd - 0.74, joint + gap / 2, TERRACE, z);
   shade.box(gap, 0.14, sd - 0.74, joint + gap / 2, crown - 0.46, z);
@@ -188,16 +207,16 @@ export function hallRoof(structure, { x, z, w, d }, shadows) {
   for (let i = -1; i <= 1; i++) {
     for (let j = -1; j <= 1; j++) {
       const px = sx + i * sw * 0.265, pz = z + j * sd * 0.279;
-      trim.box(1.99, 0.28, 3.95, px, top - 0.33, pz);
-      shade.box(1.76, 0.21, 3.72, px, top - 0.05, pz);
-      trim.box(0.088, STAGE_TOP - top - 0.15, 3.78, px, top + 0.15, pz);
+      trim.box(1.86, 0.28, 3.65, px, top - 0.33, pz);
+      shade.box(1.65, 0.16, 3.46, px, top - 0.05, pz);
+      trim.box(0.088, STAGE_TOP - top - 0.1, 3.56, px, top + 0.1, pz);
       for (const side of [-1, 1]) {
         caps.pier(px, pz, 0, [
-          [top + 0.15, 0.94, 3.79, side * 0.51],
-          [STAGE_TOP, 0.055, 3.79, side * 0.067],
+          [top + 0.1, 0.9, 3.56, side * 0.47],
+          [STAGE_TOP, 0.055, 3.56, side * 0.067],
         ]);
       }
-      shadows.pad(px, top - 0.31, pz, 1.99, 3.95, 0, 0.91);
+      shadows.pad(px, top - 0.31, pz, 1.86, 3.65, 0, 0.91);
     }
   }
   // The ventilators sit near the edges of the flat roof. One smaller
