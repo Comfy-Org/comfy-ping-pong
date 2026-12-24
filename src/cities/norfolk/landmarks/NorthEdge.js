@@ -26,7 +26,7 @@ const blocks = new Map([
   // City Hall Avenue, from the large return and parking deck to the
   // low memorial buildings, the two towers and the churchyard.
   [722606830, [null, buff, 3.9]], [407402143, [null, precast, 2.4]],
-  [407402659, [null, lintel, 1.2]], [407402097, [8.9, ash]],
+  [407402097, [8.9, ash]],
   [407402144, [null, clay, 28.8]], [407402202, [null, red, 21.8]],
   [407401875, [7.4, brown]],
 ]);
@@ -72,7 +72,7 @@ export function northEdge(mass, bricks, decks, b) {
   if (garage) ribbons(mass, ring, 0, eaves, id === 407402143 ? 5 : 4, Infinity, slate);
   else if (id === 407401877) ribbons(mass, ring, 0, eaves, 3, 5.5);
   else if (eaves >= 5) distantFront(mass, { ring, id, top: eaves });
-  if (b.area > 450 && id !== 407401877 && id !== 407401875 && id !== 407402659) {
+  if (b.area > 450 && id !== 407401877 && id !== 407401875) {
     roofSheets(decks, ring, eaves + 0.035, 0, garage ? 1.12 : 0.92);
   }
 
@@ -124,7 +124,6 @@ export function northEdge(mass, bricks, decks, b) {
       step(wall(0).rect(2, 15, -3, -17), b.top, brown);
       step(wall(0).rect(119, 132, -12, -27), b.top, brown);
       break;
-    case 407402659: hip(6, 0.1, 20.3, 0.1, 26.4, b.top); break;
     case 407402097: hip(2, 0.3, 39.3, 0.2, 18.4, 12.6); break;
     case 407402144:
       step(wall(2).rect(0.7, 21, -19.5, -60), b.top, buff, 8);
