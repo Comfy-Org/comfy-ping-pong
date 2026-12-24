@@ -1,4 +1,5 @@
 import { CanvasTexture, TextureLoader, RepeatWrapping, SRGBColorSpace } from 'three';
+import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 import { archedBay } from './PierOne.js';
 import { corniceMoulding } from './PierBulkhead.js';
 import { northPointArchStones, northPointEntrancePier } from './Pier31Facade.js';
@@ -107,6 +108,65 @@ function shutterFinish(w, metal, left, width, portal) {
   return mat;
 }
 
+// Separate street and court captures from the game. The arch is at
+// station zero. The other camera faces out from the middle of the return.
+export function pier29Glass(w,solid,court=false){
+  const probe=new RoomReflectionProbe(court
+    ? new URL('./textures/pier-29-court.webp',import.meta.url).href
+    : new URL('./textures/pier-29-chestnut.webp',import.meta.url).href,{
+    origin:w.origin,axis:[w.tx,w.tz],min:[-96,0,-1.4],max:[82,32,court?42:56],
+    capture:court?[10,3.7,1.83]:[0,3.7,1.6],
+  });
+  const pane=solid('#373b39',.31);
+  pane.name=court?'Pier 29 court glazing':'Pier 29 Chestnut glazing';
+  return probe.apply(pane,{strength:.52,normalWeight:.32,blur:.70});
+}
+
+// The lower bank has a five-light hopper above the fixed section. The
+// upper bank has narrower double-hung units with the top sash set back.
+// Offsets and the inward swing are estimates from the December street view.
+function steelWindow(w,m,a,b,lo,hi,upper,vent,sills){
+  const rail=upper?7.39:3.58;
+  const back=vent?-.99:-.46;
+  w.panel(m.entryShade,a,b,lo,hi,back);
+  for(const x of [a,b-.048])w.box(m.sashReveal,x,x+.048,lo,hi,back,-.024);
+  w.box(m.reveal,a,b,hi-.055,hi,back,-.018);
+  for(const [x0,x1] of sills)w.box(m.edge,x0,x1,lo,lo+.047,back,-.024);
+  const l=a+.048,r=b-.048;
+  function sash(bottom,top,rows,depth,swing){
+    const cols=upper?3:5;
+    const point=(x,y,d)=>w.point(x,y,depth+d-swing*(y-bottom)/(top-bottom));
+    function face(mat,x0,x1,y0,y1,d0,d1=d0){
+      w.batch.quad(mat,point(x0,y0,d0),point(x1,y0,d0),point(x1,y1,d1),point(x0,y1,d1));
+    }
+    // Slight differences in seating break up the image of the tracks
+    // across the individual panes. All edges land behind the glazing bars.
+    for(let i=0;i<cols;i++){
+      const x0=l+(r-l)*i/cols,x1=l+(r-l)*(i+1)/cols;
+      const tilt=.0028*Math.sin(41*x0+top);
+      face(m.streetGlass,x0,x1,bottom,top,-tilt,tilt);
+    }
+    for(let i=0;i<=cols;i++){
+      const x=l+(r-l)*i/cols,t=i===0||i===cols ? .05 : .014;
+      const left=Math.max(l,x-t),right=Math.min(r,x+t);
+      face(m.sash,left,right,bottom,top,.041);
+      for(const u of [left,right])
+        w.batch.quad(m.frame,point(u,bottom,0),point(u,bottom,.041),point(u,top,.041),point(u,top,0));
+    }
+    for(let i=0;i<=rows;i++){
+      const y=bottom+(top-bottom)*i/rows,t=i===0||i===rows ? .05 : .014;
+      const low=Math.max(bottom,y-t),high=Math.min(top,y+t);
+      face(m.sash,l,r,low,high,.045);
+      face(m.frame,l,r,low,low,0,.045);
+      face(m.sashReveal,l,r,high,high,.045,0);
+    }
+  }
+  sash(lo+.047,rail,upper?2:5,-.376,0);
+  sash(rail,hi-(vent ? .205 : .055),2,upper?-.421:-.373,vent ? .50 : 0);
+  w.box(m.frame,l,r,rail-.063,rail+.064,-.428,-.269);
+  w.box(m.sash,l,r,rail-.037,rail+.041,-.269,-.247);
+}
+
 export function pier29Facade(w,shared,truckStart,truckPitch){
   // Keep the shared Pier 33 finish independent. The lower stone courses
   // and the sheltered strip beneath the cornice read darker along Pier 29.
@@ -123,7 +183,7 @@ export function pier29Facade(w,shared,truckStart,truckPitch){
     const streak=2*Math.sin(9*u)+1.6*Math.cos(17*u)+Math.sin(45*u);
     for(let y=0;y<768;y++){
       const i=4*(512*y+x),v=y*Math.PI/384;
-      const tone=6+streak*(1+.6*Math.sin(3*v))+3*Math.sin(2*u+v)+2*Math.cos(7*u-8*v);
+      const tone=5+streak*(.6+.4*Math.sin(3*v))+4*Math.sin(2*u+v)+3*Math.cos(7*u-8*v);
       for(let c=0;c<3;c++)wash.data[i+c]-=tone;
     }
   }
@@ -143,10 +203,10 @@ export function pier29Facade(w,shared,truckStart,truckPitch){
     return map;
   }
   stucco.map=stucco.emissiveMap=plaster(canvas,[
-    [0,.43],[.22,.18],[1,.055],[3,0],[6.08,.025],[6.38,.17],[6.5,0],[8.44,.085],
-    [8.59,.18],[8.73,.02],[9.22,.15],[9.55,.48],[10.07,.06],[10.96,.13],[11.16,0]
+    [0,.62],[.18,.24],[.59,.10],[.84,.14],[1,.04],[3,0],[6.08,.025],[6.38,.23],[6.5,0],[8.44,.085],
+    [8.59,.18],[8.73,.02],[9.22,.20],[9.55,.56],[10.07,.06],[10.96,.13],[11.16,0]
   ]);
-  stucco.color.set('#deddda');
+  stucco.color.set('#e1e1df');
   stucco.emissive.set('#bec3cf');
   const joint=shared.joint.clone();
   joint.color.set('#797873');
@@ -161,6 +221,8 @@ export function pier29Facade(w,shared,truckStart,truckPitch){
   ]);
   const sashReveal=shared.reveal.clone();
   sashReveal.color.set('#8d8b8c');
+  const sash=shared.frame.clone();
+  sash.color.set('#787868');
   const glass=shared.glass.clone();
   glass.color.set('#34353a');
   const wingBlock=shared.stone.clone();
@@ -176,7 +238,7 @@ export function pier29Facade(w,shared,truckStart,truckPitch){
   roof.map.rotation=-Math.atan2(w.tz,w.tx);
   roof.map.anisotropy=4;
   roof.userData={groundTiling:true};
-  return {...shared,stucco,joint,portalPlaster,sashReveal,glass,wingBlock,roof,
+  return {...shared,stucco,joint,portalPlaster,sashReveal,sash,glass,wingBlock,roof,
     gate:shutterFinish(w,shared.shutter,-5.83,11.66,true),
     freight:shutterFinish(w,shared.shutter,truckStart,truckPitch,false)};
 }
@@ -241,7 +303,7 @@ export function buildPier29Stonework(batch,w,m,radius,rise,spring){
       const y=1.96+i*.69;
       w.panel(m.joint,...ends(radius+.06,radius+1.56),y-.035,y,.03);
     }
-    w.panel(m.glass,x-.285,x+.285,2.20,4.04,-.17);
+    w.panel(m.streetGlass,x-.285,x+.285,2.20,4.04,-.17);
     w.box(m.frame,x-.024,x+.024,2.20,4.04,-.17,-.14);
     for(const y of [2.69,3.51])w.box(m.frame,x-.29,x+.29,y,y+.038,-.17,-.14);
     w.box(m.stone,x-.40,x+.40,2.055,2.12,-.26,.32);
@@ -313,13 +375,27 @@ export function dentilledPediment(batch,w,m,crest,rake,profile=rake){
 // 2024 pedestrian-door view. The end uses the narrow street bay as a model.
 export function pier29Wing(w,m,glass,stations,{door,truckBays=[],corner=false,returnWall=false,storefronts,cornice=true}={}){
   const first=stations[0],last=stations.at(-1);
+  const head=m.streetGlass?4.84:4.62;
   // Pier 33 shares the bay builder but retains its own section.
   const recessed=!!m.sashReveal;
   const upperSill=recessed?6.38:6.52;
   const pierHalf=recessed ? .87 :.78;
   const wall=(a,b,lo,hi)=>w.box(m.stucco,a,b,lo,hi,-.46,0);
-  function window(x,upper,entry,id,lo,hi,half){
+  function window(x,upper,entry,id,lo,hi,half,vent){
     const a=x-half,b=x+half;
+    const spans=entry&&!upper?[[a,x-.54],[x+.54,b]]:[[a,b]];
+    if(m.streetGlass){
+      steelWindow(w,m,a,b,lo,hi,upper,vent,spans);
+    }else{
+      wingGlass(a,b,upper,id,lo,hi);
+    }
+    if(upper)return;
+    // Keep the service leaf clear all the way down through the sill.
+    w.box(m.stone,a-.14,b+.14,hi,hi+.14,-.43,.05);
+    for(const [l,r] of [[a-.14,a],[b,b+.14]])w.box(m.stone,l,r,lo,hi,-.02,.05);
+    for(const [l,r] of spans)w.box(m.edge,l,r,lo-.075,lo,-.43,.08);
+  }
+  function wingGlass(a,b,upper,id,lo,hi){
     const rail=upper?7.55:3.47;
     w.panel(m.iron,a,b,lo,hi,-.44);
     if(recessed){
@@ -348,13 +424,6 @@ export function pier29Wing(w,m,glass,stations,{door,truckBays=[],corner=false,re
       }
     }
     w.box(m.frame,a,b,rail-.06,rail+.06,-.42,-.305);
-    if(!upper){
-      // Shallow plaster surround, with the sill broken at the service leaf.
-      w.box(m.stone,a-.14,b+.14,hi,hi+.14,-.43,.05);
-      for(const [l,r] of [[a-.14,a],[b,b+.14]])w.box(m.stone,l,r,lo,hi,-.02,.05);
-      const spans=entry?[[a,x-.54],[x+.54,b]]:[[a,b]];
-      for(const [l,r] of spans)w.box(m.edge,l,r,lo-.075,lo,-.43,.08);
-    }
   }
   for(let i=0;i<stations.length-1;i++){
     const a=stations[i],b=stations[i+1],mid=(a+b)*.5;
@@ -376,18 +445,20 @@ export function pier29Wing(w,m,glass,stations,{door,truckBays=[],corner=false,re
         const base=(l,r)=>w.box(m.stucco,l,r,.055,.94,-.46,.035);
         if(entry){base(a,door-.54);base(door+.54,b);}
         else base(a,b);
-        wall(a,b,4.62,upperSill);
+        wall(a,b,head,upperSill);
       }
       for(const upper of shop?[true]:[false,true]){
         const count=(b-a<6?1:2)*(upper?2:1);
         const pitch=count===1?0:(b-a<6?1.78:(b-a)*.70/count);
-        const lo=upper?upperSill:.94,hi=upper?8.53:4.62;
-        const half=upper ? .48 : .97;
+        const lo=upper?upperSill:.94,hi=upper?8.53:head;
+        const half=m.streetGlass ? (upper ? .548 : 1.045) : (upper ? .48 : .97);
         let edge=a;
         for(let j=0;j<count;j++){
           const x=mid+(j-(count-1)/2)*pitch;
           wall(edge,x-half,lo,hi);
-          window(x,upper,entry,i*12+j*(upper?2:5),lo,hi,half);
+          // Second lower opening past the pedestrian door in the street view.
+          const vent=!upper && door!==undefined && i===1 && j===1;
+          window(x,upper,entry,i*12+j*(upper?2:5),lo,hi,half,vent);
           edge=x+half;
         }
         wall(edge,b,lo,hi);
@@ -408,6 +479,16 @@ export function pier29Wing(w,m,glass,stations,{door,truckBays=[],corner=false,re
   if(corner)pilaster(last-1.11,last+.145);
   else pilaster(first,first+.95);
   if(!cornice)return;
+  if(m.streetGlass){
+    // A thicker parapet with an inside upstand, sloping crown and drip.
+    // Turn it around the south corner without extending the roof footprint.
+    w.box(m.stucco,first,last,10.94,11.16,-.61,-.42);
+    w.box(m.edge,first,last,11.115,11.17,-.65,-.07);
+    w.batch.quad(m.stone,w.point(first,11.17,-.65),w.point(last,11.17,-.65),
+      w.point(last,11.215,.17),w.point(first,11.215,.17));
+    w.box(m.stone,first,last,11.17,11.215,.16,.19);
+    w.box(m.reveal,first,last,9.51,9.64,.06,.26);
+  }
   // Return the projecting coping and the shadow under the fascia around
   // the corner. Extend only the street run to cap the end mouldings.
   for(const [lo,hi,d,mat] of [

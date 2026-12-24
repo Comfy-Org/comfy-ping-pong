@@ -30,7 +30,7 @@ import marinaPlan from './EastMarinaPlan.json';
 import {allowMarinaPark,buildMarinaPark,marinaParkZone} from './SidneyRudyPark.js';
 import {surveyedTracks} from './ChestnutStreetcar.js';
 import {pier31WheelGuards} from './Pier31Entrance.js';
-import {buildPier29Stonework,pier29Finishes,pier29Facade,pier29Wing} from './Pier29Stonework.js';
+import {buildPier29Stonework,pier29Glass,pier29Finishes,pier29Facade,pier29Wing} from './Pier29Stonework.js';
 import {buildPier31Pavilion,pier31Finishes,pier31Wing} from './Pier31Facade.js';
 import {beam,turned,muniShelter} from './WaterfrontFixtures.js';
 
@@ -631,11 +631,16 @@ function chestnutRamp(ground, wall, batch, concrete, curbStone, reveal, apron, r
   // All segments run in decreasing station order, facing the sidewalk.
   function lip(a,b,ya,yb,painted=false){
     const f=wall(xy(a),xy(b));
-    const section=(s,y)=>[f.point(s,y,0),f.point(s,y-.008,-.102),
-      f.point(s,y-.031,-.134),f.point(s,-.105,-.134)];
+    // The curb rolls over into the pan. Fade the bevel at the bottom
+    // of each flare so the surface meets the crossing without a step.
+    const section=(s,y)=>{
+      const h=y-low;
+      return [f.point(s,y,0),f.point(s,y-.04*h,-.103),f.point(s,y-.105*h,-.124),
+        f.point(s,y-.22*h,-.135),f.point(s,low+.06*h,-.142),f.point(s,low,-.166)];
+    };
     const l=section(0,ya), r=section(f.length,yb);
-    for(let i=0;i<3;i++){
-      const material=painted?redCurb:(i===2?reveal:curbStone);
+    for(let i=0;i<l.length-1;i++){
+      const material=i===4?reveal:painted?redCurb:curbStone;
       batch.quad(material,l[i],r[i],r[i+1],l[i+1]);
     }
   }
@@ -712,7 +717,9 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   landingStone.map.offset.y=.09/.154;
   landingStone.map.anisotropy=8;
   landingStone.userData={wallTiling:true,wallBasis:[curbFace.tx,curbFace.tz]};
-  const curbLip=chestnutRamp(ground,wall,batch,frontageWalk,curbstone,m.reveal,ramp,redCurb);
+  const chestnutStone=landingStone.clone();
+  chestnutStone.userData.wallBasis=[basis.tx,basis.tz];
+  const curbLip=chestnutRamp(ground,wall,batch,frontageWalk,chestnutStone,m.reveal,ramp,redCurb);
   const channel=ramp.clone();
   channel.color.set('#9e9992');
   const landingRoad=roads.clone();
@@ -722,8 +729,8 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   landingRoad.map.repeat.setScalar(.095);
   landingRoad.map.anisotropy=8;
   landingRoad.color.set('#dddcd9');
-  const street=roads.clone();
-  street.color.multiplyScalar(1.45);
+  const street=landingRoad.clone();
+  street.color.set('#c5c3c0');
   // Blend into the straight traffic stripe at each end. The outer
   // edge takes a wider arc past the entrance than the red curb does.
   // Keep the gutter on its surveyed line. Offsets are photo estimates.
@@ -786,18 +793,33 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       else fill(band(-1.72,-.16),-.077,lane);
     }
     if(oppositeArch){
-      fill(band(-1.96,-1.84),-.065,m.trim);
+      // Trim the two stripes perpendicular to the Chestnut crossing.
+      // The change of curb direction lies inside the unpainted interval.
+      function crossingStripe(lo,hi,y){
+        const ends=band(lo,hi);
+        if(a[0]===-1158.98 || b[0]===-1158.98){
+          const sign=a[0]===-1158.98 ? -1 : 1;
+          const slope=(b[1]-a[1])/(b[0]-a[0]);
+          for(const j of sign<0?[0,3]:[1,2]){
+            const shift=(sign*2.04-(j<2?lo:hi)*.202)/(1+.202*slope);
+            ends[j][0]+=shift;
+            ends[j][1]+=shift*slope;
+          }
+        }
+        fill(ends,y,m.trim);
+      }
+      crossingStripe(-1.96,-1.84,-.065);
       // Concrete drainage channel and asphalt seam along the bulkhead.
       course(-.50,-.077,-.45,-.074,m.iron);
-      course(-.45,-.074,-.14,-.063,channel);
-      fill(band(-.14,0),-.063,channel);
+      course(-.45,-.074,-.17,-.063,channel);
+      fill(band(-.17,0),-.063,channel);
       // The white lane divider breaks into dashes beyond Chestnut.
       if(a[0]===-1216.55){
         const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
         const stripe=d=>[a[0]+d*(b[0]-a[0])/length,a[1]+d*(b[1]-a[1])/length-5.17];
         for(let d=0;d+3<length;d+=9)
           batch.strip(m.trim,[stripe(d),stripe(d+3)].map(xy),.14,-.066);
-      }else fill(band(-5.24,-5.10),-.066,m.trim);
+      }else crossingStripe(-5.24,-5.10,-.066);
     }
     const f=wall(xy(a),xy(b));
     if(oppositeArch){
@@ -924,6 +946,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   const sharedFinish=pier29Finishes(m,solid);
   const northBays=Array.from({length:6},(_,i)=>joint+pitch*i);
   const pier29=pier29Facade(facade,sharedFinish,northBays[3],pitch);
+  pier29.streetGlass=pier29Glass(facade,solid);
   const jamb=2*pedestrianDoor-12.55;
   northBays.push((northBays.at(-1)-jamb)/2,-jamb,-12.55);
   pier29Wing(facade,pier29,glass,northBays,{truckBays:[3,4]});
@@ -933,14 +956,14 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   const end29=wall(xy(site(38.17,0)),xy(shed29[0]));
   const endPlaster=pier29.stucco.clone();
   endPlaster.userData.wallBasis=[end29.tx,end29.tz];
-  pier29Wing(end29,{...pier29,stucco:endPlaster},glass,[0,5.40,10.8,17.02,end29.length],{returnWall:true});
+  pier29Wing(end29,{...pier29,stucco:endPlaster,streetGlass:pier29Glass(end29,solid,true)},glass,[0,5.40,10.8,17.02,end29.length],{returnWall:true});
   const door=wall(xy(site(pedestrianDoor,0)),xy(site(pedestrianDoor+1,0)));
   const metal=solid('#a6a395'),gasket=solid('#5f6158');
   metal.emissive.set('#615f50');
   door.box(gasket,-.54,.54,.055,2.54,-.326,-.265);
   door.box(metal,-.484,.484,.076,2.49,-.261,-.242);
   door.box(gasket,-.344,.344,1.06,2.30,-.241,-.228);
-  glass.addPanel(door,[-.315,.315],[1.10,2.26],{columns:[0,1],rows:[0,1],depth:-.218,filter:[.76,.80,.71]});
+  door.panel(pier29.streetGlass,-.315,.315,1.10,2.26,-.218);
   door.box(m.lip,-.418,-.365,.88,1.08,-.242,-.171);
   door.panel(gasket,-.365,.365,.19,.91,-.238);
   door.panel(metal,-.345,.345,.21,.89,-.231);
