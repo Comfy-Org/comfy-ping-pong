@@ -83,7 +83,7 @@ function pierNineStreetLamp(batch,wall,solid) {
 
 // Register the score lines and the wall shadows to the concrete itself.
 // A separate layer of strips breaks up at shallow angles along the walk.
-function apronShade(at,half,run){
+function apronShade(at,half,run,flare){
   const canvas=document.createElement('canvas');
   canvas.width=2048;canvas.height=512;
   const ctx=canvas.getContext('2d'),width=-389-end,depth=24;
@@ -114,6 +114,13 @@ function apronShade(at,half,run){
   }
   for(const d of [run,run+3.05,run+6.1])joint(at(end,d),at(-389,d));
 
+  // Three concrete pours span the freight drive. Carry the joints down
+  // the flares to the gutter at the actual change of slope.
+  for(const side of [-1,1]){
+    const lip=center+side*half;
+    joint(at(lip+side*flare),at(lip,run));
+    for(const u of [lip,center+side*half/3])joint(at(u),at(u,run));
+  }
   // The stepped plinth and each recessed wing have different shadow lines.
   const front=(x,d)=>[center+x,faceAt(center+x)-d];
   for(const side of [-1,1]){
@@ -149,12 +156,14 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
   apron.map.repeat.setScalar(.28);
   apron.map.anisotropy=8;
   apron.userData.groundTiling=true;
+  const pan=apron.clone();
+  pan.color.set('#bcbab4');
   const ramp=apron.clone();
   ramp.color.set('#d4d1c8');
   const at=(u,d=0)=>[u,curbAt(u)+d];
-  apron.aoMap=apronShade(at,half,run);
+  apron.aoMap=ramp.aoMap=apronShade(at,half,run,flare);
   // As on Pier 7, attenuate direct sunlight outside the shadow camera.
-  apron.onBeforeCompile=shader=>{
+  apron.onBeforeCompile=ramp.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',
       `#include <aomap_fragment>
        reflectedLight.directDiffuse *= mix(vec3(.29,.34,.43),vec3(1.),ambientOcclusion);`);
@@ -175,13 +184,16 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
       (x,z)=>grade(x,z)+.139*sign*(pierCoordinates(x,z)[0]-cut[i])/flare);
   }
   ground.floor(concrete,westWalk.map(xy),.051);
-  // Close the exposed edge of the opposite sidewalk and carry the
-  // rounded curb down to the asphalt without widening the walking area.
   const west=wall(xy(westWalk[2]),xy(westWalk[3]));
-  const curb=[[0,.051],[-.12,.051],[-.16,.022],[-.175,-.067],[-.48,-.085]];
-  for(let j=1;j<curb.length;j++){
-    const [d,y]=curb[j-1],[e,h]=curb[j];
-    batch.quad(j===3?edge:concrete,west.point(0,y,d),west.point(west.length,y,d),
+  // The inland sidewalk runs straight to the Broadway crossing. Return
+  // the granite nose into a sloped concrete pan, with a dark asphalt seam.
+  // Estimated section sits entirely on the road side of the survey line.
+  const curb=[[0,.051],[-.045,.051],[-.21,.051],[-.245,.025],
+    [-.255,-.067],[-.31,-.082],[-.69,-.076],[-.74,-.09]];
+  const curbMats=[joint,pan,edge,edge,joint,pan,joint];
+  for(let j=0;j<curbMats.length;j++){
+    const [d,y]=curb[j],[e,h]=curb[j+1];
+    batch.quad(curbMats[j],west.point(0,y,d),west.point(west.length,y,d),
       west.point(west.length,h,e),west.point(0,h,e));
   }
   ground.floor(concrete,platformLink.map(xy),.122);
@@ -290,7 +302,7 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
   const profiles=[north,approach(end+5,1),approach(corners[1][0],1),
     approach(cut[1],0),approach(cut[0],0),approach(corners[0][0],1),
     approach(-389,1),south];
-  const finishes=[edge,edge,joint,joint,ramp,joint];
+  const finishes=[edge,edge,joint,joint,pan,joint];
   for(let i=1;i<profiles.length;i++){
     const a=profiles[i-1],b=profiles[i];
     for(let j=0;j<finishes.length;j++)
