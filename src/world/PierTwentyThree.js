@@ -618,7 +618,11 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
   // The sidewalk and the sampled grade share the same ramp triangles.
   const finish=promenadePaving(concrete,wall(xy([join,curb(join)]),xy([join+1,curb(join+1)])));
   const joint=solid('#756e63');
-  const cuts=[[-857.1,-854], [arch-3.1,arch+3.1], [-812.52,-805.82]];
+  // Align the driveway with the 9.32 m arch. The second cut flares
+  // to the south jamb of the connector, short of the north lamp base.
+  const cuts=[[-857.1,-854], [arch-4.66,arch+4.66], [-812.30,-804.74]];
+  const drive=finish.walk.clone();
+  drive.color.multiplyScalar(.81);
   const edgePoints=[];
   const street=-.088,top=.055,run=1.62,flare=.56;
   for(const [a,b] of cuts){
@@ -627,7 +631,8 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
       const [u,v]=pierCoordinates(x,z);
       return street+(top-street)*(v-curb(u))/run;
     };
-    fill(finish.walk,[foot(a),foot(b),back(b),back(a)],slope);
+    const paving=a===cuts[0][0]?finish.walk:drive;
+    fill(paving,[foot(a),foot(b),back(b),back(a)],slope);
     // Only Greenwich is a pedestrian crossing. Leave the freight cuts clear.
     if(a===cuts[0][0]){
       const pad=quad(a+.08,b-.08,u=>curb(u)+.12,u=>curb(u)+.72);
@@ -637,7 +642,7 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
       // Close the exposed triangular curb face at each sloping return.
       const [x,z]=xy(foot(u+sign*flare)),[tx,tz]=xy(foot(u));
       batch.triangle(m.edge,[x,top,z],[x,street,z],[tx,street,tz]);
-      fill(finish.walk,[foot(u),back(u),foot(u+sign*flare)],(x,z)=>
+      fill(paving,[foot(u),back(u),foot(u+sign*flare)],(x,z)=>
         slope(x,z)+(top-street)*sign*(pierCoordinates(x,z)[0]-u)/flare);
     }
     // Trace the grade breaks with narrow isolation joints. The kerf follows
@@ -813,8 +818,6 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
     number:23,halfWidth,rollerDoor:true,gateDepth:2.55});
   const shed=[[-780,72.75],[-828.13,72.92],[-830.07,266.01],[-864.99,266.19],[-861.39,67.78],[-861.28,58.35],
     [-858.05,47.22],[-865.45,47.09],[-865.55,23.67],[-868.59,23.68],[-868.8,23.50],[-780,23.15]];
-  const back=wall(xy(shed[0]),xy(shed[1]));
-  back.box(m.edge,0,back.length,.05,7.64,-.12,.02);
   buildPier23Shed(batch,wall,shed,solid,link);
   buildCafe(batch,ground,wall,solid,parent,m,buildings,project);
   beerGarden(batch,ground,wall,solid,m);

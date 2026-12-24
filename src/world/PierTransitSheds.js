@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { pierPoint as xy } from './PierOne.js';
 import { vaultLining } from './PierBulkhead.js';
-import { beam } from './WaterfrontFixtures.js';
+import { beam, turned } from './WaterfrontFixtures.js';
 import { uprightReflection } from './WaterfrontReflections.js';
 
 const eave=7.55, doorPitch=44*.3048;
@@ -282,9 +282,9 @@ function pier9Monitor(w,m,face,lo,hi){
   box(m.cap,0,w.length,hi-.125,hi+.075,-.09,.46);
 }
 
-// Port district nomination §7, p. 136. Six profiled concrete piers and
+// Port district nomination §7, pp. 119, 136. Six profiled concrete piers and
 // a gabled centre. Projections and the gate recess are estimates.
-function pier9BayEnd(batch,w,m,section){
+function profiledBayEnd(batch,w,m,section){
   const L=w.length,mid=L/2;
   const cast=m.endWall;
   const shoulder=section[2][0]*L;
@@ -419,7 +419,7 @@ export function buildPier9Shed(batch,wall,solid){
   m.shade.color.set('#596e78');
   m.sash=solid('#d0cfc2');
   m.monitor=(w,face,lo,hi)=>pier9Monitor(w,m,face,lo,hi);
-  m.bayEnd=(w,section)=>pier9BayEnd(batch,w,m,section);
+  m.bayEnd=(w,section)=>profiledBayEnd(batch,w,m,section);
   m.cap.color.set('#e0ded3');
   m.cap.emissive.set('#a6a297');
   m.cap.emissiveIntensity=.32;
@@ -572,9 +572,7 @@ function freightLink23(w,m,solid,shed){
   const reveal=solid('#a39f99');
   const trim=solid('#e4e3df'),joint=solid('#858589');
   const dark=solid('#222629'),frame=solid('#51555a');
-  const roof=solid('#bfbab2');
-  roof.map=tile(new URL('./textures/pier-19-roof.webp',import.meta.url).href,.027,.021);
-  roof.userData.groundTiling=true;
+  const roof=m.returnRoof;
   // The original bulkhead bay remains visible within the loading hall.
   // Face the promenade in negative depth, reserving the entire sidewalk.
   // Split the panels at the service door so its return is recessed too.
@@ -611,7 +609,7 @@ function freightLink23(w,m,solid,shed){
   // roof step lies behind the lower cornice, independent of the tile seam.
   const ring=[pier19LinkEdge[1],shed[0],shed[1],[-827.63,23.27],shed[11],pier19LinkEdge[0]].map(xy);
   w.batch.floor(roof,ring,9.73);
-  const skin=wallSurface(w,solid('#868885'),m.plateMap);
+  const skin=wallSurface(w,solid('#a3a6a8'),m.concreteMap);
   for(let i=0;i<ring.length;i++){
     const p=ring[i],q=ring[(i+1)%ring.length];
     const edge=(t,h)=>[p[0]+t*(q[0]-p[0]),h,p[1]+t*(q[1]-p[1])];
@@ -683,19 +681,24 @@ function freightLink23(w,m,solid,shed){
 // Port district survey §7 pp.119–120. Each bay is built around its
 // opening. The high sashes sit inside the precast skin, including the
 // short runs either side of the four enlarged doors in the terrace view.
-function northWall23(w,m){
-  const cast=m.northCast;
+function freightWall23(w,m,cast,south=false){
+  const plate=south ? shedFinish23(w,m.cap,eave,[
+    [0,'#a0a5a7'],[5.22,'#959da4'],[5.46,'#c2c9cb'],[6.25,'#b8bec2'],[6.45,'#61676a']],6) : null;
   const shutter=m.door.clone();
   shutter.color.set('#596372');
   shutter.emissiveIntensity=.16;
   const roll=wallSurface(w,shutter,m.doorMap);
   const count=Math.round(w.length/doorPitch);
-  const lights=(a,b,n)=>{
+  const lights=(a,b,n,covered)=>{
     const pitch=(b-a)/n;
     for(let j=0;j<n;j++){
       const x=a+j*pitch,l=x+.20,r=x+pitch-.20;
       w.box(cast,x,l,5.22,6.45,-.28,0);
       w.box(cast,r,x+pitch,5.22,6.45,-.28,0);
+      if(covered){
+        w.box(plate,l,r,5.22,6.45,-.16,-.07);
+        continue;
+      }
       w.panel(m.sash,l,r,5.22,6.45,-.25);
       w.box(m.jamb,l,r,6.31,6.45,-.26,0);
       for(let k=1;k<4;k++){
@@ -710,19 +713,22 @@ function northWall23(w,m){
   w.box(m.jamb,0,w.length,eave-.32,eave-.18,-.05,.06);
   w.box(m.cap,0,w.length,eave-.18,eave+.06,-.28,.24);
   for(let i=0;i<count;i++){
-    const x=6.3+i*doorPitch,edge=i?x-doorPitch/2:0;
+    // Count from the bay end on both faces. The south run starts at
+    // the connector. Most of its upper lights have been plated over.
+    const x=south?w.length-6.3-(count-1-i)*doorPitch:6.3+i*doorPitch;
+    const edge=i?x-doorPitch/2:0,covered=south && i>=3;
     const end=i===count-1?w.length:x+doorPitch/2;
-    const enlarged=[4,7,10,13].includes(i);
+    const enlarged=(south?[3,6,10]:[4,7,10,13]).includes(i);
     const half=enlarged?3.16:2.32,head=enlarged?6.45:4.78;
     const left=x-half,right=x+half;
     for(const [a,b] of [[edge,left],[right,end]]){
       w.box(cast,a,b,.05,5.22,-.28,0);
       w.box(m.steel,a,b,.06,.35,-.03,.045);
-      if(enlarged)lights(a,b,2);
+      if(enlarged)lights(a,b,2,covered);
     }
     if(!enlarged){
       w.box(cast,left,right,head,5.22,-.28,0);
-      lights(edge,end,6);
+      lights(edge,end,6,covered);
     }
     if(i)w.box(m.cap,edge-.115,edge+.115,.05,eave-.32,-.02,.16);
     // Keep the 20 cm shutter recess and tie the projecting head and
@@ -730,7 +736,8 @@ function northWall23(w,m){
     w.panel(m.jamb,left,right,.06,head,-.268);
     w.box(m.jamb,left,right,head-.21,head,-.268,.08);
     w.box(m.cap,left-.24,right+.24,head,head+.18,-.02,.30);
-    northDoor23(w,m,roll,left,right,head,enlarged,i);
+    if(south)w.panel(roll,left+.09,right-.09,.10,head-.21,-.20);
+    else northDoor23(w,m,roll,left,right,head,enlarged,i);
     for(const u of [left,right]){
       w.box(m.jamb,u-.13,u+.13,.05,head,-.268,.05);
       w.box(m.steel,u-.085,u+.085,.05,head,-.03,.16);
@@ -762,16 +769,16 @@ function northDoor23(w,m,roll,left,right,head,enlarged,index){
   w.panel(roll,left+.09,right-.09,.10,top,-.20);
 }
 
-const monitorCorner23=[-852.56,47.29],returnHeight23=9.34;
+const returnHeight23=9.34;
 
 // Continue the scored concrete shell around the staggered café-side
 // shoulder. The high steel sashes are visible above the café from Coit
 // Tower. Window pitch and the position of the infilled leaves are estimates.
-function inshore23(batch,wall,shed,m){
+function inshore23(batch,wall,shed,m,foot,corner){
   // Flat return joining the monitor above the low street parapet.
   // The 2017 aerial shows its end wall above the sloping side aisle.
   const top=returnHeight23;
-  const roof=[shed[6],shed[7],shed[8],[-852.1,23.48],monitorCorner23];
+  const roof=[shed[6],shed[7],shed[8],foot,corner];
   batch.floor(m.returnRoof,roof.map(xy),top);
   for(const i of [2,3,4]){
     const edge=wall(xy(roof[i]),xy(roof[(i+1)%roof.length]));
@@ -816,6 +823,31 @@ function inshore23(batch,wall,shed,m){
   }
 }
 
+// Close the water side of the connector down to its mapped quay edge.
+// Panel pitch, sill depth and pile spacing are estimates. The upper metal
+// band and roof belong to freightLink23. Both aprons end at this slip.
+function linkApron23(batch,wall,shed,m,concrete){
+  const w=wall(xy(shed[0]),xy(shed[1])),L=w.length;
+  const skin=concrete(w,eave),n=Math.round(L/doorPitch);
+  w.box(skin,0,L,.05,eave,-.29,0);
+  w.box(m.steel,0,L,.05,.51,-.12,.06);
+  w.box(m.cap,0,L,eave-.26,eave+.06,-.18,.19);
+  for(let i=1;i<n;i++){
+    const x=i*L/n;
+    w.box(m.cap,x-.17,x+.17,.05,eave-.26,-.04,.19);
+  }
+  const a=rim19.at(-1),b=rim23[0];
+  batch.floor(m.paving,[pier19LinkEdge[1],shed[0],shed[1],b,a].map(xy),.05);
+  const edge=wall(xy(a),xy(b)),count=Math.ceil(edge.length/3.15);
+  edge.box(m.beam,0,edge.length,-.58,.05,-1.35,0);
+  edge.panel(m.underDeck,0,edge.length,-2.9,-.53,-1.30);
+  for(let i=0;i<count;i++){
+    const x=(i+.5)*edge.length/count;
+    edge.box(m.beam,x-.32,x+.32,-.79,-.51,-1.4,.04);
+    edge.box(m.pile,x-.22,x+.22,-2.7,-.72,-.48,-.04);
+  }
+}
+
 // The north wall is visible from the café terrace. Section 7 of the Port
 // nomination records four enlarged openings here and three on the south.
 // Their stations and heights are estimated from the café and Coit Tower views.
@@ -836,18 +868,12 @@ export function buildPier23Shed(batch,wall,shed,solid,front){
   m.returnRoof=solid('#c3bfb6');
   m.returnRoof.map=tile(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href,.088,.088);
   m.returnRoof.userData.groundTiling=true;
-  m.roof=solid('#d2cec2');
-  const map=tile(new URL('./textures/pier-23-roof.webp',import.meta.url).href,1,1);
-  // Map the roof once from the landward south corner to the bayward end.
-  const [ox,oz]=xy(near[0]),[wx,wz]=xy(near[1]),[lx,lz]=xy(shed[2]);
-  const ax=wx-ox,ay=oz-wz,bx=lx-ox,by=oz-lz,det=ax*by-ay*bx;
-  map.matrixAutoUpdate=false;
-  map.matrix.set(by/det,-bx/det,(-bx*oz-by*ox)/det,
-    -ay/det,ax/det,(ay*ox+ax*oz)/det,0,0,1);
-  map.wrapS=map.wrapT=THREE.ClampToEdgeWrapping;
-  m.roof.map=map;
-  m.roof.userData.groundTiling=true;
-  freightSide(wall(xy(shed[1]),xy(shed[2])),m,true,[3,6,10]);
+  // The light membrane in the aerial continues across the connector.
+  // Use the same surface on all four pitches, without baked roof shadows.
+  m.roof=m.returnRoof.clone();
+  m.roof.color.set('#e3e2db');
+  const far=wall(xy(shed[2]),xy(shed[3]));
+  const south=wall(xy(shed[1]),xy(shed[2]));
   const north=wall(xy(shed[3]),xy(shed[4]));
   const concrete=(w,h)=>shedFinish23(w,m.cast,h,[
     [0,'#686967'],[.46,'#aaa9a4'],[1.8,'#deddda'],[h-2.91,'#ffffff'],
@@ -859,7 +885,14 @@ export function buildPier23Shed(batch,wall,shed,solid,front){
     [0,'#2d3e4d'],[2.3,'#62809c'],[3.5,'#1d3043'],[5.23,'#34475c'],
     [5.78,'#709ac0'],[6.18,'#87acc8'],[6.4,'#293748'],
     [7.08,'#40566c'],[7.8,'#87acc8'],[8.1,'#253547'],[returnHeight23,'#566d83']],24,true);
-  northWall23(north,m);
+  freightWall23(north,m,m.northCast);
+  freightWall23(south,m,concrete(south,eave),true);
+  m.endWall=concrete(far,9.9);
+  m.endDoor=wallSurface(far,m.door,m.doorMap);
+  m.bayEnd=(w,section)=>{
+    w.box(m.steel,0,w.length,.05,.28,-.46,.16);
+    profiledBayEnd(batch,w,m,section);
+  };
   // Divide the continuous ridge monitor into three banks per structural
   // bay. A deep fascia keeps the roof edge above the band of glass.
   m.monitor=(w,face,lo,hi)=>{
@@ -877,21 +910,39 @@ export function buildPier23Shed(batch,wall,shed,solid,front){
       }
     }
   };
+  // The aerial puts the monitor at about one third of the span.
+  // Intersect its north edge with the staggered return so the end
+  // wall, rake and corner share a single vertex as the shed widens.
+  const mix=(a,b,t)=>a.map((x,i)=>x+t*(b[i]-x));
+  const offset=.33;
+  const foot=mix(...near,1-offset),tip=mix(shed[2],shed[3],1-offset);
+  const corner=mix(foot,tip,(shed[6][1]-foot[1])/(tip[1]-foot[1]));
   // Stop the north roof plane at the dogleg. The former full rectangle
   // projected past the angled wall and left a floating wedge over the dock.
   m.roofPitch=(i,a,b,c,d)=>{
     if(i!==6){batch.quad(m.roof,a,b,c,d);return;}
     const edge=j=>{const [x,z]=xy(shed[j]);return [x,eave,z];};
-    const [x,z]=xy(monitorCorner23);
+    const [x,z]=xy(corner);
     const shoulder=[x,a[1],z];
     batch.quad(m.roof,shoulder,b,c,edge(4));
     batch.quad(m.roof,shoulder,edge(4),edge(5),edge(6));
   };
-  shedRoof(batch,wall,wall(xy(shed[2]),xy(shed[3])),m,near);
+  const section=[[0,eave],[offset,8.12],[offset,9.30],[.5,9.79],
+    [1-offset,9.30],[1-offset,8.12],[1,eave]];
+  shedRoof(batch,wall,far,m,near,section);
+  // Circular penetrations on the Esri aerial at roughly 40 m intervals.
+  // The low vent profiles and heights above the membrane are estimates.
+  const start=mix(...near,.5),end=mix(shed[2],shed[3],.5);
+  for(const v of [31,41,82,122,162,202,242]){
+    const [x,z]=xy(mix(start,end,(v-start[1])/(end[1]-start[1])));
+    turned(batch,m.steel,x,z,[[9.70,.69],[9.86,.69],[9.90,.49],[10.22,.49]],12);
+    turned(batch,m.roof,x,z,[[10.21,.63],[10.34,.63],[10.44,.01]],12);
+  }
   m.paving=solid('#bbb9b4');
   m.paving.map=tile(new URL('./textures/transit-concrete.webp',import.meta.url).href,.16,.16);
   m.paving.userData.groundTiling=true;
   freightLink23(front,m,solid,shed);
-  inshore23(batch,wall,shed,m);
+  inshore23(batch,wall,shed,m,foot,corner);
+  linkApron23(batch,wall,shed,m,concrete);
   apron(batch,wall,shed,m,m.paving,rim23,shed.slice(1,9).reverse());
 }

@@ -506,32 +506,24 @@ function screenedFreightEntry(batch,w,solid,r,gateDepth,number){
       for(let j=0;j<5;j++)w.box(pane,x-.15,x+.15,5.65,6.62,z-j*.85-.77,z-j*.85);
     }
   }
-  if(number===19){
-    // The Port entrance view shows a continuous dark soffit from the
-    // shutter to the shed. The truss depth and light spacing are estimates.
-    room(-7.1,7.1,7.46,7.68,-35,-2.78);
-    room(-r,r,5.92,7.50,-3.10,-2.81);
-    for(const side of [-1,1]){
-      const x=side*(r-.12);
-      w.box(dark,x-.10,x+.10,6.31,7.48,-10.67,-2.79);
-    }
-    for(let z=-5;z>=-34;z-=5.1){
-      const span=z>-10.55 ? r-.09 : 6.96;
-      const halfBays=z>-10.55 ? 4 : 6;
-      const end=i=>w.point(i*span/halfBays,i%2?7.39:6.51,z);
-      w.box(dark,-span,span,6.44,6.59,z-.12,z+.12);
-      w.box(dark,-span,span,7.34,7.47,z-.12,z+.12);
-      for(let j=-halfBays;j<halfBays;j++)beam(batch,dark,end(j),end(j+1),.079);
-      w.box(dark,-.29,.29,6.29,6.46,z-.16,z+.16);
-      w.box(light,-.21,.21,6.24,6.30,z-.105,z+.105);
-    }
-    return;
+  // The Port entrance view shows a continuous dark soffit from the
+  // shutter to the shed. The truss depth and light spacing are estimates.
+  room(-7.1,7.1,7.46,7.68,-35,-2.78);
+  room(-r,r,5.92,7.50,-3.10,-2.81);
+  for(const side of [-1,1]){
+    const x=side*(r-.12);
+    w.box(dark,x-.10,x+.10,6.31,7.48,-10.67,-2.79);
   }
-  for(let z=-6.5;z>=-33;z-=5.1){
-    w.box(steel,-7,7,6.96,7.06,z-.08,z+.08);
-    for(let u=-6.75;u<6.5;u+=2.25)beam(batch,rail,w.point(u,7.05,z),w.point(u+2.25,7.62,z),.055);
+  for(let z=-5;z>=-34;z-=5.1){
+    const span=z>-10.55 ? r-.09 : 6.96;
+    const halfBays=z>-10.55 ? 4 : 6;
+    const end=i=>w.point(i*span/halfBays,i%2?7.39:6.51,z);
+    w.box(dark,-span,span,6.44,6.59,z-.12,z+.12);
+    w.box(dark,-span,span,7.34,7.47,z-.12,z+.12);
+    for(let j=-halfBays;j<halfBays;j++)beam(batch,dark,end(j),end(j+1),.079);
+    w.box(dark,-.29,.29,6.29,6.46,z-.16,z+.16);
+    w.box(light,-.21,.21,6.24,6.30,z-.105,z+.105);
   }
-  for (let z=-7; z>=-33; z-=10.2) w.box(light,.78,1.16,5.15,5.20,z-.09,z+.09);
 }
 
 // Street photographs show a short black fabric awning over the office door
@@ -586,7 +578,7 @@ function pierNineShoulder(batch,w,m,interval,halfWidth){
     rusticatedPier(batch,w,m,...interval(a,b),1.68,7.61,9,.17);
 }
 
-// Piers 9 and 19 have short street parapets. Use a dark
+// Piers 9, 19 and 23 have short street parapets. Use a dark
 // roof behind the shoulders and a lower flat roof on each side. The
 // step depths and flashing heights are estimates, in facade coordinates.
 function steppedFreightRoof(w,m,halfWidth){
@@ -881,13 +873,7 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
         w.box(m.trim,edge,edge+.075,lo,hi+.085,-recess,.06);
     }
   }
-  function courses(x,width,hi){
-    w.box(m.trim,x-width/2,x+width/2,.15,hi,-.02,.16);
-    w.box(m.reveal,x-width/2-.06,x+width/2+.06,hi-.19,hi-.07,.16,.25);
-    w.box(m.trim,x-width/2-.09,x+width/2+.09,hi-.07,hi+.08,.16,.30);
-    for(let y=1.68;y<hi-.2;y+=.58)w.panel(m.reveal,x-width/2,x+width/2,y,y+.039,.165);
-  }
-  const steppedRoof=number===9 || number===19;
+  const steppedRoof=number===9 || number===19 || number===23;
   const r=4.66,spring=4.8,rise=4.47,shoulder=11.62;
   const lining = vaultLining(w,rollerDoor ? 10.55 : 4.59,number===9
     ? [[0,'#fff9ed'],[.08,'#ede9e2'],[.21,'#b7b2a8'],[.36,'#696768'],[.70,'#27292c'],[1,'#191b20']]
@@ -948,7 +934,16 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
         [m.trim,m.trim,m.trim,m.trim,m.reveal,m.stucco,m.trim,m.trim,m.trim,m.stucco,m.trim,m.stucco]);
       rusticatedPier(batch,w,m,...interval(14.19,15.75),1.82,7.36,9,.17);
       rusticatedPier(batch,w,m,...interval(halfWidth-1.36,halfWidth+(exposedEnd ? .155 : 0)),1.82,7.36,9,.17);
-    }else for(const [x,width,hi] of [[7.8,1.52,11.04],[9.53,1.37,11.04],[10.55+(halfWidth-10.55)*.38216,1.04,7.73],[halfWidth-.42,.70,7.73]])courses(x*side,width,hi);
+    }else{
+      // Greenwich platform view, May 2019. The paired shafts rise
+      // into a broad unbroken capital below the projecting shoulder.
+      for(const [a,b] of [[6.75,8.35],[8.82,10.49]])
+        rusticatedPier(batch,w,m,...interval(a,b),2.08,9.82,12,.28);
+      w.box(m.trim,...interval(6.68,10.55),9.82,10.08,0,.43);
+      w.box(m.stucco,...interval(6.75,10.52),10.08,11.22,0,.24);
+      rusticatedPier(batch,w,m,...interval(15.32,16.76),1.48,7.34,9,.18);
+      rusticatedPier(batch,w,m,...interval(halfWidth-1.24,halfWidth),1.48,7.34,9,.18);
+    }
     // Rusticated bases stop at the side door. The plinth steps out below each pier.
     for(const [a,b] of [[r+.03,10.5],[10.56,11.67],[13.77,halfWidth]]){
       if(number===19 && a>10.55){
@@ -981,8 +976,11 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     }
     if (rollerDoor) {
       const x = side*(r-.025);
-      batch.quad(lining,w.point(x,.05,-.008),w.point(x,shoulder,-.008),
-        w.point(x,shoulder,-10.55),w.point(x,.05,-10.55));
+      // The vault ends below the lower landing. Stop the lining there
+      // so that the jamb does not protrude through the stepped roof.
+      const head=number===23 ? spring+rise : shoulder;
+      batch.quad(lining,w.point(x,.05,-.008),w.point(x,head,-.008),
+        w.point(x,head,-10.55),w.point(x,.05,-10.55));
       w.box(iron,...interval(r-.11,r+.02),.12,1.09,-.41,.035);
     } else {
       // Keep the shaded jamb clear of the coplanar stucco behind it.
