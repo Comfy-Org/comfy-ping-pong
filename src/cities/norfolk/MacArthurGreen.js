@@ -1,4 +1,5 @@
 import { curb as graniteCurb, sidewalkCurb } from './PlazaApproach.js';
+import { courtRim } from './MarketStreet.js';
 import { Flat } from './geometry.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { GreenPaving, HALF_WALK, HALF_FIELD } from './props/GreenPaving.js';
@@ -383,20 +384,35 @@ function garageApproach({ brick, grass, walks, white, yellow }, kerbs, roadway, 
 // width and follow the change of direction near the Market Street ramp.
 export const garageLane = 366844086;
 
-function serviceLane({ brick, walks }, kerbs, asphalt, mass) {
-  const north = [[227.4, 308.2], [156, 309.59], [122, 310.22], [114.44, 311.47]];
+function serviceLane({ brick, walks, borders, landings }, kerbs, asphalt, mass) {
+  const north = [[227.4, 308.2], [156, 309.59], [122, 310.22]];
   const turn = Array.from({ length: 13 }, (_, i) => {
     const a = Math.PI * i / 12;
-    return [114.44 - 3.38 * Math.sin(a), 314.85 - 3.38 * Math.cos(a)];
+    return [114.44 - 2.98 * Math.sin(a), 313.97 - 2.98 * Math.cos(a)];
   });
-  const south = [[122.36, 317.8], [156, 317.18], [230.13, 315.8],
+  const south = [[122.36, 316.31], [156, 315.97], [224.4, 315.3], [230.13, 315.48],
     [235, 316.89], [241.18, 317.22], [242.9, 317.44], [243.73, 317.72]];
-  const rim = [...north.slice(0, -1), ...turn, ...south];
+  const rim = [...north, ...turn, ...south];
   brick.shape([[91, 308], [106, 305.6], [229, 301.8], [242, 307],
     [244, 318], [92, 319.5]]);
-  graniteCurb(rim, kerbs, mass);
+  courtRim(rim, 1, kerbs, mass, borders);
   asphalt.shape([...rim, [246.8, 319.9], [250, 317.22], [248.84, 312.93], [234, 308.31]]);
-  walks.ribbon([[94, 306.4], [102, 310.1], [108, 310.1], [115, 309.54],
-    [124, 308.71], [156, 308], [226.5, 306.58]], 2.16, false);
-  walks.ribbon([[92.31, 315.95], [106.96, 315.95], [110.16, 310.1]], 2.04, false);
+  // Follow the tapered road on both sides. The two files of concrete
+  // share the curb tangents and stop before the flush Market apron.
+  const path = (a, b, width, offset = 0) => {
+    const { point, length } = edgeFrame(a, b);
+    const at = (t, d) => point(t, d + offset);
+    walks.shape([at(0, width / 2), at(length, width / 2), at(length, -width / 2), at(0, -width / 2)]);
+    landings.push({ at, length, width });
+    return at;
+  };
+  path(north[2], north[0], 2.16, 1.66);
+  const apron = path(south[0], south[2], 1.72, -1.43);
+  path([92.31, 315.95], [106.96, 315.95], 2.04);
+  // A flush fan around the turning head narrows between the piers
+  // and the curb, then widens into the path to the tower.
+  walks.shape([[106.96, 314.93], [110.7, 316.74], [114.44, 317.53], apron(0, 0.86),
+    apron(0, -0.86), [114.44, 318.75], [110.12, 318.4], [106.96, 316.97]]);
+  walks.ribbon([[94, 306.4], [102, 310.1], [108, 310.1], [114.4, 309.31], [122, 308.56]], 2.16, false);
+  walks.ribbon([[106.96, 315.95], [110.16, 309.96]], 2.04, false);
 }

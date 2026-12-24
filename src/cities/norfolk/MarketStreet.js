@@ -12,19 +12,21 @@ function bend(a, b, c) {
   });
 }
 
+// Work clockwise round the paved court, with the brick on the right.
+export function courtRim(line, side, kerbs, mass, borders) {
+  const stations = line.map(([x, z], i) => {
+    const a = line[Math.max(0, i - 1)], b = line[Math.min(i + 1, line.length - 1)];
+    const { point } = edgeFrame([x, z], [x + b[0] - a[0], z + b[1] - a[1]]);
+    return d => point(0, -side * d);
+  });
+  kerbs.ribbon(stations.map(at => at(0.13)), 0.65, false);
+  sidewalkCurb(mass, stations, 0.31);
+  borders.push({ stations, width: 0.31 });
+}
+
 export function marketStreet(roads, { brick, walks, grass, borders, landings }, kerbs, asphalt, mass) {
   const road = id => roads.find(r => r.id === id);
-  // Work clockwise round the paved court, with the brick on the right.
-  function rim(line, side = 1) {
-    const stations = line.map(([x, z], i) => {
-      const a = line[Math.max(0, i - 1)], b = line[Math.min(i + 1, line.length - 1)];
-      const { point } = edgeFrame([x, z], [x + b[0] - a[0], z + b[1] - a[1]]);
-      return d => point(0, -side * d);
-    });
-    kerbs.ribbon(stations.map(at => at(0.13)), 0.65, false);
-    sidewalkCurb(mass, stations, 0.31);
-    borders.push({ stations, width: 0.31 });
-  }
+  const rim = (line, side = 1) => courtRim(line, side, kerbs, mass, borders);
   // Fan out from the two recessed lanes. Keep the crossover and the
   // lane behind the garage connected to the north side of the fan.
   const junction = road(20612263).pts.at(-1);

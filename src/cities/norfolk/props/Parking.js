@@ -132,14 +132,24 @@ export function garageDeck(mass, top) {
 // MacArthur's north deck. Break the paired rows for cross aisles
 // and leave the turning space at both stair towers open.
 export function northDeck(mass, top) {
-  for (const z of [333, 338.8, 352, 357.8]) {
-    for (const start of [23, 78, 133, 188]) {
+  // Keep the ramp mouths clear. The north row backs onto the two
+  // retaining walls, the south pair share a lighting spine.
+  for (const start of [23, 78, 133, 188]) {
+    for (const z of [339, 352, 357.8]) {
       for (let i = 0; i <= 15; i++) {
         const x = start + i * 2.85;
         mass.block(space(x, z, 0)(0.06, 2.62), { base: top, top: top + 0.045, tone: tones.lintel, edges: false });
         const seed = Math.imul(Math.round(10 * z) + start * 73 + i * 43, 2654435761) >>> 0;
         if (i < 15 && seed % 13 === 0) car(mass, space(x + 1.425, z, seed & 1 ? 0 : Math.PI), top, seed);
       }
+    }
+    const bed = space(start + 21.375, 354.9, 0);
+    mass.block(bed(21.38, 0.22), { base: top, top: top + 0.17, tone: tones.cornice, edges: false });
+    for (const offset of [0, 28.5]) {
+      const post = space(start + offset, 354.9, 0);
+      mass.loft(post(0.22, 0.22), post(0.16, 0.16), top, top + 1.1, tones.precast, { cap: true });
+      mass.loft(post(0.095, 0.095), post(0.066, 0.066), top + 1.1, top + 6.3, tones.silver);
+      mass.block(post(0.22, 0.75), { base: top + 6.21, top: top + 6.44, tone: tones.lintel, soffit: true, edges: false });
     }
   }
 }

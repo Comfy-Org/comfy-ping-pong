@@ -122,7 +122,7 @@ function freemasonHouses(mass, bricks, { ring, id }, [rear, entrances, depth, to
   }
 }
 
-export function addDowntown(mass, b, bricks, glass, decks, shingles) {
+export function addDowntown(mass, b, bricks, { glass, decks, shingles, formwork }) {
   if (b.id === 407403299) addFreemason(mass, bricks, b, shingles);
   else if (b.id === 407401982) myersHouse(mass, bricks, glass, b);
   else if (b.id === 407402042) rescueMuseum(mass, bricks, glass, b);
@@ -130,7 +130,7 @@ export function addDowntown(mass, b, bricks, glass, decks, shingles) {
   else if (b.id === 407401743) gronerHouse(mass, bricks, b);
   else if (b.id === 408624595) collegeHall(mass, bricks, b);
   else if (b.id === 407402893) studentCenter(mass, bricks, b, glass, decks);
-  else if (b.id === 407402259) northGarage(mass, bricks, glass, b);
+  else if (b.id === 407402259) northGarage(mass, bricks, glass, b, formwork);
   else if (b.id === 624555760 || b.id === 624555761) transitCenter(mass, b, glass, decks);
   else if ([407402136, 407402128, 407402105].includes(b.id)) stPaulsCourt(mass, bricks, glass, decks, b);
   else if (b.id >= 893883326 && b.id <= 893883329) stPaulsApartments(mass, bricks, glass, b, decks);
