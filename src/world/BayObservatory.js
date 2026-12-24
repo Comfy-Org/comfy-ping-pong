@@ -543,19 +543,34 @@ function freightApron(concrete,axis){
         vec2 edge=abs(fract(grid+.5)-.5)*pourSize;
         float joint=min(edge.x,edge.y);
         float pour=fract(sin(dot(cell,vec2(73.2,95.7)))*346.21);
+        // The 0496 oblique shows a pale strip at the freight gate and
+        // a separate run of patched concrete around the glass bay. Keep
+        // the pour lines and traffic wear fixed to the door axes.
         float aggregate=texture2D(map,vMapUv*.41).r;
+        float cloud=texture2D(map,vMapUv*.73+.31).r;
+        float chip=.18*(cloud-aggregate);
         float seam=1.-smoothstep(.004,.018+min(.025,fwidth(joint)),joint);
         vec2 corner=p-vec2(13.53,5.68);
         float toe=p.x<0. ? length(p) : p.y;
         if(corner.x>0.)toe=corner.y;
         else toe=min(toe,length(vec2(corner.x,max(corner.y,0.))));
         float contact=smoothstep(.0,.54,toe);
-        vec2 repairEdge=abs(p-vec2(5.65,2.72))-vec2(.78,.61);
-        float dist=max(repairEdge.x,repairEdge.y);
+        float glassBay=1.-smoothstep(13.38,13.57,p.x);
+        // Two recast slabs outside the sectional door. Their dimensions
+        // and the feathered edges of the old wearing course are estimates.
+        vec2 repairA=abs(p-vec2(5.65,2.72))-vec2(.78,.61);
+        vec2 repairB=abs(p-vec2(1.70,5.24))-vec2(.66,.45);
+        float dist=min(max(repairA.x,repairA.y),max(repairB.x,repairB.y))+chip;
         float repair=1.-smoothstep(-.04,.02,dist);
-        outgoingLight*=(.38+.16*pour+.69*aggregate+.18*repair)
-          *(1.-.34*seam-.32*(1.-smoothstep(.0,.048,abs(dist))))
-          *mix(.56,1.,contact);
+        float track=abs(abs(p.x-7.06+p.y*.11+chip)-1.34);
+        float lane=(1.-smoothstep(.05,.85,track))*smoothstep(.2,1.8,p.y);
+        float strip=1.-smoothstep(.0,.14,abs(corner.x-14.86)-4.6+chip);
+        float patched=1.-smoothstep(.0,.095,abs(dist));
+        float shade=mix(.48,1.,contact)*(1.-.24*seam-.44*patched);
+        float tone=.11+.23*pour+1.18*aggregate+.43*cloud;
+        tone+=.18*repair-.19*lane*glassBay*smoothstep(.08,.47,cloud);
+        outgoingLight*=mix(vec3(1.14,1.09,.98),vec3(.94,.98,1.03),glassBay)
+                      *max(.28,tone)*shade*(1.+.12*strip);
         #include <opaque_fragment>
       `);
   };

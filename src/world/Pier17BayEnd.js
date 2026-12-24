@@ -3,6 +3,7 @@
 // Door recesses, trim depths and paint tones are fitted to TEF's exterior views.
 import * as THREE from 'three';
 import { pierPoint as xy } from './PierOne.js';
+import { corniceMoulding } from './PierBulkhead.js';
 import { beam, turned } from './WaterfrontFixtures.js';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 
@@ -330,29 +331,48 @@ function freightGate(w,solid,x,gap,trim,iron,dark) {
 // Return gate on the short wall facing the lower wing. Close the exposed
 // strip under the shutter with a recessed sill at the apron elevation.
 function returnShutter(w,solid,l,r,metal,trim,dark) {
-  w.box(metal,l,r,.02,.056,-.27,.012);
-  w.box(dark,l,r,.055,3.60,-.26,-.195);
-  w.box(dark,l,r,3.35,3.6,-.24,.012);
+  w.box(metal,l,r,.02,.056,-.51,.012);
+  w.box(dark,l,r,.055,3.60,-.51,-.47);
+  w.box(dark,l,r,3.35,3.6,-.48,.012);
   const curtain=solid('#93967e',.61);
-  curtain.emissive.set('#454535');
+  curtain.emissive.set('#494937');
+  // The olive curtain sits behind the bright siding. Let the head
+  // and the return nearest the glass wing shade the slat faces.
+  curtain.onBeforeCompile=shader=>{
+    shader.uniforms.shutterAxis={value:new THREE.Vector4(...w.origin,w.tx,w.tz)};
+    shader.vertexShader='uniform vec4 shutterAxis; varying vec2 shutter;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`
+        #include <begin_vertex>
+        shutter=vec2(dot(position.xz-shutterAxis.xy,shutterAxis.zw),position.y);
+      `);
+    shader.fragmentShader='varying vec2 shutter;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float light=smoothstep(${l},${l+.62},shutter.x)*(1.-smoothstep(${r-.20},${r},shutter.x));
+        light*=smoothstep(.07,.47,shutter.y)*(1.-smoothstep(2.75,3.36,shutter.y));
+        outgoingLight*=mix(vec3(.29,.35,.43),vec3(1.18),light);
+        #include <opaque_fragment>
+      `);
+  };
   const pitch=(3.36-.19)/26;
   for(let i=0;i<26;i++){
     const y=.19+i*pitch;
     const point=(x,h,d)=>w.point(x,y+h,d);
-    w.batch.quad(curtain,point(l,.004,-.16),point(r,.004,-.16),
-      point(r,pitch-.014,-.155),point(l,pitch-.014,-.155));
-    w.batch.quad(metal,point(l,pitch-.014,-.155),point(r,pitch-.014,-.155),
-      point(r,pitch,-.19),point(l,pitch,-.19));
+    w.batch.quad(curtain,point(l,0,-.349),point(r,0,-.349),
+      point(r,pitch-.014,-.338),point(l,pitch-.014,-.338));
+    w.batch.quad(metal,point(l,pitch-.014,-.338),point(r,pitch-.014,-.338),
+      point(r,pitch,-.349),point(l,pitch,-.349));
   }
   for(const x of [l,r]){
-    w.box(dark,x-.06,x+.06,.056,3.6,-.24,.012);
-    w.box(metal,x-.048,x+.048,.068,3.59,-.11,.028);
-    w.box(trim,x-.055,x+.055,.058,.28,-.15,.048);
+    w.box(dark,x-.072,x+.072,.056,3.6,-.48,.057);
+    w.box(metal,x-.048,x+.048,.068,3.59,.056,.079);
+    w.box(trim,x-.055,x+.055,.058,.28,.078,.097);
   }
-  w.box(dark,l,r,.056,.103,-.19,-.124);
-  w.box(metal,l,r,.094,.20,-.2,-.118);
-  w.box(trim,l,r,.164,.19,-.118,-.095);
-  w.box(metal,l-.08,r+.08,3.54,3.76,-.04,.14);
+  w.box(dark,l,r,.056,.103,-.39,-.32);
+  w.box(metal,l,r,.094,.20,-.40,-.31);
+  w.box(trim,l,r,.164,.19,-.31,-.285);
+  corniceMoulding(w.batch,w,[[l-.09,3.54],[r+.09,3.54]],
+    [[0,-.045],[0,.21],[.25,.21],[.31,.24],[.39,-.045]],
+    [dark,metal,trim,trim,metal]);
 }
 
 // One soft contact pass for the two sills and the parked leaves. The
@@ -401,28 +421,68 @@ function gateShadows(parent,front,gap,step,radius) {
   parent.add(mesh);
 }
 
-function freightGable(batch,w,solid,parent,gap) {
+// Lay horizontal boards between two jambs or two sloping roof edges.
+// Breaks inside a course (e.g. the end of a rake) share the same plane.
+function lapCourses(w,paint,lip,pitch,depth){
+  const point=(x,y,d)=>w.point(typeof x==='number'?x:x(y),y,d);
+  return (lo,hi,left,right)=>{
+    for(let i=Math.floor(lo/pitch);i<Math.ceil(hi/pitch);i++){
+      const h=Math.max(lo,i*pitch),t=Math.min(hi,(i+1)*pitch);
+      if(t-h<.0001)continue;
+      const offset=y=>depth-(depth-.006)*(y/pitch-i);
+      const a=point(left,h,offset(h)),b=point(right,h,offset(h));
+      const c=point(right,t,offset(t)),d=point(left,t,offset(t));
+      if(Math.hypot(c[0]-d[0],c[2]-d[2])<.0001)w.batch.triangle(paint,a,b,c);
+      else w.batch.quad(paint,a,b,c,d);
+      if(h===i*pitch || (h===lo && typeof left==='number' && typeof right==='number'))
+        w.batch.quad(lip,point(left,h,0),point(right,h,0),b,a);
+    }
+  };
+}
+
+const endRun=1.08;
+function freightGable(batch,w,solid,parent,gap,endHeight){
   const half=w.length/2;
   const {eave,shoulder,monitorEave,ridge,halfMonitor}=pier17EndRoof;
   const boards=paintedBoards(w,solid,'#e7eff2',true), trim=solid('#aeb8b7'), shadow=solid('#515856');
-  // The exposed courses catch light along their lower edges even
-  // where much of the original paint has worn away.
+  // NorCal 0496 shows the painted lap siding continuing through the
+  // shoulders to the monitor. Cut each course at the roof slope instead
+  // of overlapping a flat triangle with the rectangular wall below.
+  const a=half-3, b=half+3, head=5.25;
+  const pitch=.173;
+  const span=lapCourses(w,boards,shadow,pitch,.023);
+  const run=half-halfMonitor;
+  const lower=y=>run*(y-eave)/(shoulder-eave);
+  const upper=y=>half-halfMonitor*(ridge-y)/(ridge-monitorEave);
+  span(.045,head,0,a);
+  span(.045,head,b,w.length);
+  span(head,endHeight,0,w.length);
+  span(endHeight,shoulder,lower,y=>w.length-lower(y));
+  span(shoulder,monitorEave,half-halfMonitor,half+halfMonitor);
+  span(monitorEave,ridge,upper,y=>w.length-upper(y));
+
+  // Preserve the bleached patches in the photograph. Shade the laps
+  // under the rakes and against the projecting freight-door head.
   boards.emissive.set('#aebfcd');boards.emissiveIntensity=.57;
-  // Break the broad mottling into sun-bleached horizontal planks.
-  // The darker blue shadow sits under each overlapping lower edge.
   boards.onBeforeCompile=shader=>{
-    shader.vertexShader='varying float boardY;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\nboardY=position.y;');
-    shader.fragmentShader='varying float boardY;\n'+shader.fragmentShader.replace(
+    shader.uniforms.gableSize={value:new THREE.Vector4(half,halfMonitor,eave,shoulder)};
+    shader.fragmentShader='uniform vec4 gableSize;\n'+shader.fragmentShader.replace(
       '#include <opaque_fragment>',`
-        float course=boardY/.173;
-        float v=fract(course);
-        float fade=1.-smoothstep(.12,1.2,fwidth(course));
+        float y=vMapUv.y*13.9;
+        float x=abs(vMapUv.x*2.-1.)*gableSize.x;
+        float slope=(gableSize.x-x)/(gableSize.x-gableSize.y);
+        float limit=x>gableSize.y ? max(${endHeight},mix(gableSize.z,gableSize.w,slope))
+          : mix(${ridge},${monitorEave},x/gableSize.y);
+        float course=y/${pitch};
+        float fade=1.-smoothstep(.12,1.,fwidth(course));
+        float lap=smoothstep(.0,.16,fract(course));
         float plank=fract(sin(floor(course)*31.7)*157.43);
-        float lap=smoothstep(.0,.10,v)*(1.-smoothstep(.87,1.,v));
-        outgoingLight=mix(outgoingLight,vec3(.29,.42,.55),.30);
-        outgoingLight*=mix(1.,.47+.52*lap+.12*plank,fade);
-        outgoingLight+=vec3(.044,.053,.058)*fade*smoothstep(.72,.84,v)*lap;
+        float edge=smoothstep(.28,.86,limit-y)*smoothstep(.04,.68,y);
+        float hood=(1.-smoothstep(4.85,5.21,x))*smoothstep(4.21,5.26,y)
+                  *(1.-smoothstep(5.26,5.88,y));
+        outgoingLight=mix(outgoingLight,vec3(.19,.31,.46),.19);
+        outgoingLight*=mix(1.,.51+.40*lap+.19*plank,fade)
+                      *mix(.48,1.,edge)*(1.-.68*hood);
         #include <opaque_fragment>
       `);
   };
@@ -435,11 +495,20 @@ function freightGable(batch,w,solid,parent,gap) {
   kick.map.repeat.set(.37,.76);
   kick.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
   kick.emissive.set('#41495a');
+  // The hood shades the upper part of both parked leaves in the bay
+  // photograph. Match its bottom edge across the rails and vertical boards.
+  for(const wood of [leaf,inset]){
+    wood.onBeforeCompile=shader=>{
+      shader.vertexShader='varying float leafY;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\nleafY=position.y;');
+      shader.fragmentShader='varying float leafY;\n'+shader.fragmentShader.replace(
+        '#include <opaque_fragment>',`
+          outgoingLight*=mix(vec3(.32,.39,.51),vec3(1.),1.-smoothstep(4.30,4.66,leafY));
+          #include <opaque_fragment>
+        `);
+    };
+  }
   const rust=solid('#9b6950'), iron=solid('#414a4b'), dark=solid('#212928');
-  const a=half-3.00, b=half+3.00, head=5.25;
-  w.box(boards,0,a,.045,eave,-.24,0);
-  w.box(boards,b,w.length,.045,eave,-.24,0);
-  w.box(boards,a,b,head,eave,-.24,0);
   w.box(dark,a,b,.055,head,-1.25,-1.20);
   w.box(shadow,a-.02,a+.05,.06,head,-1.22,.02);
   w.box(shadow,b-.05,b+.02,.06,head,-1.22,.02);
@@ -474,28 +543,40 @@ function freightGable(batch,w,solid,parent,gap) {
       }
     }
   }
-  w.box(rust,a-gap-.20,b+gap+.20,head-.02,head+.17,.015,.46);
-  w.box(trim,a-gap-.23,b+gap+.23,head+.17,head+.26,.005,.51);
+  // A sloping sheet and recessed runner tie the sliding leaves to
+  // the wall. Projection and the rake section are estimated in metres.
+  const hoodL=a-gap-.31,hoodR=b+gap+.31;
+  const blue=solid('#445e77'),cap=solid('#c4c9c7');
+  // The folded lip is wider than the wall thickness at the two
+  // level returns. Close the back and end of each short upstand.
+  for(const [x,dx] of [[0,endRun],[w.length,-endRun]]){
+    batch.triangle(trim,w.point(x,eave,-.22),w.point(x,endHeight,-.22),w.point(x+dx,endHeight,-.22));
+    batch.quad(blue,w.point(x,eave,-.22),w.point(x,endHeight,-.22),
+      w.point(x,endHeight,.02),w.point(x,eave,.02));
+  }
+  blue.emissive.set('#293e50');
+  corniceMoulding(batch,w,[[hoodL,head],[hoodR,head]],
+    [[0,-.04],[0,.49],[-.06,.49],[-.06,.72],[.13,.72],[.18,.76],[.49,.02],[.49,-.04]],
+    [iron,iron,shadow,rust,trim,cap,trim,iron]);
   w.box(trim,0,.17,.06,eave,-.20,.09);
   w.box(trim,w.length-.17,w.length,.06,eave,-.20,.09);
-  const profile=[[0,eave],[half-halfMonitor,shoulder],[half-halfMonitor,monitorEave],
-    [half,ridge],[half+halfMonitor,monitorEave],[half+halfMonitor,shoulder],[w.length,eave]];
-  for(let i=1;i<profile.length;i++){
-    const [x,h]=profile[i-1], [y,k]=profile[i];
-    if(y>x)batch.quad(boards,w.point(x,eave,-.01),w.point(y,eave,-.01),w.point(y,k,-.01),w.point(x,h,-.01));
-    if(x===y) {
-      w.box(trim,x-.075,x+.075,Math.min(h,k),Math.max(h,k)+.06,-.13,.105);
-    } else {
-      // A blue rake board and the rolled edge of the cap trace all
-      // four pitches, including the two sides of the raised monitor.
-      beam(batch,iron,w.point(x,h-.21,.065),w.point(y,k-.21,.065),.21);
-      beam(batch,rust,w.point(x,h+.076,.127),w.point(y,k+.076,.127),.065);
-      batch.quad(trim,w.point(x,h-.105,.105),w.point(y,k-.105,.105),w.point(y,k+.08,.105),w.point(x,h+.08,.105));
-      batch.quad(trim,w.point(x,h+.08,.105),w.point(y,k+.08,.105),w.point(y,k+.08,-.23),w.point(x,h+.08,-.23));
-    }
+  // Wrap the four pitches with the broad blue fascia and standing
+  // cap. The vertical cheeks connect the lower roof to the lantern.
+  const rake=path=>corniceMoulding(batch,w,path,
+    [[-.37,-.05],[-.37,.15],[-.11,.15],[-.11,.22],[.014,.22],
+      [.014,.25],[.106,.25],[.106,-.31],[-.045,-.31],[-.045,-.05]],
+    [shadow,blue,iron,blue,iron,rust,cap,trim,shadow,shadow]);
+  const lMonitor=half-halfMonitor,rMonitor=half+halfMonitor;
+  rake([[0,endHeight],[endRun,endHeight],[lMonitor,shoulder]]);
+  rake([[lMonitor,monitorEave],[half,ridge],[rMonitor,monitorEave]]);
+  rake([[rMonitor,shoulder],[w.length-endRun,endHeight],[w.length,endHeight]]);
+  for(const x of [lMonitor,rMonitor]){
+    w.box(blue,x-.135,x+.135,shoulder-.34,monitorEave+.03,-.13,.15);
+    w.box(iron,x-.08,x+.08,shoulder+.04,monitorEave+.08,.15,.21);
   }
   const signWidth=11.55, lo=6.02, hi=8.20;
   const l=half-signWidth/2, r=half+signWidth/2;
+  w.box(blue,l,r,lo,hi,.016,.17);
   w.box(shadow,l,r,lo,lo+.085,-.02,.21);
   w.box(shadow,l,r,hi-.085,hi,-.02,.21);
   w.box(shadow,l,l+.085,lo+.085,hi-.085,-.02,.21);
@@ -511,46 +592,48 @@ function freightGable(batch,w,solid,parent,gap) {
 
 }
 
-// NorCal Aerial Vision 0496/0500. The level cap hides the falling
+// NorCal Aerial Vision 0496/0500. The lagoon parapet hides the falling
 // membrane. Lap pitch, reveal depths and opening sizes are photo estimates.
 export const wingCap=8.22;
+// East elevation and 0496 show a shallow fall across the glass bay.
+// The coping stays above the membrane (8.02 to 7.12 m) at both ends.
+const linkCap=7.46;
 
 // Wrap the same painted laps around the corner. Model the lower lip and
 // underside so the relief holds up looking along the wall at walking height.
-export function wingSiding(w,solid,shaded=false) {
-  const pitch=.17;
+export function wingSiding(w,solid,{start=wingCap,end=start,shaded=false}={}) {
+  const pitch=.17,fall=(start-end)/w.length;
   const paint=paintedBoards(w,solid,shaded?'#83a6b8':'#edf2f3');
   paint.emissive.set(shaded?'#658da4':'#c1cbd1');
   paint.emissiveIntensity=shaded ? .53 : .65;
+  paint.map.offset.x=-(w.tx*w.origin[0]+w.tz*w.origin[1])*paint.map.repeat.x;
   paint.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-      float height=vMapUv.y/${paint.map.repeat.y};
+    shader.uniforms.roofLine={value:new THREE.Vector4(start,fall,w.length,shaded?1:0)};
+    shader.fragmentShader='uniform vec4 roofLine;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec2 p=vMapUv/vec2(${paint.map.repeat.x},${paint.map.repeat.y});
       float wash=texture2D(map,vMapUv*vec2(2.7,.19)).r;
-      float course=floor(height/${pitch});
-      float tone=fract(sin(course*41.3)*347.1);
-      float shade=smoothstep(0.,.37,${wingCap}-height);
-      outgoingLight*=mix(.61,1.,shade)*(.50+.60*wash+.105*tone);
+      float tone=fract(sin(floor(p.y/${pitch})*41.3)*347.1);
+      float top=roofLine.x-p.x*roofLine.y;
+      float edge=smoothstep(.08,.60,top-p.y)*smoothstep(.05,.56,p.y);
+      float corner=roofLine.w*(1.-smoothstep(0.,1.05,roofLine.z-p.x));
+      outgoingLight*=mix(.56,1.,edge)*(.40+.72*wash+.15*tone)*(1.-.42*corner);
       #include <opaque_fragment>
     `);
   };
+  const span=lapCourses(w,paint,paint,pitch,.029);
   return (l,r,lo,hi)=>{
-    const at=(u,h,d)=>w.point(u,h,d);
-    for(let i=Math.floor(lo/pitch);i<Math.ceil(hi/pitch);i++){
-      const a=Math.max(lo,i*pitch), b=Math.min(hi,(i+1)*pitch);
-      if(b-a<.0001)continue;
-      const near=.029-.021*(a/pitch-i),far=.029-.021*(b/pitch-i);
-      w.batch.quad(paint,at(l,a,near),at(r,a,near),at(r,b,far),at(l,b,far));
-      w.batch.quad(paint,at(l,a,0),at(r,a,0),at(r,a,near),at(l,a,near));
-    }
+    const knee=start-fall*r;
+    span(lo,Math.min(hi,knee),l,r);
+    if(fall>0 && hi>knee)
+      span(Math.max(lo,knee),Math.min(hi,start-fall*l),l,y=>(start-y)/fall);
   };
 }
 
 function glassBay(batch,w,solid) {
-  const siding=wingSiding(w,solid,true), cement=solid('#929a9d');
+  const siding=wingSiding(w,solid,{end:linkCap,shaded:true}), cement=solid('#929a9d');
   const flashing=solid('#89918c'),frame=solid('#434b48'),jamb=solid('#8e938a');
   const left=3.04,right=10.86,sill=.08,head=4.59;
-  // Fold a level metal parapet across the falling lean-to. The
-  // inside face tapers to meet the membrane at the freight return.
+  // The parapet returns at the lower end above the rolling shutter.
   const cap=wingCap;
   const roof=x=>8.02-.90*x/w.length;
   const door=11.43, stop=12.49;
@@ -569,10 +652,12 @@ function glassBay(batch,w,solid) {
   w.box(flashing,left-.07,right+.07,head-.03,head+.08,-.40,.055);
   w.box(cement,left,right,.035,.08,-.39,.02);
   batch.quad(flashing,w.point(0,roof(0)-.05,-.15),w.point(w.length,roof(w.length)-.05,-.15),
-    w.point(w.length,cap,-.15),w.point(0,cap,-.15));
-  w.box(flashing,0,w.length,cap-.11,cap,-.21,.078);
-  w.box(jamb,0,w.length,cap,cap+.05,-.22,.085);
-  for(const x of [.07,w.length-.07])w.box(jamb,x-.068,x+.068,.06,cap,-.12,.055);
+    w.point(w.length,linkCap,-.15),w.point(0,cap,-.15));
+  corniceMoulding(batch,w,[[0,cap],[w.length,linkCap]],
+    [[-.19,-.03],[-.19,.09],[-.04,.09],[-.04,.14],[.05,.14],[.05,-.22],[-.19,-.22]],
+    [frame,jamb,frame,flashing,jamb,flashing,frame]);
+  for(const [x,h] of [[.07,cap],[w.length-.07,linkCap]])
+    w.box(jamb,x-.068,x+.068,.06,h,-.12,.055);
 
   // In the architect's views the folded door opens as one broad aperture.
   // Show its closed daytime elevation with a shallow, daylit reveal behind it.
@@ -588,11 +673,32 @@ function glassBay(batch,w,solid) {
   const probe=new RoomReflectionProbe(new URL('./textures/pier-17-bay-door-reflection.webp',import.meta.url).href,{
     origin:xy([-614.97,255.85]),axis:[1,0],min:[-70,-2.2,-70],max:[70,32,70],capture:[0,2.35,0],
   });
-  const pane=solid('#123737',.21);
+  const pane=solid('#092f36',.21);
   pane.emissive.set('#10302c');
-  pane.transparent=true; pane.opacity=.72; pane.depthWrite=false;
-  probe.apply(pane,{strength:.34,blur:.19,normalWeight:.16});
-  w.panel(pane,left+.03,right-.03,sill,head-.025,-.355);
+  pane.transparent=true; pane.opacity=.84; pane.depthWrite=false;
+  probe.apply(pane,{strength:.46,blur:.19,normalWeight:.22});
+  // Six separately framed bands across the opening in the east elevation.
+  // Recess the glass in the rails. Slight changes of tilt break the single
+  // broad reflection into the sky and water bands visible from the apron.
+  const rowHeight=(head-sill)/6;
+  // The top two lights are recessed in shade beneath the folded head.
+  const reflection=pane.onBeforeCompile;
+  pane.customProgramCacheKey=()=>'pier17-sectional-glass';
+  pane.onBeforeCompile=shader=>{
+    reflection(shader);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float h=(vRoomWorld.y-${sill})/${rowHeight};
+      float shade=smoothstep(.0,.085,fract(h))*(1.-smoothstep(.79,1.,fract(h)));
+      float sky=smoothstep(0.,.7,h)*(1.-smoothstep(4.4,6.,h));
+      outgoingLight*=vec3(.51,.85,.88)*(.50+.50*shade)*(.52+.48*sky);
+      #include <opaque_fragment>
+    `);
+  };
+  for(let i=0;i<6;i++){
+    const y=sill+i*rowHeight,d=i%2?-.338:-.356;
+    batch.quad(pane,w.point(left+.03,y,d),w.point(right-.03,y,d),
+      w.point(right-.03,y+rowHeight,-.354),w.point(left+.03,y+rowHeight,-.354));
+  }
   for(let i=0;i<=4;i++){
     const x=left+(right-left)*i/4;
     w.box(frame,x-.038,x+.038,sill,head,-.38,-.29);
@@ -615,21 +721,22 @@ export function buildPier17BayEnd(batch,wall,solid,parent) {
   glassBay(batch,wall(a,b),solid);
   // The inset return has a separate olive rolling shutter facing south.
   const step=wall(b,c), mid=step.length/2, radius=1.90;
-  const side=paintedBoards(step,solid,'#edf2ef'), metal=solid('#535a53');
-  side.emissive.set('#bcc8cd'); side.emissiveIntensity=.56;
-  step.box(side,0,mid-radius,.045,6.73,-.20,.01);
-  step.box(side,mid+radius,step.length,.045,6.73,-.20,.01);
-  step.box(side,mid-radius,mid+radius,3.60,6.73,-.20,.01);
-  // Close the exposed step between the lower wing and freight gable.
-  // Return the high parapet as far as the drop to the original gable.
-  const end=step.length;
-  batch.triangle(side,step.point(0,6.73,.01),step.point(end,6.73,.01),step.point(0,wingCap,.01));
-  batch.quad(metal,step.point(0,7.07,-.14),step.point(end,6.70,-.14),
-    step.point(end,6.73,-.14),step.point(0,wingCap,-.14));
-  beam(batch,metal,step.point(0,wingCap-.01,-.06),step.point(end,6.76,-.06),.18);
-  returnShutter(step,solid,mid-radius,mid+radius,metal,solid('#97a09c'),solid('#212928'));
+  // Both parapets meet above the membrane at the level foot of the rake.
   const front=wall(c,d),gap=1.57;
+  const {eave,shoulder,halfMonitor}=pier17EndRoof;
+  const endHeight=eave+endRun*(shoulder-eave)/(front.length/2-halfMonitor);
+  const side=wingSiding(step,solid,{start:linkCap,end:endHeight});
+  const metal=solid('#535a53'),trim=solid('#97a09c');
+  side(0,mid-radius,.045,linkCap);
+  side(mid+radius,step.length,.045,linkCap);
+  side(mid-radius,mid+radius,3.60,linkCap);
+  batch.quad(metal,step.point(0,7.07,-.14),step.point(step.length,6.70,-.14),
+    step.point(step.length,endHeight,-.14),step.point(0,linkCap,-.14));
+  corniceMoulding(batch,step,[[0,linkCap],[step.length,endHeight]],
+    [[-.16,-.03],[-.16,.08],[-.03,.08],[-.03,.13],[.05,.13],[.05,-.20],[-.16,-.20]],
+    [metal,trim,metal,metal,metal,metal,metal]);
+  returnShutter(step,solid,mid-radius,mid+radius,metal,trim,solid('#212928'));
   pier17RidgeFrame(batch,front,solid('#3d464f'),metal);
-  freightGable(batch,front,solid,parent,gap);
+  freightGable(batch,front,solid,parent,gap,endHeight);
   gateShadows(parent,front,gap,step,radius);
 }
