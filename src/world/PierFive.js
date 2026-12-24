@@ -290,10 +290,19 @@ function bayWing(w,m,a,b,count,{service=false,corner=false}={}){
 }
 
 function loadingDoor(batch,w,m,x,r){
-  const spring=4.25,rise=.64,back=-.56;
-  // The street photo shows a continuous painted moulding and a deep,
-  // shaded reveal above the shutter. The moulding sections are estimates.
-  archedBay(batch,w,m,x,r,rise,spring,belt,-back,0);
+  const spring=4.35,rise=.59,back=-.78;
+  // The south approach shows a rectangular outer casing above the
+  // segmental rail opening, with a dark soffit and continuous jamb shade.
+  archedBay(batch,w,{...m,reveal:m.jamb},x,r,rise,spring,belt,-back,0);
+  w.box(m.trim,x-r-.32,x+r+.32,5.31,5.45,-.04,.13);
+  w.box(m.reveal,x-r-.32,x+r+.32,5.26,5.31,0,.085);
+  for(const sign of [-1,1]){
+    const u=x+sign*(r+.27);
+    w.box(m.trim,u-.055,u+.055,.055,5.31,-.03,.11);
+    const j=x+sign*r;
+    batch.quad(m.jamb,w.point(j,.055,.01),w.point(j,spring,.01),
+      w.point(j,spring,back),w.point(j,.055,back));
+  }
   const profile=[[0,.015],[0,.075],[.042,.099],[.165,.099],[.19,.064],[.208,.064],[.22,.021],[.22,.004]];
   for(let i=1;i<profile.length;i++){
     const [a,da]=profile[i-1],[b,db]=profile[i];
@@ -321,6 +330,8 @@ function loadingDoor(batch,w,m,x,r){
   m.shutter.map=finish;
   m.shutter.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
   const slats=m.shutter.clone();
+  // Fade daylight across the shutter at its actual curved head. Work
+  // in shutter UVs so this stays aligned with every folded steel lath.
   const pitch=.076;
   // When several folds fit in a pixel, shade their mean plane. Individual
   // facet normals otherwise make a moving moiré pattern across the street.
@@ -331,6 +342,14 @@ function loadingDoor(batch,w,m,x,r){
       .replace('#include <begin_vertex>','#include <begin_vertex>\nshutterHeight=position.y;');
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>','#include <common>\nvarying float shutterHeight;\nuniform vec3 shutterNormal;')
+      .replace('#include <map_fragment>',`#include <map_fragment>
+        #ifdef USE_MAP
+        float x=2.*vMapUv.x-1.;
+        float top=(${spring}+${rise}*sqrt(max(0.,1.-x*x)))/${crown};
+        float side=smoothstep(0.,.11,1.-abs(x));
+        float shade=smoothstep(.015,.155,top-vMapUv.y);
+        diffuseColor.rgb*=mix(.24,1.,side*shade)*mix(.53,1.,smoothstep(.01,.10,vMapUv.y));
+        #endif`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         float coverage=smoothstep(0.12,0.55,fwidth(shutterHeight)/${pitch});
         normal=normalize(mix(normal,mat3(viewMatrix)*shutterNormal,coverage));`);
@@ -346,9 +365,6 @@ function loadingDoor(batch,w,m,x,r){
     }
   }
   for(const side of [-1,1]){
-    const jamb=x+side*r;
-    batch.quad(m.reveal,w.point(jamb,.055,-.45),w.point(jamb,.055,back),
-      w.point(jamb,spring,back),w.point(jamb,spring,-.45));
     const edge=x+side*(r-.045);
     w.box(m.sash,edge-.045,edge+.045,.055,spring,back-.01,back+.055);
     w.box(m.shutter,edge-.025,edge+.025,.055,spring,back+.055,back+.067);
@@ -360,7 +376,7 @@ function loadingDoor(batch,w,m,x,r){
 // returns to the sash so the visible width changes on the oblique approach.
 // Opening depths, bar sections and the transom heights are estimates in metres.
 function recessedSash(w,m,a,b,sill,head,upper,door){
-  const inset=upper ? .34 : .42;
+  const inset=upper ? .39 : .46;
   const p=(x,y)=>w.point(x,y,0),q=(x,y)=>w.point(x,y,-inset);
   for(const x of [a,b])w.batch.quad(m.jamb,p(x,sill),p(x,head),q(x,head),q(x,sill));
   w.batch.quad(m.sash,p(a,head),p(b,head),q(b,head),q(a,head));
@@ -438,8 +454,8 @@ function wing(batch,w,m,a,b,kind){
   // row. Spacing and the centre door are inferred from the Pier 7 view.
   if(kind==='rail'){
     const x=mid-.68,r=2.90;
-    w.box(m.stucco,a,x-r,.05,belt,-.45,0);
-    w.box(m.stucco,x+r,b,.05,belt,-.45,0);
+    w.panel(m.stucco,a,x-r,.05,belt);
+    w.panel(m.stucco,x+r,b,.05,belt);
     loadingDoor(batch,w,m,x,r);
   }else{
     course(.05,belt,.66,5.03,longEnd?[-3.96,0,3.96]:kind==='end'?[0]:[-2.04,2.04],2.12,false);
@@ -492,13 +508,13 @@ function pavilionEntrance(w,m,solid){
   m.glazing.addDaylightOpening(w,-radius,radius,.052,doorHead,6,1,-2.07);
   // Approximate the clear portion of the arch seen through the bay windows.
   m.glazing.addDaylightOpening(w,-3.34,3.34,rail,7.54,8,3,-2.18);
-  const bronze=solid('#635b4f',.50),lip=solid('#827969',.46),recess=solid('#49443d',.65);
+  const bronze=solid('#493f35',.50),lip=solid('#706557',.46),recess=solid('#28241f',.65);
   const head=x=>spring+rise*Math.sqrt(Math.max(0,1-(x/radius)**2));
   for(let j=0;j<24;j++){
     const a=-radius*Math.cos(j*Math.PI/24),b=-radius*Math.cos((j+1)*Math.PI/24);
     m.glazing.addPanel(w,[a,b],[rail,spring+rise],{head:[head(a),head(b)],
       columns:[a/radius*5,b/radius*5],rows:[0,5],depth:-2.18,
-      filter:[.58,.77,.62],interiorGlow:.045});
+      filter:[.29,.46,.33],interiorGlow:.017});
   }
   for(let i=-5;i<=5;i++){
     const x=i*radius/5;
@@ -517,7 +533,7 @@ function pavilionEntrance(w,m,solid){
     w.panel(bronze,x-.52,x+.52,doorHead+.48,rail-.36,-2.058);
   }
   m.glazing.addPanel(w,[-radius,radius],[.052,doorHead],{columns:[0,6],rows:[0,1],
-    depth:-2.07,filter:[.38,.44,.45],interiorGlow:.025});
+    depth:-2.07,filter:[.21,.23,.23],interiorGlow:.012});
   for(let i=-3;i<=3;i++){
     const x=i*radius/3;
     w.box(m.sash,x-.037,x+.037,.052,doorHead,-2.10,-2.00);
@@ -687,6 +703,39 @@ function pierFiveRoad(batch,ground,wall,solid,concrete,paint){
   }
 }
 
+// Anchor the deep vault shadow to the paving. The map is white beyond
+// the two wings, including the quay and the parking bay. UVs are (X,-Z).
+function porchShade(){
+  const canvas=document.createElement('canvas');
+  canvas.width=2048;canvas.height=256;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='white';
+  ctx.fillRect(0,0,2048,256);
+  ctx.setTransform(2048/70,0,0,32,1024,128);
+  const shade=ctx.createLinearGradient(0,-1.35,0,2.25);
+  for(const [d,c] of [[0,'#ffffff'],[.38,'#c7c6c6'],[.65,'#777777'],[1,'#292929']])
+    shade.addColorStop(d,c);
+  ctx.fillStyle=shade;
+  ctx.fillRect(-4.94,-1.35,9.88,3.6);
+  ctx.lineJoin='round';
+  for(const sign of [-1,1]){
+    ctx.beginPath();
+    for(const [u,v] of [[33.06,-.06],[sign<0?12.1:13.1,-.06],[11.55,-.71],
+      [7.16,-.71],[7.16,-.16],[4.86,-.16],[4.14,2.1]])ctx.lineTo(sign*u,v);
+    for(const [width,alpha] of [[1.78,.10],[.87,.17],[.36,.31],[.12,.47]]){
+      ctx.strokeStyle='rgba(0,0,0,'+alpha+')';ctx.lineWidth=width;ctx.stroke();
+    }
+  }
+  const [x,z]=xy([center,frontV]),[u,v]=xy([center+1,frontV-.006]);
+  const a=u-x,b=v-z,scale=Math.hypot(a,b);
+  const map=new THREE.CanvasTexture(canvas);
+  map.matrixAutoUpdate=false;
+  map.matrix.set(a/(70*scale),-b/(70*scale),.5-(a*x+b*z)/(70*scale),
+    -b/(8*scale),-a/(8*scale),.5+(b*x-a*z)/(8*scale),0,0,1);
+  map.anisotropy=4;
+  return map;
+}
+
 export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asphalt,buildings,project){
   const m={stucco:solid('#d9d8d4'),trim:solid('#ebe6dc'),reveal:solid('#a8a49d'),roof:solid('#83817a'),
     iron:solid('#425052',.48),sash:solid('#343c3d'),lamp:solid('#ebe5d7'),glass:glass.clone(),
@@ -721,6 +770,14 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
   const apron=surface(concrete,new URL('./textures/ferry-promenade-concrete.webp',import.meta.url).href,.17);
   const roadway=surface(asphalt,new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href,.105);
   roadway.color.set('#d5d4d2');
+  apron.aoMap=porchShade();
+  apron.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',
+      `#include <aomap_fragment>
+       #ifdef USE_AOMAP
+         reflectedLight.directDiffuse*=mix(vec3(.13,.15,.18),vec3(1.),ambientOcclusion);
+       #endif`);
+  };
   floor(apron,[[-151,eastV(-151)],[-235,eastV(-235)],...shore.slice().reverse()],.051);
   const joint=solid('#877f75');
   // A 22 mm joint is below the polygon cleaner's 40 mm threshold.
@@ -750,6 +807,7 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
   // sections at the same stations as the ramp lips on both sides.
   const roadMark=solid('#dacfb7'),redCurb=solid('#a95449'),blueCurb=solid('#5184a7');
   const gutter=concrete.clone();
+  gutter.map=apron.map;
   gutter.color.set('#9a9894');
   function curbRun(line,sign,level,a,b,stone){
     const edge=wall(xy([b,line(b)]),xy([a,line(a)]));
@@ -789,7 +847,20 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
   }
   // The inset parking bay is pale pavement with a blue curb and wheelchair marking.
   const stall=wall(xy([-174.3,-6.0]),xy([-173.3,-6.0]));
-  floor(apron,[[-174.3,-6],[-165.4,-6],[-165.4,-9.4],[-174.3,-9.4]],-.064);
+  // Follow the actual curb skew. Meet the gutter at the inner edge,
+  // then taper the concrete to the asphalt ahead of the cycle stripe.
+  // Keep the established parking grade under the wheels and sign.
+  const bayEdge=u=>[u,eastV(u)-.37];
+  const bayLine=u=>[u,eastV(u)-.55];
+  const parkingSlope=(a,b,c,d,y0,y1)=>{
+    const at=([u,v],h)=>{const [x,z]=xy([u,v]);return [x,h,z]};
+    batch.quad(gutter,at(a,y0),at(b,y0),at(c,y1),at(d,y1));
+  };
+  const l=-174.3,r=-165.4;
+  parkingSlope(bayEdge(l),bayEdge(r),bayLine(r),bayLine(l),-.074,-.064);
+  floor(apron,[bayLine(l),bayLine(r),[r,-9.33],[l,-9.33]],-.064);
+  parkingSlope([l,-9.33],[r,-9.33],[r,-9.47],[l,-9.47],-.064,-.074);
+  for(const u of [l+2.97,r-2.97])score(bayLine(u),[u,-9.33],-.061);
   const ink=solid('#628bab');
   const mark=(a,b,width)=>batch.strip(ink,[a,b].map(([u,v])=>xy([u,v])),width,-.056);
   const signU=-166.55,signV=-7.64;
@@ -819,9 +890,13 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
   finish.repeat.set(1/27,1/17.4);
   finish.offset.x=(13-front.origin[0]*front.tx-front.origin[1]*front.tz)/27;
   plaster.map=finish;
-  plaster.color.set('#cdd0d6');
+  plaster.color.set('#bebec0');
+  plaster.emissiveMap=finish;
+  plaster.emissiveIntensity=.32;
   plaster.userData={wallTiling:true,wallBasis:[front.tx,front.tz]};
-  buildPierPavilion(batch,front,parent,{...m,stucco:plaster},5);
+  const stone=solid('#deddd9'),shadow=solid('#726f6b');
+  stone.emissive.set('#888682');stone.emissiveIntensity=.24;
+  buildPierPavilion(batch,front,parent,{...m,stucco:plaster,trim:stone,reveal:shadow},5);
   pavilionFlag(batch,front,solid);
   pavilionEntrance(front,m,solid);
   for(const x of [-6.43,6.43])facadeLettering(parent,front,'PIER 5',x,2.25,.15,.65,.24,'#e8e2cc','Arial');
@@ -844,11 +919,24 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
   grain.colorSpace=THREE.SRGBColorSpace;
   const stucco=m.stucco.clone();
   stucco.map=grain;
-  stucco.userData={wallTiling:true};
+  stucco.userData={wallTiling:true,wallBasis:[front.tx,front.tz]};
   stucco.color.set('#cccbd0');
   stucco.emissive.set('#d2d1d2');
-  stucco.emissiveIntensity=.63;
-  const wings={...m,stucco,jamb:solid('#615352'),paint:solid('#9b8d74'),linen:solid('#dae4db')};
+  stucco.emissiveMap=grain;
+  stucco.emissiveIntensity=.28;
+  // The deep fascia shades the full run of both wings, beyond the
+  // shadow camera. Use elevation so the falloff turns both corners.
+  stucco.onBeforeCompile=shader=>{
+    shader.vertexShader='varying float elevation;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\n elevation=position.y;');
+    shader.fragmentShader='varying float elevation;\n'+shader.fragmentShader.replace(
+      '#include <map_fragment>',`#include <map_fragment>
+        float base=mix(.53,1.,smoothstep(.04,.52,elevation));
+        float ledge=smoothstep(6.68,7.04,elevation)*(1.-step(7.04,elevation));
+        float hood=smoothstep(9.57,10.72,elevation)*(1.-step(10.81,elevation));
+        diffuseColor.rgb*=base*(1.-.38*ledge-.64*hood);`);
+  };
+  const wings={...m,stucco,trim:stone,jamb:solid('#615352'),paint:solid('#9b8d74'),linen:solid('#dae4db')};
   wing(batch,front,wings,-33.06,-22.55,'fixed');
   wing(batch,front,wings,-22.55,-12.10,'fixed');
   wing(batch,front,wings,13.10,23.1,'entry');
@@ -864,6 +952,7 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
   // Align the grain with each wall and soften the bay-side light.
   const bayStucco=stucco.clone();
   bayStucco.userData={wallTiling:true,wallBasis:[bay.tx,bay.tz]};
+  bayStucco.emissiveMap=null;
   bayStucco.color.set('#bdbfbd');
   bayStucco.emissive.set('#bdbebb');
   bayStucco.emissiveIntensity=.32;
@@ -873,10 +962,10 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
     const end=wall(xy(ring[i]),xy(ring[i+1]));
     for(const offset of offsets){
       const x=end.length/2+offset;
-      m.glazing.addDaylightOpening(end,x-.98,x+.98,.75,4.95,4,6,-.42);
+      m.glazing.addDaylightOpening(end,x-.98,x+.98,.75,4.95,4,6,-.46);
     }
   }
-  const waterfront={...wings,stucco:bayStucco};
+  const waterfront={...wings,trim:m.trim,stucco:bayStucco};
   const membrane=new THREE.TextureLoader().load(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href);
   membrane.colorSpace=THREE.SRGBColorSpace;
   membrane.wrapS=membrane.wrapT=THREE.RepeatWrapping;
@@ -892,22 +981,18 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
   roofPlant(batch,bay,m,solid);
   for(let i=1;i<ring.length;i++){
     const w=wall(xy(ring[i-1]),xy(ring[i])),len=w.length;
-    if(i===1){
-      // The short return next to the rail door is also visible from the street.
-      wing(batch,w,wings,0,len,'end');
-      wingTrim(w,wings,0,len,[[0,1.69],[len-1.69,len]]);
-      wingCrown(batch,front,wings,13.1,33.06,w);
-      continue;
-    }
-    if(i===2){
-      bayWing(w,waterfront,0,bayStart,4,{service:true});
-      bayPavilion(batch,w,wings);
-      bayWing(w,waterfront,bayEnd,len,1);
-    }else if(i===5){
+    if(i===1 || i===5){
+      // Turn the shaded plaster and grain with the street-facing returns.
       const side={...wings,stucco:stucco.clone()};
+      side.stucco.onBeforeCompile=stucco.onBeforeCompile;
       side.stucco.userData.wallBasis=[w.tx,w.tz];
-      wing(batch,w,side,0,len,'north');
+      wing(batch,w,side,0,len,i===1?'end':'north');
       wingTrim(w,side,0,len,[[0,1.69],[len-1.69,len]]);
+      if(i===1)wingCrown(batch,front,wings,13.1,33.06,w);
+    }else if(i===2){
+      bayWing(w,waterfront,0,bayStart,4,{service:true});
+      bayPavilion(batch,w,waterfront);
+      bayWing(w,waterfront,bayEnd,len,1);
     }else{
       const finish=bayStucco.clone();
       finish.userData.wallBasis=[w.tx,w.tz];
