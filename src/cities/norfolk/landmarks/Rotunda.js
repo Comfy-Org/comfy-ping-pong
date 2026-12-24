@@ -35,9 +35,12 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks) {
   const circle = offset => Array.from({ length: bays * 3 }, (_, i) => at(i / 3, offset));
   const course = (offset, base, high, tone, roof = tone) =>
     mass.block(circle(offset), { base, top: high, tone, roof, soffit: true, edges: false });
-  const shoulder = 8.48, rim = top - 3.83;
+  const shoulder = 8.86, rim = top - 3.68;
   shadows.disc(x, STREET, z, radius - 0.1, 1.84, 0.68, 64);
-  course(-0.73, 0, shoulder, recess);
+  // Behind the two deep entrances the drum is cut back to the
+  // vestibule. Close the opening overhead beneath the mezzanine.
+  course(-2.67, 0, 4.62, recess);
+  course(-0.73, 4.62, shoulder, recess);
   course(-0.035, 0, 0.12, recess);
 
   // Curved brick piers return to deeply set flat shopfronts. Continue
@@ -45,45 +48,65 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks) {
   function brickArc(from, to, low, high) {
     const n = Math.ceil((to - from) * 3);
     const outer = Array.from({ length: n + 1 }, (_, i) => at(from + (to - from) * i / n, -0.06));
-    mass.block([...outer, at(to, -0.86), at(from, -0.86)],
-      { base: low, top: high, tone: masonry[0], edges: false, soffit: true });
+    mass.block([...outer, at(to, -2.8), at(from, -2.8)],
+      { base: low, top: high, tone: masonry[1], edges: false, soffit: true });
     for (let i = 0; i < n; i++) {
       const offset = ((from + (to - from) * i / n) * step * radius) % 1.76;
-      brickFace(bricks, outer[i], outer[i + 1], high, masonry[0], low, { offset });
+      brickFace(bricks, outer[i], outer[i + 1], high, masonry[1], low, { offset, rise: low });
     }
   }
+  // The canopy over the boulevard is a thin horizontal blade. The
+  // entrance across the court has a steep hood and brick returns.
+  function entrance(i, street) {
+    const f = chord(i, 1.32, -0.24);
+    const { band, point, rect, length: w } = f;
+    const depth = street ? -1.94 : -1.18;
+    const left = street ? 0.18 : 1.24, right = w - left;
+    const doors = face(mass, point(left, depth), point(right, depth));
+    windowGroup(glass, doors, 0.05, 3.26, i, street ? 4 : 2, false);
+    doors.band(0, doors.length, 2.41, 2.55, 0.12, tires);
+    for (const side of [-1, 1]) {
+      const u = doors.length / 2 + side * 0.16;
+      doors.band(u - 0.03, u + 0.03, 0.82, 1.61, 0.22, silver, 0.07);
+    }
+    band(0, w, 0, 0.13, 0.08, cornice, -2.48);
+    band(0, w, 3.26, 4.62, depth + 0.03, tires, -2.48);
+    for (const [a, b] of [[0, left], [right, w]]) {
+      band(a, b, 0.13, 4.62, 0.16, masonry[2], -2.46);
+      brickFace(bricks, point(a, 0.16), point(b, 0.16), 4.62, masonry[1], 0.13, {});
+    }
+    if (street) {
+      band(-1.08, w + 1.08, 3.05, 3.32, 1.63, slate, depth);
+      band(-1.08, w + 1.08, 3.32, 3.38, 1.65, silver, depth);
+      for (const u of [0.39, w - 0.39]) band(u - 0.12, u + 0.12, 3.38, 4.23, 1.12, tires, depth);
+    } else {
+      mass.loft(rect(-0.37, w + 0.37, 2.07, depth), rect(-0.08, w + 0.08, 0.15, depth),
+        2.91, 4.87, FRONTAGE.bronze, { cap: true, soffit: true });
+      band(-0.37, w + 0.37, 2.69, 2.91, 2.07, tires, depth);
+    }
+    const [ax, az] = point(w / 2, 0.24);
+    shadows.pad(ax, STREET, az, w, 0.48, Math.PI / 2 - i * step, 1.76, 0.34);
+  }
+
   for (let i = 0; i < bays; i++) {
-    if (i % 2 === 0) {
-      brickArc(i + 0.64, i + 1.36, 0, 4.62);
-      const f = chord(i, 1.32, -0.24);
+    if (i % 2 === 0) brickArc(i + 0.64, i + 1.36, 0, 4.62);
+    if (i === 14 || i === 30) entrance(i, i === 30);
+    else if (i % 2 === 0) {
+      const f = chord(i, 1.32, -0.48);
       windowGroup(glass, f, 0.12, 4.62, i, 4, false);
       f.band(0, f.length, 2.54, 2.68, 0.105, tires);
-      f.band(0, f.length, 0.12, 0.29, 0.15, recess);
-      f.band(0, f.length, 4.13, 4.62, 0.19, tires, -0.38);
-      for (const u of [0, f.length]) f.band(u - 0.13, u + 0.13, 0.12, 4.62, 0.2, masonry[2], -0.42);
-      // The entrance faces the turning court, away from the public walk.
-      if (i === 14) {
-        const { band, rect, length: w } = f;
-        mass.loft(rect(-0.34, w + 0.34, 2.05, -0.35), rect(-0.09, w + 0.09, 0.4, -0.35),
-          3.22, 4.86, slate, { cap: true, soffit: true });
-        band(-0.34, w + 0.34, 2.99, 3.22, 2.05, tires, -0.35);
-        band(w / 2 - 0.06, w / 2 + 0.06, 0, 2.99, 0.14, tires);
-        band(0, w, 2.78, 2.98, 0.16, tires);
-        for (const side of [-1, 1]) {
-          const u = w / 2 + side * 0.19;
-          band(u - 0.03, u + 0.03, 0.82, 1.71, 0.22, silver, 0.07);
-        }
-        const [ax, az] = f.point(w / 2, 0.24);
-        shadows.pad(ax, STREET, az, w, 0.48, Math.PI / 2 - i * step, 1.76, 0.34);
-      }
+      f.band(0, f.length, 0.12, 0.29, 0.36, recess, -0.56);
+      f.band(0, f.length, 4.13, 4.62, 0.41, tires, -0.55);
+      for (const u of [0, f.length]) f.band(u - 0.13, u + 0.13, 0.12, 4.62, 0.34, masonry[2], -0.42);
     }
     brickArc(i - 0.5, i + 0.5, 4.62, 5.16);
     brickArc(i + 0.33, i + 0.67, 5.16, 7.74);
     brickArc(i - 0.5, i + 0.5, 7.74, shoulder);
-    const loft = chord(i, 0.69, -0.26);
+    const loft = chord(i, 0.69, -0.32);
     windowGroup(glass, loft, 5.16, 7.74, i);
     loft.band(0, loft.length, 5.08, 5.18, 0.33, masonry[2]);
-    loft.band(-0.14, loft.length + 0.14, 7.74, 7.96, 0.3, masonry[1]);
+    loft.band(0, loft.length, 7.61, 7.74, 0.23, tires);
+    loft.band(-0.14, loft.length + 0.14, 7.74, 8.02, 0.34, masonry[1]);
   }
   course(0.04, 4.75, 4.86, masonry[2]);
   course(0.06, shoulder - 0.24, shoulder - 0.11, masonry[1]);
@@ -97,22 +120,24 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks) {
     const [px, pz] = at(i - 0.5, -0.39);
     const column = Array.from({ length: 12 }, (_, k) => {
       const a = k * Math.PI / 6;
-      return [px + 0.3 * Math.cos(a), pz + 0.3 * Math.sin(a)];
+      return [px + 0.245 * Math.cos(a), pz + 0.245 * Math.sin(a)];
     });
-    mass.block(column, { base: shoulder, top: rim, tone: recess, edges: false });
+    mass.block(column, { base: shoulder, top: rim, tone: roofs[1], edges: false });
     const solid = i % 2 === 1;
     const f = chord(i, 1, solid ? -0.48 : -0.88);
     const w = f.length;
     for (let j = 0; j < tiers; j++) {
       const y = shoulder + j * pitch;
       if (solid) {
-        // Warm grey render, with a single recessed control joint. The
-        // rounded columns stand proud of the two returned panel edges.
+        // Return the grey rainscreen into the columns. Both halves
+        // share a recessed centre joint and sit behind the slab nose.
         f.band(0, w, y, y + pitch, 0.025, slate, -0.82);
-        for (const k of [0, 1]) {
-          const base = y + 0.16 + k * (pitch - 0.49) / 2;
-          f.panel(0.12, w - 0.12, base, base + (pitch - 0.49) / 2 - 0.034,
-            roofs[1], 0.045, windows[3]);
+        for (const [l, r] of [[0.14, w / 2 - 0.018], [w / 2 + 0.018, w - 0.14]]) {
+          for (const k of [0, 1]) {
+            const h = (pitch - 0.54) / 2, base = y + 0.17 + k * h;
+            f.band(l, r, base, base + h - 0.034, 0.118, roofs[1]);
+            f.panel(l, r, base, base + h - 0.034, FRONTAGE.paint[1], 0.135, windows[3]);
+          }
         }
       } else {
         windowGroup(glass, f, y + 0.12, y + pitch - 0.21, i + j * 3);
@@ -124,23 +149,24 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks) {
   }
   for (let j = 1; j < tiers; j++) {
     const y = shoulder + j * pitch;
-    course(0.28, y - 0.26, y + 0.09, recess);
-    course(0.33, y + 0.04, y + 0.13, roofs[1]);
+    course(0.18, y - 0.31, y + 0.045, tires);
+    course(0.29, y + 0.045, y + 0.14, silver);
   }
 
   // The upper storey has open loggias alternating with full-height
   // glazing. Cut the plan back behind each rail, including the returns.
-  mass.loft(circle(-0.18), circle(1.12), rim - 0.53, rim - 0.12, recess, { soffit: true });
-  course(1.16, rim - 0.12, rim + 0.16, windows[1], roofs[1]);
-  course(1.18, rim + 0.12, rim + 0.21, silver, slate);
+  mass.loft(circle(-0.18), circle(1.13), rim - 0.51, rim - 0.14, roofs[0], { soffit: true });
+  course(1.15, rim - 0.14, rim + 0.12, slate, roofs[1]);
+  course(1.21, rim + 0.12, rim + 0.21, silver, slate);
   const penthouse = [];
   for (let i = 0; i < bays; i++) {
-    const open = i % 4 === 0, depth = open ? -3.06 : -0.86;
+    const open = i % 4 === 0, depth = open ? -3.18 : -0.69;
     const f = chord(i, 1, depth);
     penthouse.push(at(i - 0.5, depth - 0.12));
     // Add the far jamb only where the next bay changes depth.
     if (open || (i + 1) % 4 === 0) penthouse.push(at(i + 0.5, depth - 0.12));
     windowGroup(glass, f, rim + 0.21, top - 0.48, 3 * i, 3, false);
+    f.band(0, f.length, top - 1.16, top - 1.06, 0.12, tires);
     if (!open) continue;
     const rail = chord(i, 1, -0.72);
     rail.panel(0, rail.length, rim + 0.33, rim + 1.23, windows[1], 0.02, sky);
@@ -150,7 +176,7 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks) {
     }
   }
   mass.block(penthouse, { base: rim + 0.2, top: top - 0.44, tone: tires, edges: false });
-  course(0.24, top - 0.49, top - 0.23, recess);
+  course(0.16, top - 0.49, top - 0.23, slate);
   mass.block(circle(0.31), { holes: [circle(-0.19).reverse()], base: top - 0.23,
     top, tone: roofs[1], roof: silver, edges: false });
   roofSheets(decks, circle(-0.17), top - 0.21, 0, 0.31);

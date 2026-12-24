@@ -67,6 +67,30 @@ function pitch(mass, shingles, f, centre, width, run, rise) {
   }
 }
 
+// Three pitched dormers rise through the long rear slope facing
+// the Rotunda. Bury the cheeks and ridges into the same shingle plane.
+function dormers(mass, glass, back) {
+  const { rect, band, length } = back;
+  const slope = (3.91 + 0.31) / (11.08 / 2 + 0.32);
+  const front = -0.92, base = eaves - 0.07 + (0.32 - front) * slope;
+  const spring = base + 1.56, peak = spring + 0.82;
+  const rear = front - (peak - base) / slope;
+  for (const fraction of [0.19, 0.5, 0.81]) {
+    const x = length * fraction;
+    const section = (half, d) => rect(x - half, x + half, d, rear);
+    mass.block(section(0.93, front), { base: base - 0.13, top: spring, tone: lintel });
+    mass.loft(section(0.93, front), section(0.025, front), spring, peak, lintel, { cap: true });
+    const f = face(mass, back.point(x - 0.93, front), back.point(x + 0.93, front));
+    sash(glass, f, 0.93, 1.08, base + 0.12, spring - 0.09, Math.round(x));
+    band(x - 0.78, x + 0.78, base, base + 0.14, front + 0.14, cornice, front);
+    for (const side of [-1, 1]) {
+      const strip = t => rect(x + t - 0.096, x + t + 0.096, front + 0.21, rear - 0.1);
+      mass.loft(strip(side * 1.12), strip(0), spring - 0.07, peak + 0.11,
+        slate, { cap: true, soffit: true });
+    }
+  }
+}
+
 // Open galleries occupy the setbacks at the ends of the street wall.
 // The door and sidelights stay behind the two railings.
 function gallery(glass, f) {
@@ -145,6 +169,7 @@ export function freemasonBend(mass, bricks, glass, shingles, building) {
   const side = face(mass, back.point(0, -11.08), back.point(0));
   const far = face(mass, back.point(back.length), back.point(back.length, -11.08));
   pitch(mass, shingles, side, 5.54, 11.08, back.length + 0.48, 3.91);
+  if (corner) dormers(mass, glass, back);
   for (const end of [side, far]) gable(mass, bricks, glass, end, 5.54, 11.08, 3.91, tone);
 
   const f = face(mass, ring[front], ring[front + 1]);

@@ -573,7 +573,7 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
 
 // The boulevard curves tightly past the Rotunda. Follow the same
 // sampled edge as the asphalt, leaving the crosswalk and slip lane open.
-export function rotundaApproach(plan, avenues, asphalt, kerbs, mass) {
+export function rotundaApproach(plan, avenues, asphalt, kerbs, mass, turf) {
   const { roads, paths, buildings } = plan;
   const { brick, walks, grass } = avenues;
   courtWalk(plan, avenues, asphalt, kerbs, mass);
@@ -610,12 +610,21 @@ export function rotundaApproach(plan, avenues, asphalt, kerbs, mass) {
   walks.shape([[358.4, 374.77], [361.22, 373.68], [364.9, 371.45], [367.18, 366.52],
     [367.58, 361.18], [364.81, 360.73], [362.36, 369.04], [357.7, 372.96]]);
 
-  // Low planted returns between the two apartment blocks and the
-  // turning court. Leave the middle of the drive open to Market Street.
-  grass.shape([[268, 295], [284, 291], [287, 297], [297, 294], [296, 310],
-    [298, 317], [275, 328], [269, 320]]);
-  grass.shape([[328, 279], [335, 290], [328, 288], [317, 290], [314, 289]]);
-  grass.shape([[349, 318], [351, 320], [358, 336], [361, 356], [357, 354], [349, 327]]);
+  // Round the lawn where the service spur meets the turning court.
+  // Join the straight gutter to the two lane tangents, keeping the
+  // verge and asphalt on opposite sides of the same quarter turn.
+  const turn = Array.from({ length: 10 }, (_, i) => {
+    const a = (i / 9 * 0.5 - 0.15) * Math.PI;
+    return [298.12 + 1.92 * Math.cos(a), 316.45 + 1.92 * Math.sin(a)];
+  });
+  const shoulder = [[298.12, 294.46], [297.57, 297.16], [297.3, 305.38],
+    [297.96, 309.03], [298.96, 313.9], ...turn, [290.1, 323.07], [279.15, 328.54]];
+  turf.shape([[268, 295], [284, 291], [287, 297], ...shoulder, [275, 328], [269, 320]]);
+  asphalt.shape([...shoulder, [281, 331], [304.28, 319.37], [302.09, 313.56],
+    [300.34, 305.41], [300.59, 297.41], [302.06, 295.32]]);
+  curb(shoulder, kerbs, mass);
+  turf.shape([[328, 279], [335, 290], [328, 288], [317, 290], [314, 289]]);
+  turf.shape([[349, 318], [351, 320], [358, 336], [361, 356], [357, 354], [349, 327]]);
   // Round off the inner ends of the parking rows at the access aisle.
   const nose = (x, z, angle) => Array.from({ length: 9 }, (_, i) => {
     const a = angle + i * Math.PI / 8;
@@ -624,18 +633,18 @@ export function rotundaApproach(plan, avenues, asphalt, kerbs, mass) {
   const axis = Math.atan2(-2.25, 10.45);
   const island = [...nose(339.8, 337.24, axis - Math.PI / 2),
     ...nose(329.35, 339.49, axis + Math.PI / 2)];
-  grass.shape(island);
+  turf.shape(island);
   curb([...island, island[0]], kerbs, mass);
   // The two ends of the lot narrow into planted shoulders. Follow the
   // parking loop back to the public walk without crossing either aisle.
   const south = [[319.8, 356.18], [327.34, 359.26], [344.27, 365.17],
     [349.92, 365.36], [353.62, 363.51], [356.86, 359.75], [357.59, 355.96],
     [357.06, 350.15], [351.2, 329.42]];
-  grass.shape([...south, [355.62, 329.18], [360.38, 339.4], [364.64, 365.38],
+  turf.shape([...south, [355.62, 329.18], [360.38, 339.4], [364.64, 365.38],
     [361, 371.06], [347.5, 372.03], [336.61, 369.25], [321.84, 362.93]]);
   curb(south, kerbs, mass);
   const westLawn = [[298.98, 326.82], [300.87, 328.54], [295.12, 347.13], [292.34, 350.26]];
-  grass.shape([[276.33, 337.88], ...westLawn, [288.24, 346.42]]);
+  turf.shape([[276.33, 337.88], ...westLawn, [288.24, 346.42]]);
   curb(westLawn, kerbs, mass);
 
   // The masonry drum sits on a concentric concrete walk. The low
@@ -647,10 +656,43 @@ export function rotundaApproach(plan, avenues, asphalt, kerbs, mass) {
   const rim = Array.from({ length: 97 }, (_, i) => at(i * Math.PI / 48));
   brick.disc(x, z, radius + 2.2, 96);
   walks.ribbon(rim.map(p => p(0.67)), 1.98, false);
-  for (const [a, b] of [[9, 37], [47, 55]]) {
+  // Use the same radial stations for the scored sidewalk, dropped
+  // curb and court. Leave the street side to the boulevard paving
+  // where the two paths converge in front of the glass doors.
+  const angle = Math.PI / 48;
+  const arcWalk = (a, b) => {
+    const mid = radius + 0.79;
+    const point = (t, d) => at(a * angle + t / mid)(0.79 + d);
+    avenues.downtown.push({ at: point, half: 0.84, length: (b - a) * angle * mid,
+      turn: -Math.PI / 2 - a * angle, startCut: 0, endCut: 0, promenade: true });
+  };
+  arcWalk(4, 39);
+  arcWalk(45, 77);
+  // The two entrance axes are opposite each other. Fan the court
+  // landing out towards its drop-off, level with the roadway.
+  const apron = (i, depth, width, flare) => {
+    const station = (t, d) => at(i * angle + d / radius)(t);
+    const fan = [station(0, -width / 2), station(0, width / 2),
+      station(depth, width / 2 + flare), station(depth, -width / 2 - flare)];
+    walks.shape(fan);
+    avenues.landings.push({ length: depth, width,
+      at: (t, d) => station(t, -d * (1 + (2 * flare / width) * t / depth)) });
+  };
+  apron(42, 2.44, 5.48, 0.68);
+  apron(90, 1.71, 5.18, 0.34);
+  // Join the two service-road tangents with an annular lane. The
+  // planting islands and open parking bays remain outside its sweep.
+  const bend = rim.slice(16, 62);
+  // At the back of the drum the lane straightens out. Carry the
+  // asphalt to its centreline so no wedges remain between ribbons.
+  asphalt.shape([...bend.map(p => p(1.91)), [310.64, 289.02], [303.48, 293.4],
+    [300.59, 297.41], [300.34, 305.41], [302.09, 313.56], [304.28, 319.37],
+    ...rim.slice(16, 41).map(p => p(6.44)).reverse()]);
+  for (const [a, b] of [[9, 39], [45, 59]]) {
     const arc = rim.slice(a, b + 1);
     kerbs.ribbon(arc.map(p => p(1.79)), 0.54, false);
     sidewalkCurb(mass, arc.map(p => d => p(1.65 + d)), 0.24);
+    avenues.yellow.ribbon(arc.map(p => p(1.97)), 0.12, false);
   }
   // Widen the service spur to a squared paved court behind the houses.
   asphalt.shape([[301, 297], [304, 292], [323, 279.4], [326.5, 284.8],
