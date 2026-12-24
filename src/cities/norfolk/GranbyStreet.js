@@ -1100,7 +1100,7 @@ export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass
 
 // Tie the two narrower Charlotte lanes into Granby. The gutters follow
 // the turn at grade through all four crossings, including the rail end.
-function charlotteCorners({ brick, walks }, kerbs, asphalt, mass) {
+function charlotteCorners({ brick, walks, promenade, borders }, kerbs, asphalt, mass) {
   for (const side of [-1, 1]) {
     for (const dir of [-1, 1]) {
       const x = -169.79 + side * 3.75 + dir * 0.08;
@@ -1122,8 +1122,41 @@ function charlotteCorners({ brick, walks }, kerbs, asphalt, mass) {
   brick.shape([[-201, 110], [-172.8, 110], [-172.8, 115.4], [-201, 113.9]]);
   walks.ribbon([[-178.4, 112.12], [-176.42, 113.84]], 2.18, false);
   kerbs.ribbon([[-199, 109.85], [-187, 110.24], [-179.68, 110.56]], 0.83, false);
-  kerbs.ribbon([[-160.6, 100.99], [-138.58, 100.99]], 0.85, false);
-  kerbs.ribbon([[-159.18, 111.04], [-151.1, 110.75], [-132.28, 110.68]], 0.71, false);
+
+  // The two rails run against the north walk. On the shop side the
+  // curb follows the lane taper between the two dropped crossings.
+  const south = [[-160.32, 111.08], [-151.1, 110.8], [-130.4, 110.71]];
+  const north = [[-160.36, 100.94], [-138.52, 100.94], [-120.44, 101.01]];
+  brick.shape([[-140, 98.32], [-119.66, 98.38], [-119.66, 101.02], [-140, 101.02]]);
+  for (const [line, sign] of [[south, 1], [north, -1]]) {
+    const stations = line.map(([x, z]) => d => [x, z + sign * d]);
+    kerbs.ribbon(stations.map(at => at(0.16)), 0.58, false);
+    sidewalkCurb(mass, stations, 0.31);
+    borders.push({ stations, width: 0.31 });
+  }
+  // A herringbone field inside a running-bond frame, following the
+  // chamfer and widening into the entrance alongside the signal.
+  brick.shape([[-162.9, 110.8], [-127.48, 110.35], [-127.48, 126.65],
+    [-129.46, 126.65], [-129.46, 114.51], [-162.9, 114.48]]);
+  promenade.shape([[-162.46, 113.19], [-160.15, 111.63], [-151.1, 111.35],
+    [-130.38, 111.26], [-130.38, 113.69], [-157.91, 113.62],
+    [-159.73, 115.69], [-159.73, 116.26], [-162.46, 116.26]]);
+
+  // Flare the asphalt around both Webster corners and resume the
+  // raised stone only beyond the ramp on the narrow building side.
+  for (const side of [-1, 1]) {
+    const lip = -123.89 + side * 3.75, r = side < 0 ? 1.98 : 2.34;
+    const corner = [lip - side * 0.23, 110.44];
+    const turn = d => Array.from({ length: 11 }, (_, j) => {
+      const a = Math.PI * j / 20;
+      return [lip + side * (r - (r - d) * Math.sin(a)), 110.68 + r - (r - d) * Math.cos(a)];
+    });
+    asphalt.shape([corner, ...turn(0)]);
+    kerbs.shape([corner, ...turn(0.35)]);
+  }
+  const returnEdge = [113.62, 119.4, 126.25].map(z => d => [-127.64 + (z - 113.62) * 0.006 - d, z]);
+  sidewalkCurb(mass, returnEdge, 0.26);
+  kerbs.ribbon(returnEdge.map(at => at(0.13)), 0.46, false);
 }
 
 // Use the mapped lane as the datum for both curb returns. Its west

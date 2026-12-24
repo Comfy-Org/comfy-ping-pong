@@ -545,6 +545,8 @@ export function boulevards(plan, plaza) {
     return [{ ...p, pts: [a, west.start] }, { ...p, pts: [east.start, ...p.pts.slice(2)] }];
   });
   for (const p of paved) {
+    // The south Charlotte walk is laid in brick up to the Webster ramps.
+    if (p.id === 1312125737) continue;
     // Granby's short diagonal refuge is paved square to the two ladders.
     if (p.kind !== 'crossing' && p.id !== CIRCLE && p.id !== 1304315919) walks.ribbon(p.pts, p.width);
   }
@@ -573,9 +575,11 @@ export function boulevards(plan, plaza) {
     [1454030437, [[-173.4, 113.78, 2.98], [-165.77, 113.72, 3.27]]],
     [1312125736, [[-177.3, 105.59, 1.84], [-177.7, 110.76, 1.84]]],
     [392769142, [[-162.16, 106.04, 2.6], [-162.25, 111.21, 1.88]]],
+    // Stop the ladder at the Webster gutters, clear of the end wall.
+    [1492972454, [[-127.73, 112.13, 2.58], [-120.07, 112.13, 2.14]]],
   ]);
-  for (const ends of charlotte.values()) {
-    const width = 3.2;
+  for (const [id, ends] of charlotte) {
+    const width = id === 1492972454 ? 2.5 : 3.2;
     crossingBed.ribbon(ends, width, false);
     bars.stripes(ends, width, 0.55, 0.65);
     for (const [i, [x, z, length]] of ends.entries()) {

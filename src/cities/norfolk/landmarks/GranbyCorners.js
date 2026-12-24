@@ -308,65 +308,146 @@ function lofts(granby, { ring, top }, glass, decks) {
   band(setback, pier + 0.84, 3.01, 3.17, 2.09, silver, 1.93);
 }
 
-// 456. The grey render turns both mitres over the entrance and gives
-// way to painted running bond partway down the Charlotte elevation.
-function stripedCorner({ mass, brick, formwork }, { ring, top }, glass) {
-  mass.block(ring, { top, tone: masonry[0], roof: roofs[1] });
+// The painted brick continues behind the striped corner. Recess the
+// shopfronts and the narrower upper sashes independently of the piers.
+function charlotteBay(mass, glass, wall, l, r, sill, head, panes, depth, door = false) {
+  const { point, band } = wall;
+  const f = face(mass, point(l, -depth), point(r, -depth));
+  const w = r - l, transom = head - (sill > 4 ? 0.66 : 0.59);
+  lights(glass, f, 0, w, sill, head, panes, bronze, panes);
+  f.band(0, w, transom - 0.045, transom + 0.045, 0.105, bronze);
+  for (let i = 0; i <= panes; i++) {
+    const x = w * i / panes;
+    f.band(x - 0.044, x + 0.044, sill, head, 0.13, bronze, -0.05);
+  }
+  if (door) {
+    for (const x of [w / 2 - 0.14, w / 2 + 0.14]) f.band(x - 0.025, x + 0.025, 0.84, 1.46, 0.18, silver);
+    band(l, r, 0, 0.035, 0, slate, -depth);
+  } else band(l - 0.055, r + 0.055, sill - 0.095, sill, 0.09, cornice, -depth);
+}
+
+// A dark sheet roof down inside the parapets. The large plant sits
+// beside the service wall, with lower units staggered towards Granby.
+function charlotteRoof(mass, decks, ring, f, y) {
+  roofSheets(decks, ring, y + 0.016, 5, 0.38);
+  for (const [x, d, w, h, n] of [[3.1, 5.5, 1.36, 0.86, 1], [7, 7.6, 1.52, 1.24, 1],
+    [12.3, 4.56, 1.48, 1.72, 2], [17.22, 8.72, 1.12, 0.83, 1], [21.72, 5.81, 1.32, 1.13, 2]]) {
+    const unit = face(mass, f.point(x, -d), f.point(x + w, -d));
+    const back = -n * w;
+    unit.band(-0.1, w + 0.1, y, y + 0.17, 0.1, slate, back - 0.1);
+    unit.band(0, w, y + 0.17, y + h, 0, precast, back);
+    unit.panel(0.12, w - 0.12, y + 0.28, y + h - 0.12, slate, 0.015);
+    unit.band(-0.045, w + 0.045, y + h, y + h + 0.075, 0.045, lintel, back - 0.045);
+    for (let k = 0; k < n; k++) {
+      const rim = Array.from({ length: 12 }, (_, j) => {
+        const a = j * Math.PI / 6;
+        return unit.point(w * (0.5 + 0.35 * Math.cos(a)), w * (-k - 0.5 - 0.35 * Math.sin(a)));
+      });
+      mass.block(rim, { base: y + h, top: y + h + 0.12, tone: slate, roof: tires, edges: false });
+    }
+  }
+}
+
+// On Charlotte the render ends just beyond the corner window. The
+// diagonal doorway sits farther back than either of the display bays.
+function stripedCorner({ mass, brick, formwork }, { ring, top }, glass, decks) {
+  const roof = top - 0.56;
+  const side = face(mass, ring[5], ring[6]);
+  const front = face(mass, ring[3], ring[4]);
+  const inset = d => [ring[0], ring[1], ring[2], front.point(0, -d),
+    front.point(front.length - 0.52 * d, -d), side.point(0.52 * d, -d), side.point(side.length, -d)];
+  mass.block(inset(0.91), { top: 3.88, tone: bronze, edges: false });
+  mass.block(inset(0.29), { base: 3.88, top: roof, tone: roofs[1], roof: slate, soffit: true, edges: false });
+  charlotteRoof(mass, decks, inset(0.29), side, roof);
+
+  // The lower coping steps down behind the high street fronts.
+  // Return it around the service doors on Webster.
   around(mass, ring, (f, i) => {
     const { length: w, point, band, panel } = f;
-    if (w < 1) return;
-    band(-0.06, w + 0.06, top, top + 0.16, 0.09, silver, -0.36);
-    if (i < 3 || i > 5) {
-      brickFace(brick, ring[i], ring[(i + 1) % ring.length], top, masonry[0]);
-      for (let x = 2; x < w - 1; x += 3.9) windowBay(f, x, 1.34, 4.92, 1.93, i);
+    if (i < 3 || i === 6) {
+      const webster = i === 6, height = webster ? roof + 0.36 : roof + 0.19;
+      band(0, w, 0, height, 0.015, masonry[4], -0.33);
+      brickFace(brick, point(0, 0.015), point(w, 0.015), height, masonry[4], 0, { scale: 1 });
+      band(-0.06, w + 0.06, height, height + 0.12, 0.08, slate, -0.39);
+      if (w < 1) return;
+      const count = Math.round(w / 4.1), pitch = w / count;
+      for (let j = 0; j < count; j++) {
+        const x = (j + 0.5) * pitch;
+        windowBay(f, x, 1.1, 4.91, 1.76, j, 0.035, 1);
+        if (j === 0 || (webster && j === 2)) {
+          lights(glass, f, x - 1.13, x + 1.13, 0.04, 2.86, 2, bronze, j);
+          band(x - 1.13, x + 1.13, 2.24, 2.34, 0.12, bronze);
+          for (const t of [x - 0.13, x + 0.13]) band(t - 0.03, t + 0.03, 0.86, 1.45, 0.16, silver);
+          canopy(mass, f, x - 1.43, x + 1.43, 2.78, 3.55, 0.82, tires);
+        } else if (webster || j === 1) {
+          panel(x - 1.14, x + 1.14, 0.88, 3.08, slate, 0.043);
+          for (let k = 0; k < 9; k++) band(x - 1.14, x + 1.14, 1 + k * 0.23, 1.08 + k * 0.23, 0.12, roofs[1]);
+        }
+        band(j * pitch, j * pitch + 0.32, 0, height, 0.15, cornice);
+      }
+      band(0, w, 3.81, 4.06, 0.22, lintel);
       return;
     }
-    const end = i === 5 ? 5.6 : w;
-    brickFace(formwork, point(0), point(end), top, sky, 0, { scale: 0.59 });
-    if (i === 5) {
-      brickFace(brick, point(end), point(w), top, roofs[0]);
-      for (let x = end + 2.1; x < w - 1; x += 4.25) {
-        windowBay(f, x, 1.14, 4.84, 1.79, 2, 0.06, 1);
-        lights(glass, f, x - 1.57, x + 1.57, 0.58, 3, 3, bronze);
+
+    const end = i === 5 ? 5.64 : w;
+    const skin = (l, r, y, h, painted) => {
+      const tone = painted ? FRONTAGE.paint[0] : silver;
+      band(l, r, y, h, 0, tone, y >= 3.88 ? -0.34 : -0.94);
+      brickFace(painted ? brick : formwork, point(l), point(r), h, tone, y,
+        { offset: l, rise: y, scale: painted ? 1 : 0.59 });
+    };
+    const bays = (start, stop, count, painted) => {
+      const pitch = (stop - start) / count;
+      for (let j = 0; j < count; j++) {
+        const a = start + j * pitch, b = a + pitch, x = (a + b) / 2;
+        const door = i === 4, jamb = door ? 0.22 : painted ? 0.43 : 0.29;
+        const sill = door ? 0.035 : i === 5 && !painted ? 1.28 : 0.49;
+        const half = door ? 0.59 : painted ? 0.49 : 1.18;
+        skin(a, a + jamb, 0, 3.88, painted);
+        skin(b - jamb, b, 0, 3.88, painted);
+        if (!door) skin(a + jamb, b - jamb, 0, sill, painted);
+        skin(a + jamb, b - jamb, 2.88, 3.88, painted);
+        charlotteBay(mass, glass, f, a + jamb, b - jamb, sill, 2.88,
+          door ? 2 : painted ? 3 : 4, door ? 0.86 : 0.44, door);
+        skin(a, x - half, 4.76, 6.49, painted);
+        skin(x + half, b, 4.76, 6.49, painted);
+        charlotteBay(mass, glass, f, x - half, x + half, 4.76, 6.49, door ? 2 : painted ? 1 : 3, 0.23);
       }
+      skin(start, stop, 3.88, 4.76, painted);
+      skin(start, stop, 6.49, top, painted);
+    };
+    bays(0, end, i === 3 ? 2 : 1, false);
+    if (i === 5) {
+      bays(end, w, 5, true);
+      band(end, w, 3.27, 3.46, 0.12, lintel);
       band(end, w, 7.42, 7.74, 0.26, cornice);
       band(end, w, 7.74, 7.97, 0.4, lintel);
-      canopy(mass, f, end + 1.16, w - 2.84, 2.94, 3.79, 1.25, tires);
+      canopy(mass, f, end + 0.84, w - 3.91, 2.83, 3.78, 1.45, tires);
     }
-    for (const [low, high] of [[3.98, 4.84], [6.63, 7.4], [7.99, top]]) {
-      band(0, w, low, high, 0.099, lintel);
-    }
-    const count = i === 3 ? 2 : 1;
-    for (let j = 0; j < count; j++) {
-      const x = end * (j + 0.5) / count, half = i === 4 ? 0.62 : 1.22;
-      lights(glass, f, x - half, x + half, 4.84, 6.63, i === 4 ? 2 : 3, tires, i + j);
-      panel(x - half, x + half, 6.08, 6.16, tires, 0.095);
-      const left = j * end / count + 0.26, right = (j + 1) * end / count - 0.26;
-      lights(glass, f, left, right, i === 4 ? 0.03 : 0.42, 3.17, i === 4 ? 2 : 4, bronze, j);
-      band(left, right, 2.24, 2.38, 0.135, bronze);
-      if (i !== 4) band(left - 0.08, right + 0.08, 0, 0.42, 0.16, roofs[1]);
-      for (const a of [left, right]) band(a - 0.056, a + 0.056, 0, 2.72, 0.14, bronze);
-    }
-    // A single folded awning follows the clipped corner. Extend the
-    // ends with the offset bisector so the slopes meet at each seam.
+    // Miter the smooth bands and the canopy on the same bisectors.
     const join = n => {
       const a = ring[n - 1], b = ring[n], c = ring[n + 1];
       const angle = Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]);
       return Math.tan(angle / 2);
     };
     const l = i === 3 ? 0 : join(i), r = i === 5 ? 0 : join(i + 1);
-    const fold = d => [point(-l * d, d), point(end + r * d, d), point(end), point(0)];
-    mass.loft(fold(1.31), fold(0.11), 2.97, 3.98, tires, { cap: true, soffit: true });
-    mass.block(fold(1.31), { base: 2.72, top: 2.97, tone: tires, soffit: true, edges: false });
-    if (i === 4) {
-      band(0, w, 6.63, top - 0.08, 0.13, roofs[1]);
-      band(0.77, w - 0.77, top - 0.76, top, 0.15, silver);
-      mass.loft(f.rect(-0.2, w + 0.2, 1.55, 0), f.rect(w / 2 - 0.03, w / 2 + 0.03, 1.55, 0),
-        2.74, 4.04, slate, { cap: true, soffit: true });
+    for (const [base, head] of [[3.88, 4.76], [6.49, 7.16], [7.92, top]]) {
+      if (i === 4 && base === 6.49) continue;
+      band(-l * 0.09, w + r * 0.09, base, head, 0.09, lintel, -0.045);
     }
-    if (i === 3) {
-      band(1.24, w - 1.38, top, top + 0.98, -9.1, roofs[0], -15.4);
-      band(1.15, w - 1.29, top + 0.98, top + 1.14, -9, slate, -15.5);
+    band(-0.08, w + 0.08, top, top + 0.13, 0.105, slate, -0.38);
+    if (i === 4) {
+      band(0.7, w - 0.7, 7.45, top, 0.12, lintel);
+      panel(0.89, w - 0.89, 7.61, top, silver, 0.13);
+    }
+    const stop = i === 5 ? 1.18 : w;
+    const fold = d => [point(-l * d, d), point(stop + r * d, d), point(stop), point(0)];
+    mass.loft(fold(1.57), fold(0.09), 2.89, 3.88, tires, { cap: true, soffit: true });
+    mass.block(fold(1.57), { base: 2.63, top: 2.89, tone: tires, soffit: true, edges: false });
+    if (i === 4) {
+      // The little gable breaks the long slope exactly over the doors.
+      mass.loft(f.rect(-0.18, w + 0.18, 1.7, 0.09), f.rect(w / 2 - 0.025, w / 2 + 0.025, 1.7, 0.09),
+        2.67, 4.04, tires, { cap: true, soffit: true });
     }
   });
 }
@@ -480,7 +561,7 @@ export function granbyCorners(granby, b, glass, decks) {
     case 407402022: james(granby, b, glass, decks); break;
     case 408624606: metro(granby, b, glass, decks); break;
     case 407402936: lofts(granby, b, glass, decks); break;
-    case 407402790: stripedCorner(granby, b, glass); break;
+    case 407402790: stripedCorner(granby, b, glass, decks); break;
     case 408624610: terrace(granby, b, glass); break;
     case 408624609:
     case 408624611: neighbour(granby, b, glass); break;
