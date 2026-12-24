@@ -549,13 +549,14 @@ export function boulevards(plan, plaza) {
   // Each of these crossings is split at the service lane's centre line.
   const crossingDrives = new Map([
     [1304456989, 20588064], [1304456990, 407836640], // school and community center
+    [1394243327, 407555097], // Wood Street service entrance
     [1394243324, 367316759], [1394243326, 367316757], // postal drives
     [1215394584, 407973493], [1215394585, 20593380], // Bank Street
     [1215394586, 408624613], // west walk at 437 Granby
   ]);
   // Use the same split as the paint for the concrete ramp and its
   // granite sill, even on the diagonal at College Place.
-  const landings = [];
+  const landings = [], eastRamps = [];
   // At Charlotte some mapped paths end on the curb and others bend
   // partway across the road. Pair the sills across each return so
   // the paint stops square to both ramps and misses the signal bases.
@@ -650,6 +651,7 @@ export function boulevards(plan, plaza) {
           else {
             walks.ribbon(run, road.width, false);
             const span = i * length / n - start;
+            if (eastCrossings.has(road.id)) eastRamps.push({ id: road.id, run, width: road.width, first: start === 0, last: i === n });
             if ((start === 0 || i === n) && span > 1.3 && span < length && downtownCrossings.has(road.id)) {
               // Face the last flag towards the asphalt. Leave
               // intermediate median refuges in their own paving.
@@ -684,6 +686,6 @@ export function boulevards(plan, plaza) {
   for (const tree of planted) {
     if (!tree.guardRadius && !tree.brambleton && !tree.boulevard && !tree.granby) grass.disc(...tree.at, 1.2);
   }
-  return { white, yellow, grass, brick, stalls, borders: [], trees: planted, bars, walks, bays: clear, brambleton, landings, crossingBed,
+  return { white, yellow, grass, brick, stalls, borders: [], trees: planted, bars, walks, bays: clear, brambleton, landings, eastRamps, crossingBed,
     downtown: downtownWalks(paved), saintPauls: saintPaulsWalks(paved) };
 }
