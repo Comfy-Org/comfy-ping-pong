@@ -213,6 +213,17 @@ function deckShade(){
   const ctx=canvas.getContext('2d');
   ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.setTransform(canvas.width/30,0,0,-canvas.height/260,265*canvas.width/30,274*canvas.height/260);
+  // Bake broad tonal differences across the 32 boards per 4.8 m
+  // texture repeat. The mask already spans the entire pier, so the
+  // same pale and dark planks no longer recur every few metres.
+  const [x,z]=xy([0,0]),width=4.8/32;
+  const shift=(Math.sin(axisAngle)*x-Math.cos(axisAngle)*z+14)%width;
+  let seed=7;
+  for(let v=14-shift;v<275;v+=width){
+    seed=(seed*16807)%2147483647;
+    ctx.fillStyle='rgba(0,0,0,'+(.28*seed/2147483647)+')';
+    ctx.fillRect(-265,v,30,width);
+  }
   function stroke(a,b,thickness,gray){
     ctx.strokeStyle=gray;ctx.lineWidth=thickness;ctx.beginPath();
     ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();
@@ -487,10 +498,17 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
   const nailOffset=90/1536-(c*rowX+s*rowZ)/7.68;
   wood.matrixAutoUpdate=false;
   wood.matrix.set(c/7.68,-s/7.68,nailOffset,s/4.8,c/4.8,0,0,0,1);
-  const timber=new THREE.MeshStandardMaterial({map:wood,color:'#f2e6d8',bumpMap:wood,bumpScale:.016,aoMap:deckShade(),aoMapIntensity:.94,roughness:.90,side:THREE.DoubleSide});
+  const timber=new THREE.MeshStandardMaterial({map:wood,color:'#d3d7d3',bumpMap:wood,bumpScale:.016,aoMap:deckShade(),aoMapIntensity:.94,roughness:.90,side:THREE.DoubleSide});
   // These are shadows cast by the fixed iron and timber furniture in
   // daylight. Ambient occlusion alone only shades indirect light.
   timber.onBeforeCompile=shader=>{
+    // The worn walking lane is cooler and less saturated than the
+    // sheltered timbers. Its estimated width follows the bench rows.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',
+      `#include <map_fragment>
+       float worn=1.-smoothstep(.65,2.75,abs(30.*vAoMapUv.x-14.75));
+       float grain=dot(diffuseColor.rgb,vec3(.26,.65,.09));
+       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(grain),.12+.34*worn);`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',
       `#include <aomap_fragment>
        reflectedLight.directDiffuse *= mix(vec3(.29,.34,.43),vec3(1.0),ambientOcclusion);

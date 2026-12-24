@@ -20,6 +20,7 @@ const shore=[[-262.69,14.65],[-317.84,15.5],[-317.87,19.25],[-329.19,19.54],
   [-343.7,28.4],[-343.65,27.5],[-351.69,25.91],[-351.73,20.22],[-364.49,20.66],
   [-364.62,16.69],[-373.5,16.85]];
 const curb=u=>-5.52-(u+263)*.016;
+const roadHeight=u=>-.09+.016*THREE.MathUtils.clamp((u+261)/26,0,1);
 const rect=(a,b,v,w)=>[[a,v],[b,v],[b,w],[a,w]];
 const quayOrigin=xy([-572.18,-56]),along=xy([-571.18,-56]),out=xy([-572.18,-55]);
 const quayU=([x,,z])=>(x-quayOrigin[0])*(along[0]-quayOrigin[0])+(z-quayOrigin[1])*(along[1]-quayOrigin[1]);
@@ -436,12 +437,18 @@ function sidewalk(batch,ground,wall,solid,concrete,frontage){
         if(join){
           const t=THREE.MathUtils.smoothstep(x,w.length-6,w.length);
           const [offset,h]=pierFive[j];
-          return w.point(x,THREE.MathUtils.lerp(y,h,t),sign*THREE.MathUtils.lerp(d,offset,t));
+          // The asphalt starts rising two metres into the run. Keep
+          // the drain and outer arris at their offsets from that surface
+          // while the upper stones follow the level promenade.
+          const u=THREE.MathUtils.lerp(l,r,x/w.length);
+          const height=j<3 ? THREE.MathUtils.lerp(y,h,t)
+            : roadHeight(u)+THREE.MathUtils.lerp(y+.09,h+.074,t);
+          return w.point(x,height,sign*THREE.MathUtils.lerp(d,offset,t));
         }
         const fade=Math.min(1,x/taper,(w.length-x)/taper);
         return w.point(x,d>.11 && d<.59?-.076+(y+.076)*fade:y,sign*d);
       };
-      const stations=join?[0,w.length-6,w.length-3,w.length]:[0,taper,w.length-taper,w.length];
+      const stations=join?[0,2,w.length-6,w.length-3,w.length]:[0,taper,w.length-taper,w.length];
       for(let i=1;i<stations.length;i++){
         const a=stations[i-1],b=stations[i];
         for(let j=0;j<finishes.length;j++){
@@ -1041,7 +1048,6 @@ function crossing(batch,ground,wall,solid,concrete,roads,frontage){
   // Close the 26 m gap where the former terrain cut met the end of
   // Pier 5. The tracks above interpolate between the two existing pairs
   // of rail heads. Leave the road outside the walking polygons.
-  const roadHeight=u=>-.09+.016*THREE.MathUtils.clamp((u+261)/26,0,1);
   const grade=(x,z)=>roadHeight(pierCoordinates(x,z)[0]);
   ground.floor(asphalt,rect(-261,-235,-42.7,-5.55).map(xy),grade);
   const border=solid('#98958a');
