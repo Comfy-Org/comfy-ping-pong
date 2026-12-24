@@ -889,6 +889,7 @@ export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass
   collegeLane(roads, avenues, kerbs, asphalt, mass);
   hotelLane(roads, avenues, kerbs, asphalt, mass);
   charlotteCorners(avenues, kerbs, asphalt, mass);
+  buteCorner(roads, avenues, kerbs, asphalt, mass);
   // Granite edges run parallel to the mapped lanes. Stop short of the
   // marked crossings, the loading drives and the lane beside the James.
   function edge(a, b, side, half = 3.75, lowerStart, lowerEnd) {
@@ -1002,17 +1003,41 @@ function charlotteCorners({ brick, walks }, kerbs, asphalt, mass) {
   kerbs.ribbon([[-199, 109.85], [-187, 110.24], [-179.68, 110.56]], 0.83, false);
   kerbs.ribbon([[-160.6, 100.99], [-138.58, 100.99]], 0.85, false);
   kerbs.ribbon([[-159.18, 111.04], [-151.1, 110.75], [-132.28, 110.68]], 0.71, false);
-  // Bute crosses obliquely. Carry the walk round the brick annex and
-  // flare the outer gutter into the existing service drive.
-  brick.shape([[-167.1, 64.3], [-131.4, 53.51], [-129, 61.62], [-160, 70.82], [-167.1, 71.92]]);
-  const edge = [[-160.14, 62.49], [-152.37, 60.31], [-134.46, 55.38]];
-  walks.ribbon([[-162.9, 67.6], [-158.9, 65.1], [-131.9, 57.72]], 2.43, false);
-  kerbs.ribbon(edge, 0.88, false);
-  for (let i = 1; i < edge.length; i++) {
-    const [x, z] = edge[i - 1], [u, v] = edge[i];
-    const strip = d => [[x, z - d], [u, v - d], [u, v + d], [x, z + d]];
-    mass.loft(strip(0.17), strip(0.14), 0, 0.104, FRONTAGE.cornice, { cap: true });
+}
+
+// Use the mapped lane as the datum for both curb returns. Its west
+// gutter continues along the skew wall to the flush Granby crossing.
+function buteCorner(roads, { brick, walks }, kerbs, asphalt, mass) {
+  const lane = roads.find(r => r.id === 408722022);
+  const bute = roads.find(r => r.id === 20599145);
+  const { point } = edgeFrame(lane.pts.at(-1), lane.pts.at(-2));
+  const half = lane.width / 2, lip = bute.width / 2;
+  for (const side of [-1, 1]) {
+    const radius = side < 0 ? 3.12 : 2.58;
+    const bank = Array.from({ length: 13 }, (_, i) => d => {
+      const a = i * Math.PI / 24;
+      return point(lip + radius - (radius - d) * Math.cos(a),
+        side * (half + radius - (radius - d) * Math.sin(a)));
+    });
+    const base = point(lip - 0.45, side * (half - 0.45));
+    asphalt.shape([base, ...bank.map(f => f(0))]);
+    kerbs.shape([base, ...bank.map(f => f(0.54))]);
+    if (side < 0) {
+      bank.unshift(d => [-160.14, 62.33 + d], d => [-152.37, 60.15 + d]);
+      bank.push(d => point(9.48, -half - d));
+    } else {
+      bank.push(d => point(19.8, half + d));
+      // Tie the back of the curb into the Monticello paving. Leave
+      // the lane itself open through the diagonal crossing.
+      walks.shape([...bank.map(f => f(0.3)), [-116.8, 66.52], [-117.94, 54.86]]);
+    }
+    sidewalkCurb(mass, bank, 0.3);
+    kerbs.ribbon(bank.map(f => f(0.13)), 0.75, false);
+    brick.shape([...bank.map(f => f(0.3)), ...bank.map(f => f(1.14)).reverse()]);
   }
+  brick.shape([[-167.1, 64.3], point(3.92, -6.12), point(9.4, -3.32),
+    [-126.8, 60.38], [-160, 70.82], [-167.1, 71.92]]);
+  walks.ribbon([[-162.9, 67.6], [-158.9, 65.1], point(6.87, -6.12), point(7.54, -4.37)], 2.43, false);
   const turn = [[-166.6, 62.4], [-166.48, 67.51], [-166.19, 66.24], [-165.47, 65.12],
     [-164.46, 64.38], [-161.82, 63.15], [-160.14, 62.49]];
   kerbs.ribbon(turn.slice(1), 0.8, false);
